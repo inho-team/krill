@@ -6,6 +6,8 @@ import type { KrillStore, Pane } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { ShortcutKeys, useKeyLatch } from '../mobile/ShortcutKeys.js'
 import { createInputBatcher } from './input.js'
+import { DaemonBanner, GapBanner } from './GapBanner.js'
+import { muteReplies } from './mute-replies.js'
 import { PhoneFitBanner } from './PhoneFitBanner.js'
 import { terminalFontOf } from '../settings/appearance.js'
 import { useKrillSettings } from '../settings/SettingsProvider.js'
@@ -59,6 +61,8 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note }: Props)
       theme: xtermTheme(el),
     })
     termRef.current = term
+    let answered = false
+    muteReplies(term, () => answered)
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.open(el)
@@ -73,6 +77,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note }: Props)
         // reset()은 바로 실행되고 write()는 큐를 거치므로, 지우기도 큐에 넣어(ESC c) 순서를 지킨다.
         reset: () => term.write('\x1bc'),
         write: (d) => term.write(d),
+        answered: (on) => (answered = on),
         ended: (reason) => term.write(`\r\n\x1b[2m${endedLabel.current('term.ended', { reason })}\x1b[0m\r\n`),
       },
       phone ? { phone: true } : {},
@@ -145,6 +150,8 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note }: Props)
   return (
     <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       {!mobile && <PhoneFitBanner store={store} hostId={hostId} terminalId={terminalId} />}
+      <DaemonBanner store={store} hostId={hostId} terminalId={terminalId} />
+      <GapBanner store={store} hostId={hostId} terminalId={terminalId} />
       <div
         style={{
           flex: 1,

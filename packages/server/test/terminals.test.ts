@@ -128,6 +128,12 @@ test('데몬 터미널이 같은 워크트리의 orca 터미널과 함께 보인
   expect(tree[1]).toMatchObject({ kind: 'krill', worktrees: [{ terminals: [{ id: 'krill:s3' }] }] })
 })
 
+test('orca 앱이 꺼져 있고 데몬 터미널도 없으면 빈 목록이다', async () => {
+  const { hosts, fake, id } = await setup({ listRepos: async () => Promise.reject(new Error('불리면 안 된다')) })
+  fake.disconnect('꺼짐')
+  expect(await hosts.tree(id)).toEqual([])
+})
+
 test('제목만 바뀐 것은 목록을 다시 읽게 하지 않는다', async () => {
   const { daemon, terminals, id, trees, daemons } = await setup()
   await terminals.open(id, 'wt-1')

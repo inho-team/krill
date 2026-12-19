@@ -120,7 +120,7 @@ export class HostsService extends EventEmitter {
     const conn = this.connection(id)
     const sessions = this.daemonSessions(id)
     // orca 앱이 꺼져 있어도 데몬 터미널은 쓸 수 있다.
-    if (sessions.length > 0 && this.live.get(id)?.conn.state.kind !== 'connected') return looseTerminals(sessions)
+    if (this.daemons?.get(id) && this.live.get(id)?.conn.state.kind !== 'connected') return looseTerminals(sessions)
     const [repos, { worktrees }, terminals] = await Promise.all([
       this.deps.listRepos(conn),
       this.deps.listWorktrees(conn),

@@ -4,6 +4,7 @@ import type { KrillClient } from '../api/client.js'
 import { useI18n, type Lang } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
 import { EngineHead, UsageBar } from './UsageBars.js'
+import { DaemonLink } from './DaemonLink.js'
 import { useKrillSettings } from './SettingsProvider.js'
 
 export type SettingsSection = 'general' | 'ai' | 'daemons' | 'notifications'
@@ -20,6 +21,7 @@ type Props = {
   lang: Lang
   onLang(l: Lang): void
   remote: KrillClient['remote']
+  daemon: KrillClient['daemon']
   onPairing(): void
   onConnectRemote(): void
 }
@@ -431,7 +433,7 @@ function ConnectedAI({ hosts }: { hosts: HostSummary[] }) {
   )
 }
 
-function Daemons({ hosts, local, onPairing, onConnectRemote }: Props) {
+function Daemons({ hosts, local, daemon, onPairing, onConnectRemote }: Props) {
   const { t } = useI18n()
   const btn = {
     height: 32,
@@ -458,37 +460,40 @@ function Daemons({ hosts, local, onPairing, onConnectRemote }: Props) {
             key={h.id}
             style={{
               display: 'flex',
-              alignItems: 'center',
-              gap: 12,
+              flexDirection: 'column',
+              gap: 10,
               padding: '14px 16px',
               borderBottom: i < hosts.length - 1 || local ? '1px solid var(--line)' : 'none',
             }}
           >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-              <span style={{ fontSize: 13.5, fontWeight: 500 }}>
-                {h.isLocal ? `${t('settings.thisComputer')} · ${h.name}` : h.name}
-              </span>
-              {h.appVersion && (
-                <span className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
-                  {`orca ${h.appVersion}`}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
+                <span style={{ fontSize: 13.5, fontWeight: 500 }}>
+                  {h.isLocal ? `${t('settings.thisComputer')} · ${h.name}` : h.name}
                 </span>
-              )}
-            </div>
-            <span
-              style={{
-                marginLeft: 'auto',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                fontSize: 12,
-                color: ok ? 'var(--green)' : 'var(--muted)',
-              }}
-            >
+                {h.appVersion && (
+                  <span className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
+                    {`orca ${h.appVersion}`}
+                  </span>
+                )}
+              </div>
               <span
-                style={{ width: 6, height: 6, borderRadius: 3, background: ok ? 'var(--green)' : 'var(--muted2)' }}
-              />
-              {state}
-            </span>
+                style={{
+                  marginLeft: 'auto',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  fontSize: 12,
+                  color: ok ? 'var(--green)' : 'var(--muted)',
+                }}
+              >
+                <span
+                  style={{ width: 6, height: 6, borderRadius: 3, background: ok ? 'var(--green)' : 'var(--muted2)' }}
+                />
+                {state}
+              </span>
+            </div>
+            {local && <DaemonLink host={h} api={daemon} />}
           </div>
         )
       })}
