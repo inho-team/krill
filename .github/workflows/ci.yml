@@ -77,11 +77,11 @@ jobs:
 
       - name: 원격 모드 시험
         working-directory: apps/desktop
-        run: npx vitest run test/remote.test.ts test/remote-smoke.test.ts test/notify.test.ts
+        run: pnpm exec vitest run test/remote.test.ts test/remote-smoke.test.ts test/notify.test.ts
 
       - name: 설치본
         working-directory: apps/desktop
-        run: npx electron-builder --win --x64 --publish never
+        run: pnpm exec electron-builder --win --x64 --publish never
 
       - uses: actions/upload-artifact@v4
         with:
