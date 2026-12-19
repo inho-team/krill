@@ -14,6 +14,9 @@ export type Store = {
   listHosts(): StoredHost[]
   saveHost(host: StoredHost): void
   deleteHost(id: string): void
+  /** 설정 값(JSON). 없으면 fallback. */
+  getSetting<T>(key: string, fallback: T): T
+  setSetting(key: string, value: unknown): void
   close(): void
 }
 
@@ -28,6 +31,7 @@ export function openStore(dataDir: string): Store {
   db.exec(`CREATE TABLE IF NOT EXISTS hosts (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, connection TEXT NOT NULL, paired_at TEXT NOT NULL, is_local INTEGER NOT NULL
   )`)
+  db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
   type Row = { id: string; name: string; connection: string; paired_at: string; is_local: number }
   return {
     listHosts: () =>
@@ -49,6 +53,13 @@ export function openStore(dataDir: string): Store {
     },
     deleteHost: (id) => {
       db.prepare('DELETE FROM hosts WHERE id = ?').run(id)
+    },
+    getSetting: <T>(key: string, fallback: T): T => {
+      const r = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined
+      return r ? (JSON.parse(r.value) as T) : fallback
+    },
+    setSetting: (key, value) => {
+      db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(key, JSON.stringify(value))
     },
     close: () => db.close(),
   }

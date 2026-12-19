@@ -1,12 +1,14 @@
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { ClientMessage, type AgentSummary, type HostSummary, type ServerMessage } from '@krill/protocol'
+import { OrcaRpcError, type OrcaConnection } from '@krill/orca-client'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { AgentRelay } from './agent-relay.js'
 import type { AgentStatusWatcher } from './agent-status.js'
 import type { HostsService } from './hosts-service.js'
 import { sameToken, toApiError } from './http.js'
 import { InputQueue } from './input-queue.js'
+import { PHONE_CLIENT_ID, type FitEvent, type PhoneFit } from './phone-fit.js'
 import type { OrcaDeps } from './orca-deps.js'
 import type { TerminalRelay, Viewer } from './terminal-relay.js'
 
@@ -15,6 +17,7 @@ export type WsOptions = {
   relay: TerminalRelay
   agents: AgentRelay
   watcher: AgentStatusWatcher
+  phoneFit: PhoneFit
   deps: OrcaDeps
   sessionToken: string
   allowedOrigins: () => string[]
@@ -50,6 +53,8 @@ export function createWsHandler(opts: WsOptions) {
     }
     const viewer: Viewer = { send, bufferedAmount: () => ws.bufferedAmount }
     const inputs = new Map<string, InputQueue>()
+    const onFit = (e: FitEvent) => send({ v: 1, type: 'terminal.fit', ...e })
+    opts.phoneFit.on('fit', onFit)
     const onHosts = (hosts: HostSummary[]) => send({ v: 1, type: 'hosts.changed', hosts })
     const onTree = (hostId: string) => send({ v: 1, type: 'tree.changed', hostId })
     const onAgents = (hostId: string, sessions: AgentSummary[], available: string[]) =>
@@ -85,8 +90,17 @@ export function createWsHandler(opts: WsOptions) {
           send({ v: 1, type: 'terminal.opened', reqId: m.reqId, hostId: m.hostId, terminalId: handle })
           return
         }
-        case 'terminal.attach':
+        case 'terminal.attach': {
           await opts.relay.attach(viewer, m.hostId, m.terminalId, m.cols, m.rows)
+          if (m.phone) await opts.phoneFit.attach(viewer, m.hostId, m.terminalId, { cols: m.cols, rows: m.rows })
+          else {
+            const fit = opts.phoneFit.state(m.hostId, m.terminalId)
+            if (fit) send({ v: 1, type: 'terminal.fit', ...fit })
+          }
+          return
+        }
+        case 'terminal.restore':
+          await opts.phoneFit.restore(m.hostId, m.terminalId)
           return
         case 'terminal.input': {
           const k = `${m.hostId}\u0000${m.terminalId}`
@@ -94,7 +108,7 @@ export function createWsHandler(opts: WsOptions) {
           if (!q) {
             const conn = opts.hosts.connection(m.hostId)
             q = new InputQueue(
-              (data) => opts.deps.sendInput(conn, m.terminalId, data, { id: opts.clientId, type: 'desktop' }),
+              (data) => sendInputWithFallback(opts.deps, conn, m.terminalId, data, opts.clientId),
               (e) => fail(e),
             )
             inputs.set(k, q)
@@ -103,10 +117,13 @@ export function createWsHandler(opts: WsOptions) {
           return
         }
         case 'terminal.resize':
+          if (opts.phoneFit.isPhone(viewer, m.hostId, m.terminalId))
+            return opts.phoneFit.resize(viewer, m.hostId, m.terminalId, { cols: m.cols, rows: m.rows })
           await opts.deps.updateViewport(opts.hosts.connection(m.hostId), m.terminalId, m.cols, m.rows, opts.clientId)
           return
         case 'terminal.detach':
           opts.relay.detach(viewer, m.hostId, m.terminalId)
+          opts.phoneFit.detach(viewer, m.hostId, m.terminalId)
           return
         case 'terminal.close':
           opts.relay.detach(viewer, m.hostId, m.terminalId)
@@ -203,10 +220,19 @@ export function createWsHandler(opts: WsOptions) {
       opts.watcher.off('agents', onAgents)
       opts.relay.detachAll(viewer)
       opts.agents.detachAll(viewer)
+      opts.phoneFit.off('fit', onFit)
+      opts.phoneFit.detachAll(viewer)
     })
   }
 
-  return { handleUpgrade, close: () => wss.close() }
+  return {
+    handleUpgrade,
+    // 열린 화면 소켓도 끊는다(ws 서버 close는 연결된 클라이언트를 닫지 않는다).
+    close: () => {
+      for (const c of wss.clients) c.terminate()
+      wss.close()
+    },
+  }
 }
 
 /** provider 세션 id로 CLI 이어가기 명령을 만든다(orca의 터미널로 보기와 같은 방식). */
@@ -215,4 +241,27 @@ export function resumeCommand(agent: string, providerId: string): string | undef
   if (agent === 'claude') return `claude --resume ${providerId}`
   if (agent === 'codex') return `codex resume ${providerId}`
   return undefined
+}
+
+/**
+ * 입력은 desktop client로 보낸다(세 기기 모두 폰 크기 중에도 desktop을 받고 mobile은 거절, B1c 적합성).
+ * 거절되면 orca 버전마다 다를 수 있어 mobile로 한 번 더 보낸다. 둘 다 거절되면 처음 오류를 올린다.
+ */
+async function sendInputWithFallback(
+  deps: OrcaDeps,
+  conn: OrcaConnection,
+  terminalId: string,
+  data: string,
+  clientId: string,
+): Promise<void> {
+  try {
+    await deps.sendInput(conn, terminalId, data, { id: clientId, type: 'desktop' })
+  } catch (first) {
+    if (!(first instanceof OrcaRpcError)) throw first
+    try {
+      await deps.sendInput(conn, terminalId, data, { id: PHONE_CLIENT_ID, type: 'mobile' })
+    } catch {
+      throw first
+    }
+  }
 }

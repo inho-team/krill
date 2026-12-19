@@ -8,6 +8,7 @@ import { AgentStatusWatcher } from './agent-status.js'
 import { HostsService } from './hosts-service.js'
 import { createApi } from './http.js'
 import { realOrcaDeps, type OrcaDeps } from './orca-deps.js'
+import { PHONE_CLIENT_ID, PhoneFit } from './phone-fit.js'
 import { openStore } from './store.js'
 import { TerminalRelay } from './terminal-relay.js'
 import { createWsHandler } from './ws.js'
@@ -30,6 +31,14 @@ export type KrillServer = { url: string; port: number; close(): Promise<void> }
 
 /** orca가 krill 서버를 한 기기(데스크톱 클라이언트)로 본다. */
 export const KRILL_CLIENT_ID = 'krill-desktop'
+
+/** 폰 크기 설정(설계 6.4). 기본은 폰이 떠나고 5분 뒤 복원. */
+export function phoneSettings(store: { getSetting<T>(k: string, f: T): T }) {
+  return {
+    keepPhoneSize: store.getSetting('keepPhoneSize', false),
+    restoreMinutes: store.getSetting('restoreMinutes', 5),
+  }
+}
 
 export async function startKrillServer(opts: KrillServerOptions): Promise<KrillServer> {
   const log = opts.log ?? ((line: string) => console.log(`[krill] ${line}`))
@@ -54,6 +63,12 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     clientId: KRILL_CLIENT_ID,
     log,
   })
+  const phoneFit = new PhoneFit({
+    resize: (hostId, terminalId, size) =>
+      deps.resizeForClient(hosts.connection(hostId), terminalId, PHONE_CLIENT_ID, size),
+    settings: () => phoneSettings(store),
+    log,
+  })
   const app = createApi(hosts, opts.sessionToken, log)
   if (opts.webRoot) {
     app.use('/*', serveStatic({ root: opts.webRoot }))
@@ -67,6 +82,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     relay,
     agents,
     watcher,
+    phoneFit,
     deps,
     sessionToken: opts.sessionToken,
     allowedOrigins: origins,
@@ -82,6 +98,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     url: `http://127.0.0.1:${port}`,
     port,
     close: async () => {
+      await phoneFit.closeAll()
       watcher.stopAll()
       hosts.stop()
       ws.close()
