@@ -13,6 +13,7 @@ import {
 } from '../../../packages/orca-client/conformance/scratch.js'
 import { startKrillServer } from '../../../packages/server/src/index.js'
 import { realOrcaDeps } from '../../../packages/server/src/orca-deps.js'
+import { systemTailscaleExec } from '../../../packages/server/src/tailscale.js'
 import { E2E_EXT_PORT, E2E_PHONE_MINUTE_MS, E2E_PORT, E2E_TOKEN } from './real-env.js'
 
 const hostName = process.env.KRILL_E2E_HOST
@@ -34,8 +35,12 @@ const server = await startKrillServer({
   externalPort: E2E_EXT_PORT,
   phoneMinuteMs: E2E_PHONE_MINUTE_MS,
   // 가짜 tailscale: 상태만 답하고 serve는 아무것도 하지 않는다(실 Tailscale을 건드리지 않는다).
-  tailscale: async (args) =>
-    args[0] === 'status' ? JSON.stringify({ Self: { DNSName: 'krill-e2e.example.ts.net.' } }) : '',
+  // 시뮬레이터 확인 때만 KRILL_E2E_TAILSCALE=real로 실제 serve를 켠다(끝나면 끈다).
+  tailscale:
+    process.env.KRILL_E2E_TAILSCALE === 'real'
+      ? systemTailscaleExec()
+      : async (args) =>
+          args[0] === 'status' ? JSON.stringify({ Self: { DNSName: 'krill-e2e.example.ts.net.' } }) : '',
   orca: {
     ...real,
     // 적합성 시험 연결의 클라이언트 키를 그대로 쓴다.
@@ -76,6 +81,13 @@ let closing = false
 const shutdown = async () => {
   if (closing) return
   closing = true
+  // 실제 serve를 켰으면 끈다.
+  if (process.env.KRILL_E2E_TAILSCALE === 'real')
+    await fetch(`${server.url}/api/v1/remote`, {
+      method: 'PATCH',
+      headers: { authorization: `Bearer ${E2E_TOKEN}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ enabled: false }),
+    }).catch(() => undefined)
   await destroyScratchWorktrees(conn).catch((e: unknown) => console.error('시험 워크트리 정리 실패', e))
   await server.close()
   process.exit(0)
