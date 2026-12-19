@@ -10,7 +10,14 @@ export function defaultDeviceHost(state: KrillState): string | undefined {
   const tab = state.tabs.find((t) => t.id === state.activeTabId)
   const connected = (id: string | undefined) =>
     id && state.hosts.some((h) => h.id === id && h.state === 'connected') ? id : undefined
-  const tabHost = tab ? (tab.kind === 'terminal' ? tab.panes[0]?.hostId : tab.hostId) : undefined
+  // 브라우저·공간 탭은 기기에 묶이지 않는다.
+  const tabHost = !tab
+    ? undefined
+    : tab.kind === 'terminal'
+      ? tab.panes[0]?.hostId
+      : tab.kind === 'browser' || tab.kind === 'space'
+        ? undefined
+        : tab.hostId
   return (
     connected(tabHost) ??
     connected(state.selectedWorktree?.hostId) ??

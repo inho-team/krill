@@ -62,6 +62,18 @@ test('groups by platform with state', async () => {
   expect(fake.deviceCalls).toEqual(['list:h1'])
 })
 
+test('browser and space tabs have no host, so the default falls back to the worktree host', async () => {
+  const { store } = setup()
+  await flush()
+  store.selectWorktree({ hostId: 'h2', worktreeId: 'wt-main' })
+  const state = store.get()
+  for (const tab of [
+    { id: 'b1', kind: 'browser' as const, pageId: 'p1', title: 'Example' },
+    { id: 's1', kind: 'space' as const, spaceId: 'sp1', title: 'Space' },
+  ])
+    expect(defaultDeviceHost({ ...state, tabs: [tab], activeTabId: tab.id })).toBe('h2')
+})
+
 test('defaults to tab worktree host', async () => {
   const { fake, store } = setup()
   await flush()
