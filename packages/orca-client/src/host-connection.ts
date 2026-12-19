@@ -1,0 +1,91 @@
+import { EventEmitter } from 'node:events'
+import { callOrca, type OrcaConnection } from './rpc.js'
+import { checkOrcaVersion, OrcaStatusShape, type OrcaStatus, type OrcaVersionCheck } from './version.js'
+
+export type HostState =
+  | { kind: 'connecting' }
+  | { kind: 'connected'; version: OrcaVersionCheck }
+  | { kind: 'disconnected'; reason: string; retryAt: number }
+
+export type HostConnectionOptions = {
+  getStatus: () => Promise<Pick<OrcaStatus, 'appVersion' | 'runtimeProtocolVersion'>>
+  backoffMs?: number[]
+  heartbeatMs?: number
+}
+
+const DEFAULT_BACKOFF = [1000, 2000, 5000, 10000, 30000]
+
+/**
+ * 기기 하나의 연결 상태. orca 단발 요청은 요청마다 소켓을 열므로, status.get이 되는지로 연결을 본다.
+ * 끊기면 backoffMs 간격(마지막 값 반복)으로 다시 묻고, 연결된 동안은 heartbeatMs마다 확인한다.
+ */
+export class HostConnection extends EventEmitter {
+  state: HostState = { kind: 'connecting' }
+  private timer: ReturnType<typeof setTimeout> | undefined
+  private failures = 0
+  private running = false
+  private checking = false
+  private readonly backoff: number[]
+  private readonly heartbeatMs: number
+
+  constructor(private readonly opts: HostConnectionOptions) {
+    super()
+    this.backoff = opts.backoffMs ?? DEFAULT_BACKOFF
+    this.heartbeatMs = opts.heartbeatMs ?? 30_000
+  }
+
+  static forOrca(conn: OrcaConnection, opts: Omit<HostConnectionOptions, 'getStatus'> = {}): HostConnection {
+    return new HostConnection({ ...opts, getStatus: () => callOrca(conn, 'status.get', undefined, OrcaStatusShape) })
+  }
+
+  start(): void {
+    if (this.running) return
+    this.running = true
+    this.schedule(0)
+  }
+
+  stop(): void {
+    this.running = false
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = undefined
+  }
+
+  /** 스트림이 끊기는 등 다른 곳에서 문제를 봤을 때 곧바로 다시 확인한다. */
+  reportFailure(_reason: string): void {
+    if (this.running) this.schedule(0)
+  }
+
+  private schedule(ms: number): void {
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = setTimeout(() => void this.check(), ms)
+  }
+
+  private set(state: HostState): void {
+    this.state = state
+    this.emit('state', state)
+  }
+
+  private async check(): Promise<void> {
+    if (!this.running || this.checking) return
+    this.checking = true
+    try {
+      const status = await this.opts.getStatus()
+      if (!this.running) return
+      this.failures = 0
+      this.set({ kind: 'connected', version: checkOrcaVersion(status) })
+      this.schedule(this.heartbeatMs)
+    } catch (error) {
+      if (!this.running) return
+      const wait = this.backoff[Math.min(this.failures, this.backoff.length - 1)] ?? 30_000
+      this.failures++
+      this.set({
+        kind: 'disconnected',
+        reason: error instanceof Error ? error.message : String(error),
+        retryAt: Date.now() + wait,
+      })
+      this.schedule(wait)
+    } finally {
+      this.checking = false
+    }
+  }
+}

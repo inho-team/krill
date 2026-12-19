@@ -1,0 +1,165 @@
+import * as z from 'zod'
+import { OrcaRpcError } from './errors.js'
+import { expectShape } from './expect-shape.js'
+import { callOrca, type OrcaConnection } from './rpc.js'
+
+export type OrcaRepo = { id: string; name: string; path: string; hidden: boolean }
+export type OrcaWorktree = {
+  id: string
+  repoId: string
+  branch: string
+  path: string
+  isMain: boolean
+  displayName?: string
+}
+export type OrcaTerminal = { handle: string; worktreeId: string; title: string; live: boolean }
+
+const RepoListShape = z
+  .object({
+    repos: z.array(
+      z
+        .object({
+          id: z.string(),
+          path: z.string(),
+          displayName: z.string().optional(),
+          hidden: z.boolean().optional(),
+        })
+        .passthrough(),
+    ),
+  })
+  .passthrough()
+
+const WorktreeListShape = z
+  .object({
+    worktrees: z.array(
+      z
+        .object({
+          id: z.string(),
+          repoId: z.string(),
+          path: z.string(),
+          branch: z.string(),
+          isMainWorktree: z.boolean(),
+          displayName: z.string().optional(),
+          isArchived: z.boolean().optional(),
+        })
+        .passthrough(),
+    ),
+    truncated: z.boolean().optional(),
+  })
+  .passthrough()
+
+const TerminalListShape = z
+  .object({
+    terminals: z.array(
+      z
+        .object({
+          handle: z.string(),
+          worktreeId: z.string(),
+          title: z.string().nullish(),
+          verdict: z.string().optional(),
+        })
+        .passthrough(),
+    ),
+  })
+  .passthrough()
+
+const baseName = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').split('/').at(-1) ?? p
+
+export function parseRepos(result: unknown): OrcaRepo[] {
+  return expectShape('repo.list', result, RepoListShape).repos.map((r) => ({
+    id: r.id,
+    name: r.displayName || baseName(r.path),
+    path: r.path,
+    hidden: r.hidden ?? false,
+  }))
+}
+
+export function parseWorktrees(result: unknown): { worktrees: OrcaWorktree[]; truncated: boolean } {
+  const parsed = expectShape('worktree.list', result, WorktreeListShape)
+  return {
+    truncated: parsed.truncated ?? false,
+    worktrees: parsed.worktrees
+      .filter((w) => !w.isArchived)
+      .map((w) => ({
+        id: w.id,
+        repoId: w.repoId,
+        branch: w.branch.replace(/^refs\/heads\//, ''),
+        path: w.path,
+        isMain: w.isMainWorktree,
+        ...(w.displayName ? { displayName: w.displayName } : {}),
+      })),
+  }
+}
+
+export function parseTerminals(result: unknown): OrcaTerminal[] {
+  return expectShape('terminal.list', result, TerminalListShape).terminals.map((t) => ({
+    handle: t.handle,
+    worktreeId: t.worktreeId,
+    title: t.title ?? '',
+    live: t.verdict === 'live',
+  }))
+}
+
+const Any = z.unknown()
+
+export async function listRepos(conn: OrcaConnection): Promise<OrcaRepo[]> {
+  return parseRepos(await callOrca(conn, 'repo.list', {}, Any))
+}
+
+export async function listWorktrees(conn: OrcaConnection, repoId?: string) {
+  return parseWorktrees(
+    await callOrca(conn, 'worktree.list', { ...(repoId ? { repo: `id:${repoId}` } : {}), limit: 1000 }, Any),
+  )
+}
+
+export async function listTerminals(conn: OrcaConnection): Promise<OrcaTerminal[]> {
+  return parseTerminals(
+    await callOrca(conn, 'terminal.list', { limit: 1000, includePreview: false, includeVisualLayouts: false }, Any),
+  )
+}
+
+const CreateShape = z.object({ terminal: z.object({ handle: z.string() }).passthrough() }).passthrough()
+
+export async function createTerminal(conn: OrcaConnection, worktreeId: string, title?: string) {
+  const r = await callOrca(
+    conn,
+    'terminal.create',
+    { worktree: `id:${worktreeId}`, ...(title ? { title } : {}) },
+    CreateShape,
+  )
+  return { handle: r.terminal.handle }
+}
+
+const SendShape = z.object({ send: z.object({ accepted: z.boolean() }).passthrough() }).passthrough()
+
+/** 키 입력을 그대로 보낸다(enter 없이). 거절되면 OrcaRpcError. */
+export async function sendInput(conn: OrcaConnection, handle: string, text: string, clientId: string): Promise<void> {
+  const r = await callOrca(
+    conn,
+    'terminal.send',
+    { terminal: handle, text, enter: false, client: { id: clientId, type: 'desktop' } },
+    SendShape,
+  )
+  if (!r.send.accepted) throw new OrcaRpcError('terminal.send', 'input_rejected', JSON.stringify(r.send))
+}
+
+const ViewportShape = z.object({ updated: z.boolean().optional(), applied: z.boolean().optional() }).passthrough()
+
+export async function updateViewport(
+  conn: OrcaConnection,
+  handle: string,
+  cols: number,
+  rows: number,
+  clientId: string,
+) {
+  return await callOrca(
+    conn,
+    'terminal.updateViewport',
+    { terminal: handle, client: { id: clientId, type: 'desktop' }, viewport: { cols, rows } },
+    ViewportShape,
+  )
+}
+
+export async function closeTerminal(conn: OrcaConnection, handle: string): Promise<void> {
+  await callOrca(conn, 'terminal.close', { terminal: handle }, Any)
+}

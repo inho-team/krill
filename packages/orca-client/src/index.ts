@@ -12,3 +12,19 @@ export {
   type TerminalStreamOptions,
   type TerminalStreamSink,
 } from './terminal-stream.js'
+export { HostConnection, type HostConnectionOptions, type HostState } from './host-connection.js'
+export {
+  closeTerminal,
+  createTerminal,
+  listRepos,
+  listTerminals,
+  listWorktrees,
+  parseRepos,
+  parseTerminals,
+  parseWorktrees,
+  sendInput,
+  updateViewport,
+  type OrcaRepo,
+  type OrcaTerminal,
+  type OrcaWorktree,
+} from './listing.js'
