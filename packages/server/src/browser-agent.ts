@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto'
-import { ActionError, PageDriver, type ActionResult, type Cdp } from '@krill/browser'
+import { ActionError, PageDriver, type ActionResult, type AttachOptions, type Cdp } from '@krill/browser'
 import type {
   BrowserActivity,
+  BrowserAsk,
   BrowserPage,
   BrowserPageAction,
   BrowserReceipt,
@@ -10,12 +11,16 @@ import type {
   CliBrowserCreate,
   CliBrowserResult,
   CliBrowserSpace,
+  CliBrowserWait,
 } from '@krill/protocol'
+import { parseSite, siteOf } from './browser-site.js'
 import { BrowserError } from './browser-url.js'
 import type { BrowserService } from './browser.js'
 
 export type Driver = {
   run(action: BrowserPageAction, signal: AbortSignal): Promise<ActionResult>
+  /** 사용자에게 넘기거나 돌려받는다. */
+  control(user: boolean): Promise<void>
   dispose(): void
   /** 답을 기다리는 경고 창. */
   readonly waitingDialog?: { type: string; message: string } | undefined
@@ -31,7 +36,19 @@ type Space = Meta & {
   /** 이 공간에서 지금까지 열린 새 창. 동작 결과에 담고 비운다. */
   popups: { opener: string; page: string }[]
   log: BrowserActivity[]
+  state: 'agent' | 'waiting' | 'user'
+  ask?: Ask
+  /** 사용자의 답. 에이전트가 한 번 들으면 비운다. */
+  answer?: CliBrowserWait['answer']
+  denied?: BrowserAsk
+  /** 에이전트가 끝내며 사용자에게 남긴 공간. */
+  kept?: true
+  /** 상태가 바뀌기를 기다리는 명령. */
+  waiters: Set<() => void>
 }
+/** answer: 권한을 요청한 페이지에 답을 준다. 답 없이 끝나면 undefined. */
+type Ask = BrowserAsk & { answer?: (allow: boolean | undefined) => void }
+type Request<T = BrowserAsk> = T extends BrowserAsk ? Omit<T, 'id'> : never
 
 const SPACES_KEY = 'browser.spaces'
 const IDLE_MS = 30 * 60_000
@@ -47,22 +64,23 @@ export class BrowserAgents {
   private readonly interrupted = new Map<string, Meta>()
   private readonly drivers = new Map<string, Promise<Driver>>()
   private readonly timer: NodeJS.Timeout
-  private readonly attach: (cdp: Cdp) => Promise<Driver>
+  private readonly attach: (cdp: Cdp, opts: AttachOptions) => Promise<Driver>
   private readonly now: () => number
 
   constructor(
     private readonly opts: {
       browser: BrowserService
       store: { getSetting<T>(key: string, fallback: T): T; setSetting(key: string, value: unknown): void }
-      attach?: (cdp: Cdp) => Promise<Driver>
+      attach?: (cdp: Cdp, opts: AttachOptions) => Promise<Driver>
       now?: () => number
       /** 공간에 보일 팀원 이름. */
       who?: (s: { me?: string; ticket?: string }) => string | undefined
     },
   ) {
-    this.attach = opts.attach ?? ((cdp) => PageDriver.attach(cdp))
+    this.attach = opts.attach ?? ((cdp, o) => PageDriver.attach(cdp, o))
     this.now = opts.now ?? Date.now
     opts.browser.views = () => this.views()
+    opts.browser.permission = (pageId, site, what) => this.permission(pageId, site, what)
     opts.browser.on('agentClosed', (pageId: string) => this.drop(pageId))
     opts.browser.on('agentPopup', (opener: string, page: string) => {
       this.spaceOf(page)?.popups.push({ opener, page })
@@ -77,7 +95,8 @@ export class BrowserAgents {
     this.timer.unref()
   }
 
-  create({ name, ticket, me }: CliBrowserCreate): CliBrowserSpace {
+  create({ name, ticket, me, login }: CliBrowserCreate): CliBrowserSpace {
+    const site = login === undefined ? undefined : parseSite(login)
     const { id } = this.opts.browser.createSpace(name)
     this.spaces.set(id, {
       id,
@@ -88,9 +107,12 @@ export class BrowserAgents {
       used: this.now(),
       popups: [],
       log: [],
+      state: 'agent',
+      waiters: new Set(),
     })
     this.save()
-    this.opts.browser.refresh()
+    if (site) this.request(this.get(id), { kind: 'login', site })
+    else this.opts.browser.refresh()
     return this.space(id)
   }
 
@@ -98,7 +120,7 @@ export class BrowserAgents {
   list({ ticket, me }: { ticket?: string | undefined; me?: string | undefined }): CliBrowserSpace[] {
     const mine = (s: Meta) => (ticket ? s.ticket === ticket : !!me && s.me === me)
     return [
-      ...[...this.spaces.values()].filter(mine).map((s) => this.space(s.id)),
+      ...[...this.spaces.values()].filter((s) => !s.kept && mine(s)).map((s) => this.space(s.id)),
       ...[...this.interrupted.values()].filter(mine).map((s) => this.ended(s)),
     ]
   }
@@ -107,12 +129,13 @@ export class BrowserAgents {
     const s = this.get(id)
     return {
       ...common(s),
-      state: 'agent',
+      state: s.state,
       running: !!s.run,
       pages: this.opts.browser.pagesOf(id).map((p) => ({
         page: short(p.id),
-        url: p.url,
-        title: p.title,
+        // 로그인하는 동안의 주소와 제목에는 사용자의 정보가 있을 수 있다.
+        url: s.state === 'agent' ? p.url : '',
+        title: s.state === 'agent' ? p.title : '',
         ...(p.openerId ? { opener: short(p.openerId) } : {}),
         ...(p.sleeping ? { sleeping: true } : {}),
       })),
@@ -125,7 +148,7 @@ export class BrowserAgents {
 
   /** 스크립트 하나를 시작한다. end를 부르면 남은 동작이 들어가지 않는다. */
   start(id: string): Run {
-    const s = this.get(id)
+    const s = this.mine(id)
     if (s.run)
       throw new BrowserError('busy', '이 공간에서 다른 스크립트가 실행 중이다. 끝난 뒤 다시 하거나 새 공간을 만든다.')
     const run = { id: `run_${randomBytes(12).toString('base64url')}`, stop: new AbortController() }
@@ -150,6 +173,8 @@ export class BrowserAgents {
     const s = [...this.spaces.values()].find((x) => x.run?.id === runId)
     if (!s) throw new BrowserError('run_ended', '이 실행은 이미 끝났다. 스크립트를 다시 실행한다.')
     const { signal } = s.run!.stop
+    // 제어권이 바뀐 실행은 돌려받은 뒤에도 이어지지 않는다.
+    signal.throwIfAborted()
     s.busy++
     try {
       const done = await this.perform(s, input, signal)
@@ -162,12 +187,118 @@ export class BrowserAgents {
     }
   }
 
+  /** 사용자가 공간을 가져온다. 하던 동작과 남은 동작이 바로 멈춘다. */
+  async take(id: string): Promise<void> {
+    const s = this.get(id)
+    if (s.state === 'user') return
+    this.change(s, 'user')
+    this.opts.browser.setControl(id, 'user')
+    this.opts.browser.refresh()
+    await this.control(s, true)
+  }
+
+  /** 사용자가 돌려준다. saveSite면 그 사이트의 로그인을 내 브라우저에 저장한다. */
+  async giveBack(id: string, saveSite?: string): Promise<void> {
+    const s = this.get(id)
+    if (s.kept) throw new BrowserError('space_closed', '에이전트가 이미 일을 끝낸 공간이다.')
+    if (s.state !== 'user') return
+    if (saveSite !== undefined) {
+      if (!this.opts.browser.pagesOf(id).some((p) => siteOf(p.url) === saveSite))
+        throw new BrowserError('bad_request', `지금 열린 페이지의 사이트가 아니다: ${saveSite}`)
+      await this.opts.browser.copyLogin(id, 'me', saveSite)
+    }
+    if (this.spaces.get(id) !== s) return
+    // 먼저 창에서 떼고, 보호를 다시 건 다음에 에이전트가 움직이게 한다.
+    this.opts.browser.setControl(id, 'agent')
+    await this.control(s, false)
+    if (this.spaces.get(id) !== s) return
+    s.answer = { kind: 'handoff' }
+    this.change(s, 'agent')
+    this.opts.browser.refresh()
+  }
+
+  /** 승인 카드의 답. 화면에서 본 그 요청일 때만 듣는다. */
+  async answer(id: string, askId: string, allow: boolean): Promise<void> {
+    const s = this.get(id)
+    const { ask } = s
+    const gone = () => new BrowserError('request_gone', '이미 끝났거나 바뀐 요청이다.')
+    if (s.state !== 'waiting' || ask?.id !== askId) throw gone()
+    if (allow && ask.kind === 'handoff') return this.take(id)
+    if (!allow) s.denied = ask
+    else if (ask.kind === 'login') {
+      const n = await this.opts.browser.copyLogin('me', id, ask.site)
+      if (s.ask !== ask) throw gone()
+      s.answer = { kind: 'login', site: ask.site, empty: n === 0 }
+    } else s.answer = { kind: ask.kind }
+    ask.answer?.(allow)
+    this.change(s, 'agent')
+    this.opts.browser.refresh()
+  }
+
+  /** 에이전트가 사용자에게 넘긴다. */
+  handoff(id: string, reason: string): CliBrowserSpace {
+    this.request(this.mine(id), { kind: 'handoff', reason })
+    return this.space(id)
+  }
+
+  /** 에이전트가 사이트의 로그인을 부탁한다. 승인하기 전에는 아무것도 복사하지 않는다. */
+  login(id: string, text: string): CliBrowserSpace {
+    const site = parseSite(text)
+    this.request(this.mine(id), { kind: 'login', site })
+    return this.space(id)
+  }
+
+  /** 에이전트가 다시 움직일 수 있을 때까지 기다린다. 시간이 지나면 지금 상태를 준다. */
+  async wait(id: string, ms: number, signal: AbortSignal): Promise<CliBrowserWait> {
+    const until = Date.now() + ms
+    for (;;) {
+      const s = this.agents(id)
+      if (s.state === 'agent') {
+        this.tellDenied(s)
+        const { answer } = s
+        delete s.answer
+        return { space: this.space(id), ...(answer ? { answer } : {}) }
+      }
+      const left = until - Date.now()
+      if (left <= 0 || signal.aborted) return { space: this.space(id) }
+      await new Promise<void>((done) => {
+        const end = () => {
+          clearTimeout(timer)
+          s.waiters.delete(end)
+          signal.removeEventListener('abort', end)
+          done()
+        }
+        const timer = setTimeout(end, left)
+        s.waiters.add(end)
+        signal.addEventListener('abort', end)
+      })
+    }
+  }
+
+  /** 에이전트가 페이지를 남기고 끝낸다. 공간은 사용자의 것이 된다. */
+  async keep(id: string): Promise<void> {
+    const s = this.agents(id)
+    s.kept = true
+    await this.take(id)
+    this.opts.browser.refresh()
+  }
+
+  /** 에이전트가 끝낸다. 사용자가 조작하는 중이면 끝내지 못한다. */
+  async end(id: string): Promise<void> {
+    if (this.interrupted.has(id)) return this.finish(id)
+    const s = this.agents(id)
+    if (s.state === 'user') throw blocked(s)
+    await this.finish(id)
+  }
+
   async finish(id: string): Promise<void> {
     if (this.interrupted.delete(id)) return this.opts.browser.refresh()
     const s = this.get(id)
     s.run?.stop.abort()
+    s.ask?.answer?.(undefined)
     this.spaces.delete(id)
     this.save()
+    this.wakeWaiters(s)
     for (const p of this.opts.browser.pagesOf(id)) this.drop(p.id)
     await this.opts.browser.closeSpace(id)
   }
@@ -175,7 +306,7 @@ export class BrowserAgents {
   /** 30분 동안 명령이 없던 공간의 페이지를 내린다. */
   sweep(): void {
     for (const s of this.spaces.values()) {
-      if (s.busy > 0 || this.now() - s.used < IDLE_MS) continue
+      if (s.state !== 'agent' || s.busy > 0 || this.now() - s.used < IDLE_MS) continue
       const awake = this.opts.browser.pagesOf(s.id).filter((p) => !p.sleeping)
       if (!awake.length) continue
       for (const p of awake) this.drop(p.id)
@@ -188,6 +319,71 @@ export class BrowserAgents {
     clearInterval(this.timer)
     for (const s of this.spaces.values()) s.run?.stop.abort()
     for (const id of this.drivers.keys()) this.drop(id)
+  }
+
+  /** 상태를 바꾸고 하던 실행을 멈춘다. 답하지 않은 요청은 답 없이 끝낸다. */
+  private change(s: Space, state: Space['state'], ask?: Ask): void {
+    const old = s.ask
+    delete s.ask
+    s.state = state
+    if (ask) s.ask = ask
+    s.used = this.now()
+    if (state === 'user') delete s.answer
+    if (state !== 'agent') s.run?.stop.abort(blocked(s))
+    old?.answer?.(undefined)
+    this.wakeWaiters(s)
+  }
+
+  private wakeWaiters(s: Space): void {
+    for (const done of [...s.waiters]) done()
+  }
+
+  private request(s: Space, ask: Request, answer?: Ask['answer']): void {
+    delete s.answer
+    const id = `ask_${randomBytes(9).toString('base64url')}`
+    this.change(s, 'waiting', { ...ask, id, ...(answer ? { answer } : {}) } as Ask)
+    this.opts.browser.refresh()
+  }
+
+  /** 에이전트가 움직이는 중에 페이지가 권한을 요청하면 사용자에게 묻는다. 그 밖에는 답하지 않는다. */
+  private permission(pageId: string, site: string, what: string[]): Promise<boolean | undefined> {
+    const s = this.spaceOf(pageId)
+    if (!s || s.state !== 'agent' || !s.run || s.run.stop.signal.aborted) return Promise.resolve(undefined)
+    return new Promise((done) => this.request(s, { kind: 'permission', site, what }, done))
+  }
+
+  /** 열려 있는 모든 페이지를 사용자에게 넘기거나 돌려받는다. */
+  private async control(s: Space, user: boolean): Promise<void> {
+    // 그사이 닫히거나 멈춘 페이지가 제어권을 붙잡지 않게 한다.
+    await Promise.allSettled(this.opts.browser.pagesOf(s.id).map((p) => this.driver(p.id).then((d) => d.control(user))))
+  }
+
+  /** 에이전트가 쓸 수 있는 공간. 사용자에게 남긴 공간은 이미 끝난 것이다. */
+  private agents(id: string): Space {
+    const s = this.get(id)
+    if (s.kept) throw new BrowserError('space_closed', '끝내면서 사용자에게 남긴 공간이다. 새 공간을 만든다.')
+    return s
+  }
+
+  /** 지금 에이전트가 움직일 수 있는 공간. 거절당한 일이 있으면 먼저 알린다. */
+  private mine(id: string): Space {
+    const s = this.agents(id)
+    if (s.state !== 'agent') throw blocked(s)
+    this.tellDenied(s)
+    return s
+  }
+
+  private tellDenied(s: Space): void {
+    const { denied } = s
+    if (!denied) return
+    delete s.denied
+    const what =
+      denied.kind === 'login'
+        ? `${denied.site} 로그인을 쓰는 것을`
+        : denied.kind === 'permission'
+          ? `${denied.site}의 권한 요청을`
+          : '이어받는 것을'
+    throw new BrowserError('denied', `사용자가 ${what} 거절했다. 다시 부탁하지 않는다. 공간은 계속 쓸 수 있다.`)
   }
 
   private async perform(s: Space, input: CliBrowserAct, signal: AbortSignal) {
@@ -233,7 +429,10 @@ export class BrowserAgents {
   private async drive(s: Space, pageId: string, action: BrowserPageAction, signal: AbortSignal): Promise<ActionResult> {
     try {
       const driver = await this.driver(pageId)
-      if (signal.aborted) throw new ActionError('run_ended', '실행이 끝나 남은 동작을 하지 않았다.')
+      if (signal.aborted)
+        throw signal.reason instanceof ActionError
+          ? signal.reason
+          : new ActionError('run_ended', '실행이 끝나 남은 동작을 하지 않았다.')
       const r = await driver.run(action, signal)
       this.record(s, action.do, pageId, r.point ? { point: r.point } : {})
       return r
@@ -264,7 +463,13 @@ export class BrowserAgents {
   private driver(pageId: string): Promise<Driver> {
     let d = this.drivers.get(pageId)
     if (!d) {
-      d = this.opts.browser.cdp(pageId).then((cdp) => this.attach(cdp))
+      const s = this.spaceOf(pageId)
+      d = this.opts.browser.cdp(pageId).then((cdp) =>
+        this.attach(cdp, {
+          user: s?.state === 'user',
+          onDialog: (x) => this.opts.browser.message(pageId, x),
+        }),
+      )
       this.drivers.set(pageId, d)
       // 붙지 못했으면 다음 동작 때 다시 해 본다.
       d.catch(() => this.drivers.get(pageId) === d && this.drivers.delete(pageId))
@@ -327,9 +532,14 @@ export class BrowserAgents {
         const last = s.log.at(-1)
         return {
           ...view(s),
-          state: 'agent',
-          running: !!s.run,
-          pages: this.opts.browser.pagesOf(s.id),
+          state: s.state,
+          running: s.state === 'agent' && !!s.run,
+          pages: this.opts.browser.pagesOf(s.id).map((p) => {
+            const site = s.state === 'user' ? siteOf(p.url) : undefined
+            return site ? { ...p, site } : p
+          }),
+          ...(s.ask ? { ask: plain(s.ask) } : {}),
+          ...(s.kept ? { kept: true } : {}),
           ...(last ? { last } : {}),
         }
       }),
@@ -349,5 +559,13 @@ export class BrowserAgents {
 }
 
 const common = ({ id, name, ticket }: Meta) => ({ id, name, ...(ticket ? { ticket } : {}) })
+const plain = ({ answer: _, ...ask }: Ask): BrowserAsk => ask
+const blocked = (s: Space) =>
+  s.state === 'user'
+    ? new ActionError(
+        'user_in_control',
+        `사용자가 이 공간을 조작하고 있다. krill browser wait ${s.id}로 돌려받을 때까지 기다린다.`,
+      )
+    : new ActionError('waiting_approval', `사용자의 답을 기다리고 있다. krill browser wait ${s.id}로 기다린다.`)
 /** `sp_x-p1` → `p1`. 공간 id에도 `-`가 들어간다. */
 const short = (pageId: string) => pageId.slice(pageId.lastIndexOf('-p') + 1)

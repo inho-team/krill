@@ -47,12 +47,25 @@ export const BrowserReceipt = z.object({
 })
 export type BrowserReceipt = z.infer<typeof BrowserReceipt>
 
+/** 로그인을 부탁할 사이트(주소나 호스트). 서버가 등록 도메인으로 줄인다. */
+const site = z.string().trim().min(1).max(300)
 const ticketKey = z.string().regex(/^KRL-[1-9]\d*$/)
 /** 에이전트 공간 만들기. me는 부른 에이전트 세션이며 구분용일 뿐 신원 증명이 아니다. */
 export const CliBrowserCreate = z
-  .object({ name: z.string().trim().min(1).max(80), ticket: ticketKey.optional(), me: z.string().max(200).optional() })
+  .object({
+    name: z.string().trim().min(1).max(80),
+    ticket: ticketKey.optional(),
+    me: z.string().max(200).optional(),
+    login: site.optional(),
+  })
   .strict()
 export type CliBrowserCreate = z.infer<typeof CliBrowserCreate>
+
+export const CliBrowserLogin = z.object({ site }).strict()
+export const CliBrowserHandoff = z.object({ reason: z.string().trim().min(1).max(300) }).strict()
+export const CliBrowserFinish = z.object({ keep: z.boolean().optional() }).strict()
+/** 기다리는 시간(초)의 상한. */
+export const BROWSER_WAIT_MAX = 280
 
 const pageName = z.string().regex(/^p[1-9]\d*$/)
 /** 실행 중인 스크립트가 시키는 일: 페이지를 열거나, 닫거나, 페이지에서 동작한다. */
@@ -73,12 +86,24 @@ export const CliBrowserPage = z.object({
 export const CliBrowserSpace = z.object({
   id: z.string(),
   name: z.string(),
-  state: z.enum(['agent', 'interrupted']),
+  state: z.enum(['agent', 'waiting', 'user', 'interrupted']),
   running: z.boolean(),
   ticket: z.string().optional(),
   pages: z.array(CliBrowserPage),
 })
 export type CliBrowserSpace = z.infer<typeof CliBrowserSpace>
+/** 기다린 결과. 시간이 지났으면 공간이 아직 waiting이나 user다. empty: 허용했지만 저장된 로그인이 없다. */
+export const CliBrowserWait = z.object({
+  space: CliBrowserSpace,
+  answer: z
+    .object({
+      kind: z.enum(['handoff', 'login', 'permission']),
+      site: z.string().optional(),
+      empty: z.boolean().optional(),
+    })
+    .optional(),
+})
+export type CliBrowserWait = z.infer<typeof CliBrowserWait>
 /** 실행을 연 응답의 첫 줄. 연결이 살아 있는 동안이 실행이다. */
 export const CliBrowserRun = z.object({ runId: z.string(), space: CliBrowserSpace })
 export type CliBrowserRun = z.infer<typeof CliBrowserRun>

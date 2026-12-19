@@ -106,10 +106,13 @@ test('외부 포트의 등록한 기기에는 내 탭 목록도 경로도 없다
   const cookie = (paired.headers.get('set-cookie') ?? '').split(';')[0]!
   expect((await call('GET', '/api/v1/hosts', undefined, { cookie }, ext)).status).toBe(200)
   expect((await call('POST', P, { url: 'example.com' }, { cookie }, ext)).status).toBe(404)
+  const space = server.browser.createSpace('조사').id
+  for (const path of ['take', 'return', 'answer'])
+    expect((await call('POST', `/api/v1/browser/spaces/${space}/${path}`, {}, { cookie }, ext)).status).toBe(404)
   const l = listen(`${ext.replace('http', 'ws')}/api/v1/ws`, { cookie, origin: ext })
   await l.opened
   server.browser.openMine('example.com')
-  server.browser.openPage(server.browser.createSpace('조사').id, 'example.com')
+  server.browser.openPage(space, 'example.com')
   // 같은 소켓으로 뒤에 보낸 것이 왔으면 그 앞의 것도 이미 왔다.
   await call('POST', '/api/v1/tickets', { title: '표시' })
   await expect.poll(() => JSON.stringify(l.got)).toContain('표시')
