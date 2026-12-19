@@ -35,6 +35,8 @@ const BUNDLE = 'krill Screen.app'
 const INFO = 'Contents/Info.plist'
 const EXE = 'Contents/MacOS/krill-screen'
 const APP = 'daemon.mjs'
+const STAGED = 'screen.new'
+const RETIRED = 'screen.old'
 const REQUIRED = [APP, 'runtime/node', 'runtime/launcher.mjs', `${BUNDLE}/${INFO}`, `${BUNDLE}/${EXE}`]
 /** launchd가 끝내라고 한 뒤 강제로 끝낼 때까지 기다리는 시간보다 길게. */
 const UNLOAD_MS = 30_000
@@ -51,6 +53,9 @@ function places(home: string) {
     dataDir: join(base, 'daemon-data'),
     app: join(home, 'Applications', BUNDLE),
     plist: (label: string) => join(home, 'Library/LaunchAgents', `${label}.plist`),
+    /** 넣기 전의 새 앱과 치운 앱. 우리 폴더 안이라 쓰다 만 것이 남아도 그냥 지울 수 있다. */
+    staged: join(base, 'daemon', STAGED),
+    retired: join(base, 'daemon', RETIRED),
   }
 }
 
@@ -123,6 +128,7 @@ export async function installMac(o: {
     mkdirSync(dir, { recursive: true, mode: 0o700 })
     chmodSync(dir, 0o700)
   }
+  await clearBundles(at)
   const old = readCurrent(root)
   const runtime = installRuntime(root, join(from, 'runtime'), under(files, 'runtime/'))
   const app = installApp(root, readFileSync(join(from, APP)), files[APP]!)
@@ -131,15 +137,19 @@ export async function installMac(o: {
   const installed = readIfExists(join(at.app, EXE))
   // 한 바이트라도 바뀌면 권한이 풀린다. 같으면 손대지 않는다.
   const appChanged = !installed || sha256(installed) !== files[`${BUNDLE}/${EXE}`]
-  if (appChanged) await stageBundle(join(from, BUNDLE), at.app, under(files, `${BUNDLE}/`))
+  if (appChanged) stageBundle(join(from, BUNDLE), at.staged, under(files, `${BUNDLE}/`))
 
   const { daemon, screen } = agentPlists({ home, runtime })
   const plists: Record<string, string> = { [DAEMON_LABEL]: daemon, [SCREEN_LABEL]: screen }
   if (!appChanged && !old?.stopped && (await isLive(root, exec, at.plist, plists))) writeCurrent(root, now)
   else {
     try {
-      await stopAgents(root, exec, LABELS)
-      if (appChanged) await swapBundle(at.app)
+      await stopAgents({ root, exec, log, unloadMs: UNLOAD_MS }, LABELS)
+      if (appChanged) {
+        swapBundle(at)
+        if (installed)
+          log('화면 앱이 바뀌었다. 시스템 설정에서 krill Screen의 화면 기록과 손쉬운 사용 권한을 다시 허용해야 한다')
+      }
       for (const label of LABELS) writePlist(at.plist(label), plists[label]!)
       writeCurrent(root, now)
       for (const label of LABELS) await load(exec, label, at.plist(label))
@@ -149,17 +159,16 @@ export async function installMac(o: {
       })
     }
   }
-  if (appChanged && installed)
-    log('화면 앱이 바뀌었다. 시스템 설정에서 krill Screen의 화면 기록과 손쉬운 사용 권한을 다시 허용해야 한다')
   await untilReady(root, { runtime, app })
+  await clearBundles(at)
   pruneApps(root, [app, ...(old ? [old.app] : [])])
   await pruneRuntimes(root, [runtime, ...(old ? [old.runtime] : [])])
   return { appChanged }
 }
 
-/** 데몬을 끝내고 설치한 파일만 지운다. 등록 정보와 켜짐 상태는 남긴다. */
-export async function uninstallMac(o: { home: string; exec: Exec; log?: Log }): Promise<void> {
-  const { home, exec, log = console.log } = o
+/** 데몬을 끝내고 설치한 파일만 지운다. 무엇을 내리고 지울지 먼저 알린다. 등록 정보와 켜짐 상태는 남긴다. */
+export async function uninstallMac(o: { home: string; exec: Exec; log?: Log; unloadMs?: number }): Promise<void> {
+  const { home, exec, log = console.log, unloadMs = UNLOAD_MS } = o
   const at = places(home)
   const { root, dataDir } = at
   refuseSelf(root)
@@ -169,19 +178,26 @@ export async function uninstallMac(o: { home: string; exec: Exec; log?: Log }): 
     return false
   }
   const labels = LABELS.filter((label) => ours(at.plist(label)))
-  const bundles = [at.app, staged(at.app), retired(at.app)].filter(ours)
+  // 강제로 끝난 launcher는 소켓 파일을 남긴다.
+  const inRoot = [...INSTALLED, 'l.sock', STAGED, RETIRED].map((name) => join(root, name))
+  const removeApp = ours(at.app)
+  const targets = [...labels.map(at.plist), ...(removeApp ? [at.app] : []), ...inRoot]
+  for (const label of labels) if (await isLoaded(exec, label)) log(`내린다: ${label}`)
+  for (const path of targets) if (existsSync(path)) log(`지운다: ${path}`)
 
-  await stopAgents(root, exec, labels)
+  await stopAgents({ root, exec, log, unloadMs }, labels)
   await stopServing((args) => {
     if (args.at(-1) === 'off') log(`지운다: tailscale ${args.join(' ')}`)
     return exec('tailscale', args)
   }).catch((e: Error) => log(`tailscale serve를 확인하지 못했다: ${e.message}`))
 
-  // 강제로 끝난 launcher는 소켓 파일을 남긴다.
-  const targets = [...labels.map(at.plist), ...bundles, ...[...INSTALLED, 'l.sock'].map((name) => join(root, name))]
-  const left = targets.filter((path) => existsSync(path))
-  for (const path of left) log(`지운다: ${path}`)
-  for (const path of left) await rm(path, { recursive: true, force: true })
+  if (removeApp && existsSync(at.app)) {
+    // 지우다 멈춰도 반만 남은 앱이 제자리에 있지 않게 먼저 치운다.
+    await clearBundles(at)
+    mkdirSync(root, { recursive: true, mode: 0o700 })
+    rename(at.app, at.retired)
+  }
+  for (const path of [...labels.map(at.plist), ...inRoot]) await rm(path, { recursive: true, force: true })
   removeRoot(root, log)
   log(`등록 정보와 화면 설정은 ${dataDir}에 남겼다`)
 }
@@ -215,28 +231,38 @@ async function isLive(
     if (readIfExists(at(label))?.toString('utf8') !== plists[label]) return false
     if ((await agentState(exec, label)) === 'none') return false
   }
-  return (await askLauncher(root)) !== undefined
+  // 답하지 않는 launcher는 이어받지 못한다.
+  return (await askLauncher(root).catch(() => undefined)) !== undefined
 }
 
-/** 데몬을 닫고 화면 앱까지 끝난 다음 launchd에서 내린다. */
-async function stopAgents(root: string, exec: Exec, labels: string[]): Promise<void> {
+type Stopping = { root: string; exec: Exec; log: Log; unloadMs: number }
+
+/** 데몬과 화면 앱이 스스로 끝나게 한 뒤 launchd에서 내린다. 스스로 끝나지 않으면 launchd가 끝낸다. */
+async function stopAgents(o: Stopping, labels: string[]): Promise<void> {
+  const { root, exec, log } = o
+  const gently = (stopping: Promise<void>) =>
+    stopping.catch((e: Error) => log(`스스로 끝나지 않아 launchd로 끝낸다: ${e.message}`))
+  const ownDaemon = labels.includes(DAEMON_LABEL)
   // current.json이 없거나 깨졌으면 알릴 길이 없어 launchd가 끝낸다.
-  if (readCurrent(root)) await stopLauncher(root)
-  if (labels.includes(DAEMON_LABEL)) await unload(exec, DAEMON_LABEL)
+  if (readCurrent(root)) await (ownDaemon ? gently(stopLauncher(root)) : stopLauncher(root))
+  if (ownDaemon) await unload(o, DAEMON_LABEL)
   if (!labels.includes(SCREEN_LABEL)) return
-  await macLauncher(exec).stop()
-  await unload(exec, SCREEN_LABEL)
+  await gently(macLauncher(exec).stop())
+  await unload(o, SCREEN_LABEL)
 }
+
+/** 확인하지 못하면 남아 있는 것으로 본다. */
+const isLoaded = async (exec: Exec, label: string) => (await agentState(exec, label).catch(() => 'running')) !== 'none'
 
 /** 내린 것이 목록에서 사라질 때까지 기다린다. 올린 적이 없으면 할 일이 없다. */
-async function unload(exec: Exec, label: string): Promise<void> {
-  if ((await agentState(exec, label)) === 'none') return
+async function unload({ exec, unloadMs }: Stopping, label: string): Promise<void> {
+  if (!(await isLoaded(exec, label))) return
   // 아직 내리는 중이어도 실패로 나온다. 결과는 상태로 본다.
   const failed = await exec('launchctl', ['bootout', launchTarget(label)]).then(
     () => undefined,
     (e: Error) => e,
   )
-  for (const until = Date.now() + UNLOAD_MS; (await agentState(exec, label)) !== 'none'; await sleep(RETRY_MS))
+  for (const until = Date.now() + unloadMs; await isLoaded(exec, label); await sleep(RETRY_MS))
     if (Date.now() > until) throw failed ?? new Error(`${label}을 launchd에서 내리지 못했다`)
 }
 
@@ -263,38 +289,31 @@ function writePlist(path: string, text: string): void {
 
 // ── 앱 묶음 ──
 
-const staged = (app: string) => `${app}.new`
-const retired = (app: string) => `${app}.old`
+type Places = ReturnType<typeof places>
 
-/** 데몬을 멈추기 전에 새 앱을 옆에 복사해 확인한다. */
-async function stageBundle(from: string, app: string, files: Record<string, string>): Promise<void> {
-  const temp = staged(app)
-  await removeBundle(temp)
-  // 복사하다 멈춰도 다음에 우리 것인지 알 수 있게 Info.plist부터 쓴다.
-  for (const name of [INFO, ...Object.keys(files).filter((n) => n !== INFO)]) {
-    const to = join(temp, name)
-    mkdirSync(dirname(to), { recursive: true })
-    copyFileSync(join(from, name), to)
-    if (sha256(readFileSync(to)) !== files[name]) throw new Error(`화면 앱의 ${name}을 제대로 쓰지 못했다`)
+/** 데몬을 멈추기 전에 새 앱을 우리 폴더에 복사해 확인한다. */
+function stageBundle(from: string, to: string, files: Record<string, string>): void {
+  for (const [name, expected] of Object.entries(files)) {
+    const path = join(to, name)
+    mkdirSync(dirname(path), { recursive: true })
+    copyFileSync(join(from, name), path)
+    if (sha256(readFileSync(path)) !== expected) throw new Error(`화면 앱의 ${name}을 제대로 쓰지 못했다`)
   }
 }
 
-async function swapBundle(app: string): Promise<void> {
-  const old = retired(app)
-  await removeBundle(old)
+/** 이름만 바꿔 넣는다. 새 앱을 넣지 못하면 앞의 앱을 되돌린다. */
+function swapBundle({ app, staged, retired }: Places): void {
+  mkdirSync(dirname(app), { recursive: true })
   const replacing = existsSync(app)
-  if (replacing) rename(app, old)
+  if (replacing) rename(app, retired)
   try {
-    rename(staged(app), app)
+    rename(staged, app)
   } catch (e) {
-    if (replacing) rename(old, app)
+    if (replacing) rename(retired, app)
     throw e
   }
-  await removeBundle(old)
 }
 
-async function removeBundle(path: string): Promise<void> {
-  if (!existsSync(path)) return
-  if (!isOurs(path)) throw new Error(`krill이 만든 것이 아니라서 지우지 않는다: ${path}`)
-  await rm(path, { recursive: true, force: true })
+async function clearBundles({ staged, retired }: Places): Promise<void> {
+  for (const path of [staged, retired]) await rm(path, { recursive: true, force: true })
 }

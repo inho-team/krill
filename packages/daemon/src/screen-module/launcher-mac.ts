@@ -45,7 +45,7 @@ export function macLauncher(exec: Exec, graceMs = GRACE_MS): ScreenLauncher {
       if (await gone()) return
       // 그 사이에 끝났으면 실패한다. 결과는 아래에서 다시 본다.
       await exec('launchctl', ['kill', 'SIGTERM', target]).catch(() => undefined)
-      if (!(await gone())) throw new Error('화면 앱이 끝나지 않는다')
+      if (!(await gone())) throw Object.assign(new Error('화면 앱이 끝나지 않는다'), { code: 'stop_timeout' })
     },
   }
 }

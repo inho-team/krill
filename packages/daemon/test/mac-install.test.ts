@@ -7,10 +7,12 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmdirSync,
   statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
+import { createServer, type Socket } from 'node:net'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { describe, expect, test } from 'vitest'
@@ -90,6 +92,9 @@ function world(onFinished: OnFinished) {
   const running: Promise<void>[] = []
   /** bootout 바로 뒤의 bootstrap이 실패하는 횟수 */
   const busy = { left: 0 }
+  /** launchctl이 일부러 다르게 굴게 한다. */
+  const odd: { onBootout?: (label: string) => void; bootoutFails?: boolean; stays?: string; appIgnoresKill?: boolean } =
+    {}
   let serving: object = {}
   mkdirSync(home, { recursive: true })
   const stopDaemon = () => {
@@ -126,14 +131,35 @@ function world(onFinished: OnFinished) {
     if (args[0] === 'print') return printed(service.running ? 'running' : 'not running')
     if (args[0] === 'bootout') {
       if (label === DAEMON && service.running) stopDaemon()
+      odd.onBootout?.(label)
       // 내리는 일은 명령이 끝난 뒤에도 잠깐 이어진다.
-      setTimeout(() => loaded.delete(label), 30)
+      if (odd.stays !== label) setTimeout(() => loaded.delete(label), 30)
+      if (odd.bootoutFails) throw new Error('launchctl bootout: Boot-out failed: 36: Operation now in progress')
     }
-    if (args[0] === 'kill') service.running = false
+    if (args[0] === 'kill' && !odd.appIgnoresKill) service.running = false
     return ''
   }
   const verbs = () => calls.filter(([file, verb]) => file === 'launchctl' && verb !== 'print').map((c) => c[1])
   const log = (line: string) => logs.push(line)
+  /** launcher가 멈춘 것처럼, 소켓은 받지만 답하지 않게 바꾼다. launchd가 내려야 끝난다. */
+  const hangLauncher = async () => {
+    const current = readCurrent(root)!
+    stopDaemon()
+    await Promise.all(running)
+    writeCurrent(root, current)
+    const sockets: Socket[] = []
+    const server = createServer((socket) => void sockets.push(socket.on('error', () => undefined)))
+    await new Promise<void>((r) => server.listen(join(root, 'l.sock'), r))
+    const end = () => {
+      server.close()
+      for (const socket of sockets) socket.destroy()
+    }
+    onFinished(end)
+    loaded.get(DAEMON)!.running = true
+    odd.onBootout = (label) => {
+      if (label === DAEMON) end()
+    }
+  }
   return {
     home,
     root,
@@ -144,11 +170,13 @@ function world(onFinished: OnFinished) {
     calls,
     logs,
     busy,
+    odd,
     verbs,
+    hangLauncher,
     serve: (status: object) => (serving = status),
     pack: (name: string, files?: Record<string, string>) => makePack(join(base, name), files),
     install: (from: string) => installMac({ from, home, exec, log }),
-    uninstall: () => uninstallMac({ home, exec, log }),
+    uninstall: (unloadMs?: number) => uninstallMac({ home, exec, log, ...(unloadMs ? { unloadMs } : {}) }),
   }
 }
 
@@ -178,6 +206,7 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
       ThrottleInterval: 1,
     })
     for (const file of files) expect(statSync(file).mode & 0o777).toBe(0o644)
+    expect(statSync(join(w.root, 'current.json')).mode & 0o777).toBe(0o600)
     for (const dir of [w.root, w.dataDir]) expect(statSync(dir).mode & 0o777).toBe(0o700)
     for (const file of [join(at, 'node'), join(w.app, EXE)]) expect(statSync(file).mode & 0o777).toBe(0o755)
     expect(readFileSync(join(w.app, 'Contents/_CodeSignature/CodeResources'), 'utf8')).toBe('서명')
@@ -284,11 +313,18 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
     for (const file of others) writeFileSync(file, '남의 것')
     w.serve({ TCP: { 47810: { TCPForward: '127.0.0.1:5432' }, 443: { HTTPS: true } } })
     w.logs.length = 0
+    let before: string[] = []
+    w.odd.onBootout = () => {
+      if (before.length === 0) before = [...w.logs]
+    }
     await w.uninstall()
+    // 내릴 것과 지울 것을 모두 알린 다음에 내린다.
+    expect(w.verbs().slice(-2)).toEqual(['bootout', 'bootout'])
+    expect(before).toEqual(expect.arrayContaining([DAEMON, SCREEN].map((l) => expect.stringContaining(`내린다: ${l}`))))
     const removed = [w.app, join(w.agents, `${DAEMON}.plist`), join(w.agents, `${SCREEN}.plist`), w.root]
     for (const path of removed) {
       expect(existsSync(path)).toBe(false)
-      expect(w.logs.join('\n')).toContain(path)
+      expect(before.join('\n')).toContain(path)
     }
     for (const path of [...others, join(w.dataDir, 'clients.json')]) expect(existsSync(path)).toBe(true)
     expect(w.loaded.size).toBe(0)
@@ -300,6 +336,101 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
     await w.uninstall()
     expect(w.calls.at(-1)).toEqual(['tailscale', 'serve', '--tcp=47810', 'off'])
     expect(w.logs.join('\n')).toContain('47810')
+  })
+
+  test('launcher가 멈춰 답하지 않아도 launchd로 내리고 다시 설치하거나 제거한다', async ({ onTestFinished }) => {
+    const w = world(onTestFinished)
+    const pack = w.pack('p')
+    await w.install(pack)
+    await w.hangLauncher()
+    await w.install(pack)
+    expect(w.logs.join('\n')).toContain('답하지 않는다')
+    expect(await askLauncher(w.root)).toMatchObject({ ready: true })
+
+    await w.hangLauncher()
+    await w.uninstall()
+    expect(w.loaded.size).toBe(0)
+    for (const path of [w.root, w.app]) expect(existsSync(path)).toBe(false)
+  })
+
+  test('화면 앱이 끝나지 않아도 launchd로 내리고 다시 설치하거나 제거한다', async ({ onTestFinished }) => {
+    const w = world(onTestFinished)
+    await w.install(w.pack('p'))
+    w.odd.appIgnoresKill = true
+    w.loaded.get(SCREEN)!.running = true
+    expect(await w.install(w.pack('q', { [`${BUNDLE}/${EXE}`]: 'app 2' }))).toEqual({ appChanged: true })
+    expect(w.logs.join('\n')).toContain('화면 앱이 끝나지 않는다')
+    expect(readFileSync(join(w.app, EXE), 'utf8')).toBe('app 2')
+
+    w.loaded.get(SCREEN)!.running = true
+    await w.uninstall()
+    expect(w.loaded.size).toBe(0)
+    for (const path of [w.root, w.app]) expect(existsSync(path)).toBe(false)
+  })
+
+  test('bootout이 실패로 나와도 내려갔으면 계속하고, 남아 있으면 지우지 않는다', async ({ onTestFinished }) => {
+    const w = world(onTestFinished)
+    await w.install(w.pack('p'))
+    w.odd.bootoutFails = true
+    await w.install(w.pack('q', { 'runtime/launcher.mjs': 'launcher 2' }))
+    expect(await askLauncher(w.root)).toMatchObject({ ready: true })
+
+    w.odd.stays = DAEMON
+    await expect(w.uninstall(300)).rejects.toThrow('Boot-out failed')
+    for (const path of [join(w.root, 'runtime'), w.app, join(w.agents, `${DAEMON}.plist`)])
+      expect(existsSync(path)).toBe(true)
+    delete w.odd.stays
+    await w.uninstall()
+    expect(existsSync(w.root)).toBe(false)
+  })
+
+  test('쓰다 만 준비 폴더가 남아 있어도 설치하고 제거한다', async ({ onTestFinished }) => {
+    const w = world(onTestFinished)
+    const left = ['screen.new', 'screen.old'].map((name) => join(w.root, name))
+    // Info.plist 없이 남은 것도 우리 폴더 안이라 우리 것이다.
+    const leave = () => {
+      for (const dir of left) {
+        mkdirSync(join(dir, 'Contents/MacOS'), { recursive: true })
+        writeFileSync(join(dir, EXE), '쓰다 맒')
+      }
+    }
+    leave()
+    const pack = w.pack('p')
+    await w.install(pack)
+    for (const dir of left) expect(existsSync(dir)).toBe(false)
+    expect(readFileSync(join(w.app, EXE), 'utf8')).toBe('app 1')
+    expect(readdirSync(dirname(w.app))).toEqual([BUNDLE])
+    // 앱이 그대로여도 정리한다.
+    leave()
+    expect(await w.install(pack)).toEqual({ appChanged: false })
+    for (const dir of left) expect(existsSync(dir)).toBe(false)
+    leave()
+    await w.uninstall()
+    expect(existsSync(w.root)).toBe(false)
+  })
+
+  test('새 앱을 넣지 못하면 앞의 앱을 되돌리고, 넣은 뒤 실패하면 권한 안내를 남긴다', async ({ onTestFinished }) => {
+    const w = world(onTestFinished)
+    await w.install(w.pack('p'))
+    const pack = w.pack('q', { [`${BUNDLE}/${EXE}`]: 'app 2' })
+    w.odd.onBootout = (label) => {
+      if (label === SCREEN) renameSync(join(w.root, 'screen.new'), join(w.root, '빼돌림'))
+    }
+    await expect(w.install(pack)).rejects.toThrow('다시 설치한다')
+    expect(readFileSync(join(w.app, EXE), 'utf8')).toBe('app 1')
+    expect(w.logs.join('\n')).not.toContain('다시 허용')
+
+    // 앞에서 이미 내렸으므로 다시 올려 둔다.
+    w.loaded.set(SCREEN, { running: false })
+    const blocked = join(w.agents, `${SCREEN}.plist.tmp`)
+    w.odd.onBootout = () => mkdirSync(blocked, { recursive: true })
+    await expect(w.install(pack)).rejects.toThrow('다시 설치한다')
+    expect(readFileSync(join(w.app, EXE), 'utf8')).toBe('app 2')
+    expect(w.logs.join('\n')).toContain('다시 허용')
+    rmdirSync(blocked)
+    delete w.odd.onBootout
+    await w.install(pack)
+    expect(await askLauncher(w.root)).toMatchObject({ ready: true })
   })
 
   test('이름이 같은 남의 앱과 에이전트는 바꾸지도 지우지도 않는다', async ({ onTestFinished }) => {
@@ -387,7 +518,10 @@ describe.skipIf(process.platform !== 'darwin')('맥의 화면 앱 launcher', () 
   })
 
   test('launcher.stop은 끝내지 못해도 멈춰 있지 않고 실패로 끝난다', async () => {
-    await expect(fake(['running']).launcher.stop()).rejects.toThrow('끝나지 않는다')
+    await expect(fake(['running']).launcher.stop()).rejects.toMatchObject({
+      code: 'stop_timeout',
+      message: '화면 앱이 끝나지 않는다',
+    })
     const broken = fake(['running'], ['print', 'kill'])
     await expect(broken.launcher.stop()).rejects.toThrow()
     expect(broken.calls).toEqual([['kill', 'SIGTERM']])
