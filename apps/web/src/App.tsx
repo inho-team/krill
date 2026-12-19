@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AgentStatus, TicketStatus, WhoAmI } from '@krill/protocol'
 import { useKrill, type KrillStore, type Tab } from './api/store.js'
+import { browserErrorText } from './browser/BrowserPane.js'
 import { AgentsPanel } from './chrome/AgentsPanel.js'
 import { MemberDialog } from './team/MemberDialog.js'
 import { TeamDialog } from './team/TeamDialog.js'
@@ -77,11 +78,19 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     void store.openTerminal(ref, worktreeTitle(store, ref)).catch(store.notify)
   }
 
+  const newBrowser = () => {
+    setMenuOpen(false)
+    void store.openBrowser().catch((e: unknown) => store.notify(new Error(browserErrorText(e, t))))
+  }
+
   // 데스크톱 앱 메뉴 명령. ⌘W는 활성 탭을 닫고, 탭이 없으면 창을 닫는다(앱은 트레이에 남음).
   useEffect(() =>
     window.krill?.onCommand?.((cmd) => {
       if (cmd === 'new-terminal') return newTerminal()
+      if (cmd === 'new-browser') return newBrowser()
       if (cmd === 'settings') return openSettings()
+      // 좁은 화면에서도 쓰므로 main.tsx가 맡는다.
+      if (cmd === 'reload') return
       const active = store.get().activeTabId
       if (active) store.closeTab(active)
       else window.close()
@@ -305,6 +314,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               menuOpen ? (
                 <NewTabMenu
                   onTerminal={newTerminal}
+                  onBrowser={window.krill?.browser ? newBrowser : undefined}
                   available={selected ? (agentsAvailable[selected.hostId] ?? []) : []}
                   onStartAgent={startAgent}
                   running={running}
@@ -611,7 +621,7 @@ function tabMenuItems(store: KrillStore, tab: Tab, t: ReturnType<typeof useI18n>
       { label: t('tabs.openInTerminal'), disabled: !tab.sessionId, run: () => store.openAgentTerminal(tab.id) },
       { label: t('tabs.closeSession'), danger: true, run: () => store.closeAgentSession(tab.id) },
     ]
-  if (tab.kind === 'file') return []
+  if (tab.kind === 'file' || tab.kind === 'browser') return []
   const pane = tab.panes.at(-1)
   return pane ? [{ label: t('tabs.closeTerminal'), danger: true, run: () => store.closeTerminal(pane) }] : []
 }
