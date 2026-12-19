@@ -217,13 +217,13 @@ Expected: 8줄 모두 `"pass":true`, 종료 코드 0
 ### Task 5: 판정과 문서
 
 **Files:**
-- Create: `docs/analysis/18-d0-windows-daemon.md`
+- Create: `docs/analysis/22-d0-windows-daemon.md`
 - Modify: `docs/analysis/README.md`, `docs/superpowers/specs/2026-12-19-krill-daemon-design.md`, `docs/superpowers/specs/2026-12-18-krill-design.md`
 
 - [ ] **Step 1: 결과 문서 작성.** 관문별 결과, Windows 빌드, 번들·시스템 ConPTY 비교, 호스트와 데몬의 메모리, 실패와 원인, 확인하지 못한 것, D1으로 넘기는 위험을 적는다. orca·herdr-core·wmux·t3code 조사에서 쓴 근거와 커밋도 여기에 남긴다.
 
 - [ ] **Step 2: 설계 갱신.** 데몬 설계 4·5·8절에서 실측으로 바뀐 내용을 고친다. krill 설계 2절의 비목표에는 "Windows 터미널은 예외: 데몬 설계 참고"를 더한다. 관문 1~3이 실패했으면 설계를 고치지 않고 B안 전환 여부를 사용자에게 묻는다.
 
-- [ ] **Step 3: 검사** — `grep -rnE "/Users/|C:\\\\Users" docs/analysis/18-d0-windows-daemon.md spikes/d0-daemon/observed` → 출력 없음, 저장소 루트에서 `pnpm check` → 통과
+- [ ] **Step 3: 검사** — `grep -rnE "/Users/|C:\\\\Users" docs/analysis/22-d0-windows-daemon.md spikes/d0-daemon/observed` → 출력 없음, 저장소 루트에서 `pnpm check` → 통과
 
 - [ ] **Step 4: 커밋** — `git add docs && git commit -m "docs(daemon): D0 Windows 시험 결과와 설계 반영"`

@@ -10,6 +10,7 @@ import { GearIcon, PencilIcon, PlugIcon, WorkflowIcon } from '../theme/icons.js'
 import { IconButton } from './parts.js'
 import { BottomTabs, type MobileTab } from './SpacesScreen.js'
 import { MemberSheet, NewTeamSheet } from './TeamSheets.js'
+import { WorkflowScreen } from './WorkflowScreen.js'
 
 type Props = {
   store: KrillStore
@@ -26,6 +27,10 @@ export function TeamsScreen({ store, onOpen, onSettings, onTab }: Props) {
   const agents = useKrill(store, (s) => s.agents)
   const teams = useKrill(store, (s) => s.teams)
   const members = useKrill(store, (s) => s.members)
+  const workflows = useKrill(store, (s) => s.workflows)
+  const runs = useKrill(store, (s) => s.runs)
+  const editor = useKrill(store, (s) => s.editor)
+  const flow = editor ? workflows.find((w) => w.id === editor.workflowId) : undefined
   const settings = useKrillSettings()
   const usage = primaryUsage(hosts, settings.usage)
   const connected = hosts.filter((h) => h.state === 'connected').length
@@ -108,8 +113,7 @@ export function TeamsScreen({ store, onOpen, onSettings, onTab }: Props) {
               <span style={{ fontSize: 12, color: 'var(--muted)' }}>{g.list.length}</span>
               {g.id && (
                 <button
-                  disabled
-                  title={t('team.comingWithWorkflows')}
+                  onClick={() => void store.openWorkflow('team', g.id).catch(() => {})}
                   style={{
                     marginLeft: 'auto',
                     height: 32,
@@ -119,8 +123,7 @@ export function TeamsScreen({ store, onOpen, onSettings, onTab }: Props) {
                     alignItems: 'center',
                     gap: 6,
                     fontSize: 12,
-                    color: 'var(--text4)',
-                    opacity: 0.5,
+                    color: 'var(--text3)',
                   }}
                 >
                   <WorkflowIcon size={17} />
@@ -224,6 +227,20 @@ export function TeamsScreen({ store, onOpen, onSettings, onTab }: Props) {
             onSettings()
           }}
           onClose={() => setEditing(undefined)}
+        />
+      )}
+      {flow && (
+        <WorkflowScreen
+          workflow={flow}
+          runs={runs}
+          teams={teams}
+          members={members}
+          onSave={(input) => store.saveWorkflow(flow.id, input)}
+          onOn={(on) => store.setWorkflowOn(flow.id, on)}
+          onTest={() => store.runWorkflow(flow.id)}
+          onDecide={store.decideRun}
+          onOwner={(scope, id) => void store.openWorkflow(scope, id).catch(() => {})}
+          onClose={store.closeWorkflow}
         />
       )}
       {newTeam && (

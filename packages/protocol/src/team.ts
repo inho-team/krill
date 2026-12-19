@@ -7,6 +7,7 @@ export const TEAM_COLORS = ['purple', 'blue', 'green', 'orange'] as const
 export const MEMBER_COLORS = ['#D0694A', '#4B76D1', '#348F63', '#8455C9', '#5B6675', '#B8507A'] as const
 export const ENGINES = ['claude', 'codex', 'gemini'] as const
 export const TEAM_WORKFLOWS = ['release', 'review', 'blank'] as const
+export type TeamWorkflow = (typeof TEAM_WORKFLOWS)[number]
 
 const Name = z.string().trim().min(1).max(64)
 const Ref = z.object({ hostId: z.string().min(1), worktreeId: z.string().min(1) }).strict()

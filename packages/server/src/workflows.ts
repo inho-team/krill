@@ -1,0 +1,150 @@
+import { EventEmitter } from 'node:events'
+import { randomUUID } from 'node:crypto'
+import {
+  RUNS_KEPT,
+  unrunnable,
+  workflowTemplate,
+  type TeamWorkflow,
+  type Workflow,
+  type WorkflowInput,
+  type WorkflowRun,
+  type WorkflowScope,
+  type WorkflowsSnapshot,
+} from '@krill/protocol'
+import type { Store } from './store.js'
+import { TeamBadInput, TeamNotFound } from './teams.js'
+
+type DocStore = Pick<Store, 'listDocs' | 'saveDoc' | 'deleteDoc'>
+
+/** 주인 확인과 틀 채우기. 없는 주인이면 TeamNotFound를 던진다. */
+export type WorkflowOwners = {
+  team(id: string): { workflow: TeamWorkflow; memberIds: string[] }
+  member(id: string): unknown
+  people(ids: string[]): { id: string; name: string }[]
+}
+
+/**
+ * 워크플로우와 실행 기록(krill 고유 상태). 주인(팀·팀원)마다 워크플로우 하나.
+ * 바뀔 때마다 'workflows'로 스냅샷을 알린다.
+ */
+export class WorkflowsService extends EventEmitter {
+  private workflows: Workflow[]
+  private runs: WorkflowRun[]
+
+  constructor(
+    private readonly store: DocStore,
+    private readonly owners: WorkflowOwners,
+    private readonly now: () => number = Date.now,
+    private readonly newId: () => string = randomUUID,
+  ) {
+    super()
+    this.workflows = store.listDocs('workflow') as Workflow[]
+    this.runs = (store.listDocs('workflowRun') as WorkflowRun[]).sort((a, b) => a.startedAt - b.startedAt)
+  }
+
+  snapshot(): WorkflowsSnapshot {
+    return { workflows: this.workflows.map((w) => ({ ...w })), runs: this.runs.map((r) => ({ ...r })) }
+  }
+
+  workflow(id: string): Workflow {
+    const w = this.workflows.find((x) => x.id === id)
+    if (!w) throw new TeamNotFound('워크플로우', id)
+    return w
+  }
+
+  list(): Workflow[] {
+    return [...this.workflows]
+  }
+
+  run(id: string): WorkflowRun {
+    const r = this.runs.find((x) => x.id === id)
+    if (!r) throw new TeamNotFound('실행', id)
+    return r
+  }
+
+  /** 주인의 워크플로우를 돌려준다. 없으면 틀로 만든다. */
+  ensure(scope: WorkflowScope, ownerId: string): WorkflowsSnapshot {
+    if (this.workflows.some((w) => w.scope === scope && w.ownerId === ownerId)) return this.snapshot()
+    const tpl =
+      scope === 'team'
+        ? (() => {
+            const t = this.owners.team(ownerId)
+            return workflowTemplate('team', t.workflow, this.owners.people(t.memberIds))
+          })()
+        : (this.owners.member(ownerId), workflowTemplate('member', 'routine', this.owners.people([ownerId])))
+    const wf: Workflow = { id: this.newId(), scope, ownerId, on: false, updatedAt: this.now(), ...tpl }
+    this.workflows.push(wf)
+    this.saveWf(wf)
+    return this.changed()
+  }
+
+  /** 그래프를 바꾼다. 실행 못 하는 노드가 생기면 끈다. */
+  save(id: string, input: WorkflowInput): WorkflowsSnapshot {
+    const w = this.workflow(id)
+    const next: Workflow = { ...w, ...input, updatedAt: this.now() }
+    if (unrunnable(next).length > 0) next.on = false
+    this.replace(next)
+    return this.changed()
+  }
+
+  setOn(id: string, on: boolean): WorkflowsSnapshot {
+    const w = this.workflow(id)
+    const bad = unrunnable(w)
+    if (on && bad.length > 0)
+      throw new TeamBadInput(`아직 실행할 수 없는 노드가 있다: ${bad.map((n) => `${n.id}(${n.kind})`).join(', ')}`)
+    this.replace({ ...w, on, updatedAt: this.now() })
+    return this.changed()
+  }
+
+  delete(id: string): WorkflowsSnapshot {
+    this.workflow(id)
+    this.workflows = this.workflows.filter((w) => w.id !== id)
+    this.store.deleteDoc('workflow', id)
+    this.emit('deleted', id)
+    return this.changed()
+  }
+
+  /** 주인이 지워지면 그 워크플로우를 지운다. */
+  dropOwner(scope: WorkflowScope, ownerId: string): void {
+    const w = this.workflows.find((x) => x.scope === scope && x.ownerId === ownerId)
+    if (w) this.delete(w.id)
+  }
+
+  /** 새 실행 번호. 남은 기록 중 가장 큰 번호 다음. */
+  nextRunNumber(workflowId: string): number {
+    return Math.max(0, ...this.runs.filter((r) => r.workflowId === workflowId).map((r) => r.number)) + 1
+  }
+
+  /** 실행 기록을 넣거나 바꾼다. 워크플로우마다 최근 RUNS_KEPT개만 남긴다. */
+  putRun(run: WorkflowRun): void {
+    const i = this.runs.findIndex((r) => r.id === run.id)
+    if (i >= 0) this.runs[i] = run
+    else this.runs.push(run)
+    this.store.saveDoc('workflowRun', run.id, run, run.startedAt)
+    // 돌거나 기다리는 실행은 지우지 않는다. 끝난 실행 중 오래된(startedAt) 것부터 지운다.
+    const mine = this.runs.filter((r) => r.workflowId === run.workflowId)
+    const finished = mine
+      .filter((r) => r.status !== 'running' && r.status !== 'waiting')
+      .sort((x, y) => x.startedAt - y.startedAt)
+    for (const old of finished.slice(0, Math.max(0, Math.min(finished.length, mine.length - RUNS_KEPT)))) {
+      this.runs = this.runs.filter((r) => r.id !== old.id)
+      this.store.deleteDoc('workflowRun', old.id)
+    }
+    this.changed()
+  }
+
+  private replace(w: Workflow): void {
+    this.workflows = this.workflows.map((x) => (x.id === w.id ? w : x))
+    this.saveWf(w)
+  }
+
+  private saveWf(w: Workflow): void {
+    this.store.saveDoc('workflow', w.id, w, w.updatedAt)
+  }
+
+  private changed(): WorkflowsSnapshot {
+    const snap = this.snapshot()
+    this.emit('workflows', snap)
+    return snap
+  }
+}

@@ -1,0 +1,55 @@
+import { expect, test } from 'vitest'
+import { DEFAULT_SETTINGS, PushSubscribeInput, alertAllowed, alertText, type KrillSettings } from '../src/index.js'
+
+const at = (h: number, m = 0) => new Date(2026, 11, 19, h, m)
+const withNotify = (n: Partial<KrillSettings['notify']>): KrillSettings => ({
+  ...DEFAULT_SETTINGS,
+  notify: { ...DEFAULT_SETTINGS.notify, ...n },
+})
+
+test('방해 금지는 23시부터 8시 전까지 막는다', () => {
+  const s = withNotify({ dnd: true })
+  expect(alertAllowed(s, 'needsYou', at(22, 59))).toBe(true)
+  expect(alertAllowed(s, 'needsYou', at(23, 0))).toBe(false)
+  expect(alertAllowed(s, 'phone', at(7, 59))).toBe(false)
+  expect(alertAllowed(s, 'needsYou', at(8, 0))).toBe(true)
+  expect(alertAllowed(s, 'test', at(2, 0))).toBe(true)
+})
+
+test('끈 항목은 막고 Phone alert와 시험은 항상 보낸다', () => {
+  const off = withNotify({ needsYou: false, workDone: false, inbox: false, pushPr: false })
+  for (const k of ['needsYou', 'workDone', 'inbox', 'pushPr'] as const) expect(alertAllowed(off, k, at(12))).toBe(false)
+  expect(alertAllowed({ ...off, usage: { ...off.usage, alert80: false } }, 'alert80', at(12))).toBe(false)
+  expect(alertAllowed(off, 'phone', at(12))).toBe(true)
+  expect(alertAllowed(off, 'test', at(12))).toBe(true)
+  expect(alertAllowed(DEFAULT_SETTINGS, 'pushPr', at(12))).toBe(false)
+  expect(alertAllowed(DEFAULT_SETTINGS, 'needsYou', at(12))).toBe(true)
+})
+
+test('문구는 기기 언어로 쓴다', () => {
+  expect(alertText('en', { kind: 'needsYou', name: 'Seoha', tag: 't' })).toEqual({
+    title: 'Seoha needs you',
+    body: 'Open krill to answer.',
+  })
+  expect(alertText('ko', { kind: 'needsYou', name: '서하', tag: 't' }).title).toBe('서하 님이 기다려요')
+  expect(alertText('ko', { kind: 'phone', detail: 'KRL-1 끝', tag: 't' })).toEqual({ title: 'krill', body: 'KRL-1 끝' })
+  for (const lang of ['en', 'ko'] as const)
+    for (const kind of ['needsYou', 'workDone', 'inbox', 'pushPr', 'alert80', 'phone', 'test'] as const) {
+      const t = alertText(lang, { kind, name: 'A', detail: 'B', tag: 'x' })
+      expect(t.title.length).toBeGreaterThan(0)
+      expect(t.body.length).toBeGreaterThan(0)
+    }
+})
+
+test('구독은 https 주소와 키만 받는다', () => {
+  const ok = {
+    endpoint: 'https://fcm.googleapis.com/fcm/send/abc',
+    keys: { p256dh: 'BAbc_-', auth: 'xyz' },
+    lang: 'ko',
+  }
+  expect(PushSubscribeInput.safeParse(ok).success).toBe(true)
+  expect(PushSubscribeInput.safeParse({ ...ok, endpoint: 'http://x.test/a' }).success).toBe(false)
+  expect(PushSubscribeInput.safeParse({ ...ok, keys: { p256dh: 'a b', auth: 'x' } }).success).toBe(false)
+  expect(PushSubscribeInput.safeParse({ ...ok, lang: 'fr' }).success).toBe(false)
+  expect(PushSubscribeInput.safeParse({ ...ok, extra: 1 }).success).toBe(false)
+})

@@ -1,13 +1,25 @@
 import type { HostSummary } from '@krill/protocol'
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useI18n, type Lang } from '../i18n/index.js'
 import { Segment } from '../settings/SettingsDialog.js'
 import { useKrillSettings } from '../settings/SettingsProvider.js'
 import { EngineHead, UsageBar } from '../settings/UsageBars.js'
 import { BackIcon } from '../theme/icons.js'
 import { IconButton } from './parts.js'
+import { disablePush, enablePush, pushState, type PushApi, type PushEnv, type PushState } from '../pwa/push.js'
 
-type Props = { hosts: HostSummary[]; lang: Lang; onLang(l: Lang): void; onBack(): void; note?: string }
+type PushControl = { env: PushEnv; api: PushApi & { test(): Promise<void> } }
+
+type Props = {
+  hosts: HostSummary[]
+  lang: Lang
+  onLang(l: Lang): void
+  onBack(): void
+  note?: string
+  /** 폰(기기)일 때만: 웹 푸시 켜기·끄기·시험. */
+  push?: PushControl
+  onError?: (e: unknown) => void
+}
 
 const card = {
   borderRadius: 14,
@@ -17,7 +29,7 @@ const card = {
 const lbl = { fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: 'var(--muted)' } as const
 
 /** 모바일 설정(5.13절): 전체 화면, 섹션 탭 없이 Connected AI · General을 이어 붙인다. */
-export function SettingsScreen({ hosts, lang, onLang, onBack, note }: Props) {
+export function SettingsScreen({ hosts, lang, onLang, onBack, note, push, onError }: Props) {
   const { t } = useI18n()
   const { settings, patch, usage } = useKrillSettings()
   const live = hosts.filter((h) => h.state === 'connected')
@@ -106,6 +118,7 @@ export function SettingsScreen({ hosts, lang, onLang, onBack, note }: Props) {
               {t('mobile.remoteCount', { count: remote })}
             </span>
           </Row>
+          {push && <PushRow push={push} lang={lang} {...(onError ? { onError } : {})} />}
           <Row label={t('mobile.needsYouAlerts')}>
             <Box
               label={t('mobile.needsYouAlerts')}
@@ -167,5 +180,93 @@ function Box({ label, checked, onChange }: { label: string; checked: boolean; on
       onChange={(e) => onChange(e.target.checked)}
       style={{ width: 20, height: 20 }}
     />
+  )
+}
+
+/** 폰 알림 줄: 상태 문구와 켜기·끄기·시험 보내기. */
+function PushRow({ push, lang, onError }: { push: PushControl; lang: Lang; onError?: (e: unknown) => void }) {
+  const { t } = useI18n()
+  const [state, setState] = useState<PushState | undefined>()
+  const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(false)
+  useEffect(() => {
+    let live = true
+    pushState(push.env, push.api).then(
+      (s) => live && setState(s),
+      (e: unknown) => {
+        if (live) setState('off')
+        onError?.(e)
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [push, onError])
+  const run = (f: () => Promise<PushState | void>) => {
+    setBusy(true)
+    f().then(
+      (s) => {
+        if (s) setState(s)
+        setBusy(false)
+      },
+      (e: unknown) => {
+        setBusy(false)
+        onError?.(e)
+      },
+    )
+  }
+  const btn = {
+    height: 32,
+    padding: '0 12px',
+    borderRadius: 8,
+    border: '1px solid var(--line2)',
+    background: 'transparent',
+    color: 'var(--text)',
+    fontSize: 13,
+  } as const
+  const note = (text: string) => (
+    <span style={{ fontSize: 12.5, color: 'var(--muted)', textAlign: 'right' }}>{text}</span>
+  )
+  return (
+    <Row label={t('mobile.push')}>
+      {state === undefined && note('…')}
+      {state === 'unsupported' && note(t('mobile.push.unsupported'))}
+      {state === 'needsInstall' && note(t('mobile.push.needsInstall'))}
+      {state === 'denied' && note(t('mobile.push.denied'))}
+      {state === 'off' && (
+        <button disabled={busy} onClick={() => run(() => enablePush(push.env, push.api, lang))} style={btn}>
+          {t('mobile.push.turnOn')}
+        </button>
+      )}
+      {state === 'on' && (
+        <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          {sent && note(t('mobile.push.sent'))}
+          <button
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                await push.api.test()
+                setSent(true)
+              })
+            }
+            style={btn}
+          >
+            {t('mobile.push.test')}
+          </button>
+          <button
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                setSent(false)
+                return disablePush(push.env, push.api)
+              })
+            }
+            style={btn}
+          >
+            {t('mobile.push.turnOff')}
+          </button>
+        </span>
+      )}
+    </Row>
   )
 }
