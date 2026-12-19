@@ -139,3 +139,19 @@ export const TicketsIcon = (p: P) => (
     <path d="m8 12 3 3 5-6" />
   </Svg>
 )
+/** Git 브랜치(3.6절): 13/2.2(패널), 20/2(모바일 머리). */
+export const BranchIcon = (p: P) => (
+  <Svg {...p}>
+    <circle cx="6" cy="6" r="2.5" />
+    <circle cx="6" cy="18" r="2.5" />
+    <circle cx="18" cy="9" r="2.5" />
+    <path d="M6 8.5v7M18 11.5c0 3-4 3-10 5" />
+  </Svg>
+)
+/** 파일 탭(시안에 없음: 문서 모양 선 아이콘). */
+export const FileIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+    <path d="M14 3v5h5" />
+  </Svg>
+)
