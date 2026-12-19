@@ -130,6 +130,10 @@ declare global {
       onCommand?(cb: (cmd: 'new-terminal' | 'close-tab' | 'settings') => void): () => void
       /** 잠자기 막기(데스크톱 앱만). */
       caffeinate?: { get(): Promise<boolean>; set(on: boolean): Promise<boolean> }
+      /** 원격 데스크톱(Windows): 맥북 krill에 붙은 창. */
+      remote?: boolean
+      /** OS 알림(원격 데스크톱만). 창이 앞에 있으면 띄우지 않는다. */
+      notify?(title: string, body: string, tag: string): void
     }
   }
 }

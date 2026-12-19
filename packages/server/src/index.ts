@@ -202,6 +202,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     teams,
     tickets,
     workflows,
+    alerts: alerter,
     deps,
     clientId: KRILL_CLIENT_ID,
     log,
