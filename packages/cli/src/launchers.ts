@@ -76,7 +76,7 @@ exit /b %ERRORLEVEL%
 `
 
 /**
- * PowerShell 5.1. 사용자의 창 안에서 돌므로 바꾼 것을 되돌린다. Orca는 창 프로그램이라 출력을 이어 받아야 끝까지 기다리고,
+ * PowerShell 5.1. 사용자의 창 안에서 돌므로 바꾼 것을 되돌린다. Orca는 창 프로그램이라 출력을 이어 받아야 끝까지 기다리고 보이며,
  * 표준 입력은 전역 OutputEncoding을 따르며, 7.3 전에는 인자의 큰따옴표와 빈 인자를 직접 감싸야 한다.
  */
 const powershell = (runtime: string) => `# ${MARK}
@@ -107,8 +107,11 @@ try {
   $env:KRILL_CONNECTION = Join-Path $dir 'connection.json'
   $global:OutputEncoding = $utf8
   try { [Console]::OutputEncoding = $utf8 } catch { }
-  if ($MyInvocation.ExpectingInput) { $input | & $runtime $main @list | ForEach-Object { $_ } }
-  else { & $runtime $main @list | ForEach-Object { $_ } }
+  # 이어 받지 않으면 창에서 오류 문구가 보이지 않는다. 받은 것은 PowerShell의 꾸밈 없이 표준 오류로 다시 낸다.
+  $ErrorActionPreference = 'Continue'
+  $show = { if ($_ -is [System.Management.Automation.ErrorRecord]) { [Console]::Error.WriteLine($_.Exception.Message) } else { $_ } }
+  if ($MyInvocation.ExpectingInput) { $input | & $runtime $main @list 2>&1 | ForEach-Object $show }
+  else { & $runtime $main @list 2>&1 | ForEach-Object $show }
   $code = $LASTEXITCODE
 } finally {
   foreach ($n in $names) { [Environment]::SetEnvironmentVariable($n, $saved[$n]) }

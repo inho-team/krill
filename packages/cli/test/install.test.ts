@@ -30,7 +30,10 @@ console.log(JSON.stringify({
   args: process.argv.slice(2), connection: process.env.KRILL_CONNECTION, node: process.env.ELECTRON_RUN_AS_NODE,
   options: process.env.NODE_OPTIONS ?? null, stdin: process.argv.includes('-') ? await text(process.stdin) : null,
 }))
-process.exitCode = process.argv.includes('fail') ? 3 : 0
+if (process.argv.includes('fail')) {
+  console.error('오류 글')
+  process.exitCode = 3
+}
 `
 const files = {
   'krill.mjs': ECHO,
@@ -212,6 +215,8 @@ test.runIf(WINDOWS)(
       stdin: expect.stringContaining('한글'),
     })
     expect(after).toBe('3  us-ascii')
+    // PowerShell이 덧붙이는 위치와 분류 없이 오류 글만 나온다.
+    expect(ps.stderr.toString().trim()).toBe('오류 글')
   },
   30_000,
 )

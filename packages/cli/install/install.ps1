@@ -30,9 +30,11 @@ param([string]$Code)
     [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
     $env:ELECTRON_RUN_AS_NODE = '1'
     $env:NODE_OPTIONS = $null
-    # Orca는 창 프로그램이라, 이어 받아야 끝날 때까지 기다린다.
+    # Orca는 창 프로그램이라, 출력과 오류를 이어 받아야 끝까지 기다리고 창에 보인다.
     $ErrorActionPreference = 'Continue'
-    & $runtime (Join-Path $tmp 'krill.mjs') install --url $url --code $Code | ForEach-Object { $_ }
+    & $runtime (Join-Path $tmp 'krill.mjs') install --url $url --code $Code 2>&1 | ForEach-Object {
+      if ($_ -is [System.Management.Automation.ErrorRecord]) { [Console]::Error.WriteLine($_.Exception.Message) } else { $_ }
+    }
   } finally {
     $env:ELECTRON_RUN_AS_NODE = $asNode
     $env:NODE_OPTIONS = $nodeOptions
