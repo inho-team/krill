@@ -21,6 +21,8 @@ export function createInputBatcher(
   }
   return {
     push(data) {
+      // Enter로 끝난 입력 뒤에 새 입력이 오면 따로 보낸다. 붙여 넣기는 onData 한 번에 오므로 그대로 한 묶음이다.
+      if (buf.endsWith('\r')) flush()
       buf += data
       if (buf.length > maxBytes) return flush()
       timer ??= setTimeout(flush, delayMs)
