@@ -13,6 +13,7 @@ import { PHONE_CLIENT_ID, PhoneFit } from './phone-fit.js'
 import { openStore } from './store.js'
 import { TeamsService } from './teams.js'
 import { TicketsService } from './tickets.js'
+import { WorkflowsService } from './workflows.js'
 import { TerminalRelay } from './terminal-relay.js'
 import { RemoteAccess } from './remote.js'
 import { createTailscale, systemTailscaleExec, type TailscaleExec } from './tailscale.js'
@@ -59,7 +60,23 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const hosts = new HostsService(store, deps, log)
   const teams = new TeamsService(store)
   const tickets = new TicketsService(store, teams)
-  teams.on('memberDeleted', (id: string) => tickets.unassign(id))
+  const workflows = new WorkflowsService(store, {
+    team: (id) => teams.team(id),
+    member: (id) => teams.member(id),
+    people: (ids) => ids.flatMap((id) => teams.snapshot().members.filter((m) => m.id === id)),
+  })
+  teams.on('memberDeleted', (id: string) => {
+    tickets.unassign(id)
+    workflows.dropOwner('member', id)
+  })
+  teams.on('teamDeleted', (id: string) => workflows.dropOwner('team', id))
+  const runner = {
+    start: () => {
+      throw new Error('실행기가 아직 없다')
+    },
+    decide: () => {},
+    cancel: () => {},
+  }
   const relay = new TerminalRelay({
     deps,
     connection: (id) => hosts.connection(id),
@@ -84,15 +101,37 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     log,
     ...(opts.phoneMinuteMs ? { minuteMs: opts.phoneMinuteMs } : {}),
   })
-  const app = createApi(hosts, { auth: sessionTokenApiAuth(opts.sessionToken), log, store, teams, tickets })
+  const app = createApi(hosts, {
+    auth: sessionTokenApiAuth(opts.sessionToken),
+    log,
+    store,
+    teams,
+    tickets,
+    workflows,
+    runner,
+  })
   const remote = new RemoteAccess(store)
-  const wsDeps = { hosts, relay, agents, watcher, phoneFit, teams, tickets, deps, clientId: KRILL_CLIENT_ID, log }
+  const wsDeps = {
+    hosts,
+    relay,
+    agents,
+    watcher,
+    phoneFit,
+    teams,
+    tickets,
+    workflows,
+    deps,
+    clientId: KRILL_CLIENT_ID,
+    log,
+  }
   const external = new ExternalAccess({
     store,
     remote,
     hosts,
     teams,
     tickets,
+    workflows,
+    runner,
     tailscale: createTailscale(opts.tailscale === undefined ? systemTailscaleExec() : opts.tailscale),
     createWs: (authorize, allowedOrigins) => createWsHandler({ ...wsDeps, authorize, allowedOrigins }),
     port: opts.externalPort ?? 47801,
