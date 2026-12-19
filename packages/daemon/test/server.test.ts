@@ -19,7 +19,7 @@ import {
   waitFor,
   win,
 } from './helpers.js'
-import { counter, flood } from './scenario.js'
+import { flood } from './scenario.js'
 
 type OnFinished = (fn: () => Promise<void> | void) => void
 
@@ -244,7 +244,8 @@ test.skipIf(win)('계속 쏟아지는 출력 중에도 Ctrl+C가 먹는다', asy
   const a = await connect()
   const s = await a.create(dir)
   a.send({ type: 'attach', id: s.id })
-  a.send({ type: 'input', id: s.id, data: counter })
+  // 짧은 명령을 되풀이하는 반복문은 sh가 인터럽트를 놓칠 때가 있어 프로세스 하나로 쏟아 낸다.
+  a.send({ type: 'input', id: s.id, data: 'yes n20.\n' })
   await waitFor(async () => expect(await a.text(s.id)).toContain('n20.'))
   a.send({ type: 'input', id: s.id, data: '\x03' })
   // 인터럽트는 그때까지 쌓인 입력을 버리므로 프롬프트가 돌아올 때까지 기다린다.

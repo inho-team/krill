@@ -74,6 +74,13 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       return { close: () => (s.closed = true) }
     },
     createAgentSession: rec('create', { sessionId: 'sess-new', fence: 1 }),
+    createEmptyAgentSession: rec('createEmpty'),
+    sendToAgent: async (_c, a) => {
+      agentCalls.push({ method: 'sendToAgent', args: [a] })
+      return { sessionId: a.id, delivery: 'submitted' as const }
+    },
+    waitForAgent: rec('wait', { status: 'unproven', reason: 'receipt_unavailable' }),
+    readAgent: rec('read', { kind: 'chat', entries: [], limited: false }),
     sendAgentMessage: rec('send', { fence: 5 }),
     stopAgent: rec('stop'),
     respondApproval: rec('approve'),

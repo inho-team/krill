@@ -8,7 +8,15 @@ export type ApiErrorCode =
   | 'host_disconnected'
   | 'orca_error'
   | 'orca_unexpected_response'
+  /** 요청이 처리됐는지 알 수 없다. 같은 요청 ID로만 다시 부른다. */
+  | 'outcome_unknown'
   | 'pairing_failed'
+  | 'browser_unavailable'
+  | 'limit_reached'
+  | 'page_closed'
+  | 'space_closed'
+  | 'blocked_url'
+  | 'bad_url'
   | 'internal'
   /** krill 데몬 연결(daemon_bad_code 등). */
   | `daemon_${'bad_code' | 'not_tailnet' | 'refused' | 'unreachable'}`

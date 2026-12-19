@@ -7,6 +7,9 @@ import type { Io } from './run.js'
 /** 명령이 할 일을 못 했다(종료 코드 1). 문구를 그대로 보여 준다. */
 export class CliError extends Error {}
 
+/** 요청이 처리됐는지 모른다. 보내는 명령은 같은 요청 ID로 다시 부르게 한다. */
+export class OutcomeUnknown extends CliError {}
+
 const OFF = 'krill 앱이 꺼져 있다. 앱을 켠 뒤 다시 실행한다.'
 // 앱이 비정상 종료해 남은 접속 정보의 포트를 다른 프로그램이 쓰는 경우.
 const STRANGER = 'krill 앱이 꺼져 있는 것 같다(다른 프로그램이 답했다). 앱을 켠 뒤 다시 실행한다.'
@@ -49,6 +52,7 @@ export async function call<T>(
   path: string,
   schema: z.ZodType<T>,
   body?: unknown,
+  timeoutMs = TIMEOUT_MS,
 ): Promise<T> {
   const { url, token } = connection(io)
   let status: number
@@ -58,7 +62,7 @@ export async function call<T>(
       method,
       redirect: 'manual',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
     status = res.status
@@ -68,16 +72,19 @@ export async function call<T>(
     if (code === 'ECONNREFUSED') throw new CliError(OFF)
     if (blocked(code)) throw new CliError(SANDBOX)
     if (code?.startsWith('HPE_')) throw new CliError(STRANGER)
-    if ((e as Error).name === 'TimeoutError') throw new CliError('krill 서버가 10초 안에 답하지 않았다.')
-    throw new CliError(`krill 서버에 접속하지 못했다(${code ?? '알 수 없는 오류'}).`)
+    if ((e as Error).name === 'TimeoutError')
+      throw new OutcomeUnknown(`krill 서버가 ${timeoutMs / 1000}초 안에 답하지 않았다.`)
+    throw new OutcomeUnknown(`krill 서버에 접속하지 못했다(${code ?? '알 수 없는 오류'}).`)
   }
   const data = json(text)
   if (data === undefined) throw new CliError(STRANGER)
   if (status >= 400) {
     const failure = Failure.safeParse(data)
-    throw new CliError(failure.success ? failure.data.message.replaceAll(token, '<token>') : STRANGER)
+    if (!failure.success) throw new CliError(STRANGER)
+    const message = failure.data.message.replaceAll(token, '<token>')
+    throw failure.data.code === 'outcome_unknown' ? new OutcomeUnknown(message) : new CliError(message)
   }
   const parsed = schema.safeParse(data)
-  if (!parsed.success) throw new CliError(`${method} ${path}: krill 서버가 모르는 응답을 보냈다.`)
+  if (!parsed.success) throw new OutcomeUnknown(`${method} ${path}: krill 서버가 모르는 응답을 보냈다.`)
   return parsed.data
 }

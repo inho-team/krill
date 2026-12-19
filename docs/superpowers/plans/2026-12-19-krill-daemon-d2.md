@@ -159,7 +159,7 @@
 ### Task 6: 실제 기기 확인과 마무리
 
 **Files:**
-- Create: `packages/server/test/daemon-e2e.test.ts`, `docs/analysis/27-d2-daemon-link.md`
+- Create: `packages/server/test/daemon-e2e.test.ts`, `docs/analysis/29-d2-daemon-link.md`
 - Modify: `docs/analysis/README.md`, 설계 5·8절, `.github/workflows/ci.yml`(필요할 때만)
 
 - [ ] **Step 1:** `daemon-e2e.test.ts`(맥, 실제 데몬·호스트와 실제 krill 서버): 등록 → 터미널 만들기 → 두 화면에서 쓰기 → 데몬 프로세스 강제 종료 후 다시 시작 → 같은 화면에서 계속 입력. 호스트가 빌드돼 있지 않으면 건너뛰지 않고 실패한다.

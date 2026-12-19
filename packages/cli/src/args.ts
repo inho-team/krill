@@ -1,18 +1,14 @@
+import { readFileSync } from 'node:fs'
 import { parseArgs, type ParseArgsConfig } from 'node:util'
+import { CliError } from './client.js'
+import type { Io } from './run.js'
+
+export { flat, noControl } from '@krill/protocol'
 
 /** 잘못된 사용법(종료 코드 2). */
 export class UsageError extends Error {}
 /** --help를 받았다(종료 코드 0). */
 export class HelpAsked extends Error {}
-
-// 제어 문자와 글자 방향을 바꾸는 문자. 화면을 지우거나 글자 순서를 속일 수 있다.
-const UNSAFE = /[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu
-
-/** 여러 줄 글의 한 줄. */
-export const noControl = (s: string) => s.replace(UNSAFE, '')
-
-/** 한 줄 값. 다른 줄이나 칸(공백 둘)을 흉내 내지 못하게 공백을 접는다. */
-export const flat = (s: string) => s.replace(UNSAFE, ' ').replace(/\s+/g, ' ').trim()
 
 /** 옵션과 위치 인자를 읽는다. 위치 인자 수가 다르면 사용법 오류. */
 export function args<T extends NonNullable<ParseArgsConfig['options']>>(argv: string[], options: T, count: number) {
@@ -40,3 +36,15 @@ export function filled(name: string, value: string | undefined): string | undefi
 
 export const json = { type: 'boolean' } as const
 export const text = { type: 'string' } as const
+
+/** 본문을 파일이나 표준 입력(-)에서 읽는다. 빠진 본문을 성공으로 넘기지 않는다. */
+export async function bodyText(path: string, io: Io, empty: string): Promise<string> {
+  let body: string
+  try {
+    body = path === '-' ? await io.stdin() : readFileSync(path, 'utf8')
+  } catch (e) {
+    throw new CliError(`본문 파일을 읽을 수 없다: ${path}(${(e as NodeJS.ErrnoException).code})`)
+  }
+  if (!body.trim()) throw new CliError(empty)
+  return body
+}

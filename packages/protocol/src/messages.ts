@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { agentClientMessages, type AgentServerMessage } from './agent.js'
+import type { BrowserServerMessage } from './browser.js'
 import type { RemoteServerMessage } from './remote.js'
 import type { TeamServerMessage } from './team.js'
 import type { TicketServerMessage } from './ticket.js'
@@ -16,6 +17,7 @@ export type ServerMessage =
   | { v: 1; type: 'alert'; alert: Alert }
   | TerminalServerMessage
   | AgentServerMessage
+  | BrowserServerMessage
   | RemoteServerMessage
   | TeamServerMessage
   | TicketServerMessage
