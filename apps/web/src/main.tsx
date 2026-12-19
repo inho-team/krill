@@ -16,6 +16,7 @@ import { SpacePane } from './browser/SpacePane.js'
 import { createMockClient } from './api/mock.js'
 import { createKrillStore, useKrill, type KrillStore, type Tab } from './api/store.js'
 import { I18nProvider, pickDefaultLanguage, useI18n, type Lang } from './i18n/index.js'
+import { DevicePane } from './device/DevicePane.js'
 import { FileView } from './git/FileView.js'
 import { MobileApp } from './mobile/MobileApp.js'
 import { SettingsProvider } from './settings/SettingsProvider.js'
@@ -143,6 +144,7 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
     const renderTab = (tab: Tab, active: boolean) => {
       if (tab.kind === 'agent') return <AgentPane store={store} tab={tab} active={active} mobile />
       if (tab.kind === 'file') return <FileView client={store.client} tab={tab} notify={store.notify} />
+      if (tab.kind === 'device') return <DevicePane store={store} tab={tab} active={active} mobile />
       if (tab.kind === 'browser') return <BrowserPane store={store} tab={tab} active={active} />
       // 폰에는 공간 목록을 보내지 않는다(4단계에서 연결한다).
       if (tab.kind === 'space') return null
@@ -174,6 +176,8 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
           <AgentPane store={store} tab={tab} active={active} />
         ) : tab.kind === 'file' ? (
           <FileView client={store.client} tab={tab} notify={store.notify} />
+        ) : tab.kind === 'device' ? (
+          <DevicePane store={store} tab={tab} active={active} />
         ) : tab.kind === 'browser' ? (
           <BrowserPane store={store} tab={tab} active={active} />
         ) : tab.kind === 'space' ? (

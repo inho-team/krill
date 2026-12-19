@@ -58,7 +58,7 @@ afterEach(() => {
 const PLACED = 'place me-p1 270,120 600x400'
 const settle = () => act(() => new Promise((r) => setTimeout(r, 0)))
 
-async function rig(over: Partial<BrowserPage> = {}, opts: { remoteWorktree?: boolean } = {}) {
+async function rig(over: Partial<BrowserPage> = {}, opts: { remoteWorktree?: boolean; login?: 'locked' | 'off' } = {}) {
   const fake = fakeClient({ hosts: [connectedHost(), connectedHost({ id: 'h2', name: 'Studio', isLocal: false })] })
   const store = createKrillStore(fake.client)
   store.start()
@@ -71,6 +71,7 @@ async function rig(over: Partial<BrowserPage> = {}, opts: { remoteWorktree?: boo
         type: 'browser.changed',
         available: true,
         spaces: [],
+        ...(opts.login ? { login: opts.login } : {}),
         pages: [{ id: 'me-p1', url: 'https://example.com/a', title: '예시', loading: false, canGoBack: false, ...o }],
       }),
     )
@@ -226,4 +227,18 @@ test('⌘R은 보던 브라우저 탭만 다시 읽고, 다른 탭이면 krill �
   t.store.attachTerminal('h1', 'term-1', 'zsh')
   reloadActive(t.store, app)
   expect(app).toHaveBeenCalledOnce()
+})
+
+test('저장한 로그인을 아직 쓸 수 없으면 이유와 할 일을 알린다', async () => {
+  const opts: { login?: 'locked' | 'off' } = { login: 'locked' }
+  const t = await rig({}, opts)
+  expect(screen.getByRole('note').textContent).toMatch(/Keychain/i)
+  opts.login = 'off'
+  t.push()
+  fireEvent.click(screen.getByRole('button', { name: 'Start over' }))
+  await settle()
+  expect(t.fake.browserCalls).toContain('reset login')
+  delete opts.login
+  t.push()
+  expect(screen.queryByRole('note')).toBeNull()
 })

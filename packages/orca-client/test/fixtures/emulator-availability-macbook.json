@@ -1,0 +1,22 @@
+{
+  "platform": "darwin",
+  "available": true,
+  "devices": [
+    {
+      "name": "<name>",
+      "udid": "00000000-0000-0000-0000-000000000001",
+      "state": "Shutdown",
+      "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-27-2",
+      "isAvailable": true,
+      "lastUsedAt": "2026-12-15T03:09:48Z"
+    }
+  ],
+  "simctl": { "ok": true },
+  "serveSim": { "ok": true },
+  "android": {
+    "sdkFound": false,
+    "messageCode": "androidSdkMissing",
+    "message": "Android SDK not found. Install Android Studio and set ANDROID_HOME."
+  },
+  "message": "Ready"
+}

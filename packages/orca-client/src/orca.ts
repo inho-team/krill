@@ -19,3 +19,27 @@ export {
   structuredAgentSessionPayloadFingerprint,
 } from '../../../docs/references/orca/src/shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 export { structuredAgentSessionMessageSendMutation } from '../../../docs/references/orca/src/shared/agent-session/requests/structured-agent-session-send-mutation'
+export { recognizeAgentProcess } from '../../../docs/references/orca/src/shared/agent-status/process/agent-process-recognition'
+// 터널(network.portForward) 클라이언트 표면. 모듈 상태를 가르지 않으려고 같은 묶음에 둔다.
+export { BrowserNetworkTunnelClient } from '../../../docs/references/orca/src/main/browser/network/tunnels/browser-network-tunnel-client'
+export {
+  BROWSER_NETWORK_TUNNEL_LEGACY_FLOW_CONTROL,
+  BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL,
+} from '../../../docs/references/orca/src/main/browser/network/tunnels/browser-network-tunnel-stream-state'
+export { pipeUpstreamToClient } from '../../../docs/references/orca/src/main/browser/network/tunnels/remote-browser-socks-upstream'
+export { BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY } from '../../../docs/references/orca/src/shared/browser/runtime/browser-runtime-capabilities'
+export { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../docs/references/orca/src/shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
+export { BrowserNetworkTunnelEvent } from '../../../docs/references/orca/src/shared/browser/client-hosting/browser-client-host-protocol'
+// Android 화면(scrcpy v2.4) 영상 파서·제어 메시지 인코더·SPS 크기 읽기
+export { RelayFrameBuffer } from '../../../docs/references/orca/src/shared/remote-runtime/relay/relay-frame-buffer'
+export {
+  parseScrcpyVideoFrames,
+  parseScrcpyVideoMeta,
+} from '../../../docs/references/orca/src/main/emulator/android/scrcpy-video-frame-parser'
+export {
+  encodeInjectKeycode,
+  encodeInjectText,
+  encodeInjectTouchEvent,
+  splitScrcpyInjectText,
+} from '../../../docs/references/orca/src/main/emulator/android/scrcpy-control-protocol'
+export { parseH264SpsPictureSize } from '../../../docs/references/orca/src/main/emulator/android/h264-sps-picture-size'

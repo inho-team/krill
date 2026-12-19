@@ -18,9 +18,11 @@ export {
   createTerminal,
   listRepos,
   listTerminals,
+  listTerminalsPage,
   listWorktrees,
   parseRepos,
   parseTerminals,
+  parseTerminalsPage,
   parseWorktrees,
   resizeForClient,
   sendInput,
@@ -64,7 +66,47 @@ export {
   type SendReceipt,
   type WaitResult,
 } from './agent-messages.js'
+export {
+  closeTerminalChecked,
+  createTerminalOnce,
+  readTerminal,
+  sendToTerminal,
+  terminalOccupant,
+  type TerminalKeys,
+  type TerminalOccupant,
+  type TerminalOutput,
+} from './cli-terminals.js'
 export { mapAgentItem, mapAgentSummary } from './agent-items.js'
 export { orcaGit, parseGitBranches, parseGitDiff, parseGitHistory, parseGitStatus, type OrcaGit } from './git.js'
 export { orcaFiles, type OrcaFiles } from './files.js'
 export { orcaUsage, parseUsage, type OrcaUsage } from './usage.js'
+export {
+  openTunnel,
+  TunnelOpenError,
+  TUNNEL_CAPABILITIES,
+  type OrcaTunnel,
+  type OpenTunnelOptions,
+  type TunnelSubscribe,
+} from './tunnel.js'
+export {
+  orcaEmulator,
+  parseAttach,
+  parseAvailability,
+  parseDevices,
+  type OrcaEmulator,
+  type OrcaEmuAttach,
+  type OrcaEmuAvailability,
+  type OrcaEmuBackend,
+  type OrcaEmuDevice,
+  type OrcaEmuOrientation,
+} from './emulator.js'
+export { AdbClient, AdbError } from './adb.js'
+export {
+  SCRCPY_JAR_SHA256,
+  defaultScrcpyJarPath,
+  startScrcpy,
+  type ScrcpyAdb,
+  type ScrcpyPacket,
+  type ScrcpySession,
+  type StartScrcpyOptions,
+} from './scrcpy.js'

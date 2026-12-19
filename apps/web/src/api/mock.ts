@@ -10,6 +10,7 @@ import type {
   TreeRepo,
 } from '@krill/protocol'
 import { ApiFailure, type KrillClient } from './client.js'
+import { createMockDevices } from './mock-device.js'
 import { createMockGit } from './mock-git.js'
 import {
   DEFAULT_PERSONALITY,
@@ -395,6 +396,7 @@ export function createMockClient(device = false): KrillClient {
   let pushOn = false
   return {
     ...createMockGit(),
+    devices: createMockDevices(),
     settings: {
       get: async () => settings,
       patch: async (p) => (settings = mergeSettings(settings, p)),
@@ -407,6 +409,10 @@ export function createMockClient(device = false): KrillClient {
       reload: async () => {},
       close: async () => {},
       finishSpace: async () => {},
+      takeSpace: async () => {},
+      returnSpace: async () => {},
+      answerSpace: async () => {},
+      resetLogin: async () => {},
     },
     push: {
       // 가짜 API: 구독만 기억한다(실제 푸시는 보내지 않는다).

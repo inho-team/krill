@@ -16,6 +16,10 @@ import type {
   GitHistory,
   GitStatus,
   ClientMessage,
+  DeviceInput,
+  DeviceListResponse,
+  DeviceOpenResponse,
+  DeviceStatus,
   DeviceSummary,
   HostSummary,
   HostUsage,
@@ -37,6 +41,15 @@ import type {
   TreeRepo,
   WhoAmI,
 } from '@krill/protocol'
+
+/** 기기 WS가 화면에 주는 것: 상태(JSON), 프레임(바이너리, ArrayBuffer), 닫힘(닫기 코드). */
+export type DeviceHandlers = {
+  status(s: DeviceStatus): void
+  frame(b: ArrayBuffer): void
+  closed(code: number): void
+}
+/** 열린 기기 WS. 입력을 보내고 닫는다. */
+export type DeviceConnection = { send(input: DeviceInput): void; close(): void }
 
 /** 화면이 krill 서버와 주고받는 길. 화면은 orca 형식을 모른다. */
 export interface KrillClient {
@@ -69,6 +82,14 @@ export interface KrillClient {
     cloudflare(): Promise<CloudflareStatus>
     patchCloudflare(p: CloudflarePatch): Promise<CloudflareStatus>
   }
+  /** 시뮬레이터·에뮬레이터(기기 칸). 기기 id는 `<platform>:<orca 기기 id>`. */
+  devices: {
+    list(hostId: string): Promise<DeviceListResponse>
+    /** 화면 세션을 연다(시작은 뒤에서 이어지고 결과는 기기 WS 상태로 온다). */
+    open(hostId: string, deviceId: string, opts: { phone?: boolean }): Promise<DeviceOpenResponse>
+    shutdown(hostId: string, deviceId: string): Promise<void>
+    connect(session: string, handlers: DeviceHandlers): DeviceConnection
+  }
   /** 고른 워크트리의 git(Git 패널·모바일 Changes). */
   git: {
     status(hostId: string, worktreeId: string): Promise<GitStatus>
@@ -97,6 +118,14 @@ export interface KrillClient {
     close(id: string): Promise<void>
     /** 에이전트 공간을 끝낸다. 페이지와 쿠키가 사라진다. */
     finishSpace(id: string): Promise<void>
+    /** 에이전트 공간을 가져와 직접 조작한다. */
+    takeSpace(id: string): Promise<void>
+    /** 돌려준다. saveSite면 그 사이트의 로그인을 내 브라우저에 저장한다. */
+    returnSpace(id: string, saveSite?: string): Promise<void>
+    /** 화면에서 본 요청에 답한다. */
+    answerSpace(id: string, ask: string, allow: boolean): Promise<void>
+    /** 열지 못한 로그인을 지우고 새로 저장하기 시작한다. */
+    resetLogin(): Promise<void>
   }
   /** 이 폰의 웹 푸시 구독(기기 쿠키로만, 맥 창에는 없다). */
   push: {
@@ -253,6 +282,8 @@ export function createHttpClient(
         ...init.headers,
       },
     })
+    // 204(본문 없음)는 undefined로 돌려준다.
+    if (r.status === 204) return undefined as T
     const body = (await r.json()) as unknown
     if (!r.ok) throw new ApiFailure(body as ApiError)
     return body as T
@@ -260,6 +291,7 @@ export function createHttpClient(
 
   const q = (params: Record<string, string>) => new URLSearchParams(params).toString()
   const page = (id: string, action = '') => `/api/v1/browser/pages/${encodeURIComponent(id)}${action}`
+  const space = (id: string, action = '') => `/api/v1/browser/spaces/${encodeURIComponent(id)}${action}`
   const host = (id: string) => `/api/v1/hosts/${encodeURIComponent(id)}`
 
   return {
@@ -307,6 +339,37 @@ export function createHttpClient(
         await call(`/api/v1/devices/${encodeURIComponent(id)}`, { method: 'DELETE' })
       },
     },
+    devices: {
+      list: (h) => call(`${host(h)}/devices`),
+      open: (h, id, o) =>
+        call(`${host(h)}/devices/${encodeURIComponent(id)}/open`, {
+          method: 'POST',
+          body: JSON.stringify(o.phone ? { phone: true } : {}),
+        }),
+      shutdown: async (h, id) => {
+        await call(`${host(h)}/devices/${encodeURIComponent(id)}/shutdown`, { method: 'POST' })
+      },
+      connect: (session, handlers) => {
+        const params = new URLSearchParams({ session, ...(token ? { token } : {}) })
+        const sock = new WebSocket(`${base.replace(/^http/, 'ws')}/api/v1/device-ws?${params}`)
+        sock.binaryType = 'arraybuffer'
+        sock.onmessage = (e) => {
+          if (typeof e.data === 'string') handlers.status(JSON.parse(e.data) as DeviceStatus)
+          else if (e.data instanceof ArrayBuffer) handlers.frame(e.data)
+        }
+        sock.onclose = (e) => handlers.closed(e.code)
+        return {
+          // 열리기 전 입력은 버린다(화면이 live일 때만 보낸다).
+          send: (input) => {
+            if (sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify(input))
+          },
+          close: () => {
+            sock.onclose = null
+            sock.close()
+          },
+        }
+      },
+    },
     git: {
       status: (h, worktree) => call(`${host(h)}/git/status?${q({ worktree })}`),
       history: (h, worktree, o) =>
@@ -331,7 +394,13 @@ export function createHttpClient(
       back: (id) => call(page(id, '/back'), { method: 'POST' }),
       reload: (id) => call(page(id, '/reload'), { method: 'POST' }),
       close: (id) => call(page(id), { method: 'DELETE' }),
-      finishSpace: (id) => call(`/api/v1/browser/spaces/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+      finishSpace: (id) => call(space(id), { method: 'DELETE' }),
+      takeSpace: (id) => call(space(id, '/take'), { method: 'POST' }),
+      returnSpace: (id, saveSite) =>
+        call(space(id, '/return'), { method: 'POST', body: JSON.stringify(saveSite ? { saveSite } : {}) }),
+      answerSpace: (id, ask, allow) =>
+        call(space(id, '/answer'), { method: 'POST', body: JSON.stringify({ ask, allow }) }),
+      resetLogin: () => call('/api/v1/browser/login/reset', { method: 'POST' }),
     },
     push: {
       status: () => call('/api/v1/push'),

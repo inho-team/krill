@@ -1,0 +1,14 @@
+{
+  "platform": "win32",
+  "available": false,
+  "devices": [],
+  "simctl": { "ok": false },
+  "serveSim": { "ok": false },
+  "android": {
+    "sdkFound": false,
+    "messageCode": "androidSdkMissing",
+    "message": "Android SDK not found. Install Android Studio and set ANDROID_HOME."
+  },
+  "messageCode": "androidSdkMissing",
+  "message": "Android SDK not found. Install Android Studio and set ANDROID_HOME."
+}

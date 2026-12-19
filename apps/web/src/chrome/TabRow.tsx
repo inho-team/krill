@@ -8,6 +8,7 @@ import {
   DotsIcon,
   FileIcon,
   GlobeIcon,
+  PhoneIcon,
   PlusIcon,
   SplitIcon,
   TerminalIcon,
@@ -39,6 +40,8 @@ export const TabIcon = ({ tab, size }: { tab: Tab; size: number }) =>
     <FileIcon size={size} />
   ) : tab.kind === 'browser' || tab.kind === 'space' ? (
     <GlobeIcon size={size} />
+  ) : tab.kind === 'device' ? (
+    <PhoneIcon size={size} />
   ) : (
     <TerminalIcon size={size} />
   )

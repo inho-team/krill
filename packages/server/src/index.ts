@@ -10,11 +10,13 @@ import { BrowserAgents } from './browser-agent.js'
 import { mountBrowserRoutes } from './browser-routes.js'
 import { AgentRelay } from './agent-relay.js'
 import { AgentStatusWatcher } from './agent-status.js'
+import { DeviceService } from './devices.js'
 import { mountCliRoutes, removeCliConnection, writeCliConnection } from './cli-access.js'
 import { CliLookup } from './cli-lookup.js'
 import { DaemonLinks, isDaemonTerminal } from './daemon-links.js'
 import { mountDaemonRoutes } from './daemon-routes.js'
 import { CliMessages } from './cli-messages.js'
+import { CliTerminals } from './cli-terminals.js'
 import { HostsService } from './hosts-service.js'
 import { ExternalAccess, mountRemoteRoutes } from './external.js'
 import { createApi, sessionTokenApiAuth } from './http.js'
@@ -38,6 +40,8 @@ import { CloudflareAccess, mountCloudflareRoutes } from './cloudflare.js'
 import { createCloudflared, systemCloudflaredBin, type Cloudflared } from './cloudflared.js'
 
 export type { OrcaDeps } from './orca-deps.js'
+/** 데스크톱이 함께 싣는 scrcpy jar를 확인할 때 쓴다. */
+export { SCRCPY_JAR_SHA256, defaultScrcpyJarPath } from '@krill/orca-client'
 export type { BrowserAgents } from './browser-agent.js'
 export type { BrowserHost, BrowserHostEvents, BrowserService } from './browser.js'
 
@@ -63,6 +67,8 @@ export type KrillServerOptions = {
   accessFetch?: typeof fetch
   /** 폰 크기 복원 지연의 1분 길이(ms). e2e에서 줄인다. */
   phoneMinuteMs?: number
+  /** scrcpy-server jar 경로. 묶은 앱(데스크톱)은 vendor 폴더가 없어 자원 폴더 경로를 넘긴다. */
+  scrcpyJarPath?: string
   /** 맥 OS 알림(Electron main이 띄운다). */
   onAlert?: (a: DesktopAlert) => void
   /** 맥 알림 문구의 언어. 기본 en. */
@@ -214,6 +220,12 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     log,
     ...(opts.phoneMinuteMs ? { minuteMs: opts.phoneMinuteMs } : {}),
   })
+  const devices = new DeviceService({
+    deps,
+    connection: (id) => hosts.connection(id),
+    log,
+    ...(opts.scrcpyJarPath ? { scrcpyJarPath: opts.scrcpyJarPath } : {}),
+  })
   // 폰 크기로 바뀌거나 돌아올 때, 같은 krill 터미널을 보던 화면을 새 크기로 다시 그린다.
   phoneFit.on('fit', ({ hostId, terminalId }: FitEvent) => {
     if (isDaemonTerminal(terminalId)) void relay.refresh(hostId, terminalId).catch(() => undefined)
@@ -237,6 +249,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     },
   })
   const app = createApi(hosts, {
+    devices,
     auth: sessionTokenApiAuth(opts.sessionToken),
     log,
     store,
@@ -257,6 +270,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     teams,
     tickets,
     workflows,
+    devices,
     alerts: alerter,
     deps,
     log,
@@ -269,6 +283,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     tickets,
     workflows,
     runner,
+    devices,
     push,
     tailscale: createTailscale(opts.tailscale === undefined ? systemTailscaleExec() : opts.tailscale),
     createWs: (authorize, allowedOrigins) => createWsHandler({ ...wsDeps, authorize, allowedOrigins }),
@@ -283,7 +298,16 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const cliToken = randomBytes(32).toString('hex')
   const lookup = new CliLookup(hosts, log)
   const messages = new CliMessages(hosts, lookup, deps, log)
-  mountCliRoutes(app, { token: cliToken, tickets, teams, lookup, messages, browser: browserAgents })
+  const cliTerminals = new CliTerminals(hosts, lookup, deps, store, log)
+  mountCliRoutes(app, {
+    token: cliToken,
+    tickets,
+    teams,
+    lookup,
+    messages,
+    terminals: cliTerminals,
+    browser: browserAgents,
+  })
   const cloudflare = new CloudflareAccess({
     store,
     ext: external,
@@ -331,6 +355,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
       await browser.close()
       removeCliConnection(opts.dataDir, cliToken)
       clearInterval(ticker)
+      devices.closeAll()
       clearInterval(usagePoll)
       await phoneFit.closeAll()
       await cloudflare.close()

@@ -1,4 +1,5 @@
 import type { EventEmitter } from 'node:events'
+import type { Duplex } from 'node:stream'
 import * as orca from '@krill/orca-client'
 import type { HostState, OrcaConnection } from '@krill/orca-client'
 import { localPairingCode } from './local-pairing.js'
@@ -22,6 +23,12 @@ export type OrcaDeps = {
   createTerminal: typeof orca.createTerminal
   closeTerminal: typeof orca.closeTerminal
   sendInput: typeof orca.sendInput
+  listTerminalsPage: typeof orca.listTerminalsPage
+  createTerminalOnce: typeof orca.createTerminalOnce
+  readTerminal: typeof orca.readTerminal
+  sendToTerminal: typeof orca.sendToTerminal
+  terminalOccupant: typeof orca.terminalOccupant
+  closeTerminalChecked: typeof orca.closeTerminalChecked
   updateViewport: typeof orca.updateViewport
   openTerminalStream: typeof orca.openTerminalStream
   listAgents: typeof orca.listAgents
@@ -47,7 +54,15 @@ export type OrcaDeps = {
   git: orca.OrcaGit
   files: orca.OrcaFiles
   usage: orca.OrcaUsage
+  /** 기기 칸: orca 터널, 에뮬레이터 RPC, 터널 위 adb, scrcpy. */
+  openTunnel: typeof orca.openTunnel
+  emulator: orca.OrcaEmulator
+  adb: (open: () => Promise<Duplex>) => DeviceAdb
+  startScrcpy: (adb: orca.ScrcpyAdb, serial: string, opts: orca.StartScrcpyOptions) => Promise<orca.ScrcpySession>
 }
+
+/** 기기 서비스가 쓰는 adb 부분. */
+export type DeviceAdb = Pick<orca.AdbClient, 'devices' | 'avdName' | 'shell'> & orca.ScrcpyAdb
 
 export function realOrcaDeps(): OrcaDeps {
   return {
@@ -61,6 +76,12 @@ export function realOrcaDeps(): OrcaDeps {
     createTerminal: orca.createTerminal,
     closeTerminal: orca.closeTerminal,
     sendInput: orca.sendInput,
+    listTerminalsPage: orca.listTerminalsPage,
+    createTerminalOnce: orca.createTerminalOnce,
+    readTerminal: orca.readTerminal,
+    sendToTerminal: orca.sendToTerminal,
+    terminalOccupant: orca.terminalOccupant,
+    closeTerminalChecked: orca.closeTerminalChecked,
     resizeForClient: orca.resizeForClient,
     updateViewport: orca.updateViewport,
     openTerminalStream: orca.openTerminalStream,
@@ -86,5 +107,9 @@ export function realOrcaDeps(): OrcaDeps {
     git: orca.orcaGit,
     files: orca.orcaFiles,
     usage: orca.orcaUsage,
+    openTunnel: orca.openTunnel,
+    emulator: orca.orcaEmulator,
+    adb: (open) => new orca.AdbClient(open),
+    startScrcpy: orca.startScrcpy,
   }
 }

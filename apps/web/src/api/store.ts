@@ -2,8 +2,10 @@ import {
   memberSession,
   type Alert,
   type AgentItem,
+  type EmulatorDeviceSummary,
   type AgentModel,
   type AgentSummary,
+  type BrowserLoginState,
   type BrowserPage,
   type BrowserSpaceView,
   type HostSummary,
@@ -57,11 +59,21 @@ export type FileTab = {
   path: string
   diff?: { staged: boolean }
 }
+/** 시뮬레이터·에뮬레이터 탭. 화면 세션은 칸(DevicePane)이 열고 닫는다. */
+export type DeviceTab = {
+  id: string
+  kind: 'device'
+  hostId: string
+  /** krill 기기 id `<platform>:<orca 기기 id>`. */
+  deviceId: string
+  title: string
+  platform: 'ios' | 'android'
+}
 /** 내 브라우저 탭. 페이지는 서버가 갖고 탭은 그 목록을 따라간다. */
 export type BrowserTab = { id: string; kind: 'browser'; pageId: string; title: string }
 /** 에이전트의 브라우저 공간을 보는 탭. 닫아도 공간은 남는다. */
 export type SpaceTab = { id: string; kind: 'space'; spaceId: string; title: string }
-export type Tab = TerminalTab | AgentTab | FileTab | BrowserTab | SpaceTab
+export type Tab = TerminalTab | AgentTab | FileTab | DeviceTab | BrowserTab | SpaceTab
 /** 에이전트 칸이 보는 대화(항목은 순서대로, itemId마다 가장 큰 revision). */
 export type AgentView = { items: AgentItem[]; working: boolean; contextPercent?: number }
 export type AgentSink = { update(view: AgentView): void; ended(reason: string): void }
@@ -93,6 +105,8 @@ export type KrillState = {
   browserPages: Record<string, BrowserPage>
   /** 에이전트의 브라우저 공간(browser.changed). */
   browserSpaces: BrowserSpaceView[]
+  /** 저장한 내 로그인을 아직 쓸 수 없는 이유. */
+  browserLogin?: BrowserLoginState | undefined
   /** 기기마다 orca 에이전트 세션 목록(agents.changed). */
   agents: Record<string, AgentSummary[]>
   /** 기기마다 쓸 수 있는 에이전트 id. */
@@ -260,7 +274,11 @@ export function createKrillStore(client: KrillClient) {
     switch (m.type) {
       case 'browser.changed':
         // 페이지를 보여 줄 수 있는 데스크톱 앱에서만 탭을 만든다.
-        if (window.krill?.browser) syncBrowser(m.pages, m.spaces)
+        if (window.krill?.browser) {
+          // 없으면 쓸 수 있다는 뜻이므로 앞의 값을 잇지 않는다.
+          set({ browserLogin: m.login })
+          syncBrowser(m.pages, m.spaces)
+        }
         break
       case 'tickets.changed':
         ticketsPushed = true
@@ -596,6 +614,34 @@ export function createKrillStore(client: KrillClient) {
       )
       if (same) return set({ activeTabId: same.id })
       openTab({ id: newId('file'), kind: 'file', ...ref, path, ...(diff ? { diff } : {}) })
+    },
+    /** 기기 탭을 연다(같은 기기 탭이 있으면 그 탭으로). 화면 세션은 칸이 openDeviceSession으로 연다. */
+    openDevice: async (hostId: string, device: EmulatorDeviceSummary): Promise<void> => {
+      const same = state.tabs.find((t) => t.kind === 'device' && t.hostId === hostId && t.deviceId === device.id)
+      if (same) return set({ activeTabId: same.id })
+      openTab({
+        id: newId('device'),
+        kind: 'device',
+        hostId,
+        deviceId: device.id,
+        title: device.name,
+        platform: device.platform,
+      })
+    },
+    /**
+     * 기기 탭의 화면 세션을 열어 세션 id를 돌려준다. 폰 화면이면 phone을 실어 폰 크기로 연다
+     * (외부 리스너는 body와 상관없이 폰 크기로 연다). 실패는 칸이 상태로 보이도록 던진다.
+     */
+    openDeviceSession: async (tab: Pick<DeviceTab, 'hostId' | 'deviceId'>, opts: { phone?: boolean } = {}) =>
+      (await client.devices.open(tab.hostId, tab.deviceId, opts.phone ? { phone: true } : {})).session,
+    /** 기기 자체를 끈다(그 기기를 쓰는 orca 칸·에이전트도 끊긴다). 실패는 알리고 다시 던진다. */
+    shutdownDevice: async (tab: Pick<DeviceTab, 'hostId' | 'deviceId'>): Promise<void> => {
+      try {
+        await client.devices.shutdown(tab.hostId, tab.deviceId)
+      } catch (e) {
+        notify(e)
+        throw e
+      }
     },
     closeTerminal: (pane: Pane) => {
       sessions.get(paneKey(pane))?.dispose()

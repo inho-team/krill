@@ -156,3 +156,83 @@ export const CliRead = z.object({
   limited: z.boolean(),
 })
 export type CliRead = z.infer<typeof CliRead>
+
+export const CLI_TERMINAL_READ_MAX = 2000
+
+/** 한 줄 글. 제어 문자는 터미널에서 다른 키가 되므로 받지 않는다. */
+const line = (max: number) =>
+  z
+    .string()
+    .min(1)
+    .max(max)
+    .regex(/^\P{Cc}*$/u, '줄바꿈이나 제어 문자가 있다.')
+
+export const CliTerminal = z.object({
+  hostId: z.string(),
+  host: z.string(),
+  id: z.string(),
+  worktreeId: z.string(),
+  repo: z.string().nullable(),
+  workspace: z.string().nullable(),
+  title: z.string().nullable(),
+  /** krill terminal create로 만들었다. 이런 터미널에만 입력하고 닫을 수 있다. */
+  made: z.boolean(),
+  /** 에이전트가 도는가. 확인하지 못했으면 null. */
+  agent: z.boolean().nullable(),
+})
+export type CliTerminal = z.infer<typeof CliTerminal>
+
+/** retry: 같은 요청 ID로 다시 부른다. 이미 만든 터미널이 있으면 새로 만들지 않는다. */
+export const CliTerminalCreate = z
+  .object({
+    requestId: z.uuid(),
+    retry: z.boolean(),
+    worktreeId: z.string().min(1),
+    title: line(200).optional(),
+    command: line(10_000).optional(),
+    host: z.string().min(1).optional(),
+  })
+  .strict()
+export type CliTerminalCreate = z.infer<typeof CliTerminalCreate>
+
+export const CliTerminalMade = z.object({
+  hostId: z.string(),
+  host: z.string(),
+  id: z.string(),
+  requestId: z.string(),
+})
+export type CliTerminalMade = z.infer<typeof CliTerminalMade>
+
+/** 글과 Enter, 또는 Ctrl+C 하나. */
+export const CliTerminalSend = z
+  .object({
+    text: line(10_000).optional(),
+    enter: z.boolean(),
+    interrupt: z.boolean(),
+    host: z.string().min(1).optional(),
+  })
+  .strict()
+  .refine((s) => (s.interrupt ? !s.enter && s.text === undefined : s.enter || s.text !== undefined), {
+    message: '글이나 Enter, 또는 Ctrl+C 하나가 필요하다.',
+  })
+export type CliTerminalSend = z.infer<typeof CliTerminalSend>
+
+/** limited: 빠진 줄이 있다. screenUnavailable: 화면을 물었는데 읽지 못해 쌓인 출력을 냈다. */
+export const CliTerminalRead = z.object({
+  hostId: z.string(),
+  host: z.string(),
+  id: z.string(),
+  lines: z.array(z.string()),
+  limited: z.boolean(),
+  screenUnavailable: z.boolean(),
+})
+export type CliTerminalRead = z.infer<typeof CliTerminalRead>
+
+/** stopped: 안의 프로그램까지 끝난 것을 orca가 확인했다. */
+export const CliTerminalClosed = z.object({
+  hostId: z.string(),
+  host: z.string(),
+  id: z.string(),
+  stopped: z.boolean(),
+})
+export type CliTerminalClosed = z.infer<typeof CliTerminalClosed>

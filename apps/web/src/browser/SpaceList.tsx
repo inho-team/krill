@@ -3,6 +3,8 @@ import { useI18n } from '../i18n/index.js'
 import { GlobeIcon } from '../theme/icons.js'
 
 const BADGE = {
+  waiting: { background: 'var(--redbg)', color: 'var(--redtext)' },
+  user: { background: 'var(--tagblue)', color: 'var(--blue)' },
   running: { background: 'var(--tagamber)', color: 'var(--hash)' },
   idle: { background: 'var(--taggray)', color: 'var(--text4)' },
   interrupted: { background: 'var(--taggray)', color: 'var(--muted)' },
@@ -12,8 +14,10 @@ const cut = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSp
 /** 에이전트의 브라우저 공간 목록. 누르면 보는 탭이 열린다. */
 export function SpaceList({ spaces, onOpen }: { spaces: BrowserSpaceView[]; onOpen(id: string): void }) {
   const { t } = useI18n()
-  return spaces.map((s) => {
-    const status = s.state === 'interrupted' ? 'interrupted' : s.running ? 'running' : 'idle'
+  // 답이 필요한 공간을 먼저 보인다.
+  const sorted = spaces.toSorted((a, b) => Number(b.state === 'waiting') - Number(a.state === 'waiting'))
+  return sorted.map((s) => {
+    const status = s.state !== 'agent' ? s.state : s.running ? 'running' : 'idle'
     const page = s.pages.find((p) => p.id === s.last?.pageId) ?? s.pages.at(-1)
     const detail = [s.who, s.ticket, URL.parse(page?.url ?? '')?.host].filter(Boolean).join(' · ')
     return (

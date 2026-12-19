@@ -1,0 +1,10 @@
+{
+  "attached": true,
+  "info": {
+    "deviceUdid": "krill-avd",
+    "wsUrl": "",
+    "streamUrl": "scrcpy://emulator-0000",
+    "streamCodec": "h264",
+    "backend": "android"
+  }
+}

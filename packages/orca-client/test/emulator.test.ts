@@ -1,0 +1,77 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, test } from 'vitest'
+import { parseAttach, parseAvailability, parseDevices } from '../src/emulator.js'
+import { UnexpectedOrcaResponse } from '../src/expect-shape.js'
+
+const fx = (name: string): unknown =>
+  JSON.parse(readFileSync(fileURLToPath(new URL(`./fixtures/${name}.json`, import.meta.url)), 'utf8'))
+
+describe('emulator RPC 해석', () => {
+  test('parses availability', () => {
+    const a = parseAvailability(fx('emulator-availability-macbook'))
+    expect(a).toMatchObject({ platform: 'darwin', iosReady: true, android: { sdkFound: false }, message: 'Ready' })
+    expect(a.android.message).toContain('Android SDK')
+  })
+  test('parses windows availability', () => {
+    const a = parseAvailability(fx('emulator-availability-windows'))
+    expect(a).toMatchObject({ platform: 'win32', iosReady: false, android: { sdkFound: false } })
+  })
+  test('parses device list', () => {
+    const d = parseDevices(fx('emulator-list-devices'))
+    expect(d).toHaveLength(2)
+    expect(d[0]).toMatchObject({ backend: 'ios', state: 'shutdown' })
+    expect(d[1]).toMatchObject({ backend: 'android', state: 'booted' })
+  })
+  test('attach maps urls to port and paths', () => {
+    const r = parseAttach(fx('emulator-attach-ios'), 'ios')
+    const id = '00000000-0000-0000-0000-000000000001'
+    expect(r).toEqual({
+      backend: 'ios',
+      deviceId: id,
+      serial: null,
+      streamPort: 3100,
+      streamPath: `/helper/${id}/stream.mjpeg`,
+      inputPath: `/helper/${id}/ws`,
+      codec: 'mjpeg',
+    })
+  })
+  test('attach rejects non-loopback url', () => {
+    const v = fx('emulator-attach-ios') as { info: { streamUrl: string } }
+    v.info.streamUrl = 'http://10.0.0.5:3100/helper/x/stream.mjpeg'
+    expect(() => parseAttach(v, 'ios')).toThrow(UnexpectedOrcaResponse)
+  })
+  test('unknown attach shape throws with method name', () => {
+    expect(() => parseAttach({ nope: 1 }, 'ios')).toThrow(/emulator\.attach/)
+    try {
+      parseAttach({ nope: 1 }, 'ios')
+    } catch (e) {
+      expect((e as UnexpectedOrcaResponse).method).toBe('emulator.attach')
+      expect((e as UnexpectedOrcaResponse).received).toEqual({ nope: 1 })
+    }
+  })
+  test('android scrcpy url parses', () => {
+    const r = parseAttach(fx('emulator-attach-android'), 'android')
+    expect(r).toEqual({
+      backend: 'android',
+      deviceId: 'krill-avd',
+      serial: 'emulator-0000',
+      streamPort: null,
+      streamPath: null,
+      inputPath: null,
+      codec: 'h264',
+    })
+  })
+  test('android with http or unknown scheme throws', () => {
+    for (const url of ['http://127.0.0.1:3100/x/stream.mjpeg', 'foo://emulator-0000', '']) {
+      const v = fx('emulator-attach-android') as { info: { streamUrl: string } }
+      v.info.streamUrl = url
+      expect(() => parseAttach(v, 'android')).toThrow(/emulator\.attach/)
+    }
+  })
+  test('attached false throws', () => {
+    const v = fx('emulator-attach-ios') as { attached: boolean }
+    v.attached = false
+    expect(() => parseAttach(v, 'ios')).toThrow(UnexpectedOrcaResponse)
+  })
+})

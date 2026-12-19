@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+
 // 페이지의 격리된 환경에서 요소를 `this`로 받아 도는 함수들. 글로 바꿔 보내므로 바깥 이름을 쓸 수 없다.
 // 빌드가 도우미 함수를 끼워 넣지 않도록 글로 적어 둔다.
 
@@ -136,18 +138,27 @@ export const QUERY = `(css) => {
  * 모든 문서가 실행되기 전에 넣는다. 사용자의 화면에 인쇄 창, 드롭다운 메뉴, 색·날짜 고르개를 띄우거나
  * 클립보드를 바꾸지 못하게 한다. 에이전트 페이지의 창은 투명하지만 운영체제의 메뉴는 그대로 보이기 때문이다.
  * 탐지를 피하려는 것이 아니며 그 밖의 동작은 바꾸지 않는다.
+ * 사용자가 조작하는 동안에는 끈다. 켜고 끄는 이벤트 이름은 실행할 때마다 정해 페이지가 알 수 없게 한다.
  */
-export const GUARD = `(() => {
+const GUARD_EVENT = `krill-${randomUUID()}`
+export const guard = (on: boolean) => `(() => {
+  let on = ${on}
   const guard = (w) => {
-    w.print = () => {}
+    w.addEventListener('${GUARD_EVENT}-on', () => { on = true })
+    w.addEventListener('${GUARD_EVENT}-off', () => { on = false })
+    const print = w.print
+    w.print = () => { if (!on) print.call(w) }
     const exec = w.Document.prototype.execCommand
     w.Document.prototype.execCommand = function (name, ...rest) {
-      return /^(copy|cut)$/i.test(String(name)) ? false : exec.call(this, name, ...rest)
+      return on && /^(copy|cut)$/i.test(String(name)) ? false : exec.call(this, name, ...rest)
     }
-    for (const c of [w.HTMLInputElement, w.HTMLSelectElement]) if (c.prototype.showPicker) c.prototype.showPicker = () => {}
+    for (const { prototype: p } of [w.HTMLInputElement, w.HTMLSelectElement]) {
+      const show = p.showPicker
+      if (show) p.showPicker = function () { if (!on) show.call(this) }
+    }
     const dropdown = (el) => !!el && el.tagName === 'SELECT' && !el.multiple && el.size < 2
     const picker = (el) => !!el && el.tagName === 'INPUT' && /^(color|date|time|month|week|datetime-local)$/.test(el.type)
-    const stop = (when) => (e) => { if (when(e.composedPath()[0], e)) e.preventDefault() }
+    const stop = (when) => (e) => { if (on && when(e.composedPath()[0], e)) e.preventDefault() }
     w.addEventListener('mousedown', stop(dropdown), true)
     w.addEventListener('click', stop(picker), true)
     w.addEventListener('keydown', stop((el, e) =>
@@ -157,7 +168,7 @@ export const GUARD = `(() => {
     w.addEventListener('focus', (e) => {
       const el = e.composedPath()[0]
       const list = el && el.tagName === 'INPUT' && el.getAttribute('list')
-      if (!list) return
+      if (!on || !list) return
       el.removeAttribute('list')
       el.addEventListener('blur', () => el.hasAttribute('list') || el.setAttribute('list', list), { once: true })
     }, true)
@@ -171,3 +182,6 @@ export const GUARD = `(() => {
   }
   guard(window)
 })()`
+
+/** 열려 있는 문서의 보호를 켜고 끈다. 페이지가 바꿔치기할 수 없게 따로 떨어진 실행 환경에서 돌린다. */
+export const setGuard = (on: boolean) => `void window.dispatchEvent(new Event('${GUARD_EVENT}-${on ? 'on' : 'off'}'))`

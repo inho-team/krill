@@ -9,12 +9,11 @@ import {
   type CliStart,
   type CliWait,
 } from '@krill/protocol'
-import { LookupError, type CliLookup } from './cli-lookup.js'
+import { LookupError, only, type At, type CliLookup } from './cli-lookup.js'
 import type { HostsService } from './hosts-service.js'
 import type { OrcaDeps } from './orca-deps.js'
 
 type Sender = { host?: string; repo?: string; branch?: string; agent?: string; sessionId?: string }
-type At = { hostId: string; host: string }
 
 const UNKNOWN = '알 수 없음'
 /** 다시 부를 때 쓰려고 기억하는 표시의 수. */
@@ -28,13 +27,13 @@ const MAYBE_DONE = new Set([
 ])
 
 /** 무엇을 바꾸는 호출의 오류. 처리됐을 수 있으면 SendOutcomeUnknown으로 바꾼다(모르는 응답 모양도 그렇다). */
-function settled(method: string, e: unknown): unknown {
+export function settled(method: string, e: unknown): unknown {
   const maybe = e instanceof UnexpectedOrcaResponse || (e instanceof OrcaRpcError && MAYBE_DONE.has(e.code))
   return maybe ? new SendOutcomeUnknown(method, e) : e
 }
 
 /** 명령에 보일 이유. 주소가 섞일 수 있는 원문은 내지 않는다. */
-function reason(e: unknown): string {
+export function reason(e: unknown): string {
   if (e instanceof OrcaRpcError && e.code === 'method_not_found')
     return 'orca가 이 명령을 모른다. 그 기기의 orca를 업데이트한다.'
   if (e instanceof OrcaRpcError || e instanceof UnexpectedOrcaResponse) return e.message
@@ -78,7 +77,7 @@ export class CliMessages {
 
   /** 빈 채팅을 만들고 첫 글을 보낸다. 세션 ID가 요청 ID에서 나오므로 다시 불러도 하나만 생긴다. */
   async start(q: CliStart): Promise<CliSent> {
-    const [to, from] = await Promise.all([this.worktree(q.worktreeId, q.host), this.sender(q.from)])
+    const [to, from] = await Promise.all([this.lookup.worktree(q.worktreeId, q.host), this.sender(q.from)])
     const sessionId = `krill-${q.requestId}`
     const conn = this.hosts.connection(to.hostId)
     try {
@@ -205,17 +204,6 @@ export class CliMessages {
     return only((await this.lookup.session(id, host)).sessions, '세션')
   }
 
-  private async worktree(id: string, host?: string): Promise<At> {
-    const { hosts, worktrees } = await this.lookup.worktrees({ host })
-    const found = worktrees.filter((w) => w.id === id)
-    if (found.length) return only(found, '워크트리')
-    const missed = hosts.filter((h) => h.error || h.truncated).map((h) => h.name)
-    throw new LookupError(
-      404,
-      `워크트리가 없다: ${id}${missed.length ? `. 다 읽지 못한 기기: ${missed.join(', ')}` : ''}`,
-    )
-  }
-
   /** 명령을 부른 쪽. 명령은 이 컴퓨터에서만 부른다. 모르는 값은 비운다. */
   private async sender(from: CliSender): Promise<Sender> {
     const local = this.hosts.summaries().find((h) => h.isLocal)
@@ -247,12 +235,4 @@ export class CliMessages {
       return new LookupError(400, '같은 요청 ID인데 본문이나 보낸 이가 처음과 다르다. 이번 글은 보내지 않았다.')
     return new LookupError(502, `${to.host}: ${what}. ${reason(e)}`)
   }
-}
-
-/** 한 기기에만 있으면 그것. 한 기기에서 여러 곳에 열려 있는 것은 같은 세션이다. */
-function only<T extends At>(found: T[], what: string): T {
-  const ids = [...new Set(found.map((f) => f.hostId))]
-  if (ids.length > 1)
-    throw new LookupError(400, `같은 ${what}를 여러 기기에서 찾았다. --host로 지정한다: ${ids.join(', ')}`)
-  return found[0]!
 }

@@ -4,6 +4,7 @@ import { worktreeTitle } from '../App.js'
 import { useKrill, type KrillStore, type Tab, type WorktreeRef } from '../api/store.js'
 import { Notices } from '../chrome/Notices.js'
 import { useI18n, type Lang } from '../i18n/index.js'
+import { DeviceSheet } from './DeviceSheet.js'
 import { NewTabSheet } from './NewTabSheet.js'
 import { useGit } from '../git/useGit.js'
 import { ChangesScreen } from './ChangesScreen.js'
@@ -41,6 +42,7 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
   const selected = useKrill(store, (s) => s.selectedWorktree)
   const git = useGit(store.client, screen === 'spaces' ? selected : undefined, { onError: store.notify })
   const [sheetFor, setSheetFor] = useState<WorktreeRef | undefined>()
+  const [deviceFor, setDeviceFor] = useState<WorktreeRef | undefined>()
   const [settings, setSettings] = useState(false)
   // 폰 알림은 기기(폰 쿠키)로 열었을 때만. 맥 창에는 푸시 경로가 없다.
   const push = useMemo(
@@ -144,6 +146,18 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
               store.attachAgent(s.hostId, s.sessionId)
               done()
             }}
+            onSimulator={() => {
+              setDeviceFor(sheetFor)
+              setSheetFor(undefined)
+            }}
+          />
+        )}
+        {deviceFor && (
+          <DeviceSheet
+            store={store}
+            hostId={deviceFor.hostId}
+            onClose={() => setDeviceFor(undefined)}
+            onOpened={() => setScreen('session')}
           />
         )}
         {settings && (

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type { Cdp } from '@krill/browser'
-import type { BrowserPage, BrowserSnapshot, BrowserSpaceView } from '@krill/protocol'
+import type { BrowserLoginState, BrowserPage, BrowserSnapshot, BrowserSpaceView } from '@krill/protocol'
 import { BrowserError, isAllowedRequest, parseAddress } from './browser-url.js'
 
 /** 페이지를 실제로 띄우는 쪽(Electron). 공간과 한도는 모르고 시키는 일만 한다. */
@@ -14,6 +14,14 @@ export interface BrowserHost {
   close(pageId: string): void
   /** 에이전트 페이지의 CDP 통로. 페이지가 명령을 받을 수 있을 때 끝난다. 내 페이지는 거절한다. */
   cdp(pageId: string): Promise<Cdp>
+  /** 공간을 조작하는 쪽을 바꾼다. 사용자면 krill 창에 놓을 수 있고, 에이전트면 바로 창에서 뗀다. */
+  control(spaceId: string, who: BrowserOwner): void
+  /** 사용자가 조작하는 페이지의 경고 창을 사용자에게 묻는다. */
+  message(pageId: string, d: { type: string; message: string }): Promise<boolean>
+  /** 한 사이트의 쿠키와 localStorage만 다른 공간으로 복사하고 옮긴 수를 준다. */
+  copyLogin(from: string, to: string, site: string): Promise<number>
+  /** 열지 못한 로그인 파일을 지우고 새로 저장하기 시작한다. */
+  resetLogin(): void
   /** 공간의 로그인 저장소와 받은 파일을 지운다. 페이지를 모두 닫은 뒤 부른다. */
   dropSpace(spaceId: string): Promise<void>
 }
@@ -33,9 +41,21 @@ export interface BrowserHostEvents {
   /** 페이지가 스스로 닫혔다. */
   closed(pageId: string): void
   allows(url: string): boolean
+  /** 에이전트 페이지가 권한을 요청한다. 사용자가 답하지 않으면 undefined. */
+  permission(pageId: string, site: string, what: string[]): Promise<boolean | undefined>
+  /** 저장한 내 로그인을 쓸 수 있는지. */
+  login(state: BrowserLoginState | 'ready'): void
 }
 
-type Space = { id: string; owner: BrowserOwner; name: string; seq: number; pages: Map<string, BrowserPage> }
+type Space = {
+  id: string
+  owner: BrowserOwner
+  /** 지금 조작하는 쪽. 내 공간은 늘 나다. */
+  control: BrowserOwner
+  name: string
+  seq: number
+  pages: Map<string, BrowserPage>
+}
 
 const TABS_KEY = 'browser.tabs'
 const MAX_PAGES: Record<BrowserOwner, number> = { user: 20, agent: 5 }
@@ -47,11 +67,14 @@ const MAX_AGENT_SPACES = 4
  * 에이전트 공간에서는 새 창('agentPopup', 붙을 수 있게 되면 'agentOpened')과 스스로 닫힌 페이지('agentClosed')도 알린다.
  */
 export class BrowserService extends EventEmitter {
-  private readonly me: Space = { id: 'me', owner: 'user', name: '', seq: 0, pages: new Map() }
+  private readonly me: Space = { id: 'me', owner: 'user', control: 'user', name: '', seq: 0, pages: new Map() }
   private readonly spaces = new Map<string, Space>([['me', this.me]])
   private closing = false
   /** 에이전트 공간을 화면에 보일 모양으로. BrowserAgents가 넣는다. */
   views: () => BrowserSpaceView[] = () => []
+  /** 에이전트 페이지의 권한 요청에 답한다. BrowserAgents가 넣는다. */
+  permission: BrowserHostEvents['permission'] = async () => undefined
+  private login: BrowserLoginState | undefined
   /** 마지막으로 저장한 탭 주소. 제목만 바뀔 때는 다시 쓰지 않는다. */
   private saved = ''
 
@@ -76,6 +99,11 @@ export class BrowserService extends EventEmitter {
         if (space.owner === 'agent') this.emit('agentClosed', id)
       },
       allows: (url) => isAllowedRequest(url, opts.krillPorts()),
+      permission: (id, site, what) => this.permission(id, site, what),
+      login: (state) => {
+        this.login = state === 'ready' ? undefined : state
+        this.refresh()
+      },
     })
     const saved = opts.store.getSetting<unknown>(TABS_KEY, [])
     for (const raw of Array.isArray(saved) ? saved.slice(0, MAX_PAGES.user) : []) {
@@ -88,7 +116,12 @@ export class BrowserService extends EventEmitter {
   }
 
   snapshot(): BrowserSnapshot {
-    return { available: !!this.opts.host, pages: [...this.me.pages.values()], spaces: this.views() }
+    return {
+      available: !!this.opts.host,
+      pages: [...this.me.pages.values()],
+      spaces: this.views(),
+      ...(this.login ? { login: this.login } : {}),
+    }
   }
 
   openMine(address: string): BrowserPage {
@@ -96,23 +129,23 @@ export class BrowserService extends EventEmitter {
   }
 
   navigate(pageId: string, address: string): void {
-    const page = this.mine(pageId)
+    const { space, page } = this.operable(pageId)
     const url = this.address(address)
-    if (page.sleeping) return this.wake(this.me, page, url)
+    if (page.sleeping) return this.wake(space, page, url)
     // 느린 페이지도 바로 새 주소와 읽는 중을 보인다. 이동이 끝나면 호스트가 실제 주소를 알린다.
     this.onState(pageId, { url, loading: true, error: null })
     this.host().navigate(pageId, url)
   }
 
   back(pageId: string): void {
-    this.mine(pageId)
+    this.operable(pageId)
     this.host().back(pageId)
   }
 
   /** 새로고침. 잠든 탭이면 연다. */
   reload(pageId: string): void {
-    const page = this.mine(pageId)
-    if (page.sleeping) return this.wake(this.me, page)
+    const { space, page } = this.operable(pageId)
+    if (page.sleeping) return this.wake(space, page)
     this.host().reload(pageId)
   }
 
@@ -125,7 +158,7 @@ export class BrowserService extends EventEmitter {
   createSpace(name: string): { id: string } {
     this.host()
     const id = `sp_${randomBytes(12).toString('base64url')}`
-    this.spaces.set(id, { id, owner: 'agent', name, seq: 0, pages: new Map() })
+    this.spaces.set(id, { id, owner: 'agent', control: 'agent', name, seq: 0, pages: new Map() })
     return { id }
   }
 
@@ -163,6 +196,26 @@ export class BrowserService extends EventEmitter {
     const space = this.agentSpace(spaceId)
     this.checkSpaces(space)
     this.wake(space, space.pages.get(pageId)!)
+  }
+
+  /** 조작하는 쪽을 바꾼다. 사용자가 가져오면 쉬던 페이지를 다시 연다. */
+  setControl(spaceId: string, who: BrowserOwner): void {
+    const space = this.agentSpace(spaceId)
+    space.control = who
+    this.host().control(spaceId, who)
+    if (who === 'user') for (const p of space.pages.values()) if (p.sleeping) this.wake(space, p)
+  }
+
+  copyLogin(from: string, to: string, site: string): Promise<number> {
+    return this.host().copyLogin(from, to, site)
+  }
+
+  resetLogin(): void {
+    this.host().resetLogin()
+  }
+
+  message(pageId: string, d: { type: string; message: string }): Promise<boolean> {
+    return this.host().message(pageId, d)
   }
 
   /** 에이전트가 적은 주소를 확인한다. */
@@ -217,6 +270,15 @@ export class BrowserService extends EventEmitter {
     const page = this.me.pages.get(pageId)
     if (!page) throw new BrowserError('page_closed', `닫혔거나 없는 페이지다: ${pageId}`)
     return page
+  }
+
+  /** 화면에서 움직일 수 있는 페이지: 내 탭과, 가져온 공간의 페이지. */
+  private operable(pageId: string): { space: Space; page: BrowserPage } {
+    for (const space of this.spaces.values()) {
+      const page = space.control === 'user' ? space.pages.get(pageId) : undefined
+      if (page) return { space, page }
+    }
+    throw new BrowserError('page_closed', `닫혔거나 움직일 수 없는 페이지다: ${pageId}`)
   }
 
   private spaceOf(pageId: string): Space | undefined {
@@ -310,4 +372,4 @@ export class BrowserService extends EventEmitter {
 }
 
 /** 에이전트 페이지는 빈 채로 띄운 뒤 CDP로 옮긴다. */
-const startUrl = (space: Space, url: string) => (space.owner === 'agent' ? 'about:blank' : url)
+const startUrl = (space: Space, url: string) => (space.control === 'agent' ? 'about:blank' : url)

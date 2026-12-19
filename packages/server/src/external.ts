@@ -16,6 +16,7 @@ import type { TeamsService } from './teams.js'
 import type { TicketsService } from './tickets.js'
 import type { WorkflowsService } from './workflows.js'
 import type { WorkflowRunner } from './teams-routes.js'
+import type { DeviceService } from './devices.js'
 import type { HostsService } from './hosts-service.js'
 import { ClaimRefused, type RemoteAccess } from './remote.js'
 import type { Store } from './store.js'
@@ -55,6 +56,8 @@ export type ExternalOptions = {
   tickets: TicketsService
   workflows: WorkflowsService
   runner: WorkflowRunner
+  /** 기기 칸. 폰도 기기 탭을 열고 조작한다. */
+  devices?: DeviceService
   push?: PushService
   /** 외부 포트용 WebSocket 처리기를 만든다(기기 쿠키 인증, 외부 출처만). */
   createWs(authorize: (req: IncomingMessage) => WsIdentity | undefined, origins: () => string[]): WsHandler
@@ -190,6 +193,7 @@ export class ExternalAccess {
       tickets: this.opts.tickets,
       workflows: this.opts.workflows,
       runner: this.opts.runner,
+      ...(this.opts.devices ? { devices: this.opts.devices, phoneClient: true } : {}),
       before: (a: Hono) => {
         if (gate)
           a.use('*', async (c, next) => {
