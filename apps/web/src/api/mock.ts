@@ -4,6 +4,7 @@ import type {
   ClientMessage,
   DeviceSummary,
   HostSummary,
+  CloudflareStatus,
   RemoteStatus,
   ServerMessage,
   TreeRepo,
@@ -347,6 +348,7 @@ export function createMockClient(device = false): KrillClient {
     keepPhoneSize: false,
     restoreMinutes: 5,
   }
+  let cloudflare: CloudflareStatus = { enabled: false, tokenSet: false, state: 'off' }
   let devices: DeviceSummary[] = [{ id: 'd1', name: 'iPhone', createdAt: 1, lastSeenAt: 1 }]
   const emit = (m: ServerMessage) => setTimeout(() => listeners.forEach((l) => l(m)), 0)
   let pushOn = false
@@ -631,6 +633,14 @@ export function createMockClient(device = false): KrillClient {
       devices: async () => devices,
       revoke: async (id) => {
         devices = devices.filter((d) => d.id !== id)
+      },
+      cloudflare: async () => cloudflare,
+      patchCloudflare: async ({ token, ...p }) => {
+        const c = { ...cloudflare, ...p, ...(token ? { tokenSet: true } : {}) }
+        cloudflare = c.enabled
+          ? { ...c, state: 'ok', url: `https://${c.hostname}`, port: 47802 }
+          : { ...c, state: 'off' }
+        return cloudflare
       },
     },
   }

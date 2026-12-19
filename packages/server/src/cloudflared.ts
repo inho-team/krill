@@ -79,8 +79,8 @@ export function createCloudflared(opts: {
     let lastErr = ''
     c.stderr?.setEncoding('utf8')
     c.stderr?.on('data', (d: string) => {
-      // cloudflared는 토큰을 로그에 쓰지 않는다. 오류 줄만 상태 설명으로 남긴다.
-      for (const line of d.split('\n')) if (/\bERR\b|error/i.test(line)) lastErr = line.trim().slice(0, 200)
+      // cloudflared는 토큰을 로그에 쓰지 않는다. 끝날 때 이유로 보일 마지막 줄을 남긴다.
+      for (const line of d.split('\n')) if (line.trim()) lastErr = line.trim().slice(0, 200)
     })
     c.once('error', (e) => {
       if (my !== gen) return

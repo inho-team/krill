@@ -10,11 +10,13 @@ const FAKE = `#!/usr/bin/env node
 const http = require('node:http')
 const fs = require('node:fs')
 const args = process.argv.slice(2)
+// 신호 처리기를 먼저 단다(늦게 달면 그 전에 온 SIGTERM에 기록 없이 죽는다).
+process.on('SIGTERM', () => { fs.appendFileSync(process.env.FAKE_OUT, JSON.stringify({ term: process.pid }) + '\\n'); process.exit(0) })
 fs.appendFileSync(process.env.FAKE_OUT, JSON.stringify({ pid: process.pid, args, token: process.env.TUNNEL_TOKEN }) + '\\n')
 const [host, port] = args[args.indexOf('--metrics') + 1].split(':')
 http.createServer((q, r) => { r.statusCode = q.url === '/ready' && process.env.FAKE_READY !== '0' ? 200 : 503; r.end() }).listen(Number(port), host)
+if (process.env.FAKE_SAY) process.stderr.write(process.env.FAKE_SAY + '\\n')
 if (process.env.FAKE_EXIT_MS) setTimeout(() => process.exit(3), Number(process.env.FAKE_EXIT_MS))
-process.on('SIGTERM', () => { fs.appendFileSync(process.env.FAKE_OUT, JSON.stringify({ term: process.pid }) + '\\n'); process.exit(0) })
 `
 
 let cf: Cloudflared | undefined
@@ -99,11 +101,18 @@ test('stop은 프로세스를 끝내고 off가 된다. 다시 시작하면 새 �
   expect(runs[1]!.token).toBe('two')
   await t.cf.stop()
   expect(t.cf.status().state).toBe('off')
-  expect(t.lines().some((l) => l.term === runs[1]!.pid)).toBe(true)
+  expect(t.lines()).toContainEqual({ term: runs[1]!.pid })
 })
 
 test('실행 파일이 없으면 missing', () => {
   const c = createCloudflared({ bin: null, log: () => {} })
   c.start('tok')
   expect(c.status().state).toBe('missing')
+})
+
+test('끝나기 전 마지막 stderr 줄을 오류로 보인다', async () => {
+  const t = setup({ FAKE_EXIT_MS: '50', FAKE_SAY: 'Provided Tunnel token is not valid.' })
+  t.cf.start('bad')
+  await until(() => t.cf.status().state === 'error')
+  expect(t.cf.status().error).toBe('Provided Tunnel token is not valid.')
 })

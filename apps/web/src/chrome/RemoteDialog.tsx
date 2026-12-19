@@ -1,10 +1,11 @@
-import type { DeviceSummary, PairCode, RemoteSettingsPatch, RemoteStatus } from '@krill/protocol'
+import type { CloudflareStatus, DeviceSummary, PairCode, RemoteSettingsPatch, RemoteStatus } from '@krill/protocol'
 import QRCode from 'qrcode'
 import { useEffect, useState } from 'react'
 import type { KrillClient } from '../api/client.js'
 import { ApiFailure } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
+import { CloudflareSection } from './CloudflareSection.js'
 
 type Props = { remote: KrillClient['remote']; onClose(): void }
 
@@ -14,6 +15,7 @@ const msg = (e: unknown) => (e instanceof ApiFailure ? e.error.message : (e as E
 export function RemoteDialog({ remote, onClose }: Props) {
   const { t } = useI18n()
   const [status, setStatus] = useState<RemoteStatus>()
+  const [cf, setCf] = useState<CloudflareStatus>()
   const [devices, setDevices] = useState<DeviceSummary[]>([])
   const [code, setCode] = useState<PairCode & { qr?: string; shownAt: number }>()
   const [error, setError] = useState<string>()
@@ -22,11 +24,12 @@ export function RemoteDialog({ remote, onClose }: Props) {
 
   useEffect(() => {
     let live = true
-    Promise.all([remote.status(), remote.devices()])
-      .then(([s, d]) => {
+    Promise.all([remote.status(), remote.devices(), remote.cloudflare()])
+      .then(([s, d, c]) => {
         if (!live) return
         setStatus(s)
         setDevices(d)
+        setCf(c)
       })
       .catch((e: unknown) => live && setError(msg(e)))
     return () => {
@@ -60,6 +63,8 @@ export function RemoteDialog({ remote, onClose }: Props) {
       .then(() => setDevices((list) => list.filter((x) => x.id !== d.id)))
       .catch((e: unknown) => setError(msg(e)))
 
+  // 폰은 Tailscale이나 Cloudflare 중 하나가 켜져 있으면 더할 수 있다.
+  const canAdd = !!status?.enabled || !!cf?.enabled
   const left = code ? Math.max(0, Math.floor((code.expiresAt - Math.max(now, code.shownAt)) / 1000)) : 0
   const label = { fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: 'var(--muted)' } as const
   const row = { display: 'flex', alignItems: 'center', gap: 10, minHeight: 36 } as const
@@ -143,19 +148,20 @@ export function RemoteDialog({ remote, onClose }: Props) {
               )}
             </div>
           )}
+          <CloudflareSection remote={remote} status={cf} onStatus={setCf} onError={setError} errorText={msg} />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ ...row, justifyContent: 'space-between' }}>
               <span style={label}>{t('remote.devices')}</span>
               <button
                 onClick={addPhone}
-                disabled={!status?.enabled}
+                disabled={!canAdd}
                 style={{
                   height: 30,
                   padding: '0 12px',
                   borderRadius: 8,
                   border: '1px solid var(--line2)',
                   color: 'var(--text)',
-                  opacity: status?.enabled ? 1 : 0.45,
+                  opacity: canAdd ? 1 : 0.45,
                 }}
               >
                 {t('remote.addPhone')}
