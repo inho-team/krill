@@ -69,7 +69,7 @@ const testCipher = Number(process.env.KRILL_TEST_CIPHER ?? 0)
  * 내 로그인을 암호화하는 키는 키체인에 krill 전용으로 둔다. 설치한 앱에서만 쓴다.
  * 개발 실행이 같은 이름의 키를 만들면 설치한 앱이 그 키를 열 때마다 확인 창이 뜬다.
  */
-const cipher: Cipher | undefined = app.isPackaged
+const keychain: Cipher | undefined = app.isPackaged
   ? {
       seal: (text) => safeStorage.encryptStringAsync(text),
       open: async (data) => (await safeStorage.decryptStringAsync(data)).result,
@@ -84,6 +84,16 @@ const cipher: Cipher | undefined = app.isPackaged
         },
       }
     : undefined
+/** 답을 기다리는 키체인 작업의 수. 앱을 새로 설치하면 macOS가 확인 창을 띄우고 답할 때까지 붙잡는다. */
+let asking = 0
+const ask = <T>(work: Promise<T>) => {
+  asking++
+  return work.finally(() => asking--)
+}
+const cipher: Cipher | undefined = keychain && {
+  seal: (text) => ask(keychain.seal(text)),
+  open: (data) => ask(keychain.open(data)),
+}
 const browser = remote
   ? undefined
   : createBrowserHost({
@@ -218,6 +228,11 @@ app.on('will-quit', (e) => {
     .catch(() => {})
     .then(() => s.close())
     .finally(() => setTimeout(() => app.quit(), 0))
+})
+
+// Electron은 키체인 작업이 끝날 때까지 프로세스를 남긴다. 정리를 모두 마친 뒤이므로 답을 기다리지 않고 끝낸다.
+app.on('quit', () => {
+  if (asking) process.kill(process.pid, 'SIGKILL')
 })
 
 void app.whenReady().then(async () => {

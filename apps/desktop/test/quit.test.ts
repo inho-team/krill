@@ -1,5 +1,6 @@
-import { _electron as electron } from '@playwright/test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { _electron as electron, type ElectronApplication } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -7,20 +8,45 @@ import { expect, test } from 'vitest'
 
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 
-test('창이 열린 채 끝내도 앱이 꺼진다', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'krill-quit-test-'))
+async function quits(
+  dir: string,
+  env: Record<string, string> = {},
+  before?: (app: ElectronApplication) => Promise<void>,
+) {
   const app = await electron.launch({
     args: [main],
-    env: { ...process.env, KRILL_USER_DATA: dir, KRILL_TEST_HIDDEN: '1' },
+    env: { ...process.env, KRILL_USER_DATA: dir, KRILL_TEST_HIDDEN: '1', ...env },
   })
   const proc = app.process()
   try {
     await (await app.firstWindow()).waitForSelector('header')
+    await before?.(app)
     const exited = new Promise<string>((r) => proc.once('exit', () => r('꺼짐')))
     void app.evaluate(({ app: a }) => a.quit()).catch(() => {})
-    expect(await Promise.race([exited, new Promise((r) => setTimeout(r, 5000, '멈춤'))])).toBe('꺼짐')
+    return await Promise.race([exited, new Promise((r) => setTimeout(r, 5000, '멈춤'))])
   } finally {
     if (proc.exitCode === null) proc.kill('SIGKILL')
     rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
   }
+}
+const tmp = () => mkdtempSync(join(tmpdir(), 'krill-quit-test-'))
+
+test('창이 열린 채 끝내도 앱이 꺼진다', async () => {
+  expect(await quits(tmp())).toBe('꺼짐')
+})
+
+test('키체인 확인 창에 답하지 않은 채 끝내도 앱이 꺼진다', async () => {
+  const dir = tmp()
+  // 저장한 로그인을 여는 일이 끝나지 않는다.
+  writeFileSync(join(dir, 'browser-login'), 'x')
+  // 키체인을 기다리는 작업처럼, Electron이 끝나기를 기다리는 네이티브 작업을 붙잡아 둔다(읽는 쪽이 없는 FIFO).
+  const fifo = join(dir, 'fifo')
+  execFileSync('mkfifo', [fifo])
+  const stuck = (app: ElectronApplication) =>
+    app.evaluate(({ netLog }, path) => {
+      // 첫 탭을 열 때 저장한 로그인을 연다.
+      globalThis.krillBrowser.openMine('https://krill.invalid')
+      void netLog.startLogging(path).catch(() => {})
+    }, fifo)
+  expect(await quits(dir, { KRILL_TEST_CIPHER: '600000' }, stuck)).toBe('꺼짐')
 })
