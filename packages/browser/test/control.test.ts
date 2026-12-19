@@ -1,63 +1,8 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { expect, test } from 'vitest'
-import { ActionError, PageDriver, type Cdp } from '../src/index.js'
+import { ActionError, PageDriver } from '../src/index.js'
+import { page, type Sent } from './fake-page.js'
 
-type Sent = { method: string; params: Record<string, unknown> }
-/** 요소 하나(버튼)가 있는 페이지 흉내. answer로 특정 명령의 답을 바꾼다. */
-function page(answer: Record<string, (p: never) => unknown> = {}) {
-  const sent: Sent[] = []
-  let listener: Parameters<Cdp['on']>[0] = () => {}
-  const replies: Record<string, (p: never) => unknown> = {
-    'Page.getFrameTree': () => ({ frameTree: { frame: { id: 'f', loaderId: 'l', url: 'https://a.example/' } } }),
-    'Page.createIsolatedWorld': () => ({ executionContextId: 7 }),
-    'Page.addScriptToEvaluateOnNewDocument': () => ({ identifier: `s${sent.length}` }),
-    'Page.getLayoutMetrics': () => ({
-      cssLayoutViewport: { pageX: 0, pageY: 0, clientWidth: 800, clientHeight: 600 },
-      visualViewport: { clientWidth: 800 },
-      cssVisualViewport: { clientWidth: 800 },
-    }),
-    'Accessibility.getFullAXTree': () => ({
-      nodes: [
-        { nodeId: '1', ignored: false, role: { value: 'RootWebArea' }, name: { value: 'a' }, childIds: ['2'] },
-        {
-          nodeId: '2',
-          parentId: '1',
-          ignored: false,
-          role: { value: 'button' },
-          name: { value: '저장' },
-          backendDOMNodeId: 5,
-          childIds: [],
-        },
-      ],
-    }),
-    'DOMSnapshot.captureSnapshot': () => ({
-      strings: ['f', 'BUTTON'],
-      documents: [
-        {
-          frameId: 0,
-          nodes: { nodeName: [1], backendNodeId: [5], attributes: [[]] },
-          layout: { nodeIndex: [0], bounds: [[10, 10, 50, 20]] },
-        },
-      ],
-    }),
-    'DOM.resolveNode': () => ({ object: { objectId: 'o' } }),
-    'DOM.getBoxModel': () => ({ model: { border: [10, 10, 60, 10, 60, 30, 10, 30] } }),
-    'Runtime.callFunctionOn': () => ({ result: { objectId: 'o', value: { x: 5, y: 5 } } }),
-    'Runtime.evaluate': () => ({ result: { value: 1 } }),
-    ...answer,
-  }
-  const cdp: Cdp = {
-    send: async (method, params = {}) => {
-      sent.push({ method, params: params as Record<string, unknown> })
-      return (await replies[method]?.(params as never)) ?? {}
-    },
-    on: (l) => {
-      listener = l
-      return () => {}
-    },
-  }
-  return { cdp, sent, emit: (method: string, p: object) => listener(method, p) }
-}
 const live = () => new AbortController().signal
 const taken = new ActionError('user_in_control', '사용자가 가져갔다.')
 const inputs = (sent: Sent[]) => sent.filter((s) => s.method.startsWith('Input.dispatch'))
@@ -99,8 +44,8 @@ test('돌려받으면 예전 번호는 쓸 수 없고 같은 번호를 다시 �
   const d = await PageDriver.attach(p.cdp)
   const read = async () => String((await d.run({ do: 'snapshot' }, live())).receipt.value)
   expect(await read()).toContain('[ref=1]')
-  await d.control(true)
-  await d.control(false)
+  await d.control('user')
+  await d.control('agent')
   await expect(d.run({ do: 'click', target: '@1' }, live())).rejects.toMatchObject({ code: 'stale_ref' })
   expect(await read()).toContain('[ref=2]')
 })
@@ -112,11 +57,11 @@ test('사용자가 조작하는 동안 가로채기를 풀고, 돌려받으면 �
   const last = (m: string) => p.sent.filter((s) => s.method === m).at(-1)!.params
   expect(last('Page.setInterceptFileChooserDialog')).toEqual({ enabled: true })
   const guard = last('Page.addScriptToEvaluateOnNewDocument').source
-  await d.control(true)
+  await d.control('user')
   expect(last('Page.setInterceptFileChooserDialog')).toEqual({ enabled: false })
   expect(p.sent.some((s) => s.method === 'Page.removeScriptToEvaluateOnNewDocument')).toBe(true)
   expect(last('Page.addScriptToEvaluateOnNewDocument').source).not.toBe(guard)
-  await d.control(false)
+  await d.control('agent')
   expect(last('Page.setInterceptFileChooserDialog')).toEqual({ enabled: true })
   expect(last('Page.addScriptToEvaluateOnNewDocument').source).toBe(guard)
 })
@@ -134,7 +79,7 @@ test('사용자가 조작할 때 뜬 경고 창과, 가져올 때 떠 있던 경
   p.emit('Page.javascriptDialogOpening', { type: 'alert', message: '처음' })
   await sleep(10)
   expect(asked).toEqual([])
-  await d.control(true)
+  await d.control('user')
   await sleep(10)
   p.emit('Page.javascriptDialogClosed', {})
   p.emit('Page.javascriptDialogOpening', { type: 'confirm', message: '둘째' })

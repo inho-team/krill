@@ -7,6 +7,7 @@ import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { BrowserService, type BrowserHost } from './browser.js'
 import { BrowserAgents } from './browser-agent.js'
+import { BrowserScreens } from './browser-screen.js'
 import { mountBrowserRoutes } from './browser-routes.js'
 import { AgentRelay } from './agent-relay.js'
 import { AgentStatusWatcher } from './agent-status.js'
@@ -270,6 +271,8 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     workflows,
     devices,
     alerts: alerter,
+    browser,
+    screens: new BrowserScreens(browser, browserAgents),
     deps,
     log,
   }
@@ -283,6 +286,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     runner,
     devices,
     push,
+    browser: { service: browser, agents: browserAgents },
     tailscale: createTailscale(opts.tailscale === undefined ? systemTailscaleExec() : opts.tailscale),
     createWs: (authorize, allowedOrigins) => createWsHandler({ ...wsDeps, authorize, allowedOrigins }),
     port: opts.externalPort ?? 47801,
@@ -325,7 +329,6 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const origins = () => [`http://127.0.0.1:${port}`, `http://localhost:${port}`, ...(opts.extraOrigins ?? [])]
   const ws = createWsHandler({
     ...wsDeps,
-    browser,
     authorize: sessionTokenAuth(opts.sessionToken),
     allowedOrigins: origins,
   })

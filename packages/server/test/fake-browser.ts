@@ -16,6 +16,7 @@ export function fakeBrowser() {
     close: (id) => void calls.push(`close ${id}`),
     cdp: async () => ({ send: async () => ({}), on: () => () => {} }),
     control: (id, who) => void calls.push(`control ${id} ${who}`),
+    resize: (id, { width, height }) => void calls.push(`resize ${id} ${width}x${height}`),
     resetLogin: () => void calls.push('reset login'),
     message: async () => true,
     copyLogin: async (from, to, site) => {

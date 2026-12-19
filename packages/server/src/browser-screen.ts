@@ -1,0 +1,229 @@
+import type { Cdp } from '@krill/browser'
+import {
+  encodeDeviceFrame,
+  type BrowserPrompt,
+  type BrowserScreenInput,
+  type BrowserScreenMessage,
+} from '@krill/protocol'
+import type { BrowserAgents, Prompt } from './browser-agent.js'
+import { BrowserError } from './browser-url.js'
+import type { BrowserService } from './browser.js'
+
+export type ScreenViewer = {
+  frame(b: Uint8Array): void
+  message(m: BrowserScreenMessage): void
+  /** 아직 보내지 못한 바이트. */
+  bufferedAmount(): number
+  /** 페이지가 닫혔다. */
+  gone(): void
+}
+type Answer = Extract<BrowserScreenInput, { type: 'answer' }>['value']
+type View = {
+  viewer: ScreenViewer
+  pageId: string
+  spaceId: string
+  size?: { width: number; height: number }
+  /** 느린 화면이 다음에 받을 그림. 더 새 것이 오면 바꾼다. */
+  pending?: Uint8Array
+  timer?: NodeJS.Timeout
+}
+type Cast = { views: Set<View>; stop?: () => void; last?: Uint8Array; width: number; height: number }
+type Waiting = { pageId: string; prompt: BrowserPrompt; done(v: Answer | undefined): void }
+
+const CAST = { format: 'jpeg', quality: 60, maxWidth: 1600, maxHeight: 1600 }
+const FLUSH_MS = 20
+
+/** 에이전트 공간의 화면을 보는 쪽에 보내고, 원격으로 조작하는 화면의 입력과 답을 받는다. */
+export class BrowserScreens {
+  private readonly casts = new Map<string, Cast>()
+  /** 공간의 크기를 정한 화면. 마지막에 조작한 쪽이다. */
+  private readonly sizer = new Map<string, View>()
+  private readonly waiting = new Map<string, Waiting[]>()
+  private last = 0
+
+  constructor(
+    private readonly browser: BrowserService,
+    private readonly agents: BrowserAgents,
+  ) {
+    agents.prompt = (pageId, p) => this.prompt(pageId, p)
+    agents.notice = (pageId, code) => this.tell(spaceOf(pageId), { type: 'notice', code })
+    browser.on('pages', () => this.sync())
+  }
+
+  /** 페이지 하나를 보기 시작한다. 에이전트 공간의 페이지만 볼 수 있다. */
+  attach(pageId: string, viewer: ScreenViewer): { input(m: BrowserScreenInput): void; close(): void } {
+    if (!this.page(pageId)) throw new BrowserError('page_closed', `닫혔거나 볼 수 없는 페이지다: ${pageId}`)
+    const view: View = { viewer, pageId, spaceId: spaceOf(pageId) }
+    let cast = this.casts.get(pageId)
+    if (!cast) this.casts.set(pageId, (cast = { views: new Set(), width: 0, height: 0 }))
+    cast.views.add(view)
+    if (cast.last) viewer.frame(cast.last)
+    const ask = this.waiting.get(view.spaceId)?.[0]
+    if (ask) viewer.message({ type: 'prompt', prompt: ask.prompt })
+    this.start(pageId, cast)
+    return { input: (m) => this.input(view, m), close: () => this.close(view) }
+  }
+
+  private close(view: View): void {
+    const cast = this.casts.get(view.pageId)
+    if (!cast?.views.delete(view)) return
+    clearTimeout(view.timer)
+    // 누르던 화면이 끊겨도 눌린 채로 남지 않게 한다.
+    if (this.sizer.get(view.spaceId) === view) {
+      this.sizer.delete(view.spaceId)
+      this.agents.input(view.pageId, { type: 'touch', phase: 'cancel', x: 0, y: 0 })
+    }
+    if (cast.views.size) return
+    this.casts.delete(view.pageId)
+    cast.stop?.()
+  }
+
+  private input(view: View, m: BrowserScreenInput): void {
+    const { pageId, spaceId } = view
+    if (m.type === 'size') {
+      view.size = { width: m.width, height: m.height }
+      const now = this.sizer.get(spaceId)
+      if (!now || now === view) this.resize(view)
+      return
+    }
+    if (!this.agents.remote(spaceId)) return
+    if (m.type === 'answer') return this.answer(spaceId, m.id, m.value)
+    if (this.sizer.get(spaceId) !== view) this.resize(view)
+    if (m.type === 'text' || m.type === 'key') return this.agents.input(pageId, m)
+    const cast = this.casts.get(pageId)
+    // 그림을 받기 전에는 어디를 누른 것인지 알 수 없다.
+    if (!cast?.width) return
+    this.agents.input(pageId, { ...m, x: m.x * cast.width, y: m.y * cast.height })
+  }
+
+  private resize(view: View): void {
+    if (!view.size || !this.agents.remote(view.spaceId)) return
+    this.sizer.set(view.spaceId, view)
+    this.agents.resize(view.spaceId, view.size)
+  }
+
+  private page(pageId: string) {
+    const space = this.browser.snapshot().spaces.find((s) => s.id === spaceOf(pageId))
+    return space?.pages.find((p) => p.id === pageId)
+  }
+
+  /** 공간과 페이지가 바뀔 때마다 맞춘다. */
+  private sync(): void {
+    for (const [pageId, cast] of this.casts) {
+      const page = this.page(pageId)
+      if (page && !page.sleeping) {
+        this.start(pageId, cast)
+        continue
+      }
+      cast.stop?.()
+      delete cast.stop
+      delete cast.last
+      cast.width = 0
+      if (page) continue
+      this.casts.delete(pageId)
+      for (const v of cast.views) {
+        clearTimeout(v.timer)
+        if (this.sizer.get(v.spaceId) === v) this.sizer.delete(v.spaceId)
+        v.viewer.gone()
+      }
+    }
+    for (const id of this.sizer.keys()) if (!this.agents.remote(id)) this.sizer.delete(id)
+    // 원격으로 막 가져갔으면, 크기를 이미 알린 화면에 맞춘다.
+    for (const { views } of this.casts.values()) for (const v of views) if (!this.sizer.has(v.spaceId)) this.resize(v)
+    for (const [id, all] of this.waiting)
+      for (const w of [...all]) if (!this.agents.remote(id) || !this.page(w.pageId)) this.drop(id, w)
+  }
+
+  private start(pageId: string, cast: Cast): void {
+    if (cast.stop || !this.page(pageId) || this.page(pageId)!.sleeping) return
+    let cdp: Cdp | undefined
+    let off = () => {}
+    const stop = () => {
+      off()
+      void cdp?.send('Page.stopScreencast').catch(() => {})
+    }
+    cast.stop = stop
+    const live = () => cast.stop === stop && this.casts.get(pageId) === cast
+    void (async () => {
+      const c = await this.browser.cdp(pageId)
+      if (!live()) return
+      cdp = c
+      off = c.on((method, p, sessionId) => {
+        if (sessionId !== undefined) return
+        if (method === 'Page.javascriptDialogClosed') return this.dropPage(pageId, 'dialog')
+        if (method === 'Page.frameNavigated' && !p.frame.parentId) return this.dropPage(pageId, 'pick')
+        if (method !== 'Page.screencastFrame') return
+        void c.send('Page.screencastFrameAck', { sessionId: p.sessionId }).catch(() => {})
+        cast.width = p.metadata.deviceWidth
+        cast.height = p.metadata.deviceHeight
+        cast.last = encodeDeviceFrame(1, 0, 0, Date.now(), Buffer.from(p.data, 'base64'))
+        for (const v of cast.views) this.push(v, cast.last)
+      })
+      await c.send('Page.startScreencast', CAST)
+    })().catch(() => {
+      // 다음에 공간이 바뀔 때 다시 켠다.
+      if (!live()) return
+      off()
+      delete cast.stop
+    })
+  }
+
+  /** 앞의 그림을 다 보낸 화면에만 보낸다. 밀린 화면에는 가장 새 그림만 남긴다. */
+  private push(view: View, b: Uint8Array): void {
+    if (view.viewer.bufferedAmount() === 0) {
+      delete view.pending
+      return view.viewer.frame(b)
+    }
+    view.pending = b
+    view.timer ??= setTimeout(() => {
+      delete view.timer
+      if (view.pending) this.push(view, view.pending)
+    }, FLUSH_MS)
+  }
+
+  private tell(spaceId: string, m: BrowserScreenMessage): void {
+    for (const { views } of this.casts.values()) for (const v of views) if (v.spaceId === spaceId) v.viewer.message(m)
+  }
+
+  private prompt(pageId: string, p: Prompt): Promise<Answer | undefined> {
+    const id = spaceOf(pageId)
+    if (!this.agents.remote(id)) return Promise.resolve(undefined)
+    const all = this.waiting.get(id) ?? []
+    this.waiting.set(id, all)
+    return new Promise((done) => {
+      all.push({ pageId, prompt: { ...p, id: `q${++this.last}` } as BrowserPrompt, done })
+      if (all.length === 1) this.tell(id, { type: 'prompt', prompt: all[0]!.prompt })
+    })
+  }
+
+  private answer(spaceId: string, id: string, value: Answer): void {
+    const w = this.waiting.get(spaceId)?.find((x) => x.prompt.id === id)
+    if (!w) return
+    const fits =
+      value === false ||
+      (w.prompt.kind === 'dialog'
+        ? value === true
+        : (w.prompt.kind === 'select') === Array.isArray(value) && value !== true)
+    if (fits) this.drop(spaceId, w, value)
+  }
+
+  /** 물음을 끝내고 다음 것을 보인다. */
+  private drop(spaceId: string, w: Waiting, value?: Answer): void {
+    const all = this.waiting.get(spaceId)!
+    const first = all[0] === w
+    all.splice(all.indexOf(w), 1)
+    if (!all.length) this.waiting.delete(spaceId)
+    w.done(value)
+    if (first) this.tell(spaceId, { type: 'prompt', prompt: all[0]?.prompt ?? null })
+  }
+
+  /** 페이지 쪽에서 이미 끝난 물음을 거둔다. */
+  private dropPage(pageId: string, what: 'dialog' | 'pick'): void {
+    const id = spaceOf(pageId)
+    for (const w of [...(this.waiting.get(id) ?? [])])
+      if (w.pageId === pageId && (w.prompt.kind === 'dialog') === (what === 'dialog')) this.drop(id, w)
+  }
+}
+
+/** `sp_x-p1` → `sp_x`. 공간 id에도 `-`가 들어간다. */
+const spaceOf = (pageId: string) => pageId.slice(0, Math.max(0, pageId.lastIndexOf('-p')))

@@ -93,8 +93,10 @@ export function createBrowserHost(opts: {
   cipher: Cipher | undefined
 }): DesktopBrowserHost {
   const pages = new Map<string, Page>()
-  /** 사용자가 가져온 에이전트 공간. */
+  /** 사용자가 이 맥에서 조작하려고 가져온 에이전트 공간. 원격 조작은 들어가지 않는다. */
   const taken = new Set<string>()
+  /** 원격 화면에 맞춘 크기. 없으면 BROWSER_AGENT_SIZE다. */
+  const sizes = new Map<string, { width: number; height: number }>()
   const byUser = (p: Page) => p.owner === 'user' || taken.has(p.spaceId)
   /** 공간마다 연 적이 있는 출처. localStorage를 옮길 때 쓴다. */
   const origins = new Map<string, Set<string>>()
@@ -139,6 +141,8 @@ export function createBrowserHost(opts: {
       skipTaskbar: true,
       hasShadow: false,
       title: 'krill browser',
+      // 원격 화면이 이 맥의 화면보다 길 수 있다.
+      enableLargerThanScreen: true,
     })
     stage.setOpacity(0)
     stage.setIgnoreMouseEvents(true)
@@ -155,10 +159,17 @@ export function createBrowserHost(opts: {
     if (w && !w.isDestroyed()) w.contentView.removeChildView(p.view)
     if (p.owner === 'agent' && pages.has(p.id)) toStage(p)
   }
-  /** 에이전트 페이지를 원래 크기로 투명 창에 둔다. */
+  /** 투명 창에 있는 페이지의 크기를 맞춘다. 창 밖으로 나간 부분은 그려지지 않으므로 창도 맞춘다. */
+  const fit = (p: Page) => {
+    const size = sizes.get(p.spaceId) ?? BROWSER_AGENT_SIZE
+    const all = [BROWSER_AGENT_SIZE, ...sizes.values()]
+    agentStage().setContentSize(Math.max(...all.map((s) => s.width)), Math.max(...all.map((s) => s.height)))
+    p.view.setBounds({ x: 0, y: 0, ...size })
+  }
+  /** 에이전트 페이지를 투명 창에 둔다. */
   const toStage = (p: Page) => {
     p.view.setBorderRadius(0)
-    p.view.setBounds({ x: 0, y: 0, ...BROWSER_AGENT_SIZE })
+    fit(p)
     agentStage().contentView.addChildView(p.view)
   }
 
@@ -534,16 +545,23 @@ export function createBrowserHost(opts: {
     control: (spaceId, who) => {
       if (who === 'user') taken.add(spaceId)
       else taken.delete(spaceId)
+      sizes.delete(spaceId)
       for (const p of pages.values()) {
         if (p.spaceId !== spaceId || p.view.webContents.isDestroyed()) continue
-        if (who === 'agent') detach(p)
+        if (who !== 'user') detach(p)
+        if (!p.placed) fit(p)
         // 서버가 아직 답하지 않은 이동은 CDP 명령까지 붙잡는다. 멈추고 빈 페이지로 돌려준다.
         if (who === 'agent' && p.blank) {
           delete p.blank
           p.view.webContents.stop()
         }
-        p.view.webContents.setAudioMuted(who === 'agent')
+        p.view.webContents.setAudioMuted(who !== 'user')
       }
+    },
+    resize: (spaceId, size) => {
+      sizes.set(spaceId, size)
+      for (const p of pages.values())
+        if (p.spaceId === spaceId && !p.placed && !p.view.webContents.isDestroyed()) fit(p)
     },
     message: async (pageId, d) => {
       const w = opts.window()
@@ -611,6 +629,7 @@ export function createBrowserHost(opts: {
       const known = sessions.get(spaceId)
       sessions.delete(spaceId)
       taken.delete(spaceId)
+      sizes.delete(spaceId)
       origins.delete(spaceId)
       for (const k of answers.keys()) if (k.startsWith(`${spaceId} `)) answers.delete(k)
       for (const item of known?.items ?? []) item.cancel()
