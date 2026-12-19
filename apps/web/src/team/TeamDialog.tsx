@@ -23,6 +23,8 @@ type Props = {
   members: Member[]
   spaces: SpaceOption[]
   onSave(d: TeamDraft): Promise<void>
+  /** 새 팀을 만들고 그 워크플로우 편집기를 연다. */
+  onCreateAndEdit?(d: TeamDraft): Promise<void>
   onDelete?(): Promise<void>
   onClose(): void
 }
@@ -30,7 +32,7 @@ type Props = {
 const key = (s: { hostId: string; worktreeId: string }) => `${s.hostId}\u0000${s.worktreeId}`
 
 /** 새 팀·팀 고치기(시안 4.10절). 팀장은 고른 칩의 ★로 정한다(Q10). */
-export function TeamDialog({ team, members, spaces, onSave, onDelete, onClose }: Props) {
+export function TeamDialog({ team, members, spaces, onSave, onCreateAndEdit, onDelete, onClose }: Props) {
   const { t } = useI18n()
   const [d, setD] = useState<TeamDraft>({
     name: team?.name ?? '',
@@ -52,9 +54,9 @@ export function TeamDialog({ team, members, spaces, onSave, onDelete, onClose }:
       leadId: on && d.leadId === id ? null : d.leadId,
     })
   }
-  const save = () => {
+  const save = (run: (d: TeamDraft) => Promise<void> = onSave) => {
     setBusy(true)
-    onSave({ ...d, name: d.name.trim() }).then(onClose, () => setBusy(false))
+    run({ ...d, name: d.name.trim() }).then(onClose, () => setBusy(false))
   }
   const c = TEAM_CSS[d.color]
   return (
@@ -77,11 +79,15 @@ export function TeamDialog({ team, members, spaces, onSave, onDelete, onClose }:
             {t('member.cancel')}
           </button>
           {!team && (
-            <button disabled title={t('team.comingWithWorkflows')} style={{ ...ghostBtn, padding: '0 14px' }}>
+            <button
+              disabled={!onCreateAndEdit || !d.name.trim() || busy}
+              onClick={() => onCreateAndEdit && save(onCreateAndEdit)}
+              style={{ ...ghostBtn, padding: '0 14px' }}
+            >
               {t('teamDlg.createAndEdit')}
             </button>
           )}
-          <button disabled={!d.name.trim() || busy} onClick={save} style={primaryBtn}>
+          <button disabled={!d.name.trim() || busy} onClick={() => save()} style={primaryBtn}>
             {team ? t('member.save') : t('teamDlg.create')}
           </button>
         </>

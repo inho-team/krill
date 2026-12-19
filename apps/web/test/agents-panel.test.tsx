@@ -89,6 +89,7 @@ test('teams list members with status from their sessions, others stay below', ()
   const opened: string[] = []
   const edited: string[] = []
   const attached: string[] = []
+  const flows: string[] = []
   render(
     <I18nProvider lang="en">
       <AgentsPanel
@@ -108,10 +109,15 @@ test('teams list members with status from their sessions, others stay below', ()
         onAttach={(h, s) => attached.push(`${h}/${s}`)}
         onMember={(id) => opened.push(id)}
         onEditMember={(id) => edited.push(id)}
+        onTeamWorkflow={(id) => flows.push(`team:${id}`)}
+        onMemberWorkflow={(id) => flows.push(`member:${id}`)}
       />
     </I18nProvider>,
   )
   const release = screen.getByRole('group', { name: 'Release' })
+  fireEvent.click(within(release).getByRole('button', { name: 'Release workflow' }))
+  fireEvent.click(within(release).getAllByRole('button', { name: 'Agent workflow' })[0]!)
+  expect(flows).toEqual([`team:${team().id}`, 'member:m1'])
   expect(within(release).getByText('3')).toBeTruthy()
   const seoha = within(release).getByRole('button', { name: /^서하/ })
   expect(seoha.textContent).toContain('Needs you')

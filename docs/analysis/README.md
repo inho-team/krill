@@ -30,6 +30,12 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [16-b4-teams.md](16-b4-teams.md) | B4 팀·Needs you 점검(팀원 세션 실제 e2e, 실측으로 고친 것) |
 | [17-b5-pwa.md](17-b5-pwa.md) | B5 PWA 점검(서비스 워커 캐시 범위, 연결 안 됨 화면, 실제 Tailscale 에뮬레이션 확인) |
 | [17-b6-tickets.md](17-b6-tickets.md) | B6 티켓·칸반 점검(팀원에게 시키기 실제 e2e, 넣지 않은 시안 요소) |
+| [18-b7-workflows.md](18-b7-workflows.md) | B7 워크플로우 점검(편집기·실행기, 에이전트 단계 실제 e2e, 최종 리뷰 반영) |
+| [19-b8-web-push.md](19-b8-web-push.md) | B8 웹 푸시 점검(VAPID·aes128gcm 직접 구현, Android 에뮬레이터 실수신, 알림기) |
+| [20-b9-windows-desktop.md](20-b9-windows-desktop.md) | B9 Windows 데스크톱 점검(맥북 krill 원격 창, CI Windows 시험·설치본) |
+| [21-c1-cli-tickets.md](21-c1-cli-tickets.md) | C1 krill 명령·스킬(티켓) 점검(Claude 실제 확인, Codex는 사용 한도로 미확인) |
+| [22-b10-cloudflare.md](22-b10-cloudflare.md) | B10 Cloudflare 공개 점검(Access JWT로 막은 전용 포트, cloudflared, 설정 칸) |
+| [23-c2-cli-lookup.md](23-c2-cli-lookup.md) | C2 krill 명령·스킬(기기·워크트리·세션 조회) 점검 |
 | [23-browser-probe.md](23-browser-probe.md) | krill 브라우저 0단계 시험(숨은 페이지, 페이지 읽기, 로그인 일부, 쿠키 암호화) |
 
 ## 고정 커밋

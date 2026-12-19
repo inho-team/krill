@@ -1,20 +1,51 @@
 // 화면에 krill 정보를 넘긴다. contextIsolation·sandbox라 Node 기능은 넘기지 않는다.
 import { contextBridge, ipcRenderer } from 'electron'
-import { CAFFEINATE_GET, CAFFEINATE_SET, COMMAND_CHANNEL, type DesktopCommand } from './commands.js'
+import {
+  CAFFEINATE_GET,
+  CAFFEINATE_SET,
+  COMMAND_CHANNEL,
+  NOTIFY_CHANNEL,
+  REMOTE_CONNECT,
+  REMOTE_GET,
+  TOKEN_GET,
+  type DesktopCommand,
+} from './commands.js'
 
 const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? ''
+const remote = arg('krill-remote') === '1'
+const onCommand = (cb: (cmd: DesktopCommand) => void) => {
+  const listener = (_e: unknown, cmd: DesktopCommand) => cb(cmd)
+  ipcRenderer.on(COMMAND_CHANNEL, listener)
+  return () => ipcRenderer.removeListener(COMMAND_CHANNEL, listener)
+}
 
-contextBridge.exposeInMainWorld('krill', {
-  sessionToken: arg('krill-token'),
-  appVersion: arg('krill-version'),
-  platform: process.platform,
-  onCommand(cb: (cmd: DesktopCommand) => void) {
-    const listener = (_e: unknown, cmd: DesktopCommand) => cb(cmd)
-    ipcRenderer.on(COMMAND_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(COMMAND_CHANNEL, listener)
-  },
-  caffeinate: {
-    get: () => ipcRenderer.invoke(CAFFEINATE_GET) as Promise<boolean>,
-    set: (on: boolean) => ipcRenderer.invoke(CAFFEINATE_SET, on === true) as Promise<boolean>,
-  },
-})
+if (location.protocol === 'file:') {
+  // 원격 데스크톱의 연결 화면(앱에 든 파일): 맥북 krill 주소를 저장한다.
+  contextBridge.exposeInMainWorld('krillConnect', {
+    current: () => ipcRenderer.invoke(REMOTE_GET) as Promise<string | undefined>,
+    save: (url: string) => ipcRenderer.invoke(REMOTE_CONNECT, String(url)) as Promise<string | undefined>,
+  })
+} else if (remote) {
+  // 원격 데스크톱: 맥북 krill 화면에는 세션 토큰·잠자기 막기를 넘기지 않는다(기기 쿠키로 붙는다).
+  contextBridge.exposeInMainWorld('krill', {
+    sessionToken: '',
+    appVersion: arg('krill-version'),
+    platform: process.platform,
+    remote: true,
+    onCommand,
+    notify: (title: string, body: string, tag: string) =>
+      ipcRenderer.send(NOTIFY_CHANNEL, { title: String(title), body: String(body), tag: String(tag) }),
+  })
+} else {
+  contextBridge.exposeInMainWorld('krill', {
+    // 화면이 시작할 때 바로 읽으므로 동기로 받는다. main은 krill 서버 출처의 메인 프레임에만 준다.
+    sessionToken: String(ipcRenderer.sendSync(TOKEN_GET) ?? ''),
+    appVersion: arg('krill-version'),
+    platform: process.platform,
+    onCommand,
+    caffeinate: {
+      get: () => ipcRenderer.invoke(CAFFEINATE_GET) as Promise<boolean>,
+      set: (on: boolean) => ipcRenderer.invoke(CAFFEINATE_SET, on === true) as Promise<boolean>,
+    },
+  })
+}

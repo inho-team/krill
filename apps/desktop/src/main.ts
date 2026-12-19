@@ -1,13 +1,33 @@
 // krill 데스크톱 앱. main 안에서 krill 서버를 띄우고 창 하나로 화면을 연다.
 import { startKrillServer, type KrillServer } from '@krill/server'
-import { app, BrowserWindow, ipcMain, Menu, powerSaveBlocker, screen, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, Notification, powerSaveBlocker, screen, shell } from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createCaffeinate } from './caffeinate.js'
-import { CAFFEINATE_GET, CAFFEINATE_SET, COMMAND_CHANNEL, type DesktopCommand } from './commands.js'
+import {
+  CAFFEINATE_GET,
+  CAFFEINATE_SET,
+  COMMAND_CHANNEL,
+  NOTIFY_CHANNEL,
+  REMOTE_CONNECT,
+  REMOTE_GET,
+  TOKEN_GET,
+  type DesktopCommand,
+} from './commands.js'
+import {
+  WINDOWS_APP_ID,
+  isFileOf,
+  isRemoteMode,
+  loadRemote,
+  normalizeServerUrl,
+  sameOrigin,
+  saveRemote,
+} from './remote.js'
+import { pathToFileURL } from 'node:url'
 import { buildMenu } from './menu.js'
+import { desktopAlerts } from './notify.js'
 import { createTray, type TrayHost } from './tray.js'
 import { loadState, MIN_SIZE, restoreState, saveState } from './window-state.js'
 
@@ -16,6 +36,7 @@ const here = fileURLToPath(new URL('.', import.meta.url))
 if (process.env.KRILL_USER_DATA) app.setPath('userData', process.env.KRILL_USER_DATA)
 const hidden = process.env.KRILL_TEST_HIDDEN === '1'
 app.setName('krill')
+if (process.platform === 'win32') app.setAppUserModelId(WINDOWS_APP_ID)
 
 if (!app.requestSingleInstanceLock()) app.quit()
 
@@ -28,6 +49,31 @@ const stateFile = () => join(app.getPath('userData'), 'window-state.json')
 const webRoot = () => (app.isPackaged ? join(process.resourcesPath, 'web') : join(here, '../../web/dist'))
 const asset = (name: string) =>
   app.isPackaged ? join(process.resourcesPath, 'assets', name) : join(here, '../assets', name)
+// 원격 모드(Windows): 서버 없이 맥북 krill의 외부 주소에 붙는다(설계 3절, 서버는 맥북).
+const remote = isRemoteMode(process.platform, process.env)
+const remoteFile = () => join(app.getPath('userData'), 'remote.json')
+let remoteUrl: string | undefined
+const connectPage = (q?: Record<string, string>) => {
+  const u = pathToFileURL(asset('connect.html'))
+  for (const [k, v] of Object.entries(q ?? {})) u.searchParams.set(k, v)
+  return u.toString()
+}
+const alerts = desktopAlerts({
+  focused: () => !!win && win.isVisible() && win.isFocused(),
+  show: (n, onClick) => {
+    if (!Notification.isSupported()) return
+    const note = new Notification({ title: n.title, body: n.body })
+    note.on('click', onClick)
+    note.show()
+  },
+  open: () => showWindow(),
+})
+
+/** 원격 모드: 연결 화면으로 돌아가 주소를 다시 받는다. */
+function changeServer(): void {
+  showWindow()
+  void win?.loadURL(connectPage())
+}
 
 const send = (cmd: DesktopCommand) => {
   if (!win) return showWindow()
@@ -41,7 +87,7 @@ function showWindow(): void {
     win.focus()
     return
   }
-  if (!server) return
+  if (!server && !remote) return
   const restored = restoreState(
     loadState(stateFile()),
     screen.getAllDisplays().map((d) => d.workArea),
@@ -58,15 +104,23 @@ function showWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      additionalArguments: [`--krill-token=${sessionToken}`, `--krill-version=${app.getVersion()}`],
+      additionalArguments: remote
+        ? ['--krill-remote=1', `--krill-version=${app.getVersion()}`]
+        : [`--krill-version=${app.getVersion()}`],
     },
   })
   win = w
-  const origin = new URL(server.url).origin
+  const origin = () => (remote ? (remoteUrl ? new URL(remoteUrl).origin : '') : new URL(server!.url).origin)
   // krill 화면 밖으로 이동하지 않는다. 바깥 링크는 기본 브라우저로 연다.
   w.webContents.on('will-navigate', (e, url) => {
-    if (new URL(url).origin !== origin) e.preventDefault()
+    if (new URL(url).origin !== origin()) e.preventDefault()
   })
+  if (remote)
+    // 맥북 krill에 닿지 않으면 연결 화면으로 돌아가 이유를 보인다.
+    w.webContents.on('did-fail-load', (_e, code, _desc, url, isMain) => {
+      if (!isMain || code === -3 || !remoteUrl || !sameOrigin(url, remoteUrl)) return
+      void w.loadURL(connectPage({ error: 'unreachable', url: remoteUrl }))
+    })
   w.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
@@ -75,8 +129,17 @@ function showWindow(): void {
     if (restored.maximized) w.maximize()
     if (!hidden) w.show()
   })
-  w.on('close', () => {
+  // Windows 종료·로그오프에서는 before-quit이 오지 않는다. 닫기를 숨기기로 막지 않게 한다.
+  w.on('session-end', () => {
+    quitting = true
+  })
+  w.on('close', (e) => {
     saveState(stateFile(), { ...w.getNormalBounds(), maximized: w.isMaximized() })
+    // 원격 모드는 창을 숨기기만 한다(화면이 살아 있어야 알림을 받는다). 끝내기는 트레이·메뉴.
+    if (remote && !quitting) {
+      e.preventDefault()
+      w.hide()
+    }
   })
   w.on('closed', () => {
     win = undefined
@@ -84,7 +147,7 @@ function showWindow(): void {
     if (!quitting) app.dock?.hide()
   })
   if (!hidden) void app.dock?.show()
-  void w.loadURL(`${server.url}/`)
+  void w.loadURL(remote ? (remoteUrl ? `${remoteUrl}/` : connectPage()) : `${server!.url}/`)
 }
 
 async function trayHosts(): Promise<TrayHost[]> {
@@ -109,7 +172,14 @@ app.on('will-quit', (e) => {
 })
 
 void app.whenReady().then(async () => {
-  server = await startKrillServer({ dataDir: app.getPath('userData'), sessionToken, webRoot: webRoot() })
+  if (remote) return startRemote()
+  server = await startKrillServer({
+    dataDir: app.getPath('userData'),
+    sessionToken,
+    webRoot: webRoot(),
+    alertLang: () => (ko() ? 'ko' : 'en'),
+    onAlert: alerts,
+  })
   const caffeinateFile = join(app.getPath('userData'), 'caffeinate.json')
   const caffeinate = createCaffeinate({
     blocker: powerSaveBlocker,
@@ -121,6 +191,18 @@ void app.whenReady().then(async () => {
       }
     },
     save: (on) => writeFileSync(caffeinateFile, JSON.stringify({ on })),
+  })
+  ipcMain.on(TOKEN_GET, (e) => {
+    // krill 서버 화면의 메인 프레임에만 준다(다른 출처·하위 프레임은 빈 값).
+    const frame = e.senderFrame
+    let ok = false
+    try {
+      ok =
+        !!server && !!frame && frame === e.sender.mainFrame && new URL(frame.url).origin === new URL(server.url).origin
+    } catch {
+      ok = false
+    }
+    e.returnValue = ok ? sessionToken : ''
   })
   ipcMain.handle(CAFFEINATE_GET, () => caffeinate.get())
   ipcMain.handle(CAFFEINATE_SET, (_e, on: unknown) => caffeinate.set(on === true))
@@ -134,3 +216,36 @@ void app.whenReady().then(async () => {
   })
   showWindow()
 })
+
+/** 원격 모드 시작: 저장한 주소(또는 시험용 KRILL_REMOTE_URL)로 창을 연다. */
+function startRemote(): void {
+  const preset = process.env.KRILL_REMOTE_URL ? normalizeServerUrl(process.env.KRILL_REMOTE_URL) : undefined
+  remoteUrl = preset && 'url' in preset ? preset.url : loadRemote(remoteFile())
+  // 연결 화면 IPC는 앱에 든 연결 화면에서 온 것만 받는다.
+  const fromConnect = (e: Electron.IpcMainInvokeEvent) => isFileOf(e.senderFrame?.url, connectPage())
+  ipcMain.handle(REMOTE_GET, (e) => (fromConnect(e) ? remoteUrl : undefined))
+  ipcMain.handle(REMOTE_CONNECT, (e, input: unknown) => {
+    if (!fromConnect(e)) return 'invalid'
+    const n = normalizeServerUrl(String(input))
+    if ('error' in n) return n.error
+    remoteUrl = n.url
+    saveRemote(remoteFile(), remoteUrl)
+    void win?.loadURL(n.pairCode ? `${remoteUrl}/pair?code=${n.pairCode}` : `${remoteUrl}/`)
+    return undefined
+  })
+  ipcMain.on(NOTIFY_CHANNEL, (e, n: { title: string; body: string; tag: string }) => {
+    // 맥북 krill 화면만 알림을 띄울 수 있다.
+    if (!remoteUrl || !sameOrigin(e.senderFrame?.url, remoteUrl)) return
+    alerts({ title: String(n.title), body: String(n.body), tag: String(n.tag) })
+  })
+  Menu.setApplicationMenu(buildMenu(send, ko(), changeServer))
+  createTray({
+    // Windows 작업 표시줄은 macOS template 이미지(검정)를 바꿔 칠하지 않으므로 색 있는 마크를 쓴다.
+    iconPath: asset(process.platform === 'win32' ? 'tray.png' : 'trayTemplate.png'),
+    ko: ko(),
+    open: showWindow,
+    quit: () => app.quit(),
+    changeServer,
+  })
+  showWindow()
+}

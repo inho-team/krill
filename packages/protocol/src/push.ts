@@ -1,0 +1,85 @@
+import * as z from 'zod'
+import type { KrillSettings } from './settings.js'
+
+const B64URL = /^[A-Za-z0-9_-]+={0,2}$/
+
+/** 폰이 보내는 푸시 구독(PushSubscription.toJSON()과 기기 언어). */
+export const PushSubscribeInput = z
+  .object({
+    endpoint: z
+      .string()
+      .max(2048)
+      .url()
+      .refine((u) => u.startsWith('https://'), 'https 주소만 받는다'),
+    keys: z.object({ p256dh: z.string().max(200).regex(B64URL), auth: z.string().max(100).regex(B64URL) }).strict(),
+    lang: z.enum(['en', 'ko']),
+  })
+  .strict()
+export type PushSubscribeInput = z.infer<typeof PushSubscribeInput>
+
+/** 이 기기의 푸시 상태. publicKey는 VAPID 공개키(base64url). */
+export type PushStatus = { publicKey: string; subscribed: boolean }
+
+export type AlertKind = 'needsYou' | 'workDone' | 'inbox' | 'pushPr' | 'alert80' | 'phone' | 'test'
+
+/** 알림 하나. tag가 같은 알림은 폰에서 하나로 겹친다. */
+export type Alert = { kind: AlertKind; name?: string; detail?: string; tag: string }
+
+/** 방해 금지 시간(지역 시각 23:00–08:00). */
+export function quietHour(date: Date): boolean {
+  const h = date.getHours()
+  return h >= 23 || h < 8
+}
+
+/** 설정으로 이 알림을 보내도 되는지. Phone alert 노드와 시험은 항목 설정과 무관하다. */
+export function alertAllowed(s: KrillSettings, kind: AlertKind, date: Date): boolean {
+  if (kind === 'test') return true
+  if (s.notify.dnd && quietHour(date)) return false
+  switch (kind) {
+    case 'needsYou':
+    case 'workDone':
+    case 'inbox':
+    case 'pushPr':
+      return s.notify[kind]
+    case 'alert80':
+      return s.usage.alert80
+    case 'phone':
+      return true
+  }
+}
+
+type Text = { title: string; body: string }
+const TEXT: Record<'en' | 'ko', Record<AlertKind, (a: Alert) => Text>> = {
+  en: {
+    needsYou: (a) => ({ title: `${a.name ?? 'An agent'} needs you`, body: a.detail || 'Open krill to answer.' }),
+    workDone: (a) => ({ title: `${a.name ?? 'An agent'} finished`, body: a.detail || 'The work is done.' }),
+    inbox: (a) => ({ title: 'Approval needed', body: a.detail || a.name || 'A workflow is waiting for you.' }),
+    pushPr: (a) => ({ title: `${a.name ?? 'Workflow'}: pushed`, body: a.detail || 'A push or PR step finished.' }),
+    alert80: (a) => ({ title: 'Usage at 80%', body: a.detail || a.name || 'A limit is almost used up.' }),
+    phone: (a) => ({ title: a.name || 'krill', body: a.detail || 'Workflow alert' }),
+    test: () => ({ title: 'krill', body: 'Notifications are working.' }),
+  },
+  ko: {
+    needsYou: (a) => ({
+      title: a.name ? `${a.name} 님이 기다려요` : '에이전트가 기다려요',
+      body: a.detail || 'krill을 열어 답해 주세요.',
+    }),
+    workDone: (a) => ({
+      title: a.name ? `${a.name} 님이 일을 마쳤어요` : '일을 마쳤어요',
+      body: a.detail || '작업이 끝났어요.',
+    }),
+    inbox: (a) => ({ title: '승인이 필요해요', body: a.detail || a.name || '워크플로우가 기다리고 있어요.' }),
+    pushPr: (a) => ({
+      title: `${a.name ?? '워크플로우'}: 올렸어요`,
+      body: a.detail || 'push 또는 PR 단계가 끝났어요.',
+    }),
+    alert80: (a) => ({ title: '사용량 80%', body: a.detail || a.name || '한도에 거의 닿았어요.' }),
+    phone: (a) => ({ title: a.name || 'krill', body: a.detail || '워크플로우 알림' }),
+    test: () => ({ title: 'krill', body: '알림이 잘 와요.' }),
+  },
+}
+
+/** 알림 제목과 본문(기기 언어). */
+export function alertText(lang: 'en' | 'ko', a: Alert): Text {
+  return TEXT[lang][a.kind](a)
+}

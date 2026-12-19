@@ -115,3 +115,26 @@ test('agent.terminal opens a resume terminal in the session worktree', async () 
   ])
   t.ws.close()
 })
+
+test('보낸 알림은 화면에도 alert로 간다(원격 데스크톱 OS 알림)', async () => {
+  const t = await open()
+  await t.until(() => t.fake.statusSubs.length > 0)
+  const s = (status: 'working' | 'attention') => ({
+    hostId: t.hostId,
+    sessionId: 's1',
+    worktreeId: 'wt-1',
+    agent: 'claude',
+    status,
+    title: 'Fix login',
+    updatedAt: 1,
+  })
+  const sink = t.fake.statusSubs[0]!.sink
+  sink.onSnapshot([s('working')])
+  sink.onStatus(s('attention'))
+  expect(await t.until((m) => m.type === 'alert')).toEqual({
+    v: 1,
+    type: 'alert',
+    alert: { kind: 'needsYou', name: 'Fix login', tag: `session-${t.hostId}-s1` },
+  })
+  t.ws.close()
+})

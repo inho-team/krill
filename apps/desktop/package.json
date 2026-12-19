@@ -9,6 +9,7 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit -p .",
     "test": "pnpm --filter @krill/web build >/dev/null && node scripts/build.mjs && vitest run --dir test",
+    "dist:win": "pnpm --filter @krill/web build && node scripts/build.mjs && electron-builder --win --x64 --publish never",
     "dist": "pnpm --filter @krill/web build && node scripts/build.mjs && electron-builder --mac dir && codesign --force --deep --sign - dist/mac-arm64/krill.app"
   },
   "devDependencies": {

@@ -11,4 +11,10 @@ export type ApiErrorCode =
   | 'pairing_failed'
   | 'internal'
 
-export type ApiError = { code: ApiErrorCode; message: string; orcaMethod?: string }
+export type ApiError = {
+  code: ApiErrorCode
+  message: string
+  orcaMethod?: string
+  /** 검증 실패에서 틀린 칸(있을 때). */
+  field?: string
+}

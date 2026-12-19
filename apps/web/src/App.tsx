@@ -24,6 +24,7 @@ import { useKrillSettings } from './settings/SettingsProvider.js'
 import { NewTabMenu } from './terminal/NewTabMenu.js'
 import { KanbanDialog } from './ticket/KanbanDialog.js'
 import { TicketDialog } from './ticket/TicketDialog.js'
+import { WorkflowEditor } from './workflow/WorkflowEditor.js'
 import { TicketsPanel } from './ticket/TicketsPanel.js'
 
 export type AppProps = {
@@ -112,6 +113,10 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   /** 팀 대화상자: 'new' 또는 팀 id. */
   const [teamAt, setTeamAt] = useState<string>()
   const tickets = useKrill(store, (s) => s.tickets)
+  const workflows = useKrill(store, (s) => s.workflows)
+  const runs = useKrill(store, (s) => s.runs)
+  const editor = useKrill(store, (s) => s.editor)
+  const flow = editor ? workflows.find((w) => w.id === editor.workflowId) : undefined
   /** 티켓 대화상자: 티켓 id, 또는 새 티켓의 처음 상태. */
   const [ticketAt, setTicketAt] = useState<{ id?: string; status?: TicketStatus }>()
   const [board, setBoard] = useState(false)
@@ -260,6 +265,8 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               onMember={openMember}
               onEditMember={setEditing}
               onEditTeam={setTeamAt}
+              onTeamWorkflow={(id) => void store.openWorkflow('team', id).catch(() => {})}
+              onMemberWorkflow={(id) => void store.openWorkflow('member', id).catch(() => {})}
             />
           ) : hosts.length === 0 ? (
             <NoHosts onConnectLocal={() => void connectLocal()} onAdd={() => setAdding(true)} />
@@ -478,6 +485,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             setEditing(undefined)
             openSettings('ai')
           }}
+          onWorkflow={() => void store.openWorkflow('member', editing).catch(() => {})}
         />
       )}
       {board && (
@@ -514,8 +522,33 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           members={members}
           spaces={spaces}
           onSave={(d) => (teamAt === 'new' ? store.createTeam(d) : store.patchTeam(teamAt, d))}
+          onCreateAndEdit={async (d) => {
+            await store.createTeam(d)
+            // 방금 만든 팀: 같은 이름 중 가장 늦게 만든 팀.
+            const made = store
+              .get()
+              .teams.filter((x) => x.name === d.name)
+              .sort((a, b) => b.createdAt - a.createdAt)[0]
+            if (made) await store.openWorkflow('team', made.id)
+          }}
           onDelete={() => store.deleteTeam(teamAt)}
           onClose={() => setTeamAt(undefined)}
+        />
+      )}
+      {flow && (
+        <WorkflowEditor
+          key={flow.id}
+          workflow={flow}
+          runs={runs}
+          teams={teams}
+          members={members}
+          onSave={(input) => store.saveWorkflow(flow.id, input)}
+          onOn={(on) => store.setWorkflowOn(flow.id, on)}
+          onRun={() => store.runWorkflow(flow.id)}
+          onDecide={store.decideRun}
+          onCancelRun={store.cancelRun}
+          onOwner={(scope, id) => void store.openWorkflow(scope, id).catch(() => {})}
+          onClose={store.closeWorkflow}
         />
       )}
       {settingsAt && (

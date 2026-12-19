@@ -1,10 +1,14 @@
+import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { AgentRelay } from './agent-relay.js'
 import { AgentStatusWatcher } from './agent-status.js'
+import { mountCliRoutes, removeCliConnection, writeCliConnection } from './cli-access.js'
+import { CliLookup } from './cli-lookup.js'
 import { HostsService } from './hosts-service.js'
 import { ExternalAccess, mountRemoteRoutes } from './external.js'
 import { createApi, sessionTokenApiAuth } from './http.js'
@@ -13,10 +17,18 @@ import { PHONE_CLIENT_ID, PhoneFit } from './phone-fit.js'
 import { openStore } from './store.js'
 import { TeamsService } from './teams.js'
 import { TicketsService } from './tickets.js'
+import { WorkflowsService } from './workflows.js'
+import { WorkflowEngine, type TicketEvent } from './workflow-engine.js'
+import { composeFirstMessage, type AgentSummary, type WorkflowsSnapshot } from '@krill/protocol'
 import { TerminalRelay } from './terminal-relay.js'
 import { RemoteAccess } from './remote.js'
 import { createTailscale, systemTailscaleExec, type TailscaleExec } from './tailscale.js'
 import { createWsHandler, sessionTokenAuth } from './ws.js'
+import { PushService } from './push.js'
+import { Alerter, type DesktopAlert } from './alerts.js'
+import { readSettings } from './settings-routes.js'
+import { CloudflareAccess, mountCloudflareRoutes } from './cloudflare.js'
+import { createCloudflared, systemCloudflaredBin, type Cloudflared } from './cloudflared.js'
 
 export type { OrcaDeps } from './orca-deps.js'
 
@@ -34,8 +46,22 @@ export type KrillServerOptions = {
   externalPort?: number
   /** tailscale CLI 실행기. 기본은 이 컴퓨터의 CLI, null이면 없음. */
   tailscale?: TailscaleExec | null
+  /** Cloudflare 터널 서비스가 가리킬 로컬 포트(기본 47802, 0이면 빈 포트). */
+  cloudflarePort?: number
+  /** cloudflared 실행기(시험용). 기본은 이 컴퓨터의 cloudflared. */
+  cloudflared?: Cloudflared
+  /** Access 공개키(certs)를 받는 fetch(시험용). */
+  accessFetch?: typeof fetch
   /** 폰 크기 복원 지연의 1분 길이(ms). e2e에서 줄인다. */
   phoneMinuteMs?: number
+  /** 맥 OS 알림(Electron main이 띄운다). */
+  onAlert?: (a: DesktopAlert) => void
+  /** 맥 알림 문구의 언어. 기본 en. */
+  alertLang?: () => 'en' | 'ko'
+  /** 푸시 서비스로 보내는 fetch(시험용). */
+  pushFetch?: typeof fetch
+  /** 사용량 80% 점검 간격(ms). 기본 5분. */
+  usagePollMs?: number
 }
 
 export type KrillServer = { url: string; port: number; close(): Promise<void> }
@@ -59,7 +85,16 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const hosts = new HostsService(store, deps, log)
   const teams = new TeamsService(store)
   const tickets = new TicketsService(store, teams)
-  teams.on('memberDeleted', (id: string) => tickets.unassign(id))
+  const workflows = new WorkflowsService(store, {
+    team: (id) => teams.team(id),
+    member: (id) => teams.member(id),
+    people: (ids) => ids.flatMap((id) => teams.snapshot().members.filter((m) => m.id === id)),
+  })
+  teams.on('memberDeleted', (id: string) => {
+    tickets.unassign(id)
+    workflows.dropOwner('member', id)
+  })
+  teams.on('teamDeleted', (id: string) => workflows.dropOwner('team', id))
   const relay = new TerminalRelay({
     deps,
     connection: (id) => hosts.connection(id),
@@ -77,6 +112,80 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     clientId: KRILL_CLIENT_ID,
     log,
   })
+  const runner = new WorkflowEngine({
+    workflows,
+    tickets,
+    teams,
+    agents: {
+      // 묶인 세션이 살아 있으면 거기에 보내고, 아니면 새 세션(첫 메시지에 지시문)을 만들어 묶는다.
+      dispatch: async (member, ref, text) => {
+        const b = member.session
+        if (b && watcher.find(b.hostId, b.sessionId)) {
+          await agents.send(b.hostId, b.sessionId, text)
+          return { hostId: b.hostId, sessionId: b.sessionId }
+        }
+        if (!ref) throw new Error(`${member.name}에게 쓸 팀 기본 스페이스가 없다`)
+        const { sessionId, fence } = await deps.createAgentSession(hosts.connection(ref.hostId), {
+          worktreeId: ref.worktreeId,
+          agent: member.engine,
+          text: composeFirstMessage(member.instructions, text),
+          ...(member.model ? { model: member.model } : {}),
+        })
+        agents.setFence(ref.hostId, sessionId, fence)
+        teams.bindSession(member.id, { ...ref, sessionId })
+        return { hostId: ref.hostId, sessionId }
+      },
+      status: (hostId, sessionId) => watcher.find(hostId, sessionId)?.status,
+    },
+    newId: () => randomUUID(),
+    now: Date.now,
+    fetch,
+    log,
+  })
+  const push = new PushService({ store, ...(opts.pushFetch ? { fetch: opts.pushFetch } : {}), log })
+  const alerter = new Alerter({
+    settings: () => readSettings(store),
+    push,
+    ...(opts.onAlert ? { desktop: opts.onAlert } : {}),
+    lang: opts.alertLang ?? (() => 'en'),
+    now: Date.now,
+    sessionName: (s) =>
+      teams.snapshot().members.find((m) => m.session?.hostId === s.hostId && m.session.sessionId === s.sessionId)
+        ?.name ?? s.title,
+    log,
+  })
+  // 기준선: 서버가 켜질 때 이미 기다리던 실행에는 알리지 않는다.
+  alerter.onWorkflows(workflows.snapshot())
+  workflows.on('workflows', (snap: WorkflowsSnapshot) => alerter.onWorkflows(snap))
+  workflows.on('notice', (text: string) => alerter.onNotice(text))
+  watcher.on('agents', (hostId: string, sessions: AgentSummary[]) => alerter.onAgents(hostId, sessions))
+  // 사용량 80%: 받을 곳(폰 구독 또는 맥 알림)이 있고 켜져 있을 때만 읽는다.
+  const usagePoll = setInterval(
+    () => {
+      if (!readSettings(store).usage.alert80 || (!push.has() && !opts.onAlert)) return
+      for (const h of hosts.summaries()) {
+        if (h.state !== 'connected') continue
+        try {
+          const u = hosts.usageFor(h.id)
+          void u.usage
+            .get(u.conn, {})
+            .then((engines) => alerter.onUsage(h.id, h.name, engines))
+            .catch((e: unknown) =>
+              log(`사용량 읽기 실패: ${h.id.slice(0, 8)}: ${e instanceof Error ? e.message : String(e)}`),
+            )
+        } catch {
+          // 그사이 끊긴 기기는 다음 차례에
+        }
+      }
+    },
+    opts.usagePollMs ?? 5 * 60_000,
+  )
+  usagePoll.unref()
+  runner.recover()
+  tickets.on('ticketEvent', (ev: TicketEvent) => runner.onTicket(ev))
+  watcher.on('agents', () => runner.onAgents())
+  const ticker = setInterval(() => runner.tick(Date.now()), 15_000)
+  ticker.unref()
   const phoneFit = new PhoneFit({
     resize: (hostId, terminalId, size) =>
       deps.resizeForClient(hosts.connection(hostId), terminalId, PHONE_CLIENT_ID, size),
@@ -84,15 +193,40 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     log,
     ...(opts.phoneMinuteMs ? { minuteMs: opts.phoneMinuteMs } : {}),
   })
-  const app = createApi(hosts, { auth: sessionTokenApiAuth(opts.sessionToken), log, store, teams, tickets })
+  const app = createApi(hosts, {
+    auth: sessionTokenApiAuth(opts.sessionToken),
+    log,
+    store,
+    teams,
+    tickets,
+    workflows,
+    runner,
+  })
   const remote = new RemoteAccess(store)
-  const wsDeps = { hosts, relay, agents, watcher, phoneFit, teams, tickets, deps, clientId: KRILL_CLIENT_ID, log }
+  remote.on('revoked', (id: string) => push.dropDevice(id))
+  const wsDeps = {
+    hosts,
+    relay,
+    agents,
+    watcher,
+    phoneFit,
+    teams,
+    tickets,
+    workflows,
+    alerts: alerter,
+    deps,
+    clientId: KRILL_CLIENT_ID,
+    log,
+  }
   const external = new ExternalAccess({
     store,
     remote,
     hosts,
     teams,
     tickets,
+    workflows,
+    runner,
+    push,
     tailscale: createTailscale(opts.tailscale === undefined ? systemTailscaleExec() : opts.tailscale),
     createWs: (authorize, allowedOrigins) => createWsHandler({ ...wsDeps, authorize, allowedOrigins }),
     port: opts.externalPort ?? 47801,
@@ -100,6 +234,20 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     log,
   })
   mountRemoteRoutes(app, external, remote)
+  // krill 명령은 화면과 다른 토큰을 쓴다. 정적 파일 처리보다 먼저 붙인다.
+  const cliToken = randomBytes(32).toString('hex')
+  mountCliRoutes(app, { token: cliToken, tickets, teams, lookup: new CliLookup(hosts, log) })
+  const cloudflare = new CloudflareAccess({
+    store,
+    ext: external,
+    cloudflared:
+      opts.cloudflared ??
+      createCloudflared({ bin: systemCloudflaredBin(), log, pidFile: join(opts.dataDir, 'cloudflared.pid') }),
+    port: opts.cloudflarePort ?? 47802,
+    ...(opts.accessFetch ? { fetch: opts.accessFetch } : {}),
+    log,
+  })
+  mountCloudflareRoutes(app, cloudflare)
   if (opts.webRoot) {
     app.use('/*', serveStatic({ root: opts.webRoot }))
     app.get('*', serveStatic({ root: opts.webRoot, path: 'index.html' }))
@@ -111,14 +259,25 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const server = createServer(getRequestListener(app.fetch))
   server.on('upgrade', ws.handleUpgrade)
   port = await listen(server, opts.port ?? 47800)
+  try {
+    writeCliConnection(opts.dataDir, { v: 1, url: `http://127.0.0.1:${port}`, token: cliToken })
+  } catch (e) {
+    // 명령만 못 쓸 뿐 앱은 계속 켠다.
+    log(`krill 명령 접속 정보를 쓰지 못했다: ${(e as NodeJS.ErrnoException).code ?? '알 수 없는 오류'}`)
+  }
   hosts.start()
   await external.resume()
+  await cloudflare.resume()
   log(`서버 시작: http://127.0.0.1:${port}`)
   return {
     url: `http://127.0.0.1:${port}`,
     port,
     close: async () => {
+      removeCliConnection(opts.dataDir, cliToken)
+      clearInterval(ticker)
+      clearInterval(usagePoll)
       await phoneFit.closeAll()
+      await cloudflare.close()
       await external.close()
       watcher.stopAll()
       hosts.stop()

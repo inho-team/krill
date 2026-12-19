@@ -3,6 +3,9 @@ import type {
   TicketInput,
   TicketPatch,
   TicketsSnapshot,
+  WorkflowInput,
+  WorkflowScope,
+  WorkflowsSnapshot,
   FileContent,
   FileEntry,
   GitAction,
@@ -19,7 +22,11 @@ import type {
   MemberInput,
   MemberPatch,
   PairCode,
+  PushStatus,
+  PushSubscribeInput,
   RemoteSettingsPatch,
+  CloudflarePatch,
+  CloudflareStatus,
   RemoteStatus,
   ServerMessage,
   SettingsPatch,
@@ -50,6 +57,9 @@ export interface KrillClient {
     code(): Promise<PairCode>
     devices(): Promise<DeviceSummary[]>
     revoke(id: string): Promise<void>
+    /** Cloudflare Tunnel + Access 공개. */
+    cloudflare(): Promise<CloudflareStatus>
+    patchCloudflare(p: CloudflarePatch): Promise<CloudflareStatus>
   }
   /** 고른 워크트리의 git(Git 패널·모바일 Changes). */
   git: {
@@ -69,6 +79,13 @@ export interface KrillClient {
     get(): Promise<KrillSettings>
     patch(p: SettingsPatch): Promise<KrillSettings>
   }
+  /** 이 폰의 웹 푸시 구독(기기 쿠키로만, 맥 창에는 없다). */
+  push: {
+    status(): Promise<PushStatus>
+    subscribe(input: PushSubscribeInput): Promise<PushStatus>
+    unsubscribe(): Promise<PushStatus>
+    test(): Promise<void>
+  }
   /** 기기의 엔진 사용량. refresh면 orca가 공급자에 다시 묻는다. */
   usage(hostId: string, refresh: boolean): Promise<HostUsage>
   /** 팀·팀원. 바꾸면 전체 스냅샷이 돌아온다. */
@@ -86,6 +103,16 @@ export interface KrillClient {
     create(input: TicketInput): Promise<TicketsSnapshot>
     patch(id: string, patch: TicketPatch): Promise<TicketsSnapshot>
     delete(id: string): Promise<TicketsSnapshot>
+  }
+  /** 워크플로우와 실행. 바꾸면 전체 스냅샷이 돌아온다. */
+  workflows: {
+    list(): Promise<WorkflowsSnapshot>
+    ensure(scope: WorkflowScope, ownerId: string): Promise<WorkflowsSnapshot>
+    save(id: string, input: WorkflowInput): Promise<WorkflowsSnapshot>
+    setOn(id: string, on: boolean): Promise<WorkflowsSnapshot>
+    run(id: string): Promise<WorkflowsSnapshot>
+    decide(runId: string, option: string): Promise<WorkflowsSnapshot>
+    cancel(runId: string): Promise<WorkflowsSnapshot>
   }
 }
 
@@ -108,6 +135,10 @@ declare global {
       onCommand?(cb: (cmd: 'new-terminal' | 'close-tab' | 'settings') => void): () => void
       /** 잠자기 막기(데스크톱 앱만). */
       caffeinate?: { get(): Promise<boolean>; set(on: boolean): Promise<boolean> }
+      /** 원격 데스크톱(Windows): 맥북 krill에 붙은 창. */
+      remote?: boolean
+      /** OS 알림(원격 데스크톱만). 창이 앞에 있으면 띄우지 않는다. */
+      notify?(title: string, body: string, tag: string): void
     }
   }
 }
@@ -153,7 +184,11 @@ export async function deviceWhoami(base = location.origin): Promise<WhoAmI | und
 /**
  * 세션 토큰이 있으면 맥북 창(Bearer·?token), 없으면 등록한 기기(쿠키)로 서버에 붙는다.
  */
-export function createHttpClient(base = location.origin, token = sessionToken()): KrillClient {
+export function createHttpClient(
+  base = location.origin,
+  token = sessionToken(),
+  opts: { onRevoked?: () => void } = {},
+): KrillClient {
   const listeners = new Set<(m: ServerMessage) => void>()
   const reconnects = new Set<() => void>()
   const queue: string[] = []
@@ -174,7 +209,9 @@ export function createHttpClient(base = location.origin, token = sessionToken())
       const message = JSON.parse(String(e.data)) as ServerMessage
       for (const l of listeners) l(message)
     }
-    ws.onclose = () => {
+    ws.onclose = (e) => {
+      // 기기를 해제했으면(4401) 다시 붙지 않고 다시 읽어 등록 화면을 보인다.
+      if (e.code === 4401) return (opts.onRevoked ?? (() => location.reload()))()
       // 서버(같은 앱)가 다시 뜨면 붙는다.
       setTimeout(connect, Math.min(5000, 250 * 2 ** retry++))
     }
@@ -226,6 +263,8 @@ export function createHttpClient(base = location.origin, token = sessionToken())
       status: () => call('/api/v1/remote'),
       patch: (p) => call('/api/v1/remote', { method: 'PATCH', body: JSON.stringify(p) }),
       code: () => call('/api/v1/remote/code', { method: 'POST' }),
+      cloudflare: () => call('/api/v1/remote/cloudflare'),
+      patchCloudflare: (p) => call('/api/v1/remote/cloudflare', { method: 'PATCH', body: JSON.stringify(p) }),
       devices: () => call('/api/v1/devices'),
       revoke: async (id) => {
         await call(`/api/v1/devices/${encodeURIComponent(id)}`, { method: 'DELETE' })
@@ -249,6 +288,14 @@ export function createHttpClient(base = location.origin, token = sessionToken())
       get: () => call('/api/v1/settings'),
       patch: (p) => call('/api/v1/settings', { method: 'PATCH', body: JSON.stringify(p) }),
     },
+    push: {
+      status: () => call('/api/v1/push'),
+      subscribe: (input) => call('/api/v1/push/subscribe', { method: 'POST', body: JSON.stringify(input) }),
+      unsubscribe: () => call('/api/v1/push/subscribe', { method: 'DELETE' }),
+      test: async () => {
+        await call('/api/v1/push/test', { method: 'POST' })
+      },
+    },
     usage: (h, refresh) => call(`${host(h)}/usage${refresh ? '?refresh=1' : ''}`),
     teams: {
       list: () => call('/api/v1/teams'),
@@ -266,6 +313,19 @@ export function createHttpClient(base = location.origin, token = sessionToken())
       create: (input) => call('/api/v1/tickets', { method: 'POST', body: JSON.stringify(input) }),
       patch: (id, p) => call(`/api/v1/tickets/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(p) }),
       delete: (id) => call(`/api/v1/tickets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    },
+    workflows: {
+      list: () => call('/api/v1/workflows'),
+      ensure: (scope, ownerId) =>
+        call('/api/v1/workflows/ensure', { method: 'POST', body: JSON.stringify({ scope, ownerId }) }),
+      save: (id, input) =>
+        call(`/api/v1/workflows/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
+      setOn: (id, on) =>
+        call(`/api/v1/workflows/${encodeURIComponent(id)}/on`, { method: 'POST', body: JSON.stringify({ on }) }),
+      run: (id) => call(`/api/v1/workflows/${encodeURIComponent(id)}/run`, { method: 'POST' }),
+      decide: (runId, option) =>
+        call(`/api/v1/runs/${encodeURIComponent(runId)}/decide`, { method: 'POST', body: JSON.stringify({ option }) }),
+      cancel: (runId) => call(`/api/v1/runs/${encodeURIComponent(runId)}/cancel`, { method: 'POST' }),
     },
   }
 }

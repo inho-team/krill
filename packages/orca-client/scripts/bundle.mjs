@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process'
 import { build } from 'esbuild'
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ESM_CJS_BANNER } from './esm-banner.mjs'
 
@@ -28,6 +29,8 @@ const recordExternals = {
   name: 'record-externals',
   setup(b) {
     b.onResolve({ filter: /^[^./]/ }, (args) => {
+      // Windows 절대 경로(D:\…)와 진입점은 패키지 이름이 아니다.
+      if (args.kind === 'entry-point' || isAbsolute(args.path)) return undefined
       if (args.path.startsWith('node:')) return { path: args.path, external: true }
       const name = args.path.startsWith('@') ? args.path.split('/').slice(0, 2).join('/') : args.path.split('/')[0]
       external.add(name)
@@ -63,3 +66,5 @@ const report = {
 }
 writeFileSync(`${root}out/bundle-report.json`, `${JSON.stringify(report, null, 2)}\n`)
 console.log(JSON.stringify(report))
+// 묶지 못한 것이 있으면 실패로 끝낸다(빈 묶음으로 다음 단계가 이어지지 않게).
+if (!result || unresolved.length > 0) process.exit(1)

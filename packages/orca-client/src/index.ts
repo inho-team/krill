@@ -53,6 +53,7 @@ export {
   type AgentStatusSink,
   type AgentStreamSink,
 } from './agent-session.js'
+export { agentRoot, listOpenAgents, parseAgentRoot, parseOpenAgents, type OpenAgent } from './open-agents.js'
 export { mapAgentItem, mapAgentSummary } from './agent-items.js'
 export { orcaGit, parseGitBranches, parseGitDiff, parseGitHistory, parseGitStatus, type OrcaGit } from './git.js'
 export { orcaFiles, type OrcaFiles } from './files.js'
