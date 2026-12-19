@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -5,6 +6,7 @@ import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { AgentRelay } from './agent-relay.js'
 import { AgentStatusWatcher } from './agent-status.js'
+import { mountCliRoutes, removeCliConnection, writeCliConnection } from './cli-access.js'
 import { HostsService } from './hosts-service.js'
 import { ExternalAccess, mountRemoteRoutes } from './external.js'
 import { createApi, sessionTokenApiAuth } from './http.js'
@@ -100,6 +102,9 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     log,
   })
   mountRemoteRoutes(app, external, remote)
+  // krill 명령은 화면과 다른 토큰을 쓴다. 정적 파일 처리보다 먼저 붙인다.
+  const cliToken = randomBytes(32).toString('hex')
+  mountCliRoutes(app, { token: cliToken, tickets, teams })
   if (opts.webRoot) {
     app.use('/*', serveStatic({ root: opts.webRoot }))
     app.get('*', serveStatic({ root: opts.webRoot, path: 'index.html' }))
@@ -111,6 +116,12 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const server = createServer(getRequestListener(app.fetch))
   server.on('upgrade', ws.handleUpgrade)
   port = await listen(server, opts.port ?? 47800)
+  try {
+    writeCliConnection(opts.dataDir, { v: 1, url: `http://127.0.0.1:${port}`, token: cliToken })
+  } catch (e) {
+    // 명령만 못 쓸 뿐 앱은 계속 켠다.
+    log(`krill 명령 접속 정보를 쓰지 못했다: ${(e as NodeJS.ErrnoException).code ?? '알 수 없는 오류'}`)
+  }
   hosts.start()
   await external.resume()
   log(`서버 시작: http://127.0.0.1:${port}`)
@@ -118,6 +129,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     url: `http://127.0.0.1:${port}`,
     port,
     close: async () => {
+      removeCliConnection(opts.dataDir, cliToken)
       await phoneFit.closeAll()
       await external.close()
       watcher.stopAll()
