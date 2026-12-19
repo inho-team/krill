@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { connect as tcp, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,7 +16,7 @@ afterEach(async () => {
   close = undefined
 })
 
-async function start(tailscale: 'ok' | 'missing' = 'ok') {
+async function start(tailscale: 'ok' | 'missing' = 'ok', webRoot?: string) {
   const runs: string[][] = []
   const fake = fakeOrca()
   const server = await startKrillServer({
@@ -24,6 +24,7 @@ async function start(tailscale: 'ok' | 'missing' = 'ok') {
     sessionToken: TOKEN,
     port: 0,
     externalPort: 0,
+    ...(webRoot ? { webRoot } : {}),
     orca: fake.deps,
     log: () => {},
     tailscale:
@@ -83,6 +84,24 @@ test('external port rejects session token', async () => {
   expect(await connect(`ws://127.0.0.1:${port}/api/v1/ws?token=${TOKEN}`, { origin: ext })).toEqual({ status: 401 })
   // 웹 파일과 등록 화면은 인증 없이 준다(webRoot가 없는 시험에서는 404).
   expect((await fetch(`${ext}/api/v1/whoami`)).status).toBe(401)
+})
+
+test('external serves sw.js and manifest with no-cache', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'krill-web-'))
+  writeFileSync(join(root, 'index.html'), '<!doctype html>')
+  writeFileSync(join(root, 'sw.js'), 'self.addEventListener("fetch", () => {})')
+  writeFileSync(join(root, 'manifest.webmanifest'), '{"name":"krill"}')
+  const t = await start('ok', root)
+  const { port } = await t.enable()
+  const ext = `http://127.0.0.1:${port}`
+  // 서비스 워커·매니페스트는 등록 전에도 받아야 하고, 새 빌드가 바로 보이도록 캐시하지 않는다.
+  const sw = await fetch(`${ext}/sw.js`)
+  expect(sw.status).toBe(200)
+  expect(sw.headers.get('cache-control')).toBe('no-cache')
+  const m = await fetch(`${ext}/manifest.webmanifest`)
+  expect(m.status).toBe(200)
+  expect(m.headers.get('cache-control')).toBe('no-cache')
+  expect(m.headers.get('content-type')).toMatch(/^application\/manifest\+json/)
 })
 
 test('claim sets httpOnly secure cookie and device can use api', async () => {

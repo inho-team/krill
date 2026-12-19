@@ -10,7 +10,7 @@ import {
   type RemoteStatus,
   type WhoAmI,
 } from '@krill/protocol'
-import type { Context, Hono } from 'hono'
+import type { Context, Hono, MiddlewareHandler } from 'hono'
 import { cookieValue, createApi } from './http.js'
 import type { TeamsService } from './teams.js'
 import type { HostsService } from './hosts-service.js'
@@ -21,6 +21,11 @@ import type { WsIdentity } from './ws.js'
 
 const COOKIE = 'krill_device'
 const YEAR = 365 * 24 * 3600
+
+const noCache: MiddlewareHandler = async (c, next) => {
+  await next()
+  c.header('cache-control', 'no-cache')
+}
 
 type WsHandler = {
   handleUpgrade(req: IncomingMessage, socket: import('node:stream').Duplex, head: Buffer): void
@@ -168,6 +173,9 @@ export class ExternalAccess {
     })
     app.get('/api/v1/whoami', (c) => c.json(this.who(this.device(c)!.name)))
     if (this.opts.webRoot) {
+      // 설치한 앱(PWA)이 새 빌드를 바로 받도록 서비스 워커·매니페스트는 매번 확인하게 한다.
+      app.use('/sw.js', noCache)
+      app.use('/manifest.webmanifest', noCache)
       app.use('/*', serveStatic({ root: this.opts.webRoot }))
       app.get('*', serveStatic({ root: this.opts.webRoot, path: 'index.html' }))
     }
