@@ -41,7 +41,7 @@ BrowserSpaceView.session?: { hostId: string; sessionId: string }
 type Picked = Omit<PickedElement, 'image' | 'noImage' | 'url'> & { url: string; rect?: Rect; secret: boolean }
 pickElement(cdp: Cdp, frames: Frames, signal: AbortSignal): Promise<Picked | undefined>
 pickOnce(cdp: Cdp, signal: AbortSignal): Promise<Picked | undefined>            // 내 탭: 프레임을 잠깐 붙인다
-PageDriver.pick(signal): Promise<Picked | undefined>                            // 조작하는 쪽이 바뀌면 끝난다
+PageDriver.pickOne(signal): Promise<Picked | undefined>                         // 조작하는 쪽이 바뀌면 끝난다
 // packages/server
 BrowserHost.inspect(pageId): Promise<{ cdp: Cdp; done(): void }> · focus(pageId) · shot(pageId, rect): Promise<string>
 BrowserAgents.pick(pageId, signal) · opts.session?(me) · opts.resumed?(s: { id; name; ticket?; session? })

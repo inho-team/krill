@@ -15,6 +15,7 @@ import {
   setGuard,
 } from './in-page.js'
 import { parseKeys } from './keys.js'
+import { pickElement, type Picked } from './pick.js'
 import {
   parsePick,
   PICK_CALL,
@@ -84,6 +85,7 @@ export class PageDriver {
   private queue: Promise<unknown> = Promise.resolve()
   private lastRef = 0
   private who: Operator
+  private picking: { stop: AbortController; done: Promise<unknown> } | undefined
   /** 세션마다 넣어 둔 보호 코드와 고르개 감시. */
   private readonly scripts = new Map<string | undefined, string>()
   private readonly picks = new Map<string | undefined, string>()
@@ -127,6 +129,7 @@ export class PageDriver {
   }
 
   dispose(): void {
+    this.picking?.stop.abort()
     for (const off of this.offs) off()
     this.interrupt(new ActionError('page_closed', '페이지가 닫혔다.'))
   }
@@ -144,6 +147,7 @@ export class PageDriver {
    */
   async control(who: Operator): Promise<void> {
     if (this.who === 'remote') this.remote.release()
+    this.picking?.stop.abort()
     this.who = who
     this.refs.clear()
     this.numbers.clear()
@@ -162,6 +166,25 @@ export class PageDriver {
     const work = change()
     work.catch(() => {})
     await Promise.race([work, sleep(CONTROL_MS)])
+  }
+
+  /** 사용자가 요소 하나를 고르게 한다. 취소하거나 조작하는 쪽이 바뀌면 undefined. */
+  async pickOne(signal: AbortSignal): Promise<Picked | undefined> {
+    const old = this.picking
+    old?.stop.abort()
+    const stop = new AbortController()
+    // 앞의 고르기가 검사를 다 끈 다음에 켠다.
+    const work = (old?.done ?? Promise.resolve()).then(async () => {
+      await this.begin()
+      return pickElement(this.cdp, this.frames, AbortSignal.any([signal, stop.signal]))
+    })
+    const mine = { stop, done: work.catch(() => {}) }
+    this.picking = mine
+    try {
+      return await work
+    } finally {
+      if (this.picking === mine) this.picking = undefined
+    }
   }
 
   /** 원격 화면의 입력. 원격이 조작할 때만 듣는다. */
