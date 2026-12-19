@@ -8,7 +8,7 @@ import { fakeOrca } from './fake-orca.js'
 
 export const TOKEN = 'test-session-token'
 
-export async function startTestServer(over: Parameters<typeof fakeOrca>[0] = {}) {
+export async function startTestServer(over: Parameters<typeof fakeOrca>[0] = {}, opts: { daemonFile?: string } = {}) {
   const fake = fakeOrca(over)
   const logs: string[] = []
   const server = await startKrillServer({
@@ -17,6 +17,7 @@ export async function startTestServer(over: Parameters<typeof fakeOrca>[0] = {})
     port: 0,
     orca: fake.deps,
     log: (line) => logs.push(line),
+    ...opts,
   })
   return { server, fake, logs, auth: { authorization: `Bearer ${TOKEN}` } }
 }

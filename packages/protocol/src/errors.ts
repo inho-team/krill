@@ -37,7 +37,7 @@ export type ApiErrorCode =
   | 'elsewhere'
   | 'internal'
   /** krill 데몬 연결(daemon_bad_code 등). */
-  | `daemon_${'bad_code' | 'not_tailnet' | 'refused' | 'unreachable'}`
+  | `daemon_${'bad_code' | 'not_tailnet' | 'refused' | 'unreachable' | 'update_failed'}`
 
 export type ApiError = {
   code: ApiErrorCode

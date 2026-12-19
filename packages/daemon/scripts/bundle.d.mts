@@ -1,1 +1,1 @@
-export function bundleApp(): Promise<unknown>
+export function bundleApp(outdir?: string): Promise<unknown>

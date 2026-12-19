@@ -118,7 +118,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     addHost: async (name) => ({ id: 'new', name, isLocal: false, state: 'connecting' }),
     addLocalHost: async (name) => ({ id: 'local', name, isLocal: true, state: 'connecting' }),
     removeHost: async () => undefined,
-    daemon: { link: async () => undefined, unlink: async () => undefined },
+    daemon: { link: async () => undefined, unlink: async () => undefined, update: async () => undefined },
     send: (m) => {
       sent.push(m)
     },

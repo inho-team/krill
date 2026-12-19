@@ -401,6 +401,12 @@ export const en = {
   'daemonLink.unlink': 'Disconnect',
   'daemonLink.confirm': 'Disconnect krill terminals? They keep running on that device.',
   'daemonLink.confirmYes': 'Yes, disconnect',
+  'daemonLink.update': 'Update daemon',
+  'daemonLink.updateHelp': 'This switches the daemon to the version included in this app. Open terminals keep running.',
+  'daemonLink.updating': 'Updating the daemon…',
+  'daemonLink.updateFailed': 'The update failed. The current version is still running.',
+  'daemonLink.updateManual':
+    'This daemon cannot be updated from here. Unpack the installer on that device and run .\\node.exe daemon.mjs install.',
   'daemonLink.badCode': 'This is not a krill daemon pairing code.',
   'daemonLink.notTailnet': 'Only daemons with a tailnet address can be connected.',
   'daemonLink.refused': 'The code is wrong or has expired. Create a new one.',

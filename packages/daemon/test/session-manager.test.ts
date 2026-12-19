@@ -77,7 +77,7 @@ test('출력 중에 붙은 화면도 첫 화면과 같다', async ({ onTestFinis
   const first = viewer()
   await manager.attach(s.id, first.sink)
   manager.write(s.id, countTo(2000))
-  const late = []
+  const late: ReturnType<typeof viewer>[] = []
   for (const at of ['n20.', 'n300.', 'n900.']) {
     await waitFor(() => expect(first.seen.text).toContain(at))
     const v = viewer()
@@ -85,9 +85,12 @@ test('출력 중에 붙은 화면도 첫 화면과 같다', async ({ onTestFinis
     late.push(v)
   }
   await waitFor(() => expect(first.seen.text).toContain('n2000.'))
-  const whole = await first.serialized()
-  for (let i = 1; i <= 2000; i++) expect(whole.split(`n${i}.`).length).toBe(2)
-  for (const v of late) expect(await v.serialized()).toBe(whole)
+  // 마지막 번호 뒤에 프롬프트가 더 온다. 읽는 사이에 오면 다르게 보이므로 같아질 때까지 본다.
+  await waitFor(async () => {
+    const whole = await first.serialized()
+    for (let i = 1; i <= 2000; i++) expect(whole.split(`n${i}.`).length).toBe(2)
+    for (const v of late) expect(await v.serialized()).toBe(whole)
+  }, 5000)
 })
 
 test.skipIf(win)('한글이 조각 사이에서 잘려도 깨지지 않는다', async ({ onTestFinished }) => {

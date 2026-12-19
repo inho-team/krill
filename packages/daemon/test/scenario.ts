@@ -1,6 +1,6 @@
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ENTER, sleep, waitFor, win } from './helpers.js'
+import { ENTER, sleep, spawnDriver, waitFor, win } from './helpers.js'
 
 /** 데몬이 죽은 뒤(go 파일이 생긴 뒤)에만 명령을 돌리고, 끝나면 done 파일을 만든다. 셸의 시작 폴더에 둔다. */
 export const whileAway = (command: string) =>
@@ -12,9 +12,22 @@ export async function letItRun(dir: string): Promise<void> {
   writeFileSync(join(dir, 'go'), '')
   await waitFor(() => {
     if (!existsSync(join(dir, 'done'))) throw new Error('셸의 명령이 끝나지 않았다')
-  }, 40_000)
+  }).catch(async (e: Error) => {
+    throw new Error(`${e.message}. 화면: ${await lastScreen(dir).catch((x: Error) => x.message)}`)
+  })
   // 마지막 출력이 셸에서 호스트까지 가는 시간
   await sleep(300)
+}
+
+/** 멈춘 셸이 시작하지 못했는지, 명령을 못 받았는지, 출력하다 멈췄는지 가른다. */
+async function lastScreen(dir: string): Promise<string> {
+  const d = await spawnDriver(dir)
+  try {
+    const [s] = await d.list()
+    return s ? JSON.stringify({ alive: s.alive, text: (await d.text(s.id)).slice(-500) }) : '세션이 없다'
+  } finally {
+    await d.kill()
+  }
 }
 
 /** n1. 부터 n<count>. 까지 빠르게 출력한다. */

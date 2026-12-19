@@ -1,9 +1,12 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import WebSocket from 'ws'
 import { Clients } from '../src/clients.js'
 import { startDaemon } from '../src/daemon.js'
+import { encodeJson, FrameDecoder } from '../src/host/frame.js'
+import { hostAddress } from '../src/host/process.js'
 import { decodeCode, encodeCode, type FromDaemon, type ToDaemon } from '../src/protocol.js'
 import { Screen } from '../src/screen.js'
 import {
@@ -14,6 +17,7 @@ import {
   isAlive,
   plainText,
   printLine,
+  sleep,
   testDir,
   testShell,
   waitFor,
@@ -305,4 +309,39 @@ test.skipIf(win)('계속 쏟아지는 출력 중에도 Ctrl+C가 먹는다', asy
   await waitFor(async () => expect(await a.text(s.id)).toMatch(/\^C[^]*\$$/))
   a.send({ type: 'input', id: s.id, data: printLine('after', '-1') })
   await waitFor(async () => expect(await a.text(s.id)).toContain('after-1'))
+})
+
+test('첫 시작 도중 호스트를 잃으면 프로세스가 끝난다', async ({ onTestFinished }) => {
+  const dir = testDir()
+  mkdirSync(dir, { recursive: true })
+  // hello에는 답하고, 세션을 되살리는 다음 요청에서 사라지는 호스트.
+  const host = createServer((socket) => {
+    const decoder = new FrameDecoder()
+    socket.on('error', () => undefined)
+    socket.on('data', (chunk) => {
+      const bytes = Buffer.from(chunk)
+      // 데몬이 보내는 JSON(0x01)을 이벤트(0x81)로 읽는다.
+      bytes.writeUInt8(0x81, 4)
+      for (const frame of decoder.push(bytes)) {
+        const { id, op } = (frame as { value: { id: number; op: string } }).value
+        if (op !== 'hello') {
+          host.close()
+          return void socket.destroy()
+        }
+        const session = { ptyId: 1, pid: 1, cols: 80, rows: 24, isAlive: true }
+        const payload = { pid: 1, nextPtyId: 2, sessions: [session], exitedSessions: [] }
+        const reply = encodeJson({ id, ok: true, payload })
+        reply.writeUInt8(0x81, 4)
+        socket.write(reply)
+      }
+    })
+  })
+  await new Promise<void>((r) => host.listen(hostAddress(dir).endpoint, r))
+  onTestFinished(() => cleanup(dir))
+  const logs: string[] = []
+  const started = startDaemon({ dir, binary: join(dir, '없음'), port: 0, log: (line) => logs.push(line) })
+  await expect(started).rejects.toThrow()
+  // 다시 시작하는 일이 남으면 포트 없는 데몬이 된다. 첫 재시도 간격(1초)보다 오래 본다.
+  await sleep(1500)
+  expect(logs.filter((l) => l.includes('다시 시작'))).toEqual([])
 })

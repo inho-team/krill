@@ -5,6 +5,7 @@ import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { Clients } from './clients.js'
 import { Connection } from './connection.js'
+import { applyUpdate, MAX_APP_BYTES } from './install/update.js'
 import { CLOSE } from './protocol.js'
 import { SessionManager } from './session-manager.js'
 import type { Shell } from './shells.js'
@@ -28,6 +29,8 @@ export type DaemonOptions = {
   shell?: Shell
   /** 살아 있는지 묻는 간격. 시험에서 짧게 줄인다. */
   pingMs?: number
+  /** launcher가 띄웠을 때의 설치 폴더와 자기 버전. 있어야 새 버전을 받을 수 있다. */
+  install?: { root: string; app: string }
   log(line: string): void
 }
 
@@ -40,7 +43,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
   let manager: SessionManager | undefined
   let closing = false
 
-  const http = createServer((req, res) => void answer(clients, req, res))
+  const http = createServer((req, res) => void answer(clients, opts, req, res))
   http.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const refuse = (status: string) =>
       socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
@@ -63,7 +66,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
       for (const heard of ['pong', 'message']) ws.on(heard, () => (state.missed = 0))
       ws.on('error', () => undefined)
       ws.once('close', () => open.delete(ws))
-      new Connection(ws, ready, opts.shell)
+      new Connection(ws, ready, opts.shell, opts.install?.app)
     })
   })
   // 포트를 이미 쓰고 있으면 다른 데몬이 켜져 있는 것이다. 호스트를 건드리기 전에 멈춘다.
@@ -97,6 +100,8 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
   try {
     manager = await openManager()
   } catch (e) {
+    // 시작하는 동안 호스트를 잃었으면 reopen이 이미 기다리고 있다. 포트 없이 남지 않게 멈춘다.
+    closing = true
     await new Promise((r) => http.close(r))
     throw e
   }
@@ -142,14 +147,19 @@ function verify(clients: Clients, req: IncomingMessage): string | undefined {
   return clients.verify(/^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1])
 }
 
-/** 등록과 해제. 브라우저가 보낸 요청(Origin)은 받지 않는다. */
-async function answer(clients: Clients, req: IncomingMessage, res: ServerResponse): Promise<void> {
+/** 등록, 해제, 업데이트. 브라우저가 보낸 요청(Origin)은 받지 않는다. */
+async function answer(
+  clients: Clients,
+  { install, log }: DaemonOptions,
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<void> {
   const reply = (status: number, body: object = {}) =>
     res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
   try {
     if (req.headers.origin !== undefined) return void reply(403)
     if (req.method === 'POST' && req.url === '/v1/claim') {
-      const { code } = JSON.parse(await readBody(req)) as { code?: unknown }
+      const { code } = JSON.parse(String(await readBody(req, MAX_BODY_BYTES))) as { code?: unknown }
       if (typeof code !== 'string') return void reply(400)
       const claimed = clients.claim(code)
       return void (claimed ? reply(200, claimed) : reply(403))
@@ -158,17 +168,36 @@ async function answer(clients: Clients, req: IncomingMessage, res: ServerRespons
       const id = verify(clients, req)
       return void reply(id && clients.revoke(id) ? 200 : 401)
     }
+    if (req.method === 'POST' && req.url === '/v1/update') {
+      if (!verify(clients, req)) return void reply(401)
+      if (!install) return void reply(409)
+      const data = await readBody(req, MAX_APP_BYTES)
+      const status = applyUpdate(install.root, install.app, data, String(req.headers['x-krill-sha256']))
+      if (status === 202) log('새 버전을 받았다')
+      return void reply(status)
+    }
     reply(404)
   } catch (e) {
-    reply(e instanceof SyntaxError ? 400 : 500)
+    if (e instanceof TooLarge) return void reply(413)
+    if (e instanceof SyntaxError) return void reply(400)
+    // 보내다 끊긴 요청이면 답할 곳이 없다.
+    if (!req.complete) return
+    log(`요청을 처리하지 못했다: ${(e as Error).message}`)
+    reply(500)
   }
 }
 
-async function readBody(req: IncomingMessage): Promise<string> {
-  let body = ''
-  for await (const chunk of req) {
-    body += String(chunk)
-    if (body.length > MAX_BODY_BYTES) throw new SyntaxError('너무 크다')
+class TooLarge extends Error {}
+
+/** 한도를 넘으면 나머지는 버리면서 끝까지 읽는다. 그래야 보내는 쪽이 답을 받는다. */
+async function readBody(req: IncomingMessage, max: number): Promise<Buffer> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req as AsyncIterable<Buffer>) {
+    size += chunk.length
+    if (size <= max) chunks.push(chunk)
+    else chunks.length = 0
   }
-  return body
+  if (size > max) throw new TooLarge()
+  return Buffer.concat(chunks)
 }
