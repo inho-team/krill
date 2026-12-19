@@ -13,9 +13,10 @@ export type GitView = GitSnapshot & {
   refresh(): void
 }
 type Opts = { full?: boolean; poll?: boolean; onError?: (e: unknown) => void }
+type WatchOpts = { full?: boolean; poll?: boolean; errors: { current: ((e: unknown) => void) | undefined } }
 
 /** 워크트리 하나의 git 상태를 읽고 들고 있다. 버린 뒤에 온 답은 무시한다(워크트리를 바꾼 경우). */
-function createGitWatcher(client: KrillClient, ref: WorktreeRef | undefined, opts: Opts) {
+function createGitWatcher(client: KrillClient, ref: WorktreeRef | undefined, opts: WatchOpts) {
   let snap: GitSnapshot = {}
   let disposed = false
   let timer: ReturnType<typeof setInterval> | undefined
@@ -32,7 +33,7 @@ function createGitWatcher(client: KrillClient, ref: WorktreeRef | undefined, opt
       snap = { status, ...(history ? { history } : {}), ...(branches ? { branches } : {}) }
       for (const l of listeners) l()
     } catch (e) {
-      if (!disposed) opts.onError?.(e)
+      if (!disposed) opts.errors.current?.(e)
     }
   }
   return {
@@ -57,7 +58,7 @@ function createGitWatcher(client: KrillClient, ref: WorktreeRef | undefined, opt
         await load()
         return r
       } catch (e) {
-        if (!disposed) opts.onError?.(e)
+        if (!disposed) opts.errors.current?.(e)
         await load()
         return false
       }
@@ -82,7 +83,7 @@ export function useGit(client: KrillClient, ref: WorktreeRef | undefined, opts: 
       createGitWatcher(client, hostId && worktreeId ? { hostId, worktreeId } : undefined, {
         ...(full !== undefined ? { full } : {}),
         ...(poll !== undefined ? { poll } : {}),
-        onError: (e) => err.current?.(e),
+        errors: err,
       }),
     [client, hostId, worktreeId, full, poll],
   )
