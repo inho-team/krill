@@ -37,7 +37,7 @@ function metaBytes(w: number, h: number): Buffer {
   return Buffer.concat([Buffer.from([0]), name, codec])
 }
 
-function fakeAdb(opts: { deviceHash?: string; failFirstOpens?: number } = {}) {
+function fakeAdb(opts: { deviceHash?: string; failFirstOpens?: number; stream?: Buffer[] } = {}) {
   const log = {
     shells: [] as string[],
     pushes: [] as { serial: string; path: string; size: number }[],
@@ -67,6 +67,7 @@ function fakeAdb(opts: { deviceHash?: string; failFirstOpens?: number } = {}) {
       if (abstractOpens === 1) {
         // 첫 소켓에만 더미 바이트 + 이름 + codec meta가 온다.
         setImmediate(() => {
+          if (opts.stream) return opts.stream.forEach((c) => video.feed(c))
           video.feed(metaBytes(576, 1280))
           video.feed(packet('config', 0, [0, 0, 0, 1, 0x67]))
           video.feed(packet('key', 1000, [1, 2, 3]))
@@ -212,5 +213,125 @@ describe('startScrcpy', () => {
     const f = fakeAdb({ failFirstOpens: 1000 })
     await expect(startScrcpy(f.adb, 'emulator-5554', { ...OPTS, timeoutMs: 400 })).rejects.toThrow()
     expect(f.server.stream.destroyed).toBe(true)
+  })
+
+  it('fails fast with the server cause when server stream ends early', async () => {
+    const f = fakeAdb({ failFirstOpens: 1000 })
+    const orig = f.adb.openService
+    f.adb.openService = async (serial, service) => {
+      const r = await orig(serial, service)
+      if (service.startsWith('shell:')) setTimeout(() => r.destroy(new Error('서버 종료됨')), 150)
+      return r
+    }
+    const t0 = Date.now()
+    await expect(startScrcpy(f.adb, 'emulator-5554', OPTS)).rejects.toThrow('서버 종료됨')
+    expect(Date.now() - t0).toBeLessThan(2000)
+  })
+
+  it('fails fast when server stream closes without error', async () => {
+    const f = fakeAdb({ failFirstOpens: 1000 })
+    const orig = f.adb.openService
+    f.adb.openService = async (serial, service) => {
+      const r = await orig(serial, service)
+      if (service.startsWith('shell:')) setTimeout(() => r.destroy(), 150)
+      return r
+    }
+    const t0 = Date.now()
+    await expect(startScrcpy(f.adb, 'emulator-5554', OPTS)).rejects.toThrow('scrcpy 서버가 끝났다')
+    expect(Date.now() - t0).toBeLessThan(2000)
+  })
+
+  describe('stream framing', () => {
+    // 페이로드가 큰 패킷을 섞어 머리·본문 중간에서 잘리게 한다.
+    const payload = (n: number, seed: number) => Array.from({ length: n }, (_, i) => (i * 31 + seed) & 0xff)
+    const whole = Buffer.concat([
+      metaBytes(576, 1280),
+      packet('config', 0, [0, 0, 0, 1, 0x67, 1, 2]),
+      packet('key', 1000, payload(3000, 1)),
+      packet('delta', 34000, payload(5, 2)),
+      packet('delta', 67000, payload(700, 3)),
+      packet('key', 2_000_000, payload(1, 4)),
+    ])
+    const collect = async (chunks: Buffer[]) => {
+      const f = fakeAdb({ stream: chunks })
+      const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
+      const got: { kind: string; ptsMs: number; data: number[] }[] = []
+      s.onPacket((p) => got.push({ kind: p.kind, ptsMs: p.ptsMs, data: [...p.data] }))
+      await new Promise((r) => setTimeout(r, 50))
+      s.close()
+      return got
+    }
+    const split = (sizes: number[]) => {
+      const out: Buffer[] = []
+      let off = 0
+      for (let i = 0; off < whole.length; i++) {
+        const n = sizes[i % sizes.length]!
+        out.push(whole.subarray(off, off + n))
+        off += n
+      }
+      return out
+    }
+
+    it('yields identical packets for any chunk boundaries', async () => {
+      const expected = await collect([whole])
+      expect(expected.map((p) => p.kind)).toEqual(['config', 'key', 'delta', 'delta', 'key'])
+      expect(expected.map((p) => p.ptsMs)).toEqual([0, 1, 34, 67, 2000])
+      expect(expected[1]!.data).toEqual(payload(3000, 1))
+      // 1바이트씩, 더미 바이트·이름·meta·패킷 머리 중간, 머리 12바이트 경계, 본문 중간
+      for (const sizes of [[1], [7], [13, 64, 1], [65, 11, 12, 1, 4000], [78, 5, 1000, 3]])
+        expect(await collect(split(sizes))).toEqual(expected)
+    })
+  })
+
+  describe('size update from SPS', () => {
+    /** 베이스라인 SPS 하나(Annex-B). 크기는 16 배수라 crop 없이 쓴다. */
+    function sps(width: number, height: number): Buffer {
+      const bits: number[] = []
+      const put = (v: number, n: number) => {
+        for (let i = n - 1; i >= 0; i--) bits.push((v >> i) & 1)
+      }
+      const ue = (v: number) => {
+        const x = v + 1
+        const len = Math.floor(Math.log2(x))
+        put(0, len)
+        put(x, len + 1)
+      }
+      put(66, 8) // profile_idc: baseline
+      put(0, 8)
+      put(30, 8) // level
+      ue(0) // sps id
+      ue(0) // log2_max_frame_num_minus4
+      ue(0) // poc type
+      ue(0) // log2_max_poc_lsb_minus4
+      ue(1) // max_num_ref_frames
+      put(0, 1)
+      ue(width / 16 - 1)
+      ue(height / 16 - 1)
+      put(1, 1) // frame_mbs_only
+      put(1, 1) // direct_8x8
+      put(0, 1) // no crop
+      put(0, 1) // no vui
+      put(1, 1) // rbsp trailing bit
+      while (bits.length % 8) bits.push(0)
+      const rbsp = Buffer.alloc(bits.length / 8)
+      bits.forEach((b, i) => (rbsp[i >> 3]! |= b << (7 - (i & 7))))
+      return Buffer.concat([Buffer.from([0, 0, 0, 1, 0x67]), rbsp])
+    }
+
+    it('updates width/height and touch pixels after a rotated SPS', async () => {
+      const chunks = [metaBytes(576, 1280), packet('config', 0, [...sps(1280, 576)])]
+      const f = fakeAdb({ stream: chunks })
+      const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
+      // meta 크기로 시작한다.
+      await new Promise((r) => setTimeout(r, 30))
+      expect([s.width, s.height]).toEqual([1280, 576])
+      s.touch('down', 0.5, 0.5)
+      const msg = Buffer.concat(f.control.written)
+      expect(msg.readInt32BE(10)).toBe(640)
+      expect(msg.readInt32BE(14)).toBe(288)
+      expect(msg.readUInt16BE(18)).toBe(1280)
+      expect(msg.readUInt16BE(20)).toBe(576)
+      s.close()
+    })
   })
 })

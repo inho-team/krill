@@ -80,11 +80,20 @@ function serverCommand(scid: string, o: StartScrcpyOptions): string {
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 /** 서비스 소켓을 연다. 서버가 아직 듣지 않으면 한도 안에서 다시 시도한다. */
-async function openWithRetry(adb: ScrcpyAdb, serial: string, service: string, deadline: number): Promise<Duplex> {
+async function openWithRetry(
+  adb: ScrcpyAdb,
+  serial: string,
+  service: string,
+  deadline: number,
+  endCause: () => Error | undefined,
+): Promise<Duplex> {
   for (;;) {
     try {
       return await adb.openService(serial, service)
     } catch (e) {
+      // 서버 쉘이 먼저 끝났으면 소켓 오류가 아니라 그 원인으로 바로 실패한다.
+      const cause = endCause()
+      if (cause) throw cause
       if (Date.now() + RETRY_MS > deadline) throw e
       await sleep(RETRY_MS)
     }
@@ -137,7 +146,8 @@ export async function startScrcpy(adb: ScrcpyAdb, serial: string, opts: StartScr
     // 서버 로그는 읽어서 흘려 보낸다(막히면 서버가 멈춘다).
     server.on('data', () => {})
 
-    video = await openWithRetry(adb, serial, `localabstract:scrcpy_${scid}`, deadline)
+    const endCause = () => (ended ? (endError ?? new Error('scrcpy 서버가 끝났다')) : undefined)
+    video = await openWithRetry(adb, serial, `localabstract:scrcpy_${scid}`, deadline, endCause)
     watch(video)
     if (ended) throw endError ?? new Error('scrcpy 서버가 끝났다')
 
@@ -183,7 +193,7 @@ export async function startScrcpy(adb: ScrcpyAdb, serial: string, opts: StartScr
     })
 
     // 제어 소켓은 두 번째로 연다(더미 바이트는 첫 소켓에만 온다).
-    control = await openWithRetry(adb, serial, `localabstract:scrcpy_${scid}`, deadline)
+    control = await openWithRetry(adb, serial, `localabstract:scrcpy_${scid}`, deadline, endCause)
     watch(control)
     // 제어 소켓으로 오는 기기 메시지(클립보드 등)는 쓰지 않지만 읽어서 막히지 않게 한다.
     control.on('data', () => {})
