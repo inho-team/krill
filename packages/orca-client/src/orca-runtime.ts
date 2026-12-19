@@ -22,7 +22,18 @@ export type RemoteRuntimeTransportCallbacks = {
   onClose?(code?: number, reason?: string): void
 }
 
-export type RemoteRuntimeTransportSubscription = { close(): void }
+export type RemoteRuntimeTransportSubscription = { close(): void; sendBinary?(bytes: Uint8Array): boolean }
+
+/** orca 터널 클라이언트(BrowserNetworkTunnelClient)에서 krill이 쓰는 부분. */
+export type OrcaTunnelClient = {
+  readonly generation: number
+  open(target: {
+    host: string
+    port: number
+  }): Promise<import('node:stream').Duplex & { settleRead?(bytes: number): void }>
+  handleBinary(bytes: Uint8Array): void
+  close(error?: Error): void
+}
 
 export type PairingOffer = { readonly [key: string]: unknown }
 
@@ -43,8 +54,21 @@ export type OrcaBundle = {
     params: unknown,
     timeoutMs: number,
     callbacks: RemoteRuntimeTransportCallbacks,
-    options?: { clientCapabilities?: readonly string[] },
+    options?: { clientCapabilities?: readonly string[]; perMessageDeflate?: boolean },
   ): Promise<RemoteRuntimeTransportSubscription>
+  BrowserNetworkTunnelClient: new (options: {
+    tunnelGeneration: number
+    sendBinary(bytes: Uint8Array): boolean
+    flowControl: unknown
+    onClosed(error: Error): void
+  }) => OrcaTunnelClient
+  BROWSER_NETWORK_TUNNEL_LEGACY_FLOW_CONTROL: unknown
+  BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL: unknown
+  BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY: string
+  NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY: string
+  BrowserNetworkTunnelEvent: {
+    safeParse(value: unknown): { success: boolean }
+  }
   parsePairingCode(code: string): PairingOffer | null
   exchangeRemotePairingTicket(args: {
     pairingCode: string

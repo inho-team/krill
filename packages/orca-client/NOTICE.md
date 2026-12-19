@@ -27,3 +27,14 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## 터널 클라이언트로 묶는 orca 파일(`src/orca.ts`의 터널 export)
+
+- `src/main/browser/network/tunnels/browser-network-tunnel-client.ts`와 그것이 끌어오는 터널 프레임·스트림·흐름 제어 파일들
+- `src/main/browser/network/tunnels/browser-network-tunnel-stream-state.ts`(흐름 제어 값)
+- `src/main/browser/network/tunnels/remote-browser-socks-upstream.ts`(`pipeUpstreamToClient`)
+- `src/shared/browser/runtime/browser-runtime-capabilities.ts`
+- `src/shared/remote-runtime/protocol/workspace-ports-runtime-capabilities.ts`
+- `src/shared/browser/client-hosting/browser-client-host-protocol.ts`(`BrowserNetworkTunnelEvent`)
+
+모두 위 MIT 라이선스 아래 같은 고정 커밋에서 가져온다.
