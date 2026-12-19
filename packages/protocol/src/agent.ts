@@ -63,6 +63,8 @@ export const agentClientMessages = [
     text: Text,
     model: z.string().optional(),
     effort: z.string().optional(),
+    /** 팀원으로 시작하면 서버가 지시문을 붙이고 세션을 팀원에 묶는다. */
+    memberId: z.string().optional(),
   }),
   z.object({ v: z.literal(1), type: z.literal('agent.attach'), reqId: z.string(), ...S }),
   z.object({ v: z.literal(1), type: z.literal('agent.detach'), ...S }),
