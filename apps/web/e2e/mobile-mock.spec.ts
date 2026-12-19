@@ -17,6 +17,8 @@ test('bottom tabs float at mockup position', async ({ page }) => {
 
 test('session header, shortcut keys and bubble match mockup', async ({ page }) => {
   await page.goto('/?mock=1&device=1&lang=en')
+  // 첫 화면은 Teams(시안 5.1절)라 Spaces 탭으로 간다.
+  await page.getByRole('button', { name: 'Spaces' }).click()
   await page.getByRole('button', { name: /zsh · st/ }).click()
   const keys = page.locator('[data-shortcut-keys]')
   await expect(keys).toBeVisible()

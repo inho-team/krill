@@ -1,11 +1,19 @@
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
-import { ClientMessage, type AgentSummary, type HostSummary, type ServerMessage } from '@krill/protocol'
+import {
+  ClientMessage,
+  composeFirstMessage,
+  type AgentSummary,
+  type HostSummary,
+  type ServerMessage,
+  type TeamsSnapshot,
+} from '@krill/protocol'
 import { OrcaRpcError, type OrcaConnection } from '@krill/orca-client'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { AgentRelay } from './agent-relay.js'
 import type { AgentStatusWatcher } from './agent-status.js'
 import type { HostsService } from './hosts-service.js'
+import type { TeamsService } from './teams.js'
 import { sameToken, toApiError } from './http.js'
 import { InputQueue } from './input-queue.js'
 import { PHONE_CLIENT_ID, type FitEvent, type PhoneFit } from './phone-fit.js'
@@ -18,6 +26,7 @@ export type WsOptions = {
   agents: AgentRelay
   watcher: AgentStatusWatcher
   phoneFit: PhoneFit
+  teams: TeamsService
   deps: OrcaDeps
   /** 업그레이드 요청을 누가 보냈는지. undefined면 401. */
   authorize: (req: IncomingMessage, url: URL) => WsIdentity | undefined
@@ -91,10 +100,14 @@ export function createWsHandler(opts: WsOptions) {
     const onTree = (hostId: string) => send({ v: 1, type: 'tree.changed', hostId })
     const onAgents = (hostId: string, sessions: AgentSummary[], available: string[]) =>
       send({ v: 1, type: 'agents.changed', hostId, sessions, available })
+    const onTeams = (snap: TeamsSnapshot) => send({ v: 1, type: 'teams.changed', ...snap })
+    opts.teams.on('teams', onTeams)
     opts.hosts.on('hosts', onHosts)
     opts.hosts.on('tree', onTree)
     opts.watcher.on('agents', onAgents)
     onHosts(opts.hosts.summaries())
+    // 다시 붙은 화면도 끊긴 동안 바뀐 팀·팀원을 받는다.
+    onTeams(opts.teams.snapshot())
     for (const h of opts.watcher.hosts()) onAgents(h, opts.watcher.list(h), opts.watcher.available(h))
 
     const fail = (e: unknown, reqId?: string) => {
@@ -185,15 +198,18 @@ export function createWsHandler(opts: WsOptions) {
       const conn = opts.hosts.connection(a.hostId)
       switch (a.type) {
         case 'agent.create': {
+          // 팀원으로 시작하면 지시문을 첫 메시지 앞에 붙이고, 만든 세션을 팀원에 묶는다.
+          const member = a.memberId ? opts.teams.member(a.memberId) : undefined
           const { sessionId, fence } = await opts.deps.createAgentSession(conn, {
             worktreeId: a.worktreeId,
             agent: a.agent,
-            text: a.text,
+            text: member ? composeFirstMessage(member.instructions, a.text) : a.text,
             ...(a.model ? { model: a.model } : {}),
             ...(a.effort ? { effort: a.effort } : {}),
           })
           send({ v: 1, type: 'agent.created', reqId: a.reqId, hostId: a.hostId, sessionId })
           opts.agents.setFence(a.hostId, sessionId, fence)
+          if (member) opts.teams.bindSession(member.id, { hostId: a.hostId, worktreeId: a.worktreeId, sessionId })
           return
         }
         case 'agent.attach':
@@ -260,6 +276,7 @@ export function createWsHandler(opts: WsOptions) {
 
     ws.on('close', () => {
       closed = true
+      opts.teams.off('teams', onTeams)
       opts.hosts.off('hosts', onHosts)
       opts.hosts.off('tree', onTree)
       opts.watcher.off('agents', onAgents)

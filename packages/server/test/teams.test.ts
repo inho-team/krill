@@ -1,0 +1,130 @@
+import type { ServerMessage, TeamsSnapshot } from '@krill/protocol'
+import { afterEach, expect, test } from 'vitest'
+import WebSocket from 'ws'
+import { startTestServer, TOKEN } from './helpers.js'
+
+let close: (() => Promise<void>) | undefined
+afterEach(async () => {
+  await close?.()
+  close = undefined
+})
+
+async function rig() {
+  const t = await startTestServer()
+  close = t.server.close
+  const req = async (method: string, path: string, body?: unknown) => {
+    const r = await fetch(`${t.server.url}${path}`, {
+      method,
+      headers: { ...t.auth, 'content-type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    })
+    return { status: r.status, body: (await r.json()) as TeamsSnapshot & { code?: string } }
+  }
+  return { ...t, req }
+}
+
+test('teams and members CRUD keeps memberships consistent', async () => {
+  const { req } = await rig()
+  expect((await req('GET', '/api/v1/teams')).body).toEqual({ teams: [], members: [] })
+  const a = (await req('POST', '/api/v1/members', { name: '서하', engine: 'claude', role: 'Release manager' })).body
+  const seoha = a.members[0]!
+  expect(seoha).toMatchObject({ name: '서하', engine: 'claude', color: '#D0694A', role: 'Release manager' })
+  expect(seoha.personality.workStyle).toBe(35)
+  const b = await req('POST', '/api/v1/teams', {
+    name: 'Release',
+    color: 'purple',
+    memberIds: [seoha.id],
+    leadId: seoha.id,
+  })
+  const team = b.body.teams[0]!
+  expect(team).toMatchObject({ name: 'Release', memberIds: [seoha.id], leadId: seoha.id, workflow: 'review' })
+  // 두 번째 팀원은 만들면서 팀에 넣는다. 색은 다음 기본색.
+  const c = (await req('POST', '/api/v1/members', { name: '도윤', engine: 'codex', teamIds: [team.id] })).body
+  const doyun = c.members.find((m) => m.name === '도윤')!
+  expect(doyun.color).toBe('#4B76D1')
+  expect(c.teams[0]!.memberIds).toEqual([seoha.id, doyun.id])
+  // 팀원 삭제는 팀 멤버·팀장에서도 빠진다.
+  const d = (await req('DELETE', `/api/v1/members/${seoha.id}`)).body
+  expect(d.teams[0]).toMatchObject({ memberIds: [doyun.id], leadId: null })
+  // 팀 수정·삭제. 팀원은 남는다.
+  expect((await req('PATCH', `/api/v1/teams/${team.id}`, { name: 'QA' })).body.teams[0]!.name).toBe('QA')
+  const e = (await req('DELETE', `/api/v1/teams/${team.id}`)).body
+  expect(e).toMatchObject({ teams: [], members: [{ name: '도윤' }] })
+  // 팀원 소속은 teamIds로 바꾼다.
+  const f = (await req('POST', '/api/v1/teams', { name: 'Docs', color: 'green' })).body
+  const docs = f.teams[0]!
+  const g = (await req('PATCH', `/api/v1/members/${doyun.id}`, { teamIds: [docs.id], personality: { tone: 'casual' } }))
+    .body
+  expect(g.teams[0]!.memberIds).toEqual([doyun.id])
+  expect(g.members[0]!.personality).toMatchObject({ tone: 'casual', reporting: 'brief' })
+})
+
+test('bad input is 400 and unknown ids are 404', async () => {
+  const { req } = await rig()
+  expect((await req('POST', '/api/v1/teams', { name: '', color: 'purple' })).status).toBe(400)
+  expect((await req('POST', '/api/v1/members', { name: 'x', engine: 'gpt' })).status).toBe(400)
+  expect((await req('PATCH', '/api/v1/teams/nope', { name: 'x' })).status).toBe(404)
+  expect((await req('DELETE', '/api/v1/members/nope')).status).toBe(404)
+  expect((await req('POST', '/api/v1/teams', { name: 'x', color: 'blue', memberIds: ['ghost'] })).status).toBe(400)
+})
+
+test('starting a member session prepends instructions, binds it and tells every screen', async () => {
+  const t = await rig()
+  const host = (await (
+    await fetch(`${t.server.url}/api/v1/hosts`, {
+      method: 'POST',
+      headers: { ...t.auth, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'mini', pairingCode: 'orca://pair?x' }),
+    })
+  ).json()) as { id: string }
+  const m = (await t.req('POST', '/api/v1/members', { name: '서하', engine: 'claude', instructions: 'You are 서하.' }))
+    .body.members[0]!
+  const ws = new WebSocket(`${t.server.url.replace('http', 'ws')}/api/v1/ws?token=${TOKEN}`, {
+    headers: { origin: t.server.url },
+  })
+  const got: ServerMessage[] = []
+  ws.on('message', (x) => got.push(JSON.parse(String(x)) as ServerMessage))
+  await new Promise((r) => ws.once('open', r))
+  ws.send(
+    JSON.stringify({
+      v: 1,
+      type: 'agent.create',
+      reqId: 'r1',
+      hostId: host.id,
+      worktreeId: 'wt-1',
+      agent: 'claude',
+      text: '시작해',
+      memberId: m.id,
+    }),
+  )
+  // 연결 때 오는 스냅샷이 아니라 세션을 묶은 뒤의 알림을 기다린다.
+  const bound = (x: ServerMessage) => x.type === 'teams.changed' && !!x.members[0]?.session
+  for (let i = 0; i < 100 && !got.some(bound); i++) await new Promise((r) => setTimeout(r, 10))
+  expect(t.fake.agentCalls.find((c) => c.method === 'create')?.args).toEqual([
+    { worktreeId: 'wt-1', agent: 'claude', text: 'You are 서하.\n\n시작해' },
+  ])
+  const changed = got.find(bound)
+  expect(changed && 'members' in changed && changed.members[0]!.session).toEqual({
+    hostId: host.id,
+    worktreeId: 'wt-1',
+    sessionId: 'sess-new',
+  })
+  expect((await t.req('GET', '/api/v1/teams')).body.members[0]!.session?.sessionId).toBe('sess-new')
+  ws.close()
+})
+
+test('a (re)connecting screen gets the current teams snapshot', async () => {
+  const t = await rig()
+  await t.req('POST', '/api/v1/teams', { name: 'Release', color: 'purple' })
+  const ws = new WebSocket(`${t.server.url.replace('http', 'ws')}/api/v1/ws?token=${TOKEN}`, {
+    headers: { origin: t.server.url },
+  })
+  const got: ServerMessage[] = []
+  ws.on('message', (x) => got.push(JSON.parse(String(x)) as ServerMessage))
+  await new Promise((r) => ws.once('open', r))
+  for (let i = 0; i < 50 && !got.some((x) => x.type === 'teams.changed'); i++)
+    await new Promise((r) => setTimeout(r, 10))
+  const snap = got.find((x) => x.type === 'teams.changed')
+  expect(snap && 'teams' in snap && snap.teams.map((x) => x.name)).toEqual(['Release'])
+  ws.close()
+})

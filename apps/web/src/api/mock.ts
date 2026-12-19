@@ -10,7 +10,16 @@ import type {
 } from '@krill/protocol'
 import type { KrillClient } from './client.js'
 import { createMockGit } from './mock-git.js'
-import { DEFAULT_SETTINGS, mergeSettings, type HostUsage, type KrillSettings } from '@krill/protocol'
+import {
+  DEFAULT_PERSONALITY,
+  DEFAULT_SETTINGS,
+  mergeSettings,
+  type HostUsage,
+  type KrillSettings,
+  type Member,
+  type Team,
+  type TeamsSnapshot,
+} from '@krill/protocol'
 
 /** 시안 4.9절 값. 리셋 시각은 지금 기준으로 만든다. */
 function mockUsage(hostId: string): HostUsage {
@@ -118,6 +127,61 @@ const sessions: AgentSummary[] = [
     updatedAt: 1,
   },
 ]
+/** 시안 2.3절 팀·팀원. 서하·도윤은 위 세션에 묶는다. */
+function mockTeams(): TeamsSnapshot {
+  const p = DEFAULT_PERSONALITY
+  const m = (
+    id: string,
+    name: string,
+    color: string,
+    role: string,
+    engine: Member['engine'],
+    extra: Partial<Member> = {},
+  ): Member => ({
+    id,
+    name,
+    color,
+    role,
+    engine,
+    personality: p,
+    instructions: `You are ${name}.`,
+    createdAt: Number(id.slice(1)),
+    ...extra,
+  })
+  const members = [
+    m('m1', '서하', '#D0694A', 'Release manager', 'claude', {
+      session: { hostId: 'mac', worktreeId: 'k-1', sessionId: 'a1' },
+    }),
+    m('m2', '태오', '#4B76D1', 'Build engineer', 'claude'),
+    m('m3', '하린', '#348F63', 'QA', 'gemini'),
+    m('m4', '민재', '#8455C9', 'Backend developer', 'claude'),
+    m('m5', '도윤', '#5B6675', 'Windows engineer', 'codex', {
+      session: { hostId: 'mini', worktreeId: 's-main', sessionId: 'a2' },
+    }),
+    m('m6', '지안', '#B8507A', 'Docs reviewer', 'claude'),
+  ]
+  const t = (id: string, name: string, color: Team['color'], memberIds: string[], leadId: string): Team => ({
+    id,
+    name,
+    color,
+    owns: '',
+    memberIds,
+    leadId,
+    defaultSpace: { hostId: 'mac', worktreeId: 'k-main' },
+    pickUp: 'label',
+    workflow: 'review',
+    createdAt: Number(id.slice(1)),
+  })
+  return {
+    teams: [
+      t('t1', 'Release', 'purple', ['m1', 'm2', 'm3'], 'm1'),
+      t('t2', 'Platform', 'blue', ['m4', 'm5'], 'm4'),
+      t('t3', 'Docs', 'green', ['m6'], 'm6'),
+    ],
+    members,
+  }
+}
+
 const conversation: AgentItem[] = [
   {
     id: 'u1',
@@ -145,6 +209,7 @@ export function createMockClient(device = false): KrillClient {
   const listeners = new Set<(m: ServerMessage) => void>()
   let n = 10
   let settings: KrillSettings = DEFAULT_SETTINGS
+  let teams = mockTeams()
   let remote: RemoteStatus = {
     enabled: true,
     url: 'https://krill-mac.example.ts.net:47843',
@@ -161,6 +226,82 @@ export function createMockClient(device = false): KrillClient {
       patch: async (p) => (settings = mergeSettings(settings, p)),
     },
     usage: async (hostId) => mockUsage(hostId),
+    teams: {
+      list: async () => teams,
+      createTeam: async (input) => {
+        const id = `t${Date.now()}`
+        teams = {
+          ...teams,
+          teams: [
+            ...teams.teams,
+            {
+              id,
+              owns: '',
+              memberIds: [],
+              leadId: null,
+              defaultSpace: null,
+              pickUp: 'label',
+              workflow: 'review',
+              createdAt: Date.now(),
+              ...input,
+            },
+          ],
+        }
+        return teams
+      },
+      patchTeam: async (id, p) =>
+        (teams = { ...teams, teams: teams.teams.map((t) => (t.id === id ? { ...t, ...p } : t)) }),
+      deleteTeam: async (id) => (teams = { ...teams, teams: teams.teams.filter((t) => t.id !== id) }),
+      createMember: async (input) => {
+        const { teamIds, model, ...rest } = input
+        const id = `m${Date.now()}`
+        teams = {
+          teams: teams.teams.map((t) => (teamIds?.includes(t.id) ? { ...t, memberIds: [...t.memberIds, id] } : t)),
+          members: [
+            ...teams.members,
+            {
+              id,
+              color: '#D0694A',
+              role: '',
+              personality: DEFAULT_PERSONALITY,
+              instructions: '',
+              createdAt: Date.now(),
+              ...rest,
+              ...(model ? { model } : {}),
+            },
+          ],
+        }
+        return teams
+      },
+      patchMember: async (id, p) => {
+        const { teamIds, personality, model, ...rest } = p
+        teams = {
+          teams: teamIds
+            ? teams.teams.map((t) => ({
+                ...t,
+                memberIds: teamIds.includes(t.id)
+                  ? [...new Set([...t.memberIds, id])]
+                  : t.memberIds.filter((x) => x !== id),
+              }))
+            : teams.teams,
+          members: teams.members.map((m) =>
+            m.id === id
+              ? { ...m, ...rest, ...(model ? { model } : {}), personality: { ...m.personality, ...personality } }
+              : m,
+          ),
+        }
+        return teams
+      },
+      deleteMember: async (id) =>
+        (teams = {
+          teams: teams.teams.map((t) => ({
+            ...t,
+            memberIds: t.memberIds.filter((x) => x !== id),
+            leadId: t.leadId === id ? null : t.leadId,
+          })),
+          members: teams.members.filter((m) => m.id !== id),
+        }),
+    },
     listHosts: async () => hosts,
     tree: async (id) => trees[id] ?? [],
     addHost: async (name) => ({ id: `x${++n}`, name, isLocal: false, state: 'connecting' }),

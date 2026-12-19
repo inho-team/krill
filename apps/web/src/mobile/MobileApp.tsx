@@ -10,6 +10,7 @@ import { ChangesScreen } from './ChangesScreen.js'
 import { SessionScreen } from './SessionScreen.js'
 import { SettingsScreen } from './SettingsScreen.js'
 import { SpacesScreen } from './SpacesScreen.js'
+import { TeamsScreen } from './TeamsScreen.js'
 
 export type MobileAppProps = {
   store: KrillStore
@@ -27,7 +28,15 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
   const hosts = useKrill(store, (s) => s.hosts)
   const agents = useKrill(store, (s) => s.agents)
   const available = useKrill(store, (s) => s.agentsAvailable)
-  const [screen, setScreen] = useState<'spaces' | 'session' | 'changes'>('spaces')
+  const [screen, setScreen] = useState<'teams' | 'spaces' | 'session' | 'changes'>('teams')
+  /** 세션·변경 화면에서 뒤로 가면 돌아갈 탭 화면. */
+  const [home, setHome] = useState<'teams' | 'spaces'>('teams')
+  const goHome = () => setScreen(home)
+  const goTab = (tab: 'teams' | 'tickets' | 'spaces') => {
+    if (tab === 'tickets') return
+    setHome(tab)
+    setScreen(tab)
+  }
   const selected = useKrill(store, (s) => s.selectedWorktree)
   const git = useGit(store.client, screen === 'spaces' ? selected : undefined, { onError: store.notify })
   const [sheetFor, setSheetFor] = useState<WorktreeRef | undefined>()
@@ -71,9 +80,16 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
       }}
     >
       {inSession ? (
-        <SessionScreen store={store} onBack={() => setScreen('spaces')} onNewTab={openSheet} renderTab={renderTab} />
+        <SessionScreen store={store} onBack={goHome} onNewTab={openSheet} renderTab={renderTab} />
       ) : screen === 'changes' ? (
-        <ChangesScreen store={store} onBack={() => setScreen('spaces')} onOpened={() => setScreen('session')} />
+        <ChangesScreen store={store} onBack={goHome} onOpened={() => setScreen('session')} />
+      ) : screen === 'teams' || (screen === 'session' && home === 'teams') ? (
+        <TeamsScreen
+          store={store}
+          onOpen={() => setScreen('session')}
+          onSettings={() => setSettings(true)}
+          onTab={goTab}
+        />
       ) : (
         <SpacesScreen
           store={store}
@@ -82,6 +98,7 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
           onSettings={() => setSettings(true)}
           gitChanges={git.status?.changes.length ?? 0}
           onGit={() => setScreen('changes')}
+          onTab={goTab}
         />
       )}
       {sheetFor && (
@@ -111,7 +128,8 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
           {...(who?.kind === 'device' ? { note: t('mobile.phoneSizeNote') } : {})}
         />
       )}
-      <Notices notices={notices} onDismiss={store.dismissNotice} />
+      {/* 하단 탭(16+66)·단축키 줄을 가리지 않게 그 위에 띄운다. */}
+      <Notices notices={notices} onDismiss={store.dismissNotice} bottom={96} />
     </div>
   )
 }

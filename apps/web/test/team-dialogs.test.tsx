@@ -1,0 +1,142 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import { DEFAULT_PERSONALITY, type Member, type Team } from '@krill/protocol'
+import { expect, test, vi } from 'vitest'
+import { I18nProvider } from '../src/i18n/index.js'
+import { autoWrite } from '../src/team/autowrite.js'
+import { MemberDialog } from '../src/team/MemberDialog.js'
+import { TeamDialog } from '../src/team/TeamDialog.js'
+
+const team = (id: string, name: string, over: Partial<Team> = {}): Team => ({
+  id,
+  name,
+  color: 'purple',
+  owns: '',
+  memberIds: [],
+  leadId: null,
+  defaultSpace: null,
+  pickUp: 'label',
+  workflow: 'review',
+  createdAt: 1,
+  ...over,
+})
+const seoha: Member = {
+  id: 'm1',
+  name: '서하',
+  color: '#D0694A',
+  role: 'Release manager',
+  engine: 'claude',
+  personality: DEFAULT_PERSONALITY,
+  instructions: 'You are 서하.',
+  createdAt: 1,
+}
+
+test('autoWrite follows the mockup template and role duty', () => {
+  expect(autoWrite({ name: '서하', role: 'Release manager', team: 'Release' })).toBe(
+    [
+      'You are 서하, the Release manager on Release.',
+      '- Write release notes in docs/release and keep tags and changelogs aligned with main.',
+      '- Check carefully and keep reports short.',
+      '- If you get stuck or go out of scope, stop and ask first.',
+      '- When done, write the result and what is left on the ticket.',
+    ].join('\n'),
+  )
+  expect(autoWrite({ name: 'X', role: 'Designer', team: '' })).toContain(
+    '- Stay within the ticket scope and record results on the ticket when done.',
+  )
+})
+
+function member(props: Partial<Parameters<typeof MemberDialog>[0]> = {}) {
+  const onSave = vi.fn(async () => undefined)
+  const onDelete = vi.fn(async () => undefined)
+  const onClose = vi.fn()
+  render(
+    <I18nProvider lang="en">
+      <MemberDialog
+        teams={[team('t1', 'Release'), team('t2', 'Docs')]}
+        memberTeams={[]}
+        onSave={onSave}
+        onDelete={onDelete}
+        onClose={onClose}
+        onConnectEngine={() => undefined}
+        {...props}
+      />
+    </I18nProvider>,
+  )
+  return { onSave, onDelete, onClose }
+}
+
+test('new member: save is disabled until named, then sends all fields', async () => {
+  const { onSave } = member()
+  expect(screen.getByRole('dialog', { name: 'New member' })).toBeTruthy()
+  const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
+  expect(save.disabled).toBe(true)
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: '하린' } })
+  fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'QA' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Release' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Casual' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Small commits' }))
+  fireEvent.click(screen.getByRole('button', { name: /Claude Code/ }))
+  fireEvent.click(screen.getByRole('option', { name: /Gemini CLI/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Auto-write' }))
+  expect((screen.getByLabelText('Instructions') as HTMLTextAreaElement).value).toContain(
+    'You are 하린, the QA on Release.',
+  )
+  expect(screen.getByRole('button', { name: 'Rewrite' })).toBeTruthy()
+  fireEvent.click(save)
+  await Promise.resolve()
+  expect(onSave).toHaveBeenCalledWith(
+    expect.objectContaining({
+      name: '하린',
+      role: 'QA',
+      engine: 'gemini',
+      teamIds: ['t1'],
+      personality: expect.objectContaining({ tone: 'casual', traits: ['Thorough', 'Test first', 'Small commits'] }),
+    }),
+  )
+})
+
+test('existing member: title, delete needs a second click, edit workflow is disabled', async () => {
+  const { onDelete } = member({ member: seoha, memberTeams: ['t1'] })
+  expect(screen.getByRole('dialog', { name: '서하 · Member settings' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Release' }).getAttribute('aria-pressed')).toBe('true')
+  expect((screen.getByRole('button', { name: 'Edit workflow' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Delete member' }))
+  expect(onDelete).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Delete 서하?' }))
+  expect(onDelete).toHaveBeenCalled()
+})
+
+test('new team: name, colour, members with a lead, space and workflow', async () => {
+  const onSave = vi.fn(async () => undefined)
+  render(
+    <I18nProvider lang="en">
+      <TeamDialog
+        members={[seoha, { ...seoha, id: 'm2', name: '도윤' }]}
+        spaces={[{ hostId: 'h', worktreeId: 'w', label: 'krill · main' }]}
+        onSave={onSave}
+        onClose={() => undefined}
+      />
+    </I18nProvider>,
+  )
+  fireEvent.change(screen.getByLabelText('Team name'), { target: { value: 'QA' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Team colour blue' }))
+  fireEvent.change(screen.getByLabelText('What the team owns'), { target: { value: 'Hands-on checks' } })
+  fireEvent.click(screen.getByRole('button', { name: '서하' }))
+  fireEvent.click(screen.getByRole('button', { name: '도윤' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Make 도윤 team lead' }))
+  fireEvent.change(screen.getByLabelText('Default space'), { target: { value: 'h\u0000w' } })
+  fireEvent.click(screen.getByRole('button', { name: /Release pipeline/ }))
+  expect((screen.getByRole('button', { name: 'Create and edit workflow' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Create team' }))
+  await Promise.resolve()
+  expect(onSave).toHaveBeenCalledWith({
+    name: 'QA',
+    color: 'blue',
+    owns: 'Hands-on checks',
+    memberIds: ['m1', 'm2'],
+    leadId: 'm2',
+    defaultSpace: { hostId: 'h', worktreeId: 'w' },
+    pickUp: 'label',
+    workflow: 'release',
+  })
+})

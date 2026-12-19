@@ -23,10 +23,14 @@ type Props = {
   /** 고른 워크트리의 변경 수(Git 버튼 배지). */
   gitChanges?: number
   onGit?(): void
+  /** 하단 탭 이동. */
+  onTab?(tab: MobileTab): void
 }
 
+export type MobileTab = 'teams' | 'tickets' | 'spaces'
+
 /** 모바일 Spaces 탭 화면(5.0.1·5.6절): 도움 필요·진행 중 묶음 → 기기 → 저장소 카드 → 워크트리 → 세션. */
-export function SpacesScreen({ store, onOpen, onNewTab, onSettings, gitChanges = 0, onGit }: Props) {
+export function SpacesScreen({ store, onOpen, onNewTab, onSettings, gitChanges = 0, onGit, onTab }: Props) {
   const { t } = useI18n()
   const hosts = useKrill(store, (s) => s.hosts)
   const trees = useKrill(store, (s) => s.trees)
@@ -204,7 +208,10 @@ export function SpacesScreen({ store, onOpen, onNewTab, onSettings, gitChanges =
           </section>
         ))}
       </div>
-      <BottomTabs onLater={() => store.notify(new Error(t('next.title')))} />
+      <BottomTabs
+        active="spaces"
+        onTab={(tab) => (tab === 'tickets' || !onTab ? store.notify(new Error(t('next.title'))) : onTab(tab))}
+      />
     </div>
   )
 }
@@ -216,13 +223,13 @@ const card = {
   overflow: 'hidden',
 } as const
 
-/** 떠 있는 알약형 하단 탭(5.0.1절). Teams·Tickets는 다음 묶음. */
-function BottomTabs({ onLater }: { onLater(): void }) {
+/** 떠 있는 알약형 하단 탭(5.0.1절). Tickets는 다음 묶음. */
+export function BottomTabs({ active: current, onTab }: { active: MobileTab; onTab(tab: MobileTab): void }) {
   const { t } = useI18n()
   const items = [
-    { id: 'teams', label: t('mobile.teams'), icon: <AgentIcon size={22} stroke={1.8} /> },
-    { id: 'tickets', label: t('mobile.tickets'), icon: <TicketsIcon size={22} stroke={1.8} /> },
-    { id: 'spaces', label: t('mobile.spaces'), icon: <WorktreeIcon size={22} stroke={1.8} /> },
+    { id: 'teams' as const, label: t('mobile.teams'), icon: <AgentIcon size={22} stroke={1.8} /> },
+    { id: 'tickets' as const, label: t('mobile.tickets'), icon: <TicketsIcon size={22} stroke={1.8} /> },
+    { id: 'spaces' as const, label: t('mobile.spaces'), icon: <WorktreeIcon size={22} stroke={1.8} /> },
   ]
   return (
     <nav
@@ -243,12 +250,12 @@ function BottomTabs({ onLater }: { onLater(): void }) {
       }}
     >
       {items.map((it) => {
-        const active = it.id === 'spaces'
+        const active = it.id === current
         return (
           <button
             key={it.id}
             aria-current={active ? 'page' : undefined}
-            onClick={active ? undefined : onLater}
+            onClick={active ? undefined : () => onTab(it.id)}
             style={{
               flex: 1,
               height: 52,

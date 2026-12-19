@@ -11,9 +11,10 @@ import type {
   RemoteStatus,
   ServerMessage,
   SettingsPatch,
+  TeamsSnapshot,
   TreeRepo,
 } from '@krill/protocol'
-import { DEFAULT_SETTINGS, mergeSettings } from '@krill/protocol'
+import { DEFAULT_PERSONALITY, DEFAULT_SETTINGS, mergeSettings } from '@krill/protocol'
 import type { KrillClient } from '../src/api/client.js'
 
 /** 시험용 가짜 서버 연결. */
@@ -41,6 +42,10 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     settingsFail?: Error
     usage: Record<string, HostUsage | Error>
   } = { settings: DEFAULT_SETTINGS, usage: {} }
+  const teamCalls: string[] = []
+  const teams: TeamsSnapshot = { teams: [], members: [] }
+  let nextId = 0
+  const snap = (): TeamsSnapshot => ({ teams: [...teams.teams], members: [...teams.members] })
   const client: KrillClient = {
     listHosts: async () => state.hosts,
     tree: async (hostId) => {
@@ -125,6 +130,66 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         return ext.settings
       },
     },
+    teams: {
+      list: async () => snap(),
+      createTeam: async (input) => {
+        teamCalls.push(`createTeam:${JSON.stringify(input)}`)
+        teams.teams.push({
+          id: `t${++nextId}`,
+          owns: '',
+          memberIds: [],
+          leadId: null,
+          defaultSpace: null,
+          pickUp: 'label',
+          workflow: 'review',
+          createdAt: nextId,
+          ...input,
+        })
+        return snap()
+      },
+      patchTeam: async (id, p) => {
+        teamCalls.push(`patchTeam:${id}:${JSON.stringify(p)}`)
+        teams.teams = teams.teams.map((t) => (t.id === id ? { ...t, ...p } : t))
+        return snap()
+      },
+      deleteTeam: async (id) => {
+        teamCalls.push(`deleteTeam:${id}`)
+        teams.teams = teams.teams.filter((t) => t.id !== id)
+        return snap()
+      },
+      createMember: async (input) => {
+        teamCalls.push(`createMember:${JSON.stringify(input)}`)
+        const { teamIds, model, ...rest } = input
+        const id = `m${++nextId}`
+        teams.members.push({
+          id,
+          color: '#D0694A',
+          role: '',
+          personality: DEFAULT_PERSONALITY,
+          instructions: '',
+          createdAt: nextId,
+          ...rest,
+          ...(model ? { model } : {}),
+        })
+        for (const t of teams.teams) if (teamIds?.includes(t.id)) t.memberIds = [...t.memberIds, id]
+        return snap()
+      },
+      patchMember: async (id, p) => {
+        teamCalls.push(`patchMember:${id}:${JSON.stringify(p)}`)
+        const { teamIds: _t, personality, model, ...rest } = p
+        teams.members = teams.members.map((m) =>
+          m.id === id
+            ? { ...m, ...rest, ...(model ? { model } : {}), personality: { ...m.personality, ...personality } }
+            : m,
+        )
+        return snap()
+      },
+      deleteMember: async (id) => {
+        teamCalls.push(`deleteMember:${id}`)
+        teams.members = teams.members.filter((m) => m.id !== id)
+        return snap()
+      },
+    },
     usage: async (hostId, refresh) => {
       usageCalls.push(`${hostId}:${refresh ? 1 : 0}`)
       const u = ext.usage[hostId]
@@ -134,6 +199,8 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   }
   return {
     client,
+    teams,
+    teamCalls,
     settingsCalls,
     usageCalls,
     get settings() {

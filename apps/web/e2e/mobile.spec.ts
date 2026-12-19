@@ -49,10 +49,12 @@ test('phone pairs with code', async () => {
   await phone.goto(`${E2E_EXT_URL}/pair?code=${code}`)
   await phone.getByLabel('Name of this phone').fill('E2E phone')
   await phone.getByRole('button', { name: 'Add this phone' }).click()
-  await expect(phone.getByRole('heading', { name: 'Spaces' })).toBeVisible({ timeout: 20_000 })
+  await expect(phone.getByRole('heading', { name: 'Teams' })).toBeVisible({ timeout: 20_000 })
   // 쿠키로 다시 열어도 등록 화면이 아니다.
   await phone.goto(`${E2E_EXT_URL}/?lang=en`)
-  await expect(phone.getByRole('heading', { name: 'Spaces' })).toBeVisible({ timeout: 20_000 })
+  await expect(phone.getByRole('heading', { name: 'Teams' })).toBeVisible({ timeout: 20_000 })
+  await phone.getByRole('button', { name: 'Spaces' }).click()
+  await expect(phone.getByRole('heading', { name: 'Spaces' })).toBeVisible()
 })
 
 test('phone opens scratch terminal at phone size', async () => {
@@ -80,6 +82,7 @@ test('desktop restore button restores', async () => {
 test('leaving restores after delay', async () => {
   // 폰이 다시 붙으면 폰 크기가 된다.
   await phone.reload()
+  await phone.getByRole('button', { name: 'Spaces' }).click()
   const row = phone.locator(`[data-terminal-id="${terminalId}"]`)
   await expect(row).toBeVisible({ timeout: 20_000 })
   await row.click()
@@ -94,6 +97,7 @@ test('phone agent tab answers', async () => {
   test.skip(process.env.KRILL_E2E_AGENT !== '1', 'KRILL_E2E_AGENT=1이 없으면 건너뛴다')
   test.setTimeout(300_000)
   await phone.goto(`${E2E_EXT_URL}/?lang=en`)
+  await phone.getByRole('button', { name: 'Spaces' }).click()
   const wt = phone.locator('[data-kind="worktree"]', { hasText: 'krill-conf-' }).first()
   await expect(wt).toBeVisible({ timeout: 20_000 })
   await wt.getByRole('button', { name: 'New tab' }).click()

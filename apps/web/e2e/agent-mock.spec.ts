@@ -4,7 +4,8 @@ import { expect, test } from '@playwright/test'
 test('에이전트 탭이 시안 수치와 같다', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
   await page.getByRole('tab', { name: /^Agents/ }).click()
-  await page.getByText('Summarize the 0.3.1 release notes').first().click()
+  // 견본 세션 a1은 팀원 서하에 묶여 있다.
+  await page.locator('[data-member="m1"] button').first().click()
   await expect(page.locator('[data-item="tool"]')).toBeVisible()
   // 컴포저 상자: x 324–1035, y 740–848(시안 캡처 실측, ±4).
   const c = (await page.locator('[data-composer]').boundingBox())!
