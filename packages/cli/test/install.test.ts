@@ -195,13 +195,17 @@ test.runIf(WINDOWS)(
     const env = { ...process.env, LOCALAPPDATA: d.env.LOCALAPPDATA }
     const cmd = execFileSync('cmd.exe', ['/d', '/c', join(d.paths.bin, 'krill.cmd'), 'one', 'two'], { env })
     expect(JSON.parse(cmd.toString())).toMatchObject({ args: ['one', 'two'], node: '1' })
-    const script = `$OutputEncoding = [Text.Encoding]::ASCII
+    // 글자로 받지 않으면 PowerShell이 자기 진행 표시를 XML로 표준 오류에 섞는다(-OutputFormat Text).
+    const script = `$ProgressPreference = 'SilentlyContinue'
+$OutputEncoding = [Text.Encoding]::ASCII
 '한글' | & '${join(d.paths.bin, 'krill.ps1')}' 'q"q' '' 'a b' '-' 'fail'
 "$LASTEXITCODE $($env:ELECTRON_RUN_AS_NODE) $($OutputEncoding.WebName)"`
     const ps = spawnSync(
       'powershell.exe',
       [
         '-NoProfile',
+        '-OutputFormat',
+        'Text',
         '-ExecutionPolicy',
         'Bypass',
         '-EncodedCommand',
