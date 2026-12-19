@@ -225,7 +225,7 @@ export async function update(argv: string[], io: Io): Promise<0 | 1>
   - Tailscale이 없으면 이유를 보인다. 폰에서는 이 줄이 없다
   - 스킬 시험: 세 스킬 본문에 거부와 연결 실패 때 할 일이 있고, 우회를 금한다
 - [ ] **Step 2:** `pnpm --filter @krill/web --filter @krill/cli test`. Expected: 새 시험만 FAIL
-- [ ] **Step 3:** 구현한다. 스킬에는 Windows에서 긴 글은 `--body-file`을 쓰라고 적는다
+- [ ] **Step 3:** 구현한다
 - [ ] **Step 4:** 같은 명령. Expected: PASS
 - [ ] **Step 5:** 커밋 `web(settings): 다른 기기에 krill 명령 설치`
 
