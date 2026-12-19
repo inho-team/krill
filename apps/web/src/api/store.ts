@@ -1,4 +1,19 @@
-import type { AgentItem, AgentModel, AgentSummary, HostSummary, ServerMessage, TreeRepo } from '@krill/protocol'
+import {
+  memberSession,
+  type AgentItem,
+  type AgentModel,
+  type AgentSummary,
+  type HostSummary,
+  type Member,
+  type MemberInput,
+  type MemberPatch,
+  type ServerMessage,
+  type Team,
+  type TeamInput,
+  type TeamPatch,
+  type TeamsSnapshot,
+  type TreeRepo,
+} from '@krill/protocol'
 import { useSyncExternalStore } from 'react'
 import { ApiFailure, type KrillClient } from './client.js'
 
@@ -15,6 +30,8 @@ export type AgentTab = {
   title: string
   model?: string
   effort?: string
+  /** 팀원 탭이면 그 팀원(첫 보내기에 실어 서버가 지시문을 붙이고 세션을 묶는다). */
+  memberId?: string
   /** 세션을 만드는 중인 첫 메시지(만들어질 때까지 다시 보내지 못하고, 화면에 말풍선으로 보인다). */
   pendingText?: string
 }
@@ -55,6 +72,9 @@ export type KrillState = {
   agentsAvailable: Record<string, string[]>
   /** 폰 크기로 맞춘 터미널(paneKey → 상태). 데스크톱 크기로 돌아오면 지운다. */
   fits: Record<string, PaneFit>
+  /** 팀·팀원(krill 고유 상태, teams.changed). */
+  teams: Team[]
+  members: Member[]
 }
 
 let seq = 0
@@ -65,7 +85,17 @@ const newId = (p: string) => `${p}-${++seq}`
 const REATTACH_DELAYS = [1000, 2000, 5000, 10000, 30000]
 
 export function createKrillStore(client: KrillClient) {
-  let state: KrillState = { hosts: [], trees: {}, tabs: [], notices: [], agents: {}, agentsAvailable: {}, fits: {} }
+  let state: KrillState = {
+    hosts: [],
+    trees: {},
+    tabs: [],
+    notices: [],
+    agents: {},
+    agentsAvailable: {},
+    fits: {},
+    teams: [],
+    members: [],
+  }
   const listeners = new Set<() => void>()
   const set = (patch: Partial<KrillState>) => {
     state = { ...state, ...patch }
@@ -75,6 +105,17 @@ export function createKrillStore(client: KrillClient) {
   const pendingOpens = new Map<string, (terminalId: string) => void>()
   // 서버가 밀어 준 기기 목록이 처음 읽은 목록보다 새것이다.
   let hostsPushed = false
+  let teamsPushed = false
+  /** 팀·팀원 바꾸기: 돌아온 스냅샷을 바로 건다. 실패는 알리고 다시 던진다(대화상자가 닫히지 않게). */
+  const teamsCall = async (p: Promise<TeamsSnapshot>): Promise<void> => {
+    try {
+      const snap = await p
+      set({ teams: snap.teams, members: snap.members })
+    } catch (e) {
+      notify(e)
+      throw e
+    }
+  }
   // 화면에 붙어 있는 터미널 칸. 탭을 닫으면 여기서 detach를 보낸다.
   const sessions = new Map<string, PaneSession>()
   const agentSessions = new Map<string, AgentSession>()
@@ -112,6 +153,10 @@ export function createKrillStore(client: KrillClient) {
 
   const onMessage = (m: ServerMessage) => {
     switch (m.type) {
+      case 'teams.changed':
+        teamsPushed = true
+        set({ teams: m.teams, members: m.members })
+        return
       case 'hosts.changed': {
         hostsPushed = true
         const before = new Map(state.hosts.map((h) => [h.id, h.state]))
@@ -205,6 +250,12 @@ export function createKrillStore(client: KrillClient) {
           if (hostsPushed) return
           set({ hosts })
           for (const h of hosts) if (h.state === 'connected') void refreshTree(h.id)
+        })
+        .catch(notify)
+      void client.teams
+        .list()
+        .then((snap) => {
+          if (!teamsPushed) set({ teams: snap.teams, members: snap.members })
         })
         .catch(notify)
       return off
@@ -392,6 +443,45 @@ export function createKrillStore(client: KrillClient) {
     /** 고른 워크트리에 새 에이전트 탭을 연다. 세션은 첫 보내기 때 만든다. */
     startAgent: (ref: WorktreeRef, agent: string) =>
       openTab({ id: newId('tab'), kind: 'agent', hostId: ref.hostId, worktreeId: ref.worktreeId, agent, title: agent }),
+    /**
+     * 팀원을 연다: 묶인 세션이 살아 있으면 그 탭, 아니면 고른 워크트리(없으면 팀 기본 스페이스)에 팀원 탭을 연다.
+     * 세션은 첫 보내기 때 서버가 지시문을 붙여 만든다.
+     */
+    openMember: (memberId: string): 'opened' | 'no-worktree' => {
+      const m = state.members.find((x) => x.id === memberId)
+      if (!m) return 'opened'
+      const live = memberSession(m, state.agents)
+      if (live) {
+        api.attachAgent(live.hostId, live.sessionId)
+        return 'opened'
+      }
+      const draft = state.tabs.find((t) => t.kind === 'agent' && t.memberId === m.id && !t.sessionId)
+      if (draft) {
+        set({ activeTabId: draft.id })
+        return 'opened'
+      }
+      const space = state.teams.find((t) => t.memberIds.includes(m.id) && t.defaultSpace)?.defaultSpace ?? undefined
+      const ref = state.selectedWorktree ?? space
+      // 화면이 알맞은 언어로 알린다.
+      if (!ref) return 'no-worktree'
+      openTab({
+        id: newId('tab'),
+        kind: 'agent',
+        hostId: ref.hostId,
+        worktreeId: ref.worktreeId,
+        agent: m.engine,
+        title: m.name,
+        memberId: m.id,
+        ...(m.model ? { model: m.model } : {}),
+      })
+      return 'opened'
+    },
+    createTeam: (input: TeamInput) => teamsCall(client.teams.createTeam(input)),
+    patchTeam: (id: string, p: TeamPatch) => teamsCall(client.teams.patchTeam(id, p)),
+    deleteTeam: (id: string) => teamsCall(client.teams.deleteTeam(id)),
+    createMember: (input: MemberInput) => teamsCall(client.teams.createMember(input)),
+    patchMember: (id: string, p: MemberPatch) => teamsCall(client.teams.patchMember(id, p)),
+    deleteMember: (id: string) => teamsCall(client.teams.deleteMember(id)),
     /** 돌고 있는 세션을 탭으로 연다(이미 열려 있으면 그 탭으로 간다). */
     attachAgent: (hostId: string, sessionId: string) => {
       const open = state.tabs.find((t) => t.kind === 'agent' && t.hostId === hostId && t.sessionId === sessionId)
@@ -403,7 +493,12 @@ export function createKrillStore(client: KrillClient) {
         hostId,
         sessionId,
         agent: s?.agent ?? 'agent',
-        title: s?.title ?? s?.agent ?? 'agent',
+        // 팀원 세션이면 팀원 이름을 제목으로 쓴다.
+        title:
+          state.members.find((m) => m.session?.hostId === hostId && m.session.sessionId === sessionId)?.name ??
+          s?.title ??
+          s?.agent ??
+          'agent',
         ...(s?.worktreeId ? { worktreeId: s.worktreeId } : {}),
       })
     },
@@ -504,6 +599,7 @@ export function createKrillStore(client: KrillClient) {
         text,
         ...(tab.model ? { model: tab.model } : {}),
         ...(tab.effort ? { effort: tab.effort } : {}),
+        ...(tab.memberId ? { memberId: tab.memberId } : {}),
       })
       created
         .then((m) => {

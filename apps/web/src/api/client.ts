@@ -13,11 +13,16 @@ import type {
   HostSummary,
   HostUsage,
   KrillSettings,
+  MemberInput,
+  MemberPatch,
   PairCode,
   RemoteSettingsPatch,
   RemoteStatus,
   ServerMessage,
   SettingsPatch,
+  TeamInput,
+  TeamPatch,
+  TeamsSnapshot,
   TreeRepo,
   WhoAmI,
 } from '@krill/protocol'
@@ -63,6 +68,16 @@ export interface KrillClient {
   }
   /** 기기의 엔진 사용량. refresh면 orca가 공급자에 다시 묻는다. */
   usage(hostId: string, refresh: boolean): Promise<HostUsage>
+  /** 팀·팀원. 바꾸면 전체 스냅샷이 돌아온다. */
+  teams: {
+    list(): Promise<TeamsSnapshot>
+    createTeam(input: TeamInput): Promise<TeamsSnapshot>
+    patchTeam(id: string, patch: TeamPatch): Promise<TeamsSnapshot>
+    deleteTeam(id: string): Promise<TeamsSnapshot>
+    createMember(input: MemberInput): Promise<TeamsSnapshot>
+    patchMember(id: string, patch: MemberPatch): Promise<TeamsSnapshot>
+    deleteMember(id: string): Promise<TeamsSnapshot>
+  }
 }
 
 export class ApiFailure extends Error {
@@ -209,5 +224,16 @@ export function createHttpClient(base = location.origin, token = sessionToken())
       patch: (p) => call('/api/v1/settings', { method: 'PATCH', body: JSON.stringify(p) }),
     },
     usage: (h, refresh) => call(`${host(h)}/usage${refresh ? '?refresh=1' : ''}`),
+    teams: {
+      list: () => call('/api/v1/teams'),
+      createTeam: (input) => call('/api/v1/teams', { method: 'POST', body: JSON.stringify(input) }),
+      patchTeam: (id, p) =>
+        call(`/api/v1/teams/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(p) }),
+      deleteTeam: (id) => call(`/api/v1/teams/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+      createMember: (input) => call('/api/v1/members', { method: 'POST', body: JSON.stringify(input) }),
+      patchMember: (id, p) =>
+        call(`/api/v1/members/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(p) }),
+      deleteMember: (id) => call(`/api/v1/members/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    },
   }
 }
