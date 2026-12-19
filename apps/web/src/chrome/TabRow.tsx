@@ -2,13 +2,14 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { AgentStatus } from '@krill/protocol'
 import type { Tab } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
-import { AgentIcon, CloseIcon, DotsIcon, PlusIcon, SplitIcon, TerminalIcon } from '../theme/icons.js'
+import { AgentIcon, CloseIcon, DotsIcon, FileIcon, PlusIcon, SplitIcon, TerminalIcon } from '../theme/icons.js'
 
 export function tabTitle(tab: Tab): string {
+  if (tab.kind === 'file') return `${tab.path.split('/').at(-1) ?? tab.path}${tab.diff ? ' (diff)' : ''}`
   return tab.kind === 'agent' ? tab.title : (tab.panes[0]?.title ?? '')
 }
 
-const tabHost = (tab: Tab) => (tab.kind === 'agent' ? tab.hostId : (tab.panes[0]?.hostId ?? ''))
+const tabHost = (tab: Tab) => (tab.kind === 'terminal' ? (tab.panes[0]?.hostId ?? '') : tab.hostId)
 
 /** 에이전트 탭 점 색: 도움 필요는 빨강, 일하는 중은 강조색, 나머지는 점 없음. */
 export function dotColor(status: AgentStatus | undefined): string | undefined {
@@ -18,7 +19,13 @@ export function dotColor(status: AgentStatus | undefined): string | undefined {
 }
 
 export const TabIcon = ({ tab, size }: { tab: Tab; size: number }) =>
-  tab.kind === 'agent' ? <AgentIcon size={size} /> : <TerminalIcon size={size} />
+  tab.kind === 'agent' ? (
+    <AgentIcon size={size} />
+  ) : tab.kind === 'file' ? (
+    <FileIcon size={size} />
+  ) : (
+    <TerminalIcon size={size} />
+  )
 
 type Props = {
   tabs: Tab[]

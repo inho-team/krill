@@ -118,7 +118,9 @@ body {
   font: inherit;
   color: var(--text);
 }
-.mono {
+.mono,
+.kr .mono {
+  /* .kr button의 font: inherit보다 앞서야 mono 버튼이 고정폭이 된다. */
   font-family: 'JetBrains Mono', ui-monospace, monospace;
 }
 .row {

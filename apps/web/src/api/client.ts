@@ -1,5 +1,13 @@
 import type {
   ApiError,
+  FileContent,
+  FileEntry,
+  GitAction,
+  GitActionResult,
+  GitBranch,
+  GitDiff,
+  GitHistory,
+  GitStatus,
   ClientMessage,
   DeviceSummary,
   HostSummary,
@@ -31,6 +39,19 @@ export interface KrillClient {
     code(): Promise<PairCode>
     devices(): Promise<DeviceSummary[]>
     revoke(id: string): Promise<void>
+  }
+  /** 고른 워크트리의 git(Git 패널·모바일 Changes). */
+  git: {
+    status(hostId: string, worktreeId: string): Promise<GitStatus>
+    history(hostId: string, worktreeId: string, opts: { limit: number; all: boolean }): Promise<GitHistory>
+    branches(hostId: string, worktreeId: string): Promise<GitBranch[]>
+    diff(hostId: string, worktreeId: string, path: string, staged: boolean): Promise<GitDiff>
+    act(hostId: string, worktreeId: string, action: GitAction): Promise<GitActionResult>
+  }
+  /** 워크트리 파일 읽기(읽기 전용). */
+  files: {
+    list(hostId: string, worktreeId: string, path: string): Promise<FileEntry[]>
+    read(hostId: string, worktreeId: string, path: string): Promise<FileContent>
   }
 }
 
@@ -122,6 +143,9 @@ export function createHttpClient(base = location.origin, token = sessionToken())
     return body as T
   }
 
+  const q = (params: Record<string, string>) => new URLSearchParams(params).toString()
+  const host = (id: string) => `/api/v1/hosts/${encodeURIComponent(id)}`
+
   return {
     listHosts: () => call('/api/v1/hosts'),
     tree: (id) => call(`/api/v1/hosts/${encodeURIComponent(id)}/tree`),
@@ -153,6 +177,20 @@ export function createHttpClient(base = location.origin, token = sessionToken())
       revoke: async (id) => {
         await call(`/api/v1/devices/${encodeURIComponent(id)}`, { method: 'DELETE' })
       },
+    },
+    git: {
+      status: (h, worktree) => call(`${host(h)}/git/status?${q({ worktree })}`),
+      history: (h, worktree, o) =>
+        call(`${host(h)}/git/history?${q({ worktree, limit: String(o.limit), all: o.all ? '1' : '0' })}`),
+      branches: (h, worktree) => call(`${host(h)}/git/branches?${q({ worktree })}`),
+      diff: (h, worktree, path, staged) =>
+        call(`${host(h)}/git/diff?${q({ worktree, path, staged: staged ? '1' : '0' })}`),
+      act: (h, worktree, action) =>
+        call(`${host(h)}/git/action`, { method: 'POST', body: JSON.stringify({ worktree, action }) }),
+    },
+    files: {
+      list: (h, worktree, path) => call(`${host(h)}/files/list?${q({ worktree, path })}`),
+      read: (h, worktree, path) => call(`${host(h)}/files/read?${q({ worktree, path })}`),
     },
   }
 }

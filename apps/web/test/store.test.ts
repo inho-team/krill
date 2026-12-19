@@ -14,7 +14,9 @@ test('활성 탭을 닫으면 마지막 탭이 활성이 된다', () => {
   store.activate(first!.id)
   store.closeTab(first!.id)
   const s = store.get()
-  expect(s.tabs.map((t) => (t.kind === 'terminal' ? t.panes[0]!.title : t.title))).toEqual(['b', 'c'])
+  expect(
+    s.tabs.map((t) => (t.kind === 'terminal' ? t.panes[0]!.title : t.kind === 'agent' ? t.title : t.path)),
+  ).toEqual(['b', 'c'])
   expect(s.activeTabId).toBe(s.tabs.at(-1)!.id)
 })
 

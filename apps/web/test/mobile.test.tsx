@@ -6,6 +6,7 @@ import { PairScreen } from '../src/mobile/PairScreen.js'
 import { SessionScreen } from '../src/mobile/SessionScreen.js'
 import { ShortcutKeys, useKeyLatch } from '../src/mobile/ShortcutKeys.js'
 import { SpacesScreen } from '../src/mobile/SpacesScreen.js'
+import { ChangesScreen } from '../src/mobile/ChangesScreen.js'
 import { connectedHost, fakeClient, sampleTree, summary } from './fake-client.js'
 
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
@@ -115,4 +116,81 @@ test('pair screen claims code and enters app', async () => {
   await flush()
   expect(claim).toHaveBeenCalledWith('ABCD2345', 'iPhone')
   expect(onDone).toHaveBeenCalledWith({ kind: 'device', deviceName: 'iPhone' })
+})
+
+test('spaces header git button shows change count and opens changes', async () => {
+  const { store } = await setup()
+  const onGit = vi.fn()
+  render(
+    <I18nProvider lang="en">
+      <SpacesScreen
+        store={store}
+        onOpen={() => {}}
+        onNewTab={() => {}}
+        onSettings={() => {}}
+        gitChanges={2}
+        onGit={onGit}
+      />
+    </I18nProvider>,
+  )
+  const b = screen.getByRole('button', { name: 'Git · 2 changes' })
+  expect(b.textContent).toContain('2')
+  fireEvent.click(b)
+  expect(onGit).toHaveBeenCalled()
+})
+
+test('changes screen lists files with counts and commits', async () => {
+  const { fake, store } = await setup()
+  act(() => store.selectWorktree({ hostId: 'h1', worktreeId: 'wt-main' }))
+  const onBack = vi.fn()
+  render(
+    <I18nProvider lang="en">
+      <ChangesScreen store={store} onBack={onBack} />
+    </I18nProvider>,
+  )
+  await flush()
+  expect(screen.getByRole('heading', { name: 'Changes' })).toBeTruthy()
+  expect(screen.getByText('↑ Push 1')).toBeTruthy()
+  expect(screen.getByText('+42')).toBeTruthy()
+  expect(screen.queryByRole('checkbox')).toBeNull()
+  expect(document.querySelector('[data-commit="1111111"]')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Commit message'), { target: { value: 'docs: phone' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Commit' }))
+  await flush()
+  expect(fake.gitCalls.at(-1)!.action).toEqual({ op: 'commit', message: 'docs: phone' })
+  expect(fake.gitCalls.at(-1)!.worktreeId).toBe('wt-main')
+})
+
+test('changes screen without a worktree lets you pick one', async () => {
+  const { store } = await setup()
+  render(
+    <I18nProvider lang="en">
+      <ChangesScreen store={store} onBack={() => {}} />
+    </I18nProvider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: /feat\/desktop-tabs/ }))
+  await flush()
+  expect(store.get().selectedWorktree).toEqual({ hostId: 'h1', worktreeId: 'wt-tabs' })
+  expect(screen.getByText('↑ Push 1')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /MacBook \/ feat\/desktop-tabs ⌄/ }))
+  expect(screen.getByRole('button', { name: 'MacBook / main' })).toBeTruthy()
+})
+
+test('changes screen does not commit over an unresolved conflict', async () => {
+  const { fake, store } = await setup()
+  fake.git.status = {
+    ...fake.git.status,
+    operation: 'rebase',
+    changes: [{ path: 'a', status: 'M', area: 'unstaged', conflict: true }],
+  }
+  act(() => store.selectWorktree({ hostId: 'h1', worktreeId: 'wt-main' }))
+  render(
+    <I18nProvider lang="en">
+      <ChangesScreen store={store} onBack={() => {}} />
+    </I18nProvider>,
+  )
+  await flush()
+  fireEvent.change(screen.getByLabelText('Commit message'), { target: { value: 'x' } })
+  expect((screen.getByRole('button', { name: 'Commit' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.getByText(/Resolve conflicts in orca/)).toBeTruthy()
 })

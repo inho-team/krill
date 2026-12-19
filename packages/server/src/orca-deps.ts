@@ -38,6 +38,8 @@ export type OrcaDeps = {
   holdAgentSession: typeof orca.holdAgentSession
   agentProviderSession: typeof orca.agentProviderSession
   resizeForClient: typeof orca.resizeForClient
+  git: orca.OrcaGit
+  files: orca.OrcaFiles
 }
 
 export function realOrcaDeps(): OrcaDeps {
@@ -68,5 +70,7 @@ export function realOrcaDeps(): OrcaDeps {
     closeAgentSession: orca.closeAgentSession,
     holdAgentSession: orca.holdAgentSession,
     agentProviderSession: orca.agentProviderSession,
+    git: orca.orcaGit,
+    files: orca.orcaFiles,
   }
 }

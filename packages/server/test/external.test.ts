@@ -213,6 +213,25 @@ test('device cannot add or remove hosts', async () => {
   expect((await fetch(`${ext}/api/v1/hosts`, { headers: h })).status).toBe(200)
 })
 
+test('device can commit from the phone changes screen', async () => {
+  const t = await start()
+  const { port } = await t.enable()
+  const ext = `http://127.0.0.1:${port}`
+  const host = (await (
+    await t.local('/api/v1/hosts', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'mini', pairingCode: 'orca://pair?x' }),
+    })
+  ).json()) as { id: string }
+  const { cookie } = await pair(t, ext)
+  const r = await fetch(`${ext}/api/v1/hosts/${host.id}/git/action`, {
+    method: 'POST',
+    headers: { cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ worktree: 'wt-1', action: { op: 'commit', message: 'm' } }),
+  })
+  expect(r.status).toBe(200)
+})
+
 test('device session always attaches terminals at phone size', async () => {
   const t = await start()
   const { port } = await t.enable()

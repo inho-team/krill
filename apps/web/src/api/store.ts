@@ -18,7 +18,16 @@ export type AgentTab = {
   /** 세션을 만드는 중인 첫 메시지(만들어질 때까지 다시 보내지 못하고, 화면에 말풍선으로 보인다). */
   pendingText?: string
 }
-export type Tab = TerminalTab | AgentTab
+/** 파일 보기 탭(읽기 전용). diff가 있으면 그 파일의 변경을 보인다. */
+export type FileTab = {
+  id: string
+  kind: 'file'
+  hostId: string
+  worktreeId: string
+  path: string
+  diff?: { staged: boolean }
+}
+export type Tab = TerminalTab | AgentTab | FileTab
 /** 에이전트 칸이 보는 대화(항목은 순서대로, itemId마다 가장 큰 revision). */
 export type AgentView = { items: AgentItem[]; working: boolean; contextPercent?: number }
 export type AgentSink = { update(view: AgentView): void; ended(reason: string): void }
@@ -349,6 +358,19 @@ export function createKrillStore(client: KrillClient) {
       const tabs = state.tabs.filter((t) => t.id !== tabId)
       const activeTabId = state.activeTabId === tabId ? tabs.at(-1)?.id : state.activeTabId
       set({ tabs, ...(activeTabId ? { activeTabId } : { activeTabId: undefined }) })
+    },
+    /** 파일(또는 그 diff)을 가운데 탭으로 연다. 같은 파일·같은 보기 탭이 있으면 그 탭을 앞으로. */
+    openFile: (ref: WorktreeRef, path: string, diff?: { staged: boolean }) => {
+      const same = state.tabs.find(
+        (t) =>
+          t.kind === 'file' &&
+          t.hostId === ref.hostId &&
+          t.worktreeId === ref.worktreeId &&
+          t.path === path &&
+          t.diff?.staged === diff?.staged,
+      )
+      if (same) return set({ activeTabId: same.id })
+      openTab({ id: newId('file'), kind: 'file', ...ref, path, ...(diff ? { diff } : {}) })
     },
     closeTerminal: (pane: Pane) => {
       sessions.get(paneKey(pane))?.dispose()

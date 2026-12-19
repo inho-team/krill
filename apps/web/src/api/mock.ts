@@ -9,6 +9,7 @@ import type {
   TreeRepo,
 } from '@krill/protocol'
 import type { KrillClient } from './client.js'
+import { createMockGit } from './mock-git.js'
 
 // 화면 확인용 가짜 서버(?mock=1). 시안 비교 캡처에 쓰는 예시 데이터.
 const hosts: HostSummary[] = [
@@ -115,6 +116,7 @@ export function createMockClient(device = false): KrillClient {
   let devices: DeviceSummary[] = [{ id: 'd1', name: 'iPhone', createdAt: 1, lastSeenAt: 1 }]
   const emit = (m: ServerMessage) => setTimeout(() => listeners.forEach((l) => l(m)), 0)
   return {
+    ...createMockGit(),
     listHosts: async () => hosts,
     tree: async (id) => trees[id] ?? [],
     addHost: async (name) => ({ id: `x${++n}`, name, isLocal: false, state: 'connecting' }),

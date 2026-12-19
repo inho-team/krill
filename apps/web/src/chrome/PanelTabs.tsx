@@ -7,7 +7,7 @@ export function PanelTabs<T extends string>({
   onPick,
   right,
 }: {
-  tabs: { id: T; label: string; count?: number }[]
+  tabs: { id: T; label: string; count?: number | string; countColor?: string }[]
   active: T
   onPick(id: T): void
   right?: ReactNode
@@ -47,7 +47,11 @@ export function PanelTabs<T extends string>({
           >
             {tab.label}
             {tab.count !== undefined && (
-              <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--muted)' }}>{tab.count}</span>
+              <span
+                style={{ fontSize: 11, fontWeight: 500, color: tab.countColor ?? 'var(--muted)', whiteSpace: 'nowrap' }}
+              >
+                {tab.count}
+              </span>
             )}
           </button>
         )

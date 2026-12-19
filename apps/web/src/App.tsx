@@ -11,6 +11,9 @@ import { RemoteDialog } from './chrome/RemoteDialog.js'
 import { SpacesTree } from './chrome/SpacesTree.js'
 import { StatusBar } from './chrome/StatusBar.js'
 import { TabRow } from './chrome/TabRow.js'
+import { FilesPanel } from './git/FilesPanel.js'
+import { GitPanel } from './git/GitPanel.js'
+import { useGit } from './git/useGit.js'
 import { useI18n } from './i18n/index.js'
 import { NewTabMenu } from './terminal/NewTabMenu.js'
 
@@ -36,6 +39,12 @@ export function App({ store, version, renderTab, who }: AppProps) {
   const agentsAvailable = useKrill(store, (s) => s.agentsAvailable)
   const [leftTab, setLeftTab] = useState<'agents' | 'spaces'>('spaces')
   const [rightTab, setRightTab] = useState<'tickets' | 'files' | 'git'>('tickets')
+  const git = useGit(store.client, selected, { full: true, onError: store.notify })
+  const gitBadge = git.status
+    ? [git.status.changes.length || undefined, git.status.ahead ? `↑${git.status.ahead}` : undefined]
+        .filter(Boolean)
+        .join(' · ') || undefined
+    : undefined
   const [adding, setAdding] = useState(false)
   const [remoteOpen, setRemoteOpen] = useState(false)
   const openSettings = () =>
@@ -265,12 +274,64 @@ export function App({ store, version, renderTab, who }: AppProps) {
             tabs={[
               { id: 'tickets', label: t('right.tickets') },
               { id: 'files', label: t('right.files') },
-              { id: 'git', label: t('right.git') },
+              {
+                id: 'git',
+                label: t('right.git'),
+                ...(gitBadge ? { count: gitBadge, countColor: 'var(--redtext)' } : {}),
+              },
             ]}
             active={rightTab}
             onPick={setRightTab}
+            right={
+              rightTab === 'files' ? (
+                <span style={{ display: 'flex', alignItems: 'center' }}>
+                  <button
+                    aria-label={t('files.new')}
+                    title={t('files.newTip')}
+                    disabled
+                    style={{ width: 24, height: 24, borderRadius: 6, color: 'var(--muted)', fontSize: 14 }}
+                  >
+                    +
+                  </button>
+                </span>
+              ) : rightTab === 'git' && git.status?.branch ? (
+                <span
+                  className="mono"
+                  title={t('git.currentBranch')}
+                  style={{
+                    alignSelf: 'center',
+                    maxWidth: 150,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                    fontSize: 11,
+                    color: 'var(--green)',
+                  }}
+                >
+                  {git.status.branch}
+                </span>
+              ) : null
+            }
           />
-          <NextBundle body={t('next.panel')} />
+          {rightTab === 'files' ? (
+            <FilesPanel
+              client={store.client}
+              worktree={selected}
+              changes={git.status?.changes ?? []}
+              notify={store.notify}
+              onOpen={(path) => selected && store.openFile(selected, path)}
+            />
+          ) : rightTab === 'git' ? (
+            <GitPanel
+              client={store.client}
+              worktree={selected}
+              view={git}
+              notify={store.notify}
+              onOpenDiff={(path, staged) => selected && store.openFile(selected, path, { staged })}
+            />
+          ) : (
+            <NextBundle body={t('next.panel')} />
+          )}
         </aside>
       </div>
       <StatusBar version={version} openTerminals={openTerminals} remoteConnected={remoteConnected} />
@@ -313,6 +374,7 @@ function tabMenuItems(store: KrillStore, tab: Tab, t: ReturnType<typeof useI18n>
       { label: t('tabs.openInTerminal'), disabled: !tab.sessionId, run: () => store.openAgentTerminal(tab.id) },
       { label: t('tabs.closeSession'), danger: true, run: () => store.closeAgentSession(tab.id) },
     ]
+  if (tab.kind === 'file') return []
   const pane = tab.panes.at(-1)
   return pane ? [{ label: t('tabs.closeTerminal'), danger: true, run: () => store.closeTerminal(pane) }] : []
 }

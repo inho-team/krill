@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { OrcaRpcError, UnexpectedOrcaResponse } from '@krill/orca-client'
 import { AddHostRequest, type ApiError } from '@krill/protocol'
 import { Hono, type Context } from 'hono'
+import { mountGitRoutes } from './git-routes.js'
 import { HostNotFound, type HostsService } from './hosts-service.js'
 
 export function sameToken(given: string | undefined, expected: string): boolean {
@@ -93,5 +94,6 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
       return c.json(body, status)
     }
   })
+  mountGitRoutes(app, hosts)
   return app
 }

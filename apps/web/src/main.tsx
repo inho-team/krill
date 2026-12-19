@@ -7,6 +7,7 @@ import { claimDevice, createHttpClient, deviceWhoami, sessionToken, type KrillCl
 import { createMockClient } from './api/mock.js'
 import { createKrillStore, type KrillStore, type Tab } from './api/store.js'
 import { I18nProvider, pickDefaultLanguage, useI18n, type Lang } from './i18n/index.js'
+import { FileView } from './git/FileView.js'
 import { MobileApp } from './mobile/MobileApp.js'
 import { PairScreen } from './mobile/PairScreen.js'
 import { shouldPhoneFit, useMobileLayout } from './mobile/layout.js'
@@ -91,6 +92,7 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
       : undefined
     const renderTab = (tab: Tab, active: boolean) => {
       if (tab.kind === 'agent') return <AgentPane store={store} tab={tab} active={active} mobile />
+      if (tab.kind === 'file') return <FileView client={store.client} tab={tab} notify={store.notify} />
       // 폰에서는 분할 칸 중 마지막 칸만 보인다.
       const pane = tab.panes.at(-1)
       return pane ? (
@@ -115,6 +117,8 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
       renderTab={(tab, active) =>
         tab.kind === 'agent' ? (
           <AgentPane store={store} tab={tab} active={active} />
+        ) : tab.kind === 'file' ? (
+          <FileView client={store.client} tab={tab} notify={store.notify} />
         ) : (
           <SplitView
             tab={tab}

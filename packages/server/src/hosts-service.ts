@@ -52,6 +52,11 @@ export class HostsService extends EventEmitter {
     return l.stored.connection
   }
 
+  /** Git·Files 패널용: 그 기기의 연결과 orca git·files 감싸기. */
+  gitFor(id: string): { conn: OrcaConnection; git: OrcaDeps['git']; files: OrcaDeps['files'] } {
+    return { conn: this.connection(id), git: this.deps.git, files: this.deps.files }
+  }
+
   /** status.get이 밝힌 호스트 capability(연결 전이면 빈 목록). */
   capabilities(id: string): readonly string[] {
     const st = this.live.get(id)?.conn.state
