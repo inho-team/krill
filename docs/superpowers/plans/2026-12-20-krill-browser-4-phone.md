@@ -112,7 +112,7 @@ BrowserScreens.attach(pageId, viewer): { input(m); close() }   // 없는 페이�
 
 ### Task 7: 실제 앱 확인과 문서
 
-**Files:** Create `apps/desktop/test/browser-phone.test.ts`, `docs/analysis/34-browser-phone.md`(번호 재확인); Modify `docs/analysis/README.md`, 설계 5.2·9절
+**Files:** Create `apps/desktop/test/browser-phone.test.ts`, `docs/analysis/35-browser-phone.md`(번호 재확인); Modify `docs/analysis/README.md`, 설계 5.2·9절
 
 - [ ] 완료 기준 시험: 실제 앱, 외부 포트, 등록한 기기 쿠키, 390×844 Chromium. 에이전트 `handoff` → 폰에서 이어받기 → 시험 페이지에 한글과 비밀번호 입력, 드롭다운·경고 창 답하기 → 로그인 → 돌려주기 → `wait`가 끝나고 로그인한 페이지를 읽음. 이어서 `기기를 해제하면 화면이 끊긴다`
 - [ ] 맥 쪽 확인: 원격 조작 중 맥의 초점·클립보드·창이 바뀌지 않음
