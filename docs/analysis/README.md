@@ -36,6 +36,8 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [21-c1-cli-tickets.md](21-c1-cli-tickets.md) | C1 krill 명령·스킬(티켓) 점검(Claude 실제 확인, Codex는 사용 한도로 미확인) |
 | [22-b10-cloudflare.md](22-b10-cloudflare.md) | B10 Cloudflare 공개 점검(Access JWT로 막은 전용 포트, cloudflared, 설정 칸) |
 | [23-c2-cli-lookup.md](23-c2-cli-lookup.md) | C2 krill 명령·스킬(기기·워크트리·세션 조회) 점검 |
+| [24-d0-windows-daemon.md](24-d0-windows-daemon.md) | D0 Windows 터미널 데몬 시험(관문 결과, 서명·시작 방법 조건, 다른 ADE 조사) |
+| [25-d1-daemon.md](25-d1-daemon.md) | D1 데몬 세션 엔진 점검(다시 붙기·기록, 파일서버 확인, 커서 질의 응답) |
 
 ## 고정 커밋
 
