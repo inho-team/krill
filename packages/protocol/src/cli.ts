@@ -82,3 +82,77 @@ export type CliSession = z.infer<typeof CliSession>
 /** 하나를 볼 때만 마지막 답변(orca가 자른 것)을 더한다. */
 export const CliSessionDetail = CliSession.extend({ lastMessage: z.string().nullable() })
 export type CliSessionDetail = z.infer<typeof CliSessionDetail>
+
+/** 명령을 부른 쪽. me는 채팅형 에이전트가 아는 자기 세션 ID, cwd는 부른 폴더. */
+export const CliSender = z.object({ me: z.string().min(1).optional(), cwd: z.string() }).strict()
+export type CliSender = z.infer<typeof CliSender>
+
+/** 메시지 하나. requestId가 같으면 두 번 보내지 않는다. */
+export const CliSend = z
+  .object({
+    requestId: z.uuid(),
+    body: z.string().refine((s) => s.trim() !== '', '본문이 비어 있다.'),
+    host: z.string().min(1).optional(),
+    from: CliSender,
+  })
+  .strict()
+export type CliSend = z.infer<typeof CliSend>
+
+export const CliStart = CliSend.extend({ agent: z.string().min(1), worktreeId: z.string().min(1) }).strict()
+export type CliStart = z.infer<typeof CliStart>
+
+/** 접수됐다는 뜻이다. 상대가 읽거나 답했다는 뜻은 아니다. */
+export const CliSent = z.object({
+  hostId: z.string(),
+  host: z.string(),
+  sessionId: z.string(),
+  requestId: z.string(),
+  delivery: z.enum(['queued', 'submitted']),
+})
+export type CliSent = z.infer<typeof CliSent>
+
+/** 서버에 한 번에 물을 수 있는 대기 시간. 더 길면 명령이 나눠 묻는다. */
+export const CLI_WAIT_SLICE_MS = 50_000
+
+const asked = { hostId: z.string(), host: z.string(), requestId: z.string() }
+export const CliWait = z.discriminatedUnion('status', [
+  z.object({
+    ...asked,
+    status: z.literal('done'),
+    outcome: z.enum(['success', 'failure', 'cancellation']),
+    /** 다른 메시지와 같은 차례에 처리됐다. */
+    shared: z.boolean(),
+  }),
+  z.object({
+    ...asked,
+    status: z.literal('timed_out'),
+    stage: z.enum(['queued', 'submitted', 'turn_running']),
+    /** person: 앞 차례가 승인이나 질문에서 멈췄다(둘 중 무엇인지는 모른다). */
+    blockedOn: z.enum(['question', 'permission', 'person']).optional(),
+  }),
+  z.object({ ...asked, status: z.enum(['unproven', 'fenced', 'refused']), reason: z.string() }),
+])
+export type CliWait = z.infer<typeof CliWait>
+
+export const CLI_READ_MAX = 100
+
+/** shortened: orca가 글을 줄였다. */
+const shortened = z.boolean()
+export const CliEntry = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('message'), role: z.string(), text: z.string(), shortened }),
+  z.object({ kind: z.literal('tool'), name: z.string(), state: z.string().nullable(), shortened }),
+  z.object({ kind: z.enum(['approval', 'question']), text: z.string(), pending: z.boolean(), shortened }),
+  z.object({ kind: z.literal('error'), text: z.string(), shortened }),
+])
+export type CliEntry = z.infer<typeof CliEntry>
+
+/** 최근 대화. 오래된 것부터이고, limited면 빠지거나 줄인 것이 있다. */
+export const CliRead = z.object({
+  hostId: z.string(),
+  host: z.string(),
+  sessionId: z.string(),
+  kind: z.enum(['chat', 'terminal']),
+  entries: z.array(CliEntry),
+  limited: z.boolean(),
+})
+export type CliRead = z.infer<typeof CliRead>

@@ -1,8 +1,12 @@
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import {
+  CLI_READ_MAX,
   CLI_SESSION_STATUSES,
+  CLI_WAIT_SLICE_MS,
   CliConnection,
+  CliSend,
+  CliStart,
   CliTicketCreate,
   CliTicketUpdate,
   parseTicketKey,
@@ -13,9 +17,10 @@ import {
   type Ticket,
 } from '@krill/protocol'
 import { Hono, type Context } from 'hono'
-import type * as z from 'zod'
+import * as z from 'zod'
 import { ko } from 'zod/locales'
 import { LookupError, type CliLookup } from './cli-lookup.js'
+import type { CliMessages } from './cli-messages.js'
 import { sameToken, toApiError } from './http.js'
 import type { TeamsService } from './teams.js'
 import type { TicketsService } from './tickets.js'
@@ -42,11 +47,17 @@ export function removeCliConnection(dataDir: string, token: string): void {
 
 /**
  * krill 명령 전용 경로. 로컬 서버에만 붙이고 화면 API와 토큰을 나눈다.
- * 티켓 조회·생성·상태와 링크 수정(삭제 없음), 기기·워크트리·세션 조회만 된다.
+ * 티켓 조회·생성·상태와 링크 수정(삭제 없음), 기기·워크트리·세션 조회, 채팅 시작과 메시지만 된다.
  */
 export function mountCliRoutes(
   app: Hono,
-  { token, tickets, teams, lookup }: { token: string; tickets: TicketsService; teams: TeamsService; lookup: CliLookup },
+  {
+    token,
+    tickets,
+    teams,
+    lookup,
+    messages,
+  }: { token: string; tickets: TicketsService; teams: TeamsService; lookup: CliLookup; messages: CliMessages },
 ): void {
   const cli = new Hono()
   const fail = (c: Context, status: 400 | 401 | 404, code: ApiError['code'], message: string) =>
@@ -127,10 +138,36 @@ export function mountCliRoutes(
   cli.get('/sessions/:id', async (c) =>
     c.json(await lookup.session(c.req.param('id'), c.req.query('host'), c.req.query('me'))),
   )
+  cli.post('/sessions', async (c) => {
+    const input = await body(c, CliStart)
+    if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
+    return c.json({ sent: await messages.start(input.data) })
+  })
+  cli.post('/sessions/:id/messages', async (c) => {
+    const input = await body(c, CliSend)
+    if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
+    return c.json({ sent: await messages.send(c.req.param('id'), input.data) })
+  })
+  const upTo = (max: number, s: string | undefined) => {
+    const n = /^\d+$/.test(s ?? '') ? Number(s) : 0
+    return n >= 1 && n <= max ? n : undefined
+  }
+  cli.get('/requests/:requestId/wait', async (c) => {
+    const requestId = c.req.param('requestId')
+    if (!z.uuid().safeParse(requestId).success) return fail(c, 400, 'bad_request', '요청 ID가 아니다.')
+    const timeoutMs = upTo(CLI_WAIT_SLICE_MS, c.req.query('timeoutMs'))
+    if (!timeoutMs) return fail(c, 400, 'bad_request', '대기 시간이 잘못됐다.')
+    return c.json({ wait: await messages.wait({ requestId, timeoutMs, host: c.req.query('host') }) })
+  })
+  cli.get('/sessions/:id/entries', async (c) => {
+    const limit = upTo(CLI_READ_MAX, c.req.query('limit'))
+    if (!limit) return fail(c, 400, 'bad_request', '읽을 개수가 잘못됐다.')
+    return c.json({ read: await messages.read(c.req.param('id'), { limit, host: c.req.query('host') }) })
+  })
   cli.all('*', (c) => fail(c, 404, 'not_found', '모르는 명령 경로다.'))
   cli.onError((e, c) => {
     if (e instanceof LookupError) {
-      const code = { 400: 'bad_request', 404: 'not_found', 502: 'orca_error' } as const
+      const code = { 400: 'bad_request', 404: 'not_found', 502: 'orca_error', 504: 'outcome_unknown' } as const
       return c.json({ code: code[e.status], message: e.message } satisfies ApiError, e.status)
     }
     const { status, body: b } = toApiError(e)

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { AgentItem, AgentModel, AgentSummary } from '@krill/protocol'
 import { badShape, mapAgentItem, mapAgentSummary } from './agent-items.js'
-import { OrcaRpcError } from './errors.js'
+import { OrcaRpcError, transportError } from './errors.js'
 import { orca, type RemoteRuntimeTransportCallbacks, type RuntimeRpcResponse } from './orca-runtime.js'
 import { callOrcaRaw, ensureClientHome, type OrcaConnection } from './rpc.js'
 import type { TerminalEnd } from './terminal-stream.js'
@@ -97,6 +97,24 @@ export async function createAgentSession(
     sessionId: typeof value.sessionId === 'string' ? value.sessionId : sessionId,
     fence: fenceOf(value, fenceOf(r, 0)),
   }
+}
+
+/** 첫 메시지 없이 정한 ID로 채팅을 만든다. 응답을 잃으면 SendOutcomeUnknown. */
+export async function createEmptyAgentSession(
+  conn: OrcaConnection,
+  a: { sessionId: string; worktreeId: string; agent: string },
+): Promise<void> {
+  const method = 'agentSession.create'
+  const params = orca.structuredAgentSessionCreateParams({
+    sessionId: a.sessionId,
+    worktree: `id:${a.worktreeId}`,
+    agent: a.agent,
+    randomUuid: () => randomUUID(),
+  })
+  const response = await callOrcaRaw(conn, method, params, opts).catch((e: unknown) => {
+    throw transportError(method, e)
+  })
+  unwrap(method, response)
 }
 
 export async function sendAgentMessage(

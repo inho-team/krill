@@ -14,10 +14,10 @@ import {
 } from '@krill/protocol'
 import type { HostsService } from './hosts-service.js'
 
-/** 조회할 수 없다. 문구를 명령이 그대로 보여 준다. */
+/** 조회하거나 보낼 수 없다. 504는 처리됐는지 모르는 경우다. 문구를 명령이 그대로 보여 준다. */
 export class LookupError extends Error {
   constructor(
-    readonly status: 400 | 404 | 502,
+    readonly status: 400 | 404 | 502 | 504,
     message: string,
   ) {
     super(message)
@@ -204,7 +204,7 @@ export class CliLookup {
   }
 
   /** 조회할 기기. ID가 먼저고, 이름이 겹치면 고르지 않는다. */
-  private pick(host?: string): HostSummary[] {
+  pick(host?: string): HostSummary[] {
     const all = this.service.summaries()
     if (!all.length) throw new LookupError(404, '등록한 기기가 없다. krill에서 기기를 먼저 연결한다.')
     if (host === undefined) return all
