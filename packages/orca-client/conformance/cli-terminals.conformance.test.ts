@@ -72,12 +72,25 @@ test('입력하고, 멈추고, 닫는다', { timeout: 120_000 }, async () => {
   await sendToTerminal(conn, handle, { enter: true })
   await new Promise((r) => setTimeout(r, 1500))
   expect(await terminalOccupant(conn, handle)).toBe('none')
+  const before = (await output(handle)).length
   await sendToTerminal(conn, handle, { interrupt: true })
+  // PowerShell은 Ctrl+C 직후에 받은 글을 가끔 버린다. 스킬이 시키는 대로 프롬프트가 돌아온 뒤에 입력한다.
+  await expect.poll(async () => (await output(handle)).length, wait).toBeGreaterThan(before)
+  await new Promise((r) => setTimeout(r, 1000))
   await sendToTerminal(conn, handle, { text: 'echo BACK_3', enter: true })
   await says('BACK_3')
   expect((await readTerminal(conn, { handle, limit: 200, screen: true })).lines.join('\n')).toContain('BACK_3')
   expect(await closeTerminalChecked(conn, handle)).toBe(true)
   await expect.poll(live, wait).not.toContain(handle)
+})
+
+test('dev 서버처럼 node가 도는 터미널도 빨리 판정한다', { timeout: 60_000 }, async () => {
+  const handle = await make('node -e "setInterval(Date,1000)"')
+  await new Promise((r) => setTimeout(r, 4000))
+  const at = Date.now()
+  expect(await terminalOccupant(conn, handle)).toBe('none')
+  // 목록의 제한(3초) 안이어야 한다.
+  expect(Date.now() - at).toBeLessThan(3000)
 })
 
 test('에이전트가 도는 터미널을 알아본다', { timeout: 120_000 }, async () => {

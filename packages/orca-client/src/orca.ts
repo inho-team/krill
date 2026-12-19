@@ -19,3 +19,4 @@ export {
   structuredAgentSessionPayloadFingerprint,
 } from '../../../docs/references/orca/src/shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 export { structuredAgentSessionMessageSendMutation } from '../../../docs/references/orca/src/shared/agent-session/requests/structured-agent-session-send-mutation'
+export { recognizeAgentProcess } from '../../../docs/references/orca/src/shared/agent-status/process/agent-process-recognition'

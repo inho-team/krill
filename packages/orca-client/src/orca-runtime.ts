@@ -74,6 +74,7 @@ export type OrcaBundle = {
     expectedRuntimeFence: number | null
     body: unknown
   }): Record<string, unknown>
+  recognizeAgentProcess(processName: string | null | undefined): { agent: string } | null
 }
 
 export const orca = bundle as OrcaBundle

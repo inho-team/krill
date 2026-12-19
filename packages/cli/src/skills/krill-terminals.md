@@ -38,7 +38,7 @@ krill terminal send term_4f9d922d5c9afdc8 --interrupt
 krill terminal close term_4f9d922d5c9afdc8
 ```
 
-`--interrupt` is Ctrl+C. To restart a dev server, interrupt it, read the terminal until the prompt is back, and then send the command again. Text that you send while a program is running goes to that program. Closing a terminal also ends the programs in it.
+`--interrupt` is Ctrl+C. To restart a dev server, interrupt it, read the terminal until the prompt is back, and then send the command again. Text that you send right after the interrupt can be lost. Text that you send while a program is running goes to that program. Closing a terminal also ends the programs in it.
 
 ## Find terminals
 
@@ -53,12 +53,13 @@ If a command says that an ID is on more than one device, add `--host` with one o
 
 ## When krill refuses
 
-These commands never type into or close a terminal that the user opened, or one where an agent is running, even if you opened it. It also refuses when it cannot tell whether an agent is running; the device may be busy, so you can try again once. Do not work around a refusal with Orca or other tools. Tell the user what you wanted to do, or open your own terminal.
+These commands never type into or close a terminal that the user opened, or one where an agent is running, even if you opened it. krill cannot see an agent that was suspended with Ctrl+Z, so do not close a terminal if you saw someone suspend one there. It also refuses when it cannot tell whether an agent is running; the device may be busy, so you can try again once. Do not work around a refusal with Orca or other tools. Tell the user what you wanted to do, or open your own terminal.
 
 ## If you do not know whether it worked
 
 - `만들었는지 알 수 없다`: run `krill terminal list` first. If the terminal is not there, run the same command again with the `--retry` option and the request ID it printed. Do not run it again without `--retry`.
-- `입력됐는지 알 수 없다`: do not send it again, because the command could run twice. Read the terminal to find out.
+- `터미널이 생겼을 수도 있다`: do the same.
+- `입력됐는지 알 수 없다`, or `일부만 들어갔을 수 있으니`: do not send it again, because the command could run twice or be joined to text that is already there. Read the terminal to find out.
 - `닫혔는지 알 수 없다`: look at `krill terminal list`.
 
 ```bash

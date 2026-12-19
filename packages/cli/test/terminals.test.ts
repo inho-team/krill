@@ -48,7 +48,14 @@ test('create: 응답을 잃으면 목록을 본 뒤 같은 요청 ID로 다시 �
   // 다시 부른 요청이 분명히 실패해도 처음 것의 결과는 모른다.
   const again = rig({ status: 502, reply: { code: 'orca_error', message: 'mac: 안 됨.' } })
   expect(await run(['terminal', 'create', '--worktree', 'w', '--retry', REQUEST], again.io)).toBe(1)
-  expect(again.err()).toContain('mac: 안 됨. 처음 요청으로 터미널이 생겼는지는 아직 모른다.')
+  expect(again.err()).toContain('mac: 안 됨. 터미널이 생겼을 수도 있다.')
+  // orca가 띄운 뒤에 실패했을 수 있다.
+  const failed = rig({ status: 502, reply: { code: 'orca_error', message: 'mac: 안 됨.' } })
+  await run(['terminal', 'create', '--worktree', 'w'], failed.io)
+  expect(failed.err()).toContain(`--retry ${REQUEST}`)
+  const bad = rig({ status: 404, reply: { code: 'not_found', message: '워크트리가 없다: w' } })
+  await run(['terminal', 'create', '--worktree', 'w'], bad.io)
+  expect(bad.err()).not.toContain('--retry')
   const off = rig({ fail: netError('ECONNREFUSED') })
   await run(['terminal', 'create', '--worktree', 'w'], off.io)
   expect(off.err()).not.toContain('--retry')

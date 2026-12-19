@@ -43,7 +43,7 @@ async function setup(list: Fake[], over: Partial<OrcaDeps> = {}, occupant: Termi
     readTerminal: async (_c, a) => (reads.push(a.handle), { lines: ['a'], limited: true, screenUnavailable: false }),
     ...over,
   })
-  const open = () => new CliTerminals(t.hosts, t.lookup, t.deps, t.store, (l) => t.logs.push(l), 50)
+  const open = () => new CliTerminals(t.hosts, t.lookup, t.deps, t.store, (l) => t.logs.push(l), 50, 50)
   return { ...t, inputs, closed, reads, creates, open, terminals: open() }
 }
 const mac = (over: Partial<Fake> = {}): Fake => ({ name: 'mac', local: true, ...over })
@@ -91,6 +91,20 @@ test('에이전트 확인이 실패하면 입력하지도 닫지도 않는다', 
   const { id } = await t.terminals.create(q)
   expect((await failure(t.terminals.send(id, enter('ls')))).status).toBe(502)
   expect((await failure(t.terminals.close(id))).status).toBe(502)
+  expect([t.inputs, t.closed]).toEqual([[], []])
+})
+
+test('에이전트 확인이 늦으면 포기하고, 뒤늦게 입력하거나 닫지 않는다', async () => {
+  const answer: ((o: TerminalOccupant) => void)[] = []
+  const t = await setup([mac()], { terminalOccupant: () => new Promise((r) => answer.push(r)) })
+  const { id } = await t.terminals.create(q)
+  expect(await failure(t.terminals.send(id, enter('ls')))).toEqual({
+    status: 502,
+    message: 'mac: 에이전트가 도는지 제때 확인하지 못해 입력하지 않았다.',
+  })
+  expect((await failure(t.terminals.close(id))).status).toBe(502)
+  for (const a of answer) a('none')
+  await new Promise((r) => setTimeout(r, 20))
   expect([t.inputs, t.closed]).toEqual([[], []])
 })
 
@@ -210,7 +224,7 @@ test('결과를 모르면 504, 터미널이 거절하면 502', async () => {
   t.deps.sendToTerminal = async () => Promise.reject(new OrcaRpcError('terminal.send', 'input_rejected', '이유'))
   expect(await failure(t.terminals.send(id, enter('ls')))).toEqual({
     status: 502,
-    message: 'mac: 터미널이 입력을 받지 않았다.',
+    message: 'mac: 터미널이 입력을 다 받지 않았다. 일부만 들어갔을 수 있으니 읽어서 확인한다.',
   })
 })
 

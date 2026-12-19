@@ -20,8 +20,9 @@ const Output = z.object({ output: CliTerminalRead })
 const Ok = z.object({ ok: z.literal(true) })
 const Closed = z.object({ closed: CliTerminalClosed })
 
-// 서버가 대상을 찾고(7초) orca의 답을 기다리는(30초) 시간보다 길게 잡는다.
-const CHANGE_MS = 45_000
+// 서버가 대상을 찾고(7초) 에이전트를 확인하고(15초) orca의 답을 기다리는(30초) 시간보다 길게 잡는다.
+// 짧으면 명령이 포기한 뒤에 입력될 수 있다.
+const CHANGE_MS = 60_000
 const READ_MS = 30_000
 const READ_DEFAULT = 50
 const flag = { type: 'boolean' } as const
@@ -81,8 +82,9 @@ async function create(argv: string[], io: Io): Promise<0> {
   } catch (e) {
     const again = `krill terminal list 로 먼저 확인하고, 없으면 같은 명령에 --retry ${input.requestId} 를 붙여 다시 실행한다.`
     if (e instanceof OutcomeUnknown) throw new CliError(`${e.message} 만들었는지 알 수 없다. ${again}`)
-    if (retry && e instanceof CliError)
-      throw new CliError(`${e.message} 처음 요청으로 터미널이 생겼는지는 아직 모른다. ${again}`)
+    // orca의 오류는 터미널을 띄운 뒤에 났을 수도 있다.
+    if (e instanceof CliError && (retry || e.code === 'orca_error'))
+      throw new CliError(`${e.message} 터미널이 생겼을 수도 있다. ${again}`)
     throw e
   }
   const m = r.made

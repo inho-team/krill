@@ -73,7 +73,7 @@ export function closeTerminalChecked(conn: OrcaConnection, handle: string): Prom
 규칙:
 
 - 생성, 입력, 닫기의 전송 오류는 `transportError`로 바꾼다. 제한은 30000ms다. 읽기와 확인은 기본값이다.
-- `terminalOccupant`는 `terminal.inspectProcess`를 먼저, `terminal.agentStatus`를 나중에 부른다. `isRunningAgent`이거나 `foregroundProcessEvidence`가 `live`이고 `processName`이 있으면 `agent`, `live`이고 없으면 `none`이다. `live`가 아니면, 근거가 아예 없거나 이유가 `windows_ssh_foreground_unavailable`이고 `foregroundProcess`가 있을 때만 `none`, 나머지는 `unknown`이다. `unknown`이면 0.5초 간격으로 세 번까지 본다. 오류는 그대로 던진다.
+- `terminalOccupant`는 `terminal.inspectProcess`와 `terminal.agentStatus`를 함께 부른다. `isRunningAgent`이거나 `foregroundProcessEvidence`가 `live`이고 `processName`이 있으면 `agent`, `live`이고 없으면 `none`이다. `live`인데 `agentStatus`가 2초 안에 답하지 않으면 `none`이다. `live`가 아니면, 이유가 `windows_ssh_foreground_unavailable`이고 `foregroundProcess`가 있을 때만 이름으로 판정하고, 나머지는 `unknown`이다. `unknown`이면 0.5초 간격으로 세 번까지 본다. 오류는 그대로 던진다.
 - `closeTerminalChecked`는 `close.ptyStopVerdict`가 있으면 false, 없으면 true다.
 
 - [ ] **Step 1: 실제 동작부터 확인하는 적합성 시험.** `scratch.ts`의 `prepareScratchWorktree`와 기존 정리를 쓴다.
@@ -248,7 +248,7 @@ test.each([
 - Consumes: Task 2의 경로와 타입, `OutcomeUnknown`
 - Produces: `terminal(command: string | undefined, argv: string[], io: Io): Promise<0 | 1>`. `messages.ts`의 `required`·`integer`·`requestId`는 `args.ts`로, `lookup.ts`의 `row`·`notes`는 공개로 바꿔 같이 쓴다.
 
-제한 시간은 `create`·`send`·`close` 45초, `list`·`read` 30초다.
+제한 시간은 `create`·`send`·`close` 60초, `list`·`read` 30초다.
 
 - [ ] **Step 1: 실패하는 시험.**
 

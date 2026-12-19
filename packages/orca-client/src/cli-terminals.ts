@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { OrcaRpcError, transportError } from './errors.js'
 import { expectShape } from './expect-shape.js'
+import { orca } from './orca-runtime.js'
 import { callOrcaRaw, resultOf, type OrcaConnection } from './rpc.js'
 
 // krill terminal 명령이 쓰는 터미널 호출. 화면용 터미널 호출은 listing.ts에 있다.
@@ -102,27 +103,42 @@ const OCCUPANT_TRIES = 3
  * 터미널에서 에이전트가 도는가. agentStatus는 프로그램을 알아내지 못해도 '없음'으로 답하고 막 켠 에이전트를 잠깐
  * 놓치므로, inspectProcess의 근거를 함께 본다. 기기가 바쁘면 근거를 잠깐 못 읽을 수 있어 몇 번 다시 본다.
  */
-export async function terminalOccupant(conn: OrcaConnection, handle: string, retryMs = 500): Promise<TerminalOccupant> {
+export async function terminalOccupant(
+  conn: OrcaConnection,
+  handle: string,
+  retryMs = 500,
+  statusMs = 2000,
+): Promise<TerminalOccupant> {
   for (let i = 1; ; i++) {
-    const found = await occupantNow(conn, handle)
+    const found = await occupantNow(conn, handle, statusMs)
     if (found !== 'unknown' || i === OCCUPANT_TRIES) return found
     await new Promise((r) => setTimeout(r, retryMs))
   }
 }
 
-async function occupantNow(conn: OrcaConnection, handle: string): Promise<TerminalOccupant> {
+async function occupantNow(conn: OrcaConnection, handle: string, statusMs: number): Promise<TerminalOccupant> {
   const ask = async <T>(method: string, schema: z.ZodType<T>) =>
     expectShape(method, resultOf(method, await callOrcaRaw(conn, method, { terminal: handle })), schema)
+  const status = ask('terminal.agentStatus', StatusShape).then((r) => r.agentStatus.isRunningAgent)
+  // 아래에서 기다리지 않고 끝나도 처리되지 않은 오류가 되지 않게 한다.
+  status.catch(() => undefined)
   const { process } = await ask('terminal.inspectProcess', ProcessShape)
-  // 판정이 입력 직전의 것이 되게 나중에 부른다.
-  const { agentStatus } = await ask('terminal.agentStatus', StatusShape)
   const evidence = process.foregroundProcessEvidence
-  const seen = evidence?.verdict === 'live'
-  if (agentStatus.isRunningAgent || (seen && evidence.processName)) return 'agent'
-  if (seen) return 'none'
+  if (evidence?.verdict === 'live') {
+    if (evidence.processName) return 'agent'
+    // 제목으로 아는 에이전트는 바로 답이 온다. node가 돌면 orca가 6.5초쯤 다시 보는데, 그 답은 위의 근거와 같다.
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<false>((r) => (timer = setTimeout(() => r(false), statusMs)))
+    try {
+      return (await Promise.race([status, late])) ? 'agent' : 'none'
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  if (await status) return 'agent'
   // 근거를 못 읽었으면 이름은 옛값일 수 있다(sleep이 도는데 zsh로 답하는 것을 봤다).
-  const nameIsFresh = !evidence || evidence.reason === NO_EVIDENCE_ON_WINDOWS
-  return nameIsFresh && process.foregroundProcess ? 'none' : 'unknown'
+  if (evidence?.reason !== NO_EVIDENCE_ON_WINDOWS || !process.foregroundProcess) return 'unknown'
+  return orca.recognizeAgentProcess(process.foregroundProcess) ? 'agent' : 'none'
 }
 
 /** 닫는다. 안의 프로그램까지 끝난 것을 orca가 확인했으면 true. */

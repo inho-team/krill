@@ -151,14 +151,23 @@ describe('에이전트 확인', () => {
     ],
     ['Windows', false, inspected('powershell.exe', no('windows_ssh_foreground_unavailable')), 'none'],
     ['Windows에서 이름을 모름', false, inspected(null, no('windows_ssh_foreground_unavailable')), 'unknown'],
-    ['근거를 주지 않는 orca', false, inspected('zsh'), 'none'],
+    ['Windows에서 이름이 에이전트', false, inspected('claude.exe', no('windows_ssh_foreground_unavailable')), 'agent'],
+    ['근거를 주지 않으면 이름을 믿지 않는다', false, inspected('zsh'), 'unknown'],
     ['근거도 이름도 없음', false, inspected(null), 'unknown'],
   ])('%s', async (_name, running, process, expected) => {
     replies['terminal.agentStatus'] = status(running)
     replies['terminal.inspectProcess'] = process
     expect(await terminalOccupant({}, 'term_1', 0)).toBe(expected)
-    // 입력 직전의 판정이 되도록 에이전트 확인이 나중이다.
-    expect(calls.slice(0, 2).map((c) => c.method)).toEqual(['terminal.inspectProcess', 'terminal.agentStatus'])
+  })
+
+  // node가 돌면 orca가 agentStatus를 6.5초 끈다. 제목으로 아는 에이전트는 바로 답한다.
+  test('프로세스 표를 읽었으면 늦는 agentStatus를 오래 기다리지 않는다', async () => {
+    replies['terminal.agentStatus'] = () => new Promise(() => undefined)
+    replies['terminal.inspectProcess'] = inspected('node', live(null))
+    expect(await terminalOccupant({}, 'term_1', 0, 10)).toBe('none')
+    replies['terminal.agentStatus'] = () => new Promise((r) => setTimeout(() => r(status(true)()), 30))
+    replies['terminal.inspectProcess'] = inspected('zsh', no('process_table_unreadable'))
+    expect(await terminalOccupant({}, 'term_1', 0, 10)).toBe('agent')
   })
 
   test('모르면 세 번까지 다시 본다', async () => {

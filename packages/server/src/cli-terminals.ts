@@ -28,6 +28,19 @@ const digest = (q: CliTerminalCreate) =>
     .update(JSON.stringify([q.worktreeId, q.title ?? null, q.command ?? null]))
     .digest('hex')
 
+/** ms 안에 끝나지 않으면 undefined. */
+async function within<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), ms)
+  })
+  try {
+    return await Promise.race([work, late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /**
  * krill 명령의 터미널. 입력과 닫기는 krill terminal create로 만든 터미널에만 되고, 거기서 에이전트가 돌면 막는다.
  * 사용자가 쓰는 셸과 다른 에이전트를 건드리지 않게 한다.
@@ -40,6 +53,7 @@ export class CliTerminals {
     private readonly store: Store,
     private readonly log: (line: string) => void,
     private readonly agentTimeoutMs = 3000,
+    private readonly guardTimeoutMs = 15_000,
   ) {}
 
   async list(q: {
@@ -130,9 +144,17 @@ export class CliTerminals {
     } catch (e) {
       if (e instanceof OrcaRpcError && e.code === 'input_rejected') {
         this.note(at.hostId, e)
-        throw new LookupError(502, `${at.host}: 터미널이 입력을 받지 않았다.`)
+        // orca는 글과 Enter를 따로 쓰므로 글만 들어갔을 수 있다.
+        throw new LookupError(
+          502,
+          `${at.host}: 터미널이 입력을 다 받지 않았다. 일부만 들어갔을 수 있으니 읽어서 확인한다.`,
+        )
       }
-      throw this.failed(at, settled('terminal.send', e), '입력하지 못했다')
+      throw this.failed(
+        at,
+        settled('terminal.send', e),
+        '입력하다가 실패했다(일부만 들어갔을 수 있으니 읽어서 확인한다)',
+      )
     }
   }
 
@@ -154,10 +176,13 @@ export class CliTerminals {
       throw no('krill terminal create로 만든 터미널이 아니어서')
     let occupant
     try {
-      occupant = await this.deps.terminalOccupant(this.hosts.connection(at.hostId), id)
+      occupant = await within(this.deps.terminalOccupant(this.hosts.connection(at.hostId), id), this.guardTimeoutMs)
     } catch (e) {
       throw this.failed(at, e, `에이전트가 도는지 확인하지 못해 ${refused.slice(0, -1)}`)
     }
+    // 명령이 포기한 뒤에 입력되지 않게, 늦으면 여기서 그만둔다.
+    if (occupant === undefined)
+      throw new LookupError(502, `${at.host}: 에이전트가 도는지 제때 확인하지 못해 ${refused}`)
     if (occupant === 'agent') throw no('에이전트가 도는 터미널이어서')
     if (occupant !== 'none') throw no('에이전트가 도는지 확인할 수 없어')
   }
@@ -181,14 +206,9 @@ export class CliTerminals {
 
   /** 목록에 보일 값. 늦거나 확인하지 못하면 null이다. */
   private async hasAgent(hostId: string, handle: string): Promise<boolean | null> {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const late = new Promise<'unknown'>((resolve) => {
-      timer = setTimeout(() => resolve('unknown'), this.agentTimeoutMs)
-    })
-    const asked = this.deps.terminalOccupant(this.hosts.connection(hostId), handle).catch(() => 'unknown' as const)
-    const found = await Promise.race([asked, late])
-    clearTimeout(timer)
-    return found === 'unknown' ? null : found === 'agent'
+    const asked = this.deps.terminalOccupant(this.hosts.connection(hostId), handle).catch(() => undefined)
+    const found = await within(asked, this.agentTimeoutMs)
+    return found === undefined || found === 'unknown' ? null : found === 'agent'
   }
 
   private made(): Made[] {
