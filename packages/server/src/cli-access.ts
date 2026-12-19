@@ -1,11 +1,12 @@
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { isAbsolute, join } from 'node:path'
+import { join } from 'node:path'
 import {
   CLI_READ_MAX,
   CLI_SESSION_STATUSES,
   CLI_TERMINAL_READ_MAX,
   CLI_WAIT_SLICE_MS,
   CliConnection,
+  CliHere,
   CliSend,
   CliStart,
   CliTerminalCreate,
@@ -25,6 +26,7 @@ import { ko } from 'zod/locales'
 import type { BrowserAgents } from './browser-agent.js'
 import { mountBrowserCliRoutes } from './browser-cli-routes.js'
 import { LookupError, type CliLookup } from './cli-lookup.js'
+import { absolute } from './cli-paths.js'
 import type { CliMessages } from './cli-messages.js'
 import type { CliTerminals } from './cli-terminals.js'
 import { sameToken, toApiError } from './http.js'
@@ -130,11 +132,12 @@ export function mountCliRoutes(
     tickets.patch(found.id, patch.data)
     return c.json({ ticket: view(find()!) })
   })
-  cli.get('/hosts', (c) => c.json({ hosts: lookup.hosts() }))
+  cli.get('/hosts', (c) => c.json({ hosts: lookup.hosts(lookup.local()) }))
   cli.get('/worktrees/current', async (c) => {
-    const path = c.req.query('path')
-    if (!path || !isAbsolute(path)) return fail(c, 400, 'bad_request', '현재 폴더의 절대 경로가 필요하다.')
-    return c.json({ worktree: await lookup.current(path) })
+    const here = CliHere.safeParse(c.req.query())
+    if (!here.success || !Object.values(here.data).every(absolute))
+      return fail(c, 400, 'bad_request', '현재 폴더의 절대 경로가 필요하다.')
+    return c.json({ worktree: await lookup.current(here.data, lookup.local()) })
   })
   cli.get('/worktrees', async (c) =>
     c.json(await lookup.worktrees({ host: c.req.query('host'), repo: c.req.query('repo') })),
@@ -144,26 +147,24 @@ export function mountCliRoutes(
     const status = CLI_SESSION_STATUSES.find((s) => s === given)
     if (given !== undefined && !status) return fail(c, 400, 'bad_request', `모르는 상태: ${given}`)
     return c.json(
-      await lookup.sessions({
-        host: c.req.query('host'),
-        worktree: c.req.query('worktree'),
-        status,
-        me: c.req.query('me'),
-      }),
+      await lookup.sessions(
+        { host: c.req.query('host'), worktree: c.req.query('worktree'), status, me: c.req.query('me') },
+        lookup.local(),
+      ),
     )
   })
   cli.get('/sessions/:id', async (c) =>
-    c.json(await lookup.session(c.req.param('id'), c.req.query('host'), c.req.query('me'))),
+    c.json(await lookup.session(c.req.param('id'), c.req.query('host'), c.req.query('me'), lookup.local())),
   )
   cli.post('/sessions', async (c) => {
     const input = await body(c, CliStart)
     if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
-    return c.json({ sent: await messages.start(input.data) })
+    return c.json({ sent: await messages.start(input.data, lookup.local()) })
   })
   cli.post('/sessions/:id/messages', async (c) => {
     const input = await body(c, CliSend)
     if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
-    return c.json({ sent: await messages.send(c.req.param('id'), input.data) })
+    return c.json({ sent: await messages.send(c.req.param('id'), input.data, lookup.local()) })
   })
   const upTo = (max: number, s: string | undefined) => {
     const n = /^\d+$/.test(s ?? '') ? Number(s) : 0

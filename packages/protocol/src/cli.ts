@@ -83,8 +83,20 @@ export type CliSession = z.infer<typeof CliSession>
 export const CliSessionDetail = CliSession.extend({ lastMessage: z.string().nullable() })
 export type CliSessionDetail = z.infer<typeof CliSessionDetail>
 
-/** 명령을 부른 쪽. me는 채팅형 에이전트가 아는 자기 세션 ID, cwd는 부른 폴더. */
-export const CliSender = z.object({ me: z.string().min(1).optional(), cwd: z.string() }).strict()
+/** 명령을 부른 폴더. 서버는 다른 기기의 파일을 볼 수 없어 명령이 알아내 보낸다. */
+export const CliHere = z
+  .object({
+    cwd: z.string().min(1),
+    /** 링크를 푼 폴더. */
+    real: z.string().min(1),
+    /** 이 폴더를 품는 git 연결 워크트리의 맨 위(링크를 푼 경로). 없으면 빠진다. */
+    linked: z.string().min(1).optional(),
+  })
+  .strict()
+export type CliHere = z.infer<typeof CliHere>
+
+/** 명령을 부른 쪽. me는 채팅형 에이전트가 아는 자기 세션 ID. */
+export const CliSender = z.object({ me: z.string().min(1).optional(), here: CliHere }).strict()
 export type CliSender = z.infer<typeof CliSender>
 
 /** 메시지 하나. requestId가 같으면 두 번 보내지 않는다. */

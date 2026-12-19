@@ -5,7 +5,7 @@ import { OrcaRpcError } from '@krill/orca-client'
 import type { RemoteStatus } from '@krill/protocol'
 import { expect, test } from 'vitest'
 import { startKrillServer } from '../src/index.js'
-import { agent, cleanup, down, failure, fakeDeps, repo, rig, wt } from './cli-fixture.js'
+import { agent, at, cleanup, down, failure, fakeDeps, from, repo, rig, wt } from './cli-fixture.js'
 import { TOKEN } from './helpers.js'
 
 test('기기 목록은 주소와 끊긴 원문 이유를 담지 않는다', async () => {
@@ -13,7 +13,7 @@ test('기기 목록은 주소와 끊긴 원문 이유를 담지 않는다', asyn
     { name: 'mac', local: true },
     { name: 'mini', state: down },
   ])
-  expect(t.lookup.hosts()).toEqual([
+  expect(t.lookup.hosts(t.lookup.local())).toEqual([
     { id: t.ids[0], name: 'mac', isLocal: true, state: 'connected', appVersion: '1.4.310' },
     { id: t.ids[1], name: 'mini', isLocal: false, state: 'disconnected' },
   ])
@@ -102,7 +102,7 @@ test('모든 기기나 지정한 기기를 읽지 못하면 실패한다', async
 
 test('등록한 기기가 없으면 그렇게 알린다', async () => {
   const t = await rig([])
-  expect(t.lookup.hosts()).toEqual([])
+  expect(t.lookup.hosts(t.lookup.local())).toEqual([])
   const none = { status: 404, message: '등록한 기기가 없다. krill에서 기기를 먼저 연결한다.' }
   expect(await failure(t.lookup.sessions({}))).toEqual(none)
   expect(await failure(t.lookup.worktrees({}))).toEqual(none)
@@ -170,18 +170,18 @@ test('현재 폴더를 품는 가장 깊은 워크트리를 찾는다', async ()
       ],
     },
   ])
-  const at = async (p: string) => (await t.lookup.current(p)).path
-  expect(await at('/p/krill')).toBe('/p/krill')
-  expect(await at('/p/krill/src/deep')).toBe('/p/krill')
-  expect(await at('/p/krill/nested/a')).toBe('/p/krill/nested')
-  expect(await at('/p/old/x')).toBe('/p/old')
-  expect(await at('/p/..odd/x')).toBe('/p/..odd')
+  const find = async (p: string) => (await t.lookup.current(at(p), t.lookup.local())).path
+  expect(await find('/p/krill')).toBe('/p/krill')
+  expect(await find('/p/krill/src/deep')).toBe('/p/krill')
+  expect(await find('/p/krill/nested/a')).toBe('/p/krill/nested')
+  expect(await find('/p/old/x')).toBe('/p/old')
+  expect(await find('/p/..odd/x')).toBe('/p/..odd')
   for (const p of ['/p/krill-old', '/p', '/'])
-    expect(await failure(t.lookup.current(p))).toEqual({
+    expect(await failure(t.lookup.current(at(p), t.lookup.local()))).toEqual({
       status: 404,
       message: '현재 폴더는 orca가 관리하는 워크트리가 아니다.',
     })
-  expect(await failure(t.lookup.current('/p/same'))).toEqual({
+  expect(await failure(t.lookup.current(at('/p/same'), t.lookup.local()))).toEqual({
     status: 400,
     message: '같은 폴더의 워크트리가 여럿이다: a, b',
   })
@@ -192,9 +192,12 @@ test('링크를 거친 경로로도 현재 워크트리를 찾는다', async () 
   mkdirSync(join(real, 'repo/src'), { recursive: true })
   symlinkSync(join(real, 'repo'), join(real, 'link'))
   const byLink = await rig([{ name: 'mac', local: true, worktrees: [wt(join(real, 'link'))] }])
-  expect((await byLink.lookup.current(join(real, 'repo/src'))).path).toBe(join(real, 'link'))
+  expect((await byLink.lookup.current(at(join(real, 'repo/src')), byLink.lookup.local())).path).toBe(join(real, 'link'))
   const byReal = await rig([{ name: 'mac', local: true, worktrees: [wt(join(real, 'repo'))] }])
-  expect((await byReal.lookup.current(join(real, 'link/src'))).path).toBe(join(real, 'repo'))
+  expect(
+    (await byReal.lookup.current(at(join(real, 'link/src'), { real: join(real, 'repo/src') }), byReal.lookup.local()))
+      .path,
+  ).toBe(join(real, 'repo'))
 })
 
 test('목록에 없는 연결 워크트리를 바깥 워크트리로 답하지 않는다', async () => {
@@ -208,21 +211,23 @@ test('목록에 없는 연결 워크트리를 바깥 워크트리로 답하지 �
   const sub = dir('vendor/lib', '../../.git/modules/lib')
   mkdirSync(join(dir('clone'), '.git'))
   const t = await rig([{ name: 'mac', local: true, worktrees: [wt(root)] }])
-  expect(await failure(t.lookup.current(join(scratch, 'src')))).toEqual({
+  expect(await failure(t.lookup.current(at(join(scratch, 'src'), { linked: scratch }), t.lookup.local()))).toEqual({
     status: 404,
     message: `현재 폴더의 워크트리가 orca 목록에 없다(숨긴 워크트리일 수 있다): ${scratch}`,
   })
   // submodule과 안에 둔 다른 저장소는 바깥 워크트리에 속한다.
-  expect((await t.lookup.current(join(sub, 'src'))).path).toBe(root)
-  expect((await t.lookup.current(join(root, 'clone/src'))).path).toBe(root)
+  expect((await t.lookup.current(at(join(sub, 'src')), t.lookup.local())).path).toBe(root)
+  expect((await t.lookup.current(at(join(root, 'clone/src')), t.lookup.local())).path).toBe(root)
   const listed = await rig([{ name: 'mac', local: true, worktrees: [wt(root), wt(scratch)] }])
-  expect((await listed.lookup.current(join(scratch, 'src'))).path).toBe(scratch)
+  expect((await listed.lookup.current(at(join(scratch, 'src'), { linked: scratch }), listed.lookup.local())).path).toBe(
+    scratch,
+  )
 })
 
 test('목록이 잘렸으면 관리하지 않는 폴더라고 단정하지 않는다', async () => {
   const t = await rig([{ name: 'mac', local: true, truncated: true }])
-  expect((await t.lookup.current('/p/krill')).path).toBe('/p/krill')
-  expect(await failure(t.lookup.current('/elsewhere'))).toEqual({
+  expect((await t.lookup.current(at('/p/krill'), t.lookup.local())).path).toBe('/p/krill')
+  expect(await failure(t.lookup.current(at('/elsewhere'), t.lookup.local()))).toEqual({
     status: 502,
     message: 'mac: 워크트리 목록이 길어 일부만 읽었다. 현재 워크트리를 확정할 수 없다.',
   })
@@ -232,15 +237,15 @@ test('내 세션은 /clear 전 첫 ID로 찾고, 모르면 모른다고 한다',
   const agents = [agent({ sessionId: 'first' }), agent({ sessionId: 'other' })]
   const unknown = () => Promise.reject(new OrcaRpcError('agent.show', 'unknown', 'x'))
   const cleared = await rig([{ name: 'mac', local: true, agents, root: async (id) => (id === 'now' ? 'first' : id) }])
-  expect((await cleared.lookup.sessions({ me: 'now' })).self).toBe('first')
-  expect((await cleared.lookup.session('other', undefined, 'now')).self).toBe('first')
+  expect((await cleared.lookup.sessions({ me: 'now' }, cleared.lookup.local())).self).toBe('first')
+  expect((await cleared.lookup.session('other', undefined, 'now', cleared.lookup.local())).self).toBe('first')
   expect((await cleared.lookup.sessions({})).self).toBeNull()
   const failing = await rig([{ name: 'mac', local: true, agents, root: unknown }])
-  expect((await failing.lookup.sessions({ me: 'now' })).self).toBeNull()
+  expect((await failing.lookup.sessions({ me: 'now' }, failing.lookup.local())).self).toBeNull()
   // 물어보지 못해도 목록에 같은 ID가 있으면 그것이 나다.
-  expect((await failing.lookup.sessions({ me: 'other' })).self).toBe('other')
+  expect((await failing.lookup.sessions({ me: 'other' }, failing.lookup.local())).self).toBe('other')
   const remote = await rig([{ name: 'mini', agents }])
-  expect((await remote.lookup.sessions({ me: 'now' })).self).toBeNull()
+  expect((await remote.lookup.sessions({ me: 'now' }, remote.lookup.local())).self).toBeNull()
 })
 
 test('빈 워크트리 ID는 전체를 뜻하지 않는다', async () => {
@@ -248,14 +253,42 @@ test('빈 워크트리 ID는 전체를 뜻하지 않는다', async () => {
   expect((await t.lookup.sessions({ worktree: '' })).sessions).toEqual([])
 })
 
+test('다른 기기에서 부르면 그 기기만 이 컴퓨터로 본다', async () => {
+  const same = [wt('/p/krill', { id: 'x' })]
+  const t = await rig([
+    { name: 'mac', local: true, worktrees: same, agents: [agent()] },
+    {
+      name: 'mini',
+      worktrees: [wt('/p/krill', { id: 'y' }), wt('C:\\Work\\A', { id: 'w' })],
+      agents: [agent({ sessionId: 'first' })],
+      root: async () => 'first',
+    },
+    { name: 'off', state: down },
+  ])
+  const mini = from(t.ids[1]!)
+  expect(t.lookup.hosts(mini).map((h) => h.isLocal)).toEqual([false, true, false])
+  expect((await t.lookup.current(at('/p/krill/src'), mini)).id).toBe('y')
+  expect((await t.lookup.current(at('/p/krill/src'), t.lookup.local())).id).toBe('x')
+  expect((await t.lookup.current(at('c:/work/a/src'), mini)).id).toBe('w')
+  expect((await t.lookup.sessions({ me: 'now' }, mini)).self).toBe('first')
+  // 숨긴 워크트리는 링크를 거친 목록 경로에서도 알아본다.
+  const hidden = { real: '/private/p/krill/.x/t/src', linked: '/private/p/krill/.x/t' }
+  expect((await failure(t.lookup.current(at('/p/krill/.x/t/src', hidden), mini))).message).toContain('숨긴 워크트리')
+  expect(await failure(t.lookup.current(at('/p/krill'), from(t.ids[2]!)))).toMatchObject({ status: 502 })
+  expect(await failure(t.lookup.current(at('/p/krill'), from('gone')))).toMatchObject({ status: 404 })
+})
+
 test('이 컴퓨터가 연결돼 있지 않으면 현재 위치를 알 수 없다', async () => {
   const none = await rig([{ name: 'mini' }])
-  expect(await failure(none.lookup.current('/p/krill'))).toEqual({
+  expect(await failure(none.lookup.current(at('/p/krill'), none.lookup.local()))).toEqual({
     status: 404,
     message: '이 컴퓨터의 orca가 krill에 연결돼 있지 않다.',
   })
   const off = await rig([{ name: 'mac', local: true, state: down }])
-  expect(await failure(off.lookup.current('/p/krill'))).toEqual({ status: 502, message: 'mac: 연결이 끊겼다.' })
+  expect(await failure(off.lookup.current(at('/p/krill'), off.lookup.local()))).toEqual({
+    status: 502,
+    message: 'mac: 연결이 끊겼다.',
+  })
 })
 
 test('세션 하나는 마지막 답변까지 낸다', async () => {
@@ -316,13 +349,18 @@ test('명령 경로로 조회하고, 토큰과 입력을 확인한다', async ()
     sessions: [{ id: 's/1', lastMessage: '비밀 답변' }],
   })
   // 등록한 기기가 이 컴퓨터가 아니다.
-  expect(await get('/worktrees/current?path=%2Fp%2Fkrill')).toMatchObject({
+  expect(await get('/worktrees/current?cwd=%2Fp%2Fkrill&real=%2Fp%2Fkrill')).toMatchObject({
     status: 404,
     body: { code: 'not_found', message: '이 컴퓨터의 orca가 krill에 연결돼 있지 않다.' },
   })
-  for (const bad of ['/sessions?status=done', '/worktrees/current', '/worktrees/current?path=src'])
+  for (const bad of [
+    '/sessions?status=done',
+    '/worktrees/current',
+    '/worktrees/current?cwd=src&real=src',
+    '/worktrees/current?cwd=%2Fp',
+  ])
     expect(await get(bad), bad).toMatchObject({ status: 400, body: { code: 'bad_request' } })
-  for (const path of ['/hosts', '/worktrees', '/worktrees/current?path=%2Fp', '/sessions', '/sessions/x'])
+  for (const path of ['/hosts', '/worktrees', '/worktrees/current?cwd=%2Fp&real=%2Fp', '/sessions', '/sessions/x'])
     expect((await get(path, TOKEN)).status, path).toBe(401)
 
   const remote = (await (

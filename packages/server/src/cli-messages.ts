@@ -1,4 +1,3 @@
-import { isAbsolute } from 'node:path'
 import { OrcaRpcError, SendOutcomeUnknown, UnexpectedOrcaResponse } from '@krill/orca-client'
 import {
   flat,
@@ -9,6 +8,7 @@ import {
   type CliStart,
   type CliWait,
 } from '@krill/protocol'
+import type { CliCaller } from './cli-caller.js'
 import { LookupError, only, type At, type CliLookup } from './cli-lookup.js'
 import type { HostsService } from './hosts-service.js'
 import type { OrcaDeps } from './orca-deps.js'
@@ -64,10 +64,10 @@ export class CliMessages {
     private readonly log: (line: string) => void,
   ) {}
 
-  async send(id: string, q: CliSend): Promise<CliSent> {
+  async send(id: string, q: CliSend, caller: CliCaller): Promise<CliSent> {
     const self = () => new LookupError(400, '자기 자신에게는 보낼 수 없다.')
     if (id === q.from.me) throw self()
-    const [to, from] = await Promise.all([this.target(id, q.host), this.sender(q.from)])
+    const [to, from] = await Promise.all([this.target(id, q.host), this.sender(q.from, caller)])
     if (id === from.sessionId) throw self()
     // /clear한 채팅은 지금 ID와 목록의 ID가 다르다. 내 목록 ID를 모르면 대상 기기에 물어본다.
     if (q.from.me && !from.sessionId && (await this.rootOn(to, q.from.me)) === id) throw self()
@@ -76,8 +76,8 @@ export class CliMessages {
   }
 
   /** 빈 채팅을 만들고 첫 글을 보낸다. 세션 ID가 요청 ID에서 나오므로 다시 불러도 하나만 생긴다. */
-  async start(q: CliStart): Promise<CliSent> {
-    const [to, from] = await Promise.all([this.lookup.worktree(q.worktreeId, q.host), this.sender(q.from)])
+  async start(q: CliStart, caller: CliCaller): Promise<CliSent> {
+    const [to, from] = await Promise.all([this.lookup.worktree(q.worktreeId, q.host), this.sender(q.from, caller)])
     const sessionId = `krill-${q.requestId}`
     const conn = this.hosts.connection(to.hostId)
     try {
@@ -204,17 +204,17 @@ export class CliMessages {
     return only((await this.lookup.session(id, host)).sessions, '세션')
   }
 
-  /** 명령을 부른 쪽. 명령은 이 컴퓨터에서만 부른다. 모르는 값은 비운다. */
-  private async sender(from: CliSender): Promise<Sender> {
-    const local = this.hosts.summaries().find((h) => h.isLocal)
-    if (!local) return {}
+  /** 명령을 부른 쪽. 부른 기기에서만 찾는다. 모르는 값은 비운다. */
+  private async sender(from: CliSender, caller: CliCaller): Promise<Sender> {
+    const host = this.hosts.summaries().find((h) => h.id === caller.hostId)
+    if (!host) return {}
     const [here, mine] = await Promise.all([
-      isAbsolute(from.cwd) ? this.lookup.current(from.cwd).catch(() => undefined) : undefined,
-      from.me ? this.lookup.sessions({ host: local.id, me: from.me }).catch(() => undefined) : undefined,
+      this.lookup.current(from.here, caller).catch(() => undefined),
+      from.me ? this.lookup.sessions({ host: host.id, me: from.me }, caller).catch(() => undefined) : undefined,
     ])
     const agent = mine?.self ? mine.sessions.find((s) => s.id === mine.self)?.agent : undefined
     return {
-      host: local.name,
+      host: host.name,
       ...(here ? { repo: here.repo, branch: here.branch } : {}),
       ...(agent ? { agent } : {}),
       ...(mine?.self ? { sessionId: mine.self } : {}),
