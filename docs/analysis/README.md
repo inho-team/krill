@@ -30,6 +30,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [16-b4-teams.md](16-b4-teams.md) | B4 팀·Needs you 점검(팀원 세션 실제 e2e, 실측으로 고친 것) |
 | [17-b5-pwa.md](17-b5-pwa.md) | B5 PWA 점검(서비스 워커 캐시 범위, 연결 안 됨 화면, 실제 Tailscale 에뮬레이션 확인) |
 | [17-b6-tickets.md](17-b6-tickets.md) | B6 티켓·칸반 점검(팀원에게 시키기 실제 e2e, 넣지 않은 시안 요소) |
+| [20-d0-windows-daemon.md](20-d0-windows-daemon.md) | D0 Windows 터미널 데몬 시험(관문 결과, 서명·시작 방법 조건, 다른 ADE 조사) |
 
 ## 고정 커밋
 
