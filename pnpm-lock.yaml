@@ -180,6 +180,9 @@ importers:
       '@hono/node-server':
         specifier: ^2.1.13
         version: 2.1.13(hono@5.0.3)
+      '@krill/daemon':
+        specifier: workspace:*
+        version: link:../daemon
       '@krill/orca-client':
         specifier: workspace:*
         version: link:../orca-client

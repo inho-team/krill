@@ -10,6 +10,8 @@ export type ApiErrorCode =
   | 'orca_unexpected_response'
   | 'pairing_failed'
   | 'internal'
+  /** krill 데몬 연결(daemon_bad_code 등). */
+  | `daemon_${'bad_code' | 'not_tailnet' | 'refused' | 'unreachable'}`
 
 export type ApiError = {
   code: ApiErrorCode

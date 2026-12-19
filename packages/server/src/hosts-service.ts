@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type { HostState, OpenAgent, OrcaConnection, OrcaRepo, OrcaWorktree } from '@krill/orca-client'
 import type { HostSummary, TreeRepo } from '@krill/protocol'
+import type { DaemonLinks } from './daemon-links.js'
 import type { HostConnectionLike, OrcaDeps } from './orca-deps.js'
 import type { Store, StoredHost } from './store.js'
 
@@ -26,8 +27,10 @@ export class HostsService extends EventEmitter {
     private readonly deps: OrcaDeps,
     private readonly log: (line: string) => void,
     private readonly treePollMs = 5000,
+    private readonly daemons?: DaemonLinks,
   ) {
     super()
+    daemons?.on('state', () => this.emit('hosts', this.summaries()))
   }
 
   start(): void {
@@ -43,7 +46,13 @@ export class HostsService extends EventEmitter {
   }
 
   summaries(): HostSummary[] {
-    return [...this.live.values()].map(({ stored, conn }) => summarize(stored, conn.state))
+    return [...this.live.values()].map(({ stored, conn }) => {
+      const daemon = this.daemons?.get(stored.id)
+      return {
+        ...summarize(stored, conn.state),
+        ...(daemon ? { daemon: { state: daemon.state, ...(daemon.reason ? { reason: daemon.reason } : {}) } } : {}),
+      }
+    })
   }
 
   connection(id: string): OrcaConnection {
@@ -93,6 +102,7 @@ export class HostsService extends EventEmitter {
     this.live.delete(id)
     this.store.deleteHost(id)
     this.log(`기기 삭제: ${l.stored.id.slice(0, 8)}`)
+    void this.daemons?.unlink(id)
     this.emit('hosts', this.summaries())
   }
 

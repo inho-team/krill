@@ -9,6 +9,8 @@ import { AgentRelay } from './agent-relay.js'
 import { AgentStatusWatcher } from './agent-status.js'
 import { mountCliRoutes, removeCliConnection, writeCliConnection } from './cli-access.js'
 import { CliLookup } from './cli-lookup.js'
+import { DaemonLinks } from './daemon-links.js'
+import { mountDaemonRoutes } from './daemon-routes.js'
 import { HostsService } from './hosts-service.js'
 import { ExternalAccess, mountRemoteRoutes } from './external.js'
 import { createApi, sessionTokenApiAuth } from './http.js'
@@ -82,7 +84,8 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const deps = opts.orca ?? realOrcaDeps()
   deps.setOrcaClientHome(join(opts.dataDir, 'orca-client'))
   const store = openStore(opts.dataDir)
-  const hosts = new HostsService(store, deps, log)
+  const daemons = new DaemonLinks(store, log)
+  const hosts = new HostsService(store, deps, log, undefined, daemons)
   const teams = new TeamsService(store)
   const tickets = new TicketsService(store, teams)
   const workflows = new WorkflowsService(store, {
@@ -234,6 +237,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     log,
   })
   mountRemoteRoutes(app, external, remote)
+  mountDaemonRoutes(app, hosts, daemons)
   // krill 명령은 화면과 다른 토큰을 쓴다. 정적 파일 처리보다 먼저 붙인다.
   const cliToken = randomBytes(32).toString('hex')
   mountCliRoutes(app, { token: cliToken, tickets, teams, lookup: new CliLookup(hosts, log) })
@@ -266,6 +270,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     log(`krill 명령 접속 정보를 쓰지 못했다: ${(e as NodeJS.ErrnoException).code ?? '알 수 없는 오류'}`)
   }
   hosts.start()
+  daemons.start()
   await external.resume()
   await cloudflare.resume()
   log(`서버 시작: http://127.0.0.1:${port}`)
@@ -281,6 +286,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
       await external.close()
       watcher.stopAll()
       hosts.stop()
+      daemons.stop()
       ws.close()
       server.closeAllConnections()
       await new Promise<void>((r) => server.close(() => r()))

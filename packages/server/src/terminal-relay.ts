@@ -24,6 +24,9 @@ type Entry = {
   gen: number
 }
 
+/** 데몬 터미널은 유실 여부와, 단말 질의에 서버 쪽이 답한다는 표시를 함께 준다. */
+export type RelaySnapshot = TerminalSnapshot & { gap?: boolean; answered?: boolean }
+
 export type RelayOptions = {
   deps: Pick<OrcaDeps, 'openTerminalStream'>
   connection: (hostId: string) => OrcaConnection
