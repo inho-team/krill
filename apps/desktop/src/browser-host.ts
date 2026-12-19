@@ -262,6 +262,8 @@ export function createBrowserHost(opts: {
       // 경고 창은 사용자 화면에 띄우지 않고 CDP로 답한다. 빼지 않으면 Electron이 창을 연다.
       view.webContents.removeAllListeners('-run-dialog')
       view.webContents.debugger.attach('1.3')
+      // 보이지 않는 페이지의 소리가 사용자에게 들리지 않게 한다.
+      view.webContents.setAudioMuted(true)
       view.setBounds({ x: 0, y: 0, ...BROWSER_AGENT_SIZE })
       agentStage().contentView.addChildView(view)
     }
@@ -358,6 +360,7 @@ export function createBrowserHost(opts: {
           const made = (o as { webContents?: WebContents }).webContents
           const child = add({ id, spaceId: p.spaceId, owner: p.owner }, made)
           if (!made) void child.view.webContents.loadURL(url || 'about:blank').catch(() => {})
+          if (p.owner === 'agent') events?.opened(id)
           return child.view.webContents
         },
       }

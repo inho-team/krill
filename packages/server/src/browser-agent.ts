@@ -17,6 +17,8 @@ import type { BrowserService } from './browser.js'
 export type Driver = {
   run(action: BrowserPageAction, signal: AbortSignal): Promise<ActionResult>
   dispose(): void
+  /** 답을 기다리는 경고 창. */
+  readonly waitingDialog?: { type: string; message: string } | undefined
 }
 export type Run = { id: string; spaceId: string; end(): void }
 
@@ -64,9 +66,9 @@ export class BrowserAgents {
     opts.browser.on('agentClosed', (pageId: string) => this.drop(pageId))
     opts.browser.on('agentPopup', (opener: string, page: string) => {
       this.spaceOf(page)?.popups.push({ opener, page })
-      // 바로 붙어야 새 창이 띄우는 경고 창을 놓치지 않는다.
-      void this.driver(page).catch(() => {})
     })
+    // 바로 붙어야 새 창이 띄우는 경고 창을 놓치지 않고, 인쇄도 처음부터 막는다.
+    opts.browser.on('agentOpened', (page: string) => void this.driver(page).catch(() => {}))
     const saved = opts.store.getSetting<unknown>(SPACES_KEY, [])
     for (const m of Array.isArray(saved) ? (saved as Meta[]) : [])
       if (typeof m?.id === 'string' && typeof m.name === 'string') this.interrupted.set(m.id, m)
@@ -235,11 +237,28 @@ export class BrowserAgents {
       const r = await driver.run(action, signal)
       this.record(s, action.do, pageId, r.point ? { point: r.point } : {})
       return r
-    } catch (e) {
+    } catch (cause) {
+      const stuck =
+        cause instanceof ActionError && cause.code === 'timeout' ? await this.dialogElsewhere(s, pageId) : undefined
+      const e = stuck ?? cause
       const error = e instanceof ActionError || e instanceof BrowserError ? e.code : 'internal'
       this.record(s, action.do, pageId, { error })
       throw e
     }
+  }
+
+  /** 새 창의 경고 창은 그 창을 연 페이지까지 멈춘다. 어디에 답해야 하는지 알린다. */
+  private async dialogElsewhere(s: Space, pageId: string): Promise<ActionError | undefined> {
+    for (const { id } of this.opts.browser.pagesOf(s.id)) {
+      if (id === pageId) continue
+      const d = (await this.drivers.get(id)?.catch(() => undefined))?.waitingDialog
+      if (d)
+        return new ActionError(
+          'dialog_open',
+          `${short(id)}에 ${d.type} 창이 떠 있어 이 페이지도 멈췄다: ${JSON.stringify(d.message)}. space.page('${short(id)}')의 acceptDialog()나 dismissDialog()로 답한다.`,
+        )
+    }
+    return undefined
   }
 
   private driver(pageId: string): Promise<Driver> {

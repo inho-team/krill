@@ -35,8 +35,10 @@ class ScriptError extends Error {
 /** 바로 시작하는 동작. 기다렸는지를 기억해 `await`를 빠뜨린 것을 가려낸다. */
 class Task<T> implements PromiseLike<T> {
   seen = false
+  settled = false
   constructor(readonly done: Promise<T>) {
-    done.catch(() => {})
+    const end = () => void (this.settled = true)
+    done.then(end, end)
   }
   // oxlint-disable-next-line unicorn/no-thenable
   then<A = T, B = never>(
@@ -220,6 +222,9 @@ export async function runScript(io: Io, run: CliBrowserRun, code: string): Promi
     io.err(`${text}\n`)
     exit = 1
   }
+  // await 없이 부른 함수의 실패도 스크립트의 실패다.
+  const lost = (e: unknown) => fail(`await 없이 부른 함수가 실패했다.\n${explain(e)}`)
+  process.on('unhandledRejection', lost)
   try {
     const head = '(async (space, console) => {'
     const main = new Script(`${head}${code}\n})`, {
@@ -230,20 +235,29 @@ export async function runScript(io: Io, run: CliBrowserRun, code: string): Promi
     await main(api, log)
   } catch (e) {
     fail(explain(e))
-  } finally {
-    process.emitWarning = warn
   }
-  for (const { name, task } of tasks) {
-    if (task.seen) continue
+  // 본문이 끝났는데 아직 돌고 있거나 이제 시작하는 동작은, 그것을 부른 함수 앞에 await가 없는 것이다.
+  const late = new Set(tasks.filter((t) => t.task.seen && !t.task.settled))
+  for (let i = 0; i < tasks.length; i++) {
+    const { name, task } = tasks[i]!
     const error = await task.done.then(
       () => undefined,
       (e: unknown) => ({ e }),
     )
+    // 이 동작을 기다리던 함수가 다음 동작을 시작할 틈을 준다.
+    const before = tasks.length
+    await new Promise((r) => setImmediate(r))
+    for (const t of tasks.slice(before)) late.add(t)
+    if (task.seen) continue
     if (error) fail(`${name} 앞에 await가 없고, 실패했다.\n${explain(error.e)}`)
     else io.err(`! ${name} 앞에 await가 없다. 다음 줄이 이 동작보다 먼저 실행될 수 있다.\n`)
   }
-  // 스크립트가 잡아서 넘긴 것까지 모두 끝난 뒤의 상태를 적는다.
-  await Promise.allSettled(tasks.map((t) => t.task.done))
+  if (late.size)
+    io.err(
+      `! 스크립트 본문이 끝난 뒤에도 동작이 남아 있었다(${[...late].map((t) => t.name).join(', ')}). 이 동작을 부른 함수 앞에 await를 붙인다. forEach 대신 for…of를 쓴다.\n`,
+    )
+  process.emitWarning = warn
+  process.off('unhandledRejection', lost)
   io.out(statusLine(space))
   return exit
 }

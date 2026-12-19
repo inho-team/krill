@@ -385,3 +385,88 @@ test('에이전트가 만든 공간을 krill 화면에서 보고 끝낸다', asy
   await pane.waitFor({ state: 'detached' })
   expect(await s.send({ page: 'p1', action: { do: 'reload' } })).toHaveProperty('error')
 })
+
+test('열리자마자 경고 창을 띄우는 새 창에도 답할 수 있다', async () => {
+  const s = await space('/windows')
+  await s.send({ page: 'p1', action: { do: 'click', target: 'loc=role:button[name=경고 새 창]', timeout: 2000 } })
+  const at = Date.now()
+  await expect
+    .poll(async () => JSON.stringify(await s.send({ page: 'p2', action: { do: 'snapshot' } })), {
+      timeout: 5000,
+    })
+    .toMatch(/dialog_open.*만료/)
+  await s.act({ do: 'dialog', accept: true }, 'p2')
+  expect(await s.read({}, 'p2')).toContain('본문')
+  expect(await s.title('p2')).toBe('답한 뒤')
+  expect(Date.now() - at).toBeLessThan(5000)
+  expect(await s.title()).toBe('여는 곳')
+})
+
+test('새 창에서도 처음부터 인쇄와 복사가 막혀 있다', async () => {
+  const s = await space('/windows')
+  await s.click('loc=role:button[name=빈 창]')
+  expect(await s.title()).toBe('빈 창 false,false')
+  await s.click('loc=role:button[name=영수증]')
+  await expect.poll(() => s.title('p3')).toBe('인쇄 false')
+})
+
+test('iframe을 덮은 요소를 대신 누르지 않는다', async () => {
+  const s = await space('/traps')
+  const refs = (await s.read({ full: true })).match(/button "안쪽" \[ref=(\d+)\]/g)!.map((x) => `@${/\d+/.exec(x)![0]}`)
+  expect(refs).toHaveLength(2)
+  for (const r of refs) expect(await s.fails({ do: 'click', target: r })).toMatch(/^not_actionable .*덮고/)
+  expect(await s.title()).toBe('함정')
+})
+
+test('초점을 받지 못하는 대상에 보낸 키가 다른 요소로 가지 않는다', async () => {
+  const s = await space('/traps')
+  await s.act({ do: 'press', keys: 'Shift', target: 'loc=css:#del' }).catch(() => {})
+  await s.act({ do: 'press', keys: 'Tab', target: 'loc=css:#del' }).catch(() => {})
+  await s.act({ do: 'press', keys: 'ArrowDown', target: 'loc=css:#del' })
+  expect(await s.fails({ do: 'press', keys: 'Enter', target: 'loc=css:#save' })).toMatch(/^not_actionable .*꺼져/)
+  expect(await s.fails({ do: 'press', keys: 'Enter', target: 'loc=css:#plain' })).toMatch(/^not_actionable .*초점/)
+  expect(await s.title()).toBe('함정')
+})
+
+/** 화면에 떠 있는 이 앱의 메뉴와 고르개 창 수(macOS). 운영체제의 메뉴는 Electron이 모른다. */
+async function menus(): Promise<number> {
+  const pids = await app.evaluate(({ app: a }) => a.getAppMetrics().map((m) => m.pid))
+  const code = `ObjC.import('CoreGraphics'); const all = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1, 0)))
+    all.filter((w) => ${JSON.stringify(pids)}.includes(w.kCGWindowOwnerPID) && (w.kCGWindowLayer > 0 || /color/i.test(w.kCGWindowName || ''))).length`
+  const child = spawn('osascript', ['-l', 'JavaScript', '-e', code])
+  let out = ''
+  child.stdout.on('data', (d) => (out += d))
+  await new Promise((done) => child.on('close', done))
+  if (!/^\d+\s*$/.test(out)) throw new Error(`창 목록을 읽지 못했다: ${out}`)
+  return Number(out)
+}
+
+test.runIf(process.platform === 'darwin')('드롭다운과 고르개가 사용자 화면에 메뉴를 띄우지 않는다', async () => {
+  const s = await space('/pickers')
+  const before = await menus()
+  expect(await s.fails({ do: 'click', target: 'loc=css:#s' })).toMatch(/^not_actionable .*select/)
+  expect(await s.fails({ do: 'click', target: 'loc=css:#c' })).toMatch(/^not_actionable .*fill/)
+  expect(await s.fails({ do: 'press', keys: 'ArrowDown', target: 'loc=css:#s' })).toMatch(/^not_actionable .*select/)
+  await s.click('loc=role:button[name=열기]')
+  expect(await s.title()).toBe('열려고 함')
+  await s.click('loc=css:#d')
+  await s.act({ do: 'press', keys: 'Space', target: 'loc=css:#d' })
+  await new Promise((r) => setTimeout(r, 400))
+  expect(await menus()).toBe(before)
+  await s.click('loc=css:#l')
+  await s.act({ do: 'press', keys: 'ArrowDown' })
+  await new Promise((r) => setTimeout(r, 400))
+  expect(await menus(), 'datalist').toBe(before)
+  // 여러 개를 고르는 목록과 고르기, 채우기는 그대로 된다.
+  await s.act({ do: 'select', target: 'loc=css:#s', values: ['유료'] })
+  await s.act({ do: 'fill', target: 'loc=css:#c', text: '#ff0000' })
+  expect((await s.act({ do: 'evaluate', code: 's.value + c.value' })).value).toBe('유료#ff0000')
+  expect(
+    await app.evaluate(({ webContents }) =>
+      webContents
+        .getAllWebContents()
+        .filter((w) => /pickers/.test(w.getURL()))
+        .map((w) => w.isAudioMuted()),
+    ),
+  ).toEqual([true])
+})

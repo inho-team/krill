@@ -135,6 +135,30 @@ test('await를 빠뜨려도 끝까지 기다리고 실패를 알린다', async (
   expect([ok.exit, ok.err]).toEqual([0, expect.stringContaining('await')])
 })
 
+test('도우미 함수 앞의 await를 빠뜨려도 남은 동작까지 하고 알린다', async () => {
+  const seen: string[] = []
+  const slow = (fail: boolean) => async (act: Act) => {
+    const a = act.action!
+    await new Promise((r) => setTimeout(r, 10))
+    seen.push(String(a.do))
+    if (fail && a.do === 'click') throw { code: 'not_found', message: '없다' }
+    return {}
+  }
+  const save = (body: string) => `const p = space.page('p1')
+async function save() { ${body} }
+save()`
+  const two = `await p.fill('@1', 'a'); await p.click('@2')`
+  const ok = await script(save(two), slow(false))
+  expect(seen).toEqual(['fill', 'click'])
+  expect([ok.exit, ok.err]).toEqual([0, expect.stringContaining('await')])
+  // 함수 안에서 잡은 실패도, 잡지 않은 실패도 조용히 넘어가지 않는다.
+  const caught = await script(save(`try { ${two} } catch {}`), slow(true))
+  expect(caught.err).toContain('await')
+  const bad = await script(save(two), slow(true))
+  expect([bad.exit, bad.err]).toEqual([1, expect.stringContaining('not_found: 없다')])
+  expect(bad.out.trim().split('\n').at(-1)).toBe(STATUS.trim())
+})
+
 test('경고 창, 새 창, 알림은 부르지 않아도 적는다', async () => {
   const r = await script(`const x = await space.page('p1').click('@1'); console.log(x.popups[0])`, () => ({
     notes: ['이동이 아직 끝나지 않았다.'],

@@ -9,6 +9,13 @@ export const PROBE = `function (hit) {
   if (style.visibility === 'hidden') return { error: 'hidden' }
   if (el.closest('[inert]')) return { error: 'disabled' }
   if (el.matches(':disabled') || el.closest('[aria-disabled="true"]')) return { error: 'disabled' }
+  if (hit === 'click') {
+    // 누르면 운영체제의 메뉴나 색 고르개가 사용자 화면에 뜬다.
+    const label = el.closest('label')
+    const on = (label && label.control) || el
+    if (el.tagName === 'SELECT' && !el.multiple && el.size < 2) return { error: 'use', use: 'select' }
+    if (on.tagName === 'INPUT' && on.type === 'color') return { error: 'use', use: 'fill' }
+  }
   const all = [...el.getClientRects()].filter((r) => r.width > 0 && r.height > 0)
   if (!all.length) return { error: 'hidden' }
   const base = el.getBoundingClientRect()
@@ -38,6 +45,7 @@ export const PREPARE_FILL = `function (text) {
   if (type === 'file') return { error: 'use', use: 'upload' }
   if (el.tagName === 'SELECT') return { error: 'use', use: 'select' }
   el.focus()
+  if (el.getRootNode().activeElement !== el) return { error: 'focus' }
   if (/^(date|time|month|week|datetime-local|color|range)$/.test(type)) {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, text)
     if (text !== '' && el.value === '') return { error: 'value' }
@@ -86,11 +94,27 @@ export const SELECT = `function (values) {
 }`
 
 export const FOCUS = `function () {
-  const el = this.nodeType === 1 ? this : this.parentElement
+  let el = this.nodeType === 1 ? this : this.parentElement
   if (!el || !el.isConnected) return { error: 'detached' }
+  if (el.tagName === 'LABEL' && el.control) el = el.control
+  if (el.matches(':disabled') || el.closest('[inert]')) return { error: 'disabled' }
   el.focus()
-  return {}
+  // 초점을 받지 못했으면 키가 다른 요소로 간다.
+  const on = el.getRootNode().activeElement
+  return on && (on === el || el.contains(on)) ? {} : { error: 'focus' }
 }`
+
+/** 초점이 드롭다운에 있는지. 이때 화살표와 Space는 사용자 화면에 메뉴를 띄운다. */
+export const ON_DROPDOWN = `(() => {
+  let el = document.activeElement
+  for (;;) {
+    let next = el && el.shadowRoot && el.shadowRoot.activeElement
+    if (!next && el && el.tagName === 'IFRAME') try { next = el.contentDocument.activeElement } catch {}
+    if (!next) break
+    el = next
+  }
+  return !!el && el.tagName === 'SELECT' && !el.multiple && el.size < 2
+})()`
 
 export const IS_FILE = `function () {
   if (!this.isConnected) return { error: 'detached' }
@@ -109,13 +133,41 @@ export const QUERY = `(css) => {
 }`
 
 /**
- * 모든 문서가 실행되기 전에 넣는다. 사용자의 화면에 인쇄 창을 띄우거나 클립보드를 바꾸지 못하게 한다.
+ * 모든 문서가 실행되기 전에 넣는다. 사용자의 화면에 인쇄 창, 드롭다운 메뉴, 색·날짜 고르개를 띄우거나
+ * 클립보드를 바꾸지 못하게 한다. 에이전트 페이지의 창은 투명하지만 운영체제의 메뉴는 그대로 보이기 때문이다.
  * 탐지를 피하려는 것이 아니며 그 밖의 동작은 바꾸지 않는다.
  */
 export const GUARD = `(() => {
-  window.print = () => {}
-  const exec = Document.prototype.execCommand
-  Document.prototype.execCommand = function (name, ...rest) {
-    return /^(copy|cut)$/i.test(String(name)) ? false : exec.call(this, name, ...rest)
+  const guard = (w) => {
+    w.print = () => {}
+    const exec = w.Document.prototype.execCommand
+    w.Document.prototype.execCommand = function (name, ...rest) {
+      return /^(copy|cut)$/i.test(String(name)) ? false : exec.call(this, name, ...rest)
+    }
+    for (const c of [w.HTMLInputElement, w.HTMLSelectElement]) if (c.prototype.showPicker) c.prototype.showPicker = () => {}
+    const dropdown = (el) => !!el && el.tagName === 'SELECT' && !el.multiple && el.size < 2
+    const picker = (el) => !!el && el.tagName === 'INPUT' && /^(color|date|time|month|week|datetime-local)$/.test(el.type)
+    const stop = (when) => (e) => { if (when(e.composedPath()[0], e)) e.preventDefault() }
+    w.addEventListener('mousedown', stop(dropdown), true)
+    w.addEventListener('click', stop(picker), true)
+    w.addEventListener('keydown', stop((el, e) =>
+      (dropdown(el) && /^( |ArrowUp|ArrowDown|F4)$/.test(e.key)) ||
+      (picker(el) && (/^( |F4)$/.test(e.key) || (e.altKey && e.key === 'ArrowDown') || (el.type === 'color' && e.key === 'Enter')))), true)
+    // 제안 목록도 따로 뜨는 창이다. 초점이 있는 동안만 떼어 둔다.
+    w.addEventListener('focus', (e) => {
+      const el = e.composedPath()[0]
+      const list = el && el.tagName === 'INPUT' && el.getAttribute('list')
+      if (!list) return
+      el.removeAttribute('list')
+      el.addEventListener('blur', () => el.hasAttribute('list') || el.setAttribute('list', list), { once: true })
+    }, true)
+    // 빈 새 창은 연 쪽이 바로 내용을 채우므로, 돌려주기 전에 같은 보호를 넣는다.
+    const open = w.open
+    w.open = function (...a) {
+      const made = open.apply(this, a)
+      try { if (made) guard(made) } catch {}
+      return made
+    }
   }
+  guard(window)
 })()`

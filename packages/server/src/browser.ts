@@ -28,6 +28,8 @@ export interface BrowserHostEvents {
   state(pageId: string, patch: PagePatch): void
   /** 페이지가 새 창을 연다. 같은 공간의 새 페이지 id를 주거나, 거절하면 undefined. */
   popup(openerId: string, url: string, background: boolean): string | undefined
+  /** 새 창의 페이지가 만들어져 CDP로 붙을 수 있다. */
+  opened(pageId: string): void
   /** 페이지가 스스로 닫혔다. */
   closed(pageId: string): void
   allows(url: string): boolean
@@ -42,7 +44,7 @@ const MAX_AGENT_SPACES = 4
 
 /**
  * 공간과 페이지의 유일한 기준. 바뀌면 'pages'를 낸다.
- * 에이전트 공간에서는 새 창('agentPopup')과 스스로 닫힌 페이지('agentClosed')도 알린다.
+ * 에이전트 공간에서는 새 창('agentPopup', 붙을 수 있게 되면 'agentOpened')과 스스로 닫힌 페이지('agentClosed')도 알린다.
  */
 export class BrowserService extends EventEmitter {
   private readonly me: Space = { id: 'me', owner: 'user', name: '', seq: 0, pages: new Map() }
@@ -66,6 +68,7 @@ export class BrowserService extends EventEmitter {
     opts.host.bind({
       state: (id, patch) => this.onState(id, patch),
       popup: (openerId, url, background) => this.onPopup(openerId, url, background),
+      opened: (id) => void this.emit('agentOpened', id),
       closed: (id) => {
         const space = this.spaceOf(id)
         if (!space) return

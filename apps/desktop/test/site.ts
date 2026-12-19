@@ -32,6 +32,26 @@ const FIXTURES: Record<string, string> = {
     <div id=d draggable=true ondragstart="event.dataTransfer.setData('text','42')">끌 것</div>
     <div id=z role=region aria-label=놓을곳 style="height:60px;background:#eee" ondragover="event.preventDefault()"
       ondrop="event.preventDefault();this.textContent='놓음 '+event.dataTransfer.getData('text')"></div></div>`,
+  // 열리자마자 경고 창을 띄우고, 스스로 인쇄하려는 새 창. 원래 함수가 남아 있는지 제목에 적는다.
+  '/nag': `<!doctype html><title>잔소리</title><script>alert('로그인이 만료됐습니다');document.title='답한 뒤'</script><p>본문</p>`,
+  '/receipt': `<!doctype html><script>document.title='인쇄 '+/native/.test(String(window.print))</script>`,
+  '/windows': `<!doctype html><title>여는 곳</title><button onclick="window.open('/nag')">경고 새 창</button>
+    <button onclick="window.open('/receipt')">영수증</button>
+    <button onclick="const w=window.open('');document.title='빈 창 '+[w.print,w.document.execCommand].map(f=>/native/.test(String(f)))">빈 창</button>`,
+  '/traps': `<!doctype html><title>함정</title><div style="position:relative;height:120px;width:300px">
+    <iframe title=안 src="/trapped" style="width:300px;height:120px;border:0"></iframe>
+    <div id=banner style="position:absolute;inset:0;background:#ccc" onclick="document.title='배너 눌림'">동의함</div></div>
+    <div style="position:relative;height:120px;width:300px">
+    <iframe title=밖 src="OTHER/trapped" style="width:300px;height:120px;border:0"></iframe>
+    <div id=far style="position:absolute;inset:0;background:#ddd" onclick="document.title='배너 눌림'">동의함</div></div>
+    <button id=del onclick="document.title='삭제됨'">삭제</button><button id=save disabled>꺼진 저장</button>
+    <div id=plain>글자뿐</div>`,
+  '/trapped': `<!doctype html><body style="margin:0"><button style="width:200px;height:80px">안쪽</button>`,
+  '/pickers': `<!doctype html><title>고르개</title><select id=s aria-label=요금><option>무료<option>유료</select>
+    <label>색 <input id=c type=color value="#112233"></label><input id=d type=date><input id=l list=dl>
+    <datalist id=dl><option>가<option>나</datalist>
+    <select id=m multiple size=2><option>하나<option>둘</select>
+    <button id=p onclick="for(const i of [s,c,d]){try{i.showPicker()}catch(e){}}document.title='열려고 함'">열기</button>`,
   '/many': `<!doctype html><title>많음</title>${Array.from({ length: 1000 }, (_, i) => `<button>버튼 ${i}</button>`).join('')}`,
 }
 

@@ -2,7 +2,7 @@ import type { BrowserPageAction, BrowserReceipt } from '@krill/protocol'
 import type { Cdp } from './cdp.js'
 import { ActionError } from './errors.js'
 import { Frames, type FrameRef, type Page } from './frames.js'
-import { CHECK_FILL, FOCUS, GUARD, IS_FILE, PREPARE_FILL, PROBE, QUERY, SELECT } from './in-page.js'
+import { CHECK_FILL, FOCUS, GUARD, ON_DROPDOWN, IS_FILE, PREPARE_FILL, PROBE, QUERY, SELECT } from './in-page.js'
 import { parseKeys } from './keys.js'
 import { parseTarget, type Target } from './target.js'
 import { describe, findRole, findText, hasText, render, type AxNode, type FrameInput, type Hit } from './tree.js'
@@ -41,6 +41,7 @@ export class PageDriver {
   private mainFrame = ''
   private dialog: { type: string; message: string; sessionId: string | undefined } | undefined
   private readonly waiting = new Set<(e: Error) => void>()
+  private started: Promise<void> | undefined
   private chooser = false
   private drag: unknown
   private queue: Promise<unknown> = Promise.resolve()
@@ -52,24 +53,34 @@ export class PageDriver {
 
   static async attach(cdp: Cdp): Promise<PageDriver> {
     const d = new PageDriver(cdp)
-    await d.frames.start()
-    const [top] = await d.frames.list(undefined)
-    d.mainFrame = top!.id
-    d.main.loader = top!.loaderId
-    // 새 창은 이미 열린 문서에 붙는다.
-    await cdp.send('Runtime.evaluate', { expression: GUARD })
+    d.begin().catch(() => {})
     return d
+  }
+
+  /** 경고 창에 답하기 전에는 끝나지 않을 수 있어, 붙는 일을 기다리는 쪽은 첫 동작이다. 실패하면 다시 한다. */
+  private begin(): Promise<void> {
+    this.started ??= (async () => {
+      await this.frames.start()
+      const [top] = await this.frames.list(undefined)
+      this.mainFrame = top!.id
+      this.main.loader = top!.loaderId
+      // 새 창은 이미 열린 문서에 붙는다.
+      await this.cdp.send('Runtime.evaluate', { expression: GUARD })
+    })().catch((e: unknown) => {
+      this.started = undefined
+      throw e
+    })
+    return this.started
+  }
+
+  /** 답을 기다리는 경고 창. */
+  get waitingDialog(): { type: string; message: string } | undefined {
+    return this.dialog
   }
 
   dispose(): void {
     for (const off of this.offs) off()
     this.interrupt(new ActionError('page_closed', '페이지가 닫혔다.'))
-  }
-
-  /** 예전 요소 번호를 모두 버린다. */
-  forgetRefs(): void {
-    this.refs.clear()
-    this.numbers.clear()
   }
 
   /** 한 페이지의 동작은 차례로 한다. */
@@ -184,6 +195,11 @@ export class PageDriver {
     const run: Run = { signal, deadline: Date.now() + ms, notes: [] }
     this.check(run)
     if (action.do === 'dialog') return { receipt: await this.answer(run, action) }
+    // 붙는 동안 뜬 창도 동작을 시작하기 전이므로 같은 오류로 알린다.
+    if (!this.dialog)
+      await this.race(run, this.begin()).catch((e: unknown) => {
+        if (!(e instanceof DialogOpened) && !this.dialog) throw e
+      })
     if (this.dialog)
       throw new ActionError(
         'dialog_open',
@@ -228,7 +244,7 @@ export class PageDriver {
         return this.settle(run)
       }
       case 'click': {
-        const at = await this.point(run, a.target)
+        const at = await this.point(run, a.target, 'click')
         await this.mouse(run, 'mouseMoved', at)
         for (let n = 1; n <= (a.count ?? 1); n++) {
           const o = { button: a.button ?? 'left', clickCount: n }
@@ -246,6 +262,10 @@ export class PageDriver {
       case 'press': {
         const { text, ...key } = parseKeys(a.keys)
         if (a.target) await this.onElement(run, a.target, FOCUS)
+        if (/^( |ArrowUp|ArrowDown|F4)$/.test(key.key)) {
+          const r = await this.call(run, 'Runtime.evaluate', { expression: ON_DROPDOWN, returnByValue: true })
+          if (r.result.value) throw new ActionError('not_actionable', '드롭다운의 항목은 키 대신 select로 고른다.')
+        }
         await this.call(run, 'Input.dispatchKeyEvent', {
           type: text ? 'keyDown' : 'rawKeyDown',
           ...key,
@@ -591,6 +611,7 @@ export class PageDriver {
     if (p.error === 'detached' && t.by === 'ref') throw stale()
     if (p.error === 'use') throw fail(`이 요소에는 ${p.use}을 쓴다.`)
     if (p.error === 'value') throw fail('이 칸이 받지 않는 값이다. 날짜는 2026-12-31, 시간은 13:30처럼 적는다.')
+    if (p.error === 'focus') throw fail('초점을 받지 않는 요소다. 안쪽의 입력 칸이나 버튼을 고른다.')
     if (p.error === 'single') throw fail('하나만 고를 수 있다.')
     if (p.error === 'option')
       throw new ActionError('not_found', `${targetText(t)}: 그런 항목이 없다. 있는 것: ${p.options!.join(', ')}`)
@@ -609,7 +630,7 @@ export class PageDriver {
   }
 
   /** 대상을 화면 안으로 옮기고, 멈춘 뒤 누를 자리를 맨 위 페이지 좌표로 준다. */
-  private async point(run: Run, target: string, hit = true): Promise<Point> {
+  private async point(run: Run, target: string, hit: boolean | 'click' = true): Promise<Point> {
     const t = parseTarget(target)
     let last: Point | undefined
     for (;;) {
@@ -624,7 +645,11 @@ export class PageDriver {
           },
         )
         p = (await this.apply(run, ref, PROBE, [hit])) as typeof p
-        if (!p.error) at = await this.toTop(run, ref, { x: p.x!, y: p.y! })
+        if (!p.error) {
+          const top = await this.toTop(run, ref, { x: p.x!, y: p.y! }, !!hit)
+          if (top) at = top
+          else p = { error: 'covered', by: 'iframe 밖의 요소' }
+        }
       } catch (e) {
         if (!(e instanceof Gone)) throw e
       }
@@ -640,8 +665,21 @@ export class PageDriver {
     }
   }
 
-  /** 요소 안의 자리(왼쪽 위 기준)를 맨 위 페이지 좌표로 바꾼다. */
-  private async toTop(run: Run, ref: Ref, inside: Point): Promise<Point> {
+  /** 세션의 그 자리에 무엇이 있는지. 같은 프로세스의 iframe 안까지 본다. */
+  private async hit(run: Run, sessionId: string | undefined, p: Point): Promise<{ node?: number; frameId?: string }> {
+    const m = await this.call(run, 'Page.getLayoutMetrics', {}, sessionId)
+    const { pageX, pageY } = m.cssLayoutViewport
+    const at = { x: Math.round(p.x + pageX), y: Math.round(p.y + pageY), includeUserAgentShadowDOM: false }
+    const r = await this.call(run, 'DOM.getNodeForLocation', at, sessionId).catch((e: unknown) => {
+      // 그 자리에 아무것도 없다.
+      if (e instanceof Gone) return {}
+      throw e
+    })
+    return { node: r.backendNodeId, frameId: r.frameId }
+  }
+
+  /** 요소 안의 자리(왼쪽 위 기준)를 맨 위 페이지 좌표로 바꾼다. iframe을 다른 것이 덮었으면 주지 않는다. */
+  private async toTop(run: Run, ref: Ref, inside: Point, hit: boolean): Promise<Point | undefined> {
     const { object } = await this.call(run, 'DOM.resolveNode', { backendNodeId: ref.node }, ref.sessionId)
     const el = await this.call(
       run,
@@ -656,6 +694,9 @@ export class PageDriver {
     const b: number[] = model.border
     let x = Math.min(b[0]!, b[2]!, b[4]!, b[6]!) + inside.x
     let y = Math.min(b[1]!, b[3]!, b[5]!, b[7]!) + inside.y
+    // 자기 문서 안의 가림은 이미 봤다.
+    if (hit && ref.frameId !== this.mainFrame && (await this.hit(run, ref.sessionId, { x, y })).frameId !== ref.frameId)
+      return undefined
     for (let s = ref.sessionId; s !== undefined;) {
       const parent = this.frames.parent(s)
       const [top] = await this.race(run, this.frames.list(s))
@@ -663,6 +704,7 @@ export class PageDriver {
       const box = await this.call(run, 'DOM.getBoxModel', { backendNodeId: owner.backendNodeId }, parent)
       x += box.model.content[0]
       y += box.model.content[1]
+      if (hit && (await this.hit(run, parent, { x, y })).node !== owner.backendNodeId) return undefined
       s = parent
     }
     return { x, y }

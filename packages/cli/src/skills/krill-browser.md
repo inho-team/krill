@@ -56,7 +56,7 @@ Targets have four forms. Any other form is an error.
 
 ```js
 await page.fill('loc=role:textbox[name=이름]', 'krill')   // replaces the old text
-await page.select('loc=css:select', '유료 요금')
+await page.select('loc=css:select', '유료 요금')           // dropdowns: never click them
 await page.click('@4')                                    // { button: 'right', count: 2 }
 await page.press('Enter')                                 // { target: '@3' }
 await page.upload('loc=css:input[type=file]', 'photo.png')
@@ -65,7 +65,7 @@ await page.waitForText('저장했습니다')                      // { gone: tru
 
 There are also `goto`, `back`, `reload`, `hover`, `drag(from, to)`, `scroll({ dy: 600 })`, `scroll('@9')`, `waitForSelector(target)`, `waitForURL(url)` and `close()`. Actions wait until the element is ready, for 10 seconds (30 for loading). Change it with `{ timeout: 20000 }`, up to 60000.
 
-Put `await` before every action. After an action, check the result with `waitForText` or a new snapshot. A click that did not fail does not mean that the form was saved.
+Put `await` before every action and before your own async functions; use `for…of`, not `forEach`. After an action, check the result with `waitForText` or a new snapshot. A click that did not fail does not mean that the form was saved.
 
 Lines that start with `!` tell you about things you did not ask for:
 
