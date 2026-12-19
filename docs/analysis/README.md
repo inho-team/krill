@@ -29,6 +29,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [15-b3-settings.md](15-b3-settings.md) | B3 설정 전체 점검(사용량 적합성·세 기기 e2e, 넣지 않은 시안 요소) |
 | [16-b4-teams.md](16-b4-teams.md) | B4 팀·Needs you 점검(팀원 세션 실제 e2e, 실측으로 고친 것) |
 | [17-b6-tickets.md](17-b6-tickets.md) | B6 티켓·칸반 점검(팀원에게 시키기 실제 e2e, 넣지 않은 시안 요소) |
+| [18-b7-workflows.md](18-b7-workflows.md) | B7 워크플로우 점검(편집기·실행기, 에이전트 단계 실제 e2e, 최종 리뷰 반영) |
 
 ## 고정 커밋
 
