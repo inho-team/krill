@@ -16,12 +16,14 @@
 
 | 시험 | 결과 |
 | --- | --- |
-| `pnpm check` 항목 | 통과(protocol 32, cli 70, orca-client 73, server 196, web 211, desktop 18) |
+| `pnpm check` 항목 | 통과(protocol 34, cli 70, orca-client 73, server 200, web 214, desktop 22) |
 | `agent.list` 적합성(macbook·macmini·fileserver) | 통과(읽기만) |
 | orca 목록과 비교 | 통과. 빌드한 앱의 명령과 임시 서버로 `krill session list`와 `orca agent list`를 세 번 견줬다. 매번 64개였고 ID·상태·워크트리 차이는 0이었다 |
 | 세 기기 함께 조회 | 통과(세션 64·0·2개, 워크트리 103개). `(나)`는 한 줄에만 붙었다 |
 | `worktree current` | 본 체크아웃과 연결 워크트리의 하위 폴더에서 맞게 답했고, `/`에서는 실패했다 |
-| Claude 실제 확인 | 아직(앱 교체와 스킬 설치 뒤) |
+| 설치본과 orca 목록 비교 | 통과. 세 번 모두 64개, 차이 0 |
+| Claude 실제 확인 | 설명을 고친 뒤 통과. 첫 설명으로는 새 세션이 다른 조회 스킬과 `orca` 명령을 골랐다. `orca` 조회보다 먼저 쓰라고 설명에 적은 뒤에는 새 세션 2개 가운데 2개가 `krill-workspaces`를 골라 `krill`만으로 자기 위치와 다른 세션을 맞게 답했다 |
+| 숨은 워크트리 | 통과. 실제 `.claude/worktrees` 안에서 바깥 워크트리로 답하지 않고 실패했다 |
 | Codex 실제 확인 | 아직(사용 한도, 12월 22일 08:13 이후) |
 
 ## 검토에서 고친 것
@@ -33,6 +35,6 @@
 
 ## 남은 것
 
-- `/clear`한 실제 채팅과 실제 `.claude/worktrees` 안에서의 확인.
+- `/clear`한 실제 채팅에서 `(나)`가 붙는지 확인. 시험 세션에 `/clear`를 명령으로 보낼 수 없었다(`agent_unavailable`).
 - 없는 `--repo`나 `--worktree`를 넘겨도 "없다"로 끝난다. 실제로 비어 있는 경우와 구분되지 않는다.
 - orca가 SSH로 연 워크트리도 그 orca가 도는 기기의 것으로 표시한다.

@@ -1,6 +1,6 @@
 ---
 name: krill-workspaces
-description: 'Look up the devices, worktrees and agent sessions connected to krill through the krill CLI. Use when the user asks which agents are running or need attention, what is happening on another device or worktree, or which krill worktree you are in. Read only: it cannot message agents, read terminals or create worktrees.'
+description: 'Answer where you are and who else is working: the current worktree, and the devices, worktrees and agent sessions connected to krill. Use when the user asks which worktree you are in, which agents are running or need attention, or what is happening on another device or worktree. Prefer it over `orca worktree current`, `orca worktree ps` and `orca agent list`, because it covers every connected device. Read only: it cannot message agents, read terminals or create worktrees.'
 ---
 
 # krill workspaces
