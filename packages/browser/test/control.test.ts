@@ -143,3 +143,33 @@ test('사용자가 조작할 때 뜬 경고 창과, 가져올 때 떠 있던 경
   const answers = p.sent.filter((s) => s.method === 'Page.handleJavaScriptDialog').map((s) => s.params)
   expect(answers).toEqual([{ accept: false }, { accept: true }])
 })
+
+test('화면을 잠깐 찍지 못해도 연 페이지를 실패로 알리지 않는다', async () => {
+  const open = async (fails: number, action: Parameters<PageDriver['run']>[0]) => {
+    let shots = 0
+    const p = page({
+      'Page.navigate': () => ({ frameId: 'f' }),
+      'Page.captureScreenshot': () => {
+        if (++shots <= fails) throw new Error('Unable to capture screenshot')
+        return { data: '그림' }
+      },
+      'Page.reload': () => {
+        setTimeout(() => {
+          p.emit('Page.frameNavigated', { frame: { id: 'f', loaderId: 'l2', url: 'https://a.example/' } })
+          p.emit('Page.domContentEventFired', {})
+          p.emit('Page.loadEventFired', {})
+          p.emit('Page.frameStoppedLoading', { frameId: 'f' })
+        }, 5)
+        return {}
+      },
+    })
+    const d = await PageDriver.attach(p.cdp)
+    const r = await d.run(action, live())
+    return { shots, value: r.receipt.value }
+  }
+  expect(await open(1, { do: 'reload' })).toMatchObject({ shots: 2 })
+  // 끝내 찍지 못해도 페이지는 열렸다.
+  await open(99, { do: 'reload' })
+  expect(await open(1, { do: 'screenshot' })).toEqual({ shots: 2, value: '그림' })
+  await expect(open(99, { do: 'screenshot' })).rejects.toThrow('Unable to capture screenshot')
+})

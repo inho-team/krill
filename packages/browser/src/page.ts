@@ -41,6 +41,9 @@ const FULL_HEIGHT_MAX = 10_000
 const CONTROL_MS = 3000
 const WORLD = 'krill'
 
+const NO_SHOT = /Unable to capture/
+const SHOT_TRIES = 4
+
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 /** 이 요소나 문서가 이미 없다. 이름으로 찾은 것이면 다시 찾는다. */
 class Gone extends Error {}
@@ -466,7 +469,22 @@ export class PageDriver {
 
   /** 첫 화면을 그리기 전의 입력은 사라지므로 한 번 그리게 한다. */
   private async paint(run: Run): Promise<void> {
-    await this.call(run, 'Page.captureScreenshot', { format: 'jpeg', quality: 1 })
+    await this.capture(run, { format: 'jpeg', quality: 1 }).catch((e: Error) => {
+      // 끝내 찍지 못해도 페이지는 이미 열렸다.
+      if (!NO_SHOT.test(e.message)) throw e
+    })
+  }
+
+  /** 여러 페이지가 한꺼번에 뜰 때는 잠깐 찍지 못하기도 한다. 조금 뒤 다시 찍는다. */
+  private async capture(run: Run, params: object): Promise<string> {
+    for (let left = SHOT_TRIES - 1; ; left--) {
+      try {
+        return (await this.call(run, 'Page.captureScreenshot', params)).data
+      } catch (e) {
+        if (left <= 0 || !NO_SHOT.test((e as Error).message)) throw e
+        await this.pause(run, 100)
+      }
+    }
   }
 
   /** 동작으로 시작된 이동이 있으면 새 문서를 읽을 수 있을 때까지 기다린다. */
@@ -921,13 +939,12 @@ export class PageDriver {
     const m = full ? await this.call(run, 'Page.getLayoutMetrics') : undefined
     const height = m ? Math.min(m.cssContentSize.height, FULL_HEIGHT_MAX) : 0
     if (m && m.cssContentSize.height > height) run.notes.push(`위에서 ${height}px까지만 담았다.`)
-    const r = await this.call(run, 'Page.captureScreenshot', {
+    return this.capture(run, {
       format: 'png',
       ...(m
         ? { captureBeyondViewport: true, clip: { x: 0, y: 0, width: m.cssContentSize.width, height, scale: 1 } }
         : {}),
     })
-    return r.data
   }
 }
 
