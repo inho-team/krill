@@ -48,7 +48,7 @@
 - **버전은 파일 해시로 구분한다.** `app`의 id는 `daemon.mjs` SHA-256의 앞 12자리다. krill 앱에 든 것과 돌고 있는 것이 다르면 "업데이트 있음"으로 본다.
 - **업데이트는 단추로 시작한다.** 설정의 기기 줄에 보이고, 저절로 올리지 않는다.
 - **원격 업데이트는 데몬 파일만 바꾼다.** Node, 호스트, launcher는 설치 명령을 다시 실행해 바꾼다. 켜져 있는 호스트는 터미널이 하나도 없어 스스로 끝날 때까지 그대로 쓴다.
-- **launcher가 죽으면:** 데몬도 닫히고 다음 로그인 때 다시 켜진다. 그 전에는 `schtasks /Run /TN krill-daemon`으로 켠다. 셸은 호스트가 쥐고 있어 이어진다. launcher는 하는 일이 적어 이것까지 지켜보는 프로그램은 두지 않는다.
+- **launcher가 죽으면:** 데몬도 닫히고, 예약 작업의 1분 반복 트리거가 다시 켠다(Task 1에서 2초~1분 안에 되살아나 같은 셸에 붙는 것을 확인). 켜져 있을 때는 `IgnoreNew`라 아무 일도 없다. `conhost`가 늘 종료 코드 0을 돌려줘 작업 스케줄러의 "실패하면 다시 시작"은 쓸 수 없다. t3code와 같은 방식이다.
 - **권한:** 데몬 업데이트는 등록된 토큰이 있어야 한다. 토큰을 가진 쪽은 이미 터미널에서 무엇이든 실행할 수 있으므로 권한이 늘지 않는다. 폰에서는 할 수 없다(로컬 창 전용 API).
 
 ---
@@ -61,13 +61,13 @@
 - Create: `.superpowers/sdd/`의 버리는 스크립트(커밋하지 않음)
 - Modify: `docs/superpowers/specs/2026-12-19-krill-daemon-design.md`(6절)
 
-- [ ] **Step 1:** 파일서버에 `krill-daemon-probe` 작업을 XML로 등록한다. `LogonTrigger`와 `Principal`에 현재 사용자, `LogonType` `InteractiveToken`, `RunLevel` `LeastPrivilege`, `MultipleInstancesPolicy` `IgnoreNew`, `ExecutionTimeLimit` `PT0S`, 배터리에서도 실행. 동작은 `conhost.exe --headless "<node.exe>" "<시험 파일>"`이다. Expected: 관리자 권한 없이 등록된다
-- [ ] **Step 2:** `schtasks /Run`으로 실행한다. Expected: 창이 뜨지 않고, 시험 파일이 자식 Node와 IPC를 주고받은 기록이 남는다
-- [ ] **Step 3:** 등록과 실행을 명령한 orca 시험 터미널을 닫는다. Expected: 시험 프로세스가 살아 있다
-- [ ] **Step 4:** 시험 프로세스에서 호스트와 셸을 띄우고, 시험 프로세스만 끝낸 뒤 다시 실행한다. Expected: 같은 PID의 셸에 다시 붙는다
-- [ ] **Step 5:** Node 24.24.0 공식 `node.exe`(SHA-256 `48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e`)로 D1 확인 묶음을 돌린다. Expected: 통과. 실패하면 24.11.0을 유지하고 Ruling으로 남긴다
-- [ ] **Step 6:** 시험 작업과 파일을 지우고, 예약 작업 목록이 시작 전과 같은지 비교한다. Step 1~4가 실패하면 멈추고 시작프로그램 폴더 방식을 사용자에게 묻는다
-- [ ] **Step 7:** 설계 6절의 폴더 구성과 서명 항목을 위 "정한 것"에 맞게 고친다. 커밋 `docs(daemon): D3 설치 구조와 서명 방침을 정함`
+- [x] **Step 1:** 파일서버에 `krill-daemon-probe` 작업을 XML로 등록한다. `LogonTrigger`와 `Principal`에 현재 사용자, `LogonType` `InteractiveToken`, `RunLevel` `LeastPrivilege`, `MultipleInstancesPolicy` `IgnoreNew`, `ExecutionTimeLimit` `PT0S`, 배터리에서도 실행. 동작은 `conhost.exe --headless "<node.exe>" "<시험 파일>"`이다. Expected: 관리자 권한 없이 등록된다
+- [x] **Step 2:** `schtasks /Run`으로 실행한다. Expected: 창이 뜨지 않고, 시험 파일이 자식 Node와 IPC를 주고받은 기록이 남는다
+- [x] **Step 3:** 등록과 실행을 명령한 orca 시험 터미널을 닫는다. Expected: 시험 프로세스가 살아 있다
+- [x] **Step 4:** 시험 프로세스에서 호스트와 셸을 띄우고, 시험 프로세스만 끝낸 뒤 다시 실행한다. Expected: 같은 PID의 셸에 다시 붙는다
+- [x] **Step 5:** Node 24.24.0 공식 `node.exe`(SHA-256 `48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e`)로 D1 확인 묶음을 돌린다. Expected: 통과. 실패하면 24.11.0을 유지하고 Ruling으로 남긴다
+- [x] **Step 6:** 시험 작업과 파일을 지우고, 예약 작업 목록이 시작 전과 같은지 비교한다. Step 1~4가 실패하면 멈추고 시작프로그램 폴더 방식을 사용자에게 묻는다
+- [x] **Step 7:** 설계 6절의 폴더 구성과 서명 항목을 위 "정한 것"에 맞게 고친다. 커밋 `docs(daemon): D3 설치 구조와 서명 방침을 정함`
 
 ### Task 2: launcher
 
@@ -152,7 +152,7 @@ test('tailscale serve가 실패하면 간격을 두고 다시 시도한다') // 
 - [ ] **Step 1: 실패하는 시험.** 파일 작업은 임시 폴더에서, `schtasks`는 가짜 실행기로 한다.
 
 ```ts
-test('예약 작업 XML은 이 사용자로 로그인할 때 창 없이 launcher를 켠다')
+test('예약 작업 XML은 이 사용자로 로그인할 때와 1분마다 창 없이 launcher를 켠다')
 test('경로의 공백·한글·&가 XML에서 깨지지 않는다')          // 다시 읽어 원래 경로와 비교
 test('묶음의 파일 해시가 manifest와 다르면 아무것도 바꾸지 않는다')
 test('호스트 해시가 정해 둔 값과 다르면 멈춘다')

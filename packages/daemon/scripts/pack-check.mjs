@@ -12,7 +12,7 @@ import { build } from 'esbuild'
 
 /** 확인한 호스트. packages/daemon/NOTICE.md */
 const HOST_SHA256 = '7d09889dfd6c7591670164f37d14d2f675e4d6ba0c8190e122da3e66a9f61eb3'
-const NODE = 'v24.11.0'
+const NODE = 'v24.24.0'
 const NODE_PTY = '1.2.0-beta.19'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const local = process.argv[2] === '--local'
