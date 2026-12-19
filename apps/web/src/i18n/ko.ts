@@ -381,7 +381,7 @@ export const ko: Record<MessageKey, string> = {
   'daemonLink.confirm': 'krill 터미널 연결을 해제할까요? 터미널은 그 기기에서 계속 실행돼요.',
   'daemonLink.confirmYes': '해제',
   'daemonLink.update': '데몬 업데이트',
-  'daemonLink.updateHelp': '새 버전이 있어요. 열어 둔 터미널은 계속 실행돼요.',
+  'daemonLink.updateHelp': '이 앱에 든 버전과 달라요. 앱에 든 버전으로 바꿔도 열어 둔 터미널은 계속 실행돼요.',
   'daemonLink.updating': '데몬을 업데이트하는 중…',
   'daemonLink.updateFailed': '업데이트하지 못했어요. 지금 버전이 계속 실행 중이에요.',
   'daemonLink.updateManual':

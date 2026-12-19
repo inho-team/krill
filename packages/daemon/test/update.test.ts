@@ -199,7 +199,7 @@ test('실제 데몬을 올려도 같은 셸이 이어지고, 켜지지 않는 �
   expect(second.hello.sessions).toMatchObject([{ id, pid, alive: true, gap: false }])
   second.send({ type: 'attach', id })
   seen = await counting(second, id, seen)
-  await waitFor(() => expect(readCurrent(krill.root)).toEqual({ runtime: 'r', app: idOf(next) }))
+  expect(readCurrent(krill.root)?.app).toBe(idOf(next))
 
   expect(await update(b, Buffer.from('process.exit(1)'))).toBe(202)
   const third = await krill.connect(await krill.port(3))

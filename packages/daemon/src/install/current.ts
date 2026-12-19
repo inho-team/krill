@@ -5,7 +5,7 @@ import { join } from 'node:path'
 export type Current = {
   runtime: string
   app: string
-  /** 새 버전이 켜지지 않으면 돌아갈 app. 켜진 것을 확인하면 launcher가 지운다. */
+  /** 새 버전이 켜지지 않으면 돌아갈 app. 켜진 뒤 한동안 잘 돌면 launcher가 지운다. */
   previous?: string
   stopped?: boolean
 }

@@ -73,8 +73,9 @@ export async function install(
     await schtasks(['/Run', '/TN', TASK_NAME])
     await untilReady(root, { runtime, app })
   }
-  pruneApps(root, [app])
-  await pruneRuntimes(root, runtime)
+  // 켜진 뒤 곧 죽으면 launcher가 앞 버전으로 되돌린다.
+  pruneApps(root, [app, ...(old ? [old.app] : [])])
+  await pruneRuntimes(root, [runtime, ...(old ? [old.runtime] : [])])
 }
 
 function readPack(pack: string): Record<string, string> {
@@ -128,9 +129,9 @@ async function untilReady(root: string, want: { runtime: string; app: string }):
   throw new Error(`데몬이 켜지지 않았다. ${join(root, 'daemon.log')}를 확인한다`)
 }
 
-async function pruneRuntimes(root: string, keep: string): Promise<void> {
+async function pruneRuntimes(root: string, keep: string[]): Promise<void> {
   for (const name of readdirSync(join(root, 'runtime'))) {
-    if (name === keep) continue
+    if (keep.includes(name)) continue
     const dir = join(root, 'runtime', name)
     const trash = name.endsWith('.old') ? dir : `${dir}.old`
     try {

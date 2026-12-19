@@ -380,7 +380,7 @@ export const en = {
   'daemonLink.confirm': 'Disconnect krill terminals? They keep running on that device.',
   'daemonLink.confirmYes': 'Yes, disconnect',
   'daemonLink.update': 'Update daemon',
-  'daemonLink.updateHelp': 'A new version is available. Open terminals keep running.',
+  'daemonLink.updateHelp': 'This switches the daemon to the version included in this app. Open terminals keep running.',
   'daemonLink.updating': 'Updating the daemon…',
   'daemonLink.updateFailed': 'The update failed. The current version is still running.',
   'daemonLink.updateManual':

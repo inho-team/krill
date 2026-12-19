@@ -17,6 +17,8 @@ const REQUEST_MS = 10_000
 const UPLOAD_MS = 120_000
 /** 새 데몬이 켜지거나, 켜지지 않아 앞 버전으로 돌아올 때까지 */
 const SWITCH_MS = 60_000
+/** 새 버전이 붙자마자 죽는지 이만큼 지켜본다. */
+const SETTLE_MS = 2000
 const Link = z.object({ hostId: z.string(), address: z.string(), port: z.number(), token: z.string() })
 type Link = z.infer<typeof Link>
 
@@ -143,11 +145,16 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
     if (!res.ok) throw new UpdateFailed(`krill 데몬이 새 버전을 받지 않았다: ${res.status}`)
     // 데몬이 바뀌면 연결이 한 번 끊긴다. 다시 붙었는데 새 버전이 아니면 되돌아온 것이다.
     let left = false
+    let since: number | undefined
     for (const until = Date.now() + SWITCH_MS; Date.now() < until; await new Promise((r) => setTimeout(r, 100))) {
       if (this.get(hostId) !== conn) throw new UpdateFailed('업데이트하는 동안 연결을 해제했다')
-      if (conn.state !== 'connected') left = true
-      else if (conn.app === ours.app) return
-      else if (left) break
+      if (conn.state !== 'connected') {
+        left = true
+        since = undefined
+      } else if (conn.app === ours.app) {
+        since ??= Date.now()
+        if (Date.now() - since >= SETTLE_MS) return
+      } else if (left) break
     }
     throw new UpdateFailed('새 버전이 켜지지 않아 앞 버전으로 돌아갔다')
   }

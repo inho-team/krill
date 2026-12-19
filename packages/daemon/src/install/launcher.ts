@@ -14,7 +14,7 @@ export type LauncherOptions = {
   /** current.json, runtime, app이 있는 설치 폴더 */
   root: string
   dataDir: string
-  /** 새 데몬이 이 안에 ready를 보내야 한다. */
+  /** 새 데몬이 이 안에 ready를 보내고, 그 뒤로도 이만큼 돌아야 되돌리지 않는다. */
   healthyMs?: number
   pollMs?: number
   backoffMs?: number[]
@@ -48,7 +48,7 @@ async function watch(opts: LauncherOptions, status: LauncherStatus): Promise<voi
   const log = (line: string) => write(`${new Date().toISOString()} launcher: ${line}\n`)
   /** 마지막으로 읽은 제대로 된 값. 파일이 깨지면 이것을 계속 쓴다. */
   let want: Current | undefined
-  let good: Current | undefined
+  const ranOn = new Map<string, string>()
   let failures = 0
   const read = () => (want = readCurrent(root) ?? want)
 
@@ -64,6 +64,7 @@ async function watch(opts: LauncherOptions, status: LauncherStatus): Promise<voi
     log(`${now.app} 시작`)
     const startedAt = Date.now()
     let readyAt: number | undefined
+    let settled = false
     let ended = false
     void exited.then(() => (ended = true))
     let next = now
@@ -71,13 +72,18 @@ async function watch(opts: LauncherOptions, status: LauncherStatus): Promise<voi
       await Promise.race([exited, sleep(pollMs)])
       if (readyAt === undefined && isReady()) {
         readyAt = Date.now()
-        good = { runtime: now.runtime, app: now.app }
+        status.ready = true
+        ranOn.set(now.app, now.runtime)
+      }
+      // ready를 보내고 바로 죽는 버전도 있다. 한동안 잘 돌아야 앞 버전을 잊는다.
+      if (!settled && !ended && readyAt !== undefined && Date.now() - readyAt >= healthyMs) {
+        settled = true
+        failures = 0
         const saved = readCurrent(root)
         if (saved?.previous && same(saved, now)) {
           delete saved.previous
           writeCurrent(root, saved)
         }
-        status.ready = true
       }
       next = read()!
     }
@@ -93,14 +99,13 @@ async function watch(opts: LauncherOptions, status: LauncherStatus): Promise<voi
       continue
     }
     const { previous } = next
-    if (readyAt === undefined && previous) {
-      const runtime = good?.app === previous ? good.runtime : now.runtime
+    if (!settled && previous) {
+      const runtime = ranOn.get(previous) ?? now.runtime
       log(`${previous}로 되돌린다`)
       writeCurrent(root, { runtime, app: previous })
       failures = 0
       continue
     }
-    if (readyAt !== undefined && Date.now() - readyAt >= healthyMs) failures = 0
     const until = Date.now() + backoffMs[Math.min(failures++, backoffMs.length - 1)]!
     while (Date.now() < until && same(read()!, now)) await sleep(Math.min(pollMs, Math.max(until - Date.now(), 1)))
   }

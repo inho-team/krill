@@ -210,9 +210,16 @@ test('켜진 채로 다시 설치하면 current만 바꾸고 launcher가 이어�
   const after = readCurrent(w.root)!
   expect(after.app).toBe(sha256(stub('b')).slice(0, 12))
   expect(after.runtime).not.toBe(before.runtime)
-  expect(await askLauncher(w.root)).toMatchObject({ ...after, ready: true })
+  expect(await askLauncher(w.root)).toEqual({ runtime: after.runtime, app: after.app, ready: true })
   expect(element(w.tasks.get('krill-daemon')!, 'Arguments')).toContain(after.runtime)
-  expect(readdirSync(join(w.root, 'runtime'))).toEqual([after.runtime])
+  // 곧 죽으면 되돌아갈 앞 버전은 다음 설치 때까지 남긴다.
+  const kept = (name: string) => readdirSync(join(w.root, name)).sort()
+  expect(kept('runtime')).toEqual([before.runtime, after.runtime].sort())
+  expect(kept('app')).toEqual([before.app, after.app].sort())
+  await w.install(w.pack('s', { 'daemon.mjs': stub('c'), 'launcher.mjs': 'launcher 3' }))
+  const last = readCurrent(w.root)!
+  expect(kept('runtime')).toEqual([after.runtime, last.runtime].sort())
+  expect(kept('app')).toEqual([after.app, last.app].sort())
 })
 
 test('다시 설치한 버전이 켜지지 않으면 앞 버전으로 돌아가고 실패를 알린다', async ({ onTestFinished }) => {

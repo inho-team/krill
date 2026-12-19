@@ -109,3 +109,20 @@ test('업데이트 중에도 보던 터미널은 닫히지 않는다', async () 
   await until(() => expect(view.ofType('terminal.snapshot').length).toBeGreaterThan(1))
   expect(view.ofType('terminal.ended')).toEqual([])
 })
+
+test('새 버전이 붙자마자 죽고 앞 버전으로 돌아오면 실패로 알린다', async () => {
+  const { daemon, update } = await setup('000000000000')
+  const result = update()
+  await until(() => expect(daemon.updates).toHaveLength(1))
+  const tries = daemon.tries()
+  daemon.state.app = OURS
+  daemon.drop()
+  await until(() => expect(daemon.tries()).toBe(tries + 1))
+  await until(() => expect(daemon.sockets.size).toBe(1))
+  await new Promise((r) => setTimeout(r, 300))
+  daemon.state.app = '000000000000'
+  daemon.drop()
+  const r = await result
+  expect(r.status).toBe(400)
+  expect(await r.json()).toMatchObject({ code: 'daemon_update_failed' })
+})

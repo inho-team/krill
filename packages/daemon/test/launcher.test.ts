@@ -63,11 +63,12 @@ test('데몬이 죽으면 다시 켠다', async ({ onTestFinished }) => {
 test('current.json이 바뀌면 멈추라고 한 뒤 새 버전을 켠다', async ({ onTestFinished }) => {
   const { root, starts, launch } = setup(onTestFinished, { a: READY, b: READY })
   writeCurrent(root, { runtime: 'r', app: 'a' })
-  void launch()
+  void launch({ healthyMs: 5000 })
   await waitFor(() => expect(starts()).toEqual(['a']))
   writeCurrent(root, { runtime: 'r', app: 'b', previous: 'a' })
   await waitFor(() => expect(starts()).toEqual(['a', 'a 정상 종료', 'b']))
-  // ready를 받으면 검증이 끝난 버전이다.
+  expect(readCurrent(root)?.previous).toBe('a')
+  // 한동안 잘 돌면 검증이 끝난 버전이다.
   await waitFor(() => expect(readCurrent(root)).toEqual({ runtime: 'r', app: 'b' }))
 })
 
@@ -113,12 +114,20 @@ test('되돌릴 버전이 없으면 간격을 늘리며 계속 다시 켠다', a
   expect(readCurrent(root)).toEqual({ runtime: 'r', app: 'a' })
 })
 
-test('한 번 ready를 보낸 버전은 나중에 죽어도 되돌리지 않는다', async ({ onTestFinished }) => {
+test('새 버전이 ready를 보낸 직후에 죽어도 되돌린다', async ({ onTestFinished }) => {
   const { root, starts, launch } = setup(onTestFinished, { a: READY, b: READY_THEN_DIE })
   writeCurrent(root, { runtime: 'r', app: 'b', previous: 'a' })
   void launch()
-  await waitFor(() => expect(starts().length).toBeGreaterThanOrEqual(3))
-  expect(new Set(starts())).toEqual(new Set(['b']))
+  await waitFor(() => expect(starts()).toEqual(['b', 'a']))
+  expect(readCurrent(root)).toEqual({ runtime: 'r', app: 'a' })
+})
+
+test('한동안 잘 돈 버전은 나중에 죽어도 되돌리지 않는다', async ({ onTestFinished }) => {
+  const { root, starts, launch } = setup(onTestFinished, { a: READY, b: `${READY}; setTimeout(() => ${DIE}, 8000)` })
+  writeCurrent(root, { runtime: 'r', app: 'b', previous: 'a' })
+  void launch({ healthyMs: 5000 })
+  await waitFor(() => expect(starts()).toEqual(['b', 'b']))
+  expect(readCurrent(root)).toEqual({ runtime: 'r', app: 'b' })
 })
 
 test('current.json이 깨지면 지금 데몬을 그대로 둔다', async ({ onTestFinished }) => {

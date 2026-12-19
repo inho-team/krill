@@ -82,7 +82,9 @@ test('연결 해제는 한 번 확인한 뒤 실행한다', async () => {
 
 test('업데이트 단추를 누르면 진행을 보이고 끝나면 사라진다', async () => {
   const { calls, state, rerender } = rig({ state: 'connected', update: 'available' })
-  expect(screen.getByText(/open terminals keep running/i)).toBeTruthy()
+  // 앱이 더 오래됐을 수도 있어 새 버전이라고 하지 않는다.
+  expect(screen.getByText(/version included in this app.*open terminals keep running/i)).toBeTruthy()
+  expect(screen.queryByText(/new version/i)).toBeNull()
   let finish = () => {}
   state.hold = new Promise((r) => (finish = r))
   fireEvent.click(screen.getByRole('button', { name: 'Update daemon' }))
