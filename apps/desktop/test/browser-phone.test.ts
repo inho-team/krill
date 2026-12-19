@@ -1,4 +1,4 @@
-import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import { _electron as electron, chromium, type ElectronApplication, type Page } from '@playwright/test'
 import { decodeDeviceFrame, type BrowserScreenInput, type BrowserScreenMessage } from '@krill/protocol'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -247,3 +247,108 @@ test('맥에는 창이 뜨지 않고 소리와 클립보드도 그대로다', as
   await new Promise((r) => setTimeout(r, 300))
   expect(await inPage('/signin', 'user.value')).toBe('')
 })
+
+test('폰 화면만으로 부탁받은 로그인을 마치고 돌려주고, 기기를 해제하면 끊긴다', async () => {
+  const browser = await chromium.launch()
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 2,
+      isMobile: true,
+      hasTouch: true,
+      locale: 'ko-KR',
+    })
+    const [name, value] = [cookie.slice(0, cookie.indexOf('=')), cookie.slice(cookie.indexOf('=') + 1)]
+    await context.addCookies([{ name, value, url: ext }])
+    const p = await context.newPage()
+    const errors: string[] = []
+    p.on('pageerror', (e) => errors.push(e.message))
+    await p.goto(ext)
+    await p.getByRole('button', { name: '스페이스' }).waitFor()
+    const { id } = await handoff('/signin')
+    const waiting = app.evaluate(
+      (_e, i) => globalThis.krillAgents.wait(i, 50_000, new AbortController().signal).then((r) => r.answer?.kind),
+      id,
+    )
+    waiting.catch(() => {})
+    // 알림에서 연 것처럼 들어간다.
+    await p.goto(`${ext}/?space=${id}`)
+    await p.getByText('로그인해 주세요').waitFor()
+    await shot(p, '1-ask')
+    await p.getByRole('button', { name: '이어받기' }).tap()
+    await p.getByText('내가 조작 중').waitFor()
+    const screen = p.getByRole('img', { name: '로그인' })
+    const size = async () => await inPage<number[]>('/signin', '[innerWidth, innerHeight]')
+    // 페이지가 폰에 보이는 칸과 같은 크기가 된다.
+    await expect
+      .poll(async () => {
+        const [box, [w, h]] = [await screen.boundingBox(), await size()]
+        return !!box && Math.abs(box.width - w!) <= 1 && Math.abs(box.height - h!) <= 1
+      })
+      .toBe(true)
+    const tap = async (x: number, y: number) => {
+      const box = (await screen.boundingBox())!
+      const [w, h] = await size()
+      await p.touchscreen.tap(box.x + (x * box.width) / w!, box.y + (y * box.height) / h!)
+    }
+    const focus = () => inPage('/signin', 'document.activeElement.id')
+    await shot(p, '2-mine')
+    await tap(100, 40)
+    await expect.poll(focus).toBe('user')
+    await p.getByRole('button', { name: '자판' }).tap()
+    await p.keyboard.insertText('서하')
+    await expect.poll(() => inPage('/signin', 'user.value')).toBe('서하')
+    await tap(100, 100)
+    await expect.poll(focus).toBe('pw')
+    // 다른 칸을 눌러도 자판은 그대로 열려 있다.
+    await p.keyboard.type('secret!')
+    await expect.poll(() => inPage('/signin', 'pw.value')).toBe('secret!')
+    await shot(p, '3-typing')
+    await p.getByRole('button', { name: '자판' }).tap()
+    await tap(100, 160)
+    await shot(p, '4-select')
+    await p.getByRole('option', { name: '부산' }).tap()
+    await expect.poll(() => inPage('/signin', 'area.value')).toBe('부산')
+    await tap(100, 220)
+    await p.getByRole('dialog', { name: '날짜' }).getByLabel('날짜').fill('2001-02-03')
+    await p.getByRole('button', { name: '확인' }).tap()
+    await expect.poll(() => inPage('/signin', 'day.value')).toBe('2001-02-03')
+    await tap(100, 340)
+    await p.getByText('로그인할까요?').waitFor()
+    await shot(p, '5-confirm')
+    await p.getByRole('button', { name: '확인' }).tap()
+    await expect.poll(() => inPage('/login', 'document.title')).toBe('login')
+    await p.getByRole('button', { name: '에이전트에게 돌려주기' }).tap()
+    expect(await waiting).toBe('handoff')
+    await p.getByText('보기만 할 수 있어요').waitFor()
+    await shot(p, '6-returned')
+    const title = await app.evaluate(
+      async (_e, a) => {
+        const run = globalThis.krillAgents.start(a.id)
+        await globalThis.krillAgents.act(run.id, { page: 'p1', action: { do: 'goto', url: a.url } })
+        const r = await globalThis.krillAgents.act(run.id, {
+          page: 'p1',
+          action: { do: 'evaluate', code: 'document.title' },
+        })
+        run.end()
+        return String(r.receipt.value)
+      },
+      { id, url: `${site.url}/me` },
+    )
+    expect(title).toContain(encodeURIComponent('서하'))
+    expect(errors).toEqual([])
+
+    const [device] = await local<{ id: string }[]>('GET', '/api/v1/devices')
+    await local('DELETE', `/api/v1/devices/${device!.id}`)
+    // 화면이 끊기고 등록 화면으로 돌아간다.
+    await p.getByText(/받은 링크를 열거나 코드를/).waitFor()
+    expect(await p.getByRole('img', { name: 'login' }).count()).toBe(0)
+    expect((await phone('POST', `/api/v1/browser/spaces/${id}/take`)).status).toBe(401)
+  } finally {
+    await browser.close()
+  }
+}, 60_000)
+/** 눈으로 볼 때만 KRILL_SHOTS에 폴더를 준다. */
+async function shot(p: Page, name: string) {
+  if (process.env.KRILL_SHOTS) await p.screenshot({ path: join(process.env.KRILL_SHOTS, `${name}.png`) })
+}
