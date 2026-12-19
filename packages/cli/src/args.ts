@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { parseArgs, type ParseArgsConfig } from 'node:util'
+import { CliError } from './client.js'
+import type { Io } from './run.js'
 
 export { flat, noControl } from '@krill/protocol'
 
@@ -33,3 +36,15 @@ export function filled(name: string, value: string | undefined): string | undefi
 
 export const json = { type: 'boolean' } as const
 export const text = { type: 'string' } as const
+
+/** 본문을 파일이나 표준 입력(-)에서 읽는다. 빠진 본문을 성공으로 넘기지 않는다. */
+export async function bodyText(path: string, io: Io, empty: string): Promise<string> {
+  let body: string
+  try {
+    body = path === '-' ? await io.stdin() : readFileSync(path, 'utf8')
+  } catch (e) {
+    throw new CliError(`본문 파일을 읽을 수 없다: ${path}(${(e as NodeJS.ErrnoException).code})`)
+  }
+  if (!body.trim()) throw new CliError(empty)
+  return body
+}
