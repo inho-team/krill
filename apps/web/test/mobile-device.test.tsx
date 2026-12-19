@@ -1,5 +1,5 @@
 import type { DeviceListResponse, EmulatorDeviceSummary } from '@krill/protocol'
-import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { createKrillStore, type DeviceTab } from '../src/api/store.js'
 import { DevicePane } from '../src/device/DevicePane.js'
@@ -159,23 +159,44 @@ const inputEvent = (type: 'beforeinput' | 'input', box: HTMLElement, init: Input
   return e
 }
 
-test('phone keyboard: plain insertText is sent once', async () => {
+test('phone keyboard: beforeinput + input pair is sent once', async () => {
   const { conn } = await setup()
   const box = screen.getByRole('textbox', { name: 'Type on device' })
   fireEvent.keyDown(box, { key: 'Unidentified' })
   const before = inputEvent('beforeinput', box, { inputType: 'insertText', data: 'a' })
   expect(before.defaultPrevented).toBe(true)
-  // 막히지 않아 input이 따라와도 같은 글자를 또 보내지 않는다.
+  // 막히지 않아 input이 따라와도 그 한 번만 건너뛴다.
   inputEvent('input', box, { inputType: 'insertText', data: 'a' })
-  // input만 오는 자판.
-  inputEvent('input', box, { inputType: 'insertText', data: 'b' })
+  expect(conn.sent).toEqual([{ type: 'text', text: 'a' }])
+})
+
+test('phone keyboard: input-only path sends repeated letters every time', async () => {
+  const { conn } = await setup()
+  const box = screen.getByRole('textbox', { name: 'Type on device' })
+  inputEvent('input', box, { inputType: 'insertText', data: 'l' })
+  inputEvent('input', box, { inputType: 'insertText', data: 'l' })
   expect(conn.sent).toEqual([
-    { type: 'text', text: 'a' },
-    { type: 'text', text: 'b' },
+    { type: 'text', text: 'l' },
+    { type: 'text', text: 'l' },
   ])
 })
 
-test('phone keyboard: composition then input with the same data sends once', async () => {
+test('phone keyboard: repeated beforeinput letters are each sent', async () => {
+  const { conn } = await setup()
+  const box = screen.getByRole('textbox', { name: 'Type on device' })
+  inputEvent('beforeinput', box, { inputType: 'insertText', data: 'l' })
+  inputEvent('beforeinput', box, { inputType: 'insertText', data: 'l' })
+  expect(conn.sent).toHaveLength(2)
+})
+
+test('phone keyboard: printable keydown without beforeinput is sent once', async () => {
+  const { conn } = await setup()
+  const box = screen.getByRole('textbox', { name: 'Type on device' })
+  fireEvent.keyDown(box, { key: 'a' })
+  expect(conn.sent).toEqual([{ type: 'text', text: 'a' }])
+})
+
+test('phone keyboard: composition then insertText input with the same data sends once', async () => {
   const { conn } = await setup()
   const box = screen.getByRole('textbox', { name: 'Type on device' })
   fireEvent.compositionStart(box)
@@ -184,14 +205,50 @@ test('phone keyboard: composition then input with the same data sends once', asy
   inputEvent('input', box, { inputType: 'insertCompositionText', data: '한', isComposing: true })
   expect(conn.sent).toEqual([])
   fireEvent.compositionEnd(box, { data: '한' })
-  inputEvent('input', box, { inputType: 'insertFromComposition', data: '한' })
+  inputEvent('input', box, { inputType: 'insertText', data: '한' })
   expect(conn.sent).toEqual([{ type: 'text', text: '한' }])
   // 다음 글자는 다시 보낸다.
-  inputEvent('beforeinput', box, { inputType: 'insertText', data: '한' })
+  inputEvent('input', box, { inputType: 'insertText', data: '한' })
+  expect(conn.sent).toHaveLength(2)
+})
+
+test('phone keyboard: blur resets a stuck composition', async () => {
+  const { conn } = await setup()
+  const box = screen.getByRole('textbox', { name: 'Type on device' })
+  fireEvent.compositionStart(box)
+  fireEvent.blur(box)
+  inputEvent('beforeinput', box, { inputType: 'insertText', data: 'x' })
+  expect(conn.sent).toEqual([{ type: 'text', text: 'x' }])
+})
+
+test('phone keyboard: Enter during composition flushes the text then sends enter', async () => {
+  const { conn } = await setup()
+  const box = screen.getByRole('textbox', { name: 'Type on device' }) as HTMLTextAreaElement
+  fireEvent.compositionStart(box)
+  box.value = '한'
+  const e = inputEvent('beforeinput', box, { inputType: 'insertLineBreak' })
+  expect(e.defaultPrevented).toBe(true)
   expect(conn.sent).toEqual([
     { type: 'text', text: '한' },
-    { type: 'text', text: '한' },
+    { type: 'key', key: 'enter' },
   ])
+  expect(box.value).toBe('')
+  // 조합이 끝난 것으로 보고 다음 글자는 다시 보낸다.
+  inputEvent('beforeinput', box, { inputType: 'insertText', data: 'a' })
+  expect(conn.sent).toHaveLength(3)
+})
+
+test('toolbar buttons keep the soft keyboard (pointerdown is prevented) and the keyboard button toggles', async () => {
+  await setup()
+  const box = screen.getByRole('textbox', { name: 'Type on device' })
+  const kb = within(screen.getByRole('toolbar')).getByRole('button', { name: 'Type on device' })
+  const down = new Event('pointerdown', { bubbles: true, cancelable: true })
+  act(() => void kb.dispatchEvent(down))
+  expect(down.defaultPrevented).toBe(true)
+  fireEvent.click(kb)
+  expect(document.activeElement).toBe(box)
+  fireEvent.click(kb)
+  expect(document.activeElement).not.toBe(box)
 })
 
 test('phone keyboard: deleteContentBackward and line break map to keys', async () => {
@@ -208,5 +265,4 @@ test('phone keyboard: deleteContentBackward and line break map to keys', async (
     { type: 'key', key: 'enter' },
     { type: 'key', key: 'enter' },
   ])
-  void createEvent
 })

@@ -251,25 +251,51 @@ export function DevicePane({
     send(input)
   }
   // 방금 보낸 글자. 막히지 않은 beforeinput 뒤나 compositionend 뒤에 같은 글자의 input이 또 와도 두 번 보내지 않는다.
-  const lastText = useRef<{ text: string; at: number }>({ text: '', at: 0 })
+  const echo = useRef<{ text: string; timer: ReturnType<typeof setTimeout> } | undefined>(undefined)
   const sendText = (text: string) => {
-    lastText.current = { text, at: Date.now() }
     send({ type: 'text', text })
+  }
+  // 방금 보낸 글자의 input 메아리를 한 번만 건너뛰기 위한 표시. 같은 이벤트 처리 안(다음 task 전)에서만 유효하다.
+  const expectEcho = (text: string) => {
+    if (echo.current) clearTimeout(echo.current.timer)
+    echo.current = {
+      text,
+      timer: setTimeout(() => {
+        echo.current = undefined
+      }, 0),
+    }
   }
   const onCompositionEnd = (e: React.CompositionEvent<HTMLTextAreaElement>) => {
     composing.current = false
     e.currentTarget.value = ''
-    if (live && e.data) sendText(e.data)
+    if (live && e.data) {
+      sendText(e.data)
+      expectEcho(e.data)
+    }
   }
   // 폰 자판은 keydown이 'Unidentified'라 글자·지우기를 beforeinput·input으로만 준다.
   // React의 onBeforeInput은 합성 이벤트라 진짜 beforeinput 대신 이벤트 수신기를 직접 단다.
   const onBeforeInputRef = useRef<(e: InputEvent) => void>(() => undefined)
   const handleBeforeInput = (e: InputEvent) => {
+    const lineBreak = e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph'
+    // 조합 중 Enter: compositionend가 먼저 오지 않는 자판이 있어, 조합 글자를 보내고 조합을 끝낸 뒤 enter를 보낸다.
+    if (live && lineBreak && (composing.current || e.isComposing)) {
+      const el = keysRef.current
+      const pending = el?.value ?? ''
+      if (el) el.value = ''
+      composing.current = false
+      if (pending) sendText(pending)
+      send({ type: 'key', key: 'enter' })
+      e.preventDefault()
+      return
+    }
     if (!live || composing.current || e.isComposing) return
     const text = e.data ?? undefined
-    if (e.inputType === 'insertText' && text) sendText(text)
-    else if (e.inputType === 'deleteContentBackward') send({ type: 'key', key: 'backspace' })
-    else if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') send({ type: 'key', key: 'enter' })
+    if (e.inputType === 'insertText' && text) {
+      sendText(text)
+      expectEcho(text)
+    } else if (e.inputType === 'deleteContentBackward') send({ type: 'key', key: 'backspace' })
+    else if (lineBreak) send({ type: 'key', key: 'enter' })
     else return
     // 칸에는 글자를 남기지 않는다(기기로만 보낸다).
     e.preventDefault()
@@ -290,7 +316,11 @@ export function DevicePane({
     const ev = e.nativeEvent as InputEvent
     const el = e.currentTarget
     const text = ev.data ?? undefined
-    const dup = text !== undefined && text === lastText.current.text && Date.now() - lastText.current.at < 300
+    const dup = text !== undefined && text === echo.current?.text
+    if (dup && echo.current) {
+      clearTimeout(echo.current.timer)
+      echo.current = undefined
+    }
     if (live && !composing.current && !ev.isComposing && !dup && text) {
       if (ev.inputType === 'insertText') sendText(text)
     }
@@ -473,7 +503,11 @@ export function DevicePane({
           onCompositionEnd={onCompositionEnd}
           onInput={onInput}
           onFocus={() => setTyping(true)}
-          onBlur={() => setTyping(false)}
+          onBlur={() => {
+            setTyping(false)
+            // 조합이 끝나기 전에 자판이 닫히면 compositionend가 오지 않을 수 있다.
+            composing.current = false
+          }}
           style={{
             position: 'absolute',
             left: 0,
@@ -599,6 +633,8 @@ function ToolButton(p: {
     <button
       aria-label={p.label}
       title={p.label}
+      // 누르는 순간 초점이 옮겨 가 자판이 닫히지 않게 한다(눌림은 click이 처리).
+      onPointerDown={(e) => e.preventDefault()}
       disabled={p.disabled}
       {...(p.pressed !== undefined ? { 'aria-pressed': p.pressed } : {})}
       onClick={p.onClick}
