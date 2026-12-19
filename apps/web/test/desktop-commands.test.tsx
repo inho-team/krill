@@ -48,7 +48,9 @@ test('menu close-tab closes the active tab', async () => {
     store.attachTerminal('h1', 'term-2', 'b')
   })
   act(() => fire!('close-tab'))
-  expect(store.get().tabs.map((t) => (t.kind === 'terminal' ? t.panes[0]!.title : t.title))).toEqual(['a'])
+  expect(
+    store.get().tabs.map((t) => (t.kind === 'terminal' ? t.panes[0]!.title : t.kind === 'agent' ? t.title : t.path)),
+  ).toEqual(['a'])
 })
 
 test('menu settings opens phone access settings', async () => {

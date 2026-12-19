@@ -30,10 +30,10 @@ export function SessionScreen({ store, onBack, onNewTab, renderTab }: Props) {
 
   const subtitle = (() => {
     if (!active) return ''
-    const hostId = active.kind === 'agent' ? active.hostId : active.panes[0]?.hostId
+    const hostId = active.kind === 'terminal' ? active.panes[0]?.hostId : active.hostId
     const host = hosts.find((h) => h.id === hostId)?.name ?? ''
     const wtId =
-      active.kind === 'agent'
+      active.kind !== 'terminal'
         ? active.worktreeId
         : active.panes[0] && worktreeOf(store.get(), active.panes[0].hostId, active.panes[0].terminalId)?.worktreeId
     const wt = (trees[hostId ?? ''] ?? []).flatMap((r) => r.worktrees).find((w) => w.id === wtId)
