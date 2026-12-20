@@ -207,6 +207,90 @@ test('입력을 받던 페이지를 떼면 krill 창이 입력을 받는다', as
   expect(await drop()).toBe(1)
 })
 
+/** 고르는 동안 페이지가 받은 마우스 신호를 적는다. */
+const listen = () =>
+  at(
+    'js',
+    "if (!window.got) for (const t of ['mousedown', 'mouseup', 'click', 'contextmenu']) addEventListener(t, () => got.push(t), true); window.got = []",
+  )
+/** 움직임 없이 누른다. 떼었다 놓은 페이지에는 macOS가 움직임을 보내지 않는 때가 있다. */
+const press = async (x: number, y: number, button = 'left') => {
+  await new Promise((r) => setTimeout(r, 500))
+  for (const type of ['mousePressed', 'mouseReleased'])
+    await at('cdp', 'Input.dispatchMouseEvent', { type, x, y, button, clickCount: 1 }).catch((e: Error) => {
+      if (!/not attached|no target|target closed|detached/i.test(e.message)) throw e
+    })
+}
+
+test('마우스가 움직인 적이 없어도 고르고, 누름은 페이지에 가지 않는다', async () => {
+  for (const [zoom, y, selector] of [
+    [1, 70, '#buy'],
+    [1, 280, '#in'],
+    [1.5, 70, '#buy'],
+  ] as const) {
+    await app.evaluate(({ webContents }, z) => {
+      webContents
+        .getAllWebContents()
+        .find((w) => w.getURL().endsWith('/pick'))!
+        .setZoomFactor(z)
+    }, zoom)
+    await listen()
+    const got = pick()
+    await attached()
+    await press(100, y)
+    expect((await got).element?.selector).toBe(selector)
+    await new Promise((r) => setTimeout(r, 100))
+    expect(await at('js', 'got')).toEqual([])
+  }
+  // 고른 뒤의 누름은 처음부터 페이지에 간다.
+  await app.evaluate(({ webContents }) => {
+    const wc = webContents.getAllWebContents().find((w) => w.getURL().endsWith('/pick'))!
+    for (const type of ['mouseDown', 'mouseUp'] as const)
+      wc.sendInputEvent({ type, x: 100, y: 70, button: 'left', clickCount: 1 })
+  })
+  await expect.poll(() => at('js', 'got')).toEqual(['mousedown', 'mouseup', 'click'])
+}, 20_000)
+
+test('고르는 동안 오른쪽 누름은 페이지에 가지도, 고르지도 않는다', async () => {
+  await listen()
+  const got = pick()
+  await attached()
+  await press(100, 70, 'right')
+  await new Promise((r) => setTimeout(r, 200))
+  expect(await at('js', 'got')).toEqual([])
+  expect(await at('attached')).toBe(true)
+  await press(100, 70)
+  expect((await got).element?.selector).toBe('#buy')
+})
+
+test('고르는 동안 빠르게 두 번 눌러도 페이지에 가지 않는다', async () => {
+  await listen()
+  const got = pick()
+  await attached()
+  await new Promise((r) => setTimeout(r, 500))
+  const held = await app.evaluate(({ BrowserWindow, webContents }, area) => {
+    const wc = webContents.getAllWebContents().find((w) => w.getURL().endsWith('/pick'))!
+    const from = BrowserWindow.getAllWindows()
+      .find((w) => w.webContents.getURL().startsWith('http://127.0.0.1:') && w.contentView.children.length > 0)!
+      .getContentBounds()
+    // 실제 마우스의 신호처럼 화면 좌표도 준다.
+    const on = { x: 100, y: 70, globalX: from.x + area.x + 100, globalY: from.y + area.y + 70 }
+    // 페이지에 닿기 전에 앱이 막았는지 본다. 통과한 누름을 검사 도구가 삼키면 페이지만 봐서는 모른다.
+    const held: boolean[] = []
+    const watch = (e: Electron.Event) => void held.push(e.defaultPrevented)
+    wc.on('before-mouse-event', watch)
+    for (const clickCount of [1, 2])
+      for (const type of ['mouseDown', 'mouseUp'] as const)
+        wc.sendInputEvent({ type, ...on, button: 'left', clickCount })
+    wc.off('before-mouse-event', watch)
+    return held
+  }, AREA)
+  expect(held).toEqual([true, true, true, true])
+  expect((await got).element?.selector).toBe('#buy')
+  await new Promise((r) => setTimeout(r, 200))
+  expect(await at('js', 'got')).toEqual([])
+})
+
 test('화면이 요청을 끊거나 탭을 닫으면 고르기가 끝난다', async () => {
   const cut = win.evaluate((i) => {
     const c = new AbortController()
