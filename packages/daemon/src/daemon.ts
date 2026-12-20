@@ -186,7 +186,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
       http.closeAllConnections()
       // 앱이 끝나기를 기다리는 동안 새 연결을 받지 않게 포트부터 닫는다.
       await Promise.all([new Promise((r) => http.close(r)), hub?.close()])
-      manager?.destroy()
+      await manager?.detach()
     },
   }
 }
