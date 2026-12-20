@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { tabStatus, useKrill, worktreeOf, type KrillStore, type Tab } from '../api/store.js'
+import { shownPane, tabStatus, useKrill, worktreeOf, type KrillStore, type Tab } from '../api/store.js'
+import { tabMenuItems, type MenuItem } from '../chrome/tab-menu.js'
 import { TabIcon, tabTitle } from '../chrome/TabRow.js'
 import { useI18n } from '../i18n/index.js'
 import { BackIcon, DotsIcon, PlusIcon } from '../theme/icons.js'
@@ -42,6 +43,18 @@ export function SessionScreen({ store, onBack, onNewTab, renderTab }: Props) {
     return wt ? `${host} / ${wt.displayName}` : host
   })()
 
+  const pane = active?.kind === 'terminal' ? shownPane(active) : undefined
+  /** 데스크톱의 탭 문맥 메뉴와 같은 항목에, 폰에만 필요한 나누기와 탭 닫기를 더한다. */
+  const menu: MenuItem[] = active
+    ? [
+        ...(active.kind === 'terminal'
+          ? [{ label: t('tabs.splitRight'), run: () => void store.splitRight(active.id).catch(store.notify) }]
+          : []),
+        ...tabMenuItems(store, active, t, pane),
+        { label: t('mobile.closeTab'), danger: true, run: () => store.closeTab(active.id) },
+      ]
+    : []
+
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <div style={{ flex: 'none', background: 'var(--panel)', borderBottom: '1px solid var(--line)' }}>
@@ -73,16 +86,28 @@ export function SessionScreen({ store, onBack, onNewTab, renderTab }: Props) {
                 boxShadow: '0 12px 32px rgba(0,0,0,.5)',
               }}
             >
-              <button
-                role="menuitem"
-                onClick={() => {
-                  setMore(false)
-                  store.closeTab(active.id)
-                }}
-                style={{ height: 44, padding: '0 14px', fontSize: 15, color: 'var(--redtext)' }}
-              >
-                {t('mobile.closeTab')}
-              </button>
+              {menu.map((item) => (
+                <button
+                  key={item.label}
+                  role="menuitem"
+                  disabled={item.disabled}
+                  onClick={() => {
+                    setMore(false)
+                    item.run()
+                  }}
+                  style={{
+                    display: 'block',
+                    width: '100%',
+                    height: 44,
+                    padding: '0 14px',
+                    textAlign: 'left',
+                    fontSize: 15,
+                    color: item.danger ? 'var(--redtext)' : 'var(--text)',
+                  }}
+                >
+                  {item.label}
+                </button>
+              ))}
             </div>
           )}
         </div>
@@ -136,6 +161,41 @@ export function SessionScreen({ store, onBack, onNewTab, renderTab }: Props) {
           </button>
         </div>
       </div>
+      {active?.kind === 'terminal' && active.panes.length > 1 && (
+        <div
+          data-pane-strip
+          style={{
+            flex: 'none',
+            display: 'flex',
+            gap: 6,
+            padding: '0 8px',
+            overflowX: 'auto',
+            borderBottom: '1px solid var(--line)',
+            background: 'var(--panel)',
+            scrollbarWidth: 'none',
+          }}
+        >
+          {active.panes.map((p, i) => (
+            <button
+              key={`${p.hostId}/${p.terminalId}`}
+              aria-pressed={p === pane}
+              onClick={() => store.showPane(active.id, p)}
+              style={{
+                flex: 'none',
+                maxWidth: 180,
+                height: 44,
+                padding: '0 12px',
+                fontSize: 13,
+                color: p === pane ? 'var(--text)' : 'var(--muted)',
+                background: p === pane ? 'var(--active)' : 'transparent',
+                ...ellipsis,
+              }}
+            >
+              {t('mobile.pane', { n: i + 1, title: p.title })}
+            </button>
+          ))}
+        </div>
+      )}
       {tabs.map((tab) => (
         <div key={tab.id} style={{ flex: 1, minHeight: 0, display: tab.id === active?.id ? 'flex' : 'none' }}>
           {renderTab(tab, tab.id === active?.id)}

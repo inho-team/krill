@@ -200,3 +200,32 @@ test('conflicted action result is not shown as success', async () => {
   const line = screen.getByText(/Stopped on a conflict/)
   expect(line.textContent?.startsWith('✓')).toBe(false)
 })
+
+test('commit draft survives closing the panel and stays with its worktree', async () => {
+  const fake = fakeClient()
+  const panel = (worktreeId: string) => (
+    <I18nProvider lang="en">
+      <GitPanel client={fake.client} worktree={{ hostId: 'h1', worktreeId }} notify={() => {}} onOpenDiff={() => {}} />
+    </I18nProvider>
+  )
+  const title = () => screen.getByLabelText<HTMLInputElement>('Commit message')
+  const body = () => screen.getByPlaceholderText<HTMLTextAreaElement>('Description (optional)')
+  const first = render(panel('wt-1'))
+  await flush()
+  fireEvent.change(title(), { target: { value: 'feat: my message' } })
+  fireEvent.change(body(), { target: { value: 'why' } })
+  // 서랍을 닫거나 기기를 돌리거나 폰에서 diff를 열면 패널이 사라진다.
+  first.unmount()
+  const other = render(panel('wt-2'))
+  await flush()
+  expect(title().value).toBe('')
+  other.unmount()
+  render(panel('wt-1'))
+  await flush()
+  expect(title().value).toBe('feat: my message')
+  expect(body().value).toBe('why')
+  fireEvent.click(screen.getByRole('button', { name: 'Commit' }))
+  await flush()
+  expect(title().value).toBe('')
+  expect(body().value).toBe('')
+})

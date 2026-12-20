@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, expect, test, vi } from 'vitest'
 import { startSite } from './site.js'
 
 // 메뉴 명령부터 페이지가 놓이는 자리까지, 화면과 앱이 실제로 이어지는지 본다.
@@ -88,9 +88,10 @@ test('창 크기를 바꾸면 페이지도 따라간다', async () => {
     w.setContentSize(x - 60, y - 50)
   })
   await expect.poll(area).not.toEqual(before)
-  await expect
-    .poll(async () => JSON.stringify(await placed()))
-    .toBe(JSON.stringify([{ title: 'hello', ...(await area()) }]))
+  // 폭이 경계를 지나면 오른쪽 패널이 서랍으로 바뀌며 자리가 한 번 더 바뀐다. 비교할 때마다 자리를 다시 잰다.
+  await vi.waitFor(async () => expect(await placed()).toEqual([{ title: 'hello', ...(await area()) }]), {
+    timeout: 10_000,
+  })
 })
 
 test('+ 메뉴를 열면 정지 화면으로 바뀌고 닫으면 돌아온다', async () => {

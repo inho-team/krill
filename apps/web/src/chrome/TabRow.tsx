@@ -13,6 +13,7 @@ import {
   SplitIcon,
   TerminalIcon,
 } from '../theme/icons.js'
+import { useLongPress } from '../theme/long-press.js'
 
 export function tabTitle(tab: Tab): string {
   if (tab.kind === 'file') return `${tab.path.split('/').at(-1) ?? tab.path}${tab.diff ? ' (diff)' : ''}`
@@ -80,6 +81,7 @@ export function TabRow(props: Props) {
   } = props
   const { t } = useI18n()
   const [moreOpen, setMoreOpen] = useState(false)
+  const longPress = useLongPress((x, y, el) => el.dataset.tab && onContextMenu?.(el.dataset.tab, x, y))
   const menuOpen = menu !== null
   const { onMenuDismiss } = props
   // + 메뉴나 More tabs 목록이 열려 있을 때 바깥을 누르면 닫는다.
@@ -120,11 +122,11 @@ export function TabRow(props: Props) {
             <div
               key={tab.id}
               data-tab={tab.id}
-              onContextMenu={(e) => {
-                e.preventDefault()
-                onContextMenu?.(tab.id, e.clientX, e.clientY)
-              }}
+              {...longPress}
               style={{
+                // 길게 누를 때 글자 선택과 iOS 기본 메뉴가 뜨지 않게 한다.
+                userSelect: 'none',
+                WebkitTouchCallout: 'none',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 2,
