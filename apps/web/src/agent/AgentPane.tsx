@@ -69,6 +69,10 @@ export function AgentPane({
     }
   }, [store, tabId, sessionId])
 
+  const onApprove = useCallback(
+    (itemId: string, revision: number, optionId: string) => store.approve(tabId, itemId, revision, optionId),
+    [store, tabId],
+  )
   const closeMenu = useCallback(() => setMenuOpen(false), [])
   const openMenu = () => {
     if (menuOpen) return setMenuOpen(false)
@@ -127,7 +131,8 @@ export function AgentPane({
             }
             agent={tab.agent}
             mobile={mobile}
-            onApprove={(itemId, revision, optionId) => store.approve(tab.id, itemId, revision, optionId)}
+            working={view.working}
+            onApprove={onApprove}
           />
           {ended && ended !== 'end' && (
             <div style={{ fontSize: 12, color: 'var(--redtext)', textAlign: 'center' }}>

@@ -15,6 +15,7 @@ import { BrowserPane, reloadActive } from './browser/BrowserPane.js'
 import { MobileSpacePane } from './browser/MobileSpacePane.js'
 import { SpacePane } from './browser/SpacePane.js'
 import { createMockClient } from './api/mock.js'
+import { mockChat } from './api/mock-chat.js'
 import { createKrillStore, useKrill, type KrillStore, type Tab } from './api/store.js'
 import { I18nProvider, pickDefaultLanguage, useI18n, type Lang } from './i18n/index.js'
 import { DevicePane } from './device/DevicePane.js'
@@ -47,7 +48,7 @@ const ready = (client: KrillClient, who: WhoAmI): Boot => ({ kind: 'ready', stor
  */
 async function boot(): Promise<Boot> {
   if (mock) {
-    const client = createMockClient(params.get('device') === '1')
+    const client = createMockClient(params.get('device') === '1', mockChat(params.get('chat')))
     return ready(client, await client.whoami())
   }
   if (sessionToken()) return ready(createHttpClient(), { kind: 'local' })

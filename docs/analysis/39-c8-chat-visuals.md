@@ -28,3 +28,10 @@ krill로 만든 시험용 Claude 채팅이 그림 폴더를 받고, 그 폴더�
 | Android 에뮬레이터 Chrome 133 | 됨 | 0 |
 
 Chromium, WebKit, Electron에서 `frame-src`를 빼면 세 요청이 모두 나간다. 막는 것은 `sandbox`가 아니라 `frame-src`다. Chromium 계열은 막힌 틀이 오류 화면으로 바뀌고, WebKit은 그림이 그대로 남는다.
+
+## 화면 묶음 크기
+
+| | 원본 | gzip |
+| --- | --- | --- |
+| 시작 전 | 1,071.08 kB | 298.02 kB |
+| 마크다운 뒤 | 1,258.60 kB | 356.33 kB |

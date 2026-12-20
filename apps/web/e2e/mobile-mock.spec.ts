@@ -39,3 +39,22 @@ test('session header, shortcut keys and bubble match mockup', async ({ page }) =
   expect(await bubble.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('14px')
   expect(await page.locator('[data-item="answer"] [aria-hidden="true"]').count()).toBe(0)
 })
+
+test('폰에서도 표와 코드만 옆으로 스크롤한다', async ({ page }) => {
+  await page.goto('/?mock=1&device=1&lang=en&chat=markdown')
+  await page.getByRole('button', { name: 'Spaces' }).click()
+  await page.getByRole('button', { name: /zsh · st/ }).click()
+  await page.getByRole('button', { name: 'New tab' }).click()
+  await page.getByRole('menuitem', { name: /Summarize the 0.3.1/ }).click()
+  await expect(page.locator('.md table')).toBeVisible()
+  const over = (sel: string) =>
+    page
+      .locator(sel)
+      .first()
+      .evaluate((el) => el.scrollWidth - el.clientWidth)
+  expect(
+    await page.getByRole('log').evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth),
+  ).toBe(0)
+  expect(await over('.md [data-scroll-x]')).toBeGreaterThan(0)
+  expect(await over('.md pre')).toBeGreaterThan(0)
+})

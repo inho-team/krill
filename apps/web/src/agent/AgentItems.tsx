@@ -1,11 +1,14 @@
 import type { AgentItem } from '@krill/protocol'
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, memo, useContext, useState, type ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { engineOf } from './EngineMark.js'
+import { Markdown } from './Markdown.js'
 
 type Props = {
   items: AgentItem[]
   agent: string
+  /** 에이전트가 일하는 중인지. 마지막 답이 쓰이는 중일 수 있다. */
+  working: boolean
   onApprove(itemId: string, revision: number, optionId: string): void
   /** 모바일 변형(5.3절): 아바타 없음, 말풍선 r14 82%, 승인 버튼 h44. */
   mobile?: boolean
@@ -14,17 +17,34 @@ type Props = {
 const Mobile = createContext(false)
 
 /** 대화 항목 목록(01-design-mockup 4.2절). 모르는 항목도 줄 하나로 보인다. */
-export function AgentItems({ items, agent, onApprove, mobile = false }: Props) {
+export function AgentItems({ items, agent, working, onApprove, mobile = false }: Props) {
   return (
     <Mobile.Provider value={mobile}>
-      {items.map((item) => (
-        <Item key={item.id} item={item} agent={agent} onApprove={onApprove} />
+      {items.map((item, i) => (
+        <Item
+          key={item.id}
+          item={item}
+          agent={agent}
+          writing={working && i === items.length - 1}
+          onApprove={onApprove}
+        />
       ))}
     </Mobile.Provider>
   )
 }
 
-function Item({ item, agent, onApprove }: { item: AgentItem; agent: string; onApprove: Props['onApprove'] }) {
+/** 항목 하나. 답이 쓰이는 동안 바뀐 항목만 다시 그린다. */
+const Item = memo(function Item({
+  item,
+  agent,
+  writing,
+  onApprove,
+}: {
+  item: AgentItem
+  agent: string
+  writing: boolean
+  onApprove: Props['onApprove']
+}) {
   const { t } = useI18n()
   const mobile = useContext(Mobile)
   switch (item.kind) {
@@ -49,7 +69,7 @@ function Item({ item, agent, onApprove }: { item: AgentItem; agent: string; onAp
     case 'assistant':
       return (
         <Answer agent={agent}>
-          <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.text}</div>
+          <Parts item={item} writing={writing} />
         </Answer>
       )
     case 'reasoning':
@@ -100,6 +120,16 @@ function Item({ item, agent, onApprove }: { item: AgentItem; agent: string; onAp
     default:
       return <Muted>{t('agent.unknown', { kind: item.label ?? item.kind })}</Muted>
   }
+})
+
+/** 답의 글과 그림을 순서대로 보인다. */
+function Parts({ item, writing }: { item: AgentItem; writing: boolean }) {
+  if (!item.parts) return <Markdown text={item.text ?? ''} />
+  return item.parts.map((p, i) => {
+    // 쓰이는 중인 그림 줄의 기호는 깜박이지 않게 감춘다.
+    if (p.kind === 'text') return p.pending && writing ? null : <Markdown key={i} text={p.text} />
+    return <Muted key={i}>{p.file}</Muted>
+  })
 }
 
 /** 답: 엔진 표식 아바타 24 + 본문. */

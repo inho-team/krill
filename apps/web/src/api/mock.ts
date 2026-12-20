@@ -9,6 +9,7 @@ import type {
   ServerMessage,
   TreeRepo,
 } from '@krill/protocol'
+import type { MockChat } from './mock-chat.js'
 import { ApiFailure, type KrillClient } from './client.js'
 import { createMockDevices } from './mock-device.js'
 import { createMockGit } from './mock-git.js'
@@ -363,7 +364,7 @@ function mockWorkflows(members: Member[]): WorkflowsSnapshot {
 /** 가짜 VAPID 공개키(65바이트). */
 const MOCK_VAPID = 'B' + 'A'.repeat(86)
 
-export function createMockClient(device = false): KrillClient {
+export function createMockClient(device = false, chat?: MockChat): KrillClient {
   const listeners = new Set<(m: ServerMessage) => void>()
   let n = 10
   let settings: KrillSettings = DEFAULT_SETTINGS
@@ -628,8 +629,7 @@ export function createMockClient(device = false): KrillClient {
           type: 'agent.snapshot',
           hostId: m.hostId,
           sessionId: m.sessionId,
-          items: conversation,
-          working: true,
+          ...(chat ?? { items: conversation, working: true }),
         })
       if (m.type === 'agent.options')
         emit({

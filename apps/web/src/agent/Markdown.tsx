@@ -1,0 +1,74 @@
+import { memo, useRef, useState, type ReactNode } from 'react'
+import ReactMarkdown, { type Components, type Options } from 'react-markdown'
+import remarkCjkFriendly from 'remark-cjk-friendly'
+import remarkGfm from 'remark-gfm'
+import { useI18n } from '../i18n/index.js'
+import './markdown.css'
+import { remarkBreaks } from './remark-breaks.js'
+
+const plugins: Options['remarkPlugins'] = [remarkGfm, remarkCjkFriendly, remarkBreaks]
+
+/** 누를 수 있는 주소는 http·https뿐이다. 나머지는 빈 값이 되어 글자로 보인다. */
+const webUrl = (url: string) => (/^https?:\/\//i.test(url) ? url : '')
+
+function Link({ href, children }: { href?: string | undefined; children?: ReactNode }) {
+  return href ? (
+    <a href={href} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
+  ) : (
+    <>{children}</>
+  )
+}
+
+function CodeBlock({ children }: { children?: ReactNode }) {
+  const { t } = useI18n()
+  const pre = useRef<HTMLPreElement>(null)
+  const [state, setState] = useState<'copy' | 'copied' | 'copyFailed'>('copy')
+  const props = (children as { props?: { className?: string } } | undefined)?.props
+  const lang = /language-(\S+)/.exec(props?.className ?? '')?.[1]
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText((pre.current?.textContent ?? '').replace(/\n$/, ''))
+      setState('copied')
+    } catch {
+      setState('copyFailed')
+    }
+  }
+  return (
+    <div className="md-code">
+      <div className="md-code-head">
+        <span className="mono">{lang}</span>
+        <button onClick={() => void copy()} onBlur={() => setState('copy')}>
+          {t(`agent.code.${state}`)}
+        </button>
+      </div>
+      <pre ref={pre} data-scroll-x className="mono">
+        {children}
+      </pre>
+    </div>
+  )
+}
+
+const components: Components = {
+  a: ({ href, children }) => <Link href={href}>{children}</Link>,
+  // 답을 보는 것만으로 밖에 요청이 나가지 않게, 이미지는 불러오지 않고 링크로 보인다.
+  img: ({ src, alt }) => <Link href={typeof src === 'string' ? src : undefined}>{alt || src}</Link>,
+  table: ({ children }) => (
+    <div data-scroll-x>
+      <table>{children}</table>
+    </div>
+  ),
+  pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
+}
+
+/** 에이전트의 답을 꾸며 보인다. 답에 든 HTML은 실행하지 않고 글자로 보인다. */
+export const Markdown = memo(function Markdown({ text }: { text: string }) {
+  return (
+    <div className="md">
+      <ReactMarkdown remarkPlugins={plugins} components={components} urlTransform={webUrl}>
+        {text}
+      </ReactMarkdown>
+    </div>
+  )
+})
