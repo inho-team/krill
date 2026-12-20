@@ -12,9 +12,13 @@ test('실제로 실행되는 첫 셸을 고른다', async () => {
   expect(cmd.args).toEqual(['/k', 'chcp 65001>nul'])
 })
 
-test('PowerShell은 프로필을 읽은 뒤 UTF-8로 바꾼다', async () => {
-  for (const shell of [await pick(), await pick('pwsh.exe')]) {
-    expect(shell.args).toEqual(['-NoLogo', '-NoExit', '-Command', UTF8])
+test('PowerShell은 프로필을 읽은 뒤 UTF-8로 바꾸고 프롬프트에 표시를 붙인다', async () => {
+  for (const { args } of [await pick(), await pick('pwsh.exe')]) {
+    expect(args.slice(0, -1)).toEqual(['-NoLogo', '-NoExit', '-Command'])
+    expect(args.at(-1)!.startsWith(`${UTF8};`)).toBe(true)
+    expect(args.at(-1)).toContain(']133;A')
+    // 큰따옴표는 명령 줄을 거치며 사라질 수 있다.
+    expect(args.at(-1)).not.toContain('"')
   }
 })
 

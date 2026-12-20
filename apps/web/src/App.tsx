@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AgentStatus, TicketStatus, WhoAmI } from '@krill/protocol'
-import { useKrill, worktreeOptions, type KrillStore, type Tab } from './api/store.js'
+import { tabStatus, useKrill, worktreeOptions, type KrillStore, type Tab } from './api/store.js'
 import { browserErrorText } from './browser/AddressBar.js'
 import { AgentsPanel } from './chrome/AgentsPanel.js'
 import { MemberDialog } from './team/MemberDialog.js'
@@ -171,11 +171,10 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   )
   const agentStatus = useMemo(() => {
     const out: Record<string, AgentStatus> = {}
-    for (const tab of tabs)
-      if (tab.kind === 'agent' && tab.sessionId) {
-        const s = agents[tab.hostId]?.find((x) => x.sessionId === tab.sessionId)
-        if (s) out[tab.id] = s.status
-      }
+    for (const tab of tabs) {
+      const status = tabStatus(tab, agents)
+      if (status) out[tab.id] = status
+    }
     return out
   }, [tabs, agents])
   const startAgent = (agent: string) => {
