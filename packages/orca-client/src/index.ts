@@ -47,6 +47,7 @@ export {
   openAgentStream,
   respondApproval,
   sendAgentMessage,
+  uploadAgentImage,
   setAgentOption,
   stopAgent,
   subscribeAgentStatus,

@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { BrowserService, type BrowserHost } from './browser.js'
+import { BrowserError } from './browser-url.js'
 import { BrowserAgents } from './browser-agent.js'
 import { BrowserScreens } from './browser-screen.js'
 import { BrowserPicker } from './browser-pick.js'
@@ -331,7 +332,24 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   })
   mountRemoteRoutes(app, external, remote)
   mountDaemonRoutes(app, hosts, daemons)
-  mountBrowserRoutes(app, browser, browserAgents, { picker: new BrowserPicker(browser, browserAgents) })
+  mountBrowserRoutes(app, browser, browserAgents, {
+    picker: new BrowserPicker(browser, browserAgents),
+    send: async ({ hostId, sessionId, text, image }) => {
+      if (!watcher.find(hostId, sessionId)) throw new BrowserError('session_gone', '닫혔거나 없는 채팅이다.')
+      if (image && !hosts.capabilities(hostId).includes('agent-session.attachments.v1'))
+        throw new BrowserError('no_images', '이 기기의 orca는 채팅 그림을 받지 못한다. 그림을 빼고 보낸다.')
+      const images = image
+        ? [
+            await deps.uploadAgentImage(hosts.connection(hostId), {
+              sessionId,
+              name: 'krill-element.png',
+              base64: image,
+            }),
+          ]
+        : []
+      await agents.send(hostId, sessionId, text, images)
+    },
+  })
   // krill 명령은 화면과 다른 토큰을 쓴다. 정적 파일 처리보다 먼저 붙인다.
   const cliToken = randomBytes(32).toString('hex')
   const lookup = new CliLookup(hosts, log)

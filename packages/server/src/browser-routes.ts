@@ -1,4 +1,4 @@
-import { BrowserAddress, BrowserAnswer, BrowserReturn, BrowserTake, type ApiError } from '@krill/protocol'
+import { BrowserAddress, BrowserAnswer, BrowserReturn, BrowserSend, BrowserTake, type ApiError } from '@krill/protocol'
 import type { Context, Hono } from 'hono'
 import { BrowserError } from './browser-url.js'
 import type { BrowserAgents } from './browser-agent.js'
@@ -17,6 +17,8 @@ export const BROWSER_STATUS: Record<BrowserError['code'], 400 | 404 | 409 | 503>
   run_ended: 409,
   denied: 409,
   request_gone: 409,
+  session_gone: 404,
+  no_images: 409,
   elsewhere: 409,
   bad_request: 400,
   browser_unavailable: 503,
@@ -24,14 +26,18 @@ export const BROWSER_STATUS: Record<BrowserError['code'], 400 | 404 | 409 | 503>
 
 /**
  * 내 브라우저 탭과, 에이전트 공간의 가져오기·돌려주기·승인·끝내기. 바뀐 목록은 WebSocket으로 간다.
- * picker: 요소 고르기. 맥의 krill 창이 쓰는 포트에만 준다.
+ * picker·send: 요소를 고르고 채팅에 보낸다. 맥의 krill 창이 쓰는 포트에만 준다.
  * phone: 외부 포트에 붙인다. 내 탭과 로그인 초기화는 없고, 가져오면 늘 원격 조작이다.
  */
 export function mountBrowserRoutes(
   app: Hono,
   browser: BrowserService,
   agents: BrowserAgents,
-  { phone = false, picker }: { phone?: boolean; picker?: BrowserPicker } = {},
+  {
+    phone = false,
+    picker,
+    send,
+  }: { phone?: boolean; picker?: BrowserPicker; send?: (m: BrowserSend) => Promise<void> } = {},
 ): void {
   const run = async (c: Context, fn: () => object | void | Promise<object | void>) => {
     try {
@@ -69,6 +75,13 @@ export function mountBrowserRoutes(
     app.post(`${pages}/:id/pick`, (c) =>
       run(c, async () => ({ element: (await picker.pick(id(c), c.req.raw.signal)) ?? null })),
     )
+  if (send)
+    app.post('/api/v1/browser/send', async (c) => {
+      const body = BrowserSend.safeParse(await c.req.json().catch(() => null))
+      if (!body.success)
+        return c.json({ code: 'bad_request', message: '보낼 글과 채팅이 필요하다.' } satisfies ApiError, 400)
+      return run(c, () => send(body.data))
+    })
   const spaces = '/api/v1/browser/spaces/:id'
   app.post(`${spaces}/take`, async (c) => {
     const body = BrowserTake.safeParse(await c.req.json().catch(() => ({})))
