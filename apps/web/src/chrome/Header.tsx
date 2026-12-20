@@ -19,6 +19,7 @@ export function Header({
   const { t } = useI18n()
   return (
     <header
+      className="titlebar"
       style={{
         boxSizing: 'content-box',
         height: 48,
@@ -26,7 +27,6 @@ export function Header({
         display: 'flex',
         alignItems: 'center',
         gap: 12,
-        padding: '0 16px',
         borderBottom: '1px solid var(--line)',
         background: 'var(--panel)',
       }}

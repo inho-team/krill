@@ -10,6 +10,9 @@ export type Picked = Pick<PickedElement, 'url' | 'selector' | 'html' | 'cut' | '
   secret: boolean
 }
 
+/** 고르는 동안 사용자의 누름을 페이지에 보내지 않고 알려 주는 것. 자리는 맨 위 페이지의 화면 좌표(CSS px)다. */
+export type Mouse = { onPress(listener: (at: { x: number; y: number }) => void): void }
+
 const WORLD = 'krill'
 const HTML_MAX = 4000
 /** 멈춘 페이지가 검사를 끄기를 기다리는 시간. 지나면 그대로 떼고, 명령은 페이지가 풀린 뒤 실행된다. */
@@ -146,8 +149,15 @@ async function unlessAborted<T>(signal: AbortSignal, work: Promise<T>): Promise<
 /**
  * 사용자가 페이지에서 요소 하나를 고르게 한다. Esc나 중단이면 undefined.
  * Chromium의 요소 검사를 쓰므로 페이지에 코드를 넣지 않고, 누른 것도 페이지에 가지 않는다.
+ * 다만 검사는 마우스가 움직일 때 본 요소를 고르므로, 움직임 없이 누르면 놓치고 페이지에 넘긴다.
+ * 떼었다 놓은 페이지에는 macOS가 움직임을 보내지 않는 때가 있어, mouse가 있으면 누름을 막고 움직임부터 직접 보낸다.
  */
-export async function pickElement(cdp: Cdp, frames: Frames, signal: AbortSignal): Promise<Picked | undefined> {
+export async function pickElement(
+  cdp: Cdp,
+  frames: Frames,
+  signal: AbortSignal,
+  mouse?: Mouse,
+): Promise<Picked | undefined> {
   const on = async (sessionId: string | undefined) => {
     for (const m of ['DOM.enable', 'Overlay.enable']) await cdp.send(m, {}, sessionId)
     if (!signal.aborted)
@@ -160,6 +170,12 @@ export async function pickElement(cdp: Cdp, frames: Frames, signal: AbortSignal)
   let finish!: (at?: { node: number; sessionId: string | undefined }) => void
   const picked = new Promise<{ node: number; sessionId: string | undefined } | undefined>((r) => (finish = r))
   const stop = () => finish()
+  let armed = false
+  const press = async ({ x, y }: { x: number; y: number }) => {
+    if (armed) await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+    // 그사이 검사를 껐으면 누름이 페이지에 간다.
+    if (armed) await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 })
+  }
   const unlisten = cdp.on((method, p, sessionId) => {
     if (method === 'Overlay.inspectNodeRequested') finish({ node: p.backendNodeId, sessionId: sessionId || undefined })
     else if (method === 'Overlay.inspectModeCanceled') finish()
@@ -179,8 +195,12 @@ export async function pickElement(cdp: Cdp, frames: Frames, signal: AbortSignal)
       ),
     )
     await unlessAborted(signal, ready)
+    armed = true
+    // 검사를 켠 뒤에만 듣는다. 그 전의 누름은 막히기만 한다.
+    mouse?.onPress((p) => void press(p).catch(() => {}))
     at = await picked
   } finally {
+    armed = false
     unlisten()
     signal.removeEventListener('abort', stop)
     await Promise.race([Promise.allSettled(frames.sessions().map(off)), sleep(OFF_MS)])
@@ -196,11 +216,11 @@ async function read(cdp: Cdp, frames: Frames, at: At): Promise<Picked> {
 }
 
 /** 내 탭에서 고른다. 프레임에는 고르는 동안만 붙고, 페이지의 경고 창이나 실행 환경은 건드리지 않는다. */
-export async function pickOnce(cdp: Cdp, signal: AbortSignal): Promise<Picked | undefined> {
+export async function pickOnce(cdp: Cdp, signal: AbortSignal, mouse?: Mouse): Promise<Picked | undefined> {
   const frames = new Frames(cdp, async () => {})
   try {
     await unlessAborted(signal, frames.start())
-    return await pickElement(cdp, frames, signal)
+    return await pickElement(cdp, frames, signal, mouse)
   } finally {
     frames.dispose()
   }

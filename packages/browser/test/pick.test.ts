@@ -34,6 +34,26 @@ test('고른 요소를 격리된 환경에서 읽고 검사를 끈다', async ()
     expect(used).not.toContain(m)
 })
 
+test('누른 자리를 알리면 검사를 켠 뒤에만 움직임과 누름을 보내고, 뗌은 보내지 않는다', async () => {
+  const p = page(answers)
+  let press: (at: { x: number; y: number }) => void = () => {}
+  const picking = pickOnce(p.cdp, new AbortController().signal, { onPress: (l) => (press = l) })
+  await sleep(20)
+  press({ x: 3, y: 4 })
+  await sleep(20)
+  const mouse = p.sent.filter((s) => s.method === 'Input.dispatchMouseEvent').map((s) => s.params)
+  expect(mouse).toEqual([
+    { type: 'mouseMoved', x: 3, y: 4 },
+    { type: 'mousePressed', x: 3, y: 4, button: 'left', clickCount: 1 },
+  ])
+  p.emit('Overlay.inspectNodeRequested', { backendNodeId: 5 })
+  expect((await picking)!.selector).toBe('#b')
+  // 끝난 뒤의 누름은 보내지 않는다. 검사가 꺼져 페이지가 받게 된다.
+  press({ x: 3, y: 4 })
+  await sleep(20)
+  expect(p.sent.filter((s) => s.method === 'Input.dispatchMouseEvent')).toHaveLength(2)
+})
+
 test('Esc를 누르면 아무것도 주지 않고, 멈추면 검사를 끈다', async () => {
   const a = page(answers)
   const esc = pickOnce(a.cdp, new AbortController().signal)

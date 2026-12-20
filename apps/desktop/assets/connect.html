@@ -21,6 +21,20 @@
           'Segoe UI',
           sans-serif;
       }
+      /* 제목 줄이 없어 맨 위를 끌어 창을 옮긴다. */
+      body::before {
+        content: '';
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: env(titlebar-area-height, 0px);
+        -webkit-app-region: drag;
+      }
+      button,
+      input {
+        -webkit-app-region: no-drag;
+      }
       main {
         width: 420px;
         display: flex;
