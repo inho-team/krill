@@ -50,25 +50,25 @@
 **Files:**
 - Create: `docs/analysis/37-agent-status.md`(번호가 쓰였으면 다음 번호)
 
-- [ ] **Step 1: 시험 스크립트 두 개를 `.superpowers/sdd/`에 만든다**
+- [x] **Step 1: 시험 스크립트 두 개를 `.superpowers/sdd/`에 만든다**
   - `ask.mjs`: 터미널 안에서 돈다. raw 모드로 `ESC]7501;?ESC\` 다음에 `ESC[c`를 쓰고, 2초 동안 받은 입력을 hex로 찍는다. 이어서 `state=blocked:app=claude-code:kind=permission:msg=<"승인 필요"의 base64>`를 ST로 끝나는 것과 BEL로 끝나는 것으로 한 번씩 보내고, `ESC]133;A BEL`을 보낸다.
   - `status-probe.mjs`: `HostClient`와 `Screen`으로 셸을 띄우고 호스트가 준 원본 바이트에서 위 시퀀스를 찾는다. `Screen`의 xterm에 7501 처리기를 붙여 `ESC]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,authESC\`로 답한다.
-- [ ] **Step 2: 맥북에서 돌려 시험 스크립트 자체가 맞는지 본다**
+- [x] **Step 2: 맥북에서 돌려 시험 스크립트 자체가 맞는지 본다**
   Expected: 7501 답이 DA1 답(`ESC[?…c`)보다 먼저 찍히고, 보고 두 개와 133;A가 원본 그대로 잡힌다.
-- [ ] **Step 3: 파일서버의 `%LOCALAPPDATA%\krill\spike-status\`에 올려 돌린다**
+- [x] **Step 3: 파일서버의 `%LOCALAPPDATA%\krill\spike-status\`에 올려 돌린다**
   설치 묶음에 든 호스트(SHA-256 확인), ConPTY, `node.exe`를 쓰고 데이터 폴더도 그 안에 둔다. 실사용 데몬과 47810은 쓰지 않는다.
   Expected: Step 2와 같다.
-- [ ] **Step 4: 같은 폴더에서 `claude`와 `codex`를 켜 본다**
+- [x] **Step 4: 같은 폴더에서 `claude`와 `codex`를 켜 본다**
   입력은 종료 키만 보낸다. Expected: `claude`의 질의가 오고, 답한 뒤 보고가 온다. `codex`의 보고가 온다. 로그인이 안 돼 보고가 없으면 그렇게 적고 Task 7에서 사용자에게 로그인을 부탁한다.
-- [ ] **Step 5: 판정**
+- [x] **Step 5: 판정**
   Step 3에서 질의, 답, 보고 중 하나라도 지나지 못하면 멈추고 결과와 함께 B안으로 바꿀지 사용자에게 묻는다. 133;A만 막히면 종료를 아는 다른 방법을 사용자와 정한다.
-- [ ] **Step 6: 정리와 기록**
+- [x] **Step 6: 정리와 기록**
   띄운 호스트가 끝났는지 확인하고, `spike-status`의 내용을 출력한 뒤 지운다. 결과 문서에 통과 여부와 에이전트 버전만 적는다.
-- [ ] **Step 7: 커밋** `docs(analysis): 에이전트 상태 신호의 ConPTY 통과 확인`
+- [x] **Step 7: 커밋** `docs(analysis): 에이전트 상태 신호의 ConPTY 통과 확인`
 
 ---
 
-### Task 2: 신호 해석
+### Task 2: 신호 해석과 상태 기록
 
 **Files:**
 - Create: `packages/daemon/src/program-status.ts`
@@ -79,10 +79,21 @@
 - Produces:
   ```ts
   export const STATES = ['idle', 'working', 'done', 'blocked', 'error'] as const
-  export type StatusReport = { state: (typeof STATES)[number] | 'clear'; app?: string; title?: string; msg?: string }
+  export type StatusReport = { state: (typeof STATES)[number] | 'clear'; id?: string; app?: string; title?: string; msg?: string }
   export const STATUS_REPLY: string
-  /** 버릴 보고와 하위 에이전트(id가 있는) 보고는 undefined */
+  /** 버릴 보고는 undefined */
   export function parseStatus(body: string): 'query' | StatusReport | undefined
+  /** 저장하는 모양. asks는 id가 있는 blocked 보고다. */
+  export type SavedStatus = { root?: AgentState; asks?: Record<string, AgentState> }
+  export class AgentStatus {
+    constructor(saved?: SavedStatus)
+    apply(report: StatusReport, now: number): void
+    /** 프로그램이 끝났다. */
+    reset(): void
+    /** 보일 상태: root가 blocked·error면 root, 아니면 가장 오래된 ask, 아니면 root */
+    get current(): AgentState | undefined
+    get saved(): SavedStatus | undefined
+  }
   ```
 
 - [ ] **Step 1: 실패하는 시험을 쓴다**
@@ -102,7 +113,7 @@
   test.each([
     ['상태 없음', 'app=codex'],
     ['모르는 상태', 'state=sleeping'],
-    ['하위 에이전트', 'state=working:id=a/b'],
+    ['잘못된 id', 'state=working:id=a//b'],
     ['base64가 아닌 글', 'state=working:msg=가'],
     ['제어 문자가 든 글', `state=working:msg=${b64('a\x1b[2Jb')}`],
     ['UTF-8이 아닌 글', 'state=working:msg=/w=='],
@@ -116,10 +127,11 @@
     )
   })
   ```
+  `AgentStatus`: root가 `idle`일 때 `blocked:id=startup/update`가 오면 `blocked`, 그 `id`나 앞부분(`startup`)의 `clear`, 또는 같은 `id`의 `working`이 오면 `idle`로 돌아온다. `working:id=x`만 오면 상태가 없다. root `clear`와 `reset`은 모두 지운다. `saved`로 새로 만들어도 같은 동작을 한다. `id`는 256개까지만 든다.
 - [ ] **Step 2: 실패 확인** Run: `pnpm --filter @krill/daemon exec vitest run test/program-status.test.ts` Expected: 모듈이 없어 FAIL
 - [ ] **Step 3: 구현** orca `src/shared/program-status/protocol.ts`의 한도를 그대로 쓴다: 본문 4087, 키 16, `app` 32, `msg` 인코딩 2732·디코딩 2048, `title` 인코딩 256·디코딩 192바이트. `:`로 나눈 `key=value`이고, `app`은 `[A-Za-z0-9_.+-]+`다.
 - [ ] **Step 4: 통과 확인** 같은 명령, Expected: PASS
-- [ ] **Step 5: `NOTICE.md`에 가져온 파일, 커밋 `2bff2a6317e7cfbd7edc011fe96d4649975b696e`, MIT, 줄인 점(하위 에이전트·진행률 제외)을 적는다**
+- [ ] **Step 5: `NOTICE.md`에 가져온 파일, 커밋 `2bff2a6317e7cfbd7edc011fe96d4649975b696e`, MIT, 줄인 점(하위 에이전트의 진행 상태·진행률 제외)을 적는다**
 - [ ] **Step 6: 커밋** `feat(daemon): 에이전트 상태 신호 해석`
 
 ---
@@ -143,7 +155,8 @@
   export type AgentState = z.infer<typeof AgentState>
 
   // screen.ts
-  static from(saved, initial, agent?: AgentState): Screen
+  static from(saved, initial, status?: SavedStatus): Screen
+  readonly status: AgentStatus
   /** 지금까지 쓴 것을 반영한 뒤 한 번, 그 뒤로 내용이 바뀔 때마다 부른다. */
   onAgent(listener: (agent: AgentState | undefined) => void): void
   ```
@@ -169,8 +182,8 @@
 - Test: `packages/daemon/test/session-status.test.ts`, `packages/daemon/test/shells.test.ts`
 
 **Interfaces:**
-- Consumes: `Screen.from(…, agent)`, `Screen.onAgent`, `AgentState`
-- Produces: `SessionInfo.agent?: AgentState`(목록과 `onChange`로 나간다), `SavedSession.status?: AgentState`(`info()`에서 `agent`로 바꾸고 `status`는 내보내지 않는다)
+- Consumes: `Screen.from(…, status)`, `Screen.status.saved`, `Screen.onAgent`, `AgentState`
+- Produces: `SessionInfo.agent?: AgentState`(목록과 `onChange`로 나간다), `SavedSession.status?: SavedStatus`(`info()`에서 `agent`로 바꾸고 `status`는 내보내지 않는다)
 
 - [ ] **Step 1: 실패하는 시험을 쓴다.** 터미널 안에서 시험용 `.mjs`를 `process.execPath`로 돌려 신호를 낸다. 맥과 Windows CI에서 모두 돈다.
   - `터미널 안의 프로그램이 답을 받고 보낸 상태가 목록에 나온다`: 프로그램이 질의를 보내 답을 받은 뒤에만 `state=blocked:app=claude-code:msg=…`를 보낸다. `manager.list()[0].agent`가 `{state: 'blocked', app: 'claude-code', msg: '승인'}`을 담는다.
