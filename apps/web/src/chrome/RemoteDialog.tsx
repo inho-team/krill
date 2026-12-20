@@ -1,6 +1,7 @@
 import { AdminGate } from '../admin/AdminGate.js'
 import type { KrillClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
+import { useCoarsePointer } from '../mobile/layout.js'
 import { CloseIcon } from '../theme/icons.js'
 import { RemotePanel, type RemotePanelProps } from './RemotePanel.js'
 
@@ -9,6 +10,7 @@ type Props = RemotePanelProps & { client: Pick<KrillClient, 'unlock'>; onClose()
 /** 폰 접속 대화 상자. */
 export function RemoteDialog({ onClose, ...panel }: Props) {
   const { t } = useI18n()
+  const touch = useCoarsePointer()
   return (
     <div
       role="presentation"
@@ -26,6 +28,7 @@ export function RemoteDialog({ onClose, ...panel }: Props) {
     >
       <div
         role="dialog"
+        data-touch={touch || undefined}
         aria-modal="true"
         aria-label={t('remote.title')}
         style={{
@@ -47,7 +50,7 @@ export function RemoteDialog({ onClose, ...panel }: Props) {
             onClick={onClose}
             style={{
               marginLeft: 'auto',
-              width: 32,
+              width: touch ? 44 : 32,
               height: 32,
               borderRadius: 8,
               display: 'flex',

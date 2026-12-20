@@ -206,6 +206,9 @@ a,
 .kr [data-touch] button {
   min-height: 44px;
 }
+.kr [data-touch] .icon-btn {
+  min-width: 44px;
+}
 .kr [data-touch] input:not([type='checkbox']),
 .kr [data-touch] textarea {
   min-height: 44px;

@@ -11,7 +11,8 @@ type Props = {
   /** 맥 창. 폰과 태블릿에서는 잠금을 풀어야 관리 단추가 보인다. */
   local: boolean
   client: Pick<KrillClient, 'daemon' | 'cliDevices' | 'unlock'>
-  onPairing(): void
+  /** 폰 접속 화면으로 간다. 폰에서는 설정에 줄이 따로 있어 주지 않는다. */
+  onPairing?(): void
   onConnectRemote(): void
 }
 
@@ -93,9 +94,11 @@ export function DaemonsPanel({ hosts, local, client, onPairing, onConnectRemote 
           <button onClick={onConnectRemote} style={btn}>
             {t('settings.connectRemote')}
           </button>
-          <button onClick={onPairing} style={btn}>
-            {t('settings.pairingQr')}
-          </button>
+          {onPairing && (
+            <button onClick={onPairing} style={btn}>
+              {t('settings.pairingQr')}
+            </button>
+          )}
         </div>
       ) : (
         <div style={{ padding: '14px 16px' }}>

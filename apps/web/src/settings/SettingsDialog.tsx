@@ -2,6 +2,7 @@ import { ACCENTS, type HostSummary, type KrillSettings, type RemoteStatus } from
 import { useEffect, useState, type ReactNode } from 'react'
 import type { KrillClient } from '../api/client.js'
 import { useI18n, type Lang } from '../i18n/index.js'
+import { useCoarsePointer } from '../mobile/layout.js'
 import { CloseIcon } from '../theme/icons.js'
 import { EngineHead, UsageBar } from './UsageBars.js'
 import { DaemonsPanel } from './DaemonsPanel.js'
@@ -43,6 +44,7 @@ const select = {
 /** 설정 대화상자(4.9절): 왼쪽 메뉴 220 + 오른쪽 섹션. */
 export function SettingsDialog(props: Props) {
   const { t } = useI18n()
+  const touch = useCoarsePointer()
   const { section, onSection, onClose, version, hosts } = props
   const connected = hosts.some((h) => h.state === 'connected')
   useEffect(() => {
@@ -67,6 +69,7 @@ export function SettingsDialog(props: Props) {
     >
       <div
         role="dialog"
+        data-touch={touch || undefined}
         aria-modal="true"
         aria-label={t('settings.title')}
         style={{
@@ -137,7 +140,7 @@ export function SettingsDialog(props: Props) {
               onClick={onClose}
               style={{
                 marginLeft: 'auto',
-                width: 32,
+                width: touch ? 44 : 32,
                 height: 32,
                 borderRadius: 8,
                 display: 'flex',

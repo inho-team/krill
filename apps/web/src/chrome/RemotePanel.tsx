@@ -141,6 +141,7 @@ export function RemotePanel({ client, local, cloudflarePollMs }: RemotePanelProp
             data-pair-code
             style={{
               display: 'flex',
+              flexWrap: 'wrap',
               gap: 16,
               padding: 12,
               borderRadius: 12,
@@ -180,6 +181,7 @@ export function RemotePanel({ client, local, cloudflarePollMs }: RemotePanelProp
               </span>
             )}
             <button
+              className="icon-btn"
               aria-label={t('remote.remove', { name: d.name })}
               title={t('remote.remove', { name: d.name })}
               onClick={() => void revoke(d)}

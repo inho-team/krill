@@ -5,6 +5,7 @@ import { Segment } from '../settings/SettingsDialog.js'
 import { useKrillSettings } from '../settings/SettingsProvider.js'
 import { EngineHead, UsageBar } from '../settings/UsageBars.js'
 import { BackIcon } from '../theme/icons.js'
+import type { AdminKind } from './AdminScreen.js'
 import { IconButton } from './parts.js'
 import { disablePush, enablePush, pushState, type PushApi, type PushEnv, type PushState } from '../pwa/push.js'
 
@@ -19,6 +20,8 @@ type Props = {
   /** 폰(기기)일 때만: 웹 푸시 켜기·끄기·시험. */
   push?: PushControl
   onError?: (e: unknown) => void
+  /** 기기 관리·폰 접속 화면을 연다. */
+  onAdmin?(kind: AdminKind): void
 }
 
 const card = {
@@ -29,7 +32,7 @@ const card = {
 const lbl = { fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: 'var(--muted)' } as const
 
 /** 모바일 설정(5.13절): 전체 화면, 섹션 탭 없이 Connected AI · General을 이어 붙인다. */
-export function SettingsScreen({ hosts, lang, onLang, onBack, note, push, onError }: Props) {
+export function SettingsScreen({ hosts, lang, onLang, onBack, note, push, onError, onAdmin }: Props) {
   const { t } = useI18n()
   const { settings, patch, usage } = useKrillSettings()
   const live = hosts.filter((h) => h.state === 'connected')
@@ -62,7 +65,35 @@ export function SettingsScreen({ hosts, lang, onLang, onBack, note, push, onErro
           gap: 10,
         }}
       >
-        <span style={{ ...lbl, padding: '6px 4px 0' }}>{t('settings.ai')}</span>
+        {onAdmin && (
+          <>
+            <span style={{ ...lbl, padding: '6px 4px 0' }}>{t('mobile.admin')}</span>
+            <div style={card}>
+              {(['hosts', 'remote'] as const).map((kind, i) => (
+                <button
+                  key={kind}
+                  onClick={() => onAdmin(kind)}
+                  style={{
+                    width: '100%',
+                    minHeight: 52,
+                    padding: '0 14px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    borderTop: i ? '1px solid var(--line)' : 'none',
+                    fontSize: 14,
+                    color: 'var(--text)',
+                  }}
+                >
+                  {t(`mobile.admin.${kind}`)}
+                  <span aria-hidden style={{ marginLeft: 'auto', color: 'var(--muted)', fontSize: 18 }}>
+                    ›
+                  </span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        <span style={{ ...lbl, padding: '10px 4px 0' }}>{t('settings.ai')}</span>
         {live.map((h) => {
           const u = usage[h.id]
           return (

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ApiFailure } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
+import { useCoarsePointer } from '../mobile/layout.js'
 import { CloseIcon } from '../theme/icons.js'
 
 type Props = {
@@ -13,6 +14,7 @@ type Props = {
 /** 기기 추가 대화상자(시안에 없음, 4.0.7절 대화상자 틀로 만든다). */
 export function AddHostDialog({ hasLocal, onClose, onAdd, onConnectLocal }: Props) {
   const { t } = useI18n()
+  const touch = useCoarsePointer()
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
@@ -48,17 +50,22 @@ export function AddHostDialog({ hasLocal, onClose, onAdd, onConnectLocal }: Prop
         zIndex: 40,
         background: 'rgba(0,0,0,.5)',
         padding: 24,
+        paddingTop: 'max(24px, env(safe-area-inset-top))',
         display: 'flex',
-        alignItems: 'center',
+        // 손가락으로 쓰는 화면에서는 자판에 가리지 않게 위에 둔다.
+        alignItems: touch ? 'flex-start' : 'center',
         justifyContent: 'center',
       }}
     >
       <div
         role="dialog"
+        data-touch={touch || undefined}
         aria-modal="true"
         aria-label={t('add.title')}
         style={{
           width: 'min(460px, 100%)',
+          maxHeight: '100%',
+          overflowY: 'auto',
           borderRadius: 14,
           background: 'var(--menu)',
           border: '1px solid var(--line3)',
@@ -74,7 +81,7 @@ export function AddHostDialog({ hasLocal, onClose, onAdd, onConnectLocal }: Prop
             onClick={onClose}
             style={{
               marginLeft: 'auto',
-              width: 32,
+              width: touch ? 44 : 32,
               height: 32,
               borderRadius: 8,
               display: 'flex',
