@@ -9,6 +9,8 @@ type Sub = {
   timer?: ReturnType<typeof setTimeout>
   sessions: Map<string, AgentSummary>
   available: string[]
+  /** 지금 구독에서 첫 목록을 받았다. */
+  ready: boolean
 }
 
 export type AgentStatusOptions = {
@@ -55,6 +57,11 @@ export class AgentStatusWatcher extends EventEmitter {
     return this.subs.get(hostId)?.sessions.get(sessionId)
   }
 
+  /** 지금 구독으로 세션 목록을 받았는가. 연결된 직후에는 orca가 채팅을 아직 되살리는 중일 수 있다. */
+  ready(hostId: string): boolean {
+    return this.subs.get(hostId)?.ready ?? false
+  }
+
   stopAll(): void {
     for (const id of this.subs.keys()) this.stop(id)
   }
@@ -64,7 +71,7 @@ export class AgentStatusWatcher extends EventEmitter {
   }
 
   private start(hostId: string): void {
-    const sub: Sub = { gen: 0, sessions: new Map(), available: [] }
+    const sub: Sub = { gen: 0, sessions: new Map(), available: [], ready: false }
     this.subs.set(hostId, sub)
     this.open(hostId, sub)
   }
@@ -84,6 +91,7 @@ export class AgentStatusWatcher extends EventEmitter {
     const retry = () => {
       if (!live()) return
       sub.close = undefined
+      sub.ready = false
       sub.timer = setTimeout(() => live() && this.open(hostId, sub), this.retryMs)
       sub.timer.unref?.()
     }
@@ -92,6 +100,7 @@ export class AgentStatusWatcher extends EventEmitter {
         onSnapshot: (sessions) => {
           if (!live()) return
           sub.sessions = new Map(sessions.map((s) => [s.sessionId, s]))
+          sub.ready = true
           this.publish(hostId)
         },
         onStatus: (s) => {

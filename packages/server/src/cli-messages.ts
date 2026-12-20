@@ -250,6 +250,6 @@ export class CliMessages {
     if (e instanceof SendOutcomeUnknown) return new LookupError(504, `${to.host}: 처리됐는지 알 수 없다.`)
     if (e instanceof OrcaRpcError && e.code === 'request_mismatch')
       return new LookupError(400, '같은 요청 ID인데 본문이나 보낸 이가 처음과 다르다. 이번 글은 보내지 않았다.')
-    return new LookupError(502, `${to.host}: ${what}. ${reason(e)}`)
+    return new LookupError(502, `${to.host}: ${what}. ${reason(e)}`, e)
   }
 }

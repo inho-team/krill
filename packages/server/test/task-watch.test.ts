@@ -2,7 +2,14 @@ import { EventEmitter } from 'node:events'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { OrcaRpcError, SendOutcomeUnknown, type OpenAgent, type ReadEntry, type WaitResult } from '@krill/orca-client'
+import {
+  OrcaRpcError,
+  SendOutcomeUnknown,
+  SendRefused,
+  type OpenAgent,
+  type ReadEntry,
+  type WaitResult,
+} from '@krill/orca-client'
 import type { HostSummary } from '@krill/protocol'
 import { expect, test } from 'vitest'
 import { openStore } from '../src/store.js'
@@ -50,6 +57,9 @@ function setup(tasks: SavedTask[] = [saved()]) {
     open: { mac: [boss], mini: [kid] } as Record<string, OpenAgent[]>,
     truncated: false,
     listFails: false,
+    ready: true,
+    /** 목록에는 없어도 orca에 직접 물으면 열려 있는 곳의 수. */
+    places: 0 as number | Error,
     turn: done as WaitResult,
     entries: [asked(), said('아직')] as ReadEntry[],
     send: (async () => undefined) as (text: string) => Promise<unknown>,
@@ -70,11 +80,15 @@ function setup(tasks: SavedTask[] = [saved()]) {
           return { agents: w.open[id]!, truncated: w.truncated }
         },
       },
-      watcher: Object.assign(new EventEmitter(), { find: () => undefined }),
+      watcher: Object.assign(new EventEmitter(), { find: () => undefined, ready: () => w.ready }),
       deps: {
         waitForAgent: async (_c, a) => {
           asks.push(a.requestId)
           return w.turn
+        },
+        agentPlaces: async () => {
+          if (w.places instanceof Error) throw w.places
+          return w.places
         },
         readAgent: async () => {
           reads++
@@ -112,6 +126,12 @@ function setup(tasks: SavedTask[] = [saved()]) {
     view: (id = 'tk_1') => watch.view(list.get(id)!),
     sweep: async (n = 1) => {
       for (let i = 0; i < n; i++) await watch.sweep()
+    },
+    /** 닫힌 것을 확인할 만큼 살핀다. */
+    gone: async () => {
+      await watch.sweep()
+      w.now += 11_000
+      await watch.sweep()
     },
     /** 답을 마치고 쉰다. */
     finish: (text: string, ask = '첫 글') => {
@@ -242,8 +262,11 @@ test('닫힌 것을 두 번 확인하면 알리고, 다시 열리면 하는 중�
   const t = setup()
   const open = t.w.open.mini!
   t.w.open.mini = []
+  await t.sweep(3)
+  t.w.now += 9_000
   await t.sweep()
   expect(t.get().state).toBe('working')
+  t.w.now += 2_000
   await t.sweep(3)
   expect(t.get().state).toBe('closed')
   expect(t.sent).toHaveLength(1)
@@ -259,7 +282,7 @@ test('보지 못한 사이에 끝내고 닫혔으면 끝냄으로 알린다', as
   const t = setup()
   t.finish('krill: 끝냄')
   t.w.open.mini = []
-  await t.sweep(2)
+  await t.gone()
   expect(t.get().state).toBe('done')
 })
 
@@ -449,4 +472,97 @@ test('새 소식이 생기면 전하지 못한 앞 소식 대신 마지막 것�
   t.w.open.mac = [t.boss]
   await t.sweep(2)
   expect(t.sent.map((s) => s.text.split('\n')[2])).toEqual(['결과: 끝냄'])
+})
+
+test.each([
+  ['receipt_unavailable', false],
+  ['admission_unknown', false],
+  ['admission_unknown', true],
+  ['host_stopped', true],
+  ['unread', true],
+])('이어서 맡긴 글이 접수됐는지 모르면(%s) 앞 답으로 정하지 않는다', async (reason, sent) => {
+  const t = setup([saved({ round: { requestId: 'q2', text: '둘째', sent } })])
+  t.finish('krill: 끝냄')
+  t.w.turn = { status: 'unproven', reason }
+  await t.sweep(2)
+  t.w.now += 31_000
+  await t.sweep(2)
+  expect(t.get().state).toBe('working')
+  expect(t.sent).toEqual([])
+  t.finish('krill: 못 끝냄', '둘째')
+  t.w.turn = done
+  await t.sweep()
+  expect(t.get().state).toBe('not_done')
+})
+
+test('보낸 글의 기록이 사라졌으면 지금 답으로 정한다', async () => {
+  const t = setup()
+  t.finish('krill: 끝냄')
+  t.w.turn = { status: 'unproven', reason: 'receipt_unavailable' }
+  await t.sweep()
+  expect(t.get().state).toBe('done')
+})
+
+test('거부된 소식은 새 요청 ID로 간격을 늘려 다시 보낸다', async () => {
+  const t = setup()
+  t.w.send = async () => {
+    throw new SendRefused('agent.send', 'agent_session_busy', '지금은 안 된다')
+  }
+  t.finish('krill: 끝냄')
+  await t.sweep()
+  t.w.now += 31_000
+  await t.sweep()
+  expect(t.sent).toHaveLength(2)
+  expect(t.sent[1]!.requestId).not.toBe(t.sent[0]!.requestId)
+  t.w.now += 31_000
+  await t.sweep()
+  expect(t.sent).toHaveLength(2)
+  t.w.now += 30_000
+  t.w.send = async () => undefined
+  await t.sweep(2)
+  expect(t.sent).toHaveLength(3)
+  expect(t.get().news!.how).toBe('sent')
+})
+
+test.each<[string, (w: ReturnType<typeof setup>['w']) => void]>([
+  ['상태 목록을 아직 받지 못했으면', (w) => (w.ready = false)],
+  ['직접 물었을 때 열려 있으면', (w) => (w.places = 1)],
+  ['직접 묻지 못하면', (w) => (w.places = new Error('x'))],
+])('%s 목록에 없어도 닫혔다고 하지 않는다', async (_name, change) => {
+  const t = setup()
+  t.w.open.mini = []
+  change(t.w)
+  await t.gone()
+  await t.gone()
+  expect(t.view()).toMatchObject({ state: 'working', now: 'unknown' })
+  expect(t.sent).toEqual([])
+})
+
+test('이미 알린 차례는 채팅을 닫아도 또 알리지 않고, 그 뒤의 차례는 알린다', async () => {
+  const t = setup()
+  t.finish('어느 쪽?\nkrill: 질문')
+  await t.sweep()
+  const open = t.w.open.mini!
+  t.w.open.mini = []
+  await t.gone()
+  const reads = t.reads()
+  await t.sweep(3)
+  expect(t.reads()).toBe(reads)
+  expect(t.get().state).toBe('question')
+  expect(t.sent).toHaveLength(1)
+  t.w.open.mini = open
+  t.set({ status: 'working' })
+  t.w.entries = [asked('왼쪽')]
+  await t.sweep()
+  t.w.open.mini = []
+  await t.gone()
+  expect(t.get().state).toBe('closed')
+  expect(t.sent).toHaveLength(2)
+})
+
+test('첫 글을 다른 ID로 다시 보냈으면 그 ID로 기다린다', async () => {
+  const t = setup([saved({ round: { requestId: 'q1', sendId: 's2', text: '첫 글', sent: true } })])
+  t.finish('krill: 끝냄')
+  await t.sweep()
+  expect(t.asks).toEqual(['s2'])
 })

@@ -20,8 +20,9 @@ export class LookupError extends Error {
   constructor(
     readonly status: 400 | 403 | 404 | 502 | 504,
     message: string,
+    cause?: unknown,
   ) {
-    super(message)
+    super(message, { cause })
   }
 }
 

@@ -65,3 +65,16 @@ test('stops when host disconnects and resubscribes after end', async () => {
   expect(fake.statusSubs[1]!.closed).toBe(true)
   expect(events.at(-1)).toEqual({ hostId: 'h1', sessions: [], available: [] })
 })
+
+test('이번 구독의 첫 목록을 받기 전에는 준비되지 않았다고 한다', async () => {
+  const { fake, w } = setup()
+  expect(w.ready('h1')).toBe(false)
+  w.sync([host('h1')])
+  await tick()
+  expect(w.ready('h1')).toBe(false)
+  fake.statusSubs[0]!.sink.onSnapshot([])
+  expect(w.ready('h1')).toBe(true)
+  fake.statusSubs[0]!.sink.onEnd({})
+  expect(w.ready('h1')).toBe(false)
+  w.stopAll()
+})

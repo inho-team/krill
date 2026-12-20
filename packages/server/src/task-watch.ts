@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { OrcaRpcError, type OpenAgent } from '@krill/orca-client'
+import { OrcaRpcError, SendRefused, type OpenAgent } from '@krill/orca-client'
 import type { AgentSummary, CliTask, CliTaskState } from '@krill/protocol'
 import type { AgentStatusWatcher } from './agent-status.js'
 import { LookupError } from './cli-lookup.js'
@@ -13,6 +13,11 @@ const EVERY_MS = 5_000
 /** 표시 없이 이만큼 쉬면 멈춘 것으로 본다. */
 const QUIET_MS = 30_000
 const RESEND_MS = 30_000
+const RESEND_MAX_MS = 10 * 60_000
+/** 목록에서 사라진 채팅을 닫혔다고 정하기까지 지켜보는 시간. */
+const GONE_MS = 10_000
+/** 보낸 글을 orca가 접수했는지 아직 모르는 이유. 잠시 뒤 다시 묻는다. */
+const NOT_YET = new Set(['admission_unknown', 'host_stopped', 'unread'])
 /** 명령은 기다림을 나눠 묻는다. 그 사이에 온 소식을 채팅으로 보내지 않는 시간. */
 const GAP_MS = 5_000
 const TURN_MS = 5_000
@@ -26,8 +31,11 @@ type Seen = {
   now: CliTask['now']
   /** 쉬기 시작한 때와 그때의 상태 값. */
   idle?: { at: number; stamp: number; read: boolean; settled: boolean }
-  missed: boolean
+  /** 목록에서 사라진 때. done: 닫힌 것으로 보고 할 일을 마쳤다. */
+  missed?: { at: number; done: boolean } | undefined
   resendAt: number
+  /** 지금 소식이 거부된 횟수. */
+  refused: number
   /** 이때까지는 명령이 이어서 물을 수 있다. */
   gapUntil: number
 }
@@ -48,11 +56,11 @@ export class TaskWatch implements TaskWatchPort {
     private readonly opts: {
       tasks: TaskStore
       hosts: Pick<HostsService, 'summaries' | 'openAgents' | 'connection'>
-      watcher: Pick<AgentStatusWatcher, 'find'> & {
+      watcher: Pick<AgentStatusWatcher, 'find' | 'ready'> & {
         on(event: 'agents', cb: () => void): unknown
         off(event: 'agents', cb: () => void): unknown
       }
-      deps: Pick<OrcaDeps, 'readAgent' | 'waitForAgent' | 'sendToAgent'>
+      deps: Pick<OrcaDeps, 'agentPlaces' | 'readAgent' | 'waitForAgent' | 'sendToAgent'>
       now?: () => number
       log: (line: string) => void
     },
@@ -157,7 +165,7 @@ export class TaskWatch implements TaskWatchPort {
   private of(id: string): Seen {
     const known = this.seen.get(id)
     if (known) return known
-    const made: Seen = { now: 'ok', missed: false, resendAt: 0, gapUntil: 0 }
+    const made: Seen = { now: 'ok', resendAt: 0, refused: 0, gapUntil: 0 }
     this.seen.set(id, made)
     return made
   }
@@ -172,10 +180,11 @@ export class TaskWatch implements TaskWatchPort {
       // 못 본 사이에 다시 일했을 수 있으므로 쉰 시간을 새로 센다.
       s.now = 'unknown'
       s.idle = undefined
+      s.missed = undefined
       return
     }
     if (look === 'missing') return await this.gone(t, s)
-    s.missed = false
+    s.missed = undefined
     s.now = look.status === 'attention' ? 'attention' : 'ok'
     if (look.status !== 'idle') {
       s.idle = undefined
@@ -193,9 +202,12 @@ export class TaskWatch implements TaskWatchPort {
     const quiet = this.now() - idle.at >= QUIET_MS
     if (idle.settled || (idle.read && !quiet)) return
     const conn = this.opts.hosts.connection(t.hostId)
-    const turn = await this.opts.deps.waitForAgent(conn, { requestId: t.round.requestId, timeoutMs: TURN_MS })
+    const { requestId, sendId, sent } = t.round
+    const turn = await this.opts.deps.waitForAgent(conn, { requestId: sendId ?? requestId, timeoutMs: TURN_MS })
     // 보낸 글의 차례가 아직 오지 않았다. 지금 보이는 답은 앞 차례의 것이다.
     if (turn.status === 'timed_out') return
+    // 보내는 중이면 orca에 기록이 아직 없다. 보낸 뒤에 기록이 사라졌으면 지금 답으로 정한다.
+    if (turn.status === 'unproven' && (!sent || NOT_YET.has(turn.reason))) return
     const end = await this.tail(t)
     idle.read = true
     if (end.key === t.told) {
@@ -211,19 +223,28 @@ export class TaskWatch implements TaskWatchPort {
     if (await this.settle(t, state, end.answer ?? end.error, end.key)) idle.settled = true
   }
 
-  /** 온전한 목록에 없는 채팅. 한 번은 놓쳤을 수 있으므로 두 번 보고 정한다. */
+  /** 온전한 목록에 없는 채팅. 잠깐 빠졌을 수 있으므로 시간을 두고 다시 보고, orca에 직접도 묻는다. */
   private async gone(t: SavedTask, s: Seen): Promise<void> {
     s.now = 'ok'
     s.idle = undefined
-    if (t.state === 'closed') return
-    if (!s.missed) {
-      s.missed = true
+    if (t.state === 'closed' || s.missed?.done) return
+    s.missed ??= { at: this.now(), done: false }
+    if (this.now() - s.missed.at < GONE_MS) return
+    const conn = this.opts.hosts.connection(t.hostId)
+    const places = await this.opts.deps.agentPlaces(conn, t.sessionId).catch((e: unknown) => {
+      this.note(t.id, e)
+      return undefined
+    })
+    if (places !== 0) {
+      s.now = 'unknown'
       return
     }
     // 보지 못한 사이에 끝내고 닫혔을 수 있다.
     const end = await this.tail(t).catch(() => undefined)
     if (end?.verdict && end.key !== t.told) await this.settle(t, end.verdict, end.answer, end.key)
-    else await this.settle(t, 'closed', null, t.told)
+    // 질문이나 멈춤을 이미 알린 차례는 닫혀도 새 소식이 아니다.
+    else if (t.state === 'working') await this.settle(t, 'closed', null, t.told)
+    s.missed.done = true
   }
 
   private async tail(t: SavedTask) {
@@ -257,7 +278,7 @@ export class TaskWatch implements TaskWatchPort {
       round: { ...t.round, judged: true },
       news: { requestId: randomUUID(), state, text, answer: answer?.slice(0, ANSWER_MAX) ?? null, cut, how: 'held' },
     })
-    this.of(t.id).resendAt = 0
+    Object.assign(this.of(t.id), { resendAt: 0, refused: 0 })
     for (const wake of this.waiters.get(t.id) ?? []) wake()
     return true
   }
@@ -280,8 +301,15 @@ export class TaskWatch implements TaskWatchPort {
       const conn = this.opts.hosts.connection(hostId)
       await this.opts.deps.sendToAgent(conn, { id: sessionId, text: news.text, requestId: news.requestId })
     } catch (e) {
-      // 도착했는지 몰라도 같은 요청 ID라 두 번 도착하지 않는다.
-      this.of(id).resendAt = this.now() + RESEND_MS
+      const s = this.of(id)
+      const t = this.opts.tasks.get(id)
+      if (e instanceof SendRefused && t?.news?.requestId === news.requestId) {
+        // orca는 거부한 요청 ID에 같은 거부를 되풀이한다. 도착하지 않은 것이 확실하므로 새 ID로 보낸다.
+        this.opts.tasks.update(id, { news: { ...t.news, requestId: randomUUID() } })
+        s.resendAt = this.now() + Math.min(RESEND_MS * 2 ** s.refused++, RESEND_MAX_MS)
+      }
+      // 도착했는지 모르면 같은 요청 ID로 보낸다. 두 번 도착하지 않는다.
+      else s.resendAt = this.now() + RESEND_MS
       return this.note(id, e)
     }
     const t = this.opts.tasks.get(id)
@@ -304,7 +332,7 @@ export class TaskWatch implements TaskWatchPort {
     const list = await lists.get(hostId)
     const found = list?.agents.find((a) => a.sessionId === sessionId)
     if (found) return { status: found.status, updatedAt: found.updatedAt }
-    return !list || list.truncated ? 'unknown' : 'missing'
+    return !list || list.truncated || !watcher.ready(hostId) ? 'unknown' : 'missing'
   }
 
   /** 본문과 주소가 섞일 수 있는 원문은 남기지 않는다. */

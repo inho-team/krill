@@ -36,6 +36,7 @@ krill task start --agent claude --title "Port the fix" --body-file /path/to/body
 - `--new` makes a new worktree and branch. It starts from the last commit of your current branch, so commit what the agent needs first. The output warns you about changes that were left out.
 - `--worktree` uses a worktree that exists. Copy the whole ID from `krill worktree list` and quote it.
 - To make a worktree on another device or from another repository, give one of its worktrees with `--from`. `--base` starts from a different branch.
+- `--new` can take a few minutes. Give the command a time limit of at least five minutes in your own shell tool. If your shell stopped it, do not start the task again. Run `krill task list` and follow what it says.
 - `--model` chooses a model. Leave it out to use the default of that device.
 
 The agent may change files and commit inside its worktree. krill tells it not to push, merge, deploy or change anything outside.
@@ -80,6 +81,7 @@ krill task show tk_7d0e1c2a-0000-4000-8000-000000000001
 `list` shows your open tasks, and `--all` adds finished tasks and those of other chats. Use them when the user asks, not to check for progress.
 
 - `사람을 기다림`: the agent is waiting for a person, such as for an approval. Tell the user which session it is. Do not answer for them.
+- `시작하는 중`: the start was interrupted if this stays. The line below it has the `--retry` option that continues it.
 - `확인 못 함`: krill cannot reach that device now. This does not mean that the task failed. Do not hand it out again.
 
 `show` prints the last answer. Read the whole conversation with `krill session read` and the session ID.
@@ -121,5 +123,5 @@ Exit code 1 means that the command failed or that there is no finished result ye
 - `이 기기의 등록이 해제됐다` or `이 기기의 krill 접속 정보가 없거나 깨졌다`: ask the user to install the command on this device again from the krill settings.
 - `맥북의 krill과 이 기기의 명령 버전이 다르다. krill update 를 실행한다`: this is a notice, not a failure. Run `krill update` once, and then load this guide again.
 - `자기 기기에서만`: from this device you may hand out tasks only on this device itself. Do not work around it with Orca, SSH or another agent. Tell the user what you wanted to do, and that they can allow it in the krill settings.
-- `워크트리는 만들었다`: the worktree exists, but the agent did not start. Use the printed `--retry`, not a new task.
+- `워크트리는 만들었다`: the worktree exists, but the agent did not start. Use the printed `--retry` first. If it keeps failing for the same reason, drop this task and hand it out again in the same worktree, with the two commands that the message shows.
 - Any other error: report it as it is.

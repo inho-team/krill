@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { OrcaRpcError, SendOutcomeUnknown } from '@krill/orca-client'
+import { OrcaRpcError, SendOutcomeUnknown, SendRefused } from '@krill/orca-client'
 import type { CliTaskSend, CliTaskStart, RemoteStatus } from '@krill/protocol'
 import { expect, test } from 'vitest'
 import { CliMessages, senderLine } from '../src/cli-messages.js'
@@ -210,6 +210,44 @@ test('채팅을 만들지 못하면 워크트리를 알리고, 다시 부르면 
   expect(t.chats).toHaveLength(1)
 })
 
+test('계속 실패하면 만든 워크트리로 새로 맡기는 길을 알린다', async () => {
+  const t = await setup([mac()], {
+    createEmptyAgentSession: async () => {
+      throw new OrcaRpcError('agentSession.create', 'x', '안 된다')
+    },
+  })
+  const f = await failure(t.start(fresh))
+  expect(f.message).toContain(`krill task drop ${TASK}`)
+  expect(f.message).toContain('--worktree "r1::/p/fix-login"')
+})
+
+test('모르는 에이전트는 워크트리를 만들기 전에 거부한다', async () => {
+  const t = await setup()
+  expect(await failure(t.start({ ...fresh, agent: 'codxe' }))).toEqual({
+    status: 400,
+    message: 'mac에 없는 에이전트다: codxe. 쓸 수 있는 것: claude, codex, pi',
+  })
+  expect([t.made, t.chats, t.saved.all()]).toEqual([[], [], []])
+})
+
+test('거부된 첫 글은 다시 부르면 새 ID로 보낸다', async () => {
+  const t = await setup()
+  const send = t.deps.sendToAgent
+  t.deps.sendToAgent = async (c, a) => {
+    await send(c, a)
+    throw new SendRefused('agent.send', 'agent_session_busy', '지금은 안 된다')
+  }
+  const f = await failure(t.start())
+  expect(f).toMatchObject({ status: 502 })
+  expect(f.message).toContain(`--retry ${ID}`)
+  t.deps.sendToAgent = send
+  expect((await t.start()).task.state).toBe('working')
+  expect(t.sent).toHaveLength(2)
+  expect(t.sent[1]!.text).toBe(t.sent[0]!.text)
+  expect(t.sent[1]!.requestId).not.toBe(ID)
+  expect(t.saved.get(TASK)!.round).toMatchObject({ requestId: ID, sendId: t.sent[1]!.requestId, sent: true })
+})
+
 test('있는 워크트리에서 채팅을 만들지 못하면 남기지 않는다', async () => {
   const t = await setup([mac()], {
     createEmptyAgentSession: async () => {
@@ -399,6 +437,24 @@ test('보낸 결과를 모르면 같은 요청 ID로 같은 글을 다시 보내
   await t.send()
   expect(t.sent).toHaveLength(3)
   expect(t.sent[2]).toEqual(t.sent[1])
+})
+
+test('결과를 모르던 글이 다시 보낼 때 거부되면 그다음은 새 ID로 보낸다', async () => {
+  const t = await working({ state: 'question' })
+  const send = t.deps.sendToAgent
+  const fail = (e: Error) => async (c: never, a: never) => {
+    await send(c, a)
+    throw e
+  }
+  t.deps.sendToAgent = fail(lost('agent.send')) as never
+  await failure(t.send())
+  t.deps.sendToAgent = fail(new SendRefused('agent.send', 'x', '안 된다')) as never
+  expect((await failure(t.send())).status).toBe(502)
+  t.deps.sendToAgent = send
+  await t.send()
+  const ids = t.sent.slice(1).map((s) => s.requestId)
+  expect(ids[1]).toBe(ids[0])
+  expect(ids[2]).not.toBe(ids[0])
 })
 
 test('끝난 일을 다시 열 때도 네 개 제한을 본다', async () => {

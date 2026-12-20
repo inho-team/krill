@@ -236,3 +236,22 @@ test('다시 부른 요청이 서버에 닿지 않으면 처음 결과를 아직
     expect(r.err()).toContain(`--retry ${OTHER}`)
   }
 })
+
+test('시작하지 못하고 남은 일은 잇는 방법을 알린다', async () => {
+  const stuck: CliTask = { ...work, state: 'starting' }
+  const how = `처음과 같은 task start 명령에 --retry ${REQUEST} 를 붙여 다시 실행한다.`
+  const list = rig({ reply: { tasks: [stuck, work] } })
+  await run(['task', 'list'], list.io)
+  expect(list.out().split(how)).toHaveLength(2)
+  const show = rig({ reply: { task: stuck } })
+  await run(['task', 'show', ID], show.io)
+  expect(show.out()).toContain(how)
+  const late = { task: stuck, timedOut: true }
+  const waited = slow([
+    [late, 50_000],
+    [late, 9_500],
+  ])
+  expect(await run(wait, waited.io)).toBe(1)
+  expect(waited.out()).toContain(how)
+  expect(waited.out()).not.toContain('다시 기다린다')
+})

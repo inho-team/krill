@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto'
-import { OrcaRpcError, SendOutcomeUnknown } from '@krill/orca-client'
+import { createHash, randomUUID } from 'node:crypto'
+import { OrcaRpcError, SendOutcomeUnknown, SendRefused } from '@krill/orca-client'
 import type { CliTask, CliTaskSend, CliTaskStart, CliTaskStarted } from '@krill/protocol'
 import { allow, type CliCaller } from './cli-caller.js'
 import { LookupError, type At, type CliLookup } from './cli-lookup.js'
@@ -106,7 +106,7 @@ export class CliTasks {
         this.tasks.update(id, { state: 'working', round: { requestId: q.requestId, text, sent: false, digest }, news })
       }
       try {
-        await this.messages.post(this.at(t), { id: t.sessionId, text, requestId: q.requestId })
+        await this.post(id)
       } catch (e) {
         const sure = e instanceof LookupError && e.status !== 504
         if (sure && !again) this.tasks.update(id, { state: t.state, round: t.round, news: t.news })
@@ -116,6 +116,19 @@ export class CliTasks {
       this.watch.check(id)
       return this.watch.view(sent)
     })
+  }
+
+  /** 저장한 글을 보낸다. orca는 거부한 요청 ID에 같은 거부를 되풀이하므로 다음에는 새 ID로 보내게 한다. */
+  private async post(id: string): Promise<void> {
+    const t = this.get(id)
+    const { requestId, sendId, text } = t.round
+    try {
+      await this.messages.post(this.at(t), { id: t.sessionId, text, requestId: sendId ?? requestId })
+    } catch (e) {
+      if (e instanceof LookupError && e.cause instanceof SendRefused)
+        this.tasks.update(id, { round: { ...t.round, sendId: randomUUID() } })
+      throw e
+    }
   }
 
   private async nextRound(t: SavedTask, q: CliTaskSend, caller: CliCaller): Promise<string> {
@@ -161,6 +174,7 @@ export class CliTasks {
       given ? this.lookup.worktree(given, q.host) : this.lookup.current(q.from.here, caller),
     ])
     allow(caller, place)
+    await this.knows(place, q.agent)
     const fresh = q.fresh && (await this.branchOff(place.hostId, place.id, q.fresh))
     const owner = { hostId: caller.hostId, sessionId: from.sessionId ?? null, chat: from.chat === true }
     // 여기부터 저장까지는 기다리지 않는다. 동시에 부른 요청이 제한을 함께 넘지 못한다.
@@ -190,6 +204,15 @@ export class CliTasks {
     }
     this.tasks.save(t)
     return t
+  }
+
+  /** 그 기기에 있는 에이전트인가. 워크트리를 만든 뒤에 알면 빈 워크트리가 남는다. */
+  private async knows(at: At, agent: string): Promise<void> {
+    const all = await this.deps.listAgents(this.hosts.connection(at.hostId)).catch((e: unknown) => {
+      throw this.messages.failed(at, e, '에이전트 목록을 읽지 못했다')
+    })
+    if (!all.includes(agent))
+      throw new LookupError(400, `${at.host}에 없는 에이전트다: ${agent}. 쓸 수 있는 것: ${all.join(', ')}`)
   }
 
   /** 새 워크트리가 갈라질 저장소와 브랜치, 그리고 빠질 변경의 수. */
@@ -242,12 +265,19 @@ export class CliTasks {
     try {
       await this.messages.openChat(to, { sessionId, worktreeId, agent, ...(model ? { model } : {}) })
     } catch (e) {
-      if (t.fresh) throw resume(e, `워크트리는 만들었다(${worktreeId})`)
+      if (t.fresh) {
+        const err = resume(e, `워크트리는 만들었다(${worktreeId})`)
+        if (!(err instanceof LookupError) || err.status === 504) throw err
+        throw new LookupError(
+          err.status,
+          `${err.message} 계속 실패하면 krill task drop ${t.id} 로 정리하고 --worktree "${worktreeId}" 로 새로 맡긴다.`,
+        )
+      }
       if (e instanceof LookupError && e.status !== 504 && !again) this.tasks.remove(t.id)
       throw e
     }
     try {
-      await this.messages.post(to, { id: sessionId, text: t.round.text, requestId: t.round.requestId })
+      await this.post(t.id)
     } catch (e) {
       throw resume(e, `채팅은 만들었다(세션 ${sessionId})`)
     }

@@ -41,6 +41,12 @@ const HELD = '아직 채팅에 알리지 못했다'
 const stateOf = (t: CliTask) =>
   t.state !== 'working' || t.now === 'ok' ? STATE[t.state] : t.now === 'attention' ? '사람을 기다림' : '확인 못 함'
 
+/** 시작하다 만 일. 앱이 이어서 하지 않으므로 같은 요청으로 다시 부르게 한다. */
+const resume = (t: CliTask) =>
+  t.state === 'starting'
+    ? `! ${t.id}: 아직 시작하는 중이거나 시작하다 멈췄다. 처음과 같은 task start 명령에 --retry ${t.id.slice(3)} 를 붙여 다시 실행한다.\n`
+    : ''
+
 function taskPath(id: string, rest = ''): string {
   if (!/^tk_[\w-]+$/.test(id)) throw new UsageError(`작업 ID가 아니다: ${id}`)
   return `/tasks/${id}${rest}`
@@ -63,7 +69,7 @@ function detail(t: CliTask): string {
     ['에이전트', t.agent],
     ['세션', t.sessionId],
   ])
-  if (!t.news) return head
+  if (!t.news) return head + resume(t)
   const { state, answer, cut, held } = t.news
   return (
     `${head}\n마지막 소식: ${STATE[state]}${held ? `(${HELD})` : ''}\n` +
@@ -142,7 +148,7 @@ async function list(argv: string[], io: Io): Promise<0> {
     READ_MS,
   )
   const line = (t: CliTask) => row([t.id, stateOf(t), t.host, t.title], t.news?.held ? `  (${HELD})` : '')
-  print(io, values.json, r, () => r.tasks.map(line).join('') || '맡긴 일이 없다.\n')
+  print(io, values.json, r, () => r.tasks.map((t) => line(t) + resume(t)).join('') || '맡긴 일이 없다.\n')
   return 0
 }
 
@@ -170,11 +176,13 @@ async function wait(argv: string[], io: Io): Promise<0 | 1> {
 }
 
 const late = (t: CliTask) =>
-  `시간 초과: ${stateOf(t)}. ${
-    t.now === 'attention'
-      ? '맡은 쪽이 승인이나 답을 기다린다. 사용자에게 알린다.'
-      : '다시 맡기지 말고 같은 명령으로 다시 기다린다.'
-  }\n`
+  t.state === 'starting'
+    ? `시간 초과: ${stateOf(t)}.\n${resume(t)}`
+    : `시간 초과: ${stateOf(t)}. ${
+        t.now === 'attention'
+          ? '맡은 쪽이 승인이나 답을 기다린다. 사용자에게 알린다.'
+          : '다시 맡기지 말고 같은 명령으로 다시 기다린다.'
+      }\n`
 
 async function send(argv: string[], io: Io): Promise<0> {
   const { 'body-file': bodyFile, retry } = common
