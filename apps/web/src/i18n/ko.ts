@@ -434,6 +434,7 @@ export const ko: Record<MessageKey, string> = {
   'computer.ask.use': '{host}의 {app} 앱을 조작하려고 해요',
   'computer.ask.front': '{host}의 {app} 창을 잠깐 앞으로 가져올까요?',
   'computer.ask.reason': '에이전트가 적은 이유: {reason}',
+  'computer.ask.launch': '나중에 꺼져 있으면 이 파일로 켤 수 있어요: {launch}',
   'computer.ask.closed': '지금 꺼져 있어요. 허용하면 켤 수 있어요: {launch}',
   'computer.ask.browser':
     '이 브라우저에 열린 모든 탭에 통해요. krill 화면이 열려 있으면 거기 뜬 카드도 누를 수 있어요.',

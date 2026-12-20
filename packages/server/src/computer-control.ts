@@ -124,7 +124,8 @@ export class ComputerControl extends EventEmitter {
   private readonly grants = new Map<string, Grant>()
   private readonly denied = new Map<string, Denied>()
   private readonly asks = new Map<string, Pending>()
-  private readonly stopped = new Set<string>()
+  /** 멈춘 것과, 에이전트가 그 말을 들었는지. */
+  private readonly stopped = new Map<string, boolean>()
   private readonly roots = new Map<string, string>()
   /** 답을 채팅에 알릴 타이머. 다음 명령이 오면 지운다. */
   private readonly telling = new Map<string, ReturnType<typeof setTimeout>>()
@@ -163,6 +164,9 @@ export class ComputerControl extends EventEmitter {
       return done('allowed')
     }
     if (this.denied.has(key)) throw refuse(DENIED)
+    // 멈춘 줄 모르고 다시 부탁하는 에이전트에게 먼저 알린다.
+    if (this.stopped.get(key) === false) throw this.missing(key)
+    this.stopped.delete(key)
     this.free(key, at, found.app)
     let p = [...this.asks.values()].find((x) => x.key === key && x.ask.kind === 'use')
     if (!p) {
@@ -175,7 +179,7 @@ export class ComputerControl extends EventEmitter {
         app: found.app,
         reason: q.reason,
         running,
-        ...(running ? {} : { launch: found.launch! }),
+        ...(found.launch ? { launch: found.launch } : {}),
         browser: isBrowser(found.app.id),
       })
       if (found.launch) p.launch = found.launch
@@ -191,8 +195,10 @@ export class ComputerControl extends EventEmitter {
     const w = await this.work(q, caller)
     const g = this.granted(w.key)
     if (w.found.pids.length) return { ...w.at, app: g.app, opened: false, front: false }
-    const launch = g.launch ?? w.found.launch
-    if (!launch) throw new LookupError(400, '이 앱은 꺼져 있고, 켤 때 쓸 실행 파일 경로를 모른다.')
+    // 카드에 보인 것만 켠다. 지금 받은 경로는 쓰지 않는다.
+    const { launch } = launchOf(g, w.platform)
+    if (!launch)
+      throw new LookupError(400, '이 앱은 꺼져 있고, 켤 실행 파일은 허용받지 않았다. 사용자에게 켜 달라고 한다.')
     const r = await this.run(w, g, 'open', () => this.o.computer.launch(w.conn, launch))
     return { ...w.at, app: g.app, opened: r.launched, front: r.front }
   }
@@ -227,9 +233,14 @@ export class ComputerControl extends EventEmitter {
             `${w.at.host}: 이 기기의 orca는 쓸 수 있는 요소인지 알려 주지 않는다. --text를 쓴다.`,
           )
         if (t) {
-          const s = await this.run(w, g, 'read', () => this.o.computer.read(w.conn, t, { shot: false }), !first)
-          const hits = findElements(treeElements(s.treeText), value, s.disabled)
-          if (hits.found && (kind === 'text' || !hits.disabled)) return { found: true, view: this.view(w, g, s, value) }
+          const look = async (target: ComputerTarget, quiet: boolean) => {
+            const s = await this.run(w, g, 'read', () => this.o.computer.read(w.conn, target, { shot: false }), quiet)
+            const hits = findElements(treeElements(s.treeText), value, s.disabled)
+            return hits.found && (kind === 'text' || !hits.disabled) ? s : undefined
+          }
+          // 읽을 때마다 orca의 요소 번호가 바뀐다. 에이전트가 보지 못한 번호로 바뀌지 않게 따로 읽는다.
+          const s = (await look({ ...t, session: `${t.session}-wait` }, !first)) && (await look(t, true))
+          if (s) return { found: true, view: this.view(w, g, s, value) }
         } else {
           const r = await this.run(w, g, 'windows', () => this.o.computer.windows(w.conn, this.pid(w)), !first)
           const windows = r.windows.filter((x) => x.title.toLowerCase().includes(value.toLowerCase()))
@@ -278,14 +289,20 @@ export class ComputerControl extends EventEmitter {
         if (outcome === 'waiting') return { state: 'waiting', ...w.at, app: g.app }
         if (outcome === 'denied') throw refuse(DENIED)
         if (!g.live || !this.frontOk(g, print)) throw this.missing(w.key)
+        // 기다리는 동안 다시 읽었으면 같은 번호가 다른 요소일 수 있다.
+        if (this.describe(g, q.action, window).print !== print) throw new LookupError(400, READ_AGAIN)
       }
       // 보내기 전에 지운다. 같은 허용으로 두 번 나가지 않는다.
       until = g.fronts.get(print)
       g.fronts.delete(print)
     } else if (g.mustFront.has(kind)) throw refuse(SELF_FRONT)
     const t = { ...this.target(w, window), ...(q.front ? { front: true } : {}) }
+    const ready = () => {
+      signal.throwIfAborted()
+      if (!g.live) throw this.missing(w.key)
+    }
     try {
-      const r = await this.run(w, g, kind, () => this.o.computer.act(w.conn, t, q.action))
+      const r = await this.run(w, g, kind, () => this.o.computer.act(w.conn, t, q.action, ready))
       if (r.front && !q.front) g.mustFront.add(kind)
       return {
         state: 'sent',
@@ -344,8 +361,8 @@ export class ComputerControl extends EventEmitter {
   /** 그 채팅의 허용과 부탁을 모두 끝낸다. 이미 보낸 동작은 되돌릴 수 없다. */
   stop(chat: Chat): void {
     const mine = (c: Chat) => chatKey(c) === chatKey(chat)
-    for (const g of this.grants.values()) if (mine(g.chat)) this.stopped.add(g.key)
-    for (const p of this.asks.values()) if (mine(p.ask.session)) this.stopped.add(p.key)
+    for (const g of this.grants.values()) if (mine(g.chat)) this.stopped.set(g.key, false)
+    for (const p of this.asks.values()) if (mine(p.ask.session)) this.stopped.set(p.key, false)
     this.end((x) => mine(x.chat), false)
     this.o.log(`앱 조작 멈춤: ${chat.hostId.slice(0, 8)} ${this.time()}`)
   }
@@ -577,7 +594,10 @@ export class ComputerControl extends EventEmitter {
 
   private missing(key: string): LookupError {
     if (this.denied.has(key)) return refuse(DENIED)
-    if (this.stopped.has(key)) return refuse(STOPPED)
+    if (this.stopped.has(key)) {
+      this.stopped.set(key, true)
+      return refuse(STOPPED)
+    }
     return refuse('이 앱을 쓸 허용이 없다(30분 동안 쓰지 않으면 끝난다). krill computer use로 부탁한다.')
   }
 
@@ -617,6 +637,8 @@ export class ComputerControl extends EventEmitter {
       }
       return r
     } catch (e) {
+      // 동작했을 수 있으면 읽어 둔 요소 번호도 믿지 않는다.
+      if (!READS.has(kind) && !computerNotSent(e)) g.seen.clear()
       if (e instanceof LookupError) throw e
       if (!quiet)
         this.record(w, kind, e instanceof OrcaRpcError ? e.code : e instanceof Error ? e.constructor.name : '실패')
@@ -703,15 +725,19 @@ export class ComputerControl extends EventEmitter {
       return make(504, '처리됐는지 알 수 없다. 다시 보내지 말고 krill computer read로 확인한다.')
     if (isRevoked(e)) return make(403, RECONNECT)
     if (!(e instanceof OrcaRpcError)) return make(502, reason(e))
+    const maybe = READS.has(what) || computerNotSent(e) ? '' : ' 보냈을 수도 있으니 krill computer read로 확인한다.'
     switch (e.code) {
       case 'app_not_found':
       case 'window_not_found':
       case 'window_stale':
-        return new NotYet(404, `${at.host}: 앱이나 창이 없다. krill computer windows로 다시 본다.`, e)
+        return new NotYet(404, `${at.host}: 앱이나 창이 없다.${maybe || ' krill computer windows로 다시 본다.'}`, e)
       case 'screen_locked':
-        return make(502, '화면이 잠겨 있다. 사용자가 그 기기를 깨워 잠금을 풀어야 한다.')
+        return make(502, '화면이 잠겨 있다. 사용자가 그 기기를 깨워 잠금을 풀어야 한다.' + maybe)
       case 'permission_denied':
-        return make(502, 'orca에 필요한 권한이 없다. 사용자가 그 기기에서 orca computer permissions를 실행해야 한다.')
+        return make(
+          502,
+          'orca에 필요한 권한이 없다. 사용자가 그 기기에서 orca computer permissions를 실행해야 한다.' + maybe,
+        )
       case 'app_blocked':
         return make(403, '조작할 수 없는 앱이다.')
       case 'system_shortcut_blocked':
@@ -723,7 +749,6 @@ export class ComputerControl extends EventEmitter {
       case 'window_not_focused':
         if (computerNotSent(e)) return make(400, NEEDS_FRONT)
     }
-    const maybe = READS.has(what) || computerNotSent(e) ? '' : ' 보냈을 수도 있으니 krill computer read로 확인한다.'
     return make(502, `${plain(e.message)}${maybe}`)
   }
 

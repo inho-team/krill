@@ -16,6 +16,8 @@ import { realOrcaDeps } from '../../../packages/server/src/orca-deps.js'
 import { systemTailscaleExec } from '../../../packages/server/src/tailscale.js'
 import { E2E_EXT_PORT, E2E_PHONE_MINUTE_MS, E2E_PORT, E2E_TOKEN } from './real-env.js'
 
+/** 다른 기기를 이 컴퓨터인 것처럼 시험할 때 쓰는 가짜 조작 코드. */
+const CONTROL_CODE = 'orca://pair?e2e-control'
 const hostName = process.env.KRILL_E2E_HOST
 if (!hostName) throw new Error('KRILL_E2E_HOST가 없다.')
 // 포트를 따로 고른 시험은 데이터 폴더도 따로 쓴다(서로 지우지 않게).
@@ -49,7 +51,16 @@ const server = await startKrillServer({
     // 적합성 시험 연결의 클라이언트 키를 그대로 쓴다.
     setOrcaClientHome: () => {},
     localPairingCode: async () => 'e2e',
-    pairFromCode: async () => {
+    ...(hostName === 'macbook'
+      ? {}
+      : {
+          localControlPairing: async () => ({ code: CONTROL_CODE, deviceId: 'e2e' }),
+          revokeLocalPairing: async () => {},
+        }),
+    pairFromCode: async (code) => {
+      // 앱 조작을 켤 때의 조작 전용 페어링. 이 컴퓨터는 진짜로 만들고, 다른 기기는 저장해 둔 조작 연결을 쓴다.
+      if (code === CONTROL_CODE) return { connection: loadDevHost(`${hostName}-cu`), status: undefined as never }
+      if (code !== 'e2e') return await real.pairFromCode(code)
       const status = await orca.callOrca(conn, 'status.get', undefined, orca.OrcaStatusShape)
       return { connection: conn, status }
     },

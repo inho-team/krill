@@ -117,31 +117,34 @@ async function change<T>(conn: OrcaConnection, name: string, params: unknown, sc
   return privately(method, resultOf(method, r), schema)
 }
 
-/** orca가 아무것도 보내지 않고 거절하는 코드. 여기 없는 것은 보냈을 수 있다고 본다. */
+/**
+ * orca가 아무것도 보내지 않고 거절하는 코드. 여기 없는 것은 보냈을 수 있다고 본다.
+ * 앱·창이 없음, 잠김, 권한 없음은 동작을 보낸 뒤 창을 다시 읽다가도 난다.
+ */
 const NOT_SENT = new Set([
   'action_not_supported',
   'app_blocked',
-  'app_not_found',
   'background_unavailable',
   'element_not_clickable',
   'element_not_enabled',
   'element_not_found',
   'forbidden',
   'invalid_argument',
-  'permission_denied',
-  'screen_locked',
   'system_shortcut_blocked',
   'unauthorized',
   'unsupported_capability',
   'value_not_settable',
   'window_not_focused',
-  'window_not_found',
   'window_stale',
 ])
 
 /** 동작이 앱에 가지 않은 것이 확실한 오류인가. */
 export function computerNotSent(e: unknown): boolean {
-  if (e instanceof OrcaRpcError) return NOT_SENT.has(e.code) && !e.message.includes('may already have been delivered')
+  if (e instanceof OrcaRpcError)
+    return (
+      (NOT_SENT.has(e.code) && !e.message.includes('may already have been delivered')) ||
+      /before input was delivered|nothing was raised/.test(e.message)
+    )
   return !(e instanceof SendOutcomeUnknown || e instanceof UnexpectedOrcaResponse)
 }
 
@@ -258,7 +261,13 @@ export const orcaComputer = {
     return (await ask(conn, 'capabilities', {}, AbleShape)).supports.observation.disabledState === true
   },
 
-  async act(conn: OrcaConnection, t: ComputerTarget, a: ComputerAction): Promise<OrcaComputerActed> {
+  /** ready는 보내기 직전에 부른다. 던지면 보내지 않는다. */
+  async act(
+    conn: OrcaConnection,
+    t: ComputerTarget,
+    a: ComputerAction,
+    ready?: () => void,
+  ): Promise<OrcaComputerActed> {
     if (a.kind === 'type' && a.element !== undefined) {
       const { supports } = await ask(conn, 'capabilities', {}, AbleShape)
       // 오래된 orca는 요소 번호를 무시하고 지금 포커스에 입력한다.
@@ -270,6 +279,7 @@ export const orcaComputer = {
         )
     }
     const [name, params] = callFor(a)
+    ready?.()
     const r = await change(conn, name, { ...targetOf(t), noScreenshot: true, ...params }, ActedShape)
     const v = r.action?.verification
     return {

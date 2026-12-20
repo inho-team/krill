@@ -88,6 +88,14 @@ test('꺼진 앱은 켤 값을, 브라우저는 모든 탭에 통한다는 것�
   expect(card).toContain('모든 탭')
 })
 
+test('켜진 앱이어도 나중에 켤 실행 파일을 적는다', async () => {
+  const t = await rig()
+  t.push({ asks: [useAsk({ launch: 'C:\\Apps\\a.exe' })] })
+  const card = screen.getByRole('group').textContent
+  expect(card).toContain('C:\\Apps\\a.exe')
+  expect(card).not.toContain('지금 꺼져 있어요')
+})
+
 test('앞으로 가져오기 카드는 동작과 글자 수를 보이고 거절할 수 있다', async () => {
   const t = await rig()
   const front: ComputerAsk = {

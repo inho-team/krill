@@ -124,7 +124,11 @@ function Card({
   const facts =
     ask.kind === 'use'
       ? [
-          ...(ask.running ? [] : [t('computer.ask.closed', { launch: ask.launch ?? ask.app.id })]),
+          ...(ask.running
+            ? ask.launch
+              ? [t('computer.ask.launch', { launch: ask.launch })]
+              : []
+            : [t('computer.ask.closed', { launch: ask.launch ?? ask.app.id })]),
           ...(ask.browser ? [t('computer.ask.browser')] : []),
           t('computer.ask.useMeaning'),
         ]

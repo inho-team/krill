@@ -118,6 +118,20 @@ test('모르는 응답: 메서드와 모양만 남기고 화면 내용은 남기
   expect((e as { received?: unknown }).received).toMatchObject({ snapshot: { treeText: ['string'] } })
 })
 
+test('보내기 직전에 부른 확인이 막으면 보내지 않는다', async () => {
+  replies['computer.capabilities'] = ok({
+    platform: 'darwin',
+    supports: { observation: {}, actions: { typeTextElement: true } },
+  })
+  replies['computer.typeText'] = ok(acted)
+  const stop = () => {
+    expect(calls.map((c) => c.method)).toEqual(['computer.capabilities'])
+    throw new Error('멈춤')
+  }
+  await expect(orcaComputer.act({}, T, { kind: 'type', element: 1, text: '글' }, stop)).rejects.toThrow('멈춤')
+  expect(calls.map((c) => c.method)).toEqual(['computer.capabilities'])
+})
+
 test('앱과 창 목록, 권한 상태', async () => {
   replies['computer.listApps'] = ok({
     apps: [
@@ -149,6 +163,13 @@ describe('보내지 않은 것이 확실한 오류', () => {
     [rpc('window_not_focused'), true],
     [rpc('window_not_focused', 'the click may already have been delivered'), false],
     [rpc('action_timeout'), false],
+    // 동작을 보낸 뒤 창을 다시 읽다가도 난다.
+    [rpc('window_not_found'), false],
+    [rpc('app_not_found'), false],
+    [rpc('screen_locked'), false],
+    [rpc('permission_denied'), false],
+    [rpc('app_not_found', 'the target app quit before input was delivered'), true],
+    [rpc('window_not_found', 'window 3 of A is closed or cannot be read, so nothing was raised; run'), true],
     [rpc('accessibility_error'), false],
     [new SendOutcomeUnknown('computer.click', new Error()), false],
     [new UnexpectedOrcaResponse('computer.click', {}, []), false],

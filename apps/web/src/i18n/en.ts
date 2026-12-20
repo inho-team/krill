@@ -433,6 +433,7 @@ export const en = {
   'computer.ask.use': 'Wants to control {app} on {host}',
   'computer.ask.front': 'Bring {app} on {host} to the front for a moment?',
   'computer.ask.reason': 'Reason from the agent: {reason}',
+  'computer.ask.launch': 'If it is closed later, the agent can open this file: {launch}',
   'computer.ask.closed': 'It is closed now. If you allow this, the agent can open it: {launch}',
   'computer.ask.browser':
     'This covers every tab open in this browser. If a krill page is open there, the agent can also press its cards.',

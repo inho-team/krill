@@ -210,7 +210,7 @@ export type ComputerAsk = { id: string; reason: string } & Chat &
     | {
         kind: 'use'
         running: boolean
-        /** 꺼진 앱을 켤 때 쓸 값(번들 ID나 실행 파일 경로). */
+        /** 꺼져 있을 때 켤 값(번들 ID나 실행 파일 경로). 켜진 앱이어도 경로를 받았으면 있다. */
         launch?: string
         /** 브라우저는 열린 모든 탭에 통한다. */
         browser: boolean

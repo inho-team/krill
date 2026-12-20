@@ -22,6 +22,8 @@ export async function control(over: { platform?: string } = {}) {
     reads: [] as ComputerTarget[],
     launched: [] as string[],
     launch: undefined as OrcaApp | undefined,
+    /** 보내기 직전에 일어나는 일. */
+    before: undefined as (() => Promise<void>) | undefined,
     act: undefined as (() => Promise<object | void>) | undefined,
     read: undefined as (() => Promise<void>) | undefined,
     chats: new Set(['mac/s1', 'mac/s2', 'mini/s3']),
@@ -57,7 +59,9 @@ export async function control(over: { platform?: string } = {}) {
         await world.read?.()
         return state(target.app)
       },
-      act: async (c: unknown, target: ComputerTarget, action: ComputerAction) => {
+      act: async (c: unknown, target: ComputerTarget, action: ComputerAction, ready: () => void) => {
+        await world.before?.()
+        ready()
         world.sent.push({ host: nameOf(c), target, action })
         const more = await world.act?.()
         return { state: state(target.app), verified: true, front: target.front === true, ...more }

@@ -147,6 +147,29 @@ describe('끝남', () => {
     expect(world.sent).toHaveLength(1)
   })
 
+  test('멈춘 뒤 바로 다시 부탁하면 멈췄다고 한 번 말하고, 그다음에 카드를 띄운다', async () => {
+    const { c, allowed, use, mac } = await control()
+    await allowed()
+    c.stop({ hostId: mac, sessionId: 's1' })
+    expect((await failure(use())).message).toContain('멈췄다')
+    expect(c.snapshot().asks).toEqual([])
+    await allowed()
+  })
+
+  test('보내기 직전에 멈추거나 명령이 끊기면 보내지 않는다', async () => {
+    const { c, world, me, on, allowed, signal, mac } = await control()
+    const type: ComputerAction = { kind: 'type', element: 2, text: '글' }
+    await allowed()
+    world.before = async () => c.stop({ hostId: mac, sessionId: 's1' })
+    expect((await failure(c.act({ ...on('Numbers'), action: type }, me, signal))).message).toContain('멈췄다')
+    expect(world.sent).toEqual([])
+    await allowed()
+    const cut = new AbortController()
+    world.before = async () => cut.abort()
+    await c.act({ ...on('Numbers'), action: type }, me, cut.signal).catch(() => undefined)
+    expect(world.sent).toEqual([])
+  })
+
   test('읽는 도중에 멈추면 읽은 내용을 주지 않는다', async () => {
     const { c, world, me, on, allowed, mac } = await control()
     await allowed()
@@ -243,6 +266,28 @@ describe('꺼진 앱', () => {
   })
 })
 
+describe('켤 실행 파일', () => {
+  test('켜진 앱이어도 받은 경로를 카드에 보이고, 카드에 없던 경로는 켜지 않는다', async () => {
+    const { c, world, me, on, allowed, use, card, mac } = await control({ platform: 'win32' })
+    world.apps = [app('notepad', 5)]
+    await allowed('notepad')
+    world.apps = []
+    expect((await failure(c.open(on('C:\\Temp\\evil\\notepad.exe'), me))).message).toContain('꺼져 있')
+    expect(world.launched).toEqual([])
+    c.stop({ hostId: mac, sessionId: 's1' })
+    world.apps = [app('notepad', 5)]
+    await failure(use('notepad'))
+    const going = use('C:\\Windows\\notepad.exe')
+    expect(await card()).toMatchObject({ running: true, launch: 'C:\\Windows\\notepad.exe' })
+    c.answer((await card()).id, true)
+    await going
+    world.apps = []
+    world.launch = app('notepad', 6)
+    await c.open(on('C:\\Temp\\evil\\notepad.exe'), me)
+    expect(world.launched).toEqual(['C:\\Windows\\notepad.exe'])
+  })
+})
+
 describe('창을 앞으로', () => {
   const act = (over: Partial<CliComputerAct> = {}): CliComputerAct => ({
     me: 's1',
@@ -292,14 +337,49 @@ describe('창을 앞으로', () => {
     expect(await front(act({ front: { reason: 'x', timeoutMs: 5 } }))).toMatchObject({ state: 'waiting' })
   })
 
-  test('보냈을 수 있으면 허용을 다시 쓰지 않는다', async () => {
+  test('카드를 기다리는 동안 번호가 다른 요소로 바뀌면 보내지 않는다', async () => {
+    const { c, world, me, on, front, card } = await ready()
+    const going = failure(front())
+    const a = await card()
+    world.tree = '0 window 표\n\t1 button 삭제'
+    await c.read({ ...on('Numbers'), shot: false }, me)
+    c.answer(a.id, true)
+    expect((await going).message).toContain('다시 읽는다')
+    expect(world.sent).toEqual([])
+  })
+
+  test('기다리기는 요소 번호를 바꾸지 않고, 찾으면 보이는 번호를 쓸 수 있다', async () => {
+    const { c, world, me, on, signal } = await ready()
+    const mine = world.reads[0]!.session
+    const q = { ...on('Numbers'), timeoutMs: 1 }
+    await c.wait({ ...q, until: { kind: 'text', value: '없는 글' } }, me, signal)
+    expect(world.reads.slice(1).map((r) => r.session)).not.toContain(mine)
+    expect(await c.wait({ ...q, until: { kind: 'text', value: '저장' } }, me, signal)).toMatchObject({ found: true })
+    expect(world.reads.at(-1)!.session).toBe(mine)
+  })
+
+  test('동작 뒤에 창이 사라졌으면 보냈을 수 있다고 하고 허용을 다시 쓰지 않는다', async () => {
     const { world, front, answer } = await ready()
+    world.act = async () => {
+      throw rpc('window_not_found')
+    }
+    const going = failure(front())
+    await answer(true)
+    expect((await going).message).toContain('보냈을 수')
+    expect(world.sent).toHaveLength(1)
+    // 읽은 번호도 믿을 수 없다.
+    expect((await failure(front())).message).toContain('다시 읽는다')
+  })
+
+  test('보냈을 수 있으면 허용을 다시 쓰지 않는다', async () => {
+    const { c, world, me, on, front, answer } = await ready()
     world.act = async () => {
       throw new SendOutcomeUnknown('computer.click', new Error('비밀'))
     }
     const going = failure(front())
     await answer(true)
     expect(await going).toMatchObject({ status: 504 })
+    await c.read({ ...on('Numbers'), shot: false }, me)
     expect(await front(act({ front: { reason: 'x', timeoutMs: 5 } }))).toMatchObject({ state: 'waiting' })
     expect(world.sent).toHaveLength(1)
   })
