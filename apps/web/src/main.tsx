@@ -17,7 +17,7 @@ import { SpacePane } from './browser/SpacePane.js'
 import { mockScreenDeps } from './api/mock-screen.js'
 import { createMockClient } from './api/mock.js'
 import { mockChat } from './api/mock-chat.js'
-import { createKrillStore, useKrill, type KrillStore, type Tab } from './api/store.js'
+import { createKrillStore, shownPane, useKrill, type KrillStore, type Tab } from './api/store.js'
 import { I18nProvider, pickDefaultLanguage, useI18n, type Lang } from './i18n/index.js'
 import { DevicePane } from './device/DevicePane.js'
 import { FileView } from './git/FileView.js'
@@ -28,7 +28,7 @@ import { OfflineScreen } from './mobile/OfflineScreen.js'
 import { PairScreen } from './mobile/PairScreen.js'
 import { registerServiceWorker, shouldRegister } from './pwa/register.js'
 import { isIOS, isStandalone } from './pwa/standalone.js'
-import { shouldPhoneFit, useMobileLayout } from './mobile/layout.js'
+import { shouldPhoneFit, shouldShowKeys, useCoarsePointer, useMobileLayout } from './mobile/layout.js'
 import { SplitView } from './terminal/SplitView.js'
 import { TerminalPane } from './terminal/TerminalPane.js'
 import './theme/fonts.js'
@@ -125,6 +125,7 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
   const { t } = useI18n()
   const mobile = useMobileLayout()
   const phone = shouldPhoneFit(who, mobile)
+  const keys = shouldShowKeys(who, mobile, useCoarsePointer())
   useEffect(() => {
     if (location.pathname === '/pair') history.replaceState(null, '', '/')
   }, [])
@@ -160,8 +161,8 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
         ) : (
           <MobileSpacePane store={store} tab={tab} active={active} />
         )
-      // 폰에서는 분할 칸 중 마지막 칸만 보인다.
-      const pane = tab.panes.at(-1)
+      // 폰에서는 분할 칸을 하나씩 보인다. 보이는 칸만 붙여 폰 크기가 그 칸에만 걸리게 한다.
+      const pane = shownPane(tab)
       return pane ? (
         <TerminalPane
           key={`${pane.hostId}/${pane.terminalId}`}
@@ -201,7 +202,14 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
             tab={tab}
             onResize={(sizes) => store.resizePanes(tab.id, sizes)}
             renderPane={(pane, i) => (
-              <TerminalPane store={store} pane={pane} focus={active && i === tab.panes.length - 1} />
+              // 서버는 등록한 기기를 폭과 상관없이 폰으로 붙인다. 화면도 같게 보아야 회전 뒤 크기가 맞는다.
+              <TerminalPane
+                store={store}
+                pane={pane}
+                focus={active && i === tab.panes.length - 1}
+                phone={who.kind === 'device'}
+                keys={keys}
+              />
             )}
           />
         )

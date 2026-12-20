@@ -80,6 +80,7 @@ test('shortcut keys send escape and ctrl sequences', () => {
       <>
         <ShortcutKeys latch={latch} onSend={(d) => sent.push(d)} />
         <button onClick={() => sent.push(latch.apply('c'))}>type-c</button>
+        <button onClick={() => latch.apply('')}>empty</button>
       </>
     )
   }
@@ -91,6 +92,8 @@ test('shortcut keys send escape and ctrl sequences', () => {
   fireEvent.click(screen.getByRole('button', { name: 'esc' }))
   fireEvent.click(screen.getByRole('button', { name: 'ctrl' }))
   expect(screen.getByRole('button', { name: 'ctrl' }).getAttribute('aria-pressed')).toBe('true')
+  // 빈 글은 걸린 ctrl을 풀지 않는다.
+  fireEvent.click(screen.getByRole('button', { name: 'empty' }))
   fireEvent.click(screen.getByRole('button', { name: 'type-c' }))
   // ctrl은 한 번만 걸린다.
   fireEvent.click(screen.getByRole('button', { name: 'type-c' }))

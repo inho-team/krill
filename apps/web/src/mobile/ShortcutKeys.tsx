@@ -31,7 +31,8 @@ export function useKeyLatch(): KeyLatch {
   const apply = useCallback(
     (data: string) => {
       const { ctrl, alt } = live.current
-      if (!ctrl && !alt) return data
+      // 빈 글은 xterm이 조합을 끝낼 때 보낸다. 걸린 키를 풀지 않는다.
+      if (!data || (!ctrl && !alt)) return data
       update({ ctrl: false, alt: false })
       let out = data
       if (ctrl) out = [...out].map(ctrlChar).join('')
@@ -62,6 +63,9 @@ export function ShortcutKeys({ latch, onSend }: { latch: KeyLatch; onSend(data: 
         flex: 'none',
         display: 'flex',
         justifyContent: 'space-between',
+        // 좁은 분할 칸에서도 모든 키에 닿게 한다.
+        overflowX: 'auto',
+        scrollbarWidth: 'none',
         padding: '6px 8px 12px',
         borderTop: '1px solid var(--line)',
         background: 'var(--panel)',
@@ -79,6 +83,7 @@ export function ShortcutKeys({ latch, onSend }: { latch: KeyLatch; onSend(data: 
             onClick={() => (k.latch ? latch.toggle(k.latch) : onSend(latch.apply(k.send!)))}
             style={{
               minWidth: 44,
+              flex: 'none',
               height: 44,
               borderRadius: 8,
               fontSize: 13,
