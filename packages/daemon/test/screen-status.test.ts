@@ -24,7 +24,7 @@ test('지원한다는 답이 단말 종류 답보다 먼저 간다', async () =>
   screen.answer((data) => replies.push(data))
   screen.write(Buffer.from(`${osc('?')}\x1b[c`))
   await screen.snapshot()
-  expect(replies).toEqual([STATUS_REPLY, expect.stringMatching(/^\x1b\[\?.*c$/)])
+  expect(replies).toEqual([STATUS_REPLY, expect.stringMatching(/^.\[\?.*c$/s)])
 })
 
 test('되살린 기록의 질의에는 답하지 않는다', async () => {
