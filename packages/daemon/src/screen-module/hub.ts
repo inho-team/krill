@@ -447,7 +447,7 @@ export class ScreenHub {
     const count = acked - w.acked
     w.acked = acked
     if (count > 0) {
-      w.lag.acked(count, performance.now())
+      w.lag.acked(count, performance.now(), run?.held ?? false)
       if (run?.drainTimer && pending(w) <= RESUME_AT) this.stopDraining(run) // 아직 비우는 중이다. 아래에서 다시 잰다
     }
     const resumed = w.paused && pending(w) <= RESUME_AT

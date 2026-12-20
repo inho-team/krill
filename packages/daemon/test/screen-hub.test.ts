@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, renameSync, statSync, writeFileSync } from 'node
 import { rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
-import { decodeDeviceFrame, type ScreenInput, type ScreenStatus } from '@krill/protocol'
+import { decodeDeviceFrame, encodeDeviceFrame, type ScreenInput, type ScreenStatus } from '@krill/protocol'
 import { afterAll, expect, test } from 'vitest'
 import { screenEndpoint, ScreenHub, type ScreenHubOptions } from '../src/screen-module/hub.js'
 import { encodeWire } from '../src/screen-module/wire.js'
@@ -280,53 +280,90 @@ test('왕복이 긴 망은 밀린 것으로 보지 않는다', async () => {
   expect(launcher.last.count('hold')).toBe(0)
 })
 
-/** 앱(60fps)과 느린 망, 몇 장을 붙드는 디코더를 흉내 낸다. 프레임을 보낸 시각과 그린 시각을 준다. */
-async function stream(o: { ms: number; frameMs: number; rttMs: (at: number) => number; keeps?: number } & Extra) {
-  const { ms, frameMs, rttMs, keeps = 0, ...opts } = o
+type Line = {
+  ms: number
+  mbps: number
+  rttMs: (at: number) => number
+  /** n번째 프레임의 크기(KB) */
+  kb: (n: number) => number
+  /** 디코더가 붙드는 장수 */
+  keeps?: number
+  /** 한쪽 방향마다 더해지는 평균 지연. 순서는 바뀌지 않는다. */
+  jitterMs?: number
+}
+
+/** 앱(60fps)과 망, 디코더를 흉내 낸다. 프레임을 보낸 시각과 그린 시각을 주고, rate는 앱이 쉬지 않은 비율이다. */
+async function stream({ ms, mbps, rttMs, kb, keeps = 0, jitterMs = 0, ...opts }: Line & Extra) {
   const { launcher, hub } = await setup({ defaultHold: true, ...opts })
   const start = performance.now()
   const now = () => performance.now() - start
+  let seed = 1
+  const jitter = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return -Math.log(1 - seed / 2 ** 32) * jitterMs
+  }
   const sent: number[] = []
   const drawn: number[] = []
-  let free = 0
+  const delays: number[] = []
+  const [line, down, up] = [{ at: 0 }, { at: 0 }, { at: 0 }]
   let arrived = 0
+  const after = (way: { at: number }, at: number, run: () => void) => {
+    way.at = Math.max(way.at, at + jitter())
+    setTimeout(run, way.at - now())
+  }
   const viewer = hub.add({
     send: (data) => {
       if (!(data instanceof Uint8Array) || data[0] === 2) return
       sent.push(now())
-      free = Math.max(free, now()) + frameMs
-      const way = rttMs(now()) / 2
-      setTimeout(
-        () => {
-          const shown = ++arrived - keeps
-          if (shown <= 0) return
-          drawn.push(now())
-          setTimeout(() => viewer.input({ type: 'ack', frames: shown }), way)
-        },
-        free - now() + way,
-      )
+      line.at = Math.max(line.at, now()) + (data.length * 8) / (mbps * 1000)
+      const half = rttMs(now()) / 2
+      after(down, line.at + half, () => {
+        const shown = ++arrived - keeps
+        if (shown <= 0) return
+        drawn.push(now())
+        delays.push(now() - sent[shown - 1]!)
+        after(up, now() + half, () => viewer.input({ type: 'ack', frames: shown }))
+      })
     },
     close: () => undefined,
   })
   await until(() => launcher.last.count('start') === 1)
   const app = launcher.last
   app.frames(2, 3)
-  for (let next = now(); now() < ms; await sleep(Math.max(0, (next += 1000 / 60) - now())))
-    if (app.got.findLast((m) => m.type === 'hold')?.on !== true) app.frames(4)
-  return { sent, drawn }
+  let ticks = 0
+  let frames = 0
+  for (let next = now(); now() < ms; await sleep(Math.max(0, (next += 1000 / 60) - now()))) {
+    ticks++
+    if (app.got.findLast((m) => m.type === 'hold')?.on === true) continue
+    app.raw(encodeWire(2, encodeDeviceFrame(4, 1920, 1080, 0, Buffer.alloc(kb(frames++) * 1024))))
+  }
+  const p95 = delays.sort((a, b) => a - b)[Math.floor(delays.length * 0.95)]!
+  return { sent, drawn, p95, rate: frames / ticks }
 }
 
 test('디코더가 몇 장을 붙들고 있어도 느린 망에서 멈춤이 이어지지 않는다', async () => {
-  const runs = [0, 2, 3].map((keeps) => stream({ ms: 5000, frameMs: 40, rttMs: () => 20, keeps }))
-  const [plain, ...keeping] = (await Promise.all(runs)).map(({ drawn }) => drawn.length)
-  for (const count of keeping) expect(count).toBeGreaterThan(plain! * 0.75)
+  const line = { ms: 5000, mbps: 2, rttMs: () => 20, kb: () => 10 }
+  const [plain, ...keeping] = await Promise.all([0, 1, 2, 3].map((keeps) => stream({ ...line, keeps })))
+  for (const { drawn } of keeping) expect(drawn.length).toBeGreaterThan(plain!.drawn.length * 0.75)
 })
 
 test('보는 중에 왕복이 늘어나도 장수를 되찾는다', async () => {
   const rttMs = (at: number) => (at < 1000 ? 20 : 200)
-  const { sent } = await stream({ ms: 4000, frameMs: 1, rttMs, tripWindowMs: 300 })
+  const { sent } = await stream({ ms: 4000, mbps: 100, rttMs, kb: () => 10, tripWindowMs: 300 })
   const during = (from: number) => sent.filter((at) => at >= from && at < from + 900).length
   expect(during(3000)).toBeGreaterThan(during(50) * 0.8)
+})
+
+test('밀리지 않은 망에서는 프레임 크기와 확인 간격이 들쭉날쭉해도 쉬지 않는다', async () => {
+  // 10초마다 오던 키프레임처럼 가끔 큰 것도 섞는다.
+  const kb = (n: number) => (n % 200 === 100 ? 100 : 1 + ((n * 37) % 50))
+  const lines = [100, 150, 200].map((rtt) => stream({ ms: 6000, mbps: 50, rttMs: () => rtt, kb, jitterMs: 5 }))
+  for (const { rate } of await Promise.all(lines)) expect(rate).toBeGreaterThan(55 / 60)
+})
+
+test('2Mbps에서 프레임이 커도 지연이 1초를 넘지 않는다', async () => {
+  const { p95 } = await stream({ ms: 6000, mbps: 2, rttMs: () => 5, kb: () => 23 })
+  expect(p95).toBeLessThan(1000)
 })
 
 test('빠른 화면이 따라오면 느린 화면이 오래 밀려도 쉬지 않는다', async () => {
