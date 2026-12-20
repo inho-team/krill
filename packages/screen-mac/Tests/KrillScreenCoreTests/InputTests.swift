@@ -10,11 +10,14 @@ final class InputTests: XCTestCase {
     XCTAssertEqual(Keys.virtualKey("MetaLeft"), 55)
     XCTAssertEqual(Keys.virtualKey("Lang1"), 104)
     XCTAssertNil(Keys.virtualKey("없는 키"))
-    let added =
-      (1...12).map { "F\($0)" } + (0...9).map { "Numpad\($0)" }
-      + ["Delete", "Home", "End", "PageUp", "PageDown", "CapsLock", "Lang2"]
-      + ["Shift", "Control", "Alt", "Meta"].flatMap { [$0 + "Left", $0 + "Right"] }
-      + ["Decimal", "Multiply", "Add", "Divide", "Enter", "Subtract", "Equal"].map { "Numpad" + $0 }
+    // 한 식으로 더하면 느린 컴파일러가 형을 추론하지 못한다.
+    let sides: [String] = ["Shift", "Control", "Alt", "Meta"]
+    let numpad: [String] = ["Decimal", "Multiply", "Add", "Divide", "Enter", "Subtract", "Equal"]
+    var added: [String] = ["Delete", "Home", "End", "PageUp", "PageDown", "CapsLock", "Lang2"]
+    for n in 1...12 { added.append("F\(n)") }
+    for n in 0...9 { added.append("Numpad\(n)") }
+    for key in sides { added += ["\(key)Left", "\(key)Right"] }
+    for key in numpad { added.append("Numpad\(key)") }
     for code in added { XCTAssertNotNil(Keys.virtualKey(code), code) }
     XCTAssertEqual(Set(Keys.codes.values).count, Keys.codes.count, "두 키가 같은 값을 쓰지 않는다")
   }
