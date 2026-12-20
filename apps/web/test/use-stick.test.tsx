@@ -120,6 +120,15 @@ test('위쪽 내용이 늘면 읽던 줄을 제자리에 둔다', () => {
   expect(el.scrollTop).toBe(600)
 })
 
+test('위가 잘린 첫 줄이 늘면 그 아래에서 읽던 줄을 제자리에 둔다', () => {
+  const { el, scrollTo } = open()
+  scrollTo(600)
+  scrollTo(250) // 첫 줄은 위가 잘려 있고, 둘째 줄은 처음부터 보인다.
+  push(200)
+  grow()
+  expect(el.scrollTop).toBe(450)
+})
+
 test('스크롤하는 도중에 위쪽이 늘어도 늘어난 만큼만 옮긴다', () => {
   const { el, scroll, scrollTo } = open()
   scrollTo(600)

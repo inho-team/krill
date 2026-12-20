@@ -35,6 +35,9 @@ export async function mockVisual(file: string): Promise<AgentVisual> {
   // 화면 시험이 넣어 둔 그림(e2e/visual-attack.spec.ts).
   const given = (window as { krillMockVisual?: AgentVisual }).krillMockVisual
   if (given) return given
+  // 느린 기기에서 그림이 늦게 오는 것을 흉내 낸다(e2e/visual-mock.spec.ts).
+  const delay = (window as { krillMockDelay?: number }).krillMockDelay
+  if (delay) await new Promise((r) => setTimeout(r, delay))
   const n = /^chart-(\d+)\.html$/.exec(file)?.[1]
   if (n !== undefined) return { ok: true, html: chart(Number(n)), isolated: false, links: [] }
   return { ok: false, reason: 'missing' }

@@ -84,6 +84,28 @@ test.each([
   expect(html).toContain('<p>본문</p>')
 })
 
+test('이미지 하나에서 orca가 오류로 답해도 나머지는 보인다', async () => {
+  reply = (m, p) =>
+    m === 'agentSession.readVisual'
+      ? page('<p>본문</p><img src="a.png"><img src="b.png">')
+      : p.src === 'a.png'
+        ? failed('runtime_error')
+        : image(PNG, 0, PNG.length)
+  const r = await read()
+  const html = r.ok ? r.html : ''
+  expect(decodeURIComponent(html)).toContain('이미지를 읽지 못했습니다')
+  expect(html).toContain('data:image/png;base64,')
+  expect(html).toContain('<p>본문</p>')
+})
+
+test('모르는 이미지 응답은 오류로 올린다', async () => {
+  reply = (m) => (m === 'agentSession.readVisual' ? page('<img src="a.png">') : ok({ ok: false, error: 'weird' }))
+  await expect(read()).rejects.toMatchObject({
+    name: 'UnexpectedOrcaResponse',
+    method: 'agentSession.readVisualImage',
+  })
+})
+
 test('이미지를 하나도 읽지 못해도 격리한다', async () => {
   reply = (m) => (m === 'agentSession.readVisual' ? page('<img src="a.png">') : ok({ ok: false, error: 'denied' }))
   expect(await read()).toMatchObject({ ok: true, isolated: true })

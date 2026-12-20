@@ -5,8 +5,15 @@ import remarkGfm from 'remark-gfm'
 import { useI18n } from '../i18n/index.js'
 import './markdown.css'
 import { remarkBreaks } from './remark-breaks.js'
+import { remarkUrlTail } from './remark-url-tail.js'
 
-const plugins: Options['remarkPlugins'] = [remarkGfm, remarkCjkFriendly, remarkBreaks]
+// 물결표 하나는 범위(3~5분)를 쓸 때 흔해서 취소선으로 보지 않는다.
+const plugins: Options['remarkPlugins'] = [
+  [remarkGfm, { singleTilde: false }],
+  remarkCjkFriendly,
+  remarkUrlTail,
+  remarkBreaks,
+]
 
 /** 누를 수 있는 주소는 http·https뿐이다. 나머지는 빈 값이 되어 글자로 보인다. */
 const webUrl = (url: string) => (/^https?:\/\//i.test(url) ? url : '')

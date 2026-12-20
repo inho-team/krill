@@ -10,11 +10,25 @@ export type Stick = {
   follow(): void
 }
 
-/** 화면에 보이는 첫 줄. 항목을 먼저 고르고, 그 안에서 문단이나 그림까지 좁힌다. */
-function firstVisible(list: Element, top: number): Element | undefined {
-  const below = (els: ArrayLike<Element>) => Array.from(els).find((e) => e.getBoundingClientRect().bottom > top)
-  const item = below(list.children)
-  return item && (below(item.querySelectorAll('.md > *, figure')) ?? item)
+/**
+ * 읽던 줄로 삼을 것: 윗변까지 화면 안에 있는 첫 문단이나 그림.
+ * 위가 잘린 그림을 고르면 그 그림이 늦게 커질 때 아래 글이 밀리므로, 온전히 보이는 것이 없을 때만 쓴다.
+ */
+function firstVisible(list: Element, top: number, bottom: number): Element | undefined {
+  let cut: Element | undefined
+  for (const item of list.children) {
+    const box = item.getBoundingClientRect()
+    if (box.bottom <= top) continue
+    if (box.top >= bottom) break
+    const lines = item.querySelectorAll('.md > *, figure')
+    for (const el of lines.length ? lines : [item]) {
+      const at = el.getBoundingClientRect()
+      if (at.bottom <= top) continue
+      if (at.top >= top && at.top < bottom) return el
+      cut ??= el
+    }
+  }
+  return cut
 }
 
 /**
@@ -39,14 +53,14 @@ export function useStick(scrollerRef: RefObject<HTMLElement | null>, contentRef:
     const list = contentRef.current
     // 숨겨진 탭에서는 자리를 잴 수 없다.
     if (!view || !list || view.clientHeight === 0) return
-    const top = view.getBoundingClientRect().top
+    const { top, bottom } = view.getBoundingClientRect()
     const old = anchor.current
     if (old?.el.isConnected) {
       const expected = old.offset - (view.scrollTop - lastTop.current)
       const shift = old.el.getBoundingClientRect().top - top - expected
       if (Math.abs(shift) >= 1) view.scrollTop += shift
     }
-    const el = firstVisible(list, top)
+    const el = firstVisible(list, top, bottom)
     anchor.current = el && { el, offset: el.getBoundingClientRect().top - top }
     lastTop.current = view.scrollTop
   }, [scrollerRef, contentRef])

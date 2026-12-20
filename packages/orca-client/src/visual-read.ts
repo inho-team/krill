@@ -99,6 +99,8 @@ export async function readAgentVisual(
         return expectShape(IMAGE, resultOf(IMAGE, response), ImageShape)
       } catch (e) {
         if (unknownMethod(e)) return 'unsupported'
+        // orca가 오류로 답한 이미지도 그 자리에만 이유를 쓴다. 모르는 모양의 응답만 오류로 올린다.
+        if (e instanceof OrcaRpcError) return { ok: false, error: e.code }
         throw e
       }
     },

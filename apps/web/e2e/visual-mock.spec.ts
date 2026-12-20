@@ -77,3 +77,26 @@ test('위쪽 그림이 늦게 떠도 읽던 줄이 움직이지 않는다', asyn
   })
   expect(moved).toBeLessThanOrEqual(2)
 })
+
+test('위가 잘린 그림이 늦게 떠도 그 아래에서 읽던 줄이 움직이지 않는다', async ({ page }) => {
+  await page.addInitScript(() => Object.assign(window, { krillMockDelay: 700 }))
+  await open(page)
+  await grown(page)
+  const r = await page.getByRole('log').evaluate(async (el) => {
+    const s = el.parentElement!
+    const top = s.getBoundingClientRect().top
+    const fig = el.querySelectorAll('figure')[8]!
+    // 아직 뜨지 않은 그림의 위쪽 60px이 화면 밖에 걸리게 둔다.
+    s.scrollTop += fig.getBoundingClientRect().top - top + 60
+    await new Promise(requestAnimationFrame)
+    const line = [...el.querySelectorAll('.md p')].find((p) => p.getBoundingClientRect().top > top)!
+    const before = { line: line.getBoundingClientRect().top, fig: fig.getBoundingClientRect().height }
+    await new Promise((done) => setTimeout(done, 2000))
+    return {
+      moved: Math.abs(line.getBoundingClientRect().top - before.line),
+      grew: fig.getBoundingClientRect().height - before.fig,
+    }
+  })
+  expect(r.grew).toBeGreaterThan(20)
+  expect(r.moved).toBeLessThanOrEqual(2)
+})

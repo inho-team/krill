@@ -26,6 +26,24 @@ test('제목, 중첩 목록, 인용, 취소선, 구분선', () => {
   for (const sel of ['h1', 'ul ul li', 'blockquote', 'del', 'hr']) expect(c.querySelector(sel), sel).not.toBeNull()
 })
 
+test('범위를 나타내는 물결표는 취소선이 아니다', () => {
+  const c = html('지연은 3~5분, 많으면 10~15분이다.')
+  expect(c.querySelector('del')).toBeNull()
+  expect(c.textContent).toContain('3~5분, 많으면 10~15분')
+})
+
+test.each([
+  ['자세한 내용은 https://a.test/report에 있다', 'https://a.test/report', '에 있다'],
+  ['https://a.test에서 본다', 'https://a.test/', '에서 본다'],
+  ['https://a.test/wiki/서울 을 본다', 'https://a.test/wiki/%EC%84%9C%EC%9A%B8', ' 을 본다'],
+  ['[원본](https://a.test/report에)', 'https://a.test/report%EC%97%90', ''],
+])('주소 뒤에 붙은 조사는 링크에 넣지 않는다: %s', (text, href, after) => {
+  const p = html(text).querySelector('p')!
+  const a = p.querySelector('a')!
+  expect(a.href).toBe(href)
+  expect(p.textContent.split(a.textContent)[1]).toBe(after)
+})
+
 test('줄바꿈 하나를 지킨다', () => {
   const c = html('가\n나')
   expect(c.querySelectorAll('br')).toHaveLength(1)

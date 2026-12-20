@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm --filter @krill/orca-client bundle >/dev/null && vite",
-    "build": "pnpm --filter @krill/orca-client bundle >/dev/null && vite build",
+    "dev": "pnpm --filter @krill/orca-client bundle && vite",
+    "build": "pnpm --filter @krill/orca-client bundle && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run --dir test",
