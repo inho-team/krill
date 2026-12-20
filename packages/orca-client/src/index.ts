@@ -121,3 +121,18 @@ export {
   type StartScrcpyOptions,
 } from './scrcpy.js'
 export { readAgentVisual, type VisualLang } from './visual-read.js'
+export {
+  computerNotSent,
+  findElements,
+  orcaComputer,
+  showTree,
+  treeElements,
+  type ComputerTarget,
+  type OrcaApp,
+  type OrcaAppWindow,
+  type OrcaComputer,
+  type OrcaComputerActed,
+  type OrcaComputerInfo,
+  type OrcaComputerState,
+  type TreeElement,
+} from './computer.js'
