@@ -136,7 +136,8 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Send
       (kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_H264_High_AutoLevel),
       (kVTCompressionPropertyKey_AverageBitRate, Self.bitsPerSecond as CFNumber),
       (kVTCompressionPropertyKey_ExpectedFrameRate, Self.framesPerSecond as CFNumber),
-      (kVTCompressionPropertyKey_MaxKeyFrameInterval, 600 as CFNumber),
+      // 한 장이 커서 느린 망을 오래 막는다. 잃는 프레임이 없으니 데몬이 청할 때만 보낸다.
+      (kVTCompressionPropertyKey_MaxKeyFrameInterval, Int32.max as CFNumber),
     ]
     for (key, value) in settings {
       let status = VTSessionSetProperty(session, key: key, value: value)
