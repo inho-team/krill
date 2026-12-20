@@ -61,9 +61,19 @@ test('open another computer from the menu, see it move and control it', async ({
   await expect(pane).toHaveAttribute('data-screen-state', 'reconnecting')
   await expect(pane.getByText('Reconnecting…')).toBeVisible()
   await expect(pane).toHaveAttribute('data-screen-state', 'live')
-  await drop(page, 4403)
+
+  // 기기는 켜져 있다고 하므로 한 번 다시 붙는다. 그림이 나오기 전에 또 거절당하면 멈추고 이유를 보인다.
+  await page.evaluate(async () => {
+    const mock = () => (window as unknown as { __krillScreen: Mock }).__krillScreen
+    const before = mock().drop
+    before(4403)
+    while (mock().drop === before) await new Promise((r) => setTimeout(r, 5))
+    mock().drop(4403)
+  })
   await expect(pane.getByText(/screen is turned off/)).toBeVisible()
   await page.screenshot({ path: 'test-results/screen-mock-off.png' })
+  await pane.getByRole('button', { name: 'Reopen' }).click()
+  await expect(pane).toHaveAttribute('data-screen-state', 'live')
 })
 
 test.describe('phone', () => {
