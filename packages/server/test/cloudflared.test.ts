@@ -125,15 +125,20 @@ test('앞 실행이 남긴 cloudflared(pid 파일)를 먼저 끝낸다', async (
     env: { ...process.env, FAKE_OUT: t.out },
     stdio: 'ignore',
   })
-  await until(() => t.lines().some((l) => l.pid === orphan.pid))
-  writeFileSync(join(t.dir, 'cloudflared.pid'), String(orphan.pid))
-  t.cf.start('tok')
-  await until(() => t.cf.status().state === 'ok')
-  expect(t.lines()).toContainEqual({ term: orphan.pid })
-  const mine = t.lines().filter((l) => l.pid && l.pid !== orphan.pid)
-  expect(readFileSync(join(t.dir, 'cloudflared.pid'), 'utf8')).toBe(String(mine[0]!.pid))
-  await t.cf.stop()
-  expect(existsSync(join(t.dir, 'cloudflared.pid'))).toBe(false)
+  try {
+    await until(() => t.lines().some((l) => l.pid === orphan.pid))
+    writeFileSync(join(t.dir, 'cloudflared.pid'), String(orphan.pid))
+    t.cf.start('tok')
+    await until(() => t.cf.status().state === 'ok')
+    expect(t.lines()).toContainEqual({ term: orphan.pid })
+    const mine = t.lines().filter((l) => l.pid && l.pid !== orphan.pid)
+    expect(readFileSync(join(t.dir, 'cloudflared.pid'), 'utf8')).toBe(String(mine[0]!.pid))
+    await t.cf.stop()
+    expect(existsSync(join(t.dir, 'cloudflared.pid'))).toBe(false)
+  } finally {
+    // 시험이 중간에 실패해도 가짜 고아가 남지 않게 한다(실제로 남은 적이 있다).
+    if (orphan.exitCode === null && orphan.signalCode === null) orphan.kill('SIGKILL')
+  }
 })
 
 test('pid 파일의 프로세스가 cloudflared가 아니면 건드리지 않는다', async () => {
