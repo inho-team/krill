@@ -33,13 +33,16 @@ export function shellEnv(
 
 const PROBE_TIMEOUT_MS = 10_000
 const UTF8 = '[Console]::InputEncoding=[Console]::OutputEncoding=$OutputEncoding=[Text.UTF8Encoding]::new($false)'
+/** 프롬프트마다 표시(OSC 133;A)를 붙인다. 강제로 꺼진 에이전트를 이것으로 안다. $?가 바뀌지 않게 원래 프롬프트를 먼저 부른다. */
+const MARK_PROMPT =
+  "$function:global:KrillPrompt=$function:prompt;function global:prompt{$p=KrillPrompt;''+[char]27+']133;A'+[char]7+($p -join '')}"
 const system32 = (...path: string[]) => `${process.env.SystemRoot ?? 'C:\\Windows'}\\System32\\${path.join('\\')}`
 
 /** Windows 기본 셸. 설치돼 있어도 실행되지 않을 수 있어(스토어 별칭 등) 실제로 돌려 보고 고른다. */
 export async function pickShell(canRun: (file: string) => Promise<boolean>): Promise<Shell> {
   for (const file of ['pwsh.exe', system32('WindowsPowerShell', 'v1.0', 'powershell.exe')]) {
     // 사용자 프로필을 읽은 다음에 -Command가 돈다.
-    if (await canRun(file)) return { file, args: ['-NoLogo', '-NoExit', '-Command', UTF8] }
+    if (await canRun(file)) return { file, args: ['-NoLogo', '-NoExit', '-Command', `${UTF8};${MARK_PROMPT}`] }
   }
   return { file: system32('cmd.exe'), args: ['/k', 'chcp 65001>nul'] }
 }

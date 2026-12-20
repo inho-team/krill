@@ -32,9 +32,7 @@ test.each([
 ])('버린다: %s', (_name, body) => expect(parseStatus(body)).toBeUndefined())
 
 test('답은 받을 수 있는 상태와 이유를 모두 알린다', () => {
-  expect(STATUS_REPLY).toBe(
-    '\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\',
-  )
+  expect(STATUS_REPLY).toBe('\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\')
 })
 
 const track = (...reports: StatusReport[]) => {
