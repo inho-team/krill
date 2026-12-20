@@ -81,6 +81,27 @@ test('send uses latest fence and stores reply fence', async () => {
   expect(relay.state('h', 's1')).toMatchObject({ fence: 5, turnId: 't9' })
 })
 
+test.each(['/clear', ' /CLEAR \n'])('%j는 글로 보내지 않고 대화를 비운다', async (text) => {
+  const { fake, relay } = setup()
+  await relay.attach(viewer(), 'h', 's1')
+  fake.agentStreams[0]!.sink.onPage({ items: [], fence: 4, working: false })
+  await relay.send('h', 's1', text)
+  expect(fake.agentCalls).toEqual([{ method: 'clear', args: ['s1', 4] }])
+  expect(relay.state('h', 's1').fence).toBe(6)
+})
+
+test.each(['/clear 그리고 계속', '/clear\n계속'])('%j는 보내지 않고 이유를 알린다', async (text) => {
+  const { fake, relay } = setup()
+  await expect(relay.send('h', 's1', text)).rejects.toThrow('/clear')
+  expect(fake.agentCalls).toEqual([])
+})
+
+test.each(['/clearing', '/compact', '글 /clear'])('%j는 그대로 글로 보낸다', async (text) => {
+  const { fake, relay } = setup()
+  await relay.send('h', 's1', text)
+  expect(fake.agentCalls).toEqual([{ method: 'send', args: ['s1', 0, text] }])
+})
+
 test('holds existing session on old host before subscribing', async () => {
   const { fake, relay } = setup([])
   await relay.attach(viewer(), 'h', 's1')

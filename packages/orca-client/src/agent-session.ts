@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { AgentItem, AgentModel, AgentSummary } from '@krill/protocol'
 import { badShape, mapAgentItem, mapAgentSummary } from './agent-items.js'
-import { OrcaRpcError, transportError } from './errors.js'
+import { ClearBlocked, OrcaRpcError, transportError } from './errors.js'
 import { orca, type RemoteRuntimeTransportCallbacks, type RuntimeRpcResponse } from './orca-runtime.js'
 import { callOrcaRaw, ensureClientHome, type OrcaConnection } from './rpc.js'
 import type { TerminalEnd } from './terminal-stream.js'
@@ -35,8 +35,8 @@ function unwrap(method: string, response: RuntimeRpcResponse<unknown>): Obj {
   return r
 }
 
-async function call(conn: OrcaConnection, method: string, params: unknown): Promise<Obj> {
-  return unwrap(method, await callOrcaRaw(conn, method, params, opts))
+async function call(conn: OrcaConnection, method: string, params: unknown, timeoutMs = opts.timeoutMs): Promise<Obj> {
+  return unwrap(method, await callOrcaRaw(conn, method, params, { ...opts, timeoutMs }))
 }
 
 const fenceOf = (r: Obj, fallback: number) => (typeof r.fence === 'number' ? r.fence : fallback)
@@ -51,6 +51,7 @@ async function mutate(
   fence: number,
   fields: Obj,
   fingerprintMethod = method,
+  timeoutMs?: number,
 ): Promise<{ fence: number; value: unknown }> {
   const envelope = {
     sessionId,
@@ -58,7 +59,7 @@ async function mutate(
     expectedRuntimeFence: expectedFence(fence),
     payloadFingerprint: orca.structuredAgentSessionPayloadFingerprint({ method: fingerprintMethod, sessionId, fields }),
   }
-  const r = await call(conn, method, { envelope, ...fields })
+  const r = await call(conn, method, { envelope, ...fields }, timeoutMs)
   return { fence: fenceOf(r, fence), value: r.value }
 }
 
@@ -138,6 +139,37 @@ export async function sendAgentMessage(
   })
   const r = await call(conn, 'agentSession.send', params)
   return { fence: fenceOf(r, fence) }
+}
+
+/** orca가 대화 명령의 답을 기다리는 시간과 같다(AGENT_SESSION_CONVERSATION_COMMAND_TIMEOUT_MS). */
+const CLEAR_TIMEOUT_MS = 195_000
+/** 지금 하는 일이 끝나면 다시 할 수 있는 거절. */
+const CLEAR_LATER = [
+  'turnActive',
+  'messagesUnsettled',
+  'promptPending',
+  'backgroundTasksRunning',
+  'handoffInFlight',
+  'conversationCommandInFlight',
+]
+
+/** 대화를 비운다. 세션은 그대로다. `/clear`를 글로 보내면 비워지지 않고, 작업 중으로 남는 기기도 있다. */
+export async function clearAgentSession(
+  conn: OrcaConnection,
+  sessionId: string,
+  fence: number,
+): Promise<{ fence: number }> {
+  const method = 'agentSession.conversationCommand'
+  const r = await mutate(conn, method, sessionId, fence, { command: 'clear' }, method, CLEAR_TIMEOUT_MS).catch(
+    (e: unknown) => {
+      const reason = e instanceof OrcaRpcError && isObj(e.data) ? e.data.reason : undefined
+      throw typeof reason === 'string' && CLEAR_LATER.includes(reason) ? new ClearBlocked() : e
+    },
+  )
+  // 옛 orca는 새 세션을 만들어 준다. krill은 세션이 그대로인 orca만 안다.
+  if (!isObj(r.value) || r.value.state !== 'completed' || r.value.replacementSessionId !== undefined)
+    throw badShape(method, r.value, `대화를 비웠다는 답이 아니다: ${JSON.stringify(r.value)?.slice(0, 300)}`)
+  return { fence: r.fence }
 }
 
 /** 한 번에 올리는 크기. orca의 파일 올리기와 같다. base64 네 글자 묶음에 맞게 3의 배수다. */

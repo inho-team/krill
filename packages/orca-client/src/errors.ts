@@ -28,6 +28,14 @@ export class OrcaRpcError extends Error {
   }
 }
 
+/** 에이전트가 일하거나 답을 기다리는 중이라 대화를 비울 수 없다. 아무것도 바뀌지 않았다. */
+export class ClearBlocked extends Error {
+  constructor() {
+    super('지금은 대화를 비울 수 없다. 하던 일이나 기다리는 질문이 끝난 뒤 /clear를 다시 보낸다.')
+    this.name = 'ClearBlocked'
+  }
+}
+
 /** orca가 글을 받지 않았다고 확실히 답했다. orca는 이 답을 요청 ID와 함께 기억하므로, 다시 보내려면 새 ID를 쓴다. */
 export class SendRefused extends OrcaRpcError {
   constructor(method: string, code: string, message: string) {

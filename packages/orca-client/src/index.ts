@@ -1,4 +1,4 @@
-export { OrcaRpcError, SendOutcomeUnknown, SendRefused } from './errors.js'
+export { ClearBlocked, OrcaRpcError, SendOutcomeUnknown, SendRefused } from './errors.js'
 export { expectShape, UnexpectedOrcaResponse } from './expect-shape.js'
 export { callOrca, callOrcaRaw, setOrcaClientHome, type CallOptions, type OrcaConnection } from './rpc.js'
 export { pairFromCode } from './pairing.js'
@@ -37,6 +37,7 @@ export {
   agentModelCatalog,
   agentOptions,
   agentProviderSession,
+  clearAgentSession,
   closeAgentSession,
   createAgentSession,
   createEmptyAgentSession,

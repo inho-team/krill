@@ -44,6 +44,7 @@ export type OrcaDeps = {
   waitForAgent: typeof orca.waitForAgent
   readAgent: typeof orca.readAgent
   sendAgentMessage: typeof orca.sendAgentMessage
+  clearAgentSession: typeof orca.clearAgentSession
   uploadAgentImage: typeof orca.uploadAgentImage
   stopAgent: typeof orca.stopAgent
   respondApproval: typeof orca.respondApproval
@@ -102,6 +103,7 @@ export function realOrcaDeps(): OrcaDeps {
     waitForAgent: orca.waitForAgent,
     readAgent: orca.readAgent,
     sendAgentMessage: orca.sendAgentMessage,
+    clearAgentSession: orca.clearAgentSession,
     uploadAgentImage: orca.uploadAgentImage,
     stopAgent: orca.stopAgent,
     respondApproval: orca.respondApproval,

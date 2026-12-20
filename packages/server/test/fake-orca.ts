@@ -96,6 +96,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     waitForAgent: rec('wait', { status: 'unproven', reason: 'receipt_unavailable' }),
     readAgent: rec('read', { kind: 'chat', entries: [], limited: false }),
     sendAgentMessage: rec('send', { fence: 5 }),
+    clearAgentSession: rec('clear', { fence: 6 }),
     uploadAgentImage: rec('upload', '/store/el.png'),
     stopAgent: rec('stop'),
     respondApproval: rec('approve'),

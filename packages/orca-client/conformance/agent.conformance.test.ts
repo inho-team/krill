@@ -4,6 +4,8 @@ import {
   agentModelCatalog,
   agentOptions,
   callOrca,
+  ClearBlocked,
+  clearAgentSession,
   closeAgentSession,
   createAgentSession,
   listAgents,
@@ -144,6 +146,26 @@ test('첫 메시지로 세션을 만들고 답을 받는다, 이어 보내기도
     const opts = await agentOptions(conn, sessionId)
     expect(opts.models.length).toBeGreaterThan(0)
     expect(opts.models[0]).toMatchObject({ id: expect.any(String), label: expect.any(String) })
+  } finally {
+    w.close()
+  }
+})
+
+test('대화를 비운 뒤에도 같은 세션에서 이어 간다, 일하는 중에는 거절한다', { timeout: 120_000 }, async () => {
+  const { sessionId, fence } = await createAgentSession(conn, {
+    worktreeId,
+    agent: AGENT,
+    text: 'The code word is MANGO. Reply with exactly the word: PONG',
+  })
+  sessions.push(sessionId)
+  const w = await watch(sessionId)
+  try {
+    await expect(clearAgentSession(conn, sessionId, fence)).rejects.toBeInstanceOf(ClearBlocked)
+    await w.until(() => answered(w.list(), 'PONG') && !w.working(), '첫 답', 60_000)
+    const cleared = await clearAgentSession(conn, sessionId, w.fence())
+    expect(w.working()).toBe(false)
+    await sendAgentMessage(conn, sessionId, cleared.fence, 'What is the code word? If you do not know, reply: UNKNOWN')
+    await w.until(() => answered(w.list(), 'UNKNOWN') && !w.working(), '비운 뒤의 답', 60_000)
   } finally {
     w.close()
   }
