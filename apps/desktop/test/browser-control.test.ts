@@ -275,6 +275,39 @@ test('쉬던 페이지의 서버가 답하지 않아도 가져왔다가 돌려�
   }
 })
 
+test('늦게 닫히는 옛 페이지의 알림이 새로 연 페이지의 상태를 덮지 않는다', async () => {
+  const { id, page } = await space()
+  site.stalled.add('/control')
+  try {
+    await app.evaluate(
+      async ({ webContents }, a) => {
+        const old = webContents.getAllWebContents().find((w) => w.getURL().endsWith('/control'))!
+        // 바쁜 컴퓨터에서는 닫히는 데 오래 걸린다.
+        const close = old.close.bind(old)
+        old.close = () => void setTimeout(close, 200)
+        const stopped = new Promise<void>((r) => old.once('did-stop-loading', () => r()))
+        void old.executeJavaScript(
+          "const f = document.createElement('iframe'); f.srcdoc = 'x'; document.body.append(f)",
+        )
+        await stopped
+        const agents = globalThis.krillAgents as unknown as {
+          drop(id: string): void
+          spaces: Map<string, { run?: unknown }>
+        }
+        delete agents.spaces.get(a.id)!.run
+        agents.drop(a.page)
+        globalThis.krillBrowser.sleepSpace(a.id)
+      },
+      { id, page },
+    )
+    await agents('take', id)
+    expect((await view(id)).pages[0]).toMatchObject({ url: `${site.url}/control`, loading: true })
+    await agents('giveBack', id)
+  } finally {
+    site.stalled.clear()
+  }
+})
+
 test('가져온 공간에서는 복사 버튼을 쓸 수 있다', async () => {
   const { id, page } = await space()
   const state = () =>

@@ -32,7 +32,8 @@ import { InputQueue } from './input-queue.js'
 import { type FitEvent, type PhoneFit } from './phone-fit.js'
 import type { OrcaDeps } from './orca-deps.js'
 import type { TerminalRelay, Viewer } from './terminal-relay.js'
-import { isDaemonTerminal } from './daemon-links.js'
+import { isDaemonTerminal, type DaemonLinks } from './daemon-links.js'
+import { screenSocket } from './screen-ws.js'
 import type { Terminals } from './terminals.js'
 
 export type WsOptions = {
@@ -55,6 +56,8 @@ export type WsOptions = {
   computer?: ComputerControl
   /** 에이전트 공간의 화면. 있으면 /api/v1/browser-ws도 받는다. */
   screens?: BrowserScreens
+  /** 기기의 krill 데몬. /api/v1/screen-ws가 그 화면에 붙는다. */
+  daemons: DaemonLinks
   deps: OrcaDeps
   /** 업그레이드 요청을 누가 보냈는지. undefined면 401. */
   authorize: (req: IncomingMessage, url: URL) => WsIdentity | undefined
@@ -71,13 +74,16 @@ export const sessionTokenAuth =
     sameToken(url.searchParams.get('token') ?? undefined, token) ? { kind: 'local' } : undefined
 
 /**
- * /api/v1/ws, /api/v1/device-ws, /api/v1/browser-ws 업그레이드를 받는다. 세 경로 모두 인증(로컬 토큰 또는 기기 쿠키)과
- * Origin(브라우저가 보낼 때)을 같은 방식으로 확인하고, 기기를 해제하면 모두 4401로 끊는다.
+ * /api/v1/ws, /api/v1/device-ws, /api/v1/browser-ws, /api/v1/screen-ws 업그레이드를 받는다. 네 경로 모두
+ * 인증(로컬 토큰 또는 기기 쿠키)과 Origin(브라우저가 보낼 때)을 같은 방식으로 확인하고, 기기를 해제하면 모두 4401로 끊는다.
  */
 export function createWsHandler(opts: WsOptions) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 })
   // 기기를 해제하면 그 기기의 열린 화면을 끊는다.
   const deviceSockets = new Map<string, Set<WebSocket>>()
+
+  // 화면마다 이어 준 데몬 연결. 해제하면 웹이 닫기에 답하기를 기다리지 않고 끊는다.
+  const daemonScreens = new WeakMap<WebSocket, WebSocket>()
 
   const reject = (socket: Duplex, status: number, text: string) => {
     socket.write(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
@@ -88,7 +94,9 @@ export function createWsHandler(opts: WsOptions) {
     const url = new URL(req.url ?? '/', 'http://localhost')
     const devicePath = url.pathname === '/api/v1/device-ws' && opts.devices !== undefined
     const browserPath = url.pathname === '/api/v1/browser-ws' && opts.screens !== undefined
-    if (url.pathname !== '/api/v1/ws' && !devicePath && !browserPath) return reject(socket, 404, 'Not Found')
+    const screenPath = url.pathname === '/api/v1/screen-ws'
+    if (url.pathname !== '/api/v1/ws' && !devicePath && !browserPath && !screenPath)
+      return reject(socket, 404, 'Not Found')
     const who = opts.authorize(req, url)
     if (!who) return reject(socket, 401, 'Unauthorized')
     const origin = req.headers.origin
@@ -97,6 +105,8 @@ export function createWsHandler(opts: WsOptions) {
       return reject(socket, 403, 'Forbidden')
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
+      // 너무 큰 메시지나 깨진 프레임은 이 연결만 끊는다(ws가 닫는다). 듣지 않으면 서버 전체에 예외가 난다.
+      ws.on('error', () => undefined)
       if (who.kind === 'device') {
         const set = deviceSockets.get(who.id) ?? new Set()
         set.add(ws)
@@ -108,7 +118,14 @@ export function createWsHandler(opts: WsOptions) {
       }
       if (devicePath) deviceSocket(ws, opts.devices!, url.searchParams.get('session'), () => revoked.has(ws))
       else if (browserPath) browserSocket(ws, opts.screens!, url.searchParams.get('page'), () => revoked.has(ws))
-      else session(ws, who)
+      else if (screenPath) {
+        const open = () => {
+          const daemon = opts.daemons.openScreen(url.searchParams.get('host') ?? '')
+          if (daemon) daemonScreens.set(ws, daemon)
+          return daemon
+        }
+        screenSocket(ws, open, () => revoked.has(ws))
+      } else session(ws, who)
     })
   }
 
@@ -362,6 +379,7 @@ export function createWsHandler(opts: WsOptions) {
       for (const ws of deviceSockets.get(id) ?? []) {
         revoked.add(ws)
         ws.close(4401, 'device revoked')
+        daemonScreens.get(ws)?.terminate()
         // 닫기에 답하지 않는 클라이언트는 곧 끊는다(ws 기본 30초를 기다리지 않는다).
         setTimeout(() => ws.terminate(), 1000).unref()
       }

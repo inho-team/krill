@@ -1,5 +1,5 @@
 import type { WebSocket } from 'ws'
-import { ToDaemon, type FromDaemon } from './protocol.js'
+import { ToDaemon, type FromDaemon, type ScreenInfo } from './protocol.js'
 import type { TerminalPort } from './no-terminals.js'
 import type { Shell } from './shells.js'
 
@@ -8,6 +8,9 @@ const SLOW_BYTES = 2 * 1024 * 1024
 /** 이 아래로 내려오면 새 스냅샷으로 따라잡게 한다. */
 const CAUGHT_UP_BYTES = 512 * 1024
 const CATCH_UP_MS = 100
+
+/** hello에 담을 이 데몬이 맡는 일 */
+export type Duties = { terminals: boolean; screen?: ScreenInfo }
 
 /** 터미널 하나를 보는 중인 상태. 떼거나 다시 붙으면 버리고 새로 만든다. */
 type Watch = { off: boolean; detach?: () => void }
@@ -23,6 +26,7 @@ export class Connection {
     private readonly manager: TerminalPort,
     private readonly shell: Shell | undefined,
     app?: string,
+    duties: Duties = { terminals: true },
   ) {
     const offChange = manager.onChange(() => this.send({ type: 'sessions', sessions: manager.list() }))
     ws.on('message', (raw) => void this.receive(String(raw)))
@@ -31,7 +35,20 @@ export class Connection {
       clearInterval(this.timer)
       for (const id of this.watches.keys()) this.detach(id)
     })
-    this.send({ type: 'hello', v: 1, platform: process.platform, ...(app ? { app } : {}), sessions: manager.list() })
+    this.send({
+      type: 'hello',
+      v: 1,
+      platform: process.platform,
+      ...(app ? { app } : {}),
+      ...(duties.terminals ? {} : { terminals: false }),
+      ...(duties.screen ? { screen: duties.screen } : {}),
+      sessions: manager.list(),
+    })
+  }
+
+  /** 화면 모듈의 켜짐이나 권한이 바뀌었음을 알린다. */
+  sendScreen(screen: ScreenInfo): void {
+    this.send({ type: 'screen', screen })
   }
 
   private async receive(text: string): Promise<void> {

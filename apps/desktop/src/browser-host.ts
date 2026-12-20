@@ -424,32 +424,36 @@ export function createBrowserHost(opts: {
     }
     wc.on('before-mouse-event', (_e, m) => onInput(m.type))
     wc.on('before-input-event', (_e, k) => onInput(k.type))
+    // 닫는 중인 옛 페이지의 늦은 알림이, 같은 번호로 다시 연 페이지의 상태를 덮지 않게 한다.
+    const tell = (patch: Parameters<BrowserHostEvents['state']>[1]) => {
+      if (pages.get(p.id) === p) events?.state(p.id, patch)
+    }
     // 열지 못한 주소를 멈출 때의 주소로 덮지 않게 한다.
     let failed = false
     const report = () => {
       if (wc.isDestroyed() || failed || p.blank) return
-      events?.state(p.id, {
+      tell({
         url: wc.getURL() || 'about:blank',
         // 제목이 없는 빈 페이지는 주소를 제목으로 준다.
         title: wc.getTitle() === 'about:blank' ? '' : wc.getTitle(),
         canGoBack: wc.navigationHistory.canGoBack(),
       })
     }
-    wc.on('did-start-loading', () => events?.state(p.id, { loading: true }))
+    wc.on('did-start-loading', () => tell({ loading: true }))
     // 다운로드나 취소로 끝난 이동이면 원래 주소로 되돌린다. 앞의 읽기가 끝난 알림은 새 이동을 시작한
     // 뒤에도 오므로, 잠깐 뒤에 정말 멈췄는지 보고 알린다.
     wc.on('did-stop-loading', () => {
       if (p.owner === 'user') login.touch()
       setTimeout(() => {
         if (wc.isDestroyed() || wc.isLoading()) return
-        events?.state(p.id, { loading: false })
+        tell({ loading: false })
         report()
       }, 30)
     })
     wc.on('did-start-navigation', (d) => {
       if (!d.isMainFrame || d.isSameDocument) return
       failed = false
-      events?.state(p.id, { error: null })
+      tell({ error: null })
     })
     wc.on('did-navigate', (_e, url) => {
       if (!p.blank || url === 'about:blank') return
@@ -460,12 +464,12 @@ export function createBrowserHost(opts: {
     wc.on('did-navigate', report)
     wc.on('did-navigate', seen)
     wc.on('did-navigate-in-page', (_e, _url, isMain) => isMain && report())
-    wc.on('page-title-updated', (_e, title) => events?.state(p.id, { title: title === 'about:blank' ? '' : title }))
+    wc.on('page-title-updated', (_e, title) => tell({ title: title === 'about:blank' ? '' : title }))
     wc.on('did-fail-load', (_e, code, text, url, isMain) => {
       if (!isMain || code === ERR_ABORTED) return
       delete p.blank
       failed = true
-      events?.state(p.id, { url, title: '', error: { code, text }, canGoBack: wc.navigationHistory.canGoBack() })
+      tell({ url, title: '', error: { code, text }, canGoBack: wc.navigationHistory.canGoBack() })
     })
     wc.on('render-process-gone', (_e, d) => {
       // 멈춘 에이전트 페이지는 닫아, 기다리던 동작이 바로 실패하게 한다.
@@ -474,7 +478,7 @@ export function createBrowserHost(opts: {
         wc.close()
         if (gone) events?.closed(p.id)
       } else if (d.reason !== 'clean-exit')
-        events?.state(p.id, { loading: false, error: { code: d.exitCode, text: `renderer ${d.reason}` } })
+        tell({ loading: false, error: { code: d.exitCode, text: `renderer ${d.reason}` } })
     })
     // 떠나기를 막는 페이지: 내 탭은 묻고, 에이전트 페이지는 그냥 떠난다.
     wc.on('will-prevent-unload', (e) => {

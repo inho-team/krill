@@ -12,6 +12,7 @@ import type {
 import { mockVisual, type MockChat } from './mock-chat.js'
 import { ApiFailure, type KrillClient } from './client.js'
 import { createMockDevices } from './mock-device.js'
+import { createMockScreen } from './mock-screen.js'
 import { createMockGit } from './mock-git.js'
 import {
   DEFAULT_PERSONALITY,
@@ -70,7 +71,19 @@ function mockUsage(hostId: string): HostUsage {
 // 화면 확인용 가짜 서버(?mock=1). 시안 비교 캡처에 쓰는 예시 데이터.
 const hosts: HostSummary[] = [
   { id: 'mac', name: 'MacBook', isLocal: true, state: 'connected', appVersion: '1.4.310', verified: true },
-  { id: 'mini', name: 'Mac mini', isLocal: false, state: 'connected', appVersion: '1.4.295', verified: true },
+  {
+    id: 'mini',
+    name: 'Mac mini',
+    isLocal: false,
+    state: 'connected',
+    appVersion: '1.4.295',
+    verified: true,
+    daemon: {
+      state: 'connected',
+      terminals: false,
+      screen: { enabled: true, permission: { screen: true, input: false } },
+    },
+  },
   {
     id: 'win',
     name: 'Windows PC',
@@ -398,6 +411,7 @@ export function createMockClient(device = false, chat?: MockChat): KrillClient {
   return {
     ...createMockGit(),
     devices: createMockDevices(),
+    screen: createMockScreen(),
     visual: async (_h, _s, file) => mockVisual(file),
     settings: {
       get: async () => settings,
@@ -611,7 +625,19 @@ export function createMockClient(device = false, chat?: MockChat): KrillClient {
     addHost: async (name) => ({ id: `x${++n}`, name, isLocal: false, state: 'connecting' }),
     addLocalHost: async (name) => ({ id: 'mac', name, isLocal: true, state: 'connected' }),
     removeHost: async () => undefined,
-    daemon: { link: async () => undefined, unlink: async () => undefined, update: async () => undefined },
+    daemon: {
+      link: async () => undefined,
+      unlink: async () => undefined,
+      update: async () => undefined,
+      // 데몬이 알려 주듯 바로 기기 요약을 바꿔 보낸다.
+      setScreen: async (hostId, enabled) => {
+        const i = hosts.findIndex((h) => h.id === hostId)
+        const host = hosts[i]
+        if (!host?.daemon?.screen) return
+        hosts[i] = { ...host, daemon: { ...host.daemon, screen: { ...host.daemon.screen, enabled } } }
+        emit({ v: 1, type: 'hosts.changed', hosts: [...hosts] })
+      },
+    },
     cliDevices: {
       list: async () => [],
       install: async () => ({

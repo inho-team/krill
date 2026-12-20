@@ -1,4 +1,4 @@
-import { mkdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { decodeDeviceFrame, type ScreenInput, type ScreenStatus } from '@krill/protocol'
 import { afterAll, expect, test } from 'vitest'
@@ -59,7 +59,25 @@ async function start({ on, pingMs, hello, run }: Extra = {}) {
         })
         .on('error', () => undefined)
     })
+  const put = (body: unknown, headers: Record<string, string> = { authorization: `Bearer ${token}` }) =>
+    fetch(`http://127.0.0.1:${daemon.port}/v1/screen`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    })
+  /** krill 서버처럼 터미널 연결에 붙어 받은 메시지를 모은다. */
+  const link = async () => {
+    const ws = new WebSocket(`ws://127.0.0.1:${daemon.port}/v1/ws`, { headers: { authorization: `Bearer ${token}` } })
+    cleanups.push(() => ws.terminate())
+    const got: Record<string, unknown>[] = []
+    ws.on('message', (raw) => got.push(JSON.parse(String(raw)) as Record<string, unknown>))
+    await new Promise((ok, fail) => ws.once('open', ok).once('error', fail))
+    await until(() => got.some((m) => m.type === 'hello'))
+    return got
+  }
   return {
+    put,
+    link,
     dir,
     launcher,
     logs,
@@ -323,4 +341,86 @@ test.skipIf(win)('화면 소켓을 열지 못하면 포트를 놓고 실패한�
   writeFileSync(join(dir, 'screen.sock'), '소켓이 아님')
   await expect(startDaemon({ dir, port, screen: launcher, log: () => undefined })).rejects.toThrow()
   await (await startDaemon({ dir, port, log: () => undefined })).close()
+})
+
+test('hello가 화면 상태를 알리고, 원격으로 켜면 모든 연결에 알린다', async () => {
+  const { put, link, setting, launcher } = await start({ hello: { screen: true, input: true } })
+  const [a, b] = [await link(), await link()]
+  const screens = (got: Record<string, unknown>[]) => got.filter((m) => m.type === 'screen')
+  expect(a[0]).toMatchObject({ type: 'hello', screen: { enabled: false } })
+  expect(a[0]).toMatchObject({ terminals: false }) // 이 시험의 데몬은 화면 전용이다
+  const res = await put({ enabled: true })
+  expect(res.status).toBe(200)
+  expect(await res.json()).toEqual({ enabled: true })
+  expect(setting.get()).toBe(true)
+  // 켠 직후 알리고, 앱이 권한을 알리면 한 번 더 알린다.
+  await until(() => screens(a).length === 2 && screens(b).length === 2)
+  for (const got of [a, b]) {
+    expect(screens(got)[0]).toEqual({ type: 'screen', screen: { enabled: true } })
+    expect(screens(got)[1]).toMatchObject({ screen: { enabled: true, permission: { screen: true, input: true } } })
+  }
+  // 같은 값을 다시 보내도 200이고 알림은 없다.
+  expect((await put({ enabled: true })).status).toBe(200)
+  await new Promise((r) => setTimeout(r, 200))
+  expect(screens(a)).toHaveLength(2)
+  expect(launcher.starts).toBe(1)
+  // 새 연결은 hello에서 바로 알게 된다.
+  expect((await link())[0]).toMatchObject({ screen: { enabled: true, permission: { screen: true, input: true } } })
+})
+
+test('screen 명령처럼 파일로 바꾼 상태도 연결에 알린다', async () => {
+  const { link, setting } = await start()
+  const a = await link()
+  setting.set(true)
+  await until(() => a.some((m) => m.type === 'screen'))
+  expect(a.find((m) => m.type === 'screen')).toMatchObject({ screen: { enabled: true } })
+})
+
+test('원격으로 끄면 답하기 전에 보던 화면이 4403으로 닫히기 시작하고 새 접속은 403이다', async () => {
+  const { put, watch, refused, link, launcher } = await start({ on: true })
+  const a = await watch()
+  await a.live()
+  const got = await link()
+  const res = await put({ enabled: false })
+  expect(res.status).toBe(200)
+  expect(await res.json()).toMatchObject({ enabled: false })
+  // 답을 받은 시점에는 이미 새 접속을 막고 있다.
+  expect(await refused()).toBe(403)
+  await until(() => a.closed.length === 1, 2000)
+  expect(a.closed).toEqual([4403])
+  await until(() => launcher.stops === 1)
+  expect(got.filter((m) => m.type === 'screen').at(-1)).toMatchObject({ screen: { enabled: false } })
+})
+
+test('켜기 요청은 토큰·본문·Origin·화면 모듈을 확인한다', async () => {
+  const { put, dir, token, daemon } = await start({ on: true })
+  const file = join(dir, 'screen.json')
+  const before = readFileSync(file, 'utf8')
+  const bearer = { authorization: `Bearer ${token}` }
+  expect((await put({ enabled: false }, {})).status).toBe(401)
+  expect((await put({ enabled: false }, { authorization: 'Bearer x' })).status).toBe(401)
+  expect((await put({ enabled: false }, { ...bearer, origin: 'http://127.0.0.1' })).status).toBe(403)
+  for (const bad of [{ enabled: 'false' }, {}, null, '{깨짐', '[]'])
+    expect((await put(bad, bearer)).status, JSON.stringify(bad)).toBe(400)
+  expect((await put({ enabled: false, pad: 'x'.repeat(5000) }, bearer)).status).toBe(413)
+  expect(readFileSync(file, 'utf8')).toBe(before)
+  expect(daemon.port).toBeGreaterThan(0)
+})
+
+test('화면 모듈이 없는 데몬은 켜기 요청에 404로 답하고 파일을 만들지 않는다', async () => {
+  const dir = testDir()
+  const daemon = await startDaemon({ dir, port: 0, log: () => undefined })
+  cleanups.push(async () => {
+    await daemon.close()
+    await cleanup(dir)
+  })
+  const clients = new Clients(dir)
+  const { token } = clients.claim(clients.createCode())!
+  const res = await fetch(`http://127.0.0.1:${daemon.port}/v1/screen`, {
+    method: 'PUT',
+    headers: { authorization: `Bearer ${token}` },
+    body: JSON.stringify({ enabled: true }),
+  })
+  expect(res.status).toBe(404)
+  expect(existsSync(join(dir, 'screen.json'))).toBe(false)
 })

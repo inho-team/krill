@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { CLOSE, FromDaemon, type Session, type ToDaemon } from '@krill/daemon/protocol'
+import { CLOSE, FromDaemon, type ScreenInfo, type Session, type ToDaemon } from '@krill/daemon/protocol'
 import type { TerminalEnd } from '@krill/orca-client'
 import WebSocket from 'ws'
 import type { RelaySnapshot } from './terminal-relay.js'
@@ -18,6 +18,8 @@ export type DaemonConnectionOptions = {
   backoffMs?: number[]
   /** 데몬은 15초마다 ping을 보낸다. 이만큼 조용하면 끊긴 것으로 본다(맥북 절전, 망 전환). */
   silenceMs?: number
+  /** 저장해 둔 값. 서버를 막 켜서 hello를 받기 전에도 맞게 보내려는 것이다. */
+  terminals?: boolean
   log(line: string): void
 }
 
@@ -41,6 +43,10 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
   app: string | undefined
   /** 끊겨도 마지막 목록을 유지한다. */
   sessions: Session[] = []
+  /** false면 화면만 맡는 데몬이다. hello가 알려 주기 전에는 저장해 둔 값을 쓴다. */
+  terminals: boolean
+  /** 화면 모듈이 없으면 undefined. 끊겨도 마지막 값을 유지한다. */
+  screen: ScreenInfo | undefined
   private ws: WebSocket | undefined
   private running = false
   private failures = 0
@@ -53,6 +59,7 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
 
   constructor(private readonly opts: DaemonConnectionOptions) {
     super()
+    this.terminals = opts.terminals ?? true
   }
 
   start(): void {
@@ -200,6 +207,8 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
         this.failures = 0
         this.platform = m.platform
         this.app = m.app
+        this.terminals = m.terminals !== false
+        this.screen = m.screen
         this.sessions = m.sessions
         this.setState('connected')
         this.emit('sessions')
@@ -208,6 +217,11 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
       case 'sessions':
         this.sessions = m.sessions
         this.emit('sessions')
+        return
+      case 'screen':
+        if (JSON.stringify(this.screen) === JSON.stringify(m.screen)) return
+        this.screen = m.screen
+        this.emit('state')
         return
       case 'reply': {
         const r = this.requests.get(m.reqId)

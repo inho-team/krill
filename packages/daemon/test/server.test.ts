@@ -347,3 +347,38 @@ test('첫 시작 도중 호스트를 잃으면 프로세스가 끝난다', async
   await sleep(1500)
   expect(logs.filter((l) => l.includes('다시 시작'))).toEqual([])
 })
+
+/** 호스트를 멈춰 두고 입력을 보낸 뒤 데몬을 닫는다. */
+async function closeWhileHostIsStopped(onFinished: OnFinished) {
+  const { dir, daemon, connect } = await start(onFinished)
+  const c = await connect()
+  const s = await c.create(dir)
+  const { hostPid } = JSON.parse(readFileSync(join(dir, 'sessions', s.id, 'session.json'), 'utf8')) as {
+    hostPid: number
+  }
+  onFinished(() => void process.kill(hostPid, 'SIGCONT'))
+  process.kill(hostPid, 'SIGSTOP')
+  c.send({ type: 'input', id: s.id, data: `echo 1 > got${ENTER}` })
+  // 메시지는 받은 순서대로 다루므로 모르는 요청에 답이 오면 앞의 입력도 호스트로 보낸 것이다.
+  await c.ask({ type: 'none' })
+  let closed = false
+  const closing = daemon.close().then(() => (closed = true))
+  return { dir, hostPid, closing, closed: () => closed }
+}
+
+// Windows에는 SIGSTOP이 없다.
+test.skipIf(win)('데몬을 닫을 때 호스트가 보낸 입력을 받을 때까지 기다린다', async ({ onTestFinished }) => {
+  const { dir, hostPid, closing, closed } = await closeWhileHostIsStopped(onTestFinished)
+  await sleep(500)
+  expect(closed()).toBe(false)
+  process.kill(hostPid, 'SIGCONT')
+  await closing
+  await waitFor(() => expect(readdirSync(dir)).toContain('got'))
+})
+
+test.skipIf(win)('호스트가 답하지 않아도 데몬은 닫힌다', async ({ onTestFinished }) => {
+  const { closing } = await closeWhileHostIsStopped(onTestFinished)
+  const from = Date.now()
+  await closing
+  expect(Date.now() - from).toBeLessThan(8000)
+})

@@ -64,6 +64,36 @@ test('phone settings is a full screen with usage and theme', async ({ page }) =>
   await expect(page.getByRole('heading', { name: 'Settings' })).toHaveCount(0)
 })
 
+test('screen viewing: turn off at once, turn on after a warning, phone shows state only', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en')
+  await page.getByLabel(/remote devices connected/).click()
+  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  await expect(dialog.getByText('Screen viewing · on')).toBeVisible()
+  await expect(dialog.getByText(/allow krill Screen: Accessibility/)).toBeVisible()
+  await dialog.getByRole('button', { name: 'Turn off' }).click()
+  await expect(dialog.getByText('Screen viewing · off')).toBeVisible()
+  await expect(dialog.getByText(/allow krill Screen/)).toHaveCount(0)
+  await page.screenshot({ path: 'test-results/screen-switch-off.png' })
+  await dialog.getByRole('button', { name: 'Turn on' }).click()
+  await expect(dialog.getByText(/sitting in front of it/)).toBeVisible()
+  await page.screenshot({ path: 'test-results/screen-switch-confirm.png' })
+  await dialog.getByRole('button', { name: 'Turn on screen' }).click()
+  await expect(dialog.getByText('Screen viewing · on')).toBeVisible()
+  await expect(dialog.getByText(/allow krill Screen: Accessibility/)).toBeVisible()
+  await page.screenshot({ path: 'test-results/screen-switch-on.png' })
+})
+
+test('phone settings shows the screen state without buttons', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/?mock=1&lang=en')
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const region = page.getByRole('region', { name: 'Mac mini · Screen viewing' })
+  await expect(region.getByText('Screen viewing · on')).toBeVisible()
+  await expect(region.getByRole('button')).toHaveCount(0)
+  await region.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: 'test-results/screen-switch-phone.png' })
+})
+
 test('system theme follows the OS into open terminals', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto('/?mock=1&lang=en')
