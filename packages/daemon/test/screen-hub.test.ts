@@ -7,7 +7,7 @@ import { afterAll, expect, test } from 'vitest'
 import { screenEndpoint, ScreenHub, type ScreenHubOptions } from '../src/screen-module/hub.js'
 import { encodeWire } from '../src/screen-module/wire.js'
 import { FakeHelper, FakeLauncher, readToken } from './fake-helper.js'
-import { testDir, waitFor, win } from './helpers.js'
+import { sleep, testDir, waitFor, win } from './helpers.js'
 
 /** 시험에서 저절로 일어나지 않게 할 시간. */
 const NEVER = 600_000
@@ -38,6 +38,7 @@ async function setup({ run, ...opts }: Extra = {}) {
     idleMs: NEVER,
     restartMs: 10,
     keyframeMs: 0,
+    holdMs: NEVER,
     ...opts,
   })
   cleanups.push(async () => {
@@ -215,6 +216,86 @@ test('가장 빠른 화면도 밀리면 앱이 쉬고, 따라잡으면 잇는다
   a.ack(11)
   await until(() => holds().length === 2)
   expect(holds()).toEqual([true, false])
+})
+
+test('장수가 적어도 오래 밀리면 쉬고, 거의 비운 뒤에 잇는다', async () => {
+  const { launcher, watch } = await setup({ holdMs: 100, drainMs: NEVER })
+  const a = watch()
+  await a.live()
+  const app = launcher.last
+  const holds = () => app.got.filter((m) => m.type === 'hold').map((m) => m.on)
+  /** 앞서 보낸 ack까지 처리된 뒤의 holds. */
+  const settled = async () => {
+    const before = app.count('pointer')
+    a.input(CLICK)
+    await until(() => app.count('pointer') === before + 1)
+    return holds()
+  }
+  // 디코더가 몇 장을 붙들고 있거나 화면이 멈춰 있던 것은 밀린 것이 아니다.
+  app.frames(2, 3, ...deltas(3))
+  await until(() => a.shown() === 4)
+  a.ack(1) // 이 화면의 가장 빠른 확인
+  await sleep(600)
+  app.frames(4, 4)
+  await until(() => a.shown() === 6)
+  expect(await settled()).toEqual([])
+  app.frames(4)
+  await until(() => holds().length === 1)
+  // 5장 이하여도 오래된 것이 남았으면 깜빡이지 않게 더 기다린다.
+  a.ack(2)
+  a.ack(3)
+  expect(await settled()).toEqual([true])
+  a.ack(6)
+  await until(() => holds().length === 2)
+  expect(holds()).toEqual([true, false])
+})
+
+test('쉬는 동안 디코더가 몇 장을 붙들고 있어도 멈춰 있지 않는다', async () => {
+  const { launcher, watch } = await setup({ holdMs: 0, drainMs: 50 })
+  const a = watch()
+  await a.live()
+  const holds = () => launcher.last.got.filter((m) => m.type === 'hold').map((m) => m.on)
+  launcher.last.frames(2, 3, ...deltas(5))
+  await until(() => holds().length === 1)
+  a.ack(3) // 남은 3장은 다음 프레임이 와야 나온다
+  await until(() => holds().length === 2)
+  expect(holds()).toEqual([true, false])
+})
+
+test('왕복이 긴 망은 밀린 것으로 보지 않는다', async () => {
+  const { launcher, watch } = await setup({ holdMs: 100 })
+  const a = watch()
+  await a.live()
+  launcher.last.frames(2, 3)
+  await until(() => a.shown() === 1)
+  await sleep(600)
+  a.ack(1)
+  launcher.last.frames(...deltas(8))
+  await until(() => a.shown() === 9)
+  await sleep(200)
+  launcher.last.frames(4)
+  await until(() => a.shown() === 10)
+  a.input(CLICK)
+  await until(() => launcher.last.count('pointer') === 1)
+  expect(launcher.last.count('hold')).toBe(0)
+})
+
+test('빠른 화면이 따라오면 느린 화면이 오래 밀려도 쉬지 않는다', async () => {
+  const { launcher, watch } = await setup({ holdMs: 50 })
+  const fast = watch()
+  const slow = watch()
+  await slow.live()
+  launcher.last.frames(2, 3, ...deltas(9))
+  await until(() => slow.shown() === 10 && fast.shown() === 10)
+  fast.ack(10)
+  await sleep(80)
+  launcher.last.frames(4)
+  await until(() => fast.shown() === 11)
+  fast.input(CLICK)
+  await until(() => launcher.last.count('pointer') === 1)
+  expect(launcher.last.count('hold')).toBe(0)
+  fast.remove()
+  await until(() => launcher.last.count('hold') === 1) // 남은 화면은 밀려 있다
 })
 
 test('쉬는 동안 새 화면이 오거나 빠른 화면만 나가도 다시 맞춘다', async () => {

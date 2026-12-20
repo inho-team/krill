@@ -12,6 +12,10 @@ const HOLD_OVER = 15
 const PAUSE_OVER = 45
 /** 이 이하로 내려오면 다시 잇는다. */
 const RESUME_AT = 5
+/**
+ * 오래 밀려 쉴 때는 이 이하까지 기다린다. 한 장씩 켜고 끄면 앱이 남는 전송량을 한 장에 몰아 써서 프레임이 커지고 더 밀린다.
+ */
+const DRAINED = 1
 const MAX_DEATHS = 3
 const CLOSED = 1001
 /** macOS의 sockaddr_un 한도(104바이트, 끝의 NUL 포함). */
@@ -58,6 +62,10 @@ export type ScreenHubOptions = {
   keyframeMs?: number
   /** 이 안에 세 번 죽으면 멈춘다. */
   deathWindowMs?: number
+  /** 확인이 가장 빨랐던 때보다 이만큼 넘게 늦으면 밀린 것으로 본다. 느린 망에서는 장수보다 먼저 걸린다. */
+  holdMs?: number
+  /** 쉬는 동안 거의 따라잡은 화면을 이보다 오래 기다리지 않는다. 디코더가 몇 장을 붙들고 있으면 확인이 더 오지 않는다. */
+  drainMs?: number
 }
 
 const DEFAULTS = {
@@ -67,6 +75,8 @@ const DEFAULTS = {
   authMs: 2000,
   keyframeMs: 500,
   deathWindowMs: 60_000,
+  holdMs: 100,
+  drainMs: 1000,
 }
 
 /** 앱을 한 번 띄운 것. 끝나면 버리고 새로 만든다. */
@@ -77,6 +87,7 @@ type Run = {
   hello?: Hello
   started: boolean
   held: boolean
+  drainTimer?: NodeJS.Timeout
   config?: Buffer
   connectTimer?: NodeJS.Timeout
   keyframeAt: number
@@ -92,6 +103,10 @@ type Watching = {
   /** 연결 내내 쌓이는 kind 3·4의 수. 앱이 다시 떠도 이어서 센다. */
   sent: number
   acked: number
+  /** 확인받지 못한 프레임을 보낸 시각. 오래된 것부터. */
+  sentAt: number[]
+  /** 보내고 확인받기까지 가장 빨랐던 시간. 왕복이 긴 망을 밀린 것으로 보지 않게 뺀다. */
+  fastestMs: number | undefined
   paused: boolean
   waitingKey: boolean
 }
@@ -148,7 +163,7 @@ export class ScreenHub {
       return { input: () => undefined, remove: () => undefined }
     }
     const alone = this.watching.size === 0
-    const w: Watching = { viewer, sent: 0, acked: 0, paused: false, waitingKey: true }
+    const w: Watching = { viewer, sent: 0, acked: 0, sentAt: [], fastestMs: undefined, paused: false, waitingKey: true }
     this.watching.add(w)
     // macOS의 권한 확인은 떠 있는 앱 안에서 옛 값일 수 있다. 보던 사람을 끊지 않는 선에서 새로 띄워 확인한다.
     const hello = this.run?.hello
@@ -245,6 +260,7 @@ export class ScreenHub {
     run.token = undefined
     clearTimeout(run.connectTimer)
     clearTimeout(run.keyframeTimer)
+    clearTimeout(run.drainTimer)
     run.socket?.destroy()
     this.forgetToken()
     for (const w of this.watching) w.waitingKey = true
@@ -418,7 +434,10 @@ export class ScreenHub {
       if (run?.hello?.screen && run.hello.input) this.tell(run, i)
       return
     }
-    w.acked = Math.min(w.sent, Math.max(w.acked, i.frames))
+    const acked = Math.min(w.sent, Math.max(w.acked, i.frames))
+    const newest = w.sentAt.splice(0, acked - w.acked).at(-1)
+    if (newest !== undefined) w.fastestMs = Math.min(w.fastestMs ?? Infinity, performance.now() - newest)
+    w.acked = acked
     const resumed = w.paused && pending(w) <= RESUME_AT
     if (resumed) {
       w.paused = false
@@ -455,6 +474,7 @@ export class ScreenHub {
       this.sendConfig(run, w)
       w.waitingKey = false
       w.sent++
+      w.sentAt.push(performance.now())
       w.viewer.send(body)
     }
     this.updateHold(run)
@@ -468,11 +488,31 @@ export class ScreenHub {
 
   private updateHold(run: Run): void {
     if (this.watching.size === 0) return
-    const least = Math.min(...[...this.watching].map(pending))
-    const held = run.held ? least > RESUME_AT : least > HOLD_OVER
-    if (held === run.held) return
-    run.held = held
-    this.tell(run, { type: 'hold', on: held })
+    // 가장 빠른 화면까지 밀렸을 때만 쉰다.
+    const held = [...this.watching].every((w) => this.behind(w, run.held))
+    if (held !== run.held) return this.setHold(run, held)
+    if (!held || run.drainTimer || !this.nearlyDrained()) return
+    run.drainTimer = setTimeout(() => {
+      run.drainTimer = undefined
+      if (this.nearlyDrained()) this.setHold(run, false)
+    }, this.o.drainMs)
+  }
+
+  private setHold(run: Run, on: boolean): void {
+    clearTimeout(run.drainTimer)
+    run.drainTimer = undefined
+    run.held = on
+    this.tell(run, { type: 'hold', on })
+  }
+
+  private nearlyDrained(): boolean {
+    return [...this.watching].some((w) => pending(w) <= RESUME_AT)
+  }
+
+  private behind(w: Watching, held: boolean): boolean {
+    const n = pending(w)
+    const late = n > 0 && performance.now() - w.sentAt[0]! > (w.fastestMs ?? 0) + this.o.holdMs
+    return held ? n > RESUME_AT || (late && n > DRAINED) : n > HOLD_OVER || (late && n > RESUME_AT)
   }
 
   /** 가까운 요청은 하나로 합친다. 미룬 요청은 그때도 기다리는 화면이 있을 때만 보낸다. */
