@@ -15,6 +15,7 @@ import { call, CliError, isWaiting } from './client.js'
 import { install, update } from './install.js'
 import { host, session, worktree } from './lookup.js'
 import { read, send, start, wait } from './messages.js'
+import { task } from './tasks.js'
 import { terminal } from './terminals.js'
 import { skillGuide, skillNames } from './skills.js'
 
@@ -50,6 +51,13 @@ const USAGE = `사용법:
   krill session send <세션 ID> --body-file 파일|- [--host 기기] [--retry 요청ID] [--json]
   krill session wait <요청 ID> [--timeout 초] [--host 기기] [--json]
   krill session read <세션 ID> [--limit 개수] [--host 기기] [--json]
+  krill task start --agent 에이전트 --title 제목 --body-file 파일|- [--worktree ID | --new 이름 [--from 워크트리ID] [--base 브랜치]]
+                   [--model 모델] [--host 기기] [--retry 요청ID] [--json]
+  krill task list [--all] [--json]
+  krill task show <작업 ID> [--json]
+  krill task wait <작업 ID> [--timeout 초] [--json]
+  krill task send <작업 ID> --body-file 파일|- [--retry 요청ID] [--json]
+  krill task drop <작업 ID> [--json]
   krill terminal list [--host 기기] [--worktree ID] [--json]
   krill terminal create --worktree ID [--title 제목] [--command 명령] [--host 기기] [--retry 요청ID] [--json]
   krill terminal read <터미널 ID> [--limit 줄수] [--screen] [--host 기기] [--json]
@@ -163,6 +171,7 @@ export async function run(argv: string[], io: Io): Promise<0 | 1 | 2 | 3> {
     if (group === 'update') return await update(argv.slice(1), io)
     const message = group === 'session' ? MESSAGES.get(command ?? '') : undefined
     if (message) return await message(rest, io)
+    if (group === 'task') return await task(command, rest, io)
     if (group === 'terminal') return await terminal(command, rest, io)
     if (group === 'browser' && io.env.KRILL_CONNECTION)
       throw new CliError('브라우저 명령은 krill 앱이 있는 컴퓨터에서만 쓸 수 있다.')

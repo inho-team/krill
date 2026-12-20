@@ -7,6 +7,8 @@ import type {
   CliHostReport,
   CliSent,
   CliSessionDetail,
+  CliTask,
+  CliTaskStarted,
   CliTerminal,
   CliTerminalRead,
   CliTicket,
@@ -87,9 +89,35 @@ export const output: CliTerminalRead = {
   screenUnavailable: false,
 }
 
+export const taskId = `tk_${REQUEST}`
+export const work: CliTask = {
+  id: taskId,
+  title: '로그인 고치기',
+  agent: 'codex',
+  state: 'working',
+  now: 'ok',
+  hostId: 'h1',
+  host: 'mac',
+  worktreeId: 'r1::/p/fix',
+  made: true,
+  sessionId: `krill-${REQUEST}`,
+  createdAt: 1,
+  updatedAt: 1,
+  news: null,
+}
+export const doneTask: CliTask = {
+  ...work,
+  state: 'done',
+  news: { state: 'done', answer: '고쳤다.\n시험 통과.', cut: false, held: false },
+}
+export const started: CliTaskStarted = { task: work, tell: 'chat', left: 0, setupSkipped: false, baseChanged: false }
+
 /** 서버가 경로마다 주는 응답. */
 export function replyFor(url: string, hasBody = false): unknown {
   const { pathname } = new URL(url, 'http://x')
+  if (pathname.endsWith('/tasks')) return hasBody ? { started } : { tasks: [work] }
+  if (/\/tasks\/[^/]+\/wait$/.test(pathname)) return { task: doneTask, timedOut: false }
+  if (pathname.includes('/tasks/')) return { task: work }
   if (pathname.endsWith('/browser/spaces')) return hasBody ? { space } : { spaces: [space] }
   if (/\/browser\/.*\/(login|handoff|wait)$/.test(pathname)) return { space }
   if (pathname.endsWith('/finish')) return { ok: true }

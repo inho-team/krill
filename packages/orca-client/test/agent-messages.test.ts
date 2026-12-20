@@ -13,7 +13,7 @@ vi.mock('../src/rpc.js', async (orig) => ({
 
 const { readAgent, sendToAgent, waitForAgent } = await import('../src/agent-messages.js')
 const { AGENT_CLIENT_CAPABILITIES: capabilities, createEmptyAgentSession } = await import('../src/agent-session.js')
-const { OrcaRpcError, SendOutcomeUnknown } = await import('../src/errors.js')
+const { OrcaRpcError, SendOutcomeUnknown, SendRefused } = await import('../src/errors.js')
 const { UnexpectedOrcaResponse } = await import('../src/expect-shape.js')
 
 const ID = '7d0e1c2a-0000-4000-8000-000000000001'
@@ -51,11 +51,12 @@ describe('보내기', () => {
 
   test('채팅의 거부와 orca의 확실한 거부는 그 코드의 오류다', async () => {
     reply = ok({ status: 'refused', code: 'agent_session_closed', message: '닫힘' })
-    await expect(send()).rejects.toMatchObject({ code: 'agent_session_closed' })
+    await expect(send()).rejects.toMatchObject({ name: 'SendRefused', code: 'agent_session_closed' })
     for (const code of ['agent_unknown', 'request_mismatch', 'invalid_argument', 'method_not_found']) {
       reply = failed(code)
       const e = await send().catch((x: unknown) => x)
       expect(e).toBeInstanceOf(OrcaRpcError)
+      expect(e).not.toBeInstanceOf(SendRefused)
       expect(e).toMatchObject({ code })
     }
   })

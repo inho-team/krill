@@ -1,4 +1,4 @@
-export { OrcaRpcError, SendOutcomeUnknown } from './errors.js'
+export { OrcaRpcError, SendOutcomeUnknown, SendRefused } from './errors.js'
 export { expectShape, UnexpectedOrcaResponse } from './expect-shape.js'
 export { callOrca, callOrcaRaw, setOrcaClientHome, type CallOptions, type OrcaConnection } from './rpc.js'
 export { pairFromCode } from './pairing.js'
@@ -57,7 +57,15 @@ export {
   type AgentStatusSink,
   type AgentStreamSink,
 } from './agent-session.js'
-export { agentRoot, listOpenAgents, parseAgentRoot, parseOpenAgents, type OpenAgent } from './open-agents.js'
+export {
+  agentPlaces,
+  agentRoot,
+  listOpenAgents,
+  parseAgentRoot,
+  parseOpenAgents,
+  type OpenAgent,
+} from './open-agents.js'
+export { createWorktree, type NewWorktree } from './worktree-create.js'
 export {
   readAgent,
   sendToAgent,

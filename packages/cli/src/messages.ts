@@ -6,7 +6,6 @@ import {
   CliWait,
   type CliEntry,
   type CliSend,
-  type CliStart,
 } from '@krill/protocol'
 import * as z from 'zod'
 import {
@@ -32,13 +31,13 @@ const Wait = z.object({ wait: CliWait })
 const Read = z.object({ read: CliRead })
 
 // 서버가 대상을 찾고(7초) orca의 답을 기다리는(호출마다 30초) 시간보다 길게 잡는다.
-const SEND_MS = 45_000
-const START_MS = 90_000
-const READ_MS = 30_000
+export const SEND_MS = 45_000
+export const START_MS = 90_000
+export const READ_MS = 30_000
 /** 대기는 물은 시간에 이만큼을 더 준다. */
-const WAIT_MARGIN_MS = 20_000
-const WAIT_DEFAULT_S = 60
-const WAIT_MAX_S = 600
+export const WAIT_MARGIN_MS = 20_000
+export const WAIT_DEFAULT_S = 60
+export const WAIT_MAX_S = 600
 const READ_DEFAULT = 20
 
 function sessionId(s: string): string {
@@ -46,11 +45,11 @@ function sessionId(s: string): string {
   return s
 }
 
-const common = { 'body-file': text, host: text, retry: text, json }
+export const common = { 'body-file': text, host: text, retry: text, json }
 type Common = { 'body-file'?: string; host?: string; retry?: string }
 
 /** 보낼 것. 요청 ID는 보내기 전에 정해, 응답을 잃어도 같은 ID로 다시 부를 수 있게 한다. */
-async function message(values: Common, io: Io): Promise<CliSend> {
+export async function message(values: Common, io: Io): Promise<CliSend> {
   const path = required('body-file', values['body-file'])
   const host = filled('host', values.host)
   const id = values.retry === undefined ? io.uuid() : requestId(values.retry)
@@ -63,22 +62,36 @@ async function message(values: Common, io: Io): Promise<CliSend> {
   }
 }
 
-async function post(io: Io, path: string, input: CliSend | CliStart, timeoutMs: number, again: boolean) {
+/** 보내는 요청. 결과를 모르면 같은 요청 ID로 다시 부르게 한다. check: 처음 보낸 글의 결과를 확인하는 다른 방법. */
+export async function post<T>(
+  io: Io,
+  path: string,
+  schema: z.ZodType<T>,
+  input: { requestId: string },
+  o: {
+    timeoutMs: number
+    again: boolean
+    check: string
+    /** 서버의 답이 처음 요청의 결과까지 말해 준다. */ told?: boolean
+  },
+): Promise<T> {
   try {
-    return await call(io, 'POST', path, Sent, input, timeoutMs)
+    return await call(io, 'POST', path, schema, input, o.timeoutMs)
   } catch (e) {
-    // 다시 부른 요청이 실패해도 처음 보낸 글의 결과는 그대로 모른다.
-    if (again && e instanceof CliError && !(e instanceof OutcomeUnknown))
+    if (e instanceof OutcomeUnknown)
       throw new CliError(
-        `${e.message} 처음 보낸 글이 도착했는지는 아직 모른다. 같은 --retry ${input.requestId} 로 다시 실행하거나 세션을 읽어 확인한다.`,
+        `${e.message} 보냈는지 알 수 없다. 같은 명령에 --retry ${input.requestId} 를 붙여 다시 실행한다. 이미 도착했으면 두 번 보내지 않는다.`,
       )
-    if (!(e instanceof OutcomeUnknown)) throw e
-    throw new CliError(
-      `${e.message} 보냈는지 알 수 없다. 같은 명령에 --retry ${input.requestId} 를 붙여 다시 실행한다. 이미 도착했으면 두 번 보내지 않는다.`,
-    )
+    // 다시 부른 요청이 실패해도 처음 보낸 글의 결과는 그대로 모른다.
+    if (o.again && e instanceof CliError && !(o.told && e.code))
+      throw new CliError(
+        `${e.message} 처음 보낸 글이 도착했는지는 아직 모른다. 같은 --retry ${input.requestId} 로 다시 실행하거나 ${o.check} 확인한다.`,
+      )
+    throw e
   }
 }
 
+const CHECK = '세션을 읽어'
 const receipt = (s: CliSent) => `기기: ${flat(s.host)}\n세션: ${flat(s.sessionId)}\n요청 ID: ${s.requestId}\n`
 
 export async function start(argv: string[], io: Io): Promise<0> {
@@ -86,7 +99,11 @@ export async function start(argv: string[], io: Io): Promise<0> {
   const agent = required('agent', values.agent)
   const worktreeId = required('worktree', values.worktree)
   const input = { ...(await message(values, io)), agent, worktreeId }
-  const r = await post(io, '/sessions', input, START_MS, values.retry !== undefined)
+  const r = await post(io, '/sessions', Sent, input, {
+    timeoutMs: START_MS,
+    again: values.retry !== undefined,
+    check: CHECK,
+  })
   print(io, values.json, r, () => `시작함: 새 채팅에 첫 글을 전달했다.\n${receipt(r.sent)}`)
   return 0
 }
@@ -94,13 +111,11 @@ export async function start(argv: string[], io: Io): Promise<0> {
 export async function send(argv: string[], io: Io): Promise<0> {
   const { values, positionals } = args(argv, common, 1)
   const id = sessionId(positionals[0]!)
-  const r = await post(
-    io,
-    `/sessions/${encodeURIComponent(id)}/messages`,
-    await message(values, io),
-    SEND_MS,
-    values.retry !== undefined,
-  )
+  const r = await post(io, `/sessions/${encodeURIComponent(id)}/messages`, Sent, await message(values, io), {
+    timeoutMs: SEND_MS,
+    again: values.retry !== undefined,
+    check: CHECK,
+  })
   const how = r.sent.delivery === 'queued' ? '상대의 지금 차례가 끝나면 전달된다.' : '상대에게 전달했다.'
   print(io, values.json, r, () => `보냄: ${how}\n${receipt(r.sent)}`)
   return 0

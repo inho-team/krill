@@ -2,7 +2,9 @@ import { beforeEach, expect, test } from 'vitest'
 import { createCliRoutes } from '../src/cli-access.js'
 import type { CliCaller } from '../src/cli-caller.js'
 import { CliMessages } from '../src/cli-messages.js'
+import { CliTasks } from '../src/cli-tasks.js'
 import { CliTerminals } from '../src/cli-terminals.js'
+import { TaskStore, taskView, type SavedTask } from '../src/task-store.js'
 import { TeamsService } from '../src/teams.js'
 import { TicketsService } from '../src/tickets.js'
 import { agent, from, rig, term, wt } from './cli-fixture.js'
@@ -15,6 +17,8 @@ const on = (name: string) => ({
   agents: [agent({ sessionId: `s-${name}`, worktreeId: `r1::/p/${name}` })],
   terminals: [term(`t-${name}`, { worktreeId: `r1::/p/${name}` })],
 })
+
+const taskViewOf = (t: SavedTask) => taskView(t, 'x', 'ok')
 
 /** 무엇을 바꾸거나 터미널을 읽는 orca 호출. */
 let touched: string[]
@@ -52,12 +56,20 @@ beforeEach(async () => {
     kept: from(ids[1]!),
     free: from(ids[1]!, true),
   }
+  const messages = new CliMessages(t.hosts, t.lookup, t.deps, () => undefined)
+  const saved = new TaskStore(t.store)
+  const watch = {
+    check: () => {},
+    view: taskViewOf,
+    wait: async () => ({ task: taskViewOf(saved.all()[0]!), timedOut: true }),
+  }
   const app = createCliRoutes(
     {
       tickets: new TicketsService(t.store, teams),
       teams,
       lookup: t.lookup,
-      messages: new CliMessages(t.hosts, t.lookup, t.deps, () => undefined),
+      messages,
+      tasks: new CliTasks(t.hosts, t.lookup, messages, t.deps, saved, watch),
       terminals: new CliTerminals(t.hosts, t.lookup, t.deps, t.store, () => undefined),
       browser: {} as never,
     },
@@ -77,6 +89,8 @@ beforeEach(async () => {
 const here = { cwd: '/p/mini', real: '/p/mini' }
 const msg = { requestId: ID, body: '안녕', from: { here } }
 const start = (n: string) => ['POST', '/sessions', { ...msg, agent: 'claude', worktreeId: `r1::/p/${n}` }] as const
+const task = (n: string) =>
+  ['POST', '/tasks', { ...msg, title: '일', agent: 'claude', worktreeId: `r1::/p/${n}` }] as const
 const create = (n: string) =>
   ['POST', '/terminals', { requestId: ID, retry: false, worktreeId: `r1::/p/${n}` }] as const
 const keys = { text: 'ls', enter: true, interrupt: false }
@@ -89,6 +103,7 @@ const ANYWHERE: [string, string, object?][] = [
   ['GET', '/sessions/s-mac/entries?limit=5'],
   ['GET', `/requests/${ID}/wait?timeoutMs=1000`],
   ['GET', '/terminals'],
+  ['GET', '/tasks?all=1'],
   ['POST', '/sessions/s-mac/messages', msg],
   ['POST', '/tickets', { title: '새 티켓' }],
   ['GET', '/tickets'],
@@ -102,6 +117,7 @@ test.each(ANYWHERE)('막힌 기기도 된다: %s %s', async (method, path, body)
 
 const OWN = (n: string): [string, readonly [string, string, object?], string][] => [
   ['채팅 시작', start(n), 'agent'],
+  ['일 맡기기', task(n), 'agent'],
   ['터미널 만들기', create(n), 'terminal'],
   ['터미널 읽기', ['GET', `/terminals/t-${n}/output?limit=5`], 'read'],
   ['터미널 입력', ['POST', `/terminals/t-${n}/input`, keys], 'input'],

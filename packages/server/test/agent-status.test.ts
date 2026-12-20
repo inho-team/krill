@@ -72,6 +72,19 @@ test('stops when host disconnects and resubscribes after end', async () => {
   expect(events.at(-1)).toEqual({ hostId: 'h1', sessions: [], available: [] })
 })
 
+test('이번 구독의 첫 목록을 받기 전에는 준비되지 않았다고 한다', async () => {
+  const { fake, w } = setup()
+  expect(w.ready('h1')).toBe(false)
+  w.sync([host('h1')])
+  await tick()
+  expect(w.ready('h1')).toBe(false)
+  fake.statusSubs[0]!.sink.onSnapshot([])
+  expect(w.ready('h1')).toBe(true)
+  fake.statusSubs[0]!.sink.onEnd({})
+  expect(w.ready('h1')).toBe(false)
+  w.stopAll()
+})
+
 test('터미널 에이전트를 채팅 세션과 합치고, orca가 끊겨도 남긴다', async () => {
   const terminals: Record<string, AgentSummary[]> = {}
   const { fake, w, events } = setup((hostId) => terminals[hostId] ?? [])

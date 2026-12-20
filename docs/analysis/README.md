@@ -51,6 +51,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [36-c5-cli-remote.md](36-c5-cli-remote.md) | C5 krill 명령·스킬(다른 기기) 점검 |
 | [37-agent-status.md](37-agent-status.md) | 데몬 터미널의 에이전트 상태 신호 점검(ConPTY 통과, 실제 Claude Code·Codex) |
 | [37-browser-teams.md](37-browser-teams.md) | krill 브라우저 5단계(팀원·티켓) 결과: 티켓에서 공간 열기, 돌려준 소식, 화면 요소 보내기, 한계 |
+| [38-c7-cli-tasks.md](38-c7-cli-tasks.md) | C7 krill 명령·스킬(일 맡기기) 결과 |
 | [38-s1-screen.md](38-s1-screen.md) | S1 macOS 화면 모듈(원격 데스크톱) 점검: 속도, 입력, 느린 망, 꺼진 모니터, 권한, 한계 |
 | [39-remote-parity-r1.md](39-remote-parity-r1.md) | 원격 동등화 R1 점검: 태블릿 서랍 배치, 폰의 파일·Git 전체·분할, iOS 터미널 한글 입력, 한계 |
 

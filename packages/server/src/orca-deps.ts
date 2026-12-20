@@ -32,12 +32,14 @@ export type OrcaDeps = {
   updateViewport: typeof orca.updateViewport
   openTerminalStream: typeof orca.openTerminalStream
   listAgents: typeof orca.listAgents
+  agentPlaces: typeof orca.agentPlaces
   agentRoot: typeof orca.agentRoot
   listOpenAgents: typeof orca.listOpenAgents
   subscribeAgentStatus: typeof orca.subscribeAgentStatus
   openAgentStream: typeof orca.openAgentStream
   createAgentSession: typeof orca.createAgentSession
   createEmptyAgentSession: typeof orca.createEmptyAgentSession
+  createWorktree: typeof orca.createWorktree
   sendToAgent: typeof orca.sendToAgent
   waitForAgent: typeof orca.waitForAgent
   readAgent: typeof orca.readAgent
@@ -87,12 +89,14 @@ export function realOrcaDeps(): OrcaDeps {
     updateViewport: orca.updateViewport,
     openTerminalStream: orca.openTerminalStream,
     listAgents: orca.listAgents,
+    agentPlaces: orca.agentPlaces,
     agentRoot: orca.agentRoot,
     listOpenAgents: orca.listOpenAgents,
     subscribeAgentStatus: orca.subscribeAgentStatus,
     openAgentStream: orca.openAgentStream,
     createAgentSession: orca.createAgentSession,
     createEmptyAgentSession: orca.createEmptyAgentSession,
+    createWorktree: orca.createWorktree,
     sendToAgent: orca.sendToAgent,
     waitForAgent: orca.waitForAgent,
     readAgent: orca.readAgent,
