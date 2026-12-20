@@ -68,7 +68,7 @@ final class VideoTests: XCTestCase {
     }
     gate.captured()
     XCTAssertNil(gate.next(), "압축기와 소켓에 둘이 남아 있다")
-    XCTAssertTrue(gate.encoded(key: true, usable: true))
+    XCTAssertTrue(gate.encoded(key: true, usable: true, asked: true))
     XCTAssertNil(gate.next(), "압축이 끝나도 소켓에 쓰기 전이면 남은 것이다")
     gate.sent()
     XCTAssertEqual(gate.next(), false, "자리가 나면 버린 화면 대신 최신 화면을 보낸다")
@@ -80,11 +80,29 @@ final class VideoTests: XCTestCase {
       gate.captured()
       XCTAssertEqual(gate.next(), false)
     }
-    XCTAssertFalse(gate.encoded(key: false, usable: false), "압축한 프레임을 잃었다")
+    XCTAssertFalse(gate.encoded(key: false, usable: false, asked: false), "압축한 프레임을 잃었다")
     XCTAssertEqual(gate.next(), true)
-    XCTAssertFalse(gate.encoded(key: false, usable: true), "잃은 프레임에 기댄 프레임은 보내지 않는다")
-    XCTAssertTrue(gate.encoded(key: true, usable: true))
+    XCTAssertFalse(gate.encoded(key: false, usable: true, asked: false), "잃은 프레임에 기댄 프레임은 보내지 않는다")
+    XCTAssertTrue(gate.encoded(key: true, usable: true, asked: true))
     XCTAssertEqual(gate.next(), false, "키프레임을 거듭 시키지 않는다")
+  }
+
+  func testGateAsksAgainWhenEncoderIgnoresKey() {
+    var gate = streaming()
+    gate.keyframe()
+    XCTAssertEqual(gate.next(), true)
+    XCTAssertTrue(gate.encoded(key: false, usable: true, asked: true), "이어지는 프레임이라 보낼 수는 있다")
+    gate.sent()
+    XCTAssertEqual(gate.next(), true, "키프레임은 다시 시킨다")
+    XCTAssertTrue(gate.encoded(key: true, usable: true, asked: true))
+    gate.sent()
+    XCTAssertNil(gate.next())
+
+    var first = FrameGate(limit: 3)
+    first.captured()
+    XCTAssertEqual(first.next(), true)
+    XCTAssertFalse(first.encoded(key: false, usable: true, asked: true), "첫 장이 키프레임이 아니면 보내지 않는다")
+    XCTAssertEqual(first.next(), true)
   }
 
   func testGateEncoderSkip() {
@@ -105,7 +123,7 @@ final class VideoTests: XCTestCase {
     var gate = FrameGate(limit: 3)
     gate.captured()
     XCTAssertEqual(gate.next(), true)
-    XCTAssertTrue(gate.encoded(key: true, usable: true))
+    XCTAssertTrue(gate.encoded(key: true, usable: true, asked: true))
     gate.sent()
     return gate
   }

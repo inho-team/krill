@@ -169,10 +169,10 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Send
     }
     let key = isKey(sample)
     let packets = packets(sample, key: key, ptsMs: ptsMs)
-    guard gate.encoded(key: key, usable: packets != nil), let packets else { return pumpLater() }
+    guard gate.encoded(key: key, usable: packets != nil, asked: askedKey), let packets else { return pumpLater() }
     send(packets) { [weak self] in
       self?.gate.sent()
-      self?.pump()
+      if askedKey && !key { self?.pumpLater() } else { self?.pump() }
     }
   }
 

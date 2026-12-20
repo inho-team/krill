@@ -36,8 +36,10 @@ public struct FrameGate {
     return key
   }
 
-  /// 압축이 끝났다. 보내도 되면 true이고, 보낸 뒤 `sent()`를 부른다.
-  public mutating func encoded(key: Bool, usable: Bool) -> Bool {
+  /// 압축이 끝났다. asked는 키프레임을 시켰는지다. 보내도 되면 true이고, 보낸 뒤 `sent()`를 부른다.
+  public mutating func encoded(key: Bool, usable: Bool, asked: Bool) -> Bool {
+    // 주기 키프레임이 없어, 시킨 것이 나오지 않았으면 다시 시켜야 한다.
+    if asked && !key { needKey = true }
     if usable && (key || chained) {
       chained = true
       return true
