@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { appId, decodeCode, type DaemonCode } from '@krill/daemon/protocol'
 import type { HostSummary } from '@krill/protocol'
+import WebSocket from 'ws'
 import * as z from 'zod'
 import { DaemonConnection } from './daemon-connection.js'
 import type { Store } from './store.js'
@@ -27,6 +28,8 @@ const Link = z.object({
   terminals: z.boolean().optional(),
 })
 type Link = z.infer<typeof Link>
+/** screens는 이 데몬에 열어 둔 화면 연결이다. */
+type Live = { link: Link; conn: DaemonConnection; screens: Set<WebSocket> }
 
 export type LinkFailure = 'bad_code' | 'not_tailnet' | 'refused' | 'unreachable'
 const MESSAGES: Record<LinkFailure, string> = {
@@ -50,7 +53,7 @@ export class ScreenFailed extends Error {}
 
 /** 기기마다 krill 데몬을 하나까지 붙인다. 'state'와 'sessions'는 바뀐 기기의 id를 준다. */
 export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; sessions: [hostId: string] }> {
-  private readonly live = new Map<string, { link: Link; conn: DaemonConnection }>()
+  private readonly live = new Map<string, Live>()
   private readonly updating = new Set<string>()
   private readonly ours: { data: Buffer; sha256: string; app: string } | undefined
 
@@ -69,7 +72,10 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
   }
 
   stop(): void {
-    for (const { conn } of this.live.values()) conn.stop()
+    for (const { conn, screens } of this.live.values()) {
+      conn.stop()
+      for (const ws of screens) ws.terminate()
+    }
     this.live.clear()
   }
 
@@ -98,11 +104,12 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
   async unlink(hostId: string): Promise<void> {
     const found = this.live.get(hostId)
     if (!found) return
-    const { link, conn } = found
+    const { link, conn, screens } = found
     this.live.delete(hostId)
     this.store.deleteDoc(KIND, hostId)
     conn.stop()
     conn.endStreams()
+    for (const ws of screens) ws.terminate()
     this.emit('state', hostId)
     this.emit('sessions', hostId)
     const res = await call(`http://${link.address}:${link.port}/v1/self`, {
@@ -153,9 +160,27 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
     if (!res.ok) throw new ScreenFailed(`krill 데몬이 화면 설정을 받지 않았다: ${res.status}`)
   }
 
+  /**
+   * 데몬의 화면에 새로 붙는다. 등록한 데몬이 없으면 undefined. 등록을 해제하면 이 연결도 끊는다.
+   * 받은 쪽이 바로 'error'를 들어야 한다. 오류 글에는 주소가 있어 기록하지 않는다.
+   */
+  openScreen(hostId: string): WebSocket | undefined {
+    const found = this.live.get(hostId)
+    if (!found) return undefined
+    const { link, screens } = found
+    const ws = new WebSocket(`ws://${link.address}:${link.port}/v1/screen`, {
+      headers: { authorization: `Bearer ${link.token}` },
+      handshakeTimeout: REQUEST_MS,
+      perMessageDeflate: false,
+    })
+    screens.add(ws)
+    ws.once('close', () => screens.delete(ws))
+    return ws
+  }
+
   private async sendUpdate(
     hostId: string,
-    { link, conn }: { link: Link; conn: DaemonConnection },
+    { link, conn }: Live,
     ours: NonNullable<DaemonLinks['ours']>,
   ): Promise<void> {
     const res = await call(
@@ -186,7 +211,7 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
   }
 
   /** hello가 알린 맡는 일을 저장한다. 서버를 다시 켜도 첫 hello 전에 맞게 보내려는 것이다. */
-  private remember({ link, conn }: { link: Link; conn: DaemonConnection }): void {
+  private remember({ link, conn }: Live): void {
     if (this.live.get(link.hostId)?.conn !== conn || (link.terminals === false) === !conn.terminals) return
     if (conn.terminals) delete link.terminals
     else link.terminals = false
@@ -195,7 +220,7 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
 
   private track(link: Link): void {
     const conn = new DaemonConnection({ ...link, terminals: link.terminals !== false, log: this.log })
-    const found = { link, conn }
+    const found: Live = { link, conn, screens: new Set() }
     this.live.set(link.hostId, found)
     conn.on('state', () => {
       this.remember(found)

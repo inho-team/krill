@@ -28,5 +28,5 @@ test('화면 상태와 닫기 코드', () => {
   expect(ok({ type: 'status', state: 'error', code: 'helper_failed' })).toBe(true)
   expect(ok({ type: 'status', state: 'error', code: 'other' })).toBe(false)
   expect(ok({ type: 'status', state: 'busy' })).toBe(false)
-  expect(SCREEN_CLOSE.disabled).toBe(4403)
+  expect(SCREEN_CLOSE).toEqual({ disabled: 4403, unavailable: 4404, retry: 1012 })
 })
