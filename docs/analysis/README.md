@@ -51,6 +51,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [36-c5-cli-remote.md](36-c5-cli-remote.md) | C5 krill 명령·스킬(다른 기기) 점검 |
 | [37-browser-teams.md](37-browser-teams.md) | krill 브라우저 5단계(팀원·티켓) 결과: 티켓에서 공간 열기, 돌려준 소식, 화면 요소 보내기, 한계 |
 | [38-c7-cli-tasks.md](38-c7-cli-tasks.md) | C7 krill 명령·스킬(일 맡기기) 결과 |
+| [39-c8-chat-visuals.md](39-c8-chat-visuals.md) | C8 채팅 시각화와 마크다운 결과 |
 
 ## 고정 커밋
 
