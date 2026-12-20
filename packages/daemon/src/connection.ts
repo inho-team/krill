@@ -1,6 +1,6 @@
 import type { WebSocket } from 'ws'
 import { ToDaemon, type FromDaemon } from './protocol.js'
-import type { SessionManager } from './session-manager.js'
+import type { TerminalPort } from './no-terminals.js'
 import type { Shell } from './shells.js'
 
 /** 이보다 밀리면 그 터미널의 출력을 건너뛴다. 느린 망에서도 ping이 제때 닿게 작게 둔다. */
@@ -20,7 +20,7 @@ export class Connection {
 
   constructor(
     private readonly ws: WebSocket,
-    private readonly manager: SessionManager,
+    private readonly manager: TerminalPort,
     private readonly shell: Shell | undefined,
     app?: string,
   ) {

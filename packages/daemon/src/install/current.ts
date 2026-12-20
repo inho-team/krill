@@ -37,7 +37,7 @@ export function writeCurrent(root: string, current: Current): void {
   if (!isCurrent(current)) throw new Error('current.json에 쓸 수 없는 값이다')
   const path = join(root, 'current.json')
   mkdirSync(root, { recursive: true })
-  writeFileSync(`${path}.${process.pid}.tmp`, JSON.stringify(current))
+  writeFileSync(`${path}.${process.pid}.tmp`, JSON.stringify(current), { mode: 0o600 })
   rename(`${path}.${process.pid}.tmp`, path)
 }
 
