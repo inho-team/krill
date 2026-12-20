@@ -173,3 +173,19 @@ body {
     opacity: 1;
   }
 }
+
+/* 데스크톱 패널을 폰 전체 화면으로 열 때: 손가락 크기와, iOS가 초점에 확대하지 않는 글자 크기. */
+.kr [data-touch] button {
+  min-height: 44px;
+}
+.kr [data-touch] input:not([type='checkbox']),
+.kr [data-touch] textarea {
+  min-height: 44px;
+  /* 패널이 인라인으로 준 글자 크기보다 앞서야 한다. */
+  font-size: 16px !important;
+}
+.kr [data-touch] input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+  margin: 11px;
+}

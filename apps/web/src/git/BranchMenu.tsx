@@ -30,7 +30,8 @@ export function BranchMenu(p: {
       onMouseDown={(e) => e.stopPropagation()}
       style={{
         position: 'absolute',
-        top: 32,
+        // 버튼(28) 아래 4. 폰에서는 버튼이 더 크다.
+        top: 'calc(100% + 4px)',
         left: 0,
         right: 0,
         zIndex: 25,

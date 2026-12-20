@@ -16,6 +16,8 @@ export type GitPanelProps = {
   onOpenDiff(path: string, staged: boolean): void
   /** App이 배지용으로 이미 읽고 있으면 그것을 쓴다. */
   view?: GitView
+  /** 폰 전체 화면: 커밋 줄도 손가락 크기(44)로 그린다. */
+  touch?: boolean
 }
 
 export const STATUS_COLOR: Record<GitChange['status'], string> = {
@@ -71,7 +73,7 @@ export function GitPanel(props: GitPanelProps) {
 }
 
 /** 시안 4.4절 ①–⑥. 본문 padding 10px 12px, 세로 간격 8. */
-function GitPanelBody({ client, worktree, notify, onOpenDiff, view }: GitPanelProps) {
+function GitPanelBody({ client, worktree, notify, onOpenDiff, view, touch }: GitPanelProps) {
   const { t } = useI18n()
   const own = useGit(client, view ? undefined : worktree, { full: true, onError: notify })
   const git = view ?? own
@@ -221,7 +223,13 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view }: GitPanelPr
 
       {/* ④ 커밋 그래프 */}
       {history && (
-        <CommitGraph commits={history.commits} unpushed={status.ahead} selected={selected} onSelect={setSelected} />
+        <CommitGraph
+          commits={history.commits}
+          unpushed={status.ahead}
+          selected={selected}
+          onSelect={setSelected}
+          {...(touch ? { rowHeight: 44 } : {})}
+        />
       )}
 
       {/* ⑤ 선택 커밋 카드 */}
@@ -320,7 +328,7 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view }: GitPanelPr
               <div
                 key={`${c.area}:${c.path}`}
                 className="mono"
-                style={{ height: 22, display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}
+                style={{ minHeight: 22, display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}
               >
                 <input
                   type="checkbox"

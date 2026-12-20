@@ -310,6 +310,7 @@ export const ko: Record<MessageKey, string> = {
   'mobile.spaces': '스페이스',
   'mobile.teams': '팀',
   'mobile.tickets': '티켓',
+  'mobile.allGit': '모든 Git 기능',
   'mobile.changes': '변경 사항',
   'mobile.changeCount': '변경 {n}개',
   'mobile.pickWorktree': '워크트리를 골라요',

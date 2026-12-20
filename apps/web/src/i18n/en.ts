@@ -307,6 +307,7 @@ export const en = {
   'mobile.spaces': 'Spaces',
   'mobile.teams': 'Teams',
   'mobile.tickets': 'Tickets',
+  'mobile.allGit': 'All Git actions',
   'mobile.changes': 'Changes',
   'mobile.changeCount': '{n} changes',
   'mobile.pickWorktree': 'Pick a worktree',

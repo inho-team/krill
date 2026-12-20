@@ -8,6 +8,7 @@ import { DeviceSheet } from './DeviceSheet.js'
 import { NewTabSheet } from './NewTabSheet.js'
 import { useGit } from '../git/useGit.js'
 import { ChangesScreen } from './ChangesScreen.js'
+import { PanelScreen } from './PanelScreen.js'
 import { SessionScreen } from './SessionScreen.js'
 import { SettingsScreen } from './SettingsScreen.js'
 import { SpacesScreen } from './SpacesScreen.js'
@@ -33,7 +34,9 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
   const hosts = useKrill(store, (s) => s.hosts)
   const agents = useKrill(store, (s) => s.agents)
   const available = useKrill(store, (s) => s.agentsAvailable)
-  const [screen, setScreen] = useState<'teams' | 'tickets' | 'spaces' | 'session' | 'changes'>('teams')
+  const [screen, setScreen] = useState<'teams' | 'tickets' | 'spaces' | 'session' | 'changes' | 'files' | 'git'>(
+    'teams',
+  )
   /** 세션·변경 화면에서 뒤로 가면 돌아갈 탭 화면. */
   const [home, setHome] = useState<'teams' | 'tickets' | 'spaces'>('teams')
   const goHome = () => setScreen(home)
@@ -115,7 +118,19 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
         {inSession ? (
           <SessionScreen store={store} onBack={goHome} onNewTab={openSheet} renderTab={renderTab} />
         ) : screen === 'changes' ? (
-          <ChangesScreen store={store} onBack={goHome} onOpened={() => setScreen('session')} />
+          <ChangesScreen
+            store={store}
+            onBack={goHome}
+            onOpened={() => setScreen('session')}
+            onAll={() => setScreen('git')}
+          />
+        ) : screen === 'files' || screen === 'git' ? (
+          <PanelScreen
+            store={store}
+            kind={screen}
+            onBack={screen === 'git' ? () => setScreen('changes') : goHome}
+            onOpened={() => setScreen('session')}
+          />
         ) : screen === 'tickets' || (screen === 'session' && home === 'tickets') ? (
           <TicketsScreen
             store={store}
@@ -138,6 +153,7 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
             onSettings={() => setSettings(true)}
             gitChanges={git.status?.changes.length ?? 0}
             onGit={() => setScreen('changes')}
+            onFiles={() => setScreen('files')}
             onTab={goTab}
           />
         )}

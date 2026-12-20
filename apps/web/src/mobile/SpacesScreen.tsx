@@ -6,6 +6,7 @@ import {
   AgentIcon,
   BranchIcon,
   DefaultBranchIcon,
+  FileIcon,
   GearIcon,
   PlusIcon,
   TerminalIcon,
@@ -24,6 +25,8 @@ type Props = {
   /** 고른 워크트리의 변경 수(Git 버튼 배지). */
   gitChanges?: number
   onGit?(): void
+  /** 고른 워크트리의 파일 탐색. */
+  onFiles?(): void
   /** 하단 탭 이동. */
   onTab?(tab: MobileTab): void
 }
@@ -31,7 +34,7 @@ type Props = {
 export type MobileTab = 'teams' | 'tickets' | 'spaces'
 
 /** 모바일 Spaces 탭 화면(5.0.1·5.6절): 도움 필요·진행 중 묶음 → 기기 → 저장소 카드 → 워크트리 → 세션. */
-export function SpacesScreen({ store, onOpen, onNewTab, onSettings, gitChanges = 0, onGit, onTab }: Props) {
+export function SpacesScreen({ store, onOpen, onNewTab, onSettings, gitChanges = 0, onGit, onFiles, onTab }: Props) {
   const { t } = useI18n()
   const hosts = useKrill(store, (s) => s.hosts)
   const trees = useKrill(store, (s) => s.trees)
@@ -54,6 +57,11 @@ export function SpacesScreen({ store, onOpen, onNewTab, onSettings, gitChanges =
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '20px 20px 12px' }}>
         <h1 style={{ margin: 0, flex: 1, fontSize: 22, fontWeight: 600 }}>{t('mobile.spaces')}</h1>
+        {onFiles && (
+          <IconButton label={t('right.files')} onClick={onFiles}>
+            <FileIcon size={20} />
+          </IconButton>
+        )}
         {onGit && (
           <IconButton label={t('git.badge', { n: gitChanges })} onClick={onGit} style={{ position: 'relative' }}>
             <BranchIcon size={20} />
