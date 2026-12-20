@@ -64,7 +64,8 @@ export async function install(
       unlinkSync(path)
     }
   }
-  if (await askLauncher(root)) {
+  // 답하지 않는 것도 켜져 있는 것이다. 꺼져 있으면 undefined다.
+  if (await askLauncher(root).catch(() => true)) {
     log('켜져 있는 데몬을 새 버전으로 바꾼다. 열린 터미널은 계속 돈다')
     await untilReady(root, { runtime, app })
     await register()
@@ -122,7 +123,8 @@ async function untilReady(root: string, want: { runtime: string; app: string }):
     const now = readCurrent(root)
     if (now && (now.app !== want.app || now.runtime !== want.runtime))
       throw new Error(`새 버전이 켜지지 않아 앞 버전으로 돌아갔다. ${join(root, 'daemon.log')}를 확인한다`)
-    const status = await askLauncher(root)
+    // 새 데몬을 띄우는 동안 launcher가 잠깐 답하지 못할 수 있다. READY_MS까지 다시 묻는다.
+    const status = await askLauncher(root).catch(() => undefined)
     if (status?.ready && status.app === want.app && status.runtime === want.runtime) return
     await sleep(200)
   }

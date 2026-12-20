@@ -5,7 +5,7 @@ import { expect, test } from 'vitest'
 import { readCurrent, writeCurrent } from '../src/install/current.js'
 import { install, uninstall } from '../src/install/install.js'
 import { runLauncher } from '../src/install/launcher.js'
-import { askLauncher } from '../src/install/launcher-status.js'
+import { askLauncher, holdLauncher, type LauncherStatus } from '../src/install/launcher-status.js'
 import { taskXml } from '../src/install/task-xml.js'
 import { cleanup, conptyDllPath, hostBinary, isAlive, testDir, waitFor, win } from './helpers.js'
 import { connectTo, daemonFile } from './installed.js'
@@ -235,6 +235,24 @@ test('다시 설치한 버전이 켜지지 않으면 앞 버전으로 돌아가�
   // 다음 로그인 때도 되돌아간 쪽의 launcher를 켠다.
   expect(w.tasks.get('krill-daemon')).toBe(task)
 })
+
+test('바꾸는 동안 launcher가 한동안 답하지 않아도 기다렸다가 작업까지 등록한다', async ({ onTestFinished }) => {
+  const w = world(onTestFinished)
+  mkdirSync(w.root, { recursive: true })
+  let changedAt: number | undefined
+  const launcher = await holdLauncher(w.root, () => {
+    const current = readCurrent(w.root)
+    if (!current) return { runtime: '', app: '', ready: false }
+    changedAt ??= Date.now()
+    // 5초는 묻는 쪽이 한 번에 기다리는 2초를 두 번 넘긴다. 그동안은 빈 답만 준다.
+    return Date.now() - changedAt < 5000 ? (undefined as unknown as LauncherStatus) : { ...current, ready: true }
+  })
+  onTestFinished(() => launcher!.release())
+  await w.install(w.pack('p'))
+  expect(element(w.tasks.get('krill-daemon')!, 'Arguments')).toContain(readCurrent(w.root)!.runtime)
+  // 답하지 않는 launcher도 켜져 있는 것이라 또 켜지 않는다.
+  expect(w.calls).not.toContain('/Run')
+}, 20_000)
 
 test('이름이 같은 다른 예약 작업은 덮어쓰지 않는다', async ({ onTestFinished }) => {
   const w = world(onTestFinished)
