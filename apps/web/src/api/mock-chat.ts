@@ -32,6 +32,9 @@ const chart = (n: number) => `<style>.b{height:22px;margin:8px 0;border-radius:4
 
 /** 시험용 그림. 파일 이름으로 고른다. */
 export async function mockVisual(file: string): Promise<AgentVisual> {
+  // 화면 시험이 넣어 둔 그림(e2e/visual-attack.spec.ts).
+  const given = (window as { krillMockVisual?: AgentVisual }).krillMockVisual
+  if (given) return given
   const n = /^chart-(\d+)\.html$/.exec(file)?.[1]
   if (n !== undefined) return { ok: true, html: chart(Number(n)), isolated: false, links: [] }
   return { ok: false, reason: 'missing' }
@@ -54,6 +57,11 @@ const visuals = (count: number): AgentItem[] => [
 export function mockChat(kind: string | null): MockChat | undefined {
   if (kind === 'markdown')
     return { items: [user, { id: 'a1', revision: 1, kind: 'assistant', text: markdown }], working: false }
+  if (kind === 'attack')
+    return {
+      items: [{ id: 'a1', revision: 1, kind: 'assistant', text: '', parts: [{ kind: 'visual', file: 'attack.html' }] }],
+      working: false,
+    }
   if (kind === 'visuals') return { items: visuals(20), working: false }
   return undefined
 }
