@@ -154,3 +154,22 @@ body {
 [data-layout='mobile'] .lbl {
   text-transform: none;
 }
+
+/* 분할 선 손잡이. 손가락으로도 잡히게 터치 화면에서 넓힌다. */
+.split-grip {
+  position: absolute;
+  inset: 0 -3px;
+  z-index: 2;
+  touch-action: none;
+}
+@media (pointer: coarse) {
+  .split-grip {
+    inset: 0 -12px;
+  }
+}
+/* 손가락으로는 올려 둘 수 없으므로 숨긴 버튼을 늘 보인다. */
+@media (hover: none) {
+  .hover-plus {
+    opacity: 1;
+  }
+}
