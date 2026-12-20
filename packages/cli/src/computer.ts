@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -27,7 +27,8 @@ const ANSWER_MS = 100_000
 const WAIT_DEFAULT_S = 30
 const WAIT_MAX_S = 100
 const SHOT_TTL_MS = 60 * 60_000
-const SHOT = /^krill-shot-.*\.jpg$/
+/** 임시 폴더에는 다른 파일이 많을 수 있어 따로 둔다. */
+const shotDir = () => join(tmpdir(), 'krill-shots')
 
 const flag = { type: 'boolean' } as const
 const target = { app: text, host: text, json } as const
@@ -119,13 +120,13 @@ async function slices<T>(io: Io, totalMs: number, ask: (ms: number) => Promise<T
 /** 명령이 남긴 옛 캡처를 지운다. */
 function clean(io: Io): void {
   try {
-    for (const f of readdirSync(tmpdir())) {
-      if (!SHOT.test(f)) continue
-      const path = join(tmpdir(), f)
+    for (const f of readdirSync(shotDir())) {
+      if (!f.endsWith('.jpg')) continue
+      const path = join(shotDir(), f)
       if (statSync(path).mtimeMs < io.now() - SHOT_TTL_MS) unlinkSync(path)
     }
   } catch {
-    // 다른 실행이 먼저 지웠거나 읽을 수 없다. 다음에 다시 본다.
+    // 캡처한 적이 없거나 다른 실행이 먼저 지웠다.
   }
 }
 
@@ -133,7 +134,8 @@ function clean(io: Io): void {
 function saved(v: CliComputerView) {
   if (!v.shot) return { ...v, shot: null }
   const { jpeg, ...size } = v.shot
-  const path = join(tmpdir(), `krill-shot-${randomUUID()}.jpg`)
+  mkdirSync(shotDir(), { recursive: true, mode: 0o700 })
+  const path = join(shotDir(), `${randomUUID()}.jpg`)
   writeFileSync(path, Buffer.from(jpeg, 'base64'), { mode: 0o600, flag: 'wx' })
   return { ...v, shot: { path, ...size } }
 }

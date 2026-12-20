@@ -73,6 +73,12 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   const picks: ((e: PickedElement | null) => void)[] = []
   const elements: BrowserSend[] = []
   const browserFail: { error?: Error } = {}
+  const computerCalls: string[] = []
+  const computerFail: { error?: Error } = {}
+  const computer = async (call: string) => {
+    computerCalls.push(call)
+    if (computerFail.error) throw computerFail.error
+  }
   const browser = async (call: string) => {
     browserCalls.push(call)
     if (browserFail.error) throw browserFail.error
@@ -133,6 +139,14 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       }),
       setEverywhere: async () => undefined,
       revoke: async () => undefined,
+    },
+    computer: {
+      answer: (id, allow) => computer(`answer ${id} ${allow}`),
+      permit: (id) => computer(`permit ${id}`),
+      stop: (s) => computer(`stop ${s.hostId}/${s.sessionId}`),
+      status: async () => ({ on: false }),
+      enable: async () => ({ on: true }),
+      disable: async () => ({}),
     },
     send: (m) => {
       sent.push(m)
@@ -429,6 +443,8 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     elements,
     screens,
     browserFail,
+    computerCalls,
+    computerFail,
     get settings() {
       return ext.settings
     },

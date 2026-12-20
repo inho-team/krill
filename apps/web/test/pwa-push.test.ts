@@ -187,3 +187,16 @@ test('공간 알림을 누르면 열린 창에 알리고, 없으면 그 공간 �
   expect(sw.posted).toEqual([{ type: 'open-space', space: 'sp_a/1' }])
   expect(sw.focused).toHaveLength(1)
 })
+
+test('앱 조작 알림을 누르면 그 채팅을 연다', async () => {
+  const sw = runSw()
+  const chat = { hostId: 'h 1', sessionId: 's/1' }
+  await sw.fire('push', { data: { json: () => ({ title: 'x', tag: 't', chat }) } })
+  expect(sw.shown[0]).toMatchObject({ opts: { data: { chat } } })
+  const click = { notification: { close() {}, data: { chat } } }
+  await sw.fire('notificationclick', click)
+  expect(sw.opened).toEqual(['/?chatHost=h%201&chat=s%2F1'])
+  sw.setWindows(['https://mac.ts.net:47843/'])
+  await sw.fire('notificationclick', click)
+  expect(sw.posted).toEqual([{ type: 'open-chat', chat }])
+})

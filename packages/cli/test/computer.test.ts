@@ -1,14 +1,25 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { run } from '../src/run.js'
 import { acted, netError, rig, view } from './helpers.js'
 
+let temp: string
 let shots: string
 beforeEach(() => {
-  shots = mkdtempSync(join(tmpdir(), 'krill-shots-'))
-  vi.stubEnv('TMPDIR', shots)
+  temp = mkdtempSync(join(tmpdir(), 'krill-shot-test-'))
+  shots = join(temp, 'krill-shots')
+  vi.stubEnv('TMPDIR', temp)
   return () => vi.unstubAllEnvs()
 })
 
@@ -222,6 +233,7 @@ test('캡처는 나만 읽는 파일로 두고 배율을 알린다. --json에도
 })
 
 test('한 시간 지난 캡처만 다음 실행 때 지운다', async () => {
+  mkdirSync(shots)
   const make = (name: string, minutes: number) => {
     const f = join(shots, name)
     writeFileSync(f, 'x')
@@ -229,7 +241,7 @@ test('한 시간 지난 캡처만 다음 실행 때 지운다', async () => {
     utimesSync(f, t, t)
     return f
   }
-  const [old, fresh, other] = [make('krill-shot-a.jpg', 61), make('krill-shot-b.jpg', 10), make('mine.jpg', 999)]
+  const [old, fresh, other] = [make('a.jpg', 61), make('b.jpg', 10), make('../mine.jpg', 999)]
   await go('apps')
   expect([old, fresh, other].map((f) => existsSync(f))).toEqual([false, true, true])
 })

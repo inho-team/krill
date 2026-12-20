@@ -623,6 +623,17 @@ export function createMockClient(device = false, chat?: MockChat): KrillClient {
       setEverywhere: async () => undefined,
       revoke: async () => undefined,
     },
+    computer: {
+      answer: async () => undefined,
+      permit: async () => undefined,
+      stop: async () => undefined,
+      status: async (id) =>
+        id === 'mac'
+          ? { on: true }
+          : { on: false, pair: 'orca pair --address 100.64.0.2 --grant-desktop-control --json' },
+      enable: async () => ({ on: true }),
+      disable: async () => ({}),
+    },
     send: (m: ClientMessage) => {
       if (m.type === 'agent.attach')
         emit({

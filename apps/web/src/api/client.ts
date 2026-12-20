@@ -28,6 +28,8 @@ import type {
   DeviceOpenResponse,
   DeviceStatus,
   DeviceSummary,
+  HostComputer,
+  HostComputerOff,
   HostSummary,
   HostUsage,
   KrillSettings,
@@ -89,6 +91,18 @@ export interface KrillClient {
     /** 자기 기기 밖에서도 에이전트를 시작하고 터미널을 쓰게 한다. */
     setEverywhere(hostId: string, on: boolean): Promise<void>
     revoke(hostId: string): Promise<void>
+  }
+  /** 앱 조작: 카드에 답하고 멈춘다. 바뀐 목록은 computer.changed로 온다. status부터는 로컬 화면만 쓴다. */
+  computer: {
+    answer(askId: string, allow: boolean): Promise<void>
+    /** 거절을 허용으로 바꾼다. */
+    permit(useId: string): Promise<void>
+    /** 그 채팅의 허용과 부탁을 모두 끝낸다. */
+    stop(chat: { hostId: string; sessionId: string }): Promise<void>
+    status(hostId: string): Promise<HostComputer>
+    /** 코드가 없으면 이 컴퓨터다. */
+    enable(hostId: string, code?: string): Promise<HostComputer>
+    disable(hostId: string): Promise<HostComputerOff>
   }
   send(message: ClientMessage): void
   onMessage(listener: (message: ServerMessage) => void): () => void
@@ -356,6 +370,20 @@ export function createHttpClient(
       revoke: async (id) => {
         await call(`${host(id)}/cli`, { method: 'DELETE' })
       },
+    },
+    computer: {
+      answer: (id, allow) =>
+        call(`/api/v1/computer/asks/${encodeURIComponent(id)}/answer`, {
+          method: 'POST',
+          body: JSON.stringify({ allow }),
+        }),
+      permit: (id) => call(`/api/v1/computer/uses/${encodeURIComponent(id)}/permit`, { method: 'POST' }),
+      stop: ({ hostId, sessionId }) =>
+        call('/api/v1/computer/stop', { method: 'POST', body: JSON.stringify({ hostId, sessionId }) }),
+      status: (id) => call(`${host(id)}/computer`),
+      enable: (id, code) =>
+        call(`${host(id)}/computer`, { method: 'POST', body: JSON.stringify(code === undefined ? {} : { code }) }),
+      disable: (id) => call(`${host(id)}/computer`, { method: 'DELETE' }),
     },
     send: (m) => {
       const text = JSON.stringify(m)
