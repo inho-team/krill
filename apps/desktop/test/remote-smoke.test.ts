@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { startKrillServer, type KrillServer } from '@krill/server'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { fakeOrca } from '../../../packages/server/test/fake-orca.js'
+import { expectNoTitleBar } from './title-bar.js'
 
 // 원격 모드(Windows 앱)를 맥에서 KRILL_REMOTE=1로 띄워, 시험 안에서 켠 krill 서버(가짜 orca)에 붙인다.
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
@@ -64,17 +65,21 @@ test('원격 모드: 주소를 받고 컴퓨터를 등록해 맥북 krill 화면
   app = await launch()
   const win = await app.firstWindow()
   await win.getByRole('heading', { name: 'Connect to krill on your Mac' }).waitFor({ timeout: 20_000 })
+  // 헤더가 없는 화면도 맨 위를 끌어 창을 옮긴다.
+  await expectNoTitleBar(win, ['#url', '#go'])
   await win.getByLabel('krill address').fill('http://example.com')
   await win.getByRole('button', { name: 'Connect' }).click()
   await expect.poll(() => win.getByRole('alert').textContent()).toBe('Only https addresses work.')
   await win.getByLabel('krill address').fill(ext)
   await win.getByRole('button', { name: 'Connect' }).click()
   await win.getByRole('heading', { name: 'Add this computer' }).waitFor({ timeout: 20_000 })
+  await expectNoTitleBar(win, ['input', 'button'])
   await win.getByLabel('Code').fill(code)
   await win.getByLabel('Name of this computer').fill('Office PC')
   await win.getByRole('button', { name: 'Add this computer' }).click()
   await win.waitForSelector('header', { timeout: 20_000 })
   expect(new URL(win.url()).origin).toBe(ext)
+  await expectNoTitleBar(win, ['header img', 'header button:last-child'])
   const k = await win.evaluate(() => {
     const w = (window as unknown as { krill?: Record<string, unknown> }).krill
     return { remote: w?.remote, token: w?.sessionToken, caffeinate: 'caffeinate' in (w ?? {}) }

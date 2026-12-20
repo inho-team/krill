@@ -176,13 +176,13 @@ export function WorkflowEditor(p: Props) {
       }}
     >
       <header
+        className="titlebar"
         style={{
           height: 52,
           flex: 'none',
           display: 'flex',
           alignItems: 'center',
           gap: 10,
-          padding: '0 12px',
           borderBottom: '1px solid var(--line)',
           background: 'var(--panel)',
         }}
