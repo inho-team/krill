@@ -6,6 +6,7 @@ import { useI18n } from '../i18n/index.js'
 const REASONS = {
   cli_tailscale_missing: 'cliDevice.tailscaleMissing',
   cli_tailscale_error: 'cliDevice.tailscaleError',
+  cli_port_busy: 'cliDevice.portBusy',
   cli_no_bundle: 'cliDevice.noBundle',
 } as const
 /** 설치 명령을 보이는 동안 등록됐는지 물어보는 간격. */

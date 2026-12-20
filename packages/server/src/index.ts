@@ -253,7 +253,8 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const browser = new BrowserService({
     store,
     ...(opts.browser ? { host: opts.browser } : {}),
-    krillPorts: () => [port, opts.externalPort ?? 47801, opts.cloudflarePort ?? 47802].filter((p) => p > 0),
+    krillPorts: () =>
+      [port, opts.externalPort ?? 47801, opts.cloudflarePort ?? 47802, opts.cliPort ?? 47803].filter((p) => p > 0),
   })
   browser.on('pages', (snap: BrowserSnapshot) => alerter.onSpaces(snap.spaces))
   const assigneeOf = (ticket: string | undefined) => {

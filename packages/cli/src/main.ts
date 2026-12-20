@@ -4,6 +4,12 @@ import { homedir } from 'node:os'
 import { text } from 'node:stream/consumers'
 import { run } from './run.js'
 
+// `| head`처럼 받는 쪽이 먼저 닫혀도 하던 일은 마친다. 보내던 요청을 끊지 않는다.
+for (const s of [process.stdout, process.stderr])
+  s.on('error', (e: NodeJS.ErrnoException) => {
+    if (e.code !== 'EPIPE') throw e
+  })
+
 process.exitCode = await run(process.argv.slice(2), {
   out: (s) => void process.stdout.write(s),
   err: (s) => void process.stderr.write(s),

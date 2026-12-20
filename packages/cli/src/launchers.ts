@@ -58,6 +58,7 @@ export KRILL_CONNECTION="$dir/connection.json" ELECTRON_RUN_AS_NODE=1 MSYS2_ARG_
 `
 
 // cmd는 코드 페이지에 따라 한글을 깨뜨려 이 파일에는 ASCII만 쓴다.
+// 배치 파일은 한 줄씩 다시 읽으므로, update가 이 파일을 바꿔도 이어 읽지 않게 실행과 끝내기를 한 줄에 둔다.
 const cmd = (runtime: string) => `@echo off
 rem ${MARK}
 setlocal DisableDelayedExpansion
@@ -71,8 +72,7 @@ set /p krill_version=<"%krill_dir%\\current"
 ${FOREIGN.map((n) => `set "${n}="`).join('\n')}
 set "ELECTRON_RUN_AS_NODE=1"
 set "KRILL_CONNECTION=%krill_dir%\\connection.json"
-"%krill_runtime%" "%krill_dir%\\versions\\%krill_version%\\krill.mjs" %*
-exit /b %ERRORLEVEL%
+"%krill_runtime%" "%krill_dir%\\versions\\%krill_version%\\krill.mjs" %* & exit /b
 `
 
 /**

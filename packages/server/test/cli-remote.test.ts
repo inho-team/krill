@@ -1,3 +1,4 @@
+import { createServer, type AddressInfo } from 'node:net'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -38,6 +39,7 @@ async function start(
     orca?: Partial<OrcaDeps>
     cliBundle?: string | null
     cliRetryMs?: number
+    cliPort?: number
   } = {},
 ) {
   const dataDir = o.dataDir ?? mkdtempSync(join(tmpdir(), 'krill-cli-remote-'))
@@ -48,7 +50,7 @@ async function start(
     sessionToken: TOKEN,
     port: 0,
     externalPort: 0,
-    cliPort: 0,
+    cliPort: o.cliPort ?? 0,
     ...(o.cliRetryMs === undefined ? {} : { cliRetryMs: o.cliRetryMs }),
     ...(o.cliBundle === null ? {} : { cliBundle: o.cliBundle ?? bundle() }),
     orca: { ...fakeDeps([{ name: 'mac', local: true }, { name: 'mini' }]), ...o.orca },
@@ -256,6 +258,42 @@ test('열 수 없으면 코드를 만들지 않고 이유를 준다', async () =
   expect(mac).toEqual(expect.any(String))
   expect((await t.ui('POST', `/api/v1/hosts/${mac}/cli`)).status).toBe(400)
   expect((await t.ui('POST', '/api/v1/hosts/none/cli')).status).toBe(404)
+  expect(t.serves()).toEqual([])
+})
+
+test('접속이 열린 뒤 Tailscale이 꺼지면 코드를 만들지 않고, 이름이 바뀌면 새 주소로 다시 연다', async () => {
+  let name: string | undefined = 'mac.tail1.ts.net.'
+  let state = 'Running'
+  const serves: string[] = []
+  const t = await start({
+    tailscale: async (a) => {
+      if (a[0] !== 'status') serves.push(a.join(' '))
+      else if (name === undefined) throw new Error('꺼짐')
+      return a[0] === 'status' ? JSON.stringify({ BackendState: state, Self: { DNSName: name } }) : ''
+    },
+  })
+  const mini = await t.add('mini', '1')
+  expect((await t.install(mini)).mac).toContain(URL47844)
+  // 꺼져 있어도 tailscale은 기기 이름을 알려 준다.
+  state = 'Stopped'
+  expect((await t.ui('POST', `/api/v1/hosts/${mini}/cli`)).json).toMatchObject({ code: 'cli_tailscale_error' })
+  state = 'Running'
+  name = undefined
+  expect((await t.ui('POST', `/api/v1/hosts/${mini}/cli`)).json).toMatchObject({ code: 'cli_tailscale_error' })
+  name = 'new.tail1.ts.net.'
+  expect((await t.install(mini)).mac).toContain('https://new.tail1.ts.net:47844/install.sh')
+  expect(serves).toHaveLength(2)
+  const port = serves[1]!.split(':').at(-1)
+  expect((await t.ask(`http://127.0.0.1:${port}`, undefined, 'GET', '/install.sh')).text).toContain('new.tail1.ts.net')
+})
+
+test('포트를 다른 프로그램이 쓰면 이유를 알린다', async () => {
+  const other = createServer()
+  await new Promise<void>((r) => other.listen(0, '127.0.0.1', r))
+  cleanup.push(() => new Promise<void>((r) => other.close(() => r())))
+  const t = await start({ cliPort: (other.address() as AddressInfo).port })
+  const { json } = await t.ui('POST', `/api/v1/hosts/${await t.add('mini', '1')}/cli`)
+  expect(json.code).toBe('cli_port_busy')
   expect(t.serves()).toEqual([])
 })
 

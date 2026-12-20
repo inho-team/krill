@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -45,4 +45,14 @@ test('링크와 공백 경로로도 앱의 Node로 실행된다', () => {
 
 test('종료 코드를 그대로 돌려준다', () => {
   expect(spawnSync(fakeApp(2), ['x']).status).toBe(2)
+})
+
+test('받는 쪽이 먼저 닫혀도 오류를 쏟지 않고 할 일을 마친다', async () => {
+  root = mkdtempSync(join(tmpdir(), 'krill-pipe-'))
+  const p = spawn(process.execPath, [fileURLToPath(new URL('../out/cli/krill.mjs', import.meta.url)), '--help'])
+  p.stdout.destroy()
+  let err = ''
+  p.stderr.on('data', (d) => (err += d))
+  expect(await new Promise((r) => p.once('close', r))).toBe(0)
+  expect(err).toBe('')
 })
