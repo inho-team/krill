@@ -236,6 +236,37 @@ test('mobile settings: usage cards, theme, alerts, language and back', async () 
   expect(onBack).toHaveBeenCalled()
 })
 
+test('mobile settings: 화면 보기는 상태만 보이고 단추가 없다', async () => {
+  const { SettingsScreen } = await import('../src/mobile/SettingsScreen.js')
+  const { SettingsProvider } = await import('../src/settings/SettingsProvider.js')
+  const hosts = [
+    connectedHost({ id: 'h1', name: 'MacBook' }),
+    connectedHost({
+      id: 'h2',
+      name: 'Mac mini',
+      isLocal: false,
+      daemon: {
+        state: 'connected',
+        terminals: false,
+        screen: { enabled: true, permission: { screen: true, input: false } },
+      },
+    }),
+  ]
+  const fake = fakeClient({ hosts })
+  render(
+    <I18nProvider lang="en">
+      <SettingsProvider client={fake.client} hosts={hosts} notify={() => undefined}>
+        <SettingsScreen hosts={hosts} lang="en" onLang={vi.fn()} onBack={vi.fn()} />
+      </SettingsProvider>
+    </I18nProvider>,
+  )
+  await flush()
+  const region = screen.getByRole('region', { name: 'Mac mini · Screen viewing' })
+  expect(region.textContent).toContain('Screen viewing · on')
+  expect(region.textContent).toContain('Accessibility')
+  expect(region.querySelectorAll('button')).toHaveLength(0)
+})
+
 test('mobile settings: phone notifications turn on, send a test and turn off', async () => {
   const { SettingsScreen } = await import('../src/mobile/SettingsScreen.js')
   const { SettingsProvider } = await import('../src/settings/SettingsProvider.js')

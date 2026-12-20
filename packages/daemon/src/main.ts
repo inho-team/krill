@@ -246,15 +246,15 @@ async function manage(
     conhost: join(system32, 'conhost.exe'),
   })
   console.log(`설치했고 켜져 있다. 로그인할 때마다 저절로 켜진다.
-처음이면 아래 명령으로 등록 코드를 만들어 krill의 설정 > 기기에 붙여 넣는다.
+처음이면 아래 명령으로 등록 코드를 만들어 krill의 설정 > 데몬 · 원격에 붙여 넣는다.
   .\\node.exe daemon.mjs pair`)
 }
 
 /** 맥의 데몬은 터미널을 맡지 않고 화면만 맡는다. 켜고 끄기는 krill 설정에서 한다. */
 export const MAC_INSTALLED = `설치했고 켜져 있다. 로그인할 때마다 저절로 켜진다.
-처음이면 아래 명령으로 등록 코드를 만들어 krill의 설정 > 기기에 붙여 넣는다.
+처음이면 아래 명령으로 등록 코드를 만들어 krill의 설정 > 데몬 · 원격에 붙여 넣는다.
   ./runtime/node daemon.mjs pair
-화면 보기는 꺼져 있다. krill의 설정 > 기기에서 켜고, 이 맥에 권한 창이 뜨면 허용한다.`
+화면 보기는 꺼져 있다. krill의 설정 > 데몬 · 원격에서 켜고, 이 맥에 권한 창이 뜨면 허용한다.`
 
 /** 맥에서는 화면만 맡아 끝낼 터미널이 없다. */
 async function manageMac(command: 'install' | 'uninstall', here: string, flags: { data?: boolean }): Promise<void> {

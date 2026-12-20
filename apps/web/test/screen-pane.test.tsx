@@ -253,8 +253,8 @@ test('디코더가 그림 없이 세 번 망가지면 멈추고 다시 열기를
 })
 
 test.each([
-  [SCREEN_CLOSE.disabled, '이 컴퓨터의 화면이 꺼져 있어요. 맥북 krill의 설정 > 기기에서 켜세요.'],
-  [SCREEN_CLOSE.unavailable, '이 컴퓨터의 화면을 볼 수 없어요. 설정 > 기기에서 krill 데몬 연결을 확인하세요.'],
+  [SCREEN_CLOSE.disabled, '이 컴퓨터의 화면이 꺼져 있어요. 맥북 krill의 설정 > 데몬 · 원격에서 켜세요.'],
+  [SCREEN_CLOSE.unavailable, '이 컴퓨터의 화면을 볼 수 없어요. 설정 > 데몬 · 원격에서 krill 데몬 연결을 확인하세요.'],
   [4401, '연결이 끊겼어요'],
 ])('닫기 코드 %i은 다시 시도하지 않고 이유를 보인다', async (code, text) => {
   const { conns, conn } = await setup()

@@ -80,7 +80,7 @@ const hosts: HostSummary[] = [
     daemon: {
       state: 'connected',
       terminals: false,
-      screen: { enabled: true, permission: { screen: true, input: true } },
+      screen: { enabled: true, permission: { screen: true, input: false } },
     },
   },
   {
@@ -623,7 +623,19 @@ export function createMockClient(device = false): KrillClient {
     addHost: async (name) => ({ id: `x${++n}`, name, isLocal: false, state: 'connecting' }),
     addLocalHost: async (name) => ({ id: 'mac', name, isLocal: true, state: 'connected' }),
     removeHost: async () => undefined,
-    daemon: { link: async () => undefined, unlink: async () => undefined, update: async () => undefined },
+    daemon: {
+      link: async () => undefined,
+      unlink: async () => undefined,
+      update: async () => undefined,
+      // 데몬이 알려 줄 때처럼 잠깐 뒤 기기 요약을 바꿔 보낸다.
+      setScreen: async (hostId, enabled) => {
+        const i = hosts.findIndex((h) => h.id === hostId)
+        const host = hosts[i]
+        if (!host?.daemon?.screen) return
+        hosts[i] = { ...host, daemon: { ...host.daemon, screen: { ...host.daemon.screen, enabled } } }
+        emit({ v: 1, type: 'hosts.changed', hosts: [...hosts] })
+      },
+    },
     cliDevices: {
       list: async () => [],
       install: async () => ({

@@ -89,6 +89,8 @@ export interface KrillClient {
     unlink(hostId: string): Promise<void>
     /** 이 앱에 든 버전으로 바꾸고, 다시 붙을 때까지 기다린다. */
     update(hostId: string): Promise<void>
+    /** 그 기기 데몬의 화면 보기를 켜고 끈다. 바뀐 상태는 기기 요약으로 온다. */
+    setScreen(hostId: string, enabled: boolean): Promise<void>
   }
   /** krill 명령을 쓰는 다른 기기(로컬 화면만 쓴다). */
   cliDevices: {
@@ -382,6 +384,12 @@ export function createHttpClient(
       },
       update: async (id) => {
         await call(`/api/v1/hosts/${encodeURIComponent(id)}/daemon/update`, { method: 'POST' })
+      },
+      setScreen: async (id, enabled) => {
+        await call(`/api/v1/hosts/${encodeURIComponent(id)}/daemon/screen`, {
+          method: 'PUT',
+          body: JSON.stringify({ enabled }),
+        })
       },
     },
     cliDevices: {

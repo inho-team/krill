@@ -122,7 +122,7 @@ test('화면을 지원하지 않는 기기에서는 screen on이 설정을 바�
 
 test('맥 설치 안내는 등록 코드를 만들고 krill 설정에서 켜라고 한다', () => {
   expect(MAC_INSTALLED).toContain('daemon.mjs pair')
-  expect(MAC_INSTALLED).toContain('설정 > 기기')
+  expect(MAC_INSTALLED).toContain('설정 > 데몬 · 원격')
   expect(MAC_INSTALLED).not.toContain('등록하지 않는다')
   expect(MAC_INSTALLED).not.toContain('screen on')
 })
