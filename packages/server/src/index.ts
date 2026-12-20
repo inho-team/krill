@@ -28,9 +28,10 @@ import { CliMessages } from './cli-messages.js'
 import { CliTasks } from './cli-tasks.js'
 import { CliRemote, mountCliDeviceRoutes } from './cli-remote.js'
 import { CliTerminals } from './cli-terminals.js'
+import type { Hono } from 'hono'
 import { HostsService } from './hosts-service.js'
 import { ExternalAccess, mountRemoteRoutes } from './external.js'
-import { createApi, sameToken, sessionTokenApiAuth } from './http.js'
+import { createApi, mountHostAdminRoutes, sameToken, sessionTokenApiAuth } from './http.js'
 import { realOrcaDeps, type OrcaDeps } from './orca-deps.js'
 import { PhoneFit, type FitEvent } from './phone-fit.js'
 import { openStore } from './store.js'
@@ -46,11 +47,14 @@ import {
   composeFirstMessage,
   parseTicketKey,
   type AgentSummary,
+  type WhoAmI,
   type WorkflowsSnapshot,
 } from '@krill/protocol'
 import { TerminalRelay } from './terminal-relay.js'
 import { Terminals } from './terminals.js'
 import { RemoteAccess } from './remote.js'
+import { AdminLock } from './admin-lock.js'
+import { mountAdminLockRoutes } from './admin-lock-routes.js'
 import { CLI_HTTPS_PORT, createTailscale, systemTailscaleExec, type TailscaleExec } from './tailscale.js'
 export type { TailscaleExec }
 import { createWsHandler, sessionTokenAuth } from './ws.js'
@@ -333,7 +337,6 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const app = createApi(hosts, {
     devices,
     auth: sessionTokenApiAuth(opts.sessionToken),
-    log,
     store,
     teams,
     tickets,
@@ -341,6 +344,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     runner,
   })
   const remote = new RemoteAccess(store)
+  const lock = new AdminLock(store, remote)
   remote.on('revoked', (id: string) => push.dropDevice(id))
   const wsDeps = {
     hosts,
@@ -365,6 +369,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const external = new ExternalAccess({
     store,
     remote,
+    lock,
     hosts,
     teams,
     tickets,
@@ -380,9 +385,10 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     ...(opts.webRoot ? { webRoot: opts.webRoot } : {}),
     log,
   })
-  mountRemoteRoutes(app, external, remote)
-  mountDaemonRoutes(app, hosts, daemons)
+  app.get('/api/v1/whoami', (c) => c.json({ kind: 'local' } satisfies WhoAmI))
+  mountAdminLockRoutes(app, lock)
   mountComputerRoutes(app, computer)
+  // 앱 조작을 켜고 끄는 설정은 맥 창에서만 받는다.
   mountComputerSettingRoutes(app, computerLinks)
   mountBrowserRoutes(app, browser, browserAgents, {
     picker: new BrowserPicker(browser, browserAgents),
@@ -425,7 +431,6 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     retryMs: opts.cliRetryMs ?? 30_000,
     log,
   })
-  mountCliDeviceRoutes(app, hosts, cliDevices, cliRemote)
   const cloudflare = new CloudflareAccess({
     store,
     ext: external,
@@ -436,7 +441,16 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     ...(opts.accessFetch ? { fetch: opts.accessFetch } : {}),
     log,
   })
-  mountCloudflareRoutes(app, cloudflare)
+  // 관리 API는 맥 창과 폰이 같은 것을 쓴다. 폰에서는 추가 잠금 뒤에 놓인다.
+  const mountAdmin = (a: Hono) => {
+    mountHostAdminRoutes(a, hosts, log)
+    mountRemoteRoutes(a, external, remote)
+    mountDaemonRoutes(a, hosts, daemons)
+    mountCliDeviceRoutes(a, hosts, cliDevices, cliRemote)
+    mountCloudflareRoutes(a, cloudflare)
+  }
+  mountAdmin(app)
+  external.setAdmin(mountAdmin, cloudflare)
   if (opts.webRoot) {
     app.use('/*', serveStatic({ root: opts.webRoot }))
     app.get('*', serveStatic({ root: opts.webRoot, path: 'index.html' }))

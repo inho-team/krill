@@ -4,6 +4,7 @@ import { worktreeTitle } from '../App.js'
 import { screenHosts, useKrill, type KrillStore, type Tab, type WorktreeRef } from '../api/store.js'
 import { Notices } from '../chrome/Notices.js'
 import { useI18n, type Lang } from '../i18n/index.js'
+import { AdminScreen, type AdminKind } from './AdminScreen.js'
 import { DeviceSheet } from './DeviceSheet.js'
 import { NewTabSheet } from './NewTabSheet.js'
 import { useGit } from '../git/useGit.js'
@@ -48,7 +49,7 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
   const git = useGit(store.client, screen === 'spaces' ? selected : undefined, { onError: store.notify })
   const [sheetFor, setSheetFor] = useState<WorktreeRef | undefined>()
   const [deviceFor, setDeviceFor] = useState<WorktreeRef | undefined>()
-  const [settings, setSettings] = useState(false)
+  const [settings, setSettings] = useState<'main' | AdminKind | undefined>()
   // 폰 알림은 기기(폰 쿠키)로 열었을 때만. 맥 창에는 푸시 경로가 없다.
   const push = useMemo(
     () => (who?.kind === 'device' ? { env: browserPushEnv(), api: store.client.push } : undefined),
@@ -59,7 +60,7 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
 
   useEffect(() => store.start(), [store])
   useOpenSpace(store, () => {
-    setSettings(false)
+    setSettings(undefined)
     setSheetFor(undefined)
     setDeviceFor(undefined)
     setScreen('session')
@@ -135,14 +136,14 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
           <TicketsScreen
             store={store}
             onOpen={() => setScreen('session')}
-            onSettings={() => setSettings(true)}
+            onSettings={() => setSettings('main')}
             onTab={goTab}
           />
         ) : screen === 'teams' || (screen === 'session' && home === 'teams') ? (
           <TeamsScreen
             store={store}
             onOpen={() => setScreen('session')}
-            onSettings={() => setSettings(true)}
+            onSettings={() => setSettings('main')}
             onTab={goTab}
           />
         ) : (
@@ -150,7 +151,7 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
             store={store}
             onOpen={() => setScreen('session')}
             onNewTab={setSheetFor}
-            onSettings={() => setSettings(true)}
+            onSettings={() => setSettings('main')}
             gitChanges={git.status?.changes.length ?? 0}
             onGit={() => setScreen('changes')}
             onFiles={() => setScreen('files')}
@@ -192,15 +193,25 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
             onOpened={() => setScreen('session')}
           />
         )}
-        {settings && (
+        {settings === 'main' && (
           <SettingsScreen
             hosts={hosts}
             lang={lang}
             onLang={onLang}
-            onBack={() => setSettings(false)}
+            onBack={() => setSettings(undefined)}
             {...(who?.kind === 'device' ? { note: t('mobile.phoneSizeNote') } : {})}
             {...(push ? { push } : {})}
             onError={store.notify}
+            onAdmin={setSettings}
+          />
+        )}
+        {(settings === 'hosts' || settings === 'remote') && (
+          <AdminScreen
+            store={store}
+            hosts={hosts}
+            kind={settings}
+            local={who?.kind !== 'device'}
+            onBack={() => setSettings('main')}
           />
         )}
         {/* 하단 탭(16+66)·단축키 줄을 가리지 않게 그 위에 띄운다. */}

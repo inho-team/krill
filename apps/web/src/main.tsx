@@ -2,6 +2,7 @@ import { alertText, type WhoAmI } from '@krill/protocol'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App.js'
+import { UnlockSheet } from './admin/UnlockSheet.js'
 import { AgentPane } from './agent/AgentPane.js'
 import {
   claimDevice,
@@ -129,6 +130,9 @@ function Ready(props: { store: KrillStore; who: WhoAmI; lang: Lang; onLang(l: La
   return (
     <SettingsProvider client={props.store.client} hosts={hosts} notify={props.store.notify}>
       <Shell {...props} />
+      {props.who.kind === 'device' && (
+        <UnlockSheet unlock={props.store.client.unlock} deviceName={props.who.deviceName ?? 'krill'} />
+      )}
     </SettingsProvider>
   )
 }

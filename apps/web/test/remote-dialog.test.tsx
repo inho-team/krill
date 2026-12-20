@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
+import { sendAdmin } from '../src/admin/unlock.js'
+import { ApiFailure } from '../src/api/client.js'
 import { createKrillStore } from '../src/api/store.js'
 import { RemoteDialog } from '../src/chrome/RemoteDialog.js'
 import { I18nProvider } from '../src/i18n/index.js'
@@ -19,7 +21,7 @@ test('remote dialog shows qr and revokes device', async () => {
   }
   render(
     <I18nProvider lang="en">
-      <RemoteDialog remote={fake.client.remote} onClose={() => {}} />
+      <RemoteDialog client={fake.client} local onClose={() => {}} />
     </I18nProvider>,
   )
   await flush()
@@ -62,7 +64,7 @@ test('Cloudflare 칸: 값을 저장하고, 토큰은 다시 보이지 않으며,
   const fake = fakeClient()
   render(
     <I18nProvider lang="en">
-      <RemoteDialog remote={fake.client.remote} onClose={() => {}} />
+      <RemoteDialog client={fake.client} local onClose={() => {}} />
     </I18nProvider>,
   )
   await flush()
@@ -94,7 +96,7 @@ test('Cloudflare 켜기 실패는 서버 문구를 보인다', async () => {
   fake.remote.cloudflareFail = 'Put in the hostname, team name, AUD tag and tunnel token first.'
   render(
     <I18nProvider lang="en">
-      <RemoteDialog remote={fake.client.remote} onClose={() => {}} />
+      <RemoteDialog client={fake.client} local onClose={() => {}} />
     </I18nProvider>,
   )
   await flush()
@@ -107,7 +109,7 @@ test('저장하지 않은 입력도 켜기에 함께 보낸다', async () => {
   const fake = fakeClient()
   render(
     <I18nProvider lang="en">
-      <RemoteDialog remote={fake.client.remote} onClose={() => {}} />
+      <RemoteDialog client={fake.client} local onClose={() => {}} />
     </I18nProvider>,
   )
   await flush()
@@ -131,7 +133,7 @@ test('연결 중이면 상태를 다시 읽어 연결됨으로 바꾼다', async
   }
   render(
     <I18nProvider lang="en">
-      <RemoteDialog remote={fake.client.remote} onClose={() => {}} cloudflarePollMs={20} />
+      <RemoteDialog client={fake.client} local onClose={() => {}} cloudflarePollMs={20} />
     </I18nProvider>,
   )
   await flush()
@@ -155,11 +157,57 @@ test('Cloudflare 상태를 못 읽어도 Tailscale 칸과 기기 목록은 보�
   }
   render(
     <I18nProvider lang="en">
-      <RemoteDialog remote={fake.client.remote} onClose={() => {}} />
+      <RemoteDialog client={fake.client} local onClose={() => {}} />
     </I18nProvider>,
   )
   await flush()
   expect(screen.getByText('https://mac.ts.net:47843')).toBeTruthy()
   expect(screen.getByText('iPhone')).toBeTruthy()
   expect(screen.getByText('cloudflare down')).toBeTruthy()
+})
+
+test('접속 끊김 확인이나 잠금을 취소하면 오류를 남기지 않는다', async () => {
+  const fake = fakeClient()
+  const { gate } = fake.client.unlock
+  const refuse = (code: 'locked' | 'would_disconnect') => () =>
+    sendAdmin<never>(gate, async () => Promise.reject(new ApiFailure({ code, message: '끊긴다' })))
+  fake.client.remote.patch = refuse('would_disconnect')
+  fake.client.remote.patchCloudflare = refuse('locked')
+  render(
+    <I18nProvider lang="en">
+      <RemoteDialog client={fake.client} local onClose={() => {}} />
+    </I18nProvider>,
+  )
+  await flush()
+  for (const name of ['Keep phone size', 'Allow phones over Cloudflare']) {
+    fireEvent.click(screen.getByRole('checkbox', { name }))
+    await flush()
+    act(() => gate.answer(false))
+    await flush()
+    expect(screen.queryByText('끊긴다')).toBeNull()
+  }
+})
+
+test('Cloudflare가 연결되는 사이 잠기면, 풀고 상태를 다시 볼 수 있다', async () => {
+  const fake = fakeClient()
+  const starting = { enabled: true, tokenSet: true, state: 'starting', port: 47802 } as const
+  fake.remote.cloudflare = starting
+  let locked = true
+  fake.client.remote.cloudflare = async (o) => {
+    if (o?.quiet && locked) throw new ApiFailure({ code: 'locked', message: '' })
+    return fake.remote.cloudflare
+  }
+  render(
+    <I18nProvider lang="en">
+      <RemoteDialog client={fake.client} local onClose={() => {}} cloudflarePollMs={20} />
+    </I18nProvider>,
+  )
+  await flush()
+  await act(() => new Promise((r) => setTimeout(r, 80)))
+  fake.remote.cloudflare = { ...starting, state: 'ok' }
+  locked = false
+  fireEvent.click(screen.getByRole('button', { name: 'Unlock to check again' }))
+  await flush()
+  expect(screen.getByText('Tunnel connected')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Unlock to check again' })).toBeNull()
 })

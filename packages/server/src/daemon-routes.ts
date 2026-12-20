@@ -5,7 +5,7 @@ import { LinkRefused, ScreenFailed, UpdateFailed, type DaemonLinks } from './dae
 import type { HostsService } from './hosts-service.js'
 import { toApiError } from './http.js'
 
-/** 기기에 krill 데몬을 붙이고 뗀다. 기기 추가처럼 로컬 창에서만 한다. */
+/** 기기에 krill 데몬을 붙이고 뗀다. 기기 추가처럼 관리 기능이라 폰에서는 잠금을 풀어야 한다. */
 export function mountDaemonRoutes(app: Hono, hosts: HostsService, links: DaemonLinks): void {
   app.put('/api/v1/hosts/:id/daemon', async (c) => {
     const id = c.req.param('id')

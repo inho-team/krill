@@ -1,4 +1,5 @@
 import type {
+  AdminLockStatus,
   AgentVisual,
   CliDevice,
   CliInstall,
@@ -36,6 +37,9 @@ import type {
   MemberInput,
   MemberPatch,
   PairCode,
+  PasskeyAssertion,
+  PasskeyCreated,
+  PasskeyOptions,
   PushStatus,
   PushSubscribeInput,
   RemoteSettingsPatch,
@@ -50,8 +54,11 @@ import type {
   TeamPatch,
   TeamsSnapshot,
   TreeRepo,
+  Unlocked,
+  UnlockStatus,
   WhoAmI,
 } from '@krill/protocol'
+import { createUnlockGate, sendAdmin, type UnlockGate } from '../admin/unlock.js'
 
 /** 기기 WS가 화면에 주는 것: 상태(JSON), 프레임(바이너리, ArrayBuffer), 닫힘(닫기 코드). */
 export type DeviceHandlers = {
@@ -86,7 +93,7 @@ export interface KrillClient {
   addHost(name: string, pairingCode: string): Promise<HostSummary>
   addLocalHost(name: string): Promise<HostSummary>
   removeHost(id: string): Promise<void>
-  /** 기기에 krill 데몬을 붙이고 뗀다(로컬 화면만 쓴다). */
+  /** 기기에 krill 데몬을 붙이고 뗀다. */
   daemon: {
     link(hostId: string, code: string): Promise<void>
     unlink(hostId: string): Promise<void>
@@ -95,9 +102,28 @@ export interface KrillClient {
     /** 그 기기 데몬의 화면 보기를 켜고 끈다. 바뀐 상태는 기기 요약으로 온다. */
     setScreen(hostId: string, enabled: boolean): Promise<void>
   }
-  /** krill 명령을 쓰는 다른 기기(로컬 화면만 쓴다). */
+  /** 맥 창: 원격 관리 PIN을 정하고 잠긴 기기를 푼다. */
+  adminLock: {
+    status(): Promise<AdminLockStatus>
+    setPin(pin: string): Promise<AdminLockStatus>
+    clearPin(): Promise<AdminLockStatus>
+    reset(deviceId: string): Promise<AdminLockStatus>
+  }
+  /** 기기: 원격 관리 잠금을 푼다. 관리 요청이 막히면 gate가 묻는다. */
+  unlock: {
+    gate: UnlockGate
+    status(): Promise<UnlockStatus>
+    /** 맞으면 gate에 해제 토큰을 남긴다. */
+    pin(pin: string): Promise<void>
+    /** 패스키(Face ID·지문)의 질문값. create는 잠금을 푼 뒤에만 받는다. */
+    passkeyOptions(kind: 'get' | 'create'): Promise<PasskeyOptions>
+    /** 맞으면 gate에 해제 토큰을 남긴다. */
+    passkey(a: PasskeyAssertion): Promise<void>
+    registerPasskey(c: PasskeyCreated): Promise<void>
+  }
+  /** krill 명령을 쓰는 다른 기기. quiet면 잠겨 있어도 묻지 않는다(되풀이해 읽을 때). */
   cliDevices: {
-    list(): Promise<CliDevice[]>
+    list(opts?: { quiet?: boolean }): Promise<CliDevice[]>
     /** 그 기기에서 실행할 설치 명령을 만든다. */
     install(hostId: string): Promise<CliInstall>
     /** 자기 기기 밖에서도 에이전트를 시작하고 터미널을 쓰게 한다. */
@@ -123,7 +149,7 @@ export interface KrillClient {
   onReconnect(cb: () => void): () => void
   /** 이 화면이 맥북 창(local)인지 등록한 기기(device)인지. */
   whoami(): Promise<WhoAmI>
-  /** 외부 접속 설정(로컬 화면만 쓴다). */
+  /** 외부 접속 설정. */
   remote: {
     status(): Promise<RemoteStatus>
     patch(p: RemoteSettingsPatch): Promise<RemoteStatus>
@@ -131,7 +157,7 @@ export interface KrillClient {
     devices(): Promise<DeviceSummary[]>
     revoke(id: string): Promise<void>
     /** Cloudflare Tunnel + Access 공개. */
-    cloudflare(): Promise<CloudflareStatus>
+    cloudflare(opts?: { quiet?: boolean }): Promise<CloudflareStatus>
     patchCloudflare(p: CloudflarePatch): Promise<CloudflareStatus>
   }
   /** 시뮬레이터·에뮬레이터(기기 칸). 기기 id는 `<platform>:<orca 기기 id>`. */
@@ -305,8 +331,9 @@ export async function deviceWhoami(base = location.origin): Promise<WhoAmI | und
 export function createHttpClient(
   base = location.origin,
   token = sessionToken(),
-  opts: { onRevoked?: () => void } = {},
+  opts: { onRevoked?: () => void; gate?: UnlockGate } = {},
 ): KrillClient {
+  const gate = opts.gate ?? createUnlockGate(sessionStorage)
   const listeners = new Set<(m: ServerMessage) => void>()
   const disconnects = new Set<() => void>()
   const reconnects = new Set<() => void>()
@@ -387,6 +414,10 @@ export function createHttpClient(
     return body as T
   }
 
+  /** 관리 요청. 폰에서 잠겨 있으면 풀고 다시 보낸다. 맥 창은 막히지 않는다. */
+  const admin = <T>(path: string, init: RequestInit = {}, o: { quiet?: boolean } = {}) =>
+    sendAdmin(gate, (headers) => call<T>(path, { ...init, headers }), o)
+
   const q = (params: Record<string, string>) => new URLSearchParams(params).toString()
   const page = (id: string, action = '') => `/api/v1/browser/pages/${encodeURIComponent(id)}${action}`
   const space = (id: string, action = '') => `/api/v1/browser/spaces/${encodeURIComponent(id)}${action}`
@@ -396,36 +427,60 @@ export function createHttpClient(
     listHosts: () => call('/api/v1/hosts'),
     tree: (id) => call(`/api/v1/hosts/${encodeURIComponent(id)}/tree`),
     addHost: (name, pairingCode) =>
-      call('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name, pairingCode }) }),
-    addLocalHost: (name) => call('/api/v1/hosts/local', { method: 'POST', body: JSON.stringify({ name }) }),
+      admin('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name, pairingCode }) }),
+    addLocalHost: (name) => admin('/api/v1/hosts/local', { method: 'POST', body: JSON.stringify({ name }) }),
     removeHost: async (id) => {
-      await call(`/api/v1/hosts/${encodeURIComponent(id)}`, { method: 'DELETE' })
+      await admin(`/api/v1/hosts/${encodeURIComponent(id)}`, { method: 'DELETE' })
     },
     daemon: {
       link: async (id, code) => {
-        await call(`/api/v1/hosts/${encodeURIComponent(id)}/daemon`, { method: 'PUT', body: JSON.stringify({ code }) })
+        await admin(`/api/v1/hosts/${encodeURIComponent(id)}/daemon`, { method: 'PUT', body: JSON.stringify({ code }) })
       },
       unlink: async (id) => {
-        await call(`/api/v1/hosts/${encodeURIComponent(id)}/daemon`, { method: 'DELETE' })
+        await admin(`/api/v1/hosts/${encodeURIComponent(id)}/daemon`, { method: 'DELETE' })
       },
       update: async (id) => {
-        await call(`/api/v1/hosts/${encodeURIComponent(id)}/daemon/update`, { method: 'POST' })
+        await admin(`/api/v1/hosts/${encodeURIComponent(id)}/daemon/update`, { method: 'POST' })
       },
       setScreen: async (id, enabled) => {
-        await call(`/api/v1/hosts/${encodeURIComponent(id)}/daemon/screen`, {
+        await admin(`/api/v1/hosts/${encodeURIComponent(id)}/daemon/screen`, {
           method: 'PUT',
           body: JSON.stringify({ enabled }),
         })
       },
     },
+    adminLock: {
+      status: () => call('/api/v1/admin-lock'),
+      setPin: (pin) => call('/api/v1/admin-lock/pin', { method: 'PUT', body: JSON.stringify({ pin }) }),
+      clearPin: () => call('/api/v1/admin-lock/pin', { method: 'DELETE' }),
+      reset: (id) => call(`/api/v1/admin-lock/devices/${encodeURIComponent(id)}/reset`, { method: 'POST' }),
+    },
+    unlock: {
+      gate,
+      status: () => call('/api/v1/unlock'),
+      pin: async (pin) => {
+        gate.save((await call<Unlocked>('/api/v1/unlock/pin', { method: 'POST', body: JSON.stringify({ pin }) })).token)
+      },
+      passkeyOptions: (kind) =>
+        kind === 'get'
+          ? call('/api/v1/unlock/passkey/options', { method: 'POST' })
+          : admin('/api/v1/unlock/passkey/register/options', { method: 'POST' }, { quiet: true }),
+      passkey: async (a) => {
+        gate.save((await call<Unlocked>('/api/v1/unlock/passkey', { method: 'POST', body: JSON.stringify(a) })).token)
+      },
+      registerPasskey: async (c) => {
+        // 잠금 창이 떠 있는 동안이라 다시 묻지 않는다.
+        await admin('/api/v1/unlock/passkey/register', { method: 'POST', body: JSON.stringify(c) }, { quiet: true })
+      },
+    },
     cliDevices: {
-      list: async () => (await call<{ devices: CliDevice[] }>('/api/v1/cli-devices')).devices,
-      install: (id) => call(`${host(id)}/cli`, { method: 'POST' }),
+      list: async (o) => (await admin<{ devices: CliDevice[] }>('/api/v1/cli-devices', {}, o)).devices,
+      install: (id) => admin(`${host(id)}/cli`, { method: 'POST' }),
       setEverywhere: async (id, everywhere) => {
-        await call(`${host(id)}/cli`, { method: 'PATCH', body: JSON.stringify({ everywhere }) })
+        await admin(`${host(id)}/cli`, { method: 'PATCH', body: JSON.stringify({ everywhere }) })
       },
       revoke: async (id) => {
-        await call(`${host(id)}/cli`, { method: 'DELETE' })
+        await admin(`${host(id)}/cli`, { method: 'DELETE' })
       },
     },
     computer: {
@@ -462,14 +517,14 @@ export function createHttpClient(
     },
     whoami: () => call('/api/v1/whoami'),
     remote: {
-      status: () => call('/api/v1/remote'),
-      patch: (p) => call('/api/v1/remote', { method: 'PATCH', body: JSON.stringify(p) }),
-      code: () => call('/api/v1/remote/code', { method: 'POST' }),
-      cloudflare: () => call('/api/v1/remote/cloudflare'),
-      patchCloudflare: (p) => call('/api/v1/remote/cloudflare', { method: 'PATCH', body: JSON.stringify(p) }),
-      devices: () => call('/api/v1/devices'),
+      status: () => admin('/api/v1/remote'),
+      patch: (p) => admin('/api/v1/remote', { method: 'PATCH', body: JSON.stringify(p) }),
+      code: () => admin('/api/v1/remote/code', { method: 'POST' }),
+      cloudflare: (o) => admin('/api/v1/remote/cloudflare', {}, o),
+      patchCloudflare: (p) => admin('/api/v1/remote/cloudflare', { method: 'PATCH', body: JSON.stringify(p) }),
+      devices: () => admin('/api/v1/devices'),
       revoke: async (id) => {
-        await call(`/api/v1/devices/${encodeURIComponent(id)}`, { method: 'DELETE' })
+        await admin(`/api/v1/devices/${encodeURIComponent(id)}`, { method: 'DELETE' })
       },
     },
     devices: {

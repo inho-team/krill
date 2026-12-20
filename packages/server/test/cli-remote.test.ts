@@ -172,8 +172,9 @@ test('토큰은 저마다의 문에서만 통한다', async () => {
   for (const bad of [token, undefined])
     expect((await t.ask(ext, bad, 'POST', `/api/v1/hosts/${mini}/cli`)).status).toBe(401)
   const cookie = { cookie: `krill_device=${phone}` }
+  // 폰은 추가 잠금을 풀어야 명령을 관리한다.
   for (const method of ['POST', 'PATCH', 'DELETE'])
-    expect((await fetch(`${ext}/api/v1/hosts/${mini}/cli`, { method, headers: cookie })).status).toBe(404)
+    expect((await fetch(`${ext}/api/v1/hosts/${mini}/cli`, { method, headers: cookie })).status).toBe(403)
 })
 
 test('설치 파일에는 주소만 들어가고, 묶음에는 명령과 스킬만 있다', async () => {

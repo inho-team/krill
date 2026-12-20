@@ -1,5 +1,6 @@
 import type { CloudflarePatch, CloudflareStatus } from '@krill/protocol'
 import { useEffect, useState } from 'react'
+import { isLocked } from '../admin/unlock.js'
 import type { KrillClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 
@@ -8,7 +9,8 @@ type Props = {
   status: CloudflareStatus | undefined
   onStatus(s: CloudflareStatus): void
   onError(message: string | undefined): void
-  errorText(e: unknown): string
+  /** 사용자가 취소한 것이면 없다. */
+  errorText(e: unknown): string | undefined
   /** 연결 중·오류일 때 상태를 다시 읽는 간격(ms). */
   pollMs?: number
 }
@@ -20,6 +22,8 @@ export function CloudflareSection({ remote, status, onStatus, onError, errorText
   const { t } = useI18n()
   const [draft, setDraft] = useState<Partial<Record<(typeof FIELDS)[number] | 'token', string>>>({})
   const [busy, setBusy] = useState(false)
+  /** 연결을 기다리는 사이 잠겨 상태를 볼 수 없다. */
+  const [locked, setLocked] = useState(false)
 
   const send = (p: CloudflarePatch, after?: () => void) => {
     setBusy(true)
@@ -54,15 +58,24 @@ export function CloudflareSection({ remote, status, onStatus, onError, errorText
   // cloudflared가 연결되거나 끝나는 것은 서버에서 늦게 바뀐다. 그동안 상태를 다시 읽는다.
   const waiting = !!status?.enabled && (status.state === 'starting' || status.state === 'error')
   useEffect(() => {
-    if (!waiting) return
+    if (!waiting || locked) return
     const id = setInterval(() => {
       remote
-        .cloudflare()
+        .cloudflare({ quiet: true })
         .then(onStatus)
-        .catch(() => {})
+        .catch((e: unknown) => isLocked(e) && setLocked(true))
     }, pollMs)
     return () => clearInterval(id)
-  }, [waiting, remote, onStatus, pollMs])
+  }, [waiting, locked, remote, onStatus, pollMs])
+
+  const recheck = () =>
+    remote
+      .cloudflare()
+      .then((s) => {
+        setLocked(false)
+        onStatus(s)
+      })
+      .catch((e: unknown) => onError(errorText(e)))
 
   const label = { fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: 'var(--muted)' } as const
   const row = { display: 'flex', alignItems: 'center', gap: 10, minHeight: 36 } as const
@@ -103,6 +116,21 @@ export function CloudflareSection({ remote, status, onStatus, onError, errorText
       </label>
       {stateText && (
         <span style={{ fontSize: 12.5, color: state === 'ok' ? 'var(--green)' : 'var(--redtext)' }}>{stateText}</span>
+      )}
+      {locked && (
+        <button
+          onClick={() => void recheck()}
+          style={{
+            alignSelf: 'flex-start',
+            height: 30,
+            padding: '0 12px',
+            borderRadius: 8,
+            border: '1px solid var(--line2)',
+            color: 'var(--text)',
+          }}
+        >
+          {t('lock.recheck')}
+        </button>
       )}
       {status?.url && (
         <span style={{ display: 'flex', gap: 8, fontSize: 12.5 }}>

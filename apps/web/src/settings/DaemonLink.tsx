@@ -1,5 +1,6 @@
 import type { HostSummary } from '@krill/protocol'
 import { useState } from 'react'
+import { isDeclined } from '../admin/unlock.js'
 import { ApiFailure, type KrillClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 
@@ -21,7 +22,7 @@ const btn = {
 } as const
 const note = { fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 } as const
 
-/** 설정의 기기 줄: 그 기기의 krill 데몬을 붙이고 뗀다(로컬 창에서만). */
+/** 설정의 기기 줄: 그 기기의 krill 데몬을 붙이고 뗀다. */
 export function DaemonLink({
   host,
   api,
@@ -43,7 +44,7 @@ export function DaemonLink({
       setStep('idle')
     } catch (e) {
       const key = e instanceof ApiFailure ? REASONS[e.error.code as keyof typeof REASONS] : undefined
-      setError(key ? t(key) : e instanceof Error ? e.message : String(e))
+      if (!isDeclined(e)) setError(key ? t(key) : e instanceof Error ? e.message : String(e))
     } finally {
       // 코드는 한 번만 쓴다. 실패해도 화면에 남기지 않는다.
       setCode('')

@@ -2,12 +2,10 @@ import { ACCENTS, type HostSummary, type KrillSettings, type RemoteStatus } from
 import { useEffect, useState, type ReactNode } from 'react'
 import type { KrillClient } from '../api/client.js'
 import { useI18n, type Lang } from '../i18n/index.js'
+import { useCoarsePointer } from '../mobile/layout.js'
 import { CloseIcon } from '../theme/icons.js'
 import { EngineHead, UsageBar } from './UsageBars.js'
-import { CliDevice } from './CliDevice.js'
-import { HostComputer } from './HostComputer.js'
-import { DaemonLink } from './DaemonLink.js'
-import { ScreenSwitch } from './ScreenSwitch.js'
+import { DaemonsPanel } from './DaemonsPanel.js'
 import { useKrillSettings } from './SettingsProvider.js'
 
 export type SettingsSection = 'general' | 'ai' | 'daemons' | 'notifications'
@@ -17,16 +15,13 @@ type Props = {
   section: SettingsSection
   onSection(s: SettingsSection): void
   onClose(): void
-  /** 맥 창(true) 또는 등록한 폰(false). 폰은 외부 접속·기기 추가를 못 한다. */
+  /** 맥 창(true) 또는 등록한 폰(false). 폰은 잠금을 풀어야 기기와 접속을 관리한다. */
   local: boolean
   version: string
   hosts: HostSummary[]
   lang: Lang
   onLang(l: Lang): void
-  remote: KrillClient['remote']
-  daemon: KrillClient['daemon']
-  cliDevices: KrillClient['cliDevices']
-  computer: KrillClient['computer']
+  client: Pick<KrillClient, 'remote' | 'daemon' | 'cliDevices' | 'unlock' | 'computer'>
   onPairing(): void
   onConnectRemote(): void
 }
@@ -49,6 +44,7 @@ const select = {
 /** 설정 대화상자(4.9절): 왼쪽 메뉴 220 + 오른쪽 섹션. */
 export function SettingsDialog(props: Props) {
   const { t } = useI18n()
+  const touch = useCoarsePointer()
   const { section, onSection, onClose, version, hosts } = props
   const connected = hosts.some((h) => h.state === 'connected')
   useEffect(() => {
@@ -73,6 +69,7 @@ export function SettingsDialog(props: Props) {
     >
       <div
         role="dialog"
+        data-touch={touch || undefined}
         aria-modal="true"
         aria-label={t('settings.title')}
         style={{
@@ -143,7 +140,7 @@ export function SettingsDialog(props: Props) {
               onClick={onClose}
               style={{
                 marginLeft: 'auto',
-                width: 32,
+                width: touch ? 44 : 32,
                 height: 32,
                 borderRadius: 8,
                 display: 'flex',
@@ -167,7 +164,7 @@ export function SettingsDialog(props: Props) {
           >
             {section === 'general' && <General {...props} />}
             {section === 'ai' && <ConnectedAI hosts={hosts} />}
-            {section === 'daemons' && <Daemons {...props} />}
+            {section === 'daemons' && <DaemonsPanel {...props} />}
             {section === 'notifications' && <Notifications />}
           </div>
         </section>
@@ -244,8 +241,9 @@ const FONTS: { font: KrillSettings['terminalFont']; label: string }[] = [
   { font: 'd2coding', label: 'D2Coding' },
 ]
 
-function General({ local, lang, onLang, remote }: Props) {
+function General({ local, lang, onLang, client }: Props) {
   const { t } = useI18n()
+  const dot = useCoarsePointer() ? 32 : 22
   const { settings, patch } = useKrillSettings()
   return (
     <div style={card}>
@@ -264,9 +262,11 @@ function General({ local, lang, onLang, remote }: Props) {
             aria-pressed={settings.accent === c}
             onClick={() => void patch({ accent: c })}
             style={{
-              width: 22,
-              height: 22,
-              borderRadius: 11,
+              width: dot,
+              height: dot,
+              // 손가락 크기 규칙(44px)이 세로로만 늘리지 않게 한다.
+              minHeight: dot,
+              borderRadius: dot / 2,
               background: c,
               outline: settings.accent === c ? '2px solid var(--text)' : 'none',
               outlineOffset: 2,
@@ -311,7 +311,7 @@ function General({ local, lang, onLang, remote }: Props) {
           )}
         </select>
       </Row>
-      {local && <RestoreRow remote={remote} />}
+      {local && <RestoreRow remote={client.remote} />}
     </div>
   )
 }
@@ -435,87 +435,6 @@ function ConnectedAI({ hosts }: { hosts: HostSummary[] }) {
       </div>
       <span style={{ fontSize: 12, color: 'var(--muted)' }}>{t('usage.loginHint')}</span>
     </>
-  )
-}
-
-function Daemons({ hosts, local, daemon, cliDevices, computer, onPairing, onConnectRemote }: Props) {
-  const { t } = useI18n()
-  const btn = {
-    height: 32,
-    padding: '0 12px',
-    borderRadius: 6,
-    border: '1px solid var(--line2)',
-    fontSize: 12.5,
-  } as const
-  return (
-    <div style={card}>
-      {hosts.map((h, i) => {
-        const ok = h.state === 'connected'
-        const state = ok
-          ? h.isLocal
-            ? t('settings.running')
-            : h.latencyMs !== undefined
-              ? t('settings.hostConnected', { ms: h.latencyMs })
-              : t('usage.connected')
-          : h.state === 'connecting'
-            ? t('settings.hostConnecting')
-            : t('settings.hostOffline')
-        return (
-          <div
-            key={h.id}
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 10,
-              padding: '14px 16px',
-              borderBottom: i < hosts.length - 1 || local ? '1px solid var(--line)' : 'none',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-                <span style={{ fontSize: 13.5, fontWeight: 500 }}>
-                  {h.isLocal ? `${t('settings.thisComputer')} · ${h.name}` : h.name}
-                </span>
-                {h.appVersion && (
-                  <span className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
-                    {`orca ${h.appVersion}`}
-                  </span>
-                )}
-              </div>
-              <span
-                style={{
-                  marginLeft: 'auto',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  fontSize: 12,
-                  color: ok ? 'var(--green)' : 'var(--muted)',
-                }}
-              >
-                <span
-                  style={{ width: 6, height: 6, borderRadius: 3, background: ok ? 'var(--green)' : 'var(--muted2)' }}
-                />
-                {state}
-              </span>
-            </div>
-            {local && <DaemonLink host={h} api={daemon} />}
-            <ScreenSwitch host={h} {...(local ? { api: daemon } : {})} />
-            {local && !h.isLocal && <CliDevice host={h} api={cliDevices} />}
-            {local && <HostComputer host={h} api={computer} />}
-          </div>
-        )
-      })}
-      {local && (
-        <div style={{ display: 'flex', gap: 8, padding: '14px 16px' }}>
-          <button onClick={onConnectRemote} style={btn}>
-            {t('settings.connectRemote')}
-          </button>
-          <button onClick={onPairing} style={btn}>
-            {t('settings.pairingQr')}
-          </button>
-        </div>
-      )}
-    </div>
   )
 }
 
