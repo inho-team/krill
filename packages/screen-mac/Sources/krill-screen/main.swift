@@ -6,7 +6,16 @@ import KrillScreenCore
 
 /// 화면 내용, 입력, 토큰은 넘기지 않는다.
 func log(_ line: String) {
-  FileHandle.standardError.write(Data("krill-screen: \(line)\n".utf8))
+  let time = Date().formatted(.iso8601)
+  FileHandle.standardError.write(Data("\(time) krill-screen: \(line)\n".utf8))
+}
+
+/// launchd가 이어 쓰는 기록 파일이 커졌으면 비운다. 앱이 자주 새로 뜨므로 뜰 때만 본다.
+private func trimLog() {
+  var info = stat()
+  guard fstat(STDERR_FILENO, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size > 1_000_000 else { return }
+  ftruncate(STDERR_FILENO, 0)
+  lseek(STDERR_FILENO, 0, SEEK_SET)
 }
 
 private struct Auth: Encodable {
@@ -177,6 +186,7 @@ private func quit(_ reason: String) -> Never {
   exit(1)
 }
 
+trimLog()
 private let arguments = CommandLine.arguments
 guard arguments.count == 3, arguments[1] == "--dir" else { quit("사용법: krill-screen --dir <데이터 폴더>") }
 private let dir = URL(filePath: arguments[2], directoryHint: .isDirectory)

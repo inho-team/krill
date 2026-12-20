@@ -216,6 +216,7 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
       Label: SCREEN,
       ProgramArguments: [join(w.app, EXE), '--dir', w.dataDir],
       ProcessType: 'Interactive',
+      StandardErrorPath: join(w.root, 'screen.log'),
       ThrottleInterval: 1,
     })
     for (const file of files) expect(statSync(file).mode & 0o777).toBe(0o644)
@@ -357,6 +358,7 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
       join(dirname(w.root), 'krill.db'),
     ]
     for (const file of others) writeFileSync(file, '남의 것')
+    writeFileSync(join(w.root, 'screen.log'), '끝난 이유')
     w.serve({ TCP: { 47810: { TCPForward: '127.0.0.1:5432' }, 443: { HTTPS: true } } })
     w.logs.length = 0
     let before: string[] = []

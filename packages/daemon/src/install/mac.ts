@@ -38,6 +38,8 @@ const BUNDLE = 'krill Screen.app'
 const INFO = 'Contents/Info.plist'
 const EXE = 'Contents/MacOS/krill-screen'
 const APP = 'daemon.mjs'
+/** 화면 앱이 끝난 이유. 커지면 앱이 뜰 때 비운다. */
+const SCREEN_LOG = 'screen.log'
 const STAGED = 'screen.new'
 const RETIRED = 'screen.old'
 const REQUIRED = [APP, 'runtime/node', 'runtime/launcher.mjs', `${BUNDLE}/${INFO}`, `${BUNDLE}/${EXE}`]
@@ -89,6 +91,8 @@ export function agentPlists(p: { home: string; runtime: string }): { daemon: str
       [join(app, EXE), '--dir', dataDir],
       `  <key>ProcessType</key>
   <string>Interactive</string>
+  <key>StandardErrorPath</key>
+  <string>${escapeXml(join(root, SCREEN_LOG))}</string>
   <key>ThrottleInterval</key>
   <integer>1</integer>`,
     ),
@@ -192,7 +196,7 @@ export async function uninstallMac(o: { home: string; exec: Exec; log?: Log; unl
   }
   const labels = LABELS.filter((label) => ours(at.plist(label)))
   // 강제로 끝난 launcher는 소켓 파일을 남긴다.
-  const inRoot = [...INSTALLED, 'l.sock', STAGED, RETIRED].map((name) => join(root, name))
+  const inRoot = [...INSTALLED, 'l.sock', SCREEN_LOG, STAGED, RETIRED].map((name) => join(root, name))
   const removeApp = ours(at.app)
   const targets = [...labels.map(at.plist), ...(removeApp ? [at.app] : []), ...inRoot]
   for (const label of labels) if (await isLoaded(exec, label)) log(`내린다: ${label}`)
