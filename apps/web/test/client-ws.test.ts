@@ -5,12 +5,17 @@ import { createHttpClient } from '../src/api/client.js'
 class FakeSocket {
   static all: FakeSocket[] = []
   onopen?: () => void
-  onmessage?: (e: { data: string }) => void
-  onclose?: (e: { code: number }) => void
+  static readonly OPEN = 1
+  readyState = 0
+  sent: string[] = []
+  onmessage?: (e: { data: string | ArrayBuffer }) => void
+  onclose?: ((e: { code: number }) => void) | null
   constructor(readonly url: string) {
     FakeSocket.all.push(this)
   }
-  send() {}
+  send(text: string) {
+    this.sent.push(text)
+  }
   close() {}
 }
 
@@ -41,4 +46,28 @@ test('다른 이유로 닫히면 다시 붙는다', () => {
   vi.advanceTimersByTime(1000)
   expect(FakeSocket.all).toHaveLength(2)
   expect(revoked).not.toHaveBeenCalled()
+})
+
+test('화면 연결은 기기 id와 토큰으로 열고 상태, 프레임, 닫힘을 나눠 준다', () => {
+  vi.stubGlobal('WebSocket', FakeSocket)
+  const client = createHttpClient('https://mac.ts.net:47843', 'a b')
+  const h = { status: vi.fn(), frame: vi.fn(), closed: vi.fn() }
+  const conn = client.screen.connect('m/1', h)
+  const sock = FakeSocket.all[1]!
+  expect(sock.url).toBe('wss://mac.ts.net:47843/api/v1/screen-ws?host=m%2F1&token=a+b')
+  // 열리기 전 입력은 버린다.
+  conn.send({ type: 'release' })
+  sock.readyState = FakeSocket.OPEN
+  conn.send({ type: 'ack', frames: 3 })
+  expect(sock.sent).toEqual(['{"type":"ack","frames":3}'])
+  sock.onmessage?.({ data: '{"type":"status","state":"live"}' })
+  expect(h.status).toHaveBeenCalledWith({ type: 'status', state: 'live' })
+  const bytes = new ArrayBuffer(16)
+  sock.onmessage?.({ data: bytes })
+  expect(h.frame).toHaveBeenCalledWith(bytes)
+  sock.onclose?.({ code: 4403 })
+  expect(h.closed).toHaveBeenCalledWith(4403)
+  // 스스로 닫은 것은 알리지 않는다.
+  conn.close()
+  expect(sock.onclose).toBeNull()
 })

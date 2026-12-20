@@ -41,6 +41,13 @@ const reqId = z.string().max(100)
 const id = z.string().max(100)
 const size = { cols: z.number().int(), rows: z.number().int() }
 
+/** 화면 모듈 상태. `permission`은 마지막으로 확인한 값이다. */
+export const ScreenInfo = z.object({
+  enabled: z.boolean(),
+  permission: z.object({ screen: z.boolean(), input: z.boolean() }).optional(),
+})
+export type ScreenInfo = z.infer<typeof ScreenInfo>
+
 /** krill 서버 → 데몬 */
 export const ToDaemon = z.discriminatedUnion('type', [
   z.object({
@@ -66,9 +73,14 @@ export const FromDaemon = z.discriminatedUnion('type', [
     platform: z.string(),
     /** 지금 도는 버전(appId). 원격으로 업데이트할 수 있는 데몬만 보낸다. */
     app: z.string().optional(),
+    /** 터미널을 맡지 않을 때만 `false`를 보낸다. */
+    terminals: z.boolean().optional(),
+    /** 화면 모듈이 있을 때만 보낸다. */
+    screen: ScreenInfo.optional(),
     sessions: z.array(Session),
   }),
   z.object({ type: z.literal('sessions'), sessions: z.array(Session) }),
+  z.object({ type: z.literal('screen'), screen: ScreenInfo }),
   z.object({
     type: z.literal('reply'),
     reqId: z.string(),

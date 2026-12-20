@@ -13,7 +13,7 @@ afterEach(() => {
   delete window.krill
 })
 
-const hosts: HostSummary[] = [
+const baseHosts: HostSummary[] = [
   connectedHost({ id: 'mac', name: 'MacBook', isLocal: true, latencyMs: 3 }),
   connectedHost({ id: 'mini', name: 'Mac mini', isLocal: false, latencyMs: 12 }),
 ]
@@ -34,7 +34,8 @@ const macUsage: HostUsage = {
   ],
 }
 
-function rig(opts: { section?: SettingsSection; device?: boolean } = {}) {
+function rig(opts: { section?: SettingsSection; device?: boolean; hosts?: HostSummary[] } = {}) {
+  const hosts = opts.hosts ?? baseHosts
   const fake = fakeClient({ hosts })
   fake.usage.mac = macUsage
   fake.usage.mini = new Error('accounts.list: 모름')
@@ -198,10 +199,31 @@ test('caffeinate shows only in the desktop app and toggles', async () => {
   expect(screen.getByLabelText('caffeinate off')).toBeTruthy()
 })
 
-test('krill 터미널 연결은 로컬 창에만 보인다', () => {
+test('krill 데몬 연결은 로컬 창에만 보인다', () => {
   const { ui } = rig({ section: 'daemons' })
-  expect(screen.getAllByRole('button', { name: 'Connect krill terminals' })).toHaveLength(2)
+  expect(screen.getAllByRole('button', { name: 'Connect krill daemon' })).toHaveLength(2)
   ui.unmount()
   rig({ section: 'daemons', device: true })
-  expect(screen.queryByRole('button', { name: 'Connect krill terminals' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Connect krill daemon' })).toBeNull()
+})
+
+test('화면 보기: 로컬 창에서는 켜기 단추가 있고, 폰 창에서는 상태만 보인다', async () => {
+  const withScreen = [
+    baseHosts[0]!,
+    connectedHost({
+      id: 'mini',
+      name: 'Mac mini',
+      isLocal: false,
+      daemon: { state: 'connected', terminals: false, screen: { enabled: false } },
+    }),
+  ]
+  const { ui } = rig({ section: 'daemons', hosts: withScreen })
+  await flush()
+  expect(screen.getByText('Screen viewing · off')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Turn on' })).toBeTruthy()
+  ui.unmount()
+  rig({ section: 'daemons', device: true, hosts: withScreen })
+  await flush()
+  expect(screen.getByText('Screen viewing · off')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Turn on' })).toBeNull()
 })

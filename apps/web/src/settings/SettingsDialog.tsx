@@ -6,6 +6,7 @@ import { CloseIcon } from '../theme/icons.js'
 import { EngineHead, UsageBar } from './UsageBars.js'
 import { CliDevice } from './CliDevice.js'
 import { DaemonLink } from './DaemonLink.js'
+import { ScreenSwitch } from './ScreenSwitch.js'
 import { useKrillSettings } from './SettingsProvider.js'
 
 export type SettingsSection = 'general' | 'ai' | 'daemons' | 'notifications'
@@ -496,6 +497,7 @@ function Daemons({ hosts, local, daemon, cliDevices, onPairing, onConnectRemote 
               </span>
             </div>
             {local && <DaemonLink host={h} api={daemon} />}
+            <ScreenSwitch host={h} {...(local ? { api: daemon } : {})} />
             {local && !h.isLocal && <CliDevice host={h} api={cliDevices} />}
           </div>
         )
