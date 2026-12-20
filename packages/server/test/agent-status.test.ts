@@ -81,7 +81,9 @@ test('터미널 에이전트를 채팅 세션과 합치고, orca가 끊겨도 �
   terminals.h1 = [sum('krill:s1', 'working', 5)]
   w.refresh('h1')
   expect(events.at(-1)?.sessions).toEqual(['krill:s1', 'a'])
-  expect(w.find('h1', 'krill:s1')?.status).toBe('working')
+  // find는 메시지를 보낼 채팅을 찾는 데 쓴다. 터미널에는 채팅으로 보낼 수 없다.
+  expect(w.find('h1', 'krill:s1')).toBeUndefined()
+  expect(w.find('h1', 'a')?.status).toBe('idle')
   const count = events.length
   w.refresh('h1')
   expect(events).toHaveLength(count)

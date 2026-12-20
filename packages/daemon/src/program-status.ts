@@ -1,10 +1,10 @@
-import type { AgentState } from './protocol.js'
+import * as z from 'zod'
+import { AgentState, STATES } from './protocol.js'
 
 /**
  * 프로그램이 터미널에 자기 상태를 알리는 신호(OSC 7501)를 읽는다.
  * orca(MIT)의 src/shared/program-status를 바탕으로 썼다. 출처는 NOTICE.md에 있다.
  */
-export const STATES = ['idle', 'working', 'done', 'blocked', 'error'] as const
 const KINDS = ['permission', 'question', 'auth']
 
 export type StatusReport = {
@@ -79,7 +79,8 @@ function decode(encoded: string, max: number): string | undefined {
 }
 
 /** session.json에 저장하는 모양. asks는 id가 붙은 요청(blocked)이다. */
-export type SavedStatus = { root?: AgentState; asks?: Record<string, AgentState> }
+const SavedStatus = z.object({ root: AgentState.optional(), asks: z.record(z.string(), AgentState).optional() })
+export type SavedStatus = z.infer<typeof SavedStatus>
 
 const MAX_ASKS = 256
 
@@ -88,9 +89,11 @@ export class AgentStatus {
   private root: AgentState | undefined
   private readonly asks: Map<string, AgentState>
 
-  constructor(saved: SavedStatus = {}) {
-    this.root = saved.root
-    this.asks = new Map(Object.entries(saved.asks ?? {}))
+  /** 파일에서 읽은 값이라 모양이 다를 수 있다. 다르면 버린다. */
+  constructor(saved?: unknown) {
+    const { root, asks } = SavedStatus.safeParse(saved).data ?? {}
+    this.root = root
+    this.asks = new Map(Object.entries(asks ?? {}))
   }
 
   apply({ id, state, ...text }: StatusReport, now: number): void {

@@ -1,11 +1,12 @@
 import * as z from 'zod'
-import { STATES } from './program-status.js'
 
 /** 데몬이 여는 로컬 포트. `tailscale serve`가 테일넷에 같은 포트로 내보낸다. */
 export const DAEMON_PORT = 47810
 /** 데몬 파일의 SHA-256으로 정하는 버전 */
 export const appId = (sha256: string): string => sha256.slice(0, 12)
 export const CLOSE = { revoked: 4401, restarting: 1012 } as const
+
+export const STATES = ['idle', 'working', 'done', 'blocked', 'error'] as const
 
 /** 터미널에서 도는 에이전트가 스스로 알린 상태. */
 export const AgentState = z.object({
@@ -31,7 +32,8 @@ export const Session = z.object({
   alive: z.boolean(),
   exitCode: z.number().optional(),
   gap: z.boolean(),
-  agent: AgentState.optional(),
+  /** 나중 버전이 모르는 상태를 보내도 터미널은 계속 쓴다. */
+  agent: AgentState.optional().catch(undefined),
 })
 export type Session = z.infer<typeof Session>
 

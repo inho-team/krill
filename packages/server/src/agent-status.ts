@@ -55,8 +55,9 @@ export class AgentStatusWatcher extends EventEmitter {
     return [...new Set([...this.subs.keys(), ...this.shown.keys()])]
   }
 
+  /** 채팅 세션만 찾는다. 터미널 에이전트에는 채팅으로 보낼 수 없다. */
   find(hostId: string, sessionId: string): AgentSummary | undefined {
-    return this.list(hostId).find((s) => s.sessionId === sessionId)
+    return this.subs.get(hostId)?.sessions.get(sessionId)
   }
 
   /** 터미널 에이전트가 바뀌었으면 알린다. */

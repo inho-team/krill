@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { App } from '../src/App.js'
 import { createKrillStore } from '../src/api/store.js'
+import { SendElementDialog } from '../src/browser/SendElementDialog.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { MobileApp } from '../src/mobile/MobileApp.js'
 import { connectedHost, fakeClient, sampleTree, summary } from './fake-client.js'
@@ -68,4 +69,16 @@ test('폰 워크트리에는 터미널 줄 하나만 보이고 점이 붙는다'
   expect(store.get().tabs[0]).toMatchObject({ kind: 'terminal' })
   // 세션 화면의 탭에도 점이 있다.
   expect(document.querySelector('[data-mobile-tab] [data-dot="attention"]')).toBeTruthy()
+})
+
+test('화면 요소를 보낼 채팅 목록에는 터미널 에이전트가 나오지 않는다', async () => {
+  const { store, show } = await setup()
+  await show(term('krill:s1', { status: 'idle' }))
+  const element = { url: 'http://localhost/', title: '', selector: 'a', html: '<a>', text: '', styles: {} }
+  render(
+    <I18nProvider lang="en">
+      <SendElementDialog store={store} element={element as never} onClose={() => {}} />
+    </I18nProvider>,
+  )
+  expect(within(screen.getByRole('dialog')).queryByText(/일 krill:s1/)).toBeNull()
 })

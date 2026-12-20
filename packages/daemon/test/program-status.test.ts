@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { Session } from '../src/protocol.js'
 import { AgentStatus, parseStatus, STATUS_REPLY, type StatusReport } from '../src/program-status.js'
 
 const b64 = (s: string) => Buffer.from(s).toString('base64')
@@ -81,6 +82,29 @@ test('저장한 것으로 다시 만들어도 이어진다', () => {
   expect(again.current).toEqual(s.current)
   again.apply({ state: 'clear', id: 'startup/update' }, 5)
   expect(again.current).toEqual({ state: 'idle', at: 1 })
+})
+
+test.each([null, 'x', { root: { state: '모름', at: 1 } }, { asks: [1] }])(
+  '저장한 것이 이상하면 버린다: %j',
+  (saved) => {
+    expect(new AgentStatus(saved).current).toBeUndefined()
+  },
+)
+
+test('이 버전이 모르는 상태가 와도 세션 목록은 읽는다', () => {
+  const base = {
+    id: 's',
+    pid: 1,
+    cwd: '',
+    shell: '',
+    title: '',
+    createdAt: '',
+    cols: 1,
+    rows: 1,
+    alive: true,
+    gap: false,
+  }
+  expect(Session.parse({ ...base, agent: { state: 'paused', at: 1 } })).toEqual(base)
 })
 
 test('요청은 256개까지만 든다', () => {

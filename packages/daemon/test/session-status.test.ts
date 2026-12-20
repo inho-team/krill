@@ -131,24 +131,56 @@ test.runIf(win)('기본 셸은 에이전트가 강제로 꺼지면 상태를 지
   await waitFor(() => expect(agent()).toBeUndefined())
 })
 
-test.runIf(win).for(['pwsh.exe', 'powershell.exe'])(
-  '%s의 꾸민 프롬프트와 $?를 그대로 둔다',
-  async (file, { onTestFinished }) => {
-    const { manager, create } = await open(onTestFinished)
-    const shell = await pickShell((f) => Promise.resolve(f.endsWith(file)))
-    const mine = `function global:prompt{'나의'+$?+'> '};`
-    const s = await create({
-      file: shell.file,
-      args: ['-NoProfile', ...shell.args.slice(0, -1), mine + shell.args.at(-1)],
-    })
-    let text = ''
-    const noop = () => undefined
-    await manager.attach(s.id, { snapshot: noop, data: (d) => (text += d), resize: noop, exit: noop })
-    manager.write(s.id, `Get-Item no-such-file${ENTER}`)
-    await waitFor(() => expect(text).toContain('나의False> '))
+/** 맥에서는 KRILL_PWSH에 pwsh 경로를 주면 함께 돈다. */
+const powershells = win ? ['pwsh.exe', 'powershell.exe'] : [process.env.KRILL_PWSH ?? ''].filter(Boolean)
+
+/** 프롬프트를 꾸민 PowerShell을 열고, 명령을 보낸 뒤의 출력을 본다. */
+async function customShell(onFinished: OnFinished, file: string, setup: string) {
+  const { manager, create } = await open(onFinished)
+  const { args } = await pickShell((f) => Promise.resolve(f === file || f.endsWith('pwsh.exe')))
+  const s = await create({
+    file: await shellPath(file),
+    args: ['-NoProfile', ...args.slice(0, -1), setup + args.at(-1)],
+  })
+  let text = ''
+  const noop = () => undefined
+  await manager.attach(s.id, {
+    snapshot: (c) => (text += c.serialized),
+    data: (d) => (text += d),
+    resize: noop,
+    exit: noop,
+  })
+  const shows = (part: string) => waitFor(() => expect(text).toContain(part))
+  const run = (line: string) => {
     text = ''
-    manager.write(s.id, `1+1${ENTER}`)
-    await waitFor(() => expect(text).toContain('나의True> '))
-    expect(text).toContain('\x1b]133;A')
+    manager.write(s.id, `${line}\r`)
+  }
+  return { run, shows }
+}
+const shellPath = async (file: string) => (file === 'powershell.exe' ? testShell().file : file)
+
+test.for(powershells)('꾸민 프롬프트의 $?를 그대로 두고 표시를 보낸다: %s', async (file, { onTestFinished }) => {
+  const { run, shows } = await customShell(onTestFinished, file, `function global:prompt{'나의'+$?+'> '};`)
+  await shows('나의True> ')
+  run('Get-Item no-such-file')
+  await shows('나의False> ')
+  await shows('\x1b]133;A')
+  run('1+1')
+  await shows('나의True> ')
+})
+
+test.for(powershells)(
+  '프롬프트 함수를 바꾸지 않고, 다음 입력에 성공 여부를 넘긴다: %s',
+  async (file, { onTestFinished }) => {
+    // PSReadLine은 앞 명령의 $?를 받아 쓴다. 원래 함수 자리에 받은 값을 보여 주는 것을 둔다.
+    const spy = `function global:prompt{};$function:global:RealRead=$function:PSConsoleHostReadLine;function global:PSConsoleHostReadLine{$ok=$?;[Console]::Write('받음'+$ok+';');RealRead};`
+    const { run, shows } = await customShell(onTestFinished, file, spy)
+    // 빈 프롬프트면 PowerShell이 스스로 PS>를 보인다.
+    await shows('PS>')
+    run('Get-Item no-such-file')
+    await shows('받음False;')
+    run("'함수'+$function:prompt+'끝'")
+    await shows('함수끝')
+    await shows('받음True;')
   },
 )
