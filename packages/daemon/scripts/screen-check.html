@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>krill 화면 확인</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #1b1c1f;
+        color: #eee;
+        font: 14px system-ui;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+      }
+      #bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        padding: 6px 8px;
+      }
+      #box {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      canvas {
+        max-width: 100%;
+        max-height: 100%;
+        outline: none;
+        touch-action: none;
+      }
+      canvas:focus {
+        box-shadow: 0 0 0 2px #6aa3ff;
+      }
+      #log {
+        margin: 0;
+        padding: 0 8px;
+        max-height: 6em;
+        overflow: auto;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="bar">
+      <span id="status" role="status">연결 중</span>
+      <span id="rate"></span>
+      <input id="text" maxlength="300" placeholder="보낼 글자" aria-label="보낼 글자" autocomplete="off" />
+      <button id="send">글자 보내기</button>
+      <button id="release">모두 놓기</button>
+      <button id="again">다시 연결</button>
+      <button id="fps">초당 장수</button>
+      <button id="keys">키 반응</button>
+      <button id="delay">지연 30초</button>
+      <button id="cut">Shift 누른 채 끊기</button>
+      <button id="silent">Shift 누른 채 멈추기</button>
+      <button id="end">끝내기(등록 해제)</button>
+    </div>
+    <pre id="log"></pre>
+    <div id="box"><canvas id="screen" tabindex="0" width="1920" height="1080"></canvas></div>
+    <script type="module">
+      const $ = (id) => document.getElementById(id)
+      const canvas = $('screen')
+      const ctx = canvas.getContext('2d', { alpha: false })
+      const wall = () => performance.timeOrigin + performance.now()
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+      const round = (n) => (Number.isFinite(n) ? Math.round(n * 10) / 10 : null)
+      const at = (list, q) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * q))]
+
+      // ── 연결 ──
+      const REFUSED = { 401: '등록이 해제됐다', 403: '화면 모듈이 꺼져 있다', 404: '화면을 맡지 않는 데몬이다' }
+      const CODES = {
+        no_screen_permission: '화면 기록 권한이 없다',
+        helper_failed: '화면 앱이 거듭 끊겨 멈췄다',
+      }
+      const state = { connected: false, status: null, refused: null, closed: null, mbps: null, decodeError: false }
+      const totals = { received: 0, bytes: 0, painted: 0 }
+      let ws
+      /** 이 연결에서 받은 kind 3·4의 수와, 그중 디코더에 넣고 아직 나오지 않은 수. */
+      let received = 0
+      let decoding = 0
+      let events = []
+      /** 도구가 보낸 답(rtt 등)을 기다리는 곳. */
+      let waiting = []
+
+      const show = (text) => ($('status').textContent = text)
+      const send = (m) => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify(m))
+      const ack = () => send({ type: 'ack', frames: received - decoding })
+
+      function connect() {
+        ws?.close()
+        resetDecoder()
+        config = undefined
+        received = decoding = 0
+        Object.assign(state, { connected: false, status: null, refused: null, closed: null, decodeError: false })
+        show('연결 중')
+        const mine = (ws = new WebSocket(`${location.href.replace(/^http/, 'ws').split('#')[0]}ws`))
+        mine.binaryType = 'arraybuffer'
+        mine.onopen = () => mine === ws && (state.connected = true)
+        mine.onmessage = ({ data }) => {
+          if (mine !== ws) return
+          if (typeof data !== 'string') return onFrame(data)
+          const m = JSON.parse(data)
+          if (m.type === 'status') onStatus(m)
+          else if (m.type === 'check') onTool(m)
+          else show('모르는 메시지를 받았다')
+        }
+        mine.onclose = () => {
+          if (mine !== ws) return
+          state.connected = false
+          resetDecoder()
+          pressed.clear()
+          if (state.refused !== null) show(`거절됨(${state.refused}): ${REFUSED[state.refused] ?? '알 수 없는 이유'}`)
+          else if (!state.decodeError) show(`연결이 끊겼다(${state.closed ?? '도구가 끊음'})`)
+          events.push('closed')
+        }
+      }
+      function onStatus(m) {
+        state.status = m
+        events.push(m.code ?? m.state)
+        if (m.state === 'starting') show('화면 앱을 기다리는 중')
+        else if (m.state === 'error') show(CODES[m.code] ?? '화면 오류')
+        else show(m.canControl ? '연결됨' : '보기만 된다. 손쉬운 사용 권한이 없다')
+      }
+      function onTool(m) {
+        if (m.event === 'mbps') state.mbps = m.mbps
+        if (m.event === 'refused') state.refused = m.status
+        if (m.event === 'closed') state.closed = m.code
+        waiting = waiting.filter((w) => !w(m))
+      }
+      /** 도구의 답을 기다린다. 오지 않으면 undefined. */
+      const answer = (names, ms = 11_000) =>
+        new Promise((done) => {
+          const timer = setTimeout(() => done(undefined), ms)
+          waiting.push((m) => {
+            if (!names.includes(m.event)) return false
+            clearTimeout(timer)
+            done(m)
+            return true
+          })
+        })
+
+      // ── 재생: device-stream.ts처럼 kind 2로 설정하고 3부터 푼다. ──
+      // 데몬이 ack로 밀림을 재어 버리므로, 디코더가 밀려도 여기서는 버리지 않는다.
+      let decoder
+      let codec
+      let config
+      let prepend = false
+      let waitKey = true
+      let latest
+      /** 마지막으로 그린 프레임을 캡처한 시각(보내는 기기의 시계). */
+      let shownPts = null
+      /** 받은 시각 - 캡처한 시각의 최솟값. 두 기기의 시계 차이와 가장 빠른 전송 시간이 함께 들어 있다. */
+      let base = Infinity
+      let baseThrottled = false
+
+      function resetDecoder() {
+        if (decoder && decoder.state !== 'closed') decoder.close()
+        decoder = codec = undefined
+        waitKey = true
+        latest?.close()
+        latest = undefined
+        shownPts = null
+      }
+      function codecOf(b) {
+        for (let i = 0; i + 6 < b.length; i++)
+          if (!b[i] && !b[i + 1] && b[i + 2] === 1 && (b[i + 3] & 31) === 7)
+            return `avc1.${[4, 5, 6].map((k) => b[i + k].toString(16).padStart(2, '0')).join('')}`
+      }
+      function decodeFailed() {
+        resetDecoder()
+        state.decodeError = true
+        show('영상을 풀지 못했다. 다시 연결을 누른다')
+        events.push('decode_failed')
+        ws.close()
+      }
+      function onConfig(data) {
+        const next = codecOf(data)
+        if (!next) return
+        config = data
+        prepend = waitKey = true
+        if (decoder?.state === 'configured' && codec === next) return
+        resetDecoder()
+        codec = next
+        try {
+          const mine = new VideoDecoder({
+            output: (frame) => {
+              if (mine !== decoder) return frame.close()
+              latest?.close()
+              latest = frame
+              decoding--
+              ack()
+            },
+            error: () => mine === decoder && decodeFailed(),
+          })
+          decoder = mine
+          decoder.configure({ codec, optimizeForLatency: true })
+        } catch {
+          decodeFailed()
+        }
+      }
+      function onFrame(buffer) {
+        const view = new DataView(buffer)
+        const kind = view.getUint8(0)
+        const pts = view.getFloat64(8)
+        let data = new Uint8Array(buffer, 16)
+        totals.bytes += buffer.byteLength
+        if (kind === 2) return onConfig(data)
+        if (kind !== 3 && kind !== 4) return show(`모르는 프레임 종류: ${kind}`)
+        received++
+        totals.received++
+        if (wall() - pts < base) {
+          base = wall() - pts
+          baseThrottled = state.mbps !== null
+        }
+        const key = kind === 3
+        if (!decoder || (!key && waitKey)) return ack()
+        if (key && prepend) {
+          const joined = new Uint8Array(config.length + data.length)
+          joined.set(config)
+          joined.set(data, config.length)
+          data = joined
+          prepend = false
+        }
+        waitKey = false
+        decoding++
+        try {
+          decoder.decode(
+            new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: Math.round(pts * 1000), data }),
+          )
+        } catch {
+          decodeFailed()
+        }
+      }
+
+      /** 새 그림을 그릴 때마다 그린 시각을 받는다. */
+      const onPaint = new Set()
+      /** 화면을 새로 고칠 때마다 부른다. */
+      const onTick = new Set()
+      function tick() {
+        if (latest) {
+          if (canvas.width !== latest.displayWidth || canvas.height !== latest.displayHeight) {
+            canvas.width = latest.displayWidth
+            canvas.height = latest.displayHeight
+          }
+          ctx.drawImage(latest, 0, 0)
+          shownPts = latest.timestamp / 1000
+          latest.close()
+          latest = undefined
+          totals.painted++
+          const now = performance.now()
+          for (const f of onPaint) f(now)
+        }
+        for (const f of onTick) f()
+        requestAnimationFrame(tick)
+      }
+
+      // ── 입력 ──
+      const pressed = new Set()
+      const modsOf = (e) => (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0) | (e.metaKey ? 8 : 0)
+      const key = (code, down, mods = 0) => send({ type: 'key', code, down, mods })
+      const release = () => {
+        pressed.clear()
+        send({ type: 'release' })
+      }
+      canvas.addEventListener('keydown', (e) => {
+        e.preventDefault()
+        if (!e.code) return
+        pressed.add(e.code)
+        key(e.code, true, modsOf(e))
+      })
+      canvas.addEventListener('keyup', (e) => {
+        e.preventDefault()
+        if (!e.code) return
+        // 맥 브라우저는 Cmd를 누른 동안 뗀 글자 키를 알리지 않는다. Cmd를 뗄 때 함께 뗀다.
+        if (e.key === 'Meta')
+          for (const code of pressed) {
+            if (/^(Shift|Control|Alt|Meta)/.test(code)) continue
+            pressed.delete(code)
+            key(code, false, modsOf(e))
+          }
+        pressed.delete(e.code)
+        key(e.code, false, modsOf(e))
+      })
+      canvas.addEventListener('blur', release)
+
+      const clamp = (n, low, high) => Math.min(high, Math.max(low, n))
+      let click = { count: 1, time: -Infinity, x: 0, y: 0, buttons: 0 }
+      function pointer(e) {
+        const r = canvas.getBoundingClientRect()
+        const x = clamp((e.clientX - r.left) / r.width, 0, 1)
+        const y = clamp((e.clientY - r.top) / r.height, 0, 1)
+        send({ type: 'pointer', x, y, buttons: e.buttons & 3, clicks: click.count })
+      }
+      canvas.addEventListener('pointerdown', (e) => {
+        canvas.focus()
+        canvas.setPointerCapture(e.pointerId)
+        const near = Math.hypot(e.clientX - click.x, e.clientY - click.y) < 5 && e.timeStamp - click.time < 500
+        const count = near && e.buttons === click.buttons ? (click.count % 3) + 1 : 1
+        click = { count, time: e.timeStamp, x: e.clientX, y: e.clientY, buttons: e.buttons }
+        pointer(e)
+      })
+      for (const name of ['pointermove', 'pointerup']) canvas.addEventListener(name, pointer)
+      canvas.addEventListener('pointercancel', release)
+      canvas.addEventListener('contextmenu', (e) => e.preventDefault())
+      canvas.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault()
+          const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1
+          send({
+            type: 'wheel',
+            dx: clamp(e.deltaX * unit, -2000, 2000),
+            dy: clamp(e.deltaY * unit, -2000, 2000),
+          })
+        },
+        { passive: false },
+      )
+      $('send').onclick = () => {
+        if ($('text').value) send({ type: 'text', text: $('text').value })
+        $('text').value = ''
+      }
+
+      // ── 색 읽기: 시험 창(screen-motion.swift)의 두 막대 ──
+      const probe = new OffscreenCanvas(240, 135).getContext('2d', { willReadFrequently: true })
+      probe.imageSmoothingEnabled = false
+      /** 색 공간이 달라도 구분되게 넉넉히 나눈다. */
+      function colorOf(d, i) {
+        const [r, g, b] = [d[i], d[i + 1], d[i + 2]]
+        if (r > 160 && g < 110) return b > 160 ? 'magenta' : b < 110 ? 'red' : null
+        if (b > 160 && r < 110 && g < 110) return 'blue'
+        return g > 160 && r < 150 && b < 130 ? 'green' : null
+      }
+      function grid() {
+        probe.drawImage(canvas, 0, 0, 240, 135)
+        const { data } = probe.getImageData(0, 0, 240, 135)
+        return Array.from({ length: 240 * 135 }, (_, i) => colorOf(data, i * 4))
+      }
+      function colorAt({ x, y }) {
+        probe.drawImage(canvas, Math.floor(x * canvas.width), Math.floor(y * canvas.height), 1, 1, 0, 0, 1, 1)
+        return colorOf(probe.getImageData(0, 0, 1, 1).data, 0)
+      }
+      /** 새로 그린 화면에서 check가 값을 줄 때까지 기다린다. 늦으면 undefined. */
+      const painted = (check, ms) =>
+        new Promise((done) => {
+          const finish = (value) => {
+            clearTimeout(timer)
+            onPaint.delete(look)
+            done(value)
+          }
+          const look = (now) => {
+            const value = check(now)
+            if (value !== undefined) finish(value)
+          }
+          const timer = setTimeout(() => finish(undefined), ms)
+          onPaint.add(look)
+        })
+      /** act를 했을 때 두 색 사이에서 바뀐 막대의 가운데(화면에 대한 비율). */
+      function locate(colors, act) {
+        const before = grid()
+        act()
+        return painted(() => {
+          const now = grid()
+          let [n, x, y] = [0, 0, 0]
+          for (let i = 0; i < now.length; i++) {
+            if (now[i] === before[i] || !colors.includes(now[i]) || !colors.includes(before[i])) continue
+            n++
+            x += i % 240
+            y += Math.floor(i / 240)
+          }
+          return n < 20 ? undefined : { x: (x / n + 0.5) / 240, y: (y / n + 0.5) / 135 }
+        }, 3000)
+      }
+
+      // ── 측정. 돌려주는 값은 숫자와 상태 이름뿐이다. ──
+      async function waitLive(ms = 20_000) {
+        for (const until = performance.now() + ms; performance.now() < until; await sleep(20))
+          if (state.status?.state === 'live' && shownPts !== null) return true
+        return false
+      }
+      async function needLive() {
+        if (!(await waitLive())) throw new Error('화면이 나오지 않는다')
+        if (document.visibilityState !== 'visible') throw new Error('이 탭이 보여야 잴 수 있다')
+      }
+      const rtt = async () => {
+        send({ check: 'rtt' })
+        return round((await answer(['rtt']))?.ms ?? NaN)
+      }
+      /** seconds 동안 그린 시각을 모은다. 가장 긴 틈에는 시작과 끝의 빈 시간도 들어간다. */
+      async function watch(seconds) {
+        const from = { ...totals, time: performance.now() }
+        let last = from.time
+        let maxGap = 0
+        const see = (now) => {
+          maxGap = Math.max(maxGap, now - last)
+          last = now
+        }
+        onPaint.add(see)
+        await sleep(seconds * 1000)
+        onPaint.delete(see)
+        const now = performance.now()
+        see(now)
+        const s = (now - from.time) / 1000
+        return {
+          fps: round((totals.painted - from.painted) / s),
+          receivedFps: round((totals.received - from.received) / s),
+          mbps: round(((totals.bytes - from.bytes) * 8) / 1e6 / s),
+          maxGapMs: round(maxGap),
+        }
+      }
+
+      const check = {
+        state: () => ({ ...state, width: canvas.width, height: canvas.height, ...totals, decoding }),
+        waitLive,
+        /** 움직이는 시험 창을 띄워 두고 잰다. */
+        async fps(seconds = 10, rounds = 3) {
+          await needLive()
+          const out = []
+          for (let i = 0; i < rounds; i++) out.push(await watch(seconds))
+          return out
+        },
+        /** 키를 보낸 때부터 시험 창의 위 막대 색이 바뀐 그림을 그린 때까지. */
+        async keys(count = 16, code = 'Space') {
+          await needLive()
+          const tap = () => (key(code, true), key(code, false))
+          const colors = ['blue', 'red']
+          const bar = await locate(colors, tap)
+          if (!bar) throw new Error('키를 눌러도 시험 창의 위 막대가 바뀌지 않는다. 시험 창을 한 번 누른다')
+          const times = []
+          for (let i = 0; i < count; i++) {
+            // 프레임 간격과 박자가 맞지 않게 쉬는 시간을 흩뜨린다.
+            await sleep(300 + Math.random() * 300)
+            const before = colorAt(bar)
+            const from = performance.now()
+            tap()
+            const ms = await painted((now) => {
+              const color = colorAt(bar)
+              return colors.includes(color) && color !== before ? now - from : undefined
+            }, 3000)
+            if (ms !== undefined) times.push(ms)
+          }
+          const sorted = times.sort((a, b) => a - b)
+          const middle = (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.ceil((sorted.length - 1) / 2)]) / 2
+          return {
+            count,
+            missed: count - times.length,
+            medianMs: round(middle),
+            minMs: round(sorted[0]),
+            maxMs: round(sorted.at(-1)),
+          }
+        },
+        /** 보이는 그림이 가장 빨랐던 프레임보다 얼마나 더 낡았는지. 움직이는 시험 창이 있어야 한다. */
+        async delay(seconds = 30) {
+          await needLive()
+          const samples = []
+          const see = () => samples.push(shownPts === null ? Infinity : wall() - shownPts - base)
+          onTick.add(see)
+          await sleep(seconds * 1000)
+          onTick.delete(see)
+          const third = Math.floor(samples.length / 3)
+          return {
+            seconds,
+            medianMs: round(at(samples, 0.5)),
+            p95Ms: round(at(samples, 0.95)),
+            maxMs: round(at(samples, 1)),
+            lastMs: round(samples.at(-1)),
+            thirdsMs: [0, 1, 2].map((i) => round(at(samples.slice(i * third, (i + 1) * third), 0.5))),
+            baseThrottled,
+            rttMs: await rtt(),
+          }
+        },
+        /** 이 시간 동안 화면이 끊긴 가장 긴 틈과 그동안의 상태. 화면 앱을 끝내 볼 때 쓴다. */
+        async gap(seconds = 20) {
+          await needLive()
+          events = []
+          const { maxGapMs, fps } = await watch(seconds)
+          return { maxGapMs, fps, events: [...events], connected: state.connected, live: shownPts !== null }
+        },
+        rtt,
+        /** Mbps. null이면 제한을 푼다. */
+        async throttle(mbps) {
+          send({ check: 'throttle', mbps })
+          const done = await answer(['mbps', 'bad_message'])
+          if (done?.event !== 'mbps') throw new Error('속도를 바꾸지 못했다')
+          return done.mbps
+        },
+        key,
+        text: (text) => void send({ type: 'text', text }),
+        release,
+        /** 앞서 보낸 입력이 닿은 뒤 끊는다. 'cut' 또는 'silent'. */
+        async drop(mode = 'cut') {
+          send({ check: 'drop', mode })
+          const done = await answer(['dropped', 'drop_failed', 'bad_message'])
+          if (done?.event !== 'dropped') throw new Error('연결을 끊지 못했다')
+        },
+        async reconnect() {
+          connect()
+          return waitLive()
+        },
+        /** Shift를 누른 채 끊고 다시 붙어, 시험 창의 아래 막대가 Shift를 뗀 것으로 바뀔 때까지 잰다. */
+        async holdDrop(mode = 'cut', seconds = 30) {
+          await needLive()
+          // 재는 동안 창을 옮겨 다녀도 release가 나가지 않게 한다.
+          canvas.blur()
+          const bar = await locate(['green', 'magenta'], () => key('ShiftLeft', true, 1))
+          if (!bar || colorAt(bar) !== 'magenta') {
+            release()
+            throw new Error('Shift를 눌러도 시험 창의 아래 막대가 자홍으로 바뀌지 않는다')
+          }
+          await check.drop(mode)
+          const from = performance.now()
+          connect()
+          const ms = await painted((now) => (colorAt(bar) === 'green' ? now - from : undefined), seconds * 1000)
+          // 남았으면 떼어 둔다. 앱이 이 키를 모르면 release로는 떨어지지 않아 눌렀다 뗀다.
+          if (ms === undefined) (key('ShiftLeft', true, 1), key('ShiftLeft', false))
+          return { mode, released: ms !== undefined, withinMs: ms === undefined ? null : round(ms) }
+        },
+        end: () => void send({ check: 'end' }),
+      }
+      window.check = check
+
+      const run = (id, name, measure) =>
+        ($(id).onclick = async () => {
+          for (const b of document.querySelectorAll('button.measure')) b.disabled = true
+          const line = (text) => (($('log').textContent += `${name}: ${text}\n`), ($('log').scrollTop = 1e6))
+          line('재는 중')
+          try {
+            line(JSON.stringify(await measure()))
+          } catch (e) {
+            line(e.message)
+          }
+          for (const b of document.querySelectorAll('button.measure')) b.disabled = false
+        })
+      for (const id of ['fps', 'keys', 'delay', 'cut', 'silent']) $(id).className = 'measure'
+      run('fps', '초당 장수', () => check.fps())
+      run('keys', '키 반응', () => check.keys())
+      run('delay', '지연', () => check.delay())
+      run('cut', '끊기', () => check.holdDrop('cut'))
+      run('silent', '멈추기', () => check.holdDrop('silent'))
+      $('release').onclick = release
+      $('again').onclick = connect
+      $('end').onclick = check.end
+
+      let before = { ...totals }
+      setInterval(() => {
+        const mbps = ((totals.bytes - before.bytes) * 8) / 1e6
+        $('rate').textContent =
+          `${canvas.width}×${canvas.height} · 초당 ${totals.painted - before.painted}장 · ${mbps.toFixed(1)} Mbps`
+        before = { ...totals }
+      }, 1000)
+      requestAnimationFrame(tick)
+      if ('VideoDecoder' in window) connect()
+      else show('이 브라우저는 WebCodecs를 지원하지 않는다')
+    </script>
+  </body>
+</html>

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { E2E_EXT_URL, E2E_PORT, E2E_TOKEN, E2E_URL } from './real-env.js'
+import { E2E_EXT_URL, E2E_PORT, E2E_SCRATCH, E2E_TOKEN, E2E_URL } from './real-env.js'
 
 // 실제 에이전트가 그린 차트가 채팅에 뜨는지 본다. 시험 워크트리에서만 세션을 만들고 끝에 닫는다.
 test.skip(!process.env.KRILL_E2E_HOST || process.env.KRILL_E2E_AGENT !== '1', 'KRILL_E2E_AGENT=1이 없으면 건너뛴다')
@@ -38,7 +38,7 @@ test.afterAll(async () => {
 
 test('차트로 보여 달라고만 하면 그 자리에 뜬다', async () => {
   await page.goto(E2E_URL)
-  await page.locator('[data-kind="worktree"]', { hasText: 'krill-conf-' }).first().click({ timeout: 20_000 })
+  await page.locator('[data-kind="worktree"]', { hasText: E2E_SCRATCH }).first().click({ timeout: 20_000 })
   await page.getByRole('button', { name: 'New tab', exact: true }).click()
   await page.getByRole('menuitem', { name: /Claude Code/ }).click({ timeout: 20_000 })
   await say('지역별 지연 시간이 서울 31ms, 도쿄 82ms, 싱가포르 64ms야. 차트로 보여 줘')
@@ -100,7 +100,7 @@ test('폰에서도 같은 차트가 뜨고 옆으로 밀리지 않는다', async
   await phone.goto(`${E2E_EXT_URL}/?lang=en`)
   await phone.getByRole('button', { name: 'Spaces' }).click()
   // 시험 워크트리의 세션은 하나뿐이고, 줄은 터미널 다음에 온다.
-  const wt = phone.locator('[data-kind="worktree"]', { hasText: 'krill-conf-' }).first()
+  const wt = phone.locator('[data-kind="worktree"]', { hasText: E2E_SCRATCH }).first()
   await wt.getByRole('button').last().click({ timeout: 20_000 })
   await expect(figure(phone).first()).toBeVisible({ timeout: 30_000 })
   await figure(phone).first().scrollIntoViewIfNeeded()

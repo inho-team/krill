@@ -145,6 +145,9 @@ importers:
 
   packages/daemon:
     dependencies:
+      '@krill/protocol':
+        specifier: workspace:*
+        version: link:../protocol
       '@xterm/addon-serialize':
         specifier: 0.14.0
         version: 0.14.0

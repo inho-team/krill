@@ -6,6 +6,19 @@ export const DAEMON_PORT = 47810
 export const appId = (sha256: string): string => sha256.slice(0, 12)
 export const CLOSE = { revoked: 4401, restarting: 1012 } as const
 
+export const STATES = ['idle', 'working', 'done', 'blocked', 'error'] as const
+
+/** 터미널에서 도는 에이전트가 스스로 알린 상태. */
+export const AgentState = z.object({
+  state: z.enum(STATES),
+  app: z.string().optional(),
+  title: z.string().optional(),
+  msg: z.string().optional(),
+  /** 이 상태가 된 때(데몬 시각, ms). 글만 바뀌면 그대로다. */
+  at: z.number(),
+})
+export type AgentState = z.infer<typeof AgentState>
+
 export const Session = z.object({
   id: z.string(),
   pid: z.number(),
@@ -19,6 +32,8 @@ export const Session = z.object({
   alive: z.boolean(),
   exitCode: z.number().optional(),
   gap: z.boolean(),
+  /** 나중 버전이 모르는 상태를 보내도 터미널은 계속 쓴다. */
+  agent: AgentState.optional().catch(undefined),
 })
 export type Session = z.infer<typeof Session>
 

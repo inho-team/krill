@@ -126,8 +126,8 @@ export const session = (id: string, over: Partial<Session> = {}): Session => ({
   ...pick(over),
 })
 
-function pick({ cwd, cols, rows, alive, gap, title, exitCode }: Partial<Session>): Partial<Session> {
+function pick({ cwd, cols, rows, alive, gap, title, exitCode, agent }: Partial<Session>): Partial<Session> {
   return Object.fromEntries(
-    Object.entries({ cwd, cols, rows, alive, gap, title, exitCode }).filter(([, v]) => v !== undefined),
+    Object.entries({ cwd, cols, rows, alive, gap, title, exitCode, agent }).filter(([, v]) => v !== undefined),
   )
 }

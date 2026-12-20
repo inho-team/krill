@@ -175,7 +175,9 @@ test('krill 화면이 알린 자리에 놓고, 떼면 정지 화면만 남는다
   await loaded(id)
   const boundsOf = () =>
     app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0]!.contentView.children.map((v) => v.getBounds()),
+      BrowserWindow.getAllWindows()
+        .find((w) => w.getTitle() !== 'krill browser')!
+        .contentView.children.map((v) => v.getBounds()),
     )
   const before = (await boundsOf()).length
   await bridge(`(b) => b.place('${id}', { x: 270.4, y: 100, width: 500, height: 300 })`)
@@ -196,7 +198,11 @@ test('krill 화면이 알린 자리에 놓고, 떼면 정지 화면만 남는다
 test('에이전트 페이지는 krill 화면이 놓을 수 없고, 권한 요청은 묻지 않고 거절된다', async () => {
   const space = await agentPage('agentC')
   // 놓을 수는 없고 보기만 한다.
-  const views = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.contentView.children.length)
+  const views = () =>
+    app.evaluate(
+      ({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().find((w) => w.getTitle() !== 'krill browser')!.contentView.children.length,
+    )
   const before = await views()
   await bridge(`(b) => b.place('${space}-p1', { x: 0, y: 0, width: 300, height: 300 })`)
   expect(await bridge<string>(`(b) => b.capture('${space}-p1')`)).toMatch(/^data:image\/jpeg;base64,.{100}/)
@@ -295,7 +301,11 @@ test('공간을 닫으면 받던 파일도 멈춘다', async () => {
 test('krill 화면이 다시 읽히면 놓았던 페이지를 뗀다', async () => {
   const id = await openMine(`${site.url}/?t=stuck`)
   await loaded(id)
-  const count = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.contentView.children.length)
+  const count = () =>
+    app.evaluate(
+      ({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().find((w) => w.getTitle() !== 'krill browser')!.contentView.children.length,
+    )
   const before = await count()
   await bridge(`(b) => b.place('${id}', { x: 300, y: 100, width: 400, height: 300 })`)
   await expect.poll(count).toBe(before + 1)
@@ -308,7 +318,7 @@ test('krill 화면이 다시 읽히면 놓았던 페이지를 뗀다', async () 
 })
 
 // 창을 닫으므로 마지막에 둔다.
-test('창을 닫아도 페이지가 살아 있고, 공간을 닫으면 프로세스와 투명 창이 사라진다', async () => {
+test('창을 닫아도 페이지가 살아 있고, 공간을 닫으면 프로세스가 사라지고 투명 창은 감춰진다', async () => {
   const id = await openMine(`${site.url}/?t=mineLive`)
   await loaded(id)
   await bridge(`(b) => b.place('${id}', { x: 300, y: 100, width: 400, height: 300 })`)
@@ -326,7 +336,9 @@ test('창을 닫아도 페이지가 살아 있고, 공간을 닫으면 프로세
   expect(await pidOf('agentLive')).toBe(pid)
   await closeSpace(space)
   await expect.poll(() => alive(pid), { timeout: 10_000 }).toBe(false)
-  await expect.poll(windows).toBe(0)
+  const shown = () =>
+    app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.isVisible()).length)
+  await expect.poll(shown).toBe(0)
   expect(alive(minePid)).toBe(true)
   await closeMine(id)
   await expect.poll(() => alive(minePid), { timeout: 10_000 }).toBe(false)

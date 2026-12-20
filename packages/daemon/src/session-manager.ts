@@ -6,6 +6,8 @@ import { HostClient, HostRefused, type HostSession } from './host/client.js'
 import { startHost } from './host/process.js'
 import { StartupDa1 } from './host/startup-da1.js'
 import { Screen } from './screen.js'
+import { AgentStatus, type SavedStatus } from './program-status.js'
+import type { AgentState } from './protocol.js'
 import { recover } from './recover.js'
 import { loadSessions, metaOf, planRestore, type Meta } from './restore.js'
 import { SessionLog, writeFile, type Checkpoint, type WriteFile } from './session-log.js'
@@ -26,9 +28,16 @@ export type SessionInfo = {
   exitCode?: number
   /** 출력 일부가 빠졌거나, 빠지지 않았다고 확신할 수 없다. 한 번 켜지면 꺼지지 않는다. */
   gap: boolean
+  /** 이 터미널에서 도는 에이전트가 알린 상태. */
+  agent?: AgentState
 }
 /** session.json. 호스트 PID, ptyId, 셸 PID가 모두 맞는 터미널만 같은 세션이다. */
-export type SavedSession = Omit<SessionInfo, 'title'> & { hostPid: number; ptyId: number }
+export type SavedSession = Omit<SessionInfo, 'title' | 'agent'> & {
+  hostPid: number
+  ptyId: number
+  /** 앞 버전 데몬은 이 파일의 값을 그대로 내보낸다. 낡은 상태가 나가지 않게 agent와 다른 이름을 쓴다. */
+  status?: SavedStatus
+}
 
 export type SessionSink = {
   snapshot(s: Checkpoint): void
@@ -44,6 +53,9 @@ type Entry = {
   log?: SessionLog
   screen: Screen
   title?: string
+  agent?: AgentState | undefined
+  /** 상태가 바뀌어 곧 저장하고 알린다. */
+  statusTimer?: NodeJS.Timeout | undefined
   /** session.json에 못 쓴 내용이 있어 다시 쓰려고 기다린다. */
   retry?: NodeJS.Timeout
   viewers: Set<Viewer>
@@ -74,6 +86,8 @@ const SAVE_RETRY_MS = 1000
 const MAX_TITLE = 200
 /** 제목을 계속 바꾸는 프로그램(진행 표시)이 있어 이 간격으로만 알린다. */
 const TITLE_MS = 1000
+/** 상태를 쏟아 내는 프로그램이 있어도 이 간격으로만 저장하고 알린다. */
+const STATUS_MS = 100
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
 export class SessionManager {
@@ -272,6 +286,7 @@ export class SessionManager {
     for (const entry of this.entries.values()) {
       this.flush(entry)
       clearTimeout(entry.retry)
+      clearTimeout(entry.statusTimer)
       entry.screen.dispose()
     }
     this.entries.clear()
@@ -303,14 +318,18 @@ export class SessionManager {
   private reopen(saved: SavedSession): Entry {
     try {
       const log = this.openLog(saved.id)
-      const entry = this.add({ ...saved, gap: saved.gap || log.damaged }, Screen.from(log.load(), saved), log)
+      const entry = this.add(
+        { ...saved, gap: saved.gap || log.damaged },
+        Screen.from(log.load(), saved, saved.status),
+        log,
+      )
       // 저장된 크기는 마지막 크기라서, 처음 크기도 기록에 남긴다.
       if (log.isNew) this.record(entry, () => log.appendResize(saved.cols, saved.rows))
       return entry
     } catch (e) {
       // 파일 하나가 깨졌다고 데몬 전체가 멈추면 안 된다. 파일은 그대로 두고 기록 없이 계속한다.
       console.error(`터미널 기록을 열지 못했다: ${(e as NodeJS.ErrnoException).code ?? (e as Error).name}`)
-      return this.add({ ...saved, gap: true }, new Screen(saved.cols, saved.rows))
+      return this.add({ ...saved, gap: true }, new Screen(saved.cols, saved.rows, new AgentStatus(saved.status)))
     }
   }
 
@@ -377,13 +396,27 @@ export class SessionManager {
   }
 
   private add(saved: SavedSession, screen: Screen, log?: SessionLog): Entry {
-    const entry: Entry = { saved, screen, viewers: new Set(), ...(log ? { log } : {}) }
+    const entry: Entry = { saved, screen, agent: screen.status.current, viewers: new Set(), ...(log ? { log } : {}) }
     this.entries.set(saved.id, entry)
     screen.onTitle((title) => {
       entry.title = title.slice(0, MAX_TITLE)
       this.changed(TITLE_MS)
     })
+    screen.onAgent((agent) => this.agentChanged(entry, agent))
     return entry
+  }
+
+  private agentChanged(entry: Entry, agent: AgentState | undefined): void {
+    const { saved, screen } = entry
+    const status = screen.status.saved
+    if (!saved.alive || JSON.stringify(status) === JSON.stringify(saved.status)) return
+    entry.agent = agent
+    saved.status = status
+    // 저장하기 전에 데몬이 죽어도 기록에서 다시 읽는다.
+    entry.statusTimer ??= setTimeout(() => {
+      entry.statusTimer = undefined
+      this.update(entry)
+    }, STATUS_MS)
   }
 
   private output(entry: Entry, data: Buffer): void {
@@ -409,6 +442,9 @@ export class SessionManager {
   private exited(entry: Entry, code: number | undefined): void {
     if (!entry.saved.alive) return
     entry.saved.alive = false
+    // 셸이 끝났으면 그 안의 에이전트도 끝났다.
+    delete entry.agent
+    delete entry.saved.status
     if (code !== undefined) entry.saved.exitCode = code
     this.update(entry)
     this.notify(entry, (sink) => sink.exit(code))
@@ -461,6 +497,7 @@ export class SessionManager {
     this.entries.delete(entry.saved.id)
     entry.viewers.clear()
     clearTimeout(entry.retry)
+    clearTimeout(entry.statusTimer)
     entry.screen.dispose()
     this.changed()
     await rm(this.sessionDir(entry.saved.id), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
@@ -508,9 +545,9 @@ function meta({ id, cwd, worktreeId, shell, createdAt }: SavedSession): Meta {
   return { sessionId: id, cwd, ...(worktreeId ? { worktreeId } : {}), shell, createdAt }
 }
 
-function info({ saved, title }: Entry): SessionInfo {
-  const { hostPid: _hostPid, ptyId: _ptyId, ...rest } = saved
-  return { ...rest, title: title || saved.shell }
+function info({ saved, title, agent }: Entry): SessionInfo {
+  const { hostPid: _hostPid, ptyId: _ptyId, status: _status, ...rest } = saved
+  return { ...rest, title: title || saved.shell, ...(saved.alive && agent ? { agent } : {}) }
 }
 
 function checkSize(cols: number, rows: number): void {
