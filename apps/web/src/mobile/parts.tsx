@@ -30,7 +30,11 @@ export function IconButton(p: { label: string; onClick(): void; children: ReactN
 export function StatusDot({ status }: { status: AgentStatus | undefined }) {
   const color = dotColor(status)
   return color ? (
-    <span aria-hidden="true" style={{ width: 6, height: 6, flex: 'none', borderRadius: '50%', background: color }} />
+    <span
+      aria-hidden="true"
+      data-dot={status}
+      style={{ width: 6, height: 6, flex: 'none', borderRadius: '50%', background: color }}
+    />
   ) : null
 }
 

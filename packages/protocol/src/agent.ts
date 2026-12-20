@@ -34,6 +34,10 @@ export type AgentSummary = {
   lastMessage?: string
   model?: string
   effort?: string
+  /** 터미널에서 도는 에이전트면 그 터미널. sessionId와 같다. */
+  terminalId?: string
+  /** 맡은 일을 마쳐 쉬는 중이다(터미널 에이전트만). */
+  done?: true
   updatedAt: number
 }
 

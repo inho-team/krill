@@ -1,5 +1,5 @@
 import { expect, onTestFinished, test, vi } from 'vitest'
-import { fakeDaemon } from './fake-daemon.js'
+import { fakeDaemon, session } from './fake-daemon.js'
 import { screen, startTestServer } from './helpers.js'
 
 test('데스크톱과 폰이 같은 krill 터미널을 함께 쓰고, 폰이 떠나면 크기가 돌아온다', async () => {
@@ -52,4 +52,37 @@ test('데스크톱과 폰이 같은 krill 터미널을 함께 쓰고, 폰이 떠
   desk.send({ type: 'terminal.close', ...ref })
   await vi.waitFor(() => expect(daemon.state.sessions).toEqual([]))
   expect(desk.ofType('error')).toEqual([])
+})
+
+test('데몬 터미널의 에이전트가 화면과 알림에 나가고, 끊겼다 돌아와도 또 알리지 않는다', async () => {
+  const daemon = await fakeDaemon()
+  const { server, auth } = await startTestServer()
+  onTestFinished(async () => {
+    await server.close()
+    await daemon.stop()
+  })
+  const api = async (path: string, method: string, body: object) =>
+    (await fetch(`${server.url}/api/v1${path}`, { method, headers: auth, body: JSON.stringify(body) })).json()
+  const { id: hostId } = (await api('/hosts', 'POST', { name: 'win', pairingCode: 'x' })) as { id: string }
+  const desk = await screen(server.url)
+  const show = (state: 'working' | 'blocked') => {
+    daemon.state.sessions = [session('s1', { agent: { state, app: 'codex', at: 1 } })]
+    daemon.send({ type: 'sessions', sessions: daemon.state.sessions })
+  }
+  const agents = () =>
+    desk
+      .ofType('agents.changed')
+      .at(-1)
+      ?.sessions.map((s) => [s.terminalId, s.status])
+  await api(`/hosts/${hostId}/daemon`, 'PUT', { code: daemon.codeText() })
+  await vi.waitFor(() => expect(daemon.sockets.size).toBe(1))
+  show('working')
+  await vi.waitFor(() => expect(agents()).toEqual([['krill:s1', 'working']]))
+  show('blocked')
+  await vi.waitFor(() => expect(desk.ofType('alert').map((m) => m.alert.kind)).toEqual(['needsYou']))
+
+  daemon.drop()
+  await vi.waitFor(() => expect(agents()).toEqual([]))
+  await vi.waitFor(() => expect(agents()).toEqual([['krill:s1', 'attention']]), 5000)
+  expect(desk.ofType('alert')).toHaveLength(1)
 })

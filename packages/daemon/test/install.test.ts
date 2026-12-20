@@ -5,7 +5,7 @@ import { expect, test } from 'vitest'
 import { readCurrent, writeCurrent } from '../src/install/current.js'
 import { install, uninstall } from '../src/install/install.js'
 import { runLauncher } from '../src/install/launcher.js'
-import { askLauncher } from '../src/install/launcher-status.js'
+import { askLauncher, holdLauncher, type LauncherStatus } from '../src/install/launcher-status.js'
 import { taskXml } from '../src/install/task-xml.js'
 import { cleanup, conptyDllPath, hostBinary, isAlive, testDir, waitFor, win } from './helpers.js'
 import { connectTo, daemonFile } from './installed.js'
@@ -236,6 +236,24 @@ test('다시 설치한 버전이 켜지지 않으면 앞 버전으로 돌아가�
   expect(w.tasks.get('krill-daemon')).toBe(task)
 })
 
+test('바꾸는 동안 launcher가 한동안 답하지 않아도 기다렸다가 작업까지 등록한다', async ({ onTestFinished }) => {
+  const w = world(onTestFinished)
+  mkdirSync(w.root, { recursive: true })
+  let changedAt: number | undefined
+  const launcher = await holdLauncher(w.root, () => {
+    const current = readCurrent(w.root)
+    if (!current) return { runtime: '', app: '', ready: false }
+    changedAt ??= Date.now()
+    // 5초는 묻는 쪽이 한 번에 기다리는 2초를 두 번 넘긴다. 그동안은 빈 답만 준다.
+    return Date.now() - changedAt < 5000 ? (undefined as unknown as LauncherStatus) : { ...current, ready: true }
+  })
+  onTestFinished(() => launcher!.release())
+  await w.install(w.pack('p'))
+  expect(element(w.tasks.get('krill-daemon')!, 'Arguments')).toContain(readCurrent(w.root)!.runtime)
+  // 답하지 않는 launcher도 켜져 있는 것이라 또 켜지 않는다.
+  expect(w.calls).not.toContain('/Run')
+}, 20_000)
+
 test('이름이 같은 다른 예약 작업은 덮어쓰지 않는다', async ({ onTestFinished }) => {
   const w = world(onTestFinished)
   w.tasks.set('krill-daemon', '<Task>남의 작업</Task>')
@@ -264,6 +282,25 @@ test('uninstall은 작업과 daemon 폴더를 지우고 자료는 남긴다', as
   expect(w.tailscaleCalls.at(-1)).toEqual(['serve', '--tcp=47810', 'off'])
   expect(existsSync(w.dataDir)).toBe(false)
 })
+
+test('끝나는 동안 launcher가 한동안 답하지 않아도 기다렸다가 지운다', async ({ onTestFinished }) => {
+  const w = world(onTestFinished)
+  mkdirSync(w.root, { recursive: true })
+  let released: Promise<void> | undefined
+  const launcher = await holdLauncher(w.root, () => {
+    const current = readCurrent(w.root)
+    if (!current?.stopped) return { runtime: '', app: '', ...current, ready: true }
+    // 멈추라고 하면 묻는 쪽이 한 번에 기다리는 2초보다 길게 빈 답만 주다가 끝난다.
+    released ??= new Promise<void>((r) => setTimeout(r, 3000)).then(() => launcher!.release())
+    return undefined as unknown as LauncherStatus
+  })
+  onTestFinished(() => released ?? launcher!.release())
+  await w.install(w.pack('p'))
+  await w.uninstall()
+  expect(released).toBeDefined()
+  expect(w.tasks.size).toBe(0)
+  expect(existsSync(w.root)).toBe(false)
+}, 20_000)
 
 test('daemon 폴더에 모르는 파일이 있으면 그 파일은 남긴다', async ({ onTestFinished }) => {
   const w = world(onTestFinished)

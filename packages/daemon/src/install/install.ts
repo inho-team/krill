@@ -66,7 +66,8 @@ export async function install(
       unlinkSync(path)
     }
   }
-  if (await askLauncher(root)) {
+  // 답하지 않는 것도 켜져 있는 것이다. 꺼져 있으면 undefined다.
+  if (await askLauncher(root).catch(() => true)) {
     log('켜져 있는 데몬을 새 버전으로 바꾼다. 열린 터미널은 계속 돈다')
     await untilReady(root, { runtime, app })
     await register()
@@ -126,7 +127,8 @@ export async function untilReady(root: string, want: { runtime: string; app: str
     const now = readCurrent(root)
     if (now && (now.app !== want.app || now.runtime !== want.runtime))
       throw new Error(`새 버전이 켜지지 않아 앞 버전으로 돌아갔다. ${join(root, 'daemon.log')}를 확인한다`)
-    const status = await askLauncher(root)
+    // 새 데몬을 띄우는 동안 launcher가 잠깐 답하지 못할 수 있다. READY_MS까지 다시 묻는다.
+    const status = await askLauncher(root).catch(() => undefined)
     if (status?.ready && status.app === want.app && status.runtime === want.runtime) return
     await sleep(200)
   }
@@ -190,7 +192,8 @@ export async function uninstall(opts: Common & { tailscale: Exec; data?: boolean
   const task = await findTask(root, schtasks)
   if (task === 'ours') await schtasks(['/Delete', '/TN', TASK_NAME, '/F'])
   if (task === 'other') log(`이름이 ${TASK_NAME}인 다른 예약 작업은 그대로 둔다`)
-  await stopLauncher(root)
+  // 대신 끝내 줄 launchd가 없으므로, 답하지 않는 것도 아직 켜져 있는 것으로 보고 기다린다.
+  await stopLauncher(root, () => askLauncher(root).catch(() => true))
   await stopHost(dataDir)
   await stopServing(tailscale).catch((e: Error) => log(`tailscale serve를 확인하지 못했다: ${e.message}`))
 
@@ -214,10 +217,13 @@ export function refuseSelf(root: string, execPath = process.execPath): void {
 }
 
 /** launcher에 멈추라고 알리고 데몬까지 닫힐 때까지 기다린다. 이미 꺼져 있으면 바로 끝난다. */
-export async function stopLauncher(root: string): Promise<void> {
+export async function stopLauncher(
+  root: string,
+  isOn: () => Promise<unknown> = () => askLauncher(root),
+): Promise<void> {
   const current = readCurrent(root)
   if (current) writeCurrent(root, { ...current, stopped: true })
-  for (const until = Date.now() + STOP_MS; await askLauncher(root); await sleep(200))
+  for (const until = Date.now() + STOP_MS; await isOn(); await sleep(200))
     if (Date.now() > until) throw new Error('데몬이 끝나지 않아 파일을 지우지 않았다. 잠시 뒤 다시 실행한다')
 }
 
