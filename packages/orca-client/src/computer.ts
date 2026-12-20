@@ -103,16 +103,23 @@ function privately<T>(method: string, value: unknown, schema: z.ZodType<T>): T {
   }
 }
 
+/** 그 기기에서 연결을 해제했으면 orca의 답이 아니라 전송 오류로 온다. 보내기 전에 거절된 것이다. */
+const call: typeof callOrcaRaw = (conn, method, params, options) =>
+  callOrcaRaw(conn, method, params, options).catch((e: unknown) => {
+    if ((e as { code?: unknown } | undefined)?.code !== 'unauthorized') throw e
+    throw new OrcaRpcError(method, 'unauthorized', '연결이 해제됐다.')
+  })
+
 async function ask<T>(conn: OrcaConnection, name: string, params: unknown, schema: z.ZodType<T>): Promise<T> {
   const method = `computer.${name}`
-  return privately(method, resultOf(method, await callOrcaRaw(conn, method, params, { timeoutMs: READ_MS })), schema)
+  return privately(method, resultOf(method, await call(conn, method, params, { timeoutMs: READ_MS })), schema)
 }
 
 /** 무엇을 바꾸는 호출. 닿았는지 모르는 전송 오류는 SendOutcomeUnknown이다. */
 async function change<T>(conn: OrcaConnection, name: string, params: unknown, schema: z.ZodType<T>): Promise<T> {
   const method = `computer.${name}`
-  const r = await callOrcaRaw(conn, method, params, { timeoutMs: ACT_MS }).catch((e: unknown) => {
-    throw transportError(method, e)
+  const r = await call(conn, method, params, { timeoutMs: ACT_MS }).catch((e: unknown) => {
+    throw e instanceof OrcaRpcError ? e : transportError(method, e)
   })
   return privately(method, resultOf(method, r), schema)
 }

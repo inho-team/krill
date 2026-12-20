@@ -72,7 +72,8 @@ test('허용한 앱만 읽고 조작하고, 폰에서 멈추고 허용한다', a
     const box = page.getByRole('textbox', { name: /anything/ })
     await box.fill('Reply with exactly the word: PONG')
     await box.press('Enter')
-    await expect(page.locator('.md', { hasText: 'PONG' })).toBeVisible({ timeout: 60_000 })
+    // 채팅만 열려 있으면 된다. 그 기기의 Claude가 로그인되지 않았어도 이어 간다.
+    await expect(page.getByRole('log')).toContainText(/PONG[\s\S]*(PONG|signed in)/, { timeout: 60_000 })
     // 목록에는 실사용 세션도 있다. 시험 워크트리의 것만 고르고 나머지는 오류에도 싣지 않는다.
     const { sessions } = (await json(['session', 'list'])) as { sessions: { id: string; worktreeId: string }[] }
     const ours = sessions.filter((s) => s.worktreeId.includes(E2E_SCRATCH)).map((s) => s.id)
@@ -122,7 +123,13 @@ test('허용한 앱만 읽고 조작하고, 폰에서 멈추고 허용한다', a
     expect((await computer(['read', '--app', APP, '--find', 'third'])).out).toContain('third')
 
     // 막는 앱은 부탁도 못 한다.
-    const terminal = await computer(['use', '--app', windows ? 'explorer' : 'com.apple.Terminal', '--reason', 'x'])
+    const terminal = await computer([
+      'use',
+      '--app',
+      windows ? 'C:\\Windows\\System32\\cmd.exe' : 'com.apple.Terminal',
+      '--reason',
+      'x',
+    ])
     if (shots) console.log(terminal)
     expect(terminal.code).toBe(1)
 

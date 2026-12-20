@@ -132,6 +132,25 @@ test('보내기 직전에 부른 확인이 막으면 보내지 않는다', async
   expect(calls.map((c) => c.method)).toEqual(['computer.capabilities'])
 })
 
+test('해제된 연결은 전송 오류로 온다. 읽기와 동작 모두 unauthorized로 바꾼다', async () => {
+  // orca 클라이언트가 실제로 던지는 모양(세 기기에서 확인).
+  const gone = () => {
+    throw Object.assign(new Error('Unauthorized ws://x'), { name: 'RemoteRuntimeClientError', code: 'unauthorized' })
+  }
+  replies['computer.listApps'] = gone
+  replies['computer.click'] = gone
+  for (const p of [orcaComputer.apps({}), orcaComputer.act({}, T, { kind: 'click', element: 1 })]) {
+    const e = await p.then(
+      () => undefined,
+      (x: unknown) => x,
+    )
+    expect(e).toBeInstanceOf(OrcaRpcError)
+    expect(e).toMatchObject({ code: 'unauthorized' })
+    expect(String(e)).not.toContain('ws://')
+    expect(computerNotSent(e)).toBe(true)
+  }
+})
+
 test('앱과 창 목록, 권한 상태', async () => {
   replies['computer.listApps'] = ok({
     apps: [
