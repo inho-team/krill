@@ -24,6 +24,7 @@ async function rig() {
     run: async (a, signal) => (await next.shift()?.(a, signal)) ?? { receipt: {} },
     control: async (who) => void fake.calls.push(`driver ${who}`),
     input: (m) => void fake.calls.push(`input ${m.type}`),
+    pickOne: async () => undefined,
     dispose: () => {},
   }
   fake.host.cdp = async () => cdp

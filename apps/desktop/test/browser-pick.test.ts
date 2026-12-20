@@ -1,0 +1,185 @@
+import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import type { PickedElement } from '@krill/protocol'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
+import { startSite } from './site.js'
+
+// 빌드한 앱에서 요소를 고른다. 창은 숨기고 데이터는 임시 폴더에 둔다.
+const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
+const AREA = { x: 300, y: 200, width: 700, height: 500 }
+type Krill = { krill: { sessionToken: string } }
+let app: ElectronApplication
+let win: Page
+let userData: string
+let site: Awaited<ReturnType<typeof startSite>>
+let page: string
+
+beforeAll(async () => {
+  site = await startSite()
+  userData = mkdtempSync(join(tmpdir(), 'krill-browser-pick-'))
+  app = await electron.launch({
+    args: [main],
+    env: { ...process.env, KRILL_USER_DATA: userData, KRILL_TEST_HIDDEN: '1' },
+  })
+  win = await app.firstWindow()
+  await win.waitForSelector('header', { timeout: 30_000 })
+})
+afterAll(async () => {
+  await app?.close()
+  await site?.close()
+  rmSync(userData, { recursive: true, force: true, maxRetries: 5 })
+}, 20_000)
+
+const place = (id: string) => win.evaluate(`window.krill.browser.place(${JSON.stringify(id)}, ${JSON.stringify(AREA)})`)
+/** 시험 페이지의 webContents에서 일한다. */
+const at = <T>(what: 'js' | 'attached' | 'cdp', code = '', params: object = {}) =>
+  app.evaluate(
+    async ({ webContents }, a) => {
+      const wc = webContents.getAllWebContents().find((w) => w.getURL().endsWith('/pick'))!
+      if (a.what === 'attached') return wc.debugger.isAttached() as T
+      if (a.what === 'cdp') return (await wc.debugger.sendCommand(a.code, a.params)) as T
+      return (await wc.executeJavaScript(a.code)) as T
+    },
+    { what, code, params },
+  )
+/** 창이 쓰는 경로로 고르기를 시작한다. */
+const pick = (id = page) =>
+  win.evaluate(
+    (i) =>
+      fetch(`/api/v1/browser/pages/${i}/pick`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${(window as unknown as Krill).krill.sessionToken}` },
+      }).then((r) => r.json() as Promise<{ element: PickedElement | null }>),
+    id,
+  )
+const attached = () => expect.poll(() => at<boolean>('attached')).toBe(true)
+const click = async (x: number, y: number) => {
+  // 검사 모드가 켜질 시간을 준다.
+  await new Promise((r) => setTimeout(r, 500))
+  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased'])
+    await at('cdp', 'Input.dispatchMouseEvent', {
+      type,
+      x,
+      y,
+      ...(type === 'mouseMoved' ? {} : { button: 'left', clickCount: 1 }),
+    }).catch((e: Error) => {
+      // 누르는 순간 고르기가 끝나 디버거가 떨어질 수 있다.
+      if (!/not attached|no target|target closed|detached/i.test(e.message)) throw e
+    })
+}
+/** 그림의 비율과 가운데 색. */
+const look = (image: string) =>
+  app.evaluate(({ nativeImage }, b64) => {
+    const im = nativeImage.createFromBuffer(Buffer.from(b64, 'base64'))
+    const { width, height } = im.getSize()
+    const i = (Math.floor(height * 0.2) * width + Math.floor(width / 2)) * 4
+    const [b, g, r] = im.toBitmap().subarray(i, i + 3)
+    return { ratio: Math.round((width / height) * 10) / 10, color: [r, g, b].map((c) => c! > 100) }
+  }, image)
+
+beforeEach(async () => {
+  page = await app.evaluate((_e, u) => {
+    const browser = globalThis.krillBrowser
+    for (const p of browser.snapshot().pages) browser.closePage(p.id)
+    return browser.openMine(u).id
+  }, `${site.url}/pick`)
+  await expect
+    .poll(() => at<string>('js', 'document.readyState + !!document.getElementById("low")').catch(() => ''))
+    .toBe('completetrue')
+  await place(page)
+})
+
+test('내 탭에서 누른 요소를 받고, 페이지는 눌리지 않고, 디버거는 떨어진다', async () => {
+  const got = pick()
+  await attached()
+  await click(100, 70)
+  const { element } = await got
+  expect(element).toMatchObject({ url: `${site.url}/pick`, selector: '#buy' })
+  expect(element!.html).toContain('>사기</button>')
+  expect(element!.styles['background-color']).toBe('rgb(200, 0, 0)')
+  // 둘레를 더한 216×76에, 강조 색이 섞이지 않은 빨강.
+  expect(await look(element!.image!)).toEqual({ ratio: 2.8, color: [true, false, false] })
+  expect(await at('attached')).toBe(false)
+  expect(await at('js', 'document.title')).toBe('고르기')
+})
+
+test('스크롤한 페이지에서도 그 자리를 찍는다', async () => {
+  await at('js', 'scrollTo(0, 1900)')
+  const got = pick()
+  await attached()
+  await click(100, 130)
+  const { element } = await got
+  expect(element!.selector).toBe('#low')
+  expect(await look(element!.image!)).toEqual({ ratio: 2.8, color: [false, false, true] })
+})
+
+test('다른 출처의 iframe 안도 고른다', async () => {
+  const got = pick()
+  await attached()
+  await click(100, 280)
+  const { element } = await got
+  expect(element).toMatchObject({ url: `${site.url}/pick`, selector: '#in' })
+  expect(element!.frame).toMatch(/\/pick-inner$/)
+  expect(await look(element!.image!)).toEqual({ ratio: 2.4, color: [false, true, false] })
+})
+
+test('글자로 보이는 비밀번호가 있으면 값도 그림도 주지 않는다', async () => {
+  const got = pick()
+  await attached()
+  await click(320, 190)
+  const { element } = await got
+  expect(element!.selector).toBe('#f')
+  expect(element!.noImage).toBe('secret')
+  expect(element!.image).toBeUndefined()
+  expect(JSON.stringify(element)).not.toContain('hunter2')
+})
+
+test('화면이 요청을 끊거나 탭을 닫으면 고르기가 끝난다', async () => {
+  const cut = win.evaluate((i) => {
+    const c = new AbortController()
+    Object.assign(globalThis, { cut: () => c.abort() })
+    return fetch(`/api/v1/browser/pages/${i}/pick`, {
+      method: 'POST',
+      signal: c.signal,
+      headers: { authorization: `Bearer ${(window as unknown as Krill).krill.sessionToken}` },
+    }).then(
+      () => '끝',
+      () => '끊음',
+    )
+  }, page)
+  await attached()
+  await win.evaluate('cut()')
+  expect(await cut).toBe('끊음')
+  await expect.poll(() => at('attached')).toBe(false)
+  const got = pick()
+  await attached()
+  await app.evaluate((_e, p) => globalThis.krillBrowser.closePage(p), page)
+  expect(await got).toEqual({ element: null })
+})
+
+test('가져온 공간에서는 고르고, 에이전트가 조작하는 공간에서는 거절한다', async () => {
+  const id = await app.evaluate(async (_e, url) => {
+    const { krillAgents: agents, krillBrowser: browser } = globalThis
+    for (const p of browser.snapshot().pages) browser.closePage(p.id)
+    const { id } = agents.create({ name: '시험' })
+    await agents.act(agents.start(id).id, { open: url })
+    return id
+  }, `${site.url}/pick`)
+  const shared = `${id}-p1`
+  expect(await pick(shared)).toMatchObject({ code: 'page_closed' })
+  await app.evaluate((_e, i) => globalThis.krillAgents.take(i), id)
+  await place(shared)
+  const got = pick(shared)
+  await click(100, 70)
+  const { element } = await got
+  expect(element).toMatchObject({ selector: '#buy' })
+  expect(element!.image).toBeTruthy()
+  expect(await at('js', 'document.title')).toBe('고르기')
+  // 고른 뒤에는 누름이 다시 페이지에 간다.
+  await click(100, 70)
+  await expect.poll(() => at('js', 'document.title')).toBe('눌림')
+  await app.evaluate((_e, i) => globalThis.krillAgents.finish(i), id)
+})

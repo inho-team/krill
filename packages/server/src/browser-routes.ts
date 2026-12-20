@@ -4,6 +4,7 @@ import { BrowserError } from './browser-url.js'
 import type { BrowserAgents } from './browser-agent.js'
 import { spaceOf } from './browser-screen.js'
 import type { BrowserService } from './browser.js'
+import type { BrowserPicker } from './browser-pick.js'
 import { toApiError } from './http.js'
 
 export const BROWSER_STATUS: Record<BrowserError['code'], 400 | 404 | 409 | 503> = {
@@ -23,15 +24,16 @@ export const BROWSER_STATUS: Record<BrowserError['code'], 400 | 404 | 409 | 503>
 
 /**
  * 내 브라우저 탭과, 에이전트 공간의 가져오기·돌려주기·승인·끝내기. 바뀐 목록은 WebSocket으로 간다.
+ * picker: 요소 고르기. 맥의 krill 창이 쓰는 포트에만 준다.
  * phone: 외부 포트에 붙인다. 내 탭과 로그인 초기화는 없고, 가져오면 늘 원격 조작이다.
  */
 export function mountBrowserRoutes(
   app: Hono,
   browser: BrowserService,
   agents: BrowserAgents,
-  { phone = false }: { phone?: boolean } = {},
+  { phone = false, picker }: { phone?: boolean; picker?: BrowserPicker } = {},
 ): void {
-  const run = async (c: Context, fn: () => object | void | Promise<void>) => {
+  const run = async (c: Context, fn: () => object | void | Promise<object | void>) => {
     try {
       return c.json((await fn()) ?? { ok: true })
     } catch (e) {
@@ -62,6 +64,11 @@ export function mountBrowserRoutes(
     app.delete(`${pages}/:id`, (c) => run(c, () => browser.closePage(id(c))))
     app.post('/api/v1/browser/login/reset', (c) => run(c, () => browser.resetLogin()))
   }
+  // 연결을 끊으면 고르기도 끝난다.
+  if (picker)
+    app.post(`${pages}/:id/pick`, (c) =>
+      run(c, async () => ({ element: (await picker.pick(id(c), c.req.raw.signal)) ?? null })),
+    )
   const spaces = '/api/v1/browser/spaces/:id'
   app.post(`${spaces}/take`, async (c) => {
     const body = BrowserTake.safeParse(await c.req.json().catch(() => ({})))

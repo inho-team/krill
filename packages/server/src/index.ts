@@ -8,6 +8,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { BrowserService, type BrowserHost } from './browser.js'
 import { BrowserAgents } from './browser-agent.js'
 import { BrowserScreens } from './browser-screen.js'
+import { BrowserPicker } from './browser-pick.js'
 import { mountBrowserRoutes } from './browser-routes.js'
 import { AgentRelay } from './agent-relay.js'
 import { AgentStatusWatcher } from './agent-status.js'
@@ -314,7 +315,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   })
   mountRemoteRoutes(app, external, remote)
   mountDaemonRoutes(app, hosts, daemons)
-  mountBrowserRoutes(app, browser, browserAgents)
+  mountBrowserRoutes(app, browser, browserAgents, { picker: new BrowserPicker(browser, browserAgents) })
   // krill 명령은 화면과 다른 토큰을 쓴다. 정적 파일 처리보다 먼저 붙인다.
   const cliToken = randomBytes(32).toString('hex')
   const lookup = new CliLookup(hosts, log)

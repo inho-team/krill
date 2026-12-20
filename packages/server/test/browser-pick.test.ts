@@ -1,0 +1,131 @@
+import type { Cdp, Picked } from '@krill/browser'
+import { expect, test } from 'vitest'
+import { BrowserAgents, type Driver } from '../src/browser-agent.js'
+import { BrowserPicker } from '../src/browser-pick.js'
+import { BrowserService } from '../src/browser.js'
+import { fakeBrowser } from './fake-browser.js'
+
+const PICKED: Picked = {
+  url: 'https://a.example/',
+  selector: '#b',
+  html: '<button id="b">저장</button>',
+  styles: {},
+  rect: { x: 1, y: 2, width: 30, height: 40 },
+  secret: false,
+}
+const live = () => new AbortController().signal
+const code = (c: string) => expect.objectContaining({ code: c })
+const soon = () => new Promise((r) => setTimeout(r, 10))
+
+async function rig() {
+  const fake = fakeBrowser()
+  const store = { getSetting: <T>(_k: string, f: T) => f, setSetting: () => {} }
+  /** 고른 것을 넣는 손. 신호가 오면 고르지 않은 것으로 끝난다. */
+  let choose: (p: Picked | undefined) => void = () => {}
+  const driver: Driver = {
+    run: async () => ({ receipt: {} }),
+    control: async () => {},
+    input: () => {},
+    pickOne: (signal) =>
+      new Promise((r) => {
+        choose = r
+        signal.addEventListener('abort', () => r(undefined))
+      }),
+    dispose: () => {},
+  }
+  const browser = new BrowserService({ store, host: fake.host, krillPorts: () => [] })
+  const agents = new BrowserAgents({ browser, store, attach: async () => driver })
+  const picker = new BrowserPicker(browser, agents)
+  const { id } = agents.create({ name: '조사' })
+  await agents.act(agents.start(id).id, { open: 'https://a.example/' })
+  fake.events.state(`${id}-p1`, { url: 'https://a.example/', loading: false })
+  return { fake, browser, agents, picker, id, page: `${id}-p1`, choose: (p?: Picked) => choose(p) }
+}
+
+/** 내 탭에 붙는 CDP. 검사를 켜면 바로 Esc를 누른 것으로 친다. */
+const escape = (): Cdp => {
+  const all = new Set<Parameters<Cdp['on']>[0]>()
+  return {
+    send: async (method, p) => {
+      if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'f', loaderId: 'l', url: '' } } }
+      if (method === 'Overlay.setInspectMode' && (p as { mode: string }).mode !== 'none')
+        setTimeout(() => all.forEach((l) => l('Overlay.inspectModeCanceled', {})), 1)
+      return {}
+    },
+    on: (l) => {
+      all.add(l)
+      return () => void all.delete(l)
+    },
+  }
+}
+
+test('내 탭은 고르는 동안만 붙고, 끝나면 뗀다', async () => {
+  const { fake, browser, picker } = await rig()
+  browser.openMine('https://me.example/')
+  fake.calls.length = 0
+  fake.inspected = escape()
+  expect(await picker.pick('me-p1', live())).toBeUndefined()
+  expect(fake.calls).toEqual(['focus me-p1', 'inspect me-p1', 'inspect done me-p1'])
+  // 붙은 뒤 실패해도 뗀다.
+  fake.calls.length = 0
+  fake.inspected = { send: () => Promise.reject(new Error('깨짐')), on: () => () => {} }
+  await expect(picker.pick('me-p1', live())).rejects.toThrow('깨짐')
+  expect(fake.calls.at(-1)).toBe('inspect done me-p1')
+})
+
+test('가져온 공간에서 고르면 그림까지 주고, iframe이면 그 주소도 준다', async () => {
+  const { agents, picker, id, page, choose } = await rig()
+  await agents.take(id)
+  const one = picker.pick(page, live())
+  await soon()
+  choose(PICKED)
+  expect(await one).toEqual({
+    url: 'https://a.example/',
+    selector: '#b',
+    html: PICKED.html,
+    styles: {},
+    image: 'aW1n',
+  })
+  const two = picker.pick(page, live())
+  await soon()
+  choose({ ...PICKED, url: 'https://pay.example/' })
+  expect(await two).toMatchObject({ url: 'https://a.example/', frame: 'https://pay.example/' })
+})
+
+test('비밀 값이 글자로 보이는 자리는 찍지 않는다', async () => {
+  const { agents, fake, picker, id, page, choose } = await rig()
+  await agents.take(id)
+  const one = picker.pick(page, live())
+  await soon()
+  choose({ ...PICKED, secret: true })
+  const got = await one
+  expect(got).toMatchObject({ noImage: 'secret' })
+  expect(got).not.toHaveProperty('image')
+  expect(fake.calls.some((c) => c.startsWith('shot'))).toBe(false)
+})
+
+test('에이전트나 원격이 조작하는 공간에서는 고르지 못한다', async () => {
+  const { agents, picker, id, page } = await rig()
+  await expect(picker.pick(page, live())).rejects.toThrow(code('page_closed'))
+  await agents.take(id, true)
+  await expect(picker.pick(page, live())).rejects.toThrow(code('page_closed'))
+  await expect(picker.pick('me-p9', live())).rejects.toThrow(code('page_closed'))
+})
+
+test('고르는 중에 폰이 가져가거나 공간이 끝나거나 다시 고르면 앞의 고르기가 끝난다', async () => {
+  const { agents, picker, id, page, choose } = await rig()
+  await agents.take(id)
+  const a = picker.pick(page, live())
+  await soon()
+  const b = picker.pick(page, live())
+  expect(await a).toBeUndefined()
+  await soon()
+  await agents.take(id, true)
+  expect(await b).toBeUndefined()
+  await agents.take(id)
+  const c = picker.pick(page, live())
+  await soon()
+  await agents.finish(id)
+  expect(await c).toBeUndefined()
+  choose()
+})

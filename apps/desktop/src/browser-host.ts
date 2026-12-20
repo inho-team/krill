@@ -72,6 +72,20 @@ function markDownloaded(path: string): void {
   })
 }
 
+/** 고른 요소의 그림에 함께 담는 둘레(CSS px). */
+const SHOT_PAD = 8
+
+type Cdp = Awaited<ReturnType<BrowserHost['cdp']>>
+const cdpOf = (dbg: WebContents['debugger']): Cdp => ({
+  send: (method, params = {}, sessionId) => dbg.sendCommand(method, params, sessionId),
+  on: (listener) => {
+    const on = (_e: unknown, method: string, params: unknown, sessionId: string) =>
+      listener(method, params, sessionId || undefined)
+    dbg.on('message', on)
+    return () => void dbg.off('message', on)
+  },
+})
+
 export type DesktopBrowserHost = BrowserHost & {
   /** 내 페이지를 krill 창의 자리에 놓는다. null이면 뗀다. */
   place(pageId: unknown, bounds: unknown): void
@@ -615,16 +629,36 @@ export function createBrowserHost(opts: {
       const p = pages.get(pageId)
       if (p?.owner !== 'agent') throw new Error(`에이전트 페이지가 아니다: ${pageId}`)
       await p.ready
-      const { debugger: dbg } = p.view.webContents
+      return cdpOf(p.view.webContents.debugger)
+    },
+    inspect: async (pageId) => {
+      const p = pages.get(pageId)
+      const wc = p?.owner === 'user' ? live(pageId) : undefined
+      if (!wc) throw new Error(`내 페이지가 아니다: ${pageId}`)
+      const { debugger: dbg } = wc
+      // 개발자 도구처럼 먼저 붙은 것이 있으면 여기서 실패한다.
+      dbg.attach('1.3')
       return {
-        send: (method, params = {}, sessionId) => dbg.sendCommand(method, params, sessionId),
-        on: (listener) => {
-          const on = (_e: unknown, method: string, params: unknown, sessionId: string) =>
-            listener(method, params, sessionId || undefined)
-          dbg.on('message', on)
-          return () => void dbg.off('message', on)
+        cdp: cdpOf(dbg),
+        done: () => {
+          if (!wc.isDestroyed() && dbg.isAttached()) dbg.detach()
         },
       }
+    },
+    focus: (pageId) => live(pageId)?.focus(),
+    shot: async (pageId, rect) => {
+      const p = pages.get(pageId)
+      const wc = live(pageId)
+      if (!p?.placed || !wc) return ''
+      const zoom = wc.getZoomFactor()
+      const view = p.view.getBounds()
+      const left = Math.max(0, Math.floor((rect.x - SHOT_PAD) * zoom))
+      const top = Math.max(0, Math.floor((rect.y - SHOT_PAD) * zoom))
+      const width = Math.min(view.width, Math.ceil((rect.x + rect.width + SHOT_PAD) * zoom)) - left
+      const height = Math.min(view.height, Math.ceil((rect.y + rect.height + SHOT_PAD) * zoom)) - top
+      if (width < 1 || height < 1) return ''
+      const image = await wc.capturePage({ x: left, y: top, width, height })
+      return image.isEmpty() ? '' : image.toPNG().toString('base64')
     },
     dropSpace: async (spaceId) => {
       const known = sessions.get(spaceId)

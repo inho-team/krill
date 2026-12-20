@@ -7,6 +7,7 @@ import {
   type Cdp,
   type Operator,
   type PageInput,
+  type Picked,
 } from '@krill/browser'
 import type {
   BrowserActivity,
@@ -32,6 +33,8 @@ export type Driver = {
   control(who: Operator): Promise<void>
   /** 원격 화면의 입력. */
   input(m: PageInput): void
+  /** 사용자가 요소 하나를 고르게 한다. */
+  pickOne(signal: AbortSignal): Promise<Picked | undefined>
   dispose(): void
   /** 답을 기다리는 경고 창. */
   readonly waitingDialog?: { type: string; message: string } | undefined
@@ -294,6 +297,18 @@ export class BrowserAgents {
         (d) => this.remote(s.id) && d.input(m),
         () => {},
       )
+  }
+
+  /** 맥의 krill 창에서 요소를 고를 수 있는 페이지: 내 탭과, 맥에서 조작하려고 가져온 공간의 페이지. */
+  pickable(pageId: string): BrowserPage | undefined {
+    if (this.opts.browser.isMine(pageId)) return this.opts.browser.myPage(pageId)
+    const s = this.spaceOf(pageId)
+    return s?.state === 'user' && s.operator === 'user' ? this.find(s, pageId) : undefined
+  }
+
+  async pickOne(pageId: string, signal: AbortSignal): Promise<Picked | undefined> {
+    const d = await this.driver(pageId)
+    return this.pickable(pageId) ? d.pickOne(signal) : undefined
   }
 
   /** 페이지를 원격 화면의 크기로 바꾼다. */

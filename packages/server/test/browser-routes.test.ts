@@ -123,6 +123,7 @@ test('폰은 내 탭을 보지도 열지도 움직이지도 못한다', async ()
     ['POST', `${P}/me-p1/reload`],
     ['DELETE', `${P}/me-p1`],
     ['POST', '/api/v1/browser/login/reset'],
+    ['POST', `${P}/me-p1/pick`],
   ] as const)
     expect((await from(method, path, body)).status).toBe(404)
   expect(fake.calls).toEqual([])
