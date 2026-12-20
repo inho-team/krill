@@ -31,9 +31,11 @@ const REQUIRED = ['node.exe', 'launcher.mjs', APP, HOST, 'bin/conpty/conpty.dll'
 const READY_MS = 60_000
 const STOP_MS = 30_000
 const HOST_STOP_MS = 10_000
+/** 설치 폴더에 우리가 만드는 것. 지울 때 이것만 지운다. */
+export const INSTALLED = ['app', 'runtime', 'current.json', 'daemon.log', 'daemon.log.1']
 
 const Manifest = z.object({ sha256: z.record(z.string(), z.string()) })
-const sha256 = (data: Buffer | string) => createHash('sha256').update(data).digest('hex')
+export const sha256 = (data: Buffer | string) => createHash('sha256').update(data).digest('hex')
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 /** 묶음의 모든 파일을 확인한 다음에만 설치한다. 켜져 있으면 터미널을 둔 채 새 버전으로 바꾼다. */
@@ -79,13 +81,15 @@ export async function install(
   await pruneRuntimes(root, [runtime, ...(old ? [old.runtime] : [])])
 }
 
-function readPack(pack: string): Record<string, string> {
+/** 묶음의 파일과 해시. 이름에 공백이 든 폴더는 spaced로 알려 준 것 하나만 받는다. */
+export function readPack(pack: string, required = REQUIRED, spaced?: string): Record<string, string> {
   const raw = readIfExists(join(pack, 'manifest.json'))
   if (!raw) throw new Error('설치 묶음이 아니다. 압축을 푼 폴더의 daemon.mjs로 실행한다')
   const { sha256: files } = Manifest.parse(JSON.parse(raw.toString('utf8')))
-  for (const name of REQUIRED) if (!files[name]) throw new Error(`설치 묶음에 ${name}이 없다`)
+  for (const name of required) if (!files[name]) throw new Error(`설치 묶음에 ${name}이 없다`)
   for (const [name, expected] of Object.entries(files)) {
-    if (!/^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/.test(name)) throw new Error(`설치 묶음의 파일 이름이 이상하다: ${name}`)
+    const plain = spaced && name.startsWith(`${spaced}/`) ? name.slice(spaced.length + 1) : name
+    if (!/^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/.test(plain)) throw new Error(`설치 묶음의 파일 이름이 이상하다: ${name}`)
     const data = readIfExists(join(pack, name))
     if (!data || sha256(data) !== expected) throw new Error(`설치 묶음의 ${name}이 빠졌거나 깨졌다. 다시 내려받는다`)
   }
@@ -93,7 +97,7 @@ function readPack(pack: string): Record<string, string> {
 }
 
 /** daemon.mjs를 뺀 나머지를 runtime\<id>에 둔다. id는 내용으로 정해져 실행 중인 파일을 덮어쓰지 않는다. */
-function installRuntime(root: string, pack: string, files: Record<string, string>): string {
+export function installRuntime(root: string, pack: string, files: Record<string, string>): string {
   const names = Object.keys(files)
     .filter((n) => n !== APP)
     .sort()
@@ -117,7 +121,7 @@ function installRuntime(root: string, pack: string, files: Record<string, string
   return id
 }
 
-async function untilReady(root: string, want: { runtime: string; app: string }): Promise<void> {
+export async function untilReady(root: string, want: { runtime: string; app: string }): Promise<void> {
   const until = Date.now() + READY_MS
   while (Date.now() < until) {
     const now = readCurrent(root)
@@ -131,7 +135,7 @@ async function untilReady(root: string, want: { runtime: string; app: string }):
   throw new Error(`데몬이 켜지지 않았다. ${join(root, 'daemon.log')}를 확인한다`)
 }
 
-async function pruneRuntimes(root: string, keep: string[]): Promise<void> {
+export async function pruneRuntimes(root: string, keep: string[]): Promise<void> {
   for (const name of readdirSync(join(root, 'runtime'))) {
     if (keep.includes(name)) continue
     const dir = join(root, 'runtime', name)
@@ -180,12 +184,7 @@ function isRunning(pid: number): boolean {
 /** 작업, 데몬, 호스트를 끝내고 설치한 파일을 지운다. 등록 정보와 터미널 기록은 data일 때만 지운다. */
 export async function uninstall(opts: Common & { tailscale: Exec; data?: boolean; yes?: boolean }): Promise<void> {
   const { root, dataDir, schtasks, tailscale, log } = opts
-  if (
-    resolve(process.execPath)
-      .toLowerCase()
-      .startsWith(`${resolve(root)}${sep}`.toLowerCase())
-  )
-    throw new Error('설치된 파일로는 자신을 지울 수 없다. 압축을 푼 설치 묶음의 node.exe로 실행한다')
+  refuseSelf(root)
   const open = openTerminals(dataDir)
   if (open && !opts.yes) throw new Error(`열린 터미널 ${open}개가 끝난다. 그래도 제거하려면 --yes를 붙인다`)
 
@@ -193,24 +192,48 @@ export async function uninstall(opts: Common & { tailscale: Exec; data?: boolean
   const task = await findTask(root, schtasks)
   if (task === 'ours') await schtasks(['/Delete', '/TN', TASK_NAME, '/F'])
   if (task === 'other') log(`이름이 ${TASK_NAME}인 다른 예약 작업은 그대로 둔다`)
-  const current = readCurrent(root)
-  if (current) writeCurrent(root, { ...current, stopped: true })
-  // 답하지 않는 것도 아직 켜져 있는 것이다.
-  for (const until = Date.now() + STOP_MS; await askLauncher(root).catch(() => true); await sleep(200))
-    if (Date.now() > until) throw new Error('데몬이 끝나지 않아 파일을 지우지 않았다. 잠시 뒤 다시 실행한다')
+  // 대신 끝내 줄 launchd가 없으므로, 답하지 않는 것도 아직 켜져 있는 것으로 보고 기다린다.
+  await stopLauncher(root, () => askLauncher(root).catch(() => true))
   await stopHost(dataDir)
   await stopServing(tailscale).catch((e: Error) => log(`tailscale serve를 확인하지 못했다: ${e.message}`))
 
   const gone = { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }
-  // 우리가 만든 것만 지운다.
-  for (const name of ['app', 'runtime', 'current.json', 'daemon.log', 'daemon.log.1']) await rm(join(root, name), gone)
+  for (const name of INSTALLED) await rm(join(root, name), gone)
+  removeRoot(root, log)
+  if (opts.data) await rm(dataDir, gone)
+  else log(`등록 정보와 터미널 기록은 ${dataDir}에 남겼다`)
+}
+
+/** 실행 중인 node가 든 폴더는 지우지 않는다. */
+export function refuseSelf(root: string, execPath = process.execPath): void {
+  if (
+    resolve(execPath)
+      .toLowerCase()
+      .startsWith(`${resolve(root)}${sep}`.toLowerCase())
+  )
+    throw new Error(
+      `설치된 파일로는 자신을 지울 수 없다. 압축을 푼 설치 묶음의 ${process.platform === 'win32' ? 'node.exe' : 'runtime/node'}로 실행한다`,
+    )
+}
+
+/** launcher에 멈추라고 알리고 데몬까지 닫힐 때까지 기다린다. 이미 꺼져 있으면 바로 끝난다. */
+export async function stopLauncher(
+  root: string,
+  isOn: () => Promise<unknown> = () => askLauncher(root),
+): Promise<void> {
+  const current = readCurrent(root)
+  if (current) writeCurrent(root, { ...current, stopped: true })
+  for (const until = Date.now() + STOP_MS; await isOn(); await sleep(200))
+    if (Date.now() > until) throw new Error('데몬이 끝나지 않아 파일을 지우지 않았다. 잠시 뒤 다시 실행한다')
+}
+
+/** 비운 설치 폴더를 지운다. */
+export function removeRoot(root: string, log: (line: string) => void): void {
   try {
     rmdirSync(root)
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') log(`다른 파일이 있어 ${root} 폴더는 남긴다`)
   }
-  if (opts.data) await rm(dataDir, gone)
-  else log(`등록 정보와 터미널 기록은 ${dataDir}에 남겼다`)
 }
 
 /** 데몬이 닫힌 뒤에도 남은 호스트를 끝낸다. 셸도 함께 끝난다. */
@@ -237,7 +260,7 @@ async function stopHost(dataDir: string): Promise<void> {
   }
 }
 
-async function stopServing(tailscale: Exec): Promise<void> {
+export async function stopServing(tailscale: Exec): Promise<void> {
   const status = JSON.parse((await tailscale(['serve', 'status', '--json'])) || '{}') as {
     TCP?: Record<string, { TCPForward?: string }>
   }
