@@ -17,6 +17,7 @@ import { RemoteDialog } from './chrome/RemoteDialog.js'
 import { SidePanel } from './chrome/SidePanel.js'
 import { SpacesTree } from './chrome/SpacesTree.js'
 import { StatusBar } from './chrome/StatusBar.js'
+import { tabMenuItems, type MenuItem } from './chrome/tab-menu.js'
 import { TabRow } from './chrome/TabRow.js'
 import { FilesPanel } from './git/FilesPanel.js'
 import { GitPanel } from './git/GitPanel.js'
@@ -653,20 +654,6 @@ export function worktreeTitle(store: KrillStore, ref: { hostId: string; worktree
   return 'zsh'
 }
 
-type MenuItem = { label: string; danger?: boolean; disabled?: boolean; run(): void }
-
-/** 탭 종류마다 문맥 메뉴 항목. 에이전트 탭은 CLI로 이어 보기와 세션 닫기. */
-function tabMenuItems(store: KrillStore, tab: Tab, t: ReturnType<typeof useI18n>['t']): MenuItem[] {
-  if (tab.kind === 'agent')
-    return [
-      { label: t('tabs.openInTerminal'), disabled: !tab.sessionId, run: () => store.openAgentTerminal(tab.id) },
-      { label: t('tabs.closeSession'), danger: true, run: () => store.closeAgentSession(tab.id) },
-    ]
-  if (tab.kind === 'file' || tab.kind === 'device' || tab.kind === 'browser' || tab.kind === 'space') return []
-  const pane = tab.panes.at(-1)
-  return pane ? [{ label: t('tabs.closeTerminal'), danger: true, run: () => store.closeTerminal(pane) }] : []
-}
-
 /** 탭 문맥 메뉴. 터미널 끝내기·세션 닫기는 셸 exit와 같은 무게라 확인 없이 바로 보낸다. */
 function TabContextMenu(p: { x: number; y: number; items: MenuItem[]; onPicked(): void; onDismiss(): void }) {
   useEffect(() => {
@@ -700,7 +687,7 @@ function TabContextMenu(p: { x: number; y: number; items: MenuItem[]; onPicked()
         <button
           key={item.label}
           role="menuitem"
-          className="row"
+          className="row menu-item"
           disabled={item.disabled}
           onClick={() => {
             item.run()

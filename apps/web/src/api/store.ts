@@ -34,7 +34,14 @@ import { useSyncExternalStore } from 'react'
 import { ApiFailure, type KrillClient } from './client.js'
 
 export type Pane = { hostId: string; terminalId: string; title: string }
-export type TerminalTab = { id: string; kind: 'terminal'; panes: Pane[]; sizes: number[] }
+export type TerminalTab = {
+  id: string
+  kind: 'terminal'
+  panes: Pane[]
+  sizes: number[]
+  /** 폰 화면에서 보는 칸(paneKey). 넓은 화면은 모든 칸을 보인다. */
+  shown?: string
+}
 /** 에이전트 탭. 새 세션은 첫 보내기 전까지 sessionId가 없고, 고른 모델·effort를 들고 있다. */
 export type AgentTab = {
   id: string
@@ -94,6 +101,10 @@ export type PaneSink = {
 export type PaneFit = { mode: 'phone'; cols?: number; rows?: number; restoreAt?: number }
 export type PaneSession = { input(data: string): void; resize(cols: number, rows: number): void; dispose(): void }
 const paneKey = (p: { hostId: string; terminalId: string }) => `${p.hostId}\u0000${p.terminalId}`
+
+/** 폰 화면에서 보일 칸. 고른 적이 없거나 그 칸이 닫혔으면 마지막 칸. */
+export const shownPane = (tab: TerminalTab): Pane | undefined =>
+  tab.panes.find((p) => paneKey(p) === tab.shown) ?? tab.panes.at(-1)
 
 export type KrillState = {
   hosts: HostSummary[]
@@ -422,7 +433,10 @@ export function createKrillStore(client: KrillClient) {
     activate: (tabId: string) => set({ activeTabId: tabId }),
     attachTerminal: (hostId: string, terminalId: string, title: string) => {
       const existing = findTab(hostId, terminalId)
-      if (existing) return set({ activeTabId: existing.id })
+      if (existing) {
+        api.showPane(existing.id, { hostId, terminalId })
+        return set({ activeTabId: existing.id })
+      }
       openTab({ id: newId('tab'), kind: 'terminal', panes: [{ hostId, terminalId, title }], sizes: [1] })
     },
     /** 워크트리에 새 터미널을 만들어 받은 id를 돌려준다. */
@@ -453,10 +467,16 @@ export function createKrillStore(client: KrillClient) {
         ...t,
         panes: [...t.panes, pane],
         sizes: [...t.sizes.map((s) => s * (1 - share)), share],
+        shown: paneKey(pane),
       }
       set({ tabs: state.tabs.map((x) => (x.id === tabId ? updated : x)) })
       void refreshTree(last.hostId)
     },
+    /** 폰 화면에서 볼 칸을 고른다. */
+    showPane: (tabId: string, pane: Pick<Pane, 'hostId' | 'terminalId'>) =>
+      set({
+        tabs: state.tabs.map((t) => (t.id === tabId && t.kind === 'terminal' ? { ...t, shown: paneKey(pane) } : t)),
+      }),
     resizePanes: (tabId: string, sizes: number[]) =>
       set({ tabs: state.tabs.map((t) => (t.id === tabId && t.kind === 'terminal' ? { ...t, sizes } : t)) }),
     /**

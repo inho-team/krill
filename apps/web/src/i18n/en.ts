@@ -314,6 +314,7 @@ export const en = {
   'mobile.back': 'Back',
   'mobile.more': 'More',
   'mobile.newTab': 'New tab',
+  'mobile.pane': 'Pane {n} · {title}',
   'mobile.closeTab': 'Close tab',
   'mobile.needsYou': 'Needs you · {count}',
   'mobile.inProgress': 'In progress · {count}',

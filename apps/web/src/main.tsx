@@ -15,7 +15,7 @@ import { BrowserPane, reloadActive } from './browser/BrowserPane.js'
 import { MobileSpacePane } from './browser/MobileSpacePane.js'
 import { SpacePane } from './browser/SpacePane.js'
 import { createMockClient } from './api/mock.js'
-import { createKrillStore, useKrill, type KrillStore, type Tab } from './api/store.js'
+import { createKrillStore, shownPane, useKrill, type KrillStore, type Tab } from './api/store.js'
 import { I18nProvider, pickDefaultLanguage, useI18n, type Lang } from './i18n/index.js'
 import { DevicePane } from './device/DevicePane.js'
 import { FileView } from './git/FileView.js'
@@ -155,8 +155,8 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
         ) : (
           <MobileSpacePane store={store} tab={tab} active={active} />
         )
-      // 폰에서는 분할 칸 중 마지막 칸만 보인다.
-      const pane = tab.panes.at(-1)
+      // 폰에서는 분할 칸을 하나씩 보인다. 보이는 칸만 붙여 폰 크기가 그 칸에만 걸리게 한다.
+      const pane = shownPane(tab)
       return pane ? (
         <TerminalPane
           key={`${pane.hostId}/${pane.terminalId}`}

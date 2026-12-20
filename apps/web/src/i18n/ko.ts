@@ -317,6 +317,7 @@ export const ko: Record<MessageKey, string> = {
   'mobile.back': '뒤로',
   'mobile.more': '더보기',
   'mobile.newTab': '새 탭',
+  'mobile.pane': '칸 {n} · {title}',
   'mobile.closeTab': '탭 닫기',
   'mobile.needsYou': '도움 필요 · {count}',
   'mobile.inProgress': '진행 중 · {count}',

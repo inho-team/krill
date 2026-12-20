@@ -163,6 +163,9 @@ body {
   touch-action: none;
 }
 @media (pointer: coarse) {
+  .kr .menu-item {
+    min-height: 44px;
+  }
   .split-grip {
     inset: 0 -12px;
   }
