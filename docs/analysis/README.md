@@ -54,6 +54,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [38-c7-cli-tasks.md](38-c7-cli-tasks.md) | C7 krill 명령·스킬(일 맡기기) 결과 |
 | [39-c8-chat-visuals.md](39-c8-chat-visuals.md) | C8 채팅 시각화와 마크다운 결과 |
 | [38-s1-screen.md](38-s1-screen.md) | S1 macOS 화면 모듈(원격 데스크톱) 점검: 속도, 입력, 느린 망, 꺼진 모니터, 권한, 한계 |
+| [39-remote-parity-r1.md](39-remote-parity-r1.md) | 원격 동등화 R1 점검: 태블릿 서랍 배치, 폰의 파일·Git 전체·분할, iOS 터미널 한글 입력, 한계 |
 
 ## 고정 커밋
 

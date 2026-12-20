@@ -169,6 +169,8 @@ export function WorkflowEditor(p: Props) {
         position: 'fixed',
         inset: 0,
         zIndex: 46,
+        padding:
+          'env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)',
         background: 'var(--bg)',
         display: 'flex',
         flexDirection: 'column',

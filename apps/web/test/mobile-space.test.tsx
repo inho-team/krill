@@ -277,3 +277,12 @@ test('부탁 카드에서 이어받는다', async () => {
   await wait()
   expect(fake.browserCalls).toEqual(['take sp_a-1 remote'])
 })
+
+test('자판 높이는 앱 뿌리가 빼므로 공간 칸이 또 빼지 않는다', async () => {
+  const vv = Object.assign(new EventTarget(), { height: window.innerHeight - 300, offsetTop: 0, scale: 1 })
+  vi.stubGlobal('visualViewport', vv)
+  await rig(mine())
+  fireEvent.click(screen.getByRole('button', { name: '자판' }))
+  act(() => void vv.dispatchEvent(new Event('resize')))
+  expect((document.querySelector('section') as HTMLElement).style.paddingBottom).toBe('16px')
+})

@@ -12,7 +12,7 @@ export function SplitView({ tab, onResize, renderPane }: Props) {
 
   const startDrag = (i: number) => {
     const sizes = tab.sizes
-    const onMove = (e: MouseEvent) => {
+    const onMove = (e: PointerEvent) => {
       const box = root.current?.getBoundingClientRect()
       if (!box || box.width <= 0) return
       const W = box.width
@@ -26,12 +26,14 @@ export function SplitView({ tab, onResize, renderPane }: Props) {
       onResize(next)
     }
     const onUp = () => {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
       document.body.style.cursor = ''
     }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
     document.body.style.cursor = 'col-resize'
   }
 
@@ -43,14 +45,21 @@ export function SplitView({ tab, onResize, renderPane }: Props) {
             <div
               role="separator"
               aria-orientation="vertical"
-              onMouseDown={(e) => {
+              onPointerDown={(e) => {
                 e.preventDefault()
                 startDrag(i - 1)
               }}
-              style={{ position: 'relative', flex: 'none', width: 1, background: 'var(--line)', cursor: 'col-resize' }}
+              style={{
+                position: 'relative',
+                flex: 'none',
+                width: 1,
+                background: 'var(--line)',
+                cursor: 'col-resize',
+                touchAction: 'none',
+              }}
             >
-              {/* 1px 선을 잡기 쉽게 양옆으로 넓힌 손잡이 */}
-              <div style={{ position: 'absolute', inset: '0 -3px', zIndex: 2 }} />
+              {/* 1px 선을 잡기 쉽게 양옆으로 넓힌 손잡이(터치 화면에서는 더 넓다, tokens.css) */}
+              <div className="split-grip" />
             </div>
           )}
           <div data-pane style={{ flex: `${tab.sizes[i] ?? 1} 1 0`, minWidth: 0, minHeight: 0, display: 'flex' }}>
