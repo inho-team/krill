@@ -58,6 +58,7 @@ export {
   type AgentStreamSink,
 } from './agent-session.js'
 export { agentRoot, listOpenAgents, parseAgentRoot, parseOpenAgents, type OpenAgent } from './open-agents.js'
+export { createWorktree, type NewWorktree } from './worktree-create.js'
 export {
   readAgent,
   sendToAgent,

@@ -81,6 +81,13 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     },
     createAgentSession: rec('create', { sessionId: 'sess-new', fence: 1 }),
     createEmptyAgentSession: rec('createEmpty'),
+    createWorktree: rec('createWorktree', {
+      id: 'wt-new',
+      branch: 'fix',
+      path: '/p/fix',
+      setupSkipped: false,
+      baseChanged: false,
+    }),
     sendToAgent: async (_c, a) => {
       agentCalls.push({ method: 'sendToAgent', args: [a] })
       return { sessionId: a.id, delivery: 'submitted' as const }

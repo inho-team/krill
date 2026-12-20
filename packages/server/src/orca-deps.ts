@@ -38,6 +38,7 @@ export type OrcaDeps = {
   openAgentStream: typeof orca.openAgentStream
   createAgentSession: typeof orca.createAgentSession
   createEmptyAgentSession: typeof orca.createEmptyAgentSession
+  createWorktree: typeof orca.createWorktree
   sendToAgent: typeof orca.sendToAgent
   waitForAgent: typeof orca.waitForAgent
   readAgent: typeof orca.readAgent
@@ -93,6 +94,7 @@ export function realOrcaDeps(): OrcaDeps {
     openAgentStream: orca.openAgentStream,
     createAgentSession: orca.createAgentSession,
     createEmptyAgentSession: orca.createEmptyAgentSession,
+    createWorktree: orca.createWorktree,
     sendToAgent: orca.sendToAgent,
     waitForAgent: orca.waitForAgent,
     readAgent: orca.readAgent,
