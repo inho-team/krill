@@ -90,8 +90,8 @@ function world(onFinished: OnFinished) {
   const calls: string[][] = []
   const logs: string[] = []
   const running: Promise<void>[] = []
-  /** 지운 권한 기록과, 그때 앱과 launchd에 올린 것이 있었는지 */
-  const resets: { args: string[]; app: boolean; loaded: number }[] = []
+  /** 지운 권한 기록과, 그때 있던 앱과 launchd에 올린 것의 수 */
+  const resets: { args: string[]; app: string | false; loaded: number }[] = []
   /** bootout 바로 뒤의 bootstrap이 실패하는 횟수 */
   const busy = { left: 0 }
   /** launchctl이 일부러 다르게 굴게 한다. */
@@ -119,7 +119,7 @@ function world(onFinished: OnFinished) {
     if (file === 'tailscale') return args[1] === 'status' ? JSON.stringify(serving) : ''
     if (file === 'tccutil') {
       if (odd.tccutilFails) throw new Error('tccutil reset: 실패')
-      resets.push({ args, app: existsSync(app), loaded: loaded.size })
+      resets.push({ args, app: existsSync(app) && readFileSync(join(app, EXE), 'utf8'), loaded: loaded.size })
       return ''
     }
     expect(file).toBe('launchctl')
@@ -276,27 +276,28 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
   test('앱이 바뀔 때만 그 앱의 권한 기록을 지우고, 실패해도 설치와 제거를 마친다', async ({ onTestFinished }) => {
     const w = world(onTestFinished)
     // 번들 ID가 빠지면 모든 앱의 권한이 지워진다. 앱이 있고 떠 있지 않을 때 지운다.
-    const both = ['ScreenCapture', 'Accessibility'].map((service) => ({
-      args: ['reset', service, SCREEN],
-      app: true,
-      loaded: 0,
-    }))
+    const both = (app: string) =>
+      ['ScreenCapture', 'Accessibility'].map((service) => ({
+        args: ['reset', service, SCREEN],
+        app,
+        loaded: 0,
+      }))
     await w.install(w.pack('p'))
-    expect(w.resets.splice(0)).toEqual(both)
+    expect(w.resets.splice(0)).toEqual(both('app 1'))
     await w.install(w.pack('q', { 'daemon.mjs': stub('b'), 'runtime/launcher.mjs': 'launcher 2' }))
     expect(w.resets).toEqual([])
     await w.install(w.pack('r', { [`${BUNDLE}/${EXE}`]: 'app 2' }))
-    expect(w.resets.splice(0)).toEqual(both)
+    expect(w.resets.splice(0)).toEqual(both('app 1')) // 바꾸다 끊겨도 다음 설치가 다시 지우게, 바꾸기 전에 한다
     expect(w.logs.join('\n')).not.toContain('tccutil')
     await w.uninstall()
-    expect(w.resets.splice(0)).toEqual(both)
+    expect(w.resets.splice(0)).toEqual(both('app 2'))
 
     w.odd.tccutilFails = true
     const byHand = `  tccutil reset ScreenCapture ${SCREEN}\n  tccutil reset Accessibility ${SCREEN}`
     expect(await w.install(w.pack('s'))).toEqual({ appChanged: true })
     expect(await askLauncher(w.root)).toMatchObject({ ready: true })
     expect(w.calls.filter(([file]) => file === 'tccutil').slice(-2)).toEqual(
-      both.map(({ args }) => ['tccutil', ...args]),
+      both('').map(({ args }) => ['tccutil', ...args]),
     )
     expect(w.logs.join('\n')).toContain(byHand)
     w.logs.length = 0

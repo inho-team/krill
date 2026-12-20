@@ -149,11 +149,16 @@ export async function installMac(o: {
     try {
       await stopAgents({ root, exec, log, unloadMs: UNLOAD_MS }, LABELS)
       if (appChanged) {
-        swapBundle(at)
-        // 제거한 앱이 남긴 기록이 있을 수 있어 처음 설치할 때도 지운다.
-        if (!(await resetPermissions(exec, log)))
-          log(`krill Screen을 허용해도 화면이 나오지 않으면 아래 명령으로 직접 지운다
+        const reset = async () => {
+          if (!(await resetPermissions(exec, log)))
+            log(`krill Screen을 허용해도 화면이 나오지 않으면 아래 명령으로 직접 지운다
 ${RESET_COMMANDS}`)
+        }
+        // 바꾸기 전에 지운다. 그 사이에 끊겨도 다음 설치가 앱이 다른 것을 보고 다시 지운다.
+        if (installed) await reset()
+        swapBundle(at)
+        // 제거한 앱이 남긴 기록이 있을 수 있다. macOS가 번들 ID로 앱을 찾으므로 처음이면 앱을 넣은 뒤에 한다.
+        if (!installed) await reset()
         if (installed)
           log(`화면 앱이 바뀌어 권한을 다시 허용해야 한다. 화면을 켜 두었으면 screen off를 하고 몇 초 뒤 screen on을 해서 권한 창을 띄운다
 허용하는 곳: 시스템 설정 > 개인정보 보호 및 보안 > ${SCREEN_PERMISSION_PLACE}, 손쉬운 사용`)
