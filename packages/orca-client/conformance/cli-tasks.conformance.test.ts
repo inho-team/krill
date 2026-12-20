@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import {
+  agentPlaces,
   agentRoot,
   closeAgentSession,
   closeTerminal,
@@ -111,11 +112,13 @@ test('긴 답의 마지막 줄까지 읽고, 닫은 채팅은 목록에서 사�
   expect(answer.trimEnd().endsWith('krill: 끝냄')).toBe(true)
   expect(answer).toContain('\n1499\n')
 
+  expect(await agentPlaces(conn, sessionId)).toBeGreaterThan(0)
   await closeAgentSession(conn, sessionId)
   const open = async () => (await listOpenAgents(conn)).agents.some((a) => a.sessionId === sessionId)
   for (let i = 0; i < 20 && (await open()); i++) await sleep(500)
   expect(await open()).toBe(false)
-  // 닫은 채팅도 agent.show는 답할 수 있다. 닫혔는지는 목록으로만 정한다.
+  // 닫은 채팅도 agent.show는 답할 수 있지만 열려 있는 곳은 없다.
+  expect(await agentPlaces(conn, sessionId)).toBe(0)
   const root = await agentRoot(conn, sessionId).catch((e: { code?: string }) => e.code)
   expect([sessionId, 'agent_unknown']).toContain(root)
 })
