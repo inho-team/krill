@@ -81,7 +81,7 @@ export class Clients {
   }
 }
 
-function read<T>(path: string, shape: z.ZodType<T>): T | undefined {
+export function read<T>(path: string, shape: z.ZodType<T>): T | undefined {
   const raw = readIfExists(path)
   if (!raw) return undefined
   try {
@@ -92,7 +92,7 @@ function read<T>(path: string, shape: z.ZodType<T>): T | undefined {
   }
 }
 
-function save(path: string, value: unknown): void {
+export function save(path: string, value: unknown): void {
   writeFileSync(`${path}.tmp`, JSON.stringify(value), { mode: 0o600 })
   renameSync(`${path}.tmp`, path)
 }

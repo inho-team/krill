@@ -1,11 +1,15 @@
 import { execFile, spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, test } from 'vitest'
 import WebSocket from 'ws'
-import { keepServing, tailscaleServe } from '../src/main.js'
+import { Clients } from '../src/clients.js'
+import { startDaemon } from '../src/daemon.js'
+import { keepServing, MAC_INSTALLED, screenCommand, tailscaleServe } from '../src/main.js'
 import { decodeCode } from '../src/protocol.js'
+import { ScreenSetting } from '../src/screen-module/setting.js'
+import { FakeLauncher } from './fake-helper.js'
 import { cleanup, conptyDllPath, hostBinary, root, testDir, waitFor } from './helpers.js'
 
 const run = promisify(execFile)
@@ -55,6 +59,71 @@ test('serve·pair·clients·revoke 명령이 같은 폴더로 이어진다', asy
   await expect(command('revoke', id)).rejects.toThrow('등록한 적이 없는')
   await expect(command('모름')).rejects.toThrow('사용법')
   for (const s of [secret, token]) expect(log).not.toContain(s)
+})
+
+test('screen on·status·off 명령이 켜져 있는 데몬에 닿는다', async ({ onTestFinished }) => {
+  const dir = testDir()
+  onTestFinished(() => cleanup(dir))
+  const launcher = new FakeLauncher(dir)
+  launcher.hello = { input: false }
+  const daemon = await startDaemon({ dir, port: 0, screen: launcher, log: () => undefined })
+  onTestFinished(() => daemon.close())
+  const screen = async (...args: string[]) =>
+    (await run(process.execPath, [script, 'screen', ...args, '--dir', dir], { windowsHide: true })).stdout
+
+  const before = await screen('status')
+  expect(before).toContain('화면: 꺼짐')
+  expect(before).toContain('아직 확인한 적이 없다')
+  if (process.platform === 'darwin') expect(await screen('on')).toContain('켰다')
+  else {
+    await expect(screen('on')).rejects.toThrow('지원하지 않는다')
+    new ScreenSetting(dir).set(true)
+  }
+  await waitFor(() => expect(launcher.helpers[0]?.count('request')).toBe(1))
+  const missing = await screen('status')
+  expect(missing).toContain('화면: 켜짐')
+  expect(missing).toContain('화면 및 시스템 오디오 녹음: 허용됨')
+  expect(missing).toMatch(/손쉬운 사용: 허용 안 됨.*시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용/)
+
+  new ScreenSetting(dir).setPermission({ screen: false, input: true })
+  const denied = await screen('status')
+  expect(denied).toMatch(
+    /화면 및 시스템 오디오 녹음: 허용 안 됨.*보안 > 화면 및 시스템 오디오 녹음\(옛 macOS는 화면 기록\)/,
+  )
+  expect(denied).toContain('손쉬운 사용: 허용됨')
+  for (const service of ['ScreenCapture', 'Accessibility'])
+    expect(denied).toContain(`tccutil reset ${service} dev.krill.screen\n`)
+  new ScreenSetting(dir).setPermission({ screen: true, input: true })
+  expect(await screen('status')).not.toContain('tccutil')
+
+  const clients = new Clients(dir)
+  const { token } = clients.claim(clients.createCode())!
+  const ws = new WebSocket(`ws://127.0.0.1:${daemon.port}/v1/screen`, { headers: { authorization: `Bearer ${token}` } })
+  let closed = 0
+  ws.on('close', (code) => (closed = code))
+  await new Promise((ok, fail) => ws.once('open', ok).once('error', fail))
+  expect(await screen('off')).toContain('껐다')
+  await waitFor(() => expect(closed).toBe(4403))
+  expect(await screen('status')).toContain('화면: 꺼짐')
+  for (const bad of [[], ['모름']]) await expect(screen(...bad)).rejects.toThrow('사용법')
+})
+
+test('화면을 지원하지 않는 기기에서는 screen on이 설정을 바꾸지 않고 실패한다', ({ onTestFinished }) => {
+  const dir = testDir()
+  mkdirSync(dir, { mode: 0o700 })
+  onTestFinished(() => cleanup(dir))
+  const setting = new ScreenSetting(dir)
+  for (const platform of ['win32', 'linux'] as const)
+    expect(() => screenCommand(setting, 'on', platform)).toThrow('지원하지 않는다')
+  expect(setting.get()).toBe(false)
+  expect(screenCommand(setting, 'on', 'darwin')).toContain('켰다')
+  expect(setting.get()).toBe(true)
+})
+
+test('맥 설치 안내는 등록하라고 하지 않는다', () => {
+  expect(MAC_INSTALLED).toContain('screen on')
+  expect(MAC_INSTALLED).toContain('krill에 등록하지 않는다')
+  expect(MAC_INSTALLED).not.toMatch(/pair|등록 코드/)
 })
 
 test('이미 같은 serve 항목이 있으면 건드리지 않고, 다른 것이 쓰면 멈춘다', async () => {
