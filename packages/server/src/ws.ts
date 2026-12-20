@@ -101,6 +101,8 @@ export function createWsHandler(opts: WsOptions) {
       return reject(socket, 403, 'Forbidden')
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
+      // 너무 큰 메시지나 깨진 프레임은 이 연결만 끊는다(ws가 닫는다). 듣지 않으면 서버 전체에 예외가 난다.
+      ws.on('error', () => undefined)
       if (who.kind === 'device') {
         const set = deviceSockets.get(who.id) ?? new Set()
         set.add(ws)
