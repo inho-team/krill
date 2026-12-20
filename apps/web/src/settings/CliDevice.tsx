@@ -23,7 +23,7 @@ const btn = {
 const note = { fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 } as const
 const row = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 } as const
 
-/** 설정의 기기 줄: 그 기기에 krill 명령을 설치하고, 허용 범위를 바꾸고, 해제한다(로컬 창에서만). */
+/** 설정의 기기 줄: 그 기기에 krill 명령을 설치하고, 허용 범위를 바꾸고, 해제한다. */
 export function CliDevice({ host, api }: { host: HostSummary; api: KrillClient['cliDevices'] }) {
   const { t } = useI18n()
   const [device, setDevice] = useState<Device>()
@@ -35,7 +35,10 @@ export function CliDevice({ host, api }: { host: HostSummary; api: KrillClient['
   const [copied, setCopied] = useState<string>()
   const [error, setError] = useState<string>()
 
-  const find = useCallback(async () => (await api.list()).find((d) => d.hostId === host.id), [api, host.id])
+  const find = useCallback(
+    async (quiet = false) => (await api.list({ quiet })).find((d) => d.hostId === host.id),
+    [api, host.id],
+  )
 
   useEffect(() => {
     if (!host.isLocal) find().then(setDevice, (e: unknown) => setError(e instanceof Error ? e.message : String(e)))
@@ -51,7 +54,7 @@ export function CliDevice({ host, api }: { host: HostSummary; api: KrillClient['
       setError(t('cliDevice.expired'))
     }, 1000)
     const poll = setInterval(() => {
-      find()
+      find(true)
         .then((d) => {
           setDevice(d)
           if (d && d.createdAt !== shown.since) setShown(undefined)

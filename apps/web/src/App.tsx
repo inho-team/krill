@@ -614,9 +614,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           hosts={hosts}
           lang={lang}
           onLang={(l) => onLang?.(l)}
-          remote={store.client.remote}
-          daemon={store.client.daemon}
-          cliDevices={store.client.cliDevices}
+          client={store.client}
           onPairing={() => {
             setSettingsAt(undefined)
             setRemoteOpen(true)
@@ -636,7 +634,9 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         />
       )}
       {pickingDevice && <DevicePicker store={store} onClose={() => setPickingDevice(false)} />}
-      {remoteOpen && <RemoteDialog remote={store.client.remote} onClose={() => setRemoteOpen(false)} />}
+      {remoteOpen && (
+        <RemoteDialog client={store.client} local={who?.kind !== 'device'} onClose={() => setRemoteOpen(false)} />
+      )}
       {ctx && (
         <TabContextMenu
           x={ctx.x}

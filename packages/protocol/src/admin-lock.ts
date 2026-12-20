@@ -5,6 +5,9 @@ export const UNLOCK_HEADER = 'x-krill-unlock'
 /** 값이 1이면, 이 요청으로 자기 접속이 끊겨도 좋다고 사용자가 확인했다. */
 export const CUT_HEADER = 'x-krill-cut'
 
+/** 한 번 풀면 이어지는 시간. */
+export const UNLOCK_MS = 10 * 60_000
+
 /** 원격 관리용 PIN. 맥 창에서 정한다. */
 export const AdminPin = z.object({ pin: z.string().regex(/^\d{6,12}$/) }).strict()
 export type AdminPin = z.infer<typeof AdminPin>

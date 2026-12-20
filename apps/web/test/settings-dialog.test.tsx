@@ -11,6 +11,7 @@ const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 
 afterEach(() => {
   delete window.krill
+  sessionStorage.clear()
 })
 
 const hosts: HostSummary[] = [
@@ -51,9 +52,7 @@ function rig(opts: { section?: SettingsSection; device?: boolean } = {}) {
           hosts={hosts}
           lang="en"
           onLang={(l) => calls.lang.push(l)}
-          remote={fake.client.remote}
-          daemon={fake.client.daemon}
-          cliDevices={fake.client.cliDevices}
+          client={fake.client}
           onPairing={() => calls.pairing++}
           onConnectRemote={() => calls.connect++}
         />
@@ -88,7 +87,7 @@ test('general: restore select changes the phone-size setting on the local screen
   expect(fake.remoteCalls).toContain('patch:{"keepPhoneSize":false,"restoreMinutes":1}')
 })
 
-test('device has no restore row and no pairing buttons', async () => {
+test('device has no restore row', async () => {
   rig({ device: true })
   await flush()
   expect(screen.queryByLabelText('Restore phone-size sessions')).toBeNull()
@@ -132,10 +131,18 @@ test('daemons: hosts with latency and pairing buttons', async () => {
   expect([calls.pairing, calls.connect]).toEqual([1, 1])
 })
 
-test('daemons on a device has no pairing buttons', async () => {
-  rig({ section: 'daemons', device: true })
+test('daemons on a device: states are visible, managing needs an unlock', async () => {
+  const { fake, calls } = rig({ section: 'daemons', device: true })
   await flush()
-  expect(screen.queryByRole('button', { name: 'Show pairing QR' })).toBeNull()
+  expect(screen.getByText('Mac mini')).toBeTruthy()
+  const admin = ['Show pairing QR', '+ Connect remote computer', 'Connect krill terminals']
+  for (const name of admin) expect(screen.queryAllByRole('button', { name })).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: 'Unlock to manage' }))
+  act(() => fake.client.unlock.gate.answer(true))
+  await flush()
+  expect(screen.getAllByRole('button', { name: 'Connect krill terminals' })).toHaveLength(2)
+  fireEvent.click(screen.getByRole('button', { name: 'Show pairing QR' }))
+  expect(calls.pairing).toBe(1)
 })
 
 test('notifications: toggles patch the notify group', async () => {
@@ -196,12 +203,4 @@ test('caffeinate shows only in the desktop app and toggles', async () => {
   await flush()
   expect(set).toHaveBeenCalledWith(false)
   expect(screen.getByLabelText('caffeinate off')).toBeTruthy()
-})
-
-test('krill 터미널 연결은 로컬 창에만 보인다', () => {
-  const { ui } = rig({ section: 'daemons' })
-  expect(screen.getAllByRole('button', { name: 'Connect krill terminals' })).toHaveLength(2)
-  ui.unmount()
-  rig({ section: 'daemons', device: true })
-  expect(screen.queryByRole('button', { name: 'Connect krill terminals' })).toBeNull()
 })

@@ -21,9 +21,12 @@ import type {
   TicketsSnapshot,
   WorkflowsSnapshot,
   TreeRepo,
+  AdminLockStatus,
+  UnlockStatus,
 } from '@krill/protocol'
 import { DEFAULT_PERSONALITY, DEFAULT_SETTINGS, mergeSettings, workflowTemplate } from '@krill/protocol'
-import type { BrowserScreenHandlers, DeviceHandlers, KrillClient } from '../src/api/client.js'
+import { createUnlockGate } from '../src/admin/unlock.js'
+import { ApiFailure, type BrowserScreenHandlers, type DeviceHandlers, type KrillClient } from '../src/api/client.js'
 
 /** 가짜 기기 WS 한 연결. handlers로 서버 쪽 상태·프레임을 흉내 낸다. */
 /** 공간 화면에 붙은 연결 하나. */
@@ -53,6 +56,13 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     cloudflare: { enabled: false, tokenSet: false, state: 'off' },
     devices: [{ id: 'd1', name: 'iPhone', createdAt: 1 }],
   }
+  /** 원격 관리 잠금. 맞는 PIN은 482913이다. */
+  const lock: { unlock: UnlockStatus; admin: AdminLockStatus; calls: string[] } = {
+    unlock: { pinSet: true, pinLocked: false, triesLeft: 5, passkey: false },
+    admin: { pinSet: true, devices: [] },
+    calls: [],
+  }
+  const gate = createUnlockGate(sessionStorage)
   const gitCalls: { hostId: string; worktreeId: string; action: GitAction }[] = []
   const reads: string[] = []
   const git: { status: GitStatus; history: GitHistory; fail?: Error } = {
@@ -123,6 +133,34 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     addLocalHost: async (name) => ({ id: 'local', name, isLocal: true, state: 'connecting' }),
     removeHost: async () => undefined,
     daemon: { link: async () => undefined, unlink: async () => undefined, update: async () => undefined },
+    adminLock: {
+      status: async () => lock.admin,
+      setPin: async (pin) => {
+        lock.calls.push(`setPin:${pin}`)
+        return (lock.admin = { ...lock.admin, pinSet: true })
+      },
+      clearPin: async () => {
+        lock.calls.push('clearPin')
+        return (lock.admin = { ...lock.admin, pinSet: false })
+      },
+      reset: async (id) => {
+        lock.calls.push(`reset:${id}`)
+        return (lock.admin = {
+          ...lock.admin,
+          devices: lock.admin.devices.map((d) => (d.id === id ? { ...d, pinLocked: false } : d)),
+        })
+      },
+    },
+    unlock: {
+      gate,
+      status: async () => lock.unlock,
+      pin: async (pin) => {
+        if (pin === '482913') return gate.save('unlock-token')
+        const triesLeft = lock.unlock.triesLeft - 1
+        lock.unlock = { ...lock.unlock, triesLeft, pinLocked: triesLeft === 0 }
+        throw new ApiFailure({ code: 'pin_wrong', message: 'PIN이 맞지 않다.' })
+      },
+    },
     cliDevices: {
       list: async () => [],
       install: async () => ({
@@ -410,6 +448,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   }
   return {
     client,
+    lock,
     deviceCalls,
     deviceLists,
     deviceConns,

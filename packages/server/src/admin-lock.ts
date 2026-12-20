@@ -1,11 +1,10 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
-import type { AdminLockStatus, Unlocked, UnlockStatus } from '@krill/protocol'
+import { UNLOCK_MS, type AdminLockStatus, type Unlocked, type UnlockStatus } from '@krill/protocol'
 import type { RemoteAccess } from './remote.js'
 import type { Store } from './store.js'
 
 const MAX_WRONG = 5
-const UNLOCK_MS = 10 * 60_000
 const PIN_KEY = 'adminPin'
 const KIND = 'device-lock'
 

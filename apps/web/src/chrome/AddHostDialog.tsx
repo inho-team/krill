@@ -58,7 +58,7 @@ export function AddHostDialog({ hasLocal, onClose, onAdd, onConnectLocal }: Prop
         aria-modal="true"
         aria-label={t('add.title')}
         style={{
-          width: 460,
+          width: 'min(460px, 100%)',
           borderRadius: 14,
           background: 'var(--menu)',
           border: '1px solid var(--line3)',

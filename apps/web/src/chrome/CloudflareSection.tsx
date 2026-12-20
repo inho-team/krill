@@ -57,7 +57,7 @@ export function CloudflareSection({ remote, status, onStatus, onError, errorText
     if (!waiting) return
     const id = setInterval(() => {
       remote
-        .cloudflare()
+        .cloudflare({ quiet: true })
         .then(onStatus)
         .catch(() => {})
     }, pollMs)

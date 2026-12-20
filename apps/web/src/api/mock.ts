@@ -1,4 +1,5 @@
 import type {
+  AdminLockStatus,
   AgentItem,
   AgentSummary,
   ClientMessage,
@@ -11,6 +12,7 @@ import type {
 } from '@krill/protocol'
 import { mockVisual, type MockChat } from './mock-chat.js'
 import { ApiFailure, type KrillClient } from './client.js'
+import { createUnlockGate, sendAdmin } from '../admin/unlock.js'
 import { createMockDevices } from './mock-device.js'
 import { createMockGit } from './mock-git.js'
 import {
@@ -364,6 +366,9 @@ function mockWorkflows(members: Member[]): WorkflowsSnapshot {
 /** 가짜 VAPID 공개키(65바이트). */
 const MOCK_VAPID = 'B' + 'A'.repeat(86)
 
+/** 가짜 서버의 원격 관리 PIN. */
+const MOCK_PIN = '123456'
+
 export function createMockClient(device = false, chat?: MockChat): KrillClient {
   const listeners = new Set<(m: ServerMessage) => void>()
   let n = 10
@@ -395,6 +400,15 @@ export function createMockClient(device = false, chat?: MockChat): KrillClient {
   let devices: DeviceSummary[] = [{ id: 'd1', name: 'iPhone', createdAt: 1, lastSeenAt: 1 }]
   const emit = (m: ServerMessage) => setTimeout(() => listeners.forEach((l) => l(m)), 0)
   let pushOn = false
+  let adminLock: AdminLockStatus = { pinSet: true, devices: [] }
+  let triesLeft = 5
+  const gate = createUnlockGate(sessionStorage)
+  /** 폰으로 열면(?device=1) 서버처럼 잠금을 풀어야 관리 기능이 된다. */
+  const admin = <T>(run: () => T) =>
+    sendAdmin(gate, async () => {
+      if (device && !gate.token()) throw new ApiFailure({ code: 'locked', message: '잠겼다.' })
+      return run()
+    })
   return {
     ...createMockGit(),
     devices: createMockDevices(),
@@ -608,12 +622,31 @@ export function createMockClient(device = false, chat?: MockChat): KrillClient {
     },
     listHosts: async () => hosts,
     tree: async (id) => trees[id] ?? [],
-    addHost: async (name) => ({ id: `x${++n}`, name, isLocal: false, state: 'connecting' }),
+    addHost: (name) => admin(() => ({ id: `x${++n}`, name, isLocal: false, state: 'connecting' })),
     addLocalHost: async (name) => ({ id: 'mac', name, isLocal: true, state: 'connected' }),
     removeHost: async () => undefined,
-    daemon: { link: async () => undefined, unlink: async () => undefined, update: async () => undefined },
+    adminLock: {
+      status: async () => adminLock,
+      setPin: async () => (adminLock = { ...adminLock, pinSet: true }),
+      clearPin: async () => (adminLock = { ...adminLock, pinSet: false }),
+      reset: async () => adminLock,
+    },
+    unlock: {
+      gate,
+      status: async () => ({ pinSet: true, pinLocked: triesLeft === 0, triesLeft, passkey: false }),
+      pin: async (pin) => {
+        if (triesLeft > 0 && pin === MOCK_PIN) return gate.save('mock')
+        triesLeft = Math.max(0, triesLeft - 1)
+        throw new ApiFailure({ code: 'pin_wrong', message: 'PIN이 맞지 않다.' })
+      },
+    },
+    daemon: {
+      link: () => admin(() => undefined),
+      unlink: () => admin(() => undefined),
+      update: () => admin(() => undefined),
+    },
     cliDevices: {
-      list: async () => [],
+      list: () => admin(() => []),
       install: async () => ({
         code: 'ABCD2345',
         expiresAt: Date.now() + 300_000,
@@ -696,18 +729,20 @@ export function createMockClient(device = false, chat?: MockChat): KrillClient {
     whoami: async () =>
       device ? { kind: 'device', deviceName: 'iPhone', keepPhoneSize: false, restoreMinutes: 5 } : { kind: 'local' },
     remote: {
-      status: async () => remote,
-      patch: async (p) => (remote = { ...remote, ...p }),
-      code: async () => ({
-        code: 'ABCD2345',
-        expiresAt: Date.now() + 300_000,
-        url: `${remote.url}/pair?code=ABCD2345`,
-      }),
-      devices: async () => devices,
-      revoke: async (id) => {
-        devices = devices.filter((d) => d.id !== id)
-      },
-      cloudflare: async () => cloudflare,
+      status: () => admin(() => remote),
+      patch: (p) => admin(() => (remote = { ...remote, ...p })),
+      code: () =>
+        admin(() => ({
+          code: 'ABCD2345',
+          expiresAt: Date.now() + 300_000,
+          url: `${remote.url}/pair?code=ABCD2345`,
+        })),
+      devices: () => admin(() => devices),
+      revoke: (id) =>
+        admin(() => {
+          devices = devices.filter((d) => d.id !== id)
+        }),
+      cloudflare: () => admin(() => cloudflare),
       patchCloudflare: async ({ token, ...p }) => {
         const c = { ...cloudflare, ...p, ...(token ? { tokenSet: true } : {}) }
         cloudflare = c.enabled

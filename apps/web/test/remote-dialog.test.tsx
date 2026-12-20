@@ -19,7 +19,7 @@ test('remote dialog shows qr and revokes device', async () => {
   }
   render(
     <I18nProvider lang="en">
-      <RemoteDialog remote={fake.client.remote} onClose={() => {}} />
+      <RemoteDialog client={fake.client} local onClose={() => {}} />
     </I18nProvider>,
   )
   await flush()
@@ -62,7 +62,7 @@ test('Cloudflare 칸: 값을 저장하고, 토큰은 다시 보이지 않으며,
   const fake = fakeClient()
   render(
     <I18nProvider lang="en">
-      <RemoteDialog remote={fake.client.remote} onClose={() => {}} />
+      <RemoteDialog client={fake.client} local onClose={() => {}} />
     </I18nProvider>,
   )
   await flush()
@@ -94,7 +94,7 @@ test('Cloudflare 켜기 실패는 서버 문구를 보인다', async () => {
   fake.remote.cloudflareFail = 'Put in the hostname, team name, AUD tag and tunnel token first.'
   render(
     <I18nProvider lang="en">
-      <RemoteDialog remote={fake.client.remote} onClose={() => {}} />
+      <RemoteDialog client={fake.client} local onClose={() => {}} />
     </I18nProvider>,
   )
   await flush()
@@ -107,7 +107,7 @@ test('저장하지 않은 입력도 켜기에 함께 보낸다', async () => {
   const fake = fakeClient()
   render(
     <I18nProvider lang="en">
-      <RemoteDialog remote={fake.client.remote} onClose={() => {}} />
+      <RemoteDialog client={fake.client} local onClose={() => {}} />
     </I18nProvider>,
   )
   await flush()
@@ -131,7 +131,7 @@ test('연결 중이면 상태를 다시 읽어 연결됨으로 바꾼다', async
   }
   render(
     <I18nProvider lang="en">
-      <RemoteDialog remote={fake.client.remote} onClose={() => {}} cloudflarePollMs={20} />
+      <RemoteDialog client={fake.client} local onClose={() => {}} cloudflarePollMs={20} />
     </I18nProvider>,
   )
   await flush()
@@ -155,7 +155,7 @@ test('Cloudflare 상태를 못 읽어도 Tailscale 칸과 기기 목록은 보�
   }
   render(
     <I18nProvider lang="en">
-      <RemoteDialog remote={fake.client.remote} onClose={() => {}} />
+      <RemoteDialog client={fake.client} local onClose={() => {}} />
     </I18nProvider>,
   )
   await flush()
