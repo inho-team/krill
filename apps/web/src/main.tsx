@@ -44,7 +44,20 @@ const version = window.krill?.appVersion ?? '0.0.0-dev'
 type Boot =
   { kind: 'loading' } | { kind: 'pair' } | { kind: 'offline' } | { kind: 'ready'; store: KrillStore; who: WhoAmI }
 
-const ready = (client: KrillClient, who: WhoAmI): Boot => ({ kind: 'ready', store: createKrillStore(client), who })
+function layoutStorage(who: WhoAmI) {
+  if (mock) return undefined
+  try {
+    return who.kind === 'local' ? window.localStorage : window.sessionStorage
+  } catch {
+    return undefined
+  }
+}
+
+const ready = (client: KrillClient, who: WhoAmI): Boot => ({
+  kind: 'ready',
+  store: createKrillStore(client, layoutStorage(who)),
+  who,
+})
 
 /**
  * 맥북 창(세션 토큰)은 바로 붙는다. 토큰이 없으면 외부(폰)에서 연 것이라 기기 쿠키를 확인하고,

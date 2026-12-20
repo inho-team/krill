@@ -138,3 +138,34 @@ test('보낸 알림은 화면에도 alert로 간다(원격 데스크톱 OS 알�
   })
   t.ws.close()
 })
+
+test('비서 세션은 로컬 전용 공간에 하나만 만들며 일반 닫기로 종료할 수 없다', async () => {
+  const t = await open()
+  t.send({ type: 'agent.assistant', reqId: 'bad', hostId: t.hostId, text: 'hi' })
+  await t.until((m) => m.type === 'error' && m.reqId === 'bad')
+  expect(t.fake.agentCalls.some((c) => c.method === 'create')).toBe(false)
+  const res = await fetch(t.server.url + '/api/v1/hosts/local', {
+    method: 'POST',
+    headers: { ...t.auth, 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'local' }),
+  })
+  const hostId = ((await res.json()) as { id: string }).id
+  const msg = { type: 'agent.assistant', hostId, text: '상태를 알려줘' }
+  t.send({ ...msg, reqId: 'one' })
+  t.send({ ...msg, reqId: 'two' })
+  await t.until((m) => m.type === 'agent.created')
+  await t.until((m) => m.type === 'error' && m.reqId === 'two')
+  const created = t.fake.agentCalls.filter((c) => c.method === 'create')
+  expect(created).toHaveLength(1)
+  expect(created[0]?.args[0]).toMatchObject({
+    worktreeId: 'private',
+    agent: 'codex',
+    text: expect.stringContaining('krill-agents'),
+  })
+  const snapshot = await t.until((m) => m.type === 'teams.changed' && !!m.assistant)
+  expect(snapshot).toMatchObject({ assistant: { hostId, sessionId: 'sess-new', worktreeId: 'private' } })
+  t.send({ type: 'agent.close', hostId, sessionId: 'sess-new' })
+  await t.until((m) => m.type === 'error' && m.message.includes('비서'))
+  expect(t.fake.agentCalls.some((c) => c.method === 'close')).toBe(false)
+  t.ws.close()
+})

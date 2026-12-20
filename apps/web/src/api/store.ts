@@ -32,6 +32,7 @@ import {
   ticketPrompt,
   type TreeRepo,
 } from '@krill/protocol'
+import { sessionLayout } from './session-layout.js'
 import { useSyncExternalStore } from 'react'
 import { ApiFailure, type KrillClient } from './client.js'
 
@@ -48,6 +49,7 @@ export type TerminalTab = {
 export type AgentTab = {
   id: string
   kind: 'agent'
+  assistant?: boolean
   hostId: string
   worktreeId?: string
   sessionId?: string
@@ -111,6 +113,8 @@ export const shownPane = (tab: TerminalTab): Pane | undefined =>
   tab.panes.find((p) => paneKey(p) === tab.shown) ?? tab.panes.at(-1)
 
 export type KrillState = {
+  disconnected: boolean
+  assistant?: TeamsSnapshot['assistant']
   hosts: HostSummary[]
   trees: Record<string, TreeRepo[]>
   tabs: Tab[]
@@ -162,9 +166,11 @@ const newId = (p: string) => `${p}-${++seq}`
 /** 구독이 닫혔을 때 다시 붙기 전에 기다리는 시간(ms). */
 const REATTACH_DELAYS = [1000, 2000, 5000, 10000, 30000]
 
-export function createKrillStore(client: KrillClient) {
+export function createKrillStore(client: KrillClient, storage?: Storage) {
+  const layout = storage ? sessionLayout(storage, () => newId('tab')) : undefined
   const alertSubs = new Set<(a: Alert) => void>()
   let state: KrillState = {
+    disconnected: false,
     hosts: [],
     trees: {},
     tabs: [],
@@ -186,11 +192,20 @@ export function createKrillStore(client: KrillClient) {
   }
   const listeners = new Set<() => void>()
   const set = (patch: Partial<KrillState>) => {
+    const before = state
     state = { ...state, ...patch }
+    if (layout && (patch.trees || patch.agents || patch.hosts || patch.assistant))
+      state = { ...state, ...layout.restore(state) }
+    if (
+      before.tabs !== state.tabs ||
+      before.selectedWorktree !== state.selectedWorktree ||
+      before.activeTabId !== state.activeTabId
+    )
+      layout?.save(state)
     for (const l of listeners) l()
   }
   const terminalListeners = new Set<(m: ServerMessage) => void>()
-  const pendingOpens = new Map<string, (terminalId: string) => void>()
+  const pendingOpens = new Map<string, { resolve(id: string): void; reject(e: Error): void }>()
   // 서버가 밀어 준 기기 목록이 처음 읽은 목록보다 새것이다.
   let hostsPushed = false
   let teamsPushed = false
@@ -234,10 +249,31 @@ export function createKrillStore(client: KrillClient) {
   const request = (reqId: string) =>
     new Promise<ServerMessage>((resolve, reject) => pendingAgent.set(reqId, { resolve, reject }))
   // 서버 WebSocket이 다시 열리면 이전 연결로 보낸 요청의 답은 오지 않는다.
-  client.onReconnect(() => {
+  const failRequests = () => {
+    for (const p of pendingOpens.values())
+      p.reject(new Error('터미널 생성 결과를 확인하지 못했습니다. 목록을 확인하세요.'))
+    pendingOpens.clear()
     const waiting = [...pendingAgent.values()]
     pendingAgent.clear()
-    for (const p of waiting) p.reject(new Error('krill 서버 연결이 끊겨 요청의 답을 받지 못했다. 다시 시도하세요.'))
+    for (const p of waiting)
+      p.reject(new Error('krill 서버 연결이 끊겨 요청의 답을 받지 못했다. 세션 목록을 확인하세요.'))
+  }
+  function unknownSessions(list: AgentSummary[]) {
+    return list.map((s) => ({ ...s, status: 'unknown' as const }))
+  }
+  client.onDisconnect?.(() => {
+    if (state.disconnected) return
+    failRequests()
+    for (const [id, list] of sessionsOf) sessionsOf.set(id, unknownSessions(list))
+    set({
+      disconnected: true,
+      agents: Object.fromEntries(Object.entries(state.agents).map(([h, list]) => [h, unknownSessions(list)])),
+    })
+  })
+  client.onReconnect(() => {
+    failRequests()
+    set({ disconnected: false })
+    for (const h of state.hosts) if (h.state === 'connected' || h.daemon?.state === 'connected') void refreshTree(h.id)
   })
 
   const notify = (e: unknown) => {
@@ -252,9 +288,13 @@ export function createKrillStore(client: KrillClient) {
     set({ notices: [...state.notices, n] })
   }
 
+  const treeRequests = new Map<string, number>()
   const refreshTree = async (hostId: string) => {
+    const generation = (treeRequests.get(hostId) ?? 0) + 1
+    treeRequests.set(hostId, generation)
     try {
       const tree = await client.tree(hostId)
+      if (treeRequests.get(hostId) !== generation || state.disconnected) return
       set({ trees: { ...state.trees, [hostId]: tree }, tabs: syncTitles(state.tabs, hostId, tree) })
     } catch (e) {
       notify(e)
@@ -301,6 +341,16 @@ export function createKrillStore(client: KrillClient) {
     return list.map((s) => (asking.has(s.sessionId) ? { ...s, status: 'attention' } : s))
   }
 
+  // 메인 세션은 목록이 늦게 도착해도 팀 스냅샷의 바인딩으로 복구한다.
+  const syncAssistant = (assistant: TeamsSnapshot['assistant']) => {
+    if (!assistant) return
+    const tabs = state.tabs.map((t): Tab =>
+      t.kind === 'agent' && (t.assistant || (t.hostId === assistant.hostId && t.sessionId === assistant.sessionId))
+        ? { ...t, ...assistant, assistant: true, agent: 'codex', title: 'Krill', pendingText: undefined }
+        : t,
+    )
+    set({ assistant, tabs })
+  }
   const onMessage = (m: ServerMessage) => {
     switch (m.type) {
       case 'browser.changed':
@@ -325,12 +375,27 @@ export function createKrillStore(client: KrillClient) {
         break
       case 'teams.changed':
         teamsPushed = true
+        syncAssistant(m.assistant)
         set({ teams: m.teams, members: m.members })
         return
       case 'hosts.changed': {
         hostsPushed = true
         const before = new Map(state.hosts.map((h) => [h.id, h]))
-        set({ hosts: m.hosts })
+        const agents = { ...state.agents }
+        const agentsAvailable = { ...state.agentsAvailable }
+        for (const id of Object.keys(agents)) {
+          const host = m.hosts.find((h) => h.id === id)
+          if (!host) {
+            sessionsOf.delete(id)
+            delete agents[id]
+            delete agentsAvailable[id]
+          } else if (host.state !== 'connected') {
+            agents[id] = unknownSessions(agents[id] ?? [])
+            sessionsOf.set(id, agents[id]!)
+            agentsAvailable[id] = []
+          }
+        }
+        set({ hosts: m.hosts, agents, agentsAvailable })
         for (const h of m.hosts) {
           const old = before.get(h.id)
           const orcaUp = h.state === 'connected' && old?.state !== 'connected'
@@ -343,7 +408,7 @@ export function createKrillStore(client: KrillClient) {
         void refreshTree(m.hostId)
         break
       case 'terminal.opened':
-        pendingOpens.get(m.reqId)?.(m.terminalId)
+        pendingOpens.get(m.reqId)?.resolve(m.terminalId)
         pendingOpens.delete(m.reqId)
         break
       case 'computer.changed':
@@ -353,14 +418,23 @@ export function createKrillStore(client: KrillClient) {
           agents: Object.fromEntries(Object.keys(state.agents).map((id) => [id, marked(id, m.asks)])),
         })
         break
-      case 'agents.changed':
-        sessionsOf.set(m.hostId, m.sessions)
+      case 'agents.changed': {
+        const offline = state.hosts.some((h) => h.id === m.hostId && h.state !== 'connected')
+        // orca가 끊겨도 데몬에서 받은 터미널은 계속 갱신한다.
+        const sessions = offline
+          ? [
+              ...(sessionsOf.get(m.hostId) ?? []).filter((s) => !s.terminalId),
+              ...m.sessions.filter((s) => s.terminalId),
+            ]
+          : m.sessions
+        sessionsOf.set(m.hostId, sessions)
         set({
           agents: { ...state.agents, [m.hostId]: marked(m.hostId, state.computerAsks) },
           agentsAvailable: { ...state.agentsAvailable, [m.hostId]: m.available },
-          tabs: syncAgentTitles(state.tabs, m.hostId, m.sessions),
+          tabs: syncAgentTitles(state.tabs, m.hostId, sessions),
         })
         break
+      }
       case 'terminal.fit': {
         const key = paneKey(m)
         const fits = { ...state.fits }
@@ -383,6 +457,7 @@ export function createKrillStore(client: KrillClient) {
         break
       case 'error':
         if (m.reqId) {
+          pendingOpens.get(m.reqId)?.reject(new Error(m.message))
           pendingOpens.delete(m.reqId)
           pendingAgent.get(m.reqId)?.reject(new Error(m.message))
           pendingAgent.delete(m.reqId)
@@ -397,7 +472,12 @@ export function createKrillStore(client: KrillClient) {
       default:
         break
     }
-    if (m.type.startsWith('terminal.') || m.type.startsWith('agent.') || m.type === 'hosts.changed')
+    if (
+      m.type === 'error' ||
+      m.type.startsWith('terminal.') ||
+      m.type.startsWith('agent.') ||
+      m.type === 'hosts.changed'
+    )
       for (const l of terminalListeners) l(m)
   }
 
@@ -411,7 +491,10 @@ export function createKrillStore(client: KrillClient) {
   }
   const patchTab = (tabId: string, patch: Partial<AgentTab>) =>
     set({ tabs: state.tabs.map((t) => (t.id === tabId && t.kind === 'agent' ? { ...t, ...patch } : t)) })
-  const openTab = (tab: Tab) => set({ tabs: [...state.tabs, tab], activeTabId: tab.id })
+  const openTab = (tab: Tab) => {
+    layout?.focusChanged()
+    set({ tabs: [...state.tabs, tab], activeTabId: tab.id })
+  }
 
   const api = {
     get: () => state,
@@ -438,7 +521,10 @@ export function createKrillStore(client: KrillClient) {
       void client.teams
         .list()
         .then((snap) => {
-          if (!teamsPushed) set({ teams: snap.teams, members: snap.members })
+          if (!teamsPushed) {
+            syncAssistant(snap.assistant)
+            set({ teams: snap.teams, members: snap.members })
+          }
         })
         .catch(notify)
       void client.tickets
@@ -456,21 +542,28 @@ export function createKrillStore(client: KrillClient) {
       return off
     },
     refreshTree,
-    selectWorktree: (ref: WorktreeRef) => set({ selectedWorktree: ref }),
-    activate: (tabId: string) => set({ activeTabId: tabId }),
+    selectWorktree: (ref: WorktreeRef) => {
+      layout?.selectionChanged()
+      set({ selectedWorktree: ref })
+    },
+    activate: (tabId: string) => {
+      layout?.focusChanged()
+      set({ activeTabId: tabId })
+    },
     attachTerminal: (hostId: string, terminalId: string, title: string) => {
       const existing = findTab(hostId, terminalId)
       if (existing) {
         api.showPane(existing.id, { hostId, terminalId })
-        return set({ activeTabId: existing.id })
+        return api.activate(existing.id)
       }
       openTab({ id: newId('tab'), kind: 'terminal', panes: [{ hostId, terminalId, title }], sizes: [1] })
     },
     /** 워크트리에 새 터미널을 만들어 받은 id를 돌려준다. */
     createTerminal: (ref: WorktreeRef) =>
-      new Promise<string>((resolve) => {
+      new Promise<string>((resolve, reject) => {
+        if (state.disconnected) return reject(new Error('서버에 다시 연결하고 있습니다.'))
         const reqId = newId('req')
-        pendingOpens.set(reqId, resolve)
+        pendingOpens.set(reqId, { resolve, reject })
         client.send({ v: 1, type: 'terminal.open', reqId, hostId: ref.hostId, worktreeId: ref.worktreeId })
       }),
     openTerminal: async (ref: WorktreeRef, title: string) => {
@@ -485,7 +578,8 @@ export function createKrillStore(client: KrillClient) {
       if (!last) return
       const ref = worktreeOf(state, last.hostId, last.terminalId)
       if (!ref) return
-      const terminalId = await api.createTerminal(ref)
+      const terminalId = await api.createTerminal(ref).catch(notify)
+      if (!terminalId) return
       const t = state.tabs.find((x) => x.id === tabId)
       if (t?.kind !== 'terminal') return
       const pane: Pane = { hostId: last.hostId, terminalId, title: last.title }
@@ -520,18 +614,30 @@ export function createKrillStore(client: KrillClient) {
       const ref = { hostId: pane.hostId, terminalId: pane.terminalId }
       let cols = size.cols
       let rows = size.rows
-      let hostState = state.hosts.find((h) => h.id === pane.hostId)?.state
+      const terminalState = (hosts: HostSummary[]) => {
+        const h = hosts.find((h) => h.id === pane.hostId)
+        return h?.daemon?.state === 'connected' ? 'connected' : h?.state
+      }
+      let hostState = terminalState(state.hosts)
       let disposed = false
       // 기기는 붙어 있는데 구독만 닫혔을 때 다시 붙는 간격(ms). 스냅샷을 받으면 처음으로 돌아간다.
       let retry = 0
       let retryTimer: ReturnType<typeof setTimeout> | undefined
+      let attaching: string | undefined
+      const retryAttach = () => {
+        clearTimeout(retryTimer)
+        if (!disposed && !state.disconnected && (hostState === undefined || hostState === 'connected'))
+          retryTimer = setTimeout(attach, REATTACH_DELAYS[Math.min(retry++, REATTACH_DELAYS.length - 1)])
+      }
       const attach = () => {
+        if (disposed || state.disconnected || (hostState && hostState !== 'connected')) return
+        attaching = newId('req')
         clearTimeout(retryTimer)
         retryTimer = undefined
         client.send({
           v: 1,
           type: 'terminal.attach',
-          reqId: newId('req'),
+          reqId: attaching,
           ...ref,
           cols,
           rows,
@@ -544,9 +650,16 @@ export function createKrillStore(client: KrillClient) {
         attach()
       })
       const off = api.onTerminalMessage((m) => {
+        if (m.type === 'error' && attaching && m.reqId === attaching) {
+          attaching = undefined
+          sink.ended('error')
+          retryAttach()
+          return
+        }
         if (m.type === 'hosts.changed') {
-          const now = m.hosts.find((h) => h.id === pane.hostId)?.state
-          const back = now === 'connected' && hostState !== undefined && hostState !== 'connected'
+          const now = terminalState(m.hosts)
+          const back = now === 'connected' && hostState !== 'connected' && !attaching
+          if (now !== 'connected') attaching = undefined
           hostState = now
           if (back) {
             sink.reset()
@@ -560,6 +673,8 @@ export function createKrillStore(client: KrillClient) {
           if (m.mode === 'desktop' && !opts.phone && !disposed)
             client.send({ v: 1, type: 'terminal.resize', ...ref, cols, rows })
         } else if (m.type === 'terminal.snapshot') {
+          attaching = undefined
+          clearTimeout(retryTimer)
           retry = 0
           sink.snapshot?.({ answered: m.answered === true, cols: m.cols, rows: m.rows })
           if (m.gap && !state.gaps[key]) set({ gaps: { ...state.gaps, [key]: 'shown' } })
@@ -571,15 +686,17 @@ export function createKrillStore(client: KrillClient) {
           else {
             sink.ended(m.reason)
             // 'end'는 터미널이 끝난 것이다. 그 밖(소켓 닫힘·오류)은 기다렸다가 다시 붙는다.
-            if (m.reason !== 'end' && !disposed) {
-              clearTimeout(retryTimer)
-              retryTimer = setTimeout(attach, REATTACH_DELAYS[Math.min(retry++, REATTACH_DELAYS.length - 1)])
-            }
+            clearTimeout(retryTimer)
+            attaching = undefined
+            if (m.reason !== 'end') retryAttach()
           }
         }
       })
       const session: PaneSession = {
-        input: (data) => client.send({ v: 1, type: 'terminal.input', ...ref, data }),
+        input: (data) => {
+          if (disposed || state.disconnected || (hostState && hostState !== 'connected')) return
+          client.send({ v: 1, type: 'terminal.input', ...ref, data })
+        },
         resize: (c, r) => {
           if (c === cols && r === rows) return
           cols = c
@@ -713,6 +830,26 @@ export function createKrillStore(client: KrillClient) {
       set({ tabs, activeTabId })
       void refreshTree(pane.hostId)
     },
+    /** 비서는 선택한 프로젝트와 무관하게 서버에 연결된 메인 대화 하나만 연다. */
+    openAssistant: (): boolean => {
+      const existing = state.tabs.find((t) => t.kind === 'agent' && t.assistant)
+      if (existing) {
+        api.activate(existing.id)
+        return true
+      }
+      const main = state.assistant
+      const hostId = main?.hostId ?? state.hosts.find((h) => h.isLocal)?.id
+      if (!hostId || !state.hosts.some((h) => h.id === hostId && h.isLocal)) return false
+      openTab({
+        kind: 'agent',
+        id: newId('tab'),
+        agent: 'codex',
+        title: 'Krill',
+        assistant: true,
+        ...(main ?? { hostId, model: 'GPT-6.2-Sol', effort: 'High' }),
+      })
+      return true
+    },
     /** 고른 워크트리에 새 에이전트 탭을 연다. 세션은 첫 보내기 때 만든다. */
     startAgent: (ref: WorktreeRef, agent: string) =>
       openTab({ id: newId('tab'), kind: 'agent', hostId: ref.hostId, worktreeId: ref.worktreeId, agent, title: agent }),
@@ -789,8 +926,12 @@ export function createKrillStore(client: KrillClient) {
     },
     /** 돌고 있는 세션을 탭으로 연다(이미 열려 있으면 그 탭으로 간다). */
     attachAgent: (hostId: string, sessionId: string) => {
+      if (state.assistant?.hostId === hostId && state.assistant.sessionId === sessionId) {
+        api.openAssistant()
+        return
+      }
       const open = state.tabs.find((t) => t.kind === 'agent' && t.hostId === hostId && t.sessionId === sessionId)
-      if (open) return set({ activeTabId: open.id })
+      if (open) return api.activate(open.id)
       const s = state.agents[hostId]?.find((x) => x.sessionId === sessionId)
       if (s?.terminalId) return api.attachTerminal(hostId, s.terminalId, s.title)
       const m = state.members.find((x) => x.session?.hostId === hostId && x.session.sessionId === sessionId)
@@ -826,22 +967,39 @@ export function createKrillStore(client: KrillClient) {
           working,
           ...(contextPercent !== undefined ? { contextPercent } : {}),
         })
+      let attaching: string | undefined
+      const retryAttach = () => {
+        clearTimeout(retryTimer)
+        if (!disposed && !state.disconnected && (hostState === undefined || hostState === 'connected'))
+          retryTimer = setTimeout(attach, REATTACH_DELAYS[Math.min(retry++, REATTACH_DELAYS.length - 1)])
+      }
       const attach = () => {
+        if (disposed || state.disconnected || (hostState && hostState !== 'connected')) return
+        attaching = newId('req')
         clearTimeout(retryTimer)
         retryTimer = undefined
-        if (!disposed) client.send({ v: 1, type: 'agent.attach', reqId: newId('req'), ...ref })
+        client.send({ v: 1, type: 'agent.attach', reqId: attaching, ...ref })
       }
       const offReconnect = client.onReconnect(attach)
       const off = api.onTerminalMessage((m) => {
+        if (m.type === 'error' && attaching && m.reqId === attaching) {
+          attaching = undefined
+          sink.ended('error')
+          retryAttach()
+          return
+        }
         if (m.type === 'hosts.changed') {
           const now = m.hosts.find((h) => h.id === hostId)?.state
-          const back = now === 'connected' && hostState !== undefined && hostState !== 'connected'
+          const back = now === 'connected' && hostState !== 'connected' && !attaching
+          if (now !== 'connected') attaching = undefined
           hostState = now
           if (back) attach()
           return
         }
         if (!('sessionId' in m) || m.hostId !== hostId || m.sessionId !== sessionId) return
         if (m.type === 'agent.snapshot') {
+          attaching = undefined
+          clearTimeout(retryTimer)
           retry = 0
           items.clear()
           for (const i of m.items) items.set(i.id, i)
@@ -859,10 +1017,9 @@ export function createKrillStore(client: KrillClient) {
           push()
         } else if (m.type === 'agent.ended') {
           sink.ended(m.reason)
-          if (m.reason !== 'end' && !disposed) {
-            clearTimeout(retryTimer)
-            retryTimer = setTimeout(attach, REATTACH_DELAYS[Math.min(retry++, REATTACH_DELAYS.length - 1)])
-          }
+          clearTimeout(retryTimer)
+          attaching = undefined
+          if (m.reason !== 'end') retryAttach()
         }
       })
       const session: AgentSession = {
@@ -885,30 +1042,38 @@ export function createKrillStore(client: KrillClient) {
     /** 보냈으면 true. 세션을 만드는 중이거나 탭을 모르면 false. */
     sendAgent: (tabId: string, text: string): boolean => {
       const tab = agentTab(tabId)
-      if (!tab || tab.pendingText !== undefined) return false
+      if (
+        !tab ||
+        tab.pendingText !== undefined ||
+        state.disconnected ||
+        state.hosts.some((h) => h.id === tab.hostId && h.state !== 'connected')
+      )
+        return false
       if (tab.sessionId) {
         client.send({ v: 1, type: 'agent.send', hostId: tab.hostId, sessionId: tab.sessionId, text })
         return true
       }
-      if (!tab.worktreeId) {
+      if (!tab.assistant && !tab.worktreeId) {
         notify(new Error('agent.create: 워크트리를 모른다'))
         return false
       }
       const reqId = newId('req')
       const created = request(reqId)
       patchTab(tabId, { pendingText: text })
-      client.send({
-        v: 1,
-        type: 'agent.create',
-        reqId,
-        hostId: tab.hostId,
-        worktreeId: tab.worktreeId,
-        agent: tab.agent,
-        text,
-        ...(tab.model ? { model: tab.model } : {}),
-        ...(tab.effort ? { effort: tab.effort } : {}),
-        ...(tab.memberId ? { memberId: tab.memberId } : {}),
-      })
+      if (tab.assistant) client.send({ v: 1, type: 'agent.assistant', hostId: tab.hostId, reqId, text })
+      else
+        client.send({
+          v: 1,
+          type: 'agent.create',
+          reqId,
+          hostId: tab.hostId,
+          worktreeId: tab.worktreeId!,
+          agent: tab.agent,
+          text,
+          ...(tab.model ? { model: tab.model } : {}),
+          ...(tab.effort ? { effort: tab.effort } : {}),
+          ...(tab.memberId ? { memberId: tab.memberId } : {}),
+        })
       created
         .then((m) => {
           if (m.type === 'agent.created') patchTab(tabId, { sessionId: m.sessionId, pendingText: undefined })
@@ -941,6 +1106,7 @@ export function createKrillStore(client: KrillClient) {
       const tab = agentTab(tabId)
       if (!tab) return { models: [], current: {} }
       const reqId = newId('req')
+      if (state.disconnected) throw new Error('서버에 다시 연결하고 있습니다.')
       const answer = request(reqId)
       client.send({
         v: 1,
@@ -970,7 +1136,8 @@ export function createKrillStore(client: KrillClient) {
       const tab = agentTab(tabId)
       if (!tab) return
       api.closeTab(tabId)
-      if (tab.sessionId) client.send({ v: 1, type: 'agent.close', hostId: tab.hostId, sessionId: tab.sessionId })
+      if (!tab.assistant && tab.sessionId)
+        client.send({ v: 1, type: 'agent.close', hostId: tab.hostId, sessionId: tab.sessionId })
     },
     /** 같은 대화를 CLI로 이어 가는 터미널 탭을 연다. */
     openAgentTerminal: (tabId: string) => {
@@ -1059,7 +1226,7 @@ function syncAgentTitles(tabs: Tab[], hostId: string, sessions: AgentSummary[]):
   let changed = false
   const next = tabs.map((tab) => {
     // 팀원 탭은 팀원 이름을 제목으로 지킨다.
-    if (tab.kind !== 'agent' || tab.hostId !== hostId || !tab.sessionId || tab.memberId) return tab
+    if (tab.kind !== 'agent' || tab.hostId !== hostId || !tab.sessionId || tab.memberId || tab.assistant) return tab
     const title = titles.get(tab.sessionId)
     if (!title || title === tab.title) return tab
     changed = true

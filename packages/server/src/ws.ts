@@ -15,6 +15,7 @@ import {
   type WorkflowsSnapshot,
 } from '@krill/protocol'
 import { WebSocketServer, type WebSocket } from 'ws'
+import { instructions } from './assistant.js'
 import type { AgentRelay } from './agent-relay.js'
 import type { AgentStatusWatcher } from './agent-status.js'
 import { deviceSocket } from './device-ws.js'
@@ -150,7 +151,15 @@ export function createWsHandler(opts: WsOptions) {
     const onHosts = (hosts: HostSummary[]) => send({ v: 1, type: 'hosts.changed', hosts })
     const onTree = (hostId: string) => send({ v: 1, type: 'tree.changed', hostId })
     const onAgents = (hostId: string, sessions: AgentSummary[], available: string[]) =>
-      send({ v: 1, type: 'agents.changed', hostId, sessions, available })
+      send({
+        v: 1,
+        type: 'agents.changed',
+        hostId,
+        sessions: sessions.map((s) =>
+          opts.teams.assistant.matches(hostId, s.sessionId) ? { ...s, title: 'Krill' } : s,
+        ),
+        available,
+      })
     const onTeams = (snap: TeamsSnapshot) => send({ v: 1, type: 'teams.changed', ...snap })
     opts.teams.on('teams', onTeams)
     const onTickets = (snap: TicketsSnapshot) => send({ v: 1, type: 'tickets.changed', ...snap })
@@ -171,7 +180,8 @@ export function createWsHandler(opts: WsOptions) {
     browser?.on('pages', onPages)
     const onComputer = (snap: ComputerSnapshot) => send({ v: 1, type: 'computer.changed', ...snap })
     computer?.on('computer', onComputer)
-    opts.hosts.on('hosts', onHosts)
+    // 구독 해제에 따른 빈 세션 목록보다 기기의 연결 상태를 먼저 보낸다.
+    opts.hosts.prependListener('hosts', onHosts)
     opts.hosts.on('tree', onTree)
     opts.watcher.on('agents', onAgents)
     onHosts(opts.hosts.summaries())
@@ -181,13 +191,29 @@ export function createWsHandler(opts: WsOptions) {
     onWorkflows(opts.workflows.snapshot())
     if (browser) onPages(browser.snapshot())
     if (computer) onComputer(computer.snapshot())
-    for (const h of opts.watcher.hosts()) onAgents(h, opts.watcher.list(h), opts.watcher.available(h))
+    for (const h of opts.watcher.hosts()) {
+      onAgents(h, opts.watcher.list(h), opts.watcher.available(h))
+      void opts.watcher.reconcile(h)
+    }
 
     const fail = (e: unknown, reqId?: string) => {
       const { body } = toApiError(e)
       send({ v: 1, type: 'error', ...(reqId ? { reqId } : {}), ...body })
     }
 
+    // 네트워크 단절로 닫힘 이벤트가 오지 않는 연결도 정리한다.
+    let alive = true
+    ws.on('pong', () => {
+      alive = true
+    })
+    const heartbeat = setInterval(() => {
+      if (ws.readyState !== ws.OPEN) return
+      if (!alive) return ws.terminate()
+      alive = false
+      ws.ping()
+    }, 20000)
+    heartbeat.unref()
+    ws.once('close', () => clearInterval(heartbeat))
     ws.on('message', (raw) => {
       if (revoked.has(ws) || ws.readyState !== ws.OPEN) return
       let parsed: ClientMessage
@@ -277,6 +303,24 @@ export function createWsHandler(opts: WsOptions) {
       const a = m as AgentMessage
       const conn = opts.hosts.connection(a.hostId)
       switch (a.type) {
+        case 'agent.assistant': {
+          if (!opts.hosts.summaries().some((h) => h.id === a.hostId && h.isLocal && h.state === 'connected'))
+            throw new Error('비서는 연결된 로컬 기기에서만 시작할 수 있습니다.')
+          const main = await opts.teams.assistant.start(async (name) => {
+            const worktreeId = await opts.deps.assistantWorktree(conn, name)
+            const { sessionId, fence } = await opts.deps.createAgentSession(conn, {
+              worktreeId,
+              agent: 'codex',
+              model: 'gpt-6.2-sol',
+              effort: 'high',
+              text: instructions + '\n\n[Krill 사용자 요청]\n' + a.text,
+            })
+            opts.agents.setFence(a.hostId, sessionId, fence)
+            return { hostId: a.hostId, worktreeId, sessionId }
+          })
+          send({ v: 1, type: 'agent.created', reqId: a.reqId, hostId: a.hostId, sessionId: main.sessionId })
+          return
+        }
         case 'agent.create': {
           // 팀원으로 시작하면 지시문을 첫 메시지 앞에 붙이고, 만든 세션을 팀원에 묶는다.
           const member = a.memberId ? opts.teams.member(a.memberId) : undefined
@@ -337,6 +381,8 @@ export function createWsHandler(opts: WsOptions) {
           )
           return
         case 'agent.close':
+          if (opts.teams.assistant.matches(a.hostId, a.sessionId))
+            throw new Error('비서 메인 세션은 닫을 수 없습니다. 탭만 닫으세요.')
           opts.agents.detach(viewer, a.hostId, a.sessionId)
           await opts.deps.closeAgentSession(conn, a.sessionId)
           return

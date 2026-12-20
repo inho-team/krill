@@ -56,6 +56,8 @@ export class Alerter extends EventEmitter {
     }
     // 목록에서 잠깐 빠진 세션은 지우지 않는다(돌아왔을 때 같은 상태면 알리지 않는다).
     for (const s of list) {
+      // 연결이 끊긴 동안에는 마지막으로 확인한 상태를 유지한다.
+      if (s.status === 'unknown') continue
       const prev = known.get(s.sessionId)
       known.set(s.sessionId, s.status)
       const tag = `session-${hostId}-${s.sessionId}`

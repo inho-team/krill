@@ -118,6 +118,7 @@ export interface KrillClient {
   }
   send(message: ClientMessage): void
   onMessage(listener: (message: ServerMessage) => void): () => void
+  onDisconnect?(cb: () => void): () => void
   /** 서버 WebSocket이 끊겼다가 다시 열렸을 때(서버의 새 세션에는 붙은 터미널이 없다). */
   onReconnect(cb: () => void): () => void
   /** 이 화면이 맥북 창(local)인지 등록한 기기(device)인지. */
@@ -307,8 +308,11 @@ export function createHttpClient(
   opts: { onRevoked?: () => void } = {},
 ): KrillClient {
   const listeners = new Set<(m: ServerMessage) => void>()
+  const disconnects = new Set<() => void>()
   const reconnects = new Set<() => void>()
   const queue: string[] = []
+  // 화면이 구독을 시작하기 전에 도착한 초기 목록을 보관한다.
+  const initial: ServerMessage[] = []
   let opened = false
   let ws: WebSocket | undefined
   let retry = 0
@@ -324,9 +328,14 @@ export function createHttpClient(
     }
     ws.onmessage = (e) => {
       const message = JSON.parse(String(e.data)) as ServerMessage
+      if (!listeners.size) initial.push(message)
       for (const l of listeners) l(message)
     }
     ws.onclose = (e) => {
+      initial.length = 0
+      queue.length = 0
+      if (opened || retry === 0) for (const l of disconnects) l()
+      opened = true
       // 기기를 해제했으면(4401) 다시 붙지 않고 다시 읽어 등록 화면을 보인다.
       if (e.code === 4401) return (opts.onRevoked ?? (() => location.reload()))()
       // 서버(같은 앱)가 다시 뜨면 붙는다.
@@ -436,11 +445,16 @@ export function createHttpClient(
     send: (m) => {
       const text = JSON.stringify(m)
       if (ws?.readyState === WebSocket.OPEN) ws.send(text)
-      else queue.push(text)
+      else if (!opened) queue.push(text)
     },
     onMessage: (l) => {
       listeners.add(l)
+      for (const message of initial.splice(0)) l(message)
       return () => listeners.delete(l)
+    },
+    onDisconnect: (cb) => {
+      disconnects.add(cb)
+      return () => disconnects.delete(cb)
     },
     onReconnect: (cb) => {
       reconnects.add(cb)

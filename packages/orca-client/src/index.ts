@@ -14,6 +14,7 @@ export {
 } from './terminal-stream.js'
 export { HostConnection, type HostConnectionOptions, type HostState } from './host-connection.js'
 export {
+  assistantWorktree,
   closeTerminal,
   createTerminal,
   listRepos,

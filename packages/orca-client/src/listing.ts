@@ -214,3 +214,27 @@ export async function resizeForClient(
   const r = await callOrca(conn, 'terminal.resizeForClient', params, ResizeShape)
   return { mode: r.terminal.mode, cols: r.terminal.cols, rows: r.terminal.rows }
 }
+
+/** 서버가 발급한 전용 이름으로만 비서의 독립 저장소를 준비한다. 사용자 프로젝트를 재사용하지 않는다. */
+export async function assistantWorktree(conn: OrcaConnection, name: string): Promise<string> {
+  if (!/^krill-assistant-[0-9a-f-]{36}$/.test(name)) throw new Error('비서 저장소 이름이 올바르지 않습니다.')
+  const { parentPath } = await callOrca(
+    conn,
+    'repo.defaultCreateParent',
+    undefined,
+    z.object({ parentPath: z.string().min(1) }),
+  )
+  const normalize = (path: string) => path.replace(/\\/g, '/').replace(/\/$/, '')
+  const find = async () => (await listRepos(conn)).find((r) => normalize(r.path) === normalize(parentPath) + '/' + name)
+  let repo = await find()
+  if (!repo) {
+    await callOrca(conn, 'repo.create', { parentPath, name, kind: 'git' }, Any)
+    repo = await find()
+  }
+  if (!repo) throw new Error('비서 전용 저장소를 찾을 수 없습니다.')
+  if (!repo.hidden) await callOrca(conn, 'repo.setHidden', { repo: 'id:' + repo.id, hidden: true }, Any)
+  const { worktrees } = await listWorktrees(conn, repo.id)
+  const main = worktrees.find((w) => w.repoId === repo.id && w.isMain)
+  if (!main) throw new Error('비서 전용 워크트리를 찾을 수 없습니다.')
+  return main.id
+}

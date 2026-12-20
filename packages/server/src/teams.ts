@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import { Assistant } from './assistant.js'
 import { randomUUID } from 'node:crypto'
 import {
   DEFAULT_PERSONALITY,
@@ -26,6 +27,7 @@ type DocStore = Pick<Store, 'listDocs' | 'saveDoc' | 'deleteDoc'>
  * 팀·팀원(krill 고유 상태). 소속은 팀의 memberIds가 원본이다. 바뀔 때마다 'teams'로 스냅샷을 알린다.
  */
 export class TeamsService extends EventEmitter {
+  readonly assistant: Assistant
   private teams: Team[]
   private members: Member[]
 
@@ -34,12 +36,17 @@ export class TeamsService extends EventEmitter {
     private readonly newId: () => string = randomUUID,
   ) {
     super()
+    this.assistant = new Assistant(store, () => this.changed())
     this.teams = store.listDocs('team') as Team[]
     this.members = store.listDocs('member') as Member[]
   }
 
   snapshot(): TeamsSnapshot {
-    return { teams: this.teams.map((t) => ({ ...t })), members: this.members.map((m) => ({ ...m })) }
+    return {
+      ...(this.assistant.session ? { assistant: this.assistant.session } : {}),
+      teams: this.teams.map((t) => ({ ...t })),
+      members: this.members.map((m) => ({ ...m })),
+    }
   }
 
   member(id: string): Member {

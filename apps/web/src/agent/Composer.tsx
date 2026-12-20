@@ -11,12 +11,13 @@ type Props = {
   /** 세션을 만드는 중이라 보낼 수 없다. */
   busy?: boolean
   contextPercent?: number
+  fixedModel?: boolean
   modelLabel?: string
   effortLabel?: string
   /** 모델 버튼 위에 뜨는 메뉴(열려 있지 않으면 null). */
   modelMenu: ReactNode
   onModelClick(): void
-  onSend(text: string): void
+  onSend(text: string): void | boolean
   onStop(): void
 }
 
@@ -28,7 +29,7 @@ export function Composer(p: Props) {
   const send = () => {
     const body = text.trim()
     if (!body || p.busy) return
-    p.onSend(body)
+    if (p.onSend(body) === false) return
     setText('')
   }
   const iconBtn = {
@@ -91,6 +92,7 @@ export function Composer(p: Props) {
           <span style={{ flex: 1 }} />
           <div style={{ position: 'relative' }} onMouseDown={(e) => e.stopPropagation()}>
             <button
+              disabled={p.fixedModel}
               aria-label={t('agent.model')}
               aria-expanded={p.modelMenu !== null}
               onClick={p.onModelClick}
@@ -109,7 +111,7 @@ export function Composer(p: Props) {
               <EngineMark agent={p.agent} size={16} />
               <span style={{ fontWeight: 600, color: 'var(--text)' }}>{p.modelLabel ?? t('agent.modelDefault')}</span>
               {p.effortLabel && <span style={{ color: 'var(--muted)' }}>{p.effortLabel}</span>}
-              <ChevronDown size={12} />
+              {!p.fixedModel && <ChevronDown size={12} />}
             </button>
             {p.modelMenu}
           </div>

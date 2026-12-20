@@ -65,6 +65,10 @@ const server = await startKrillServer({
       return { connection: conn, status }
     },
     // 에이전트 목록도 시험 워크트리 세션만 보인다(실사용 대화가 화면·캡처에 나오지 않게).
+    listOpenAgents: async (c) => {
+      const r = await real.listOpenAgents(c)
+      return { ...r, agents: r.agents.filter(isScratch) }
+    },
     subscribeAgentStatus: (c, hostId, sink) =>
       real.subscribeAgentStatus(c, hostId, {
         ...sink,
