@@ -4,17 +4,21 @@ import { E2E_PORT, E2E_SCRATCH } from './e2e/real-env.js'
 // 화면 시험. 기본은 가짜 API(?mock=1)로 띄운 Vite 개발 서버를 1440×900에서 연다.
 // KRILL_E2E_HOST가 있으면 실제 krill 서버(적합성 시험 기기의 orca)도 띄워 터미널 시험을 돌린다.
 const real = process.env.KRILL_E2E_HOST
+// 다른 워크트리도 시험 중이면 KRILL_E2E_PORT로 개발 서버까지 나눈다. 남의 서버를 다시 쓰면 남의 코드를 시험하게 된다.
+const own = process.env.KRILL_E2E_PORT !== undefined
+const devPort = own ? E2E_PORT + 2 : 5174
+const devUrl = `http://127.0.0.1:${devPort}`
 export default defineConfig({
   testDir: 'e2e',
   workers: 1,
-  use: { baseURL: 'http://127.0.0.1:5174', viewport: { width: 1440, height: 900 } },
+  use: { baseURL: devUrl, viewport: { width: 1440, height: 900 } },
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },
     // 채팅 그림은 폰과 맥의 Safari에서도 같은지 본다.
     { name: 'webkit', use: { browserName: 'webkit' }, testMatch: /visual-.*\.spec\.ts/ },
   ],
   webServer: [
-    { command: 'pnpm dev', url: 'http://127.0.0.1:5174', reuseExistingServer: true, timeout: 60_000 },
+    { command: `pnpm dev --port ${devPort}`, url: devUrl, reuseExistingServer: !own, timeout: 60_000 },
     ...(real
       ? [
           {
