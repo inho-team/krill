@@ -131,7 +131,11 @@ export function useScreen(opts: {
       deps,
       sink: {
         status: (next) => {
-          if (next.state === 'error' || (status?.state === 'live' && next.state !== 'live')) drawn = false
+          // 화면이 멈췄다. 그 전에 받은 그림은 늦게 나와도 세지 않는다.
+          if (next.state !== status?.state && (status?.state === 'live' || next.state === 'error')) {
+            drawn = false
+            stream.markStale()
+          }
           status = next
           if (!drawn && next.width && next.height) resize(next.width, next.height)
           update()
@@ -145,8 +149,7 @@ export function useScreen(opts: {
           resize(width, height)
           retries.current = 0
           decodeFailures.current = 0
-          // 오류 뒤에 늦게 나온 그림은 낡았다.
-          if (drawn || status?.state === 'error') return
+          if (drawn) return
           drawn = true
           update()
         },

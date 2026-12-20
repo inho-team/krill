@@ -14,6 +14,7 @@ const bytes = (...b: number[]) => new Uint8Array([0, 0, 0, 1, ...b])
 const frame = (kind: 2 | 3 | 4, data: Uint8Array) => encodeDeviceFrame(kind, 1920, 1080, 0, data).buffer as ArrayBuffer
 const config = frame(2, bytes(0x67, 0x64, 0x00, 0x28, 0xac))
 const key = frame(3, bytes(0x65, 1))
+const delta = frame(4, bytes(0x41, 1))
 const live: ScreenStatus = { type: 'status', state: 'live', width: 1920, height: 1080, canControl: true }
 
 /** 그림을 시험이 시킬 때만 내보내는 디코더. */
@@ -350,9 +351,13 @@ test('H.264를 풀 수 없으면 연결하지 않고 알린다', async () => {
 test('화면 권한이 없으면 검은 화면 대신 설정 이름을 보인다', async () => {
   const { conns, conn } = await setup()
   goLive(conn())
-  act(() => conn().handlers.status({ type: 'status', state: 'error', code: 'no_screen_permission' }))
+  act(() => {
+    conn().handlers.frame(delta)
+    conn().handlers.status({ type: 'status', state: 'error', code: 'no_screen_permission' })
+  })
   // 디코더에 남아 있던 옛 그림은 세지 않는다.
   draw()
+  expect(screen.getByRole('button', { name: '다시 열기' })).toBeTruthy()
   expect(screen.getByRole('status').textContent).toBe(
     '그 컴퓨터에서 화면 기록을 허용해야 해요. 시스템 설정 > 개인정보 보호 및 보안 > 화면 및 시스템 오디오 녹음에서 krill Screen을 켜세요.',
   )
@@ -384,6 +389,59 @@ test('보는 중에 화면 앱이 다시 뜨면 새 그림이 나올 때까지 �
   expect(state()).toBe('starting')
   picture(conn())
   expect(state()).toBe('live')
+})
+
+test('화면 앱이 다시 뜨기 전에 받은 그림이 늦게 나와도 정상으로 보이지 않는다', async () => {
+  const { conn } = await setup()
+  goLive(conn())
+  // 두 장이 디코더 안에 있는 채로 앱이 다시 뜬다.
+  act(() => {
+    conn().handlers.frame(delta)
+    conn().handlers.frame(delta)
+    conn().handlers.status({ type: 'status', state: 'starting' })
+  })
+  draw()
+  act(() => conn().handlers.status(live))
+  expect(state()).toBe('starting')
+  draw()
+  expect(state()).toBe('starting')
+  fireEvent.pointerDown(canvas(), { pointerId: 1, clientX: 10, clientY: 10, buttons: 1 })
+  expect(inputs(conn())).toEqual([release])
+  picture(conn())
+  expect(state()).toBe('live')
+})
+
+test('모니터가 켜지는 동안(starting) 새로 받은 그림은 센다', async () => {
+  const { conn } = await setup()
+  goLive(conn())
+  act(() => {
+    conn().handlers.frame(delta)
+    conn().handlers.status({ type: 'status', state: 'starting' })
+    conn().handlers.frame(key)
+  })
+  draw()
+  draw()
+  expect(state()).toBe('starting')
+  act(() => conn().handlers.status(live))
+  expect(state()).toBe('live')
+})
+
+test('오류 뒤에 늦게 나온 그림은 다시 연결 간격을 되돌리지 않는다', async () => {
+  const { conns, conn } = await setup()
+  act(() => conn().handlers.closed(1006))
+  await advance(500)
+  act(() => {
+    conn().handlers.status(live)
+    conn().handlers.frame(config)
+    conn().handlers.frame(key)
+    conn().handlers.status({ type: 'status', state: 'error', code: 'helper_failed' })
+  })
+  draw()
+  act(() => conn().handlers.closed(1006))
+  await advance(999)
+  expect(conns).toHaveLength(2)
+  await advance(1)
+  expect(conns).toHaveLength(3)
 })
 
 // ── 입력 ──
@@ -426,6 +484,44 @@ test('화면에 초점이 있으면 Cmd+W와 Ctrl+`가 원격으로만 간다', 
   expect(screen.queryByText('입력이 이 컴퓨터로 가요')).toBeNull()
   fireEvent.keyDown(document.body, { key: '`', code: 'Backquote', ctrlKey: true })
   expect(openTerminal).toHaveBeenCalledOnce()
+})
+
+test('조작할 수 없으면 키를 가로채지 않고, 다시 연결하는 동안에는 가로챈다', async () => {
+  const { conn } = await setup()
+  const onWindow = vi.fn()
+  window.addEventListener('keydown', onWindow)
+  const closeTab = () => fireEvent.keyDown(pane(), { key: 'w', code: 'KeyW', metaKey: true })
+  const accent = () => pane().style.border.includes('--accent')
+  try {
+    act(() => pane().focus())
+    // 여는 중: 막지만 입력이 간다고 하지 않는다.
+    expect(closeTab()).toBe(false)
+    expect(accent()).toBe(false)
+    goLive(conn())
+    expect(closeTab()).toBe(false)
+    expect(accent()).toBe(true)
+    act(() => conn().handlers.closed(1006))
+    expect(closeTab()).toBe(false)
+    expect(accent()).toBe(false)
+    expect(onWindow).not.toHaveBeenCalled()
+    await advance(500)
+    // 보기 전용.
+    goLive(conn(), { ...live, canControl: false })
+    expect(closeTab()).toBe(true)
+    expect(accent()).toBe(false)
+    expect(onWindow).toHaveBeenCalledTimes(1)
+    // 서버가 알린 오류와 멈춘 화면.
+    act(() => conn().handlers.status({ type: 'status', state: 'error', code: 'helper_failed' }))
+    expect(closeTab()).toBe(true)
+    act(() => conn().handlers.closed(SCREEN_CLOSE.disabled))
+    expect(closeTab()).toBe(true)
+    expect(accent()).toBe(false)
+    expect(screen.queryByText('입력이 이 컴퓨터로 가요')).toBeNull()
+    expect(onWindow).toHaveBeenCalledTimes(3)
+    expect(inputs(conn())).toEqual([])
+  } finally {
+    window.removeEventListener('keydown', onWindow)
+  }
 })
 
 test('초점을 받는 칸은 글을 쓰는 칸이 아니다', async () => {

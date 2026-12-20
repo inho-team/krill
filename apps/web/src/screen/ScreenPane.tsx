@@ -20,12 +20,12 @@ const NOTES: Record<Exclude<ScreenState, 'live'>, MessageKey> = {
   no_screen_permission: 'screen.no_screen_permission',
   helper_failed: 'screen.helper_failed',
 }
-const REOPENABLE = new Set<ScreenState>(['helper_failed', 'decode_failed', 'disconnected'])
+const REOPENABLE = new Set<ScreenState>(['no_screen_permission', 'helper_failed', 'decode_failed', 'disconnected'])
 /** 크기를 모를 때 쓰는 모니터 비율. */
 const DEFAULT_SCREEN: Size = { width: 16, height: 9 }
 
 /**
- * 화면 탭 본문: 다른 컴퓨터의 화면을 보고 조작한다. 칸이 초점을 가지면 모든 키가 그 컴퓨터로 간다.
+ * 화면 탭 본문: 다른 컴퓨터의 화면을 보고 조작한다. 칸이 초점을 가지고 조작할 수 있으면 모든 키가 그 컴퓨터로 간다.
  * mobile이면 보기와 한 손가락 누르기·끌기만 된다. deps는 시험과 가짜 API가 디코더를 바꾸는 자리다.
  */
 export function ScreenPane({
@@ -57,6 +57,8 @@ export function ScreenPane({
   // 숨은 칸은 초점을 잃어도 blur가 오지 않을 수 있다.
   if (!active && focused) setFocused(false)
   const control = state === 'live' && !viewOnly
+  /** 곧 조작할 수 있는 동안에도 키를 막는다. 잠깐 끊긴 사이의 Cmd+W가 krill 탭을 닫지 않게 한다. */
+  const captures = control || state === 'starting' || state === 'reconnecting'
 
   // 칸 크기를 재서 화면을 비율대로 맞춘다.
   useEffect(() => {
@@ -113,9 +115,9 @@ export function ScreenPane({
     if (e.type === 'pointerup') pressed.current = undefined
     pointer.move(at(e.buttons), box)
   }
-  /** 칸 자신이 초점을 가졌을 때만 가로챈다(안의 "다시 열기" 단추는 그대로 눌린다). */
+  /** 칸 자신이 초점을 가졌을 때만 가로챈다(안의 "다시 열기" 단추는 그대로 눌린다). 조작할 수 없으면 krill의 키다. */
   const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.target !== e.currentTarget) return
+    if (!captures || e.target !== e.currentTarget) return
     e.preventDefault()
     e.stopPropagation()
     if (e.type === 'keydown') keys.down(e)
@@ -206,7 +208,7 @@ export function ScreenPane({
           justifyContent: 'center',
           overflow: 'hidden',
           background: 'var(--bg)',
-          border: mobile ? 'none' : `2px solid ${focused ? 'var(--accent)' : 'transparent'}`,
+          border: mobile ? 'none' : `2px solid ${focused && control ? 'var(--accent)' : 'transparent'}`,
           borderRadius: 0,
           outline: 'none',
         }}

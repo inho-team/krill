@@ -16,7 +16,12 @@ export type ScreenSink = {
   lost(why: ScreenLost): void
 }
 
-export type ScreenStream = { send(input: ScreenInput): void; close(): void }
+export type ScreenStream = {
+  send(input: ScreenInput): void
+  /** 지금 디코더 안에 있는 그림은 낡았다. 나와도 ack만 하고 draw로 넘기지 않는다. */
+  markStale(): void
+  close(): void
+}
 
 /**
  * 화면 WS 한 연결: 재생, ack, 살아 있는지 확인. 주기 키프레임이 없어 프레임을 골라 버리지 않고,
@@ -32,12 +37,15 @@ export function createScreenStream(opts: {
   let closed = false
   let received = 0
   let acked = 0
+  /** 앞으로 나올 그림 중 낡은 것의 수. 디코더는 넣은 차례대로 내보낸다. */
+  let stale = 0
   let timer: ReturnType<typeof setTimeout> | undefined
 
   const player = createH264Player({
     deps,
     onImage: (image, width, height) => {
-      sink.draw(image, width, height)
+      if (stale > 0) stale--
+      else sink.draw(image, width, height)
       ack()
     },
     onError: () => lose('decode_failed'),
@@ -81,8 +89,11 @@ export function createScreenStream(opts: {
       } catch {
         return
       }
-      if (f.kind === 2) player.config(f.data)
-      else if (f.kind === 3 || f.kind === 4) {
+      if (f.kind === 2) {
+        player.config(f.data)
+        // 설정이 바뀌어 디코더를 비웠으면 안에 있던 그림은 나오지 않는다.
+        stale = Math.min(stale, player.decoding)
+      } else if (f.kind === 3 || f.kind === 4) {
         received++
         player.packet(f.kind === 3, f.data, f.ptsMs)
       }
@@ -95,6 +106,9 @@ export function createScreenStream(opts: {
   return {
     send: (input) => {
       if (!closed) conn.send(input)
+    },
+    markStale: () => {
+      stale = player.decoding
     },
     close: () => {
       if (!closed) close()
