@@ -14,6 +14,7 @@ import { BrowserSessions } from './browser-sessions.js'
 import { mountBrowserRoutes } from './browser-routes.js'
 import { AgentRelay } from './agent-relay.js'
 import { AgentStatusWatcher } from './agent-status.js'
+import { terminalAgents } from './terminal-agents.js'
 import { DeviceService } from './devices.js'
 import { createCliRoutes, removeCliConnection, writeCliConnection } from './cli-access.js'
 import { CliDevices } from './cli-devices.js'
@@ -153,7 +154,18 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
       if (why.reason !== 'end') hosts.reportFailure(hostId, why.error ?? why.reason ?? 'stream closed')
     },
   })
-  const watcher = new AgentStatusWatcher({ deps, connection: (id) => hosts.connection(id), log })
+  const watcher = new AgentStatusWatcher({
+    deps,
+    connection: (id) => hosts.connection(id),
+    log,
+    // 끊긴 동안의 상태는 낡은 것이라 보이지 않는다.
+    terminals: (id) => {
+      const daemon = daemons.get(id)
+      return daemon?.state === 'connected' ? terminalAgents(id, daemon.sessions) : []
+    },
+  })
+  daemons.on('state', (id) => watcher.refresh(id))
+  daemons.on('sessions', (id) => watcher.refresh(id))
   hosts.on('hosts', (list) => watcher.sync(list))
   const agents = new AgentRelay({
     deps,

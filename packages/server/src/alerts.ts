@@ -60,7 +60,8 @@ export class Alerter extends EventEmitter {
       if (prev === undefined) continue
       if (s.status === 'attention' && prev !== 'attention')
         this.fire({ kind: 'needsYou', name: this.o.sessionName(s), tag })
-      else if (prev === 'working' && s.status === 'idle')
+      // 터미널 에이전트는 켤 때나 멈췄을 때도 쉬는 상태가 된다.
+      else if (prev === 'working' && s.status === 'idle' && (s.terminalId === undefined || s.done))
         this.fire({ kind: 'workDone', name: this.o.sessionName(s), tag })
     }
   }

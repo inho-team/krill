@@ -27,7 +27,7 @@ Windows 기기의 터미널을 orca 앱이 아니라 krill 데몬이 맡는다. 
 - orca 대체, 기존 orca 터미널을 데몬으로 옮기기
 - Linux용 데몬 배포, macOS에서 터미널 맡기(macOS 데몬은 화면 모듈만 맡는다. 사용자 승인 2026-12-19, [화면 모듈 설계](2026-12-19-krill-screen-design.md))
 - 재부팅·로그아웃 뒤 프로세스 유지, 명령 자동 재실행
-- 첫 버전의 WSL, Git Bash, ARM64, 에이전트 상태 감지
+- 첫 버전의 WSL, Git Bash, ARM64(에이전트 상태는 [상태 표시 설계](2026-12-20-krill-agent-status-design.md)에서 더한다)
 - 호스트 자체를 세션을 유지한 채 교체하기
 
 **반목표**

@@ -1,5 +1,7 @@
 import serialize from '@xterm/addon-serialize'
 import xterm from '@xterm/headless'
+import { AgentStatus, parseStatus, STATUS_REPLY, type SavedStatus } from './program-status.js'
+import type { AgentState } from './protocol.js'
 import { SequenceGate } from './sequence-gate.js'
 import type { Checkpoint, LogRecord } from './session-log.js'
 
@@ -10,18 +12,40 @@ export class Screen {
   private readonly terminal: InstanceType<typeof xterm.Terminal>
   private readonly serializer = new serialize.SerializeAddon()
   private readonly gate = new SequenceGate()
+  private reply: ((data: string) => void) | undefined
+  private agentListener: ((agent: AgentState | undefined) => void) | undefined
 
-  constructor(cols: number, rows: number) {
+  constructor(
+    cols: number,
+    rows: number,
+    readonly status = new AgentStatus(),
+  ) {
     this.terminal = new xterm.Terminal({ cols, rows, scrollback: SCROLLBACK, allowProposedApi: true })
     this.terminal.loadAddon(this.serializer)
+    const { parser } = this.terminal
+    parser.registerOscHandler(7501, (body) => {
+      const report = parseStatus(body)
+      // 단말 종류(DA1)를 함께 묻는 프로그램이 있다. 그 답보다 먼저 가도록 여기서 바로 답한다.
+      if (report === 'query') this.reply?.(STATUS_REPLY)
+      else if (report) this.changeStatus(() => this.status.apply(report, Date.now()))
+      return true
+    })
+    // 셸 프롬프트가 다시 나오거나 단말을 초기화하면 프로그램이 끝난 것이다.
+    const ended = () => {
+      this.changeStatus(() => this.status.reset())
+      return false
+    }
+    parser.registerOscHandler(133, (body) => (/^A(;|$)/.test(body) ? ended() : false))
+    parser.registerEscHandler({ final: 'c' }, ended)
   }
 
   static from(
     saved: { checkpoint?: Checkpoint; records: LogRecord[] },
     initial: { cols: number; rows: number },
+    status?: SavedStatus,
   ): Screen {
     const { cols, rows, serialized } = { serialized: '', ...initial, ...saved.checkpoint }
-    const screen = new Screen(cols, rows)
+    const screen = new Screen(cols, rows, new AgentStatus(status))
     if (serialized) screen.terminal.write(serialized)
     for (const r of saved.records) {
       if (r.type === 'output') screen.write(r.data)
@@ -35,7 +59,24 @@ export class Screen {
    * 답이 없으면 ConPTY와 프로그램이 기다리느라 멈춘다.
    */
   answer(reply: (data: string) => void): void {
-    this.terminal.write('', () => this.terminal.onData(reply))
+    this.terminal.write('', () => {
+      this.terminal.onData(reply)
+      this.reply = reply
+    })
+  }
+
+  /** 지금까지 쓴 것을 반영한 뒤 한 번, 그 뒤로 에이전트 상태가 바뀔 때마다 부른다. */
+  onAgent(listener: (agent: AgentState | undefined) => void): void {
+    this.terminal.write('', () => {
+      this.agentListener = listener
+      listener(this.status.current)
+    })
+  }
+
+  private changeStatus(change: () => void): void {
+    const before = JSON.stringify(this.status.saved)
+    change()
+    if (JSON.stringify(this.status.saved) !== before) this.agentListener?.(this.status.current)
   }
 
   /** 프로그램이 정한 창 제목. */

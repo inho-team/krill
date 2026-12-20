@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { useKrill, worktreeOf, type KrillStore, type Tab } from '../api/store.js'
+import { tabStatus, useKrill, worktreeOf, type KrillStore, type Tab } from '../api/store.js'
 import { TabIcon, tabTitle } from '../chrome/TabRow.js'
 import { useI18n } from '../i18n/index.js'
 import { BackIcon, DotsIcon, PlusIcon } from '../theme/icons.js'
@@ -41,10 +41,6 @@ export function SessionScreen({ store, onBack, onNewTab, renderTab }: Props) {
     const wt = (trees[hostId ?? ''] ?? []).flatMap((r) => r.worktrees).find((w) => w.id === wtId)
     return wt ? `${host} / ${wt.displayName}` : host
   })()
-  const statusOf = (tab: Tab) =>
-    tab.kind === 'agent' && tab.sessionId
-      ? agents[tab.hostId]?.find((x) => x.sessionId === tab.sessionId)?.status
-      : undefined
 
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
@@ -118,7 +114,7 @@ export function SessionScreen({ store, onBack, onNewTab, renderTab }: Props) {
                 >
                   <TabIcon tab={tab} size={15} />
                   <span style={ellipsis}>{tabTitle(tab)}</span>
-                  <StatusDot status={statusOf(tab)} />
+                  <StatusDot status={tabStatus(tab, agents)} />
                 </button>
               )
             })}
