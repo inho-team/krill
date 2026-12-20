@@ -119,3 +119,4 @@ export {
   type ScrcpySession,
   type StartScrcpyOptions,
 } from './scrcpy.js'
+export { readAgentVisual, type VisualLang } from './visual-read.js'

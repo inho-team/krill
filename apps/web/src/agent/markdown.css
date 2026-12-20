@@ -1,0 +1,131 @@
+/* 에이전트 답의 마크다운. 제목은 채팅에 맞게 작게, 넓은 표·코드는 안에서 옆으로 스크롤한다. */
+.md {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.md > :first-child {
+  margin-top: 0;
+}
+.md > :last-child {
+  margin-bottom: 0;
+}
+.md p,
+.md ul,
+.md ol,
+.md blockquote,
+.md [data-scroll-x],
+.md .md-code {
+  margin: 0 0 10px;
+}
+.md h1,
+.md h2,
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+  margin: 18px 0 8px;
+  font-size: 1em;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text);
+}
+.md h1 {
+  font-size: 17px;
+}
+.md h2 {
+  font-size: 16px;
+}
+.md h3 {
+  font-size: 15px;
+}
+.md ul,
+.md ol {
+  padding-left: 22px;
+}
+.md li > ul,
+.md li > ol {
+  margin-bottom: 0;
+}
+.md li + li {
+  margin-top: 3px;
+}
+.md li.task-list-item {
+  list-style: none;
+  margin-left: -20px;
+}
+.md li.task-list-item input {
+  margin: 0 6px 0 0;
+  vertical-align: -1px;
+}
+.md blockquote {
+  padding-left: 12px;
+  border-left: 3px solid var(--line3);
+  color: var(--text4);
+}
+.md hr {
+  margin: 16px 0;
+  border: 0;
+  border-top: 1px solid var(--line2);
+}
+.md strong {
+  color: var(--text);
+}
+.md :not(pre) > code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--hover);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.88em;
+}
+.md [data-scroll-x] {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.md table {
+  border-collapse: collapse;
+  font-size: 0.94em;
+}
+.md th,
+.md td {
+  min-width: 56px;
+  max-width: 320px;
+  padding: 6px 10px;
+  border: 1px solid var(--line2);
+  text-align: left;
+  vertical-align: top;
+  /* 옆으로 스크롤되므로 낱말 중간에서 쪼개지 않는다. 320px을 넘는 긴 낱말만 쪼갠다. */
+  overflow-wrap: break-word;
+}
+.md th {
+  background: var(--surface);
+  font-weight: 600;
+  color: var(--text);
+}
+.md .md-code {
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.md .md-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 30px;
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--muted);
+}
+.md .md-code-head button {
+  min-height: 28px;
+  padding: 0 8px;
+}
+.md .md-code pre {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre;
+  overflow-wrap: normal;
+}

@@ -169,6 +169,8 @@ export function WorkflowEditor(p: Props) {
         position: 'fixed',
         inset: 0,
         zIndex: 46,
+        padding:
+          'env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)',
         background: 'var(--bg)',
         display: 'flex',
         flexDirection: 'column',
@@ -176,13 +178,13 @@ export function WorkflowEditor(p: Props) {
       }}
     >
       <header
+        className="titlebar"
         style={{
           height: 52,
           flex: 'none',
           display: 'flex',
           alignItems: 'center',
           gap: 10,
-          padding: '0 12px',
           borderBottom: '1px solid var(--line)',
           background: 'var(--panel)',
         }}

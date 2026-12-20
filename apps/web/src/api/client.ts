@@ -1,4 +1,5 @@
 import type {
+  AgentVisual,
   CliDevice,
   CliInstall,
   ApiError,
@@ -39,6 +40,8 @@ import type {
   CloudflarePatch,
   CloudflareStatus,
   RemoteStatus,
+  ScreenInput,
+  ScreenStatus,
   ServerMessage,
   SettingsPatch,
   TeamInput,
@@ -56,6 +59,14 @@ export type DeviceHandlers = {
 }
 /** 열린 기기 WS. 입력을 보내고 닫는다. */
 export type DeviceConnection = { send(input: DeviceInput): void; close(): void }
+
+/** 컴퓨터 화면 WS가 주는 것. 모양은 기기 WS와 같다. */
+export type ScreenHandlers = {
+  status(s: ScreenStatus): void
+  frame(b: ArrayBuffer): void
+  closed(code: number): void
+}
+export type ScreenConnection = { send(input: ScreenInput): void; close(): void }
 
 /** 공간 화면 WS가 주는 것: 열림, 물음과 알림(JSON), 그림(바이너리), 닫힘(닫기 코드). */
 export type BrowserScreenHandlers = {
@@ -79,6 +90,8 @@ export interface KrillClient {
     unlink(hostId: string): Promise<void>
     /** 이 앱에 든 버전으로 바꾸고, 다시 붙을 때까지 기다린다. */
     update(hostId: string): Promise<void>
+    /** 그 기기 데몬의 화면 보기를 켜고 끈다. 바뀐 상태는 기기 요약으로 온다. */
+    setScreen(hostId: string, enabled: boolean): Promise<void>
   }
   /** krill 명령을 쓰는 다른 기기(로컬 화면만 쓴다). */
   cliDevices: {
@@ -114,6 +127,10 @@ export interface KrillClient {
     shutdown(hostId: string, deviceId: string): Promise<void>
     connect(session: string, handlers: DeviceHandlers): DeviceConnection
   }
+  /** 기기의 컴퓨터 화면(화면 탭). 닫기 코드는 SCREEN_CLOSE. */
+  screen: {
+    connect(hostId: string, handlers: ScreenHandlers): ScreenConnection
+  }
   /** 고른 워크트리의 git(Git 패널·모바일 Changes). */
   git: {
     status(hostId: string, worktreeId: string): Promise<GitStatus>
@@ -127,6 +144,8 @@ export interface KrillClient {
     list(hostId: string, worktreeId: string, path: string): Promise<FileEntry[]>
     read(hostId: string, worktreeId: string, path: string): Promise<FileContent>
   }
+  /** 채팅 답에 든 그림 하나. 로컬 이미지까지 채워서 온다. */
+  visual(hostId: string, sessionId: string, file: string, lang: 'ko' | 'en', signal?: AbortSignal): Promise<AgentVisual>
   /** krill 설정(로컬 화면과 폰이 함께 쓴다). */
   settings: {
     get(): Promise<KrillSettings>
@@ -302,6 +321,32 @@ export function createHttpClient(
   }
   connect()
 
+  /** 상태(JSON)와 프레임(바이너리)을 받고 입력을 보내는 WS 하나. */
+  const frameSocket = <Status, Input>(
+    path: string,
+    query: Record<string, string>,
+    handlers: { status(s: Status): void; frame(b: ArrayBuffer): void; closed(code: number): void },
+  ) => {
+    const params = new URLSearchParams({ ...query, ...(token ? { token } : {}) })
+    const sock = new WebSocket(`${base.replace(/^http/, 'ws')}/api/v1/${path}?${params}`)
+    sock.binaryType = 'arraybuffer'
+    sock.onmessage = (e) => {
+      if (typeof e.data === 'string') handlers.status(JSON.parse(e.data) as Status)
+      else if (e.data instanceof ArrayBuffer) handlers.frame(e.data)
+    }
+    sock.onclose = (e) => handlers.closed(e.code)
+    return {
+      // 열리기 전 입력은 버린다(화면이 live일 때만 보낸다).
+      send: (input: Input) => {
+        if (sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify(input))
+      },
+      close: () => {
+        sock.onclose = null
+        sock.close()
+      },
+    }
+  }
+
   const call = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
     const r = await fetch(`${base}${path}`, {
       ...init,
@@ -342,6 +387,12 @@ export function createHttpClient(
       },
       update: async (id) => {
         await call(`/api/v1/hosts/${encodeURIComponent(id)}/daemon/update`, { method: 'POST' })
+      },
+      setScreen: async (id, enabled) => {
+        await call(`/api/v1/hosts/${encodeURIComponent(id)}/daemon/screen`, {
+          method: 'PUT',
+          body: JSON.stringify({ enabled }),
+        })
       },
     },
     cliDevices: {
@@ -389,26 +440,10 @@ export function createHttpClient(
       shutdown: async (h, id) => {
         await call(`${host(h)}/devices/${encodeURIComponent(id)}/shutdown`, { method: 'POST' })
       },
-      connect: (session, handlers) => {
-        const params = new URLSearchParams({ session, ...(token ? { token } : {}) })
-        const sock = new WebSocket(`${base.replace(/^http/, 'ws')}/api/v1/device-ws?${params}`)
-        sock.binaryType = 'arraybuffer'
-        sock.onmessage = (e) => {
-          if (typeof e.data === 'string') handlers.status(JSON.parse(e.data) as DeviceStatus)
-          else if (e.data instanceof ArrayBuffer) handlers.frame(e.data)
-        }
-        sock.onclose = (e) => handlers.closed(e.code)
-        return {
-          // 열리기 전 입력은 버린다(화면이 live일 때만 보낸다).
-          send: (input) => {
-            if (sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify(input))
-          },
-          close: () => {
-            sock.onclose = null
-            sock.close()
-          },
-        }
-      },
+      connect: (session, handlers) => frameSocket<DeviceStatus, DeviceInput>('device-ws', { session }, handlers),
+    },
+    screen: {
+      connect: (id, handlers) => frameSocket<ScreenStatus, ScreenInput>('screen-ws', { host: id }, handlers),
     },
     git: {
       status: (h, worktree) => call(`${host(h)}/git/status?${q({ worktree })}`),
@@ -424,6 +459,8 @@ export function createHttpClient(
       list: (h, worktree, path) => call(`${host(h)}/files/list?${q({ worktree, path })}`),
       read: (h, worktree, path) => call(`${host(h)}/files/read?${q({ worktree, path })}`),
     },
+    visual: (h, session, file, lang, signal) =>
+      call(`${host(h)}/visual?${q({ session, file, lang })}`, signal ? { signal } : {}),
     settings: {
       get: () => call('/api/v1/settings'),
       patch: (p) => call('/api/v1/settings', { method: 'PATCH', body: JSON.stringify(p) }),

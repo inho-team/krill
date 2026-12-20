@@ -97,6 +97,31 @@ body,
 body {
   background: var(--bg, #0e0f12);
 }
+/* 데스크톱 창에는 제목 줄이 없다. 맨 위 띠를 끌어 창을 옮긴다. 일반 브라우저·폰·맥 전체 화면에서는 높이가 0이다. */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(titlebar-area-height, 0px);
+  -webkit-app-region: drag;
+}
+button,
+input,
+select,
+textarea,
+a,
+[role='dialog'],
+[role='menu'],
+[role='alert'] {
+  -webkit-app-region: no-drag;
+}
+/* 창 맨 위에 오는 헤더. 맥의 신호등 단추(왼쪽)나 Windows의 창 단추(오른쪽) 자리를 비운다. */
+.titlebar {
+  padding-left: calc(env(titlebar-area-x, 0px) + 16px);
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 16px);
+}
 .kr a {
   color: var(--blue);
 }
@@ -153,4 +178,42 @@ body {
 /* 모바일 섹션 라벨은 대소문자 그대로(5.0절). */
 [data-layout='mobile'] .lbl {
   text-transform: none;
+}
+
+/* 분할 선 손잡이. 손가락으로도 잡히게 터치 화면에서 넓힌다. */
+.split-grip {
+  position: absolute;
+  inset: 0 -3px;
+  z-index: 2;
+  touch-action: none;
+}
+@media (pointer: coarse) {
+  .kr .menu-item {
+    min-height: 44px;
+  }
+  .split-grip {
+    inset: 0 -12px;
+  }
+}
+/* 손가락으로는 올려 둘 수 없으므로 숨긴 버튼을 늘 보인다. */
+@media (hover: none) {
+  .hover-plus {
+    opacity: 1;
+  }
+}
+
+/* 데스크톱 패널을 폰 전체 화면으로 열 때: 손가락 크기와, iOS가 초점에 확대하지 않는 글자 크기. */
+.kr [data-touch] button {
+  min-height: 44px;
+}
+.kr [data-touch] input:not([type='checkbox']),
+.kr [data-touch] textarea {
+  min-height: 44px;
+  /* 패널이 인라인으로 준 글자 크기보다 앞서야 한다. */
+  font-size: 16px !important;
+}
+.kr [data-touch] input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+  margin: 11px;
 }

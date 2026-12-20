@@ -23,3 +23,21 @@ export function useMobileLayout(): boolean {
 export function shouldPhoneFit(who: Pick<WhoAmI, 'kind'> | undefined, mobile: boolean): boolean {
   return who?.kind === 'device' && mobile
 }
+
+/** 손가락으로 쓰는 화면인지(태블릿·폰). */
+export function useCoarsePointer(): boolean {
+  const query = '(pointer: coarse)'
+  return useSyncExternalStore(
+    (cb) => {
+      const mq = window.matchMedia(query)
+      mq.addEventListener('change', cb)
+      return () => mq.removeEventListener('change', cb)
+    },
+    () => window.matchMedia(query).matches,
+  )
+}
+
+/** 터미널 아래 단축키 줄을 둘지. 폰 화면에는 늘, 넓은 배치에는 등록한 기기가 터치 화면일 때만 둔다. */
+export function shouldShowKeys(who: Pick<WhoAmI, 'kind'>, mobile: boolean, coarse: boolean): boolean {
+  return mobile || (who.kind === 'device' && coarse)
+}

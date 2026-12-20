@@ -53,6 +53,7 @@ export type OrcaDeps = {
   closeAgentSession: typeof orca.closeAgentSession
   holdAgentSession: typeof orca.holdAgentSession
   agentProviderSession: typeof orca.agentProviderSession
+  readAgentVisual: typeof orca.readAgentVisual
   resizeForClient: typeof orca.resizeForClient
   git: orca.OrcaGit
   files: orca.OrcaFiles
@@ -110,6 +111,7 @@ export function realOrcaDeps(): OrcaDeps {
     closeAgentSession: orca.closeAgentSession,
     holdAgentSession: orca.holdAgentSession,
     agentProviderSession: orca.agentProviderSession,
+    readAgentVisual: orca.readAgentVisual,
     git: orca.orcaGit,
     files: orca.orcaFiles,
     usage: orca.orcaUsage,

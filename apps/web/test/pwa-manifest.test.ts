@@ -41,3 +41,8 @@ test('index.html links manifest, apple icon and safe-area viewport', () => {
   expect(html).toContain('name="apple-mobile-web-app-status-bar-style" content="black-translucent"')
   expect(html).toContain('name="theme-color" content="#0E0F12"')
 })
+
+test('화면 안의 틀은 다른 주소로 가지 못한다(채팅 그림)', () => {
+  const html = readFileSync(join(root, 'index.html'), 'utf8')
+  expect(html).toContain(`<meta http-equiv="Content-Security-Policy" content="frame-src 'none'" />`)
+})

@@ -325,6 +325,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     alerts: alerter,
     browser,
     screens: new BrowserScreens(browser, browserAgents),
+    daemons,
     deps,
     log,
   }

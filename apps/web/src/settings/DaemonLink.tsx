@@ -22,7 +22,13 @@ const btn = {
 const note = { fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 } as const
 
 /** 설정의 기기 줄: 그 기기의 krill 데몬을 붙이고 뗀다(로컬 창에서만). */
-export function DaemonLink({ host, api }: { host: HostSummary; api: KrillClient['daemon'] }) {
+export function DaemonLink({
+  host,
+  api,
+}: {
+  host: HostSummary
+  api: Pick<KrillClient['daemon'], 'link' | 'unlink' | 'update'>
+}) {
   const { t } = useI18n()
   const [step, setStep] = useState<'idle' | 'code' | 'confirm'>('idle')
   const [code, setCode] = useState('')
@@ -59,7 +65,7 @@ export function DaemonLink({ host, api }: { host: HostSummary; api: KrillClient[
     : updating
       ? t('daemonLink.updating')
       : daemon.state === 'connected'
-        ? t('daemonLink.connected')
+        ? t(daemon.terminals === false ? 'daemonLink.connectedScreen' : 'daemonLink.connected')
         : daemon.state === 'connecting'
           ? t('daemonLink.connecting')
           : t(daemon.reason === 'unauthorized' ? 'daemonLink.revoked' : 'daemonLink.offline')
@@ -89,7 +95,9 @@ export function DaemonLink({ host, api }: { host: HostSummary; api: KrillClient[
         )}
       </div>
       {step === 'idle' && !updating && daemon?.update === 'available' && (
-        <span style={note}>{t('daemonLink.updateHelp')}</span>
+        <span style={note}>
+          {t(daemon?.terminals === false ? 'daemonLink.updateHelpScreen' : 'daemonLink.updateHelp')}
+        </span>
       )}
       {step === 'idle' && daemon?.update === 'manual' && <span style={note}>{t('daemonLink.updateManual')}</span>}
       {step === 'code' && (
@@ -136,7 +144,7 @@ export function DaemonLink({ host, api }: { host: HostSummary; api: KrillClient[
       )}
       {step === 'confirm' && (
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-          <span style={note}>{t('daemonLink.confirm')}</span>
+          <span style={note}>{t(daemon?.terminals === false ? 'daemonLink.confirmScreen' : 'daemonLink.confirm')}</span>
           <button style={btn} disabled={busy} onClick={() => void run(() => api.unlink(host.id))}>
             {t('daemonLink.confirmYes')}
           </button>

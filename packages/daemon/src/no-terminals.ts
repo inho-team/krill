@@ -3,7 +3,7 @@ import type { SessionManager } from './session-manager.js'
 /** `Connection`이 터미널 쪽에 쓰는 것만 모은 입구. */
 export type TerminalPort = Pick<
   SessionManager,
-  'list' | 'onChange' | 'create' | 'attach' | 'write' | 'resize' | 'close' | 'destroy'
+  'list' | 'onChange' | 'create' | 'attach' | 'write' | 'resize' | 'close' | 'detach' | 'destroy'
 >
 
 const REFUSED = '이 데몬은 터미널을 맡지 않는다'
@@ -21,6 +21,7 @@ export function noTerminals(): TerminalPort {
     write: refuse,
     resize: async () => refuse(),
     close: async () => refuse(),
+    detach: async () => undefined,
     destroy: () => undefined,
   }
 }

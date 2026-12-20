@@ -1,19 +1,31 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AgentStatus, TicketStatus, WhoAmI } from '@krill/protocol'
-import { tabStatus, useKrill, worktreeOptions, type KrillStore, type Tab } from './api/store.js'
+import {
+  screenHosts,
+  tabStatus,
+  useKrill,
+  worktreeOptions,
+  type KrillStore,
+  type Tab,
+  type WorktreeRef,
+} from './api/store.js'
 import { browserErrorText } from './browser/AddressBar.js'
 import { AgentsPanel } from './chrome/AgentsPanel.js'
 import { MemberDialog } from './team/MemberDialog.js'
 import { TeamDialog } from './team/TeamDialog.js'
+import { appHeight, useKeyboardInset } from './theme/keyboard-inset.js'
 import { KanbanIcon, PersonPlusIcon, PlusIcon } from './theme/icons.js'
 import { AddHostDialog } from './chrome/AddHostDialog.js'
 import { NoHosts } from './chrome/EmptyState.js'
 import { Header } from './chrome/Header.js'
 import { Notices } from './chrome/Notices.js'
 import { PanelTabs } from './chrome/PanelTabs.js'
+import { usePanelLayout } from './chrome/panel-layout.js'
 import { RemoteDialog } from './chrome/RemoteDialog.js'
+import { SidePanel } from './chrome/SidePanel.js'
 import { SpacesTree } from './chrome/SpacesTree.js'
 import { StatusBar } from './chrome/StatusBar.js'
+import { tabMenuItems, type MenuItem } from './chrome/tab-menu.js'
 import { TabRow } from './chrome/TabRow.js'
 import { FilesPanel } from './git/FilesPanel.js'
 import { GitPanel } from './git/GitPanel.js'
@@ -71,7 +83,21 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const closeMenu = useCallback(() => setMenuOpen(false), [])
   const [ctx, setCtx] = useState<{ tab: Tab; x: number; y: number } | null>(null)
 
+  const inset = useKeyboardInset()
+  const layout = usePanelLayout()
+  /** 열린 서랍. 폭이 넓어져 패널이 고정되면 닫아, 다시 좁아져도 저절로 열리지 않는다. */
+  const [drawer, setDrawer] = useState<'left' | 'right'>()
+  const closeDrawer = useCallback(() => setDrawer(undefined), [])
+  if (drawer && layout[drawer] === 'docked') setDrawer(undefined)
+
   useEffect(() => store.start(), [store])
+  /** 패널에서 탭을 여는 동작. 서랍이면 가운데가 보이게 닫는다(이미 보던 탭을 다시 골라도). */
+  const opening =
+    <A extends unknown[]>(open: (...args: A) => void) =>
+    (...args: A) => {
+      open(...args)
+      closeDrawer()
+    }
 
   /** 고른 워크트리(없으면 마지막으로 고른 워크트리)에 새 터미널 탭을 연다. */
   const newTerminal = () => {
@@ -120,7 +146,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const browserSpaces = useKrill(store, (s) => s.browserSpaces)
   const waiting = browserSpaces.filter((s) => s.state === 'waiting')
   const needsYou = allSessions.filter((s) => s.status === 'attention').length + waiting.length
-  useOpenSpace(store, () => {})
+  useOpenSpace(store, closeDrawer)
   const teams = useKrill(store, (s) => s.teams)
   const members = useKrill(store, (s) => s.members)
   /** 팀원 설정 대화상자: 팀원 id, 새 팀원이면 'new'. */
@@ -140,7 +166,10 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     if (r === 'no-assignee') store.notify(new Error(t('ticket.noAssignee')))
     else if (r === 'busy') store.notify(new Error(t('ticket.busy')))
     else if (r === 'no-worktree') store.notify(new Error(t('menu.noWorktree')))
-    else setBoard(false)
+    else {
+      setBoard(false)
+      closeDrawer()
+    }
   }
   const spaces = useMemo(
     () =>
@@ -193,7 +222,13 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       className="kr"
       style={{
         position: 'relative',
-        height: '100vh',
+        height: appHeight(inset),
+        boxSizing: 'border-box',
+        // 홈 화면에 설치한 태블릿에서 상태 표시줄·홈 표시줄에 가리지 않게 한다. 맥 창에서는 0이다.
+        paddingTop: 'env(safe-area-inset-top)',
+        paddingRight: 'env(safe-area-inset-right)',
+        paddingBottom: inset ? 0 : 'env(safe-area-inset-bottom)',
+        paddingLeft: 'env(safe-area-inset-left)',
         display: 'flex',
         flexDirection: 'column',
         fontFamily: "Inter, 'Noto Sans KR', system-ui, sans-serif",
@@ -202,20 +237,20 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         fontSize: 13,
       }}
     >
-      <Header needsYou={needsYou} onNeedsYou={openNeedsYou} onSettings={() => openSettings()} />
-      <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-        <aside
-          data-region="left"
-          style={{
-            boxSizing: 'content-box',
-            flex: '0 0 260px',
-            minHeight: 0,
-            overflowY: 'auto',
-            display: 'flex',
-            flexDirection: 'column',
-            borderRight: '1px solid var(--line)',
-            background: 'var(--panel)',
-          }}
+      <Header
+        needsYou={needsYou}
+        onNeedsYou={opening(openNeedsYou)}
+        onSettings={() => openSettings()}
+        {...(layout.left === 'drawer' ? { onLeft: () => setDrawer('left') } : {})}
+        {...(layout.right === 'drawer' ? { onRight: () => setDrawer('right') } : {})}
+      />
+      <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }}>
+        <SidePanel
+          side="left"
+          mode={layout.left}
+          open={drawer === 'left'}
+          label={t('panel.left')}
+          onClose={closeDrawer}
         >
           <PanelTabs<'agents' | 'spaces'>
             tabs={[
@@ -273,9 +308,9 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               teams={teams}
               members={members}
               spaces={browserSpaces}
-              onSpace={store.openSpace}
-              onAttach={store.attachAgent}
-              onMember={openMember}
+              onSpace={opening(store.openSpace)}
+              onAttach={opening(store.attachAgent)}
+              onMember={opening(openMember)}
               onEditMember={setEditing}
               onEditTeam={setTeamAt}
               onTeamWorkflow={(id) => void store.openWorkflow('team', id).catch(() => {})}
@@ -289,14 +324,14 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               trees={trees}
               selected={selected}
               onSelectWorktree={store.selectWorktree}
-              onOpenTerminal={store.attachTerminal}
-              onNewTerminal={(ref) => {
+              onOpenTerminal={opening(store.attachTerminal)}
+              onNewTerminal={opening((ref: WorktreeRef) => {
                 store.selectWorktree(ref)
                 void store.openTerminal(ref, worktreeTitle(store, ref))
-              }}
+              })}
             />
           )}
-        </aside>
+        </SidePanel>
         <main
           data-region="center"
           style={{ flex: '1 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg)' }}
@@ -323,6 +358,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                     setPickingDevice(true)
                   }}
                   onBrowser={window.krill?.browser ? newBrowser : undefined}
+                  screens={screenHosts(hosts)}
+                  onScreen={(hostId) => {
+                    setMenuOpen(false)
+                    store.openScreen(hostId)
+                  }}
                   available={selected ? (agentsAvailable[selected.hostId] ?? []) : []}
                   onStartAgent={startAgent}
                   running={running}
@@ -369,18 +409,12 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             ))
           )}
         </main>
-        <aside
-          data-region="right"
-          style={{
-            boxSizing: 'content-box',
-            flex: '0 0 340px',
-            minHeight: 0,
-            overflowY: 'auto',
-            display: 'flex',
-            flexDirection: 'column',
-            borderLeft: '1px solid var(--line)',
-            background: 'var(--panel)',
-          }}
+        <SidePanel
+          side="right"
+          mode={layout.right}
+          open={drawer === 'right'}
+          label={t('panel.right')}
+          onClose={closeDrawer}
         >
           <PanelTabs<'tickets' | 'files' | 'git'>
             tabs={[
@@ -461,7 +495,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               worktree={selected}
               changes={git.status?.changes ?? []}
               notify={store.notify}
-              onOpen={(path) => selected && store.openFile(selected, path)}
+              onOpen={opening((path: string) => selected && store.openFile(selected, path))}
             />
           ) : rightTab === 'git' ? (
             <GitPanel
@@ -469,7 +503,9 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               worktree={selected}
               view={git}
               notify={store.notify}
-              onOpenDiff={(path, staged) => selected && store.openFile(selected, path, { staged })}
+              onOpenDiff={opening(
+                (path: string, staged: boolean) => selected && store.openFile(selected, path, { staged }),
+              )}
             />
           ) : (
             <TicketsPanel
@@ -480,7 +516,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               onOpen={(id) => setTicketAt({ id })}
             />
           )}
-        </aside>
+        </SidePanel>
       </div>
       <StatusBar
         version={version}
@@ -535,6 +571,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           spaces={browserSpaces}
           onSpace={(id) => {
             setBoard(false)
+            closeDrawer()
             store.openSpace(id)
           }}
           onSave={(d) => (ticketAt.id ? store.patchTicket(ticketAt.id, d) : store.createTicket(d))}
@@ -634,20 +671,6 @@ export function worktreeTitle(store: KrillStore, ref: { hostId: string; worktree
   return 'zsh'
 }
 
-type MenuItem = { label: string; danger?: boolean; disabled?: boolean; run(): void }
-
-/** 탭 종류마다 문맥 메뉴 항목. 에이전트 탭은 CLI로 이어 보기와 세션 닫기. */
-function tabMenuItems(store: KrillStore, tab: Tab, t: ReturnType<typeof useI18n>['t']): MenuItem[] {
-  if (tab.kind === 'agent')
-    return [
-      { label: t('tabs.openInTerminal'), disabled: !tab.sessionId, run: () => store.openAgentTerminal(tab.id) },
-      { label: t('tabs.closeSession'), danger: true, run: () => store.closeAgentSession(tab.id) },
-    ]
-  if (tab.kind === 'file' || tab.kind === 'device' || tab.kind === 'browser' || tab.kind === 'space') return []
-  const pane = tab.panes.at(-1)
-  return pane ? [{ label: t('tabs.closeTerminal'), danger: true, run: () => store.closeTerminal(pane) }] : []
-}
-
 /** 탭 문맥 메뉴. 터미널 끝내기·세션 닫기는 셸 exit와 같은 무게라 확인 없이 바로 보낸다. */
 function TabContextMenu(p: { x: number; y: number; items: MenuItem[]; onPicked(): void; onDismiss(): void }) {
   useEffect(() => {
@@ -660,13 +683,20 @@ function TabContextMenu(p: { x: number; y: number; items: MenuItem[]; onPicked()
       window.removeEventListener('keydown', onKey)
     }
   })
+  const box = useRef<HTMLDivElement>(null)
+  const [left, setLeft] = useState(p.x)
+  // 오른쪽 패널이 서랍이면 탭 줄이 창 끝까지 간다. 메뉴가 잘리지 않게 안으로 당긴다.
+  useLayoutEffect(() => {
+    setLeft(Math.max(8, Math.min(p.x, window.innerWidth - (box.current?.offsetWidth ?? 0) - 8)))
+  }, [p.x])
   return (
     <div
+      ref={box}
       role="menu"
       onMouseDown={(e) => e.stopPropagation()}
       style={{
         position: 'fixed',
-        left: p.x,
+        left,
         top: p.y,
         zIndex: 30,
         minWidth: 180,
@@ -681,7 +711,7 @@ function TabContextMenu(p: { x: number; y: number; items: MenuItem[]; onPicked()
         <button
           key={item.label}
           role="menuitem"
-          className="row"
+          className="row menu-item"
           disabled={item.disabled}
           onClick={() => {
             item.run()

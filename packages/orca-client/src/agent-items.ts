@@ -1,5 +1,6 @@
 import type { AgentItem, AgentStatus, AgentSummary } from '@krill/protocol'
 import type * as z from 'zod'
+import { answerParts } from './answer-parts.js'
 import { UnexpectedOrcaResponse } from './expect-shape.js'
 
 // orca structured agent session의 journal 항목을 krill 항목으로 바꾼다.
@@ -66,7 +67,8 @@ function mapMessage(base: { id: string; revision: number }, body: Obj): AgentIte
           ? 'status'
           : 'assistant'
   const images = blocks.filter((b) => b.type === 'image-ref').length
-  return { ...base, kind, text: images && !text ? `[image ×${images}]` : text }
+  const parts = kind === 'assistant' ? answerParts(text) : undefined
+  return { ...base, kind, text: images && !text ? `[image ×${images}]` : text, ...(parts ? { parts } : {}) }
 }
 
 /** journal 항목 하나를 번역한다. itemId·body가 없으면 메서드 이름을 담은 오류. */

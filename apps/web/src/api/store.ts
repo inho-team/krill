@@ -34,7 +34,14 @@ import { useSyncExternalStore } from 'react'
 import { ApiFailure, type KrillClient } from './client.js'
 
 export type Pane = { hostId: string; terminalId: string; title: string }
-export type TerminalTab = { id: string; kind: 'terminal'; panes: Pane[]; sizes: number[] }
+export type TerminalTab = {
+  id: string
+  kind: 'terminal'
+  panes: Pane[]
+  sizes: number[]
+  /** 폰 화면에서 보는 칸(paneKey). 넓은 화면은 모든 칸을 보인다. */
+  shown?: string
+}
 /** 에이전트 탭. 새 세션은 첫 보내기 전까지 sessionId가 없고, 고른 모델·effort를 들고 있다. */
 export type AgentTab = {
   id: string
@@ -74,7 +81,9 @@ export type DeviceTab = {
 export type BrowserTab = { id: string; kind: 'browser'; pageId: string; title: string }
 /** 에이전트의 브라우저 공간을 보는 탭. 닫아도 공간은 남는다. */
 export type SpaceTab = { id: string; kind: 'space'; spaceId: string; title: string }
-export type Tab = TerminalTab | AgentTab | FileTab | DeviceTab | BrowserTab | SpaceTab
+/** 다른 컴퓨터의 화면을 보는 탭. 연결은 칸(ScreenPane)이 열고 닫는다. */
+export type ScreenTab = { id: string; kind: 'screen'; hostId: string; title: string }
+export type Tab = TerminalTab | AgentTab | FileTab | DeviceTab | BrowserTab | SpaceTab | ScreenTab
 /** 에이전트 칸이 보는 대화(항목은 순서대로, itemId마다 가장 큰 revision). */
 export type AgentView = { items: AgentItem[]; working: boolean; contextPercent?: number }
 export type AgentSink = { update(view: AgentView): void; ended(reason: string): void }
@@ -94,6 +103,10 @@ export type PaneSink = {
 export type PaneFit = { mode: 'phone'; cols?: number; rows?: number; restoreAt?: number }
 export type PaneSession = { input(data: string): void; resize(cols: number, rows: number): void; dispose(): void }
 const paneKey = (p: { hostId: string; terminalId: string }) => `${p.hostId}\u0000${p.terminalId}`
+
+/** 폰 화면에서 보일 칸. 고른 적이 없거나 그 칸이 닫혔으면 마지막 칸. */
+export const shownPane = (tab: TerminalTab): Pane | undefined =>
+  tab.panes.find((p) => paneKey(p) === tab.shown) ?? tab.panes.at(-1)
 
 export type KrillState = {
   hosts: HostSummary[]
@@ -422,7 +435,10 @@ export function createKrillStore(client: KrillClient) {
     activate: (tabId: string) => set({ activeTabId: tabId }),
     attachTerminal: (hostId: string, terminalId: string, title: string) => {
       const existing = findTab(hostId, terminalId)
-      if (existing) return set({ activeTabId: existing.id })
+      if (existing) {
+        api.showPane(existing.id, { hostId, terminalId })
+        return set({ activeTabId: existing.id })
+      }
       openTab({ id: newId('tab'), kind: 'terminal', panes: [{ hostId, terminalId, title }], sizes: [1] })
     },
     /** 워크트리에 새 터미널을 만들어 받은 id를 돌려준다. */
@@ -453,10 +469,16 @@ export function createKrillStore(client: KrillClient) {
         ...t,
         panes: [...t.panes, pane],
         sizes: [...t.sizes.map((s) => s * (1 - share)), share],
+        shown: paneKey(pane),
       }
       set({ tabs: state.tabs.map((x) => (x.id === tabId ? updated : x)) })
       void refreshTree(last.hostId)
     },
+    /** 폰 화면에서 볼 칸을 고른다. */
+    showPane: (tabId: string, pane: Pick<Pane, 'hostId' | 'terminalId'>) =>
+      set({
+        tabs: state.tabs.map((t) => (t.id === tabId && t.kind === 'terminal' ? { ...t, shown: paneKey(pane) } : t)),
+      }),
     resizePanes: (tabId: string, sizes: number[]) =>
       set({ tabs: state.tabs.map((t) => (t.id === tabId && t.kind === 'terminal' ? { ...t, sizes } : t)) }),
     /**
@@ -626,6 +648,13 @@ export function createKrillStore(client: KrillClient) {
         title: device.name,
         platform: device.platform,
       })
+    },
+    /** 컴퓨터의 화면 탭을 연다. 같은 기기의 탭이 있으면 그 탭으로 간다. */
+    openScreen: (hostId: string): void => {
+      const same = state.tabs.find((t) => t.kind === 'screen' && t.hostId === hostId)
+      if (same) return set({ activeTabId: same.id })
+      const host = state.hosts.find((h) => h.id === hostId)
+      if (host) openTab({ id: newId('screen'), kind: 'screen', hostId, title: host.name })
     },
     /**
      * 기기 탭의 화면 세션을 열어 세션 id를 돌려준다. 폰 화면이면 phone을 실어 폰 크기로 연다
@@ -1013,6 +1042,14 @@ function syncAgentTitles(tabs: Tab[], hostId: string, sessions: AgentSummary[]):
   })
   return changed ? next : tabs
 }
+
+/** 지금 화면을 볼 수 있는 기기인지. screen은 데몬이 끊겨도 마지막 값이 남아 있어 연결도 본다. */
+export const canWatchScreen = (h: HostSummary | undefined): boolean =>
+  h?.daemon?.state === 'connected' && h.daemon.screen?.enabled === true
+
+/** 새 탭 메뉴에 낼, 화면을 볼 수 있는 기기. */
+export const screenHosts = (hosts: HostSummary[]): { hostId: string; name: string }[] =>
+  hosts.filter(canWatchScreen).map((h) => ({ hostId: h.id, name: h.name }))
 
 export function useKrill<T>(store: KrillStore, pick: (s: KrillState) => T): T {
   return useSyncExternalStore(store.subscribe, () => pick(store.get()))

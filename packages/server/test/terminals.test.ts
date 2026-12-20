@@ -12,8 +12,12 @@ import { fakeOrca } from './fake-orca.js'
 const until = (f: () => void) => vi.waitFor(f, { timeout: 5000, interval: 10 })
 const WT = { id: 'wt-1', repoId: 'repo-1', branch: 'main', path: 'C:\\p\\krill', isMain: true }
 
-async function setup(over: Parameters<typeof fakeOrca>[0] = {}, linked = true) {
-  const daemon = await fakeDaemon()
+async function setup(
+  over: Parameters<typeof fakeOrca>[0] = {},
+  linked = true,
+  daemonOver: Parameters<typeof fakeDaemon>[0] = {},
+) {
+  const daemon = await fakeDaemon(daemonOver)
   const store = openStore(mkdtempSync(join(tmpdir(), 'krill-terms-')))
   const fake = fakeOrca({ listWorktrees: async () => ({ truncated: false, worktrees: [WT] }), ...over })
   const daemons = new DaemonLinks(store, () => undefined)
@@ -32,7 +36,7 @@ async function setup(over: Parameters<typeof fakeOrca>[0] = {}, linked = true) {
     await daemon.stop()
     store.close()
   })
-  return { daemon, daemons, hosts, terminals, fake, id, trees }
+  return { daemon, daemons, hosts, terminals, fake, id, trees, store }
 }
 const orcaCreated = (fake: ReturnType<typeof fakeOrca>) =>
   fake.agentCalls.filter((c) => c.method === 'createTerminal').length
@@ -210,4 +214,54 @@ test('데몬 연결을 해제하면 보던 화면에 끝났다고 알린다', as
   await daemons.unlink(id)
   expect(got).toEqual(['화면', '끝 end'])
   await expect(terminals.input(id, t, 'x')).rejects.toThrow('krill 데몬이 없다')
+})
+
+const SCREEN_ONLY = { platform: 'darwin', terminals: false, screen: { enabled: false } }
+
+test('화면 전용 데몬이 붙은 기기의 새 터미널은 orca가 만든다', async () => {
+  const { daemon, terminals, id } = await setup({}, true, SCREEN_ONLY)
+  expect(await terminals.open(id, 'wt-1')).toBe('term-new')
+  expect(daemon.got).toEqual([])
+})
+
+test('화면 전용 데몬이 끊겨 있어도 새 터미널은 orca가 만든다', async () => {
+  const { daemon, daemons, terminals, id } = await setup({}, true, SCREEN_ONLY)
+  await daemon.stop()
+  await until(() => expect(daemons.get(id)!.state).toBe('disconnected'))
+  expect(await terminals.open(id, 'wt-1')).toBe('term-new')
+})
+
+test('화면 전용 데몬만 있고 orca가 꺼져 있으면 데몬이 없을 때와 같은 오류를 낸다', async () => {
+  const over = { listRepos: async () => Promise.reject(new Error('orca 꺼짐')) }
+  const plain = await setup(over, false)
+  const only = await setup(over, true, SCREEN_ONLY)
+  plain.fake.disconnect('꺼짐')
+  only.fake.disconnect('꺼짐')
+  await expect(plain.hosts.tree(plain.id)).rejects.toThrow('orca 꺼짐')
+  await expect(only.hosts.tree(only.id)).rejects.toThrow('orca 꺼짐')
+})
+
+test('서버를 다시 켠 직후 데몬에 닿지 않아도 화면 전용 기기의 새 터미널은 orca가 만든다', async () => {
+  const { daemon, daemons, hosts, store, fake, id } = await setup({}, true, SCREEN_ONLY)
+  expect(store.listDocs('daemon')).toEqual([expect.objectContaining({ terminals: false })])
+  await daemon.stop()
+  daemons.stop()
+  const again = new DaemonLinks(store, () => undefined)
+  onTestFinished(() => again.stop())
+  again.start()
+  const restarted = new Terminals({ deps: fake.deps, hosts, daemons: again, clientId: 'krill-desktop' })
+  // 아직 hello를 받지 못했다.
+  expect(again.get(id)!.state).not.toBe('connected')
+  expect(again.get(id)!.terminals).toBe(false)
+  expect(await restarted.open(id, 'wt-1')).toBe('term-new')
+})
+
+test('데몬이 터미널을 다시 맡겠다고 알리면 저장한 값을 지운다', async () => {
+  const { daemon, daemons, store, terminals, id } = await setup({}, true, SCREEN_ONLY)
+  expect(store.listDocs('daemon')[0]).toMatchObject({ terminals: false })
+  daemon.state.terminals = undefined
+  daemon.drop()
+  await until(() => expect(daemons.get(id)!.terminals).toBe(true))
+  expect(store.listDocs('daemon')[0]).not.toHaveProperty('terminals')
+  expect(await terminals.open(id, 'wt-1')).toBe('krill:s1')
 })

@@ -42,5 +42,8 @@ export const ScreenStatus = z.object({
 })
 export type ScreenStatus = z.infer<typeof ScreenStatus>
 
-/** 화면 연결을 닫는 코드. */
-export const SCREEN_CLOSE = { disabled: 4403 } as const
+/**
+ * 화면 연결을 닫는 코드. 데몬은 disabled만 쓴다.
+ * disabled 화면 꺼짐, unavailable 볼 수 없음(데몬·등록·화면 모듈 없음), retry 잠깐 끊김(이것만 다시 시도한다).
+ */
+export const SCREEN_CLOSE = { disabled: 4403, unavailable: 4404, retry: 1012 } as const

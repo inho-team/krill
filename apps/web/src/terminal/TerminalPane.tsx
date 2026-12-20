@@ -6,6 +6,8 @@ import type { KrillStore, Pane } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { ShortcutKeys, useKeyLatch } from '../mobile/ShortcutKeys.js'
 import { createInputBatcher } from './input.js'
+import { isIOS } from '../pwa/standalone.js'
+import { composeJamo } from './jamo-input.js'
 import { DaemonBanner, GapBanner } from './GapBanner.js'
 import { muteReplies } from './mute-replies.js'
 import { PhoneFitBanner } from './PhoneFitBanner.js'
@@ -23,10 +25,12 @@ type Props = {
   phone?: boolean
   /** 모바일 터미널 위 안내 줄(폰 크기·복원 시간). */
   note?: string
+  /** 아래 단축키 줄(esc·ctrl·방향키). 기본은 모바일 화면에서만 둔다. */
+  keys?: boolean
 }
 
 /** 터미널 한 칸(4.1절: mono 12.5px, 줄 높이 1.7, padding 16px 20px). */
-export function TerminalPane({ store, pane, focus, mobile, phone, note }: Props) {
+export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = mobile }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const { t } = useI18n()
@@ -38,6 +42,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note }: Props)
   // apply는 안정된 함수라(useCallback) 터미널을 다시 만들지 않는다.
   const applyLatch = latch.apply
   const sendRef = useRef<(d: string) => void>(() => {})
+  const finishRef = useRef<() => void>(() => {})
   // 제목이 바뀌어도 터미널을 다시 만들지 않도록 id만 쓴다.
   const { hostId, terminalId } = pane
   const { settings, light } = useKrillSettings()
@@ -93,6 +98,8 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note }: Props)
     const batcher = createInputBatcher(session.input)
     // 폰 단축키 줄의 ctrl·alt가 걸려 있으면 다음 글자에 붙인다.
     const onData = term.onData((d) => batcher.push(applyLatch(d)))
+    const jamo = isIOS(navigator.userAgent, navigator.maxTouchPoints) ? composeJamo(term) : undefined
+    finishRef.current = () => jamo?.finish()
     sendRef.current = (d) => {
       batcher.push(d)
       term.focus()
@@ -121,6 +128,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note }: Props)
       el.removeEventListener('krill-refit', refit)
       clearTimeout(timer)
       ro.disconnect()
+      jamo?.dispose()
       batcher.flush()
       onData.dispose()
       ta?.removeEventListener('focus', onFocus)
@@ -156,7 +164,8 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note }: Props)
 
   return (
     <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-      {!mobile && <PhoneFitBanner store={store} hostId={hostId} terminalId={terminalId} />}
+      {/* 이 화면이 폰 크기로 쓰는 중이면 되돌리라고 알리지 않는다. */}
+      {!mobile && !phone && <PhoneFitBanner store={store} hostId={hostId} terminalId={terminalId} />}
       <DaemonBanner store={store} hostId={hostId} terminalId={terminalId} />
       <GapBanner store={store} hostId={hostId} terminalId={terminalId} />
       <div
@@ -175,7 +184,12 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note }: Props)
         )}
         <div ref={ref} data-terminal={pane.terminalId} style={{ flex: 1, minWidth: 0, minHeight: 0 }} />
       </div>
-      {mobile && <ShortcutKeys latch={latch} onSend={(d) => sendRef.current(d)} />}
+      {keys && (
+        // 조합하던 한글을 먼저 보낸 뒤 단축키를 처리한다.
+        <div style={{ flex: 'none' }} onClickCapture={() => finishRef.current()}>
+          <ShortcutKeys latch={latch} onSend={(d) => sendRef.current(d)} />
+        </div>
+      )}
     </div>
   )
 }

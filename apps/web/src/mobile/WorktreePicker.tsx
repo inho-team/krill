@@ -1,0 +1,62 @@
+import { useState, type ReactNode } from 'react'
+import { useKrill, worktreeOptions, type KrillStore, type WorktreeRef } from '../api/store.js'
+import { useI18n } from '../i18n/index.js'
+
+/**
+ * 고른 워크트리 이름(누르면 바꾸기)과 본문. 고르지 않았으면 목록부터 보인다.
+ * 변경·파일·Git 화면이 함께 쓴다.
+ */
+export function WorktreePicker({ store, children }: { store: KrillStore; children(ref: WorktreeRef): ReactNode }) {
+  const { t } = useI18n()
+  const selected = useKrill(store, (s) => s.selectedWorktree)
+  const hosts = useKrill(store, (s) => s.hosts)
+  const trees = useKrill(store, (s) => s.trees)
+  const [picking, setPicking] = useState(false)
+  const worktrees = worktreeOptions(hosts, trees).map(({ hostId, worktreeId, host, w }) => ({
+    hostId,
+    worktreeId,
+    label: `${host.name} / ${w.displayName}`,
+  }))
+  const current = worktrees.find((w) => w.hostId === selected?.hostId && w.worktreeId === selected?.worktreeId)
+  if (selected && current && !picking)
+    return (
+      <>
+        <button
+          className="mono"
+          onClick={() => setPicking(true)}
+          style={{ alignSelf: 'flex-start', fontSize: 12, color: 'var(--muted)' }}
+        >
+          {current.label} ⌄
+        </button>
+        {children(selected)}
+      </>
+    )
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div className="lbl">{t('mobile.pickWorktree')}</div>
+      <div
+        style={{ borderRadius: 12, background: 'var(--surface)', border: '1px solid var(--line)', overflow: 'hidden' }}
+      >
+        {worktrees.map((w, i) => (
+          <button
+            key={`${w.hostId}/${w.worktreeId}`}
+            onClick={() => {
+              store.selectWorktree({ hostId: w.hostId, worktreeId: w.worktreeId })
+              setPicking(false)
+            }}
+            className="mono"
+            style={{
+              width: '100%',
+              padding: '12px 14px',
+              textAlign: 'left',
+              fontSize: 12.5,
+              borderTop: i ? '1px solid var(--line)' : undefined,
+            }}
+          >
+            {w.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}

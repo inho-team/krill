@@ -57,14 +57,19 @@ test('drag clamps pane width to 240', () => {
     toJSON() {},
   })
   const sep = container.querySelector('[role="separator"]')!
-  fireEvent.mouseDown(sep, { clientX: 500 })
-  fireEvent.mouseMove(window, { clientX: 100 })
-  fireEvent.mouseUp(window, { clientX: 100 })
+  fireEvent.pointerDown(sep, { clientX: 500 })
+  fireEvent.pointerMove(window, { clientX: 100 })
+  fireEvent.pointerUp(window, { clientX: 100 })
   const last = onResize.mock.calls.at(-1)![0] as number[]
   expect(last[0]).toBeCloseTo(0.24)
   expect(last[1]).toBeCloseTo(0.76)
-  fireEvent.mouseDown(sep, { clientX: 500 })
-  fireEvent.mouseMove(window, { clientX: 990 })
+  fireEvent.pointerDown(sep, { clientX: 500 })
+  fireEvent.pointerMove(window, { clientX: 990 })
   const right = onResize.mock.calls.at(-1)![0] as number[]
   expect(right[1]).toBeCloseTo(0.24)
+  // 시스템 동작이 끼어들면 끌기를 끝낸다.
+  const calls = onResize.mock.calls.length
+  fireEvent.pointerCancel(window)
+  fireEvent.pointerMove(window, { clientX: 300 })
+  expect(onResize.mock.calls).toHaveLength(calls)
 })

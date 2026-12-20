@@ -14,18 +14,21 @@ import {
 import { BrowserPane, reloadActive } from './browser/BrowserPane.js'
 import { MobileSpacePane } from './browser/MobileSpacePane.js'
 import { SpacePane } from './browser/SpacePane.js'
+import { mockScreenDeps } from './api/mock-screen.js'
 import { createMockClient } from './api/mock.js'
-import { createKrillStore, useKrill, type KrillStore, type Tab } from './api/store.js'
+import { mockChat } from './api/mock-chat.js'
+import { createKrillStore, shownPane, useKrill, type KrillStore, type Tab } from './api/store.js'
 import { I18nProvider, pickDefaultLanguage, useI18n, type Lang } from './i18n/index.js'
 import { DevicePane } from './device/DevicePane.js'
 import { FileView } from './git/FileView.js'
 import { MobileApp } from './mobile/MobileApp.js'
+import { ScreenPane } from './screen/ScreenPane.js'
 import { SettingsProvider } from './settings/SettingsProvider.js'
 import { OfflineScreen } from './mobile/OfflineScreen.js'
 import { PairScreen } from './mobile/PairScreen.js'
 import { registerServiceWorker, shouldRegister } from './pwa/register.js'
 import { isIOS, isStandalone } from './pwa/standalone.js'
-import { shouldPhoneFit, useMobileLayout } from './mobile/layout.js'
+import { shouldPhoneFit, shouldShowKeys, useCoarsePointer, useMobileLayout } from './mobile/layout.js'
 import { SplitView } from './terminal/SplitView.js'
 import { TerminalPane } from './terminal/TerminalPane.js'
 import './theme/fonts.js'
@@ -33,6 +36,8 @@ import './theme/tokens.css'
 
 const params = new URLSearchParams(location.search)
 const mock = params.get('mock') === '1'
+/** 가짜 화면은 H.264가 아니라서 디코더도 가짜로 바꾼다. */
+const screenDeps = mock ? { deps: mockScreenDeps } : {}
 const version = window.krill?.appVersion ?? '0.0.0-dev'
 
 /** 앱 상태: 서버에 붙었거나(ready), 폰 등록이 필요하거나(pair), 서버에 닿지 못했거나(offline), 아직 묻는 중. */
@@ -47,7 +52,7 @@ const ready = (client: KrillClient, who: WhoAmI): Boot => ({ kind: 'ready', stor
  */
 async function boot(): Promise<Boot> {
   if (mock) {
-    const client = createMockClient(params.get('device') === '1')
+    const client = createMockClient(params.get('device') === '1', mockChat(params.get('chat')))
     return ready(client, await client.whoami())
   }
   if (sessionToken()) return ready(createHttpClient(), { kind: 'local' })
@@ -120,6 +125,7 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
   const { t } = useI18n()
   const mobile = useMobileLayout()
   const phone = shouldPhoneFit(who, mobile)
+  const keys = shouldShowKeys(who, mobile, useCoarsePointer())
   useEffect(() => {
     if (location.pathname === '/pair') history.replaceState(null, '', '/')
   }, [])
@@ -146,6 +152,7 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
       if (tab.kind === 'agent') return <AgentPane store={store} tab={tab} active={active} mobile />
       if (tab.kind === 'file') return <FileView client={store.client} tab={tab} notify={store.notify} />
       if (tab.kind === 'device') return <DevicePane store={store} tab={tab} active={active} mobile />
+      if (tab.kind === 'screen') return <ScreenPane store={store} tab={tab} active={active} mobile {...screenDeps} />
       if (tab.kind === 'browser') return <BrowserPane store={store} tab={tab} active={active} />
       // 맥의 좁은 창에서는 페이지를 바로 놓을 수 있다.
       if (tab.kind === 'space')
@@ -154,8 +161,8 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
         ) : (
           <MobileSpacePane store={store} tab={tab} active={active} />
         )
-      // 폰에서는 분할 칸 중 마지막 칸만 보인다.
-      const pane = tab.panes.at(-1)
+      // 폰에서는 분할 칸을 하나씩 보인다. 보이는 칸만 붙여 폰 크기가 그 칸에만 걸리게 한다.
+      const pane = shownPane(tab)
       return pane ? (
         <TerminalPane
           key={`${pane.hostId}/${pane.terminalId}`}
@@ -184,6 +191,8 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
           <FileView client={store.client} tab={tab} notify={store.notify} />
         ) : tab.kind === 'device' ? (
           <DevicePane store={store} tab={tab} active={active} />
+        ) : tab.kind === 'screen' ? (
+          <ScreenPane store={store} tab={tab} active={active} {...screenDeps} />
         ) : tab.kind === 'browser' ? (
           <BrowserPane store={store} tab={tab} active={active} />
         ) : tab.kind === 'space' ? (
@@ -193,7 +202,14 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
             tab={tab}
             onResize={(sizes) => store.resizePanes(tab.id, sizes)}
             renderPane={(pane, i) => (
-              <TerminalPane store={store} pane={pane} focus={active && i === tab.panes.length - 1} />
+              // 서버는 등록한 기기를 폭과 상관없이 폰으로 붙인다. 화면도 같게 보아야 회전 뒤 크기가 맞는다.
+              <TerminalPane
+                store={store}
+                pane={pane}
+                focus={active && i === tab.panes.length - 1}
+                phone={who.kind === 'device'}
+                keys={keys}
+              />
             )}
           />
         )

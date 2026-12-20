@@ -100,3 +100,60 @@ test('로컬 창 API로 연결하면 기기 상태에 보이고, 기기를 지�
   await until(() => expect(daemon.state.token).toBe('해제됨'))
   expect(logs.join()).not.toContain('good-token')
 })
+
+const SCREEN = { platform: 'darwin', screen: { enabled: false } }
+
+test('로컬 창에서 화면을 켜면 기기 상태의 daemon.screen이 바뀐다', async () => {
+  const daemon = await fakeDaemon(SCREEN)
+  const { server, auth, logs } = await startTestServer()
+  onTestFinished(async () => {
+    await server.close()
+    await daemon.stop()
+  })
+  const api = (path: string, init: RequestInit = {}) => fetch(`${server.url}/api/v1${path}`, { ...init, headers: auth })
+  const host = (await (
+    await api('/hosts', { method: 'POST', body: JSON.stringify({ name: 'mac', pairingCode: 'x' }) })
+  ).json()) as { id: string }
+  await api(`/hosts/${host.id}/daemon`, { method: 'PUT', body: JSON.stringify({ code: daemon.codeText() }) })
+  const daemonOf = async () => ((await (await api('/hosts')).json()) as { daemon?: object }[])[0]!.daemon
+  await vi.waitFor(async () =>
+    expect(await daemonOf()).toMatchObject({ state: 'connected', screen: { enabled: false } }),
+  )
+  const put = (body: string) => api(`/hosts/${host.id}/daemon/screen`, { method: 'PUT', body })
+  expect((await put('{"enabled":"켜"}')).status).toBe(400)
+  expect(daemon.screenPuts).toEqual([])
+  expect(await (await put('{"enabled":true}')).json()).toEqual({ ok: true })
+  expect(daemon.screenPuts).toEqual([{ enabled: true }])
+  await vi.waitFor(async () => expect(await daemonOf()).toMatchObject({ screen: { enabled: true } }))
+  expect((await daemonOf()) as object).not.toHaveProperty('terminals')
+  expect((await api('/hosts/없음/daemon/screen', { method: 'PUT', body: '{"enabled":true}' })).status).toBe(404)
+  expect(logs.join()).not.toContain('good-token')
+})
+
+test('데몬에 닿지 않으면 화면 상태를 바꾸지 않고 daemon_screen_failed를 준다', async () => {
+  const daemon = await fakeDaemon(SCREEN)
+  const { server, auth } = await startTestServer()
+  onTestFinished(async () => {
+    await server.close()
+    await daemon.stop()
+  })
+  const api = (path: string, init: RequestInit = {}) => fetch(`${server.url}/api/v1${path}`, { ...init, headers: auth })
+  const host = (await (
+    await api('/hosts', { method: 'POST', body: JSON.stringify({ name: 'mac', pairingCode: 'x' }) })
+  ).json()) as { id: string }
+  await api(`/hosts/${host.id}/daemon`, { method: 'PUT', body: JSON.stringify({ code: daemon.codeText() }) })
+  const daemonOf = async () => ((await (await api('/hosts')).json()) as { daemon?: object }[])[0]!.daemon
+  await vi.waitFor(async () => expect(await daemonOf()).toMatchObject({ screen: { enabled: false } }))
+  const put = () => api(`/hosts/${host.id}/daemon/screen`, { method: 'PUT', body: '{"enabled":true}' })
+  // 데몬이 거절해도, 아예 닿지 않아도 같다.
+  daemon.state.screenStatus = 503
+  let res = await put()
+  expect(res.status).toBe(400)
+  expect(await res.json()).toMatchObject({ code: 'daemon_screen_failed' })
+  daemon.state.screenStatus = 200
+  await daemon.stop()
+  res = await put()
+  expect(res.status).toBe(400)
+  expect(await res.json()).toMatchObject({ code: 'daemon_screen_failed' })
+  expect(await daemonOf()).toMatchObject({ screen: { enabled: false } })
+})

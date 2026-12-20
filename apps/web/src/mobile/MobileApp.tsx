@@ -1,18 +1,20 @@
 import type { WhoAmI } from '@krill/protocol'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { worktreeTitle } from '../App.js'
-import { useKrill, type KrillStore, type Tab, type WorktreeRef } from '../api/store.js'
+import { screenHosts, useKrill, type KrillStore, type Tab, type WorktreeRef } from '../api/store.js'
 import { Notices } from '../chrome/Notices.js'
 import { useI18n, type Lang } from '../i18n/index.js'
 import { DeviceSheet } from './DeviceSheet.js'
 import { NewTabSheet } from './NewTabSheet.js'
 import { useGit } from '../git/useGit.js'
 import { ChangesScreen } from './ChangesScreen.js'
+import { PanelScreen } from './PanelScreen.js'
 import { SessionScreen } from './SessionScreen.js'
 import { SettingsScreen } from './SettingsScreen.js'
 import { SpacesScreen } from './SpacesScreen.js'
 import { TeamsScreen } from './TeamsScreen.js'
 import { TicketsScreen } from './TicketsScreen.js'
+import { appHeight, useKeyboardInset } from '../theme/keyboard-inset.js'
 import { useOpenSpace } from '../pwa/open-space.js'
 import { browserPushEnv } from '../pwa/push.js'
 
@@ -32,7 +34,9 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
   const hosts = useKrill(store, (s) => s.hosts)
   const agents = useKrill(store, (s) => s.agents)
   const available = useKrill(store, (s) => s.agentsAvailable)
-  const [screen, setScreen] = useState<'teams' | 'tickets' | 'spaces' | 'session' | 'changes'>('teams')
+  const [screen, setScreen] = useState<'teams' | 'tickets' | 'spaces' | 'session' | 'changes' | 'files' | 'git'>(
+    'teams',
+  )
   /** 세션·변경 화면에서 뒤로 가면 돌아갈 탭 화면. */
   const [home, setHome] = useState<'teams' | 'tickets' | 'spaces'>('teams')
   const goHome = () => setScreen(home)
@@ -50,6 +54,8 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
     () => (who?.kind === 'device' ? { env: browserPushEnv(), api: store.client.push } : undefined),
     [who?.kind, store],
   )
+
+  const inset = useKeyboardInset()
 
   useEffect(() => store.start(), [store])
   useOpenSpace(store, () => {
@@ -83,11 +89,12 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
       className="kr"
       data-layout="mobile"
       style={{
-        height: '100dvh',
+        height: appHeight(inset),
         boxSizing: 'border-box',
         // 홈 화면 앱(단독 창)에서 상태 표시줄·홈 표시줄에 가리지 않게 한다. 브라우저·e2e에서는 0이다.
         paddingTop: 'env(safe-area-inset-top)',
-        paddingBottom: 'env(safe-area-inset-bottom)',
+        // 자판이 열리면 홈 표시줄은 자판 뒤에 있다.
+        paddingBottom: inset ? 0 : 'env(safe-area-inset-bottom)',
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
@@ -111,7 +118,19 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
         {inSession ? (
           <SessionScreen store={store} onBack={goHome} onNewTab={openSheet} renderTab={renderTab} />
         ) : screen === 'changes' ? (
-          <ChangesScreen store={store} onBack={goHome} onOpened={() => setScreen('session')} />
+          <ChangesScreen
+            store={store}
+            onBack={goHome}
+            onOpened={() => setScreen('session')}
+            onAll={() => setScreen('git')}
+          />
+        ) : screen === 'files' || screen === 'git' ? (
+          <PanelScreen
+            store={store}
+            kind={screen}
+            onBack={screen === 'git' ? () => setScreen('changes') : goHome}
+            onOpened={() => setScreen('session')}
+          />
         ) : screen === 'tickets' || (screen === 'session' && home === 'tickets') ? (
           <TicketsScreen
             store={store}
@@ -134,6 +153,7 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
             onSettings={() => setSettings(true)}
             gitChanges={git.status?.changes.length ?? 0}
             onGit={() => setScreen('changes')}
+            onFiles={() => setScreen('files')}
             onTab={goTab}
           />
         )}
@@ -151,6 +171,11 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
             }}
             onAttach={(s) => {
               store.attachAgent(s.hostId, s.sessionId)
+              done()
+            }}
+            screens={screenHosts(hosts)}
+            onScreen={(hostId) => {
+              store.openScreen(hostId)
               done()
             }}
             onSimulator={() => {

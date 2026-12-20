@@ -2,6 +2,7 @@ import type { GitAction, GitActionResult, GitChange } from '@krill/protocol'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import type { KrillClient } from '../api/client.js'
 import type { WorktreeRef } from '../api/store.js'
+import { useKept } from './kept.js'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { BranchIcon } from '../theme/icons.js'
 import { BranchMenu } from './BranchMenu.js'
@@ -16,6 +17,8 @@ export type GitPanelProps = {
   onOpenDiff(path: string, staged: boolean): void
   /** App이 배지용으로 이미 읽고 있으면 그것을 쓴다. */
   view?: GitView
+  /** 폰 전체 화면: 커밋 줄도 손가락 크기(44)로 그린다. */
+  touch?: boolean
 }
 
 export const STATUS_COLOR: Record<GitChange['status'], string> = {
@@ -64,22 +67,22 @@ function resultText(t: Translate, action: GitAction): string {
   }
 }
 
-/** 데스크톱 Git 패널. 워크트리가 바뀌면 입력·결과 줄을 새로 시작한다. */
+/** 데스크톱 Git 패널. 워크트리가 바뀌면 결과 줄을 새로 시작한다. 커밋 메시지는 워크트리마다 따로 남는다. */
 export function GitPanel(props: GitPanelProps) {
   const key = props.worktree ? `${props.worktree.hostId}\u0000${props.worktree.worktreeId}` : 'none'
   return <GitPanelBody key={key} {...props} />
 }
 
 /** 시안 4.4절 ①–⑥. 본문 padding 10px 12px, 세로 간격 8. */
-function GitPanelBody({ client, worktree, notify, onOpenDiff, view }: GitPanelProps) {
+function GitPanelBody({ client, worktree, notify, onOpenDiff, view, touch }: GitPanelProps) {
   const { t } = useI18n()
   const own = useGit(client, view ? undefined : worktree, { full: true, onError: notify })
   const git = view ?? own
   const [menu, setMenu] = useState(false)
   const [result, setResult] = useState<{ text: string; warn: boolean } | undefined>()
   const [selected, setSelected] = useState<string | undefined>()
-  const [message, setMessage] = useState('')
-  const [description, setDescription] = useState('')
+  const [message, setMessage] = useKept(client, worktree, 'message', '')
+  const [description, setDescription] = useKept(client, worktree, 'description', '')
   const [busy, setBusy] = useState(false)
 
   if (!worktree) return <Hint text={t('git.noWorktree')} />
@@ -221,7 +224,13 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view }: GitPanelPr
 
       {/* ④ 커밋 그래프 */}
       {history && (
-        <CommitGraph commits={history.commits} unpushed={status.ahead} selected={selected} onSelect={setSelected} />
+        <CommitGraph
+          commits={history.commits}
+          unpushed={status.ahead}
+          selected={selected}
+          onSelect={setSelected}
+          {...(touch ? { rowHeight: 44 } : {})}
+        />
       )}
 
       {/* ⑤ 선택 커밋 카드 */}
@@ -320,7 +329,7 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view }: GitPanelPr
               <div
                 key={`${c.area}:${c.path}`}
                 className="mono"
-                style={{ height: 22, display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}
+                style={{ minHeight: 22, display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}
               >
                 <input
                   type="checkbox"

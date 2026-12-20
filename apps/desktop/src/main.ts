@@ -145,6 +145,11 @@ function showWindow(): void {
     minHeight: MIN_SIZE.height,
     show: false,
     title: 'krill',
+    // 제목 줄 없이 화면의 헤더(48px)가 창의 맨 위가 된다. 창 단추가 차지하는 자리는 CSS env(titlebar-area-*)로 온다.
+    titleBarStyle: 'hidden',
+    trafficLightPosition: { x: 16, y: 17 },
+    // Windows 단추: 바탕은 헤더가 비치고, 기호는 밝은 테마와 어두운 테마에서 모두 보이는 회색이다.
+    titleBarOverlay: { color: '#00000000', symbolColor: '#858a94', height: 48 },
     backgroundColor: '#0E0F12',
     webPreferences: {
       preload: join(here, 'preload.cjs'),
@@ -161,6 +166,10 @@ function showWindow(): void {
   // krill 화면 밖으로 이동하지 않는다. 바깥 링크는 기본 브라우저로 연다.
   w.webContents.on('will-navigate', (e, url) => {
     if (new URL(url).origin !== origin()) e.preventDefault()
+  })
+  // 채팅 그림은 격리된 틀(srcdoc)에 뜬다. 틀은 띄운 문서에 머물고 어디로도 가지 않는다.
+  w.webContents.on('will-frame-navigate', (e) => {
+    if (!e.isMainFrame && !/^about:(srcdoc|blank)(#|$)/.test(e.url)) e.preventDefault()
   })
   if (remote)
     // 맥북 krill에 닿지 않으면 연결 화면으로 돌아가 이유를 보인다.

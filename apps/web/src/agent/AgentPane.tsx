@@ -1,11 +1,12 @@
 import type { AgentModel } from '@krill/protocol'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useKrill, type AgentTab, type AgentView, type KrillStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
-import { AgentItems } from './AgentItems.js'
+import { AgentItems, type VisualSource } from './AgentItems.js'
 import { Composer } from './Composer.js'
 import { engineOf } from './EngineMark.js'
 import { ModelMenu } from './ModelMenu.js'
+import { useStick } from './use-stick.js'
 
 /** 에이전트 탭 본문(01-design-mockup 4.2절): 가운데 760 대화 목록 + 컴포저. */
 export function AgentPane({
@@ -30,8 +31,9 @@ export function AgentPane({
     tab.sessionId ? s.agents[tab.hostId]?.find((x) => x.sessionId === tab.sessionId) : undefined,
   )
   const scroller = useRef<HTMLDivElement>(null)
-  // 사용자가 위로 올려 읽는 중이면 새 항목이 와도 끌어내리지 않는다.
-  const stick = useRef(true)
+  const log = useRef<HTMLDivElement>(null)
+  // 사용자가 위로 올려 읽는 중이면 새 항목이 오거나 그림이 커져도 끌어내리지 않는다.
+  const stick = useStick(scroller, log)
 
   const { hostId, sessionId } = tab
   useEffect(() => {
@@ -46,10 +48,7 @@ export function AgentPane({
     return () => session.dispose()
   }, [store, hostId, sessionId])
 
-  useLayoutEffect(() => {
-    const el = scroller.current
-    if (el && stick.current) el.scrollTop = el.scrollHeight
-  }, [view, active])
+  useLayoutEffect(() => stick.settle(), [stick, view, active])
 
   // 모델 버튼에 id 대신 이름을 쓰려고, 세션이 생기면 옵션을 한 번 읽어 둔다.
   const tabId = tab.id
@@ -69,6 +68,20 @@ export function AgentPane({
     }
   }, [store, tabId, sessionId])
 
+  const onApprove = useCallback(
+    (itemId: string, revision: number, optionId: string) => store.approve(tabId, itemId, revision, optionId),
+    [store, tabId],
+  )
+  const visuals = useMemo<VisualSource | undefined>(
+    () =>
+      sessionId
+        ? {
+            read: (file, lang, signal) => store.client.visual(hostId, sessionId, file, lang, signal),
+            scroller,
+          }
+        : undefined,
+    [store, hostId, sessionId],
+  )
   const closeMenu = useCallback(() => setMenuOpen(false), [])
   const openMenu = () => {
     if (menuOpen) return setMenuOpen(false)
@@ -95,13 +108,11 @@ export function AgentPane({
     <div data-agent-pane style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <div
         ref={scroller}
-        onScroll={(e) => {
-          const el = e.currentTarget
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
-        }}
-        style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}
+        onScroll={stick.onScroll}
+        style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowAnchor: 'none' }}
       >
         <div
+          ref={log}
           role="log"
           style={{
             maxWidth: 760,
@@ -127,7 +138,9 @@ export function AgentPane({
             }
             agent={tab.agent}
             mobile={mobile}
-            onApprove={(itemId, revision, optionId) => store.approve(tab.id, itemId, revision, optionId)}
+            working={view.working}
+            visuals={visuals}
+            onApprove={onApprove}
           />
           {ended && ended !== 'end' && (
             <div style={{ fontSize: 12, color: 'var(--redtext)', textAlign: 'center' }}>
@@ -160,7 +173,7 @@ export function AgentPane({
         }
         onModelClick={openMenu}
         onSend={(text) => {
-          stick.current = true
+          stick.follow()
           store.sendAgent(tab.id, text)
         }}
         onStop={() => store.stopAgent(tab.id)}

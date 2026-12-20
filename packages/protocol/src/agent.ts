@@ -3,6 +3,19 @@ import * as z from 'zod'
 /** krill이 다루는 에이전트 id(orca structured agent id 가운데 화면에 내는 것). */
 export const AgentId = z.string().regex(/^[a-z0-9-]{1,40}$/)
 
+/** 에이전트의 답 한 조각. 그림 줄의 문법은 orca-client만 안다. */
+export type AgentPart =
+  /** pending: 그림 줄이 쓰이는 중일 수 있는 마지막 줄. 답이 끝나면 그냥 글이다. */
+  | { kind: 'text'; text: string; pending?: true }
+  /** over: 한 답에 보여 줄 수 있는 수를 넘었다. */
+  | { kind: 'visual'; file: string; title?: string; over?: true }
+
+/** 그림 하나를 읽은 결과. */
+export type AgentVisual =
+  /** isolated: 로컬 이미지가 들어 있어 외부 주소와 그림의 스크립트를 막는다. links: 이때 열 수 있는 링크. */
+  | { ok: true; html: string; isolated: boolean; links: string[] }
+  | { ok: false; reason: 'missing' | 'unreadable' | 'unsupported' }
+
 /** 대화 항목 하나. orca journal 항목을 orca-client가 이 모양으로 번역한다(화면은 orca 형식을 모른다). */
 export type AgentItem = {
   id: string
@@ -10,6 +23,8 @@ export type AgentItem = {
   kind: 'user' | 'assistant' | 'reasoning' | 'tool' | 'approval' | 'question' | 'diff' | 'status' | 'turn' | 'unknown'
   /** 말풍선·답·상태 줄의 글. */
   text?: string
+  /** 답에 그림 자리가 있을 때만 있다. text는 원래 글 그대로다. */
+  parts?: AgentPart[]
   tool?: { name: string; input: string; state: 'running' | 'completed' | 'failed'; output?: string }
   approval?: {
     title: string

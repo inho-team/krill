@@ -2,6 +2,7 @@ import type { FileEntry, GitChange } from '@krill/protocol'
 import { useEffect, useRef, useState } from 'react'
 import type { KrillClient } from '../api/client.js'
 import type { WorktreeRef } from '../api/store.js'
+import { useKept } from './kept.js'
 import { useI18n } from '../i18n/index.js'
 import { STATUS_COLOR } from './GitPanel.js'
 
@@ -9,6 +10,8 @@ import { STATUS_COLOR } from './GitPanel.js'
 const HIDDEN = new Set(['.git'])
 const sortEntries = (list: FileEntry[]) =>
   list.filter((e) => !HIDDEN.has(e.name)).sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name))
+
+const NONE: ReadonlySet<string> = new Set()
 
 /**
  * Files 탭(시안 4.0.5절): mono 12, padding 8px 10px. 폴더는 누르면 그때 읽는다.
@@ -32,7 +35,7 @@ export function FilesPanel(p: FilesProps) {
 function FilesTree(p: FilesProps & { worktree: WorktreeRef }) {
   const { t } = useI18n()
   const [dirs, setDirs] = useState<Record<string, FileEntry[]>>({})
-  const [open, setOpen] = useState<Set<string>>(new Set())
+  const [open, setOpen] = useKept<ReadonlySet<string>>(p.client, p.worktree, 'folders', NONE)
   const [loaded, setLoaded] = useState(false)
   const openRef = useRef(open)
   useEffect(() => {
