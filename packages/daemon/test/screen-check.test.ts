@@ -54,15 +54,27 @@ async function start({ on = true, pingMs, args = [] }: { on?: boolean; pingMs?: 
   cleanups.push(() => void child.kill('SIGKILL'))
   await until(() => /확인 화면: .*\n/.test(tool.out) || tool.exit !== undefined)
   const url = /확인 화면: (\S+)/.exec(tool.out)![1]!
-  return { launcher, clients, daemon, stopDaemon, child, tool, url, secret, page: () => openPage(url) }
+  return {
+    launcher,
+    clients,
+    daemon,
+    stopDaemon,
+    child,
+    tool,
+    url,
+    secret,
+    page: (first?: object) => openPage(url, undefined, first),
+  }
 }
 
-async function openPage(url: string, origin = new URL(url).origin) {
+/** first는 열리는 순간에 보낸다. 곧바로 닫히는 연결에서도 버려지지 않는다. */
+async function openPage(url: string, origin = new URL(url).origin, first?: object) {
   const ws = new WebSocket(`${url.replace('http', 'ws')}ws`, { origin })
   cleanups.push(() => ws.terminate())
   const seen: { type: string; state?: string; event?: string; status?: number; ms?: number }[] = []
   const frames: number[] = []
   ws.on('error', () => undefined)
+  if (first) ws.once('open', () => ws.send(JSON.stringify(first)))
   ws.on('message', (raw: Buffer, binary) => {
     if (binary) frames.push(raw[0]!)
     else seen.push(JSON.parse(String(raw)) as (typeof seen)[number])
@@ -222,10 +234,9 @@ test('해제하지 못하면 알리고 실패로 끝낸다', async () => {
   const p = await page()
   await p.live()
   await stopDaemon()
-  // 데몬이 닫히면 화면 연결도 닫히므로 새로 붙은 화면으로 끝낸다.
+  // 데몬이 닫히면 화면 연결도 닫히므로 새로 붙은 화면으로 끝낸다. 이 화면도 곧 닫히니 열리자마자 보낸다.
   await until(() => p.ws.readyState === p.ws.CLOSED)
-  const last = await page()
-  last.send({ check: 'end' })
+  await page({ check: 'end' })
   await until(() => tool.exit !== undefined)
   expect(tool.exit).toBe(1)
   expect(tool.out).toContain('등록을 해제하지 못했다')
