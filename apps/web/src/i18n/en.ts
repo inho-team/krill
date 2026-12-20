@@ -261,6 +261,23 @@ export const en = {
   'menu.noAgents': 'No agents on this device',
   'menu.noRunning': 'No running agents',
   'menu.simulator': 'New simulator',
+  'menu.screen': 'Screen · {name}',
+  'screen.starting': 'Opening the screen…',
+  'screen.disabled':
+    "This computer's screen is turned off. Turn it on in krill on your MacBook, in Settings > Devices.",
+  'screen.unavailable': "Can't view this computer's screen. Check the krill daemon connection in Settings > Devices.",
+  'screen.no_screen_permission':
+    'Screen recording must be allowed on that computer. Turn on krill Screen in System Settings > Privacy & Security > Screen & System Audio Recording.',
+  'screen.helper_failed': 'The screen app on that computer keeps stopping.',
+  'screen.decode_failed': "Couldn't draw this computer's screen.",
+  'screen.unsupported': "This browser can't show computer screens.",
+  'screen.viewOnly':
+    'View only. To control it, turn on krill Screen on that computer in System Settings > Privacy & Security > Accessibility.',
+  'screen.inputOn': 'Typing goes to this computer',
+  'screen.key.hangul': 'Input source',
+  'screen.key.switchApp': 'Switch app',
+  'screen.key.spotlight': 'Spotlight',
+  'screen.key.missionControl': 'Mission Control',
   'device.pick.title': 'Choose a device',
   'device.pick.host': 'Computer',
   'device.pick.loading': 'Reading devices…',

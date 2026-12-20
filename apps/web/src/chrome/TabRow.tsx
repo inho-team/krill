@@ -8,6 +8,7 @@ import {
   DotsIcon,
   FileIcon,
   GlobeIcon,
+  MonitorIcon,
   PhoneIcon,
   PlusIcon,
   SplitIcon,
@@ -42,6 +43,8 @@ export const TabIcon = ({ tab, size }: { tab: Tab; size: number }) =>
     <GlobeIcon size={size} />
   ) : tab.kind === 'device' ? (
     <PhoneIcon size={size} />
+  ) : tab.kind === 'screen' ? (
+    <MonitorIcon size={size} />
   ) : (
     <TerminalIcon size={size} />
   )
@@ -139,7 +142,7 @@ export function TabRow(props: Props) {
               <button
                 role="tab"
                 aria-selected={on}
-                title={host ? `${name} — ${host}` : name}
+                title={host && host !== name ? `${name} — ${host}` : name}
                 onClick={() => onActivate(tab.id)}
                 style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, height: '100%', fontSize: 12.5 }}
               >

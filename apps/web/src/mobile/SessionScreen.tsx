@@ -29,7 +29,8 @@ export function SessionScreen({ store, onBack, onNewTab, renderTab }: Props) {
   }, [active?.id])
 
   const subtitle = (() => {
-    if (!active || active.kind === 'browser' || active.kind === 'space') return ''
+    // 화면 탭은 제목이 이미 기기 이름이다.
+    if (!active || active.kind === 'browser' || active.kind === 'space' || active.kind === 'screen') return ''
     const hostId = active.kind === 'terminal' ? active.panes[0]?.hostId : active.hostId
     const host = hosts.find((h) => h.id === hostId)?.name ?? ''
     const wtId =

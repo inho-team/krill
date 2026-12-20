@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AgentStatus, TicketStatus, WhoAmI } from '@krill/protocol'
-import { useKrill, worktreeOptions, type KrillStore, type Tab } from './api/store.js'
+import { screenHosts, useKrill, worktreeOptions, type KrillStore, type Tab } from './api/store.js'
 import { browserErrorText } from './browser/AddressBar.js'
 import { AgentsPanel } from './chrome/AgentsPanel.js'
 import { MemberDialog } from './team/MemberDialog.js'
@@ -324,6 +324,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                     setPickingDevice(true)
                   }}
                   onBrowser={window.krill?.browser ? newBrowser : undefined}
+                  screens={screenHosts(hosts)}
+                  onScreen={(hostId) => {
+                    setMenuOpen(false)
+                    store.openScreen(hostId)
+                  }}
                   available={selected ? (agentsAvailable[selected.hostId] ?? []) : []}
                   onStartAgent={startAgent}
                   running={running}
@@ -644,7 +649,7 @@ function tabMenuItems(store: KrillStore, tab: Tab, t: ReturnType<typeof useI18n>
       { label: t('tabs.openInTerminal'), disabled: !tab.sessionId, run: () => store.openAgentTerminal(tab.id) },
       { label: t('tabs.closeSession'), danger: true, run: () => store.closeAgentSession(tab.id) },
     ]
-  if (tab.kind === 'file' || tab.kind === 'device' || tab.kind === 'browser' || tab.kind === 'space') return []
+  if (tab.kind !== 'terminal') return []
   const pane = tab.panes.at(-1)
   return pane ? [{ label: t('tabs.closeTerminal'), danger: true, run: () => store.closeTerminal(pane) }] : []
 }

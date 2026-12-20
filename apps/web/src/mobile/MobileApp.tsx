@@ -1,7 +1,7 @@
 import type { WhoAmI } from '@krill/protocol'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { worktreeTitle } from '../App.js'
-import { useKrill, type KrillStore, type Tab, type WorktreeRef } from '../api/store.js'
+import { screenHosts, useKrill, type KrillStore, type Tab, type WorktreeRef } from '../api/store.js'
 import { Notices } from '../chrome/Notices.js'
 import { useI18n, type Lang } from '../i18n/index.js'
 import { DeviceSheet } from './DeviceSheet.js'
@@ -151,6 +151,11 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
             }}
             onAttach={(s) => {
               store.attachAgent(s.hostId, s.sessionId)
+              done()
+            }}
+            screens={screenHosts(hosts)}
+            onScreen={(hostId) => {
+              store.openScreen(hostId)
               done()
             }}
             onSimulator={() => {

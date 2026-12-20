@@ -11,6 +11,7 @@ import type {
 } from '@krill/protocol'
 import { ApiFailure, type KrillClient } from './client.js'
 import { createMockDevices } from './mock-device.js'
+import { createMockScreen } from './mock-screen.js'
 import { createMockGit } from './mock-git.js'
 import {
   DEFAULT_PERSONALITY,
@@ -69,7 +70,19 @@ function mockUsage(hostId: string): HostUsage {
 // 화면 확인용 가짜 서버(?mock=1). 시안 비교 캡처에 쓰는 예시 데이터.
 const hosts: HostSummary[] = [
   { id: 'mac', name: 'MacBook', isLocal: true, state: 'connected', appVersion: '1.4.310', verified: true },
-  { id: 'mini', name: 'Mac mini', isLocal: false, state: 'connected', appVersion: '1.4.295', verified: true },
+  {
+    id: 'mini',
+    name: 'Mac mini',
+    isLocal: false,
+    state: 'connected',
+    appVersion: '1.4.295',
+    verified: true,
+    daemon: {
+      state: 'connected',
+      terminals: false,
+      screen: { enabled: true, permission: { screen: true, input: true } },
+    },
+  },
   {
     id: 'win',
     name: 'Windows PC',
@@ -397,7 +410,7 @@ export function createMockClient(device = false): KrillClient {
   return {
     ...createMockGit(),
     devices: createMockDevices(),
-    screen: { connect: () => ({ send: () => undefined, close: () => undefined }) },
+    screen: createMockScreen(),
     settings: {
       get: async () => settings,
       patch: async (p) => (settings = mergeSettings(settings, p)),
