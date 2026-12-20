@@ -15,6 +15,9 @@ public enum Keys {
     }
   }
 
+  /// 누르고 있는 동안만 듣는 수정 키. CapsLock은 켜고 끄는 키라 넣지 않는다.
+  public static let modifiers: [CGKeyCode] = [56, 60, 59, 62, 58, 61, 55, 54]
+
   static func modifier(_ key: CGKeyCode) -> CGEventFlags {
     switch key {
     case 56, 60: .maskShift

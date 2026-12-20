@@ -90,13 +90,15 @@ final class ScreenApp: NSObject, NSApplicationDelegate, @unchecked Sendable {
     case .hold(let on):
       held = on
       capture?.hold(on)
-    case .input(let value): injector.post(input.apply(value))
+    case .input(let value): injector.post(input.apply(value, pressed: Pressed.buttons()))
     case .request: DispatchQueue.main.async { requestPermissions() }
     }
   }
 
   private func start() {
     guard capture == nil, wake == nil else { return }
+    // 앞의 앱이 누른 채 죽고 보던 사람이 나갔으면 뗄 사람이 없다.
+    injector.post(input.releaseLeftover(keys: Pressed.modifiers(), buttons: Pressed.buttons()))
     // 보는 동안 모니터가 저절로 꺼지지 않게 한다. 앱이 끝나면 풀린다.
     // 창이 없는 앱이라 그냥 두면 macOS가 타이머와 처리를 늦출 수 있다.
     activity = ProcessInfo.processInfo.beginActivity(

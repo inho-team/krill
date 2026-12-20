@@ -32,7 +32,47 @@ final class InputTests: XCTestCase {
     XCTAssertEqual(
       state.apply(.key(code: "Numpad1", down: true, mods: 0)), [.key(83, down: true, flags: .maskNumericPad)])
     XCTAssertEqual(state.apply(.key(code: "BrowserBack", down: true, mods: 0)), [])
-    XCTAssertEqual(state.apply(.key(code: "KeyZ", down: false, mods: 0)), [], "누른 적 없는 키는 떼지 않는다")
+    // 앞의 앱이 누른 채 죽었을 수 있다.
+    XCTAssertEqual(
+      state.apply(.key(code: "ShiftLeft", down: false, mods: 8)), [.key(56, down: false, flags: .maskCommand)],
+      "누른 적을 모르는 키도 뗀다")
+    XCTAssertEqual(state.apply(.key(code: "BrowserBack", down: false, mods: 0)), [])
+  }
+
+  func testFirstPointerReleasesLeftoverButtons() {
+    var state = InputState()
+    XCTAssertEqual(
+      state.apply(.pointer(x: 0.5, y: 0.5, buttons: 0, clicks: 1), pressed: 3),
+      [
+        .mouse(.up, .left, x: 0.5, y: 0.5, clicks: 1, flags: []),
+        .mouse(.up, .right, x: 0.5, y: 0.5, clicks: 1, flags: []),
+      ])
+    let move: [Action] = [.mouse(.move, .left, x: 0, y: 0, clicks: 1, flags: [])]
+    XCTAssertEqual(
+      state.apply(.pointer(x: 0, y: 0, buttons: 0, clicks: 1), pressed: 1), move, "그 뒤에 눌린 것은 앞에 앉은 사람의 것이다")
+
+    var clean = InputState()
+    XCTAssertEqual(clean.apply(.pointer(x: 0, y: 0, buttons: 0, clicks: 1), pressed: 0), move)
+
+    var dragging = InputState()
+    XCTAssertEqual(
+      dragging.apply(.pointer(x: 0, y: 0, buttons: 1, clicks: 1), pressed: 1),
+      [.mouse(.down, .left, x: 0, y: 0, clicks: 1, flags: [])])
+  }
+
+  func testReleaseLeftover() {
+    var state = InputState()
+    XCTAssertEqual(state.releaseLeftover(keys: [], buttons: 0), [])
+    XCTAssertEqual(
+      state.releaseLeftover(keys: [56, 55], buttons: 2),
+      [.key(56, down: false, flags: []), .key(55, down: false, flags: []), .buttonUp(.right)])
+    // 이 앱이 누른 것은 사용자가 누르고 있는 것이다.
+    _ = state.apply(.key(code: "ShiftLeft", down: true, mods: 1))
+    _ = state.apply(.pointer(x: 0, y: 0, buttons: 1, clicks: 1))
+    XCTAssertEqual(state.releaseLeftover(keys: [56], buttons: 3), [.buttonUp(.right)])
+    XCTAssertEqual(state.releaseAll().count, 2)
+    XCTAssertFalse(Keys.modifiers.contains(57), "CapsLock은 눌린 것이 아니라 켜진 것이다")
+    XCTAssertEqual(Keys.modifiers.count, 8)
   }
 
   func testReleaseAll() {

@@ -15,6 +15,8 @@ public enum MouseButton: Int, CaseIterable { case left = 1, right = 2 }
 /// CGEvent로 바꾸기 직전의 값.
 public enum Action: Equatable {
   case mouse(MouseKind, MouseButton, x: Double, y: Double, clicks: Int, flags: CGEventFlags)
+  /// 커서를 옮기지 않고 그 자리에서 뗀다.
+  case buttonUp(MouseButton)
   case wheel(dx: Int32, dy: Int32, flags: CGEventFlags)
   case key(CGKeyCode, down: Bool, flags: CGEventFlags)
   /// 이벤트 하나에 들어갈 만큼 나눈 글자.
@@ -30,12 +32,16 @@ public struct InputState {
   private var held: [CGKeyCode] = []
   private var buttons = 0
   private var pointer = (x: 0.0, y: 0.0, clicks: 1)
+  private var sawPointer = false
 
   public init() {}
 
-  public mutating func apply(_ input: Input) -> [Action] {
+  /// pressed는 macOS가 눌렸다고 하는 버튼이다. 앞의 앱이 누른 채 죽었을 수 있어, 처음 받은 포인터에서만 본다.
+  public mutating func apply(_ input: Input, pressed: @autoclosure () -> Int = 0) -> [Action] {
     switch input {
     case .pointer(let x, let y, let buttons, let clicks):
+      if !sawPointer && buttons == 0 { self.buttons = pressed() }
+      sawPointer = true
       pointer = (x, y, clicks)
       let changed = press(buttons)
       if !changed.isEmpty { return changed }
@@ -51,8 +57,8 @@ public struct InputState {
       if down {
         if !held.contains(key) { held.append(key) }
       } else {
-        guard let index = held.firstIndex(of: key) else { return [] }
-        held.remove(at: index)
+        // 누른 적을 모르는 키도 뗀다. 앞의 앱이 누른 채 죽었을 수 있다.
+        held.removeAll { $0 == key }
       }
       return [.key(key, down: down, flags: modifiers(mods).union(Keys.ownFlags(key)))]
     case .text(let text):
@@ -67,6 +73,12 @@ public struct InputState {
     let keys = held.reversed().map { Action.key($0, down: false, flags: Keys.ownFlags($0)) }
     held = []
     return keys + press(0)
+  }
+
+  /// macOS가 눌렸다고 하는 것 가운데 이 앱이 누르지 않은 것을 뗀다.
+  public mutating func releaseLeftover(keys: [CGKeyCode], buttons: Int) -> [Action] {
+    keys.filter { !held.contains($0) }.map { .key($0, down: false, flags: Keys.ownFlags($0)) }
+      + MouseButton.allCases.filter { buttons & ~self.buttons & $0.rawValue != 0 }.map { .buttonUp($0) }
   }
 
   /// 버튼 상태를 바꾸고 달라진 버튼의 동작만 돌려준다.

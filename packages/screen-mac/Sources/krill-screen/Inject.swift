@@ -17,6 +17,12 @@ struct Injector {
           mouseCursorPosition: point(x: x, y: y, in: bounds), mouseButton: button == .left ? .left : .right)
         if kind != .move { event?.setIntegerValueField(.mouseEventClickState, value: Int64(clicks)) }
         send(event, flags)
+      case .buttonUp(let button):
+        guard let location = CGEvent(source: nil)?.location else { continue }
+        send(
+          CGEvent(
+            mouseEventSource: source, mouseType: eventType(.up, button), mouseCursorPosition: location,
+            mouseButton: button == .left ? .left : .right), [])
       case .wheel(let dx, let dy, let flags):
         // 브라우저는 아래·오른쪽이 양수이고 CGEvent는 위·왼쪽이 양수다.
         send(
@@ -39,6 +45,21 @@ struct Injector {
   private func send(_ event: CGEvent?, _ flags: CGEventFlags) {
     event?.flags = flags
     event?.post(tap: .cghidEventTap)
+  }
+}
+
+/// macOS가 지금 눌렸다고 하는 것. 넣은 입력과 실제 입력이 따로 기록될 수 있어 둘 다 본다.
+enum Pressed {
+  private static let states: [CGEventSourceStateID] = [.hidSystemState, .combinedSessionState]
+
+  static func modifiers() -> [CGKeyCode] {
+    Keys.modifiers.filter { key in states.contains { CGEventSource.keyState($0, key: key) } }
+  }
+
+  static func buttons() -> Int {
+    MouseButton.allCases.filter { button in
+      states.contains { CGEventSource.buttonState($0, button: button == .left ? .left : .right) }
+    }.reduce(0) { $0 | $1.rawValue }
   }
 }
 
