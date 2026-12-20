@@ -1,6 +1,6 @@
 # krill browser
 
-These commands drive the browser inside the krill app on the user's Mac. You work in your own space: an isolated browser with its own cookies, separate from the user's tabs and from other agents. The user can watch your pages in krill and take the space over at any time.
+These commands drive the browser inside the krill app on the user's Mac. You work in your own space: an isolated browser with its own cookies, separate from the user's tabs and from other agents. The user can watch your pages in krill and take the space over at any time. For the window of another app, use `krill skills get krill-computer`.
 
 ## Use it
 

@@ -2,6 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type {
+  CliComputerView,
   CliBrowserSpace,
   CliHost,
   CliHostReport,
@@ -112,9 +113,49 @@ export const doneTask: CliTask = {
 }
 export const started: CliTaskStarted = { task: work, tell: 'chat', left: 0, setupSkipped: false, baseChanged: false }
 
+const computerAt = { hostId: 'h1', host: 'mac', app: { id: 'com.apple.Numbers', name: 'Numbers' } }
+export const view: CliComputerView = {
+  ...computerAt,
+  window: { id: 7, title: '12월 표', width: 800, height: 600 },
+  tree: '0 window 12월 표\n\t1 button 저장',
+  total: 2,
+  shown: 2,
+  cut: false,
+  partial: false,
+  shot: null,
+}
+export const acted = { state: 'sent', verified: true, front: false, view } as const
+const windows = [{ id: 7, title: '12월 표', width: 800, height: 600, main: true, minimized: false }]
+function computerReply(name: string): unknown {
+  switch (name) {
+    case 'apps':
+      return {
+        hostId: 'h1',
+        host: 'mac',
+        apps: [
+          { ...computerAt.app, pid: 10, blocked: false },
+          { id: 'com.apple.Terminal', name: 'Terminal', pid: 12, blocked: true },
+        ],
+      }
+    case 'use':
+      return { ...computerAt, running: true, state: 'allowed' }
+    case 'open':
+      return { ...computerAt, opened: true, front: false }
+    case 'windows':
+      return { ...computerAt, windows }
+    case 'wait':
+      return { found: true, view }
+    case 'act':
+      return acted
+    default:
+      return view
+  }
+}
+
 /** 서버가 경로마다 주는 응답. */
 export function replyFor(url: string, hasBody = false): unknown {
   const { pathname } = new URL(url, 'http://x')
+  if (pathname.includes('/computer/')) return computerReply(pathname.split('/').at(-1)!)
   if (pathname.endsWith('/tasks')) return hasBody ? { started } : { tasks: [work] }
   if (/\/tasks\/[^/]+\/wait$/.test(pathname)) return { task: doneTask, timedOut: false }
   if (pathname.includes('/tasks/')) return { task: work }
