@@ -137,7 +137,7 @@ export function TicketDialog({
         </>
       }
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
         {gone && <p style={{ margin: 0, fontSize: 13, color: 'var(--redtext)' }}>{t('ticket.gone')}</p>}
         {field(
           t('ticket.title'),
