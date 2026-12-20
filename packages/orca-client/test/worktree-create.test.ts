@@ -49,7 +49,7 @@ test('다시 부를 때는 만든 기록만 확인하게 한다', async () => {
 test.each([
   [{ setupTrustMismatch: { contentHash: 'h' } }, true],
   [{ warning: 'orca.yaml setup hook skipped for /p; pass --setup run to run it.' }, true],
-  [{ warning: 'Could not fetch origin.' }, false],
+  [{ warning: 'Could not refresh fix-setup from origin.' }, false],
 ])('준비 스크립트를 건너뛰었는가 %j → %s', async (over, setupSkipped) => {
   reply = made(over)
   expect(await create()).toMatchObject({ setupSkipped })

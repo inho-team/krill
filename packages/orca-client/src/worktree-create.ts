@@ -48,7 +48,7 @@ export async function createWorktree(
     branch: r.worktree.branch.replace(/^refs\/heads\//, ''),
     path: r.worktree.path,
     // 승인한 내용과 다르면 setupTrustMismatch로, 설정 때문에 건너뛰면 경고 글로만 온다.
-    setupSkipped: Boolean(r.setupTrustMismatch) || /setup/i.test(r.warning ?? ''),
+    setupSkipped: Boolean(r.setupTrustMismatch) || /setup (hook )?skipped|setup did not run/i.test(r.warning ?? ''),
     baseChanged: Boolean(r.baseFallback),
   }
 }
