@@ -4,6 +4,7 @@ import { createServer, type Server, type Socket } from 'node:net'
 import { join, resolve } from 'node:path'
 import { DEVICE_FRAME_HEADER, decodeDeviceFrame, type ScreenInput, type ScreenStatus } from '@krill/protocol'
 import * as z from 'zod'
+import { Lag } from './lag.js'
 import { encodeWire, WireReader, type WireKind } from './wire.js'
 
 /** 가장 빠른 화면도 이만큼 넘게 밀리면 앱이 압축 전에 버린다. */
@@ -12,10 +13,6 @@ const HOLD_OVER = 15
 const PAUSE_OVER = 45
 /** 이 이하로 내려오면 다시 잇는다. */
 const RESUME_AT = 5
-/**
- * 오래 밀려 쉴 때는 이 이하까지 기다린다. 한 장씩 켜고 끄면 앱이 남는 전송량을 한 장에 몰아 써서 프레임이 커지고 더 밀린다.
- */
-const DRAINED = 1
 const MAX_DEATHS = 3
 const CLOSED = 1001
 /** macOS의 sockaddr_un 한도(104바이트, 끝의 NUL 포함). */
@@ -62,10 +59,15 @@ export type ScreenHubOptions = {
   keyframeMs?: number
   /** 이 안에 세 번 죽으면 멈춘다. */
   deathWindowMs?: number
-  /** 확인이 가장 빨랐던 때보다 이만큼 넘게 늦으면 밀린 것으로 본다. 느린 망에서는 장수보다 먼저 걸린다. */
+  /** 확인이 왕복 시간보다 이만큼 넘게 늦으면 밀린 것으로 본다. 느린 망에서는 장수보다 먼저 걸린다. */
   holdMs?: number
-  /** 쉬는 동안 거의 따라잡은 화면을 이보다 오래 기다리지 않는다. 디코더가 몇 장을 붙들고 있으면 확인이 더 오지 않는다. */
+  /**
+   * 쉬는 동안 거의 따라잡은 화면에서 확인이 이만큼(느린 망에서는 한 장을 보내는 시간의 두 배) 끊기면 더 기다리지 않는다.
+   * 디코더가 몇 장을 붙들고 있으면 다음 프레임이 갈 때까지 확인이 오지 않는다.
+   */
   drainMs?: number
+  /** 왕복 시간을 기억하는 시간. 보는 중에 왕복이 늘어나면 이 시간의 두 배 안에 따라간다. */
+  tripWindowMs?: number
 }
 
 const DEFAULTS = {
@@ -76,7 +78,8 @@ const DEFAULTS = {
   keyframeMs: 500,
   deathWindowMs: 60_000,
   holdMs: 100,
-  drainMs: 1000,
+  drainMs: 150,
+  tripWindowMs: 2500,
 }
 
 /** 앱을 한 번 띄운 것. 끝나면 버리고 새로 만든다. */
@@ -103,10 +106,8 @@ type Watching = {
   /** 연결 내내 쌓이는 kind 3·4의 수. 앱이 다시 떠도 이어서 센다. */
   sent: number
   acked: number
-  /** 확인받지 못한 프레임을 보낸 시각. 오래된 것부터. */
-  sentAt: number[]
-  /** 보내고 확인받기까지 가장 빨랐던 시간. 왕복이 긴 망을 밀린 것으로 보지 않게 뺀다. */
-  fastestMs: number | undefined
+  /** 확인받지 못한 프레임과 그 늦은 정도. */
+  lag: Lag
   paused: boolean
   waitingKey: boolean
 }
@@ -163,7 +164,14 @@ export class ScreenHub {
       return { input: () => undefined, remove: () => undefined }
     }
     const alone = this.watching.size === 0
-    const w: Watching = { viewer, sent: 0, acked: 0, sentAt: [], fastestMs: undefined, paused: false, waitingKey: true }
+    const w: Watching = {
+      viewer,
+      sent: 0,
+      acked: 0,
+      lag: new Lag(this.o.tripWindowMs),
+      paused: false,
+      waitingKey: true,
+    }
     this.watching.add(w)
     // macOS의 권한 확인은 떠 있는 앱 안에서 옛 값일 수 있다. 보던 사람을 끊지 않는 선에서 새로 띄워 확인한다.
     const hello = this.run?.hello
@@ -377,9 +385,10 @@ export class ScreenHub {
 
   private greet(run: Run, hello: Hello): void {
     clearTimeout(run.connectTimer)
+    const first = !run.hello
     run.hello = hello
     const permission = { screen: hello.screen, input: hello.input }
-    this.o.log(`화면 앱이 붙었다: 화면 기록 ${hello.screen}, 입력 ${hello.input}`)
+    if (first) this.o.log(`화면 앱이 붙었다: 화면 기록 ${hello.screen}, 입력 ${hello.input}`)
     try {
       this.o.onPermission?.(permission)
     } catch (e) {
@@ -435,9 +444,12 @@ export class ScreenHub {
       return
     }
     const acked = Math.min(w.sent, Math.max(w.acked, i.frames))
-    const newest = w.sentAt.splice(0, acked - w.acked).at(-1)
-    if (newest !== undefined) w.fastestMs = Math.min(w.fastestMs ?? Infinity, performance.now() - newest)
+    const count = acked - w.acked
     w.acked = acked
+    if (count > 0) {
+      w.lag.acked(count, performance.now())
+      if (run?.drainTimer && pending(w) <= RESUME_AT) this.stopDraining(run) // 아직 비우는 중이다. 아래에서 다시 잰다
+    }
     const resumed = w.paused && pending(w) <= RESUME_AT
     if (resumed) {
       w.paused = false
@@ -474,7 +486,7 @@ export class ScreenHub {
       this.sendConfig(run, w)
       w.waitingKey = false
       w.sent++
-      w.sentAt.push(performance.now())
+      w.lag.sent(body.length, performance.now())
       w.viewer.send(body)
     }
     this.updateHold(run)
@@ -491,28 +503,37 @@ export class ScreenHub {
     // 가장 빠른 화면까지 밀렸을 때만 쉰다.
     const held = [...this.watching].every((w) => this.behind(w, run.held))
     if (held !== run.held) return this.setHold(run, held)
-    if (!held || run.drainTimer || !this.nearlyDrained()) return
+    const near = this.nearlyDrained()
+    if (!held || run.drainTimer || near.length === 0) return
+    const quiet = Math.max(this.o.drainMs, ...near.map((w) => w.lag.patienceMs))
     run.drainTimer = setTimeout(() => {
       run.drainTimer = undefined
-      if (this.nearlyDrained()) this.setHold(run, false)
-    }, this.o.drainMs)
+      const stuck = this.nearlyDrained()
+      if (stuck.length === 0) return
+      for (const w of stuck) w.lag.stuck(performance.now())
+      this.setHold(run, false)
+    }, quiet)
+  }
+
+  private stopDraining(run: Run): void {
+    clearTimeout(run.drainTimer)
+    run.drainTimer = undefined
   }
 
   private setHold(run: Run, on: boolean): void {
-    clearTimeout(run.drainTimer)
-    run.drainTimer = undefined
+    this.stopDraining(run)
     run.held = on
     this.tell(run, { type: 'hold', on })
   }
 
-  private nearlyDrained(): boolean {
-    return [...this.watching].some((w) => pending(w) <= RESUME_AT)
+  private nearlyDrained(): Watching[] {
+    return [...this.watching].filter((w) => pending(w) <= RESUME_AT)
   }
 
   private behind(w: Watching, held: boolean): boolean {
     const n = pending(w)
-    const late = n > 0 && performance.now() - w.sentAt[0]! > (w.fastestMs ?? 0) + this.o.holdMs
-    return held ? n > RESUME_AT || (late && n > DRAINED) : n > HOLD_OVER || (late && n > RESUME_AT)
+    const late = w.lag.late(this.o.holdMs, performance.now())
+    return held ? n > RESUME_AT || (late && !w.lag.drained) : n > HOLD_OVER || (late && n > RESUME_AT)
   }
 
   /** 가까운 요청은 하나로 합친다. 미룬 요청은 그때도 기다리는 화면이 있을 때만 보낸다. */

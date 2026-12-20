@@ -25,9 +25,9 @@ afterAll(async () => {
   for (const clean of cleanups) await clean()
 })
 
-type Extra = Partial<ScreenHubOptions> & { run?: (launcher: FakeLauncher) => Promise<void> }
+type Extra = Partial<ScreenHubOptions> & { run?: (launcher: FakeLauncher) => Promise<void>; defaultHold?: boolean }
 
-async function setup({ run, ...opts }: Extra = {}) {
+async function setup({ run, defaultHold, ...opts }: Extra = {}) {
   const dir = testDir()
   const launcher: FakeLauncher = new FakeLauncher(dir, run && (() => run(launcher)))
   const logs: string[] = []
@@ -38,7 +38,7 @@ async function setup({ run, ...opts }: Extra = {}) {
     idleMs: NEVER,
     restartMs: 10,
     keyframeMs: 0,
-    holdMs: NEVER,
+    ...(defaultHold ? {} : { holdMs: NEVER }),
     ...opts,
   })
   cleanups.push(async () => {
@@ -278,6 +278,55 @@ test('왕복이 긴 망은 밀린 것으로 보지 않는다', async () => {
   a.input(CLICK)
   await until(() => launcher.last.count('pointer') === 1)
   expect(launcher.last.count('hold')).toBe(0)
+})
+
+/** 앱(60fps)과 느린 망, 몇 장을 붙드는 디코더를 흉내 낸다. 프레임을 보낸 시각과 그린 시각을 준다. */
+async function stream(o: { ms: number; frameMs: number; rttMs: (at: number) => number; keeps?: number } & Extra) {
+  const { ms, frameMs, rttMs, keeps = 0, ...opts } = o
+  const { launcher, hub } = await setup({ defaultHold: true, ...opts })
+  const start = performance.now()
+  const now = () => performance.now() - start
+  const sent: number[] = []
+  const drawn: number[] = []
+  let free = 0
+  let arrived = 0
+  const viewer = hub.add({
+    send: (data) => {
+      if (!(data instanceof Uint8Array) || data[0] === 2) return
+      sent.push(now())
+      free = Math.max(free, now()) + frameMs
+      const way = rttMs(now()) / 2
+      setTimeout(
+        () => {
+          const shown = ++arrived - keeps
+          if (shown <= 0) return
+          drawn.push(now())
+          setTimeout(() => viewer.input({ type: 'ack', frames: shown }), way)
+        },
+        free - now() + way,
+      )
+    },
+    close: () => undefined,
+  })
+  await until(() => launcher.last.count('start') === 1)
+  const app = launcher.last
+  app.frames(2, 3)
+  for (let next = now(); now() < ms; await sleep(Math.max(0, (next += 1000 / 60) - now())))
+    if (app.got.findLast((m) => m.type === 'hold')?.on !== true) app.frames(4)
+  return { sent, drawn }
+}
+
+test('디코더가 몇 장을 붙들고 있어도 느린 망에서 멈춤이 이어지지 않는다', async () => {
+  const runs = [0, 2, 3].map((keeps) => stream({ ms: 5000, frameMs: 40, rttMs: () => 20, keeps }))
+  const [plain, ...keeping] = (await Promise.all(runs)).map(({ drawn }) => drawn.length)
+  for (const count of keeping) expect(count).toBeGreaterThan(plain! * 0.75)
+})
+
+test('보는 중에 왕복이 늘어나도 장수를 되찾는다', async () => {
+  const rttMs = (at: number) => (at < 1000 ? 20 : 200)
+  const { sent } = await stream({ ms: 4000, frameMs: 1, rttMs, tripWindowMs: 300 })
+  const during = (from: number) => sent.filter((at) => at >= from && at < from + 900).length
+  expect(during(3000)).toBeGreaterThan(during(50) * 0.8)
 })
 
 test('빠른 화면이 따라오면 느린 화면이 오래 밀려도 쉬지 않는다', async () => {
