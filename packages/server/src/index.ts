@@ -9,6 +9,7 @@ import { BrowserService, type BrowserHost } from './browser.js'
 import { BrowserAgents } from './browser-agent.js'
 import { BrowserScreens } from './browser-screen.js'
 import { BrowserPicker } from './browser-pick.js'
+import { BrowserSessions } from './browser-sessions.js'
 import { mountBrowserRoutes } from './browser-routes.js'
 import { AgentRelay } from './agent-relay.js'
 import { AgentStatusWatcher } from './agent-status.js'
@@ -254,16 +255,31 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     krillPorts: () => [port, opts.externalPort ?? 47801, opts.cloudflarePort ?? 47802].filter((p) => p > 0),
   })
   browser.on('pages', (snap: BrowserSnapshot) => alerter.onSpaces(snap.spaces))
+  const assigneeOf = (ticket: string | undefined) => {
+    const n = ticket === undefined ? undefined : parseTicketKey(ticket)
+    const id = n && tickets.snapshot().tickets.find((t) => t.number === n)?.assigneeId
+    return id ? teams.snapshot().members.find((m) => m.id === id) : undefined
+  }
+  const browserSessions = new BrowserSessions({
+    local: () => hosts.summaries().find((h) => h.isLocal)?.id,
+    root: async (hostId, me) => deps.agentRoot(hosts.connection(hostId), me),
+    isChat: (hostId, sessionId) => !!watcher.find(hostId, sessionId),
+    assignee: (ticket) => assigneeOf(ticket)?.session,
+    send: async (hostId, id, text, requestId) => deps.sendToAgent(hosts.connection(hostId), { id, text, requestId }),
+    changed: () => browser.refresh(),
+    log,
+  })
   const browserAgents = new BrowserAgents({
     browser,
     store,
+    session: (me) => browserSessions.of(me),
+    resumed: (s) => void browserSessions.tell(s),
     // 세션이 묶인 팀원, 없으면 티켓의 담당 팀원.
     who: ({ me, ticket }) => {
-      const { members } = teams.snapshot()
-      const n = ticket === undefined ? undefined : parseTicketKey(ticket)
-      const assignee = tickets.snapshot().tickets.find((t) => t.number === n)?.assigneeId
-      const bound = me ? members.find((m) => m.session?.sessionId === me) : undefined
-      return (bound ?? members.find((m) => m.id === assignee))?.name
+      const at = browserSessions.of(me)
+      const bound =
+        at && teams.snapshot().members.find(({ session: b }) => b?.hostId === at.hostId && b.sessionId === at.sessionId)
+      return (bound ?? assigneeOf(ticket))?.name
     },
   })
   const app = createApi(hosts, {

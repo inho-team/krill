@@ -1,7 +1,7 @@
 import { ActionError, type ActionResult, type Cdp } from '@krill/browser'
 import type { BrowserPageAction } from '@krill/protocol'
-import { expect, test } from 'vitest'
-import { BrowserAgents, type Driver } from '../src/browser-agent.js'
+import { afterEach, expect, test, vi } from 'vitest'
+import { BrowserAgents, type Driver, type Resumed } from '../src/browser-agent.js'
 import { BrowserService } from '../src/browser.js'
 import { fakeBrowser } from './fake-browser.js'
 
@@ -19,6 +19,7 @@ async function rig() {
     setSetting: (k: string, v: unknown) => void settings.set(k, structuredClone(v)),
   }
   let now = 1_000_000
+  const told: Resumed[] = []
   const next: ((a: BrowserPageAction, signal: AbortSignal) => Promise<ActionResult>)[] = []
   const driver: Driver = {
     run: async (a, signal) => (await next.shift()?.(a, signal)) ?? { receipt: {} },
@@ -29,7 +30,13 @@ async function rig() {
   }
   fake.host.cdp = async () => cdp
   const browser = new BrowserService({ store, host: fake.host, krillPorts: () => [47800] })
-  const agents = new BrowserAgents({ browser, store, attach: async () => driver, now: () => now })
+  const agents = new BrowserAgents({
+    browser,
+    store,
+    attach: async () => driver,
+    now: () => now,
+    resumed: (r) => void told.push(r),
+  })
   const { id } = agents.create({ name: '조사', me: 's1' })
   const run = agents.start(id)
   await agents.act(run.id, { open: 'https://app.example.com/login' })
@@ -39,7 +46,7 @@ async function rig() {
   /** 신호가 올 때까지 끝나지 않는 동작. */
   const hang = () =>
     next.push((_a, signal) => new Promise((_r, no) => signal.addEventListener('abort', () => no(signal.reason))))
-  return { fake, browser, agents, id, run, view, hang, pass: (ms: number) => (now += ms) }
+  return { fake, browser, agents, told, id, run, view, hang, pass: (ms: number) => (now += ms) }
 }
 
 test('가져오면 하던 동작과 남은 동작이 모두 멈추고, 돌려줘도 그 실행은 살아나지 않는다', async () => {
@@ -362,4 +369,57 @@ test('복사하는 중인 승인은 다시 답할 수 없다', async () => {
   done(1)
   await allowed
   expect(await agents.wait(id, 10, live())).toMatchObject({ answer: { kind: 'login' } })
+})
+
+afterEach(() => void vi.useRealTimers())
+
+test('돌려준 뒤 5초 동안 아무도 듣지 않으면 한 번 알린다', async () => {
+  const { agents, id, run, told } = await rig()
+  run.end()
+  vi.useFakeTimers()
+  await agents.take(id)
+  await agents.giveBack(id)
+  await vi.advanceTimersByTimeAsync(4900)
+  expect(told).toEqual([])
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(told).toEqual([{ id, name: '조사', me: 's1', why: 'handoff' }])
+  // 알린 뒤에도 결과는 남아 있다.
+  expect((await agents.wait(id, 0, live())).answer).toEqual({ kind: 'handoff' })
+})
+
+test('기다리던 명령이 들었거나, 에이전트가 움직였거나, 다시 가져갔으면 알리지 않는다', async () => {
+  const { agents, id, run, told, pass } = await rig()
+  run.end()
+  vi.useFakeTimers()
+  await agents.take(id)
+  const waiting = agents.wait(id, 60_000, live())
+  await agents.giveBack(id)
+  expect((await waiting).answer).toEqual({ kind: 'handoff' })
+  await vi.advanceTimersByTimeAsync(6000)
+  await agents.take(id)
+  await agents.giveBack(id)
+  pass(1000)
+  agents.start(id).end()
+  await vi.advanceTimersByTimeAsync(6000)
+  await agents.take(id)
+  await agents.giveBack(id)
+  await agents.take(id)
+  await vi.advanceTimersByTimeAsync(6000)
+  await agents.giveBack(id)
+  await agents.finish(id)
+  await vi.advanceTimersByTimeAsync(6000)
+  expect(told).toEqual([])
+})
+
+test('요청을 허용하거나 거절한 것도 알린다', async () => {
+  const { agents, id, run, told, view } = await rig()
+  run.end()
+  vi.useFakeTimers()
+  for (const allow of [true, false]) {
+    agents.login(id, 'example.com')
+    await agents.answer(id, view().ask!.id, allow)
+    await vi.advanceTimersByTimeAsync(6000)
+    await agents.wait(id, 0, live()).catch(() => {})
+  }
+  expect(told.map((t) => t.why)).toEqual(['answer', 'answer'])
 })
