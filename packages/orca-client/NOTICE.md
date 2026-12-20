@@ -46,6 +46,14 @@ SOFTWARE.
 
 모두 위 MIT 라이선스 아래 같은 고정 커밋에서 가져온다. 서버 시작 인자와 소켓 여는 순서는 같은 클론의 `scrcpy-server-deploy.ts`, `scrcpy-stream-session.ts`를 따랐다(코드는 가져오지 않고 `src/scrcpy.ts`에 새로 썼다).
 
+## 채팅 그림 관련 orca 파일(`src/orca.ts`의 채팅 그림 export)
+
+- `src/shared/native-chat/visuals/native-chat-visual-directive.ts`, `native-chat-visual-images.ts`, `native-chat-visual-image-loading.ts`와 그것이 끌어오는 파일들
+
+- `native-chat-visual-shell.ts`, `native-chat-visual-csp.ts`, `native-chat-visual-theme.ts`, `native-chat-visual-height-governor.ts`와 그것이 끌어오는 파일들(`src/visual-frame.orca.ts`, 브라우저용 묶음 `out/visual-frame.mjs`)
+
+모두 위 MIT 라이선스 아래 같은 고정 커밋에서 가져온다. `src/answer-parts.ts`의 코드 블록 정규식 둘은 `native-chat-visual-directive.ts`의 식을 옮긴 것이다.
+
 ## scrcpy-server v2.4 (`vendor/scrcpy-server-v2.4`)
 
 Genymobile/scrcpy의 공식 릴리스 v2.4 `scrcpy-server-v2.4`(https://github.com/Genymobile/scrcpy/releases/tag/v2.4)를 고치지 않고 그대로 넣었다. 파일의 sha256은 `93c272b7438605c055e127f7444064ed78fa9ca49f81156777fd201e79ce7ba3`이고 `src/scrcpy.ts`의 `SCRCPY_JAR_SHA256`에 고정해 읽을 때마다 확인한다. 라이선스는 Apache License 2.0이다. 데스크톱 설치본은 이 파일과 이 고지(`NOTICE.md`)를 고치지 않고 앱 자원 폴더 `scrcpy/`에 싣는다(`apps/desktop/electron-builder.yml`의 extraResources).

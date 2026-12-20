@@ -43,3 +43,17 @@ export {
   splitScrcpyInjectText,
 } from '../../../docs/references/orca/src/main/emulator/android/scrcpy-control-protocol'
 export { parseH264SpsPictureSize } from '../../../docs/references/orca/src/main/emulator/android/h264-sps-picture-size'
+// 채팅 그림: 답의 그림 줄 읽기, 그림 안 로컬 이미지 읽기와 채워 넣기
+export {
+  isPendingNativeChatVisualDirectiveTail,
+  NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE,
+  parseNativeChatVisualDirectiveLine,
+} from '../../../docs/references/orca/src/shared/native-chat/visuals/native-chat-visual-directive'
+export {
+  composeNativeChatVisualPage,
+  readNativeChatVisualImages,
+} from '../../../docs/references/orca/src/shared/native-chat/visuals/native-chat-visual-image-loading'
+export {
+  extractNativeChatVisualStaticLinks,
+  findNativeChatVisualImageRefs,
+} from '../../../docs/references/orca/src/shared/native-chat/visuals/native-chat-visual-images'

@@ -261,6 +261,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         pushCalls.push('test')
       },
     },
+    visual: async () => ({ ok: true, html: '<p>그림</p>', isolated: false, links: [] }),
     settings: {
       get: async () => ext.settings,
       patch: async (p) => {

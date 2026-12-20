@@ -84,6 +84,11 @@ export class HostsService extends EventEmitter {
     return { conn: this.connection(id), git: this.deps.git, files: this.deps.files }
   }
 
+  /** 채팅 그림용: 그 기기의 연결과 그림 읽기. */
+  visualFor(id: string): { conn: OrcaConnection; read: OrcaDeps['readAgentVisual'] } {
+    return { conn: this.connection(id), read: this.deps.readAgentVisual }
+  }
+
   /** 설정 Connected AI용: 그 기기의 연결과 orca 사용량 읽기. */
   usageFor(id: string): { conn: OrcaConnection; usage: OrcaDeps['usage'] } {
     return { conn: this.connection(id), usage: this.deps.usage }

@@ -1,4 +1,4 @@
-// src/orca.ts를 묶어 out/orca.mjs를 만들고, 클론에서 끌려온 파일 수와 외부 패키지를 보고한다.
+// src/orca.ts를 묶어 out/orca.mjs를, src/visual-frame.orca.ts를 묶어 out/visual-frame.mjs를 만들고, 클론에서 끌려온 파일 수와 외부 패키지를 보고한다.
 import { execFileSync } from 'node:child_process'
 import { build } from 'esbuild'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -53,6 +53,33 @@ try {
     banner: { js: ESM_CJS_BANNER },
     logLevel: 'silent',
     plugins: [recordExternals],
+  })
+} catch (error) {
+  for (const e of error.errors ?? []) unresolved.push(`${e.location?.file ?? '?'}: ${e.text}`)
+}
+
+// 채팅 그림 틀은 브라우저에서 돈다. 밖에서 가져오는 것이 하나라도 있으면 실패로 본다.
+try {
+  await build({
+    entryPoints: [`${root}src/visual-frame.orca.ts`],
+    outfile: `${root}out/visual-frame.mjs`,
+    bundle: true,
+    platform: 'browser',
+    format: 'esm',
+    target: 'es2022',
+    logLevel: 'silent',
+    plugins: [
+      {
+        name: 'no-externals',
+        setup(b) {
+          b.onResolve({ filter: /^[^./]/ }, (args) =>
+            args.kind === 'entry-point' || isAbsolute(args.path)
+              ? undefined
+              : { errors: [{ text: `브라우저 묶음이 ${args.path}를 끌어온다` }] },
+          )
+        },
+      },
+    ],
   })
 } catch (error) {
   for (const e of error.errors ?? []) unresolved.push(`${e.location?.file ?? '?'}: ${e.text}`)

@@ -167,6 +167,10 @@ function showWindow(): void {
   w.webContents.on('will-navigate', (e, url) => {
     if (new URL(url).origin !== origin()) e.preventDefault()
   })
+  // 채팅 그림은 격리된 틀(srcdoc)에 뜬다. 틀은 띄운 문서에 머물고 어디로도 가지 않는다.
+  w.webContents.on('will-frame-navigate', (e) => {
+    if (!e.isMainFrame && !/^about:(srcdoc|blank)(#|$)/.test(e.url)) e.preventDefault()
+  })
   if (remote)
     // 맥북 krill에 닿지 않으면 연결 화면으로 돌아가 이유를 보인다.
     w.webContents.on('did-fail-load', (_e, code, _desc, url, isMain) => {
