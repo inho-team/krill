@@ -9,21 +9,27 @@ type Sub = {
   timer?: ReturnType<typeof setTimeout>
   sessions: Map<string, AgentSummary>
   available: string[]
+  /** 지금 구독에서 첫 목록을 받았다. */
+  ready: boolean
 }
 
 export type AgentStatusOptions = {
   deps: Pick<OrcaDeps, 'subscribeAgentStatus' | 'listAgents'>
   connection: (hostId: string) => OrcaConnection
   log: (line: string) => void
+  /** 그 기기의 터미널에서 도는 에이전트. */
+  terminals?: (hostId: string) => AgentSummary[]
   retryMs?: number
 }
 
 /**
  * 연결된 기기마다 agentSession.subscribeStatus를 구독해 세션 목록을 든다.
- * 바뀔 때마다 'agents'(hostId, sessions, available)를 낸다. sessions는 최근에 바뀐 순서.
+ * 터미널에서 도는 에이전트도 같은 목록에 넣는다. 바뀔 때마다 'agents'(hostId, sessions, available)를 낸다. sessions는 최근에 바뀐 순서.
  */
 export class AgentStatusWatcher extends EventEmitter {
   private readonly subs = new Map<string, Sub>()
+  /** 기기마다 마지막으로 알린 터미널 에이전트. */
+  private readonly shown = new Map<string, string>()
   private readonly retryMs: number
 
   constructor(private readonly opts: AgentStatusOptions) {
@@ -39,8 +45,8 @@ export class AgentStatusWatcher extends EventEmitter {
   }
 
   list(hostId: string): AgentSummary[] {
-    const s = this.subs.get(hostId)
-    return s ? [...s.sessions.values()].sort((a, b) => b.updatedAt - a.updatedAt) : []
+    const chats = this.subs.get(hostId)?.sessions.values() ?? []
+    return [...chats, ...this.terminals(hostId)].sort((a, b) => b.updatedAt - a.updatedAt)
   }
 
   available(hostId: string): string[] {
@@ -48,11 +54,26 @@ export class AgentStatusWatcher extends EventEmitter {
   }
 
   hosts(): string[] {
-    return [...this.subs.keys()]
+    return [...new Set([...this.subs.keys(), ...this.shown.keys()])]
   }
 
+  /** 채팅 세션만 찾는다. 터미널 에이전트에는 채팅으로 보낼 수 없다. */
   find(hostId: string, sessionId: string): AgentSummary | undefined {
     return this.subs.get(hostId)?.sessions.get(sessionId)
+  }
+
+  /** 지금 구독으로 세션 목록을 받았는가. 연결된 직후에는 orca가 채팅을 아직 되살리는 중일 수 있다. */
+  ready(hostId: string): boolean {
+    return this.subs.get(hostId)?.ready ?? false
+  }
+
+  /** 터미널 에이전트가 바뀌었으면 알린다. */
+  refresh(hostId: string): void {
+    if (signature(this.terminals(hostId)) !== this.shown.get(hostId)) this.publish(hostId)
+  }
+
+  private terminals(hostId: string): AgentSummary[] {
+    return this.opts.terminals?.(hostId) ?? []
   }
 
   stopAll(): void {
@@ -60,11 +81,14 @@ export class AgentStatusWatcher extends EventEmitter {
   }
 
   private publish(hostId: string): void {
+    const terminals = signature(this.terminals(hostId))
+    if (terminals) this.shown.set(hostId, terminals)
+    else this.shown.delete(hostId)
     this.emit('agents', hostId, this.list(hostId), this.available(hostId))
   }
 
   private start(hostId: string): void {
-    const sub: Sub = { gen: 0, sessions: new Map(), available: [] }
+    const sub: Sub = { gen: 0, sessions: new Map(), available: [], ready: false }
     this.subs.set(hostId, sub)
     this.open(hostId, sub)
   }
@@ -84,6 +108,7 @@ export class AgentStatusWatcher extends EventEmitter {
     const retry = () => {
       if (!live()) return
       sub.close = undefined
+      sub.ready = false
       sub.timer = setTimeout(() => live() && this.open(hostId, sub), this.retryMs)
       sub.timer.unref?.()
     }
@@ -92,6 +117,7 @@ export class AgentStatusWatcher extends EventEmitter {
         onSnapshot: (sessions) => {
           if (!live()) return
           sub.sessions = new Map(sessions.map((s) => [s.sessionId, s]))
+          sub.ready = true
           this.publish(hostId)
         },
         onStatus: (s) => {
@@ -127,6 +153,8 @@ export class AgentStatusWatcher extends EventEmitter {
     if (sub.timer) clearTimeout(sub.timer)
     sub.close?.()
     this.subs.delete(hostId)
-    this.emit('agents', hostId, [], [])
+    this.publish(hostId)
   }
 }
+
+const signature = (list: AgentSummary[]) => (list.length ? JSON.stringify(list) : undefined)

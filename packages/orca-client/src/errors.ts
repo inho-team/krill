@@ -27,3 +27,11 @@ export class OrcaRpcError extends Error {
     this.name = 'OrcaRpcError'
   }
 }
+
+/** orca가 글을 받지 않았다고 확실히 답했다. orca는 이 답을 요청 ID와 함께 기억하므로, 다시 보내려면 새 ID를 쓴다. */
+export class SendRefused extends OrcaRpcError {
+  constructor(method: string, code: string, message: string) {
+    super(method, code, message)
+    this.name = 'SendRefused'
+  }
+}

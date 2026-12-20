@@ -14,6 +14,7 @@ import { BrowserSessions } from './browser-sessions.js'
 import { mountBrowserRoutes } from './browser-routes.js'
 import { AgentRelay } from './agent-relay.js'
 import { AgentStatusWatcher } from './agent-status.js'
+import { terminalAgents } from './terminal-agents.js'
 import { DeviceService } from './devices.js'
 import { createCliRoutes, removeCliConnection, writeCliConnection } from './cli-access.js'
 import { CliDevices } from './cli-devices.js'
@@ -21,6 +22,7 @@ import { CliLookup } from './cli-lookup.js'
 import { DaemonLinks, isDaemonTerminal } from './daemon-links.js'
 import { mountDaemonRoutes } from './daemon-routes.js'
 import { CliMessages } from './cli-messages.js'
+import { CliTasks } from './cli-tasks.js'
 import { CliRemote, mountCliDeviceRoutes } from './cli-remote.js'
 import { CliTerminals } from './cli-terminals.js'
 import { HostsService } from './hosts-service.js'
@@ -29,6 +31,8 @@ import { createApi, sameToken, sessionTokenApiAuth } from './http.js'
 import { realOrcaDeps, type OrcaDeps } from './orca-deps.js'
 import { PhoneFit, type FitEvent } from './phone-fit.js'
 import { openStore } from './store.js'
+import { TaskStore } from './task-store.js'
+import { TaskWatch } from './task-watch.js'
 import { TeamsService } from './teams.js'
 import { TicketsService } from './tickets.js'
 import { WorkflowsService } from './workflows.js'
@@ -150,7 +154,18 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
       if (why.reason !== 'end') hosts.reportFailure(hostId, why.error ?? why.reason ?? 'stream closed')
     },
   })
-  const watcher = new AgentStatusWatcher({ deps, connection: (id) => hosts.connection(id), log })
+  const watcher = new AgentStatusWatcher({
+    deps,
+    connection: (id) => hosts.connection(id),
+    log,
+    // 끊긴 동안의 상태는 낡은 것이라 보이지 않는다.
+    terminals: (id) => {
+      const daemon = daemons.get(id)
+      return daemon?.state === 'connected' ? terminalAgents(id, daemon.sessions) : []
+    },
+  })
+  daemons.on('state', (id) => watcher.refresh(id))
+  daemons.on('sessions', (id) => watcher.refresh(id))
   hosts.on('hosts', (list) => watcher.sync(list))
   const agents = new AgentRelay({
     deps,
@@ -357,7 +372,10 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const lookup = new CliLookup(hosts, log)
   const messages = new CliMessages(hosts, lookup, deps, log)
   const cliTerminals = new CliTerminals(hosts, lookup, deps, store, log)
-  const cli = { tickets, teams, lookup, messages, terminals: cliTerminals, browser: browserAgents }
+  const saved = new TaskStore(store)
+  const taskWatch = new TaskWatch({ tasks: saved, hosts, watcher, deps, log })
+  const tasks = new CliTasks(hosts, lookup, messages, deps, saved, taskWatch)
+  const cli = { tickets, teams, lookup, messages, tasks, terminals: cliTerminals, browser: browserAgents }
   app.route(
     '/cli/v1',
     createCliRoutes(cli, (token) => (sameToken(token, cliToken) ? lookup.local() : undefined)),
@@ -406,6 +424,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     log(`krill 명령 접속 정보를 쓰지 못했다: ${(e as NodeJS.ErrnoException).code ?? '알 수 없는 오류'}`)
   }
   hosts.start()
+  taskWatch.start()
   daemons.start()
   await external.resume()
   await cloudflare.resume()
@@ -417,6 +436,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     browser,
     browserAgents,
     close: async () => {
+      taskWatch.stop()
       await browserAgents.close()
       await browser.close()
       removeCliConnection(opts.dataDir, cliToken)

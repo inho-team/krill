@@ -198,7 +198,7 @@ export type CliRead = z.infer<typeof CliRead>
 export const CLI_TERMINAL_READ_MAX = 2000
 
 /** 한 줄 글. 제어 문자는 터미널에서 다른 키가 되므로 받지 않는다. */
-const line = (max: number) =>
+export const oneLine = (max: number) =>
   z
     .string()
     .min(1)
@@ -226,8 +226,8 @@ export const CliTerminalCreate = z
     requestId: z.uuid(),
     retry: z.boolean(),
     worktreeId: z.string().min(1),
-    title: line(200).optional(),
-    command: line(10_000).optional(),
+    title: oneLine(200).optional(),
+    command: oneLine(10_000).optional(),
     host: z.string().min(1).optional(),
   })
   .strict()
@@ -244,7 +244,7 @@ export type CliTerminalMade = z.infer<typeof CliTerminalMade>
 /** 글과 Enter, 또는 Ctrl+C 하나. */
 export const CliTerminalSend = z
   .object({
-    text: line(10_000).optional(),
+    text: oneLine(10_000).optional(),
     enter: z.boolean(),
     interrupt: z.boolean(),
     host: z.string().min(1).optional(),

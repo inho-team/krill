@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { OrcaRpcError } from './errors.js'
 import { expectShape } from './expect-shape.js'
 import { callOrca, type OrcaConnection } from './rpc.js'
 
@@ -68,6 +69,20 @@ export async function listOpenAgents(conn: OrcaConnection) {
 
 export const parseAgentRoot = (result: unknown): string =>
   expectShape('agent.show', result, z.object({ orcaSessionId: z.string() }).passthrough()).orcaSessionId
+
+/** 그 대화가 열려 있는 곳의 수. */
+export const parseAgentPlaces = (result: unknown): number =>
+  expectShape('agent.show', result, z.object({ places: z.array(z.unknown()) }).passthrough()).places.length
+
+/** 목록을 거치지 않고 대화 하나를 직접 물어 열려 있는 곳의 수를 센다. 모르는 대화는 0. */
+export async function agentPlaces(conn: OrcaConnection, id: string): Promise<number> {
+  try {
+    return parseAgentPlaces(await callOrca(conn, 'agent.show', { id }, z.unknown()))
+  } catch (e) {
+    if (e instanceof OrcaRpcError && e.code === 'agent_unknown') return 0
+    throw e
+  }
+}
 
 /** agent.list에 나오는 대화 ID. /clear한 채팅은 지금 세션 ID와 달리 첫 ID로 나온다. */
 export async function agentRoot(conn: OrcaConnection, id: string): Promise<string> {

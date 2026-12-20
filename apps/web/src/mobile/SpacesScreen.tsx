@@ -12,7 +12,7 @@ import {
   TicketsIcon,
   WorktreeIcon,
 } from '../theme/icons.js'
-import { IconButton, SessionRow } from './parts.js'
+import { IconButton, SessionRow, StatusDot } from './parts.js'
 
 type Props = {
   store: KrillStore
@@ -160,7 +160,9 @@ export function SpacesScreen({ store, onOpen, onNewTab, onSettings, gitChanges =
                 </div>
                 {repo.worktrees.map((wt) => {
                   const ref = { hostId: host.id, worktreeId: wt.id }
-                  const sessions = (agents[host.id] ?? []).filter((s) => s.worktreeId === wt.id)
+                  const here = agents[host.id] ?? []
+                  // 터미널에서 도는 에이전트는 아래 터미널 줄에 점으로 보인다.
+                  const sessions = here.filter((s) => s.worktreeId === wt.id && !s.terminalId)
                   return (
                     <div key={wt.id} data-kind="worktree">
                       {repo.kind !== 'krill' && (
@@ -227,9 +229,18 @@ export function SpacesScreen({ store, onOpen, onNewTab, onSettings, gitChanges =
                           }}
                         >
                           <TerminalIcon size={15} />
-                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          <span
+                            style={{
+                              flex: 1,
+                              minWidth: 0,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
                             {term.title || 'zsh'}
                           </span>
+                          <StatusDot status={here.find((s) => s.terminalId === term.id)?.status} />
                         </button>
                       ))}
                       {sessions.map((s) => (

@@ -66,6 +66,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       streams.push(s)
       return { close: () => (s.closed = true) }
     },
+    agentPlaces: async () => 0,
     agentRoot: async (_c, id) => id,
     listOpenAgents: async () => ({ agents: [], truncated: false }),
     listAgents: async () => ['claude', 'codex', 'pi'],
@@ -81,6 +82,13 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     },
     createAgentSession: rec('create', { sessionId: 'sess-new', fence: 1 }),
     createEmptyAgentSession: rec('createEmpty'),
+    createWorktree: rec('createWorktree', {
+      id: 'wt-new',
+      branch: 'fix',
+      path: '/p/fix',
+      setupSkipped: false,
+      baseChanged: false,
+    }),
     sendToAgent: async (_c, a) => {
       agentCalls.push({ method: 'sendToAgent', args: [a] })
       return { sessionId: a.id, delivery: 'submitted' as const }

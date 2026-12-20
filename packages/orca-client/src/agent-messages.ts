@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { AGENT_CLIENT_CAPABILITIES } from './agent-session.js'
-import { OrcaRpcError, SendOutcomeUnknown, transportError } from './errors.js'
+import { SendOutcomeUnknown, SendRefused, transportError } from './errors.js'
 import { expectShape } from './expect-shape.js'
 import type { RuntimeRpcError } from './orca-runtime.js'
 import { callOrcaRaw, resultOf, type OrcaConnection } from './rpc.js'
@@ -104,7 +104,7 @@ export async function sendToAgent(
   })
   if (!response.ok && !notSent(response.error)) throw new SendOutcomeUnknown(method, response.error)
   const r = expectShape(method, resultOf(method, response), SendShape)
-  if (r.status === 'refused') throw new OrcaRpcError(method, r.code, r.message)
+  if (r.status === 'refused') throw new SendRefused(method, r.code, r.message)
   return { sessionId: r.receipt.orcaSessionId, delivery: DELIVERY[r.receipt.delivery] }
 }
 

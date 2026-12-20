@@ -161,7 +161,10 @@ export function createBrowserHost(opts: {
 
   /** 에이전트 페이지를 붙이는 투명 창. 표시하지 않은 창에서는 화면 전송이 되지 않는다(0단계). */
   const agentStage = (): BrowserWindow => {
-    if (stage && !stage.isDestroyed()) return stage
+    if (stage && !stage.isDestroyed()) {
+      if (!stage.isVisible()) stage.showInactive()
+      return stage
+    }
     stage = new BrowserWindow({
       ...BROWSER_AGENT_SIZE,
       show: false,
@@ -208,7 +211,7 @@ export function createBrowserHost(opts: {
     agentStage().contentView.addChildView(p.view)
   }
 
-  /** 목록에서 빼고 자리를 치운다. 에이전트 페이지가 없으면 투명 창도 닫는다. */
+  /** 목록에서 빼고 자리를 치운다. 에이전트 페이지가 없으면 투명 창도 감춘다. */
   /** 없앤 페이지인지 돌려준다. 재웠다 바로 다시 열면 같은 id의 새 페이지가 있으므로 id만 보지 않는다. */
   const forget = (p: Page): boolean => {
     if (pages.get(p.id) !== p) return false
@@ -217,8 +220,8 @@ export function createBrowserHost(opts: {
     if (p.owner !== 'agent' || !stage || stage.isDestroyed()) return true
     stage.contentView.removeChildView(p.view)
     if ([...pages.values()].some((x) => x.owner === 'agent')) return true
-    stage.destroy()
-    stage = undefined
+    // 없애지 않고 감췄다가 다시 쓴다. 페이지를 닫는 중에 창을 없애면 드물게 Chromium의 검사에 걸려 앱이 죽는다.
+    stage.hide()
     return true
   }
 

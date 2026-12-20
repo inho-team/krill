@@ -4,6 +4,7 @@ import {
   type AgentItem,
   type EmulatorDeviceSummary,
   type AgentModel,
+  type AgentStatus,
   type AgentSummary,
   type BrowserLoginState,
   type BrowserPage,
@@ -746,6 +747,7 @@ export function createKrillStore(client: KrillClient) {
       const open = state.tabs.find((t) => t.kind === 'agent' && t.hostId === hostId && t.sessionId === sessionId)
       if (open) return set({ activeTabId: open.id })
       const s = state.agents[hostId]?.find((x) => x.sessionId === sessionId)
+      if (s?.terminalId) return api.attachTerminal(hostId, s.terminalId, s.title)
       const m = state.members.find((x) => x.session?.hostId === hostId && x.session.sessionId === sessionId)
       openTab({
         id: newId('tab'),
@@ -975,6 +977,16 @@ export function worktreeOf(state: KrillState, hostId: string, terminalId: string
     for (const w of repo.worktrees)
       if (w.terminals.some((t) => t.id === terminalId)) return { hostId, worktreeId: w.id }
   return undefined
+}
+
+/** 탭에 보일 에이전트 상태. 나눈 터미널은 가장 급한 칸의 상태다. */
+export function tabStatus(tab: Tab, agents: Record<string, AgentSummary[]>): AgentStatus | undefined {
+  const of = (hostId: string, sessionId: string | undefined) =>
+    agents[hostId]?.find((s) => s.sessionId === sessionId)?.status
+  if (tab.kind === 'agent') return of(tab.hostId, tab.sessionId)
+  if (tab.kind !== 'terminal') return undefined
+  const found = tab.panes.map((p) => of(p.hostId, p.terminalId))
+  return (['attention', 'working', 'idle'] as const).find((s) => found.includes(s))
 }
 
 /** 트리에서 읽은 터미널 제목을 탭 이름에 반영한다(빈 제목이면 그대로 둔다). */

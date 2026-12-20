@@ -107,13 +107,14 @@ export async function createAgentSession(
 /** 첫 메시지 없이 정한 ID로 채팅을 만든다. 응답을 잃으면 SendOutcomeUnknown. */
 export async function createEmptyAgentSession(
   conn: OrcaConnection,
-  a: { sessionId: string; worktreeId: string; agent: string },
+  a: { sessionId: string; worktreeId: string; agent: string; model?: string },
 ): Promise<void> {
   const method = 'agentSession.create'
   const params = orca.structuredAgentSessionCreateParams({
     sessionId: a.sessionId,
     worktree: `id:${a.worktreeId}`,
     agent: a.agent,
+    ...(a.model ? { optionsMode: 'replace-model-selection' as const, options: { model: a.model } } : {}),
     randomUuid: () => randomUUID(),
   })
   const response = await callOrcaRaw(conn, method, params, opts).catch((e: unknown) => {

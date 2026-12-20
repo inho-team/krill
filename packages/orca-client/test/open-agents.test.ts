@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { UnexpectedOrcaResponse } from '../src/expect-shape.js'
-import { parseAgentRoot, parseOpenAgents } from '../src/open-agents.js'
+import { parseAgentPlaces, parseAgentRoot, parseOpenAgents } from '../src/open-agents.js'
 import { openAgentRow, openAgentsFixture } from './fixtures/open-agents.js'
 
 test('agent.list를 krill 세션으로 바꾼다', () => {
@@ -45,4 +45,10 @@ test.each([{ state: 'sleeping' }, { kind: 'bot' }, { worktreeId: undefined }])(
 test('agent.show에서 대화의 첫 ID를 읽는다', () => {
   expect(parseAgentRoot({ orcaSessionId: 'root', kind: 'chat', places: [] })).toBe('root')
   expect(() => parseAgentRoot({ kind: 'chat' })).toThrow(/agent\.show/)
+})
+
+test('agent.show의 places로 열려 있는 곳의 수를 안다', () => {
+  expect(parseAgentPlaces({ orcaSessionId: 'root', kind: 'chat', places: [] })).toBe(0)
+  expect(parseAgentPlaces({ orcaSessionId: 'root', kind: 'chat', places: [{ any: 1 }] })).toBe(1)
+  expect(() => parseAgentPlaces({ orcaSessionId: 'root', kind: 'chat' })).toThrow(/agent\.show/)
 })

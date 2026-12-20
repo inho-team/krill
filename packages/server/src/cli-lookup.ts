@@ -20,8 +20,9 @@ export class LookupError extends Error {
   constructor(
     readonly status: 400 | 403 | 404 | 502 | 504,
     message: string,
+    cause?: unknown,
   ) {
-    super(message)
+    super(message, { cause })
   }
 }
 
@@ -85,7 +86,7 @@ export class CliLookup {
   }
 
   /** 워크트리 하나. 여러 기기에 있으면 고르지 않는다. */
-  async worktree(id: string, host?: string): Promise<At> {
+  async worktree(id: string, host?: string): Promise<CliWorktree> {
     const { hosts, worktrees } = await this.worktrees({ host })
     const found = worktrees.filter((w) => w.id === id)
     if (found.length) return only(found, '워크트리')

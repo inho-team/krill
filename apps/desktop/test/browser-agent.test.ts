@@ -297,8 +297,20 @@ test('공간 네 개가 동시에 움직여도 서로 섞이지 않는다', asyn
     expect(text).toContain(`"사람${i}"`)
     expect(text.match(/사람\d/g)!.every((x) => x === `사람${i}`)).toBe(true)
   }
+  // 투명 창은 없애지 않고 감췄다가 다시 쓴다. 공간을 닫는 중에 없애면 드물게 앱이 죽는다.
+  const stage = () =>
+    app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .filter((w) => w.getTitle() === 'krill browser')
+        .map((w) => ({ id: w.id, visible: w.isVisible(), pages: w.contentView.children.length })),
+    )
+  const [used] = await stage()
+  expect(used!.visible).toBe(true)
   await Promise.all(all.map((s) => s.close()))
-  await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1)
+  await expect.poll(stage).toEqual([{ ...used, visible: false, pages: 0 }])
+  const next = await space('/form')
+  expect(await stage()).toEqual([{ ...used, pages: 1 }])
+  await next.close()
 })
 
 /** 설치된 명령과 같은 방법으로(앱의 Electron을 Node로) krill을 실행한다. */
