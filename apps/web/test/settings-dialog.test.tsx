@@ -14,7 +14,7 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
-const hosts: HostSummary[] = [
+const baseHosts: HostSummary[] = [
   connectedHost({ id: 'mac', name: 'MacBook', isLocal: true, latencyMs: 3 }),
   connectedHost({ id: 'mini', name: 'Mac mini', isLocal: false, latencyMs: 12 }),
 ]
@@ -35,7 +35,8 @@ const macUsage: HostUsage = {
   ],
 }
 
-function rig(opts: { section?: SettingsSection; device?: boolean } = {}) {
+function rig(opts: { section?: SettingsSection; device?: boolean; hosts?: HostSummary[] } = {}) {
+  const hosts = opts.hosts ?? baseHosts
   const fake = fakeClient({ hosts })
   fake.usage.mac = macUsage
   fake.usage.mini = new Error('accounts.list: 모름')
@@ -135,12 +136,12 @@ test('daemons on a device: states are visible, managing needs an unlock', async 
   const { fake, calls } = rig({ section: 'daemons', device: true })
   await flush()
   expect(screen.getByText('Mac mini')).toBeTruthy()
-  const admin = ['Show pairing QR', '+ Connect remote computer', 'Connect krill terminals']
+  const admin = ['Show pairing QR', '+ Connect remote computer', 'Connect krill daemon']
   for (const name of admin) expect(screen.queryAllByRole('button', { name })).toEqual([])
   fireEvent.click(screen.getByRole('button', { name: 'Unlock to manage' }))
   act(() => fake.client.unlock.gate.answer(true))
   await flush()
-  expect(screen.getAllByRole('button', { name: 'Connect krill terminals' })).toHaveLength(2)
+  expect(screen.getAllByRole('button', { name: 'Connect krill daemon' })).toHaveLength(2)
   fireEvent.click(screen.getByRole('button', { name: 'Show pairing QR' }))
   expect(calls.pairing).toBe(1)
 })
@@ -203,4 +204,33 @@ test('caffeinate shows only in the desktop app and toggles', async () => {
   await flush()
   expect(set).toHaveBeenCalledWith(false)
   expect(screen.getByLabelText('caffeinate off')).toBeTruthy()
+})
+
+test('화면 보기: 로컬 창에서는 켜기 단추가 있고, 폰 창에서는 잠금을 풀기 전까지 상태만 보인다', async () => {
+  const withScreen = [
+    baseHosts[0]!,
+    connectedHost({
+      id: 'mini',
+      name: 'Mac mini',
+      isLocal: false,
+      daemon: { state: 'connected', terminals: false, screen: { enabled: false } },
+    }),
+  ]
+  const { ui } = rig({ section: 'daemons', hosts: withScreen })
+  await flush()
+  expect(screen.getByText('Screen viewing · off')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Turn on' })).toBeTruthy()
+  ui.unmount()
+  const phone = rig({ section: 'daemons', device: true, hosts: withScreen })
+  await flush()
+  expect(screen.getByText('Screen viewing · off')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Turn on' })).toBeNull()
+  // 잠금을 풀면 맥 창과 같이 켜고 끈다.
+  fireEvent.click(screen.getByRole('button', { name: 'Unlock to manage' }))
+  act(() => {
+    phone.fake.client.unlock.gate.save('t')
+    phone.fake.client.unlock.gate.answer(true)
+  })
+  await flush()
+  expect(screen.getByRole('button', { name: 'Turn on' })).toBeTruthy()
 })

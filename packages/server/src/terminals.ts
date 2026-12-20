@@ -31,12 +31,13 @@ export class Terminals {
     opts.daemons.on('sessions', (hostId) => this.refresh(hostId, false))
   }
 
-  /** 데몬이 붙은 기기에서는 데몬이 만든다. 데몬이 꺼져 있다고 orca로 바꿔 열지 않는다. */
+  /** 터미널을 맡는 데몬이 붙은 기기에서는 데몬이 만든다. 데몬이 꺼져 있다고 orca로 바꿔 열지 않는다. */
   async open(hostId: string, worktreeId: string, title?: string): Promise<string> {
     const { deps, hosts, daemons } = this.opts
     const conn = hosts.connection(hostId)
     const daemon = daemons.get(hostId)
-    if (daemon) {
+    // 화면 전용 데몬은 터미널을 맡지 않는다. 끊겨 있어도 orca가 만든다.
+    if (daemon?.terminals) {
       const { worktrees } = await hosts.worktrees(hostId)
       const cwd = worktrees.find((w) => w.id === worktreeId)?.path
       if (cwd === undefined) throw new Error('워크트리를 찾을 수 없다')

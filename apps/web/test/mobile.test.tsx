@@ -239,6 +239,37 @@ test('mobile settings: usage cards, theme, alerts, language and back', async () 
   expect(onBack).toHaveBeenCalled()
 })
 
+test('mobile settings: 화면 보기는 상태만 보이고 단추가 없다', async () => {
+  const { SettingsScreen } = await import('../src/mobile/SettingsScreen.js')
+  const { SettingsProvider } = await import('../src/settings/SettingsProvider.js')
+  const hosts = [
+    connectedHost({ id: 'h1', name: 'MacBook' }),
+    connectedHost({
+      id: 'h2',
+      name: 'Mac mini',
+      isLocal: false,
+      daemon: {
+        state: 'connected',
+        terminals: false,
+        screen: { enabled: true, permission: { screen: true, input: false } },
+      },
+    }),
+  ]
+  const fake = fakeClient({ hosts })
+  render(
+    <I18nProvider lang="en">
+      <SettingsProvider client={fake.client} hosts={hosts} notify={() => undefined}>
+        <SettingsScreen hosts={hosts} lang="en" onLang={vi.fn()} onBack={vi.fn()} />
+      </SettingsProvider>
+    </I18nProvider>,
+  )
+  await flush()
+  const region = screen.getByRole('region', { name: 'Mac mini · Screen viewing' })
+  expect(region.textContent).toContain('Screen viewing · on')
+  expect(region.textContent).toContain('Accessibility')
+  expect(region.querySelectorAll('button')).toHaveLength(0)
+})
+
 test('mobile settings: phone notifications turn on, send a test and turn off', async () => {
   const { SettingsScreen } = await import('../src/mobile/SettingsScreen.js')
   const { SettingsProvider } = await import('../src/settings/SettingsProvider.js')
@@ -335,4 +366,32 @@ test('pair screen on the Windows desktop says computer', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Add this computer' }))
   await flush()
   expect(claim).toHaveBeenCalledWith('ABCD2345', 'Office PC')
+})
+
+test('mobile settings: orca가 끊겨도 데몬 화면 상태 줄이 보이고, 데몬이 끊기면 연결이 끊겼다고 보인다', async () => {
+  const { SettingsScreen } = await import('../src/mobile/SettingsScreen.js')
+  const { SettingsProvider } = await import('../src/settings/SettingsProvider.js')
+  const hosts = [
+    connectedHost({ id: 'h1', name: 'MacBook' }),
+    connectedHost({
+      id: 'h2',
+      name: 'Mac mini',
+      isLocal: false,
+      state: 'disconnected',
+      daemon: { state: 'disconnected', terminals: false, screen: { enabled: true } },
+    }),
+  ]
+  const fake = fakeClient({ hosts })
+  render(
+    <I18nProvider lang="en">
+      <SettingsProvider client={fake.client} hosts={hosts} notify={() => undefined}>
+        <SettingsScreen hosts={hosts} lang="en" onLang={vi.fn()} onBack={vi.fn()} />
+      </SettingsProvider>
+    </I18nProvider>,
+  )
+  await flush()
+  const region = screen.getByRole('region', { name: 'Mac mini · Screen viewing' })
+  expect(region.textContent).not.toContain('· on')
+  expect(region.textContent).toContain('not reachable')
+  expect(region.querySelectorAll('button')).toHaveLength(0)
 })

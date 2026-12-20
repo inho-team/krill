@@ -5,6 +5,7 @@ import type { KrillClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 import { CliDevice } from './CliDevice.js'
 import { DaemonLink } from './DaemonLink.js'
+import { ScreenSwitch } from './ScreenSwitch.js'
 
 type Props = {
   hosts: HostSummary[]
@@ -85,6 +86,7 @@ export function DaemonsPanel({ hosts, local, client, onPairing, onConnectRemote 
               </span>
             </div>
             {open && <DaemonLink host={h} api={client.daemon} />}
+            <ScreenSwitch host={h} {...(open ? { api: client.daemon } : {})} />
             {open && !h.isLocal && <CliDevice host={h} api={client.cliDevices} />}
           </div>
         )

@@ -57,6 +57,7 @@ test('관리 경로는 모두 잠금을 풀어야 쓴다', async () => {
     ['PATCH', '/remote/cloudflare'],
     ['PUT', '/hosts/h1/daemon'],
     ['POST', '/hosts/h1/daemon/update'],
+    ['PUT', '/hosts/h1/daemon/screen'],
     ['DELETE', '/hosts/h1/daemon'],
     ['GET', '/cli-devices'],
     ['POST', '/hosts/h1/cli'],

@@ -49,7 +49,7 @@ export type ApiErrorCode =
   | 'would_disconnect'
   | 'internal'
   /** krill 데몬 연결(daemon_bad_code 등). */
-  | `daemon_${'bad_code' | 'not_tailnet' | 'refused' | 'unreachable' | 'update_failed'}`
+  | `daemon_${'bad_code' | 'not_tailnet' | 'refused' | 'unreachable' | 'update_failed' | 'screen_failed'}`
   /** 다른 기기에 krill 명령을 설치할 수 없다. */
   | `cli_${'tailscale_missing' | 'tailscale_error' | 'port_busy' | 'no_bundle'}`
 

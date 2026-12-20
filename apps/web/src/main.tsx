@@ -15,6 +15,7 @@ import {
 import { BrowserPane, reloadActive } from './browser/BrowserPane.js'
 import { MobileSpacePane } from './browser/MobileSpacePane.js'
 import { SpacePane } from './browser/SpacePane.js'
+import { mockScreenDeps } from './api/mock-screen.js'
 import { createMockClient } from './api/mock.js'
 import { mockChat } from './api/mock-chat.js'
 import { createKrillStore, shownPane, useKrill, type KrillStore, type Tab } from './api/store.js'
@@ -22,6 +23,7 @@ import { I18nProvider, pickDefaultLanguage, useI18n, type Lang } from './i18n/in
 import { DevicePane } from './device/DevicePane.js'
 import { FileView } from './git/FileView.js'
 import { MobileApp } from './mobile/MobileApp.js'
+import { ScreenPane } from './screen/ScreenPane.js'
 import { SettingsProvider } from './settings/SettingsProvider.js'
 import { OfflineScreen } from './mobile/OfflineScreen.js'
 import { PairScreen } from './mobile/PairScreen.js'
@@ -35,6 +37,8 @@ import './theme/tokens.css'
 
 const params = new URLSearchParams(location.search)
 const mock = params.get('mock') === '1'
+/** 가짜 화면은 H.264가 아니라서 디코더도 가짜로 바꾼다. */
+const screenDeps = mock ? { deps: mockScreenDeps } : {}
 const version = window.krill?.appVersion ?? '0.0.0-dev'
 
 /** 앱 상태: 서버에 붙었거나(ready), 폰 등록이 필요하거나(pair), 서버에 닿지 못했거나(offline), 아직 묻는 중. */
@@ -152,6 +156,7 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
       if (tab.kind === 'agent') return <AgentPane store={store} tab={tab} active={active} mobile />
       if (tab.kind === 'file') return <FileView client={store.client} tab={tab} notify={store.notify} />
       if (tab.kind === 'device') return <DevicePane store={store} tab={tab} active={active} mobile />
+      if (tab.kind === 'screen') return <ScreenPane store={store} tab={tab} active={active} mobile {...screenDeps} />
       if (tab.kind === 'browser') return <BrowserPane store={store} tab={tab} active={active} />
       // 맥의 좁은 창에서는 페이지를 바로 놓을 수 있다.
       if (tab.kind === 'space')
@@ -190,6 +195,8 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
           <FileView client={store.client} tab={tab} notify={store.notify} />
         ) : tab.kind === 'device' ? (
           <DevicePane store={store} tab={tab} active={active} />
+        ) : tab.kind === 'screen' ? (
+          <ScreenPane store={store} tab={tab} active={active} {...screenDeps} />
         ) : tab.kind === 'browser' ? (
           <BrowserPane store={store} tab={tab} active={active} />
         ) : tab.kind === 'space' ? (

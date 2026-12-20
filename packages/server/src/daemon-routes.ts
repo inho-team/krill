@@ -1,6 +1,7 @@
 import type { ApiError } from '@krill/protocol'
 import type { Hono } from 'hono'
-import { LinkRefused, UpdateFailed, type DaemonLinks } from './daemon-links.js'
+import * as z from 'zod'
+import { LinkRefused, ScreenFailed, UpdateFailed, type DaemonLinks } from './daemon-links.js'
 import type { HostsService } from './hosts-service.js'
 import { toApiError } from './http.js'
 
@@ -28,6 +29,21 @@ export function mountDaemonRoutes(app: Hono, hosts: HostsService, links: DaemonL
     } catch (e) {
       if (e instanceof UpdateFailed)
         return c.json({ code: 'daemon_update_failed', message: e.message } satisfies ApiError, 400)
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
+  // 켜짐 상태는 데몬이 알려 줄 때만 바뀐다. 이 답은 데몬이 받았다는 뜻이다.
+  app.put('/api/v1/hosts/:id/daemon/screen', async (c) => {
+    const body = z.object({ enabled: z.boolean() }).safeParse(await c.req.json().catch(() => null))
+    if (!body.success) return c.json({ code: 'bad_request', message: '켜짐 값이 필요하다.' } satisfies ApiError, 400)
+    try {
+      hosts.connection(c.req.param('id'))
+      await links.setScreen(c.req.param('id'), body.data.enabled)
+      return c.json({ ok: true })
+    } catch (e) {
+      if (e instanceof ScreenFailed)
+        return c.json({ code: 'daemon_screen_failed', message: e.message } satisfies ApiError, 400)
       const { status, body } = toApiError(e)
       return c.json(body, status)
     }

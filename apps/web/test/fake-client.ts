@@ -15,6 +15,7 @@ import type {
   KrillSettings,
   CloudflareStatus,
   RemoteStatus,
+  ScreenInput,
   ServerMessage,
   SettingsPatch,
   TeamsSnapshot,
@@ -26,7 +27,13 @@ import type {
 } from '@krill/protocol'
 import { DEFAULT_PERSONALITY, DEFAULT_SETTINGS, mergeSettings, workflowTemplate } from '@krill/protocol'
 import { createUnlockGate } from '../src/admin/unlock.js'
-import { ApiFailure, type BrowserScreenHandlers, type DeviceHandlers, type KrillClient } from '../src/api/client.js'
+import {
+  ApiFailure,
+  type BrowserScreenHandlers,
+  type DeviceHandlers,
+  type KrillClient,
+  type ScreenHandlers,
+} from '../src/api/client.js'
 
 /** 가짜 기기 WS 한 연결. handlers로 서버 쪽 상태·프레임을 흉내 낸다. */
 /** 공간 화면에 붙은 연결 하나. */
@@ -36,6 +43,8 @@ export type FakeScreen = {
   sent: BrowserScreenInput[]
   closed: boolean
 }
+/** 컴퓨터 화면 연결 하나(화면 탭). */
+export type FakeScreenConn = { hostId: string; handlers: ScreenHandlers; sent: ScreenInput[]; closed: boolean }
 export type FakeDeviceConn = { session: string; handlers: DeviceHandlers; sent: DeviceInput[]; closed: boolean }
 
 /** 시험용 가짜 서버 연결. */
@@ -104,6 +113,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   const deviceCalls: string[] = []
   const deviceLists: Record<string, DeviceListResponse> = {}
   const deviceConns: FakeDeviceConn[] = []
+  const screenConns: FakeScreenConn[] = []
   let deviceSession = 0
   const client: KrillClient = {
     devices: {
@@ -124,6 +134,13 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         return { send: (i) => void c.sent.push(i), close: () => void (c.closed = true) }
       },
     },
+    screen: {
+      connect: (hostId, handlers) => {
+        const c: FakeScreenConn = { hostId, handlers, sent: [], closed: false }
+        screenConns.push(c)
+        return { send: (i) => void c.sent.push(i), close: () => void (c.closed = true) }
+      },
+    },
     listHosts: async () => state.hosts,
     tree: async (hostId) => {
       treeCalls.push(hostId)
@@ -132,7 +149,12 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     addHost: async (name) => ({ id: 'new', name, isLocal: false, state: 'connecting' }),
     addLocalHost: async (name) => ({ id: 'local', name, isLocal: true, state: 'connecting' }),
     removeHost: async () => undefined,
-    daemon: { link: async () => undefined, unlink: async () => undefined, update: async () => undefined },
+    daemon: {
+      link: async () => undefined,
+      unlink: async () => undefined,
+      update: async () => undefined,
+      setScreen: async () => undefined,
+    },
     adminLock: {
       status: async () => lock.admin,
       setPin: async (pin) => {
@@ -458,6 +480,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     deviceCalls,
     deviceLists,
     deviceConns,
+    screenConns,
     teams,
     teamCalls,
     tickets,

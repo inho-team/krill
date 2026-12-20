@@ -47,3 +47,17 @@ test('모르는 메시지 type에는 error로 답한다', async () => {
   expect(await reply).toMatchObject({ type: 'error', code: 'bad_request' })
   r.ws.close()
 })
+
+// 오류를 듣는 곳이 없으면 서버 프로세스에 처리되지 않은 예외가 난다. vitest는 그 예외를 실패로 본다.
+test.each(['ws', 'device-ws', 'browser-ws', 'screen-ws'])('너무 큰 메시지는 %s 연결만 끊는다', async (path) => {
+  const { server } = await startTestServer()
+  close = server.close
+  const ws = new WebSocket(`${server.url.replace('http', 'ws')}/api/v1/${path}?token=${TOKEN}`)
+  ws.on('error', () => undefined)
+  const closed = new Promise<void>((resolve) => ws.once('close', () => resolve()))
+  ws.once('open', () => ws.send(Buffer.alloc(2 * 1024 * 1024 + 1)))
+  await closed
+  const next = await connect(wsUrl(server.url, TOKEN))
+  expect(next.status).toBe('open')
+  if ('ws' in next) next.ws.close()
+})
