@@ -9,7 +9,7 @@ import type {
   ServerMessage,
   TreeRepo,
 } from '@krill/protocol'
-import type { MockChat } from './mock-chat.js'
+import { mockVisual, type MockChat } from './mock-chat.js'
 import { ApiFailure, type KrillClient } from './client.js'
 import { createMockDevices } from './mock-device.js'
 import { createMockGit } from './mock-git.js'
@@ -398,6 +398,7 @@ export function createMockClient(device = false, chat?: MockChat): KrillClient {
   return {
     ...createMockGit(),
     devices: createMockDevices(),
+    visual: async (_h, _s, file) => mockVisual(file),
     settings: {
       get: async () => settings,
       patch: async (p) => (settings = mergeSettings(settings, p)),

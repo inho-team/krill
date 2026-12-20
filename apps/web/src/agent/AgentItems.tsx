@@ -3,6 +3,9 @@ import { createContext, memo, useContext, useState, type ReactNode } from 'react
 import { useI18n } from '../i18n/index.js'
 import { engineOf } from './EngineMark.js'
 import { Markdown } from './Markdown.js'
+import { Visual, type VisualSource } from './Visual.js'
+
+export type { VisualSource }
 
 type Props = {
   items: AgentItem[]
@@ -10,25 +13,30 @@ type Props = {
   /** 에이전트가 일하는 중인지. 마지막 답이 쓰이는 중일 수 있다. */
   working: boolean
   onApprove(itemId: string, revision: number, optionId: string): void
+  /** 답 안의 그림을 읽는 방법(바뀌지 않는 값이어야 한다). */
+  visuals?: VisualSource | undefined
   /** 모바일 변형(5.3절): 아바타 없음, 말풍선 r14 82%, 승인 버튼 h44. */
   mobile?: boolean
 }
 
 const Mobile = createContext(false)
+const Visuals = createContext<VisualSource | undefined>(undefined)
 
 /** 대화 항목 목록(01-design-mockup 4.2절). 모르는 항목도 줄 하나로 보인다. */
-export function AgentItems({ items, agent, working, onApprove, mobile = false }: Props) {
+export function AgentItems({ items, agent, working, visuals, onApprove, mobile = false }: Props) {
   return (
     <Mobile.Provider value={mobile}>
-      {items.map((item, i) => (
-        <Item
-          key={item.id}
-          item={item}
-          agent={agent}
-          writing={working && i === items.length - 1}
-          onApprove={onApprove}
-        />
-      ))}
+      <Visuals.Provider value={visuals}>
+        {items.map((item, i) => (
+          <Item
+            key={item.id}
+            item={item}
+            agent={agent}
+            writing={working && i === items.length - 1}
+            onApprove={onApprove}
+          />
+        ))}
+      </Visuals.Provider>
     </Mobile.Provider>
   )
 }
@@ -124,11 +132,13 @@ const Item = memo(function Item({
 
 /** 답의 글과 그림을 순서대로 보인다. */
 function Parts({ item, writing }: { item: AgentItem; writing: boolean }) {
+  const mobile = useContext(Mobile)
+  const source = useContext(Visuals)
   if (!item.parts) return <Markdown text={item.text ?? ''} />
   return item.parts.map((p, i) => {
     // 쓰이는 중인 그림 줄의 기호는 깜박이지 않게 감춘다.
     if (p.kind === 'text') return p.pending && writing ? null : <Markdown key={i} text={p.text} />
-    return <Muted key={i}>{p.file}</Muted>
+    return <Visual key={i} source={source} file={p.file} title={p.title} over={p.over} mobile={mobile} />
   })
 }
 

@@ -1,4 +1,4 @@
-import type { AgentItem } from '@krill/protocol'
+import type { AgentItem, AgentPart, AgentVisual } from '@krill/protocol'
 
 /** 화면 시험용 대화. 주소의 chat= 값으로 고른다. 없으면 시안의 견본 대화를 쓴다. */
 export type MockChat = { items: AgentItem[]; working: boolean }
@@ -26,8 +26,34 @@ const regions = ['seoul', 'tokyo', 'singapore', 'sydney', 'frankfurt', 'virginia
 
 자세한 내용은 https://example.com/report 에 있다.`
 
+const chart = (n: number) => `<style>.b{height:22px;margin:8px 0;border-radius:4px;background:var(--chart-1)}</style>
+<h3 style="margin:8px 0">지연 시간 ${n}</h3>${[90, 62, 41, 30 + n * 3].map((w) => `<div class="b" style="width:${w}%"></div>`).join('')}
+<p style="color:var(--muted-foreground)">단위 ms · <a href="https://example.com/report">원본</a></p>`
+
+/** 시험용 그림. 파일 이름으로 고른다. */
+export async function mockVisual(file: string): Promise<AgentVisual> {
+  const n = /^chart-(\d+)\.html$/.exec(file)?.[1]
+  if (n !== undefined) return { ok: true, html: chart(Number(n)), isolated: false, links: [] }
+  return { ok: false, reason: 'missing' }
+}
+
+/** 글과 그림이 번갈아 나오는 긴 대화. */
+const visuals = (count: number): AgentItem[] => [
+  user,
+  ...Array.from({ length: count }, (_, i): AgentItem => {
+    const text = `**${i + 1}번째** 결과다.\n\n- 서울이 가장 빠르다\n- 도쿄는 캐시가 꺼져 있다\n`
+    const parts: AgentPart[] = [
+      { kind: 'text', text },
+      { kind: 'visual', file: `chart-${i}.html`, title: `지연 시간 ${i}` },
+      { kind: 'text', text: `${i + 1}번째 설명의 끝이다.` },
+    ]
+    return { id: `a${i}`, revision: 1, kind: 'assistant', text, parts }
+  }),
+]
+
 export function mockChat(kind: string | null): MockChat | undefined {
   if (kind === 'markdown')
     return { items: [user, { id: 'a1', revision: 1, kind: 'assistant', text: markdown }], working: false }
+  if (kind === 'visuals') return { items: visuals(20), working: false }
   return undefined
 }

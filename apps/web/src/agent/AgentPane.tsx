@@ -1,8 +1,8 @@
 import type { AgentModel } from '@krill/protocol'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useKrill, type AgentTab, type AgentView, type KrillStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
-import { AgentItems } from './AgentItems.js'
+import { AgentItems, type VisualSource } from './AgentItems.js'
 import { Composer } from './Composer.js'
 import { engineOf } from './EngineMark.js'
 import { ModelMenu } from './ModelMenu.js'
@@ -73,6 +73,13 @@ export function AgentPane({
     (itemId: string, revision: number, optionId: string) => store.approve(tabId, itemId, revision, optionId),
     [store, tabId],
   )
+  const visuals = useMemo<VisualSource | undefined>(
+    () =>
+      sessionId
+        ? { read: (file, lang, signal) => store.client.visual(hostId, sessionId, file, lang, signal) }
+        : undefined,
+    [store, hostId, sessionId],
+  )
   const closeMenu = useCallback(() => setMenuOpen(false), [])
   const openMenu = () => {
     if (menuOpen) return setMenuOpen(false)
@@ -132,6 +139,7 @@ export function AgentPane({
             agent={tab.agent}
             mobile={mobile}
             working={view.working}
+            visuals={visuals}
             onApprove={onApprove}
           />
           {ended && ended !== 'end' && (

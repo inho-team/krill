@@ -66,6 +66,9 @@ importers:
       '@fontsource/noto-sans-kr':
         specifier: ^5.2.0
         version: 5.3.2
+      '@krill/orca-client':
+        specifier: workspace:*
+        version: link:../../packages/orca-client
       '@krill/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
