@@ -201,3 +201,20 @@ test('알림을 끄면 답이 필요한 공간도 알리지 않는다', () => {
   t.a.onSpaces([asking({ id: 'a1', kind: 'permission', site: 'example.com', what: ['camera'] })])
   expect(t.sent).toEqual([])
 })
+
+test('터미널 에이전트는 일을 마쳤다고 알렸을 때만 Work done을 보낸다', () => {
+  const t = setup()
+  const term = (status: AgentSummary['status'], done?: true): AgentSummary => ({
+    ...ses('krill:s1', status),
+    terminalId: 'krill:s1',
+    ...(done ? { done } : {}),
+  })
+  t.a.onAgents('h1', [term('working')])
+  t.a.onAgents('h1', [term('idle')])
+  expect(t.sent).toEqual([])
+  t.a.onAgents('h1', [term('working')])
+  t.a.onAgents('h1', [term('attention')])
+  t.a.onAgents('h1', [term('working')])
+  t.a.onAgents('h1', [term('idle', true)])
+  expect(t.sent.map((a) => a.kind)).toEqual(['needsYou', 'workDone'])
+})

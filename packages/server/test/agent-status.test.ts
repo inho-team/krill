@@ -20,10 +20,16 @@ const sum = (sessionId: string, status: AgentSummary['status'] = 'idle', updated
 })
 const tick = () => new Promise((r) => setTimeout(r, 0))
 
-function setup() {
+function setup(terminals?: (hostId: string) => AgentSummary[]) {
   const fake = fakeOrca()
   const events: { hostId: string; sessions: string[]; available: string[] }[] = []
-  const w = new AgentStatusWatcher({ deps: fake.deps, connection: () => ({}), log: () => {}, retryMs: 10 })
+  const w = new AgentStatusWatcher({
+    deps: fake.deps,
+    connection: () => ({}),
+    log: () => {},
+    retryMs: 10,
+    ...(terminals ? { terminals } : {}),
+  })
   w.on('agents', (hostId: string, sessions: AgentSummary[], available: string[]) =>
     events.push({ hostId, sessions: sessions.map((s) => s.sessionId), available }),
   )
@@ -64,4 +70,26 @@ test('stops when host disconnects and resubscribes after end', async () => {
   w.sync([host('h1', 'disconnected')])
   expect(fake.statusSubs[1]!.closed).toBe(true)
   expect(events.at(-1)).toEqual({ hostId: 'h1', sessions: [], available: [] })
+})
+
+test('터미널 에이전트를 채팅 세션과 합치고, orca가 끊겨도 남긴다', async () => {
+  const terminals: Record<string, AgentSummary[]> = {}
+  const { fake, w, events } = setup((hostId) => terminals[hostId] ?? [])
+  w.sync([host('h1')])
+  await tick()
+  fake.statusSubs[0]!.sink.onSnapshot([sum('a', 'idle', 1)])
+  terminals.h1 = [sum('krill:s1', 'working', 5)]
+  w.refresh('h1')
+  expect(events.at(-1)?.sessions).toEqual(['krill:s1', 'a'])
+  expect(w.find('h1', 'krill:s1')?.status).toBe('working')
+  const count = events.length
+  w.refresh('h1')
+  expect(events).toHaveLength(count)
+  w.sync([host('h1', 'disconnected')])
+  expect(events.at(-1)?.sessions).toEqual(['krill:s1'])
+  expect(w.hosts()).toEqual(['h1'])
+  terminals.h1 = []
+  w.refresh('h1')
+  expect(events.at(-1)?.sessions).toEqual([])
+  expect(w.hosts()).toEqual([])
 })
