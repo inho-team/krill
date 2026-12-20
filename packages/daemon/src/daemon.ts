@@ -19,7 +19,7 @@ const MAX_BODY_BYTES = 4096
 const PING_MS = 15_000
 /** 말없이 끊긴 화면의 눌린 키를 빨리 떼려고 더 자주 묻는다. */
 const SCREEN_PING_MS = 5000
-/** 출력이 밀리면 답이 늦게 온다. 이만큼 잇달아 답이 없어야 끊긴 것으로 본다(터미널 30초, 화면 10초). */
+/** 출력이 밀리면 답이 늦게 온다. 이만큼 잇달아 답이 없어야 끊긴 것으로 본다(터미널 30~45초, 화면 10~15초). */
 const MAX_MISSED = 2
 const REVOKE_CHECK_MS = 1000
 const CLOSE_GRACE_MS = 500
