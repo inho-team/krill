@@ -77,6 +77,8 @@ export function useScreen(opts: {
   const decodeFailures = useRef(0)
   /** 4403·4404로 멈췄을 때의 hostKey. */
   const stoppedAt = useRef<string | undefined>(undefined)
+  /** 닫기(4403·4404) 뒤에 이미 다시 붙어 본 상태. 그림이 나오면 풀린다. */
+  const closeRetried = useRef(false)
   const [controls] = useState(() => new ScreenControls())
 
   // 가려진 동안의 그림은 낡았다. 다시 보일 때 처음 여는 것처럼 시작한다.
@@ -114,6 +116,13 @@ export function useScreen(opts: {
       setViewOnly(false)
       const code = typeof why === 'object' ? why.code : undefined
       if (code === SCREEN_CLOSE.disabled || code === SCREEN_CLOSE.unavailable) {
+        // 요약과 닫기는 다른 연결로 와서 순서가 뒤바뀔 수 있다. 요약이 이미 볼 수 있다고 하면 한 번만 다시 붙는다.
+        if (!closeRetried.current && canWatchScreen(store.get().hosts.find((h) => h.id === hostId))) {
+          closeRetried.current = true
+          setState('starting')
+          timer = setTimeout(() => setEpoch((e) => e + 1), 0)
+          return
+        }
         stoppedAt.current = hostKey(store.get(), hostId)
         return setState(code === SCREEN_CLOSE.disabled ? 'disabled' : 'unavailable')
       }
@@ -149,6 +158,7 @@ export function useScreen(opts: {
           resize(width, height)
           retries.current = 0
           decodeFailures.current = 0
+          closeRetried.current = false
           if (drawn) return
           drawn = true
           update()
@@ -167,6 +177,7 @@ export function useScreen(opts: {
   }, [store, hostId, deps, canvas, controls, visible, unsupported, epoch])
 
   const reopen = useCallback(() => {
+    closeRetried.current = true
     retries.current = 0
     decodeFailures.current = 0
     setViewOnly(false)

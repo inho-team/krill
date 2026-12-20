@@ -257,8 +257,10 @@ test.each([
   [SCREEN_CLOSE.unavailable, '이 컴퓨터의 화면을 볼 수 없어요. 설정 > 데몬 · 원격에서 krill 데몬 연결을 확인하세요.'],
   [4401, '연결이 끊겼어요'],
 ])('닫기 코드 %i은 다시 시도하지 않고 이유를 보인다', async (code, text) => {
-  const { conns, conn } = await setup()
+  const { conns, conn, setHosts } = await setup()
   goLive(conn())
+  // 끄면 요약이 먼저 꺼짐으로 바뀐다.
+  if (code !== 4401) setHosts(mini({ state: 'connected', screen: { enabled: false } }))
   act(() => conn().handlers.closed(code))
   expect(screen.getByText(text)).toBeTruthy()
   expect(state()).not.toBe('live')
@@ -269,11 +271,14 @@ test.each([
 test('멈춘 화면은 기기 상태가 바뀌어 화면을 볼 수 있게 되면 한 번만 다시 연결한다', async () => {
   const { conns, conn, setHosts } = await setup()
   const on = mini()
+  setHosts(mini({ state: 'connected', screen: { enabled: false } }))
   act(() => conn().handlers.closed(SCREEN_CLOSE.disabled))
   // 이 기기의 화면과 상관없는 변화로는 붙지 않는다.
-  setHosts(connectedHost({ latencyMs: 3 }), { ...on, latencyMs: 9 })
+  setHosts(connectedHost({ latencyMs: 3 }), {
+    ...mini({ state: 'connected', screen: { enabled: false } }),
+    latencyMs: 9,
+  })
   expect(conns).toHaveLength(1)
-  setHosts(mini({ state: 'connected', screen: { enabled: false } }))
   expect(conns).toHaveLength(1)
   setHosts(on)
   expect(conns).toHaveLength(2)
@@ -295,6 +300,46 @@ test('멈춘 화면은 기기 상태가 바뀌어 화면을 볼 수 있게 되�
   setHosts(on)
   expect(conns).toHaveLength(3)
   expect(state()).toBe('live')
+})
+
+test.each([SCREEN_CLOSE.disabled, SCREEN_CLOSE.unavailable])(
+  '요약이 닫기 %i보다 먼저 켜짐으로 와도 한 번 다시 붙고, 또 거절당하면 멈춘다',
+  async (code) => {
+    const { conns, conn, setHosts } = await setup()
+    // 요약(꺼짐→켜짐)이 먼저 오고, 닫기가 나중에 온다.
+    setHosts(mini({ state: 'connected', screen: { enabled: false } }))
+    setHosts(mini())
+    act(() => conn().handlers.closed(code))
+    await advance(0)
+    expect(conns).toHaveLength(2)
+    expect(state()).toBe('starting')
+    act(() => conn().handlers.closed(code))
+    await advance(60_000)
+    expect(conns).toHaveLength(2)
+    expect(state()).toBe(code === SCREEN_CLOSE.disabled ? 'disabled' : 'unavailable')
+    // 멈춘 화면에서 다시 열기를 보인다.
+    fireEvent.click(screen.getByRole('button', { name: '다시 열기' }))
+    expect(conns).toHaveLength(3)
+  },
+)
+
+test('정상으로 끄면 닫기가 요약보다 먼저 와도 재시도는 한 번이고 disabled로 끝난다', async () => {
+  const { conns, conn, setHosts } = await setup()
+  act(() => conn().handlers.closed(SCREEN_CLOSE.disabled))
+  await advance(0)
+  expect(conns).toHaveLength(2)
+  act(() => conn().handlers.closed(SCREEN_CLOSE.disabled))
+  setHosts(mini({ state: 'connected', screen: { enabled: false } }))
+  await advance(60_000)
+  expect(conns).toHaveLength(2)
+  expect(state()).toBe('disabled')
+})
+
+test('멈춘 화면이 꺼짐·사용 불가이면 다시 열기를 보인다', async () => {
+  const { conn, setHosts } = await setup()
+  setHosts(mini({ state: 'connected', screen: { enabled: false } }))
+  act(() => conn().handlers.closed(SCREEN_CLOSE.disabled))
+  expect(screen.getByRole('button', { name: '다시 열기' })).toBeTruthy()
 })
 
 test('탭이나 문서가 가려지면 release를 보내고 닫고, 다시 보이면 새로 연결한다', async () => {
@@ -487,7 +532,7 @@ test('화면에 초점이 있으면 Cmd+W와 Ctrl+`가 원격으로만 간다', 
 })
 
 test('조작할 수 없으면 키를 가로채지 않고, 다시 연결하는 동안에는 가로챈다', async () => {
-  const { conn } = await setup()
+  const { conn, setHosts } = await setup()
   const onWindow = vi.fn()
   window.addEventListener('keydown', onWindow)
   const closeTab = () => fireEvent.keyDown(pane(), { key: 'w', code: 'KeyW', metaKey: true })
@@ -513,6 +558,7 @@ test('조작할 수 없으면 키를 가로채지 않고, 다시 연결하는 �
     // 서버가 알린 오류와 멈춘 화면.
     act(() => conn().handlers.status({ type: 'status', state: 'error', code: 'helper_failed' }))
     expect(closeTab()).toBe(true)
+    setHosts(mini({ state: 'connected', screen: { enabled: false } }))
     act(() => conn().handlers.closed(SCREEN_CLOSE.disabled))
     expect(closeTab()).toBe(true)
     expect(accent()).toBe(false)

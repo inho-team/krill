@@ -166,3 +166,20 @@ test('실패 문구는 요약이 나중에 바뀌면 사라진다', async () => 
   rerender(daemonOf({ screen: { enabled: true } }))
   expect(screen.queryByRole('alert')).toBeNull()
 })
+
+test('켜기 확인을 연 채 다른 곳에서 켜지면 확인이 접히고, 나중에 꺼져도 저절로 나타나지 않는다', () => {
+  const { rerender } = rig(daemonOf())
+  fireEvent.click(screen.getByRole('button', { name: '켜기' }))
+  expect(screen.getByText(/앞에 앉은 것처럼/)).toBeTruthy()
+  rerender(daemonOf({ screen: { enabled: true } }))
+  expect(screen.queryByText(/앞에 앉은 것처럼/)).toBeNull()
+  rerender(daemonOf())
+  expect(screen.queryByText(/앞에 앉은 것처럼/)).toBeNull()
+  expect(screen.getByRole('button', { name: '켜기' })).toBeTruthy()
+})
+
+test('폰에서 데몬이 끊기면 마지막 값 대신 연결이 끊겼다고 보인다', () => {
+  rig(daemonOf({ state: 'disconnected', screen: { enabled: true } }), { phone: true })
+  expect(screen.queryByText('화면 보기 · 켜짐')).toBeNull()
+  expect(screen.getByText(/krill 데몬에 닿지 않아요/)).toBeTruthy()
+})

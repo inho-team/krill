@@ -364,3 +364,31 @@ test('pair screen on the Windows desktop says computer', async () => {
   await flush()
   expect(claim).toHaveBeenCalledWith('ABCD2345', 'Office PC')
 })
+
+test('mobile settings: orca가 끊겨도 데몬 화면 상태 줄이 보이고, 데몬이 끊기면 연결이 끊겼다고 보인다', async () => {
+  const { SettingsScreen } = await import('../src/mobile/SettingsScreen.js')
+  const { SettingsProvider } = await import('../src/settings/SettingsProvider.js')
+  const hosts = [
+    connectedHost({ id: 'h1', name: 'MacBook' }),
+    connectedHost({
+      id: 'h2',
+      name: 'Mac mini',
+      isLocal: false,
+      state: 'disconnected',
+      daemon: { state: 'disconnected', terminals: false, screen: { enabled: true } },
+    }),
+  ]
+  const fake = fakeClient({ hosts })
+  render(
+    <I18nProvider lang="en">
+      <SettingsProvider client={fake.client} hosts={hosts} notify={() => undefined}>
+        <SettingsScreen hosts={hosts} lang="en" onLang={vi.fn()} onBack={vi.fn()} />
+      </SettingsProvider>
+    </I18nProvider>,
+  )
+  await flush()
+  const region = screen.getByRole('region', { name: 'Mac mini · Screen viewing' })
+  expect(region.textContent).not.toContain('· on')
+  expect(region.textContent).toContain('not reachable')
+  expect(region.querySelectorAll('button')).toHaveLength(0)
+})

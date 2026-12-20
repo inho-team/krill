@@ -20,7 +20,14 @@ const NOTES: Record<Exclude<ScreenState, 'live'>, MessageKey> = {
   no_screen_permission: 'screen.no_screen_permission',
   helper_failed: 'screen.helper_failed',
 }
-const REOPENABLE = new Set<ScreenState>(['no_screen_permission', 'helper_failed', 'decode_failed', 'disconnected'])
+const REOPENABLE = new Set<ScreenState>([
+  'no_screen_permission',
+  'helper_failed',
+  'decode_failed',
+  'disconnected',
+  'disabled',
+  'unavailable',
+])
 /** 크기를 모를 때 쓰는 모니터 비율. */
 const DEFAULT_SCREEN: Size = { width: 16, height: 9 }
 

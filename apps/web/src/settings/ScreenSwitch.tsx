@@ -35,6 +35,8 @@ export function ScreenSwitch({ host, api }: { host: HostSummary; api?: Pick<Kril
   // 렌더 중에 맞춰 효과 없이 처리한다.
   if (waitingFor !== undefined && enabled === waitingFor) setWaitingFor(undefined)
   if (failedAt !== undefined && enabled !== failedAt) setFailedAt(undefined)
+  // 확인 패널을 연 채 켜졌으면 접는다. 나중에 꺼져도 저절로 나타나지 않게 한다.
+  if (confirming && enabled) setConfirming(false)
   useEffect(() => {
     if (waitingFor === undefined) return
     const timer = setTimeout(() => {
@@ -70,6 +72,13 @@ export function ScreenSwitch({ host, api }: { host: HostSummary; api?: Pick<Kril
   const showConfirm = confirming && !screenState.enabled
   const idle = !busy && !waiting
   const usable = idle && host.daemon.state === 'connected'
+
+  // 폰은 데몬이 끊기면 마지막 값 대신 끊겼다고 보인다.
+  if (!api && host.daemon.state !== 'connected') {
+    return (
+      <span style={{ ...note, color: 'var(--text)' }}>{`${t('screenSwitch.name')} · ${t('daemonLink.offline')}`}</span>
+    )
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
