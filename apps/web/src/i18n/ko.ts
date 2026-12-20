@@ -4,6 +4,10 @@ import type { MessageKey } from './en.js'
 export const ko: Record<MessageKey, string> = {
   'header.settings': '설정',
   'header.needsYou': '확인 필요 {count}',
+  'panel.left': '왼쪽 패널',
+  'panel.right': '오른쪽 패널',
+  'panel.openLeft': '왼쪽 패널 열기',
+  'panel.openRight': '오른쪽 패널 열기',
   'left.agents': '에이전트',
   'left.spaces': '스페이스',
   'left.addSpace': '스페이스 추가',

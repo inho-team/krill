@@ -2,6 +2,10 @@
 export const en = {
   'header.settings': 'Settings',
   'header.needsYou': 'Needs you {count}',
+  'panel.left': 'Left panel',
+  'panel.right': 'Right panel',
+  'panel.openLeft': 'Open left panel',
+  'panel.openRight': 'Open right panel',
   'left.agents': 'Agents',
   'left.spaces': 'Spaces',
   'left.addSpace': 'Add space',

@@ -223,3 +223,9 @@ export const MoreIcon = (p: P) => (
     <path d="M5 12h.01M12 12h.01M19 12h.01" />
   </Svg>
 )
+/** 양옆 패널 서랍 열기. */
+export const SidePanelIcon = ({ side, ...p }: P & { side: 'left' | 'right' }) => (
+  <Svg {...p}>
+    <path d={`M4 5h16v14H4zM${side === 'left' ? 9.5 : 14.5} 5v14`} />
+  </Svg>
+)

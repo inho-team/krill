@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AgentStatus, TicketStatus, WhoAmI } from '@krill/protocol'
-import { tabStatus, useKrill, worktreeOptions, type KrillStore, type Tab } from './api/store.js'
+import { tabStatus, useKrill, worktreeOptions, type KrillStore, type Tab, type WorktreeRef } from './api/store.js'
 import { browserErrorText } from './browser/AddressBar.js'
 import { AgentsPanel } from './chrome/AgentsPanel.js'
 import { MemberDialog } from './team/MemberDialog.js'
@@ -11,7 +11,9 @@ import { NoHosts } from './chrome/EmptyState.js'
 import { Header } from './chrome/Header.js'
 import { Notices } from './chrome/Notices.js'
 import { PanelTabs } from './chrome/PanelTabs.js'
+import { usePanelLayout } from './chrome/panel-layout.js'
 import { RemoteDialog } from './chrome/RemoteDialog.js'
+import { SidePanel } from './chrome/SidePanel.js'
 import { SpacesTree } from './chrome/SpacesTree.js'
 import { StatusBar } from './chrome/StatusBar.js'
 import { TabRow } from './chrome/TabRow.js'
@@ -71,7 +73,20 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const closeMenu = useCallback(() => setMenuOpen(false), [])
   const [ctx, setCtx] = useState<{ tab: Tab; x: number; y: number } | null>(null)
 
+  const layout = usePanelLayout()
+  /** 열린 서랍. 폭이 넓어져 패널이 고정되면 닫아, 다시 좁아져도 저절로 열리지 않는다. */
+  const [drawer, setDrawer] = useState<'left' | 'right'>()
+  const closeDrawer = useCallback(() => setDrawer(undefined), [])
+  if (drawer && layout[drawer] === 'docked') setDrawer(undefined)
+
   useEffect(() => store.start(), [store])
+  /** 패널에서 탭을 여는 동작. 서랍이면 가운데가 보이게 닫는다(이미 보던 탭을 다시 골라도). */
+  const opening =
+    <A extends unknown[]>(open: (...args: A) => void) =>
+    (...args: A) => {
+      open(...args)
+      closeDrawer()
+    }
 
   /** 고른 워크트리(없으면 마지막으로 고른 워크트리)에 새 터미널 탭을 연다. */
   const newTerminal = () => {
@@ -202,20 +217,20 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         fontSize: 13,
       }}
     >
-      <Header needsYou={needsYou} onNeedsYou={openNeedsYou} onSettings={() => openSettings()} />
-      <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-        <aside
-          data-region="left"
-          style={{
-            boxSizing: 'content-box',
-            flex: '0 0 260px',
-            minHeight: 0,
-            overflowY: 'auto',
-            display: 'flex',
-            flexDirection: 'column',
-            borderRight: '1px solid var(--line)',
-            background: 'var(--panel)',
-          }}
+      <Header
+        needsYou={needsYou}
+        onNeedsYou={openNeedsYou}
+        onSettings={() => openSettings()}
+        {...(layout.left === 'drawer' ? { onLeft: () => setDrawer('left') } : {})}
+        {...(layout.right === 'drawer' ? { onRight: () => setDrawer('right') } : {})}
+      />
+      <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }}>
+        <SidePanel
+          side="left"
+          mode={layout.left}
+          open={drawer === 'left'}
+          label={t('panel.left')}
+          onClose={closeDrawer}
         >
           <PanelTabs<'agents' | 'spaces'>
             tabs={[
@@ -273,9 +288,9 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               teams={teams}
               members={members}
               spaces={browserSpaces}
-              onSpace={store.openSpace}
-              onAttach={store.attachAgent}
-              onMember={openMember}
+              onSpace={opening(store.openSpace)}
+              onAttach={opening(store.attachAgent)}
+              onMember={opening(openMember)}
               onEditMember={setEditing}
               onEditTeam={setTeamAt}
               onTeamWorkflow={(id) => void store.openWorkflow('team', id).catch(() => {})}
@@ -289,14 +304,14 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               trees={trees}
               selected={selected}
               onSelectWorktree={store.selectWorktree}
-              onOpenTerminal={store.attachTerminal}
-              onNewTerminal={(ref) => {
+              onOpenTerminal={opening(store.attachTerminal)}
+              onNewTerminal={opening((ref: WorktreeRef) => {
                 store.selectWorktree(ref)
                 void store.openTerminal(ref, worktreeTitle(store, ref))
-              }}
+              })}
             />
           )}
-        </aside>
+        </SidePanel>
         <main
           data-region="center"
           style={{ flex: '1 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg)' }}
@@ -369,18 +384,12 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             ))
           )}
         </main>
-        <aside
-          data-region="right"
-          style={{
-            boxSizing: 'content-box',
-            flex: '0 0 340px',
-            minHeight: 0,
-            overflowY: 'auto',
-            display: 'flex',
-            flexDirection: 'column',
-            borderLeft: '1px solid var(--line)',
-            background: 'var(--panel)',
-          }}
+        <SidePanel
+          side="right"
+          mode={layout.right}
+          open={drawer === 'right'}
+          label={t('panel.right')}
+          onClose={closeDrawer}
         >
           <PanelTabs<'tickets' | 'files' | 'git'>
             tabs={[
@@ -461,7 +470,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               worktree={selected}
               changes={git.status?.changes ?? []}
               notify={store.notify}
-              onOpen={(path) => selected && store.openFile(selected, path)}
+              onOpen={opening((path: string) => selected && store.openFile(selected, path))}
             />
           ) : rightTab === 'git' ? (
             <GitPanel
@@ -469,7 +478,9 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               worktree={selected}
               view={git}
               notify={store.notify}
-              onOpenDiff={(path, staged) => selected && store.openFile(selected, path, { staged })}
+              onOpenDiff={opening(
+                (path: string, staged: boolean) => selected && store.openFile(selected, path, { staged }),
+              )}
             />
           ) : (
             <TicketsPanel
@@ -480,7 +491,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               onOpen={(id) => setTicketAt({ id })}
             />
           )}
-        </aside>
+        </SidePanel>
       </div>
       <StatusBar
         version={version}
