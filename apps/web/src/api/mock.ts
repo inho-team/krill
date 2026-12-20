@@ -397,6 +397,7 @@ export function createMockClient(device = false): KrillClient {
   return {
     ...createMockGit(),
     devices: createMockDevices(),
+    screen: { connect: () => ({ send: () => undefined, close: () => undefined }) },
     settings: {
       get: async () => settings,
       patch: async (p) => (settings = mergeSettings(settings, p)),

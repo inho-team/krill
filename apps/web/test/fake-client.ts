@@ -114,6 +114,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         return { send: (i) => void c.sent.push(i), close: () => void (c.closed = true) }
       },
     },
+    screen: { connect: () => ({ send: () => undefined, close: () => undefined }) },
     listHosts: async () => state.hosts,
     tree: async (hostId) => {
       treeCalls.push(hostId)

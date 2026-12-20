@@ -39,6 +39,8 @@ import type {
   CloudflarePatch,
   CloudflareStatus,
   RemoteStatus,
+  ScreenInput,
+  ScreenStatus,
   ServerMessage,
   SettingsPatch,
   TeamInput,
@@ -56,6 +58,14 @@ export type DeviceHandlers = {
 }
 /** 열린 기기 WS. 입력을 보내고 닫는다. */
 export type DeviceConnection = { send(input: DeviceInput): void; close(): void }
+
+/** 컴퓨터 화면 WS가 주는 것. 모양은 기기 WS와 같다. */
+export type ScreenHandlers = {
+  status(s: ScreenStatus): void
+  frame(b: ArrayBuffer): void
+  closed(code: number): void
+}
+export type ScreenConnection = { send(input: ScreenInput): void; close(): void }
 
 /** 공간 화면 WS가 주는 것: 열림, 물음과 알림(JSON), 그림(바이너리), 닫힘(닫기 코드). */
 export type BrowserScreenHandlers = {
@@ -113,6 +123,10 @@ export interface KrillClient {
     open(hostId: string, deviceId: string, opts: { phone?: boolean }): Promise<DeviceOpenResponse>
     shutdown(hostId: string, deviceId: string): Promise<void>
     connect(session: string, handlers: DeviceHandlers): DeviceConnection
+  }
+  /** 기기의 컴퓨터 화면(화면 탭). 닫기 코드는 SCREEN_CLOSE. */
+  screen: {
+    connect(hostId: string, handlers: ScreenHandlers): ScreenConnection
   }
   /** 고른 워크트리의 git(Git 패널·모바일 Changes). */
   git: {
@@ -302,6 +316,32 @@ export function createHttpClient(
   }
   connect()
 
+  /** 상태(JSON)와 프레임(바이너리)을 받고 입력을 보내는 WS 하나. */
+  const frameSocket = <Status, Input>(
+    path: string,
+    query: Record<string, string>,
+    handlers: { status(s: Status): void; frame(b: ArrayBuffer): void; closed(code: number): void },
+  ) => {
+    const params = new URLSearchParams({ ...query, ...(token ? { token } : {}) })
+    const sock = new WebSocket(`${base.replace(/^http/, 'ws')}/api/v1/${path}?${params}`)
+    sock.binaryType = 'arraybuffer'
+    sock.onmessage = (e) => {
+      if (typeof e.data === 'string') handlers.status(JSON.parse(e.data) as Status)
+      else if (e.data instanceof ArrayBuffer) handlers.frame(e.data)
+    }
+    sock.onclose = (e) => handlers.closed(e.code)
+    return {
+      // 열리기 전 입력은 버린다(화면이 live일 때만 보낸다).
+      send: (input: Input) => {
+        if (sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify(input))
+      },
+      close: () => {
+        sock.onclose = null
+        sock.close()
+      },
+    }
+  }
+
   const call = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
     const r = await fetch(`${base}${path}`, {
       ...init,
@@ -389,26 +429,10 @@ export function createHttpClient(
       shutdown: async (h, id) => {
         await call(`${host(h)}/devices/${encodeURIComponent(id)}/shutdown`, { method: 'POST' })
       },
-      connect: (session, handlers) => {
-        const params = new URLSearchParams({ session, ...(token ? { token } : {}) })
-        const sock = new WebSocket(`${base.replace(/^http/, 'ws')}/api/v1/device-ws?${params}`)
-        sock.binaryType = 'arraybuffer'
-        sock.onmessage = (e) => {
-          if (typeof e.data === 'string') handlers.status(JSON.parse(e.data) as DeviceStatus)
-          else if (e.data instanceof ArrayBuffer) handlers.frame(e.data)
-        }
-        sock.onclose = (e) => handlers.closed(e.code)
-        return {
-          // 열리기 전 입력은 버린다(화면이 live일 때만 보낸다).
-          send: (input) => {
-            if (sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify(input))
-          },
-          close: () => {
-            sock.onclose = null
-            sock.close()
-          },
-        }
-      },
+      connect: (session, handlers) => frameSocket<DeviceStatus, DeviceInput>('device-ws', { session }, handlers),
+    },
+    screen: {
+      connect: (id, handlers) => frameSocket<ScreenStatus, ScreenInput>('screen-ws', { host: id }, handlers),
     },
     git: {
       status: (h, worktree) => call(`${host(h)}/git/status?${q({ worktree })}`),
