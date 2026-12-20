@@ -31,7 +31,11 @@ const snapshot = async (id: string): Promise<Checkpoint> => {
 const ops: Record<string, (...params: any[]) => unknown> = {
   list: () => manager.list(),
   create: (opts) => manager.create(opts),
-  write: (id, text) => manager.write(id, text),
+  // 답한 직후 강제 종료해도 입력이 남게 호스트가 받은 것까지 확인한다. 호스트는 명령을 순서대로 처리한다.
+  write: async (id, text) => {
+    manager.write(id, text)
+    await manager['host'].call({ op: 'ping' })
+  },
   resize: (id, cols, rows) => manager.resize(id, cols, rows),
   close: (id) => manager.close(id),
   snapshot,
