@@ -65,6 +65,12 @@ test('390: 화면 자판이 올라와도 PIN 칸과 단추가 보인다', async 
 test('820: 태블릿 설정에서 잠금을 풀고 관리한다', async ({ page }) => {
   await open(page, 820, 1180)
   await page.getByRole('button', { name: 'Settings', exact: true }).tap()
+  // 손가락 크기로 키우면서 동그란 강조색 단추가 찌그러지지 않는다.
+  const swatch = (await page
+    .getByRole('button', { name: /^Accent/ })
+    .first()
+    .boundingBox())!
+  expect(swatch.width).toBe(swatch.height)
   await page.getByRole('button', { name: 'Daemons · remote' }).tap()
   await unlock(page)
   await fits(page, '[role=dialog]')

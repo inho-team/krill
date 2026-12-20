@@ -243,6 +243,7 @@ const FONTS: { font: KrillSettings['terminalFont']; label: string }[] = [
 
 function General({ local, lang, onLang, client }: Props) {
   const { t } = useI18n()
+  const dot = useCoarsePointer() ? 32 : 22
   const { settings, patch } = useKrillSettings()
   return (
     <div style={card}>
@@ -261,9 +262,11 @@ function General({ local, lang, onLang, client }: Props) {
             aria-pressed={settings.accent === c}
             onClick={() => void patch({ accent: c })}
             style={{
-              width: 22,
-              height: 22,
-              borderRadius: 11,
+              width: dot,
+              height: dot,
+              // 손가락 크기 규칙(44px)이 세로로만 늘리지 않게 한다.
+              minHeight: dot,
+              borderRadius: dot / 2,
               background: c,
               outline: settings.accent === c ? '2px solid var(--text)' : 'none',
               outlineOffset: 2,
