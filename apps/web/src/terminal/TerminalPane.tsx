@@ -6,6 +6,7 @@ import type { KrillStore, Pane } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { ShortcutKeys, useKeyLatch } from '../mobile/ShortcutKeys.js'
 import { createInputBatcher } from './input.js'
+import { composeJamo, isIOS } from './jamo-input.js'
 import { DaemonBanner, GapBanner } from './GapBanner.js'
 import { muteReplies } from './mute-replies.js'
 import { PhoneFitBanner } from './PhoneFitBanner.js'
@@ -40,6 +41,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
   // apply는 안정된 함수라(useCallback) 터미널을 다시 만들지 않는다.
   const applyLatch = latch.apply
   const sendRef = useRef<(d: string) => void>(() => {})
+  const finishRef = useRef<() => void>(() => {})
   // 제목이 바뀌어도 터미널을 다시 만들지 않도록 id만 쓴다.
   const { hostId, terminalId } = pane
   const { settings, light } = useKrillSettings()
@@ -95,6 +97,8 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
     const batcher = createInputBatcher(session.input)
     // 폰 단축키 줄의 ctrl·alt가 걸려 있으면 다음 글자에 붙인다.
     const onData = term.onData((d) => batcher.push(applyLatch(d)))
+    const jamo = isIOS() ? composeJamo(term) : undefined
+    finishRef.current = () => jamo?.finish()
     sendRef.current = (d) => {
       batcher.push(d)
       term.focus()
@@ -123,6 +127,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
       el.removeEventListener('krill-refit', refit)
       clearTimeout(timer)
       ro.disconnect()
+      jamo?.dispose()
       batcher.flush()
       onData.dispose()
       ta?.removeEventListener('focus', onFocus)
@@ -178,7 +183,12 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
         )}
         <div ref={ref} data-terminal={pane.terminalId} style={{ flex: 1, minWidth: 0, minHeight: 0 }} />
       </div>
-      {keys && <ShortcutKeys latch={latch} onSend={(d) => sendRef.current(d)} />}
+      {keys && (
+        // 조합하던 한글을 먼저 보낸 뒤 단축키를 처리한다.
+        <div style={{ flex: 'none' }} onClickCapture={() => finishRef.current()}>
+          <ShortcutKeys latch={latch} onSend={(d) => sendRef.current(d)} />
+        </div>
+      )}
     </div>
   )
 }

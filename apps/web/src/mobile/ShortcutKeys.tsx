@@ -31,7 +31,8 @@ export function useKeyLatch(): KeyLatch {
   const apply = useCallback(
     (data: string) => {
       const { ctrl, alt } = live.current
-      if (!ctrl && !alt) return data
+      // 빈 글은 xterm이 조합을 끝낼 때 보낸다. 걸린 키를 풀지 않는다.
+      if (!data || (!ctrl && !alt)) return data
       update({ ctrl: false, alt: false })
       let out = data
       if (ctrl) out = [...out].map(ctrlChar).join('')
