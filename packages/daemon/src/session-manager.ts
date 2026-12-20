@@ -78,6 +78,8 @@ export type ManagerOptions = {
 const HOST_IDLE_MS = 15_000
 /** 앞 데몬이 방금 죽었으면 호스트가 끊김을 알아챌 때까지 잠깐 거절된다. */
 const BUSY_RETRY_MS = 2000
+/** 끝낼 때 호스트의 답을 기다리는 시간. launcher가 데몬을 기다리는 10초보다 짧아야 한다. */
+const DETACH_MS = 5000
 const MAX_SIZE = 1000
 /** 호스트 재생 버퍼(512KiB)보다 넉넉하게 읽어 대조한다. */
 const COMPARE_BYTES = 1024 * 1024
@@ -277,7 +279,23 @@ export class SessionManager {
     await this.remove(entry)
   }
 
-  /** 호스트와의 연결만 끊는다. 터미널은 계속 산다. */
+  /**
+   * 보낸 입력을 호스트가 모두 받은 뒤에 연결을 끊는다. 터미널은 계속 산다.
+   * 그냥 끊으면 호스트가 아직 읽지 않은 입력을 버릴 수 있다. 호스트는 명령을 순서대로 처리하므로 답이 오면 다 받은 것이다.
+   */
+  async detach(): Promise<void> {
+    // 호스트는 답한 뒤 연결을 닫는다. 호스트를 잃은 것으로 보지 않는다.
+    this.host.off('close', this.lost)
+    let timer: NodeJS.Timeout | undefined
+    await Promise.race([
+      this.host.call({ op: 'detach' }).catch(() => undefined),
+      new Promise((r) => (timer = setTimeout(r, DETACH_MS))),
+    ])
+    clearTimeout(timer)
+    this.destroy()
+  }
+
+  /** 호스트와의 연결만 바로 끊는다. 터미널은 계속 산다. */
   destroy(): void {
     this.host.off('close', this.lost)
     this.host.destroy()
