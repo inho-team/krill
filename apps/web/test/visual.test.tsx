@@ -197,3 +197,33 @@ test.each([false, true])('크게 보기(폰 %s)', async (mobile) => {
   fireEvent.click(screen.getByRole('button', { name: '닫기' }))
   expect(screen.queryByRole('dialog')).toBeNull()
 })
+
+test('화면에서 멀어지면 틀을 내리고 높이를 남기며, 돌아오면 다시 읽지 않는다', async () => {
+  let tell: (near: boolean, size?: number) => void = () => undefined
+  let options: IntersectionObserverInit | undefined
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(run: (e: object[]) => void, o: IntersectionObserverInit) {
+        options = o
+        tell = (isIntersecting, size = 100) => run([{ isIntersecting, boundingClientRect: { width: size } }])
+      }
+      observe() {}
+      disconnect() {}
+    },
+  )
+  const read = vi.fn(async () => page())
+  await show(read)
+  expect(options).toMatchObject({ rootMargin: '800px 0px' })
+  expect(read).not.toHaveBeenCalled()
+  await act(async () => tell(true))
+  await post({ type: 'orca-visual-size', channel: channelOf(frame()), height: 300 })
+  await act(async () => tell(false, 0))
+  expect(frame()).toBeTruthy()
+  await act(async () => tell(false))
+  expect(document.querySelector('iframe')).toBeNull()
+  expect(document.querySelector<HTMLElement>('[data-visual-space]')!.style.minHeight).toBe('300px')
+  await act(async () => tell(true))
+  expect(frame().style.height).toBe('300px')
+  expect(read).toHaveBeenCalledOnce()
+})

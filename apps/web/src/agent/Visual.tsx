@@ -1,5 +1,5 @@
 import type { AgentVisual } from '@krill/protocol'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useI18n } from '../i18n/index.js'
 import { CloseIcon, ExpandIcon, RefreshIcon } from '../theme/icons.js'
@@ -8,6 +8,8 @@ import { VisualFrame, type VisualPage } from './VisualFrame.js'
 /** 그림을 읽는 방법. 기기와 세션은 부르는 쪽이 안다. */
 export type VisualSource = {
   read(file: string, lang: 'ko' | 'en', signal: AbortSignal): Promise<AgentVisual>
+  /** 대화를 스크롤하는 요소. 여기서 멀어진 그림은 내린다. */
+  scroller?: RefObject<HTMLElement | null>
 }
 
 type State =
@@ -16,6 +18,25 @@ type State =
   | { kind: 'reason'; reason: 'missing' | 'unreadable' | 'unsupported' | 'failed' }
 
 const FIRST_HEIGHT = 160
+
+/** 그림이 화면 근처(위아래 800px)에 있는지. 긴 채팅에서 틀이 계속 쌓이지 않게 한다. */
+function useNear(ref: RefObject<HTMLElement | null>, scroller: RefObject<HTMLElement | null> | undefined): boolean {
+  const [near, setNear] = useState(typeof IntersectionObserver !== 'function')
+  useEffect(() => {
+    if (!ref.current || typeof IntersectionObserver !== 'function') return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const e = entries.at(-1)!
+        // 탭이 숨겨지면 크기가 0이 된다. 멀어진 것이 아니다.
+        if (e.boundingClientRect.width > 0) setNear(e.isIntersecting)
+      },
+      { root: scroller?.current ?? null, rootMargin: '800px 0px' },
+    )
+    observer.observe(ref.current)
+    return () => observer.disconnect()
+  }, [ref, scroller])
+  return near
+}
 
 /** 답 안의 그림 하나: 제목 줄, 격리된 틀, 보여 줄 수 없을 때의 이유. */
 export function Visual({
@@ -37,6 +58,11 @@ export function Visual({
   const [big, setBig] = useState(false)
   const reading = useRef<AbortController>(undefined)
   const turn = useRef(0)
+  const figure = useRef<HTMLElement>(null)
+  const near = useNear(figure, source?.scroller)
+  // 처음 화면 근처에 왔을 때 읽는다. 그 뒤에는 멀어졌다 와도 다시 읽지 않는다.
+  const [seen, setSeen] = useState(false)
+  if (near && !seen) setSeen(true)
 
   const load = useCallback(() => {
     reading.current?.abort()
@@ -56,13 +82,13 @@ export function Visual({
     )
   }, [source, file, lang, over])
   useEffect(() => {
-    load()
+    if (seen) load()
     return () => reading.current?.abort()
-  }, [load])
+  }, [seen, load])
 
   const size = mobile ? 40 : 28
   return (
-    <figure data-item="visual" style={{ margin: 0, minWidth: 0 }}>
+    <figure ref={figure} data-item="visual" style={{ margin: 0, minWidth: 0 }}>
       <figcaption style={{ display: 'flex', alignItems: 'center', gap: 4, minHeight: size }}>
         <span
           style={{
@@ -99,8 +125,8 @@ export function Visual({
           )}
         </div>
       ) : (
-        <div style={{ borderRadius: 8, overflow: 'hidden', minHeight: state.kind === 'ready' ? undefined : height }}>
-          {state.kind === 'ready' && (
+        <div data-visual-space style={{ borderRadius: 8, overflow: 'hidden', minHeight: height }}>
+          {state.kind === 'ready' && near && (
             <VisualFrame key={state.turn} visual={state.visual} title={title} height={height} onHeight={setHeight} />
           )}
         </div>
