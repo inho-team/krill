@@ -93,6 +93,8 @@
   border: 1px solid var(--line2);
   text-align: left;
   vertical-align: top;
+  /* 옆으로 스크롤되므로 낱말 중간에서 쪼개지 않는다. 320px을 넘는 긴 낱말만 쪼갠다. */
+  overflow-wrap: break-word;
 }
 .md th {
   background: var(--surface);

@@ -57,4 +57,13 @@ test('폰에서도 표와 코드만 옆으로 스크롤한다', async ({ page })
   ).toBe(0)
   expect(await over('.md [data-scroll-x]')).toBeGreaterThan(0)
   expect(await over('.md pre')).toBeGreaterThan(0)
+  // 표는 옆으로 스크롤되므로 짧은 값이 글자 중간에서 쪼개지지 않는다.
+  const lines = (text: string) =>
+    page.getByRole('cell', { name: text, exact: true }).evaluate((td) => {
+      const r = document.createRange()
+      r.selectNodeContents(td)
+      return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size
+    })
+  expect(await lines('120,000')).toBe(1)
+  expect(await lines('190ms')).toBe(1)
 })
