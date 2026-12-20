@@ -13,6 +13,7 @@ import { SettingsScreen } from './SettingsScreen.js'
 import { SpacesScreen } from './SpacesScreen.js'
 import { TeamsScreen } from './TeamsScreen.js'
 import { TicketsScreen } from './TicketsScreen.js'
+import { appHeight, useKeyboardInset } from '../theme/keyboard-inset.js'
 import { useOpenSpace } from '../pwa/open-space.js'
 import { browserPushEnv } from '../pwa/push.js'
 
@@ -51,6 +52,8 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
     [who?.kind, store],
   )
 
+  const inset = useKeyboardInset()
+
   useEffect(() => store.start(), [store])
   useOpenSpace(store, () => {
     setSettings(false)
@@ -83,11 +86,12 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
       className="kr"
       data-layout="mobile"
       style={{
-        height: '100dvh',
+        height: appHeight(inset),
         boxSizing: 'border-box',
         // 홈 화면 앱(단독 창)에서 상태 표시줄·홈 표시줄에 가리지 않게 한다. 브라우저·e2e에서는 0이다.
         paddingTop: 'env(safe-area-inset-top)',
-        paddingBottom: 'env(safe-area-inset-bottom)',
+        // 자판이 열리면 홈 표시줄은 자판 뒤에 있다.
+        paddingBottom: inset ? 0 : 'env(safe-area-inset-bottom)',
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',

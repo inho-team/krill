@@ -5,6 +5,7 @@ import { browserErrorText } from './browser/AddressBar.js'
 import { AgentsPanel } from './chrome/AgentsPanel.js'
 import { MemberDialog } from './team/MemberDialog.js'
 import { TeamDialog } from './team/TeamDialog.js'
+import { appHeight, useKeyboardInset } from './theme/keyboard-inset.js'
 import { KanbanIcon, PersonPlusIcon, PlusIcon } from './theme/icons.js'
 import { AddHostDialog } from './chrome/AddHostDialog.js'
 import { NoHosts } from './chrome/EmptyState.js'
@@ -73,6 +74,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const closeMenu = useCallback(() => setMenuOpen(false), [])
   const [ctx, setCtx] = useState<{ tab: Tab; x: number; y: number } | null>(null)
 
+  const inset = useKeyboardInset()
   const layout = usePanelLayout()
   /** 열린 서랍. 폭이 넓어져 패널이 고정되면 닫아, 다시 좁아져도 저절로 열리지 않는다. */
   const [drawer, setDrawer] = useState<'left' | 'right'>()
@@ -208,7 +210,13 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       className="kr"
       style={{
         position: 'relative',
-        height: '100vh',
+        height: appHeight(inset),
+        boxSizing: 'border-box',
+        // 홈 화면에 설치한 태블릿에서 상태 표시줄·홈 표시줄에 가리지 않게 한다. 맥 창에서는 0이다.
+        paddingTop: 'env(safe-area-inset-top)',
+        paddingRight: 'env(safe-area-inset-right)',
+        paddingBottom: inset ? 0 : 'env(safe-area-inset-bottom)',
+        paddingLeft: 'env(safe-area-inset-left)',
         display: 'flex',
         flexDirection: 'column',
         fontFamily: "Inter, 'Noto Sans KR', system-ui, sans-serif",

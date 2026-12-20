@@ -23,10 +23,12 @@ type Props = {
   phone?: boolean
   /** 모바일 터미널 위 안내 줄(폰 크기·복원 시간). */
   note?: string
+  /** 아래 단축키 줄(esc·ctrl·방향키). 기본은 모바일 화면에서만 둔다. */
+  keys?: boolean
 }
 
 /** 터미널 한 칸(4.1절: mono 12.5px, 줄 높이 1.7, padding 16px 20px). */
-export function TerminalPane({ store, pane, focus, mobile, phone, note }: Props) {
+export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = mobile }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const { t } = useI18n()
@@ -156,7 +158,8 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note }: Props)
 
   return (
     <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-      {!mobile && <PhoneFitBanner store={store} hostId={hostId} terminalId={terminalId} />}
+      {/* 이 화면이 폰 크기로 쓰는 중이면 되돌리라고 알리지 않는다. */}
+      {!mobile && !phone && <PhoneFitBanner store={store} hostId={hostId} terminalId={terminalId} />}
       <DaemonBanner store={store} hostId={hostId} terminalId={terminalId} />
       <GapBanner store={store} hostId={hostId} terminalId={terminalId} />
       <div
@@ -175,7 +178,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note }: Props)
         )}
         <div ref={ref} data-terminal={pane.terminalId} style={{ flex: 1, minWidth: 0, minHeight: 0 }} />
       </div>
-      {mobile && <ShortcutKeys latch={latch} onSend={(d) => sendRef.current(d)} />}
+      {keys && <ShortcutKeys latch={latch} onSend={(d) => sendRef.current(d)} />}
     </div>
   )
 }

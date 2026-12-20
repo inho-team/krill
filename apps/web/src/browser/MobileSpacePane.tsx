@@ -6,25 +6,6 @@ import { AskCard } from './AskCard.js'
 import { ScreenView, type ScreenHandle } from './ScreenView.js'
 import { pageLabel, useSpace } from './useSpace.js'
 
-/** 자판이 가린 높이. 폰 자판은 화면을 줄이지 않고 덮는다. */
-function useKeyboardInset(on: boolean): number {
-  const [inset, setInset] = useState(0)
-  useEffect(() => {
-    const v = window.visualViewport
-    if (!on || !v) return
-    const measure = () => setInset(Math.max(0, Math.round(window.innerHeight - v.height - v.offsetTop)))
-    measure()
-    v.addEventListener('resize', measure)
-    v.addEventListener('scroll', measure)
-    return () => {
-      v.removeEventListener('resize', measure)
-      v.removeEventListener('scroll', measure)
-      setInset(0)
-    }
-  }, [on])
-  return inset
-}
-
 /** 폰에서 보는 에이전트 공간(시안 5.4절). 이어받으면 화면 전송으로 조작한다. */
 export function MobileSpacePane({ store, tab, active }: { store: KrillStore; tab: SpaceTab; active: boolean }) {
   const { t } = useI18n()
@@ -32,7 +13,6 @@ export function MobileSpacePane({ store, tab, active }: { store: KrillStore; tab
   const [typing, setTyping] = useState(false)
   const [noPaste, setNoPaste] = useState(false)
   const view = useRef<ScreenHandle>(null)
-  const inset = useKeyboardInset(typing)
   const { space, page, mine } = s
   useEffect(() => {
     if (!noPaste) return
@@ -76,8 +56,6 @@ export function MobileSpacePane({ store, tab, active }: { store: KrillStore; tab
         flexDirection: 'column',
         gap: 10,
         padding: '10px 12px 16px',
-        // 자판 바로 위까지 페이지와 단추를 보인다.
-        ...(inset ? { paddingBottom: inset + 8 } : {}),
       }}
     >
       {!typing && page && (
