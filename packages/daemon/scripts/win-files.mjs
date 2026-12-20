@@ -8,12 +8,12 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { HOST_SHA256 } from '../src/install/host-sha256.ts'
 
-const NODE = 'v24.24.0'
+export const NODE = 'v24.24.0'
 const NODE_PTY = '1.2.0-beta.19'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const hash = (algorithm, data, encoding = 'hex') => createHash(algorithm).update(data).digest(encoding)
+export const hash = (algorithm, data, encoding = 'hex') => createHash(algorithm).update(data).digest(encoding)
 
-async function download(url) {
+export async function download(url) {
   const r = await fetch(url)
   if (!r.ok) throw new Error(`${url}: ${r.status}`)
   return Buffer.from(await r.arrayBuffer())
