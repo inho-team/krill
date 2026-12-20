@@ -12,6 +12,9 @@ import { BrowserScreens } from './browser-screen.js'
 import { BrowserPicker } from './browser-pick.js'
 import { BrowserSessions } from './browser-sessions.js'
 import { mountBrowserRoutes } from './browser-routes.js'
+import { ComputerControl } from './computer-control.js'
+import { ComputerLinks } from './computer-links.js'
+import { mountComputerRoutes, mountComputerSettingRoutes } from './computer-routes.js'
 import { AgentRelay } from './agent-relay.js'
 import { AgentStatusWatcher } from './agent-status.js'
 import { terminalAgents } from './terminal-agents.js'
@@ -40,6 +43,7 @@ import { WorkflowsService } from './workflows.js'
 import { WorkflowEngine, type TicketEvent } from './workflow-engine.js'
 import {
   type BrowserSnapshot,
+  type ComputerSnapshot,
   composeFirstMessage,
   parseTicketKey,
   type AgentSummary,
@@ -209,15 +213,16 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     log,
   })
   const push = new PushService({ store, ...(opts.pushFetch ? { fetch: opts.pushFetch } : {}), log })
+  const sessionName = (s: AgentSummary) =>
+    teams.snapshot().members.find((m) => m.session?.hostId === s.hostId && m.session.sessionId === s.sessionId)?.name ??
+    s.title
   const alerter = new Alerter({
     settings: () => readSettings(store),
     push,
     ...(opts.onAlert ? { desktop: opts.onAlert } : {}),
     lang: opts.alertLang ?? (() => 'en'),
     now: Date.now,
-    sessionName: (s) =>
-      teams.snapshot().members.find((m) => m.session?.hostId === s.hostId && m.session.sessionId === s.sessionId)
-        ?.name ?? s.title,
+    sessionName,
     log,
   })
   // 기준선: 서버가 켜질 때 이미 기다리던 실행에는 알리지 않는다.
@@ -303,6 +308,32 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
       return (bound ?? assigneeOf(ticket))?.name
     },
   })
+  const lookup = new CliLookup(hosts, log)
+  const computerLinks = new ComputerLinks(store, hosts, deps, log)
+  const computer = new ComputerControl({
+    links: computerLinks,
+    lookup,
+    computer: deps.computer,
+    root: async (hostId, me) => deps.agentRoot(hosts.connection(hostId), me),
+    chats: {
+      // 터미널 에이전트에는 카드를 띄울 채팅이 없다.
+      has: (hostId, sessionId) => {
+        const s = watcher.find(hostId, sessionId)
+        return !!s && s.terminalId === undefined
+      },
+      ready: (hostId) => watcher.ready(hostId),
+    },
+    tell: async ({ hostId, sessionId }, text) =>
+      void (await deps.sendToAgent(hosts.connection(hostId), { id: sessionId, text, requestId: randomUUID() })),
+    log,
+  })
+  watcher.on('agents', (hostId: string) => computer.onAgents(hostId))
+  computer.on('computer', ({ asks }: ComputerSnapshot) =>
+    alerter.onComputer(asks, ({ hostId, sessionId }) => {
+      const s = watcher.find(hostId, sessionId)
+      return s && sessionName(s)
+    }),
+  )
   const app = createApi(hosts, {
     devices,
     auth: sessionTokenApiAuth(opts.sessionToken),
@@ -328,6 +359,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     devices,
     alerts: alerter,
     browser,
+    computer,
     screens: new BrowserScreens(browser, browserAgents),
     daemons,
     deps,
@@ -346,6 +378,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     devices,
     push,
     browser: { service: browser, agents: browserAgents },
+    computer,
     tailscale: createTailscale(tailscaleExec),
     createWs: (authorize, allowedOrigins) => createWsHandler({ ...wsDeps, authorize, allowedOrigins }),
     port: opts.externalPort ?? 47801,
@@ -354,6 +387,9 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   })
   app.get('/api/v1/whoami', (c) => c.json({ kind: 'local' } satisfies WhoAmI))
   mountAdminLockRoutes(app, lock)
+  mountComputerRoutes(app, computer)
+  // 앱 조작을 켜고 끄는 설정은 맥 창에서만 받는다.
+  mountComputerSettingRoutes(app, computerLinks)
   mountBrowserRoutes(app, browser, browserAgents, {
     picker: new BrowserPicker(browser, browserAgents),
     send: async ({ hostId, sessionId, text, image }) => {
@@ -374,13 +410,12 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   })
   // krill 명령은 화면과 다른 토큰을 쓴다. 정적 파일 처리보다 먼저 붙인다.
   const cliToken = randomBytes(32).toString('hex')
-  const lookup = new CliLookup(hosts, log)
   const messages = new CliMessages(hosts, lookup, deps, log)
   const cliTerminals = new CliTerminals(hosts, lookup, deps, store, log)
   const saved = new TaskStore(store)
   const taskWatch = new TaskWatch({ tasks: saved, hosts, watcher, deps, log })
   const tasks = new CliTasks(hosts, lookup, messages, deps, saved, taskWatch)
-  const cli = { tickets, teams, lookup, messages, tasks, terminals: cliTerminals, browser: browserAgents }
+  const cli = { tickets, teams, lookup, messages, tasks, terminals: cliTerminals, browser: browserAgents, computer }
   app.route(
     '/cli/v1',
     createCliRoutes(cli, (token) => (sameToken(token, cliToken) ? lookup.local() : undefined)),
@@ -450,6 +485,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     browserAgents,
     close: async () => {
       taskWatch.stop()
+      computer.close()
       await browserAgents.close()
       await browser.close()
       removeCliConnection(opts.dataDir, cliToken)

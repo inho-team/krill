@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import {
+  clearAgentSession,
   closeAgentSession,
   createEmptyAgentSession,
   readAgent,
@@ -65,16 +66,9 @@ test('시험 채팅이 만든 그림과 이미지를 읽는다', { timeout: 900_
   expect(visual.ok && visual.html).toContain(`data:image/png;base64,${PNG}`)
   expect(await readAgentVisual(conn, sessionId, 'none.html', { lang: 'ko' })).toEqual({ ok: false, reason: 'missing' })
 
-  // /clear 앞뒤의 그림은 읽히는지만 적는다(설계: 한쪽이 안 되면 이유를 보인다).
-  await sendToAgent(conn, { id: sessionId, text: '/clear', requestId: randomUUID() }).catch((e: Error) =>
-    console.log(`/clear 보내기: ${e.name}`),
-  )
-  await new Promise((r) => setTimeout(r, 8000))
-  await turn(sessionId, ask('after.html'), 2).catch((e: Error) =>
-    console.log(`/clear 뒤 차례: ${e.message.slice(0, 120)}`),
-  )
-  for (const file of ['probe.html', 'after.html']) {
-    const r = await readAgentVisual(conn, sessionId, file, { lang: 'ko' })
-    console.log(`/clear 뒤 ${file}: ${r.ok ? 'ok' : r.reason}`)
-  }
+  // 대화를 비워도 앞 그림과 새 그림을 모두 읽는다.
+  await clearAgentSession(conn, sessionId, 0)
+  await turn(sessionId, ask('after.html'))
+  for (const file of ['probe.html', 'after.html'])
+    expect(await readAgentVisual(conn, sessionId, file, { lang: 'ko' })).toMatchObject({ ok: true })
 })

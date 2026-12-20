@@ -127,6 +127,7 @@ test('daemons: hosts with latency and pairing buttons', async () => {
   await flush()
   expect(screen.getByText('Running')).toBeTruthy()
   expect(screen.getByText('Connected · 12ms')).toBeTruthy()
+  expect(screen.getAllByRole('checkbox', { name: 'Allow app control' })).toHaveLength(2)
   fireEvent.click(screen.getByRole('button', { name: 'Show pairing QR' }))
   fireEvent.click(screen.getByRole('button', { name: '+ Connect remote computer' }))
   expect([calls.pairing, calls.connect]).toEqual([1, 1])
@@ -142,6 +143,8 @@ test('daemons on a device: states are visible, managing needs an unlock', async 
   act(() => fake.client.unlock.gate.answer(true))
   await flush()
   expect(screen.getAllByRole('button', { name: 'Connect krill daemon' })).toHaveLength(2)
+  // 앱 조작은 맥 창에서만 켠다. 잠금을 풀어도 폰에는 없다.
+  expect(screen.queryByRole('checkbox', { name: 'Allow app control' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Show pairing QR' }))
   expect(calls.pairing).toBe(1)
 })

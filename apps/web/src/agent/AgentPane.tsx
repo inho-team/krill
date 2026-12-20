@@ -1,6 +1,7 @@
 import type { AgentModel } from '@krill/protocol'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useKrill, type AgentTab, type AgentView, type KrillStore } from '../api/store.js'
+import { ChatComputer } from '../computer/ChatComputer.js'
 import { useI18n } from '../i18n/index.js'
 import { AgentItems, type VisualSource } from './AgentItems.js'
 import { Composer } from './Composer.js'
@@ -149,6 +150,7 @@ export function AgentPane({
           )}
         </div>
       </div>
+      {sessionId && <ChatComputer store={store} hostId={hostId} sessionId={sessionId} mobile={mobile} />}
       <Composer
         agent={tab.agent}
         agentName={engineOf(tab.agent).name}

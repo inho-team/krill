@@ -21,7 +21,7 @@ type Props = {
   hosts: HostSummary[]
   lang: Lang
   onLang(l: Lang): void
-  client: Pick<KrillClient, 'remote' | 'daemon' | 'cliDevices' | 'unlock'>
+  client: Pick<KrillClient, 'remote' | 'daemon' | 'cliDevices' | 'unlock' | 'computer'>
   onPairing(): void
   onConnectRemote(): void
 }

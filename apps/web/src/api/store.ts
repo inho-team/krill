@@ -9,6 +9,8 @@ import {
   type BrowserLoginState,
   type BrowserPage,
   type BrowserSpaceView,
+  type ComputerAsk,
+  type ComputerUse,
   type HostSummary,
   type Member,
   type MemberInput,
@@ -121,7 +123,10 @@ export type KrillState = {
   browserSpaces: BrowserSpaceView[]
   /** 저장한 내 로그인을 아직 쓸 수 없는 이유. */
   browserLogin?: BrowserLoginState | undefined
-  /** 기기마다 orca 에이전트 세션 목록(agents.changed). */
+  /** 앱 조작 카드와 허용(computer.changed). */
+  computerAsks: ComputerAsk[]
+  computerUses: ComputerUse[]
+  /** 기기마다 orca 에이전트 세션 목록(agents.changed). 앱 조작 카드가 있는 채팅은 나를 기다리는 상태다. */
   agents: Record<string, AgentSummary[]>
   /** 기기마다 쓸 수 있는 에이전트 id. */
   agentsAvailable: Record<string, string[]>
@@ -166,6 +171,8 @@ export function createKrillStore(client: KrillClient) {
     notices: [],
     browserPages: {},
     browserSpaces: [],
+    computerAsks: [],
+    computerUses: [],
     agents: {},
     agentsAvailable: {},
     fits: {},
@@ -284,6 +291,16 @@ export function createKrillStore(client: KrillClient) {
     set({ browserPages: byId, browserSpaces: spaces, tabs, activeTabId })
   }
 
+  /** 서버가 준 그대로의 에이전트 목록. */
+  const sessionsOf = new Map<string, AgentSummary[]>()
+  /** 앱 조작 카드가 있는 채팅을 나를 기다리는 상태로 바꾼다. 바뀐 것이 없으면 앞의 목록을 그대로 쓴다. */
+  const marked = (hostId: string, asks: ComputerAsk[]): AgentSummary[] => {
+    const list = sessionsOf.get(hostId) ?? []
+    const asking = new Set(asks.flatMap((a) => (a.session.hostId === hostId ? [a.session.sessionId] : [])))
+    if (!list.some((s) => asking.has(s.sessionId) && s.status !== 'attention')) return list
+    return list.map((s) => (asking.has(s.sessionId) ? { ...s, status: 'attention' } : s))
+  }
+
   const onMessage = (m: ServerMessage) => {
     switch (m.type) {
       case 'browser.changed':
@@ -329,9 +346,17 @@ export function createKrillStore(client: KrillClient) {
         pendingOpens.get(m.reqId)?.(m.terminalId)
         pendingOpens.delete(m.reqId)
         break
-      case 'agents.changed':
+      case 'computer.changed':
         set({
-          agents: { ...state.agents, [m.hostId]: m.sessions },
+          computerAsks: m.asks,
+          computerUses: m.uses,
+          agents: Object.fromEntries(Object.keys(state.agents).map((id) => [id, marked(id, m.asks)])),
+        })
+        break
+      case 'agents.changed':
+        sessionsOf.set(m.hostId, m.sessions)
+        set({
+          agents: { ...state.agents, [m.hostId]: marked(m.hostId, state.computerAsks) },
           agentsAvailable: { ...state.agentsAvailable, [m.hostId]: m.available },
           tabs: syncAgentTitles(state.tabs, m.hostId, m.sessions),
         })

@@ -1,8 +1,10 @@
 import {
+  alertText,
   DEFAULT_SETTINGS,
   type AgentSummary,
   type Alert,
   type BrowserSpaceView,
+  type ComputerAsk,
   type KrillSettings,
   type Workflow,
   type WorkflowRun,
@@ -217,4 +219,40 @@ test('터미널 에이전트는 일을 마쳤다고 알렸을 때만 Work done�
   t.a.onAgents('h1', [term('working')])
   t.a.onAgents('h1', [term('idle', true)])
   expect(t.sent.map((a) => a.kind)).toEqual(['needsYou', 'workDone'])
+})
+
+test('앱 조작 부탁은 카드마다 한 번 알리고, 에이전트가 쓴 이유는 넣지 않는다', () => {
+  const t = setup()
+  const ask = (id: string, over: object = {}): ComputerAsk => ({
+    id,
+    kind: 'use',
+    session: { hostId: 'h1', sessionId: 's1' },
+    hostId: 'h2',
+    host: '맥미니',
+    app: { id: 'com.apple.Numbers', name: 'Numbers' },
+    reason: '비밀 이유',
+    running: true,
+    browser: false,
+    ...(over as object),
+  })
+  t.a.onComputer([ask('c1')], () => '서하')
+  t.a.onComputer([ask('c1')], () => '서하')
+  expect(t.sent).toEqual([
+    {
+      kind: 'needsYou',
+      name: '서하',
+      detail: 'Numbers · 맥미니',
+      ask: 'use',
+      chat: { hostId: 'h1', sessionId: 's1' },
+      tag: 'computer-c1',
+    },
+  ])
+  t.a.onComputer([], () => undefined)
+  t.a.onComputer([ask('c2', { kind: 'front', action: 'click' })], () => undefined)
+  expect(t.sent[1]).toMatchObject({ ask: 'front', tag: 'computer-c2' })
+  expect(t.sent[1]).not.toHaveProperty('name')
+  expect(alertText('ko', t.sent[0]!).body).toBe('Numbers · 맥미니 앱을 조작하고 싶어 해요.')
+  expect(alertText('ko', t.sent[1]!).body).toBe('Numbers · 맥미니 창을 잠깐 앞으로 가져오고 싶어 해요.')
+  expect(alertText('en', t.sent[0]!).body).toBe('Wants to control Numbers · 맥미니.')
+  expect(alertText('en', t.sent[1]!).body).toBe('Wants to bring Numbers · 맥미니 to the front for a moment.')
 })

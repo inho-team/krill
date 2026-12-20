@@ -34,7 +34,7 @@ test('manifest has the install values and icons', () => {
 
 test('index.html links manifest, apple icon and safe-area viewport', () => {
   const html = readFileSync(join(root, 'index.html'), 'utf8')
-  expect(html).toContain('rel="manifest" href="/manifest.webmanifest"')
+  expect(html).toContain('rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"')
   expect(html).toContain('rel="apple-touch-icon" href="/apple-touch-icon.png"')
   expect(html).toContain('viewport-fit=cover')
   expect(html).toContain('name="apple-mobile-web-app-capable" content="yes"')

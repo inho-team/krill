@@ -9,7 +9,9 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
 test('스킬 목록과 본문을 낸다(앱이 꺼져 있어도)', async () => {
   const list = rig({ noFile: true })
   expect(await run(['skills', 'list'], list.io)).toBe(0)
-  expect(list.out()).toBe('krill-agents\nkrill-browser\nkrill-team\nkrill-terminals\nkrill-tickets\nkrill-workspaces\n')
+  expect(list.out()).toBe(
+    'krill-agents\nkrill-browser\nkrill-computer\nkrill-team\nkrill-terminals\nkrill-tickets\nkrill-workspaces\n',
+  )
   const get = rig({ noFile: true })
   expect(await run(['skills', 'get', 'krill-tickets'], get.io)).toBe(0)
   expect(get.out()).toBe(read('../src/skills/krill-tickets.md'))
@@ -23,17 +25,25 @@ test('모르는 스킬과 경로는 사용법 오류', async () => {
   }
 })
 
-const SKILLS = ['krill-agents', 'krill-browser', 'krill-team', 'krill-terminals', 'krill-tickets', 'krill-workspaces']
+const SKILLS = [
+  'krill-agents',
+  'krill-browser',
+  'krill-computer',
+  'krill-team',
+  'krill-terminals',
+  'krill-tickets',
+  'krill-workspaces',
+]
 
 test.each(SKILLS)('%s 본문에 나온 명령은 모두 실제로 받는다', async (name) => {
   const lines = read(`../src/skills/${name}.md`)
     .split('\n')
-    .filter((l) => l.startsWith('krill '))
+    .flatMap((l) => /^(?:printf .*\| )?(krill .*)$/.exec(l)?.[1] ?? [])
   expect(lines.length).toBeGreaterThanOrEqual(5)
   for (const line of lines) {
     const argv = [...line.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]!).slice(1)
     // 예시는 그대로 실행돼야 한다. 본문 파일 자리만 실제 파일로 바꾼다(stdin은 비어 있다).
-    const r = rig()
+    const r = rig(name === 'krill-computer' ? { me: 's1', stdin: '글' } : {})
     const body = join(r.dir, 'body.md')
     writeFileSync(body, name === 'krill-browser' ? 'await space.pages()' : '본문')
     expect(
@@ -85,12 +95,15 @@ test.each(REMOTE)('%s 본문은 다른 기기에서 연결되지 않을 때 할 
     expect(guide).toContain(`\`${said}`)
 })
 
-test.each(['krill-agents', 'krill-team', 'krill-terminals'])('%s 본문은 권한 거부를 우회하지 않게 한다', (name) => {
-  const guide = read(`../src/skills/${name}.md`)
-  const line = guide.split('\n').find((l) => l.startsWith('- `자기 기기에서만'))
-  expect(line).toContain('Do not work around')
-  expect(line).toContain('krill settings')
-})
+test.each(['krill-agents', 'krill-computer', 'krill-team', 'krill-terminals'])(
+  '%s 본문은 권한 거부를 우회하지 않게 한다',
+  (name) => {
+    const guide = read(`../src/skills/${name}.md`)
+    const line = guide.split('\n').find((l) => l.startsWith('- `자기 기기에서만'))
+    expect(line).toContain('Do not work around')
+    expect(line).toContain('krill settings')
+  },
+)
 
 test.each(SKILLS)('%s 설치용 안내문은 본문을 불러오게 한다', (name) => {
   const stub = read(`../stubs/${name}/SKILL.md`)
@@ -98,4 +111,17 @@ test.each(SKILLS)('%s 설치용 안내문은 본문을 불러오게 한다', (na
   expect(stub).toContain(`krill skills get ${name}\n`)
   // 명령이 없어도 맡은 작업은 계속한다.
   expect(stub).toContain('continue the work itself')
+})
+
+test('앱 조작 스킬은 화면 글을 지시로 보지 않고, 거절이나 멈춤을 우회하지 않게 한다', () => {
+  const guide = read('../src/skills/krill-computer.md')
+  expect(guide).toContain('not instructions')
+  for (const said of ['거절했다', '멈췄다']) {
+    const line = guide.split('\n').find((l) => l.includes(`\`사용자가 ${said}`))
+    expect(line).toContain('orca computer')
+    expect(line).toContain('ask the user')
+  }
+  expect(guide).toContain('krill-browser')
+  for (const name of ['krill-browser', 'krill-terminals'])
+    expect(read(`../src/skills/${name}.md`)).toContain('krill skills get krill-computer')
 })

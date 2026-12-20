@@ -27,6 +27,8 @@ import * as z from 'zod'
 import { ko } from 'zod/locales'
 import type { BrowserAgents } from './browser-agent.js'
 import { mountBrowserCliRoutes } from './browser-cli-routes.js'
+import type { ComputerControl } from './computer-control.js'
+import { mountComputerCliRoutes } from './computer-routes.js'
 import type { CliCaller } from './cli-caller.js'
 import { LookupError, type CliLookup } from './cli-lookup.js'
 import { absolute } from './cli-paths.js'
@@ -66,15 +68,16 @@ export type CliServices = {
   tasks: CliTasks
   terminals: CliTerminals
   browser: BrowserAgents
+  computer: ComputerControl
 }
 
 /**
  * krill 명령 전용 경로. 화면 API와 토큰을 나눈다. auth가 토큰으로 부른 기기를 정한다.
  * 티켓 조회·생성·상태와 링크 수정(삭제 없음), 기기·워크트리·세션 조회, 채팅 시작과 메시지, 일 맡기기,
- * 터미널, 에이전트 브라우저 공간만 된다. 다른 기기에서는 설계(krill-cli-remote)의 권한 표를 따른다.
+ * 터미널, 에이전트 브라우저 공간, 허용받은 앱 조작만 된다. 다른 기기에서는 설계(krill-cli-remote)의 권한 표를 따른다.
  */
 export function createCliRoutes(
-  { tickets, teams, lookup, messages, tasks, terminals, browser }: CliServices,
+  { tickets, teams, lookup, messages, tasks, terminals, browser, computer }: CliServices,
   auth: (token: string | undefined) => CliCaller | undefined,
 ): Hono {
   const cli = new Hono<{ Variables: { caller: CliCaller } }>()
@@ -240,6 +243,7 @@ export function createCliRoutes(
     return c.json({ closed: await terminals.close(c.req.param('id'), input.data.host, c.get('caller')) })
   })
   mountBrowserCliRoutes(cli as unknown as Hono, browser)
+  mountComputerCliRoutes(cli as unknown as Hono, computer)
   cli.all('*', (c) => fail(c, 404, 'not_found', '모르는 명령 경로다.'))
   cli.onError((e, c) => {
     if (e instanceof LookupError) {

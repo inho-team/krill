@@ -52,6 +52,8 @@ export type ApiErrorCode =
   | `daemon_${'bad_code' | 'not_tailnet' | 'refused' | 'unreachable' | 'update_failed' | 'screen_failed'}`
   /** 다른 기기에 krill 명령을 설치할 수 없다. */
   | `cli_${'tailscale_missing' | 'tailscale_error' | 'port_busy' | 'no_bundle'}`
+  /** 기기의 앱 조작을 켤 수 없다. */
+  | `computer_${'bad_code' | 'wrong_host' | 'no_control' | 'pair_failed' | 'unreachable'}`
 
 export type ApiError = {
   code: ApiErrorCode

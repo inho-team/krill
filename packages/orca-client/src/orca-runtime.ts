@@ -146,6 +146,11 @@ export type OrcaBundle = {
   }): Promise<OrcaVisualImages | 'abandoned'>
   composeNativeChatVisualPage(html: string, images: OrcaVisualImages, labels: OrcaVisualImageLabels): string
   recognizeAgentProcess(processName: string | null | undefined): { agent: string } | null
+  parseComputerTreeText(treeText: string): {
+    header: string[]
+    elements: { index: number; depth: number; lines: string[] }[]
+    footer: string[]
+  }
 }
 
 export const orca = bundle as OrcaBundle

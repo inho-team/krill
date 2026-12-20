@@ -57,3 +57,5 @@ export {
   extractNativeChatVisualStaticLinks,
   findNativeChatVisualImageRefs,
 } from '../../../docs/references/orca/src/shared/native-chat/visuals/native-chat-visual-images'
+// 컴퓨터 제어: 창 요소 글을 줄마다 나누기
+export { parseComputerTreeText } from '../../../docs/references/orca/src/shared/computer/computer-use-tree-text'

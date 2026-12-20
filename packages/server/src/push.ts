@@ -26,6 +26,7 @@ export function pushPayload(a: Alert, lang: 'en' | 'ko'): string {
     tag: a.tag,
     kind: a.kind,
     ...(a.space ? { space: a.space } : {}),
+    ...(a.chat ? { chat: a.chat } : {}),
   })
 }
 

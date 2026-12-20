@@ -2,7 +2,7 @@ import type { EventEmitter } from 'node:events'
 import type { Duplex } from 'node:stream'
 import * as orca from '@krill/orca-client'
 import type { HostState, OrcaConnection } from '@krill/orca-client'
-import { localPairingCode } from './local-pairing.js'
+import { localControlPairing, localPairingCode, revokeLocalPairing } from './local-pairing.js'
 
 export type HostConnectionLike = EventEmitter & {
   state: HostState
@@ -16,6 +16,8 @@ export type OrcaDeps = {
   setOrcaClientHome: typeof orca.setOrcaClientHome
   pairFromCode: typeof orca.pairFromCode
   localPairingCode: () => Promise<string>
+  localControlPairing: typeof localControlPairing
+  revokeLocalPairing: typeof revokeLocalPairing
   hostConnection: (conn: OrcaConnection) => HostConnectionLike
   listRepos: typeof orca.listRepos
   listWorktrees: typeof orca.listWorktrees
@@ -44,6 +46,7 @@ export type OrcaDeps = {
   waitForAgent: typeof orca.waitForAgent
   readAgent: typeof orca.readAgent
   sendAgentMessage: typeof orca.sendAgentMessage
+  clearAgentSession: typeof orca.clearAgentSession
   uploadAgentImage: typeof orca.uploadAgentImage
   stopAgent: typeof orca.stopAgent
   respondApproval: typeof orca.respondApproval
@@ -58,6 +61,8 @@ export type OrcaDeps = {
   git: orca.OrcaGit
   files: orca.OrcaFiles
   usage: orca.OrcaUsage
+  /** 조작 전용 연결로만 부른다. */
+  computer: orca.OrcaComputer
   /** 기기 칸: orca 터널, 에뮬레이터 RPC, 터널 위 adb, scrcpy. */
   openTunnel: typeof orca.openTunnel
   emulator: orca.OrcaEmulator
@@ -73,6 +78,8 @@ export function realOrcaDeps(): OrcaDeps {
     setOrcaClientHome: orca.setOrcaClientHome,
     pairFromCode: orca.pairFromCode,
     localPairingCode,
+    localControlPairing,
+    revokeLocalPairing,
     hostConnection: (conn) => orca.HostConnection.forOrca(conn),
     listRepos: orca.listRepos,
     listWorktrees: orca.listWorktrees,
@@ -102,6 +109,7 @@ export function realOrcaDeps(): OrcaDeps {
     waitForAgent: orca.waitForAgent,
     readAgent: orca.readAgent,
     sendAgentMessage: orca.sendAgentMessage,
+    clearAgentSession: orca.clearAgentSession,
     uploadAgentImage: orca.uploadAgentImage,
     stopAgent: orca.stopAgent,
     respondApproval: orca.respondApproval,
@@ -115,6 +123,7 @@ export function realOrcaDeps(): OrcaDeps {
     git: orca.orcaGit,
     files: orca.orcaFiles,
     usage: orca.orcaUsage,
+    computer: orca.orcaComputer,
     openTunnel: orca.openTunnel,
     emulator: orca.orcaEmulator,
     adb: (open) => new orca.AdbClient(open),

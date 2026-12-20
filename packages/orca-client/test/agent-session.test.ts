@@ -17,6 +17,7 @@ vi.mock('../src/rpc.js', async (orig) => {
 })
 
 const {
+  clearAgentSession,
   createAgentStatusCallbacks,
   createAgentStreamCallbacks,
   listAgents,
@@ -25,6 +26,7 @@ const {
   stopAgent,
   uploadAgentImage,
 } = await import('../src/agent-session.js')
+const { ClearBlocked } = await import('../src/errors.js')
 const { orca } = await import('../src/orca-runtime.js')
 
 beforeEach(() => {
@@ -122,6 +124,53 @@ describe('에이전트 쓰기', () => {
     expect(calls[0]!.params.body).toEqual({ kind: 'message', role: 'user', blocks: [{ type: 'text', text: '계속' }] })
     reply = { ok: false, refusal: { code: 'agent_session_busy', message: 'busy' } }
     await expect(sendAgentMessage({}, 'sess-0001', 2, 'x')).rejects.toThrow(/agentSession\.send: agent_session_busy/)
+  })
+})
+
+describe('대화 비우기', () => {
+  const cleared = { ok: true, fence: 3, value: { command: 'clear', state: 'completed', runtimeFence: 3 } }
+
+  test('글이 아니라 대화 명령으로 보내고 새 fence를 준다', async () => {
+    reply = cleared
+    expect(await clearAgentSession({}, 'sess-0001', 2)).toEqual({ fence: 3 })
+    const { method, params } = calls[0]!
+    expect(method).toBe('agentSession.conversationCommand')
+    expect(Object.keys(params).sort()).toEqual(['command', 'envelope'])
+    expect(params.command).toBe('clear')
+    expect(params.envelope).toMatchObject({
+      sessionId: 'sess-0001',
+      expectedRuntimeFence: 2,
+      payloadFingerprint: orca.structuredAgentSessionPayloadFingerprint({
+        method: 'agentSession.conversationCommand',
+        sessionId: 'sess-0001',
+        fields: { command: 'clear' },
+      }),
+    })
+  })
+
+  test('에이전트가 일하는 중이라 거절되면 ClearBlocked로 알린다', async () => {
+    reply = {
+      ok: false,
+      refusal: { code: 'agent_session_operation_invalid', message: 'Wait', details: { reason: 'turnActive' } },
+    }
+    await expect(clearAgentSession({}, 'sess-0001', 2)).rejects.toBeInstanceOf(ClearBlocked)
+  })
+
+  test('다른 거절은 원래 오류로 올린다', async () => {
+    reply = {
+      ok: false,
+      refusal: { code: 'agent_session_operation_invalid', details: { reason: 'rewindUnconfirmed' } },
+    }
+    const e = await clearAgentSession({}, 'sess-0001', 2).catch((x: unknown) => x)
+    expect(e).not.toBeInstanceOf(ClearBlocked)
+    expect(String(e)).toMatch(/agentSession\.conversationCommand: agent_session_operation_invalid/)
+  })
+
+  test('끝났다는 답이 아니거나 세션이 바뀌면 받은 값을 담아 알린다', async () => {
+    reply = { ok: true, fence: 3, value: { command: 'clear', state: 'unknown' } }
+    await expect(clearAgentSession({}, 'sess-0001', 2)).rejects.toThrow(/agentSession\.conversationCommand.*unknown/)
+    reply = { ...cleared, value: { ...cleared.value, replacementSessionId: 'sess-0002' } }
+    await expect(clearAgentSession({}, 'sess-0001', 2)).rejects.toThrow(/agentSession\.conversationCommand.*sess-0002/)
   })
 })
 
