@@ -22,8 +22,8 @@ export type SavedTask = {
     setupSkipped: boolean
     baseChanged: boolean
   }
-  /** 지금 차례. 다시 보낼 때 같은 글이 되게 글을 저장한다. */
-  round: { requestId: string; text: string; sent: boolean }
+  /** 마지막으로 맡긴 글. 다시 보낼 때 같은 글이 되게 저장한다. judged: 이 글의 차례를 이미 정했다. */
+  round: { requestId: string; text: string; sent: boolean; judged?: boolean }
   /** 같은 요청인지 가리는 입력의 해시. */
   input: string
   /** 이미 알린 차례. */
