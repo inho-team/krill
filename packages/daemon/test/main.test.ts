@@ -87,6 +87,10 @@ test('screen on·status·off 명령이 켜져 있는 데몬에 닿는다', async
     /화면 및 시스템 오디오 녹음: 허용 안 됨.*보안 > 화면 및 시스템 오디오 녹음\(옛 macOS는 화면 기록\)/,
   )
   expect(denied).toContain('손쉬운 사용: 허용됨')
+  for (const service of ['ScreenCapture', 'Accessibility'])
+    expect(denied).toContain(`tccutil reset ${service} dev.krill.screen\n`)
+  new ScreenSetting(dir).setPermission({ screen: true, input: true })
+  expect(await screen('status')).not.toContain('tccutil')
 
   const clients = new Clients(dir)
   const { token } = clients.claim(clients.createCode())!

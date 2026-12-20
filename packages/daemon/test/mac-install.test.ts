@@ -77,7 +77,7 @@ async function plist(path: string): Promise<Record<string, unknown>> {
   >
 }
 
-/** launchd 대신 launcher를 이 프로세스에서 돌린다. 진짜 launchctl과 tailscale은 부르지 않는다. */
+/** launchd 대신 launcher를 이 프로세스에서 돌린다. 진짜 launchctl, tailscale, tccutil은 부르지 않는다. */
 function world(onFinished: OnFinished) {
   const base = testDir()
   const home = join(base, '김 a&b')
@@ -90,11 +90,18 @@ function world(onFinished: OnFinished) {
   const calls: string[][] = []
   const logs: string[] = []
   const running: Promise<void>[] = []
+  /** 지운 권한 기록과, 그때 앱과 launchd에 올린 것이 있었는지 */
+  const resets: { args: string[]; app: boolean; loaded: number }[] = []
   /** bootout 바로 뒤의 bootstrap이 실패하는 횟수 */
   const busy = { left: 0 }
   /** launchctl이 일부러 다르게 굴게 한다. */
-  const odd: { onBootout?: (label: string) => void; bootoutFails?: boolean; stays?: string; appIgnoresKill?: boolean } =
-    {}
+  const odd: {
+    onBootout?: (label: string) => void
+    bootoutFails?: boolean
+    stays?: string
+    appIgnoresKill?: boolean
+    tccutilFails?: boolean
+  } = {}
   let serving: object = {}
   mkdirSync(home, { recursive: true })
   const stopDaemon = () => {
@@ -110,6 +117,11 @@ function world(onFinished: OnFinished) {
   const exec: Exec = async (file, args) => {
     calls.push([file, ...args])
     if (file === 'tailscale') return args[1] === 'status' ? JSON.stringify(serving) : ''
+    if (file === 'tccutil') {
+      if (odd.tccutilFails) throw new Error('tccutil reset: 실패')
+      resets.push({ args, app: existsSync(app), loaded: loaded.size })
+      return ''
+    }
     expect(file).toBe('launchctl')
     if (args[0] === 'bootstrap') {
       expect(args[1]).toBe(domain())
@@ -171,6 +183,7 @@ function world(onFinished: OnFinished) {
     logs,
     busy,
     odd,
+    resets,
     verbs,
     hangLauncher,
     serve: (status: object) => (serving = status),
@@ -258,6 +271,38 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
     expect(readdirSync(dirname(w.app))).toEqual([BUNDLE])
     expect(w.logs.join('\n')).toMatch(again)
     expect(await askLauncher(w.root)).toMatchObject({ ready: true })
+  })
+
+  test('앱이 바뀔 때만 그 앱의 권한 기록을 지우고, 실패해도 설치와 제거를 마친다', async ({ onTestFinished }) => {
+    const w = world(onTestFinished)
+    // 번들 ID가 빠지면 모든 앱의 권한이 지워진다. 앱이 있고 떠 있지 않을 때 지운다.
+    const both = ['ScreenCapture', 'Accessibility'].map((service) => ({
+      args: ['reset', service, SCREEN],
+      app: true,
+      loaded: 0,
+    }))
+    await w.install(w.pack('p'))
+    expect(w.resets.splice(0)).toEqual(both)
+    await w.install(w.pack('q', { 'daemon.mjs': stub('b'), 'runtime/launcher.mjs': 'launcher 2' }))
+    expect(w.resets).toEqual([])
+    await w.install(w.pack('r', { [`${BUNDLE}/${EXE}`]: 'app 2' }))
+    expect(w.resets.splice(0)).toEqual(both)
+    expect(w.logs.join('\n')).not.toContain('tccutil')
+    await w.uninstall()
+    expect(w.resets.splice(0)).toEqual(both)
+
+    w.odd.tccutilFails = true
+    const byHand = `  tccutil reset ScreenCapture ${SCREEN}\n  tccutil reset Accessibility ${SCREEN}`
+    expect(await w.install(w.pack('s'))).toEqual({ appChanged: true })
+    expect(await askLauncher(w.root)).toMatchObject({ ready: true })
+    expect(w.calls.filter(([file]) => file === 'tccutil').slice(-2)).toEqual(
+      both.map(({ args }) => ['tccutil', ...args]),
+    )
+    expect(w.logs.join('\n')).toContain(byHand)
+    w.logs.length = 0
+    await w.uninstall()
+    expect(existsSync(w.app)).toBe(false)
+    expect(w.logs.join('\n')).toContain(byHand)
   })
 
   test('다시 설치해도 등록 정보와 켜짐 상태가 남는다', async ({ onTestFinished }) => {
@@ -456,6 +501,7 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
     expect(readFileSync(agent, 'utf8')).toBe(foreign)
     expect(existsSync(info)).toBe(true)
     expect(w.loaded.has(DAEMON)).toBe(true)
+    expect(w.resets).toEqual([])
     for (const path of [agent, w.app]) expect(w.logs.join('\n')).toContain(path)
   })
 

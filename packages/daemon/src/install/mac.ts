@@ -7,7 +7,10 @@ import {
   launchDomain,
   launchTarget,
   macLauncher,
+  RESET_COMMANDS,
+  resetPermissions,
   SCREEN_LABEL,
+  SCREEN_PERMISSION_PLACE,
   type Exec,
 } from '../screen-module/launcher-mac.js'
 import { readCurrent, rename, writeCurrent } from './current.js'
@@ -147,10 +150,13 @@ export async function installMac(o: {
       await stopAgents({ root, exec, log, unloadMs: UNLOAD_MS }, LABELS)
       if (appChanged) {
         swapBundle(at)
+        // 제거한 앱이 남긴 기록이 있을 수 있어 처음 설치할 때도 지운다.
+        if (!(await resetPermissions(exec, log)))
+          log(`krill Screen을 허용해도 화면이 나오지 않으면 아래 명령으로 직접 지운다
+${RESET_COMMANDS}`)
         if (installed)
-          log(
-            '화면 앱이 바뀌었다. 시스템 설정 > 개인정보 보호 및 보안의 화면 및 시스템 오디오 녹음(옛 macOS는 화면 기록)과 손쉬운 사용에서 krill Screen을 다시 허용해야 한다',
-          )
+          log(`화면 앱이 바뀌어 권한을 다시 허용해야 한다. 화면을 켜 두었으면 screen off를 하고 몇 초 뒤 screen on을 해서 권한 창을 띄운다
+허용하는 곳: 시스템 설정 > 개인정보 보호 및 보안 > ${SCREEN_PERMISSION_PLACE}, 손쉬운 사용`)
       }
       for (const label of LABELS) writePlist(at.plist(label), plists[label]!)
       writeCurrent(root, now)
@@ -186,8 +192,13 @@ export async function uninstallMac(o: { home: string; exec: Exec; log?: Log; unl
   const targets = [...labels.map(at.plist), ...(removeApp ? [at.app] : []), ...inRoot]
   for (const label of labels) if (await isLoaded(exec, label)) log(`내린다: ${label}`)
   for (const path of targets) if (existsSync(path)) log(`지운다: ${path}`)
+  if (removeApp) log('지운다: krill Screen의 권한 기록')
 
   await stopAgents({ root, exec, log, unloadMs }, labels)
+  // macOS가 번들 ID로 앱을 찾으므로 앱을 지우기 전에 한다.
+  if (removeApp && !(await resetPermissions(exec, log)))
+    log(`krill Screen의 권한 기록이 남았을 수 있다. 시스템 설정에서 지우거나 아래 명령을 실행한다
+${RESET_COMMANDS}`)
   await stopServing((args) => {
     if (args.at(-1) === 'off') log(`지운다: tailscale ${args.join(' ')}`)
     return exec('tailscale', args)

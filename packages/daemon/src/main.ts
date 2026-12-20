@@ -12,13 +12,17 @@ import { install, openTerminals, uninstall, type Exec } from './install/install.
 import { askLauncher } from './install/launcher-status.js'
 import { installMac, uninstallMac } from './install/mac.js'
 import { DAEMON_PORT, encodeCode } from './protocol.js'
-import { macLauncher, type Exec as RunFile } from './screen-module/launcher-mac.js'
+import {
+  macLauncher,
+  RESET_COMMANDS,
+  SCREEN_PERMISSION,
+  SCREEN_PERMISSION_PLACE,
+  type Exec as RunFile,
+} from './screen-module/launcher-mac.js'
 import { ScreenSetting } from './screen-module/setting.js'
 
 const win = process.platform === 'win32'
 const mac = process.platform === 'darwin'
-/** macOS 설정에 나오는 이름. */
-const SCREEN_PERMISSION = '화면 및 시스템 오디오 녹음'
 const USAGE = `사용법: daemon.mjs <명령> [--dir <자료 폴더>]
   serve           터미널을 맡고 krill의 연결을 받는다 [--binary] [--conpty] [--port] [--no-tailscale] [--no-terminals]
   pair            krill에 붙여 넣을 일회용 코드를 낸다(10분) [--address] [--port]
@@ -84,9 +88,16 @@ function screenCommand(setting: ScreenSetting, action: string | undefined): stri
         `${name}: ${allowed ? '허용됨' : `허용 안 됨. 이 컴퓨터의 시스템 설정 > 개인정보 보호 및 보안 > ${where}에서 krill Screen을 허용한다`}`
       return [
         on,
-        line(SCREEN_PERMISSION, permission.screen, `${SCREEN_PERMISSION}(옛 macOS는 화면 기록)`),
+        line(SCREEN_PERMISSION, permission.screen, SCREEN_PERMISSION_PLACE),
         line('손쉬운 사용', permission.input),
         '권한은 화면 앱이 마지막으로 떴을 때의 값이다. 허용한 뒤 화면을 다시 열면 바뀐다',
+        ...(permission.screen && permission.input
+          ? []
+          : [
+              `설정에 krill Screen이 없으면 screen off를 하고 몇 초 뒤 screen on을 해서 권한 창을 띄운다
+켜져 있는데도 허용 안 됨이면 옛 기록이다. 아래 명령으로 지우고 다시 껐다 켠다
+${RESET_COMMANDS}`,
+            ]),
       ].join('\n')
     }
     default:
