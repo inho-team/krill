@@ -23,6 +23,9 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       status: { runtimeId: 'r', appVersion: '1.4.310', runtimeProtocolVersion: 3 },
     }),
     localPairingCode: async () => 'orca://pair?local-secret',
+    localControlPairing: async () => ({ code: 'orca://pair?control-secret', deviceId: 'dev' }),
+    revokeLocalPairing: async () => undefined,
+    computer: {} as never,
     hostConnection: () => {
       const e = new EventEmitter() as EventEmitter & {
         state: HostState
