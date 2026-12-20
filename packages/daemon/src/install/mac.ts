@@ -148,7 +148,9 @@ export async function installMac(o: {
       if (appChanged) {
         swapBundle(at)
         if (installed)
-          log('화면 앱이 바뀌었다. 시스템 설정에서 krill Screen의 화면 기록과 손쉬운 사용 권한을 다시 허용해야 한다')
+          log(
+            '화면 앱이 바뀌었다. 시스템 설정 > 개인정보 보호 및 보안의 화면 및 시스템 오디오 녹음(옛 macOS는 화면 기록)과 손쉬운 사용에서 krill Screen을 다시 허용해야 한다',
+          )
       }
       for (const label of LABELS) writePlist(at.plist(label), plists[label]!)
       writeCurrent(root, now)

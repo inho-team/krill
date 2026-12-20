@@ -8,6 +8,7 @@ import { Clients } from '../src/clients.js'
 import { startDaemon } from '../src/daemon.js'
 import { keepServing, tailscaleServe } from '../src/main.js'
 import { decodeCode } from '../src/protocol.js'
+import { ScreenSetting } from '../src/screen-module/setting.js'
 import { FakeLauncher } from './fake-helper.js'
 import { cleanup, conptyDllPath, hostBinary, root, testDir, waitFor } from './helpers.js'
 
@@ -77,8 +78,15 @@ test('screen on·status·off 명령이 켜져 있는 데몬에 닿는다', async
   await waitFor(() => expect(launcher.helpers[0]?.count('request')).toBe(1))
   const missing = await screen('status')
   expect(missing).toContain('화면: 켜짐')
-  expect(missing).toContain('화면 기록: 허용됨')
+  expect(missing).toContain('화면 및 시스템 오디오 녹음: 허용됨')
   expect(missing).toMatch(/손쉬운 사용: 허용 안 됨.*시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용/)
+
+  new ScreenSetting(dir).setPermission({ screen: false, input: true })
+  const denied = await screen('status')
+  expect(denied).toMatch(
+    /화면 및 시스템 오디오 녹음: 허용 안 됨.*보안 > 화면 및 시스템 오디오 녹음\(옛 macOS는 화면 기록\)/,
+  )
+  expect(denied).toContain('손쉬운 사용: 허용됨')
 
   const clients = new Clients(dir)
   const { token } = clients.claim(clients.createCode())!
