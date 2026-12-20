@@ -87,11 +87,17 @@ const look = (image: string) =>
   }, image)
 
 beforeEach(async () => {
-  page = await app.evaluate((_e, u) => {
+  // 앞 시험의 페이지가 다 닫힌 다음에 연다. 늦게 닫히면 주소가 같은 새 페이지와 헷갈린다.
+  await app.evaluate(() => {
     const browser = globalThis.krillBrowser
     for (const p of browser.snapshot().pages) browser.closePage(p.id)
-    return browser.openMine(u).id
-  }, `${site.url}/pick`)
+  })
+  await expect
+    .poll(() =>
+      app.evaluate(({ webContents }) => webContents.getAllWebContents().some((w) => w.getURL().endsWith('/pick'))),
+    )
+    .toBe(false)
+  page = await app.evaluate((_e, u) => globalThis.krillBrowser.openMine(u).id, `${site.url}/pick`)
   await expect
     .poll(() => at<string>('js', 'document.readyState + !!document.getElementById("low")').catch(() => ''))
     .toBe('completetrue')
