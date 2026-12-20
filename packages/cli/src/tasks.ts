@@ -1,0 +1,214 @@
+import { CLI_WAIT_SLICE_MS, CliTask, CliTaskStarted, type CliTaskState } from '@krill/protocol'
+import * as z from 'zod'
+import { args, filled, flat, integer, json, noControl, required, text, UsageError } from './args.js'
+import { call } from './client.js'
+import { fields, print, query, row } from './lookup.js'
+import {
+  common,
+  message,
+  post,
+  READ_MS,
+  SEND_MS,
+  START_MS,
+  WAIT_DEFAULT_S,
+  WAIT_MARGIN_MS,
+  WAIT_MAX_S,
+} from './messages.js'
+import type { Io } from './run.js'
+
+const Started = z.object({ started: CliTaskStarted })
+const One = z.object({ task: CliTask })
+const Many = z.object({ tasks: z.array(CliTask) })
+const Waited = z.object({ task: CliTask, timedOut: z.boolean() })
+
+/** 새 워크트리를 만드는 시간(200초)까지 기다린다. */
+const FRESH_MS = 280_000
+const flag = { type: 'boolean' } as const
+
+const STATE: Record<CliTaskState, string> = {
+  starting: '시작하는 중',
+  working: '하는 중',
+  done: '끝냄',
+  not_done: '못 끝냄',
+  question: '질문',
+  stopped: '표시 없이 멈춤',
+  failed: '차례 실패',
+  closed: '세션 닫힘',
+  dropped: '그만 기다림',
+}
+const HELD = '아직 채팅에 알리지 못했다'
+
+const stateOf = (t: CliTask) =>
+  t.state !== 'working' || t.now === 'ok' ? STATE[t.state] : t.now === 'attention' ? '사람을 기다림' : '확인 못 함'
+
+function taskPath(id: string, rest = ''): string {
+  if (!/^tk_[\w-]+$/.test(id)) throw new UsageError(`작업 ID가 아니다: ${id}`)
+  return `/tasks/${id}${rest}`
+}
+
+/** 부른 채팅. 맡긴 채팅인지 서버가 가린다. */
+const me = (io: Io) => (io.env.ORCA_AGENT_SESSION_ID ? { me: io.env.ORCA_AGENT_SESSION_ID } : {})
+
+const place = (t: CliTask): [string, string][] => [
+  ['기기', t.host],
+  ['워크트리', `${t.worktreeId ?? '-'}${t.made ? ' (새로 만듦)' : ''}`],
+]
+
+function detail(t: CliTask): string {
+  const head = fields([
+    ['제목', t.title],
+    ['작업', t.id],
+    ['상태', stateOf(t)],
+    ...place(t),
+    ['에이전트', t.agent],
+    ['세션', t.sessionId],
+  ])
+  if (!t.news) return head
+  const { state, answer, cut, held } = t.news
+  return (
+    `${head}\n마지막 소식: ${STATE[state]}${held ? `(${HELD})` : ''}\n` +
+    (answer ?? '')
+      .split(/\r?\n/)
+      .map((l) => (answer ? `  ${noControl(l)}\n` : ''))
+      .join('') +
+    (cut ? `! 답이 길어 앞부분만 실었다. krill session read ${flat(t.sessionId)} 로 나머지를 읽는다.\n` : '')
+  )
+}
+
+async function start(argv: string[], io: Io): Promise<0> {
+  const { values } = args(
+    argv,
+    { agent: text, title: text, worktree: text, new: text, from: text, base: text, model: text, ...common },
+    0,
+  )
+  const agent = required('agent', values.agent)
+  const title = required('title', values.title)
+  const worktreeId = filled('worktree', values.worktree)
+  const name = filled('new', values.new)
+  const from = filled('from', values.from)
+  const base = filled('base', values.base)
+  const model = filled('model', values.model)
+  if (name !== undefined && worktreeId !== undefined) throw new UsageError('--new와 --worktree는 함께 쓸 수 없다.')
+  if (name === undefined && (from ?? base) !== undefined) throw new UsageError('--from과 --base는 --new와 함께 쓴다.')
+  if (values.host !== undefined && (worktreeId ?? from) === undefined)
+    throw new UsageError('--host는 그 기기의 워크트리를 --worktree나 --from에 줄 때만 쓴다.')
+  const input = {
+    ...(await message(values, io)),
+    agent,
+    title,
+    ...(model === undefined ? {} : { model }),
+    ...(worktreeId === undefined ? {} : { worktreeId }),
+    ...(name === undefined
+      ? {}
+      : { fresh: { name, ...(from === undefined ? {} : { from }), ...(base === undefined ? {} : { base }) } }),
+  }
+  const r = await post(io, '/tasks', Started, input, {
+    timeoutMs: name === undefined ? START_MS : FRESH_MS,
+    again: values.retry !== undefined,
+    check: 'krill task list --all 로',
+    told: true,
+  })
+  const { task: t, tell, left, setupSkipped, baseChanged } = r.started
+  print(
+    io,
+    values.json,
+    r,
+    () =>
+      (tell === 'chat'
+        ? '맡김: 끝나면 이 채팅으로 알린다. 기다리지 않아도 된다.\n'
+        : `맡김: 이 채팅으로는 알릴 수 없다. krill task wait ${t.id} 로 기다린다.\n`) +
+      fields([['작업', t.id], ...place(t), ['세션', t.sessionId]]) +
+      (left === null
+        ? '! 커밋하지 않은 변경이 있는지 확인하지 못했다.\n'
+        : left > 0
+          ? `! 커밋하지 않은 변경 ${left}개는 새 워크트리에 없다.\n`
+          : '') +
+      (setupSkipped
+        ? '! 준비 스크립트를 실행하지 않았다. 저장소 설정에서 껐거나 orca에서 승인이 필요할 수 있다.\n'
+        : '') +
+      (baseChanged ? '! 요청한 기준 대신 다른 기준에서 갈라졌다. 브랜치를 확인한다.\n' : ''),
+  )
+  return 0
+}
+
+async function list(argv: string[], io: Io): Promise<0> {
+  const { values } = args(argv, { all: flag, json }, 0)
+  const r = await call(
+    io,
+    'GET',
+    `/tasks${query({ all: values.all ? '1' : undefined, ...me(io) })}`,
+    Many,
+    undefined,
+    READ_MS,
+  )
+  const line = (t: CliTask) => row([t.id, stateOf(t), t.host, t.title], t.news?.held ? `  (${HELD})` : '')
+  print(io, values.json, r, () => r.tasks.map(line).join('') || '맡긴 일이 없다.\n')
+  return 0
+}
+
+async function show(argv: string[], io: Io): Promise<0> {
+  const { values, positionals } = args(argv, { json }, 1)
+  const r = await call(io, 'GET', taskPath(positionals[0]!), One)
+  print(io, values.json, r, () => detail(r.task))
+  return 0
+}
+
+/** 끝냈다고 했을 때만 0. */
+async function wait(argv: string[], io: Io): Promise<0 | 1> {
+  const { values, positionals } = args(argv, { timeout: text, json }, 1)
+  const path = taskPath(positionals[0]!, '/wait')
+  let left = integer('timeout', values.timeout, WAIT_DEFAULT_S, WAIT_MAX_S) * 1000
+  const deadline = io.now() + left
+  for (;;) {
+    const timeoutMs = Math.min(Math.ceil(left), CLI_WAIT_SLICE_MS)
+    const r = await call(io, 'POST', path, Waited, { ...me(io), timeoutMs }, timeoutMs + WAIT_MARGIN_MS)
+    left = deadline - io.now()
+    if (r.timedOut && left >= 1000) continue
+    print(io, values.json, r, () => (r.timedOut ? late(r.task) : detail(r.task)))
+    return !r.timedOut && r.task.state === 'done' ? 0 : 1
+  }
+}
+
+const late = (t: CliTask) =>
+  `시간 초과: ${stateOf(t)}. ${
+    t.now === 'attention'
+      ? '맡은 쪽이 승인이나 답을 기다린다. 사용자에게 알린다.'
+      : '다시 맡기지 말고 같은 명령으로 다시 기다린다.'
+  }\n`
+
+async function send(argv: string[], io: Io): Promise<0> {
+  const { 'body-file': bodyFile, retry } = common
+  const { values, positionals } = args(argv, { 'body-file': bodyFile, retry, json }, 1)
+  const path = taskPath(positionals[0]!, '/messages')
+  const r = await post(io, path, One, await message(values, io), {
+    timeoutMs: SEND_MS,
+    again: values.retry !== undefined,
+    check: '맡은 세션을 읽어',
+  })
+  const t = r.task
+  print(io, values.json, r, () => `이어서 맡김: ${flat(t.title)}\n작업: ${t.id}\n상태: ${stateOf(t)}\n`)
+  return 0
+}
+
+async function drop(argv: string[], io: Io): Promise<0> {
+  const { values, positionals } = args(argv, { json }, 1)
+  const r = await call(io, 'POST', taskPath(positionals[0]!, '/drop'), One, me(io), READ_MS)
+  const t = r.task
+  print(
+    io,
+    values.json,
+    r,
+    () =>
+      `그만 기다림: ${flat(t.title)}\n작업: ${t.id}\n에이전트와 워크트리는 그대로 있다(세션 ${flat(t.sessionId)}).\n`,
+  )
+  return 0
+}
+
+const COMMANDS = new Map(Object.entries({ start, list, show, wait, send, drop }))
+
+/** 다른 에이전트에게 일을 맡기는 명령. */
+export async function task(command: string | undefined, argv: string[], io: Io): Promise<0 | 1> {
+  const found = COMMANDS.get(command ?? '')
+  if (!found) throw new UsageError(`모르는 일 명령: ${command ?? '(없음)'}`)
+  return await found(argv, io)
+}
