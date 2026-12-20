@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from 'vitest'
+import { startSite } from './site.js'
 
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 
@@ -49,4 +50,23 @@ test('키체인 확인 창에 답하지 않은 채 끝내도 앱이 꺼진다', 
       void netLog.startLogging(path).catch(() => {})
     }, fifo)
   expect(await quits(dir, { KRILL_TEST_CIPHER: '600000' }, stuck)).toBe('꺼짐')
+})
+
+test.for(['닫은 뒤', '연 채'])('에이전트 공간을 %s 끝내도 앱이 꺼진다', async (when) => {
+  const site = await startSite()
+  const used = (app: ElectronApplication) =>
+    app.evaluate(
+      async (_e, a) => {
+        const { krillAgents: agents } = globalThis
+        const { id } = agents.create({ name: '시험' })
+        await agents.act(agents.start(id).id, { open: a.url })
+        if (a.close) await agents.finish(id)
+      },
+      { url: `${site.url}/form`, close: when === '닫은 뒤' },
+    )
+  try {
+    expect(await quits(tmp(), {}, used)).toBe('꺼짐')
+  } finally {
+    await site.close()
+  }
 })
