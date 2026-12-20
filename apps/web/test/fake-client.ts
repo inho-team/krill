@@ -160,6 +160,12 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         lock.unlock = { ...lock.unlock, triesLeft, pinLocked: triesLeft === 0 }
         throw new ApiFailure({ code: 'pin_wrong', message: 'PIN이 맞지 않다.' })
       },
+      passkeyOptions: async () => ({ challenge: 'YWJj', rpId: 'mac.example.ts.net', ids: ['a2V5'] }),
+      passkey: async (a) => {
+        lock.calls.push(`passkey:${JSON.stringify(a)}`)
+        gate.save('unlock-token')
+      },
+      registerPasskey: async (c) => void lock.calls.push(`register:${JSON.stringify(c)}`),
     },
     cliDevices: {
       list: async () => [],

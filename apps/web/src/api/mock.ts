@@ -639,6 +639,9 @@ export function createMockClient(device = false, chat?: MockChat): KrillClient {
         triesLeft = Math.max(0, triesLeft - 1)
         throw new ApiFailure({ code: 'pin_wrong', message: 'PIN이 맞지 않다.' })
       },
+      passkeyOptions: async () => ({ challenge: 'bW9jaw', rpId: location.hostname, ids: [] }),
+      passkey: async () => gate.save('mock'),
+      registerPasskey: async () => undefined,
     },
     daemon: {
       link: () => admin(() => undefined),

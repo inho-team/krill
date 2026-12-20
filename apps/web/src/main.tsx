@@ -113,7 +113,9 @@ function Ready(props: { store: KrillStore; who: WhoAmI; lang: Lang; onLang(l: La
   return (
     <SettingsProvider client={props.store.client} hosts={hosts} notify={props.store.notify}>
       <Shell {...props} />
-      {props.who.kind === 'device' && <UnlockSheet unlock={props.store.client.unlock} />}
+      {props.who.kind === 'device' && (
+        <UnlockSheet unlock={props.store.client.unlock} deviceName={props.who.deviceName ?? 'krill'} />
+      )}
     </SettingsProvider>
   )
 }

@@ -35,6 +35,9 @@ import type {
   MemberInput,
   MemberPatch,
   PairCode,
+  PasskeyAssertion,
+  PasskeyCreated,
+  PasskeyOptions,
   PushStatus,
   PushSubscribeInput,
   RemoteSettingsPatch,
@@ -98,6 +101,11 @@ export interface KrillClient {
     status(): Promise<UnlockStatus>
     /** 맞으면 gate에 해제 토큰을 남긴다. */
     pin(pin: string): Promise<void>
+    /** 패스키(Face ID·지문)의 질문값. create는 잠금을 푼 뒤에만 받는다. */
+    passkeyOptions(kind: 'get' | 'create'): Promise<PasskeyOptions>
+    /** 맞으면 gate에 해제 토큰을 남긴다. */
+    passkey(a: PasskeyAssertion): Promise<void>
+    registerPasskey(c: PasskeyCreated): Promise<void>
   }
   /** krill 명령을 쓰는 다른 기기. quiet면 잠겨 있어도 묻지 않는다(되풀이해 읽을 때). */
   cliDevices: {
@@ -381,6 +389,17 @@ export function createHttpClient(
       status: () => call('/api/v1/unlock'),
       pin: async (pin) => {
         gate.save((await call<Unlocked>('/api/v1/unlock/pin', { method: 'POST', body: JSON.stringify({ pin }) })).token)
+      },
+      passkeyOptions: (kind) =>
+        kind === 'get'
+          ? call('/api/v1/unlock/passkey/options', { method: 'POST' })
+          : admin('/api/v1/unlock/passkey/register/options', { method: 'POST' }, { quiet: true }),
+      passkey: async (a) => {
+        gate.save((await call<Unlocked>('/api/v1/unlock/passkey', { method: 'POST', body: JSON.stringify(a) })).token)
+      },
+      registerPasskey: async (c) => {
+        // 잠금 창이 떠 있는 동안이라 다시 묻지 않는다.
+        await admin('/api/v1/unlock/passkey/register', { method: 'POST', body: JSON.stringify(c) }, { quiet: true })
       },
     },
     cliDevices: {

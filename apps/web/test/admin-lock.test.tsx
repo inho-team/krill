@@ -18,7 +18,7 @@ const press = async (name: string) => {
 async function sheet(status?: Partial<ReturnType<typeof fakeClient>['lock']['unlock']>) {
   const fake = fakeClient()
   Object.assign(fake.lock.unlock, status)
-  show(<UnlockSheet unlock={fake.client.unlock} />)
+  show(<UnlockSheet unlock={fake.client.unlock} deviceName="iPhone" />)
   expect(screen.queryByRole('dialog')).toBeNull()
   let answer: boolean | undefined
   act(() => void fake.client.unlock.gate.ask('unlock').then((ok) => (answer = ok)))
@@ -57,7 +57,7 @@ test('PIN이 없으면 맥북에서 정하라고 알린다', async () => {
 
 test('접속이 끊기는 동작은 이유를 보이고 묻는다', async () => {
   const fake = fakeClient()
-  show(<UnlockSheet unlock={fake.client.unlock} />)
+  show(<UnlockSheet unlock={fake.client.unlock} deviceName="iPhone" />)
   let answer: boolean | undefined
   act(() => void fake.client.unlock.gate.ask('cut').then((ok) => (answer = ok)))
   expect(screen.getByRole('dialog').textContent).toContain('맥북에서만 다시 켜거나 등록할 수 있어요')
