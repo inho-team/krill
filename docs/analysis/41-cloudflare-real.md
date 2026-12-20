@@ -7,8 +7,9 @@
 - 새로 만든 터널·DNS·Access 앱으로 설치된 krill에 Cloudflare를 켰다. 화면에 "터널 연결됨"과 공개 주소가 떴고, cloudflared 메트릭 `/ready`는 연결 4개를 보였다. 기존 자원은 건드리지 않았다.
 - 로그인하지 않은 공개 주소 요청은 302로 `<team>.cloudflareaccess.com`의 로그인으로 갔다. 47802에 JWT 없이 보내거나 가짜 `Cf-Access-Jwt-Assertion`을 붙이면 403이었다.
 - 허용한 이메일의 일회용 코드로 로그인하자, 기기 쿠키가 없는 브라우저(폰 크기 390×844)에는 "이 폰 등록" 화면만 열렸다. 데스크톱의 폰 추가 코드를 넣자 모바일 화면이 실데이터로 열렸다. 같은 출처의 `/api/v1/ws` WebSocket도 열렸다.
+- Android 에뮬레이터(API 36, Chrome)에서도 같은 순서로 확인했다. Access 로그인 뒤 등록 화면이 열렸고, 등록하자 팀·스페이스 화면에 실제 orca 데이터가 보였다. 해제한 뒤 다시 열면 등록 화면으로 돌아갔다. 에뮬레이터 키보드는 `adb shell input text`로 넣은 코드를 자동 고침으로 바꿨다. 코드는 `input keyevent KEYCODE_<문자>`로 한 글자씩 넣는다.
 - 데스크톱에서 시험 기기를 해제하자 같은 브라우저의 `GET /api/v1/remote/cloudflare`는 401, WebSocket은 거절됐다.
-- 설치된 앱(이 수정 전 빌드)에서는 manifest 요청이 Access 로그인으로 리디렉션돼 CORS 오류가 났다. 이 브랜치의 `crossorigin="use-credentials"` 수정이 이것을 고친다([MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest#deploying_a_manifest)). 새 빌드에서 다시 확인한다.
+- 설치된 앱(이 수정 전 빌드)에서는 manifest 요청이 Access 로그인으로 리디렉션돼 CORS 오류가 났다. `crossorigin="use-credentials"` 수정([MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest#deploying_a_manifest))이 든 새 설치본에서는 브라우저가 직접 요청한 `/manifest.webmanifest`가 200이고 name이 krill이었다. 콘솔에는 미등록 기기의 `/api/v1/whoami` 401만 남았다.
 - Cloudflare MCP(`codex mcp login cloudflare`)는 승인 뒤 "This sign-in has already finished"로 끝나 쓰지 못했다. 그래서 아래 절차는 MCP 없이 API를 직접 부른다.
 - 확인 중 `packages/server/test/cloudflared.test.ts`의 고아 정리 시험이 실패·중단되면 가짜 cloudflared가 남는 것을 찾았다(4개 남아 있었다). 시험이 `finally`에서 가짜 고아를 끝내도록 고쳤다.
 
