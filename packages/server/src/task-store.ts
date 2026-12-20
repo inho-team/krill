@@ -1,0 +1,109 @@
+import type { CliTask, CliTaskState } from '@krill/protocol'
+import type { Store } from './store.js'
+
+/** 저장하는 맡긴 일. */
+export type SavedTask = {
+  id: string
+  title: string
+  agent: string
+  model?: string
+  state: CliTaskState
+  /** 맡긴 쪽. sessionId는 목록에 나오는 첫 ID. chat이면 소식을 채팅으로 보낼 수 있다. */
+  owner: { hostId: string | undefined; sessionId: string | null; chat: boolean }
+  hostId: string
+  worktreeId: string | null
+  sessionId: string
+  /** 새 워크트리. 다시 부를 때 같은 값으로 묻는다. */
+  fresh?: {
+    repoId: string
+    name: string
+    baseBranch: string
+    left: number | null
+    setupSkipped: boolean
+    baseChanged: boolean
+  }
+  /** 지금 차례. 다시 보낼 때 같은 글이 되게 글을 저장한다. */
+  round: { requestId: string; text: string; sent: boolean }
+  /** 같은 요청인지 가리는 입력의 해시. */
+  input: string
+  /** 이미 알린 차례. */
+  told: string | null
+  /** 마지막 소식. held: 아직 전하지 못했다, sent: 채팅으로 보냈다, taken: 기다리던 명령이 받았다. */
+  news: {
+    requestId: string
+    state: CliTaskState
+    text: string
+    answer: string | null
+    cut: boolean
+    how: 'held' | 'sent' | 'taken'
+  } | null
+  createdAt: number
+  updatedAt: number
+}
+
+export const isOver = (s: CliTaskState) => s === 'done' || s === 'not_done' || s === 'dropped'
+
+const KIND = 'task'
+const OVER_MAX = 200
+
+/** 맡긴 일의 기록. 끝난 일은 최근 것만 남긴다. */
+export class TaskStore {
+  private readonly tasks = new Map<string, SavedTask>()
+
+  constructor(
+    private readonly store: Pick<Store, 'listDocs' | 'saveDoc' | 'deleteDoc'>,
+    private readonly now: () => number = Date.now,
+  ) {
+    for (const t of store.listDocs(KIND) as SavedTask[]) this.tasks.set(t.id, t)
+    const over = this.all().filter((t) => isOver(t.state))
+    for (const t of over.sort((a, b) => b.updatedAt - a.updatedAt).slice(OVER_MAX)) this.remove(t.id)
+  }
+
+  all(): SavedTask[] {
+    return [...this.tasks.values()]
+  }
+
+  get(id: string): SavedTask | undefined {
+    return this.tasks.get(id)
+  }
+
+  save(t: SavedTask): void {
+    this.store.saveDoc(KIND, t.id, t, t.createdAt)
+    this.tasks.set(t.id, t)
+  }
+
+  /** 지금 값에 덧쓴다. 기다리는 사이에 바뀐 다른 값을 되돌리지 않는다. */
+  update(id: string, patch: Partial<SavedTask>): SavedTask {
+    const t = this.tasks.get(id)
+    if (!t) throw new Error(`맡긴 일이 없다: ${id}`)
+    const next = { ...t, ...patch, updatedAt: this.now() }
+    this.save(next)
+    return next
+  }
+
+  remove(id: string): void {
+    this.store.deleteDoc(KIND, id)
+    this.tasks.delete(id)
+  }
+}
+
+export const taskView = (t: SavedTask, host: string, now: CliTask['now']): CliTask => ({
+  id: t.id,
+  title: t.title,
+  agent: t.agent,
+  state: t.state,
+  now,
+  hostId: t.hostId,
+  host,
+  worktreeId: t.worktreeId,
+  made: t.fresh !== undefined,
+  sessionId: t.sessionId,
+  createdAt: t.createdAt,
+  updatedAt: t.updatedAt,
+  news: t.news && {
+    state: t.news.state,
+    answer: t.news.answer,
+    cut: t.news.cut,
+    held: t.news.how === 'held',
+  },
+})

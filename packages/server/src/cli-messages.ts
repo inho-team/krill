@@ -13,7 +13,16 @@ import { LookupError, only, type At, type CliLookup } from './cli-lookup.js'
 import type { HostsService } from './hosts-service.js'
 import type { OrcaDeps } from './orca-deps.js'
 
-type Sender = { host?: string; repo?: string; branch?: string; agent?: string; sessionId?: string }
+export type Sender = {
+  host?: string
+  repo?: string
+  branch?: string
+  agent?: string
+  /** 목록에 나오는 첫 ID. */
+  sessionId?: string
+  /** 채팅형이라 글을 받을 수 있다. */
+  chat?: boolean
+}
 
 const UNKNOWN = '알 수 없음'
 /** 다시 부를 때 쓰려고 기억하는 표시의 수. */
@@ -81,24 +90,7 @@ export class CliMessages {
     const [to, from] = await Promise.all([this.lookup.worktree(q.worktreeId, q.host), this.sender(q.from, caller)])
     allow(caller, to)
     const sessionId = `krill-${q.requestId}`
-    const conn = this.hosts.connection(to.hostId)
-    try {
-      const exists = await this.deps.agentRoot(conn, sessionId).then(
-        () => true,
-        (e: unknown) => {
-          if (e instanceof OrcaRpcError && e.code === 'agent_unknown') return false
-          throw e
-        },
-      )
-      if (!exists)
-        await this.deps
-          .createEmptyAgentSession(conn, { sessionId, worktreeId: q.worktreeId, agent: q.agent })
-          .catch((e: unknown) => {
-            throw settled('agentSession.create', e)
-          })
-    } catch (e) {
-      throw this.failed(to, e, '채팅을 만들지 못했다')
-    }
+    await this.openChat(to, { sessionId, worktreeId: q.worktreeId, agent: q.agent })
     try {
       return await this.deliver(to, sessionId, q, from)
     } catch (e) {
@@ -111,6 +103,26 @@ export class CliMessages {
         502: '채팅은 만들었지만 첫 글을 보내지 못했다',
       }[e.status]
       throw new LookupError(e.status, `${what}(세션 ${sessionId}). ${e.message}`)
+    }
+  }
+
+  /** 정한 ID로 빈 채팅을 만든다. 이미 있으면 그대로 쓴다. */
+  async openChat(to: At, a: { sessionId: string; worktreeId: string; agent: string; model?: string }): Promise<void> {
+    try {
+      const conn = this.hosts.connection(to.hostId)
+      const exists = await this.deps.agentRoot(conn, a.sessionId).then(
+        () => true,
+        (e: unknown) => {
+          if (e instanceof OrcaRpcError && e.code === 'agent_unknown') return false
+          throw e
+        },
+      )
+      if (exists) return
+      await this.deps.createEmptyAgentSession(conn, a).catch((e: unknown) => {
+        throw settled('agentSession.create', e)
+      })
+    } catch (e) {
+      throw this.failed(to, e, '채팅을 만들지 못했다')
     }
   }
 
@@ -190,13 +202,14 @@ export class CliMessages {
   }
 
   private async deliver(to: At, id: string, q: CliSend, from: Sender): Promise<CliSent> {
+    return await this.post(to, { id, text: this.header(q.requestId, from) + q.body, requestId: q.requestId })
+  }
+
+  /** 글을 그대로 보낸다. 같은 요청 ID와 글이면 한 번만 도착한다. */
+  async post(to: At, a: { id: string; text: string; requestId: string }): Promise<CliSent> {
     try {
-      const { sessionId, delivery } = await this.deps.sendToAgent(this.hosts.connection(to.hostId), {
-        id,
-        text: this.header(q.requestId, from) + q.body,
-        requestId: q.requestId,
-      })
-      return { hostId: to.hostId, host: to.host, sessionId, requestId: q.requestId, delivery }
+      const { sessionId, delivery } = await this.deps.sendToAgent(this.hosts.connection(to.hostId), a)
+      return { hostId: to.hostId, host: to.host, sessionId, requestId: a.requestId, delivery }
     } catch (e) {
       throw this.failed(to, settled('agent.send', e), '보내지 못했다')
     }
@@ -208,19 +221,20 @@ export class CliMessages {
   }
 
   /** 명령을 부른 쪽. 부른 기기에서만 찾는다. 모르는 값은 비운다. */
-  private async sender(from: CliSender, caller: CliCaller): Promise<Sender> {
+  async sender(from: CliSender, caller: CliCaller): Promise<Sender> {
     const host = this.hosts.summaries().find((h) => h.id === caller.hostId)
     if (!host) return {}
     const [here, mine] = await Promise.all([
       this.lookup.current(from.here, caller).catch(() => undefined),
       from.me ? this.lookup.sessions({ host: host.id, me: from.me }, caller).catch(() => undefined) : undefined,
     ])
-    const agent = mine?.self ? mine.sessions.find((s) => s.id === mine.self)?.agent : undefined
+    const self = mine?.self ? mine.sessions.find((s) => s.id === mine.self) : undefined
     return {
       host: host.name,
       ...(here ? { repo: here.repo, branch: here.branch } : {}),
-      ...(agent ? { agent } : {}),
+      ...(self?.agent ? { agent: self.agent } : {}),
       ...(mine?.self ? { sessionId: mine.self } : {}),
+      chat: self?.kind === 'chat',
     }
   }
 
@@ -231,7 +245,7 @@ export class CliMessages {
     this.log(`메시지 명령 실패: ${hostId.slice(0, 8)}: ${e instanceof Error ? e.constructor.name : typeof e}${code}`)
   }
 
-  private failed(to: At, e: unknown, what: string): LookupError {
+  failed(to: At, e: unknown, what: string): LookupError {
     this.note(to.hostId, e)
     if (e instanceof SendOutcomeUnknown) return new LookupError(504, `${to.host}: 처리됐는지 알 수 없다.`)
     if (e instanceof OrcaRpcError && e.code === 'request_mismatch')
