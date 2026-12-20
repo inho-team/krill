@@ -104,6 +104,10 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     setAgentOption: rec('setOption'),
     closeAgentSession: rec('close'),
     holdAgentSession: rec('hold'),
+    readAgentVisual: async (_c, session, file, o) => {
+      agentCalls.push({ method: 'readAgentVisual', args: [session, file, o.lang] })
+      return { ok: true, html: '<p>그림</p>', isolated: false, links: [] }
+    },
     agentProviderSession: rec('provider', { key: 'claude', id: 'prov-1' }),
     resizeForClient: async (_c, handle, _client, size) => {
       agentCalls.push({ method: 'resizeForClient', args: [handle, size] })

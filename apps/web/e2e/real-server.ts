@@ -18,7 +18,8 @@ import { E2E_EXT_PORT, E2E_PHONE_MINUTE_MS, E2E_PORT, E2E_TOKEN } from './real-e
 
 const hostName = process.env.KRILL_E2E_HOST
 if (!hostName) throw new Error('KRILL_E2E_HOST가 없다.')
-const dataDir = '/tmp/krill-b1a-e2e'
+// 포트를 따로 고른 시험은 데이터 폴더도 따로 쓴다(서로 지우지 않게).
+const dataDir = process.env.KRILL_E2E_PORT ? `/tmp/krill-b1a-e2e-${E2E_PORT}` : '/tmp/krill-b1a-e2e'
 rmSync(dataDir, { recursive: true, force: true })
 prepareDevHome()
 const conn = loadDevHost(hostName)

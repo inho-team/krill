@@ -1,4 +1,5 @@
 import type {
+  AgentVisual,
   CliDevice,
   CliInstall,
   ApiError,
@@ -143,6 +144,8 @@ export interface KrillClient {
     list(hostId: string, worktreeId: string, path: string): Promise<FileEntry[]>
     read(hostId: string, worktreeId: string, path: string): Promise<FileContent>
   }
+  /** 채팅 답에 든 그림 하나. 로컬 이미지까지 채워서 온다. */
+  visual(hostId: string, sessionId: string, file: string, lang: 'ko' | 'en', signal?: AbortSignal): Promise<AgentVisual>
   /** krill 설정(로컬 화면과 폰이 함께 쓴다). */
   settings: {
     get(): Promise<KrillSettings>
@@ -456,6 +459,8 @@ export function createHttpClient(
       list: (h, worktree, path) => call(`${host(h)}/files/list?${q({ worktree, path })}`),
       read: (h, worktree, path) => call(`${host(h)}/files/read?${q({ worktree, path })}`),
     },
+    visual: (h, session, file, lang, signal) =>
+      call(`${host(h)}/visual?${q({ session, file, lang })}`, signal ? { signal } : {}),
     settings: {
       get: () => call('/api/v1/settings'),
       patch: (p) => call('/api/v1/settings', { method: 'PATCH', body: JSON.stringify(p) }),

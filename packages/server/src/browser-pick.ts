@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { pickOnce, type Picked } from '@krill/browser'
+import { pickOnce, type Mouse, type Picked } from '@krill/browser'
 import type { PickedElement } from '@krill/protocol'
 import type { BrowserAgents } from './browser-agent.js'
 import type { BrowserService } from './browser.js'
@@ -43,12 +43,13 @@ export class BrowserPicker {
     const watch = () => {
       if (!page()) abort()
     }
+    const mouse = this.browser.holdMouse(pageId)
     this.browser.on('pages', watch)
     try {
       this.browser.focus(pageId)
       const picked = this.browser.isMine(pageId)
-        ? await this.mine(pageId, signal)
-        : await this.agents.pickOne(pageId, signal)
+        ? await this.mine(pageId, signal, mouse)
+        : await this.agents.pickOne(pageId, signal, mouse)
       const now = page()
       if (!picked || signal.aborted || !now) return undefined
       const { rect, secret, url, ...rest } = picked
@@ -62,14 +63,15 @@ export class BrowserPicker {
         ...(image ? { image } : { noImage: secret ? 'secret' : 'failed' }),
       }
     } finally {
+      mouse.done()
       this.browser.off('pages', watch)
     }
   }
 
-  private async mine(pageId: string, signal: AbortSignal): Promise<Picked | undefined> {
+  private async mine(pageId: string, signal: AbortSignal, mouse: Mouse): Promise<Picked | undefined> {
     const { cdp, done } = await this.browser.inspect(pageId)
     try {
-      return await pickOnce(cdp, signal)
+      return await pickOnce(cdp, signal, mouse)
     } finally {
       done()
     }

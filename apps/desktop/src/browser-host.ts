@@ -669,6 +669,50 @@ export function createBrowserHost(opts: {
         },
       }
     },
+    holdMouse: (pageId) => {
+      const p = pages.get(pageId)
+      const wc = live(pageId)
+      if (!p || !wc) throw new Error(`페이지가 없다: ${pageId}`)
+      let listener: ((at: { x: number; y: number }) => void) | undefined
+      let down = false
+      let over = false
+      /** 고르는 쪽이 다시 보낼 누름을 기다리는가. 그 누름만 검사에 닿게 둔다. */
+      let replay = false
+      const off = () => void wc.off('before-mouse-event', hold)
+      const hold = (e: Electron.Event, m: Electron.MouseInputEvent) => {
+        if (m.type === 'mouseUp') {
+          // 고른 누름의 뗌은 고르기가 끝난 뒤에 온다. 그것까지 막는다.
+          if (down || !over) e.preventDefault()
+          down = false
+          if (over) off()
+        } else if (m.type === 'mouseDown') {
+          if (over) return off()
+          // 다시 보낸 누름은 늘 한 번 누름이다. 그사이 온 더블클릭의 두 번째 누름은 막는다.
+          if (replay && m.button === 'left' && m.clickCount === 1) {
+            replay = false
+            return
+          }
+          e.preventDefault()
+          down = true
+          const w = opts.window()
+          if (m.button !== 'left' || replay || !listener || !w || w.isDestroyed()) return
+          // iframe 안에서는 x·y가 그 안의 좌표라, 화면 좌표에서 구한다.
+          const [from, view, zoom] = [w.getContentBounds(), p.view.getBounds(), wc.getZoomFactor()]
+          replay = true
+          listener({ x: ((m.globalX ?? 0) - from.x - view.x) / zoom, y: ((m.globalY ?? 0) - from.y - view.y) / zoom })
+        }
+      }
+      wc.on('before-mouse-event', hold)
+      return {
+        onPress: (l) => {
+          listener = l
+        },
+        done: () => {
+          over = true
+          if (!down && !wc.isDestroyed()) off()
+        },
+      }
+    },
     focus: (pageId) => live(pageId)?.focus(),
     shot: async (pageId, rect) => {
       const p = pages.get(pageId)

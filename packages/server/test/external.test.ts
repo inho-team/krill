@@ -143,6 +143,9 @@ test('claim sets httpOnly secure cookie and device can use api', async () => {
     restoreMinutes: 5,
   })
   expect(await (await t.local('/api/v1/whoami')).json()).toEqual({ kind: 'local' })
+  // 폰도 채팅 그림을 본다(모르는 기기라 404지만 경로는 있다).
+  const visual = await fetch(`${ext}/api/v1/hosts/none/visual?session=s&file=a.html`, { headers: { cookie } })
+  expect(await visual.json()).toMatchObject({ code: 'host_not_found' })
   // 원격 설정·기기 관리는 로컬 창에서만 한다.
   expect((await fetch(`${ext}/api/v1/devices`, { headers: { cookie } })).status).toBe(404)
 })

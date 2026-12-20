@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "pnpm --filter @krill/orca-client bundle && vite",
+    "build": "pnpm --filter @krill/orca-client bundle && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run --dir test",
@@ -15,12 +15,16 @@
     "@fontsource/inter": "^5.2.0",
     "@fontsource/jetbrains-mono": "^5.2.0",
     "@fontsource/noto-sans-kr": "^5.2.0",
+    "@krill/orca-client": "workspace:*",
     "@krill/protocol": "workspace:*",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-cjk-friendly": "^2.3.5",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.58.0",

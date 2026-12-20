@@ -7,6 +7,7 @@ import {
   type Cdp,
   type Operator,
   type PageInput,
+  type Mouse,
   type Picked,
 } from '@krill/browser'
 import type {
@@ -34,7 +35,7 @@ export type Driver = {
   /** 원격 화면의 입력. */
   input(m: PageInput): void
   /** 사용자가 요소 하나를 고르게 한다. */
-  pickOne(signal: AbortSignal): Promise<Picked | undefined>
+  pickOne(signal: AbortSignal, mouse?: Mouse): Promise<Picked | undefined>
   dispose(): void
   /** 답을 기다리는 경고 창. */
   readonly waitingDialog?: { type: string; message: string } | undefined
@@ -330,9 +331,9 @@ export class BrowserAgents {
     return s?.state === 'user' && s.operator === 'user' ? this.find(s, pageId) : undefined
   }
 
-  async pickOne(pageId: string, signal: AbortSignal): Promise<Picked | undefined> {
+  async pickOne(pageId: string, signal: AbortSignal, mouse: Mouse): Promise<Picked | undefined> {
     const d = await this.driver(pageId)
-    return this.pickable(pageId) ? d.pickOne(signal) : undefined
+    return this.pickable(pageId) ? d.pickOne(signal, mouse) : undefined
   }
 
   /** 페이지를 원격 화면의 크기로 바꾼다. */

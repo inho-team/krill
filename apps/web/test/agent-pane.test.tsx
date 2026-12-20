@@ -110,3 +110,47 @@ test('first message shows while the session is being created', async () => {
   fireEvent.keyDown(box, { key: 'Enter' })
   expect(screen.getByText('hello there')).toBeTruthy()
 })
+
+test('답만 마크다운으로 꾸민다', async () => {
+  const { fake } = await setup()
+  const styled: AgentItem[] = [
+    { id: 'u9', revision: 1, kind: 'user', text: '**내 글**' },
+    { id: 'a9', revision: 1, kind: 'assistant', text: '**답**' },
+  ]
+  await act(async () => {
+    fake.emit({ v: 1, type: 'agent.snapshot', hostId: 'h1', sessionId: 's1', items: styled, working: false })
+  })
+  expect(screen.getByText('**내 글**')).toBeTruthy()
+  expect(screen.getByText('답').tagName).toBe('STRONG')
+})
+
+test('쓰이는 중인 그림 줄은 답이 끝난 뒤에만 글로 보인다', async () => {
+  const { fake } = await setup(true)
+  const show = (working: boolean) =>
+    act(async () => {
+      fake.emit({
+        v: 1,
+        type: 'agent.snapshot',
+        hostId: 'h1',
+        sessionId: 's1',
+        working,
+        items: [
+          {
+            id: 'a9',
+            revision: 1,
+            kind: 'assistant',
+            text: '앞\n::orca-vis',
+            parts: [
+              { kind: 'text', text: '앞\n' },
+              { kind: 'text', text: '::orca-vis', pending: true },
+            ],
+          },
+        ],
+      })
+    })
+  await show(true)
+  expect(screen.getByText('앞')).toBeTruthy()
+  expect(screen.queryByText('::orca-vis')).toBeNull()
+  await show(false)
+  expect(screen.getByText('::orca-vis')).toBeTruthy()
+})

@@ -12,6 +12,7 @@ import type { TicketsService } from './tickets.js'
 import type { WorkflowsService } from './workflows.js'
 import type { WorkflowRunner } from './teams-routes.js'
 import { HostNotFound, type HostsService } from './hosts-service.js'
+import { mountVisualRoutes } from './visual-routes.js'
 
 export function sameToken(given: string | undefined, expected: string): boolean {
   if (!given) return false
@@ -116,6 +117,7 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
     }
   })
   mountGitRoutes(app, hosts)
+  mountVisualRoutes(app, hosts)
   if (opts.devices) mountDeviceRoutes(app, opts.devices, { phoneClient: opts.phoneClient === true })
   mountSettingsRoutes(app, hosts, opts.store)
   mountTeamsRoutes(app, opts.teams, opts.tickets, opts.workflows, opts.runner)

@@ -32,6 +32,14 @@ describe('orca 항목 → krill 항목', () => {
     expect(a).toMatchObject({ kind: 'assistant', text: 'one\n\ntwo' })
   })
 
+  test('답의 그림 줄만 parts로 나누고 원래 글은 남긴다', () => {
+    const text = '앞\n::orca-visual{file="a.html"}'
+    const of = (role: string) => mapAgentItem(item({ kind: 'message', role, blocks: [{ type: 'text', text }] }))
+    expect(of('assistant')).toMatchObject({ text, parts: [{ kind: 'text' }, { kind: 'visual', file: 'a.html' }] })
+    expect(of('user')).not.toHaveProperty('parts')
+    expect(of('reasoning')).not.toHaveProperty('parts')
+  })
+
   test('maps reasoning', () => {
     expect(
       mapAgentItem(

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import type { Cdp, Operator, Rect } from '@krill/browser'
+import type { Cdp, Mouse, Operator, Rect } from '@krill/browser'
 import type { BrowserLoginState, BrowserPage, BrowserSnapshot, BrowserSpaceView } from '@krill/protocol'
 import { BrowserError, isAllowedRequest, parseAddress } from './browser-url.js'
 
@@ -16,6 +16,8 @@ export interface BrowserHost {
   cdp(pageId: string): Promise<Cdp>
   /** 요소를 고르는 동안만 내 페이지에 CDP로 붙는다. 다 쓰면 done을 부른다. 에이전트 페이지는 거절한다. */
   inspect(pageId: string): Promise<{ cdp: Cdp; done(): void }>
+  /** 요소를 고르는 동안 마우스의 누름과 뗌이 페이지에 가지 않게 막고, 왼쪽 누름의 자리를 알린다. 다 쓰면 done을 부른다. */
+  holdMouse(pageId: string): Mouse & { done(): void }
   /** 페이지에 입력 초점을 준다. */
   focus(pageId: string): void
   /** 화면에 보이는 자리의 그림(base64 PNG). 찍지 못하면 빈 글. 자리는 페이지의 CSS px다. */
@@ -245,6 +247,10 @@ export class BrowserService extends EventEmitter {
 
   inspect(pageId: string): Promise<{ cdp: Cdp; done(): void }> {
     return this.host().inspect(pageId)
+  }
+
+  holdMouse(pageId: string): Mouse & { done(): void } {
+    return this.host().holdMouse(pageId)
   }
 
   focus(pageId: string): void {

@@ -27,3 +27,26 @@ test('에이전트 탭이 시안 수치와 같다', async ({ page }) => {
   // 대화 폭은 최대 760.
   expect((await page.getByRole('log').boundingBox())!.width).toBeLessThanOrEqual(760)
 })
+
+test('넓은 표와 코드는 안에서 스크롤하고 채팅은 옆으로 밀리지 않는다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=ko&chat=markdown')
+  await page
+    .getByRole('tab')
+    .filter({ hasText: /에이전트|Agents/ })
+    .first()
+    .click()
+  await page.locator('[data-member="m1"] button').first().click()
+  await expect(page.locator('.md strong')).toHaveText('서울(본사)')
+  const size = (sel: string) =>
+    page
+      .locator(sel)
+      .first()
+      .evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }))
+  const chat = await page.getByRole('log').evaluate((el) => {
+    const p = el.parentElement!
+    return { scroll: p.scrollWidth, client: p.clientWidth }
+  })
+  expect(chat.scroll).toBe(chat.client)
+  const code = await size('.md pre')
+  expect(code.scroll).toBeGreaterThan(code.client)
+})

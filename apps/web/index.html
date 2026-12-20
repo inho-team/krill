@@ -2,6 +2,9 @@
 <html lang="ko">
   <head>
     <meta charset="utf-8" />
+    <!-- 채팅 그림의 틀이 스스로 다른 주소로 가지 못하게 한다. srcdoc으로 띄우는 것은 막히지 않는다.
+         응답 머리가 아니라 여기 두어 개발 서버와 저장된 화면(PWA)에도 걸리게 한다. -->
+    <meta http-equiv="Content-Security-Policy" content="frame-src 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0E0F12" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
