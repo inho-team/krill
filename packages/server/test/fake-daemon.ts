@@ -1,10 +1,10 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { FromDaemon, ToDaemon, type Session } from '@krill/daemon/protocol'
+import { FromDaemon, ToDaemon, type ScreenInfo, type Session } from '@krill/daemon/protocol'
 import { WebSocketServer, type WebSocket } from 'ws'
 
 /** 시험용 가짜 데몬. 형식은 실제와 같은 정의로 확인한다. */
-export async function fakeDaemon(over: { platform?: string } = {}) {
+export async function fakeDaemon(over: { platform?: string; terminals?: boolean; screen?: ScreenInfo } = {}) {
   const got: ToDaemon[] = []
   const state = {
     token: 'good-token',
@@ -17,7 +17,14 @@ export async function fakeDaemon(over: { platform?: string } = {}) {
     holdList: false,
     app: undefined as string | undefined,
     updateStatus: 202,
+    /** hello에 실어 보내는 화면 상태. 없으면 화면 모듈이 없는 데몬이다. */
+    screen: over.screen,
+    /** PUT /v1/screen에 주는 상태 코드 */
+    screenStatus: 200,
+    /** false면 hello에 터미널을 맡지 않는다고 싣는다. */
+    terminals: over.terminals,
   }
+  const screenPuts: { enabled: boolean }[] = []
   const updates: { body: string; sha256: string }[] = []
   const sockets = new Set<WebSocket>()
   let tries = 0
@@ -35,6 +42,15 @@ export async function fakeDaemon(over: { platform?: string } = {}) {
       if (req.headers.authorization !== `Bearer ${state.token}`) return void res.writeHead(401).end('{}')
       updates.push({ body, sha256: String(req.headers['x-krill-sha256']) })
       return void res.writeHead(state.updateStatus).end('{}')
+    }
+    if (req.method === 'PUT' && req.url === '/v1/screen') {
+      if (req.headers.authorization !== `Bearer ${state.token}`) return void res.writeHead(401).end('{}')
+      screenPuts.push(JSON.parse(body) as { enabled: boolean })
+      if (state.screenStatus !== 200) return void res.writeHead(state.screenStatus).end('{}')
+      const { enabled } = screenPuts.at(-1)!
+      state.screen = { ...state.screen, enabled }
+      send({ type: 'screen', screen: state.screen })
+      return void res.writeHead(200).end(JSON.stringify(state.screen))
     }
     if (req.method === 'DELETE' && req.headers.authorization === `Bearer ${state.token}`) {
       state.token = '해제됨'
@@ -82,7 +98,11 @@ export async function fakeDaemon(over: { platform?: string } = {}) {
       })
       const platform = over.platform ?? 'win32'
       const app = state.app ? { app: state.app } : {}
-      send({ type: 'hello', v: 1, platform, ...app, sessions: state.sessions }, [ws])
+      const hello = {
+        ...(state.terminals === false ? { terminals: false } : {}),
+        ...(state.screen ? { screen: state.screen } : {}),
+      }
+      send({ type: 'hello', v: 1, platform, ...app, ...hello, sessions: state.sessions }, [ws])
     })
   })
   const listen = (port: number) => new Promise<void>((r) => http.listen(port, '127.0.0.1', r))
@@ -94,6 +114,7 @@ export async function fakeDaemon(over: { platform?: string } = {}) {
     got,
     state,
     updates,
+    screenPuts,
     send,
     sockets,
     tries: () => tries,

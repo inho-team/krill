@@ -250,6 +250,7 @@ test('device cannot add or remove hosts', async () => {
   // krill 데몬의 연결·업데이트는 외부 서버에 아예 없다.
   expect((await fetch(`${ext}/api/v1/hosts/abc/daemon`, { method: 'PUT', headers: h, body })).status).toBe(404)
   expect((await fetch(`${ext}/api/v1/hosts/abc/daemon/update`, { method: 'POST', headers: h })).status).toBe(404)
+  expect((await fetch(`${ext}/api/v1/hosts/abc/daemon/screen`, { method: 'PUT', headers: h, body })).status).toBe(404)
   expect((await fetch(`${ext}/api/v1/hosts`, { headers: h })).status).toBe(200)
 })
 

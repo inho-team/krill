@@ -19,7 +19,13 @@ const UPLOAD_MS = 120_000
 const SWITCH_MS = 60_000
 /** 새 버전이 붙자마자 죽는지 이만큼 지켜본다. */
 const SETTLE_MS = 2000
-const Link = z.object({ hostId: z.string(), address: z.string(), port: z.number(), token: z.string() })
+const Link = z.object({
+  hostId: z.string(),
+  address: z.string(),
+  port: z.number(),
+  token: z.string(),
+  terminals: z.boolean().optional(),
+})
 type Link = z.infer<typeof Link>
 
 export type LinkFailure = 'bad_code' | 'not_tailnet' | 'refused' | 'unreachable'
@@ -38,6 +44,9 @@ export class LinkRefused extends Error {
 
 /** 데몬을 새 버전으로 바꾸지 못했다. 앞 버전은 계속 돈다. */
 export class UpdateFailed extends Error {}
+
+/** 데몬에 화면을 켜고 끄라고 했지만 닿지 않았거나 데몬이 받지 않았다. */
+export class ScreenFailed extends Error {}
 
 /** 기기마다 krill 데몬을 하나까지 붙인다. 'state'와 'sessions'는 바뀐 기기의 id를 준다. */
 export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; sessions: [hostId: string] }> {
@@ -127,6 +136,23 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
     }
   }
 
+  /**
+   * 데몬에 화면 켜기·끄기를 청한다. 상태는 고치지 않는다. 데몬이 'screen' 메시지로 알리면 그때 바뀐다.
+   * 닿지 않았거나 200이 아니면 모두 실패다.
+   */
+  async setScreen(hostId: string, enabled: boolean): Promise<void> {
+    const found = this.live.get(hostId)
+    if (!found) throw new ScreenFailed('이 기기에 연결한 krill 데몬이 없다')
+    const { link } = found
+    const res = await call(`http://${link.address}:${link.port}/v1/screen`, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${link.token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ enabled }),
+    })
+    if (!res) throw new ScreenFailed(MESSAGES.unreachable)
+    if (!res.ok) throw new ScreenFailed(`krill 데몬이 화면 설정을 받지 않았다: ${res.status}`)
+  }
+
   private async sendUpdate(
     hostId: string,
     { link, conn }: { link: Link; conn: DaemonConnection },
@@ -159,10 +185,22 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
     throw new UpdateFailed('새 버전이 켜지지 않아 앞 버전으로 돌아갔다')
   }
 
+  /** hello가 알린 맡는 일을 저장한다. 서버를 다시 켜도 첫 hello 전에 맞게 보내려는 것이다. */
+  private remember({ link, conn }: { link: Link; conn: DaemonConnection }): void {
+    if (this.live.get(link.hostId)?.conn !== conn || (link.terminals === false) === !conn.terminals) return
+    if (conn.terminals) delete link.terminals
+    else link.terminals = false
+    this.store.saveDoc(KIND, link.hostId, link, Date.now())
+  }
+
   private track(link: Link): void {
-    const conn = new DaemonConnection({ ...link, log: this.log })
-    this.live.set(link.hostId, { link, conn })
-    conn.on('state', () => this.emit('state', link.hostId))
+    const conn = new DaemonConnection({ ...link, terminals: link.terminals !== false, log: this.log })
+    const found = { link, conn }
+    this.live.set(link.hostId, found)
+    conn.on('state', () => {
+      this.remember(found)
+      this.emit('state', link.hostId)
+    })
     conn.on('sessions', () => this.emit('sessions', link.hostId))
     conn.start()
   }
