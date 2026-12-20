@@ -1,19 +1,20 @@
 import { createHash } from 'node:crypto'
 import { OrcaRpcError, SendOutcomeUnknown } from '@krill/orca-client'
-import type { CliTask, CliTaskStart, CliTaskStarted } from '@krill/protocol'
+import type { CliTask, CliTaskSend, CliTaskStart, CliTaskStarted } from '@krill/protocol'
 import { allow, type CliCaller } from './cli-caller.js'
 import { LookupError, type At, type CliLookup } from './cli-lookup.js'
 import { senderLine, settled, type CliMessages } from './cli-messages.js'
 import type { HostsService } from './hosts-service.js'
 import type { OrcaDeps } from './orca-deps.js'
 import { isOver, type SavedTask, type TaskStore } from './task-store.js'
-import { firstText } from './task-text.js'
+import { firstText, nextText } from './task-text.js'
 
 /** 맡긴 일을 살피는 쪽(TaskWatch). */
 export type TaskWatchPort = {
   /** 곧 다시 살핀다. */
   check(id: string): void
   view(t: SavedTask): CliTask
+  wait(id: string, timeoutMs: number, signal?: AbortSignal): Promise<{ task: CliTask; timedOut: boolean }>
 }
 
 /** 한 채팅이 동시에 맡기는 일의 수. */
@@ -45,6 +46,111 @@ export class CliTasks {
       const t = known ?? (await this.plan(id, input, q, caller))
       return this.started(t.state === 'starting' ? await this.advance(t, known !== undefined) : t)
     })
+  }
+
+  /** 맡긴 일. 최근 것부터. all이 아니면 부른 채팅이 맡긴 끝나지 않은 일만. */
+  async list(q: { all: boolean; me?: string | undefined }, caller: CliCaller): Promise<CliTask[]> {
+    const mine = q.all ? () => true : await this.ownedBy(q.me, caller)
+    return this.tasks
+      .all()
+      .filter((t) => q.all || (!isOver(t.state) && mine(t)))
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map((t) => this.watch.view(t))
+  }
+
+  show(id: string): CliTask {
+    return this.watch.view(this.get(id))
+  }
+
+  async wait(
+    id: string,
+    q: { me?: string | undefined; timeoutMs: number },
+    caller: CliCaller,
+    signal?: AbortSignal,
+  ): Promise<{ task: CliTask; timedOut: boolean }> {
+    await this.mine(id, q.me, caller)
+    return await this.watch.wait(id, q.timeoutMs, signal)
+  }
+
+  /** 더는 결과를 기다리지 않는다. 에이전트와 워크트리는 그대로 둔다. */
+  async drop(id: string, q: { me?: string | undefined }, caller: CliCaller): Promise<CliTask> {
+    await this.mine(id, q.me, caller)
+    return await this.inTurn(id, async () => {
+      const t = this.get(id)
+      const news = t.news?.how === 'held' ? { ...t.news, how: 'taken' as const } : t.news
+      return this.watch.view(this.tasks.update(id, { state: 'dropped', news }))
+    })
+  }
+
+  /** 질문에 답하거나 이어서 맡긴다. 끝난 일은 다시 하는 중이 된다. */
+  async send(id: string, q: CliTaskSend, caller: CliCaller): Promise<CliTask> {
+    allow(caller, this.at(await this.mine(id, q.from.me, caller)))
+    return await this.inTurn(id, async () => {
+      const was = this.get(id)
+      const digest = hash(q.body)
+      const again = was.round.requestId === q.requestId
+      if (again && was.round.digest !== digest)
+        throw new LookupError(400, '같은 요청 ID인데 본문이 처음과 다르다. 이번 글은 보내지 않았다.')
+      if (again && was.round.sent) return this.watch.view(was)
+      if (was.state === 'starting') throw new LookupError(400, '아직 시작하지 못한 일이다. task start 를 다시 부른다.')
+      const text = again ? was.round.text : await this.nextRound(was, q, caller)
+      const t = this.get(id)
+      if (!again) {
+        if (isOver(t.state))
+          this.limit(
+            t.owner,
+            this.tasks.all().filter((x) => !isOver(x.state)),
+          )
+        // 이어서 맡겼으면 앞 소식은 이미 안다.
+        const news = t.news?.how === 'held' ? { ...t.news, how: 'taken' as const } : t.news
+        this.tasks.update(id, { state: 'working', round: { requestId: q.requestId, text, sent: false, digest }, news })
+      }
+      try {
+        await this.messages.post(this.at(t), { id: t.sessionId, text, requestId: q.requestId })
+      } catch (e) {
+        const sure = e instanceof LookupError && e.status !== 504
+        if (sure && !again) this.tasks.update(id, { state: t.state, round: t.round, news: t.news })
+        throw e
+      }
+      const sent = this.tasks.update(id, { round: { ...this.get(id).round, sent: true } })
+      this.watch.check(id)
+      return this.watch.view(sent)
+    })
+  }
+
+  private async nextRound(t: SavedTask, q: CliTaskSend, caller: CliCaller): Promise<string> {
+    const [from] = await Promise.all([
+      this.messages.sender(q.from, caller),
+      this.lookup.session(t.sessionId, t.hostId).catch((e: unknown) => {
+        if (e instanceof LookupError && e.status === 404)
+          throw new LookupError(404, '맡은 채팅이 닫혀 있다. 다시 열거나 새 일로 맡긴다.')
+        throw e
+      }),
+    ])
+    return nextText({ sender: senderLine(from), id: t.id, title: t.title, body: q.body })
+  }
+
+  private get(id: string): SavedTask {
+    const t = this.tasks.get(id)
+    if (!t) throw new LookupError(404, `맡긴 일이 없다: ${id}`)
+    return t
+  }
+
+  private async mine(id: string, me: string | undefined, caller: CliCaller): Promise<SavedTask> {
+    const t = this.get(id)
+    if (!(await this.ownedBy(me, caller))(t)) throw new LookupError(403, '이 일을 맡긴 채팅만 쓸 수 있다.')
+    return t
+  }
+
+  /** 부른 채팅이 맡긴 일인가. 세션 ID를 모르면 같은 기기인지만 본다. 실수를 막는 것이고 신원 증명이 아니다. */
+  private async ownedBy(me: string | undefined, caller: CliCaller): Promise<(t: SavedTask) => boolean> {
+    const found =
+      me && caller.hostId
+        ? await this.lookup.sessions({ host: caller.hostId, me }, caller).catch(() => undefined)
+        : undefined
+    const self = found?.self
+    return ({ owner }) =>
+      owner.hostId === caller.hostId && (!self || owner.sessionId === null || owner.sessionId === self)
   }
 
   /** 맡길 곳을 정해 저장한다. 아직 아무것도 만들지 않는다. */

@@ -9,6 +9,8 @@ import {
   CliHere,
   CliSend,
   CliStart,
+  CliTaskSend,
+  CliTaskStart,
   CliTerminalCreate,
   CliTerminalSend,
   CliTicketCreate,
@@ -29,6 +31,7 @@ import type { CliCaller } from './cli-caller.js'
 import { LookupError, type CliLookup } from './cli-lookup.js'
 import { absolute } from './cli-paths.js'
 import type { CliMessages } from './cli-messages.js'
+import type { CliTasks } from './cli-tasks.js'
 import type { CliTerminals } from './cli-terminals.js'
 import { toApiError } from './http.js'
 import type { TeamsService } from './teams.js'
@@ -60,17 +63,18 @@ export type CliServices = {
   teams: TeamsService
   lookup: CliLookup
   messages: CliMessages
+  tasks: CliTasks
   terminals: CliTerminals
   browser: BrowserAgents
 }
 
 /**
  * krill 명령 전용 경로. 화면 API와 토큰을 나눈다. auth가 토큰으로 부른 기기를 정한다.
- * 티켓 조회·생성·상태와 링크 수정(삭제 없음), 기기·워크트리·세션 조회, 채팅 시작과 메시지,
+ * 티켓 조회·생성·상태와 링크 수정(삭제 없음), 기기·워크트리·세션 조회, 채팅 시작과 메시지, 일 맡기기,
  * 터미널, 에이전트 브라우저 공간만 된다. 다른 기기에서는 설계(krill-cli-remote)의 권한 표를 따른다.
  */
 export function createCliRoutes(
-  { tickets, teams, lookup, messages, terminals, browser }: CliServices,
+  { tickets, teams, lookup, messages, tasks, terminals, browser }: CliServices,
   auth: (token: string | undefined) => CliCaller | undefined,
 ): Hono {
   const cli = new Hono<{ Variables: { caller: CliCaller } }>()
@@ -182,6 +186,31 @@ export function createCliRoutes(
     const limit = upTo(CLI_READ_MAX, c.req.query('limit'))
     if (!limit) return fail(c, 400, 'bad_request', '읽을 개수가 잘못됐다.')
     return c.json({ read: await messages.read(c.req.param('id'), { limit, host: c.req.query('host') }) })
+  })
+  const me = z.string().min(1).optional()
+  cli.post('/tasks', async (c) => {
+    const input = await body(c, CliTaskStart)
+    if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
+    return c.json({ started: await tasks.start(input.data, c.get('caller')) })
+  })
+  cli.get('/tasks', async (c) =>
+    c.json({ tasks: await tasks.list({ all: c.req.query('all') === '1', me: c.req.query('me') }, c.get('caller')) }),
+  )
+  cli.get('/tasks/:id', (c) => c.json({ task: tasks.show(c.req.param('id')) }))
+  cli.post('/tasks/:id/wait', async (c) => {
+    const input = await body(c, z.object({ me, timeoutMs: z.int().min(1).max(CLI_WAIT_SLICE_MS) }).strict())
+    if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
+    return c.json(await tasks.wait(c.req.param('id'), input.data, c.get('caller'), c.req.raw.signal))
+  })
+  cli.post('/tasks/:id/messages', async (c) => {
+    const input = await body(c, CliTaskSend)
+    if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
+    return c.json({ task: await tasks.send(c.req.param('id'), input.data, c.get('caller')) })
+  })
+  cli.post('/tasks/:id/drop', async (c) => {
+    const input = await body(c, z.object({ me }).strict())
+    if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
+    return c.json({ task: await tasks.drop(c.req.param('id'), input.data, c.get('caller')) })
   })
   cli.get('/terminals', async (c) =>
     c.json(await terminals.list({ host: c.req.query('host'), worktree: c.req.query('worktree') })),
