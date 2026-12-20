@@ -72,6 +72,7 @@ beforeEach(async () => {
       tasks: new CliTasks(t.hosts, t.lookup, messages, t.deps, saved, watch),
       terminals: new CliTerminals(t.hosts, t.lookup, t.deps, t.store, () => undefined),
       browser: {} as never,
+      computer: {} as never,
     },
     (token) => (token === undefined ? undefined : callers[token]),
   )

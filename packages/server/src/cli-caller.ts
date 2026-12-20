@@ -6,7 +6,7 @@ export type CliCaller = {
   hostId: string | undefined
   /** krill이 도는 이 컴퓨터다. */
   local: boolean
-  /** 다른 기기에서도 에이전트를 시작하고 터미널을 쓸 수 있다. */
+  /** 다른 기기에서도 에이전트를 시작하고 터미널과 앱 조작을 쓸 수 있다. */
   everywhere: boolean
 }
 
@@ -15,6 +15,6 @@ export function allow(caller: CliCaller, at: At): void {
   if (caller.local || caller.everywhere || at.hostId === caller.hostId) return
   throw new LookupError(
     403,
-    `${at.host}: 이 기기에서는 자기 기기에서만 에이전트를 시작하고 터미널을 쓸 수 있다. 사용자가 krill 설정에서 풀 수 있다.`,
+    `${at.host}: 이 기기에서는 자기 기기에서만 에이전트를 시작하고 터미널과 앱 조작을 쓸 수 있다. 사용자가 krill 설정에서 풀 수 있다.`,
   )
 }

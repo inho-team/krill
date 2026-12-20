@@ -7,6 +7,7 @@ import {
   composeFirstMessage,
   type AgentSummary,
   type BrowserSnapshot,
+  type ComputerSnapshot,
   type HostSummary,
   type ServerMessage,
   type TeamsSnapshot,
@@ -21,6 +22,7 @@ import type { DeviceService } from './devices.js'
 import type { BrowserScreens } from './browser-screen.js'
 import { browserSocket } from './browser-ws.js'
 import type { BrowserService } from './browser.js'
+import type { ComputerControl } from './computer-control.js'
 import type { HostsService } from './hosts-service.js'
 import type { TeamsService } from './teams.js'
 import type { TicketsService } from './tickets.js'
@@ -49,6 +51,8 @@ export type WsOptions = {
   alerts?: EventEmitter
   /** 브라우저 탭과 공간. 기기에는 공간만 보낸다. */
   browser?: BrowserService
+  /** 앱 조작의 카드와 허용. */
+  computer?: ComputerControl
   /** 에이전트 공간의 화면. 있으면 /api/v1/browser-ws도 받는다. */
   screens?: BrowserScreens
   deps: OrcaDeps
@@ -140,7 +144,7 @@ export function createWsHandler(opts: WsOptions) {
     opts.workflows.on('notice', onNotice)
     const onAlert = (alert: Alert) => send({ v: 1, type: 'alert', alert })
     opts.alerts?.on('alert', onAlert)
-    const { browser } = opts
+    const { browser, computer } = opts
     const onPages = (snap: BrowserSnapshot) =>
       send({
         v: 1,
@@ -148,6 +152,8 @@ export function createWsHandler(opts: WsOptions) {
         ...(device ? { available: snap.available, pages: [], spaces: snap.spaces } : snap),
       })
     browser?.on('pages', onPages)
+    const onComputer = (snap: ComputerSnapshot) => send({ v: 1, type: 'computer.changed', ...snap })
+    computer?.on('computer', onComputer)
     opts.hosts.on('hosts', onHosts)
     opts.hosts.on('tree', onTree)
     opts.watcher.on('agents', onAgents)
@@ -157,6 +163,7 @@ export function createWsHandler(opts: WsOptions) {
     onTickets(opts.tickets.snapshot())
     onWorkflows(opts.workflows.snapshot())
     if (browser) onPages(browser.snapshot())
+    if (computer) onComputer(computer.snapshot())
     for (const h of opts.watcher.hosts()) onAgents(h, opts.watcher.list(h), opts.watcher.available(h))
 
     const fail = (e: unknown, reqId?: string) => {
@@ -338,6 +345,7 @@ export function createWsHandler(opts: WsOptions) {
       opts.workflows.off('notice', onNotice)
       opts.alerts?.off('alert', onAlert)
       browser?.off('pages', onPages)
+      computer?.off('computer', onComputer)
       opts.hosts.off('hosts', onHosts)
       opts.hosts.off('tree', onTree)
       opts.watcher.off('agents', onAgents)

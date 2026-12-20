@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import type { BrowserAsk } from './browser.js'
+import type { ComputerAsk } from './computer.js'
 import type { KrillSettings } from './settings.js'
 
 const B64URL = /^[A-Za-z0-9_-]+={0,2}$/
@@ -31,8 +32,10 @@ export type Alert = {
   tag: string
   /** 답이 필요한 브라우저 공간. 누르면 그 공간을 연다. */
   space?: string
-  /** 그 공간이 부탁한 일. detail은 handoff면 이유, 나머지는 사이트다. */
-  ask?: BrowserAsk['kind']
+  /** 앱 조작을 부탁한 채팅. 누르면 그 채팅을 연다. */
+  chat?: { hostId: string; sessionId: string }
+  /** 부탁한 일. detail은 handoff면 이유, login·permission이면 사이트, use·front면 앱과 기기다. */
+  ask?: BrowserAsk['kind'] | ComputerAsk['kind']
 }
 
 /** 방해 금지 시간(지역 시각 23:00–08:00). */
@@ -59,25 +62,26 @@ export function alertAllowed(s: KrillSettings, kind: AlertKind, date: Date): boo
 }
 
 type Text = { title: string; body: string }
-const ASK = {
-  en: ({ ask, detail }: Alert) =>
-    ask === 'login'
-      ? `Wants to use your ${detail} sign-in.`
-      : ask === 'permission'
-        ? `${detail} is asking for a browser permission.`
-        : undefined,
-  ko: ({ ask, detail }: Alert) =>
-    ask === 'login'
-      ? `${detail} 로그인을 쓰고 싶어 해요.`
-      : ask === 'permission'
-        ? `${detail}에서 브라우저 권한을 요청했어요.`
-        : undefined,
+const ASK: Record<'en' | 'ko', Partial<Record<NonNullable<Alert['ask']>, (detail: string) => string>>> = {
+  en: {
+    login: (d) => `Wants to use your ${d} sign-in.`,
+    permission: (d) => `${d} is asking for a browser permission.`,
+    use: (d) => `Wants to control ${d}.`,
+    front: (d) => `Wants to bring ${d} to the front for a moment.`,
+  },
+  ko: {
+    login: (d) => `${d} 로그인을 쓰고 싶어 해요.`,
+    permission: (d) => `${d}에서 브라우저 권한을 요청했어요.`,
+    use: (d) => `${d} 앱을 조작하고 싶어 해요.`,
+    front: (d) => `${d} 창을 잠깐 앞으로 가져오고 싶어 해요.`,
+  },
 }
+const asked = (lang: 'en' | 'ko', { ask, detail }: Alert) => ask && ASK[lang][ask]?.(detail ?? '')
 const TEXT: Record<'en' | 'ko', Record<AlertKind, (a: Alert) => Text>> = {
   en: {
     needsYou: (a) => ({
       title: `${a.name ?? 'An agent'} needs you`,
-      body: ASK.en(a) || a.detail || 'Open krill to answer.',
+      body: asked('en', a) || a.detail || 'Open krill to answer.',
     }),
     workDone: (a) => ({ title: `${a.name ?? 'An agent'} finished`, body: a.detail || 'The work is done.' }),
     inbox: (a) => ({ title: 'Approval needed', body: a.detail || a.name || 'A workflow is waiting for you.' }),
@@ -89,7 +93,7 @@ const TEXT: Record<'en' | 'ko', Record<AlertKind, (a: Alert) => Text>> = {
   ko: {
     needsYou: (a) => ({
       title: a.name ? `${a.name} 님이 기다려요` : '에이전트가 기다려요',
-      body: ASK.ko(a) || a.detail || 'krill을 열어 답해 주세요.',
+      body: asked('ko', a) || a.detail || 'krill을 열어 답해 주세요.',
     }),
     workDone: (a) => ({
       title: a.name ? `${a.name} 님이 일을 마쳤어요` : '일을 마쳤어요',

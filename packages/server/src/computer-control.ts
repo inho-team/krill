@@ -129,6 +129,7 @@ export class ComputerControl extends EventEmitter {
   /** 답을 채팅에 알릴 타이머. 다음 명령이 오면 지운다. */
   private readonly telling = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly timer: ReturnType<typeof setInterval>
+  private shown = ''
 
   constructor(private readonly o: ComputerControlOptions) {
     super()
@@ -463,7 +464,11 @@ export class ComputerControl extends EventEmitter {
   }
 
   private changed(): void {
-    this.emit('computer', this.snapshot())
+    const snap = this.snapshot()
+    const now = JSON.stringify(snap)
+    if (now === this.shown) return
+    this.shown = now
+    this.emit('computer', snap)
   }
 
   // 대상 찾기

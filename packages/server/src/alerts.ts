@@ -5,6 +5,7 @@ import {
   type AgentSummary,
   type Alert,
   type BrowserSpaceView,
+  type ComputerAsk,
   type EngineUsage,
   type KrillSettings,
   type WorkflowsSnapshot,
@@ -40,6 +41,8 @@ export class Alerter extends EventEmitter {
   private notices = 0
   /** 공간마다 이미 알린 요청. */
   private asks = new Map<string, string>()
+  /** 이미 알린 앱 조작 부탁. */
+  private computerAsks = new Set<string>()
 
   constructor(private readonly o: AlerterOptions) {
     super()
@@ -104,6 +107,24 @@ export class Alerter extends EventEmitter {
       })
     }
     this.asks = next
+  }
+
+  /** 앱 조작 부탁을 카드마다 한 번 알린다. 이유는 에이전트가 쓴 글이라 넣지 않는다. */
+  onComputer(asks: ComputerAsk[], nameOf: (chat: ComputerAsk['session']) => string | undefined): void {
+    const known = this.computerAsks
+    this.computerAsks = new Set(asks.map((a) => a.id))
+    for (const { id, kind, session, app, host } of asks) {
+      if (known.has(id)) continue
+      const name = nameOf(session)
+      this.fire({
+        kind: 'needsYou',
+        ...(name ? { name } : {}),
+        detail: `${app.name} · ${host}`,
+        ask: kind,
+        chat: session,
+        tag: `computer-${id}`,
+      })
+    }
   }
 
   onNotice(text: string): void {

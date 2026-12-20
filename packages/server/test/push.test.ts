@@ -68,6 +68,8 @@ test('푸시에 공간 id를 담는다', () => {
     space: 'sp_a',
   })
   expect(JSON.parse(pushPayload(alert, 'en'))).not.toHaveProperty('space')
+  const chat = { hostId: 'h', sessionId: 's' }
+  expect(JSON.parse(pushPayload({ ...alert, chat }, 'en')).chat).toEqual(chat)
 })
 
 test('410·404면 구독을 지우고 한 기기가 멈춰도 다른 기기는 받는다', async () => {
