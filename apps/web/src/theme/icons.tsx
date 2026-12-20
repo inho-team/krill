@@ -198,6 +198,12 @@ export const PhoneIcon = (p: P) => (
     <path d="M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM11 18h2" />
   </Svg>
 )
+export const MonitorIcon = (p: P) => (
+  <Svg {...p}>
+    <rect x="3" y="4" width="18" height="12" rx="2" />
+    <path d="M12 16v4M8 20h8" />
+  </Svg>
+)
 export const HomeIcon = (p: P) => (
   <Svg {...p}>
     <path d="M4 11l8-7 8 7M6 9.5V20h12V9.5" />

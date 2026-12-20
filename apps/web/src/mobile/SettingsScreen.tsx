@@ -2,6 +2,7 @@ import type { HostSummary } from '@krill/protocol'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useI18n, type Lang } from '../i18n/index.js'
 import { Segment } from '../settings/SettingsDialog.js'
+import { ScreenSwitch } from '../settings/ScreenSwitch.js'
 import { useKrillSettings } from '../settings/SettingsProvider.js'
 import { EngineHead, UsageBar } from '../settings/UsageBars.js'
 import { BackIcon } from '../theme/icons.js'
@@ -33,6 +34,8 @@ export function SettingsScreen({ hosts, lang, onLang, onBack, note, push, onErro
   const { t } = useI18n()
   const { settings, patch, usage } = useKrillSettings()
   const live = hosts.filter((h) => h.state === 'connected')
+  // 화면 상태는 orca 연결과 상관없이 데몬이 알려 준 기기를 보인다.
+  const screenHosts = hosts.filter((h) => h.daemon?.screen)
   const remote = live.filter((h) => !h.isLocal).length
   return (
     <div
@@ -134,6 +137,16 @@ export function SettingsScreen({ hosts, lang, onLang, onBack, note, push, onErro
             />
           </Row>
         </div>
+        {screenHosts.length > 0 && (
+          <div style={{ ...card, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {screenHosts.map((h) => (
+              <section key={h.id} aria-label={`${h.name} · ${t('screenSwitch.name')}`}>
+                {screenHosts.length > 1 && <span style={{ fontSize: 12, color: 'var(--muted)' }}>{h.name}</span>}
+                <ScreenSwitch host={h} />
+              </section>
+            ))}
+          </div>
+        )}
         {note && (
           <div style={{ padding: '4px 4px 0', fontSize: 13, color: 'var(--muted)', lineHeight: 1.5 }}>{note}</div>
         )}

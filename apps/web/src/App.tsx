@@ -1,6 +1,14 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AgentStatus, TicketStatus, WhoAmI } from '@krill/protocol'
-import { tabStatus, useKrill, worktreeOptions, type KrillStore, type Tab, type WorktreeRef } from './api/store.js'
+import {
+  screenHosts,
+  tabStatus,
+  useKrill,
+  worktreeOptions,
+  type KrillStore,
+  type Tab,
+  type WorktreeRef,
+} from './api/store.js'
 import { browserErrorText } from './browser/AddressBar.js'
 import { AgentsPanel } from './chrome/AgentsPanel.js'
 import { MemberDialog } from './team/MemberDialog.js'
@@ -350,6 +358,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                     setPickingDevice(true)
                   }}
                   onBrowser={window.krill?.browser ? newBrowser : undefined}
+                  screens={screenHosts(hosts)}
+                  onScreen={(hostId) => {
+                    setMenuOpen(false)
+                    store.openScreen(hostId)
+                  }}
                   available={selected ? (agentsAvailable[selected.hostId] ?? []) : []}
                   onStartAgent={startAgent}
                   running={running}

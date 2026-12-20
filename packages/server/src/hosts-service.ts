@@ -66,6 +66,8 @@ export class HostsService extends EventEmitter {
                 state: daemon.state,
                 ...(daemon.reason ? { reason: daemon.reason } : {}),
                 ...(update ? { update } : {}),
+                ...(daemon.terminals ? {} : { terminals: false as const }),
+                ...(daemon.screen ? { screen: daemon.screen } : {}),
               },
             }
           : {}),
@@ -134,7 +136,9 @@ export class HostsService extends EventEmitter {
     const conn = this.connection(id)
     const sessions = this.daemonSessions(id)
     // orca 앱이 꺼져 있어도 데몬 터미널은 쓸 수 있다.
-    if (this.daemons?.get(id) && this.live.get(id)?.conn.state.kind !== 'connected') return looseTerminals(sessions)
+    // 화면 전용 데몬은 터미널을 맡지 않으니 없는 것과 같다.
+    if (this.daemons?.get(id)?.terminals && this.live.get(id)?.conn.state.kind !== 'connected')
+      return looseTerminals(sessions)
     const [repos, { worktrees }, terminals] = await Promise.all([
       this.deps.listRepos(conn),
       this.deps.listWorktrees(conn),
@@ -180,7 +184,8 @@ export class HostsService extends EventEmitter {
   }
 
   private daemonSessions(id: string): Session[] {
-    return this.daemons?.get(id)?.sessions ?? []
+    const daemon = this.daemons?.get(id)
+    return daemon?.terminals ? daemon.sessions : []
   }
 
   private track(stored: StoredHost): Live {

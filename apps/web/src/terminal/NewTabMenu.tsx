@@ -2,7 +2,7 @@ import type { AgentSummary } from '@krill/protocol'
 import type { ReactNode } from 'react'
 import { ENGINES, EngineMark } from '../agent/EngineMark.js'
 import { useI18n } from '../i18n/index.js'
-import { GlobeIcon, PhoneIcon, TerminalIcon } from '../theme/icons.js'
+import { GlobeIcon, MonitorIcon, PhoneIcon, TerminalIcon } from '../theme/icons.js'
 
 /** + 메뉴의 Start agent에 내는 에이전트(4.5절 순서). */
 export const MENU_AGENTS = ['claude', 'codex', 'gemini'] as const
@@ -13,6 +13,9 @@ type Props = {
   onBrowser?: (() => void) | undefined
   /** New simulator: 기기 고르기를 연다. */
   onSimulator?(): void
+  /** 화면을 볼 수 있는 기기. 기기마다 한 줄씩 보인다. */
+  screens?: { hostId: string; name: string }[]
+  onScreen?(hostId: string): void
   /** 고른 워크트리 기기가 가진 에이전트 id. */
   available?: string[]
   onStartAgent?(agent: string): void
@@ -26,6 +29,8 @@ export function NewTabMenu({
   onTerminal,
   onBrowser,
   onSimulator,
+  screens = [],
+  onScreen,
   available = [],
   onStartAgent,
   running = [],
@@ -64,6 +69,14 @@ export function NewTabMenu({
         label={t('menu.simulator')}
         {...(onSimulator ? { onClick: onSimulator } : {})}
       />
+      {screens.map((s) => (
+        <Item
+          key={s.hostId}
+          icon={<MonitorIcon size={16} />}
+          label={t('menu.screen', { name: s.name })}
+          {...(onScreen ? { onClick: () => onScreen(s.hostId) } : {})}
+        />
+      ))}
       <Sep />
       <div className="lbl" style={{ padding: '8px 10px 4px' }}>
         {t('menu.startAgent')}
