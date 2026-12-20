@@ -1,6 +1,7 @@
 // krill 데몬이 launchd로 띄우는 화면 앱. 데몬의 소켓에 붙어 화면을 보내고 입력을 넣는다.
 // 포트를 열지 않고, 소켓이 닫히면 눌린 키를 떼고 끝난다. 다시 띄우는 일은 데몬이 한다.
 import AppKit
+import IOKit.pwr_mgt
 import KrillScreenCore
 
 /// 화면 내용, 입력, 토큰은 넘기지 않는다.
@@ -25,12 +26,17 @@ private struct Hello: Encodable {
 /// 소켓, 캡처, 입력을 잇는다. 모든 상태는 queue에서만 만진다.
 final class ScreenApp: NSObject, NSApplicationDelegate, @unchecked Sendable {
   private let queue = DispatchQueue(label: "dev.krill.screen", qos: .userInteractive)
-  private let display = Display.main()
-  private let injector: Injector
+  /// 시작하기 전에는 바뀔 수 있고, 캡처를 시작하면 바뀌지 않는다(바뀌면 끝난다).
+  private var display = Display.main()
+  private var injector: Injector
   private let link: Link
   private let token: String
   private var input = InputState()
   private var capture: Capture?
+  /// 모니터가 켜지기를 기다리는 중.
+  private var wake: DisplayWait<Display>?
+  /// 캡처를 시작하기 전에 온 hold도 잃지 않게 둔다.
+  private var held = false
   private var activity: NSObjectProtocol?
   private var signals: [DispatchSourceSignal] = []
   private var finished = false
@@ -58,6 +64,15 @@ final class ScreenApp: NSObject, NSApplicationDelegate, @unchecked Sendable {
   private func greet() {
     do {
       try link.send(json: Auth(token: token))
+    } catch {
+      return finish("데몬에 보낼 인사를 만들지 못했다")
+    }
+    sayHello()
+  }
+
+  /// 모니터가 꺼져 있으면 크기가 0일 수 있다. 시작할 때 달라졌으면 다시 보낸다.
+  private func sayHello() {
+    do {
       try link.send(
         json: Hello(
           screen: CGPreflightScreenCaptureAccess(), input: AXIsProcessTrusted(), width: display?.width ?? 0,
@@ -70,23 +85,52 @@ final class ScreenApp: NSObject, NSApplicationDelegate, @unchecked Sendable {
   private func receive(_ message: Message) {
     guard !finished else { return }
     switch message {
-    case .start: startCapture()
+    case .start: start()
     case .keyframe: capture?.keyframe()
-    case .hold(let on): capture?.hold(on)
+    case .hold(let on):
+      held = on
+      capture?.hold(on)
     case .input(let value): injector.post(input.apply(value))
     case .request: DispatchQueue.main.async { requestPermissions() }
     }
   }
 
-  private func startCapture() {
-    guard capture == nil else { return }
-    guard let display else { return finish("모니터를 찾지 못했다") }
+  private func start() {
+    guard capture == nil, wake == nil else { return }
+    // 보는 동안 모니터가 저절로 꺼지지 않게 한다. 앱이 끝나면 풀린다.
     // 창이 없는 앱이라 그냥 두면 macOS가 타이머와 처리를 늦출 수 있다.
     activity = ProcessInfo.processInfo.beginActivity(
-      options: [.userInitiated, .latencyCritical], reason: "화면 보내기")
+      options: [.userInitiated, .latencyCritical, .idleDisplaySleepDisabled], reason: "화면 보내기")
+    var id = IOPMAssertionID(0)
+    let status = IOPMAssertionDeclareUserActivity("krill Screen" as CFString, kIOPMUserActiveLocal, &id)
+    if status != kIOReturnSuccess { log("모니터를 깨우지 못했다(\(status))") }
+    wake = DisplayWait(from: uptime())
+    waitForDisplay()
+  }
+
+  private func waitForDisplay() {
+    guard !finished, wake != nil else { return }
+    let current = Display.main()
+    let awake = current.map { CGDisplayIsAsleep($0.id) == 0 } ?? false
+    switch wake!.look(awake ? current : nil, at: uptime()) {
+    case .wait: queue.asyncAfter(deadline: .now() + 0.1) { self.waitForDisplay() }
+    case .timeout: finish("모니터가 켜지지 않았거나 찾지 못했다")
+    case .ready(let found):
+      wake = nil
+      startCapture(found)
+    }
+  }
+
+  private func startCapture(_ found: Display) {
+    if found != display {
+      display = found
+      injector = Injector(bounds: found.bounds)
+      sayHello()
+    }
     let capture = Capture(
-      display: display, queue: queue, send: { [link] in link.send($0, done: $1) }, fail: { self.finish($0) })
+      display: found, queue: queue, send: { [link] in link.send($0, done: $1) }, fail: { self.finish($0) })
     self.capture = capture
+    capture.hold(held)
     capture.start()
   }
 
@@ -109,9 +153,11 @@ final class ScreenApp: NSObject, NSApplicationDelegate, @unchecked Sendable {
   }
 
   /// Dock 크기처럼 주 모니터와 상관없는 변화에도 불리므로 실제로 달라졌을 때만 끝난다.
+  /// 캡처하기 전이면 끝나지 않는다. 시작할 때 모니터를 다시 찾는다.
   func applicationDidChangeScreenParameters(_ notification: Notification) {
-    let current = Display.main()
-    queue.async { if current != self.display { self.finish("모니터 구성이 바뀌었다") } }
+    queue.async {
+      if self.capture != nil, Display.main() != self.display { self.finish("모니터 구성이 바뀌었다") }
+    }
   }
 }
 
@@ -120,6 +166,8 @@ private func requestPermissions() {
   _ = CGRequestScreenCaptureAccess()
   _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
 }
+
+private func uptime() -> Double { ProcessInfo.processInfo.systemUptime }
 
 private func quit(_ reason: String) -> Never {
   log(reason)

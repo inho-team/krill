@@ -396,6 +396,8 @@ export class ScreenHub {
     const hello = this.run?.hello
     if (!hello) return { type: 'status', state: 'starting' }
     if (!hello.screen) return { type: 'status', state: 'error', code: 'no_screen_permission' }
+    // 꺼진 모니터는 크기를 모른다. 앱이 깨운 뒤 hello를 다시 보낸다.
+    if (hello.width === 0 || hello.height === 0) return { type: 'status', state: 'starting' }
     return { type: 'status', state: 'live', width: hello.width, height: hello.height, canControl: hello.input }
   }
 

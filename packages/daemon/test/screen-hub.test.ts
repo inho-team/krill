@@ -291,6 +291,21 @@ test('권한이 없으면 이유를 알리고 화면을 시작하지 않는다',
   expect(a.kinds).toEqual([])
 })
 
+test('모니터가 꺼져 크기를 모르면 시작시키고, 크기를 알린 뒤에 live가 된다', async () => {
+  const { launcher, watch } = await setup()
+  launcher.hello = { width: 0, height: 0 }
+  const a = watch()
+  await until(() => launcher.starts === 1 && launcher.last.count('start') === 1)
+  expect(a.statuses).toEqual([STARTING])
+  launcher.last.hello()
+  await a.live()
+  launcher.last.frames(2, 3)
+  await until(() => a.shown() === 1)
+  expect(a.statuses).toEqual([STARTING, LIVE])
+  expect(launcher.last.got).toEqual([{ type: 'start' }])
+  expect(launcher.starts).toBe(1)
+})
+
 test('권한이 없던 앱에 새 화면이 오면 앱을 새로 띄워 다시 확인한다', async () => {
   const { launcher, watch } = await setup({ restartMs: NEVER })
   launcher.hello = { screen: false }
