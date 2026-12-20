@@ -15,6 +15,9 @@ export class BrowserError extends Error {
       | 'run_ended'
       | 'denied'
       | 'request_gone'
+      | 'session_gone'
+      | 'no_images'
+      | 'elsewhere'
       | 'bad_request'
     >,
     message: string,

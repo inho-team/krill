@@ -4,6 +4,7 @@ import type { KrillClient } from '../api/client.js'
 import { useI18n, type Lang } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
 import { EngineHead, UsageBar } from './UsageBars.js'
+import { CliDevice } from './CliDevice.js'
 import { DaemonLink } from './DaemonLink.js'
 import { useKrillSettings } from './SettingsProvider.js'
 
@@ -22,6 +23,7 @@ type Props = {
   onLang(l: Lang): void
   remote: KrillClient['remote']
   daemon: KrillClient['daemon']
+  cliDevices: KrillClient['cliDevices']
   onPairing(): void
   onConnectRemote(): void
 }
@@ -433,7 +435,7 @@ function ConnectedAI({ hosts }: { hosts: HostSummary[] }) {
   )
 }
 
-function Daemons({ hosts, local, daemon, onPairing, onConnectRemote }: Props) {
+function Daemons({ hosts, local, daemon, cliDevices, onPairing, onConnectRemote }: Props) {
   const { t } = useI18n()
   const btn = {
     height: 32,
@@ -494,6 +496,7 @@ function Daemons({ hosts, local, daemon, onPairing, onConnectRemote }: Props) {
               </span>
             </div>
             {local && <DaemonLink host={h} api={daemon} />}
+            {local && !h.isLocal && <CliDevice host={h} api={cliDevices} />}
           </div>
         )
       })}

@@ -1,8 +1,16 @@
-import { TICKET_STATUSES, ticketKey, type Member, type Ticket, type TicketStatus } from '@krill/protocol'
+import {
+  TICKET_STATUSES,
+  ticketKey,
+  type BrowserSpaceView,
+  type Member,
+  type Ticket,
+  type TicketStatus,
+} from '@krill/protocol'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { fieldLabel } from '../team/DialogFrame.js'
-import { draftOf, type TicketDraft } from '../ticket/TicketDialog.js'
+import { draftOf, editsOver, type TicketDraft } from '../ticket/TicketDialog.js'
+import { TicketSpaces } from '../ticket/TicketSpaces.js'
 import { Sheet } from './NewTabSheet.js'
 
 const field: CSSProperties = {
@@ -38,9 +46,13 @@ export function TicketSheet(p: {
   onClose(): void
   /** 연 티켓이 다른 화면에서 지워졌다(입력은 남기고 저장만 막는다). */
   gone?: boolean
+  /** 에이전트의 브라우저 공간. 이 티켓의 것만 보인다. */
+  spaces?: BrowserSpaceView[]
+  onSpace?(id: string): void
 }) {
   const { t } = useI18n()
-  const [d, setD] = useState<TicketDraft>(() => draftOf(p.ticket, p.status))
+  const [opened] = useState(() => draftOf(p.ticket, p.status))
+  const [d, setD] = useState<TicketDraft>(opened)
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const clean = { ...d, title: d.title.trim(), tag: d.tag.trim(), link: d.link.trim() }
@@ -48,6 +60,16 @@ export function TicketSheet(p: {
   const run = (fn: () => Promise<void>, after: () => void) => {
     setBusy(true)
     fn().then(after, () => setBusy(false))
+  }
+  /** 고친 글이 있으면 저장한 뒤 공간을 연다. 저장할 수 없으면 그대로 둔다. */
+  const openSpace = (id: string) => {
+    const go = () => {
+      p.onSpace?.(id)
+      p.onClose()
+    }
+    const next = editsOver(draftOf(p.ticket), opened, clean)
+    if (!next) return go()
+    if (!busy && clean.title && !p.gone) run(() => p.onSave(next), go)
   }
   const row = (label: string, el: ReactNode) => (
     <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -136,6 +158,7 @@ export function TicketSheet(p: {
             </select>,
           )}
         </div>
+        {p.ticket && <TicketSpaces ticket={p.ticket} spaces={p.spaces ?? []} onOpen={openSpace} />}
         {p.ticket && assignee && (
           <button
             disabled={busy || !clean.title || p.gone}

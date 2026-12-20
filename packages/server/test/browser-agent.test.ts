@@ -23,6 +23,8 @@ function rig(settings = new Map<string, unknown>()) {
       return (await next.shift()?.(a, signal)) ?? { receipt: {} }
     },
     control: async () => {},
+    pickOne: async () => undefined,
+    input: () => {},
     dispose: () => void acts.push('dispose'),
   }
   fake.host.cdp = async () => cdp

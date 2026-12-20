@@ -107,6 +107,16 @@ test('한 줄짜리 칸도 데몬이 받는 가장 작은 크기로 맞춘다', 
   expect(daemon.state.sessions[0]).toMatchObject({ cols: 80, rows: 2 })
 })
 
+test('만들고 나서 목록이 오기 전에도 폰 크기로 바꿨다가 되돌린다', async () => {
+  const { daemon, terminals, id } = await setup()
+  daemon.state.holdList = true
+  const t = await terminals.open(id, 'wt-1')
+  await terminals.fit(id, t, { cols: 40, rows: 20 })
+  expect(daemon.state.sessions[0]).toMatchObject({ cols: 40, rows: 20 })
+  expect(await terminals.fit(id, t, 'restore')).toEqual({ mode: 'desktop-fit', cols: 80, rows: 24 })
+  expect(daemon.state.sessions[0]).toMatchObject({ cols: 80, rows: 24 })
+})
+
 test('폰 크기로 바꾸지 못하면 데스크톱 크기가 그대로 쓰인다', async () => {
   const { daemon, terminals, id } = await setup()
   const t = await terminals.open(id, 'wt-1')

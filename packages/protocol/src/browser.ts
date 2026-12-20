@@ -29,7 +29,7 @@ export type BrowserAsk = { id: string } & (
 /** 에이전트 페이지의 크기(페이지 좌표). */
 export const BROWSER_AGENT_SIZE = { width: 1280, height: 800 }
 
-/** 에이전트가 만든 공간. 로컬 창에만 보낸다. */
+/** 에이전트가 만든 공간. 등록한 폰에도 보낸다. */
 export type BrowserSpaceView = {
   id: string
   name: string
@@ -38,6 +38,8 @@ export type BrowserSpaceView = {
    * interrupted: krill을 끄면서 끝난 공간. 이어서 실행하지 않는다.
    */
   state: 'agent' | 'waiting' | 'user' | 'interrupted'
+  /** 사용자가 맥의 krill 창이 아니라 폰이나 다른 브라우저 화면에서 조작한다. */
+  remote?: true
   ask?: BrowserAsk
   /** 에이전트가 일을 끝내며 페이지를 남긴 공간. 돌려줄 곳이 없다. */
   kept?: true
@@ -46,6 +48,8 @@ export type BrowserSpaceView = {
   ticket?: string
   /** 세션이나 티켓으로 찾은 팀원 이름. */
   who?: string
+  /** 공간을 만든 orca 세션. 목록에 나오는 ID다. */
+  session?: { hostId: string; sessionId: string }
   pages: BrowserPage[]
   last?: BrowserActivity
 }
@@ -75,10 +79,12 @@ export type BrowserSnapshot = {
   login?: BrowserLoginState
 }
 
-/** 로컬 창에만 보낸다(폰에는 내 탭을 보내지 않는다). */
+/** 폰에는 내 탭(pages)과 로그인 상태를 빼고 보낸다. */
 export type BrowserServerMessage = { v: 1; type: 'browser.changed' } & BrowserSnapshot
 
 /** 주소 줄에 적은 글. */
 export const BrowserAnswer = z.object({ ask: z.string().max(100), allow: z.boolean() }).strict()
+/** remote: 맥의 krill 창이 아닌 화면에서 가져온다. */
+export const BrowserTake = z.object({ remote: z.boolean().optional() }).strict()
 export const BrowserReturn = z.object({ saveSite: z.string().max(300).optional() }).strict()
 export const BrowserAddress = z.object({ url: z.string().max(8192) }).strict()

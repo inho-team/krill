@@ -21,6 +21,7 @@ import { useGit } from './git/useGit.js'
 import { useI18n, type Lang } from './i18n/index.js'
 import { primaryUsage } from './settings/appearance.js'
 import { SettingsDialog, type SettingsSection } from './settings/SettingsDialog.js'
+import { useOpenSpace } from './pwa/open-space.js'
 import { useKrillSettings } from './settings/SettingsProvider.js'
 import { NewTabMenu } from './terminal/NewTabMenu.js'
 import { DevicePicker } from './device/DevicePicker.js'
@@ -116,8 +117,10 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     [tabs],
   )
   const allSessions = useMemo(() => Object.values(agents).flat(), [agents])
-  const needsYou = allSessions.filter((s) => s.status === 'attention').length
   const browserSpaces = useKrill(store, (s) => s.browserSpaces)
+  const waiting = browserSpaces.filter((s) => s.state === 'waiting')
+  const needsYou = allSessions.filter((s) => s.status === 'attention').length + waiting.length
+  useOpenSpace(store, () => {})
   const teams = useKrill(store, (s) => s.teams)
   const members = useKrill(store, (s) => s.members)
   /** 팀원 설정 대화상자: 팀원 id, 새 팀원이면 'new'. */
@@ -151,10 +154,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const openMember = (id: string) => {
     if (store.openMember(id) === 'no-worktree') store.notify(new Error(t('menu.noWorktree')))
   }
-  /** Needs you 알약: 나를 기다리는 첫 세션을 연다. */
+  /** Needs you 알약: 나를 기다리는 첫 세션이나 공간을 연다. */
   const openNeedsYou = () => {
     const s = allSessions.find((x) => x.status === 'attention')
     if (s) store.attachAgent(s.hostId, s.sessionId)
+    else if (waiting[0]) store.openSpace(waiting[0].id)
   }
   const running = useMemo(
     () =>
@@ -469,7 +473,13 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               onOpenDiff={(path, staged) => selected && store.openFile(selected, path, { staged })}
             />
           ) : (
-            <TicketsPanel tickets={tickets} members={members} agents={agents} onOpen={(id) => setTicketAt({ id })} />
+            <TicketsPanel
+              tickets={tickets}
+              members={members}
+              agents={agents}
+              spaces={browserSpaces}
+              onOpen={(id) => setTicketAt({ id })}
+            />
           )}
         </aside>
       </div>
@@ -523,6 +533,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           {...(ticketAt.status ? { status: ticketAt.status } : {})}
           gone={!!ticketAt.id && !tickets.some((k) => k.id === ticketAt.id)}
           members={members}
+          spaces={browserSpaces}
+          onSpace={(id) => {
+            setBoard(false)
+            store.openSpace(id)
+          }}
           onSave={(d) => (ticketAt.id ? store.patchTicket(ticketAt.id, d) : store.createTicket(d))}
           onDelete={() => (ticketAt.id ? store.deleteTicket(ticketAt.id) : Promise.resolve())}
           onStart={() => ticketAt.id && startTicket(ticketAt.id)}
@@ -578,6 +593,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           onLang={(l) => onLang?.(l)}
           remote={store.client.remote}
           daemon={store.client.daemon}
+          cliDevices={store.client.cliDevices}
           onPairing={() => {
             setSettingsAt(undefined)
             setRemoteOpen(true)

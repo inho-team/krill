@@ -25,6 +25,7 @@ export function TicketsScreen({ store, onOpen, onSettings, onTab }: Props) {
   const tickets = useKrill(store, (s) => s.tickets)
   const members = useKrill(store, (s) => s.members)
   const agents = useKrill(store, (s) => s.agents)
+  const spaces = useKrill(store, (s) => s.browserSpaces)
   const [filter, setFilter] = useState<Filter>('all')
   const [board, setBoard] = useState(false)
   const [sheet, setSheet] = useState<{ id?: string; status?: TicketStatus }>()
@@ -114,6 +115,12 @@ export function TicketsScreen({ store, onOpen, onSettings, onTab }: Props) {
           {...(sheet.status ? { status: sheet.status } : {})}
           gone={!!sheet.id && !open}
           members={members}
+          spaces={spaces}
+          onSpace={(id) => {
+            setBoard(false)
+            store.openSpace(id)
+            onOpen()
+          }}
           onSave={(d) => (sheet.id ? store.patchTicket(sheet.id, d) : store.createTicket(d))}
           onDelete={() => (sheet.id ? store.deleteTicket(sheet.id) : Promise.resolve())}
           onStart={() => sheet.id && start(sheet.id)}

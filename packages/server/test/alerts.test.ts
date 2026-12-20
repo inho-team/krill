@@ -2,6 +2,7 @@ import {
   DEFAULT_SETTINGS,
   type AgentSummary,
   type Alert,
+  type BrowserSpaceView,
   type KrillSettings,
   type Workflow,
   type WorkflowRun,
@@ -152,5 +153,51 @@ test('빈 목록 뒤에 처음 보이는 세션도 기준선이다(목록이 스
   const t = setup()
   t.a.onAgents('h1', [])
   t.a.onAgents('h1', [ses('s1', 'attention'), ses('s2', 'idle')])
+  expect(t.sent).toEqual([])
+})
+
+const asking = (ask?: BrowserSpaceView['ask'], over: Partial<BrowserSpaceView> = {}): BrowserSpaceView => ({
+  id: 'sp_a',
+  name: '요금제 조사',
+  state: ask ? 'waiting' : 'agent',
+  running: false,
+  pages: [],
+  ...(ask ? { ask } : {}),
+  ...over,
+})
+
+test('답이 필요한 공간을 요청마다 한 번 알린다', () => {
+  const t = setup()
+  t.a.onSpaces([asking()])
+  expect(t.sent).toEqual([])
+  const first = { id: 'a1', kind: 'handoff', reason: '로그인해 주세요' } as const
+  t.a.onSpaces([asking(first, { who: '서하' })])
+  t.advance(120_000)
+  t.a.onSpaces([asking(first, { who: '서하' })])
+  expect(t.sent).toEqual([
+    {
+      kind: 'needsYou',
+      name: '서하',
+      detail: '로그인해 주세요',
+      ask: 'handoff',
+      space: 'sp_a',
+      tag: 'space-sp_a-a1',
+    },
+  ])
+  // 새 요청이면 바로 또 알린다. 이름을 모르면 이름 없이 보낸다.
+  t.a.onSpaces([asking({ id: 'a2', kind: 'login', site: 'example.com' })])
+  expect(t.sent[1]).toEqual({
+    kind: 'needsYou',
+    detail: 'example.com',
+    ask: 'login',
+    space: 'sp_a',
+    tag: 'space-sp_a-a2',
+  })
+  expect(t.desktop[1]).toMatchObject({ title: 'An agent needs you', body: expect.stringContaining('example.com') })
+})
+
+test('알림을 끄면 답이 필요한 공간도 알리지 않는다', () => {
+  const t = setup({ notify: { ...DEFAULT_SETTINGS.notify, needsYou: false } })
+  t.a.onSpaces([asking({ id: 'a1', kind: 'permission', site: 'example.com', what: ['camera'] })])
   expect(t.sent).toEqual([])
 })

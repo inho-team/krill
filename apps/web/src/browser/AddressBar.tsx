@@ -21,6 +21,12 @@ export function browserErrorText(e: unknown, t: Translate): string {
         return t('space.error.closed')
       case 'request_gone':
         return t('space.error.gone')
+      case 'session_gone':
+        return t('pick.error.gone')
+      case 'no_images':
+        return t('pick.error.noImages')
+      case 'elsewhere':
+        return t('space.takeHereFirst')
       case 'browser_unavailable':
         return t('browser.desktopOnly')
     }
@@ -130,13 +136,21 @@ export function AddressBar({
   )
 }
 
-function BarButton(p: { label: string; disabled: boolean; busy?: boolean; onClick(): void; children: ReactNode }) {
+export function BarButton(p: {
+  label: string
+  disabled: boolean
+  busy?: boolean
+  pressed?: boolean
+  onClick(): void
+  children: ReactNode
+}) {
   return (
     <button
       type="button"
       aria-label={p.label}
       title={p.label}
       aria-busy={p.busy}
+      aria-pressed={p.pressed}
       disabled={p.disabled}
       onClick={p.onClick}
       style={{
@@ -147,7 +161,7 @@ function BarButton(p: { label: string; disabled: boolean; busy?: boolean; onClic
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        color: p.busy ? 'var(--accent)' : 'var(--muted)',
+        color: p.busy || p.pressed ? 'var(--accent)' : 'var(--muted)',
         opacity: p.disabled ? 0.45 : 1,
       }}
     >

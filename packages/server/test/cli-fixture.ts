@@ -2,7 +2,9 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { HostState, OpenAgent, OrcaRepo, OrcaTerminal, OrcaWorktree } from '@krill/orca-client'
+import type { CliHere } from '@krill/protocol'
 import { afterEach, expect } from 'vitest'
+import type { CliCaller } from '../src/cli-caller.js'
 import { CliLookup, LookupError } from '../src/cli-lookup.js'
 import { HostsService } from '../src/hosts-service.js'
 import type { OrcaDeps } from '../src/orca-deps.js'
@@ -115,6 +117,11 @@ export async function rig(list: Fake[], timeoutMs?: number, over: Partial<OrcaDe
   for (const [i, h] of list.entries()) ids.push((await hosts.addFromCode(h.name, String(i), h.local)).id)
   return { lookup: new CliLookup(hosts, (l) => logs.push(l), timeoutMs), hosts, deps, ids, logs, store, dir }
 }
+
+/** 부른 폴더. 링크가 없고 연결 워크트리도 아니다. */
+export const at = (cwd: string, over: Partial<CliHere> = {}): CliHere => ({ cwd, real: cwd, ...over })
+/** 다른 기기에서 부른 이. */
+export const from = (hostId: string, everywhere = false): CliCaller => ({ hostId, local: false, everywhere })
 
 /** 실패한 조회의 상태와 문구. */
 export async function failure(p: Promise<unknown>) {

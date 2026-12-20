@@ -2,6 +2,28 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 const FIXTURES: Record<string, string> = {
+  // 고를 요소. 눌리면 제목에 남는다.
+  '/pick': `<!doctype html><title>고르기</title><body style="margin:0;height:3000px" onclick="document.title='눌림'">
+    <button id=buy style="position:absolute;left:40px;top:40px;width:200px;height:60px;background:rgb(200,0,0);border:0">사기</button>
+    <form id=f style="position:absolute;left:40px;top:140px;width:300px;height:60px;margin:0"><input id=pw type=text value=hunter2 autocomplete=current-password></form>
+    <form id=f2 style="position:absolute;left:400px;top:40px;width:200px;height:60px;margin:0"><label>비밀번호 <input value=hunter3></label></form>
+    <form id=f3 style="position:absolute;left:400px;top:140px;width:200px;height:60px;margin:0"><input name=user_passwd value=hunter4></form>
+    <form id=f4 style="position:absolute;left:400px;top:240px;width:200px;height:60px;margin:0"><input name=nickname value=krill></form>
+    <iframe src="OTHER/pick-inner" style="position:absolute;left:40px;top:240px;width:300px;height:100px;border:0"></iframe>
+    <button id=low style="position:absolute;left:40px;top:2000px;width:200px;height:60px;background:rgb(0,0,200);border:0">아래</button>`,
+  '/pick-inner': `<!doctype html><body style="margin:0"><button id=in style="position:absolute;left:20px;top:20px;width:120px;height:40px;background:rgb(0,160,0);border:0">안</button>`,
+  // 폰에서 마칠 로그인. 글자, 비밀번호, 목록, 날짜, 확인 창, 팝업, 다른 출처의 목록을 모두 거친다.
+  '/signin': `<!doctype html><meta name=viewport content="width=device-width"><title>로그인</title>
+    <body style="margin:0;height:2400px"><style>.f{position:absolute;left:20px;width:300px;height:44px;box-sizing:border-box}</style>
+    <input class=f style="top:20px" id=user aria-label=아이디><input class=f style="top:80px" id=pw type=password aria-label=암호>
+    <select class=f style="top:140px" id=area aria-label=지역><option>서울<option>부산<option disabled>제주</select>
+    <input class=f style="top:200px" id=day type=date aria-label=생일>
+    <iframe class=f style="top:260px;border:0" src="OTHER/frame-select"></iframe>
+    <button class=f style="top:320px" id=go onclick="if(confirm('로그인할까요?'))location='/login?as='+encodeURIComponent([user.value,pw.value.length,area.value,day.value].join('/'))">로그인</button>
+    <button class=f style="top:380px" id=pop onclick="window.open('/?t=popup')">팝업</button>
+    <input class=f style="top:440px" id=file type=file aria-label=파일>
+    <script>addEventListener('change',e=>window.changed=(window.changed||'')+e.target.id+' ',true)</script>`,
+  '/frame-select': `<!doctype html><body style="margin:0"><select id=inner style="width:300px;height:44px" onchange="parent.postMessage(this.value,'*')"><option>가<option>나</select>`,
   // 받은 입력을 모두 적는다.
   '/control': `<title>control</title><body><button id=b style="width:200px;height:60px">누르기</button>
     <div id=d draggable=false style="width:200px;height:60px;background:#ccc">끌기</div><input id=i aria-label=칸>
@@ -86,7 +108,7 @@ export async function startSite(): Promise<{
       return
     }
     if (u.pathname === '/login') {
-      const who = u.searchParams.get('as') ?? ''
+      const who = encodeURIComponent(u.searchParams.get('as') ?? '')
       res
         .writeHead(200, {
           'content-type': 'text/html; charset=utf-8',

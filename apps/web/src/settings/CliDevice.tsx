@@ -1,0 +1,180 @@
+import type { CliDevice as Device, CliInstall, HostSummary } from '@krill/protocol'
+import { useCallback, useEffect, useState } from 'react'
+import { ApiFailure, type KrillClient } from '../api/client.js'
+import { useI18n } from '../i18n/index.js'
+
+const REASONS = {
+  cli_tailscale_missing: 'cliDevice.tailscaleMissing',
+  cli_tailscale_error: 'cliDevice.tailscaleError',
+  cli_port_busy: 'cliDevice.portBusy',
+  cli_no_bundle: 'cliDevice.noBundle',
+} as const
+/** 설치 명령을 보이는 동안 등록됐는지 물어보는 간격. */
+const POLL_MS = 2000
+
+const btn = {
+  height: 28,
+  padding: '0 10px',
+  borderRadius: 6,
+  border: '1px solid var(--line2)',
+  fontSize: 12,
+  flex: 'none',
+} as const
+const note = { fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 } as const
+const row = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 } as const
+
+/** 설정의 기기 줄: 그 기기에 krill 명령을 설치하고, 허용 범위를 바꾸고, 해제한다(로컬 창에서만). */
+export function CliDevice({ host, api }: { host: HostSummary; api: KrillClient['cliDevices'] }) {
+  const { t } = useI18n()
+  const [device, setDevice] = useState<Device>()
+  /** 보이고 있는 설치 명령. since는 그때의 등록 시각으로, 달라지면 새로 등록된 것이다. */
+  const [shown, setShown] = useState<CliInstall & { since: number | undefined }>()
+  const [left, setLeft] = useState(0)
+  const [ask, setAsk] = useState<'everywhere' | 'revoke'>()
+  const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState<string>()
+  const [error, setError] = useState<string>()
+
+  const find = useCallback(async () => (await api.list()).find((d) => d.hostId === host.id), [api, host.id])
+
+  useEffect(() => {
+    if (!host.isLocal) find().then(setDevice, (e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+  }, [host.isLocal, find])
+
+  useEffect(() => {
+    if (!shown) return
+    const tick = setInterval(() => {
+      const ms = shown.expiresAt - Date.now()
+      setLeft(Math.ceil(ms / 1000))
+      if (ms > 0) return
+      setShown(undefined)
+      setError(t('cliDevice.expired'))
+    }, 1000)
+    const poll = setInterval(() => {
+      find()
+        .then((d) => {
+          setDevice(d)
+          if (d && d.createdAt !== shown.since) setShown(undefined)
+        })
+        .catch(() => undefined)
+    }, POLL_MS)
+    return () => {
+      clearInterval(tick)
+      clearInterval(poll)
+    }
+  }, [shown, find, t])
+
+  if (host.isLocal) return null
+
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true)
+    setError(undefined)
+    setCopied(undefined)
+    try {
+      await work()
+      setAsk(undefined)
+    } catch (e) {
+      const key = e instanceof ApiFailure ? REASONS[e.error.code as keyof typeof REASONS] : undefined
+      setError(key ? t(key) : e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const install = () =>
+    run(async () => {
+      const made = await api.install(host.id)
+      setLeft(Math.ceil((made.expiresAt - Date.now()) / 1000))
+      setShown({ ...made, since: device?.createdAt })
+    })
+  const everywhere = (on: boolean) =>
+    run(async () => {
+      await api.setEverywhere(host.id, on)
+      setDevice(await find())
+    })
+  const revoke = () =>
+    run(async () => {
+      await api.revoke(host.id)
+      setShown(undefined)
+      setDevice(await find())
+    })
+  const copy = (text: string) =>
+    run(async () => {
+      await navigator.clipboard.writeText(text)
+      setCopied(text)
+    })
+  const date = (ms: number) => new Date(ms).toLocaleString()
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={row}>
+        {device && (
+          <span style={note}>
+            {t('cliDevice.registered', { time: date(device.createdAt) })}
+            {' · '}
+            {device.lastUsedAt === null
+              ? t('cliDevice.unused')
+              : t('cliDevice.lastUsed', { time: date(device.lastUsedAt) })}
+          </span>
+        )}
+        {!shown && (
+          <button style={btn} disabled={busy} onClick={() => void install()}>
+            {t(device ? 'cliDevice.reinstall' : 'cliDevice.install')}
+          </button>
+        )}
+        {device && ask !== 'revoke' && (
+          <button style={btn} disabled={busy} onClick={() => setAsk('revoke')}>
+            {t('cliDevice.revoke')}
+          </button>
+        )}
+      </div>
+      {shown && (
+        <>
+          <span style={note}>
+            {t('cliDevice.help', { left: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` })}
+          </span>
+          {(['mac', 'windows'] as const).map((os) => (
+            <div key={os} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ ...note, width: 130, flex: 'none' }}>{t(`cliDevice.${os}`)}</span>
+              <code
+                className="mono"
+                style={{ flex: 1, minWidth: 0, fontSize: 12, overflowWrap: 'anywhere', userSelect: 'all' }}
+              >
+                {shown[os]}
+              </code>
+              <button style={btn} onClick={() => void copy(shown[os])}>
+                {t(copied === shown[os] ? 'cliDevice.copied' : 'cliDevice.copy')}
+              </button>
+            </div>
+          ))}
+        </>
+      )}
+      {device && (
+        <label style={{ ...note, display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text)' }}>
+          <input
+            type="checkbox"
+            checked={device.everywhere}
+            disabled={busy}
+            onChange={(e) => (e.target.checked ? setAsk('everywhere') : void everywhere(false))}
+          />
+          <span>{t('cliDevice.everywhere')}</span>
+        </label>
+      )}
+      {ask && (
+        <div style={row}>
+          <span style={note}>{t(ask === 'revoke' ? 'cliDevice.revokeConfirm' : 'cliDevice.everywhereConfirm')}</span>
+          <button style={btn} disabled={busy} onClick={() => void (ask === 'revoke' ? revoke() : everywhere(true))}>
+            {t(ask === 'revoke' ? 'cliDevice.revokeYes' : 'cliDevice.everywhereYes')}
+          </button>
+          <button style={btn} disabled={busy} onClick={() => setAsk(undefined)}>
+            {t('add.cancel')}
+          </button>
+        </div>
+      )}
+      {error && (
+        <span role="alert" style={{ ...note, color: 'var(--redtext)' }}>
+          {error}
+        </span>
+      )}
+    </div>
+  )
+}

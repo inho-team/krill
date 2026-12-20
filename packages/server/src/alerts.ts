@@ -4,6 +4,7 @@ import {
   type AgentStatus,
   type AgentSummary,
   type Alert,
+  type BrowserSpaceView,
   type EngineUsage,
   type KrillSettings,
   type WorkflowsSnapshot,
@@ -37,6 +38,8 @@ export class Alerter extends EventEmitter {
   private readonly over80 = new Set<string>()
   private readonly sent = new Map<string, number>()
   private notices = 0
+  /** 공간마다 이미 알린 요청. */
+  private asks = new Map<string, string>()
 
   constructor(private readonly o: AlerterOptions) {
     super()
@@ -81,6 +84,25 @@ export class Alerter extends EventEmitter {
       }
     }
     this.runs = next
+  }
+
+  /** 답이 필요해진 공간을 요청마다 한 번 알린다. 기다리던 요청은 재시작을 넘기지 않으므로 기준선이 없다. */
+  onSpaces(spaces: BrowserSpaceView[]): void {
+    const next = new Map<string, string>()
+    for (const { id, ask, who } of spaces) {
+      if (!ask) continue
+      next.set(id, ask.id)
+      if (this.asks.get(id) === ask.id) continue
+      this.fire({
+        kind: 'needsYou',
+        ...(who ? { name: who } : {}),
+        detail: ask.kind === 'handoff' ? ask.reason : ask.site,
+        ask: ask.kind,
+        space: id,
+        tag: `space-${id}-${ask.id}`,
+      })
+    }
+    this.asks = next
   }
 
   onNotice(text: string): void {

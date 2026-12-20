@@ -6,6 +6,9 @@ import type {
   ClientMessage,
   DeviceInput,
   DeviceListResponse,
+  BrowserScreenInput,
+  BrowserSend,
+  PickedElement,
   DeviceSummary,
   HostSummary,
   HostUsage,
@@ -20,9 +23,16 @@ import type {
   TreeRepo,
 } from '@krill/protocol'
 import { DEFAULT_PERSONALITY, DEFAULT_SETTINGS, mergeSettings, workflowTemplate } from '@krill/protocol'
-import type { DeviceHandlers, KrillClient } from '../src/api/client.js'
+import type { BrowserScreenHandlers, DeviceHandlers, KrillClient } from '../src/api/client.js'
 
 /** 가짜 기기 WS 한 연결. handlers로 서버 쪽 상태·프레임을 흉내 낸다. */
+/** 공간 화면에 붙은 연결 하나. */
+export type FakeScreen = {
+  pageId: string
+  handlers: BrowserScreenHandlers
+  sent: BrowserScreenInput[]
+  closed: boolean
+}
 export type FakeDeviceConn = { session: string; handlers: DeviceHandlers; sent: DeviceInput[]; closed: boolean }
 
 /** 시험용 가짜 서버 연결. */
@@ -59,6 +69,9 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   } = { settings: DEFAULT_SETTINGS, usage: {}, pushOn: false }
   const pushCalls: string[] = []
   const browserCalls: string[] = []
+  const screens: FakeScreen[] = []
+  const picks: ((e: PickedElement | null) => void)[] = []
+  const elements: BrowserSend[] = []
   const browserFail: { error?: Error } = {}
   const browser = async (call: string) => {
     browserCalls.push(call)
@@ -110,6 +123,17 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     addLocalHost: async (name) => ({ id: 'local', name, isLocal: true, state: 'connecting' }),
     removeHost: async () => undefined,
     daemon: { link: async () => undefined, unlink: async () => undefined, update: async () => undefined },
+    cliDevices: {
+      list: async () => [],
+      install: async () => ({
+        code: 'ABCD2345',
+        expiresAt: Date.now() + 300_000,
+        mac: 'curl -fsS https://mac.example.ts.net:47844/install.sh | sh -s -- ABCD2345',
+        windows: '& ([scriptblock]::Create((irm https://mac.example.ts.net:47844/install.ps1))) ABCD2345',
+      }),
+      setEverywhere: async () => undefined,
+      revoke: async () => undefined,
+    },
     send: (m) => {
       sent.push(m)
     },
@@ -197,10 +221,29 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       reload: (id) => browser(`reload ${id}`),
       close: (id) => browser(`close ${id}`),
       finishSpace: (id) => browser(`finish ${id}`),
-      takeSpace: (id) => browser(`take ${id}`),
+      takeSpace: (id, remote) => browser(`take ${id}${remote ? ' remote' : ''}`),
+      watch: (pageId, handlers) => {
+        const c: FakeScreen = { pageId, handlers, sent: [], closed: false }
+        screens.push(c)
+        return { send: (m) => void c.sent.push(m), close: () => void (c.closed = true) }
+      },
       returnSpace: (id, save) => browser(`return ${id}${save ? ` ${save}` : ''}`),
       answerSpace: (id, ask, allow) => browser(`answer ${id} ${ask} ${allow}`),
       resetLogin: () => browser('reset login'),
+      pick: async (id, signal) => {
+        await browser(`pick ${id}`)
+        return new Promise((ok, no) => {
+          picks.push(ok)
+          signal.addEventListener('abort', () => {
+            browserCalls.push(`cancel ${id}`)
+            no(signal.reason as Error)
+          })
+        })
+      },
+      send: async (m) => {
+        await browser('send')
+        elements.push(m)
+      },
     },
     push: {
       status: async () => ({ publicKey: 'B' + 'A'.repeat(86), subscribed: ext.pushOn }),
@@ -380,6 +423,10 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     usageCalls,
     pushCalls,
     browserCalls,
+    /** 고르기를 끝내는 손과, 채팅에 보낸 요소. */
+    picks,
+    elements,
+    screens,
     browserFail,
     get settings() {
       return ext.settings

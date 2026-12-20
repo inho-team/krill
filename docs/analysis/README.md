@@ -47,6 +47,9 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [32-c4-cli-terminals.md](32-c4-cli-terminals.md) | C4 krill 명령·스킬(터미널) 점검 |
 | [33-browser-control.md](33-browser-control.md) | krill 브라우저 3단계(제어권과 로그인) 결과: 가져오기·돌려주기, 승인, 로그인 공유와 저장, 한계 |
 | [34-d3-daemon-install.md](34-d3-daemon-install.md) | D3 krill 데몬 설치·자동 시작·업데이트 점검(터미널을 켠 채 업데이트, 되돌리기, 강제 종료, 제거) |
+| [35-browser-phone.md](35-browser-phone.md) | krill 브라우저 4단계(폰과 Needs you) 결과: 화면 전송, 폰 조작, 알림, iOS 한글 입력, 한계 |
+| [36-c5-cli-remote.md](36-c5-cli-remote.md) | C5 krill 명령·스킬(다른 기기) 점검 |
+| [37-browser-teams.md](37-browser-teams.md) | krill 브라우저 5단계(팀원·티켓) 결과: 티켓에서 공간 열기, 돌려준 소식, 화면 요소 보내기, 한계 |
 
 ## 고정 커밋
 

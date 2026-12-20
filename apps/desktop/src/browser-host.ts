@@ -72,6 +72,35 @@ function markDownloaded(path: string): void {
   })
 }
 
+/** 고른 요소의 그림에 함께 담는 둘레(CSS px). */
+const SHOT_PAD = 8
+/** 화면이 다시 그려지기를 기다리는 한도. 페이지가 멈췄으면 기다리지 않고 찍는다. */
+const REPAINT_MS = 500
+/** 페이지의 코드와 섞이지 않는 실행 환경 번호. */
+const SHOT_WORLD = 901
+
+/** 방금 끈 강조 표시가 그림에 남지 않게, 화면이 몇 번 새로 그려질 때까지 기다린다. */
+async function repainted(wc: WebContents): Promise<void> {
+  const code = 'new Promise((r) => { let n = 4; const f = () => (--n ? requestAnimationFrame(f) : r()); f() })'
+  let limit: NodeJS.Timeout | undefined
+  await Promise.race([
+    wc.executeJavaScriptInIsolatedWorld(SHOT_WORLD, [{ code }]).catch(() => {}),
+    new Promise((r) => (limit = setTimeout(r, REPAINT_MS))),
+  ])
+  clearTimeout(limit)
+}
+
+type Cdp = Awaited<ReturnType<BrowserHost['cdp']>>
+const cdpOf = (dbg: WebContents['debugger']): Cdp => ({
+  send: (method, params = {}, sessionId) => dbg.sendCommand(method, params, sessionId),
+  on: (listener) => {
+    const on = (_e: unknown, method: string, params: unknown, sessionId: string) =>
+      listener(method, params, sessionId || undefined)
+    dbg.on('message', on)
+    return () => void dbg.off('message', on)
+  },
+})
+
 export type DesktopBrowserHost = BrowserHost & {
   /** 내 페이지를 krill 창의 자리에 놓는다. null이면 뗀다. */
   place(pageId: unknown, bounds: unknown): void
@@ -93,8 +122,10 @@ export function createBrowserHost(opts: {
   cipher: Cipher | undefined
 }): DesktopBrowserHost {
   const pages = new Map<string, Page>()
-  /** 사용자가 가져온 에이전트 공간. */
+  /** 사용자가 이 맥에서 조작하려고 가져온 에이전트 공간. 원격 조작은 들어가지 않는다. */
   const taken = new Set<string>()
+  /** 원격 화면에 맞춘 크기. 없으면 BROWSER_AGENT_SIZE다. */
+  const sizes = new Map<string, { width: number; height: number }>()
   const byUser = (p: Page) => p.owner === 'user' || taken.has(p.spaceId)
   /** 공간마다 연 적이 있는 출처. localStorage를 옮길 때 쓴다. */
   const origins = new Map<string, Set<string>>()
@@ -139,6 +170,8 @@ export function createBrowserHost(opts: {
       skipTaskbar: true,
       hasShadow: false,
       title: 'krill browser',
+      // 원격 화면이 이 맥의 화면보다 길 수 있다.
+      enableLargerThanScreen: true,
     })
     stage.setOpacity(0)
     stage.setIgnoreMouseEvents(true)
@@ -152,25 +185,41 @@ export function createBrowserHost(opts: {
     if (!p.placed) return
     p.placed = false
     const w = opts.window()
-    if (w && !w.isDestroyed()) w.contentView.removeChildView(p.view)
+    if (w && !w.isDestroyed()) {
+      // 페이지가 받던 입력은 krill 화면(대화상자의 입력 칸 등)이 이어받는다.
+      const wc = p.view.webContents
+      const focused = !wc.isDestroyed() && wc.isFocused()
+      w.contentView.removeChildView(p.view)
+      if (focused) w.webContents.focus()
+    }
     if (p.owner === 'agent' && pages.has(p.id)) toStage(p)
   }
-  /** 에이전트 페이지를 원래 크기로 투명 창에 둔다. */
+  /** 투명 창에 있는 페이지의 크기를 맞춘다. 창 밖으로 나간 부분은 그려지지 않으므로 창도 맞춘다. */
+  const fit = (p: Page) => {
+    const size = sizes.get(p.spaceId) ?? BROWSER_AGENT_SIZE
+    const all = [BROWSER_AGENT_SIZE, ...sizes.values()]
+    agentStage().setContentSize(Math.max(...all.map((s) => s.width)), Math.max(...all.map((s) => s.height)))
+    p.view.setBounds({ x: 0, y: 0, ...size })
+  }
+  /** 에이전트 페이지를 투명 창에 둔다. */
   const toStage = (p: Page) => {
     p.view.setBorderRadius(0)
-    p.view.setBounds({ x: 0, y: 0, ...BROWSER_AGENT_SIZE })
+    fit(p)
     agentStage().contentView.addChildView(p.view)
   }
 
   /** 목록에서 빼고 자리를 치운다. 에이전트 페이지가 없으면 투명 창도 닫는다. */
-  const forget = (p: Page) => {
-    if (!pages.delete(p.id)) return
+  /** 없앤 페이지인지 돌려준다. 재웠다 바로 다시 열면 같은 id의 새 페이지가 있으므로 id만 보지 않는다. */
+  const forget = (p: Page): boolean => {
+    if (pages.get(p.id) !== p) return false
+    pages.delete(p.id)
     detach(p)
-    if (p.owner !== 'agent' || !stage || stage.isDestroyed()) return
+    if (p.owner !== 'agent' || !stage || stage.isDestroyed()) return true
     stage.contentView.removeChildView(p.view)
-    if ([...pages.values()].some((x) => x.owner === 'agent')) return
+    if ([...pages.values()].some((x) => x.owner === 'agent')) return true
     stage.destroy()
     stage = undefined
+    return true
   }
 
   const origin = (url: string) => URL.parse(url)?.origin ?? ''
@@ -418,9 +467,9 @@ export function createBrowserHost(opts: {
     wc.on('render-process-gone', (_e, d) => {
       // 멈춘 에이전트 페이지는 닫아, 기다리던 동작이 바로 실패하게 한다.
       if (p.owner === 'agent' && d.reason !== 'clean-exit') {
-        forget(p)
+        const gone = forget(p)
         wc.close()
-        events?.closed(p.id)
+        if (gone) events?.closed(p.id)
       } else if (d.reason !== 'clean-exit')
         events?.state(p.id, { loading: false, error: { code: d.exitCode, text: `renderer ${d.reason}` } })
     })
@@ -441,9 +490,7 @@ export function createBrowserHost(opts: {
       if (stay === 0) e.preventDefault()
     })
     wc.on('destroyed', () => {
-      if (!pages.has(p.id)) return
-      forget(p)
-      events?.closed(p.id)
+      if (forget(p)) events?.closed(p.id)
     })
     wc.setWindowOpenHandler(({ url, disposition }) => {
       // 내 탭에서는 누른 뒤에만, 한 번 누르면 하나만 연다. 광고가 탭을 채우지 못하게 한다.
@@ -534,16 +581,23 @@ export function createBrowserHost(opts: {
     control: (spaceId, who) => {
       if (who === 'user') taken.add(spaceId)
       else taken.delete(spaceId)
+      sizes.delete(spaceId)
       for (const p of pages.values()) {
         if (p.spaceId !== spaceId || p.view.webContents.isDestroyed()) continue
-        if (who === 'agent') detach(p)
+        if (who !== 'user') detach(p)
+        if (!p.placed) fit(p)
         // 서버가 아직 답하지 않은 이동은 CDP 명령까지 붙잡는다. 멈추고 빈 페이지로 돌려준다.
         if (who === 'agent' && p.blank) {
           delete p.blank
           p.view.webContents.stop()
         }
-        p.view.webContents.setAudioMuted(who === 'agent')
+        p.view.webContents.setAudioMuted(who !== 'user')
       }
+    },
+    resize: (spaceId, size) => {
+      sizes.set(spaceId, size)
+      for (const p of pages.values())
+        if (p.spaceId === spaceId && !p.placed && !p.view.webContents.isDestroyed()) fit(p)
     },
     message: async (pageId, d) => {
       const w = opts.window()
@@ -596,21 +650,44 @@ export function createBrowserHost(opts: {
       const p = pages.get(pageId)
       if (p?.owner !== 'agent') throw new Error(`에이전트 페이지가 아니다: ${pageId}`)
       await p.ready
-      const { debugger: dbg } = p.view.webContents
+      return cdpOf(p.view.webContents.debugger)
+    },
+    inspect: async (pageId) => {
+      const p = pages.get(pageId)
+      const wc = p?.owner === 'user' ? live(pageId) : undefined
+      if (!wc) throw new Error(`내 페이지가 아니다: ${pageId}`)
+      const { debugger: dbg } = wc
+      // 개발자 도구처럼 먼저 붙은 것이 있으면 여기서 실패한다.
+      dbg.attach('1.3')
       return {
-        send: (method, params = {}, sessionId) => dbg.sendCommand(method, params, sessionId),
-        on: (listener) => {
-          const on = (_e: unknown, method: string, params: unknown, sessionId: string) =>
-            listener(method, params, sessionId || undefined)
-          dbg.on('message', on)
-          return () => void dbg.off('message', on)
+        cdp: cdpOf(dbg),
+        done: () => {
+          if (!wc.isDestroyed() && dbg.isAttached()) dbg.detach()
         },
       }
+    },
+    focus: (pageId) => live(pageId)?.focus(),
+    shot: async (pageId, rect) => {
+      const p = pages.get(pageId)
+      const wc = live(pageId)
+      if (!p?.placed || !wc) return ''
+      await repainted(wc)
+      if (!p.placed || wc.isDestroyed()) return ''
+      const zoom = wc.getZoomFactor()
+      const view = p.view.getBounds()
+      const left = Math.max(0, Math.floor((rect.x - SHOT_PAD) * zoom))
+      const top = Math.max(0, Math.floor((rect.y - SHOT_PAD) * zoom))
+      const width = Math.min(view.width, Math.ceil((rect.x + rect.width + SHOT_PAD) * zoom)) - left
+      const height = Math.min(view.height, Math.ceil((rect.y + rect.height + SHOT_PAD) * zoom)) - top
+      if (width < 1 || height < 1) return ''
+      const image = await wc.capturePage({ x: left, y: top, width, height })
+      return image.isEmpty() ? '' : image.toPNG().toString('base64')
     },
     dropSpace: async (spaceId) => {
       const known = sessions.get(spaceId)
       sessions.delete(spaceId)
       taken.delete(spaceId)
+      sizes.delete(spaceId)
       origins.delete(spaceId)
       for (const k of answers.keys()) if (k.startsWith(`${spaceId} `)) answers.delete(k)
       for (const item of known?.items ?? []) item.cancel()

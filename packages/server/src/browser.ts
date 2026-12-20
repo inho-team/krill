@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import type { Cdp } from '@krill/browser'
+import type { Cdp, Operator, Rect } from '@krill/browser'
 import type { BrowserLoginState, BrowserPage, BrowserSnapshot, BrowserSpaceView } from '@krill/protocol'
 import { BrowserError, isAllowedRequest, parseAddress } from './browser-url.js'
 
@@ -14,8 +14,16 @@ export interface BrowserHost {
   close(pageId: string): void
   /** 에이전트 페이지의 CDP 통로. 페이지가 명령을 받을 수 있을 때 끝난다. 내 페이지는 거절한다. */
   cdp(pageId: string): Promise<Cdp>
-  /** 공간을 조작하는 쪽을 바꾼다. 사용자면 krill 창에 놓을 수 있고, 에이전트면 바로 창에서 뗀다. */
-  control(spaceId: string, who: BrowserOwner): void
+  /** 요소를 고르는 동안만 내 페이지에 CDP로 붙는다. 다 쓰면 done을 부른다. 에이전트 페이지는 거절한다. */
+  inspect(pageId: string): Promise<{ cdp: Cdp; done(): void }>
+  /** 페이지에 입력 초점을 준다. */
+  focus(pageId: string): void
+  /** 화면에 보이는 자리의 그림(base64 PNG). 찍지 못하면 빈 글. 자리는 페이지의 CSS px다. */
+  shot(pageId: string, rect: Rect): Promise<string>
+  /** 공간을 조작하는 쪽을 바꾼다. 사용자면 krill 창에 놓을 수 있고, 에이전트나 원격이면 바로 창에서 뗀다. */
+  control(spaceId: string, who: Operator): void
+  /** 원격 화면에 맞춘 페이지 크기. 조작하는 쪽이 바뀌면 원래대로 돌아간다. */
+  resize(spaceId: string, size: { width: number; height: number }): void
   /** 사용자가 조작하는 페이지의 경고 창을 사용자에게 묻는다. */
   message(pageId: string, d: { type: string; message: string }): Promise<boolean>
   /** 한 사이트의 쿠키와 localStorage만 다른 공간으로 복사하고 옮긴 수를 준다. */
@@ -124,6 +132,10 @@ export class BrowserService extends EventEmitter {
     }
   }
 
+  isMine(pageId: string): boolean {
+    return pageId.startsWith(`${this.me.id}-`)
+  }
+
   openMine(address: string): BrowserPage {
     return this.openIn(this.me, address)
   }
@@ -199,11 +211,15 @@ export class BrowserService extends EventEmitter {
   }
 
   /** 조작하는 쪽을 바꾼다. 사용자가 가져오면 쉬던 페이지를 다시 연다. */
-  setControl(spaceId: string, who: BrowserOwner): void {
+  setControl(spaceId: string, who: Operator): void {
     const space = this.agentSpace(spaceId)
-    space.control = who
+    space.control = who === 'agent' ? 'agent' : 'user'
     this.host().control(spaceId, who)
-    if (who === 'user') for (const p of space.pages.values()) if (p.sleeping) this.wake(space, p)
+    if (who !== 'agent') for (const p of space.pages.values()) if (p.sleeping) this.wake(space, p)
+  }
+
+  resize(spaceId: string, size: { width: number; height: number }): void {
+    this.host().resize(spaceId, size)
   }
 
   copyLogin(from: string, to: string, site: string): Promise<number> {
@@ -225,6 +241,23 @@ export class BrowserService extends EventEmitter {
 
   cdp(pageId: string): Promise<Cdp> {
     return this.host().cdp(pageId)
+  }
+
+  inspect(pageId: string): Promise<{ cdp: Cdp; done(): void }> {
+    return this.host().inspect(pageId)
+  }
+
+  focus(pageId: string): void {
+    this.host().focus(pageId)
+  }
+
+  shot(pageId: string, rect: Rect): Promise<string> {
+    return this.host().shot(pageId, rect)
+  }
+
+  /** 내 탭. 없으면 undefined. */
+  myPage(pageId: string): BrowserPage | undefined {
+    return this.me.pages.get(pageId)
   }
 
   /** 화면에 다시 알린다(실행 상태처럼 페이지 밖의 것이 바뀌었을 때). */

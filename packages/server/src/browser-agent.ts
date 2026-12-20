@@ -1,10 +1,20 @@
 import { randomBytes } from 'node:crypto'
-import { ActionError, PageDriver, type ActionResult, type AttachOptions, type Cdp } from '@krill/browser'
+import {
+  ActionError,
+  PageDriver,
+  type ActionResult,
+  type AttachOptions,
+  type Cdp,
+  type Operator,
+  type PageInput,
+  type Picked,
+} from '@krill/browser'
 import type {
   BrowserActivity,
   BrowserAsk,
   BrowserPage,
   BrowserPageAction,
+  BrowserPrompt,
   BrowserReceipt,
   BrowserSpaceView,
   CliBrowserAct,
@@ -19,8 +29,12 @@ import type { BrowserService } from './browser.js'
 
 export type Driver = {
   run(action: BrowserPageAction, signal: AbortSignal): Promise<ActionResult>
-  /** 사용자에게 넘기거나 돌려받는다. */
-  control(user: boolean): Promise<void>
+  /** 조작하는 쪽을 바꾼다. */
+  control(who: Operator): Promise<void>
+  /** 원격 화면의 입력. */
+  input(m: PageInput): void
+  /** 사용자가 요소 하나를 고르게 한다. */
+  pickOne(signal: AbortSignal): Promise<Picked | undefined>
   dispose(): void
   /** 답을 기다리는 경고 창. */
   readonly waitingDialog?: { type: string; message: string } | undefined
@@ -28,6 +42,8 @@ export type Driver = {
 export type Run = { id: string; spaceId: string; end(): void }
 
 type Meta = { id: string; name: string; ticket?: string; me?: string }
+/** 사용자가 답했는데 듣는 명령이 없는 공간. handoff: 조작을 마치고 돌려줬다, answer: 요청에 답했다. */
+export type Resumed = Meta & { why: 'handoff' | 'answer' }
 type Space = Meta & {
   run?: { id: string; stop: AbortController }
   /** 끝나지 않은 동작 수와, 마지막으로 일한 시각. 쉬는 공간을 가릴 때 쓴다. */
@@ -43,8 +59,10 @@ type Space = Meta & {
   denied?: BrowserAsk
   /** 에이전트가 끝내며 사용자에게 남긴 공간. */
   kept?: true
-  /** 페이지를 맞춰 둘 쪽이 사용자인지. 돌려줄 때는 state보다 먼저 바뀐다. */
-  byUser: boolean
+  /** 페이지를 맞춰 둘 쪽. 돌려줄 때는 state보다 먼저 바뀐다. */
+  operator: Operator
+  /** 원격 화면에서 가져갔다. */
+  remote?: true
   /** 허용해서 로그인을 복사하는 중인 요청. */
   copying?: Ask
   /** 상태가 바뀌기를 기다리는 명령. */
@@ -54,12 +72,16 @@ type Space = Meta & {
 type Ask = BrowserAsk & { answer?: (allow: boolean | undefined) => void }
 type Request<T = BrowserAsk> = T extends BrowserAsk ? Omit<T, 'id'> : never
 
+export type Prompt<T = BrowserPrompt> = T extends BrowserPrompt ? Omit<T, 'id'> : never
+
 const SPACES_KEY = 'browser.spaces'
 const IDLE_MS = 30 * 60_000
 const SWEEP_MS = 60_000
 const LOG_MAX = 500
 /** 답하지 않는 페이지를 기다리는 한도. */
 const CONTROL_MS = 3000
+/** 에이전트가 wait로 듣거나 움직이기를 기다리는 시간. 넘으면 세션에 알린다. */
+const RESUME_MS = 5000
 /** 내린 페이지를 다시 열었을 때 결과에 적는 말. */
 const REOPENED =
   '쉬는 동안 내렸던 페이지를 다시 열었다. 입력하던 내용은 사라졌고 요소 번호도 바뀌었다. snapshot으로 다시 읽는다.'
@@ -72,6 +94,10 @@ export class BrowserAgents {
   private readonly timer: NodeJS.Timeout
   private readonly attach: (cdp: Cdp, opts: AttachOptions) => Promise<Driver>
   private readonly now: () => number
+  /** 원격 화면에 묻는다. 답 없이 끝나면 undefined. BrowserScreens가 넣는다. */
+  prompt: (pageId: string, p: Prompt) => Promise<boolean | string | number[] | undefined> = async () => undefined
+  /** 원격 화면에 잠깐 알린다. */
+  notice: (pageId: string, code: 'file') => void = () => {}
 
   constructor(
     private readonly opts: {
@@ -81,6 +107,10 @@ export class BrowserAgents {
       now?: () => number
       /** 공간에 보일 팀원 이름. */
       who?: (s: { me?: string; ticket?: string }) => string | undefined
+      /** 공간을 만든 세션. */
+      session?: (me: string | undefined) => BrowserSpaceView['session']
+      /** 사용자의 답을 아무도 듣지 않았다. */
+      resumed?: (s: Resumed) => void
     },
   ) {
     this.attach = opts.attach ?? ((cdp, o) => PageDriver.attach(cdp, o))
@@ -114,7 +144,7 @@ export class BrowserAgents {
       popups: [],
       log: [],
       state: 'agent',
-      byUser: false,
+      operator: 'agent',
       waiters: new Set(),
     })
     this.save()
@@ -194,15 +224,27 @@ export class BrowserAgents {
     }
   }
 
-  /** 사용자가 공간을 가져온다. 하던 동작과 남은 동작이 바로 멈춘다. */
-  async take(id: string): Promise<void> {
+  /**
+   * 사용자가 공간을 가져온다. 하던 동작과 남은 동작이 바로 멈춘다.
+   * remote: 맥의 krill 창이 아닌 화면에서 조작한다. 이미 가져왔으면 조작하는 곳만 바꾼다.
+   */
+  async take(id: string, remote = false): Promise<void> {
     const s = this.get(id)
-    if (s.state === 'user') return
+    const who = remote ? 'remote' : 'user'
+    if (s.state === 'user' && s.operator === who) return
     this.change(s, 'user')
-    s.byUser = true
-    this.opts.browser.setControl(id, 'user')
+    s.operator = who
+    if (remote) s.remote = true
+    else delete s.remote
+    this.opts.browser.setControl(id, who)
     this.opts.browser.refresh()
     await this.control(s)
+  }
+
+  /** 폰의 늦은 요청이 맥에서 하는 조작에 끼어들지 못하게 한다. */
+  onlyRemote(id: string): void {
+    if (this.spaces.get(id)?.state === 'user' && !this.remote(id))
+      throw new BrowserError('elsewhere', `다른 화면에서 조작 중인 공간이다: ${id}`)
   }
 
   /** 사용자가 돌려준다. saveSite면 그 사이트의 로그인을 내 브라우저에 저장한다. */
@@ -210,30 +252,34 @@ export class BrowserAgents {
     const s = this.get(id)
     if (s.kept) throw new BrowserError('space_closed', '에이전트가 이미 일을 끝낸 공간이다.')
     if (s.state !== 'user') return
+    const who = s.operator
     if (saveSite !== undefined) {
       if (!this.opts.browser.pagesOf(id).some((p) => siteOf(p.url) === saveSite))
         throw new BrowserError('bad_request', `지금 열린 페이지의 사이트가 아니다: ${saveSite}`)
       await this.opts.browser.copyLogin(id, 'me', saveSite)
     }
-    if (this.spaces.get(id) !== s) return
+    // 저장하는 사이 다른 화면에서 가져갔으면 그쪽이 조작한다.
+    if (this.spaces.get(id) !== s || s.operator !== who) return
     // 먼저 창에서 떼고, 보호를 다시 건 다음에 에이전트가 움직이게 한다.
-    s.byUser = false
+    s.operator = 'agent'
     this.opts.browser.setControl(id, 'agent')
     await this.control(s)
-    if (this.spaces.get(id) !== s) return
+    // 그사이 다른 화면에서 다시 가져갔으면 그쪽이 조작한다.
+    if (this.spaces.get(id) !== s || s.operator !== 'agent') return
     s.answer = { kind: 'handoff' }
     this.change(s, 'agent')
     this.opts.browser.refresh()
+    this.tellLater(s, 'handoff')
   }
 
   /** 승인 카드의 답. 화면에서 본 그 요청일 때만 듣는다. */
-  async answer(id: string, askId: string, allow: boolean): Promise<void> {
+  async answer(id: string, askId: string, allow: boolean, remote = false): Promise<void> {
     const s = this.get(id)
     const { ask } = s
     const gone = () => new BrowserError('request_gone', '이미 끝났거나 바뀐 요청이다.')
     // 허용해서 복사하는 중이면 거절로 뒤집을 수 없다.
     if (s.state !== 'waiting' || ask?.id !== askId || s.copying === ask) throw gone()
-    if (allow && ask.kind === 'handoff') return this.take(id)
+    if (allow && ask.kind === 'handoff') return this.take(id, remote)
     if (!allow) s.denied = ask
     else if (ask.kind === 'login') {
       s.copying = ask
@@ -244,6 +290,54 @@ export class BrowserAgents {
     ask.answer?.(allow)
     this.change(s, 'agent')
     this.opts.browser.refresh()
+    this.tellLater(s, 'answer')
+  }
+
+  /** 에이전트가 기다리지 않고 차례를 끝냈으면 답을 들을 명령이 없다. 잠시 보고 세션에 알린다. */
+  private tellLater(s: Space, why: Resumed['why']): void {
+    const { resumed } = this.opts
+    if (!resumed) return
+    const heard = s.answer ?? s.denied
+    const { used } = s
+    setTimeout(() => {
+      const same = this.spaces.get(s.id) === s && s.state === 'agent' && (s.answer ?? s.denied) === heard
+      if (!same || s.run || s.used !== used) return
+      const { id, name, ticket, me } = s
+      resumed({ id, name, ...(ticket ? { ticket } : {}), ...(me ? { me } : {}), why })
+    }, RESUME_MS).unref()
+  }
+
+  /** 원격 화면에서 조작하는 중인지. */
+  remote(id: string): boolean {
+    const s = this.spaces.get(id)
+    return s?.state === 'user' && s.operator === 'remote'
+  }
+
+  /** 원격 화면의 입력. 그 공간을 원격으로 조작하는 중이 아니면 버린다. */
+  input(pageId: string, m: PageInput): void {
+    const s = this.spaceOf(pageId)
+    if (s && this.remote(s.id))
+      void this.drivers.get(pageId)?.then(
+        (d) => this.remote(s.id) && d.input(m),
+        () => {},
+      )
+  }
+
+  /** 맥의 krill 창에서 요소를 고를 수 있는 페이지: 내 탭과, 맥에서 조작하려고 가져온 공간의 페이지. */
+  pickable(pageId: string): BrowserPage | undefined {
+    if (this.opts.browser.isMine(pageId)) return this.opts.browser.myPage(pageId)
+    const s = this.spaceOf(pageId)
+    return s?.state === 'user' && s.operator === 'user' ? this.find(s, pageId) : undefined
+  }
+
+  async pickOne(pageId: string, signal: AbortSignal): Promise<Picked | undefined> {
+    const d = await this.driver(pageId)
+    return this.pickable(pageId) ? d.pickOne(signal) : undefined
+  }
+
+  /** 페이지를 원격 화면의 크기로 바꾼다. */
+  resize(id: string, size: { width: number; height: number }): void {
+    if (this.remote(id)) this.opts.browser.resize(id, size)
   }
 
   /** 에이전트가 사용자에게 넘긴다. */
@@ -365,10 +459,10 @@ export class BrowserAgents {
 
   /** 열려 있는 모든 페이지를 사용자에게 넘기거나 돌려받는다. */
   private async control(s: Space): Promise<void> {
-    const user = s.byUser
+    const who = s.operator
     const all = this.opts.browser.pagesOf(s.id).map((p) =>
       // 늦게 붙은 페이지는 그때 조작하는 쪽에만 맞춘다.
-      this.driver(p.id).then((d) => (s.byUser === user ? d.control(user) : undefined)),
+      this.driver(p.id).then((d) => (s.operator === who ? d.control(who) : undefined)),
     )
     // 그사이 닫히거나 멈춘 페이지가 제어권을 붙잡지 않게 한다.
     let limit: NodeJS.Timeout | undefined
@@ -485,8 +579,18 @@ export class BrowserAgents {
       const s = this.spaceOf(pageId)
       d = this.opts.browser.cdp(pageId).then((cdp) =>
         this.attach(cdp, {
-          user: s?.byUser === true,
-          onDialog: (x) => this.opts.browser.message(pageId, x),
+          who: s?.operator ?? 'agent',
+          onDialog: async (x) => {
+            if (s?.operator !== 'remote') return this.opts.browser.message(pageId, x)
+            const ok = await this.prompt(pageId, { kind: 'dialog', dialog: x.type, message: x.message })
+            // 글을 받는 창(prompt)은 받지 않는다.
+            return ok === undefined ? undefined : ok !== false && x.type !== 'prompt'
+          },
+          onPick: async (pick) => {
+            const v = await this.prompt(pageId, pick)
+            return typeof v === 'boolean' ? undefined : v
+          },
+          onFile: () => this.notice(pageId, 'file'),
         }),
       )
       this.drivers.set(pageId, d)
@@ -544,7 +648,8 @@ export class BrowserAgents {
   private views(): BrowserSpaceView[] {
     const view = (m: Meta) => {
       const who = this.opts.who?.(m)
-      return { ...common(m), ...(who ? { who } : {}) }
+      const session = this.opts.session?.(m.me)
+      return { ...common(m), ...(who ? { who } : {}), ...(session ? { session } : {}) }
     }
     return [
       ...[...this.spaces.values()].map((s): BrowserSpaceView => {
@@ -552,6 +657,7 @@ export class BrowserAgents {
         return {
           ...view(s),
           state: s.state,
+          ...(s.state === 'user' && s.remote ? { remote: true } : {}),
           running: s.state === 'agent' && !!s.run,
           pages: this.opts.browser.pagesOf(s.id).map((p) => {
             const site = s.state === 'user' ? siteOf(p.url) : undefined

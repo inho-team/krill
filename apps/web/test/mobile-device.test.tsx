@@ -170,11 +170,17 @@ test('phone keyboard: beforeinput + input pair is sent once', async () => {
   expect(conn.sent).toEqual([{ type: 'text', text: 'a' }])
 })
 
+/** 브라우저가 칸에 글자를 넣은 뒤 input을 보낸 것처럼 한다. */
+const typeInto = (box: HTMLElement, init: InputEventInit) => {
+  ;(box as HTMLTextAreaElement).value += init.data ?? ''
+  inputEvent('input', box, init)
+}
+
 test('phone keyboard: input-only path sends repeated letters every time', async () => {
   const { conn } = await setup()
   const box = screen.getByRole('textbox', { name: 'Type on device' })
-  inputEvent('input', box, { inputType: 'insertText', data: 'l' })
-  inputEvent('input', box, { inputType: 'insertText', data: 'l' })
+  typeInto(box, { inputType: 'insertText', data: 'l' })
+  typeInto(box, { inputType: 'insertText', data: 'l' })
   expect(conn.sent).toEqual([
     { type: 'text', text: 'l' },
     { type: 'text', text: 'l' },
@@ -205,10 +211,10 @@ test('phone keyboard: composition then insertText input with the same data sends
   inputEvent('input', box, { inputType: 'insertCompositionText', data: '한', isComposing: true })
   expect(conn.sent).toEqual([])
   fireEvent.compositionEnd(box, { data: '한' })
-  inputEvent('input', box, { inputType: 'insertText', data: '한' })
+  typeInto(box, { inputType: 'insertText', data: '한' })
   expect(conn.sent).toEqual([{ type: 'text', text: '한' }])
   // 다음 글자는 다시 보낸다.
-  inputEvent('input', box, { inputType: 'insertText', data: '한' })
+  typeInto(box, { inputType: 'insertText', data: '한' })
   expect(conn.sent).toHaveLength(2)
 })
 

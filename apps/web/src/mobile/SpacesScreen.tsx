@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useKrill, type KrillStore, type WorktreeRef } from '../api/store.js'
+import { SpaceList } from '../browser/SpaceList.js'
 import { useI18n } from '../i18n/index.js'
 import {
   AgentIcon,
@@ -38,6 +39,12 @@ export function SpacesScreen({ store, onOpen, onNewTab, onSettings, gitChanges =
   const all = useMemo(() => Object.values(agents).flat(), [agents])
   const attention = all.filter((s) => s.status === 'attention')
   const working = all.filter((s) => s.status === 'working')
+  const spaces = useKrill(store, (s) => s.browserSpaces)
+  const waiting = spaces.filter((s) => s.state === 'waiting')
+  const openSpace = (id: string) => {
+    store.openSpace(id)
+    onOpen()
+  }
   const attach = (hostId: string, sessionId: string) => {
     store.attachAgent(hostId, sessionId)
     onOpen()
@@ -91,10 +98,14 @@ export function SpacesScreen({ store, onOpen, onNewTab, onSettings, gitChanges =
         }}
       >
         {[
-          { list: attention, label: t('mobile.needsYou', { count: attention.length }) },
-          { list: working, label: t('mobile.inProgress', { count: working.length }) },
+          {
+            list: attention,
+            spaces: waiting,
+            label: t('mobile.needsYou', { count: attention.length + waiting.length }),
+          },
+          { list: working, spaces: [], label: t('mobile.inProgress', { count: working.length }) },
         ]
-          .filter((g) => g.list.length > 0)
+          .filter((g) => g.list.length + g.spaces.length > 0)
           .map((g) => (
             <section key={g.label} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <div className="lbl">{g.label}</div>
@@ -102,9 +113,26 @@ export function SpacesScreen({ store, onOpen, onNewTab, onSettings, gitChanges =
                 {g.list.map((s) => (
                   <SessionRow key={`${s.hostId}/${s.sessionId}`} s={s} onClick={() => attach(s.hostId, s.sessionId)} />
                 ))}
+                {g.spaces.length > 0 && (
+                  <div style={rows}>
+                    <SpaceList spaces={g.spaces} onOpen={openSpace} />
+                  </div>
+                )}
               </div>
             </section>
           ))}
+        {spaces.length > waiting.length && (
+          <section
+            role="group"
+            aria-label={t('space.group')}
+            style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
+          >
+            <div className="lbl">{t('space.group')}</div>
+            <div style={{ ...card, ...rows }}>
+              <SpaceList spaces={spaces.filter((s) => s.state !== 'waiting')} onOpen={openSpace} />
+            </div>
+          </section>
+        )}
         {hosts.map((host) => (
           <section key={host.id} data-kind="host" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div className="lbl">{host.name}</div>
@@ -220,6 +248,7 @@ export function SpacesScreen({ store, onOpen, onNewTab, onSettings, gitChanges =
   )
 }
 
+const rows = { padding: '4px 10px' } as const
 const card = {
   borderRadius: 14,
   background: 'var(--surface)',

@@ -10,6 +10,7 @@ import {
 import * as z from 'zod'
 import { args, filled, flat, json, noControl, text, UsageError } from './args.js'
 import { call } from './client.js'
+import { here } from './here.js'
 import type { Io } from './run.js'
 
 const Hosts = z.object({ hosts: z.array(CliHost) })
@@ -74,7 +75,7 @@ export async function worktree(command: string | undefined, argv: string[], io: 
   }
   if (command !== 'current') throw unknown('워크트리', command)
   const { values } = args(argv, { json }, 0)
-  const r = await call(io, 'GET', `/worktrees/current${query({ path: io.cwd })}`, Current)
+  const r = await call(io, 'GET', `/worktrees/current${query(await here(io.cwd))}`, Current)
   const w = r.worktree
   print(io, values.json, r, () =>
     fields([

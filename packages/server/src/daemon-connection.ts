@@ -211,6 +211,12 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
         return
       case 'reply': {
         const r = this.requests.get(m.reqId)
+        const made = m.session
+        // 목록보다 답이 먼저 올 수 있다. 만든 터미널을 바로 쓸 수 있게 목록에 넣는다.
+        if (made && !this.sessions.some((s) => s.id === made.id)) {
+          this.sessions = [...this.sessions, made]
+          this.emit('sessions')
+        }
         if (m.ok) r?.ok(m.session)
         else r?.fail(new Error(m.message ?? '알 수 없는 오류'))
         return

@@ -3,6 +3,8 @@ export const API_VERSION = 1
 
 export * from './agent.js'
 export * from './browser.js'
+export * from './browser-pick.js'
+export * from './browser-screen.js'
 export * from './browser-agent.js'
 export * from './cli.js'
 export * from './cloudflare.js'

@@ -6,6 +6,32 @@ import { TICKET_KEY_PREFIX, TICKET_STATUSES, TicketInput } from './ticket.js'
 export const CliConnection = z.object({ v: z.literal(1), url: z.url(), token: z.string().min(1) })
 export type CliConnection = z.infer<typeof CliConnection>
 
+/** krill 명령을 쓰도록 등록한 다른 기기. everywhere면 다른 기기에서도 에이전트를 시작하고 터미널을 쓴다. */
+export const CliDevice = z.object({
+  hostId: z.string(),
+  createdAt: z.number(),
+  lastUsedAt: z.number().nullable(),
+  everywhere: z.boolean(),
+})
+export type CliDevice = z.infer<typeof CliDevice>
+
+/** 다른 기기에서 실행할 설치 명령. 코드는 expiresAt까지 한 번만 쓴다. */
+export const CliInstall = z.object({ code: z.string(), expiresAt: z.number(), mac: z.string(), windows: z.string() })
+export type CliInstall = z.infer<typeof CliInstall>
+
+/** 다른 기기에 놓을 파일. 이름은 '/'로 나눈 상대 경로이고, version은 내용으로 정해진다. */
+export const CliBundle = z.object({
+  version: z.string().regex(/^[0-9a-f]{16}$/),
+  files: z.record(z.string(), z.string()),
+})
+export type CliBundle = z.infer<typeof CliBundle>
+
+export const CliClaimed = z.object({ token: z.string().min(1), hostId: z.string().min(1) })
+export type CliClaimed = z.infer<typeof CliClaimed>
+
+/** 다른 기기에 준 명령 묶음의 버전을 알리는 응답 머리글. */
+export const CLI_VERSION_HEADER = 'x-krill-cli'
+
 /** 명령으로 만들 때 받는 값. 길이 제한은 화면(TicketInput)과 같다. */
 export const CliTicketCreate = TicketInput.pick({ title: true, body: true }).strict()
 export type CliTicketCreate = z.infer<typeof CliTicketCreate>
@@ -83,8 +109,20 @@ export type CliSession = z.infer<typeof CliSession>
 export const CliSessionDetail = CliSession.extend({ lastMessage: z.string().nullable() })
 export type CliSessionDetail = z.infer<typeof CliSessionDetail>
 
-/** 명령을 부른 쪽. me는 채팅형 에이전트가 아는 자기 세션 ID, cwd는 부른 폴더. */
-export const CliSender = z.object({ me: z.string().min(1).optional(), cwd: z.string() }).strict()
+/** 명령을 부른 폴더. 서버는 다른 기기의 파일을 볼 수 없어 명령이 알아내 보낸다. */
+export const CliHere = z
+  .object({
+    cwd: z.string().min(1),
+    /** 링크를 푼 폴더. */
+    real: z.string().min(1),
+    /** 이 폴더를 품는 git 연결 워크트리의 맨 위(링크를 푼 경로). 없으면 빠진다. */
+    linked: z.string().min(1).optional(),
+  })
+  .strict()
+export type CliHere = z.infer<typeof CliHere>
+
+/** 명령을 부른 쪽. me는 채팅형 에이전트가 아는 자기 세션 ID. */
+export const CliSender = z.object({ me: z.string().min(1).optional(), here: CliHere }).strict()
 export type CliSender = z.infer<typeof CliSender>
 
 /** 메시지 하나. requestId가 같으면 두 번 보내지 않는다. */

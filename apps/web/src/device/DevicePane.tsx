@@ -15,7 +15,6 @@ import {
 } from '../theme/icons.js'
 import {
   containRect,
-  keyInput,
   pointInput,
   toDevicePoint,
   wheelDelta,
@@ -30,6 +29,7 @@ import {
   type DeviceStream,
   type DeviceStreamDeps,
 } from './device-stream.js'
+import { KeySink, type KeySinkHandle } from './KeySink.js'
 
 /** 서버가 세션을 모른다(4404)·기기 해제(4401): 다시 붙어도 소용없다. */
 const FINAL_CLOSE = new Set([4404, 4401])
@@ -77,7 +77,7 @@ export function DevicePane({
   const [stageSize, setStageSize] = useState<Size>()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
-  const keysRef = useRef<HTMLTextAreaElement>(null)
+  const keysRef = useRef<KeySinkHandle>(null)
   const streamRef = useRef<DeviceStream | undefined>(undefined)
   const screenRef = useRef<Size | undefined>(undefined)
   const retries = useRef(0)
@@ -203,6 +203,7 @@ export function DevicePane({
       if (e.button !== 0) return
       // 폰에서는 누를 때마다 자판이 뜨지 않도록 키보드 버튼으로만 초점을 준다.
       if (!mobile) keysRef.current?.focus()
+      keysRef.current?.clear()
     }
     const g = geometry(e.clientX, e.clientY)
     if (!g) return
@@ -240,93 +241,6 @@ export function DevicePane({
       wheelSwipe(w.start, w.delta).forEach((input, i) => setTimeout(() => send(input), i * 16))
     }, 60)
   }
-  // 키 입력은 숨은 textarea가 받는다(조합 이벤트는 편집 가능한 요소에서만 난다).
-  // 조합 중(한글 등) 키는 보내지 않고, 조합이 끝나면 완성된 글자를 한 번에 보낸다.
-  const composing = useRef(false)
-  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (!live || composing.current || e.nativeEvent.isComposing || e.key === 'Process') return
-    const input = keyInput(e)
-    if (!input) return
-    e.preventDefault()
-    send(input)
-  }
-  // 방금 보낸 글자. 막히지 않은 beforeinput 뒤나 compositionend 뒤에 같은 글자의 input이 또 와도 두 번 보내지 않는다.
-  const echo = useRef<{ text: string; timer: ReturnType<typeof setTimeout> } | undefined>(undefined)
-  const sendText = (text: string) => {
-    send({ type: 'text', text })
-  }
-  // 방금 보낸 글자의 input 메아리를 한 번만 건너뛰기 위한 표시. 같은 이벤트 처리 안(다음 task 전)에서만 유효하다.
-  const expectEcho = (text: string) => {
-    if (echo.current) clearTimeout(echo.current.timer)
-    echo.current = {
-      text,
-      timer: setTimeout(() => {
-        echo.current = undefined
-      }, 0),
-    }
-  }
-  const onCompositionEnd = (e: React.CompositionEvent<HTMLTextAreaElement>) => {
-    composing.current = false
-    e.currentTarget.value = ''
-    if (live && e.data) {
-      sendText(e.data)
-      expectEcho(e.data)
-    }
-  }
-  // 폰 자판은 keydown이 'Unidentified'라 글자·지우기를 beforeinput·input으로만 준다.
-  // React의 onBeforeInput은 합성 이벤트라 진짜 beforeinput 대신 이벤트 수신기를 직접 단다.
-  const onBeforeInputRef = useRef<(e: InputEvent) => void>(() => undefined)
-  const handleBeforeInput = (e: InputEvent) => {
-    const lineBreak = e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph'
-    // 조합 중 Enter: compositionend가 먼저 오지 않는 자판이 있어, 조합 글자를 보내고 조합을 끝낸 뒤 enter를 보낸다.
-    if (live && lineBreak && (composing.current || e.isComposing)) {
-      const el = keysRef.current
-      const pending = el?.value ?? ''
-      if (el) el.value = ''
-      composing.current = false
-      if (pending) sendText(pending)
-      send({ type: 'key', key: 'enter' })
-      e.preventDefault()
-      return
-    }
-    if (!live || composing.current || e.isComposing) return
-    const text = e.data ?? undefined
-    if (e.inputType === 'insertText' && text) {
-      sendText(text)
-      expectEcho(text)
-    } else if (e.inputType === 'deleteContentBackward') send({ type: 'key', key: 'backspace' })
-    else if (lineBreak) send({ type: 'key', key: 'enter' })
-    else return
-    // 칸에는 글자를 남기지 않는다(기기로만 보낸다).
-    e.preventDefault()
-  }
-  // 렌더 중에 ref를 바꾸지 않도록 효과에서 최신 처리기를 건다.
-  useEffect(() => {
-    onBeforeInputRef.current = handleBeforeInput
-  })
-  useEffect(() => {
-    const el = keysRef.current
-    if (!el) return
-    const h = (e: Event) => onBeforeInputRef.current(e as InputEvent)
-    el.addEventListener('beforeinput', h)
-    return () => el.removeEventListener('beforeinput', h)
-  }, [])
-  // beforeinput을 못 받거나 막히지 않은 자판용: input에서 글자를 보내되 같은 글자는 한 번만.
-  const onInput = (e: React.FormEvent<HTMLTextAreaElement>) => {
-    const ev = e.nativeEvent as InputEvent
-    const el = e.currentTarget
-    const text = ev.data ?? undefined
-    const dup = text !== undefined && text === echo.current?.text
-    if (dup && echo.current) {
-      clearTimeout(echo.current.timer)
-      echo.current = undefined
-    }
-    if (live && !composing.current && !ev.isComposing && !dup && text) {
-      if (ev.inputType === 'insertText') sendText(text)
-    }
-    if (!composing.current && !ev.isComposing) el.value = ''
-  }
-
   const copyId = () => {
     void navigator.clipboard?.writeText(orcaIdOf(tab.deviceId)).then(() => {
       setCopied(true)
@@ -491,37 +405,7 @@ export function DevicePane({
           background: 'var(--bg)',
         }}
       >
-        <textarea
-          ref={keysRef}
-          aria-label={t('device.keyboard')}
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
-          inputMode="text"
-          onKeyDown={onKeyDown}
-          onCompositionStart={() => (composing.current = true)}
-          onCompositionEnd={onCompositionEnd}
-          onInput={onInput}
-          onFocus={() => setTyping(true)}
-          onBlur={() => {
-            setTyping(false)
-            // 조합이 끝나기 전에 자판이 닫히면 compositionend가 오지 않을 수 있다.
-            composing.current = false
-          }}
-          style={{
-            position: 'absolute',
-            left: 0,
-            top: 0,
-            width: 1,
-            height: 1,
-            fontSize: 16,
-            padding: 0,
-            border: 0,
-            opacity: 0,
-            resize: 'none',
-            pointerEvents: 'none',
-          }}
-        />
+        <KeySink ref={keysRef} live={live} label={t('device.keyboard')} onInput={send} onTyping={setTyping} />
         <div
           style={{
             position: 'relative',

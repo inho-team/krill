@@ -1,8 +1,10 @@
-import { BrowserAddress, BrowserAnswer, BrowserReturn, type ApiError } from '@krill/protocol'
+import { BrowserAddress, BrowserAnswer, BrowserReturn, BrowserSend, BrowserTake, type ApiError } from '@krill/protocol'
 import type { Context, Hono } from 'hono'
 import { BrowserError } from './browser-url.js'
 import type { BrowserAgents } from './browser-agent.js'
+import { spaceOf } from './browser-screen.js'
 import type { BrowserService } from './browser.js'
+import type { BrowserPicker } from './browser-pick.js'
 import { toApiError } from './http.js'
 
 export const BROWSER_STATUS: Record<BrowserError['code'], 400 | 404 | 409 | 503> = {
@@ -15,13 +17,29 @@ export const BROWSER_STATUS: Record<BrowserError['code'], 400 | 404 | 409 | 503>
   run_ended: 409,
   denied: 409,
   request_gone: 409,
+  session_gone: 404,
+  no_images: 409,
+  elsewhere: 409,
   bad_request: 400,
   browser_unavailable: 503,
 }
 
-/** 내 브라우저 탭과, 에이전트 공간의 가져오기·돌려주기·승인·끝내기. 로컬 서버에만 붙인다(외부 포트에는 없다). 바뀐 목록은 WebSocket으로 간다. */
-export function mountBrowserRoutes(app: Hono, browser: BrowserService, agents: BrowserAgents): void {
-  const run = async (c: Context, fn: () => object | void | Promise<void>) => {
+/**
+ * 내 브라우저 탭과, 에이전트 공간의 가져오기·돌려주기·승인·끝내기. 바뀐 목록은 WebSocket으로 간다.
+ * picker·send: 요소를 고르고 채팅에 보낸다. 맥의 krill 창이 쓰는 포트에만 준다.
+ * phone: 외부 포트에 붙인다. 내 탭과 로그인 초기화는 없고, 가져오면 늘 원격 조작이다.
+ */
+export function mountBrowserRoutes(
+  app: Hono,
+  browser: BrowserService,
+  agents: BrowserAgents,
+  {
+    phone = false,
+    picker,
+    send,
+  }: { phone?: boolean; picker?: BrowserPicker; send?: (m: BrowserSend) => Promise<void> } = {},
+): void {
+  const run = async (c: Context, fn: () => object | void | Promise<object | void>) => {
     try {
       return c.json((await fn()) ?? { ok: true })
     } catch (e) {
@@ -37,24 +55,51 @@ export function mountBrowserRoutes(app: Hono, browser: BrowserService, agents: B
     return run(c, () => fn(body.data.url))
   }
   const id = (c: Context) => c.req.param('id')!
+  /** 이 화면이 움직여도 되는 페이지. 폰에는 내 탭이 없는 것과 같다. */
+  const pageId = (c: Context) => {
+    if (phone && browser.isMine(id(c))) throw new BrowserError('page_closed', `닫혔거나 없는 페이지다: ${id(c)}`)
+    if (phone) agents.onlyRemote(spaceOf(id(c)))
+    return id(c)
+  }
   const pages = '/api/v1/browser/pages'
-  app.post(pages, (c) => withAddress(c, (url) => browser.openMine(url)))
-  app.post(`${pages}/:id/navigate`, (c) => withAddress(c, (url) => browser.navigate(id(c), url)))
-  app.post(`${pages}/:id/back`, (c) => run(c, () => browser.back(id(c))))
-  app.post(`${pages}/:id/reload`, (c) => run(c, () => browser.reload(id(c))))
-  app.delete(`${pages}/:id`, (c) => run(c, () => browser.closePage(id(c))))
-  app.post('/api/v1/browser/login/reset', (c) => run(c, () => browser.resetLogin()))
+  if (!phone) app.post(pages, (c) => withAddress(c, (url) => browser.openMine(url)))
+  app.post(`${pages}/:id/navigate`, (c) => withAddress(c, (url) => browser.navigate(pageId(c), url)))
+  app.post(`${pages}/:id/back`, (c) => run(c, () => browser.back(pageId(c))))
+  app.post(`${pages}/:id/reload`, (c) => run(c, () => browser.reload(pageId(c))))
+  if (!phone) {
+    app.delete(`${pages}/:id`, (c) => run(c, () => browser.closePage(id(c))))
+    app.post('/api/v1/browser/login/reset', (c) => run(c, () => browser.resetLogin()))
+  }
+  // 연결을 끊으면 고르기도 끝난다.
+  if (picker)
+    app.post(`${pages}/:id/pick`, (c) =>
+      run(c, async () => ({ element: (await picker.pick(id(c), c.req.raw.signal)) ?? null })),
+    )
+  if (send)
+    app.post('/api/v1/browser/send', async (c) => {
+      const body = BrowserSend.safeParse(await c.req.json().catch(() => null))
+      if (!body.success)
+        return c.json({ code: 'bad_request', message: '보낼 글과 채팅이 필요하다.' } satisfies ApiError, 400)
+      return run(c, () => send(body.data))
+    })
   const spaces = '/api/v1/browser/spaces/:id'
-  app.post(`${spaces}/take`, (c) => run(c, () => agents.take(id(c))))
+  app.post(`${spaces}/take`, async (c) => {
+    const body = BrowserTake.safeParse(await c.req.json().catch(() => ({})))
+    if (!body.success) return c.json({ code: 'bad_request', message: '잘못된 요청이다.' } satisfies ApiError, 400)
+    return run(c, () => agents.take(id(c), phone || body.data.remote === true))
+  })
   app.post(`${spaces}/return`, async (c) => {
     const body = BrowserReturn.safeParse(await c.req.json().catch(() => ({})))
     if (!body.success) return c.json({ code: 'bad_request', message: '잘못된 요청이다.' } satisfies ApiError, 400)
-    return run(c, () => agents.giveBack(id(c), body.data.saveSite))
+    return run(c, () => {
+      if (phone) agents.onlyRemote(id(c))
+      return agents.giveBack(id(c), body.data.saveSite)
+    })
   })
   app.post(`${spaces}/answer`, async (c) => {
     const body = BrowserAnswer.safeParse(await c.req.json().catch(() => null))
     if (!body.success) return c.json({ code: 'bad_request', message: '잘못된 요청이다.' } satisfies ApiError, 400)
-    return run(c, () => agents.answer(id(c), body.data.ask, body.data.allow))
+    return run(c, () => agents.answer(id(c), body.data.ask, body.data.allow, phone))
   })
   app.delete(spaces, (c) => run(c, () => agents.finish(id(c))))
 }

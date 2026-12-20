@@ -222,6 +222,27 @@ test('에이전트가 누른 페이지가 위치를 물으면 공간을 멈추�
   expect((await view(id)).state).toBe('agent')
 })
 
+test('재운 페이지를 바로 다시 열어도, 늦게 닫힌 옛 페이지가 새 페이지를 지우지 않는다', async () => {
+  const { id, page } = await space()
+  await app.evaluate(
+    async (_e, a) => {
+      const agents = globalThis.krillAgents as unknown as {
+        drop(id: string): void
+        spaces: Map<string, { run?: unknown }>
+        take(id: string): Promise<void>
+      }
+      delete agents.spaces.get(a.id)!.run
+      agents.drop(a.page)
+      globalThis.krillBrowser.sleepSpace(a.id)
+      await agents.take(a.id)
+      // 옛 페이지가 닫힌 알림이 다 올 때까지 둔다.
+      await new Promise((r) => setTimeout(r, 500))
+    },
+    { id, page },
+  )
+  expect((await view(id)).pages.map((p) => p.id)).toEqual([page])
+})
+
 test('쉬던 페이지의 서버가 답하지 않아도 가져왔다가 돌려줄 수 있다', async () => {
   const { id, page } = await space()
   await app.evaluate(

@@ -1,3 +1,4 @@
+import type { Cdp } from '@krill/browser'
 import type { BrowserHost, BrowserHostEvents } from '../src/browser.js'
 
 /** 부른 일을 적어 두는 가짜 페이지 호스트. */
@@ -5,6 +6,7 @@ export function fakeBrowser() {
   const calls: string[] = []
   let copied = 3
   let events: BrowserHostEvents | undefined
+  let inspected: Cdp = { send: async () => ({}), on: () => () => {} }
   const host: BrowserHost = {
     bind: (e) => {
       events = e
@@ -15,7 +17,17 @@ export function fakeBrowser() {
     reload: (id) => void calls.push(`reload ${id}`),
     close: (id) => void calls.push(`close ${id}`),
     cdp: async () => ({ send: async () => ({}), on: () => () => {} }),
+    inspect: async (id) => {
+      calls.push(`inspect ${id}`)
+      return { cdp: inspected, done: () => void calls.push(`inspect done ${id}`) }
+    },
+    focus: (id) => void calls.push(`focus ${id}`),
+    shot: async (id, r) => {
+      calls.push(`shot ${id} ${r.width}x${r.height}`)
+      return 'aW1n'
+    },
     control: (id, who) => void calls.push(`control ${id} ${who}`),
+    resize: (id, { width, height }) => void calls.push(`resize ${id} ${width}x${height}`),
     resetLogin: () => void calls.push('reset login'),
     message: async () => true,
     copyLogin: async (from, to, site) => {
@@ -27,6 +39,10 @@ export function fakeBrowser() {
   return {
     host,
     calls,
+    /** 내 탭에 붙을 때 주는 통로. */
+    set inspected(cdp: Cdp) {
+      inspected = cdp
+    },
     /** 로그인 복사가 옮긴 항목 수. */
     set copied(n: number) {
       copied = n

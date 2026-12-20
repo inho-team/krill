@@ -81,5 +81,9 @@ Exit code 1 means that the command failed or that there is no answer yet, and 2 
 
 - `krill 앱이 꺼져 있다` or `krill 앱이 꺼져 있는 것 같다`: the krill app is not running. Ask the user to open it. Do not start it yourself.
 - `샌드박스가 krill 접속을 막았다`: your sandbox blocked the connection. Run the same command again with escalated permissions.
+- `맥북의 krill에 연결되지 않는다`: you are on another device, and the user's Mac is asleep or offline, krill is not running there, or the user revoked this device. Tell the user. Do not retry in a loop.
+- `이 기기의 등록이 해제됐다` or `이 기기의 krill 접속 정보가 없거나 깨졌다`: ask the user to install the command on this device again from the krill settings.
+- `맥북의 krill과 이 기기의 명령 버전이 다르다. krill update 를 실행한다`: this is a notice, not a failure. Run `krill update` once, and then load this guide again.
+- `자기 기기에서만`: from this device you may start agents only on this device itself. Do not work around it with Orca, SSH or another agent. Tell the user what you wanted to do, and that they can allow it in the krill settings.
 - `본문이나 보낸 이가 처음과 다르다`: a `--retry` must repeat the first message exactly, from the same branch. Nothing was sent this time. Read the session to see whether the first one arrived.
 - Any other error: report it as it is.

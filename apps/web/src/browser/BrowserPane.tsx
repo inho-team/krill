@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useKrill, type BrowserTab, type KrillStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { AddressBar, browserErrorText, isBlank } from './AddressBar.js'
+import { usePick } from './usePick.js'
 import { usePlacedPage } from './usePlacedPage.js'
 
 /** ⌘R: 보던 것이 브라우저 탭이면 그 페이지만 다시 읽는다. 에이전트 공간은 보기만 하므로 그대로 둔다. krill 화면을 다시 읽으면 열린 탭이 사라진다. */
@@ -32,6 +33,7 @@ export function BrowserPane({ store, tab, active }: { store: KrillStore; tab: Br
   const blank = isBlank(page)
   const show = active && !!page && !page.error && !page.sleeping && !blank
   const { area, still } = usePlacedPage(pageId, show)
+  const pick = usePick(store, pageId, show)
   const tell = (e: unknown) => store.notify(new Error(browserErrorText(e, t)))
 
   // 앱을 다시 켠 뒤 처음 볼 때 연다.
@@ -51,7 +53,10 @@ export function BrowserPane({ store, tab, active }: { store: KrillStore; tab: Br
       data-active-pane={active || undefined}
       style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', padding: 12 }}
     >
-      <AddressBar api={api} page={page} active={active} />
+      <AddressBar api={api} page={page} active={active}>
+        {pick.button}
+      </AddressBar>
+      {pick.below}
       {login && (
         <div role="note" style={{ padding: '6px 10px 0', fontSize: 12, color: 'var(--muted)' }}>
           {t(login === 'locked' ? 'browser.loginLocked' : 'browser.loginOff')}
