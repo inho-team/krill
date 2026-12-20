@@ -9,11 +9,13 @@ public struct DisplayWait<Display: Equatable> {
   private let start: Double
   private let limit: Double
   private let settle: Double
-  private var waited = false
+  private var waited: Bool
   private var seen: (display: Display, since: Double)?
 
-  public init(from start: Double, limit: Double = 10, settle: Double = 1) {
+  /// asleep은 깨우기를 요청하기 전에 꺼져 있었는지다. 요청하면 켜지기 전에도 켜졌다고 나올 수 있다.
+  public init(from start: Double, asleep: Bool, limit: Double = 10, settle: Double = 1) {
     self.start = start
+    waited = asleep
     self.limit = limit
     self.settle = settle
   }

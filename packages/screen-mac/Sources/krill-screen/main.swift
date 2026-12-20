@@ -101,18 +101,16 @@ final class ScreenApp: NSObject, NSApplicationDelegate, @unchecked Sendable {
     // 창이 없는 앱이라 그냥 두면 macOS가 타이머와 처리를 늦출 수 있다.
     activity = ProcessInfo.processInfo.beginActivity(
       options: [.userInitiated, .latencyCritical, .idleDisplaySleepDisabled], reason: "화면 보내기")
+    wake = DisplayWait(from: uptime(), asleep: awakeDisplay() == nil)
     var id = IOPMAssertionID(0)
     let status = IOPMAssertionDeclareUserActivity("krill Screen" as CFString, kIOPMUserActiveLocal, &id)
     if status != kIOReturnSuccess { log("모니터를 깨우지 못했다(\(status))") }
-    wake = DisplayWait(from: uptime())
     waitForDisplay()
   }
 
   private func waitForDisplay() {
     guard !finished, wake != nil else { return }
-    let current = Display.main()
-    let awake = current.map { CGDisplayIsAsleep($0.id) == 0 } ?? false
-    switch wake!.look(awake ? current : nil, at: uptime()) {
+    switch wake!.look(awakeDisplay(), at: uptime()) {
     case .wait: queue.asyncAfter(deadline: .now() + 0.1) { self.waitForDisplay() }
     case .timeout: finish("모니터가 켜지지 않았거나 찾지 못했다")
     case .ready(let found):
@@ -166,6 +164,9 @@ private func requestPermissions() {
   _ = CGRequestScreenCaptureAccess()
   _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
 }
+
+/// 켜져 있는 주 모니터.
+private func awakeDisplay() -> Display? { Display.main().flatMap { CGDisplayIsAsleep($0.id) == 0 ? $0 : nil } }
 
 private func uptime() -> Double { ProcessInfo.processInfo.systemUptime }
 
