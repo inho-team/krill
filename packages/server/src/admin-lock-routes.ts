@@ -2,13 +2,16 @@ import {
   AdminPin,
   CloudflarePatch,
   CUT_HEADER,
+  PasskeyAssertion,
+  PasskeyCreated,
   RemoteSettingsPatch,
   UNLOCK_HEADER,
   type ApiError,
 } from '@krill/protocol'
 import type { Context, Hono, MiddlewareHandler } from 'hono'
 import { Hono as App } from 'hono'
-import { LockRefused, type AdminLock } from './admin-lock.js'
+import type { AdminLock } from './admin-lock.js'
+import { LockRefused } from './passkey.js'
 
 type DeviceOf = (c: Context) => string
 
@@ -35,9 +38,42 @@ export function mountAdminLockRoutes(app: Hono, lock: AdminLock): void {
   })
 }
 
+/** 이 요청이 들어온 주소. 리스너가 허용하는 출처가 아니면 없다. */
+export const originOf =
+  (allowed: () => string[]) =>
+  (c: Context): string | undefined => {
+    const sent = c.req.header('origin')
+    if (sent !== undefined) return allowed().find((o) => o === sent)
+    // 브라우저는 같은 주소로 보내는 GET에 출처를 붙이지 않는다.
+    const host = c.req.header('host')
+    return allowed().find((o) => new URL(o).host === host)
+  }
+
 /** 기기 API: 잠금을 풀고 다시 잠근다. */
-export function mountUnlockRoutes(app: Hono, lock: AdminLock, deviceOf: DeviceOf): void {
-  app.get('/api/v1/unlock', (c) => c.json(lock.unlockStatus(deviceOf(c))))
+export function mountUnlockRoutes(
+  app: Hono,
+  lock: AdminLock,
+  deviceOf: DeviceOf,
+  origin: (c: Context) => string | undefined,
+): void {
+  /** 맞지 않으면 이유를 담아 403으로 답한다. */
+  const answer = async (c: Context, run: () => object | Promise<object>) => {
+    try {
+      return c.json(await run())
+    } catch (e) {
+      if (e instanceof LockRefused) return refuse(c, 403, e.code, e.message)
+      throw e
+    }
+  }
+  const here = (c: Context) => {
+    const o = origin(c)
+    if (!o) throw new LockRefused('passkey_failed', '이 주소에서는 패스키를 쓸 수 없다.')
+    return o
+  }
+  app.get('/api/v1/unlock', (c) => {
+    const o = origin(c)
+    return c.json(lock.unlockStatus(deviceOf(c), o && new URL(o).hostname))
+  })
   app.delete('/api/v1/unlock', (c) => {
     lock.lock(deviceOf(c))
     return c.json({ ok: true })
@@ -45,12 +81,26 @@ export function mountUnlockRoutes(app: Hono, lock: AdminLock, deviceOf: DeviceOf
   app.post('/api/v1/unlock/pin', async (c) => {
     const body = AdminPin.safeParse(await json(c))
     if (!body.success) return refuse(c, 400, 'bad_request', 'PIN은 숫자 6~12자리다.')
-    try {
-      return c.json(await lock.unlockWithPin(deviceOf(c), body.data.pin))
-    } catch (e) {
-      if (e instanceof LockRefused) return refuse(c, 403, e.code, e.message)
-      throw e
-    }
+    return answer(c, () => lock.unlockWithPin(deviceOf(c), body.data.pin))
+  })
+  // 쿠키만 훔쳐서는 패스키를 더하지 못하게, 등록은 잠금을 푼 뒤에만 받는다.
+  app.use('/api/v1/unlock/passkey/register/*', unlockedOnly(lock, deviceOf))
+  app.post('/api/v1/unlock/passkey/register/options', (c) =>
+    answer(c, () => lock.passkeyOptions(deviceOf(c), here(c), 'create')),
+  )
+  app.post('/api/v1/unlock/passkey/register', async (c) => {
+    const body = PasskeyCreated.safeParse(await json(c))
+    if (!body.success) return refuse(c, 400, 'bad_request', '패스키 값이 맞지 않다.')
+    return answer(c, () => {
+      lock.registerPasskey(deviceOf(c), here(c), body.data)
+      return { ok: true }
+    })
+  })
+  app.post('/api/v1/unlock/passkey/options', (c) => answer(c, () => lock.passkeyOptions(deviceOf(c), here(c), 'get')))
+  app.post('/api/v1/unlock/passkey', async (c) => {
+    const body = PasskeyAssertion.safeParse(await json(c))
+    if (!body.success) return refuse(c, 400, 'bad_request', '패스키 값이 맞지 않다.')
+    return answer(c, () => lock.unlockWithPasskey(deviceOf(c), here(c), body.data))
   })
 }
 

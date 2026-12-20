@@ -19,3 +19,17 @@ export type UnlockStatus = { pinSet: boolean; pinLocked: boolean; triesLeft: num
 
 /** 맥 창이 보는 잠금 상태. */
 export type AdminLockStatus = { pinSet: boolean; devices: { id: string; pinLocked: boolean; passkeys: number }[] }
+
+/** 패스키를 만들거나 확인할 때 브라우저에 줄 값. ids는 이 주소에 이미 등록한 패스키다. 값은 모두 base64url이다. */
+export type PasskeyOptions = { challenge: string; rpId: string; ids: string[] }
+
+const b64 = z.string().max(8192)
+/** 새 패스키. publicKey는 브라우저가 주는 SPKI다. */
+export const PasskeyCreated = z
+  .object({ id: b64, clientData: b64, authData: b64, publicKey: b64, alg: z.union([z.literal(-7), z.literal(-257)]) })
+  .strict()
+export type PasskeyCreated = z.infer<typeof PasskeyCreated>
+
+/** 패스키로 서명한 답. */
+export const PasskeyAssertion = z.object({ id: b64, clientData: b64, authData: b64, signature: b64 }).strict()
+export type PasskeyAssertion = z.infer<typeof PasskeyAssertion>

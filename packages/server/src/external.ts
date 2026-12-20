@@ -27,7 +27,7 @@ import type { Tailscale } from './tailscale.js'
 import type { WsIdentity } from './ws.js'
 import { mountPushRoutes, type PushService } from './push.js'
 import type { AdminLock } from './admin-lock.js'
-import { guardCut, mountLocked, mountUnlockRoutes, unlockedOnly, type Via } from './admin-lock-routes.js'
+import { guardCut, mountLocked, mountUnlockRoutes, originOf, unlockedOnly, type Via } from './admin-lock-routes.js'
 import type { CloudflareAccess } from './cloudflare.js'
 
 const COOKIE = 'krill_device'
@@ -240,7 +240,13 @@ export class ExternalAccess {
       },
     })
     app.get('/api/v1/whoami', (c) => c.json(this.who(this.device(c)!.name)))
-    mountUnlockRoutes(app, this.opts.lock, deviceOf)
+    let bound = 0
+    mountUnlockRoutes(
+      app,
+      this.opts.lock,
+      deviceOf,
+      originOf(() => origins(bound)),
+    )
     this.mountAdmin(app, gate ? 'cloudflare' : 'tailscale', deviceOf, guard)
     if (this.opts.push) mountPushRoutes(app, this.opts.push, (c) => this.device(c)!.id)
     const { browser } = this.opts
@@ -254,7 +260,6 @@ export class ExternalAccess {
       app.use('/*', serveStatic({ root: this.opts.webRoot }))
       app.get('*', serveStatic({ root: this.opts.webRoot, path: 'index.html' }))
     }
-    let bound = 0
     const ws = this.opts.createWs(
       (req) => {
         const d = this.opts.remote.verify(cookieValue(req.headers.cookie, COOKIE))
