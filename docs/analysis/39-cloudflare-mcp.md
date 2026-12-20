@@ -1,52 +1,114 @@
 # B10 Cloudflare 실계정 확인 절차
 
-[22번 구현 기록](22-b10-cloudflare.md)에 이어 설치된 앱과 공개 주소를 확인한다.
+[22번 구현 기록](22-b10-cloudflare.md)에 이어 설치된 앱과 공개 주소를 실제 계정에서 확인한 결과와, 다시 할 때 그대로 따라 할 절차를 적는다.
 
-## 이번 결과
+## 이번 결과(2026-12-20)
 
-- `cloudflared --version`은 2026.7.3이었다. 설치된 앱의 설정 테이블에서 `cloudflare`와 `cloudflare.token` 키를 읽기 전용으로 세어 보니 0건이었다. 47802에는 연결되지 않았다. 이는 JWT 거절을 확인한 결과가 아니다.
-- `codex mcp list`에서 cloudflare는 enabled, Not logged in이었다. `codex mcp login cloudflare`로 브라우저 인증을 시작했지만 승인을 확인하지 못했다. 이 세션에는 MCP 도구도 노출되지 않았다. 계정과 존을 조회하지 못했고 자원을 생성하거나 앱 설정을 바꾸지 않았다. 아래 실계정 검증은 모두 남아 있다.
-- [MDN의 manifest 배포 안내](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest#deploying_a_manifest)에 따라 같은 출처에서도 인증 쿠키를 보내도록 manifest 링크에 `crossorigin="use-credentials"`를 추가했다. `pnpm --dir apps/web exec vitest run test/pwa-manifest.test.ts`에서 변경 전 한 건이 실패하고 변경 후 두 건이 통과했다. 설치된 앱에 이 변경을 반영하려면 새 빌드가 필요하다.
+- 새로 만든 터널·DNS·Access 앱으로 설치된 krill에 Cloudflare를 켰다. 화면에 "터널 연결됨"과 공개 주소가 떴고, cloudflared 메트릭 `/ready`는 연결 4개를 보였다. 기존 자원은 건드리지 않았다.
+- 로그인하지 않은 공개 주소 요청은 302로 `<team>.cloudflareaccess.com`의 로그인으로 갔다. 47802에 JWT 없이 보내거나 가짜 `Cf-Access-Jwt-Assertion`을 붙이면 403이었다.
+- 허용한 이메일의 일회용 코드로 로그인하자, 기기 쿠키가 없는 브라우저(폰 크기 390×844)에는 "이 폰 등록" 화면만 열렸다. 데스크톱의 폰 추가 코드를 넣자 모바일 화면이 실데이터로 열렸다. 같은 출처의 `/api/v1/ws` WebSocket도 열렸다.
+- 데스크톱에서 시험 기기를 해제하자 같은 브라우저의 `GET /api/v1/remote/cloudflare`는 401, WebSocket은 거절됐다.
+- 설치된 앱(이 수정 전 빌드)에서는 manifest 요청이 Access 로그인으로 리디렉션돼 CORS 오류가 났다. 이 브랜치의 `crossorigin="use-credentials"` 수정이 이것을 고친다([MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest#deploying_a_manifest)). 새 빌드에서 다시 확인한다.
+- Cloudflare MCP(`codex mcp login cloudflare`)는 승인 뒤 "This sign-in has already finished"로 끝나 쓰지 못했다. 그래서 아래 절차는 MCP 없이 API를 직접 부른다.
+- 확인 중 `packages/server/test/cloudflared.test.ts`의 고아 정리 시험이 실패·중단되면 가짜 cloudflared가 남는 것을 찾았다(4개 남아 있었다). 시험이 `finally`에서 가짜 고아를 끝내도록 고쳤다.
 
-## MCP 연결과 대상 확인
+## 쓰는 자격 증명
 
-1. `codex mcp list`로 cloudflare의 주소가 `https://mcp.cloudflare.com/mcp`인지 확인한다. 미인증이면 `codex mcp login cloudflare`를 실행하고 사용자가 브라우저에서 승인한다. 도구가 보이지 않으면 인증 후 MCP를 연결한 새 세션에서 재개한다.
-2. [Cloudflare MCP](https://developers.cloudflare.com/agents/model-context-protocol/mcp-servers-for-cloudflare/)의 `search`로 경로와 요청 스키마를 먼저 찾는다. 예를 들어 `async () => Object.keys(spec.paths).filter(p => p.includes('cfd_tunnel'))`을 쓴다. 실제 요청은 `execute`에서 `cloudflare.request`로 보낸다. 응답 원문을 반환하지 않는다.
-3. `GET /user`, `GET /accounts`, `GET /zones`로 본인 이메일과 소유 계정, 활성 존을 대조한다. 여러 계정이면 `execute`의 `account_id`를 지정한다. 후보가 여러 개면 사용자가 선택한다. 다음 예처럼 출력은 개수와 판정만 남긴다.
+| 용도 | 자격 증명 | 보관 |
+| --- | --- | --- |
+| 터널 만들기·설정, DNS 레코드 | `cloudflared tunnel login`이 만든 `~/.cloudflared/cert.pem` 안의 API 토큰 | 파일(이미 있음) |
+| Access 앱·정책 | 대시보드에서 만든 API 토큰(권한: Access: Apps and Policies Edit, Access: Organizations Read, Cloudflare Tunnel Edit, 만료 지정) | macOS 키체인 |
 
-```js
-async () => {
-  const r = await cloudflare.request({ method: 'GET', path: '/accounts' })
-  return { ok: r.success, count: r.result_info?.total_count }
-}
+cert.pem 토큰은 Access API에 `auth.forbidden`을 돌려준다. Access 서비스 토큰을 만들려면 대시보드 토큰에 Access: Service Tokens Edit이 더 있어야 한다. 이번에는 넣지 않았고 사람 로그인으로 확인했다.
+
+토큰 값은 대화·로그·파일 출력에 남기지 않는다. 셸 변수로만 읽는다.
+
+```sh
+# cert.pem의 ARGO TUNNEL TOKEN 블록은 base64 JSON이고 apiToken·accountID·zoneID를 담는다.
+CF_CERT=$(sed -n '/BEGIN ARGO TUNNEL TOKEN/,/END ARGO TUNNEL TOKEN/p' ~/.cloudflared/cert.pem | sed '1d;$d' | tr -d '\n' | base64 -d)
+TUN=$(printf %s "$CF_CERT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["apiToken"])')
+A=$(printf %s "$CF_CERT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["accountID"])')
+Z=$(printf %s "$CF_CERT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["zoneID"])')
+# 대시보드 토큰은 한 번 키체인에 넣는다(-w 뒤를 비우면 묻는다).
+security add-generic-password -a krill -s krill-cloudflare-setup-token -w
+ACC=$(security find-generic-password -a krill -s krill-cloudflare-setup-token -w)
+API=https://api.cloudflare.com/client/v4
 ```
 
-이하 A는 `/accounts/<account-id>`, Z는 `/zones/<zone-id>`이다. `GET A/access/organizations`에서 auth_domain의 팀 이름을 확인한다. 조직이 없거나 결제가 필요하면 멈춘다. `GET A/cfd_tunnel`, `GET Z/dns_records`, `GET A/access/apps`, `GET A/access/service_tokens`의 모든 페이지에서 이름과 대상 호스트가 겹치는지 살핀다. 와일드카드도 확인한다. 이전 실행의 전용 자원이 모두 일치하면 검증만 반복한다. 충돌이나 부분 생성이 있으면 기존 자원을 수정하지 않고 새 이름과 빈 호스트를 선택한다.
+두 토큰이 살아 있는지 먼저 본다. 대시보드 토큰은 `GET $API/user/tokens/verify`, cert.pem 토큰은 `GET $API/zones/$Z`가 success인지로 본다.
 
-## 새 경로를 여는 순서
+## 겹침 확인(읽기만)
 
-1. `POST A/access/apps`로 전체 `<hostname>`을 보호하는 self_hosted 앱 `krill-web`을 만든다. `POST A/access/apps/<app-id>/policies`로 `krill-owner`를 만든다. decision은 allow이고 include에는 본인 이메일 하나만 넣는다. 로그인 수단이 실제로 사용 가능한지 확인한다. 앱과 정책을 다시 읽어 domain, aud, 허용 대상을 대조한다.
-2. 자동 확인이 필요할 때만 `POST A/access/service_tokens`로 `krill-check`를 만들고 별도 정책 `krill-service`에 decision을 non_identity로, include를 해당 service_token의 token_id 하나로 둔다. 비밀값을 안전하게 받을 수 없다면 생성을 생략하고 사람 로그인을 쓴다. 이메일 정책에 우회 규칙을 추가하지 않는다.
-3. `POST A/cfd_tunnel`에 `{"name":"krill-tunnel","config_src":"cloudflare"}`를 보낸다. 반환된 토큰은 출력하지 않는다. 새 터널에만 `PUT A/cfd_tunnel/<tunnel-id>/configurations`로 다음 본문을 보낸다.
+새 이름은 터널 `krill-remote`, 호스트 `<hostname>`(예: `krill-remote.<zone>`), Access 앱 `krill-remote`로 둔다. 만들기 전에 다음 목록에서 같은 이름·호스트·와일드카드가 없는지 본다. 출력은 개수와 일치 여부만 남긴다.
 
-```json
-{
-  "config": {
-    "ingress": [
-      { "hostname": "<hostname>", "service": "http://localhost:47802" },
-      { "service": "http_status:404" }
-    ]
-  }
-}
+- `GET $API/accounts/$A/cfd_tunnel?is_deleted=false&name=krill-remote` (cert.pem 토큰)
+- `GET $API/zones/$Z/dns_records?name=<hostname>` (cert.pem 토큰)
+- `GET $API/accounts/$A/access/apps` (대시보드 토큰), 각 앱의 `domain`과 `self_hosted_domains`
+- `GET $API/accounts/$A/access/organizations` (대시보드 토큰)에서 `auth_domain`의 앞부분이 krill에 넣을 팀 이름이다.
+
+겹치면 기존 자원을 고치지 않고 다른 이름을 고른다. 대시보드의 앱 만들기 화면은 목록에 없어도 `application_already_exists`를 낸 적이 있다. 그때는 아래 API로 만든다.
+
+## 만드는 순서
+
+1. 터널(cert.pem 토큰). 반환된 토큰은 umask 077 파일로만 받는다.
+
+   ```sh
+   curl -s -X POST -H "Authorization: Bearer $TUN" -H 'Content-Type: application/json' \
+     "$API/accounts/$A/cfd_tunnel" -d '{"name":"krill-remote","config_src":"cloudflare"}'
+   ```
+
+   응답의 `result.id`가 `<tunnel-id>`, `result.token`이 터널 토큰이다.
+
+2. 터널 설정(cert.pem 토큰). 새 터널에만 보낸다.
+
+   ```sh
+   curl -s -X PUT -H "Authorization: Bearer $TUN" -H 'Content-Type: application/json' \
+     "$API/accounts/$A/cfd_tunnel/<tunnel-id>/configurations" \
+     -d '{"config":{"ingress":[{"hostname":"<hostname>","service":"http://localhost:47802"},{"service":"http_status:404"}]}}'
+   ```
+
+3. DNS(cert.pem 토큰): `POST $API/zones/$Z/dns_records`에 `{"type":"CNAME","name":"<hostname>","content":"<tunnel-id>.cfargotunnel.com","proxied":true,"comment":"krill remote access"}`.
+
+4. Access 정책과 앱(대시보드 토큰). 본인 이메일 하나만 허용하는 재사용 정책이 이미 있으면 그 id를 쓴다. 없으면 `POST $API/accounts/$A/access/policies`에 `{"name":"krill-owner","decision":"allow","include":[{"email":{"email":"<email>"}}]}`로 만든다. 이어 앱을 만든다.
+
+   ```sh
+   curl -s -X POST -H "Authorization: Bearer $ACC" -H 'Content-Type: application/json' \
+     "$API/accounts/$A/access/apps" \
+     -d '{"name":"krill-remote","type":"self_hosted","domain":"<hostname>","session_duration":"720h","policies":[{"id":"<policy-id>","precedence":1}]}'
+   ```
+
+   응답의 `result.aud`가 krill에 넣을 AUD 태그, `result.id`가 `<app-id>`다.
+
+5. 공개 주소가 Access 로그인으로 가는지 본다. `curl -s -o /dev/null -w '%{http_code} %{redirect_url}' https://<hostname>/`가 302이고 주소가 `https://<team>.cloudflareaccess.com/cdn-cgi/access/login/<hostname>`로 시작해야 한다. 이 확인 전에는 krill을 켜지 않는다.
+
+## krill에 넣기
+
+설치된 앱의 설정 → 데몬 · 원격 → 페어링 QR 보기 → CLOUDFLARE 칸에 공개 호스트 이름, 팀 이름, AUD 태그, 터널 토큰을 넣고 저장한 뒤 "Cloudflare로 폰 접속 허용"을 켠다. orca computer로 넣을 때 토큰은 `set-value --value-stdin < <토큰 파일>`로 보낸다. 저장은 앱 DB에서 키만 읽어 확인한다.
+
+```sh
+sqlite3 -readonly "$HOME/Library/Application Support/krill/krill.db" \
+  "select key, case when key like '%token%' then length(value) else value end from settings where key like 'cloudflare%'"
 ```
 
-4. `POST Z/dns_records`로 name이 `<hostname>`, content가 `<tunnel-id>.cfargotunnel.com`, proxied가 true인 CNAME을 만든다. 로그인하지 않은 요청이 Access 로그인으로 가는지 먼저 확인한다.
-5. `GET A/cfd_tunnel/<tunnel-id>/token`의 값을 대화나 로그로 반환하지 않는다. 안전한 전달 수단이 없으면 사용자가 대시보드에서 직접 복사한다. 설치된 krill의 설정 → 폰 접속 → Cloudflare에 호스트, 팀, AUD, 터널 토큰을 입력하고 켠다. 화면의 `PATCH /api/v1/remote/cloudflare`와 이후 GET에서 enabled와 tokenSet이 true이고 state가 ok인지 확인한다. CLI 토큰으로는 화면 API를 호출할 수 없다. 47801은 Tailscale용이다.
+화면이 "터널 연결됨"이 되고 `lsof -nP -iTCP:47802 -sTCP:LISTEN`에 krill이 보여야 한다. CLI 토큰으로는 `/api/v1/remote/cloudflare`를 부를 수 없다(401).
 
-## 검증과 복구
+## 검증
 
-- `curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:47802/`는 403이어야 한다. 공개 주소는 비공개 브라우저 창에서 열고 Access 로그인으로 리디렉션되는지 확인한다. Location과 쿠키는 기록하지 않는다.
-- 허용한 이메일로 로그인한다. 서비스 방식이면 격리된 클라이언트에서 해당 호스트에만 CF-Access-Client-Id와 CF-Access-Client-Secret 헤더를 보낸다. 기기 쿠키 없이 등록 화면이 열리고 `GET /api/v1/whoami`는 401이어야 한다.
-- 에뮬레이터나 시뮬레이터에서 공개 주소로 로그인하고 데스크톱의 폰 추가에서 받은 일회용 코드를 직접 입력한다. 등록 후 whoami가 200인지 확인한다. 시험용 워크트리에서만 새 터미널을 열고 WebSocket 101과 `printf 'krill-ok\\n'`의 출력을 확인한다. 시험 기기는 확인 후 해제한다.
-- 캐시를 끄고 새로고침한 뒤 브라우저가 직접 요청한 `/manifest.webmanifest`가 로그인 경유 없이 200이고 JSON의 name이 krill인지 확인한다. 직접 주소를 열어 본 결과와 구분한다. 네트워크 기록과 화면 캡처를 저장하지 않는다.
-- 계속 쓸 전용 자원은 남긴다. 철회할 때만 이번에 만든 ID와 대상을 다시 대조한다. 앱에서 Cloudflare를 끄고 47802가 닫힌 뒤 `DELETE Z/dns_records/<record-id>`, `DELETE A/cfd_tunnel/<tunnel-id>` 순으로 지운다. 이어 `DELETE A/access/apps/<app-id>/policies/<policy-id>`로 전용 정책을 각각 지우고 선택적으로 만든 `DELETE A/access/service_tokens/<token-id>`를 실행한 뒤 `DELETE A/access/apps/<app-id>`로 앱을 지운다. 각 목록을 다시 조회한다. 기존 자원과 로컬 cloudflared 설정은 그대로 둔다.
+1. `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:47802/`는 403. 가짜 `Cf-Access-Jwt-Assertion: a.b.c`를 붙여도 403.
+2. 깨끗한 브라우저(Playwright MCP, 폰 크기)로 공개 주소를 열고 허용한 이메일로 받은 코드를 넣는다. "이 폰 등록" 화면이 나와야 한다.
+3. 데스크톱의 폰 추가에서 받은 일회용 코드와 시험용 이름을 넣어 등록한다. 모바일 화면이 열리고 `new WebSocket('wss://<hostname>/api/v1/ws')`가 open이어야 한다.
+4. 데스크톱에서 시험 기기를 해제한다. 같은 브라우저의 API 요청은 401, WebSocket은 거절이어야 한다. `devices` 표에 시험 기기가 남지 않았는지 본다.
+5. 새 빌드에서는 `/manifest.webmanifest`가 로그인 경유 없이 200인지, 콘솔에 manifest CORS 오류가 없는지 본다.
+
+기록에는 상태 코드와 판정만 남긴다. Location, 쿠키, 코드, 토큰, 이메일, 화면 캡처는 남기지 않는다. 확인이 끝나면 임시 토큰 파일을 지운다.
+
+## 철회
+
+계속 쓸 자원은 남긴다. 철회할 때만 만든 ID를 다시 대조하고 이 순서로 지운다.
+
+1. krill에서 Cloudflare를 끄고 47802가 닫혔는지 본다.
+2. `DELETE $API/zones/$Z/dns_records/<record-id>` (cert.pem 토큰)
+3. `DELETE $API/accounts/$A/cfd_tunnel/<tunnel-id>` (cert.pem 토큰)
+4. `DELETE $API/accounts/$A/access/apps/<app-id>` (대시보드 토큰). 이번에 새로 만든 정책이면 `DELETE $API/accounts/$A/access/policies/<policy-id>`도 한다. 다른 앱이 쓰는 재사용 정책은 지우지 않는다.
+5. 대시보드 API 토큰을 대시보드에서 지우고 `security delete-generic-password -a krill -s krill-cloudflare-setup-token`.
+6. 각 목록을 다시 조회해 남은 것이 없는지 본다. 기존 자원과 `~/.cloudflared`의 다른 설정은 그대로 둔다.
