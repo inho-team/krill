@@ -120,10 +120,11 @@ test('화면을 지원하지 않는 기기에서는 screen on이 설정을 바�
   expect(setting.get()).toBe(true)
 })
 
-test('맥 설치 안내는 등록하라고 하지 않는다', () => {
-  expect(MAC_INSTALLED).toContain('screen on')
-  expect(MAC_INSTALLED).toContain('krill에 등록하지 않는다')
-  expect(MAC_INSTALLED).not.toMatch(/pair|등록 코드/)
+test('맥 설치 안내는 등록 코드를 만들고 krill 설정에서 켜라고 한다', () => {
+  expect(MAC_INSTALLED).toContain('daemon.mjs pair')
+  expect(MAC_INSTALLED).toContain('설정 > 기기')
+  expect(MAC_INSTALLED).not.toContain('등록하지 않는다')
+  expect(MAC_INSTALLED).not.toContain('screen on')
 })
 
 test('이미 같은 serve 항목이 있으면 건드리지 않고, 다른 것이 쓰면 멈춘다', async () => {

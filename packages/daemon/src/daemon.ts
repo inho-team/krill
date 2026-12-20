@@ -3,12 +3,13 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { SCREEN_CLOSE, ScreenInput } from '@krill/protocol'
+import * as z from 'zod'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { Clients } from './clients.js'
 import { Connection } from './connection.js'
 import { applyUpdate, MAX_APP_BYTES } from './install/update.js'
 import { noTerminals, type TerminalPort } from './no-terminals.js'
-import { CLOSE } from './protocol.js'
+import { CLOSE, type ScreenInfo } from './protocol.js'
 import { errorCode, ScreenHub, type ScreenLauncher } from './screen-module/hub.js'
 import { ScreenSetting } from './screen-module/setting.js'
 import { SessionManager } from './session-manager.js'
@@ -49,6 +50,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
   const clients = new Clients(opts.dir)
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES })
   const open = new Map<WebSocket, { clientId: string; missed: number; screen: boolean }>()
+  const links = new Set<Connection>()
   let manager: TerminalPort | undefined
   let closing = false
   const setting = new ScreenSetting(opts.dir, opts.log)
@@ -58,22 +60,52 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
       dir: opts.dir,
       launcher: opts.screen,
       log: opts.log,
-      onPermission: (p) => setting.setPermission(p),
+      onPermission: (p) => {
+        setting.setPermission(p)
+        tellScreen()
+      },
     })
+  let started = false
   /** 데몬이 마지막으로 알아챈 켜짐 상태. */
   let screenOn = false
+  /** 화면 모듈이 없으면 없다. 권한은 마지막으로 확인한 값이다. */
+  const screenInfo = (): ScreenInfo | undefined => {
+    if (!hub) return undefined
+    const permission = setting.permission()
+    return { enabled: screenOn, ...(permission ? { permission } : {}) }
+  }
+  /** 마지막으로 알린 상태. 같은 값은 되풀이해 보내지 않는다. */
+  let told = ''
+  function tellScreen(): void {
+    const info = screenInfo()
+    if (!info || told === JSON.stringify(info)) return
+    told = JSON.stringify(info)
+    for (const link of links) link.sendScreen(info)
+  }
   /** `screen` 명령이 바꾼 설정을 따라간다. */
   const syncScreen = () => {
     if (!hub) return
     const on = setting.get()
     if (on === screenOn) return
     screenOn = on
+    tellScreen()
     opts.log(on ? '화면을 켰다' : '화면을 껐다')
     if (on) hub.askPermission().catch((e) => opts.log(`화면 권한을 확인하지 못했다: ${errorCode(e)}`))
     else void hub.stop(SCREEN_CLOSE.disabled)
   }
 
-  const http = createServer((req, res) => void answer(clients, opts, req, res))
+  const http = createServer(
+    (req, res) =>
+      void answer(clients, opts, req, res, {
+        hub,
+        setting,
+        started: () => started,
+        set: (on) => {
+          setting.set(on)
+          syncScreen()
+        },
+      }),
+  )
   http.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const refuse = (status: string) =>
       socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
@@ -104,7 +136,15 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
       ws.on('error', () => undefined)
       ws.once('close', () => open.delete(ws))
       if (screen) watchScreen(ws, hub)
-      else new Connection(ws, ready, opts.shell, opts.install?.app)
+      else {
+        const screenNow = screenInfo()
+        const link = new Connection(ws, ready, opts.shell, opts.install?.app, {
+          terminals: binary !== undefined,
+          ...(screenNow ? { screen: screenNow } : {}),
+        })
+        links.add(link)
+        ws.once('close', () => links.delete(link))
+      }
     })
   })
   // 포트를 이미 쓰고 있으면 다른 데몬이 켜져 있는 것이다. 호스트를 건드리기 전에 멈춘다.
@@ -141,6 +181,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
     await hub?.listen()
     screenOn = hub !== undefined && setting.get()
     manager = binary === undefined ? noTerminals() : await openManager()
+    started = true
   } catch (e) {
     // 시작하는 동안 호스트를 잃었으면 reopen이 이미 기다리고 있다. 포트 없이 남지 않게 멈춘다.
     closing = true
@@ -232,6 +273,7 @@ async function answer(
   { install, log }: DaemonOptions,
   req: IncomingMessage,
   res: ServerResponse,
+  screen: ScreenRoute,
 ): Promise<void> {
   const reply = (status: number, body: object = {}) =>
     res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
@@ -255,6 +297,17 @@ async function answer(
       if (status === 202) log('새 버전을 받았다')
       return void reply(status)
     }
+    if (req.method === 'PUT' && req.url === '/v1/screen') {
+      if (!verify(clients, req)) return void reply(401)
+      if (!screen.hub) return void reply(404)
+      // 시작하는 중에는 켜짐 상태를 아직 모른다.
+      if (!screen.started()) return void reply(503)
+      const body = ScreenToggle.safeParse(JSON.parse(String(await readBody(req, MAX_BODY_BYTES))))
+      if (!body.success) return void reply(400)
+      screen.set(body.data.enabled)
+      const permission = screen.setting.permission()
+      return void reply(200, { enabled: body.data.enabled, ...(permission ? { permission } : {}) })
+    }
     reply(404)
   } catch (e) {
     if (e instanceof TooLarge) return void reply(413)
@@ -265,6 +318,9 @@ async function answer(
     reply(500)
   }
 }
+
+type ScreenRoute = { hub: ScreenHub | undefined; setting: ScreenSetting; started(): boolean; set(on: boolean): void }
+const ScreenToggle = z.object({ enabled: z.boolean() })
 
 class TooLarge extends Error {}
 
