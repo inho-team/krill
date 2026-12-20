@@ -39,6 +39,14 @@ export type ApiErrorCode =
   | 'no_images'
   /** 그사이 다른 화면이 공간을 가져가 조작한다. */
   | 'elsewhere'
+  /** 원격 관리 잠금. locked는 풀고 다시 부르면 된다. */
+  | 'locked'
+  | 'pin_not_set'
+  | 'pin_wrong'
+  | 'pin_locked'
+  | 'passkey_failed'
+  /** 이 요청은 지금 쓰는 접속을 끊는다. 사용자에게 확인하고 다시 부른다. */
+  | 'would_disconnect'
   | 'internal'
   /** krill 데몬 연결(daemon_bad_code 등). */
   | `daemon_${'bad_code' | 'not_tailnet' | 'refused' | 'unreachable' | 'update_failed'}`
