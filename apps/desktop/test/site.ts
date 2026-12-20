@@ -6,6 +6,9 @@ const FIXTURES: Record<string, string> = {
   '/pick': `<!doctype html><title>고르기</title><body style="margin:0;height:3000px" onclick="document.title='눌림'">
     <button id=buy style="position:absolute;left:40px;top:40px;width:200px;height:60px;background:rgb(200,0,0);border:0">사기</button>
     <form id=f style="position:absolute;left:40px;top:140px;width:300px;height:60px;margin:0"><input id=pw type=text value=hunter2 autocomplete=current-password></form>
+    <form id=f2 style="position:absolute;left:400px;top:40px;width:200px;height:60px;margin:0"><label>비밀번호 <input value=hunter3></label></form>
+    <form id=f3 style="position:absolute;left:400px;top:140px;width:200px;height:60px;margin:0"><input name=user_passwd value=hunter4></form>
+    <form id=f4 style="position:absolute;left:400px;top:240px;width:200px;height:60px;margin:0"><input name=nickname value=krill></form>
     <iframe src="OTHER/pick-inner" style="position:absolute;left:40px;top:240px;width:300px;height:100px;border:0"></iframe>
     <button id=low style="position:absolute;left:40px;top:2000px;width:200px;height:60px;background:rgb(0,0,200);border:0">아래</button>`,
   '/pick-inner': `<!doctype html><body style="margin:0"><button id=in style="position:absolute;left:20px;top:20px;width:120px;height:40px;background:rgb(0,160,0);border:0">안</button>`,

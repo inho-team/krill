@@ -9,7 +9,7 @@ import {
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { fieldLabel } from '../team/DialogFrame.js'
-import { draftOf, type TicketDraft } from '../ticket/TicketDialog.js'
+import { draftOf, editsOver, type TicketDraft } from '../ticket/TicketDialog.js'
 import { TicketSpaces } from '../ticket/TicketSpaces.js'
 import { Sheet } from './NewTabSheet.js'
 
@@ -51,7 +51,8 @@ export function TicketSheet(p: {
   onSpace?(id: string): void
 }) {
   const { t } = useI18n()
-  const [d, setD] = useState<TicketDraft>(() => draftOf(p.ticket, p.status))
+  const [opened] = useState(() => draftOf(p.ticket, p.status))
+  const [d, setD] = useState<TicketDraft>(opened)
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const clean = { ...d, title: d.title.trim(), tag: d.tag.trim(), link: d.link.trim() }
@@ -66,8 +67,9 @@ export function TicketSheet(p: {
       p.onSpace?.(id)
       p.onClose()
     }
-    if (JSON.stringify(d) === JSON.stringify(draftOf(p.ticket))) return go()
-    if (!busy && clean.title && !p.gone) run(() => p.onSave(clean), go)
+    const next = editsOver(draftOf(p.ticket), opened, clean)
+    if (!next) return go()
+    if (!busy && clean.title && !p.gone) run(() => p.onSave(next), go)
   }
   const row = (label: string, el: ReactNode) => (
     <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

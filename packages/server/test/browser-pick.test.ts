@@ -112,6 +112,22 @@ test('에이전트나 원격이 조작하는 공간에서는 고르지 못한다
   await expect(picker.pick('me-p9', live())).rejects.toThrow(code('page_closed'))
 })
 
+test('앞의 고르기가 멈춰 끝나지 않아도 다음 고르기는 시작한다', async () => {
+  const { fake, agents, picker, id, page, choose } = await rig()
+  await agents.take(id)
+  const shot = fake.host.shot
+  fake.host.shot = () => new Promise(() => {})
+  void picker.pick(page, live())
+  await soon()
+  choose(PICKED)
+  await soon()
+  fake.host.shot = shot
+  const next = picker.pick(page, live())
+  await new Promise((r) => setTimeout(r, 2200))
+  choose(PICKED)
+  expect(await Promise.race([next, soon()])).toMatchObject({ selector: '#b', image: 'aW1n' })
+})
+
 test('고르는 중에 폰이 가져가거나 공간이 끝나거나 다시 고르면 앞의 고르기가 끝난다', async () => {
   const { agents, picker, id, page, choose } = await rig()
   await agents.take(id)

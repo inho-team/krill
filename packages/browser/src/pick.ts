@@ -1,4 +1,5 @@
 import type { PickedElement } from '@krill/protocol'
+import { setTimeout as sleep } from 'node:timers/promises'
 import type { Cdp } from './cdp.js'
 import { Frames } from './frames.js'
 
@@ -11,6 +12,8 @@ export type Picked = Pick<PickedElement, 'url' | 'selector' | 'html' | 'cut' | '
 
 const WORLD = 'krill'
 const HTML_MAX = 4000
+/** 멈춘 페이지가 검사를 끄기를 기다리는 시간. 지나면 그대로 떼고, 명령은 페이지가 풀린 뒤 실행된다. */
+const OFF_MS = 1000
 const color = (r: number, g: number, b: number, a: number) => ({ r, g, b, a })
 const HIGHLIGHT = {
   showInfo: true,
@@ -55,11 +58,26 @@ const STYLES = [
 const COLLECT = `function () {
   const el = this.nodeType === 1 ? this : this.parentElement
   if (!el) return null
-  const secretField = (i) => i.type === 'password' || /password|one-time-code|cc-/i.test(i.autocomplete || '')
+  // 값을 보이게 바꾼 칸은 type으로 알 수 없으므로 이름과 라벨까지 본다.
+  const SECRET = /passw|passcode|passphrase|pwd|secret|one-time-code|(^|[^a-z])(otp|pin)([^a-z]|$)|cvc|cvv|card.?num|비밀 ?번호|암호|인증 ?(번호|코드)|카드 ?번호/i
+  const secretField = (i) =>
+    i.type === 'password' ||
+    /cc-/i.test(i.autocomplete || '') ||
+    [
+      i.autocomplete,
+      i.name,
+      i.id,
+      i.placeholder,
+      i.title,
+      i.getAttribute('aria-label'),
+      ...[...(i.labels || [])].map((l) => l.textContent),
+    ].some((v) => SECRET.test(v || ''))
   const copy = document.implementation.createHTMLDocument('').importNode(el, true)
-  for (const e of [copy, ...copy.querySelectorAll('*')]) {
+  // 복사본에는 바깥 라벨이 없으므로 비밀 칸인지는 원본에서 본다.
+  const from = [el, ...el.querySelectorAll('*')]
+  for (const [n, e] of [copy, ...copy.querySelectorAll('*')].entries()) {
     if (/^(SCRIPT|STYLE)$/.test(e.tagName)) e.textContent = ''
-    if (e.tagName === 'INPUT' && (e.type === 'hidden' || secretField(e))) e.removeAttribute('value')
+    if (e.tagName === 'INPUT' && (e.type === 'hidden' || secretField(from[n]))) e.removeAttribute('value')
     for (const a of [...e.attributes]) {
       if (a.value.length > 300) e.setAttribute(a.name, a.value.slice(0, 100) + '…')
     }
@@ -112,6 +130,19 @@ const COLLECT = `function () {
   }
 }`
 
+/** 중단하면 답을 기다리지 않고 undefined로 끝낸다. 멈춘 페이지는 CDP 명령에 답하지 않는다. */
+async function unlessAborted<T>(signal: AbortSignal, work: Promise<T>): Promise<T | undefined> {
+  let stop = () => {}
+  const aborted = new Promise<undefined>((r) => (stop = () => r(undefined)))
+  signal.addEventListener('abort', stop)
+  if (signal.aborted) stop()
+  try {
+    return await Promise.race([work, aborted])
+  } finally {
+    signal.removeEventListener('abort', stop)
+  }
+}
+
 /**
  * 사용자가 페이지에서 요소 하나를 고르게 한다. Esc나 중단이면 undefined.
  * Chromium의 요소 검사를 쓰므로 페이지에 코드를 넣지 않고, 누른 것도 페이지에 가지 않는다.
@@ -139,7 +170,7 @@ export async function pickElement(cdp: Cdp, frames: Frames, signal: AbortSignal)
   let at
   try {
     if (signal.aborted) return undefined
-    await Promise.all(
+    const ready = Promise.all(
       frames.sessions().map((s) =>
         on(s).catch((e: unknown) => {
           // 그사이 사라진 iframe은 건너뛴다.
@@ -147,13 +178,18 @@ export async function pickElement(cdp: Cdp, frames: Frames, signal: AbortSignal)
         }),
       ),
     )
+    await unlessAborted(signal, ready)
     at = await picked
   } finally {
     unlisten()
     signal.removeEventListener('abort', stop)
-    await Promise.allSettled(frames.sessions().map(off))
+    await Promise.race([Promise.allSettled(frames.sessions().map(off)), sleep(OFF_MS)])
   }
   if (!at || signal.aborted) return undefined
+  return unlessAborted(signal, read(cdp, frames, at))
+}
+
+async function read(cdp: Cdp, frames: Frames, at: At): Promise<Picked> {
   const info = await collect(cdp, frames, at)
   const rect = await rectOf(cdp, frames, at).catch(() => undefined)
   return { ...info, ...(rect ? { rect } : {}) }
@@ -163,7 +199,7 @@ export async function pickElement(cdp: Cdp, frames: Frames, signal: AbortSignal)
 export async function pickOnce(cdp: Cdp, signal: AbortSignal): Promise<Picked | undefined> {
   const frames = new Frames(cdp, async () => {})
   try {
-    await frames.start()
+    await unlessAborted(signal, frames.start())
     return await pickElement(cdp, frames, signal)
   } finally {
     frames.dispose()

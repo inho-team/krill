@@ -185,7 +185,13 @@ export function createBrowserHost(opts: {
     if (!p.placed) return
     p.placed = false
     const w = opts.window()
-    if (w && !w.isDestroyed()) w.contentView.removeChildView(p.view)
+    if (w && !w.isDestroyed()) {
+      // 페이지가 받던 입력은 krill 화면(대화상자의 입력 칸 등)이 이어받는다.
+      const wc = p.view.webContents
+      const focused = !wc.isDestroyed() && wc.isFocused()
+      w.contentView.removeChildView(p.view)
+      if (focused) w.webContents.focus()
+    }
     if (p.owner === 'agent' && pages.has(p.id)) toStage(p)
   }
   /** 투명 창에 있는 페이지의 크기를 맞춘다. 창 밖으로 나간 부분은 그려지지 않으므로 창도 맞춘다. */

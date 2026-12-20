@@ -50,6 +50,27 @@ test('Esc를 누르면 아무것도 주지 않고, 멈추면 검사를 끈다', 
   expect(modes(b.sent)).toEqual(['searchForNode', 'none'])
 })
 
+test('페이지가 멈춰 답하지 않아도 취소하면 곧 끝난다', async () => {
+  const never = () => new Promise(() => {})
+  for (const stuck of ['Page.getFrameTree', 'Overlay.enable', 'Overlay.setInspectMode', 'Overlay.disable']) {
+    const p = page({ ...answers, [stuck]: never })
+    const stop = new AbortController()
+    const picking = pickOnce(p.cdp, stop.signal)
+    await sleep(20)
+    stop.abort()
+    expect(await Promise.race([picking, sleep(1500, '멈춤')]), stuck).toBeUndefined()
+  }
+  // 고른 뒤 요소를 읽다가 멈춰도 같다.
+  const p = page({ ...answers, 'Runtime.callFunctionOn': never })
+  const stop = new AbortController()
+  const picking = pickOnce(p.cdp, stop.signal)
+  await sleep(20)
+  p.emit('Overlay.inspectNodeRequested', { backendNodeId: 5 })
+  await sleep(20)
+  stop.abort()
+  expect(await Promise.race([picking, sleep(1500, '멈춤')])).toBeUndefined()
+}, 15_000)
+
 test('고르는 중에 생긴 다른 출처 iframe에서도 고르고, 자리는 페이지 좌표로 준다', async () => {
   const p = page({
     ...answers,

@@ -10,6 +10,9 @@ import { startSite } from './site.js'
 // 빌드한 앱에서 요소를 고른다. 창은 숨기고 데이터는 임시 폴더에 둔다.
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 const AREA = { x: 300, y: 200, width: 700, height: 500 }
+declare global {
+  var krillFocused: () => number
+}
 type Krill = { krill: { sessionToken: string } }
 let app: ElectronApplication
 let win: Page
@@ -149,6 +152,55 @@ test('글자로 보이는 비밀번호가 있으면 값도 그림도 주지 않�
   expect(JSON.stringify(element)).not.toContain('hunter2')
 })
 
+test('비밀번호 칸이라는 표시가 이름이나 라벨뿐이어도 알아본다', async () => {
+  for (const [y, id, value] of [
+    [90, '#f2', 'hunter3'],
+    [190, '#f3', 'hunter4'],
+  ] as const) {
+    const got = pick()
+    await attached()
+    await click(590, y)
+    const { element } = await got
+    expect(element).toMatchObject({ selector: id, noImage: 'secret' })
+    expect(JSON.stringify(element)).not.toContain(value)
+  }
+  // 보통 칸은 그대로 보낸다.
+  const got = pick()
+  await attached()
+  await click(590, 290)
+  const { element } = await got
+  expect(element!.selector).toBe('#f4')
+  expect(element!.html).toContain('krill')
+  expect(element!.image).toBeTruthy()
+})
+
+test('입력을 받던 페이지를 떼면 krill 창이 입력을 받는다', async () => {
+  // 숨긴 창에는 초점이 없으므로, 페이지가 초점을 가진 것으로 치고 창에 초점을 주는지 본다.
+  const moved = (focused: boolean) =>
+    app.evaluate(
+      ({ webContents }, a) => {
+        const all = webContents.getAllWebContents()
+        const inner = all.find((w) => w.getURL().endsWith('/pick'))!
+        const outer = all.find((w) => w.getURL().startsWith(a.url))!
+        let n = 0
+        inner.isFocused = () => a.focused
+        outer.focus = () => void n++
+        globalThis.krillFocused = () => n
+      },
+      { focused, url: new URL(win.url()).origin },
+    )
+  const drop = async () => {
+    await win.evaluate(`window.krill.browser.place(${JSON.stringify(page)}, null)`)
+    await new Promise((r) => setTimeout(r, 200))
+    return app.evaluate(() => globalThis.krillFocused())
+  }
+  await moved(false)
+  expect(await drop()).toBe(0)
+  await place(page)
+  await moved(true)
+  expect(await drop()).toBe(1)
+})
+
 test('화면이 요청을 끊거나 탭을 닫으면 고르기가 끝난다', async () => {
   const cut = win.evaluate((i) => {
     const c = new AbortController()
@@ -171,6 +223,33 @@ test('화면이 요청을 끊거나 탭을 닫으면 고르기가 끝난다', as
   await app.evaluate((_e, p) => globalThis.krillBrowser.closePage(p), page)
   expect(await got).toEqual({ element: null })
 })
+
+test('멈춘 페이지에서 취소해도 디버거가 떨어진다', async () => {
+  const cut = win.evaluate((i) => {
+    const c = new AbortController()
+    Object.assign(globalThis, { cut: () => c.abort() })
+    return fetch(`/api/v1/browser/pages/${i}/pick`, {
+      method: 'POST',
+      signal: c.signal,
+      headers: { authorization: `Bearer ${(window as unknown as Krill).krill.sessionToken}` },
+    }).catch(() => '끊음')
+  }, page)
+  await attached()
+  await new Promise((r) => setTimeout(r, 300))
+  // 6초 동안 아무 명령에도 답하지 않는다.
+  const frozen = at('js', 'const t = Date.now(); while (Date.now() - t < 6000); "풀림"')
+  await new Promise((r) => setTimeout(r, 200))
+  await win.evaluate('cut()')
+  expect(await cut).toBe('끊음')
+  await expect.poll(() => at('attached'), { timeout: 3000 }).toBe(false)
+  expect(await Promise.race([frozen, Promise.resolve('멈춤')])).toBe('멈춤')
+  expect(await frozen).toBe('풀림')
+  // 풀린 뒤에는 다시 고를 수 있다.
+  const got = pick()
+  await attached()
+  await click(100, 70)
+  expect((await got).element!.selector).toBe('#buy')
+}, 20_000)
 
 test('가져온 공간에서는 고르고, 에이전트가 조작하는 공간에서는 거절한다', async () => {
   const id = await app.evaluate(async (_e, url) => {

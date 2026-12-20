@@ -1,8 +1,12 @@
+import { setTimeout as sleep } from 'node:timers/promises'
 import { pickOnce, type Picked } from '@krill/browser'
 import type { PickedElement } from '@krill/protocol'
 import type { BrowserAgents } from './browser-agent.js'
 import type { BrowserService } from './browser.js'
 import { BrowserError } from './browser-url.js'
+
+/** 앞의 고르기가 멈춰 끝나지 않을 때 기다리는 시간. 보통은 바로 끝난다. */
+const OLD_MS = 2000
 
 /** 사용자가 맥의 krill 창에 보이는 페이지에서 요소를 고르게 한다. 한 번에 하나만 고른다. */
 export class BrowserPicker {
@@ -18,7 +22,7 @@ export class BrowserPicker {
     const old = this.last
     old?.stop.abort()
     const stop = new AbortController()
-    const work = (old?.done ?? Promise.resolve()).then(() =>
+    const work = Promise.race(old ? [old.done, sleep(OLD_MS)] : [undefined]).then(() =>
       this.pickNow(pageId, AbortSignal.any([signal, stop.signal]), () => stop.abort()),
     )
     const mine = { stop, done: work.catch(() => {}) }

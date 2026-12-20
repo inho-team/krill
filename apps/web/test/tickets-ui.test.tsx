@@ -228,6 +228,34 @@ test('티켓의 공간만 보이고, 고친 글이 있으면 저장한 뒤 연�
   expect(did).toEqual([])
 })
 
+test('창을 연 뒤 티켓이 바뀌었으면 고친 항목만 얹어 저장한다', async () => {
+  const did: string[] = []
+  const ui = (ticket: Ticket) => (
+    <I18nProvider lang="ko">
+      <TicketDialog
+        ticket={ticket}
+        members={members}
+        spaces={spaces}
+        onSpace={(id) => void did.push(`open ${id}`)}
+        onSave={async (d) => void did.push(`save ${d.title} ${d.status}`)}
+        onDelete={async () => {}}
+        onStart={() => {}}
+        onClose={() => {}}
+      />
+    </I18nProvider>
+  )
+  const { rerender } = render(ui(tickets[0]!))
+  rerender(ui({ ...tickets[0]!, status: 'done' }))
+  // 고치지 않았으면 저장하지 않는다.
+  fireEvent.click(screen.getByText('공간 a'))
+  await flush()
+  expect(did.splice(0)).toEqual(['open a'])
+  fireEvent.change(screen.getByLabelText('제목'), { target: { value: '고친 제목' } })
+  fireEvent.click(screen.getByText('공간 a'))
+  await flush()
+  expect(did).toEqual(['save 고친 제목 done', 'open a'])
+})
+
 test('공간이 있는 티켓 줄에 표시를 붙인다', () => {
   const { container } = render(
     <I18nProvider lang="ko">
