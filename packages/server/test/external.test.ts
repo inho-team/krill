@@ -3,74 +3,9 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { connect as tcp, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { RemoteStatus } from '@krill/protocol'
-import { afterEach, expect, test } from 'vitest'
-import WebSocket from 'ws'
-import { startKrillServer } from '../src/index.js'
-import { fakeOrca } from './fake-orca.js'
+import { expect, test } from 'vitest'
+import { connect, pair, pushed, start } from './external-fixture.js'
 import { TOKEN } from './helpers.js'
-
-let close: (() => Promise<void>) | undefined
-afterEach(async () => {
-  await close?.()
-  close = undefined
-})
-
-const pushed: string[] = []
-async function start(tailscale: 'ok' | 'missing' = 'ok', webRoot?: string) {
-  const runs: string[][] = []
-  const fake = fakeOrca()
-  const server = await startKrillServer({
-    dataDir: mkdtempSync(join(tmpdir(), 'krill-ext-')),
-    sessionToken: TOKEN,
-    port: 0,
-    externalPort: 0,
-    ...(webRoot ? { webRoot } : {}),
-    orca: fake.deps,
-    pushFetch: (async (url: string) => {
-      pushed.push(url)
-      return new Response(null, { status: 201 })
-    }) as unknown as typeof fetch,
-    log: () => {},
-    tailscale:
-      tailscale === 'missing'
-        ? null
-        : async (args) => {
-            runs.push(args)
-            return args[0] === 'status' ? JSON.stringify({ Self: { DNSName: 'mac.tail1.ts.net.' } }) : ''
-          },
-  })
-  close = server.close
-  const local = (path: string, init: RequestInit = {}) =>
-    fetch(`${server.url}${path}`, {
-      ...init,
-      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', ...init.headers },
-    })
-  const enable = async () => {
-    const r = await local('/api/v1/remote', { method: 'PATCH', body: JSON.stringify({ enabled: true }) })
-    return (await r.json()) as RemoteStatus
-  }
-  return { server, runs, local, enable, fake }
-}
-
-async function pair(t: Awaited<ReturnType<typeof start>>, ext: string) {
-  const { code } = (await (await t.local('/api/v1/remote/code', { method: 'POST' })).json()) as { code: string }
-  const r = await fetch(`${ext}/api/v1/pair`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ code, name: 'iPhone' }),
-  })
-  return { r, cookie: (r.headers.get('set-cookie') ?? '').split(';')[0]! }
-}
-
-function connect(url: string, headers: Record<string, string>) {
-  return new Promise<{ ws: WebSocket; status: 'open' } | { status: number }>((resolve) => {
-    const ws = new WebSocket(url, { headers })
-    ws.once('open', () => resolve({ ws, status: 'open' }))
-    ws.once('unexpected-response', (_q, res) => resolve({ status: res.statusCode ?? 0 }))
-    ws.once('error', () => resolve({ status: -1 }))
-  })
-}
 
 test('enable runs tailscale serve on 47843 only and reports url', async () => {
   const t = await start()
@@ -146,8 +81,8 @@ test('claim sets httpOnly secure cookie and device can use api', async () => {
   // 폰도 채팅 그림을 본다(모르는 기기라 404지만 경로는 있다).
   const visual = await fetch(`${ext}/api/v1/hosts/none/visual?session=s&file=a.html`, { headers: { cookie } })
   expect(await visual.json()).toMatchObject({ code: 'host_not_found' })
-  // 원격 설정·기기 관리는 로컬 창에서만 한다.
-  expect((await fetch(`${ext}/api/v1/devices`, { headers: { cookie } })).status).toBe(404)
+  // 원격 설정·기기 관리는 추가 잠금을 풀어야 한다(remote-admin.test.ts).
+  expect((await fetch(`${ext}/api/v1/devices`, { headers: { cookie } })).status).toBe(403)
 })
 
 test('ws on external port needs device cookie and same origin', async () => {
@@ -240,7 +175,7 @@ test('revoked device socket stops input and is dropped even if client ignores cl
   await Promise.race([raw.closed, new Promise((_, no) => setTimeout(() => no(new Error('끊기지 않음')), 3000))])
 })
 
-test('device cannot add or remove hosts', async () => {
+test('device cannot add or remove hosts while locked', async () => {
   const t = await start()
   const { port } = await t.enable()
   const ext = `http://127.0.0.1:${port}`
@@ -250,9 +185,8 @@ test('device cannot add or remove hosts', async () => {
   expect((await fetch(`${ext}/api/v1/hosts`, { method: 'POST', headers: h, body })).status).toBe(403)
   expect((await fetch(`${ext}/api/v1/hosts/local`, { method: 'POST', headers: h, body })).status).toBe(403)
   expect((await fetch(`${ext}/api/v1/hosts/abc`, { method: 'DELETE', headers: h })).status).toBe(403)
-  // krill 데몬의 연결·업데이트는 외부 서버에 아예 없다.
-  expect((await fetch(`${ext}/api/v1/hosts/abc/daemon`, { method: 'PUT', headers: h, body })).status).toBe(404)
-  expect((await fetch(`${ext}/api/v1/hosts/abc/daemon/update`, { method: 'POST', headers: h })).status).toBe(404)
+  expect((await fetch(`${ext}/api/v1/hosts/abc/daemon`, { method: 'PUT', headers: h, body })).status).toBe(403)
+  expect((await fetch(`${ext}/api/v1/hosts/abc/daemon/update`, { method: 'POST', headers: h })).status).toBe(403)
   expect((await fetch(`${ext}/api/v1/hosts`, { headers: h })).status).toBe(200)
 })
 

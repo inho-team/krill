@@ -150,7 +150,7 @@ export class CloudflareAccess {
   }
 }
 
-/** 로컬 창 API에 Cloudflare 설정을 붙인다(외부 포트에는 없다). */
+/** Cloudflare 설정. 폰에서는 잠금을 풀어야 한다. */
 export function mountCloudflareRoutes(app: Hono, cf: CloudflareAccess): void {
   app.get('/api/v1/remote/cloudflare', (c) => c.json(cf.status()))
   app.patch('/api/v1/remote/cloudflare', async (c) => {

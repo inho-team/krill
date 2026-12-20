@@ -222,7 +222,7 @@ export class CliRemote {
   }
 }
 
-/** 로컬 창 API: 다른 기기의 명령 설치, 허용 범위, 해제. 폰에는 없다. */
+/** 다른 기기의 명령 설치, 허용 범위, 해제. 폰에서는 잠금을 풀어야 한다. */
 export function mountCliDeviceRoutes(app: Hono, hosts: HostsService, devices: CliDevices, remote: CliRemote): void {
   const path = '/api/v1/hosts/:id/cli'
   app.get('/api/v1/cli-devices', (c) => c.json({ devices: devices.list() }))

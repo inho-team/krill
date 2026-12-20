@@ -1,0 +1,262 @@
+import { createHash } from 'node:crypto'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { CUT_HEADER, UNLOCK_HEADER, type CloudflareStatus, type HostSummary, type Unlocked } from '@krill/protocol'
+import { Hono } from 'hono'
+import { expect, onTestFinished, test, vi } from 'vitest'
+import { mountLocked } from '../src/admin-lock-routes.js'
+import { accessJwt, accessKey } from './access-fixture.js'
+import { pair, start } from './external-fixture.js'
+import { fakeDaemon } from './fake-daemon.js'
+import { TOKEN } from './helpers.js'
+
+const PIN = '482913'
+type Init = { method?: string; headers?: Record<string, string>; body?: string }
+
+/** 외부 접속을 켜고 폰 하나를 등록한다. */
+async function phoneOf(t: Awaited<ReturnType<typeof start>>, ext: string, extra: Record<string, string> = {}) {
+  const { cookie } = await pair(t, ext, extra)
+  const call = (path: string, init: Init = {}) =>
+    fetch(`${ext}/api/v1${path}`, {
+      ...init,
+      headers: { cookie, 'content-type': 'application/json', ...extra, ...init.headers },
+    })
+  const unlock = async () => {
+    const r = await call('/unlock/pin', { method: 'POST', body: JSON.stringify({ pin: PIN }) })
+    expect(r.status).toBe(200)
+    const { token } = (await r.json()) as Unlocked
+    return (path: string, init: Init = {}) =>
+      call(path, { ...init, headers: { [UNLOCK_HEADER]: token, ...init.headers } })
+  }
+  return { call, unlock }
+}
+const setPin = (t: Awaited<ReturnType<typeof start>>) =>
+  t.local('/api/v1/admin-lock/pin', { method: 'PUT', body: JSON.stringify({ pin: PIN }) })
+
+async function setup(more: Parameters<typeof start>[2] = {}) {
+  const t = await start('ok', undefined, more)
+  const { port } = await t.enable()
+  const ext = `http://127.0.0.1:${port}`
+  expect((await setPin(t)).status).toBe(200)
+  return { t, ext, ...(await phoneOf(t, ext)) }
+}
+
+test('관리 경로는 모두 잠금을 풀어야 쓴다', async () => {
+  const { call, ext } = await setup()
+  for (const [method, path] of [
+    ['POST', '/hosts'],
+    ['POST', '/hosts/local'],
+    ['DELETE', '/hosts/h1'],
+    ['GET', '/remote'],
+    ['PATCH', '/remote'],
+    ['POST', '/remote/code'],
+    ['GET', '/devices'],
+    ['DELETE', '/devices/x'],
+    ['GET', '/remote/cloudflare'],
+    ['PATCH', '/remote/cloudflare'],
+    ['PUT', '/hosts/h1/daemon'],
+    ['POST', '/hosts/h1/daemon/update'],
+    ['DELETE', '/hosts/h1/daemon'],
+    ['GET', '/cli-devices'],
+    ['POST', '/hosts/h1/cli'],
+    ['PATCH', '/hosts/h1/cli'],
+    ['DELETE', '/hosts/h1/cli'],
+  ] as const) {
+    const r = await call(path, { method })
+    expect([method, path, r.status, ((await r.json()) as { code: string }).code]).toEqual([method, path, 403, 'locked'])
+  }
+  // 잠금과 상관없는 일은 그대로 된다.
+  expect((await call('/hosts')).status).toBe(200)
+  // 등록하지 않은 기기에는 잠금이 있는지도 알리지 않는다.
+  expect((await fetch(`${ext}/api/v1/remote`)).status).toBe(401)
+})
+
+test('잠금 뒤에 붙인 경로는 새로 더한 것도 저절로 잠긴다', async () => {
+  const app = new Hono()
+  let open = false
+  mountLocked(
+    app,
+    (a) => {
+      a.get('/new', (c) => c.text('ok'))
+      a.all('/any/:id', (c) => c.text('ok'))
+    },
+    (_c, next) => (open ? next() : Promise.resolve(new Response('locked', { status: 403 }))),
+  )
+  const status = async () => [(await app.request('/new')).status, (await app.request('/any/1')).status]
+  expect(await status()).toEqual([403, 403])
+  open = true
+  expect(await status()).toEqual([200, 200])
+})
+
+test('잠금을 푼 폰에서 새 기기를 등록하고 orca 기기를 더하고 지운다', async () => {
+  const { call, unlock, ext } = await setup()
+  const admin = await unlock()
+  const { code, url } = (await (await admin('/remote/code', { method: 'POST' })).json()) as {
+    code: string
+    url: string
+  }
+  expect(url).toBe(`https://mac.tail1.ts.net:47843/pair?code=${code}`)
+  const claim = await fetch(`${ext}/api/v1/pair`, { method: 'POST', body: JSON.stringify({ code, name: 'iPad' }) })
+  expect(claim.status).toBe(200)
+  expect(((await (await admin('/devices')).json()) as { name: string }[]).map((d) => d.name)).toEqual([
+    'iPhone',
+    'iPad',
+  ])
+  const body = JSON.stringify({ name: 'mini', pairingCode: 'orca://pair?x' })
+  const host = (await (await admin('/hosts', { method: 'POST', body })).json()) as HostSummary
+  expect((await admin(`/hosts/${host.id}`, { method: 'DELETE' })).status).toBe(200)
+  // 토큰은 그 요청에만 통한다.
+  expect((await call('/devices')).status).toBe(403)
+})
+
+test('잠금을 푼 폰에서 데몬을 업데이트한다', async () => {
+  const FILE = '// 새 데몬'
+  const daemonFile = join(mkdtempSync(join(tmpdir(), 'krill-app-')), 'daemon.mjs')
+  writeFileSync(daemonFile, FILE)
+  const daemon = await fakeDaemon()
+  onTestFinished(() => daemon.stop())
+  daemon.state.app = '000000000000'
+  const { unlock } = await setup({ daemonFile })
+  const admin = await unlock()
+  const body = JSON.stringify({ name: 'win', pairingCode: 'orca://pair?x' })
+  const { id } = (await (await admin('/hosts', { method: 'POST', body })).json()) as HostSummary
+  const link = await admin(`/hosts/${id}/daemon`, { method: 'PUT', body: JSON.stringify({ code: daemon.codeText() }) })
+  expect(link.status).toBe(200)
+  await vi.waitFor(
+    async () =>
+      expect(((await (await admin('/hosts')).json()) as HostSummary[])[0]?.daemon).toMatchObject({
+        state: 'connected',
+        update: 'available',
+      }),
+    8000,
+  )
+  const result = admin(`/hosts/${id}/daemon/update`, { method: 'POST' })
+  await vi.waitFor(() => expect(daemon.updates).toHaveLength(1), 8000)
+  daemon.state.app = createHash('sha256').update(FILE).digest('hex').slice(0, 12)
+  daemon.drop()
+  expect((await result).status).toBe(200)
+})
+
+test('해제 토큰만으로는, 또 다른 기기에서는 쓸 수 없다', async () => {
+  const { t, ext, call } = await setup()
+  const r = await call('/unlock/pin', { method: 'POST', body: JSON.stringify({ pin: PIN }) })
+  const { token } = (await r.json()) as Unlocked
+  expect((await fetch(`${ext}/api/v1/devices`, { headers: { [UNLOCK_HEADER]: token } })).status).toBe(401)
+  const other = await phoneOf(t, ext)
+  expect((await other.call('/devices', { headers: { [UNLOCK_HEADER]: token } })).status).toBe(403)
+  expect((await call('/unlock', { method: 'DELETE' })).status).toBe(200)
+  expect((await call('/devices', { headers: { [UNLOCK_HEADER]: token } })).status).toBe(403)
+})
+
+test('PIN은 맥 창에서만 정하고, 잠긴 PIN도 맥 창에서만 푼다', async () => {
+  const { t, call, unlock } = await setup()
+  const admin = await unlock()
+  for (const [method, path] of [
+    ['GET', '/admin-lock'],
+    ['PUT', '/admin-lock/pin'],
+    ['DELETE', '/admin-lock/pin'],
+    ['POST', '/admin-lock/devices/x/reset'],
+  ] as const)
+    expect((await admin(path, { method })).status).toBe(404)
+  const tries = []
+  for (let i = 0; i < 6; i++) {
+    const r = await call('/unlock/pin', { method: 'POST', body: JSON.stringify({ pin: '000000' }) })
+    expect(r.status).toBe(403)
+    tries.push(((await r.json()) as { code: string }).code)
+  }
+  expect(tries).toEqual([...Array.from({ length: 5 }, () => 'pin_wrong'), 'pin_locked'])
+  expect(await (await call('/unlock')).json()).toEqual({ pinSet: true, pinLocked: true, triesLeft: 0, passkey: false })
+  const s = (await (await t.local('/api/v1/admin-lock')).json()) as { devices: { id: string; pinLocked: boolean }[] }
+  expect(s.devices[0]!.pinLocked).toBe(true)
+  await t.local(`/api/v1/admin-lock/devices/${s.devices[0]!.id}/reset`, { method: 'POST' })
+  await unlock()
+  expect((await t.local('/api/v1/admin-lock/pin', { method: 'PUT', body: '{"pin":"12ab"}' })).status).toBe(400)
+  expect((await t.local('/api/v1/admin-lock/pin', { method: 'DELETE' })).status).toBe(200)
+  const r = await call('/unlock/pin', { method: 'POST', body: JSON.stringify({ pin: PIN }) })
+  expect(await r.json()).toMatchObject({ code: 'pin_not_set' })
+})
+
+const off = { method: 'PATCH', body: '{"enabled":false}' }
+const sure = (i: Init) => ({ ...i, headers: { [CUT_HEADER]: '1' } })
+
+test('Tailscale로 붙은 폰이 그 접속을 끄면 먼저 확인하고, 답한 뒤에 끊는다', async () => {
+  const { t, unlock } = await setup()
+  const admin = await unlock()
+  const asked = await admin('/remote', off)
+  expect([asked.status, await asked.json()]).toEqual([409, expect.objectContaining({ code: 'would_disconnect' })])
+  expect(await (await admin('/remote')).json()).toMatchObject({ enabled: true })
+  // 끊지 않는 변경은 묻지 않는다.
+  expect((await admin('/remote', { method: 'PATCH', body: '{"keepPhoneSize":true}' })).status).toBe(200)
+  const r = await admin('/remote', sure(off))
+  expect([r.status, await r.json()]).toEqual([200, expect.objectContaining({ enabled: false })])
+  await vi.waitFor(async () => expect(await admin('/hosts').catch(() => 'closed')).toBe('closed'), 5000)
+  expect(await (await t.local('/api/v1/remote')).json()).toMatchObject({ enabled: false })
+  expect(t.runs.at(-1)).toEqual(['serve', '--https=47843', 'off'])
+})
+
+test('자기 기기를 해제할 때만 확인한다', async () => {
+  const { t, ext, unlock } = await setup()
+  await phoneOf(t, ext)
+  const admin = await unlock()
+  const [me, other] = (await (await admin('/devices')).json()) as { id: string }[]
+  expect((await admin(`/devices/${other!.id}`, { method: 'DELETE' })).status).toBe(200)
+  expect((await admin(`/devices/${me!.id}`, { method: 'DELETE' })).status).toBe(409)
+  expect((await admin(`/devices/${me!.id}`, sure({ method: 'DELETE' }))).status).toBe(200)
+  expect((await admin('/hosts')).status).toBe(401)
+})
+
+test('Cloudflare로 붙은 폰이 그 접속을 바꾸면 확인하고, 다른 길로 붙었으면 묻지 않는다', async () => {
+  const TEAM = 'myteam'
+  const AUD = 'f'.repeat(64)
+  const key = accessKey('k1')
+  const calls: string[] = []
+  const { t } = await setup({
+    cloudflarePort: 0,
+    cloudflared: {
+      start: () => void calls.push('start'),
+      stop: async () => void calls.push('stop'),
+      status: () => ({ state: 'ok' }),
+    },
+    accessFetch: (async () => Response.json({ keys: [key.jwk] })) as unknown as typeof fetch,
+  })
+  const saved = {
+    hostname: 'krill.example.com',
+    team: TEAM,
+    aud: AUD,
+    token: 'eyJhIjoiMTIzNDU2Nzg5MCIsInQiOiJhYmMiLCJzIjoieHl6In0=',
+  }
+  const on = { method: 'PATCH', body: JSON.stringify({ ...saved, enabled: true }) }
+  const { port } = (await (await t.local('/api/v1/remote/cloudflare', on)).json()) as CloudflareStatus
+  const sec = Math.floor(Date.now() / 1000)
+  const jwt = accessJwt(key, { iss: `https://${TEAM}.cloudflareaccess.com`, aud: [AUD], exp: sec + 600, nbf: sec - 5 })
+  const viaCf = await phoneOf(t, `http://127.0.0.1:${port}`, { 'cf-access-jwt-assertion': jwt })
+  const admin = await viaCf.unlock()
+  const change = (b: object) => ({ method: 'PATCH', body: JSON.stringify(b) })
+  for (const b of [{ enabled: false }, { hostname: 'b.example.com' }, { team: 'other' }, { token: saved.token }])
+    expect((await admin('/remote/cloudflare', change(b))).status).toBe(409)
+  // 같은 값이면 끊기지 않으므로 묻지 않는다. Tailscale을 끄는 것도 이 접속과 상관없다.
+  expect((await admin('/remote/cloudflare', change({ hostname: saved.hostname }))).status).toBe(200)
+  expect((await admin('/remote', off)).status).toBe(200)
+  const r = await admin('/remote/cloudflare', sure(change({ enabled: false })))
+  expect([r.status, await r.json()]).toEqual([200, expect.objectContaining({ enabled: false })])
+  await vi.waitFor(() => expect(calls.at(-1)).toBe('stop'), 5000)
+  await t.enable()
+  // Tailscale로 붙은 폰은 Cloudflare를 확인 없이 바꾼다.
+  const viaTs = await phoneOf(
+    t,
+    `http://127.0.0.1:${((await (await t.local('/api/v1/remote')).json()) as { port: number }).port}`,
+  )
+  expect((await (await viaTs.unlock())('/remote/cloudflare', change({ enabled: false }))).status).toBe(200)
+})
+
+test('PIN과 해제 토큰은 로그에 남지 않는다', async () => {
+  const logs: string[] = []
+  const { call } = await setup({ log: (l) => logs.push(l) })
+  await call('/unlock/pin', { method: 'POST', body: '{"pin":"000000"}' })
+  const { token } = (await (
+    await call('/unlock/pin', { method: 'POST', body: JSON.stringify({ pin: PIN }) })
+  ).json()) as Unlocked
+  expect(logs.length).toBeGreaterThan(0)
+  for (const secret of [PIN, '000000', token, TOKEN]) expect(logs.join('\n')).not.toContain(secret)
+})

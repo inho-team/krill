@@ -40,6 +40,8 @@ export type ApiOptions = {
   log: (line: string) => void
   /** 인증 앞에 둘 경로(외부의 기기 등록). */
   before?: (app: Hono) => void
+  /** 인증 뒤, 다른 경로보다 앞에 둘 검사(외부의 관리 잠금). */
+  authed?: (app: Hono) => void
   /** 설정 저장소(SQLite settings). */
   store: SettingsStore
   /** 팀·팀원. */
@@ -73,6 +75,7 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
     if (!opts.auth(c)) return c.json({ code: 'unauthorized', message: '인증이 필요하다.' } satisfies ApiError, 401)
     await next()
   })
+  opts.authed?.(app)
   app.get('/api/v1/hosts', (c) => c.json(hosts.summaries()))
   app.post('/api/v1/hosts', async (c) => {
     const body = AddHostRequest.safeParse(await c.req.json().catch(() => null))

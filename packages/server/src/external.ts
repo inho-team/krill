@@ -26,6 +26,9 @@ import type { Store } from './store.js'
 import type { Tailscale } from './tailscale.js'
 import type { WsIdentity } from './ws.js'
 import { mountPushRoutes, type PushService } from './push.js'
+import type { AdminLock } from './admin-lock.js'
+import { guardCut, mountLocked, mountUnlockRoutes, unlockedOnly, type Via } from './admin-lock-routes.js'
+import type { CloudflareAccess } from './cloudflare.js'
 
 const COOKIE = 'krill_device'
 const YEAR = 365 * 24 * 3600
@@ -53,6 +56,8 @@ type WsHandler = {
 export type ExternalOptions = {
   store: Store
   remote: RemoteAccess
+  /** 원격 관리의 추가 잠금. */
+  lock: AdminLock
   tailscale: Tailscale
   hosts: HostsService
   teams: TeamsService
@@ -74,7 +79,7 @@ export type ExternalOptions = {
 
 /**
  * 외부 접속(설계 6.2). 켜면 127.0.0.1의 외부 전용 포트를 열고 `tailscale serve`가 https로 내보낸다.
- * 외부 포트는 기기 쿠키만 받는다(세션 토큰 무시). 기기 등록·원격 설정은 로컬 창 API로만 한다.
+ * 외부 포트는 기기 쿠키만 받는다(세션 토큰 무시). 기기·접속 관리는 추가 잠금을 푼 기기만 한다.
  */
 export class ExternalAccess {
   private main: Listener | undefined
@@ -83,6 +88,7 @@ export class ExternalAccess {
   private tailscaleState: Pick<RemoteStatus, 'tailscale' | 'error'> = { tailscale: 'missing' }
   private readonly handlers = new Set<WsHandler>()
   private altUrl: (() => string | undefined) | undefined
+  private admin: { mount(app: Hono): void; cloudflare: CloudflareAccess } | undefined
 
   constructor(private readonly opts: ExternalOptions) {
     opts.remote.on('revoked', (id: string) => {
@@ -93,6 +99,11 @@ export class ExternalAccess {
   /** Tailscale 주소가 없을 때 등록 코드에 쓸 다른 외부 주소(Cloudflare). */
   setAltUrl(f: () => string | undefined): void {
     this.altUrl = f
+  }
+
+  /** 맥 창과 함께 쓰는 관리 API. 여기로 붙는 경로는 모두 잠금 뒤에 놓인다. 포트를 열기 전에 부른다. */
+  setAdmin(mount: (app: Hono) => void, cloudflare: CloudflareAccess): void {
+    this.admin = { mount, cloudflare }
   }
 
   /** 시작할 때 설정이 켜져 있으면 다시 연다. */
@@ -190,6 +201,8 @@ export class ExternalAccess {
    * WebSocket 업그레이드에서 먼저 Access JWT를 확인한다(Cloudflare 포트).
    */
   async listen(port: number, origins: (port: number) => string[], gate?: ListenerGate): Promise<Listener> {
+    const deviceOf = (c: Context) => this.device(c)!.id
+    const guard = unlockedOnly(this.opts.lock, deviceOf)
     const app = createApi(this.opts.hosts, {
       auth: (c) => this.device(c) !== undefined,
       log: this.opts.log,
@@ -205,11 +218,6 @@ export class ExternalAccess {
             if (await gate(c.req.header('cf-access-jwt-assertion'))) return next()
             return c.json({ code: 'forbidden', message: 'Cloudflare Access 인증이 필요하다.' } satisfies ApiError, 403)
           })
-        // 폰은 orca 기기를 더하거나 지우지 못한다(설정은 맥 창에서만).
-        // git 동작(/api/v1/hosts/:id/git/*)은 막지 않는다(모바일 Changes 화면).
-        a.on(['POST', 'DELETE'], ['/api/v1/hosts', '/api/v1/hosts/local', '/api/v1/hosts/:id'], (c) =>
-          c.json({ code: 'forbidden', message: '폰에서는 기기를 더하거나 지울 수 없다.' } satisfies ApiError, 403),
-        )
         a.post('/api/v1/pair', async (c) => {
           const body = ClaimRequest.safeParse(await c.req.json().catch(() => null))
           if (!body.success)
@@ -226,8 +234,14 @@ export class ExternalAccess {
           }
         })
       },
+      // orca 기기를 더하고 지우는 일도 관리다. git 동작 등 다른 기기 경로는 막지 않는다.
+      authed: (a: Hono) => {
+        a.on(['POST', 'DELETE'], ['/api/v1/hosts', '/api/v1/hosts/local', '/api/v1/hosts/:id'], guard)
+      },
     })
     app.get('/api/v1/whoami', (c) => c.json(this.who(this.device(c)!.name)))
+    mountUnlockRoutes(app, this.opts.lock, deviceOf)
+    this.mountAdmin(app, gate ? 'cloudflare' : 'tailscale', deviceOf, guard)
     if (this.opts.push) mountPushRoutes(app, this.opts.push, (c) => this.device(c)!.id)
     const { browser } = this.opts
     if (browser) mountBrowserRoutes(app, browser.service, browser.agents, { phone: true })
@@ -288,6 +302,28 @@ export class ExternalAccess {
     }
   }
 
+  private mountAdmin(app: Hono, via: Via, deviceOf: (c: Context) => string, guard: MiddlewareHandler): void {
+    if (!this.admin) return
+    const { mount, cloudflare } = this.admin
+    mountLocked(
+      app,
+      (a) => {
+        guardCut(a, {
+          via,
+          deviceOf,
+          cloudflare: () => cloudflare.status(),
+          patchRemote: (p) => this.patch(p),
+          patchCloudflare: (p) => cloudflare.patch(p),
+          remoteStatus: () => this.status(),
+          cloudflareStatus: () => cloudflare.status(),
+          log: this.opts.log,
+        })
+        mount(a)
+      },
+      guard,
+    )
+  }
+
   private async stopListener(): Promise<void> {
     const l = this.main
     this.main = undefined
@@ -296,9 +332,8 @@ export class ExternalAccess {
   }
 }
 
-/** 로컬 창 API에 원격 설정·기기 관리를 붙인다. */
+/** 원격 설정·등록 기기 관리. */
 export function mountRemoteRoutes(app: Hono, ext: ExternalAccess, remote: RemoteAccess): void {
-  app.get('/api/v1/whoami', (c) => c.json({ kind: 'local' } satisfies WhoAmI))
   app.get('/api/v1/remote', async (c) => c.json(await ext.status()))
   app.patch('/api/v1/remote', async (c) => {
     const body = RemoteSettingsPatch.safeParse(await c.req.json().catch(() => null))
