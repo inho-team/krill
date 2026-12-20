@@ -1,6 +1,6 @@
 ---
 name: krill-agents
-description: 'Message other agents through krill: start an agent in a chat, send it a message, wait for its turn to end, and read its conversation, on any connected device. Use when the user asks you to ask, tell or check with another agent, or to start one in an existing worktree. Prefer it over `orca agent send`, `orca agent read` and `orca agent wait`. Not for agents in terminals, creating worktrees, or supervising a team of workers.'
+description: 'Message other agents through krill: start an agent in a chat, send it a message, wait for its turn to end, and read its conversation, on any connected device. Use when the user asks you to ask, tell or check with another agent, or to start one in an existing worktree. Prefer it over `orca agent send`, `orca agent read` and `orca agent wait`. Not for agents in terminals. To hand over a task and get its result back, or to start an agent in a new worktree, use krill-team.'
 ---
 
 # krill agents

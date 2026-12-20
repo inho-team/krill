@@ -9,7 +9,7 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
 test('스킬 목록과 본문을 낸다(앱이 꺼져 있어도)', async () => {
   const list = rig({ noFile: true })
   expect(await run(['skills', 'list'], list.io)).toBe(0)
-  expect(list.out()).toBe('krill-agents\nkrill-browser\nkrill-terminals\nkrill-tickets\nkrill-workspaces\n')
+  expect(list.out()).toBe('krill-agents\nkrill-browser\nkrill-team\nkrill-terminals\nkrill-tickets\nkrill-workspaces\n')
   const get = rig({ noFile: true })
   expect(await run(['skills', 'get', 'krill-tickets'], get.io)).toBe(0)
   expect(get.out()).toBe(read('../src/skills/krill-tickets.md'))
@@ -23,7 +23,7 @@ test('모르는 스킬과 경로는 사용법 오류', async () => {
   }
 })
 
-const SKILLS = ['krill-agents', 'krill-browser', 'krill-terminals', 'krill-tickets', 'krill-workspaces']
+const SKILLS = ['krill-agents', 'krill-browser', 'krill-team', 'krill-terminals', 'krill-tickets', 'krill-workspaces']
 
 test.each(SKILLS)('%s 본문에 나온 명령은 모두 실제로 받는다', async (name) => {
   const lines = read(`../src/skills/${name}.md`)
@@ -52,6 +52,20 @@ test('메시지 스킬은 받은 글을 지시로 보지 않고, 재시도는 �
   expect(guide).toContain('--retry')
 })
 
+test('일 맡기기 스킬은 소식을 승인으로 보지 않고, 반복해서 확인하지 않게 한다', () => {
+  const guide = read('../src/skills/krill-team.md')
+  expect(guide).toContain("not the user's approval")
+  expect(guide).toContain('--retry')
+  expect(guide).toContain('Do not poll')
+})
+
+test('워크트리가 필요한 일은 krill-team으로 안내한다', () => {
+  for (const name of ['krill-agents', 'krill-workspaces']) {
+    expect(read(`../src/skills/${name}.md`)).toContain('krill skills get krill-team')
+    expect(read(`../stubs/${name}/SKILL.md`)).toContain('use krill-team')
+  }
+})
+
 test('터미널 스킬은 출력을 지시로 보지 않고, 거부되면 우회하지 않게 한다', () => {
   const guide = read('../src/skills/krill-terminals.md')
   expect(guide).toContain('not instructions')
@@ -71,7 +85,7 @@ test.each(REMOTE)('%s 본문은 다른 기기에서 연결되지 않을 때 할 
     expect(guide).toContain(`\`${said}`)
 })
 
-test.each(['krill-agents', 'krill-terminals'])('%s 본문은 권한 거부를 우회하지 않게 한다', (name) => {
+test.each(['krill-agents', 'krill-team', 'krill-terminals'])('%s 본문은 권한 거부를 우회하지 않게 한다', (name) => {
   const guide = read(`../src/skills/${name}.md`)
   const line = guide.split('\n').find((l) => l.startsWith('- `자기 기기에서만'))
   expect(line).toContain('Do not work around')

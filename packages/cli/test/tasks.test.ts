@@ -1,38 +1,15 @@
-import type { CliTask, CliTaskStarted } from '@krill/protocol'
+import type { CliTask } from '@krill/protocol'
 import { expect, test } from 'vitest'
 import { run } from '../src/run.js'
-import { netError, REQUEST, rig } from './helpers.js'
+import { doneTask as done, netError, REQUEST, rig, started, taskId as ID, work } from './helpers.js'
 
 const BASE = 'http://127.0.0.1:47800/cli/v1'
 const OTHER = '11111111-2222-4333-8444-555555555555'
-const ID = `tk_${REQUEST}`
 const here = { cwd: '/p/krill/src', real: '/p/krill/src' }
 const body = ['--body-file', '-']
 const start = ['task', 'start', '--agent', 'codex', '--title', '로그인 고치기', ...body]
 const send = ['task', 'send', ID, ...body]
 const wait = ['task', 'wait', ID]
-
-const work: CliTask = {
-  id: ID,
-  title: '로그인 고치기',
-  agent: 'codex',
-  state: 'working',
-  now: 'ok',
-  hostId: 'h1',
-  host: 'mac',
-  worktreeId: 'r1::/p/fix',
-  made: true,
-  sessionId: `krill-${REQUEST}`,
-  createdAt: 1,
-  updatedAt: 1,
-  news: null,
-}
-const done: CliTask = {
-  ...work,
-  state: 'done',
-  news: { state: 'done', answer: '고쳤다.\n시험 통과.', cut: false, held: false },
-}
-const started: CliTaskStarted = { task: work, tell: 'chat', left: 0, setupSkipped: false, baseChanged: false }
 
 test('맡기기: 새 워크트리와 부른 쪽을 보내고 기다리지 말라고 알린다', async () => {
   const r = rig({ stdin: '할 일', me: 'me-1', reply: { started } })
