@@ -21,6 +21,10 @@ export function fakeBrowser() {
       calls.push(`inspect ${id}`)
       return { cdp: inspected, done: () => void calls.push(`inspect done ${id}`) }
     },
+    holdMouse: (id) => {
+      calls.push(`hold ${id}`)
+      return { onPress: () => {}, done: () => void calls.push(`release ${id}`) }
+    },
     focus: (id) => void calls.push(`focus ${id}`),
     shot: async (id, r) => {
       calls.push(`shot ${id} ${r.width}x${r.height}`)

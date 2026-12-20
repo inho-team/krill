@@ -15,7 +15,7 @@ import {
   setGuard,
 } from './in-page.js'
 import { parseKeys } from './keys.js'
-import { pickElement, type Picked } from './pick.js'
+import { pickElement, type Mouse, type Picked } from './pick.js'
 import {
   parsePick,
   PICK_CALL,
@@ -169,14 +169,14 @@ export class PageDriver {
   }
 
   /** 사용자가 요소 하나를 고르게 한다. 취소하거나 조작하는 쪽이 바뀌면 undefined. */
-  async pickOne(signal: AbortSignal): Promise<Picked | undefined> {
+  async pickOne(signal: AbortSignal, mouse?: Mouse): Promise<Picked | undefined> {
     const old = this.picking
     old?.stop.abort()
     const stop = new AbortController()
     // 앞의 고르기가 검사를 다 끈 다음에 켠다.
     const work = (old?.done ?? Promise.resolve()).then(async () => {
       await this.begin()
-      return pickElement(this.cdp, this.frames, AbortSignal.any([signal, stop.signal]))
+      return pickElement(this.cdp, this.frames, AbortSignal.any([signal, stop.signal]), mouse)
     })
     const mine = { stop, done: work.catch(() => {}) }
     this.picking = mine

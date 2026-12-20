@@ -97,6 +97,31 @@ body,
 body {
   background: var(--bg, #0e0f12);
 }
+/* 데스크톱 창에는 제목 줄이 없다. 맨 위 띠를 끌어 창을 옮긴다. 일반 브라우저·폰·맥 전체 화면에서는 높이가 0이다. */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(titlebar-area-height, 0px);
+  -webkit-app-region: drag;
+}
+button,
+input,
+select,
+textarea,
+a,
+[role='dialog'],
+[role='menu'],
+[role='alert'] {
+  -webkit-app-region: no-drag;
+}
+/* 창 맨 위에 오는 헤더. 맥의 신호등 단추(왼쪽)나 Windows의 창 단추(오른쪽) 자리를 비운다. */
+.titlebar {
+  padding-left: calc(env(titlebar-area-x, 0px) + 16px);
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 16px);
+}
 .kr a {
   color: var(--blue);
 }

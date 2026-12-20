@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, expect, test } from 'vitest'
+import { expectNoTitleBar } from './title-bar.js'
 
 // 빌드한 main(out/main.mjs)을 실제 Electron으로 띄운다. 사용자 데이터는 임시 폴더, 창은 숨긴다.
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
@@ -46,6 +47,10 @@ test('app starts server, window loads chrome, node:sqlite works', async () => {
     return new DatabaseSync(':memory:').prepare('select 1 + 1 as n').get()
   })
   expect(sqlite).toEqual({ n: 2 })
+})
+
+test('창 맨 위는 제목 줄이 아니라 krill 헤더다', async () => {
+  await expectNoTitleBar(await app.firstWindow(), ['header img', 'header button:last-child'])
 })
 
 test('묶은 krill 명령이 켜진 앱의 티켓을 만들고 읽는다', async () => {
