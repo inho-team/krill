@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { isDeclined } from '../admin/unlock.js'
 import { ApiFailure } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 import { useCoarsePointer } from '../mobile/layout.js'
@@ -26,7 +27,7 @@ export function AddHostDialog({ hasLocal, onClose, onAdd, onConnectLocal }: Prop
       await f()
       onClose()
     } catch (e) {
-      setError(e instanceof ApiFailure ? e.error.message : (e as Error).message)
+      if (!isDeclined(e)) setError(e instanceof ApiFailure ? e.error.message : (e as Error).message)
     } finally {
       setBusy(false)
     }

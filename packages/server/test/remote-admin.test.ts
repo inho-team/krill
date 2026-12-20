@@ -6,6 +6,7 @@ import { CUT_HEADER, UNLOCK_HEADER, type CloudflareStatus, type HostSummary, typ
 import { Hono } from 'hono'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { mountLocked } from '../src/admin-lock-routes.js'
+import { createApi, mountHostAdminRoutes } from '../src/http.js'
 import { accessJwt, accessKey } from './access-fixture.js'
 import { pair, start } from './external-fixture.js'
 import { fakeDaemon } from './fake-daemon.js'
@@ -260,4 +261,28 @@ test('PIN과 해제 토큰은 로그에 남지 않는다', async () => {
   ).json()) as Unlocked
   expect(logs.length).toBeGreaterThan(0)
   for (const secret of [PIN, '000000', token, TOKEN]) expect(logs.join('\n')).not.toContain(secret)
+})
+
+test('다른 출처의 페이지는 잠금을 건드리지 못한다(PIN을 일부러 틀려 잠그기)', async () => {
+  const { call } = await setup()
+  const body = JSON.stringify({ pin: '000000' })
+  for (let i = 0; i < 6; i++) {
+    const r = await call('/unlock/pin', { method: 'POST', body, headers: { origin: 'https://evil.example' } })
+    expect([r.status, ((await r.json()) as { code: string }).code]).toEqual([403, 'forbidden'])
+  }
+  expect(await (await call('/unlock')).json()).toMatchObject({ pinLocked: false, triesLeft: 5 })
+})
+
+test('기기를 더하고 지우는 경로도 관리 API 묶음에 있다', () => {
+  const admin = new Hono()
+  mountHostAdminRoutes(admin, {} as never, () => {})
+  expect(admin.routes.map((r) => `${r.method} ${r.path}`)).toEqual([
+    'POST /api/v1/hosts',
+    'POST /api/v1/hosts/local',
+    'DELETE /api/v1/hosts/:id',
+  ])
+  // 묶음 밖의 공용 API에는 기기 목록을 바꾸는 경로가 없다.
+  const common = createApi({} as never, { auth: () => true, store: {} as never } as never)
+  const writes = common.routes.filter((r) => /^\/api\/v1\/hosts(\/(local|:id))?$/.test(r.path) && r.method !== 'GET')
+  expect(writes).toEqual([])
 })

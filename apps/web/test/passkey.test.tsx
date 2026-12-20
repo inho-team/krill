@@ -175,3 +175,23 @@ test('PIN이 잠긴 채 Face ID·지문도 실패하면 알린다', async () => 
   expect(screen.getByRole('alert').textContent).toContain('Face ID·지문으로 풀지 못했어요')
   expect(button(USE)).toBeTruthy()
 })
+
+test('이미 이 기기에 있는 패스키면 등록된 것으로 보고 닫는다', async () => {
+  biometrics({ create: async () => Promise.reject(new DOMException('', 'InvalidStateError')) })
+  const s = await sheet()
+  await s.pin()
+  await press(OFFER)
+  expect(s.answer()).toBe(true)
+})
+
+test('옛 확인 함수가 아니라고 해도 새 확인 함수가 된다고 하면 쓴다(iOS Safari)', async () => {
+  biometrics()
+  const old = { isUserVerifyingPlatformAuthenticatorAvailable: async () => false }
+  vi.stubGlobal('PublicKeyCredential', old)
+  expect(await canUsePasskey()).toBe(false)
+  vi.stubGlobal('PublicKeyCredential', {
+    ...old,
+    getClientCapabilities: async () => ({ userVerifyingPlatformAuthenticator: true }),
+  })
+  expect(await canUsePasskey()).toBe(true)
+})

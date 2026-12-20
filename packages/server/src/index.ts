@@ -28,7 +28,7 @@ import { CliTerminals } from './cli-terminals.js'
 import type { Hono } from 'hono'
 import { HostsService } from './hosts-service.js'
 import { ExternalAccess, mountRemoteRoutes } from './external.js'
-import { createApi, sameToken, sessionTokenApiAuth } from './http.js'
+import { createApi, mountHostAdminRoutes, sameToken, sessionTokenApiAuth } from './http.js'
 import { realOrcaDeps, type OrcaDeps } from './orca-deps.js'
 import { PhoneFit, type FitEvent } from './phone-fit.js'
 import { openStore } from './store.js'
@@ -306,7 +306,6 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const app = createApi(hosts, {
     devices,
     auth: sessionTokenApiAuth(opts.sessionToken),
-    log,
     store,
     teams,
     tickets,
@@ -409,6 +408,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   })
   // 관리 API는 맥 창과 폰이 같은 것을 쓴다. 폰에서는 추가 잠금 뒤에 놓인다.
   const mountAdmin = (a: Hono) => {
+    mountHostAdminRoutes(a, hosts, log)
     mountRemoteRoutes(a, external, remote)
     mountDaemonRoutes(a, hosts, daemons)
     mountCliDeviceRoutes(a, hosts, cliDevices, cliRemote)

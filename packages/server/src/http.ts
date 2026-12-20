@@ -37,11 +37,8 @@ export const sessionTokenApiAuth = (token: string) => (c: Context) =>
 export type ApiOptions = {
   /** /api/* 요청을 받아도 되는가. */
   auth: (c: Context) => boolean
-  log: (line: string) => void
   /** 인증 앞에 둘 경로(외부의 기기 등록). */
   before?: (app: Hono) => void
-  /** 인증 뒤, 다른 경로보다 앞에 둘 검사(외부의 관리 잠금). */
-  authed?: (app: Hono) => void
   /** 설정 저장소(SQLite settings). */
   store: SettingsStore
   /** 팀·팀원. */
@@ -67,16 +64,8 @@ export function toApiError(e: unknown): { status: 400 | 404 | 502 | 500; body: A
   return { status: 500, body: { code: 'internal', message: e instanceof Error ? e.message : String(e) } }
 }
 
-export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
-  const { log } = opts
-  const app = new Hono()
-  opts.before?.(app)
-  app.use('/api/*', async (c, next) => {
-    if (!opts.auth(c)) return c.json({ code: 'unauthorized', message: '인증이 필요하다.' } satisfies ApiError, 401)
-    await next()
-  })
-  opts.authed?.(app)
-  app.get('/api/v1/hosts', (c) => c.json(hosts.summaries()))
+/** 기기를 더하고 지운다. 관리 기능이라 폰에서는 잠금을 풀어야 한다. */
+export function mountHostAdminRoutes(app: Hono, hosts: HostsService, log: (line: string) => void): void {
   app.post('/api/v1/hosts', async (c) => {
     const body = AddHostRequest.safeParse(await c.req.json().catch(() => null))
     if (!body.success)
@@ -111,6 +100,16 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
       return c.json(body, status)
     }
   })
+}
+
+export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
+  const app = new Hono()
+  opts.before?.(app)
+  app.use('/api/*', async (c, next) => {
+    if (!opts.auth(c)) return c.json({ code: 'unauthorized', message: '인증이 필요하다.' } satisfies ApiError, 401)
+    await next()
+  })
+  app.get('/api/v1/hosts', (c) => c.json(hosts.summaries()))
   app.get('/api/v1/hosts/:id/tree', async (c) => {
     try {
       return c.json(await hosts.tree(c.req.param('id')))

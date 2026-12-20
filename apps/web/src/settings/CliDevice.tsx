@@ -1,5 +1,6 @@
 import type { CliDevice as Device, CliInstall, HostSummary } from '@krill/protocol'
 import { useCallback, useEffect, useState } from 'react'
+import { isDeclined, isLocked } from '../admin/unlock.js'
 import { ApiFailure, type KrillClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 
@@ -34,6 +35,8 @@ export function CliDevice({ host, api }: { host: HostSummary; api: KrillClient['
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState<string>()
   const [error, setError] = useState<string>()
+  /** 기다리는 사이 잠겨 등록됐는지 볼 수 없다. */
+  const [locked, setLocked] = useState(false)
 
   const find = useCallback(
     async (quiet = false) => (await api.list({ quiet })).find((d) => d.hostId === host.id),
@@ -41,25 +44,33 @@ export function CliDevice({ host, api }: { host: HostSummary; api: KrillClient['
   )
 
   useEffect(() => {
-    if (!host.isLocal) find().then(setDevice, (e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+    if (!host.isLocal)
+      find().then(setDevice, (e: unknown) => !isDeclined(e) && setError(e instanceof Error ? e.message : String(e)))
   }, [host.isLocal, find])
 
   useEffect(() => {
     if (!shown) return
+    let blocked = false
     const tick = setInterval(() => {
       const ms = shown.expiresAt - Date.now()
       setLeft(Math.ceil(ms / 1000))
       if (ms > 0) return
       setShown(undefined)
-      setError(t('cliDevice.expired'))
+      if (!blocked) setError(t('cliDevice.expired'))
     }, 1000)
     const poll = setInterval(() => {
       find(true)
         .then((d) => {
           setDevice(d)
+          blocked = false
+          setLocked(false)
           if (d && d.createdAt !== shown.since) setShown(undefined)
         })
-        .catch(() => undefined)
+        .catch((e: unknown) => {
+          if (!isLocked(e)) return
+          blocked = true
+          setLocked(true)
+        })
     }, POLL_MS)
     return () => {
       clearInterval(tick)
@@ -78,7 +89,7 @@ export function CliDevice({ host, api }: { host: HostSummary; api: KrillClient['
       setAsk(undefined)
     } catch (e) {
       const key = e instanceof ApiFailure ? REASONS[e.error.code as keyof typeof REASONS] : undefined
-      setError(key ? t(key) : e instanceof Error ? e.message : String(e))
+      if (!isDeclined(e)) setError(key ? t(key) : e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(false)
     }
@@ -99,6 +110,13 @@ export function CliDevice({ host, api }: { host: HostSummary; api: KrillClient['
       await api.revoke(host.id)
       setShown(undefined)
       setDevice(await find())
+    })
+  const check = () =>
+    run(async () => {
+      const d = await find()
+      setDevice(d)
+      setLocked(false)
+      if (d && d.createdAt !== shown?.since) setShown(undefined)
     })
   const copy = (text: string) =>
     run(async () => {
@@ -150,6 +168,13 @@ export function CliDevice({ host, api }: { host: HostSummary; api: KrillClient['
             </div>
           ))}
         </>
+      )}
+      {locked && (
+        <div style={row}>
+          <button style={btn} disabled={busy} onClick={() => void check()}>
+            {t('lock.recheck')}
+          </button>
+        </div>
       )}
       {device && (
         <label style={{ ...note, display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text)' }}>

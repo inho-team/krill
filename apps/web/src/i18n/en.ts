@@ -433,6 +433,9 @@ export const en = {
   'lock.removeConfirm': 'Without a PIN, phones and tablets cannot manage krill.',
   'lock.removeYes': 'Yes, remove',
   'lock.rule': '6 to 12 digits. Unlocking lasts 10 minutes on that device, and 5 wrong tries lock the PIN.',
+  'lock.passkeysStay':
+    'Face ID and fingerprints already set up keep working after you change the PIN. To block a device, remove it from the phone list.',
+  'lock.recheck': 'Unlock to check again',
   'lock.new': 'New PIN',
   'lock.again': 'New PIN again',
   'lock.save': 'Save',

@@ -205,7 +205,6 @@ export class ExternalAccess {
     const guard = unlockedOnly(this.opts.lock, deviceOf)
     const app = createApi(this.opts.hosts, {
       auth: (c) => this.device(c) !== undefined,
-      log: this.opts.log,
       store: this.opts.store,
       teams: this.opts.teams,
       tickets: this.opts.tickets,
@@ -233,10 +232,6 @@ export class ExternalAccess {
             throw e
           }
         })
-      },
-      // orca 기기를 더하고 지우는 일도 관리다. git 동작 등 다른 기기 경로는 막지 않는다.
-      authed: (a: Hono) => {
-        a.on(['POST', 'DELETE'], ['/api/v1/hosts', '/api/v1/hosts/local', '/api/v1/hosts/:id'], guard)
       },
     })
     app.get('/api/v1/whoami', (c) => c.json(this.who(this.device(c)!.name)))

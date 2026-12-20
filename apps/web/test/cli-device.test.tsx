@@ -26,14 +26,17 @@ const registered = (over: Partial<Device> = {}): Device => ({
 })
 
 async function rig(devices: Device[] = []) {
-  const state: { devices: Device[]; fail?: Error } = { devices }
+  const state: { devices: Device[]; fail?: Error; locked?: boolean } = { devices }
   const calls: string[] = []
   const did = (s: string) => {
     calls.push(s)
     if (state.fail) throw state.fail
   }
   const api = {
-    list: async () => state.devices,
+    list: async (o?: { quiet?: boolean }) => {
+      if (state.locked && o?.quiet) throw new ApiFailure({ code: 'locked', message: '' })
+      return state.devices
+    },
     install: async (id: string) => (did(`install:${id}`), made()),
     setEverywhere: async (id: string, on: boolean) => {
       did(`everywhere:${id}:${on}`)
@@ -147,4 +150,18 @@ test('이 컴퓨터에는 나오지 않는다', async () => {
   await pass()
   expect(screen.queryByRole('button')).toBeNull()
   expect(list).not.toHaveBeenCalled()
+})
+
+test('기다리는 사이 잠겨도, 설치가 끝났는지 풀고 확인할 수 있다', async () => {
+  const { state } = await rig()
+  await click('Install krill command')
+  state.locked = true
+  state.devices = [registered()]
+  await pass(301_000)
+  // 등록됐는지 모르므로 시간이 지났다고 단정하지 않는다.
+  expect(screen.queryByRole('alert')).toBeNull()
+  await click('Unlock to check again')
+  expect(screen.getByText(/Not used yet/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Unlock to check again' })).toBeNull()
+  expect(screen.queryByRole('alert')).toBeNull()
 })

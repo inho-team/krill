@@ -129,3 +129,19 @@ test('맥 창에서 PIN이 잠긴 폰을 풀어 준다', async () => {
   expect(fake.lock.calls).toEqual(['reset:d1'])
   expect(screen.queryByText('iPhone의 PIN이 잠겼어요.')).toBeNull()
 })
+
+test('PIN을 바꿀 때, 등록한 Face ID·지문은 그대로 통한다고 알린다', async () => {
+  const fake = fakeClient()
+  const NOTE = /PIN을 바꿔도 등록한 Face ID·지문은 그대로 통해요/
+  fake.lock.admin = { pinSet: true, devices: [{ id: 'd1', pinLocked: false, passkeys: 0 }] }
+  const ui = show(<AdminLockSection api={fake.client.adminLock} names={{}} />)
+  await flush()
+  await press('PIN 바꾸기')
+  expect(screen.queryByText(NOTE)).toBeNull()
+  ui.unmount()
+  fake.lock.admin = { pinSet: true, devices: [{ id: 'd1', pinLocked: false, passkeys: 1 }] }
+  show(<AdminLockSection api={fake.client.adminLock} names={{}} />)
+  await flush()
+  await press('PIN 바꾸기')
+  expect(screen.getByText(NOTE)).toBeTruthy()
+})

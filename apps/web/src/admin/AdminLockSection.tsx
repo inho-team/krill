@@ -76,6 +76,9 @@ export function AdminLockSection({ api, names }: { api: KrillClient['adminLock']
           style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
         >
           <span style={{ ...note, flex: 'none' }}>{t('lock.rule')}</span>
+          {status?.pinSet && status.devices.some((d) => d.passkeys > 0) && (
+            <span style={{ ...note, flex: 'none' }}>{t('lock.passkeysStay')}</span>
+          )}
           <input
             {...field}
             aria-label={t('lock.new')}

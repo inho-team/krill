@@ -2,6 +2,7 @@ import type { CloudflareStatus, DeviceSummary, PairCode, RemoteSettingsPatch, Re
 import QRCode from 'qrcode'
 import { useEffect, useState } from 'react'
 import { AdminLockSection } from '../admin/AdminLockSection.js'
+import { isDeclined } from '../admin/unlock.js'
 import type { KrillClient } from '../api/client.js'
 import { ApiFailure } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
@@ -15,7 +16,9 @@ export type RemotePanelProps = {
   cloudflarePollMs?: number
 }
 
-const msg = (e: unknown) => (e instanceof ApiFailure ? e.error.message : (e as Error).message)
+/** 화면에 보일 오류. 사용자가 취소한 것은 보이지 않는다. */
+const msg = (e: unknown) =>
+  isDeclined(e) ? undefined : e instanceof ApiFailure ? e.error.message : (e as Error).message
 
 /** 폰 접속 관리: 외부 접속 켜기, 주소, 폰 추가(QR·코드), 등록 폰, 폰 크기. 맥의 대화 상자와 폰 화면이 함께 쓴다. */
 export function RemotePanel({ client, local, cloudflarePollMs }: RemotePanelProps) {

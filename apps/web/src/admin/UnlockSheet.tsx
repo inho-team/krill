@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ApiFailure, type KrillClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
-import { canUsePasskey, createPasskey, getPasskey, isCancelled } from './passkey.js'
+import { canUsePasskey, createPasskey, getPasskey, isCancelled, isRegistered } from './passkey.js'
 import { PIN, pinInput } from './pin.js'
 import { useQuestion } from './unlock.js'
 
@@ -101,6 +101,7 @@ function Unlock({ unlock, deviceName, onDone }: Props & { onDone(ok: boolean): v
       await prompt
       return onDone(true)
     } catch (e) {
+      if (kind === 'create' && isRegistered(e)) return onDone(true)
       if (!isCancelled(e)) setError(t(kind === 'get' ? 'lock.passkeyFailed' : 'lock.offer.failed'))
     }
     const o = await unlock.passkeyOptions(kind).catch(() => undefined)

@@ -431,6 +431,8 @@ export const ko: Record<MessageKey, string> = {
   'lock.removeConfirm': 'PIN을 없애면 폰과 태블릿에서 관리할 수 없어요.',
   'lock.removeYes': '없애기',
   'lock.rule': '숫자 6~12자리. 한 번 풀면 그 기기에서 10분 동안 이어지고, 5번 틀리면 잠겨요.',
+  'lock.passkeysStay': 'PIN을 바꿔도 등록한 Face ID·지문은 그대로 통해요. 막으려면 폰 목록에서 그 기기를 지워 주세요.',
+  'lock.recheck': '잠금 풀고 다시 확인',
   'lock.new': '새 PIN',
   'lock.again': '새 PIN 다시',
   'lock.save': '저장',

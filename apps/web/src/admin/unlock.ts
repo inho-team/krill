@@ -62,6 +62,13 @@ export function createUnlockGate(storage: Storage): UnlockGate {
 
 export const useQuestion = (gate: UnlockGate) => useSyncExternalStore(gate.subscribe, gate.question)
 
+/** 사용자가 잠금 창이나 끊김 확인에서 취소해 끝난 오류. */
+const declined = new WeakSet<object>()
+/** 사용자가 스스로 취소했다. 오류로 보이지 않는다. */
+export const isDeclined = (e: unknown) => typeof e === 'object' && e !== null && declined.has(e)
+/** 잠금이 풀린 시간이 지나 거절됐다. */
+export const isLocked = (e: unknown) => e instanceof ApiFailure && e.error.code === 'locked'
+
 /** 잠긴 요청은 풀고, 접속을 끊는 요청은 확인한 뒤 다시 보낸다. 물음마다 한 번만 묻는다. */
 export async function sendAdmin<T>(
   gate: UnlockGate,
@@ -82,7 +89,11 @@ export async function sendAdmin<T>(
       // 겹친 요청이 그사이 새로 푼 토큰은 버리지 않는다.
       if (q === 'unlock' && gate.token() === token) gate.clear()
       if (!q || opts.quiet || asked.has(q)) throw e
-      if (q === 'cut' || !gate.token()) if (!(await gate.ask(q))) throw e
+      if (q === 'cut' || !gate.token())
+        if (!(await gate.ask(q))) {
+          declined.add(e as object)
+          throw e
+        }
       asked.add(q)
     }
   }

@@ -1,5 +1,6 @@
 import type { HostSummary } from '@krill/protocol'
 import { useEffect, useState } from 'react'
+import { isDeclined } from '../admin/unlock.js'
 import type { KrillClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 
@@ -62,8 +63,8 @@ export function ScreenSwitch({ host, api }: { host: HostSummary; api?: Pick<Kril
     try {
       await api.setScreen(host.id, target)
       setWaitingFor(target)
-    } catch {
-      setFailedAt(screenState.enabled)
+    } catch (e) {
+      if (!isDeclined(e)) setFailedAt(screenState.enabled)
     } finally {
       setBusy(false)
     }

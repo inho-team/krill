@@ -70,6 +70,11 @@ export function mountUnlockRoutes(
     if (!o) throw new LockRefused('passkey_failed', '이 주소에서는 패스키를 쓸 수 없다.')
     return o
   }
+  // 같은 컴퓨터의 다른 포트에서 연 페이지도 쿠키가 붙는다. 일부러 틀려 PIN을 잠그지 못하게 출처를 본다.
+  app.use('/api/v1/unlock/*', async (c, next) => {
+    if (c.req.header('origin') !== undefined && !origin(c)) return refuse(c, 403, 'forbidden', '허용하지 않은 출처다.')
+    await next()
+  })
   app.get('/api/v1/unlock', (c) => {
     const o = origin(c)
     return c.json(lock.unlockStatus(deviceOf(c), o && new URL(o).hostname))
