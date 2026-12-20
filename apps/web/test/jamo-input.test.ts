@@ -1,6 +1,6 @@
 import { Terminal } from '@xterm/xterm'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { composeJamo, isIOS } from '../src/terminal/jamo-input.js'
+import { composeJamo } from '../src/terminal/jamo-input.js'
 
 // iPadOS 27 Safari에서 기록한 순서를 그대로 되풀이한다. 화면 자판은 keyCode 0, 하드웨어 자판은 글쇠 번호(71 등)를 준다.
 let host: HTMLDivElement
@@ -169,12 +169,64 @@ test('two spaces stay two spaces', async () => {
   expect(all()).toBe('l  a\x7f. ')
 })
 
-test('only ios and ipados need this', () => {
-  expect(isIOS({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)', maxTouchPoints: 5 })).toBe(true)
-  // iPad Safari는 맥으로 소개한다.
-  expect(isIOS({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 5 })).toBe(true)
-  expect(isIOS({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 0 })).toBe(false)
-  expect(isIOS({ userAgent: 'Mozilla/5.0 (Linux; Android 16)', maxTouchPoints: 5 })).toBe(false)
+test('right click keeps what was typed', async () => {
+  key('l', 'l', false)
+  key(' ', ' ', false)
+  han()
+  // xterm은 오른쪽 클릭에 칸의 글을 고른 글로 바꾼다(붙여 넣기 메뉴용).
+  term.textarea!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+  expect(all()).toBe('l 한')
+  key('x', 'x', false)
+  expect(all()).toBe('l 한x')
+})
+
+test('composing keyboards after latin text send the word once', async () => {
+  key('l', 'l', false)
+  key(' ', ' ', false)
+  const ta = term.textarea!
+  const compose = (type: string, data = '') => ta.dispatchEvent(new CompositionEvent(type, { data, bubbles: true }))
+  const step = (data: string) => {
+    ev('keydown', { key: 'Process', keyCode: 229 })
+    compose('compositionupdate', data)
+    ta.value = `l ${data}`
+    ta.dispatchEvent(
+      new InputEvent('input', { inputType: 'insertCompositionText', data, isComposing: true, bubbles: true }),
+    )
+  }
+  compose('compositionstart')
+  step('に')
+  step('にほ')
+  await tick()
+  expect(all()).toBe('l ')
+  expect(view()).toBe('にほ')
+  step('日本')
+  compose('compositionend', '日本')
+  await tick()
+  expect(all()).toBe('l 日本')
+})
+
+test('typing goes on after a composition is cut off by blur', async () => {
+  const ta = term.textarea!
+  ta.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+  ta.value = 'に'
+  // 자판이 닫히면 compositionend가 오지 않을 수 있다.
+  ta.dispatchEvent(new FocusEvent('blur'))
+  key('a', 'a', false)
+  expect(all()).toBe('にa')
+})
+
+test('text that comes without its own key is sent once', async () => {
+  key('l', 'l', false)
+  // 밀어서 입력처럼 글쇠 번호 229와 함께 낱말이 들어온다.
+  ev('keydown', { key: 'Unidentified', keyCode: 229 })
+  input('insertText', 'hello', (v) => v + 'hello')
+  await tick()
+  expect(all()).toBe('lhello')
+  jamo.finish()
+  // 받아쓰기처럼 글쇠 없이 들어온다.
+  input('insertText', 'again', (v) => v + 'again')
+  await tick()
+  expect(all()).toBe('lhelloagain')
 })
 
 test('backspace into sent text reaches the terminal', async () => {

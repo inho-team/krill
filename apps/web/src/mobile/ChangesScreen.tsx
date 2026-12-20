@@ -4,6 +4,7 @@ import { useKrill, type KrillStore } from '../api/store.js'
 import { CommitGraph } from '../git/CommitGraph.js'
 import { STATUS_COLOR } from '../git/GitPanel.js'
 import { useGit } from '../git/useGit.js'
+import { useKept } from '../git/kept.js'
 import { useI18n } from '../i18n/index.js'
 import { BackIcon } from '../theme/icons.js'
 import { IconButton } from './parts.js'
@@ -40,7 +41,7 @@ function ChangesBody({
   const { t } = useI18n()
   const selected = useKrill(store, (s) => s.selectedWorktree)
   const git = useGit(store.client, selected, { full: true, onError: store.notify })
-  const [message, setMessage] = useState('')
+  const [message, setMessage] = useKept(store.client, selected, 'message', '')
   const [busy, setBusy] = useState(false)
   const { status, history } = git
   const conflicts = status?.changes.some((c) => c.conflict) ?? false

@@ -2,6 +2,7 @@ import type { GitAction, GitActionResult, GitChange } from '@krill/protocol'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import type { KrillClient } from '../api/client.js'
 import type { WorktreeRef } from '../api/store.js'
+import { useKept } from './kept.js'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { BranchIcon } from '../theme/icons.js'
 import { BranchMenu } from './BranchMenu.js'
@@ -66,7 +67,7 @@ function resultText(t: Translate, action: GitAction): string {
   }
 }
 
-/** 데스크톱 Git 패널. 워크트리가 바뀌면 입력·결과 줄을 새로 시작한다. */
+/** 데스크톱 Git 패널. 워크트리가 바뀌면 결과 줄을 새로 시작한다. 커밋 메시지는 워크트리마다 따로 남는다. */
 export function GitPanel(props: GitPanelProps) {
   const key = props.worktree ? `${props.worktree.hostId}\u0000${props.worktree.worktreeId}` : 'none'
   return <GitPanelBody key={key} {...props} />
@@ -80,8 +81,8 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, touch }: Git
   const [menu, setMenu] = useState(false)
   const [result, setResult] = useState<{ text: string; warn: boolean } | undefined>()
   const [selected, setSelected] = useState<string | undefined>()
-  const [message, setMessage] = useState('')
-  const [description, setDescription] = useState('')
+  const [message, setMessage] = useKept(client, worktree, 'message', '')
+  const [description, setDescription] = useKept(client, worktree, 'description', '')
   const [busy, setBusy] = useState(false)
 
   if (!worktree) return <Hint text={t('git.noWorktree')} />

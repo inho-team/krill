@@ -6,7 +6,8 @@ import type { KrillStore, Pane } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { ShortcutKeys, useKeyLatch } from '../mobile/ShortcutKeys.js'
 import { createInputBatcher } from './input.js'
-import { composeJamo, isIOS } from './jamo-input.js'
+import { isIOS } from '../pwa/standalone.js'
+import { composeJamo } from './jamo-input.js'
 import { DaemonBanner, GapBanner } from './GapBanner.js'
 import { muteReplies } from './mute-replies.js'
 import { PhoneFitBanner } from './PhoneFitBanner.js'
@@ -97,7 +98,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
     const batcher = createInputBatcher(session.input)
     // 폰 단축키 줄의 ctrl·alt가 걸려 있으면 다음 글자에 붙인다.
     const onData = term.onData((d) => batcher.push(applyLatch(d)))
-    const jamo = isIOS() ? composeJamo(term) : undefined
+    const jamo = isIOS(navigator.userAgent, navigator.maxTouchPoints) ? composeJamo(term) : undefined
     finishRef.current = () => jamo?.finish()
     sendRef.current = (d) => {
       batcher.push(d)

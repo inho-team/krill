@@ -159,3 +159,20 @@ test('binary file shows a note', async () => {
   await flush()
   expect(screen.getByText(/Binary file/)).toBeTruthy()
 })
+
+test('open folders survive closing the panel', async () => {
+  const fake = fakeClient()
+  const panel = (
+    <I18nProvider lang="en">
+      <FilesPanel client={fake.client} worktree={REF} changes={[]} notify={() => {}} onOpen={() => {}} />
+    </I18nProvider>
+  )
+  const first = render(panel)
+  await flush()
+  fireEvent.click(screen.getByText('docs'))
+  await flush()
+  first.unmount()
+  render(panel)
+  await flush()
+  expect(document.querySelector('[data-file-row="docs/a.md"]')).toBeTruthy()
+})

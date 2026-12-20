@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AgentStatus, TicketStatus, WhoAmI } from '@krill/protocol'
 import { tabStatus, useKrill, worktreeOptions, type KrillStore, type Tab, type WorktreeRef } from './api/store.js'
 import { browserErrorText } from './browser/AddressBar.js'
@@ -138,7 +138,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const browserSpaces = useKrill(store, (s) => s.browserSpaces)
   const waiting = browserSpaces.filter((s) => s.state === 'waiting')
   const needsYou = allSessions.filter((s) => s.status === 'attention').length + waiting.length
-  useOpenSpace(store, () => {})
+  useOpenSpace(store, closeDrawer)
   const teams = useKrill(store, (s) => s.teams)
   const members = useKrill(store, (s) => s.members)
   /** 팀원 설정 대화상자: 팀원 id, 새 팀원이면 'new'. */
@@ -158,7 +158,10 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     if (r === 'no-assignee') store.notify(new Error(t('ticket.noAssignee')))
     else if (r === 'busy') store.notify(new Error(t('ticket.busy')))
     else if (r === 'no-worktree') store.notify(new Error(t('menu.noWorktree')))
-    else setBoard(false)
+    else {
+      setBoard(false)
+      closeDrawer()
+    }
   }
   const spaces = useMemo(
     () =>
@@ -228,7 +231,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     >
       <Header
         needsYou={needsYou}
-        onNeedsYou={openNeedsYou}
+        onNeedsYou={opening(openNeedsYou)}
         onSettings={() => openSettings()}
         {...(layout.left === 'drawer' ? { onLeft: () => setDrawer('left') } : {})}
         {...(layout.right === 'drawer' ? { onRight: () => setDrawer('right') } : {})}
@@ -555,6 +558,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           spaces={browserSpaces}
           onSpace={(id) => {
             setBoard(false)
+            closeDrawer()
             store.openSpace(id)
           }}
           onSave={(d) => (ticketAt.id ? store.patchTicket(ticketAt.id, d) : store.createTicket(d))}
@@ -666,13 +670,20 @@ function TabContextMenu(p: { x: number; y: number; items: MenuItem[]; onPicked()
       window.removeEventListener('keydown', onKey)
     }
   })
+  const box = useRef<HTMLDivElement>(null)
+  const [left, setLeft] = useState(p.x)
+  // 오른쪽 패널이 서랍이면 탭 줄이 창 끝까지 간다. 메뉴가 잘리지 않게 안으로 당긴다.
+  useLayoutEffect(() => {
+    setLeft(Math.max(8, Math.min(p.x, window.innerWidth - (box.current?.offsetWidth ?? 0) - 8)))
+  }, [p.x])
   return (
     <div
+      ref={box}
       role="menu"
       onMouseDown={(e) => e.stopPropagation()}
       style={{
         position: 'fixed',
-        left: p.x,
+        left,
         top: p.y,
         zIndex: 30,
         minWidth: 180,
