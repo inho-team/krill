@@ -114,7 +114,7 @@
     ['상태 없음', 'app=codex'],
     ['모르는 상태', 'state=sleeping'],
     ['잘못된 id', 'state=working:id=a//b'],
-    ['base64가 아닌 글', 'state=working:msg=가'],
+    ['base64가 아닌 글', 'state=working:msg=ab.c'],
     ['제어 문자가 든 글', `state=working:msg=${b64('a\x1b[2Jb')}`],
     ['UTF-8이 아닌 글', 'state=working:msg=/w=='],
     ['너무 긴 본문', `state=working:x=${'a'.repeat(4087)}`],
