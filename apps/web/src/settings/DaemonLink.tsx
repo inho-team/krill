@@ -95,7 +95,9 @@ export function DaemonLink({
         )}
       </div>
       {step === 'idle' && !updating && daemon?.update === 'available' && (
-        <span style={note}>{t('daemonLink.updateHelp')}</span>
+        <span style={note}>
+          {t(daemon?.terminals === false ? 'daemonLink.updateHelpScreen' : 'daemonLink.updateHelp')}
+        </span>
       )}
       {step === 'idle' && daemon?.update === 'manual' && <span style={note}>{t('daemonLink.updateManual')}</span>}
       {step === 'code' && (

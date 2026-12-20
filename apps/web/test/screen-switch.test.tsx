@@ -131,3 +131,38 @@ test('화면 모듈이 없는 데몬이면 아무것도 그리지 않는다', ()
   rerender(daemonOf())
   expect(document.body.textContent).not.toBe('')
 })
+
+test('PUT이 닿았을 때 요약이 이미 요청한 값이면 기다리지 않고 끝낸다', async () => {
+  const { rerender } = rig(daemonOf())
+  fireEvent.click(screen.getByRole('button', { name: '켜기' }))
+  fireEvent.click(screen.getByRole('button', { name: '화면 켜기' }))
+  // 답이 오기 전에 요약이 먼저 켜짐으로 바뀐다.
+  rerender(daemonOf({ screen: { enabled: true } }))
+  await flush()
+  expect(screen.queryByText('바꾸는 중…')).toBeNull()
+  act(() => void vi.advanceTimersByTime(11_000))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByText('화면 보기 · 켜짐')).toBeTruthy()
+})
+
+test('다른 곳에서 먼저 켜서 PUT 때 이미 같은 값이어도 실패로 보이지 않는다', async () => {
+  const { rerender } = rig(daemonOf())
+  fireEvent.click(screen.getByRole('button', { name: '켜기' }))
+  rerender(daemonOf({ screen: { enabled: true } }))
+  // 켜짐이 되었으므로 확인 단추는 이미 사라졌고, 끄기만 남는다.
+  expect(screen.queryByRole('button', { name: '화면 켜기' })).toBeNull()
+  expect(screen.getByRole('button', { name: '끄기' })).toBeTruthy()
+  act(() => void vi.advanceTimersByTime(11_000))
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('실패 문구는 요약이 나중에 바뀌면 사라진다', async () => {
+  const { rerender } = rig(daemonOf())
+  fireEvent.click(screen.getByRole('button', { name: '켜기' }))
+  fireEvent.click(screen.getByRole('button', { name: '화면 켜기' }))
+  await flush()
+  act(() => void vi.advanceTimersByTime(10_100))
+  expect(screen.getByRole('alert')).toBeTruthy()
+  rerender(daemonOf({ screen: { enabled: true } }))
+  expect(screen.queryByRole('alert')).toBeNull()
+})

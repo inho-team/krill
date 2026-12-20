@@ -8,7 +8,7 @@ import { connectedHost } from './fake-client.js'
 
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 
-function rig(daemon?: HostSummary['daemon']) {
+function rig(daemon?: HostSummary['daemon'], lang: 'en' | 'ko' = 'en') {
   const calls: string[] = []
   const state: { fail?: Error; hold?: Promise<void> } = {}
   const api = {
@@ -27,7 +27,7 @@ function rig(daemon?: HostSummary['daemon']) {
     },
   }
   const view = (d?: HostSummary['daemon']) => (
-    <I18nProvider lang="en">
+    <I18nProvider lang={lang}>
       <DaemonLink host={connectedHost(d ? { daemon: d } : {})} api={api} />
     </I18nProvider>
   )
@@ -121,10 +121,40 @@ test('설치가 필요한 데몬은 방법을 알린다', () => {
 test('화면 전용 기기에서는 터미널 문구를 쓰지 않는다', () => {
   const { rerender } = rig({ state: 'connected', terminals: false, screen: { enabled: false } })
   expect(screen.getByText('krill daemon connected')).toBeTruthy()
-  expect(screen.queryByText(/terminals/)).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }))
   expect(screen.getByText(/view this computer's screen/)).toBeTruthy()
   expect(screen.queryByText(/keep running/)).toBeNull()
   rerender({ state: 'connected' })
   expect(screen.getByText('krill terminals connected')).toBeTruthy()
+})
+
+// 화면 전용 기기가 볼 수 있는 모든 데몬 문구에 터미널 말이 없어야 한다.
+const SCREEN_ONLY: NonNullable<HostSummary['daemon']>[] = [
+  { state: 'connected', terminals: false, update: 'available' },
+  { state: 'connected', terminals: false, update: 'manual' },
+  { state: 'connected', terminals: false, update: 'updating' },
+  { state: 'connecting', terminals: false },
+  { state: 'disconnected', terminals: false, reason: 'unreachable' },
+  { state: 'disconnected', terminals: false, reason: 'unauthorized' },
+]
+test.each(['en', 'ko'] as const)('화면 전용 기기의 모든 상태에 터미널 말이 없다(%s)', (lang) => {
+  for (const daemon of SCREEN_ONLY) {
+    const ui = render(
+      <I18nProvider lang={lang}>
+        <DaemonLink
+          host={connectedHost({ daemon })}
+          api={{ link: async () => undefined, unlink: async () => undefined, update: async () => undefined }}
+        />
+      </I18nProvider>,
+    )
+    expect(ui.container.textContent, JSON.stringify(daemon)).not.toMatch(/terminal|터미널/i)
+    ui.unmount()
+  }
+})
+
+test('화면 전용 기기의 업데이트 안내는 화면이 잠깐 끊긴다고 말한다', () => {
+  rig({ state: 'connected', terminals: false, update: 'available' }, 'ko')
+  expect(
+    screen.getByText('이 앱에 든 버전과 달라요. 앱에 든 버전으로 바꾸면 보던 화면이 잠깐 끊겼다가 다시 이어져요.'),
+  ).toBeTruthy()
 })

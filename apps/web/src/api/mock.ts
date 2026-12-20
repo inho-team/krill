@@ -627,7 +627,7 @@ export function createMockClient(device = false): KrillClient {
       link: async () => undefined,
       unlink: async () => undefined,
       update: async () => undefined,
-      // 데몬이 알려 줄 때처럼 잠깐 뒤 기기 요약을 바꿔 보낸다.
+      // 데몬이 알려 주듯 바로 기기 요약을 바꿔 보낸다.
       setScreen: async (hostId, enabled) => {
         const i = hosts.findIndex((h) => h.id === hostId)
         const host = hosts[i]

@@ -24,25 +24,29 @@ export function ScreenSwitch({ host, api }: { host: HostSummary; api?: Pick<Kril
   const { t } = useI18n()
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
-  // 요청이 데몬에 닿은 뒤 요약이 바뀌기를 기다리는 중이면 요청 때의 켜짐 값이다.
-  const [waitingFrom, setWaitingFrom] = useState<boolean>()
-  const [failed, setFailed] = useState(false)
+  // 요청이 데몬에 닿은 뒤 요약이 이 값이 되기를 기다리는 중이면 요청한 켜짐 값이다.
+  const [waitingFor, setWaitingFor] = useState<boolean>()
+  // 실패했을 때 요약의 켜짐 값. 요약이 나중에 바뀌면 실패 문구를 지운다.
+  const [failedAt, setFailedAt] = useState<boolean>()
   const screenState = host.daemon?.screen
   const enabled = screenState?.enabled
 
-  // 요약이 바뀌면 기다림을 끝낸다(렌더 중에 맞춰 효과 없이 처리한다).
-  if (waitingFrom !== undefined && enabled !== undefined && enabled !== waitingFrom) setWaitingFrom(undefined)
+  // 요약이 요청한 값이 되면(답보다 먼저 와도) 기다림을 끝내고, 바뀌면 실패 문구를 지운다.
+  // 렌더 중에 맞춰 효과 없이 처리한다.
+  if (waitingFor !== undefined && enabled === waitingFor) setWaitingFor(undefined)
+  if (failedAt !== undefined && enabled !== failedAt) setFailedAt(undefined)
   useEffect(() => {
-    if (waitingFrom === undefined) return
+    if (waitingFor === undefined) return
     const timer = setTimeout(() => {
-      setWaitingFrom(undefined)
-      setFailed(true)
+      setWaitingFor(undefined)
+      // 기다리는 동안 요약은 요청한 값의 반대다.
+      setFailedAt(!waitingFor)
     }, SCREEN_SWITCH_WAIT_MS)
     return () => clearTimeout(timer)
-  }, [waitingFrom])
+  }, [waitingFor])
 
   if (!host.daemon || !screenState) return null
-  const waiting = waitingFrom !== undefined
+  const waiting = waitingFor !== undefined
   const missing = [
     ...(screenState.permission?.screen === false ? [t('screenSwitch.perm.screen')] : []),
     ...(screenState.permission?.input === false ? [t('screenSwitch.perm.input')] : []),
@@ -51,17 +55,19 @@ export function ScreenSwitch({ host, api }: { host: HostSummary; api?: Pick<Kril
   const change = async (target: boolean) => {
     if (!api) return
     setConfirming(false)
-    setFailed(false)
+    setFailedAt(undefined)
     setBusy(true)
     try {
       await api.setScreen(host.id, target)
-      setWaitingFrom(screenState.enabled)
+      setWaitingFor(target)
     } catch {
-      setFailed(true)
+      setFailedAt(screenState.enabled)
     } finally {
       setBusy(false)
     }
   }
+  // 다른 곳에서 먼저 켜졌으면 확인 단계는 접는다.
+  const showConfirm = confirming && !screenState.enabled
   const idle = !busy && !waiting
   const usable = idle && host.daemon.state === 'connected'
 
@@ -72,7 +78,7 @@ export function ScreenSwitch({ host, api }: { host: HostSummary; api?: Pick<Kril
           {`${t('screenSwitch.name')} · ${t(screenState.enabled ? 'screenSwitch.on' : 'screenSwitch.off')}`}
         </span>
         {(busy || waiting) && <span style={note}>{t('screenSwitch.changing')}</span>}
-        {api && !confirming && !busy && !waiting && (
+        {api && !showConfirm && !busy && !waiting && (
           <button
             style={btn}
             disabled={!usable}
@@ -82,7 +88,7 @@ export function ScreenSwitch({ host, api }: { host: HostSummary; api?: Pick<Kril
           </button>
         )}
       </div>
-      {api && confirming && (
+      {api && showConfirm && (
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
           <span style={note}>{t('screenSwitch.warn')}</span>
           <button style={btn} disabled={!usable} onClick={() => void change(true)}>
@@ -96,7 +102,7 @@ export function ScreenSwitch({ host, api }: { host: HostSummary; api?: Pick<Kril
       {screenState.enabled && missing.length > 0 && (
         <span style={note}>{t('screenSwitch.permission', { names: missing.join(', ') })}</span>
       )}
-      {failed && (
+      {failedAt !== undefined && (
         <span role="alert" style={{ ...note, color: 'var(--redtext)' }}>
           {t('screenSwitch.failed')}
         </span>

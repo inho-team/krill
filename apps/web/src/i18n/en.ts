@@ -464,6 +464,8 @@ export const en = {
   'daemonLink.confirmYes': 'Yes, disconnect',
   'daemonLink.update': 'Update daemon',
   'daemonLink.updateHelp': 'This switches the daemon to the version included in this app. Open terminals keep running.',
+  'daemonLink.updateHelpScreen':
+    'This switches the daemon to the version included in this app. The screen you are viewing drops briefly, then reconnects.',
   'daemonLink.updating': 'Updating the daemon…',
   'daemonLink.updateFailed': 'The update failed. The current version is still running.',
   'daemonLink.updateManual':
