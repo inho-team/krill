@@ -195,7 +195,8 @@ export async function uninstall(opts: Common & { tailscale: Exec; data?: boolean
   if (task === 'other') log(`이름이 ${TASK_NAME}인 다른 예약 작업은 그대로 둔다`)
   const current = readCurrent(root)
   if (current) writeCurrent(root, { ...current, stopped: true })
-  for (const until = Date.now() + STOP_MS; await askLauncher(root); await sleep(200))
+  // 답하지 않는 것도 아직 켜져 있는 것이다.
+  for (const until = Date.now() + STOP_MS; await askLauncher(root).catch(() => true); await sleep(200))
     if (Date.now() > until) throw new Error('데몬이 끝나지 않아 파일을 지우지 않았다. 잠시 뒤 다시 실행한다')
   await stopHost(dataDir)
   await stopServing(tailscale).catch((e: Error) => log(`tailscale serve를 확인하지 못했다: ${e.message}`))

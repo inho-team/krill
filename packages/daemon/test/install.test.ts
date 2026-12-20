@@ -283,6 +283,25 @@ test('uninstall은 작업과 daemon 폴더를 지우고 자료는 남긴다', as
   expect(existsSync(w.dataDir)).toBe(false)
 })
 
+test('끝나는 동안 launcher가 한동안 답하지 않아도 기다렸다가 지운다', async ({ onTestFinished }) => {
+  const w = world(onTestFinished)
+  mkdirSync(w.root, { recursive: true })
+  let released: Promise<void> | undefined
+  const launcher = await holdLauncher(w.root, () => {
+    const current = readCurrent(w.root)
+    if (!current?.stopped) return { runtime: '', app: '', ...current, ready: true }
+    // 멈추라고 하면 묻는 쪽이 한 번에 기다리는 2초보다 길게 빈 답만 주다가 끝난다.
+    released ??= new Promise<void>((r) => setTimeout(r, 3000)).then(() => launcher!.release())
+    return undefined as unknown as LauncherStatus
+  })
+  onTestFinished(() => released ?? launcher!.release())
+  await w.install(w.pack('p'))
+  await w.uninstall()
+  expect(released).toBeDefined()
+  expect(w.tasks.size).toBe(0)
+  expect(existsSync(w.root)).toBe(false)
+}, 20_000)
+
 test('daemon 폴더에 모르는 파일이 있으면 그 파일은 남긴다', async ({ onTestFinished }) => {
   const w = world(onTestFinished)
   await w.install(w.pack('p'))
