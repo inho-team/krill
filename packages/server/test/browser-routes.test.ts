@@ -264,3 +264,33 @@ test('고른 요소를 화면에서 본 글 그대로, 그림과 함께 채팅�
   expect(await send({ ...body, sessionId: '없음' })).toMatchObject({ status: 404, body: { code: 'session_gone' } })
   expect((await send({ ...body, extra: 1 })).status).toBe(400)
 })
+
+test('화면이 붙은 채 서버를 닫아도 남은 타이머가 지운 공간을 읽지 않는다', async () => {
+  const { server, fake } = await rig()
+  const { id } = server.browserAgents.create({ name: '조사' })
+  server.browser.openPage(id, 'example.com')
+  const ws = new WebSocket(
+    `${server.url.replace('http', 'ws')}/api/v1/browser-ws?page=${encodeURIComponent(`${id}-p1`)}&token=${TOKEN}`,
+  )
+  await new Promise((r) => ws.once('open', r))
+  ws.on('error', () => {})
+  // 공간이 바뀌면 화면이 다시 그리기 타이머를 건다.
+  server.browser.openPage(id, 'example.org')
+  // 공간을 지운 뒤 정리를 기다리는 동안 다시 그리기 타이머가 돌게 한다(CI에서 느릴 때 난 순서).
+  const drop = fake.host.dropSpace
+  fake.host.dropSpace = async (sid) => {
+    await new Promise((r) => setTimeout(r, 500))
+    return drop(sid)
+  }
+  const errors: unknown[] = []
+  const caught = (e: unknown) => void errors.push(e)
+  process.on('uncaughtException', caught)
+  try {
+    await server.close()
+    close = undefined
+    await new Promise((r) => setTimeout(r, 300))
+  } finally {
+    process.off('uncaughtException', caught)
+  }
+  expect(errors).toEqual([])
+})

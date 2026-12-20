@@ -70,7 +70,21 @@ async function rig() {
     return Object.assign(v, screen)
   }
   const resizes = () => fake.calls.filter((c) => c.startsWith('resize')).map((c) => c.split(' ')[2])
-  return { fake, calls, agents, browser, id, page, opts, frame, emit, view, resizes, pass: (ms: number) => (now += ms) }
+  return {
+    fake,
+    calls,
+    agents,
+    browser,
+    screens,
+    id,
+    page,
+    opts,
+    frame,
+    emit,
+    view,
+    resizes,
+    pass: (ms: number) => (now += ms),
+  }
 }
 
 test('보는 화면이 여럿이어도 전송은 하나이고, 늦게 온 화면은 마지막 그림을 바로 받는다', async () => {
@@ -254,4 +268,21 @@ test('맥에서 가져가거나 페이지 쪽에서 끝나면 물음을 거둔�
   expect(await onDialog!({ type: 'alert', message: '다' })).toBe(true)
   onFile!()
   expect(v.asked.at(-1)).toEqual({ type: 'notice', code: 'file' })
+})
+
+test('닫으면 다시 그리기 타이머를 거둬, 앱이 끝난 뒤 닫힌 공간을 읽지 않는다', async () => {
+  const t = await rig()
+  const v = t.view()
+  // 첫 그림이 오지 않아 다시 그리기 타이머가 걸린 상태에서 앱이 끝난다.
+  await expect.poll(() => t.calls.filter((c) => c === 'captureScreenshot').length).toBeGreaterThan(0)
+  let reads = 0
+  const snapshot = t.browser.snapshot.bind(t.browser)
+  t.browser.snapshot = () => (reads++, snapshot())
+  t.screens.close()
+  await t.agents.close()
+  await t.browser.close()
+  await tick(400)
+  expect(reads).toBe(0)
+  expect(v.gone).toBe(1)
+  expect(() => t.view()).toThrow(expect.objectContaining({ code: 'page_closed' }))
 })

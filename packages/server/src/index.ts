@@ -308,6 +308,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
       return (bound ?? assigneeOf(ticket))?.name
     },
   })
+  const screens = new BrowserScreens(browser, browserAgents)
   const lookup = new CliLookup(hosts, log)
   const computerLinks = new ComputerLinks(store, hosts, deps, log)
   const computer = new ComputerControl({
@@ -360,7 +361,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     alerts: alerter,
     browser,
     computer,
-    screens: new BrowserScreens(browser, browserAgents),
+    screens,
     daemons,
     deps,
     log,
@@ -486,6 +487,8 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     close: async () => {
       taskWatch.stop()
       computer.close()
+      // 화면이 먼저 끝나야 남은 타이머가 지운 공간을 읽지 않는다.
+      screens.close()
       await browserAgents.close()
       await browser.close()
       removeCliConnection(opts.dataDir, cliToken)

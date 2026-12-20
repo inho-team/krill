@@ -53,6 +53,8 @@ export class BrowserScreens {
   private readonly sizer = new Map<string, View>()
   private readonly waiting = new Map<string, Waiting[]>()
   private last = 0
+  /** 앱이 끝나 닫혔다. 이 뒤로는 공간을 읽지 않는다. */
+  private closed = false
 
   constructor(
     private readonly browser: BrowserService,
@@ -63,9 +65,29 @@ export class BrowserScreens {
     browser.on('pages', () => this.sync())
   }
 
+  /** 앱이 끝날 때 공간보다 먼저 닫는다. 전송과 타이머를 거두고 보던 화면에 끝났다고 알린다. */
+  close(): void {
+    if (this.closed) return
+    this.closed = true
+    for (const cast of this.casts.values()) {
+      cast.stop?.()
+      delete cast.stop
+      clearTimeout(cast.redraw)
+      delete cast.redraw
+      for (const v of cast.views) {
+        clearTimeout(v.timer)
+        v.viewer.gone()
+      }
+    }
+    this.casts.clear()
+    this.sizer.clear()
+    for (const [id, all] of this.waiting) for (const w of all.slice()) this.drop(id, w)
+  }
+
   /** 페이지 하나를 보기 시작한다. 에이전트 공간의 페이지만 볼 수 있다. */
   attach(pageId: string, viewer: ScreenViewer): { input(m: BrowserScreenInput): void; close(): void } {
-    if (!this.page(pageId)) throw new BrowserError('page_closed', `닫혔거나 볼 수 없는 페이지다: ${pageId}`)
+    if (this.closed || !this.page(pageId))
+      throw new BrowserError('page_closed', `닫혔거나 볼 수 없는 페이지다: ${pageId}`)
     const view: View = { viewer, pageId, spaceId: spaceOf(pageId) }
     let cast = this.casts.get(pageId)
     if (!cast) this.casts.set(pageId, (cast = { views: new Set(), width: 0, height: 0 }))
@@ -74,10 +96,10 @@ export class BrowserScreens {
     const ask = this.waiting.get(view.spaceId)?.[0]
     if (ask) viewer.message({ type: 'prompt', prompt: ask.prompt })
     this.start(pageId, cast)
-    return { input: (m) => this.input(view, m), close: () => this.close(view) }
+    return { input: (m) => this.input(view, m), close: () => this.detach(view) }
   }
 
-  private close(view: View): void {
+  private detach(view: View): void {
     const cast = this.casts.get(view.pageId)
     if (!cast?.views.delete(view)) return
     clearTimeout(view.timer)
@@ -123,6 +145,7 @@ export class BrowserScreens {
 
   /** 공간과 페이지가 바뀔 때마다 맞춘다. */
   private sync(): void {
+    if (this.closed) return
     for (const [pageId, cast] of this.casts) {
       const page = this.page(pageId)
       if (page && !page.sleeping) {
@@ -194,10 +217,10 @@ export class BrowserScreens {
 
   /** 막 열거나 크기를 바꾼 정지 화면은 그림이 빠질 때가 있다. 한 번 찍으면 다시 그린다(4단계 시험). */
   private redraw(pageId: string, cast: Cast, tries = REDRAW_TRIES): void {
-    if (cast.redraw || !tries || this.fits(pageId, cast)) return
+    if (this.closed || cast.redraw || !tries || this.fits(pageId, cast)) return
     cast.redraw = setTimeout(() => {
       delete cast.redraw
-      if (this.casts.get(pageId) !== cast || !cast.stop || this.fits(pageId, cast)) return
+      if (this.closed || this.casts.get(pageId) !== cast || !cast.stop || this.fits(pageId, cast)) return
       void this.browser
         .cdp(pageId)
         .then((c) => c.send('Page.captureScreenshot', { format: 'jpeg', quality: 1 }))
@@ -225,7 +248,7 @@ export class BrowserScreens {
 
   private prompt(pageId: string, p: Prompt): Promise<Answer | undefined> {
     const id = spaceOf(pageId)
-    if (!this.agents.remote(id)) return Promise.resolve(undefined)
+    if (this.closed || !this.agents.remote(id)) return Promise.resolve(undefined)
     const all = this.waiting.get(id) ?? []
     this.waiting.set(id, all)
     return new Promise((done) => {
