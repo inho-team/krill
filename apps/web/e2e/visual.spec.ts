@@ -93,22 +93,15 @@ test('폰에서도 같은 차트가 뜨고 옆으로 밀리지 않는다', async
   const { code } = (await made.json()) as { code: string }
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   const phone = await context.newPage()
-  await phone.goto(`${E2E_EXT_URL}/?lang=en`)
-  await phone.evaluate(
-    (c) =>
-      fetch('/api/v1/pair', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ code: c, name: 'e2e-phone' }),
-      }),
-    code,
-  )
+  await phone.goto(`${E2E_EXT_URL}/pair?code=${code}`)
+  await phone.getByLabel('Name of this phone').fill('E2E phone')
+  await phone.getByRole('button', { name: 'Add this phone' }).click()
+  await expect(phone.getByRole('heading', { name: 'Teams' })).toBeVisible({ timeout: 20_000 })
   await phone.goto(`${E2E_EXT_URL}/?lang=en`)
   await phone.getByRole('button', { name: 'Spaces' }).click()
-  await phone
-    .locator('[data-kind="agent"], [data-agent-row], button', { hasText: /지연|차트|Claude/ })
-    .first()
-    .click()
+  // 시험 워크트리의 세션은 하나뿐이고, 줄은 터미널 다음에 온다.
+  const wt = phone.locator('[data-kind="worktree"]', { hasText: 'krill-conf-' }).first()
+  await wt.getByRole('button').last().click({ timeout: 20_000 })
   await expect(figure(phone).first()).toBeVisible({ timeout: 30_000 })
   await figure(phone).first().scrollIntoViewIfNeeded()
   await expect(chart(phone)).toContainText('오사카')
