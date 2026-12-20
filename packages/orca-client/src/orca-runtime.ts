@@ -45,6 +45,15 @@ export type OrcaFrameBuffer = {
 
 export type OrcaScrcpyFrame = { config: boolean; keyFrame: boolean; pts: bigint; data: Buffer }
 
+/** 그림 안 이미지 하나를 읽은 결과와 한 그림의 이미지 묶음. 내용은 orca가 정한다. */
+export type OrcaVisualImageLabels = {
+  not_found: string
+  not_an_image: string
+  too_large: string
+  unavailable: string
+}
+export type OrcaVisualImages = { reads: ReadonlyMap<string, unknown>; revision: string }
+
 export type PairingOffer = { readonly [key: string]: unknown }
 
 export type OrcaBundle = {
@@ -124,6 +133,18 @@ export type OrcaBundle = {
     expectedRuntimeFence: number | null
     body: unknown
   }): Record<string, unknown>
+  parseNativeChatVisualDirectiveLine(line: string): { file: string; title: string | null } | null
+  isPendingNativeChatVisualDirectiveTail(lastLine: string): boolean
+  NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE: number
+  findNativeChatVisualImageRefs(html: string): { start: number; end: number; src: string }[]
+  extractNativeChatVisualStaticLinks(html: string): ReadonlySet<string>
+  readNativeChatVisualImages(args: {
+    html: string
+    call: (params: { src: string; knownRevision?: string; offset?: number; maxBytes?: number }) => Promise<unknown>
+    previous: (src: string) => undefined
+    wanted: () => boolean
+  }): Promise<OrcaVisualImages | 'abandoned'>
+  composeNativeChatVisualPage(html: string, images: OrcaVisualImages, labels: OrcaVisualImageLabels): string
   recognizeAgentProcess(processName: string | null | undefined): { agent: string } | null
 }
 
