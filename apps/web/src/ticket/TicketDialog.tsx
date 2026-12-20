@@ -1,8 +1,16 @@
-import { TICKET_STATUSES, ticketKey, type Member, type Ticket, type TicketStatus } from '@krill/protocol'
+import {
+  TICKET_STATUSES,
+  ticketKey,
+  type BrowserSpaceView,
+  type Member,
+  type Ticket,
+  type TicketStatus,
+} from '@krill/protocol'
 import { useState, type ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { DialogFrame, fieldLabel, ghostBtn, input, primaryBtn } from '../team/DialogFrame.js'
 import { KNOWN_TAGS } from './tags.js'
+import { TicketSpaces } from './TicketSpaces.js'
 
 export type TicketDraft = {
   title: string
@@ -25,6 +33,9 @@ type Props = {
   onClose(): void
   /** 연 티켓이 다른 화면에서 지워졌다(입력은 남기고 저장만 막는다). */
   gone?: boolean
+  /** 에이전트의 브라우저 공간. 이 티켓의 것만 보인다. */
+  spaces?: BrowserSpaceView[]
+  onSpace?(id: string): void
 }
 
 export const draftOf = (k: Ticket | undefined, status: TicketStatus = 'todo'): TicketDraft => ({
@@ -37,7 +48,18 @@ export const draftOf = (k: Ticket | undefined, status: TicketStatus = 'todo'): T
 })
 
 /** 티켓 대화상자(시안에 없어 만든 것): 제목·설명·태그·담당·상태·링크, Start with 팀원, 두 번 눌러 삭제. */
-export function TicketDialog({ ticket, status, members, onSave, onDelete, onStart, onClose, gone }: Props) {
+export function TicketDialog({
+  ticket,
+  status,
+  members,
+  onSave,
+  onDelete,
+  onStart,
+  onClose,
+  gone,
+  spaces,
+  onSpace,
+}: Props) {
   const { t } = useI18n()
   const [d, setD] = useState<TicketDraft>(() => draftOf(ticket, status))
   const [busy, setBusy] = useState(false)
@@ -47,6 +69,15 @@ export function TicketDialog({ ticket, status, members, onSave, onDelete, onStar
   const run = (p: () => Promise<void>, after: () => void) => {
     setBusy(true)
     p().then(after, () => setBusy(false))
+  }
+  /** 고친 글이 있으면 저장한 뒤 공간을 연다. 저장할 수 없으면 그대로 둔다. */
+  const openSpace = (id: string) => {
+    const go = () => {
+      onSpace?.(id)
+      onClose()
+    }
+    if (JSON.stringify(d) === JSON.stringify(draftOf(ticket))) return go()
+    if (!busy && clean.title && !gone) run(() => onSave(clean), go)
   }
   const field = (label: string, el: ReactNode) => (
     <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -186,6 +217,7 @@ export function TicketDialog({ ticket, status, members, onSave, onDelete, onStar
             />,
           )}
         </div>
+        {ticket && <TicketSpaces ticket={ticket} spaces={spaces ?? []} onOpen={openSpace} />}
       </div>
     </DialogFrame>
   )

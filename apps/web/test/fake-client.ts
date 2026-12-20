@@ -7,6 +7,8 @@ import type {
   DeviceInput,
   DeviceListResponse,
   BrowserScreenInput,
+  BrowserSend,
+  PickedElement,
   DeviceSummary,
   HostSummary,
   HostUsage,
@@ -68,6 +70,8 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   const pushCalls: string[] = []
   const browserCalls: string[] = []
   const screens: FakeScreen[] = []
+  const picks: ((e: PickedElement | null) => void)[] = []
+  const elements: BrowserSend[] = []
   const browserFail: { error?: Error } = {}
   const browser = async (call: string) => {
     browserCalls.push(call)
@@ -226,6 +230,20 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       returnSpace: (id, save) => browser(`return ${id}${save ? ` ${save}` : ''}`),
       answerSpace: (id, ask, allow) => browser(`answer ${id} ${ask} ${allow}`),
       resetLogin: () => browser('reset login'),
+      pick: async (id, signal) => {
+        await browser(`pick ${id}`)
+        return new Promise((ok, no) => {
+          picks.push(ok)
+          signal.addEventListener('abort', () => {
+            browserCalls.push(`cancel ${id}`)
+            no(signal.reason as Error)
+          })
+        })
+      },
+      send: async (m) => {
+        await browser('send')
+        elements.push(m)
+      },
     },
     push: {
       status: async () => ({ publicKey: 'B' + 'A'.repeat(86), subscribed: ext.pushOn }),
@@ -405,6 +423,9 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     usageCalls,
     pushCalls,
     browserCalls,
+    /** 고르기를 끝내는 손과, 채팅에 보낸 요소. */
+    picks,
+    elements,
     screens,
     browserFail,
     get settings() {

@@ -77,7 +77,10 @@ const look = (image: string) =>
     const { width, height } = im.getSize()
     const i = (Math.floor(height * 0.2) * width + Math.floor(width / 2)) * 4
     const [b, g, r] = im.toBitmap().subarray(i, i + 3)
-    return { ratio: Math.round((width / height) * 10) / 10, color: [r, g, b].map((c) => c! > 100) }
+    return {
+      ratio: Math.round((width / height) * 10) / 10, // 강조 색이 섞이면 꺼진 색도 60을 넘는다. 화면 색 프로필에 따라 순색도 조금 다르다.
+      color: [r, g, b].map((c) => (c! > 120 ? 'on' : c! < 60 ? 'off' : c!)),
+    }
   }, image)
 
 beforeEach(async () => {
@@ -101,10 +104,19 @@ test('내 탭에서 누른 요소를 받고, 페이지는 눌리지 않고, 디�
   expect(element!.html).toContain('>사기</button>')
   expect(element!.styles['background-color']).toBe('rgb(200, 0, 0)')
   // 둘레를 더한 216×76에, 강조 색이 섞이지 않은 빨강.
-  expect(await look(element!.image!)).toEqual({ ratio: 2.8, color: [true, false, false] })
+  expect(await look(element!.image!)).toEqual({ ratio: 2.8, color: ['on', 'off', 'off'] })
   expect(await at('attached')).toBe(false)
   expect(await at('js', 'document.title')).toBe('고르기')
 })
+
+test('거듭 골라도 고르는 동안의 강조 색이 그림에 남지 않는다', async () => {
+  for (let i = 0; i < 8; i++) {
+    const got = pick()
+    await attached()
+    await click(100, 70)
+    expect((await look((await got).element!.image!)).color).toEqual(['on', 'off', 'off'])
+  }
+}, 20_000)
 
 test('스크롤한 페이지에서도 그 자리를 찍는다', async () => {
   await at('js', 'scrollTo(0, 1900)')
@@ -113,7 +125,7 @@ test('스크롤한 페이지에서도 그 자리를 찍는다', async () => {
   await click(100, 130)
   const { element } = await got
   expect(element!.selector).toBe('#low')
-  expect(await look(element!.image!)).toEqual({ ratio: 2.8, color: [false, false, true] })
+  expect(await look(element!.image!)).toEqual({ ratio: 2.8, color: ['off', 'off', 'on'] })
 })
 
 test('다른 출처의 iframe 안도 고른다', async () => {
@@ -123,7 +135,7 @@ test('다른 출처의 iframe 안도 고른다', async () => {
   const { element } = await got
   expect(element).toMatchObject({ url: `${site.url}/pick`, selector: '#in' })
   expect(element!.frame).toMatch(/\/pick-inner$/)
-  expect(await look(element!.image!)).toEqual({ ratio: 2.4, color: [false, true, false] })
+  expect(await look(element!.image!)).toEqual({ ratio: 2.4, color: ['off', 'on', 'off'] })
 })
 
 test('글자로 보이는 비밀번호가 있으면 값도 그림도 주지 않는다', async () => {

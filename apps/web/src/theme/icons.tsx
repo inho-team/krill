@@ -65,6 +65,12 @@ export const GlobeIcon = (p: P) => (
     <path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3" />
   </Svg>
 )
+export const PickIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M20 10V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5" />
+    <path d="m12 12 8 3-3.5 1.5L15 20z" />
+  </Svg>
+)
 export const CloseIcon = (p: P) => (
   <Svg {...p}>
     <path d="M6 6l12 12M18 6 6 18" />

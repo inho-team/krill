@@ -74,6 +74,21 @@ function markDownloaded(path: string): void {
 
 /** 고른 요소의 그림에 함께 담는 둘레(CSS px). */
 const SHOT_PAD = 8
+/** 화면이 다시 그려지기를 기다리는 한도. 페이지가 멈췄으면 기다리지 않고 찍는다. */
+const REPAINT_MS = 500
+/** 페이지의 코드와 섞이지 않는 실행 환경 번호. */
+const SHOT_WORLD = 901
+
+/** 방금 끈 강조 표시가 그림에 남지 않게, 화면이 몇 번 새로 그려질 때까지 기다린다. */
+async function repainted(wc: WebContents): Promise<void> {
+  const code = 'new Promise((r) => { let n = 4; const f = () => (--n ? requestAnimationFrame(f) : r()); f() })'
+  let limit: NodeJS.Timeout | undefined
+  await Promise.race([
+    wc.executeJavaScriptInIsolatedWorld(SHOT_WORLD, [{ code }]).catch(() => {}),
+    new Promise((r) => (limit = setTimeout(r, REPAINT_MS))),
+  ])
+  clearTimeout(limit)
+}
 
 type Cdp = Awaited<ReturnType<BrowserHost['cdp']>>
 const cdpOf = (dbg: WebContents['debugger']): Cdp => ({
@@ -650,6 +665,8 @@ export function createBrowserHost(opts: {
       const p = pages.get(pageId)
       const wc = live(pageId)
       if (!p?.placed || !wc) return ''
+      await repainted(wc)
+      if (!p.placed || wc.isDestroyed()) return ''
       const zoom = wc.getZoomFactor()
       const view = p.view.getBounds()
       const left = Math.max(0, Math.floor((rect.x - SHOT_PAD) * zoom))

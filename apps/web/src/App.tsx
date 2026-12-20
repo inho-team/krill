@@ -473,7 +473,13 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               onOpenDiff={(path, staged) => selected && store.openFile(selected, path, { staged })}
             />
           ) : (
-            <TicketsPanel tickets={tickets} members={members} agents={agents} onOpen={(id) => setTicketAt({ id })} />
+            <TicketsPanel
+              tickets={tickets}
+              members={members}
+              agents={agents}
+              spaces={browserSpaces}
+              onOpen={(id) => setTicketAt({ id })}
+            />
           )}
         </aside>
       </div>
@@ -527,6 +533,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           {...(ticketAt.status ? { status: ticketAt.status } : {})}
           gone={!!ticketAt.id && !tickets.some((k) => k.id === ticketAt.id)}
           members={members}
+          spaces={browserSpaces}
+          onSpace={(id) => {
+            setBoard(false)
+            store.openSpace(id)
+          }}
           onSave={(d) => (ticketAt.id ? store.patchTicket(ticketAt.id, d) : store.createTicket(d))}
           onDelete={() => (ticketAt.id ? store.deleteTicket(ticketAt.id) : Promise.resolve())}
           onStart={() => ticketAt.id && startTicket(ticketAt.id)}

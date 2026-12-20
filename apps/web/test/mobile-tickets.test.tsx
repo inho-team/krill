@@ -90,3 +90,22 @@ test('board button opens the full-screen board with fixed-width columns', async 
   fireEvent.click(within(board).getByRole('button', { name: 'Close' }))
   expect(screen.queryByRole('dialog')).toBeNull()
 })
+
+test('티켓 시트에서 공간을 열면 그 탭으로 간다', async () => {
+  const { store, fake, onOpen } = await setup()
+  act(() =>
+    fake.emit({
+      v: 1,
+      type: 'browser.changed',
+      available: true,
+      pages: [],
+      spaces: [{ id: 'sp_a', name: '요금제 조사', state: 'agent', running: false, pages: [], ticket: 'KRL-40' }],
+    }),
+  )
+  fireEvent.click(screen.getByText('Ticket 40'))
+  fireEvent.click(screen.getByText('요금제 조사'))
+  await flush()
+  expect(store.get().activeTabId).toBe('space-sp_a')
+  expect(onOpen).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})

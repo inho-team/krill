@@ -1,4 +1,4 @@
-import { DEFAULT_PERSONALITY, type Member, type Ticket } from '@krill/protocol'
+import { DEFAULT_PERSONALITY, type BrowserSpaceView, type Member, type Ticket } from '@krill/protocol'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/index.js'
@@ -174,4 +174,68 @@ test('dropping a card on itself does not move it', () => {
   fireEvent.dragStart(card)
   fireEvent.drop(card)
   expect(onMove).not.toHaveBeenCalled()
+})
+
+const space = (id: string, ticket?: string): BrowserSpaceView => ({
+  id,
+  name: `공간 ${id}`,
+  state: 'agent',
+  running: false,
+  pages: [],
+  ...(ticket ? { ticket } : {}),
+})
+const spaces = [space('a', 'KRL-40'), space('b', 'KRL-41'), space('c')]
+
+test('티켓의 공간만 보이고, 고친 글이 있으면 저장한 뒤 연다', async () => {
+  const did: string[] = []
+  let ok = false
+  const show = () =>
+    render(
+      <I18nProvider lang="ko">
+        <TicketDialog
+          ticket={tickets[0]!}
+          members={members}
+          spaces={spaces}
+          onSpace={(id) => void did.push(`open ${id}`)}
+          onSave={async (d) => {
+            did.push(`save ${d.title}`)
+            if (!ok) throw new Error('끊김')
+          }}
+          onDelete={async () => {}}
+          onStart={() => {}}
+          onClose={() => void did.push('close')}
+        />
+      </I18nProvider>,
+    )
+  show()
+  expect(screen.queryByText('공간 b')).toBeNull()
+  expect(screen.queryByText('공간 c')).toBeNull()
+  fireEvent.click(screen.getByText('공간 a'))
+  expect(did.splice(0)).toEqual(['open a', 'close'])
+  fireEvent.change(screen.getByLabelText('제목'), { target: { value: '고친 제목' } })
+  // 저장하지 못했으면 창을 닫지 않는다.
+  fireEvent.click(screen.getByText('공간 a'))
+  await flush()
+  expect(did.splice(0)).toEqual(['save 고친 제목'])
+  ok = true
+  fireEvent.click(screen.getByText('공간 a'))
+  await flush()
+  expect(did.splice(0)).toEqual(['save 고친 제목', 'open a', 'close'])
+  // 제목을 비웠으면 저장할 수 없으므로 열지도 않는다.
+  fireEvent.change(screen.getByLabelText('제목'), { target: { value: ' ' } })
+  fireEvent.click(screen.getByText('공간 a'))
+  await flush()
+  expect(did).toEqual([])
+})
+
+test('공간이 있는 티켓 줄에 표시를 붙인다', () => {
+  const { container } = render(
+    <I18nProvider lang="ko">
+      <TicketsPanel tickets={tickets} members={members} agents={agents} spaces={spaces} onOpen={() => {}} />
+    </I18nProvider>,
+  )
+  const marked = [...container.querySelectorAll('[data-ticket]')].filter((e) =>
+    within(e as HTMLElement).queryByTitle('브라우저 공간'),
+  )
+  expect(marked.map((e) => e.getAttribute('data-ticket'))).toEqual(['k40', 'k41'])
 })

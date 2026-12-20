@@ -4,6 +4,7 @@ import { useI18n } from '../i18n/index.js'
 import { AddressBar } from './AddressBar.js'
 import { AskCard } from './AskCard.js'
 import { ScreenView } from './ScreenView.js'
+import { usePick } from './usePick.js'
 import { usePlacedPage } from './usePlacedPage.js'
 import { pageLabel, useSpace } from './useSpace.js'
 
@@ -16,10 +17,13 @@ export function SpacePane({ store, tab, active }: { store: KrillStore; tab: Spac
   const s = useSpace(store, tab)
   const { api, space, pages, page, mine, elsewhere, busy, name, site } = s
   const placed = mine && !s.remote
-  const { area, still } = usePlacedPage(page?.id, active && placed && !page?.sleeping && !page?.error)
+  const show = active && placed && !page?.sleeping && !page?.error
+  const { area, still } = usePlacedPage(page?.id, show)
+  const pick = usePick(store, page?.id, show, space?.session)
   if (!space) return null
   const controls = (
     <>
+      {pick.button}
       {mine ? (
         <Driver color="var(--blue)">{t('space.mine')}</Driver>
       ) : elsewhere ? (
@@ -111,6 +115,7 @@ export function SpacePane({ store, tab, active }: { store: KrillStore; tab: Spac
           {controls}
         </div>
       )}
+      {pick.below}
       {space.ask && (
         <AskCard
           // 요청이 바뀌면 새 카드다. 앞의 카드에서 누르던 것을 잇지 않는다.
