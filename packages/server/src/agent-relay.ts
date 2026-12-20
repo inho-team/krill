@@ -98,12 +98,13 @@ export class AgentRelay {
     } else if (fence > (this.loose.get(k) ?? 0)) this.loose.set(k, fence)
   }
 
-  async send(hostId: string, sessionId: string, text: string): Promise<void> {
+  async send(hostId: string, sessionId: string, text: string, images: string[] = []): Promise<void> {
     const { fence } = await this.opts.deps.sendAgentMessage(
       this.opts.connection(hostId),
       sessionId,
       this.state(hostId, sessionId).fence,
       text,
+      ...(images.length ? [images] : []),
     )
     this.setFence(hostId, sessionId, fence)
   }

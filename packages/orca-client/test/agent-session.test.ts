@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const calls: { method: string; params: Record<string, unknown> }[] = []
 let reply: unknown = { ok: true, fence: 3, value: {} }
+let failOn: string | undefined
 vi.mock('../src/rpc.js', async (orig) => {
   const real = await orig<typeof import('../src/rpc.js')>()
   return {
@@ -9,6 +10,7 @@ vi.mock('../src/rpc.js', async (orig) => {
     ensureClientHome: () => {},
     callOrcaRaw: async (_conn: unknown, method: string, params: Record<string, unknown>) => {
       calls.push({ method, params })
+      if (failOn === method) return { id: 'x', ok: false, error: { code: 'boom', message: '가득 참' } }
       return { id: 'x', ok: true, result: reply }
     },
   }
@@ -21,11 +23,13 @@ const {
   respondApproval,
   sendAgentMessage,
   stopAgent,
+  uploadAgentImage,
 } = await import('../src/agent-session.js')
 const { orca } = await import('../src/orca-runtime.js')
 
 beforeEach(() => {
   calls.length = 0
+  failOn = undefined
   reply = { ok: true, fence: 3, value: {} }
 })
 
@@ -67,6 +71,50 @@ describe('에이전트 쓰기', () => {
   test('stop sends turnId without it', async () => {
     await stopAgent({}, 'sess-0001', 1, { turnId: 't1', conversationStop: false })
     expect(calls[0]!.params).toMatchObject({ turnId: 't1' })
+  })
+
+  test('글 뒤에 그림을 붙여 보낸다', async () => {
+    await sendAgentMessage({}, 'sess-0001', 2, '고쳐 줘', ['/store/a.png'])
+    expect(calls[0]!.params.body).toEqual({
+      kind: 'message',
+      role: 'user',
+      blocks: [
+        { type: 'text', text: '고쳐 줘' },
+        { type: 'image-ref', path: '/store/a.png' },
+      ],
+    })
+  })
+
+  test('그림을 나눠 올리고 그 기기의 경로를 준다', async () => {
+    const bytes = Buffer.alloc(384 * 1024 + 10, 7)
+    reply = { uploadId: 'up-1', path: '/store/up-1/el.png', name: 'el.png', byteLength: bytes.length }
+    const path = await uploadAgentImage(
+      {},
+      { sessionId: 'sess-0001', name: 'el.png', base64: bytes.toString('base64') },
+    )
+    expect(path).toBe('/store/up-1/el.png')
+    expect(calls.map((c) => c.method.split('.')[1])).toEqual([
+      'uploadStart',
+      'uploadAppend',
+      'uploadAppend',
+      'uploadCommit',
+    ])
+    expect(calls[0]!.params).toEqual({ sessionId: 'sess-0001', name: 'el.png', byteLength: bytes.length })
+    expect(calls[2]!.params).toEqual({
+      uploadId: 'up-1',
+      offset: 384 * 1024,
+      contentBase64: Buffer.alloc(10, 7).toString('base64'),
+    })
+  })
+
+  test('올리다 실패하면 취소하고, 모르는 응답은 메서드 이름을 담아 알린다', async () => {
+    reply = { uploadId: 'up-1' }
+    failOn = 'agentSessionAttachment.uploadAppend'
+    const image = { sessionId: 's', name: 'el.png', base64: 'AAAA' }
+    await expect(uploadAgentImage({}, image)).rejects.toThrow(/uploadAppend.*boom/)
+    expect(calls.at(-1)).toEqual({ method: 'agentSessionAttachment.uploadAbort', params: { uploadId: 'up-1' } })
+    failOn = undefined
+    await expect(uploadAgentImage({}, image)).rejects.toThrow(/uploadCommit/)
   })
 
   test('send returns new fence and refusal becomes error', async () => {

@@ -6,8 +6,11 @@ import { randomUUID } from 'node:crypto'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { BrowserService, type BrowserHost } from './browser.js'
+import { BrowserError } from './browser-url.js'
 import { BrowserAgents } from './browser-agent.js'
 import { BrowserScreens } from './browser-screen.js'
+import { BrowserPicker } from './browser-pick.js'
+import { BrowserSessions } from './browser-sessions.js'
 import { mountBrowserRoutes } from './browser-routes.js'
 import { AgentRelay } from './agent-relay.js'
 import { AgentStatusWatcher } from './agent-status.js'
@@ -254,16 +257,31 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
       [port, opts.externalPort ?? 47801, opts.cloudflarePort ?? 47802, opts.cliPort ?? 47803].filter((p) => p > 0),
   })
   browser.on('pages', (snap: BrowserSnapshot) => alerter.onSpaces(snap.spaces))
+  const assigneeOf = (ticket: string | undefined) => {
+    const n = ticket === undefined ? undefined : parseTicketKey(ticket)
+    const id = n && tickets.snapshot().tickets.find((t) => t.number === n)?.assigneeId
+    return id ? teams.snapshot().members.find((m) => m.id === id) : undefined
+  }
+  const browserSessions = new BrowserSessions({
+    local: () => hosts.summaries().find((h) => h.isLocal)?.id,
+    root: async (hostId, me) => deps.agentRoot(hosts.connection(hostId), me),
+    isChat: (hostId, sessionId) => !!watcher.find(hostId, sessionId),
+    assignee: (ticket) => assigneeOf(ticket)?.session,
+    send: async (hostId, id, text, requestId) => deps.sendToAgent(hosts.connection(hostId), { id, text, requestId }),
+    changed: () => browser.refresh(),
+    log,
+  })
   const browserAgents = new BrowserAgents({
     browser,
     store,
+    session: (me) => browserSessions.of(me),
+    resumed: (s) => void browserSessions.tell(s),
     // 세션이 묶인 팀원, 없으면 티켓의 담당 팀원.
     who: ({ me, ticket }) => {
-      const { members } = teams.snapshot()
-      const n = ticket === undefined ? undefined : parseTicketKey(ticket)
-      const assignee = tickets.snapshot().tickets.find((t) => t.number === n)?.assigneeId
-      const bound = me ? members.find((m) => m.session?.sessionId === me) : undefined
-      return (bound ?? members.find((m) => m.id === assignee))?.name
+      const at = browserSessions.of(me)
+      const bound =
+        at && teams.snapshot().members.find(({ session: b }) => b?.hostId === at.hostId && b.sessionId === at.sessionId)
+      return (bound ?? assigneeOf(ticket))?.name
     },
   })
   const app = createApi(hosts, {
@@ -315,7 +333,24 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   })
   mountRemoteRoutes(app, external, remote)
   mountDaemonRoutes(app, hosts, daemons)
-  mountBrowserRoutes(app, browser, browserAgents)
+  mountBrowserRoutes(app, browser, browserAgents, {
+    picker: new BrowserPicker(browser, browserAgents),
+    send: async ({ hostId, sessionId, text, image }) => {
+      if (!watcher.find(hostId, sessionId)) throw new BrowserError('session_gone', '닫혔거나 없는 채팅이다.')
+      if (image && !hosts.capabilities(hostId).includes('agent-session.attachments.v1'))
+        throw new BrowserError('no_images', '이 기기의 orca는 채팅 그림을 받지 못한다. 그림을 빼고 보낸다.')
+      const images = image
+        ? [
+            await deps.uploadAgentImage(hosts.connection(hostId), {
+              sessionId,
+              name: 'krill-element.png',
+              base64: image,
+            }),
+          ]
+        : []
+      await agents.send(hostId, sessionId, text, images)
+    },
+  })
   // krill 명령은 화면과 다른 토큰을 쓴다. 정적 파일 처리보다 먼저 붙인다.
   const cliToken = randomBytes(32).toString('hex')
   const lookup = new CliLookup(hosts, log)

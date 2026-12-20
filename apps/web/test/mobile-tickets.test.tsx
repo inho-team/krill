@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { createKrillStore } from '../src/api/store.js'
 import { I18nProvider } from '../src/i18n/index.js'
+import { TicketSheet } from '../src/mobile/TicketSheet.js'
 import { TicketsScreen } from '../src/mobile/TicketsScreen.js'
 import { connectedHost, fakeClient } from './fake-client.js'
 
@@ -89,4 +90,50 @@ test('board button opens the full-screen board with fixed-width columns', async 
   expect(within(todo).getByText('GUI')).toBeTruthy()
   fireEvent.click(within(board).getByRole('button', { name: 'Close' }))
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('티켓 시트에서 공간을 열면 그 탭으로 간다', async () => {
+  const { store, fake, onOpen } = await setup()
+  act(() =>
+    fake.emit({
+      v: 1,
+      type: 'browser.changed',
+      available: true,
+      pages: [],
+      spaces: [{ id: 'sp_a', name: '요금제 조사', state: 'agent', running: false, pages: [], ticket: 'KRL-40' }],
+    }),
+  )
+  fireEvent.click(screen.getByText('Ticket 40'))
+  fireEvent.click(screen.getByText('요금제 조사'))
+  await flush()
+  expect(store.get().activeTabId).toBe('space-sp_a')
+  expect(onOpen).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('시트를 연 뒤 티켓이 바뀌었으면 고친 항목만 얹어 저장한다', async () => {
+  const did: string[] = []
+  const ui = (ticket: Ticket) => (
+    <I18nProvider lang="en">
+      <TicketSheet
+        ticket={ticket}
+        members={[m1]}
+        spaces={[{ id: 'sp_a', name: '요금제 조사', state: 'agent', running: false, pages: [], ticket: 'KRL-40' }]}
+        onSpace={(id) => void did.push(`open ${id}`)}
+        onSave={async (d) => void did.push(`save ${d.title} ${d.status}`)}
+        onDelete={async () => {}}
+        onStart={() => {}}
+        onClose={() => {}}
+      />
+    </I18nProvider>
+  )
+  const { rerender } = render(ui(k(40, 'progress')))
+  rerender(ui(k(40, 'done')))
+  fireEvent.click(screen.getByText('요금제 조사'))
+  await flush()
+  expect(did.splice(0)).toEqual(['open sp_a'])
+  fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'New title' } })
+  fireEvent.click(screen.getByText('요금제 조사'))
+  await flush()
+  expect(did).toEqual(['save New title done', 'open sp_a'])
 })

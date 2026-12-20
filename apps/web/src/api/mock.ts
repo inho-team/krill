@@ -413,6 +413,8 @@ export function createMockClient(device = false): KrillClient {
       watch: () => ({ send: () => {}, close: () => {} }),
       returnSpace: async () => {},
       answerSpace: async () => {},
+      pick: async () => null,
+      send: async () => {},
       resetLogin: async () => {},
     },
     push: {

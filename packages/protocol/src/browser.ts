@@ -48,6 +48,8 @@ export type BrowserSpaceView = {
   ticket?: string
   /** 세션이나 티켓으로 찾은 팀원 이름. */
   who?: string
+  /** 공간을 만든 orca 세션. 목록에 나오는 ID다. */
+  session?: { hostId: string; sessionId: string }
   pages: BrowserPage[]
   last?: BrowserActivity
 }

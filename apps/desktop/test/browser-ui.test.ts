@@ -185,3 +185,42 @@ test('앱을 다시 켜면 탭 주소를 복원하고, 닫으면 사라진다', 
     )
     .toBe(0)
 })
+
+test('주소 줄의 버튼으로 요소를 고르면 보낼 글과 그림을 보여 준다', async () => {
+  await command(/New Browser Tab|새 브라우저 탭/)
+  await address().fill(`${site.url}/pick`)
+  await address().press('Enter')
+  const button = win.locator('[data-active-pane]').getByRole('button', { name: 'Pick an element to send' })
+  await button.click()
+  const press = (type: string) =>
+    app.evaluate(({ webContents }, t) => {
+      const { debugger: dbg } = webContents.getAllWebContents().find((w) => w.getURL().endsWith('/pick'))!
+      const button = t === 'mouseMoved' ? {} : { button: 'left', clickCount: 1 }
+      return dbg.sendCommand('Input.dispatchMouseEvent', { type: t, x: 100, y: 70, ...button }).then(() => '', String)
+    }, type)
+  await new Promise((r) => setTimeout(r, 700))
+  await shot('pick-on')
+  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await press(type)
+  const dialog = win.getByRole('dialog', { name: 'Send element' })
+  await dialog.waitFor()
+  expect(await dialog.getByLabel('Text to send').innerText()).toContain('#buy')
+  // 고르는 동안의 강조 색이 그림에 남지 않는다. 화면 색 프로필에 따라 순색도 조금 다르다.
+  const [r, g, b] = await dialog.locator('img').evaluate(async (i: HTMLImageElement) => {
+    await i.decode()
+    const c = Object.assign(document.createElement('canvas'), { width: i.naturalWidth, height: i.naturalHeight })
+    const x = c.getContext('2d')!
+    x.drawImage(i, 0, 0)
+    return [...x.getImageData(c.width / 2, Math.floor(c.height * 0.2), 1, 1).data]
+  })
+  expect({ red: r! > 120, green: g! < 60, blue: b! < 60 }, `${r},${g},${b}`).toEqual({
+    red: true,
+    green: true,
+    blue: true,
+  })
+  // 창이 페이지에 가리지 않는다.
+  await expect.poll(placed).toEqual([])
+  await shot('pick-dialog')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect.poll(async () => (await placed()).length).toBe(1)
+  expect(await button.getAttribute('aria-pressed')).toBe('false')
+})

@@ -30,6 +30,7 @@ async function rig() {
   const driver: Driver = {
     run: async () => ({ receipt: {} }),
     control: async () => {},
+    pickOne: async () => undefined,
     input: (m) => void calls.push(`${m.type}${'phase' in m ? ` ${m.phase}` : ''}${'x' in m ? ` ${m.x},${m.y}` : ''}`),
     dispose: () => {},
   }

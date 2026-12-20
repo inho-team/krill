@@ -179,3 +179,46 @@ test('members on no team still show under No team', () => {
   fireEvent.click(within(loose).getByRole('button', { name: 'Member settings' }))
   expect(edited).toEqual(['m9'])
 })
+
+test('브라우저 공간을 쓰는 세션과 팀원 줄에서 공간을 연다', () => {
+  const opened: string[] = []
+  const m = {
+    id: 'm1',
+    name: '서하',
+    color: '#D0694A',
+    role: '',
+    engine: 'claude',
+    personality: DEFAULT_PERSONALITY,
+    instructions: '',
+    createdAt: 1,
+    session: { hostId: 'h1', worktreeId: 'w', sessionId: 's2' },
+  } satisfies Member
+  const space = (id: string, sessionId: string, state: 'agent' | 'waiting' = 'agent') => ({
+    id,
+    name: id,
+    state,
+    running: false,
+    pages: [],
+    session: { hostId: 'h1', sessionId },
+  })
+  render(
+    <I18nProvider lang="ko">
+      <AgentsPanel
+        hosts={[connectedHost()]}
+        agents={{ h1: [summary({ title: '조사' }), summary({ sessionId: 's2' }), summary({ sessionId: 's3' })] }}
+        teams={[]}
+        members={[m]}
+        spaces={[space('a', 's1'), space('b', 's2'), space('c', 's2', 'waiting')]}
+        onSpace={(id) => opened.push(id)}
+        onAttach={() => opened.push('세션')}
+        onMember={() => opened.push('팀원')}
+        onEditMember={() => undefined}
+      />
+    </I18nProvider>,
+  )
+  const open = screen.getAllByRole('button', { name: '브라우저 공간 열기' })
+  expect(open).toHaveLength(2)
+  for (const b of open) fireEvent.click(b)
+  // 답이 필요한 공간을 먼저 연다.
+  expect(opened.toSorted()).toEqual(['a', 'c'])
+})

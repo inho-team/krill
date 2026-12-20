@@ -88,6 +88,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     waitForAgent: rec('wait', { status: 'unproven', reason: 'receipt_unavailable' }),
     readAgent: rec('read', { kind: 'chat', entries: [], limited: false }),
     sendAgentMessage: rec('send', { fence: 5 }),
+    uploadAgentImage: rec('upload', '/store/el.png'),
     stopAgent: rec('stop'),
     respondApproval: rec('approve'),
     agentOptions: rec('options', { models: [], current: { model: 'opus' } }),
@@ -175,5 +176,5 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       c.emit('state', c.state)
     }
   }
-  return { deps, streams, sent, statusSubs, agentStreams, agentCalls, disconnect }
+  return { deps, streams, sent, statusSubs, agentStreams, agentCalls, conns, disconnect }
 }

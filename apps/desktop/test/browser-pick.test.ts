@@ -1,0 +1,276 @@
+import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import type { PickedElement } from '@krill/protocol'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
+import { startSite } from './site.js'
+
+// 빌드한 앱에서 요소를 고른다. 창은 숨기고 데이터는 임시 폴더에 둔다.
+const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
+const AREA = { x: 300, y: 200, width: 700, height: 500 }
+declare global {
+  var krillFocused: () => number
+}
+type Krill = { krill: { sessionToken: string } }
+let app: ElectronApplication
+let win: Page
+let userData: string
+let site: Awaited<ReturnType<typeof startSite>>
+let page: string
+
+beforeAll(async () => {
+  site = await startSite()
+  userData = mkdtempSync(join(tmpdir(), 'krill-browser-pick-'))
+  app = await electron.launch({
+    args: [main],
+    env: { ...process.env, KRILL_USER_DATA: userData, KRILL_TEST_HIDDEN: '1' },
+  })
+  win = await app.firstWindow()
+  await win.waitForSelector('header', { timeout: 30_000 })
+})
+afterAll(async () => {
+  await app?.close()
+  await site?.close()
+  rmSync(userData, { recursive: true, force: true, maxRetries: 5 })
+}, 20_000)
+
+const place = (id: string) => win.evaluate(`window.krill.browser.place(${JSON.stringify(id)}, ${JSON.stringify(AREA)})`)
+/** 시험 페이지의 webContents에서 일한다. */
+const at = <T>(what: 'js' | 'attached' | 'cdp', code = '', params: object = {}) =>
+  app.evaluate(
+    async ({ webContents }, a) => {
+      const wc = webContents.getAllWebContents().find((w) => w.getURL().endsWith('/pick'))!
+      if (a.what === 'attached') return wc.debugger.isAttached() as T
+      if (a.what === 'cdp') return (await wc.debugger.sendCommand(a.code, a.params)) as T
+      return (await wc.executeJavaScript(a.code)) as T
+    },
+    { what, code, params },
+  )
+/** 창이 쓰는 경로로 고르기를 시작한다. */
+const pick = (id = page) =>
+  win.evaluate(
+    (i) =>
+      fetch(`/api/v1/browser/pages/${i}/pick`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${(window as unknown as Krill).krill.sessionToken}` },
+      }).then((r) => r.json() as Promise<{ element: PickedElement | null }>),
+    id,
+  )
+const attached = () => expect.poll(() => at<boolean>('attached')).toBe(true)
+const click = async (x: number, y: number) => {
+  // 검사 모드가 켜질 시간을 준다.
+  await new Promise((r) => setTimeout(r, 500))
+  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased'])
+    await at('cdp', 'Input.dispatchMouseEvent', {
+      type,
+      x,
+      y,
+      ...(type === 'mouseMoved' ? {} : { button: 'left', clickCount: 1 }),
+    }).catch((e: Error) => {
+      // 누르는 순간 고르기가 끝나 디버거가 떨어질 수 있다.
+      if (!/not attached|no target|target closed|detached/i.test(e.message)) throw e
+    })
+}
+/** 그림의 비율과 가운데 색. */
+const look = (image: string) =>
+  app.evaluate(({ nativeImage }, b64) => {
+    const im = nativeImage.createFromBuffer(Buffer.from(b64, 'base64'))
+    const { width, height } = im.getSize()
+    const i = (Math.floor(height * 0.2) * width + Math.floor(width / 2)) * 4
+    const [b, g, r] = im.toBitmap().subarray(i, i + 3)
+    return {
+      ratio: Math.round((width / height) * 10) / 10, // 강조 색이 섞이면 꺼진 색도 60을 넘는다. 화면 색 프로필에 따라 순색도 조금 다르다.
+      color: [r, g, b].map((c) => (c! > 120 ? 'on' : c! < 60 ? 'off' : c!)),
+    }
+  }, image)
+
+beforeEach(async () => {
+  page = await app.evaluate((_e, u) => {
+    const browser = globalThis.krillBrowser
+    for (const p of browser.snapshot().pages) browser.closePage(p.id)
+    return browser.openMine(u).id
+  }, `${site.url}/pick`)
+  await expect
+    .poll(() => at<string>('js', 'document.readyState + !!document.getElementById("low")').catch(() => ''))
+    .toBe('completetrue')
+  await place(page)
+})
+
+test('내 탭에서 누른 요소를 받고, 페이지는 눌리지 않고, 디버거는 떨어진다', async () => {
+  const got = pick()
+  await attached()
+  await click(100, 70)
+  const { element } = await got
+  expect(element).toMatchObject({ url: `${site.url}/pick`, selector: '#buy' })
+  expect(element!.html).toContain('>사기</button>')
+  expect(element!.styles['background-color']).toBe('rgb(200, 0, 0)')
+  // 둘레를 더한 216×76에, 강조 색이 섞이지 않은 빨강.
+  expect(await look(element!.image!)).toEqual({ ratio: 2.8, color: ['on', 'off', 'off'] })
+  expect(await at('attached')).toBe(false)
+  expect(await at('js', 'document.title')).toBe('고르기')
+})
+
+test('거듭 골라도 고르는 동안의 강조 색이 그림에 남지 않는다', async () => {
+  for (let i = 0; i < 8; i++) {
+    const got = pick()
+    await attached()
+    await click(100, 70)
+    expect((await look((await got).element!.image!)).color).toEqual(['on', 'off', 'off'])
+  }
+}, 20_000)
+
+test('스크롤한 페이지에서도 그 자리를 찍는다', async () => {
+  await at('js', 'scrollTo(0, 1900)')
+  const got = pick()
+  await attached()
+  await click(100, 130)
+  const { element } = await got
+  expect(element!.selector).toBe('#low')
+  expect(await look(element!.image!)).toEqual({ ratio: 2.8, color: ['off', 'off', 'on'] })
+})
+
+test('다른 출처의 iframe 안도 고른다', async () => {
+  const got = pick()
+  await attached()
+  await click(100, 280)
+  const { element } = await got
+  expect(element).toMatchObject({ url: `${site.url}/pick`, selector: '#in' })
+  expect(element!.frame).toMatch(/\/pick-inner$/)
+  expect(await look(element!.image!)).toEqual({ ratio: 2.4, color: ['off', 'on', 'off'] })
+})
+
+test('글자로 보이는 비밀번호가 있으면 값도 그림도 주지 않는다', async () => {
+  const got = pick()
+  await attached()
+  await click(320, 190)
+  const { element } = await got
+  expect(element!.selector).toBe('#f')
+  expect(element!.noImage).toBe('secret')
+  expect(element!.image).toBeUndefined()
+  expect(JSON.stringify(element)).not.toContain('hunter2')
+})
+
+test('비밀번호 칸이라는 표시가 이름이나 라벨뿐이어도 알아본다', async () => {
+  for (const [y, id, value] of [
+    [90, '#f2', 'hunter3'],
+    [190, '#f3', 'hunter4'],
+  ] as const) {
+    const got = pick()
+    await attached()
+    await click(590, y)
+    const { element } = await got
+    expect(element).toMatchObject({ selector: id, noImage: 'secret' })
+    expect(JSON.stringify(element)).not.toContain(value)
+  }
+  // 보통 칸은 그대로 보낸다.
+  const got = pick()
+  await attached()
+  await click(590, 290)
+  const { element } = await got
+  expect(element!.selector).toBe('#f4')
+  expect(element!.html).toContain('krill')
+  expect(element!.image).toBeTruthy()
+})
+
+test('입력을 받던 페이지를 떼면 krill 창이 입력을 받는다', async () => {
+  // 숨긴 창에는 초점이 없으므로, 페이지가 초점을 가진 것으로 치고 창에 초점을 주는지 본다.
+  const moved = (focused: boolean) =>
+    app.evaluate(
+      ({ webContents }, a) => {
+        const all = webContents.getAllWebContents()
+        const inner = all.find((w) => w.getURL().endsWith('/pick'))!
+        const outer = all.find((w) => w.getURL().startsWith(a.url))!
+        let n = 0
+        inner.isFocused = () => a.focused
+        outer.focus = () => void n++
+        globalThis.krillFocused = () => n
+      },
+      { focused, url: new URL(win.url()).origin },
+    )
+  const drop = async () => {
+    await win.evaluate(`window.krill.browser.place(${JSON.stringify(page)}, null)`)
+    await new Promise((r) => setTimeout(r, 200))
+    return app.evaluate(() => globalThis.krillFocused())
+  }
+  await moved(false)
+  expect(await drop()).toBe(0)
+  await place(page)
+  await moved(true)
+  expect(await drop()).toBe(1)
+})
+
+test('화면이 요청을 끊거나 탭을 닫으면 고르기가 끝난다', async () => {
+  const cut = win.evaluate((i) => {
+    const c = new AbortController()
+    Object.assign(globalThis, { cut: () => c.abort() })
+    return fetch(`/api/v1/browser/pages/${i}/pick`, {
+      method: 'POST',
+      signal: c.signal,
+      headers: { authorization: `Bearer ${(window as unknown as Krill).krill.sessionToken}` },
+    }).then(
+      () => '끝',
+      () => '끊음',
+    )
+  }, page)
+  await attached()
+  await win.evaluate('cut()')
+  expect(await cut).toBe('끊음')
+  await expect.poll(() => at('attached')).toBe(false)
+  const got = pick()
+  await attached()
+  await app.evaluate((_e, p) => globalThis.krillBrowser.closePage(p), page)
+  expect(await got).toEqual({ element: null })
+})
+
+test('멈춘 페이지에서 취소해도 디버거가 떨어진다', async () => {
+  const cut = win.evaluate((i) => {
+    const c = new AbortController()
+    Object.assign(globalThis, { cut: () => c.abort() })
+    return fetch(`/api/v1/browser/pages/${i}/pick`, {
+      method: 'POST',
+      signal: c.signal,
+      headers: { authorization: `Bearer ${(window as unknown as Krill).krill.sessionToken}` },
+    }).catch(() => '끊음')
+  }, page)
+  await attached()
+  await new Promise((r) => setTimeout(r, 300))
+  // 6초 동안 아무 명령에도 답하지 않는다.
+  const frozen = at('js', 'const t = Date.now(); while (Date.now() - t < 6000); "풀림"')
+  await new Promise((r) => setTimeout(r, 200))
+  await win.evaluate('cut()')
+  expect(await cut).toBe('끊음')
+  await expect.poll(() => at('attached'), { timeout: 3000 }).toBe(false)
+  expect(await Promise.race([frozen, Promise.resolve('멈춤')])).toBe('멈춤')
+  expect(await frozen).toBe('풀림')
+  // 풀린 뒤에는 다시 고를 수 있다.
+  const got = pick()
+  await attached()
+  await click(100, 70)
+  expect((await got).element!.selector).toBe('#buy')
+}, 20_000)
+
+test('가져온 공간에서는 고르고, 에이전트가 조작하는 공간에서는 거절한다', async () => {
+  const id = await app.evaluate(async (_e, url) => {
+    const { krillAgents: agents, krillBrowser: browser } = globalThis
+    for (const p of browser.snapshot().pages) browser.closePage(p.id)
+    const { id } = agents.create({ name: '시험' })
+    await agents.act(agents.start(id).id, { open: url })
+    return id
+  }, `${site.url}/pick`)
+  const shared = `${id}-p1`
+  expect(await pick(shared)).toMatchObject({ code: 'page_closed' })
+  await app.evaluate((_e, i) => globalThis.krillAgents.take(i), id)
+  await place(shared)
+  const got = pick(shared)
+  await click(100, 70)
+  const { element } = await got
+  expect(element).toMatchObject({ selector: '#buy' })
+  expect(element!.image).toBeTruthy()
+  expect(await at('js', 'document.title')).toBe('고르기')
+  // 고른 뒤에는 누름이 다시 페이지에 간다.
+  await click(100, 70)
+  await expect.poll(() => at('js', 'document.title')).toBe('눌림')
+  await app.evaluate((_e, i) => globalThis.krillAgents.finish(i), id)
+})

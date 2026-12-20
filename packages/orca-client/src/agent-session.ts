@@ -62,7 +62,12 @@ async function mutate(
   return { fence: fenceOf(r, fence), value: r.value }
 }
 
-const userBody = (text: string) => ({ kind: 'message', role: 'user', blocks: [{ type: 'text', text }] })
+/** images는 그 기기에 올린 그림의 경로다. */
+const userBody = (text: string, images: string[] = []) => ({
+  kind: 'message',
+  role: 'user',
+  blocks: [{ type: 'text', text }, ...images.map((path) => ({ type: 'image-ref', path }))],
+})
 
 /** 기기 orca가 가진 structured agent id 목록. */
 export async function listAgents(conn: OrcaConnection): Promise<string[]> {
@@ -122,15 +127,48 @@ export async function sendAgentMessage(
   sessionId: string,
   fence: number,
   text: string,
+  images: string[] = [],
 ): Promise<{ fence: number }> {
   const params = orca.structuredAgentSessionMessageSendMutation({
     sessionId,
     clientOperationId: orca.createStructuredAgentSessionOperationId(() => randomUUID()),
     expectedRuntimeFence: expectedFence(fence),
-    body: userBody(text),
+    body: userBody(text, images),
   })
   const r = await call(conn, 'agentSession.send', params)
   return { fence: fenceOf(r, fence) }
+}
+
+/** 한 번에 올리는 크기. orca의 파일 올리기와 같다. base64 네 글자 묶음에 맞게 3의 배수다. */
+const UPLOAD_CHUNK = 384 * 1024
+
+/** 채팅에 붙일 그림을 올리고 그 기기의 경로를 준다. 기기가 `agent-session.attachments.v1`을 알 때만 부른다. */
+export async function uploadAgentImage(
+  conn: OrcaConnection,
+  a: { sessionId: string; name: string; base64: string },
+): Promise<string> {
+  const bytes = Buffer.from(a.base64, 'base64')
+  const text = async (what: string, params: Obj, field: string) => {
+    const method = `agentSessionAttachment.${what}`
+    const r = await call(conn, method, params)
+    const value = r[field]
+    if (typeof value !== 'string') throw badShape(method, r, `${field}가 문자열이 아니다`)
+    return value
+  }
+  const start = { sessionId: a.sessionId, name: a.name, byteLength: bytes.length }
+  const uploadId = await text('uploadStart', start, 'uploadId')
+  try {
+    for (let offset = 0; offset < bytes.length; offset += UPLOAD_CHUNK)
+      await call(conn, 'agentSessionAttachment.uploadAppend', {
+        uploadId,
+        offset,
+        contentBase64: bytes.subarray(offset, offset + UPLOAD_CHUNK).toString('base64'),
+      })
+    return await text('uploadCommit', { uploadId }, 'path')
+  } catch (e) {
+    await call(conn, 'agentSessionAttachment.uploadAbort', { uploadId }).catch(() => {})
+    throw e
+  }
 }
 
 /** 정지. 호스트가 대화 정지(conversation-stop.v1)를 알면 대상 turn 없이 보낸다. */

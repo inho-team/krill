@@ -15,7 +15,7 @@ afterEach(async () => {
   close = undefined
 })
 
-async function rig(withHost = true) {
+async function rig(withHost = true, orca = fakeOrca().deps) {
   const fake = fakeBrowser()
   const dataDir = mkdtempSync(join(tmpdir(), 'krill-browser-srv-'))
   const started = await startKrillServer({
@@ -24,7 +24,7 @@ async function rig(withHost = true) {
     port: 0,
     externalPort: 0,
     tailscale: async (args) => (args[0] === 'status' ? JSON.stringify({ Self: { DNSName: 'mac.tail1.ts.net.' } }) : ''),
-    orca: fakeOrca().deps,
+    orca,
     log: () => {},
     ...(withHost ? { browser: fake.host } : {}),
   })
@@ -128,6 +128,8 @@ test('폰은 내 탭을 보지도 열지도 움직이지도 못한다', async ()
     ['POST', `${P}/me-p1/reload`],
     ['DELETE', `${P}/me-p1`],
     ['POST', '/api/v1/browser/login/reset'],
+    ['POST', `${P}/me-p1/pick`],
+    ['POST', '/api/v1/browser/send', { hostId: 'h', sessionId: 's', text: '글' }],
   ] as const)
     expect((await from(method, path, body)).status).toBe(404)
   expect(fake.calls).toEqual([])
@@ -234,4 +236,31 @@ test('화면 전송은 로컬 창과 등록한 폰만 받고, 해제하면 바�
   const { body } = await call<{ id: string }[]>('GET', '/api/v1/devices')
   await call('DELETE', `/api/v1/devices/${body[0]!.id}`)
   expect(await ok.closed).toBe(4401)
+})
+
+test('고른 요소를 화면에서 본 글 그대로, 그림과 함께 채팅에 보낸다', async () => {
+  const orca = fakeOrca()
+  const { call } = await rig(true, orca.deps)
+  const added = await call<{ id: string }>('POST', '/api/v1/hosts', { name: '시험 기기', pairingCode: 'orca://pair?x' })
+  const hostId = added.body.id
+  await expect.poll(() => orca.statusSubs.length).toBe(1)
+  orca.statusSubs[0]!.sink.onSnapshot([
+    { hostId, sessionId: 's1', agent: 'claude', title: '채팅', status: 'idle', updatedAt: 1 } as never,
+  ])
+  const body = { hostId, sessionId: 's1', text: '여백을 줄여 줘\n\n자료' }
+  const send = (b: object) => call<{ code?: string }>('POST', '/api/v1/browser/send', b)
+  const did = () => orca.agentCalls.filter((c) => ['send', 'upload'].includes(c.method)).map((c) => c.args)
+  expect((await send(body)).status).toBe(200)
+  expect(did()).toEqual([['s1', 0, body.text]])
+  // 그림을 받지 못하는 orca면 글도 보내지 않는다.
+  expect(await send({ ...body, image: 'AAAA' })).toMatchObject({ status: 409, body: { code: 'no_images' } })
+  expect(did()).toHaveLength(1)
+  Object.assign(orca.conns[0]!.state, { capabilities: ['agent-session.attachments.v1'] })
+  await expect.poll(async () => (await send({ ...body, image: 'AAAA' })).status).toBe(200)
+  expect(did().slice(1)).toEqual([
+    [{ sessionId: 's1', name: 'krill-element.png', base64: 'AAAA' }],
+    ['s1', 5, body.text, ['/store/el.png']],
+  ])
+  expect(await send({ ...body, sessionId: '없음' })).toMatchObject({ status: 404, body: { code: 'session_gone' } })
+  expect((await send({ ...body, extra: 1 })).status).toBe(400)
 })

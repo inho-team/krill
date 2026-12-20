@@ -5,6 +5,8 @@ import type {
   BrowserPage,
   BrowserScreenInput,
   BrowserScreenMessage,
+  BrowserSend,
+  PickedElement,
   TicketInput,
   TicketPatch,
   TicketsSnapshot,
@@ -148,6 +150,10 @@ export interface KrillClient {
     returnSpace(id: string, saveSite?: string): Promise<void>
     /** 화면에서 본 요청에 답한다. */
     answerSpace(id: string, ask: string, allow: boolean): Promise<void>
+    /** 사용자가 페이지에서 요소를 고르게 한다. 고르지 않고 끝나면 null. signal로 취소한다. */
+    pick(id: string, signal: AbortSignal): Promise<PickedElement | null>
+    /** 고른 요소와 할 말을 채팅에 보낸다. */
+    send(m: BrowserSend): Promise<void>
     /** 열지 못한 로그인을 지우고 새로 저장하기 시작한다. */
     resetLogin(): Promise<void>
   }
@@ -455,6 +461,11 @@ export function createHttpClient(
         call(space(id, '/return'), { method: 'POST', body: JSON.stringify(saveSite ? { saveSite } : {}) }),
       answerSpace: (id, ask, allow) =>
         call(space(id, '/answer'), { method: 'POST', body: JSON.stringify({ ask, allow }) }),
+      pick: async (id, signal) =>
+        (await call<{ element: PickedElement | null }>(page(id, '/pick'), { method: 'POST', signal })).element,
+      send: async (m) => {
+        await call('/api/v1/browser/send', { method: 'POST', body: JSON.stringify(m) })
+      },
       resetLogin: () => call('/api/v1/browser/login/reset', { method: 'POST' }),
     },
     push: {

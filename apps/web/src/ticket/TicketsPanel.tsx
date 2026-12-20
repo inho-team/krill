@@ -1,16 +1,27 @@
-import { sortTickets, ticketKey, type AgentSummary, type Member, type Ticket } from '@krill/protocol'
+import {
+  sortTickets,
+  ticketKey,
+  type AgentSummary,
+  type BrowserSpaceView,
+  type Member,
+  type Ticket,
+} from '@krill/protocol'
 import { useI18n } from '../i18n/index.js'
+import { GlobeIcon } from '../theme/icons.js'
+import { spacesOf } from './TicketSpaces.js'
 import { LIST_ORDER, TagPill, assigneeDot, assigneeOf } from './tags.js'
 
 type Props = {
   tickets: Ticket[]
   members: Member[]
   agents: Record<string, AgentSummary[]>
+  /** 에이전트의 브라우저 공간. 있는 티켓에 표시를 붙인다. */
+  spaces?: BrowserSpaceView[]
   onOpen(id: string): void
 }
 
 /** 오른쪽 패널 Tickets 탭(시안 4.0.5절): 상태별 묶음 → 티켓 행(제목 두 줄, 키·태그·담당). */
-export function TicketsPanel({ tickets, members, agents, onOpen }: Props) {
+export function TicketsPanel({ tickets, members, agents, spaces = [], onOpen }: Props) {
   const { t } = useI18n()
   if (tickets.length === 0)
     return (
@@ -71,6 +82,11 @@ export function TicketsPanel({ tickets, members, agents, onOpen }: Props) {
                   >
                     <span className="mono">{ticketKey(k)}</span>
                     <TagPill tag={k.tag} />
+                    {spacesOf(k, spaces).length > 0 && (
+                      <span title={t('space.group')} style={{ flex: 'none', display: 'flex' }}>
+                        <GlobeIcon size={13} />
+                      </span>
+                    )}
                     <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
                       <span
                         aria-hidden="true"

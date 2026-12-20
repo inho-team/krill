@@ -13,7 +13,7 @@ import { useState, type CSSProperties } from 'react'
 import { engineOf, EngineMark } from '../agent/EngineMark.js'
 import { SpaceList } from '../browser/SpaceList.js'
 import { useI18n } from '../i18n/index.js'
-import { ChevronDown, PencilIcon, WorkflowIcon } from '../theme/icons.js'
+import { ChevronDown, GlobeIcon, PencilIcon, WorkflowIcon } from '../theme/icons.js'
 
 type Props = {
   hosts: HostSummary[]
@@ -107,6 +107,12 @@ export function AgentsPanel({
         <span className="lbl">{t(members.length ? 'agents.empty' : 'team.empty')}</span>
       </div>
     )
+  /** 그 세션이 만든 공간을 여는 일. 답이 필요한 공간이 먼저다. */
+  const openSpaceOf = (s: { hostId: string; sessionId: string } | undefined) => {
+    const mine = spaces.filter((x) => s && x.session?.hostId === s.hostId && x.session.sessionId === s.sessionId)
+    const one = mine.find((x) => x.state === 'waiting') ?? mine[0]
+    return one && onSpace ? { onSpace: () => onSpace(one.id) } : {}
+  }
   const fold = (id: string, isFolded: boolean) => setFolded((f) => ({ ...f, [id]: !isFolded }))
   return (
     <div style={{ padding: '4px 10px 8px', overflowY: 'auto' }}>
@@ -163,6 +169,7 @@ export function AgentsPanel({
                     agents={agents}
                     onOpen={() => onMember(m.id)}
                     onEdit={() => onEditMember(m.id)}
+                    {...openSpaceOf(m.session)}
                     {...(onMemberWorkflow ? { onWorkflow: () => onMemberWorkflow(m.id) } : {})}
                   />
                 ))}
@@ -190,6 +197,7 @@ export function AgentsPanel({
                   agents={agents}
                   onOpen={() => onMember(m.id)}
                   onEdit={() => onEditMember(m.id)}
+                  {...openSpaceOf(m.session)}
                   {...(onMemberWorkflow ? { onWorkflow: () => onMemberWorkflow(m.id) } : {})}
                 />
               ))}
@@ -215,7 +223,14 @@ export function AgentsPanel({
               indent={10}
             />
             {!isFolded &&
-              list.map((s) => <SessionRow key={s.sessionId} s={s} onClick={() => onAttach(s.hostId, s.sessionId)} />)}
+              list.map((s) => (
+                <SessionRow
+                  key={s.sessionId}
+                  s={s}
+                  onClick={() => onAttach(s.hostId, s.sessionId)}
+                  {...openSpaceOf(s)}
+                />
+              ))}
           </div>
         )
       })}
@@ -272,6 +287,7 @@ function MemberRow(p: {
   onOpen(): void
   onEdit(): void
   onWorkflow?: () => void
+  onSpace?: () => void
 }) {
   const { t } = useI18n()
   const { m } = p
@@ -343,6 +359,7 @@ function MemberRow(p: {
           </span>
         </span>
       </button>
+      {p.onSpace && <SpaceButton onClick={p.onSpace} />}
       <button
         disabled={!p.onWorkflow}
         aria-label={t('team.memberWorkflow')}
@@ -364,90 +381,107 @@ function MemberRow(p: {
   )
 }
 
-function SessionRow({ s, onClick }: { s: AgentSummary; onClick(): void }) {
+function SpaceButton({ onClick }: { onClick(): void }) {
+  const { t } = useI18n()
+  return (
+    <button
+      aria-label={t('space.openOf')}
+      title={t('space.openOf')}
+      onClick={onClick}
+      style={iconBtn({ marginTop: 8, color: 'var(--blue)' })}
+    >
+      <GlobeIcon size={14} />
+    </button>
+  )
+}
+
+function SessionRow({ s, onClick, onSpace }: { s: AgentSummary; onClick(): void; onSpace?: () => void }) {
   const { t } = useI18n()
   const e = engineOf(s.agent)
   const badge = STATUS_BADGE[s.status]
   const need = s.status === 'attention'
   return (
-    <button
-      className="row"
-      onClick={onClick}
-      title={s.title}
-      style={{
-        width: '100%',
-        display: 'flex',
-        alignItems: 'flex-start',
-        gap: 10,
-        padding: '7px 4px 7px 8px',
-        borderRadius: 8,
-        textAlign: 'left',
-      }}
-    >
-      <span
-        aria-hidden="true"
+    <div className="row" style={{ display: 'flex', alignItems: 'flex-start', borderRadius: 8 }}>
+      <button
+        onClick={onClick}
+        title={s.title}
         style={{
-          width: 30,
-          height: 30,
-          flex: 'none',
-          borderRadius: '50%',
-          background: e.bg,
-          color: e.fg,
-          fontSize: 13,
-          fontWeight: 600,
+          flex: 1,
+          minWidth: 0,
           display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
+          alignItems: 'flex-start',
+          gap: 10,
+          padding: '7px 4px 7px 8px',
+          borderRadius: 8,
+          textAlign: 'left',
         }}
       >
-        {e.letter}
-      </span>
-      <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span
-            style={{
-              fontSize: 13,
-              fontWeight: 600,
-              color: 'var(--text)',
-              minWidth: 0,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {s.title}
-          </span>
-          <span
-            style={{
-              marginLeft: 'auto',
-              flex: 'none',
-              padding: '1px 6px',
-              borderRadius: 4,
-              fontSize: 10.5,
-              fontWeight: 600,
-              lineHeight: '15px',
-              background: badge.bg,
-              color: badge.fg,
-            }}
-          >
-            {t(`agent.status.${s.status}`)}
-          </span>
-          <EngineMark agent={s.agent} size={15} />
+        <span
+          aria-hidden="true"
+          style={{
+            width: 30,
+            height: 30,
+            flex: 'none',
+            borderRadius: '50%',
+            background: e.bg,
+            color: e.fg,
+            fontSize: 13,
+            fontWeight: 600,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          {e.letter}
         </span>
-        {s.lastMessage && (
-          <span
-            style={{
-              fontSize: 12,
-              color: need ? 'var(--redtext)' : 'var(--text4)',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {s.lastMessage}
+        <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span
+              style={{
+                fontSize: 13,
+                fontWeight: 600,
+                color: 'var(--text)',
+                minWidth: 0,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {s.title}
+            </span>
+            <span
+              style={{
+                marginLeft: 'auto',
+                flex: 'none',
+                padding: '1px 6px',
+                borderRadius: 4,
+                fontSize: 10.5,
+                fontWeight: 600,
+                lineHeight: '15px',
+                background: badge.bg,
+                color: badge.fg,
+              }}
+            >
+              {t(`agent.status.${s.status}`)}
+            </span>
+            <EngineMark agent={s.agent} size={15} />
           </span>
-        )}
-      </span>
-    </button>
+          {s.lastMessage && (
+            <span
+              style={{
+                fontSize: 12,
+                color: need ? 'var(--redtext)' : 'var(--text4)',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {s.lastMessage}
+            </span>
+          )}
+        </span>
+      </button>
+      {onSpace && <SpaceButton onClick={onSpace} />}
+    </div>
   )
 }

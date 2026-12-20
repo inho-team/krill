@@ -7,6 +7,7 @@ import {
   type Cdp,
   type Operator,
   type PageInput,
+  type Picked,
 } from '@krill/browser'
 import type {
   BrowserActivity,
@@ -32,6 +33,8 @@ export type Driver = {
   control(who: Operator): Promise<void>
   /** 원격 화면의 입력. */
   input(m: PageInput): void
+  /** 사용자가 요소 하나를 고르게 한다. */
+  pickOne(signal: AbortSignal): Promise<Picked | undefined>
   dispose(): void
   /** 답을 기다리는 경고 창. */
   readonly waitingDialog?: { type: string; message: string } | undefined
@@ -39,6 +42,8 @@ export type Driver = {
 export type Run = { id: string; spaceId: string; end(): void }
 
 type Meta = { id: string; name: string; ticket?: string; me?: string }
+/** 사용자가 답했는데 듣는 명령이 없는 공간. handoff: 조작을 마치고 돌려줬다, answer: 요청에 답했다. */
+export type Resumed = Meta & { why: 'handoff' | 'answer' }
 type Space = Meta & {
   run?: { id: string; stop: AbortController }
   /** 끝나지 않은 동작 수와, 마지막으로 일한 시각. 쉬는 공간을 가릴 때 쓴다. */
@@ -75,6 +80,8 @@ const SWEEP_MS = 60_000
 const LOG_MAX = 500
 /** 답하지 않는 페이지를 기다리는 한도. */
 const CONTROL_MS = 3000
+/** 에이전트가 wait로 듣거나 움직이기를 기다리는 시간. 넘으면 세션에 알린다. */
+const RESUME_MS = 5000
 /** 내린 페이지를 다시 열었을 때 결과에 적는 말. */
 const REOPENED =
   '쉬는 동안 내렸던 페이지를 다시 열었다. 입력하던 내용은 사라졌고 요소 번호도 바뀌었다. snapshot으로 다시 읽는다.'
@@ -100,6 +107,10 @@ export class BrowserAgents {
       now?: () => number
       /** 공간에 보일 팀원 이름. */
       who?: (s: { me?: string; ticket?: string }) => string | undefined
+      /** 공간을 만든 세션. */
+      session?: (me: string | undefined) => BrowserSpaceView['session']
+      /** 사용자의 답을 아무도 듣지 않았다. */
+      resumed?: (s: Resumed) => void
     },
   ) {
     this.attach = opts.attach ?? ((cdp, o) => PageDriver.attach(cdp, o))
@@ -258,6 +269,7 @@ export class BrowserAgents {
     s.answer = { kind: 'handoff' }
     this.change(s, 'agent')
     this.opts.browser.refresh()
+    this.tellLater(s, 'handoff')
   }
 
   /** 승인 카드의 답. 화면에서 본 그 요청일 때만 듣는다. */
@@ -278,6 +290,21 @@ export class BrowserAgents {
     ask.answer?.(allow)
     this.change(s, 'agent')
     this.opts.browser.refresh()
+    this.tellLater(s, 'answer')
+  }
+
+  /** 에이전트가 기다리지 않고 차례를 끝냈으면 답을 들을 명령이 없다. 잠시 보고 세션에 알린다. */
+  private tellLater(s: Space, why: Resumed['why']): void {
+    const { resumed } = this.opts
+    if (!resumed) return
+    const heard = s.answer ?? s.denied
+    const { used } = s
+    setTimeout(() => {
+      const same = this.spaces.get(s.id) === s && s.state === 'agent' && (s.answer ?? s.denied) === heard
+      if (!same || s.run || s.used !== used) return
+      const { id, name, ticket, me } = s
+      resumed({ id, name, ...(ticket ? { ticket } : {}), ...(me ? { me } : {}), why })
+    }, RESUME_MS).unref()
   }
 
   /** 원격 화면에서 조작하는 중인지. */
@@ -294,6 +321,18 @@ export class BrowserAgents {
         (d) => this.remote(s.id) && d.input(m),
         () => {},
       )
+  }
+
+  /** 맥의 krill 창에서 요소를 고를 수 있는 페이지: 내 탭과, 맥에서 조작하려고 가져온 공간의 페이지. */
+  pickable(pageId: string): BrowserPage | undefined {
+    if (this.opts.browser.isMine(pageId)) return this.opts.browser.myPage(pageId)
+    const s = this.spaceOf(pageId)
+    return s?.state === 'user' && s.operator === 'user' ? this.find(s, pageId) : undefined
+  }
+
+  async pickOne(pageId: string, signal: AbortSignal): Promise<Picked | undefined> {
+    const d = await this.driver(pageId)
+    return this.pickable(pageId) ? d.pickOne(signal) : undefined
   }
 
   /** 페이지를 원격 화면의 크기로 바꾼다. */
@@ -609,7 +648,8 @@ export class BrowserAgents {
   private views(): BrowserSpaceView[] {
     const view = (m: Meta) => {
       const who = this.opts.who?.(m)
-      return { ...common(m), ...(who ? { who } : {}) }
+      const session = this.opts.session?.(m.me)
+      return { ...common(m), ...(who ? { who } : {}), ...(session ? { session } : {}) }
     }
     return [
       ...[...this.spaces.values()].map((s): BrowserSpaceView => {

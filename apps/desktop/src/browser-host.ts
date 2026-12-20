@@ -72,6 +72,35 @@ function markDownloaded(path: string): void {
   })
 }
 
+/** 고른 요소의 그림에 함께 담는 둘레(CSS px). */
+const SHOT_PAD = 8
+/** 화면이 다시 그려지기를 기다리는 한도. 페이지가 멈췄으면 기다리지 않고 찍는다. */
+const REPAINT_MS = 500
+/** 페이지의 코드와 섞이지 않는 실행 환경 번호. */
+const SHOT_WORLD = 901
+
+/** 방금 끈 강조 표시가 그림에 남지 않게, 화면이 몇 번 새로 그려질 때까지 기다린다. */
+async function repainted(wc: WebContents): Promise<void> {
+  const code = 'new Promise((r) => { let n = 4; const f = () => (--n ? requestAnimationFrame(f) : r()); f() })'
+  let limit: NodeJS.Timeout | undefined
+  await Promise.race([
+    wc.executeJavaScriptInIsolatedWorld(SHOT_WORLD, [{ code }]).catch(() => {}),
+    new Promise((r) => (limit = setTimeout(r, REPAINT_MS))),
+  ])
+  clearTimeout(limit)
+}
+
+type Cdp = Awaited<ReturnType<BrowserHost['cdp']>>
+const cdpOf = (dbg: WebContents['debugger']): Cdp => ({
+  send: (method, params = {}, sessionId) => dbg.sendCommand(method, params, sessionId),
+  on: (listener) => {
+    const on = (_e: unknown, method: string, params: unknown, sessionId: string) =>
+      listener(method, params, sessionId || undefined)
+    dbg.on('message', on)
+    return () => void dbg.off('message', on)
+  },
+})
+
 export type DesktopBrowserHost = BrowserHost & {
   /** 내 페이지를 krill 창의 자리에 놓는다. null이면 뗀다. */
   place(pageId: unknown, bounds: unknown): void
@@ -156,7 +185,13 @@ export function createBrowserHost(opts: {
     if (!p.placed) return
     p.placed = false
     const w = opts.window()
-    if (w && !w.isDestroyed()) w.contentView.removeChildView(p.view)
+    if (w && !w.isDestroyed()) {
+      // 페이지가 받던 입력은 krill 화면(대화상자의 입력 칸 등)이 이어받는다.
+      const wc = p.view.webContents
+      const focused = !wc.isDestroyed() && wc.isFocused()
+      w.contentView.removeChildView(p.view)
+      if (focused) w.webContents.focus()
+    }
     if (p.owner === 'agent' && pages.has(p.id)) toStage(p)
   }
   /** 투명 창에 있는 페이지의 크기를 맞춘다. 창 밖으로 나간 부분은 그려지지 않으므로 창도 맞춘다. */
@@ -615,16 +650,38 @@ export function createBrowserHost(opts: {
       const p = pages.get(pageId)
       if (p?.owner !== 'agent') throw new Error(`에이전트 페이지가 아니다: ${pageId}`)
       await p.ready
-      const { debugger: dbg } = p.view.webContents
+      return cdpOf(p.view.webContents.debugger)
+    },
+    inspect: async (pageId) => {
+      const p = pages.get(pageId)
+      const wc = p?.owner === 'user' ? live(pageId) : undefined
+      if (!wc) throw new Error(`내 페이지가 아니다: ${pageId}`)
+      const { debugger: dbg } = wc
+      // 개발자 도구처럼 먼저 붙은 것이 있으면 여기서 실패한다.
+      dbg.attach('1.3')
       return {
-        send: (method, params = {}, sessionId) => dbg.sendCommand(method, params, sessionId),
-        on: (listener) => {
-          const on = (_e: unknown, method: string, params: unknown, sessionId: string) =>
-            listener(method, params, sessionId || undefined)
-          dbg.on('message', on)
-          return () => void dbg.off('message', on)
+        cdp: cdpOf(dbg),
+        done: () => {
+          if (!wc.isDestroyed() && dbg.isAttached()) dbg.detach()
         },
       }
+    },
+    focus: (pageId) => live(pageId)?.focus(),
+    shot: async (pageId, rect) => {
+      const p = pages.get(pageId)
+      const wc = live(pageId)
+      if (!p?.placed || !wc) return ''
+      await repainted(wc)
+      if (!p.placed || wc.isDestroyed()) return ''
+      const zoom = wc.getZoomFactor()
+      const view = p.view.getBounds()
+      const left = Math.max(0, Math.floor((rect.x - SHOT_PAD) * zoom))
+      const top = Math.max(0, Math.floor((rect.y - SHOT_PAD) * zoom))
+      const width = Math.min(view.width, Math.ceil((rect.x + rect.width + SHOT_PAD) * zoom)) - left
+      const height = Math.min(view.height, Math.ceil((rect.y + rect.height + SHOT_PAD) * zoom)) - top
+      if (width < 1 || height < 1) return ''
+      const image = await wc.capturePage({ x: left, y: top, width, height })
+      return image.isEmpty() ? '' : image.toPNG().toString('base64')
     },
     dropSpace: async (spaceId) => {
       const known = sessions.get(spaceId)
