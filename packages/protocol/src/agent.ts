@@ -10,6 +10,12 @@ export type AgentPart =
   /** over: 한 답에 보여 줄 수 있는 수를 넘었다. */
   | { kind: 'visual'; file: string; title?: string; over?: true }
 
+/** 그림 하나를 읽은 결과. */
+export type AgentVisual =
+  /** isolated: 로컬 이미지가 들어 있어 외부 주소와 그림의 스크립트를 막는다. links: 이때 열 수 있는 링크. */
+  | { ok: true; html: string; isolated: boolean; links: string[] }
+  | { ok: false; reason: 'missing' | 'unreadable' | 'unsupported' }
+
 /** 대화 항목 하나. orca journal 항목을 orca-client가 이 모양으로 번역한다(화면은 orca 형식을 모른다). */
 export type AgentItem = {
   id: string

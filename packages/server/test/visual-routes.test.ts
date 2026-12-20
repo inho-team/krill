@@ -1,0 +1,76 @@
+import { OrcaRpcError } from '@krill/orca-client'
+import { afterEach, expect, test } from 'vitest'
+import { startTestServer } from './helpers.js'
+
+let close: (() => Promise<void>) | undefined
+afterEach(async () => {
+  await close?.()
+  close = undefined
+})
+
+async function rig(over: Parameters<typeof startTestServer>[0] = {}) {
+  const t = await startTestServer(over)
+  close = t.server.close
+  const add = await fetch(`${t.server.url}/api/v1/hosts`, {
+    method: 'POST',
+    headers: { ...t.auth, 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'mac', pairingCode: 'orca://pair?x' }),
+  })
+  const host = (await add.json()) as { id: string }
+  const get = (query: string, init: RequestInit = {}, id = host.id) =>
+    fetch(`${t.server.url}/api/v1/hosts/${id}/visual?${query}`, { headers: t.auth, ...init })
+  return { ...t, get }
+}
+
+test('그림을 읽어 그대로 준다', async () => {
+  const { get, fake } = await rig()
+  const r = await get(`session=${encodeURIComponent('s:1/가')}&file=a.html&lang=en`)
+  expect(r.status).toBe(200)
+  expect(r.headers.get('cache-control')).toBe('no-store')
+  expect(r.headers.get('content-type')).toMatch(/^application\/json/)
+  expect(await r.json()).toEqual({ ok: true, html: '<p>그림</p>', isolated: false, links: [] })
+  expect(fake.agentCalls).toContainEqual({ method: 'readAgentVisual', args: ['s:1/가', 'a.html', 'en'] })
+  for (const lang of ['', '&lang=fr']) await get(`session=s&file=b.html${lang}`)
+  expect(fake.agentCalls.filter((c) => c.args[1] === 'b.html').map((c) => c.args[2])).toEqual(['ko', 'ko'])
+})
+
+test('빠진 값, 모르는 기기, 인증', async () => {
+  const { get, server, auth } = await rig()
+  for (const q of ['session=s', 'file=a.html']) {
+    const r = await get(q)
+    expect(r.status).toBe(400)
+    expect(await r.json()).toMatchObject({ code: 'bad_request' })
+  }
+  expect((await get('session=s&file=a.html', {}, 'nope')).status).toBe(404)
+  expect((await get('session=s&file=a.html', { headers: {} })).status).toBe(401)
+  // 에이전트용 명령 경로에는 없다.
+  expect([401, 404]).toContain((await fetch(`${server.url}/cli/v1/visual`, { headers: auth })).status)
+})
+
+test('orca 오류는 502이고 로그에 파일 이름을 남기지 않는다', async () => {
+  const { get, logs } = await rig({
+    readAgentVisual: async () => {
+      throw new OrcaRpcError('agentSession.readVisual', 'runtime_error', '끊김')
+    },
+  })
+  const r = await get('session=s&file=secret-plan.html')
+  expect(r.status).toBe(502)
+  expect(await r.json()).toMatchObject({ code: 'orca_error', orcaMethod: 'agentSession.readVisual' })
+  expect(logs.join('\n')).not.toContain('secret-plan')
+})
+
+test('화면이 요청을 끊으면 읽기도 멈춘다', async () => {
+  let seen: AbortSignal | undefined
+  const { get } = await rig({
+    readAgentVisual: (_c, _s, _f, o) => {
+      seen = o.signal
+      return new Promise((_ok, fail) => o.signal?.addEventListener('abort', () => fail(new Error('중단'))))
+    },
+  })
+  const stop = new AbortController()
+  const pending = get('session=s&file=a.html', { signal: stop.signal }).catch(() => undefined)
+  await expect.poll(() => seen).toBeDefined()
+  stop.abort()
+  await pending
+  await expect.poll(() => seen?.aborted).toBe(true)
+})

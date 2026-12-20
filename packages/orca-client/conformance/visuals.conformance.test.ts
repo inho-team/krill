@@ -1,15 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import {
-  AGENT_CLIENT_CAPABILITIES,
   closeAgentSession,
   createEmptyAgentSession,
   readAgent,
+  readAgentVisual,
   sendToAgent,
   waitForAgent,
   type OrcaConnection,
 } from '../src/index.js'
-import { callOrcaRaw, resultOf } from '../src/rpc.js'
 import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 import { destroyScratchWorktrees, prepareScratchWorktree } from './scratch.js'
 
@@ -36,9 +35,6 @@ afterAll(async () => {
   if (conn) await destroyScratchWorktrees(conn)
 })
 
-const call = async (method: string, params: unknown) =>
-  resultOf(method, await callOrcaRaw(conn, method, params, { capabilities: AGENT_CLIENT_CAPABILITIES }))
-
 async function turn(sessionId: string, text: string, rounds = 6): Promise<string> {
   const requestId = randomUUID()
   await sendToAgent(conn, { id: sessionId, text, requestId })
@@ -64,15 +60,10 @@ test('시험 채팅이 만든 그림과 이미지를 읽는다', { timeout: 900_
   sessions.push(sessionId)
   const answer = await turn(sessionId, ask('probe.html'))
   expect(answer).toMatch(/^::orca-visual\{file="probe\.html"/m)
-  expect(await call('agentSession.readVisual', { sessionId, file: 'probe.html' })).toMatchObject({
-    ok: true,
-    html: expect.stringContaining('probe.png'),
-  })
-  expect(await call('agentSession.readVisualImage', { sessionId, src: 'probe.png' })).toMatchObject({
-    ok: true,
-    mimeType: 'image/png',
-    offset: 0,
-  })
+  const visual = await readAgentVisual(conn, sessionId, 'probe.html', { lang: 'ko' })
+  expect(visual).toMatchObject({ ok: true, isolated: true })
+  expect(visual.ok && visual.html).toContain(`data:image/png;base64,${PNG}`)
+  expect(await readAgentVisual(conn, sessionId, 'none.html', { lang: 'ko' })).toEqual({ ok: false, reason: 'missing' })
 
   // /clear 앞뒤의 그림은 읽히는지만 적는다(설계: 한쪽이 안 되면 이유를 보인다).
   await sendToAgent(conn, { id: sessionId, text: '/clear', requestId: randomUUID() }).catch((e: Error) =>
@@ -83,7 +74,7 @@ test('시험 채팅이 만든 그림과 이미지를 읽는다', { timeout: 900_
     console.log(`/clear 뒤 차례: ${e.message.slice(0, 120)}`),
   )
   for (const file of ['probe.html', 'after.html']) {
-    const r = (await call('agentSession.readVisual', { sessionId, file })) as { ok: boolean; error?: string }
-    console.log(`/clear 뒤 ${file}: ${r.ok ? 'ok' : r.error}`)
+    const r = await readAgentVisual(conn, sessionId, file, { lang: 'ko' })
+    console.log(`/clear 뒤 ${file}: ${r.ok ? 'ok' : r.reason}`)
   }
 })
