@@ -4,6 +4,7 @@ import { useKrill, type AgentTab, type AgentView, type KrillStore } from '../api
 import { ChatComputer } from '../computer/ChatComputer.js'
 import { useI18n } from '../i18n/index.js'
 import { AgentItems, type VisualSource } from './AgentItems.js'
+import { AssistantScope, assistantMessage, visibleRequest, type Target } from './Assistant.js'
 import { Composer } from './Composer.js'
 import { engineOf } from './EngineMark.js'
 import { ModelMenu } from './ModelMenu.js'
@@ -23,6 +24,18 @@ export function AgentPane({
   mobile?: boolean
 }) {
   const { t } = useI18n()
+  const [target, setTarget] = useState<Target>()
+  const invalidTarget = useKrill(
+    store,
+    (s) =>
+      !!target &&
+      (!s.hosts.some((h) => h.id === target.hostId && h.state === 'connected') ||
+        !s.trees[target.hostId]?.some((r) => r.worktrees.some((w) => w.id === target.worktreeId)) ||
+        (!!target.sessionId &&
+          !s.agents[target.hostId]?.some(
+            (x) => x.worktreeId === target.worktreeId && x.sessionId === target.sessionId,
+          ))),
+  )
   const [view, setView] = useState<AgentView>({ items: [], working: false })
   const [ended, setEnded] = useState<string | undefined>()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -30,6 +43,10 @@ export function AgentPane({
   const [current, setCurrent] = useState<{ model?: string; effort?: string }>({})
   const summary = useKrill(store, (s) =>
     tab.sessionId ? s.agents[tab.hostId]?.find((x) => x.sessionId === tab.sessionId) : undefined,
+  )
+  const offline = useKrill(
+    store,
+    (s) => s.disconnected || s.hosts.some((h) => h.id === tab.hostId && h.state !== 'connected'),
   )
   const scroller = useRef<HTMLDivElement>(null)
   const log = useRef<HTMLDivElement>(null)
@@ -54,20 +71,32 @@ export function AgentPane({
   // 모델 버튼에 id 대신 이름을 쓰려고, 세션이 생기면 옵션을 한 번 읽어 둔다.
   const tabId = tab.id
   useEffect(() => {
-    if (!sessionId) return
+    if (offline || (!sessionId && !menuOpen)) return
     let live = true
-    store
-      .agentOptions(tabId)
-      .then((o) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // 새 세션을 열기 전에는 호스트가 모델 목록을 준비하는 동안 빈 결과가 올 수 있다.
+    const load = async (attempt: number) => {
+      try {
+        const o = await store.agentOptions(tabId)
         if (!live) return
+        if (menuOpen && !sessionId && !o.models.length && attempt < 2) {
+          timer = setTimeout(() => void load(attempt + 1), attempt === 0 ? 750 : 2000)
+          return
+        }
         setModels(o.models)
         setCurrent(o.current)
-      })
-      .catch(() => undefined)
+      } catch (e) {
+        if (!live || !menuOpen) return
+        setModels([])
+        store.notify(e)
+      }
+    }
+    void load(0)
     return () => {
       live = false
+      clearTimeout(timer)
     }
-  }, [store, tabId, sessionId])
+  }, [store, tabId, sessionId, menuOpen, offline])
 
   const onApprove = useCallback(
     (itemId: string, revision: number, optionId: string) => store.approve(tabId, itemId, revision, optionId),
@@ -85,19 +114,8 @@ export function AgentPane({
   )
   const closeMenu = useCallback(() => setMenuOpen(false), [])
   const openMenu = () => {
-    if (menuOpen) return setMenuOpen(false)
-    setMenuOpen(true)
     if (!models?.length) setModels(undefined)
-    store
-      .agentOptions(tab.id)
-      .then((o) => {
-        setModels(o.models)
-        setCurrent(o.current)
-      })
-      .catch((e: unknown) => {
-        setModels([])
-        store.notify(e)
-      })
+    setMenuOpen(!menuOpen)
   }
 
   const modelId = current.model ?? tab.model ?? summary?.model
@@ -107,6 +125,7 @@ export function AgentPane({
 
   return (
     <div data-agent-pane style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      {tab.assistant && <AssistantScope store={store} target={target} onChange={setTarget} />}
       <div
         ref={scroller}
         onScroll={stick.onScroll}
@@ -128,14 +147,23 @@ export function AgentPane({
         >
           {view.items.length === 0 && tab.pendingText === undefined && (
             <div style={{ color: 'var(--muted)', textAlign: 'center', paddingTop: 40 }}>
-              {sessionId ? t('agent.connecting') : t('agent.empty')}
+              {sessionId ? t('agent.connecting') : tab.assistant ? t('assistant.welcome') : t('agent.empty')}
             </div>
           )}
           <AgentItems
             items={
               view.items.length === 0 && tab.pendingText !== undefined
-                ? [{ id: 'pending', revision: 0, kind: 'user', text: tab.pendingText }]
-                : view.items
+                ? [
+                    {
+                      id: 'pending',
+                      revision: 0,
+                      kind: 'user',
+                      text: tab.assistant ? visibleRequest(tab.pendingText) : tab.pendingText,
+                    },
+                  ]
+                : tab.assistant
+                  ? view.items.map((i) => (i.kind === 'user' && i.text ? { ...i, text: visibleRequest(i.text) } : i))
+                  : view.items
             }
             agent={tab.agent}
             mobile={mobile}
@@ -143,7 +171,8 @@ export function AgentPane({
             visuals={visuals}
             onApprove={onApprove}
           />
-          {ended && ended !== 'end' && (
+          {offline && <div role="status">{t('agent.reconnecting')}</div>}
+          {!offline && ended && (
             <div style={{ fontSize: 12, color: 'var(--redtext)', textAlign: 'center' }}>
               {t('agent.ended', { reason: ended })}
             </div>
@@ -153,9 +182,10 @@ export function AgentPane({
       {sessionId && <ChatComputer store={store} hostId={hostId} sessionId={sessionId} mobile={mobile} />}
       <Composer
         agent={tab.agent}
-        agentName={engineOf(tab.agent).name}
-        working={view.working}
-        busy={tab.pendingText !== undefined}
+        fixedModel={!!tab.assistant && !sessionId}
+        agentName={tab.assistant ? t('assistant.name') : engineOf(tab.agent).name}
+        working={!offline && !ended && view.working}
+        busy={invalidTarget || offline || !!ended || tab.pendingText !== undefined}
         {...(view.contextPercent !== undefined ? { contextPercent: view.contextPercent } : {})}
         {...(model?.label || modelId ? { modelLabel: model?.label ?? modelId } : {})}
         {...(effort ? { effortLabel: effort } : {})}
@@ -176,7 +206,7 @@ export function AgentPane({
         onModelClick={openMenu}
         onSend={(text) => {
           stick.follow()
-          store.sendAgent(tab.id, text)
+          return store.sendAgent(tab.id, tab.assistant ? assistantMessage(text, target) : text)
         }}
         onStop={() => store.stopAgent(tab.id)}
       />

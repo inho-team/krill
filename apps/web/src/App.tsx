@@ -10,6 +10,7 @@ import {
   type WorktreeRef,
 } from './api/store.js'
 import { browserErrorText } from './browser/AddressBar.js'
+import { AssistantButton } from './agent/Assistant.js'
 import { AgentsPanel } from './chrome/AgentsPanel.js'
 import { MemberDialog } from './team/MemberDialog.js'
 import { TeamDialog } from './team/TeamDialog.js'
@@ -142,6 +143,17 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     () => tabs.reduce((n, tab) => n + (tab.kind === 'terminal' ? tab.panes.length : 0), 0),
     [tabs],
   )
+  const assistant = useKrill(store, (s) => s.assistant)
+  const workAgents = useMemo(
+    () =>
+      assistant
+        ? {
+            ...agents,
+            [assistant.hostId]: (agents[assistant.hostId] ?? []).filter((s) => s.sessionId !== assistant.sessionId),
+          }
+        : agents,
+    [agents, assistant],
+  )
   const allSessions = useMemo(() => Object.values(agents).flat(), [agents])
   const browserSpaces = useKrill(store, (s) => s.browserSpaces)
   const waiting = browserSpaces.filter((s) => s.state === 'waiting')
@@ -252,9 +264,14 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           label={t('panel.left')}
           onClose={closeDrawer}
         >
+          <AssistantButton store={store} />
           <PanelTabs<'agents' | 'spaces'>
             tabs={[
-              { id: 'agents', label: t('left.agents'), count: members.length || allSessions.length },
+              {
+                id: 'agents',
+                label: t('left.agents'),
+                count: members.length || Object.values(workAgents).flat().length,
+              },
               { id: 'spaces', label: t('left.spaces'), count: hosts.length },
             ]}
             active={leftTab}
@@ -304,7 +321,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           {leftTab === 'agents' ? (
             <AgentsPanel
               hosts={hosts}
-              agents={agents}
+              agents={workAgents}
               teams={teams}
               members={members}
               spaces={browserSpaces}

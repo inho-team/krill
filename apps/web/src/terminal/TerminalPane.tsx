@@ -2,7 +2,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { useEffect, useRef } from 'react'
-import type { KrillStore, Pane } from '../api/store.js'
+import { useKrill, type KrillStore, type Pane } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { ShortcutKeys, useKeyLatch } from '../mobile/ShortcutKeys.js'
 import { createInputBatcher } from './input.js'
@@ -34,6 +34,12 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
   const ref = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const { t } = useI18n()
+  const offline = useKrill(
+    store,
+    (s) =>
+      s.disconnected ||
+      s.hosts.some((h) => h.id === pane.hostId && h.state !== 'connected' && h.daemon?.state !== 'connected'),
+  )
   const endedLabel = useRef(t)
   useEffect(() => {
     endedLabel.current = t
@@ -164,6 +170,11 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
 
   return (
     <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      {offline && (
+        <div role="status" style={{ padding: '6px 12px', color: 'var(--redtext)' }}>
+          {t('term.reconnecting')}
+        </div>
+      )}
       {/* 이 화면이 폰 크기로 쓰는 중이면 되돌리라고 알리지 않는다. */}
       {!mobile && !phone && <PhoneFitBanner store={store} hostId={hostId} terminalId={terminalId} />}
       <DaemonBanner store={store} hostId={hostId} terminalId={terminalId} />

@@ -72,6 +72,9 @@ const Text = z
 
 /** 화면 → 서버(에이전트) */
 export const agentClientMessages = [
+  z
+    .object({ v: z.literal(1), type: z.literal('agent.assistant'), reqId: z.string(), hostId: z.string(), text: Text })
+    .strict(),
   z.object({
     v: z.literal(1),
     type: z.literal('agent.create'),

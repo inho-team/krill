@@ -71,3 +71,30 @@ test('화면 연결은 기기 id와 토큰으로 열고 상태, 프레임, 닫�
   conn.close()
   expect(sock.onclose).toBeNull()
 })
+test('does not replay offline input after a socket closes', () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('WebSocket', FakeSocket)
+  const client = createHttpClient('https://example.test', '')
+  const lost = vi.fn()
+  client.onDisconnect?.(lost)
+  const first = FakeSocket.all[0]!
+  first.onopen?.()
+  first.onclose?.({ code: 1006 })
+  client.send({ v: 1, type: 'agent.send', hostId: 'h', sessionId: 's', text: 'late' })
+  vi.advanceTimersByTime(300)
+  const next = FakeSocket.all[1]!
+  const sent = vi.spyOn(next, 'send')
+  next.onopen?.()
+  expect(lost).toHaveBeenCalledOnce()
+  expect(sent).not.toHaveBeenCalled()
+})
+
+test('delivers the initial session snapshot even when React subscribes late', () => {
+  vi.stubGlobal('WebSocket', FakeSocket)
+  const client = createHttpClient('https://example.test', '')
+  const message = { v: 1, type: 'agents.changed', hostId: 'h', sessions: [], available: [] }
+  FakeSocket.all[0]!.onmessage?.({ data: JSON.stringify(message) })
+  const receive = vi.fn()
+  client.onMessage(receive)
+  expect(receive).toHaveBeenCalledWith(message)
+})

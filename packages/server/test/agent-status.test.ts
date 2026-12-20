@@ -108,3 +108,51 @@ test('터미널 에이전트를 채팅 세션과 합치고, orca가 끊겨도 �
   expect(events.at(-1)?.sessions).toEqual([])
   expect(w.hosts()).toEqual([])
 })
+test('ignores stale status and retired streams while recovering', async () => {
+  const { fake, w } = setup()
+  w.sync([host('h1')])
+  await tick()
+  const sink = fake.statusSubs[0]!.sink
+  sink.onSnapshot([sum('a', 'working', 5)])
+  sink.onStatus(sum('a', 'idle', 4))
+  expect(w.list('h1')[0]?.status).toBe('working')
+  sink.onEnd({ error: 'lost' })
+  sink.onStatus(sum('a', 'idle', 6))
+  expect(w.list('h1')[0]?.status).toBe('unknown')
+  await new Promise((r) => setTimeout(r, 30))
+  fake.statusSubs[1]!.sink.onSnapshot([sum('a', 'attention', 7)])
+  expect(w.list('h1')[0]?.status).toBe('attention')
+  w.stopAll()
+})
+
+test('재접속할 때 구독 목록에서 빠진 채팅만 복구한다', async () => {
+  const { fake, w } = setup()
+  w.sync([host('h1')])
+  await tick()
+  const sink = fake.statusSubs[0]!.sink
+  sink.onSnapshot([sum('busy', 'working', 5)])
+  const base = {
+    agent: 'claude',
+    worktreeId: 'wt-1',
+    workspace: 'wt',
+    repo: null,
+    title: null,
+    lastMessage: null,
+    status: 'idle' as const,
+    updatedAt: 2,
+  }
+  fake.deps.listOpenAgents = async () => ({
+    truncated: false,
+    agents: [
+      { ...base, kind: 'chat', sessionId: 'missing' },
+      { ...base, kind: 'chat', sessionId: 'busy' },
+      { ...base, kind: 'terminal', sessionId: 'terminal' },
+    ],
+  })
+  await w.reconcile('h1')
+  expect(w.list('h1').map((s) => [s.sessionId, s.status])).toEqual([
+    ['busy', 'working'],
+    ['missing', 'idle'],
+  ])
+  w.stopAll()
+})

@@ -41,6 +41,7 @@ export const STATUS_BADGE: Record<AgentStatus, { bg: string; fg: string }> = {
 
 /** 팀원 상태 배지 색(4.0.3절). */
 export const MEMBER_BADGE: Record<MemberStatus, { bg: string; fg: string }> = {
+  unknown: { bg: 'var(--taggray)', fg: 'var(--muted)' },
   need: { bg: 'var(--redbg)', fg: 'var(--redtext)' },
   work: { bg: 'var(--tagamber)', fg: 'var(--hash)' },
   done: { bg: 'var(--tagblue)', fg: 'var(--blue)' },

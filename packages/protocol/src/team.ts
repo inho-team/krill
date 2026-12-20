@@ -110,10 +110,11 @@ export type Member = {
   createdAt: number
 }
 
-export type TeamsSnapshot = { teams: Team[]; members: Member[] }
-export type TeamServerMessage = { v: 1; type: 'teams.changed'; teams: Team[]; members: Member[] }
+export type AssistantBinding = NonNullable<Member['session']>
+export type TeamsSnapshot = { teams: Team[]; members: Member[]; assistant?: AssistantBinding }
+export type TeamServerMessage = { v: 1; type: 'teams.changed' } & TeamsSnapshot
 
-export type MemberStatus = 'need' | 'work' | 'done' | 'idle'
+export type MemberStatus = 'need' | 'work' | 'done' | 'idle' | 'unknown'
 
 /** 팀원에 묶인 세션(orca 목록에 아직 있을 때만). */
 export function memberSession(m: Member, sessions: Record<string, AgentSummary[]>): AgentSummary | undefined {
@@ -128,7 +129,7 @@ export function memberStatus(m: Member, sessions: Record<string, AgentSummary[]>
   if (!s) return 'idle'
   if (s.status === 'attention') return 'need'
   if (s.status === 'working') return 'work'
-  return 'done'
+  return s.status === 'unknown' ? 'unknown' : 'done'
 }
 
 /** 팀원 세션의 첫 메시지: 지시문 + 빈 줄 + 사용자 글. */

@@ -5,6 +5,7 @@ import type { OrcaDeps } from './orca-deps.js'
 
 type Sub = {
   gen: number
+  revision: number
   close?: () => void
   timer?: ReturnType<typeof setTimeout>
   sessions: Map<string, AgentSummary>
@@ -14,7 +15,7 @@ type Sub = {
 }
 
 export type AgentStatusOptions = {
-  deps: Pick<OrcaDeps, 'subscribeAgentStatus' | 'listAgents'>
+  deps: Pick<OrcaDeps, 'subscribeAgentStatus' | 'listAgents' | 'listOpenAgents'>
   connection: (hostId: string) => OrcaConnection
   log: (line: string) => void
   /** 그 기기의 터미널에서 도는 에이전트. */
@@ -47,6 +48,35 @@ export class AgentStatusWatcher extends EventEmitter {
   list(hostId: string): AgentSummary[] {
     const chats = this.subs.get(hostId)?.sessions.values() ?? []
     return [...chats, ...this.terminals(hostId)].sort((a, b) => b.updatedAt - a.updatedAt)
+  }
+
+  // 구독에서 빠져도 열려 있는 채팅이 있다. 현재 상태를 덮어쓰거나 터미널을 채팅으로 붙이지 않는다.
+  async reconcile(hostId: string) {
+    const sub = this.subs.get(hostId)
+    if (!sub) return
+    const { gen, revision } = sub
+    try {
+      const { agents } = await this.opts.deps.listOpenAgents(this.opts.connection(hostId))
+      if (this.subs.get(hostId) !== sub || gen !== sub.gen || revision !== sub.revision) return
+      let changed = false
+      for (const a of agents) {
+        if (a.kind !== 'chat' || !a.sessionId || !a.agent || sub.sessions.has(a.sessionId)) continue
+        sub.sessions.set(a.sessionId, {
+          hostId,
+          sessionId: a.sessionId,
+          agent: a.agent,
+          worktreeId: a.worktreeId,
+          title: (a.title || a.agent).slice(0, 120),
+          status: a.status,
+          updatedAt: a.updatedAt,
+          ...(a.lastMessage ? { lastMessage: a.lastMessage.slice(0, 200) } : {}),
+        })
+        changed = true
+      }
+      if (changed) this.publish(hostId)
+    } catch {
+      this.opts.log('열린 채팅 목록을 다시 확인하지 못했습니다.')
+    }
   }
 
   available(hostId: string): string[] {
@@ -88,7 +118,7 @@ export class AgentStatusWatcher extends EventEmitter {
   }
 
   private start(hostId: string): void {
-    const sub: Sub = { gen: 0, sessions: new Map(), available: [], ready: false }
+    const sub: Sub = { gen: 0, revision: 0, sessions: new Map(), available: [], ready: false }
     this.subs.set(hostId, sub)
     this.open(hostId, sub)
   }
@@ -107,26 +137,34 @@ export class AgentStatusWatcher extends EventEmitter {
       .catch((e) => this.opts.log(`에이전트 목록 실패: ${hostId.slice(0, 8)}: ${(e as Error).message}`))
     const retry = () => {
       if (!live()) return
+      sub.gen++
       sub.close = undefined
       sub.ready = false
-      sub.timer = setTimeout(() => live() && this.open(hostId, sub), this.retryMs)
+      for (const [id, s] of sub.sessions) sub.sessions.set(id, { ...s, status: 'unknown' })
+      this.publish(hostId)
+      sub.timer = setTimeout(() => this.subs.get(hostId) === sub && this.open(hostId, sub), this.retryMs)
       sub.timer.unref?.()
     }
     this.opts.deps
       .subscribeAgentStatus(conn, hostId, {
         onSnapshot: (sessions) => {
           if (!live()) return
+          sub.revision++
+          const previous = sub.sessions
           sub.sessions = new Map(sessions.map((s) => [s.sessionId, s]))
           sub.ready = true
           this.publish(hostId)
+          if ([...previous.keys()].some((id) => !sub.sessions.has(id))) void this.reconcile(hostId)
         },
         onStatus: (s) => {
           if (!live()) return
+          if ((sub.sessions.get(s.sessionId)?.updatedAt ?? -Infinity) > s.updatedAt) return
           sub.sessions.set(s.sessionId, s)
           this.publish(hostId)
         },
         onRemoved: (ids) => {
           if (!live()) return
+          sub.revision++
           for (const id of ids) sub.sessions.delete(id)
           this.publish(hostId)
         },

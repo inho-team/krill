@@ -62,7 +62,7 @@ describe('팀원 상태', () => {
     expect(memberStatus(bound, { h: [session('attention')] })).toBe('need')
     expect(memberStatus(bound, { h: [session('working')] })).toBe('work')
     expect(memberStatus(bound, { h: [session('idle')] })).toBe('done')
-    expect(memberStatus(bound, { h: [session('unknown')] })).toBe('done')
+    expect(memberStatus(bound, { h: [session('unknown')] })).toBe('unknown')
     expect(memberStatus(bound, { h: [] })).toBe('idle')
     expect(memberSession(bound, { h: [session('idle')] })?.sessionId).toBe('s')
     expect(memberSession(bound, {})).toBeUndefined()

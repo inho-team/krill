@@ -1,0 +1,146 @@
+import type { KrillState, Tab, WorktreeRef } from './store.js'
+
+const key = 'krill.spaces.layout.v1'
+type Saved = { hostId: string; sessionId: string } | { hostId: string; terminals: string[]; sizes: number[] }
+type Layout = { tabs: Saved[]; active: number; selected?: WorktreeRef }
+
+function read(storage: Storage): Layout {
+  try {
+    const data = JSON.parse(storage.getItem(key) ?? 'null') as Layout
+    if (
+      Array.isArray(data?.tabs) &&
+      Number.isInteger(data.active) &&
+      (!data.selected || (typeof data.selected.hostId === 'string' && typeof data.selected.worktreeId === 'string')) &&
+      data.tabs.every(
+        (t) =>
+          typeof t?.hostId === 'string' &&
+          ('sessionId' in t
+            ? typeof t.sessionId === 'string'
+            : Array.isArray(t.terminals) &&
+              t.terminals.length > 0 &&
+              t.terminals.every((id) => typeof id === 'string') &&
+              Array.isArray(t.sizes) &&
+              t.sizes.length === t.terminals.length &&
+              t.sizes.every((n) => Number.isFinite(n) && n > 0)),
+      )
+    )
+      return data
+  } catch {
+    /* 저장소가 막혀 있어도 화면을 연다. */
+  }
+  return { tabs: [], active: -1 }
+}
+
+// 대화, 제목, 입력은 저장하지 않는다. 서버 목록에 다시 나타난 식별자만 복원한다.
+export function sessionLayout(storage: Storage, newId: () => string) {
+  const saved = read(storage)
+  const pending = new Map(saved.tabs.map((t, i) => [i, t]))
+  const order = new Map<string, number>()
+  let selected = saved.selected
+  let active = saved.active
+  let last = ''
+  return {
+    focusChanged() {
+      active = -1
+    },
+    selectionChanged() {
+      selected = undefined
+    },
+    restore(state: KrillState) {
+      const tabs = [...state.tabs]
+      let activeTabId = state.activeTabId
+      let selectedWorktree = state.selectedWorktree
+      if (
+        selected &&
+        state.trees[selected.hostId]?.some((r) => r.worktrees.some((w) => w.id === selected?.worktreeId))
+      ) {
+        selectedWorktree ??= { hostId: selected.hostId, worktreeId: selected.worktreeId }
+        selected = undefined
+      }
+      for (const [i, t] of pending) {
+        const { hostId } = t
+        const host = state.hosts.find((h) => h.id === hostId)
+        if (!host || (host.state !== 'connected' && ('sessionId' in t || host.daemon?.state !== 'connected'))) continue
+        let tab: Tab
+        if ('sessionId' in t) {
+          const s = state.agents[hostId]?.find((a) => a.sessionId === t.sessionId)
+          const main =
+            state.assistant?.hostId === hostId && state.assistant.sessionId === t.sessionId
+              ? state.assistant
+              : undefined
+          if (!s && !main) continue
+          pending.delete(i)
+          if (tabs.some((x) => x.kind === 'agent' && x.hostId === hostId && x.sessionId === t.sessionId)) continue
+          if (main) tab = { ...main, kind: 'agent', id: newId(), assistant: true, title: 'Krill', agent: 'codex' }
+          else if (s) {
+            const member = state.members.find(
+              (m) => m.session?.hostId === hostId && m.session.sessionId === s.sessionId,
+            )
+            tab = {
+              id: newId(),
+              kind: 'agent',
+              hostId,
+              sessionId: s.sessionId,
+              worktreeId: s.worktreeId,
+              agent: s.agent,
+              title: member?.name ?? s.title,
+              ...(member ? { memberId: member.id } : {}),
+            }
+          } else continue
+        } else {
+          const tree = state.trees[hostId]
+          if (!tree) continue
+          const live = tree.flatMap((r) => r.worktrees.flatMap((w) => w.terminals))
+          const panes = [...new Set(t.terminals)].flatMap((terminalId) => {
+            const term = live.find((x) => x.id === terminalId && !x.ended)
+            if (
+              !term ||
+              tabs.some(
+                (x) => x.kind === 'terminal' && x.panes.some((p) => p.hostId === hostId && p.terminalId === terminalId),
+              )
+            )
+              return []
+            return [{ hostId, terminalId, title: term.title ?? '' }]
+          })
+          if (!panes.length) continue
+          pending.delete(i)
+          tab = {
+            id: newId(),
+            kind: 'terminal',
+            panes,
+            sizes: panes.length === t.sizes.length ? t.sizes : panes.map(() => 1 / panes.length),
+          }
+        }
+        order.set(tab.id, i)
+        const at = tabs.findIndex((x) => (order.get(x.id) ?? Infinity) > i)
+        tabs.splice(at < 0 ? tabs.length : at, 0, tab)
+        if (active === i || !activeTabId) activeTabId = tab.id
+      }
+      return { tabs: tabs.length === state.tabs.length ? state.tabs : tabs, activeTabId, selectedWorktree }
+    },
+    save(state: KrillState) {
+      const entries = [...pending].map(([i, tab]) => ({ i, tab, focus: i === active }))
+      for (const t of state.tabs) {
+        let tab: Saved
+        if (t.kind === 'agent' && t.sessionId) tab = { hostId: t.hostId, sessionId: t.sessionId }
+        else if (t.kind === 'terminal' && t.panes[0])
+          tab = { hostId: t.panes[0].hostId, terminals: t.panes.map((p) => p.terminalId), sizes: t.sizes }
+        else continue
+        entries.push({ i: order.get(t.id) ?? Infinity, tab, focus: t.id === state.activeTabId && !pending.has(active) })
+      }
+      entries.sort((a, b) => a.i - b.i)
+      const json = JSON.stringify({
+        tabs: entries.map((x) => x.tab),
+        active: entries.findIndex((x) => x.focus),
+        selected: state.selectedWorktree ?? selected,
+      })
+      if (last === json) return
+      try {
+        storage.setItem(key, json)
+        last = json
+      } catch {
+        /* 저장 실패가 작업을 막지 않는다. */
+      }
+    },
+  }
+}

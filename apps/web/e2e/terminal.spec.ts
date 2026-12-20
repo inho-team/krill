@@ -53,10 +53,8 @@ test('snapshot restores after reload', async ({ page }) => {
   await expect(screenText(page)).toContainText('restore-42', { timeout: 15_000 })
   const id = await page.locator('[data-terminal]').last().getAttribute('data-terminal')
   await page.reload()
-  // 탭은 화면 상태라 새로 고치면 없어진다. 트리의 같은 터미널을 다시 열면 스냅샷이 그려져야 한다.
-  const term = page.locator(`[data-kind="terminal"][data-terminal-id="${id}"]`)
-  await expect(term).toBeVisible({ timeout: 20_000 })
-  await term.click()
+  // 같은 터미널 탭을 자동으로 열고 스냅샷도 복원해야 한다.
+  await expect(page.locator('[data-terminal]')).toHaveAttribute('data-terminal', id!, { timeout: 20000 })
   await expect(screenText(page)).toContainText('restore-42', { timeout: 15_000 })
 })
 

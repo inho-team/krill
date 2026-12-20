@@ -256,3 +256,11 @@ test('앱 조작 부탁은 카드마다 한 번 알리고, 에이전트가 쓴 �
   expect(alertText('en', t.sent[0]!).body).toBe('Wants to control Numbers · 맥미니.')
   expect(alertText('en', t.sent[1]!).body).toBe('Wants to bring Numbers · 맥미니 to the front for a moment.')
 })
+
+test('상태 구독이 복구되면 마지막으로 확인한 상태와 비교한다', () => {
+  const t = setup()
+  t.a.onAgents('h1', [ses('s1', 'working'), ses('s2', 'attention')])
+  t.a.onAgents('h1', [ses('s1', 'unknown'), ses('s2', 'unknown')])
+  t.a.onAgents('h1', [ses('s1', 'idle'), ses('s2', 'attention')])
+  expect(t.sent.map((a) => a.kind)).toEqual(['workDone'])
+})

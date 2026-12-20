@@ -1,5 +1,6 @@
 import { memberStatus, type Member } from '@krill/protocol'
 import { useMemo, useState } from 'react'
+import { AssistantButton } from '../agent/Assistant.js'
 import { EngineMark } from '../agent/EngineMark.js'
 import { useKrill, type KrillStore } from '../api/store.js'
 import { SpaceList } from '../browser/SpaceList.js'
@@ -65,6 +66,7 @@ export function TeamsScreen({ store, onOpen, onSettings, onTab }: Props) {
         </IconButton>
       </div>
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 12px 96px' }}>
+        <AssistantButton store={store} onOpen={onOpen} />
         <button
           aria-label={t('mobile.usageCard')}
           onClick={onSettings}

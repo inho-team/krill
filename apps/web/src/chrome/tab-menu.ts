@@ -8,6 +8,7 @@ export type MenuItem = { label: string; danger?: boolean; disabled?: boolean; ru
  * 터미널 끝내기는 pane을 끝낸다. 주지 않으면 마지막 칸이다(데스크톱은 모든 칸이 보인다).
  */
 export function tabMenuItems(store: KrillStore, tab: Tab, t: Translate, pane?: Pane): MenuItem[] {
+  if (tab.kind === 'agent' && tab.assistant) return []
   if (tab.kind === 'agent')
     return [
       { label: t('tabs.openInTerminal'), disabled: !tab.sessionId, run: () => store.openAgentTerminal(tab.id) },
