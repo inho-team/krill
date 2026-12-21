@@ -1,3 +1,5 @@
+import { fork } from 'node:child_process'
+import { once } from 'node:events'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join, resolve } from 'node:path'
@@ -6,7 +8,7 @@ import { readCurrent, writeCurrent } from '../src/install/current.js'
 import { runLauncher } from '../src/install/launcher.js'
 import { endpointOf, holdLauncher, launcherId } from '../src/install/launcher-status.js'
 import { logFile } from '../src/install/log-file.js'
-import { cleanup, sleep, isAlive, testDir, waitFor } from './helpers.js'
+import { cleanup, conptyDllPath, hostBinary, sleep, isAlive, testDir, waitFor } from './helpers.js'
 import { daemonFile, installed } from './installed.js'
 
 type OnFinished = (fn: () => Promise<void> | void) => void
@@ -241,26 +243,29 @@ test('기록에는 사용자 폴더를 ~로 적는다', ({ onTestFinished }) => 
   expect(readFileSync(half, 'utf8')).toBe('가')
 })
 
-test('launcher가 사라졌는데 닫히지 않는 데몬은 스스로 끝난다', async ({ onTestFinished }) => {
+test('launcher와 IPC가 끊긴 뒤 닫히지 않는 데몬은 제한 시간에 스스로 끝난다', async ({ onTestFinished }) => {
   const krill = installed(onTestFinished)
-  const file = join(krill.root, 'pid')
+  const file = join(krill.root, 'app', 'a', 'daemon.mjs')
   writeFileSync(
-    join(krill.root, 'app', 'a', 'daemon.mjs'),
+    file,
     `import stuckHttp from 'node:http'
-import { writeFileSync as savePid } from 'node:fs'
 stuckHttp.Server.prototype.close = function () { return this }
-savePid(${JSON.stringify(file)}, String(process.pid))
 ${daemonFile().toString('utf8')}`,
   )
-  const kill = krill.launch()
-  await krill.port(1)
-  const pid = Number(readFileSync(file, 'utf8'))
-  onTestFinished(() => void (isAlive(pid) && process.kill(pid, 'SIGKILL')))
-  await kill()
-  await sleep(1000)
-  expect(isAlive(pid)).toBe(true)
-  for (const until = Date.now() + 11_000; isAlive(pid) && Date.now() < until;) await sleep(100)
-  expect(isAlive(pid)).toBe(false)
+  // launcher 강제 종료와 셸 복구는 별도로 검증한다. 여기서는 IPC만 끊어 종료 타이머를 확인한다.
+  const args = ['serve', '--dir', krill.dataDir, '--port', '0', '--no-tailscale', '--binary', hostBinary]
+  if (conptyDllPath) args.push('--conpty', conptyDllPath)
+  const child = fork(file, args, { execArgv: [], stdio: ['ignore', 'ignore', 'inherit', 'ipc'] })
+  const exited = once(child, 'exit')
+  onTestFinished(() => {
+    if (child.exitCode === null && child.signalCode === null) child.kill()
+  })
+  const [ready] = await Promise.race([once(child, 'message'), exited])
+  expect(ready).toEqual({ type: 'ready' })
+  const start = performance.now()
+  child.disconnect()
+  await expect.poll(() => child.exitCode, { timeout: 13_000 }).toBe(1)
+  expect(performance.now() - start).toBeGreaterThanOrEqual(8500)
 })
 
 test('launcher.id가 있으면 파이프 이름이 폴더만으로 정해지지 않는다', ({ onTestFinished }) => {
