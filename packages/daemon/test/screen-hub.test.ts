@@ -178,11 +178,13 @@ test('늦게 온 화면은 설정과 키프레임부터 받는다', async () => 
 })
 
 test('키프레임 요청은 합치되 늦은 요청을 잃지 않는다', async () => {
-  const { launcher, watch } = await setup({ keyframeMs: 300 })
+  const keyframeMs = 300
+  const { launcher, watch } = await setup({ keyframeMs })
   const a = watch()
   await a.live()
   launcher.last.frames(2, 3)
   await until(() => a.shown() === 1)
+  const start = performance.now()
   const late = [watch(), watch(), watch()]
   await until(() => launcher.last.count('keyframe') === 1)
   launcher.last.frames(3)
@@ -190,8 +192,10 @@ test('키프레임 요청은 합치되 늦은 요청을 잃지 않는다', async
   const later = watch()
   a.input(CLICK)
   await until(() => launcher.last.count('pointer') === 1)
-  expect(launcher.last.count('keyframe')).toBe(1)
-  await until(() => launcher.last.count('keyframe') === 2)
+  // 부하가 크면 포인터 응답 전에 이미 다음 키프레임을 요청할 수 있다.
+  await until(() => launcher.last.count('keyframe') >= 2)
+  expect(performance.now() - start).toBeGreaterThanOrEqual(keyframeMs - 2)
+  expect(launcher.last.count('keyframe')).toBe(2)
   launcher.last.frames(3)
   await until(() => later.shown() === 1)
 })

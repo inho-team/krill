@@ -1,9 +1,21 @@
 // krill 데스크톱 앱. main 안에서 krill 서버를 띄우고 창 하나로 화면을 연다.
-import { startKrillServer, type KrillServer } from '@krill/server'
-import { app, BrowserWindow, ipcMain, Menu, Notification, powerSaveBlocker, safeStorage, screen, shell } from 'electron'
+import { googleAuth } from './google-auth.js'
+import { GoogleCalendar, startKrillServer, type KrillServer } from '@krill/server'
+import {
+  app,
+  dialog,
+  BrowserWindow,
+  ipcMain,
+  Menu,
+  Notification,
+  powerSaveBlocker,
+  safeStorage,
+  screen,
+  shell,
+} from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createBrowserHost } from './browser-host.js'
 import { createCaffeinate } from './caffeinate.js'
@@ -40,7 +52,9 @@ const here = fileURLToPath(new URL('.', import.meta.url))
 // 시험은 임시 사용자 데이터 폴더를 쓴다(설치본 데이터를 건드리지 않음).
 if (process.env.KRILL_USER_DATA) app.setPath('userData', process.env.KRILL_USER_DATA)
 const hidden = process.env.KRILL_TEST_HIDDEN === '1'
-app.setName('krill')
+// macOS의 safeStorage는 앱 이름으로 키체인 항목을 고른다. 별도 시험 빌드는 설치본의 키를 열지 않는다.
+const isolatedMacBuild = process.platform === 'darwin' && app.isPackaged && process.env.KRILL_USER_DATA
+app.setName(isolatedMacBuild ? basename(process.execPath) : 'krill')
 if (process.platform === 'win32') app.setAppUserModelId(WINDOWS_APP_ID)
 
 if (!app.requestSingleInstanceLock()) app.quit()
@@ -246,7 +260,30 @@ app.on('quit', () => {
 
 void app.whenReady().then(async () => {
   if (remote) return startRemote()
+  const calendar = new GoogleCalendar(
+    googleAuth({
+      file: join(app.getPath('userData'), 'google-calendar.enc'),
+      cipher: app.isPackaged ? cipher : undefined,
+      open: (url) => shell.openExternal(url),
+      credentials: async () => {
+        const file =
+          process.env.KRILL_GOOGLE_CLIENT_FILE ??
+          (
+            await dialog.showOpenDialog({
+              title: ko()
+                ? 'Google 데스크톱 OAuth 클라이언트 파일을 선택하세요.'
+                : 'Choose a Google desktop OAuth client file',
+              properties: ['openFile'],
+              filters: [{ name: 'Google OAuth', extensions: ['json'] }],
+            })
+          ).filePaths[0]
+        if (!file) throw new Error('Canceled')
+        return JSON.parse(readFileSync(file, 'utf8')).installed
+      },
+    }),
+  )
   server = await startKrillServer({
+    calendar,
     dataDir: app.getPath('userData'),
     sessionToken,
     webRoot: webRoot(),

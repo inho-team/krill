@@ -41,7 +41,10 @@ class ScreenControls {
     if (this.on) this.stream?.send(input)
   }
   readonly keys = new ScreenKeys(this.send, isMac())
-  readonly pointer = new ScreenPointer(this.send)
+  readonly pointer = new ScreenPointer((input) => {
+    if (input.type === 'wheel' || (input.type === 'pointer' && input.buttons)) this.keys.finishShortcut()
+    this.send(input)
+  })
 
   attach(stream: ScreenStream | undefined): void {
     this.stream = stream

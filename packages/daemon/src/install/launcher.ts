@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { readCurrent, writeCurrent, type Current } from './current.js'
+import { changeCurrent, readCurrent, resume, type Current } from './current.js'
 import { holdLauncher, type LauncherStatus } from './launcher-status.js'
 import { logFile } from './log-file.js'
 
@@ -32,6 +32,8 @@ const same = (a: Current, b: Current) => a.runtime === b.runtime && a.app === b.
  */
 export async function runLauncher(opts: LauncherOptions): Promise<void> {
   mkdirSync(opts.root, { recursive: true })
+  // 바꾸는 중에 예약 작업이 켰으면, 앞 launcher를 아직 묻고 있을 이름(launcher.id)을 바꾸기 전에 끝난다.
+  if (!resume(opts.root)) return
   const status: LauncherStatus = { runtime: '', app: '', ready: false }
   const hold = await holdLauncher(opts.root, () => status)
   if (!hold) return
@@ -79,11 +81,11 @@ async function watch(opts: LauncherOptions, status: LauncherStatus): Promise<voi
       if (!settled && !ended && readyAt !== undefined && Date.now() - readyAt >= healthyMs) {
         settled = true
         failures = 0
-        const saved = readCurrent(root)
-        if (saved?.previous && same(saved, now)) {
-          delete saved.previous
-          writeCurrent(root, saved)
-        }
+        changeCurrent(root, (saved) => {
+          if (!saved?.previous || !same(saved, now)) return undefined
+          const { previous: _previous, previousRuntime: _previousRuntime, ...settledOn } = saved
+          return settledOn
+        })
       }
       next = read()!
     }
@@ -99,11 +101,12 @@ async function watch(opts: LauncherOptions, status: LauncherStatus): Promise<voi
       failures = 0
       continue
     }
-    const { previous } = next
+    const { previous, previousRuntime } = next
     if (!settled && previous) {
-      const runtime = ranOn.get(previous) ?? now.runtime
+      const runtime = previousRuntime ?? ranOn.get(previous) ?? now.runtime
       log(`${previous}로 되돌린다`)
-      writeCurrent(root, { runtime, app: previous })
+      // 그사이 다른 버전을 받았거나 멈추라고 했으면 그쪽을 따른다.
+      changeCurrent(root, (saved) => (!saved || same(saved, now) ? { runtime, app: previous } : undefined))
       failures = 0
       continue
     }

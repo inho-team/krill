@@ -364,3 +364,40 @@ test('가져온 공간에서는 고르고, 에이전트가 조작하는 공간�
   await expect.poll(() => at('js', 'document.title')).toBe('눌림')
   await app.evaluate((_e, i) => globalThis.krillAgents.finish(i), id)
 })
+
+test('검사 준비 중 누른 첫 위치만 준비가 끝난 뒤 전달한다', async () => {
+  await listen()
+  const points = await app.evaluate(
+    ({ BrowserWindow, webContents }, { id, area }) => {
+      const mouse = globalThis.krillBrowser.holdMouse(id)
+      const wc = webContents.getAllWebContents().find((w) => w.getURL().endsWith('/pick'))!
+      wc.setZoomFactor(1)
+      const from = BrowserWindow.getAllWindows()
+        .find((w) => w.webContents.getURL().startsWith('http://127.0.0.1:') && w.contentView.children.length > 0)!
+        .getContentBounds()
+      const seen: { x: number; y: number }[] = []
+      try {
+        for (const x of [100, 160]) {
+          for (const type of ['mouseDown', 'mouseUp'] as const) {
+            wc.sendInputEvent({
+              type,
+              x,
+              y: 70,
+              globalX: from.x + area.x + x,
+              globalY: from.y + area.y + 70,
+              button: 'left',
+              clickCount: 1,
+            })
+          }
+        }
+        mouse.onPress((p) => seen.push(p))
+        return seen
+      } finally {
+        mouse.done()
+      }
+    },
+    { id: page, area: AREA },
+  )
+  expect(points).toEqual([{ x: 100, y: 70 }])
+  expect(await at('js', 'got')).toEqual([])
+})

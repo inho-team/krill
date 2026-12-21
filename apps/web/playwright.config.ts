@@ -14,8 +14,8 @@ export default defineConfig({
   use: { baseURL: devUrl, viewport: { width: 1440, height: 900 } },
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },
-    // 채팅 그림은 폰과 맥의 Safari에서도 같은지 본다.
-    { name: 'webkit', use: { browserName: 'webkit' }, testMatch: /visual-.*\.spec\.ts/ },
+    // 채팅 그림과 원격 관리는 폰과 맥의 Safari에서도 같은지 본다.
+    { name: 'webkit', use: { browserName: 'webkit' }, testMatch: /(visual-.*|admin-mock)\.spec\.ts/ },
   ],
   webServer: [
     { command: `pnpm dev --port ${devPort}`, url: devUrl, reuseExistingServer: !own, timeout: 60_000 },

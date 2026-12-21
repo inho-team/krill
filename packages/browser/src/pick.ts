@@ -196,7 +196,7 @@ export async function pickElement(
     )
     await unlessAborted(signal, ready)
     armed = true
-    // 검사를 켠 뒤에만 듣는다. 그 전의 누름은 막히기만 한다.
+    // 검사를 켠 뒤에만 듣는다. 먼저 누른 위치도 이때 전달받는다.
     mouse?.onPress((p) => void press(p).catch(() => {}))
     at = await picked
   } finally {

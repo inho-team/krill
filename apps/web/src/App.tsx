@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Schedule } from './schedule/Schedule.js'
 import type { AgentStatus, TicketStatus, WhoAmI } from '@krill/protocol'
 import {
   screenHosts,
@@ -15,7 +16,7 @@ import { AgentsPanel } from './chrome/AgentsPanel.js'
 import { MemberDialog } from './team/MemberDialog.js'
 import { TeamDialog } from './team/TeamDialog.js'
 import { appHeight, useKeyboardInset } from './theme/keyboard-inset.js'
-import { KanbanIcon, PersonPlusIcon, PlusIcon } from './theme/icons.js'
+import { CalendarIcon, KanbanIcon, PersonPlusIcon, PlusIcon } from './theme/icons.js'
 import { AddHostDialog } from './chrome/AddHostDialog.js'
 import { NoHosts } from './chrome/EmptyState.js'
 import { Header } from './chrome/Header.js'
@@ -172,6 +173,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const flow = editor ? workflows.find((w) => w.id === editor.workflowId) : undefined
   /** 티켓 대화상자: 티켓 id, 또는 새 티켓의 처음 상태. */
   const [ticketAt, setTicketAt] = useState<{ id?: string; status?: TicketStatus }>()
+  const [calendar, setCalendar] = useState(false)
   const [board, setBoard] = useState(false)
   const startTicket = (id: string) => {
     const r = store.startTicket(id)
@@ -453,6 +455,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               rightTab === 'tickets' ? (
                 <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                   {[
+                    { label: t('cal.title'), icon: <CalendarIcon size={16} />, onClick: () => setCalendar(true) },
                     { label: t('ticket.board'), icon: <KanbanIcon size={15} />, onClick: () => setBoard(true) },
                     { label: t('ticket.new'), icon: <PlusIcon size={15} />, onClick: () => setTicketAt({}) },
                   ].map((b) => (
@@ -565,6 +568,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           onWorkflow={() => void store.openWorkflow('member', editing).catch(() => {})}
         />
       )}
+      {calendar && <Schedule store={store} close={() => setCalendar(false)} openTicket={(id) => setTicketAt({ id })} />}
       {board && (
         <KanbanDialog
           tickets={tickets}

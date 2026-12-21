@@ -1,7 +1,15 @@
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { CliComputerActed, CliComputerUsed, ComputerSnapshot, HostComputer, RemoteStatus } from '@krill/protocol'
+import {
+  UNLOCK_HEADER,
+  type CliComputerActed,
+  type CliComputerUsed,
+  type ComputerSnapshot,
+  type HostComputer,
+  type RemoteStatus,
+  type Unlocked,
+} from '@krill/protocol'
 import { afterEach, expect, test, vi } from 'vitest'
 import WebSocket from 'ws'
 import { createCliRoutes } from '../src/cli-access.js'
@@ -139,8 +147,8 @@ async function server() {
     body: JSON.stringify({ code: code.code, name: 'iPhone' }),
   })
   const cookie = r.headers.get('set-cookie')!.split(';')[0]!
-  const phone = <T = unknown>(method: string, path: string, body?: unknown) =>
-    ask<T>(ext, method, path, body, { cookie })
+  const phone = <T = unknown>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
+    ask<T>(ext, method, path, body, { cookie, ...headers })
   const cli = <T = { message: string }>(path: string, body: object) => ui<T>('POST', `/cli/v1${path}`, body, cliToken)
   const want = (timeoutMs = 20) =>
     cli<CliComputerUsed>('/computer/use', { me: 's1', app: 'Numbers', reason: '표 정리', timeoutMs })
@@ -208,10 +216,23 @@ test('거절한 것을 화면에서 허용으로 바꾼다', async () => {
   w.ws.close()
 })
 
-test('폰에서는 기기 스위치를 보거나 바꿀 수 없다', async () => {
+test('폰에서는 잠금을 풀어야 기기 스위치를 보고 바꾼다', async () => {
   const t = await server()
+  const path = `/api/v1/hosts/${t.hostId}/computer`
   for (const m of ['GET', 'POST', 'DELETE'])
-    expect((await t.phone(m, `/api/v1/hosts/${t.hostId}/computer`, m === 'GET' ? undefined : {})).status, m).toBe(404)
+    expect(await t.phone(m, path, m === 'GET' ? undefined : {}), m).toMatchObject({
+      status: 403,
+      body: { code: 'locked' },
+    })
+  expect((await t.ui<HostComputer>('GET', path)).body).toEqual({ on: false })
+
+  await t.ui('PUT', '/api/v1/admin-lock/pin', { pin: '482913' })
+  const { body } = await t.phone<Unlocked>('POST', '/api/v1/unlock/pin', { pin: '482913' })
+  const unlocked = { [UNLOCK_HEADER]: body.token }
+  expect(await t.phone('POST', path, {}, unlocked)).toEqual({ status: 200, body: { on: true } })
+  expect((await t.ui<HostComputer>('GET', path)).body).toEqual({ on: true })
+  expect(await t.phone('DELETE', path, undefined, unlocked)).toEqual({ status: 200, body: {} })
+  expect(await t.phone('GET', path, undefined, unlocked)).toEqual({ status: 200, body: { on: false } })
 })
 
 test('설정 오류는 코드로 알리고, 끄면 허용이 끝난다', async () => {

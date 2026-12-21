@@ -240,3 +240,9 @@ export const SidePanelIcon = ({ side, ...p }: P & { side: 'left' | 'right' }) =>
     <path d={`M4 5h16v14H4zM${side === 'left' ? 9.5 : 14.5} 5v14`} />
   </Svg>
 )
+export const CalendarIcon = (p: P) => (
+  <Svg {...p}>
+    <rect x="3" y="5" width="18" height="16" rx="3" />
+    <path d="M7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2" />
+  </Svg>
+)

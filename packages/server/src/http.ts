@@ -1,6 +1,8 @@
+import { mountCalendar, type CalendarService } from './calendar.js'
+import { mountSchedule } from './schedule.js'
 import { timingSafeEqual } from 'node:crypto'
 import { OrcaRpcError, UnexpectedOrcaResponse } from '@krill/orca-client'
-import { AddHostRequest, type ApiError } from '@krill/protocol'
+import { calendarTrigger, AddHostRequest, type ApiError } from '@krill/protocol'
 import { Hono, type Context } from 'hono'
 import { mountDeviceRoutes } from './device-routes.js'
 import type { DeviceService } from './devices.js'
@@ -35,6 +37,7 @@ export const sessionTokenApiAuth = (token: string) => (c: Context) =>
   sameToken(tokenFrom(c.req.header('authorization'), c.req.header('cookie')), token)
 
 export type ApiOptions = {
+  calendar?: CalendarService
   /** /api/* 요청을 받아도 되는가. */
   auth: (c: Context) => boolean
   /** 인증 앞에 둘 경로(외부의 기기 등록). */
@@ -121,6 +124,19 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
   mountGitRoutes(app, hosts)
   mountVisualRoutes(app, hosts)
   if (opts.devices) mountDeviceRoutes(app, opts.devices, { phoneClient: opts.phoneClient === true })
+  mountCalendar(app, opts.calendar, !!opts.phoneClient)
+  mountSchedule(
+    app,
+    opts.store,
+    (id) => opts.tickets.snapshot().tickets.some((t) => t.id === id),
+    (id, ticketId, time) =>
+      opts.workflows
+        .list()
+        .some(
+          (w) => w.id === id && !!calendarTrigger(w, ticketId, time) && (!ticketId || !!opts.tickets.find(ticketId)),
+        ),
+    (id) => opts.teams.snapshot().members.some((m) => m.id === id),
+  )
   mountSettingsRoutes(app, hosts, opts.store)
   mountTeamsRoutes(app, opts.teams, opts.tickets, opts.workflows, opts.runner)
   return app

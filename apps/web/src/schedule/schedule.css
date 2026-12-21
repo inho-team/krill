@@ -1,0 +1,361 @@
+.kr dialog.sc {
+  width: min(830px, 96vw);
+  max-width: none;
+  max-height: 92dvh;
+  padding: 0;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line3);
+  border-radius: 16px;
+  box-shadow: 0 20px 80px #0005;
+  font-size: 14px;
+  overscroll-behavior: contain;
+}
+.sc::backdrop {
+  background: #080c1466;
+}
+.kr .sc:has(form) {
+  width: min(460px, 96vw);
+}
+.sc header,
+.sc nav,
+.sc footer,
+.sc-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sc header {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+  font-size: 17px;
+}
+.sc strong,
+.sc-row > div,
+.sc-row > button:first-of-type {
+  flex: 1;
+}
+.sc small,
+.sc p {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sc header small {
+  margin-right: 8px;
+}
+.kr .sc button {
+  border-radius: 8px;
+  min-height: 34px;
+  min-width: 32px;
+  padding: 6px 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 13px;
+}
+.kr .sc button:hover,
+.kr .sc button[aria-pressed='true'] {
+  background: var(--active);
+}
+.kr .sc .primary,
+.kr .sc-grid button[aria-pressed='true'] {
+  background: var(--accent);
+  color: #191611;
+  font-weight: 600;
+}
+.sc-body {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+}
+.sc section,
+.sc form {
+  min-width: 0;
+  padding: 18px;
+}
+.sc section + section {
+  background: var(--bg);
+  max-height: 440px;
+  overflow: auto;
+}
+.sc nav {
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.sc-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  margin: 16px 0;
+  text-align: center;
+}
+.sc-grid small {
+  padding-bottom: 8px;
+}
+.kr .sc-grid button {
+  flex-direction: column;
+  height: 44px;
+  padding: 2px;
+}
+.sc-grid span {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+}
+.kr .sc button.outside {
+  color: var(--muted);
+}
+.sc-grid [aria-current] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.sc i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: #419de6;
+  border-radius: 50%;
+}
+.sc i.tickets {
+  background: #36b993;
+}
+.sc i.agent {
+  background: #a58be6;
+}
+.sc-row {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.kr .sc-row > button:first-of-type {
+  display: block;
+  text-align: left;
+  font-size: 14px;
+  min-width: 0;
+}
+.sc-row small {
+  display: block;
+  margin-bottom: 4px;
+}
+.sc p {
+  padding: 16px;
+}
+.sc form {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sc label {
+  font-size: 13px;
+  min-width: 0;
+}
+.sc input[type='checkbox'] {
+  accent-color: var(--accent);
+  width: 17px;
+  height: 17px;
+  vertical-align: middle;
+}
+.kr .sc :is(select, textarea, input:not([type='checkbox'])) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  margin-top: 4px;
+  border: 1px solid var(--line2);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 7px;
+  font: inherit;
+  min-height: 38px;
+}
+.sc-times {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.sc footer {
+  justify-content: flex-end;
+}
+.kr .sc .danger,
+.sc [role='alert'] {
+  margin-right: auto;
+  color: var(--redtext);
+}
+@media (max-width: 760px) {
+  .sc-body {
+    display: block;
+  }
+  .sc section {
+    padding: 12px;
+  }
+  .sc section + section {
+    max-height: none;
+    min-height: 180px;
+  }
+  .kr .sc-grid button {
+    height: 36px;
+  }
+  .kr .sc nav button {
+    padding: 5px 7px;
+  }
+  .kr .sc form label {
+    font-size: 16px;
+  }
+}
+.sc-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.sc-tools nav {
+  flex-shrink: 0;
+}
+.kr .sc .sc-tools input {
+  margin: 0;
+  flex: 1;
+}
+.kr .sc .sc-tools button {
+  white-space: nowrap;
+}
+.sc-week {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  margin: 12px 0;
+}
+.kr .sc-week button {
+  justify-content: flex-start;
+  min-width: 0;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.sc-week b {
+  width: 70px;
+  flex-shrink: 0;
+  text-align: left;
+  font-weight: 500;
+}
+.sc-week span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sc-week em {
+  font-size: 11px;
+  white-space: nowrap;
+  margin-left: auto;
+  font-style: normal;
+}
+.sc-week [aria-current] {
+  box-shadow: inset 3px 0 var(--accent);
+}
+.kr .sc .sc-over {
+  outline: 2px dashed var(--accent);
+}
+.sc-row [draggable='true'] {
+  cursor: grab;
+}
+.sc-hint {
+  display: block;
+  margin-top: 12px;
+  line-height: 1.5;
+}
+.sc-row small:last-child {
+  margin: 5px 0 0;
+}
+.sc-dailyView-view {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sc-dailyView-view section:first-child {
+  padding-bottom: 8px;
+}
+.sc-dailyView-view .sc-grid {
+  margin: 6px 0;
+}
+.sc-dailyView-view .sc-row > button:first-of-type {
+  display: grid;
+  grid-template-columns: 135px minmax(0, 1fr);
+  align-items: center;
+}
+.sc-dailyView-view .sc-row > button small:not(:first-child) {
+  grid-column: 2;
+}
+.sc summary {
+  cursor: pointer;
+}
+.sc details p {
+  padding: 5px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .sc-tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    padding: 8px 12px;
+  }
+  .sc-tools nav {
+    grid-column: 1/-1;
+  }
+  .sc-hint {
+    display: none;
+  }
+  .kr .sc-week button {
+    min-height: 32px;
+  }
+  .kr .sc .sc-tools input {
+    font-size: 16px;
+  }
+  .sc-dailyView-view .sc-row > button:first-of-type {
+    grid-template-columns: 100px minmax(0, 1fr);
+  }
+}
+.sc fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  border: 0;
+}
+.sc i.google {
+  background: #578ef7;
+}
+.sc-connection {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  background: var(--bg);
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.sc-connection span {
+  font-size: 13px;
+  line-height: 1.5;
+  flex: 1 1 220px;
+}
+.kr .sc .sc-connection button,
+.kr .sc .sc-google {
+  border: 1px solid var(--line2);
+  font-size: 12px;
+}
+.sc header {
+  flex-wrap: wrap;
+}
+@media (max-width: 480px) {
+  .sc header {
+    padding: 10px;
+  }
+  .sc header small {
+    font-size: 10px;
+    margin: 0;
+  }
+  .kr .sc .sc-google {
+    padding: 4px 6px;
+  }
+}

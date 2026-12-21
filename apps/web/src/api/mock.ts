@@ -1,3 +1,4 @@
+import { mockSchedule, mockCalendar } from './mock-schedule.js'
 import type {
   AdminLockStatus,
   AgentItem,
@@ -520,6 +521,8 @@ export function createMockClient(device = false, chat?: MockChat): KrillClient {
           return { ...rest, status: 'canceled', endedAt: Date.now() }
         }),
     },
+    calendar: mockCalendar(),
+    schedule: mockSchedule(),
     tickets: {
       list: async () => ({ tickets }),
       create: async (input) => {

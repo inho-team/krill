@@ -676,3 +676,56 @@ test('폰에서는 단축키 단추 없이 한 손가락으로 누르고 끈다'
     { type: 'pointer', x: 0.1, y: 0.5, buttons: 0, clicks: 1 },
   ])
 })
+
+test('빠르게 끌고 놓으면 마지막 위치까지 누른 채 이동한 뒤 뗀다', async () => {
+  const { conn } = await setup()
+  goLive(conn())
+  const at = (clientX: number, buttons: number) => ({ pointerId: 1, clientX, clientY: 50, buttons })
+  fireEvent.pointerDown(canvas(), at(10, 1))
+  fireEvent.pointerMove(canvas(), at(20, 1))
+  fireEvent.pointerUp(canvas(), at(200, 0))
+  expect(inputs(conn())).toEqual([
+    { type: 'pointer', x: 0.05, y: 0.5, buttons: 1, clicks: 1 },
+    { type: 'pointer', x: 0.1, y: 0.5, buttons: 1, clicks: 1 },
+    { type: 'pointer', x: 1, y: 0.5, buttons: 1, clicks: 1 },
+    { type: 'pointer', x: 1, y: 0.5, buttons: 0, clicks: 1 },
+  ])
+})
+
+test('한/영 단추를 40번 눌러도 매번 Ctrl+Space를 순서대로 누르고 뗀다', async () => {
+  const { conn } = await setup()
+  goLive(conn())
+  const button = within(screen.getByRole('toolbar')).getByRole('button', { name: '한/영' })
+  for (let i = 0; i < 40; i++) fireEvent.click(button)
+  await advance(90)
+  expect(inputs(conn())).toEqual(
+    Array.from({ length: 40 }, () => [
+      { type: 'key', code: 'ControlLeft', down: true, mods: 2 },
+      { type: 'key', code: 'Space', down: true, mods: 2 },
+      { type: 'key', code: 'Space', down: false, mods: 2 },
+      { type: 'key', code: 'ControlLeft', down: false, mods: 0 },
+    ]).flat(),
+  )
+})
+
+test('한/영을 90ms 누르되 다음 입력 전에 떼고 초점을 잃으면 예약을 취소한다', async () => {
+  const { conn } = await setup()
+  goLive(conn())
+  const press = () => fireEvent.click(screen.getByRole('button', { name: '한/영' }))
+  press()
+  await advance(89)
+  expect(inputs(conn())).toHaveLength(2)
+  await advance(1)
+  expect(inputs(conn())).toHaveLength(4)
+  press()
+  fireEvent.keyDown(pane(), { key: 'a', code: 'KeyA' })
+  expect(inputs(conn()).slice(-3)).toEqual([
+    { type: 'key', code: 'Space', down: false, mods: 2 },
+    { type: 'key', code: 'ControlLeft', down: false, mods: 0 },
+    { type: 'key', code: 'KeyA', down: true, mods: 0 },
+  ])
+  press()
+  fireEvent.blur(window)
+  await advance(100)
+  expect(inputs(conn()).at(-1)).toEqual(release)
+})

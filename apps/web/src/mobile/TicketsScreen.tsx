@@ -1,8 +1,9 @@
+import { Schedule } from '../schedule/Schedule.js'
 import { sortTickets, ticketKey, type Ticket, type TicketStatus } from '@krill/protocol'
 import { useState } from 'react'
 import { useKrill, type KrillStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
-import { GearIcon, KanbanIcon } from '../theme/icons.js'
+import { GearIcon, CalendarIcon, KanbanIcon } from '../theme/icons.js'
 import { LIST_ORDER, TagPill, assigneeDot, assigneeOf } from '../ticket/tags.js'
 import { BoardScreen } from './BoardScreen.js'
 import { IconButton } from './parts.js'
@@ -27,6 +28,7 @@ export function TicketsScreen({ store, onOpen, onSettings, onTab }: Props) {
   const agents = useKrill(store, (s) => s.agents)
   const spaces = useKrill(store, (s) => s.browserSpaces)
   const [filter, setFilter] = useState<Filter>('all')
+  const [calendar, setCalendar] = useState(false)
   const [board, setBoard] = useState(false)
   const [sheet, setSheet] = useState<{ id?: string; status?: TicketStatus }>()
   const shown = tickets.filter((k) =>
@@ -63,6 +65,9 @@ export function TicketsScreen({ store, onOpen, onSettings, onTab }: Props) {
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '20px 20px 12px' }}>
         <h1 style={{ margin: 0, flex: 1, fontSize: 22, fontWeight: 600 }}>{t('mobile.tickets')}</h1>
+        <IconButton label={t('cal.title')} onClick={() => setCalendar(true)}>
+          <CalendarIcon size={20} />
+        </IconButton>
         <IconButton label={t('ticket.board')} onClick={() => setBoard(true)}>
           <KanbanIcon size={20} />
         </IconButton>
@@ -98,6 +103,7 @@ export function TicketsScreen({ store, onOpen, onSettings, onTab }: Props) {
         })}
       </div>
       <BottomTabs active="tickets" onTab={onTab} />
+      {calendar && <Schedule store={store} close={() => setCalendar(false)} openTicket={(id) => setSheet({ id })} />}
       {board && (
         <BoardScreen
           tickets={tickets}

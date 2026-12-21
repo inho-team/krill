@@ -72,7 +72,7 @@ export function mountComputerRoutes(app: Hono, computer: ComputerControl): void 
   })
 }
 
-/** 로컬 창 API: 기기의 앱 조작 허용. 폰에는 없다. */
+/** 기기의 앱 조작 설정은 관리 API에만 등록한다. */
 export function mountComputerSettingRoutes(app: Hono, links: ComputerLinks): void {
   const path = '/api/v1/hosts/:id/computer'
   app.get(path, (c) => reply(c, () => links.status(c.req.param('id'))))

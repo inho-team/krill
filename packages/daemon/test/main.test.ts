@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, test } from 'vitest'
@@ -159,6 +159,16 @@ test('tailscale serve가 실패하면 간격을 두고 다시 시도한다', asy
   await keepServing(47810, (line) => logs.push(line), taken, [1])
   expect(calls).toBe(1)
   expect(logs.at(-1)).toContain('이미')
+})
+
+test('status는 설치 정보가 깨졌으면 다시 설치하라고 한다', async ({ onTestFinished }) => {
+  const base = testDir()
+  onTestFinished(() => cleanup(base))
+  mkdirSync(join(base, 'krill/daemon'), { recursive: true })
+  writeFileSync(join(base, 'krill/daemon/current.json'), '{"runtime":')
+  const env = { ...process.env, LOCALAPPDATA: base }
+  const { stdout } = await run(process.execPath, [script, 'status'], { windowsHide: true, env })
+  expect(stdout).toContain('설치 정보가 깨졌다. 설치 명령을 다시 실행한다\n')
 })
 
 test('status는 설치하지 않았으면 그렇다고 알리고 폴더를 만들지 않는다', async () => {

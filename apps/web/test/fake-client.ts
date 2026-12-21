@@ -1,3 +1,4 @@
+import { mockSchedule, mockCalendar } from '../src/api/mock-schedule.js'
 import type {
   AgentSummary,
   GitAction,
@@ -411,6 +412,8 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         return snap()
       },
     },
+    calendar: mockCalendar(),
+    schedule: mockSchedule(),
     tickets: {
       list: async () => tsnap(),
       create: async (input) => {

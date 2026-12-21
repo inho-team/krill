@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'
-import { appId, decodeCode, type DaemonCode } from '@krill/daemon/protocol'
+import { appId, buildOf, decodeCode, type DaemonCode } from '@krill/daemon/protocol'
 import type { HostSummary } from '@krill/protocol'
 import WebSocket from 'ws'
 import * as z from 'zod'
@@ -45,8 +45,15 @@ export class LinkRefused extends Error {
   }
 }
 
-/** 데몬을 새 버전으로 바꾸지 못했다. 앞 버전은 계속 돈다. */
-export class UpdateFailed extends Error {}
+/** 데몬을 새 버전으로 바꾸지 못했다. */
+export class UpdateFailed extends Error {
+  constructor(
+    message: string,
+    readonly code: 'update_failed' | 'update_reverted' | 'update_timeout' | 'update_older' = 'update_failed',
+  ) {
+    super(message)
+  }
+}
 
 /** 데몬에 화면을 켜고 끄라고 했지만 닿지 않았거나 데몬이 받지 않았다. */
 export class ScreenFailed extends Error {}
@@ -55,13 +62,15 @@ export class ScreenFailed extends Error {}
 export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; sessions: [hostId: string] }> {
   private readonly live = new Map<string, Live>()
   private readonly updating = new Set<string>()
-  private readonly ours: { data: Buffer; sha256: string; app: string } | undefined
+  private readonly ours: { data: Buffer; sha256: string; app: string; build: number | undefined } | undefined
 
   constructor(
     private readonly store: Store,
     private readonly log: (line: string) => void,
     /** 이 앱에 든 데몬 파일. 없으면 업데이트를 알리지 않는다. */
     daemonFile?: string,
+    /** 시험에서 짧게 줄인다. */
+    private readonly switchMs = SWITCH_MS,
   ) {
     super()
     this.ours = daemonFile ? readDaemon(daemonFile, log) : undefined
@@ -124,14 +133,18 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
     if (!conn || !this.ours) return undefined
     if (this.updating.has(hostId)) return 'updating'
     if (conn.state !== 'connected' || conn.app === this.ours.app) return undefined
-    return conn.app ? 'available' : 'manual'
+    if (!conn.app) return 'manual'
+    // 번호가 없으면 번호를 넣기 전 버전이다. 같으면 앞뒤를 모르므로 바꿀 수 있게 둔다.
+    return (this.ours.build ?? 0) < (conn.build ?? 0) ? 'app_older' : 'available'
   }
 
   /** 이 앱에 든 데몬을 보내고, 그 버전으로 다시 붙을 때까지 기다린다. */
   async update(hostId: string): Promise<void> {
     const found = this.live.get(hostId)
     const { ours } = this
-    if (!found || !ours || this.updateState(hostId) !== 'available') throw new UpdateFailed('업데이트할 것이 없다')
+    const state = this.updateState(hostId)
+    if (state === 'app_older') throw tooOld()
+    if (!found || !ours || state !== 'available') throw new UpdateFailed('업데이트할 것이 없다')
     this.updating.add(hostId)
     this.emit('state', hostId)
     try {
@@ -193,11 +206,12 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
       UPLOAD_MS,
     )
     if (!res) throw new UpdateFailed(MESSAGES.unreachable)
+    if (res.status === 412) throw tooOld()
     if (!res.ok) throw new UpdateFailed(`krill 데몬이 새 버전을 받지 않았다: ${res.status}`)
     // 데몬이 바뀌면 연결이 한 번 끊긴다. 다시 붙었는데 새 버전이 아니면 되돌아온 것이다.
     let left = false
     let since: number | undefined
-    for (const until = Date.now() + SWITCH_MS; Date.now() < until; await new Promise((r) => setTimeout(r, 100))) {
+    for (const until = Date.now() + this.switchMs; Date.now() < until; await new Promise((r) => setTimeout(r, 100))) {
       if (this.get(hostId) !== conn) throw new UpdateFailed('업데이트하는 동안 연결을 해제했다')
       if (conn.state !== 'connected') {
         left = true
@@ -205,9 +219,9 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
       } else if (conn.app === ours.app) {
         since ??= Date.now()
         if (Date.now() - since >= SETTLE_MS) return
-      } else if (left) break
+      } else if (left) throw new UpdateFailed('새 버전이 켜지지 않아 앞 버전으로 돌아갔다', 'update_reverted')
     }
-    throw new UpdateFailed('새 버전이 켜지지 않아 앞 버전으로 돌아갔다')
+    throw new UpdateFailed('새 버전이 켜졌는지 확인하지 못했다', 'update_timeout')
   }
 
   /** hello가 알린 맡는 일을 저장한다. 서버를 다시 켜도 첫 hello 전에 맞게 보내려는 것이다. */
@@ -231,6 +245,8 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
   }
 }
 
+const tooOld = () => new UpdateFailed('이 앱에 든 데몬이 더 오래됐다', 'update_older')
+
 function parse(text: string): DaemonCode {
   let code: DaemonCode
   try {
@@ -253,7 +269,7 @@ function readDaemon(path: string, log: (line: string) => void) {
   try {
     const data = readFileSync(path)
     const sha256 = createHash('sha256').update(data).digest('hex')
-    return { data, sha256, app: appId(sha256) }
+    return { data, sha256, app: appId(sha256), build: buildOf(data) }
   } catch (e) {
     log(`앱에 든 krill 데몬을 읽지 못했다: ${(e as NodeJS.ErrnoException).code ?? '알 수 없는 오류'}`)
     return undefined

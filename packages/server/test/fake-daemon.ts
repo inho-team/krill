@@ -16,6 +16,7 @@ export async function fakeDaemon(over: { platform?: string; terminals?: boolean;
     /** 만든 뒤 목록을 보내지 않는다. 실제 데몬도 답을 먼저 보낼 수 있다. */
     holdList: false,
     app: undefined as string | undefined,
+    build: undefined as number | undefined,
     updateStatus: 202,
     /** hello에 실어 보내는 화면 상태. 없으면 화면 모듈이 없는 데몬이다. */
     screen: over.screen,
@@ -97,7 +98,7 @@ export async function fakeDaemon(over: { platform?: string; terminals?: boolean;
         }
       })
       const platform = over.platform ?? 'win32'
-      const app = state.app ? { app: state.app } : {}
+      const app = { ...(state.app ? { app: state.app } : {}), ...(state.build ? { build: state.build } : {}) }
       const hello = {
         ...(state.terminals === false ? { terminals: false } : {}),
         ...(state.screen ? { screen: state.screen } : {}),

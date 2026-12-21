@@ -1,4 +1,5 @@
 import {
+  calendarTrigger,
   CHECK_OPTIONS,
   TICKET_STATUSES,
   fillVars,
@@ -111,6 +112,48 @@ export class WorkflowEngine {
       wf.nodes.find((n) => n.kind === 'trigger.manual') ?? wf.nodes.find((n) => nodeGroup(n.kind) === 'trigger')
     if (!trig) throw new TeamBadInput('트리거 노드가 없다')
     return this.begin(wf, trig, null, 'Manual run')
+  }
+
+  /** 기존 팀원 워크플로를 바꾸지 않고 한 단계짜리 실행을 만든다. */
+  startCalendarAgent(job: { id: string; memberId: string; title: string; note: string; ticketId: string }): string {
+    const id = 'calendar:' + job.id
+    if (this.running(id)) throw new TeamBadInput('이미 실행 중인 예약 작업입니다.')
+    if (job.ticketId && !this.o.tickets.find(job.ticketId)) throw new TeamBadInput('연결된 티켓이 삭제되었습니다.')
+    const start: WorkflowNode = {
+      id: 'start',
+      kind: 'trigger.schedule',
+      title: job.title,
+      sub: '',
+      config: {},
+      x: 0,
+      y: 0,
+    }
+    const assign: WorkflowNode = {
+      ...start,
+      id: 'task',
+      kind: 'agent.assign',
+      config: { who: job.memberId, instructions: [job.title, job.note.trim()].filter(Boolean).join('\n\n') },
+    }
+    const wf: Workflow = {
+      id,
+      name: job.title,
+      scope: 'member',
+      ownerId: job.memberId,
+      on: true,
+      updatedAt: this.o.now(),
+      nodes: [start, assign],
+      edges: [{ id: 'edge', from: start.id, to: assign.id }],
+    }
+    return this.begin(wf, start, job.ticketId || null, 'Calendar ' + job.id)
+  }
+
+  startScheduled(id: string, ticketId: string, eventId: string, time: string): string {
+    const wf = this.o.workflows.workflow(id)
+    const trig = calendarTrigger(wf, ticketId, time)
+    if (!trig || (ticketId && !this.o.tickets.find(ticketId)))
+      throw new TeamBadInput('예약 조건이 변경되어 실행하지 않았습니다.')
+    if (this.running(id)) throw new TeamBadInput('이미 실행 중인 워크플로입니다.')
+    return this.begin(wf, trig, ticketId || null, 'Calendar ' + eventId)
   }
 
   decide(runId: string, option: string): void {

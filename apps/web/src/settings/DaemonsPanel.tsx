@@ -89,8 +89,7 @@ export function DaemonsPanel({ hosts, local, client, onPairing, onConnectRemote 
             {open && <DaemonLink host={h} api={client.daemon} />}
             <ScreenSwitch host={h} {...(open ? { api: client.daemon } : {})} />
             {open && !h.isLocal && <CliDevice host={h} api={client.cliDevices} />}
-            {/* 앱 조작 설정 API는 맥 창에만 있다. */}
-            {local && <HostComputer host={h} api={client.computer} />}
+            {open && <HostComputer host={h} api={client.computer} />}
           </div>
         )
       })}

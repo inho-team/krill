@@ -16,8 +16,8 @@ import { HostClient, HostRefused } from '../host/client.js'
 import { hostAddress } from '../host/process.js'
 import { DAEMON_PORT } from '../protocol.js'
 import { readIfExists } from '../session-log.js'
-import { readCurrent, rename, writeCurrent } from './current.js'
-import { askLauncher } from './launcher-status.js'
+import { changeCurrent, readCurrent, rename, type Current } from './current.js'
+import { askLauncher, LAUNCHER_ID, type LauncherStatus } from './launcher-status.js'
 import { TASK_NAME, taskMark, taskXml } from './task-xml.js'
 import { installApp, pruneApps } from './update.js'
 
@@ -30,13 +30,61 @@ const REQUIRED = ['node.exe', 'launcher.mjs', APP, HOST, 'bin/conpty/conpty.dll'
 /** launcher가 새 데몬을 기다리는 30초에, 앞 데몬을 닫고 되돌리는 시간을 더한다. */
 const READY_MS = 60_000
 const STOP_MS = 30_000
+/** 예약 작업을 켜 달라고 되풀이하는 시간과 간격 */
+const RUN_MS = 30_000
+const RUN_AGAIN_MS = 2000
 const HOST_STOP_MS = 10_000
+/** launcher를 바꾸는 동안 받아도 끝내지 않는 신호. Ctrl+C와 창 닫기도 여기에 든다. */
+const STAY = ['SIGINT', 'SIGTERM', 'SIGHUP', ...(process.platform === 'win32' ? (['SIGBREAK'] as const) : [])] as const
 /** 설치 폴더에 우리가 만드는 것. 지울 때 이것만 지운다. */
-export const INSTALLED = ['app', 'runtime', 'current.json', 'daemon.log', 'daemon.log.1']
+export const INSTALLED = ['app', 'runtime', 'current.json', 'current.lock', LAUNCHER_ID, 'daemon.log', 'daemon.log.1']
 
 const Manifest = z.object({ sha256: z.record(z.string(), z.string()) })
 export const sha256 = (data: Buffer | string) => createHash('sha256').update(data).digest('hex')
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+
+/** 지금 설치된 버전. current.json이 깨졌으면 켜진 launcher가 알려 준 것을 쓴다. */
+function known(root: string, on: LauncherStatus | true | undefined): Current | undefined {
+  const saved = readCurrent(root)
+  if (saved) {
+    const { stopped: _stopped, replacing: _replacing, ...current } = saved
+    return current
+  }
+  return on && on !== true && on.runtime && on.app ? { runtime: on.runtime, app: on.app } : undefined
+}
+
+/**
+ * 작업을 켜고 launcher가 답할 때까지 기다린다.
+ * 방금 끝난 launcher의 작업이 아직 끝나는 중이면 IgnoreNew가 요청을 버리므로 되풀이한다.
+ */
+async function run(root: string, schtasks: Exec): Promise<void> {
+  for (const until = Date.now() + RUN_MS; ;) {
+    const failed = await schtasks(['/Run', '/TN', TASK_NAME]).then(
+      () => undefined,
+      (e: Error) => e,
+    )
+    for (const again = Date.now() + RUN_AGAIN_MS; Date.now() < again; await sleep(100))
+      if (await askLauncher(root).catch(() => true)) return
+    if (Date.now() > until) throw failed ?? new Error('예약 작업이 launcher를 켜지 않는다')
+  }
+}
+
+/** 바꾸다 실패했다. 새 launcher를 끝내고 앞 launcher를 다시 켠다. 다음 로그인 때도 앞 버전이 켜진다. */
+async function goBack(
+  root: string,
+  old: Current,
+  opts: { hadId: boolean; schtasks: Exec; register(): Promise<void> },
+): Promise<void> {
+  const off = await stopLauncher(root, undefined, { replacing: Date.now() }).then(
+    () => true,
+    () => false,
+  )
+  // launcher.id를 모르는 launcher로 돌아간다. 남겨 두면 다른 이름으로 물어 꺼진 것으로 본다.
+  if (off && !opts.hadId) await rm(join(root, LAUNCHER_ID), { force: true })
+  changeCurrent(root, () => old)
+  await opts.register()
+  await run(root, opts.schtasks)
+}
 
 /** 묶음의 모든 파일을 확인한 다음에만 설치한다. 켜져 있으면 터미널을 둔 채 새 버전으로 바꾼다. */
 export async function install(
@@ -48,33 +96,60 @@ export async function install(
   const task = await findTask(root, schtasks)
   if (task === 'other') throw new Error(`이름이 ${TASK_NAME}인 다른 예약 작업이 있어 설치하지 않는다`)
 
-  const old = readCurrent(root)
+  // 답하지 않는 것도 켜져 있는 것이다. 꺼져 있으면 undefined다.
+  const on = await askLauncher(root).catch(() => true as const)
+  const old = known(root, on)
   const runtime = installRuntime(root, pack, files)
   const app = installApp(root, readFileSync(join(pack, APP)), files[APP]!)
   const changed = old && (old.app !== app || old.runtime !== runtime)
-  writeCurrent(root, { runtime, app, ...(changed ? { previous: old.app } : {}) })
+  const next = { runtime, app, ...(changed ? { previous: old.app, previousRuntime: old.runtime } : {}) }
 
-  const register = async () => {
-    const at = join(root, 'runtime', runtime)
+  let ours = task === 'ours'
+  const register = async (id: string) => {
+    const at = join(root, 'runtime', id)
     const path = join(root, 'task.xml')
     const xml = taskXml({ ...opts, node: join(at, 'node.exe'), launcher: join(at, 'launcher.mjs') })
     writeFileSync(path, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(xml, 'utf16le')]))
     try {
       // 확인한 뒤에 다른 작업이 생겼으면 덮어쓰지 않고 실패하게, 우리 것일 때만 /F를 쓴다.
-      await schtasks(['/Create', '/TN', TASK_NAME, '/XML', path, ...(task === 'ours' ? ['/F'] : [])])
+      await schtasks(['/Create', '/TN', TASK_NAME, '/XML', path, ...(ours ? ['/F'] : [])])
+      ours = true
     } finally {
       unlinkSync(path)
     }
   }
-  // 답하지 않는 것도 켜져 있는 것이다. 꺼져 있으면 undefined다.
-  if (await askLauncher(root).catch(() => true)) {
+  if (on && old && old.runtime !== runtime) {
+    log('켜져 있는 데몬을 launcher까지 새 버전으로 바꾼다. 열린 터미널은 계속 돈다')
+    const hadId = existsSync(join(root, LAUNCHER_ID))
+    // 도중에 끝나면 데몬이 꺼진 채 남는다. 길어야 몇 분이라 끝까지 한다.
+    const stay = () => log('바꾸는 중이라 지금은 멈추지 않는다. 끝나면 알린다')
+    for (const signal of STAY) process.on(signal, stay)
+    try {
+      // 강제로 끝나도 새 launcher가 다시 켤 수 있게, 앞 launcher가 끝나기를 기다리기 전에 작업부터 바꾼다.
+      await markStopped(root, { replacing: Date.now() })
+      await register(runtime)
+      await stopLauncher(root, undefined, { replacing: Date.now() })
+      changeCurrent(root, () => next)
+      await run(root, schtasks)
+      await untilReady(root, next)
+    } catch (e) {
+      await goBack(root, old, { hadId, schtasks, register: () => register(old.runtime) }).catch((x: Error) =>
+        log(`앞 버전을 다시 켜지 못했다. 설치 명령을 다시 실행한다: ${x.message}`),
+      )
+      throw e
+    } finally {
+      for (const signal of STAY) process.off(signal, stay)
+    }
+  } else if (on) {
     log('켜져 있는 데몬을 새 버전으로 바꾼다. 열린 터미널은 계속 돈다')
-    await untilReady(root, { runtime, app })
-    await register()
+    changeCurrent(root, () => next)
+    await untilReady(root, next)
+    await register(runtime)
   } else {
-    await register()
-    await schtasks(['/Run', '/TN', TASK_NAME])
-    await untilReady(root, { runtime, app })
+    changeCurrent(root, () => next)
+    await register(runtime)
+    await run(root, schtasks)
+    await untilReady(root, next)
   }
   // 켜진 뒤 곧 죽으면 launcher가 앞 버전으로 되돌린다.
   pruneApps(root, [app, ...(old ? [old.app] : [])])
@@ -150,10 +225,17 @@ export async function pruneRuntimes(root: string, keep: string[]): Promise<void>
   }
 }
 
+/** 이름으로 찾지 못한 것만으로는 없다고 보지 않는다. 있는데 조회만 실패했으면 남의 작업이나 켜진 데몬을 건드린다. */
 async function findTask(root: string, schtasks: Exec): Promise<'none' | 'ours' | 'other'> {
   const xml = await schtasks(['/Query', '/TN', TASK_NAME, '/XML']).catch(() => undefined)
-  if (xml === undefined) return 'none'
-  return xml.replaceAll('\0', '').includes(`<Source>${taskMark(root)}</Source>`) ? 'ours' : 'other'
+  if (xml !== undefined)
+    return xml.replaceAll('\0', '').includes(`<Source>${taskMark(root)}</Source>`) ? 'ours' : 'other'
+  // 다른 작업의 이름이 들어 있으므로 목록은 기록하지 않는다.
+  const all = await schtasks(['/Query', '/FO', 'CSV', '/NH']).catch(() => undefined)
+  const mine = `"\\${TASK_NAME}"`
+  if (all === undefined || all.split(/\r?\n/).some((line) => line.split(',')[0]!.toLowerCase() === mine))
+    throw new Error('예약 작업을 확인하지 못해 아무것도 바꾸지 않았다. 잠시 뒤 다시 실행한다')
+  return 'none'
 }
 
 /** 지금 호스트가 쥐고 있는 터미널 수. 호스트가 이미 끝났으면 셸도 끝난 것이다. */
@@ -216,15 +298,25 @@ export function refuseSelf(root: string, execPath = process.execPath): void {
     )
 }
 
+async function markStopped(root: string, extra: Partial<Current> = {}): Promise<boolean> {
+  const current = known(root, await askLauncher(root).catch(() => undefined))
+  if (!current) return false
+  changeCurrent(root, (now) => ({ ...(now ?? current), stopped: true, replacing: undefined, ...extra }))
+  return true
+}
+
 /** launcher에 멈추라고 알리고 데몬까지 닫힐 때까지 기다린다. 이미 꺼져 있으면 바로 끝난다. */
 export async function stopLauncher(
   root: string,
   isOn: () => Promise<unknown> = () => askLauncher(root),
+  extra: Partial<Current> = {},
 ): Promise<void> {
-  const current = readCurrent(root)
-  if (current) writeCurrent(root, { ...current, stopped: true })
-  for (const until = Date.now() + STOP_MS; await isOn(); await sleep(200))
+  let marked = await markStopped(root, extra)
+  for (const until = Date.now() + STOP_MS; await isOn(); await sleep(200)) {
     if (Date.now() > until) throw new Error('데몬이 끝나지 않아 파일을 지우지 않았다. 잠시 뒤 다시 실행한다')
+    // current.json이 깨졌고 첫 조회가 실패했으면 launcher가 응답할 때 다시 복구한다.
+    if (!marked) marked = await markStopped(root, extra)
+  }
 }
 
 /** 비운 설치 폴더를 지운다. */

@@ -80,7 +80,7 @@ export function ScreenPane({
 
   // ── 입력 ──
   /** 화면에서 누르고 있는 포인터. 하나만 받는다. */
-  const pressed = useRef<number | undefined>(undefined)
+  const pressed = useRef<{ id: number; x: number; y: number; buttons: number } | undefined>(undefined)
   const release = useCallback(() => {
     pressed.current = undefined
     keys.release()
@@ -109,17 +109,25 @@ export function ScreenPane({
   const onPointer = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const box = e.currentTarget.getBoundingClientRect()
     const at = (buttons: number) => ({ clientX: e.clientX, clientY: e.clientY, timeStamp: e.timeStamp, buttons })
+    const current = { id: e.pointerId, x: e.clientX, y: e.clientY, buttons: e.buttons }
     if (e.type === 'pointerdown') {
       if (!mobile) stageRef.current?.focus({ preventScroll: true })
       if (!control || pressed.current !== undefined) return
-      pressed.current = e.pointerId
+      pressed.current = current
       e.currentTarget.setPointerCapture?.(e.pointerId)
       return pointer.down(at(e.buttons), box)
     }
     // 다른 곳에서 누른 채 들어온 포인터는 누르지 않고 지나가기만 한다.
     if (pressed.current === undefined) return e.type === 'pointermove' ? pointer.move(at(0), box) : undefined
-    if (pressed.current !== e.pointerId) return
-    if (e.type === 'pointerup') pressed.current = undefined
+    const last = pressed.current
+    if (last.id !== e.pointerId) return
+    if (e.type === 'pointerup') {
+      pressed.current = undefined
+      // 마지막 이동 이벤트가 생략되면 놓는 위치까지 먼저 끌어 준다.
+      if (last.buttons && (last.x !== current.x || last.y !== current.y)) pointer.move(at(last.buttons), box)
+    } else {
+      pressed.current = current
+    }
     pointer.move(at(e.buttons), box)
   }
   /** 칸 자신이 초점을 가졌을 때만 가로챈다(안의 "다시 열기" 단추는 그대로 눌린다). 조작할 수 없으면 krill의 키다. */
@@ -169,7 +177,8 @@ export function ScreenPane({
               // 누르는 동안에도 초점을 화면에 둔다.
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
-                keys.press(codes)
+                // Mac mini에서 바로 떼면 입력 소스 전환을 자주 놓쳤다(분석 40).
+                keys.press(codes, id === 'hangul' ? 90 : 0)
                 stageRef.current?.focus({ preventScroll: true })
               }}
               style={buttonStyle}

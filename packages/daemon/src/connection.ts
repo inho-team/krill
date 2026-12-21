@@ -25,7 +25,7 @@ export class Connection {
     private readonly ws: WebSocket,
     private readonly manager: TerminalPort,
     private readonly shell: Shell | undefined,
-    app?: string,
+    self: { app?: string; build?: number } = {},
     duties: Duties = { terminals: true },
   ) {
     const offChange = manager.onChange(() => this.send({ type: 'sessions', sessions: manager.list() }))
@@ -39,7 +39,8 @@ export class Connection {
       type: 'hello',
       v: 1,
       platform: process.platform,
-      ...(app ? { app } : {}),
+      ...(self.app ? { app: self.app } : {}),
+      ...(self.build ? { build: self.build } : {}),
       ...(duties.terminals ? {} : { terminals: false }),
       ...(duties.screen ? { screen: duties.screen } : {}),
       sessions: manager.list(),

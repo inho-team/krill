@@ -41,6 +41,8 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
   platform: string | undefined
   /** 데몬의 버전. 원격으로 업데이트할 수 없는 데몬은 알리지 않는다. */
   app: string | undefined
+  /** 지금 도는 데몬 파일의 번호(buildOf). 번호를 넣기 전 버전이면 없다. */
+  build: number | undefined
   /** 끊겨도 마지막 목록을 유지한다. */
   sessions: Session[] = []
   /** false면 화면만 맡는 데몬이다. hello가 알려 주기 전에는 저장해 둔 값을 쓴다. */
@@ -207,6 +209,7 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
         this.failures = 0
         this.platform = m.platform
         this.app = m.app
+        this.build = m.build
         this.terminals = m.terminals !== false
         this.screen = m.screen
         this.sessions = m.sessions
