@@ -4,7 +4,7 @@ import { createServer } from 'node:net'
 import { dirname, join } from 'node:path'
 import { expect, test } from 'vitest'
 import { readCurrent, writeCurrent } from '../src/install/current.js'
-import { install, uninstall } from '../src/install/install.js'
+import { install, stopLauncher, uninstall } from '../src/install/install.js'
 import { runLauncher } from '../src/install/launcher.js'
 import {
   askLauncher,
@@ -500,3 +500,21 @@ test(
     expect(after).not.toHaveProperty('replacing')
   },
 )
+
+test('깨진 설정을 복구할 launcher가 늦게 응답해도 멈춤을 기록한다', async ({ onTestFinished }) => {
+  const root = testDir()
+  mkdirSync(root)
+  onTestFinished(() => cleanup(root))
+  writeFileSync(join(root, 'current.json'), '{')
+  let first = true
+  await stopLauncher(root, async () => {
+    if (!first) return false
+    first = false
+    const hold = await holdLauncher(root, () => ({ runtime: 'r', app: 'a', ready: true }))
+    onTestFinished(async () => {
+      await hold?.release()
+    })
+    return true
+  })
+  expect(readCurrent(root)).toMatchObject({ runtime: 'r', app: 'a', stopped: true })
+})

@@ -298,9 +298,11 @@ export function refuseSelf(root: string, execPath = process.execPath): void {
     )
 }
 
-async function markStopped(root: string, extra: Partial<Current> = {}): Promise<void> {
+async function markStopped(root: string, extra: Partial<Current> = {}): Promise<boolean> {
   const current = known(root, await askLauncher(root).catch(() => undefined))
-  if (current) changeCurrent(root, (now) => ({ ...(now ?? current), stopped: true, replacing: undefined, ...extra }))
+  if (!current) return false
+  changeCurrent(root, (now) => ({ ...(now ?? current), stopped: true, replacing: undefined, ...extra }))
+  return true
 }
 
 /** launcher에 멈추라고 알리고 데몬까지 닫힐 때까지 기다린다. 이미 꺼져 있으면 바로 끝난다. */
@@ -309,9 +311,12 @@ export async function stopLauncher(
   isOn: () => Promise<unknown> = () => askLauncher(root),
   extra: Partial<Current> = {},
 ): Promise<void> {
-  await markStopped(root, extra)
-  for (const until = Date.now() + STOP_MS; await isOn(); await sleep(200))
+  let marked = await markStopped(root, extra)
+  for (const until = Date.now() + STOP_MS; await isOn(); await sleep(200)) {
     if (Date.now() > until) throw new Error('데몬이 끝나지 않아 파일을 지우지 않았다. 잠시 뒤 다시 실행한다')
+    // current.json이 깨졌고 첫 조회가 실패했으면 launcher가 응답할 때 다시 복구한다.
+    if (!marked) marked = await markStopped(root, extra)
+  }
 }
 
 /** 비운 설치 폴더를 지운다. */
