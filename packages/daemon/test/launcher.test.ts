@@ -264,7 +264,7 @@ ${daemonFile().toString('utf8')}`,
   expect(ready).toEqual({ type: 'ready' })
   const start = performance.now()
   child.disconnect()
-  await expect.poll(() => child.exitCode, { timeout: 13_000 }).toBe(1)
+  await waitFor(() => expect(child.exitCode).toBe(1), 13_000)
   expect(performance.now() - start).toBeGreaterThanOrEqual(8500)
 })
 
