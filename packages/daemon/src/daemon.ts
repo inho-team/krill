@@ -40,7 +40,7 @@ export type DaemonOptions = {
   /** 살아 있는지 묻는 간격. 터미널과 화면 모두에 쓴다. 시험에서 짧게 줄인다. */
   pingMs?: number
   /** launcher가 띄웠을 때의 설치 폴더와 자기 버전. 있어야 새 버전을 받을 수 있다. */
-  install?: { root: string; app: string }
+  install?: { root: string; app: string; build?: number }
   log(line: string): void
 }
 
@@ -138,7 +138,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
       if (screen) watchScreen(ws, hub)
       else {
         const screenNow = screenInfo()
-        const link = new Connection(ws, ready, opts.shell, opts.install?.app, {
+        const link = new Connection(ws, ready, opts.shell, opts.install, {
           terminals: binary !== undefined,
           ...(screenNow ? { screen: screenNow } : {}),
         })
@@ -293,8 +293,9 @@ async function answer(
       if (!verify(clients, req)) return void reply(401)
       if (!install) return void reply(409)
       const data = await readBody(req, MAX_APP_BYTES)
-      const status = applyUpdate(install.root, install.app, data, String(req.headers['x-krill-sha256']))
+      const status = applyUpdate(install.root, install, data, String(req.headers['x-krill-sha256']))
       if (status === 202) log('새 버전을 받았다')
+      if (status === 412) log('지금보다 오래된 버전이라 받지 않았다')
       return void reply(status)
     }
     if (req.method === 'PUT' && req.url === '/v1/screen') {

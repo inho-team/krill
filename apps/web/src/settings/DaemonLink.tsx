@@ -10,6 +10,9 @@ const REASONS = {
   daemon_refused: 'daemonLink.refused',
   daemon_unreachable: 'daemonLink.unreachable',
   daemon_update_failed: 'daemonLink.updateFailed',
+  daemon_update_reverted: 'daemonLink.updateReverted',
+  daemon_update_timeout: 'daemonLink.updateTimeout',
+  daemon_update_older: 'daemonLink.updateOlder',
 } as const
 
 const btn = {
@@ -101,6 +104,7 @@ export function DaemonLink({
         </span>
       )}
       {step === 'idle' && daemon?.update === 'manual' && <span style={note}>{t('daemonLink.updateManual')}</span>}
+      {step === 'idle' && daemon?.update === 'app_older' && <span style={note}>{t('daemonLink.appOlder')}</span>}
       {step === 'code' && (
         <form
           onSubmit={(e) => {

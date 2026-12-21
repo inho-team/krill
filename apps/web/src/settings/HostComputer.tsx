@@ -1,5 +1,6 @@
 import type { HostComputer as Status, HostSummary } from '@krill/protocol'
 import { useEffect, useState } from 'react'
+import { isDeclined } from '../admin/unlock.js'
 import { ApiFailure, type KrillClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 
@@ -21,7 +22,7 @@ const btn = {
 const note = { fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 } as const
 const row = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 } as const
 
-/** 설정의 기기 줄: 그 기기의 앱 조작을 켜고 끈다(로컬 창에서만). 다른 기기는 페어링 코드를 받아 켠다. */
+/** 설정의 기기 줄: 그 기기의 앱 조작을 켜고 끈다. 다른 기기는 페어링 코드를 받아 켠다. */
 export function HostComputer({
   host,
   api,
@@ -35,16 +36,22 @@ export function HostComputer({
   const [code, setCode] = useState('')
   /** 껐을 때 그 기기에서 실행할 해제 명령. */
   const [revoke, setRevoke] = useState<string>()
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(true)
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string>()
 
   useEffect(() => {
     let live = true
-    api.status(host.id).then(
-      (s) => live && setStatus(s),
-      (e: unknown) => live && setError(e instanceof Error ? e.message : String(e)),
-    )
+
+    api
+      .status(host.id)
+      .then(
+        (s) => live && setStatus(s),
+        (e: unknown) => live && !isDeclined(e) && setError(e instanceof Error ? e.message : String(e)),
+      )
+      .finally(() => {
+        if (live) setBusy(false)
+      })
     return () => {
       live = false
     }
@@ -57,6 +64,7 @@ export function HostComputer({
     try {
       await work()
     } catch (e) {
+      if (isDeclined(e)) return
       const key = e instanceof ApiFailure ? REASONS[e.error.code as keyof typeof REASONS] : undefined
       setError(key ? t(key) : e instanceof Error ? e.message : String(e))
     } finally {
@@ -84,6 +92,7 @@ export function HostComputer({
     })
   const toggle = (on: boolean) => {
     setRevoke(undefined)
+    if (!status) return void run(async () => setStatus(await api.status(host.id)))
     if (!on) return void disable()
     if (host.isLocal) return void enable()
     setPairing((p) => !p)
@@ -108,7 +117,7 @@ export function HostComputer({
         <input
           type="checkbox"
           checked={status?.on ?? false}
-          disabled={busy || !status}
+          disabled={busy}
           onChange={(e) => toggle(e.target.checked)}
         />
         <span>{t('hostComputer.allow')}</span>

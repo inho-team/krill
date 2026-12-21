@@ -1,11 +1,18 @@
 import { createHash } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { dirname, join } from 'node:path'
 import { expect, test } from 'vitest'
 import { readCurrent, writeCurrent } from '../src/install/current.js'
 import { install, uninstall } from '../src/install/install.js'
 import { runLauncher } from '../src/install/launcher.js'
-import { askLauncher, holdLauncher, type LauncherStatus } from '../src/install/launcher-status.js'
+import {
+  askLauncher,
+  endpointOf,
+  holdLauncher,
+  launcherId,
+  type LauncherStatus,
+} from '../src/install/launcher-status.js'
 import { taskXml } from '../src/install/task-xml.js'
 import { cleanup, conptyDllPath, hostBinary, isAlive, testDir, waitFor, win } from './helpers.js'
 import { connectTo, daemonFile } from './installed.js'
@@ -64,21 +71,39 @@ function world(onFinished: OnFinished) {
     if (current) writeCurrent(root, { ...current, stopped: true })
     await Promise.all(running)
   })
+  let failing = 0
+  let onRun = () => {}
+  let onCreate = () => {}
+  let broken: 'name' | 'all' | undefined
   const daemonArgs = ['--port', '0', '--no-tailscale', '--binary', hostBinary]
   if (conptyDllPath) daemonArgs.push('--conpty', conptyDllPath)
   const schtasks = (args: string[]) => {
     const [verb, , name = ''] = args
     calls.push(verb!)
     const fail = () => Promise.reject(new Error('schtasks 실패'))
-    if (verb === '/Query') return tasks.has(name) ? Promise.resolve(tasks.get(name)!) : fail()
+    if (verb === '/Query') {
+      if (!args.includes('/TN')) {
+        const list = ['\\Microsoft\\krill-daemon', ...[...tasks.keys()].map((t) => `\\${t}`)]
+        return broken === 'all' ? fail() : Promise.resolve(list.map((t) => `"${t}","N/A","Ready"\r\n`).join(''))
+      }
+      return tasks.has(name) && !broken ? Promise.resolve(tasks.get(name)!) : fail()
+    }
     if (verb === '/Create') {
+      onCreate()
+      if (failing > 0) {
+        failing--
+        return fail()
+      }
       if (tasks.has(name) && !args.includes('/F')) return fail()
       const xml = readFileSync(args[args.indexOf('/XML') + 1]!)
       expect([...xml.subarray(0, 2)]).toEqual([0xff, 0xfe])
       tasks.set(name, xml.subarray(2).toString('utf16le'))
     }
     if (verb === '/Delete' && !tasks.delete(name)) return fail()
-    if (verb === '/Run') running.push(runLauncher({ root, dataDir, pollMs: 20, backoffMs: [20], args: daemonArgs }))
+    if (verb === '/Run') {
+      onRun()
+      running.push(runLauncher({ root, dataDir, pollMs: 20, backoffMs: [20], args: daemonArgs }))
+    }
     return Promise.resolve('')
   }
   const tailscaleCalls: string[][] = []
@@ -99,6 +124,14 @@ function world(onFinished: OnFinished) {
     tasks,
     calls,
     tailscaleCalls,
+    running,
+    /** 다음 작업 등록을 n번 실패시킨다. */
+    failCreate: (n: number) => (failing = n),
+    /** 예약 작업 조회를 이름으로만, 또는 전체 목록까지 실패시킨다. */
+    failQuery: (what: typeof broken) => (broken = what),
+    /** 작업이 launcher를 켜기 바로 전에 부른다. */
+    beforeRun: (fn: () => void) => (onRun = fn),
+    beforeCreate: (fn: () => void) => (onCreate = fn),
     serve: (status: object) => (serving = status),
     pack: (name: string, files: Record<string, string | Buffer> = {}) => makePack(join(base, name), files),
     install: (pack: string, hostSha256 = sha256('host')) =>
@@ -202,7 +235,7 @@ test('두 번 설치해도 등록 정보와 터미널 기록이 그대로다', a
   expect(w.tasks.size).toBe(1)
 })
 
-test('켜진 채로 다시 설치하면 current만 바꾸고 launcher가 이어받는다', async ({ onTestFinished }) => {
+test('runtime이 바뀌면 launcher도 새것으로 바꾼다', async ({ onTestFinished }) => {
   const w = world(onTestFinished)
   await w.install(w.pack('p'))
   const before = readCurrent(w.root)!
@@ -211,6 +244,10 @@ test('켜진 채로 다시 설치하면 current만 바꾸고 launcher가 이어�
   expect(after.app).toBe(sha256(stub('b')).slice(0, 12))
   expect(after.runtime).not.toBe(before.runtime)
   expect(await askLauncher(w.root)).toEqual({ runtime: after.runtime, app: after.app, ready: true })
+  // 앞 launcher는 끝났고 새것이 켜졌다.
+  await w.running[0]
+  expect(w.calls.filter((c) => c === '/Run').length).toBeGreaterThan(1)
+  expect(after.stopped).toBeUndefined()
   expect(element(w.tasks.get('krill-daemon')!, 'Arguments')).toContain(after.runtime)
   // 곧 죽으면 되돌아갈 앞 버전은 다음 설치 때까지 남긴다.
   const kept = (name: string) => readdirSync(join(w.root, name)).sort()
@@ -220,6 +257,41 @@ test('켜진 채로 다시 설치하면 current만 바꾸고 launcher가 이어�
   const last = readCurrent(w.root)!
   expect(kept('runtime')).toEqual([after.runtime, last.runtime].sort())
   expect(kept('app')).toEqual([after.app, last.app].sort())
+})
+
+test('데몬 파일만 바뀌면 launcher를 끝내지 않는다', async ({ onTestFinished }) => {
+  const w = world(onTestFinished)
+  await w.install(w.pack('p'))
+  const before = readCurrent(w.root)!
+  await w.install(w.pack('q', { 'daemon.mjs': stub('b') }))
+  expect(readCurrent(w.root)).toMatchObject({ runtime: before.runtime, app: sha256(stub('b')).slice(0, 12) })
+  expect(w.calls.filter((c) => c === '/Run')).toHaveLength(1)
+})
+
+test('바꾸다 실패하면 앞 버전을 다시 켠다', async ({ onTestFinished }) => {
+  const w = world(onTestFinished)
+  await w.install(w.pack('p'))
+  const before = readCurrent(w.root)!
+  const task = w.tasks.get('krill-daemon')
+  w.failCreate(1)
+  await expect(w.install(w.pack('q', { 'daemon.mjs': stub('b'), 'launcher.mjs': 'launcher 2' }))).rejects.toThrow(
+    'schtasks 실패',
+  )
+  expect(readCurrent(w.root)).toEqual(before)
+  expect(w.tasks.get('krill-daemon')).toBe(task)
+  await waitFor(async () => expect(await askLauncher(w.root)).toEqual({ ...before, ready: true }))
+})
+
+test('current.json이 깨졌어도 다시 설치되고 제거된다', async ({ onTestFinished }) => {
+  const w = world(onTestFinished)
+  await w.install(w.pack('p'))
+  writeFileSync(join(w.root, 'current.json'), '{"runtime":')
+  await w.install(w.pack('q', { 'daemon.mjs': stub('b'), 'launcher.mjs': 'launcher 2' }))
+  expect(await askLauncher(w.root)).toMatchObject({ app: sha256(stub('b')).slice(0, 12), ready: true })
+  writeFileSync(join(w.root, 'current.json'), '{"runtime":')
+  await w.uninstall()
+  expect(await askLauncher(w.root)).toBeUndefined()
+  expect(existsSync(w.root)).toBe(false)
 })
 
 test('다시 설치한 버전이 켜지지 않으면 앞 버전으로 돌아가고 실패를 알린다', async ({ onTestFinished }) => {
@@ -327,3 +399,104 @@ test('열린 터미널이 있으면 --yes가 있어야 끝내고 제거한다', 
   expect(existsSync(w.root)).toBe(false)
   expect(existsSync(join(w.dataDir, 'sessions'))).toBe(true)
 })
+
+test('예약 작업을 조회하지 못하면 설치도 제거도 하지 않는다', async ({ onTestFinished }) => {
+  const w = world(onTestFinished)
+  w.failQuery('all')
+  await expect(w.install(w.pack('p'))).rejects.toThrow('예약 작업을 확인하지 못')
+  expect(existsSync(w.root)).toBe(false)
+
+  w.failQuery(undefined)
+  await w.install(w.pack('p'))
+  const before = readCurrent(w.root)
+  w.calls.length = 0
+  w.failQuery('all')
+  await expect(w.install(w.pack('q', { 'daemon.mjs': stub('b') }))).rejects.toThrow('예약 작업을 확인하지 못')
+  await expect(w.uninstall()).rejects.toThrow('예약 작업을 확인하지 못')
+  expect(readCurrent(w.root)).toEqual(before)
+  expect(readdirSync(join(w.root, 'app'))).toEqual([before!.app])
+  expect(await askLauncher(w.root)).toMatchObject({ app: before!.app, ready: true })
+  expect(new Set(w.calls)).toEqual(new Set(['/Query']))
+})
+
+test('이름으로 찾지 못해도 전체 목록에 있으면 없다고 보지 않는다', async ({ onTestFinished }) => {
+  const w = world(onTestFinished)
+  await w.install(w.pack('p'))
+  w.failQuery('name')
+  await expect(w.uninstall()).rejects.toThrow('예약 작업을 확인하지 못')
+  expect(w.tasks.has('krill-daemon')).toBe(true)
+  expect(await askLauncher(w.root)).toMatchObject({ ready: true })
+})
+
+/** launcher.id를 모르는 D3 launcher. stopped가 되면 끝난다. */
+async function oldLauncher(w: ReturnType<typeof world>, onFinished: OnFinished) {
+  const old = { runtime: 'r3', app: 'a3' }
+  for (const dir of ['runtime/r3', 'app/a3']) mkdirSync(join(w.root, dir), { recursive: true })
+  writeFileSync(join(w.root, 'app/a3/daemon.mjs'), stub('d3'))
+  writeCurrent(w.root, old)
+  const server = createServer((s) => {
+    s.on('error', () => undefined)
+    s.end(JSON.stringify({ ...old, ready: true }))
+  })
+  await new Promise<void>((r) => server.listen(endpointOf(w.root), r))
+  const ended = new Promise<void>((r) => server.once('close', () => r()))
+  const timer = setInterval(() => readCurrent(w.root)?.stopped && server.close(), 20)
+  void ended.then(() => clearInterval(timer))
+  onFinished(() => void (server.listening && server.close()))
+  return { old, server }
+}
+
+test('옛 launcher가 켜진 채 설치하면 하나만 남는다', async ({ onTestFinished }) => {
+  const w = world(onTestFinished)
+  const { server } = await oldLauncher(w, onTestFinished)
+  const overlapped: boolean[] = []
+  w.beforeRun(() => {
+    overlapped.push(server.listening)
+    launcherId(w.root)
+  })
+  const startedAt = Date.now()
+  await w.install(w.pack('p'))
+  expect(Date.now() - startedAt).toBeLessThan(30_000)
+  expect(overlapped).toEqual([false])
+  expect(await askLauncher(w.root)).toMatchObject({ app: sha256(stub('a')).slice(0, 12), ready: true })
+  await w.uninstall()
+  expect(existsSync(w.root)).toBe(false)
+})
+
+test('옛 launcher로 되돌릴 때는 새 launcher를 끝내고 launcher.id를 지운다', async ({ onTestFinished }) => {
+  const w = world(onTestFinished)
+  const { old } = await oldLauncher(w, onTestFinished)
+  const had: boolean[] = []
+  w.beforeRun(() => {
+    had.push(existsSync(join(w.root, 'launcher.id')))
+    launcherId(w.root)
+  })
+  await expect(w.install(w.pack('p', { 'daemon.mjs': 'process.exit(1)' }))).rejects.toThrow('켜지지 않아')
+  // 지우지 않으면 옛 launcher에 새 이름으로 물어 꺼진 것으로 본다.
+  expect(had).toEqual([false, false])
+  expect(readCurrent(w.root)).toEqual(old)
+  await waitFor(async () => expect(await askLauncher(w.root)).toEqual({ ...old, ready: true }))
+})
+
+// 다른 시험이 건 신호 처리기를 세지 않게 따로 돌린다.
+test(
+  'launcher를 바꾸는 동안에는 되살릴 수 있게 적고, 중단 신호를 받아도 끝까지 한다',
+  { concurrent: false },
+  async ({ onTestFinished }) => {
+    const w = world(onTestFinished)
+    await w.install(w.pack('p'))
+    const before = readCurrent(w.root)!
+    const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const
+    const counts = () => signals.map((s) => process.listenerCount(s))
+    const idle = counts()
+    const during: unknown[] = []
+    w.beforeCreate(() => during.push([readCurrent(w.root), counts()]))
+    await w.install(w.pack('q', { 'launcher.mjs': 'launcher 2' }))
+    // 작업이 새 launcher를 가리키기 전에 멈추지 않으면 launcher가 둘이 된다.
+    expect(during).toEqual([[{ ...before, stopped: true, replacing: expect.any(Number) }, idle.map((n) => n + 1)]])
+    expect(counts()).toEqual(idle)
+    const after = readCurrent(w.root)!
+    expect(after.stopped).toBeUndefined()
+    expect(after).not.toHaveProperty('replacing')
+  },
+)

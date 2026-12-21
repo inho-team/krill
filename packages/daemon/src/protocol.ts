@@ -4,6 +4,12 @@ import * as z from 'zod'
 export const DAEMON_PORT = 47810
 /** 데몬 파일의 SHA-256으로 정하는 버전 */
 export const appId = (sha256: string): string => sha256.slice(0, 12)
+/** 데몬 파일의 첫 줄에 적힌 번호. 묶음에 든 소스를 마지막으로 바꾼 커밋의 시각(초)이라 클수록 새롭다. */
+export function buildOf(data: Uint8Array): number | undefined {
+  const head = new TextDecoder().decode(data.subarray(0, 64))
+  const found = /^\/\/ krill-daemon build=(\d{1,12})\n/.exec(head)
+  return found ? Number(found[1]) : undefined
+}
 export const CLOSE = { revoked: 4401, restarting: 1012 } as const
 
 export const STATES = ['idle', 'working', 'done', 'blocked', 'error'] as const
@@ -73,6 +79,8 @@ export const FromDaemon = z.discriminatedUnion('type', [
     platform: z.string(),
     /** 지금 도는 버전(appId). 원격으로 업데이트할 수 있는 데몬만 보낸다. */
     app: z.string().optional(),
+    /** 지금 도는 파일의 번호(buildOf). 번호가 없는 파일이면 보내지 않는다. */
+    build: z.number().optional(),
     /** 터미널을 맡지 않을 때만 `false`를 보낸다. */
     terminals: z.boolean().optional(),
     /** 화면 모듈이 있을 때만 보낸다. */

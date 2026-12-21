@@ -14,6 +14,17 @@ const unlock = async (page: Page) => {
   await sheet.getByRole('button', { name: 'Unlock' }).tap()
   await expect(sheet).toHaveCount(0)
 }
+const checkAppControl = async (page: Page) => {
+  const controls = page.getByRole('checkbox', { name: 'Allow app control' })
+  await expect(controls).toHaveCount(0)
+  await unlock(page)
+  await expect(controls.first()).toBeChecked()
+  await expect(controls.nth(1)).not.toBeChecked()
+  await controls.nth(1).tap()
+  await expect(page.getByLabel('Pairing code', { exact: true }).first()).toBeVisible()
+  await controls.nth(1).tap()
+  await expect(page.getByLabel('Pairing code', { exact: true })).toHaveCount(0)
+}
 /** 가로로 넘치지 않고, 보이는 단추가 모두 손가락 크기다. */
 const fits = async (page: Page, root: string) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
@@ -29,7 +40,7 @@ test('390: 잠금을 풀고 데몬을 업데이트하고 기기를 추가한다'
   await open(page, 390, 844)
   await page.getByRole('button', { name: 'Settings', exact: true }).tap()
   await page.getByRole('button', { name: 'Manage devices' }).tap()
-  await unlock(page)
+  await checkAppControl(page)
   await fits(page, '[data-admin]')
   await page.getByRole('button', { name: 'Update daemon' }).tap()
   await page.getByRole('button', { name: '+ Connect remote computer' }).tap()
@@ -72,7 +83,7 @@ test('820: 태블릿 설정에서 잠금을 풀고 관리한다', async ({ page 
     .boundingBox())!
   expect(swatch.width).toBe(swatch.height)
   await page.getByRole('button', { name: 'Daemons · remote' }).tap()
-  await unlock(page)
+  await checkAppControl(page)
   await fits(page, '[role=dialog]')
   await page.getByRole('button', { name: 'Show pairing QR' }).tap()
   await page.getByRole('button', { name: 'Add phone' }).tap()

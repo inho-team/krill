@@ -550,3 +550,33 @@ test('리뷰 4: Schedule은 같은 워크플로우 실행이 돌고 있으면 �
   await flush()
   expect(r.runs()).toHaveLength(1)
 })
+
+test('캘린더가 티켓을 전달하고 실행 중이거나 꺼진 워크플로의 중복 실행을 막는다', async () => {
+  const r = rig()
+  const id = r.add(
+    [n('a', 'trigger.manual'), n('b', 'agent.assign', { who: 'assignee', instructions: '{{ticket.title}}' })],
+    [e('a', 'b')],
+  )
+  const t = r.ticket()
+  r.engine.startScheduled(id, t.id, 'event1', '09:30')
+  await flush()
+  expect(r.sent[0]?.text).toBe(t.title)
+  expect(r.runs()[0]?.trigger).toBe('Calendar event1')
+  expect(() => r.engine.startScheduled(id, t.id, 'event2', '09:30')).toThrow()
+  await r.finish('s-m1')
+  r.workflows.setOn(id, false)
+  expect(() => r.engine.startScheduled(id, t.id, 'event3', '09:30')).toThrow()
+  expect(r.runs()).toHaveLength(1)
+})
+
+test('캘린더에서 팀원에게 직접 예약하면 제목과 메모를 전달하고 실행 이력을 남긴다', async () => {
+  const r = rig()
+  const job = { memberId: 'm1', id: 'event-a', ticketId: '', title: '개발 내역 정리', note: '지난주 변경만 확인해 줘' }
+  r.engine.startCalendarAgent(job)
+  await flush()
+  expect(r.sent[0]).toMatchObject({ member: 'm1', text: '개발 내역 정리\n\n지난주 변경만 확인해 줘' })
+  expect(() => r.engine.startCalendarAgent(job)).toThrow()
+  await r.finish('s-m1')
+  expect(r.runs()[0]).toMatchObject({ status: 'done', trigger: 'Calendar event-a' })
+  expect(r.workflows.list()).toEqual([])
+})

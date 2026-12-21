@@ -1,6 +1,7 @@
 import type { HostComputer as Status, HostComputerOff } from '@krill/protocol'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
+import { createUnlockGate, sendAdmin } from '../src/admin/unlock.js'
 import { ApiFailure } from '../src/api/client.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { HostComputer } from '../src/settings/HostComputer.js'
@@ -9,15 +10,21 @@ import { connectedHost } from './fake-client.js'
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 const PAIR = 'orca pair --address 100.64.0.2 --grant-desktop-control --json'
 
-async function rig(status: Status, { isLocal = false, off = {} as HostComputerOff } = {}) {
-  const state: { status: Status; fail?: Error } = { status }
+async function rig(
+  status: Status,
+  { isLocal = false, off = {} as HostComputerOff, unread = undefined as Error | undefined } = {},
+) {
+  const state: { status: Status; fail?: Error; unread?: Error } = { status, ...(unread ? { unread } : {}) }
   const calls: string[] = []
   const did = (s: string) => {
     calls.push(s)
     if (state.fail) throw state.fail
   }
   const api = {
-    status: async () => state.status,
+    status: async () => {
+      if (state.unread) throw state.unread
+      return state.status
+    },
     enable: async (id: string, code?: string) => {
       did(`on ${id} ${code ?? '-'}`)
       return { on: true }
@@ -92,4 +99,31 @@ test('켜져 있지만 닿지 않으면 이유를 보인다', async () => {
   await rig({ on: true, error: '조작 연결이 해제됐다.' })
   expect(box().checked).toBe(true)
   expect(screen.getByText(/조작 연결이 해제됐다/)).toBeTruthy()
+})
+
+/** 잠금 창에서 취소한 오류. */
+async function declined(): Promise<Error> {
+  const gate = { ...createUnlockGate(sessionStorage), ask: async () => false }
+  return sendAdmin(gate, async () => {
+    throw new ApiFailure({ code: 'locked', message: '잠겼다.' })
+  }).then(
+    () => expect.unreachable(),
+    (e: Error) => e,
+  )
+}
+
+test('잠금 풀기를 취소하면 오류를 보이지 않고, 누르면 다시 읽는다', async () => {
+  const t = await rig({ on: true }, { unread: await declined() })
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(box().checked).toBe(false)
+  delete t.state.unread
+  await press(box())
+  // 상태를 모른 채 켜거나 끄지 않는다.
+  expect(t.calls).toEqual([])
+  expect(box().checked).toBe(true)
+  t.state.fail = await declined()
+  await press(box())
+  expect(t.calls).toEqual(['off h1'])
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(box().checked).toBe(true)
 })

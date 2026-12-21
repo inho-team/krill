@@ -1,3 +1,4 @@
+import type { CalendarService } from './calendar.js'
 import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { getRequestListener } from '@hono/node-server'
@@ -56,6 +57,7 @@ type WsHandler = {
 }
 
 export type ExternalOptions = {
+  calendar?: CalendarService
   store: Store
   remote: RemoteAccess
   /** 원격 관리의 추가 잠금. */
@@ -208,13 +210,15 @@ export class ExternalAccess {
     const deviceOf = (c: Context) => this.device(c)!.id
     const guard = unlockedOnly(this.opts.lock, deviceOf)
     const app = createApi(this.opts.hosts, {
+      calendar: this.opts.calendar,
+      phoneClient: true,
       auth: (c) => this.device(c) !== undefined,
       store: this.opts.store,
       teams: this.opts.teams,
       tickets: this.opts.tickets,
       workflows: this.opts.workflows,
       runner: this.opts.runner,
-      ...(this.opts.devices ? { devices: this.opts.devices, phoneClient: true } : {}),
+      ...(this.opts.devices ? { devices: this.opts.devices } : {}),
       before: (a: Hono) => {
         if (gate)
           a.use('*', async (c, next) => {

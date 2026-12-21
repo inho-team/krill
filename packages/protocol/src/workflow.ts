@@ -295,3 +295,14 @@ export function workflowTemplate(
     ],
   }
 }
+
+/** 캘린더에서는 수동 시작을 우선하고, 티켓 트리거에는 실제 티켓을 전달한다. */
+export function calendarTrigger(w: Workflow, ticketId: string, time: string) {
+  if (!w.on || unrunnable(w).length || w.nodes.some((n) => n.kind === 'trigger.schedule' && n.config.daily === time))
+    return
+  return (
+    w.nodes.find((n) => n.kind === 'trigger.manual') ??
+    w.nodes.find((n) => n.kind === 'trigger.schedule') ??
+    (ticketId ? w.nodes.find((n) => n.kind === 'trigger.ticket') : undefined)
+  )
+}

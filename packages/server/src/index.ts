@@ -1,3 +1,7 @@
+import type { CalendarService } from './calendar.js'
+export { GoogleCalendar, type GoogleAuth } from './google-calendar.js'
+export { CalendarAuthError } from './calendar.js'
+import { remind } from './schedule.js'
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -71,6 +75,7 @@ export type { BrowserAgents } from './browser-agent.js'
 export type { BrowserHost, BrowserHostEvents, BrowserService } from './browser.js'
 
 export type KrillServerOptions = {
+  calendar?: CalendarService
   dataDir: string
   sessionToken: string
   /** 기본 47800. 사용 중이면 다음 빈 포트. 0이면 아무 빈 포트. */
@@ -255,7 +260,18 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   runner.recover()
   tickets.on('ticketEvent', (ev: TicketEvent) => runner.onTicket(ev))
   watcher.on('agents', () => runner.onAgents())
-  const ticker = setInterval(() => runner.tick(Date.now()), 15_000)
+  const ticker = setInterval(() => {
+    runner.tick(Date.now())
+    remind(
+      store,
+      new Date(),
+      (text) => alerter.onNotice(text),
+      (item) =>
+        item.memberId
+          ? runner.startCalendarAgent({ ...item, id: item.id!, memberId: item.memberId })
+          : runner.startScheduled(item.workflowId!, item.ticketId, item.id!, item.time),
+    )
+  }, 15_000)
   ticker.unref()
   const phoneFit = new PhoneFit({
     resize: (hostId, terminalId, size) => terminals.fit(hostId, terminalId, size),
@@ -336,6 +352,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     }),
   )
   const app = createApi(hosts, {
+    calendar: opts.calendar,
     devices,
     auth: sessionTokenApiAuth(opts.sessionToken),
     store,
@@ -368,6 +385,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   }
   const tailscaleExec = opts.tailscale === undefined ? systemTailscaleExec() : opts.tailscale
   const external = new ExternalAccess({
+    calendar: opts.calendar,
     store,
     remote,
     lock,
@@ -389,8 +407,6 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   app.get('/api/v1/whoami', (c) => c.json({ kind: 'local' } satisfies WhoAmI))
   mountAdminLockRoutes(app, lock)
   mountComputerRoutes(app, computer)
-  // 앱 조작을 켜고 끄는 설정은 맥 창에서만 받는다.
-  mountComputerSettingRoutes(app, computerLinks)
   mountBrowserRoutes(app, browser, browserAgents, {
     picker: new BrowserPicker(browser, browserAgents),
     send: async ({ hostId, sessionId, text, image }) => {
@@ -445,6 +461,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   // 관리 API는 맥 창과 폰이 같은 것을 쓴다. 폰에서는 추가 잠금 뒤에 놓인다.
   const mountAdmin = (a: Hono) => {
     mountHostAdminRoutes(a, hosts, log)
+    mountComputerSettingRoutes(a, computerLinks)
     mountRemoteRoutes(a, external, remote)
     mountDaemonRoutes(a, hosts, daemons)
     mountCliDeviceRoutes(a, hosts, cliDevices, cliRemote)

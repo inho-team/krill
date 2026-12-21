@@ -7,7 +7,8 @@ import WebSocket from 'ws'
 import { Clients } from '../src/clients.js'
 import { startDaemon } from '../src/daemon.js'
 import { readCurrent, writeCurrent } from '../src/install/current.js'
-import { cleanup, hostBinary, testDir, waitFor } from './helpers.js'
+import { buildOf } from '../src/protocol.js'
+import { cleanup, hostBinary, root as packageRoot, testDir, waitFor } from './helpers.js'
 import { daemonFile, installed } from './installed.js'
 import { counter, numbers } from './scenario.js'
 
@@ -17,7 +18,7 @@ const sha256 = (data: string | Buffer) => createHash('sha256').update(data).dige
 const idOf = (data: string | Buffer) => sha256(data).slice(0, 12)
 
 /** launcher가 app\old를 띄운 것처럼 데몬을 켠다. */
-async function start(onFinished: OnFinished, supervised = true) {
+async function start(onFinished: OnFinished, supervised = true, build?: number) {
   const base = testDir()
   const root = join(base, 'daemon')
   const dir = join(base, 'data')
@@ -30,7 +31,7 @@ async function start(onFinished: OnFinished, supervised = true) {
     binary: hostBinary,
     port: 0,
     log: () => undefined,
-    ...(supervised ? { install: { root, app: 'old' } } : {}),
+    ...(supervised ? { install: { root, app: 'old', ...(build ? { build } : {}) } } : {}),
   })
   onFinished(() => daemon.close())
   const clients = new Clients(dir)
@@ -90,6 +91,38 @@ test('이미 그 버전이면 바꾸지 않는다', async ({ onTestFinished }) =
   })
   expect(r.status).toBe(200)
   expect(readCurrent(root)).toEqual({ runtime: 'r', app })
+})
+
+const numbered = (build: number) => `// krill-daemon build=${build}\n`
+
+test('더 오래된 파일은 412로 거절하고 아무것도 바꾸지 않는다', async ({ onTestFinished }) => {
+  const d = await start(onTestFinished, true, 200)
+  expect(await d.send(numbered(100))).toBe(412)
+  // 번호를 넣기 전의 앱이 보낸 파일이다.
+  expect(await d.send('new')).toBe(412)
+  // 깨진 파일은 오래된 것과 구분한다.
+  expect(await d.send(numbered(100), { 'x-krill-sha256': sha256('x') })).toBe(400)
+  expect(readCurrent(d.root)).toEqual({ runtime: 'r', app: 'old' })
+  expect(d.apps()).toEqual(['old'])
+})
+
+test('번호가 같거나 더 새로우면 받는다', async ({ onTestFinished }) => {
+  for (const build of [200, 201]) {
+    const d = await start(onTestFinished, true, 200)
+    expect(await d.send(numbered(build))).toBe(202)
+  }
+})
+
+test('자기 번호를 모르는 데몬은 번호를 따지지 않고 받는다', async ({ onTestFinished }) => {
+  const d = await start(onTestFinished)
+  expect(await d.send(numbered(1))).toBe(202)
+})
+
+test('번호는 데몬 묶음의 첫 줄에만 있다', () => {
+  expect(buildOf(daemonFile())).toBeGreaterThan(1_700_000_000)
+  expect(readFileSync(join(packageRoot, 'out/app/launcher.mjs'), 'utf8')).not.toContain('// krill-daemon build=')
+  expect(buildOf(Buffer.from(`x\n${numbered(1)}`))).toBeUndefined()
+  expect(buildOf(Buffer.from('// krill-daemon build=1x\n'))).toBeUndefined()
 })
 
 test('해시가 다르면 400이고 current와 app 폴더가 그대로다', async ({ onTestFinished }) => {
@@ -186,6 +219,7 @@ test('실제 데몬을 올려도 같은 셸이 이어지고, 켜지지 않는 �
   const a = await krill.port(1)
   const first = await krill.connect(a)
   expect(first.hello.app).toBe('a')
+  expect(first.hello.build).toBe(buildOf(daemonFile()))
   const { id, pid } = await first.create()
   first.send({ type: 'attach', id })
   first.send({ type: 'input', id, data: counter })
@@ -201,7 +235,7 @@ test('실제 데몬을 올려도 같은 셸이 이어지고, 켜지지 않는 �
   seen = await counting(second, id, seen)
   expect(readCurrent(krill.root)?.app).toBe(idOf(next))
 
-  expect(await update(b, Buffer.from('process.exit(1)'))).toBe(202)
+  expect(await update(b, Buffer.from(`${numbered(buildOf(next)!)}process.exit(1)`))).toBe(202)
   const third = await krill.connect(await krill.port(3))
   expect(third.hello.app).toBe(idOf(next))
   expect(third.hello.sessions).toMatchObject([{ id, pid, alive: true, gap: false }])

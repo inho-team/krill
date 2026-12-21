@@ -1,17 +1,46 @@
-import { createHash } from 'node:crypto'
-import { unlinkSync } from 'node:fs'
+import { createHash, randomBytes } from 'node:crypto'
+import { unlinkSync, writeFileSync } from 'node:fs'
 import { createConnection, createServer } from 'node:net'
 import { join, resolve } from 'node:path'
+import { readIfExists } from '../session-log.js'
 
 /** 켜져 있는 launcher가 지금 돌리는 것 */
 export type LauncherStatus = { runtime: string; app: string; ready: boolean }
 
 const ASK_MS = 2000
 
-function endpointOf(root: string): string {
+/** 파이프 이름에 섞는 난수. 이 사용자만 읽는 설치 폴더에 두어 다른 사용자가 이름을 먼저 차지하지 못하게 한다. */
+export const LAUNCHER_ID = 'launcher.id'
+
+function readId(root: string): string | undefined {
+  const id = readIfExists(join(root, LAUNCHER_ID))?.toString('utf8')
+  return id && /^[0-9a-f]{32}$/.test(id) ? id : undefined
+}
+
+/** 난수를 읽고, 없으면 만든다. 묻는 쪽이 만들면 켜져 있는 launcher를 못 찾으므로 launcher만 부른다. */
+export function launcherId(root: string): string {
+  const saved = readId(root)
+  if (saved) return saved
+  const id = randomBytes(16).toString('hex')
+  const path = join(root, LAUNCHER_ID)
+  try {
+    writeFileSync(path, id, { flag: 'wx', mode: 0o600 })
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
+    // 쓰다 만 파일이면 새로 쓴다.
+    if (!readId(root)) writeFileSync(path, id)
+  }
+  return readId(root)!
+}
+
+/** launcher가 듣는 곳. launcher.id가 없으면 D3 launcher가 쓰던 이름이다. macOS 소켓은 0700 폴더 안에 있다. */
+export function endpointOf(root: string, platform: string = process.platform): string {
   const full = resolve(root)
-  if (process.platform !== 'win32') return join(full, 'l.sock')
-  return `\\\\.\\pipe\\krill-launcher-${createHash('sha256').update(full.toLowerCase()).digest('hex').slice(0, 12)}`
+  if (platform !== 'win32') return join(full, 'l.sock')
+  const hash = createHash('sha256')
+    .update(full.toLowerCase() + (readId(root) ?? ''))
+    .digest('hex')
+  return `\\\\.\\pipe\\krill-launcher-${hash.slice(0, 12)}`
 }
 
 function connect(root: string): Promise<string | undefined> {
@@ -45,6 +74,7 @@ export async function holdLauncher(
   root: string,
   status: () => LauncherStatus,
 ): Promise<{ release(): Promise<void> } | undefined> {
+  if (process.platform === 'win32') launcherId(root)
   const endpoint = endpointOf(root)
   for (let tries = 0; ; tries++) {
     const server = createServer((socket) => {

@@ -1,3 +1,4 @@
+import type { CalendarClient, ScheduleChange, ScheduleSnapshot } from '@krill/protocol'
 import type {
   AdminLockStatus,
   AgentVisual,
@@ -130,7 +131,7 @@ export interface KrillClient {
     setEverywhere(hostId: string, on: boolean): Promise<void>
     revoke(hostId: string): Promise<void>
   }
-  /** 앱 조작: 카드에 답하고 멈춘다. 바뀐 목록은 computer.changed로 온다. status부터는 로컬 화면만 쓴다. */
+  /** 앱 조작: 카드에 답하고 멈춘다. 바뀐 목록은 computer.changed로 온다. 기기별 설정에는 관리 잠금을 적용한다. */
   computer: {
     answer(askId: string, allow: boolean): Promise<void>
     /** 거절을 허용으로 바꾼다. */
@@ -236,6 +237,8 @@ export interface KrillClient {
     patchMember(id: string, patch: MemberPatch): Promise<TeamsSnapshot>
     deleteMember(id: string): Promise<TeamsSnapshot>
   }
+  calendar: CalendarClient
+  schedule: { list(): Promise<ScheduleSnapshot>; save(change: ScheduleChange): Promise<ScheduleSnapshot> }
   tickets: {
     list(): Promise<TicketsSnapshot>
     create(input: TicketInput): Promise<TicketsSnapshot>
@@ -492,10 +495,10 @@ export function createHttpClient(
       permit: (id) => call(`/api/v1/computer/uses/${encodeURIComponent(id)}/permit`, { method: 'POST' }),
       stop: ({ hostId, sessionId }) =>
         call('/api/v1/computer/stop', { method: 'POST', body: JSON.stringify({ hostId, sessionId }) }),
-      status: (id) => call(`${host(id)}/computer`),
+      status: (id) => admin(`${host(id)}/computer`),
       enable: (id, code) =>
-        call(`${host(id)}/computer`, { method: 'POST', body: JSON.stringify(code === undefined ? {} : { code }) }),
-      disable: (id) => call(`${host(id)}/computer`, { method: 'DELETE' }),
+        admin(`${host(id)}/computer`, { method: 'POST', body: JSON.stringify(code === undefined ? {} : { code }) }),
+      disable: (id) => admin(`${host(id)}/computer`, { method: 'DELETE' }),
     },
     send: (m) => {
       const text = JSON.stringify(m)
@@ -621,6 +624,17 @@ export function createHttpClient(
       patchMember: (id, p) =>
         call(`/api/v1/members/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(p) }),
       deleteMember: (id) => call(`/api/v1/members/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    },
+    calendar: {
+      status: () => call('/api/v1/calendar/status'),
+      connect: () => call('/api/v1/calendar/connect', { method: 'POST', body: '{}' }),
+      disconnect: () => call('/api/v1/calendar/disconnect', { method: 'POST', body: '{}' }),
+      list: (month) => call('/api/v1/calendar/events?month=' + encodeURIComponent(month)),
+      write: (change) => call('/api/v1/calendar/events', { method: 'POST', body: JSON.stringify(change) }),
+    },
+    schedule: {
+      list: () => call('/api/v1/schedule'),
+      save: (change) => call('/api/v1/schedule', { method: 'POST', body: JSON.stringify(change) }),
     },
     tickets: {
       list: () => call('/api/v1/tickets'),

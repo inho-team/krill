@@ -3,6 +3,7 @@ export type ApiErrorCode =
   | 'unauthorized'
   | 'forbidden'
   | 'bad_request'
+  | 'conflict'
   | 'host_not_found'
   | 'not_found'
   | 'host_disconnected'
@@ -49,7 +50,7 @@ export type ApiErrorCode =
   | 'would_disconnect'
   | 'internal'
   /** krill 데몬 연결(daemon_bad_code 등). */
-  | `daemon_${'bad_code' | 'not_tailnet' | 'refused' | 'unreachable' | 'update_failed' | 'screen_failed'}`
+  | `daemon_${'bad_code' | 'not_tailnet' | 'refused' | 'unreachable' | 'update_failed' | 'update_reverted' | 'update_timeout' | 'update_older' | 'screen_failed'}`
   /** 다른 기기에 krill 명령을 설치할 수 없다. */
   | `cli_${'tailscale_missing' | 'tailscale_error' | 'port_busy' | 'no_bundle'}`
   /** 기기의 앱 조작을 켤 수 없다. */

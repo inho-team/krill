@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { HostSummary } from '@krill/protocol'
 import { expect, onTestFinished, test, vi } from 'vitest'
+import { DaemonLinks } from '../src/daemon-links.js'
+import { openStore } from '../src/store.js'
 import { fakeDaemon, session } from './fake-daemon.js'
 import { screen, startTestServer } from './helpers.js'
 
@@ -13,11 +15,16 @@ const OURS = HASH.slice(0, 12)
 const until = (f: () => void | Promise<void>) => vi.waitFor(f, { timeout: 8000, interval: 10 })
 
 /** 앱에 든 데몬 파일이 있는 krill 서버에 app 버전의 데몬을 붙인다. */
-async function setup(app: string | undefined, over: { daemonFile?: string } = {}) {
+async function setup(
+  app: string | undefined,
+  over: { daemonFile?: string } = {},
+  builds: { ours?: number; theirs?: number } = {},
+) {
   const daemonFile = join(mkdtempSync(join(tmpdir(), 'krill-app-')), 'daemon.mjs')
-  writeFileSync(daemonFile, FILE)
+  writeFileSync(daemonFile, builds.ours ? `// krill-daemon build=${builds.ours}\n${FILE}` : FILE)
   const daemon = await fakeDaemon()
   daemon.state.app = app
+  daemon.state.build = builds.theirs
   const { server, auth, logs } = await startTestServer({}, { daemonFile, ...over })
   onTestFinished(async () => {
     await server.close()
@@ -71,9 +78,48 @@ test('앞 버전으로 되돌아왔으면 실패로 알린다', async () => {
   daemon.drop()
   const r = await result
   expect(r.status).toBe(400)
-  expect(await r.json()).toMatchObject({ code: 'daemon_update_failed' })
+  expect(await r.json()).toMatchObject({ code: 'daemon_update_reverted' })
   // 다시 시도할 수 있다.
   expect((await summary())?.update).toBe('available')
+})
+
+test('앱에 든 데몬이 더 오래됐으면 업데이트 대신 앱이 오래됐다고 알린다', async () => {
+  const old = await setup('000000000000', {}, { ours: 100, theirs: 200 })
+  expect((await old.summary())?.update).toBe('app_older')
+  const r = await old.update()
+  expect(r.status).toBe(400)
+  expect(await r.json()).toMatchObject({ code: 'daemon_update_older' })
+  expect(old.daemon.updates).toEqual([])
+  // 번호가 없는 앱은 번호가 있는 데몬보다 오래됐다.
+  expect((await (await setup('000000000000', {}, { theirs: 200 })).summary())?.update).toBe('app_older')
+  for (const builds of [{ ours: 200, theirs: 100 }, { ours: 200, theirs: 200 }, { ours: 200 }])
+    expect((await (await setup('000000000000', {}, builds)).summary())?.update).toBe('available')
+})
+
+test('데몬이 더 오래된 파일이라고 거절하면 그렇게 알린다', async () => {
+  const { daemon, update } = await setup('000000000000')
+  daemon.state.updateStatus = 412
+  expect(await (await update()).json()).toMatchObject({ code: 'daemon_update_older' })
+})
+
+test('새 버전이 켜졌는지 끝내 모르면 되돌아갔다고 하지 않는다', async () => {
+  const daemonFile = join(mkdtempSync(join(tmpdir(), 'krill-app-')), 'daemon.mjs')
+  writeFileSync(daemonFile, FILE)
+  const daemon = await fakeDaemon()
+  daemon.state.app = '000000000000'
+  const links = new DaemonLinks(
+    openStore(mkdtempSync(join(tmpdir(), 'krill-links-'))),
+    () => undefined,
+    daemonFile,
+    300,
+  )
+  onTestFinished(async () => {
+    links.stop()
+    await daemon.stop()
+  })
+  await links.link('h1', daemon.codeText())
+  await until(() => expect(links.get('h1')?.state).toBe('connected'))
+  await expect(links.update('h1')).rejects.toMatchObject({ code: 'update_timeout' })
 })
 
 test('데몬이 거절하면 이유와 함께 실패로 알린다', async () => {
@@ -124,5 +170,5 @@ test('새 버전이 붙자마자 죽고 앞 버전으로 돌아오면 실패로 
   daemon.drop()
   const r = await result
   expect(r.status).toBe(400)
-  expect(await r.json()).toMatchObject({ code: 'daemon_update_failed' })
+  expect(await r.json()).toMatchObject({ code: 'daemon_update_reverted' })
 })

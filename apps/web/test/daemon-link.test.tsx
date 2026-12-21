@@ -158,3 +158,21 @@ test('화면 전용 기기의 업데이트 안내는 화면이 잠깐 끊긴다�
     screen.getByText('이 앱에 든 버전과 달라요. 앱에 든 버전으로 바꾸면 보던 화면이 잠깐 끊겼다가 다시 이어져요.'),
   ).toBeTruthy()
 })
+
+test('앱이 더 오래됐으면 업데이트 단추 대신 앱을 업데이트하라고 한다', () => {
+  rig({ state: 'connected', update: 'app_older' }, 'ko')
+  expect(screen.queryByRole('button', { name: '데몬 업데이트' })).toBeNull()
+  expect(screen.getByText('데몬이 이 앱에 든 버전보다 새로워요. krill 앱을 업데이트하세요.')).toBeTruthy()
+})
+
+test.each([
+  ['daemon_update_older', '이 앱에 든 데몬이 더 오래돼서 바꾸지 않았어요. krill 앱을 업데이트하세요.'],
+  ['daemon_update_reverted', '새 버전이 켜지지 않아 앞 버전으로 돌아갔어요.'],
+  ['daemon_update_timeout', '새 버전이 켜졌는지 확인하지 못했어요. 잠시 뒤 상태를 다시 확인하세요.'],
+] as const)('업데이트 실패 이유를 나눠 보인다: %s', async (code, text) => {
+  const { state } = rig({ state: 'connected', update: 'available' }, 'ko')
+  state.fail = new ApiFailure({ code, message: '서버 문구' })
+  fireEvent.click(screen.getByRole('button', { name: '데몬 업데이트' }))
+  await flush()
+  expect(screen.getByRole('alert').textContent).toBe(text)
+})

@@ -682,6 +682,8 @@ export function createBrowserHost(opts: {
       let over = false
       /** 고르는 쪽이 다시 보낼 누름을 기다리는가. 그 누름만 검사에 닿게 둔다. */
       let replay = false
+      // 검사 도구가 준비되기 전에 누르면 첫 위치만 보관한다.
+      let pending: { x: number; y: number } | undefined
       const off = () => void wc.off('before-mouse-event', hold)
       const hold = (e: Electron.Event, m: Electron.MouseInputEvent) => {
         if (m.type === 'mouseUp') {
@@ -699,17 +701,32 @@ export function createBrowserHost(opts: {
           e.preventDefault()
           down = true
           const w = opts.window()
-          if (m.button !== 'left' || replay || !listener || !w || w.isDestroyed()) return
+          if (m.button !== 'left' || replay || pending || !w || w.isDestroyed()) return
           // iframe 안에서는 x·y가 그 안의 좌표라, 화면 좌표에서 구한다.
           const [from, view, zoom] = [w.getContentBounds(), p.view.getBounds(), wc.getZoomFactor()]
+          const point = {
+            x: ((m.globalX ?? 0) - from.x - view.x) / zoom,
+            y: ((m.globalY ?? 0) - from.y - view.y) / zoom,
+          }
+          if (!listener) {
+            pending = point
+            return
+          }
           replay = true
-          listener({ x: ((m.globalX ?? 0) - from.x - view.x) / zoom, y: ((m.globalY ?? 0) - from.y - view.y) / zoom })
+          listener(point)
         }
       }
       wc.on('before-mouse-event', hold)
       return {
         onPress: (l) => {
+          if (over) return
           listener = l
+          if (pending) {
+            const point = pending
+            pending = undefined
+            replay = true
+            l(point)
+          }
         },
         done: () => {
           over = true

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -11,7 +11,7 @@ import { HOST_SHA256 } from './install/host-sha256.js'
 import { install, openTerminals, uninstall, type Exec } from './install/install.js'
 import { askLauncher } from './install/launcher-status.js'
 import { installMac, uninstallMac } from './install/mac.js'
-import { DAEMON_PORT, encodeCode } from './protocol.js'
+import { buildOf, DAEMON_PORT, encodeCode } from './protocol.js'
 import {
   macLauncher,
   RESET_COMMANDS,
@@ -130,6 +130,9 @@ export async function keepServing(
   }
 }
 
+/** 호스트 응답을 기다리는 5초보다 길고, launcher가 강제로 끝내는 10초보다 짧다. */
+const CLOSE_MS = 9000
+
 export async function main(argv: string[]): Promise<void> {
   const { values, positionals } = parseArgs({
     args: argv,
@@ -163,8 +166,13 @@ export async function main(argv: string[]): Promise<void> {
     case 'serve': {
       const conptyDllPath = values.conpty ?? (win ? join(here, 'bin', 'conpty', 'conpty.dll') : undefined)
       const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`)
+      const build = buildOf(readFileSync(fileURLToPath(import.meta.url)))
       let daemon: Awaited<ReturnType<typeof startDaemon>> | undefined
-      const stop = () => void Promise.resolve(daemon?.close()).then(() => process.exit(0))
+      const stop = () => {
+        // launcher가 강제로 끝났으면 대신 끝내 줄 곳이 없다. 닫히지 않으면 스스로 끝난다.
+        setTimeout(() => process.exit(1), CLOSE_MS)
+        void Promise.resolve(daemon?.close()).then(() => process.exit(0))
+      }
       for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, stop)
       if (process.send) {
         // launcher가 띄웠다. launcher가 사라지면 기록을 받을 곳도 없으므로 스스로 닫는다.
@@ -183,7 +191,9 @@ export async function main(argv: string[]): Promise<void> {
         port,
         log,
         // launcher는 <설치 폴더>\\app\\<버전>\\daemon.mjs를 띄운다.
-        ...(process.send ? { install: { root: dirname(dirname(here)), app: basename(here) } } : {}),
+        ...(process.send
+          ? { install: { root: dirname(dirname(here)), app: basename(here), ...(build ? { build } : {}) } }
+          : {}),
       })
       log(`127.0.0.1:${daemon.port}에서 연결을 받는다`)
       process.send?.({ type: 'ready' })
@@ -220,7 +230,9 @@ async function manage(
     const launcher = await askLauncher(root)
     console.log(launcher ? (launcher.ready ? '켜져 있다' : '켜는 중이거나 켜지지 않는다') : '꺼져 있다')
     const current = readCurrent(root)
-    console.log(current ? `버전 ${current.app} (runtime ${current.runtime})` : '설치하지 않았다')
+    const broken = !current && existsSync(join(root, 'current.json'))
+    const missing = broken ? '설치 정보가 깨졌다. 설치 명령을 다시 실행한다' : '설치하지 않았다'
+    console.log(current ? `버전 ${current.app} (runtime ${current.runtime})` : missing)
     return console.log(`열린 터미널 ${openTerminals(dataDir)}개`)
   }
   if (mac) return await manageMac(command, here, flags)

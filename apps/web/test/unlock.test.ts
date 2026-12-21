@@ -44,6 +44,20 @@ test('잠긴 요청 두 개가 겹쳐도 한 번만 묻고, 풀면 둘 다 이�
   expect(calls.filter((c) => !c.path.endsWith('/unlock/pin'))).toHaveLength(4)
 })
 
+test('앱 조작 스위치도 잠금을 풀고 이어서 바꾼다', async () => {
+  const all = Promise.all([
+    client.computer.status('h1'),
+    client.computer.enable('h1', 'orca://pair?x'),
+    client.computer.disable('h1'),
+  ])
+  await asked()
+  await client.unlock.pin('482913')
+  gate.answer(true)
+  await all
+  const sent = calls.filter((c) => c.path === '/api/v1/hosts/h1/computer' && c.headers[UNLOCK_HEADER] === 'tok')
+  expect(sent.map((c) => c.method).sort()).toEqual(['DELETE', 'GET', 'POST'])
+})
+
 test('취소하면 locked 오류로 끝나고 다시 묻지 않는다', async () => {
   const r = client.remote.devices().catch((e: ApiFailure) => e.error.code)
   await asked()

@@ -64,6 +64,9 @@ test('관리 경로는 모두 잠금을 풀어야 쓴다', async () => {
     ['POST', '/hosts/h1/cli'],
     ['PATCH', '/hosts/h1/cli'],
     ['DELETE', '/hosts/h1/cli'],
+    ['GET', '/hosts/h1/computer'],
+    ['POST', '/hosts/h1/computer'],
+    ['DELETE', '/hosts/h1/computer'],
   ] as const) {
     const r = await call(path, { method })
     expect([method, path, r.status, ((await r.json()) as { code: string }).code]).toEqual([method, path, 403, 'locked'])

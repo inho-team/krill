@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { appId } from '../protocol.js'
+import { appId, buildOf } from '../protocol.js'
 import { readIfExists } from '../session-log.js'
-import { readCurrent, rename, writeCurrent } from './current.js'
+import { changeCurrent, readCurrent, rename } from './current.js'
 
 export const MAX_APP_BYTES = 8 * 1024 * 1024
 /** 보낸 내용이 해시와 다르다. 전송 중에 깨졌다. */
@@ -48,17 +48,34 @@ export function pruneApps(root: string, keep: string[]): void {
   }
 }
 
-/** 돌고 있는 running을 받은 파일로 바꾸라고 launcher에 알린다. 돌려주는 값은 HTTP 상태다. */
-export function applyUpdate(root: string, running: string, data: Buffer, sha256: string): 200 | 202 | 400 | 409 {
+/**
+ * 돌고 있는 running을 받은 파일로 바꾸라고 launcher에 알린다. 돌려주는 값은 HTTP 상태다.
+ * 오래된 krill 앱이 데몬을 낮추지 않게, 지금보다 오래됐거나 번호가 없는 파일은 412로 거절한다.
+ */
+export function applyUpdate(
+  root: string,
+  running: { app: string; build?: number },
+  data: Buffer,
+  sha256: string,
+): 200 | 202 | 400 | 409 | 412 {
   const current = readCurrent(root)
   if (!current) throw new Error('current.json을 읽을 수 없다')
   // 앞서 받은 버전으로 바뀌는 중이거나 멈추는 중이다.
-  if (current.app !== running || current.stopped) return 409
-  if (data.length && sha256Of(data) === sha256 && appId(sha256) === running) return 200
+  if (current.app !== running.app || current.stopped) return 409
+  const intact = sha256Of(data) === sha256
+  if (data.length && intact && appId(sha256) === running.app) return 200
+  if (intact && running.build !== undefined && (buildOf(data) ?? 0) < running.build) return 412
   try {
     const app = installApp(root, data, sha256)
-    writeCurrent(root, { runtime: current.runtime, app, previous: running })
-    pruneApps(root, [app, running])
+    let taken = false
+    changeCurrent(root, (now) => {
+      // 받는 동안 설치 명령이나 되돌리기가 먼저 바꿨다.
+      if (now?.app !== running.app || now.stopped) return undefined
+      taken = true
+      return { runtime: now.runtime, app, previous: running.app }
+    })
+    if (!taken) return 409
+    pruneApps(root, [app, running.app])
     return 202
   } catch (e) {
     if (e instanceof BadHash) return 400
