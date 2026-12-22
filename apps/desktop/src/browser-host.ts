@@ -739,6 +739,10 @@ export function createBrowserHost(opts: {
       const p = pages.get(pageId)
       const wc = live(pageId)
       if (!p?.placed || !wc) return ''
+      // 렌더러의 animation frame과 합성 화면의 갱신 시점은 다르다.
+      // 이전 화면이 남을 수 있는 첫 캡처는 한 픽셀만 읽어 버린 뒤 다시 그리기를 기다린다.
+      await wc.capturePage({ x: 0, y: 0, width: 1, height: 1 }).catch(() => {})
+      if (!p.placed || wc.isDestroyed()) return ''
       await repainted(wc)
       if (!p.placed || wc.isDestroyed()) return ''
       const zoom = wc.getZoomFactor()
