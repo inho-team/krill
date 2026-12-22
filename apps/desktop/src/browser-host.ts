@@ -74,20 +74,24 @@ function markDownloaded(path: string): void {
 
 /** 고른 요소의 그림에 함께 담는 둘레(CSS px). */
 const SHOT_PAD = 8
-/** 화면이 다시 그려지기를 기다리는 한도. 페이지가 멈췄으면 기다리지 않고 찍는다. */
-const REPAINT_MS = 500
+/** 화면이 다시 그려지기를 기다리는 한도. 지나면 옛 화면이 찍힐 수 있으므로 찍지 않는다. */
+const REPAINT_MS = 3000
 /** 페이지의 코드와 섞이지 않는 실행 환경 번호. */
 const SHOT_WORLD = 901
 
-/** 방금 끈 강조 표시가 그림에 남지 않게, 화면이 몇 번 새로 그려질 때까지 기다린다. */
-async function repainted(wc: WebContents): Promise<void> {
+/** 방금 끈 강조 표시가 그림에 남지 않게, 화면이 몇 번 새로 그려질 때까지 기다린다. 한도 안에 그려지지 않으면 false. */
+async function repainted(wc: WebContents): Promise<boolean> {
   const code = 'new Promise((r) => { let n = 4; const f = () => (--n ? requestAnimationFrame(f) : r()); f() })'
   let limit: NodeJS.Timeout | undefined
-  await Promise.race([
-    wc.executeJavaScriptInIsolatedWorld(SHOT_WORLD, [{ code }]).catch(() => {}),
-    new Promise((r) => (limit = setTimeout(r, REPAINT_MS))),
+  const done = await Promise.race([
+    wc.executeJavaScriptInIsolatedWorld(SHOT_WORLD, [{ code }]).then(
+      () => true,
+      () => false,
+    ),
+    new Promise<boolean>((r) => (limit = setTimeout(() => r(false), REPAINT_MS))),
   ])
   clearTimeout(limit)
+  return done
 }
 
 type Cdp = Awaited<ReturnType<BrowserHost['cdp']>>
@@ -743,7 +747,7 @@ export function createBrowserHost(opts: {
       // 이전 화면이 남을 수 있는 첫 캡처는 한 픽셀만 읽어 버린 뒤 다시 그리기를 기다린다.
       await wc.capturePage({ x: 0, y: 0, width: 1, height: 1 }).catch(() => {})
       if (!p.placed || wc.isDestroyed()) return ''
-      await repainted(wc)
+      if (!(await repainted(wc))) return ''
       if (!p.placed || wc.isDestroyed()) return ''
       const zoom = wc.getZoomFactor()
       const view = p.view.getBounds()
