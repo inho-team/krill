@@ -602,6 +602,7 @@ test('포인터: 누르고 끌고 떼며, 두 번째 손가락과 밖에서 누�
   fireEvent.pointerMove(canvas(), at(2, 40, 1))
   fireEvent.pointerMove(canvas(), at(1, 150, 1))
   fireEvent.pointerUp(canvas(), at(1, 150, 0))
+  await advance(45)
   expect(inputs(conn())).toEqual([sent(0.5, 0), sent(0.5, 1), sent(0.75, 1), sent(0.75, 0)])
   conn().sent.length = 0
   // 끄는 중에 창이 초점을 잃으면 뗀 것으로 본다.
@@ -684,6 +685,8 @@ test('빠르게 끌고 놓으면 마지막 위치까지 누른 채 이동한 뒤
   fireEvent.pointerDown(canvas(), at(10, 1))
   fireEvent.pointerMove(canvas(), at(20, 1))
   fireEvent.pointerUp(canvas(), at(200, 0))
+  expect(inputs(conn()).at(-1)).toMatchObject({ x: 1, buttons: 1 })
+  await advance(45)
   expect(inputs(conn())).toEqual([
     { type: 'pointer', x: 0.05, y: 0.5, buttons: 1, clicks: 1 },
     { type: 'pointer', x: 0.1, y: 0.5, buttons: 1, clicks: 1 },
@@ -697,35 +700,65 @@ test('한/영 단추를 40번 눌러도 매번 Ctrl+Space를 순서대로 누르
   goLive(conn())
   const button = within(screen.getByRole('toolbar')).getByRole('button', { name: '한/영' })
   for (let i = 0; i < 40; i++) fireEvent.click(button)
-  await advance(90)
+  await advance(120)
   expect(inputs(conn())).toEqual(
     Array.from({ length: 40 }, () => [
-      { type: 'key', code: 'ControlLeft', down: true, mods: 2 },
       { type: 'key', code: 'Space', down: true, mods: 2 },
-      { type: 'key', code: 'Space', down: false, mods: 2 },
-      { type: 'key', code: 'ControlLeft', down: false, mods: 0 },
+      { type: 'key', code: 'Space', down: false, mods: 0 },
     ]).flat(),
   )
 })
 
-test('한/영을 90ms 누르되 다음 입력 전에 떼고 초점을 잃으면 예약을 취소한다', async () => {
+test('한/영 단추는 입력 전환 중 키를 순서대로 보관하고 초점을 잃으면 예약을 취소한다', async () => {
   const { conn } = await setup()
   goLive(conn())
   const press = () => fireEvent.click(screen.getByRole('button', { name: '한/영' }))
   press()
-  await advance(89)
   expect(inputs(conn())).toHaveLength(2)
-  await advance(1)
-  expect(inputs(conn())).toHaveLength(4)
   press()
   fireEvent.keyDown(pane(), { key: 'a', code: 'KeyA' })
+  fireEvent.keyUp(pane(), { key: 'a', code: 'KeyA' })
+  await advance(150)
+  expect(inputs(conn()).at(-1)).toMatchObject({ code: 'Space', down: false })
+  await advance(60)
   expect(inputs(conn()).slice(-3)).toEqual([
-    { type: 'key', code: 'Space', down: false, mods: 2 },
-    { type: 'key', code: 'ControlLeft', down: false, mods: 0 },
+    { type: 'key', code: 'Space', down: false, mods: 0 },
     { type: 'key', code: 'KeyA', down: true, mods: 0 },
+    { type: 'key', code: 'KeyA', down: false, mods: 0 },
   ])
   press()
+  fireEvent.keyDown(pane(), { key: 'b', code: 'KeyB' })
   fireEvent.blur(window)
-  await advance(100)
+  await advance(250)
+  expect(inputs(conn()).at(-1)).toEqual(release)
+})
+
+test('캡처 중 이동의 buttons가 0이어도 놓을 때까지 끌고 다음 클릭 전에 놓는다', async () => {
+  const { conn } = await setup()
+  goLive(conn())
+  const at = (clientX: number, buttons: number) => ({ pointerId: 4, clientX, clientY: 50, buttons })
+  fireEvent.pointerDown(canvas(), at(10, 1))
+  fireEvent.lostPointerCapture(canvas(), at(100, 0))
+  fireEvent.pointerMove(canvas(), at(150, 0))
+  fireEvent.pointerUp(canvas(), at(150, 0))
+  expect(inputs(conn()).at(-1)).toMatchObject({ x: 0.75, buttons: 1 })
+  fireEvent.pointerDown(canvas(), at(100, 1))
+  expect(inputs(conn()).slice(-2)).toMatchObject([
+    { x: 0.75, buttons: 0 },
+    { x: 0.5, buttons: 1 },
+  ])
+  fireEvent.pointerUp(canvas(), at(200, 0))
+  fireEvent.blur(window)
+  await advance(150)
+  expect(inputs(conn()).at(-1)).toEqual(release)
+})
+
+test('캡처 해제 뒤 pointerup이 오지 않으면 원격 버튼을 뗀다', async () => {
+  const { conn } = await setup()
+  goLive(conn())
+  const at = { pointerId: 4, clientX: 10, clientY: 50, buttons: 1 }
+  fireEvent.pointerDown(canvas(), at)
+  fireEvent.lostPointerCapture(canvas(), at)
+  await advance(110)
   expect(inputs(conn()).at(-1)).toEqual(release)
 })

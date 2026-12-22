@@ -37,8 +37,34 @@ const useDocumentVisible = () => useSyncExternalStore(subscribeVisibility, () =>
 class ScreenControls {
   private stream: ScreenStream | undefined
   private on = false
+  private held = false
+  private dragged = false
+  private up: { timer: ReturnType<typeof setTimeout>; input: ScreenInput } | undefined
+
+  private finishDrag(cancel = false) {
+    if (!this.up) return
+    clearTimeout(this.up.timer)
+    if (!cancel) this.stream?.send(this.up.input)
+    this.up = undefined
+  }
+
   private readonly send = (input: ScreenInput) => {
-    if (this.on) this.stream?.send(input)
+    if (!this.on) return
+    if (this.up && input.type === 'pointer' && !input.buttons) return
+    this.finishDrag(input.type === 'release')
+    if (input.type === 'release') {
+      this.held = this.dragged = false
+    } else if (input.type === 'pointer') {
+      const lifted = this.dragged && !input.buttons
+      this.dragged = this.held && !!input.buttons
+      this.held = !!input.buttons
+      // 원격 macOS가 마지막 끌기를 처리할 시간을 준다. 단순 클릭은 즉시 뗀다.
+      if (lifted) {
+        this.up = { input, timer: setTimeout(() => this.finishDrag(), 40) }
+        return
+      }
+    }
+    this.stream?.send(input)
   }
   readonly keys = new ScreenKeys(this.send, isMac())
   readonly pointer = new ScreenPointer((input) => {

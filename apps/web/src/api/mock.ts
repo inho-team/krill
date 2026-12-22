@@ -416,6 +416,7 @@ export function createMockClient(device = false, chat?: MockChat): KrillClient {
   let pushOn = false
   let adminLock: AdminLockStatus = { pinSet: true, devices: [] }
   let triesLeft = 5
+  const controlledHosts = new Set(['mac'])
   const gate = createUnlockGate(sessionStorage)
   /** 폰으로 열면(?device=1) 서버처럼 잠금을 풀어야 관리 기능이 된다. */
   const admin = <T>(run: () => T) =>
@@ -689,12 +690,23 @@ export function createMockClient(device = false, chat?: MockChat): KrillClient {
       answer: async () => undefined,
       permit: async () => undefined,
       stop: async () => undefined,
-      status: async (id) =>
-        id === 'mac'
-          ? { on: true }
-          : { on: false, pair: 'orca pair --address 100.64.0.2 --grant-desktop-control --json' },
-      enable: async () => ({ on: true }),
-      disable: async () => ({}),
+      status: (id) =>
+        admin(() => {
+          const on = controlledHosts.has(id)
+          return on || id === 'mac'
+            ? { on }
+            : { on, pair: 'orca pair --address 100.64.0.2 --grant-desktop-control --json' }
+        }),
+      enable: (id) =>
+        admin(() => {
+          controlledHosts.add(id)
+          return { on: true }
+        }),
+      disable: (id) =>
+        admin(() => {
+          controlledHosts.delete(id)
+          return {}
+        }),
     },
     send: (m: ClientMessage) => {
       if (m.type === 'agent.attach')

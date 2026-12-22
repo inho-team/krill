@@ -90,3 +90,30 @@ test('820: 태블릿 설정에서 잠금을 풀고 관리한다', async ({ page 
   await expect(page.getByRole('img', { name: 'QR code' })).toBeVisible()
   await fits(page, '[role=dialog]')
 })
+
+for (const [width, height] of [
+  [390, 844],
+  [820, 1180],
+] as const) {
+  test(`${width}: 관리 인증 만료 후 앱 조작 변경을 취소하고 다시 인증한다`, async ({ page }) => {
+    await open(page, width, height)
+    await page.getByRole('button', { name: 'Settings', exact: true }).tap()
+    await page.getByRole('button', { name: width === 390 ? 'Manage devices' : 'Daemons · remote' }).tap()
+    const control = page.getByRole('checkbox', { name: 'Allow app control' }).first()
+    await expect(control).toHaveCount(0)
+    await unlock(page)
+    await expect(control).toBeChecked()
+    await page.clock.setFixedTime(Date.now() + 601_000)
+    await control.tap()
+    const sheet = page.getByRole('dialog', { name: 'Remote admin lock' })
+    await sheet.getByRole('button', { name: 'Cancel' }).tap()
+    await expect(control).toBeChecked()
+    await control.tap()
+    await sheet.getByLabel('PIN').fill('123456')
+    await sheet.getByRole('button', { name: 'Unlock' }).tap()
+    await expect(sheet).toHaveCount(0)
+    await expect(control).not.toBeChecked()
+    await control.tap()
+    await expect(control).toBeChecked()
+  })
+}

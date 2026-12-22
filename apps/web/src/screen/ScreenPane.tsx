@@ -81,18 +81,26 @@ export function ScreenPane({
   // ── 입력 ──
   /** 화면에서 누르고 있는 포인터. 하나만 받는다. */
   const pressed = useRef<{ id: number; x: number; y: number; buttons: number } | undefined>(undefined)
+  const captureTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const release = useCallback(() => {
+    clearTimeout(captureTimeout.current)
     pressed.current = undefined
     keys.release()
   }, [keys])
   // 창만 초점을 잃으면 연결은 두고 눌린 것만 뗀다.
   useEffect(() => {
     window.addEventListener('blur', release)
-    return () => window.removeEventListener('blur', release)
+    return () => {
+      clearTimeout(captureTimeout.current)
+      window.removeEventListener('blur', release)
+    }
   }, [release])
   // 조작할 수 없게 되면 끌기를 잊는다. 되돌아와도 누르지 않은 채로 시작한다.
   useEffect(() => {
-    if (!control) pressed.current = undefined
+    if (!control) {
+      clearTimeout(captureTimeout.current)
+      pressed.current = undefined
+    }
   }, [control])
   // React의 onWheel은 passive라 브라우저의 확대와 뒤로 가기를 막지 못한다.
   useEffect(() => {
@@ -122,13 +130,16 @@ export function ScreenPane({
     const last = pressed.current
     if (last.id !== e.pointerId) return
     if (e.type === 'pointerup') {
+      clearTimeout(captureTimeout.current)
       pressed.current = undefined
       // 마지막 이동 이벤트가 생략되면 놓는 위치까지 먼저 끌어 준다.
       if (last.buttons && (last.x !== current.x || last.y !== current.y)) pointer.move(at(last.buttons), box)
     } else {
+      // 캡처 중 일부 마우스는 이동 이벤트에 buttons를 싣지 않는다.
+      current.buttons ||= last.buttons
       pressed.current = current
     }
-    pointer.move(at(e.buttons), box)
+    pointer.move(at(current.buttons), box)
   }
   /** 칸 자신이 초점을 가졌을 때만 가로챈다(안의 "다시 열기" 단추는 그대로 눌린다). 조작할 수 없으면 krill의 키다. */
   const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -177,8 +188,7 @@ export function ScreenPane({
               // 누르는 동안에도 초점을 화면에 둔다.
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
-                // Mac mini에서 바로 떼면 입력 소스 전환을 자주 놓쳤다(분석 40).
-                keys.press(codes, id === 'hangul' ? 90 : 0)
+                keys.press(codes, id === 'hangul')
                 stageRef.current?.focus({ preventScroll: true })
               }}
               style={buttonStyle}
@@ -235,6 +245,12 @@ export function ScreenPane({
           onPointerMove={onPointer}
           onPointerUp={onPointer}
           onPointerCancel={release}
+          onLostPointerCapture={(e) => {
+            // macOS에서 마지막 이동과 pointerup보다 캡처 해제가 먼저 올 수 있다.
+            if (pressed.current?.id !== e.pointerId) return
+            clearTimeout(captureTimeout.current)
+            captureTimeout.current = setTimeout(release, 100)
+          }}
           onContextMenu={(e) => e.preventDefault()}
           style={{
             display: 'block',

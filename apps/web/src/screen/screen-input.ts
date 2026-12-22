@@ -32,7 +32,7 @@ function modBit(code: string): number {
 
 /** 키보드 이벤트를 키 위치(code) 기준 입력으로 바꾼다. 눌린 키를 기억해 언제든 모두 뗄 수 있다. */
 export class ScreenKeys {
-  private shortcut: { codes: string[]; timer: ReturnType<typeof setTimeout> } | undefined
+  private shortcut: { remaining: (() => void)[]; timer: ReturnType<typeof setTimeout> } | undefined
   private pressed = new Set<string>()
 
   constructor(
@@ -41,7 +41,10 @@ export class ScreenKeys {
   ) {}
 
   down(e: KeyLike): void {
-    this.finishShortcut()
+    if (this.shortcut) {
+      this.shortcut.remaining.push(() => this.down(e))
+      return
+    }
     if (e.code === 'CapsLock') return this.capsLock(true)
     if (!valid(e.code)) return
     this.pressed.add(e.code)
@@ -49,7 +52,10 @@ export class ScreenKeys {
   }
 
   up(e: KeyLike): void {
-    this.finishShortcut()
+    if (this.shortcut) {
+      this.shortcut.remaining.push(() => this.up(e))
+      return
+    }
     if (e.code === 'CapsLock') return this.capsLock(false)
     if (!valid(e.code)) return
     // 맥 브라우저는 Cmd를 누른 동안 뗀 글자 키를 알리지 않는다. Cmd를 뗄 때 함께 뗀다.
@@ -65,30 +71,28 @@ export class ScreenKeys {
   }
 
   /** 단추 하나로 조합키를 보낸다. 사용자가 실제로 누르고 있는 키와 상관없이 목록의 코드로만 계산한다. */
-  press(codes: string[], holdMs = 0): void {
+  press(codes: string[], inputSwitch = false): void {
     this.finishShortcut()
-    codes.forEach((code, i) => {
-      this.pressed.add(code)
-      this.key(code, true, bits(codes.slice(0, i + 1)))
-    })
-    if (holdMs > 0) {
-      this.shortcut = { codes, timer: setTimeout(() => this.finishShortcut(), holdMs) }
-    } else this.lift(codes)
+    // 입력 전환은 Space 이벤트에 Ctrl 표시를 실어 보낸다. 별도 Ctrl 해제 신호를 보내면
+    // Mac mini에서 입력 소스가 두 번 바뀌기도 한다.
+    if (inputSwitch) {
+      this.key('Space', true, 2)
+      this.key('Space', false, 0)
+      this.shortcut = { remaining: [], timer: setTimeout(() => this.finishShortcut(), 210) }
+      return
+    }
+    codes.forEach((code, i) => this.key(code, true, bits(codes.slice(0, i + 1))))
+    for (let i = codes.length - 1; i >= 0; i--) {
+      this.key(codes[i]!, false, bits(codes.slice(0, i)))
+    }
   }
 
   finishShortcut(): void {
     if (!this.shortcut) return
-    const { timer, codes } = this.shortcut
+    const { timer, remaining } = this.shortcut
     this.shortcut = undefined
     clearTimeout(timer)
-    this.lift(codes)
-  }
-
-  private lift(codes: string[]): void {
-    for (let i = codes.length - 1; i >= 0; i--) {
-      this.pressed.delete(codes[i]!)
-      this.key(codes[i]!, false, bits(codes.slice(0, i)))
-    }
+    for (const send of remaining) send()
   }
 
   /** 눌린 키와 버튼을 모두 뗀다. 눌린 것을 모르더라도 원격이 잡고 있을 수 있어 늘 보낸다. */
