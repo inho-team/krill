@@ -127,6 +127,20 @@ test('거듭 골라도 고르는 동안의 강조 색이 그림에 남지 않는
   }
 }, 20_000)
 
+test('강조를 끈 화면이 제때 그려지지 않으면 옛 그림을 보내지 않는다', async () => {
+  // 화면이 새로 그려졌다는 답이 오지 않는다.
+  await app.evaluate(({ webContents }) => {
+    const wc = webContents.getAllWebContents().find((w) => w.getURL().endsWith('/pick'))!
+    wc.executeJavaScriptInIsolatedWorld = () => new Promise(() => {})
+  })
+  const got = pick()
+  await attached()
+  await click(100, 70)
+  const { element } = await got
+  expect(element).toMatchObject({ selector: '#buy', noImage: 'failed' })
+  expect(element!.image).toBeUndefined()
+}, 20_000)
+
 test('스크롤한 페이지에서도 그 자리를 찍는다', async () => {
   await at('js', 'scrollTo(0, 1900)')
   const got = pick()
