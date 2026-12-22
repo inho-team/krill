@@ -28,6 +28,12 @@ test('고른 요소를 격리된 환경에서 읽고 검사를 끈다', async ()
     executionContextId: 7,
   })
   expect(modes(p.sent)).toEqual(['searchForNode', 'none'])
+  expect(
+    p.sent
+      .filter((s) => s.method.startsWith('Overlay.'))
+      .map((s) => s.method)
+      .slice(-3),
+  ).toEqual(['Overlay.setInspectMode', 'Overlay.hideHighlight', 'Overlay.disable'])
   // 내 탭에서는 페이지의 경고 창을 가로채지 않고, 페이지의 실행 환경에 아무것도 넣지 않는다.
   const used = new Set(p.sent.map((s) => s.method))
   for (const m of ['Page.enable', 'Runtime.enable', 'Page.addScriptToEvaluateOnNewDocument', 'Runtime.evaluate'])

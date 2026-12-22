@@ -165,6 +165,8 @@ export async function pickElement(
   }
   const off = async (sessionId: string | undefined) => {
     await cdp.send('Overlay.setInspectMode', { mode: 'none', highlightConfig: {} }, sessionId)
+    // 검사 모드를 종료해도 직전 강조가 남을 수 있어 각 프레임에서 직접 지운다.
+    await cdp.send('Overlay.hideHighlight', {}, sessionId).catch(() => {})
     await cdp.send('Overlay.disable', {}, sessionId)
   }
   let finish!: (at?: { node: number; sessionId: string | undefined }) => void
