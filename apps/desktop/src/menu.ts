@@ -10,6 +10,7 @@ export function buildMenu(
   send: (cmd: DesktopCommand) => void,
   ko: boolean,
   opts: {
+    update?: (() => void) | undefined
     changeServer?: () => void
     /** 브라우저 탭이 있는 앱(맥)인지. */
     browser?: boolean
@@ -22,6 +23,7 @@ export function buildMenu(
       label: app.name,
       submenu: [
         { role: 'about' },
+        ...(opts.update ? [{ label: L('업데이트 확인…', 'Check for Updates…'), click: opts.update }] : []),
         { type: 'separator' },
         { label: L('설정…', 'Settings…'), accelerator: 'CmdOrCtrl+,', click: () => send('settings') },
         // 원격 데스크톱: 붙을 맥북 krill 주소를 바꾼다.

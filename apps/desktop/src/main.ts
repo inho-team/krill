@@ -42,6 +42,7 @@ import {
   saveRemote,
 } from './remote.js'
 import { pathToFileURL } from 'node:url'
+import { startUpdates } from './updates.js'
 import { buildMenu } from './menu.js'
 import { scrcpyJarPath } from './scrcpy-jar.js'
 import { desktopAlerts } from './notify.js'
@@ -259,7 +260,8 @@ app.on('quit', () => {
 })
 
 void app.whenReady().then(async () => {
-  if (remote) return startRemote()
+  const update = app.isPackaged && !hidden ? startUpdates(ko()) : undefined
+  if (remote) return startRemote(update)
   const calendar = new GoogleCalendar(
     googleAuth({
       file: join(app.getPath('userData'), 'google-calendar.enc'),
@@ -330,8 +332,9 @@ void app.whenReady().then(async () => {
   if (hidden) Object.assign(globalThis, { krillBrowser: server.browser, krillAgents: server.browserAgents })
   ipcMain.handle(CAFFEINATE_GET, () => caffeinate.get())
   ipcMain.handle(CAFFEINATE_SET, (_e, on: unknown) => caffeinate.set(on === true))
-  Menu.setApplicationMenu(buildMenu(send, ko(), { browser: true }))
+  Menu.setApplicationMenu(buildMenu(send, ko(), { browser: true, update }))
   createTray({
+    update,
     iconPath: asset('trayTemplate.png'),
     ko: ko(),
     open: showWindow,
@@ -342,7 +345,7 @@ void app.whenReady().then(async () => {
 })
 
 /** 원격 모드 시작: 저장한 주소(또는 시험용 KRILL_REMOTE_URL)로 창을 연다. */
-function startRemote(): void {
+function startRemote(update?: () => void): void {
   const preset = process.env.KRILL_REMOTE_URL ? normalizeServerUrl(process.env.KRILL_REMOTE_URL) : undefined
   remoteUrl = preset && 'url' in preset ? preset.url : loadRemote(remoteFile())
   // 연결 화면 IPC는 앱에 든 연결 화면에서 온 것만 받는다.
@@ -362,8 +365,9 @@ function startRemote(): void {
     if (!remoteUrl || !sameOrigin(e.senderFrame?.url, remoteUrl)) return
     alerts({ title: String(n.title), body: String(n.body), tag: String(n.tag) })
   })
-  Menu.setApplicationMenu(buildMenu(send, ko(), { changeServer }))
+  Menu.setApplicationMenu(buildMenu(send, ko(), { changeServer, update }))
   createTray({
+    update,
     // Windows 작업 표시줄은 macOS template 이미지(검정)를 바꿔 칠하지 않으므로 색 있는 마크를 쓴다.
     iconPath: asset(process.platform === 'win32' ? 'tray.png' : 'trayTemplate.png'),
     ko: ko(),
