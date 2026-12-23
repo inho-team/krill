@@ -6,6 +6,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import {
   ClaimRequest,
   RemoteSettingsPatch,
+  UNLOCK_HEADER,
   type ApiError,
   type PairCode,
   type RemoteStatus,
@@ -258,7 +259,9 @@ export class ExternalAccess {
     )
     this.mountAdmin(app, gate ? 'cloudflare' : 'tailscale', deviceOf, guard)
     if (this.opts.push) mountPushRoutes(app, this.opts.push, (c) => this.device(c)!.id)
-    mountWorktreeRoutes(app, this.opts.worktrees)
+    mountWorktreeRoutes(app, this.opts.worktrees, (c) =>
+      this.opts.lock.isUnlocked(deviceOf(c), c.req.header(UNLOCK_HEADER)),
+    )
     const { browser, computer } = this.opts
     if (browser) mountBrowserRoutes(app, browser.service, browser.agents, { phone: true })
     if (computer) mountComputerRoutes(app, computer)

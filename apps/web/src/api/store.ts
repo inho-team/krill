@@ -137,7 +137,7 @@ export type KrillState = {
   trees: Record<string, TreeRepo[]>
   tabs: Tab[]
   activeTabId?: string
-  selectedWorktree?: WorktreeRef
+  selectedWorktree?: WorktreeRef | undefined
   notices: Notice[]
   /** 내 브라우저 페이지(browser.changed). 데스크톱 앱이 아니면 비어 있다. */
   browserPages: Record<string, BrowserPage>
@@ -569,6 +569,32 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
     selectWorktree: (ref: WorktreeRef) => {
       layout?.selectionChanged()
       set({ selectedWorktree: ref })
+    },
+    /** 지울 워크트리에 딸린 탭. 지운 뒤에는 목록에서 터미널을 찾을 수 없어 먼저 모은다. */
+    worktreeTabs: (ref: WorktreeRef): string[] =>
+      state.tabs
+        .filter((t) =>
+          t.kind === 'terminal'
+            ? t.panes.every(
+                (p) =>
+                  p.hostId === ref.hostId && worktreeOf(state, p.hostId, p.terminalId)?.worktreeId === ref.worktreeId,
+              )
+            : (t.kind === 'agent' || t.kind === 'file') && t.hostId === ref.hostId && t.worktreeId === ref.worktreeId,
+        )
+        .map((t) => t.id),
+    hasWorktree: (ref: WorktreeRef): boolean =>
+      (state.trees[ref.hostId] ?? []).some((r) => r.worktrees.some((w) => w.id === ref.worktreeId)),
+    /**
+     * 지우는 동안 고른 대상에서 뺀다. Git·파일 패널이 사라지는 폴더를 읽고 오류를 띄우지 않게 한다.
+     * 돌려준 함수는 지우지 못했을 때 되돌린다.
+     */
+    unselectWorktree: (ref: WorktreeRef): (() => void) => {
+      const { selectedWorktree: s } = state
+      if (s?.hostId !== ref.hostId || s.worktreeId !== ref.worktreeId) return () => undefined
+      layout?.selectionChanged()
+      set({ selectedWorktree: undefined })
+      // 그 사이 사용자가 다른 것을 골랐으면 그대로 둔다.
+      return () => !state.selectedWorktree && set({ selectedWorktree: s })
     },
     activate: (tabId: string) => {
       layout?.focusChanged()

@@ -19,6 +19,7 @@ import { appHeight, useKeyboardInset } from '../theme/keyboard-inset.js'
 import { useOpenSpace } from '../pwa/open-space.js'
 import { browserPushEnv } from '../pwa/push.js'
 import { NewWorktreeDialog, type RepoAt } from '../worktree/NewWorktreeDialog.js'
+import { RemoveWorktreeDialog, type WorktreeAt } from '../worktree/RemoveWorktreeDialog.js'
 import { UI_FONT } from '../theme/fonts.js'
 
 export type MobileAppProps = {
@@ -52,6 +53,7 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
   const [sheetFor, setSheetFor] = useState<WorktreeRef | undefined>()
   const [deviceFor, setDeviceFor] = useState<WorktreeRef | undefined>()
   const [newIn, setNewIn] = useState<RepoAt>()
+  const [removing, setRemoving] = useState<WorktreeAt>()
   const [settings, setSettings] = useState<'main' | AdminKind | undefined>()
   // 폰 알림은 기기(폰 쿠키)로 열었을 때만. 맥 창에는 푸시 경로가 없다.
   const push = useMemo(
@@ -67,6 +69,7 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
     setSheetFor(undefined)
     setDeviceFor(undefined)
     setNewIn(undefined)
+    setRemoving(undefined)
     setScreen('session')
   })
 
@@ -156,6 +159,7 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
             onOpen={() => setScreen('session')}
             onNewTab={setSheetFor}
             onNewWorktree={setNewIn}
+            onRemoveWorktree={setRemoving}
             onSettings={() => setSettings('main')}
             gitChanges={git.status?.changes.length ?? 0}
             onGit={() => setScreen('changes')}
@@ -203,6 +207,7 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
             }}
           />
         )}
+        {removing && <RemoveWorktreeDialog store={store} at={removing} phone onClose={() => setRemoving(undefined)} />}
         {deviceFor && (
           <DeviceSheet
             store={store}

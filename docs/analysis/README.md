@@ -61,6 +61,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [41-remote-parity-r2.md](41-remote-parity-r2.md) | 원격 동등화 R2: 폰·태블릿의 기기·접속 관리, PIN과 Face ID·지문 잠금, 시뮬레이터 확인, 한계 |
 | [42-d4-daemon-hardening.md](42-d4-daemon-hardening.md) | D4 krill 데몬 설치·업데이트 안정화(버전 앞뒤, launcher까지 바꾸는 다시 설치, 되돌리기) 파일서버 확인과 한계 |
 | [43-m1-agent-answers.md](43-m1-agent-answers.md) | M1 에이전트의 질문에 답하기와 메시지 대기열: 적합성, 두 화면, Android 확인 결과와 한계 |
+| [44-m2-worktrees.md](44-m2-worktrees.md) | M2 워크트리 만들기와 지우기: 세 기기의 적합성과 실제 흐름, 잃을 것 확인, 알아 둘 orca 동작과 한계 |
 
 ## 고정 커밋
 

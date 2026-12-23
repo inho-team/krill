@@ -14,6 +14,8 @@ import {
   WorktreeIcon,
 } from '../theme/icons.js'
 import type { RepoAt } from '../worktree/NewWorktreeDialog.js'
+import type { WorktreeAt } from '../worktree/RemoveWorktreeDialog.js'
+import { useLongPress } from '../theme/long-press.js'
 import { IconButton, SessionRow, StatusDot } from './parts.js'
 
 type Props = {
@@ -24,6 +26,8 @@ type Props = {
   onNewTab(ref: WorktreeRef): void
   /** 저장소에 새 워크트리를 만든다. */
   onNewWorktree?(at: RepoAt): void
+  /** 워크트리 줄을 길게 눌렀다. 본 워크트리에서는 부르지 않는다. */
+  onRemoveWorktree?(at: WorktreeAt): void
   onSettings(): void
   /** 고른 워크트리의 변경 수(Git 버튼 배지). */
   gitChanges?: number
@@ -42,6 +46,7 @@ export function SpacesScreen({
   onOpen,
   onNewTab,
   onNewWorktree,
+  onRemoveWorktree,
   onSettings,
   gitChanges = 0,
   onGit,
@@ -53,6 +58,10 @@ export function SpacesScreen({
   const trees = useKrill(store, (s) => s.trees)
   const agents = useKrill(store, (s) => s.agents)
   const all = useMemo(() => Object.values(agents).flat(), [agents])
+  const press = useLongPress((_x, _y, el) => {
+    const { host = '', worktree = '', name = '' } = el.dataset
+    onRemoveWorktree?.({ hostId: host, worktreeId: worktree, name })
+  })
   const attention = all.filter((s) => s.status === 'attention')
   const working = all.filter((s) => s.status === 'working')
   const spaces = useKrill(store, (s) => s.browserSpaces)
@@ -199,7 +208,18 @@ export function SpacesScreen({
                       {repo.kind !== 'krill' && (
                         <div style={{ display: 'flex', alignItems: 'center', borderTop: '1px solid var(--line)' }}>
                           <span
+                            {...(!wt.isMain &&
+                              onRemoveWorktree &&
+                              host.state === 'connected' && {
+                                'data-host': host.id,
+                                'data-worktree': wt.id,
+                                'data-name': wt.displayName,
+                                ...press,
+                              })}
                             style={{
+                              userSelect: 'none',
+                              WebkitUserSelect: 'none',
+                              WebkitTouchCallout: 'none',
                               flex: 1,
                               minWidth: 0,
                               height: 46,

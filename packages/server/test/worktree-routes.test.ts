@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { OrcaRpcError, SendOutcomeUnknown, UnexpectedOrcaResponse } from '@krill/orca-client'
 import { afterEach, expect, test, vi } from 'vitest'
+import type { GitStatus, RemovalCheck } from '@krill/protocol'
+import type { HostsService } from '../src/hosts-service.js'
+import { WorktreeService } from '../src/worktree-service.js'
 import { screen, startTestServer } from './helpers.js'
 
 let close: (() => Promise<void>) | undefined
@@ -81,4 +84,159 @@ test('만들었는지 모르면 outcome_unknown이다', async () => {
     await server.close()
     close = undefined
   }
+})
+
+const clean: GitStatus = {
+  branch: 'fix',
+  head: 'a'.repeat(40),
+  hasUpstream: true,
+  ahead: 0,
+  behind: 0,
+  changes: [],
+  operation: 'unknown',
+}
+const edited = (path: string) => ({ path, status: 'M' as const, area: 'unstaged' as const })
+
+/** 지울 수 있는 워크트리 wt-2가 있는 기기. git 상태와 파일 내용은 시험이 바꾼다. */
+async function removal(over: Parameters<typeof startTestServer>[0] = {}) {
+  const git = { status: clean, text: 'one' }
+  const r = await rig({
+    listWorktrees: async () => ({
+      truncated: false,
+      worktrees: [
+        { id: 'wt-1', repoId: 'repo-1', branch: 'main', path: '/p/krill', isMain: true },
+        { id: 'wt-2', repoId: 'repo-1', branch: 'fix', path: '/p/fix', isMain: false },
+      ],
+    }),
+    ...over,
+  })
+  r.fake.deps.git = {
+    ...r.fake.deps.git,
+    status: async () => git.status,
+    diff: async () => ({ kind: 'text', original: '', modified: git.text }),
+  }
+  const check = async () => (await (await r.get('/removal?worktree=wt-2')).json()) as RemovalCheck
+  const remove = (token: string, more: { worktree?: string; force?: boolean; deleteBranch?: boolean } = {}) =>
+    r.post('/remove', { worktree: 'wt-2', token, deleteBranch: false, force: false, ...more })
+  return { ...r, git, check, remove }
+}
+const removed = (force: boolean, deleteBranch = false) => [[{ worktreeId: 'wt-2', deleteBranch, force }]]
+
+test('잃을 것이 없으면 force 없이 지우고 목록이 바뀌었다고 알린다', async () => {
+  const { check, remove, called, server, id } = await removal()
+  const s = await screen(server.url)
+  const c = await check()
+  expect(c).toMatchObject({ name: 'fix', branch: 'fix', changes: 0, unpushed: 0, sessions: 0, terminals: 0 })
+  const r = await remove(c.token)
+  expect([r.status, await r.json()]).toEqual([200, { state: 'removed', branch: 'kept', scriptSkipped: false }])
+  expect(called('removeWorktree')).toEqual(removed(false))
+  await vi.waitFor(() => expect(s.ofType('tree.changed').map((m) => m.hostId)).toContain(id))
+  s.ws.close()
+})
+
+test('확인한 뒤 파일 수, 파일, 내용, 커밋 가운데 하나라도 바뀌면 지우지 않고 새 상태를 준다', async () => {
+  const { check, remove, called, git } = await removal()
+  git.status = { ...clean, changes: [edited('a.ts')] }
+  for (const change of [
+    () => (git.status = { ...git.status, changes: [edited('a.ts'), edited('b.ts')] }),
+    () => (git.status = { ...git.status, changes: [edited('a.ts'), edited('c.ts')] }),
+    () => (git.text = 'two'),
+    () => (git.status = { ...git.status, head: 'b'.repeat(40) }),
+  ]) {
+    const { token } = await check()
+    change()
+    const r = await remove(token, { force: true })
+    expect(r.status).toBe(409)
+    expect(await r.json()).toEqual({ code: 'conflict', message: expect.any(String), check: await check() })
+  }
+  expect(called('removeWorktree')).toEqual([])
+})
+
+test('force가 필요한데 없으면 거절하고, 있으면 orca에 넘긴다', async () => {
+  const { check, remove, called, git } = await removal()
+  git.status = { ...clean, changes: [edited('a.ts')] }
+  const { token } = await check()
+  expect((await remove(token)).status).toBe(400)
+  expect(called('removeWorktree')).toEqual([])
+  expect((await remove(token, { force: true })).status).toBe(200)
+  expect(called('removeWorktree')).toEqual(removed(true))
+})
+
+test('이 폴더에만 있는 파일은 확인받지만 orca에는 force를 넘기지 않는다', async () => {
+  const { check, remove, called } = await removal({
+    atRiskFiles: async () => ({ count: 1, samples: ['.env'], paths: ['.env'], complete: true }),
+  })
+  const { token, localOnly } = await check()
+  expect(localOnly).toEqual({ count: 1, samples: ['.env'], complete: true })
+  expect((await remove(token)).status).toBe(400)
+  expect((await remove(token, { force: true })).status).toBe(200)
+  expect(called('removeWorktree')).toEqual(removed(false))
+})
+
+test('변경 목록이 전부가 아니면 force가 필요하다', async () => {
+  const { check, remove, git } = await removal()
+  git.status = { ...clean, incomplete: true }
+  expect((await remove((await check()).token)).status).toBe(400)
+})
+
+test('폴더에만 있는 파일을 읽지 못하면 force가 필요하다', async () => {
+  const { check, remove } = await removal({ atRiskFiles: () => Promise.reject(new Error('no method')) })
+  const { token, localOnly } = await check()
+  expect(localOnly).toBeNull()
+  expect((await remove(token)).status).toBe(400)
+})
+
+test('푸시하지 않은 커밋은 브랜치도 지울 때만 force가 필요하다', async () => {
+  const { check, remove, git, called } = await removal()
+  git.status = { ...clean, hasUpstream: false }
+  const { token, unpushed } = await check()
+  expect(unpushed).toBeNull()
+  expect((await remove(token, { deleteBranch: true })).status).toBe(400)
+  expect((await remove(token)).status).toBe(200)
+  expect(called('removeWorktree')).toEqual(removed(false))
+})
+
+test('본 워크트리와 목록에 없는 워크트리는 지울 수 없다', async () => {
+  const { get, remove, called } = await removal()
+  expect((await get('/removal?worktree=wt-1')).status).toBe(400)
+  expect((await get('/removal?worktree=gone')).status).toBe(404)
+  expect((await remove('x', { worktree: 'wt-1', force: true })).status).toBe(400)
+  expect((await remove('x', { worktree: 'gone', force: true })).status).toBe(404)
+  expect(called('removeWorktree')).toEqual([])
+})
+
+test('지웠는지 모르면 outcome_unknown이고 다시 부르지 않는다', async () => {
+  const removeWorktree = vi.fn(() => Promise.reject(new SendOutcomeUnknown('worktree.rm', new Error('closed'))))
+  const { check, remove } = await removal({ removeWorktree })
+  const r = await remove((await check()).token)
+  expect(((await r.json()) as { code: string }).code).toBe('outcome_unknown')
+  expect(removeWorktree).toHaveBeenCalledTimes(1)
+})
+
+test('그 폴더의 데몬 터미널을 먼저 닫고 지운다', async () => {
+  const { fake } = await removal()
+  const order: string[] = []
+  const terminals = [
+    { id: 'krill:s1', title: 'PowerShell' },
+    { id: 'term-9', title: 'zsh' },
+  ]
+  const wt = { id: 'wt-2', branch: 'fix', isMain: false, displayName: 'fix', terminals }
+  const hosts = {
+    tree: async () => [{ id: 'repo-1', name: 'krill', worktrees: [wt] }],
+    connection: () => ({}),
+    openAgents: async () => ({ agents: [], truncated: false }),
+    emit: () => true,
+  } as unknown as HostsService
+  const deps = {
+    ...fake.deps,
+    removeWorktree: async () => {
+      order.push('rm')
+      return { state: 'removed' as const, branch: 'kept' as const, scriptSkipped: false }
+    },
+  }
+  const service = new WorktreeService(hosts, deps, { close: async (_h, id) => void order.push(id) })
+  const { token, terminals: count } = await service.checkRemoval('h1', 'wt-2')
+  expect(count).toBe(2)
+  await service.remove('h1', { worktree: 'wt-2', token, deleteBranch: false, force: false })
+  expect(order).toEqual(['krill:s1', 'rm'])
 })

@@ -9,6 +9,10 @@ import type {
   BaseRefs,
   CreatedWorktree,
   CreateWorktree,
+  RemovalChanged,
+  RemovalCheck,
+  RemovedWorktree,
+  RemoveWorktree,
   BrowserPage,
   BrowserScreenInput,
   BrowserScreenMessage,
@@ -185,11 +189,15 @@ export interface KrillClient {
     diff(hostId: string, worktreeId: string, path: string, staged: boolean): Promise<GitDiff>
     act(hostId: string, worktreeId: string, action: GitAction): Promise<GitActionResult>
   }
-  /** 워크트리 만들기. */
+  /** 워크트리 만들기와 지우기. */
   worktrees: {
     /** 새 워크트리의 기준으로 쓸 브랜치. */
     refs(hostId: string, repoId: string, query: string): Promise<BaseRefs>
     create(hostId: string, w: CreateWorktree): Promise<CreatedWorktree>
+    /** 지우면 잃을 것을 확인한다. */
+    checkRemoval(hostId: string, worktreeId: string): Promise<RemovalCheck>
+    /** 확인한 상태 그대로일 때만 지운다. 바뀌었으면 지우지 않고 새 상태를 준다. */
+    remove(hostId: string, w: RemoveWorktree): Promise<RemovedWorktree | { state: 'changed'; check: RemovalCheck }>
   }
   /** 워크트리 파일 읽기(읽기 전용). */
   files: {
@@ -526,6 +534,14 @@ export function createHttpClient(
     worktrees: {
       refs: (id, repo, query) => call(`${host(id)}/worktrees/refs?${q({ repo, query })}`),
       create: (id, w) => call(`${host(id)}/worktrees`, { method: 'POST', body: JSON.stringify(w) }),
+      checkRemoval: (id, worktree) => call(`${host(id)}/worktrees/removal?${q({ worktree })}`),
+      remove: (id, w) =>
+        admin<RemovedWorktree>(`${host(id)}/worktrees/remove`, { method: 'POST', body: JSON.stringify(w) }).catch(
+          (e: unknown) => {
+            if (!(e instanceof ApiFailure && 'check' in e.error)) throw e
+            return { state: 'changed' as const, check: (e.error as RemovalChanged).check }
+          },
+        ),
     },
     send: (m) => {
       const text = JSON.stringify(m)

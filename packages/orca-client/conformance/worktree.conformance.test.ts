@@ -70,9 +70,9 @@ test('커밋하지 않은 파일이 있으면 force 없이는 지우지 않는�
   console.log(`[거절] ${refused.code}: ${String(refused.message).replaceAll(id, '<id>').slice(0, 400)}`)
   expect(await ids()).toContain(id)
   expect((await orcaGit.status(conn, id)).changes).toHaveLength(1)
-  expect(await removeWorktree(conn, { worktreeId: id, deleteBranch: false, force: true })).toMatchObject({
+  expect(await removeWorktree(conn, { worktreeId: id, deleteBranch: true, force: true })).toMatchObject({
     state: 'removed',
-    branch: 'kept',
+    branch: 'deleted',
   })
   expect(await ids()).not.toContain(id)
 })

@@ -436,7 +436,7 @@ export function createMockClient(device = false, chat?: MockChat): KrillClient {
     visual: async (_h, _s, file) => mockVisual(file),
     holdFile: async () => ({ id: crypto.randomUUID() }),
     speech: createMockSpeech(),
-    worktrees: createMockWorktrees(trees, emit),
+    worktrees: createMockWorktrees(trees, emit, admin),
     settings: {
       get: async () => settings,
       patch: async (p) => (settings = mergeSettings(settings, p)),

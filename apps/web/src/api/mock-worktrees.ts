@@ -1,14 +1,43 @@
-import type { ServerMessage, TreeRepo } from '@krill/protocol'
+import type { RemovalCheck, ServerMessage, TreeRepo } from '@krill/protocol'
 import type { KrillClient } from './client.js'
 
 const REFS = ['main', 'origin/main', 'feat/desktop-tabs', 'origin/feat/desktop-tabs', 'docs/release-0.3.1-result']
 
-/** 화면 확인용 가짜 워크트리(?mock=1). 만들면 목록에 더한다. */
+/** 잃을 것이 있는 가짜 워크트리. 나머지는 깨끗하다. */
+const RISKY = 'k-2'
+const checkOf = (name: string, id: string, token: string): RemovalCheck => ({
+  name,
+  branch: name,
+  changes: id === RISKY ? 3 : 0,
+  unpushed: id === RISKY ? null : 0,
+  localOnly: id === RISKY ? { count: 2, samples: ['.env', 'config/local.json'], complete: true } : NOTHING,
+  complete: true,
+  sessions: id === RISKY ? 1 : 0,
+  terminals: id === RISKY ? 1 : 0,
+  token,
+})
+const NOTHING = { count: 0, samples: [], complete: true }
+
+/**
+ * 화면 확인용 가짜 워크트리(?mock=1). 만들고 지우면 목록이 바뀐다.
+ * admin: 폰에서 잃을 것이 있는 워크트리를 지울 때 잠금을 묻는다.
+ */
 export function createMockWorktrees(
   trees: Record<string, TreeRepo[]>,
   emit: (m: ServerMessage) => void,
+  admin: <T>(run: () => T) => Promise<T>,
 ): KrillClient['worktrees'] {
+  const find = (hostId: string, id: string) => trees[hostId]!.flatMap((r) => r.worktrees).find((w) => w.id === id)!
   return {
+    checkRemoval: async (hostId, id) => checkOf(find(hostId, id).displayName, id, 'seen'),
+    remove: async (hostId, { worktree, deleteBranch, force }) => {
+      const drop = () => {
+        trees[hostId] = trees[hostId]!.map((r) => ({ ...r, worktrees: r.worktrees.filter((w) => w.id !== worktree) }))
+      }
+      await (force ? admin(drop) : drop())
+      emit({ v: 1, type: 'tree.changed', hostId })
+      return { state: 'removed', branch: deleteBranch ? 'deleted' : 'kept', scriptSkipped: false }
+    },
     refs: async (_h, _r, query) => ({ defaultRef: 'main', refs: REFS.filter((r) => r.includes(query)) }),
     create: async (hostId, { repoId, name }) => {
       const id = `${repoId}-${name}`
