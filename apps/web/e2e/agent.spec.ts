@@ -66,9 +66,8 @@ test('stop button stops', async () => {
 })
 
 test('agents panel lists the session', async () => {
-  await page.getByRole('tab', { name: /^Agents/ }).click()
-  await expect(page.getByRole('group').first()).toBeVisible({ timeout: 30_000 })
-  await expect(page.getByRole('group').first().locator('button.row')).toHaveCount(1)
+  await page.getByRole('tab', { name: /^Spaces/ }).click()
+  await expect(page.locator('[data-kind="agent"]')).toHaveCount(1, { timeout: 30_000 })
   await page.screenshot({ path: '/tmp/krill-b1b-agent-e2e.png' })
 })
 

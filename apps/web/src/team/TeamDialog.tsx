@@ -9,7 +9,7 @@ export const TEAM_CSS: Record<Team['color'], { fg: string; bg: string }> = {
   purple: { fg: 'var(--purple)', bg: 'var(--tagpurple)' },
   blue: { fg: 'var(--blue)', bg: 'var(--tagblue)' },
   green: { fg: 'var(--green)', bg: 'var(--taggreen)' },
-  orange: { fg: '#F07454', bg: 'var(--tagamber)' },
+  orange: { fg: 'var(--engc)', bg: 'var(--tagamber)' },
 }
 
 export type TeamDraft = Required<Omit<TeamInput, 'defaultSpace' | 'leadId'>> & {

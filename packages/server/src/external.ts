@@ -29,6 +29,7 @@ import type { Store } from './store.js'
 import type { Tailscale } from './tailscale.js'
 import type { WsIdentity } from './ws.js'
 import { mountPushRoutes, type PushService } from './push.js'
+import type { HeldFiles } from './agent-files.js'
 import type { AdminLock } from './admin-lock.js'
 import { guardCut, mountLocked, mountUnlockRoutes, originOf, unlockedOnly, type Via } from './admin-lock-routes.js'
 import type { CloudflareAccess } from './cloudflare.js'
@@ -59,6 +60,7 @@ type WsHandler = {
 export type ExternalOptions = {
   calendar?: CalendarService
   store: Store
+  files: HeldFiles
   remote: RemoteAccess
   /** 원격 관리의 추가 잠금. */
   lock: AdminLock
@@ -214,6 +216,7 @@ export class ExternalAccess {
       phoneClient: true,
       auth: (c) => this.device(c) !== undefined,
       store: this.opts.store,
+      files: this.opts.files,
       teams: this.opts.teams,
       tickets: this.opts.tickets,
       workflows: this.opts.workflows,

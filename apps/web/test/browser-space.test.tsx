@@ -68,7 +68,7 @@ async function rig(first: BrowserSpaceView[] = [space()]) {
     act(() => fake.emit({ v: 1, type: 'browser.changed', available: true, pages: [], spaces }))
   push(...first)
   const open = async () => {
-    fireEvent.click(screen.getByRole('tab', { name: /^에이전트/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /^스페이스/ }))
     fireEvent.click(within(screen.getByRole('group', { name: '브라우저 공간' })).getByText('요금제 조사'))
     await wait()
   }
@@ -139,7 +139,12 @@ test('에이전트가 쓰는 페이지를 따라가고, 고르면 그 페이지�
   const pages = [page(1), page(2)]
   const { push, open } = await rig([space({ pages, last: { at: 1, do: 'click', pageId: 'sp_a-1-p2' } })])
   await open()
-  const on = () => screen.getAllByRole('button', { pressed: true }).map((b) => b.textContent)
+  const on = () =>
+    screen
+      .getAllByRole('button', { pressed: true })
+      // 앱 레일의 켜진 버튼은 뺀다.
+      .filter((b) => !b.closest('nav'))
+      .map((b) => b.textContent)
   expect(on()).toEqual(['페이지 2'])
   fireEvent.click(screen.getByRole('button', { name: '페이지 1' }))
   push(space({ pages, last: { at: 2, do: 'fill', pageId: 'sp_a-1-p2' } }))
@@ -328,11 +333,10 @@ test('목록에서 답이 필요한 공간이 맨 위에 온다', async () => {
     mine({ id: 'sp_c-1', name: '내 것' }),
     space({ id: 'sp_d-1', name: '로그인', state: 'waiting', ask: { id: 'a', kind: 'handoff', reason: 'x' } }),
   ])
-  fireEvent.click(screen.getByRole('tab', { name: /^에이전트/ }))
+  fireEvent.click(screen.getByRole('tab', { name: /^스페이스/ }))
   const rows = within(screen.getByRole('group', { name: '브라우저 공간' }))
     .getAllByRole('button')
     .map((b) => b.textContent)
-    .slice(1)
   expect(rows[0]).toMatch(/로그인.*답 필요/)
   expect(rows.slice(1).join()).toMatch(/문서.*조작 중.*내 것.*내가 조작 중/)
 })

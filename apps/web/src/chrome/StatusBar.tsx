@@ -4,7 +4,7 @@ import { EngineMark } from '../agent/EngineMark.js'
 import { useI18n } from '../i18n/index.js'
 import { clampPercent } from '../settings/appearance.js'
 import { useNow } from '../settings/useNow.js'
-import { agoText, chipTitle } from '../settings/usage-text.js'
+import { agoText, barEngines, chipTitle } from '../settings/usage-text.js'
 import { CupIcon, OpenTerminalsIcon, PlugIcon, RefreshIcon } from '../theme/icons.js'
 
 type Props = {
@@ -20,7 +20,7 @@ type Props = {
   onDaemons?(): void
 }
 
-/** 상태 표시줄(h30, 4.0.6절): 버전, 사용량 칩·새로고침 | caffeinate, 열린 터미널, 원격 기기. 실행 중 서버는 브라우저 탭 묶음. */
+/** 상태 표시줄(h34, 4.0.6절): 버전, 사용량 칩·새로고침 | caffeinate, 열린 터미널, 원격 기기. 실행 중 서버는 브라우저 탭 묶음. */
 export function StatusBar({
   version,
   openTerminals,
@@ -41,7 +41,7 @@ export function StatusBar({
     borderRadius: 6,
     display: 'flex',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
     color: 'var(--text3)',
   } as const
   const refreshTitle = updatedAt
@@ -52,12 +52,12 @@ export function StatusBar({
       style={{
         boxSizing: 'content-box',
         position: 'relative',
-        height: 30,
+        height: 34,
         flex: 'none',
         display: 'flex',
         alignItems: 'center',
-        gap: 16,
-        padding: '0 10px 0 14px',
+        gap: 20,
+        padding: '0 14px 0 18px',
         borderTop: '1px solid var(--line)',
         background: 'var(--panel)',
         fontSize: 11,
@@ -66,8 +66,8 @@ export function StatusBar({
     >
       <span className="mono">{t('status.version', { version })}</span>
       {usage && usage.engines.length > 0 && (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          {usage.engines.map((e) => {
+        <span style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          {barEngines(usage.engines).map((e) => {
             const w = e.status === 'ok' ? e.windows[0] : undefined
             const pct = w ? clampPercent(w.usedPercent) : undefined
             const title = chipTitle(t, e)
@@ -77,7 +77,7 @@ export function StatusBar({
                 title={title}
                 aria-label={title}
                 onClick={onUsage}
-                style={{ height: 26, display: 'flex', alignItems: 'center', gap: 4, padding: '0 2px', borderRadius: 6 }}
+                style={{ height: 26, display: 'flex', alignItems: 'center', gap: 6, padding: '0 2px', borderRadius: 6 }}
               >
                 <EngineMark agent={e.engine} size={14} />
                 <span style={{ display: 'flex', alignItems: 'baseline' }}>
@@ -115,7 +115,7 @@ export function StatusBar({
           </button>
         </span>
       )}
-      <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 2 }}>
+      <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
         {caffeinate.available && (
           <button
             title={t(caffeinate.on ? 'caffeinate.on' : 'caffeinate.off')}

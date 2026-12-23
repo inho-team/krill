@@ -49,6 +49,7 @@ export type OrcaDeps = {
   sendAgentMessage: typeof orca.sendAgentMessage
   clearAgentSession: typeof orca.clearAgentSession
   uploadAgentImage: typeof orca.uploadAgentImage
+  attachAgentFiles: typeof orca.attachAgentFiles
   stopAgent: typeof orca.stopAgent
   respondApproval: typeof orca.respondApproval
   agentOptions: typeof orca.agentOptions
@@ -62,6 +63,7 @@ export type OrcaDeps = {
   git: orca.OrcaGit
   files: orca.OrcaFiles
   usage: orca.OrcaUsage
+  speech: orca.OrcaSpeech
   /** 조작 전용 연결로만 부른다. */
   computer: orca.OrcaComputer
   /** 기기 칸: orca 터널, 에뮬레이터 RPC, 터널 위 adb, scrcpy. */
@@ -113,6 +115,7 @@ export function realOrcaDeps(): OrcaDeps {
     sendAgentMessage: orca.sendAgentMessage,
     clearAgentSession: orca.clearAgentSession,
     uploadAgentImage: orca.uploadAgentImage,
+    attachAgentFiles: orca.attachAgentFiles,
     stopAgent: orca.stopAgent,
     respondApproval: orca.respondApproval,
     agentOptions: orca.agentOptions,
@@ -125,6 +128,7 @@ export function realOrcaDeps(): OrcaDeps {
     git: orca.orcaGit,
     files: orca.orcaFiles,
     usage: orca.orcaUsage,
+    speech: orca.orcaSpeech,
     computer: orca.orcaComputer,
     openTunnel: orca.openTunnel,
     emulator: orca.orcaEmulator,

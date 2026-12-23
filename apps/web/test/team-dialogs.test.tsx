@@ -67,7 +67,7 @@ function member(props: Partial<Parameters<typeof MemberDialog>[0]> = {}) {
 
 test('new member: save is disabled until named, then sends all fields', async () => {
   const { onSave } = member()
-  expect(screen.getByRole('dialog', { name: 'New member' })).toBeTruthy()
+  expect(screen.getByRole('dialog', { name: 'New bot' })).toBeTruthy()
   const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
   expect(save.disabled).toBe(true)
   fireEvent.change(screen.getByLabelText('Name'), { target: { value: '하린' } })
@@ -98,12 +98,12 @@ test('new member: save is disabled until named, then sends all fields', async ()
 test('existing member: title, delete needs a second click, edit workflow opens it', async () => {
   const onWorkflow = vi.fn()
   const { onDelete, onClose } = member({ member: seoha, memberTeams: ['t1'], onWorkflow })
-  expect(screen.getByRole('dialog', { name: '서하 · Member settings' })).toBeTruthy()
+  expect(screen.getByRole('dialog', { name: '서하 · Bot settings' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Release' }).getAttribute('aria-pressed')).toBe('true')
   fireEvent.click(screen.getByRole('button', { name: 'Edit workflow' }))
   expect(onWorkflow).toHaveBeenCalled()
   expect(onClose).toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'Delete member' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Delete bot' }))
   expect(onDelete).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Delete 서하?' }))
   expect(onDelete).toHaveBeenCalled()

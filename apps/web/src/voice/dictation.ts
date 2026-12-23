@@ -1,0 +1,117 @@
+import { DICTATION_RATE } from '@krill/protocol'
+import type { KrillClient } from '../api/client.js'
+import type { Record } from './recorder.js'
+
+/** 요청마다 기기까지 새로 붙으므로 0.5초씩 모아 보낸다. 밀리면 한 번에 5초(orca 한도)까지 보낸다. */
+const MIN = DICTATION_RATE / 2
+const MAX = DICTATION_RATE * 5
+
+export function toBase64Pcm(samples: Float32Array): string {
+  const bytes = new Uint8Array(samples.length * 2)
+  const view = new DataView(bytes.buffer)
+  samples.forEach((s, i) => view.setInt16(i * 2, Math.round(Math.max(-1, Math.min(1, s)) * 32767), true))
+  let raw = ''
+  for (let i = 0; i < bytes.length; i += 8192) raw += String.fromCharCode(...bytes.subarray(i, i + 8192))
+  return btoa(raw)
+}
+
+export type Dictation = {
+  /** 남은 소리를 보내고 받아쓴 글을 준다. */
+  finish(): Promise<string>
+  /** 들은 것을 버린다. */
+  cancel(): void
+}
+
+/**
+ * 받아쓰기 한 번. 말의 첫머리를 놓치지 않게 마이크부터 켜고, 기기가 준비될 때까지의 소리는 모아 둔다.
+ * heard: 지금까지 들은 글. stopped: 기기가 더 받지 못하거나(오류 없음) 실패했다.
+ */
+export async function dictate(o: {
+  speech: KrillClient['speech']
+  hostId: string
+  worktreeId?: string | undefined
+  record: Record
+  heard(text: string): void
+  stopped(error?: unknown): void
+}): Promise<Dictation> {
+  const { speech, hostId } = o
+  const id = crypto.randomUUID()
+  let queue: Float32Array[] = []
+  let size = 0
+  let seq = 0
+  let over = false
+  let failure: { error: unknown } | undefined
+  let pumping: Promise<void> | undefined
+
+  const take = (): Float32Array => {
+    const all = new Float32Array(size)
+    let at = 0
+    for (const q of queue) {
+      all.set(q, at)
+      at += q.length
+    }
+    const rest = all.subarray(MAX)
+    queue = rest.length ? [rest] : []
+    size = rest.length
+    return all.subarray(0, MAX)
+  }
+  const pump = async (min: number) => {
+    while (!over && size >= min) {
+      const r = await speech.chunk(hostId, { id, seq: seq++, audio: toBase64Pcm(take()) })
+      if (over) return
+      if (r.text !== undefined) o.heard(r.text)
+      if (r.full) {
+        over = true
+        o.stopped()
+      }
+    }
+  }
+  const run = () => {
+    if (pumping || over || failure || !ready) return
+    pumping = pump(MIN)
+      .catch((error: unknown) => {
+        if (over) return
+        failure = { error }
+        o.stopped(error)
+      })
+      .finally(() => {
+        pumping = undefined
+        if (size >= MIN) run()
+      })
+  }
+
+  let ready = false
+  const recorder = await o.record((samples) => {
+    if (over || failure || !samples.length) return
+    queue.push(samples)
+    size += samples.length
+    run()
+  })
+  try {
+    await speech.start(hostId, { id, ...(o.worktreeId ? { worktreeId: o.worktreeId } : {}) })
+  } catch (e) {
+    over = true
+    await recorder.stop()
+    throw e
+  }
+  ready = true
+  run()
+
+  return {
+    finish: async () => {
+      await recorder.stop()
+      while (pumping) await pumping
+      if (failure) {
+        void speech.cancel(hostId, id).catch(() => undefined)
+        throw failure.error
+      }
+      await pump(1)
+      return (await speech.finish(hostId, id)).text.trim()
+    },
+    cancel: () => {
+      over = true
+      void recorder.stop()
+      void speech.cancel(hostId, id).catch(() => undefined)
+    },
+  }
+}

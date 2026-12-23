@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import type { AgentItem, AgentModel, AgentSummary } from '@krill/protocol'
+import type { AgentItem, AgentModel, AgentSummary, PermissionMode } from '@krill/protocol'
+import { fileReference, isInlineImage } from './agent-files.js'
 import { badShape, mapAgentItem, mapAgentSummary } from './agent-items.js'
-import { ClearBlocked, OrcaRpcError, transportError } from './errors.js'
+import { AutoPermissionUnavailable, ClearBlocked, OrcaRpcError, transportError } from './errors.js'
 import { orca, type RemoteRuntimeTransportCallbacks, type RuntimeRpcResponse } from './orca-runtime.js'
 import { callOrcaRaw, ensureClientHome, type OrcaConnection } from './rpc.js'
 import type { TerminalEnd } from './terminal-stream.js'
@@ -67,7 +68,10 @@ async function mutate(
 const userBody = (text: string, images: string[] = []) => ({
   kind: 'message',
   role: 'user',
-  blocks: [{ type: 'text', text }, ...images.map((path) => ({ type: 'image-ref', path }))],
+  blocks: [
+    ...(text || !images.length ? [{ type: 'text', text }] : []),
+    ...images.map((path) => ({ type: 'image-ref', path })),
+  ],
 })
 
 /** 기기 orca가 가진 structured agent id 목록. */
@@ -80,21 +84,37 @@ export async function listAgents(conn: OrcaConnection): Promise<string[]> {
   })
 }
 
+type SessionPicks = {
+  model?: string | undefined
+  effort?: string | undefined
+  permissionMode?: PermissionMode | undefined
+}
+
+/** 새 세션의 선택. 모델을 고르지 않았으면 기기의 기본 모델을 그대로 두고 권한만 얹는다. */
+function createOptions(a: SessionPicks) {
+  const options: Record<string, string> = {}
+  if (a.model) options.model = a.model
+  if (a.effort) options.effort = a.effort
+  const replaces = Object.keys(options).length > 0
+  if (a.permissionMode) options.permissionMode = a.permissionMode
+  return {
+    ...(replaces ? { optionsMode: 'replace-model-selection' as const } : {}),
+    ...(Object.keys(options).length ? { options } : {}),
+  }
+}
+
 /** 새 세션을 만들고 첫 메시지를 함께 보낸다. */
 export async function createAgentSession(
   conn: OrcaConnection,
-  args: { worktreeId: string; agent: string; text: string; model?: string; effort?: string },
+  args: { worktreeId: string; agent: string; text: string } & SessionPicks,
 ): Promise<{ sessionId: string; fence: number }> {
   const sessionId = `krill-${randomUUID()}`
-  const options: Record<string, string> = {}
-  if (args.model) options.model = args.model
-  if (args.effort) options.effort = args.effort
   const params = orca.structuredAgentSessionCreateParams({
     sessionId,
     worktree: `id:${args.worktreeId}`,
     agent: args.agent,
     firstMessage: { clientMessageId: randomUUID(), body: userBody(args.text) },
-    ...(Object.keys(options).length ? { optionsMode: 'replace-model-selection' as const, options } : {}),
+    ...createOptions(args),
     randomUuid: () => randomUUID(),
   })
   const r = await call(conn, 'agentSession.create', params)
@@ -108,14 +128,14 @@ export async function createAgentSession(
 /** 첫 메시지 없이 정한 ID로 채팅을 만든다. 응답을 잃으면 SendOutcomeUnknown. */
 export async function createEmptyAgentSession(
   conn: OrcaConnection,
-  a: { sessionId: string; worktreeId: string; agent: string; model?: string },
+  a: { sessionId: string; worktreeId: string; agent: string } & SessionPicks,
 ): Promise<void> {
   const method = 'agentSession.create'
   const params = orca.structuredAgentSessionCreateParams({
     sessionId: a.sessionId,
     worktree: `id:${a.worktreeId}`,
     agent: a.agent,
-    ...(a.model ? { optionsMode: 'replace-model-selection' as const, options: { model: a.model } } : {}),
+    ...createOptions(a),
     randomUuid: () => randomUUID(),
   })
   const response = await callOrcaRaw(conn, method, params, opts).catch((e: unknown) => {
@@ -180,7 +200,28 @@ export async function uploadAgentImage(
   conn: OrcaConnection,
   a: { sessionId: string; name: string; base64: string },
 ): Promise<string> {
-  const bytes = Buffer.from(a.base64, 'base64')
+  return upload(conn, a.sessionId, a.name, Buffer.from(a.base64, 'base64'))
+}
+
+/**
+ * 파일을 그 기기에 올리고, 함께 보낼 글과 그림 경로를 준다. 에이전트가 바로 볼 수 있는 그림은 그림으로,
+ * 나머지는 글 끝에 파일 참조로 붙인다. 기기가 `agent-session.attachments.v1`을 알 때만 부른다.
+ */
+export async function attachAgentFiles(
+  conn: OrcaConnection,
+  a: { sessionId: string; text: string; files: { name: string; bytes: Buffer }[] },
+): Promise<{ text: string; images: string[] }> {
+  const images: string[] = []
+  const references: string[] = []
+  for (const f of a.files) {
+    const path = await upload(conn, a.sessionId, f.name, f.bytes)
+    if (isInlineImage(f.name)) images.push(path)
+    else references.push(fileReference(path))
+  }
+  return { text: [a.text, references.join('\n')].filter(Boolean).join('\n\n'), images }
+}
+
+async function upload(conn: OrcaConnection, sessionId: string, name: string, bytes: Buffer): Promise<string> {
   const text = async (what: string, params: Obj, field: string) => {
     const method = `agentSessionAttachment.${what}`
     const r = await call(conn, method, params)
@@ -188,10 +229,11 @@ export async function uploadAgentImage(
     if (typeof value !== 'string') throw badShape(method, r, `${field}가 문자열이 아니다`)
     return value
   }
-  const start = { sessionId: a.sessionId, name: a.name, byteLength: bytes.length }
+  const start = { sessionId, name, byteLength: bytes.length }
   const uploadId = await text('uploadStart', start, 'uploadId')
   try {
-    for (let offset = 0; offset < bytes.length; offset += UPLOAD_CHUNK)
+    // 빈 파일도 빈 조각을 한 번 보낸다.
+    for (let offset = 0; offset === 0 || offset < bytes.length; offset += UPLOAD_CHUNK)
       await call(conn, 'agentSessionAttachment.uploadAppend', {
         uploadId,
         offset,
@@ -236,10 +278,13 @@ export async function setAgentOption(
   conn: OrcaConnection,
   sessionId: string,
   fence: number,
-  key: 'model' | 'effort',
+  key: 'model' | 'effort' | 'permissionMode',
   value: string,
 ): Promise<void> {
-  await mutate(conn, 'agentSession.setOption', sessionId, fence, { key, value })
+  await mutate(conn, 'agentSession.setOption', sessionId, fence, { key, value }).catch((e: unknown) => {
+    const reason = e instanceof OrcaRpcError && isObj(e.data) ? e.data.reason : undefined
+    throw reason === 'autoPermissionUnavailable' ? new AutoPermissionUnavailable() : e
+  })
 }
 
 function parseModels(method: string, raw: unknown): AgentModel[] {
@@ -256,7 +301,10 @@ function parseModels(method: string, raw: unknown): AgentModel[] {
   }))
 }
 
-export type AgentOptions = { models: AgentModel[]; current: { model?: string; effort?: string } }
+export type AgentOptions = {
+  models: AgentModel[]
+  current: { model?: string; effort?: string; permissionMode?: string }
+}
 
 /** 열린 세션의 모델 선택지와 지금 값. */
 export async function agentOptions(conn: OrcaConnection, sessionId: string): Promise<AgentOptions> {
@@ -267,6 +315,7 @@ export async function agentOptions(conn: OrcaConnection, sessionId: string): Pro
     current: {
       ...(typeof cur.model === 'string' ? { model: cur.model } : {}),
       ...(typeof cur.effort === 'string' ? { effort: cur.effort } : {}),
+      ...(typeof cur.permissionMode === 'string' ? { permissionMode: cur.permissionMode } : {}),
     },
   }
 }

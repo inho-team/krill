@@ -178,10 +178,10 @@ function bar(usage?: HostUsage) {
   return calls
 }
 
-test('status bar chips: rounded first window, red at 80%, dash when not ok', () => {
+test('status bar chips: rounded first window, red at 80%, unused Gemini CLI hidden', () => {
   const calls = bar(macUsage)
   const c = screen.getByRole('button', { name: /^Claude Code/ })
-  expect(c.textContent).toBe('C62%')
+  expect(c.textContent).toBe('62%')
   expect(c.getAttribute('title')).toBe('Claude Code · 5-hour limit 62% · Weekly limit 41%')
   expect(
     screen
@@ -189,7 +189,8 @@ test('status bar chips: rounded first window, red at 80%, dash when not ok', () 
       .querySelector('[data-pct]')
       ?.getAttribute('style'),
   ).toContain('rgb(242, 104, 94)')
-  expect(screen.getByRole('button', { name: /^Gemini CLI/ }).textContent).toBe('G–')
+  // 로그인하지 않은 Gemini CLI는 상태 표시줄에서 뺀다.
+  expect(screen.queryByRole('button', { name: /^Gemini CLI/ })).toBeNull()
   fireEvent.click(c)
   fireEvent.click(screen.getByRole('button', { name: 'Refresh usage · updated 1m ago' }))
   fireEvent.click(screen.getByLabelText('2 remote devices connected'))

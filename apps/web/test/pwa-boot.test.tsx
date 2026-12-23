@@ -90,11 +90,11 @@ test('isIOS covers iPhone and iPadOS desktop UA', () => {
 test('theme-color meta follows the light theme', () => {
   const meta = document.createElement('meta')
   meta.name = 'theme-color'
-  meta.content = '#0E0F12'
+  meta.content = '#272727'
   document.head.append(meta)
   applyAppearance(document.documentElement, { ...DEFAULT_SETTINGS, theme: 'light' }, false)
   expect(meta.content).toBe('#FAFAF8')
   applyAppearance(document.documentElement, { ...DEFAULT_SETTINGS, theme: 'dark' }, false)
-  expect(meta.content).toBe('#0E0F12')
+  expect(meta.content).toBe('#272727')
   meta.remove()
 })

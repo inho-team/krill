@@ -4,6 +4,8 @@ import {
   type AgentItem,
   type EmulatorDeviceSummary,
   type AgentModel,
+  type ApiError,
+  type PermissionMode,
   type AgentStatus,
   type AgentSummary,
   type BrowserLoginState,
@@ -57,6 +59,8 @@ export type AgentTab = {
   title: string
   model?: string
   effort?: string
+  /** 새 채팅에서 고른 권한. 세션이 있으면 기기가 준 값을 쓴다. */
+  permissionMode?: PermissionMode
   /** 팀원 탭이면 그 팀원(첫 보내기에 실어 서버가 지시문을 붙이고 세션을 묶는다). */
   memberId?: string
   /** 세션을 만드는 중인 첫 메시지(만들어질 때까지 다시 보내지 못하고, 화면에 말풍선으로 보인다). */
@@ -92,7 +96,11 @@ export type Tab = TerminalTab | AgentTab | FileTab | DeviceTab | BrowserTab | Sp
 export type AgentView = { items: AgentItem[]; working: boolean; contextPercent?: number }
 export type AgentSink = { update(view: AgentView): void; ended(reason: string): void }
 export type AgentSession = { dispose(): void }
-export type AgentOptions = { models: AgentModel[]; current: { model?: string; effort?: string } }
+export type AgentOptions = {
+  models: AgentModel[]
+  current: { model?: string; effort?: string; permissionMode?: string }
+  permissionModes: PermissionMode[]
+}
 export type Notice = { id: string; message: string; orcaMethod?: string }
 export type WorktreeRef = { hostId: string; worktreeId: string }
 /** 터미널 화면(xterm)이 받는 쪽. */
@@ -452,6 +460,7 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
       case 'agent.created':
       case 'agent.optionsResult':
       case 'agent.terminalOpened':
+      case 'agent.done':
         pendingAgent.get(m.reqId)?.resolve(m)
         pendingAgent.delete(m.reqId)
         break
@@ -459,8 +468,13 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
         if (m.reqId) {
           pendingOpens.get(m.reqId)?.reject(new Error(m.message))
           pendingOpens.delete(m.reqId)
-          pendingAgent.get(m.reqId)?.reject(new Error(m.message))
+          const asked = pendingAgent.get(m.reqId)
           pendingAgent.delete(m.reqId)
+          // 기다리는 쪽이 알린다. 여기서도 알리면 같은 글이 두 번 뜬다.
+          if (asked) {
+            asked.reject(new ApiFailure(m as ApiError))
+            break
+          }
         }
         set({
           notices: [
@@ -1038,9 +1052,11 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
       attach()
       return session
     },
-    /** 보낸다. 세션이 아직 없으면 첫 메시지로 만든다. */
-    /** 보냈으면 true. 세션을 만드는 중이거나 탭을 모르면 false. */
-    sendAgent: (tabId: string, text: string): boolean => {
+    /**
+     * 보낸다. 세션이 아직 없으면 첫 메시지로 만든다. 보냈으면 true, 세션을 만드는 중이거나 탭을 모르면 false.
+     * 파일이 있으면 기기에 다 올라간 뒤에 답하고, 실패하면 알리고 false를 준다.
+     */
+    sendAgent: (tabId: string, text: string, files: File[] = []): boolean | Promise<boolean> => {
       const tab = agentTab(tabId)
       if (
         !tab ||
@@ -1049,40 +1065,54 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
         state.hosts.some((h) => h.id === tab.hostId && h.state !== 'connected')
       )
         return false
-      if (tab.sessionId) {
-        client.send({ v: 1, type: 'agent.send', hostId: tab.hostId, sessionId: tab.sessionId, text })
-        return true
-      }
-      if (!tab.assistant && !tab.worktreeId) {
+      if (!tab.sessionId && !tab.assistant && !tab.worktreeId) {
         notify(new Error('agent.create: 워크트리를 모른다'))
         return false
       }
-      const reqId = newId('req')
-      const created = request(reqId)
-      patchTab(tabId, { pendingText: text })
-      if (tab.assistant) client.send({ v: 1, type: 'agent.assistant', hostId: tab.hostId, reqId, text })
-      else
-        client.send({
-          v: 1,
-          type: 'agent.create',
-          reqId,
-          hostId: tab.hostId,
-          worktreeId: tab.worktreeId!,
-          agent: tab.agent,
-          text,
-          ...(tab.model ? { model: tab.model } : {}),
-          ...(tab.effort ? { effort: tab.effort } : {}),
-          ...(tab.memberId ? { memberId: tab.memberId } : {}),
-        })
-      created
-        .then((m) => {
+      const post = (held?: string[]): Promise<boolean> => {
+        const reqId = newId('req')
+        const extra = { reqId, text, ...(held ? { files: held } : {}) }
+        const done = request(reqId)
+        const picks = tab.permissionMode ? { permissionMode: tab.permissionMode } : {}
+        if (tab.sessionId)
+          client.send({ v: 1, type: 'agent.send', hostId: tab.hostId, sessionId: tab.sessionId, ...extra })
+        else if (tab.assistant) client.send({ v: 1, type: 'agent.assistant', hostId: tab.hostId, ...extra, ...picks })
+        else
+          client.send({
+            v: 1,
+            type: 'agent.create',
+            hostId: tab.hostId,
+            worktreeId: tab.worktreeId!,
+            agent: tab.agent,
+            ...extra,
+            ...(tab.model ? { model: tab.model } : {}),
+            ...(tab.effort ? { effort: tab.effort } : {}),
+            ...picks,
+            ...(tab.memberId ? { memberId: tab.memberId } : {}),
+          })
+        return done.then((m) => {
           if (m.type === 'agent.created') patchTab(tabId, { sessionId: m.sessionId, pendingText: undefined })
+          return true
         })
-        .catch((e: unknown) => {
-          patchTab(tabId, { pendingText: undefined })
-          notify(e)
-        })
-      return true
+      }
+      const failed = (e: unknown) => {
+        if (!tab.sessionId) patchTab(tabId, { pendingText: undefined })
+        notify(e)
+        return false
+      }
+      if (!files.length) {
+        if (tab.sessionId) {
+          client.send({ v: 1, type: 'agent.send', hostId: tab.hostId, sessionId: tab.sessionId, text })
+          return true
+        }
+        patchTab(tabId, { pendingText: text })
+        void post().catch(failed)
+        return true
+      }
+      if (!tab.sessionId) patchTab(tabId, { pendingText: text })
+      return Promise.all(files.map((f) => client.holdFile(f)))
+        .then((held) => post(held.map((h) => h.id)))
+        .catch(failed)
     },
     stopAgent: (tabId: string) => {
       const tab = agentTab(tabId)
@@ -1104,7 +1134,7 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
     /** 모델 목록. 세션이 있으면 세션 옵션, 없으면 워크트리의 모델 목록을 읽는다. */
     agentOptions: async (tabId: string): Promise<AgentOptions> => {
       const tab = agentTab(tabId)
-      if (!tab) return { models: [], current: {} }
+      if (!tab) return { models: [], current: {}, permissionModes: [] }
       const reqId = newId('req')
       if (state.disconnected) throw new Error('서버에 다시 연결하고 있습니다.')
       const answer = request(reqId)
@@ -1114,15 +1144,50 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
         reqId,
         hostId: tab.hostId,
         ...(tab.sessionId
-          ? { sessionId: tab.sessionId }
+          ? { sessionId: tab.sessionId, agent: tab.agent }
           : { agent: tab.agent, ...(tab.worktreeId ? { worktreeId: tab.worktreeId } : {}) }),
       })
       const m = await answer
-      if (m.type !== 'agent.optionsResult') return { models: [], current: {} }
+      if (m.type !== 'agent.optionsResult') return { models: [], current: {}, permissionModes: [] }
       const current = tab.sessionId
         ? m.current
-        : { ...(tab.model ? { model: tab.model } : {}), ...(tab.effort ? { effort: tab.effort } : {}) }
-      return { models: m.models, current }
+        : {
+            ...(tab.model ? { model: tab.model } : {}),
+            ...(tab.effort ? { effort: tab.effort } : {}),
+            ...(tab.permissionMode ? { permissionMode: tab.permissionMode } : {}),
+          }
+      return { models: m.models, current, permissionModes: m.permissionModes }
+    },
+    /** 권한을 바꾼다. 열린 채팅이면 기기가 받아들인 뒤에만 true다. 화면이 실제보다 좁은 권한을 보이면 안 된다. */
+    setPermission: async (tabId: string, mode: PermissionMode): Promise<boolean> => {
+      const tab = agentTab(tabId)
+      if (!tab) return false
+      if (!tab.sessionId) {
+        patchTab(tabId, { permissionMode: mode })
+        return true
+      }
+      if (state.disconnected) {
+        notify(new Error('서버에 다시 연결하고 있습니다.'))
+        return false
+      }
+      const reqId = newId('req')
+      const done = request(reqId)
+      client.send({
+        v: 1,
+        type: 'agent.setOption',
+        reqId,
+        hostId: tab.hostId,
+        sessionId: tab.sessionId,
+        key: 'permissionMode',
+        value: mode,
+      })
+      return done.then(
+        () => true,
+        (e: unknown) => {
+          notify(e)
+          return false
+        },
+      )
     },
     setAgentOption: (tabId: string, key: 'model' | 'effort', value: string) => {
       const tab = agentTab(tabId)

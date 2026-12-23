@@ -1,7 +1,12 @@
-import { useState, type ReactNode } from 'react'
+import type { PermissionMode } from '@krill/protocol'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
-import { ArrowUpIcon, ChevronDown, MicIcon, PlusIcon, ShieldIcon } from '../theme/icons.js'
+import { ArrowUpIcon, ChevronDown, CloseIcon, MicIcon, PlusIcon, ShieldIcon } from '../theme/icons.js'
+import { useDictation, type VoiceSource } from '../voice/use-dictation.js'
+import { VoiceSetup } from '../voice/VoiceSetup.js'
+import { addFiles, Attachments, filesOf } from './Attachments.js'
 import { EngineMark } from './EngineMark.js'
+import { isMode } from './PermissionMenu.js'
 
 type Props = {
   agent: string
@@ -17,7 +22,16 @@ type Props = {
   /** 모델 버튼 위에 뜨는 메뉴(열려 있지 않으면 null). */
   modelMenu: ReactNode
   onModelClick(): void
-  onSend(text: string): void | boolean
+  /** 지금 권한. 아직 모르거나 기기 기본값이면 없다. */
+  permission?: string
+  /** 방패 단추 위에 뜨는 메뉴(열려 있지 않으면 null). */
+  permissionMenu: ReactNode
+  onPermissionClick(): void
+  voice: VoiceSource
+  /** 좁은 화면이면 권한 이름을 줄인다. */
+  compact?: boolean
+  /** 보냈으면 true나 undefined. false면 쓰던 글과 파일을 그대로 둔다. */
+  onSend(text: string, files: File[]): void | boolean | Promise<boolean>
   onStop(): void
 }
 
@@ -25,12 +39,59 @@ type Props = {
 export function Composer(p: Props) {
   const { t } = useI18n()
   const [text, setText] = useState('')
-  const later = t('next.title')
+  const [files, setFiles] = useState<File[]>([])
+  const [sending, setSending] = useState(false)
+  const [note, setNote] = useState<string>()
+  const [dragging, setDragging] = useState(false)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => void (alive.current = false)
+  }, [])
+
+  const attach = (more: File[]) => {
+    if (!more.length || sending) return
+    const r = addFiles(files, more, t)
+    setFiles(r.files)
+    setNote(r.error)
+  }
+  /** 받아쓴 글은 커서 자리에 넣는다. 앞뒤 낱말과 붙지 않게 한 칸 띄운다. */
+  const insert = (said: string) => {
+    const at = box.current?.selectionStart ?? text.length
+    const end = box.current?.selectionEnd ?? at
+    const [before, after] = [text.slice(0, at), text.slice(end)]
+    const head = before + (before && !/\s$/.test(before) ? ' ' : '') + said
+    setText(head + (after && !/^\s/.test(after) ? ' ' : '') + after)
+    requestAnimationFrame(() => {
+      box.current?.focus()
+      box.current?.setSelectionRange(head.length, head.length)
+    })
+  }
+  const voice = useDictation(p.voice, insert, setNote)
+  const listening = voice.state !== 'idle'
+
+  const ready = (!!text.trim() || files.length > 0) && !p.busy && !sending
   const send = () => {
-    const body = text.trim()
-    if (!body || p.busy) return
-    if (p.onSend(body) === false) return
-    setText('')
+    if (!ready) return
+    setNote(undefined)
+    const done = p.onSend(text.trim(), files)
+    if (done === false) return
+    if (!(done instanceof Promise)) {
+      setText('')
+      setFiles([])
+      return
+    }
+    // 큰 파일은 오래 걸린다. 실패하면 다시 보낼 수 있게 다 보낸 뒤에 비운다.
+    setSending(true)
+    void done.then((ok) => {
+      if (!alive.current) return
+      setSending(false)
+      if (!ok) return
+      setText('')
+      setFiles([])
+    })
   }
   const iconBtn = {
     width: 36,
@@ -42,12 +103,26 @@ export function Composer(p: Props) {
     color: 'var(--text4)',
   } as const
   return (
-    <div style={{ padding: '12px 24px 20px', maxWidth: 760, width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
+    <div style={{ padding: '4px 16px 16px', maxWidth: 768, width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
       <div
         data-composer
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes('Files')) return
+          e.preventDefault()
+          setDragging(true)
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false)
+        }}
+        onDrop={(e) => {
+          setDragging(false)
+          if (!e.dataTransfer.types.includes('Files')) return
+          e.preventDefault()
+          attach(filesOf(e.dataTransfer))
+        }}
         style={{
-          border: '1px solid var(--line2)',
-          borderRadius: 18,
+          border: `1px solid ${dragging ? 'var(--accent)' : 'var(--line2)'}`,
+          borderRadius: 14,
           padding: '12px 10px 10px 16px',
           background: 'var(--surface)',
           boxShadow: '0 1px 0 rgba(0,0,0,.08)',
@@ -56,10 +131,27 @@ export function Composer(p: Props) {
           gap: 8,
         }}
       >
+        <Attachments
+          files={files}
+          busy={sending}
+          onRemove={(i) => {
+            setFiles(files.filter((_, n) => n !== i))
+            setNote(undefined)
+          }}
+        />
         <textarea
+          ref={box}
           rows={2}
           value={text}
-          placeholder={t('agent.placeholder', { agent: p.agentName })}
+          readOnly={sending}
+          placeholder={dragging ? t('attach.drop') : t('agent.placeholder', { agent: p.agentName })}
+          onPaste={(e) => {
+            const pasted = filesOf(e.clipboardData)
+            // 표나 글을 복사하면 그림이 함께 올 때가 있다. 글이 있으면 글을 붙인다.
+            if (!pasted.length || e.clipboardData.getData('text/plain')) return
+            e.preventDefault()
+            attach(pasted)
+          }}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || e.shiftKey) return
@@ -82,13 +174,69 @@ export function Composer(p: Props) {
             fontFamily: 'inherit',
           }}
         />
+        {listening && (
+          <div role="status" style={{ display: 'flex', gap: 8, fontSize: 13, lineHeight: 1.5, color: 'var(--muted)' }}>
+            <span className={voice.state === 'recording' ? 'mic-live' : undefined} style={{ flex: 'none' }}>
+              {t(
+                `voice.${voice.state === 'recording' ? 'listening' : voice.state === 'starting' ? 'starting' : 'finishing'}`,
+              )}
+            </span>
+            <span style={{ color: 'var(--text3)', maxHeight: 60, overflowY: 'auto' }}>{voice.heard}</span>
+          </div>
+        )}
+        {(sending || note) && (
+          <div
+            role={note ? 'alert' : 'status'}
+            style={{ fontSize: 12.5, lineHeight: 1.45, color: note ? 'var(--redtext)' : 'var(--muted)' }}
+          >
+            {note ?? t('attach.sending')}
+          </div>
+        )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-          <button aria-label={t('agent.attachFiles')} title={later} disabled style={{ ...iconBtn, opacity: 0.6 }}>
+          <input
+            ref={picker}
+            type="file"
+            multiple
+            hidden
+            data-attach-input
+            onChange={(e) => {
+              attach(Array.from(e.target.files ?? []))
+              // 같은 파일을 뺐다가 다시 고를 수 있게 한다.
+              e.target.value = ''
+            }}
+          />
+          <button
+            aria-label={t('agent.attachFiles')}
+            title={t('agent.attachFiles')}
+            disabled={sending}
+            onClick={() => picker.current?.click()}
+            style={{ ...iconBtn, marginLeft: -8 }}
+          >
             <PlusIcon size={18} />
           </button>
-          <button aria-label={t('agent.permissions')} title={later} disabled style={{ ...iconBtn, opacity: 0.6 }}>
-            <ShieldIcon size={17} />
-          </button>
+          <div style={{ position: 'relative' }} onMouseDown={(e) => e.stopPropagation()}>
+            <button
+              aria-label={t('agent.permissions')}
+              title={`${t('agent.permissions')}${isMode(p.permission) ? `: ${t(`perm.${p.permission as PermissionMode}`)}` : ''}`}
+              aria-expanded={p.permissionMenu !== null}
+              onClick={p.onPermissionClick}
+              style={{
+                ...iconBtn,
+                width: 'auto',
+                minWidth: 36,
+                padding: '0 9px',
+                gap: 6,
+                fontSize: 13,
+                whiteSpace: 'nowrap',
+                color: p.permission === 'full-access' ? 'var(--redtext)' : 'var(--text4)',
+                background: p.permissionMenu ? 'var(--hover)' : 'transparent',
+              }}
+            >
+              <ShieldIcon size={17} />
+              {!p.compact && isMode(p.permission) && t(`perm.${p.permission}`)}
+            </button>
+            {p.permissionMenu}
+          </div>
           <span style={{ flex: 1 }} />
           <div style={{ position: 'relative' }} onMouseDown={(e) => e.stopPropagation()}>
             <button
@@ -116,14 +264,48 @@ export function Composer(p: Props) {
             {p.modelMenu}
           </div>
           <ContextRing percent={p.contextPercent} />
-          <button
-            aria-label={t('agent.voice')}
-            title={later}
-            disabled
-            style={{ ...iconBtn, color: 'var(--muted)', opacity: 0.6 }}
-          >
-            <MicIcon size={17} />
-          </button>
+          {listening && (
+            <button
+              aria-label={t('voice.cancel')}
+              title={t('voice.cancel')}
+              onClick={voice.cancel}
+              style={{ ...iconBtn, color: 'var(--muted)' }}
+            >
+              <CloseIcon size={14} />
+            </button>
+          )}
+          <div style={{ position: 'relative' }} onMouseDown={(e) => e.stopPropagation()}>
+            <button
+              aria-label={t(voice.state === 'recording' ? 'voice.stop' : 'agent.voice')}
+              title={t(voice.state === 'recording' ? 'voice.stop' : 'agent.voice')}
+              aria-pressed={listening}
+              disabled={sending || voice.state === 'starting' || voice.state === 'finishing'}
+              onClick={() => {
+                setNote(undefined)
+                if (voice.setup) voice.setSetup(undefined)
+                else if (voice.state === 'recording') void voice.finish()
+                else void voice.start()
+              }}
+              style={{
+                ...iconBtn,
+                color: listening ? '#1b1c1f' : 'var(--text4)',
+                background: listening ? 'var(--accent)' : voice.setup ? 'var(--hover)' : 'transparent',
+              }}
+            >
+              <MicIcon size={17} />
+            </button>
+            {voice.setup && (
+              <VoiceSetup
+                speech={p.voice.speech}
+                hostId={p.voice.hostId}
+                lang={voice.lang}
+                setup={voice.setup}
+                onChange={voice.setSetup}
+                onError={setNote}
+                onDismiss={voice.dismissSetup}
+              />
+            )}
+          </div>
           {p.working ? (
             <button
               aria-label={t('agent.stop', { agent: p.agentName })}
@@ -148,14 +330,14 @@ export function Composer(p: Props) {
               aria-label={t('agent.send')}
               title={t('agent.send')}
               onClick={send}
-              disabled={!text.trim() || p.busy}
+              disabled={!ready}
               style={{
                 width: 36,
                 height: 36,
                 marginLeft: 4,
                 borderRadius: '50%',
-                background: text.trim() ? 'var(--accent)' : 'var(--hover)',
-                color: text.trim() ? '#1b1c1f' : 'var(--muted)',
+                background: ready ? 'var(--accent)' : 'var(--hover)',
+                color: ready ? '#1b1c1f' : 'var(--muted)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',

@@ -30,12 +30,12 @@ async function setup(phone = false) {
 }
 const dots = () => [...document.querySelectorAll('[data-dot]')].map((e) => e.getAttribute('data-dot'))
 
-test('Agents 패널에서 누르면 그 터미널이 한 번만 열린다', async () => {
+test('스페이스 트리의 터미널 줄에 상태가 보이고, 누르면 그 터미널이 한 번만 열린다', async () => {
   const { store, show } = await setup()
   await show(term('krill:s1', { status: 'attention', lastMessage: 'approve Write' }))
-  fireEvent.click(screen.getByRole('tab', { name: /Agents/ }))
-  expect(screen.getByText('approve Write')).toBeTruthy()
-  const row = screen.getByRole('button', { name: /일 krill:s1/ })
+  const row = document.querySelector<HTMLElement>('button[data-terminal-id="krill:s1"]')!
+  expect(row.title).toContain('approve Write')
+  expect(within(row).getByText('Needs you')).toBeTruthy()
   for (let i = 0; i < 2; i++) fireEvent.click(row)
   expect(store.get().tabs).toEqual([
     expect.objectContaining({ kind: 'terminal', panes: [expect.objectContaining({ terminalId: 'krill:s1' })] }),

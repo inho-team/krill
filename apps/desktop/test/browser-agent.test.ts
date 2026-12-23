@@ -24,7 +24,7 @@ beforeAll(async () => {
   // Playwright는 처리기가 없는 경고 창을 스스로 닫는다. krill이 답하는지 보려면 그대로 두게 한다.
   app.context().on('dialog', () => {})
   const win = await app.firstWindow()
-  await win.waitForSelector('header', { timeout: 30_000 })
+  await win.waitForSelector('.titlebar-left', { timeout: 30_000 })
 })
 afterAll(async () => {
   await app?.close()
@@ -377,7 +377,7 @@ test('에이전트가 만든 공간을 krill 화면에서 보고 끝낸다', asy
   const s = await space('/form')
   const win = await app.firstWindow()
   expect(await win.getByRole('img', { name: '양식' }).count()).toBe(0)
-  await win.getByRole('tab', { name: /에이전트|Agents/ }).click()
+  await win.getByRole('tab', { name: /스페이스|Spaces/ }).click()
   await win
     .getByRole('group', { name: /브라우저 공간|Browser spaces/ })
     .getByText('시험')

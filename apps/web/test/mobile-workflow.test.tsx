@@ -102,7 +102,7 @@ test('Test·결정·범위 바꾸기', () => {
   expect(p.onTest).toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
   expect(p.onDecide).toHaveBeenCalledWith('r10', 'Approve')
-  fireEvent.click(screen.getByRole('button', { name: 'Agent' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Bot' }))
   expect(p.onOwner).toHaveBeenCalledWith('member', 'm1')
   fireEvent.click(screen.getByRole('checkbox', { name: 'On' }))
   expect(p.onOn).toHaveBeenCalledWith(false)

@@ -96,7 +96,7 @@ test('폰에서도 같은 차트가 뜨고 옆으로 밀리지 않는다', async
   await phone.goto(`${E2E_EXT_URL}/pair?code=${code}`)
   await phone.getByLabel('Name of this phone').fill('E2E phone')
   await phone.getByRole('button', { name: 'Add this phone' }).click()
-  await expect(phone.getByRole('heading', { name: 'Teams' })).toBeVisible({ timeout: 20_000 })
+  await expect(phone.getByRole('heading', { name: 'Bots' })).toBeVisible({ timeout: 20_000 })
   await phone.goto(`${E2E_EXT_URL}/?lang=en`)
   await phone.getByRole('button', { name: 'Spaces' }).click()
   // 시험 워크트리의 세션은 하나뿐이고, 줄은 터미널 다음에 온다.

@@ -27,7 +27,7 @@ export type AlerterOptions = {
 }
 
 const REPEAT_MS = 60_000
-const ENGINE = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' } as const
+const ENGINE = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', gemini: 'Gemini' } as const
 
 /**
  * 에이전트 상태·워크플로우·사용량 변화를 보고 알림을 만든다.

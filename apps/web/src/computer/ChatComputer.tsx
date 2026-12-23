@@ -51,7 +51,7 @@ export function ChatComputer({
     <div
       style={{
         flex: 'none',
-        maxWidth: 760,
+        maxWidth: 768,
         width: '100%',
         margin: '0 auto',
         padding: mobile ? '10px 16px 0' : '10px 24px 0',

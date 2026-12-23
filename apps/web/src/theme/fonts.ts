@@ -10,3 +10,6 @@ import '@fontsource/noto-sans-kr/700.css'
 import '@fontsource/jetbrains-mono/400.css'
 import '@fontsource/jetbrains-mono/500.css'
 import '@fontsource/jetbrains-mono/700.css'
+
+/** 화면 글꼴. 맥·아이폰은 한글을 시스템 글꼴로, 그 글꼴이 없는 기기는 앱에 넣은 Noto Sans KR로 그린다. */
+export const UI_FONT = "Inter, 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif"

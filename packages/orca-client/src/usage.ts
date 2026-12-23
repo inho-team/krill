@@ -4,7 +4,7 @@ import { expectShape } from './expect-shape.js'
 import { callOrca, type OrcaConnection } from './rpc.js'
 
 const METHOD = 'accounts.list'
-const ENGINES = ['claude', 'codex', 'gemini'] as const
+const ENGINES = ['claude', 'codex', 'antigravity', 'gemini'] as const
 
 const WindowShape = z
   .object({
@@ -27,7 +27,10 @@ const LimitShape = z
 // 계정 목록(이메일 포함)은 읽지 않는다. rateLimits만 본다.
 const AccountsShape = z
   .object({
-    rateLimits: z.object({ claude: LimitShape, codex: LimitShape, gemini: LimitShape }).partial().passthrough(),
+    rateLimits: z
+      .object({ claude: LimitShape, codex: LimitShape, antigravity: LimitShape, gemini: LimitShape })
+      .partial()
+      .passthrough(),
   })
   .passthrough()
 

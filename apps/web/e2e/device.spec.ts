@@ -172,7 +172,7 @@ test.describe('phone', () => {
     await phone.goto(`${E2E_EXT_URL}/pair?code=${code}`)
     await phone.getByLabel('Name of this phone').fill('E2E phone')
     await phone.getByRole('button', { name: 'Add this phone' }).click()
-    await expect(phone.getByRole('heading', { name: 'Teams' })).toBeVisible({ timeout: 20_000 })
+    await expect(phone.getByRole('heading', { name: 'Bots' })).toBeVisible({ timeout: 20_000 })
     await phone.goto(`${E2E_EXT_URL}/?lang=en`)
     await phone.getByRole('button', { name: 'Spaces' }).click()
     const wt = phone.locator('[data-kind="worktree"]', { hasText: 'krill-conf-' }).first()

@@ -1,4 +1,4 @@
-export { ClearBlocked, OrcaRpcError, SendOutcomeUnknown, SendRefused } from './errors.js'
+export { AutoPermissionUnavailable, ClearBlocked, OrcaRpcError, SendOutcomeUnknown, SendRefused } from './errors.js'
 export { expectShape, UnexpectedOrcaResponse } from './expect-shape.js'
 export { callOrca, callOrcaRaw, setOrcaClientHome, type CallOptions, type OrcaConnection } from './rpc.js'
 export { pairFromCode } from './pairing.js'
@@ -36,6 +36,7 @@ export {
 export {
   AGENT_CLIENT_CAPABILITIES,
   agentModelCatalog,
+  attachAgentFiles,
   agentOptions,
   agentProviderSession,
   clearAgentSession,
@@ -59,6 +60,8 @@ export {
   type AgentStatusSink,
   type AgentStreamSink,
 } from './agent-session.js'
+export { agentPermissionModes } from './agent-permissions.js'
+export { orcaSpeech, SpeechRefused, type OrcaSpeech } from './speech.js'
 export {
   agentPlaces,
   agentRoot,

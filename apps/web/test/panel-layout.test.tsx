@@ -63,7 +63,7 @@ test('서랍은 닫힌 채 시작하고 헤더 버튼으로 연다', async () =>
 test('터미널을 열면 닫히고, 패널 안의 탭을 바꾸면 그대로다', async () => {
   const { store } = await rig()
   openLeft()
-  fireEvent.click(screen.getByRole('tab', { name: /^Agents/ }))
+  fireEvent.click(screen.getByRole('tab', { name: /^Bots/ }))
   expect(screen.getByRole('dialog')).toBeTruthy()
   fireEvent.click(screen.getByRole('tab', { name: /^Spaces/ }))
   fireEvent.click(screen.getByRole('button', { name: /zsh/ }))

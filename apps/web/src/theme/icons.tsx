@@ -246,3 +246,30 @@ export const CalendarIcon = (p: P) => (
     <path d="M7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2" />
   </Svg>
 )
+export const SearchIcon = (p: P) => (
+  <Svg {...p}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="m20 20-4-4" />
+  </Svg>
+)
+export const WrenchIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M20 7.5a5 5 0 0 1-6.800 5L7 18.700A1.900 1.900 0 0 1 4.300 16l6.200-6.200a5 5 0 0 1 6.700-6L14 7l.4 2.600 2.600.4z" />
+  </Svg>
+)
+export const ThoughtIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.700 10.700c.6.5.9 1.100 1 1.800h5.400c.1-.7.4-1.300 1-1.800A6 6 0 0 0 12 3z" />
+  </Svg>
+)
+/** 겹친 판(스페이스). */
+export const LayersIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="m12 3 9 4.500-9 4.500-9-4.500zM3 12l9 4.500 9-4.500M3 16.500 12 21l9-4.500" />
+  </Svg>
+)
+export const BellIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M6 9.500a6 6 0 0 1 12 0c0 5 2 6.500 2 6.500H4s2-1.500 2-6.500M10 20a2.200 2.200 0 0 0 4 0" />
+  </Svg>
+)

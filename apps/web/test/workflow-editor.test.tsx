@@ -169,7 +169,7 @@ test('고친 채 닫으면 한 번 더 묻는다', () => {
 
 test('범위 세그먼트 Agent는 팀원 워크플로우로 바꾼다', () => {
   const p = setup()
-  fireEvent.click(screen.getByRole('button', { name: 'Agent' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Bot' }))
   expect(p.onOwner).toHaveBeenCalledWith('member', 'm1')
 })
 
@@ -192,7 +192,7 @@ test('선 경로: 오른쪽은 가로, 아래는 세로, 위로 되돌림은 왼
 test('리뷰 6: 고친 채 소유자나 범위를 바꾸면 버릴지 먼저 묻는다', () => {
   const p = setup()
   fireEvent.click(screen.getByRole('button', { name: 'Add Wait' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Agent' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Bot' }))
   expect(p.onOwner).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
   expect(p.onOwner).toHaveBeenCalledWith('member', 'm1')

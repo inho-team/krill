@@ -43,7 +43,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
     }
   }
   return (
-    <div className="md-code">
+    <div className="md-code" data-lang={lang}>
       <div className="md-code-head">
         <span className="mono">{lang}</span>
         <button onClick={() => void copy()} onBlur={() => setState('copy')}>
@@ -57,12 +57,19 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   )
 }
 
+/** 굵은 글씨만 있는 문단인지. 에이전트는 소제목을 자주 이렇게 쓴다. */
+const boldOnly = (node: { children: { type: string; value?: string; tagName?: string }[] } | undefined) => {
+  const rest = node?.children.filter((c) => c.type !== 'text' || c.value?.trim()) ?? []
+  return rest.length === 1 && rest[0]!.tagName === 'strong'
+}
+
 const components: Components = {
+  p: ({ node, children }) => <p data-bold-line={boldOnly(node) || undefined}>{children}</p>,
   a: ({ href, children }) => <Link href={href}>{children}</Link>,
   // 답을 보는 것만으로 밖에 요청이 나가지 않게, 이미지는 불러오지 않고 링크로 보인다.
   img: ({ src, alt }) => <Link href={typeof src === 'string' ? src : undefined}>{alt || src}</Link>,
   table: ({ children }) => (
-    <div data-scroll-x>
+    <div data-scroll-x className="md-table">
       <table>{children}</table>
     </div>
   ),

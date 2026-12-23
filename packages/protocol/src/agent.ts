@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { FileIds, PermissionMode } from './composer.js'
 
 /** krill이 다루는 에이전트 id(orca structured agent id 가운데 화면에 내는 것). */
 export const AgentId = z.string().regex(/^[a-z0-9-]{1,40}$/)
@@ -23,6 +24,8 @@ export type AgentItem = {
   kind: 'user' | 'assistant' | 'reasoning' | 'tool' | 'approval' | 'question' | 'diff' | 'status' | 'turn' | 'unknown'
   /** 말풍선·답·상태 줄의 글. */
   text?: string
+  /** 사용자가 이 말에 붙인 파일 이름. */
+  files?: string[]
   /** 답에 그림 자리가 있을 때만 있다. text는 원래 글 그대로다. */
   parts?: AgentPart[]
   tool?: { name: string; input: string; state: 'running' | 'completed' | 'failed'; output?: string }
@@ -65,32 +68,54 @@ export type AgentModel = {
 }
 
 const S = { hostId: z.string(), sessionId: z.string() }
-const Text = z
-  .string()
-  .min(1)
-  .max(256 * 1024)
+const Text = z.string().max(256 * 1024)
+/** 글이 비면 파일이라도 있어야 한다. */
+const hasContent = (m: { text: string; files?: string[] | undefined }) => m.text.length > 0 || !!m.files?.length
 
 /** 화면 → 서버(에이전트) */
 export const agentClientMessages = [
   z
-    .object({ v: z.literal(1), type: z.literal('agent.assistant'), reqId: z.string(), hostId: z.string(), text: Text })
-    .strict(),
-  z.object({
-    v: z.literal(1),
-    type: z.literal('agent.create'),
-    reqId: z.string(),
-    hostId: z.string(),
-    worktreeId: z.string(),
-    agent: AgentId,
-    text: Text,
-    model: z.string().optional(),
-    effort: z.string().optional(),
-    /** 팀원으로 시작하면 서버가 지시문을 붙이고 세션을 팀원에 묶는다. */
-    memberId: z.string().optional(),
-  }),
+    .object({
+      v: z.literal(1),
+      type: z.literal('agent.assistant'),
+      reqId: z.string(),
+      hostId: z.string(),
+      text: Text,
+      permissionMode: PermissionMode.optional(),
+      files: FileIds.optional(),
+    })
+    .strict()
+    .refine(hasContent),
+  z
+    .object({
+      v: z.literal(1),
+      type: z.literal('agent.create'),
+      reqId: z.string(),
+      hostId: z.string(),
+      worktreeId: z.string(),
+      agent: AgentId,
+      text: Text,
+      model: z.string().optional(),
+      effort: z.string().optional(),
+      permissionMode: PermissionMode.optional(),
+      files: FileIds.optional(),
+      /** 팀원으로 시작하면 서버가 지시문을 붙이고 세션을 팀원에 묶는다. */
+      memberId: z.string().optional(),
+    })
+    .refine(hasContent),
   z.object({ v: z.literal(1), type: z.literal('agent.attach'), reqId: z.string(), ...S }),
   z.object({ v: z.literal(1), type: z.literal('agent.detach'), ...S }),
-  z.object({ v: z.literal(1), type: z.literal('agent.send'), ...S, text: Text }),
+  /** reqId가 있으면 보낸 뒤 agent.done으로 답한다. */
+  z
+    .object({
+      v: z.literal(1),
+      type: z.literal('agent.send'),
+      reqId: z.string().optional(),
+      ...S,
+      text: Text,
+      files: FileIds.optional(),
+    })
+    .refine(hasContent),
   z.object({ v: z.literal(1), type: z.literal('agent.stop'), ...S }),
   z.object({
     v: z.literal(1),
@@ -109,13 +134,17 @@ export const agentClientMessages = [
     agent: AgentId.optional(),
     worktreeId: z.string().optional(),
   }),
-  z.object({
-    v: z.literal(1),
-    type: z.literal('agent.setOption'),
-    ...S,
-    key: z.enum(['model', 'effort']),
-    value: z.string().min(1).max(200),
-  }),
+  z
+    .object({
+      v: z.literal(1),
+      type: z.literal('agent.setOption'),
+      ...S,
+      key: z.enum(['model', 'effort', 'permissionMode']),
+      value: z.string().min(1).max(200),
+      /** 있으면 바꾼 뒤 agent.done으로 답한다. */
+      reqId: z.string().optional(),
+    })
+    .refine((m) => m.key !== 'permissionMode' || PermissionMode.safeParse(m.value).success),
   z.object({ v: z.literal(1), type: z.literal('agent.close'), ...S }),
   z.object({ v: z.literal(1), type: z.literal('agent.terminal'), reqId: z.string(), ...S }),
 ] as const
@@ -141,6 +170,10 @@ export type AgentServerMessage =
       type: 'agent.optionsResult'
       reqId: string
       models: AgentModel[]
-      current: { model?: string; effort?: string }
+      /** permissionMode는 기기가 준 값 그대로다. 고를 수 없는 값(에이전트 설정을 따름 등)일 수 있다. */
+      current: { model?: string; effort?: string; permissionMode?: string }
+      /** 고를 수 있는 권한. 비었으면 이 채팅에서 권한을 고를 수 없다. */
+      permissionModes: PermissionMode[]
     }
+  | { v: 1; type: 'agent.done'; reqId: string }
   | { v: 1; type: 'agent.terminalOpened'; reqId: string; hostId: string; terminalId: string }

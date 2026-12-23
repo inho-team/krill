@@ -53,6 +53,27 @@ test('session·monthly 창도 순서대로 싣는다', () => {
   expect(r[0]!.windows[0]).toEqual({ kind: 'session', usedPercent: 28.4, resetsAt: 1 })
 })
 
+test('Antigravity 사용량을 Gemini CLI와 따로 싣는다', () => {
+  const r = parseUsage(
+    raw({
+      gemini: { provider: 'gemini', session: null, weekly: null, updatedAt: 0, error: null, status: 'unavailable' },
+      antigravity: {
+        provider: 'antigravity',
+        session: { usedPercent: 25, windowMinutes: 300, resetsAt: 1, resetDescription: null },
+        weekly: { usedPercent: 17, windowMinutes: 10080, resetsAt: 2, resetDescription: null },
+        buckets: [],
+        status: 'ok',
+        updatedAt: 3,
+      },
+    }),
+  )
+  expect(r.map((e) => e.engine)).toEqual(['antigravity', 'gemini'])
+  expect(r[0]!.windows).toEqual([
+    { kind: 'session', usedPercent: 25, resetsAt: 1 },
+    { kind: 'weekly', usedPercent: 17, resetsAt: 2 },
+  ])
+})
+
 test('error·unavailable 엔진은 오류만 싣고 updatedAt 0은 뺀다', () => {
   const r = parseUsage(
     raw({

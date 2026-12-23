@@ -123,7 +123,7 @@ function ChangesBody({
                     {t('git.push', { n: status.ahead })}
                   </button>
                 </div>
-                {history && <CommitGraph commits={history.commits} unpushed={status.ahead} rowHeight={36} mobile />}
+                {history && <CommitGraph commits={history.commits} unpushed={status.ahead} rowHeight={50} mobile />}
                 <div className="lbl">
                   {status.changes.length ? t('mobile.changeCount', { n: status.changes.length }) : t('git.noChanges')}
                 </div>

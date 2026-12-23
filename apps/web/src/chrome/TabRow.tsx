@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import type { AgentStatus } from '@krill/protocol'
+import type { AgentStatus, Member } from '@krill/protocol'
+import { EngineMark } from '../agent/EngineMark.js'
 import type { Tab } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import {
@@ -15,6 +16,7 @@ import {
   TerminalIcon,
 } from '../theme/icons.js'
 import { useLongPress } from '../theme/long-press.js'
+import { Avatar } from './AgentsPanel.js'
 
 export function tabTitle(tab: Tab): string {
   if (tab.kind === 'file') return `${tab.path.split('/').at(-1) ?? tab.path}${tab.diff ? ' (diff)' : ''}`
@@ -35,9 +37,16 @@ export function dotColor(status: AgentStatus | undefined): string | undefined {
   return undefined
 }
 
-export const TabIcon = ({ tab, size }: { tab: Tab; size: number }) =>
-  tab.kind === 'agent' ? (
-    <AgentIcon size={size} />
+/** Bot과 하는 대화는 모델 대신 그 Bot의 아바타를 보인다. */
+export const TabIcon = ({ tab, size, members }: { tab: Tab; size: number; members: Member[] }) => {
+  const bot = tab.kind === 'agent' && tab.memberId ? members.find((m) => m.id === tab.memberId) : undefined
+  if (bot) return <Avatar m={bot} size={size + 2} font={Math.round(size * 0.6)} />
+  return tab.kind === 'agent' ? (
+    tab.assistant ? (
+      <AgentIcon size={size} />
+    ) : (
+      <EngineMark agent={tab.agent} size={size} />
+    )
   ) : tab.kind === 'file' ? (
     <FileIcon size={size} />
   ) : tab.kind === 'browser' || tab.kind === 'space' ? (
@@ -49,9 +58,11 @@ export const TabIcon = ({ tab, size }: { tab: Tab; size: number }) =>
   ) : (
     <TerminalIcon size={size} />
   )
+}
 
 type Props = {
   tabs: Tab[]
+  members?: Member[]
   activeTabId: string | undefined
   onActivate(id: string): void
   onClose(id: string): void
@@ -66,12 +77,19 @@ type Props = {
   hostNames?: Record<string, string>
   /** 에이전트 탭의 세션 상태(탭 id → 상태). */
   agentStatus?: Record<string, AgentStatus>
+  /** 행의 양 끝에 두는 단추(서랍 열기, 설정 등). */
+  start?: ReactNode
+  end?: ReactNode
+  /** 행이 창의 왼쪽·오른쪽 끝에 닿으면 창 단추 자리를 비운다. */
+  atLeft?: boolean
+  atRight?: boolean
 }
 
-/** 가운데 탭 행(h40, 01-design-mockup 4.0.4절). */
+/** 가운데 탭 행(h40, 01-design-mockup 4.0.4절). 창 맨 위에 있어 빈 곳을 끌면 창이 움직인다. */
 export function TabRow(props: Props) {
   const {
     tabs,
+    members = [],
     activeTabId,
     onActivate,
     onClose,
@@ -104,6 +122,7 @@ export function TabRow(props: Props) {
   }, [menuOpen, moreOpen, onMenuDismiss])
   return (
     <div
+      className={[props.atLeft && 'titlebar-start', props.atRight && 'titlebar-end'].filter(Boolean).join(' ')}
       style={{
         boxSizing: 'content-box',
         position: 'relative',
@@ -115,6 +134,7 @@ export function TabRow(props: Props) {
         borderBottom: '1px solid var(--line)',
       }}
     >
+      {props.start}
       <div role="tablist" style={{ display: 'flex', alignItems: 'stretch', minWidth: 0, overflow: 'hidden' }}>
         {tabs.map((tab) => {
           const on = tab.id === activeTabId
@@ -132,9 +152,9 @@ export function TabRow(props: Props) {
                 WebkitTouchCallout: 'none',
                 display: 'flex',
                 alignItems: 'center',
-                gap: 2,
-                padding: '0 6px 0 12px',
-                maxWidth: 200,
+                gap: 6,
+                padding: '0 8px 0 16px',
+                maxWidth: 220,
                 borderRight: '1px solid var(--line)',
                 borderTop: `2px solid ${on ? 'var(--accent)' : 'transparent'}`,
                 background: on ? 'var(--bg)' : 'transparent',
@@ -148,7 +168,7 @@ export function TabRow(props: Props) {
                 onClick={() => onActivate(tab.id)}
                 style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, height: '100%', fontSize: 12.5 }}
               >
-                <TabIcon tab={tab} size={15} />
+                <TabIcon tab={tab} size={15} members={members} />
                 <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</span>
                 {dot && (
                   <span
@@ -182,7 +202,7 @@ export function TabRow(props: Props) {
       </div>
       <div
         onMouseDown={(e) => e.stopPropagation()}
-        style={{ position: 'relative', display: 'flex', alignItems: 'center', padding: '0 6px' }}
+        style={{ position: 'relative', display: 'flex', alignItems: 'center', padding: '0 10px' }}
       >
         <button
           aria-label={t('tabs.newLabel')}
@@ -204,7 +224,8 @@ export function TabRow(props: Props) {
         </button>
         {menu}
       </div>
-      <div style={{ flex: 1 }} />
+      {/* 탭이 가득 차도 창을 잡을 자리를 남긴다. */}
+      <div style={{ flex: '1 0 24px' }} />
       <div
         onMouseDown={(e) => e.stopPropagation()}
         style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 2, padding: '0 8px' }}
@@ -282,7 +303,7 @@ export function TabRow(props: Props) {
                   color: tab.id === activeTabId ? 'var(--text)' : 'var(--text3)',
                 }}
               >
-                <TabIcon tab={tab} size={14} />
+                <TabIcon tab={tab} size={14} members={members} />
                 <span
                   style={{
                     flex: 1,
@@ -300,6 +321,7 @@ export function TabRow(props: Props) {
           </div>
         )}
       </div>
+      {props.end && <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>{props.end}</div>}
     </div>
   )
 }

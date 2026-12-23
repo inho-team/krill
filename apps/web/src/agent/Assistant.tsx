@@ -44,9 +44,9 @@ export function AssistantButton({ store, onOpen }: { store: KrillStore; onOpen?:
         flex: 'none',
         display: 'flex',
         alignItems: 'center',
-        gap: 10,
-        margin: '10px 10px 4px',
-        padding: '10px 12px',
+        gap: 12,
+        margin: '14px 14px 8px',
+        padding: '12px 14px',
         borderRadius: 10,
         background: selected ? 'var(--active)' : 'var(--surface)',
         border: '1px solid var(--line)',
@@ -55,7 +55,7 @@ export function AssistantButton({ store, onOpen }: { store: KrillStore; onOpen?:
       }}
     >
       <Avatar m={{ name: 'Krill', color: '#3866bb' }} size={30} font={15} />
-      <span style={{ flex: 1, minWidth: 0, display: 'grid', gap: 3 }}>
+      <span style={{ flex: 1, minWidth: 0, display: 'grid', gap: 4 }}>
         <strong style={{ fontSize: 13 }}>{t('assistant.name')}</strong>
         <span style={{ fontSize: 11, color: 'var(--muted)' }}>{t('assistant.main')}</span>
       </span>

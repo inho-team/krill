@@ -1,7 +1,7 @@
 import { mountCalendar, type CalendarService } from './calendar.js'
 import { mountSchedule } from './schedule.js'
 import { timingSafeEqual } from 'node:crypto'
-import { OrcaRpcError, UnexpectedOrcaResponse } from '@krill/orca-client'
+import { AutoPermissionUnavailable, OrcaRpcError, SpeechRefused, UnexpectedOrcaResponse } from '@krill/orca-client'
 import { calendarTrigger, AddHostRequest, type ApiError } from '@krill/protocol'
 import { Hono, type Context } from 'hono'
 import { mountDeviceRoutes } from './device-routes.js'
@@ -14,6 +14,8 @@ import type { TicketsService } from './tickets.js'
 import type { WorkflowsService } from './workflows.js'
 import type { WorkflowRunner } from './teams-routes.js'
 import { HostNotFound, type HostsService } from './hosts-service.js'
+import { mountFileRoutes, type HeldFiles } from './agent-files.js'
+import { mountSpeechRoutes } from './speech-routes.js'
 import { mountVisualRoutes } from './visual-routes.js'
 
 export function sameToken(given: string | undefined, expected: string): boolean {
@@ -44,6 +46,8 @@ export type ApiOptions = {
   before?: (app: Hono) => void
   /** 설정 저장소(SQLite settings). */
   store: SettingsStore
+  /** 채팅에 붙일 파일을 잠시 맡는 곳. */
+  files: HeldFiles
   /** 팀·팀원. */
   teams: TeamsService
   /** 티켓. */
@@ -64,6 +68,8 @@ export function toApiError(e: unknown): { status: 400 | 404 | 502 | 500; body: A
     return { status: 502, body: { code: 'orca_unexpected_response', message: e.message, orcaMethod: e.method } }
   if (e instanceof OrcaRpcError)
     return { status: 502, body: { code: 'orca_error', message: e.message, orcaMethod: e.method } }
+  if (e instanceof SpeechRefused || e instanceof AutoPermissionUnavailable)
+    return { status: 400, body: { code: 'bad_request', message: e.message } }
   return { status: 500, body: { code: 'internal', message: e instanceof Error ? e.message : String(e) } }
 }
 
@@ -123,6 +129,8 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
   })
   mountGitRoutes(app, hosts)
   mountVisualRoutes(app, hosts)
+  mountSpeechRoutes(app, hosts)
+  mountFileRoutes(app, opts.files)
   if (opts.devices) mountDeviceRoutes(app, opts.devices, { phoneClient: opts.phoneClient === true })
   mountCalendar(app, opts.calendar, !!opts.phoneClient)
   mountSchedule(

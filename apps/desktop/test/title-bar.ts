@@ -13,7 +13,7 @@ export async function expectNoTitleBar(win: Page, selectors: string[]): Promise<
     probe.remove()
     return {
       frame: outerHeight - innerHeight,
-      free: free.width > 0 && free.width < innerWidth && free.height === 48,
+      free: free.width > 0 && free.width < innerWidth && free.height === 40,
       strip: [region(document.body, '::before'), getComputedStyle(document.body, '::before').height],
       items: names.map((name) => {
         const el = document.querySelector(name)!
@@ -30,7 +30,7 @@ export async function expectNoTitleBar(win: Page, selectors: string[]): Promise<
   // 맥의 제목 줄은 28px, Windows는 30px 남짓이다. Windows 창 테두리는 남는다.
   expect(got.frame).toBeLessThan(20)
   expect(got.free).toBe(true)
-  expect(got.strip).toEqual(['drag', '48px'])
+  expect(got.strip).toEqual(['drag', '40px'])
   for (const i of got.items) {
     expect(i, i.name).toMatchObject({ clear: true })
     if (i.button) expect(i.region, i.name).toBe('no-drag')

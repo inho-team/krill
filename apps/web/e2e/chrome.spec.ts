@@ -1,17 +1,18 @@
 import { expect, test } from '@playwright/test'
 
 // 시안 크기(1440×900)에서 영역 크기와 글꼴을 확인한다(01-design-mockup 4.0절).
-// 시안은 content-box라 테두리 1px가 높이·너비 바깥에 붙는다(시안 실측 49/261/341/41/31).
+// 시안은 content-box라 테두리 1px가 높이·너비 바깥에 붙는다(281/361/41/35). 여백은 시안보다 넓혔다.
+// 시안의 헤더 줄은 없앴다. 세 영역이 창 맨 위에서 시작한다.
 test('크롬 영역이 시안 크기와 같다', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
   await expect(page.getByText('Mac mini', { exact: true })).toBeVisible()
   const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!
-  expect((await box('header')).height).toBe(49)
-  expect((await box('[data-region="left"]')).width).toBe(261)
-  expect((await box('[data-region="right"]')).width).toBe(341)
+  for (const side of ['left', 'center', 'right']) expect((await box(`[data-region="${side}"]`)).y).toBe(0)
+  expect((await box('[data-region="left"]')).width).toBe(281)
+  expect((await box('[data-region="right"]')).width).toBe(361)
   expect((await box('[data-region="center"] > div')).height).toBe(41)
   expect((await box('[data-region="left"] > div')).height).toBe(41)
-  expect((await box('footer')).height).toBe(31)
+  expect((await box('footer')).height).toBe(35)
   const rootFont = await page.locator('.kr').evaluate((el) => getComputedStyle(el).fontSize)
   expect(rootFont).toBe('13px')
   const fonts = await page.evaluate(async () => {
@@ -28,6 +29,39 @@ test('크롬 영역이 시안 크기와 같다', async ({ page }) => {
     }
   })
   expect(fonts).toEqual({ inter: true, mono: true, kr: true })
+})
+
+test('레일에서 패널을 바꾸고 보드·일정·폰 접속·설정을 연다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=ko')
+  const rail = page.getByRole('navigation', { name: '앱 레일' })
+  expect((await rail.boundingBox())!).toMatchObject({ x: 0, y: 0, width: 48 })
+  await expect(rail.getByRole('button', { name: '스페이스' })).toHaveAttribute('aria-pressed', 'true')
+  await rail.getByRole('button', { name: 'Bots' }).click()
+  await expect(page.getByRole('tab', { name: /^Bots/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(rail.getByRole('button', { name: '확인 필요 1' })).toBeVisible()
+  for (const [button, dialog] of [
+    ['칸반 보드', '티켓 보드'],
+    ['일정', '일정'],
+    ['폰 접속', '폰 접속'],
+    ['설정', '설정'],
+  ] as const) {
+    await rail.getByRole('button', { name: button, exact: true }).click()
+    const d = page.getByRole('dialog', { name: dialog, exact: true })
+    await expect(d).toBeVisible()
+    await d.getByRole('button', { name: '닫기' }).first().click()
+    await expect(d).toHaveCount(0)
+  }
+})
+
+test('서랍일 때도 레일이 보이고, 누르면 그 패널이 열린다', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await page.goto('/?mock=1&lang=ko')
+  const rail = page.getByRole('navigation', { name: '앱 레일' })
+  await rail.getByRole('button', { name: 'Bots' }).click()
+  const drawer = page.getByRole('dialog', { name: '왼쪽 패널' })
+  expect((await drawer.boundingBox())!.x).toBe(48)
+  await rail.getByRole('button', { name: '스페이스' }).click()
+  await expect(drawer.getByRole('tab', { name: /^스페이스/ })).toHaveAttribute('aria-selected', 'true')
 })
 
 test('한국어로 바꾸면 문구가 한국어다', async ({ page }) => {

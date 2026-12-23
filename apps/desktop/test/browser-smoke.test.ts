@@ -29,7 +29,7 @@ beforeAll(async () => {
     env: { ...process.env, KRILL_USER_DATA: userData, KRILL_TEST_HIDDEN: '1' },
   })
   win = await app.firstWindow()
-  await win.waitForSelector('header', { timeout: 30_000 })
+  await win.waitForSelector('.titlebar-left', { timeout: 30_000 })
   // 화면은 보던 탭을 놓는다. 빈 탭을 보게 해 두어 시험이 직접 놓는 것과 섞이지 않게 한다.
   keeper = await openMine('about:blank')
   await win.waitForSelector(`[data-tab="browser-${keeper}"]`)
@@ -313,7 +313,7 @@ test('krill 화면이 다시 읽히면 놓았던 페이지를 뗀다', async () 
   await win.goto(`${new URL(win.url()).origin}/sw.js`)
   await expect.poll(count).toBe(before)
   await win.goto(new URL(win.url()).origin)
-  await win.waitForSelector('header')
+  await win.waitForSelector('.titlebar-left')
   await closeMine(id)
 })
 

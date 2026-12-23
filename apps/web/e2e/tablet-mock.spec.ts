@@ -11,9 +11,9 @@ const width = async (page: Page, sel: string) => (await page.locator(sel).boundi
 const noOverflow = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
 
-test('820: 가운데가 화면 전체 폭이고, 서랍에서 터미널을 열면 닫힌다', async ({ page }) => {
+test('820: 가운데가 레일을 뺀 전체 폭이고, 서랍에서 터미널을 열면 닫힌다', async ({ page }) => {
   await open(page, 820, 1180)
-  expect(await width(page, '[data-region="center"]')).toBe(820)
+  expect(await width(page, '[data-region="center"]')).toBe(772)
   await page.getByRole('button', { name: 'Open left panel' }).tap()
   const drawer = page.getByRole('dialog', { name: 'Left panel' })
   await expect(drawer).toBeVisible()
@@ -34,13 +34,13 @@ test('820: 오른쪽 서랍에서 Git을 쓰고, 돌려서 넓어지면 제자�
   await page.setViewportSize({ width: 1180, height: 820 })
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('[data-drawer-backdrop]')).toHaveCount(0)
-  expect(await width(page, '[data-region="right"]')).toBe(341)
+  expect(await width(page, '[data-region="right"]')).toBe(291)
 })
 
 test('1024: 왼쪽은 고정이고 오른쪽만 서랍이다', async ({ page }) => {
   await open(page, 1024, 1366)
-  expect(await width(page, '[data-region="left"]')).toBe(261)
-  expect(await width(page, '[data-region="center"]')).toBeGreaterThanOrEqual(700)
+  expect(await width(page, '[data-region="left"]')).toBe(281)
+  expect(await width(page, '[data-region="center"]')).toBeGreaterThanOrEqual(690)
   await expect(page.locator('[data-region="right"]')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Open right panel' })).toBeVisible()
   await noOverflow(page)
@@ -48,9 +48,24 @@ test('1024: 왼쪽은 고정이고 오른쪽만 서랍이다', async ({ page }) 
 
 test('1180: 양쪽 고정', async ({ page }) => {
   await open(page, 1180, 820)
-  expect(await width(page, '[data-region="left"]')).toBe(261)
-  expect(await width(page, '[data-region="right"]')).toBe(341)
-  expect(await width(page, '[data-region="center"]')).toBeGreaterThanOrEqual(570)
+  expect(await width(page, '[data-region="left"]')).toBe(281)
+  expect(await width(page, '[data-region="right"]')).toBe(291)
+  expect(await width(page, '[data-region="center"]')).toBeGreaterThanOrEqual(560)
+  await noOverflow(page)
+})
+
+test('1180: 패널 경계를 손가락으로 끌어 폭을 바꾸고, 다시 열어도 그대로다', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'CDP 터치는 Chromium에만 있다')
+  await open(page, 1180, 820)
+  const s = (await page.getByRole('separator', { name: 'Resize left panel' }).boundingBox())!
+  const cdp = await page.context().newCDPSession(page)
+  const at = (dx: number) => ({ touchPoints: [{ x: s.x + s.width / 2 + dx, y: 400 }] })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', ...at(0) })
+  for (const dx of [-15, -30, -40]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', ...at(dx) })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  expect(await width(page, '[data-region="left"]')).toBe(241)
+  await page.reload()
+  expect(await width(page, '[data-region="left"]')).toBe(241)
   await noOverflow(page)
 })
 
@@ -82,7 +97,7 @@ test('분할 선을 손가락으로 끈다', async ({ page, browserName }) => {
     .tap()
   await page.getByRole('button', { name: 'Split right' }).tap()
   await expect(page.locator('[data-pane]')).toHaveCount(2)
-  const s = (await page.getByRole('separator').boundingBox())!
+  const s = (await page.locator('main').getByRole('separator').boundingBox())!
   const before = (await page.locator('[data-pane]').first().boundingBox())!.width
   const cdp = await page.context().newCDPSession(page)
   const y = s.y + s.height / 2

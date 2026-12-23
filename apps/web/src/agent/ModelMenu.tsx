@@ -1,8 +1,10 @@
 import type { AgentModel } from '@krill/protocol'
-import { useEffect } from 'react'
 import { useI18n } from '../i18n/index.js'
+import { EngineMark } from './EngineMark.js'
+import { Popover } from './Popover.js'
 
 type Props = {
+  agent: string
   /** undefined면 아직 읽는 중. */
   models: AgentModel[] | undefined
   current: { model?: string; effort?: string }
@@ -11,39 +13,14 @@ type Props = {
 }
 
 /** 모델 버튼 메뉴: 모델 목록, 그 아래 고른 모델의 effort 목록. */
-export function ModelMenu({ models, current, onPick, onDismiss }: Props) {
+export function ModelMenu({ agent, models, current, onPick, onDismiss }: Props) {
   const { t } = useI18n()
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onDismiss()
-    window.addEventListener('mousedown', onDismiss)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('mousedown', onDismiss)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [onDismiss])
   const selected = models?.find((m) => m.id === current.model) ?? models?.find((m) => m.isDefault)
   const effort = current.effort ?? selected?.defaultEffort
   return (
-    <div
-      role="menu"
-      aria-label={t('agent.model')}
-      style={{
-        position: 'absolute',
-        bottom: 42,
-        right: 0,
-        zIndex: 20,
-        width: 260,
-        maxHeight: 360,
-        overflowY: 'auto',
-        padding: 6,
-        borderRadius: 10,
-        background: 'var(--menu)',
-        border: '1px solid var(--line3)',
-        boxShadow: '0 12px 32px rgba(0,0,0,.35)',
-      }}
-    >
-      <div className="lbl" style={{ padding: '8px 10px 4px' }}>
+    <Popover label={t('agent.model')} role="menu" width={260} align="right" onDismiss={onDismiss}>
+      <div className="lbl" style={{ padding: '8px 10px 4px', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <EngineMark agent={agent} size={14} />
         {t('agent.model')}
       </div>
       {models === undefined && <Note>{t('agent.modelsLoading')}</Note>}
@@ -62,7 +39,7 @@ export function ModelMenu({ models, current, onPick, onDismiss }: Props) {
           ))}
         </>
       )}
-    </div>
+    </Popover>
   )
 }
 
