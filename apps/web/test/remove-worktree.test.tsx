@@ -130,8 +130,12 @@ test('기기가 아직 지우는 중이면 지웠다고 하지 않는다', async
 
 test('거절당하면 이유를 보이고 탭을 그대로 둔다', async () => {
   const { fake, store, onClose } = await dialog()
-  fake.worktrees.remove = () => Promise.reject(new ApiFailure({ code: 'orca_error', message: 'busy terminal' }))
+  let refuse: (e: Error) => void = noop
+  fake.worktrees.remove = () => new Promise((_ok, no) => (refuse = no))
   fireEvent.click(button('Delete'))
+  // 지우는 동안에는 Git·파일 패널이 사라지는 폴더를 읽지 않는다.
+  await waitFor(() => expect(store.get().selectedWorktree).toBeUndefined())
+  refuse(new ApiFailure({ code: 'orca_error', message: 'busy terminal' }))
   await screen.findByText('busy terminal')
   expect(onClose).not.toHaveBeenCalled()
   expect(store.get().tabs).toHaveLength(4)

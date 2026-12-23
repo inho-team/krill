@@ -584,14 +584,17 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
         .map((t) => t.id),
     hasWorktree: (ref: WorktreeRef): boolean =>
       (state.trees[ref.hostId] ?? []).some((r) => r.worktrees.some((w) => w.id === ref.worktreeId)),
-    /** 지운 워크트리의 탭을 닫고 고른 대상에서 뺀다. */
-    forgetWorktree: (ref: WorktreeRef, tabs: string[]) => {
-      for (const id of tabs) api.closeTab(id)
+    /**
+     * 지우는 동안 고른 대상에서 뺀다. Git·파일 패널이 사라지는 폴더를 읽고 오류를 띄우지 않게 한다.
+     * 돌려준 함수는 지우지 못했을 때 되돌린다.
+     */
+    unselectWorktree: (ref: WorktreeRef): (() => void) => {
       const { selectedWorktree: s } = state
-      if (s?.hostId === ref.hostId && s.worktreeId === ref.worktreeId) {
-        layout?.selectionChanged()
-        set({ selectedWorktree: undefined })
-      }
+      if (s?.hostId !== ref.hostId || s.worktreeId !== ref.worktreeId) return () => undefined
+      layout?.selectionChanged()
+      set({ selectedWorktree: undefined })
+      // 그 사이 사용자가 다른 것을 골랐으면 그대로 둔다.
+      return () => !state.selectedWorktree && set({ selectedWorktree: s })
     },
     activate: (tabId: string) => {
       layout?.focusChanged()

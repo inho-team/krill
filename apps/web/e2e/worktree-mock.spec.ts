@@ -76,3 +76,28 @@ for (const width of [390, 820, 1440]) {
     ).toHaveCount(0)
   })
 }
+
+test('390: 길게 눌러 연 창은 손을 뗄 때 닫히거나 눌리지 않는다', async ({ browser, browserName }) => {
+  test.skip(browserName !== 'chromium', '손가락 입력을 흉내 내는 CDP는 Chromium에만 있다')
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+  await page.goto('/?mock=1&device=1&lang=ko')
+  await page.getByRole('button', { name: '스페이스' }).tap()
+  const cdp = await context.newCDPSession(page)
+  // 줄이 시트보다 위에 오게 올려, 손을 떼는 자리가 가림막이 되게 한다.
+  const row = page.getByText('docs/release-0.3.1-result', { exact: true }).first()
+  await row.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+  const b = (await row.boundingBox())!
+  const touchPoints = [{ x: b.x + 20, y: b.y + b.height / 2 }]
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints })
+  const dialog = page.getByRole('dialog', { name: '워크트리 지우기' })
+  await expect(dialog.getByRole('button', { name: '지우기', exact: true })).toBeEnabled()
+  expect((await dialog.boundingBox())!.y).toBeGreaterThan(touchPoints[0]!.y)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await page.waitForTimeout(300)
+  await expect(dialog).toBeVisible()
+  // 다음 누르기는 막지 않는다.
+  await dialog.getByRole('button', { name: '취소' }).tap()
+  await expect(dialog).toBeHidden()
+  await context.close()
+})

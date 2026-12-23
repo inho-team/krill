@@ -62,6 +62,8 @@ export function RemoveWorktreeDialog(p: { store: KrillStore; at: WorktreeAt; pho
     if (!check) return
     const ref = { hostId, worktreeId }
     const tabs = store.worktreeTabs(ref)
+    const closeTabs = () => tabs.forEach(store.closeTab)
+    const reselect = store.unselectWorktree(ref)
     /** 창을 닫은 뒤 실패하면 알림으로 알린다. */
     const fail = (message: string) => (open.current ? setError(message) : store.notify(new Error(message)))
     const tell = (message: string) => store.notify(new Error(message))
@@ -75,11 +77,12 @@ export function RemoveWorktreeDialog(p: { store: KrillStore; at: WorktreeAt; pho
         force,
       })
       if (r.state === 'changed') {
+        reselect()
         setCheck(r.check)
         setTyped('')
         return fail(t('wt.changed'))
       }
-      store.forgetWorktree(ref, tabs)
+      closeTabs()
       if (r.state === 'removing') tell(t('wt.removing', { name }))
       else if (deleteBranch && r.branch !== 'deleted') tell(t('wt.branchLeft', { branch: check.branch ?? name }))
       if (r.scriptSkipped) tell(t('wt.archiveSkipped'))
@@ -87,14 +90,18 @@ export function RemoveWorktreeDialog(p: { store: KrillStore; at: WorktreeAt; pho
       void store.refreshTree(hostId)
       onClose()
     } catch (e) {
-      if (isDeclined(e)) return
-      if (e instanceof ApiFailure && e.error.code !== 'outcome_unknown') return fail(e.error.message)
+      if (isDeclined(e)) return reselect()
+      if (e instanceof ApiFailure && e.error.code !== 'outcome_unknown') {
+        reselect()
+        return fail(e.error.message)
+      }
       // 답을 잃었다. 목록에서 사라졌으면 지운 것이다.
       await store.refreshTree(hostId)
       if (!store.hasWorktree(ref)) {
-        store.forgetWorktree(ref, tabs)
+        closeTabs()
         return onClose()
       }
+      reselect()
       fail(t('wt.removeUnknown'))
       if (open.current) await load()
     } finally {
@@ -167,7 +174,12 @@ export function RemoveWorktreeDialog(p: { store: KrillStore; at: WorktreeAt; pho
                   checked={deleteBranch}
                   disabled={busy}
                   onChange={(e) => setDeleteBranch(e.target.checked)}
-                  style={{ width: phone ? 20 : 15, height: phone ? 20 : 15, flex: 'none' }}
+                  style={{
+                    width: phone ? 20 : 15,
+                    height: phone ? 20 : 15,
+                    flex: 'none',
+                    accentColor: 'var(--accent)',
+                  }}
                 />
                 <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                   {t('wt.deleteBranch', { branch: check.branch })}
