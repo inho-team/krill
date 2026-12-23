@@ -1,0 +1,93 @@
+import { randomBytes, randomUUID } from 'node:crypto'
+import { afterAll, beforeAll, expect, test } from 'vitest'
+import {
+  atRiskFiles,
+  createWorktree,
+  defaultBaseRef,
+  listWorktrees,
+  orcaGit,
+  removeWorktree,
+  searchBaseRefs,
+  sendInput,
+  type OrcaConnection,
+} from '../src/index.js'
+import { loadDevHost, prepareDevHome } from './dev-hosts.js'
+import { raw } from './raw.js'
+import { destroyScratchWorktrees, ensureScratchRepo, WORKTREE_PREFIX } from './scratch.js'
+
+// 워크트리 만들기와 지우기(M2). 시험 저장소에 시험 접두사로 만든 것만 지운다.
+const hostName = process.env.KRILL_CONFORMANCE_HOST
+if (!hostName) throw new Error('KRILL_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+let conn: OrcaConnection
+let repoId: string
+let base: string
+
+beforeAll(async () => {
+  prepareDevHome()
+  conn = loadDevHost(hostName)
+  repoId = (await ensureScratchRepo(conn)).id
+  base = (await defaultBaseRef(conn, repoId))!
+})
+afterAll(async () => void (conn && (await destroyScratchWorktrees(conn))))
+
+const name = () => `${WORKTREE_PREFIX}${randomBytes(3).toString('hex')}`
+const make = (n = name(), requestId: string = randomUUID(), replay = false) =>
+  createWorktree(conn, { repoId, name: n, baseBranch: base, requestId, replay })
+const ids = async () => (await listWorktrees(conn, repoId)).worktrees.map((w) => w.id)
+const poll = (read: () => unknown) => expect.poll(read, { timeout: 25_000, interval: 300 })
+
+/** 그 워크트리의 터미널에서 명령을 돌린다. 터미널은 열어 둔다. */
+async function run(worktreeId: string, posix: string, windows: string) {
+  const { terminal } = (await raw(conn, 'terminal.create', { worktree: `id:${worktreeId}` })) as {
+    terminal: { handle: string; hostPlatform?: string }
+  }
+  await new Promise((r) => setTimeout(r, 2000))
+  const line = terminal.hostPlatform === 'win32' ? windows : posix
+  await sendInput(conn, terminal.handle, `${line}\r`, { id: 'krill-conformance', type: 'desktop' })
+}
+
+test('기준을 찾고, 같은 요청을 다시 확인해도 하나만 만든다', { timeout: 60_000 }, async () => {
+  expect(await searchBaseRefs(conn, repoId, base)).toContain(base)
+  const [n, id] = [name(), randomUUID()]
+  const made = await make(n, id)
+  expect(made).toMatchObject({ branch: n, baseChanged: false })
+  expect((await make(n, id, true)).id).toBe(made.id)
+  expect((await ids()).filter((x) => x === made.id)).toHaveLength(1)
+  expect(await atRiskFiles(conn, made.id)).toMatchObject({ count: 0, complete: true })
+  expect(await removeWorktree(conn, { worktreeId: made.id, deleteBranch: true, force: false })).toMatchObject({
+    state: 'removed',
+    branch: 'deleted',
+  })
+  expect(await ids()).not.toContain(made.id)
+})
+
+test('커밋하지 않은 파일이 있으면 force 없이는 지우지 않는다', { timeout: 90_000 }, async () => {
+  const { id } = await make()
+  await run(id, "printf 'x' > lost.txt", "Set-Content -Path lost.txt -Value 'x'")
+  await poll(async () => (await orcaGit.status(conn, id)).changes.length).toBe(1)
+  const refused = await removeWorktree(conn, { worktreeId: id, deleteBranch: false, force: false }).catch((e) => e)
+  expect(refused).toMatchObject({ name: 'OrcaRpcError', method: 'worktree.rm' })
+  console.log(`[거절] ${refused.code}: ${String(refused.message).replaceAll(id, '<id>').slice(0, 400)}`)
+  expect(await ids()).toContain(id)
+  expect((await orcaGit.status(conn, id)).changes).toHaveLength(1)
+  expect(await removeWorktree(conn, { worktreeId: id, deleteBranch: false, force: true })).toMatchObject({
+    state: 'removed',
+    branch: 'kept',
+  })
+  expect(await ids()).not.toContain(id)
+})
+
+test('git이 무시하는 파일은 따로 알려 준다', { timeout: 90_000 }, async () => {
+  const { id } = await make()
+  await run(
+    id,
+    "printf '.env\\n.gitignore\\n' > .gitignore; printf 'A=1' > .env",
+    "Set-Content -Path .gitignore -Value '.env','.gitignore'; Set-Content -Path .env -Value 'A=1'",
+  )
+  await poll(async () => (await atRiskFiles(conn, id)).paths).toEqual(expect.arrayContaining(['.env']))
+  expect(await atRiskFiles(conn, id)).toMatchObject({ count: 2, complete: true })
+  expect((await orcaGit.status(conn, id)).changes).toEqual([])
+  // orca는 이 파일을 이유로 거절하지 않는다. 그래서 krill이 먼저 확인한다.
+  const r = await removeWorktree(conn, { worktreeId: id, deleteBranch: true, force: false })
+  expect(r.state).toBe('removed')
+})

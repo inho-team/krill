@@ -84,6 +84,8 @@ export {
   type OpenAgent,
 } from './open-agents.js'
 export { createWorktree, type NewWorktree } from './worktree-create.js'
+export { atRiskFiles, removeWorktree, type AtRiskFiles, type WorktreeRemoval } from './worktree-remove.js'
+export { defaultBaseRef, searchBaseRefs } from './repo-refs.js'
 export {
   readAgent,
   sendToAgent,
