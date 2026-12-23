@@ -10,6 +10,7 @@ export function createTray(opts: {
   quit(): void
   /** 없으면 기기 목록을 보이지 않는다(원격 데스크톱). */
   hosts?: () => Promise<TrayHost[]>
+  update?: (() => void) | undefined
   changeServer?: () => void
 }): { destroy(): void } {
   const tray = new Tray(nativeImage.createFromPath(opts.iconPath))
@@ -25,6 +26,7 @@ export function createTray(opts: {
     tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: L('krill 열기', 'Open krill'), click: opts.open },
+        ...(opts.update ? [{ label: L('업데이트 확인…', 'Check for Updates…'), click: opts.update }] : []),
         ...(opts.changeServer
           ? [{ label: L('krill 서버 바꾸기…', 'Change krill Server…'), click: opts.changeServer }]
           : []),
