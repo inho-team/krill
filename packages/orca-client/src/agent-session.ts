@@ -1,8 +1,16 @@
 import { randomUUID } from 'node:crypto'
-import type { AgentItem, AgentModel, AgentSummary, PermissionMode } from '@krill/protocol'
+import type { AgentAnswer, AgentItem, AgentModel, AgentSummary, PermissionMode } from '@krill/protocol'
 import { fileReference, isInlineImage } from './agent-files.js'
 import { badShape, mapAgentItem, mapAgentSummary } from './agent-items.js'
-import { AutoPermissionUnavailable, ClearBlocked, OrcaRpcError, transportError } from './errors.js'
+import {
+  AnswerUnsupported,
+  AutoPermissionUnavailable,
+  ClearBlocked,
+  OrcaRpcError,
+  QuestionGone,
+  transportError,
+} from './errors.js'
+import { UnexpectedOrcaResponse } from './expect-shape.js'
 import { orca, type RemoteRuntimeTransportCallbacks, type RuntimeRpcResponse } from './orca-runtime.js'
 import { callOrcaRaw, ensureClientHome, type OrcaConnection } from './rpc.js'
 import type { TerminalEnd } from './terminal-stream.js'
@@ -272,6 +280,32 @@ export async function respondApproval(
     { itemId: a.itemId, expectedRevision: a.revision, optionId: a.optionId },
     'agentSession.respondTo:approval',
   )
+}
+
+const QUESTION_GONE = ['agent_session_item_revision_stale', 'agent_session_already_resolved']
+
+/**
+ * 질문에 답한다. structured는 기기에 `agent-session.question-answers.v1`이 있는지다.
+ * 기기는 첫 답만 받는다. 이미 끝난 질문에 다른 답을 하면 QuestionGone이고, 받은 것과 같은 답이면 성공이다.
+ * 그래서 보낸 뒤 연결이 끊겨 SendOutcomeUnknown이 나도 사용자가 같은 답을 다시 보낼 수 있다.
+ */
+export async function respondQuestion(
+  conn: OrcaConnection,
+  sessionId: string,
+  fence: number,
+  a: { itemId: string; revision: number; answers: AgentAnswer[] },
+  how: { structured: boolean },
+): Promise<void> {
+  const [first] = a.answers
+  const single = a.answers.length === 1 && first!.optionIds.length === 1 && first!.other === undefined
+  if (!how.structured && !single) throw new AnswerUnsupported()
+  const method = 'agentSession.respondToQuestion'
+  const answer = how.structured ? { answers: a.answers } : { optionId: first!.optionIds[0] }
+  const fields = { itemId: a.itemId, expectedRevision: a.revision, ...answer }
+  await mutate(conn, method, sessionId, fence, fields, 'agentSession.respondTo:question').catch((e: unknown) => {
+    if (e instanceof OrcaRpcError) throw QUESTION_GONE.includes(e.code) ? new QuestionGone() : e
+    throw e instanceof UnexpectedOrcaResponse ? e : transportError(method, e)
+  })
 }
 
 export async function setAgentOption(

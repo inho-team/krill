@@ -117,6 +117,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     },
     stopAgent: rec('stop'),
     respondApproval: rec('approve'),
+    respondQuestion: rec('answer'),
     agentOptions: rec('options', { models: [], current: { model: 'opus' } }),
     agentModelCatalog: rec('catalog', []),
     setAgentOption: rec('setOption'),

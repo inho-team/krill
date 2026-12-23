@@ -1,3 +1,4 @@
+import { SendOutcomeUnknown } from '@krill/orca-client'
 import type { ServerMessage } from '@krill/protocol'
 import { afterEach, expect, test } from 'vitest'
 import WebSocket from 'ws'
@@ -89,6 +90,32 @@ test('agent.approve and stop reach orca with relay fence', async () => {
     7,
     { turnId: 't1', conversationStop: false },
   ])
+  t.ws.close()
+})
+
+const answer = { itemId: 'i', revision: 2, answers: [{ questionId: 'q1', optionIds: ['a'] }] }
+test('agent.answer는 relay의 fence와 기기 기능으로 답하고, 받으면 agent.done이다', async () => {
+  const t = await open()
+  t.send({ type: 'agent.attach', reqId: 'r2', hostId: t.hostId, sessionId: 's1' })
+  await t.until(() => t.fake.agentStreams.length > 0)
+  t.fake.agentStreams[0]!.sink.onPage({ items: [], fence: 7, working: true })
+  await t.until((m) => m.type === 'agent.snapshot')
+  t.send({ type: 'agent.answer', reqId: 'r4', hostId: t.hostId, sessionId: 's1', ...answer })
+  expect(await t.until((m) => m.type === 'agent.done')).toMatchObject({ reqId: 'r4' })
+  expect(t.fake.agentCalls.find((c) => c.method === 'answer')?.args).toEqual(['s1', 7, answer, { structured: false }])
+  t.ws.close()
+})
+
+test('답이 닿았는지 모르면 outcome_unknown으로 알리고 다시 보내지 않는다', async () => {
+  const t = await open()
+  let calls = 0
+  t.fake.deps.respondQuestion = async () => {
+    calls++
+    throw new SendOutcomeUnknown('agentSession.respondToQuestion', new Error('closed'))
+  }
+  t.send({ type: 'agent.answer', reqId: 'r5', hostId: t.hostId, sessionId: 's1', ...answer })
+  expect(await t.until((m) => m.type === 'error')).toMatchObject({ reqId: 'r5', code: 'outcome_unknown' })
+  expect(calls).toBe(1)
   t.ws.close()
 })
 

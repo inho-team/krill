@@ -1,4 +1,12 @@
-export { AutoPermissionUnavailable, ClearBlocked, OrcaRpcError, SendOutcomeUnknown, SendRefused } from './errors.js'
+export {
+  AnswerUnsupported,
+  AutoPermissionUnavailable,
+  ClearBlocked,
+  OrcaRpcError,
+  QuestionGone,
+  SendOutcomeUnknown,
+  SendRefused,
+} from './errors.js'
 export { expectShape, UnexpectedOrcaResponse } from './expect-shape.js'
 export { callOrca, callOrcaRaw, setOrcaClientHome, type CallOptions, type OrcaConnection } from './rpc.js'
 export { pairFromCode } from './pairing.js'
@@ -49,6 +57,7 @@ export {
   listAgents,
   openAgentStream,
   respondApproval,
+  respondQuestion,
   sendAgentMessage,
   uploadAgentImage,
   setAgentOption,

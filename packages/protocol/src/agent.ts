@@ -18,6 +18,34 @@ export type AgentVisual =
   | { ok: false; reason: 'missing' | 'unreadable' | 'unsupported' }
 
 /** 대화 항목 하나. orca journal 항목을 orca-client가 이 모양으로 번역한다(화면은 orca 형식을 모른다). */
+/** 에이전트가 사람에게 묻는 질문 하나. */
+export type AgentQuestion = {
+  id: string
+  header?: string
+  text: string
+  options: { id: string; label: string; description?: string; preview?: string }[]
+  /** 여러 개를 고를 수 있다. */
+  multi: boolean
+  /** 있으면 직접 쓴 답도 받는다. */
+  free?: { multiline: boolean; allowEmpty: boolean; initial?: string; placeholder?: string }
+  /** 비워 두고 답할 수 있다. */
+  skippable: boolean
+}
+
+export const ANSWER_MAX_BYTES = 64 * 1024
+/** 질문 하나의 답. 건너뛴 질문은 optionIds가 비고 other가 없다. */
+export const AgentAnswer = z
+  .object({
+    questionId: z.string().min(1).max(1024),
+    optionIds: z.array(z.string().min(1).max(1024)).max(64),
+    other: z
+      .string()
+      .refine((v) => new TextEncoder().encode(v).length <= ANSWER_MAX_BYTES)
+      .optional(),
+  })
+  .strict()
+export type AgentAnswer = z.infer<typeof AgentAnswer>
+
 export type AgentItem = {
   id: string
   revision: number
@@ -28,6 +56,8 @@ export type AgentItem = {
   files?: string[]
   /** 답에 그림 자리가 있을 때만 있다. text는 원래 글 그대로다. */
   parts?: AgentPart[]
+  /** kind가 question일 때 있다. 묶음 질문은 여러 개다. */
+  ask?: { questions: AgentQuestion[]; state: 'pending' | 'resolved' | 'cancelled'; answers?: AgentAnswer[] }
   tool?: { name: string; input: string; state: 'running' | 'completed' | 'failed'; output?: string }
   approval?: {
     title: string
@@ -125,6 +155,18 @@ export const agentClientMessages = [
     revision: z.number().int(),
     optionId: z.string(),
   }),
+  /** 질문에 답한다. 기기가 받으면 agent.done으로, 아니면 같은 reqId의 오류로 답한다. */
+  z
+    .object({
+      v: z.literal(1),
+      type: z.literal('agent.answer'),
+      reqId: z.string(),
+      ...S,
+      itemId: z.string(),
+      revision: z.number().int(),
+      answers: z.array(AgentAnswer).min(1).max(4),
+    })
+    .strict(),
   z.object({
     v: z.literal(1),
     type: z.literal('agent.options'),

@@ -1,7 +1,15 @@
 import { mountCalendar, type CalendarService } from './calendar.js'
 import { mountSchedule } from './schedule.js'
 import { timingSafeEqual } from 'node:crypto'
-import { AutoPermissionUnavailable, OrcaRpcError, SpeechRefused, UnexpectedOrcaResponse } from '@krill/orca-client'
+import {
+  AnswerUnsupported,
+  AutoPermissionUnavailable,
+  OrcaRpcError,
+  QuestionGone,
+  SendOutcomeUnknown,
+  SpeechRefused,
+  UnexpectedOrcaResponse,
+} from '@krill/orca-client'
 import { calendarTrigger, AddHostRequest, type ApiError } from '@krill/protocol'
 import { Hono, type Context } from 'hono'
 import { mountDeviceRoutes } from './device-routes.js'
@@ -68,6 +76,10 @@ export function toApiError(e: unknown): { status: 400 | 404 | 502 | 500; body: A
     return { status: 502, body: { code: 'orca_unexpected_response', message: e.message, orcaMethod: e.method } }
   if (e instanceof OrcaRpcError)
     return { status: 502, body: { code: 'orca_error', message: e.message, orcaMethod: e.method } }
+  if (e instanceof SendOutcomeUnknown)
+    return { status: 502, body: { code: 'outcome_unknown', message: e.message, orcaMethod: e.method } }
+  if (e instanceof QuestionGone) return { status: 400, body: { code: 'request_gone', message: e.message } }
+  if (e instanceof AnswerUnsupported) return { status: 400, body: { code: 'answer_unsupported', message: e.message } }
   if (e instanceof SpeechRefused || e instanceof AutoPermissionUnavailable)
     return { status: 400, body: { code: 'bad_request', message: e.message } }
   return { status: 500, body: { code: 'internal', message: e instanceof Error ? e.message : String(e) } }
