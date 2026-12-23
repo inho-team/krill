@@ -38,7 +38,7 @@ const type = (code: string) => fireEvent.change(screen.getByLabelText('Pairing c
 
 test('코드를 넣으면 연결하고, 붙으면 상태를 보인다', async () => {
   const { calls, rerender } = rig()
-  fireEvent.click(screen.getByRole('button', { name: 'Connect krill daemon' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Connect Pitter daemon' }))
   expect((screen.getByRole('button', { name: 'Connect' }) as HTMLButtonElement).disabled).toBe(true)
   type('  krill-daemon://x/y ')
   fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
@@ -46,12 +46,12 @@ test('코드를 넣으면 연결하고, 붙으면 상태를 보인다', async ()
   expect(calls).toEqual(['link:h1:krill-daemon://x/y'])
   expect(screen.queryByLabelText('Pairing code')).toBeNull()
   rerender({ state: 'connected' })
-  expect(screen.getByText('krill terminals connected')).toBeTruthy()
+  expect(screen.getByText('Pitter terminals connected')).toBeTruthy()
 })
 
 test('실패하면 이유를 보이고 코드는 지운다', async () => {
   const { state } = rig()
-  fireEvent.click(screen.getByRole('button', { name: 'Connect krill daemon' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Connect Pitter daemon' }))
   state.fail = new ApiFailure({ code: 'daemon_refused', message: '서버 문구' })
   type('krill-daemon://x/y')
   fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
@@ -63,9 +63,9 @@ test('실패하면 이유를 보이고 코드는 지운다', async () => {
 test('끊긴 이유를 보이고, 등록이 풀렸으면 다시 연결할 수 있다', () => {
   const { rerender } = rig({ state: 'disconnected', reason: 'unreachable' })
   expect(screen.getByText(/daemon is not reachable/)).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Connect krill daemon' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Connect Pitter daemon' })).toBeNull()
   rerender({ state: 'disconnected', reason: 'unauthorized' })
-  expect(screen.getByRole('button', { name: 'Connect krill daemon' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Connect Pitter daemon' })).toBeTruthy()
 })
 
 test('연결 해제는 한 번 확인한 뒤 실행한다', async () => {
@@ -120,12 +120,12 @@ test('설치가 필요한 데몬은 방법을 알린다', () => {
 
 test('화면 전용 기기에서는 터미널 문구를 쓰지 않는다', () => {
   const { rerender } = rig({ state: 'connected', terminals: false, screen: { enabled: false } })
-  expect(screen.getByText('krill daemon connected')).toBeTruthy()
+  expect(screen.getByText('Pitter daemon connected')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }))
   expect(screen.getByText(/view this computer's screen/)).toBeTruthy()
   expect(screen.queryByText(/keep running/)).toBeNull()
   rerender({ state: 'connected' })
-  expect(screen.getByText('krill terminals connected')).toBeTruthy()
+  expect(screen.getByText('Pitter terminals connected')).toBeTruthy()
 })
 
 // 화면 전용 기기가 볼 수 있는 모든 데몬 문구에 터미널 말이 없어야 한다.
@@ -162,11 +162,11 @@ test('화면 전용 기기의 업데이트 안내는 화면이 잠깐 끊긴다�
 test('앱이 더 오래됐으면 업데이트 단추 대신 앱을 업데이트하라고 한다', () => {
   rig({ state: 'connected', update: 'app_older' }, 'ko')
   expect(screen.queryByRole('button', { name: '데몬 업데이트' })).toBeNull()
-  expect(screen.getByText('데몬이 이 앱에 든 버전보다 새로워요. krill 앱을 업데이트하세요.')).toBeTruthy()
+  expect(screen.getByText('데몬이 이 앱에 든 버전보다 새로워요. Pitter 앱을 업데이트하세요.')).toBeTruthy()
 })
 
 test.each([
-  ['daemon_update_older', '이 앱에 든 데몬이 더 오래돼서 바꾸지 않았어요. krill 앱을 업데이트하세요.'],
+  ['daemon_update_older', '이 앱에 든 데몬이 더 오래돼서 바꾸지 않았어요. Pitter 앱을 업데이트하세요.'],
   ['daemon_update_reverted', '새 버전이 켜지지 않아 앞 버전으로 돌아갔어요.'],
   ['daemon_update_timeout', '새 버전이 켜졌는지 확인하지 못했어요. 잠시 뒤 상태를 다시 확인하세요.'],
 ] as const)('업데이트 실패 이유를 나눠 보인다: %s', async (code, text) => {

@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 
-export const releases = 'https://github.com/inho-team/krill/releases'
-export const latest = 'https://api.github.com/repos/inho-team/krill/releases/latest'
+export const releases = 'https://github.com/inho-team/pitter/releases'
+export const latest = 'https://api.github.com/repos/inho-team/pitter/releases/latest'
 
 function version(s: string) {
   if (typeof s !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(s)) throw Error('Invalid version')
@@ -27,9 +27,9 @@ export function updateFor(data: Release, current: string, platform: string, arch
   if (!delta || delta < 0) return null
   const name =
     platform === 'darwin' && arch === 'arm64'
-      ? 'krill-mac-arm64.dmg'
+      ? 'pitter-mac-arm64.dmg'
       : platform === 'win32' && arch === 'x64'
-        ? 'krill-win-x64.exe'
+        ? 'pitter-win-x64.exe'
         : undefined
   const asset = data.assets.find((a) => a.name === name && a.state === 'uploaded')
   const url = releases + '/download/' + data.tag_name + '/' + name

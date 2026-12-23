@@ -29,7 +29,7 @@ type Ask<T = ToDaemon> = T extends { reqId: string } ? Omit<T, 'reqId'> : never
 const BACKOFF_MS = [1000, 2000, 5000, 10_000]
 const SILENCE_MS = 35_000
 const REQUEST_MS = 20_000
-const UNREACHABLE = 'krill 데몬에 연결할 수 없다'
+const UNREACHABLE = 'Pitter 데몬에 연결할 수 없다'
 
 /**
  * 파일서버의 krill 데몬 하나와의 연결. 끊기면 스스로 다시 붙고, 보던 터미널은 새 스냅샷으로 이어진다.
@@ -86,7 +86,7 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
 
   async create(opts: { cwd: string; worktreeId?: string; cols: number; rows: number }): Promise<Session> {
     const session = await this.request({ type: 'create', ...opts })
-    if (!session) throw new Error('krill 데몬이 만든 터미널을 알려 주지 않았다')
+    if (!session) throw new Error('Pitter 데몬이 만든 터미널을 알려 주지 않았다')
     return session
   }
 
@@ -128,7 +128,7 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
     return new Promise((ok, fail) => {
       const timer = setTimeout(() => {
         this.requests.delete(reqId)
-        fail(new Error('krill 데몬이 답하지 않는다'))
+        fail(new Error('Pitter 데몬이 답하지 않는다'))
       }, REQUEST_MS)
       const done = () => {
         clearTimeout(timer)
@@ -202,7 +202,7 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
   private receive(text: string): void {
     const raw = JSON.parse(text) as { type?: unknown }
     const parsed = FromDaemon.safeParse(raw)
-    if (!parsed.success) throw new Error(`krill 데몬이 모르는 메시지를 보냈다: ${String(raw.type).slice(0, 40)}`)
+    if (!parsed.success) throw new Error(`Pitter 데몬이 모르는 메시지를 보냈다: ${String(raw.type).slice(0, 40)}`)
     const m = parsed.data
     switch (m.type) {
       case 'hello':

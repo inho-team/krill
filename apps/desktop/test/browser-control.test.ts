@@ -82,7 +82,7 @@ const place = (page: string) =>
 const placed = () =>
   app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()
-      .find((w) => w.getTitle() !== 'krill browser')!
+      .find((w) => w.getTitle() !== 'Pitter browser')!
       .contentView.children.flatMap((v) => {
         const wc = (v as Electron.WebContentsView).webContents
         return wc ? [wc.getURL()] : []

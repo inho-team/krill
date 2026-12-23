@@ -176,7 +176,7 @@ test('krill 화면이 알린 자리에 놓고, 떼면 정지 화면만 남는다
   const boundsOf = () =>
     app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()
-        .find((w) => w.getTitle() !== 'krill browser')!
+        .find((w) => w.getTitle() !== 'Pitter browser')!
         .contentView.children.map((v) => v.getBounds()),
     )
   const before = (await boundsOf()).length
@@ -201,7 +201,7 @@ test('에이전트 페이지는 krill 화면이 놓을 수 없고, 권한 요청
   const views = () =>
     app.evaluate(
       ({ BrowserWindow }) =>
-        BrowserWindow.getAllWindows().find((w) => w.getTitle() !== 'krill browser')!.contentView.children.length,
+        BrowserWindow.getAllWindows().find((w) => w.getTitle() !== 'Pitter browser')!.contentView.children.length,
     )
   const before = await views()
   await bridge(`(b) => b.place('${space}-p1', { x: 0, y: 0, width: 300, height: 300 })`)
@@ -304,7 +304,7 @@ test('krill 화면이 다시 읽히면 놓았던 페이지를 뗀다', async () 
   const count = () =>
     app.evaluate(
       ({ BrowserWindow }) =>
-        BrowserWindow.getAllWindows().find((w) => w.getTitle() !== 'krill browser')!.contentView.children.length,
+        BrowserWindow.getAllWindows().find((w) => w.getTitle() !== 'Pitter browser')!.contentView.children.length,
     )
   const before = await count()
   await bridge(`(b) => b.place('${id}', { x: 300, y: 100, width: 400, height: 300 })`)

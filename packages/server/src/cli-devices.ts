@@ -40,7 +40,7 @@ export class CliDevices extends EventEmitter {
 
   claim(code: string): { token: string; hostId: string } {
     const hostId = this.codes.take(code)
-    if (hostId === undefined) throw new ClaimRefused('코드가 맞지 않거나 만료됐다. krill 설정에서 새 코드를 받는다.')
+    if (hostId === undefined) throw new ClaimRefused('코드가 맞지 않거나 만료됐다. Pitter 설정에서 새 코드를 받는다.')
     const token = randomBytes(32).toString('base64url')
     const had = this.find(hostId)
     this.save({ hostId, createdAt: Date.now(), lastUsedAt: null, everywhere: false, tokenHash: hash(token) })

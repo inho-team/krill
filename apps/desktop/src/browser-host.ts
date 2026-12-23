@@ -66,7 +66,7 @@ const mediaKinds = (types: readonly string[] | undefined) =>
 /** 인터넷에서 받았다는 표시. 있어야 받은 앱을 열 때 macOS가 검사한다. Electron은 스스로 남기지 않는다. */
 function markDownloaded(path: string): void {
   if (process.platform !== 'darwin') return
-  const value = `0081;${Math.floor(Date.now() / 1000).toString(16)};krill;`
+  const value = `0081;${Math.floor(Date.now() / 1000).toString(16)};Pitter;`
   execFile('/usr/bin/xattr', ['-w', 'com.apple.quarantine', value, path], (e) => {
     if (e) console.error('[krill] 받은 파일에 격리 표시를 남기지 못했다')
   })
@@ -176,7 +176,7 @@ export function createBrowserHost(opts: {
       focusable: false,
       skipTaskbar: true,
       hasShadow: false,
-      title: 'krill browser',
+      title: 'Pitter browser',
       // 원격 화면이 이 맥의 화면보다 길 수 있다.
       enableLargerThanScreen: true,
     })

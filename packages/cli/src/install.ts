@@ -47,7 +47,7 @@ async function bundle(io: Io, url: string): Promise<CliBundle> {
   const b = await request(io, url, 'GET', '/bundle', CliBundle, undefined, BUNDLE_MS)
   const names = Object.keys(b.files)
   if (!names.includes('krill.mjs') || names.some((n) => !FILE.test(n)))
-    throw new CliError('krill이 준 명령 묶음이 올바르지 않다.')
+    throw new CliError('Pitter가 준 명령 묶음이 올바르지 않다.')
   return b
 }
 
@@ -103,7 +103,7 @@ async function checked(io: Io, b: CliBundle): Promise<Plan> {
     throw new CliError(`설치할 자리를 확인하지 못했다(${codeOf(e)}). 아무것도 바꾸지 않았다.`)
   }
   if (p.foreign.length > 0)
-    throw new CliError(`krill이 만들지 않은 파일이 있어 멈췄다. 아무것도 바꾸지 않았다: ${p.foreign.join(', ')}`)
+    throw new CliError(`Pitter가 만들지 않은 파일이 있어 멈췄다. 아무것도 바꾸지 않았다: ${p.foreign.join(', ')}`)
   return p
 }
 
@@ -176,7 +176,7 @@ export async function install(argv: string[], io: Io): Promise<0> {
   try {
     await place(io, b, p, `${JSON.stringify({ v: 1, url, token })}\n`)
   } catch (e) {
-    throw new CliError(`등록은 됐지만 설치하지 못했다(${codeOf(e)}). krill 설정에서 받은 새 코드로 다시 설치한다.`)
+    throw new CliError(`등록은 됐지만 설치하지 못했다(${codeOf(e)}). Pitter 설정에서 받은 새 코드로 다시 설치한다.`)
   }
   io.out(`설치함: krill 명령과 스킬 ${p.skills.length}개.\n`)
   if (!(io.env.PATH ?? io.env.Path ?? '').split(delimiter).includes(p.paths.bin))
@@ -188,7 +188,7 @@ export async function install(argv: string[], io: Io): Promise<0> {
 export async function update(argv: string[], io: Io): Promise<0> {
   args(argv, {}, 0)
   const at = remote(io)
-  if (!at) throw new CliError('이 컴퓨터의 명령은 krill 앱에 들어 있어 앱과 함께 바뀐다.')
+  if (!at) throw new CliError('이 컴퓨터의 명령은 Pitter 앱에 들어 있어 앱과 함께 바뀐다.')
   const b = await bundle(io, at.url)
   const p = await checked(io, b)
   try {

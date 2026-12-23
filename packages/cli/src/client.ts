@@ -21,16 +21,16 @@ export const isWaiting = (code: string | undefined) => code === 'user_in_control
 /** 요청이 처리됐는지 모른다. 보내는 명령은 같은 요청 ID로 다시 부르게 한다. */
 export class OutcomeUnknown extends CliError {}
 
-const OFF = 'krill 앱이 꺼져 있다. 앱을 켠 뒤 다시 실행한다.'
+const OFF = 'Pitter 앱이 꺼져 있다. 앱을 켠 뒤 다시 실행한다.'
 // 앱이 비정상 종료해 남은 접속 정보의 포트를 다른 프로그램이 쓰는 경우.
-const STRANGER = 'krill 앱이 꺼져 있는 것 같다(다른 프로그램이 답했다). 앱을 켠 뒤 다시 실행한다.'
-const SANDBOX = '샌드박스가 krill 접속을 막았다. 권한을 올려 같은 명령을 다시 실행한다.'
+const STRANGER = 'Pitter 앱이 꺼져 있는 것 같다(다른 프로그램이 답했다). 앱을 켠 뒤 다시 실행한다.'
+const SANDBOX = '샌드박스가 Pitter 접속을 막았다. 권한을 올려 같은 명령을 다시 실행한다.'
 // 다른 기기에 설치한 명령이 맥북의 krill에 붙을 때.
 const AWAY =
-  '맥북의 krill에 연결되지 않는다. 맥북이 깨어 있고 krill이 켜져 있는지, krill 설정에서 이 기기의 등록이 해제되지 않았는지 확인한다.'
+  '맥북의 Pitter에 연결되지 않는다. 맥북이 깨어 있고 Pitter가 켜져 있는지, Pitter 설정에서 이 기기의 등록이 해제되지 않았는지 확인한다.'
 const AWAY_SANDBOX = `${AWAY} 샌드박스 안이면 권한을 올려 같은 명령을 다시 실행한다.`
-const REVOKED = '이 기기의 등록이 해제됐다. krill 설정에서 다시 설치한다.'
-const NO_REMOTE = '이 기기의 krill 접속 정보가 없거나 깨졌다. krill 설정에서 다시 설치한다.'
+const REVOKED = '이 기기의 등록이 해제됐다. Pitter 설정에서 다시 설치한다.'
+const NO_REMOTE = '이 기기의 Pitter 접속 정보가 없거나 깨졌다. Pitter 설정에서 다시 설치한다.'
 /** 연결이 맺어지기 전에 나는 오류. 요청은 가지 않았다. */
 const NOT_SENT = new Set([
   'ENOTFOUND',
@@ -81,10 +81,10 @@ function connection(io: Io): Target {
   } catch (e) {
     if (codeOf(e) === 'ENOENT') throw new CliError(OFF)
     if (blocked(codeOf(e))) throw new CliError(SANDBOX)
-    throw new CliError(`krill 접속 정보를 읽을 수 없다(${codeOf(e) ?? '알 수 없는 오류'}).`)
+    throw new CliError(`Pitter 접속 정보를 읽을 수 없다(${codeOf(e) ?? '알 수 없는 오류'}).`)
   }
   const parsed = CliConnection.safeParse(json(text))
-  if (!parsed.success) throw new CliError('krill 접속 정보가 깨졌다. krill 앱을 다시 켠다.')
+  if (!parsed.success) throw new CliError('Pitter 접속 정보가 깨졌다. Pitter 앱을 다시 켠다.')
   return { ...parsed.data, away: false }
 }
 
@@ -200,7 +200,7 @@ async function exchange<T>(
     const latest = res.headers.get(CLI_VERSION_HEADER)
     if (version !== undefined && latest && latest !== version && !told.has(io)) {
       told.add(io)
-      io.err('맥북의 krill과 이 기기의 명령 버전이 다르다. krill update 를 실행한다.\n')
+      io.err('맥북의 Pitter와 이 기기의 명령 버전이 다르다. krill update 를 실행한다.\n')
     }
     text = await read(res)
   } catch (e) {
@@ -215,9 +215,9 @@ async function exchange<T>(
       throw new OutcomeUnknown(
         away
           ? `${timeoutMs / 1000}초 안에 답이 없다. ${AWAY}`
-          : `krill 서버가 ${timeoutMs / 1000}초 안에 답하지 않았다.`,
+          : `Pitter 서버가 ${timeoutMs / 1000}초 안에 답하지 않았다.`,
       )
-    throw new OutcomeUnknown(`krill 서버에 접속하지 못했다(${code ?? '알 수 없는 오류'}).`)
+    throw new OutcomeUnknown(`Pitter 서버에 접속하지 못했다(${code ?? '알 수 없는 오류'}).`)
   }
   if (away) {
     // tailscale serve는 뒤의 krill이 없거나 도중에 꺼지면 5xx로 답한다. 처리됐을 수도 있다.
@@ -236,6 +236,6 @@ async function exchange<T>(
       : new CliError(message, failure.data.code)
   }
   const parsed = schema.safeParse(data)
-  if (!parsed.success) throw new OutcomeUnknown(`${method} ${path}: krill 서버가 모르는 응답을 보냈다.`)
+  if (!parsed.success) throw new OutcomeUnknown(`${method} ${path}: Pitter 서버가 모르는 응답을 보냈다.`)
   return parsed.data
 }

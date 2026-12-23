@@ -1,7 +1,7 @@
 # krill 데스크톱 설치본. macOS 서명은 지금은 adhoc(package.json dist 스크립트의 codesign --sign -).
 # Windows는 맥북 krill에 붙는 원격 창이다(서명 없음, dist:win).
 appId: dev.krill.desktop
-productName: krill
+productName: Pitter
 directories:
   output: dist
   buildResources: build
@@ -44,7 +44,7 @@ win:
     - target: nsis
       arch: [x64]
   icon: build/icon.png
-  artifactName: krill-${version}-win-${arch}.${ext}
+  artifactName: pitter-${version}-win-${arch}.${ext}
 nsis:
   oneClick: false
   perMachine: false

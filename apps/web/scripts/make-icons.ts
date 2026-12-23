@@ -1,11 +1,11 @@
-// PWA 아이콘을 krill-mark.svg로 만든다. 결과 PNG는 public/에 커밋한다.
+// PWA 아이콘을 pitter-mark.svg로 만든다. 결과 PNG는 public/에 커밋한다.
 // 실행: pnpm exec tsx scripts/make-icons.ts
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from '@playwright/test'
 
 const pub = join(import.meta.dirname, '..', 'public')
-const svg = readFileSync(join(pub, 'krill-mark.svg'), 'utf8')
+const svg = readFileSync(join(pub, 'pitter-mark.svg'), 'utf8')
 const BG = '#0E0F12'
 
 // [파일, 크기, 표식 너비 비율]. maskable은 안전 영역(가운데 80%) 안에 들도록 더 작게 둔다.

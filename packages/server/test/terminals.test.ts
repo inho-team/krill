@@ -53,7 +53,7 @@ test('데몬에 연결할 수 없으면 알리고, orca 터미널을 대신 열�
   const { daemon, daemons, terminals, fake, id } = await setup()
   await daemon.stop()
   await until(() => expect(daemons.get(id)!.state).toBe('disconnected'))
-  await expect(terminals.open(id, 'wt-1')).rejects.toThrow('krill 데몬에 연결할 수 없다')
+  await expect(terminals.open(id, 'wt-1')).rejects.toThrow('Pitter 데몬에 연결할 수 없다')
   expect(orcaCreated(fake)).toBe(0)
 })
 
@@ -213,7 +213,7 @@ test('데몬 연결을 해제하면 보던 화면에 끝났다고 알린다', as
   await until(() => expect(got).toEqual(['화면']))
   await daemons.unlink(id)
   expect(got).toEqual(['화면', '끝 end'])
-  await expect(terminals.input(id, t, 'x')).rejects.toThrow('krill 데몬이 없다')
+  await expect(terminals.input(id, t, 'x')).rejects.toThrow('Pitter 데몬이 없다')
 })
 
 const SCREEN_ONLY = { platform: 'darwin', terminals: false, screen: { enabled: false } }

@@ -97,7 +97,7 @@ export class CliTerminals {
       if (known.digest !== digest(q))
         throw new LookupError(400, '같은 요청 ID인데 워크트리, 제목, 명령이 처음과 다르다. 새로 만들지 않았다.')
       const host = this.hosts.summaries().find((h) => h.id === known.hostId)
-      if (!host) throw new LookupError(404, '이 요청으로 터미널을 만든 기기가 이제 krill에 없다.')
+      if (!host) throw new LookupError(404, '이 요청으로 터미널을 만든 기기가 이제 Pitter에 없다.')
       allow(caller, { hostId: host.id, host: host.name })
       return { hostId: host.id, host: host.name, id: known.handle, requestId: q.requestId }
     }

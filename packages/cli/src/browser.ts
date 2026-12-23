@@ -29,7 +29,7 @@ export function statusLine(s: CliBrowserSpace): string {
 
 const WAIT_S = 90
 /** 부탁한 뒤에 할 일. 종료 코드 3과 함께 알린다. */
-const howToWait = (id: string) => `krill 화면에서 사용자가 답해야 한다. krill browser wait ${id}로 기다린다.\n`
+const howToWait = (id: string) => `Pitter 화면에서 사용자가 답해야 한다. krill browser wait ${id}로 기다린다.\n`
 
 function waited({ space, answer }: CliBrowserWait): string {
   if (space.state === 'waiting') return '아직 사용자의 답을 기다리고 있다. 다시 wait를 부른다.\n'
@@ -41,7 +41,7 @@ function waited({ space, answer }: CliBrowserWait): string {
       return '사용자가 권한을 허용했다. 하던 동작을 이어서 한다.\n'
     case 'login':
       return answer.empty
-        ? `사용자가 허용했지만 krill 브라우저에서 ${answer.site}에 로그인해 둔 적이 없다. handoff로 로그인을 부탁한다.\n`
+        ? `사용자가 허용했지만 Pitter 브라우저에서 ${answer.site}에 로그인해 둔 적이 없다. handoff로 로그인을 부탁한다.\n`
         : `${answer.site} 로그인을 쓸 수 있다. 열린 페이지는 reload()해야 적용된다.\n`
     case undefined:
       return ''

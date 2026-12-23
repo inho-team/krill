@@ -32,7 +32,7 @@ const field = (c: OrcaConnection, name: string) => (typeof c[name] === 'string' 
 /** orca가 연결을 더 받지 않는다(그 기기에서 해제했다). */
 export const isRevoked = (e: unknown) =>
   e instanceof OrcaRpcError && (e.code === 'unauthorized' || e.code === 'forbidden')
-export const RECONNECT = '조작 연결이 해제됐다. krill 설정에서 앱 조작 허용을 끄고 다시 켠다.'
+export const RECONNECT = '조작 연결이 해제됐다. Pitter 설정에서 앱 조작 허용을 끄고 다시 켠다.'
 
 /** 기기마다 조작 전용 연결 하나. 끄거나 기기를 지우면 'off'(기기 ID)를 낸다. */
 export class ComputerLinks extends EventEmitter {
@@ -49,7 +49,7 @@ export class ComputerLinks extends EventEmitter {
 
   get(hostId: string): { conn: OrcaConnection; platform: string } {
     const s = this.find(hostId)
-    if (!s) throw new LookupError(403, '이 기기의 앱 조작이 꺼져 있다. 사용자가 krill 설정에서 켜야 한다.')
+    if (!s) throw new LookupError(403, '이 기기의 앱 조작이 꺼져 있다. 사용자가 Pitter 설정에서 켜야 한다.')
     return { conn: s.connection, platform: s.platform }
   }
 

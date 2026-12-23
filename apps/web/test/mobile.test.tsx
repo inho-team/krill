@@ -350,7 +350,7 @@ test('mobile settings: iPhone browser tab asks to add krill to the Home Screen',
     </I18nProvider>,
   )
   await flush()
-  expect(screen.getByText('Add krill to the Home Screen first')).toBeTruthy()
+  expect(screen.getByText('Add Pitter to the Home Screen first')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Turn on' })).toBeNull()
 })
 

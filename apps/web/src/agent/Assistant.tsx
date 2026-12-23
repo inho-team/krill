@@ -4,6 +4,8 @@ import { useI18n } from '../i18n/index.js'
 import { Avatar } from '../chrome/AgentsPanel.js'
 
 export type Target = WorktreeRef & { sessionId?: string }
+// 저장된 옛 대화도 읽도록 이름을 바꾸기 전 문장과 표지를 함께 받는다.
+const INTROS = ['당신은 Pitter의 개인 비서입니다.', '당신은 Krill의 개인 비서입니다.']
 const request = '\n[Krill 사용자 요청]\n'
 const scope = '[Krill 작업 대상 JSON]\n'
 export function assistantMessage(text: string, target?: Target) {
@@ -16,7 +18,7 @@ export function assistantMessage(text: string, target?: Target) {
   )
 }
 export function visibleRequest(text: string) {
-  if (text.startsWith('당신은 Krill의 개인 비서입니다.') && text.includes(request))
+  if (INTROS.some((s) => text.startsWith(s)) && text.includes(request))
     text = text.slice(text.indexOf(request) + request.length)
   if (text.startsWith(scope) && text.includes(request)) return text.slice(text.indexOf(request) + request.length)
   return text
@@ -54,7 +56,7 @@ export function AssistantButton({ store, onOpen }: { store: KrillStore; onOpen?:
         color: 'var(--text)',
       }}
     >
-      <Avatar m={{ name: 'Krill', color: '#3866bb' }} size={30} font={15} />
+      <Avatar m={{ name: 'Pitter', color: '#3866bb' }} size={30} font={15} />
       <span style={{ flex: 1, minWidth: 0, display: 'grid', gap: 4 }}>
         <strong style={{ fontSize: 13 }}>{t('assistant.name')}</strong>
         <span style={{ fontSize: 11, color: 'var(--muted)' }}>{t('assistant.main')}</span>

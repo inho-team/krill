@@ -35,7 +35,7 @@ const target = { app: text, host: text, json } as const
 const spot = { window: text, front: flag, reason: text } as const
 
 const WAITING =
-  '아직 사용자의 답을 기다린다(krill 화면의 카드). 대화에서 알리고 같은 명령을 다시 실행하면 이어서 기다린다.\n'
+  '아직 사용자의 답을 기다린다(Pitter 화면의 카드). 대화에서 알리고 같은 명령을 다시 실행하면 이어서 기다린다.\n'
 const UNKNOWN = '처리됐는지 알 수 없다. 다시 보내지 말고 krill computer read로 확인한다.'
 
 function number(name: string, value: string | undefined): number | undefined {
@@ -241,7 +241,7 @@ function on(values: Values, me: string) {
 export async function computer(command: string | undefined, argv: string[], io: Io): Promise<0 | 1 | 3> {
   const me = io.env.ORCA_AGENT_SESSION_ID ?? ''
   const mine = () => {
-    if (!me) throw new CliError('앱 조작은 krill이나 orca의 열린 채팅에서 도는 에이전트만 쓸 수 있다.')
+    if (!me) throw new CliError('앱 조작은 Pitter나 orca의 열린 채팅에서 도는 에이전트만 쓸 수 있다.')
     return me
   }
   clean(io)

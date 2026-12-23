@@ -81,19 +81,19 @@ const TEXT: Record<'en' | 'ko', Record<AlertKind, (a: Alert) => Text>> = {
   en: {
     needsYou: (a) => ({
       title: `${a.name ?? 'An agent'} needs you`,
-      body: asked('en', a) || a.detail || 'Open krill to answer.',
+      body: asked('en', a) || a.detail || 'Open Pitter to answer.',
     }),
     workDone: (a) => ({ title: `${a.name ?? 'An agent'} finished`, body: a.detail || 'The work is done.' }),
     inbox: (a) => ({ title: 'Approval needed', body: a.detail || a.name || 'A workflow is waiting for you.' }),
     pushPr: (a) => ({ title: `${a.name ?? 'Workflow'}: pushed`, body: a.detail || 'A push or PR step finished.' }),
     alert80: (a) => ({ title: 'Usage at 80%', body: a.detail || a.name || 'A limit is almost used up.' }),
-    phone: (a) => ({ title: a.name || 'krill', body: a.detail || 'Workflow alert' }),
-    test: () => ({ title: 'krill', body: 'Notifications are working.' }),
+    phone: (a) => ({ title: a.name || 'Pitter', body: a.detail || 'Workflow alert' }),
+    test: () => ({ title: 'Pitter', body: 'Notifications are working.' }),
   },
   ko: {
     needsYou: (a) => ({
       title: a.name ? `${a.name} 님이 기다려요` : '에이전트가 기다려요',
-      body: asked('ko', a) || a.detail || 'krill을 열어 답해 주세요.',
+      body: asked('ko', a) || a.detail || 'Pitter를 열어 답해 주세요.',
     }),
     workDone: (a) => ({
       title: a.name ? `${a.name} 님이 일을 마쳤어요` : '일을 마쳤어요',
@@ -105,8 +105,8 @@ const TEXT: Record<'en' | 'ko', Record<AlertKind, (a: Alert) => Text>> = {
       body: a.detail || 'push 또는 PR 단계가 끝났어요.',
     }),
     alert80: (a) => ({ title: '사용량 80%', body: a.detail || a.name || '한도에 거의 닿았어요.' }),
-    phone: (a) => ({ title: a.name || 'krill', body: a.detail || '워크플로우 알림' }),
-    test: () => ({ title: 'krill', body: '알림이 잘 와요.' }),
+    phone: (a) => ({ title: a.name || 'Pitter', body: a.detail || '워크플로우 알림' }),
+    test: () => ({ title: 'Pitter', body: '알림이 잘 와요.' }),
   },
 }
 

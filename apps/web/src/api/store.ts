@@ -274,7 +274,7 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
     const waiting = [...pendingAgent.values()]
     pendingAgent.clear()
     for (const p of waiting)
-      p.reject(new Error('krill 서버 연결이 끊겨 요청의 답을 받지 못했다. 세션 목록을 확인하세요.'))
+      p.reject(new Error('Pitter 서버 연결이 끊겨 요청의 답을 받지 못했다. 세션 목록을 확인하세요.'))
   }
   function unknownSessions(list: AgentSummary[]) {
     return list.map((s) => ({ ...s, status: 'unknown' as const }))
@@ -364,7 +364,7 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
     if (!assistant) return
     const tabs = state.tabs.map((t): Tab =>
       t.kind === 'agent' && (t.assistant || (t.hostId === assistant.hostId && t.sessionId === assistant.sessionId))
-        ? { ...t, ...assistant, assistant: true, agent: 'codex', title: 'Krill', pendingText: undefined }
+        ? { ...t, ...assistant, assistant: true, agent: 'codex', title: 'Pitter', pendingText: undefined }
         : t,
     )
     set({ assistant, tabs })
@@ -868,7 +868,7 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
         kind: 'agent',
         id: newId('tab'),
         agent: 'codex',
-        title: 'Krill',
+        title: 'Pitter',
         assistant: true,
         ...(main ?? { hostId, model: 'GPT-6.2-Sol', effort: 'High' }),
       })

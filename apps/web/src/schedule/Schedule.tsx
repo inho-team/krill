@@ -399,7 +399,7 @@ export function Schedule({ store, close, openTicket }: Props) {
                   value={external ? 'google' : 'krill'}
                   onChange={(e) => setExternal(e.target.value === 'google' ? 'new' : undefined)}
                 >
-                  <option value="krill">Krill</option>
+                  <option value="krill">Pitter</option>
                   <option value="google">{t('cal.primary')}</option>
                 </select>
               </label>

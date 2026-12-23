@@ -44,7 +44,7 @@ self.addEventListener('push', (e) => {
     d = {}
   }
   e.waitUntil(
-    self.registration.showNotification(d.title || 'krill', {
+    self.registration.showNotification(d.title || 'Pitter', {
       body: d.body || '',
       tag: d.tag || undefined,
       // 같은 tag로 바뀐 알림도 다시 울린다(Needs you 다음 Work done 등).

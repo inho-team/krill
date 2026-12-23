@@ -159,7 +159,7 @@ test('막힌 주소는 이유를 주소 줄 아래에 보인다', async () => {
   fireEvent.change(address(), { target: { value: 'localhost:47800' } })
   fireEvent.submit(address())
   await settle()
-  expect(screen.getByRole('alert').textContent).toMatch(/krill/)
+  expect(screen.getByRole('alert').textContent).toMatch(/Pitter/)
   expect(address().value).toBe('localhost:47800')
   expect(t.store.get().notices).toEqual([])
 })

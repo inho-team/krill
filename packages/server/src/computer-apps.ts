@@ -58,7 +58,7 @@ const MAC: Rule[] = [
 ]
 
 const WINDOWS: Rule[] = [
-  { why: SELF, ids: ['krill', 'krill-screen', 'krill screen', 'orca', 'orca computer use'] },
+  { why: SELF, ids: ['pitter', 'krill', 'krill-screen', 'krill screen', 'orca', 'orca computer use'] },
   {
     why: PASSWORDS,
     ids: [

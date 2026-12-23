@@ -103,7 +103,7 @@ test('모든 기기나 지정한 기기를 읽지 못하면 실패한다', async
 test('등록한 기기가 없으면 그렇게 알린다', async () => {
   const t = await rig([])
   expect(t.lookup.hosts(t.lookup.local())).toEqual([])
-  const none = { status: 404, message: '등록한 기기가 없다. krill에서 기기를 먼저 연결한다.' }
+  const none = { status: 404, message: '등록한 기기가 없다. Pitter에서 기기를 먼저 연결한다.' }
   expect(await failure(t.lookup.sessions({}))).toEqual(none)
   expect(await failure(t.lookup.worktrees({}))).toEqual(none)
 })
@@ -282,7 +282,7 @@ test('이 컴퓨터가 연결돼 있지 않으면 현재 위치를 알 수 없�
   const none = await rig([{ name: 'mini' }])
   expect(await failure(none.lookup.current(at('/p/krill'), none.lookup.local()))).toEqual({
     status: 404,
-    message: '이 컴퓨터의 orca가 krill에 연결돼 있지 않다.',
+    message: '이 컴퓨터의 orca가 Pitter에 연결돼 있지 않다.',
   })
   const off = await rig([{ name: 'mac', local: true, state: down }])
   expect(await failure(off.lookup.current(at('/p/krill'), off.lookup.local()))).toEqual({
@@ -351,7 +351,7 @@ test('명령 경로로 조회하고, 토큰과 입력을 확인한다', async ()
   // 등록한 기기가 이 컴퓨터가 아니다.
   expect(await get('/worktrees/current?cwd=%2Fp%2Fkrill&real=%2Fp%2Fkrill')).toMatchObject({
     status: 404,
-    body: { code: 'not_found', message: '이 컴퓨터의 orca가 krill에 연결돼 있지 않다.' },
+    body: { code: 'not_found', message: '이 컴퓨터의 orca가 Pitter에 연결돼 있지 않다.' },
   })
   for (const bad of [
     '/sessions?status=done',

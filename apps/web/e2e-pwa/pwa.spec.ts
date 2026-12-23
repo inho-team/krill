@@ -19,7 +19,7 @@ test('unreachable shows offline screen, retry reaches pairing', async ({ page })
   let down = true
   await page.route('**/api/**', (r) => (down ? r.abort() : r.fulfill({ status: 401, body: '{}' })))
   await page.goto('/?lang=en')
-  await expect(page.getByText("Can't reach krill on your Mac")).toBeVisible()
+  await expect(page.getByText("Can't reach Pitter on your Mac")).toBeVisible()
   down = false
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page.getByRole('button', { name: 'Add this phone' })).toBeVisible()
@@ -33,7 +33,7 @@ test('offline reload serves cached shell and never caches api', async ({ page, c
   await page.unroute('**/api/**')
   await context.setOffline(true)
   await page.reload()
-  await expect(page.getByText("Can't reach krill on your Mac")).toBeVisible()
+  await expect(page.getByText("Can't reach Pitter on your Mac")).toBeVisible()
   await context.setOffline(false)
 })
 

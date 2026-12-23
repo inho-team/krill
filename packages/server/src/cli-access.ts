@@ -103,13 +103,13 @@ export function createCliRoutes(
   cli.use('*', async (c, next) => {
     const h = c.req.header('authorization')
     const caller = auth(h?.startsWith('Bearer ') ? h.slice(7) : undefined)
-    if (!caller) return fail(c, 401, 'unauthorized', '인증이 필요하다. krill 앱을 다시 켠다.')
+    if (!caller) return fail(c, 401, 'unauthorized', '인증이 필요하다. Pitter 앱을 다시 켠다.')
     c.set('caller', caller)
     await next()
   })
   cli.use('/browser/*', async (c, next) => {
     if (!c.get('caller').local)
-      return fail(c, 403, 'forbidden', '브라우저 명령은 krill 앱이 있는 컴퓨터에서만 쓸 수 있다.')
+      return fail(c, 403, 'forbidden', '브라우저 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.')
     await next()
   })
   cli.get('/tickets', (c) => {

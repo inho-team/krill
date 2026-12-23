@@ -15,8 +15,8 @@ function pngSize(file: string): [number, number] {
 test('manifest has the install values and icons', () => {
   const m = JSON.parse(readFileSync(pub('manifest.webmanifest'), 'utf8'))
   expect(m).toMatchObject({
-    name: 'krill',
-    short_name: 'krill',
+    name: 'Pitter',
+    short_name: 'Pitter',
     display: 'standalone',
     start_url: '/',
     scope: '/',

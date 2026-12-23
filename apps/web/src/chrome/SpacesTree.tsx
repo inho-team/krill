@@ -162,7 +162,7 @@ export function SpacesTree({
                           fontWeight: 600,
                         }}
                       >
-                        {repo.name.slice(0, 1).toUpperCase()}
+                        {(krill ? t('space.krillTerminals') : repo.name).slice(0, 1).toUpperCase()}
                       </span>
                       <span
                         style={{ fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}

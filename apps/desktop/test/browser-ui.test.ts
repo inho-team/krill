@@ -44,7 +44,7 @@ const placed = () =>
   app.evaluate(({ BrowserWindow }) =>
     // 에이전트 페이지를 두는 투명 창은 뺀다.
     BrowserWindow.getAllWindows()
-      .find((w) => w.getTitle() !== 'krill browser')!
+      .find((w) => w.getTitle() !== 'Pitter browser')!
       .contentView.children.flatMap((v) => {
         const wc = (v as Electron.WebContentsView).webContents
         return wc ? [{ title: wc.getTitle(), ...v.getBounds() }] : []
@@ -81,7 +81,7 @@ test('⌘⇧B로 연 탭에 주소를 적으면 페이지가 그 자리에 놓�
 test('창 크기를 바꾸면 페이지도 따라간다', async () => {
   const before = await area()
   await app.evaluate(({ BrowserWindow }) => {
-    const w = BrowserWindow.getAllWindows().find((w) => w.getTitle() !== 'krill browser')!
+    const w = BrowserWindow.getAllWindows().find((w) => w.getTitle() !== 'Pitter browser')!
     // 화면이 작은 CI에서는 창이 이미 최소 크기라 더 줄지 않는다.
     w.setMinimumSize(400, 300)
     const [x, y] = w.getContentSize() as [number, number]

@@ -14,7 +14,7 @@ const HASH = createHash('sha256').update(FILE).digest('hex')
 const OURS = HASH.slice(0, 12)
 const until = (f: () => void | Promise<void>) => vi.waitFor(f, { timeout: 8000, interval: 10 })
 
-/** 앱에 든 데몬 파일이 있는 krill 서버에 app 버전의 데몬을 붙인다. */
+/** 앱에 든 데몬 파일이 있는 Pitter 서버에 app 버전의 데몬을 붙인다. */
 async function setup(
   app: string | undefined,
   over: { daemonFile?: string } = {},

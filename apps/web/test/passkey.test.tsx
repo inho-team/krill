@@ -125,7 +125,7 @@ test('PIN으로 풀면 한 번 권하고, 받아들이면 등록한다', async (
   expect(create).toHaveBeenCalledWith({
     publicKey: expect.objectContaining({
       attestation: 'none',
-      rp: { id: 'mac.example.ts.net', name: 'krill' },
+      rp: { id: 'mac.example.ts.net', name: 'Pitter' },
       authenticatorSelection: expect.objectContaining({
         authenticatorAttachment: 'platform',
         userVerification: 'required',

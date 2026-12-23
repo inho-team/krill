@@ -5,7 +5,7 @@ import { latest, releases, updateFor, verifyDownload } from './release.js'
 
 // 일반 브라우저 다운로드와 섞이지 않는 메모리 세션에서만 받는다.
 function download(url: string, path: string) {
-  const ses = session.fromPartition('krill-release')
+  const ses = session.fromPartition('pitter-release')
   return new Promise<void>((resolve, reject) => {
     let item: DownloadItem | undefined
     const failed = () => {
@@ -58,7 +58,7 @@ export function startUpdates(ko: boolean) {
       const response = await fetch(latest, {
         redirect: 'error',
         signal: AbortSignal.timeout(15000),
-        headers: { 'User-Agent': 'krill-desktop' },
+        headers: { 'User-Agent': 'pitter-desktop' },
       })
       if (!response.ok) throw Error('Release unavailable')
       const current = app.getVersion()
@@ -67,7 +67,7 @@ export function startUpdates(ko: boolean) {
         if (manual)
           await dialog.showMessageBox({
             message: t('최신 버전을 사용하고 있습니다.', 'You are up to date.'),
-            detail: 'krill ' + current,
+            detail: 'Pitter ' + current,
           })
         return
       }
@@ -75,7 +75,7 @@ export function startUpdates(ko: boolean) {
       if (!manual && deferred === next) return
       const choice = await dialog.showMessageBox({
         message: t('새 버전이 있습니다.', 'Update available'),
-        detail: 'krill ' + current + ' → ' + next + '\n' + name,
+        detail: 'Pitter ' + current + ' → ' + next + '\n' + name,
         buttons: [t('다운로드', 'Download'), t('나중에', 'Later')],
         cancelId: 1,
       })
@@ -84,7 +84,7 @@ export function startUpdates(ko: boolean) {
         return
       }
       requested = true
-      const dir = await mkdtemp(join(app.getPath('downloads'), 'krill-' + next + '-'))
+      const dir = await mkdtemp(join(app.getPath('downloads'), 'pitter-' + next + '-'))
       const file = join(dir, name)
       try {
         await download(url, file)
@@ -98,12 +98,12 @@ export function startUpdates(ko: boolean) {
         detail:
           process.platform === 'darwin'
             ? t(
-                '디스크 이미지를 열고 krill을 종료한 뒤 응용 프로그램 폴더의 앱을 교체하세요.',
-                'Open the disk image, quit krill, then replace the app in Applications.',
+                '디스크 이미지를 열고 Pitter를 종료한 뒤 Pitter를 응용 프로그램 폴더로 옮기세요. 이전 krill 앱이 있으면 지우세요.',
+                'Open the disk image, quit Pitter, then move Pitter to Applications. Delete the old krill app if you have one.',
               )
             : t(
-                '작업을 저장하고 krill을 종료한 뒤 설치를 진행하세요.',
-                'Save your work and quit krill before installing.',
+                '작업을 저장하고 Pitter를 종료한 뒤 설치를 진행하세요.',
+                'Save your work and quit Pitter before installing.',
               ),
         buttons: [t('설치 파일 열기', 'Open installer'), t('폴더에서 보기', 'Show in folder')],
         cancelId: 1,

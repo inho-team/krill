@@ -190,7 +190,7 @@ export async function run(argv: string[], io: Io): Promise<0 | 1 | 2 | 3> {
     if (group === 'task') return await task(command, rest, io)
     if (group === 'terminal') return await terminal(command, rest, io)
     if (group === 'browser' && io.env.KRILL_CONNECTION)
-      throw new CliError('브라우저 명령은 krill 앱이 있는 컴퓨터에서만 쓸 수 있다.')
+      throw new CliError('브라우저 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.')
     if (group === 'browser') return await browser(command, rest, io)
     if (group === 'computer') return await computer(command, rest, io)
     if (group === 'ticket') await ticket(command, rest, io)
