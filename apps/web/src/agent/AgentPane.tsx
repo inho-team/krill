@@ -1,4 +1,4 @@
-import type { AgentModel, PermissionMode } from '@krill/protocol'
+import type { AgentAnswer, AgentModel, PermissionMode } from '@krill/protocol'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useKrill, type AgentTab, type AgentView, type KrillStore } from '../api/store.js'
 import { ChatComputer } from '../computer/ChatComputer.js'
@@ -107,6 +107,10 @@ export function AgentPane({
     (itemId: string, revision: number, optionId: string) => store.approve(tabId, itemId, revision, optionId),
     [store, tabId],
   )
+  const onAnswer = useCallback(
+    (itemId: string, revision: number, answers: AgentAnswer[]) => store.answer(tabId, itemId, revision, answers),
+    [store, tabId],
+  )
   const visuals = useMemo<VisualSource | undefined>(
     () =>
       sessionId
@@ -181,6 +185,8 @@ export function AgentPane({
             working={view.working}
             visuals={visuals}
             onApprove={onApprove}
+            onAnswer={onAnswer}
+            offline={offline || !!ended}
           />
           {offline && <div role="status">{t('agent.reconnecting')}</div>}
           {!offline && ended && (

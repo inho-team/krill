@@ -71,3 +71,38 @@ test('도구는 한 줄로 접히고, 긴 문장 표는 본문 폭을 채우며,
     .evaluate((e) => getComputedStyle(e).fontFamily)
   expect(font).toContain('JetBrains Mono')
 })
+
+for (const width of [390, 820, 1440])
+  test(`질문에 답한다(${width})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/?mock=1&lang=ko&chat=questions')
+    if (width === 390) {
+      await page.getByRole('button', { name: /Bots/ }).click()
+      await page.locator('[data-member="m1"]').click()
+    } else {
+      // 좁은 창의 왼쪽 패널은 서랍이라 레일에서 연다.
+      if (width === 820) await page.getByRole('navigation').getByRole('button', { name: 'Bots' }).click()
+      else await page.getByRole('tab', { name: /^Bots/ }).click()
+      await page.locator('[data-member="m1"] button').first().click()
+    }
+    const card = page.locator('[data-item="question"]')
+    await expect(card).toHaveCount(3)
+    await expect(card.nth(0)).toContainText('응답함: 맥 미니')
+    if (width === 390)
+      for (const o of await card.locator('.question-option').all())
+        expect((await o.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    const log = await page
+      .getByRole('log')
+      .evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth)
+    expect(log).toBe(0)
+    if (process.env.KRILL_E2E_SHOTS) await page.screenshot({ path: `${process.env.KRILL_E2E_SHOTS}/q-${width}.png` })
+
+    await card.nth(1).getByText('지금 배포', { exact: true }).click()
+    await expect(card.nth(1)).toContainText('응답함: 지금 배포')
+    const send = card.nth(2).getByRole('button', { name: '답 보내기' })
+    await expect(send).toBeDisabled()
+    await card.nth(2).getByText('화면 시험').click()
+    await card.nth(2).getByLabel('직접 쓰기').fill('겨울')
+    await send.click()
+    await expect(card.nth(2)).toContainText('응답함: 겨울')
+  })

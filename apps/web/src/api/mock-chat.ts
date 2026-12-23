@@ -103,9 +103,87 @@ const visuals = (count: number): AgentItem[] => [
   }),
 ]
 
+/** 에이전트의 질문: 하나만 고르기, 묶음(여러 개·직접 쓰기), 이미 답한 것. */
+const questions: AgentItem[] = [
+  { ...user, text: '배포를 준비해 줘' },
+  {
+    id: 'q0',
+    revision: 2,
+    kind: 'question',
+    text: '어느 기기부터 할까요?',
+    ask: {
+      state: 'resolved',
+      questions: [
+        {
+          id: 'q1',
+          text: '어느 기기부터 할까요?',
+          options: [{ id: 'a', label: '맥 미니' }],
+          multi: false,
+          skippable: false,
+        },
+      ],
+      answers: [{ questionId: 'q1', optionIds: ['a'] }],
+    },
+  },
+  {
+    id: 'q1',
+    revision: 1,
+    kind: 'question',
+    text: '지금 배포할까요?',
+    ask: {
+      state: 'pending',
+      questions: [
+        {
+          id: 'q1',
+          header: '배포',
+          text: '지금 배포할까요?',
+          options: [
+            { id: 'now', label: '지금 배포', description: '열린 연결이 잠깐 끊깁니다.' },
+            { id: 'later', label: '밤에 배포' },
+          ],
+          multi: false,
+          skippable: false,
+        },
+      ],
+    },
+  },
+  {
+    id: 'q2',
+    revision: 1,
+    kind: 'question',
+    text: '무엇을 확인할까요?',
+    ask: {
+      state: 'pending',
+      questions: [
+        {
+          id: 'check',
+          header: '확인',
+          text: '무엇을 확인할까요?',
+          options: [
+            { id: 'ui', label: '화면 시험', description: '390, 820, 1440 폭을 모두 본다.' },
+            { id: 'log', label: '로그', preview: 'GET /api/v1/hosts 200 31ms' },
+          ],
+          multi: true,
+          skippable: false,
+        },
+        {
+          id: 'name',
+          header: '이름',
+          text: '릴리스 이름을 정해 주세요.',
+          options: [{ id: 'auto', label: '자동으로 정하기' }],
+          multi: false,
+          free: { multiline: false, allowEmpty: false },
+          skippable: false,
+        },
+      ],
+    },
+  },
+]
+
 export function mockChat(kind: string | null): MockChat | undefined {
   if (kind === 'markdown')
     return { items: [user, { id: 'a1', revision: 1, kind: 'assistant', text: markdown }], working: false }
+  if (kind === 'questions') return { items: questions, working: true }
   if (kind === 'work') return { items: work, working: false }
   if (kind === 'attack')
     return {

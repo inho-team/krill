@@ -33,6 +33,7 @@ async function show(read: VisualSource['read'], part: object = {}, mobile = fals
           mobile={mobile}
           visuals={{ read }}
           onApprove={() => undefined}
+          onAnswer={async () => 'sent'}
         />
       </I18nProvider>
     </div>,
