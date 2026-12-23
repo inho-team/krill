@@ -13,7 +13,7 @@ export const OrcaStatusShape = z
 export type OrcaStatus = z.infer<typeof OrcaStatusShape>
 
 /** 마지막으로 검증한 orca(설계 6.3). 적합성 시험을 통과한 버전만 넣는다. */
-export const VERIFIED_ORCA = { appVersions: ['1.4.295', '1.4.310'], runtimeProtocol: 3 } as const
+export const VERIFIED_ORCA = { appVersions: ['1.4.295', '1.4.310', '1.4.318'], runtimeProtocol: 3 } as const
 
 export type OrcaVersionCheck = { verified: boolean; appVersion: string; protocol: number }
 

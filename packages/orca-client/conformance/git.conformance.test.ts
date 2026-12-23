@@ -79,7 +79,8 @@ test('status, stage, commit, history, branches, diff and files', async () => {
   expect(top.subject).toBe('krill: conformance commit')
   expect(top.refs).toContainEqual({ name: before.branch, kind: 'head' })
   expect(top.parents).toHaveLength(1)
-  expect(JSON.stringify(history)).not.toMatch(/author/i)
+  // 커밋 글의 Co-Authored-By는 그대로 두고, 작성자 칸만 없는지 본다.
+  for (const c of history.commits) expect(Object.keys(c).join()).not.toMatch(/author/i)
 
   const branches = await orcaGit.branches(conn, worktreeId)
   expect(branches).toContainEqual({ name: before.branch, kind: 'local', current: true })

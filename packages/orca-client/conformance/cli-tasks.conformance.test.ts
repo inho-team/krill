@@ -18,7 +18,7 @@ import {
 } from '../src/index.js'
 import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 import { raw } from './raw.js'
-import { destroyScratchWorktrees, ensureScratchRepo, prepareScratchWorktree } from './scratch.js'
+import { destroyScratchWorktrees, ensureScratchRepo, prepareScratchWorktree, WORKTREE_PREFIX } from './scratch.js'
 
 // krill task가 기대는 전제: 워크트리 만들기와 기록 확인, 준비 스크립트, 긴 답 읽기, 닫힌 채팅.
 const hostName = process.env.KRILL_CONFORMANCE_HOST
@@ -30,7 +30,7 @@ let repoId: string
 let base: string
 const sessions: string[] = []
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-const newName = () => `krill-conf-${randomBytes(3).toString('hex')}`
+const newName = () => `${WORKTREE_PREFIX}${randomBytes(3).toString('hex')}`
 
 beforeAll(async () => {
   prepareDevHome()
