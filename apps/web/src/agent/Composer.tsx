@@ -111,12 +111,14 @@ export function Composer(p: Props) {
   const iconBtn = {
     width: 36,
     height: 36,
+    flex: 'none',
     borderRadius: 10,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     color: 'var(--text4)',
   } as const
+  const shrink = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' } as const
   return (
     <div style={{ padding: '4px 16px 16px', maxWidth: 768, width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
       <div
@@ -253,7 +255,8 @@ export function Composer(p: Props) {
             {p.permissionMenu}
           </div>
           <span style={{ flex: 1 }} />
-          <div style={{ position: 'relative' }} onMouseDown={(e) => e.stopPropagation()}>
+          {/* 좁으면 단추 대신 모델 이름이 줄어든다. */}
+          <div style={{ position: 'relative', minWidth: 34 }} onMouseDown={(e) => e.stopPropagation()}>
             <button
               disabled={p.fixedModel}
               aria-label={t('agent.model')}
@@ -261,7 +264,9 @@ export function Composer(p: Props) {
               onClick={p.onModelClick}
               style={{
                 height: 36,
-                padding: '0 10px',
+                maxWidth: '100%',
+                overflow: 'hidden',
+                padding: '0 9px',
                 borderRadius: 10,
                 display: 'flex',
                 alignItems: 'center',
@@ -272,13 +277,17 @@ export function Composer(p: Props) {
               }}
             >
               <EngineMark agent={p.agent} size={16} />
-              <span style={{ fontWeight: 600, color: 'var(--text)' }}>{p.modelLabel ?? t('agent.modelDefault')}</span>
-              {p.effortLabel && <span style={{ color: 'var(--muted)' }}>{p.effortLabel}</span>}
+              <span style={{ ...shrink, fontWeight: 600, color: 'var(--text)' }}>
+                {p.modelLabel ?? t('agent.modelDefault')}
+              </span>
+              {p.effortLabel && (
+                <span style={{ ...shrink, flexShrink: 20, color: 'var(--muted)' }}>{p.effortLabel}</span>
+              )}
               {!p.fixedModel && <ChevronDown size={12} />}
             </button>
             {p.modelMenu}
           </div>
-          <ContextRing percent={p.contextPercent} />
+          {(!p.compact || p.contextPercent !== undefined) && <ContextRing percent={p.contextPercent} />}
           {listening && (
             <button
               aria-label={t('voice.cancel')}
@@ -329,6 +338,7 @@ export function Composer(p: Props) {
               style={{
                 width: 36,
                 height: 36,
+                flex: 'none',
                 marginLeft: 4,
                 borderRadius: '50%',
                 background: 'var(--hover)',
@@ -350,6 +360,7 @@ export function Composer(p: Props) {
               style={{
                 width: 36,
                 height: 36,
+                flex: 'none',
                 marginLeft: 4,
                 borderRadius: '50%',
                 background: ready ? 'var(--accent)' : 'var(--hover)',
@@ -377,7 +388,7 @@ function ContextRing({ percent }: { percent?: number }) {
   return (
     <span
       title={p === undefined ? undefined : t('agent.context', { percent: Math.round(p) })}
-      style={{ width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+      style={{ width: 36, height: 36, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
     >
       {p !== undefined && (
         <svg width={20} height={20} viewBox="0 0 20 20" aria-hidden="true">

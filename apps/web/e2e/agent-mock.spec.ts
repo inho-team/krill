@@ -167,3 +167,21 @@ test('멈춘 대기열을 이어 보낸다', async ({ page }) => {
   await resume.click()
   await expect(resume).toHaveCount(0)
 })
+
+for (const width of [320, 360, 390])
+  test(`좁은 폭에서도 입력창 단추가 눌리거나 넘치지 않는다(${width})`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 900 })
+    await page.goto('/?mock=1&lang=ko&chat=queue')
+    await openMember(page, 390)
+    await page.setViewportSize({ width, height: 640 })
+    const box = page.locator('[data-composer]')
+    await box.locator('textarea').fill('하나 더')
+    const outer = (await box.boundingBox())!
+    for (const name of ['파일 · 이미지 첨부', '권한', '음성 입력', /정지$/, '보내기']) {
+      const b = (await box.getByRole('button', { name, exact: true }).boundingBox())!
+      expect(b.width).toBeGreaterThanOrEqual(36)
+      expect(b.x + b.width).toBeLessThanOrEqual(outer.x + outer.width)
+    }
+    if (process.env.KRILL_E2E_SHOTS)
+      await page.screenshot({ path: `${process.env.KRILL_E2E_SHOTS}/narrow-${width}.png` })
+  })
