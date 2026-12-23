@@ -60,6 +60,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [41-cloudflare-real.md](41-cloudflare-real.md) | B10 Cloudflare 실계정 확인 결과와 MCP 없이 다시 하는 절차·철회 순서 |
 | [41-remote-parity-r2.md](41-remote-parity-r2.md) | 원격 동등화 R2: 폰·태블릿의 기기·접속 관리, PIN과 Face ID·지문 잠금, 시뮬레이터 확인, 한계 |
 | [42-d4-daemon-hardening.md](42-d4-daemon-hardening.md) | D4 krill 데몬 설치·업데이트 안정화(버전 앞뒤, launcher까지 바꾸는 다시 설치, 되돌리기) 파일서버 확인과 한계 |
+| [43-m1-agent-answers.md](43-m1-agent-answers.md) | M1 에이전트의 질문에 답하기와 메시지 대기열: 적합성, 두 화면, Android 확인 결과와 한계 |
 
 ## 고정 커밋
 
