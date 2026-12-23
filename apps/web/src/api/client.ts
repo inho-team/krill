@@ -6,6 +6,9 @@ import type {
   CliDevice,
   CliInstall,
   ApiError,
+  BaseRefs,
+  CreatedWorktree,
+  CreateWorktree,
   BrowserPage,
   BrowserScreenInput,
   BrowserScreenMessage,
@@ -181,6 +184,12 @@ export interface KrillClient {
     branches(hostId: string, worktreeId: string): Promise<GitBranch[]>
     diff(hostId: string, worktreeId: string, path: string, staged: boolean): Promise<GitDiff>
     act(hostId: string, worktreeId: string, action: GitAction): Promise<GitActionResult>
+  }
+  /** 워크트리 만들기. */
+  worktrees: {
+    /** 새 워크트리의 기준으로 쓸 브랜치. */
+    refs(hostId: string, repoId: string, query: string): Promise<BaseRefs>
+    create(hostId: string, w: CreateWorktree): Promise<CreatedWorktree>
   }
   /** 워크트리 파일 읽기(읽기 전용). */
   files: {
@@ -513,6 +522,10 @@ export function createHttpClient(
       enable: (id, code) =>
         admin(`${host(id)}/computer`, { method: 'POST', body: JSON.stringify(code === undefined ? {} : { code }) }),
       disable: (id) => admin(`${host(id)}/computer`, { method: 'DELETE' }),
+    },
+    worktrees: {
+      refs: (id, repo, query) => call(`${host(id)}/worktrees/refs?${q({ repo, query })}`),
+      create: (id, w) => call(`${host(id)}/worktrees`, { method: 'POST', body: JSON.stringify(w) }),
     },
     send: (m) => {
       const text = JSON.stringify(m)

@@ -5,6 +5,7 @@ import type { WorktreeRef } from '../api/store.js'
 import { SpaceList } from '../browser/SpaceList.js'
 import { useI18n } from '../i18n/index.js'
 import { ChevronDown, DefaultBranchIcon, PlusIcon, TerminalIcon, WorktreeIcon } from '../theme/icons.js'
+import type { RepoAt } from '../worktree/NewWorktreeDialog.js'
 import { SpaceButton, spaceOpener, STATUS_BADGE } from './AgentsPanel.js'
 
 type Props = {
@@ -19,9 +20,24 @@ type Props = {
   onSelectWorktree(ref: WorktreeRef): void
   onOpenTerminal(hostId: string, terminalId: string, title: string): void
   onNewTerminal(ref: WorktreeRef): void
+  /** 저장소에 새 워크트리를 만든다. */
+  onNewWorktree?(at: RepoAt): void
   onOpenAgent?(hostId: string, sessionId: string): void
   onSpace?(spaceId: string): void
 }
+
+/** 줄 오른쪽 끝의 작은 단추. */
+const rowButton = {
+  width: 22,
+  height: 22,
+  marginRight: 4,
+  flex: 'none',
+  borderRadius: 5,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  color: 'var(--muted)',
+} as const
 
 const Chevron = ({ open }: { open: boolean }) => (
   <ChevronDown
@@ -52,6 +68,7 @@ export function SpacesTree({
   onSelectWorktree,
   onOpenTerminal,
   onNewTerminal,
+  onNewWorktree,
   onOpenAgent,
   onSpace,
 }: Props) {
@@ -134,50 +151,69 @@ export function SpacesTree({
                 const loose = krill ? repo.worktrees.flatMap((w) => w.terminals) : []
                 return (
                   <div key={repo.id} data-kind="repo" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    <button
-                      className="row"
-                      aria-expanded={repoOpen}
-                      onClick={() => toggle(repoKey)}
-                      style={{
-                        width: '100%',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        padding: '7px 8px',
-                        textAlign: 'left',
-                      }}
-                    >
-                      <Chevron open={repoOpen} />
-                      <span
+                    <div className="row" style={{ display: 'flex', alignItems: 'center' }}>
+                      <button
+                        aria-expanded={repoOpen}
+                        onClick={() => toggle(repoKey)}
                         style={{
-                          width: 20,
-                          height: 20,
-                          flex: 'none',
-                          borderRadius: 5,
-                          background: 'var(--line)',
+                          flex: 1,
+                          minWidth: 0,
                           display: 'flex',
                           alignItems: 'center',
-                          justifyContent: 'center',
-                          fontSize: 11,
-                          fontWeight: 600,
+                          gap: 8,
+                          padding: '7px 8px',
+                          textAlign: 'left',
                         }}
                       >
-                        {(krill ? t('space.krillTerminals') : repo.name).slice(0, 1).toUpperCase()}
-                      </span>
-                      <span
-                        style={{ fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
-                      >
-                        {krill ? t('space.krillTerminals') : repo.name}
-                      </span>
-                      {!krill && (
+                        <Chevron open={repoOpen} />
                         <span
-                          className="mono"
-                          style={{ marginLeft: 'auto', flex: 'none', fontSize: 11, color: 'var(--muted)' }}
+                          style={{
+                            width: 20,
+                            height: 20,
+                            flex: 'none',
+                            borderRadius: 5,
+                            background: 'var(--line)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: 11,
+                            fontWeight: 600,
+                          }}
                         >
-                          {t('space.trees', { count: repo.worktrees.length })}
+                          {(krill ? t('space.krillTerminals') : repo.name).slice(0, 1).toUpperCase()}
                         </span>
+                        <span
+                          style={{
+                            fontWeight: 600,
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {krill ? t('space.krillTerminals') : repo.name}
+                        </span>
+                        {!krill && (
+                          <span
+                            className="mono"
+                            style={{ marginLeft: 'auto', flex: 'none', fontSize: 11, color: 'var(--muted)' }}
+                          >
+                            {t('space.trees', { count: repo.worktrees.length })}
+                          </span>
+                        )}
+                      </button>
+                      {!krill && onNewWorktree && (
+                        <button
+                          className="hover-plus"
+                          aria-label={t('wt.newIn', { repo: repo.name })}
+                          title={t('wt.new')}
+                          disabled={host.state !== 'connected'}
+                          onClick={() => onNewWorktree({ hostId: host.id, repoId: repo.id, repoName: repo.name })}
+                          style={rowButton}
+                        >
+                          <PlusIcon size={13} />
+                        </button>
                       )}
-                    </button>
+                    </div>
                     {repoOpen &&
                       loose.map((term, ti) => (
                         <TerminalRow
@@ -264,17 +300,7 @@ export function SpacesTree({
                                 aria-label={t('host.newTerminal')}
                                 title={t('host.newTerminal')}
                                 onClick={() => onNewTerminal(ref)}
-                                style={{
-                                  width: 22,
-                                  height: 22,
-                                  marginRight: 4,
-                                  flex: 'none',
-                                  borderRadius: 5,
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  color: 'var(--muted)',
-                                }}
+                                style={rowButton}
                               >
                                 <PlusIcon size={13} />
                               </button>
