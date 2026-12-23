@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import type { AgentAnswer, AgentItem, AgentModel, AgentSummary, PermissionMode } from '@krill/protocol'
+import type { AgentAnswer, AgentItem, AgentModel, QueueAction, AgentSummary, PermissionMode } from '@krill/protocol'
 import { fileReference, isInlineImage } from './agent-files.js'
+import { parseQueue, type QueueState } from './agent-queue.js'
 import { badShape, mapAgentItem, mapAgentSummary } from './agent-items.js'
 import {
   AnswerUnsupported,
@@ -8,6 +9,8 @@ import {
   ClearBlocked,
   OrcaRpcError,
   QuestionGone,
+  QueuedChanged,
+  QueuedGone,
   transportError,
 } from './errors.js'
 import { UnexpectedOrcaResponse } from './expect-shape.js'
@@ -25,6 +28,8 @@ export const AGENT_CLIENT_CAPABILITIES = [
   'agentSession.create.message.v1',
   'agent-session.turn-item.v1',
   'agent-session.commands-on-request.v1',
+  // 그림이 든 대기 메시지도 받는다.
+  'agent-session.queued-image-cards.v1',
 ] as const
 
 const opts = { capabilities: AGENT_CLIENT_CAPABILITIES, timeoutMs: 30_000 }
@@ -158,12 +163,15 @@ export async function sendAgentMessage(
   fence: number,
   text: string,
   images: string[] = [],
+  /** queue면 일하는 중일 때 기기가 맡아 두었다가 보낸다. 기기에 `agent-session.queued-messages.v2`가 있어야 한다. */
+  how: { queue?: boolean } = {},
 ): Promise<{ fence: number }> {
   const params = orca.structuredAgentSessionMessageSendMutation({
     sessionId,
     clientOperationId: orca.createStructuredAgentSessionOperationId(() => randomUUID()),
     expectedRuntimeFence: expectedFence(fence),
     body: userBody(text, images),
+    ...(how.queue ? { delivery: 'queue-if-active' as const } : {}),
   })
   const r = await call(conn, 'agentSession.send', params)
   return { fence: fenceOf(r, fence) }
@@ -308,6 +316,36 @@ export async function respondQuestion(
   })
 }
 
+/** 대기 중인 메시지를 지금 보내거나, 빼거나, 고치거나, 멈춘 대기열을 잇는다. edit의 text는 첨부 참조까지 붙인 글이다. */
+export async function changeQueue(
+  conn: OrcaConnection,
+  sessionId: string,
+  fence: number,
+  a: QueueAction,
+): Promise<void> {
+  const act = async (name: string, fields: Obj): Promise<Obj> => {
+    const method = `agentSession.${name}`
+    const { value } = await mutate(conn, method, sessionId, fence, fields).catch((e: unknown) => {
+      throw e instanceof OrcaRpcError || e instanceof UnexpectedOrcaResponse ? e : transportError(method, e)
+    })
+    if (!isObj(value)) throw badShape(method, value, '결과가 객체가 아니다')
+    return value
+  }
+  if (a.op === 'resume') return void (await act('queuedMessagesResume', {}))
+  const { messageId } = a
+  if (a.op === 'send') return void (await act('queuedMessageSend', { messageId }))
+  if (a.op === 'remove') {
+    const r = await act('queuedMessageDelete', { messageId })
+    if (r.deleted !== true && r.disposition !== 'withdrawn') throw new QueuedGone()
+    return
+  }
+  const r = await act('queuedMessageUpdate', { messageId, expectedBodyFingerprint: a.version, text: a.text })
+  if (r.status === 'updated' || r.status === 'unchanged') return
+  if (r.status === 'changed') throw new QueuedChanged()
+  if (r.status === 'gone') throw new QueuedGone()
+  throw badShape('agentSession.queuedMessageUpdate', r, `고치지 못했다: ${JSON.stringify(r.status)}`)
+}
+
 export async function setAgentOption(
   conn: OrcaConnection,
   sessionId: string,
@@ -434,7 +472,7 @@ export function createAgentStatusCallbacks(hostId: string, sink: AgentStatusSink
   }
 }
 
-export type AgentPage = { items: AgentItem[]; fence: number; working: boolean; turnId?: string }
+export type AgentPage = { items: AgentItem[]; fence: number; working: boolean; turnId?: string; queue?: QueueState }
 export type AgentBatch = {
   items: AgentItem[]
   removed: string[]
@@ -442,6 +480,8 @@ export type AgentBatch = {
   working?: boolean
   turnId?: string
   contextPercent?: number
+  /** 없으면 대기열은 그대로다. */
+  queue?: QueueState
 }
 export type AgentStreamSink = {
   onPage(p: AgentPage): void
@@ -458,17 +498,19 @@ function contextPercent(usage: unknown): number | undefined {
   return typeof p === 'number' ? Math.max(0, Math.round(p)) : undefined
 }
 
-export function createAgentStreamCallbacks(sink: AgentStreamSink): RemoteRuntimeTransportCallbacks {
+export function createAgentStreamCallbacks(sessionId: string, sink: AgentStreamSink): RemoteRuntimeTransportCallbacks {
   const method = 'agentSession.subscribe'
   const e = endOnce(method, sink.onEnd)
   const page = (f: Obj): AgentPage => {
     const p = isObj(f.page) ? f.page : {}
     const turnId = turnIdOf(p.latestTurn)
+    const queue = parseQueue(method, sessionId, f) ?? parseQueue(method, sessionId, p)
     return {
       items: (Array.isArray(p.items) ? p.items : []).map(mapAgentItem),
       fence: fenceOf(f, fenceOf(p, 0)),
       working: p.working === true,
       ...(turnId ? { turnId } : {}),
+      ...(queue ? { queue } : {}),
     }
   }
   return {
@@ -482,6 +524,7 @@ export function createAgentStreamCallbacks(sink: AgentStreamSink): RemoteRuntime
           const b = f.batch
           const turnId = turnIdOf(f.latestTurn)
           const pct = contextPercent(f.contextUsage)
+          const queue = parseQueue(method, sessionId, f)
           sink.onBatch({
             items: (Array.isArray(b.items) ? b.items : []).map(mapAgentItem),
             removed: Array.isArray(b.removedItemIds) ? b.removedItemIds.map(String) : [],
@@ -489,6 +532,7 @@ export function createAgentStreamCallbacks(sink: AgentStreamSink): RemoteRuntime
             ...(typeof f.working === 'boolean' ? { working: f.working } : {}),
             ...(turnId ? { turnId } : {}),
             ...(pct !== undefined ? { contextPercent: pct } : {}),
+            ...(queue ? { queue } : {}),
           })
         } else if (f.type === 'end') e.end({ reason: 'end' })
         else throw badShape(method, f, `모르는 프레임: ${JSON.stringify(f).slice(0, 300)}`)
@@ -529,7 +573,7 @@ export async function openAgentStream(
     'agentSession.subscribe',
     { sessionId },
     15_000,
-    createAgentStreamCallbacks(sink),
+    createAgentStreamCallbacks(sessionId, sink),
     { clientCapabilities: AGENT_CLIENT_CAPABILITIES },
   )
   return { close: () => sub.close() }

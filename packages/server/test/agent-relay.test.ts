@@ -118,3 +118,66 @@ test('fence from create is kept until the first viewer attaches', async () => {
   fake.agentStreams[0]!.sink.onPage({ items: [], fence: 8, working: false })
   expect(relay.state('h', 's9').fence).toBe(8)
 })
+
+const card = (id: string, text = id) => ({
+  id,
+  text,
+  version: `v-${id}`,
+  state: 'waiting' as const,
+  held: false,
+  editable: true,
+  tail: '\n\n@/store/a.pdf',
+})
+const QUEUE = ['agent-session.subscribe-installs-host.v1', 'agent-session.queued-messages.v2']
+
+test('대기열 칸이 없는 프레임은 대기열을 지우지 않고, 새로 붙은 화면도 지금 대기열을 받는다', async () => {
+  const { fake, relay } = setup([...QUEUE, 'agent-session.queued-message-edit.v1'])
+  const a = viewer()
+  await relay.attach(a, 'h', 's1')
+  const sink = fake.agentStreams[0]!.sink
+  sink.onPage({ items: [], fence: 1, working: true })
+  sink.onBatch({ items: [], removed: [], queue: { cards: [card('m1')], paused: false } })
+  sink.onBatch({ items: [it('x', 0)], removed: [] })
+  const { tail: _, ...shown } = card('m1')
+  expect(a.got[1]).toMatchObject({ queue: { messages: [shown], paused: false } })
+  expect(a.got[2]).not.toHaveProperty('queue')
+  const late = viewer()
+  await relay.attach(late, 'h', 's1')
+  expect(late.got[0]).toMatchObject({ queue: { messages: [shown], paused: false } })
+  expect(JSON.stringify([a.got, late.got])).not.toContain('/store/')
+})
+
+test('고친 글에는 첨부 참조를 다시 붙이고, 없어진 메시지는 보내지 않고 알린다', async () => {
+  const { fake, relay } = setup(QUEUE)
+  const a = viewer()
+  await relay.attach(a, 'h', 's1')
+  fake.agentStreams[0]!.sink.onPage({
+    items: [],
+    fence: 4,
+    working: true,
+    queue: { cards: [card('m1')], paused: true },
+  })
+  // 고치기를 모르는 기기다.
+  expect(a.got[0]).toMatchObject({ queue: { messages: [{ editable: false }], paused: true } })
+  await relay.changeQueue('h', 's1', { op: 'edit', messageId: 'm1', version: 'v-m1', text: '새 글' })
+  expect(fake.agentCalls.at(-1)).toEqual({
+    method: 'queue',
+    args: ['s1', 4, { op: 'edit', messageId: 'm1', version: 'v-m1', text: '새 글\n\n@/store/a.pdf' }],
+  })
+  const calls = fake.agentCalls.length
+  await expect(
+    relay.changeQueue('h', 's1', { op: 'edit', messageId: 'gone', version: 'v', text: 'x' }),
+  ).rejects.toThrow('이미 전달됐거나')
+  expect(fake.agentCalls).toHaveLength(calls)
+})
+
+test('대기열을 아는 기기에만 맡겨 달라고 한다', async () => {
+  const modern = setup(QUEUE)
+  await modern.relay.send('h', 's1', '나중에', [], true)
+  expect(modern.fake.agentCalls.at(-1)?.args).toEqual(['s1', 0, '나중에', [], { queue: true }])
+  await modern.relay.send('h', 's1', '바로')
+  expect(modern.fake.agentCalls.at(-1)?.args).toEqual(['s1', 5, '바로'])
+  const old = setup()
+  await old.relay.send('h', 's1', '나중에', [], true)
+  expect(old.fake.agentCalls.at(-1)?.args).toEqual(['s1', 0, '나중에'])
+})

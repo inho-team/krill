@@ -1,5 +1,13 @@
-import type { AgentBatch, AgentPage, OrcaConnection, TerminalEnd } from '@krill/orca-client'
-import type { AgentItem } from '@krill/protocol'
+import {
+  publicQueue,
+  QueuedGone,
+  type AgentBatch,
+  type AgentPage,
+  type OrcaConnection,
+  type QueueState,
+  type TerminalEnd,
+} from '@krill/orca-client'
+import type { AgentItem, QueueAction } from '@krill/protocol'
 import type { OrcaDeps } from './orca-deps.js'
 import type { Viewer } from './terminal-relay.js'
 
@@ -15,11 +23,15 @@ type Entry = {
   working: boolean
   turnId?: string
   contextPercent?: number
+  queue?: QueueState
   gen: number
 }
 
 export type AgentRelayOptions = {
-  deps: Pick<OrcaDeps, 'openAgentStream' | 'holdAgentSession' | 'sendAgentMessage' | 'clearAgentSession'>
+  deps: Pick<
+    OrcaDeps,
+    'openAgentStream' | 'holdAgentSession' | 'sendAgentMessage' | 'clearAgentSession' | 'changeQueue'
+  >
   connection: (hostId: string) => OrcaConnection
   capabilities: (hostId: string) => readonly string[]
   clientId: string
@@ -27,6 +39,8 @@ export type AgentRelayOptions = {
 }
 
 const key = (hostId: string, sessionId: string) => `${hostId}\u0000${sessionId}`
+const QUEUES = 'agent-session.queued-messages.v2'
+const QUEUE_EDITS = 'agent-session.queued-message-edit.v1'
 const INSTALLS_HOST = 'agent-session.subscribe-installs-host.v1'
 
 function endReason(why: TerminalEnd): string {
@@ -98,15 +112,39 @@ export class AgentRelay {
     } else if (fence > (this.loose.get(k) ?? 0)) this.loose.set(k, fence)
   }
 
-  async send(hostId: string, sessionId: string, text: string, images: string[] = []): Promise<void> {
+  /** queue면 일하는 중일 때 기기가 맡아 둔다. 맡아 두지 못하는 옛 기기는 바로 받는다. */
+  async send(hostId: string, sessionId: string, text: string, images: string[] = [], queue = false): Promise<void> {
     const at = [this.opts.connection(hostId), sessionId, this.state(hostId, sessionId).fence] as const
     // `/clear`는 에이전트에게 하는 말이 아니라 orca가 하는 일이다.
     const clear = images.length ? null : /^\/clear(?:\s+(\S[\s\S]*))?$/i.exec(text.trim())
     if (clear?.[1]) throw new Error('/clear 뒤에는 글을 쓸 수 없다. 대화를 비운 뒤 따로 보낸다.')
     const { fence } = clear
       ? await this.opts.deps.clearAgentSession(...at)
-      : await this.opts.deps.sendAgentMessage(...at, text, ...(images.length ? [images] : []))
+      : queue && this.opts.capabilities(hostId).includes(QUEUES)
+        ? await this.opts.deps.sendAgentMessage(...at, text, images, { queue })
+        : await this.opts.deps.sendAgentMessage(...at, text, ...(images.length ? [images] : []))
     this.setFence(hostId, sessionId, fence)
+  }
+
+  async changeQueue(hostId: string, sessionId: string, action: QueueAction): Promise<void> {
+    const e = this.entries.get(key(hostId, sessionId))
+    let a = action
+    if (a.op === 'edit') {
+      const { messageId } = a
+      const card = e?.queue?.cards.find((c) => c.id === messageId)
+      if (!card) throw new QueuedGone()
+      // 화면은 첨부 참조를 모른다. 고친 글 뒤에 다시 붙인다.
+      a = { ...a, text: a.text + card.tail }
+    }
+    await this.opts.deps.changeQueue(this.opts.connection(hostId), sessionId, e?.fence ?? 0, a)
+  }
+
+  /** 화면에 보낼 대기열. 고치기를 모르는 기기에서는 고칠 수 없다고 한다. */
+  private queueOf(hostId: string, state: QueueState) {
+    const q = publicQueue(state)
+    return this.opts.capabilities(hostId).includes(QUEUE_EDITS)
+      ? q
+      : { ...q, messages: q.messages.map((m) => ({ ...m, editable: false })) }
   }
 
   private snapshot(e: Entry) {
@@ -117,6 +155,7 @@ export class AgentRelay {
       sessionId: e.sessionId,
       items: [...e.items.values()],
       working: e.working,
+      ...(e.queue ? { queue: this.queueOf(e.hostId, e.queue) } : {}),
     }
   }
 
@@ -166,6 +205,7 @@ export class AgentRelay {
     if (p.fence > e.fence) e.fence = p.fence
     e.working = p.working
     if (p.turnId) e.turnId = p.turnId
+    if (p.queue) e.queue = p.queue
     e.ready = true
     const snap = this.snapshot(e)
     for (const v of e.viewers) v.send(snap)
@@ -184,6 +224,7 @@ export class AgentRelay {
     if (b.working !== undefined) e.working = b.working
     if (b.turnId) e.turnId = b.turnId
     if (b.contextPercent !== undefined) e.contextPercent = b.contextPercent
+    if (b.queue) e.queue = b.queue
     const msg = {
       v: 1 as const,
       type: 'agent.items' as const,
@@ -193,6 +234,7 @@ export class AgentRelay {
       removed: b.removed,
       ...(b.working !== undefined ? { working: b.working } : {}),
       ...(b.contextPercent !== undefined ? { contextPercent: b.contextPercent } : {}),
+      ...(b.queue ? { queue: this.queueOf(e.hostId, b.queue) } : {}),
     }
     for (const v of e.viewers) v.send(msg)
   }

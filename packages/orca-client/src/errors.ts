@@ -52,6 +52,22 @@ export class QuestionGone extends Error {
   }
 }
 
+/** 대기 중이던 메시지가 이미 전달됐거나 없어졌다. 아무것도 바뀌지 않았다. */
+export class QueuedGone extends Error {
+  constructor() {
+    super('이미 전달됐거나 없어진 메시지다.')
+    this.name = 'QueuedGone'
+  }
+}
+
+/** 그 사이 다른 곳에서 고친 메시지다. 덮어쓰지 않았다. */
+export class QueuedChanged extends Error {
+  constructor() {
+    super('그 사이 바뀐 메시지다.')
+    this.name = 'QueuedChanged'
+  }
+}
+
 /** 기기의 orca가 이런 답을 받지 못한다. 아무것도 보내지 않았다. */
 export class AnswerUnsupported extends Error {
   constructor() {

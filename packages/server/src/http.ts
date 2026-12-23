@@ -6,6 +6,8 @@ import {
   AutoPermissionUnavailable,
   OrcaRpcError,
   QuestionGone,
+  QueuedChanged,
+  QueuedGone,
   SendOutcomeUnknown,
   SpeechRefused,
   UnexpectedOrcaResponse,
@@ -78,7 +80,9 @@ export function toApiError(e: unknown): { status: 400 | 404 | 502 | 500; body: A
     return { status: 502, body: { code: 'orca_error', message: e.message, orcaMethod: e.method } }
   if (e instanceof SendOutcomeUnknown)
     return { status: 502, body: { code: 'outcome_unknown', message: e.message, orcaMethod: e.method } }
-  if (e instanceof QuestionGone) return { status: 400, body: { code: 'request_gone', message: e.message } }
+  if (e instanceof QueuedChanged) return { status: 400, body: { code: 'conflict', message: e.message } }
+  if (e instanceof QuestionGone || e instanceof QueuedGone)
+    return { status: 400, body: { code: 'request_gone', message: e.message } }
   if (e instanceof AnswerUnsupported) return { status: 400, body: { code: 'answer_unsupported', message: e.message } }
   if (e instanceof SpeechRefused || e instanceof AutoPermissionUnavailable)
     return { status: 400, body: { code: 'bad_request', message: e.message } }
