@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 const calls: { method: string; params: Record<string, unknown> }[] = []
 let reply: unknown = { ok: true, fence: 3, value: {} }
 let failOn: string | undefined
+let drop: unknown
 vi.mock('../src/rpc.js', async (orig) => {
   const real = await orig<typeof import('../src/rpc.js')>()
   return {
@@ -10,6 +11,7 @@ vi.mock('../src/rpc.js', async (orig) => {
     ensureClientHome: () => {},
     callOrcaRaw: async (_conn: unknown, method: string, params: Record<string, unknown>) => {
       calls.push({ method, params })
+      if (drop) throw drop
       if (failOn === method) return { id: 'x', ok: false, error: { code: 'boom', message: '가득 참' } }
       return { id: 'x', ok: true, result: reply }
     },
@@ -22,16 +24,18 @@ const {
   createAgentStreamCallbacks,
   listAgents,
   respondApproval,
+  respondQuestion,
   sendAgentMessage,
   stopAgent,
   uploadAgentImage,
 } = await import('../src/agent-session.js')
-const { ClearBlocked } = await import('../src/errors.js')
+const { AnswerUnsupported, ClearBlocked, QuestionGone, SendOutcomeUnknown } = await import('../src/errors.js')
 const { orca } = await import('../src/orca-runtime.js')
 
 beforeEach(() => {
   calls.length = 0
   failOn = undefined
+  drop = undefined
   reply = { ok: true, fence: 3, value: {} }
 })
 
@@ -50,6 +54,54 @@ describe('에이전트 쓰기', () => {
       }),
     )
     expect(c.params).toMatchObject({ itemId: 'i', expectedRevision: 4, optionId: 'deny' })
+  })
+
+  test('질문의 답은 respondTo:question 지문으로 보낸다', async () => {
+    const answers = [{ questionId: 'q1', optionIds: ['a'], other: '글' }]
+    await respondQuestion({}, 'sess-0001', 2, { itemId: 'i', revision: 4, answers }, { structured: true })
+    const c = calls[0]!
+    const fields = { itemId: 'i', expectedRevision: 4, answers }
+    expect(c.method).toBe('agentSession.respondToQuestion')
+    expect(c.params).toMatchObject(fields)
+    expect((c.params.envelope as Record<string, unknown>).payloadFingerprint).toBe(
+      orca.structuredAgentSessionPayloadFingerprint({
+        method: 'agentSession.respondTo:question',
+        sessionId: 'sess-0001',
+        fields,
+      }),
+    )
+  })
+
+  test('묶음 답을 모르는 기기에는 선택지 하나만 보내고, 나머지는 요청하지 않는다', async () => {
+    const say = (answers: { questionId: string; optionIds: string[]; other?: string }[]) =>
+      respondQuestion({}, 'sess-0001', 2, { itemId: 'i', revision: 4, answers }, { structured: false })
+    await say([{ questionId: 'q1', optionIds: ['a'] }])
+    expect(calls[0]!.params).toMatchObject({ optionId: 'a' })
+    expect(calls[0]!.params).not.toHaveProperty('answers')
+    const one = { questionId: 'q1', optionIds: ['a'] }
+    for (const bad of [
+      [{ ...one, optionIds: ['a', 'b'] }],
+      [{ ...one, other: '글' }],
+      [one, one],
+      [{ ...one, optionIds: [] }],
+    ])
+      await expect(say(bad)).rejects.toBeInstanceOf(AnswerUnsupported)
+    expect(calls).toHaveLength(1)
+  })
+
+  test('답을 보낸 뒤 끊기면 결과를 모른다고 하고 다시 보내지 않는다', async () => {
+    drop = new Error('closed')
+    const a = { itemId: 'i', revision: 4, answers: [{ questionId: 'q1', optionIds: ['a'] }] }
+    await expect(respondQuestion({}, 'sess-0001', 2, a, { structured: true })).rejects.toBeInstanceOf(
+      SendOutcomeUnknown,
+    )
+    expect(calls).toHaveLength(1)
+  })
+
+  test('이미 끝난 질문이면 QuestionGone이다', async () => {
+    reply = { ok: false, refusal: { code: 'agent_session_item_revision_stale', message: 'moved on' } }
+    const a = { itemId: 'i', revision: 4, answers: [{ questionId: 'q1', optionIds: ['a'] }] }
+    await expect(respondQuestion({}, 'sess-0001', 2, a, { structured: true })).rejects.toBeInstanceOf(QuestionGone)
   })
 
   test('unknown fence goes out as null, not 0', async () => {

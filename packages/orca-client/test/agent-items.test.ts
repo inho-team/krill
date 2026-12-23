@@ -193,3 +193,80 @@ describe('orca 항목 → krill 항목', () => {
     })
   })
 })
+
+describe('질문', () => {
+  const question = (extra: Record<string, unknown>) =>
+    mapAgentItem(item({ kind: 'question', question: '무엇?', options: [], resolution: { state: 'pending' }, ...extra }))
+
+  test('묶음 질문을 옮긴다', () => {
+    const ask = question({
+      questions: [
+        {
+          id: 'a',
+          question: '색?',
+          header: '색',
+          multiSelect: true,
+          options: [{ id: 'r', label: '빨강', description: '따뜻함', preview: '##' }],
+          skippable: true,
+        },
+        {
+          id: 'b',
+          question: '이름?',
+          multiSelect: false,
+          options: [],
+          freeTextQuestionId: 'b',
+          freeTextInput: { multiline: true, initialValue: '초안', placeholder: '예' },
+        },
+      ],
+    }).ask
+    expect(ask).toEqual({
+      state: 'pending',
+      questions: [
+        {
+          id: 'a',
+          header: '색',
+          text: '색?',
+          options: [{ id: 'r', label: '빨강', description: '따뜻함', preview: '##' }],
+          multi: true,
+          skippable: true,
+        },
+        {
+          id: 'b',
+          text: '이름?',
+          options: [],
+          multi: false,
+          free: { multiline: true, allowEmpty: false, initial: '초안', placeholder: '예' },
+          skippable: false,
+        },
+      ],
+    })
+  })
+
+  test('단일 질문의 id는 freeTextQuestionId이고, 없으면 q1이다. 직접 쓰기는 그때만 받는다', () => {
+    expect(question({}).ask!.questions[0]).toMatchObject({ id: 'q1', text: '무엇?' })
+    expect(question({}).ask!.questions[0]!.free).toBeUndefined()
+    expect(question({ freeTextQuestionId: 'f' }).ask!.questions[0]).toMatchObject({ id: 'f', free: {} })
+    expect(question({}).text).toBe('무엇?')
+  })
+
+  test('답한 질문은 답을, 옛 기록은 고른 선택지를 답으로 준다', () => {
+    const answers = [{ questionId: 'q1', optionIds: ['x'], other: '글' }]
+    expect(question({ resolution: { state: 'resolved', selectedOptionId: 'x', answers } }).ask).toMatchObject({
+      state: 'resolved',
+      answers,
+    })
+    const options = [{ id: 'x', label: 'X' }]
+    expect(question({ options, resolution: { state: 'resolved', selectedOptionId: 'x' } }).ask!.answers).toEqual([
+      { questionId: 'q1', optionIds: ['x'] },
+    ])
+    expect(question({ resolution: { state: 'cancelled', selectedOptionId: null } }).ask).toMatchObject({
+      state: 'cancelled',
+    })
+  })
+
+  test('모르는 상태와 모르는 모양은 메서드 이름을 담은 오류다', () => {
+    expect(() => question({ resolution: { state: 'later' } })).toThrow(/agentSession\.subscribe/)
+    expect(() => question({ questions: 'x' })).toThrow(/agentSession\.subscribe/)
+    expect(() => question({ questions: [{ question: 'id 없음' }] })).toThrow(/agentSession\.subscribe/)
+  })
+})

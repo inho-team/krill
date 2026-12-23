@@ -1,6 +1,7 @@
 import {
   memberSession,
   type Alert,
+  type AgentAnswer,
   type AgentItem,
   type EmulatorDeviceSummary,
   type AgentModel,
@@ -95,6 +96,11 @@ export type Tab = TerminalTab | AgentTab | FileTab | DeviceTab | BrowserTab | Sp
 /** 에이전트 칸이 보는 대화(항목은 순서대로, itemId마다 가장 큰 revision). */
 export type AgentView = { items: AgentItem[]; working: boolean; contextPercent?: number }
 export type AgentSink = { update(view: AgentView): void; ended(reason: string): void }
+/**
+ * 질문에 답한 결과. sent: 기기가 받았다. unknown: 받았는지 모른다(같은 답을 다시 보내도 된다).
+ * gone: 이미 끝나거나 바뀐 질문이다. unsupported: 기기가 이런 답을 모른다. failed: 알림으로 알렸다.
+ */
+export type AnswerOutcome = 'sent' | 'unknown' | 'gone' | 'unsupported' | 'failed'
 export type AgentSession = { dispose(): void }
 export type AgentOptions = {
   models: AgentModel[]
@@ -1130,6 +1136,26 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
           revision,
           optionId,
         })
+    },
+    answer: async (tabId: string, itemId: string, revision: number, answers: AgentAnswer[]): Promise<AnswerOutcome> => {
+      const tab = agentTab(tabId)
+      if (!tab?.sessionId || state.disconnected) return 'failed'
+      const reqId = newId('req')
+      const done = request(reqId)
+      const { hostId, sessionId } = tab
+      client.send({ v: 1, type: 'agent.answer', reqId, hostId, sessionId, itemId, revision, answers })
+      try {
+        await done
+        return 'sent'
+      } catch (e) {
+        // 서버의 답이 아니면 답을 기다리다 연결이 끊긴 것이다.
+        const code = e instanceof ApiFailure ? e.error.code : 'outcome_unknown'
+        if (code === 'outcome_unknown') return 'unknown'
+        if (code === 'request_gone') return 'gone'
+        if (code === 'answer_unsupported') return 'unsupported'
+        notify(e)
+        return 'failed'
+      }
     },
     /** 모델 목록. 세션이 있으면 세션 옵션, 없으면 워크트리의 모델 목록을 읽는다. */
     agentOptions: async (tabId: string): Promise<AgentOptions> => {

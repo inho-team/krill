@@ -1,7 +1,9 @@
-import type { AgentItem } from '@krill/protocol'
+import type { AgentAnswer, AgentItem } from '@krill/protocol'
 import { createContext, memo, useContext, useMemo, type ReactNode } from 'react'
+import type { AnswerOutcome } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { Markdown } from './Markdown.js'
+import { QuestionCard } from './QuestionCard.js'
 import { badTurn, groupTools, Reasoning, ToolLine, ToolRun } from './ToolLines.js'
 import { Visual, type VisualSource } from './Visual.js'
 
@@ -12,6 +14,9 @@ type Props = {
   /** 에이전트가 일하는 중인지. 마지막 답이 쓰이는 중일 수 있다. */
   working: boolean
   onApprove(itemId: string, revision: number, optionId: string): void
+  onAnswer(itemId: string, revision: number, answers: AgentAnswer[]): Promise<AnswerOutcome>
+  /** 끊겼거나 끝난 세션이라 질문에 답할 수 없다. */
+  offline?: boolean
   /** 답 안의 그림을 읽는 방법(바뀌지 않는 값이어야 한다). */
   visuals?: VisualSource | undefined
   /** 모바일 변형(5.3절): 말풍선 82%, 승인 버튼 h44. */
@@ -22,7 +27,7 @@ const Mobile = createContext(false)
 const Visuals = createContext<VisualSource | undefined>(undefined)
 
 /** 대화 항목 목록(01-design-mockup 4.2절). 모르는 항목도 줄 하나로 보인다. */
-export function AgentItems({ items, working, visuals, onApprove, mobile = false }: Props) {
+export function AgentItems({ items, working, visuals, onApprove, onAnswer, offline = false, mobile = false }: Props) {
   const rows = useMemo(() => groupTools(items), [items])
   return (
     <Mobile.Provider value={mobile}>
@@ -32,7 +37,7 @@ export function AgentItems({ items, working, visuals, onApprove, mobile = false 
           return Array.isArray(row) ? (
             <ToolRun key={row[0]!.id} items={row} live={last} />
           ) : (
-            <Item key={row.id} item={row} writing={last} onApprove={onApprove} />
+            <Item key={row.id} item={row} writing={last} onApprove={onApprove} onAnswer={onAnswer} offline={offline} />
           )
         })}
       </Visuals.Provider>
@@ -45,10 +50,14 @@ const Item = memo(function Item({
   item,
   writing,
   onApprove,
+  onAnswer,
+  offline,
 }: {
   item: AgentItem
   writing: boolean
   onApprove: Props['onApprove']
+  onAnswer: Props['onAnswer']
+  offline: boolean
 }) {
   const { t } = useI18n()
   const mobile = useContext(Mobile)
@@ -111,22 +120,19 @@ const Item = memo(function Item({
         <Muted>{t('agent.unknown', { kind: 'approval' })}</Muted>
       )
     case 'question':
-      return (
+      return item.ask ? (
         <Answer>
-          <div
-            style={{
-              padding: '12px 14px',
-              borderRadius: 8,
-              border: '1px solid var(--line2)',
-              background: 'var(--surface)',
-            }}
-          >
-            <div className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
-              {t('agent.question')}
-            </div>
-            <div style={{ whiteSpace: 'pre-wrap' }}>{item.text}</div>
-          </div>
+          <QuestionCard
+            key={item.revision}
+            item={item}
+            ask={item.ask}
+            mobile={mobile}
+            disabled={offline}
+            onAnswer={onAnswer}
+          />
         </Answer>
+      ) : (
+        <Muted>{t('agent.unknown', { kind: 'question' })}</Muted>
       )
     case 'diff':
       return <Muted mono>{t('agent.diff', { path: item.label ?? '' })}</Muted>

@@ -370,6 +370,16 @@ export function createWsHandler(opts: WsOptions) {
             optionId: a.optionId,
           })
           return
+        case 'agent.answer':
+          await opts.deps.respondQuestion(
+            conn,
+            a.sessionId,
+            opts.agents.state(a.hostId, a.sessionId).fence,
+            { itemId: a.itemId, revision: a.revision, answers: a.answers },
+            { structured: capabilities.includes('agent-session.question-answers.v1') },
+          )
+          send({ v: 1, type: 'agent.done', reqId: a.reqId })
+          return
         case 'agent.options': {
           if (a.sessionId) {
             const { models, current } = await opts.deps.agentOptions(conn, a.sessionId)

@@ -89,7 +89,12 @@ test('일하는 중에는 접힌 묶음이 지금 도는 도구를 보인다', (
   ]
   const ui = (state: 'running' | 'completed') => (
     <I18nProvider lang="ko">
-      <AgentItems items={run(state)} working={state === 'running'} onApprove={() => undefined} />
+      <AgentItems
+        items={run(state)}
+        working={state === 'running'}
+        onApprove={() => undefined}
+        onAnswer={async () => 'sent'}
+      />
     </I18nProvider>
   )
   const r = render(ui('running'))

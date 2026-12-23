@@ -44,6 +44,22 @@ export class AutoPermissionUnavailable extends Error {
   }
 }
 
+/** 질문이 이미 끝났거나 바뀌었다. 이 답은 에이전트에게 가지 않았다. */
+export class QuestionGone extends Error {
+  constructor() {
+    super('이미 끝났거나 바뀐 질문이다.')
+    this.name = 'QuestionGone'
+  }
+}
+
+/** 기기의 orca가 이런 답을 받지 못한다. 아무것도 보내지 않았다. */
+export class AnswerUnsupported extends Error {
+  constructor() {
+    super('이 기기의 orca를 업데이트해야 답할 수 있어요.')
+    this.name = 'AnswerUnsupported'
+  }
+}
+
 /** orca가 글을 받지 않았다고 확실히 답했다. orca는 이 답을 요청 ID와 함께 기억하므로, 다시 보내려면 새 ID를 쓴다. */
 export class SendRefused extends OrcaRpcError {
   constructor(method: string, code: string, message: string) {

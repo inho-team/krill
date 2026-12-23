@@ -34,6 +34,8 @@ export type ApiErrorCode =
   | 'denied'
   /** 화면에서 본 요청이 이미 끝났거나 바뀌었다. */
   | 'request_gone'
+  /** 그 기기의 orca가 이런 답(여러 개, 직접 쓴 글)을 받지 못한다. */
+  | 'answer_unsupported'
   /** 고른 요소를 보낼 채팅이 닫혔다 */
   | 'session_gone'
   /** 그 기기의 orca가 채팅 그림을 받지 못한다 */

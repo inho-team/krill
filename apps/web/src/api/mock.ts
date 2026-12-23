@@ -745,6 +745,15 @@ export function createMockClient(device = false, chat?: MockChat): KrillClient {
           permissionModes: ['ask', 'accept-edits', 'auto', 'full-access'],
         })
       if (m.type === 'agent.setOption' && m.key === 'permissionMode') permission = m.value
+      if (m.type === 'agent.answer') {
+        const asked = (chat?.items ?? conversation).find((i) => i.id === m.itemId)
+        emit({ v: 1, type: 'agent.done', reqId: m.reqId })
+        if (asked?.ask) {
+          const ask = { ...asked.ask, state: 'resolved' as const, answers: m.answers }
+          const items = [{ ...asked, revision: m.revision + 1, ask }]
+          emit({ v: 1, type: 'agent.items', hostId: m.hostId, sessionId: m.sessionId, items, removed: [] })
+        }
+      }
       if ((m.type === 'agent.setOption' || m.type === 'agent.send') && m.reqId)
         emit({ v: 1, type: 'agent.done', reqId: m.reqId })
       if (m.type === 'terminal.open')

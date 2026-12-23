@@ -52,6 +52,7 @@ export type OrcaDeps = {
   attachAgentFiles: typeof orca.attachAgentFiles
   stopAgent: typeof orca.stopAgent
   respondApproval: typeof orca.respondApproval
+  respondQuestion: typeof orca.respondQuestion
   agentOptions: typeof orca.agentOptions
   agentModelCatalog: typeof orca.agentModelCatalog
   setAgentOption: typeof orca.setAgentOption
@@ -118,6 +119,7 @@ export function realOrcaDeps(): OrcaDeps {
     attachAgentFiles: orca.attachAgentFiles,
     stopAgent: orca.stopAgent,
     respondApproval: orca.respondApproval,
+    respondQuestion: orca.respondQuestion,
     agentOptions: orca.agentOptions,
     agentModelCatalog: orca.agentModelCatalog,
     setAgentOption: orca.setAgentOption,

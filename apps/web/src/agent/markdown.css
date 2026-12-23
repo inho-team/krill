@@ -305,3 +305,46 @@
 [data-layout='mobile'] .tool-line {
   min-height: 36px;
 }
+
+/* 에이전트의 질문 카드 */
+.question-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  box-sizing: border-box;
+  border: 1px solid var(--line3);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.question-option:hover {
+  background: var(--hover);
+}
+.question-option:has(:checked) {
+  border-color: var(--accent);
+}
+.question-option input {
+  flex: none;
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+}
+.question-option pre {
+  margin: 6px 0 0;
+  padding: 8px;
+  max-height: 200px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--bg);
+  font-size: 12px;
+  color: var(--text4);
+}
+.question-text {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--line3);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  resize: vertical;
+}

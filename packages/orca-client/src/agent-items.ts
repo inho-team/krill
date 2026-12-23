@@ -1,4 +1,4 @@
-import type { AgentItem, AgentStatus, AgentSummary } from '@krill/protocol'
+import type { AgentAnswer, AgentItem, AgentQuestion, AgentStatus, AgentSummary } from '@krill/protocol'
 import type * as z from 'zod'
 import { fileName, splitReferences } from './agent-files.js'
 import { answerParts } from './answer-parts.js'
@@ -82,6 +82,74 @@ function mapMessage(base: { id: string; revision: number }, body: Obj): AgentIte
   }
 }
 
+const ITEM_METHOD = 'agentSession.subscribe'
+
+function mapQuestion(raw: unknown, id: string | undefined): AgentQuestion {
+  if (!isObj(raw) || !id || typeof raw.question !== 'string' || !Array.isArray(raw.options))
+    throw badShape(ITEM_METHOD, raw, '질문에 id·question·options가 없다')
+  const header = str(raw.header)
+  const input = isObj(raw.freeTextInput) ? raw.freeTextInput : {}
+  const initial = str(input.initialValue)
+  const placeholder = str(input.placeholder)
+  return {
+    id,
+    ...(header ? { header } : {}),
+    text: raw.question,
+    options: raw.options.map((o) => {
+      if (!isObj(o) || typeof o.id !== 'string' || typeof o.label !== 'string')
+        throw badShape(ITEM_METHOD, raw, '선택지에 id·label이 없다')
+      const description = str(o.description)
+      const preview = str(o.preview)
+      return { id: o.id, label: o.label, ...(description ? { description } : {}), ...(preview ? { preview } : {}) }
+    }),
+    multi: raw.multiSelect === true,
+    ...(str(raw.freeTextQuestionId)
+      ? {
+          free: {
+            multiline: input.multiline === true,
+            allowEmpty: input.allowEmpty === true,
+            ...(initial ? { initial } : {}),
+            ...(placeholder ? { placeholder } : {}),
+          },
+        }
+      : {}),
+    skippable: raw.skippable === true,
+  }
+}
+
+/** 묶음 질문과 단일 질문을 한 모양으로 맞춘다. 단일 질문의 id는 orca와 같은 규칙(q1)으로 정한다. */
+function mapAsk(body: Obj): NonNullable<AgentItem['ask']> {
+  if (body.questions !== undefined && !Array.isArray(body.questions))
+    throw badShape(ITEM_METHOD, body, 'questions가 배열이 아니다')
+  const questions = body.questions
+    ? body.questions.map((q) => mapQuestion(q, isObj(q) ? str(q.id) : undefined))
+    : [mapQuestion(body, str(body.freeTextQuestionId) ?? 'q1')]
+  const res = isObj(body.resolution) ? body.resolution : {}
+  const state = res.state
+  if (state !== 'pending' && state !== 'resolved' && state !== 'cancelled')
+    throw badShape(ITEM_METHOD, body, `모르는 질문 상태: ${JSON.stringify(state)}`)
+  const answers = mapAnswers(res, questions)
+  return { questions, state, ...(answers ? { answers } : {}) }
+}
+
+function mapAnswers(res: Obj, questions: AgentQuestion[]): AgentAnswer[] | undefined {
+  if (Array.isArray(res.answers))
+    return res.answers.filter(isObj).map((a) => {
+      const other = str(a.other)
+      return {
+        questionId: str(a.questionId) ?? '',
+        optionIds: Array.isArray(a.optionIds) ? a.optionIds.filter((v) => typeof v === 'string') : [],
+        ...(other !== undefined ? { other } : {}),
+      }
+    })
+  // 옛 orca는 고른 선택지 하나만 남긴다.
+  const [only] = questions
+  const picked = str(res.selectedOptionId)
+  return picked && questions.length === 1 && only!.options.some((o) => o.id === picked)
+    ? [{ questionId: only!.id, optionIds: [picked] }]
+    : undefined
+}
+
 /** journal 항목 하나를 번역한다. itemId·body가 없으면 메서드 이름을 담은 오류. */
 export function mapAgentItem(raw: unknown): AgentItem {
   if (!isObj(raw) || typeof raw.itemId !== 'string' || !isObj(raw.body) || typeof raw.body.kind !== 'string')
@@ -126,7 +194,7 @@ export function mapAgentItem(raw: unknown): AgentItem {
       }
     }
     case 'question':
-      return { ...base, kind: 'question', text: str(body.question) ?? '' }
+      return { ...base, kind: 'question', text: str(body.question) ?? '', ask: mapAsk(body) }
     case 'diff':
       return { ...base, kind: 'diff', label: str(body.path) ?? '', text: str(body.patch) ?? '' }
     case 'status':
