@@ -132,7 +132,9 @@ export type OrcaBundle = {
     clientOperationId: string
     expectedRuntimeFence: number | null
     body: unknown
+    delivery?: 'queue-if-active'
   }): Record<string, unknown>
+  agentSessionSendBodyFingerprint(sessionId: string, body: unknown): string
   parseNativeChatVisualDirectiveLine(line: string): { file: string; title: string | null } | null
   isPendingNativeChatVisualDirectiveTail(lastLine: string): boolean
   NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE: number

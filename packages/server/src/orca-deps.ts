@@ -53,6 +53,7 @@ export type OrcaDeps = {
   stopAgent: typeof orca.stopAgent
   respondApproval: typeof orca.respondApproval
   respondQuestion: typeof orca.respondQuestion
+  changeQueue: typeof orca.changeQueue
   agentOptions: typeof orca.agentOptions
   agentModelCatalog: typeof orca.agentModelCatalog
   setAgentOption: typeof orca.setAgentOption
@@ -120,6 +121,7 @@ export function realOrcaDeps(): OrcaDeps {
     stopAgent: orca.stopAgent,
     respondApproval: orca.respondApproval,
     respondQuestion: orca.respondQuestion,
+    changeQueue: orca.changeQueue,
     agentOptions: orca.agentOptions,
     agentModelCatalog: orca.agentModelCatalog,
     setAgentOption: orca.setAgentOption,

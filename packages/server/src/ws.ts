@@ -380,6 +380,10 @@ export function createWsHandler(opts: WsOptions) {
           )
           send({ v: 1, type: 'agent.done', reqId: a.reqId })
           return
+        case 'agent.queue':
+          await opts.agents.changeQueue(a.hostId, a.sessionId, a.action)
+          send({ v: 1, type: 'agent.done', reqId: a.reqId })
+          return
         case 'agent.options': {
           if (a.sessionId) {
             const { models, current } = await opts.deps.agentOptions(conn, a.sessionId)

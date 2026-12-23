@@ -4,9 +4,12 @@ export {
   ClearBlocked,
   OrcaRpcError,
   QuestionGone,
+  QueuedChanged,
+  QueuedGone,
   SendOutcomeUnknown,
   SendRefused,
 } from './errors.js'
+export { publicQueue, type QueuedCard, type QueueState } from './agent-queue.js'
 export { expectShape, UnexpectedOrcaResponse } from './expect-shape.js'
 export { callOrca, callOrcaRaw, setOrcaClientHome, type CallOptions, type OrcaConnection } from './rpc.js'
 export { pairFromCode } from './pairing.js'
@@ -56,6 +59,7 @@ export {
   holdAgentSession,
   listAgents,
   openAgentStream,
+  changeQueue,
   respondApproval,
   respondQuestion,
   sendAgentMessage,

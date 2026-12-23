@@ -1,4 +1,17 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+/** 화면 폭에 맞는 길로 팀원의 채팅을 연다. */
+async function openMember(page: Page, width: number) {
+  if (width === 390) {
+    await page.getByRole('button', { name: /Bots/ }).click()
+    await page.locator('[data-member="m1"]').click()
+    return
+  }
+  // 좁은 창의 왼쪽 패널은 서랍이라 레일에서 연다.
+  if (width === 820) await page.getByRole('navigation').getByRole('button', { name: 'Bots' }).click()
+  else await page.getByRole('tab', { name: /^Bots/ }).click()
+  await page.locator('[data-member="m1"] button').first().click()
+}
 
 // 에이전트 탭 시안 수치(01-design-mockup 4.2절). 가짜 API의 견본 세션을 연다.
 test('에이전트 탭이 시안 수치와 같다', async ({ page }) => {
@@ -76,15 +89,7 @@ for (const width of [390, 820, 1440])
   test(`질문에 답한다(${width})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/?mock=1&lang=ko&chat=questions')
-    if (width === 390) {
-      await page.getByRole('button', { name: /Bots/ }).click()
-      await page.locator('[data-member="m1"]').click()
-    } else {
-      // 좁은 창의 왼쪽 패널은 서랍이라 레일에서 연다.
-      if (width === 820) await page.getByRole('navigation').getByRole('button', { name: 'Bots' }).click()
-      else await page.getByRole('tab', { name: /^Bots/ }).click()
-      await page.locator('[data-member="m1"] button').first().click()
-    }
+    await openMember(page, width)
     const card = page.locator('[data-item="question"]')
     await expect(card).toHaveCount(3)
     await expect(card.nth(0)).toContainText('응답함: 맥 미니')
@@ -105,4 +110,78 @@ for (const width of [390, 820, 1440])
     await card.nth(2).getByLabel('직접 쓰기').fill('겨울')
     await send.click()
     await expect(card.nth(2)).toContainText('응답함: 겨울')
+  })
+
+for (const width of [390, 820, 1440])
+  test(`대기 중인 메시지를 고치고 뺀다(${width})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/?mock=1&lang=ko&chat=queue')
+    await openMember(page, width)
+    const cards = page.locator('[data-queued]')
+    await expect(cards).toHaveCount(3)
+    const shot = async (name: string) => {
+      if (process.env.KRILL_E2E_SHOTS)
+        await page.screenshot({ path: `${process.env.KRILL_E2E_SHOTS}/${name}-${width}.png` })
+    }
+    await shot('queue')
+    // 카드는 입력창 바로 위에 같은 폭으로 서고, 옆으로 넘치지 않는다.
+    const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!
+    const [card, input] = [await box('[data-queued]'), await box('[data-composer]')]
+    expect(card.y + card.height).toBeLessThan(input.y)
+    expect([card.x, card.width]).toEqual([input.x, input.width])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+
+    const act = async (id: string, name: string) => {
+      const c = page.locator(`[data-queued="${id}"]`)
+      if (width === 390) {
+        await c.getByRole('button', { name: '메시지 동작' }).click()
+        expect((await c.getByRole('button', { name }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      }
+      await shot('queue-menu')
+      await c.getByRole('button', { name }).click()
+      return c
+    }
+    const first = await act('m1', '고치기')
+    await first.getByRole('textbox').fill('끝나면 화면 시험만 돌려 줘')
+    // 카드가 커져도 대화는 바닥에 머문다.
+    await expect(page.getByRole('log').locator('[data-item]').last()).toBeInViewport({ ratio: 1 })
+    await shot('queue-edit')
+    await first.getByRole('button', { name: '저장' }).click()
+    await expect(first).toContainText('끝나면 화면 시험만 돌려 줘')
+    await act('m2', '빼기')
+    await expect(page.locator('[data-queued="m2"]')).toHaveCount(0)
+    await expect(cards).toHaveCount(3)
+
+    await page.locator('[data-composer] textarea').fill('하나 더')
+    await expect(page.getByRole('button', { name: '보내기', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: /정지$/ })).toBeVisible()
+    await shot('queue-typing')
+  })
+
+test('멈춘 대기열을 이어 보낸다', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.goto('/?mock=1&lang=ko&chat=paused')
+  await openMember(page, 390)
+  const resume = page.getByRole('button', { name: '이어 보내기' })
+  if (process.env.KRILL_E2E_SHOTS) await page.screenshot({ path: `${process.env.KRILL_E2E_SHOTS}/queue-paused.png` })
+  await resume.click()
+  await expect(resume).toHaveCount(0)
+})
+
+for (const width of [320, 360, 390])
+  test(`좁은 폭에서도 입력창 단추가 눌리거나 넘치지 않는다(${width})`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 900 })
+    await page.goto('/?mock=1&lang=ko&chat=queue')
+    await openMember(page, 390)
+    await page.setViewportSize({ width, height: 640 })
+    const box = page.locator('[data-composer]')
+    await box.locator('textarea').fill('하나 더')
+    const outer = (await box.boundingBox())!
+    for (const name of ['파일 · 이미지 첨부', '권한', '음성 입력', /정지$/, '보내기']) {
+      const b = (await box.getByRole('button', { name, exact: true }).boundingBox())!
+      expect(b.width).toBeGreaterThanOrEqual(36)
+      expect(b.x + b.width).toBeLessThanOrEqual(outer.x + outer.width)
+    }
+    if (process.env.KRILL_E2E_SHOTS)
+      await page.screenshot({ path: `${process.env.KRILL_E2E_SHOTS}/narrow-${width}.png` })
   })

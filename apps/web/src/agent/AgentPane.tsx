@@ -5,10 +5,11 @@ import { ChatComputer } from '../computer/ChatComputer.js'
 import { useI18n } from '../i18n/index.js'
 import { AgentItems, type VisualSource } from './AgentItems.js'
 import { AssistantScope, assistantMessage, visibleRequest, type Target } from './Assistant.js'
-import { Composer } from './Composer.js'
+import { Composer, type ComposerHandle } from './Composer.js'
 import { engineOf } from './EngineMark.js'
 import { ModelMenu } from './ModelMenu.js'
 import { PermissionMenu } from './PermissionMenu.js'
+import { QueueList } from './QueueList.js'
 import { useStick } from './use-stick.js'
 
 /** 에이전트 탭 본문(01-design-mockup 4.2절): 가운데 736 대화 목록 + 컴포저. */
@@ -52,6 +53,7 @@ export function AgentPane({
     (s) => s.disconnected || s.hosts.some((h) => h.id === tab.hostId && h.state !== 'connected'),
   )
   const scroller = useRef<HTMLDivElement>(null)
+  const composer = useRef<ComposerHandle>(null)
   const log = useRef<HTMLDivElement>(null)
   // 사용자가 위로 올려 읽는 중이면 새 항목이 오거나 그림이 커져도 끌어내리지 않는다.
   const stick = useStick(scroller, log)
@@ -111,6 +113,7 @@ export function AgentPane({
     (itemId: string, revision: number, answers: AgentAnswer[]) => store.answer(tabId, itemId, revision, answers),
     [store, tabId],
   )
+  const onQueueNote = useCallback((note: string, text?: string) => composer.current?.take(note, text), [])
   const visuals = useMemo<VisualSource | undefined>(
     () =>
       sessionId
@@ -197,7 +200,18 @@ export function AgentPane({
         </div>
       </div>
       {sessionId && <ChatComputer store={store} hostId={hostId} sessionId={sessionId} mobile={mobile} />}
+      {view.queue && (
+        <QueueList
+          queue={view.queue}
+          mobile={mobile}
+          disabled={offline || !!ended}
+          onAction={(action) => store.changeQueue(tabId, action)}
+          onNote={onQueueNote}
+          {...(tab.assistant ? { visible: visibleRequest } : {})}
+        />
+      )}
       <Composer
+        ref={composer}
         agent={tab.agent}
         fixedModel={!!tab.assistant && !sessionId}
         agentName={tab.assistant ? t('assistant.name') : tab.memberId ? tab.title : engineOf(tab.agent).name}

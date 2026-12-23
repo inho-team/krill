@@ -1,7 +1,7 @@
-import type { AgentItem, AgentPart, AgentVisual } from '@krill/protocol'
+import type { AgentItem, AgentPart, AgentQueue, AgentVisual, QueuedMessage } from '@krill/protocol'
 
 /** 화면 시험용 대화. 주소의 chat= 값으로 고른다. 없으면 시안의 견본 대화를 쓴다. */
-export type MockChat = { items: AgentItem[]; working: boolean }
+export type MockChat = { items: AgentItem[]; working: boolean; queue?: AgentQueue }
 
 const user: AgentItem = { id: 'u1', revision: 1, kind: 'user', text: 'Show me' }
 
@@ -180,10 +180,33 @@ const questions: AgentItem[] = [
   },
 ]
 
+const queued = (id: string, text: string, more: Partial<QueuedMessage> = {}): QueuedMessage => ({
+  id,
+  text,
+  version: `${id}-1`,
+  state: 'waiting',
+  held: false,
+  editable: true,
+  ...more,
+})
+const queue: AgentQueue = {
+  messages: [
+    queued('m1', '끝나면 시험도 돌려 줘'),
+    queued('m2', '화면 캡처를 390, 820, 1440 폭으로 남기고, 달라진 곳이 있으면 무엇이 왜 달라졌는지 함께 적어 줘', {
+      files: ['design.png'],
+    }),
+    queued('m3', '릴리스 노트를 써 줘'),
+    queued('m4', '마지막으로 커밋해 줘', { state: 'returned', held: true }),
+  ],
+  paused: false,
+}
+
 export function mockChat(kind: string | null): MockChat | undefined {
   if (kind === 'markdown')
     return { items: [user, { id: 'a1', revision: 1, kind: 'assistant', text: markdown }], working: false }
   if (kind === 'questions') return { items: questions, working: true }
+  if (kind === 'queue') return { items: work, working: true, queue }
+  if (kind === 'paused') return { items: work, working: false, queue: { ...queue, paused: true } }
   if (kind === 'work') return { items: work, working: false }
   if (kind === 'attack')
     return {

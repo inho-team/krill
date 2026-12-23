@@ -103,10 +103,10 @@ export async function sendWithFiles(
   text: string,
   files: File[],
 ): Promise<void> {
-  if (!files.length) return agents.send(t.hostId, sessionId, text)
+  if (!files.length) return agents.send(t.hostId, sessionId, text, [], true)
   requireAttachments(t)
   const said = await deps.attachAgentFiles(t.conn, { sessionId, text, files })
-  await agents.send(t.hostId, sessionId, said.text, said.images)
+  await agents.send(t.hostId, sessionId, said.text, said.images, true)
 }
 
 /**

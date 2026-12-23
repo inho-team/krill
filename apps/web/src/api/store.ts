@@ -5,8 +5,10 @@ import {
   type AgentItem,
   type EmulatorDeviceSummary,
   type AgentModel,
+  type AgentQueue,
   type ApiError,
   type PermissionMode,
+  type QueueAction,
   type AgentStatus,
   type AgentSummary,
   type BrowserLoginState,
@@ -94,13 +96,15 @@ export type SpaceTab = { id: string; kind: 'space'; spaceId: string; title: stri
 export type ScreenTab = { id: string; kind: 'screen'; hostId: string; title: string }
 export type Tab = TerminalTab | AgentTab | FileTab | DeviceTab | BrowserTab | SpaceTab | ScreenTab
 /** 에이전트 칸이 보는 대화(항목은 순서대로, itemId마다 가장 큰 revision). */
-export type AgentView = { items: AgentItem[]; working: boolean; contextPercent?: number }
+export type AgentView = { items: AgentItem[]; working: boolean; contextPercent?: number; queue?: AgentQueue }
 export type AgentSink = { update(view: AgentView): void; ended(reason: string): void }
 /**
  * 질문에 답한 결과. sent: 기기가 받았다. unknown: 받았는지 모른다(같은 답을 다시 보내도 된다).
  * gone: 이미 끝나거나 바뀐 질문이다. unsupported: 기기가 이런 답을 모른다. failed: 알림으로 알렸다.
  */
 export type AnswerOutcome = 'sent' | 'unknown' | 'gone' | 'unsupported' | 'failed'
+/** 대기 중인 메시지를 다룬 결과. gone: 이미 전달됐거나 없다. changed: 그 사이 다른 곳에서 고쳤다. */
+export type QueueOutcome = 'done' | 'unknown' | 'gone' | 'changed' | 'failed'
 export type AgentSession = { dispose(): void }
 export type AgentOptions = {
   models: AgentModel[]
@@ -977,6 +981,7 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
       const items = new Map<string, AgentItem>()
       let working = false
       let contextPercent: number | undefined
+      let queue: AgentQueue | undefined
       let hostState = state.hosts.find((h) => h.id === hostId)?.state
       let disposed = false
       let retry = 0
@@ -986,6 +991,7 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
           items: [...items.values()],
           working,
           ...(contextPercent !== undefined ? { contextPercent } : {}),
+          ...(queue ? { queue } : {}),
         })
       let attaching: string | undefined
       const retryAttach = () => {
@@ -1024,6 +1030,7 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
           items.clear()
           for (const i of m.items) items.set(i.id, i)
           working = m.working
+          queue = m.queue
           push()
         } else if (m.type === 'agent.items') {
           for (const i of m.items) {
@@ -1034,6 +1041,7 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
           for (const id of m.removed) items.delete(id)
           if (m.working !== undefined) working = m.working
           if (m.contextPercent !== undefined) contextPercent = m.contextPercent
+          if (m.queue) queue = m.queue
           push()
         } else if (m.type === 'agent.ended') {
           sink.ended(m.reason)
@@ -1153,6 +1161,25 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
         if (code === 'outcome_unknown') return 'unknown'
         if (code === 'request_gone') return 'gone'
         if (code === 'answer_unsupported') return 'unsupported'
+        notify(e)
+        return 'failed'
+      }
+    },
+    /** 대기 중인 메시지를 다룬다. 바뀐 목록은 구독으로 온다. */
+    changeQueue: async (tabId: string, action: QueueAction): Promise<QueueOutcome> => {
+      const tab = agentTab(tabId)
+      if (!tab?.sessionId || state.disconnected) return 'failed'
+      const reqId = newId('req')
+      const done = request(reqId)
+      client.send({ v: 1, type: 'agent.queue', reqId, hostId: tab.hostId, sessionId: tab.sessionId, action })
+      try {
+        await done
+        return 'done'
+      } catch (e) {
+        const code = e instanceof ApiFailure ? e.error.code : 'outcome_unknown'
+        if (code === 'outcome_unknown') return 'unknown'
+        if (code === 'request_gone') return 'gone'
+        if (code === 'conflict') return 'changed'
         notify(e)
         return 'failed'
       }

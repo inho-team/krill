@@ -58,8 +58,10 @@ SOFTWARE.
 
 - `src/shared/agent-launch/permissions/agent-chat-permission-support.ts`: 도구마다 고를 수 있는 권한 표(`src/agent-permissions.ts`)
 - `src/shared/native-chat/input/composer/agent-image-paste.ts`, `agent-inline-image-types.ts`: 파일 참조 표기와 그림 형식(`src/agent-files.ts`)
+- `src/shared/agent-session/requests/structured-agent-session-send-mutation.ts`: 대기 중인 메시지의 내용 지문. 코드를 그대로 쓴다(`src/orca.ts`의 `agentSessionSendBodyFingerprint`)
+- orca의 `queuedMessageEditableText`: 대기 중인 메시지를 고칠 수 있는 조건(`src/agent-queue.ts`)
 
-위 MIT 라이선스 아래 같은 고정 커밋의 내용을 krill 코드로 옮겨 적은 것이다.
+코드를 그대로 쓴다고 적은 것 말고는 위 MIT 라이선스 아래 같은 고정 커밋의 내용을 krill 코드로 옮겨 적은 것이다.
 
 ## scrcpy-server v2.4 (`vendor/scrcpy-server-v2.4`)
 

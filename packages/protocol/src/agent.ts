@@ -102,6 +102,30 @@ const Text = z.string().max(256 * 1024)
 /** 글이 비면 파일이라도 있어야 한다. */
 const hasContent = (m: { text: string; files?: string[] | undefined }) => m.text.length > 0 || !!m.files?.length
 
+/** 에이전트가 일하는 동안 기기가 맡아 둔 메시지. */
+export type QueuedMessage = {
+  id: string
+  text: string
+  files?: string[]
+  /** 이 내용의 판. 고칠 때 함께 보내 그 사이의 다른 수정을 덮어쓰지 않는다. */
+  version: string
+  /** returned: 보내려다 실패해 돌아왔다. */
+  state: 'waiting' | 'returned'
+  /** 저절로 보내지 않는다. 사람이 보내야 한다. */
+  held: boolean
+  editable: boolean
+}
+/** paused면 이어 보내기를 누를 때까지 모두 기다린다. */
+export type AgentQueue = { messages: QueuedMessage[]; paused: boolean }
+
+export const QueueAction = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('send'), messageId: z.string().min(1) }).strict(),
+  z.object({ op: z.literal('remove'), messageId: z.string().min(1) }).strict(),
+  z.object({ op: z.literal('edit'), messageId: z.string().min(1), version: z.string(), text: Text }).strict(),
+  z.object({ op: z.literal('resume') }).strict(),
+])
+export type QueueAction = z.infer<typeof QueueAction>
+
 /** 화면 → 서버(에이전트) */
 export const agentClientMessages = [
   z
@@ -167,6 +191,8 @@ export const agentClientMessages = [
       answers: z.array(AgentAnswer).min(1).max(4),
     })
     .strict(),
+  /** 대기 중인 메시지를 다룬다. 답은 agent.answer와 같다. */
+  z.object({ v: z.literal(1), type: z.literal('agent.queue'), reqId: z.string(), ...S, action: QueueAction }).strict(),
   z.object({
     v: z.literal(1),
     type: z.literal('agent.options'),
@@ -195,7 +221,15 @@ export const agentClientMessages = [
 export type AgentServerMessage =
   | { v: 1; type: 'agents.changed'; hostId: string; sessions: AgentSummary[]; available: string[] }
   | { v: 1; type: 'agent.created'; reqId: string; hostId: string; sessionId: string }
-  | { v: 1; type: 'agent.snapshot'; hostId: string; sessionId: string; items: AgentItem[]; working: boolean }
+  | {
+      v: 1
+      type: 'agent.snapshot'
+      hostId: string
+      sessionId: string
+      items: AgentItem[]
+      working: boolean
+      queue?: AgentQueue
+    }
   | {
       v: 1
       type: 'agent.items'
@@ -205,6 +239,8 @@ export type AgentServerMessage =
       removed: string[]
       working?: boolean
       contextPercent?: number
+      /** 없으면 대기열은 그대로다. */
+      queue?: AgentQueue
     }
   | { v: 1; type: 'agent.ended'; hostId: string; sessionId: string; reason: string }
   | {

@@ -19,6 +19,7 @@ vi.mock('../src/rpc.js', async (orig) => {
 })
 
 const {
+  changeQueue,
   clearAgentSession,
   createAgentStatusCallbacks,
   createAgentStreamCallbacks,
@@ -29,7 +30,8 @@ const {
   stopAgent,
   uploadAgentImage,
 } = await import('../src/agent-session.js')
-const { AnswerUnsupported, ClearBlocked, QuestionGone, SendOutcomeUnknown } = await import('../src/errors.js')
+const { AnswerUnsupported, ClearBlocked, QuestionGone, QueuedChanged, QueuedGone, SendOutcomeUnknown } =
+  await import('../src/errors.js')
 const { orca } = await import('../src/orca-runtime.js')
 
 beforeEach(() => {
@@ -102,6 +104,39 @@ describe('에이전트 쓰기', () => {
     reply = { ok: false, refusal: { code: 'agent_session_item_revision_stale', message: 'moved on' } }
     const a = { itemId: 'i', revision: 4, answers: [{ questionId: 'q1', optionIds: ['a'] }] }
     await expect(respondQuestion({}, 'sess-0001', 2, a, { structured: true })).rejects.toBeInstanceOf(QuestionGone)
+  })
+
+  test('대기열에 둘 때만 delivery를 붙이고 지문에도 넣는다', async () => {
+    await sendAgentMessage({}, 'sess-0001', 1, 'hi')
+    await sendAgentMessage({}, 'sess-0001', 1, 'hi', [], { queue: true })
+    const print = (i: number) => (calls[i]!.params.envelope as Record<string, unknown>).payloadFingerprint
+    expect(calls[0]!.params).not.toHaveProperty('delivery')
+    expect(calls[1]!.params).toMatchObject({ delivery: 'queue-if-active' })
+    expect(print(0)).not.toBe(print(1))
+  })
+
+  test('대기 메시지를 다루고, 이미 전달됐거나 바뀐 것은 했다고 하지 않는다', async () => {
+    const act = (a: Parameters<typeof changeQueue>[3], value: object) => {
+      reply = { ok: true, fence: 3, value }
+      return changeQueue({}, 'sess-0001', 2, a)
+    }
+    const edit = { op: 'edit', messageId: 'm', version: 'f'.repeat(64), text: '새 글' } as const
+    await act({ op: 'send', messageId: 'm' }, {})
+    await act({ op: 'resume' }, { resumed: true })
+    await act({ op: 'remove', messageId: 'm' }, { deleted: true, messageId: 'm' })
+    await act(edit, { status: 'updated' })
+    expect(calls.map((c) => c.method)).toEqual([
+      'agentSession.queuedMessageSend',
+      'agentSession.queuedMessagesResume',
+      'agentSession.queuedMessageDelete',
+      'agentSession.queuedMessageUpdate',
+    ])
+    expect(calls[3]!.params).toMatchObject({ messageId: 'm', expectedBodyFingerprint: edit.version, text: '새 글' })
+    const gone = { deleted: false, disposition: 'dispatched' }
+    await expect(act({ op: 'remove', messageId: 'm' }, gone)).rejects.toBeInstanceOf(QueuedGone)
+    await expect(act(edit, { status: 'gone' })).rejects.toBeInstanceOf(QueuedGone)
+    await expect(act(edit, { status: 'changed' })).rejects.toBeInstanceOf(QueuedChanged)
+    await expect(act(edit, { status: '?' })).rejects.toThrow(/queuedMessageUpdate/)
   })
 
   test('unknown fence goes out as null, not 0', async () => {
@@ -250,7 +285,7 @@ describe('에이전트 구독', () => {
 
   test('agent stream maps snapshot and batch', () => {
     const got: unknown[] = []
-    const cb = createAgentStreamCallbacks({
+    const cb = createAgentStreamCallbacks('sess-0001', {
       onPage: (p) => got.push(['page', p.items.map((i) => i.kind), p.fence, p.working, p.turnId]),
       onBatch: (b) => got.push(['batch', b.items.map((i) => i.id), b.removed, b.fence, b.working, b.contextPercent]),
       onEnd: (w) => got.push(['end', w]),
@@ -281,7 +316,11 @@ describe('에이전트 구독', () => {
 
   test('agent stream ends on unknown frame with method name', () => {
     const got: unknown[] = []
-    const cb = createAgentStreamCallbacks({ onPage: () => {}, onBatch: () => {}, onEnd: (w) => got.push(w) })
+    const cb = createAgentStreamCallbacks('sess-0001', {
+      onPage: () => {},
+      onBatch: () => {},
+      onEnd: (w) => got.push(w),
+    })
     cb.onResponse({ id: '1', ok: true, result: { type: 'weird' } })
     expect(String((got[0] as { error: string }).error)).toMatch(/agentSession\.subscribe:.*모르는 프레임/)
   })

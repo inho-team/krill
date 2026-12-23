@@ -388,6 +388,7 @@ const MOCK_PIN = '123456'
 export function createMockClient(device = false, chat?: MockChat): KrillClient {
   const listeners = new Set<(m: ServerMessage) => void>()
   let n = 10
+  let queue = chat?.queue
   let settings: KrillSettings = DEFAULT_SETTINGS
   let teams = mockTeams()
   let tickets = mockTickets()
@@ -721,6 +722,7 @@ export function createMockClient(device = false, chat?: MockChat): KrillClient {
           hostId: m.hostId,
           sessionId: m.sessionId,
           ...(chat ?? { items: conversation, working: true }),
+          ...(queue ? { queue } : {}),
         })
       if (m.type === 'agent.options')
         emit({
@@ -753,6 +755,24 @@ export function createMockClient(device = false, chat?: MockChat): KrillClient {
           const items = [{ ...asked, revision: m.revision + 1, ask }]
           emit({ v: 1, type: 'agent.items', hostId: m.hostId, sessionId: m.sessionId, items, removed: [] })
         }
+      }
+      if (m.type === 'agent.queue' && queue) {
+        const a = m.action
+        queue =
+          a.op === 'resume'
+            ? { ...queue, paused: false }
+            : {
+                ...queue,
+                messages: queue.messages.flatMap((x) =>
+                  x.id !== a.messageId
+                    ? [x]
+                    : a.op === 'edit'
+                      ? [{ ...x, text: a.text, version: `${x.version}+` }]
+                      : [],
+                ),
+              }
+        emit({ v: 1, type: 'agent.done', reqId: m.reqId })
+        emit({ v: 1, type: 'agent.items', hostId: m.hostId, sessionId: m.sessionId, items: [], removed: [], queue })
       }
       if ((m.type === 'agent.setOption' || m.type === 'agent.send') && m.reqId)
         emit({ v: 1, type: 'agent.done', reqId: m.reqId })

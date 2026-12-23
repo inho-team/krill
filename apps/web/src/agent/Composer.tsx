@@ -1,5 +1,5 @@
 import type { PermissionMode } from '@krill/protocol'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { ArrowUpIcon, ChevronDown, CloseIcon, MicIcon, PlusIcon, ShieldIcon } from '../theme/icons.js'
 import { useDictation, type VoiceSource } from '../voice/use-dictation.js'
@@ -8,7 +8,11 @@ import { addFiles, Attachments, filesOf } from './Attachments.js'
 import { EngineMark } from './EngineMark.js'
 import { isMode } from './PermissionMenu.js'
 
+/** 입력창 밖에서 알릴 말과, 밖에서 쓰던 글을 받는다. */
+export type ComposerHandle = { take(note: string, text?: string): void }
+
 type Props = {
+  ref?: Ref<ComposerHandle>
   agent: string
   /** 화면에 쓰는 엔진 이름(Claude Code 등). */
   agentName: string
@@ -50,6 +54,17 @@ export function Composer(p: Props) {
     alive.current = true
     return () => void (alive.current = false)
   }, [])
+
+  useImperativeHandle(
+    p.ref,
+    () => ({
+      take: (said, more) => {
+        setNote(said)
+        if (more) setText((now) => (now.trim() ? `${now}\n${more}` : more))
+      },
+    }),
+    [],
+  )
 
   const attach = (more: File[]) => {
     if (!more.length || sending) return
@@ -96,12 +111,14 @@ export function Composer(p: Props) {
   const iconBtn = {
     width: 36,
     height: 36,
+    flex: 'none',
     borderRadius: 10,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     color: 'var(--text4)',
   } as const
+  const shrink = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' } as const
   return (
     <div style={{ padding: '4px 16px 16px', maxWidth: 768, width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
       <div
@@ -238,7 +255,8 @@ export function Composer(p: Props) {
             {p.permissionMenu}
           </div>
           <span style={{ flex: 1 }} />
-          <div style={{ position: 'relative' }} onMouseDown={(e) => e.stopPropagation()}>
+          {/* 좁으면 단추 대신 모델 이름이 줄어든다. */}
+          <div style={{ position: 'relative', minWidth: 34 }} onMouseDown={(e) => e.stopPropagation()}>
             <button
               disabled={p.fixedModel}
               aria-label={t('agent.model')}
@@ -246,7 +264,9 @@ export function Composer(p: Props) {
               onClick={p.onModelClick}
               style={{
                 height: 36,
-                padding: '0 10px',
+                maxWidth: '100%',
+                overflow: 'hidden',
+                padding: '0 9px',
                 borderRadius: 10,
                 display: 'flex',
                 alignItems: 'center',
@@ -257,13 +277,17 @@ export function Composer(p: Props) {
               }}
             >
               <EngineMark agent={p.agent} size={16} />
-              <span style={{ fontWeight: 600, color: 'var(--text)' }}>{p.modelLabel ?? t('agent.modelDefault')}</span>
-              {p.effortLabel && <span style={{ color: 'var(--muted)' }}>{p.effortLabel}</span>}
+              <span style={{ ...shrink, fontWeight: 600, color: 'var(--text)' }}>
+                {p.modelLabel ?? t('agent.modelDefault')}
+              </span>
+              {p.effortLabel && (
+                <span style={{ ...shrink, flexShrink: 20, color: 'var(--muted)' }}>{p.effortLabel}</span>
+              )}
               {!p.fixedModel && <ChevronDown size={12} />}
             </button>
             {p.modelMenu}
           </div>
-          <ContextRing percent={p.contextPercent} />
+          {(!p.compact || p.contextPercent !== undefined) && <ContextRing percent={p.contextPercent} />}
           {listening && (
             <button
               aria-label={t('voice.cancel')}
@@ -306,7 +330,7 @@ export function Composer(p: Props) {
               />
             )}
           </div>
-          {p.working ? (
+          {p.working && (
             <button
               aria-label={t('agent.stop', { agent: p.agentName })}
               title={t('agent.stopTitle')}
@@ -314,6 +338,7 @@ export function Composer(p: Props) {
               style={{
                 width: 36,
                 height: 36,
+                flex: 'none',
                 marginLeft: 4,
                 borderRadius: '50%',
                 background: 'var(--hover)',
@@ -325,7 +350,8 @@ export function Composer(p: Props) {
             >
               <span style={{ width: 12, height: 12, borderRadius: 2, background: 'var(--text)' }} />
             </button>
-          ) : (
+          )}
+          {(!p.working || ready || sending) && (
             <button
               aria-label={t('agent.send')}
               title={t('agent.send')}
@@ -334,6 +360,7 @@ export function Composer(p: Props) {
               style={{
                 width: 36,
                 height: 36,
+                flex: 'none',
                 marginLeft: 4,
                 borderRadius: '50%',
                 background: ready ? 'var(--accent)' : 'var(--hover)',
@@ -361,7 +388,7 @@ function ContextRing({ percent }: { percent?: number }) {
   return (
     <span
       title={p === undefined ? undefined : t('agent.context', { percent: Math.round(p) })}
-      style={{ width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+      style={{ width: 36, height: 36, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
     >
       {p !== undefined && (
         <svg width={20} height={20} viewBox="0 0 20 20" aria-hidden="true">
