@@ -6,6 +6,8 @@ import { SpaceList } from '../browser/SpaceList.js'
 import { useI18n } from '../i18n/index.js'
 import { ChevronDown, DefaultBranchIcon, PlusIcon, TerminalIcon, WorktreeIcon } from '../theme/icons.js'
 import type { RepoAt } from '../worktree/NewWorktreeDialog.js'
+import type { WorktreeAt } from '../worktree/RemoveWorktreeDialog.js'
+import { useLongPress } from '../theme/long-press.js'
 import { SpaceButton, spaceOpener, STATUS_BADGE } from './AgentsPanel.js'
 
 type Props = {
@@ -22,6 +24,8 @@ type Props = {
   onNewTerminal(ref: WorktreeRef): void
   /** 저장소에 새 워크트리를 만든다. */
   onNewWorktree?(at: RepoAt): void
+  /** 워크트리 줄의 문맥 메뉴. 본 워크트리에서는 부르지 않는다. */
+  onWorktreeMenu?(at: WorktreeAt, x: number, y: number): void
   onOpenAgent?(hostId: string, sessionId: string): void
   onSpace?(spaceId: string): void
 }
@@ -69,12 +73,17 @@ export function SpacesTree({
   onOpenTerminal,
   onNewTerminal,
   onNewWorktree,
+  onWorktreeMenu,
   onOpenAgent,
   onSpace,
 }: Props) {
   const { t } = useI18n()
   const [closed, setClosed] = useState<Record<string, boolean>>({})
   const toggle = (k: string) => setClosed((c) => ({ ...c, [k]: !c[k] }))
+  const menu = useLongPress((x, y, el) => {
+    const { host = '', worktree = '', name = '' } = el.dataset
+    onWorktreeMenu?.({ hostId: host, worktreeId: worktree, name }, x, y)
+  })
   const now = useNow(hosts.some((h) => h.state === 'disconnected'))
 
   return (
@@ -239,7 +248,16 @@ export function SpacesTree({
                             <div
                               className="row"
                               data-kind="worktree"
+                              {...(!wt.isMain &&
+                                onWorktreeMenu &&
+                                host.state === 'connected' && {
+                                  'data-host': host.id,
+                                  'data-worktree': wt.id,
+                                  'data-name': wt.displayName,
+                                  ...menu,
+                                })}
                               style={{
+                                WebkitTouchCallout: 'none',
                                 display: 'flex',
                                 alignItems: 'center',
                                 background: isSel ? 'var(--hover)' : undefined,

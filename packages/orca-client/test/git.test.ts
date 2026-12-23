@@ -17,7 +17,7 @@ vi.mock('../src/rpc.js', async (orig) => {
   }
 })
 
-const { orcaGit } = await import('../src/git.js')
+const { orcaGit, parseGitStatus } = await import('../src/git.js')
 const { orcaFiles } = await import('../src/files.js')
 const { UnexpectedOrcaResponse } = await import('../src/expect-shape.js')
 const { OrcaRpcError } = await import('../src/errors.js')
@@ -287,4 +287,14 @@ test('binary file read returns a binary marker instead of failing', async () => 
     size: 0,
     binary: true,
   })
+})
+
+test('변경 목록이 잘렸거나 git이 읽지 못했으면 전부가 아니라고 표시한다', () => {
+  const read = (more: object) => parseGitStatus({ entries: [], conflictOperation: 'unknown', ...more }).incomplete
+  expect([read({}), read({ didHitLimit: false }), read({ didHitLimit: true }), read({ readError: 'fatal' })]).toEqual([
+    undefined,
+    undefined,
+    true,
+    true,
+  ])
 })

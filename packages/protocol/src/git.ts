@@ -23,6 +23,8 @@ export type GitStatus = {
   changes: GitChange[]
   /** 진행 중인 merge·rebase 같은 작업(orca 값 그대로, 없으면 'unknown'). */
   operation: string
+  /** 변경이 너무 많거나 git이 읽지 못해 changes가 전부가 아니다. */
+  incomplete?: true
 }
 export type GitRefKind = 'head' | 'local' | 'remote' | 'tag'
 export type GitRef = { name: string; kind: GitRefKind }

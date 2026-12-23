@@ -45,6 +45,8 @@ const StatusShape = z
       .object({ hasUpstream: z.boolean(), ahead: z.number(), behind: z.number() })
       .passthrough()
       .optional(),
+    didHitLimit: z.boolean().optional(),
+    readError: z.string().optional(),
   })
   .passthrough()
 
@@ -107,6 +109,7 @@ export function parseGitStatus(result: unknown): GitStatus {
     ahead: r.upstreamStatus?.ahead ?? 0,
     behind: r.upstreamStatus?.behind ?? 0,
     operation: r.conflictOperation,
+    ...(r.didHitLimit || r.readError !== undefined ? { incomplete: true as const } : {}),
     changes: r.entries.map((e) => ({
       path: e.path,
       status: STATUS[e.status]!,

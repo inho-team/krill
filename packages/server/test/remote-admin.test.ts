@@ -43,6 +43,30 @@ async function setup(more: Parameters<typeof start>[2] = {}) {
   return { t, ext, ...(await phoneOf(t, ext)) }
 }
 
+test('잃을 것이 있는 워크트리를 지울 때만 잠금을 풀어야 한다', async () => {
+  const { t, call, unlock } = await setup()
+  const remove = vi.spyOn(t.fake.deps, 'removeWorktree')
+  t.fake.deps.listWorktrees = async () => ({
+    truncated: false,
+    worktrees: [{ id: 'wt-2', repoId: 'repo-1', branch: 'fix', path: '/p/fix', isMain: false }],
+  })
+  const host = (await (
+    await t.local('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'mac', pairingCode: 'x' }) })
+  ).json()) as HostSummary
+  const base = `/hosts/${host.id}/worktrees`
+  const { token } = (await (await call(`${base}/removal?worktree=wt-2`)).json()) as { token: string }
+  const ask = (force: boolean) => ({
+    method: 'POST',
+    body: JSON.stringify({ worktree: 'wt-2', token, deleteBranch: false, force }),
+  })
+  const refused = await call(`${base}/remove`, ask(true))
+  expect([refused.status, ((await refused.json()) as { code: string }).code]).toEqual([403, 'locked'])
+  expect(remove).not.toHaveBeenCalled()
+  expect((await call(`${base}/remove`, ask(false))).status).toBe(200)
+  expect((await (await unlock())(`${base}/remove`, ask(true))).status).toBe(200)
+  expect(remove).toHaveBeenCalledTimes(2)
+})
+
 test('관리 경로는 모두 잠금을 풀어야 쓴다', async () => {
   const { call, ext } = await setup()
   for (const [method, path] of [

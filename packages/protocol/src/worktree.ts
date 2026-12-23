@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { gitName } from './cli-task.js'
+import type { ApiError } from './errors.js'
 
 /** 새 워크트리가 갈라질 기준. defaultRef가 null이면 사용자가 골라야 한다. */
 export type BaseRefs = { defaultRef: string | null; refs: string[] }
@@ -27,3 +28,47 @@ export type CreatedWorktree = {
 
 /** 만들기에 쓸 수 있는 이름인지. */
 export const isWorktreeName = (name: string): boolean => gitName.safeParse(name).success
+
+/** 지우기 전에 서버가 읽은 상태. 화면은 이것을 보여 주고 확인받는다. */
+export type RemovalCheck = {
+  name: string
+  /** null이면 HEAD가 분리돼 있어 커밋이 어느 브랜치에도 없을 수 있다. */
+  branch: string | null
+  /** 커밋하지 않은 파일. */
+  changes: number
+  /** 푸시하지 않은 커밋. 업스트림이 없으면 null이다. */
+  unpushed: number | null
+  /** git이 무시하는 파일 가운데 이 폴더에만 있는 것(.env 등). 확인하지 못했으면 null이다. */
+  localOnly: { count: number; samples: string[]; complete: boolean } | null
+  /** changes가 전부인지. */
+  complete: boolean
+  sessions: number
+  terminals: number
+  /** 본 상태를 묶은 값. 지울 때 서버가 다시 읽어 비교한다. */
+  token: string
+}
+
+/**
+ * 돌이킬 수 없이 잃을 것이 있거나 확인하지 못한 것이 있으면 참. 화면과 서버가 함께 쓴다.
+ * 커밋은 브랜치를 남기면 잃지 않으므로 브랜치도 지우거나 HEAD가 분리됐을 때만 센다.
+ */
+export function needsForce(c: Omit<RemovalCheck, 'token'>, deleteBranch: boolean): boolean {
+  const commits = (deleteBranch || c.branch === null) && c.unpushed !== 0
+  return c.changes > 0 || !c.complete || !c.localOnly || c.localOnly.count > 0 || !c.localOnly.complete || commits
+}
+
+export const RemoveWorktree = z
+  .object({ worktree: z.string().min(1), token: z.string().min(1), deleteBranch: z.boolean(), force: z.boolean() })
+  .strict()
+export type RemoveWorktree = z.infer<typeof RemoveWorktree>
+
+export type RemovedWorktree = {
+  /** removing: 기기가 받았지만 아직 지우는 중이다. */
+  state: 'removed' | 'removing'
+  branch: 'deleted' | 'kept' | 'unknown'
+  /** 저장소의 정리 스크립트를 실행하지 않았다. */
+  scriptSkipped: boolean
+  warning?: string
+}
+/** 확인한 뒤 상태가 바뀌어 지우지 않았다(409). */
+export type RemovalChanged = ApiError & { check: RemovalCheck }

@@ -44,3 +44,35 @@ for (const width of [390, 820, 1440]) {
     await shot(page, `wt-new-made-${width}`)
   })
 }
+
+for (const width of [390, 820, 1440]) {
+  test(`${width}: 잃을 것을 보고 워크트리를 지운다. 폰은 잠금을 푼다`, async ({ page }) => {
+    await openTree(page, width)
+    const row = page.locator('[data-kind="worktree"]').filter({ hasText: 'feat/krill-desktop-workspace' })
+    // 손가락의 길게 누르기도 같은 곳으로 모인다(long-press 시험).
+    await row.getByText('feat/krill-desktop-workspace').click({ button: 'right' })
+    if (width > 640) {
+      await page.getByRole('menuitem', { name: '워크트리 지우기' }).click()
+    }
+    const dialog = page.getByRole('dialog', { name: '워크트리 지우기' })
+    await expect(dialog.getByText('커밋하지 않은 파일 3개가 사라져요')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: '취소' })).toBeFocused()
+    await dialog.getByRole('checkbox').check()
+    await expect(dialog.getByText('원격에 올린 적이 없는 브랜치예요')).toBeVisible()
+    await fits(page, width)
+    await shot(page, `wt-remove-${width}`)
+    const remove = dialog.getByRole('button', { name: '지우기', exact: true })
+    await expect(remove).toBeDisabled()
+    await dialog.getByRole('textbox').fill('feat/krill-desktop-workspace')
+    await remove.click()
+    // 등록한 기기로 열었으므로 잠금 창이 대화상자 위에 뜬다.
+    const lock = page.getByRole('dialog', { name: '원격 관리 잠금' })
+    await lock.getByLabel('PIN').fill('123456')
+    await shot(page, `wt-remove-lock-${width}`)
+    await lock.getByRole('button', { name: '잠금 풀기' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(
+      page.locator('[data-kind="worktree"]').filter({ hasText: 'feat/krill-desktop-workspace' }),
+    ).toHaveCount(0)
+  })
+}

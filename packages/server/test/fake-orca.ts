@@ -93,6 +93,8 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       setupSkipped: false,
       baseChanged: false,
     }),
+    removeWorktree: rec('removeWorktree', { state: 'removed', branch: 'kept', scriptSkipped: false }),
+    atRiskFiles: async () => ({ count: 0, samples: [], paths: [], complete: true }),
     defaultBaseRef: rec('defaultBaseRef', 'main'),
     searchBaseRefs: rec('searchBaseRefs', ['main', 'origin/main']),
     sendToAgent: async (_c, a) => {

@@ -161,7 +161,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   })
   teams.on('teamDeleted', (id: string) => workflows.dropOwner('team', id))
   const terminals = new Terminals({ deps, hosts, daemons, clientId: KRILL_CLIENT_ID })
-  const worktrees = new WorktreeService(hosts, deps)
+  const worktrees = new WorktreeService(hosts, deps, terminals)
   const relay = new TerminalRelay({
     deps,
     connection: (id) => hosts.connection(id),

@@ -4,6 +4,8 @@ import type {
   BaseRefs,
   CreatedWorktree,
   CreateWorktree,
+  RemovalCheck,
+  RemoveWorktree,
   GitAction,
   GitHistory,
   GitStatus,
@@ -50,6 +52,19 @@ export type FakeScreen = {
 /** 컴퓨터 화면 연결 하나(화면 탭). */
 export type FakeScreenConn = { hostId: string; handlers: ScreenHandlers; sent: ScreenInput[]; closed: boolean }
 export type FakeDeviceConn = { session: string; handlers: DeviceHandlers; sent: DeviceInput[]; closed: boolean }
+
+/** 지워도 잃을 것이 없는 상태. */
+export const safeRemoval: RemovalCheck = {
+  name: 'feat/desktop-tabs',
+  branch: 'feat/desktop-tabs',
+  changes: 0,
+  unpushed: 0,
+  localOnly: { count: 0, samples: [], complete: true },
+  complete: true,
+  sessions: 0,
+  terminals: 0,
+  token: 'seen',
+}
 
 /** 시험용 가짜 서버 연결. */
 export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string, TreeRepo[]> } = {}) {
@@ -142,13 +157,28 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   const deviceConns: FakeDeviceConn[] = []
   const screenConns: FakeScreenConn[] = []
   let deviceSession = 0
-  const worktrees: { calls: CreateWorktree[]; refs: BaseRefs; create: () => Promise<CreatedWorktree> } = {
+  const worktrees: {
+    calls: CreateWorktree[]
+    refs: BaseRefs
+    create: () => Promise<CreatedWorktree>
+    check: RemovalCheck
+    removals: RemoveWorktree[]
+    remove: () => ReturnType<KrillClient['worktrees']['remove']>
+  } = {
     calls: [],
+    check: safeRemoval,
+    removals: [],
+    remove: async () => ({ state: 'removed', branch: 'kept', scriptSkipped: false }),
     refs: { defaultRef: 'main', refs: ['main', 'origin/main', 'feat/x'] },
     create: async () => ({ worktreeId: 'wt-new', branch: 'fix', setupSkipped: false, baseChanged: false }),
   }
   const client: KrillClient = {
     worktrees: {
+      checkRemoval: async () => worktrees.check,
+      remove: async (_h, w) => {
+        worktrees.removals.push(w)
+        return await worktrees.remove()
+      },
       refs: async (_h, _r, query) => ({
         ...worktrees.refs,
         refs: worktrees.refs.refs.filter((x) => x.includes(query)),

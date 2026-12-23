@@ -137,7 +137,7 @@ export type KrillState = {
   trees: Record<string, TreeRepo[]>
   tabs: Tab[]
   activeTabId?: string
-  selectedWorktree?: WorktreeRef
+  selectedWorktree?: WorktreeRef | undefined
   notices: Notice[]
   /** 내 브라우저 페이지(browser.changed). 데스크톱 앱이 아니면 비어 있다. */
   browserPages: Record<string, BrowserPage>
@@ -569,6 +569,29 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
     selectWorktree: (ref: WorktreeRef) => {
       layout?.selectionChanged()
       set({ selectedWorktree: ref })
+    },
+    /** 지울 워크트리에 딸린 탭. 지운 뒤에는 목록에서 터미널을 찾을 수 없어 먼저 모은다. */
+    worktreeTabs: (ref: WorktreeRef): string[] =>
+      state.tabs
+        .filter((t) =>
+          t.kind === 'terminal'
+            ? t.panes.every(
+                (p) =>
+                  p.hostId === ref.hostId && worktreeOf(state, p.hostId, p.terminalId)?.worktreeId === ref.worktreeId,
+              )
+            : (t.kind === 'agent' || t.kind === 'file') && t.hostId === ref.hostId && t.worktreeId === ref.worktreeId,
+        )
+        .map((t) => t.id),
+    hasWorktree: (ref: WorktreeRef): boolean =>
+      (state.trees[ref.hostId] ?? []).some((r) => r.worktrees.some((w) => w.id === ref.worktreeId)),
+    /** 지운 워크트리의 탭을 닫고 고른 대상에서 뺀다. */
+    forgetWorktree: (ref: WorktreeRef, tabs: string[]) => {
+      for (const id of tabs) api.closeTab(id)
+      const { selectedWorktree: s } = state
+      if (s?.hostId === ref.hostId && s.worktreeId === ref.worktreeId) {
+        layout?.selectionChanged()
+        set({ selectedWorktree: undefined })
+      }
     },
     activate: (tabId: string) => {
       layout?.focusChanged()

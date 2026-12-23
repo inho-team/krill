@@ -1,0 +1,204 @@
+import { needsForce, type RemovalCheck } from '@krill/protocol'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { isDeclined } from '../admin/unlock.js'
+import { ApiFailure } from '../api/client.js'
+import type { KrillStore, WorktreeRef } from '../api/store.js'
+import { useI18n, type Translate } from '../i18n/index.js'
+import { Button, CloseButton, fieldOf, Frame } from './Frame.js'
+
+/** 지울 워크트리. */
+export type WorktreeAt = WorktreeRef & { name: string }
+
+/** 사라지는 것을 한 줄씩. 파일은 몇 개를 이름으로 보인다. */
+function losses(c: RemovalCheck, deleteBranch: boolean, t: Translate): { text: string; files?: string[] }[] {
+  const out: { text: string; files?: string[] }[] = []
+  if (c.changes > 0) out.push({ text: t('wt.lost.changes', { n: c.changes }) })
+  if (c.localOnly && c.localOnly.count > 0)
+    out.push({ text: t('wt.lost.localOnly', { n: c.localOnly.count }), files: c.localOnly.samples.slice(0, 5) })
+  if (!c.complete || !c.localOnly?.complete) out.push({ text: t('wt.lost.unknown') })
+  if (c.branch === null) {
+    if (c.unpushed !== 0) out.push({ text: t('wt.lost.detached') })
+  } else if (deleteBranch) {
+    if (c.unpushed === null) out.push({ text: t('wt.lost.noUpstream') })
+    else if (c.unpushed > 0) out.push({ text: t('wt.lost.unpushed', { n: c.unpushed }) })
+  }
+  return out
+}
+
+/** 잃을 것을 보여 주고 워크트리를 지운다. 확인한 뒤 바뀌었으면 서버가 지우지 않고 새 상태를 준다. */
+export function RemoveWorktreeDialog(p: { store: KrillStore; at: WorktreeAt; phone?: boolean; onClose(): void }) {
+  const { t } = useI18n()
+  const { store, phone = false, onClose } = p
+  const { hostId, worktreeId, name } = p.at
+  const [check, setCheck] = useState<RemovalCheck>()
+  const [deleteBranch, setDeleteBranch] = useState(false)
+  const [typed, setTyped] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true
+    return () => void (open.current = false)
+  }, [])
+
+  const load = useCallback(
+    () =>
+      store.client.worktrees.checkRemoval(hostId, worktreeId).then(
+        (c) => {
+          setCheck(c)
+          setTyped('')
+        },
+        (e: unknown) => setError((e as Error).message),
+      ),
+    [store, hostId, worktreeId],
+  )
+  useEffect(() => void load(), [load])
+
+  const lost = check ? losses(check, deleteBranch, t) : []
+  const force = !!check && needsForce(check, deleteBranch)
+  const ready = !!check && !busy && (!force || typed.trim() === check.name)
+
+  const remove = async () => {
+    if (!check) return
+    const ref = { hostId, worktreeId }
+    const tabs = store.worktreeTabs(ref)
+    /** 창을 닫은 뒤 실패하면 알림으로 알린다. */
+    const fail = (message: string) => (open.current ? setError(message) : store.notify(new Error(message)))
+    const tell = (message: string) => store.notify(new Error(message))
+    setBusy(true)
+    setError(undefined)
+    try {
+      const r = await store.client.worktrees.remove(hostId, {
+        worktree: worktreeId,
+        token: check.token,
+        deleteBranch,
+        force,
+      })
+      if (r.state === 'changed') {
+        setCheck(r.check)
+        setTyped('')
+        return fail(t('wt.changed'))
+      }
+      store.forgetWorktree(ref, tabs)
+      if (r.state === 'removing') tell(t('wt.removing', { name }))
+      else if (deleteBranch && r.branch !== 'deleted') tell(t('wt.branchLeft', { branch: check.branch ?? name }))
+      if (r.scriptSkipped) tell(t('wt.archiveSkipped'))
+      if (r.warning) tell(r.warning)
+      void store.refreshTree(hostId)
+      onClose()
+    } catch (e) {
+      if (isDeclined(e)) return
+      if (e instanceof ApiFailure && e.error.code !== 'outcome_unknown') return fail(e.error.message)
+      // 답을 잃었다. 목록에서 사라졌으면 지운 것이다.
+      await store.refreshTree(hostId)
+      if (!store.hasWorktree(ref)) {
+        store.forgetWorktree(ref, tabs)
+        return onClose()
+      }
+      fail(t('wt.removeUnknown'))
+      if (open.current) await load()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Frame
+      title={t('wt.remove')}
+      phone={phone}
+      onClose={onClose}
+      footer={
+        <>
+          <CloseButton phone={phone} autoFocus onClose={onClose} />
+          {check || !error ? (
+            <Button phone={phone} kind="danger" disabled={!ready} onClick={() => void remove()}>
+              {busy ? t('wt.deleting') : t('wt.delete')}
+            </Button>
+          ) : (
+            <Button
+              phone={phone}
+              onClick={() => {
+                setError(undefined)
+                void load()
+              }}
+            >
+              {t('wt.recheck')}
+            </Button>
+          )}
+        </>
+      }
+    >
+      <span className="mono" style={{ fontSize: 13, overflowWrap: 'anywhere' }}>
+        {name}
+      </span>
+      {error && (
+        <span role="alert" style={{ ...line, color: 'var(--redtext)' }}>
+          {error}
+        </span>
+      )}
+      {!check && !error && <span style={{ ...line, color: 'var(--muted)' }}>{t('wt.checking')}</span>}
+      {check && (
+        <>
+          {lost.length > 0 ? (
+            <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {lost.map((l) => (
+                <li key={l.text} style={{ ...line, color: 'var(--redtext)' }}>
+                  {l.text}
+                  {l.files && (
+                    <div className="mono" style={{ fontSize: 12, color: 'var(--muted)', overflowWrap: 'anywhere' }}>
+                      {l.files.join(', ')}
+                      {check.localOnly && check.localOnly.count > l.files.length && ' …'}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <span style={line}>{t('wt.nothingLost')}</span>
+          )}
+          {check.sessions + check.terminals > 0 && (
+            <span style={line}>{t('wt.closes', { sessions: check.sessions, terminals: check.terminals })}</span>
+          )}
+          {check.branch !== null && (
+            <div>
+              <label style={{ ...line, display: 'flex', alignItems: 'center', gap: 8, minHeight: phone ? 44 : 24 }}>
+                <input
+                  type="checkbox"
+                  checked={deleteBranch}
+                  disabled={busy}
+                  onChange={(e) => setDeleteBranch(e.target.checked)}
+                  style={{ width: phone ? 20 : 15, height: phone ? 20 : 15, flex: 'none' }}
+                />
+                <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                  {t('wt.deleteBranch', { branch: check.branch })}
+                </span>
+              </label>
+              {!deleteBranch && (
+                <span style={{ ...line, fontSize: 12, color: 'var(--muted)', overflowWrap: 'anywhere' }}>
+                  {t('wt.branchKept', { branch: check.branch })}
+                </span>
+              )}
+            </div>
+          )}
+          {force && (
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <span style={{ ...line, overflowWrap: 'anywhere' }}>{t('wt.typeName', { name: check.name })}</span>
+              <input
+                value={typed}
+                disabled={busy}
+                autoCapitalize="off"
+                autoCorrect="off"
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(e) => setTyped(e.target.value)}
+                style={fieldOf(phone)}
+              />
+            </label>
+          )}
+        </>
+      )}
+    </Frame>
+  )
+}
+
+const line = { fontSize: 13.5, lineHeight: 1.5 } as const

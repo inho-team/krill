@@ -47,6 +47,7 @@ import { TicketDialog } from './ticket/TicketDialog.js'
 import { WorkflowEditor } from './workflow/WorkflowEditor.js'
 import { TicketsPanel } from './ticket/TicketsPanel.js'
 import { NewWorktreeDialog, type RepoAt } from './worktree/NewWorktreeDialog.js'
+import { RemoveWorktreeDialog, type WorktreeAt } from './worktree/RemoveWorktreeDialog.js'
 import { UI_FONT } from './theme/fonts.js'
 
 export type AppProps = {
@@ -87,9 +88,10 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const usage = useKrillSettings()
   const [menuOpen, setMenuOpen] = useState(false)
   const [newIn, setNewIn] = useState<RepoAt>()
+  const [removing, setRemoving] = useState<WorktreeAt>()
   const [pickingDevice, setPickingDevice] = useState(false)
   const closeMenu = useCallback(() => setMenuOpen(false), [])
-  const [ctx, setCtx] = useState<{ tab: Tab; x: number; y: number } | null>(null)
+  const [ctx, setCtx] = useState<{ items: MenuItem[]; x: number; y: number } | null>(null)
 
   const inset = useKeyboardInset()
   const layout = usePanelLayout()
@@ -374,6 +376,9 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 selected={selected}
                 onSelectWorktree={store.selectWorktree}
                 onNewWorktree={setNewIn}
+                onWorktreeMenu={(at, x, y) =>
+                  setCtx({ items: [{ label: t('wt.remove'), danger: true, run: () => setRemoving(at) }], x, y })
+                }
                 onOpenTerminal={opening(store.attachTerminal)}
                 onNewTerminal={opening((ref: WorktreeRef) => {
                   store.selectWorktree(ref)
@@ -405,7 +410,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               agentStatus={agentStatus}
               onContextMenu={(id, x, y) => {
                 const tab = tabs.find((tb) => tb.id === id)
-                if (tab) setCtx({ tab, x, y })
+                if (tab) setCtx({ items: tabMenuItems(store, tab, t), x, y })
               }}
               menu={
                 menuOpen ? (
@@ -730,6 +735,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           })}
         />
       )}
+      {removing && <RemoveWorktreeDialog store={store} at={removing} onClose={() => setRemoving(undefined)} />}
       {pickingDevice && <DevicePicker store={store} onClose={() => setPickingDevice(false)} />}
       {remoteOpen && (
         <RemoteDialog client={store.client} local={who?.kind !== 'device'} onClose={() => setRemoteOpen(false)} />
@@ -738,7 +744,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         <TabContextMenu
           x={ctx.x}
           y={ctx.y}
-          items={tabMenuItems(store, ctx.tab, t)}
+          items={ctx.items}
           onPicked={() => setCtx(null)}
           onDismiss={() => setCtx(null)}
         />
