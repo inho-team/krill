@@ -13,6 +13,7 @@ import {
   TicketsIcon,
   WorktreeIcon,
 } from '../theme/icons.js'
+import type { RepoAt } from '../worktree/NewWorktreeDialog.js'
 import { IconButton, SessionRow, StatusDot } from './parts.js'
 
 type Props = {
@@ -21,6 +22,8 @@ type Props = {
   onOpen(): void
   /** 워크트리에 새 탭(시트)을 연다. */
   onNewTab(ref: WorktreeRef): void
+  /** 저장소에 새 워크트리를 만든다. */
+  onNewWorktree?(at: RepoAt): void
   onSettings(): void
   /** 고른 워크트리의 변경 수(Git 버튼 배지). */
   gitChanges?: number
@@ -34,7 +37,17 @@ type Props = {
 export type MobileTab = 'teams' | 'tickets' | 'spaces'
 
 /** 모바일 Spaces 탭 화면(5.0.1·5.6절): 도움 필요·진행 중 묶음 → 기기 → 저장소 카드 → 워크트리 → 세션. */
-export function SpacesScreen({ store, onOpen, onNewTab, onSettings, gitChanges = 0, onGit, onFiles, onTab }: Props) {
+export function SpacesScreen({
+  store,
+  onOpen,
+  onNewTab,
+  onNewWorktree,
+  onSettings,
+  gitChanges = 0,
+  onGit,
+  onFiles,
+  onTab,
+}: Props) {
   const { t } = useI18n()
   const hosts = useKrill(store, (s) => s.hosts)
   const trees = useKrill(store, (s) => s.trees)
@@ -162,9 +175,19 @@ export function SpacesScreen({ store, onOpen, onNewTab, onSettings, gitChanges =
                   >
                     {(repo.kind === 'krill' ? t('space.krillTerminals') : repo.name).slice(0, 1).toUpperCase()}
                   </span>
-                  <span style={{ fontSize: 15, fontWeight: 600 }}>
+                  <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 600, overflowWrap: 'anywhere' }}>
                     {repo.kind === 'krill' ? t('space.krillTerminals') : repo.name}
                   </span>
+                  {repo.kind !== 'krill' && onNewWorktree && (
+                    <IconButton
+                      label={t('wt.newIn', { repo: repo.name })}
+                      disabled={host.state !== 'connected'}
+                      onClick={() => onNewWorktree({ hostId: host.id, repoId: repo.id, repoName: repo.name })}
+                      style={{ margin: '-8px -14px -8px 0', color: 'var(--text4)' }}
+                    >
+                      <PlusIcon size={16} />
+                    </IconButton>
+                  )}
                 </div>
                 {repo.worktrees.map((wt) => {
                   const ref = { hostId: host.id, worktreeId: wt.id }

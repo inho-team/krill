@@ -18,6 +18,7 @@ import { TicketsScreen } from './TicketsScreen.js'
 import { appHeight, useKeyboardInset } from '../theme/keyboard-inset.js'
 import { useOpenSpace } from '../pwa/open-space.js'
 import { browserPushEnv } from '../pwa/push.js'
+import { NewWorktreeDialog, type RepoAt } from '../worktree/NewWorktreeDialog.js'
 import { UI_FONT } from '../theme/fonts.js'
 
 export type MobileAppProps = {
@@ -50,6 +51,7 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
   const git = useGit(store.client, screen === 'spaces' ? selected : undefined, { onError: store.notify })
   const [sheetFor, setSheetFor] = useState<WorktreeRef | undefined>()
   const [deviceFor, setDeviceFor] = useState<WorktreeRef | undefined>()
+  const [newIn, setNewIn] = useState<RepoAt>()
   const [settings, setSettings] = useState<'main' | AdminKind | undefined>()
   // 폰 알림은 기기(폰 쿠키)로 열었을 때만. 맥 창에는 푸시 경로가 없다.
   const push = useMemo(
@@ -64,6 +66,7 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
     setSettings(undefined)
     setSheetFor(undefined)
     setDeviceFor(undefined)
+    setNewIn(undefined)
     setScreen('session')
   })
 
@@ -152,6 +155,7 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
             store={store}
             onOpen={() => setScreen('session')}
             onNewTab={setSheetFor}
+            onNewWorktree={setNewIn}
             onSettings={() => setSettings('main')}
             gitChanges={git.status?.changes.length ?? 0}
             onGit={() => setScreen('changes')}
@@ -183,6 +187,19 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
             onSimulator={() => {
               setDeviceFor(sheetFor)
               setSheetFor(undefined)
+            }}
+          />
+        )}
+        {newIn && (
+          <NewWorktreeDialog
+            store={store}
+            at={newIn}
+            phone
+            onClose={() => setNewIn(undefined)}
+            onCreated={(ref) => {
+              setNewIn(undefined)
+              store.selectWorktree(ref)
+              setSheetFor(ref)
             }}
           />
         )}

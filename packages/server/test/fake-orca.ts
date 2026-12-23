@@ -93,6 +93,8 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       setupSkipped: false,
       baseChanged: false,
     }),
+    defaultBaseRef: rec('defaultBaseRef', 'main'),
+    searchBaseRefs: rec('searchBaseRefs', ['main', 'origin/main']),
     sendToAgent: async (_c, a) => {
       agentCalls.push({ method: 'sendToAgent', args: [a] })
       return { sessionId: a.id, delivery: 'submitted' as const }

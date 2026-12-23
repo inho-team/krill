@@ -33,6 +33,8 @@ import type { HeldFiles } from './agent-files.js'
 import type { AdminLock } from './admin-lock.js'
 import { guardCut, mountLocked, mountUnlockRoutes, originOf, unlockedOnly, type Via } from './admin-lock-routes.js'
 import type { CloudflareAccess } from './cloudflare.js'
+import { mountWorktreeRoutes } from './worktree-routes.js'
+import type { WorktreeService } from './worktree-service.js'
 
 const COOKIE = 'krill_device'
 const YEAR = 365 * 24 * 3600
@@ -66,6 +68,7 @@ export type ExternalOptions = {
   lock: AdminLock
   tailscale: Tailscale
   hosts: HostsService
+  worktrees: WorktreeService
   teams: TeamsService
   tickets: TicketsService
   workflows: WorkflowsService
@@ -255,6 +258,7 @@ export class ExternalAccess {
     )
     this.mountAdmin(app, gate ? 'cloudflare' : 'tailscale', deviceOf, guard)
     if (this.opts.push) mountPushRoutes(app, this.opts.push, (c) => this.device(c)!.id)
+    mountWorktreeRoutes(app, this.opts.worktrees)
     const { browser, computer } = this.opts
     if (browser) mountBrowserRoutes(app, browser.service, browser.agents, { phone: true })
     if (computer) mountComputerRoutes(app, computer)

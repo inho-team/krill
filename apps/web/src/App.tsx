@@ -46,6 +46,7 @@ import { KanbanDialog } from './ticket/KanbanDialog.js'
 import { TicketDialog } from './ticket/TicketDialog.js'
 import { WorkflowEditor } from './workflow/WorkflowEditor.js'
 import { TicketsPanel } from './ticket/TicketsPanel.js'
+import { NewWorktreeDialog, type RepoAt } from './worktree/NewWorktreeDialog.js'
 import { UI_FONT } from './theme/fonts.js'
 
 export type AppProps = {
@@ -85,6 +86,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const openSettings = (section: SettingsSection = 'general') => setSettingsAt(section)
   const usage = useKrillSettings()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [newIn, setNewIn] = useState<RepoAt>()
   const [pickingDevice, setPickingDevice] = useState(false)
   const closeMenu = useCallback(() => setMenuOpen(false), [])
   const [ctx, setCtx] = useState<{ tab: Tab; x: number; y: number } | null>(null)
@@ -371,6 +373,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 onOpenAgent={opening(store.attachAgent)}
                 selected={selected}
                 onSelectWorktree={store.selectWorktree}
+                onNewWorktree={setNewIn}
                 onOpenTerminal={opening(store.attachTerminal)}
                 onNewTerminal={opening((ref: WorktreeRef) => {
                   store.selectWorktree(ref)
@@ -712,6 +715,19 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           onClose={() => setAdding(false)}
           onAdd={(name, code) => store.addHost(name, code)}
           onConnectLocal={() => store.addLocalHost(localName)}
+        />
+      )}
+      {newIn && (
+        <NewWorktreeDialog
+          store={store}
+          at={newIn}
+          onClose={() => setNewIn(undefined)}
+          onCreated={opening((ref: WorktreeRef) => {
+            setNewIn(undefined)
+            store.selectWorktree(ref)
+            // 어떤 에이전트로 시작할지는 사용자가 고른다.
+            setMenuOpen(true)
+          })}
         />
       )}
       {pickingDevice && <DevicePicker store={store} onClose={() => setPickingDevice(false)} />}

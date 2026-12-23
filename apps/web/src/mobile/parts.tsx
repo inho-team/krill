@@ -4,11 +4,18 @@ import { EngineMark } from '../agent/EngineMark.js'
 import { dotColor } from '../chrome/TabRow.js'
 
 /** 모바일 44×44 아이콘 버튼(5.0절 터치 대상). */
-export function IconButton(p: { label: string; onClick(): void; children: ReactNode; style?: CSSProperties }) {
+export function IconButton(p: {
+  label: string
+  disabled?: boolean
+  onClick(): void
+  children: ReactNode
+  style?: CSSProperties
+}) {
   return (
     <button
       aria-label={p.label}
       title={p.label}
+      disabled={p.disabled}
       onClick={p.onClick}
       style={{
         width: 44,
@@ -20,6 +27,7 @@ export function IconButton(p: { label: string; onClick(): void; children: ReactN
         justifyContent: 'center',
         color: 'var(--text3)',
         ...p.style,
+        ...(p.disabled ? { opacity: 0.45 } : {}),
       }}
     >
       {p.children}

@@ -57,6 +57,8 @@ import {
 } from '@krill/protocol'
 import { TerminalRelay } from './terminal-relay.js'
 import { Terminals } from './terminals.js'
+import { mountWorktreeRoutes } from './worktree-routes.js'
+import { WorktreeService } from './worktree-service.js'
 import { RemoteAccess } from './remote.js'
 import { AdminLock } from './admin-lock.js'
 import { mountAdminLockRoutes } from './admin-lock-routes.js'
@@ -159,6 +161,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   })
   teams.on('teamDeleted', (id: string) => workflows.dropOwner('team', id))
   const terminals = new Terminals({ deps, hosts, daemons, clientId: KRILL_CLIENT_ID })
+  const worktrees = new WorktreeService(hosts, deps)
   const relay = new TerminalRelay({
     deps,
     connection: (id) => hosts.connection(id),
@@ -395,6 +398,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     remote,
     lock,
     hosts,
+    worktrees,
     teams,
     tickets,
     workflows,
@@ -411,6 +415,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   })
   app.get('/api/v1/whoami', (c) => c.json({ kind: 'local' } satisfies WhoAmI))
   mountAdminLockRoutes(app, lock)
+  mountWorktreeRoutes(app, worktrees)
   mountComputerRoutes(app, computer)
   mountBrowserRoutes(app, browser, browserAgents, {
     picker: new BrowserPicker(browser, browserAgents),

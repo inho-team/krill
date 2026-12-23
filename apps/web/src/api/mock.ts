@@ -17,6 +17,7 @@ import { createUnlockGate, sendAdmin } from '../admin/unlock.js'
 import { createMockDevices } from './mock-device.js'
 import { createMockScreen } from './mock-screen.js'
 import { createMockGit } from './mock-git.js'
+import { createMockWorktrees } from './mock-worktrees.js'
 import { createMockSpeech } from './mock-speech.js'
 import {
   DEFAULT_PERSONALITY,
@@ -435,6 +436,7 @@ export function createMockClient(device = false, chat?: MockChat): KrillClient {
     visual: async (_h, _s, file) => mockVisual(file),
     holdFile: async () => ({ id: crypto.randomUUID() }),
     speech: createMockSpeech(),
+    worktrees: createMockWorktrees(trees, emit),
     settings: {
       get: async () => settings,
       patch: async (p) => (settings = mergeSettings(settings, p)),

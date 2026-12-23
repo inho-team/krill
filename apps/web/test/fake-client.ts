@@ -1,6 +1,9 @@
 import { mockSchedule, mockCalendar } from '../src/api/mock-schedule.js'
 import type {
   AgentSummary,
+  BaseRefs,
+  CreatedWorktree,
+  CreateWorktree,
   GitAction,
   GitHistory,
   GitStatus,
@@ -139,7 +142,22 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   const deviceConns: FakeDeviceConn[] = []
   const screenConns: FakeScreenConn[] = []
   let deviceSession = 0
+  const worktrees: { calls: CreateWorktree[]; refs: BaseRefs; create: () => Promise<CreatedWorktree> } = {
+    calls: [],
+    refs: { defaultRef: 'main', refs: ['main', 'origin/main', 'feat/x'] },
+    create: async () => ({ worktreeId: 'wt-new', branch: 'fix', setupSkipped: false, baseChanged: false }),
+  }
   const client: KrillClient = {
+    worktrees: {
+      refs: async (_h, _r, query) => ({
+        ...worktrees.refs,
+        refs: worktrees.refs.refs.filter((x) => x.includes(query)),
+      }),
+      create: async (_h, w) => {
+        worktrees.calls.push(w)
+        return await worktrees.create()
+      },
+    },
     devices: {
       list: async (hostId) => {
         deviceCalls.push(`list:${hostId}`)
@@ -516,6 +534,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   }
   return {
     client,
+    worktrees,
     lock,
     deviceCalls,
     deviceLists,

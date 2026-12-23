@@ -16,7 +16,7 @@ export const CLI_TASK_STATES = [
 export type CliTaskState = (typeof CLI_TASK_STATES)[number]
 
 /** git 옵션으로 읽히지 않는 이름. */
-const gitName = oneLine(200).refine((s) => !s.startsWith('-') && s.trim() !== '', '이름이 잘못됐다.')
+export const gitName = oneLine(200).refine((s) => !s.startsWith('-') && s.trim() !== '', '이름이 잘못됐다.')
 const body = z.string().refine((s) => s.trim() !== '', '본문이 비어 있다.')
 
 /** 일 하나를 맡긴다. worktreeId와 fresh가 모두 없으면 부른 쪽의 지금 워크트리에서 한다. */
