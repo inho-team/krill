@@ -137,3 +137,30 @@ test('일하는 중에 보낸 말을 고치고 빼면 고친 것만 전달된다
   const said = await wide.getByRole('log').innerText()
   expect(said).not.toMatch(/FIRST-1|SECOND-2/)
 })
+
+test('승인 카드에서 거절하면 실행하지 않고, 허용하면 실행한다', async () => {
+  await expect(wide.getByRole('button', { name: /^Stop/ })).toHaveCount(0, slow)
+  await wide.getByRole('button', { name: 'Permissions' }).click()
+  await wide.getByRole('menuitemradio', { name: /Always ask/ }).click()
+  await expect(wide.getByRole('button', { name: 'Permissions' })).toContainText('Always ask', { timeout: 15_000 })
+  const card = (p: Page) => p.locator('[data-item="approval"]').last()
+  const run = (dir: string) =>
+    say(
+      wide,
+      `Run exactly this one shell command: mkdir ${dir} && echo made-$((40+2))-${dir}. If it is refused, do not retry and reply with only REFUSED-${dir}. If it succeeds, reply with only its output.`,
+    )
+  await run('probe-no')
+  await expect(card(phone)).toContainText('probe-no', slow)
+  await card(phone)
+    .getByRole('button', { name: /^(Deny|Reject|No)\b/ })
+    .click()
+  await expect(answer(wide, 'REFUSED-probe-no')).toBeVisible(slow)
+  await run('probe-yes')
+  await expect(card(wide)).toContainText('probe-yes', slow)
+  await card(wide)
+    .getByRole('button', { name: /^(Allow|Yes|Approve)\b/ })
+    .first()
+    .click()
+  await expect(answer(phone, 'made-42-probe-yes')).toBeVisible(slow)
+  await expect(answer(phone, 'made-42-probe-no')).toHaveCount(0)
+})
