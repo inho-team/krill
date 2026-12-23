@@ -43,9 +43,9 @@ test('offline screen shows ko and en copy and retries', () => {
       <OfflineScreen retry={retry} />
     </I18nProvider>,
   )
-  expect(screen.getByText('맥의 krill에 연결할 수 없어요')).toBeTruthy()
+  expect(screen.getByText('맥의 Pitter에 연결할 수 없어요')).toBeTruthy()
   expect(
-    screen.getByText('이 폰의 Tailscale이 켜져 있는지, 맥이 깨어 있고 krill이 실행 중인지 확인해 주세요.'),
+    screen.getByText('이 폰의 Tailscale이 켜져 있는지, 맥이 깨어 있고 Pitter가 실행 중인지 확인해 주세요.'),
   ).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: '다시 시도' }))
   expect(retry).toHaveBeenCalledOnce()
@@ -55,9 +55,9 @@ test('offline screen shows ko and en copy and retries', () => {
       <OfflineScreen retry={retry} />
     </I18nProvider>,
   )
-  expect(screen.getByText("Can't reach krill on your Mac")).toBeTruthy()
+  expect(screen.getByText("Can't reach Pitter on your Mac")).toBeTruthy()
   expect(
-    screen.getByText('Check that Tailscale is on for this phone and that your Mac is awake with krill running.'),
+    screen.getByText('Check that Tailscale is on for this phone and that your Mac is awake with Pitter running.'),
   ).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
 })
@@ -68,7 +68,7 @@ const pair = (installHint: boolean) =>
       <PairScreen code="ABCDEFGH" claim={vi.fn()} onDone={vi.fn()} installHint={installHint} />
     </I18nProvider>,
   )
-const HINT = 'To use krill like an app, tap Share → Add to Home Screen first, then enter this code in the added app.'
+const HINT = 'To use Pitter like an app, tap Share → Add to Home Screen first, then enter this code in the added app.'
 
 test('pair screen shows the iOS install hint only when asked', () => {
   pair(true)

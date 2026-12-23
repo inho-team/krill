@@ -14,7 +14,7 @@ export function createTray(opts: {
   changeServer?: () => void
 }): { destroy(): void } {
   const tray = new Tray(nativeImage.createFromPath(opts.iconPath))
-  tray.setToolTip('krill')
+  tray.setToolTip('Pitter')
   const L = (k: string, e: string) => (opts.ko ? k : e)
   const stateLabel = (s: string) =>
     s === 'connected'
@@ -25,10 +25,10 @@ export function createTray(opts: {
   const render = (hosts: TrayHost[]) =>
     tray.setContextMenu(
       Menu.buildFromTemplate([
-        { label: L('krill 열기', 'Open krill'), click: opts.open },
+        { label: L('Pitter 열기', 'Open Pitter'), click: opts.open },
         ...(opts.update ? [{ label: L('업데이트 확인…', 'Check for Updates…'), click: opts.update }] : []),
         ...(opts.changeServer
-          ? [{ label: L('krill 서버 바꾸기…', 'Change krill Server…'), click: opts.changeServer }]
+          ? [{ label: L('Pitter 서버 바꾸기…', 'Change Pitter Server…'), click: opts.changeServer }]
           : []),
         { type: 'separator' },
         ...(!opts.hosts

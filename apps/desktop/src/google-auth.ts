@@ -27,7 +27,7 @@ async function authorize(client: Client, open: Options['open']) {
       return
     }
     const code = url.searchParams.get('code')
-    res.end('Krill 앱에서 연결 결과를 확인해 주세요. 이 창은 닫아도 됩니다.')
+    res.end('Pitter 앱에서 연결 결과를 확인해 주세요. 이 창은 닫아도 됩니다.')
     if (code) result.resolve(code)
     else result.reject(new CalendarAuthError())
   })

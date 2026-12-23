@@ -103,7 +103,7 @@ export class CliLookup {
     if (!mine.length)
       throw new LookupError(
         404,
-        caller.local ? '이 컴퓨터의 orca가 krill에 연결돼 있지 않다.' : '이 기기가 krill에 등록돼 있지 않다.',
+        caller.local ? '이 컴퓨터의 orca가 Pitter에 연결돼 있지 않다.' : '이 기기가 Pitter에 등록돼 있지 않다.',
       )
     const { rows, hosts } = await this.readAll(mine, (h) => this.worktreesOf(h))
     const all = await Promise.all(
@@ -236,7 +236,7 @@ export class CliLookup {
   /** 조회할 기기. ID가 먼저고, 이름이 겹치면 고르지 않는다. */
   pick(host?: string): HostSummary[] {
     const all = this.service.summaries()
-    if (!all.length) throw new LookupError(404, '등록한 기기가 없다. krill에서 기기를 먼저 연결한다.')
+    if (!all.length) throw new LookupError(404, '등록한 기기가 없다. Pitter에서 기기를 먼저 연결한다.')
     if (host === undefined) return all
     const byId = all.filter((h) => h.id === host)
     const found = byId.length ? byId : all.filter((h) => h.name === host)

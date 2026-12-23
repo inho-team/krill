@@ -71,7 +71,7 @@ export function sessionLayout(storage: Storage, newId: () => string) {
           if (!s && !main) continue
           pending.delete(i)
           if (tabs.some((x) => x.kind === 'agent' && x.hostId === hostId && x.sessionId === t.sessionId)) continue
-          if (main) tab = { ...main, kind: 'agent', id: newId(), assistant: true, title: 'Krill', agent: 'codex' }
+          if (main) tab = { ...main, kind: 'agent', id: newId(), assistant: true, title: 'Pitter', agent: 'codex' }
           else if (s) {
             const member = state.members.find(
               (m) => m.session?.hostId === hostId && m.session.sessionId === s.sessionId,

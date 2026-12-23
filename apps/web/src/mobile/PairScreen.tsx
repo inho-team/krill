@@ -51,7 +51,7 @@ export function PairScreen({ code: initial = '', claim, onDone, installHint = fa
         fontSize: 14,
       }}
     >
-      <img src="./krill-mark.svg" alt="krill logo" style={{ width: 36, height: 21, objectFit: 'contain' }} />
+      <img src="./pitter-mark.svg" alt="Pitter logo" style={{ width: 36, height: 21, objectFit: 'contain' }} />
       <h1 style={{ margin: 0, fontSize: 22, fontWeight: 600 }}>{t(computer ? 'pair.pc.title' : 'pair.title')}</h1>
       <p style={{ margin: 0, color: 'var(--text4)', lineHeight: 1.5 }}>
         {initial ? t('pair.body') : t('pair.needCode')}

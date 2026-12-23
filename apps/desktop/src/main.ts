@@ -43,7 +43,7 @@ import {
 } from './remote.js'
 import { pathToFileURL } from 'node:url'
 import { startUpdates } from './updates.js'
-import { buildMenu } from './menu.js'
+import { APP_TITLE, buildMenu } from './menu.js'
 import { scrcpyJarPath } from './scrcpy-jar.js'
 import { desktopAlerts } from './notify.js'
 import { createTray, type TrayHost } from './tray.js'
@@ -55,7 +55,9 @@ if (process.env.KRILL_USER_DATA) app.setPath('userData', process.env.KRILL_USER_
 const hidden = process.env.KRILL_TEST_HIDDEN === '1'
 // macOS의 safeStorage는 앱 이름으로 키체인 항목을 고른다. 별도 시험 빌드는 설치본의 키를 열지 않는다.
 const isolatedMacBuild = process.platform === 'darwin' && app.isPackaged && process.env.KRILL_USER_DATA
+// 사용자 데이터 폴더와 키체인 항목은 앱 이름을 따른다. 쓰던 설정과 로그인을 잇도록 내부 이름은 krill로 둔다.
 app.setName(isolatedMacBuild ? basename(process.execPath) : 'krill')
+app.setAboutPanelOptions({ applicationName: APP_TITLE })
 if (process.platform === 'win32') app.setAppUserModelId(WINDOWS_APP_ID)
 
 if (!app.requestSingleInstanceLock()) app.quit()
@@ -159,7 +161,7 @@ function showWindow(): void {
     minWidth: MIN_SIZE.width,
     minHeight: MIN_SIZE.height,
     show: false,
-    title: 'krill',
+    title: APP_TITLE,
     // 제목 줄 없이 화면의 탭 줄(40px)이 창의 맨 위가 된다. 창 단추가 차지하는 자리는 CSS env(titlebar-area-*)로 온다.
     titleBarStyle: 'hidden',
     trafficLightPosition: { x: 16, y: 13 },

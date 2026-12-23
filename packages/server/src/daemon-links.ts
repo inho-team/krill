@@ -33,10 +33,10 @@ type Live = { link: Link; conn: DaemonConnection; screens: Set<WebSocket> }
 
 export type LinkFailure = 'bad_code' | 'not_tailnet' | 'refused' | 'unreachable'
 const MESSAGES: Record<LinkFailure, string> = {
-  bad_code: 'krill 데몬 등록 코드가 아니다',
+  bad_code: 'Pitter 데몬 등록 코드가 아니다',
   not_tailnet: '테일넷 주소가 아닌 데몬에는 연결하지 않는다',
   refused: '코드가 맞지 않거나 만료됐다',
-  unreachable: 'krill 데몬에 연결할 수 없다',
+  unreachable: 'Pitter 데몬에 연결할 수 없다',
 }
 
 export class LinkRefused extends Error {
@@ -105,7 +105,7 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
     await this.unlink(hostId)
     this.store.saveDoc(KIND, hostId, link, Date.now())
     this.track(link)
-    this.log(`krill 데몬 연결: ${hostId.slice(0, 8)}`)
+    this.log(`Pitter 데몬 연결: ${hostId.slice(0, 8)}`)
     this.emit('state', hostId)
   }
 
@@ -125,7 +125,7 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
       method: 'DELETE',
       headers: { authorization: `Bearer ${link.token}` },
     })
-    if (!res?.ok) this.log(`krill 데몬의 등록은 남아 있을 수 있다: ${hostId.slice(0, 8)}`)
+    if (!res?.ok) this.log(`Pitter 데몬의 등록은 남아 있을 수 있다: ${hostId.slice(0, 8)}`)
   }
 
   updateState(hostId: string): NonNullable<HostSummary['daemon']>['update'] {
@@ -149,7 +149,7 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
     this.emit('state', hostId)
     try {
       await this.sendUpdate(hostId, found, ours)
-      this.log(`krill 데몬 업데이트: ${hostId.slice(0, 8)} ${ours.app}`)
+      this.log(`Pitter 데몬 업데이트: ${hostId.slice(0, 8)} ${ours.app}`)
     } finally {
       this.updating.delete(hostId)
       this.emit('state', hostId)
@@ -162,7 +162,7 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
    */
   async setScreen(hostId: string, enabled: boolean): Promise<void> {
     const found = this.live.get(hostId)
-    if (!found) throw new ScreenFailed('이 기기에 연결한 krill 데몬이 없다')
+    if (!found) throw new ScreenFailed('이 기기에 연결한 Pitter 데몬이 없다')
     const { link } = found
     const res = await call(`http://${link.address}:${link.port}/v1/screen`, {
       method: 'PUT',
@@ -170,7 +170,7 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
       body: JSON.stringify({ enabled }),
     })
     if (!res) throw new ScreenFailed(MESSAGES.unreachable)
-    if (!res.ok) throw new ScreenFailed(`krill 데몬이 화면 설정을 받지 않았다: ${res.status}`)
+    if (!res.ok) throw new ScreenFailed(`Pitter 데몬이 화면 설정을 받지 않았다: ${res.status}`)
   }
 
   /**
@@ -207,7 +207,7 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
     )
     if (!res) throw new UpdateFailed(MESSAGES.unreachable)
     if (res.status === 412) throw tooOld()
-    if (!res.ok) throw new UpdateFailed(`krill 데몬이 새 버전을 받지 않았다: ${res.status}`)
+    if (!res.ok) throw new UpdateFailed(`Pitter 데몬이 새 버전을 받지 않았다: ${res.status}`)
     // 데몬이 바뀌면 연결이 한 번 끊긴다. 다시 붙었는데 새 버전이 아니면 되돌아온 것이다.
     let left = false
     let since: number | undefined
@@ -271,7 +271,7 @@ function readDaemon(path: string, log: (line: string) => void) {
     const sha256 = createHash('sha256').update(data).digest('hex')
     return { data, sha256, app: appId(sha256), build: buildOf(data) }
   } catch (e) {
-    log(`앱에 든 krill 데몬을 읽지 못했다: ${(e as NodeJS.ErrnoException).code ?? '알 수 없는 오류'}`)
+    log(`앱에 든 Pitter 데몬을 읽지 못했다: ${(e as NodeJS.ErrnoException).code ?? '알 수 없는 오류'}`)
     return undefined
   }
 }

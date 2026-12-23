@@ -1,6 +1,11 @@
-# krill 프로젝트 규칙
+# Pitter 프로젝트 규칙
 
-krill은 각 기기에서 켜 둔 orca 앱을 한 화면으로 묶고 폰 브라우저까지 열어 주는 ADE다. 설계는 `docs/superpowers/specs/2026-12-18-krill-design.md`, 분석은 `docs/analysis/`, 계획은 `docs/superpowers/plans/`에 있다.
+Pitter(옛 이름 krill)는 각 기기에서 켜 둔 orca 앱을 한 화면으로 묶고 폰 브라우저까지 열어 주는 ADE다. 설계는 `docs/superpowers/specs/2026-12-18-krill-design.md`, 분석은 `docs/analysis/`, 계획은 `docs/superpowers/plans/`에 있다.
+
+## 이름
+
+- 화면 문구, 앱 이름, 아이콘에는 `Pitter`를 쓴다.
+- `krill` 명령과 `krill-*` 스킬, `@krill/*` 패키지, `KRILL_*` 환경 변수, `dev.krill.*` 식별자, `krill Screen`, 데이터 폴더, `[krill]` 메시지 표지는 아직 `krill`이다. 설치본, 권한, 저장된 데이터가 이 이름에 묶여 있으므로 이전 절차 없이 바꾸지 않는다.
 
 ## 저장소 구성
 

@@ -518,7 +518,7 @@ export class ComputerControl extends EventEmitter {
   }
 
   private async chat(me: string, caller: CliCaller): Promise<Chat> {
-    const no = () => refuse('앱 조작은 krill이나 orca의 열린 채팅에서 도는 에이전트만 쓸 수 있다.')
+    const no = () => refuse('앱 조작은 Pitter나 orca의 열린 채팅에서 도는 에이전트만 쓸 수 있다.')
     const { hostId } = caller
     if (!hostId) throw no()
     const known = `${hostId}\0${me}`

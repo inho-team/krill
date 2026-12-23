@@ -301,7 +301,7 @@ test('공간 네 개가 동시에 움직여도 서로 섞이지 않는다', asyn
   const stage = () =>
     app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()
-        .filter((w) => w.getTitle() === 'krill browser')
+        .filter((w) => w.getTitle() === 'Pitter browser')
         .map((w) => ({ id: w.id, visible: w.isVisible(), pages: w.contentView.children.length })),
     )
   const [used] = await stage()

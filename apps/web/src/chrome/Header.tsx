@@ -19,8 +19,8 @@ export function BrandRow() {
         borderBottom: '1px solid var(--line)',
       }}
     >
-      <img src="./krill-mark.svg" alt="krill logo" style={{ width: 30, height: 18, objectFit: 'contain' }} />
-      <strong style={{ fontSize: 13.5 }}>krill</strong>
+      <img src="./pitter-mark.svg" alt="Pitter logo" style={{ width: 30, height: 18, objectFit: 'contain' }} />
+      <strong style={{ fontSize: 13.5 }}>Pitter</strong>
     </div>
   )
 }

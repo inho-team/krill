@@ -171,6 +171,6 @@ test('없는 기기를 넣어도 실행되지 않고, 브라우저는 풀어도 
     ] as const)
       expect(await call(by, m, p, m === 'POST' ? {} : undefined)).toEqual({
         status: 403,
-        message: '브라우저 명령은 krill 앱이 있는 컴퓨터에서만 쓸 수 있다.',
+        message: '브라우저 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.',
       })
 })

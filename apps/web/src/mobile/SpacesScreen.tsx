@@ -160,7 +160,7 @@ export function SpacesScreen({ store, onOpen, onNewTab, onSettings, gitChanges =
                       justifyContent: 'center',
                     }}
                   >
-                    {repo.name.slice(0, 1).toUpperCase()}
+                    {(repo.kind === 'krill' ? t('space.krillTerminals') : repo.name).slice(0, 1).toUpperCase()}
                   </span>
                   <span style={{ fontSize: 15, fontWeight: 600 }}>
                     {repo.kind === 'krill' ? t('space.krillTerminals') : repo.name}

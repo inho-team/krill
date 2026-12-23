@@ -20,7 +20,7 @@ test('packaged app ships the jar where main looks for it', () => {
   // electron-builder.yml의 extraResources 한 줄이 jar를 자원 폴더로 옮긴다. 그 `to`가 main이 찾는 경로와 같아야 한다.
   const yml = readFileSync(join(desktopDir, 'electron-builder.yml'), 'utf8')
   const entries = [...yml.matchAll(/- from: (\S+)\s+to: (\S+)/g)].map((m) => ({ from: m[1]!, to: m[2]! }))
-  const resources = '/Applications/krill.app/Contents/Resources'
+  const resources = '/Applications/Pitter.app/Contents/Resources'
   const packaged = scrcpyJarPath({ packaged: true, resourcesPath: resources, here })
   const entry = entries.find((e) => join(resources, e.to) === packaged)
   expect(entry, `extraResources에 ${packaged}로 가는 항목이 없다`).toBeDefined()

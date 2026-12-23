@@ -49,6 +49,11 @@ test('app starts server, window loads chrome, node:sqlite works', async () => {
   expect(sqlite).toEqual({ n: 2 })
 })
 
+test('화면에는 Pitter로 보이고, 데이터 폴더와 키체인을 정하는 내부 이름은 krill이다', async () => {
+  const names = await app.evaluate(({ app: a, Menu }) => [a.getName(), Menu.getApplicationMenu()!.items[0]!.label])
+  expect(names).toEqual(['krill', 'Pitter'])
+})
+
 test('창 맨 위는 제목 줄이 아니라 krill 화면이다', async () => {
   await expectNoTitleBar(await app.firstWindow(), [
     '.titlebar-left img',

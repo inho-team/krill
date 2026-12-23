@@ -29,10 +29,13 @@ test('끈 항목은 막고 Phone alert와 시험은 항상 보낸다', () => {
 test('문구는 기기 언어로 쓴다', () => {
   expect(alertText('en', { kind: 'needsYou', name: 'Seoha', tag: 't' })).toEqual({
     title: 'Seoha needs you',
-    body: 'Open krill to answer.',
+    body: 'Open Pitter to answer.',
   })
   expect(alertText('ko', { kind: 'needsYou', name: '서하', tag: 't' }).title).toBe('서하 님이 기다려요')
-  expect(alertText('ko', { kind: 'phone', detail: 'KRL-1 끝', tag: 't' })).toEqual({ title: 'krill', body: 'KRL-1 끝' })
+  expect(alertText('ko', { kind: 'phone', detail: 'KRL-1 끝', tag: 't' })).toEqual({
+    title: 'Pitter',
+    body: 'KRL-1 끝',
+  })
   for (const lang of ['en', 'ko'] as const)
     for (const kind of ['needsYou', 'workDone', 'inbox', 'pushPr', 'alert80', 'phone', 'test'] as const) {
       const t = alertText(lang, { kind, name: 'A', detail: 'B', tag: 'x' })

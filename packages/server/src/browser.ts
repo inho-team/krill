@@ -295,7 +295,7 @@ export class BrowserService extends EventEmitter {
   private address(text: string): string {
     const url = parseAddress(text)
     if (!isAllowedRequest(url, this.opts.krillPorts()))
-      throw new BrowserError('blocked_url', 'krill 자신의 포트는 열 수 없다.')
+      throw new BrowserError('blocked_url', 'Pitter 자신의 포트는 열 수 없다.')
     return url
   }
 

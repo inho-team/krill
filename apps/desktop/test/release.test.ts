@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const digest = 'sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
-const assets = ['krill-mac-arm64.dmg', 'krill-win-x64.exe'].map((name) => ({
+const assets = ['pitter-mac-arm64.dmg', 'pitter-win-x64.exe'].map((name) => ({
   name,
   digest,
   state: 'uploaded',

@@ -15,8 +15,8 @@ unset CSC_LINK CSC_NAME APPLE_ID APPLE_API_KEY APPLE_KEYCHAIN_PROFILE
 pnpm --filter @krill/web build
 node scripts/build.mjs
 out=dist/signed
-app="$out/mac-arm64/krill.app"
-dmg="$out/krill-mac-arm64.dmg"
+app="$out/mac-arm64/Pitter.app"
+dmg="$out/pitter-mac-arm64.dmg"
 pnpm exec electron-builder --mac dir --arm64 --publish never \
   -c.directories.output="$out" -c.mac.identity="$identity" \
   -c.mac.hardenedRuntime=true -c.mac.notarize=false -c.forceCodeSigning=true
@@ -36,9 +36,9 @@ notarize() {
 notarize "$stage/app.zip" "$app"
 spctl --assess --type execute --verbose "$app"
 mkdir "$stage/image"
-ditto "$app" "$stage/image/krill.app"
+ditto "$app" "$stage/image/Pitter.app"
 ln -s /Applications "$stage/image/Applications"
-hdiutil create -volname krill -srcfolder "$stage/image" -format UDZO "$stage/krill.dmg"
+hdiutil create -volname Pitter -srcfolder "$stage/image" -format UDZO "$stage/krill.dmg"
 codesign --timestamp --sign "$identity" "$stage/krill.dmg"
 notarize "$stage/krill.dmg" "$stage/krill.dmg"
 codesign --verify --strict "$stage/krill.dmg"

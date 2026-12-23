@@ -137,13 +137,13 @@ test('daemons on a device: states are visible, managing needs an unlock', async 
   const { fake, calls } = rig({ section: 'daemons', device: true })
   await flush()
   expect(screen.getByText('Mac mini')).toBeTruthy()
-  const admin = ['Show pairing QR', '+ Connect remote computer', 'Connect krill daemon']
+  const admin = ['Show pairing QR', '+ Connect remote computer', 'Connect Pitter daemon']
   for (const name of admin) expect(screen.queryAllByRole('button', { name })).toEqual([])
   expect(screen.queryByRole('checkbox', { name: 'Allow app control' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Unlock to manage' }))
   act(() => fake.client.unlock.gate.answer(true))
   await flush()
-  expect(screen.getAllByRole('button', { name: 'Connect krill daemon' })).toHaveLength(2)
+  expect(screen.getAllByRole('button', { name: 'Connect Pitter daemon' })).toHaveLength(2)
   expect(screen.getAllByRole('checkbox', { name: 'Allow app control' })).toHaveLength(2)
   fireEvent.click(screen.getByRole('button', { name: 'Show pairing QR' }))
   expect(calls.pairing).toBe(1)

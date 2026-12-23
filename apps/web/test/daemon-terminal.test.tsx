@@ -86,13 +86,13 @@ test('데몬과 끊긴 krill 터미널은 이유를 알리고, orca 터미널에
       <DaemonBanner store={store} hostId="h1" terminalId="term-1" />
     </I18nProvider>,
   )
-  expect(screen.getAllByText(/Lost connection to the krill daemon/)).toHaveLength(1)
+  expect(screen.getAllByText(/Lost connection to the Pitter daemon/)).toHaveLength(1)
   const emit = (daemon: HostSummary['daemon']) =>
     act(() => fake.emit({ v: 1, type: 'hosts.changed', hosts: [connectedHost({ daemon })] }))
   emit({ state: 'disconnected', reason: 'unauthorized' })
   expect(screen.getByText(/no longer accepts this computer/)).toBeTruthy()
   emit({ state: 'connected' })
-  expect(screen.queryByText(/krill daemon/)).toBeNull()
+  expect(screen.queryByText(/Pitter daemon/)).toBeNull()
 })
 
 test('데스크톱 목록: krill 묶음에는 워크트리 줄과 새 터미널 단추가 없고, 끝난 터미널도 연다', () => {
@@ -109,7 +109,7 @@ test('데스크톱 목록: krill 묶음에는 워크트리 줄과 새 터미널 
       />
     </I18nProvider>,
   )
-  expect(screen.getByText('krill terminals')).toBeTruthy()
+  expect(screen.getByText('Pitter terminals')).toBeTruthy()
   expect(screen.queryByText('폴더 이름')).toBeNull()
   expect(screen.getAllByRole('button', { name: 'New terminal' })).toHaveLength(2)
   const ended = screen.getByText('끝난 셸').closest('button')!
@@ -127,7 +127,7 @@ test('폰 목록도 같고, krill 묶음의 터미널을 열어도 워크트리�
       <SpacesScreen store={store} onOpen={() => undefined} onNewTab={() => undefined} onSettings={() => undefined} />
     </I18nProvider>,
   )
-  expect(screen.getByText('krill terminals')).toBeTruthy()
+  expect(screen.getByText('Pitter terminals')).toBeTruthy()
   expect(screen.queryByText('폴더 이름')).toBeNull()
   expect(screen.getAllByRole('button', { name: 'New tab' })).toHaveLength(2)
   const ended = screen.getByText('끝난 셸').closest('button')!

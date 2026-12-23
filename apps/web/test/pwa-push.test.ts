@@ -137,7 +137,7 @@ test('서비스 워커는 푸시마다 알림을 띄우고, 누르면 열린 창
   ])
   // 내용이 없거나 깨져도 알림은 띄운다(iOS는 안 띄우면 구독을 끊는다).
   await sw.fire('push', { data: { json: () => JSON.parse('{') } })
-  expect(sw.shown[1]!.title).toBe('krill')
+  expect(sw.shown[1]!.title).toBe('Pitter')
   const close = { closed: 0 }
   await sw.fire('notificationclick', { notification: { close: () => close.closed++ } })
   expect(sw.opened).toEqual(['/'])

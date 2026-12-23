@@ -5,8 +5,8 @@ import { run } from '../src/run.js'
 import { netError, rig, ticket, TOKEN } from './helpers.js'
 
 const BASE = 'http://127.0.0.1:47800/cli/v1/tickets'
-const OFF = 'krill 앱이 꺼져 있다. 앱을 켠 뒤 다시 실행한다.\n'
-const SANDBOX = '샌드박스가 krill 접속을 막았다. 권한을 올려 같은 명령을 다시 실행한다.\n'
+const OFF = 'Pitter 앱이 꺼져 있다. 앱을 켠 뒤 다시 실행한다.\n'
+const SANDBOX = '샌드박스가 Pitter 접속을 막았다. 권한을 올려 같은 명령을 다시 실행한다.\n'
 
 test.each([
   [['ticket', 'list'], 'GET', BASE, undefined],
@@ -167,7 +167,7 @@ test('꺼진 앱의 포트를 다른 프로그램이 쓰면 앱을 켜라고 알
   ]
   for (const r of cases) {
     expect(await run(['ticket', 'list'], r.io)).toBe(1)
-    expect(r.err()).toBe('krill 앱이 꺼져 있는 것 같다(다른 프로그램이 답했다). 앱을 켠 뒤 다시 실행한다.\n')
+    expect(r.err()).toBe('Pitter 앱이 꺼져 있는 것 같다(다른 프로그램이 답했다). 앱을 켠 뒤 다시 실행한다.\n')
   }
 })
 

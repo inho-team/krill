@@ -64,13 +64,13 @@ const launch = () =>
 test('원격 모드: 주소를 받고 컴퓨터를 등록해 맥북 krill 화면을 연다', async () => {
   app = await launch()
   const win = await app.firstWindow()
-  await win.getByRole('heading', { name: 'Connect to krill on your Mac' }).waitFor({ timeout: 20_000 })
+  await win.getByRole('heading', { name: 'Connect to Pitter on your Mac' }).waitFor({ timeout: 20_000 })
   // 헤더가 없는 화면도 맨 위를 끌어 창을 옮긴다.
   await expectNoTitleBar(win, ['#url', '#go'])
-  await win.getByLabel('krill address').fill('http://example.com')
+  await win.getByLabel('Pitter address').fill('http://example.com')
   await win.getByRole('button', { name: 'Connect' }).click()
   await expect.poll(() => win.getByRole('alert').textContent()).toBe('Only https addresses work.')
-  await win.getByLabel('krill address').fill(ext)
+  await win.getByLabel('Pitter address').fill(ext)
   await win.getByRole('button', { name: 'Connect' }).click()
   await win.getByRole('heading', { name: 'Add this computer' }).waitFor({ timeout: 20_000 })
   await expectNoTitleBar(win, ['input', 'button'])
@@ -110,7 +110,7 @@ test('원격 모드: 서버 알림을 OS 알림으로 띄운다', async () => {
   sink.sink.onStatus(s('attention'))
   await expect
     .poll(() => app!.evaluate(() => (globalThis as unknown as { shown: string[] }).shown), { timeout: 10_000 })
-    .toEqual(['Fix login needs you|Open krill to answer.'])
+    .toEqual(['Fix login needs you|Open Pitter to answer.'])
 })
 
 test('원격 모드: 창을 닫으면 숨기고, 다시 켜면 저장한 주소로 바로 붙는다', async () => {

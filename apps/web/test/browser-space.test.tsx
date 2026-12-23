@@ -161,7 +161,7 @@ test('쉬는 페이지, 빈 공간, 중단된 공간은 그림 대신 이유를 
   push(space({ pages: [] }))
   expect(screen.getByText('아직 연 페이지가 없어요.')).toBeTruthy()
   push(space({ state: 'interrupted', running: false, pages: [] }))
-  expect(screen.getByText(/krill을 끄면서 중단된 공간/)).toBeTruthy()
+  expect(screen.getByText(/Pitter를 끄면서 중단된 공간/)).toBeTruthy()
   expect(fake.screens).toEqual([])
   expect(screen.getByRole('button', { name: '공간 끝내기' })).toBeTruthy()
 })

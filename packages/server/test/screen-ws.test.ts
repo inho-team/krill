@@ -47,7 +47,7 @@ async function daemonWith({ on = true, module = true, pingMs }: { on?: boolean; 
   return { daemon, launcher, setting, clients, logs, code }
 }
 
-/** krill 서버에 기기 하나를 등록하고 그 데몬을 붙인다. */
+/** Pitter 서버에 기기 하나를 등록하고 그 데몬을 붙인다. */
 async function start(opts: Parameters<typeof daemonWith>[0] = {}) {
   const d = await daemonWith(opts)
   const { server, auth, logs } = await startTestServer(

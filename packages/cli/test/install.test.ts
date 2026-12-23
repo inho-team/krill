@@ -277,13 +277,13 @@ test.each<[string, (d: ReturnType<typeof device>) => void]>([
     const before = d.tree()
     const r = await d.install()
     expect(r.code).toBe(1)
-    expect(r.err).toContain('krill이 만들지 않은')
+    expect(r.err).toContain('Pitter가 만들지 않은')
     expect(d.calls).toEqual(['GET /bundle'])
     expect(d.tree()).toEqual(before)
   }
 })
 
-test.skipIf(WINDOWS)('krill 앱이 건 링크는 남의 것이다', async () => {
+test.skipIf(WINDOWS)('Pitter 앱이 건 링크는 남의 것이다', async () => {
   const d = device()
   mkdirSync(d.paths.bin, { recursive: true })
   symlinkSync('/nonexistent/krill.app/krill', join(d.paths.bin, 'krill'))
@@ -372,7 +372,7 @@ test('앱이 있는 컴퓨터에서는 update가 필요 없다', async () => {
   const d = device()
   const r = await d.go('update')
   expect(r.code).toBe(1)
-  expect(r.err).toContain('krill 앱')
+  expect(r.err).toContain('Pitter 앱')
   expect(d.calls).toEqual([])
 })
 
@@ -405,9 +405,9 @@ const fails = (e: Error) => () => Promise.reject(e)
 
 test.each<[string, Reply, string]>([
   ...['ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'ECONNREFUSED', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT'].map(
-    (c): [string, Reply, string] => [c, fails(netError(c)), '맥북의 krill에 연결되지 않는다'],
+    (c): [string, Reply, string] => [c, fails(netError(c)), '맥북의 Pitter에 연결되지 않는다'],
   ),
-  ['502', () => reply('<html>Bad Gateway', 502), '맥북의 krill에 연결되지 않는다'],
+  ['502', () => reply('<html>Bad Gateway', 502), '맥북의 Pitter에 연결되지 않는다'],
   ['401', () => reply({ code: 'unauthorized', message: 'x' }, 401), '등록이 해제됐다'],
   ['403', () => reply({ code: 'forbidden', message: '서버 문구 그대로.' }, 403), '서버 문구 그대로.\n'],
 ])('다른 기기에서 %s', async (_name, answer, text) => {
@@ -459,7 +459,7 @@ test('브라우저 명령은 다른 기기에서 묻지 않고 거절한다', as
   await d.installed()
   const r = await d.go('browser', 'list')
   expect(r.code).toBe(1)
-  expect(r.err).toContain('krill 앱이 있는 컴퓨터에서만')
+  expect(r.err).toContain('Pitter 앱이 있는 컴퓨터에서만')
   expect(d.calls).toEqual([])
   expect((await d.go('browser', '--help')).code).toBe(0)
 })
@@ -474,7 +474,7 @@ test('맥북이 답하지 않으면 잠들었을 수 있다고 알린다', async
   expect(limit.mock.calls[0]![0]).toBeGreaterThanOrEqual(15_000)
   limit.mockRestore()
   expect(r.code).toBe(1)
-  expect(r.err).toContain('맥북의 krill에 연결되지 않는다')
+  expect(r.err).toContain('맥북의 Pitter에 연결되지 않는다')
 })
 
 test('update는 내용이 같은 실행 파일을 다시 쓰지 않는다', async () => {

@@ -228,7 +228,7 @@ test('맥에는 창이 뜨지 않고 소리와 클립보드도 그대로다', as
     app.evaluate(({ BrowserWindow, webContents }) => ({
       windows: BrowserWindow.getAllWindows().length,
       stage: BrowserWindow.getAllWindows()
-        .find((w) => w.getTitle() === 'krill browser')!
+        .find((w) => w.getTitle() === 'Pitter browser')!
         .getOpacity(),
       muted: webContents
         .getAllWebContents()

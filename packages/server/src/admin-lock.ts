@@ -93,7 +93,7 @@ export class AdminLock {
   async unlockWithPin(deviceId: string, pin: string): Promise<Unlocked> {
     const saved = this.needPin()
     const before = this.find(deviceId) ?? { id: deviceId, fails: 0, passkeys: [] }
-    if (before.fails >= MAX_WRONG) throw new LockRefused('pin_locked', 'PIN이 잠겼다. 맥북 krill에서 푼다.')
+    if (before.fails >= MAX_WRONG) throw new LockRefused('pin_locked', 'PIN이 잠겼다. 맥북 Pitter에서 푼다.')
     // 확인하는 동안 온 다른 요청도 횟수에 들어가게 먼저 센다.
     this.save({ ...before, fails: before.fails + 1 })
     const hash = await derive(pin, Buffer.from(saved.salt, 'base64'), 32)
@@ -164,7 +164,7 @@ export class AdminLock {
 
   private needPin(): SavedPin {
     const saved = this.pin()
-    if (!saved) throw new LockRefused('pin_not_set', '맥북 krill에서 원격 관리 PIN을 먼저 정한다.')
+    if (!saved) throw new LockRefused('pin_not_set', '맥북 Pitter에서 원격 관리 PIN을 먼저 정한다.')
     return saved
   }
 

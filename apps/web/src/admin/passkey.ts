@@ -38,7 +38,7 @@ export const isRegistered = (e: unknown) => e instanceof DOMException && e.name 
 export async function createPasskey(o: PasskeyOptions, deviceName: string): Promise<PasskeyCreated> {
   const cred = (await navigator.credentials.create({
     publicKey: {
-      rp: { id: o.rpId, name: 'krill' },
+      rp: { id: o.rpId, name: 'Pitter' },
       user: { id: crypto.getRandomValues(new Uint8Array(16)), name: deviceName, displayName: deviceName },
       challenge: decode(o.challenge),
       pubKeyCredParams: [

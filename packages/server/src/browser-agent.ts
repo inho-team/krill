@@ -623,7 +623,7 @@ export class BrowserAgents {
     throw new BrowserError(
       'space_closed',
       this.interrupted.has(id)
-        ? 'krill이 꺼지면서 중단된 공간이다. 이어서 쓸 수 없으니 새 공간을 만든다.'
+        ? 'Pitter가 꺼지면서 중단된 공간이다. 이어서 쓸 수 없으니 새 공간을 만든다.'
         : `닫혔거나 없는 공간이다: ${id}`,
     )
   }

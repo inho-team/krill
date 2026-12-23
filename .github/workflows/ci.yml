@@ -98,7 +98,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: krill-windows
+          name: pitter-windows
           path: |
             apps/desktop/dist/*.zip
             apps/desktop/dist/*.exe

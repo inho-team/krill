@@ -43,7 +43,7 @@ test('PIN이 틀리면 남은 횟수를, 잠기면 맥북에서 풀라고 알린
   expect((screen.getByLabelText('PIN') as HTMLInputElement).value).toBe('')
   type('PIN', '000000')
   await press('잠금 풀기')
-  expect(screen.getByText('PIN이 잠겼어요. 맥북 krill의 폰 접속에서 풀어 주세요.')).toBeTruthy()
+  expect(screen.getByText('PIN이 잠겼어요. 맥북 Pitter의 폰 접속에서 풀어 주세요.')).toBeTruthy()
   expect(screen.queryByLabelText('PIN')).toBeNull()
   await press('취소')
   expect(s.answer()).toBe(false)
@@ -51,7 +51,7 @@ test('PIN이 틀리면 남은 횟수를, 잠기면 맥북에서 풀라고 알린
 
 test('PIN이 없으면 맥북에서 정하라고 알린다', async () => {
   await sheet({ pinSet: false })
-  expect(screen.getByText('맥북 krill의 폰 접속에서 원격 관리 PIN을 먼저 정해 주세요.')).toBeTruthy()
+  expect(screen.getByText('맥북 Pitter의 폰 접속에서 원격 관리 PIN을 먼저 정해 주세요.')).toBeTruthy()
   expect(screen.queryByLabelText('PIN')).toBeNull()
 })
 

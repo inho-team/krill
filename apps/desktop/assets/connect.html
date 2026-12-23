@@ -6,7 +6,7 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
     />
-    <title>krill</title>
+    <title>Pitter</title>
     <style>
       body {
         margin: 0;
@@ -104,26 +104,26 @@
       const ko = navigator.language.startsWith('ko')
       const T = ko
         ? {
-            title: '맥북 krill에 연결',
-            body: '맥북 krill의 설정 → Daemons · remote에서 외부 접속을 켜고, 보이는 주소를 적어 주세요. 다음 화면에서 등록 코드를 넣습니다.',
-            label: 'krill 주소',
+            title: '맥북 Pitter에 연결',
+            body: '맥북 Pitter의 설정 → Daemons · remote에서 외부 접속을 켜고, 보이는 주소를 적어 주세요. 다음 화면에서 등록 코드를 넣습니다.',
+            label: 'Pitter 주소',
             go: '연결',
             empty: '주소를 적어 주세요.',
             invalid: '주소 형식이 맞지 않아요.',
             https: 'https 주소만 쓸 수 있어요.',
             unreachable:
-              '이 주소의 krill에 닿지 않았어요. 맥북 krill이 켜져 있는지, Tailscale이 연결됐는지 확인해 주세요.',
+              '이 주소의 Pitter에 닿지 않았어요. 맥북 Pitter가 켜져 있는지, Tailscale이 연결됐는지 확인해 주세요.',
           }
         : {
-            title: 'Connect to krill on your Mac',
-            body: 'On your Mac, turn on remote access in krill Settings → Daemons · remote and enter the address shown there. You will enter a pairing code next.',
-            label: 'krill address',
+            title: 'Connect to Pitter on your Mac',
+            body: 'On your Mac, turn on remote access in Pitter Settings → Daemons · remote and enter the address shown there. You will enter a pairing code next.',
+            label: 'Pitter address',
             go: 'Connect',
             empty: 'Enter an address.',
             invalid: 'That address is not valid.',
             https: 'Only https addresses work.',
             unreachable:
-              'Could not reach krill at this address. Check that krill is running on your Mac and Tailscale is connected.',
+              'Could not reach Pitter at this address. Check that Pitter is running on your Mac and Tailscale is connected.',
           }
       for (const id of ['title', 'body', 'label', 'go']) document.getElementById(id).textContent = T[id]
       const input = document.getElementById('url')

@@ -119,7 +119,7 @@ export class CliRemote {
     } catch (e) {
       this.o.log(`명령 묶음을 읽지 못했다: ${(e as NodeJS.ErrnoException).code ?? '알 수 없는 오류'}`)
     }
-    throw new InstallRefused('cli_no_bundle', '이 krill에는 다른 기기에 설치할 명령이 들어 있지 않다.')
+    throw new InstallRefused('cli_no_bundle', '이 Pitter에는 다른 기기에 설치할 명령이 들어 있지 않다.')
   }
 
   /** 이미 열려 있으면 둔다. 코드를 만들 때(fresh)는 주소가 아직 맞는지 Tailscale에 다시 묻는다. */

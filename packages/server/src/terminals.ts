@@ -111,7 +111,7 @@ export class Terminals {
 
   private daemon(hostId: string): DaemonConnection {
     const daemon = this.opts.daemons.get(hostId)
-    if (!daemon) throw new Error('이 기기에 연결한 krill 데몬이 없다')
+    if (!daemon) throw new Error('이 기기에 연결한 Pitter 데몬이 없다')
     return daemon
   }
 
