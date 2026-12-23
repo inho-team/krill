@@ -1,5 +1,5 @@
 import type { PermissionMode } from '@krill/protocol'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { ArrowUpIcon, ChevronDown, CloseIcon, MicIcon, PlusIcon, ShieldIcon } from '../theme/icons.js'
 import { useDictation, type VoiceSource } from '../voice/use-dictation.js'
@@ -8,7 +8,11 @@ import { addFiles, Attachments, filesOf } from './Attachments.js'
 import { EngineMark } from './EngineMark.js'
 import { isMode } from './PermissionMenu.js'
 
+/** 입력창 밖에서 알릴 말과, 밖에서 쓰던 글을 받는다. */
+export type ComposerHandle = { take(note: string, text?: string): void }
+
 type Props = {
+  ref?: Ref<ComposerHandle>
   agent: string
   /** 화면에 쓰는 엔진 이름(Claude Code 등). */
   agentName: string
@@ -50,6 +54,17 @@ export function Composer(p: Props) {
     alive.current = true
     return () => void (alive.current = false)
   }, [])
+
+  useImperativeHandle(
+    p.ref,
+    () => ({
+      take: (said, more) => {
+        setNote(said)
+        if (more) setText((now) => (now.trim() ? `${now}\n${more}` : more))
+      },
+    }),
+    [],
+  )
 
   const attach = (more: File[]) => {
     if (!more.length || sending) return
@@ -306,7 +321,7 @@ export function Composer(p: Props) {
               />
             )}
           </div>
-          {p.working ? (
+          {p.working && (
             <button
               aria-label={t('agent.stop', { agent: p.agentName })}
               title={t('agent.stopTitle')}
@@ -325,7 +340,8 @@ export function Composer(p: Props) {
             >
               <span style={{ width: 12, height: 12, borderRadius: 2, background: 'var(--text)' }} />
             </button>
-          ) : (
+          )}
+          {(!p.working || ready || sending) && (
             <button
               aria-label={t('agent.send')}
               title={t('agent.send')}

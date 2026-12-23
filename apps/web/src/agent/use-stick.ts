@@ -87,8 +87,10 @@ export function useStick(scrollerRef: RefObject<HTMLElement | null>, contentRef:
     if (!contentRef.current || typeof ResizeObserver !== 'function') return
     const observer = new ResizeObserver(() => (stuck.current ? settle() : keep()))
     observer.observe(contentRef.current)
+    // 입력창 위 카드가 늘거나 키보드가 뜨면 보이는 칸이 줄어든다.
+    if (scrollerRef.current) observer.observe(scrollerRef.current)
     return () => observer.disconnect()
-  }, [contentRef, settle, keep])
+  }, [scrollerRef, contentRef, settle, keep])
 
   return useMemo(() => ({ onScroll, settle, follow }), [onScroll, settle, follow])
 }
