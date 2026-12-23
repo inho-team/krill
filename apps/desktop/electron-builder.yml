@@ -32,8 +32,11 @@ mac:
   icon: build/icon.icns
   category: public.app-category.developer-tools
   identity: null
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
     LSUIElement: false
+    NSMicrophoneUsageDescription: 채팅에 음성으로 입력할 때 마이크를 씁니다.
 win:
   target:
     - target: zip
