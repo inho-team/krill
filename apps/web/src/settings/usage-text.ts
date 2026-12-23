@@ -27,6 +27,10 @@ export function agoText(t: Translate, ms: number): string {
   return t('time.hourAgo', { n: Math.floor(min / 60) })
 }
 
+/** 좁은 줄에 낼 엔진. 쓰지 않는 Gemini CLI는 빈 칸만 차지해 뺀다(설정에는 남는다). */
+export const barEngines = (engines: EngineUsage[]): EngineUsage[] =>
+  engines.filter((e) => e.engine !== 'gemini' || e.status !== 'unavailable')
+
 /** 상태 표시줄 칩 툴팁: `Claude Code · 5-hour limit 62% · Weekly limit 41%`. */
 export function chipTitle(t: Translate, e: EngineUsage): string {
   const name = t(`engine.${e.engine}`)

@@ -16,13 +16,16 @@ import { AgentsPanel } from './chrome/AgentsPanel.js'
 import { MemberDialog } from './team/MemberDialog.js'
 import { TeamDialog } from './team/TeamDialog.js'
 import { appHeight, useKeyboardInset } from './theme/keyboard-inset.js'
-import { CalendarIcon, KanbanIcon, PersonPlusIcon, PlusIcon } from './theme/icons.js'
+import { PersonPlusIcon, PlusIcon } from './theme/icons.js'
 import { AddHostDialog } from './chrome/AddHostDialog.js'
 import { NoHosts } from './chrome/EmptyState.js'
-import { Header } from './chrome/Header.js'
+import { AppRail } from './chrome/AppRail.js'
+import { BrandRow, PanelButton } from './chrome/Header.js'
 import { Notices } from './chrome/Notices.js'
 import { PanelTabs } from './chrome/PanelTabs.js'
 import { usePanelLayout } from './chrome/panel-layout.js'
+import { usePanelWidths } from './chrome/panel-widths.js'
+import { PanelGrip } from './chrome/PanelGrip.js'
 import { RemoteDialog } from './chrome/RemoteDialog.js'
 import { SidePanel } from './chrome/SidePanel.js'
 import { SpacesTree } from './chrome/SpacesTree.js'
@@ -43,6 +46,7 @@ import { KanbanDialog } from './ticket/KanbanDialog.js'
 import { TicketDialog } from './ticket/TicketDialog.js'
 import { WorkflowEditor } from './workflow/WorkflowEditor.js'
 import { TicketsPanel } from './ticket/TicketsPanel.js'
+import { UI_FONT } from './theme/fonts.js'
 
 export type AppProps = {
   store: KrillStore
@@ -56,7 +60,7 @@ export type AppProps = {
   onLang?(l: Lang): void
 }
 
-/** 데스크톱 골격(4.0.1절): 헤더 48 · 왼쪽 260 · 가운데 · 오른쪽 340 · 상태 표시줄 30. */
+/** 데스크톱 골격(4.0.1절): 레일 48 · 왼쪽 280 · 가운데 · 오른쪽 360(양옆은 끌어서 조절) · 상태 표시줄 34. 헤더 줄 없이 모든 영역이 창 맨 위에서 시작한다. */
 export function App({ store, version, renderTab, who, lang = 'en', onLang }: AppProps) {
   const { t } = useI18n()
   const hosts = useKrill(store, (s) => s.hosts)
@@ -87,6 +91,17 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
 
   const inset = useKeyboardInset()
   const layout = usePanelLayout()
+  const panels = usePanelWidths()
+  const grip = (side: 'left' | 'right') =>
+    layout[side] === 'docked' && (
+      <PanelGrip
+        side={side}
+        label={t(side === 'left' ? 'panel.resizeLeft' : 'panel.resizeRight')}
+        width={panels.widths[side]}
+        max={panels.max[side]}
+        onResize={(w) => panels.resize(side, w)}
+      />
+    )
   /** 열린 서랍. 폭이 넓어져 패널이 고정되면 닫아, 다시 좁아져도 저절로 열리지 않는다. */
   const [drawer, setDrawer] = useState<'left' | 'right'>()
   const closeDrawer = useCallback(() => setDrawer(undefined), [])
@@ -245,225 +260,257 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         paddingLeft: 'env(safe-area-inset-left)',
         display: 'flex',
         flexDirection: 'column',
-        fontFamily: "Inter, 'Noto Sans KR', system-ui, sans-serif",
+        fontFamily: UI_FONT,
         color: 'var(--text)',
         background: 'var(--bg)',
         fontSize: 13,
       }}
     >
-      <Header
-        needsYou={needsYou}
-        onNeedsYou={opening(openNeedsYou)}
-        onSettings={() => openSettings()}
-        {...(layout.left === 'drawer' ? { onLeft: () => setDrawer('left') } : {})}
-        {...(layout.right === 'drawer' ? { onRight: () => setDrawer('right') } : {})}
-      />
-      <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }}>
-        <SidePanel
-          side="left"
-          mode={layout.left}
-          open={drawer === 'left'}
-          label={t('panel.left')}
-          onClose={closeDrawer}
-        >
-          <AssistantButton store={store} />
-          <PanelTabs<'agents' | 'spaces'>
-            tabs={[
-              {
-                id: 'agents',
-                label: t('left.agents'),
-                count: members.length || Object.values(workAgents).flat().length,
-              },
-              { id: 'spaces', label: t('left.spaces'), count: hosts.length },
-            ]}
-            active={leftTab}
-            onPick={setLeftTab}
-            right={
-              leftTab === 'agents' ? (
-                <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                  <button
-                    aria-label={t('left.newTeam')}
-                    title={t('left.newTeam')}
-                    onClick={() => setTeamAt('new')}
-                    style={{
-                      width: 24,
-                      height: 24,
-                      borderRadius: 6,
-                      color: 'var(--muted)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <PersonPlusIcon size={15} />
-                  </button>
-                  <button
-                    aria-label={t('left.addMember')}
-                    title={t('left.addMember')}
-                    onClick={() => setEditing('new')}
-                    style={{ width: 24, height: 24, borderRadius: 6, color: 'var(--muted)', fontSize: 16 }}
-                  >
-                    +
-                  </button>
-                </span>
-              ) : leftTab === 'spaces' ? (
-                <span style={{ display: 'flex', alignItems: 'center' }}>
-                  <button
-                    aria-label={t('left.addSpace')}
-                    title={t('left.addSpace')}
-                    onClick={() => setAdding(true)}
-                    style={{ width: 24, height: 24, borderRadius: 6, color: 'var(--muted)', fontSize: 16 }}
-                  >
-                    +
-                  </button>
-                </span>
-              ) : null
-            }
-          />
-          {leftTab === 'agents' ? (
-            <AgentsPanel
-              hosts={hosts}
-              agents={workAgents}
-              teams={teams}
-              members={members}
-              spaces={browserSpaces}
-              onSpace={opening(store.openSpace)}
-              onAttach={opening(store.attachAgent)}
-              onMember={opening(openMember)}
-              onEditMember={setEditing}
-              onEditTeam={setTeamAt}
-              onTeamWorkflow={(id) => void store.openWorkflow('team', id).catch(() => {})}
-              onMemberWorkflow={(id) => void store.openWorkflow('member', id).catch(() => {})}
+      <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+        <AppRail
+          panel={layout.left === 'docked' || drawer === 'left' ? leftTab : undefined}
+          needsYou={needsYou}
+          onPanel={(panel) => {
+            setLeftTab(panel)
+            if (layout.left === 'drawer') setDrawer('left')
+          }}
+          onNeedsYou={opening(openNeedsYou)}
+          onBoard={() => setBoard(true)}
+          onCalendar={() => setCalendar(true)}
+          onPhone={() => setRemoteOpen(true)}
+          onSettings={() => openSettings()}
+        />
+        {/* 서랍은 레일을 덮지 않는다. */}
+        <div style={{ position: 'relative', flex: 1, minWidth: 0, display: 'flex' }}>
+          <SidePanel
+            side="left"
+            mode={layout.left}
+            open={drawer === 'left'}
+            width={panels.widths.left}
+            label={t('panel.left')}
+            onClose={closeDrawer}
+          >
+            <BrandRow />
+            <AssistantButton store={store} />
+            <PanelTabs<'agents' | 'spaces'>
+              tabs={[
+                {
+                  id: 'agents',
+                  label: t('left.agents'),
+                  count: members.length,
+                },
+                { id: 'spaces', label: t('left.spaces'), count: hosts.length },
+              ]}
+              active={leftTab}
+              onPick={setLeftTab}
+              right={
+                leftTab === 'agents' ? (
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                    <button
+                      aria-label={t('left.newTeam')}
+                      title={t('left.newTeam')}
+                      onClick={() => setTeamAt('new')}
+                      style={{
+                        width: 24,
+                        height: 24,
+                        borderRadius: 6,
+                        color: 'var(--muted)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <PersonPlusIcon size={15} />
+                    </button>
+                    <button
+                      aria-label={t('left.addMember')}
+                      title={t('left.addMember')}
+                      onClick={() => setEditing('new')}
+                      style={{ width: 24, height: 24, borderRadius: 6, color: 'var(--muted)', fontSize: 16 }}
+                    >
+                      +
+                    </button>
+                  </span>
+                ) : leftTab === 'spaces' ? (
+                  <span style={{ display: 'flex', alignItems: 'center' }}>
+                    <button
+                      aria-label={t('left.addSpace')}
+                      title={t('left.addSpace')}
+                      onClick={() => setAdding(true)}
+                      style={{ width: 24, height: 24, borderRadius: 6, color: 'var(--muted)', fontSize: 16 }}
+                    >
+                      +
+                    </button>
+                  </span>
+                ) : null
+              }
             />
-          ) : hosts.length === 0 ? (
-            <NoHosts onConnectLocal={() => void connectLocal()} onAdd={() => setAdding(true)} />
-          ) : (
-            <SpacesTree
-              hosts={hosts}
-              trees={trees}
-              selected={selected}
-              onSelectWorktree={store.selectWorktree}
-              onOpenTerminal={opening(store.attachTerminal)}
-              onNewTerminal={opening((ref: WorktreeRef) => {
-                store.selectWorktree(ref)
-                void store.openTerminal(ref, worktreeTitle(store, ref))
-              })}
-            />
-          )}
-        </SidePanel>
-        <main
-          data-region="center"
-          style={{ flex: '1 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg)' }}
-        >
-          <TabRow
-            tabs={tabs}
-            activeTabId={activeTabId}
-            onActivate={store.activate}
-            onClose={store.closeTab}
-            onNewTab={() => setMenuOpen((o) => !o)}
-            onSplitRight={() => activeTabId && void store.splitRight(activeTabId)}
-            hostNames={Object.fromEntries(hosts.map((h) => [h.id, h.name]))}
-            agentStatus={agentStatus}
-            onContextMenu={(id, x, y) => {
-              const tab = tabs.find((tb) => tb.id === id)
-              if (tab) setCtx({ tab, x, y })
+            {leftTab === 'agents' ? (
+              <AgentsPanel
+                agents={workAgents}
+                teams={teams}
+                members={members}
+                spaces={browserSpaces}
+                onSpace={opening(store.openSpace)}
+                onMember={opening(openMember)}
+                onEditMember={setEditing}
+                onEditTeam={setTeamAt}
+                onTeamWorkflow={(id) => void store.openWorkflow('team', id).catch(() => {})}
+                onMemberWorkflow={(id) => void store.openWorkflow('member', id).catch(() => {})}
+                onNewTeam={() => setTeamAt('new')}
+                onNewMember={() => setEditing('new')}
+              />
+            ) : (
+              <SpacesTree
+                empty={<NoHosts onConnectLocal={() => void connectLocal()} onAdd={() => setAdding(true)} />}
+                hosts={hosts}
+                trees={trees}
+                agents={workAgents}
+                spaces={browserSpaces}
+                onSpace={opening(store.openSpace)}
+                onOpenAgent={opening(store.attachAgent)}
+                selected={selected}
+                onSelectWorktree={store.selectWorktree}
+                onOpenTerminal={opening(store.attachTerminal)}
+                onNewTerminal={opening((ref: WorktreeRef) => {
+                  store.selectWorktree(ref)
+                  void store.openTerminal(ref, worktreeTitle(store, ref))
+                })}
+              />
+            )}
+          </SidePanel>
+          {grip('left')}
+          <main
+            data-region="center"
+            style={{
+              flex: '1 1 560px',
+              minWidth: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              background: 'var(--bg)',
             }}
-            menu={
-              menuOpen ? (
-                <NewTabMenu
-                  onTerminal={newTerminal}
-                  onSimulator={() => {
-                    setMenuOpen(false)
-                    setPickingDevice(true)
-                  }}
-                  onBrowser={window.krill?.browser ? newBrowser : undefined}
-                  screens={screenHosts(hosts)}
-                  onScreen={(hostId) => {
-                    setMenuOpen(false)
-                    store.openScreen(hostId)
-                  }}
-                  available={selected ? (agentsAvailable[selected.hostId] ?? []) : []}
-                  onStartAgent={startAgent}
-                  running={running}
-                  onAttach={(s) => {
-                    setMenuOpen(false)
-                    store.attachAgent(s.hostId, s.sessionId)
-                  }}
-                />
-              ) : null
-            }
-            onMenuDismiss={closeMenu}
-          />
-          {tabs.length === 0 ? (
-            <div
-              style={{
-                flex: 1,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 10,
-                color: 'var(--muted)',
+          >
+            <TabRow
+              tabs={tabs}
+              members={members}
+              activeTabId={activeTabId}
+              onActivate={store.activate}
+              onClose={store.closeTab}
+              onNewTab={() => setMenuOpen((o) => !o)}
+              onSplitRight={() => activeTabId && void store.splitRight(activeTabId)}
+              hostNames={Object.fromEntries(hosts.map((h) => [h.id, h.name]))}
+              agentStatus={agentStatus}
+              onContextMenu={(id, x, y) => {
+                const tab = tabs.find((tb) => tb.id === id)
+                if (tab) setCtx({ tab, x, y })
               }}
-            >
-              <span>{t('tabs.none')}</span>
-              <button
-                onClick={() => setMenuOpen(true)}
+              menu={
+                menuOpen ? (
+                  <NewTabMenu
+                    onTerminal={newTerminal}
+                    onSimulator={() => {
+                      setMenuOpen(false)
+                      setPickingDevice(true)
+                    }}
+                    onBrowser={window.krill?.browser ? newBrowser : undefined}
+                    screens={screenHosts(hosts)}
+                    onScreen={(hostId) => {
+                      setMenuOpen(false)
+                      store.openScreen(hostId)
+                    }}
+                    available={selected ? (agentsAvailable[selected.hostId] ?? []) : []}
+                    onStartAgent={startAgent}
+                    running={running}
+                    onAttach={(s) => {
+                      setMenuOpen(false)
+                      store.attachAgent(s.hostId, s.sessionId)
+                    }}
+                  />
+                ) : null
+              }
+              onMenuDismiss={closeMenu}
+              start={
+                layout.left === 'drawer' && (
+                  <PanelButton side="left" label={t('panel.openLeft')} onClick={() => setDrawer('left')} />
+                )
+              }
+              end={
+                <>
+                  {layout.right === 'drawer' && (
+                    <PanelButton side="right" label={t('panel.openRight')} onClick={() => setDrawer('right')} />
+                  )}
+                </>
+              }
+              atLeft={layout.left === 'drawer'}
+              atRight={layout.right === 'drawer'}
+            />
+            {tabs.length === 0 ? (
+              <div
                 style={{
-                  height: 34,
-                  padding: '0 14px',
-                  borderRadius: 8,
-                  border: '1px solid var(--line2)',
-                  color: 'var(--text)',
+                  flex: 1,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 10,
+                  color: 'var(--muted)',
                 }}
               >
-                {t('tabs.open')}
-              </button>
-            </div>
-          ) : (
-            tabs.map((tab) => (
-              <div key={tab.id} style={{ flex: 1, minHeight: 0, display: tab.id === activeTabId ? 'flex' : 'none' }}>
-                {renderTab?.(tab, tab.id === activeTabId)}
+                <span>{t('tabs.none')}</span>
+                <button
+                  onClick={() => setMenuOpen(true)}
+                  style={{
+                    height: 34,
+                    padding: '0 14px',
+                    borderRadius: 8,
+                    border: '1px solid var(--line2)',
+                    color: 'var(--text)',
+                  }}
+                >
+                  {t('tabs.open')}
+                </button>
               </div>
-            ))
-          )}
-        </main>
-        <SidePanel
-          side="right"
-          mode={layout.right}
-          open={drawer === 'right'}
-          label={t('panel.right')}
-          onClose={closeDrawer}
-        >
-          <PanelTabs<'tickets' | 'files' | 'git'>
-            tabs={[
-              {
-                id: 'tickets',
-                label: t('right.tickets'),
-                count: tickets.filter((k) => k.status !== 'done').length || undefined,
-              },
-              { id: 'files', label: t('right.files') },
-              {
-                id: 'git',
-                label: t('right.git'),
-                ...(gitBadge ? { count: gitBadge, countColor: 'var(--redtext)' } : {}),
-              },
-            ]}
-            active={rightTab}
-            onPick={setRightTab}
-            right={
-              rightTab === 'tickets' ? (
-                <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  {[
-                    { label: t('cal.title'), icon: <CalendarIcon size={16} />, onClick: () => setCalendar(true) },
-                    { label: t('ticket.board'), icon: <KanbanIcon size={15} />, onClick: () => setBoard(true) },
-                    { label: t('ticket.new'), icon: <PlusIcon size={15} />, onClick: () => setTicketAt({}) },
-                  ].map((b) => (
+            ) : (
+              tabs.map((tab) => (
+                <div key={tab.id} style={{ flex: 1, minHeight: 0, display: tab.id === activeTabId ? 'flex' : 'none' }}>
+                  {renderTab?.(tab, tab.id === activeTabId)}
+                </div>
+              ))
+            )}
+          </main>
+          {grip('right')}
+          <SidePanel
+            side="right"
+            mode={layout.right}
+            open={drawer === 'right'}
+            width={panels.widths.right}
+            label={t('panel.right')}
+            onClose={closeDrawer}
+          >
+            <div className="titlebar-controls" />
+            <PanelTabs<'tickets' | 'files' | 'git'>
+              tabs={[
+                {
+                  id: 'tickets',
+                  label: t('right.tickets'),
+                  count: tickets.filter((k) => k.status !== 'done').length || undefined,
+                },
+                { id: 'files', label: t('right.files') },
+                {
+                  id: 'git',
+                  label: t('right.git'),
+                  ...(gitBadge ? { count: gitBadge, countColor: 'var(--redtext)' } : {}),
+                },
+              ]}
+              active={rightTab}
+              onPick={setRightTab}
+              right={
+                rightTab === 'tickets' ? (
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                     <button
-                      key={b.label}
-                      aria-label={b.label}
-                      title={b.label}
-                      onClick={b.onClick}
+                      aria-label={t('ticket.new')}
+                      title={t('ticket.new')}
+                      onClick={() => setTicketAt({})}
                       style={{
                         width: 28,
                         height: 26,
@@ -475,68 +522,68 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                         justifyContent: 'center',
                       }}
                     >
-                      {b.icon}
+                      <PlusIcon size={15} />
                     </button>
-                  ))}
-                </span>
-              ) : rightTab === 'files' ? (
-                <span style={{ display: 'flex', alignItems: 'center' }}>
-                  <button
-                    aria-label={t('files.new')}
-                    title={t('files.newTip')}
-                    disabled
-                    style={{ width: 24, height: 24, borderRadius: 6, color: 'var(--muted)', fontSize: 14 }}
+                  </span>
+                ) : rightTab === 'files' ? (
+                  <span style={{ display: 'flex', alignItems: 'center' }}>
+                    <button
+                      aria-label={t('files.new')}
+                      title={t('files.newTip')}
+                      disabled
+                      style={{ width: 24, height: 24, borderRadius: 6, color: 'var(--muted)', fontSize: 14 }}
+                    >
+                      +
+                    </button>
+                  </span>
+                ) : rightTab === 'git' && git.status?.branch ? (
+                  <span
+                    className="mono"
+                    title={t('git.currentBranch')}
+                    style={{
+                      alignSelf: 'center',
+                      maxWidth: 150,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      fontSize: 11,
+                      color: 'var(--green)',
+                    }}
                   >
-                    +
-                  </button>
-                </span>
-              ) : rightTab === 'git' && git.status?.branch ? (
-                <span
-                  className="mono"
-                  title={t('git.currentBranch')}
-                  style={{
-                    alignSelf: 'center',
-                    maxWidth: 150,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                    fontSize: 11,
-                    color: 'var(--green)',
-                  }}
-                >
-                  {git.status.branch}
-                </span>
-              ) : null
-            }
-          />
-          {rightTab === 'files' ? (
-            <FilesPanel
-              client={store.client}
-              worktree={selected}
-              changes={git.status?.changes ?? []}
-              notify={store.notify}
-              onOpen={opening((path: string) => selected && store.openFile(selected, path))}
+                    {git.status.branch}
+                  </span>
+                ) : null
+              }
             />
-          ) : rightTab === 'git' ? (
-            <GitPanel
-              client={store.client}
-              worktree={selected}
-              view={git}
-              notify={store.notify}
-              onOpenDiff={opening(
-                (path: string, staged: boolean) => selected && store.openFile(selected, path, { staged }),
-              )}
-            />
-          ) : (
-            <TicketsPanel
-              tickets={tickets}
-              members={members}
-              agents={agents}
-              spaces={browserSpaces}
-              onOpen={(id) => setTicketAt({ id })}
-            />
-          )}
-        </SidePanel>
+            {rightTab === 'files' ? (
+              <FilesPanel
+                client={store.client}
+                worktree={selected}
+                changes={git.status?.changes ?? []}
+                notify={store.notify}
+                onOpen={opening((path: string) => selected && store.openFile(selected, path))}
+              />
+            ) : rightTab === 'git' ? (
+              <GitPanel
+                client={store.client}
+                worktree={selected}
+                view={git}
+                notify={store.notify}
+                onOpenDiff={opening(
+                  (path: string, staged: boolean) => selected && store.openFile(selected, path, { staged }),
+                )}
+              />
+            ) : (
+              <TicketsPanel
+                tickets={tickets}
+                members={members}
+                agents={agents}
+                spaces={browserSpaces}
+                onOpen={(id) => setTicketAt({ id })}
+              />
+            )}
+          </SidePanel>
+        </div>
       </div>
       <StatusBar
         version={version}

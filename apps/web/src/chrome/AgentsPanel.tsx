@@ -4,31 +4,28 @@ import {
   type AgentStatus,
   type AgentSummary,
   type BrowserSpaceView,
-  type HostSummary,
   type Member,
   type MemberStatus,
   type Team,
 } from '@krill/protocol'
 import { useState, type CSSProperties } from 'react'
-import { engineOf, EngineMark } from '../agent/EngineMark.js'
-import { SpaceList } from '../browser/SpaceList.js'
 import { useI18n } from '../i18n/index.js'
 import { ChevronDown, GlobeIcon, PencilIcon, WorkflowIcon } from '../theme/icons.js'
 
 type Props = {
-  hosts: HostSummary[]
   agents: Record<string, AgentSummary[]>
   teams: Team[]
   members: Member[]
   /** 에이전트의 브라우저 공간(데스크톱 앱만). */
   spaces?: BrowserSpaceView[]
   onSpace?(spaceId: string): void
-  onAttach(hostId: string, sessionId: string): void
   onMember(memberId: string): void
   onEditMember(memberId: string): void
   onEditTeam?(teamId: string): void
   onTeamWorkflow?(teamId: string): void
   onMemberWorkflow?(memberId: string): void
+  onNewTeam(): void
+  onNewMember(): void
 }
 
 /** 상태 배지 색(01-design-mockup 4.0.3절 상태 배지 표). */
@@ -79,56 +76,55 @@ export function Avatar({ m, size, font }: { m: Pick<Member, 'name' | 'color'>; s
   )
 }
 
-/** 왼쪽 Agents 탭: 팀 > 팀원, 그 아래 팀원에 묶이지 않은 orca 세션을 기기별로. */
+/** 왼쪽 Bots 탭: 사용자가 만든 팀 > 팀원(orca의 그룹 > Bot). 작업 세션은 스페이스 탭의 워크트리 아래에 있다. */
 export function AgentsPanel({
-  hosts,
   agents,
   teams,
   members,
   spaces = [],
   onSpace,
-  onAttach,
   onMember,
   onEditMember,
   onEditTeam,
   onTeamWorkflow,
   onMemberWorkflow,
+  onNewTeam,
+  onNewMember,
 }: Props) {
   const { t } = useI18n()
   const [folded, setFolded] = useState<Record<string, boolean>>({})
-  const bound = new Set(members.flatMap((m) => (m.session ? [`${m.session.hostId}\u0000${m.session.sessionId}`] : [])))
-  const loose = (h: HostSummary) => (agents[h.id] ?? []).filter((s) => !bound.has(`${s.hostId}\u0000${s.sessionId}`))
-  const withSessions = hosts.filter((h) => loose(h).length > 0)
   const byId = new Map(members.map((m) => [m.id, m]))
   // 어느 팀에도 없는 팀원도 보여야 고칠 수 있다.
   const noTeam = members.filter((m) => !teams.some((x) => x.memberIds.includes(m.id)))
-  if (teams.length === 0 && noTeam.length === 0 && withSessions.length === 0 && spaces.length === 0)
+  if (teams.length === 0 && noTeam.length === 0)
     return (
-      <div style={{ padding: 24, textAlign: 'center', color: 'var(--muted)' }}>
-        <span className="lbl">{t(members.length ? 'agents.empty' : 'team.empty')}</span>
+      <div
+        style={{
+          padding: '32px 20px',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 16,
+          textAlign: 'center',
+        }}
+      >
+        <span style={{ fontSize: 13, lineHeight: 1.6, wordBreak: 'keep-all', color: 'var(--muted)' }}>
+          {t('team.empty')}
+        </span>
+        <span style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
+          <button onClick={onNewTeam} style={{ ...emptyBtn, background: 'var(--accent)', color: '#1A1408' }}>
+            {t('team.createFirst')}
+          </button>
+          <button onClick={onNewMember} style={{ ...emptyBtn, border: '1px solid var(--line3)' }}>
+            {t('team.createMember')}
+          </button>
+        </span>
       </div>
     )
-  /** 그 세션이 만든 공간을 여는 일. 답이 필요한 공간이 먼저다. */
-  const openSpaceOf = (s: { hostId: string; sessionId: string } | undefined) => {
-    const mine = spaces.filter((x) => s && x.session?.hostId === s.hostId && x.session.sessionId === s.sessionId)
-    const one = mine.find((x) => x.state === 'waiting') ?? mine[0]
-    return one && onSpace ? { onSpace: () => onSpace(one.id) } : {}
-  }
+  const openSpaceOf = (m: Member) => spaceOpener(spaces, m.session, onSpace)
   const fold = (id: string, isFolded: boolean) => setFolded((f) => ({ ...f, [id]: !isFolded }))
   return (
-    <div style={{ padding: '4px 10px 8px', overflowY: 'auto' }}>
-      {spaces.length > 0 && (
-        <div role="group" aria-label={t('space.group')}>
-          <FoldButton
-            folded={folded['\u0000spaces'] ?? false}
-            onClick={() => fold('\u0000spaces', folded['\u0000spaces'] ?? false)}
-            label={t('space.group')}
-            count={spaces.length}
-            indent={10}
-          />
-          {!(folded['\u0000spaces'] ?? false) && <SpaceList spaces={spaces} onOpen={(id) => onSpace?.(id)} />}
-        </div>
-      )}
+    <div style={{ padding: '6px 12px 20px', overflowY: 'auto' }}>
       {teams.map((team) => {
         const list = team.memberIds.flatMap((id) => byId.get(id) ?? [])
         const isFolded = folded[team.id] ?? false
@@ -140,14 +136,13 @@ export function AgentsPanel({
                 onClick={() => fold(team.id, isFolded)}
                 label={team.name}
                 count={list.length}
-                indent={18}
               />
               <button
                 disabled={!onTeamWorkflow}
                 aria-label={t('team.workflowOf', { team: team.name })}
                 title={t('team.workflow')}
                 onClick={() => onTeamWorkflow?.(team.id)}
-                style={iconBtn({ marginTop: 6 })}
+                style={iconBtn({ marginTop: 9 })}
               >
                 <WorkflowIcon size={14} />
               </button>
@@ -155,7 +150,7 @@ export function AgentsPanel({
                 aria-label={`${team.name} · ${t('team.editTeam')}`}
                 title={t('team.editTeam')}
                 onClick={() => onEditTeam?.(team.id)}
-                style={iconBtn({ margin: '6px 4px 0 0' })}
+                style={iconBtn({ margin: '9px 4px 0 0' })}
               >
                 <PencilIcon size={13} />
               </button>
@@ -170,7 +165,7 @@ export function AgentsPanel({
                     agents={agents}
                     onOpen={() => onMember(m.id)}
                     onEdit={() => onEditMember(m.id)}
-                    {...openSpaceOf(m.session)}
+                    {...openSpaceOf(m)}
                     {...(onMemberWorkflow ? { onWorkflow: () => onMemberWorkflow(m.id) } : {})}
                   />
                 ))}
@@ -186,7 +181,6 @@ export function AgentsPanel({
             onClick={() => fold('\u0000noTeam', folded['\u0000noTeam'] ?? false)}
             label={t('team.noTeam')}
             count={noTeam.length}
-            indent={18}
           />
           {!(folded['\u0000noTeam'] ?? false) && (
             <div style={{ marginLeft: 22, paddingLeft: 4, borderLeft: '1px solid var(--line2)' }}>
@@ -198,7 +192,7 @@ export function AgentsPanel({
                   agents={agents}
                   onOpen={() => onMember(m.id)}
                   onEdit={() => onEditMember(m.id)}
-                  {...openSpaceOf(m.session)}
+                  {...openSpaceOf(m)}
                   {...(onMemberWorkflow ? { onWorkflow: () => onMemberWorkflow(m.id) } : {})}
                 />
               ))}
@@ -206,37 +200,21 @@ export function AgentsPanel({
           )}
         </div>
       )}
-      {withSessions.length > 0 && (teams.length > 0 || noTeam.length > 0) && (
-        <div className="lbl" style={{ padding: '14px 6px 2px' }}>
-          {t('team.otherSessions')}
-        </div>
-      )}
-      {withSessions.map((h) => {
-        const list = loose(h)
-        const isFolded = folded[h.id] ?? false
-        return (
-          <div key={h.id} role="group" aria-label={h.name}>
-            <FoldButton
-              folded={isFolded}
-              onClick={() => fold(h.id, isFolded)}
-              label={h.name}
-              count={t('agents.sessions', { count: list.length })}
-              indent={10}
-            />
-            {!isFolded &&
-              list.map((s) => (
-                <SessionRow
-                  key={s.sessionId}
-                  s={s}
-                  onClick={() => onAttach(s.hostId, s.sessionId)}
-                  {...openSpaceOf(s)}
-                />
-              ))}
-          </div>
-        )
-      })}
     </div>
   )
+}
+
+const emptyBtn: CSSProperties = { height: 34, padding: '0 14px', borderRadius: 8, fontSize: 13, fontWeight: 600 }
+
+/** 그 세션이 만든 공간을 여는 일. 답이 필요한 공간이 먼저다. */
+export function spaceOpener(
+  spaces: BrowserSpaceView[],
+  s: { hostId: string; sessionId: string } | undefined,
+  onSpace?: (spaceId: string) => void,
+): { onSpace?: () => void } {
+  const mine = spaces.filter((x) => s && x.session?.hostId === s.hostId && x.session.sessionId === s.sessionId)
+  const one = mine.find((x) => x.state === 'waiting') ?? mine[0]
+  return one && onSpace ? { onSpace: () => onSpace(one.id) } : {}
 }
 
 const iconBtn = (extra: CSSProperties = {}): CSSProperties => ({
@@ -251,7 +229,7 @@ const iconBtn = (extra: CSSProperties = {}): CSSProperties => ({
   ...extra,
 })
 
-function FoldButton(p: { folded: boolean; onClick(): void; label: string; count: number | string; indent: number }) {
+function FoldButton(p: { folded: boolean; onClick(): void; label: string; count: number }) {
   return (
     <button
       aria-expanded={!p.folded}
@@ -262,7 +240,7 @@ function FoldButton(p: { folded: boolean; onClick(): void; label: string; count:
         display: 'flex',
         alignItems: 'center',
         gap: 6,
-        padding: `8px 6px 4px ${p.indent}px`,
+        padding: '14px 6px 8px 18px',
         textAlign: 'left',
       }}
     >
@@ -304,12 +282,12 @@ function MemberRow(p: {
           display: 'flex',
           alignItems: 'flex-start',
           gap: 10,
-          padding: '7px 4px 7px 8px',
+          padding: '11px 4px 11px 8px',
           textAlign: 'left',
         }}
       >
         <Avatar m={m} size={30} font={13} />
-        <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 5 }}>
           {/* 260 폭에서 배지·표식이 옆 버튼을 덮지 않게 이름이 먼저 줄어든다. */}
           <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, overflow: 'hidden' }}>
             <span
@@ -345,7 +323,6 @@ function MemberRow(p: {
             >
               {t(`team.status.${status}`)}
             </span>
-            <EngineMark agent={m.engine} size={15} />
           </span>
           <span
             style={{
@@ -366,7 +343,7 @@ function MemberRow(p: {
         aria-label={t('team.memberWorkflow')}
         title={t('team.memberWorkflow')}
         onClick={p.onWorkflow}
-        style={iconBtn({ marginTop: 8 })}
+        style={iconBtn({ marginTop: 12 })}
       >
         <WorkflowIcon size={14} />
       </button>
@@ -374,7 +351,7 @@ function MemberRow(p: {
         aria-label={t('team.memberSettings')}
         title={t('team.memberSettings')}
         onClick={p.onEdit}
-        style={iconBtn({ margin: '8px 4px 0 0' })}
+        style={iconBtn({ margin: '12px 4px 0 0' })}
       >
         <PencilIcon size={13} />
       </button>
@@ -382,107 +359,16 @@ function MemberRow(p: {
   )
 }
 
-function SpaceButton({ onClick }: { onClick(): void }) {
+export function SpaceButton({ onClick, style }: { onClick(): void; style?: CSSProperties }) {
   const { t } = useI18n()
   return (
     <button
       aria-label={t('space.openOf')}
       title={t('space.openOf')}
       onClick={onClick}
-      style={iconBtn({ marginTop: 8, color: 'var(--blue)' })}
+      style={iconBtn({ marginTop: 12, color: 'var(--blue)', ...style })}
     >
       <GlobeIcon size={14} />
     </button>
-  )
-}
-
-function SessionRow({ s, onClick, onSpace }: { s: AgentSummary; onClick(): void; onSpace?: () => void }) {
-  const { t } = useI18n()
-  const e = engineOf(s.agent)
-  const badge = STATUS_BADGE[s.status]
-  const need = s.status === 'attention'
-  return (
-    <div className="row" style={{ display: 'flex', alignItems: 'flex-start', borderRadius: 8 }}>
-      <button
-        onClick={onClick}
-        title={s.title}
-        style={{
-          flex: 1,
-          minWidth: 0,
-          display: 'flex',
-          alignItems: 'flex-start',
-          gap: 10,
-          padding: '7px 4px 7px 8px',
-          borderRadius: 8,
-          textAlign: 'left',
-        }}
-      >
-        <span
-          aria-hidden="true"
-          style={{
-            width: 30,
-            height: 30,
-            flex: 'none',
-            borderRadius: '50%',
-            background: e.bg,
-            color: e.fg,
-            fontSize: 13,
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          {e.letter}
-        </span>
-        <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span
-              style={{
-                fontSize: 13,
-                fontWeight: 600,
-                color: 'var(--text)',
-                minWidth: 0,
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {s.title}
-            </span>
-            <span
-              style={{
-                marginLeft: 'auto',
-                flex: 'none',
-                padding: '1px 6px',
-                borderRadius: 4,
-                fontSize: 10.5,
-                fontWeight: 600,
-                lineHeight: '15px',
-                background: badge.bg,
-                color: badge.fg,
-              }}
-            >
-              {t(`agent.status.${s.status}`)}
-            </span>
-            <EngineMark agent={s.agent} size={15} />
-          </span>
-          {s.lastMessage && (
-            <span
-              style={{
-                fontSize: 12,
-                color: need ? 'var(--redtext)' : 'var(--text4)',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {s.lastMessage}
-            </span>
-          )}
-        </span>
-      </button>
-      {onSpace && <SpaceButton onClick={onSpace} />}
-    </div>
   )
 }

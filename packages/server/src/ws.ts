@@ -16,6 +16,8 @@ import {
 } from '@krill/protocol'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { instructions } from './assistant.js'
+import { agentPermissionModes } from '@krill/orca-client'
+import { sendWithFiles, startSession, type HeldFiles } from './agent-files.js'
 import type { AgentRelay } from './agent-relay.js'
 import type { AgentStatusWatcher } from './agent-status.js'
 import { deviceSocket } from './device-ws.js'
@@ -60,6 +62,7 @@ export type WsOptions = {
   /** 기기의 krill 데몬. /api/v1/screen-ws가 그 화면에 붙는다. */
   daemons: DaemonLinks
   deps: OrcaDeps
+  files: HeldFiles
   /** 업그레이드 요청을 누가 보냈는지. undefined면 401. */
   authorize: (req: IncomingMessage, url: URL) => WsIdentity | undefined
   allowedOrigins: () => string[]
@@ -302,19 +305,23 @@ export function createWsHandler(opts: WsOptions) {
       if (!m.type.startsWith('agent.')) return
       const a = m as AgentMessage
       const conn = opts.hosts.connection(a.hostId)
+      const capabilities = opts.hosts.capabilities(a.hostId)
+      const target = { conn, hostId: a.hostId, capabilities }
       switch (a.type) {
         case 'agent.assistant': {
           if (!opts.hosts.summaries().some((h) => h.id === a.hostId && h.isLocal && h.state === 'connected'))
             throw new Error('비서는 연결된 로컬 기기에서만 시작할 수 있습니다.')
           const main = await opts.teams.assistant.start(async (name) => {
             const worktreeId = await opts.deps.assistantWorktree(conn, name)
-            const { sessionId, fence } = await opts.deps.createAgentSession(conn, {
+            const first = {
               worktreeId,
               agent: 'codex',
               model: 'gpt-6.2-sol',
               effort: 'high',
               text: instructions + '\n\n[Krill 사용자 요청]\n' + a.text,
-            })
+              ...(a.permissionMode ? { permissionMode: a.permissionMode } : {}),
+            }
+            const { sessionId, fence } = await startSession(opts.deps, target, first, opts.files.take(a.files))
             opts.agents.setFence(a.hostId, sessionId, fence)
             return { hostId: a.hostId, worktreeId, sessionId }
           })
@@ -324,13 +331,15 @@ export function createWsHandler(opts: WsOptions) {
         case 'agent.create': {
           // 팀원으로 시작하면 지시문을 첫 메시지 앞에 붙이고, 만든 세션을 팀원에 묶는다.
           const member = a.memberId ? opts.teams.member(a.memberId) : undefined
-          const { sessionId, fence } = await opts.deps.createAgentSession(conn, {
+          const first = {
             worktreeId: a.worktreeId,
             agent: a.agent,
             text: member ? composeFirstMessage(member.instructions, a.text) : a.text,
             ...(a.model ? { model: a.model } : {}),
             ...(a.effort ? { effort: a.effort } : {}),
-          })
+            ...(a.permissionMode ? { permissionMode: a.permissionMode } : {}),
+          }
+          const { sessionId, fence } = await startSession(opts.deps, target, first, opts.files.take(a.files))
           send({ v: 1, type: 'agent.created', reqId: a.reqId, hostId: a.hostId, sessionId })
           opts.agents.setFence(a.hostId, sessionId, fence)
           if (member) opts.teams.bindSession(member.id, { hostId: a.hostId, worktreeId: a.worktreeId, sessionId })
@@ -343,13 +352,14 @@ export function createWsHandler(opts: WsOptions) {
           opts.agents.detach(viewer, a.hostId, a.sessionId)
           return
         case 'agent.send':
-          await opts.agents.send(a.hostId, a.sessionId, a.text)
+          await sendWithFiles(opts.deps, opts.agents, target, a.sessionId, a.text, opts.files.take(a.files))
+          if (a.reqId) send({ v: 1, type: 'agent.done', reqId: a.reqId })
           return
         case 'agent.stop': {
           const st = opts.agents.state(a.hostId, a.sessionId)
           await opts.deps.stopAgent(conn, a.sessionId, st.fence, {
             ...(st.turnId ? { turnId: st.turnId } : {}),
-            conversationStop: opts.hosts.capabilities(a.hostId).includes('agent-session.conversation-stop.v1'),
+            conversationStop: capabilities.includes('agent-session.conversation-stop.v1'),
           })
           return
         }
@@ -362,12 +372,16 @@ export function createWsHandler(opts: WsOptions) {
           return
         case 'agent.options': {
           if (a.sessionId) {
-            const o = await opts.deps.agentOptions(conn, a.sessionId)
-            send({ v: 1, type: 'agent.optionsResult', reqId: a.reqId, models: o.models, current: o.current })
+            const { models, current } = await opts.deps.agentOptions(conn, a.sessionId)
+            // 지금 권한을 알려 주지 않는 채팅에서는 고를 수도 없다.
+            const permissionModes = current.permissionMode && a.agent ? agentPermissionModes(a.agent, capabilities) : []
+            send({ v: 1, type: 'agent.optionsResult', reqId: a.reqId, models, current, permissionModes })
           } else {
-            if (!a.agent || !a.worktreeId) throw new Error('agent.options: sessionId 또는 agent·worktreeId가 필요하다')
-            const models = await opts.deps.agentModelCatalog(conn, a.agent, a.worktreeId)
-            send({ v: 1, type: 'agent.optionsResult', reqId: a.reqId, models, current: {} })
+            if (!a.agent) throw new Error('agent.options: sessionId 또는 agent가 필요하다')
+            const permissionModes = agentPermissionModes(a.agent, capabilities)
+            // 비서는 첫 말을 보낼 때 워크트리가 생기므로 그 전에는 모델 목록이 없다.
+            const models = a.worktreeId ? await opts.deps.agentModelCatalog(conn, a.agent, a.worktreeId) : []
+            send({ v: 1, type: 'agent.optionsResult', reqId: a.reqId, models, current: {}, permissionModes })
           }
           return
         }
@@ -379,6 +393,7 @@ export function createWsHandler(opts: WsOptions) {
             a.key,
             a.value,
           )
+          if (a.reqId) send({ v: 1, type: 'agent.done', reqId: a.reqId })
           return
         case 'agent.close':
           if (opts.teams.assistant.matches(a.hostId, a.sessionId))

@@ -4,19 +4,20 @@ type Props = {
   side: 'left' | 'right'
   mode: 'docked' | 'drawer'
   open: boolean
+  /** 고정일 때의 폭. */
+  width: number
   label: string
   onClose(): void
   children: ReactNode
 }
 
-const DOCKED = { left: 260, right: 340 }
 const DRAWER = { left: 'min(300px, 88vw)', right: 'min(380px, 88vw)' }
 
 /**
  * 양옆 패널. 넓으면 제자리에 고정하고, 좁으면 가운데 위로 여는 서랍이 된다.
  * 서랍은 role=dialog라 네이티브 브라우저 페이지가 그동안 떨어진다(useCovered).
  */
-export function SidePanel({ side, mode, open, label, onClose, children }: Props) {
+export function SidePanel({ side, mode, open, width, label, onClose, children }: Props) {
   const drawer = mode === 'drawer'
   const close = useRef(onClose)
   useEffect(() => {
@@ -43,7 +44,7 @@ export function SidePanel({ side, mode, open, label, onClose, children }: Props)
   }
   if (!drawer)
     return (
-      <aside data-region={side} style={{ ...base, flex: `0 0 ${DOCKED[side]}px` }}>
+      <aside data-region={side} style={{ ...base, flex: `0 0 ${width}px` }}>
         {children}
       </aside>
     )

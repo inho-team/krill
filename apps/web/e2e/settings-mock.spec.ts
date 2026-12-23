@@ -7,7 +7,7 @@ test('settings dialog sizes, light theme reaches open terminals', async ({ page 
   // xterm 테마 글자색은 .xterm-rows에 실린다(--text2).
   const rows = page.locator('.xterm-rows').first()
   await expect(rows).toBeVisible()
-  await expect(rows).toHaveCSS('color', 'rgb(212, 215, 221)')
+  await expect(rows).toHaveCSS('color', 'rgb(212, 212, 212)')
 
   await page.getByRole('button', { name: 'Settings' }).click()
   const dialog = page.getByRole('dialog', { name: 'Settings' })
@@ -34,9 +34,9 @@ test('settings dialog sizes, light theme reaches open terminals', async ({ page 
 test('status bar usage chips open Connected AI and the plug opens Daemons', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
   const chip = page.getByRole('button', { name: /^Claude Code · 5-hour limit 62%/ })
-  await expect(chip).toHaveText('C62%')
+  await expect(chip).toHaveText('62%')
   expect((await chip.boundingBox())!.height).toBe(26)
-  await expect(page.getByRole('button', { name: /^Codex/ })).toHaveText('X28%')
+  await expect(page.getByRole('button', { name: /^Codex/ })).toHaveText('28%')
   await chip.click()
   const dialog = page.getByRole('dialog', { name: 'Settings' })
   await expect(dialog.getByRole('heading', { level: 1 }).or(dialog.getByText('Connected AI').nth(1))).toBeVisible()
@@ -99,7 +99,7 @@ test('system theme follows the OS into open terminals', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
   await page.locator('[data-kind="terminal"]').first().click()
   const rows = page.locator('.xterm-rows').first()
-  await expect(rows).toHaveCSS('color', 'rgb(212, 215, 221)')
+  await expect(rows).toHaveCSS('color', 'rgb(212, 212, 212)')
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'System' }).click()
   await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Close' }).click()

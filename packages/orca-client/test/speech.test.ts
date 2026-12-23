@@ -1,0 +1,72 @@
+import { beforeEach, expect, test, vi } from 'vitest'
+
+const calls: { method: string; params: unknown }[] = []
+let result: unknown
+let error: string | undefined
+vi.mock('../src/orca-runtime.js', () => ({
+  orca: {
+    configureRemoteRuntimeE2EEV2HostLatch: () => undefined,
+    sendRemoteRuntimeRequestOnSocket: async (_c: unknown, method: string, params: unknown) => {
+      calls.push({ method, params })
+      return error
+        ? { id: 'x', ok: false, error: { code: 'runtime_error', message: error } }
+        : { id: 'x', ok: true, result }
+    },
+  },
+}))
+const { orcaSpeech, SpeechRefused } = await import('../src/speech.js')
+const { setOrcaClientHome } = await import('../src/rpc.js')
+setOrcaClientHome('/tmp/krill-speech-test')
+const conn = {} as never
+beforeEach(() => {
+  calls.length = 0
+  error = undefined
+})
+const model = {
+  id: 'm',
+  label: 'M',
+  provider: 'local',
+  sizeBytes: 10,
+  recommended: true,
+  status: 'extracting',
+  progress: 1,
+}
+
+test('받아쓰기 준비 상태를 화면 모양으로 바꾼다', async () => {
+  result = {
+    enabled: false,
+    selectedModelId: '',
+    dictationMode: 'toggle',
+    models: [
+      model,
+      { ...model, id: 'c', provider: 'openai', sizeBytes: null, recommended: false, status: 'ready', progress: null },
+    ],
+  }
+  expect(await orcaSpeech.setup(conn, 'ko')).toEqual({
+    enabled: false,
+    models: [
+      { id: 'm', label: 'M', where: 'device', sizeBytes: 10, recommended: true, state: 'downloading', progress: 1 },
+      { id: 'c', label: 'M', where: 'cloud', recommended: false, state: 'ready' },
+    ],
+  })
+  result = { enabled: true, selectedModelId: 'm', models: [{ ...model, status: 'melted' }] }
+  await expect(orcaSpeech.setup(conn, 'ko')).rejects.toThrow(/speech\.models\.list/)
+})
+
+test('소리를 차례로 보내고 들은 글과 한도를 받는다', async () => {
+  result = { dictationId: 'd', revision: 1, text: '안녕', audioLimitReached: true }
+  expect(await orcaSpeech.chunk(conn, { id: 'd', seq: 3, audio: 'AAA=' })).toEqual({ text: '안녕', full: true })
+  expect(calls[0]).toEqual({
+    method: 'speech.dictation.chunk',
+    params: { dictationId: 'd', audioBase64: 'AAA=', sampleRate: 16000, seq: 3 },
+  })
+  result = { dictationId: 'd' }
+  expect(await orcaSpeech.chunk(conn, { id: 'd', seq: 4, audio: 'AAA=' })).toEqual({})
+})
+
+test('아는 거절은 읽을 수 있는 말로, 모르는 오류는 메서드 이름과 함께 올린다', async () => {
+  error = 'voice_dictation_disabled'
+  await expect(orcaSpeech.start(conn, { id: 'd' })).rejects.toBeInstanceOf(SpeechRefused)
+  error = 'kaboom'
+  await expect(orcaSpeech.finish(conn, 'd')).rejects.toThrow(/speech\.dictation\.finish.*kaboom/)
+})

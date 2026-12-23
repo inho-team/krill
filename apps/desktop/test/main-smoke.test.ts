@@ -28,7 +28,7 @@ afterAll(async () => {
 
 test('app starts server, window loads chrome, node:sqlite works', async () => {
   const win = await app.firstWindow()
-  await win.waitForSelector('header', { timeout: 30_000 })
+  await win.waitForSelector('.titlebar-left', { timeout: 30_000 })
   expect(win.url()).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/)
   // 세션 토큰은 preload로만 받는다(주소에 없다).
   const krill = await win.evaluate(() => {
@@ -49,8 +49,12 @@ test('app starts server, window loads chrome, node:sqlite works', async () => {
   expect(sqlite).toEqual({ n: 2 })
 })
 
-test('창 맨 위는 제목 줄이 아니라 krill 헤더다', async () => {
-  await expectNoTitleBar(await app.firstWindow(), ['header img', 'header button:last-child'])
+test('창 맨 위는 제목 줄이 아니라 krill 화면이다', async () => {
+  await expectNoTitleBar(await app.firstWindow(), [
+    '.titlebar-left img',
+    '.rail button',
+    '[data-region="right"] [role="tab"]',
+  ])
 })
 
 test('묶은 krill 명령이 켜진 앱의 티켓을 만들고 읽는다', async () => {

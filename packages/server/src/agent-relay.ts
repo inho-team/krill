@@ -101,7 +101,7 @@ export class AgentRelay {
   async send(hostId: string, sessionId: string, text: string, images: string[] = []): Promise<void> {
     const at = [this.opts.connection(hostId), sessionId, this.state(hostId, sessionId).fence] as const
     // `/clear`는 에이전트에게 하는 말이 아니라 orca가 하는 일이다.
-    const clear = /^\/clear(?:\s+(\S[\s\S]*))?$/i.exec(text.trim())
+    const clear = images.length ? null : /^\/clear(?:\s+(\S[\s\S]*))?$/i.exec(text.trim())
     if (clear?.[1]) throw new Error('/clear 뒤에는 글을 쓸 수 없다. 대화를 비운 뒤 따로 보낸다.')
     const { fence } = clear
       ? await this.opts.deps.clearAgentSession(...at)

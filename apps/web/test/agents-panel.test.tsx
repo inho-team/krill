@@ -3,38 +3,37 @@ import { expect, test } from 'vitest'
 import { App } from '../src/App.js'
 import { createKrillStore } from '../src/api/store.js'
 import { AgentsPanel } from '../src/chrome/AgentsPanel.js'
+import { TabIcon } from '../src/chrome/TabRow.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { DEFAULT_PERSONALITY, type Member, type Team } from '@krill/protocol'
 import { connectedHost, fakeClient, sampleTree, summary } from './fake-client.js'
 
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 
-test('groups sessions by host with badges', () => {
-  const picked: string[] = []
+test('팀이 없으면 세션이 있어도 팀을 만들라고 안내한다', async () => {
+  const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
+  const store = createKrillStore(fake.client)
   render(
     <I18nProvider lang="en">
-      <AgentsPanel
-        hosts={[connectedHost(), connectedHost({ id: 'h2', name: 'Mac mini', isLocal: false })]}
-        agents={{
-          h1: [summary({ status: 'attention', title: 'Review PR' }), summary({ sessionId: 's2', status: 'working' })],
-          h2: [summary({ hostId: 'h2', sessionId: 's3', agent: 'codex', title: 'Docs' })],
-        }}
-        teams={[]}
-        members={[]}
-        onAttach={(h, s) => picked.push(`${h}/${s}`)}
-        onMember={() => undefined}
-        onEditMember={() => undefined}
-      />
+      <App store={store} version="0" renderTab={() => null} />
     </I18nProvider>,
   )
-  const groups = screen.getAllByRole('group')
-  expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['MacBook', 'Mac mini'])
-  expect(within(groups[0]!).getByText('Needs you')).toBeTruthy()
-  expect(within(groups[0]!).getByText('In progress')).toBeTruthy()
-  // 아바타와 엔진 표식 둘 다 Codex 글자다.
-  expect(within(groups[1]!).getAllByText('X')).toHaveLength(2)
-  fireEvent.click(within(groups[1]!).getByText('Docs'))
-  expect(picked).toEqual(['h2/s3'])
+  await flush()
+  await act(async () => {
+    fake.emit({
+      v: 1,
+      type: 'agents.changed',
+      hostId: 'h1',
+      sessions: [summary({ title: 'Review PR', worktreeId: 'gone' })],
+      available: ['claude'],
+    })
+  })
+  // 세션은 스페이스 탭에 있고, 목록에 없는 워크트리의 세션도 열 수 있다.
+  expect(within(screen.getByRole('group', { name: 'Other sessions' })).getByText('Review PR')).toBeTruthy()
+  fireEvent.click(screen.getByRole('tab', { name: /Bots/ }))
+  expect(screen.queryByText('Review PR')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Create a bot' }))
+  expect(screen.getByRole('dialog', { name: 'New bot' })).toBeTruthy()
 })
 
 test('needs-you count in header', async () => {
@@ -46,7 +45,7 @@ test('needs-you count in header', async () => {
     </I18nProvider>,
   )
   await flush()
-  expect(screen.queryByText(/Needs you \d/)).toBeNull()
+  expect(screen.queryByRole('button', { name: /Needs you \d/ })).toBeNull()
   await act(async () => {
     fake.emit({
       v: 1,
@@ -56,8 +55,9 @@ test('needs-you count in header', async () => {
       available: ['claude'],
     })
   })
-  expect(screen.getByText('Needs you 1')).toBeTruthy()
-  expect(screen.getByRole('tab', { name: /Agents/ }).textContent).toContain('2')
+  expect(screen.getByRole('button', { name: 'Needs you 1' })).toBeTruthy()
+  // 탭의 수는 세션이 아니라 팀원 수다.
+  expect(screen.getByRole('tab', { name: /Bots/ }).textContent).not.toContain('2')
 })
 
 const mem = (id: string, name: string, over: Partial<Member> = {}): Member => ({
@@ -85,15 +85,13 @@ const team = (over: Partial<Team> = {}): Team => ({
   ...over,
 })
 
-test('teams list members with status from their sessions, others stay below', () => {
+test('teams list members with status from their sessions, other sessions stay out', () => {
   const opened: string[] = []
   const edited: string[] = []
-  const attached: string[] = []
   const flows: string[] = []
   render(
     <I18nProvider lang="en">
       <AgentsPanel
-        hosts={[connectedHost()]}
         agents={{
           h1: [
             summary({ sessionId: 's1', status: 'attention', lastMessage: 'Allow pnpm test?' }),
@@ -106,9 +104,10 @@ test('teams list members with status from their sessions, others stay below', ()
           mem('m2', '태오', { engine: 'codex', session: { hostId: 'h1', worktreeId: 'w', sessionId: 'gone' } }),
           mem('m3', '하린'),
         ]}
-        onAttach={(h, s) => attached.push(`${h}/${s}`)}
         onMember={(id) => opened.push(id)}
         onEditMember={(id) => edited.push(id)}
+        onNewTeam={() => undefined}
+        onNewMember={() => undefined}
         onTeamWorkflow={(id) => flows.push(`team:${id}`)}
         onMemberWorkflow={(id) => flows.push(`member:${id}`)}
       />
@@ -116,7 +115,7 @@ test('teams list members with status from their sessions, others stay below', ()
   )
   const release = screen.getByRole('group', { name: 'Release' })
   fireEvent.click(within(release).getByRole('button', { name: 'Release workflow' }))
-  fireEvent.click(within(release).getAllByRole('button', { name: 'Agent workflow' })[0]!)
+  fireEvent.click(within(release).getAllByRole('button', { name: 'Bot workflow' })[0]!)
   expect(flows).toEqual([`team:${team().id}`, 'member:m1'])
   expect(within(release).getByText('3')).toBeTruthy()
   const seoha = within(release).getByRole('button', { name: /^서하/ })
@@ -125,15 +124,14 @@ test('teams list members with status from their sessions, others stay below', ()
   expect(within(seoha).getByText('서').getAttribute('style')).toContain('rgb(208, 105, 74)')
   expect(within(release).getByRole('button', { name: /^태오/ }).textContent).toContain('Idle')
   expect(within(release).getByText('★')).toBeTruthy()
+  // Bot 목록에는 모델을 보이지 않는다.
+  expect(release.querySelector('[data-engine]')).toBeNull()
   fireEvent.click(seoha)
-  fireEvent.click(within(release).getAllByRole('button', { name: 'Member settings' })[1]!)
+  fireEvent.click(within(release).getAllByRole('button', { name: 'Bot settings' })[1]!)
   expect(opened).toEqual(['m1'])
   expect(edited).toEqual(['m2'])
-  // 팀원에 묶이지 않은 세션은 Other sessions 아래 기기별로.
-  const others = screen.getByRole('group', { name: 'MacBook' })
-  expect(within(others).queryByText('Allow pnpm test?')).toBeNull()
-  fireEvent.click(within(others).getByText('Loose session'))
-  expect(attached).toEqual(['h1/s2'])
+  // 팀원에 묶이지 않은 세션은 여기 없다(스페이스 탭).
+  expect(screen.queryByText('Loose session')).toBeNull()
   fireEvent.click(within(release).getByRole('button', { name: /Release/, expanded: true }))
   expect(within(release).queryByRole('button', { name: /^서하/ })).toBeNull()
 })
@@ -165,22 +163,22 @@ test('members on no team still show under No team', () => {
   render(
     <I18nProvider lang="en">
       <AgentsPanel
-        hosts={[connectedHost()]}
         agents={{}}
         teams={[]}
         members={[mem('m9', '보라')]}
-        onAttach={() => {}}
         onMember={() => {}}
         onEditMember={(id) => edited.push(id)}
+        onNewTeam={() => undefined}
+        onNewMember={() => undefined}
       />
     </I18nProvider>,
   )
   const loose = screen.getByRole('group', { name: 'No team' })
-  fireEvent.click(within(loose).getByRole('button', { name: 'Member settings' }))
+  fireEvent.click(within(loose).getByRole('button', { name: 'Bot settings' }))
   expect(edited).toEqual(['m9'])
 })
 
-test('브라우저 공간을 쓰는 세션과 팀원 줄에서 공간을 연다', () => {
+test('브라우저 공간을 쓰는 팀원 줄에서 공간을 연다', () => {
   const opened: string[] = []
   const m = {
     id: 'm1',
@@ -204,21 +202,31 @@ test('브라우저 공간을 쓰는 세션과 팀원 줄에서 공간을 연다'
   render(
     <I18nProvider lang="ko">
       <AgentsPanel
-        hosts={[connectedHost()]}
         agents={{ h1: [summary({ title: '조사' }), summary({ sessionId: 's2' }), summary({ sessionId: 's3' })] }}
         teams={[]}
         members={[m]}
         spaces={[space('a', 's1'), space('b', 's2'), space('c', 's2', 'waiting')]}
         onSpace={(id) => opened.push(id)}
-        onAttach={() => opened.push('세션')}
         onMember={() => opened.push('팀원')}
         onEditMember={() => undefined}
+        onNewTeam={() => undefined}
+        onNewMember={() => undefined}
       />
     </I18nProvider>,
   )
-  const open = screen.getAllByRole('button', { name: '브라우저 공간 열기' })
-  expect(open).toHaveLength(2)
-  for (const b of open) fireEvent.click(b)
+  fireEvent.click(screen.getByRole('button', { name: '브라우저 공간 열기' }))
   // 답이 필요한 공간을 먼저 연다.
-  expect(opened.toSorted()).toEqual(['a', 'c'])
+  expect(opened).toEqual(['c'])
+})
+
+test('Bot 대화 탭은 모델 대신 Bot의 아바타를 보인다', () => {
+  const tab = (over: object) =>
+    ({ id: 't', kind: 'agent', hostId: 'h1', agent: 'claude', title: '서하', ...over }) as const
+  const bots = [mem('m1', '서하')]
+  const { container, rerender } = render(<TabIcon tab={tab({ memberId: 'm1' })} size={15} members={bots} />)
+  expect(container.textContent).toBe('서')
+  expect(container.querySelector('[data-engine]')).toBeNull()
+  // Bot에 묶이지 않은 세션은 어떤 도구인지 보여야 한다.
+  rerender(<TabIcon tab={tab({})} size={15} members={bots} />)
+  expect(container.querySelector('[data-engine="claude"]')).toBeTruthy()
 })

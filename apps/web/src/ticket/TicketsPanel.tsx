@@ -30,13 +30,13 @@ export function TicketsPanel({ tickets, members, agents, spaces = [], onOpen }: 
       </div>
     )
   return (
-    <div style={{ padding: '6px 12px 8px' }}>
+    <div style={{ padding: '8px 12px 24px' }}>
       {LIST_ORDER.map((status) => {
         const list = sortTickets(tickets.filter((x) => x.status === status))
         if (list.length === 0) return null
         return (
           <section key={status}>
-            <h3 style={{ margin: 0, padding: '8px 4px 4px', fontSize: 11, fontWeight: 600, color: 'var(--muted)' }}>
+            <h3 style={{ margin: 0, padding: '16px 10px 8px', fontSize: 11.5, fontWeight: 600, color: 'var(--muted)' }}>
               {t(`ticket.status.${status}`)} <span style={{ fontWeight: 400 }}>{list.length}</span>
             </h3>
             {list.map((k) => {
@@ -49,18 +49,18 @@ export function TicketsPanel({ tickets, members, agents, spaces = [], onOpen }: 
                   onClick={() => onOpen(k.id)}
                   style={{
                     width: '100%',
-                    padding: 8,
+                    padding: '12px 10px',
                     borderRadius: 8,
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: 5,
+                    gap: 9,
                     textAlign: 'left',
                   }}
                 >
                   <span
                     style={{
-                      fontSize: 12.5,
-                      lineHeight: 1.4,
+                      fontSize: 13,
+                      lineHeight: 1.5,
                       color: 'var(--text)',
                       display: '-webkit-box',
                       WebkitLineClamp: 2,
@@ -87,7 +87,7 @@ export function TicketsPanel({ tickets, members, agents, spaces = [], onOpen }: 
                         <GlobeIcon size={13} />
                       </span>
                     )}
-                    <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
+                    <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                       <span
                         aria-hidden="true"
                         style={{

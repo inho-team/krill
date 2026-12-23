@@ -60,7 +60,7 @@ test('tickets screen groups cards and filters', async () => {
   expect(screen.getByRole('button', { name: 'Tickets' }).getAttribute('aria-current')).toBe('page')
   expect(screen.getByText('In progress · 2')).toBeTruthy()
   expect(screen.getByText('To do · 1')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'My agents' }))
+  fireEvent.click(screen.getByRole('button', { name: 'My bots' }))
   expect(screen.getByText('In progress · 1')).toBeTruthy()
   expect(screen.queryByText(/Ticket 41/)).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Unassigned' }))

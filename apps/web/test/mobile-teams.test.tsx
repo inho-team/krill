@@ -62,8 +62,8 @@ async function setup() {
 
 test('teams screen lists teams and members, row opens the session', async () => {
   const { store, onOpen, onSettings } = await setup()
-  expect(screen.getByRole('heading', { name: 'Teams' })).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Teams' }).getAttribute('aria-current')).toBe('page')
+  expect(screen.getByRole('heading', { name: 'Bots' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Bots' }).getAttribute('aria-current')).toBe('page')
   const group = screen.getByRole('group', { name: 'Release' })
   expect(within(group).getByText('2')).toBeTruthy()
   const row = group.querySelector('[data-member="m1"]') as HTMLElement
@@ -78,8 +78,8 @@ test('teams screen lists teams and members, row opens the session', async () => 
 
 test('pencil opens the member sheet and saves name and engine', async () => {
   const { fake } = await setup()
-  fireEvent.click(screen.getByRole('button', { name: '서하 · Member settings' }))
-  const sheet = screen.getByRole('dialog', { name: 'Member settings' })
+  fireEvent.click(screen.getByRole('button', { name: '서하 · Bot settings' }))
+  const sheet = screen.getByRole('dialog', { name: 'Bot settings' })
   fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: '서하2' } })
   fireEvent.click(within(sheet).getByRole('button', { name: /Claude Code/ }))
   fireEvent.click(within(sheet).getByRole('option', { name: /Codex/ }))

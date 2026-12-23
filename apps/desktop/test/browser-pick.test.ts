@@ -28,7 +28,7 @@ beforeAll(async () => {
     env: { ...process.env, KRILL_USER_DATA: userData, KRILL_TEST_HIDDEN: '1' },
   })
   win = await app.firstWindow()
-  await win.waitForSelector('header', { timeout: 30_000 })
+  await win.waitForSelector('.titlebar-left', { timeout: 30_000 })
 })
 afterAll(async () => {
   await app?.close()

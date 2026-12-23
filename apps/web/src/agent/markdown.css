@@ -1,21 +1,29 @@
-/* 에이전트 답의 마크다운. 제목은 채팅에 맞게 작게, 넓은 표·코드는 안에서 옆으로 스크롤한다. */
+/* 채팅 본문. 크기·간격·색의 비율은 orca 채팅에서 가져왔다(NOTICE.md). 넓은 표·코드는 안에서 옆으로 스크롤한다. */
+.chat {
+  --chat-bubble: color-mix(in srgb, var(--text) 7%, var(--bg));
+  --chat-bubble-line: color-mix(in srgb, var(--text) 6%, transparent);
+  --chat-code: color-mix(in srgb, var(--text) 3.5%, transparent);
+  --chat-code-line: color-mix(in srgb, var(--text) 7%, transparent);
+  --chat-chip: color-mix(in srgb, var(--text) 6%, transparent);
+  --chat-chip-line: color-mix(in srgb, var(--text) 8%, transparent);
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif;
+}
+.chat [role='log'] {
+  /* 13px에 20px. */
+  line-height: 1.54;
+  color: var(--text2);
+}
 .md {
   min-width: 0;
+  /* 한글을 낱말 단위로 넘긴다. 한 줄보다 긴 낱말만 쪼갠다. */
+  word-break: keep-all;
   overflow-wrap: anywhere;
-}
-.md > :first-child {
-  margin-top: 0;
-}
-.md > :last-child {
-  margin-bottom: 0;
 }
 .md p,
 .md ul,
-.md ol,
-.md blockquote,
-.md [data-scroll-x],
-.md .md-code {
-  margin: 0 0 10px;
+.md ol {
+  margin: 10px 0;
 }
 .md h1,
 .md h2,
@@ -23,31 +31,36 @@
 .md h4,
 .md h5,
 .md h6 {
-  margin: 18px 0 8px;
+  margin: 20px 0 10px;
   font-size: 1em;
   font-weight: 600;
-  line-height: 1.4;
-  color: var(--text);
+  line-height: 1.35;
 }
 .md h1 {
-  font-size: 17px;
+  font-size: 1.286em;
 }
 .md h2 {
-  font-size: 16px;
+  font-size: 1.143em;
 }
 .md h3 {
-  font-size: 15px;
+  font-size: 1.071em;
+}
+/* 굵은 한 줄 소제목은 뒤에 글이 이어지면 제목처럼 띄운다. */
+.md > p[data-bold-line]:not(:first-child, :last-child) {
+  margin-top: 20px;
+}
+.md > :is(h1, h2, h3, h4, h5, h6, p[data-bold-line]) + p[data-bold-line] {
+  margin-top: 10px;
 }
 .md ul,
 .md ol {
-  padding-left: 22px;
-}
-.md li > ul,
-.md li > ol {
-  margin-bottom: 0;
+  padding-left: 20px;
 }
 .md li + li {
   margin-top: 3px;
+}
+.md li > :is(ul, ol) {
+  margin: 3px 0;
 }
 .md li.task-list-item {
   list-style: none;
@@ -58,53 +71,82 @@
   vertical-align: -1px;
 }
 .md blockquote {
+  margin: 12px 0;
   padding-left: 12px;
-  border-left: 3px solid var(--line3);
-  color: var(--text4);
+  border-left: 2px solid var(--line3);
+  color: var(--muted);
 }
 .md hr {
   margin: 16px 0;
   border: 0;
   border-top: 1px solid var(--line2);
 }
-.md strong {
-  color: var(--text);
+.md :is(strong, b) {
+  font-weight: 600;
+  color: inherit;
+}
+.kr .md a {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 0.25em;
 }
 .md :not(pre) > code {
   padding: 1px 5px;
-  border-radius: 5px;
-  background: var(--hover);
+  border: 1px solid var(--chat-chip-line);
+  border-radius: 6px;
+  background: var(--chat-chip);
   font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 0.88em;
+  font-size: 0.923em;
+}
+.md a > code {
+  color: inherit;
 }
 .md [data-scroll-x] {
   max-width: 100%;
   overflow-x: auto;
 }
+.md .md-table {
+  margin: 12px 0;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+}
 .md table {
+  min-width: 100%;
   border-collapse: collapse;
-  font-size: 0.94em;
 }
 .md th,
 .md td {
-  min-width: 56px;
-  max-width: 320px;
-  padding: 6px 10px;
+  min-width: 72px;
+  padding: 8px 12px;
   border: 1px solid var(--line2);
   text-align: left;
   vertical-align: top;
-  /* 옆으로 스크롤되므로 낱말 중간에서 쪼개지 않는다. 320px을 넘는 긴 낱말만 쪼갠다. */
+  /* 옆으로 스크롤되므로 낱말 중간에서 쪼개지 않는다. */
   overflow-wrap: break-word;
 }
+/* 바깥 테두리는 둥근 틀이 그린다. */
+.md tr > :first-child {
+  border-left: 0;
+}
+.md tr > :last-child {
+  border-right: 0;
+}
+.md thead th {
+  border-top: 0;
+}
+.md tbody tr:last-child > td {
+  border-bottom: 0;
+}
 .md th {
-  background: var(--surface);
+  background: var(--chat-chip);
   font-weight: 600;
-  color: var(--text);
 }
 .md .md-code {
-  border: 1px solid var(--line2);
-  border-radius: 8px;
-  background: var(--surface);
+  position: relative;
+  margin: 12px 0;
+  border: 1px solid var(--chat-code-line);
+  border-radius: 10px;
+  background: var(--chat-code);
   overflow: hidden;
 }
 .md .md-code-head {
@@ -112,20 +154,154 @@
   align-items: center;
   justify-content: space-between;
   min-height: 30px;
-  padding: 0 6px 0 12px;
-  border-bottom: 1px solid var(--line);
-  font-size: 11px;
+  padding: 0 6px 0 14px;
+  font-size: 12px;
   color: var(--muted);
 }
+.md .md-code-head .mono {
+  font-family: inherit;
+}
 .md .md-code-head button {
-  min-height: 28px;
+  min-height: 24px;
   padding: 0 8px;
+  border-radius: 6px;
+}
+.md .md-code-head button:hover {
+  background: var(--hover);
+  color: var(--text);
 }
 .md .md-code pre {
   margin: 0;
-  padding: 10px 12px;
+  padding: 2px 14px 12px;
   font-size: 12px;
-  line-height: 1.55;
+  line-height: 1.5;
   white-space: pre;
   overflow-wrap: normal;
+}
+/* 브라우저가 code에 주는 다른 고정폭 글꼴을 막는다. */
+.md .md-code pre code {
+  font: inherit;
+}
+/* 언어가 없는 코드는 머리 줄 없이, 올렸을 때만 오른쪽 위에 복사 단추를 띄운다. */
+.md .md-code:not([data-lang]) .md-code-head {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  min-height: 0;
+  padding: 0;
+}
+.md .md-code:not([data-lang]) .md-code-head button {
+  background: var(--hover);
+}
+.md .md-code:not([data-lang]) pre {
+  padding: 12px 14px;
+}
+@media (hover: hover) {
+  .md .md-code:not([data-lang]):not(:hover, :focus-within) .md-code-head {
+    opacity: 0;
+  }
+}
+/* 위 규칙들의 간격보다 뒤에 와야 한다. */
+.md > :first-child,
+.md > .md-table:first-child,
+.md > .md-code:first-child,
+.md :is(li, blockquote, td) > :first-child {
+  margin-top: 0;
+}
+.md > :last-child,
+.md > .md-table:last-child,
+.md > .md-code:last-child,
+.md :is(li, blockquote, td) > :last-child {
+  margin-bottom: 0;
+}
+
+/* 도구와 생각: 상자 없는 한 줄. */
+.kr .tool-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 26px;
+  text-align: left;
+  color: var(--muted);
+}
+.kr button.tool-line:hover {
+  color: var(--text2);
+}
+.tool-line-icon {
+  display: flex;
+  flex: none;
+  width: 14px;
+}
+.tool-line-text {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.tool-line-text[data-live] {
+  animation: tool-live 2s ease-in-out infinite;
+}
+@keyframes tool-live {
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tool-line-text[data-live] {
+    animation: none;
+  }
+}
+.tool-line-name,
+.tool-line-state {
+  flex: none;
+}
+.tool-line-state[data-state='failed'] {
+  color: var(--redtext);
+}
+.tool-line-target {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-item='tool'] .tool-line-target {
+  color: var(--text2);
+}
+.tool-run-rows,
+.tool-detail {
+  margin-left: 20px;
+}
+.tool-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 0;
+}
+.tool-detail > pre {
+  margin: 0;
+  max-height: 256px;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--chat-code-line);
+  border-radius: 10px;
+  background: var(--chat-code);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.reasoning-text {
+  color: var(--muted);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+[data-layout='mobile'] .tool-line {
+  min-height: 36px;
 }

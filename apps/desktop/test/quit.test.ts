@@ -20,7 +20,7 @@ async function quits(
   })
   const proc = app.process()
   try {
-    await (await app.firstWindow()).waitForSelector('header')
+    await (await app.firstWindow()).waitForSelector('.titlebar-left')
     await before?.(app)
     const exited = new Promise<string>((r) => proc.once('exit', () => r('꺼짐')))
     void app.evaluate(({ app: a }) => a.quit()).catch(() => {})

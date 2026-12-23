@@ -18,6 +18,7 @@ import { TicketsScreen } from './TicketsScreen.js'
 import { appHeight, useKeyboardInset } from '../theme/keyboard-inset.js'
 import { useOpenSpace } from '../pwa/open-space.js'
 import { browserPushEnv } from '../pwa/push.js'
+import { UI_FONT } from '../theme/fonts.js'
 
 export type MobileAppProps = {
   store: KrillStore
@@ -99,7 +100,7 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
-        fontFamily: "Inter, 'Noto Sans KR', system-ui, sans-serif",
+        fontFamily: UI_FONT,
         color: 'var(--text)',
         background: 'var(--bg)',
         fontSize: 14,

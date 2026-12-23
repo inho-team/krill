@@ -16,7 +16,7 @@ test('바뀐 답만 다시 그린다', () => {
   const onApprove = () => undefined
   const ui = (items: AgentItem[]) => (
     <I18nProvider lang="ko">
-      <AgentItems items={items} agent="claude" working onApprove={onApprove} />
+      <AgentItems items={items} working onApprove={onApprove} />
     </I18nProvider>
   )
   const first: AgentItem = { id: 'a1', revision: 1, kind: 'assistant', text: '앞 답' }

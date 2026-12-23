@@ -22,7 +22,7 @@ async function open(page: Page, visual: Visual) {
     Object.assign(window, { krillMockVisual: { ok: true, isolated: false, links: [], ...v } })
   }, visual)
   await page.goto('/?mock=1&lang=ko&chat=attack')
-  await page.getByRole('tab', { name: /^에이전트/ }).click()
+  await page.getByRole('tab', { name: /^Bots/ }).click()
   await page.locator('[data-member="m1"] button').first().click()
   await expect(page.locator('iframe')).toBeVisible()
   const home = page.url()

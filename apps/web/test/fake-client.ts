@@ -80,10 +80,27 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     history: sampleHistory(),
   }
   const settingsCalls: SettingsPatch[] = []
+  /** 서버에 맡긴 파일. */
+  const held: File[] = []
+  const speechCalls: string[] = []
+  const said = async <T>(line: string, value: T) => {
+    speechCalls.push(line)
+    return value
+  }
+  const speech: KrillClient['speech'] = {
+    setup: () => said('setup', { enabled: false, models: [] }),
+    use: (_h, id) => said(`use ${id}`, { enabled: true, modelId: id, models: [] }),
+    download: (_h, id) => said(`download ${id}`, undefined),
+    start: () => said('start', undefined),
+    chunk: (_h, a) => said(`chunk ${a.seq}`, {}),
+    finish: () => said('finish', { text: '' }),
+    cancel: () => said('cancel', undefined),
+  }
   const usageCalls: string[] = []
   const ext: {
     settings: KrillSettings
     settingsFail?: Error
+    holdFail?: Error
     usage: Record<string, HostUsage | Error>
     pushOn: boolean
   } = { settings: DEFAULT_SETTINGS, usage: {}, pushOn: false }
@@ -342,6 +359,12 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         pushCalls.push('test')
       },
     },
+    holdFile: async (file) => {
+      held.push(file)
+      if (ext.holdFail) throw ext.holdFail
+      return { id: `00000000-0000-4000-8000-00000000000${held.length}` }
+    },
+    speech,
     visual: async () => ({ ok: true, html: '<p>그림</p>', isolated: false, links: [] }),
     settings: {
       get: async () => ext.settings,
@@ -506,6 +529,12 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     workflowCalls,
     workflowFail,
     settingsCalls,
+    held,
+    speech,
+    speechCalls,
+    set holdFail(v: Error | undefined) {
+      ext.holdFail = v
+    },
     usageCalls,
     pushCalls,
     browserCalls,

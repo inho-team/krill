@@ -28,7 +28,7 @@ async function show(read: VisualSource['read'], part: object = {}, mobile = fals
       <I18nProvider lang="ko">
         <AgentItems
           items={items}
-          agent="claude"
+
           working={false}
           mobile={mobile}
           visuals={{ read }}

@@ -9,7 +9,7 @@ import {
   type TicketStatus,
 } from '@krill/protocol'
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { EngineMark } from '../agent/EngineMark.js'
+import { Avatar } from '../chrome/AgentsPanel.js'
 import { useI18n } from '../i18n/index.js'
 import { CloseIcon, PlusIcon } from '../theme/icons.js'
 import { STATUS_DOT, assigneeOf } from './tags.js'
@@ -281,7 +281,7 @@ export function Card(p: {
         }}
       >
         {m ? (
-          <EngineMark agent={m.engine} size={p.big ? 20 : 18} />
+          <Avatar m={m} size={p.big ? 20 : 18} font={p.big ? 11 : 10} />
         ) : (
           <span
             aria-hidden="true"

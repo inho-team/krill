@@ -20,9 +20,9 @@ export function PanelTabs<T extends string>({
         flex: 'none',
         display: 'flex',
         alignItems: 'stretch',
-        gap: 2,
+        gap: 4,
         height: 40,
-        padding: '0 8px 0 10px',
+        padding: '0 12px 0 10px',
         borderBottom: '1px solid var(--line)',
       }}
     >
@@ -38,7 +38,7 @@ export function PanelTabs<T extends string>({
               display: 'flex',
               alignItems: 'center',
               gap: 6,
-              padding: '0 8px',
+              padding: '0 10px',
               fontSize: 12.5,
               fontWeight: 600,
               borderBottom: `2px solid ${on ? 'var(--accent)' : 'transparent'}`,

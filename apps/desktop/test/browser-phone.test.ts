@@ -47,7 +47,7 @@ beforeAll(async () => {
   // 듣는 쪽이 없으면 Playwright가 경고 창을 먼저 닫는다.
   app.context().on('dialog', () => {})
   win = await app.firstWindow()
-  await win.waitForSelector('header', { timeout: 30_000 })
+  await win.waitForSelector('.titlebar-left', { timeout: 30_000 })
   const { port } = await local<{ port: number }>('PATCH', '/api/v1/remote', { enabled: true })
   ext = `http://127.0.0.1:${port}`
   const { code } = await local<{ code: string }>('POST', '/api/v1/remote/code')

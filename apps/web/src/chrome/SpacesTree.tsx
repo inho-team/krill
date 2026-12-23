@@ -1,16 +1,26 @@
-import type { HostSummary, TreeRepo, TreeTerminal } from '@krill/protocol'
-import { useEffect, useState } from 'react'
+import type { AgentSummary, BrowserSpaceView, HostSummary, TreeRepo, TreeTerminal } from '@krill/protocol'
+import { useEffect, useState, type ReactNode } from 'react'
+import { EngineMark } from '../agent/EngineMark.js'
 import type { WorktreeRef } from '../api/store.js'
+import { SpaceList } from '../browser/SpaceList.js'
 import { useI18n } from '../i18n/index.js'
 import { ChevronDown, DefaultBranchIcon, PlusIcon, TerminalIcon, WorktreeIcon } from '../theme/icons.js'
+import { SpaceButton, spaceOpener, STATUS_BADGE } from './AgentsPanel.js'
 
 type Props = {
   hosts: HostSummary[]
+  /** 연결한 기기가 없을 때의 안내. 브라우저 공간은 기기 없이도 있을 수 있다. */
+  empty?: ReactNode
   trees: Record<string, TreeRepo[]>
+  agents?: Record<string, AgentSummary[]>
+  /** 에이전트의 브라우저 공간(데스크톱 앱만). */
+  spaces?: BrowserSpaceView[]
   selected: WorktreeRef | undefined
   onSelectWorktree(ref: WorktreeRef): void
   onOpenTerminal(hostId: string, terminalId: string, title: string): void
   onNewTerminal(ref: WorktreeRef): void
+  onOpenAgent?(hostId: string, sessionId: string): void
+  onSpace?(spaceId: string): void
 }
 
 const Chevron = ({ open }: { open: boolean }) => (
@@ -31,8 +41,20 @@ function useNow(active: boolean) {
   return now
 }
 
-/** 왼쪽 Spaces 본문(4.0.3절): 기기 → 저장소 → 워크트리 → 그 워크트리의 터미널. */
-export function SpacesTree({ hosts, trees, selected, onSelectWorktree, onOpenTerminal, onNewTerminal }: Props) {
+/** 왼쪽 Spaces 본문(4.0.3절): 기기 → 저장소 → 워크트리 → 그 워크트리의 에이전트 세션과 터미널. */
+export function SpacesTree({
+  hosts,
+  empty,
+  trees,
+  agents = {},
+  spaces = [],
+  selected,
+  onSelectWorktree,
+  onOpenTerminal,
+  onNewTerminal,
+  onOpenAgent,
+  onSpace,
+}: Props) {
   const { t } = useI18n()
   const [closed, setClosed] = useState<Record<string, boolean>>({})
   const toggle = (k: string) => setClosed((c) => ({ ...c, [k]: !c[k] }))
@@ -44,16 +66,44 @@ export function SpacesTree({ hosts, trees, selected, onSelectWorktree, onOpenTer
         flex: '1 1 0',
         minHeight: 0,
         overflowY: 'auto',
-        padding: '8px 10px',
+        padding: '12px 12px 20px',
         display: 'flex',
         flexDirection: 'column',
-        gap: 2,
+        gap: 16,
       }}
     >
+      {spaces.length > 0 && (
+        <div role="group" aria-label={t('space.group')}>
+          <div className="lbl" style={{ padding: 8 }}>
+            {t('space.group')} {spaces.length}
+          </div>
+          <SpaceList spaces={spaces} onOpen={(id) => onSpace?.(id)} />
+        </div>
+      )}
+      {hosts.length === 0 && empty}
       {hosts.map((host) => {
         const hostKey = `h:${host.id}`
         const open = !closed[hostKey]
         const repos = trees[host.id] ?? []
+        const here = agents[host.id] ?? []
+        const worktrees = repos.flatMap((r) => r.worktrees)
+        const known = new Set(worktrees.map((w) => w.id))
+        const terminals = new Set(worktrees.flatMap((w) => w.terminals.map((x) => x.id)))
+        // 터미널에서 도는 에이전트는 그 터미널 줄에 상태를 보인다.
+        const inTerminal = (term: TreeTerminal) => here.find((s) => s.terminalId === term.id)
+        // 목록에 없는 워크트리의 세션도 열 수 있어야 한다. 트리를 받기 전에는 판단하지 않는다.
+        const strays = trees[host.id]
+          ? here.filter((s) => (s.terminalId ? !terminals.has(s.terminalId) : !known.has(s.worktreeId)))
+          : []
+        const agentRow = (s: AgentSummary, guide: string) => (
+          <AgentRow
+            key={s.sessionId}
+            s={s}
+            guide={guide}
+            onOpen={() => onOpenAgent?.(s.hostId, s.sessionId)}
+            {...spaceOpener(spaces, s, onSpace)}
+          />
+        )
         return (
           <div key={host.id} data-kind="host" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <button
@@ -65,7 +115,7 @@ export function SpacesTree({ hosts, trees, selected, onSelectWorktree, onOpenTer
                 display: 'flex',
                 alignItems: 'center',
                 gap: 8,
-                padding: '6px 8px',
+                padding: '8px',
                 textAlign: 'left',
               }}
             >
@@ -93,7 +143,7 @@ export function SpacesTree({ hosts, trees, selected, onSelectWorktree, onOpenTer
                         display: 'flex',
                         alignItems: 'center',
                         gap: 8,
-                        padding: '5px 8px',
+                        padding: '7px 8px',
                         textAlign: 'left',
                       }}
                     >
@@ -133,6 +183,7 @@ export function SpacesTree({ hosts, trees, selected, onSelectWorktree, onOpenTer
                         <TerminalRow
                           key={term.id}
                           term={term}
+                          agent={inTerminal(term)}
                           guide={ti === loose.length - 1 ? '└ ' : '├ '}
                           onOpen={() => onOpenTerminal(host.id, term.id, term.title)}
                         />
@@ -143,6 +194,10 @@ export function SpacesTree({ hosts, trees, selected, onSelectWorktree, onOpenTer
                         const lastWt = wi === repo.worktrees.length - 1
                         const isSel = selected?.hostId === host.id && selected.worktreeId === wt.id
                         const ref = { hostId: host.id, worktreeId: wt.id }
+                        const sessions = here.filter((s) => s.worktreeId === wt.id && !s.terminalId)
+                        const rows = sessions.length + wt.terminals.length
+                        const guide = (i: number) =>
+                          `${wt.isMain || lastWt ? '  ' : '│ '}${i === rows - 1 ? '└ ' : '├ '}`
                         return (
                           <div key={wt.id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                             <div
@@ -161,8 +216,8 @@ export function SpacesTree({ hosts, trees, selected, onSelectWorktree, onOpenTer
                                   minWidth: 0,
                                   display: 'flex',
                                   alignItems: 'center',
-                                  gap: 6,
-                                  height: 28,
+                                  gap: 8,
+                                  height: 34,
                                   padding: '0 8px 0 14px',
                                   textAlign: 'left',
                                 }}
@@ -188,7 +243,7 @@ export function SpacesTree({ hosts, trees, selected, onSelectWorktree, onOpenTer
                                   style={{
                                     flex: 1,
                                     minWidth: 0,
-                                    fontSize: 12,
+                                    fontSize: 12.5,
                                     fontWeight: wt.isMain ? 600 : 400,
                                     whiteSpace: 'nowrap',
                                     overflow: 'hidden',
@@ -224,11 +279,13 @@ export function SpacesTree({ hosts, trees, selected, onSelectWorktree, onOpenTer
                                 <PlusIcon size={13} />
                               </button>
                             </div>
+                            {sessions.map((s, i) => agentRow(s, guide(i)))}
                             {wt.terminals.map((term, ti) => (
                               <TerminalRow
                                 key={term.id}
                                 term={term}
-                                guide={`${wt.isMain || lastWt ? '  ' : '│ '}${ti === wt.terminals.length - 1 ? '└ ' : '├ '}`}
+                                agent={inTerminal(term)}
+                                guide={guide(sessions.length + ti)}
                                 onOpen={() => onOpenTerminal(host.id, term.id, term.title)}
                               />
                             ))}
@@ -238,6 +295,14 @@ export function SpacesTree({ hosts, trees, selected, onSelectWorktree, onOpenTer
                   </div>
                 )
               })}
+            {open && strays.length > 0 && (
+              <div role="group" aria-label={t('space.strays')}>
+                <div className="lbl" style={{ padding: 8 }}>
+                  {t('space.strays')}
+                </div>
+                {strays.map((s, i) => agentRow(s, i === strays.length - 1 ? '└ ' : '├ '))}
+              </div>
+            )}
           </div>
         )
       })}
@@ -245,7 +310,75 @@ export function SpacesTree({ hosts, trees, selected, onSelectWorktree, onOpenTer
   )
 }
 
-function TerminalRow({ term, guide, onOpen }: { term: TreeTerminal; guide: string; onOpen(): void }) {
+/** 진행 중이거나 답이 필요한 에이전트만 배지를 단다. 쉬는 세션은 조용히 둔다. */
+function AgentBadge({ s }: { s: AgentSummary | undefined }) {
+  const { t } = useI18n()
+  if (s?.status !== 'attention' && s?.status !== 'working') return null
+  const badge = STATUS_BADGE[s.status]
+  return (
+    <span
+      style={{
+        flex: 'none',
+        padding: '1px 6px',
+        borderRadius: 4,
+        fontSize: 10.5,
+        fontWeight: 600,
+        lineHeight: '15px',
+        background: badge.bg,
+        color: badge.fg,
+      }}
+    >
+      {t(`agent.status.${s.status}`)}
+    </span>
+  )
+}
+
+const agentTip = (s: AgentSummary) => (s.lastMessage ? `${s.title}\n${s.lastMessage}` : s.title)
+
+function AgentRow(p: { s: AgentSummary; guide: string; onOpen(): void; onSpace?: () => void }) {
+  const { s } = p
+  return (
+    <div className="row" data-kind="agent" style={{ display: 'flex', alignItems: 'center' }}>
+      <button
+        title={agentTip(s)}
+        onClick={p.onOpen}
+        style={{
+          flex: 1,
+          minWidth: 0,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          height: 32,
+          padding: '0 8px 0 14px',
+          textAlign: 'left',
+        }}
+      >
+        <span className="mono" style={{ fontSize: 12, color: 'var(--line4)', whiteSpace: 'pre', flex: 'none' }}>
+          {p.guide}
+        </span>
+        <EngineMark agent={s.agent} size={14} />
+        <span
+          style={{
+            flex: 1,
+            minWidth: 0,
+            fontSize: 12.5,
+            color: 'var(--text3)',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
+          {s.title}
+        </span>
+        <AgentBadge s={s} />
+      </button>
+      {p.onSpace && <SpaceButton onClick={p.onSpace} style={{ marginTop: 0 }} />}
+    </div>
+  )
+}
+
+function TerminalRow(p: { term: TreeTerminal; agent?: AgentSummary | undefined; guide: string; onOpen(): void }) {
+  const { term, guide, onOpen } = p
   const { t } = useI18n()
   return (
     <button
@@ -253,14 +386,14 @@ function TerminalRow({ term, guide, onOpen }: { term: TreeTerminal; guide: strin
       data-kind="terminal"
       data-terminal-id={term.id}
       data-ended={term.ended}
-      title={term.ended && t('term.endedTip')}
+      title={term.ended ? t('term.endedTip') : p.agent && agentTip(p.agent)}
       onClick={onOpen}
       style={{
         width: '100%',
         display: 'flex',
         alignItems: 'center',
-        gap: 6,
-        height: 26,
+        gap: 8,
+        height: 32,
         padding: '0 8px 0 14px',
         textAlign: 'left',
         opacity: term.ended ? 0.55 : undefined,
@@ -269,13 +402,17 @@ function TerminalRow({ term, guide, onOpen }: { term: TreeTerminal; guide: strin
       <span className="mono" style={{ fontSize: 12, color: 'var(--line4)', whiteSpace: 'pre', flex: 'none' }}>
         {guide}
       </span>
-      <TerminalIcon size={13} style={{ color: 'var(--muted)' }} />
+      {p.agent ? (
+        <EngineMark agent={p.agent.agent} size={14} />
+      ) : (
+        <TerminalIcon size={13} style={{ color: 'var(--muted)' }} />
+      )}
       <span
         className="mono"
         style={{
           flex: 1,
           minWidth: 0,
-          fontSize: 12,
+          fontSize: 12.5,
           color: 'var(--text3)',
           whiteSpace: 'nowrap',
           overflow: 'hidden',
@@ -284,6 +421,7 @@ function TerminalRow({ term, guide, onOpen }: { term: TreeTerminal; guide: strin
       >
         {term.title}
       </span>
+      <AgentBadge s={p.agent} />
     </button>
   )
 }

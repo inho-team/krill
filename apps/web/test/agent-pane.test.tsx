@@ -2,6 +2,8 @@ import type { AgentItem } from '@krill/protocol'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { createKrillStore, useKrill, type AgentTab } from '../src/api/store.js'
+import { AgentItems } from '../src/agent/AgentItems.js'
+import { groupTools } from '../src/agent/ToolLines.js'
 import { AgentPane } from '../src/agent/AgentPane.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { connectedHost, fakeClient, sampleTree, summary } from './fake-client.js'
@@ -57,6 +59,45 @@ test('renders user bubble, assistant text, tool card, approval buttons', async (
   expect(screen.getByText('Run rm -rf build?')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
   expect(fake.sent.at(-1)).toMatchObject({ type: 'agent.approve', itemId: 'p1', revision: 3, optionId: 'reject' })
+})
+
+test('이어진 도구는 묶고, 답이나 승인이 끼면 끊는다', () => {
+  const tool = (id: string): AgentItem => ({
+    id,
+    revision: 1,
+    kind: 'tool',
+    tool: { name: 'Bash', input: id, state: 'completed' },
+  })
+  const say = (id: string, kind: AgentItem['kind']): AgentItem => ({ id, revision: 1, kind, text: id })
+  const turn = (id: string, label: string): AgentItem => ({ id, revision: 1, kind: 'turn', label })
+  const ids = (list: AgentItem[]) => groupTools(list).map((r) => (Array.isArray(r) ? r.map((i) => i.id) : r.id))
+  expect(ids([say('r1', 'reasoning'), tool('a'), say('r2', 'reasoning'), tool('b'), say('r3', 'reasoning')])).toEqual([
+    'r1',
+    ['a', 'r2', 'b'],
+    'r3',
+  ])
+  expect(ids([tool('a'), say('x', 'assistant'), tool('b')])).toEqual(['a', 'x', 'b'])
+  expect(ids([tool('a'), turn('ok', 'completed'), tool('b')])).toEqual([['a', 'ok', 'b']])
+  // 실패한 턴은 사람이 알아야 하므로 묶음 속에 숨기지 않는다.
+  expect(ids([tool('a'), turn('bad', 'failed'), tool('b')])).toEqual(['a', 'bad', 'b'])
+})
+
+test('일하는 중에는 접힌 묶음이 지금 도는 도구를 보인다', () => {
+  const run = (state: 'running' | 'completed'): AgentItem[] => [
+    { id: 'a', revision: 1, kind: 'tool', tool: { name: 'Bash', input: 'pnpm lint', state: 'completed' } },
+    { id: 'b', revision: 1, kind: 'tool', tool: { name: 'Bash', input: 'pnpm test', state } },
+  ]
+  const ui = (state: 'running' | 'completed') => (
+    <I18nProvider lang="ko">
+      <AgentItems items={run(state)} working={state === 'running'} onApprove={() => undefined} />
+    </I18nProvider>
+  )
+  const r = render(ui('running'))
+  expect(r.getByText('pnpm test')).toBeTruthy()
+  expect(r.queryByText('pnpm lint')).toBeNull()
+  r.rerender(ui('completed'))
+  expect(r.queryByText('pnpm test')).toBeNull()
+  expect(r.getByText('도구 2개 사용')).toBeTruthy()
 })
 
 test('enter sends and shift-enter adds line', async () => {

@@ -49,10 +49,10 @@ test('phone pairs with code', async () => {
   await phone.goto(`${E2E_EXT_URL}/pair?code=${code}`)
   await phone.getByLabel('Name of this phone').fill('E2E phone')
   await phone.getByRole('button', { name: 'Add this phone' }).click()
-  await expect(phone.getByRole('heading', { name: 'Teams' })).toBeVisible({ timeout: 20_000 })
+  await expect(phone.getByRole('heading', { name: 'Bots' })).toBeVisible({ timeout: 20_000 })
   // 쿠키로 다시 열어도 등록 화면이 아니다.
   await phone.goto(`${E2E_EXT_URL}/?lang=en`)
-  await expect(phone.getByRole('heading', { name: 'Teams' })).toBeVisible({ timeout: 20_000 })
+  await expect(phone.getByRole('heading', { name: 'Bots' })).toBeVisible({ timeout: 20_000 })
   await phone.getByRole('button', { name: 'Spaces' }).click()
   await expect(phone.getByRole('heading', { name: 'Spaces' })).toBeVisible()
 })
@@ -110,7 +110,7 @@ test('phone agent tab answers', async () => {
   })
   // 세션은 데스크톱 문맥 메뉴로 닫는다(폰에는 세션 닫기가 없다).
   await desktop.goto(E2E_URL)
-  await desktop.getByRole('tab', { name: /Agents/ }).click()
+  await desktop.getByRole('tab', { name: /Spaces/ }).click()
   await desktop
     .getByText(/Reply with exactly/)
     .first()

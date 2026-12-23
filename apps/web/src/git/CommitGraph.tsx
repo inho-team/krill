@@ -24,13 +24,13 @@ type Props = {
   unpushed: number
   selected?: string | undefined
   onSelect?(id: string | undefined): void
-  /** 데스크톱 32, 모바일 36(5.7절). */
+  /** 두 줄이 붙어 보이지 않게 50. */
   rowHeight?: number
   mobile?: boolean
 }
 
 /** 커밋 그래프: 왼쪽 SVG 56 + 오른쪽 커밋 행. 다시 누르면 선택이 풀린다. */
-export function CommitGraph({ commits, unpushed, selected, onSelect, rowHeight = 32, mobile }: Props) {
+export function CommitGraph({ commits, unpushed, selected, onSelect, rowHeight = 50, mobile }: Props) {
   const { t } = useI18n()
   const rows = useMemo(() => layoutGraph(commits), [commits])
   const half = rowHeight / 2
@@ -94,6 +94,7 @@ export function CommitGraph({ commits, unpushed, selected, onSelect, rowHeight =
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'center',
+                gap: 5,
                 alignItems: 'stretch',
                 textAlign: 'left',
                 minWidth: 0,
@@ -103,7 +104,7 @@ export function CommitGraph({ commits, unpushed, selected, onSelect, rowHeight =
             >
               <span
                 style={{
-                  fontSize: mobile ? 13.5 : 12,
+                  fontSize: mobile ? 13.5 : 12.5,
                   color: i === 0 ? 'var(--text)' : 'var(--text3)',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
@@ -116,8 +117,8 @@ export function CommitGraph({ commits, unpushed, selected, onSelect, rowHeight =
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 4,
-                  fontSize: mobile ? 11 : 10.5,
+                  gap: 6,
+                  fontSize: 11,
                   color: 'var(--muted)',
                   minWidth: 0,
                 }}

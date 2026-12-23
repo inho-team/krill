@@ -5,7 +5,7 @@ const box = async (loc: import('@playwright/test').Locator) => (await loc.boundi
 // 가짜 API로 팀·팀원(시안 2.3·4.1·4.6·4.10·5.1·5.9·5.14절)을 확인한다.
 test('agents tab member rows match mockup and open sessions', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
-  await page.getByRole('tab', { name: /^Agents/ }).click()
+  await page.getByRole('tab', { name: /^Bots/ }).click()
   const release = page.getByRole('group', { name: 'Release' })
   await expect(release).toBeVisible()
   const row = release.locator('[data-member="m1"]')
@@ -15,7 +15,7 @@ test('agents tab member rows match mockup and open sessions', async ({ page }) =
   expect(Math.round((await box(avatar)).width)).toBe(30)
   // 배지·엔진 표식이 팀원 워크플로우 버튼을 덮지 않는다(260 폭).
   const badge = row.getByText('In progress')
-  const wf = row.getByRole('button', { name: 'Agent workflow' })
+  const wf = row.getByRole('button', { name: 'Bot workflow' })
   const b = await box(badge)
   expect(b.x + b.width).toBeLessThanOrEqual((await box(wf)).x)
   await expect(badge).toBeVisible()
@@ -29,9 +29,9 @@ test('agents tab member rows match mockup and open sessions', async ({ page }) =
 
 test('create a member and a team from the desktop dialogs', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
-  await page.getByRole('tab', { name: /^Agents/ }).click()
-  await page.getByRole('button', { name: 'Add member' }).click()
-  const dlg = page.getByRole('dialog', { name: 'New member' })
+  await page.getByRole('tab', { name: /^Bots/ }).click()
+  await page.getByRole('button', { name: 'Add bot' }).click()
+  const dlg = page.getByRole('dialog', { name: 'New bot' })
   expect(Math.round((await box(dlg)).width)).toBeLessThanOrEqual(540)
   await dlg.getByLabel('Name').fill('보라')
   await dlg.getByLabel('Role').fill('Tester')
@@ -55,15 +55,15 @@ test.describe('phone', () => {
 
   test('teams screen, member sheet and new team sheet', async ({ page }) => {
     await page.goto('/?mock=1&device=1&lang=en')
-    await expect(page.getByRole('heading', { name: 'Teams' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Bots' })).toBeVisible()
     const usage = page.getByRole('button', { name: 'Usage limits' })
     expect(Math.round((await box(usage)).height)).toBe(44)
     const row = page.getByRole('group', { name: 'Release' }).locator('[data-member="m1"]')
     const avatar = row.locator('span[aria-hidden="true"]').first()
     expect(Math.round((await box(avatar)).width)).toBe(40)
 
-    await row.getByRole('button', { name: '서하 · Member settings' }).click()
-    const sheet = page.getByRole('dialog', { name: 'Member settings' })
+    await row.getByRole('button', { name: '서하 · Bot settings' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Bot settings' })
     await sheet.getByLabel('Name').fill('서하')
     await sheet.getByRole('button', { name: 'Cancel' }).click()
     await expect(sheet).toBeHidden()
@@ -79,7 +79,7 @@ test.describe('phone', () => {
     await row.getByRole('button').first().click()
     await expect(page.getByRole('button', { name: 'Back' })).toBeVisible()
     await page.getByRole('button', { name: 'Back' }).click()
-    await expect(page.getByRole('heading', { name: 'Teams' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Bots' })).toBeVisible()
     await page.getByRole('button', { name: 'Spaces' }).click()
     await expect(page.getByRole('heading', { name: 'Spaces' })).toBeVisible()
   })

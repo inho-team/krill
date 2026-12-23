@@ -91,6 +91,11 @@ export class HostsService extends EventEmitter {
     return { conn: this.connection(id), read: this.deps.readAgentVisual }
   }
 
+  /** 음성 입력용: 그 기기의 연결과 orca 받아쓰기. */
+  speechFor(id: string): { conn: OrcaConnection; speech: OrcaDeps['speech'] } {
+    return { conn: this.connection(id), speech: this.deps.speech }
+  }
+
   /** 설정 Connected AI용: 그 기기의 연결과 orca 사용량 읽기. */
   usageFor(id: string): { conn: OrcaConnection; usage: OrcaDeps['usage'] } {
     return { conn: this.connection(id), usage: this.deps.usage }

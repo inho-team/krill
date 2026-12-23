@@ -160,12 +160,12 @@ function showWindow(): void {
     minHeight: MIN_SIZE.height,
     show: false,
     title: 'krill',
-    // 제목 줄 없이 화면의 헤더(48px)가 창의 맨 위가 된다. 창 단추가 차지하는 자리는 CSS env(titlebar-area-*)로 온다.
+    // 제목 줄 없이 화면의 탭 줄(40px)이 창의 맨 위가 된다. 창 단추가 차지하는 자리는 CSS env(titlebar-area-*)로 온다.
     titleBarStyle: 'hidden',
-    trafficLightPosition: { x: 16, y: 17 },
-    // Windows 단추: 바탕은 헤더가 비치고, 기호는 밝은 테마와 어두운 테마에서 모두 보이는 회색이다.
-    titleBarOverlay: { color: '#00000000', symbolColor: '#858a94', height: 48 },
-    backgroundColor: '#0E0F12',
+    trafficLightPosition: { x: 16, y: 13 },
+    // Windows 단추: 바탕은 화면이 비치고, 기호는 밝은 테마와 어두운 테마에서 모두 보이는 회색이다.
+    titleBarOverlay: { color: '#00000000', symbolColor: '#858a94', height: 40 },
+    backgroundColor: '#272727',
     webPreferences: {
       preload: join(here, 'preload.cjs'),
       contextIsolation: true,

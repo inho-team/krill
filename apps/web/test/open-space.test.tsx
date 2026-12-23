@@ -63,7 +63,7 @@ test('끝난 공간이면 열지 않고, 나중에 같은 화면이 저절로 �
   push(space('sp_a'))
   push(space('sp_a'), space('sp_b'))
   expect(screen.queryByText(/본문/)).toBeNull()
-  expect(screen.getByRole('heading', { name: '팀' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Bots' })).toBeTruthy()
 })
 
 test('열린 창에서 알림을 누르면 그 공간으로 간다', async () => {
@@ -77,16 +77,17 @@ test('열린 창에서 알림을 누르면 그 공간으로 간다', async () =>
   expect(screen.getByText('본문 공간 sp_c')).toBeTruthy()
 })
 
-test('Teams와 Spaces에서 공간이 보이고 누르면 연다', async () => {
+test('공간은 Spaces에만 보이고 누르면 연다', async () => {
   const { push } = await rig()
   push(space('sp_run', { state: 'agent', running: true }), space('sp_ask'))
+  // Bots에는 팀과 Bot만 있다.
+  expect(screen.queryByRole('group', { name: '브라우저 공간' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '스페이스' }))
   const rows = () =>
     within(screen.getByRole('group', { name: '브라우저 공간' }))
       .getAllByRole('button')
       .map((b) => b.textContent)
-  expect(rows()[0]).toMatch(/sp_ask.*답 필요/)
-  expect(rows()[1]).toMatch(/sp_run/)
-  fireEvent.click(screen.getByRole('button', { name: '스페이스' }))
+  expect(rows()[0]).toMatch(/sp_run/)
   expect(screen.getByText('도움 필요 · 1')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: /sp_ask/ }))
   expect(screen.getByText('본문 공간 sp_ask')).toBeTruthy()

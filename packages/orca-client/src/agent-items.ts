@@ -1,5 +1,6 @@
 import type { AgentItem, AgentStatus, AgentSummary } from '@krill/protocol'
 import type * as z from 'zod'
+import { fileName, splitReferences } from './agent-files.js'
 import { answerParts } from './answer-parts.js'
 import { UnexpectedOrcaResponse } from './expect-shape.js'
 
@@ -66,9 +67,19 @@ function mapMessage(base: { id: string; revision: number }, body: Obj): AgentIte
         : body.role === 'system'
           ? 'status'
           : 'assistant'
-  const images = blocks.filter((b) => b.type === 'image-ref').length
+  const images = blocks.filter((b) => b.type === 'image-ref')
+  if (kind === 'user') {
+    const said = splitReferences(text)
+    const files = [...images.map((b) => fileName(str(b.path) ?? 'image')), ...said.files]
+    return { ...base, kind, text: said.text, ...(files.length ? { files } : {}) }
+  }
   const parts = kind === 'assistant' ? answerParts(text) : undefined
-  return { ...base, kind, text: images && !text ? `[image ×${images}]` : text, ...(parts ? { parts } : {}) }
+  return {
+    ...base,
+    kind,
+    text: images.length && !text ? `[image ×${images.length}]` : text,
+    ...(parts ? { parts } : {}),
+  }
 }
 
 /** journal 항목 하나를 번역한다. itemId·body가 없으면 메서드 이름을 담은 오류. */

@@ -18,7 +18,7 @@ const launch = async (cipher = '1') => {
     args: [main],
     env: { ...process.env, KRILL_USER_DATA: userData, KRILL_TEST_HIDDEN: '1', KRILL_TEST_CIPHER: cipher },
   })
-  await (await app.firstWindow()).waitForSelector('header', { timeout: 30_000 })
+  await (await app.firstWindow()).waitForSelector('.titlebar-left', { timeout: 30_000 })
 }
 beforeAll(async () => {
   site = await startSite()

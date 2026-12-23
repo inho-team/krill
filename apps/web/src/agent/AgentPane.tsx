@@ -1,4 +1,4 @@
-import type { AgentModel } from '@krill/protocol'
+import type { AgentModel, PermissionMode } from '@krill/protocol'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useKrill, type AgentTab, type AgentView, type KrillStore } from '../api/store.js'
 import { ChatComputer } from '../computer/ChatComputer.js'
@@ -8,9 +8,10 @@ import { AssistantScope, assistantMessage, visibleRequest, type Target } from '.
 import { Composer } from './Composer.js'
 import { engineOf } from './EngineMark.js'
 import { ModelMenu } from './ModelMenu.js'
+import { PermissionMenu } from './PermissionMenu.js'
 import { useStick } from './use-stick.js'
 
-/** 에이전트 탭 본문(01-design-mockup 4.2절): 가운데 760 대화 목록 + 컴포저. */
+/** 에이전트 탭 본문(01-design-mockup 4.2절): 가운데 736 대화 목록 + 컴포저. */
 export function AgentPane({
   store,
   tab,
@@ -20,7 +21,7 @@ export function AgentPane({
   store: KrillStore
   tab: AgentTab
   active: boolean
-  /** 모바일 화면(5.3절): padding 16, 간격 14, 14px. */
+  /** 모바일 화면(5.3절): padding 16, 간격 18, 14px. */
   mobile?: boolean
 }) {
   const { t } = useI18n()
@@ -38,9 +39,11 @@ export function AgentPane({
   )
   const [view, setView] = useState<AgentView>({ items: [], working: false })
   const [ended, setEnded] = useState<string | undefined>()
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [menu, setMenu] = useState<'model' | 'permission' | null>(null)
+  const menuOpen = menu !== null
+  const [modes, setModes] = useState<PermissionMode[] | undefined>()
   const [models, setModels] = useState<AgentModel[] | undefined>()
-  const [current, setCurrent] = useState<{ model?: string; effort?: string }>({})
+  const [current, setCurrent] = useState<{ model?: string; effort?: string; permissionMode?: string }>({})
   const summary = useKrill(store, (s) =>
     tab.sessionId ? s.agents[tab.hostId]?.find((x) => x.sessionId === tab.sessionId) : undefined,
   )
@@ -53,7 +56,7 @@ export function AgentPane({
   // 사용자가 위로 올려 읽는 중이면 새 항목이 오거나 그림이 커져도 끌어내리지 않는다.
   const stick = useStick(scroller, log)
 
-  const { hostId, sessionId } = tab
+  const { hostId, sessionId, worktreeId } = tab
   useEffect(() => {
     if (!sessionId) return
     const session = store.connectAgent(hostId, sessionId, {
@@ -79,7 +82,8 @@ export function AgentPane({
       try {
         const o = await store.agentOptions(tabId)
         if (!live) return
-        if (menuOpen && !sessionId && !o.models.length && attempt < 2) {
+        setModes(o.permissionModes)
+        if (menuOpen && !sessionId && worktreeId && !o.models.length && attempt < 2) {
           timer = setTimeout(() => void load(attempt + 1), attempt === 0 ? 750 : 2000)
           return
         }
@@ -88,6 +92,7 @@ export function AgentPane({
       } catch (e) {
         if (!live || !menuOpen) return
         setModels([])
+        setModes((m) => m ?? [])
         store.notify(e)
       }
     }
@@ -96,7 +101,7 @@ export function AgentPane({
       live = false
       clearTimeout(timer)
     }
-  }, [store, tabId, sessionId, menuOpen, offline])
+  }, [store, tabId, sessionId, worktreeId, menuOpen, offline])
 
   const onApprove = useCallback(
     (itemId: string, revision: number, optionId: string) => store.approve(tabId, itemId, revision, optionId),
@@ -112,11 +117,14 @@ export function AgentPane({
         : undefined,
     [store, hostId, sessionId],
   )
-  const closeMenu = useCallback(() => setMenuOpen(false), [])
-  const openMenu = () => {
+  const closeMenu = useCallback(() => setMenu(null), [])
+  const toggle = (which: 'model' | 'permission') => {
     if (!models?.length) setModels(undefined)
-    setMenuOpen(!menuOpen)
+    setMenu(menu === which ? null : which)
   }
+  const permission = sessionId ? current.permissionMode : tab.permissionMode
+  const speech = store.client.speech
+  const voice = useMemo(() => ({ speech, hostId, worktreeId }), [speech, hostId, worktreeId])
 
   const modelId = current.model ?? tab.model ?? summary?.model
   const model = models?.find((m) => m.id === modelId)
@@ -124,7 +132,11 @@ export function AgentPane({
   const effort = model?.efforts.find((e) => e.value === effortId)?.label ?? effortId
 
   return (
-    <div data-agent-pane style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+    <div
+      data-agent-pane
+      className="chat"
+      style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
+    >
       {tab.assistant && <AssistantScope store={store} target={target} onChange={setTarget} />}
       <div
         ref={scroller}
@@ -135,13 +147,13 @@ export function AgentPane({
           ref={log}
           role="log"
           style={{
-            maxWidth: 760,
+            maxWidth: 768,
             margin: '0 auto',
-            padding: mobile ? 16 : 24,
+            padding: mobile ? 16 : '40px 21px 32px',
             boxSizing: 'border-box',
             display: 'flex',
             flexDirection: 'column',
-            gap: mobile ? 14 : 16,
+            gap: 16,
             fontSize: mobile ? 14 : undefined,
           }}
         >
@@ -165,7 +177,6 @@ export function AgentPane({
                   ? view.items.map((i) => (i.kind === 'user' && i.text ? { ...i, text: visibleRequest(i.text) } : i))
                   : view.items
             }
-            agent={tab.agent}
             mobile={mobile}
             working={view.working}
             visuals={visuals}
@@ -183,30 +194,50 @@ export function AgentPane({
       <Composer
         agent={tab.agent}
         fixedModel={!!tab.assistant && !sessionId}
-        agentName={tab.assistant ? t('assistant.name') : engineOf(tab.agent).name}
+        agentName={tab.assistant ? t('assistant.name') : tab.memberId ? tab.title : engineOf(tab.agent).name}
         working={!offline && !ended && view.working}
         busy={invalidTarget || offline || !!ended || tab.pendingText !== undefined}
         {...(view.contextPercent !== undefined ? { contextPercent: view.contextPercent } : {})}
         {...(model?.label || modelId ? { modelLabel: model?.label ?? modelId } : {})}
         {...(effort ? { effortLabel: effort } : {})}
         modelMenu={
-          menuOpen ? (
+          menu === 'model' ? (
             <ModelMenu
+              agent={tab.agent}
               models={models}
               current={{ ...(modelId ? { model: modelId } : {}), ...(effortId ? { effort: effortId } : {}) }}
               onPick={(key, value) => {
                 store.setAgentOption(tab.id, key, value)
                 setCurrent((c) => ({ ...c, [key]: value }))
-                if (key === 'effort') setMenuOpen(false)
+                if (key === 'effort') closeMenu()
               }}
               onDismiss={closeMenu}
             />
           ) : null
         }
-        onModelClick={openMenu}
-        onSend={(text) => {
+        onModelClick={() => toggle('model')}
+        {...(permission ? { permission } : {})}
+        permissionMenu={
+          menu === 'permission' ? (
+            <PermissionMenu
+              modes={modes}
+              current={permission}
+              onPick={(mode) => {
+                closeMenu()
+                void store.setPermission(tab.id, mode).then((ok) => {
+                  if (ok) setCurrent((c) => ({ ...c, permissionMode: mode }))
+                })
+              }}
+              onDismiss={closeMenu}
+            />
+          ) : null
+        }
+        onPermissionClick={() => toggle('permission')}
+        voice={voice}
+        compact={mobile}
+        onSend={(text, files) => {
           stick.follow()
-          return store.sendAgent(tab.id, tab.assistant ? assistantMessage(text, target) : text)
+          return store.sendAgent(tab.id, tab.assistant ? assistantMessage(text, target) : text, files)
         }}
         onStop={() => store.stopAgent(tab.id)}
       />

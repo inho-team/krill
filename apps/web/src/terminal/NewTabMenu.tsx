@@ -54,7 +54,7 @@ export function NewTabMenu({
         boxShadow: '0 12px 32px rgba(0,0,0,.5)',
       }}
     >
-      <div className="lbl" style={{ padding: '8px 10px 4px' }}>
+      <div className="lbl" style={{ padding: '10px 10px 6px' }}>
         {t('menu.openNew')}
       </div>
       <Item icon={<TerminalIcon size={16} />} label={t('menu.terminal')} hint="⌃`" onClick={onTerminal} />
@@ -78,7 +78,7 @@ export function NewTabMenu({
         />
       ))}
       <Sep />
-      <div className="lbl" style={{ padding: '8px 10px 4px' }}>
+      <div className="lbl" style={{ padding: '10px 10px 6px' }}>
         {t('menu.startAgent')}
       </div>
       {agents.length === 0 && <Empty>{t('menu.noAgents')}</Empty>}
@@ -91,7 +91,7 @@ export function NewTabMenu({
         />
       ))}
       <Sep />
-      <div className="lbl" style={{ padding: '8px 10px 4px' }}>
+      <div className="lbl" style={{ padding: '10px 10px 6px' }}>
         {t('menu.attach')}
       </div>
       {running.length === 0 && <Empty>{t('menu.noRunning')}</Empty>}

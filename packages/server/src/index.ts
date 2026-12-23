@@ -19,6 +19,7 @@ import { mountBrowserRoutes } from './browser-routes.js'
 import { ComputerControl } from './computer-control.js'
 import { ComputerLinks } from './computer-links.js'
 import { mountComputerRoutes, mountComputerSettingRoutes } from './computer-routes.js'
+import { HeldFiles } from './agent-files.js'
 import { AgentRelay } from './agent-relay.js'
 import { AgentStatusWatcher } from './agent-status.js'
 import { terminalAgents } from './terminal-agents.js'
@@ -351,11 +352,13 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
       return s && sessionName(s)
     }),
   )
+  const files = new HeldFiles()
   const app = createApi(hosts, {
     calendar: opts.calendar,
     devices,
     auth: sessionTokenApiAuth(opts.sessionToken),
     store,
+    files,
     teams,
     tickets,
     workflows,
@@ -366,6 +369,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   remote.on('revoked', (id: string) => push.dropDevice(id))
   const wsDeps = {
     hosts,
+    files,
     relay,
     terminals,
     agents,
@@ -387,6 +391,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const external = new ExternalAccess({
     calendar: opts.calendar,
     store,
+    files,
     remote,
     lock,
     hosts,

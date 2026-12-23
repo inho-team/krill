@@ -1,3 +1,4 @@
+import type { DictationHeard, HeldFile, SpeechSetup } from '@krill/protocol'
 import type { CalendarClient, ScheduleChange, ScheduleSnapshot } from '@krill/protocol'
 import type {
   AdminLockStatus,
@@ -188,6 +189,19 @@ export interface KrillClient {
   }
   /** 채팅 답에 든 그림 하나. 로컬 이미지까지 채워서 온다. */
   visual(hostId: string, sessionId: string, file: string, lang: 'ko' | 'en', signal?: AbortSignal): Promise<AgentVisual>
+  /** 채팅에 붙일 파일을 서버에 맡긴다. 받은 id를 보내기에 싣는다. */
+  holdFile(file: File): Promise<HeldFile>
+  /** 음성 입력. 소리를 글로 바꾸는 일은 그 기기의 orca가 한다. */
+  speech: {
+    setup(hostId: string, lang: 'ko' | 'en'): Promise<SpeechSetup>
+    /** 기기 orca의 받아쓰기를 켜고 이 모델을 쓴다. */
+    use(hostId: string, modelId: string, lang: 'ko' | 'en'): Promise<SpeechSetup>
+    download(hostId: string, modelId: string): Promise<void>
+    start(hostId: string, a: { id: string; worktreeId?: string }): Promise<void>
+    chunk(hostId: string, a: { id: string; seq: number; audio: string }): Promise<DictationHeard>
+    finish(hostId: string, id: string): Promise<{ text: string }>
+    cancel(hostId: string, id: string): Promise<void>
+  }
   /** krill 설정(로컬 화면과 폰이 함께 쓴다). */
   settings: {
     get(): Promise<KrillSettings>
@@ -561,6 +575,28 @@ export function createHttpClient(
     },
     visual: (h, session, file, lang, signal) =>
       call(`${host(h)}/visual?${q({ session, file, lang })}`, signal ? { signal } : {}),
+    holdFile: (file) =>
+      call(`/api/v1/files?${q({ name: file.name })}`, {
+        method: 'POST',
+        body: file,
+        headers: { 'content-type': 'application/octet-stream' },
+      }),
+    speech: {
+      setup: (h, lang) => call(`${host(h)}/speech?${q({ lang })}`),
+      use: (h, modelId, lang) =>
+        call(`${host(h)}/speech/use?${q({ lang })}`, { method: 'POST', body: JSON.stringify({ modelId }) }),
+      download: async (h, modelId) => {
+        await call(`${host(h)}/speech/download`, { method: 'POST', body: JSON.stringify({ modelId }) })
+      },
+      start: async (h, a) => {
+        await call(`${host(h)}/speech/start`, { method: 'POST', body: JSON.stringify(a) })
+      },
+      chunk: (h, a) => call(`${host(h)}/speech/chunk`, { method: 'POST', body: JSON.stringify(a) }),
+      finish: (h, id) => call(`${host(h)}/speech/finish`, { method: 'POST', body: JSON.stringify({ id }) }),
+      cancel: async (h, id) => {
+        await call(`${host(h)}/speech/cancel`, { method: 'POST', body: JSON.stringify({ id }) })
+      },
+    },
     settings: {
       get: () => call('/api/v1/settings'),
       patch: (p) => call('/api/v1/settings', { method: 'PATCH', body: JSON.stringify(p) }),

@@ -32,7 +32,7 @@ export function SpaceList({ spaces, onOpen }: { spaces: BrowserSpaceView[]; onOp
           display: 'flex',
           alignItems: 'flex-start',
           gap: 10,
-          padding: '7px 4px 7px 8px',
+          padding: '11px 4px 11px 8px',
           borderRadius: 8,
           textAlign: 'left',
         }}

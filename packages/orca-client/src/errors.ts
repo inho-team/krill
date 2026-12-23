@@ -36,6 +36,14 @@ export class ClearBlocked extends Error {
   }
 }
 
+/** 에이전트나 계정이 자동 승인을 지원하지 않는다. 권한은 바뀌지 않았다. */
+export class AutoPermissionUnavailable extends Error {
+  constructor() {
+    super('이 기기나 계정에서는 자동 승인을 쓸 수 없다. 다른 권한을 고른다.')
+    this.name = 'AutoPermissionUnavailable'
+  }
+}
+
 /** orca가 글을 받지 않았다고 확실히 답했다. orca는 이 답을 요청 ID와 함께 기억하므로, 다시 보내려면 새 ID를 쓴다. */
 export class SendRefused extends OrcaRpcError {
   constructor(method: string, code: string, message: string) {

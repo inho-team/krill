@@ -17,6 +17,7 @@ import { createUnlockGate, sendAdmin } from '../admin/unlock.js'
 import { createMockDevices } from './mock-device.js'
 import { createMockScreen } from './mock-screen.js'
 import { createMockGit } from './mock-git.js'
+import { createMockSpeech } from './mock-speech.js'
 import {
   DEFAULT_PERSONALITY,
   DEFAULT_SETTINGS,
@@ -59,6 +60,7 @@ function mockUsage(hostId: string): HostUsage {
           plan: 'pro',
           windows: [w('session', 28, 180), w('weekly', 55, 5000, 'Fri 12:00 AM')],
         },
+        { engine: 'antigravity', status: 'ok', windows: [w('session', 26, 200), w('weekly', 17, 6000)] },
         { engine: 'gemini', status: 'ok', plan: 'free', windows: [w('session', 34, 600), w('weekly', 12, 9000)] },
       ],
     }
@@ -417,6 +419,7 @@ export function createMockClient(device = false, chat?: MockChat): KrillClient {
   let adminLock: AdminLockStatus = { pinSet: true, devices: [] }
   let triesLeft = 5
   const controlledHosts = new Set(['mac'])
+  let permission = 'ask'
   const gate = createUnlockGate(sessionStorage)
   /** 폰으로 열면(?device=1) 서버처럼 잠금을 풀어야 관리 기능이 된다. */
   const admin = <T>(run: () => T) =>
@@ -429,6 +432,8 @@ export function createMockClient(device = false, chat?: MockChat): KrillClient {
     devices: createMockDevices(),
     screen: createMockScreen(),
     visual: async (_h, _s, file) => mockVisual(file),
+    holdFile: async () => ({ id: crypto.randomUUID() }),
+    speech: createMockSpeech(),
     settings: {
       get: async () => settings,
       patch: async (p) => (settings = mergeSettings(settings, p)),
@@ -736,8 +741,12 @@ export function createMockClient(device = false, chat?: MockChat): KrillClient {
             },
             { id: 'sonnet', label: 'Sonnet 5.5', isDefault: false, efforts: [] },
           ],
-          current: { model: 'opus', effort: 'medium' },
+          current: { model: 'opus', effort: 'medium', permissionMode: permission },
+          permissionModes: ['ask', 'accept-edits', 'auto', 'full-access'],
         })
+      if (m.type === 'agent.setOption' && m.key === 'permissionMode') permission = m.value
+      if ((m.type === 'agent.setOption' || m.type === 'agent.send') && m.reqId)
+        emit({ v: 1, type: 'agent.done', reqId: m.reqId })
       if (m.type === 'terminal.open')
         emit({ v: 1, type: 'terminal.opened', reqId: m.reqId, hostId: m.hostId, terminalId: `t${++n}` })
       if (m.type === 'terminal.attach' && m.phone)

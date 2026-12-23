@@ -2,6 +2,7 @@ import type { WhoAmI } from '@krill/protocol'
 import { useState } from 'react'
 import { ApiFailure } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
+import { UI_FONT } from '../theme/fonts.js'
 
 type Props = {
   /** 링크(/pair?code=)로 열었을 때 채워 둘 코드. */
@@ -46,7 +47,7 @@ export function PairScreen({ code: initial = '', claim, onDone, installHint = fa
         gap: 18,
         background: 'var(--bg)',
         color: 'var(--text)',
-        fontFamily: "Inter, 'Noto Sans KR', system-ui, sans-serif",
+        fontFamily: UI_FONT,
         fontSize: 14,
       }}
     >

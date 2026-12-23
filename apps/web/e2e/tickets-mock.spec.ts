@@ -11,7 +11,7 @@ test('tickets panel matches mockup and badge counts open tickets', async ({ page
   const row = page.locator('[data-ticket="k40"]')
   await expect(row).toContainText('KRL-40')
   await expect(row).toContainText('서하')
-  expect(Math.round((await box(page.getByRole('button', { name: 'Kanban board' }))).width)).toBe(28)
+  expect(Math.round((await box(page.getByRole('button', { name: 'New ticket' }))).width)).toBe(28)
 })
 
 test('kanban drag and drop moves a card and the panel follows', async ({ page }) => {

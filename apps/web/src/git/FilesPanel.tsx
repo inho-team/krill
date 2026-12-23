@@ -14,8 +14,8 @@ const sortEntries = (list: FileEntry[]) =>
 const NONE: ReadonlySet<string> = new Set()
 
 /**
- * Files 탭(시안 4.0.5절): mono 12, padding 8px 10px. 폴더는 누르면 그때 읽는다.
- * 행 padding `3px 8px 3px {8+깊이×14}px`, 폴더 ▸ text3, 파일 · text4, 오른쪽 상태 글자.
+ * Files 탭(시안 4.0.5절): mono 12.5, padding 12px. 폴더는 누르면 그때 읽는다.
+ * 행 padding `8px 8px 8px {8+깊이×16}px`, 폴더 ▸ text3, 파일 · text4, 오른쪽 상태 글자.
  */
 type FilesProps = {
   client: KrillClient
@@ -96,9 +96,9 @@ function FilesTree(p: FilesProps & { worktree: WorktreeRef }) {
             width: '100%',
             display: 'flex',
             alignItems: 'center',
-            gap: 6,
-            padding: `3px 8px 3px ${8 + depth * 14}px`,
-            fontSize: 12,
+            gap: 10,
+            padding: `8px 8px 8px ${8 + depth * 16}px`,
+            fontSize: 12.5,
             textAlign: 'left',
             color: e.dir ? 'var(--text3)' : 'var(--text4)',
           }}
@@ -114,5 +114,5 @@ function FilesTree(p: FilesProps & { worktree: WorktreeRef }) {
       )
       return e.dir && open.has(path) ? [row, ...rows(path, depth + 1)] : [row]
     })
-  return <div style={{ padding: '8px 10px' }}>{rows('', 0)}</div>
+  return <div style={{ padding: '12px 12px 20px' }}>{rows('', 0)}</div>
 }

@@ -77,9 +77,9 @@ test('원격 모드: 주소를 받고 컴퓨터를 등록해 맥북 krill 화면
   await win.getByLabel('Code').fill(code)
   await win.getByLabel('Name of this computer').fill('Office PC')
   await win.getByRole('button', { name: 'Add this computer' }).click()
-  await win.waitForSelector('header', { timeout: 20_000 })
+  await win.waitForSelector('.titlebar-left', { timeout: 20_000 })
   expect(new URL(win.url()).origin).toBe(ext)
-  await expectNoTitleBar(win, ['header img', 'header button:last-child'])
+  await expectNoTitleBar(win, ['.titlebar-left img', '.rail button', '[data-region="right"] [role="tab"]'])
   const k = await win.evaluate(() => {
     const w = (window as unknown as { krill?: Record<string, unknown> }).krill
     return { remote: w?.remote, token: w?.sessionToken, caffeinate: 'caffeinate' in (w ?? {}) }
@@ -127,7 +127,7 @@ test('원격 모드: 창을 닫으면 숨기고, 다시 켜면 저장한 주소�
   if (process.platform === 'win32') await new Promise((r) => setTimeout(r, 5000))
   app = await launch()
   const again = await app.firstWindow()
-  await again.waitForSelector('header', { timeout: 20_000 })
+  await again.waitForSelector('.titlebar-left', { timeout: 20_000 })
   expect(new URL(again.url()).origin).toBe(ext)
 })
 

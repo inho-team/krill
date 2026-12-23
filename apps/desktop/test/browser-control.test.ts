@@ -23,7 +23,7 @@ beforeAll(async () => {
   })
   app.context().on('dialog', () => {})
   win = await app.firstWindow()
-  await win.waitForSelector('header', { timeout: 30_000 })
+  await win.waitForSelector('.titlebar-left', { timeout: 30_000 })
   await app.evaluate(({ dialog }) => {
     const asked: string[] = []
     Object.assign(globalThis, { asked })

@@ -5,7 +5,7 @@ const box = async (loc: import('@playwright/test').Locator) => (await loc.boundi
 // 가짜 API로 워크플로우 편집기(시안 4.11절)와 모바일 단계 목록(5.15절)을 확인한다.
 test('team workflow editor: sizes, drag a node in, connect it and save', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
-  await page.getByRole('tab', { name: /^Agents/ }).click()
+  await page.getByRole('tab', { name: /^Bots/ }).click()
   await page.getByRole('button', { name: 'Release workflow' }).click()
   const dlg = page.getByRole('dialog', { name: 'Release pipeline' })
   await expect(dlg.locator('[data-node]')).toHaveCount(8)

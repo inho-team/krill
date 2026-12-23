@@ -5,7 +5,7 @@ export function applyAppearance(root: HTMLElement, s: KrillSettings, prefersLigh
   const light = s.theme === 'light' || (s.theme === 'system' && prefersLight)
   root.classList.toggle('light', light)
   // 설치한 앱(PWA)의 상태 표시줄 색도 테마를 따른다.
-  root.ownerDocument.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#FAFAF8' : '#0E0F12')
+  root.ownerDocument.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#FAFAF8' : '#272727')
   root.style.setProperty('--krill-accent', s.accent)
 }
 

@@ -180,7 +180,7 @@ export function WorkflowEditor(p: Props) {
       <header
         className="titlebar"
         style={{
-          height: 52,
+          height: 40,
           flex: 'none',
           display: 'flex',
           alignItems: 'center',

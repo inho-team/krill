@@ -26,6 +26,52 @@ const regions = ['seoul', 'tokyo', 'singapore', 'sydney', 'frankfurt', 'virginia
 
 자세한 내용은 https://example.com/report 에 있다.`
 
+const report = `세 기기의 작업을 모두 확인했습니다.
+
+### 진행 중인 작업
+
+| 스페이스 | 진행 상황과 남은 일 |
+| --- | --- |
+| **Krill** | 모바일 원격 관리의 PIN 잠금 검사를 통과했고 화면 시험을 작성하고 있습니다. 원격 화면은 기기 등록을 마쳤으며, 실제 조작 피드백과 \`main\` CI가 남았습니다. |
+| **문서** | 설계 문서의 오래된 수치를 고쳤고 검토를 기다리고 있습니다. |
+
+### 확인이 필요한 작업
+
+- **Krill**은 대시보드 로그인과 \`cf-real\`의 재인증을 기다리고 있습니다. 브라우저 수정은 \`main\`에 푸시했지만, 설치본에만 있는 기능을 덮어쓸 수 있어 앱 교체를 보류했습니다.
+- **홈페이지**는 로컬 빌드와 화면 검증을 마쳤습니다. 배포 여부와 DNS 설정이 남았습니다.
+
+**다시 확인하는 방법**
+
+\`\`\`sh
+pnpm check
+\`\`\`
+
+\`\`\`
+47개 통과, 0개 실패
+\`\`\`
+
+> 열린 세션이 없는 기기는 뺐습니다.`
+
+const step = (id: string, name: string, input: string, state: 'completed' | 'failed' = 'completed'): AgentItem => ({
+  id,
+  revision: 1,
+  kind: 'tool',
+  tool: { name, input, state, output: `${name} 결과` },
+})
+
+/** 생각, 이어진 도구, 긴 답이 있는 대화. */
+const work: AgentItem[] = [
+  { ...user, text: '지금 하고 있는 작업을 모두 정리해 줘' },
+  { id: 'r1', revision: 1, kind: 'reasoning', text: '기기마다 열린 세션을 먼저 센다.' },
+  step('t1', 'Bash', 'krill workspaces list --json'),
+  step('t2', 'Read', 'docs/plan.md'),
+  { id: 'r2', revision: 1, kind: 'reasoning', text: '남은 일을 문서와 맞춰 본다.' },
+  step('t3', 'Bash', 'gh run list --limit 5', 'failed'),
+  { id: 'a1', revision: 1, kind: 'assistant', text: report },
+  step('t4', 'Edit', 'docs/status.md'),
+  { id: 'a2', revision: 1, kind: 'assistant', text: '정리한 내용을 `docs/status.md`에 적었습니다.' },
+]
+
 const chart = (n: number) => `<style>.b{height:22px;margin:8px 0;border-radius:4px;background:var(--chart-1)}</style>
 <h3 style="margin:8px 0">지연 시간 ${n}</h3>${[90, 62, 41, 30 + n * 3].map((w) => `<div class="b" style="width:${w}%"></div>`).join('')}
 <p style="color:var(--muted-foreground)">단위 ms · <a href="https://example.com/report">원본</a></p>`
@@ -60,6 +106,7 @@ const visuals = (count: number): AgentItem[] => [
 export function mockChat(kind: string | null): MockChat | undefined {
   if (kind === 'markdown')
     return { items: [user, { id: 'a1', revision: 1, kind: 'assistant', text: markdown }], working: false }
+  if (kind === 'work') return { items: work, working: false }
   if (kind === 'attack')
     return {
       items: [{ id: 'a1', revision: 1, kind: 'assistant', text: '', parts: [{ kind: 'visual', file: 'attack.html' }] }],

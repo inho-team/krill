@@ -21,7 +21,7 @@ const launch = async () => {
     env: { ...process.env, KRILL_USER_DATA: userData, KRILL_TEST_HIDDEN: '1' },
   })
   win = await app.firstWindow()
-  await win.waitForSelector('header', { timeout: 30_000 })
+  await win.waitForSelector('.titlebar-left', { timeout: 30_000 })
 }
 beforeAll(async () => {
   site = await startSite()
@@ -132,7 +132,7 @@ test('에이전트 공간을 화면에서 가져와 조작하고 돌려준다', 
     agents.login(id, '127.0.0.1')
     return id
   }, `${site.url}/login?as=agent`)
-  await win.getByRole('tab', { name: /^Agents/ }).click()
+  await win.getByRole('tab', { name: /^Spaces/ }).click()
   await win.getByRole('group', { name: 'Browser spaces' }).getByText('Check sign-in').click()
   const pane = win.getByRole('region', { name: 'Check sign-in' })
   const state = () => app.evaluate(() => globalThis.krillBrowser.snapshot().spaces[0]?.state)

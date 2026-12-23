@@ -160,7 +160,7 @@ test('허용한 앱만 읽고 조작하고, 폰에서 멈추고 허용한다', a
     await phone.goto(`${E2E_EXT_URL}/pair?code=${((await made.json()) as { code: string }).code}`)
     await phone.getByLabel('Name of this phone').fill('E2E phone')
     await phone.getByRole('button', { name: 'Add this phone' }).click()
-    await expect(phone.getByRole('heading', { name: 'Teams' })).toBeVisible({ timeout: 20_000 })
+    await expect(phone.getByRole('heading', { name: 'Bots' })).toBeVisible({ timeout: 20_000 })
     // 알림을 눌렀을 때 여는 주소로 들어간다.
     const { hosts } = (await json(['host', 'list'])) as { hosts: { id: string }[] }
     await phone.goto(`${E2E_EXT_URL}/?lang=en&chatHost=${hosts[0]!.id}&chat=${encodeURIComponent(me)}`)

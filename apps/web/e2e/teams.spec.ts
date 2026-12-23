@@ -25,9 +25,9 @@ test.afterAll(async () => {
       .catch(() => undefined)
   }
   if (await memberRow().count()) {
-    await memberRow().getByRole('button', { name: 'Member settings' }).click()
+    await memberRow().getByRole('button', { name: 'Bot settings' }).click()
     const dlg = page.getByRole('dialog')
-    await dlg.getByRole('button', { name: 'Delete member' }).click()
+    await dlg.getByRole('button', { name: 'Delete bot' }).click()
     await dlg.getByRole('button', { name: `Delete ${NAME}?` }).click()
     await expect(memberRow()).toHaveCount(0)
   }
@@ -47,10 +47,10 @@ test('create a member and a team', async () => {
   const wt = page.locator('[data-kind="worktree"]', { hasText: 'krill-conf-' }).first()
   await expect(wt).toBeVisible({ timeout: 20_000 })
   await wt.click()
-  await page.getByRole('tab', { name: /^Agents/ }).click()
+  await page.getByRole('tab', { name: /^Bots/ }).click()
 
-  await page.getByRole('button', { name: 'Add member' }).click()
-  const dlg = page.getByRole('dialog', { name: 'New member' })
+  await page.getByRole('button', { name: 'Add bot' }).click()
+  const dlg = page.getByRole('dialog', { name: 'New bot' })
   await dlg.getByLabel('Name').fill(NAME)
   await dlg.getByLabel('Role').fill('Tester')
   await dlg.getByRole('button', { name: 'Save' }).click()

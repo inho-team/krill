@@ -31,8 +31,8 @@ export const STATUS_COLOR: Record<GitChange['status'], string> = {
 }
 
 const chip: CSSProperties = {
-  height: 26,
-  padding: '0 8px',
+  height: 30,
+  padding: '0 10px',
   borderRadius: 6,
   border: '1px solid var(--line2)',
   fontSize: 11.5,
@@ -73,7 +73,7 @@ export function GitPanel(props: GitPanelProps) {
   return <GitPanelBody key={key} {...props} />
 }
 
-/** 시안 4.4절 ①–⑥. 본문 padding 10px 12px, 세로 간격 8. */
+/** 시안 4.4절 ①–⑥. 본문 padding 16, 세로 간격 14. */
 function GitPanelBody({ client, worktree, notify, onOpenDiff, view, touch }: GitPanelProps) {
   const { t } = useI18n()
   const own = useGit(client, view ? undefined : worktree, { full: true, onError: notify })
@@ -110,7 +110,7 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, touch }: Git
   }
 
   return (
-    <div data-panel="git" style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div data-panel="git" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* ① 브랜치·Pull·Push */}
       <div style={{ position: 'relative', display: 'flex', gap: 8 }}>
         <button
@@ -122,7 +122,7 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, touch }: Git
           style={{
             flex: 1,
             minWidth: 0,
-            height: 28,
+            height: 32,
             padding: '0 8px',
             borderRadius: 6,
             border: '1px solid var(--line2)',
@@ -153,7 +153,7 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, touch }: Git
           disabled={busy}
           onClick={() => void run({ op: 'pull' })}
           style={{
-            height: 28,
+            height: 32,
             padding: '0 10px',
             borderRadius: 6,
             border: '1px solid var(--line2)',
@@ -167,7 +167,7 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, touch }: Git
           disabled={busy}
           onClick={() => void run({ op: 'push' })}
           style={{
-            height: 28,
+            height: 32,
             padding: '0 10px',
             borderRadius: 6,
             background: 'var(--accent)',
@@ -196,7 +196,7 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, touch }: Git
       </div>
 
       {/* ② 동작 칩 */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         <button style={chip} disabled={busy} onClick={() => void run({ op: 'fetch' })}>
           {t('git.fetch')}
         </button>
@@ -239,7 +239,7 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, touch }: Git
           borderRadius: 8,
           border: '1px solid var(--line2)',
           background: 'var(--surface)',
-          padding: 8,
+          padding: 12,
           display: 'flex',
           flexDirection: 'column',
           gap: 8,
@@ -262,7 +262,7 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, touch }: Git
           )}
         </div>
         {commit && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             <Chip
               label={t('git.checkout')}
               tip={t('git.checkoutTip')}
@@ -329,7 +329,7 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, touch }: Git
               <div
                 key={`${c.area}:${c.path}`}
                 className="mono"
-                style={{ minHeight: 22, display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}
+                style={{ minHeight: 32, display: 'flex', alignItems: 'center', gap: 10, fontSize: 12 }}
               >
                 <input
                   type="checkbox"
@@ -368,8 +368,8 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, touch }: Git
         value={message}
         onChange={(e) => setMessage(e.target.value)}
         style={{
-          height: 30,
-          padding: '0 10px',
+          height: 34,
+          padding: '0 12px',
           borderRadius: 6,
           border: '1px solid var(--line2)',
           background: 'var(--bg)',
@@ -383,7 +383,7 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, touch }: Git
         value={description}
         onChange={(e) => setDescription(e.target.value)}
         style={{
-          padding: '6px 10px',
+          padding: '10px 12px',
           borderRadius: 6,
           border: '1px solid var(--line2)',
           background: 'var(--bg)',
@@ -404,13 +404,13 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, touch }: Git
       {conflicts && (
         <div style={{ fontSize: 11.5, color: 'var(--redtext)' }}>{t('git.conflicts', { op: status.operation })}</div>
       )}
-      <div style={{ display: 'flex', gap: 6 }}>
+      <div style={{ display: 'flex', gap: 8 }}>
         <button
           disabled={busy || conflicts || !message.trim() || staged.length === 0}
           onClick={() => void doCommit(false)}
           style={{
             flex: 1,
-            height: 30,
+            height: 34,
             borderRadius: 6,
             fontSize: 12,
             fontWeight: 600,
@@ -424,7 +424,7 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, touch }: Git
           disabled={busy || conflicts || !message.trim() || staged.length === 0}
           onClick={() => void doCommit(true)}
           style={{
-            height: 30,
+            height: 34,
             padding: '0 10px',
             borderRadius: 6,
             border: '1px solid var(--line2)',
@@ -438,7 +438,7 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, touch }: Git
           disabled
           title={t('git.createPrTip')}
           style={{
-            height: 30,
+            height: 34,
             padding: '0 12px',
             borderRadius: 6,
             border: '1px solid var(--line2)',

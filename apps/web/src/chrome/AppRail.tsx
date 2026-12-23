@@ -1,0 +1,73 @@
+import type { ReactNode } from 'react'
+import { useI18n } from '../i18n/index.js'
+import { AgentIcon, BellIcon, CalendarIcon, GearIcon, KanbanIcon, LayersIcon, PhoneIcon } from '../theme/icons.js'
+
+/** 레일이 차지하는 폭(테두리 포함). tokens.css의 .rail과 같은 값이다. */
+export const RAIL_WIDTH = 48
+
+type Props = {
+  /** 지금 왼쪽에 보이는 패널. 서랍이 닫혀 있으면 없다. */
+  panel: 'spaces' | 'agents' | undefined
+  needsYou: number
+  onPanel(panel: 'spaces' | 'agents'): void
+  onNeedsYou(): void
+  onBoard(): void
+  onCalendar(): void
+  onPhone(): void
+  onSettings(): void
+}
+
+/** 맨 왼쪽 앱 레일. 어느 화면에서나 큰 기능으로 바로 간다. */
+export function AppRail(p: Props) {
+  const { t } = useI18n()
+  return (
+    <nav className="rail" aria-label={t('rail.label')}>
+      {/* 맥에서는 신호등이 놓이는 줄이다. 그 밖에서는 높이가 0이다. */}
+      <div className="rail-lights" />
+      <div className="rail-items">
+        <RailButton label={t('left.spaces')} on={p.panel === 'spaces'} onClick={() => p.onPanel('spaces')}>
+          <LayersIcon size={20} stroke={1.75} />
+        </RailButton>
+        <RailButton label={t('left.agents')} on={p.panel === 'agents'} onClick={() => p.onPanel('agents')}>
+          <AgentIcon size={20} stroke={1.75} />
+        </RailButton>
+        <RailButton
+          label={p.needsYou > 0 ? t('header.needsYou', { count: p.needsYou }) : t('rail.needsNone')}
+          disabled={p.needsYou === 0}
+          onClick={p.onNeedsYou}
+        >
+          <BellIcon size={20} stroke={1.75} />
+          {p.needsYou > 0 && <span className="rail-badge">{p.needsYou > 99 ? '99+' : p.needsYou}</span>}
+        </RailButton>
+        <RailButton label={t('ticket.board')} onClick={p.onBoard}>
+          <KanbanIcon size={20} stroke={1.75} />
+        </RailButton>
+        <RailButton label={t('cal.title')} onClick={p.onCalendar}>
+          <CalendarIcon size={20} stroke={1.75} />
+        </RailButton>
+        <RailButton label={t('remote.title')} onClick={p.onPhone}>
+          <PhoneIcon size={20} stroke={1.75} />
+        </RailButton>
+        <span style={{ flex: 1 }} />
+        <RailButton label={t('header.settings')} onClick={p.onSettings}>
+          <GearIcon size={20} stroke={1.75} />
+        </RailButton>
+      </div>
+    </nav>
+  )
+}
+
+function RailButton(p: { label: string; on?: boolean; disabled?: boolean; onClick(): void; children: ReactNode }) {
+  return (
+    <button
+      className="rail-button"
+      aria-label={p.label}
+      title={p.label}
+      disabled={p.disabled}
+      onClick={p.onClick}
+      {...(p.on === undefined ? {} : { 'aria-pressed': p.on })}
+    >
+      {p.children}
+    </button>
+  )
+}

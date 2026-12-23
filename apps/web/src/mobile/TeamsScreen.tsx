@@ -3,11 +3,11 @@ import { useMemo, useState } from 'react'
 import { AssistantButton } from '../agent/Assistant.js'
 import { EngineMark } from '../agent/EngineMark.js'
 import { useKrill, type KrillStore } from '../api/store.js'
-import { SpaceList } from '../browser/SpaceList.js'
 import { Avatar, MEMBER_BADGE, memberLine } from '../chrome/AgentsPanel.js'
 import { useI18n } from '../i18n/index.js'
 import { primaryUsage, clampPercent } from '../settings/appearance.js'
 import { useKrillSettings } from '../settings/SettingsProvider.js'
+import { barEngines } from '../settings/usage-text.js'
 import { GearIcon, PencilIcon, PlugIcon, WorkflowIcon } from '../theme/icons.js'
 import { IconButton } from './parts.js'
 import { BottomTabs, type MobileTab } from './SpacesScreen.js'
@@ -22,7 +22,7 @@ type Props = {
   onTab(tab: MobileTab): void
 }
 
-/** 모바일 Teams 탭 화면(시안 5.1절): 사용량 카드 → 팀 머리 → 팀원 행 → 새 팀·팀원 추가. */
+/** 모바일 Bots 탭 화면(시안 5.1절): 사용량 카드 → 팀 머리 → 팀원 행 → 새 팀·Bot 추가. */
 export function TeamsScreen({ store, onOpen, onSettings, onTab }: Props) {
   const { t } = useI18n()
   const hosts = useKrill(store, (s) => s.hosts)
@@ -31,7 +31,6 @@ export function TeamsScreen({ store, onOpen, onSettings, onTab }: Props) {
   const members = useKrill(store, (s) => s.members)
   const workflows = useKrill(store, (s) => s.workflows)
   const runs = useKrill(store, (s) => s.runs)
-  const spaces = useKrill(store, (s) => s.browserSpaces)
   const editor = useKrill(store, (s) => s.editor)
   const flow = editor ? workflows.find((w) => w.id === editor.workflowId) : undefined
   const settings = useKrillSettings()
@@ -83,7 +82,7 @@ export function TeamsScreen({ store, onOpen, onSettings, onTab }: Props) {
             gap: 16,
           }}
         >
-          {usage?.engines.map((e) => {
+          {barEngines(usage?.engines ?? []).map((e) => {
             const w = e.status === 'ok' ? e.windows[0] : undefined
             return (
               <span key={e.engine} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -107,21 +106,6 @@ export function TeamsScreen({ store, onOpen, onSettings, onTab }: Props) {
             {connected}
           </span>
         </button>
-        {spaces.length > 0 && (
-          <section role="group" aria-label={t('space.group')}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '14px 8px 6px' }}>
-              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text3)' }}>{t('space.group')}</span>
-              <span style={{ fontSize: 12, color: 'var(--muted)' }}>{spaces.length}</span>
-            </div>
-            <SpaceList
-              spaces={spaces}
-              onOpen={(id) => {
-                store.openSpace(id)
-                onOpen()
-              }}
-            />
-          </section>
-        )}
         {groups.length === 0 && (
           <p style={{ padding: '14px 8px', fontSize: 13, color: 'var(--muted)' }}>{t('team.empty')}</p>
         )}
@@ -190,7 +174,6 @@ export function TeamsScreen({ store, onOpen, onSettings, onTab }: Props) {
                         >
                           {t(`team.status.${status}`)}
                         </span>
-                        <EngineMark agent={m.engine} size={17} />
                       </span>
                       <span
                         style={{

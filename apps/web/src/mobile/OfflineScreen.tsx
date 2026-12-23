@@ -1,4 +1,5 @@
 import { useI18n } from '../i18n/index.js'
+import { UI_FONT } from '../theme/fonts.js'
 
 /** 앱 껍데기는 떴지만 krill 서버에 닿지 못할 때(오프라인, 맥 잠듦, krill 꺼짐). */
 export function OfflineScreen({ retry }: { retry(): void }) {
@@ -16,7 +17,7 @@ export function OfflineScreen({ retry }: { retry(): void }) {
         gap: 18,
         background: 'var(--bg)',
         color: 'var(--text)',
-        fontFamily: "Inter, 'Noto Sans KR', system-ui, sans-serif",
+        fontFamily: UI_FONT,
         fontSize: 14,
       }}
     >

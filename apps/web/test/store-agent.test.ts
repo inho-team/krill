@@ -160,6 +160,7 @@ test('agentOptions resolves with models', async () => {
     reqId: req.reqId,
     models: [{ id: 'm1', label: 'M1', isDefault: true, efforts: [] }],
     current: {},
+    permissionModes: ['ask'],
   })
   await expect(p).resolves.toMatchObject({ models: [{ id: 'm1' }] })
 })

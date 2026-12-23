@@ -102,6 +102,19 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     sendAgentMessage: rec('send', { fence: 5 }),
     clearAgentSession: rec('clear', { fence: 6 }),
     uploadAgentImage: rec('upload', '/store/el.png'),
+    attachAgentFiles: async (_c, a) => {
+      agentCalls.push({ method: 'attach', args: [a.sessionId, a.files.map((f) => [f.name, f.bytes.toString()])] })
+      return { text: a.text, images: a.files.map((f) => `/store/${f.name}`) }
+    },
+    speech: {
+      setup: rec('speech.setup', { enabled: false, models: [] }),
+      use: rec('speech.use', { enabled: true, modelId: 'm1', models: [] }),
+      download: rec('speech.download'),
+      start: rec('speech.start'),
+      chunk: rec('speech.chunk', { text: '안녕' }),
+      finish: rec('speech.finish', { text: '안녕하세요' }),
+      cancel: rec('speech.cancel'),
+    },
     stopAgent: rec('stop'),
     respondApproval: rec('approve'),
     agentOptions: rec('options', { models: [], current: { model: 'opus' } }),

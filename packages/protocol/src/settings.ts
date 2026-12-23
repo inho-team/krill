@@ -77,7 +77,7 @@ export type UsageWindow = {
 
 /** 한 기기에서 로그인한 엔진의 사용량. 계정 이메일 같은 개인 정보는 싣지 않는다. */
 export type EngineUsage = {
-  engine: 'claude' | 'codex' | 'gemini'
+  engine: 'claude' | 'codex' | 'antigravity' | 'gemini'
   status: 'ok' | 'unavailable' | 'error'
   plan?: string
   error?: string

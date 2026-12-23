@@ -21,6 +21,7 @@ export function SessionScreen({ store, onBack, onNewTab, renderTab }: Props) {
   const hosts = useKrill(store, (s) => s.hosts)
   const trees = useKrill(store, (s) => s.trees)
   const agents = useKrill(store, (s) => s.agents)
+  const members = useKrill(store, (s) => s.members)
   const [more, setMore] = useState(false)
   const active = tabs.find((x) => x.id === activeTabId) ?? tabs.at(-1)
 
@@ -138,7 +139,7 @@ export function SessionScreen({ store, onBack, onNewTab, renderTab }: Props) {
                     borderBottom: `2px solid ${on ? 'var(--accent)' : 'transparent'}`,
                   }}
                 >
-                  <TabIcon tab={tab} size={15} />
+                  <TabIcon tab={tab} size={15} members={members} />
                   <span style={ellipsis}>{tabTitle(tab)}</span>
                   <StatusDot status={tabStatus(tab, agents)} />
                 </button>
