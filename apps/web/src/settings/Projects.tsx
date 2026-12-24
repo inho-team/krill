@@ -1,4 +1,4 @@
-import type { ProjectPreferences, ProjectValues } from '@pitter/protocol'
+import type { ToolData, ProjectPreferences, ProjectValues } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import type { PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
@@ -14,12 +14,21 @@ const options = {
 export function Projects({ client, id }: { client: PitterClient['settings']; id: string }) {
   const { t } = useI18n()
   const [rows, setRows] = useState<ProjectPreferences[]>()
+  const [profiles, setProfiles] = useState<Extract<ToolData, { page: 'profiles' }>['items']>()
   const [selected, select] = useState('')
   const [busy, save] = useState(false)
   const [error, fail] = useState('')
   const [attempt, retry] = useState(0)
   useEffect(() => {
     let live = true
+    client.tools(id, 'profiles').then(
+      (data) => {
+        if (live) setProfiles(data.page === 'profiles' ? data.items : [])
+      },
+      () => {
+        if (live) setProfiles([])
+      },
+    )
     client.projects(id).then(
       (r) => live && setRows(r),
       (e) => live && fail(String(e)),
@@ -29,6 +38,9 @@ export function Projects({ client, id }: { client: PitterClient['settings']; id:
     }
   }, [client, id, attempt])
   const project = rows?.find((r) => r.id === selected)
+  const picked = project?.values.browserProfileId
+  const choices = profiles?.filter((p) => !p.managed || p.id === picked)
+  const loaded = choices?.some((p) => p.id === 'default')
   async function change(updates: Partial<ProjectValues>) {
     if (!project || busy) return
     save(true)
@@ -107,6 +119,30 @@ export function Projects({ client, id }: { client: PitterClient['settings']; id:
               </button>
             </form>
           ))}
+          <label>
+            <span>
+              {t('settings.browserProfileId')}
+              <small>{t(profiles && !loaded ? 'settings.profileUnavailable' : 'settings.profileScope')}</small>
+            </span>
+            <select
+              aria-label={t('settings.browserProfileId')}
+              value={picked ?? ''}
+              disabled={busy || !loaded}
+              onChange={(e) => void change({ browserProfileId: e.target.value || null })}
+            >
+              <option value="">{t('projectValue.default')}</option>
+              {picked && !choices?.some((p) => p.id === picked) && (
+                <option disabled value={picked}>
+                  {t('settings.profileUnavailable')}
+                </option>
+              )}
+              {choices?.map((p) => (
+                <option key={p.id} disabled={p.managed} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
           {(Object.keys(options) as (keyof typeof options)[]).map(
             (key) =>
               (project.git || key === 'setupAgentStartupPolicy') && (

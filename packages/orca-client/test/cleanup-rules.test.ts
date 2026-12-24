@@ -46,3 +46,79 @@ test('미리보기와 저장은 즉시 정리를 실행하지 않는다', async 
     'settings.get',
   ])
 })
+
+const repo = { id: 'p1', displayName: 'P', badgeColor: '#ffffff' }
+const project = { id: 'p1', before: null, mode: 'custom' as const }
+test('프로젝트 미리보기는 해당 저장소만 허용하고 저장 후 규칙을 다시 읽는다', async () => {
+  rpc.mockClear()
+  const data = { before, rules, project }
+  const policy = { mode: 'custom', rules }
+  rpc
+    .mockResolvedValueOnce(current)
+    .mockResolvedValueOnce({ repos: [repo] })
+    .mockResolvedValueOnce({
+      rows: [{ repoId: 'p2', repoName: 'Other', displayName: 'x', evaluation: { action: 'delete' } }],
+    })
+  await expect(orcaCleanupRules.preview(conn, data)).rejects.toThrow('미리보기 범위')
+  expect(rpc.mock.calls[2]?.[2]).toEqual({ repoOverride: { repoId: repo.id, policy } })
+  rpc
+    .mockResolvedValueOnce(current)
+    .mockResolvedValueOnce({ repos: [repo] })
+    .mockResolvedValueOnce({ repo })
+    .mockResolvedValueOnce({ repos: [{ ...repo, workspaceCleanupPolicy: policy }] })
+  expect(await orcaCleanupRules.save(conn, data)).toEqual(rules)
+  expect(rpc.mock.calls[5]?.slice(1, 3)).toEqual([
+    'repo.update',
+    { repo: 'id:p1', updates: { workspaceCleanupPolicy: policy } },
+  ])
+  expect(rpc.mock.calls.map((c) => c[1])).toEqual([
+    'settings.get',
+    'repo.list',
+    'workspaceCleanup.preview',
+    'settings.get',
+    'repo.list',
+    'repo.update',
+    'repo.list',
+  ])
+})
+test('기기 기본값 복원은 null을 보내며, 다른 곳에서 바뀐 규칙과 대상 밖 프로젝트는 덮어쓰지 않는다', async () => {
+  rpc.mockClear()
+  const off = { ...repo, workspaceCleanupPolicy: { mode: 'off' } }
+  for (const row of [
+    off,
+    { ...repo, kind: 'folder' },
+    { ...repo, executionHostId: 'ssh:other' },
+    { ...repo, workspaceCleanupPolicy: { mode: 'future' } },
+  ]) {
+    rpc.mockResolvedValueOnce(current).mockResolvedValueOnce({ repos: [row] })
+    await expect(orcaCleanupRules.save(conn, { before, rules, project })).rejects.toThrow()
+  }
+  expect(rpc.mock.calls.some((c) => c[1] === 'repo.update')).toBe(false)
+  rpc
+    .mockResolvedValueOnce(current)
+    .mockResolvedValueOnce({ repos: [off] })
+    .mockResolvedValueOnce({ repo })
+    .mockResolvedValueOnce({ repos: [repo] })
+  await orcaCleanupRules.save(conn, {
+    before,
+    rules: before,
+    project: { id: 'p1', before: { mode: 'off' }, mode: 'inherit' },
+  })
+  expect(rpc.mock.calls.at(-2)?.[2]).toEqual({ repo: 'id:p1', updates: { workspaceCleanupPolicy: null } })
+})
+test('프로젝트에 연결할 프로필은 기기의 최신 목록에 있고 관리 대상이 아니어야 한다', async () => {
+  const { orcaProjectPreferences } = await import('../src/project-preferences.js')
+  const input = { id: repo.id, updates: { browserProfileId: 'isolated' } }
+  const standard = { id: 'default', label: 'Default', scope: 'default' }
+  const profile = { id: 'isolated', label: 'Work', scope: 'isolated' }
+  for (const profiles of [[standard], [profile], [standard, { ...profile, owner: {} }], [standard, profile, profile]]) {
+    rpc.mockResolvedValueOnce({ repos: [repo] }).mockResolvedValueOnce({ profiles })
+    await expect(orcaProjectPreferences.change(conn, input)).rejects.toThrow('프로필')
+  }
+  rpc
+    .mockResolvedValueOnce({ repos: [repo] })
+    .mockResolvedValueOnce({ profiles: [standard, profile] })
+    .mockResolvedValueOnce({ repo: { ...repo, browserProfileId: 'isolated' } })
+  const saved = await orcaProjectPreferences.change(conn, input)
+  expect(saved.values.browserProfileId).toBe('isolated')
+})

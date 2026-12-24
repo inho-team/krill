@@ -568,6 +568,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       cleanup: async () => {
         throw new Error('no rules')
       },
+      cleanupReport: async () => ({ runs: [], running: false, nextRunAt: null }),
       previewCleanup: async () => ({ kept: 0, remove: [] }),
       saveCleanup: async (_, draft) => draft.rules,
       launch: async () => ({ defaultAgent: null, canChoose: false, agents: [] }),

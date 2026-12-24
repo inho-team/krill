@@ -104,6 +104,16 @@ export function mountHostPreferenceRoutes(app: Hono, hosts: HostsService) {
     }
   })
   const rules = '/api/v1/hosts/:id/cleanup-rules'
+  app.get(`${rules}/report`, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    try {
+      const { conn, cleanup } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await cleanup.report(conn))
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
   app.get(rules, async (c) => {
     try {
       const { conn, cleanup } = hosts.preferencesFor(c.req.param('id'))

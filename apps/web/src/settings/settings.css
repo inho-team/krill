@@ -561,3 +561,20 @@
 .notice-samples button:hover {
   background: var(--active);
 }
+.cleanup-history {
+  font-size: var(--app-size, 13px);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.cleanup-history details {
+  border-top: 1px solid var(--line);
+  padding: 9px 0;
+}
+.cleanup-history summary {
+  cursor: pointer;
+  color: var(--text);
+}
+.cleanup-history details p {
+  color: var(--muted);
+  margin: 5px 0;
+}

@@ -73,12 +73,16 @@ const pages = {
       'cleanup.automationRuns',
       'cleanup.orchestrationWorkers',
       'cleanup.keepWhen',
+      'cleanupScope',
+      'cleanupPolicy',
+      'cleanupHistory',
     ],
   },
   launch: { icon: WrenchIcon, items: ['defaultAgent', 'agentEnabled', 'agentModel', 'agentEffort'] },
   projects: {
     icon: WorktreeIcon,
     items: [
+      'browserProfileId',
       'displayName',
       'badgeColor',
       'setupAgentStartupPolicy',

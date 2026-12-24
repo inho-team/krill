@@ -546,6 +546,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       projectMap.get(host) ?? {
         id: 'demo',
         git: true,
+        cleanup: null,
         values: {
           displayName: 'Demo',
           badgeColor: '#737373',
@@ -737,6 +738,21 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         libraries.set(id, lib)
         return lib
       },
+      cleanupReport: async () => ({
+        running: false,
+        nextRunAt: Date.now() + 3600000,
+        runs: [
+          {
+            trigger: 'hourly',
+            startedAt: Date.now() - 60000,
+            finishedAt: Date.now() - 59000,
+            freedBytes: 4096,
+            error: false,
+            counts: { kept: 2, removed: 1, archived: 0, failed: 0 },
+            rows: [{ repoName: 'Demo', displayName: 'old-branch', outcome: 'removed' }],
+          },
+        ],
+      }),
       cleanup: async (id) =>
         rulesByHost.get(id) ?? {
           botWorkspaces: { enabled: true },
@@ -747,11 +763,20 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           orchestrationWorkers: { enabled: false },
           keepWhen: 'uncommitted',
         },
-      previewCleanup: async (_id, { rules }) => ({
+      previewCleanup: async (_id, { rules, project }) => ({
         kept: 3,
-        remove: rules.merged.enabled ? [{ project: 'Demo', workspace: 'merged-branch' }] : [],
+        remove:
+          project?.mode !== 'off' && rules.merged.enabled ? [{ project: 'Demo', workspace: 'merged-branch' }] : [],
       }),
-      saveCleanup: async (id, { rules }) => {
+      saveCleanup: async (id, { rules, project }) => {
+        if (project) {
+          projectMap.set(id, {
+            ...sampleProject(id),
+            cleanup:
+              project.mode === 'inherit' ? null : project.mode === 'off' ? { mode: 'off' } : { mode: 'custom', rules },
+          })
+          return rules
+        }
         rulesByHost.set(id, rules)
         return rules
       },

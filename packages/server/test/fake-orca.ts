@@ -223,6 +223,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     },
     quickCommands: { get: async () => ({ items: [], agents: [] }), change: async () => ({ items: [], agents: [] }) },
     cleanupRules: {
+      report: async () => ({ runs: [], running: false, nextRunAt: null }),
       get: async () => {
         throw new Error('no rules')
       },

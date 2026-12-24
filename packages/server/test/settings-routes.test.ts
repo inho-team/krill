@@ -137,3 +137,16 @@ test('기기 도구는 허용한 페이지와 변경 명령만 받아들이고 �
     expect((await req(path, { method: 'PATCH', body: JSON.stringify(input) })).status).toBe(400)
   }
 })
+
+test('정리 기록은 캐시하지 않고 프로젝트별 규칙도 허용한 구조만 받는다', async () => {
+  const { req } = await rig()
+  const h = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'test', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const path = '/api/v1/hosts/' + h.id + '/cleanup-rules'
+  const report = await req(path + '/report')
+  expect(report.headers.get('Cache-Control')).toBe('no-store')
+  expect(await report.json()).toEqual({ runs: [], running: false, nextRunAt: null })
+  const data = { before: {}, rules: {}, project: { id: 'x', mode: 'run-now', before: null } }
+  expect((await req(path + '/save', { method: 'POST', body: JSON.stringify(data) })).status).toBe(400)
+})

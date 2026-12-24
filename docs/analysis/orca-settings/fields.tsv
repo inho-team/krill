@@ -332,7 +332,7 @@ repo.addedAt	—	number	—	src/shared/repository/repo-types.ts:52	—	—	—
 repo.agentWorkspaceTrust	—	AgentWorkspaceTrustDecision | undefined	—	src/shared/repository/repo-types.ts:77	—	—	—
 repo.agentWorktreeVisibility	Orca 프로젝트별 / agentWorktreeVisibility	ExternalWorktreeVisibility | undefined	—	src/shared/repository/repo-types.ts:91	—	—	—
 repo.badgeColor	Orca 프로젝트별 / badgeColor	string	—	src/shared/repository/repo-types.ts:48	—	—	—
-repo.browserProfileId	—	string | undefined	—	src/shared/repository/repo-types.ts:119	—	—	—
+repo.browserProfileId	Orca 프로젝트별 / browserProfileId	string | undefined	—	src/shared/repository/repo-types.ts:119	—	—	—
 repo.connectionId	—	string | null | undefined	—	src/shared/repository/repo-types.ts:65	—	—	—
 repo.customWorktreeVisibilitySources	—	CustomWorktreeVisibilitySource[] | undefined	—	src/shared/repository/repo-types.ts:93	—	—	—
 repo.defaultJiraProject	—	JiraProjectReference | null | undefined	—	src/shared/repository/repo-types.ts:71	—	—	—
@@ -395,7 +395,7 @@ repo.upstream	—	GitHubRepositoryIdentity | null | undefined	—	src/shared/rep
 repo.upstream.host	—	string | undefined	—	src/shared/github/repositories/repository-identity.ts:2	—	—	—
 repo.upstream.owner	—	string	—	src/shared/github/repositories/repository-identity.ts:2	—	—	—
 repo.upstream.repo	—	string	—	src/shared/github/repositories/repository-identity.ts:2	—	—	—
-repo.workspaceCleanupPolicy	—	RepoWorkspaceCleanupPolicy | undefined	—	src/shared/repository/repo-types.ts:109	—	—	—
+repo.workspaceCleanupPolicy	Orca 프로젝트별 / workspaceCleanupPolicy	RepoWorkspaceCleanupPolicy | undefined	—	src/shared/repository/repo-types.ts:109	—	—	—
 repo.worktreeBasePath	—	string | undefined	—	src/shared/repository/repo-types.ts:61	—	—	—
 repo.worktreeBaseRef	—	string | undefined	—	src/shared/repository/repo-types.ts:59	—	—	—
 repo.worktreeVisibilitySourcePreferences	—	WorktreeVisibilitySourcePreferences | undefined	—	src/shared/repository/repo-types.ts:95	—	—	—

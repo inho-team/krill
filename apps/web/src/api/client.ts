@@ -64,6 +64,7 @@ import type {
   ToolData,
   QuickChange,
   QuickLibrary,
+  CleanupReport,
   CleanupRules,
   CleanupDraft,
   CleanupPreview,
@@ -321,6 +322,7 @@ export interface PitterClient {
     changeTool(id: string, change: ToolChange): Promise<ToolData>
     quick(id: string): Promise<QuickLibrary>
     changeQuick(id: string, change: QuickChange): Promise<QuickLibrary>
+    cleanupReport(id: string): Promise<CleanupReport>
     cleanup(id: string): Promise<CleanupRules>
     previewCleanup(id: string, draft: CleanupDraft): Promise<CleanupPreview>
     saveCleanup(id: string, draft: CleanupDraft): Promise<CleanupRules>
@@ -809,6 +811,7 @@ export function createHttpClient(
       quick: (id) => call(`${host(id)}/quick-commands`),
       changeQuick: (id, change) =>
         call(`${host(id)}/quick-commands`, { method: 'PATCH', body: JSON.stringify(change) }),
+      cleanupReport: (id) => call(`${host(id)}/cleanup-rules/report`),
       cleanup: (id) => call(`${host(id)}/cleanup-rules`),
       previewCleanup: (id, draft) =>
         call(`${host(id)}/cleanup-rules/preview`, { method: 'POST', body: JSON.stringify(draft) }),

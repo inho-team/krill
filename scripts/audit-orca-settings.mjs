@@ -186,6 +186,8 @@ for (const key of [
   'forkSyncMode',
   'externalWorktreeVisibility',
   'agentWorktreeVisibility',
+  'browserProfileId',
+  'workspaceCleanupPolicy',
 ])
   port('repo.' + (key === 'setupAgentStartupPolicy' ? 'hookSettings.' : '') + key, 'Orca 프로젝트별', key)
 for (const key of ['defaultTuiAgent', 'disabledTuiAgents', 'agentLaunchChoices']) port(key, 'Orca 에이전트별', key)
@@ -376,7 +378,7 @@ const destinations = {
   general: ['일반', '앱 언어와 화면 표시를 설정한다. 기본 작업 공간 정책은 일부만 제공한다.'],
   'workspace-cleanup': [
     '워크스페이스 정리',
-    '기기별 자동 정리 규칙, 경과 일수, 무시한 파일 보호와 대상 미리보기를 제공한다. 프로젝트별 예외와 실행 기록은 남아 있다.',
+    '기기 기본값과 프로젝트별 규칙, 제외, 미리보기, 다음 실행 시각과 실행 기록을 제공한다. 즉시 삭제와 원격 프로젝트 예외는 남아 있다.',
   ],
   integrations: [
     '서비스 연동',
@@ -388,7 +390,7 @@ const destinations = {
   ],
   browser: [
     '브라우저 프로필',
-    '목록을 검색하고 격리 프로필을 만들거나 삭제한다. 쿠키 가져오기, 링크 처리와 원격 라우팅은 남아 있다.',
+    '격리 프로필을 만들거나 삭제하고 프로젝트에 연결한다. 쿠키 가져오기, 링크 처리와 원격 라우팅은 남아 있다.',
   ],
   git: [
     'Git 및 리뷰, 프로젝트, Orca 기기 설정',
@@ -474,7 +476,10 @@ const destinations = {
     'simctl, serve-sim, Android SDK와 가상 기기의 준비 상태를 확인한다. 기본 기기와 클립보드 설정은 남아 있다.',
   ],
   'project-settings': ['프로젝트', '기기와 프로젝트를 선택하고 프로젝트별 설정을 편집한다.'],
-  repo: ['프로젝트', 'Git 저장소의 7개 항목을 제공한다. 훅 명령, 비밀 값, 브라우저 프로필 등은 남아 있다.'],
+  repo: [
+    '프로젝트',
+    '브라우저 프로필과 자동 정리 예외를 포함해 Git 저장소의 9개 항목을 제공한다. 훅 명령과 비밀 값은 남아 있다.',
+  ],
 }
 const routes = []
 walk(parse(join(ui, 'navigation/settings-navigation-types.ts')), (n) => {
