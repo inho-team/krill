@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest'
-import { locate, restoreLayout, layoutOf } from '../src/terminal/pane-layout.js'
+import { equalizeLayout, locate, restoreLayout, layoutOf } from '../src/terminal/pane-layout.js'
 import { sessionLayout } from '../src/api/session-layout.js'
 import { createPitterStore, shownPane } from '../src/api/store.js'
 import { fakeClient, connectedHost, sampleTree } from './fake-client.js'
@@ -46,4 +46,15 @@ test('저장한 분할 비율과 선택을 복원하고 제목은 저장하지 �
   expect(layoutOf(tab)).toEqual(layout)
   expect(shownPane(tab)?.terminalId).toBe('a')
   localStorage.clear()
+})
+
+test('같은 축의 세 칸을 삼등분하고 그 안의 세로 분할은 따로 맞춘다', () => {
+  const tree = equalizeLayout({ direction: 'right', ratio: 0.75, first: layout, second: 'd' })
+  const { panes } = locate(tree)
+  for (const box of panes.values()) expect(box.w).toBeCloseTo(1 / 3)
+  expect(panes.get('a')?.h).toBe(0.5)
+  expect(panes.get('b')?.y).toBe(0.5)
+  expect(panes.get('c')?.h).toBe(1)
+  expect(panes.get('d')?.x).toBeCloseTo(2 / 3)
+  expect(equalizeLayout(tree)).toEqual(tree)
 })

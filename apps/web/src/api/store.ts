@@ -1,4 +1,12 @@
-import { layoutOf, replaceNode, restoreLayout, type Layout, type Direction } from '../terminal/pane-layout.js'
+import {
+  equalizeLayout,
+  locate,
+  layoutOf,
+  replaceNode,
+  restoreLayout,
+  type Layout,
+  type Direction,
+} from '../terminal/pane-layout.js'
 import {
   memberSession,
   type Alert,
@@ -762,10 +770,10 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       void refreshTree(ref.hostId)
     },
     splitRight: (tabId: string) => api.splitPane(tabId, 'right'),
-    splitPane: async (tabId: string, direction: Direction) => {
+    splitPane: async (tabId: string, direction: Direction, source?: Pane) => {
       const tab = state.tabs.find((t) => t.id === tabId)
       if (tab?.kind !== 'terminal') return
-      const last = shownPane(tab)
+      const last = source ? tab.panes.find((p) => paneKey(p) === paneKey(source)) : shownPane(tab)
       if (!last) return
       const ref =
         worktreeOf(state, last.hostId, last.terminalId) ??
@@ -816,6 +824,20 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       if (tab?.kind !== 'terminal') return
       const panes = tab.panes.map((p) => (paneKey(p) === paneKey(pane) ? { ...p, chat } : p))
       set({ tabs: state.tabs.map((t) => (t === tab ? { ...tab, panes } : t)) })
+    },
+    equalizePanes: (tabId: string) => {
+      const tab = state.tabs.find((t) => t.id === tabId)
+      if (tab?.kind !== 'terminal' || tab.panes.length < 2) return
+      const layout = equalizeLayout(layoutOf(tab))
+      const { panes } = locate(layout)
+      api.resizePanes(
+        tabId,
+        tab.panes.map((p) => {
+          const box = panes.get(p.terminalId)!
+          return box.w * box.h
+        }),
+        layout,
+      )
     },
     togglePaneZoom: (tabId: string) =>
       set({

@@ -542,3 +542,87 @@ test('폰에서 분할 칸을 오가도 각 실행의 초안과 첨부가 섞이
   await panes.last().click()
   await expect(input).toHaveValue('새 초안')
 })
+
+test('칸의 긴 방향을 따라 분할 단추가 바뀌고 클릭한 칸만 나뉜다', async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 670 })
+  await page.goto('/?mock=1&lang=en&chat=markdown')
+  await page.locator('[data-kind=terminal]').first().click()
+  const panes = page.locator('[data-pane]')
+  const button = panes.first().locator('.terminal-split')
+  await expect(button).toHaveAccessibleName('Split right')
+  const toggle = panes.first().locator('.terminal-switch')
+  await expect(toggle).toBeVisible()
+  const icon = (await button.boundingBox())!
+  const chat = (await toggle.boundingBox())!
+  expect(icon.width).toBe(18)
+  expect(icon.height).toBe(24)
+  expect(chat.x + chat.width).toBeCloseTo(icon.x, 0)
+  await button.click()
+  await expect(panes).toHaveCount(2)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect(button).toHaveAccessibleName('Split down')
+  await expect(panes.nth(1)).toHaveAttribute('data-selected', 'true')
+  await button.hover()
+  await expect(button).toHaveCSS('opacity', '1')
+  await button.click()
+  await expect(panes).toHaveCount(3)
+  const box = async (i: number) => (await panes.nth(i).boundingBox())!
+  const a = await box(0),
+    b = await box(1),
+    c = await box(2)
+  expect(a.x).toBe(c.x)
+  expect(c.y - a.y - a.height).toBeCloseTo(3, 0)
+  expect(b.height).toBeCloseTo(a.height + c.height + 3, 0)
+  await expect(panes.nth(2).locator('[data-terminal] textarea')).toBeFocused()
+})
+
+test('Orca 단축키로 채팅과 터미널을 오가며 분할, 확대, 순환 이동과 크기 맞추기를 한다', async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 800 })
+  await page.goto('/?mock=1&lang=en&chat=markdown')
+  await page.locator('[data-kind=terminal]').first().click()
+  const panes = page.locator('[data-pane]')
+  const terminal = (i: number) => panes.nth(i).locator('[data-terminal] textarea')
+  const mac = await page.evaluate(() => navigator.platform.startsWith('Mac'))
+  const mod = mac ? 'Meta' : 'Control'
+  const right = mac ? 'Meta+d' : 'Control+Shift+d'
+  const toggle = mod + '+Shift+j'
+  await expect(panes.first().locator('.terminal-switch')).toBeVisible()
+  await terminal(0).focus()
+  await page.keyboard.press(toggle)
+  const input = panes.first().locator('.terminal-compose textarea')
+  await expect(input).toBeFocused()
+  await input.fill('키보드 전환')
+  await page.keyboard.press(right)
+  await expect(terminal(1)).toBeFocused()
+  await page.keyboard.press(right)
+  await expect(terminal(2)).toBeFocused()
+  await page.keyboard.press(mod + '+Shift+Enter')
+  await expect(panes.first()).toBeHidden()
+  await page.keyboard.press(mod + '+BracketRight')
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue('키보드 전환')
+  await page.keyboard.press(toggle)
+  await expect(terminal(0)).toBeFocused()
+  await page.keyboard.press(mod + '+BracketLeft')
+  // 채팅을 닫은 칸이 다음 프레임에 다시 포커스를 가져가지 않는지 확인한다.
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+  await expect(terminal(2)).toBeFocused()
+  await page.locator('[data-tab][data-active=true]').click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: 'Split right', exact: true })).toContainText(
+    mac ? '⌘D' : 'Ctrl+Shift+D',
+  )
+  await expect(page.getByRole('menuitem', { name: 'Switch to chat', exact: true })).toContainText(
+    mac ? '⌘⇧J' : 'Ctrl+Shift+F11',
+  )
+  await page.getByRole('menuitem', { name: 'Equalize pane sizes' }).click()
+  const widths = await panes.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width))
+  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(3)
+  await terminal(2).focus()
+  await page.keyboard.press(mac ? 'Meta+Shift+d' : 'Alt+Shift+d')
+  await expect(terminal(3)).toBeFocused()
+  expect((await panes.nth(2).boundingBox())!.x).toBe((await panes.nth(3).boundingBox())!.x)
+  await panes.first().locator('.terminal-switch').click()
+  await expect(panes.first()).toHaveAttribute('data-selected', 'true')
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue('키보드 전환')
+})

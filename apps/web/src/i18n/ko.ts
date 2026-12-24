@@ -341,6 +341,7 @@ export const ko: Record<MessageKey, string> = {
   'tabs.scrollRight': '탭을 오른쪽으로 스크롤',
   'tabs.newLabel': '새 탭',
   'tabs.close': '{name} 탭 닫기',
+  'tabs.equalize': '칸 크기 균등하게 맞추기',
   'tabs.splitDown': '아래로 분할',
   'tabs.zoom': '현재 칸 확대',
   'tabs.unzoom': '분할 보기로 복귀',

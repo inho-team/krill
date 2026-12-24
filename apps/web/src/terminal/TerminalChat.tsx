@@ -319,12 +319,10 @@ export function TerminalChat({
   chat,
   mobile,
   focus,
-  onReturn,
 }: {
   chat: ReturnType<typeof useTerminalChat>
   mobile: boolean
   focus: boolean
-  onReturn: () => void
 }) {
   const { t } = useI18n()
   const scroller = useRef<HTMLDivElement>(null)
@@ -395,10 +393,8 @@ export function TerminalChat({
   const send = (text: string, files: File[]) =>
     chat.send(text, files, true).then((ok) => {
       if (ok && !files.length && target.commands?.some((c) => c.opensInTerminal && text.trim() === '/' + c.name)) {
-        const focused = scroller.current?.closest('.terminal-chat')?.contains(document.activeElement)
         draft.setText('')
         chat.toggle()
-        if (focused) requestAnimationFrame(onReturn)
       } else if (ok) {
         stick.follow()
         stick.settle()
@@ -449,7 +445,6 @@ export function TerminalChat({
             setOption(null)
             if (await chat.send('/' + key, [])) {
               chat.toggle()
-              requestAnimationFrame(onReturn)
             }
           }}
         >
@@ -467,15 +462,16 @@ export function TerminalChat({
         type="button"
         title={label}
         aria-label={label}
-        onClick={() => {
+        onClick={(event) => {
+          // WebKit은 단추를 클릭해도 포커스를 옮기지 않으므로 이 칸을 먼저 선택한다.
+          if (!mobile) event.currentTarget.focus({ preventScroll: true })
           setOption(null)
           const el = scroller.current
           if (open && view && el) {
             saved.current = el.scrollHeight - el.clientHeight - el.scrollTop > 4 ? { target, top: el.scrollTop } : null
           }
           chat.toggle()
-          if (open) requestAnimationFrame(onReturn)
-          else if (!same(saved.current?.target ?? null, target)) stick.follow()
+          if (!open && !same(saved.current?.target ?? null, target)) stick.follow()
         }}
       >
         {open ? (

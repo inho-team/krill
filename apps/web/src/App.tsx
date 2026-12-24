@@ -1,3 +1,4 @@
+import { paneHint } from './terminal/pane-shortcuts.js'
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
@@ -589,17 +590,26 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                   : []
                 if (tab?.kind === 'terminal') {
                   if (tab.panes.length > 1)
-                    items.unshift({
-                      label: t(tab.zoomed ? 'tabs.unzoom' : 'tabs.zoom'),
-                      run: () => store.togglePaneZoom(tab.id),
-                    })
+                    items.unshift(
+                      {
+                        label: t('tabs.equalize'),
+                        run: () => store.equalizePanes(tab.id),
+                      },
+                      {
+                        label: t(tab.zoomed ? 'tabs.unzoom' : 'tabs.zoom'),
+                        shortcut: paneHint('zoom'),
+                        run: () => store.togglePaneZoom(tab.id),
+                      },
+                    )
                   items.unshift(
                     {
                       label: t('tabs.splitRight'),
+                      shortcut: paneHint('right'),
                       run: () => void store.splitRight(tab.id).catch(store.notify),
                     },
                     {
                       label: t('tabs.splitDown'),
+                      shortcut: paneHint('down'),
                       run: () => void store.splitPane(tab.id, 'down').catch(store.notify),
                     },
                   )
@@ -1307,6 +1317,11 @@ function TabContextMenu(p: {
           }}
         >
           {item.label}
+          {item.shortcut && (
+            <span aria-hidden style={{ marginLeft: 24, float: 'right', color: 'var(--muted)', fontSize: 12 }}>
+              {item.shortcut}
+            </span>
+          )}
         </button>
       ))}
     </div>

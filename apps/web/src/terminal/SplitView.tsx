@@ -1,17 +1,57 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { shownPane, type Pane, type TerminalTab } from '../api/store.js'
-import { layoutOf, locate, replaceNode, type Divider, type Layout } from './pane-layout.js'
+import { layoutOf, locate, replaceNode, type Divider, type Direction, type Layout } from './pane-layout.js'
+import { SquareSplitHorizontal, SquareSplitVertical } from 'lucide-react'
+import { useI18n } from '../i18n/index.js'
+import { paneHint, paneShortcut } from './pane-shortcuts.js'
 export { MIN_PANE } from './pane-layout.js'
 
 type Props = {
   tab: TerminalTab
   onResize(sizes: number[], layout: Layout): void
   onSelect?(pane: Pane): void
+  onSplit?(pane: Pane, direction: Direction): void
+  onZoom?(): void
+  onSwitch?(pane: Pane): boolean
   renderPane(pane: Pane, selected: boolean): ReactNode
 }
 const pct = (fraction: number) => fraction * 100 + '%'
 
-export function SplitView({ tab, onResize, onSelect, renderPane }: Props) {
+function SplitButton({ split }: { split: (direction: Direction) => void }) {
+  const { t } = useI18n()
+  const ref = useRef<HTMLButtonElement>(null)
+  const [right, setRight] = useState(true)
+  useEffect(() => {
+    const parent = ref.current?.parentElement
+    if (!parent) return
+    const observer = new ResizeObserver((entries) => {
+      const box = entries[0]?.contentRect
+      if (box && box.width && box.height) setRight(box.width >= box.height)
+    })
+    observer.observe(parent)
+    return () => observer.disconnect()
+  }, [])
+  const Icon = right ? SquareSplitHorizontal : SquareSplitVertical
+  const label = t(right ? 'tabs.splitRight' : 'tabs.splitDown')
+  return (
+    <button
+      ref={ref}
+      className="terminal-split"
+      type="button"
+      title={label + ' (' + paneHint(right ? 'right' : 'down') + ')'}
+      aria-label={label}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={(e) => {
+        e.stopPropagation()
+        split(right ? 'right' : 'down')
+      }}
+    >
+      <Icon size={12} aria-hidden />
+    </button>
+  )
+}
+
+export function SplitView({ tab, onResize, onSelect, onSplit, onZoom, onSwitch, renderPane }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const cancel = useRef<() => void>(undefined)
   useEffect(() => () => cancel.current?.(), [tab.panes])
@@ -69,6 +109,35 @@ export function SplitView({ tab, onResize, onSelect, renderPane }: Props) {
             data-pane
             key={pane.terminalId}
             data-selected={active}
+            onKeyDownCapture={(e) => {
+              if (
+                e.defaultPrevented ||
+                !(e.target instanceof Element) ||
+                !e.target.closest('.xterm,.terminal-compose') ||
+                e.target.closest('[role=dialog]')
+              )
+                return
+              const action = paneShortcut(e.nativeEvent, navigator.platform.startsWith('Mac'))
+              if (!action) return
+              if (action === 'chat') {
+                if (!onSwitch || (!e.repeat && !onSwitch(pane))) return
+              } else if (action === 'right' || action === 'down') {
+                if (!onSplit) return
+                if (!e.repeat) onSplit(pane, action)
+              } else {
+                if (tab.panes.length < 2) return
+                if (!e.repeat) {
+                  if (action === 'zoom') onZoom?.()
+                  else {
+                    if (tab.zoomed) onZoom?.()
+                    const index = tab.panes.indexOf(pane) + (action === 'next' ? 1 : -1)
+                    onSelect?.(tab.panes.at(index % tab.panes.length)!)
+                  }
+                }
+              }
+              e.preventDefault()
+              e.stopPropagation()
+            }}
             onFocusCapture={() => {
               if (!active) {
                 if (onSelect) onSelect(pane)
@@ -85,6 +154,7 @@ export function SplitView({ tab, onResize, onSelect, renderPane }: Props) {
             }}
           >
             {renderPane(pane, active)}
+            {onSplit && <SplitButton split={(direction) => onSplit(pane, direction)} />}
           </div>
         )
       })}

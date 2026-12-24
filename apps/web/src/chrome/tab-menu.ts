@@ -1,7 +1,8 @@
+import { paneHint } from '../terminal/pane-shortcuts.js'
 import type { PitterStore, Pane, Tab } from '../api/store.js'
 import type { Translate } from '../i18n/index.js'
 
-export type MenuItem = { label: string; danger?: boolean; disabled?: boolean; run(): void }
+export type MenuItem = { label: string; shortcut?: string; danger?: boolean; disabled?: boolean; run(): void }
 
 /**
  * 탭 종류마다 문맥 메뉴 항목. 에이전트 탭은 CLI로 이어 보기와 세션 닫기.
@@ -23,6 +24,7 @@ export function tabMenuItems(store: PitterStore, tab: Tab, t: Translate, pane?: 
   if (action)
     items.push({
       label: t(action.open ? 'term.toTerminal' : 'term.toChat'),
+      shortcut: paneHint('chat'),
       disabled: action.disabled,
       run: () => {
         const current = memory.switchView

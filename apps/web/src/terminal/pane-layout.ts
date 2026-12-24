@@ -81,3 +81,21 @@ export function locate(tree: Layout) {
   visit(tree, { x: 0, y: 0, w: 1, h: 1 }, 'root')
   return { panes, dividers }
 }
+
+// 같은 축의 칸을 한 줄로 센다. 축이 달라지는 묶음은 바깥쪽에서 한 칸을 차지한다.
+export function equalizeLayout(tree: Layout): Layout {
+  function visit(node: Layout): { layout: Layout; weight: number } {
+    if (typeof node === 'string') return { layout: node, weight: 1 }
+    const left = visit(node.first)
+    const right = visit(node.second)
+    const weightOf = ({ layout, weight }: ReturnType<typeof visit>) =>
+      typeof layout !== 'string' && layout.direction === node.direction ? weight : 1
+    const first = weightOf(left)
+    const weight = first + weightOf(right)
+    return {
+      layout: { direction: node.direction, first: left.layout, second: right.layout, ratio: first / weight },
+      weight,
+    }
+  }
+  return visit(tree).layout
+}

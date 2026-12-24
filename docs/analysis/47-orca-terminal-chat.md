@@ -39,6 +39,8 @@
 
 ### 시험 결과
 
+- 칸 분할 단추와 단축키를 추가한 뒤 `pnpm check`에서 3,145개가 통과했고 3개를 건너뛰었다. Chromium과 WebKit에서 채팅, 터미널, 탭, 태블릿, 휴대폰 모의 시험 165개가 통과했다. Chromium 개발자 도구로 터치하는 시험 3개는 WebKit에서 제외했다. 820px 화면의 가로 넘침을 고쳤고 비활성 칸에서 채팅을 열거나 채팅을 닫자마자 다른 칸으로 이동할 때 입력 대상이 맞는지 두 브라우저에서 각각 네 번 확인했다.
+
 - 분할 칸의 보기 복원을 추가한 뒤 `pnpm check`에서 3,143개가 통과했고 3개를 건너뛰었다. Chromium과 WebKit에서 모의 채팅과 터미널 시험 134개가 통과했다. 두 브라우저에서 폭 1,440px일 때 전환 단추는 18×24px, 폭 390px일 때는 44×44px로 측정됐다.
 
 - 빈 대화 연결 표시를 수정한 뒤 `pnpm check`에서 3,140개가 통과했고 3개를 건너뛰었다. Chromium과 WebKit에서 모의 채팅과 터미널 전환 시험 130개가 통과했다. 실제 기기에서 진행한 시험은 위에 따로 기록했다.
@@ -276,7 +278,23 @@ Orca의 `NativeChatRailPreview.tsx`, `NativeChatRailSearch.tsx`와 `native-chat-
 
 - `terminal-platform-defaults.ts`의 SF Mono, Cascadia Mono, DejaVu Sans Mono를 플랫폼별 기본 선택지로 추가한다. Pitter의 JetBrains Mono와 D2Coding 저장값을 보존한다. 같은 크기의 창에서 열 수와 행 수, 한글과 이모지 뒤 커서 위치를 비교한다.
 - Orca의 `terminal-pane/{input,clipboard,search,links}`와 Pitter의 `input.ts`, `jamo-input.ts`, `mute-replies.ts`를 대조한다. 한글 조합 확정, Option 키, Shift+Enter, 다중 행 붙여넣기, 링크 열기, 검색의 다음·이전 결과를 실제 셸과 전체 화면 프로그램에서 확인한다.
-- 현재 가로 배열인 `SplitView`를 중첩 분할로 확장한다. 상하·좌우 분할, 확대, 닫기, 탭 복원 후 칸 순서와 크기를 비교한다. 폰이 화면 크기를 제어하는 동안 데스크톱이 크기를 덮어쓰지 않아야 한다. 스냅샷과 실시간 출력 사이에서 유실과 중복을 검사한다.
+- `SplitView`에서 좌우와 상하 분할을 중첩할 수 있다. 상하·좌우 분할, 확대, 닫기, 탭 복원 후 칸 순서와 크기를 비교한다. 폰이 화면 크기를 제어하는 동안 데스크톱이 크기를 덮어쓰지 않아야 한다. 스냅샷과 실시간 출력 사이에서 유실과 중복을 검사한다.
+
+#### 칸 비율에 맞춰 나누고 키보드로 옮겨 다닌다
+
+Orca의 `smart-pane-split.ts`와 `TerminalPaneSplitButton.tsx`를 따라 데스크톱에서 각 칸의 너비가 높이 이상이면 오른쪽으로, 나머지는 아래로 나눈다. 칸의 크기가 바뀌면 아이콘과 단축키 안내를 갱신한다. 비활성 칸의 단추를 눌러도 그 칸이 나뉜다. 휴대폰에서는 더보기 메뉴를 사용한다.
+
+탭 메뉴의 ‘칸 크기 균등하게 맞추기’는 Orca의 `pane-tree-equalization.ts`처럼 같은 방향으로 이어진 칸을 같은 폭이나 높이로 맞춘다. 가로로 세 칸을 만들고 첫 칸만 위아래로 나누면 세 열의 폭은 각각 ⅓이고 첫 열의 두 칸은 높이가 절반씩이다.
+
+| 동작 | macOS | Windows와 Linux |
+| --- | --- | --- |
+| 오른쪽으로 분할한다. | ⌘D | Ctrl+Shift+D |
+| 아래로 분할한다. | ⌘⇧D | Alt+Shift+D |
+| 이전 칸과 다음 칸으로 이동한다. | ⌘[ 또는 ⌘] | Ctrl+[ 또는 Ctrl+] |
+| 선택한 칸을 확대하거나 복원한다. | ⌘⇧Enter | Ctrl+Shift+Enter |
+| 채팅과 터미널 보기를 전환한다. | ⌘⇧J | Ctrl+Shift+F11 또는 Ctrl+Shift+J |
+
+`definitions-core-3.ts`, `definitions-core-4.ts`, `terminal-keyboard-action-dispatch.ts` 등 Orca의 기본 키 설정과 처리 순서를 대조했다. 터미널이나 연결된 채팅 작성창에 포커스가 있을 때 동작한다. 확대 중에 칸을 이동하면 원래 배치로 돌아온다. 한글 조합 중에는 가로채지 않고 키를 누르고 있어도 연속으로 칸을 만들지 않는다. 일반 브라우저와 운영체제가 먼저 처리하는 키는 웹 페이지에 도착하지 않을 수 있다. 이때는 탭 메뉴에서 분할과 확대, 보기 전환을 선택한다.
 
 #### 키보드 모드별로 실제 셸에 도착한 바이트를 검사했다
 

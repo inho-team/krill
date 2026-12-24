@@ -166,9 +166,12 @@ export function TerminalPane({ store, pane, active = true, focus, mobile, phone,
     }
   }, [store, hostId, terminalId, worktreeId, mobile, phone, applyLatch])
 
+  // 다음 프레임에 이전 칸으로 초점을 돌리면 그사이에 선택한 다른 칸의 입력을 가로챈다.
+  const wasChat = useRef(false)
   useEffect(() => {
-    if (focus && !chat.open) termRef.current?.focus()
-  }, [focus, chat.open])
+    if (!chat.open && (focus || (mobile && active && wasChat.current))) termRef.current?.focus()
+    wasChat.current = chat.open
+  }, [focus, chat.open, mobile, active])
 
   const { fontFamily, fontSize } = font
   useEffect(() => {
@@ -277,7 +280,7 @@ export function TerminalPane({ store, pane, active = true, focus, mobile, phone,
           }}
         />
       )}
-      <TerminalChat chat={chat} mobile={!!mobile} focus={!!focus} onReturn={() => termRef.current?.focus()} />
+      <TerminalChat chat={chat} mobile={!!mobile} focus={!!focus} />
     </div>
   )
 }

@@ -341,6 +341,7 @@ export const en = {
   'tabs.scrollRight': 'Scroll tabs right',
   'tabs.newLabel': 'New tab',
   'tabs.close': 'Close {name} tab',
+  'tabs.equalize': 'Equalize pane sizes',
   'tabs.splitDown': 'Split down',
   'tabs.zoom': 'Zoom pane',
   'tabs.unzoom': 'Restore panes',
