@@ -75,6 +75,9 @@ export type AgentItem = {
   label?: string
 }
 
+/** 답을 기다리는 질문이나 승인 하나. item은 kind가 approval이나 question이다. */
+export type PendingAsk = { hostId: string; sessionId: string; item: AgentItem }
+
 export type AgentStatus = 'working' | 'attention' | 'idle' | 'unknown'
 
 export type AgentSummary = {
@@ -193,6 +196,8 @@ export const agentClientMessages = [
   z.object({
     v: z.literal(1),
     type: z.literal('agent.approve'),
+    /** 있으면 기기가 받은 뒤 agent.done으로 답한다. */
+    reqId: z.string().optional(),
     ...S,
     itemId: z.string(),
     revision: z.number().int(),
@@ -233,12 +238,16 @@ export const agentClientMessages = [
     })
     .refine((m) => m.key !== 'permissionMode' || PermissionMode.safeParse(m.value).success),
   z.object({ v: z.literal(1), type: z.literal('agent.close'), ...S }),
+  /** 답을 기다리는 질문과 승인을 채팅에 붙지 않고 받는다. 바뀔 때마다 asks.changed가 온다. */
+  z.object({ v: z.literal(1), type: z.literal('asks.watch'), on: z.boolean() }).strict(),
   z.object({ v: z.literal(1), type: z.literal('agent.terminal'), reqId: z.string(), ...S }),
 ] as const
 
 /** 서버 → 화면(에이전트) */
 export type AgentServerMessage =
   | { v: 1; type: 'agents.changed'; hostId: string; sessions: AgentSummary[]; available: string[] }
+  /** 터미널 에이전트의 질문은 들어 있지 않다. */
+  | { v: 1; type: 'asks.changed'; asks: PendingAsk[] }
   | { v: 1; type: 'agent.created'; reqId: string; hostId: string; sessionId: string }
   | {
       v: 1

@@ -1,11 +1,20 @@
 import type { ReactNode } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, View, type PressableProps, type ViewProps } from 'react-native'
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  View,
+  type PressableProps,
+  type ViewProps,
+} from 'react-native'
 import { router } from 'expo-router'
 import { useUpdates } from 'expo-updates'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useConnection } from '../connection/provider'
-import { ago, t } from '../i18n'
-import type { BotRow, Status } from '../state/views'
+import { t } from '../i18n'
+import type { SessionRef, Status } from '../state/views'
 import { applyUpdate } from '../updates'
 import { Icon, StatusShape } from './icons'
 import { Text, useColors, useLargeText } from './theme'
@@ -15,9 +24,12 @@ const EDGE = SIZES['space.4']
 /** 큰 태블릿에서도 줄이 너무 길지 않게 한다. 머리와 내용이 같은 선에서 시작한다. */
 const COLUMN = { width: '100%', maxWidth: 760, alignSelf: 'center' } as const
 
-/** 화면 하나: 머리, 연결 띠, 스크롤되는 내용. */
+/** 화면 하나: 머리, 연결 띠, 스크롤되는 내용. fill이면 내용이 스스로 스크롤하고 아래 칸이 자판 위에 붙는다. */
 export function Screen({
   title,
+  subtitle,
+  fill = false,
+  sheet = false,
   back,
   linked,
   action,
@@ -25,6 +37,11 @@ export function Screen({
   footer,
 }: {
   title: string
+  /** 컴퓨터와 워크트리처럼 늘 보여야 하는 곳. */
+  subtitle?: string | undefined
+  fill?: boolean
+  /** 아래에서 올라온 화면이다. 위쪽 안전 여백이 필요 없고 닫기로 끝낸다. */
+  sheet?: boolean
   back?: boolean
   /** 컴퓨터에서 받은 목록이다. 끊기면 띠를 띄우고 내용을 흐리게 둔다. */
   linked?: boolean
@@ -37,28 +54,65 @@ export function Screen({
   const offline = useConnection().phase.kind === 'offline'
   const side = { paddingLeft: EDGE + insets.left, paddingRight: EDGE + insets.right }
   return (
-    <View style={{ flex: 1, backgroundColor: colors.canvas, paddingTop: insets.top }}>
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: colors.canvas,
+        paddingTop: sheet && Platform.OS === 'ios' ? SIZES['space.2'] : insets.top,
+      }}
+    >
       <View
         style={[side, COLUMN, { flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: SIZES['space.2'] }]}
       >
         {back && (
           <IconButton name="back" label={t('common.back')} onPress={() => router.back()} style={{ marginLeft: -12 }} />
         )}
-        <Text kind={back ? 'row-title' : 'screen-title'} color="strong" accessibilityRole="header" style={{ flex: 1 }}>
-          {title}
-        </Text>
+        <View style={{ flex: 1 }}>
+          <Text
+            kind={back || sheet ? 'row-title' : 'screen-title'}
+            color="strong"
+            accessibilityRole="header"
+            {...(fill ? { numberOfLines: 1 } : {})}
+          >
+            {title}
+          </Text>
+          {subtitle && (
+            <Text kind="location" color="muted" numberOfLines={2}>
+              {subtitle}
+            </Text>
+          )}
+        </View>
         {action}
+        {sheet && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.back()}
+            style={{ minHeight: SIZES['size.touch'], justifyContent: 'center', paddingLeft: SIZES['space.3'] }}
+          >
+            <Text kind="section" color="accentText">
+              {t('common.close')}
+            </Text>
+          </Pressable>
+        )}
       </View>
-      <ScrollView
-        contentContainerStyle={[side, COLUMN, { paddingBottom: SIZES['space.8'] }]}
-        keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
-      >
-        {linked && !back && <UpdateNotice />}
-        {linked && <ConnectionBanner />}
-        <View style={linked && offline && { opacity: 0.7 }}>{children}</View>
-      </ScrollView>
-      {footer}
+      {fill ? (
+        <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+          <View style={[side, COLUMN]}>{linked && <ConnectionBanner />}</View>
+          <View style={{ flex: 1 }}>{children}</View>
+          {footer}
+        </KeyboardAvoidingView>
+      ) : (
+        <ScrollView
+          contentContainerStyle={[side, COLUMN, { paddingBottom: SIZES['space.8'] }]}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+        >
+          {linked && !back && <UpdateNotice />}
+          {linked && <ConnectionBanner />}
+          <View style={linked && offline && { opacity: 0.7 }}>{children}</View>
+        </ScrollView>
+      )}
+      {!fill && footer}
     </View>
   )
 }
@@ -255,95 +309,8 @@ export function Note({ title, children, action }: { title?: string; children?: s
   )
 }
 
-const letter = (name: string) => [...name.trim()][0]?.toUpperCase() ?? '?'
-
-/** Bot이나 세션 한 줄(DESIGN.md bot-row). */
-export function BotLine({ row, now }: { row: BotRow; now: number }) {
-  const colors = useColors()
-  const large = useLargeText()
-  const need = row.status === 'need'
-  const where = [row.host, row.branch].filter(Boolean).join(' · ')
-  const when = row.at === undefined ? undefined : ago(t, row.at, now)
-  const text = row.text ?? row.role ?? t('bots.waiting')
-  const session = row.session
-  const label = [row.name, row.lead && t('bots.lead'), t(`status.${row.status}`), when, text]
-    .concat(need ? t('bots.answerOnComputer') : '', where)
-    .filter(Boolean)
-    .join(', ')
-  const state = (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: SIZES['space.2'] }}>
-      <StatusLabel status={row.status} />
-      {when && (
-        <Text kind="caption" color="muted">
-          {when}
-        </Text>
-      )}
-    </View>
-  )
-  return (
-    <Pressable
-      accessibilityRole={session ? 'button' : 'text'}
-      accessibilityLabel={label}
-      disabled={!session}
-      onPress={() =>
-        session &&
-        router.push({ pathname: '/session/[host]/[id]', params: { host: session.hostId, id: session.sessionId } })
-      }
-      style={({ pressed }) => ({
-        minHeight: SIZES['size.row.bot'],
-        marginHorizontal: -EDGE,
-        paddingHorizontal: EDGE,
-        paddingVertical: SIZES['space.3'],
-        flexDirection: 'row',
-        gap: SIZES['space.3'],
-        backgroundColor: pressed ? colors.control : need ? colors.needBg : undefined,
-      })}
-    >
-      <View
-        style={{
-          width: SIZES['size.avatar'],
-          height: SIZES['size.avatar'],
-          borderRadius: SIZES['size.avatar'] / 2,
-          backgroundColor: row.color ?? colors.control,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <Text kind="row-title" allowFontScaling={false} style={{ color: row.color ? '#ffffff' : colors.strong }}>
-          {letter(row.name)}
-        </Text>
-      </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <View style={{ flexDirection: large ? 'column' : 'row', gap: large ? 2 : SIZES['space.2'] }}>
-          <View style={{ flex: large ? undefined : 1, flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
-            <Text kind="row-title" color="strong" numberOfLines={large ? 2 : 1} style={{ flexShrink: 1 }}>
-              {row.name}
-            </Text>
-            {row.lead && (
-              <Text kind="caption" color="muted">
-                {t('bots.lead')}
-              </Text>
-            )}
-          </View>
-          {state}
-        </View>
-        <Text kind="support" color={need ? 'strong' : 'body'} numberOfLines={need ? 4 : 2}>
-          {text}
-        </Text>
-        {need && (
-          <Text kind="support" color="need">
-            {t('bots.answerOnComputer')}
-          </Text>
-        )}
-        {where !== '' && (
-          <Text kind="location" color="muted" numberOfLines={large ? 3 : 1}>
-            {where}
-          </Text>
-        )}
-      </View>
-    </Pressable>
-  )
-}
+export const openSession = (s: SessionRef) =>
+  router.push({ pathname: '/session/[host]/[id]', params: { host: s.hostId, id: s.sessionId } })
 
 /** 12:40처럼 적는다. toLocaleTimeString은 앱 언어가 아니라 기기 설정을 따라 iOS에서 `AM`이 섞인다. */
 const clock = (at: number) =>

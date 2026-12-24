@@ -111,7 +111,7 @@ Bots       비서, 팀별 Bot, Bot 없이 연 세션, 맡길 일 쓰기
 
 ## 5. 서버 작업
 
-앱에서 쓰려면 새로 만들거나 넓혀야 하는 일이다. 14번 말고는 지금 동작하지 않는다.
+앱에서 쓰려면 새로 만들거나 넓혀야 하는 일이다. 7번과 14번 말고는 지금 동작하지 않는다.
 
 | 번호 | 할 일 | 지금 상태 | 확인한 곳 |
 | --- | --- | --- | --- |
@@ -121,7 +121,7 @@ Bots       비서, 팀별 Bot, Bot 없이 연 세션, 맡길 일 쓰기
 | 4 | 워크트리 전체에서 이름과 내용 찾기 | 폴더 하나의 목록만 준다 | `packages/server/src/git-routes.ts` |
 | 5 | 네이티브 푸시 등록과 발송 | 웹 푸시만 있다 | `packages/server/src/push.ts` |
 | 6 | 알림에서 바로 답하기 | 알림에 질문과 선택지가 없고, 답은 WebSocket으로만 받는다 | `packages/server/src/alerts.ts`, `packages/protocol/src/agent.ts` |
-| 7 | 답할 일의 내용을 한 번에 받기 | 세션 요약에는 상태만 있다 | `packages/protocol/src/agent.ts` |
+| 7 | 답할 일의 내용을 한 번에 받기 | 있다. `asks.watch`를 켠 화면이 있는 동안에만 답이 필요한 세션을 구독한다 | `packages/server/src/asks.ts` |
 | 8 | 앱 인증 | 기기 쿠키만 확인한다. 방식은 A0 설계 3절 | `packages/server/src/external.ts` |
 | 9 | 앱의 Face ID·지문으로 관리 잠금 풀기 | 웹 패스키만 있다. 방식 미결정 | `packages/server/src/passkey.ts` |
 | 10 | 내 브라우저 탭과 요소 보내기 | 외부 접속을 막는다 | `packages/server/src/browser-routes.ts` |
