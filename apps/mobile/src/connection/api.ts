@@ -18,6 +18,9 @@ import {
   type GitStatus,
   type ResolveConflictResult,
   type TextPage,
+  type TicketInput,
+  type TicketPatch,
+  type TicketsSnapshot,
   type TreeRepo,
   type WhoAmI,
   type WriteFileResult,
@@ -185,6 +188,26 @@ export function files(doFetch: Fetch, c: Credentials, at: FilePlace) {
   }
 }
 export type Files = ReturnType<typeof files>
+
+/** 티켓을 만들고 고치고 지운다. 바뀐 목록은 연결로도 온다. */
+export function tickets(doFetch: Fetch, c: Credentials) {
+  const send = async (method: string, path: string, body?: unknown): Promise<TicketsSnapshot> => {
+    const v = await call(doFetch, c.origin, `/api/v1/tickets${path}`, {
+      method,
+      token: c.token,
+      ...(body === undefined ? {} : { body }),
+    })
+    if (typeof v !== 'object' || v === null || !Array.isArray((v as TicketsSnapshot).tickets))
+      throw new RequestFailed('refused')
+    return v as TicketsSnapshot
+  }
+  return {
+    create: (input: TicketInput) => send('POST', '', input),
+    patch: (id: string, patch: TicketPatch) => send('PATCH', `/${encodeURIComponent(id)}`, patch),
+    remove: (id: string) => send('DELETE', `/${encodeURIComponent(id)}`),
+  }
+}
+export type Tickets = ReturnType<typeof tickets>
 
 /** 대화에 붙일 파일을 맡기고, 보낸 그림을 다시 읽는다. */
 export function chat(doFetch: Fetch, c: Credentials) {
