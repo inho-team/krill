@@ -1,7 +1,8 @@
 import { OrcaRpcError, SAFE_WRITE_CAPABILITY, SendOutcomeUnknown, UnexpectedOrcaResponse } from '@pitter/orca-client'
-import { FilePath } from '@pitter/protocol'
+import { FilePath, type TextPage } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import { fakeOrca } from './fake-orca.js'
+import { textPage } from '../src/file-routes.js'
 import { startTestServer } from './helpers.js'
 
 let close: (() => Promise<void>) | undefined
@@ -27,6 +28,12 @@ async function rig(files: Partial<ReturnType<typeof fakeOrca>['deps']['files']> 
       fetch(`${base}/raw?worktree=${encodeURIComponent(WT)}&path=${encodeURIComponent(path)}`, {
         headers: { ...t.auth, ...(range ? { range } : {}) },
       }),
+    text: async (path: string, offset = 0) => {
+      const r = await fetch(`${base}/text?worktree=${encodeURIComponent(WT)}&path=${path}&offset=${offset}`, {
+        headers,
+      })
+      return { status: r.status, body: (await r.json()) as TextPage }
+    },
     raw: (name: string, a: object, signal: AbortSignal) =>
       fetch(`${base}/${name}`, { method: 'POST', headers, body: JSON.stringify(a), signal }),
     post: async (name: string, a: object) => {
@@ -231,4 +238,37 @@ test('읽는 사이 파일이 줄면 모자란 채로 끝났다고 하지 않는
   })
   const r = await bytes('big.log')
   await expect(r.arrayBuffer()).rejects.toThrow()
+})
+
+test('큰 글을 줄 끝에서 잘라 쪽으로 주고, 이어 읽으면 원래 글이 된다', async () => {
+  const whole = Array.from({ length: 40_000 }, (_, i) => `${i} 한글과 abc 😀`).join('\n')
+  const file = new TextEncoder().encode(whole)
+  const { text } = await rig(disk(file))
+  let [read, at, pages] = ['', 0 as number | undefined, 0]
+  while (at !== undefined) {
+    const { body } = await text('big.log', at)
+    expect(body.size).toBe(file.length)
+    if (body.next !== undefined) expect(body.content.endsWith('\n')).toBe(true)
+    read += body.content
+    at = body.next
+    pages++
+  }
+  expect(pages).toBeGreaterThan(3)
+  expect(read).toBe(whole)
+})
+
+test('줄이 없는 긴 글은 글자 사이에서 자른다', () => {
+  const file = new TextEncoder().encode('가'.repeat(10))
+  // 가(3바이트)의 가운데에서 끊긴 쪽.
+  const page = textPage(file.subarray(0, 8), 0, file.length)
+  expect(page).toEqual({ content: '가가', size: 30, next: 6 })
+  expect(textPage(file.subarray(6), 6, file.length)).toEqual({ content: '가'.repeat(8), size: 30 })
+})
+
+test('글이 아닌 파일과 없는 파일', async () => {
+  const { text } = await rig(disk(Uint8Array.from([137, 80, 78, 71, 0, 0, 1])))
+  expect((await text('a.png')).body).toEqual({ content: '', size: 7, binary: true })
+  expect((await text('none.png')).status).toBe(404)
+  expect((await text('.git/config')).status).toBe(400)
+  expect((await text('a.txt', -1)).status).toBe(400)
 })
