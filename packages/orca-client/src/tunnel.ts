@@ -25,8 +25,8 @@ export class TunnelOpenError extends Error {
 export type OrcaTunnel = {
   generation: number
   windowV2: boolean
-  /** 호스트 127.0.0.1:<port>로 스트림을 연다. */
-  open(port: number): Promise<Duplex>
+  /** 호스트 자신의 포트로 스트림을 연다. host는 localhost(::1도 본다), 127.0.0.1(기본), ::1만 받는다. */
+  open(port: number, host?: string): Promise<Duplex>
   close(): void
   readonly closed: boolean
 }
@@ -132,10 +132,10 @@ export function openTunnel(conn: OrcaConnection, opts: OpenTunnelOptions = {}): 
         get closed() {
           return closed
         },
-        async open(port) {
+        async open(port, host = '127.0.0.1') {
           if (closed) throw new Error('터널이 닫혔다')
           try {
-            return wrapStream(await c.open({ host: '127.0.0.1', port }))
+            return wrapStream(await c.open({ host, port }))
           } catch (e) {
             // orca는 거절 사유를 오류 문구 끝에 담는다("Browser tunnel destination failed: <code>").
             const message = (e as Error).message

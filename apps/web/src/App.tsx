@@ -1001,7 +1001,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             hosts={hosts}
             openTerminals={openTerminals}
             notify={store.notify}
-            onOpenUrl={(url) => void store.openBrowser(url).catch(store.notify)}
+            onOpenUrl={(url, host) => void store.openBrowser(url, undefined, host).catch(store.notify)}
             nameOf={(hostId, worktreeId) => {
               const owner = trees[hostId]?.find((r) => r.worktrees.some((w) => w.id === worktreeId))
               const at = owner?.worktrees.find((w) => w.id === worktreeId)

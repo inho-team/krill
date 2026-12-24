@@ -226,10 +226,12 @@ export function placeOf({
   trees,
 }: Pick<PitterState, 'selectedWorktree' | 'trees'>): BrowserPlace {
   const repo = at && trees[at.hostId]?.find((r) => r.worktrees.some((w) => w.id === at.worktreeId))
-  if (!at || !repo) return {}
+  if (!at) return {}
+  if (!repo) return { host: at.hostId }
   const worktree = repo.worktrees.find((w) => w.id === at.worktreeId)!
   const name = worktree.displayName || worktree.branch
   return {
+    host: at.hostId,
     project: { id: `${at.hostId}/${repo.id}`, name: repo.name },
     worktree: { id: `${at.hostId}/${worktree.id}`, name: `${repo.name} · ${name}`.slice(0, 300) },
   }
@@ -931,9 +933,11 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     openBrowser: async (
       url = state.browserPrefs.home || 'about:blank',
       options?: { background: boolean; split: boolean },
+      /** localhost를 열 기기. 없으면 보고 있는 워크트리의 기기다. */
+      host?: string,
     ) => {
       const source = state.tabs.find((t) => t.id === state.activeTabId)
-      const page = await client.browser.open(url, placeOf(state))
+      const page = await client.browser.open(url, { ...placeOf(state), ...(host ? { host } : {}) })
       // 바뀐 목록이 먼저 왔으면 탭이 이미 있다.
       if (!state.browserPages[page.id]) syncBrowser([...Object.values(state.browserPages), page])
       const browser = browserTabId(page.id)

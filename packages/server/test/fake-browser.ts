@@ -13,7 +13,7 @@ export function fakeBrowser() {
     },
     open: (p) =>
       void calls.push(
-        `open ${p.pageId} ${p.owner} ${p.url}${p.profile ? ` in ${p.profile}` : ''}${p.doc ? ' doc' : ''}`,
+        `open ${p.pageId} ${p.owner} ${p.url}${p.profile ? ` in ${p.profile}` : ''}${p.doc ? ' doc' : ''}${p.via ? ` via ${p.via}` : ''}`,
       ),
     navigate: (id, url) => void calls.push(`navigate ${id} ${url}`),
     back: (id) => void calls.push(`back ${id}`),
@@ -23,8 +23,8 @@ export function fakeBrowser() {
     },
     identify: () => void calls.push('identify'),
     display: (id, d) => void calls.push(`display ${id} ${JSON.stringify(d)}`),
-    icon: async (url) => {
-      calls.push(`icon ${url}`)
+    icon: async (url, at) => {
+      calls.push(`icon ${url}${at?.via ? ` via ${at.via}` : ''}`)
       return { type: 'image/png', data: new Uint8Array([1, 2, 3]) }
     },
     clearData: async (profile) => void calls.push(`clear data${profile ? ` ${profile}` : ''}`),

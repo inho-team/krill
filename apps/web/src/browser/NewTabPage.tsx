@@ -8,7 +8,7 @@ import './browser.css'
 
 /** 이 에뮬레이터 프로세스는 포트에 GET을 보내면 멈춘다(orca #42748). */
 const QEMU = /^qemu-system-/i
-type Found = BrowserServer & { owner?: { worktreeId: string; name: string } }
+type Found = BrowserServer & { owner?: { worktreeId: string; name: string }; hostId: string }
 
 type Linked = TreeLink & { state?: PullRequest['state'] }
 
@@ -41,13 +41,15 @@ function useLinked(store: PitterStore, at: WorktreeRef | undefined): Linked[] {
   return mine ? [mine, ...links.filter((l) => l.url !== mine.url)] : links
 }
 
-/** 빈 새 탭: 이 컴퓨터에서 실행 중인 서버와 자주 가는 곳. 구성은 orca의 새 탭 화면을 따른다. */
-export function NewTabPage({ store, onOpen }: { store: PitterStore; onOpen(url: string): void }) {
+/** 빈 새 탭: 이 컴퓨터와 보고 있는 기기에서 실행 중인 서버와 자주 가는 곳. 구성은 orca의 새 탭 화면을 따른다. */
+export function NewTabPage({ store, onOpen }: { store: PitterStore; onOpen(url: string, hostId?: string): void }) {
   const { t } = useI18n()
   const { client } = store
   const local = usePitter(store, (s) => s.hosts.find((h) => h.isLocal)?.id)
   const at = usePitter(store, (s) => s.selectedWorktree)
   const worktree = at?.worktreeId
+  const there = usePitter(store, (s) => s.hosts.find((h) => h.id === at?.hostId && !h.isLocal))
+  const away = there?.id
   const linked = useLinked(store, at)
   const [servers, setServers] = useState<Found[]>([])
   const [top, setTop] = useState<BrowserVisit[]>([])
@@ -61,6 +63,30 @@ export function NewTabPage({ store, onOpen }: { store: PitterStore; onOpen(url: 
       off = true
     }
   }, [client])
+  /** 보고 있는 다른 기기의 서버. 제목은 그 기기에 물어야 해서 프로그램 이름을 보인다. */
+  const [far, setFar] = useState<Found[]>([])
+  useEffect(() => {
+    if (!away) return
+    let off = false
+    client.machine.ports(away).then(
+      ({ ports }) => {
+        if (off) return
+        const mine = ports.filter((p) => p.kind !== 'external' && !QEMU.test(p.process ?? ''))
+        const found = mine.map((p): Found => ({
+          port: p.port,
+          url: `http://localhost:${p.port}/`,
+          title: p.process ?? '',
+          hostId: away,
+          ...(p.owner ? { owner: p.owner } : {}),
+        }))
+        setFar([...new Map(found.map((s) => [s.port, s])).values()])
+      },
+      () => {},
+    )
+    return () => {
+      off = true
+    }
+  }, [client, away])
   useEffect(() => {
     if (!local) return
     let off = false
@@ -72,7 +98,7 @@ export function NewTabPage({ store, onOpen }: { store: PitterStore; onOpen(url: 
       const pages = await client.browser.servers([...new Set(mine.map((p) => p.port))])
       return pages.map((s): Found => {
         const owner = mine.find((p) => p.port === s.port)?.owner
-        return { ...s, ...(owner ? { owner } : {}) }
+        return { ...s, hostId: local, ...(owner ? { owner } : {}) }
       })
     }
     find().then(
@@ -84,8 +110,9 @@ export function NewTabPage({ store, onOpen }: { store: PitterStore; onOpen(url: 
     }
   }, [client, local])
 
-  const rows = [...servers].sort(
-    (a, b) => Number(b.owner?.worktreeId === worktree) - Number(a.owner?.worktreeId === worktree) || a.port - b.port,
+  const mine = (s: Found) => Number(s.hostId === at?.hostId) + Number(s.owner?.worktreeId === worktree)
+  const rows = [...far.filter((s) => s.hostId === away), ...servers].sort(
+    (a, b) => mine(b) - mine(a) || a.port - b.port,
   )
   if (!rows.length && !top.length && !linked.length)
     return (
@@ -113,10 +140,15 @@ export function NewTabPage({ store, onOpen }: { store: PitterStore; onOpen(url: 
         <section aria-label={t('browser.servers')}>
           <h2>{t('browser.servers')}</h2>
           {rows.map((s) => (
-            <button key={s.port} type="button" className="server" onClick={() => onOpen(s.url)}>
+            <button
+              key={`${s.hostId} ${s.port}`}
+              type="button"
+              className="server"
+              onClick={() => onOpen(s.url, s.hostId)}
+            >
               <span className="browser-clip">{s.title || `localhost:${s.port}`}</span>
               <span className="browser-clip dim">
-                {[`localhost:${s.port}`, s.owner?.name].filter(Boolean).join(' · ')}
+                {[`localhost:${s.port}`, s.owner?.name, s.hostId === away && there?.name].filter(Boolean).join(' · ')}
               </span>
             </button>
           ))}

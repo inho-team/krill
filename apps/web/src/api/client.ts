@@ -424,7 +424,8 @@ export interface PitterClient {
     /** 보던 주소를 다른 프로필로 다시 연다. */
     switchProfile(pageId: string, profile: string): Promise<void>
     /** typed: 주소 줄에 적은 글. 주소가 아니면 검색한다. */
-    navigate(id: string, url: string, typed?: boolean): Promise<void>
+    /** host: 보고 있는 워크트리의 기기. localhost 주소면 그 기기에서 연다. */
+    navigate(id: string, url: string, typed?: boolean, host?: string): Promise<void>
     /** 앞으로, 멈추기, 찾기, 확대 등. 찾기는 찾은 수를 준다. */
     act(id: string, a: BrowserAct): Promise<Partial<BrowserFound>>
     /** 마지막에 닫은 탭을 다시 연다. */
@@ -1024,8 +1025,11 @@ export function createHttpClient(
         call(`/api/v1/browser/profiles/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ name }) }),
       deleteProfile: (id) => call(`/api/v1/browser/profiles/${encodeURIComponent(id)}`, { method: 'DELETE' }),
       switchProfile: (id, profile) => call(page(id, '/profile'), { method: 'PUT', body: JSON.stringify({ profile }) }),
-      navigate: (id, url, typed) =>
-        call(page(id, '/navigate'), { method: 'POST', body: JSON.stringify({ url, ...(typed ? { typed } : {}) }) }),
+      navigate: (id, url, typed, host) =>
+        call(page(id, '/navigate'), {
+          method: 'POST',
+          body: JSON.stringify({ url, ...(typed ? { typed } : {}), ...(host ? { host } : {}) }),
+        }),
       act: (id, a) => call(page(id, '/act'), { method: 'POST', body: JSON.stringify(a) }),
       reopen: async () => (await call<{ page: BrowserPage | null }>('/api/v1/browser/reopen', { method: 'POST' })).page,
       history: async (text, limit) =>

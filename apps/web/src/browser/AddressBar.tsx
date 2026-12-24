@@ -58,6 +58,7 @@ export function AddressBar({
   focus = 0,
   link = '',
   open,
+  host,
   onSwitch,
   children,
 }: {
@@ -72,6 +73,8 @@ export function AddressBar({
   link?: string
   /** 열린 탭. 찾은 주소가 이미 열려 있으면 그 탭으로 갈 수 있다. */
   open?: Record<string, BrowserPage>
+  /** 보고 있는 워크트리의 기기. localhost 주소를 그 기기에서 연다. */
+  host?: string | undefined
   onSwitch?(pageId: string): void
   children?: ReactNode
 }) {
@@ -177,7 +180,7 @@ export function AddressBar({
     typing.current = false
     setClosed(true)
     pick(-1)
-    run(api.navigate(pageId, url, typed), drop)
+    run(api.navigate(pageId, url, typed, host), drop)
   }
   const switchTo = (url: string) => {
     const tab = opened(url)

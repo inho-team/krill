@@ -17,7 +17,8 @@ type Props = {
   openTerminals: number
   notify(e: unknown): void
   /** 이 컴퓨터의 주소를 앱의 브라우저로 연다. */
-  onOpenUrl(url: string): void
+  /** hostId: 그 주소의 localhost가 가리키는 기기. */
+  onOpenUrl(url: string, hostId?: string): void
   /** 워크트리의 이름(저장소 포함). 모르면 undefined. */
   nameOf(hostId: string, worktreeId: string): string | undefined
 }
@@ -224,15 +225,13 @@ function PortsTool({ client, hosts, notify, onOpenUrl, nameOf }: Props) {
           </span>{' '}
           <small>{x.process}</small>
         </span>
-        {h.isLocal && (
-          <button
-            className="status-act"
-            aria-label={t('ports.open', { port: x.port })}
-            onClick={() => onOpenUrl(x.url)}
-          >
-            {t('ports.openShort')}
-          </button>
-        )}
+        <button
+          className="status-act"
+          aria-label={t('ports.open', { port: x.port })}
+          onClick={() => onOpenUrl(x.url, h.id)}
+        >
+          {t('ports.openShort')}
+        </button>
         <button className="status-act" aria-label={t('ports.copy', { port: x.port })} onClick={() => void copy(x.url)}>
           {t('ports.copyShort')}
         </button>

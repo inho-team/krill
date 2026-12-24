@@ -1,5 +1,5 @@
 import type { BrowserPage } from '@pitter/protocol'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ApiFailure } from '../src/api/client.js'
 import { createPitterStore, type BrowserTab } from '../src/api/store.js'
@@ -207,11 +207,33 @@ test('잠든 탭은 볼 때 한 번 연다', async () => {
   expect(bridge.at(-1)).toBe(PLACED)
 })
 
-test('다른 기기의 워크트리를 고른 채 localhost를 열면 맥북의 것이라고 알린다', async () => {
+test('다른 기기의 워크트리를 보며 이 맥의 localhost를 열었으면 알리고, 그 기기에서 다시 열 수 있다', async () => {
   const t = await rig({ url: 'http://localhost:5173/' }, { remoteWorktree: true })
-  expect(screen.getByRole('note').textContent).toMatch(/Studio/)
+  fireEvent.click(within(screen.getByRole('note')).getByRole('button', { name: 'Open on Studio' }))
+  expect(t.fake.browserCalls).toEqual(['act me-p1 {"do":"via","host":"h2"}'])
   t.push({ url: 'https://example.com/' })
   expect(screen.queryByRole('note')).toBeNull()
+})
+
+test('기기에서 연 탭은 기기 이름을 보이고, 이 맥으로 옮길 수 있다', async () => {
+  const t = await rig({ url: 'http://localhost:5173/', via: 'h2' }, { remoteWorktree: true })
+  expect(screen.queryByRole('note')).toBeNull()
+  expect(screen.getByText('Studio', { selector: '.browser-chip' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Browser menu' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Open localhost on This Mac' }))
+  expect(t.fake.browserCalls).toEqual(['act me-p1 {"do":"via","host":null}'])
+  t.push({ url: 'http://localhost:5173/', via: 'h2', error: { code: -130, text: 'ERR_PROXY_CONNECTION_FAILED' } })
+  expect(screen.getByText('Couldn’t connect to Studio.')).toBeTruthy()
+  t.push({ url: 'http://localhost:5173/', via: 'gone' })
+  expect(screen.getByText('Removed device')).toBeTruthy()
+})
+
+test('주소 줄은 보고 있는 워크트리의 기기를 함께 보낸다', async () => {
+  const t = await rig({}, { remoteWorktree: true })
+  fireEvent.change(address(), { target: { value: 'localhost:3000' } })
+  fireEvent.submit(address().closest('form')!)
+  await settle()
+  expect(t.fake.browserCalls).toEqual(['navigate me-p1 localhost:3000 on h2'])
 })
 
 test('적다 만 주소는 초점을 잃으면 지금 페이지의 주소로 돌아간다', async () => {

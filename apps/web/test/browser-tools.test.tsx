@@ -346,6 +346,38 @@ test('새 탭은 브랜치의 PR과 연결한 이슈를 보이고, 같은 PR은 
   expect(opened).toEqual(['https://linear.app/a/issue/ENG-3'])
 })
 
+test('새 탭은 보고 있는 다른 기기의 서버를 먼저 보이고, 고른 줄의 기기에서 연다', async () => {
+  const hosts = [connectedHost(), connectedHost({ id: 'h2', name: 'Studio', isLocal: false })]
+  const fake = fakeClient({ hosts })
+  const at = { port: 3000, url: 'http://localhost:3000', kind: 'workspace' as const }
+  fake.client.machine.ports = async (h) => ({
+    ports:
+      h === 'h2'
+        ? [
+            { ...at, id: 'a', process: 'node', owner: { worktreeId: 'w', name: 'main' } },
+            { ...at, id: 'b', process: 'node', owner: { worktreeId: 'w', name: 'main' } },
+            { ...at, id: 'c', port: 22, kind: 'external', process: 'sshd' },
+          ]
+        : [{ ...at, id: 'd' }],
+  })
+  fake.client.browser.servers = async () => [{ port: 3000, url: 'http://localhost:3000/', title: '내 앱' }]
+  const store = createPitterStore(fake.client)
+  store.start()
+  await settle()
+  store.selectWorktree({ hostId: 'h2', worktreeId: 'w' })
+  const opened: string[] = []
+  render(
+    <I18nProvider lang="en">
+      <NewTabPage store={store} onOpen={(u, h) => opened.push(`${u} ${h}`)} />
+    </I18nProvider>,
+  )
+  await settle()
+  const rows = [...screen.getByRole('region', { name: 'Running servers' }).querySelectorAll('button')]
+  expect(rows.map((b) => b.textContent)).toEqual(['nodelocalhost:3000 · main · Studio', '내 앱localhost:3000'])
+  for (const r of rows) fireEvent.click(r)
+  expect(opened).toEqual(['http://localhost:3000/ h2', 'http://localhost:3000/ h1'])
+})
+
 test('찾은 주소가 이미 열려 있으면 Tab과 Enter로 그 탭에 간다', async () => {
   const t = await rig()
   t.fake.visits.push({ url: 'https://b.example/', title: '둘째', at: 1, count: 1 })

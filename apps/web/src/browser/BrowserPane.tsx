@@ -1,4 +1,4 @@
-import { pageKey, type BrowserAct } from '@pitter/protocol'
+import { DEVICE_UNREACHABLE, isLoopbackHost, pageKey, type BrowserAct } from '@pitter/protocol'
 import { useEffect, useRef, useState } from 'react'
 import { browserTabId, placeOf, usePitter, type BrowserTab, type PitterStore } from '../api/store.js'
 import { ExpandIcon } from '../theme/icons.js'
@@ -37,7 +37,6 @@ const BLOCKED = -20
 /** 꺼진 개발 서버(ERR_CONNECTION_REFUSED). 켜지면 스스로 다시 연다. */
 const REFUSED = -102
 const RETRY_MS = 3000
-const LOOPBACK = /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/
 
 /** 내 브라우저 탭(시안 4.3절). 페이지는 데스크톱 앱이 이 칸 위에 그리고, 여기서는 자리를 알린다. */
 export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: BrowserTab; active: boolean }) {
@@ -141,8 +140,11 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
     }
   }, [active, api, pageId])
 
-  const local = LOOPBACK.test(URL.parse(page?.url ?? '')?.hostname ?? '')
-  const retry = active && local && page?.error?.code === REFUSED && !page.loading ? page.url : undefined
+  const local = isLoopbackHost(URL.parse(page?.url ?? '')?.hostname ?? '')
+  const retry =
+    active && local && (page?.error?.code === REFUSED || page?.error?.code === DEVICE_UNREACHABLE) && !page.loading
+      ? page.url
+      : undefined
   useEffect(() => {
     if (!retry) return
     const timer = setInterval(() => void api.navigate(pageId, retry).catch(() => {}), RETRY_MS)
@@ -151,6 +153,9 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
 
   if (!page) return null
   const host = hosts.find((h) => h.id === selected?.hostId)
+  /** localhost를 여는 다른 기기. 등록을 지웠으면 이름을 모른다. */
+  const via = page.via && (hosts.find((h) => h.id === page.via)?.name ?? t('browser.viaGone'))
+  const elsewhere = local && !page.via && host && !host.isLocal ? host : undefined
   return (
     <div
       data-active-pane={active || undefined}
@@ -164,6 +169,7 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
         focus={addressing}
         link={link}
         open={pages}
+        host={selected?.hostId}
         onSwitch={(id) => store.activate(browserTabId(id))}
       >
         {beside && (
@@ -178,6 +184,11 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
             <ExpandIcon size={14} />
           </button>
         )}
+        {via && (
+          <span className="browser-chip" title={t('browser.via', { host: via })}>
+            {via}
+          </span>
+        )}
         {page.profile && (
           <button type="button" className="browser-chip" onClick={() => setManaging(true)}>
             {profileName(profiles, page.profile, t)}
@@ -188,6 +199,7 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
         <DownloadsButton api={api} list={downloads} />
         <BrowserMenu
           page={page}
+          {...(via && local ? { onHere: () => act({ do: 'via', host: null }) } : {})}
           search={search}
           act={act}
           onFind={() => open('find')}
@@ -246,7 +258,7 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
           onClose={() => setHistory(false)}
           onOpen={(url) => {
             setHistory(false)
-            void api.navigate(pageId, url).catch(tell)
+            void api.navigate(pageId, url, false, selected?.hostId).catch(tell)
           }}
         />
       )}
@@ -265,9 +277,14 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
           )}
         </div>
       )}
-      {local && host && !host.isLocal && (
-        <div role="note" style={{ padding: '6px 10px 0', fontSize: 12, color: 'var(--muted)' }}>
-          {t('browser.localhost', { host: host.name })}
+      {elsewhere && (
+        <div role="note" className="browser-strip">
+          <span className="browser-clip" style={{ flex: 1 }}>
+            {t('browser.localhost', { host: elsewhere.name })}
+          </span>
+          <button type="button" className="text" onClick={() => act({ do: 'via', host: elsewhere.id })}>
+            {t('browser.viaOpen', { host: elsewhere.name })}
+          </button>
         </div>
       )}
       <DevToolsSplit pageId={pageId} open={page.devtools === true} show={active} act={act}>
@@ -291,8 +308,15 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
           {page.error ? (
             <>
               <span style={{ fontSize: 14, color: 'var(--text)' }}>{t('browser.failed')}</span>
-              <span className={page.error.code === BLOCKED ? undefined : 'mono'} style={{ fontSize: 12 }}>
-                {page.error.code === BLOCKED ? t('browser.blockedPage') : page.error.text}
+              <span
+                className={page.error.code === BLOCKED || page.error.code === DEVICE_UNREACHABLE ? undefined : 'mono'}
+                style={{ fontSize: 12 }}
+              >
+                {page.error.code === BLOCKED
+                  ? t(via ? 'browser.viaBlocked' : 'browser.blockedPage')
+                  : page.error.code === DEVICE_UNREACHABLE && via
+                    ? t('browser.viaDown', { host: via })
+                    : page.error.text}
               </span>
               <button
                 onClick={() => void api.navigate(pageId, page.url).catch(tell)}
@@ -318,7 +342,10 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
               )}
             </>
           ) : blank ? (
-            <NewTabPage store={store} onOpen={(url) => void api.navigate(pageId, url).catch(tell)} />
+            <NewTabPage
+              store={store}
+              onOpen={(url, at) => void api.navigate(pageId, url, false, at ?? selected?.hostId).catch(tell)}
+            />
           ) : null}
           {pick.over}
           <DocDrop store={store} active={active} />

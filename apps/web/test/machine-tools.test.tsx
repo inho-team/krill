@@ -64,9 +64,11 @@ test('워크트리의 포트만 세고, 확인한 뒤에만 끝낸다', async ()
   const menu = screen.getByRole('dialog', { name: 'Ports' })
   expect(within(menu).getAllByText('app / main')).toHaveLength(2)
   fireEvent.click(within(menu).getByRole('button', { name: 'Open 5173' }))
-  expect(onOpenUrl).toHaveBeenCalledWith('http://localhost:5173')
-  // 다른 기기의 localhost는 여기서 열리지 않고, 워크트리의 것이 아니면 끝낼 수 없다.
-  expect(within(menu).queryByRole('button', { name: 'Open 3000' })).toBeNull()
+  expect(onOpenUrl).toHaveBeenLastCalledWith('http://localhost:5173', 'h1')
+  // 다른 기기의 포트는 그 기기의 localhost로 연다.
+  fireEvent.click(within(menu).getByRole('button', { name: 'Open 3000' }))
+  expect(onOpenUrl).toHaveBeenLastCalledWith('http://localhost:5173', 'h2')
+  // 워크트리의 것이 아니면 끝낼 수 없다.
   expect(within(menu).queryByRole('button', { name: 'Stop 5432' })).toBeNull()
   fireEvent.click(within(menu).getByRole('button', { name: 'Stop 5173' }))
   expect(stop).not.toHaveBeenCalled()

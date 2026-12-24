@@ -525,7 +525,8 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       renameProfile: (id, name) => browser(`rename profile ${id} ${name}`),
       deleteProfile: (id) => browser(`delete profile ${id}`),
       switchProfile: (id, to) => browser(`switch ${id} ${to}`),
-      navigate: (id, url) => browser(`navigate ${id} ${url}`),
+      navigate: (id, url, _typed, host) =>
+        browser(`navigate ${id} ${url}${host && host !== 'h1' ? ` on ${host}` : ''}`),
       act: async (id, a) => {
         await browser(`act ${id} ${JSON.stringify(a)}`)
         return a.do === 'find' ? { active: a.next ? 2 : 1, total: 3 } : {}

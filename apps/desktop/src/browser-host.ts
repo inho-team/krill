@@ -12,8 +12,16 @@ import {
   type PageAsk,
   type PasswordOffer,
   type PageKey,
+  DEVICE_UNREACHABLE,
+  isLoopbackHost,
 } from '@pitter/protocol'
-import type { BrowserHost, BrowserHostEvents } from '@pitter/server'
+import {
+  ROUTE_HEADER,
+  type BrowserHost,
+  type BrowserHostEvents,
+  type RouteFailure,
+  type RouteProxy,
+} from '@pitter/server'
 import {
   app,
   BrowserWindow,
@@ -26,11 +34,12 @@ import {
   type DownloadItem,
   type Session,
   type WebContents,
+  net,
 } from 'electron'
 import { execFile } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { mkdirSync, rmSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { insertDictation } from './browser-dictation.js'
 import { createDevToolsDocks } from './browser-devtools.js'
 import { BUSY_SCRIPT, dueToRest, memoryCritical, RECENT_AUDIO_MS } from './browser-rest.js'
@@ -92,6 +101,8 @@ type Page = {
   quietAt?: number
   /** 저장한 로그인의 목록을 닫는다. 내 탭에만 있다. */
   hideLogins?: () => void
+  /** 다른 기기의 localhost를 여는 프록시가 이 문서를 받지 못한 이유. */
+  unrouted?: RouteFailure
   /** 마지막으로 막힌 인증서. */
   cert?: { host: string; fingerprint: string }
 }
@@ -104,7 +115,12 @@ const DOC_INSIDE =
   /^(data:|blob:|devtools:|chrome-extension:\/\/mhjfbmdgcfjbbpaeojofohoefgiehjai\/|chrome:\/\/(resources|theme)\/)/
 /** 한 번에 넣는 받아쓴 글의 길이. */
 const DICTATION_MAX = 20_000
-const jarOf = (profile?: string) => (profile ? `${ME}-${profile}` : ME)
+/** via: localhost를 다른 기기에서 여는 페이지. 이 컴퓨터의 localhost와 쿠키가 섞이지 않게 기기마다 따로 둔다. */
+const jarOf = (profile?: string, via?: string) =>
+  `${ME}${profile ? `-${profile}` : ''}${via ? `${AT}${createHash('sha256').update(via).digest('hex').slice(0, 16)}` : ''}`
+const AT = '-at-'
+/** 기기를 뗀, 프로필의 쿠키를 두는 곳. */
+const baseOf = (jar: string) => jar.split(AT)[0]!
 const isMine = (jar: string) => jar === ME || jar.startsWith(`${ME}-`)
 type AskAnswer = {
   ok: boolean
@@ -235,7 +251,14 @@ const PROGRESS_MS = 300
 const FIND_MS = 3000
 
 /** 인증서를 믿고 열 수 있는 곳은 이 컴퓨터뿐이다(orca와 같다). */
-const isLoopback = (host: string) => /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/i.test(host)
+const isLoopback = isLoopbackHost
+/** 프록시가 CONNECT를 잇지 못했다(ERR_TUNNEL_CONNECTION_FAILED). */
+const TUNNEL_FAILED = -111
+const ROUTE_ERRORS: Record<RouteFailure, { code: number; text: string }> = {
+  refused: { code: -102, text: 'ERR_CONNECTION_REFUSED' },
+  blocked: { code: -20, text: 'ERR_BLOCKED_BY_CLIENT' },
+  unreachable: { code: DEVICE_UNREACHABLE, text: 'ERR_PROXY_CONNECTION_FAILED' },
+}
 
 export function createBrowserHost(opts: {
   window: () => BrowserWindow | undefined
@@ -320,6 +343,14 @@ export function createBrowserHost(opts: {
   // 비밀번호를 묻는 사이트(HTTP 인증). 답하지 않으면 Electron이 요청을 취소한다.
   app.on('login', (e, wc, details, auth, done) => {
     const p = pageOf(wc)
+    const route = p && routes.get(p.jar)
+    if (auth.isProxy && route) {
+      e.preventDefault()
+      return void route.then(
+        (r) => (isRoute(auth, r) ? done(r.user, r.password) : done()),
+        () => done(),
+      )
+    }
     const from = origin(details.url)
     if (auth.isProxy || !p || !wc || !(p.owner === 'user' || (byUser(p) && p.placed)) || !/^https?:/.test(from)) return
     // 페이지에 든 다른 사이트의 그림이 비밀번호를 묻지 못하게 한다.
@@ -597,6 +628,8 @@ export function createBrowserHost(opts: {
     const ses = session.fromPartition(`pitter-browser-${spaceId}`)
     const items = new Set<DownloadItem>()
     sessions.set(spaceId, { ses, items })
+    const via = vias.get(spaceId)
+    if (via) routes.set(spaceId, takeRoute(ses, via))
     ses.setUserAgent(baseAgent(agent, mode()))
     ses.webRequest.onBeforeSendHeaders({ urls: REWRITTEN }, (d, done) =>
       done({ requestHeaders: headersFor(d.url, d.resourceType === 'mainFrame', d.requestHeaders, agent) }),
@@ -604,7 +637,7 @@ export function createBrowserHost(opts: {
     ses.webRequest.onBeforeRequest((d, done) => {
       const p = d.resourceType === 'mainFrame' && d.method !== 'GET' && pageOf(d.webContents ?? null)
       if (p) p.post = true
-      done({ cancel: !events?.allows(d.url) })
+      done({ cancel: !events?.allows(d.url, !!via) })
     })
     ses.setPermissionRequestHandler((wc, permission, done, details) => {
       const p = pageOf(wc)
@@ -688,6 +721,74 @@ export function createBrowserHost(opts: {
     if (owner === 'user') ses.registerPreloadScript({ type: 'frame', filePath: opts.preload })
     if (owner === 'user') ses.cookies.on('changed', () => loginOf(spaceId).touch())
     return ses
+  }
+
+  /**
+   * localhost로 가는 요청만 그 기기로 보내고, 나머지는 이 컴퓨터에서 바로 나간다.
+   * 뒤의 `<-loopback>`이 `*`에서 loopback과 링크 로컬을 도로 빼고, 끝의 둘이 링크 로컬을 되돌린다(orca와 같다).
+   */
+  const takeRoute = async (ses: Session, via: string): Promise<RouteProxy> => {
+    if (!events) throw new Error('아직 이어지지 않았다.')
+    const route = await events.route(via)
+    await ses.setProxy({
+      mode: 'fixed_servers',
+      proxyRules: `http://127.0.0.1:${route.port}`,
+      proxyBypassRules: '*,<-loopback>,169.254.0.0/16,fe80::/10',
+    })
+    await ses.closeAllConnections()
+    await signIn(ses, route)
+    proxies.set(ses, route)
+    // 프록시가 스스로 낸 실패는 페이지에 답이 아니라 끊긴 요청으로 보인다.
+    ses.webRequest.onHeadersReceived((d, done) => {
+      const failed = Object.entries(d.responseHeaders ?? {}).find(([k]) => k.toLowerCase() === ROUTE_HEADER)
+      const p = failed && d.resourceType === 'mainFrame' && pageOf(d.webContents ?? null)
+      if (p) p.unrouted = failed[1][0] as RouteFailure
+      done({ cancel: !!failed })
+    })
+    return route
+  }
+  /** 프록시의 비밀번호를 세션에 넣는다. 프록시를 거치지 않으면 다른 답이 와서 실패한다. */
+  const signIn = (ses: Session, route: RouteProxy) =>
+    new Promise<void>((resolve, reject) => {
+      const req = net.request({ url: `http://127.0.0.1:${route.port}/`, session: ses })
+      req.on('login', (auth, done) => (isRoute(auth, route) ? done(route.user, route.password) : done()))
+      req.on('response', (r) => {
+        r.on('data', () => {})
+        if (r.statusCode === 204) resolve()
+        else reject(new Error(`기기로 가는 길을 열지 못했다: ${r.statusCode}`))
+      })
+      req.on('error', reject)
+      req.end()
+    })
+  const isRoute = (auth: { isProxy: boolean; host: string; port: number }, route: RouteProxy | undefined) =>
+    auth.isProxy && auth.host === '127.0.0.1' && auth.port === route?.port
+  /** 쿠키를 두는 곳마다, localhost를 여는 기기. */
+  const vias = new Map<string, string>()
+  const routes = new Map<string, Promise<RouteProxy>>()
+  const proxies = new WeakMap<Session, RouteProxy>()
+  /** 페이지를 열지 못한 것이 다른 기기로 가는 길 때문이면 그 이유. */
+  const unrouted = (p: Page, code: number): RouteFailure | undefined => {
+    const why = p.unrouted
+    delete p.unrouted
+    const route = proxies.get(p.view.webContents.session)
+    return route && code === TUNNEL_FAILED ? (route.failed() ?? 'refused') : why
+  }
+  /** 프로필 하나가 쓰는 곳 모두: 이 컴퓨터의 것과, 기기마다 따로 둔 것. */
+  const jarsOf = (profile?: string): string[] => {
+    const base = jarOf(profile)
+    const file = `${basename(loginFile(base))}${AT}`
+    const saved = (() => {
+      try {
+        return readdirSync(dirname(opts.loginFile))
+      } catch {
+        return []
+      }
+    })()
+    const others = [
+      ...saved.filter((n) => n.startsWith(file)).map((n) => `${base}${n.slice(file.length - AT.length)}`),
+      ...[...sessions.keys()].filter((j) => j.startsWith(`${base}${AT}`)),
+    ]
+    return [base, ...new Set(others)]
   }
 
   /** 내 로그인을 둔 곳마다 파일 하나. 기본 프로필은 'me'다. */
@@ -796,7 +897,7 @@ export function createBrowserHost(opts: {
       else
         page.hideLogins = passwords.attach({
           id: p.id,
-          jar: p.jar,
+          jar: baseOf(p.jar),
           wc: view.webContents,
           placed: () => page.placed,
           bounds: () => view.getBounds(),
@@ -1021,10 +1122,11 @@ export function createBrowserHost(opts: {
       const host = URL.parse(url)
       const trustable =
         p.owner === 'user' && p.cert !== undefined && host?.host === p.cert.host && isLoopback(host.hostname)
+      const why = unrouted(p, code)
       tell({
         url,
         title: '',
-        error: { code, text },
+        error: why ? ROUTE_ERRORS[why] : { code, text },
         canGoBack: wc.navigationHistory.canGoBack(),
         canGoForward: wc.navigationHistory.canGoForward(),
         ...(trustable && text.startsWith('ERR_CERT') ? { trustable: true } : {}),
@@ -1163,8 +1265,9 @@ export function createBrowserHost(opts: {
   }
 
   const icons = new Map<string, Promise<{ type: string; data: Uint8Array } | undefined>>()
-  const fetchIcon = async (url: string) => {
-    const r = await sessionOf(ME, 'user').fetch(url, { signal: AbortSignal.timeout(ICON_MS) })
+  const fetchIcon = async (url: string, jar: string) => {
+    await routes.get(jar)
+    const r = await sessionOf(jar, 'user').fetch(url, { signal: AbortSignal.timeout(ICON_MS) })
     const type = r.headers.get('content-type')?.split(';')[0]?.trim() ?? ''
     if (!r.ok || !/^image\/[a-z0-9.+-]+$/i.test(type) || Number(r.headers.get('content-length') ?? 0) > ICON_MAX) {
       await r.body?.cancel().catch(() => {})
@@ -1289,14 +1392,19 @@ export function createBrowserHost(opts: {
     }
     if (p.owner !== 'user' || p.jar === DOCS) return load()
     p.next = url
-    void loginOf(p.jar)
-      .ready()
-      .then(() => {
-        // 기다리는 사이 다른 주소로 바꿨으면 그쪽만 연다.
-        if (p.next !== url) return
-        delete p.next
-        load()
-      })
+    const mine = () => {
+      // 기다리는 사이 다른 주소로 바꿨으면 그쪽만 연다.
+      if (p.next !== url) return false
+      delete p.next
+      return true
+    }
+    // 프록시를 넣기 전에 열면 이 컴퓨터의 localhost가 열린다.
+    void Promise.resolve(routes.get(p.jar))
+      .then(() => loginOf(p.jar).ready())
+      .then(
+        () => mine() && load(),
+        () => mine() && events?.state(p.id, { url, loading: false, error: ROUTE_ERRORS.unreachable }),
+      )
   }
 
   return {
@@ -1305,8 +1413,10 @@ export function createBrowserHost(opts: {
       // 이전 실행이 비정상 종료로 남긴 에이전트 다운로드를 지운다. 두 번째로 켠 앱은 건드리지 않는다.
       if (app.hasSingleInstanceLock()) rmSync(opts.downloadsDir, { recursive: true, force: true })
     },
-    open: ({ pageId, spaceId, owner, url, profile, doc }) => {
-      const p = add({ id: pageId, spaceId, owner, jar: doc ? DOCS : owner === 'user' ? jarOf(profile) : spaceId })
+    open: ({ pageId, spaceId, owner, url, profile, doc, via }) => {
+      const jar = doc ? DOCS : owner === 'user' ? jarOf(profile, via) : spaceId
+      if (via) vias.set(jar, via)
+      const p = add({ id: pageId, spaceId, owner, jar })
       // 빈 새 탭은 읽지 않는다. 늦게 끝난 about:blank가 바로 적은 주소를 덮고, 뒤로 가기에도 남는다.
       if (owner === 'user' && url === 'about:blank') return events?.state(pageId, { loading: false })
       if (owner === 'user') return go(p, url)
@@ -1399,26 +1509,34 @@ export function createBrowserHost(opts: {
         if (p.owner === 'user') look(p, wc.getURL(), p.emulation.scheme)
       }
     },
-    icon: (url) => {
-      let icon = icons.get(url)
+    icon: (url, at) => {
+      const jar = at?.via ? jarOf(at.profile, at.via) : ME
+      const key = `${jar} ${url}`
+      let icon = icons.get(key)
       if (!icon) {
-        icons.set(url, (icon = fetchIcon(url)))
+        icons.set(key, (icon = fetchIcon(url, jar)))
         // 받지 못한 것은 다음에 다시 받는다.
-        icon.then((x) => x ?? icons.delete(url)).catch(() => icons.delete(url))
+        icon.then((x) => x ?? icons.delete(key)).catch(() => icons.delete(key))
         if (icons.size > ICONS_KEPT) icons.delete(icons.keys().next().value!)
       }
       return icon
     },
     clearData: async (profile) => {
-      const jar = jarOf(profile)
-      const login = loginOf(jar)
-      await login.ready()
-      login.storage = {}
-      visited(jar).clear()
-      const ses = sessionOf(jar, 'user')
-      await Promise.all([ses.clearStorageData(), ses.clearCache(), ses.clearAuthCache()])
-      login.touch()
-      for (const p of pages.values()) if (p.jar === jar) live(p.id)?.reload()
+      const clear = async (jar: string) => {
+        // 이번에 열지 않은 기기의 것은 파일뿐이다.
+        if (jar.includes(AT) && !sessions.has(jar)) return rmSync(loginFile(jar), { force: true })
+        const login = loginOf(jar)
+        await login.ready()
+        login.storage = {}
+        visited(jar).clear()
+        const ses = sessionOf(jar, 'user')
+        await Promise.all([ses.clearStorageData(), ses.clearCache(), ses.clearAuthCache()])
+        const route = proxies.get(ses)
+        if (route) await signIn(ses, route)
+        login.touch()
+        for (const p of pages.values()) if (p.jar === jar) live(p.id)?.reload()
+      }
+      await Promise.all(jarsOf(profile).map(clear))
     },
     addCookies: async (cookies, profile) => {
       const jar = jarOf(profile)
@@ -1430,17 +1548,20 @@ export function createBrowserHost(opts: {
     },
     addPasswords: (rows, profile) => passwords.merge(rows, jarOf(profile)),
     dropProfile: async (profile) => {
-      const jar = jarOf(profile)
-      passwords.drop(jar)
-      logins.get(jar)?.stop()
-      logins.delete(jar)
-      states.delete(jar)
-      origins.delete(jar)
-      const known = sessions.get(jar)
-      sessions.delete(jar)
-      for (const item of known?.items ?? []) item.cancel()
-      rmSync(loginFile(jar), { force: true })
-      if (known) await Promise.all([known.ses.clearStorageData(), known.ses.clearCache(), known.ses.clearAuthCache()])
+      const drop = async (jar: string) => {
+        logins.get(jar)?.stop()
+        logins.delete(jar)
+        states.delete(jar)
+        origins.delete(jar)
+        const known = sessions.get(jar)
+        sessions.delete(jar)
+        routes.delete(jar)
+        for (const item of known?.items ?? []) item.cancel()
+        rmSync(loginFile(jar), { force: true })
+        if (known) await Promise.all([known.ses.clearStorageData(), known.ses.clearCache(), known.ses.clearAuthCache()])
+      }
+      passwords.drop(jarOf(profile))
+      await Promise.all(jarsOf(profile).map(drop))
     },
     download: (id, a) => {
       const d = downloads.get(id)

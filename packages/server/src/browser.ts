@@ -11,6 +11,7 @@ import {
   BrowserDocOpen,
   DEFAULT_PROFILE,
   DOC_SCHEME,
+  isLoopbackHost,
   searchUrl,
   type BrowserAct,
   type BrowserDownload,
@@ -34,10 +35,11 @@ import {
 } from '@pitter/protocol'
 import { BrowserDocs, readDocUrl, type DocRead } from './browser-docs.js'
 import { BrowserHistory } from './browser-history.js'
+import type { BrowserRoutes, RouteProxy } from './browser-route.js'
 import { BrowserError, isAllowedRequest, parseAddress, parseTyped } from './browser-url.js'
 
 /** 사이트마다 기억하는 것과 막은 새 창은 서비스가 정한다. 나머지는 페이지를 띄운 쪽이 그대로 한다. */
-export type HostAct = Exclude<BrowserAct, { do: 'zoom' | 'popup' | 'scheme' | 'fit' | 'docAllow' }>
+export type HostAct = Exclude<BrowserAct, { do: 'zoom' | 'popup' | 'scheme' | 'fit' | 'docAllow' | 'via' }>
 /** 사이트마다 기억하는 보기. zoom은 확대 비율(%)이다. */
 export type SiteDisplay = { zoom: number; scheme?: 'light' | 'dark'; fit?: true }
 
@@ -58,7 +60,16 @@ export type ImportedCookie = {
 export interface BrowserHost {
   bind(events: BrowserHostEvents): void
   /** profile은 내 페이지에만 있다. 없으면 기본 프로필이다. doc이면 워크트리의 파일을 밖과 끊어 보인다. */
-  open(p: { pageId: string; spaceId: string; owner: BrowserOwner; url: string; profile?: string; doc?: true }): void
+  open(p: {
+    pageId: string
+    spaceId: string
+    owner: BrowserOwner
+    url: string
+    profile?: string
+    doc?: true
+    /** localhost를 이 기기에서 연다. */
+    via?: string
+  }): void
   navigate(pageId: string, url: string): void
   back(pageId: string): void
   reload(pageId: string): void
@@ -68,7 +79,7 @@ export interface BrowserHost {
   /** 사이트에 알리는 브라우저 정보가 바뀌었다. 열린 페이지는 다음에 읽을 때부터 쓴다. */
   identify(): void
   /** 사이트 아이콘을 내 브라우저의 통신으로 받는다. 그림이 아니면 undefined. */
-  icon(url: string): Promise<{ type: string; data: Uint8Array } | undefined>
+  icon(url: string, at?: { profile?: string; via?: string }): Promise<{ type: string; data: Uint8Array } | undefined>
   /** 한 프로필의 쿠키와 사이트 데이터를 모두 지운다. */
   clearData(profile?: string): Promise<void>
   /** 쿠키를 프로필에 넣고 넣은 수를 준다. 같은 자리의 것은 덮는다. */
@@ -152,7 +163,10 @@ export interface BrowserHostEvents {
   linked(pageId: string): boolean
   /** 페이지가 스스로 닫혔다. */
   closed(pageId: string): void
-  allows(url: string): boolean
+  /** routed: localhost를 다른 기기에서 여는 페이지의 요청이다. */
+  allows(url: string, routed?: boolean): boolean
+  /** 이 기기로 가는 프록시. */
+  route(hostId: string): Promise<RouteProxy>
   /** 에이전트 페이지가 권한을 요청한다. 사용자가 답하지 않으면 undefined. */
   permission(pageId: string, site: string, what: string[]): Promise<boolean | undefined>
   /** 내 페이지가 콘솔에 남긴 줄. */
@@ -229,6 +243,8 @@ export class BrowserService extends EventEmitter {
       pitterPorts: () => number[]
       /** 워크트리의 파일을 읽는다. 없으면 미리보기를 열지 않는다. */
       readDoc?: DocRead
+      /** 다른 기기의 localhost를 여는 길. remote가 거짓인 기기는 이 컴퓨터이거나 모르는 곳이다. */
+      routes?: Pick<BrowserRoutes, 'remote' | 'at'>
     },
   ) {
     super()
@@ -293,7 +309,11 @@ export class BrowserService extends EventEmitter {
         this.remove(space, id)
         if (space.owner === 'agent') this.emit('agentClosed', id)
       },
-      allows: (url) => isAllowedRequest(url, opts.pitterPorts()),
+      allows: (url, routed) => isAllowedRequest(url, opts.pitterPorts(), routed),
+      route: async (hostId) => {
+        if (!opts.routes) throw new BrowserError('browser_unavailable', '다른 기기로 가는 길이 없다.')
+        return opts.routes.at(hostId)
+      },
       permission: (id, site, what) => this.permission(id, site, what),
       console: (id, m) => void (this.me.pages.has(id) && this.emit('console', id, m)),
       login: (state) => {
@@ -304,9 +324,16 @@ export class BrowserService extends EventEmitter {
     const saved = opts.store.getSetting<unknown>(TABS_KEY, [])
     for (const raw of Array.isArray(saved) ? saved.slice(0, MAX_PAGES.user) : []) {
       try {
-        const { url, profile, doc } = savedTab(raw)
+        const { url, profile, doc, via } = savedTab(raw)
         if (doc) this.addDoc(doc, { loading: false, sleeping: true })
-        else this.add(this.me, { ...this.inProfile(profile), url: this.address(url), loading: false, sleeping: true })
+        else
+          this.add(this.me, {
+            ...this.inProfile(profile),
+            ...(via ? { via } : {}),
+            url: this.address(url, !!via),
+            loading: false,
+            sleeping: true,
+          })
       } catch {
         // 지금은 열 수 없는 주소(막은 포트 등)는 건너뛴다.
       }
@@ -399,21 +426,31 @@ export class BrowserService extends EventEmitter {
     if (page.doc) throw new BrowserError('bad_request', '미리보기 탭에는 프로필이 없다.')
     if (id !== DEFAULT_PROFILE) this.knownProfile(id)
     if ((page.profile ?? DEFAULT_PROFILE) === id) return
-    // 앞 프로필의 페이지와 이어지는 것은 두고 간다.
-    const { id: same, url, title, view, muted } = page
-    if (!page.sleeping) this.host().close(pageId)
+    this.restart(page, { ...(page.via ? { via: page.via } : {}), ...this.inProfile(id) })
+  }
+
+  /** 쿠키를 두는 곳이 달라져 페이지를 새로 만든다. 앞 페이지와 이어지는 것은 두고 간다. */
+  private restart(page: BrowserPage, at: { profile?: string; via?: string }, url = page.url): void {
+    const { id, title, view, muted } = page
+    if (!page.sleeping) this.host().close(id)
     const next: BrowserPage = {
-      id: same,
+      id,
       url,
-      title,
+      title: url === page.url ? title : '',
       loading: false,
       canGoBack: false,
       ...(view ? { view } : {}),
       ...(muted ? { muted } : {}),
-      ...this.inProfile(id),
+      ...at,
     }
-    this.me.pages.set(pageId, this.displayed(next))
-    this.wake(this.me, this.me.pages.get(pageId)!)
+    this.me.pages.set(id, this.displayed(next))
+    this.wake(this.me, this.me.pages.get(id)!)
+  }
+
+  /** 새로 여는 주소의 localhost를 열 기기. 이 컴퓨터면 비운다. */
+  private viaOf(url: string, host: string | undefined): { via?: string } {
+    const there = host && isLoopbackHost(URL.parse(url)?.hostname ?? '') && this.opts.routes?.remote(host)
+    return there ? { via: host } : {}
   }
 
   private knownProfile(id: string): void {
@@ -479,8 +516,10 @@ export class BrowserService extends EventEmitter {
 
   /** 열린 탭이나 방문 기록에 있는 아이콘만 받는다. */
   async icon(url: string): Promise<{ type: string; data: Uint8Array } | undefined> {
-    const known = [...this.me.pages.values()].some((p) => p.icon === url) || this.history.hasIcon(url)
-    return known && /^https?:/.test(url) ? this.host().icon(url) : undefined
+    if (!/^https?:/.test(url)) return undefined
+    const page = [...this.me.pages.values()].find((p) => p.icon === url)
+    if (page?.via) return this.host().icon(url, { ...this.inProfile(page.profile), via: page.via })
+    return page || this.history.hasIcon(url) ? this.host().icon(url) : undefined
   }
 
   /** Pitter 자신의 포트에는 묻지 않는다. */
@@ -506,7 +545,8 @@ export class BrowserService extends EventEmitter {
   }
 
   openMine(address: string, at: BrowserPlace = {}): BrowserPage {
-    return this.openIn(this.me, address, this.inProfile(this.profileFor(at)))
+    const { url, via } = this.routed(address, at.host)
+    return this.openIn(this.me, url, { ...this.inProfile(this.profileFor(at)), ...(via ? { via } : {}) })
   }
 
   /** 워크트리의 파일을 새 탭에서 미리 본다. */
@@ -536,7 +576,9 @@ export class BrowserService extends EventEmitter {
   reopen(): BrowserPage | undefined {
     const last = this.closed.at(-1)
     if (!last) return undefined
-    const page = last.doc ? this.openDoc(last.doc) : this.openIn(this.me, last.url, this.inProfile(last.profile))
+    const page = last.doc
+      ? this.openDoc(last.doc)
+      : this.openIn(this.me, last.url, { ...this.inProfile(last.profile), ...(last.via ? { via: last.via } : {}) })
     this.closed.pop()
     return page
   }
@@ -560,6 +602,13 @@ export class BrowserService extends EventEmitter {
       space.pages.set(pageId, { ...page, doc: doc as NonNullable<BrowserPage['doc']> })
       this.changed(space)
       return this.host().reload(pageId)
+    }
+    if (a.do === 'via') {
+      if (space !== this.me || page.doc || page.via === (a.host ?? undefined)) return
+      const at = { ...this.inProfile(page.profile), ...(a.host ? this.viaOf(page.url, a.host) : {}) }
+      if (a.host && !at.via) throw new BrowserError('bad_request', '그 기기에서 열 수 없는 주소다.')
+      this.address(page.url, !!at.via)
+      return this.restart(page, at)
     }
     if (page.sleeping) return
     if (a.do === 'zoom') return this.zoom(pageId, a.to)
@@ -630,10 +679,11 @@ export class BrowserService extends EventEmitter {
     if (!space || space.control !== 'user') return
     try {
       const url = 'url' in target ? target.url : searchUrl(target.search, this.search)
-      const { profile } = space.pages.get(pageId)!
+      const { profile, via } = space.pages.get(pageId)!
       this.openIn(space, url, {
         openerId: pageId,
         ...(profile ? { profile } : {}),
+        ...this.viaOf(url, via),
         ...(background ? { background: true } : {}),
       })
     } catch {
@@ -641,16 +691,26 @@ export class BrowserService extends EventEmitter {
     }
   }
 
-  /** typed: 주소 줄에 적은 글이라 주소가 아니면 검색한다. */
-  navigate(pageId: string, address: string, typed = false): void {
+  /** typed: 주소 줄에 적은 글이라 주소가 아니면 검색한다. host: 보고 있는 워크트리의 기기. */
+  navigate(pageId: string, address: string, typed = false, host?: string): void {
     const { space, page } = this.operable(pageId)
-    const url = this.address(typed ? parseTyped(address, this.search) : address)
+    // localhost끼리 옮길 때는 지금 보는 기기에 머문다. 사용자가 이 컴퓨터를 골랐을 수 있다.
+    const here = isLoopbackHost(URL.parse(page.url)?.hostname ?? '')
+    const text = typed ? parseTyped(address, this.search) : address
+    const { url, via } =
+      // 다시 읽기. 로그인하러 옮겨 간 다른 사이트도 보던 세션에서 다시 연다.
+      text === page.url && page.via
+        ? { url: this.address(text, true), via: page.via }
+        : this.routed(text, space !== this.me ? undefined : here ? page.via : host)
+    if (space === this.me && !page.doc && page.via !== via)
+      return this.restart(page, { ...this.inProfile(page.profile), ...(via ? { via } : {}) }, url)
     // 미리보기는 밖과 끊겨 있다. 웹 주소는 새로 만든 페이지에서 연다.
     if (page.doc) {
       if (!page.sleeping) this.host().close(pageId)
       this.docs.close(page.url)
       const { doc: _, sleeping: _s, error: _e, prompt: _p, ...rest } = page
-      return this.wake(space, { ...rest, title: '', canGoBack: false, canGoForward: false }, url)
+      const at = via ? { via } : {}
+      return this.wake(space, { ...rest, ...at, title: '', canGoBack: false, canGoForward: false }, url)
     }
     if (page.sleeping) return this.wake(space, page, url)
     // 느린 페이지도 바로 새 주소와 읽는 중을 보인다. 이동이 끝나면 호스트가 실제 주소를 알린다.
@@ -802,9 +862,20 @@ export class BrowserService extends EventEmitter {
     return this.opts.host
   }
 
-  private address(text: string): string {
+  /** 열 주소와 그 localhost를 열 기기. 서버가 `0.0.0.0`으로 알린 주소는 그 기기의 localhost다. */
+  private routed(address: string, host: string | undefined): { url: string; via?: string } {
+    const parsed = parseAddress(address)
+    const at = URL.parse(parsed)
+    const any = at?.hostname === '0.0.0.0' || at?.hostname === '[::]'
+    if (any) at.hostname = 'localhost'
+    const local = any ? at.href : parsed
+    const { via } = this.viaOf(local, host)
+    return via ? { url: this.address(local, true), via } : { url: this.address(parsed) }
+  }
+
+  private address(text: string, routed = false): string {
     const url = parseAddress(text)
-    if (!isAllowedRequest(url, this.opts.pitterPorts()))
+    if (!isAllowedRequest(url, this.opts.pitterPorts(), routed))
       throw new BrowserError('blocked_url', 'Pitter 자신의 포트는 열 수 없다.')
     return url
   }
@@ -838,7 +909,7 @@ export class BrowserService extends EventEmitter {
 
   private openIn(space: Space, address: string, from: Partial<BrowserPage> = {}): BrowserPage {
     const host = this.host()
-    const url = this.address(address)
+    const url = this.address(address, !!from.via)
     this.checkLimit(space)
     const page = this.add(space, { ...from, url, loading: true })
     host.open(opening(space, page))
@@ -927,7 +998,8 @@ export class BrowserService extends EventEmitter {
         this.history.visit(next.url, next.title)
       } else if (patch.title && !next.error && this.visited.get(pageId) === next.url)
         this.history.retitle(next.url, patch.title)
-      if (next.icon && this.visited.get(pageId) === next.url) this.history.setIcon(next.url, next.icon)
+      // 다른 기기의 아이콘은 방문 기록에서 받을 수 없다.
+      if (next.icon && !next.via && this.visited.get(pageId) === next.url) this.history.setIcon(next.url, next.icon)
     }
     space.pages.set(pageId, space === this.me ? this.displayed(next) : next)
     this.changed(space)
@@ -938,14 +1010,16 @@ export class BrowserService extends EventEmitter {
     if (!space) return undefined
     try {
       // blob은 연 페이지가 만든 문서다(영수증·PDF). 내용은 그 사이트의 것이라 그대로 연다.
-      const url = /^blob:https?:/.test(raw) ? raw : this.address(raw || 'about:blank')
+      const { profile, via } = space.pages.get(openerId)!
+      const url = /^blob:https?:/.test(raw) ? raw : this.address(raw || 'about:blank', !!via)
       this.checkLimit(space)
-      const { profile } = space.pages.get(openerId)!
       const { id } = this.add(space, {
         url,
         loading: true,
         openerId,
         ...(profile ? { profile } : {}),
+        // 연 페이지와 같은 세션이다.
+        ...(via ? { via } : {}),
         ...(background ? { background: true } : {}),
       })
       if (space.owner === 'agent') this.emit('agentPopup', openerId, id)
@@ -960,7 +1034,7 @@ export class BrowserService extends EventEmitter {
     if (space.owner === 'agent') return this.refresh()
     const tabs = [...space.pages.values()]
       .filter((p) => p.doc || /^https?:/.test(p.url))
-      .map((p) => (p.doc || p.profile ? savedOf(p) : p.url))
+      .map((p) => (p.doc || p.profile || p.via ? savedOf(p) : p.url))
     const text = JSON.stringify(tabs)
     if (text !== this.saved) {
       this.saved = text
@@ -971,21 +1045,22 @@ export class BrowserService extends EventEmitter {
 }
 
 /** 에이전트 페이지는 빈 채로 띄운 뒤 CDP로 옮긴다. */
-const opening = (space: Space, { id, url, profile, doc }: BrowserPage) => ({
+const opening = (space: Space, { id, url, profile, doc, via }: BrowserPage) => ({
   pageId: id,
   spaceId: space.id,
   owner: space.owner,
   url: space.control === 'agent' ? 'about:blank' : url,
   ...(profile ? { profile } : {}),
   ...(doc ? { doc: true as const } : {}),
+  ...(via ? { via } : {}),
 })
 
-type SavedTab = { url: string; profile?: string; doc?: BrowserDocOpen }
+type SavedTab = { url: string; profile?: string; via?: string; doc?: BrowserDocOpen }
 /** 미리보기 주소의 이름은 앱을 끄면 쓸 수 없다. 파일만 적어 두고 다시 열 때 새로 만든다. */
-const savedOf = ({ url, profile, doc }: BrowserPage): SavedTab =>
+const savedOf = ({ url, profile, doc, via }: BrowserPage): SavedTab =>
   doc
     ? { url: '', doc: { hostId: doc.hostId, worktreeId: doc.worktreeId, path: doc.path } }
-    : { url, ...(profile ? { profile } : {}) }
+    : { url, ...(profile ? { profile } : {}), ...(via ? { via } : {}) }
 /** 사이트마다 기억하는 값의 이름. 미리보기는 모두 같은 곳으로 본다. */
 const siteOf = (url: string) => (readDocUrl(url) ? 'preview' : (URL.parse(url)?.host ?? ''))
 /** 기본 프로필의 탭은 주소만 적어 둔다. */
@@ -994,8 +1069,13 @@ function savedTab(raw: unknown): SavedTab {
     url?: unknown
     profile?: unknown
     doc?: unknown
+    via?: unknown
   }
   const doc = BrowserDocOpen.safeParse(v.doc)
   if (doc.success) return { url: '', doc: doc.data }
-  return { url: String(v.url), ...(typeof v.profile === 'string' ? { profile: v.profile } : {}) }
+  return {
+    url: String(v.url),
+    ...(typeof v.profile === 'string' ? { profile: v.profile } : {}),
+    ...(typeof v.via === 'string' ? { via: v.via } : {}),
+  }
 }

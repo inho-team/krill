@@ -39,6 +39,8 @@ SOFTWARE.
 
 모두 위 MIT 라이선스 아래 같은 고정 커밋에서 가져온다.
 
+`packages/server/src/browser-route.ts`(브라우저 탭의 localhost를 다른 기기에서 여는 프록시)는 같은 폴더의 `remote-browser-socks-server.ts`와 `src/main/browser/routing/sessions/browser-route-session-policy.ts`의 구성과 우회 규칙을 따라 새로 썼다. SOCKS 대신 인증하는 HTTP 프록시를 쓴다.
+
 ## Android 화면(scrcpy) 관련 orca 파일(`src/orca.ts`의 scrcpy export)
 
 - `src/main/emulator/android/scrcpy-video-frame-parser.ts`, `scrcpy-control-protocol.ts`, `h264-sps-picture-size.ts`

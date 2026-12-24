@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
+import { BrowserRoutes } from './browser-route.js'
 import { BrowserService, type BrowserHost, type PageConsole } from './browser.js'
 import { BrowserError } from './browser-url.js'
 import { BrowserAgents } from './browser-agent.js'
@@ -86,6 +87,7 @@ export type { OrcaDeps } from './orca-deps.js'
 /** 데스크톱이 함께 싣는 scrcpy jar를 확인할 때 쓴다. */
 export { SCRCPY_JAR_SHA256, defaultScrcpyJarPath } from '@pitter/orca-client'
 export type { BrowserAgents } from './browser-agent.js'
+export { ROUTE_HEADER, type RouteFailure, type RouteProxy } from './browser-route.js'
 export type { BrowserHost, BrowserHostEvents, BrowserService } from './browser.js'
 export { siteOf } from './browser-site.js'
 
@@ -351,6 +353,10 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     if (isDaemonTerminal(terminalId)) void relay.refresh(hostId, terminalId).catch(() => undefined)
   })
   let port = 0
+  const browserRoutes = new BrowserRoutes({
+    remote: (id) => hosts.summaries().find((h) => h.id === id)?.isLocal === false,
+    open: (id) => deps.openTunnel(hosts.connection(id)),
+  })
   const browser = new BrowserService({
     memoryPolicy: () => readSettings(store),
     store,
@@ -359,6 +365,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
       const h = hosts.gitFor(doc.hostId)
       return h.files.docChunk(h.conn, doc.worktreeId, a, signal)
     },
+    routes: browserRoutes,
     pitterPorts: () =>
       [port, opts.externalPort ?? 47801, opts.cloudflarePort ?? 47802, opts.cliPort ?? 47803].filter((p) => p > 0),
   })
@@ -588,6 +595,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
       screens.close()
       await browserAgents.close()
       await browser.close()
+      await browserRoutes.close()
       removeCliConnection(opts.dataDir, cliToken)
       clearInterval(ticker)
       devices.closeAll()

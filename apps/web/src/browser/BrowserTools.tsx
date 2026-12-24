@@ -64,6 +64,8 @@ export function BrowserMenu(p: {
   act(a: BrowserAct): void
   onFind(): void
   onHistory(): void
+  /** 다른 기기에서 연 localhost를 이 컴퓨터에서 연다. */
+  onHere?(): void
   prefs: BrowserPrefs
   onPrefs(p: BrowserPrefsPatch): void
   onSettings(): void
@@ -173,6 +175,7 @@ export function BrowserMenu(p: {
         {item(t('browser.hardReload'), () => act({ do: 'hardReload' }))}
         {item(t('browser.devtools'), () => act({ do: 'devtools' }), mac ? '⌥⌘I' : undefined)}
         {item(t('browser.external'), () => act({ do: 'external' }), undefined, !web)}
+        {p.onHere && item(t('browser.viaHere'), p.onHere)}
         {item(t('browser.print'), () => act({ do: 'print' }), undefined, !web && !page.doc)}
         <hr />
         <label className="row">

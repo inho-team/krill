@@ -83,10 +83,10 @@ export function mountBrowserRoutes(
       return c.json(body, status)
     }
   }
-  const withAddress = async (c: Context, fn: (url: string, typed: boolean) => object | void) => {
+  const withAddress = async (c: Context, fn: (a: BrowserAddress) => object | void) => {
     const body = BrowserAddress.safeParse(await c.req.json().catch(() => null))
     if (!body.success) return c.json({ code: 'bad_request', message: '주소가 필요하다.' } satisfies ApiError, 400)
-    return run(c, () => fn(body.data.url, body.data.typed === true))
+    return run(c, () => fn(body.data))
   }
   const id = (c: Context) => c.req.param('id')!
   /** 이 화면이 움직여도 되는 페이지. 폰에는 내 탭이 없는 것과 같다. */
@@ -108,7 +108,9 @@ export function mountBrowserRoutes(
       if (!body.success) return c.json({ code: 'bad_request', message: '파일이 필요하다.' } satisfies ApiError, 400)
       return run(c, () => browser.openDoc(body.data))
     })
-  app.post(`${pages}/:id/navigate`, (c) => withAddress(c, (url, typed) => browser.navigate(pageId(c), url, typed)))
+  app.post(`${pages}/:id/navigate`, (c) =>
+    withAddress(c, (a) => browser.navigate(pageId(c), a.url, a.typed, phone ? undefined : a.host)),
+  )
   app.post(`${pages}/:id/back`, (c) => run(c, () => browser.back(pageId(c))))
   app.post(`${pages}/:id/reload`, (c) => run(c, () => browser.reload(pageId(c))))
   app.post(`${pages}/:id/act`, async (c) => {
