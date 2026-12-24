@@ -34,6 +34,7 @@ export default function Settings() {
         </Card>
         <UpdateCheck />
         <AwakeCard />
+        <Button label={t('bot.manage')} onPress={() => router.push('/bots')} />
         <Button label={t('admin.open')} onPress={() => router.push('/admin')} />
         <Button label={t('settings.unpair')} busy={busy} onPress={ask} />
       </View>
