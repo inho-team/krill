@@ -59,7 +59,7 @@ export function dragPane(down: PointerEvent, o: Options): (() => void) | undefin
   const from = down.target instanceof Element ? down.target : undefined
   if (down.button !== 0 || down.ctrlKey || down.pointerType === 'touch') return undefined
   const pane = from?.closest<HTMLElement>('[data-pane-id]')
-  if (!pane || !from?.closest('.pane-header') || from.closest('input,.pane-remove')) return undefined
+  if (!pane || !from?.closest('.pane-header') || from.closest('input,.pane-remove,.pane-images')) return undefined
   let overlay: HTMLElement | undefined
   let drop: Drop | undefined
 

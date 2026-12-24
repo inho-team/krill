@@ -11,11 +11,15 @@ type Options = {
   replaying(): boolean
   send(data: string): void
   onFont(step: 1 | -1 | 0): void
+  /** 그림을 붙였다. pasted는 클립보드에서 온 것이다. */
+  onImage(file: File, path: string, pasted: boolean): void
 }
 
 export type TerminalTools = {
   /** 메뉴의 붙여 넣기. 클립보드에 그림만 있으면 올리고 true를 준다. */
   pasteImage(): Promise<boolean>
+  /** 파일을 붙이고, 글이 있으면 이어서 붙인다. */
+  insert(files: File[], text?: string): Promise<void>
   dispose(): void
 }
 
@@ -28,7 +32,7 @@ const copyText = async (store: PitterStore, text: string) => {
 }
 
 /** 파일 붙여 넣기와 끌어 놓기, 글꼴 단축키, 프로그램의 클립보드 쓰기를 잇는다. */
-export function attachTools({ term, el, store, pane, replaying, send, onFont }: Options): TerminalTools {
+export function attachTools({ term, el, store, pane, replaying, send, onFont, onImage }: Options): TerminalTools {
   const { hostId, terminalId } = pane
   let disposed = false
   const mac = navigator.platform.startsWith('Mac')
@@ -51,7 +55,7 @@ export function attachTools({ term, el, store, pane, replaying, send, onFont }: 
   }
 
   /** 이 컴퓨터의 파일이면 그 경로를, 다른 기기의 터미널이면 올린 뒤 받은 경로를 넣는다. */
-  const insertFiles = async (files: File[]) => {
+  const insertFiles = async (files: File[], pasted: boolean, text?: string) => {
     const local = store.get().hosts.find((h) => h.id === hostId)?.isLocal === true
     const worktreeId = worktreeOf(store.get(), hostId, terminalId)?.worktreeId ?? pane.worktreeId
     try {
@@ -61,7 +65,9 @@ export function attachTools({ term, el, store, pane, replaying, send, onFont }: 
         paths.push(here || (await store.client.terminalFile(hostId, worktreeId, file)).path)
       }
       if (disposed) return
+      files.forEach((f, i) => f.type.startsWith('image/') && onImage(f, paths[i]!, pasted))
       send(pathInput(paths, term.modes.bracketedPasteMode))
+      if (text) term.paste(text)
       term.focus()
     } catch (e) {
       store.notify(e)
@@ -73,7 +79,7 @@ export function attachTools({ term, el, store, pane, replaying, send, onFont }: 
     if (!files.length || (e.clipboardData?.getData('text/plain') && !window.pitter?.filePath?.(files[0]!))) return
     e.preventDefault()
     e.stopPropagation()
-    void insertFiles(files)
+    void insertFiles(files, true)
   }
   const pasteImage = async () => {
     // 읽지 못하면 글 붙여 넣기가 이유를 알린다.
@@ -81,7 +87,7 @@ export function attachTools({ term, el, store, pane, replaying, send, onFont }: 
     const image = items.flatMap((i) => i.types.filter((t) => t.startsWith('image/')).map((t) => [i, t] as const))[0]
     if (!image || disposed || items.some((i) => i.types.includes('text/plain'))) return false
     const blob = await image[0].getType(image[1])
-    await insertFiles([new File([blob], `paste.${image[1].slice(6)}`, { type: image[1] })])
+    await insertFiles([new File([blob], `paste.${image[1].slice(6)}`, { type: image[1] })], true)
     return true
   }
 
@@ -100,7 +106,7 @@ export function attachTools({ term, el, store, pane, replaying, send, onFont }: 
     if (!hasFiles(e)) return
     e.preventDefault()
     e.stopPropagation()
-    void insertFiles([...e.dataTransfer!.files])
+    void insertFiles([...e.dataTransfer!.files], false)
   }
   el.addEventListener('paste', onPaste, true)
   el.addEventListener('dragover', onDragOver)
@@ -122,6 +128,7 @@ export function attachTools({ term, el, store, pane, replaying, send, onFont }: 
 
   return {
     pasteImage,
+    insert: (files, text) => insertFiles(files, false, text),
     dispose: () => {
       disposed = true
       osc.dispose()

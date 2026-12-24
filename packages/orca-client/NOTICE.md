@@ -72,6 +72,8 @@ SOFTWARE.
 
 ## 터미널 입력 관련 orca 파일
 
+- `src/shared/terminal/appearance/terminal-unicode-provider.ts`: 글자 폭(유니코드 11과 ZWJ 이모지)(`packages/protocol/src/terminal-width.ts`)
+- `src/renderer/src/components/terminal-pane/titles/TerminalRecentImages.tsx`: 최근에 붙인 그림을 칸 머리에 보이는 방법(`apps/web/src/terminal/TerminalImages.tsx`)
 - `src/shared/terminal/protocol/input-modes/terminal-mode-reset-profiles.ts`: 터미널 초기화에 쓰는 제어 문자열(`apps/web/src/terminal/terminal-tools.ts`의 `RESET`)
 - `src/shared/file-import/drop-staging-ignore.ts`, `src/renderer/src/runtime/files/imports/runtime-file-import-client.ts`: 끌어 놓은 파일을 두는 자리와 git에서 빼는 방법(`src/terminal-files.ts`)
 - `src/shared/terminal/pty/lifecycle/pty-running-work-probe.ts`: 도는 프로그램이 있는지 가리는 기준(`src/terminal-files.ts`의 `running`)

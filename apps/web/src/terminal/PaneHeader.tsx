@@ -1,5 +1,5 @@
 import { SquareTerminal, X } from 'lucide-react'
-import { useLayoutEffect, useRef, type MouseEventHandler } from 'react'
+import { useLayoutEffect, useRef, type MouseEventHandler, type ReactNode } from 'react'
 import { EngineMark, engineOf } from '../agent/EngineMark.js'
 import { usePitter, worktreeOf, type Pane, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
@@ -15,6 +15,7 @@ type Props = {
   edit(): void
   finish(title?: string, focus?: boolean): void
   context: MouseEventHandler<HTMLDivElement>
+  children?: ReactNode
 }
 
 function TitleInput({ initial, finish }: { initial: string; finish: Props['finish'] }) {
@@ -61,7 +62,7 @@ function TitleInput({ initial, finish }: { initial: string; finish: Props['finis
   )
 }
 
-export function PaneHeader({ store, pane, agent, selected, editing, canEdit, edit, finish, context }: Props) {
+export function PaneHeader({ store, pane, agent, selected, editing, canEdit, edit, finish, context, children }: Props) {
   const { t } = useI18n()
   const summary = usePitter(store, (s) => s.agents[pane.hostId]?.find((a) => a.terminalId === pane.terminalId))
   const folder = usePitter(store, (s) => {
@@ -105,6 +106,7 @@ export function PaneHeader({ store, pane, agent, selected, editing, canEdit, edi
             </button>
             {detail && <span>{detail}</span>}
           </div>
+          {children}
           {attention && <small>{t('agent.status.attention')}</small>}
           {pane.paneTitle && (
             <button

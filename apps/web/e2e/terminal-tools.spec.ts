@@ -140,3 +140,32 @@ test('칸 머리를 끌어 자리를 바꾸고, 탭 줄에 놓으면 새 탭이 
   await run(page, 'echo still-$((40+2))')
   await expect(panes).toContainText('still-42', { timeout: 20_000 })
 })
+
+test('붙인 그림은 칸 머리에 남아 다시 볼 수 있고, 이모지는 두 칸을 차지한다', async ({ page }) => {
+  await open(page)
+  await page.locator('.xterm textarea').evaluate((el) => {
+    const bytes = Uint8Array.from(
+      atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='),
+      (c) => c.charCodeAt(0),
+    )
+    const data = new DataTransfer()
+    data.items.add(new File([bytes], 'shot.png', { type: 'image/png' }))
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  })
+  const chip = page.locator('.pane-image > button')
+  await expect(chip).toHaveText('Pasted image', { timeout: 20_000 })
+  await expect(rows(page)).toContainText('.png')
+  await chip.hover()
+  await expect(page.getByRole('button', { name: 'Copy path' })).toBeVisible()
+  await page.getByRole('button', { name: 'Copy path' }).click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/\.png$/)
+  await chip.click()
+  await expect(page.locator('dialog img')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('dialog')).toHaveCount(0)
+  await page.locator('.xterm').click()
+  await page.keyboard.press('Control+c')
+  // 이모지 뒤에서 커서 위치를 물어 폭을 확인한다.
+  await run(page, `printf '👩‍💻🧪\\033[6n'; IFS= read -rs -d R p; echo "pos=\${p#*;}"`)
+  await expect(rows(page)).toContainText('pos=5', { timeout: 20_000 })
+})

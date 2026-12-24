@@ -1,3 +1,6 @@
+import { TerminalImages, useSentImages } from './TerminalImages.js'
+import { Unicode11Addon } from '@xterm/addon-unicode11'
+import { measureWideEmoji } from '@pitter/protocol'
 import { HandoffDialog } from './HandoffDialog.js'
 import { ForkDialog } from './ForkDialog.js'
 import type { Fork } from './session-fork.js'
@@ -102,6 +105,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       .finally(() => setSaving(false))
   }
   const tools = useRef<TerminalTools | null>(null)
+  const [images, addImage] = useSentImages()
   const pendingPaste = useRef<AbortController | null>(null)
   useEffect(() => {
     const cancel = () => pendingPaste.current?.abort()
@@ -189,6 +193,8 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     term.loadAddon(fit)
     term.loadAddon(new WebLinksAddon(openLink, { hover, leave }))
     const clearFiles = registerFileLinks(term, store, hostId, terminalId, worktreeId)
+    term.loadAddon(new Unicode11Addon())
+    measureWideEmoji(term)
     term.open(el)
     /** 칸에 맞는 크기를 잰다. 폰 크기로 쓰는 krill 터미널은 그 크기로 두고, 되돌릴 크기만 알린다. */
     const measure = () => {
@@ -239,6 +245,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       replaying: () => replaying,
       send: (d) => batcher.push(d),
       onFont: (step) => setBigger((n) => (step ? Math.max(-24, Math.min(24, n + step)) : 0)),
+      onImage: addImage,
     })
     tools.current = attached
     // 크기가 바뀌면 100ms 묶어서 한 번만 알린다.
@@ -269,7 +276,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       term.dispose()
       termRef.current = null
     }
-  }, [store, hostId, terminalId, worktreeId, mobile, phone, applyLatch])
+  }, [store, hostId, terminalId, worktreeId, mobile, phone, applyLatch, addImage])
 
   // 다음 프레임에 이전 칸으로 초점을 돌리면 그사이에 선택한 다른 칸의 입력을 가로챈다.
   const wasChat = useRef(false)
@@ -399,7 +406,13 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
             canEdit={canEdit}
             finish={finish}
             context={context}
-          />
+          >
+            <TerminalImages
+              store={store}
+              images={images}
+              onSave={(file, notes) => void tools.current?.insert([file], notes)}
+            />
+          </PaneHeader>
         </div>
       )}
       <div
