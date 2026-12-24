@@ -93,6 +93,6 @@ type FileWriteResult = { state: 'saved'; version: string } | { state: 'conflict'
 
 ### Task 5: 확인과 기록
 
-- [ ] 실제 서버로 "에이전트가 고친 파일을 덮어쓰지 않는다"와 "rebase 충돌을 풀고 이어 한다"를 확인한다
-- [ ] 편집기를 열기 전과 뒤의 메모리를 잰다
-- [ ] `docs/analysis/`에 결과를 적고 색인과 로드맵 9절을 고친다
+- [x] 실제 서버로 "에이전트가 고친 파일을 덮어쓰지 않는다"와 "rebase 충돌을 풀고 이어 한다"를 확인한다
+- [x] 편집기를 열기 전과 뒤의 메모리를 잰다
+- [x] `docs/analysis/`에 결과를 적고 색인과 로드맵 9절을 고친다
