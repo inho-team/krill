@@ -13,7 +13,6 @@ import {
   MonitorIcon,
   PhoneIcon,
   PlusIcon,
-  SplitIcon,
   TerminalIcon,
 } from '../theme/icons.js'
 import { useLongPress } from '../theme/long-press.js'
@@ -71,7 +70,6 @@ type Props = {
   onActivate(id: string): void
   onClose(id: string): void
   onNewTab(): void
-  onSplitRight(): void
   onContextMenu?(id: string, x: number, y: number): void
   /** + 버튼 아래에 열린 메뉴(없으면 null). */
   menu: ReactNode
@@ -100,7 +98,6 @@ export function TabRow(props: Props) {
     onActivate,
     onClose,
     onNewTab,
-    onSplitRight,
     onContextMenu,
     menu,
     hostNames = {},
@@ -315,88 +312,79 @@ export function TabRow(props: Props) {
         </button>
         {menu}
       </div>
-      <div className="tab-drag-space" />
-      <div className="tab-actions" onMouseDown={(e) => e.stopPropagation()}>
-        <button
-          className="tab-action"
-          aria-label={t('tabs.splitRight')}
-          title={t('tabs.splitRight')}
-          onClick={onSplitRight}
-          disabled={tabs.find((x) => x.id === activeTabId)?.kind !== 'terminal'}
-        >
-          <SplitIcon size={15} />
-        </button>
-        <button
-          className="tab-action"
-          aria-label={t('tabs.more')}
-          title={t('tabs.more')}
-          aria-expanded={moreOpen}
-          onClick={() => {
-            onMenuDismiss?.()
-            setMoreOpen((o) => !o)
-          }}
-        >
-          <DotsIcon size={16} />
-        </button>
-        {moreOpen && (
-          <div
-            role="menu"
-            style={{
-              position: 'absolute',
-              top: 38,
-              right: 8,
-              zIndex: 20,
-              width: 260,
-              maxHeight: 'calc(100dvh - 90px)',
-              overflowY: 'auto',
-              padding: 6,
-              borderRadius: 10,
-              background: 'var(--menu)',
-              border: '1px solid var(--line3)',
-              boxShadow: '0 12px 32px rgba(0,0,0,.5)',
+      {(overflow || moreOpen) && (
+        <div className="tab-actions" onMouseDown={(e) => e.stopPropagation()}>
+          <button
+            className="tab-action"
+            aria-label={t('tabs.more')}
+            title={t('tabs.more')}
+            aria-expanded={moreOpen}
+            onClick={() => {
+              onMenuDismiss?.()
+              setMoreOpen((o) => !o)
             }}
           >
-            {tabs.length === 0 && (
-              <div style={{ padding: '8px 10px', color: 'var(--muted)' }}>{t('tabs.moreEmpty')}</div>
-            )}
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                role="menuitem"
-                className="row"
-                onClick={() => {
-                  onActivate(tab.id)
-                  setMoreOpen(false)
-                }}
-                style={{
-                  width: '100%',
-                  height: 30,
-                  padding: '0 10px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  fontSize: 12.5,
-                  color: tab.id === activeTabId ? 'var(--text)' : 'var(--text3)',
-                }}
-              >
-                <TabIcon tab={tab} size={14} members={members} />
-                <span
+            <DotsIcon size={16} />
+          </button>
+          {moreOpen && (
+            <div
+              role="menu"
+              style={{
+                position: 'absolute',
+                top: 38,
+                right: 0,
+                zIndex: 20,
+                width: 260,
+                maxHeight: 'calc(100dvh - 90px)',
+                overflowY: 'auto',
+                padding: 6,
+                borderRadius: 10,
+                background: 'var(--menu)',
+                border: '1px solid var(--line3)',
+                boxShadow: '0 12px 32px rgba(0,0,0,.5)',
+              }}
+            >
+              {tabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  role="menuitem"
+                  className="row"
+                  onClick={() => {
+                    onActivate(tab.id)
+                    setMoreOpen(false)
+                  }}
                   style={{
-                    flex: 1,
-                    minWidth: 0,
-                    textAlign: 'left',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
+                    width: '100%',
+                    height: 30,
+                    padding: '0 10px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    fontSize: 12.5,
+                    color: tab.id === activeTabId ? 'var(--text)' : 'var(--text3)',
                   }}
                 >
-                  {tabTitle(tab) || t('browser.newTab')}
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+                  <TabIcon tab={tab} size={14} members={members} />
+                  <span
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      textAlign: 'left',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {tabTitle(tab) || t('browser.newTab')}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {/* 탭이 가득 차도 창을 잡을 자리를 남긴다. */}
+      <div className="tab-drag-space" />
       {props.end && <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>{props.end}</div>}
     </div>
   )

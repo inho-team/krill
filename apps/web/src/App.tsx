@@ -514,23 +514,32 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               }}
               onClose={store.leaveTab}
               onNewTab={() => setMenuOpen((o) => !o)}
-              onSplitRight={() => activeTabId && void store.splitRight(activeTabId)}
               hostNames={Object.fromEntries(hosts.map((h) => [h.id, h.name]))}
               agentStatus={agentStatus}
               unsaved={unsavedTabs}
               onContextMenu={(id, x, y) => {
                 const tab = tabs.find((tb) => tb.id === id)
                 const items = tab ? tabMenuItems(store, tab, t) : []
+                if (tab?.kind === 'terminal')
+                  items.unshift({
+                    label: t('tabs.splitRight'),
+                    run: () => void store.splitRight(tab.id).catch(store.notify),
+                  })
                 if (items.length) setCtx({ items, x, y })
               }}
               menu={
                 menuOpen ? (
                   <NewTabMenu
                     onTerminal={newTerminal}
-                    onSimulator={() => {
-                      setMenuOpen(false)
-                      setPickingDevice(true)
-                    }}
+                    // 시뮬레이터는 이 컴퓨터의 것만 열므로 Windows 앱에는 두지 않는다.
+                    onSimulator={
+                      window.pitter?.platform === 'win32'
+                        ? undefined
+                        : () => {
+                            setMenuOpen(false)
+                            setPickingDevice(true)
+                          }
+                    }
                     onBrowser={window.pitter?.browser ? newBrowser : undefined}
                     screens={screenHosts(hosts)}
                     onScreen={(hostId) => {
@@ -870,6 +879,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             : {})}
           members={members}
           spaces={spaces}
+          onNewMember={() => setEditing('new')}
           onSave={(d) => (teamAt === 'new' ? store.createTeam(d) : store.patchTeam(teamAt, d))}
           onCreateAndEdit={async (d) => {
             await store.createTeam(d)

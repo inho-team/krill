@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { App } from '../src/App.js'
 import { createPitterStore } from '../src/api/store.js'
-import { DevicePicker, defaultDeviceHost } from '../src/device/DevicePicker.js'
+import { DevicePicker } from '../src/device/DevicePicker.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { connectedHost, fakeClient, sampleTree } from './fake-client.js'
 
@@ -62,57 +62,64 @@ test('groups by platform with state', async () => {
   expect(fake.deviceCalls).toEqual(['list:h1'])
 })
 
-test('browser and space tabs have no host, so the default falls back to the worktree host', async () => {
-  const { store } = setup()
+const open = async (store: ReturnType<typeof setup>['store']) => {
+  render(
+    <I18nProvider lang="en">
+      <DevicePicker store={store} onClose={() => {}} />
+    </I18nProvider>,
+  )
   await flush()
-  store.selectWorktree({ hostId: 'h2', worktreeId: 'wt-main' })
-  const state = store.get()
-  for (const tab of [
-    { id: 'b1', kind: 'browser' as const, pageId: 'p1', title: 'Example' },
-    { id: 's1', kind: 'space' as const, spaceId: 'sp1', title: 'Space' },
-  ])
-    expect(defaultDeviceHost({ ...state, tabs: [tab], activeTabId: tab.id })).toBe('h2')
-})
+}
 
-test('defaults to tab worktree host', async () => {
+test('다른 기기의 워크트리를 골라도 이 컴퓨터의 기기만 보인다', async () => {
   const { fake, store } = setup()
   await flush()
-  // 활성 탭이 없으면 고른 워크트리의 기기.
   store.selectWorktree({ hostId: 'h2', worktreeId: 'wt-main' })
-  expect(defaultDeviceHost(store.get())).toBe('h2')
-  // 활성 탭이 있으면 그 탭의 기기.
-  store.attachTerminal('h1', 'term-1', 'zsh')
-  expect(defaultDeviceHost(store.get())).toBe('h1')
-  store.attachTerminal('h2', 'term-1', 'zsh')
-  render(
-    <I18nProvider lang="en">
-      <DevicePicker store={store} onClose={() => {}} />
-    </I18nProvider>,
-  )
-  await flush()
-  expect(fake.deviceCalls).toEqual(['list:h2'])
-  expect((screen.getByRole('combobox', { name: 'Computer' }) as HTMLSelectElement).value).toBe('h2')
-  expect(screen.getByRole('button', { name: /Pixel_7/ })).toBeTruthy()
-  // 다른 기기로 바꿀 수 있다.
-  fireEvent.change(screen.getByRole('combobox', { name: 'Computer' }), { target: { value: 'h1' } })
-  await flush()
-  expect(fake.deviceCalls).toEqual(['list:h2', 'list:h1'])
-  expect(screen.getByRole('button', { name: /iPhone 17/ })).toBeTruthy()
+  await open(store)
+  expect(fake.deviceCalls).toEqual(['list:h1'])
+  expect(screen.queryByRole('combobox')).toBeNull()
+  expect(screen.queryByText('Mac mini')).toBeNull()
 })
 
-test('shows availability message when ios unavailable', async () => {
-  const { store } = setup()
+test('Android SDK가 없으면 설치 안내와 공식 다운로드를, iOS는 orca가 준 까닭을 보인다', async () => {
+  const { fake, store } = setup()
+  fake.deviceLists.h1 = {
+    devices: [],
+    ios: { available: false, message: 'Xcode command line tools are missing' },
+    android: { available: false, message: 'raw orca message' },
+  }
   await flush()
-  store.selectWorktree({ hostId: 'h2', worktreeId: 'wt-main' })
+  await open(store)
+  expect(within(screen.getByRole('group', { name: 'iOS' })).getByText(/Xcode command line/)).toBeTruthy()
+  const android = screen.getByRole('group', { name: 'Android' })
+  expect(within(android).queryByText('raw orca message')).toBeNull()
+  const link = within(android).getByRole('link', { name: 'Download Android Studio' })
+  expect(link.getAttribute('href')).toBe('https://developer.android.com/studio')
+})
+
+test('이 컴퓨터의 orca가 연결되지 않았으면 다른 기기를 묻지 않고 알린다', async () => {
+  const fake = fakeClient({ hosts: [connectedHost({ id: 'h2', name: 'Mac mini', isLocal: false })] })
+  const store = createPitterStore(fake.client)
+  store.start()
+  await flush()
+  await open(store)
+  expect(screen.getByText(/is not connected/)).toBeTruthy()
+  expect(fake.deviceCalls).toEqual([])
+})
+
+test('Windows 앱의 + 메뉴에는 새 시뮬레이터가 없다', async () => {
+  const { store } = setup()
+  vi.stubGlobal('pitter', { platform: 'win32' })
   render(
     <I18nProvider lang="en">
-      <DevicePicker store={store} onClose={() => {}} />
+      <App store={store} version="0" renderTab={() => null} />
     </I18nProvider>,
   )
   await flush()
-  const ios = screen.getByRole('group', { name: 'iOS' })
-  expect(within(ios).getByText('Xcode command line tools are missing')).toBeTruthy()
-  expect(within(ios).queryAllByRole('button')).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button', { name: 'New tab' }))
+  expect(screen.getByRole('menuitem', { name: /Terminal/ })).toBeTruthy()
+  expect(screen.queryByRole('menuitem', { name: /New simulator/ })).toBeNull()
+  vi.unstubAllGlobals()
 })
 
 test('New simulator in the + menu opens the picker (ko)', async () => {

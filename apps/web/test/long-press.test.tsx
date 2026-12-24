@@ -23,7 +23,6 @@ function rig() {
         onActivate={onActivate}
         onClose={noop}
         onNewTab={noop}
-        onSplitRight={noop}
         onContextMenu={onMenu}
         menu={null}
       />

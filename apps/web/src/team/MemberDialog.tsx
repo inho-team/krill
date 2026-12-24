@@ -80,7 +80,8 @@ export function MemberDialog({
     <DialogFrame
       title={title}
       maxWidth={540}
-      zIndex={40}
+      // 새 팀 창 위에서도 열린다.
+      zIndex={43}
       onClose={onClose}
       footer={
         <>

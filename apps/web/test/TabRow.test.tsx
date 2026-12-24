@@ -11,15 +11,7 @@ const noop = () => undefined
 const renderRow = () =>
   render(
     <I18nProvider lang="en">
-      <TabRow
-        tabs={tabs}
-        activeTabId="a"
-        onActivate={noop}
-        onClose={noop}
-        onNewTab={noop}
-        onSplitRight={noop}
-        menu={null}
-      />
+      <TabRow tabs={tabs} activeTabId="a" onActivate={noop} onClose={noop} onNewTab={noop} menu={null} />
     </I18nProvider>,
   )
 

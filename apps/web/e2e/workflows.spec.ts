@@ -70,6 +70,7 @@ test('create a member and a team whose default space is the test worktree, then 
   const space = t.getByLabel('Default space')
   const value = await space.locator('option', { hasText: 'krill-conf-' }).first().getAttribute('value')
   await space.selectOption(value!)
+  await t.getByRole('button', { name: 'More settings' }).click()
   await t.getByRole('button', { name: /Blank workflow/ }).click()
   await t.getByRole('button', { name: 'Create and edit workflow' }).click()
   const dlg = page.getByRole('dialog', { name: 'New workflow' })

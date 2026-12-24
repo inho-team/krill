@@ -173,6 +173,8 @@ export function MemberSheet(p: {
 }
 
 /** 모바일 새 팀 시트(시안 5.14절): 이름·팀원·워크플로우. 색·기본 스페이스는 데스크톱에서 고친다. */
+const quiet = { fontSize: 12, color: 'var(--muted)', wordBreak: 'keep-all' } as const
+
 export function NewTeamSheet(p: { members: Member[]; onCreate(input: TeamInput): Promise<void>; onClose(): void }) {
   const { t } = useI18n()
   const [name, setName] = useState('')
@@ -183,10 +185,18 @@ export function NewTeamSheet(p: { members: Member[]; onCreate(input: TeamInput):
     <Sheet title={t('teamDlg.new')} onClose={p.onClose}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '0 8px' }}>
         <Field label={t('teamDlg.name')}>
-          <input value={name} onChange={(e) => setName(e.target.value)} style={field} />
+          <input
+            value={name}
+            required
+            placeholder={t('teamDlg.nameHint')}
+            onChange={(e) => setName(e.target.value)}
+            style={field}
+          />
         </Field>
+        {!name.trim() && <span style={quiet}>{t('teamDlg.nameNeeded')}</span>}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <span style={fieldLabel}>{t('teamDlg.members')}</span>
+          {p.members.length === 0 && <span style={quiet}>{t('teamDlg.noMembers')}</span>}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
             {p.members.map((m) => {
               const on = ids.includes(m.id)
@@ -235,6 +245,7 @@ export function NewTeamSheet(p: { members: Member[]; onCreate(input: TeamInput):
               <span style={{ fontSize: 12, color: 'var(--muted)' }}>{t(`teamDlg.wf.${w}.desc`)}</span>
             </button>
           ))}
+          <span style={quiet}>{t('teamDlg.workflowOff')}</span>
         </div>
         <Buttons
           ok={t('teamDlg.create')}
