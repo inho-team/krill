@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { test, expect, vi } from 'vitest'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { fakeClient } from './fake-client.js'
 import { Schedule } from '../src/schedule/Schedule.js'
 
@@ -30,7 +30,7 @@ test('Google 일정은 별도 API로 저장하며 AI 작업이나 내부 일정�
       },
     ],
   }
-  const store = createKrillStore(client)
+  const store = createPitterStore(client)
   render(<Schedule store={store} close={() => {}} openTicket={() => {}} />)
   const click = async (name: string) => fireEvent.click(await screen.findByRole('button', { name }))
   await click('Study')
@@ -60,7 +60,7 @@ test('Google 연결을 취소하면 다시 연결할 수 있게 오류를 남긴
   client.calendar.connect = async () => {
     throw new Error('canceled')
   }
-  render(<Schedule store={createKrillStore(client)} close={() => {}} openTicket={() => {}} />)
+  render(<Schedule store={createPitterStore(client)} close={() => {}} openTicket={() => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Google Calendar' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Connect Google account' }))
   expect((await screen.findByRole('alert')).textContent).toContain('Google Calendar request failed')

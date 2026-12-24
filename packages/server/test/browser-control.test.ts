@@ -1,5 +1,5 @@
-import { ActionError, type ActionResult, type Cdp } from '@krill/browser'
-import type { BrowserPageAction } from '@krill/protocol'
+import { ActionError, type ActionResult, type Cdp } from '@pitter/browser'
+import type { BrowserPageAction } from '@pitter/protocol'
 import { afterEach, expect, test, vi } from 'vitest'
 import { BrowserAgents, type Driver, type Resumed } from '../src/browser-agent.js'
 import { BrowserService } from '../src/browser.js'
@@ -29,7 +29,7 @@ async function rig() {
     dispose: () => {},
   }
   fake.host.cdp = async () => cdp
-  const browser = new BrowserService({ store, host: fake.host, krillPorts: () => [47800] })
+  const browser = new BrowserService({ store, host: fake.host, pitterPorts: () => [47800] })
   const agents = new BrowserAgents({
     browser,
     store,

@@ -1,4 +1,4 @@
-import type { ReviewNote } from '@krill/protocol'
+import type { ReviewNote } from '@pitter/protocol'
 import { Fragment, useMemo, useState } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { diffLines, foldDiff, takeParts, type DiffLine } from './diff.js'

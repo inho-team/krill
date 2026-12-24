@@ -1,4 +1,4 @@
-import { OrcaRpcError, SendOutcomeUnknown, UnexpectedOrcaResponse } from '@krill/orca-client'
+import { OrcaRpcError, SendOutcomeUnknown, UnexpectedOrcaResponse } from '@pitter/orca-client'
 import {
   flat,
   type CliRead,
@@ -7,7 +7,7 @@ import {
   type CliSent,
   type CliStart,
   type CliWait,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { allow, type CliCaller } from './cli-caller.js'
 import { LookupError, only, type At, type CliLookup } from './cli-lookup.js'
 import type { HostsService } from './hosts-service.js'

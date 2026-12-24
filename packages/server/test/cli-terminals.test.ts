@@ -7,11 +7,11 @@ import {
   UnexpectedOrcaResponse,
   type TerminalKeys,
   type TerminalOccupant,
-} from '@krill/orca-client'
-import type { RemoteStatus } from '@krill/protocol'
+} from '@pitter/orca-client'
+import type { RemoteStatus } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { CliTerminals } from '../src/cli-terminals.js'
-import { startKrillServer } from '../src/index.js'
+import { startPitterServer } from '../src/index.js'
 import type { OrcaDeps } from '../src/orca-deps.js'
 import { cleanup, down, failure, fakeDeps, rig, term, wt, type Fake } from './cli-fixture.js'
 import { TOKEN } from './helpers.js'
@@ -263,7 +263,7 @@ test('기록은 1000개까지만 남긴다', async () => {
 
 test('경로: 응답 모양, 입력 검사, 토큰과 외부 포트', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'krill-terminals-'))
-  const server = await startKrillServer({
+  const server = await startPitterServer({
     dataDir,
     sessionToken: TOKEN,
     port: 0,

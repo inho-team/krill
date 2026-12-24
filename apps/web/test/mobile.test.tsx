@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { PairScreen } from '../src/mobile/PairScreen.js'
 import { SessionScreen } from '../src/mobile/SessionScreen.js'
@@ -13,7 +13,7 @@ const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 
 async function setup() {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   await flush()
   act(() =>

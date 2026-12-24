@@ -11,7 +11,7 @@ import type {
   GitHistory,
   GitRef,
   GitStatus,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import * as z from 'zod'
 import { OrcaRpcError } from './errors.js'
 import { expectShape, UnexpectedOrcaResponse } from './expect-shape.js'

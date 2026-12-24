@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import type { AgentStatusSink, AgentStreamSink, HostState, TerminalStreamSink } from '@krill/orca-client'
+import type { AgentStatusSink, AgentStreamSink, HostState, TerminalStreamSink } from '@pitter/orca-client'
 import type { OrcaDeps } from '../src/orca-deps.js'
 
 /** 시험용 가짜 orca. 실제 RPC 없이 서버 동작만 본다. */
@@ -179,6 +179,30 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       act: async (_c, wt, action) => {
         agentCalls.push({ method: 'git.act', args: [wt, action] })
         return { ok: true as const }
+      },
+    },
+    reviews: {
+      repo: async () => ({ owner: 'me', repo: 'app' }),
+      eligibility: async (_c, a) => {
+        agentCalls.push({ method: 'review.eligibility', args: [a] })
+        return { provider: 'github', block: null, review: null, lookup: 'not_found', base: 'origin/main' }
+      },
+      forBranch: async (_c, a) => {
+        agentCalls.push({ method: 'review.forBranch', args: [a] })
+        return null
+      },
+      create: async (_c, a) => {
+        agentCalls.push({ method: 'review.create', args: [a] })
+        return { state: 'created', number: 7, url: 'https://github.com/me/app/pull/7' }
+      },
+      checks: async (_c, a) => {
+        agentCalls.push({ method: 'review.checks', args: [a] })
+        return []
+      },
+      check: async () => null,
+      rerun: async (_c, a) => {
+        agentCalls.push({ method: 'review.rerun', args: [a] })
+        return 1
       },
     },
     usage: {

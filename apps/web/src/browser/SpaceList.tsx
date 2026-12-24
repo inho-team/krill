@@ -1,4 +1,4 @@
-import type { BrowserSpaceView } from '@krill/protocol'
+import type { BrowserSpaceView } from '@pitter/protocol'
 import { useI18n } from '../i18n/index.js'
 import { GlobeIcon } from '../theme/icons.js'
 

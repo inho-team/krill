@@ -1,4 +1,4 @@
-import type { AgentModel } from '@krill/protocol'
+import type { AgentModel } from '@pitter/protocol'
 import { useI18n } from '../i18n/index.js'
 import { EngineMark } from './EngineMark.js'
 import { Popover } from './Popover.js'

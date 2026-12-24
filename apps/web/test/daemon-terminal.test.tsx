@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import type { HostSummary, TreeRepo } from '@krill/protocol'
+import type { HostSummary, TreeRepo } from '@pitter/protocol'
 import { expect, test, vi } from 'vitest'
-import { createKrillStore, worktreeOptions } from '../src/api/store.js'
+import { createPitterStore, worktreeOptions } from '../src/api/store.js'
 import { SpacesTree } from '../src/chrome/SpacesTree.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { ChangesScreen } from '../src/mobile/ChangesScreen.js'
@@ -35,7 +35,7 @@ const tree: TreeRepo[] = [
 
 async function setup(host: Partial<HostSummary> = {}) {
   const fake = fakeClient({ hosts: [connectedHost(host)], trees: { h1: tree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   await flush()
   return { fake, store }

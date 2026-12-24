@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test } from 'vitest'
 import { App } from '../src/App.js'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { connectedHost, fakeClient, sampleTree } from './fake-client.js'
 
@@ -9,12 +9,12 @@ type Cmd = 'new-terminal' | 'new-browser' | 'close-tab' | 'settings'
 let fire: ((c: Cmd) => void) | undefined
 
 afterEach(() => {
-  delete (window as { krill?: unknown }).krill
+  delete (window as { pitter?: unknown }).pitter
   fire = undefined
 })
 
 async function setup() {
-  window.krill = {
+  window.pitter = {
     sessionToken: 't',
     appVersion: '0',
     platform: 'darwin',
@@ -24,7 +24,7 @@ async function setup() {
     },
   }
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   render(
     <I18nProvider lang="en">
       <App store={store} version="0" renderTab={() => null} />

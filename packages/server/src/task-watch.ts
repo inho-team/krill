@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { OrcaRpcError, SendRefused, type OpenAgent } from '@krill/orca-client'
-import type { AgentSummary, CliTask, CliTaskState } from '@krill/protocol'
+import { OrcaRpcError, SendRefused, type OpenAgent } from '@pitter/orca-client'
+import type { AgentSummary, CliTask, CliTaskState } from '@pitter/protocol'
 import type { AgentStatusWatcher } from './agent-status.js'
 import { LookupError } from './cli-lookup.js'
 import type { TaskWatchPort } from './cli-tasks.js'

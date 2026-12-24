@@ -1,7 +1,7 @@
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { DeviceSummary } from '@krill/protocol'
+import type { DeviceSummary } from '@pitter/protocol'
 
 export type StoredHost = {
   id: string

@@ -1,4 +1,4 @@
-import type { WhoAmI } from '@krill/protocol'
+import type { WhoAmI } from '@pitter/protocol'
 import { useSyncExternalStore } from 'react'
 
 /** 폰 화면 기준 너비(목업 390, 여유 있게 640까지). */

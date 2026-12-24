@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { pickOnce, type Mouse, type Picked } from '@krill/browser'
-import type { PickedElement } from '@krill/protocol'
+import { pickOnce, type Mouse, type Picked } from '@pitter/browser'
+import type { PickedElement } from '@pitter/protocol'
 import type { BrowserAgents } from './browser-agent.js'
 import type { BrowserService } from './browser.js'
 import { BrowserError } from './browser-url.js'

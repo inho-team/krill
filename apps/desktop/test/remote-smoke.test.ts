@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { startKrillServer, type KrillServer } from '@krill/server'
+import { startPitterServer, type PitterServer } from '@pitter/server'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { fakeOrca } from '../../../packages/server/test/fake-orca.js'
 import { expectNoTitleBar } from './title-bar.js'
@@ -11,7 +11,7 @@ import { expectNoTitleBar } from './title-bar.js'
 // 원격 모드(Windows 앱)를 맥에서 KRILL_REMOTE=1로 띄워, 시험 안에서 켠 krill 서버(가짜 orca)에 붙인다.
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 const TOKEN = 'remote-smoke-token-0000000000000000000000000000000000'
-let server: KrillServer
+let server: PitterServer
 let ext: string
 let code: string
 let userData: string
@@ -28,7 +28,7 @@ const local = (p: string, init: RequestInit = {}) =>
 beforeAll(async () => {
   dataDir = mkdtempSync(join(tmpdir(), 'krill-remote-server-'))
   userData = mkdtempSync(join(tmpdir(), 'krill-remote-app-'))
-  server = await startKrillServer({
+  server = await startPitterServer({
     dataDir,
     sessionToken: TOKEN,
     port: 0,
@@ -81,7 +81,7 @@ test('원격 모드: 주소를 받고 컴퓨터를 등록해 맥북 krill 화면
   expect(new URL(win.url()).origin).toBe(ext)
   await expectNoTitleBar(win, ['.titlebar-left img', '.rail button', '[data-region="right"] [role="tab"]'])
   const k = await win.evaluate(() => {
-    const w = (window as unknown as { krill?: Record<string, unknown> }).krill
+    const w = (window as unknown as { pitter?: Record<string, unknown> }).pitter
     return { remote: w?.remote, token: w?.sessionToken, caffeinate: 'caffeinate' in (w ?? {}) }
   })
   expect(k).toEqual({ remote: true, token: '', caffeinate: false })

@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { randomUUID } from 'node:crypto'
-import { type Ticket, type TicketInput, type TicketPatch, type TicketsSnapshot } from '@krill/protocol'
+import { type Ticket, type TicketInput, type TicketPatch, type TicketsSnapshot } from '@pitter/protocol'
 import type { Store } from './store.js'
 import { TeamBadInput, TeamNotFound } from './teams.js'
 

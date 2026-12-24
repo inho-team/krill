@@ -1,5 +1,5 @@
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import type { PickedElement } from '@krill/protocol'
+import type { PickedElement } from '@pitter/protocol'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,9 +11,9 @@ import { startSite } from './site.js'
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 const AREA = { x: 300, y: 200, width: 700, height: 500 }
 declare global {
-  var krillFocused: () => number
+  var pitterFocused: () => number
 }
-type Krill = { krill: { sessionToken: string } }
+type Bridge = { pitter: { sessionToken: string } }
 let app: ElectronApplication
 let win: Page
 let userData: string
@@ -36,7 +36,8 @@ afterAll(async () => {
   rmSync(userData, { recursive: true, force: true, maxRetries: 5 })
 }, 20_000)
 
-const place = (id: string) => win.evaluate(`window.krill.browser.place(${JSON.stringify(id)}, ${JSON.stringify(AREA)})`)
+const place = (id: string) =>
+  win.evaluate(`window.pitter.browser.place(${JSON.stringify(id)}, ${JSON.stringify(AREA)})`)
 /** 시험 페이지의 webContents에서 일한다. */
 const at = <T>(what: 'js' | 'attached' | 'cdp', code = '', params: object = {}) =>
   app.evaluate(
@@ -54,7 +55,7 @@ const pick = (id = page) =>
     (i) =>
       fetch(`/api/v1/browser/pages/${i}/pick`, {
         method: 'POST',
-        headers: { authorization: `Bearer ${(window as unknown as Krill).krill.sessionToken}` },
+        headers: { authorization: `Bearer ${(window as unknown as Bridge).pitter.sessionToken}` },
       }).then((r) => r.json() as Promise<{ element: PickedElement | null }>),
     id,
   )
@@ -89,7 +90,7 @@ const look = (image: string) =>
 beforeEach(async () => {
   // 앞 시험의 페이지가 다 닫힌 다음에 연다. 늦게 닫히면 주소가 같은 새 페이지와 헷갈린다.
   await app.evaluate(() => {
-    const browser = globalThis.krillBrowser
+    const browser = globalThis.pitterBrowser
     for (const p of browser.snapshot().pages) browser.closePage(p.id)
   })
   await expect
@@ -97,7 +98,7 @@ beforeEach(async () => {
       app.evaluate(({ webContents }) => webContents.getAllWebContents().some((w) => w.getURL().endsWith('/pick'))),
     )
     .toBe(false)
-  page = await app.evaluate((_e, u) => globalThis.krillBrowser.openMine(u).id, `${site.url}/pick`)
+  page = await app.evaluate((_e, u) => globalThis.pitterBrowser.openMine(u).id, `${site.url}/pick`)
   await expect
     .poll(() => at<string>('js', 'document.readyState + !!document.getElementById("low")').catch(() => ''))
     .toBe('completetrue')
@@ -205,14 +206,14 @@ test('입력을 받던 페이지를 떼면 krill 창이 입력을 받는다', as
         let n = 0
         inner.isFocused = () => a.focused
         outer.focus = () => void n++
-        globalThis.krillFocused = () => n
+        globalThis.pitterFocused = () => n
       },
       { focused, url: new URL(win.url()).origin },
     )
   const drop = async () => {
-    await win.evaluate(`window.krill.browser.place(${JSON.stringify(page)}, null)`)
+    await win.evaluate(`window.pitter.browser.place(${JSON.stringify(page)}, null)`)
     await new Promise((r) => setTimeout(r, 200))
-    return app.evaluate(() => globalThis.krillFocused())
+    return app.evaluate(() => globalThis.pitterFocused())
   }
   await moved(false)
   expect(await drop()).toBe(0)
@@ -312,7 +313,7 @@ test('화면이 요청을 끊거나 탭을 닫으면 고르기가 끝난다', as
     return fetch(`/api/v1/browser/pages/${i}/pick`, {
       method: 'POST',
       signal: c.signal,
-      headers: { authorization: `Bearer ${(window as unknown as Krill).krill.sessionToken}` },
+      headers: { authorization: `Bearer ${(window as unknown as Bridge).pitter.sessionToken}` },
     }).then(
       () => '끝',
       () => '끊음',
@@ -324,7 +325,7 @@ test('화면이 요청을 끊거나 탭을 닫으면 고르기가 끝난다', as
   await expect.poll(() => at('attached')).toBe(false)
   const got = pick()
   await attached()
-  await app.evaluate((_e, p) => globalThis.krillBrowser.closePage(p), page)
+  await app.evaluate((_e, p) => globalThis.pitterBrowser.closePage(p), page)
   expect(await got).toEqual({ element: null })
 })
 
@@ -335,7 +336,7 @@ test('멈춘 페이지에서 취소해도 디버거가 떨어진다', async () =
     return fetch(`/api/v1/browser/pages/${i}/pick`, {
       method: 'POST',
       signal: c.signal,
-      headers: { authorization: `Bearer ${(window as unknown as Krill).krill.sessionToken}` },
+      headers: { authorization: `Bearer ${(window as unknown as Bridge).pitter.sessionToken}` },
     }).catch(() => '끊음')
   }, page)
   await attached()
@@ -357,7 +358,7 @@ test('멈춘 페이지에서 취소해도 디버거가 떨어진다', async () =
 
 test('가져온 공간에서는 고르고, 에이전트가 조작하는 공간에서는 거절한다', async () => {
   const id = await app.evaluate(async (_e, url) => {
-    const { krillAgents: agents, krillBrowser: browser } = globalThis
+    const { pitterAgents: agents, pitterBrowser: browser } = globalThis
     for (const p of browser.snapshot().pages) browser.closePage(p.id)
     const { id } = agents.create({ name: '시험' })
     await agents.act(agents.start(id).id, { open: url })
@@ -365,7 +366,7 @@ test('가져온 공간에서는 고르고, 에이전트가 조작하는 공간�
   }, `${site.url}/pick`)
   const shared = `${id}-p1`
   expect(await pick(shared)).toMatchObject({ code: 'page_closed' })
-  await app.evaluate((_e, i) => globalThis.krillAgents.take(i), id)
+  await app.evaluate((_e, i) => globalThis.pitterAgents.take(i), id)
   await place(shared)
   const got = pick(shared)
   await click(100, 70)
@@ -376,14 +377,14 @@ test('가져온 공간에서는 고르고, 에이전트가 조작하는 공간�
   // 고른 뒤에는 누름이 다시 페이지에 간다.
   await click(100, 70)
   await expect.poll(() => at('js', 'document.title')).toBe('눌림')
-  await app.evaluate((_e, i) => globalThis.krillAgents.finish(i), id)
+  await app.evaluate((_e, i) => globalThis.pitterAgents.finish(i), id)
 })
 
 test('검사 준비 중 누른 첫 위치만 준비가 끝난 뒤 전달한다', async () => {
   await listen()
   const points = await app.evaluate(
     ({ BrowserWindow, webContents }, { id, area }) => {
-      const mouse = globalThis.krillBrowser.holdMouse(id)
+      const mouse = globalThis.pitterBrowser.holdMouse(id)
       const wc = webContents.getAllWebContents().find((w) => w.getURL().endsWith('/pick'))!
       wc.setZoomFactor(1)
       const from = BrowserWindow.getAllWindows()

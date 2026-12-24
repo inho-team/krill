@@ -1,4 +1,4 @@
-import type { PushStatus, PushSubscribeInput } from '@krill/protocol'
+import type { PushStatus, PushSubscribeInput } from '@pitter/protocol'
 import { isStandalone } from './standalone.js'
 
 /** 폰 알림 상태. needsInstall은 iPhone 브라우저 탭(홈 화면에 추가해야 푸시가 된다). */

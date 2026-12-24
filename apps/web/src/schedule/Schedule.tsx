@@ -6,9 +6,9 @@ import {
   type CalendarEvent,
   type ScheduleSnapshot,
   type ScheduleChange,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { useEffect, useState, useRef } from 'react'
-import { useKrill, type KrillStore } from '../api/store.js'
+import { usePitter, type PitterStore } from '../api/store.js'
 import { ApiFailure } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
@@ -30,14 +30,14 @@ const blank = (date: string): ScheduleItem => ({
   ticketId: '',
   done: [],
 })
-type Props = { store: KrillStore; close(): void; openTicket(id: string): void }
+type Props = { store: PitterStore; close(): void; openTicket(id: string): void }
 export function Schedule({ store, close, openTicket }: Props) {
   const { lang, t } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
-  const tickets = useKrill(store, (s) => s.tickets)
-  const members = useKrill(store, (s) => s.members)
-  const workflows = useKrill(store, (s) => s.workflows)
-  const runs = useKrill(store, (s) => s.runs)
+  const tickets = usePitter(store, (s) => s.tickets)
+  const members = usePitter(store, (s) => s.members)
+  const workflows = usePitter(store, (s) => s.workflows)
+  const runs = usePitter(store, (s) => s.runs)
   const [data, setData] = useState<ScheduleSnapshot>()
   const [day, setDay] = useState(todayIn())
   const [filter, setFilter] = useState<'all' | 'personal' | 'tickets' | 'agent'>('all')

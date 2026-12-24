@@ -34,19 +34,19 @@ afterAll(async () => {
 
 /** 내 탭으로 열고 제목을 읽은 뒤 닫는다. */
 async function mine(url: string) {
-  const id = await app.evaluate((_e, u) => globalThis.krillBrowser.openMine(u).id, url)
-  const page = () => app.evaluate((_e, i) => globalThis.krillBrowser.snapshot().pages.find((p) => p.id === i), id)
+  const id = await app.evaluate((_e, u) => globalThis.pitterBrowser.openMine(u).id, url)
+  const page = () => app.evaluate((_e, i) => globalThis.pitterBrowser.snapshot().pages.find((p) => p.id === i), id)
   await expect.poll(async () => (await page())?.loading).toBe(false)
   const title = (await page())!.title
-  await app.evaluate((_e, i) => globalThis.krillBrowser.closePage(i), id)
+  await app.evaluate((_e, i) => globalThis.pitterBrowser.closePage(i), id)
   return title
 }
-const create = () => app.evaluate(() => globalThis.krillAgents.create({ name: '시험' }).id)
+const create = () => app.evaluate(() => globalThis.pitterAgents.create({ name: '시험' }).id)
 /** 공간에서 주소를 열고 제목을 읽는다. */
 const look = (id: string, url: string) =>
   app.evaluate(
     async (_e, a) => {
-      const { krillAgents: agents } = globalThis
+      const { pitterAgents: agents } = globalThis
       const run = agents.start(a.id)
       try {
         const { page } = await agents.act(run.id, { open: a.url })
@@ -62,14 +62,14 @@ const look = (id: string, url: string) =>
 const approve = (id: string, target: string) =>
   app.evaluate(
     async (_e, a) => {
-      const { krillAgents: agents, krillBrowser: browser } = globalThis
+      const { pitterAgents: agents, pitterBrowser: browser } = globalThis
       agents.login(a.id, a.target)
       await agents.answer(a.id, browser.snapshot().spaces.find((s) => s.id === a.id)!.ask!.id, true)
       return (await agents.wait(a.id, 0, new AbortController().signal)).answer
     },
     { id, target },
   )
-const finish = (id: string) => app.evaluate((_e, i) => globalThis.krillAgents.finish(i), id)
+const finish = (id: string) => app.evaluate((_e, i) => globalThis.pitterAgents.finish(i), id)
 
 test('승인한 사이트의 로그인만, 승인한 공간에만 들어간다', async () => {
   await mine(`${site.url}/login?as=alice`)
@@ -95,7 +95,7 @@ test('돌려줄 때 고른 사이트만 내 브라우저에 저장한다', async
   const id = await create()
   await app.evaluate(
     async (_e, a) => {
-      const { krillAgents: agents } = globalThis
+      const { pitterAgents: agents } = globalThis
       const run = agents.start(a.id)
       await agents.act(run.id, { open: `${a.other}/login?as=carol` })
       await agents.act(run.id, { open: `${a.url}/login?as=dave` })
@@ -131,8 +131,8 @@ test('껐다 켜도 내 로그인이 남고, 파일에 값이 그대로 보이�
 const inMine = (url: string, code: string) =>
   app.evaluate(
     async ({ webContents }, a) => {
-      const { id } = globalThis.krillBrowser.openMine(a.url)
-      const page = () => globalThis.krillBrowser.snapshot().pages.find((p) => p.id === id)!
+      const { id } = globalThis.pitterBrowser.openMine(a.url)
+      const page = () => globalThis.pitterBrowser.snapshot().pages.find((p) => p.id === id)!
       while (page().loading) await new Promise((r) => setTimeout(r, 20))
       // 열 때의 저장이 끝난 뒤에 바꾼다.
       await new Promise((r) => setTimeout(r, 2500))
@@ -153,7 +153,7 @@ test('내 탭을 열지 않고 저장한 로그인도 껐다 켠 뒤 남는다',
   const id = await create()
   await app.evaluate(
     async (_e, a) => {
-      const { krillAgents: agents } = globalThis
+      const { pitterAgents: agents } = globalThis
       const run = agents.start(a.id)
       await agents.act(run.id, { open: `${a.other}/login?as=erin` })
       run.end()
@@ -180,7 +180,7 @@ test('멈춘 탭이 있어도 다른 로그인은 저장한다', async () => {
   await expect.poll(text, { timeout: 8000 }).toContain('grace')
   await app.evaluate(({ webContents }, i) => {
     for (const w of webContents.getAllWebContents()) if (w.getURL().includes('t=stuck')) w.forcefullyCrashRenderer()
-    globalThis.krillBrowser.closePage(i)
+    globalThis.pitterBrowser.closePage(i)
   }, stuck)
 }, 60_000)
 
@@ -188,12 +188,12 @@ test('키가 늦게 열리는 동안 쓴 사이트도 저장한 값을 잃지 �
   await restart('4000')
   // 1.5초 뒤 로그인 없이 먼저 열린다.
   await app.evaluate(async ({ webContents }, url) => {
-    const { id } = globalThis.krillBrowser.openMine(url)
-    while (globalThis.krillBrowser.snapshot().pages.find((p) => p.id === id)!.loading)
+    const { id } = globalThis.pitterBrowser.openMine(url)
+    while (globalThis.pitterBrowser.snapshot().pages.find((p) => p.id === id)!.loading)
       await new Promise((r) => setTimeout(r, 20))
     const wc = webContents.getAllWebContents().find((w) => w.getURL() === url)!
     await wc.executeJavaScript("if (localStorage.token) throw new Error('이미 열렸다'); localStorage.theme = 'dark'")
-    globalThis.krillBrowser.closePage(id)
+    globalThis.pitterBrowser.closePage(id)
   }, `${other}/me`)
   await new Promise((r) => setTimeout(r, 4000))
   await restart()

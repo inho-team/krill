@@ -1,11 +1,11 @@
-import type { CloudflarePatch, CloudflareStatus } from '@krill/protocol'
+import type { CloudflarePatch, CloudflareStatus } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import { isLocked } from '../admin/unlock.js'
-import type { KrillClient } from '../api/client.js'
+import type { PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 
 type Props = {
-  remote: KrillClient['remote']
+  remote: PitterClient['remote']
   status: CloudflareStatus | undefined
   onStatus(s: CloudflareStatus): void
   onError(message: string | undefined): void

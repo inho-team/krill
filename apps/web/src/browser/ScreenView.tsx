@@ -1,4 +1,4 @@
-import type { BrowserPage, BrowserPrompt, BrowserScreenInput } from '@krill/protocol'
+import type { BrowserPage, BrowserPrompt, BrowserScreenInput } from '@pitter/protocol'
 import {
   useEffect,
   useImperativeHandle,
@@ -8,7 +8,7 @@ import {
   type PointerEvent,
   type Ref,
 } from 'react'
-import type { BrowserScreenConnection, KrillClient } from '../api/client.js'
+import type { BrowserScreenConnection, PitterClient } from '../api/client.js'
 import { createDeviceStream } from '../device/device-stream.js'
 import { KeySink, splitText, type KeySinkHandle } from '../device/KeySink.js'
 import { useI18n } from '../i18n/index.js'
@@ -52,7 +52,7 @@ export function ScreenView({
   onTyping,
   ref,
 }: {
-  client: KrillClient['browser']
+  client: PitterClient['browser']
   page: BrowserPage
   control: boolean
   mobile?: boolean

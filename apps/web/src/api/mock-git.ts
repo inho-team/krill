@@ -1,5 +1,5 @@
-import type { FileEntry, GitBranch, GitChange, GitCommit, GitStatus } from '@krill/protocol'
-import type { KrillClient } from './client.js'
+import type { FileEntry, GitBranch, GitChange, GitCommit, GitStatus } from '@pitter/protocol'
+import type { PitterClient } from './client.js'
 
 // 화면 확인용 가짜 git(?mock=1). 시안 4.4절 표의 커밋·브랜치·변경을 그대로 쓴다.
 const hex = (s: string) => s.padEnd(40, '0')
@@ -35,7 +35,7 @@ const sampleDiff = (path: string) => {
   return { original: lines.join('\n') + '\n', modified: changed.join('\n') + '\n' }
 }
 
-export function createMockGit(): Pick<KrillClient, 'git' | 'files'> {
+export function createMockGit(): Pick<PitterClient, 'git' | 'files'> {
   let commits: GitCommit[] = [
     commit('a1b2c3d', 'docs(krill): tidy release notes table', ['4d8675b'], 0, [
       { name: 'release-0.3.1-result', kind: 'head' },

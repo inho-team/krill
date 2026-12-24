@@ -6,7 +6,7 @@ import {
   CliWait,
   type CliEntry,
   type CliSend,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import * as z from 'zod'
 import {
   args,

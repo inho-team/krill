@@ -1,12 +1,12 @@
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { OrcaRpcError, SendOutcomeUnknown, SendRefused } from '@krill/orca-client'
-import type { CliTaskSend, CliTaskStart, RemoteStatus } from '@krill/protocol'
+import { OrcaRpcError, SendOutcomeUnknown, SendRefused } from '@pitter/orca-client'
+import type { CliTaskSend, CliTaskStart, RemoteStatus } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { CliMessages, senderLine } from '../src/cli-messages.js'
 import { CliTasks } from '../src/cli-tasks.js'
-import { startKrillServer } from '../src/index.js'
+import { startPitterServer } from '../src/index.js'
 import type { OrcaDeps } from '../src/orca-deps.js'
 import { TaskStore, taskView, type SavedTask } from '../src/task-store.js'
 import { firstText, nextText } from '../src/task-text.js'
@@ -485,7 +485,7 @@ async function served() {
   const state = { answer: '' }
   const dir = mkdtempSync(join(tmpdir(), 'krill-tasks-'))
   const base = fakeDeps([{ name: 'mac', local: true, agents: [me, kid] }])
-  const server = await startKrillServer({
+  const server = await startPitterServer({
     dataDir: dir,
     sessionToken: TOKEN,
     port: 0,

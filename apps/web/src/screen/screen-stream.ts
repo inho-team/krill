@@ -1,4 +1,4 @@
-import { decodeDeviceFrame, type ScreenInput, type ScreenStatus } from '@krill/protocol'
+import { decodeDeviceFrame, type ScreenInput, type ScreenStatus } from '@pitter/protocol'
 import type { ScreenConnection, ScreenHandlers } from '../api/client.js'
 import type { DeviceImage, DeviceStreamDeps } from '../device/device-stream.js'
 import { createH264Player } from '../device/h264-player.js'

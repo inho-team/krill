@@ -1,10 +1,10 @@
-import type { GitAction, GitChange } from '@krill/protocol'
+import type { GitAction, GitChange } from '@pitter/protocol'
 import { useState } from 'react'
-import { useKrill, type DiffSource, type KrillStore, type WorktreeRef } from '../api/store.js'
+import { usePitter, type DiffSource, type PitterStore, type WorktreeRef } from '../api/store.js'
 import { CommitGraph } from '../git/CommitGraph.js'
 import { BranchCompare, ChangesTabs } from '../git/BranchCompare.js'
 import { ChangeRow } from '../git/ChangeRow.js'
-import { NotesBar } from '../git/NotesBar.js'
+import { ReviewTools } from '../git/ReviewBar.js'
 import { DiscardDialog } from '../git/DiscardDialog.js'
 import { useGit } from '../git/useGit.js'
 import { useKept } from '../git/kept.js'
@@ -18,14 +18,14 @@ import { WorktreePicker } from './WorktreePicker.js'
  * 브랜치 전환·동작 칩·설명·Commit & push는 `모든 Git 기능` 화면(PanelScreen)에 있다. 체크박스가 없어 커밋하면 보이는 변경을 모두 올려 커밋한다.
  */
 export function ChangesScreen(props: {
-  store: KrillStore
+  store: PitterStore
   onBack(): void
   onOpened?(): void
   /** 데스크톱 Git 패널의 모든 기능(브랜치, 파일별 스테이지, 커밋 동작)을 여는 화면으로 간다. */
   onAll?(): void
 }) {
   // 워크트리가 바뀌면 커밋 메시지를 새로 시작한다.
-  const selected = useKrill(props.store, (s) => s.selectedWorktree)
+  const selected = usePitter(props.store, (s) => s.selectedWorktree)
   return <ChangesBody key={selected ? `${selected.hostId}\u0000${selected.worktreeId}` : 'none'} {...props} />
 }
 
@@ -35,14 +35,14 @@ function ChangesBody({
   onOpened,
   onAll,
 }: {
-  store: KrillStore
+  store: PitterStore
   onBack(): void
   /** 변경 파일 diff 탭을 연 뒤(세션 화면으로 간다). */
   onOpened?(): void
   onAll?(): void
 }) {
   const { t } = useI18n()
-  const selected = useKrill(store, (s) => s.selectedWorktree)
+  const selected = usePitter(store, (s) => s.selectedWorktree)
   const git = useGit(store.client, selected, { full: true, onError: store.notify })
   const [message, setMessage] = useKept(store.client, selected, 'message', '')
   const [busy, setBusy] = useState(false)
@@ -111,6 +111,14 @@ function ChangesBody({
               <div style={{ color: 'var(--muted)', fontSize: 14 }}>{t('git.loading')}</div>
             ) : (
               <>
+                <ReviewTools
+                  store={store}
+                  worktree={ref}
+                  git={git}
+                  touch
+                  commitField="mobile-commit-message"
+                  onOpened={onOpened}
+                />
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ fontSize: 12, fontWeight: 600 }}>{t('git.graph')}</span>
                   <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
@@ -133,7 +141,6 @@ function ChangesBody({
                   </button>
                 </div>
                 {history && <CommitGraph commits={history.commits} unpushed={status.ahead} rowHeight={50} mobile />}
-                <NotesBar store={store} worktree={ref} touch onOpened={onOpened} />
                 <ChangesTabs compare={compare} onChange={setCompare} touch />
                 {compare ? (
                   <BranchCompare
@@ -200,12 +207,14 @@ function ChangesBody({
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   style={{
+                    flex: 'none',
                     height: 44,
                     padding: '0 12px',
                     borderRadius: 10,
                     border: '1px solid var(--line2)',
                     background: 'var(--surface)',
-                    fontSize: 14,
+                    // 16보다 작으면 iOS가 초점에 화면을 확대한다.
+                    fontSize: 16,
                   }}
                 />
                 {conflicts && (
@@ -227,13 +236,6 @@ function ChangesBody({
                     }}
                   >
                     {t('git.commit')}
-                  </button>
-                  <button
-                    disabled
-                    title={t('git.createPrTip')}
-                    style={{ height: 46, padding: '0 16px', borderRadius: 10, border: '1px solid var(--line2)' }}
-                  >
-                    {t('git.createPr')}
                   </button>
                 </div>
               </>

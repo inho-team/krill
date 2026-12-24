@@ -130,14 +130,14 @@
       const err = document.getElementById('err')
       const q = new URLSearchParams(location.search)
       if (q.get('error')) err.textContent = T[q.get('error')] || T.invalid
-      window.krillConnect.current().then((u) => {
+      window.pitterConnect.current().then((u) => {
         input.value = q.get('url') || u || ''
         input.focus()
       })
       document.getElementById('form').addEventListener('submit', async (e) => {
         e.preventDefault()
         err.textContent = ''
-        const code = await window.krillConnect.save(input.value)
+        const code = await window.pitterConnect.save(input.value)
         if (code) err.textContent = T[code] || T.invalid
       })
     </script>

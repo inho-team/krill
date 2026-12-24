@@ -1,6 +1,6 @@
-import { encodeDeviceFrame, type ScreenInput } from '@krill/protocol'
+import { encodeDeviceFrame, type ScreenInput } from '@pitter/protocol'
 import type { DeviceStreamDeps } from '../device/device-stream.js'
-import type { KrillClient, ScreenConnection, ScreenHandlers } from './client.js'
+import type { PitterClient, ScreenConnection, ScreenHandlers } from './client.js'
 
 // 가짜 API(?mock=1)의 컴퓨터 화면. 브라우저가 H.264를 만들지 못할 수 있어, 프레임에는 그릴 내용만 싣고
 // 가짜 디코더(mockScreenDeps)가 캔버스로 그린다. 연결, ack, 상태는 진짜 화면 스트림이 다룬다.
@@ -13,7 +13,7 @@ const CONFIG = new Uint8Array([0, 0, 0, 1, 0x67, 0x64, 0x00, 0x28, 0xac])
 /** 프레임 하나에 실은 그림. */
 type Scene = { n: number; x: number; y: number; down: boolean; typed: string[] }
 
-/** e2e가 `window.__krillScreen`으로 보고 움직인다. */
+/** e2e가 `window.__pitterScreen`으로 보고 움직인다. */
 type MockScreenControl = {
   /** 받은 입력(ack는 뺀다). */
   inputs: ScreenInput[]
@@ -22,8 +22,8 @@ type MockScreenControl = {
 }
 
 function control(): MockScreenControl {
-  const w = window as unknown as { __krillScreen?: MockScreenControl }
-  return (w.__krillScreen ??= { inputs: [], drop: () => undefined })
+  const w = window as unknown as { __pitterScreen?: MockScreenControl }
+  return (w.__pitterScreen ??= { inputs: [], drop: () => undefined })
 }
 
 function fakeStream(handlers: ScreenHandlers): ScreenConnection {
@@ -63,7 +63,7 @@ function fakeStream(handlers: ScreenHandlers): ScreenConnection {
   }
 }
 
-export function createMockScreen(): KrillClient['screen'] {
+export function createMockScreen(): PitterClient['screen'] {
   return { connect: (_hostId, handlers) => fakeStream(handlers) }
 }
 

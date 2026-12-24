@@ -1,4 +1,4 @@
-import type { PermissionMode } from '@krill/protocol'
+import type { PermissionMode } from '@pitter/protocol'
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { ArrowUpIcon, ChevronDown, CloseIcon, MicIcon, PlusIcon, ShieldIcon } from '../theme/icons.js'

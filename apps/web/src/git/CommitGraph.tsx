@@ -1,4 +1,4 @@
-import type { GitCommit, GitRef } from '@krill/protocol'
+import type { GitCommit, GitRef } from '@pitter/protocol'
 import { useMemo } from 'react'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { layoutGraph, MAX_LANES } from './graph.js'

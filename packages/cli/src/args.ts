@@ -4,7 +4,7 @@ import * as z from 'zod'
 import { CliError } from './client.js'
 import type { Io } from './run.js'
 
-export { flat, noControl } from '@krill/protocol'
+export { flat, noControl } from '@pitter/protocol'
 
 /** 잘못된 사용법(종료 코드 2). */
 export class UsageError extends Error {}

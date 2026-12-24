@@ -1,4 +1,4 @@
-import type { EngineUsage, UsageWindow } from '@krill/protocol'
+import type { EngineUsage, UsageWindow } from '@pitter/protocol'
 import * as z from 'zod'
 import { expectShape } from './expect-shape.js'
 import { callOrca, type OrcaConnection } from './rpc.js'

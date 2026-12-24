@@ -4,15 +4,15 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { BrowserAgents, BrowserService } from '@krill/server'
+import type { BrowserAgents, BrowserService } from '@pitter/server'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { startSite } from './site.js'
 
 // 빌드한 앱에서 WebContentsView 페이지 호스트를 확인한다. 데이터는 임시 폴더, 창은 숨긴다.
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 declare global {
-  var krillBrowser: BrowserService
-  var krillAgents: BrowserAgents
+  var pitterBrowser: BrowserService
+  var pitterAgents: BrowserAgents
 }
 let app: ElectronApplication
 let win: Page
@@ -41,10 +41,10 @@ afterAll(async () => {
 }, 20_000)
 
 const pages = async () =>
-  (await app.evaluate(() => globalThis.krillBrowser.snapshot().pages)).filter((p) => p.id !== keeper)
+  (await app.evaluate(() => globalThis.pitterBrowser.snapshot().pages)).filter((p) => p.id !== keeper)
 const page = async (id: string) => (await pages()).find((p) => p.id === id)
-const openMine = (url: string) => app.evaluate((_e, u) => globalThis.krillBrowser.openMine(u).id, url)
-const closeMine = (id: string) => app.evaluate((_e, i) => globalThis.krillBrowser.closePage(i), id)
+const openMine = (url: string) => app.evaluate((_e, u) => globalThis.pitterBrowser.openMine(u).id, url)
+const closeMine = (id: string) => app.evaluate((_e, i) => globalThis.pitterBrowser.closePage(i), id)
 const loaded = (id: string) => expect.poll(async () => (await page(id))?.loading, { timeout: 10_000 }).toBe(false)
 /** 제목으로 페이지를 찾아 그 안에서 실행한다. */
 const run = <T>(title: string, code: string): Promise<T> =>
@@ -84,7 +84,7 @@ const alive = (pid: number) => {
 /** 에이전트 공간에 페이지를 열고 다 읽을 때까지 기다린다. */
 async function agentPage(title: string): Promise<string> {
   return app.evaluate(async (_e, url) => {
-    const { krillAgents: agents } = globalThis
+    const { pitterAgents: agents } = globalThis
     const { id } = agents.create({ name: '시험' })
     const run = agents.start(id)
     await agents.act(run.id, { open: url })
@@ -92,16 +92,16 @@ async function agentPage(title: string): Promise<string> {
     return id
   }, `${site.url}/?t=${title}`)
 }
-const closeSpace = (id: string) => app.evaluate((_e, i) => globalThis.krillAgents.finish(i), id)
-const bridge = <T>(fn: string) => win.evaluate<T>(`(${fn})(window.krill.browser)`)
+const closeSpace = (id: string) => app.evaluate((_e, i) => globalThis.pitterAgents.finish(i), id)
+const bridge = <T>(fn: string) => win.evaluate<T>(`(${fn})(window.pitter.browser)`)
 
 test('내 탭: 제목·주소·뒤로 가기 상태가 목록에 온다', async () => {
   const id = await openMine(`${site.url}/a?t=first`)
   await loaded(id)
   expect(await page(id)).toMatchObject({ title: 'first', url: `${site.url}/a?t=first`, canGoBack: false })
-  await app.evaluate((_e, a) => globalThis.krillBrowser.navigate(a.id, a.url), { id, url: `${site.url}/b?t=second` })
+  await app.evaluate((_e, a) => globalThis.pitterBrowser.navigate(a.id, a.url), { id, url: `${site.url}/b?t=second` })
   await expect.poll(() => page(id)).toMatchObject({ title: 'second', canGoBack: true, loading: false })
-  await app.evaluate((_e, i) => globalThis.krillBrowser.back(i), id)
+  await app.evaluate((_e, i) => globalThis.pitterBrowser.back(i), id)
   await expect.poll(() => page(id)).toMatchObject({ title: 'first', canGoBack: false })
   await closeMine(id)
 })
@@ -109,7 +109,9 @@ test('내 탭: 제목·주소·뒤로 가기 상태가 목록에 온다', async 
 test('페이지에는 krill·Node 기능이 없고 앱 이름도 보이지 않는다', async () => {
   const id = await openMine(`${site.url}/?t=bare`)
   await loaded(id)
-  expect(await run('bare', '[typeof window.krill, typeof require, typeof process]')).toEqual(Array(3).fill('undefined'))
+  expect(await run('bare', '[typeof window.pitter, typeof require, typeof process]')).toEqual(
+    Array(3).fill('undefined'),
+  )
   const ua = await run<string>('bare', 'navigator.userAgent')
   expect(ua).toMatch(/Electron\//)
   expect(ua).not.toMatch(/krill/i)
@@ -147,7 +149,7 @@ test('krill 포트는 이동·리다이렉트·하위 요청·새 창 모두 막
   const krill = new URL(win.url()).origin
   const id = await openMine(`${site.url}/redirect?to=${encodeURIComponent(`${krill}/`)}`)
   await expect.poll(async () => (await page(id))?.error?.code).toBe(-20)
-  await app.evaluate((_e, a) => globalThis.krillBrowser.navigate(a.id, a.url), { id, url: `${site.url}/?t=inside` })
+  await app.evaluate((_e, a) => globalThis.pitterBrowser.navigate(a.id, a.url), { id, url: `${site.url}/?t=inside` })
   await expect.poll(() => page(id)).toMatchObject({ title: 'inside', loading: false })
   expect(await page(id)).not.toHaveProperty('error')
   expect(await run('inside', `fetch('${krill}/', { mode: 'no-cors' }).then(() => 'ok', () => 'blocked')`)).toBe(

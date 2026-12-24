@@ -1,4 +1,4 @@
-import { occurs, type ScheduleItem } from '@krill/protocol'
+import { occurs, type ScheduleItem } from '@pitter/protocol'
 import { useState } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { shift } from './quick-event.js'

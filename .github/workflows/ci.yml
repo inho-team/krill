@@ -41,7 +41,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       # 폰 화면 시험이 폰 크기의 Chromium을 쓴다.
-      - run: pnpm --filter @krill/desktop exec playwright install chromium-headless-shell
+      - run: pnpm --filter @pitter/desktop exec playwright install chromium-headless-shell
 
       - run: pnpm check
 
@@ -76,17 +76,17 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm --filter @krill/orca-client bundle
+      - run: pnpm --filter @pitter/orca-client bundle
 
       - name: 웹·데스크톱 빌드
-        run: pnpm --filter @krill/web build && pnpm --filter @krill/desktop build
+        run: pnpm --filter @pitter/web build && pnpm --filter @pitter/desktop build
 
       - name: 원격 모드 시험
         working-directory: apps/desktop
         run: pnpm exec vitest run test/remote.test.ts test/remote-smoke.test.ts test/notify.test.ts
 
       - name: 터미널 데몬 시험(호스트를 빌드한다)
-        run: pnpm --filter @krill/daemon test
+        run: pnpm --filter @pitter/daemon test
 
       - name: 다른 기기용 명령 설치 시험(cmd·PowerShell)
         working-directory: packages/cli

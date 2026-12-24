@@ -2,7 +2,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { useEffect, useRef } from 'react'
-import { useKrill, type KrillStore, type Pane } from '../api/store.js'
+import { usePitter, type PitterStore, type Pane } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { ShortcutKeys, useKeyLatch } from '../mobile/ShortcutKeys.js'
 import { createInputBatcher } from './input.js'
@@ -12,11 +12,11 @@ import { DaemonBanner, GapBanner } from './GapBanner.js'
 import { muteReplies } from './mute-replies.js'
 import { PhoneFitBanner } from './PhoneFitBanner.js'
 import { terminalFontOf } from '../settings/appearance.js'
-import { useKrillSettings } from '../settings/SettingsProvider.js'
+import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { xtermTheme } from './xterm-theme.js'
 
 type Props = {
-  store: KrillStore
+  store: PitterStore
   pane: Pane
   focus?: boolean
   /** 모바일 화면(5.2절: mono 12, padding 14, 위 안내 줄, 아래 단축키 줄). */
@@ -34,7 +34,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
   const ref = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const { t } = useI18n()
-  const offline = useKrill(
+  const offline = usePitter(
     store,
     (s) =>
       s.disconnected ||
@@ -51,7 +51,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
   const finishRef = useRef<() => void>(() => {})
   // 제목이 바뀌어도 터미널을 다시 만들지 않도록 id만 쓴다.
   const { hostId, terminalId } = pane
-  const { settings, light } = useKrillSettings()
+  const { settings, light } = usePitterSettings()
   // 모바일은 시안대로 12px 고정, 데스크톱은 설정 글꼴·크기.
   const font = mobile ? { fontFamily: terminalFontOf(settings).fontFamily, fontSize: 12 } : terminalFontOf(settings)
   const fontRef = useRef(font)

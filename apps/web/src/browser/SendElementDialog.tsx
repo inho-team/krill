@@ -1,6 +1,6 @@
-import { elementMessage, type BrowserSpaceView, type PickedElement } from '@krill/protocol'
+import { elementMessage, type BrowserSpaceView, type PickedElement } from '@pitter/protocol'
 import { useState } from 'react'
-import { useKrill, type KrillStore } from '../api/store.js'
+import { usePitter, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { DialogFrame, fieldLabel, ghostBtn, input, primaryBtn } from '../team/DialogFrame.js'
 import { browserErrorText } from './AddressBar.js'
@@ -15,15 +15,15 @@ export function SendElementDialog({
   session,
   onClose,
 }: {
-  store: KrillStore
+  store: PitterStore
   element: PickedElement
   session?: NonNullable<BrowserSpaceView['session']>
   onClose(): void
 }) {
   const { t } = useI18n()
-  const hosts = useKrill(store, (s) => s.hosts)
-  const agents = useKrill(store, (s) => s.agents)
-  const members = useKrill(store, (s) => s.members)
+  const hosts = usePitter(store, (s) => s.hosts)
+  const agents = usePitter(store, (s) => s.agents)
+  const members = usePitter(store, (s) => s.members)
   const first = session && keyOf(session)
   const chats = hosts
     .flatMap((h) =>

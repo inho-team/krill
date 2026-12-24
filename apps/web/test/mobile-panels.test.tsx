@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { MobileApp } from '../src/mobile/MobileApp.js'
 import { connectedHost, fakeClient, sampleStatus, sampleTree } from './fake-client.js'
@@ -18,7 +18,7 @@ const press = async (name: string | RegExp) => {
 /** 폰 앱을 열고 Spaces 화면으로 간다. */
 async function rig(pick = true) {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   render(
     <I18nProvider lang="en">
       <MobileApp

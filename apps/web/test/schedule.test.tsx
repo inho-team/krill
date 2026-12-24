@@ -1,10 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { test, expect, vi } from 'vitest'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { fakeClient } from './fake-client.js'
 import { Schedule } from '../src/schedule/Schedule.js'
 test('일정을 등록하고 완료, 수정, 삭제한다', async () => {
-  const store = createKrillStore(fakeClient().client)
+  const store = createPitterStore(fakeClient().client)
   render(<Schedule store={store} close={() => {}} openTicket={() => {}} />)
   const click = async (name: string) => fireEvent.click(await screen.findByRole('button', { name }))
   await click('New event')
@@ -24,7 +24,7 @@ test('일정을 등록하고 완료, 수정, 삭제한다', async () => {
 })
 
 test('반복 일정은 해당 날짜만 완료하고 연결한 티켓을 연다', async () => {
-  const store = createKrillStore(fakeClient().client)
+  const store = createPitterStore(fakeClient().client)
   await store.createTicket({ title: 'Review' })
   const open = vi.fn()
   render(<Schedule store={store} close={() => {}} openTicket={open} />)
@@ -45,7 +45,7 @@ test('반복 일정은 해당 날짜만 완료하고 연결한 티켓을 연다'
 })
 
 test('빠른 입력을 확인한 뒤 저장하고 주간 보기에서 날짜를 옮긴다', async () => {
-  const store = createKrillStore(fakeClient().client)
+  const store = createPitterStore(fakeClient().client)
   render(<Schedule store={store} close={() => {}} openTicket={() => {}} />)
   const click = async (name: string) => fireEvent.click(await screen.findByRole('button', { name }))
   fireEvent.change(await screen.findByLabelText('Quick add'), { target: { value: '2026-12-22 오후 2시 회의 #Krill' } })

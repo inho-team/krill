@@ -4,15 +4,15 @@ import {
   type BrowserPrompt,
   type BrowserScreenInput,
   type BrowserSpaceView,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { createKrillStore, type SpaceTab } from '../src/api/store.js'
+import { createPitterStore, type SpaceTab } from '../src/api/store.js'
 import { MobileSpacePane } from '../src/browser/MobileSpacePane.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { connectedHost, fakeClient, type FakeScreen } from './fake-client.js'
 
-// 폰에서 보는 에이전트 공간. 데스크톱 통로(window.krill)가 없다.
+// 폰에서 보는 에이전트 공간. 데스크톱 통로(window.pitter)가 없다.
 const size = { width: 360, height: 600 }
 beforeEach(() => {
   vi.useFakeTimers()
@@ -54,7 +54,7 @@ const mine = (over: Partial<BrowserSpaceView> = {}) => space({ state: 'user', re
 
 async function rig(first: BrowserSpaceView) {
   const fake = fakeClient({ hosts: [connectedHost()] })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   act(() => void store.start())
   const push = (...spaces: BrowserSpaceView[]) =>
     act(() => fake.emit({ v: 1, type: 'browser.changed', available: true, pages: [page(9, { id: 'me-p1' })], spaces }))

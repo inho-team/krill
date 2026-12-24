@@ -1,4 +1,4 @@
-import { ATTACH_MAX_BYTES, ATTACH_MAX_FILES, ATTACH_MAX_TOTAL_BYTES } from '@krill/protocol'
+import { ATTACH_MAX_BYTES, ATTACH_MAX_FILES, ATTACH_MAX_TOTAL_BYTES } from '@pitter/protocol'
 import { useCallback } from 'react'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'

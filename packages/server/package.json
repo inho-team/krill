@@ -1,5 +1,5 @@
 {
-  "name": "@krill/server",
+  "name": "@pitter/server",
   "private": true,
   "type": "module",
   "exports": {
@@ -11,10 +11,10 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",
-    "@krill/browser": "workspace:*",
-    "@krill/daemon": "workspace:*",
-    "@krill/orca-client": "workspace:*",
-    "@krill/protocol": "workspace:*",
+    "@pitter/browser": "workspace:*",
+    "@pitter/daemon": "workspace:*",
+    "@pitter/orca-client": "workspace:*",
+    "@pitter/protocol": "workspace:*",
     "hono": "^5.0.3",
     "tldts": "7.6.9",
     "ws": "^8.23.2",

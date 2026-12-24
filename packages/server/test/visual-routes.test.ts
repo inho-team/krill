@@ -1,4 +1,4 @@
-import { OrcaRpcError } from '@krill/orca-client'
+import { OrcaRpcError } from '@pitter/orca-client'
 import { afterEach, expect, test } from 'vitest'
 import { startTestServer } from './helpers.js'
 

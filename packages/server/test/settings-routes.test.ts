@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, type EngineUsage } from '@krill/protocol'
+import { DEFAULT_SETTINGS, type EngineUsage } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import { startTestServer } from './helpers.js'
 

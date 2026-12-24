@@ -6,7 +6,7 @@ import { rmSync } from 'node:fs'
 import WebSocket from 'ws'
 import { loadDevHost, prepareDevHome } from '../../orca-client/conformance/dev-hosts.js'
 import { destroyScratchWorktrees, prepareScratchWorktree } from '../../orca-client/conformance/scratch.js'
-import { startKrillServer } from '../src/index.js'
+import { startPitterServer } from '../src/index.js'
 
 const dataDir = '/tmp/krill-b1a-dev'
 rmSync(dataDir, { recursive: true, force: true })
@@ -15,7 +15,7 @@ prepareDevHome()
 const devConn = loadDevHost('macbook')
 const wt = await prepareScratchWorktree(devConn)
 
-const server = await startKrillServer({ dataDir, sessionToken: token, port: 0 })
+const server = await startPitterServer({ dataDir, sessionToken: token, port: 0 })
 const auth = { authorization: `Bearer ${token}` }
 try {
   const local = (await (await fetch(`${server.url}/api/v1/hosts/local`, { method: 'POST', headers: auth })).json()) as {

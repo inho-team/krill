@@ -1,6 +1,6 @@
-import type { BrowserSpaceView, PickedElement } from '@krill/protocol'
+import type { BrowserSpaceView, PickedElement } from '@pitter/protocol'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import type { KrillStore } from '../api/store.js'
+import type { PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { PickIcon } from '../theme/icons.js'
 import { BarButton, browserErrorText } from './AddressBar.js'
@@ -11,7 +11,7 @@ import { SendElementDialog } from './SendElementDialog.js'
  * session: 먼저 고를 채팅(공간을 만든 세션).
  */
 export function usePick(
-  store: KrillStore,
+  store: PitterStore,
   pageId: string | undefined,
   on: boolean,
   session?: BrowserSpaceView['session'],
@@ -20,7 +20,7 @@ export function usePick(
   const [picking, setPicking] = useState(false)
   const [element, setElement] = useState<PickedElement>()
   const going = useRef<AbortController>(undefined)
-  const can = on && pageId !== undefined && !!window.krill?.browser
+  const can = on && pageId !== undefined && !!window.pitter?.browser
   const cancel = useCallback(() => {
     going.current?.abort()
     going.current = undefined

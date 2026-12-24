@@ -37,10 +37,10 @@ importers:
 
   apps/desktop:
     devDependencies:
-      '@krill/protocol':
+      '@pitter/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
-      '@krill/server':
+      '@pitter/server':
         specifier: workspace:*
         version: link:../../packages/server
       '@playwright/test':
@@ -58,7 +58,7 @@ importers:
 
   apps/mobile:
     dependencies:
-      '@krill/protocol':
+      '@pitter/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
       expo:
@@ -140,10 +140,10 @@ importers:
       '@fontsource/noto-sans-kr':
         specifier: ^5.2.0
         version: 5.3.2
-      '@krill/orca-client':
+      '@pitter/orca-client':
         specifier: workspace:*
         version: link:../../packages/orca-client
-      '@krill/protocol':
+      '@pitter/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
       '@xterm/addon-fit':
@@ -204,13 +204,13 @@ importers:
 
   packages/browser:
     dependencies:
-      '@krill/protocol':
+      '@pitter/protocol':
         specifier: workspace:*
         version: link:../protocol
 
   packages/cli:
     dependencies:
-      '@krill/protocol':
+      '@pitter/protocol':
         specifier: workspace:*
         version: link:../protocol
       zod:
@@ -219,7 +219,7 @@ importers:
 
   packages/daemon:
     dependencies:
-      '@krill/protocol':
+      '@pitter/protocol':
         specifier: workspace:*
         version: link:../protocol
       '@xterm/addon-serialize':
@@ -247,7 +247,7 @@ importers:
 
   packages/orca-client:
     dependencies:
-      '@krill/protocol':
+      '@pitter/protocol':
         specifier: workspace:*
         version: link:../protocol
       tweetnacl:
@@ -278,16 +278,16 @@ importers:
       '@hono/node-server':
         specifier: ^2.1.13
         version: 2.1.13(hono@5.0.3)
-      '@krill/browser':
+      '@pitter/browser':
         specifier: workspace:*
         version: link:../browser
-      '@krill/daemon':
+      '@pitter/daemon':
         specifier: workspace:*
         version: link:../daemon
-      '@krill/orca-client':
+      '@pitter/orca-client':
         specifier: workspace:*
         version: link:../orca-client
-      '@krill/protocol':
+      '@pitter/protocol':
         specifier: workspace:*
         version: link:../protocol
       hono:

@@ -1,4 +1,4 @@
-import type { ServerMessage } from '@krill/protocol'
+import type { ServerMessage } from '@pitter/protocol'
 import { RequestFailed, type Failure } from './api'
 
 /** 서버와의 연결 상태. 끊긴 이유는 다시 붙는 동안에도 남긴다. */

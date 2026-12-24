@@ -1,15 +1,15 @@
-import type { HostSummary, HostUsage, KrillSettings } from '@krill/protocol'
+import type { HostSummary, HostUsage, PitterSettings } from '@pitter/protocol'
 
-/** 테마·강조색을 화면 뿌리(html)에 건다. .kr 토큰은 --krill-accent를 읽는다. */
-export function applyAppearance(root: HTMLElement, s: KrillSettings, prefersLight: boolean): void {
+/** 테마·강조색을 화면 뿌리(html)에 건다. .kr 토큰은 --pitter-accent를 읽는다. */
+export function applyAppearance(root: HTMLElement, s: PitterSettings, prefersLight: boolean): void {
   const light = s.theme === 'light' || (s.theme === 'system' && prefersLight)
   root.classList.toggle('light', light)
   // 설치한 앱(PWA)의 상태 표시줄 색도 테마를 따른다.
   root.ownerDocument.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#FAFAF8' : '#272727')
-  root.style.setProperty('--krill-accent', s.accent)
+  root.style.setProperty('--pitter-accent', s.accent)
 }
 
-export function terminalFontOf(s: KrillSettings): { fontFamily: string; fontSize: number } {
+export function terminalFontOf(s: PitterSettings): { fontFamily: string; fontSize: number } {
   const base = "'JetBrains Mono', ui-monospace, monospace"
   return { fontFamily: s.terminalFont === 'd2coding' ? `D2Coding, ${base}` : base, fontSize: s.terminalSize }
 }

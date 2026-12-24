@@ -1,7 +1,7 @@
 import { act, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../src/App.js'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { shouldShowKeys } from '../src/mobile/layout.js'
 import { MobileApp } from '../src/mobile/MobileApp.js'
@@ -30,7 +30,7 @@ const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 const root = () => document.querySelector('.kr') as HTMLElement
 
 async function rig(kind: 'wide' | 'phone') {
-  const store = createKrillStore(fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } }).client)
+  const store = createPitterStore(fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } }).client)
   render(
     <I18nProvider lang="en">
       {kind === 'wide' ? (

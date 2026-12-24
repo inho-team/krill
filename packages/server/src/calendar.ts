@@ -1,4 +1,4 @@
-import { CalendarChange, type CalendarEvent } from '@krill/protocol'
+import { CalendarChange, type CalendarEvent } from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
 
 export class CalendarConflict extends Error {}

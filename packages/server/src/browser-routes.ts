@@ -1,4 +1,4 @@
-import { BrowserAddress, BrowserAnswer, BrowserReturn, BrowserSend, BrowserTake, type ApiError } from '@krill/protocol'
+import { BrowserAddress, BrowserAnswer, BrowserReturn, BrowserSend, BrowserTake, type ApiError } from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
 import { BrowserError } from './browser-url.js'
 import type { BrowserAgents } from './browser-agent.js'

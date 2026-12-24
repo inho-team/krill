@@ -1,12 +1,12 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Schedule } from './schedule/Schedule.js'
-import type { AgentStatus, TicketStatus, WhoAmI } from '@krill/protocol'
+import type { AgentStatus, TicketStatus, WhoAmI } from '@pitter/protocol'
 import {
   screenHosts,
   tabStatus,
-  useKrill,
+  usePitter,
   worktreeOptions,
-  type KrillStore,
+  type PitterStore,
   type Tab,
   type WorktreeRef,
   type DiffSource,
@@ -34,14 +34,14 @@ import { StatusBar } from './chrome/StatusBar.js'
 import { tabMenuItems, type MenuItem } from './chrome/tab-menu.js'
 import { TabRow } from './chrome/TabRow.js'
 import { FilesPanel } from './git/FilesPanel.js'
-import { NotesBar } from './git/NotesBar.js'
-import { GitPanel } from './git/GitPanel.js'
+import { ReviewTools } from './git/ReviewBar.js'
+import { COMMIT_FIELD, GitPanel } from './git/GitPanel.js'
 import { useGit } from './git/useGit.js'
 import { useI18n, type Lang } from './i18n/index.js'
 import { primaryUsage } from './settings/appearance.js'
 import { SettingsDialog, type SettingsSection } from './settings/SettingsDialog.js'
 import { useOpenSpace } from './pwa/open-space.js'
-import { useKrillSettings } from './settings/SettingsProvider.js'
+import { usePitterSettings } from './settings/SettingsProvider.js'
 import { NewTabMenu } from './terminal/NewTabMenu.js'
 import { DevicePicker } from './device/DevicePicker.js'
 import { KanbanDialog } from './ticket/KanbanDialog.js'
@@ -53,7 +53,7 @@ import { RemoveWorktreeDialog, type WorktreeAt } from './worktree/RemoveWorktree
 import { UI_FONT } from './theme/fonts.js'
 
 export type AppProps = {
-  store: KrillStore
+  store: PitterStore
   version: string
   /** 탭 본문(터미널 분할 보기). 시험에서는 xterm 없이 바꿔 끼운다. */
   renderTab?: (tab: Tab, active: boolean) => ReactNode
@@ -67,14 +67,14 @@ export type AppProps = {
 /** 데스크톱 골격(4.0.1절): 레일 48 · 왼쪽 280 · 가운데 · 오른쪽 360(양옆은 끌어서 조절) · 상태 표시줄 34. 헤더 줄 없이 모든 영역이 창 맨 위에서 시작한다. */
 export function App({ store, version, renderTab, who, lang = 'en', onLang }: AppProps) {
   const { t } = useI18n()
-  const hosts = useKrill(store, (s) => s.hosts)
-  const trees = useKrill(store, (s) => s.trees)
-  const tabs = useKrill(store, (s) => s.tabs)
-  const activeTabId = useKrill(store, (s) => s.activeTabId)
-  const selected = useKrill(store, (s) => s.selectedWorktree)
-  const notices = useKrill(store, (s) => s.notices)
-  const agents = useKrill(store, (s) => s.agents)
-  const agentsAvailable = useKrill(store, (s) => s.agentsAvailable)
+  const hosts = usePitter(store, (s) => s.hosts)
+  const trees = usePitter(store, (s) => s.trees)
+  const tabs = usePitter(store, (s) => s.tabs)
+  const activeTabId = usePitter(store, (s) => s.activeTabId)
+  const selected = usePitter(store, (s) => s.selectedWorktree)
+  const notices = usePitter(store, (s) => s.notices)
+  const agents = usePitter(store, (s) => s.agents)
+  const agentsAvailable = usePitter(store, (s) => s.agentsAvailable)
   const [leftTab, setLeftTab] = useState<'agents' | 'spaces'>('spaces')
   const [rightTab, setRightTab] = useState<'tickets' | 'files' | 'git'>('tickets')
   const git = useGit(store.client, selected, { full: true, onError: store.notify })
@@ -87,7 +87,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const [remoteOpen, setRemoteOpen] = useState(false)
   const [settingsAt, setSettingsAt] = useState<SettingsSection>()
   const openSettings = (section: SettingsSection = 'general') => setSettingsAt(section)
-  const usage = useKrillSettings()
+  const usage = usePitterSettings()
   const [menuOpen, setMenuOpen] = useState(false)
   const [newIn, setNewIn] = useState<RepoAt>()
   const [removing, setRemoving] = useState<WorktreeAt>()
@@ -137,7 +137,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
 
   // 데스크톱 앱 메뉴 명령. ⌘W는 활성 탭을 닫고, 탭이 없으면 창을 닫는다(앱은 트레이에 남음).
   useEffect(() =>
-    window.krill?.onCommand?.((cmd) => {
+    window.pitter?.onCommand?.((cmd) => {
       if (cmd === 'new-terminal') return newTerminal()
       if (cmd === 'new-browser') return newBrowser()
       if (cmd === 'settings') return openSettings()
@@ -165,7 +165,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     () => tabs.reduce((n, tab) => n + (tab.kind === 'terminal' ? tab.panes.length : 0), 0),
     [tabs],
   )
-  const assistant = useKrill(store, (s) => s.assistant)
+  const assistant = usePitter(store, (s) => s.assistant)
   const workAgents = useMemo(
     () =>
       assistant
@@ -177,20 +177,20 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     [agents, assistant],
   )
   const allSessions = useMemo(() => Object.values(agents).flat(), [agents])
-  const browserSpaces = useKrill(store, (s) => s.browserSpaces)
+  const browserSpaces = usePitter(store, (s) => s.browserSpaces)
   const waiting = browserSpaces.filter((s) => s.state === 'waiting')
   const needsYou = allSessions.filter((s) => s.status === 'attention').length + waiting.length
   useOpenSpace(store, closeDrawer)
-  const teams = useKrill(store, (s) => s.teams)
-  const members = useKrill(store, (s) => s.members)
+  const teams = usePitter(store, (s) => s.teams)
+  const members = usePitter(store, (s) => s.members)
   /** 팀원 설정 대화상자: 팀원 id, 새 팀원이면 'new'. */
   const [editing, setEditing] = useState<string>()
   /** 팀 대화상자: 'new' 또는 팀 id. */
   const [teamAt, setTeamAt] = useState<string>()
-  const tickets = useKrill(store, (s) => s.tickets)
-  const workflows = useKrill(store, (s) => s.workflows)
-  const runs = useKrill(store, (s) => s.runs)
-  const editor = useKrill(store, (s) => s.editor)
+  const tickets = usePitter(store, (s) => s.tickets)
+  const workflows = usePitter(store, (s) => s.workflows)
+  const runs = usePitter(store, (s) => s.runs)
+  const editor = usePitter(store, (s) => s.editor)
   const flow = editor ? workflows.find((w) => w.id === editor.workflowId) : undefined
   /** 티켓 대화상자: 티켓 id, 또는 새 티켓의 처음 상태. */
   const [ticketAt, setTicketAt] = useState<{ id?: string; status?: TicketStatus }>()
@@ -422,7 +422,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                       setMenuOpen(false)
                       setPickingDevice(true)
                     }}
-                    onBrowser={window.krill?.browser ? newBrowser : undefined}
+                    onBrowser={window.pitter?.browser ? newBrowser : undefined}
                     screens={screenHosts(hosts)}
                     onScreen={(hostId) => {
                       setMenuOpen(false)
@@ -578,7 +578,18 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 client={store.client}
                 worktree={selected}
                 view={git}
-                review={selected && <NotesBar store={store} worktree={selected} onOpened={closeDrawer} />}
+                review={
+                  selected &&
+                  ((view) => (
+                    <ReviewTools
+                      store={store}
+                      worktree={selected}
+                      git={view}
+                      commitField={COMMIT_FIELD}
+                      onOpened={closeDrawer}
+                    />
+                  ))
+                }
                 notify={store.notify}
                 onOpenDiff={opening(
                   (path: string, source: DiffSource) => selected && store.openFile(selected, path, source),
@@ -758,7 +769,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
 }
 
 /** 새 터미널 탭 이름: 저장소 이름(시안 `zsh · st`의 st 자리). */
-export function worktreeTitle(store: KrillStore, ref: { hostId: string; worktreeId: string }): string {
+export function worktreeTitle(store: PitterStore, ref: { hostId: string; worktreeId: string }): string {
   for (const repo of store.get().trees[ref.hostId] ?? [])
     if (repo.worktrees.some((w) => w.id === ref.worktreeId)) return `zsh · ${repo.name}`
   return 'zsh'

@@ -1,4 +1,4 @@
-import type { BrowserPrompt, BrowserScreenInput } from '@krill/protocol'
+import type { BrowserPrompt, BrowserScreenInput } from '@pitter/protocol'
 import { useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import type { MessageKey } from '../i18n/en.js'

@@ -1,5 +1,5 @@
 {
-  "name": "@krill/protocol",
+  "name": "@pitter/protocol",
   "private": true,
   "type": "module",
   "exports": {

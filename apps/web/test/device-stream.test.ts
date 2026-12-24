@@ -1,4 +1,4 @@
-import { encodeDeviceFrame, type DeviceStatus } from '@krill/protocol'
+import { encodeDeviceFrame, type DeviceStatus } from '@pitter/protocol'
 import { expect, test, vi } from 'vitest'
 import type { DeviceHandlers } from '../src/api/client.js'
 import { createDeviceStream, h264CodecString } from '../src/device/device-stream.js'

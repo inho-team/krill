@@ -1,6 +1,6 @@
-import type { FileEntry, GitChange } from '@krill/protocol'
+import type { FileEntry, GitChange } from '@pitter/protocol'
 import { useEffect, useRef, useState } from 'react'
-import type { KrillClient } from '../api/client.js'
+import type { PitterClient } from '../api/client.js'
 import type { WorktreeRef } from '../api/store.js'
 import { useKept } from './kept.js'
 import { useI18n } from '../i18n/index.js'
@@ -18,7 +18,7 @@ const NONE: ReadonlySet<string> = new Set()
  * 행 padding `8px 8px 8px {8+깊이×16}px`, 폴더 ▸ text3, 파일 · text4, 오른쪽 상태 글자.
  */
 type FilesProps = {
-  client: KrillClient
+  client: PitterClient
   worktree: WorktreeRef | undefined
   changes: GitChange[]
   notify(e: unknown): void

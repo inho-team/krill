@@ -1,6 +1,6 @@
 // krill 데스크톱 앱. main 안에서 krill 서버를 띄우고 창 하나로 화면을 연다.
 import { googleAuth } from './google-auth.js'
-import { GoogleCalendar, startKrillServer, type KrillServer } from '@krill/server'
+import { GoogleCalendar, startPitterServer, type PitterServer } from '@pitter/server'
 import {
   app,
   dialog,
@@ -62,7 +62,7 @@ if (process.platform === 'win32') app.setAppUserModelId(WINDOWS_APP_ID)
 
 if (!app.requestSingleInstanceLock()) app.quit()
 
-let server: KrillServer | undefined
+let server: PitterServer | undefined
 let win: BrowserWindow | undefined
 let quitting = false
 const sessionToken = randomBytes(32).toString('hex')
@@ -174,8 +174,8 @@ function showWindow(): void {
       nodeIntegration: false,
       sandbox: true,
       additionalArguments: remote
-        ? ['--krill-remote=1', `--krill-version=${app.getVersion()}`]
-        : [`--krill-version=${app.getVersion()}`],
+        ? ['--pitter-remote=1', `--pitter-version=${app.getVersion()}`]
+        : [`--pitter-version=${app.getVersion()}`],
     },
   })
   win = w
@@ -286,7 +286,7 @@ void app.whenReady().then(async () => {
       },
     }),
   )
-  server = await startKrillServer({
+  server = await startPitterServer({
     calendar,
     dataDir: app.getPath('userData'),
     sessionToken,
@@ -313,7 +313,7 @@ void app.whenReady().then(async () => {
     save: (on) => writeFileSync(caffeinateFile, JSON.stringify({ on })),
   })
   // krill 서버 화면의 메인 프레임에서 온 것만 받는다(다른 출처·하위 프레임·브라우저 페이지는 거절).
-  const fromKrill = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => {
+  const fromPitter = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => {
     const frame = e.senderFrame
     return (
       !!server &&
@@ -324,14 +324,14 @@ void app.whenReady().then(async () => {
     )
   }
   ipcMain.on(TOKEN_GET, (e) => {
-    e.returnValue = fromKrill(e) ? sessionToken : ''
+    e.returnValue = fromPitter(e) ? sessionToken : ''
   })
   ipcMain.on(BROWSER_PLACE, (e, pageId: unknown, bounds: unknown) => {
-    if (fromKrill(e)) browser?.place(pageId, bounds)
+    if (fromPitter(e)) browser?.place(pageId, bounds)
   })
-  ipcMain.handle(BROWSER_CAPTURE, (e, pageId: unknown) => (fromKrill(e) ? browser?.capture(pageId) : '') ?? '')
+  ipcMain.handle(BROWSER_CAPTURE, (e, pageId: unknown) => (fromPitter(e) ? browser?.capture(pageId) : '') ?? '')
   // 에이전트 공간을 여는 명령은 2단계에서 생긴다. 시험 창에서만 서비스를 꺼내 확인한다.
-  if (hidden) Object.assign(globalThis, { krillBrowser: server.browser, krillAgents: server.browserAgents })
+  if (hidden) Object.assign(globalThis, { pitterBrowser: server.browser, pitterAgents: server.browserAgents })
   ipcMain.handle(CAFFEINATE_GET, () => caffeinate.get())
   ipcMain.handle(CAFFEINATE_SET, (_e, on: unknown) => caffeinate.set(on === true))
   Menu.setApplicationMenu(buildMenu(send, ko(), { browser: true, update }))

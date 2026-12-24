@@ -1,4 +1,4 @@
-import type { AgentQueue, QueueAction, QueuedMessage } from '@krill/protocol'
+import type { AgentQueue, QueueAction, QueuedMessage } from '@pitter/protocol'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { QueueOutcome } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'

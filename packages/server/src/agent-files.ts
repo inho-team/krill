@@ -6,8 +6,8 @@ import {
   type ApiError,
   type HeldFile,
   type PermissionMode,
-} from '@krill/protocol'
-import type { OrcaConnection } from '@krill/orca-client'
+} from '@pitter/protocol'
+import type { OrcaConnection } from '@pitter/orca-client'
 import type { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import type { AgentRelay } from './agent-relay.js'

@@ -1,8 +1,8 @@
-import type { DeviceListResponse } from '@krill/protocol'
+import type { DeviceListResponse } from '@pitter/protocol'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { App } from '../src/App.js'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { DevicePicker, defaultDeviceHost } from '../src/device/DevicePicker.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { connectedHost, fakeClient, sampleTree } from './fake-client.js'
@@ -30,7 +30,7 @@ function setup() {
     ios: { available: false, message: 'Xcode command line tools are missing' },
     android: { available: true },
   }
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   return { fake, store }
 }

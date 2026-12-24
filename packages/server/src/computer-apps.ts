@@ -1,4 +1,4 @@
-import type { ComputerAppRef } from '@krill/protocol'
+import type { ComputerAppRef } from '@pitter/protocol'
 
 // 앱 ID는 macOS의 번들 ID, Windows의 프로세스 이름이다. 대소문자는 가리지 않는다.
 

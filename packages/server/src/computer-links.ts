@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
-import { OrcaRpcError, type OrcaConnection } from '@krill/orca-client'
-import type { ApiErrorCode, HostComputer, HostComputerOff } from '@krill/protocol'
+import { OrcaRpcError, type OrcaConnection } from '@pitter/orca-client'
+import type { ApiErrorCode, HostComputer, HostComputerOff } from '@pitter/protocol'
 import * as z from 'zod'
 import { LookupError } from './cli-lookup.js'
 import { reason } from './cli-messages.js'

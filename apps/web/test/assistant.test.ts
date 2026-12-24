@@ -1,11 +1,11 @@
 import { expect, test } from 'vitest'
 import { visibleRequest } from '../src/agent/Assistant.js'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { connectedHost, fakeClient, summary } from './fake-client.js'
 
 test('비서는 선택한 스페이스와 분리된 메인 탭 하나를 유지한다', () => {
   const f = fakeClient()
-  const store = createKrillStore(f.client)
+  const store = createPitterStore(f.client)
   store.start()
   f.emit({ v: 1, type: 'hosts.changed', hosts: [connectedHost()] })
   store.openAssistant()

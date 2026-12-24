@@ -1,8 +1,8 @@
-import type { ClientMessage, SpeechSetup } from '@krill/protocol'
+import type { ClientMessage, SpeechSetup } from '@pitter/protocol'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { AgentPane } from '../src/agent/AgentPane.js'
-import { createKrillStore, useKrill, type AgentTab, type KrillStore } from '../src/api/store.js'
+import { createPitterStore, usePitter, type AgentTab, type PitterStore } from '../src/api/store.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { connectedHost, fakeClient, sampleTree, summary } from './fake-client.js'
 
@@ -16,8 +16,8 @@ URL.createObjectURL = () => 'blob:x'
 URL.revokeObjectURL = () => undefined
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 
-function Pane({ store }: { store: KrillStore }) {
-  const tab = useKrill(store, (s) => s.tabs[0]) as AgentTab
+function Pane({ store }: { store: PitterStore }) {
+  const tab = usePitter(store, (s) => s.tabs[0]) as AgentTab
   return (
     <I18nProvider lang="ko">
       <AgentPane store={store} tab={tab} active />
@@ -26,7 +26,7 @@ function Pane({ store }: { store: KrillStore }) {
 }
 async function setup(fresh = false) {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   fake.emit({ v: 1, type: 'agents.changed', hostId: 'h1', sessions: [summary()], available: ['claude'] })
   if (fresh) store.startAgent({ hostId: 'h1', worktreeId: 'wt-main' }, 'claude')

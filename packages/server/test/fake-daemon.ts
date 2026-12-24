@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { FromDaemon, ToDaemon, type ScreenInfo, type Session } from '@krill/daemon/protocol'
+import { FromDaemon, ToDaemon, type ScreenInfo, type Session } from '@pitter/daemon/protocol'
 import { WebSocketServer, type WebSocket } from 'ws'
 
 /** 시험용 가짜 데몬. 형식은 실제와 같은 정의로 확인한다. */

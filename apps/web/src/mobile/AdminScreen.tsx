@@ -1,7 +1,7 @@
-import type { HostSummary } from '@krill/protocol'
+import type { HostSummary } from '@pitter/protocol'
 import { useState } from 'react'
 import { AdminGate } from '../admin/AdminGate.js'
-import type { KrillStore } from '../api/store.js'
+import type { PitterStore } from '../api/store.js'
 import { AddHostDialog } from '../chrome/AddHostDialog.js'
 import { RemotePanel } from '../chrome/RemotePanel.js'
 import { useI18n } from '../i18n/index.js'
@@ -12,7 +12,7 @@ import { IconButton } from './parts.js'
 export type AdminKind = 'hosts' | 'remote'
 
 type Props = {
-  store: KrillStore
+  store: PitterStore
   hosts: HostSummary[]
   kind: AdminKind
   /** 맥 창을 좁게 줄인 화면이면 true. 잠금 없이 쓰고, PIN을 정하는 칸도 보인다. */

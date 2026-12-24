@@ -1,5 +1,5 @@
-import { AdbError, OrcaRpcError, TunnelOpenError } from '@krill/orca-client'
-import { decodeDeviceFrame } from '@krill/protocol'
+import { AdbError, OrcaRpcError, TunnelOpenError } from '@pitter/orca-client'
+import { decodeDeviceFrame } from '@pitter/protocol'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, expect, test, vi } from 'vitest'

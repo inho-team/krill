@@ -1,11 +1,11 @@
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { OrcaRpcError, SendOutcomeUnknown, UnexpectedOrcaResponse, type WaitResult } from '@krill/orca-client'
-import type { CliSend, CliStart, RemoteStatus } from '@krill/protocol'
+import { OrcaRpcError, SendOutcomeUnknown, UnexpectedOrcaResponse, type WaitResult } from '@pitter/orca-client'
+import type { CliSend, CliStart, RemoteStatus } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { CliMessages, senderHeader } from '../src/cli-messages.js'
-import { startKrillServer } from '../src/index.js'
+import { startPitterServer } from '../src/index.js'
 import type { OrcaDeps } from '../src/orca-deps.js'
 import {
   agent,
@@ -247,7 +247,7 @@ test('본문은 로그에 남지 않는다', async () => {
 test('경로: 응답 모양, 입력 검사, 토큰과 외부 포트', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'krill-messages-'))
   const logs: string[] = []
-  const server = await startKrillServer({
+  const server = await startPitterServer({
     dataDir,
     sessionToken: TOKEN,
     port: 0,

@@ -1,4 +1,5 @@
-import { alertText, type WhoAmI } from '@krill/protocol'
+import './bridge.js'
+import { alertText, type WhoAmI } from '@pitter/protocol'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App.js'
@@ -10,7 +11,7 @@ import {
   deviceWhoami,
   ServerUnreachable,
   sessionToken,
-  type KrillClient,
+  type PitterClient,
 } from './api/client.js'
 import { BrowserPane, reloadActive } from './browser/BrowserPane.js'
 import { MobileSpacePane } from './browser/MobileSpacePane.js'
@@ -18,7 +19,7 @@ import { SpacePane } from './browser/SpacePane.js'
 import { mockScreenDeps } from './api/mock-screen.js'
 import { createMockClient } from './api/mock.js'
 import { mockChat } from './api/mock-chat.js'
-import { createKrillStore, shownPane, useKrill, type KrillStore, type Tab } from './api/store.js'
+import { createPitterStore, shownPane, usePitter, type PitterStore, type Tab } from './api/store.js'
 import { I18nProvider, pickDefaultLanguage, useI18n, type Lang } from './i18n/index.js'
 import { DevicePane } from './device/DevicePane.js'
 import { FileView } from './git/FileView.js'
@@ -39,11 +40,11 @@ const params = new URLSearchParams(location.search)
 const mock = params.get('mock') === '1'
 /** 가짜 화면은 H.264가 아니라서 디코더도 가짜로 바꾼다. */
 const screenDeps = mock ? { deps: mockScreenDeps } : {}
-const version = window.krill?.appVersion ?? '0.0.0-dev'
+const version = window.pitter?.appVersion ?? '0.0.0-dev'
 
 /** 앱 상태: 서버에 붙었거나(ready), 폰 등록이 필요하거나(pair), 서버에 닿지 못했거나(offline), 아직 묻는 중. */
 type Boot =
-  { kind: 'loading' } | { kind: 'pair' } | { kind: 'offline' } | { kind: 'ready'; store: KrillStore; who: WhoAmI }
+  { kind: 'loading' } | { kind: 'pair' } | { kind: 'offline' } | { kind: 'ready'; store: PitterStore; who: WhoAmI }
 
 function layoutStorage(who: WhoAmI) {
   if (mock) return undefined
@@ -54,9 +55,9 @@ function layoutStorage(who: WhoAmI) {
   }
 }
 
-const ready = (client: KrillClient, who: WhoAmI): Boot => ({
+const ready = (client: PitterClient, who: WhoAmI): Boot => ({
   kind: 'ready',
-  store: createKrillStore(client, layoutStorage(who)),
+  store: createPitterStore(client, layoutStorage(who)),
   who,
 })
 
@@ -109,7 +110,7 @@ function Root() {
         <PairScreen
           code={params.get('code') ?? ''}
           installHint={isIOS(navigator.userAgent, navigator.maxTouchPoints) && !isStandalone()}
-          computer={window.krill?.remote === true}
+          computer={window.pitter?.remote === true}
           claim={(code, name) => claimDevice(code, name)}
           onDone={(who) => {
             // 등록 코드는 일회용이라 주소창에서 지운다.
@@ -125,8 +126,8 @@ function Root() {
 }
 
 /** 설정·사용량을 화면 전체에 준다. */
-function Ready(props: { store: KrillStore; who: WhoAmI; lang: Lang; onLang(l: Lang): void }) {
-  const hosts = useKrill(props.store, (s) => s.hosts)
+function Ready(props: { store: PitterStore; who: WhoAmI; lang: Lang; onLang(l: Lang): void }) {
+  const hosts = usePitter(props.store, (s) => s.hosts)
   return (
     <SettingsProvider client={props.store.client} hosts={hosts} notify={props.store.notify}>
       <Shell {...props} />
@@ -138,7 +139,7 @@ function Ready(props: { store: KrillStore; who: WhoAmI; lang: Lang; onLang(l: La
 }
 
 /** 폭으로 화면을 고른다. 폰 크기 맞춤은 등록한 기기의 모바일 화면에서만 한다. */
-function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; lang: Lang; onLang(l: Lang): void }) {
+function Shell({ store, who, lang, onLang }: { store: PitterStore; who: WhoAmI; lang: Lang; onLang(l: Lang): void }) {
   const { t } = useI18n()
   const mobile = useMobileLayout()
   const phone = shouldPhoneFit(who, mobile)
@@ -148,7 +149,7 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
   }, [])
   // 원격 데스크톱(Windows)은 서버 알림을 이 화면 언어로 OS 알림에 띄운다.
   useEffect(() => {
-    const notify = window.krill?.notify
+    const notify = window.pitter?.notify
     if (!notify) return
     return store.onAlert((a) => {
       const text = alertText(lang, a)
@@ -156,7 +157,7 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
     })
   }, [store, lang])
   useEffect(
-    () => window.krill?.onCommand?.((cmd) => cmd === 'reload' && reloadActive(store, () => location.reload())),
+    () => window.pitter?.onCommand?.((cmd) => cmd === 'reload' && reloadActive(store, () => location.reload())),
     [store],
   )
   if (mobile) {
@@ -173,7 +174,7 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
       if (tab.kind === 'browser') return <BrowserPane store={store} tab={tab} active={active} />
       // 맥의 좁은 창에서는 페이지를 바로 놓을 수 있다.
       if (tab.kind === 'space')
-        return window.krill?.browser ? (
+        return window.pitter?.browser ? (
           <SpacePane store={store} tab={tab} active={active} />
         ) : (
           <MobileSpacePane store={store} tab={tab} active={active} />
@@ -241,7 +242,7 @@ if (
     token: !!sessionToken(),
     mock,
     dev: import.meta.env.DEV,
-    remote: window.krill?.remote === true,
+    remote: window.pitter?.remote === true,
     supported: 'serviceWorker' in navigator,
   })
 )

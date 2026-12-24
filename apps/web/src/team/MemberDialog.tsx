@@ -1,4 +1,4 @@
-import { DEFAULT_PERSONALITY, ENGINES, type Member, type Personality, type Team } from '@krill/protocol'
+import { DEFAULT_PERSONALITY, ENGINES, type Member, type Personality, type Team } from '@pitter/protocol'
 import { useState } from 'react'
 import { EngineMark } from '../agent/EngineMark.js'
 import { Avatar } from '../chrome/AgentsPanel.js'

@@ -1,4 +1,4 @@
-import type { HostSummary } from '@krill/protocol'
+import type { HostSummary } from '@pitter/protocol'
 import { View } from 'react-native'
 import { useConnection } from '../../src/connection/provider'
 import { t } from '../../src/i18n'

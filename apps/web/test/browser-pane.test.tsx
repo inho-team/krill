@@ -1,8 +1,8 @@
-import type { BrowserPage } from '@krill/protocol'
+import type { BrowserPage } from '@pitter/protocol'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ApiFailure } from '../src/api/client.js'
-import { createKrillStore, type BrowserTab } from '../src/api/store.js'
+import { createPitterStore, type BrowserTab } from '../src/api/store.js'
 import { BrowserPane, reloadActive } from '../src/browser/BrowserPane.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { installBridge, removeBridge } from './browser-bridge.js'
@@ -60,7 +60,7 @@ const settle = () => act(() => new Promise((r) => setTimeout(r, 0)))
 
 async function rig(over: Partial<BrowserPage> = {}, opts: { remoteWorktree?: boolean; login?: 'locked' | 'off' } = {}) {
   const fake = fakeClient({ hosts: [connectedHost(), connectedHost({ id: 'h2', name: 'Studio', isLocal: false })] })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   await settle()
   if (opts.remoteWorktree) store.selectWorktree({ hostId: 'h2', worktreeId: 'w' })

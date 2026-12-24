@@ -1,7 +1,7 @@
-import type { AgentItem } from '@krill/protocol'
+import type { AgentItem } from '@pitter/protocol'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
-import { createKrillStore, useKrill, type AgentTab } from '../src/api/store.js'
+import { createPitterStore, usePitter, type AgentTab } from '../src/api/store.js'
 import { AgentItems } from '../src/agent/AgentItems.js'
 import { groupTools } from '../src/agent/ToolLines.js'
 import { AgentPane } from '../src/agent/AgentPane.js'
@@ -33,7 +33,7 @@ const items: AgentItem[] = [
 
 async function setup(working = false) {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   fake.emit({ v: 1, type: 'agents.changed', hostId: 'h1', sessions: [summary()], available: ['claude'] })
   store.attachAgent('h1', 's1')
@@ -139,11 +139,11 @@ test('unknown item is visible', async () => {
 
 test('first message shows while the session is being created', async () => {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   store.startAgent({ hostId: 'h1', worktreeId: 'wt-main' }, 'claude')
   const Pane = () => {
-    const tab = useKrill(store, (s) => s.tabs[0]) as AgentTab
+    const tab = usePitter(store, (s) => s.tabs[0]) as AgentTab
     return <AgentPane store={store} tab={tab} active />
   }
   render(

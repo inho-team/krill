@@ -1,13 +1,13 @@
 // 앱을 시뮬레이터에서 볼 때 붙는 시험용 서버. 실제 pitter 서버 코드에 가짜 orca를 붙인다. 실사용 orca와 설정은 건드리지 않는다.
-// 실행: pnpm --filter @krill/mobile fake-server
+// 실행: pnpm --filter @pitter/mobile fake-server
 // 조작: curl -X POST http://127.0.0.1:47990/<code|revoke|need|calm|cut|join>
 import { mkdtempSync } from 'node:fs'
 import { createServer, type IncomingMessage } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AgentSummary, DeviceSummary, TeamsSnapshot } from '@krill/protocol'
+import type { AgentSummary, DeviceSummary, TeamsSnapshot } from '@pitter/protocol'
 import WebSocket from 'ws'
-import { startKrillServer } from '../../../packages/server/src/index.js'
+import { startPitterServer } from '../../../packages/server/src/index.js'
 import { fakeOrca } from '../../../packages/server/test/fake-orca.js'
 import { members, sessions, teams, tickets, trees } from '../test/fixture.js'
 
@@ -39,7 +39,7 @@ fake.deps.listTerminals = async (conn) =>
     ),
   )
 
-const server = await startKrillServer({
+const server = await startPitterServer({
   dataDir: mkdtempSync(join(tmpdir(), 'pitter-fake-')),
   sessionToken: TOKEN,
   port: 0,

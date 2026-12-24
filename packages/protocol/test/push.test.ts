@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest'
-import { DEFAULT_SETTINGS, PushSubscribeInput, alertAllowed, alertText, type KrillSettings } from '../src/index.js'
+import { DEFAULT_SETTINGS, PushSubscribeInput, alertAllowed, alertText, type PitterSettings } from '../src/index.js'
 
 const at = (h: number, m = 0) => new Date(2026, 11, 19, h, m)
-const withNotify = (n: Partial<KrillSettings['notify']>): KrillSettings => ({
+const withNotify = (n: Partial<PitterSettings['notify']>): PitterSettings => ({
   ...DEFAULT_SETTINGS,
   notify: { ...DEFAULT_SETTINGS.notify, ...n },
 })

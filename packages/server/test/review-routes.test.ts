@@ -1,8 +1,8 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { OrcaRpcError, SendOutcomeUnknown } from '@krill/orca-client'
-import type { NotesSnapshot } from '@krill/protocol'
+import { OrcaRpcError, SendOutcomeUnknown } from '@pitter/orca-client'
+import type { NotesSnapshot } from '@pitter/protocol'
 import { afterEach, expect, test, vi } from 'vitest'
 import { screen, startTestServer } from './helpers.js'
 

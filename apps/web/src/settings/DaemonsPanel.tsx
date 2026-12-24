@@ -1,7 +1,7 @@
-import type { HostSummary } from '@krill/protocol'
+import type { HostSummary } from '@pitter/protocol'
 import { useState } from 'react'
 import { UnlockButton } from '../admin/AdminGate.js'
-import type { KrillClient } from '../api/client.js'
+import type { PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 import { CliDevice } from './CliDevice.js'
 import { DaemonLink } from './DaemonLink.js'
@@ -12,7 +12,7 @@ type Props = {
   hosts: HostSummary[]
   /** 맥 창. 폰과 태블릿에서는 잠금을 풀어야 관리 단추가 보인다. */
   local: boolean
-  client: Pick<KrillClient, 'daemon' | 'cliDevices' | 'unlock' | 'computer'>
+  client: Pick<PitterClient, 'daemon' | 'cliDevices' | 'unlock' | 'computer'>
   /** 폰 접속 화면으로 간다. 폰에서는 설정에 줄이 따로 있어 주지 않는다. */
   onPairing?(): void
   onConnectRemote(): void

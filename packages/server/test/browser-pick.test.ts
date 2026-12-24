@@ -1,4 +1,4 @@
-import type { Cdp, Picked } from '@krill/browser'
+import type { Cdp, Picked } from '@pitter/browser'
 import { expect, test } from 'vitest'
 import { BrowserAgents, type Driver } from '../src/browser-agent.js'
 import { BrowserPicker } from '../src/browser-pick.js'
@@ -33,7 +33,7 @@ async function rig() {
       }),
     dispose: () => {},
   }
-  const browser = new BrowserService({ store, host: fake.host, krillPorts: () => [] })
+  const browser = new BrowserService({ store, host: fake.host, pitterPorts: () => [] })
   const agents = new BrowserAgents({ browser, store, attach: async () => driver })
   const picker = new BrowserPicker(browser, agents)
   const { id } = agents.create({ name: '조사' })

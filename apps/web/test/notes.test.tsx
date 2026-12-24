@@ -1,8 +1,8 @@
-import type { ReviewNote } from '@krill/protocol'
+import type { ReviewNote } from '@pitter/protocol'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { ApiFailure } from '../src/api/client.js'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { FileView } from '../src/git/FileView.js'
 import { fenced, noteMessage } from '../src/git/notes.js'
 import { I18nProvider } from '../src/i18n/index.js'
@@ -15,7 +15,7 @@ const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('b
 /** 'one\ntwo\nthree'의 가운데 줄을 TWO로 바꾸고 four를 더한 비교를 연다. */
 async function open(fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })) {
   fake.client.git.diff = async () => ({ kind: 'text', ...diff })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   await flush()
   const agents = (sessions = [summary()]) =>

@@ -1,18 +1,18 @@
 import { useState } from 'react'
-import { useKrill, type KrillStore, type WorktreeRef } from '../api/store.js'
+import { usePitter, type PitterStore, type WorktreeRef } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { noteMessage, notesOf } from './notes.js'
 import { SendToAgent } from './SendToAgent.js'
 
 /** 이 워크트리에 단 메모의 수와 보내기. 메모가 없으면 보이지 않는다. */
 export function NotesBar(p: {
-  store: KrillStore
+  store: PitterStore
   worktree: WorktreeRef
   touch?: boolean | undefined
   onOpened?: (() => void) | undefined
 }) {
   const { t } = useI18n()
-  const all = useKrill(p.store, (s) => s.notes)
+  const all = usePitter(p.store, (s) => s.notes)
   const [open, setOpen] = useState(false)
   const notes = notesOf(all, p.worktree)
   const drafts = notes.filter((n) => n.state === 'draft')

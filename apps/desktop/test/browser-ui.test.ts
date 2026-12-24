@@ -122,9 +122,9 @@ test('느린 페이지도 바로 주소와 읽는 중을 보이고, ⌘R은 kril
 
 test('에이전트 공간을 화면에서 가져와 조작하고 돌려준다', async () => {
   const id = await app.evaluate(async (_e, url) => {
-    const { krillAgents: agents } = globalThis
+    const { pitterAgents: agents } = globalThis
     const { id } = agents.create({ name: 'Check sign-in', login: 'example.com' })
-    await agents.answer(id, globalThis.krillBrowser.snapshot().spaces[0]!.ask!.id, true)
+    await agents.answer(id, globalThis.pitterBrowser.snapshot().spaces[0]!.ask!.id, true)
     await agents.wait(id, 0, new AbortController().signal)
     const run = agents.start(id)
     await agents.act(run.id, { open: url })
@@ -135,7 +135,7 @@ test('에이전트 공간을 화면에서 가져와 조작하고 돌려준다', 
   await win.getByRole('tab', { name: /^Spaces/ }).click()
   await win.getByRole('group', { name: 'Browser spaces' }).getByText('Check sign-in').click()
   const pane = win.getByRole('region', { name: 'Check sign-in' })
-  const state = () => app.evaluate(() => globalThis.krillBrowser.snapshot().spaces[0]?.state)
+  const state = () => app.evaluate(() => globalThis.pitterBrowser.snapshot().spaces[0]?.state)
   await shot('card')
   await pane
     .getByRole('group', { name: /127\.0\.0\.1/ })
@@ -153,7 +153,7 @@ test('에이전트 공간을 화면에서 가져와 조작하고 돌려준다', 
   await pane.getByRole('button', { name: /^Give back/ }).click()
   await expect.poll(placed).toEqual([])
   await expect.poll(state).toBe('agent')
-  await app.evaluate((_e, i) => globalThis.krillAgents.handoff(i, 'Please enter the code'), id)
+  await app.evaluate((_e, i) => globalThis.pitterAgents.handoff(i, 'Please enter the code'), id)
   await pane.getByText('Please enter the code').waitFor()
   await shot('handoff')
   await pane.getByRole('button', { name: 'End space' }).click()

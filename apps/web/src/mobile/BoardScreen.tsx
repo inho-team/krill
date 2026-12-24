@@ -5,7 +5,7 @@ import {
   type Member,
   type Ticket,
   type TicketStatus,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { useI18n } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
 import { Card } from '../ticket/KanbanDialog.js'

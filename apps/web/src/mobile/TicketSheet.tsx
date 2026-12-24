@@ -5,7 +5,7 @@ import {
   type Member,
   type Ticket,
   type TicketStatus,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { fieldLabel } from '../team/DialogFrame.js'

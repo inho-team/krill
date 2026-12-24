@@ -1,6 +1,6 @@
-import type { AdminLockStatus } from '@krill/protocol'
+import type { AdminLockStatus } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
-import type { KrillClient } from '../api/client.js'
+import type { PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 import { PIN, pinInput } from './pin.js'
 
@@ -16,7 +16,7 @@ const note = { flex: 1, minWidth: 200, fontSize: 12.5, color: 'var(--muted)', li
 const field = { ...pinInput, style: { ...pinInput.style, height: 36, fontSize: 14 } } as const
 
 /** 맥 창의 원격 관리 잠금: PIN을 정하고, PIN이 잠긴 폰을 푼다. names는 기기 이름이다. */
-export function AdminLockSection({ api, names }: { api: KrillClient['adminLock']; names: Record<string, string> }) {
+export function AdminLockSection({ api, names }: { api: PitterClient['adminLock']; names: Record<string, string> }) {
   const { t } = useI18n()
   const [status, setStatus] = useState<AdminLockStatus>()
   const [step, setStep] = useState<'idle' | 'set' | 'clear'>('idle')

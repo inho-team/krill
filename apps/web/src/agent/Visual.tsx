@@ -1,4 +1,4 @@
-import type { AgentVisual } from '@krill/protocol'
+import type { AgentVisual } from '@pitter/protocol'
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useI18n } from '../i18n/index.js'

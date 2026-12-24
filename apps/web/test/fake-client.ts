@@ -19,7 +19,7 @@ import type {
   DeviceSummary,
   HostSummary,
   HostUsage,
-  KrillSettings,
+  PitterSettings,
   CloudflareStatus,
   RemoteStatus,
   ScreenInput,
@@ -35,14 +35,20 @@ import type {
   TreeRepo,
   AdminLockStatus,
   UnlockStatus,
-} from '@krill/protocol'
-import { DEFAULT_PERSONALITY, DEFAULT_SETTINGS, mergeSettings, workflowTemplate } from '@krill/protocol'
+  CreatedReview,
+  CreateReview,
+  ReviewCheck,
+  ReviewCheckDetails,
+  ReviewDraft,
+  ReviewStatus,
+} from '@pitter/protocol'
+import { DEFAULT_PERSONALITY, DEFAULT_SETTINGS, mergeSettings, workflowTemplate } from '@pitter/protocol'
 import { createUnlockGate } from '../src/admin/unlock.js'
 import {
   ApiFailure,
   type BrowserScreenHandlers,
   type DeviceHandlers,
-  type KrillClient,
+  type PitterClient,
   type ScreenHandlers,
 } from '../src/api/client.js'
 
@@ -114,7 +120,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     speechCalls.push(line)
     return value
   }
-  const speech: KrillClient['speech'] = {
+  const speech: PitterClient['speech'] = {
     setup: () => said('setup', { enabled: false, models: [] }),
     use: (_h, id) => said(`use ${id}`, { enabled: true, modelId: id, models: [] }),
     download: (_h, id) => said(`download ${id}`, undefined),
@@ -125,7 +131,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   }
   const usageCalls: string[] = []
   const ext: {
-    settings: KrillSettings
+    settings: PitterSettings
     settingsFail?: Error
     holdFail?: Error
     usage: Record<string, HostUsage | Error>
@@ -163,6 +169,30 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     notes: [],
     sent: [],
   }
+  /** PR과 CI가 줄 답과, 부른 차례. */
+  const prCalls: string[] = []
+  const pr: {
+    status: ReviewStatus
+    checks: ReviewCheck[]
+    details: ReviewCheckDetails | null
+    drafts: Record<string, ReviewDraft>
+    created: CreatedReview | Error
+    asked?: CreateReview
+    fail?: Error
+  } = {
+    status: {
+      repo: { owner: 'me', repo: 'app' },
+      branch: 'feat/x',
+      base: 'main',
+      block: null,
+      pr: null,
+      lookup: 'not_found',
+    },
+    checks: [],
+    details: null,
+    drafts: { main: { title: 'feat: x', body: 'why', commits: 2 } },
+    created: { state: 'created', number: 7, url: 'https://github.com/me/app/pull/7' },
+  }
   const tickets: TicketsSnapshot = { tickets: [] }
   const tsnap = (): TicketsSnapshot => ({ tickets: [...tickets.tickets] })
   const deviceCalls: string[] = []
@@ -176,7 +206,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     create: () => Promise<CreatedWorktree>
     check: RemovalCheck
     removals: RemoveWorktree[]
-    remove: () => ReturnType<KrillClient['worktrees']['remove']>
+    remove: () => ReturnType<PitterClient['worktrees']['remove']>
   } = {
     calls: [],
     check: safeRemoval,
@@ -185,7 +215,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     refs: { defaultRef: 'main', refs: ['main', 'origin/main', 'feat/x'] },
     create: async () => ({ worktreeId: 'wt-new', branch: 'fix', setupSkipped: false, baseChanged: false }),
   }
-  const client: KrillClient = {
+  const client: PitterClient = {
     worktrees: {
       checkRemoval: async () => worktrees.check,
       remove: async (_h, w) => {
@@ -331,6 +361,29 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       revoke: async (id) => {
         remoteCalls.push(`revoke:${id}`)
         remote.devices = remote.devices.filter((d) => d.id !== id)
+      },
+    },
+    review: {
+      status: async (_h, _w, fresh) => {
+        prCalls.push(`status${fresh ? ':fresh' : ''}`)
+        if (pr.fail) throw pr.fail
+        return pr.status
+      },
+      draft: async (_h, _w, base) => pr.drafts[base] ?? { title: '', body: '', commits: null },
+      create: async (_h, a) => {
+        prCalls.push('create')
+        pr.asked = a
+        if (pr.created instanceof Error) throw pr.created
+        return pr.created
+      },
+      checks: async () => {
+        prCalls.push('checks')
+        return { checks: pr.checks }
+      },
+      check: async () => ({ details: pr.details }),
+      rerun: async () => {
+        prCalls.push('rerun')
+        return { count: 1 }
       },
     },
     git: {
@@ -616,6 +669,8 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     worktrees,
     discards,
     review,
+    pr,
+    prCalls,
     lock,
     deviceCalls,
     deviceLists,
@@ -648,7 +703,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     get settings() {
       return ext.settings
     },
-    set settings(v: KrillSettings) {
+    set settings(v: PitterSettings) {
       ext.settings = v
     },
     get settingsFail() {

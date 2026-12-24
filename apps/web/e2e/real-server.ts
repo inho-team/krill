@@ -11,7 +11,7 @@ import {
   prepareScratchWorktree,
   SCRATCH_REPO,
 } from '../../../packages/orca-client/conformance/scratch.js'
-import { startKrillServer } from '../../../packages/server/src/index.js'
+import { startPitterServer } from '../../../packages/server/src/index.js'
 import { realOrcaDeps } from '../../../packages/server/src/orca-deps.js'
 import { systemTailscaleExec } from '../../../packages/server/src/tailscale.js'
 import { E2E_EXT_PORT, E2E_PHONE_MINUTE_MS, E2E_PORT, E2E_TOKEN } from './real-env.js'
@@ -28,10 +28,12 @@ const conn = loadDevHost(hostName)
 await prepareScratchWorktree(conn)
 
 const real = realOrcaDeps()
+/** 트리에 보일 시험 저장소. PR 시험은 GitHub에 올린 시험 저장소를 고른다. */
+const SHOWN_REPO = process.env.KRILL_E2E_REPO ?? SCRATCH_REPO
 const isScratch = (s: { worktreeId: string }) => s.worktreeId.includes('krill-conf-')
 // 기기 칸도 시험 기기(krill-conf-sim-*, krill-conf-avd-*)만 보인다. 실사용 시뮬레이터·AVD는 목록에 나오지 않는다.
 const isConfDevice = (name: string) => name.startsWith('krill-conf-')
-const server = await startKrillServer({
+const server = await startPitterServer({
   dataDir,
   sessionToken: E2E_TOKEN,
   port: E2E_PORT,
@@ -100,7 +102,7 @@ const server = await startKrillServer({
     },
     listRepos: async (c) =>
       (await real.listRepos(c))
-        .filter((r) => r.path.replace(/\\/g, '/').endsWith(`/${SCRATCH_REPO}`))
+        .filter((r) => r.path.replace(/\\/g, '/').endsWith(`/${SHOWN_REPO}`))
         .map((r) => ({ ...r, hidden: false })),
   },
 })

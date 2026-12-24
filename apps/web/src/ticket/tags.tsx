@@ -1,4 +1,4 @@
-import { memberStatus, type AgentSummary, type Member, type Ticket, type TicketStatus } from '@krill/protocol'
+import { memberStatus, type AgentSummary, type Member, type Ticket, type TicketStatus } from '@pitter/protocol'
 import type { CSSProperties } from 'react'
 
 /** 시안 4.0.5절 태그 색. 그 밖의 태그는 회색. */

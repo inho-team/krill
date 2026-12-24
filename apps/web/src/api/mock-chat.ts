@@ -1,4 +1,4 @@
-import type { AgentItem, AgentPart, AgentQueue, AgentVisual, QueuedMessage } from '@krill/protocol'
+import type { AgentItem, AgentPart, AgentQueue, AgentVisual, QueuedMessage } from '@pitter/protocol'
 
 /** 화면 시험용 대화. 주소의 chat= 값으로 고른다. 없으면 시안의 견본 대화를 쓴다. */
 export type MockChat = { items: AgentItem[]; working: boolean; queue?: AgentQueue }
@@ -79,10 +79,10 @@ const chart = (n: number) => `<style>.b{height:22px;margin:8px 0;border-radius:4
 /** 시험용 그림. 파일 이름으로 고른다. */
 export async function mockVisual(file: string): Promise<AgentVisual> {
   // 화면 시험이 넣어 둔 그림(e2e/visual-attack.spec.ts).
-  const given = (window as { krillMockVisual?: AgentVisual }).krillMockVisual
+  const given = (window as { pitterMockVisual?: AgentVisual }).pitterMockVisual
   if (given) return given
   // 느린 기기에서 그림이 늦게 오는 것을 흉내 낸다(e2e/visual-mock.spec.ts).
-  const delay = (window as { krillMockDelay?: number }).krillMockDelay
+  const delay = (window as { pitterMockDelay?: number }).pitterMockDelay
   if (delay) await new Promise((r) => setTimeout(r, delay))
   const n = /^chart-(\d+)\.html$/.exec(file)?.[1]
   if (n !== undefined) return { ok: true, html: chart(Number(n)), isolated: false, links: [] }

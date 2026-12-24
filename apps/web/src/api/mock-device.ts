@@ -1,5 +1,5 @@
-import { encodeDeviceFrame, type DeviceInput, type DeviceListResponse } from '@krill/protocol'
-import type { DeviceConnection, DeviceHandlers, KrillClient } from './client.js'
+import { encodeDeviceFrame, type DeviceInput, type DeviceListResponse } from '@pitter/protocol'
+import type { DeviceConnection, DeviceHandlers, PitterClient } from './client.js'
 
 // 가짜 API(?mock=1)의 시뮬레이터·에뮬레이터. 화면은 캔버스로 그린 가짜 JPEG를 5fps로 보낸다.
 const lists: Record<string, DeviceListResponse> = {
@@ -22,10 +22,10 @@ const lists: Record<string, DeviceListResponse> = {
 const W = 390
 const H = 844
 
-/** 가짜 기기가 받은 입력(e2e가 `window.__krillDeviceInputs`로 읽는다). */
+/** 가짜 기기가 받은 입력(e2e가 `window.__pitterDeviceInputs`로 읽는다). */
 function recordInput(input: DeviceInput): void {
-  const w = window as unknown as { __krillDeviceInputs?: DeviceInput[] }
-  ;(w.__krillDeviceInputs ??= []).push(input)
+  const w = window as unknown as { __pitterDeviceInputs?: DeviceInput[] }
+  ;(w.__pitterDeviceInputs ??= []).push(input)
 }
 
 function fakeStream(handlers: DeviceHandlers): DeviceConnection {
@@ -81,7 +81,7 @@ function fakeStream(handlers: DeviceHandlers): DeviceConnection {
   }
 }
 
-export function createMockDevices(): KrillClient['devices'] {
+export function createMockDevices(): PitterClient['devices'] {
   return {
     list: async (hostId) => lists[hostId] ?? { devices: [], ios: { available: true }, android: { available: true } },
     open: async (hostId, deviceId) => ({ session: `mock:${hostId}:${deviceId}` }),

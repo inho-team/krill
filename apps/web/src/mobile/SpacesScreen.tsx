@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useKrill, type KrillStore, type WorktreeRef } from '../api/store.js'
+import { usePitter, type PitterStore, type WorktreeRef } from '../api/store.js'
 import { SpaceList } from '../browser/SpaceList.js'
 import { useI18n } from '../i18n/index.js'
 import {
@@ -19,7 +19,7 @@ import { useLongPress } from '../theme/long-press.js'
 import { IconButton, SessionRow, StatusDot } from './parts.js'
 
 type Props = {
-  store: KrillStore
+  store: PitterStore
   /** 세션을 열었다(세션 화면으로 간다). */
   onOpen(): void
   /** 워크트리에 새 탭(시트)을 연다. */
@@ -54,9 +54,9 @@ export function SpacesScreen({
   onTab,
 }: Props) {
   const { t } = useI18n()
-  const hosts = useKrill(store, (s) => s.hosts)
-  const trees = useKrill(store, (s) => s.trees)
-  const agents = useKrill(store, (s) => s.agents)
+  const hosts = usePitter(store, (s) => s.hosts)
+  const trees = usePitter(store, (s) => s.trees)
+  const agents = usePitter(store, (s) => s.agents)
   const all = useMemo(() => Object.values(agents).flat(), [agents])
   const press = useLongPress((_x, _y, el) => {
     const { host = '', worktree = '', name = '' } = el.dataset
@@ -64,7 +64,7 @@ export function SpacesScreen({
   })
   const attention = all.filter((s) => s.status === 'attention')
   const working = all.filter((s) => s.status === 'working')
-  const spaces = useKrill(store, (s) => s.browserSpaces)
+  const spaces = usePitter(store, (s) => s.browserSpaces)
   const waiting = spaces.filter((s) => s.state === 'waiting')
   const openSpace = (id: string) => {
     store.openSpace(id)
@@ -182,10 +182,10 @@ export function SpacesScreen({
                       justifyContent: 'center',
                     }}
                   >
-                    {(repo.kind === 'krill' ? t('space.krillTerminals') : repo.name).slice(0, 1).toUpperCase()}
+                    {(repo.kind === 'krill' ? t('space.pitterTerminals') : repo.name).slice(0, 1).toUpperCase()}
                   </span>
                   <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 600, overflowWrap: 'anywhere' }}>
-                    {repo.kind === 'krill' ? t('space.krillTerminals') : repo.name}
+                    {repo.kind === 'krill' ? t('space.pitterTerminals') : repo.name}
                   </span>
                   {repo.kind !== 'krill' && onNewWorktree && (
                     <IconButton

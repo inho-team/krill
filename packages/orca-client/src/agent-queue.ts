@@ -1,4 +1,4 @@
-import type { AgentQueue, QueuedMessage } from '@krill/protocol'
+import type { AgentQueue, QueuedMessage } from '@pitter/protocol'
 import { fileName, splitReferences } from './agent-files.js'
 import { badShape } from './agent-items.js'
 import { orca } from './orca-runtime.js'

@@ -1,4 +1,4 @@
-import type { CliTask } from '@krill/protocol'
+import type { CliTask } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { run } from '../src/run.js'
 import { doneTask as done, netError, REQUEST, rig, started, taskId as ID, work } from './helpers.js'

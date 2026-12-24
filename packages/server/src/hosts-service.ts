@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import type { HostState, OpenAgent, OrcaConnection, OrcaRepo, OrcaWorktree } from '@krill/orca-client'
-import type { HostSummary, TreeRepo, TreeTerminal } from '@krill/protocol'
+import type { HostState, OpenAgent, OrcaConnection, OrcaRepo, OrcaWorktree } from '@pitter/orca-client'
+import type { HostSummary, TreeRepo, TreeTerminal } from '@pitter/protocol'
 import { TERMINAL_PREFIX, type DaemonLinks } from './daemon-links.js'
-import type { Session } from '@krill/daemon/protocol'
+import type { Session } from '@pitter/daemon/protocol'
 import type { HostConnectionLike, OrcaDeps } from './orca-deps.js'
 import type { Store, StoredHost } from './store.js'
 
@@ -87,8 +87,12 @@ export class HostsService extends EventEmitter {
   }
 
   /** 이 워크트리의 저장소가 정한 기본 기준 브랜치. 모르면 null. */
+  async repoOf(id: string, worktreeId: string): Promise<TreeRepo | undefined> {
+    return (await this.tree(id)).find((r) => r.kind !== 'krill' && r.worktrees.some((w) => w.id === worktreeId))
+  }
+
   async defaultBase(id: string, worktreeId: string): Promise<string | null> {
-    const repo = (await this.tree(id)).find((r) => r.worktrees.some((w) => w.id === worktreeId))
+    const repo = await this.repoOf(id, worktreeId)
     return repo ? this.deps.defaultBaseRef(this.connection(id), repo.id) : null
   }
 

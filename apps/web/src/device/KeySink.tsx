@@ -1,4 +1,4 @@
-import type { DeviceInput } from '@krill/protocol'
+import type { DeviceInput } from '@pitter/protocol'
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react'
 import { keyInput } from './device-input.js'
 

@@ -1,10 +1,10 @@
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { OrcaRpcError } from '@krill/orca-client'
-import type { RemoteStatus } from '@krill/protocol'
+import { OrcaRpcError } from '@pitter/orca-client'
+import type { RemoteStatus } from '@pitter/protocol'
 import { expect, test } from 'vitest'
-import { startKrillServer } from '../src/index.js'
+import { startPitterServer } from '../src/index.js'
 import { agent, at, cleanup, down, failure, fakeDeps, from, repo, rig, wt } from './cli-fixture.js'
 import { TOKEN } from './helpers.js'
 
@@ -310,7 +310,7 @@ test('세션 하나는 마지막 답변까지 낸다', async () => {
 
 test('명령 경로로 조회하고, 토큰과 입력을 확인한다', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'krill-lookup-srv-'))
-  const server = await startKrillServer({
+  const server = await startPitterServer({
     dataDir,
     sessionToken: TOKEN,
     port: 0,

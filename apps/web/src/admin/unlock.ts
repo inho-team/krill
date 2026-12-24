@@ -1,4 +1,4 @@
-import { CUT_HEADER, UNLOCK_HEADER, UNLOCK_MS } from '@krill/protocol'
+import { CUT_HEADER, UNLOCK_HEADER, UNLOCK_MS } from '@pitter/protocol'
 import { useSyncExternalStore } from 'react'
 import { ApiFailure } from '../api/client.js'
 

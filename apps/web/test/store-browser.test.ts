@@ -1,6 +1,6 @@
-import type { BrowserPage } from '@krill/protocol'
+import type { BrowserPage } from '@pitter/protocol'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { installBridge, removeBridge } from './browser-bridge.js'
 import { fakeClient } from './fake-client.js'
 
@@ -17,7 +17,7 @@ const page = (n: number, over: Partial<BrowserPage> = {}): BrowserPage => ({
 })
 function rig() {
   const fake = fakeClient()
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   const push = (...pages: BrowserPage[]) =>
     fake.emit({ v: 1, type: 'browser.changed', available: true, spaces: [], pages })

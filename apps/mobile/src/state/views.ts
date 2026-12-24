@@ -10,7 +10,7 @@ import {
   type TicketStatus,
   type TreeRepo,
   type TreeWorktree,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import type { Lists } from './lists'
 
 export type Status = MemberStatus

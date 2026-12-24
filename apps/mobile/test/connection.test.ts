@@ -1,4 +1,4 @@
-import type { ServerMessage } from '@krill/protocol'
+import type { ServerMessage } from '@pitter/protocol'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { check, claim, RequestFailed, tree, unpair, type Fetch } from '../src/connection/api'
 import { ServerLink, type Phase, type Socket } from '../src/connection/link'

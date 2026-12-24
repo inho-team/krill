@@ -1,5 +1,5 @@
 {
-  "name": "@krill/mobile",
+  "name": "@pitter/mobile",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -11,7 +11,7 @@
     "fake-server": "tsx scripts/fake-server.mts"
   },
   "dependencies": {
-    "@krill/protocol": "workspace:*",
+    "@pitter/protocol": "workspace:*",
     "expo": "~58.1.5",
     "expo-camera": "~58.0.15",
     "expo-constants": "~58.0.16",

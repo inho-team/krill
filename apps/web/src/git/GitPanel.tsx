@@ -1,6 +1,6 @@
-import type { GitAction, GitActionResult, GitChange } from '@krill/protocol'
+import type { GitAction, GitActionResult, GitChange } from '@pitter/protocol'
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import type { KrillClient } from '../api/client.js'
+import type { PitterClient } from '../api/client.js'
 import type { DiffSource, WorktreeRef } from '../api/store.js'
 import { BranchCompare, ChangesTabs } from './BranchCompare.js'
 import { ChangeRow } from './ChangeRow.js'
@@ -13,18 +13,21 @@ import { CommitGraph } from './CommitGraph.js'
 import { useGit, type GitView } from './useGit.js'
 
 export type GitPanelProps = {
-  client: KrillClient
+  client: PitterClient
   worktree: WorktreeRef | undefined
   notify(e: unknown): void
   /** 변경 파일을 누르면 가운데에 diff 탭을 연다. */
   onOpenDiff(path: string, source: DiffSource): void
   /** App이 배지용으로 이미 읽고 있으면 그것을 쓴다. */
   view?: GitView
-  /** 변경 목록 위에 놓을 것(메모와 PR). */
-  review?: ReactNode
+  /** 커밋 그래프 위에 놓을 것(PR과 메모). */
+  review?: ((git: GitView) => ReactNode) | undefined
   /** 폰 전체 화면: 커밋 줄도 손가락 크기(44)로 그린다. */
   touch?: boolean
 }
+
+/** 커밋 메시지 칸의 id. */
+export const COMMIT_FIELD = 'git-commit-message'
 
 const chip: CSSProperties = {
   height: 30,
@@ -211,6 +214,8 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, touc
         </div>
       )}
 
+      {review?.(git)}
+
       {/* ③ 커밋 그래프 머리 */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <span style={{ fontSize: 12, fontWeight: 600 }}>{t('git.graph')}</span>
@@ -296,7 +301,6 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, touc
       </div>
 
       {/* ⑥ 변경·커밋 */}
-      {review}
       <ChangesTabs compare={compare} onChange={setCompare} touch={touch} />
       {compare && (
         <BranchCompare
@@ -375,21 +379,22 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, touc
           onClose={() => setDiscarding(undefined)}
         />
       )}
-      <label htmlFor="git-commit-message" style={{ fontSize: 11, color: 'var(--muted)' }}>
+      <label htmlFor={COMMIT_FIELD} style={{ fontSize: 11, color: 'var(--muted)' }}>
         {t('git.commitMessage')}
       </label>
       <input
-        id="git-commit-message"
+        id={COMMIT_FIELD}
         value={message}
         onChange={(e) => setMessage(e.target.value)}
         style={{
-          height: 34,
+          height: touch ? 44 : 34,
           padding: '0 12px',
           borderRadius: 6,
           border: '1px solid var(--line2)',
           background: 'var(--bg)',
           color: 'var(--text)',
-          fontSize: 12,
+          // 16보다 작으면 iOS가 초점에 화면을 확대한다.
+          fontSize: touch ? 16 : 12,
         }}
       />
       <textarea
@@ -403,7 +408,7 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, touc
           border: '1px solid var(--line2)',
           background: 'var(--bg)',
           color: 'var(--text)',
-          fontSize: 12,
+          fontSize: touch ? 16 : 12,
           lineHeight: 1.5,
           resize: 'vertical',
           fontFamily: 'inherit',
@@ -448,20 +453,6 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, touc
           }}
         >
           {t('git.commitPush')}
-        </button>
-        <button
-          disabled
-          title={t('git.createPrTip')}
-          style={{
-            height: 34,
-            padding: '0 12px',
-            borderRadius: 6,
-            border: '1px solid var(--line2)',
-            fontSize: 12,
-            color: 'var(--text)',
-          }}
-        >
-          {t('git.createPr')}
         </button>
       </div>
     </div>

@@ -1,4 +1,4 @@
-import type { AgentItem, ServerMessage } from '@krill/protocol'
+import type { AgentItem, ServerMessage } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { AgentRelay } from '../src/agent-relay.js'
 import type { Viewer } from '../src/terminal-relay.js'

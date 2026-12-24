@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { CliDevice } from '@krill/protocol'
+import { CliDevice } from '@pitter/protocol'
 import * as z from 'zod'
 import type { CliCaller } from './cli-caller.js'
 import type { HostsService } from './hosts-service.js'

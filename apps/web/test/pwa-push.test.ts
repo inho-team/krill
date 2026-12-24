@@ -1,4 +1,4 @@
-import type { PushStatus, PushSubscribeInput } from '@krill/protocol'
+import type { PushStatus, PushSubscribeInput } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { disablePush, enablePush, pushState, type PushEnv } from '../src/pwa/push.js'
 import { swSource } from '../src/pwa/sw-source.js'

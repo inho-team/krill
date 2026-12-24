@@ -13,7 +13,7 @@ import {
   type PairCode,
   type RemoteStatus,
   type WhoAmI,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import type { Context, Hono, MiddlewareHandler } from 'hono'
 import { cookieValue, createApi } from './http.js'
 import type { TeamsService } from './teams.js'

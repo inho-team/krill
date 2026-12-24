@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { ServerMessage } from '@krill/protocol'
+import type { ServerMessage } from '@pitter/protocol'
 import { TerminalRelay, type Viewer } from '../src/terminal-relay.js'
 import { fakeOrca } from './fake-orca.js'
 

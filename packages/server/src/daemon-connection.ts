@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
-import { CLOSE, FromDaemon, type ScreenInfo, type Session, type ToDaemon } from '@krill/daemon/protocol'
-import type { TerminalEnd } from '@krill/orca-client'
+import { CLOSE, FromDaemon, type ScreenInfo, type Session, type ToDaemon } from '@pitter/daemon/protocol'
+import type { TerminalEnd } from '@pitter/orca-client'
 import WebSocket from 'ws'
 import type { RelaySnapshot } from './terminal-relay.js'
 

@@ -8,7 +8,7 @@ import {
   type PasskeyOptions,
   type Unlocked,
   type UnlockStatus,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { LockRefused, verifyAssertion, verifyCreated, type Expected, type Passkey } from './passkey.js'
 import type { RemoteAccess } from './remote.js'
 import type { Store } from './store.js'

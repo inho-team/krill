@@ -1,10 +1,10 @@
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { BrowserPage, RemoteStatus, ServerMessage } from '@krill/protocol'
+import type { BrowserPage, RemoteStatus, ServerMessage } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import WebSocket from 'ws'
-import { startKrillServer } from '../src/index.js'
+import { startPitterServer } from '../src/index.js'
 import { fakeBrowser } from './fake-browser.js'
 import { fakeOrca } from './fake-orca.js'
 import { TOKEN } from './helpers.js'
@@ -18,7 +18,7 @@ afterEach(async () => {
 async function rig(withHost = true, orca = fakeOrca().deps) {
   const fake = fakeBrowser()
   const dataDir = mkdtempSync(join(tmpdir(), 'krill-browser-srv-'))
-  const started = await startKrillServer({
+  const started = await startPitterServer({
     dataDir,
     sessionToken: TOKEN,
     port: 0,

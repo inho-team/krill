@@ -1,4 +1,4 @@
-import type { ComputerAction } from '@krill/protocol'
+import type { ComputerAction } from '@pitter/protocol'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const calls: { method: string; params: Record<string, unknown> }[] = []

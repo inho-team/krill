@@ -1,4 +1,4 @@
-import { alertText, PushSubscribeInput, type Alert, type ApiError, type PushStatus } from '@krill/protocol'
+import { alertText, PushSubscribeInput, type Alert, type ApiError, type PushStatus } from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
 import type { Store } from './store.js'
 import { encryptPayload, generateVapidKeys, vapidAuth, type VapidKeys } from './web-push.js'

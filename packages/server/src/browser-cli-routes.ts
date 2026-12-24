@@ -1,4 +1,4 @@
-import { ActionError } from '@krill/browser'
+import { ActionError } from '@pitter/browser'
 import {
   BROWSER_WAIT_MAX,
   CliBrowserAct,
@@ -8,7 +8,7 @@ import {
   CliBrowserLogin,
   type ApiError,
   type CliBrowserRun,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
 import * as z from 'zod'
 import { ko } from 'zod/locales'

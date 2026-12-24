@@ -14,10 +14,10 @@ import {
   type TeamsSnapshot,
   type TicketsSnapshot,
   type WorkflowsSnapshot,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { instructions } from './assistant.js'
-import { agentPermissionModes } from '@krill/orca-client'
+import { agentPermissionModes } from '@pitter/orca-client'
 import { sendWithFiles, startSession, type HeldFiles } from './agent-files.js'
 import type { AgentRelay } from './agent-relay.js'
 import type { AgentStatusWatcher } from './agent-status.js'

@@ -1,6 +1,6 @@
 // 내 브라우저의 로그인을 암호화해 파일 하나에 둔다. 값은 로그와 오류에 담지 않는다.
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import type { BrowserLoginState } from '@krill/protocol'
+import type { BrowserLoginState } from '@pitter/protocol'
 
 export type SavedCookie = {
   name: string

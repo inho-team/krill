@@ -10,7 +10,7 @@ import {
   type WorkflowRun,
   type WorkflowScope,
   type WorkflowsSnapshot,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import type { Store } from './store.js'
 import { TeamBadInput, TeamNotFound } from './teams.js'
 

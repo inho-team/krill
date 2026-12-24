@@ -1,4 +1,4 @@
-import type { EngineUsage } from '@krill/protocol'
+import type { EngineUsage } from '@pitter/protocol'
 import { render, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { StatusBar } from '../src/chrome/StatusBar.js'

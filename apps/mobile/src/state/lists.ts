@@ -1,4 +1,4 @@
-import type { AgentSummary, HostSummary, ServerMessage, TeamsSnapshot, Ticket, TreeRepo } from '@krill/protocol'
+import type { AgentSummary, HostSummary, ServerMessage, TeamsSnapshot, Ticket, TreeRepo } from '@pitter/protocol'
 
 /** 컴퓨터 하나의 저장소와 워크트리. error면 읽지 못했다. */
 export type HostTree = { repos: TreeRepo[]; error?: true }

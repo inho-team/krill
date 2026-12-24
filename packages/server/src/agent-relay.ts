@@ -6,8 +6,8 @@ import {
   type OrcaConnection,
   type QueueState,
   type TerminalEnd,
-} from '@krill/orca-client'
-import type { AgentItem, QueueAction } from '@krill/protocol'
+} from '@pitter/orca-client'
+import type { AgentItem, QueueAction } from '@pitter/protocol'
 import type { OrcaDeps } from './orca-deps.js'
 import type { Viewer } from './terminal-relay.js'
 

@@ -1,9 +1,9 @@
-import type { HostSummary } from '@krill/protocol'
+import type { HostSummary } from '@pitter/protocol'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useI18n, type Lang } from '../i18n/index.js'
 import { Segment } from '../settings/SettingsDialog.js'
 import { ScreenSwitch } from '../settings/ScreenSwitch.js'
-import { useKrillSettings } from '../settings/SettingsProvider.js'
+import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { EngineHead, UsageBar } from '../settings/UsageBars.js'
 import { BackIcon } from '../theme/icons.js'
 import type { AdminKind } from './AdminScreen.js'
@@ -35,7 +35,7 @@ const lbl = { fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: 'var
 /** 모바일 설정(5.13절): 전체 화면, 섹션 탭 없이 Connected AI · General을 이어 붙인다. */
 export function SettingsScreen({ hosts, lang, onLang, onBack, note, push, onError, onAdmin }: Props) {
   const { t } = useI18n()
-  const { settings, patch, usage } = useKrillSettings()
+  const { settings, patch, usage } = usePitterSettings()
   const live = hosts.filter((h) => h.state === 'connected')
   // 화면 상태는 orca 연결과 상관없이 데몬이 알려 준 기기를 보인다.
   const screenHosts = hosts.filter((h) => h.daemon?.screen)

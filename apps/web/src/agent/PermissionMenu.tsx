@@ -1,4 +1,4 @@
-import type { PermissionMode } from '@krill/protocol'
+import type { PermissionMode } from '@pitter/protocol'
 import { useState } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { popButton, Popover } from './Popover.js'

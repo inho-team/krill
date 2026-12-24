@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { DEFAULT_SETTINGS, type HostSummary, type HostUsage } from '@krill/protocol'
+import { DEFAULT_SETTINGS, type HostSummary, type HostUsage } from '@pitter/protocol'
 import { afterEach, expect, test, vi } from 'vitest'
 import { StatusBar } from '../src/chrome/StatusBar.js'
 import { I18nProvider } from '../src/i18n/index.js'
@@ -10,7 +10,7 @@ import { connectedHost, fakeClient } from './fake-client.js'
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 
 afterEach(() => {
-  delete window.krill
+  delete window.pitter
   sessionStorage.clear()
 })
 
@@ -201,7 +201,7 @@ test('caffeinate shows only in the desktop app and toggles', async () => {
   bar()
   expect(screen.queryByLabelText(/caffeinate/)).toBeNull()
   const set = vi.fn(async (on: boolean) => on)
-  window.krill = { sessionToken: '', appVersion: '', platform: 'darwin', caffeinate: { get: async () => true, set } }
+  window.pitter = { sessionToken: '', appVersion: '', platform: 'darwin', caffeinate: { get: async () => true, set } }
   bar()
   await flush()
   fireEvent.click(screen.getByLabelText('caffeinate on · preventing sleep'))

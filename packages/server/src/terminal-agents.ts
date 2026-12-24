@@ -1,5 +1,5 @@
-import type { Session } from '@krill/daemon/protocol'
-import type { AgentStatus, AgentSummary } from '@krill/protocol'
+import type { Session } from '@pitter/daemon/protocol'
+import type { AgentStatus, AgentSummary } from '@pitter/protocol'
 import { TERMINAL_PREFIX } from './daemon-links.js'
 
 /** 오류로 멈춘 것도 사용자가 봐야 한다. */

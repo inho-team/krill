@@ -7,7 +7,7 @@ import {
   type Team,
   type Ticket,
   type TreeRepo,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 
 /** 가짜 목록. 단위 시험과 시험용 서버(scripts/fake-server.mts)가 함께 쓴다. */
 export const hosts: HostSummary[] = [

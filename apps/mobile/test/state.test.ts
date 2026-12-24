@@ -1,4 +1,4 @@
-import type { ServerMessage } from '@krill/protocol'
+import type { ServerMessage } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { applyMessage, applyTree, BadMessage, EMPTY, type Lists } from '../src/state/lists'
 import { botsView, spacesView, ticketsView } from '../src/state/views'

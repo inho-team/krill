@@ -1,4 +1,4 @@
-import type { ApiError } from '@krill/protocol'
+import type { ApiError } from '@pitter/protocol'
 import type { Hono } from 'hono'
 import type { HostsService } from './hosts-service.js'
 import { toApiError } from './http.js'

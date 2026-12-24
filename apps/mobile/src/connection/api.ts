@@ -1,4 +1,4 @@
-import { API_VERSION, type ApiError, type AppPaired, type TreeRepo, type WhoAmI } from '@krill/protocol'
+import { API_VERSION, type ApiError, type AppPaired, type TreeRepo, type WhoAmI } from '@pitter/protocol'
 import type { PairTarget } from './pair-link'
 
 export type Credentials = { origin: string; token: string; deviceName: string }

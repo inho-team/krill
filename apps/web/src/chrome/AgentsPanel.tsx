@@ -7,7 +7,7 @@ import {
   type Member,
   type MemberStatus,
   type Team,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { useState, type CSSProperties } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { ChevronDown, GlobeIcon, PencilIcon, WorkflowIcon } from '../theme/icons.js'
