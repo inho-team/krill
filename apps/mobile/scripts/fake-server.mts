@@ -176,8 +176,18 @@ const fake = fakeOrca({
     extra.splice(0, extra.length, ...extra.filter((x) => x.handle !== handle))
     shells.get(handle)?.child.kill()
   },
-  createAgentSession: async (_c: unknown, a: { text: string; worktreeId: string; agent: string }) => {
+  createAgentSession: async (
+    _c: unknown,
+    a: { text: string; worktreeId: string; agent: string; model?: string; effort?: string; permissionMode?: string },
+  ) => {
     const sessionId = nextSession || `new-${++opened}`
+    // 시작할 때 고른 값이 대화 설정에 보이게 한다.
+    const model = a.model ?? 'opus'
+    chosen.set(sessionId, {
+      model,
+      effort: a.effort ?? MODELS.find((m) => m.id === model)?.defaultEffort ?? '',
+      permissionMode: a.permissionMode ?? 'ask',
+    })
     if (!nextSession) {
       started.push({
         sessionId,
@@ -189,6 +199,27 @@ const fake = fakeOrca({
       setTimeout(() => settle(), 50)
     }
     return { sessionId, fence: 1 } as never
+  },
+  // 파일을 붙여 시작하면 빈 대화를 먼저 만들고 첫 말을 보낸다.
+  createEmptyAgentSession: async (
+    _c: unknown,
+    a: {
+      sessionId: string
+      worktreeId: string
+      agent: string
+      model?: string
+      effort?: string
+      permissionMode?: string
+    },
+  ) => {
+    const model = a.model ?? 'opus'
+    chosen.set(a.sessionId, {
+      model,
+      effort: a.effort ?? MODELS.find((m) => m.id === model)?.defaultEffort ?? '',
+      permissionMode: a.permissionMode ?? 'ask',
+    })
+    started.push({ sessionId: a.sessionId, worktreeId: a.worktreeId, agent: a.agent, title: '파일과 함께 맡긴 일' })
+    setTimeout(() => settle(), 50)
   },
   openAgentStream: async (_c, sessionId, sink) => {
     const s = { sessionId, sink, closed: false }
@@ -266,6 +297,7 @@ const fake = fakeOrca({
     tellQueue(id)
   },
   agentOptions: async (_c, id) => ({ models: MODELS, current: optionsOf(id) }),
+  agentModelCatalog: async () => MODELS,
   setAgentOption: async (_c, id, _f, key, value) => {
     if (mute) return silent()
     console.log(`설정 ${id} ${key} → ${value}`)
