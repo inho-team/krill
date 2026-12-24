@@ -1,4 +1,4 @@
-import type { AgentItem, PendingAsk } from '@pitter/protocol'
+import type { AgentItem, AgentModel, PendingAsk, QueueAction, QueuedMessage } from '@pitter/protocol'
 
 export type TalkRow = { key: string; item: AgentItem } | { key: string; run: AgentItem[] }
 
@@ -42,3 +42,15 @@ export function nextAsk(asks: PendingAsk[], later: string[], first?: string): Pe
   if (pinned ?? fresh[0]) return pinned ?? fresh[0]
   return [...asks].sort((a, b) => later.lastIndexOf(askKey(a)) - later.lastIndexOf(askKey(b)))[0]
 }
+
+/** 기다리는 말을 한 칸 옮기는 요청. 순번이 아니라 옆의 말을 기준으로 삼는다. 끝이면 없다. */
+export function moveAction(messages: QueuedMessage[], id: string, by: -1 | 1): QueueAction | undefined {
+  const at = messages.findIndex((m) => m.id === id)
+  const anchor = at < 0 ? undefined : messages[at + by]
+  if (!anchor) return undefined
+  return { op: 'move', messageId: id, side: by < 0 ? 'before' : 'after', anchorId: anchor.id }
+}
+
+/** 지금 모델. 고른 것이 없으면 기기의 기본 모델이다. */
+export const modelNow = (models: AgentModel[], id: string | undefined): AgentModel | undefined =>
+  models.find((m) => m.id === id) ?? (id === undefined ? models.find((m) => m.isDefault) : undefined)

@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react'
-import { TextInput, View } from 'react-native'
+import { Pressable, TextInput, View } from 'react-native'
 import { Text, useColors } from './theme'
 import { SIZES } from './tokens'
 
@@ -58,5 +58,55 @@ export function Mark({ on, square = false }: { on: boolean; square?: boolean }) 
         <View style={{ width: 10, height: 10, borderRadius: square ? 2 : 5, backgroundColor: colors.accentText }} />
       )}
     </View>
+  )
+}
+
+/** 여럿 가운데 하나를 고르는 줄. 카드 안에 쌓는다. */
+export function Choice({
+  label,
+  help,
+  on,
+  first = false,
+  disabled = false,
+  onPress,
+}: {
+  label: string
+  help?: string
+  on: boolean
+  /** 카드의 첫 줄이면 위 선을 긋지 않는다. */
+  first?: boolean
+  disabled?: boolean
+  onPress(): void
+}) {
+  const colors = useColors()
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ checked: on, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        minHeight: SIZES['size.touch'],
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: SIZES['space.3'],
+        paddingHorizontal: SIZES['space.4'],
+        paddingVertical: SIZES['space.2'],
+        borderTopWidth: first ? 0 : 1,
+        borderTopColor: colors.lineSubtle,
+        backgroundColor: pressed ? colors.control : undefined,
+        opacity: disabled ? 0.45 : 1,
+      })}
+    >
+      <Mark on={on} />
+      <View style={{ flex: 1 }}>
+        <Text color="strong">{label}</Text>
+        {!!help && (
+          <Text kind="support" color="muted">
+            {help}
+          </Text>
+        )}
+      </View>
+    </Pressable>
   )
 }

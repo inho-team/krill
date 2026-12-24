@@ -46,6 +46,7 @@ function Pages() {
         <Stack.Screen name="branches/[host]/[id]" />
         <Stack.Screen name="answer" options={{ presentation: 'modal' }} />
         <Stack.Screen name="new" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="options/[host]/[id]" options={{ presentation: 'modal' }} />
       </Stack.Protected>
       <Stack.Protected guard={!paired}>
         <Stack.Screen name="connect" />
