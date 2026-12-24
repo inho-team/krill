@@ -49,9 +49,9 @@ export const preferenceGroups = {
       'editorLigatures',
       'editorWordWrap',
     ],
-    save: ['editorAutoSave', 'editorAutoSaveDelayMs'],
+    save: ['editorEndOfLine', 'editorInsertFinalNewline', 'editorAutoSave', 'editorAutoSaveDelayMs'],
   },
-  review: { compare: ['diffWordWrap', 'diffShowWhitespace', 'diffCollapseUnchangedRegions'] },
+  review: { compare: ['diffDefaultView', 'diffWordWrap', 'diffShowWhitespace', 'diffCollapseUnchangedRegions'] },
 } as const satisfies Record<string, Record<string, readonly PreferenceKey[]>>
 export type PreferencePage = keyof typeof preferenceGroups
 export type PreferenceGroup = { [K in PreferencePage]: keyof (typeof preferenceGroups)[K] }[PreferencePage]

@@ -2,7 +2,7 @@ import { usePitterSettings } from '../settings/SettingsProvider.js'
 import type { ReviewNote } from '@pitter/protocol'
 import { Fragment, useMemo, useState } from 'react'
 import { useI18n } from '../i18n/index.js'
-import { diffLines, foldDiff, takeParts, type DiffLine } from './diff.js'
+import { diffLines, foldDiff, takeParts, splitRows, type DiffLine } from './diff.js'
 import { NoteCard, NoteEditor } from './NoteCard.js'
 import { linesAt, type NoteSpot } from './notes.js'
 
@@ -91,25 +91,51 @@ export function DiffView({ original, modified, notes }: { original: string; modi
     const at = pick && l[pick.side]
     return !!at && at >= pick.startLine && at <= pick.endLine
   }
+  const split = settings.diffDefaultView === 'side-by-side'
+  const cell = (l: DiffLine | undefined) =>
+    l ? (
+      <Line line={l} digits={digits} picked={picked(l)} {...(notes ? { onPick: () => choose(l) } : {})} />
+    ) : (
+      <div aria-hidden />
+    )
+  const annotations = (l: DiffLine | undefined) =>
+    l && (
+      <>
+        {l.old && cards(placed.get(`old:${l.old}`) ?? [], false)}
+        {l.new && cards(placed.get(`new:${l.new}`) ?? [], false)}
+        {notes && pick && l[pick.side] === pick.endLine && (
+          <NoteEditor
+            spot={pick}
+            text={text}
+            onText={setText}
+            onSave={(value) => {
+              const { anchor: _, ...spot } = pick
+              return notes.add(spot, value)
+            }}
+            onCancel={close}
+          />
+        )}
+      </>
+    )
   const row = (l: DiffLine, key: number) => (
     <Fragment key={key}>
-      <Line line={l} digits={digits} picked={picked(l)} {...(notes ? { onPick: () => choose(l) } : {})} />
-      {l.old && cards(placed.get(`old:${l.old}`) ?? [], false)}
-      {l.new && cards(placed.get(`new:${l.new}`) ?? [], false)}
-      {notes && pick && l[pick.side] === pick.endLine && (
-        <NoteEditor
-          spot={pick}
-          text={text}
-          onText={setText}
-          onSave={(value) => {
-            const { anchor: _, ...spot } = pick
-            return notes.add(spot, value)
-          }}
-          onCancel={close}
-        />
-      )}
+      {cell(l)}
+      {annotations(l)}
     </Fragment>
   )
+  const renderLines = (slice: DiffLine[], from: number) =>
+    split
+      ? splitRows(slice).map((pair, i) => (
+          <Fragment key={from + i}>
+            <div className="diff-pair">
+              {cell(pair.old)}
+              {cell(pair.new)}
+            </div>
+            {annotations(pair.old)}
+            {annotations(pair.new)}
+          </Fragment>
+        ))
+      : slice.map((l, i) => row(l, from + i))
   return (
     <div
       className="mono"
@@ -123,6 +149,12 @@ export function DiffView({ original, modified, notes }: { original: string; modi
       }}
     >
       <div style={{ minWidth: settings.diffWordWrap ? 0 : 'max-content', padding: '8px 0' }}>
+        {split && (
+          <div className="diff-pair diff-heading">
+            <span>{t('settings.beforeDiff')}</span>
+            <span>{t('settings.afterDiff')}</span>
+          </div>
+        )}
         {cards(moved, true)}
         {shown.parts.map((p) =>
           p.folded ? (
@@ -144,7 +176,7 @@ export function DiffView({ original, modified, notes }: { original: string; modi
               {t('file.unfold', { n: p.count })}
             </button>
           ) : (
-            lines.slice(p.from, p.from + p.count).map((l, i) => row(l, p.from + i))
+            renderLines(lines.slice(p.from, p.from + p.count), p.from)
           ),
         )}
         {shown.more && (
@@ -191,8 +223,8 @@ function Line({
   } as const
   const numbers = (
     <>
-      {number(l.old)}
-      {number(l.new)}
+      {(settings.diffDefaultView === 'inline' || l.old !== undefined) && number(l.old)}
+      {(settings.diffDefaultView === 'inline' || l.new !== undefined) && number(l.new)}
     </>
   )
   return (
@@ -203,7 +235,12 @@ function Line({
     >
       {onPick ? (
         <button
-          aria-label={t('note.add', { line: l.new ?? l.old! })}
+          aria-label={
+            (settings.diffDefaultView === 'inline'
+              ? ''
+              : t(l.old ? 'settings.beforeDiff' : 'settings.afterDiff') + ' · ') +
+            t('note.add', { line: l.new ?? l.old! })
+          }
           aria-pressed={picked}
           // 바뀌지 않은 줄까지 탭으로 지나면 수백 번을 눌러야 한다.
           tabIndex={l.kind === ' ' ? -1 : 0}

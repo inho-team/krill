@@ -1,4 +1,5 @@
-import type { FileContent } from '@pitter/protocol'
+import { lineBreakOf, withFinalNewline } from '../git/text-format.js'
+import type { FileContent, PitterSettings } from '@pitter/protocol'
 import { ApiFailure, type PitterClient } from './client.js'
 import type { FileTab, PitterState, Tab } from './store.js'
 
@@ -10,6 +11,7 @@ export type Draft = {
   version: string
   /** 편집기 밖에서 글을 바꾸면 늘어난다. 편집기를 새로 만든다. */
   rev: number
+  lineBreak: '\n' | '\r\n'
   saving?: true
   /** 저장하지 않았다: 그 사이 파일이 바뀌었거나 없어졌다. disk는 지금 디스크의 글이다. */
   conflict?: { reason: 'changed'; disk: FileContent } | { reason: 'missing' } | { reason: 'not-utf8' }
@@ -25,12 +27,19 @@ type Deps = {
 }
 
 export function createDrafts({ client, get, set, closeTab }: Deps) {
+  type SaveOptions = Pick<PitterSettings, 'editorEndOfLine' | 'editorInsertFinalNewline'>
+  let options: SaveOptions = { editorEndOfLine: 'auto', editorInsertFinalNewline: false }
   const at = (tabId: string) => get().drafts[tabId]
   const tabOf = (tabId: string) => get().tabs.find((t: Tab): t is FileTab => t.id === tabId && t.kind === 'file')
   const put = (tabId: string, d: Draft) => set({ drafts: { ...get().drafts, [tabId]: d } })
   const edit = (tabId: string, file: FileContent) => {
     if (file.version === undefined) return
+    const tab = tabOf(tabId)
+    const windows =
+      tab &&
+      get().trees[tab.hostId]?.some((repo) => repo.worktrees.some((w) => w.id === tab.worktreeId && w.windowsPath))
     put(tabId, {
+      lineBreak: lineBreakOf(file.content, options.editorEndOfLine, windows),
       text: file.content,
       saved: file.content,
       version: file.version,
@@ -47,10 +56,10 @@ export function createDrafts({ client, get, set, closeTab }: Deps) {
     const [tab, d] = [tabOf(tabId), at(tabId)]
     if (!tab || !d || d.saving) return false
     const over = overwrite ? d.conflict : undefined
-    const sent = d.text
+    const sent = options.editorInsertFinalNewline ? withFinalNewline(d.text, d.lineBreak) : d.text
     const version = over?.reason === 'changed' ? over.disk.version : d.version
     if (version === undefined) return false
-    put(tabId, { ...d, saving: true })
+    put(tabId, { ...d, text: sent, saving: true })
     const done = (patch: Partial<Draft>) => {
       const now = at(tabId)
       // 저장하는 동안 탭을 닫았거나 편집을 끝냈다.
@@ -84,6 +93,9 @@ export function createDrafts({ client, get, set, closeTab }: Deps) {
   }
 
   return {
+    configureEditorSave: (next: SaveOptions) => {
+      options = next
+    },
     editFile: edit,
     /** 저장하지 않은 글을 버리고 읽기 화면으로 돌아간다. */
     dropDraft: drop,

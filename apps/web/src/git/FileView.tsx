@@ -200,6 +200,7 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
               key={draft.rev}
               path={path}
               text={draft.text}
+              lineBreak={draft.lineBreak}
               at={at}
               label={t('file.editor', { name: path.split('/').at(-1)! })}
               onChange={(text) => store.typeDraft(tab.id, text)}

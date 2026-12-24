@@ -386,3 +386,25 @@ a,
 .font-sample[data-font-preview='terminal'] {
   -webkit-font-smoothing: var(--code-smoothing, antialiased);
 }
+.diff-pair {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+}
+.diff-pair > :last-child {
+  border-left: 1px solid var(--line2);
+}
+.diff-pair > .diff-line {
+  min-width: 0;
+}
+.diff-heading {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  color: var(--muted);
+  z-index: 1;
+  border-bottom: 1px solid var(--line);
+}
+.diff-heading > span {
+  padding: 5px 12px;
+  font-size: 12px;
+}

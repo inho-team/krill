@@ -4,7 +4,7 @@ import { expect, test } from 'vitest'
 import { ApiFailure } from '../src/api/client.js'
 import { createPitterStore, type FileTab } from '../src/api/store.js'
 import { FileView } from '../src/git/FileView.js'
-import { indentOf, lineBreakOf } from '../src/git/text-format.js'
+import { indentOf, lineBreakOf, withFinalNewline } from '../src/git/text-format.js'
 import { UnsavedGuard } from '../src/git/UnsavedGuard.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { fakeClient } from './fake-client.js'
@@ -149,4 +149,28 @@ test('줄바꿈과 들여쓰기는 파일을 따른다', () => {
   expect(indentOf('a:\n\tb')).toBe('\t')
   expect(indentOf('a:\n    b\n  c')).toBe('    ')
   expect(indentOf('a')).toBe('  ')
+})
+
+test('줄바꿈이 없는 파일에만 기본 형식을 쓰고, 빈 파일이나 마지막 줄바꿈은 그대로 둔다', () => {
+  expect(lineBreakOf('a', 'auto', true)).toBe('\r\n')
+  expect(lineBreakOf('a', 'lf', true)).toBe('\n')
+  expect(lineBreakOf('a\n', 'crlf')).toBe('\n')
+  expect(lineBreakOf('a\r\n', 'lf')).toBe('\r\n')
+  for (const text of ['', '\uFEFF', 'a\n', 'b\r\n\r\n']) expect(withFinalNewline(text, '\n')).toBe(text)
+  expect(withFinalNewline('a\nb\r\nc', '\n')).toBe('a\nb\r\nc\r\n')
+})
+test('설정한 마지막 줄바꿈을 디스크와 편집 중인 글에 한 번씩만 반영한다', async () => {
+  const { store, id, draft, fake } = await editing()
+  fake.files.disk['a.md'] = 'single'
+  store.configureEditorSave({ editorEndOfLine: 'crlf', editorInsertFinalNewline: true })
+  store.editFile(id, await fake.client.files.read(REF.hostId, REF.worktreeId, 'a.md'))
+  store.typeDraft(id, 'new')
+  expect(await store.saveDraft(id)).toBe(true)
+  expect(fake.files.disk['a.md']).toBe('new\r\n')
+  expect(draft()).toMatchObject({ saved: 'new\r\n', text: 'new\r\n' })
+  store.typeDraft(id, 'later')
+  const pending = store.saveDraft(id)
+  store.typeDraft(id, 'latest')
+  expect(await pending).toBe(false)
+  expect(draft()).toMatchObject({ saved: 'later\r\n', text: 'latest' })
 })

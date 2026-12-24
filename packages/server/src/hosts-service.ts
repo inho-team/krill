@@ -198,6 +198,9 @@ export class HostsService extends EventEmitter {
           id: w.id,
           branch: w.branch,
           isMain: w.isMain,
+          ...(/^(?:[a-z]:[\\/]|\\\\)/i.test(w.path) && !/^\\\\(?:wsl\$|wsl\.localhost)\\/i.test(w.path)
+            ? { windowsPath: true as const }
+            : {}),
           displayName: w.displayName ?? w.branch,
           ...(w.parentId ? { parentId: w.parentId } : {}),
           ...(w.pinned ? { pinned: true as const } : {}),

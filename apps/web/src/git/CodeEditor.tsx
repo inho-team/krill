@@ -23,7 +23,7 @@ import {
 } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 import { useEffect, useRef, useState } from 'react'
-import { indentOf, lineBreakOf } from './text-format.js'
+import { indentOf } from './text-format.js'
 
 const colors = HighlightStyle.define([
   { tag: [tags.keyword, tags.operatorKeyword, tags.modifier], color: 'var(--purple)' },
@@ -64,6 +64,7 @@ const theme = EditorView.theme({
 export default function CodeEditor(p: {
   path: string
   text: string
+  lineBreak: '\n' | '\r\n'
   label: string
   /** 이 줄로 옮긴다. */
   at?: { line: number } | undefined
@@ -81,7 +82,7 @@ export default function CodeEditor(p: {
   useEffect(() => {
     const { path, text, label } = latest.current
     const language = new Compartment()
-    const lineBreak = lineBreakOf(text)
+    const { lineBreak } = latest.current
     const view = new EditorView({
       parent: host.current!,
       state: EditorState.create({
@@ -147,6 +148,15 @@ export default function CodeEditor(p: {
     view.dispatch({ effects: wrap.reconfigure(settings.editorWordWrap ? EditorView.lineWrapping : []) })
     view.requestMeasure()
   }, [settings, wrap])
+  // 저장 시 추가한 마지막 줄만 편집기에 반영한다. 저장 중 새 입력이 있으면 덮어쓰지 않는다.
+  useEffect(() => {
+    const view = editor.current
+    if (!view || !p.text.endsWith('\n')) return
+    const current = view.state.sliceDoc()
+    if (p.text === current + '\n' || p.text === current + '\r\n') {
+      view.dispatch({ changes: { from: view.state.doc.length, insert: p.text.slice(current.length) } })
+    }
+  }, [p.text])
   const { at } = p
   useEffect(() => {
     const view = editor.current

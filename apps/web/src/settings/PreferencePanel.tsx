@@ -10,6 +10,8 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
   function display(k: PreferenceKey, value: string | number | boolean) {
     if (value === 'default' || value === 'terminal' || value === 'full' || value === 'wide' || value === 'comfortable')
       return t(`settings.${value}`)
+    if (k === 'editorEndOfLine') return value === 'auto' ? t('settings.eolAuto') : String(value).toUpperCase()
+    if (k === 'diffDefaultView') return t(value === 'inline' ? 'settings.diffInline' : 'settings.diffSplit')
     if (k.endsWith('Ms')) return value + ' ms'
     if (k.endsWith('Opacity')) return value + '%'
     if (/Size$|Padding[XY]$|Px$/.test(k)) return value + ' px'
@@ -56,6 +58,7 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                       </small>
                     )}
                     {k === 'terminalRightClickToPaste' && <small>{t('settings.pasteHint')}</small>}
+                    {k === 'editorEndOfLine' && <small>{t('settings.eolHint')}</small>}
                     {k === 'editorAutoSave' && <small>{t('settings.autoHint')}</small>}
                   </span>
                   {typeof value === 'boolean' ? (

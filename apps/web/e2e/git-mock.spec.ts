@@ -233,3 +233,34 @@ for (const width of [600, 820, 1440])
     await expect(bar).toHaveCount(0)
     await expect(page.getByText('✓ 이어서 끝냈어요')).toBeVisible()
   })
+
+test('좌우 비교는 변경 전후의 줄을 분리하고 양쪽에 메모를 남긴다', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/?mock=1&lang=en')
+  await page.getByRole('button', { name: 'docs/release-0.3.1-result' }).click()
+  await page.getByRole('tab', { name: /^Git/ }).click()
+  await page.getByRole('tab', { name: 'Whole branch' }).click()
+  await page.getByRole('button', { name: /0\.3\.1\.md/ }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  await dialog.getByRole('button', { name: 'Git & review', exact: true }).click()
+  await dialog.getByLabel('Diff layout').selectOption('side-by-side')
+  await dialog.getByLabel('Wrap long diff lines').check()
+  await page.keyboard.press('Escape')
+  const left = page.locator('.diff-pair > [data-diff="-"]').first()
+  const right = page.locator('.diff-pair > [data-diff="+"]').first()
+  await expect(left).toBeVisible()
+  const box = (await left.boundingBox())!
+  expect(box.x + box.width).toBeLessThanOrEqual((await right.boundingBox())!.x + 1)
+  for (const [line, side] of [
+    [left, 'Original'],
+    [right, 'Modified'],
+  ] as const) {
+    await line.getByRole('button', { name: new RegExp(side) }).click()
+    await page
+      .getByRole('textbox', { name: side === 'Original' ? 'Note on old line 21' : 'Note on line 21' })
+      .fill(side)
+    await page.getByRole('button', { name: 'Add note', exact: true }).click()
+    await expect(page.locator('[data-note]').filter({ hasText: side })).toHaveCount(1)
+  }
+})
