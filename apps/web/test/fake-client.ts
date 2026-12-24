@@ -557,6 +557,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       return { id: `00000000-0000-4000-8000-00000000000${held.length}` }
     },
     speech,
+    terminalImage: async () => ({ ok: false }),
     chatImage: async () => ({ ok: false }),
     visual: async () => ({ ok: true, html: '<p>그림</p>', isolated: false, links: [] }),
     settings: {

@@ -1,3 +1,4 @@
+import { imagePath } from '../src/chat-image.js'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { RemoteRuntimeTransportCallbacks } from '../src/orca-runtime.js'
 import { watchTerminalPage } from '../src/terminal-live.js'
@@ -143,4 +144,17 @@ test('알 수 없는 프레임은 메서드와 받은 값을 담아 구독 오�
   )
   expect(close).toHaveBeenCalledOnce()
   expect(sink.page).not.toHaveBeenCalled()
+})
+test('실시간으로 추가한 그림의 원본 경로는 항목 밖에서만 찾는다', async () => {
+  const { sink, stream, emit } = await setup()
+  emit(snapshot)
+  emit({
+    type: 'appended',
+    messages: [{ ...row(2), role: 'user', blocks: [{ type: 'image-ref', path: '/host/x.png' }] }],
+  })
+  await vi.advanceTimersByTimeAsync(60)
+  const item = sink.page.mock.calls.at(-1)![0].items[1]
+  expect(imagePath(item, 0)).toBe('/host/x.png')
+  expect(JSON.stringify(item)).not.toContain('/host/')
+  stream.close()
 })

@@ -1,3 +1,4 @@
+import type { terminalImages } from './terminal-images.js'
 import { isDeepStrictEqual } from 'node:util'
 import { resolveTerminalChat, type OrcaConnection } from '@pitter/orca-client'
 import type { ClientMessage, ServerMessage, TerminalConversation } from '@pitter/protocol'
@@ -13,6 +14,7 @@ export function terminalWatches(
   capabilities: (hostId: string) => readonly string[],
   send: (message: ServerMessage) => void,
   connected: () => boolean,
+  images?: ReturnType<typeof terminalImages>,
 ) {
   const active = new Map<string, { id: string; close(): void }>()
   const stop = (ref: Ref, id?: string) => {
@@ -73,7 +75,7 @@ export function terminalWatches(
         page: (page, replace) => {
           if (!current()) return
           if (connection(hostId) !== conn || page.source !== source) return end()
-          emit(page, replace)
+          emit(images ? images.register(m, conn, page, replace) : page, replace)
         },
         end,
       })

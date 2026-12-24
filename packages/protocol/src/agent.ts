@@ -64,6 +64,8 @@ export type AgentItem = {
   files?: string[]
   /** files의 앞쪽 몇 개가 다시 볼 수 있는 그림인지. */
   images?: number
+  /** 터미널 기록의 그림 묶음을 읽는 동안만 쓰는 불투명한 키. */
+  imageKey?: string
   /** 답에 그림 자리가 있을 때만 있다. text는 원래 글 그대로다. */
   parts?: AgentPart[]
   /** kind가 question일 때 있다. 묶음 질문은 여러 개다. */

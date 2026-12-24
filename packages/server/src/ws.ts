@@ -1,3 +1,4 @@
+import { terminalImages } from './terminal-images.js'
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import type { EventEmitter } from 'node:events'
@@ -160,11 +161,14 @@ export function createWsHandler(opts: WsOptions) {
     const send = (m: ServerMessage) => {
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m))
     }
+    const connected = () => !closed && !revoked.has(ws) && ws.readyState === ws.OPEN
+    const images = terminalImages(opts.hosts, connected)
     const watches = terminalWatches(
       (id) => opts.hosts.connection(id),
       (id) => opts.hosts.capabilities(id),
       send,
-      () => !closed && !revoked.has(ws) && ws.readyState === ws.OPEN,
+      connected,
+      images,
     )
     const viewer: Viewer = { send, bufferedAmount: () => ws.bufferedAmount }
     const inputs = new Map<string, InputQueue>()
@@ -264,16 +268,23 @@ export function createWsHandler(opts: WsOptions) {
           const { hostId, terminalId, reqId, action } = m
           // 화면에서 응답을 기다리는 시간이 지난 뒤에는 새 입력을 시작하지 않는다.
           const deadline = Date.now() + (action.kind === 'send' && action.files?.length ? 295000 : 55000)
-          const conversation = isDaemonTerminal(terminalId)
+          const key = hostId + '\u0000' + terminalId
+          const generation = attachGen.get(key)
+          const conn = isDaemonTerminal(terminalId) ? undefined : opts.hosts.connection(hostId)
+          const current = () =>
+            !!conn && connected() && generation === attachGen.get(key) && opts.hosts.connection(hostId) === conn
+          const result = !conn
             ? null
             : await terminalConversation(
-                opts.hosts.connection(hostId),
+                conn,
                 opts.hosts.capabilities(hostId),
                 terminalId,
                 action,
-                () => Date.now() < deadline && !closed && !revoked.has(ws) && ws.readyState === ws.OPEN,
+                () => Date.now() < deadline && connected(),
                 action.kind === 'send' && action.files ? opts.files.take(action.files) : [],
               )
+          const conversation =
+            action.kind !== 'read' ? result : result && conn && current() ? images.register(m, conn, result) : null
           send({ v: 1, type: 'terminal.conversation', reqId, hostId, terminalId, conversation })
           return
         }
@@ -329,6 +340,7 @@ export function createWsHandler(opts: WsOptions) {
           return
         case 'terminal.detach': {
           watches.stop(m)
+          images.clear(m)
           const k = `${m.hostId}\u0000${m.terminalId}`
           attachGen.set(k, (attachGen.get(k) ?? 0) + 1)
           phoneTerms.delete(k)
@@ -336,12 +348,16 @@ export function createWsHandler(opts: WsOptions) {
           opts.phoneFit.detach(viewer, m.hostId, m.terminalId)
           return
         }
-        case 'terminal.close':
+        case 'terminal.close': {
+          const k = m.hostId + '\u0000' + m.terminalId
+          attachGen.set(k, (attachGen.get(k) ?? 0) + 1)
           watches.stop(m)
+          images.clear(m)
           opts.relay.detach(viewer, m.hostId, m.terminalId)
           await opts.terminals.close(m.hostId, m.terminalId)
           if (m.reqId !== undefined) send({ v: 1, type: 'terminal.closed', reqId: m.reqId })
           return
+        }
         case 'asks.watch':
           stopAsks?.()
           stopAsks = m.on && !closed ? opts.asks.watch((asks) => send({ v: 1, type: 'asks.changed', asks })) : undefined
@@ -524,6 +540,7 @@ export function createWsHandler(opts: WsOptions) {
     ws.on('close', () => {
       closed = true
       watches.close()
+      images.clear()
       opts.teams.off('teams', onTeams)
       opts.tickets.off('tickets', onTickets)
       opts.notes.off('notes', onNotes)

@@ -4,9 +4,9 @@ import { Popover, popButton } from '../agent/Popover.js'
 import { Composer, useComposerDraft, type ComposerHandle } from '../agent/Composer.js'
 import { revealMessage } from '../agent/reply.js'
 import type { TerminalConversation } from '@pitter/protocol'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useMemo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { worktreeOf, type Pane, type PitterStore } from '../api/store.js'
-import { AgentItems } from '../agent/AgentItems.js'
+import { AgentItems, type VisualSource } from '../agent/AgentItems.js'
 import { engineOf } from '../agent/EngineMark.js'
 import { Transcript } from '../agent/Transcript.js'
 import { useStick } from '../agent/use-stick.js'
@@ -270,6 +270,8 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
   const claude = target?.agent === 'claude' && !!target.commands?.some((c) => c.name === 'model' && c.opensInTerminal)
   const models = useClaudeModels(store, hostId, claude ? worktreeId : undefined)
   return {
+    hostId,
+    terminalImage: store.client.terminalImage,
     memory,
     claude,
     models,
@@ -328,7 +330,15 @@ export function TerminalChat({
   const scroller = useRef<HTMLDivElement>(null)
   const log = useRef<HTMLDivElement>(null)
   const box = useRef<ComposerHandle>(null)
-  const { target, open, view, draft, problem, history } = chat
+  const { target, open, view, draft, problem, history, hostId, terminalImage } = chat
+  const visuals = useMemo<VisualSource>(
+    () => ({
+      scroller,
+      image: (key, index, signal) => terminalImage(hostId, key, index, signal),
+      viewImage: (gallery) => box.current?.view(gallery),
+    }),
+    [hostId, terminalImage],
+  )
   const [option, setOption] = useState<'model' | 'permissions' | null>(null)
   const { claude, models } = chat
   const earlier = useRef<HTMLButtonElement>(null)
@@ -512,6 +522,7 @@ export function TerminalChat({
             {view?.limited && <small>{t('term.limited')}</small>}
             {view && (
               <AgentItems
+                visuals={visuals}
                 paged={!!view.source}
                 items={view.items ?? []}
                 working={view.status === 'working'}

@@ -152,7 +152,14 @@ const Item = memo(function Item({
               >
                 {item.files.map((f, i) =>
                   i < (item.images ?? 0) && source?.image ? (
-                    <SentImage key={i} source={source} itemId={item.id} index={i} name={f} mobile={mobile} />
+                    <SentImage
+                      key={(item.imageKey ?? item.id) + ':' + i}
+                      source={source}
+                      itemId={item.imageKey ?? item.id}
+                      index={i}
+                      name={f}
+                      mobile={mobile}
+                    />
                   ) : (
                     <FileChip key={i} name={f} />
                   ),

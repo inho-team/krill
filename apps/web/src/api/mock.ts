@@ -458,6 +458,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     devices: createMockDevices(),
     screen: createMockScreen(),
     visual: async (_h, _s, file) => mockVisual(file),
+    terminalImage: async (_host, key, index) => (key.startsWith('mock-image-') ? mockImage(index) : { ok: false }),
     chatImage: async (_h, _s, _item, index) => mockImage(index),
     holdFile: async (file) => {
       const id = crypto.randomUUID()
@@ -997,7 +998,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
                   ...(action.kind === 'read'
                     ? {
                         ...(chat.claudeTerminal ? options : { model: 'example-model', effort: 'high' }),
-                        items: items.slice(start, end),
+                        items: items.slice(start, end).filter((row) => row.imageKey !== 'mock-image-u2'),
                         ...(chat?.paged ? { source: 'a'.repeat(64), beforeOffset: start || undefined } : {}),
                       }
                     : {}),

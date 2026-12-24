@@ -1,3 +1,5 @@
+import { splitReferences } from './agent-files.js'
+import { withImages, readChatImage } from './chat-image.js'
 import { createHash } from 'node:crypto'
 import type { AgentItem, TerminalConversation } from '@pitter/protocol'
 import * as z from 'zod'
@@ -33,6 +35,7 @@ export const Page = z.object({
       blocks: z.array(
         z.object({
           type: z.string(),
+          path: z.string().max(512).optional().catch(undefined),
           text: z.string().optional(),
           name: z.string().optional(),
           input: z.unknown().optional(),
@@ -112,6 +115,21 @@ export async function sourceFor(
   }
 }
 
+// 처음 그림을 등록한 기록과 실행이 읽기 전후에 그대로인지 확인한다.
+export async function readTerminalImage(
+  conn: OrcaConnection,
+  pane: Pane,
+  target: Target,
+  expected: string,
+  path: string,
+  signal: AbortSignal,
+) {
+  const current = async () => !signal.aborted && (await sourceFor(conn, pane, target, signal))?.source === expected
+  if (!(await current())) return { ok: false } as const
+  const image = await readChatImage(conn, pane.worktreeId, path, signal)
+  return image.ok && (await current()) ? image : ({ ok: false } as const)
+}
+
 export async function readTerminalPage(
   conn: OrcaConnection,
   pane: Pane,
@@ -153,6 +171,13 @@ export function projectPage(page: z.infer<typeof Page>, source: string) {
   for (const m of page.messages) {
     if (seen.has(m.id)) return null
     seen.add(m.id)
+    const images = m.role === 'user' ? m.blocks.filter((b) => b.type === 'image-ref') : []
+    const paths = images
+      .slice(0, 32)
+      .map((b) => (b.path && !/^\s*[a-z][a-z0-9+.-]+:|[\r\n\0]/i.test(b.path) ? b.path : ''))
+    if (images.length > paths.length || paths.some((p) => !p)) limited = true
+    const firstText = m.blocks.findIndex((b) => b.type === 'text' && b.text)
+    const anchor = paths.length ? (firstText >= 0 ? firstText : m.blocks.findIndex((b) => b.type === 'image-ref')) : -1
     for (const [i, b] of m.blocks.entries()) {
       const row = {
         id: createHash('sha256')
@@ -161,7 +186,19 @@ export function projectPage(page: z.infer<typeof Page>, source: string) {
         revision: 0,
         ...(m.timestamp !== null ? { observedAt: m.timestamp } : {}),
       }
-      if (b.type === 'text' && b.text) {
+      if (i === anchor || (m.role === 'user' && b.type === 'text' && b.text)) {
+        const said = splitReferences(b.type === 'text' ? (b.text ?? '') : '')
+        const attached = i === anchor ? paths : []
+        const files = attached.map((p) => p.split(/[\\/]/).at(-1) || 'image')
+        files.push(...said.files)
+        items.push(
+          withImages(
+            { ...row, kind: 'user', ...(files.length ? { files } : {}), text: clip(said.text, 64000) },
+            attached,
+          ),
+        )
+      } else if (b.type === 'image-ref' && m.role === 'user') continue
+      else if (b.type === 'text' && b.text) {
         const kind = m.role === 'system' || m.role === 'tool' ? 'status' : m.role
         items.push({ ...row, kind, text: clip(b.text, 64000) })
       } else if (b.type === 'tool-call' && b.name) {
