@@ -25,6 +25,8 @@ export type WhoAmI = {
   /** 기기에만: 폰 크기 터미널을 떠난 뒤 복원까지(분)와 유지 설정. 화면의 안내 문구에 쓴다. */
   keepPhoneSize?: boolean
   restoreMinutes?: number
+  /** 기기에만: 서버가 지원하는 API 버전(API_VERSION). 앱은 따로 설치하므로 맞는지 확인한다. */
+  appApi?: number
 }
 
 export const RemoteSettingsPatch = z
@@ -41,8 +43,13 @@ export type RemoteSettingsPatch = z.infer<typeof RemoteSettingsPatch>
 export const ClaimRequest = z.object({
   code: z.string().regex(/^[A-HJ-NP-Z2-9]{8}$/),
   name: z.string().trim().min(1).max(60),
+  /** 네이티브 앱. 쿠키 대신 본문으로 기기 토큰을 받는다. */
+  client: z.literal('app').optional(),
 })
 export type ClaimRequest = z.infer<typeof ClaimRequest>
+
+/** 앱 등록의 답. 토큰은 폰의 안전한 저장소에만 둔다. */
+export type AppPaired = WhoAmI & { token: string }
 
 /** 서버 → 로컬 화면 */
 export type RemoteServerMessage = { v: 1; type: 'devices.changed'; devices: DeviceSummary[] }

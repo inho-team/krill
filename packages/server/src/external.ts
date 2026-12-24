@@ -4,10 +4,12 @@ import type { AddressInfo } from 'node:net'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import {
+  API_VERSION,
   ClaimRequest,
   RemoteSettingsPatch,
   UNLOCK_HEADER,
   type ApiError,
+  type AppPaired,
   type PairCode,
   type RemoteStatus,
   type WhoAmI,
@@ -40,6 +42,15 @@ import type { WorktreeService } from './worktree-service.js'
 
 const COOKIE = 'krill_device'
 const YEAR = 365 * 24 * 3600
+
+/**
+ * 기기 토큰. 앱은 Authorization 헤더로, 웹은 쿠키로 보낸다.
+ * 헤더가 있으면 그 값만 본다. 틀린 헤더를 쿠키로 대신하지 않는다.
+ */
+function deviceToken(authorization: string | undefined, cookie: string | undefined): string | undefined {
+  if (authorization === undefined) return cookieValue(cookie, COOKIE)
+  return /^Bearer (\S+)$/.exec(authorization)?.[1]
+}
 
 const noCache: MiddlewareHandler = async (c, next) => {
   await next()
@@ -93,7 +104,7 @@ export type ExternalOptions = {
 
 /**
  * 외부 접속(설계 6.2). 켜면 127.0.0.1의 외부 전용 포트를 열고 `tailscale serve`가 https로 내보낸다.
- * 외부 포트는 기기 쿠키만 받는다(세션 토큰 무시). 기기·접속 관리는 추가 잠금을 푼 기기만 한다.
+ * 외부 포트는 기기 토큰(앱은 Bearer, 웹은 쿠키)만 받는다(세션 토큰 무시). 기기·접속 관리는 추가 잠금을 푼 기기만 한다.
  */
 export class ExternalAccess {
   private main: Listener | undefined
@@ -194,11 +205,12 @@ export class ExternalAccess {
       deviceName,
       keepPhoneSize: this.opts.store.getSetting('keepPhoneSize', false),
       restoreMinutes: this.opts.store.getSetting('restoreMinutes', 5),
+      appApi: API_VERSION,
     }
   }
 
   private device(c: Context) {
-    return this.opts.remote.verify(cookieValue(c.req.header('cookie'), COOKIE))
+    return this.opts.remote.verify(deviceToken(c.req.header('authorization'), c.req.header('cookie')))
   }
 
   private async startListener(): Promise<void> {
@@ -211,7 +223,7 @@ export class ExternalAccess {
   }
 
   /**
-   * 기기 쿠키로 인증하는 외부 리스너를 127.0.0.1에 연다. gate가 있으면 모든 요청과
+   * 기기 토큰으로 인증하는 외부 리스너를 127.0.0.1에 연다. gate가 있으면 모든 요청과
    * WebSocket 업그레이드에서 먼저 Access JWT를 확인한다(Cloudflare 포트).
    */
   async listen(port: number, origins: (port: number) => string[], gate?: ListenerGate): Promise<Listener> {
@@ -238,8 +250,17 @@ export class ExternalAccess {
           const body = ClaimRequest.safeParse(await c.req.json().catch(() => null))
           if (!body.success)
             return c.json({ code: 'bad_request', message: '코드와 기기 이름이 필요하다.' } satisfies ApiError, 400)
+          const native = body.data.client === 'app'
+          // 토큰을 본문으로 받는 길은 네이티브 앱에만 연다. 브라우저의 페이지는 출처를 붙인다.
+          if (native && c.req.header('origin') !== undefined)
+            return c.json({ code: 'forbidden', message: '앱에서만 쓸 수 있는 등록이다.' } satisfies ApiError, 403)
           try {
             const { token, device } = this.opts.remote.claim(body.data.code, body.data.name)
+            if (native) {
+              c.header('cache-control', 'no-store')
+              this.opts.log(`기기 등록(앱): ${device.id}`)
+              return c.json({ ...this.who(device.name), token } satisfies AppPaired)
+            }
             c.header('set-cookie', `${COOKIE}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${YEAR}`)
             this.opts.log(`기기 등록: ${device.id}`)
             return c.json(this.who(device.name))
@@ -252,6 +273,11 @@ export class ExternalAccess {
       },
     })
     app.get('/api/v1/whoami', (c) => c.json(this.who(this.device(c)!.name)))
+    // 기기가 자기 등록만 해제한다. 다른 기기는 관리 잠금을 풀고 /devices에서 해제한다.
+    app.delete('/api/v1/pair', (c) => {
+      this.opts.remote.revoke(deviceOf(c))
+      return c.json({ ok: true })
+    })
     let bound = 0
     mountUnlockRoutes(
       app,
@@ -279,7 +305,7 @@ export class ExternalAccess {
     }
     const ws = this.opts.createWs(
       (req) => {
-        const d = this.opts.remote.verify(cookieValue(req.headers.cookie, COOKIE))
+        const d = this.opts.remote.verify(deviceToken(req.headers.authorization, req.headers.cookie))
         return d ? { kind: 'device', id: d.id } : undefined
       },
       () => origins(bound),
