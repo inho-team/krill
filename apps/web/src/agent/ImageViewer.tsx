@@ -1,3 +1,6 @@
+import { useImageZoom } from './use-image-zoom.js'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import type { Gallery } from './image-gallery.js'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useI18n } from '../i18n/index.js'
@@ -8,14 +11,16 @@ import './image-viewer.css'
 type Point = { x: number; y: number }
 type Edit = { index: number; text: string; mark: Mark }
 type Props = {
-  name: string
-  src: string
+  gallery: Gallery
   offset: number
   onClose(): void
-  onSave(blob: Blob, notes: string): string | undefined
+  onSave(blob: Blob, notes: string, name: string): string | undefined
 }
 
-export function ImageViewer({ name, src, offset, onClose, onSave }: Props) {
+export function ImageViewer({ gallery, offset, onClose, onSave }: Props) {
+  const [index, setIndex] = useState(gallery.index)
+  const { name, src } = gallery.images[index]!
+  const count = gallery.images.length
   const { t } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
   const photo = useRef<HTMLImageElement>(null)
@@ -23,7 +28,7 @@ export function ImageViewer({ name, src, offset, onClose, onSave }: Props) {
   const editor = useRef<HTMLTextAreaElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [space, setSpace] = useState({ width: 0, height: 0 })
-  const [zoom, setZoom] = useState(1)
+  const [dock, setDock] = useState<{ space: typeof space; top: number }>()
   const [annotating, setAnnotating] = useState(false)
   const [visible, setVisible] = useState(true)
   const [notes, putNotes] = useState<Note[]>([])
@@ -53,7 +58,8 @@ export function ImageViewer({ name, src, offset, onClose, onSave }: Props) {
   const [confirm, setConfirm] = useState(false)
   const [saving, setSaving] = useState(false)
   const drag = useRef<{ id: number; start: Point; index?: number; mark?: Mark } | undefined>(undefined)
-  const pan = useRef<{ id: number; x: number; y: number } | undefined>(undefined)
+  const pan = useRef<{ id: number; x: number; y: number; start: Point; moved: boolean } | undefined>(undefined)
+  const outside = useRef<Point | undefined>(undefined)
   const locked = useRef(false)
   const active = useRef(true)
   const target = useRef(onSave)
@@ -63,6 +69,7 @@ export function ImageViewer({ name, src, offset, onClose, onSave }: Props) {
   const panel = annotating && visible
   const tooLarge = size.width * size.height > 33000000
   const fit = Math.min(1, space.width / (size.width || 1), space.height / (size.height || 1))
+  const { zoom, change: zoomBy, reset: resetZoom } = useImageZoom(stage, photo, fit)
   const width = size.width * fit * zoom,
     height = size.height * fit * zoom
   const inset = Math.max(0, (space.height - height) / 2)
@@ -123,7 +130,7 @@ export function ImageViewer({ name, src, offset, onClose, onSave }: Props) {
     try {
       const blob = await drawNotes(photo.current, size, notes)
       if (!active.current) return
-      const failed = target.current(blob, notesText(name, notes))
+      const failed = target.current(blob, notesText(name, notes), name)
       if (failed) setError(failed)
       else onClose()
     } catch {
@@ -133,6 +140,18 @@ export function ImageViewer({ name, src, offset, onClose, onSave }: Props) {
       if (active.current) setSaving(false)
     }
   }
+  const blocked = !!(notes.length || edit || pending || saving)
+  const step = (delta: number) => {
+    if (blocked || drag.current || pan.current || index + delta < 0 || index + delta >= count) return
+    // 같은 주소의 그림으로 이동할 때도 이전 메모를 다시 실행하거나 확대 비율을 물려받지 않는다.
+    past.current = []
+    future.current = []
+    setCanUndo(false)
+    setError('')
+    setSize({ width: 0, height: 0 })
+    resetZoom()
+    setIndex(index + delta)
+  }
   const point = (e: PointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
     return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }
@@ -141,9 +160,15 @@ export function ImageViewer({ name, src, offset, onClose, onSave }: Props) {
     if (saving || e.button !== 0 || drag.current || !e.isPrimary) return
     if (!annotating || e.altKey) {
       const scroller = stage.current
-      if (!scroller || zoom === 1 || e.pointerType === 'touch') return
+      if (!scroller) return
       e.currentTarget.setPointerCapture(e.pointerId)
-      pan.current = { id: e.pointerId, x: e.clientX + scroller.scrollLeft, y: e.clientY + scroller.scrollTop }
+      pan.current = {
+        id: e.pointerId,
+        start: { x: e.clientX, y: e.clientY },
+        moved: e.altKey,
+        x: e.clientX + scroller.scrollLeft,
+        y: e.clientY + scroller.scrollTop,
+      }
       return
     }
     const hit = (e.target as Element).closest<HTMLElement>('[data-mark]')
@@ -161,8 +186,12 @@ export function ImageViewer({ name, src, offset, onClose, onSave }: Props) {
   const change = (e: PointerEvent<HTMLDivElement>, end = false) => {
     const move = pan.current
     if (move && move.id === e.pointerId) {
-      stage.current?.scrollTo(move.x - e.clientX, move.y - e.clientY)
-      if (end) pan.current = undefined
+      if (Math.hypot(e.clientX - move.start.x, e.clientY - move.start.y) >= 4) move.moved = true
+      if (move.moved && e.pointerType !== 'touch') stage.current?.scrollTo(move.x - e.clientX, move.y - e.clientY)
+      if (end) {
+        pan.current = undefined
+        if (!move.moved) zoomBy(null, move.start)
+      }
       return
     }
     const d = drag.current
@@ -247,24 +276,29 @@ export function ImageViewer({ name, src, offset, onClose, onSave }: Props) {
           if (!edit) restore(e.shiftKey)
           return
         }
-        if (e.metaKey || e.ctrlKey || e.altKey) return
-        if (e.key.startsWith('Arrow') && zoom > 1) {
+        if (!e.altKey && ['+', '=', '-', '0'].includes(e.key)) {
           e.preventDefault()
-          const step = e.shiftKey ? 160 : 40
+          if (e.key === '0') resetZoom()
+          else zoomBy(e.key === '-' ? 0.8 : 1.25)
+          return
+        }
+        if (e.metaKey || e.ctrlKey || e.altKey) return
+        if (e.key.startsWith('Arrow') && zoom !== 1) {
+          e.preventDefault()
+          const step = e.shiftKey ? 300 : 60
           stage.current?.scrollBy(
             e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0,
             e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0,
           )
+        } else if (count > 1 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+          e.preventDefault()
+          step(e.key === 'ArrowLeft' ? -1 : 1)
         }
         if (!e.shiftKey && e.key.toLowerCase() === 'c' && width && !tooLarge) {
           e.preventDefault()
           setAnnotating(true)
           setVisible(true)
           stage.current?.focus()
-        }
-        if (['+', '=', '-', '0'].includes(e.key)) {
-          e.preventDefault()
-          setZoom((z) => (e.key === '0' ? 1 : Math.min(8, Math.max(1, z * (e.key === '-' ? 0.8 : 1.25)))))
         }
         if (e.shiftKey && e.key.toLowerCase() === 'c' && annotating) {
           e.preventDefault()
@@ -286,6 +320,22 @@ export function ImageViewer({ name, src, offset, onClose, onSave }: Props) {
       <div className="media-layout" data-panel={panel || undefined}>
         <div
           className="media-stage"
+          onPointerDown={(e) => {
+            outside.current =
+              e.target === e.currentTarget && e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY } : undefined
+          }}
+          onPointerUp={(e) => {
+            const start = outside.current
+            outside.current = undefined
+            if (
+              start &&
+              e.target === e.currentTarget &&
+              width &&
+              !annotating &&
+              Math.hypot(start.x - e.clientX, start.y - e.clientY) < 4
+            )
+              void finish()
+          }}
           ref={stage}
           tabIndex={0}
           aria-label={name}
@@ -305,7 +355,7 @@ export function ImageViewer({ name, src, offset, onClose, onSave }: Props) {
           <div
             className="media-image"
             data-draw={annotating || undefined}
-            style={{ width, height }}
+            style={{ width, height, ...(!annotating ? { cursor: zoom === 1 ? 'zoom-in' : 'zoom-out' } : {}) }}
             onPointerDown={start}
             onPointerMove={(e) => change(e)}
             onPointerUp={(e) => change(e, true)}
@@ -316,6 +366,7 @@ export function ImageViewer({ name, src, offset, onClose, onSave }: Props) {
             }}
           >
             <img
+              key={index}
               src={src}
               ref={photo}
               alt={name}
@@ -330,6 +381,21 @@ export function ImageViewer({ name, src, offset, onClose, onSave }: Props) {
                   type="button"
                   data-kind={m.kind}
                   data-mark={i}
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey || !e.key.startsWith('Arrow'))
+                      return
+                    e.preventDefault()
+                    e.stopPropagation()
+                    if (pending || (edit && edit.index !== i)) return
+                    const amount = e.shiftKey ? 0.1 : 0.01
+                    const mark = moveMark(
+                      m,
+                      e.key === 'ArrowLeft' ? -amount : e.key === 'ArrowRight' ? amount : 0,
+                      e.key === 'ArrowUp' ? -amount : e.key === 'ArrowDown' ? amount : 0,
+                    )
+                    if (edit) setEdit({ ...edit, mark })
+                    else setNotes(notes.map((note, at) => (at === i ? { ...note, mark } : note)))
+                  }}
                   key={i}
                   disabled={saving}
                   aria-label={t('notes.edit', { number: i + offset + 1 })}
@@ -352,12 +418,40 @@ export function ImageViewer({ name, src, offset, onClose, onSave }: Props) {
             })}
           </div>
         </div>
-        <div className="media-tools" style={{ top: 'calc(100% + 15px - ' + inset + 'px)' }}>
-          <button
-            type="button"
-            onClick={() => setZoom(zoom === 1 ? 2 : zoom === 2 ? 4 : 1)}
-            aria-label={t('notes.zoom')}
-          >
+        <div
+          className="media-tools"
+          onPointerEnter={(e) => {
+            if (e.pointerType === 'mouse') setDock({ space, top: e.currentTarget.offsetTop })
+          }}
+          onPointerLeave={() => setDock(undefined)}
+          style={{ top: dock?.space === space ? dock.top : 'calc(100% + 15px - ' + inset + 'px)' }}
+        >
+          {count > 1 && (
+            <>
+              <button
+                type="button"
+                aria-disabled={blocked || index === 0}
+                aria-label={t('notes.previous')}
+                title={t(blocked ? 'notes.blocked' : 'notes.previous')}
+                onClick={() => step(-1)}
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <span className="media-count" role="status" aria-atomic="true">
+                {index + 1} / {count}
+              </span>
+              <button
+                type="button"
+                aria-disabled={blocked || index === count - 1}
+                aria-label={t('notes.next')}
+                title={t(blocked ? 'notes.blocked' : 'notes.next')}
+                onClick={() => step(1)}
+              >
+                <ChevronRight size={16} />
+              </button>
+            </>
+          )}
+          <button type="button" className="media-zoom" onClick={() => zoomBy(null)} aria-label={t('notes.zoom')}>
             {zoom === 1 ? t('notes.fit') : Math.round(fit * zoom * 100) + '%'}
           </button>
           <button

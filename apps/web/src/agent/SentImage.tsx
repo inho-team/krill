@@ -1,3 +1,4 @@
+import { captureGallery } from './image-gallery.js'
 import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { BigView, useNear, type VisualSource } from './Visual.js'
@@ -51,11 +52,13 @@ export function SentImage(p: { source: VisualSource; itemId: string; index: numb
         />
       ) : (
         <button
+          data-gallery-name={p.name}
+          data-distant={!near || undefined}
           aria-label={t('agent.openImage', { name: p.name })}
           title={p.name}
           onClick={(e) => {
             e.currentTarget.focus()
-            if (source.viewImage) source.viewImage(p.name, src)
+            if (source.viewImage) source.viewImage(captureGallery(source.scroller?.current, e.currentTarget))
             else setBig(true)
           }}
           style={{ display: 'flex', maxWidth: '100%', borderRadius: 8, overflow: 'hidden' }}

@@ -170,7 +170,7 @@ export function AgentPane({
       sessionId
         ? {
             read: (file, lang, signal) => store.client.visual(hostId, sessionId, file, lang, signal),
-            viewImage: (name, src) => composer.current?.view(name, src),
+            viewImage: (gallery) => composer.current?.view(gallery),
             image: (item, index, signal) => store.client.chatImage(hostId, sessionId, item, index, signal),
             scroller,
           }

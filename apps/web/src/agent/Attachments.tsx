@@ -1,3 +1,4 @@
+import { captureGallery, type Gallery } from './image-gallery.js'
 import { ATTACH_MAX_BYTES, ATTACH_MAX_FILES, ATTACH_MAX_TOTAL_BYTES } from '@pitter/protocol'
 import { useCallback, useState } from 'react'
 import { useI18n, type Translate } from '../i18n/index.js'
@@ -44,7 +45,7 @@ export function Attachments({
   busy: boolean
   onRemove(i: number): void
   mobile?: boolean
-  onView(name: string, src: string): void
+  onView(gallery: Gallery): void
 }) {
   const { t } = useI18n()
   if (!files.length) return null
@@ -68,7 +69,7 @@ export function Attachments({
   )
 }
 
-function Preview({ file, onView }: { file: File; onView(name: string, src: string): void }) {
+function Preview({ file, onView }: { file: File; onView(gallery: Gallery): void }) {
   const { t } = useI18n()
   const [broken, setBroken] = useState<File>()
   const show = useCallback(
@@ -92,10 +93,10 @@ function Preview({ file, onView }: { file: File; onView(name: string, src: strin
       type="button"
       aria-label={t('agent.openImage', { name: file.name })}
       className="draft-thumbnail"
+      data-gallery-name={file.name}
       onClick={(e) => {
-        const url = e.currentTarget.querySelector('img')?.src
         e.currentTarget.focus()
-        if (url) onView(file.name, url)
+        onView(captureGallery(e.currentTarget.closest('.draft-files'), e.currentTarget))
       }}
     >
       <img

@@ -341,6 +341,11 @@ export function mockChat(kind: string | null): MockChat | undefined {
   if (kind === 'questions') return { items: questions, working: true }
   if (kind === 'queue') return { items: work, working: true, queue }
   if (kind === 'paused') return { items: work, working: false, queue: { ...queue, paused: true } }
+  if (kind === 'gallery') {
+    const chat = mockChat('images')!
+    chat.items.push({ ...user, id: 'u2', files: ['second.png'], images: 1 })
+    return chat
+  }
   if (kind === 'images')
     return {
       items: [

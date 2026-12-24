@@ -1,3 +1,4 @@
+import type { Gallery } from './image-gallery.js'
 import { ReplyPreview } from './ReplyPreview.js'
 import { replyTarget, replyText, type ReplyTarget } from './reply.js'
 import { TERMINAL_ATTACHMENT_BYTES, type AgentItem } from '@pitter/protocol'
@@ -30,7 +31,7 @@ import { isMode } from './PermissionMenu.js'
 export type ComposerHandle = {
   focus(): void
   reply(item: AgentItem): void
-  view(name: string, src: string): void
+  view(gallery: Gallery): void
   take(note: string, text?: string): void
 }
 
@@ -81,7 +82,7 @@ export function Composer(p: Props) {
   const local = useComposerDraft()
   const { reply, setReply, text, setText, files, setFiles } = p.terminalDraft ?? local
   const maxBytes = p.terminalDraft ? TERMINAL_ATTACHMENT_BYTES : undefined
-  const [view, setView] = useState<{ name: string; src: string }>()
+  const [view, setView] = useState<Gallery>()
   const [sending, setSending] = useState(false)
   const [note, setNote] = useState<string>()
   const [dragging, setDragging] = useState(false)
@@ -102,7 +103,7 @@ export function Composer(p: Props) {
         setReply(replyTarget(item))
         box.current?.focus()
       },
-      view: (name, src) => setView({ name, src }),
+      view: setView,
       take: (said, more) => {
         setNote(said)
         if (more) setText((now) => (now.trim() ? `${now}\n${more}` : more))
@@ -245,13 +246,12 @@ export function Composer(p: Props) {
         )}
         {view && (
           <ImageViewer
-            name={view.name}
-            src={view.src}
+            gallery={view}
             offset={lastNumber(text)}
             onClose={() => setView(undefined)}
-            onSave={(blob, notes) => {
+            onSave={(blob, notes, name) => {
               if (sending || p.busy) return t('notes.busy')
-              const copy = new File([blob], nextImageName(view.name, files), { type: 'image/png' })
+              const copy = new File([blob], nextImageName(name, files), { type: 'image/png' })
               const result = addFiles(files, [copy], t, maxBytes)
               if (result.error) return result.error
               setFiles(result.files)
@@ -264,7 +264,7 @@ export function Composer(p: Props) {
           />
         )}
         <Attachments
-          onView={(name, src) => setView({ name, src })}
+          onView={setView}
           mobile={!!p.compact}
           files={files}
           busy={sending}

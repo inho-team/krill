@@ -626,3 +626,40 @@ test('Orca 단축키로 채팅과 터미널을 오가며 분할, 확대, 순환 
   await expect(input).toBeFocused()
   await expect(input).toHaveValue('키보드 전환')
 })
+
+test('터미널 초안의 같은 이름을 가진 그림도 구분하고 깨진 첨부는 건너뛴다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en&chat=markdown')
+  await page.locator('[data-kind=terminal]').first().click()
+  await page.getByRole('button', { name: 'Switch to chat' }).click()
+  const composer = page.locator('.terminal-compose')
+  const png = {
+    name: 'same.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFAAH/VscvDQAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+  }
+  await composer
+    .locator('[data-attach-input]')
+    .setInputFiles([
+      png,
+      { ...png, name: 'broken.png', buffer: Buffer.from('broken') },
+      { name: 'notes.pdf', mimeType: 'application/pdf', buffer: Buffer.from('sample') },
+      png,
+    ])
+  await expect(composer.locator('.draft-thumbnail')).toHaveCount(2)
+  const imgs = composer.locator('.draft-thumbnail img')
+  await imgs.evaluateAll((els) => Promise.all(els.map((img) => (img as HTMLImageElement).decode())))
+  const second = composer.getByRole('button', { name: 'Open same.png' }).last()
+  await second.click()
+  const viewer = page.getByRole('dialog')
+  const photo = viewer.locator('.media-image img')
+  await expect(viewer.locator('.media-count')).toHaveText('2 / 2')
+  await expect(photo).toHaveAttribute('src', (await imgs.last().getAttribute('src'))!)
+  await page.keyboard.press('ArrowLeft')
+  await expect(photo).toHaveAttribute('src', (await imgs.first().getAttribute('src'))!)
+  await page.keyboard.press('Escape')
+  await expect(second).toBeFocused()
+  await expect(composer.locator('.draft-files li')).toHaveCount(4)
+})

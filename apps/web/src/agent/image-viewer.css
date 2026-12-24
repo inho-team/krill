@@ -171,7 +171,17 @@ dialog.media-viewer {
 .media-tools :is(button, a):hover {
   background: #303030;
 }
-.media-tools button:first-child {
+.media-tools .media-count {
+  min-width: 36px;
+  align-self: center;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.media-tools button[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+.media-tools .media-zoom {
   min-width: 64px;
 }
 .media-tools button[aria-pressed='true'] {
@@ -346,5 +356,18 @@ dialog.media-viewer {
   }
   .media-viewer > header {
     padding-left: 16px;
+  }
+}
+
+@media (max-width: 420px) {
+  .media-tools:has(.media-count) {
+    gap: 1px;
+    padding: 3px;
+  }
+  .media-tools:has(.media-count) :is(button, a) {
+    padding: 0 3px;
+  }
+  .media-tools:has(.media-count) .media-zoom {
+    min-width: 42px;
   }
 }
