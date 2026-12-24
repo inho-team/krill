@@ -2,6 +2,7 @@ import type { VisibilityFields } from '@pitter/protocol'
 import { isLaunchAction } from '@pitter/protocol'
 import { mockSchedule, mockCalendar } from './mock-schedule.js'
 import type {
+  SshDetail,
   ToolData,
   ToolPage,
   QuickLibrary,
@@ -417,6 +418,7 @@ const MOCK_VAPID = 'B' + 'A'.repeat(86)
 const MOCK_PIN = '123456'
 
 export function createMockClient(device = false, chat?: MockChat): PitterClient {
+  const sshDetails = new Map<string, Map<string, SshDetail>>()
   const catalogs = new Map<string, Record<ToolPage, ToolData>>()
   function catalog(id: string) {
     if (!catalogs.has(id))
@@ -925,6 +927,78 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       tools: async (id, page) => structuredClone(catalog(id)[page]),
       changeTool: async (id, e) => {
         const all = catalog(id)
+        if (
+          e.kind === 'sshAdd' ||
+          e.kind === 'sshUpdate' ||
+          e.kind === 'sshInspect' ||
+          e.kind === 'sshRemove' ||
+          e.kind === 'sshState' ||
+          e.kind === 'connect'
+        ) {
+          const page = all.ssh
+          if (page.page !== 'ssh') throw new Error('page')
+          if (!sshDetails.has(id))
+            sshDetails.set(
+              id,
+              new Map([
+                [
+                  'host',
+                  {
+                    id: 'host',
+                    generation: 1,
+                    revision: '1'.repeat(64),
+                    imported: true,
+                    hasProxy: true,
+                    target: {
+                      label: 'Development',
+                      host: 'dev.example.test',
+                      username: 'dev',
+                      port: 22,
+                      identityFile: '~/.ssh/id_ed25519',
+                      allowRemoteCliControl: true,
+                    },
+                  },
+                ],
+              ]),
+            )
+          const details = sshDetails.get(id)!
+          const key = e.kind === 'sshAdd' ? crypto.randomUUID() : e.id
+          const item = page.items.find((i) => i.id === key)
+          const detail = details.get(key)
+          if (e.kind === 'sshState')
+            return structuredClone({
+              ...page,
+              diagnostics: {
+                id: key,
+                status: item?.connected ? ('connected' as const) : ('disconnected' as const),
+                platform: 'linux' as const,
+                attempt: 0,
+                folderDownload: true,
+              },
+            })
+          if (e.kind === 'sshInspect' && detail) return structuredClone({ ...page, detail })
+          if (e.kind === 'connect' && item) item.connected = true
+          if ((e.kind === 'sshRemove' || e.kind === 'sshUpdate') && detail?.revision !== e.revision)
+            throw new Error('stale')
+          if (e.kind === 'sshRemove') {
+            page.items = page.items.filter((i) => i.id !== key)
+            details.delete(key)
+          }
+          if (e.kind === 'sshAdd' || e.kind === 'sshUpdate') {
+            const { proxyCommand, ...target } = e.target
+            details.set(key, {
+              id: key,
+              target,
+              revision: crypto.randomUUID().replaceAll('-', '').repeat(2),
+              imported: false,
+              generation: 1,
+              hasProxy: !!proxyCommand || (e.kind === 'sshUpdate' && !e.clearProxy && !!detail?.hasProxy),
+            })
+            if (item) item.name = target.label
+            else page.items.push({ id: key, name: target.label, generation: 1, connected: false })
+          }
+          return structuredClone(page)
+        }
         if (e.kind === 'taskSelection') {
           const scope = all[e.page]
           if ((scope.page !== 'taskTeams' && scope.page !== 'taskRepos') || scope.revision !== e.revision)
@@ -945,7 +1019,6 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
                 organization: 'account',
                 selectService: 'integrations',
                 stopLink: 'links',
-                connect: 'ssh',
                 agent: 'mcp',
                 pauseProvider: 'providers',
                 moveProvider: 'providers',
@@ -973,7 +1046,6 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           if (e.kind === 'remove') a.items = a.items.filter((p) => p.id !== e.id)
         }
         if (a.page === 'plugins' && e.kind === 'plugin') a.items[0]!.status = e.enabled ? 'running' : 'disabled'
-        if (a.page === 'ssh') a.items[0]!.connected = true
         if (a.page === 'links' && e.kind === 'stopLink') a.items = a.items.filter((i) => i.id !== e.id)
         if (a.page === 'integrations' && e.kind === 'selectService') a.items[0]!.selected = e.id
         if (a.page === 'account' && e.kind === 'organization') a.current = e.id

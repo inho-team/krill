@@ -1,3 +1,4 @@
+import { sshPage, changeSsh } from './ssh-settings.js'
 import { taskScope, saveTaskScope } from './task-scope.js'
 import * as z from 'zod'
 import { providerPage, changeProvider } from './provider-preferences.js'
@@ -231,15 +232,8 @@ async function get(conn: OrcaConnection, page: ToolPage): Promise<ToolData> {
         })),
       }
     }
-    case 'ssh': {
-      const { targets } = await callOrca(
-        conn,
-        'ssh.listTargetSummaries',
-        undefined,
-        z.object({ targets: z.array(z.object({ id: str, label: str, generation: num, connected: bool })) }),
-      )
-      return { page, items: targets.map(({ label, ...r }) => ({ ...r, name: label })) }
-    }
+    case 'ssh':
+      return sshPage(conn)
     case 'automations':
       return { page, items: (await readSchedules(conn)).items }
     case 'account': {
@@ -331,6 +325,12 @@ async function change(conn: OrcaConnection, input: ToolChange): Promise<ToolData
       await callOrca(conn, 'plugins.setEnabled', { pluginKey: edit.id, enabled: edit.enabled }, z.unknown())
       return get(conn, 'plugins')
     }
+    case 'sshInspect':
+    case 'sshState':
+    case 'sshAdd':
+    case 'sshUpdate':
+    case 'sshRemove':
+      return changeSsh(conn, edit)
     case 'connect': {
       const data = await get(conn, 'ssh')
       check(

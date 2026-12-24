@@ -1,3 +1,4 @@
+import { sshChanges, type SshPage } from './ssh-settings.js'
 import * as z from 'zod'
 export const ToolPage = z.enum([
   'taskRepos',
@@ -33,6 +34,7 @@ const generation = z.number().int().positive()
 const taskPage = z.enum(['taskRepos', 'taskTeams'])
 export type TaskPage = z.infer<typeof taskPage>
 export const ToolChange = z.discriminatedUnion('kind', [
+  ...sshChanges,
   z.strictObject({
     kind: z.literal('taskSelection'),
     page: taskPage,
@@ -94,7 +96,7 @@ export type ToolData =
   | { page: 'links'; items: (Named & { createdAt: string })[] }
   | { page: 'profiles'; items: (Named & { scope: 'default' | 'isolated' | 'imported'; managed: boolean })[] }
   | { page: 'plugins'; items: (Named & { publisher: string; version: string; status: string; locked: boolean })[] }
-  | { page: 'ssh'; items: (Named & { connected: boolean; generation: number })[] }
+  | SshPage
   | {
       page: 'automations'
       items: (Named & {

@@ -360,3 +360,44 @@ test('미리보기를 끄거나 로컬 주소를 요청하면 기기에 전달�
   ])
   expect(logs.join('')).not.toContain('private-query')
 })
+
+test('SSH 설정은 비밀번호와 기기 전용 필드를 거부하고 오류에 주소를 노출하지 않는다', async () => {
+  const { req } = await rig({
+    deviceTools: {
+      get: async () => ({ page: 'ssh', items: [] }),
+      change: async () => {
+        throw new Error('private.example.test')
+      },
+    },
+  })
+  const h = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'test', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const send = (over: object) =>
+    req('/api/v1/hosts/' + h.id + '/device-tools', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        kind: 'sshAdd',
+        target: { label: 'test', host: 'example.test', username: '', port: 22, allowRemoteCliControl: false, ...over },
+      }),
+    })
+  for (const over of [
+    { password: 'secret' },
+    { identityFile: '-----BEGIN OPENSSH PRIVATE KEY-----' },
+    { generation: 2 },
+    { port: 0 },
+    { port: 65536 },
+    { relayGracePeriodSeconds: 59 },
+    { relayGracePeriodSeconds: 604801 },
+    { remoteRuntime: 'custom' },
+    { host: '-invalid' },
+    { proxyCommand: 'a\nb' },
+  ]) {
+    expect((await send(over)).status).toBe(400)
+  }
+  const r = await send({ relayGracePeriodSeconds: 0 })
+  expect(r.status).not.toBe(400)
+  expect(r.ok).toBe(false)
+  expect(r.headers.get('Cache-Control')).toBe('no-store')
+  expect(await r.text()).not.toContain('private.example.test')
+})

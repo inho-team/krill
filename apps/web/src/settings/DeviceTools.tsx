@@ -1,3 +1,4 @@
+import { SshPanel } from './SshPanel.js'
 import { McpAgent, type ToolChange, type ToolData, type ToolPage } from '@pitter/protocol'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { PitterClient } from '../api/client.js'
@@ -95,6 +96,7 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
       </div>
     )
   if (!data) return <p role="status">{t('settings.toolWait')}</p>
+  if (data.page === 'ssh') return <SshPanel page={data} save={save} refresh={refresh} busy={busy} />
   const displayName = (i: { id: string; name: string }) =>
     data.page === 'permissions' && i.id === 'accessibility'
       ? t('settings.accessibility')
@@ -299,16 +301,6 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
                     { kind: 'plugin', id: i.id, version: i.version, enabled: i.status === 'disabled' },
                     toggle(i.status !== 'disabled'),
                   ),
-            ),
-          )}
-        {data.page === 'ssh' &&
-          data.items.map((i) =>
-            row(
-              i,
-              null,
-              i.connected
-                ? t('settings.toolConnected')
-                : button({ kind: 'connect', id: i.id, generation: i.generation }, t('settings.toolConnect')),
             ),
           )}
         {data.page === 'account' &&

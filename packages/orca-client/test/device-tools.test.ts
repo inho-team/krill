@@ -316,3 +316,81 @@ test('Linear 팀은 현재 워크스페이스에서만 조회하고 연결 실�
   expect(await tools.change(conn, { ...edit, selection: ['two'] })).toMatchObject({ selected: ['two'], missing: 0 })
   expect(rpc.mock.calls.filter((c) => c[1] === 'settings.update').map((c) => c[2])).toEqual([updated.settings])
 })
+
+const sshRef = { id: 'dev', generation: 5 }
+const sshTarget = {
+  host: 'dev.example.test',
+  username: 'dev',
+  port: 22,
+  label: 'Dev',
+  allowRemoteCliControl: false,
+  identityAgent: '/tmp/agent',
+  identitiesOnly: true,
+  relayGracePeriodSeconds: 120,
+  remoteRuntime: 'pinned-node' as const,
+}
+const sshRow = {
+  ...sshRef,
+  ...sshTarget,
+  connected: false,
+  proxyCommand: 'private proxy command',
+  password: 'not for clients',
+  source: 'ssh-config',
+}
+const sshList = { targets: [sshRow] }
+async function inspect() {
+  responses.push({ targets: [sshRow, { id: 'other', host: 'hidden.example.test' }] }, sshList)
+  const page = await tools.change(conn, { kind: 'sshInspect', ...sshRef })
+  if (page.page !== 'ssh' || !page.detail) throw new Error('missing detail')
+  expect(page.detail).toMatchObject({ ...sshRef, target: sshTarget, hasProxy: true, imported: true })
+  expect(JSON.stringify(page)).not.toMatch(/private proxy|password|hidden.example/)
+  return page.detail.revision
+}
+test('SSH 목록에서는 주소를 숨기고 선택한 호스트 편집 시에만 기존 설정을 보존한다', async () => {
+  responses.push(sshList)
+  expect(await tools.get(conn, 'ssh')).toEqual({ page: 'ssh', items: [{ ...sshRef, name: 'Dev', connected: false }] })
+  const revision = await inspect()
+  for (const clearProxy of [false, true]) {
+    responses.push(sshList, { target: sshRow }, sshList)
+    const target = { ...sshTarget, label: 'Changed' }
+    await tools.change(conn, { kind: 'sshUpdate', ...sshRef, revision, target, clearProxy })
+    expect(rpc.mock.calls.at(-2)?.slice(1, 3)).toEqual([
+      'ssh.updateTarget',
+      { targetId: 'dev', target: clearProxy ? target : { ...target, proxyCommand: sshRow.proxyCommand } },
+    ])
+  }
+})
+test('변경되거나 관리되는 SSH 호스트와 연결 중인 호스트는 삭제하지 않는다', async () => {
+  const revision = await inspect()
+  for (const overrides of [
+    { port: 23 },
+    { generation: 6 },
+    { managedServer: true },
+    { connected: true },
+    { connectionStatus: 'reconnecting' },
+    { proxyCommand: 'another' },
+  ]) {
+    responses.push({ targets: [{ ...sshRow, ...overrides }] })
+    await expect(tools.change(conn, { kind: 'sshRemove', ...sshRef, revision })).rejects.toThrow()
+  }
+  expect(rpc.mock.calls.some((c) => c[1] === 'ssh.removeTarget')).toBe(false)
+  responses.push(sshList, { removed: true }, { targets: [] })
+  expect(await tools.change(conn, { kind: 'sshRemove', ...sshRef, revision })).toEqual({ page: 'ssh', items: [] })
+  expect(rpc.mock.calls.at(-2)?.slice(1, 3)).toEqual(['ssh.removeTarget', { targetId: 'dev' }])
+})
+test('SSH 등록은 자동 연결하지 않고 진단에는 공개 상태만 담는다', async () => {
+  responses.push({ target: sshRow }, sshList, sshList, {
+    state: { targetId: 'dev', status: 'auth-failed', remotePlatform: 'linux', reconnectAttempt: 3, error: 'private' },
+  })
+  await tools.change(conn, { kind: 'sshAdd', target: sshTarget })
+  expect(rpc.mock.calls[0]?.slice(1, 3)).toEqual(['ssh.addTarget', { target: sshTarget }])
+  const page = await tools.change(conn, { kind: 'sshState', id: 'dev' })
+  expect(page).toMatchObject({ diagnostics: { id: 'dev', status: 'auth-failed', attempt: 3, platform: 'linux' } })
+  expect(JSON.stringify(page)).not.toMatch(/private|example.test/)
+  expect(rpc.mock.calls.map((c) => c[1])).toEqual([
+    'ssh.addTarget',
+    'ssh.listTargetSummaries',
+    'ssh.listTargetSummaries',
+    'ssh.getState',
+  ])
+})

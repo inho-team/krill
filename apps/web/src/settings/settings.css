@@ -986,3 +986,36 @@
   color: var(--blue);
   text-align: right;
 }
+.ssh-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(220px, 45%)), 1fr));
+  gap: 12px;
+}
+.ssh-options {
+  display: grid;
+  gap: 12px;
+  padding-block: 10px;
+}
+.ssh-panel summary {
+  cursor: pointer;
+  color: var(--blue);
+}
+.ssh-panel {
+  overflow-wrap: anywhere;
+}
+.ssh-row {
+  flex-wrap: wrap;
+}
+.ssh-row small {
+  display: block;
+}
+.ssh-row > div:first-child {
+  flex: 1 1 130px;
+}
+.ssh-row > .cleanup-actions {
+  margin: 0;
+  flex: 0 1 auto;
+}
+.ssh-panel .cleanup-actions {
+  flex-wrap: wrap;
+}
