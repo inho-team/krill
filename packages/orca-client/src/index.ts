@@ -135,6 +135,7 @@ export {
   type OrcaEmuBackend,
   type OrcaEmuDevice,
   type OrcaEmuOrientation,
+  isUSKeyboardText,
 } from './emulator.js'
 export { AdbClient, AdbError } from './adb.js'
 export {

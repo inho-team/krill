@@ -32,12 +32,6 @@ export function toDevicePoint(box: Size, image: Size, px: number, py: number, cl
   return { x: clamp01(x), y: clamp01(y) }
 }
 
-/** 누름은 화면 안에서만 시작한다. 끌기·뗌은 화면 밖으로 나가도 가장자리로 이어 보낸다. */
-export function pointInput(phase: TouchPhase, box: Size, image: Size, px: number, py: number): DeviceInput | undefined {
-  const p = toDevicePoint(box, image, px, py, phase !== 'begin')
-  return p ? { type: 'touch', phase, ...p } : undefined
-}
-
 /** 휠 한 번의 이동량을 기기 화면 비율로 바꾼다(deltaMode 1은 줄, 2는 쪽). */
 export function wheelDelta(
   box: Size,
@@ -52,24 +46,29 @@ export function wheelDelta(
   return { x: (unit(e.deltaX, w) / w) * sensitivity, y: (unit(e.deltaY, h) / h) * sensitivity }
 }
 
-/**
- * 휠 이동을 스와이프로: start에서 누르고 이동량의 반대쪽으로 밀고(내용이 휠 방향으로 움직이도록) 뗀다.
- * 끝점은 0..1 안에 둔다.
- */
-export function wheelSwipe(start: Point, delta: Point, steps = 6): DeviceInput[] {
-  const end = { x: clamp01(start.x - delta.x), y: clamp01(start.y - delta.y) }
-  const out: DeviceInput[] = [{ type: 'touch', phase: 'begin', x: start.x, y: start.y }]
-  for (let i = 1; i <= steps; i++) {
-    const t = i / steps
-    out.push({
-      type: 'touch',
-      phase: 'move',
-      x: start.x + (end.x - start.x) * t,
-      y: start.y + (end.y - start.y) * t,
-    })
-  }
-  out.push({ type: 'touch', phase: 'end', x: end.x, y: end.y })
-  return out
+/** 그림을 바로 세우려고 돌린 각도(시계 방향). */
+export type Turn = 90 | -90 | 180 | undefined
+/** 돌려 세운 화면의 위치를 기기 그림의 위치로 되돌린다. */
+export function unturnPoint(p: Point, turn: Turn): Point {
+  if (turn === 90) return { x: p.y, y: 1 - p.x }
+  if (turn === -90) return { x: 1 - p.y, y: p.x }
+  return turn === 180 ? { x: 1 - p.x, y: 1 - p.y } : p
+}
+/** 돌려 세운 화면의 이동량을 기기 그림의 이동량으로 되돌린다. */
+export function unturnDelta(d: Point, turn: Turn): Point {
+  if (turn === 90) return { x: d.y, y: -d.x }
+  if (turn === -90) return { x: -d.y, y: d.x }
+  return turn === 180 ? { x: -d.x, y: -d.y } : d
+}
+export const turnedSize = (s: Size, turn: Turn): Size =>
+  turn === 90 || turn === -90 ? { width: s.height, height: s.width } : s
+
+/** 홈 막대가 있는 띠(보이는 화면의 아래 7%). */
+const HOME_BAND = 0.93
+/** 홈 막대에서 시작한 끌기의 가장자리 번호. 기기 그림 기준이라 돌린 각도에 따라 다르다. */
+export function homeEdge(shown: Point, turn: Turn): 1 | 2 | 3 | 4 | undefined {
+  if (shown.y < HOME_BAND) return undefined
+  return turn === 90 ? 4 : turn === -90 ? 1 : turn === 180 ? 2 : 3
 }
 
 const KEYS: Record<string, Extract<DeviceInput, { type: 'key' }>['key']> = {
@@ -81,7 +80,14 @@ const KEYS: Record<string, Extract<DeviceInput, { type: 'key' }>['key']> = {
   ArrowDown: 'arrowDown',
   ArrowLeft: 'arrowLeft',
   ArrowRight: 'arrowRight',
+  Delete: 'delete',
+  Home: 'home',
+  End: 'end',
+  PageUp: 'pageUp',
+  PageDown: 'pageDown',
 }
+/** Shift를 함께 보낼 키. 나머지는 Shift가 뜻을 바꾸지 않는다. */
+const SHIFTED = /^(Arrow|Home|End|Page|Tab|Enter)/
 
 /** 키 하나: 특수 키는 key, 글자 하나는 text. 단축키(⌘·⌃ 조합)와 모르는 키는 보내지 않는다(⌥ 글자는 글자로 보낸다). */
 export function keyInput(e: {
@@ -89,10 +95,11 @@ export function keyInput(e: {
   ctrlKey: boolean
   metaKey: boolean
   altKey: boolean
+  shiftKey?: boolean
 }): Extract<DeviceInput, { type: 'text' | 'key' }> | undefined {
   if (e.ctrlKey || e.metaKey) return undefined
   const key = KEYS[e.key]
-  if (key) return { type: 'key', key }
+  if (key) return { type: 'key', key, ...(e.shiftKey && SHIFTED.test(e.key) ? { shift: true } : {}) }
   // 글자 하나(서로게이트 쌍 포함)만 글자로 본다. 'Shift'·'F5' 같은 이름 키는 버린다.
   if ([...e.key].length === 1) return { type: 'text', text: e.key }
   return undefined

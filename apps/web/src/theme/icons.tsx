@@ -243,6 +243,27 @@ export const RotateIcon = (p: P) => (
     <path d="M20 12a8 8 0 1 1-2.3-5.7L20 8.6M20 4v4.6h-4.6" />
   </Svg>
 )
+export const RecentsIcon = (p: P) => (
+  <Svg {...p}>
+    <rect x="5" y="5" width="14" height="14" rx="2.5" />
+  </Svg>
+)
+export const VolumeUpIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM18.5 9v6M15.5 12h6" />
+  </Svg>
+)
+export const VolumeDownIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 12h6" />
+  </Svg>
+)
+export const LockIcon = (p: P) => (
+  <Svg {...p}>
+    <rect x="6" y="11" width="12" height="9" rx="2" />
+    <path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3" />
+  </Svg>
+)
 export const UndoIcon = (p: P) => (
   <Svg {...p}>
     <path d="M9 14 4 9l5-5" />

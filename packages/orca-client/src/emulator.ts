@@ -1,10 +1,23 @@
 import * as z from 'zod'
 import { expectShape, UnexpectedOrcaResponse } from './expect-shape.js'
+import { orca } from './orca-runtime.js'
 import { callOrca, type CallOptions, type OrcaConnection } from './rpc.js'
 
 export type OrcaEmuBackend = 'ios' | 'android'
 export type OrcaEmuOrientation = 'portrait' | 'portrait_upside_down' | 'landscape_left' | 'landscape_right'
-export type OrcaEmuDevice = { backend: OrcaEmuBackend; id: string; name: string; state: 'booted' | 'shutdown' | string }
+export type OrcaEmuDevice = {
+  backend: OrcaEmuBackend
+  id: string
+  name: string
+  state: 'booted' | 'booting' | 'shutdown' | string
+  /** OS 이름과 버전. */
+  os?: string
+  /** adb로 연결한 실제 휴대폰. */
+  physical?: true
+  lastUsedAt?: string
+  /** 열 수 없는 까닭(빈 글이면 orca가 까닭을 주지 않았다). */
+  unavailable?: string
+}
 export type OrcaEmuAvailability = {
   platform: string
   /** iOS 시뮬레이터를 쓸 수 있다(simctl·serve-sim 정상, 기기 있음). orca `available`과 같다. */
@@ -34,7 +47,19 @@ const AvailabilityShape = z
   .passthrough()
 
 const DeviceShape = z
-  .object({ backend: z.enum(['ios', 'android']), id: z.string(), name: z.string(), state: z.string() })
+  .object({
+    backend: z.enum(['ios', 'android']),
+    id: z.string(),
+    name: z.string(),
+    state: z.string(),
+    /** iOS는 런타임 식별자, Android는 'emulator' | 'device' | 'avd'. */
+    detail: z.string().optional(),
+    isAvailable: z.boolean().optional(),
+    availabilityError: z.string().optional(),
+    lastUsedAt: z.string().optional(),
+    osVersion: z.string().optional(),
+    apiLevel: z.string().optional(),
+  })
   .passthrough()
 
 // orca는 {attached, info:{...}}로 답한다. 평평한 모양도 받아 준다.
@@ -74,7 +99,21 @@ export function parseDevices(raw: unknown): OrcaEmuDevice[] {
     id: d.id,
     name: d.name,
     state: d.state,
+    ...osOf(d),
+    ...(d.backend === 'android' && d.detail === 'device' ? { physical: true as const } : {}),
+    ...(d.lastUsedAt ? { lastUsedAt: d.lastUsedAt } : {}),
+    ...(d.isAvailable === false ? { unavailable: d.availabilityError ?? '' } : {}),
   }))
+}
+
+function osOf(d: z.infer<typeof DeviceShape>): { os?: string } {
+  if (d.backend === 'ios') {
+    // com.apple.CoreSimulator.SimRuntime.iOS-27-2 → iOS 27.2
+    const m = /SimRuntime\.([A-Za-z]+)-([\d-]+)$/.exec(d.detail ?? '')
+    return m ? { os: `${m[1]} ${m[2]!.replaceAll('-', '.')}` } : {}
+  }
+  const os = [d.osVersion && `Android ${d.osVersion}`, d.apiLevel && `API ${d.apiLevel}`].filter(Boolean).join(' · ')
+  return os ? { os } : {}
 }
 
 /** 로그 한 줄. 형식을 알아보지 못한 줄은 orca가 message만 준다. */
@@ -169,6 +208,14 @@ export function parseAttach(raw: unknown, requested: OrcaEmuBackend): OrcaEmuAtt
  */
 export const EMULATOR_ATTACH_RPC_TIMEOUT_MS = 240_000
 
+/** 영문 자판으로 모두 칠 수 있는 글인지. */
+export const isUSKeyboardText = (text: string): boolean => orca.isUSKeyboardText(text)
+
+/** orca `parseServeSimCommandArgs`가 인자 하나로 읽게 감싼다. 이스케이프가 없어 따옴표마다 다른 따옴표로 감싸 잇는다. */
+export function quoteServeSimArg(text: string): string {
+  return (text.match(/"+|[^"]+/g) ?? ['']).map((p) => (p.startsWith('"') ? `'${p}'` : `"${p}"`)).join('')
+}
+
 const target = (device: string) => ({ device })
 const call = (conn: OrcaConnection, method: string, params: unknown, opts?: CallOptions) =>
   opts ? callOrca(conn, method, params, z.unknown(), opts) : callOrca(conn, method, params, z.unknown())
@@ -203,6 +250,17 @@ export const orcaEmulator = {
   },
   type: async (conn: OrcaConnection, device: string, text: string): Promise<void> => {
     await call(conn, 'emulator.type', { ...target(device), text })
+  },
+  /**
+   * iOS 글 칸에 붙여 넣는다. `emulator.type`은 영문 자판에 없는 글자를 붙여 넣을 때 워크트리에 붙은 세션을 요구한다.
+   * Pitter는 워크트리 없이 붙으므로 같은 일을 하는 serve-sim 명령을 부른다.
+   */
+  paste: async (conn: OrcaConnection, device: string, text: string): Promise<void> => {
+    // 줄표로 시작하는 글은 명령의 선택 항목으로 읽혀서 줄표만 먼저 자판으로 친다.
+    const dashes = /^-*/.exec(text)![0]
+    if (dashes) await call(conn, 'emulator.type', { ...target(device), text: dashes })
+    const rest = text.slice(dashes.length)
+    if (rest) await call(conn, 'emulator.exec', { ...target(device), command: `paste ${quoteServeSimArg(rest)}` })
   },
   /** Android의 최근 로그. orca는 iOS에서 거절한다. */
   logcat: async (conn: OrcaConnection, device: string, lines: number): Promise<OrcaLogEntry[]> =>

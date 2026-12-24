@@ -35,6 +35,8 @@ export type DeviceStreamSink = {
   status(s: DeviceStatus): void
   /** 상태를 바꾸지 않는 잠깐 알림(bad_input·input_failed 등). */
   notice(code: string): void
+  /** 기기에서 글을 복사했다. */
+  copied?(text: string): void
   draw(image: DeviceImage, width: number, height: number): void
   /** WS가 닫혔다(닫기 코드). 스트림이 스스로 닫은 것은 알리지 않는다. */
   closed(code: number): void
@@ -105,6 +107,7 @@ export function createDeviceStream(opts: {
   const conn = opts.connect({
     status: (s) => {
       if (disposed) return
+      if (s.type === 'copied') return sink.copied?.(s.text)
       if (s.code && NOTICE_CODES.has(s.code)) sink.notice(s.code)
       // 그리기가 망가진 뒤에는 서버의 live가 error 덮개를 지우지 않게 한다.
       else if (!(failed && s.state === 'live')) sink.status(s)

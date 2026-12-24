@@ -1,4 +1,4 @@
-import { DeviceInput } from '@pitter/protocol'
+import { DeviceInput, type DeviceCopied } from '@pitter/protocol'
 import type { WebSocket } from 'ws'
 import { clientMessage, DeviceSessionNotFound, type DeviceService, type DeviceViewer } from './devices.js'
 
@@ -14,6 +14,8 @@ export function deviceSocket(
   devices: DeviceService,
   sessionId: string | null,
   isRevoked: () => boolean,
+  /** 등록한 폰이면 기기에서 복사한 글을 보내지 않는다. */
+  phone: boolean,
 ): void {
   const open = () => ws.readyState === ws.OPEN && !isRevoked()
   const viewer: DeviceViewer = {
@@ -22,6 +24,9 @@ export function deviceSocket(
     },
     frame: (b) => {
       if (open()) ws.send(b, { binary: true })
+    },
+    copied: (text) => {
+      if (!phone && open()) ws.send(JSON.stringify({ type: 'copied', text } satisfies DeviceCopied))
     },
     bufferedAmount: () => ws.bufferedAmount,
   }

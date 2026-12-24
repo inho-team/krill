@@ -169,10 +169,10 @@ test('ios touch goes to serve-sim ws as 0x03+json', async () => {
 test('ios keys wait for earlier text so typing order holds', async () => {
   const { f, svc, sim } = await ios()
   // orca emulator.type는 느리고(serve-sim 실행·붙여넣기) 키 프레임은 WS로 바로 간다. 실측에서 "7","8",지우기가 "78"이 됐다.
-  const keysSeenWhenTyped: number[] = []
-  f.deps.emulator.type = async () => {
+  const typed: [string, number][] = []
+  f.deps.emulator.type = async (_c, _d, text) => {
     await new Promise((r) => setTimeout(r, 150))
-    keysSeenWhenTyped.push(sim.inputs.length)
+    typed.push([text, sim.inputs.length])
   }
   const id = await svc.open('h1', 'ios:U1', false)
   const v = fakeViewer()
@@ -186,9 +186,82 @@ test('ios keys wait for earlier text so typing order holds', async () => {
   ]
   await Promise.all(sent)
   await until(() => sim.inputs.length >= 2, '지우기 프레임')
-  // 두 글자를 다 친 뒤에야 지우기(0x06)가 나간다.
-  expect(keysSeenWhenTyped).toEqual([0, 0])
+  // 두 글자를 다 친 뒤에야 지우기(0x06)가 나간다. 잇달아 친 글자는 한 번에 보낸다.
+  expect(typed).toEqual([['78', 0]])
   expect(sim.inputs[0]![0]).toBe(0x06)
+})
+
+async function liveIos(orientation?: string) {
+  const t = await ios()
+  t.sim.ctl.orientation = orientation
+  const id = await t.svc.open('h1', 'ios:U1', false)
+  const v = fakeViewer()
+  t.svc.attachViewer(id, v.viewer)
+  await until(() => lastStatus(v)?.state === 'live', 'live')
+  return { ...t, id, v }
+}
+
+test('iOS의 한글과 붙여 넣은 글은 붙여 넣기로 가고, 밀린 글은 모은다', async () => {
+  const { f, svc, id } = await liveIos()
+  let go = () => {}
+  f.state.pasteHold = new Promise((r) => (go = r))
+  const first = svc.input(id, { type: 'text', text: '안' })
+  await until(() => f.callsOf('paste').length === 1, '첫 붙여 넣기')
+  const rest = [
+    svc.input(id, { type: 'text', text: '녕' }),
+    svc.input(id, { type: 'text', text: '😀' }),
+    svc.input(id, { type: 'text', text: 'a\r\nb', paste: true }),
+    svc.input(id, { type: 'text', text: 'ok' }),
+  ]
+  go()
+  await Promise.all([first, ...rest])
+  expect(f.callsOf('paste')).toEqual([
+    ['U1', '안'],
+    ['U1', '녕😀'],
+    ['U1', 'a\nb'],
+  ])
+  expect(f.callsOf('type')).toEqual([['U1', 'ok']])
+})
+
+test('시뮬레이터 자판이 영문 배열이 아니면 영문도 붙여 넣는다', async () => {
+  const { f, svc, id } = await liveIos()
+  f.state.typeError = new OrcaRpcError('emulator.type', 'emulator_no_active', 'No active emulator stream')
+  await svc.input(id, { type: 'text', text: 'hi' })
+  expect(f.callsOf('paste')).toEqual([['U1', 'hi']])
+  f.state.typeError = new OrcaRpcError('emulator.type', 'emulator_error', 'x')
+  await expect(svc.input(id, { type: 'text', text: 'hi' })).rejects.toThrow()
+})
+
+test('iOS 방향을 그림을 돌릴 각도로 알리고, 회전 단추는 그다음 방향으로 돌린다', async () => {
+  const { f, svc, sim, id, v } = await liveIos('landscape_left')
+  await sim.push(fakeJpeg(300, 600, 1))
+  await until(() => lastStatus(v)?.turn === 90, '90도')
+  await svc.input(id, { type: 'rotate' })
+  expect(f.callsOf('rotate')).toEqual([['U1', 'portrait']])
+  sim.turn('portrait')
+  await until(() => lastStatus(v)?.turn === undefined, '세로')
+  sim.turn('landscape_right')
+  await until(() => lastStatus(v)?.turn === -90, '-90도')
+  // 가로로 온 그림은 이미 바로 서 있다.
+  await sim.push(fakeJpeg(600, 300, 1))
+  await until(() => lastStatus(v)?.width === 600, '가로 그림')
+  expect(lastStatus(v)?.turn).toBeUndefined()
+})
+
+test('iOS 가장자리 끌기, 소리 단추, Shift 키를 serve-sim 형식으로 보낸다', async () => {
+  const { svc, sim, id } = await liveIos()
+  await svc.input(id, { type: 'touch', phase: 'begin', x: 0.5, y: 0.98, edge: 3 })
+  await svc.input(id, { type: 'button', name: 'volumeUp' })
+  await svc.input(id, { type: 'key', key: 'end', shift: true })
+  await until(() => sim.inputs.length === 6, '입력')
+  expect(sim.inputs.map((b) => [b[0], JSON.parse(b.subarray(1).toString())])).toEqual([
+    [0x03, { type: 'begin', x: 0.5, y: 0.98, edge: 3 }],
+    [0x04, { button: 'volumeUp', page: 12, usage: 233 }],
+    [0x06, { type: 'down', usage: 225 }],
+    [0x06, { type: 'down', usage: 77 }],
+    [0x06, { type: 'up', usage: 77 }],
+    [0x06, { type: 'up', usage: 225 }],
+  ])
 })
 
 test('ios home uses emulator.button', async () => {
@@ -656,6 +729,76 @@ test('android shutdown falls back to adb reboot -p when orca refuses', async () 
   await svc.shutdown('h1', 'android:Pixel_9')
   expect(f.callsOf('shell')).toEqual([['emulator-5554', 'reboot -p']])
   expect(logs).toContain('Android 끄기: orca 거절(OrcaRpcError/emulator_sdk_not_found), 터널 adb로 끔')
+})
+
+test('실제 휴대폰은 orca가 거절해도 끄지 않는다', async () => {
+  const { f, svc } = service()
+  f.state.adbDevices = [{ serial: 'R3CX', state: 'device' }]
+  f.state.shutdownError = new OrcaRpcError('emulator.shutdown', 'emulator_error', 'not an emulator')
+  await expect(svc.shutdown('h1', 'android:R3CX')).rejects.toMatchObject({ code: 'physical_device' })
+  expect(f.callsOf('shell').some((c) => String(c[1]).includes('reboot'))).toBe(false)
+  // 네트워크로 붙은 에뮬레이터는 기기 값으로 알아보고 끈다.
+  f.state.shellOut = (_s, cmd) => (cmd.includes('qemu') ? '1\n\n' : '')
+  await svc.shutdown('h1', 'android:R3CX')
+  expect(f.callsOf('shell').at(-1)).toEqual(['R3CX', 'reboot -p'])
+})
+
+test('끄는 중에 마지막 화면이 떠나면 손가락을 뗀다', async () => {
+  const { f, svc } = service()
+  bootedAndroid(f)
+  const id = await svc.open('h1', 'android:Pixel_9', false)
+  const [a, b] = [fakeViewer(), fakeViewer()]
+  const [leaveA, leaveB] = [svc.attachViewer(id, a.viewer), svc.attachViewer(id, b.viewer)]
+  await until(() => lastStatus(a)?.state === 'live', 'live')
+  await svc.input(id, { type: 'touch', phase: 'begin', x: 0.5, y: 0.5 })
+  await svc.input(id, { type: 'touch', phase: 'move', x: 0.5, y: 0.4 })
+  leaveA()
+  expect(f.scrcpys[0]!.touches).toHaveLength(2)
+  leaveB()
+  await until(() => f.scrcpys[0]!.touches.length === 3, '뗌')
+  expect(f.scrcpys[0]!.touches[2]).toEqual(['up', 0.5, 0.4])
+})
+
+test('기기에서 복사한 글을 화면에 알리고, 실제 휴대폰인지 함께 알린다', async () => {
+  const { f, svc } = service()
+  f.state.adbDevices = [{ serial: 'R3CX', state: 'device' }]
+  f.state.attach = async (p) => ({
+    backend: 'android',
+    deviceId: p.device,
+    serial: 'R3CX',
+    streamPort: null,
+    streamPath: null,
+    inputPath: null,
+    codec: 'h264',
+  })
+  const id = await svc.open('h1', 'android:R3CX', false)
+  const v = fakeViewer()
+  const copied: string[] = []
+  svc.attachViewer(id, { ...v.viewer, copied: (t) => void copied.push(t) })
+  await until(() => lastStatus(v)?.state === 'live', 'live')
+  expect(lastStatus(v)).toMatchObject({ physical: true })
+  f.scrcpys[0]!.copy('복사한 글')
+  expect(copied).toEqual(['복사한 글'])
+  await svc.input(id, { type: 'text', text: 'a\nb', paste: true })
+  await svc.input(id, { type: 'key', key: 'home', shift: true })
+  await svc.input(id, { type: 'button', name: 'recents' })
+  expect(f.scrcpys[0]!.pasted).toEqual(['a\nb'])
+  expect(f.scrcpys[0]!.keys).toEqual([[122, 'shift'], 187])
+})
+
+test('목록에 OS·실제 휴대폰·켜는 중·열 수 없는 까닭을 싣는다', async () => {
+  const { f, svc } = service()
+  f.state.devices = [
+    { backend: 'ios', id: 'U1', name: 'iPhone', state: 'booting', os: 'iOS 27.2', lastUsedAt: '2026-12-01T00:00:00Z' },
+    { backend: 'ios', id: 'U2', name: '옛 iPhone', state: 'shutdown', unavailable: '런타임이 없다' },
+    { backend: 'android', id: 'R3CX', name: '폰', state: 'booted', physical: true },
+  ]
+  const { devices } = await svc.list('h1')
+  expect(devices).toMatchObject([
+    { state: 'booting', os: 'iOS 27.2', lastUsedAt: '2026-12-01T00:00:00Z' },
+    { unavailable: '런타임이 없다' },
+    { physical: true, state: 'booted' },
+  ])
 })
 
 test('android shutdown timeout from orca is not retried through adb', async () => {

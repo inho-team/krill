@@ -1,9 +1,9 @@
-import type { DeviceListResponse } from '@pitter/protocol'
+import type { DeviceListResponse, EmulatorDeviceSummary } from '@pitter/protocol'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { App } from '../src/App.js'
 import { createPitterStore } from '../src/api/store.js'
-import { DevicePicker } from '../src/device/DevicePicker.js'
+import { DevicePicker, groupDevices, searchDevices } from '../src/device/DevicePicker.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { connectedHost, fakeClient, sampleTree } from './fake-client.js'
 
@@ -155,4 +155,31 @@ test('이 Mac의 연결이 끊기면 이전 기기 목록을 숨긴다', async (
   expect(screen.getByRole('button', { name: /iPhone 17/ })).toBeTruthy()
   act(() => fake.emit({ v: 1, type: 'hosts.changed', hosts: [connectedHost({ state: 'disconnected' })] }))
   expect(screen.queryByRole('button', { name: /iPhone 17/ })).toBeNull()
+})
+
+test('검색은 낱말마다 이름과 OS에서 찾고, 쓴 기기를 앞에 두고 열 수 없는 기기를 끝에 둔다', () => {
+  const d = (id: string, o: Partial<EmulatorDeviceSummary> = {}): EmulatorDeviceSummary => ({
+    hostId: 'h',
+    id,
+    platform: 'ios',
+    name: id,
+    state: 'shutdown',
+    ...o,
+  })
+  const all = [
+    d('iPad', { os: 'iOS 26.1' }),
+    d('iPhone 옛것', { unavailable: '' }),
+    d('iPhone 17', { os: 'iOS 27.2', lastUsedAt: '2026-12-01' }),
+    d('iPhone 18', { os: 'iOS 27.2', lastUsedAt: '2026-12-20' }),
+    d('iPhone 켜는 중', { state: 'booting' }),
+  ]
+  const ids = (g: EmulatorDeviceSummary[]) => g.map((x) => x.id)
+  const g = groupDevices(all)
+  expect([ids(g.used), ids(g.other), ids(g.unavailable)]).toEqual([
+    ['iPhone 켜는 중', 'iPhone 18', 'iPhone 17'],
+    ['iPad'],
+    ['iPhone 옛것'],
+  ])
+  expect(ids(searchDevices(all, ' 27.2  iphone '))).toEqual(['iPhone 17', 'iPhone 18'])
+  expect(searchDevices(all, '')).toHaveLength(5)
 })

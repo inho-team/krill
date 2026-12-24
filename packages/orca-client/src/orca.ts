@@ -41,10 +41,15 @@ export {
 } from '../../../docs/references/orca/src/main/emulator/android/scrcpy-video-frame-parser'
 export {
   encodeInjectKeycode,
-  encodeInjectText,
   encodeInjectTouchEvent,
-  splitScrcpyInjectText,
 } from '../../../docs/references/orca/src/main/emulator/android/scrcpy-control-protocol'
+// 글·키·터치를 한 줄로 세워 보내기(영문이 아닌 글은 기기 클립보드로 붙여 넣는다), 기기에서 복사한 글 읽기
+export {
+  sendScrcpyInOrder,
+  sendScrcpyText,
+} from '../../../docs/references/orca/src/main/emulator/android/scrcpy-input-queue'
+export { ScrcpyDeviceClipboard } from '../../../docs/references/orca/src/main/emulator/android/scrcpy-device-clipboard'
+export { isUSKeyboardText } from '../../../docs/references/orca/src/shared/emulator/emulator-keyboard-frame'
 export { parseH264SpsPictureSize } from '../../../docs/references/orca/src/main/emulator/android/h264-sps-picture-size'
 // 채팅 그림: 답의 그림 줄 읽기, 그림 안 로컬 이미지 읽기와 채워 넣기
 export {

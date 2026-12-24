@@ -123,7 +123,8 @@ export function createWsHandler(opts: WsOptions) {
           if (set.size === 0 && deviceSockets.get(who.id) === set) deviceSockets.delete(who.id)
         })
       }
-      if (devicePath) deviceSocket(ws, opts.devices!, url.searchParams.get('session'), () => revoked.has(ws))
+      if (devicePath)
+        deviceSocket(ws, opts.devices!, url.searchParams.get('session'), () => revoked.has(ws), who.kind === 'device')
       else if (browserPath) browserSocket(ws, opts.screens!, url.searchParams.get('page'), () => revoked.has(ws))
       else if (screenPath) {
         const open = () => {

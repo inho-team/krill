@@ -12,7 +12,7 @@ import {
   type StartScrcpyOptions,
 } from '@pitter/orca-client'
 import type { DeviceStatus } from '@pitter/protocol'
-import { WebSocketServer } from 'ws'
+import { WebSocketServer, type WebSocket } from 'ws'
 import type { DeviceViewer } from '../src/devices.js'
 import type { OrcaDeps } from '../src/orca-deps.js'
 
@@ -36,8 +36,11 @@ export type FakeScrcpy = {
   height: number
   closed: boolean
   touches: [string, number, number][]
-  keys: number[]
+  keys: (number | [number, 'shift'])[]
   texts: string[]
+  pasted: string[]
+  /** 기기에서 글을 복사한다. */
+  copy(text: string): void
   packet(p: ScrcpyPacket): void
   end(e?: Error): void
 }
@@ -59,6 +62,9 @@ export function deviceFakes() {
     avdNames: {} as Record<string, string>,
     /** emulator.shutdown을 실패시킬 오류. */
     shutdownError: undefined as Error | undefined,
+    typeError: undefined as Error | undefined,
+    /** 있으면 붙여 넣기가 이 약속을 기다린다. */
+    pasteHold: undefined as Promise<void> | undefined,
     /** emulator.listDevices를 실패시킬 오류. */
     listError: undefined as Error | undefined,
     /** 터널을 열 때 실패시킬 오류. */
@@ -130,7 +136,14 @@ export function deviceFakes() {
       },
       button: async (_c: OrcaConnection, device: string, name: string) => void rec('button', device, name),
       rotate: async (_c: OrcaConnection, device: string, o: string) => void rec('rotate', device, o),
-      type: async (_c: OrcaConnection, device: string, text: string) => void rec('type', device, text),
+      type: async (_c: OrcaConnection, device: string, text: string) => {
+        rec('type', device, text)
+        if (state.typeError) throw state.typeError
+      },
+      paste: async (_c: OrcaConnection, device: string, text: string) => {
+        rec('paste', device, text)
+        await state.pasteHold
+      },
       logcat: async () => [],
     },
     adb: (open) =>
@@ -159,6 +172,7 @@ export function deviceFakes() {
       state.scrcpyHold = undefined
       if (hold) await hold
       const packetCbs: ((p: ScrcpyPacket) => void)[] = []
+      const copiedCbs: ((t: string) => void)[] = []
       const endCbs: ((e?: Error) => void)[] = []
       const s: FakeScrcpy = {
         serial,
@@ -169,6 +183,8 @@ export function deviceFakes() {
         touches: [],
         keys: [],
         texts: [],
+        pasted: [],
+        copy: (t) => copiedCbs.forEach((cb) => cb(t)),
         packet: (p) => packetCbs.forEach((cb) => cb(p)),
         end: (e) => endCbs.forEach((cb) => cb(e)),
       }
@@ -183,8 +199,9 @@ export function deviceFakes() {
         onPacket: (cb) => void packetCbs.push(cb),
         onEnd: (cb) => void endCbs.push(cb),
         touch: (a, x, y) => void s.touches.push([a, x, y]),
-        key: (k) => void s.keys.push(k),
-        text: (t) => void s.texts.push(t),
+        key: (k, shift) => void s.keys.push(shift ? [k, 'shift'] : k),
+        text: async (t, paste) => void (paste ? s.pasted : s.texts).push(t),
+        onCopied: (cb) => void copiedCbs.push(cb),
         close: () => {
           s.closed = true
         },
@@ -227,7 +244,13 @@ export async function fakeServeSim() {
   const clients: ServerResponse[] = []
   const inputs: Buffer[] = []
   /** 참이면 MJPEG 요청에 답하지 않는다(헤더도 보내지 않음). */
-  const ctl = { hold: false, requests: 0 }
+  const ctl = { hold: false, requests: 0, orientation: undefined as string | undefined }
+  const sockets: WebSocket[] = []
+  /** 화면을 돌렸다고 알린다. */
+  const turn = (orientation: string) => {
+    const msg = Buffer.concat([Buffer.from([0x82]), Buffer.from(JSON.stringify({ width: 4, height: 8, orientation }))])
+    for (const ws of sockets) ws.send(msg)
+  }
   const server: Server = createServer((req, res) => {
     if (req.url !== '/helper/x/stream.mjpeg') {
       res.writeHead(404).end()
@@ -240,7 +263,11 @@ export async function fakeServeSim() {
     clients.push(res)
   })
   const wss = new WebSocketServer({ server, path: '/helper/x/ws' })
-  wss.on('connection', (ws) => ws.on('message', (m) => inputs.push(m as Buffer)))
+  wss.on('connection', (ws) => {
+    ws.on('message', (m) => inputs.push(m as Buffer))
+    sockets.push(ws)
+    if (ctl.orientation) turn(ctl.orientation)
+  })
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()))
   const port = (server.address() as AddressInfo).port
   return {
@@ -248,6 +275,7 @@ export async function fakeServeSim() {
     inputs,
     clients,
     ctl,
+    turn,
     /** 열린 스트림 모두에 JPEG 한 장을 쓴다. split이면 둘로 나눠 쓴다. */
     async push(jpeg: Buffer, split = false) {
       const part = Buffer.concat([

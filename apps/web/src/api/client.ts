@@ -55,6 +55,7 @@ import type {
   GitHistory,
   GitStatus,
   ClientMessage,
+  DeviceCopied,
   DeviceInput,
   DeviceListResponse,
   DeviceOpenResponse,
@@ -114,7 +115,8 @@ import { createUnlockGate, sendAdmin, type UnlockGate } from '../admin/unlock.js
 
 /** 기기 WS가 화면에 주는 것: 상태(JSON), 프레임(바이너리, ArrayBuffer), 닫힘(닫기 코드). */
 export type DeviceHandlers = {
-  status(s: DeviceStatus): void
+  /** 상태와 기기에서 복사한 글. */
+  status(s: DeviceStatus | DeviceCopied): void
   frame(b: ArrayBuffer): void
   closed(code: number): void
 }
@@ -715,7 +717,8 @@ export function createHttpClient(
       shutdown: async (h, id) => {
         await call(`${host(h)}/devices/${encodeURIComponent(id)}/shutdown`, { method: 'POST' })
       },
-      connect: (session, handlers) => frameSocket<DeviceStatus, DeviceInput>('device-ws', { session }, handlers),
+      connect: (session, handlers) =>
+        frameSocket<DeviceStatus | DeviceCopied, DeviceInput>('device-ws', { session }, handlers),
     },
     screen: {
       connect: (id, handlers) => frameSocket<ScreenStatus, ScreenInput>('screen-ws', { host: id }, handlers),

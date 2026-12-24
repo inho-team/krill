@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { request as httpRequest, type IncomingMessage } from 'node:http'
 import {
   AdbError,
+  isUSKeyboardText,
   OrcaRpcError,
   TunnelOpenError,
   UnexpectedOrcaResponse,
   type OrcaConnection,
+  type OrcaEmuDevice,
   type OrcaEmuOrientation,
   type OrcaTunnel,
   type ScrcpyPacket,
@@ -61,6 +63,7 @@ const CLIENT_MESSAGE: Record<string, string> = {
   stream_unsupported: '이 기기 화면 형식은 지원하지 않습니다',
   stream_failed: '기기 화면 스트림을 받지 못했습니다',
   open_failed: '기기 화면을 열지 못했습니다',
+  physical_device: '실제 휴대폰은 여기서 끌 수 없습니다. 휴대폰에서 꺼 주세요',
   boot_timeout: '에뮬레이터가 켜지기를 기다리다 시간이 지났습니다',
   input_failed: '입력을 보내지 못했습니다',
   bad_input: '알 수 없는 입력입니다',
@@ -82,7 +85,18 @@ const IOS_KEY_USAGE: Record<Extract<DeviceInput, { type: 'key' }>['key'], number
   arrowLeft: 80,
   arrowDown: 81,
   arrowUp: 82,
+  home: 74,
+  pageUp: 75,
+  delete: 76,
+  end: 77,
+  pageDown: 78,
 }
+const IOS_SHIFT_USAGE = 225
+const SERVE_SIM_BUTTON_TAG = 0x04
+/** serve-sim이 화면의 방향을 알리는 메시지. */
+const SERVE_SIM_CONFIG_TAG = 0x82
+/** 소리 단추(HID Consumer 쪽). */
+const IOS_VOLUME_USAGE = { volumeUp: 0xe9, volumeDown: 0xea }
 /** Android keycode(android.view.KeyEvent). */
 const ANDROID_KEYCODE: Record<Extract<DeviceInput, { type: 'key' }>['key'], number> = {
   enter: 66,
@@ -93,11 +107,19 @@ const ANDROID_KEYCODE: Record<Extract<DeviceInput, { type: 'key' }>['key'], numb
   arrowDown: 20,
   arrowLeft: 21,
   arrowRight: 22,
+  delete: 112,
+  home: 122,
+  end: 123,
+  pageUp: 92,
+  pageDown: 93,
 }
 const ANDROID_BUTTON: Record<Extract<DeviceInput, { type: 'button' }>['name'], number> = {
   back: 4,
   home: 3,
   lock: 26,
+  recents: 187,
+  volumeUp: 24,
+  volumeDown: 25,
 }
 /** 회전 버튼을 누를 때마다 시계 방향으로 돈다. Android user_rotation은 이 순서의 번호(0..3)다. */
 const IOS_ORIENTATIONS: OrcaEmuOrientation[] = ['portrait', 'landscape_right', 'portrait_upside_down', 'landscape_left']
@@ -105,6 +127,8 @@ const IOS_ORIENTATIONS: OrcaEmuOrientation[] = ['portrait', 'landscape_right', '
 export type DeviceViewer = {
   status(s: DeviceStatus): void
   frame(b: Uint8Array): void
+  /** 기기에서 복사한 글. */
+  copied?(text: string): void
   bufferedAmount(): number
 }
 
@@ -189,6 +213,13 @@ type Session = {
   size: { width: number; height: number } | undefined
   /** iOS 입력 차례. 글자(orca RPC)는 느리고 키·터치(WS)는 빨라서, 앞 입력이 끝난 뒤에 다음 입력을 보낸다. */
   inputChain: Promise<void>
+  /** 차례를 기다리는 iOS 글. 뒤이어 친 글을 여기에 이어 한 번에 보낸다. */
+  typing: { text: string; done: Promise<void> } | undefined
+  /** iOS 화면의 방향(serve-sim이 알린다). */
+  orientation: OrcaEmuOrientation | undefined
+  physical: boolean
+  /** 누르고 있는 자리. 화면이 떠나면 손가락을 뗀다. */
+  touching: Extract<DeviceInput, { type: 'touch' }> | undefined
 }
 
 type TunnelEntry = { promise: Promise<OrcaTunnel>; tunnel?: OrcaTunnel; users: Set<object>; closing: boolean }
@@ -230,11 +261,20 @@ export class DeviceService {
       this.deps.emulator.listDevices(conn),
     ])
     const mac = avail.platform === 'darwin'
-    const state = (s: string): EmulatorDeviceSummary['state'] => (s.toLowerCase() === 'booted' ? 'booted' : 'shutdown')
+    const state = (s: string): EmulatorDeviceSummary['state'] => {
+      const v = s.toLowerCase()
+      return v === 'booted' || v === 'booting' ? v : 'shutdown'
+    }
+    const more = (d: OrcaEmuDevice): Partial<EmulatorDeviceSummary> => ({
+      ...(d.os ? { os: d.os } : {}),
+      ...(d.physical ? { physical: true } : {}),
+      ...(d.lastUsedAt ? { lastUsedAt: d.lastUsedAt } : {}),
+      ...(d.unavailable !== undefined ? { unavailable: d.unavailable } : {}),
+    })
     const devices: EmulatorDeviceSummary[] = []
     if (mac)
       for (const d of orcaDevices.filter((d) => d.backend === 'ios'))
-        devices.push({ hostId, id: `ios:${d.id}`, platform: 'ios', name: d.name, state: state(d.state) })
+        devices.push({ hostId, id: `ios:${d.id}`, platform: 'ios', name: d.name, state: state(d.state), ...more(d) })
     const androids = orcaDevices
       .filter((d) => d.backend === 'android')
       .map((d): EmulatorDeviceSummary => ({
@@ -243,6 +283,7 @@ export class DeviceService {
         platform: 'android',
         name: d.name,
         state: state(d.state),
+        ...more(d),
       }))
     if (avail.android.sdkFound) {
       // 켜진 에뮬레이터는 터널 adb로 찾아 AVD 이름으로 맞춘다. adb가 없으면 orca 상태만 쓴다.
@@ -318,6 +359,10 @@ export class DeviceService {
       size: undefined,
       inputWarned: undefined,
       inputChain: Promise.resolve(),
+      typing: undefined,
+      orientation: undefined,
+      physical: false,
+      touching: undefined,
     }
     this.sessions.set(s.id, s)
     this.byDevice.set(key, s)
@@ -348,7 +393,10 @@ export class DeviceService {
     return () => {
       if (!s.viewers.delete(q)) return
       clearTimeout(q.timer)
-      if (s.viewers.size === 0 && !s.closed) this.armIdle(s)
+      if (s.viewers.size > 0 || s.closed) return
+      // 끄는 중에 탭을 닫으면 기기에는 손가락이 눌린 채 남는다.
+      if (s.touching) void this.input(s.id, { ...s.touching, phase: 'end' }).catch(() => undefined)
+      this.armIdle(s)
     }
   }
 
@@ -363,10 +411,24 @@ export class DeviceService {
     if (!s || s.closed) throw new DeviceSessionNotFound()
     // 붙는 중·끊긴 동안의 입력은 버린다(다시 붙은 뒤 엉뚱한 곳을 누르지 않게).
     if (s.state.state !== 'live') return
+    if (m.type === 'touch') s.touching = m.phase === 'end' ? undefined : m
     if (s.ios) {
       // 받은 차례대로 보낸다(실측: "7","8",지우기가 "78"이 됐다).
       const ios = s.ios
-      const run = s.inputChain.then(() => this.iosInput(s, ios, m))
+      const typed = m.type === 'text' && !m.paste ? m : undefined
+      // 글자마다 orca를 부르면 한글이 몇 초씩 밀린다. 앞 글을 보내는 동안 친 글은 모은다.
+      if (typed && s.typing) {
+        s.typing.text += typed.text
+        return await s.typing.done
+      }
+      const item = typed ? { text: typed.text, done: Promise.resolve() } : undefined
+      s.typing = item
+      const run = s.inputChain.then(() => {
+        if (!item) return this.iosInput(s, ios, m)
+        if (s.typing === item) s.typing = undefined
+        return this.iosInput(s, ios, { type: 'text', text: item.text })
+      })
+      if (item) item.done = run
       s.inputChain = run.catch(() => undefined)
       return await run
     }
@@ -395,6 +457,8 @@ export class DeviceService {
           })
           // 못 찾았는데 끈 척하면(204) 화면은 기기가 꺼졌다고 믿는다.
           if (!serial) throw new DeviceNotRunning()
+          // orca의 거절에는 실제 휴대폰이라는 까닭도 있다. 휴대폰을 끄면 여기서 다시 켤 수 없다.
+          if (!(await isEmulator(adb, serial))) throw new DeviceError('physical_device')
           await adb.shell(serial, 'reboot -p')
         })
       }
@@ -419,7 +483,9 @@ export class DeviceService {
   // ── 상태·타이머 ──
 
   private setState(s: Session, st: Omit<DeviceStatus, 'type'>): void {
-    s.state = { type: 'status', ...st }
+    const live = st.state === 'live'
+    const turn = live ? turnOf(s) : undefined
+    s.state = { type: 'status', ...st, ...(turn ? { turn } : {}), ...(live && s.physical ? { physical: true } : {}) }
     for (const q of s.viewers) {
       try {
         q.v.status(s.state)
@@ -461,6 +527,7 @@ export class DeviceService {
     }
     s.ios = undefined
     s.android = undefined
+    s.touching = undefined
     s.tunnel = undefined
     s.lastJpeg = undefined
     s.config = undefined
@@ -623,6 +690,8 @@ export class DeviceService {
         }),
         (w) => w.terminate(),
       )
+      // 붙자마자 지금 방향을 알려 온다.
+      ws.on('message', (raw) => this.onServeSim(s, gen, raw as Buffer))
       await withTimeout(
         new Promise<void>((ok, fail) => {
           ws.once('open', () => ok())
@@ -712,6 +781,12 @@ export class DeviceService {
     )
     sc.onPacket((p) => this.onH264(s, gen, sc, p))
     sc.onEnd(() => this.lost(s, gen))
+    sc.onCopied((text) => {
+      if (s.closed || gen !== s.gen) return
+      for (const q of s.viewers) q.v.copied?.(text)
+    })
+    s.physical = !(await isEmulator(adb, serial))
+    if (s.closed || gen !== s.gen) throw new Stale()
     s.android = { serial, adb, scrcpy: sc }
     this.setState(s, { state: 'live', width: sc.width, height: sc.height })
   }
@@ -789,6 +864,22 @@ export class DeviceService {
   }
 
   // ── 프레임 ──
+
+  private onServeSim(s: Session, gen: number, raw: Buffer): void {
+    if (s.closed || gen !== s.gen || raw[0] !== SERVE_SIM_CONFIG_TAG) return
+    let next: OrcaEmuOrientation | undefined
+    try {
+      const config = JSON.parse(raw.subarray(1).toString('utf8')) as { orientation?: unknown } | null
+      next = IOS_ORIENTATIONS.find((o) => o === config?.orientation)
+    } catch {
+      return
+    }
+    if (!next || next === s.orientation) return
+    s.orientation = next
+    // 기기에서 돌린 뒤에도 회전 단추가 다음 방향으로 이어지게 한다.
+    s.rotation = IOS_ORIENTATIONS.indexOf(next)
+    if (s.state.state === 'live') this.setState(s, { state: 'live', ...s.size })
+  }
 
   private onJpeg(s: Session, gen: number, jpeg: Buffer): void {
     if (s.closed || gen !== s.gen) return
@@ -876,18 +967,31 @@ export class DeviceService {
     }
     switch (m.type) {
       case 'touch':
-        return send(SERVE_SIM_TOUCH_TAG, { type: m.phase, x: m.x, y: m.y })
+        return send(SERVE_SIM_TOUCH_TAG, { type: m.phase, x: m.x, y: m.y, ...(m.edge ? { edge: m.edge } : {}) })
       case 'key': {
         const usage = IOS_KEY_USAGE[m.key]
+        if (m.shift) send(SERVE_SIM_KEYBOARD_TAG, { type: 'down', usage: IOS_SHIFT_USAGE })
         send(SERVE_SIM_KEYBOARD_TAG, { type: 'down', usage })
         send(SERVE_SIM_KEYBOARD_TAG, { type: 'up', usage })
+        if (m.shift) send(SERVE_SIM_KEYBOARD_TAG, { type: 'up', usage: IOS_SHIFT_USAGE })
         return
       }
-      case 'text':
-        return await this.deps.emulator.type(conn, ios.udid, m.text)
+      case 'text': {
+        const text = m.text.replaceAll('\r', '')
+        if (m.paste || !isUSKeyboardText(text)) return await this.deps.emulator.paste(conn, ios.udid, text)
+        try {
+          return await this.deps.emulator.type(conn, ios.udid, text)
+        } catch (e) {
+          // 시뮬레이터의 자판이 영문 배열이 아니면 orca가 영문도 붙여 넣으려다 거절한다.
+          if (!(e instanceof OrcaRpcError) || e.code !== 'emulator_no_active') throw e
+          return await this.deps.emulator.paste(conn, ios.udid, text)
+        }
+      }
       case 'button':
-        // iOS에는 뒤로 버튼이 없다.
-        if (m.name === 'back') return
+        // iOS에는 뒤로·최근 앱 버튼이 없다.
+        if (m.name === 'back' || m.name === 'recents') return
+        if (m.name === 'volumeUp' || m.name === 'volumeDown')
+          return send(SERVE_SIM_BUTTON_TAG, { button: m.name, page: 0x0c, usage: IOS_VOLUME_USAGE[m.name] })
         return await this.deps.emulator.button(conn, ios.udid, m.name === 'lock' ? 'side_button' : 'home')
       case 'rotate':
         s.rotation = (s.rotation + 1) % IOS_ORIENTATIONS.length
@@ -900,9 +1004,9 @@ export class DeviceService {
       case 'touch':
         return a.scrcpy.touch(m.phase === 'begin' ? 'down' : m.phase === 'end' ? 'up' : 'move', m.x, m.y)
       case 'key':
-        return a.scrcpy.key(ANDROID_KEYCODE[m.key])
+        return a.scrcpy.key(ANDROID_KEYCODE[m.key], m.shift)
       case 'text':
-        return a.scrcpy.text(m.text)
+        return await a.scrcpy.text(m.text, m.paste)
       case 'button':
         return a.scrcpy.key(ANDROID_BUTTON[m.name])
       case 'rotate':
@@ -925,6 +1029,22 @@ function withTimeout<T>(p: Promise<T>): Promise<T> {
 }
 
 /** orca 기기 id(AVD 이름 또는 adb serial)에 맞는 켜진 에뮬레이터 serial. */
+/** 에뮬레이터인지. 모르면 아니라고 본다(실제 휴대폰을 끄지 않게). */
+async function isEmulator(adb: DeviceAdb, serial: string): Promise<boolean> {
+  if (/^emulator-\d+$/.test(serial)) return true
+  // 네트워크로 붙은 에뮬레이터는 serial로 알 수 없다.
+  const out = await adb.shell(serial, 'getprop ro.boot.qemu; getprop ro.kernel.qemu').catch(() => '')
+  return out.split(/\s+/).includes('1')
+}
+
+/** iOS 그림을 바로 세울 각도. 가로로 온 그림은 이미 서 있다. */
+function turnOf(s: Session): DeviceStatus['turn'] {
+  if (s.platform !== 'ios') return undefined
+  if (s.orientation === 'portrait_upside_down') return 180
+  if (s.size && s.size.width > s.size.height) return undefined
+  return s.orientation === 'landscape_left' ? 90 : s.orientation === 'landscape_right' ? -90 : undefined
+}
+
 async function findSerial(adb: DeviceAdb, orcaId: string): Promise<string | undefined> {
   const booted = (await adb.devices()).filter((d) => d.state === 'device')
   if (booted.some((d) => d.serial === orcaId)) return orcaId

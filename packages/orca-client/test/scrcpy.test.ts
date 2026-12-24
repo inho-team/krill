@@ -191,15 +191,71 @@ describe('startScrcpy', () => {
     const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
     s.touch('move', 2, -1)
     s.key(4)
-    s.text('안녕')
+    await s.text('hi')
     const all = Buffer.concat(f.control.written)
     expect(all.readInt32BE(10)).toBe(575)
     expect(all.readInt32BE(14)).toBe(0)
-    // 터치 32 + keycode down/up 14*2 + text(5+6)
-    expect(all.length).toBe(32 + 28 + 11)
+    // 터치 32 + keycode down/up 14*2 + text(5+2)
+    expect(all.length).toBe(32 + 28 + 7)
     expect(all[32]).toBe(0)
     expect(all.readInt32BE(34)).toBe(4)
     expect(all[32 + 28]).toBe(1)
+    s.close()
+  })
+
+  it('영문이 아닌 글과 붙여 넣은 줄바꿈은 기기 클립보드로 가고, 뒤에 누른 키가 앞서지 않는다', async () => {
+    const f = fakeAdb()
+    const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
+    await s.text('안녕')
+    const second = s.text('a\nb', true)
+    s.key(67)
+    await second
+    await new Promise((r) => setTimeout(r, 20))
+    // SET_CLIPBOARD(9): 순번 8바이트, 붙여 넣기 1바이트, 길이 4바이트, 글.
+    expect(
+      f.control.written.map((m) => [m[0], m[0] === 9 ? [m[9], m.toString('utf8', 14)] : m.readInt32BE(2)]),
+    ).toEqual([
+      [9, [1, '안녕']],
+      [9, [1, 'a\nb']],
+      [0, 67],
+      [0, 67],
+    ])
+    await expect(s.text('가'.repeat(100_000))).rejects.toThrow()
+    s.close()
+  })
+
+  it('Shift를 누른 채 키를 보낸다', async () => {
+    const f = fakeAdb()
+    const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
+    s.key(123, true)
+    expect(f.control.written.map((m) => [m[1], m.readInt32BE(2), m.readInt32BE(10)])).toEqual([
+      [0, 59, 0x41],
+      [0, 123, 0x41],
+      [1, 123, 0x41],
+      [1, 59, 0],
+    ])
+    s.close()
+  })
+
+  it('기기에서 복사한 글만 알린다', async () => {
+    const f = fakeAdb()
+    const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
+    const got: string[] = []
+    s.onCopied((t) => got.push(t))
+    const report = (t: string) => {
+      const b = Buffer.from(t)
+      const head = Buffer.alloc(5)
+      head.writeUInt32BE(b.length, 1)
+      return Buffer.concat([head, b])
+    }
+    await s.text('안녕')
+    // 우리가 붙여 넣은 글도 기기는 복사한 것으로 알려 온다.
+    f.control.feed(report('안녕'))
+    const real = report('기기에서 복사')
+    f.control.feed(real.subarray(0, 7))
+    f.control.feed(real.subarray(7))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(got).toEqual(['기기에서 복사'])
     s.close()
   })
 

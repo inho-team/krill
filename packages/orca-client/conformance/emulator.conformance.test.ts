@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import WebSocket from 'ws'
 import { OrcaRpcError, openTunnel, orcaEmulator, type OrcaConnection, type OrcaTunnel } from '../src/index.js'
@@ -139,3 +141,75 @@ test('attach 후 터널로 JPEG 3장 이상 받고 스와이프를 보낸다', a
   expect(ws.readyState).toBe(WebSocket.OPEN)
   ws.close()
 }, 120_000)
+
+test('워크트리 없이 붙어도 한글을 붙여 넣고, 돌린 방향을 입력 연결로 알려 온다', async (ctx) => {
+  if (skipReason) return ctx.skip()
+  if (!local) return ctx.skip()
+  // 화면을 덮는 글 칸. 적힌 값을 시험으로 돌려보낸다.
+  let value = ''
+  const page = createServer((req, res) => {
+    if (req.method === 'POST') {
+      let body = ''
+      req.on('data', (c: Buffer) => (body += c.toString('utf8')))
+      req.on('end', () => {
+        value = body
+        res.end()
+      })
+      return
+    }
+    res.setHeader('content-type', 'text/html; charset=utf-8')
+    res.end(`<meta name=viewport content="width=device-width"><textarea style="position:fixed;inset:0;width:100%;height:100%;font-size:32px"
+      oninput="fetch('/',{method:'POST',body:this.value})" onfocus="fetch('/',{method:'POST',body:'초점'})"></textarea>`)
+  })
+  await new Promise<void>((r) => page.listen(0, '127.0.0.1', () => r()))
+  const until = async (ok: () => boolean, what: string) => {
+    for (let i = 0; i < 300 && !ok(); i++) await new Promise((r) => setTimeout(r, 200))
+    if (!ok()) throw new Error(`${what}: ${JSON.stringify(value)}`)
+  }
+  const a = await orcaEmulator.attach(conn, { device: udid!, backend: 'ios' })
+  const input = await tunnel!.open(a.streamPort!)
+  const ws = new WebSocket(`ws://127.0.0.1:${a.streamPort}${a.inputPath}`, { createConnection: () => input as never })
+  const seen: unknown[] = []
+  ws.on('message', (m: Buffer) => {
+    if (m[0] === 0x82) seen.push((JSON.parse(m.subarray(1).toString('utf8')) as { orientation?: unknown }).orientation)
+  })
+  await new Promise<void>((resolve, reject) => {
+    ws.once('open', () => resolve())
+    ws.once('error', reject)
+  })
+  try {
+    // 막 켠 시뮬레이터는 앱을 열 준비가 될 때까지 거절한다.
+    simctl('bootstatus', udid!)
+    const url = `http://127.0.0.1:${(page.address() as AddressInfo).port}/`
+    for (let i = 0; ; i++) {
+      try {
+        simctl('openurl', udid!, url)
+        break
+      } catch (e) {
+        if (i === 4) throw e
+      }
+    }
+    const tap = () => {
+      for (const type of ['begin', 'end'])
+        ws.send(Buffer.concat([Buffer.from([0x03]), Buffer.from(JSON.stringify({ type, x: 0.5, y: 0.4 }))]))
+    }
+    for (let i = 0; i < 40 && value !== '초점'; i++) {
+      tap()
+      await new Promise((r) => setTimeout(r, 1500))
+    }
+    await until(() => value === '초점', '글 칸을 누르지 못했다')
+    await orcaEmulator.paste(conn, udid!, `안녕 "it's" 😀`)
+    await until(() => value === `안녕 "it's" 😀`, '붙여 넣은 글')
+    await orcaEmulator.paste(conn, udid!, '\n둘째 줄')
+    await until(() => value === `안녕 "it's" 😀\n둘째 줄`, '줄바꿈')
+    // 워크트리에 붙지 않은 세션에서는 emulator.type이 한글을 거절한다. 거절하지 않게 되면 paste가 필요 없다.
+    await expect(orcaEmulator.type(conn, udid!, '가')).rejects.toMatchObject({ code: 'emulator_no_active' })
+    await orcaEmulator.rotate(conn, udid!, 'landscape_left')
+    await until(() => seen.at(-1) === 'landscape_left', '방향')
+    console.log(`알려 온 방향: ${seen.join(', ')}`)
+    await orcaEmulator.rotate(conn, udid!, 'portrait')
+  } finally {
+    ws.close()
+    page.close()
+  }
+}, 480_000)

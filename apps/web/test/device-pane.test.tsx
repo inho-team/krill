@@ -318,3 +318,58 @@ test('IME composition sends the composed text once', async () => {
     { type: 'key', key: 'enter' },
   ])
 })
+
+const sized = () =>
+  vi
+    .spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect')
+    .mockReturnValue({ left: 0, top: 0, width: 400, height: 200 } as DOMRect)
+
+test('가로로 눕힌 iOS는 그림을 돌려 세우고, 누른 자리와 홈 막대를 기기 기준으로 보낸다', async () => {
+  const rect = sized()
+  const { fake } = await setup()
+  const conn = fake.deviceConns[0]!
+  act(() => conn.handlers.status({ ...liveStatus, turn: 90 }))
+  const canvas = document.querySelector('canvas')!
+  // 보이는 화면의 아래 가운데. 기기 그림에서는 오른쪽 가장자리다.
+  fireEvent.pointerDown(canvas, { pointerId: 1, button: 0, clientX: 200, clientY: 196 })
+  fireEvent.pointerMove(canvas, { pointerId: 1, clientX: 200, clientY: 100 })
+  fireEvent.pointerUp(canvas, { pointerId: 1, clientX: 200, clientY: 100 })
+  expect(conn.sent).toEqual([
+    { type: 'touch', phase: 'begin', x: 0.98, y: 0.5, edge: 4 },
+    { type: 'touch', phase: 'move', x: 0.5, y: 0.5, edge: 4 },
+    { type: 'touch', phase: 'end', x: 0.5, y: 0.5, edge: 4 },
+  ])
+  rect.mockRestore()
+})
+
+test('기기에서 복사한 글은 이 창을 쓰는 중일 때만 클립보드에 넣는다', async () => {
+  const writeText = vi.fn(async () => {})
+  vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }))
+  const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+  const { fake } = await setup(pixel, { VideoDecoder: vi.fn() as never, EncodedVideoChunk: vi.fn() as never })
+  const { handlers } = fake.deviceConns[0]!
+  act(() => handlers.status(liveStatus))
+  act(() => handlers.status({ type: 'copied', text: '다른 앱을 쓰는 중' }))
+  expect(writeText).not.toHaveBeenCalled()
+  focus.mockReturnValue(true)
+  act(() => handlers.status({ type: 'copied', text: '복사한 글' }))
+  await flush()
+  expect(writeText.mock.calls).toEqual([['복사한 글']])
+  expect(screen.getByText('Copied from the device to this computer')).toBeTruthy()
+  // 복사 알림은 연결 상태를 바꾸지 않는다.
+  expect(document.querySelector('[data-device-state=live]')).toBeTruthy()
+  focus.mockRestore()
+  vi.unstubAllGlobals()
+})
+
+test('Android 단추를 보내고, 실제 휴대폰에는 끄기가 없다', async () => {
+  const { fake } = await setup(pixel, { VideoDecoder: vi.fn() as never, EncodedVideoChunk: vi.fn() as never })
+  const conn = fake.deviceConns[0]!
+  act(() => conn.handlers.status(liveStatus))
+  for (const name of ['Recent apps', 'Volume up', 'Volume down', 'Lock screen'])
+    fireEvent.click(screen.getByRole('button', { name }))
+  expect(conn.sent.map((m) => 'name' in m && m.name)).toEqual(['recents', 'volumeUp', 'volumeDown', 'lock'])
+  expect(screen.getByRole('button', { name: 'Shut down' })).toBeTruthy()
+  act(() => conn.handlers.status({ ...liveStatus, physical: true }))
+  expect(screen.queryByRole('button', { name: 'Shut down' })).toBeNull()
+})

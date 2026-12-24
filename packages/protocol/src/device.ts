@@ -6,7 +6,15 @@ export const EmulatorDeviceSummary = z.object({
   id: z.string(),
   platform: z.enum(['ios', 'android']),
   name: z.string(),
-  state: z.enum(['booted', 'shutdown']),
+  state: z.enum(['booted', 'booting', 'shutdown']),
+  /** OS 이름과 버전(예: 'iOS 27.2', 'Android 16 · API 36'). */
+  os: z.string().optional(),
+  /** 켜거나 끌 수 없는 실제 휴대폰. */
+  physical: z.literal(true).optional(),
+  /** 마지막으로 쓴 때(ISO). */
+  lastUsedAt: z.string().optional(),
+  /** 열 수 없는 까닭. 없으면 열 수 있다. */
+  unavailable: z.string().optional(),
 })
 export type EmulatorDeviceSummary = z.infer<typeof EmulatorDeviceSummary>
 
@@ -29,8 +37,18 @@ export const DeviceStatus = z.object({
   message: z.string().optional(),
   width: z.number().optional(),
   height: z.number().optional(),
+  /** 그림을 바로 세우려면 시계 방향으로 돌릴 각도. iOS는 가로로 눕혀도 그림이 세로로 온다. */
+  turn: z.union([z.literal(90), z.literal(-90), z.literal(180)]).optional(),
+  /** 실제 휴대폰이라 여기서 끌 수 없다. */
+  physical: z.literal(true).optional(),
 })
 export type DeviceStatus = z.infer<typeof DeviceStatus>
+
+/** 한 번에 보내는 글의 길이. 더 긴 글은 나눠 보낸다. */
+export const DEVICE_TEXT_MAX = 10_000
+/** 기기에서 복사한 글(Android). 이 컴퓨터의 클립보드에 넣는다. */
+export const DeviceCopied = z.object({ type: z.literal('copied'), text: z.string() })
+export type DeviceCopied = z.infer<typeof DeviceCopied>
 
 export const DeviceInput = z.discriminatedUnion('type', [
   z.object({
@@ -38,13 +56,34 @@ export const DeviceInput = z.discriminatedUnion('type', [
     phase: z.enum(['begin', 'move', 'end']),
     x: z.number().min(0).max(1),
     y: z.number().min(0).max(1),
+    /** 시작한 자리의 iOS 화면 가장자리(1 왼쪽, 2 위, 3 아래, 4 오른쪽). 홈 막대를 끌 때 보낸다. */
+    edge: z.number().int().min(1).max(4).optional(),
   }),
-  z.object({ type: z.literal('text'), text: z.string().max(300) }),
+  /** paste면 줄바꿈까지 글로 한 번에 붙여 넣는다. */
+  z.object({ type: z.literal('text'), text: z.string().max(DEVICE_TEXT_MAX), paste: z.literal(true).optional() }),
   z.object({
     type: z.literal('key'),
-    key: z.enum(['enter', 'backspace', 'escape', 'tab', 'arrowUp', 'arrowDown', 'arrowLeft', 'arrowRight']),
+    key: z.enum([
+      'enter',
+      'backspace',
+      'escape',
+      'tab',
+      'arrowUp',
+      'arrowDown',
+      'arrowLeft',
+      'arrowRight',
+      'delete',
+      'home',
+      'end',
+      'pageUp',
+      'pageDown',
+    ]),
+    shift: z.literal(true).optional(),
   }),
-  z.object({ type: z.literal('button'), name: z.enum(['home', 'back', 'lock']) }),
+  z.object({
+    type: z.literal('button'),
+    name: z.enum(['home', 'back', 'lock', 'recents', 'volumeUp', 'volumeDown']),
+  }),
   z.object({ type: z.literal('rotate') }),
 ])
 export type DeviceInput = z.infer<typeof DeviceInput>

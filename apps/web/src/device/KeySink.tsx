@@ -20,6 +20,7 @@ export function KeySink({
   live,
   label,
   textMax = 300,
+  pasteWhole = false,
   onInput,
   onTyping,
 }: {
@@ -28,6 +29,8 @@ export function KeySink({
   label: string
   /** 받는 쪽이 한 번에 받는 글의 길이. 더 길면 나눠 보낸다. */
   textMax?: number
+  /** 붙여 넣은 글임을 함께 알린다. 받는 쪽이 줄바꿈을 엔터로 치지 않는다. */
+  pasteWhole?: boolean
   onInput(m: Extract<DeviceInput, { type: 'text' | 'key' }>): void
   onTyping?(on: boolean): void
 }) {
@@ -130,7 +133,9 @@ export function KeySink({
     e.preventDefault()
     if (!live) return
     clear()
-    sendText(e.clipboardData.getData('text'))
+    const text = e.clipboardData.getData('text')
+    for (const part of splitText(text, textMax))
+      onInput({ type: 'text', text: part, ...(pasteWhole ? { paste: true } : {}) })
   }
 
   return (
