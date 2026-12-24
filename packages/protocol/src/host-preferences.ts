@@ -3,6 +3,7 @@ import * as z from 'zod'
 // 기기가 보내는 값만 표시한다. 없는 필드를 클라이언트 기본값으로 채우지 않는다.
 const provider = z.enum(['github', 'gitlab', 'linear', 'jira'])
 const flag = z.boolean()
+export const ShellVariableName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/)
 export const HostPreferences = z
   .object({
     shareArtifacts: flag,
@@ -22,6 +23,8 @@ export const HostPreferences = z
     backgroundCompaction: flag,
     claudeArtifacts: flag,
     queueMessages: flag,
+    inheritShell: flag,
+    shellNames: z.array(ShellVariableName).refine((names) => new Set(names).size === names.length),
     showCiResults: flag,
     botFollowUps: z.enum(['queue', 'steer']),
     nestedWorkspaces: flag,

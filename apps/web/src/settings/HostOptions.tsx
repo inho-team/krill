@@ -1,6 +1,6 @@
-import { terminalPaletteNames } from '@pitter/protocol'
+import { terminalPaletteNames, ShellVariableName } from '@pitter/protocol'
 import type { HostPreference, HostPreferences, HostPreferenceState, HostSummary } from '@pitter/protocol'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import type { PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 import { hostGroups } from './preference-groups.js'
@@ -117,6 +117,7 @@ export function HostOptions({ client, id }: { id: string; client: Client }) {
           checked={value}
           onChange={(e) => {
             const checked = e.target.checked
+            if (checked && key === 'inheritShell' && !window.confirm(t('hostPrefs.shellConfirm'))) return
             if (
               checked &&
               (key === 'deleteChats' || key === 'deleteTranscripts' || key === 'deleteCombined') &&
@@ -187,6 +188,17 @@ export function HostOptions({ client, id }: { id: string; client: Client }) {
             <div className="prefs-list">
               {keys.map((k) => {
                 const writable = state.writable.includes(k)
+                if (k === 'shellNames') {
+                  if (state.values.inheritShell !== false) return null
+                  return (
+                    <ShellNames
+                      key={k}
+                      names={state.values.shellNames!}
+                      disabled={saving || !writable}
+                      onChange={(shellNames) => change({ shellNames })}
+                    />
+                  )
+                }
                 if (k === 'visibleProviders') {
                   const visible = state.values.visibleProviders!
                   return (
@@ -247,6 +259,7 @@ export function HostOptions({ client, id }: { id: string; client: Client }) {
                   <label key={k} data-setting={'host-' + k}>
                     <span>
                       {t(`hostPrefs.${k}`)}
+                      {k === 'inheritShell' && <small>{t('hostPrefs.shellHint')}</small>}
                       {!writable && <small>{t('hostPrefs.readOnly')}</small>}
                     </span>
                     {control(k, state.values[k]!, saving || !writable)}
@@ -258,5 +271,79 @@ export function HostOptions({ client, id }: { id: string; client: Client }) {
         )
       })}
     </>
+  )
+}
+
+function ShellNames({
+  names,
+  disabled,
+  onChange,
+}: {
+  names: string[]
+  disabled: boolean
+  onChange: (names: string[]) => Promise<void>
+}) {
+  const { t } = useI18n()
+  const [draft, edit] = useState('')
+  const field = useRef<HTMLInputElement>(null)
+  const name = draft.trim()
+  const hint = names.includes(name)
+    ? t('hostPrefs.shellDuplicate')
+    : name && !ShellVariableName.safeParse(name).success
+      ? t('hostPrefs.shellInvalid')
+      : ''
+  async function update(next: string[]) {
+    await onChange(next)
+    edit('')
+    field.current?.focus()
+  }
+  return (
+    <div className="shell-names" data-setting="host-shellNames">
+      <form
+        className="project-field"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!disabled && name && !hint && window.confirm(t('hostPrefs.shellAddConfirm', { name })))
+            void update([...names, name])
+        }}
+      >
+        <label>
+          <span>{t('hostPrefs.shellNames')}</span>
+          <input
+            ref={field}
+            type="text"
+            autoCapitalize="none"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            disabled={disabled}
+            value={draft}
+            onChange={(e) => edit(e.target.value)}
+            placeholder="MY_VAR"
+          />
+        </label>
+        <button disabled={disabled || !name || !!hint}>{t('hostPrefs.shellAdd')}</button>
+      </form>
+      {hint && <small role="status">{hint}</small>}
+      {!names.length ? (
+        <small>{t('hostPrefs.shellEmpty')}</small>
+      ) : (
+        <ul>
+          {names.map((n) => (
+            <li key={n}>
+              <code>{n}</code>
+              <button
+                type="button"
+                disabled={disabled}
+                aria-label={t('attach.remove', { name: n })}
+                onClick={() => void update(names.filter((x) => x !== n))}
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }

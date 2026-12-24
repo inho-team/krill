@@ -7,7 +7,7 @@ agents	Browser & computer use	browser	브라우저 프로필	격리 프로필을
 workspace	Git & review	git	Git 및 리뷰, 프로젝트, Orca 기기 설정	변경 비교, 브랜치 접두사와 포크 동기화를 제공한다. 프로젝트별 소스 제어 AI와 PR 생성 기본값을 제공한다. 작업별 명령 편집은 남아 있다.	navigation/settings-pages.ts:148	navigation/settings-navigation-types.ts:25
 connections	Integrations	tasks	Orca 기기 설정	표시할 작업 서비스와 기본 서비스, 시작 보기를 설정한다. 저장소와 팀별 필터는 남아 있다.	navigation/settings-pages.ts:120	navigation/settings-navigation-types.ts:26
 app	Appearance	appearance	일반, 글꼴, 채팅, 터미널, 편집기	테마, 강조색과 영역별 글꼴을 선택한다. 글꼴은 기기별 저장과 기본값 복원을 지원한다. 사용자 테마 가져오기와 창 장식은 남아 있다.	navigation/settings-pages.ts:155	navigation/settings-navigation-types.ts:27
-agents	Chat & voice	chat	채팅, 일반, Orca 기기 설정	메시지 표시, 전송 키, 대기열과 유휴 동작을 설정한다. 활동 내역 표시는 일부만 제공한다.	navigation/settings-pages.ts:71	navigation/settings-navigation-types.ts:28
+agents	Chat & voice	chat	채팅, 일반, Orca 기기 설정	메시지 표시, 전송 키, 대기열과 유휴 동작, 로그인 셸 환경 상속과 전달할 변수 목록을 설정한다. 활동 내역 표시는 일부만 제공한다.	navigation/settings-pages.ts:71	navigation/settings-navigation-types.ts:28
 workspace	Workspaces & input	input	일반, 키보드 단축키	줄바꿈과 전송 키를 설정한다. 전체 입력 정책은 남아 있다.	navigation/settings-pages.ts:134	navigation/settings-navigation-types.ts:29
 workspace	Workspaces & input	floating-workspace	플로팅 작업 공간	패널 사용 여부, 버튼 위치와 시작할 작업 공간을 기기별로 저장한다. 임의 폴더 선택과 브라우저 탭은 남아 있다.	navigation/settings-pages.ts:134	navigation/settings-navigation-types.ts:30
 workspace	Terminal	terminal	터미널	내장 테마 31개, 밝은 모드별 색상, 창 분할, 스크롤과 포인터를 설정한다. 프로필과 셸 설정은 남아 있다.	navigation/settings-pages.ts:141	navigation/settings-navigation-types.ts:31

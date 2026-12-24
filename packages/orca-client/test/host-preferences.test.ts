@@ -133,3 +133,29 @@ test('기기의 사용자 테마는 읽을 수 있고 내장 테마만 변경할
   expect(() => hostUpdate(state, { darkPalette: 'unknown' })).toThrow()
   expect(() => hostUpdate(state, { lightPalette: 'Nord' })).toThrow()
 })
+
+test('채팅은 로그인 셸 변수 이름만 전달하고 전체 상속 중에는 목록을 바꾸지 않는다', () => {
+  const settings = {
+    nativeChatInheritShellEnvironment: false,
+    nativeChatShellEnvironmentVariables: ['MY_VAR', 'MY_VAR', 'KEY=value', 'not valid'],
+    hostSettingWrites: ['nativeChatInheritShellEnvironment', 'nativeChatShellEnvironmentVariables'],
+  }
+  const state = readHostPreferences({ settings })
+  expect(state.values).toEqual({ inheritShell: false, shellNames: ['MY_VAR'] })
+  expect(hostUpdate(state, { shellNames: ['MY_VAR', 'NEXT'] })).toEqual({
+    nativeChatShellEnvironmentVariables: ['MY_VAR', 'NEXT'],
+  })
+  expect(hostUpdate(state, { shellNames: [] })).toEqual({ nativeChatShellEnvironmentVariables: [] })
+  expect(hostUpdate(state, { inheritShell: true })).toEqual({ nativeChatInheritShellEnvironment: true })
+  for (const names of [
+    ['ONE', 'TWO'],
+    ['MY_VAR', 'MY_VAR'],
+    ['MY_VAR', 'X=y'],
+    ['MY_VAR', '2INVALID'],
+  ])
+    expect(() => hostUpdate(state, { shellNames: names })).toThrow()
+  const all = readHostPreferences({ settings: { ...settings, nativeChatInheritShellEnvironment: true } })
+  expect(() => hostUpdate(all, { shellNames: [] })).toThrow()
+  const legacy = readHostPreferences({ settings: { ...settings, nativeChatShellEnvironmentVariables: undefined } })
+  expect(() => hostUpdate(legacy, { inheritShell: false })).toThrow()
+})

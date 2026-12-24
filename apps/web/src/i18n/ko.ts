@@ -1572,6 +1572,17 @@ export const ko: Record<MessageKey, string> = {
   'hostPrefs.workerDepth': '워커 중첩 깊이',
   'hostPrefs.releaseWorkers': '작업이 끝나면 워커 해제',
   'hostPrefs.autoName': '채팅 제목 자동 생성',
+  'hostPrefs.inheritShell': '로그인 셸 환경 전체 상속',
+  'hostPrefs.shellNames': '채팅에 전달할 셸 환경 변수',
+  'hostPrefs.shellConfirm':
+    '채팅을 시작하거나 재개할 때 로그인 셸의 민감한 변수도 전달될 수 있습니다. 전체 환경을 상속할까요?',
+  'hostPrefs.shellHint':
+    '이 옵션을 끄면 Codex와 Claude 채팅에 전달할 변수를 선택할 수 있습니다. PATH, 로캘과 SSH_AUTH_SOCK은 항상 전달됩니다.',
+  'hostPrefs.shellAdd': '이름 추가',
+  'hostPrefs.shellAddConfirm': '채팅을 시작하거나 재개할 때 로그인 셸의 {name} 값을 전달할까요?',
+  'hostPrefs.shellDuplicate': '이미 추가한 이름입니다.',
+  'hostPrefs.shellInvalid': 'MY_VAR처럼 값 없이 변수 이름만 입력하세요.',
+  'hostPrefs.shellEmpty': '추가로 선택한 변수가 없습니다.',
   'hostPrefs.queueMessages': '작업 중 보낸 메시지를 대기열에 추가',
   'hostPrefs.autoContinue': '사용량 제한이 풀리면 작업 계속',
   'hostPrefs.idleMinutes': '유휴 에이전트 중지 시간',

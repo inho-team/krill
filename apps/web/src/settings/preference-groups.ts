@@ -80,6 +80,8 @@ export const hostGroups = {
     'resumeChats',
     'antigravityNaming',
     'queueMessages',
+    'inheritShell',
+    'shellNames',
     'autoContinue',
     'idleMinutes',
     'idleCompaction',

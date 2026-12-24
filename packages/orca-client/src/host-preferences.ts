@@ -1,5 +1,6 @@
 import {
   terminalPaletteNames,
+  ShellVariableName,
   HostPreferences,
   HostPreferenceChange,
   hostPreferenceKeys,
@@ -10,7 +11,7 @@ import * as z from 'zod'
 import { expectShape } from './expect-shape.js'
 import { callOrca, type OrcaConnection } from './rpc.js'
 
-// 이름, 프로필, 명령 인수, 환경 변수는 화면과 API로 보내지 않는다.
+// 기기 이름, 프로필, 명령 인수와 환경 변수의 값은 화면과 API로 보내지 않는다.
 // host는 hostSettingWrites에 있는 키, direct는 별도로 공개하는 settings.update 필드다.
 const fields = {
   shareArtifacts: ['artifactSharingEnabled', 'desktop'],
@@ -30,6 +31,8 @@ const fields = {
   backgroundCompaction: ['nativeChatBackgroundCompaction', 'host'],
   claudeArtifacts: ['nativeChatClaudeArtifactTool', 'host'],
   queueMessages: ['nativeChatQueueFollowUps', 'direct'],
+  inheritShell: ['nativeChatInheritShellEnvironment', 'host'],
+  shellNames: ['nativeChatShellEnvironmentVariables', 'host'],
   showCiResults: ['nativeChatCiResultLines', 'direct'],
   botFollowUps: ['botFollowUps', 'direct'],
   nestedWorkspaces: ['nestWorkspaces', 'host'],
@@ -96,7 +99,10 @@ export function readHostPreferences(raw: unknown): HostPreferenceState {
           ? hostNotifications?.[name]
           : settings[name]
     if (value === undefined) continue
-    data[key] = value
+    if (key === 'shellNames' && Array.isArray(value)) {
+      data[key] = [...new Set(value.filter((name) => ShellVariableName.safeParse(name).success))]
+    } else data[key] = value
+    if (key === 'inheritShell' && !Array.isArray(settings.nativeChatShellEnvironmentVariables)) continue
     if (scope === 'desktop' || (key === 'bots' && botsBlockedByTeam)) continue
     if (scope === 'host' && !hostSettingWrites?.includes(name)) continue
     writable.push(key)
@@ -110,6 +116,14 @@ export function hostUpdate(state: HostPreferenceState, change: HostPreferences) 
   if (!state.writable.includes(key)) throw new Error('이 기기에서 바꿀 수 없는 설정입니다.')
   const [name, scope] = fields[key]
   const value = patch[key]
+  if (key === 'shellNames') {
+    if (state.values.inheritShell !== false) throw new Error('먼저 셸 환경 전체 상속을 끄세요.')
+    const before = state.values.shellNames ?? []
+    const after = patch.shellNames!
+    // 저장 직전에 다른 화면에서 목록을 수정한 경우 기존 항목을 한꺼번에 덮어쓰지 않는다.
+    const changed = before.filter((n) => !after.includes(n)).length + after.filter((n) => !before.includes(n)).length
+    if (changed !== 1) throw new Error('환경 변수 목록을 다시 불러오세요.')
+  }
   if ((key === 'darkPalette' || key === 'lightPalette') && !terminalPaletteNames.some((name) => name === value))
     throw new Error('기본 제공 터미널 테마를 선택하세요.')
   if (key === 'externalTrees') return { worktreeVisibilityDefaults: { external: value } }

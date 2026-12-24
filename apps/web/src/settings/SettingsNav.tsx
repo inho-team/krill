@@ -228,7 +228,7 @@ export function SettingsNav({
           for (const key of hostPreferenceKeys) {
             const label = t(`hostPrefs.${key}`)
             if (fold(label + other(`hostPrefs.${key}`)).includes(q))
-              entries.push({ id, match: label, target: 'host-' + key })
+              entries.push({ id, match: label, target: 'host-' + (key === 'shellNames' ? 'inheritShell' : key) })
           }
         }
         return entries

@@ -1587,6 +1587,17 @@ export const en = {
   'hostPrefs.workerDepth': 'Nested worker depth',
   'hostPrefs.releaseWorkers': 'Release completed workers',
   'hostPrefs.autoName': 'Name chats automatically',
+  'hostPrefs.inheritShell': 'Inherit the full login shell environment',
+  'hostPrefs.shellNames': 'Shell variables to include',
+  'hostPrefs.shellConfirm':
+    'New or resumed chats may receive sensitive variables from your login shell. Allow the full environment?',
+  'hostPrefs.shellHint':
+    'Turn this off to choose which variables Codex and Claude chats inherit. PATH, locale and SSH_AUTH_SOCK are always included.',
+  'hostPrefs.shellAdd': 'Add name',
+  'hostPrefs.shellAddConfirm': 'Allow new or resumed chats to read {name} from the login shell?',
+  'hostPrefs.shellDuplicate': 'This name is already in the list.',
+  'hostPrefs.shellInvalid': 'Enter a variable name without a value, such as MY_VAR.',
+  'hostPrefs.shellEmpty': 'No additional variables are selected.',
   'hostPrefs.queueMessages': 'Queue follow-up messages',
   'hostPrefs.autoContinue': 'Continue after the usage limit resets',
   'hostPrefs.idleMinutes': 'Stop idle chat agents after',

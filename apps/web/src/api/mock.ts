@@ -632,6 +632,8 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       autoName: id === 'mac',
       agentSurface: 'chat',
       queueMessages: true,
+      inheritShell: true,
+      shellNames: [],
       showCiResults: true,
       agentStatus: true,
       subagentNavigation: true,

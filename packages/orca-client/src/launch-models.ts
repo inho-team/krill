@@ -1,3 +1,4 @@
+import { UnexpectedOrcaResponse } from './expect-shape.js'
 import { LaunchEdit, type LaunchModelMenu } from '@pitter/protocol'
 import * as z from 'zod'
 import { AGENT_CLIENT_CAPABILITIES } from './agent-session.js'
@@ -7,23 +8,21 @@ import { callOrca, type OrcaConnection } from './rpc.js'
 const choice = z.object({ value: z.string(), label: z.string() })
 const listing = z.object({
   origin: z.enum(['live-session', 'probe']),
-  models: z
-    .array(
-      z.object({
-        id: z.string(),
-        label: z.string(),
-        isDefault: z.boolean().default(false),
-        resolvedModel: z.string().nullable().optional(),
-        effortsKnown: z.boolean().optional(),
-        defaultEffort: z.string().optional(),
-        efforts: z.array(choice).default([]),
-        supportsFastMode: z.boolean().optional(),
-        defaultFastMode: z.boolean().optional(),
-        serviceTiers: z.array(choice).optional(),
-        levelVariants: z.boolean().optional(),
-      }),
-    )
-    .nonempty(),
+  models: z.array(
+    z.object({
+      id: z.string(),
+      label: z.string(),
+      isDefault: z.boolean().default(false),
+      resolvedModel: z.string().nullable().optional(),
+      effortsKnown: z.boolean().optional(),
+      defaultEffort: z.string().optional(),
+      efforts: z.array(choice).default([]),
+      supportsFastMode: z.boolean().optional(),
+      defaultFastMode: z.boolean().optional(),
+      serviceTiers: z.array(choice).optional(),
+      levelVariants: z.boolean().optional(),
+    }),
+  ),
   fastModeSupport: z.object({ supported: z.boolean() }).optional(),
 })
 export type Listing = z.infer<typeof listing>
@@ -36,12 +35,19 @@ export async function readListing(conn: OrcaConnection, agent: string, refresh =
   // 설정 화면을 열 때는 새 CLI를 시작하지 않는다. 직접 요청할 때만 기기에서 목록을 갱신한다.
   const params = refresh ? { agent, waitForListing: true } : { agent, savedOnly: true }
   try {
-    const result = await callOrca(conn, 'agentSession.modelCatalog', params, z.unknown(), {
-      timeoutMs: refresh ? 15000 : 3500,
-      capabilities: [...AGENT_CLIENT_CAPABILITIES, 'agent-session.coherent-model-catalog.v1'],
-    })
-    return listing.safeParse(result).data
-  } catch {
+    const result = await callOrca(
+      conn,
+      'agentSession.modelCatalog',
+      params,
+      z.union([z.object({ origin: z.literal('unknown') }), listing]),
+      {
+        timeoutMs: refresh ? 15000 : 3500,
+        capabilities: [...AGENT_CLIENT_CAPABILITIES, 'agent-session.coherent-model-catalog.v1'],
+      },
+    )
+    return result.origin === 'unknown' || !result.models.length ? undefined : result
+  } catch (error) {
+    if (error instanceof UnexpectedOrcaResponse) throw error
     return undefined
   }
 }
