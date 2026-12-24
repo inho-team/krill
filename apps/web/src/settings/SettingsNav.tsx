@@ -47,6 +47,8 @@ const pages = {
       'bar',
       'underline',
       'cursorBlink',
+      'terminalWordSeparator',
+      'customRows',
       'scrollback',
       'terminalShell',
       'terminalColors',

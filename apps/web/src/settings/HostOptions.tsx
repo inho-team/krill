@@ -24,7 +24,7 @@ export function DevicePicker({
   if (!connected.length) return <p role="status">{t('hostPrefs.unavailable')}</p>
   return (
     <>
-      <div className="prefs-list host-picker">
+      <div className={scope ? 'prefs-list' : 'prefs-list host-picker'}>
         <label>
           <span>{t('hostPrefs.device')}</span>
           <select value={id ?? ''} onChange={(e) => setSelected(e.target.value)}>

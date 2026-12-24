@@ -15,6 +15,7 @@ const Notify = z.object({
 })
 const Usage = z.object({ alert80: z.boolean(), handoff: z.boolean(), stopAt50: z.boolean() })
 
+export const defaultWordSeparator = ' ()[]{}\',"\x60'
 const Fields = {
   ...ColorFields,
   ...PreferenceFields,
@@ -23,7 +24,12 @@ const Fields = {
   sendKey: z.enum(['enter', 'modEnter']),
   cursorStyle: z.enum(['block', 'bar', 'underline']),
   cursorBlink: z.boolean(),
-  scrollback: z.union([z.literal(1000), z.literal(5000), z.literal(10000), z.literal(20000)]),
+  scrollback: z.number().int().min(1000).max(50000),
+  terminalWordSeparator: z
+    .string()
+    .min(1)
+    .max(256)
+    .refine((s) => !/[\r\n\0]/.test(s)),
   terminalFont: z.enum(['jetbrains', 'd2coding', 'Menlo', 'Consolas', 'monospace']),
   terminalSize: z.number().int().min(8).max(32),
 }
@@ -42,6 +48,7 @@ export const DEFAULT_SETTINGS: PitterSettings = {
   sendKey: 'enter',
   cursorStyle: 'block',
   cursorBlink: true,
+  terminalWordSeparator: defaultWordSeparator,
   scrollback: 5000,
   notify: { needsYou: true, workDone: true, inbox: true, pushPr: false, dnd: false },
   usage: { alert80: true, handoff: true, stopAt50: false },

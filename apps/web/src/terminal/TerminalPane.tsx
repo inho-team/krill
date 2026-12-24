@@ -1,3 +1,6 @@
+import { attachTerminalMouseWheelMultiplier } from './orca/pane-terminal-mouse-wheel.js'
+import { resolveTerminalJisYenInput } from './orca/terminal-jis-yen-input.js'
+import { stripTerminalSelectionGutter } from './orca/terminal-selection-gutter.js'
 import { QuickLauncher } from './QuickLauncher.js'
 import type { PitterSettings } from '@pitter/protocol'
 import { FitAddon } from '@xterm/addon-fit'
@@ -29,6 +32,7 @@ function terminalOptions(s: PitterSettings) {
     scrollOnUserInput: s.terminalScrollOnUserInput,
     macOptionIsMeta: s.terminalMacOptionAsAlt,
     cursorStyle: s.cursorStyle,
+    wordSeparator: s.terminalWordSeparator,
     scrollback: s.scrollback,
   }
 }
@@ -109,6 +113,9 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
       return { cols: term.cols, rows: term.rows }
     }
     measure()
+    attachTerminalMouseWheelMultiplier(term, {
+      getTuiMouseWheelMultiplier: () => optionsRef.current.settings.terminalTuiScrollSensitivity,
+    })
     const session = store.connectPane(
       { hostId, terminalId },
       { cols: Math.max(2, term.cols), rows: Math.max(1, term.rows) },
@@ -129,6 +136,19 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
     // 폰 단축키 줄의 ctrl·alt가 걸려 있으면 다음 글자에 붙인다.
     const onData = term.onData((d) => batcher.push(applyLatch(d)))
     const jamo = isIOS(navigator.userAgent, navigator.maxTouchPoints) ? composeJamo(term) : undefined
+    if (!jamo && navigator.platform.startsWith('Mac')) {
+      term.attachCustomKeyEventHandler((e) => {
+        if (e.isComposing) return true
+        const action = resolveTerminalJisYenInput(e, {
+          isMac: true,
+          enabled: optionsRef.current.settings.terminalJISYenToBackslash,
+        })
+        if (!action) return true
+        e.preventDefault()
+        if (action.type === 'input') term.input(action.data)
+        return false
+      })
+    }
     finishRef.current = () => jamo?.finish()
     sendRef.current = (d) => {
       batcher.push(d)
@@ -149,10 +169,20 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
       if (optionsRef.current.settings.terminalMouseHideWhileTyping) el.dataset.hidePointer = ''
     })
     const clipboardError = () => store.notify(new Error(endedLabel.current('settings.clipboardError')))
+    const selectedText = () => {
+      const raw = term.getSelection()
+      return optionsRef.current.settings.terminalCopyTrimsGutter ? stripTerminalSelectionGutter(raw) : raw
+    }
+    const copyEvent = (e: ClipboardEvent) => {
+      if (!e.clipboardData || !term.hasSelection() || !optionsRef.current.settings.terminalCopyTrimsGutter) return
+      e.clipboardData.setData('text/plain', selectedText())
+      e.preventDefault()
+      e.stopPropagation()
+    }
     const copy = async () => {
       if (!optionsRef.current.settings.terminalClipboardOnSelect || !term.hasSelection()) return
       try {
-        await navigator.clipboard.writeText(term.getSelection())
+        await navigator.clipboard.writeText(selectedText())
       } catch {
         clipboardError()
       }
@@ -170,6 +200,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
       }
     }
     el.addEventListener('contextmenu', paste, true)
+    el.addEventListener('copy', copyEvent, true)
     el.addEventListener('mouseup', copy)
     ta?.addEventListener('focus', onFocus)
     ta?.addEventListener('blur', onBlur)
@@ -195,6 +226,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
       batcher.flush()
       onData.dispose()
       hide.dispose()
+      el.removeEventListener('copy', copyEvent, true)
       el.removeEventListener('mouseup', copy)
       el.removeEventListener('contextmenu', paste, true)
       ta?.removeEventListener('focus', onFocus)

@@ -16,7 +16,13 @@ import { TerminalShellPanel } from './TerminalShellPanel.js'
 import { HostOptions, DevicePicker } from './HostOptions.js'
 import { GitDefaultsPanel } from './GitDefaultsPanel.js'
 import { PreferencePanel } from './PreferencePanel.js'
-import { ACCENTS, type HostSummary, type PitterSettings, type RemoteStatus } from '@pitter/protocol'
+import {
+  defaultWordSeparator,
+  ACCENTS,
+  type HostSummary,
+  type PitterSettings,
+  type RemoteStatus,
+} from '@pitter/protocol'
 import { useEscape } from '../theme/useEscape.js'
 import { useEffect, useState, useRef, type ReactNode } from 'react'
 import type { PitterClient } from '../api/client.js'
@@ -218,7 +224,11 @@ export function SettingsDialog(props: Props) {
               <PreferencePanel page={section} />
             )}
             {section === 'terminal' && props.local && (
-              <section className="prefs-group" data-setting="terminalShell">
+              <section
+                className="prefs-group quick-editor"
+                data-setting="terminalShell"
+                style={{ display: 'grid', gap: 12 }}
+              >
                 <h3 className="settings-caption">{t('settings.terminalShell')}</h3>
                 <DevicePicker hosts={hosts} id={deviceId} setSelected={selectDevice} scope={t('settings.shellScope')}>
                   {(id) => <TerminalShellPanel key={id} id={id} client={props.client.settings} />}
@@ -457,6 +467,103 @@ function Shortcuts() {
   )
 }
 
+const historyPresets = [1000, 5000, 10000, 20000, 25000, 50000]
+function HistorySettings({ rows }: { rows: number }) {
+  const { t } = useI18n()
+  const { patch } = usePitterSettings()
+  const [custom, choose] = useState(!historyPresets.includes(rows))
+  const [draft, edit] = useState(String(rows))
+  const n = Number(draft)
+  return (
+    <>
+      <Row title={t('settings.scrollback')} desc={t('settings.scrollHint')} last={!custom}>
+        <select
+          aria-label={t('settings.scrollback')}
+          style={select}
+          value={custom ? 'custom' : rows}
+          onChange={(e) => {
+            const value = e.target.value
+            choose(value === 'custom')
+            if (value !== 'custom') void patch({ scrollback: Number(value) })
+          }}
+        >
+          {historyPresets.map((n) => (
+            <option key={n} value={n}>
+              {t('settings.lines', { n: n.toLocaleString('en-US') })}
+            </option>
+          ))}
+          <option value="custom">{t('settings.customRows')}</option>
+        </select>
+      </Row>
+      {custom && (
+        <form
+          className="project-field history-count"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void patch({ scrollback: n })
+          }}
+        >
+          <label>
+            <span>{t('settings.historyRows')}</span>
+            <input
+              type="number"
+              value={draft}
+              min={1000}
+              max={50000}
+              required
+              step={1}
+              onChange={(e) => edit(e.target.value)}
+            />
+          </label>
+          <button disabled={n === rows || !Number.isInteger(n) || n < 1000 || n > 50000}>{t('file.save')}</button>
+        </form>
+      )}
+    </>
+  )
+}
+function WordSeparators({ value }: { value: string }) {
+  const { t } = useI18n()
+  const { patch } = usePitterSettings()
+  const [draft, edit] = useState(value)
+  const next = draft || defaultWordSeparator
+  return (
+    <form
+      data-setting="terminalWordSeparator"
+      className="project-field"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void patch({ terminalWordSeparator: next })
+      }}
+    >
+      <label>
+        <span>
+          {t('settings.terminalWordSeparator')}
+          <small>{t('settings.separatorHint')}</small>
+        </span>
+        <input
+          className="mono"
+          aria-label={t('settings.terminalWordSeparator')}
+          value={draft}
+          maxLength={256}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(e) => edit(e.target.value)}
+        />
+      </label>
+      <button disabled={next === value}>{t('file.save')}</button>
+      <button
+        type="button"
+        disabled={value === defaultWordSeparator && draft === value}
+        onClick={() => {
+          edit(defaultWordSeparator)
+          void patch({ terminalWordSeparator: defaultWordSeparator })
+        }}
+      >
+        {t('settings.default')}
+      </button>
+    </form>
+  )
+}
 function TerminalSettings() {
   const { t } = useI18n()
   const { settings, patch } = usePitterSettings()
@@ -524,20 +631,10 @@ function TerminalSettings() {
             onChange={(e) => void patch({ cursorBlink: e.target.checked })}
           />
         </Row>
-        <Row title={t('settings.scrollback')} desc={t('settings.scrollHint')} last>
-          <select
-            aria-label={t('settings.scrollback')}
-            style={select}
-            value={settings.scrollback}
-            onChange={(e) => void patch({ scrollback: Number(e.target.value) as PitterSettings['scrollback'] })}
-          >
-            {[1000, 5000, 10000, 20000].map((n) => (
-              <option key={n} value={n}>
-                {t('settings.lines', { n: n.toLocaleString('en-US') })}
-              </option>
-            ))}
-          </select>
-        </Row>
+        <HistorySettings key={settings.scrollback} rows={settings.scrollback} />
+      </div>
+      <div className="prefs-list terminal-words">
+        <WordSeparators key={settings.terminalWordSeparator} value={settings.terminalWordSeparator} />
       </div>
     </>
   )

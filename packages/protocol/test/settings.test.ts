@@ -79,3 +79,11 @@ test('터미널 색상은 허용한 이름과 6자리 색상 코드만 저장하
   expect(SettingsPatch.safeParse({ terminalCursorOpacity: 101 }).success).toBe(false)
   expect(SettingsPatch.safeParse({ terminalDividerColorDark: 'var(--line)' }).success).toBe(false)
 })
+test('스크롤 기록 직접 입력 범위와 구분 문자를 검증한다', () => {
+  for (const scrollback of [1000, 12345, 25000, 50000])
+    expect(SettingsPatch.safeParse({ scrollback }).success).toBe(true)
+  for (const scrollback of [999, 1000.1, 50001]) expect(SettingsPatch.safeParse({ scrollback }).success).toBe(false)
+  expect(mergeSettings(DEFAULT_SETTINGS, { terminalWordSeparator: ' |/' }).terminalWordSeparator).toBe(' |/')
+  for (const terminalWordSeparator of ['', '1\n2', 'x'.repeat(257)])
+    expect(SettingsPatch.safeParse({ terminalWordSeparator }).success).toBe(false)
+})

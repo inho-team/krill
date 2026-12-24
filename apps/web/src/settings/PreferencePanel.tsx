@@ -102,6 +102,8 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                         <b style={{ color: preview.green }}>$</b> git status <b style={{ color: preview.blue }}>main</b>
                       </small>
                     )}
+                    {k === 'terminalCopyTrimsGutter' && <small>{t('settings.gutterHint')}</small>}
+                    {k === 'terminalTuiScrollSensitivity' && <small>{t('settings.tuiHint')}</small>}
                     {k === 'terminalRightClickToPaste' && <small>{t('settings.pasteHint')}</small>}
                     {k === 'editorEndOfLine' && <small>{t('settings.eolHint')}</small>}
                     {k === 'editorPreviewTabsEnabled' && <small>{t('settings.previewHint')}</small>}

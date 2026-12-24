@@ -757,3 +757,35 @@
   padding: 3px;
   cursor: pointer;
 }
+
+.terminal-words .project-field,
+.history-count {
+  gap: 10px;
+  border-bottom: 0;
+  flex-wrap: wrap;
+}
+.terminal-words .project-field {
+  padding: 8px 16px;
+}
+.terminal-words .project-field label {
+  padding: 4px 0;
+  flex: 1 1 240px;
+}
+.history-count {
+  padding: 12px 16px;
+  font-size: var(--app-size, 13px);
+}
+.history-count label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.history-count input {
+  width: 115px;
+}
+.kr .project-field button:disabled {
+  color: var(--muted2);
+  cursor: default;
+}
