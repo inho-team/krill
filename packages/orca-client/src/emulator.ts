@@ -77,6 +77,24 @@ export function parseDevices(raw: unknown): OrcaEmuDevice[] {
   }))
 }
 
+/** 로그 한 줄. 형식을 알아보지 못한 줄은 orca가 message만 준다. */
+const LogEntryShape = z.object({
+  timestamp: z.string().optional(),
+  level: z.string().optional(),
+  tag: z.string().optional(),
+  message: z.string(),
+})
+export type OrcaLogEntry = { timestamp?: string; level?: string; tag?: string; message: string }
+
+export function parseLogcat(raw: unknown): OrcaLogEntry[] {
+  return expectShape('emulator.logcat', raw, z.array(LogEntryShape)).map((e) => ({
+    ...(e.timestamp ? { timestamp: e.timestamp } : {}),
+    ...(e.level ? { level: e.level } : {}),
+    ...(e.tag ? { tag: e.tag } : {}),
+    message: e.message,
+  }))
+}
+
 /** serve-sim 주소는 루프백 http(s)/ws(s)만 받는다. 터널 목적지는 포트뿐이므로 호스트가 다르면 거절한다. */
 function loopbackUrl(raw: unknown, value: string, field: string, protocols: string[]): URL {
   let url: URL | undefined
@@ -186,5 +204,8 @@ export const orcaEmulator = {
   type: async (conn: OrcaConnection, device: string, text: string): Promise<void> => {
     await call(conn, 'emulator.type', { ...target(device), text })
   },
+  /** Android의 최근 로그. orca는 iOS에서 거절한다. */
+  logcat: async (conn: OrcaConnection, device: string, lines: number): Promise<OrcaLogEntry[]> =>
+    parseLogcat(await call(conn, 'emulator.logcat', { ...target(device), lines })),
 }
 export type OrcaEmulator = typeof orcaEmulator

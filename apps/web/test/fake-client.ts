@@ -744,6 +744,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         return wsnap()
       },
     },
+    logs: { read: async () => ({ log: '', lines: [] }) },
     machine: {
       ports: async () => ({ ports: [] }),
       stopPort: async () => ({ state: 'stopped' }),

@@ -29,6 +29,10 @@ export type Action = (typeof actions)[number]
 export type Bindings = Record<Action, string>
 const storageKey = 'pitter.shortcuts.v1'
 const changed = 'pitter-shortcuts-changed'
+// 데스크톱 메뉴에서도 이 키로 빠른 이동을 연다.
+export function quickMoveKey() {
+  return navigator.platform.startsWith('Mac') ? 'Meta+KeyK' : 'Control+Shift+KeyK'
+}
 export function defaults(mac: boolean): Bindings {
   const mod = mac ? 'Meta' : 'Control'
   return {
@@ -113,7 +117,7 @@ export function useBindings(): Bindings {
         if (saved && typeof saved === 'object') {
           for (const key of actions) {
             const value = (saved as Partial<Bindings>)[key]
-            if (typeof value === 'string' && value.length < 64) result[key] = value
+            if (typeof value === 'string' && value.length < 64 && value !== quickMoveKey()) result[key] = value
           }
         }
       } catch {

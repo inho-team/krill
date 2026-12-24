@@ -1,3 +1,4 @@
+import { quickMoveKey } from './bindings.js'
 import { useState } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { actions, chord, defaults, displayKeys, saveBindings, useBindings, type Action } from './bindings.js'
@@ -9,6 +10,7 @@ export function ShortcutEditor() {
   const [error, setError] = useState('')
   const base = defaults(navigator.platform.startsWith('Mac'))
   function set(key: Action, value: string) {
+    if (value === quickMoveKey()) return setError(t('settings.reserved'))
     const conflict = actions.find((other) => other !== key && value && bindings[other] === value)
     if (conflict) return setError(t('settings.conflict', { action: t(`settings.${conflict}`) }))
     if (value && value !== base[key] && /^(Control|Meta)\+(Shift\+)?(Key[QWRSTVXCZ]|Comma)$/.test(value))

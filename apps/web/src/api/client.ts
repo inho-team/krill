@@ -58,6 +58,8 @@ import type {
   HostComputer,
   HostComputerOff,
   HostSummary,
+  LogChunk,
+  LogRequest,
   HostUsage,
   ToolChange,
   ToolPage,
@@ -235,6 +237,8 @@ export interface PitterClient {
     connect(hostId: string, handlers: ScreenHandlers): ScreenConnection
   }
   /** 고른 워크트리의 git(Git 패널·모바일 Changes). */
+  /** 로그 탭의 최근 줄. 이 컴퓨터의 창에서만 읽는다. */
+  logs: { read(req: LogRequest): Promise<LogChunk> }
   /** 상태 줄이 쓰는 기기 정보. 끝내기와 업데이트는 외부 기기에서 잠금을 풀어야 한다. */
   machine: {
     ports(hostId: string): Promise<MachinePorts>
@@ -426,7 +430,9 @@ declare global {
       appVersion: string
       platform: string
       /** 데스크톱 앱 메뉴·단축키 명령(⌘T·⌘⇧B·⌘W·⌘,·⌘R). 브라우저에서는 없다. */
-      onCommand?(cb: (cmd: 'new-terminal' | 'new-browser' | 'close-tab' | 'settings' | 'reload') => void): () => void
+      onCommand?(
+        cb: (cmd: 'new-terminal' | 'new-browser' | 'close-tab' | 'settings' | 'reload' | 'quick-move') => void,
+      ): () => void
       /** 브라우저 탭의 페이지를 창의 자리에 놓는다(맥 앱만). */
       browser?: {
         place(pageId: string, bounds: { x: number; y: number; width: number; height: number } | null): void
@@ -689,6 +695,7 @@ export function createHttpClient(
       return () => reconnects.delete(cb)
     },
     whoami: () => call('/api/v1/whoami'),
+    logs: { read: (req) => call('/api/v1/logs/read', { method: 'POST', body: JSON.stringify(req) }) },
     machine: {
       ports: (h) => call(`${host(h)}/ports`),
       stopPort: (h, a) => admin(`${host(h)}/ports/stop`, { method: 'POST', body: JSON.stringify(a) }),

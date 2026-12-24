@@ -86,6 +86,7 @@ function mockUsage(hostId: string): HostUsage {
   }
 }
 
+import { mockLogs } from './mock-logs.js'
 import { mockMachine } from './mock-machine.js'
 // 화면 확인용 가짜 서버(?mock=1). 시안 비교 캡처에 쓰는 예시 데이터.
 const hosts: HostSummary[] = [
@@ -966,6 +967,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       test: async () => {},
     },
     usage: async (hostId) => mockUsage(hostId),
+    logs: mockLogs(),
     machine: mockMachine(),
     workflows: {
       list: async () => flows,
