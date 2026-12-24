@@ -76,9 +76,6 @@ export const DiscardRequest = z
 export type DiscardRequest = z.infer<typeof DiscardRequest>
 /** kept: 작업 중 변경이 남아 있어 스테이지에서 내리기만 한 파일. changed면 아무것도 버리지 않았다. */
 export type DiscardResult = { state: 'discarded'; kept: string[] } | { state: 'changed'; files: DiscardableChange[] }
-export type FileEntry = { name: string; dir: boolean; link: boolean }
-/** binary면 내용 없이 바이너리 파일임만 알린다. */
-export type FileContent = { path: string; content: string; truncated: boolean; size: number; binary?: boolean }
 
 const paths = z.array(z.string().min(1)).min(1)
 

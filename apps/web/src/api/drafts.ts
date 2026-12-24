@@ -1,0 +1,112 @@
+import type { FileContent } from '@pitter/protocol'
+import { ApiFailure, type PitterClient } from './client.js'
+import type { FileTab, PitterState, Tab } from './store.js'
+
+/** 고치는 중인 파일(탭 id마다). 창 폭을 바꿔 편집기가 새로 만들어져도 남도록 화면 저장소에 둔다. */
+export type Draft = {
+  text: string
+  /** 읽었거나 마지막으로 저장한 글. text와 다르면 저장하지 않은 글이 있다. */
+  saved: string
+  version: string
+  /** 편집기 밖에서 글을 바꾸면 늘어난다. 편집기를 새로 만든다. */
+  rev: number
+  saving?: true
+  /** 저장하지 않았다: 그 사이 파일이 바뀌었거나 없어졌다. disk는 지금 디스크의 글이다. */
+  conflict?: { reason: 'changed'; disk: FileContent } | { reason: 'missing' } | { reason: 'not-utf8' }
+  error?: { unknown: boolean; message: string }
+}
+export const unsaved = (d: Draft | undefined): boolean => !!d && d.text !== d.saved
+
+type Deps = {
+  client: PitterClient
+  get(): PitterState
+  set(patch: Partial<PitterState>): void
+  closeTab(tabId: string): void
+}
+
+export function createDrafts({ client, get, set, closeTab }: Deps) {
+  const at = (tabId: string) => get().drafts[tabId]
+  const tabOf = (tabId: string) => get().tabs.find((t: Tab): t is FileTab => t.id === tabId && t.kind === 'file')
+  const put = (tabId: string, d: Draft) => set({ drafts: { ...get().drafts, [tabId]: d } })
+  const edit = (tabId: string, file: FileContent) => {
+    if (file.version === undefined) return
+    put(tabId, {
+      text: file.content,
+      saved: file.content,
+      version: file.version,
+      rev: (at(tabId)?.rev ?? 0) + 1,
+    })
+  }
+  const drop = (tabId: string) => {
+    const { [tabId]: gone, ...drafts } = get().drafts
+    if (gone) set({ drafts })
+  }
+
+  /** 저장하고, 저장하지 않은 글이 남지 않았으면 true. overwrite는 보여 준 디스크 글을 내 글로 바꾼다. */
+  const save = async (tabId: string, overwrite = false): Promise<boolean> => {
+    const [tab, d] = [tabOf(tabId), at(tabId)]
+    if (!tab || !d || d.saving) return false
+    const over = overwrite ? d.conflict : undefined
+    const sent = d.text
+    const version = over?.reason === 'changed' ? over.disk.version : d.version
+    if (version === undefined) return false
+    put(tabId, { ...d, saving: true })
+    const done = (patch: Partial<Draft>) => {
+      const now = at(tabId)
+      // 저장하는 동안 탭을 닫았거나 편집을 끝냈다.
+      if (!now) return
+      const { saving: _s, conflict: _c, error: _e, ...rest } = now
+      put(tabId, { ...rest, ...patch })
+    }
+    try {
+      const r = await client.files.write(tab.hostId, {
+        worktree: tab.worktreeId,
+        path: tab.path,
+        content: sent,
+        version,
+        ...(over?.reason === 'missing' ? { recreate: true } : {}),
+      })
+      if (r.state === 'saved') {
+        done({ saved: sent, version: r.version })
+        return !unsaved(at(tabId))
+      }
+      done({
+        conflict:
+          r.reason === 'changed'
+            ? { reason: 'changed', disk: await client.files.read(tab.hostId, tab.worktreeId, tab.path) }
+            : { reason: r.reason },
+      })
+    } catch (e) {
+      const known = e instanceof ApiFailure && e.error.code !== 'outcome_unknown'
+      done({ error: { unknown: !known, message: e instanceof Error ? e.message : String(e) } })
+    }
+    return false
+  }
+
+  return {
+    editFile: edit,
+    /** 저장하지 않은 글을 버리고 읽기 화면으로 돌아간다. */
+    dropDraft: drop,
+    typeDraft: (tabId: string, text: string) => {
+      const d = at(tabId)
+      if (d && d.text !== text) put(tabId, { ...d, text })
+    },
+    saveDraft: save,
+    /** 탭을 닫거나 편집을 끝낸다. 저장하지 않은 글이 있으면 먼저 묻는다. */
+    leaveTab: (tabId: string, next: 'close' | 'read' = 'close') => {
+      if (unsaved(at(tabId))) return set({ leaving: { tabId, next } })
+      if (next === 'close') closeTab(tabId)
+      else drop(tabId)
+    },
+    /** 물음에 답한다. 저장하지 못했으면 이유가 보이게 그 탭에 남는다. */
+    answerLeaving: async (answer: 'stay' | 'discard' | 'save') => {
+      const { leaving } = get()
+      set({ leaving: undefined })
+      if (!leaving || answer === 'stay') return
+      if (answer === 'save' && !(await save(leaving.tabId))) return set({ activeTabId: leaving.tabId })
+      drop(leaving.tabId)
+      if (leaving.next === 'close') closeTab(leaving.tabId)
+    },
+    hasUnsaved: () => Object.values(get().drafts).some(unsaved),
+  }
+}

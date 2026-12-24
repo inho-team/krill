@@ -43,6 +43,7 @@ import {
 import { sessionLayout } from './session-layout.js'
 import { useSyncExternalStore } from 'react'
 import { ApiFailure, type PitterClient } from './client.js'
+import { createDrafts, type Draft } from './drafts.js'
 
 export type Pane = { hostId: string; terminalId: string; title: string }
 export type TerminalTab = {
@@ -173,6 +174,10 @@ export type PitterState = {
   /** 워크플로우와 실행 기록(workflows.changed). */
   workflows: Workflow[]
   runs: WorkflowRun[]
+  /** 고치는 중인 파일(탭 id → 글). */
+  drafts: Record<string, Draft>
+  /** 저장하지 않은 글이 있는 탭을 닫거나 편집을 끝내려 해 묻는 중이다. */
+  leaving?: { tabId: string; next: 'close' | 'read' } | undefined
   /** 열린 워크플로우 편집기. */
   editor: { workflowId: string } | null
 }
@@ -210,6 +215,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     agentsAvailable: {},
     fits: {},
     gaps: {},
+    drafts: {},
     teams: [],
     members: [],
     tickets: [],
@@ -822,8 +828,10 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       }
       const tabs = state.tabs.filter((t) => t.id !== tabId)
       const activeTabId = state.activeTabId === tabId ? tabs.at(-1)?.id : state.activeTabId
-      set({ tabs, ...(activeTabId ? { activeTabId } : { activeTabId: undefined }) })
+      const { [tabId]: _, ...drafts } = state.drafts
+      set({ tabs, drafts, ...(activeTabId ? { activeTabId } : { activeTabId: undefined }) })
     },
+    ...createDrafts({ client, get: () => state, set, closeTab: (id) => api.closeTab(id) }),
     /** 새 브라우저 탭을 열고 그 탭으로 간다. 실패 이유는 화면이 알맞은 언어로 알린다. */
     openBrowser: async (url = 'about:blank') => {
       const page = await client.browser.open(url)

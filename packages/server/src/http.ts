@@ -16,6 +16,7 @@ import { calendarTrigger, AddHostRequest, type ApiError } from '@pitter/protocol
 import { Hono, type Context } from 'hono'
 import { mountDeviceRoutes } from './device-routes.js'
 import type { DeviceService } from './devices.js'
+import { mountWorktreeFileRoutes } from './file-routes.js'
 import { mountGitRoutes } from './git-routes.js'
 import { mountSettingsRoutes, type SettingsStore } from './settings-routes.js'
 import type { TeamsService } from './teams.js'
@@ -144,6 +145,7 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
     }
   })
   mountGitRoutes(app, hosts)
+  mountWorktreeFileRoutes(app, hosts)
   mountVisualRoutes(app, hosts)
   mountSpeechRoutes(app, hosts)
   mountFileRoutes(app, opts.files)

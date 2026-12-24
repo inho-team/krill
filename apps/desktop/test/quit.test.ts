@@ -70,3 +70,24 @@ test.for(['닫은 뒤', '연 채'])('에이전트 공간을 %s 끝내도 앱이 
     await site.close()
   }
 })
+
+test('저장하지 않은 글이 있으면 끝내기 전에 묻고, 돌아가기를 고르면 남는다', async () => {
+  const asked = async (app: ElectronApplication) => {
+    const page = await app.firstWindow()
+    // 편집기가 거는 것과 같은 확인. 브라우저는 사용자가 한 번이라도 누른 화면에서만 묻는다.
+    await page.evaluate(() => window.addEventListener('beforeunload', (e) => e.preventDefault()))
+    await page.mouse.click(400, 400)
+    await app.evaluate(({ dialog, app: a }) => {
+      const answers = [1, 0]
+      Object.assign(globalThis, { asks: 0 })
+      dialog.showMessageBoxSync = () => {
+        ;(globalThis as unknown as { asks: number }).asks++
+        return answers.shift() ?? 0
+      }
+      a.quit()
+    })
+    await expect.poll(() => app.evaluate(() => (globalThis as unknown as { asks: number }).asks)).toBe(1)
+    expect(await page.title()).toBeTruthy()
+  }
+  expect(await quits(tmp(), {}, asked)).toBe('꺼짐')
+})

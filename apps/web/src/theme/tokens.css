@@ -362,3 +362,20 @@ a,
     animation: none;
   }
 }
+
+.code-editor {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+}
+/* 초점은 깜박이는 커서가 보여 준다. */
+.code-editor .cm-content:focus-visible {
+  outline: none;
+}
+/* iOS·iPadOS는 16px보다 작은 입력 칸에 초점이 가면 화면을 확대한다. */
+@media (pointer: coarse) {
+  .code-editor .cm-editor {
+    font-size: 16px;
+  }
+}

@@ -247,7 +247,41 @@ test('files list and read', async () => {
     content: 'a\n',
     truncated: false,
     size: 2,
+    version: expect.any(String),
   })
+})
+
+test('저장은 읽은 판을 조건으로 보내고, 실행 위치를 밝힌다', async () => {
+  const file = (content: string, truncated = false) => ({ relativePath: 'a', content, truncated, byteLength: 9 })
+  replies = [file('a\n'), { ok: true }, { ok: false, diskConflict: 'missing' }, { ok: false, diskConflict: 'busy' }]
+  const { version } = await orcaFiles.read({}, 'wt-1', 'a')
+  const saved = await orcaFiles.write({}, 'wt-1', { path: 'a', content: 'b\n', version: version! })
+  expect(saved).toEqual({ state: 'saved', version: expect.not.stringMatching(version!) })
+  expect(calls[1]).toEqual({
+    method: 'files.writeIfUnchanged',
+    params: {
+      worktree: 'id:wt-1',
+      expectedExecutionHostId: 'local',
+      relativePath: 'a',
+      content: 'b\n',
+      diskPrecondition: { expectedSignature: version, requireLosslessUtf8: true },
+    },
+  })
+  const again = { path: 'a', content: 'b\n', version: 'v', recreate: true }
+  expect(await orcaFiles.write({}, 'wt-1', again)).toEqual({ state: 'conflict', reason: 'missing' })
+  expect(calls[2]!.params).toMatchObject({ diskPrecondition: { allowMissing: true } })
+  await expect(orcaFiles.write({}, 'wt-1', again)).rejects.toThrow('files.writeIfUnchanged')
+})
+
+test('일부만 읽었거나 UTF-8이 아닌 파일은 고칠 수 없다', async () => {
+  replies = [
+    { relativePath: 'a', content: 'a', truncated: true, byteLength: 9 },
+    { relativePath: 'a', content: 'a\uFFFD', truncated: false, byteLength: 9 },
+  ]
+  expect(await orcaFiles.read({}, 'wt-1', 'a')).not.toHaveProperty('version')
+  const broken = await orcaFiles.read({}, 'wt-1', 'a')
+  expect(broken).toMatchObject({ locked: 'encoding' })
+  expect(broken).not.toHaveProperty('version')
 })
 
 test('unresolved conflict entries are marked', async () => {

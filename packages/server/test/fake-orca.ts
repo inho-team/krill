@@ -236,7 +236,11 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       },
       read: async (_c, wt, path) => {
         agentCalls.push({ method: 'files.read', args: [wt, path] })
-        return { path, content: 'a\n', truncated: false, size: 2 }
+        return { path, content: 'a\n', truncated: false, size: 2, version: 'v1' }
+      },
+      write: async (_c, wt, a) => {
+        agentCalls.push({ method: 'files.write', args: [wt, a] })
+        return { state: 'saved', version: 'v2' }
       },
     },
     ...over,

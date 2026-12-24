@@ -237,6 +237,18 @@ function showWindow(): void {
   w.webContents.on('did-start-navigation', (d) => {
     if (d.isMainFrame && !d.isSameDocument) browser?.detachAll()
   })
+  // 저장하지 않은 글이 있으면 화면이 닫기·새로고침·종료를 막는다. 막은 채로 두지 않고 묻는다.
+  w.webContents.on('will-prevent-unload', (e) => {
+    const choice = dialog.showMessageBoxSync(w, {
+      type: 'question',
+      message: ko() ? '저장하지 않은 글이 있어요. 버리고 계속할까요?' : 'You have unsaved changes. Discard them?',
+      buttons: ko() ? ['버리기', '돌아가기'] : ['Discard', 'Go Back'],
+      defaultId: 1,
+      cancelId: 1,
+    })
+    if (choice === 0) e.preventDefault()
+    else quitting = false
+  })
   w.once('ready-to-show', () => {
     if (restored.maximized) w.maximize()
     if (!hidden) w.show()

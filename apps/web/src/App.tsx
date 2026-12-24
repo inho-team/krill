@@ -11,6 +11,7 @@ import {
   type WorktreeRef,
   type DiffSource,
 } from './api/store.js'
+import { unsaved } from './api/drafts.js'
 import { browserErrorText } from './browser/AddressBar.js'
 import { AssistantButton } from './agent/Assistant.js'
 import { AgentsPanel } from './chrome/AgentsPanel.js'
@@ -144,7 +145,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       // 좁은 화면에서도 쓰므로 main.tsx가 맡는다.
       if (cmd === 'reload') return
       const active = store.get().activeTabId
-      if (active) store.closeTab(active)
+      if (active) store.leaveTab(active)
       else window.close()
     }),
   )
@@ -165,6 +166,8 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     () => tabs.reduce((n, tab) => n + (tab.kind === 'terminal' ? tab.panes.length : 0), 0),
     [tabs],
   )
+  const drafts = usePitter(store, (s) => s.drafts)
+  const unsavedTabs = Object.keys(drafts).filter((id) => unsaved(drafts[id]))
   const assistant = usePitter(store, (s) => s.assistant)
   const workAgents = useMemo(
     () =>
@@ -405,11 +408,12 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               members={members}
               activeTabId={activeTabId}
               onActivate={store.activate}
-              onClose={store.closeTab}
+              onClose={store.leaveTab}
               onNewTab={() => setMenuOpen((o) => !o)}
               onSplitRight={() => activeTabId && void store.splitRight(activeTabId)}
               hostNames={Object.fromEntries(hosts.map((h) => [h.id, h.name]))}
               agentStatus={agentStatus}
+              unsaved={unsavedTabs}
               onContextMenu={(id, x, y) => {
                 const tab = tabs.find((tb) => tb.id === id)
                 if (tab) setCtx({ items: tabMenuItems(store, tab, t), x, y })
