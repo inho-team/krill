@@ -2,7 +2,21 @@ import type { ProjectCleanup } from './cleanup-rules.js'
 import * as z from 'zod'
 
 const visibility = z.enum(['show', 'hide']).nullable()
+const inherited = z.boolean().nullable().optional()
+export const projectReviewKeys = [
+  'sourceControlAiEnabled',
+  'draft',
+  'useTemplate',
+  'generateDetailsOnOpen',
+  'openAfterCreate',
+] as const
+export type ProjectReviewKey = (typeof projectReviewKeys)[number]
 export const ProjectValues = z.object({
+  sourceControlAiEnabled: inherited,
+  draft: inherited,
+  useTemplate: inherited,
+  generateDetailsOnOpen: inherited,
+  openAfterCreate: inherited,
   browserProfileId: z.string().min(1).max(4096).nullable().optional(),
   displayName: z.string().trim().min(1).max(256),
   badgeColor: z.string().regex(/^#[a-f0-9]{6}$/i),

@@ -1,17 +1,58 @@
 import { orcaDeviceTools } from './device-tools.js'
-import { ProjectCleanup, ProjectChange, ProjectValues, type ProjectPreferences } from '@pitter/protocol'
+import {
+  projectReviewKeys,
+  type ProjectReviewKey,
+  ProjectCleanup,
+  ProjectChange,
+  ProjectValues,
+  type ProjectPreferences,
+} from '@pitter/protocol'
 import * as z from 'zod'
 import { callOrca, type OrcaConnection } from './rpc.js'
 
+// Orca는 sourceControlAi를 통째로 교체한다. 표시하지 않는 명령과 모델 설정은 기기 응답에서만 보존한다.
+const review = z.looseObject({
+  enabled: z.boolean().optional(),
+  prCreationDefaults: z
+    .looseObject({
+      draft: z.boolean().nullish(),
+      useTemplate: z.boolean().nullish(),
+      generateDetailsOnOpen: z.boolean().nullish(),
+      openAfterCreate: z.boolean().nullish(),
+    })
+    .optional(),
+})
+function reviewPatch(value: unknown, key: ProjectReviewKey, next: boolean | null) {
+  const ai = review.parse(value ?? {})
+  if (key === 'sourceControlAiEnabled') {
+    if (next === null) delete ai.enabled
+    else ai.enabled = next
+  } else {
+    const pr = ai.prCreationDefaults ?? {}
+    if (next === null) delete pr[key]
+    else pr[key] = next
+    if (Object.keys(pr).length) ai.prCreationDefaults = pr
+    else delete ai.prCreationDefaults
+  }
+  return { sourceControlAi: Object.keys(ai).length ? ai : null }
+}
 const row = z.object({
   id: z.string(),
   hiddenAt: z.number().nullish(),
   kind: z.string().optional(),
   connectionId: z.string().nullish(),
   executionHostId: z.string().nullish(),
+  sourceControlAi: z.unknown().optional(),
   workspaceCleanupPolicy: z.unknown().optional(),
   hookSettings: z.object({ setupAgentStartupPolicy: ProjectValues.shape.setupAgentStartupPolicy.optional() }).nullish(),
-  ...ProjectValues.omit({ setupAgentStartupPolicy: true }).partial().shape,
+  ...ProjectValues.omit({
+    setupAgentStartupPolicy: true,
+    sourceControlAiEnabled: true,
+    draft: true,
+    useTemplate: true,
+    generateDetailsOnOpen: true,
+    openAfterCreate: true,
+  }).partial().shape,
 })
 export function projectRows(input: unknown[]): ProjectPreferences[] {
   const rows = input.map((r) => row.safeParse(r)).flatMap((r) => (r.success ? [r.data] : []))
@@ -23,6 +64,7 @@ export function projectRows(input: unknown[]): ProjectPreferences[] {
   }
   return rows.flatMap((r) => {
     if (r.hiddenAt != null || duplicates.has(r.id) || !r.displayName || !r.badgeColor) return []
+    const ai = review.safeParse(r.sourceControlAi ?? {})
     const policy = ProjectCleanup.safeParse(r.workspaceCleanupPolicy ?? null)
     const localGit = r.kind !== 'folder' && !r.connectionId && (!r.executionHostId || r.executionHostId === 'local')
     return [
@@ -31,6 +73,15 @@ export function projectRows(input: unknown[]): ProjectPreferences[] {
         id: r.id,
         git: r.kind !== 'folder',
         values: {
+          ...(ai.success && r.kind !== 'folder'
+            ? {
+                sourceControlAiEnabled: ai.data.enabled ?? null,
+                draft: ai.data.prCreationDefaults?.draft ?? null,
+                useTemplate: ai.data.prCreationDefaults?.useTemplate ?? null,
+                generateDetailsOnOpen: ai.data.prCreationDefaults?.generateDetailsOnOpen ?? null,
+                openAfterCreate: ai.data.prCreationDefaults?.openAfterCreate ?? null,
+              }
+            : {}),
           browserProfileId: r.browserProfileId ?? null,
           displayName: r.displayName,
           badgeColor: r.badgeColor,
@@ -44,15 +95,19 @@ export function projectRows(input: unknown[]): ProjectPreferences[] {
     ]
   })
 }
+async function readRepos(conn: OrcaConnection) {
+  return (await callOrca(conn, 'repo.list', {}, z.object({ repos: z.array(z.unknown()) }))).repos
+}
 async function list(conn: OrcaConnection) {
-  return projectRows((await callOrca(conn, 'repo.list', {}, z.object({ repos: z.array(z.unknown()) }))).repos)
+  return projectRows(await readRepos(conn))
 }
 export const orcaProjectPreferences = {
   list,
   async change(conn: OrcaConnection, input: ProjectChange) {
     const { id, updates } = ProjectChange.parse(input)
     const key = Object.keys(updates)[0] as keyof ProjectValues
-    const current = (await list(conn)).find((r) => r.id === id)
+    const repos = await readRepos(conn)
+    const current = projectRows(repos).find((r) => r.id === id)
     if (
       !current ||
       (!current.git && !['badgeColor', 'displayName', 'setupAgentStartupPolicy', 'browserProfileId'].includes(key))
@@ -68,7 +123,20 @@ export const orcaProjectPreferences = {
       )
         throw new Error('이 기기에서 선택할 수 없는 브라우저 프로필입니다.')
     }
-    const result = await callOrca(conn, 'repo.update', { repo: 'id:' + id, updates }, z.object({ repo: z.unknown() }))
+    const reviewKey = projectReviewKeys.find((k) => k === key)
+    let patch: unknown = updates
+    if (reviewKey) {
+      const matches = repos.filter((r) => z.object({ id: z.literal(id) }).safeParse(r).success)
+      if (matches.length !== 1 || current.values[reviewKey] === undefined)
+        throw new Error('프로젝트의 소스 제어 설정을 확인하지 못했습니다.')
+      patch = reviewPatch(row.parse(matches[0]).sourceControlAi, reviewKey, updates[reviewKey]!)
+    }
+    const result = await callOrca(
+      conn,
+      'repo.update',
+      { repo: 'id:' + id, updates: patch },
+      z.object({ repo: z.unknown() }),
+    )
     const saved = projectRows([result.repo])[0]
     if (!saved || saved.id !== id || saved.values[key] !== updates[key])
       throw new Error('기기에서 변경 결과를 확인하지 못했습니다. 프로젝트 설정을 다시 불러오세요.')

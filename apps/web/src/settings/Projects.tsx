@@ -1,3 +1,4 @@
+import { projectReviewKeys } from '@pitter/protocol'
 import type { ToolData, ProjectPreferences, ProjectValues } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import type { PitterClient } from '../api/client.js'
@@ -143,6 +144,27 @@ export function Projects({ client, id }: { client: PitterClient['settings']; id:
               ))}
             </select>
           </label>
+          {project.git &&
+            projectReviewKeys.map((k) => {
+              const value = project.values[k]
+              if (value === undefined) return null
+              return (
+                <label key={k}>
+                  <span>{t(`settings.${k}`)}</span>
+                  <select
+                    disabled={busy}
+                    value={value === null ? 'inherit' : value ? 'on' : 'off'}
+                    onChange={(e) =>
+                      void change({ [k]: e.target.value === 'inherit' ? null : e.target.value === 'on' })
+                    }
+                  >
+                    <option value="inherit">{t('projectValue.default')}</option>
+                    <option value="on">{t('settings.reviewOn')}</option>
+                    <option value="off">{t('settings.reviewOff')}</option>
+                  </select>
+                </label>
+              )
+            })}
           {(Object.keys(options) as (keyof typeof options)[]).map(
             (key) =>
               (project.git || key === 'setupAgentStartupPolicy') && (

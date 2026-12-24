@@ -827,6 +827,13 @@ export const en = {
   'settings.cleanupCount': '{n} workspaces would be deleted and {kept} kept.',
   'settings.cleanupSchedule':
     'Rules apply to scheduled cleanup. Results may change with activity and project overrides.',
+  'settings.sourceControlAiEnabled': 'Enable source control AI',
+  'settings.draft': 'Create draft PRs by default',
+  'settings.useTemplate': 'Use review template when available',
+  'settings.generateDetailsOnOpen': 'Generate details when opening Create PR',
+  'settings.openAfterCreate': 'Open review after creation',
+  'settings.reviewOn': 'On',
+  'settings.reviewOff': 'Off',
   'settings.browserProfileId': 'Project browser profile',
   'settings.profileScope': 'Applies to new Orca browser tabs in this project.',
   'settings.profileUnavailable': 'Profile unavailable on this device.',

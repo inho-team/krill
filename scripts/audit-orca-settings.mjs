@@ -203,6 +203,9 @@ for (const name of [
   'keepWhen',
 ])
   port('workspaceCleanupPolicy.' + name, 'Orca 자동 정리', name)
+port('repo.sourceControlAi.enabled', 'Orca 프로젝트별', 'sourceControlAiEnabled')
+for (const key of ['draft', 'useTemplate', 'generateDetailsOnOpen', 'openAfterCreate'])
+  port('repo.sourceControlAi.prCreationDefaults.' + key, 'Orca 프로젝트별', key)
 port('providerAccountOrder', 'Orca 기기별', 'AI 계정 전환 / Claude, Codex')
 port('pausedAccounts', 'Orca 기기별', 'AI 계정 전환 / Claude, Codex, OpenCode, Devin')
 for (const key of ['floatingTerminalEnabled', 'floatingTerminalTriggerLocation', 'floatingTerminalCwd'])
@@ -394,7 +397,7 @@ const destinations = {
   ],
   git: [
     'Git 및 리뷰, 프로젝트, Orca 기기 설정',
-    '변경 비교, 브랜치 접두사와 포크 동기화를 제공한다. AI 커밋 규칙은 남아 있다.',
+    '변경 비교, 브랜치 접두사와 포크 동기화를 제공한다. 프로젝트별 소스 제어 AI와 PR 생성 기본값을 제공한다. 작업별 명령 편집은 남아 있다.',
   ],
   tasks: ['Orca 기기 설정', '표시할 작업 서비스와 기본 서비스, 시작 보기를 설정한다. 저장소와 팀별 필터는 남아 있다.'],
   appearance: [
@@ -478,7 +481,7 @@ const destinations = {
   'project-settings': ['프로젝트', '기기와 프로젝트를 선택하고 프로젝트별 설정을 편집한다.'],
   repo: [
     '프로젝트',
-    '브라우저 프로필과 자동 정리 예외를 포함해 Git 저장소의 9개 항목을 제공한다. 훅 명령과 비밀 값은 남아 있다.',
+    'PR 기본값, 브라우저 프로필과 자동 정리 예외를 포함해 Git 저장소의 14개 항목을 제공한다. 훅 명령과 비밀 값은 남아 있다.',
   ],
 }
 const routes = []

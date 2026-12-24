@@ -382,14 +382,14 @@ repo.repoIcon	—	RepoIcon | null | undefined	—	src/shared/repository/repo-typ
 repo.sourceControlAi	—	RepoSourceControlAiOverrides | undefined	—	src/shared/repository/repo-types.ts:107	—	—	—
 repo.sourceControlAi.actionOverrides	—	Partial<Record<SourceControlActionId, { agentId?: TuiAgent | CustomAgentId | null; commandInputTemplate?: string | null; agentArgs?: string | null; argumentChoices?: SourceControlActionRecipe["argumentChoices"]; launchPreferences?: SourceControlActionLaunchPreferences; surface?: SourceControlActionSurface; }>> | undefined	—	src/shared/source-control/ai/settings/source-control-ai-settings-types.ts:60	—	—	—
 repo.sourceControlAi.customAgentCommand	—	string | undefined	—	src/shared/source-control/ai/settings/source-control-ai-settings-types.ts:57	—	—	—
-repo.sourceControlAi.enabled	—	boolean | undefined	—	src/shared/source-control/ai/settings/source-control-ai-settings-types.ts:56	—	—	—
+repo.sourceControlAi.enabled	Orca 프로젝트별 / sourceControlAiEnabled	boolean | undefined	—	src/shared/source-control/ai/settings/source-control-ai-settings-types.ts:56	—	—	—
 repo.sourceControlAi.instructionsByOperation	—	Partial<Record<SourceControlTextActionId, string | null>> | undefined	—	src/shared/source-control/ai/settings/source-control-ai-settings-types.ts:59	—	—	—
 repo.sourceControlAi.modelOverridesByOperation	—	Partial<Record<SourceControlTextActionId, SourceControlAiModelChoice>> | undefined	—	src/shared/source-control/ai/settings/source-control-ai-settings-types.ts:58	—	—	—
 repo.sourceControlAi.prCreationDefaults	—	{ draft?: boolean | null; useTemplate?: boolean | null; generateDetailsOnOpen?: boolean | null; openAfterCreate?: boolean | null; } | undefined	—	src/shared/source-control/ai/settings/source-control-ai-settings-types.ts:73	—	—	—
-repo.sourceControlAi.prCreationDefaults.draft	—	boolean | null | undefined	—	src/shared/source-control/ai/settings/source-control-ai-settings-types.ts:74	—	—	—
-repo.sourceControlAi.prCreationDefaults.generateDetailsOnOpen	—	boolean | null | undefined	—	src/shared/source-control/ai/settings/source-control-ai-settings-types.ts:76	—	—	—
-repo.sourceControlAi.prCreationDefaults.openAfterCreate	—	boolean | null | undefined	—	src/shared/source-control/ai/settings/source-control-ai-settings-types.ts:77	—	—	—
-repo.sourceControlAi.prCreationDefaults.useTemplate	—	boolean | null | undefined	—	src/shared/source-control/ai/settings/source-control-ai-settings-types.ts:75	—	—	—
+repo.sourceControlAi.prCreationDefaults.draft	Orca 프로젝트별 / draft	boolean | null | undefined	—	src/shared/source-control/ai/settings/source-control-ai-settings-types.ts:74	—	—	—
+repo.sourceControlAi.prCreationDefaults.generateDetailsOnOpen	Orca 프로젝트별 / generateDetailsOnOpen	boolean | null | undefined	—	src/shared/source-control/ai/settings/source-control-ai-settings-types.ts:76	—	—	—
+repo.sourceControlAi.prCreationDefaults.openAfterCreate	Orca 프로젝트별 / openAfterCreate	boolean | null | undefined	—	src/shared/source-control/ai/settings/source-control-ai-settings-types.ts:77	—	—	—
+repo.sourceControlAi.prCreationDefaults.useTemplate	Orca 프로젝트별 / useTemplate	boolean | null | undefined	—	src/shared/source-control/ai/settings/source-control-ai-settings-types.ts:75	—	—	—
 repo.symlinkPaths	—	string[] | undefined	—	src/shared/repository/repo-types.ts:101	—	—	—
 repo.upstream	—	GitHubRepositoryIdentity | null | undefined	—	src/shared/repository/repo-types.ts:51	—	—	—
 repo.upstream.host	—	string | undefined	—	src/shared/github/repositories/repository-identity.ts:2	—	—	—

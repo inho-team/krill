@@ -4,7 +4,7 @@ workspace	Workspaces & input	workspace-cleanup	워크스페이스 정리	기기 
 connections	Integrations	integrations	서비스 연동	Linear, Jira, Bitbucket 연결 상태를 확인하고 등록된 워크스페이스와 사이트를 선택한다. 신규 로그인과 연결 해제는 남아 있다.	navigation/settings-pages.ts:120	navigation/settings-navigation-types.ts:22
 agents	AI Provider Accounts	accounts	연결된 AI, AI 계정 전환, Orca 기기 설정	사용량, 자동 전환, Claude와 Codex의 관리 계정 순서, 네 공급자의 전환 제외를 지원한다. 계정 추가와 인증은 남아 있다.	navigation/settings-pages.ts:57	navigation/settings-navigation-types.ts:23
 agents	Browser & computer use	browser	브라우저 프로필	격리 프로필을 만들거나 삭제하고 프로젝트에 연결한다. 쿠키 가져오기, 링크 처리와 원격 라우팅은 남아 있다.	navigation/settings-pages.ts:92	navigation/settings-navigation-types.ts:24
-workspace	Git & review	git	Git 및 리뷰, 프로젝트, Orca 기기 설정	변경 비교, 브랜치 접두사와 포크 동기화를 제공한다. AI 커밋 규칙은 남아 있다.	navigation/settings-pages.ts:148	navigation/settings-navigation-types.ts:25
+workspace	Git & review	git	Git 및 리뷰, 프로젝트, Orca 기기 설정	변경 비교, 브랜치 접두사와 포크 동기화를 제공한다. 프로젝트별 소스 제어 AI와 PR 생성 기본값을 제공한다. 작업별 명령 편집은 남아 있다.	navigation/settings-pages.ts:148	navigation/settings-navigation-types.ts:25
 connections	Integrations	tasks	Orca 기기 설정	표시할 작업 서비스와 기본 서비스, 시작 보기를 설정한다. 저장소와 팀별 필터는 남아 있다.	navigation/settings-pages.ts:120	navigation/settings-navigation-types.ts:26
 app	Appearance	appearance	일반, 글꼴, 채팅, 터미널, 편집기	테마, 강조색과 영역별 글꼴을 선택한다. 글꼴은 기기별 저장과 기본값 복원을 지원한다. 사용자 테마 가져오기와 창 장식은 남아 있다.	navigation/settings-pages.ts:155	navigation/settings-navigation-types.ts:27
 agents	Chat & voice	chat	채팅, 일반, Orca 기기 설정	메시지 표시, 전송 키, 대기열과 유휴 동작을 설정한다. 활동 내역 표시는 일부만 제공한다.	navigation/settings-pages.ts:71	navigation/settings-navigation-types.ts:28
@@ -40,4 +40,4 @@ connections	Remote hosts	servers	데몬 · 원격	Pitter의 기기별 페어링�
 connections	Mobile	mobile	데몬 · 원격	페어링과 원격 연결을 관리한다. 모바일의 모든 설정은 이식하지 않았다.	navigation/settings-pages.ts:113	navigation/settings-navigation-types.ts:58
 connections	Mobile	mobile-emulator	모바일 에뮬레이터	simctl, serve-sim, Android SDK와 가상 기기의 준비 상태를 확인한다. 기본 기기와 클립보드 설정은 남아 있다.	navigation/settings-pages.ts:113	navigation/settings-navigation-types.ts:59
 —	—	project-settings	프로젝트	기기와 프로젝트를 선택하고 프로젝트별 설정을 편집한다.	—	navigation/settings-navigation-types.ts:60
-—	—	repo	프로젝트	브라우저 프로필과 자동 정리 예외를 포함해 Git 저장소의 9개 항목을 제공한다. 훅 명령과 비밀 값은 남아 있다.	—	navigation/settings-navigation-types.ts:61
+—	—	repo	프로젝트	PR 기본값, 브라우저 프로필과 자동 정리 예외를 포함해 Git 저장소의 14개 항목을 제공한다. 훅 명령과 비밀 값은 남아 있다.	—	navigation/settings-navigation-types.ts:61

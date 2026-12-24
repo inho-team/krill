@@ -122,3 +122,30 @@ test('프로젝트에 연결할 프로필은 기기의 최신 목록에 있고 �
   const saved = await orcaProjectPreferences.change(conn, input)
   expect(saved.values.browserProfileId).toBe('isolated')
 })
+test('프로젝트 PR 설정을 바꿀 때 다른 명령과 모델을 화면에 보내지 않고 유지한다', async () => {
+  const { orcaProjectPreferences } = await import('../src/project-preferences.js')
+  const sourceControlAi = {
+    enabled: false,
+    customAgentCommand: 'private command',
+    modelOverridesByOperation: { commit: { selectedModelByAgent: { claude: 'private model' } } },
+    prCreationDefaults: { draft: false, useTemplate: true },
+  }
+  const next = { ...sourceControlAi, prCreationDefaults: { ...sourceControlAi.prCreationDefaults, draft: true } }
+  rpc
+    .mockResolvedValueOnce({ repos: [{ ...repo, sourceControlAi }] })
+    .mockResolvedValueOnce({ repo: { ...repo, sourceControlAi: next } })
+  const updated = await orcaProjectPreferences.change(conn, { id: repo.id, updates: { draft: true } })
+  expect(updated.values).toMatchObject({
+    sourceControlAiEnabled: false,
+    draft: true,
+    useTemplate: true,
+    openAfterCreate: null,
+  })
+  expect(JSON.stringify(updated)).not.toContain('private')
+  expect(rpc.mock.calls.at(-1)?.[2]).toEqual({ repo: 'id:p1', updates: { sourceControlAi: next } })
+  rpc
+    .mockResolvedValueOnce({ repos: [{ ...repo, sourceControlAi: { prCreationDefaults: { draft: true } } }] })
+    .mockResolvedValueOnce({ repo })
+  await orcaProjectPreferences.change(conn, { id: repo.id, updates: { draft: null } })
+  expect(rpc.mock.calls.at(-1)?.[2]).toEqual({ repo: 'id:p1', updates: { sourceControlAi: null } })
+})

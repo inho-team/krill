@@ -83,6 +83,11 @@ const pages = {
     icon: WorktreeIcon,
     items: [
       'browserProfileId',
+      'sourceControlAiEnabled',
+      'draft',
+      'useTemplate',
+      'generateDetailsOnOpen',
+      'openAfterCreate',
       'displayName',
       'badgeColor',
       'setupAgentStartupPolicy',

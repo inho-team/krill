@@ -548,6 +548,11 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         git: true,
         cleanup: null,
         values: {
+          sourceControlAiEnabled: null,
+          draft: null,
+          useTemplate: null,
+          generateDetailsOnOpen: null,
+          openAfterCreate: null,
           displayName: 'Demo',
           badgeColor: '#737373',
           setupAgentStartupPolicy: 'start-immediately',

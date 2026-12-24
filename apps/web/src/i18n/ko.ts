@@ -822,6 +822,13 @@ export const ko: Record<MessageKey, string> = {
   'settings.cleanupCount': '현재 삭제 대상은 {n}개이며 {kept}개를 유지합니다.',
   'settings.cleanupSchedule':
     '규칙은 다음 예약 실행부터 적용됩니다. 실행 시점의 상태와 프로젝트별 규칙에 따라 대상이 달라질 수 있습니다.',
+  'settings.sourceControlAiEnabled': '소스 제어 AI 사용',
+  'settings.draft': '기본으로 초안 PR 만들기',
+  'settings.useTemplate': '리뷰 템플릿이 있으면 사용',
+  'settings.generateDetailsOnOpen': 'PR 작성 화면을 열 때 세부 내용 생성',
+  'settings.openAfterCreate': 'PR을 만든 뒤 리뷰 페이지 열기',
+  'settings.reviewOn': '사용',
+  'settings.reviewOff': '사용 안 함',
   'settings.browserProfileId': '프로젝트 브라우저 프로필',
   'settings.profileScope': '이 프로젝트에서 새로 여는 Orca 브라우저 탭에 적용합니다.',
   'settings.profileUnavailable': '이 기기에서 프로필을 확인할 수 없습니다.',
