@@ -1,3 +1,4 @@
+import './channel-mode.css'
 import type { AgentItem } from '@pitter/protocol'
 import { MessageRail } from './MessageRail.js'
 import { TranscriptContext, type Navigation } from './VirtualRows.js'
