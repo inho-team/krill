@@ -51,6 +51,7 @@ function Pages() {
         <Stack.Screen name="ticket/[id]" />
         <Stack.Screen name="answer" options={{ presentation: 'modal' }} />
         <Stack.Screen name="new" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="jump" options={{ presentation: 'modal' }} />
         <Stack.Screen name="new-worktree" options={{ presentation: 'modal' }} />
         <Stack.Screen name="remove-worktree" options={{ presentation: 'modal' }} />
         <Stack.Screen name="options/[host]/[id]" options={{ presentation: 'modal' }} />
