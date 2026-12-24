@@ -1,5 +1,5 @@
 /** main → 화면 명령(메뉴·단축키). */
-export type DesktopCommand = 'new-terminal' | 'new-browser' | 'close-tab' | 'settings' | 'reload'
+export type DesktopCommand = 'new-terminal' | 'new-browser' | 'close-tab' | 'settings' | 'reload' | 'quick-move'
 export const COMMAND_CHANNEL = 'pitter:command'
 export const CAFFEINATE_GET = 'pitter:caffeinate:get'
 export const CAFFEINATE_SET = 'pitter:caffeinate:set'
