@@ -1,5 +1,6 @@
 /* 채팅 본문. 크기·간격·색의 비율은 orca 채팅에서 가져왔다(NOTICE.md). 넓은 표·코드는 안에서 옆으로 스크롤한다. */
 .chat {
+  container-type: size;
   --bg: #151515;
   --chat-muted: #acacac;
   --chat-faint: color-mix(in srgb, var(--chat-muted) 83%, var(--bg));
@@ -493,8 +494,14 @@
   margin-top: 4px;
 }
 
+/* Orca NativeChatComposerField와 같이 분할한 채팅 칸의 높이에서 도구와 첨부 행을 뺀다. */
 .chat [data-composer][data-desktop] > textarea {
   box-sizing: border-box;
+  --composer-reserve: 100px;
+  max-height: min(clamp(calc(8lh + 8px), 50cqh - 100px, calc(20lh + 8px)), max(48px, 60cqh - var(--composer-reserve)));
+}
+.chat [data-composer][data-desktop] > .draft-files ~ textarea {
+  --composer-reserve: 170px;
 }
 .chat [data-composer] textarea::placeholder {
   color: var(--chat-faint);

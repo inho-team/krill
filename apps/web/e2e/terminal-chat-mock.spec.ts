@@ -438,3 +438,40 @@ test('Claude 모델과 추론 강도를 채팅에서 고르고 캐시 경고만 
   await expect(box).toHaveValue('기존 초안')
   await expect(page.locator('[data-item=user]').last()).toHaveText('/model haiku')
 })
+
+test('아래로 분할한 터미널의 긴 초안은 자기 칸 안에서 스크롤한다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en&chat=markdown')
+  await page.locator('[data-kind="terminal"]').first().click()
+  await page.locator('[data-tab][data-active="true"]').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Split down' }).click()
+  const first = page.locator('[data-pane]').first()
+  await first.getByRole('button', { name: 'Switch to chat' }).click()
+  const input = first.locator('.terminal-compose textarea')
+  const draft = '한글 입력 확인\n'.repeat(80)
+  await input.fill(draft)
+  for (const height of [900, 720, 1200]) {
+    await page.setViewportSize({ width: 1440, height })
+    const pane = (await first.locator('.terminal-chat').boundingBox())!
+    const field = (await input.boundingBox())!
+    expect(field.height).toBeCloseTo(Math.min(Math.max(168, pane.height / 2 - 100), pane.height * 0.6 - 100), 0)
+    expect(field.y + field.height).toBeLessThan(pane.y + pane.height)
+    expect((await first.locator('.transcript-viewport').boundingBox())!.height).toBeGreaterThan(100)
+    expect(await input.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+    await expect(input).toHaveValue(draft)
+  }
+  await page.setViewportSize({ width: 1440, height: 720 })
+  await first.locator('[data-attach-input]').setInputFiles(
+    Array.from({ length: 16 }, (_, i) => ({
+      name: 'file-' + i + '.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('sample'),
+    })),
+  )
+  const files = first.locator('.draft-files')
+  await expect(files.locator('li')).toHaveCount(16)
+  expect(await files.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+  await files.locator('.draft-remove').last().click()
+  await expect(files.locator('li')).toHaveCount(15)
+  expect((await first.locator('.transcript-viewport').boundingBox())!.height).toBeGreaterThan(72)
+  await expect(input).toHaveValue(draft)
+})

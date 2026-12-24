@@ -196,7 +196,7 @@ test('대기 메시지를 끌거나 화살표 키로 옮긴다', async ({ page }
   await expect.poll(order).toEqual(['m2', 'm3', 'm1'])
 })
 
-test('작성창은 두 줄에서 시작해 글만큼 커지고 창의 40%에서 멈춘다', async ({ page }) => {
+test('작성창은 두 줄에서 시작해 채팅 칸의 높이와 첨부 유무에 맞춰 커진다', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko&chat=work')
   await openMember(page, 1440)
   const box = page.locator('[data-composer] textarea')
@@ -208,7 +208,27 @@ test('작성창은 두 줄에서 시작해 글만큼 커지고 창의 40%에서 
   expect(await height()).toBe(88)
   await expect(page.getByRole('log').locator('[data-item]').last()).toBeInViewport({ ratio: 1 })
   await box.fill('줄\n'.repeat(80))
-  expect(await height()).toBe(360)
+  const pane = page.locator('[data-agent-pane]').first()
+  const chromeHeight = await pane.evaluate((el) => innerHeight - el.clientHeight)
+  const resize = async (h: number) => {
+    await page.setViewportSize({ width: 1440, height: chromeHeight + h })
+    await expect(pane).toHaveCSS('height', h + 'px')
+  }
+  await resize(800)
+  expect(await height()).toBe(300)
+  await resize(400)
+  expect(await height()).toBe(140)
+  await page
+    .locator('[data-attach-input]')
+    .setInputFiles({ name: 'notes.pdf', mimeType: 'application/pdf', buffer: Buffer.from('sample') })
+  await expect(box).toHaveCSS('height', '70px')
+  await expect(page.locator('.transcript-viewport')).toHaveCSS('height', '188px')
+  await resize(320)
+  expect(await height()).toBe(48)
+  await page.locator('.draft-remove').click()
+  await expect(box).toHaveCSS('height', '92px')
+  await resize(800)
+  await expect(box).toHaveValue('줄\n'.repeat(80))
   await box.press('Enter')
   await expect(box).toHaveValue('')
   expect(await height()).toBe(48)

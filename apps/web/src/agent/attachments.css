@@ -9,6 +9,9 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+.chat [data-desktop] > .draft-files {
+  max-height: clamp(62px, 30cqh, 204px);
+}
 .chat .draft-files li {
   position: relative;
   flex: none;

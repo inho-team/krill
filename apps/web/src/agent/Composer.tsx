@@ -333,11 +333,10 @@ export function Composer(p: Props) {
           }}
           style={{
             resize: 'none',
-            // 두 줄에서 시작해 글만큼 커지고, 창의 40%를 넘으면 안에서 스크롤한다.
             // 이 속성을 모르는 브라우저에서는 rows대로 두 줄에 머문다.
             fieldSizing: 'content',
             minHeight: p.compact ? 42 : 48,
-            maxHeight: '40vh',
+            maxHeight: p.compact ? '40vh' : undefined,
             flex: 'none',
             display: 'block',
             padding: p.compact ? 0 : '4px 8px',
