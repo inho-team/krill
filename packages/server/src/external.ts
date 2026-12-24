@@ -1,3 +1,5 @@
+import type { ChannelService } from './channels.js'
+import type { BotTools } from './bot-tools.js'
 import type { CalendarService } from './calendar.js'
 import type { ReadImage } from './visual-routes.js'
 import { createServer, type IncomingMessage } from 'node:http'
@@ -90,6 +92,9 @@ export type ExternalOptions = {
   teams: TeamsService
   tickets: TicketsService
   workflows: WorkflowsService
+  channels?: ChannelService
+  /** 봇이 만든 도구. 폰에서는 관리 잠금을 푼 뒤에 승인한다. */
+  botTools?: BotTools
   runner: WorkflowRunner
   /** 기기 칸. 폰도 기기 탭을 열고 조작한다. */
   devices?: DeviceService
@@ -156,10 +161,12 @@ export class ExternalAccess {
   }
 
   async patch(p: RemoteSettingsPatch): Promise<RemoteStatus> {
-    if (p.keepPhoneSize !== undefined) this.opts.store.setSetting('keepPhoneSize', p.keepPhoneSize)
-    if (p.restoreMinutes !== undefined) this.opts.store.setSetting('restoreMinutes', p.restoreMinutes)
+    this.opts.store.transaction(() => {
+      if (p.keepPhoneSize !== undefined) this.opts.store.setSetting('keepPhoneSize', p.keepPhoneSize)
+      if (p.restoreMinutes !== undefined) this.opts.store.setSetting('restoreMinutes', p.restoreMinutes)
+      if (p.enabled !== undefined) this.opts.store.setSetting('remoteEnabled', p.enabled)
+    })
     if (p.enabled !== undefined) {
-      this.opts.store.setSetting('remoteEnabled', p.enabled)
       if (p.enabled) await this.open()
       else await this.shut()
     }
@@ -244,6 +251,13 @@ export class ExternalAccess {
       teams: this.opts.teams,
       tickets: this.opts.tickets,
       workflows: this.opts.workflows,
+      ...(this.opts.channels ? { channels: this.opts.channels } : {}),
+      ...(this.opts.botTools
+        ? {
+            botTools: this.opts.botTools,
+            botToolsUnlocked: (c: Context) => this.opts.lock.isUnlocked(deviceOf(c), c.req.header(UNLOCK_HEADER)),
+          }
+        : {}),
       runner: this.opts.runner,
       chatImage: this.opts.chatImage,
       ...(this.opts.devices ? { devices: this.opts.devices } : {}),

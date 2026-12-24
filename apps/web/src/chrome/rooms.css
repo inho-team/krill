@@ -1,0 +1,321 @@
+.room-meta,
+.room-people,
+.room-person,
+.room-compose > div,
+.room-form label,
+.room-form button,
+.room-line .room-link,
+.room-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.room-people {
+  gap: 0;
+}
+.kr.ch-mode .room-people button {
+  padding: 3px;
+}
+.room-meta {
+  flex: none;
+  min-height: 40px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text3);
+  overflow: auto;
+  white-space: nowrap;
+  gap: 24px;
+}
+.room-meta select,
+.room-form select,
+.kr .room-form input:not([type='checkbox']) {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  padding: 7px 10px;
+  min-width: 0;
+}
+.room-meta select {
+  max-width: 55%;
+  padding: 4px;
+}
+.room-log {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 0 20px;
+}
+.room-log section {
+  padding: 10px 0;
+}
+.room-line {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 9px 24px;
+  font-size: 15px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.room-line:hover {
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+}
+.room-line time,
+.room-compose small,
+.room-intro p,
+.room-run,
+.room-form p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.room-line time {
+  margin-left: 4px;
+  font-size: 12px;
+}
+.room-text {
+  white-space: pre-wrap;
+}
+.room-run {
+  margin-top: 6px;
+}
+.room-run[data-state='waiting'],
+.room-run[data-state='unknown'] {
+  color: var(--hash);
+}
+.room-run[data-state='failed'],
+.room-form [role='alert'],
+.room-compose [role='alert'] {
+  color: var(--redtext);
+}
+.kr .room-link,
+.kr .room-thread,
+.room-form button,
+.room-empty button {
+  color: var(--blue);
+  font-weight: 550;
+}
+.kr .room-thread {
+  margin-left: 72px;
+  padding: 5px 0;
+}
+.kr .room-link {
+  gap: 5px;
+  margin-top: 5px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 450;
+}
+.kr :is(.room-link, .room-thread, .room-meta button, .room-form button):hover {
+  text-decoration: underline;
+}
+.room-compose {
+  flex: none;
+  margin: 0 20px 18px;
+  border: 1px solid var(--line4);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 12px 14px;
+}
+.room-compose:focus-within {
+  border-color: var(--purple);
+}
+.room-compose textarea {
+  width: 100%;
+  height: 60px;
+  resize: vertical;
+  min-height: 46px;
+  max-height: 30vh;
+  background: none;
+  color: var(--text);
+  border: none;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.room-compose textarea::placeholder {
+  color: var(--muted);
+}
+.kr .room-compose button {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  font-weight: 650;
+  font-size: 16px;
+}
+.room-compose button:hover {
+  background: var(--hover);
+}
+.kr .room-compose .room-send,
+.kr .room-save {
+  background: var(--ch-selected);
+  color: white;
+  margin-left: auto;
+  padding: 0 10px;
+  border-radius: 8px;
+  min-height: 34px;
+}
+.room-compose .room-pick {
+  flex-wrap: wrap;
+  max-height: 20vh;
+  overflow: auto;
+}
+.kr .room-pick button {
+  font-size: 13px;
+  color: var(--blue);
+}
+.room-intro {
+  padding: 36px 26px;
+}
+.room-intro h2 {
+  margin: 0 0 10px;
+  font-size: 24px;
+  overflow-wrap: anywhere;
+}
+.room-empty {
+  margin: auto;
+  flex-direction: column;
+  font-size: 15px;
+}
+.room-form {
+  display: grid;
+  gap: 14px;
+  padding: 18px 22px;
+  font-size: 14px;
+}
+.room-form input:not([type='checkbox']),
+.room-form select {
+  flex: 1;
+}
+.room-form label {
+  white-space: nowrap;
+}
+.room-person label {
+  min-width: 32%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.room-person select {
+  max-width: 64%;
+}
+.room-form button {
+  text-align: left;
+  overflow-wrap: anywhere;
+  padding: 6px 0;
+}
+.room-form h3,
+.room-form p {
+  margin: 0;
+}
+@media (max-width: 900px) {
+  .room-meta {
+    gap: 14px;
+  }
+  .room-people button:nth-child(n + 4) {
+    display: none;
+  }
+}
+.room-sessions {
+  flex: none;
+  max-height: 32%;
+  overflow: auto;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  padding: 8px 16px;
+}
+.kr .room-sessions button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+  text-align: left;
+  width: 100%;
+  padding: 10px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.room-sessions button:hover {
+  background: var(--hover);
+}
+.room-sessions small {
+  grid-column: 1/-1;
+  color: var(--muted);
+  font-size: 12px;
+}
+.kr .room-compose textarea:focus-visible {
+  outline: none;
+}
+.kr .room-compose:focus-within {
+  border-color: var(--purple);
+  box-shadow: 0 0 0 1px var(--purple);
+}
+.room-form .bot-text,
+.bot-skills {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.room-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.bot-text textarea {
+  resize: vertical;
+  line-height: 1.55;
+  font: inherit;
+  white-space: pre-wrap;
+  padding: 10px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+}
+.bot-assigned {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.kr .bot-assigned button {
+  background: var(--tagpurple);
+  color: var(--purple);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.bot-catalog {
+  max-height: 150px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.bot-catalog label {
+  padding: 7px;
+  cursor: pointer;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.bot-catalog label:hover {
+  background: var(--hover);
+}
+.bot-catalog small {
+  display: block;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.room-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 7px 0;
+}
+.kr .room-choices button {
+  padding: 6px 12px;
+  color: var(--blue);
+  border: 1px solid var(--line2);
+  border-radius: 7px;
+  background: var(--panel);
+}
+.kr .room-choices button:hover {
+  background: var(--hover);
+}

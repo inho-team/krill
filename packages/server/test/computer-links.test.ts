@@ -79,7 +79,7 @@ test('다른 기기의 코드와 조작 권한이 없는 코드는 저장하지 
   expect(await code(t.links.enable(t.mac))).toBe('computer_no_control')
   // 이 컴퓨터에 새로 만든 페어링은 남기지 않는다.
   expect(t.revoked).toEqual(['dev-local'])
-  expect(t.store.listDocs('computer-link')).toEqual([])
+  expect(t.store.computerLinks.list()).toEqual([])
   expect(t.logs.join('\n')).not.toContain('orca://')
 })
 
@@ -95,7 +95,7 @@ test('krill에서 지운 기기의 연결을 없앤다', async () => {
   await t.links.enable(t.mini, 'orca://pair?1')
   t.hosts.remove(t.mini)
   expect(t.off).toEqual([t.mini])
-  expect(t.store.listDocs('computer-link')).toEqual([])
+  expect(t.store.computerLinks.list()).toEqual([])
 })
 
 test('이 컴퓨터를 지우거나 다시 연결해도 남은 권한을 없앤다', async () => {

@@ -1024,12 +1024,28 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     /** 주인의 워크플로우를 (없으면 틀로) 만들고 id를 돌려준다. */
     ensureWorkflow: async (scope: WorkflowScope, ownerId: string): Promise<string | undefined> => {
       const snap = await flowsCall(client.workflows.ensure(scope, ownerId))
-      return snap.workflows.find((w) => w.scope === scope && w.ownerId === ownerId)?.id
+      return snap.workflows.find((w) => !w.process && w.scope === scope && w.ownerId === ownerId)?.id
     },
     /** 워크플로우 편집기를 연다. */
     openWorkflow: async (scope: WorkflowScope, ownerId: string): Promise<void> => {
       const id = await api.ensureWorkflow(scope, ownerId)
       if (id) set({ editor: { workflowId: id } })
+    },
+    selectProcess: (workflowId: string) => set({ editor: { workflowId } }),
+    addProcess: async (scope: WorkflowScope, ownerId: string, input: WorkflowInput) => {
+      const snap = await flowsCall(client.workflows.ensure(scope, ownerId, input))
+      const wf = snap.workflows.at(-1)
+      if (wf) set({ editor: { workflowId: wf.id } })
+    },
+    removeProcess: async (id: string) => {
+      const removed = state.workflows.find((x) => x.id === id)
+      const snap = await flowsCall(client.workflows.remove(id))
+      if (state.editor?.workflowId === id) {
+        const next = snap.workflows.find(
+          (w) => !w.process && w.scope === removed?.scope && w.ownerId === removed.ownerId,
+        )
+        set({ editor: next ? { workflowId: next.id } : null })
+      }
     },
     closeWorkflow: () => set({ editor: null }),
     saveWorkflow: (id: string, input: WorkflowInput) => flowsCall(client.workflows.save(id, input)).then(() => {}),

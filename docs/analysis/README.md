@@ -64,6 +64,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [44-m2-worktrees.md](44-m2-worktrees.md) | M2 워크트리 만들기와 지우기: 세 기기의 적합성과 실제 흐름, 잃을 것 확인, 알아 둘 orca 동작과 한계 |
 | [45-m3-review-pr.md](45-m3-review-pr.md) | M3 검토와 PR: 실제 GitHub에서 메모부터 CI 통과까지, 폰 확인, 알아 둘 orca 동작과 한계 |
 | [46-m4-edit-conflicts.md](46-m4-edit-conflicts.md) | M4 파일 편집과 충돌 해결: 세 기기의 실제 충돌, 메모리, 알아 둘 orca 동작과 한계 |
+| [49-t0-trading-probe.md](49-t0-trading-probe.md) | T0 매매 엔진 버리는 시험(차트 라이브러리 실측, 엔진 연결, 증권사 2곳·거래소 6곳 문서 조사, 첫 연결기 제안) |
 | [50-omt-pstack-work-methods.md](50-omt-pstack-work-methods.md) | oh my teams 4.0.0과 pstack 0.15.51의 업무 처리 방식: 워크트리 단계, 업무 유형 5개와 필수 근거, 들인 것과 들이지 않은 것 |
 
 ## 고정 커밋

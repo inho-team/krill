@@ -1,0 +1,44 @@
+import type { DatabaseSync } from 'node:sqlite'
+import type { Team, Member, Ticket, Workflow, WorkflowRun, ReviewNote, AssistantBinding } from '@pitter/protocol'
+import type { SavedTask } from '../task-store.js'
+import type { SavedTool, SavedToolFiles } from '../bot-tools.js'
+
+// 테이블 이름은 아래 고정 목록에서만 받는다. 정렬은 기존 문서 목록과 같다.
+function records<T>(db: DatabaseSync, table: string) {
+  const list = db.prepare(`SELECT value FROM ${table} ORDER BY created_at, id`)
+  const save = db.prepare(`INSERT INTO ${table}(id,value,created_at) VALUES (?,?,?)
+    ON CONFLICT(id) DO UPDATE SET value=excluded.value, created_at=excluded.created_at`)
+  const remove = db.prepare(`DELETE FROM ${table} WHERE id=?`)
+  return {
+    list: (): T[] => list.all().map((row) => JSON.parse(row.value as string) as T),
+    save(id: string, value: T, at: number) {
+      save.run(id, JSON.stringify(value), at)
+    },
+    delete(id: string) {
+      remove.run(id)
+    },
+  }
+}
+
+export function repositories(db: DatabaseSync) {
+  return {
+    teams: records<Team>(db, 'teams'),
+    members: records<Member>(db, 'members'),
+    tickets: records<Ticket>(db, 'tickets'),
+    counters: records<{ id: string; next: number }>(db, 'counters'),
+    workflows: records<Workflow>(db, 'workflows'),
+    workflowRuns: records<WorkflowRun>(db, 'workflow_runs'),
+    notes: records<ReviewNote>(db, 'notes'),
+    tasks: records<SavedTask>(db, 'tasks'),
+    assistant: records<AssistantBinding>(db, 'assistant'),
+    assistantHome: records<string>(db, 'assistant_home'),
+    daemons: records<unknown>(db, 'daemons'),
+    computerLinks: records<unknown>(db, 'computer_links'),
+    cliDevices: records<unknown>(db, 'cli_devices'),
+    cliTerminals: records<unknown>(db, 'cli_terminals'),
+    pushSubscriptions: records<unknown>(db, 'push_subscriptions'),
+    deviceLocks: records<unknown>(db, 'device_locks'),
+    botTools: records<SavedTool>(db, 'bot_tools'),
+    botToolVersions: records<SavedToolFiles>(db, 'bot_tool_versions'),
+  }
+}
