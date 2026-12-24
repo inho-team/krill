@@ -1,3 +1,4 @@
+import { projectIntegrationMethods } from './project-integrations.js'
 import { projectHookMethods } from './project-hooks.js'
 import { searchBaseRefs, defaultBaseRef } from './repo-refs.js'
 import { gitDefaults } from './git-defaults.js'
@@ -134,6 +135,7 @@ async function list(conn: OrcaConnection) {
 }
 export const orcaProjectPreferences = {
   gitDefaults,
+  ...projectIntegrationMethods(readRepos),
   ...projectHookMethods(readRepos),
   ...projectActionMethods(readRepos),
   list,

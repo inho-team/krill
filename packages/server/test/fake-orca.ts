@@ -252,6 +252,9 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         revision: 'a'.repeat(64),
         approvedSetupHash: 'b'.repeat(64),
       }),
+      integrations: async () => ({ ghAccount: null, defaultJiraProject: null, upstream: null }),
+      changeBinding: async () => ({ ghAccount: null, defaultJiraProject: null, upstream: null }),
+      syncFork: async () => ({ status: 'up-to-date' as const, ahead: 0, behind: 0 }),
       changeHooks: async (_h, edit) => ({ revision: 'b'.repeat(64), fields: edit.fields }),
       gitDefaults: async () => ({ enabled: null }),
       actionCatalog: async (_h, q) => ({

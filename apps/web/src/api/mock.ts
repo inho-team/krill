@@ -10,6 +10,7 @@ import type {
   LaunchDetails,
   LaunchPermission,
   ActionMenu,
+  ProjectIntegrations,
   HookState,
   ProjectActionState,
   ProjectPreferences,
@@ -673,6 +674,35 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
             ...menu.models.filter((m) => m.id !== 'device-model'),
           ],
         }
+  const bindings = new Map<string, ProjectIntegrations>()
+  function projectIntegrations(host: string, id: string): ProjectIntegrations {
+    const key = JSON.stringify([host, id])
+    const value = bindings.get(key) ?? {
+      ghAccount: null,
+      defaultJiraProject: null,
+      upstream: { owner: 'acme', repo: 'demo' },
+      issueSource: { owner: 'acme', repo: 'demo' },
+      accounts: {
+        capability: 'supported' as const,
+        items: [
+          { host: 'github.com', user: 'sample-dev', source: 'keyring' as const, active: true },
+          { host: 'github.com', user: 'sample-bot', source: 'env' as const, active: false },
+        ],
+      },
+      jira: {
+        connected: true,
+        items: ['Design', 'Engineering'].map((siteName, i) => ({
+          siteName,
+          siteId: 'site-' + i,
+          id: '42',
+          name: 'Demo',
+          key: 'DEMO',
+        })),
+      },
+    }
+    bindings.set(key, value)
+    return value
+  }
   const hooks = new Map<string, HookState>()
   const actions = new Map<string, ProjectActionState>()
   const projectMap = new Map<string, ProjectPreferences>()
@@ -1037,6 +1067,13 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         revision: 'a'.repeat(64),
         approvedSetupHash: 'b'.repeat(64),
       }),
+      integrations: async (h, q) => projectIntegrations(h, q.id),
+      changeBinding: async (h, q) => {
+        const state = { ...projectIntegrations(h, q.id), [q.key]: q.value }
+        bindings.set(JSON.stringify([h, q.id]), state)
+        return state
+      },
+      syncFork: async () => ({ status: 'synced', ahead: 0, behind: 3, branchName: 'main' }),
       changeHooks: async (h, edit) => {
         const state = { fields: edit.fields, revision: 'b'.repeat(64), sharedFile: true }
         hooks.set(JSON.stringify([h, edit.id]), state)

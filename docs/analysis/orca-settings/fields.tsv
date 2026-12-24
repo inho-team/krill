@@ -335,7 +335,7 @@ repo.badgeColor	Orca 프로젝트별 / badgeColor	string	—	src/shared/reposito
 repo.browserProfileId	Orca 프로젝트별 / browserProfileId	string | undefined	—	src/shared/repository/repo-types.ts:119	—	—	—
 repo.connectionId	—	string | null | undefined	—	src/shared/repository/repo-types.ts:65	—	—	—
 repo.customWorktreeVisibilitySources	—	CustomWorktreeVisibilitySource[] | undefined	—	src/shared/repository/repo-types.ts:93	—	—	—
-repo.defaultJiraProject	—	JiraProjectReference | null | undefined	—	src/shared/repository/repo-types.ts:71	—	—	—
+repo.defaultJiraProject	프로젝트 > GitHub와 Jira 연결 / defaultJiraProject	JiraProjectReference | null | undefined	—	src/shared/repository/repo-types.ts:71	—	—	—
 repo.dictationTerms	Orca 프로젝트별 / dictationTerms	DictationTerm[] | undefined	—	src/shared/repository/repo-types.ts:117	—	—	—
 repo.displayName	Orca 프로젝트별 / displayName	string	—	src/shared/repository/repo-types.ts:47	—	—	—
 repo.editorFormatter	Orca 프로젝트별 / editorFormatter	any	—	src/shared/repository/repo-types.ts:63	—	—	—
@@ -347,9 +347,9 @@ repo.externalWorktreeVisibilityLegacy	—	boolean | undefined	—	src/shared/rep
 repo.externalWorktreeVisibilityPromptDismissedAt	—	number | undefined	—	src/shared/repository/repo-types.ts:85	—	—	—
 repo.folderUpgradeGitRootPath	—	string | undefined	—	src/shared/repository/repo-types.ts:57	—	—	—
 repo.forkSyncMode	Orca 프로젝트별 / forkSyncMode	ForkSyncMode | undefined	—	src/shared/repository/repo-types.ts:75	—	—	—
-repo.ghAccount	—	GhAccountBinding | undefined	—	src/shared/repository/repo-types.ts:73	—	—	—
-repo.ghAccount.host	—	string	—	src/shared/github/accounts/account-binding.ts:4	—	—	—
-repo.ghAccount.user	—	string	—	src/shared/github/accounts/account-binding.ts:5	—	—	—
+repo.ghAccount	프로젝트 > GitHub와 Jira 연결 / ghAccount	GhAccountBinding | undefined	—	src/shared/repository/repo-types.ts:73	—	—	—
+repo.ghAccount.host	프로젝트 > GitHub와 Jira 연결 / ghAccount.host	string	—	src/shared/github/accounts/account-binding.ts:4	—	—	—
+repo.ghAccount.user	프로젝트 > GitHub와 Jira 연결 / ghAccount.user	string	—	src/shared/github/accounts/account-binding.ts:5	—	—	—
 repo.gitRemoteIdentity	—	GitRemoteIdentity | null | undefined	—	src/shared/repository/repo-types.ts:79	—	—	—
 repo.gitRemoteIdentity.canonicalKey	—	string	—	src/shared/git/remotes/git-remote-identity.ts:4	—	—	—
 repo.gitRemoteIdentity.remoteName	—	string	—	src/shared/git/remotes/git-remote-identity.ts:5	—	—	—
@@ -391,10 +391,10 @@ repo.sourceControlAi.prCreationDefaults.generateDetailsOnOpen	Orca 프로젝트�
 repo.sourceControlAi.prCreationDefaults.openAfterCreate	Orca 프로젝트별 / openAfterCreate	boolean | null | undefined	—	src/shared/source-control/ai/settings/source-control-ai-settings-types.ts:77	—	—	—
 repo.sourceControlAi.prCreationDefaults.useTemplate	Orca 프로젝트별 / useTemplate	boolean | null | undefined	—	src/shared/source-control/ai/settings/source-control-ai-settings-types.ts:75	—	—	—
 repo.symlinkPaths	Orca 프로젝트별 / symlinkPaths	string[] | undefined	—	src/shared/repository/repo-types.ts:101	—	—	—
-repo.upstream	—	GitHubRepositoryIdentity | null | undefined	—	src/shared/repository/repo-types.ts:51	—	—	—
-repo.upstream.host	—	string | undefined	—	src/shared/github/repositories/repository-identity.ts:2	—	—	—
-repo.upstream.owner	—	string	—	src/shared/github/repositories/repository-identity.ts:2	—	—	—
-repo.upstream.repo	—	string	—	src/shared/github/repositories/repository-identity.ts:2	—	—	—
+repo.upstream	프로젝트 > 업스트림 조회 및 포크 동기화 / upstream	GitHubRepositoryIdentity | null | undefined	—	src/shared/repository/repo-types.ts:51	—	—	—
+repo.upstream.host	프로젝트 > 업스트림 조회 및 포크 동기화 / upstream.host	string | undefined	—	src/shared/github/repositories/repository-identity.ts:2	—	—	—
+repo.upstream.owner	프로젝트 > 업스트림 조회 및 포크 동기화 / upstream.owner	string	—	src/shared/github/repositories/repository-identity.ts:2	—	—	—
+repo.upstream.repo	프로젝트 > 업스트림 조회 및 포크 동기화 / upstream.repo	string	—	src/shared/github/repositories/repository-identity.ts:2	—	—	—
 repo.workspaceCleanupPolicy	Orca 프로젝트별 / workspaceCleanupPolicy	RepoWorkspaceCleanupPolicy | undefined	—	src/shared/repository/repo-types.ts:109	—	—	—
 repo.worktreeBasePath	Orca 프로젝트별 / worktreeBasePath	string | undefined	—	src/shared/repository/repo-types.ts:61	—	—	—
 repo.worktreeBaseRef	Orca 프로젝트별 / worktreeBaseRef	string | undefined	—	src/shared/repository/repo-types.ts:59	—	—	—

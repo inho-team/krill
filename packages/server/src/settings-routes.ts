@@ -8,6 +8,9 @@ import {
   LaunchEdit,
   GitDefaultsQuery,
   ActionCatalogQuery,
+  BindingEdit,
+  IntegrationQuery,
+  SyncProjectFork,
   SetupQuery,
   ReadHooks,
   EditHooks,
@@ -221,6 +224,54 @@ export function mountHostPreferenceRoutes(app: Hono, hosts: HostsService) {
     }
   })
   const path = '/api/v1/hosts/:id/project-preferences'
+  app.post(`${path}/integrations`, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const input = IntegrationQuery.safeParse(await c.req.json().catch(() => null))
+    if (!input.success)
+      return c.json({ code: 'bad_request', message: '프로젝트 연동 요청을 확인하세요.' } satisfies ApiError, 400)
+    try {
+      const { conn, projects } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await projects.integrations(conn, input.data))
+    } catch {
+      return c.json({ code: 'bad_request', message: '프로젝트 연동 정보를 읽을 수 없습니다.' } satisfies ApiError, 400)
+    }
+  })
+  app.patch(`${path}/integrations`, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const input = BindingEdit.safeParse(await c.req.json().catch(() => null))
+    if (!input.success)
+      return c.json({ code: 'bad_request', message: '프로젝트 연동 요청을 확인하세요.' } satisfies ApiError, 400)
+    try {
+      const { conn, projects } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await projects.changeBinding(conn, input.data))
+    } catch {
+      return c.json(
+        {
+          code: 'bad_request',
+          message: '연결 정보를 확인할 수 없습니다. 기기에서 다시 불러오세요.',
+        } satisfies ApiError,
+        400,
+      )
+    }
+  })
+  app.post(`${path}/fork-sync`, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const input = SyncProjectFork.safeParse(await c.req.json().catch(() => null))
+    if (!input.success)
+      return c.json({ code: 'bad_request', message: '프로젝트 연동 요청을 확인하세요.' } satisfies ApiError, 400)
+    try {
+      const { conn, projects } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await projects.syncFork(conn, input.data))
+    } catch {
+      return c.json(
+        {
+          code: 'bad_request',
+          message: '동기화 결과를 확인할 수 없습니다. 원격 브랜치를 확인하세요.',
+        } satisfies ApiError,
+        400,
+      )
+    }
+  })
   // 스크립트 원문은 프로젝트 목록과 분리하고 사용자가 편집기를 연 경우에만 요청한다.
   app.post(`${path}/setup-preview`, async (c) => {
     c.header('Cache-Control', 'no-store')

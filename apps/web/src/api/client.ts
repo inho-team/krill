@@ -82,6 +82,11 @@ import type {
   ActionMenu,
   SetupPreview,
   SetupQuery,
+  ProjectIntegrations,
+  IntegrationQuery,
+  SyncProjectFork,
+  ProjectSyncResult,
+  BindingEdit,
   HookState,
   EditHooks,
   ProjectActionQuery,
@@ -367,6 +372,12 @@ export interface PitterClient {
     gitDefaults(id: string, query: GitDefaultsQuery): Promise<GitDefaults>
     actionCatalog(id: string, query: ActionCatalogQuery): Promise<ActionMenu>
     setupPreview(host: string, query: SetupQuery): Promise<SetupPreview>
+    integrations(host: string, input: IntegrationQuery): Promise<ProjectIntegrations>
+    changeBinding(
+      host: string,
+      input: BindingEdit,
+    ): Promise<Pick<ProjectIntegrations, 'ghAccount' | 'defaultJiraProject' | 'upstream'>>
+    syncFork(host: string, input: SyncProjectFork): Promise<ProjectSyncResult>
     projectHooks(host: string, id: string): Promise<HookState>
     changeHooks(host: string, edit: EditHooks): Promise<HookState>
     projectAction(id: string, query: ProjectActionQuery): Promise<ProjectActionState>
@@ -890,6 +901,12 @@ export function createHttpClient(
         call(`${host(id)}/project-preferences/action/models`, { method: 'POST', body: JSON.stringify(query) }),
       setupPreview: (hostId, query) =>
         call(`${host(hostId)}/project-preferences/setup-preview`, { method: 'POST', body: JSON.stringify(query) }),
+      integrations: (h, input) =>
+        call(`${host(h)}/project-preferences/integrations`, { method: 'POST', body: JSON.stringify(input) }),
+      changeBinding: (h, input) =>
+        call(`${host(h)}/project-preferences/integrations`, { method: 'PATCH', body: JSON.stringify(input) }),
+      syncFork: (h, input) =>
+        call(`${host(h)}/project-preferences/fork-sync`, { method: 'POST', body: JSON.stringify(input) }),
       projectHooks: (hostId, id) =>
         call(`${host(hostId)}/project-preferences/hooks`, {
           method: 'POST',

@@ -289,3 +289,30 @@ test('훅 명령은 명시적으로 요청할 때만 읽고 저장 확인과 형
   expect(saved.status).toBe(200)
   expect(saved.headers.get('Cache-Control')).toBe('no-store')
 })
+
+test('프로젝트별 연결과 포크 동기화는 확인과 별도 요청을 요구하고 캐시하지 않는다', async () => {
+  const { req } = await rig()
+  const h = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'test', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const send = (route: string, method: string, input: unknown) =>
+    req('/api/v1/hosts/' + h.id + '/project-preferences/' + route, { method, body: JSON.stringify(input) })
+  const get = await send('integrations', 'POST', { id: 'one' })
+  expect(get.status).toBe(200)
+  expect(get.headers.get('Cache-Control')).toBe('no-store')
+  const edit = { id: 'one', key: 'ghAccount', previous: null, value: { host: 'github.com', user: 'test' } }
+  for (const bad of [
+    edit,
+    { ...edit, confirmed: true, value: { ...edit.value, token: 'private' } },
+    { ...edit, confirmed: true, key: 'upstream' },
+  ]) {
+    const r = await send('integrations', 'PATCH', bad)
+    expect(r.status).toBe(400)
+    expect(await r.text()).not.toContain('private')
+  }
+  expect((await send('integrations', 'PATCH', { ...edit, confirmed: true })).status).toBe(200)
+  const sync = { id: 'one', upstream: { owner: 'test', repo: 'test' } }
+  expect((await send('fork-sync', 'POST', sync)).status).toBe(400)
+  expect((await send('fork-sync', 'POST', { ...sync, confirmed: true, worktree: 'other' })).status).toBe(400)
+  expect((await send('fork-sync', 'POST', { ...sync, confirmed: true })).status).toBe(200)
+})

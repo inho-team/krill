@@ -1,3 +1,4 @@
+import { ProjectIntegrations } from './ProjectIntegrations.js'
 import { ProjectHooks } from './ProjectHooks.js'
 import { ProjectDictionary } from './ProjectDictionary.js'
 import { ProjectWorktrees } from './ProjectWorktrees.js'
@@ -202,6 +203,15 @@ export function Projects({
               ),
           )}
         </div>
+      )}
+      {project?.git && (
+        <ProjectIntegrations
+          key={JSON.stringify(['services', id, project.id, project.values.issueSourcePreference])}
+          host={id}
+          project={project}
+          client={client}
+          busy={busy}
+        />
       )}
       {project && (
         <ProjectHooks

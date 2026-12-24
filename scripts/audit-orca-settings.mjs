@@ -211,6 +211,10 @@ for (const key of [
   'workspaceCleanupPolicy',
 ])
   port('repo.' + (key === 'setupAgentStartupPolicy' ? 'hookSettings.' : '') + key, 'Orca 프로젝트별', key)
+for (const key of ['ghAccount', 'ghAccount.host', 'ghAccount.user', 'defaultJiraProject'])
+  port('repo.' + key, '프로젝트 > GitHub와 Jira 연결', key)
+for (const key of ['upstream', 'upstream.host', 'upstream.owner', 'upstream.repo'])
+  port('repo.' + key, '프로젝트 > 업스트림 조회 및 포크 동기화', key)
 for (const key of ['setupRunPolicy', 'commandSourcePolicy', 'scripts.setup', 'scripts.archive'])
   port('repo.hookSettings.' + key, '프로젝트 > 워크스페이스 훅', key)
 for (const key of ['defaultRepoSelection', 'defaultLinearTeamSelection']) port(key, '작업 필터', key)
@@ -440,7 +444,7 @@ const destinations = {
   ],
   git: [
     'Git 및 리뷰, 프로젝트, Orca 기기 설정',
-    '한 화면 비교, 좌우 비교, 양쪽 줄의 메모, 브랜치 접두사와 포크 동기화를 제공한다. 프로젝트별 소스 제어 AI와 PR 생성 기본값을 제공한다. 프로젝트별 Git 작업 8종의 프롬프트와 인수를 편집하고 문구 생성 3종의 모델과 추론 강도를 지정한다. 기기에서 모델 목록을 조회하고 Git 패널에서 커밋 메시지 초안을 검토한다. 기기의 실행 작업 기본값 5종은 읽기 전용이다. 구조화된 인수 편집은 남아 있다.',
+    '한 화면 비교, 좌우 비교, 양쪽 줄의 메모, 브랜치 접두사와 포크 동기화를 제공한다. 프로젝트별 소스 제어 AI와 PR 생성 기본값을 제공한다. 포크의 기본 브랜치를 확인 후 동기화한다. 프로젝트별 Git 작업 8종의 프롬프트와 인수를 편집하고 문구 생성 3종의 모델과 추론 강도를 지정한다. 기기에서 모델 목록을 조회하고 Git 패널에서 커밋 메시지 초안을 검토한다. 기기의 실행 작업 기본값 5종은 읽기 전용이다. 구조화된 인수 편집은 남아 있다.',
   ],
   tasks: [
     'Orca 기기 설정, 작업 필터',
@@ -536,7 +540,7 @@ const destinations = {
   ],
   repo: [
     '프로젝트',
-    'PR 기본값, 브라우저 프로필, 자동 정리 예외, 로컬 준비·보관 명령과 출처, 실행 정책을 설정한다. 공유 명령 승인 관리와 비밀 값은 남아 있다.',
+    'PR 기본값, 브라우저 프로필, 자동 정리 예외, 로컬 준비·보관 명령과 출처, 실행 정책을 설정한다. GitHub 계정과 기본 Jira 프로젝트를 선택하고 업스트림을 조회해 포크를 동기화한다. 공유 명령 승인 관리와 비밀 값은 남아 있다.',
   ],
 }
 const routes = []
