@@ -41,6 +41,7 @@ function Pages() {
         <Stack.Screen name="session/[host]/[id]" />
         <Stack.Screen name="worktree/[host]/[id]" />
         <Stack.Screen name="terminal/[host]/[id]" />
+        <Stack.Screen name="screen/[host]" />
         <Stack.Screen name="files/[host]/[id]" />
         <Stack.Screen name="file/[host]/[id]" />
         <Stack.Screen name="changes/[host]/[id]" />

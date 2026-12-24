@@ -1,6 +1,6 @@
 // 앱을 시뮬레이터에서 볼 때 붙는 시험용 서버. 실제 pitter 서버 코드에 가짜 orca를 붙인다. 실사용 orca와 설정은 건드리지 않는다.
 // 실행: pnpm --filter @pitter/mobile fake-server
-// 조작: curl -X POST http://127.0.0.1:47990/<code|revoke|need|calm|cut|join|ask|mute|pushfail|pushok|conflict>
+// 조작: curl -X POST http://127.0.0.1:47990/<code|revoke|need|calm|cut|join|ask|mute|viewonly|pushfail|pushok|conflict>
 // 대화는 아래 talks에 있다. 승인 하나를 허용하면 바로 다음 승인이 온다(두 번 누름 확인).
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
@@ -8,6 +8,7 @@ import { createServer, type IncomingMessage } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  encodeDeviceFrame,
   isPendingAsk,
   type AgentItem,
   type AgentModel,
@@ -21,6 +22,7 @@ import { withImages } from '../../../packages/orca-client/src/chat-image.js'
 import { QueuedChanged, QueuedGone } from '../../../packages/orca-client/src/errors.js'
 import WebSocket from 'ws'
 import { startPitterServer } from '../../../packages/server/src/index.js'
+import { fakeDaemon } from '../../../packages/server/test/fake-daemon.js'
 import { fakeOrca } from '../../../packages/server/test/fake-orca.js'
 import { SAFE_WRITE_CAPABILITY } from '../../../packages/orca-client/src/files.js'
 import { approvalItem, members, sessions, talks, teams, tickets, trees } from '../test/fixture.js'
@@ -470,6 +472,72 @@ for (const [name, label] of [
   ids[name!] = (await call<{ id: string }>('POST', '/hosts', { name: label, pairingCode: `orca://pair?${name}` })).id
 
 /** 팀원을 만들고 세션에 묶는다. 묶기는 화면이 하는 것처럼 WebSocket으로 한다. */
+/** 켜면 화면을 보기만 한다(조작 권한 없음). */
+let viewOnly = false
+// 작업용 PC에 화면 모듈이 있는 가짜 데몬을 붙인다. 화면은 ffmpeg의 시험 그림이고, 받은 입력은 기록만 한다.
+const SCREEN_SIZE = { width: 1280, height: 800 }
+/** Annex-B 흐름을 NAL 하나씩 자른다. 남은 꼬리는 다음에 이어 붙인다. */
+const splitNals = (buf: Buffer): { nals: Buffer[]; rest: Buffer } => {
+  const starts: number[] = []
+  for (let i = 0; i + 3 < buf.length; i++)
+    if (buf[i] === 0 && buf[i + 1] === 0 && (buf[i + 2] === 1 || (buf[i + 2] === 0 && buf[i + 3] === 1))) {
+      starts.push(i)
+      i += 2
+    }
+  if (starts.length < 2) return { nals: [], rest: buf }
+  const nals = starts.slice(0, -1).map((at, i) => buf.subarray(at, starts[i + 1]))
+  return { nals, rest: buf.subarray(starts[starts.length - 1]!) }
+}
+const screenDaemon = await fakeDaemon({
+  platform: 'darwin',
+  screen: { enabled: true, permission: { screen: true, input: true } },
+  onScreen: (socket) => {
+    const status = () =>
+      socket.send(JSON.stringify({ type: 'status', state: 'live', ...SCREEN_SIZE, canControl: !viewOnly }))
+    status()
+    const pings = setInterval(() => (socket.ping(), status()), 5000)
+    const ffmpeg = spawn(
+      'ffmpeg',
+      [
+        ['-loglevel', 'error', '-re', '-f', 'lavfi'],
+        ['-i', `testsrc2=size=${SCREEN_SIZE.width}x${SCREEN_SIZE.height}:rate=15`],
+        ['-c:v', 'libx264', '-threads', '1', '-profile:v', 'baseline', '-pix_fmt', 'yuv420p'],
+        // 한 프레임이 NAL 하나여야 프레임마다 나눠 보낼 수 있다.
+        ['-tune', 'zerolatency', '-x264-params', 'keyint=30:sliced-threads=0', '-f', 'h264', '-'],
+      ].flat(),
+      { stdio: ['ignore', 'pipe', 'inherit'] },
+    )
+    let rest: Buffer = Buffer.alloc(0)
+    let config: Buffer[] = []
+    let frames = 0
+    const frame = (kind: 2 | 3 | 4, data: Buffer) =>
+      socket.send(encodeDeviceFrame(kind, SCREEN_SIZE.width, SCREEN_SIZE.height, (frames * 1000) / 15, data))
+    ffmpeg.stdout.on('data', (chunk: Buffer) => {
+      const cut = splitNals(Buffer.concat([rest, chunk]))
+      rest = cut.rest
+      for (const nal of cut.nals) {
+        const type = nal[nal[2] === 1 ? 3 : 4]! & 0x1f
+        if (type === 7 || type === 8) {
+          config.push(nal)
+          if (type === 8) frame(2, Buffer.concat(config.splice(0)))
+        } else if (type === 5 || type === 1) {
+          frames++
+          frame(type === 5 ? 3 : 4, nal)
+        }
+      }
+    })
+    socket.on('message', (raw) => {
+      const text = String(raw)
+      if (!text.includes('"ack"')) console.log(`화면 입력 ${text}`)
+    })
+    socket.on('close', () => {
+      clearInterval(pings)
+      ffmpeg.kill()
+    })
+  },
+})
+await call('PUT', `/hosts/${ids.pc}/daemon`, { code: screenDaemon.codeText() })
+
 const ws = new WebSocket(`${server.url.replace('http', 'ws')}/api/v1/ws?token=${TOKEN}`)
 await new Promise((r) => ws.once('open', r))
 const made = new Map<string, string>()
@@ -562,6 +630,8 @@ const actions = new Map<string, () => unknown>(
       settle()
     },
     mute: () => ({ mute: (mute = !mute) }),
+    /** 화면을 보기만 하게 하거나 되돌린다. 화면을 다시 열면 반영된다. */
+    viewonly: () => ({ viewOnly: (viewOnly = !viewOnly) }),
     /** push가 거절되게 하거나 되돌린다. */
     pushfail: () => failPush(true),
     pushok: () => failPush(false),

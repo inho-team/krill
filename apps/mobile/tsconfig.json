@@ -7,5 +7,6 @@
     "noEmit": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["app", "src", "test"]
+  "include": ["app", "src", "test"],
+  "exclude": ["src/screen/page.ts"]
 }
