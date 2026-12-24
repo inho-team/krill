@@ -8,6 +8,65 @@ const weights = [400, 300, 500, 600, 700] as const
 const editorSizes = [12.5, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24] as const
 const opacity = [100, 90, 80, 70, 60, 50, 40] as const
 const padding = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 24, 28, 32] as const
+// Orca shared/git/diff/git-diff-encoding.ts의 Git 비교 요청에서 받는 인코딩 목록.
+export const diffEncodings = [
+  'utf8',
+  'utf16le',
+  'utf16be',
+  'gbk',
+  'gb18030',
+  'gb2312',
+  'cp950',
+  'big5hkscs',
+  'shiftjis',
+  'eucjp',
+  'euckr',
+  'windows1250',
+  'windows1251',
+  'windows1252',
+  'windows1253',
+  'windows1254',
+  'windows1255',
+  'windows1256',
+  'windows1257',
+  'windows1258',
+  'windows874',
+  'iso88591',
+  'iso88592',
+  'iso88593',
+  'iso88594',
+  'iso88595',
+  'iso88596',
+  'iso88597',
+  'iso88598',
+  'iso88599',
+  'iso885910',
+  'iso885911',
+  'iso885913',
+  'iso885914',
+  'iso885915',
+  'iso885916',
+  'macroman',
+  'cp437',
+  'cp850',
+  'cp852',
+  'cp857',
+  'cp865',
+  'cp866',
+  'cp1125',
+  'koi8r',
+  'koi8u',
+  'koi8ru',
+  'koi8t',
+] as const
+export const DiffEncoding = z.enum(diffEncodings)
+export type DiffEncodingOptions = { fileEncoding?: (typeof diffEncodings)[number]; guessFileEncoding: boolean }
+export function diffEncodingOptions(
+  fileEncoding: (typeof diffEncodings)[number],
+  guessFileEncoding: boolean,
+): DiffEncodingOptions {
+  return fileEncoding === 'utf8' ? { guessFileEncoding } : { fileEncoding, guessFileEncoding }
+}
 export const PREFERENCE_OPTIONS = {
   appFontFamily: [
     'default',
@@ -80,6 +139,8 @@ export const PREFERENCE_OPTIONS = {
   sourceControlGroupOrder: ['changes-first', 'staged-first'],
   sourceControlViewMode: ['list', 'tree'],
   sourceControlCompareAgainstUpstream: toggle,
+  diffFileEncoding: diffEncodings,
+  diffGuessFileEncoding: enabled,
   diffDefaultView: ['inline', 'side-by-side'],
   editorAutoSaveDelayMs: [1000, 500, 1500, 2000, 3000, 5000, 10000],
   diffWordWrap: toggle,

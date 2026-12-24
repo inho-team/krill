@@ -105,7 +105,14 @@ export const preferenceGroups = {
       'sourceControlViewMode',
       'sourceControlCompareAgainstUpstream',
     ],
-    compare: ['diffDefaultView', 'diffWordWrap', 'diffShowWhitespace', 'diffCollapseUnchangedRegions'],
+    compare: [
+      'diffDefaultView',
+      'diffFileEncoding',
+      'diffGuessFileEncoding',
+      'diffWordWrap',
+      'diffShowWhitespace',
+      'diffCollapseUnchangedRegions',
+    ],
   },
 } as const satisfies Record<string, Record<string, readonly PreferenceKey[]>>
 export type PreferencePage = keyof typeof preferenceGroups

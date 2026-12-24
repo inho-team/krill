@@ -1986,6 +1986,10 @@ export const ko: Record<MessageKey, string> = {
   'settings.upstreamHint':
     '비교 기준을 따로 지정하지 않았을 때 적용됩니다. 업스트림이 없으면 저장소 기본값을 사용합니다.',
   'settings.automaticBase': '자동 선택',
+  'settings.diffFileEncoding': '비교할 파일의 인코딩',
+  'settings.diffGuessFileEncoding': '파일 인코딩 자동 감지',
+  'settings.diffEncodingHint': 'UTF-8이 아닌 파일을 Git에서 비교할 때 사용합니다. 원본 파일은 바뀌지 않습니다.',
+  'settings.diffGuessHint': '지정한 인코딩으로 읽을 수 없으면 다른 인코딩을 추정합니다.',
   'settings.diffDefaultView': '변경 사항 비교 방식',
   'settings.diffInline': '한 화면에 표시',
   'settings.diffSplit': '좌우로 비교',

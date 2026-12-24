@@ -1,3 +1,4 @@
+import { encodingName } from './diff-encoding.js'
 import { TerminalColorsPanel } from './TerminalColorsPanel.js'
 import { terminalPalettes, DEFAULT_PREFERENCES, PREFERENCE_OPTIONS, type PreferenceKey } from '@pitter/protocol'
 import { useI18n } from '../i18n/index.js'
@@ -46,6 +47,7 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
     if (k === 'sourceControlGroupOrder')
       return t(value === 'changes-first' ? 'settings.changesFirst' : 'settings.stagedFirst')
     if (k === 'sourceControlViewMode') return t(value === 'tree' ? 'settings.gitTree' : 'settings.gitList')
+    if (k === 'diffFileEncoding') return encodingName(String(value))
     if (k === 'diffDefaultView') return t(value === 'inline' ? 'settings.diffInline' : 'settings.diffSplit')
     if (k.endsWith('Ms')) return value + ' ms'
     if (k.endsWith('Opacity')) return value + '%'
@@ -113,6 +115,8 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                         <b style={{ color: preview.green }}>$</b> git status <b style={{ color: preview.blue }}>main</b>
                       </small>
                     )}
+                    {k === 'diffFileEncoding' && <small>{t('settings.diffEncodingHint')}</small>}
+                    {k === 'diffGuessFileEncoding' && <small>{t('settings.diffGuessHint')}</small>}
                     {k === 'showGitIgnoredFiles' && <small>{t('settings.gitIgnoredHint')}</small>}
                     {k === 'sourceControlCompareAgainstUpstream' && <small>{t('settings.upstreamHint')}</small>}
                     {k === 'nativeChatComposerMarkdown' && <small>{t('settings.draftHint')}</small>}

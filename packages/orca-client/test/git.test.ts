@@ -552,3 +552,14 @@ test('초안은 프로젝트 설정으로 생성하고 명령을 직접 넘기�
   ]
   expect(await orcaGit.commitDraft({}, 'wt')).toEqual({ kind: 'failed' })
 })
+
+test('forwards the encoding inside both diff RPCs', async () => {
+  replies = Array(2).fill({ kind: 'text', originalContent: '', modifiedContent: '한글' })
+  const encoding = { fileEncoding: 'euckr', guessFileEncoding: false } as const
+  await orcaGit.diff({}, 'wt-1', 'a.md', false, encoding)
+  await orcaGit.compareDiff({}, 'wt-1', { path: 'b.md', oldPath: 'a.md', mergeBase: B, head: A }, encoding)
+  expect(calls).toMatchObject([
+    { method: 'git.diff', params: { encoding } },
+    { method: 'git.branchDiff', params: { encoding } },
+  ])
+})

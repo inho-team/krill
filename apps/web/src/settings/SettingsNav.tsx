@@ -1,3 +1,4 @@
+import { encodingKeywords } from './diff-encoding.js'
 import { actions } from './bindings.js'
 import { hostPreferenceKeys, type PreferenceKey } from '@pitter/protocol'
 import { preferenceGroups, type PreferencePage } from './preference-groups.js'
@@ -326,7 +327,9 @@ export function SettingsNav({
           for (const keys of Object.values(preferenceGroups[id as PreferencePage]) as (readonly PreferenceKey[])[]) {
             for (const key of keys) {
               const label = t(`settings.${key}`)
-              const words = fold(label + other(`settings.${key}`) + key)
+              const words = fold(
+                label + other(`settings.${key}`) + key + (key === 'diffFileEncoding' ? encodingKeywords : ''),
+              )
               if (words.includes(q)) entries.push({ id, match: label, target: key })
             }
           }

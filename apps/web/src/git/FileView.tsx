@@ -1,3 +1,4 @@
+import { diffEncodingOptions } from '@pitter/protocol'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import type { FileContent, GitDiff } from '@pitter/protocol'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -24,7 +25,7 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
   const { client, notify } = store
   const { t } = useI18n()
   const [file, setFile] = useState<FileContent | undefined>()
-  const [diff, setDiff] = useState<GitDiff | undefined>()
+  const [response, setResponse] = useState<{ key: string; diff: GitDiff }>()
   const root = useRef<HTMLDivElement>(null)
   const { hostId, worktreeId, path, diff: source, at } = tab
   const text = useRef<HTMLPreElement>(null)
@@ -32,8 +33,20 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
   const editing = !!draft
   const {
     loaded,
-    settings: { editorAutoSave, editorAutoSaveDelayMs, markdownDefaultViewMode },
+    settings: {
+      diffFileEncoding,
+      diffGuessFileEncoding,
+      editorAutoSave,
+      editorAutoSaveDelayMs,
+      markdownDefaultViewMode,
+    },
   } = usePitterSettings()
+  const encoding = useMemo(
+    () => (source ? diffEncodingOptions(diffFileEncoding, diffGuessFileEncoding) : undefined),
+    [source, diffFileEncoding, diffGuessFileEncoding],
+  )
+  const diffKey = source ? JSON.stringify([hostId, worktreeId, path, source, encoding]) : ''
+  const diff = response?.key === diffKey ? response.diff : undefined
   // 한 번 열린 탭은 기본값이 바뀌어도 보던 화면을 유지한다. 검색 결과는 원문의 줄로 이동한다.
   const [selection, select] = useState(() => ({
     at,
@@ -67,11 +80,14 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
         }
         const d =
           'staged' in source
-            ? await client.git.diff(hostId, worktreeId, path, source.staged)
-            : await client.git.compareDiff(hostId, worktreeId, { ...source, path })
+            ? await client.git.diff(hostId, worktreeId, path, source.staged, encoding)
+            : await client.git.compareDiff(hostId, worktreeId, { ...source, path }, encoding)
         failed = false
         // 같은 내용이면 다시 비교하지 않는다.
-        if (live) setDiff((was) => (JSON.stringify(was) === JSON.stringify(d) ? was : d))
+        if (live)
+          setResponse((was) =>
+            was?.key === diffKey && JSON.stringify(was.diff) === JSON.stringify(d) ? was : { key: diffKey, diff: d },
+          )
       } catch (e) {
         if (live && !failed) notify(e)
         failed = true
@@ -91,7 +107,7 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
       clearInterval(timer)
     }
     // 찾은 줄로 올 때(at)는 찾은 뒤 바뀌었을 수 있어 다시 읽는다.
-  }, [client, hostId, worktreeId, path, source, notify, editing, at])
+  }, [client, hostId, worktreeId, path, source, notify, editing, at, encoding, diffKey])
   useLayoutEffect(() => {
     const el = text.current
     if (el && at) el.scrollTop = PAD + (at.line - 1) * LINE - el.clientHeight / 3

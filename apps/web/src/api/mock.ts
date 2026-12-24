@@ -879,7 +879,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       if (device && !gate.token()) throw new ApiFailure({ code: 'locked', message: '잠겼다.' })
       return run()
     })
-  const files = createMockGit()
+  const files = createMockGit(typeof location !== 'undefined' && new URLSearchParams(location.search).has('legacyDiff'))
   // 시험용 TOML 포맷터. 입력한 명령은 실행하지 않는다.
   files.files.format = async (host, { path, content }) => {
     const config = sampleProject(host).values.editorFormatter

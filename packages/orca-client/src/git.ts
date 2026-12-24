@@ -10,6 +10,7 @@ import {
   type GitCompare,
   type GitCompareFile,
   type GitComparePoints,
+  type DiffEncodingOptions,
   type GitDiff,
   type GitHistory,
   type GitRef,
@@ -485,8 +486,21 @@ export const orcaGit = {
       { worktree: sel(worktreeId), filePath: path, ...(knownHeadOid ? { knownHeadOid } : {}) },
       GitBlame,
     ),
-  diff: async (conn: OrcaConnection, worktreeId: string, path: string, staged: boolean) =>
-    parseGitDiff(await callOrca(conn, 'git.diff', { worktree: sel(worktreeId), filePath: path, staged }, Any)),
+  diff: async (
+    conn: OrcaConnection,
+    worktreeId: string,
+    path: string,
+    staged: boolean,
+    encoding?: DiffEncodingOptions,
+  ) =>
+    parseGitDiff(
+      await callOrca(
+        conn,
+        'git.diff',
+        { worktree: sel(worktreeId), filePath: path, staged, ...(encoding ? { encoding } : {}) },
+        Any,
+      ),
+    ),
   /** 준 경로 가운데 git이 무시하는 것. */
   ignored: async (conn: OrcaConnection, worktreeId: string, paths: string[]): Promise<string[]> =>
     callOrca(conn, 'git.checkIgnored', { worktree: sel(worktreeId), paths }, z.array(z.string())),
@@ -497,6 +511,7 @@ export const orcaGit = {
     conn: OrcaConnection,
     worktreeId: string,
     a: GitComparePoints & { path: string; oldPath?: string },
+    encoding?: DiffEncodingOptions,
   ) =>
     parseGitDiff(
       await callOrca(
@@ -505,6 +520,7 @@ export const orcaGit = {
         {
           worktree: sel(worktreeId),
           filePath: a.path,
+          ...(encoding ? { encoding } : {}),
           compare: { mergeBase: a.mergeBase, headOid: a.head },
           ...(a.oldPath ? { oldPath: a.oldPath } : {}),
         },

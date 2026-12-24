@@ -52,6 +52,7 @@ import type {
   GitComparePoints,
   CommitDraft,
   GitBlame,
+  DiffEncodingOptions,
   GitDiff,
   GitHistory,
   GitStatus,
@@ -285,13 +286,20 @@ export interface PitterClient {
       knownHeadOid?: string,
       signal?: AbortSignal,
     ): Promise<GitBlame>
-    diff(hostId: string, worktreeId: string, path: string, staged: boolean): Promise<GitDiff>
+    diff(
+      hostId: string,
+      worktreeId: string,
+      path: string,
+      staged: boolean,
+      encoding?: DiffEncodingOptions,
+    ): Promise<GitDiff>
     /** 기준 브랜치와 갈라진 뒤의 변경. 기준이 없으면 저장소의 기본값을 쓴다. */
     compare(hostId: string, worktreeId: string, base?: string, upstream?: string): Promise<GitCompare>
     compareDiff(
       hostId: string,
       worktreeId: string,
       a: GitComparePoints & { path: string; oldPath?: string },
+      encoding?: DiffEncodingOptions,
     ): Promise<GitDiff>
     /** 준 경로 가운데 git이 무시하는 것. */
     ignored(hostId: string, worktreeId: string, paths: string[]): Promise<string[]>
@@ -657,6 +665,13 @@ export function createHttpClient(
   const admin = <T>(path: string, init: RequestInit = {}, o: { quiet?: boolean } = {}) =>
     sendAdmin(gate, (headers) => call<T>(path, { ...init, headers }), o)
 
+  const encodingQuery = (encoding?: DiffEncodingOptions): Record<string, string> =>
+    encoding
+      ? {
+          ...(encoding.fileEncoding ? { fileEncoding: encoding.fileEncoding } : {}),
+          guessFileEncoding: encoding.guessFileEncoding ? '1' : '0',
+        }
+      : {}
   const q = (params: Record<string, string>) => new URLSearchParams(params).toString()
   const page = (id: string, action = '') => `/api/v1/browser/pages/${encodeURIComponent(id)}${action}`
   const space = (id: string, action = '') => `/api/v1/browser/spaces/${encodeURIComponent(id)}${action}`
@@ -813,15 +828,16 @@ export function createHttpClient(
           `${host(h)}/git/blame?${q({ worktree, path, ...(knownHeadOid ? { knownHeadOid } : {}) })}`,
           signal ? { signal } : {},
         ),
-      diff: (h, worktree, path, staged) =>
-        call(`${host(h)}/git/diff?${q({ worktree, path, staged: staged ? '1' : '0' })}`),
+      diff: (h, worktree, path, staged, encoding) =>
+        call(`${host(h)}/git/diff?${q({ worktree, path, staged: staged ? '1' : '0', ...encodingQuery(encoding) })}`),
       compare: (h, worktree, base, upstream) =>
         call(`${host(h)}/git/compare?${q({ worktree, ...(base ? { base } : upstream ? { upstream } : {}) })}`),
-      compareDiff: (h, worktree, a) =>
+      compareDiff: (h, worktree, a, encoding) =>
         call(
           `${host(h)}/git/compare/diff?${q({
             worktree,
             path: a.path,
+            ...encodingQuery(encoding),
             mergeBase: a.mergeBase,
             head: a.head,
             ...(a.oldPath ? { oldPath: a.oldPath } : {}),

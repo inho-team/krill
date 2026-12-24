@@ -1,5 +1,7 @@
 import { OrcaRpcError } from '@pitter/orca-client'
 import {
+  DiffEncoding,
+  diffEncodingOptions,
   isWorktreeName,
   FilePath,
   CommitDraftRequest,
@@ -22,6 +24,15 @@ import { discard, discardable, DiscardChanged } from './discard.js'
 import type { HostsService } from './hosts-service.js'
 import { toApiError } from './http.js'
 
+function readDiffEncoding(c: Context) {
+  const id = c.req.query('fileEncoding')
+  const guess = c.req.query('guessFileEncoding')
+  if (id === undefined && guess === undefined) return undefined
+  const parsed = DiffEncoding.safeParse(id ?? 'utf8')
+  if (!parsed.success || (guess !== undefined && guess !== '0' && guess !== '1'))
+    throw new BadRequest('비교할 파일의 인코딩 설정이 잘못되었습니다.')
+  return diffEncodingOptions(parsed.data, guess !== '0')
+}
 type Git = ReturnType<HostsService['gitFor']>
 
 /** git이 충돌한 곳에 남기는 표시. 가운데 `=======`는 글의 밑줄일 수 있어 보지 않는다. */
@@ -116,7 +127,7 @@ export function mountGitRoutes(app: Hono, hosts: HostsService): void {
     `${base}/git/diff`,
     handle((g, c, wt) => {
       if (!path(c)) throw new BadRequest('path가 필요하다.')
-      return g.git.diff(g.conn, wt, path(c), c.req.query('staged') === '1')
+      return g.git.diff(g.conn, wt, path(c), c.req.query('staged') === '1', readDiffEncoding(c))
     }),
   )
   app.get(
@@ -135,7 +146,12 @@ export function mountGitRoutes(app: Hono, hosts: HostsService): void {
       const points = GitComparePoints.safeParse(c.req.query())
       if (!path(c) || !points.success) throw new BadRequest('path와 비교한 커밋이 필요하다.')
       const oldPath = c.req.query('oldPath')
-      return g.git.compareDiff(g.conn, wt, { ...points.data, path: path(c), ...(oldPath ? { oldPath } : {}) })
+      return g.git.compareDiff(
+        g.conn,
+        wt,
+        { ...points.data, path: path(c), ...(oldPath ? { oldPath } : {}) },
+        readDiffEncoding(c),
+      )
     }),
   )
   app.post(

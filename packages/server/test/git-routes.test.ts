@@ -257,3 +257,27 @@ test('선택한 기준, 워크트리, 프로젝트, 업스트림, 저장소 기�
   expect(await base()).toBe('origin/dev')
   expect(await base('')).toBe('main')
 })
+
+test('diff encoding is validated and default UTF-8 is omitted', async () => {
+  const { get, fake } = await rig()
+  const diff = '/git/diff?worktree=wt-1&path=a&staged=1'
+  expect((await get(diff + '&fileEncoding=euckr&guessFileEncoding=0')).status).toBe(200)
+  expect(fake.agentCalls).toContainEqual({
+    method: 'git.diff',
+    args: ['wt-1', 'a', true, { fileEncoding: 'euckr', guessFileEncoding: false }],
+  })
+  const head = 'b'.repeat(40)
+  expect(
+    (
+      await get(
+        `/git/compare/diff?worktree=wt-1&path=b.md&oldPath=a.md&mergeBase=${A}&head=${head}&fileEncoding=utf8&guessFileEncoding=1`,
+      )
+    ).status,
+  ).toBe(200)
+  expect(fake.agentCalls).toContainEqual({
+    method: 'git.compareDiff',
+    args: ['wt-1', { path: 'b.md', oldPath: 'a.md', mergeBase: A, head }, { guessFileEncoding: true }],
+  })
+  for (const invalid of ['fileEncoding=unknown', 'guessFileEncoding=2'])
+    expect((await get(diff + '&' + invalid)).status).toBe(400)
+})

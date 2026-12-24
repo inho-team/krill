@@ -179,8 +179,8 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       },
       commitDraft: async () => ({ kind: 'disabled' }) as const,
       blame: async () => ({ kind: 'unavailable' }) as const,
-      diff: async (_c, wt, path, staged) => {
-        agentCalls.push({ method: 'git.diff', args: [wt, path, staged] })
+      diff: async (_c, wt, path, staged, encoding) => {
+        agentCalls.push({ method: 'git.diff', args: [wt, path, staged, ...(encoding ? [encoding] : [])] })
         return { kind: 'text' as const, original: '', modified: 'x\n' }
       },
       ignored: async (_c, wt, paths) => {
@@ -191,8 +191,8 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         agentCalls.push({ method: 'git.compare', args: [wt, base] })
         return { state: 'ready', base, mergeBase: 'a'.repeat(40), head: 'b'.repeat(40), files: [] }
       },
-      compareDiff: async (_c, wt, a) => {
-        agentCalls.push({ method: 'git.compareDiff', args: [wt, a] })
+      compareDiff: async (_c, wt, a, encoding) => {
+        agentCalls.push({ method: 'git.compareDiff', args: [wt, a, ...(encoding ? [encoding] : [])] })
         return { kind: 'text', original: 'a\n', modified: 'b\n' }
       },
       discard: async (_c, wt, a) => {
