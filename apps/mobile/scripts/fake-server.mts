@@ -19,6 +19,7 @@ import WebSocket from 'ws'
 import { startPitterServer } from '../../../packages/server/src/index.js'
 import { fakeOrca } from '../../../packages/server/test/fake-orca.js'
 import { approvalItem, members, sessions, talks, teams, tickets, trees } from '../test/fixture.js'
+import { sampleFiles } from './fake-files.mjs'
 
 const APP_PORT = 47991
 const CONTROL_PORT = 47990
@@ -196,6 +197,11 @@ fake.deps.listTerminals = async (conn) => [
   ),
   ...(nameOf(conn) === 'laptop' ? extra : []),
 ]
+
+// 모든 워크트리가 같은 시험 파일을 보인다.
+const { root: fileRoot, ...diskFiles } = sampleFiles()
+Object.assign(fake.deps.files, diskFiles)
+console.log(`시험 파일: ${fileRoot}`)
 
 const server = await startPitterServer({
   dataDir: mkdtempSync(join(tmpdir(), 'pitter-fake-')),

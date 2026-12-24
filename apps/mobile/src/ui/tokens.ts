@@ -19,6 +19,11 @@ const dark = {
   idle: '#9197a1',
   dangerFill: '#c9382c',
   dangerOn: '#ffffff',
+  codeKeyword: '#c9a2f2',
+  codeString: '#7fd1a0',
+  codeNumber: '#e8c468',
+  codeCall: '#8fb4ff',
+  codeComment: '#8d939d',
 }
 export type Palette = typeof dark
 
@@ -42,6 +47,11 @@ const light: Palette = {
   idle: '#5c626b',
   dangerFill: '#b3261e',
   dangerOn: '#ffffff',
+  codeKeyword: '#7442b8',
+  codeString: '#1a6b40',
+  codeNumber: '#7a5200',
+  codeCall: '#2d5bc9',
+  codeComment: '#5c626b',
 }
 
 export const PALETTES = { dark, light }
@@ -67,6 +77,11 @@ export const COLOR_NAMES: Record<keyof Palette, string> = {
   idle: 'status.idle',
   dangerFill: 'danger.fill',
   dangerOn: 'danger.on',
+  codeKeyword: 'code.keyword',
+  codeString: 'code.string',
+  codeNumber: 'code.number',
+  codeCall: 'code.call',
+  codeComment: 'code.comment',
 }
 
 export const SIZES = {
