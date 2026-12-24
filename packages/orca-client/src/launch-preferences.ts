@@ -1,3 +1,4 @@
+import { details, changeDetails } from './launch-details.js'
 import { LaunchEdit, type LaunchState } from '@pitter/protocol'
 import * as z from 'zod'
 import { orca } from './orca-runtime.js'
@@ -51,6 +52,8 @@ async function get(conn: OrcaConnection) {
   return launchState(await callOrca(conn, 'settings.getAgentLaunch', undefined, response))
 }
 export const orcaLaunchPreferences = {
+  details,
+  changeDetails,
   get,
   async change(conn: OrcaConnection, edit: LaunchEdit) {
     const mutation = launchMutation(await get(conn), edit)

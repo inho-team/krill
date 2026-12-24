@@ -24,3 +24,38 @@ export type LaunchState = {
   canChoose: boolean
   agents: { id: string; name: string; enabled: boolean; model: string | null; effort: string | null }[]
 }
+
+export const LaunchPermission = z.enum(['own', 'ask', 'accept-edits', 'auto', 'full-access'])
+export type LaunchPermission = z.infer<typeof LaunchPermission>
+export const LaunchAgent = agent
+const name = z
+  .string()
+  .max(256)
+  .regex(/^[A-Za-z_][A-Za-z0-9_]*$/)
+  .refine((n) => !['__proto__', 'prototype', 'constructor'].includes(n))
+const value = z
+  .string()
+  .max(8192)
+  .refine((s) => !s.includes('\0'))
+const confirmed = { agent, revision: z.string().regex(/^[a-f0-9]{64}$/), confirmed: z.literal(true) }
+export const LaunchDetailEdit = z.discriminatedUnion('kind', [
+  z.strictObject({ ...confirmed, kind: z.literal('defaultPermission'), choice: LaunchPermission }),
+  z.strictObject({
+    ...confirmed,
+    kind: z.literal('agentPermission'),
+    choice: LaunchPermission.or(z.literal('default')),
+  }),
+  z.strictObject({ ...confirmed, kind: z.literal('command'), value }),
+  z.strictObject({ ...confirmed, kind: z.literal('arguments'), value }),
+  z.strictObject({ ...confirmed, kind: z.literal('setVariable'), name, value }),
+  z.strictObject({ ...confirmed, kind: z.literal('removeVariable'), name }),
+])
+export type LaunchDetailEdit = z.infer<typeof LaunchDetailEdit>
+export type LaunchDetails = {
+  agent: string
+  revision: string
+  permissions?: { base: LaunchPermission; override: LaunchPermission | 'default'; supported: LaunchPermission[] }
+  command?: boolean
+  arguments?: boolean
+  variables?: string[]
+}

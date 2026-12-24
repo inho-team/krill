@@ -1,3 +1,4 @@
+import { LaunchAdvanced } from './LaunchAdvanced.js'
 import { LaunchEdit, type LaunchState } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import { useI18n } from '../i18n/index.js'
@@ -9,6 +10,7 @@ export function LaunchOptions({ client, id }: { client: PitterClient['settings']
   const [agent, pick] = useState('codex')
   const [saving, busy] = useState(false)
   const [error, fail] = useState('')
+  const [revision, refresh] = useState(0)
   const [attempt, retry] = useState(0)
   useEffect(() => {
     let live = true
@@ -29,6 +31,7 @@ export function LaunchOptions({ client, id }: { client: PitterClient['settings']
     busy(true)
     try {
       set(await client.changeLaunch(id, parsed.data))
+      refresh((n) => n + 1)
     } catch (e) {
       fail(String(e))
     } finally {
@@ -161,6 +164,18 @@ export function LaunchOptions({ client, id }: { client: PitterClient['settings']
           </>
         )}
       </div>
+      {selected && (
+        <LaunchAdvanced
+          key={JSON.stringify([id, agent, revision])}
+          client={client}
+          id={id}
+          agent={agent}
+          name={selected.name}
+          saving={saving}
+          busy={busy}
+          reload={() => retry((n) => n + 1)}
+        />
+      )}
       {saving && <span role="status">{t('hostPrefs.saving')}</span>}
     </>
   )

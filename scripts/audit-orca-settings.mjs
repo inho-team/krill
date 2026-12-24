@@ -190,7 +190,17 @@ for (const key of [
   'workspaceCleanupPolicy',
 ])
   port('repo.' + (key === 'setupAgentStartupPolicy' ? 'hookSettings.' : '') + key, 'Orca 프로젝트별', key)
-for (const key of ['defaultTuiAgent', 'disabledTuiAgents', 'agentLaunchChoices']) port(key, 'Orca 에이전트별', key)
+for (const key of [
+  'defaultTuiAgent',
+  'disabledTuiAgents',
+  'agentLaunchChoices',
+  'agentPermissionDefault',
+  'agentPermissionOverrides',
+  'agentCmdOverrides',
+  'agentDefaultArgs',
+  'agentDefaultEnv',
+])
+  port(key, 'Orca 에이전트별', key)
 for (const name of [
   'botWorkspaces.enabled',
   'merged.enabled',
@@ -444,7 +454,7 @@ const destinations = {
   plugins: ['플러그인', '설치 목록을 검색하고 사용 여부를 바꾼다. 추가 승인, 설치와 업데이트는 남아 있다.'],
   agents: [
     '에이전트 실행, Orca 기기 설정',
-    '기본 에이전트와 사용 여부를 설정한다. 모델과 추론 강도 편집은 두 종류에 제공한다.',
+    '기본 에이전트, 사용 여부, 권한, 실행 명령, 인수와 환경 변수를 설정한다. 모델과 추론 강도 편집은 두 종류에 제공한다.',
   ],
   'mcp-servers': [
     'MCP 서버',

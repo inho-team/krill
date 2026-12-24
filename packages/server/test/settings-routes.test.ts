@@ -150,3 +150,33 @@ test('정리 기록은 캐시하지 않고 프로젝트별 규칙도 허용한 �
   const data = { before: {}, rules: {}, project: { id: 'x', mode: 'run-now', before: null } }
   expect((await req(path + '/save', { method: 'POST', body: JSON.stringify(data) })).status).toBe(400)
 })
+
+test('에이전트 실행 설정은 확인한 요청만 전달하고 기기 오류에 포함된 값을 숨긴다', async () => {
+  const { req, logs } = await rig({
+    launchPreferences: {
+      details: async (_, agent) => ({ agent, revision: 'a'.repeat(64) }),
+      changeDetails: async () => {
+        throw new Error('private-token')
+      },
+      get: async () => ({ defaultAgent: null, canChoose: false, agents: [] }),
+      change: async () => {
+        throw new Error('unused')
+      },
+    },
+  })
+  const host = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'mac', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const path = '/api/v1/hosts/' + host.id + '/launch-preferences/details'
+  const r = await req(path + '/codex')
+  expect(r.status).toBe(200)
+  expect(r.headers.get('cache-control')).toBe('no-store')
+  const input = { kind: 'setVariable', agent: 'codex', revision: 'a'.repeat(64), name: 'TOKEN', value: 'private-token' }
+  const patch = (v: unknown) => req(path, { method: 'PATCH', body: JSON.stringify(v) })
+  expect((await patch(input)).status).toBe(400)
+  expect((await patch({ ...input, confirmed: true, name: '__proto__' })).status).toBe(400)
+  const failure = await patch({ ...input, confirmed: true })
+  expect(failure.ok).toBe(false)
+  expect(await failure.text()).not.toContain('private-token')
+  expect(logs.join('')).not.toContain('private-token')
+})

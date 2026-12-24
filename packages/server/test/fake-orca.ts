@@ -231,6 +231,10 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       save: async (_, input) => input.rules,
     },
     launchPreferences: {
+      details: async (_, agent) => ({ agent, revision: 'a'.repeat(64) }),
+      changeDetails: async () => {
+        throw new Error('missing agent')
+      },
       get: async () => ({ defaultAgent: null, canChoose: false, agents: [] }),
       change: async () => {
         throw new Error('missing agent')

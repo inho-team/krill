@@ -72,3 +72,4 @@ export { searchMatchLineParts } from '../../../docs/references/orca/src/shared/f
 export { TUI_AGENT_DISPLAY_NAMES } from '../../../docs/references/orca/src/shared/agent-launch/catalog/tui-agent-display-names'
 export { supportsTerminalAgentQuickCommand } from '../../../docs/references/orca/src/shared/terminal/quick-commands/terminal-quick-commands'
 export { TERMINAL_QUICK_COMMAND_RUNTIME_CAPABILITIES } from '../../../docs/references/orca/src/shared/terminal/quick-commands/terminal-quick-command-capabilities'
+export { agentPermissionChoices } from '../../../docs/references/orca/src/shared/agent-launch/permissions/tui-agent-permission-choice'

@@ -5,6 +5,8 @@ import type {
   QuickLibrary,
   CleanupRules,
   LaunchState,
+  LaunchDetails,
+  LaunchPermission,
   ProjectPreferences,
   AdminLockStatus,
   AgentItem,
@@ -524,6 +526,27 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     )
   }
   const rulesByHost = new Map<string, CleanupRules>()
+  const defaults = new Map<string, LaunchPermission>()
+  const detailsByAgent = new Map<string, LaunchDetails>()
+  let version = 0
+  function details(id: string, agent: string): LaunchDetails {
+    const old = detailsByAgent.get(id + '/' + agent)
+    return {
+      agent,
+      revision: version.toString(16).padStart(64, '0'),
+      permissions: {
+        base: defaults.get(id) ?? 'ask',
+        override: old?.permissions?.override ?? 'default',
+        supported:
+          agent === 'claude'
+            ? ['own', 'ask', 'accept-edits', 'auto', 'full-access']
+            : ['own', 'ask', 'auto', 'full-access'],
+      },
+      command: old?.command ?? false,
+      arguments: old?.arguments ?? false,
+      variables: old?.variables ?? [],
+    }
+  }
   const launches = new Map<string, LaunchState>()
   function launch(id: string): LaunchState {
     return (
@@ -784,6 +807,18 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         }
         rulesByHost.set(id, rules)
         return rules
+      },
+      launchDetails: async (id, agent) => details(id, agent),
+      changeLaunchDetails: async (id, e) => {
+        const next = details(id, e.agent)
+        if (e.kind === 'defaultPermission') defaults.set(id, e.choice)
+        if (e.kind === 'agentPermission') next.permissions!.override = e.choice
+        if (e.kind === 'command' || e.kind === 'arguments') next[e.kind] = !!e.value.trim()
+        if (e.kind === 'setVariable') next.variables = [...new Set([...next.variables!, e.name])].sort()
+        if (e.kind === 'removeVariable') next.variables = next.variables!.filter((n) => n !== e.name)
+        detailsByAgent.set(id + '/' + e.agent, next)
+        version++
+        return details(id, e.agent)
       },
       launch: async (id) => launch(id),
       changeLaunch: async (id, edit) => {

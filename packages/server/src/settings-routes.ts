@@ -3,6 +3,8 @@ import {
   ToolChange,
   QuickChange,
   CleanupDraft,
+  LaunchAgent,
+  LaunchDetailEdit,
   LaunchEdit,
   ProjectChange,
   HostPreferenceChange,
@@ -137,6 +139,32 @@ export function mountHostPreferenceRoutes(app: Hono, hosts: HostsService) {
       }
     })
   const agents = '/api/v1/hosts/:id/launch-preferences'
+  app.get(`${agents}/details/:agent`, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const agent = LaunchAgent.safeParse(c.req.param('agent'))
+    if (!agent.success)
+      return c.json({ code: 'bad_request', message: '에이전트를 확인하세요.' } satisfies ApiError, 400)
+    try {
+      const { conn, launch } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await launch.details(conn, agent.data))
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json({ code: body.code, message: '기기에서 실행 설정을 불러오지 못했습니다.' }, status)
+    }
+  })
+  app.patch(`${agents}/details`, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const parsed = LaunchDetailEdit.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success)
+      return c.json({ code: 'bad_request', message: '실행 설정을 확인하세요.' } satisfies ApiError, 400)
+    try {
+      const { conn, launch } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await launch.changeDetails(conn, parsed.data))
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json({ code: body.code, message: '기기에서 실행 설정을 확인하지 못했습니다. 다시 불러오세요.' }, status)
+    }
+  })
   app.get(agents, async (c) => {
     try {
       const { conn, launch } = hosts.preferencesFor(c.req.param('id'))

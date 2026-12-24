@@ -78,7 +78,20 @@ const pages = {
       'cleanupHistory',
     ],
   },
-  launch: { icon: WrenchIcon, items: ['defaultAgent', 'agentEnabled', 'agentModel', 'agentEffort'] },
+  launch: {
+    icon: WrenchIcon,
+    items: [
+      'defaultAgent',
+      'agentEnabled',
+      'agentModel',
+      'agentEffort',
+      'defaultPermission',
+      'agentPermission',
+      'command',
+      'arguments',
+      'variables',
+    ],
+  },
   projects: {
     icon: WorktreeIcon,
     items: [
