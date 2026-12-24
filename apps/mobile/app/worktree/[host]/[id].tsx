@@ -115,7 +115,6 @@ export default function Worktree() {
         <Button label={t('files.open')} onPress={() => openFiles(host, id)} />
         <Button label={t('changes.open')} onPress={() => openChanges(host, id)} />
       </View>
-      <Note>{t('detail.later')}</Note>
     </Screen>
   )
 }

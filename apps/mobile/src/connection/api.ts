@@ -2,6 +2,9 @@ import {
   API_VERSION,
   type ApiError,
   type AppPaired,
+  type ConflictFix,
+  type DiscardableChange,
+  type DiscardResult,
   type FileContent,
   type FileEntry,
   type FoundFiles,
@@ -12,6 +15,7 @@ import {
   type GitDiff,
   type GitHistory,
   type GitStatus,
+  type ResolveConflictResult,
   type TextPage,
   type TreeRepo,
   type WhoAmI,
@@ -210,6 +214,30 @@ export function git(doFetch: Fetch, c: Credentials, at: FilePlace) {
       })
       if (!Array.isArray(v)) throw new RequestFailed('refused')
       return v as GitBranch[]
+    },
+    /** 충돌 하나를 푼다. force가 아니면 충돌 표시가 남은 파일은 풀지 않는다. */
+    resolve: async (path: string, fix: ConflictFix, force: boolean): Promise<ResolveConflictResult> => {
+      const body = { worktree: at.worktreeId, path, fix, force }
+      const v = await call(doFetch, c.origin, `${base}/resolve`, {
+        method: 'POST',
+        token: c.token,
+        body,
+        timeoutMs: GIT_MS,
+      })
+      return v as ResolveConflictResult
+    },
+    /** 버릴 수 있는 변경과 지금 상태. 버릴 때 token을 돌려주면 그 사이 바뀐 파일은 버리지 않는다. */
+    discardable: async (signal?: AbortSignal) =>
+      (await get<{ files: DiscardableChange[] }>(`${base}/discard?${query({})}`, 'files', signal)).files,
+    discard: async (files: Pick<DiscardableChange, 'path' | 'area' | 'token'>[]): Promise<DiscardResult> => {
+      const body = { worktree: at.worktreeId, files: files.map(({ path, area, token }) => ({ path, area, token })) }
+      const v = await call(doFetch, c.origin, `${base}/discard`, {
+        method: 'POST',
+        token: c.token,
+        body,
+        timeoutMs: GIT_MS,
+      })
+      return v as DiscardResult
     },
     /** 바꾸는 요청은 다시 보내지 않는다. */
     act: async (action: GitAction): Promise<GitActionResult> => {
