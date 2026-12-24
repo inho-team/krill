@@ -243,6 +243,7 @@ function Shell({ store, who, lang, onLang }: { store: PitterStore; who: WhoAmI; 
                 store={store}
                 pane={pane}
                 active={active}
+                tab={tab}
                 focus={active && selected}
                 phone={who.kind === 'device'}
                 keys={keys}

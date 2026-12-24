@@ -1,3 +1,4 @@
+import { TerminalMenu } from './TerminalMenu.js'
 import { TerminalChat, useTerminalChat } from './TerminalChat.js'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { registerFileLinks } from './terminal-files.js'
@@ -7,7 +8,7 @@ import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { TerminalSearch, type SearchState, type SearchHandle } from './TerminalSearch.js'
 import { useEffect, useRef, useState } from 'react'
-import { usePitter, type PitterStore, type Pane } from '../api/store.js'
+import { usePitter, type PitterStore, type TerminalTab, type Pane } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { ShortcutKeys, useKeyLatch } from '../mobile/ShortcutKeys.js'
 import { installTerminalKeys } from './terminal-keys.js'
@@ -23,6 +24,7 @@ import { xtermTheme } from './xterm-theme.js'
 
 type Props = {
   store: PitterStore
+  tab?: TerminalTab
   pane: Pane
   active?: boolean
   focus?: boolean
@@ -37,7 +39,7 @@ type Props = {
 }
 
 /** 터미널 한 칸은 세션을 유지한 채 테마와 글꼴을 바꾼다. */
-export function TerminalPane({ store, pane, active = true, focus, mobile, phone, note, keys = mobile }: Props) {
+export function TerminalPane({ store, pane, tab, active = true, focus, mobile, phone, note, keys = mobile }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const { t } = useI18n()
@@ -48,6 +50,34 @@ export function TerminalPane({ store, pane, active = true, focus, mobile, phone,
       s.hosts.some((h) => h.id === pane.hostId && h.state !== 'connected' && h.daemon?.state !== 'connected'),
   )
   const chat = useTerminalChat(store, pane, active, offline)
+  const [menu, setMenu] = useState<{
+    x: number
+    y: number
+    selection: string
+    term: Terminal
+    target: typeof chat.target
+  }>()
+  const pendingPaste = useRef<AbortController | null>(null)
+  useEffect(() => {
+    const cancel = () => pendingPaste.current?.abort()
+    return cancel
+  }, [active, focus, chat.open, offline, pane.terminalId, pane.hostId, chat.target])
+  if (menu && (!active || chat.open || menu.target !== chat.target || !tab)) setMenu(undefined)
+  const paste = async () => {
+    const term = termRef.current
+    pendingPaste.current?.abort()
+    const request = new AbortController()
+    pendingPaste.current = request
+    if (!term || offline) return
+    try {
+      const text = await navigator.clipboard.readText()
+      // 권한 대화상자를 기다리는 동안 다른 칸으로 옮겨 갔다면 입력을 버린다.
+      if (text && !request.signal.aborted && term === termRef.current && document.activeElement === term.textarea)
+        term.paste(text)
+    } catch {
+      store.notify(new Error(t('term.pasteFailed')))
+    }
+  }
   const [searchOpen, setSearchOpen] = useState(false)
   const [search, setSearch] = useState<SearchState>({ query: '', regex: false, caseSensitive: false })
   const searchHandle = useRef<SearchHandle>(null)
@@ -195,8 +225,39 @@ export function TerminalPane({ store, pane, active = true, focus, mobile, phone,
     <div
       data-terminal-pane
       onKeyDownCapture={(e) => {
-        if (chat.open || e.altKey || e.nativeEvent.isComposing || e.keyCode === 229) return
+        if (menu || chat.open || e.altKey || e.nativeEvent.isComposing || e.keyCode === 229) return
         const key = e.key.toLowerCase()
+        if (!mobile && !phone && e.target === termRef.current?.textarea) {
+          if (tab && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
+            const term = termRef.current
+            const rect = term?.textarea?.getBoundingClientRect()
+            if (term && rect) {
+              e.preventDefault()
+              e.stopPropagation()
+              setMenu({ x: rect.left, y: rect.bottom, term, target: chat.target, selection: term.getSelection() })
+              return
+            }
+          }
+          const mac = navigator.platform.startsWith('Mac')
+          if (
+            (e.code === 'KeyA' || key === 'a') &&
+            (mac ? e.metaKey && !e.ctrlKey && !e.shiftKey : e.ctrlKey && !e.metaKey && e.shiftKey)
+          ) {
+            e.preventDefault()
+            e.stopPropagation()
+            termRef.current?.selectAll()
+            return
+          }
+          if (!mac && e.ctrlKey && !e.metaKey && e.shiftKey && e.code === 'KeyC') {
+            const selected = termRef.current?.getSelection()
+            if (selected && navigator.clipboard?.writeText) {
+              e.preventDefault()
+              e.stopPropagation()
+              void navigator.clipboard.writeText(selected).catch(() => store.notify(t('notes.copyFailed')))
+              return
+            }
+          }
+        }
         if (
           (key === 'g' || e.code === 'KeyG') &&
           (navigator.platform.startsWith('Mac') ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) &&
@@ -258,6 +319,19 @@ export function TerminalPane({ store, pane, active = true, focus, mobile, phone,
           <div
             ref={ref}
             data-terminal={pane.terminalId}
+            onContextMenuCapture={(e) => {
+              if (!tab || mobile || phone || !active || chat.open || !termRef.current) return
+              e.preventDefault()
+              e.stopPropagation()
+              const term = termRef.current
+              const rect = term.textarea?.getBoundingClientRect()
+              const keyboard = !e.clientX && !e.clientY
+              const x = keyboard && rect ? rect.left : e.clientX
+              const y = keyboard && rect ? rect.bottom : e.clientY
+              store.showPane(tab.id, pane)
+              term.focus()
+              setMenu({ x, y, term, target: chat.target, selection: term.getSelection() })
+            }}
             style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0 }}
           />
         </div>
@@ -268,6 +342,18 @@ export function TerminalPane({ store, pane, active = true, focus, mobile, phone,
           </div>
         )}
       </div>
+      {menu && tab && active && !chat.open && (
+        <TerminalMenu
+          point={menu}
+          term={menu.term}
+          tab={tab}
+          pane={pane}
+          chat={chat}
+          store={store}
+          dismiss={() => setMenu(undefined)}
+          paste={() => void paste()}
+        />
+      )}
       {searchOpen && !chat.open && (
         <TerminalSearch
           termRef={termRef}

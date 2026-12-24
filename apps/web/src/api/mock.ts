@@ -1006,6 +1006,8 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
               : null,
         })
       }
+      if (m.type === 'terminal.input' && chat?.echoInput)
+        emit({ v: 1, type: 'terminal.data', hostId: m.hostId, terminalId: m.terminalId, data: m.data })
       if (m.type === 'terminal.attach' && m.phone)
         emit({
           v: 1,

@@ -686,3 +686,131 @@ test('터미널 기록의 그림에서 실시간으로 추가된 그림까지 �
   await expect(area.locator('.terminal-compose textarea')).toHaveValue(/Notes on second.png/)
   await expect(area.getByRole('button', { name: 'Open second-notes.png' })).toBeVisible()
 })
+
+test('터미널 본문 메뉴에서 선택한 출력을 기존 초안에 추가하고 전송하지 않는다', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text: string) => {
+          document.documentElement.dataset.copied = text
+        },
+      },
+    })
+  })
+  await page.goto('/?mock=1&lang=en&chat=markdown')
+  await page.locator('[data-kind=terminal]').first().click()
+  const term = page.locator('[data-terminal]').first()
+  const menu = page.getByRole('menu', { name: 'Terminal actions' })
+  const open = () => term.click({ button: 'right' })
+  const item = (name: string) => menu.getByRole('menuitem', { name, exact: true })
+  await page.getByRole('button', { name: 'Switch to chat' }).click()
+  const input = page.locator('.terminal-compose textarea')
+  await input.fill('초안')
+  await page.getByRole('button', { name: 'Switch to terminal' }).click()
+  await open()
+  await expect(item('Add to chat')).toBeDisabled()
+  await page.keyboard.press('ArrowDown')
+  await expect(item('Select All')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(term.locator('textarea')).toBeFocused()
+  await open()
+  await item('Copy').click()
+  await expect(page.locator('html')).toHaveAttribute('data-copied', /user@host st %/)
+  await open()
+  await item('Add to chat').click()
+  await expect(input).toHaveValue(/^초안\n\n> .+\n> ```\n> user@host st %\n> ```\n\n$/)
+  await expect(input).toBeFocused()
+})
+test('터미널 본문 메뉴를 창 안에 놓고 비활성 칸을 확대하거나 분할한다', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/?mock=1&lang=en&chat=markdown')
+  await page.locator('[data-kind=terminal]').first().click()
+  const panes = page.locator('[data-pane]')
+  const term = panes.first().locator('[data-terminal]')
+  const menu = page.getByRole('menu', { name: 'Terminal actions' })
+  const open = () => term.click({ button: 'right' })
+  const item = (name: string) => menu.getByRole('menuitem', { name, exact: true })
+  await expect(panes.first().locator('.terminal-switch')).toBeVisible()
+  const bounds = (await term.boundingBox())!
+  await page.mouse.click(bounds.x + bounds.width - 12, bounds.y + bounds.height - 10, { button: 'right' })
+  await expect(menu).toBeInViewport({ ratio: 1 })
+  expect((await menu.boundingBox())!.width).toBeGreaterThanOrEqual(240)
+  expect((await item('Select All').boundingBox())!.height).toBe(26)
+  await page.evaluate(() => document.documentElement.classList.remove('light'))
+  await expect(menu).toHaveCSS('background-color', 'rgb(23, 23, 23)')
+  await expect(item('Select All').locator('svg')).toHaveCSS('color', 'rgb(172, 172, 172)')
+  await page.evaluate(() => document.documentElement.classList.add('light'))
+  await expect(menu).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(item('Select All').locator('svg')).toHaveCSS('color', 'rgb(105, 105, 105)')
+  await page.keyboard.press('Escape')
+  await expect(term.locator('textarea')).toBeFocused()
+  await open()
+  await item('Split Terminal Right').click()
+  await expect(panes).toHaveCount(2)
+  await expect(panes.last()).toHaveAttribute('data-selected', 'true')
+  await open()
+  await item('Expand Pane').click()
+  await expect(panes.last()).toBeHidden()
+  await open()
+  await item('Collapse Pane').click()
+  await expect(panes.last()).toBeVisible()
+  await open()
+  await item('Split Terminal Down').click()
+  await expect(panes).toHaveCount(3)
+  const first = (await panes.first().boundingBox())!
+  const last = (await panes.last().boundingBox())!
+  expect(last.x).toBe(first.x)
+  expect(last.y - first.y - first.height).toBeCloseTo(3, 0)
+})
+test('터미널 본문 메뉴는 지연된 붙여넣기를 다른 칸이나 채팅으로 보내지 않는다', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        readText: () =>
+          new Promise<string>((resolve) => {
+            document.documentElement.dataset.pending = '1'
+            window.addEventListener(
+              'mock-clipboard',
+              () => {
+                delete document.documentElement.dataset.pending
+                resolve('PASTE_CHECK')
+              },
+              { once: true },
+            )
+          }),
+      },
+    })
+  })
+  await page.goto('/?mock=1&lang=en&chat=terminal-echo')
+  await page.locator('[data-kind=terminal]').first().click()
+  const panes = page.locator('[data-pane]')
+  const term = panes.first().locator('[data-terminal]')
+  await expect(panes.first().locator('.terminal-switch')).toBeVisible()
+  const paste = async () => {
+    await term.locator('textarea').focus()
+    await page.keyboard.press('Shift+F10')
+    await page.getByRole('menuitem', { name: 'Paste', exact: true }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-pending', '1')
+  }
+  const finish = () => page.evaluate(() => window.dispatchEvent(new Event('mock-clipboard')))
+  await paste()
+  await finish()
+  await expect(term.locator('.xterm-rows')).toContainText('PASTE_CHECK')
+  await paste()
+  await panes.first().locator('.terminal-split').click()
+  await expect(panes).toHaveCount(2)
+  await expect(panes.last().locator('textarea').first()).toBeFocused()
+  await term.click()
+  await finish()
+  await page.keyboard.type('END_CHECK')
+  await expect(term.locator('.xterm-rows')).toContainText('PASTE_CHECKEND_CHECK')
+  await expect(panes.last().locator('.xterm-rows')).not.toContainText('PASTE_CHECK')
+  await paste()
+  await panes.first().locator('.terminal-switch').click()
+  await expect(panes.first().locator('.terminal-compose textarea')).toBeFocused()
+  await finish()
+  await expect(panes.first().locator('.terminal-compose textarea')).toHaveValue('')
+  await panes.first().locator('.terminal-switch').click()
+  await page.keyboard.type('DONE')
+  await expect(term.locator('.xterm-rows')).toContainText('END_CHECKDONE')
+})
