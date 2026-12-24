@@ -1,18 +1,28 @@
+import type { PitterSettings } from '@pitter/protocol'
+
 export function linkClick(event: MouseEvent) {
   const modified = navigator.platform.startsWith('Mac') ? event.metaKey : event.ctrlKey
   return modified && event.button === 0 && !event.altKey
 }
 
-/** 셸이 출력한 URL과 OSC 8 링크는 동일한 명시적 동작으로만 연다. */
-export function openTerminalLink(event: MouseEvent, uri: string) {
-  if (!linkClick(event) || !/^https?:\/\//i.test(uri)) return
-  let url: URL
+export function browserUrl(uri: string) {
+  if (!/^https?:\/\//i.test(uri) || /[\r\n\t]/.test(uri)) return
   try {
-    url = new URL(uri)
+    const url = new URL(uri)
+    if (!url.username && !url.password) return url.href
   } catch {
     return
   }
-  if (url.username || url.password) return
-  event.preventDefault()
-  window.open(url.href, '_blank', 'noopener,noreferrer')
+}
+
+export function openBrowserUrl(uri: string) {
+  const url = browserUrl(uri)
+  if (url) window.open(url, '_blank', 'noopener,noreferrer')
+}
+
+export function terminalClick(event: MouseEvent, plain: PitterSettings['terminalLinkClickBehavior'], web: boolean) {
+  if (linkClick(event)) return 'open'
+  if (event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) return 'none'
+  if (event.button === 1 && web) return 'open'
+  return event.button === 0 ? plain : 'none'
 }

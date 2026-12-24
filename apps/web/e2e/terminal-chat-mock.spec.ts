@@ -151,6 +151,10 @@ test('터미널 파일 경로를 보조키로 눌러 해당 줄을 열고 원래
   await screen.click({ position: pos })
   const file = page.locator('[data-file-view="docs/install/mac-mini.md"]')
   await expect(file).toHaveCount(0)
+  const menu = page.getByRole('dialog', { name: 'docs/install/mac-mini.md:2:4' })
+  await expect(menu.getByRole('button', { name: 'Open file' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(terminal.locator('textarea')).toBeFocused()
   await screen.click({
     position: pos,
     modifiers: [(await page.evaluate(() => navigator.platform.startsWith('Mac'))) ? 'Meta' : 'Control'],
@@ -1253,3 +1257,60 @@ for (const kind of ['paths-cwd', 'paths-osc', 'paths-root'])
     await page.keyboard.type('ZZ')
     await expect(file.locator('.cm-line').first()).toHaveText('# dZZocs/install/' + name)
   })
+
+test('웹 링크 메뉴는 드래그를 무시하고 OSC 8과 일반 주소에 설정을 바로 반영한다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en&chat=url-actions')
+  await page.evaluate(() => {
+    window.open = (url) => {
+      document.body.dataset.opened = String(url)
+      return null
+    }
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text: string) => {
+          document.body.dataset.copied = text
+        },
+      },
+    })
+  })
+  await page.locator('[data-kind="terminal"]').first().click()
+  const term = page.locator('[data-terminal]').first()
+  await expect(term).toContainText('Open report')
+  const screen = term.locator('.xterm-screen')
+  const original = await screen.elementHandle()
+  const height = (await term.locator('.xterm-rows > div').first().boundingBox())!.height
+  const position = { x: 192, y: height / 2 }
+  const link = page.getByRole('dialog', { name: 'https://example.org/report' })
+  const body = page.locator('body')
+  await screen.hover({ position })
+  await page.mouse.down()
+  await screen.hover({ position: { ...position, x: 235 } })
+  await screen.hover({ position })
+  await page.mouse.up()
+  await expect(link).toHaveCount(0)
+  await screen.click({ position: { x: 415, y: height / 2 } })
+  await screen.hover({ position })
+  await screen.click({ position })
+  await link.getByRole('button', { name: 'Copy link' }).click()
+  await expect(body).toHaveAttribute('data-copied', 'https://example.org/report')
+  await expect(body).not.toHaveAttribute('data-opened', /.+/)
+  await link.getByRole('button', { name: 'Open in browser' }).click()
+  await expect(body).toHaveAttribute('data-opened', 'https://example.org/report')
+  const change = async (value: string) => {
+    await page.getByRole('button', { name: 'Settings' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Settings' })
+    await dialog.getByLabel('Terminal and chat links').selectOption(value)
+    await dialog.getByRole('button', { name: 'Close' }).click()
+    await expect.poll(() => screen.evaluate((el, old) => el === old, original)).toBe(true)
+  }
+  await change('none')
+  const osc = { x: 30, y: height * 1.5 }
+  await screen.hover({ position: osc })
+  await screen.click({ position: osc })
+  await expect(page.locator('.link-action-menu')).toHaveCount(0)
+  await expect(body).toHaveAttribute('data-opened', 'https://example.org/report')
+  await change('open')
+  await screen.hover({ position: osc })
+  await screen.click({ position: osc })
+  await expect(body).toHaveAttribute('data-opened', 'https://example.org/osc')
+})

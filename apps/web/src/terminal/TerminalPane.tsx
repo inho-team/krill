@@ -5,9 +5,8 @@ import { QuickDialog } from './QuickDialog.js'
 import { PaneHeader } from './PaneHeader.js'
 import { TerminalMenu } from './TerminalMenu.js'
 import { TerminalChat, useTerminalChat } from './TerminalChat.js'
-import { WebLinksAddon } from '@xterm/addon-web-links'
-import { registerFileLinks } from './terminal-files.js'
-import { openTerminalLink } from './terminal-links.js'
+import { LinkMenu } from '../agent/LinkMenu.js'
+import { registerTerminalLinks, type TerminalLinkAction } from './terminal-link-actions.js'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
@@ -71,6 +70,9 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const desktop = !!tab && !mobile && !phone
+  const [link, setLink] = useState<TerminalLinkAction>()
+  if (link && (!desktop || !active || offline || chat.open || menu || editing || !link.anchor.isConnected))
+    setLink(undefined)
   const canEdit = desktop && !offline && !saving && !pane.terminalId.startsWith('krill:')
   if (editing && (!active || !canEdit)) setEditing(false)
   const edit = () => {
@@ -134,9 +136,11 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
   const { settings, light } = usePitterSettings()
   // 모바일은 시안대로 12px 고정, 데스크톱은 설정 글꼴·크기.
   const font = mobile ? { fontFamily: terminalFontOf(settings).fontFamily, fontSize: 12 } : terminalFontOf(settings)
+  const clickBehavior = useRef(settings.terminalLinkClickBehavior)
   const lightRef = useRef(light)
   const fontRef = useRef(font)
   useEffect(() => {
+    clickBehavior.current = settings.terminalLinkClickBehavior
     lightRef.current = light
     fontRef.current = font
   })
@@ -161,7 +165,6 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       macOptionClickForcesSelection: true,
       vtExtensions: { colorSchemeQuery: false, kittyKeyboard: !mobile },
       ...(!mobile ? { scrollbar: { width: 7 } } : {}),
-      linkHandler: { activate: openTerminalLink },
       scrollback: 5000,
       theme: xtermTheme(lightRef.current),
     })
@@ -170,15 +173,23 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     muteReplies(term, () => answered)
     const fit = new FitAddon()
     term.loadAddon(fit)
-    term.loadAddon(new WebLinksAddon(openTerminalLink))
     let cwd: string | undefined
     let snapshotCwd: string | undefined
     term.parser.registerOscHandler(7, (data) => {
       cwd = data
       return false
     })
-    const clearFiles = registerFileLinks(term, store, hostId, terminalId, worktreeId, () => cwd)
     term.open(el)
+    const clearLinks = registerTerminalLinks(term, {
+      store,
+      hostId,
+      terminalId,
+      worktreeId,
+      cwd: () => cwd,
+      behavior: () => (mobile || phone ? 'none' : clickBehavior.current),
+      show: setLink,
+      unavailable: () => store.notify(endedLabel.current('agent.fileUnavailable')),
+    })
     /** 칸에 맞는 크기를 잰다. 폰 크기로 쓰는 krill 터미널은 그 크기로 두고, 되돌릴 크기만 알린다. */
     const measure = () => {
       if (el.clientWidth <= 0 || el.clientHeight <= 0) return { cols: term.cols, rows: term.rows }
@@ -241,7 +252,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       batcher.flush()
       onData.dispose()
       session.dispose()
-      clearFiles()
+      clearLinks()
       term.dispose()
       termRef.current = null
     }
@@ -295,6 +306,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       data-terminal-pane
       onKeyDownCapture={(e) => {
         if (
+          link ||
           handoff ||
           fork ||
           adding ||
@@ -425,6 +437,14 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
           </div>
         )}
       </div>
+      {link && (
+        <LinkMenu
+          action={link}
+          close={() => setLink(undefined)}
+          open={link.open}
+          failed={() => store.notify(t('notes.copyFailed'))}
+        />
+      )}
       {handoff && active && (
         <HandoffDialog
           key={JSON.stringify([pane.hostId, pane.terminalId])}

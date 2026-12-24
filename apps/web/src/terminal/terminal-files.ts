@@ -1,7 +1,5 @@
 import type { ILinkProvider, Terminal } from '@xterm/xterm'
-import { worktreeOf, type PitterStore } from '../api/store.js'
 import { isWideGlyphWrapPadding } from './session-context.js'
-import { linkClick } from './terminal-links.js'
 
 export type FileTarget = { path: string; line?: number; column?: number }
 type Location = { root?: string | undefined; cwd?: string | undefined }
@@ -83,7 +81,7 @@ export function fileTargets(text: string, location: Location = {}) {
 /** xterm의 한글은 두 칸이고 결합 문자는 한 칸이다. UTF-16 오프셋마다 실제 칸을 기록한다. */
 export function fileProvider(
   term: Terminal,
-  open: (target: FileTarget) => void,
+  activate: (event: MouseEvent, target: FileTarget) => void,
   location: () => Location = () => ({}),
 ): ILinkProvider {
   return {
@@ -125,59 +123,12 @@ export function fileProvider(
               text: match.text,
               range: { start, end: { x: end.x + width - 1, y: end.y } },
               activate(event: MouseEvent) {
-                if (linkClick(event)) {
-                  event.preventDefault()
-                  open(match.target)
-                }
+                activate(event, match.target)
               },
             },
           ]
         }),
       )
     },
-  }
-}
-
-export function registerFileLinks(
-  term: Terminal,
-  store: PitterStore,
-  hostId: string,
-  terminalId: string,
-  fallback?: string,
-  cwd?: () => string | undefined,
-) {
-  let revision = 0
-  const ref = () => worktreeOf(store.get(), hostId, terminalId)?.worktreeId ?? fallback
-  const provider = term.registerLinkProvider(
-    fileProvider(
-      term,
-      async ({ path, line, column }) => {
-        const id = ++revision
-        const worktreeId = ref()
-        const tab = store.get().activeTabId
-        if (!worktreeId || worktreeId.startsWith('krill:')) return
-        const slash = path.lastIndexOf('/')
-        try {
-          const entries = await store.client.files.list(hostId, worktreeId, slash < 0 ? '' : path.slice(0, slash))
-          if (id !== revision || ref() !== worktreeId || tab !== store.get().activeTabId) return
-          if (entries.some((f) => !f.dir && !f.link && f.name === path.slice(slash + 1)))
-            store.openFile({ hostId, worktreeId }, path, undefined, line, column)
-        } catch {
-          // 출력의 경로가 지워졌거나 현재 워크트리에서 찾을 수 없다.
-        }
-      },
-      () => {
-        const id = ref()
-        const root = store
-          .get()
-          .trees[hostId]?.flatMap((r) => r.worktrees)
-          .find((w) => w.id === id)?.rootPath
-        return { root, cwd: cwd?.() }
-      },
-    ),
-  )
-  return () => {
-    revision++
-    provider.dispose()
   }
 }

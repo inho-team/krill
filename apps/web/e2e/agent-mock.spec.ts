@@ -1133,3 +1133,20 @@ test('채팅 칸이 좁아지면 모델을 아이콘으로 바꾸고 덜 쓰는 
   await page.keyboard.press('Escape')
   await expect(input).toHaveValue('그대로 둘 초안')
 })
+
+test('채팅 웹 링크 메뉴에서 브라우저로 열기 전에는 외부로 이동하지 않는다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en&chat=markdown')
+  await page.evaluate(() => {
+    window.open = (url) => {
+      document.body.dataset.opened = String(url)
+      return null
+    }
+  })
+  await openMember(page, 1440)
+  await page.getByRole('log').locator('a[href="https://example.com/report"]').first().click()
+  const menu = page.getByRole('dialog', { name: 'https://example.com/report' })
+  await expect(menu).toBeVisible()
+  await expect(page.locator('body')).not.toHaveAttribute('data-opened', /.+/)
+  await menu.getByRole('button', { name: 'Open in browser' }).click()
+  await expect(page.locator('body')).toHaveAttribute('data-opened', 'https://example.com/report')
+})

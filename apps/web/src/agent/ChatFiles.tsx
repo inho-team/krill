@@ -1,35 +1,39 @@
-import { Check, Copy, FileText } from 'lucide-react'
+import { destination, linkAction, LinkMenu, type LinkAction } from './LinkMenu.js'
+import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePitter, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import type { FileTarget } from '../terminal/terminal-files.js'
-import { linkClick } from '../terminal/terminal-links.js'
+import { linkClick, browserUrl, openBrowserUrl } from '../terminal/terminal-links.js'
 import { remarkChatFiles } from './remark-chat-files.js'
 
-type Action = { target: FileTarget; anchor: HTMLElement }
 type Scope = {
   invalidate: () => void
-  plugin: ReturnType<typeof remarkChatFiles>
+  plugin: ReturnType<typeof remarkChatFiles> | undefined
   exists: (path: string, fresh?: boolean) => Promise<boolean>
-  select: (action: Action, direct: boolean) => void
+  select: (action: LinkAction, direct: boolean) => void
 }
 export const ChatFileScope = createContext<Scope | null>(null)
 
 type Props = { store: PitterStore; hostId: string; worktreeId: string | undefined; children: ReactNode }
 export function ChatFiles({ store, hostId, worktreeId, children }: Props) {
   const { t } = useI18n()
+  const {
+    settings: { terminalLinkClickBehavior: behavior },
+  } = usePitterSettings()
   const tree = usePitter(store, (s) => s.trees[hostId])
   const root = useMemo(
     () => tree?.flatMap((r) => r.worktrees).find((w) => w.id === worktreeId)?.rootPath,
     [tree, worktreeId],
   )
-  const [popup, setPopup] = useState<Action>()
+  const [popup, setPopup] = useState<LinkAction>()
   const scope = useMemo<Scope | null>(() => {
-    if (!worktreeId || worktreeId.startsWith('krill:')) return null
+    const local = worktreeId && !worktreeId.startsWith('krill:')
     // 같은 폴더의 파일이 반복되면 한 번만 조회한다. 열 때는 최신 목록으로 다시 확인한다.
     let ticket = 0
     const folders = new Map<string, Promise<Set<string>>>()
     const exists = async (path: string, fresh = false) => {
+      if (!local) return false
       const slash = path.lastIndexOf('/')
       const dir = slash < 0 ? '' : path.slice(0, slash)
       let result = folders.get(dir)
@@ -47,15 +51,21 @@ export function ChatFiles({ store, hostId, worktreeId, children }: Props) {
       invalidate: () => {
         ticket++
       },
-      plugin: remarkChatFiles(root),
+      plugin: local ? remarkChatFiles(root) : undefined,
       exists,
       select: (action, direct) => {
         const id = ++ticket
-        if (!direct) {
+        if (!direct && behavior === 'none') return
+        if (!direct && behavior !== 'open') {
           setPopup(action)
           return
         }
         setPopup(undefined)
+        if (typeof action.target === 'string') {
+          openBrowserUrl(action.target)
+          return
+        }
+        if (!local) return
         const tab = store.get().activeTabId
         const { path, line, column } = action.target
         void exists(path, true).then((found) => {
@@ -68,7 +78,7 @@ export function ChatFiles({ store, hostId, worktreeId, children }: Props) {
         })
       },
     }
-  }, [store, hostId, worktreeId, root, t])
+  }, [store, hostId, worktreeId, root, t, behavior])
   useLayoutEffect(
     () => () => {
       scope?.invalidate()
@@ -80,7 +90,7 @@ export function ChatFiles({ store, hostId, worktreeId, children }: Props) {
     <ChatFileScope.Provider value={scope}>
       {children}
       {popup && scope && (
-        <FileMenu
+        <LinkMenu
           action={popup}
           close={() => setPopup(undefined)}
           open={() => scope.select(popup, true)}
@@ -88,6 +98,27 @@ export function ChatFiles({ store, hostId, worktreeId, children }: Props) {
         />
       )}
     </ChatFileScope.Provider>
+  )
+}
+
+export function ChatWebLink({ href, children }: { href: string; children: ReactNode }) {
+  const scope = useContext(ChatFileScope)
+  const url = browserUrl(href)
+  if (!url) return <>{children}</>
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(e) => {
+        if (!scope || e.button !== 0 || e.altKey || e.shiftKey) return
+        e.preventDefault()
+        e.stopPropagation()
+        scope.select(linkAction(url, e.currentTarget, e.nativeEvent), linkClick(e.nativeEvent))
+      }}
+    >
+      {children}
+    </a>
   )
 }
 
@@ -139,7 +170,7 @@ export function ChatFile({
       onClick={(e) => {
         if (e.button !== 0 || e.altKey || !window.getSelection()?.isCollapsed) return
         e.stopPropagation()
-        scope.select({ target, anchor: e.currentTarget }, linkClick(e.nativeEvent))
+        scope.select(linkAction(target, e.currentTarget, e.nativeEvent), linkClick(e.nativeEvent))
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -151,97 +182,5 @@ export function ChatFile({
     >
       {children}
     </span>
-  )
-}
-
-function destination({ path, line, column }: FileTarget) {
-  return path + (line ? ':' + line : '') + (column ? ':' + column : '')
-}
-
-function FileMenu({
-  action,
-  open,
-  close,
-  failed,
-}: {
-  action: Action
-  open: () => void
-  close: () => void
-  failed: () => void
-}) {
-  const { t } = useI18n()
-  const ref = useRef<HTMLDivElement>(null)
-  const [copied, setCopied] = useState(false)
-  const label = destination(action.target)
-  useLayoutEffect(() => {
-    const el = ref.current!
-    const { anchor } = action
-    el.showPopover()
-    const rect = anchor.getBoundingClientRect()
-    el.style.left = Math.max(8, Math.min(rect.left, innerWidth - el.offsetWidth - 8)) + 'px'
-    el.style.top =
-      Math.max(
-        8,
-        rect.top >= el.offsetHeight + 14
-          ? rect.top - el.offsetHeight - 6
-          : Math.min(innerHeight - el.offsetHeight - 8, rect.bottom + 6),
-      ) + 'px'
-    const hide = () => el.hidePopover()
-    const scroll = (e: Event) => {
-      if (!el.contains(e.target as Node)) hide()
-    }
-    window.addEventListener('resize', hide)
-    document.addEventListener('scroll', scroll, true)
-    el.querySelector<HTMLButtonElement>('.chat-file-open')?.focus({ preventScroll: true })
-    return () => {
-      document.removeEventListener('scroll', scroll, true)
-      window.removeEventListener('resize', hide)
-      hide()
-    }
-  }, [action])
-  return (
-    <div
-      ref={ref}
-      className="chat-file-menu"
-      role="dialog"
-      aria-label={label}
-      popover="auto"
-      onToggle={(e) => {
-        if (!e.currentTarget.matches(':popover-open')) close()
-      }}
-      onKeyDown={(e) => {
-        e.stopPropagation()
-        if (e.key === 'Escape') {
-          e.preventDefault()
-          close()
-          action.anchor.focus({ preventScroll: true })
-        }
-      }}
-    >
-      <div>
-        <span className="mono" title={label}>
-          {label}
-        </span>
-        <button
-          type="button"
-          aria-label={t(copied ? 'agent.code.copied' : 'agent.copyPath')}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(action.target.path)
-              setCopied(true)
-            } catch {
-              failed()
-            }
-          }}
-        >
-          {copied ? <Check size={14} /> : <Copy size={14} />}
-        </button>
-      </div>
-      <button type="button" className="chat-file-open" onClick={open}>
-        <FileText size={15} />
-        {t('agent.openFile')}
-      </button>
-    </div>
   )
 }

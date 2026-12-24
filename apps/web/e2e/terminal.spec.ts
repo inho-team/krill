@@ -168,7 +168,11 @@ test('웹 주소는 일반 클릭으로 열리지 않고 보조키를 누르면 
   const pos = { x: 52, y: box.y - (await screen.boundingBox())!.y + box.height / 2 }
   await screen.hover({ position: pos })
   await screen.click({ position: pos })
+  const actions = page.getByRole('dialog', { name: 'https://example.org/path' })
+  await expect(actions.getByRole('button', { name: 'Open in browser' })).toBeFocused()
   await expect(page.locator('body')).not.toHaveAttribute('data-link', /.+/)
+  await page.keyboard.press('Escape')
+  await expect(actions).toHaveCount(0)
   await screen.click({
     position: pos,
     modifiers: [(await page.evaluate(() => navigator.platform.startsWith('Mac'))) ? 'Meta' : 'Control'],
@@ -193,10 +197,11 @@ test('실제 셸의 상대 경로를 눌러 시험 워크트리 파일의 두 �
   const box = (await row.boundingBox())!
   const position = { x: 51, y: box.y - (await screen.boundingBox())!.y + box.height / 2 }
   await screen.hover({ position })
-  await screen.click({
-    position,
-    modifiers: [(await page.evaluate(() => navigator.platform.startsWith('Mac'))) ? 'Meta' : 'Control'],
-  })
+  await screen.click({ position })
+  await page
+    .getByRole('dialog', { name: 'pitter-link-probe.txt:2:1' })
+    .getByRole('button', { name: 'Open file' })
+    .click()
   const file = page.locator('[data-file-view="pitter-link-probe.txt"]')
   await expect(file).toContainText('second')
   await expect(file.locator('[data-line="2"]')).toHaveCount(1)

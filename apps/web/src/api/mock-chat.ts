@@ -295,6 +295,12 @@ export function mockChat(kind: string | null): MockChat | undefined {
       cwd: '/project/docs/release',
       terminalOutput: '/project/docs/install/mac-mini.md#L1C4',
     }
+  if (kind === 'url-actions')
+    return {
+      working: false,
+      items: [],
+      terminalOutput: 'https://example.org/report\r\n\x1b]8;;https://example.org/osc\x07Open report\x1b]8;;\x07',
+    }
   if (kind === 'paths') return { working: false, items: [], terminalOutput: '오류 docs/install/mac-mini.md:2:4' }
   if (kind === 'outputs')
     return {

@@ -69,11 +69,13 @@ test('general: theme, accent, language and font go to settings', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Light' }))
   fireEvent.click(screen.getByRole('button', { name: 'Accent #8FB4FF' }))
   fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'ko' } })
+  fireEvent.change(screen.getByLabelText('Terminal and chat links'), { target: { value: 'open' } })
   fireEvent.change(screen.getByLabelText('Terminal font'), { target: { value: 'd2coding:14' } })
   await flush()
   expect(fake.settingsCalls).toEqual([
     { theme: 'light' },
     { accent: '#8FB4FF' },
+    { terminalLinkClickBehavior: 'open' },
     { terminalFont: 'd2coding', terminalSize: 14 },
   ])
   expect(calls.lang).toEqual(['ko'])

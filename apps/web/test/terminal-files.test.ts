@@ -31,7 +31,7 @@ test('한글이 앞에 있고 여러 줄로 이어진 링크의 양 끝은 실�
       const link = links![0]!
       expect(link.range).toEqual({ start: { x: 6, y: 1 }, end: { x: 6, y: 2 } })
       link.activate(new MouseEvent('click'), link.text)
-      expect(open).not.toHaveBeenCalled()
+      expect(open).toHaveBeenLastCalledWith(expect.any(MouseEvent), { path: 'src/test.ts', line: 2 })
     }
   } finally {
     term.dispose()

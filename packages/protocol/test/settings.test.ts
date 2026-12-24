@@ -2,6 +2,13 @@ import { describe, expect, test } from 'vitest'
 import { ACCENTS, DEFAULT_SETTINGS, mergeSettings, SettingsPatch } from '../src/index.js'
 
 describe('설정', () => {
+  test('링크 설정이 없는 기기는 메뉴를 띄우고 다른 설정을 바꿔도 선택을 보존한다', () => {
+    expect(mergeSettings(DEFAULT_SETTINGS, {}).terminalLinkClickBehavior).toBe('actions')
+    const value = mergeSettings(DEFAULT_SETTINGS, SettingsPatch.parse({ terminalLinkClickBehavior: 'none' }))
+    expect(mergeSettings(value, { theme: 'light' }).terminalLinkClickBehavior).toBe('none')
+    expect(SettingsPatch.safeParse({ terminalLinkClickBehavior: 'invalid' }).success).toBe(false)
+  })
+
   test('기본값', () => {
     expect(DEFAULT_SETTINGS.theme).toBe('dark')
     expect(DEFAULT_SETTINGS.accent).toBe(ACCENTS[0])

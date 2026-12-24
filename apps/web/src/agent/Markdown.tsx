@@ -1,4 +1,4 @@
-import { ChatFile, ChatFileScope } from './ChatFiles.js'
+import { ChatFile, ChatFileScope, ChatWebLink } from './ChatFiles.js'
 import { useContext, memo, useRef, useState, type ReactNode } from 'react'
 import ReactMarkdown, { type Components, type Options } from 'react-markdown'
 import remarkCjkFriendly from 'remark-cjk-friendly'
@@ -20,13 +20,7 @@ const plugins: Options['remarkPlugins'] = [
 const webUrl = (url: string) => (/^https?:\/\//i.test(url) ? url : '')
 
 function Link({ href, children }: { href?: string | undefined; children?: ReactNode }) {
-  return href ? (
-    <a href={href} target="_blank" rel="noopener noreferrer">
-      {children}
-    </a>
-  ) : (
-    <>{children}</>
-  )
+  return href ? <ChatWebLink href={href}>{children}</ChatWebLink> : <>{children}</>
 }
 
 function CodeBlock({ children }: { children?: ReactNode }) {
@@ -98,7 +92,7 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
     <div className="md">
       <ReactMarkdown
-        remarkPlugins={scope ? [...plugins, scope.plugin] : plugins}
+        remarkPlugins={scope?.plugin ? [...plugins, scope.plugin] : plugins}
         components={components}
         urlTransform={webUrl}
       >

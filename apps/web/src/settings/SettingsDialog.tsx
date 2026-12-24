@@ -297,6 +297,20 @@ function General({ local, lang, onLang, client }: Props) {
           />
         </div>
       </Row>
+      <Row title={t('settings.linkClick')} desc={t('settings.linkClickHint')}>
+        <select
+          aria-label={t('settings.linkClick')}
+          value={settings.terminalLinkClickBehavior}
+          onChange={(e) =>
+            void patch({ terminalLinkClickBehavior: e.target.value as PitterSettings['terminalLinkClickBehavior'] })
+          }
+          style={select}
+        >
+          <option value="actions">{t('settings.linkActions')}</option>
+          <option value="open">{t('settings.linkOpen')}</option>
+          <option value="none">{t('settings.linkNone')}</option>
+        </select>
+      </Row>
       <Row
         title={t('settings.terminalFont')}
         {...(settings.terminalFont === 'd2coding' ? { desc: t('settings.d2codingNote') } : {})}
