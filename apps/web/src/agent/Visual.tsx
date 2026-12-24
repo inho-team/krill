@@ -1,6 +1,8 @@
 import type { AgentVisual } from '@pitter/protocol'
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import { UI_FONT } from '../theme/fonts.js'
+import { useEscape } from '../theme/useEscape.js'
 import { useI18n } from '../i18n/index.js'
 import { CloseIcon, ExpandIcon, RefreshIcon } from '../theme/icons.js'
 import { VisualFrame, type VisualPage } from './VisualFrame.js'
@@ -176,10 +178,8 @@ function BigVisual({
   const close = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     close.current?.focus()
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [])
+  useEscape(onClose)
   return createPortal(
     <div
       className="kr"
@@ -192,6 +192,7 @@ function BigVisual({
         padding: mobile ? 0 : 24,
         background: 'rgba(0,0,0,.5)',
         color: 'var(--text)',
+        fontFamily: UI_FONT,
       }}
     >
       <div

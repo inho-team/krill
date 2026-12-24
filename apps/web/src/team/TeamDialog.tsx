@@ -210,7 +210,7 @@ export function TeamDialog({ team, members, spaces, onSave, onCreateAndEdit, onD
                         color: lead ? 'var(--accent)' : 'var(--muted)',
                       }}
                     >
-                      {lead ? '★ Lead' : '☆'}
+                      {lead ? `★ ${t('teamDlg.lead')}` : '☆'}
                     </button>
                   )}
                 </span>
@@ -281,7 +281,11 @@ export function TeamDialog({ team, members, spaces, onSave, onCreateAndEdit, onD
               )
             })}
           </div>
-          <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>{t('settings.laterNote')}</span>
+          {team && d.workflow !== team.workflow && (
+            <span role="note" style={{ fontSize: 11.5, color: 'var(--hash)' }}>
+              {t('teamDlg.workflowReplace')}
+            </span>
+          )}
         </div>
       </div>
     </DialogFrame>

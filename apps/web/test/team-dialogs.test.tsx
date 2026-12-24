@@ -35,8 +35,6 @@ test('autoWrite follows the mockup template and role duty', () => {
     [
       'You are 서하, the Release manager on Release.',
       '- Write release notes in docs/release and keep tags and changelogs aligned with main.',
-      '- Check carefully and keep reports short.',
-      '- If you get stuck or go out of scope, stop and ask first.',
       '- When done, write the result and what is left on the ticket.',
     ].join('\n'),
   )
@@ -144,4 +142,32 @@ test('new team: name, colour, members with a lead, space and workflow', async ()
     pickUp: 'label',
     workflow: 'release',
   })
+})
+
+test('특성을 쓰다 Esc를 누르면 입력만 취소하고 창은 남는다', () => {
+  const { onClose } = member({ member: seoha })
+  fireEvent.click(screen.getByRole('button', { name: '+ Add custom' }))
+  fireEvent.keyDown(screen.getByRole('textbox', { name: '+ Add custom' }), { key: 'Escape' })
+  expect(screen.getByRole('button', { name: '+ Add custom' })).toBeTruthy()
+  expect(onClose).not.toHaveBeenCalled()
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(onClose).toHaveBeenCalledTimes(1)
+})
+
+test('있는 팀의 틀을 바꾸면 워크플로우가 바뀐다고 먼저 알린다', () => {
+  render(
+    <I18nProvider lang="en">
+      <TeamDialog
+        team={team('t1', 'Release')}
+        members={[]}
+        spaces={[]}
+        onSave={async () => undefined}
+        onClose={() => undefined}
+      />
+    </I18nProvider>,
+  )
+  expect(screen.queryByRole('note')).toBeNull()
+  const other = team('t1', 'Release').workflow === 'blank' ? /Review loop/ : /Blank workflow/
+  fireEvent.click(screen.getByRole('button', { name: other }))
+  expect(screen.getByRole('note').textContent).toContain('turns it off')
 })

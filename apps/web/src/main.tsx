@@ -164,7 +164,9 @@ function Shell({ store, who, lang, onLang }: { store: PitterStore; who: WhoAmI; 
     const note = phone
       ? who.keepPhoneSize
         ? t('mobile.phoneSizeKept')
-        : t('mobile.phoneSize', { minutes: who.restoreMinutes ?? 5 })
+        : who.restoreMinutes === 0
+          ? t('mobile.phoneSizeNow')
+          : t('mobile.phoneSize', { minutes: who.restoreMinutes ?? 5 })
       : undefined
     const renderTab = (tab: Tab, active: boolean) => {
       if (tab.kind === 'agent') return <AgentPane store={store} tab={tab} active={active} mobile />

@@ -163,9 +163,17 @@ export function SpacesScreen({
             </div>
           </section>
         )}
+        {hosts.length === 0 && <p style={{ margin: 0, color: 'var(--muted)' }}>{t('mobile.noHosts')}</p>}
         {hosts.map((host) => (
           <section key={host.id} data-kind="host" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div className="lbl">{host.name}</div>
+            <div className="lbl" style={{ display: 'flex', gap: 8 }}>
+              {host.name}
+              {host.state !== 'connected' && (
+                <span style={{ color: host.state === 'connecting' ? 'var(--hash)' : 'var(--redtext)' }}>
+                  {t(host.state === 'connecting' ? 'host.connecting' : 'host.disconnected')}
+                </span>
+              )}
+            </div>
             {(trees[host.id] ?? []).map((repo) => (
               <div key={repo.id} data-kind="repo" style={card}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 14 }}>

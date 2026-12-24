@@ -61,14 +61,20 @@ export const isBackLabel = (label?: string) => !!label && /^(reject|no|again|fai
 export function newNode(kind: NodeKind, title: string, nodes: WorkflowNode[], at?: { x: number; y: number }) {
   let i = nodes.length + 1
   while (nodes.some((n) => n.id === `s${i}`)) i++
-  const k = nodes.length
+  // 옆 칸, 다음 줄로 옮기며 다른 단계와 겹치지 않는 자리를 찾는다.
+  const free = (x: number, y: number) => !nodes.some((n) => Math.abs(n.x - x) < 260 && Math.abs(n.y - y) < 120)
+  let spot = at
+  for (let k = nodes.length; !spot; k++) {
+    const c = { x: 24 + (k % 3) * 290, y: 60 + Math.floor(k / 3) * 150 }
+    if (free(c.x, c.y)) spot = c
+  }
   return {
     id: `s${i}`,
     kind,
     title,
     sub: '',
-    x: at?.x ?? 24 + (k % 3) * 290,
-    y: at?.y ?? 60 + Math.floor(k / 3) * 150,
+    x: spot.x,
+    y: spot.y,
     config: structuredClone(DEFAULT_CONFIG[kind]),
   } satisfies WorkflowNode
 }

@@ -48,6 +48,25 @@ test('spaces screen lists worktrees with sessions', async () => {
   expect(store.get().tabs[1]).toMatchObject({ kind: 'agent', sessionId: 's1' })
 })
 
+test('spaces screen says which computer is offline and when there is none', async () => {
+  const { store } = await setup()
+  const view = (hosts: ReturnType<typeof store.get>['hosts']) => {
+    const s = { ...store, get: () => ({ ...store.get(), hosts }) }
+    const r = render(
+      <I18nProvider lang="en">
+        <SpacesScreen store={s} onOpen={() => {}} onNewTab={() => {}} onSettings={() => {}} />
+      </I18nProvider>,
+    )
+    const text = r.container.textContent
+    r.unmount()
+    return text
+  }
+  const hosts = store.get().hosts
+  expect(view(hosts)).not.toContain('Disconnected')
+  expect(view(hosts.map((h) => ({ ...h, state: 'disconnected' as const })))).toContain('Disconnected')
+  expect(view([])).toContain('No computers are connected')
+})
+
 test('session screen tab strip switches tabs', async () => {
   const { store } = await setup()
   act(() => {

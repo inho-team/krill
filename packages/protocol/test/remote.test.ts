@@ -27,7 +27,7 @@ test('rejects bad claim code', () => {
 
 test('remote patch bounds restore minutes', () => {
   expect(RemoteSettingsPatch.safeParse({ restoreMinutes: 5, keepPhoneSize: false }).success).toBe(true)
-  expect(RemoteSettingsPatch.safeParse({ restoreMinutes: 0 }).success).toBe(false)
+  expect(RemoteSettingsPatch.safeParse({ restoreMinutes: -1 }).success).toBe(false)
   expect(RemoteSettingsPatch.safeParse({ restoreMinutes: 121 }).success).toBe(false)
   expect(RemoteSettingsPatch.safeParse({ enabled: 'yes' }).success).toBe(false)
 })

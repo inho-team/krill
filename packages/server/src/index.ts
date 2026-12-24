@@ -47,6 +47,7 @@ import { NotesService } from './notes.js'
 import { mountReviewRoutes } from './review-routes.js'
 import { TicketsService } from './tickets.js'
 import { WorkflowsService } from './workflows.js'
+import { UsageGate } from './usage-gate.js'
 import { WorkflowEngine, type TicketEvent } from './workflow-engine.js'
 import {
   type BrowserSnapshot,
@@ -164,6 +165,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     tickets.unassign(id)
     workflows.dropOwner('member', id)
   })
+  teams.on('teamWorkflow', (id: string) => workflows.retemplate(id))
   teams.on('teamDeleted', (id: string) => workflows.dropOwner('team', id))
   const terminals = new Terminals({ deps, hosts, daemons, clientId: KRILL_CLIENT_ID })
   const worktrees = new WorktreeService(hosts, deps, terminals, notes)
@@ -196,7 +198,9 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     clientId: KRILL_CLIENT_ID,
     log,
   })
+  const usage = new UsageGate(() => readSettings(store).usage)
   const runner = new WorkflowEngine({
+    allowance: (hostId, engine) => usage.allowance(hostId, engine),
     workflows,
     tickets,
     teams,
@@ -212,7 +216,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
         const { sessionId, fence } = await deps.createAgentSession(hosts.connection(ref.hostId), {
           worktreeId: ref.worktreeId,
           agent: member.engine,
-          text: composeFirstMessage(member.instructions, text),
+          text: composeFirstMessage(member, text),
           ...(member.model ? { model: member.model } : {}),
         })
         agents.setFence(ref.hostId, sessionId, fence)
@@ -244,28 +248,34 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   workflows.on('workflows', (snap: WorkflowsSnapshot) => alerter.onWorkflows(snap))
   workflows.on('notice', (text: string) => alerter.onNotice(text))
   watcher.on('agents', (hostId: string, sessions: AgentSummary[]) => alerter.onAgents(hostId, sessions))
-  // 사용량 80%: 받을 곳(폰 구독 또는 맥 알림)이 있고 켜져 있을 때만 읽는다.
-  const usagePoll = setInterval(
-    () => {
-      if (!readSettings(store).usage.alert80 || (!push.has() && !opts.onAlert)) return
-      for (const h of hosts.summaries()) {
-        if (h.state !== 'connected') continue
-        try {
-          const u = hosts.usageFor(h.id)
-          void u.usage
-            .get(u.conn, {})
-            .then((engines) => alerter.onUsage(h.id, h.name, engines))
-            .catch((e: unknown) =>
-              log(`사용량 읽기 실패: ${h.id.slice(0, 8)}: ${e instanceof Error ? e.message : String(e)}`),
-            )
-        } catch {
-          // 그사이 끊긴 기기는 다음 차례에
-        }
+  // 사용량: 80% 알림을 받을 곳(폰 구독 또는 맥 알림)이 있거나, 한도를 보고 일을 맡길 워크플로우가 켜져 있을 때만 읽는다.
+  const readUsage = (onlyNew = false) => {
+    const alert = readSettings(store).usage.alert80 && (push.has() || !!opts.onAlert)
+    const gate = usage.wanted() && workflows.list().some((w) => w.on)
+    if (!alert && !gate) return
+    for (const h of hosts.summaries()) {
+      if (h.state !== 'connected' || (onlyNew && (!gate || !usage.claim(h.id)))) continue
+      try {
+        const u = hosts.usageFor(h.id)
+        void u.usage
+          .get(u.conn, {})
+          .then((engines) => {
+            usage.set(h.id, engines)
+            if (alert) alerter.onUsage(h.id, h.name, engines)
+          })
+          .catch((e: unknown) =>
+            log(`사용량 읽기 실패: ${h.id.slice(0, 8)}: ${e instanceof Error ? e.message : String(e)}`),
+          )
+      } catch {
+        // 그사이 끊긴 기기는 다음 차례에
       }
-    },
-    opts.usagePollMs ?? 5 * 60_000,
-  )
+    }
+  }
+  const usagePoll = setInterval(() => readUsage(), opts.usagePollMs ?? 5 * 60_000)
   usagePoll.unref()
+  // 기기가 붙거나 워크플로우를 켜면 다음 차례를 기다리지 않고 한 번 읽는다.
+  hosts.on('hosts', () => readUsage(true))
+  workflows.on('workflows', () => readUsage(true))
   runner.recover()
   tickets.on('ticketEvent', (ev: TicketEvent) => runner.onTicket(ev))
   watcher.on('agents', () => runner.onAgents())

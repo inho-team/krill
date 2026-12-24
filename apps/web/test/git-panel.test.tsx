@@ -229,3 +229,8 @@ test('commit draft survives closing the panel and stays with its worktree', asyn
   expect(title().value).toBe('')
   expect(body().value).toBe('')
 })
+
+test('목록이 전부가 아니면 알린다', async () => {
+  await setup({ status: { ...sampleStatus(), incomplete: true } })
+  expect(screen.getByRole('note').textContent).toContain('Some files are missing')
+})

@@ -219,14 +219,14 @@ export function RemotePanel({ client, local, cloudflarePollMs }: RemotePanelProp
         <span style={{ flex: 1 }}>{t('remote.restoreMinutes')}</span>
         <input
           type="number"
-          min={1}
+          min={0}
           max={120}
           key={status?.restoreMinutes}
           defaultValue={status?.restoreMinutes ?? 5}
           disabled={!status || busy || status.keepPhoneSize}
           onBlur={(e) => {
-            const n = Math.round(Number(e.target.value))
-            if (n >= 1 && n <= 120 && n !== status?.restoreMinutes) patch({ restoreMinutes: n })
+            const n = e.target.value === '' ? -1 : Math.round(Number(e.target.value))
+            if (n >= 0 && n <= 120 && n !== status?.restoreMinutes) patch({ restoreMinutes: n })
           }}
           style={{
             width: 72,

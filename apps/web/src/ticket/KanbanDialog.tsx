@@ -8,10 +8,11 @@ import {
   type Ticket,
   type TicketStatus,
 } from '@pitter/protocol'
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { Avatar } from '../chrome/AgentsPanel.js'
 import { useI18n } from '../i18n/index.js'
 import { CloseIcon, PlusIcon } from '../theme/icons.js'
+import { useEscape } from '../theme/useEscape.js'
 import { STATUS_DOT, assigneeOf } from './tags.js'
 
 type Props = {
@@ -32,11 +33,7 @@ export function KanbanDialog({ tickets, members, agents, onMove, onOpen, onNew, 
   const [over, setOver] = useState<TicketStatus>()
   // jsdom·브라우저 모두에서 쓰도록 끌고 있는 카드는 상태로 기억한다.
   const dragging = useRef<string | undefined>(undefined)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  useEscape(onClose)
   const shown = needOnly ? tickets.filter((k) => ticketNote(k, members, agents) === 'need') : tickets
   /** before 카드 바로 위, 없으면 열 맨 아래. */
   const drop = (status: TicketStatus, before?: Ticket) => {

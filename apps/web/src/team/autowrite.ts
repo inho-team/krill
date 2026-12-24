@@ -10,15 +10,13 @@ const DUTIES: Record<string, string> = {
 }
 const OTHER = 'Stay within the ticket scope and record results on the ticket when done.'
 
-/** 이름·역할·팀으로 지시문 초안을 만든다(시안 Auto-write 틀). LLM을 부르지 않는다. */
+/** 이름·역할·팀으로 지시문 초안을 만든다(시안 Auto-write 틀). 성격은 서버가 첫 메시지에 따로 붙인다. LLM을 부르지 않는다. */
 export function autoWrite({ name, role, team }: { name: string; role: string; team: string }): string {
   const who = role ? `the ${role}` : 'a member'
   const where = team ? ` on ${team}` : ''
   return [
     `You are ${name}, ${who}${where}.`,
     `- ${DUTIES[role] ?? OTHER}`,
-    '- Check carefully and keep reports short.',
-    '- If you get stuck or go out of scope, stop and ask first.',
     '- When done, write the result and what is left on the ticket.',
   ].join('\n')
 }

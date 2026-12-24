@@ -80,6 +80,7 @@ export function ChecksList(p: {
     setBusy(true)
     try {
       await client.review.rerun(hostId, askOf(worktreeId, p.pr))
+      setOpen(undefined)
       await p.onRestarted()
     } catch (e) {
       p.store.notify(e)
@@ -123,7 +124,8 @@ export function ChecksList(p: {
         p.checks.map((c) => {
           const state = stateOf(c)
           const key = keyOf(c)
-          const mine = open?.key === key ? open : undefined
+          // 다시 돌기 시작한 검사에는 옛 실패 출력을 보이지 않는다.
+          const mine = state === 'fail' && open?.key === key ? open : undefined
           const url = webUrl(c.url)
           const output = mine?.details ? outputOf(mine.details) : ''
           const line = (

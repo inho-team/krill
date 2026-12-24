@@ -2,6 +2,7 @@ import { DEFAULT_PERSONALITY, ENGINES, type Member, type Personality, type Team 
 import { useState } from 'react'
 import { EngineMark } from '../agent/EngineMark.js'
 import { Avatar } from '../chrome/AgentsPanel.js'
+import type { MessageKey } from '../i18n/en.js'
 import { useI18n } from '../i18n/index.js'
 import { ChevronDown, WorkflowIcon } from '../theme/icons.js'
 import { autoWrite } from './autowrite.js'
@@ -17,7 +18,13 @@ export type MemberDraft = {
   teamIds: string[]
 }
 
-const TRAITS = ['Thorough', 'Test first', 'Keeps docs updated', 'Small commits']
+/** 준비해 둔 특성. 에이전트에게는 영어 이름을 그대로 보낸다. */
+const TRAITS: Record<string, MessageKey> = {
+  Thorough: 'member.trait.thorough',
+  'Test first': 'member.trait.testFirst',
+  'Keeps docs updated': 'member.trait.docs',
+  'Small commits': 'member.trait.commits',
+}
 const ENGINE_SUB: Record<Member['engine'], string> = { claude: 'Anthropic', codex: 'OpenAI', gemini: 'Google' }
 
 type Props = {
@@ -119,7 +126,7 @@ export function MemberDialog({
               aria-label={t('member.name')}
               value={d.name}
               maxLength={64}
-              placeholder="e.g. 서하"
+              placeholder={t('member.nameHint')}
               onChange={(e) => setD({ ...d, name: e.target.value })}
               style={input}
             />
@@ -130,7 +137,7 @@ export function MemberDialog({
               aria-label={t('member.role')}
               value={d.role}
               maxLength={60}
-              placeholder="e.g. QA"
+              placeholder={t('member.roleHint')}
               onChange={(e) => setD({ ...d, role: e.target.value })}
               style={input}
             />
@@ -170,8 +177,8 @@ export function MemberDialog({
                 label={t('member.tone')}
                 value={p.tone}
                 options={[
-                  ['polite', 'Polite'],
-                  ['casual', 'Casual'],
+                  ['polite', t('member.tone.polite')],
+                  ['casual', t('member.tone.casual')],
                 ]}
                 onPick={(tone) => setP({ tone })}
               />
@@ -179,8 +186,8 @@ export function MemberDialog({
                 label={t('member.reporting')}
                 value={p.reporting}
                 options={[
-                  ['brief', 'Brief'],
-                  ['detailed', 'Detailed'],
+                  ['brief', t('member.reporting.brief')],
+                  ['detailed', t('member.reporting.detailed')],
                 ]}
                 onPick={(reporting) => setP({ reporting })}
               />
@@ -188,14 +195,14 @@ export function MemberDialog({
                 label={t('member.whenStuck')}
                 value={p.whenStuck}
                 options={[
-                  ['ask', 'Ask first'],
-                  ['autonomous', 'Autonomous'],
+                  ['ask', t('member.whenStuck.ask')],
+                  ['autonomous', t('member.whenStuck.autonomous')],
                 ]}
                 onPick={(whenStuck) => setP({ whenStuck })}
               />
             </div>
             <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, color: 'var(--text4)' }}>
-              <span>Careful</span>
+              <span>{t('member.workStyle.careful')}</span>
               <input
                 type="range"
                 aria-label={t('member.workStyle')}
@@ -205,12 +212,12 @@ export function MemberDialog({
                 onChange={(e) => setP({ workStyle: Number(e.target.value) })}
                 style={{ flex: 1, accentColor: 'var(--accent)' }}
               />
-              <span>Bold refactors</span>
+              <span>{t('member.workStyle.bold')}</span>
             </label>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {[...new Set([...TRAITS, ...p.traits])].map((x) => (
+              {[...new Set([...Object.keys(TRAITS), ...p.traits])].map((x) => (
                 <Chip key={x} on={p.traits.includes(x)} onClick={() => setP({ traits: toggle(p.traits, x) })}>
-                  {x}
+                  {TRAITS[x] ? t(TRAITS[x]) : x}
                 </Chip>
               ))}
               {custom === undefined ? (
@@ -239,7 +246,11 @@ export function MemberDialog({
                       setP({ traits: [...new Set([...p.traits, custom.trim()])] })
                       setCustom(undefined)
                     }
-                    if (e.key === 'Escape') setCustom(undefined)
+                    if (e.key === 'Escape') {
+                      // 창까지 닫지 않는다.
+                      e.preventDefault()
+                      setCustom(undefined)
+                    }
                   }}
                   style={{ ...input, height: 28, width: 160, fontSize: 12.5, borderRadius: 999 }}
                 />

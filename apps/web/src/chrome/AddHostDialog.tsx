@@ -4,6 +4,7 @@ import { ApiFailure } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 import { useCoarsePointer } from '../mobile/layout.js'
 import { CloseIcon } from '../theme/icons.js'
+import { useEscape } from '../theme/useEscape.js'
 
 type Props = {
   hasLocal: boolean
@@ -16,6 +17,7 @@ type Props = {
 export function AddHostDialog({ hasLocal, onClose, onAdd, onConnectLocal }: Props) {
   const { t } = useI18n()
   const touch = useCoarsePointer()
+  useEscape(onClose)
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
