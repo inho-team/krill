@@ -51,4 +51,5 @@ pitter video render episode.json --final --wait      # 장면 번호 없는 out.
 - `action.video` 노드는 회차 폴더의 `audio/`를 읽는다. 음성 폴더를 따로 고르는 설정은 없다.
 - 녹음 나누기에는 whisper-cli와 모델, `uv`가 필요하다. 이 문서의 확인에는 넣지 않았다(가짜 엔진으로 한 서버 시험만 있다).
 - 데스크톱의 Electron 시험은 다른 작업으로 기기가 바쁠 때 시간 초과로 흔들린다. `vitest run --dir test --no-file-parallelism`으로 하나씩 돌리면 통과한다.
-- CI의 엔진 단계(`video-engine`)는 아직 한 번도 돌지 않았다. 푸시한 뒤 Pretendard가 없는 환경에서 글자 시험이 통과하는지 확인해야 한다.
+- 화면이 그대로인지 보는 엔진 시험은 Pretendard로 그린 값과 견준다. 글꼴이 없는 기기에서는 실패하므로 CI가 먼저 글꼴을 설치한다.
+- 작업 목록은 `pitter.db`의 `video_jobs` 테이블(스키마 3단계)에 둔다.

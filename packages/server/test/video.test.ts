@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import { tempStore } from './temp-store.js'
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -38,22 +39,7 @@ class FakeChild extends EventEmitter {
   }
 }
 
-function docs() {
-  const rows = new Map<string, { value: unknown; at: number }>()
-  return {
-    rows,
-    listDocs: (kind: string) =>
-      [...rows]
-        .filter(([k]) => k.startsWith(`${kind}:`))
-        .sort((a, b) => a[1].at - b[1].at)
-        .map(([, r]) => structuredClone(r.value)),
-    saveDoc: (kind: string, id: string, value: unknown, at: number) =>
-      void rows.set(`${kind}:${id}`, { value: structuredClone(value), at }),
-    deleteDoc: (kind: string, id: string) => void rows.delete(`${kind}:${id}`),
-  }
-}
-
-function setup(over: { store?: ReturnType<typeof docs>; tools?: string[]; engine?: boolean } = {}) {
+function setup(over: { store?: ReturnType<typeof tempStore>; tools?: string[]; engine?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'pitter-video-'))
   const bin = join(dir, 'bin')
   mkdirSync(bin)
@@ -64,7 +50,7 @@ function setup(over: { store?: ReturnType<typeof docs>; tools?: string[]; engine
   mkdirSync(dirname(episode))
   writeFileSync(episode, '{}')
   const children: FakeChild[] = []
-  const store = over.store ?? docs()
+  const store = over.store ?? tempStore()
   let n = 0
   let clock = 1000
   const video = new VideoService({
@@ -130,7 +116,7 @@ test('렌더 작업을 엔진 인자로 띄우고 진행률과 산출물을 기�
     { name: 'out.srt', bytes: 2 },
     { name: 'out.render-log.json', bytes: 2 },
   ])
-  expect((t.store.listDocs('video') as VideoJob[])[0]!.status).toBe('done')
+  expect(t.store.videoJobs.list()[0]!.status).toBe('done')
 })
 
 test('게시본은 장면 번호를 끄고 out.publish.mp4로 낸다', () => {
@@ -256,7 +242,7 @@ test('끝난 작업은 최근 것만 남긴다', async () => {
   }
   expect(t.video.list()).toHaveLength(VIDEO_JOBS_KEPT)
   expect(t.video.list()[0]!.id).toBe('v4')
-  expect(t.store.listDocs('video')).toHaveLength(VIDEO_JOBS_KEPT)
+  expect(t.store.videoJobs.list()).toHaveLength(VIDEO_JOBS_KEPT)
 })
 
 test('wait는 작업이 끝나면 바로, 아니면 시간이 지나 돌아온다', async () => {

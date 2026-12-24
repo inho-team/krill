@@ -1,5 +1,6 @@
 // 실제 vengine으로 예제 회차를 렌더한다. 엔진을 빌드하지 않았으면 건너뛴다
 // (`node packages/video-engine/scripts/build.mjs`).
+import { tempStore } from './temp-store.js'
 import { cpSync, existsSync, mkdtempSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -19,13 +20,8 @@ test.skipIf(!existsSync(engine))(
     const dir = mkdtempSync(join(tmpdir(), 'pitter-video-real-'))
     cpSync(join(root, 'examples/hello'), join(dir, 'hello'), { recursive: true })
     const episode = join(dir, 'hello/episode.json')
-    const rows = new Map<string, unknown>()
     const video = new VideoService({
-      store: {
-        listDocs: () => [...rows.values()],
-        saveDoc: (_k, id, v) => void rows.set(id, structuredClone(v)),
-        deleteDoc: (_k, id) => void rows.delete(id),
-      },
+      store: tempStore(),
       engine,
       themesDir: join(dir, 'themes'),
       log: () => undefined,
@@ -84,13 +80,8 @@ test.skipIf(!existsSync(engine))(
     const dir = mkdtempSync(join(tmpdir(), 'pitter-video-real-'))
     cpSync(join(root, 'examples/hello'), join(dir, 'hello'), { recursive: true })
     const episode = join(dir, 'hello/episode.json')
-    const rows = new Map<string, unknown>()
     const video = new VideoService({
-      store: {
-        listDocs: () => [...rows.values()],
-        saveDoc: (_k, id, v) => void rows.set(id, structuredClone(v)),
-        deleteDoc: (_k, id) => void rows.delete(id),
-      },
+      store: tempStore(),
       engine,
       themesDir: join(dir, 'themes'),
       log: () => undefined,

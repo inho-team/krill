@@ -19,6 +19,7 @@ import { read, send, start, wait } from './messages.js'
 import { task } from './tasks.js'
 import { terminal } from './terminals.js'
 import { video } from './video.js'
+import { tool, type Exec } from './tools.js'
 import { skillGuide, skillNames } from './skills.js'
 
 export type Io = {
@@ -35,6 +36,8 @@ export type Io = {
   uuid(): string
   now(): number
   fetch: typeof fetch
+  /** 도구 프로그램을 띄우는 방법. 없으면 자식 프로세스로 띄운다. */
+  exec?: Exec
 }
 
 const isHelp = (s: string | undefined) => s === '--help' || s === '-h'
@@ -98,6 +101,11 @@ const USAGE = `사용법:
   pitter video show <작업 ID> [--json]
   pitter video wait <작업 ID> [--timeout 초] [--json]
   pitter video cancel <작업 ID> [--json]
+  pitter tool list [--json]
+  pitter tool show <이름> [--json]
+  pitter tool save <폴더> [--json]
+  pitter tool pull <이름> [--to 폴더] [--force] [--json]
+  pitter tool run <이름> [--timeout 초] [-- 인자…]
   pitter skills list
   pitter skills get <이름>
   pitter update (다른 기기에 설치한 명령만)
@@ -190,8 +198,8 @@ function skills(command: string | undefined, argv: string[], io: Io): void {
   io.out(guide)
 }
 
-/** krill 명령. 0 성공, 1 실행 실패, 2 잘못된 사용법, 3 사용자의 답을 기다리거나 사용자가 브라우저 공간을 씀. */
-export async function run(argv: string[], io: Io): Promise<0 | 1 | 2 | 3> {
+/** krill 명령. 0 성공, 1 실행 실패, 2 잘못된 사용법, 3 사용자의 답을 기다리거나 사용자가 브라우저 공간을 씀. tool run은 도구의 종료 코드를 낸다. */
+export async function run(argv: string[], io: Io): Promise<number> {
   const [group, command, ...rest] = argv
   try {
     if (isHelp(group) || isHelp(command)) throw new HelpAsked()
@@ -201,6 +209,7 @@ export async function run(argv: string[], io: Io): Promise<0 | 1 | 2 | 3> {
     if (message) return await message(rest, io)
     if (group === 'task') return await task(command, rest, io)
     if (group === 'terminal') return await terminal(command, rest, io)
+    if (group === 'tool') return await tool(command, rest, io, io.exec)
     if (group === 'browser' && connectionFile(io))
       throw new CliError('브라우저 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.')
     if (group === 'browser') return await browser(command, rest, io)

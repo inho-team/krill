@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { run } from '../src/run.js'
-import { rig } from './helpers.js'
+import { rig, toolFolder } from './helpers.js'
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
@@ -10,7 +10,7 @@ test('스킬 목록과 본문을 낸다(앱이 꺼져 있어도)', async () => {
   const list = rig({ noFile: true })
   expect(await run(['skills', 'list'], list.io)).toBe(0)
   expect(list.out()).toBe(
-    'pitter-agents\npitter-browser\npitter-computer\npitter-team\npitter-terminals\npitter-tickets\npitter-video\npitter-work\npitter-workspaces\n',
+    'pitter-agents\npitter-browser\npitter-computer\npitter-team\npitter-terminals\npitter-tickets\npitter-tools\npitter-video\npitter-work\npitter-workspaces\n',
   )
   const get = rig({ noFile: true })
   expect(await run(['skills', 'get', 'pitter-tickets'], get.io)).toBe(0)
@@ -32,6 +32,7 @@ const SKILLS = [
   'pitter-team',
   'pitter-terminals',
   'pitter-tickets',
+  'pitter-tools',
   'pitter-video',
   'pitter-workspaces',
 ]
@@ -44,12 +45,21 @@ test.each(SKILLS)('%s 본문에 나온 명령은 모두 실제로 받는다', as
   for (const line of lines) {
     const argv = [...line.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]!).slice(1)
     // 예시는 그대로 실행돼야 한다. 본문 파일 자리만 실제 파일로 바꾼다(stdin은 비어 있다).
-    const r = rig(name === 'pitter-computer' ? { me: 's1', stdin: '글' } : {})
+    const r = rig(name === 'pitter-computer' ? { me: 's1', stdin: '글' } : name === 'pitter-tools' ? { me: 's1' } : {})
     const body = join(r.dir, 'body.md')
     writeFileSync(body, name === 'pitter-browser' ? 'await space.pages()' : '본문')
     expect(
       await run(
-        argv.map((a) => (a === '/path/to/body.md' ? body : a)),
+        argv.map((a) =>
+          a === '/path/to/body.md'
+            ? body
+            : // 올릴 때는 도구가 든 폴더, 받을 때는 빈 자리다.
+              a === '/path/to/tool-folder' || (a === '/path/to/new-folder' && argv[1] === 'save')
+              ? toolFolder(r.dir)
+              : a === '/path/to/new-folder'
+                ? join(r.dir, 'pulled')
+                : a,
+        ),
         r.io,
       ),
       `${line}\n${r.err()}`,
@@ -84,8 +94,9 @@ test('터미널 스킬은 출력을 지시로 보지 않고, 거부되면 우회
   expect(guide).toContain('Do not work around')
 })
 
-// 앱이 있는 컴퓨터에서만 되는 스킬은 다른 기기에 놓지 않는다.
-const REMOTE = SKILLS.filter((s) => s !== 'pitter-browser' && s !== 'pitter-video')
+// 브라우저, 도구(첫 단계), 영상은 앱이 있는 컴퓨터에서만 쓴다. 다른 기기에 놓지 않는다.
+const LOCAL = ['pitter-browser', 'pitter-tools', 'pitter-video']
+const REMOTE = SKILLS.filter((s) => !LOCAL.includes(s))
 
 test.each(REMOTE)('%s 본문은 다른 기기에서 연결되지 않을 때 할 일을 알린다', (name) => {
   const guide = read(`../src/skills/${name}.md`)

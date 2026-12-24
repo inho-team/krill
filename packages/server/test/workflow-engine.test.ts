@@ -1,3 +1,4 @@
+import { tempStore } from './temp-store.js'
 import type {
   AgentStatus,
   Member,
@@ -70,16 +71,12 @@ function rig(
   opts: {
     teams?: Team[]
     members?: Member[]
+    work?: ConstructorParameters<typeof WorkflowEngine>[0]['work']
     allowance?: ConstructorParameters<typeof WorkflowEngine>[0]['allowance']
     video?: VideoPort
   } = {},
 ) {
-  const docs = new Map<string, unknown>()
-  const store = {
-    listDocs: (kind: string) => [...docs.entries()].filter(([k]) => k.startsWith(`${kind}:`)).map(([, v]) => v),
-    saveDoc: (kind: string, id: string, v: unknown) => void docs.set(`${kind}:${id}`, v),
-    deleteDoc: (kind: string, id: string) => void docs.delete(`${kind}:${id}`),
-  }
+  const store = tempStore()
   const teams = opts.teams ?? [team()]
   const members = opts.members ?? [member('m1'), member('m2')]
   let ids = 0
@@ -113,6 +110,7 @@ function rig(
     },
     teams: { snapshot: () => ({ teams, members }) },
     agents,
+    ...(opts.work ? { work: opts.work } : {}),
     ...(opts.allowance ? { allowance: opts.allowance } : {}),
     ...(opts.video ? { video: opts.video } : {}),
     newId: () => `r${++ids}`,
@@ -731,4 +729,61 @@ test('action.video: 경로가 없거나 틀리거나 엔진이 없으면 시작�
     expect(r.runs()[0]!.error).toBe(`v(v): ${said}`)
     expect(video.started).toEqual([])
   }
+})
+
+function reviewRig(answers: string[]) {
+  const order: string[] = [],
+    prompts: string[] = []
+  const r = rig({
+    work: async (m, ref, prompt) => {
+      order.push(m.name + '@' + ref.worktreeId)
+      prompts.push(prompt)
+      return answers.shift() ?? '[수정 1]\n계속 실패'
+    },
+  })
+  const id = r.add(
+    [
+      n('start', 'trigger.manual'),
+      n('fix', 'agent.assign', { who: 'm1', chatOnly: false }),
+      n('test', 'agent.assign', { who: 'm2', chatOnly: false }),
+      n('qa', 'agent.assign', { who: 'm2', chatOnly: false, reviewTargets: ['fix'] }),
+    ],
+    [e('start', 'fix'), e('fix', 'test'), e('test', 'qa')],
+  )
+  return { ...r, id, order, prompts }
+}
+test('수정 담당자에게 검수 의견을 전달하고 회귀 검증과 재검수까지 완료한다', async () => {
+  const r = reviewRig([
+    '초안',
+    '테스트',
+    '[수정 1]\n입력 오류',
+    '수정 완료',
+    '테스트 통과',
+    '[통과]\n재현되지 않습니다.',
+  ])
+  r.engine.start(r.id)
+  await flush()
+  await flush()
+  expect(r.order).toEqual(['m1@wt', 'm2@wt', 'm2@wt', 'm1@wt', 'm2@wt', 'm2@wt'])
+  expect(r.prompts[3]).toContain('입력 오류')
+  expect(r.runs()[0]?.status).toBe('done')
+  expect(r.runs()[0]?.replies?.at(-1)?.text).toContain('재검수 통과')
+})
+test.each(['문제가 있습니다', '[수정 2]\n범위 밖', '[수정 1]'])(
+  '모호하거나 허용되지 않은 검수 결과를 거절한다 %s',
+  async (answer) => {
+    const r = reviewRig(['초안', '검증', answer])
+    r.engine.start(r.id)
+    await flush()
+    expect(r.runs()[0]?.status).toBe('failed')
+    expect(r.order).toHaveLength(3)
+  },
+)
+test('수정 세 번 이후에도 실패하면 완료하지 않는다', async () => {
+  const r = reviewRig([])
+  r.engine.start(r.id)
+  for (let i = 0; i < 6; i++) await flush()
+  expect(r.runs()[0]?.status).toBe('failed')
+  expect(r.runs()[0]?.reworks).toHaveLength(3)
+  expect(r.order).toHaveLength(12)
 })

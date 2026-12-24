@@ -42,7 +42,7 @@ export type EngineChild = Pick<ChildProcess, 'stdout' | 'stderr' | 'kill' | 'onc
 export type EngineSpawn = (bin: string, args: string[], env: NodeJS.ProcessEnv) => EngineChild
 
 export type VideoOptions = {
-  store: Pick<Store, 'listDocs' | 'saveDoc' | 'deleteDoc'>
+  store: Pick<Store, 'videoJobs'>
   /** vengine 실행 파일. 없으면 영상 기능을 쓸 수 없다. */
   engine: string | undefined
   /** 사용자가 테마 파일(`<channel>.toml`)을 두는 폴더. */
@@ -61,7 +61,6 @@ export type VideoOptions = {
   linkMs?: number
 }
 
-const KIND = 'video'
 /** 앱은 Finder에서 켜면 PATH가 짧다. ffmpeg·whisper-cli·uv가 있는 곳을 앞에 붙인다. */
 const TOOL_DIRS = ['/opt/homebrew/bin', '/usr/local/bin']
 const OUTPUT_SUFFIXES = ['mp4', 'srt', 'narration.wav', 'mix.wav', 'render-log.json']
@@ -91,14 +90,14 @@ export class VideoService extends EventEmitter {
     const path = (process.env.PATH ?? '').split(delimiter).filter(Boolean)
     this.dirs = opts.searchPath ?? [...TOOL_DIRS.filter((d) => !path.includes(d)), ...path]
     this.env = { ...process.env, PATH: this.dirs.join(delimiter) }
-    for (const j of opts.store.listDocs(KIND) as VideoJob[]) {
+    for (const j of opts.store.videoJobs.list()) {
       // 앱이 꺼지면 엔진도 끝난다. 돌던 작업과 줄 서 있던 작업은 실패로 닫는다.
       if (!isVideoJobOver(j.status)) {
         j.status = 'failed'
         j.error = { code: null, message: '앱이 꺼져 끝내지 못했다. 다시 시작한다.' }
         j.endedAt = this.now()
         delete j.progress
-        opts.store.saveDoc(KIND, j.id, j, j.createdAt)
+        opts.store.videoJobs.save(j.id, j, j.createdAt)
       }
       this.jobs.set(j.id, j)
     }
@@ -320,7 +319,7 @@ export class VideoService extends EventEmitter {
   }
 
   private save(job: VideoJob): void {
-    this.opts.store.saveDoc(KIND, job.id, job, job.createdAt)
+    this.opts.store.videoJobs.save(job.id, job, job.createdAt)
     this.emit('video', this.snapshot())
   }
 
@@ -328,7 +327,7 @@ export class VideoService extends EventEmitter {
     const over = this.list().filter((j) => isVideoJobOver(j.status))
     for (const j of over.slice(0, Math.max(0, over.length - VIDEO_JOBS_KEPT))) {
       this.jobs.delete(j.id)
-      this.opts.store.deleteDoc(KIND, j.id)
+      this.opts.store.videoJobs.delete(j.id)
     }
   }
 

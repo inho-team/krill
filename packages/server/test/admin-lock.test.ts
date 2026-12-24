@@ -79,7 +79,7 @@ test('확인하는 사이 PIN이 바뀌거나 기기가 해제되면 풀리지 �
   const b = lock.unlockWithPin('d1', PIN)
   remote.revoke('d1')
   await expect(b).rejects.toMatchObject({ code: 'pin_wrong' })
-  expect(store.listDocs('device-lock')).toEqual([])
+  expect(store.deviceLocks.list()).toEqual([])
 })
 
 test('맥 창은 기기마다 잠겼는지 보고, PIN을 새로 정하면 모두 풀린다', async () => {

@@ -1,4 +1,5 @@
 import {
+  FOLLOWUP_LIMIT,
   unrunnable,
   type Member,
   type NodeKind,
@@ -10,7 +11,7 @@ import {
   type WorkflowRun,
   type WorkflowScope,
 } from '@pitter/protocol'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { MessageKey } from '../i18n/en.js'
 import { useI18n } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
@@ -20,7 +21,15 @@ import { Palette } from './Palette.js'
 import { Properties } from './Properties.js'
 import { RunsBar } from './RunsBar.js'
 
+import { ProcessDialog } from './ProcessDialog.js'
 type Props = {
+  spaces?: { hostId: string; worktreeId: string; label: string }[]
+  request?: string
+  propose?: ((id: string, input: WorkflowInput, request: string) => Promise<WorkflowInput>) | undefined
+  processes?: Workflow[]
+  onSelectProcess?: (id: string) => void
+  onCreateProcess?: (input: WorkflowInput) => Promise<void>
+  onRemoveProcess?: () => Promise<void>
   workflow: Workflow
   runs: WorkflowRun[]
   teams: Team[]
@@ -35,7 +44,7 @@ type Props = {
   onClose(): void
 }
 
-type Draft = Pick<Workflow, 'name' | 'nodes' | 'edges'>
+type Draft = Pick<Workflow, 'name' | 'nodes' | 'edges' | 'followUps' | 'chatRule'>
 
 /** 이 실행 기록 중 처음 고를 것: 결정을 기다리는 것, 없으면 가장 새것. */
 function firstRun(runs: WorkflowRun[]): string | undefined {
@@ -49,13 +58,27 @@ function firstRun(runs: WorkflowRun[]): string | undefined {
 export function WorkflowEditor(p: Props) {
   const { t } = useI18n()
   const wf = p.workflow
+  const [query, setQuery] = useState(p.request ?? '')
+  const [notice, setNotice] = useState('')
+  const revision = useRef(0)
+  const [history, setHistory] = useState<(Draft | null)[]>([])
+  const [rules, setRules] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [remove, setRemove] = useState(false)
+  const processes = p.processes?.filter((w) => w.scope === wf.scope && w.ownerId === wf.ownerId)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [selection, setSelection] = useState<Selection>(null)
   const [runId, setRunId] = useState<string | undefined>()
   // 고친 채 떠나려 할 때 Discard를 누르면 할 일(닫기·소유자 바꾸기).
   const [leave, setLeave] = useState<(() => void) | null>(null)
   const [busy, setBusy] = useState(false)
-  const cur: Draft = draft ?? { name: wf.name, nodes: wf.nodes, edges: wf.edges }
+  const cur: Draft = draft ?? {
+    name: wf.name,
+    nodes: wf.nodes,
+    edges: wf.edges,
+    followUps: wf.followUps,
+    chatRule: wf.chatRule,
+  }
   const dirty = draft !== null
   const runs = p.runs.filter((r) => r.workflowId === wf.id)
   const shownRun = runs.find((r) => r.id === runId) ?? runs.find((r) => r.id === firstRun(runs))
@@ -64,7 +87,11 @@ export function WorkflowEditor(p: Props) {
 
   const edit = (f: (d: Draft) => Draft) => {
     setLeave(null)
-    setDraft((d) => f(d ?? { name: wf.name, nodes: wf.nodes, edges: wf.edges }))
+    revision.current++
+    setHistory((h) => [...h.slice(-39), draft])
+    setDraft((d) =>
+      f(d ?? { name: wf.name, nodes: wf.nodes, edges: wf.edges, followUps: wf.followUps, chatRule: wf.chatRule }),
+    )
   }
   const patchNode = (id: string, patch: Partial<WorkflowNode>) =>
     edit((d) => ({ ...d, nodes: d.nodes.map((n) => (n.id === id ? { ...n, ...patch } : n)) }))
@@ -102,9 +129,17 @@ export function WorkflowEditor(p: Props) {
   const owner = (scope: WorkflowScope, id: string) => guard(() => p.onOwner(scope, id))
   const save = () => {
     setBusy(true)
-    p.onSave({ name: cur.name.trim() || wf.name, nodes: cur.nodes, edges: cur.edges }).then(
+    p.onSave({
+      name: cur.name.trim() || wf.name,
+      nodes: cur.nodes,
+      edges: cur.edges,
+      ...(cur.chatRule === undefined ? {} : { chatRule: cur.chatRule }),
+      ...(cur.followUps === undefined ? {} : { followUps: cur.followUps }),
+    }).then(
       () => {
         setDraft(null)
+        setHistory([])
+        setNotice('')
         setBusy(false)
       },
       () => setBusy(false),
@@ -113,6 +148,7 @@ export function WorkflowEditor(p: Props) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (creating) return
       const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select')
       if (e.key === 'Escape') close()
       else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing && selection) {
@@ -240,7 +276,7 @@ export function WorkflowEditor(p: Props) {
             type="checkbox"
             aria-label={t('wf.on')}
             checked={wf.on}
-            disabled={blocked.length > 0 && !wf.on}
+            disabled={dirty || (blocked.length > 0 && !wf.on)}
             onChange={(e) => void p.onOn(e.target.checked).catch(() => {})}
           />
           {t('wf.on')}
@@ -272,6 +308,200 @@ export function WorkflowEditor(p: Props) {
           {t('wf.save')}
         </button>
       </header>
+      {processes && (
+        <nav
+          aria-label={t('wf.processes')}
+          style={{
+            display: 'flex',
+            gap: 10,
+            padding: '8px 16px',
+            background: 'var(--panel)',
+            alignItems: 'center',
+            borderBottom: '1px solid var(--line)',
+            overflowX: 'auto',
+            flexShrink: 0,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          <b style={{ fontSize: 13 }}>{t('wf.processes')}</b>
+          <select
+            aria-label={t('wf.processes')}
+            value={wf.id}
+            style={{ ...btn, background: 'var(--bg)', color: 'var(--text)', maxWidth: 320 }}
+            onChange={(e) => {
+              const id = e.target.value
+              guard(() => p.onSelectProcess?.(id))
+            }}
+          >
+            {processes.map((w) => (
+              <option key={w.id} value={w.id}>
+                {!w.process ? t('wf.defaultProcess') + ' · ' : ''}
+                {w.name}
+                {w.on ? ' ●' : ''}
+              </option>
+            ))}
+          </select>
+          <button
+            style={{ ...btn, color: 'var(--purple)', fontWeight: 600 }}
+            disabled={dirty}
+            title={dirty ? t('wf.saveFirst') : undefined}
+            onClick={() => setCreating(true)}
+          >
+            ＋ {t('wf.addProcess')}
+          </button>
+          <label
+            style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, cursor: 'pointer' }}
+            title={t('wf.followHelp')}
+          >
+            <input
+              type="checkbox"
+              checked={cur.followUps !== false}
+              onChange={(e) => {
+                const followUps = e.target.checked
+                edit((d) => ({ ...d, followUps }))
+              }}
+            />
+            {t('wf.followAuto', { n: FOLLOWUP_LIMIT })}
+          </label>
+          <button
+            style={{ ...btn, color: cur.chatRule?.trim() ? 'var(--purple)' : 'var(--text)' }}
+            aria-expanded={rules}
+            onClick={() => setRules(!rules)}
+          >
+            {t('wf.rules')}
+            {cur.chatRule?.trim() ? ' ●' : ''}
+          </button>
+          {wf.process && (
+            <button
+              style={{ ...btn, marginLeft: 'auto', color: 'var(--redtext)' }}
+              disabled={dirty || wf.on || runs.some((r) => ['running', 'waiting'].includes(r.status))}
+              onClick={() => (remove ? void p.onRemoveProcess?.().catch(() => setRemove(false)) : setRemove(true))}
+            >
+              {t(remove ? 'wf.confirmRemove' : 'wf.removeProcess')}
+            </button>
+          )}
+          {remove && (
+            <button style={btn} onClick={() => setRemove(false)}>
+              {t('member.cancel')}
+            </button>
+          )}
+        </nav>
+      )}
+      {rules && (
+        <div
+          style={{
+            display: 'grid',
+            gap: 6,
+            padding: '10px 18px',
+            borderBottom: '1px solid var(--line)',
+            background: 'var(--panel)',
+          }}
+        >
+          <textarea
+            aria-label={t('wf.rules')}
+            maxLength={800}
+            rows={2}
+            placeholder={t('wf.ruleHint')}
+            value={cur.chatRule ?? ''}
+            style={{
+              background: 'var(--bg)',
+              color: 'var(--text)',
+              font: 'inherit',
+              fontSize: 13,
+              border: '1px solid var(--line2)',
+              borderRadius: 8,
+              padding: 9,
+              resize: 'vertical',
+            }}
+            onChange={(e) => {
+              const chatRule = e.target.value
+              edit((d) => ({ ...d, chatRule }))
+            }}
+          />
+          <small style={{ color: 'var(--text3)' }}>
+            {t(
+              cur.nodes.some((n) => n.kind === 'trigger.manual' || n.kind === 'trigger.schedule') &&
+                cur.nodes.some((n) => n.kind.startsWith('agent.'))
+                ? 'wf.ruleHelp'
+                : 'wf.ruleBlocked',
+            )}
+          </small>
+        </div>
+      )}
+      {p.propose && (
+        <form
+          style={{
+            display: 'flex',
+            gap: 8,
+            alignItems: 'center',
+            padding: '8px 14px',
+            borderBottom: '1px solid var(--line2)',
+          }}
+          onSubmit={async (e) => {
+            e.preventDefault()
+            if (!query.trim() || busy || !p.propose) return
+            setBusy(true)
+            setNotice('변경안을 만들고 있습니다.')
+            try {
+              const version = revision.current
+              const next = await p.propose(wf.id, cur, query)
+              if (version !== revision.current) throw new Error('캔버스가 변경됐습니다. 다시 요청하세요.')
+              const changed = next.nodes.find(
+                (n) => !cur.nodes.some((old) => old.id === n.id && JSON.stringify(old) === JSON.stringify(n)),
+              )
+              edit(() => next)
+              setSelection(changed ? { node: changed.id } : null)
+              setQuery('')
+              setNotice('변경안을 검토하고 저장하세요.')
+            } catch (err) {
+              setNotice(err instanceof Error ? err.message : '요청을 확인하세요.')
+            } finally {
+              setBusy(false)
+            }
+          }}
+        >
+          <input
+            aria-label="채팅으로 편집"
+            maxLength={2000}
+            style={{ ...btn, flex: 1, minWidth: 80, background: 'var(--bg)', color: 'var(--text)' }}
+            placeholder="채팅으로 편집하세요. 예를 들어 테스트 다음에 코드리뷰어의 검토 단계를 추가해 주세요."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <button style={btn} disabled={busy || !query.trim()}>
+            변경안 만들기
+          </button>
+          <button
+            style={btn}
+            type="button"
+            disabled={busy || !history.length}
+            onClick={() => {
+              setDraft(history.at(-1) ?? null)
+              setHistory(history.slice(0, -1))
+              setSelection(null)
+              setNotice('')
+            }}
+          >
+            실행 취소
+          </button>
+          {notice && <small role="status">{notice}</small>}
+        </form>
+      )}
+      {creating && p.onCreateProcess && (
+        <ProcessDialog
+          teams={p.teams}
+          members={p.members}
+          initial={
+            wf.scope === 'team' && team?.leadId
+              ? 'team:' + team.id
+              : wf.scope === 'member'
+                ? wf.ownerId
+                : (team?.memberIds[0] ?? p.members[0]?.id ?? '')
+          }
+          onClose={() => setCreating(false)}
+          onCreate={p.onCreateProcess}
+        />
+      )}
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <Palette onAdd={(k) => addNode(k)} {...(node ? { onVariable: insertVar } : {})} />
         <Canvas
@@ -287,11 +517,13 @@ export function WorkflowEditor(p: Props) {
         />
         {node && (
           <Properties
+            spaces={p.spaces}
             key={node.id}
             node={node}
             nodes={cur.nodes}
             edges={cur.edges}
             members={p.members}
+            teams={p.teams}
             scope={wf.scope}
             onPatch={(patch) => patchNode(node.id, patch)}
             onConfig={(config) => patchNode(node.id, { config })}
