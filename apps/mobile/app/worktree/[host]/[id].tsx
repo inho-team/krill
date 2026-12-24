@@ -6,7 +6,17 @@ import { t } from '../../../src/i18n'
 import { findWorktree, sessionRow, spacesView, type BotRow } from '../../../src/state/views'
 import { BotLine } from '../../../src/ui/bot-line'
 import { whyFailed } from '../../../src/ui/composer'
-import { Button, Card, Note, openTerminal, Row, Screen, SectionTitle } from '../../../src/ui/parts'
+import {
+  Button,
+  Card,
+  Note,
+  openChanges,
+  openFiles,
+  openTerminal,
+  Row,
+  Screen,
+  SectionTitle,
+} from '../../../src/ui/parts'
 import { Text } from '../../../src/ui/theme'
 import { SIZES } from '../../../src/ui/tokens'
 import { useNow } from '../../../src/ui/use-now'
@@ -99,6 +109,11 @@ export default function Worktree() {
           disabled={phase.kind !== 'connected'}
           onPress={() => void open()}
         />
+      </View>
+      <SectionTitle>{t('detail.files')}</SectionTitle>
+      <View style={{ gap: SIZES['space.3'] }}>
+        <Button label={t('files.open')} onPress={() => openFiles(host, id)} />
+        <Button label={t('changes.open')} onPress={() => openChanges(host, id)} />
       </View>
       <Note>{t('detail.later')}</Note>
     </Screen>
