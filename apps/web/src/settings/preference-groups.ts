@@ -1,6 +1,15 @@
 import type { HostPreference } from '@pitter/protocol'
 import type { PreferenceKey } from '@pitter/protocol'
 export const preferenceGroups = {
+  linkRouting: {
+    linkDestination: [
+      'openLinksInApp',
+      'openLinksInAppPlacement',
+      'openLinksInAppInBackground',
+      'openLinksInAppModifierInverts',
+    ],
+    linkGestures: ['terminalLinkClickBehavior', 'terminalUrlMiddleClickBehavior'],
+  },
   terminal: {
     palette: [
       'terminalThemeDark',

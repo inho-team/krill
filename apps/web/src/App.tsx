@@ -1,14 +1,6 @@
+import { ContextMenu } from './chrome/ContextMenu.js'
 import { quickMoveKey, useBindings, chord, actions, displayKeys } from './settings/bindings.js'
-import {
-  type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Schedule } from './schedule/Schedule.js'
 import { ticketKey } from '@pitter/protocol'
 import type { AgentStatus, AgentSummary, TicketStatus, WhoAmI } from '@pitter/protocol'
@@ -420,7 +412,10 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     selected,
     () => openSettings('floating'),
   )
+  const paired = usePitter(store, (s) => s.browserBeside)
   const overlay = who?.kind !== 'device' ? floating.shown : undefined
+  const beside =
+    !overlay && paired && (paired.source === activeTabId || paired.browser === activeTabId) ? paired : undefined
   const spaceLabel = (at: WorktreeRef) => spaces.find((s) => workspaceKey(s) === workspaceKey(at))?.label ?? ''
   const openMember = (id: string) => {
     if (store.openMember(id) === 'no-worktree') store.notify(new Error(t('menu.noWorktree')))
@@ -723,21 +718,38 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 </button>
               </div>
             ) : (
-              tabs.map((tab) => (
-                <div
-                  key={tab.id}
-                  inert={tab.id === overlay?.behind && tab.id !== activeTabId}
-                  className={overlay?.id === tab.id ? 'float-panel' : undefined}
-                  style={{
-                    flex: 1,
-                    minHeight: 0,
-                    display: tab.id === activeTabId || tab.id === overlay?.behind ? 'flex' : 'none',
-                  }}
-                >
-                  {overlay?.id === tab.id ? floating.header : null}
-                  {renderTab?.(tab, tab.id === activeTabId)}
-                </div>
-              ))
+              <div
+                data-browser-split={beside ? 'true' : undefined}
+                style={{ display: 'flex', minWidth: 0, minHeight: 0, flex: 1 }}
+              >
+                {tabs.map((tab) => (
+                  <div
+                    key={tab.id}
+                    onPointerDownCapture={() => {
+                      if (beside && tab.id !== activeTabId) store.activate(tab.id)
+                    }}
+                    inert={tab.id === overlay?.behind && tab.id !== activeTabId}
+                    className={overlay?.id === tab.id ? 'float-panel' : undefined}
+                    style={{
+                      flex: 1,
+                      minHeight: 0,
+                      minWidth: 0,
+                      order: tab.id === beside?.browser ? 1 : 0,
+                      borderLeft: tab.id === beside?.browser ? '1px solid var(--line2)' : undefined,
+                      display:
+                        tab.id === activeTabId ||
+                        tab.id === overlay?.behind ||
+                        tab.id === beside?.browser ||
+                        tab.id === beside?.source
+                          ? 'flex'
+                          : 'none',
+                    }}
+                  >
+                    {overlay?.id === tab.id ? floating.header : null}
+                    {renderTab?.(tab, tab.id === activeTabId || tab.id === beside?.browser)}
+                  </div>
+                ))}
+              </div>
             )}
           </main>
           {grip('right')}
@@ -1238,7 +1250,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         <RemoteDialog client={store.client} local={who?.kind !== 'device'} onClose={() => setRemoteOpen(false)} />
       )}
       {ctx && (
-        <TabContextMenu
+        <ContextMenu
           x={ctx.x}
           y={ctx.y}
           items={ctx.items}
@@ -1271,101 +1283,4 @@ export function worktreeTitle(store: PitterStore, ref: { hostId: string; worktre
   for (const repo of store.get().trees[ref.hostId] ?? [])
     if (repo.worktrees.some((w) => w.id === ref.worktreeId)) return `zsh · ${repo.name}`
   return 'zsh'
-}
-
-/** 탭 문맥 메뉴. 터미널 끝내기·세션 닫기는 셸 exit와 같은 무게라 확인 없이 바로 보낸다. */
-function TabContextMenu(p: {
-  x: number
-  y: number
-  items: MenuItem[]
-  /** 키보드로 열었다. 첫 항목에 초점을 두고, 닫으면 있던 곳으로 돌아간다. */
-  keyboard?: boolean | undefined
-  onPicked(): void
-  onDismiss(): void
-}) {
-  useEffect(() => {
-    const close = () => p.onDismiss()
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
-    window.addEventListener('mousedown', close)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('mousedown', close)
-      window.removeEventListener('keydown', onKey)
-    }
-  })
-  const box = useRef<HTMLDivElement>(null)
-  const back = useRef<Element | null>(null)
-  useEffect(() => {
-    if (!p.keyboard) return
-    // 다시 불려도 메뉴 자신을 돌아갈 곳으로 삼지 않는다.
-    if (!box.current?.contains(document.activeElement)) back.current = document.activeElement
-    box.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
-  }, [p.keyboard])
-  const onMenuKey = (e: ReactKeyboardEvent) => {
-    if (e.key === 'Escape' || e.key === 'Tab') {
-      if (back.current instanceof HTMLElement) back.current.focus()
-      e.preventDefault()
-      return p.onDismiss()
-    }
-    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
-    if (!step) return
-    e.preventDefault()
-    const items = [...(box.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])]
-    items.at((items.indexOf(document.activeElement as HTMLElement) + step) % items.length)?.focus()
-  }
-  const [{ left, top }, setAt] = useState({ left: p.x, top: p.y })
-  // 메뉴가 창 밖으로 잘리지 않게 안으로 당긴다.
-  useLayoutEffect(() => {
-    const { offsetWidth: w = 0, offsetHeight: h = 0 } = box.current ?? {}
-    setAt({
-      left: Math.max(8, Math.min(p.x, window.innerWidth - w - 8)),
-      top: Math.max(8, Math.min(p.y, window.innerHeight - h - 8)),
-    })
-  }, [p.x, p.y])
-  return (
-    <div
-      ref={box}
-      role="menu"
-      onKeyDown={onMenuKey}
-      onMouseDown={(e) => e.stopPropagation()}
-      style={{
-        position: 'fixed',
-        left,
-        top,
-        zIndex: 30,
-        minWidth: 180,
-        // 창 끝에서 열면 줄어든 폭으로 재지 않게 한다.
-        width: 'max-content',
-        padding: 6,
-        borderRadius: 10,
-        background: 'var(--menu)',
-        border: '1px solid var(--line3)',
-        boxShadow: '0 12px 32px rgba(0,0,0,.5)',
-      }}
-    >
-      {p.items.map((item) => (
-        <button
-          key={item.label}
-          role="menuitem"
-          className="row menu-item"
-          disabled={item.disabled}
-          onClick={() => {
-            item.run()
-            p.onPicked()
-          }}
-          style={{
-            width: '100%',
-            height: 30,
-            padding: '0 10px',
-            textAlign: 'left',
-            fontSize: 13,
-            color: item.danger ? 'var(--redtext)' : 'var(--text)',
-            opacity: item.disabled ? 0.45 : 1,
-          }}
-        >
-          {item.label}
-        </button>
-      ))}
-    </div>
-  )
 }

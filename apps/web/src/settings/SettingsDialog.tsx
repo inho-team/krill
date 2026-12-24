@@ -220,9 +220,11 @@ export function SettingsDialog(props: Props) {
             {section === 'advanced' && <Advanced />}
             {section === 'general' && <General {...props} />}
             {section === 'terminal' && <TerminalSettings />}
-            {(section === 'editor' || section === 'conversation' || section === 'review' || section === 'terminal') && (
-              <PreferencePanel page={section} />
-            )}
+            {(section === 'linkRouting' ||
+              section === 'editor' ||
+              section === 'conversation' ||
+              section === 'review' ||
+              section === 'terminal') && <PreferencePanel page={section} />}
             {section === 'terminal' && props.local && (
               <section
                 className="prefs-group quick-editor"

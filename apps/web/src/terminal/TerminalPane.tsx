@@ -1,3 +1,5 @@
+import { WebLinksAddon } from '@xterm/addon-web-links'
+import { useWebLink } from '../browser/LinkProvider.js'
 import { attachTerminalMouseWheelMultiplier } from './orca/pane-terminal-mouse-wheel.js'
 import { resolveTerminalJisYenInput } from './orca/terminal-jis-yen-input.js'
 import { stripTerminalSelectionGutter } from './orca/terminal-selection-gutter.js'
@@ -52,6 +54,11 @@ type Props = {
 
 /** 터미널 한 칸(4.1절: mono 12.5px, 줄 높이 1.7, padding 16px 20px). */
 export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = mobile }: Props) {
+  const follow = useWebLink()
+  const linkRef = useRef(follow)
+  useEffect(() => {
+    linkRef.current = follow
+  }, [follow])
   const ref = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const { t } = useI18n()
@@ -90,11 +97,15 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
   useEffect(() => {
     const el = ref.current
     if (!el) return
+    function activate(e: MouseEvent, url: string) {
+      if (!term.hasSelection()) linkRef.current?.(e, url, 'terminal')
+    }
     const term = new Terminal({
       fontFamily: optionsRef.current.font.fontFamily,
       fontSize: optionsRef.current.font.fontSize,
       ...terminalOptions(optionsRef.current.settings),
       cursorBlink: false,
+      linkHandler: { activate },
       allowProposedApi: false,
       allowTransparency: true,
       theme: renderTheme(el, optionsRef.current.palette),
@@ -104,6 +115,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
     muteReplies(term, () => answered)
     const fit = new FitAddon()
     term.loadAddon(fit)
+    term.loadAddon(new WebLinksAddon(activate))
     term.open(el)
     /** 칸에 맞는 크기를 잰다. 폰 크기로 쓰는 krill 터미널은 그 크기로 두고, 되돌릴 크기만 알린다. */
     const measure = () => {

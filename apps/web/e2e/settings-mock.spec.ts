@@ -342,6 +342,7 @@ test('한국어 설정 화면은 좁은 데스크톱에서도 본문이 가로�
     guide: '초기 설정 안내',
     fonts: '글꼴',
     conversation: '채팅',
+    linkRouting: '링크 열기',
     terminal: '터미널',
     floating: '플로팅 작업 공간',
     privacy: '개인정보와 진단',

@@ -703,6 +703,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     )
   }
   const listeners = new Set<(m: ServerMessage) => void>()
+  let pageCounter = 0
   let n = 10
   let queue = chat?.queue
   const shells = new Map<string, WindowsShell | null>()
@@ -1082,7 +1083,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     },
     // 시안 화면에는 데스크톱 통로가 없어 브라우저 탭이 생기지 않는다.
     browser: {
-      open: async (url) => ({ id: 'me-p1', url, title: '', loading: false, canGoBack: false }),
+      open: async (url) => ({ id: 'me-p' + ++pageCounter, url, title: '', loading: false, canGoBack: false }),
       navigate: async () => {},
       back: async () => {},
       reload: async () => {},
@@ -1451,7 +1452,10 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           type: 'terminal.snapshot',
           hostId: m.hostId,
           terminalId: m.terminalId,
-          serialized: 'user@host st % ',
+          serialized:
+            typeof location !== 'undefined' && new URLSearchParams(location.search).has('linkSample')
+              ? 'https://example.com/report'
+              : 'user@host st % ',
           cols: m.cols,
           rows: m.rows,
           ...(m.terminalId.startsWith('krill:') ? { answered: true as const, gap: true as const } : {}),

@@ -2,6 +2,7 @@ import { actions } from './bindings.js'
 import { hostPreferenceKeys, type PreferenceKey } from '@pitter/protocol'
 import { preferenceGroups, type PreferencePage } from './preference-groups.js'
 import {
+  GlobeIcon,
   LayersIcon,
   WrenchIcon,
   WorktreeIcon,
@@ -57,6 +58,7 @@ const pages = {
       'dividerColor',
     ],
   },
+  linkRouting: { icon: GlobeIcon, items: [] },
   conversation: { icon: ThoughtIcon, items: [] },
   editor: { icon: FileIcon, items: [] },
   review: { icon: BranchIcon, items: ['gitDefaults'] },
@@ -155,7 +157,7 @@ const pages = {
 export type SettingsSection = keyof typeof pages
 const groups = [
   ['app', ['general', 'fonts', 'notifications', 'guide', 'privacy', 'advanced', 'dev']],
-  ['workspace', ['conversation', 'terminal', 'floating', 'quick', 'editor', 'review', 'shortcuts']],
+  ['workspace', ['conversation', 'terminal', 'linkRouting', 'floating', 'quick', 'editor', 'review', 'shortcuts']],
   [
     'tools',
     ['plugins', 'mcp', 'profiles', 'automations', 'ssh', 'account', 'integrations', 'links', 'permissions', 'emulator'],

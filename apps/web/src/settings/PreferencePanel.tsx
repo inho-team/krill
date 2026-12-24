@@ -24,6 +24,11 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
     Object.keys(settings.terminalColorOverrides).length ||
     Object.keys(settings.terminalColorOverridesLight).length
   function display(k: PreferenceKey, value: string | number | boolean) {
+    if (k === 'openLinksInAppPlacement') return t(value === 'split' ? 'settings.linkSplit' : 'settings.linkTab')
+    if (k === 'terminalLinkClickBehavior' || k === 'terminalUrlMiddleClickBehavior')
+      return t(
+        value === 'actions' ? 'settings.linkActions' : value === 'open' ? 'settings.linkOpen' : 'settings.linkNone',
+      )
     if (k === 'editorThemeDark' || k === 'editorThemeLight')
       return t(
         value === 'default'
@@ -85,6 +90,7 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
               const preview =
                 slot && (basePreview || Object.keys(colors).length) ? { ...basePreview, ...colors } : undefined
               const disabled =
+                ((k === 'openLinksInAppInBackground' || k === 'openLinksInAppPlacement') && !settings.openLinksInApp) ||
                 (k === 'terminalThemeLight' && !settings.terminalUseSeparateLightTheme) ||
                 (k === 'editorAutoSaveDelayMs' && !settings.editorAutoSave) ||
                 ((k === 'nativeChatFontFamily' || k === 'nativeChatFontSize') &&
@@ -104,6 +110,10 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                     )}
                     {k === 'terminalCopyTrimsGutter' && <small>{t('settings.gutterHint')}</small>}
                     {k === 'terminalTuiScrollSensitivity' && <small>{t('settings.tuiHint')}</small>}
+                    {k === 'openLinksInApp' && <small>{t('settings.linkDesktop')}</small>}
+                    {k === 'openLinksInAppModifierInverts' && <small>{t('settings.linkShift')}</small>}
+                    {k === 'terminalLinkClickBehavior' && <small>{t('settings.linkCtrl')}</small>}
+                    {k === 'openLinksInAppInBackground' && <small>{t('settings.linkFocus')}</small>}
                     {k === 'terminalRightClickToPaste' && <small>{t('settings.pasteHint')}</small>}
                     {k === 'editorEndOfLine' && <small>{t('settings.eolHint')}</small>}
                     {k === 'editorPreviewTabsEnabled' && <small>{t('settings.previewHint')}</small>}

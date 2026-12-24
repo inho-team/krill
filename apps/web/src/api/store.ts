@@ -153,6 +153,7 @@ export type PitterState = {
   hosts: HostSummary[]
   trees: Record<string, TreeRepo[]>
   tabs: Tab[]
+  browserBeside?: { source: string; browser: string } | undefined
   activeTabId?: string
   selectedWorktree?: WorktreeRef | undefined
   notices: Notice[]
@@ -237,6 +238,9 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   const set = (patch: Partial<PitterState>) => {
     const before = state
     state = { ...state, ...patch }
+    const pair = state.browserBeside
+    if (pair && (!state.tabs.some((t) => t.id === pair.source) || !state.tabs.some((t) => t.id === pair.browser)))
+      state = { ...state, browserBeside: undefined }
     if (layout && (patch.trees || patch.agents || patch.hosts || patch.assistant))
       state = { ...state, ...layout.restore(state) }
     if (
@@ -885,11 +889,20 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     keepFile,
     ...createDrafts({ client, keepFile, get: () => state, set, closeTab: (id) => api.closeTab(id) }),
     /** 새 브라우저 탭을 열고 그 탭으로 간다. 실패 이유는 화면이 알맞은 언어로 알린다. */
-    openBrowser: async (url = 'about:blank') => {
+    collapseBrowser: () => set({ browserBeside: undefined }),
+    openBrowser: async (url = 'about:blank', options?: { background: boolean; split: boolean }) => {
+      const source = state.tabs.find((t) => t.id === state.activeTabId)
+
       const page = await client.browser.open(url)
       // 바뀐 목록이 먼저 왔으면 탭이 이미 있다.
       if (!state.browserPages[page.id]) syncBrowser([...Object.values(state.browserPages), page])
-      set({ activeTabId: browserTabId(page.id) })
+      const browser = browserTabId(page.id)
+      if (options && source && state.activeTabId !== source.id) return
+      const beside = options?.split && source && ['terminal', 'file', 'agent'].includes(source.kind)
+      set({
+        ...(beside ? { browserBeside: { source: source.id, browser } } : {}),
+        ...(!options?.background || !source ? { activeTabId: browser } : {}),
+      })
     },
     /** 에이전트의 브라우저 공간을 탭으로 연다. 이미 열었으면 그 탭으로 간다. */
     openSpace: (spaceId: string) => {
