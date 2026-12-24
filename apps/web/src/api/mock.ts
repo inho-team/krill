@@ -855,7 +855,9 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     restoreMinutes: 5,
   }
   let cloudflare: CloudflareStatus = { enabled: false, tokenSet: false, state: 'off' }
-  let devices: DeviceSummary[] = [{ id: 'd1', name: 'iPhone', createdAt: 1, lastSeenAt: 1 }]
+  let devices: DeviceSummary[] = [
+    { id: 'd1', name: 'iPhone', createdAt: Date.now() - 86400000, lastSeenAt: Date.now() - 60000 },
+  ]
   const emit = (m: ServerMessage) => setTimeout(() => listeners.forEach((l) => l(m)), 0)
   let pushOn = false
   let adminLock: AdminLockStatus = { pinSet: true, devices: [] }
@@ -1577,11 +1579,11 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     remote: {
       status: () => admin(() => remote),
       patch: (p) => admin(() => (remote = { ...remote, ...p })),
-      code: () =>
+      code: (route) =>
         admin(() => ({
           code: 'ABCD2345',
           expiresAt: Date.now() + 300_000,
-          url: `${remote.url}/pair?code=ABCD2345`,
+          url: `${route === 'cloudflare' ? cloudflare.url : remote.enabled ? remote.url : cloudflare.url}/pair?code=ABCD2345`,
         })),
       devices: () => admin(() => devices),
       revoke: (id) =>

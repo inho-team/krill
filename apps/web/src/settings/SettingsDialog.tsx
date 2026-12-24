@@ -1,3 +1,4 @@
+import { RemotePanel, RestorePicker } from '../chrome/RemotePanel.js'
 import { DesktopPanel } from './DesktopPanel.js'
 import { TaskFilters } from './TaskFilters.js'
 import { Privacy } from './Privacy.js'
@@ -51,7 +52,7 @@ type Props = {
   onLang(l: Lang): void
   client: Pick<
     PitterClient,
-    'settings' | 'remote' | 'daemon' | 'cliDevices' | 'unlock' | 'computer' | 'speech' | 'worktrees'
+    'settings' | 'remote' | 'adminLock' | 'daemon' | 'cliDevices' | 'unlock' | 'computer' | 'speech' | 'worktrees'
   >
   onPairing(): void
   onConnectRemote(): void
@@ -221,6 +222,7 @@ export function SettingsDialog(props: Props) {
             {import.meta.env.DEV && section === 'dev' && props.local && <DevTools />}
             {section === 'desktop' && props.local && <DesktopPanel />}
             {section === 'advanced' && <Advanced />}
+            {section === 'mobileAccess' && props.local && <MobileAccess client={props.client} />}
             {section === 'general' && <General {...props} />}
             {section === 'terminal' && <TerminalSettings />}
             {(section === 'linkRouting' ||
@@ -734,6 +736,26 @@ function TerminalSettings() {
   )
 }
 
+function MobileAccess({ client }: Pick<Props, 'client'>) {
+  const { settings, patch } = usePitterSettings()
+  const { t } = useI18n()
+  return (
+    <>
+      <div className="prefs-list" data-setting="showMobileButton">
+        <label>
+          <span>{t('settings.showMobileButton')}</span>
+          <input
+            type="checkbox"
+            checked={settings.showMobileButton}
+            onChange={(e) => void patch({ showMobileButton: e.target.checked })}
+          />
+        </label>
+      </div>
+      <RemotePanel client={client} local settingsPage />
+    </>
+  )
+}
+
 /** 폰 크기 세션 복원(원격 설정 restoreMinutes·keepPhoneSize를 그대로 쓴다). */
 function RestoreRow({ remote }: { remote: PitterClient['remote'] }) {
   const { t } = useI18n()
@@ -748,30 +770,23 @@ function RestoreRow({ remote }: { remote: PitterClient['remote'] }) {
       live = false
     }
   }, [remote])
-  const value = !status ? '' : status.keepPhoneSize ? 'keep' : String(status.restoreMinutes)
-  const minutes = new Set([0, 5, status?.restoreMinutes ?? 5])
+  const [error, fail] = useState(false)
+  const [saving, save] = useState(false)
   return (
     <Row title={t('settings.restore')} desc={t('settings.restoreDesc')} last>
-      <select
-        aria-label={t('settings.restore')}
-        value={value}
-        disabled={!status}
-        onChange={(e) => {
-          const v = e.target.value
-          const p = v === 'keep' ? { keepPhoneSize: true } : { keepPhoneSize: false, restoreMinutes: Number(v) }
-          remote.patch(p).then(setStatus, () => undefined)
+      {error && <span role="alert">{t('remote.saveError')}</span>}
+      <RestorePicker
+        status={status}
+        busy={saving}
+        patch={(p) => {
+          save(true)
+          fail(false)
+          void remote
+            .patch(p)
+            .then(setStatus, () => fail(true))
+            .finally(() => save(false))
         }}
-        style={select}
-      >
-        {[...minutes]
-          .sort((a, b) => b - a)
-          .map((m) => (
-            <option key={m} value={String(m)}>
-              {m === 0 ? t('settings.restore.now') : t('settings.restore.after', { n: m })}
-            </option>
-          ))}
-        <option value="keep">{t('settings.restore.keep')}</option>
-      </select>
+      />
     </Row>
   )
 }

@@ -241,7 +241,7 @@ export interface PitterClient {
   remote: {
     status(): Promise<RemoteStatus>
     patch(p: RemoteSettingsPatch): Promise<RemoteStatus>
-    code(): Promise<PairCode>
+    code(route?: 'tailscale' | 'cloudflare'): Promise<PairCode>
     devices(): Promise<DeviceSummary[]>
     revoke(id: string): Promise<void>
     /** Cloudflare Tunnel + Access 공개. */
@@ -773,7 +773,7 @@ export function createHttpClient(
     remote: {
       status: () => admin('/api/v1/remote'),
       patch: (p) => admin('/api/v1/remote', { method: 'PATCH', body: JSON.stringify(p) }),
-      code: () => admin('/api/v1/remote/code', { method: 'POST' }),
+      code: (route) => admin('/api/v1/remote/code' + (route ? '?route=' + route : ''), { method: 'POST' }),
       cloudflare: (o) => admin('/api/v1/remote/cloudflare', {}, o),
       patchCloudflare: (p) => admin('/api/v1/remote/cloudflare', { method: 'PATCH', body: JSON.stringify(p) }),
       devices: () => admin('/api/v1/devices'),

@@ -483,6 +483,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     >
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <AppRail
+          showMobileButton={usage.settings.showMobileButton}
           autoHide={usage.settings.appRailAutoHide}
           panel={docked('left') || drawer === 'left' ? leftTab : undefined}
           needsYou={needsYou}

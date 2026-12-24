@@ -922,3 +922,38 @@
   padding: 8px 16px 12px;
   justify-content: flex-end;
 }
+.mobile-pairing {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px;
+  font-size: var(--app-size, 13px);
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.mobile-pairing input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+.kr .mobile-pairing button:not(.icon-btn),
+.mobile-pairing select {
+  border: 1px solid var(--line2);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 7px;
+  font-size: 12.5px;
+  min-height: 30px;
+  padding: 4px 10px;
+}
+.kr .mobile-pairing button:not(.icon-btn):hover {
+  background: var(--hover);
+}
+.mobile-pairing [data-pair-code] > div {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+.mobile-pairing [data-device] {
+  flex-wrap: wrap;
+}
+.mobile-pairing [data-device] > span:first-child {
+  min-width: 72px !important;
+}

@@ -166,6 +166,8 @@ for (const [source, key] of Object.entries({
   reduceVisualEffects: 'reduceVisualEffects',
   checkAgentCliUpdates: 'checkAgentCliUpdates',
   terminalShortcutPolicy: 'terminalShortcutPolicy',
+  showMobileButton: 'showMobileButton',
+  mobileAutoRestoreFitMs: 'remote.keepPhoneSize + remote.restoreMinutes',
   appRailAutoHide: 'appRailAutoHide',
   ctrlTabOrderMode: 'ctrlTabOrderMode',
   terminalScrollbackRows: 'scrollback',
@@ -567,7 +569,10 @@ const destinations = {
     '기본 에이전트, 프로젝트, 알림, 서비스 연동의 진행 상황과 설정 바로가기를 제공한다. 워크트리, 브라우저, 스킬과 설치 스크립트 안내는 남아 있다.',
   ],
   servers: ['데몬 · 원격', 'Pitter의 기기별 페어링과 연결 관리를 사용한다.'],
-  mobile: ['데몬 · 원격', '페어링과 원격 연결을 관리한다. 모바일의 모든 설정은 이식하지 않았다.'],
+  mobile: [
+    '모바일 연결',
+    '폰 접속 버튼, QR 코드와 코드 복사, 등록 기기 조회와 해제, 폰 크기 유지와 즉시 또는 1분·5분·30분 뒤 복원을 지원한다. 연결 주소는 Pitter의 Tailscale과 Cloudflare 중 선택한다. Orca 릴레이와 임의 주소 입력은 지원하지 않는다.',
+  ],
   'mobile-emulator': [
     '모바일 에뮬레이터',
     'simctl, serve-sim, Android SDK와 가상 기기의 준비 상태를 확인한다. 기본 기기와 클립보드 설정은 남아 있다.',

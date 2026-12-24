@@ -37,7 +37,7 @@ pinned	Usage & accounts	orca-account	Orca 계정	로그인 상태와 자격 증�
 connections	Integrations	linear	Orca 기기 설정, 서비스 연동, 작업 필터	기본 작업 서비스, 연결된 워크스페이스와 팀 필터를 선택한다. 계정 연결은 Orca에서 진행한다.	navigation/settings-pages.ts:120	navigation/settings-navigation-types.ts:55
 —	—	setup-guide	초기 설정 안내	기본 에이전트, 프로젝트, 알림, 서비스 연동의 진행 상황과 설정 바로가기를 제공한다. 워크트리, 브라우저, 스킬과 설치 스크립트 안내는 남아 있다.	—	navigation/settings-navigation-types.ts:56
 connections	Remote hosts	servers	데몬 · 원격	Pitter의 기기별 페어링과 연결 관리를 사용한다.	navigation/settings-pages.ts:106	navigation/settings-navigation-types.ts:57
-connections	Mobile	mobile	데몬 · 원격	페어링과 원격 연결을 관리한다. 모바일의 모든 설정은 이식하지 않았다.	navigation/settings-pages.ts:113	navigation/settings-navigation-types.ts:58
+connections	Mobile	mobile	모바일 연결	폰 접속 버튼, QR 코드와 코드 복사, 등록 기기 조회와 해제, 폰 크기 유지와 즉시 또는 1분·5분·30분 뒤 복원을 지원한다. 연결 주소는 Pitter의 Tailscale과 Cloudflare 중 선택한다. Orca 릴레이와 임의 주소 입력은 지원하지 않는다.	navigation/settings-pages.ts:113	navigation/settings-navigation-types.ts:58
 connections	Mobile	mobile-emulator	모바일 에뮬레이터	simctl, serve-sim, Android SDK와 가상 기기의 준비 상태를 확인한다. 기본 기기와 클립보드 설정은 남아 있다.	navigation/settings-pages.ts:113	navigation/settings-navigation-types.ts:59
 —	—	project-settings	프로젝트	기기와 그룹별 프로젝트를 선택하고 아이콘과 배지 색상을 설정한다. 워크트리 기준 브랜치, 폴더, 복제 또는 연결 경로와 받아쓰기 사전을 편집한다. 로컬 훅 편집과 새 워크트리의 준비 명령 검토를 지원한다.	—	navigation/settings-navigation-types.ts:60
 —	—	repo	프로젝트	PR 기본값, 브라우저 프로필, 자동 정리 예외, 로컬 준비·보관 명령과 출처, 실행 정책을 설정한다. GitHub 계정과 기본 Jira 프로젝트를 선택하고 업스트림을 조회해 포크를 동기화한다. 공유 명령 승인 관리와 비밀 값은 남아 있다.	—	navigation/settings-navigation-types.ts:61

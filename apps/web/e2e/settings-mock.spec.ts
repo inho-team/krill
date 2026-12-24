@@ -367,6 +367,7 @@ test('한국어 설정 화면은 좁은 데스크톱에서도 본문이 가로�
     integrations: '서비스 연동',
     links: '공유 링크',
     permissions: '개발자 권한',
+    mobileAccess: '모바일 연결',
     emulator: '모바일 에뮬레이터',
   })) {
     await d.locator('nav').getByRole('button', { name, exact: true }).click()
@@ -1192,4 +1193,63 @@ test('기기별 셸 경로와 인수 및 WSL 배포판을 보존하고 따로 �
   await distro.fill('')
   await save.click()
   await expect(save).toBeDisabled()
+})
+
+test('모바일 연결에서 폰 버튼과 복원 지연을 바꾸고 등록 코드와 기기를 관리한다', async ({ page }) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (value: string) => sessionStorage.setItem('mock-copy', value) },
+    }),
+  )
+  await page.goto('/?mock=1&lang=ko')
+  const phone = page.locator('.rail').getByRole('button', { name: '폰 접속', exact: true })
+  await expect(phone).toHaveCount(1)
+  await page.getByRole('button', { name: '설정', exact: true }).click()
+  const d = page.getByRole('dialog', { name: '설정' })
+  const open = () => d.locator('nav').getByRole('button', { name: '모바일 연결', exact: true }).click()
+  await open()
+  const show = d.getByLabel('앱 레일에 폰 접속 버튼 표시')
+  await show.uncheck()
+  await expect(phone).toHaveCount(0)
+  await show.check()
+  await expect(phone).toHaveCount(1)
+  const delay = d.getByLabel('폰 크기 세션 복원', { exact: true })
+  for (const value of ['keep', '0', '1', '5', '30']) {
+    await delay.selectOption(value)
+    await expect(delay).toHaveValue(value)
+  }
+  await d.getByRole('button', { name: '폰 추가' }).click()
+  await expect(d.getByText('ABCD2345')).toBeVisible()
+  await d.getByRole('button', { name: '페어링 코드 복사' }).click()
+  await expect(d.getByRole('status').filter({ hasText: '코드를 복사했습니다.' })).toBeVisible()
+  expect(await page.evaluate(() => sessionStorage.getItem('mock-copy'))).toBe('ABCD2345')
+  await d.locator('[data-pair-code]').evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  await d.screenshot({ path: 'test-results/settings-ko-pairing.png' })
+  await d.getByRole('button', { name: '코드 숨기기' }).click()
+  await expect(d.locator('[data-pair-code]')).toHaveCount(0)
+  await d.getByRole('button', { name: '등록 기기 새로고침' }).click()
+  await d.getByRole('button', { name: 'iPhone 해제', exact: true }).click()
+  await expect(d.getByText('등록한 폰 없음')).toBeVisible()
+  await d.locator('nav').getByRole('button', { name: '일반', exact: true }).click()
+  await expect(delay).toHaveValue('30')
+  await delay.selectOption('keep')
+  await open()
+  await expect(delay).toHaveValue('keep')
+})
+
+test('페어링 주소를 검색하고 만료된 코드를 화면에서 숨긴다', async ({ page }) => {
+  await page.clock.install()
+  await page.goto('/?mock=1&lang=ko')
+  await page.getByRole('button', { name: '설정', exact: true }).click()
+  const d = page.getByRole('dialog', { name: '설정' })
+  await d.getByRole('searchbox').fill('Tailscale')
+  await d.getByRole('searchbox').press('Enter')
+  await d.getByRole('button', { name: '폰 추가' }).click()
+  await expect(d.getByText('ABCD2345')).toBeVisible()
+  await page.clock.fastForward(301000)
+  await expect(d.getByText('코드가 만료됨')).toBeVisible()
+  await expect(d.getByText('ABCD2345')).toHaveCount(0)
+  await expect(d.getByRole('button', { name: '페어링 코드 복사' })).toHaveCount(0)
+  await d.getByRole('button', { name: 'QR 코드 새로 만들기' }).click()
+  await expect(d.getByText('ABCD2345')).toBeVisible()
 })

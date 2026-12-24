@@ -18,6 +18,7 @@ export const RAIL_WIDTH = 48
 type Props = {
   /** 지금 왼쪽에 보이는 패널. 서랍이 닫혀 있으면 없다. */
   panel: 'spaces' | 'agents' | undefined
+  showMobileButton?: boolean
   autoHide?: boolean
   needsYou: number
   onPanel(panel: 'spaces' | 'agents'): void
@@ -69,9 +70,11 @@ export function AppRail(p: Props) {
         <RailButton label={t('cal.title')} onClick={p.onCalendar}>
           <CalendarIcon size={20} stroke={1.75} />
         </RailButton>
-        <RailButton label={t('remote.title')} onClick={p.onPhone}>
-          <PhoneIcon size={20} stroke={1.75} />
-        </RailButton>
+        {p.showMobileButton !== false && (
+          <RailButton label={t('remote.title')} onClick={p.onPhone}>
+            <PhoneIcon size={20} stroke={1.75} />
+          </RailButton>
+        )}
         <span style={{ flex: 1 }} />
         <RailButton label={t('move.title')} onClick={p.onMove}>
           <SearchIcon size={20} stroke={1.75} />

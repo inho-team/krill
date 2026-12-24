@@ -2,6 +2,7 @@ import { actions } from './bindings.js'
 import { hostPreferenceKeys, type PreferenceKey } from '@pitter/protocol'
 import { preferenceGroups, type PreferencePage } from './preference-groups.js'
 import {
+  PhoneIcon,
   GlobeIcon,
   LayersIcon,
   WrenchIcon,
@@ -184,6 +185,7 @@ const pages = {
   },
   dictation: { icon: MicIcon, items: [] },
   hostOptions: { icon: MonitorIcon, items: [] },
+  mobileAccess: { icon: PhoneIcon, items: ['showMobileButton', 'phonePairing', 'phoneDevices', 'restore'] },
   daemons: { icon: PlugIcon, items: ['pairingQr', 'connectRemote', 'thisComputer'] },
 } as const
 export type SettingsSection = keyof typeof pages
@@ -196,7 +198,18 @@ const groups = [
   ],
   [
     'connections',
-    ['ai', 'providers', 'launch', 'projects', 'taskFilters', 'cleanup', 'dictation', 'hostOptions', 'daemons'],
+    [
+      'ai',
+      'providers',
+      'launch',
+      'projects',
+      'taskFilters',
+      'cleanup',
+      'dictation',
+      'hostOptions',
+      'mobileAccess',
+      'daemons',
+    ],
   ],
 ] as const
 
@@ -280,6 +293,7 @@ export function SettingsNav({
         if (id === 'dev' && (!import.meta.env.DEV || !local)) return []
         if (
           (name === 'tools' ||
+            id === 'mobileAccess' ||
             id === 'providers' ||
             id === 'guide' ||
             id === 'privacy' ||
@@ -304,6 +318,19 @@ export function SettingsNav({
               const label = t(`settings.${key}`)
               const words = fold(label + other(`settings.${key}`) + key)
               if (words.includes(q)) entries.push({ id, match: label, target: key })
+            }
+          }
+        }
+        if (q && id === 'mobileAccess') {
+          for (const key of pages.mobileAccess.items) {
+            const label = t(`settings.${key}`)
+            if (
+              fold(
+                label + other(`settings.${key}`) + (key === 'phonePairing' ? 'Tailscale Cloudflare QR' : ''),
+              ).includes(q)
+            ) {
+              if (entries[0]?.match === label) entries.shift()
+              entries.push({ id, match: label, target: key })
             }
           }
         }

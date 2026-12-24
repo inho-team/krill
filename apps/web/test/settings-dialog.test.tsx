@@ -87,6 +87,7 @@ test('general: restore select changes the phone-size setting on the local screen
 test('device has no restore row', async () => {
   rig({ device: true })
   await flush()
+  expect(screen.queryByRole('button', { name: 'Mobile access' })).toBeNull()
   expect(screen.queryByLabelText('Restore phone-size sessions')).toBeNull()
 })
 
