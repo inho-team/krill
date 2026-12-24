@@ -166,10 +166,14 @@ test('대기 메시지를 끌거나 화살표 키로 옮긴다', async ({ page }
   const grip = (id: string) => page.locator(`[data-queued="${id}"]`).getByRole('button', { name: '순서 바꾸기' })
   await grip('m1').dragTo(page.locator('[data-queued="m3"]'))
   await expect.poll(order).toEqual(['m2', 'm3', 'm1'])
+  // 화면 순서는 응답보다 먼저 바뀐다. 다음 입력은 이동이 끝나고 받는다.
+  await expect(grip('m3')).toBeEnabled()
   await grip('m3').focus()
   await page.keyboard.press('ArrowUp')
   await expect.poll(order).toEqual(['m3', 'm2', 'm1'])
   // 자리가 바뀌어도 포커스가 남아 이어서 옮길 수 있다.
+  await expect(grip('m3')).toBeEnabled()
+  await expect(grip('m3')).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await expect.poll(order).toEqual(['m2', 'm3', 'm1'])
 })
