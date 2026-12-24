@@ -106,7 +106,7 @@ test('fetch shows a result line', async () => {
 
 test('chips orca cannot do are disabled with a reason', async () => {
   await setup()
-  for (const name of ['Stash', 'Pop stash', 'Merge…', 'Rebase…', 'Create PR']) {
+  for (const name of ['Stash', 'Pop stash', 'Merge…', 'Rebase…']) {
     const b = screen.getByRole('button', { name }) as HTMLButtonElement
     expect(b.disabled).toBe(true)
     expect(b.title).toBeTruthy()

@@ -104,3 +104,66 @@ for (const width of [390, 820, 1440])
     await page.getByRole('button', { name: 'Close', exact: true }).last().click()
     await expect(page.locator('[data-notes-bar]').first()).toContainText('Notes sent: 1')
   })
+
+for (const width of [390, 820, 1440])
+  test(`pull request and checks fit ${width}px`, async ({ page }) => {
+    const phone = width === 390
+    const bar = page.locator('[data-review-bar]').first()
+    const shot = async (name: string) => {
+      if (process.env.KRILL_E2E_SHOTS)
+        await page.screenshot({ path: `${process.env.KRILL_E2E_SHOTS}/pr-${name}-${width}.png` })
+    }
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/?mock=1&lang=en')
+    if (phone) {
+      await page.getByRole('button', { name: 'Spaces' }).click()
+      await page.getByRole('button', { name: /^Git ·/ }).click()
+      await page.getByRole('button', { name: 'MacBook / docs/release-0.3.1-result' }).click()
+    } else {
+      if (width === 820) await page.getByRole('button', { name: 'Open left panel' }).click()
+      await page.getByRole('button', { name: '├ docs/release-0.3.1-result' }).click()
+      if (width === 820) {
+        await page.keyboard.press('Escape')
+        await page.getByRole('button', { name: 'Open right panel' }).click()
+      }
+      await page.getByRole('tab', { name: /^Git/ }).click()
+    }
+    // 커밋하지 않은 변경이 있으면 커밋 칸으로 간다.
+    await bar.getByRole('button', { name: 'Commit first' }).click()
+    const message = page.locator(phone ? '#mobile-commit-message' : '#git-commit-message')
+    await expect(message).toBeFocused()
+    if (phone) {
+      expect((await message.boundingBox())!.height).toBe(44)
+      // iOS는 16px보다 작은 칸에 초점이 가면 화면을 확대한다.
+      expect(await message.evaluate((e) => getComputedStyle(e).fontSize)).toBe('16px')
+    }
+    await bar.scrollIntoViewIfNeeded()
+    await shot('dirty')
+    await message.fill('docs: release notes')
+    await page.getByRole('button', { name: 'Commit', exact: true }).click()
+
+    await bar.getByRole('button', { name: 'Push and create PR' }).click()
+    await expect(page.getByText('example/krill')).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('docs: release notes')
+    await shot('create')
+    await page.getByRole('button', { name: 'Push and create PR' }).last().click()
+    await expect(bar.getByRole('link', { name: /#42/ })).toBeVisible()
+
+    await bar.getByRole('button', { name: /Checks failed: 1 of 2/ }).click()
+    await bar.getByRole('button', { name: /^✕? ?windows/ }).click()
+    await expect(bar.locator('pre')).toContainText('received 0.3.0')
+    const box = (await bar.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(width)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    if (phone)
+      for (const b of await bar.getByRole('button').all())
+        expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await bar.getByRole('button', { name: 'Hand to agent' }).scrollIntoViewIfNeeded()
+    await shot('checks')
+    await bar.getByRole('button', { name: 'Hand to agent' }).click()
+    await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue(/for reference only/)
+    await shot('hand')
+    await page.getByRole('button', { name: 'Cancel' }).last().click()
+    await bar.getByRole('button', { name: 'Rerun failed checks' }).click()
+    await expect(bar.getByRole('button', { name: /Checks running: 1 of 2/ })).toBeVisible()
+  })

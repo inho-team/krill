@@ -181,6 +181,30 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         return { ok: true as const }
       },
     },
+    reviews: {
+      repo: async () => ({ owner: 'me', repo: 'app' }),
+      eligibility: async (_c, a) => {
+        agentCalls.push({ method: 'review.eligibility', args: [a] })
+        return { provider: 'github', block: null, review: null, lookup: 'not_found', base: 'origin/main' }
+      },
+      forBranch: async (_c, a) => {
+        agentCalls.push({ method: 'review.forBranch', args: [a] })
+        return null
+      },
+      create: async (_c, a) => {
+        agentCalls.push({ method: 'review.create', args: [a] })
+        return { state: 'created', number: 7, url: 'https://github.com/me/app/pull/7' }
+      },
+      checks: async (_c, a) => {
+        agentCalls.push({ method: 'review.checks', args: [a] })
+        return []
+      },
+      check: async () => null,
+      rerun: async (_c, a) => {
+        agentCalls.push({ method: 'review.rerun', args: [a] })
+        return 1
+      },
+    },
     usage: {
       get: async () => [],
     },

@@ -35,6 +35,12 @@ import type {
   TreeRepo,
   AdminLockStatus,
   UnlockStatus,
+  CreatedReview,
+  CreateReview,
+  ReviewCheck,
+  ReviewCheckDetails,
+  ReviewDraft,
+  ReviewStatus,
 } from '@krill/protocol'
 import { DEFAULT_PERSONALITY, DEFAULT_SETTINGS, mergeSettings, workflowTemplate } from '@krill/protocol'
 import { createUnlockGate } from '../src/admin/unlock.js'
@@ -162,6 +168,30 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   const review: { notes: ReviewNote[]; sent: ({ hostId: string } & SendToAgent)[]; fail?: Error } = {
     notes: [],
     sent: [],
+  }
+  /** PR과 CI가 줄 답과, 부른 차례. */
+  const prCalls: string[] = []
+  const pr: {
+    status: ReviewStatus
+    checks: ReviewCheck[]
+    details: ReviewCheckDetails | null
+    drafts: Record<string, ReviewDraft>
+    created: CreatedReview | Error
+    asked?: CreateReview
+    fail?: Error
+  } = {
+    status: {
+      repo: { owner: 'me', repo: 'app' },
+      branch: 'feat/x',
+      base: 'main',
+      block: null,
+      pr: null,
+      lookup: 'not_found',
+    },
+    checks: [],
+    details: null,
+    drafts: { main: { title: 'feat: x', body: 'why', commits: 2 } },
+    created: { state: 'created', number: 7, url: 'https://github.com/me/app/pull/7' },
   }
   const tickets: TicketsSnapshot = { tickets: [] }
   const tsnap = (): TicketsSnapshot => ({ tickets: [...tickets.tickets] })
@@ -331,6 +361,29 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       revoke: async (id) => {
         remoteCalls.push(`revoke:${id}`)
         remote.devices = remote.devices.filter((d) => d.id !== id)
+      },
+    },
+    review: {
+      status: async (_h, _w, fresh) => {
+        prCalls.push(`status${fresh ? ':fresh' : ''}`)
+        if (pr.fail) throw pr.fail
+        return pr.status
+      },
+      draft: async (_h, _w, base) => pr.drafts[base] ?? { title: '', body: '', commits: null },
+      create: async (_h, a) => {
+        prCalls.push('create')
+        pr.asked = a
+        if (pr.created instanceof Error) throw pr.created
+        return pr.created
+      },
+      checks: async () => {
+        prCalls.push('checks')
+        return { checks: pr.checks }
+      },
+      check: async () => ({ details: pr.details }),
+      rerun: async () => {
+        prCalls.push('rerun')
+        return { count: 1 }
       },
     },
     git: {
@@ -616,6 +669,8 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     worktrees,
     discards,
     review,
+    pr,
+    prCalls,
     lock,
     deviceCalls,
     deviceLists,
