@@ -163,11 +163,11 @@ test('고칠 수 없는 메시지에는 고치기가 없고, 폰에서는 동작
   expect(of('a').getByText(/저절로 보내지 않아요/)).toBeTruthy()
 })
 
-test('데스크톱 단추는 그림만 보이고 이름과 툴팁이 남는다', async () => {
+test('데스크톱에서는 보내기에만 글자가 보이고 각 단추의 이름과 툴팁이 남는다', async () => {
   await setup({ messages: [card('a')], paused: false })
   for (const name of ['지금 보내기', '고치기', '빼기']) {
     const button = of('a').getByRole('button', { name })
-    expect(button.textContent).toBe('')
+    expect(button.textContent).toBe(name === '지금 보내기' ? '보내기' : '')
     expect(button.title).toBe(name)
   }
 })

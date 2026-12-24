@@ -1,3 +1,4 @@
+import { TurnClock, NewMessages } from './ChatProgress.js'
 import type { AgentAnswer, AgentItem } from '@pitter/protocol'
 import { createContext, memo, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AnswerOutcome } from '../api/store.js'
@@ -13,6 +14,8 @@ import { Visual, type VisualSource } from './Visual.js'
 export type { VisualSource }
 
 type Props = {
+  newAt?: string | undefined
+  startedAt?: number | undefined
   paged?: boolean
   items: AgentItem[]
   /** 에이전트가 일하는 중인지. 마지막 답이 쓰이는 중일 수 있다. */
@@ -32,6 +35,8 @@ const Visuals = createContext<VisualSource | undefined>(undefined)
 
 /** 대화 항목 목록(01-design-mockup 4.2절). 모르는 항목도 줄 하나로 보인다. */
 export function AgentItems({
+  newAt,
+  startedAt,
   paged,
   items,
   working,
@@ -47,9 +52,10 @@ export function AgentItems({
     () => grouped.filter((row) => Array.isArray(row) || row.kind !== 'turn' || badTurn(row)),
     [grouped],
   )
+  const prompt = working && startedAt ? items.findLast((i) => i.kind === 'user' && !i.historical) : undefined
   const render = (row: Row) => {
     const last = working && row === grouped.at(-1)
-    return Array.isArray(row) ? (
+    const content = Array.isArray(row) ? (
       <ToolRun key={row[0]!.id} items={row} live={last} />
     ) : (
       <Item
@@ -60,6 +66,16 @@ export function AgentItems({
         onAnswer={onAnswer}
         offline={offline || !!row.historical}
       />
+    )
+    const marked = newAt && (Array.isArray(row) ? row.some((i) => i.id === newAt) : row.id === newAt)
+    const timed = startedAt && prompt === row
+    if (!marked && !timed) return content
+    return (
+      <div key={Array.isArray(row) ? row[0]!.id : row.id}>
+        {marked && <NewMessages />}
+        {content}
+        {timed && <TurnClock key={startedAt} start={startedAt} />}
+      </div>
     )
   }
   return (

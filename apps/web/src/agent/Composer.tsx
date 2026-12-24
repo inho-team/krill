@@ -1,4 +1,5 @@
-import type { PermissionMode } from '@pitter/protocol'
+import { useCommandPicker, type CommandSource } from './CommandPicker.js'
+import type { PermissionMode, PromptSuggestion } from '@pitter/protocol'
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { ArrowUpIcon, ChevronDown, CloseIcon, MicIcon, PlusIcon, ShieldIcon } from '../theme/icons.js'
@@ -11,9 +12,10 @@ import { isMode } from './PermissionMenu.js'
 /** 입력창 밖에서 알릴 말과, 밖에서 쓰던 글을 받는다. */
 export type ComposerHandle = { take(note: string, text?: string): void }
 
-type Props = {
+type Props = CommandSource & {
   ref?: Ref<ComposerHandle>
-  agent: string
+  suggestion?: PromptSuggestion | undefined
+  onDraftInput?(): void
   /** 화면에 쓰는 엔진 이름(Claude Code 등). */
   agentName: string
   working: boolean
@@ -48,6 +50,7 @@ export function Composer(p: Props) {
   const [note, setNote] = useState<string>()
   const [dragging, setDragging] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
+  const commands = useCommandPicker(p, box, text, setText, !!p.busy || sending)
   const picker = useRef<HTMLInputElement>(null)
   const alive = useRef(true)
   useEffect(() => {
@@ -87,6 +90,25 @@ export function Composer(p: Props) {
   const voice = useDictation(p.voice, insert, setNote)
   const listening = voice.state !== 'idle'
 
+  const [accepted, setAccepted] = useState<string>()
+  const suggestion =
+    !p.working &&
+    !p.busy &&
+    !text &&
+    !files.length &&
+    !sending &&
+    !dragging &&
+    !listening &&
+    p.suggestion?.id !== accepted
+      ? p.suggestion
+      : undefined
+  const accept = () => {
+    if (!suggestion) return
+    p.onDraftInput?.()
+    setAccepted(suggestion.id)
+    setText(suggestion.text)
+    box.current?.focus()
+  }
   const ready = (!!text.trim() || files.length > 0) && !p.busy && !sending
   const send = () => {
     if (!ready) return
@@ -140,6 +162,7 @@ export function Composer(p: Props) {
           attach(filesOf(e.dataTransfer))
         }}
         style={{
+          position: 'relative',
           border: `1px solid ${dragging ? 'var(--accent)' : 'var(--chat-composer-line)'}`,
           borderRadius: 14,
           padding: p.compact ? '12px 10px 10px 16px' : 6,
@@ -150,6 +173,7 @@ export function Composer(p: Props) {
           gap: p.compact ? 8 : 2,
         }}
       >
+        {commands.menu}
         <Attachments
           files={files}
           busy={sending}
@@ -158,12 +182,33 @@ export function Composer(p: Props) {
             setNote(undefined)
           }}
         />
+        {suggestion && (
+          <div className="prompt-suggestion">
+            <span aria-hidden="true">{suggestion.text}</span>
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={t('agent.acceptSuggestion')}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={accept}
+            >
+              Tab
+            </button>
+          </div>
+        )}
         <textarea
           ref={box}
+          {...commands.aria}
+          onBlur={commands.dismiss}
+          onSelect={(e) => commands.update(e.currentTarget)}
+          onCompositionStart={commands.dismiss}
+          onCompositionEnd={(e) => commands.update(e.currentTarget)}
           rows={2}
           value={text}
           readOnly={sending}
-          placeholder={dragging ? t('attach.drop') : t('agent.placeholder', { agent: p.agentName })}
+          placeholder={
+            suggestion?.text ?? (dragging ? t('attach.drop') : t('agent.placeholder', { agent: p.agentName }))
+          }
           onPaste={(e) => {
             const pasted = filesOf(e.clipboardData)
             // 표나 글을 복사하면 그림이 함께 올 때가 있다. 글이 있으면 글을 붙인다.
@@ -171,11 +216,20 @@ export function Composer(p: Props) {
             e.preventDefault()
             attach(pasted)
           }}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            p.onDraftInput?.()
+            setText(e.target.value)
+            commands.update(e.currentTarget)
+          }}
           onKeyDown={(e) => {
-            if (e.key !== 'Enter' || e.shiftKey) return
             // 한글 등 조합 중의 Enter는 글자 확정이다(keyCode 229는 Safari 조합 Enter).
             if (e.nativeEvent.isComposing || e.keyCode === 229) return
+            if (suggestion && e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+              e.preventDefault()
+              accept()
+              return
+            }
+            if (commands.key(e) || e.key !== 'Enter' || e.shiftKey) return
             e.preventDefault()
             send()
           }}

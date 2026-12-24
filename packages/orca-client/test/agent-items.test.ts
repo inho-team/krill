@@ -15,6 +15,7 @@ describe('orca 항목 → krill 항목', () => {
   test('maps user and assistant text', () => {
     expect(mapAgentItem(item({ kind: 'message', role: 'user', blocks: [{ type: 'text', text: '안녕' }] }))).toEqual({
       id: 'i1',
+      sequence: 1,
       revision: 2,
       kind: 'user',
       text: '안녕',
@@ -97,6 +98,7 @@ describe('orca 항목 → krill 항목', () => {
       ),
     ).toEqual({
       id: 'i1',
+      sequence: 1,
       revision: 2,
       kind: 'approval',
       approval: {

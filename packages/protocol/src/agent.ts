@@ -49,7 +49,9 @@ export type AgentAnswer = z.infer<typeof AgentAnswer>
 /** 메시지에 붙인 그림 하나. data는 base64다. 지웠거나 읽을 수 없으면 ok가 false다. */
 export type AgentImage = { ok: true; mimeType: string; data: string } | { ok: false }
 
+export type PromptSuggestion = { id: string; text: string }
 export type AgentItem = {
+  sequence?: number
   /** 이전 기록의 승인과 질문은 읽기만 한다. */
   historical?: true
   id: string
@@ -104,6 +106,17 @@ export type AgentSummary = {
   done?: true
   updatedAt: number
 }
+
+export type AgentCommand = {
+  kind: 'command' | 'skill'
+  name: string
+  displayName?: string
+  description?: string
+  argumentHint?: string
+  unavailableReason?: string
+  mcp?: true
+}
+export type AgentCommands = { commands: AgentCommand[]; pending: boolean }
 
 export type AgentModel = {
   id: string
@@ -197,6 +210,7 @@ export const agentClientMessages = [
     itemId: z.string().min(1),
     revision: z.number().int().nonnegative(),
   }),
+  z.object({ v: z.literal(1), type: z.literal('agent.commands'), reqId: z.string(), ...S }).strict(),
   z.object({ v: z.literal(1), type: z.literal('agent.older'), reqId: z.string(), ...S, cursor: HistoryCursor }),
   z.object({ v: z.literal(1), type: z.literal('agent.attach'), reqId: z.string(), ...S }),
   z.object({ v: z.literal(1), type: z.literal('agent.detach'), ...S }),
@@ -264,6 +278,7 @@ export const agentClientMessages = [
 
 /** 서버 → 화면(에이전트) */
 export type AgentServerMessage =
+  | { v: 1; type: 'agent.commandsResult'; reqId: string; hostId: string; sessionId: string; catalog: AgentCommands }
   | { v: 1; type: 'agents.changed'; hostId: string; sessions: AgentSummary[]; available: string[] }
   /** 터미널 에이전트의 질문은 들어 있지 않다. */
   | { v: 1; type: 'asks.changed'; asks: PendingAsk[] }
@@ -290,6 +305,8 @@ export type AgentServerMessage =
   | {
       v: 1
       type: 'agent.snapshot'
+      promptSuggestion?: PromptSuggestion | null
+      startedAt?: number
       older?: AgentHistoryCursor
       hostId: string
       sessionId: string
@@ -300,6 +317,8 @@ export type AgentServerMessage =
   | {
       v: 1
       type: 'agent.items'
+      promptSuggestion?: PromptSuggestion | null
+      startedAt?: number
       hostId: string
       sessionId: string
       items: AgentItem[]

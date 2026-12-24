@@ -243,3 +243,12 @@ test('이전 대화 조회 중에 삭제되거나 수정된 항목은 다시 살
   await flush()
   expect(views.at(-1)!.items.map((i) => i.text)).toEqual(['reset'])
 })
+
+test('명령 목록은 요청한 세션의 응답만 받는다', async () => {
+  const { fake, store } = await setup()
+  const result = store.agentCommands('h1', 's1')
+  const message = fake.sent.at(-1)!
+  if (message.type !== 'agent.commands') throw new Error('명령 요청이 없다.')
+  fake.emit({ ...message, type: 'agent.commandsResult', sessionId: 's2', catalog: { commands: [], pending: false } })
+  await expect(result).rejects.toThrow('다른 세션')
+})

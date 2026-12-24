@@ -19,6 +19,8 @@ type Entry = {
   stream?: { close(): void }
   opening?: Promise<void>
   ready: boolean
+  promptSuggestion?: AgentBatch['promptSuggestion']
+  startedAt?: number | undefined
   older?: AgentPage['older']
   historyImages: Map<string, AgentItem>
   items: Map<string, AgentItem>
@@ -31,6 +33,7 @@ type Entry = {
 }
 
 export type AgentRelayOptions = {
+  promptSuggestions?: () => boolean
   deps: Pick<
     OrcaDeps,
     'openAgentStream' | 'holdAgentSession' | 'sendAgentMessage' | 'clearAgentSession' | 'changeQueue'
@@ -186,6 +189,8 @@ export class AgentRelay {
       items: [...e.items.values()],
       ...(e.older ? { older: e.older } : {}),
       working: e.working,
+      ...(e.startedAt ? { startedAt: e.startedAt } : {}),
+      ...(e.promptSuggestion ? { promptSuggestion: e.promptSuggestion } : {}),
       ...(e.queue ? { queue: this.queueOf(e.hostId, e.queue) } : {}),
     }
   }
@@ -207,18 +212,24 @@ export class AgentRelay {
         await this.opts.deps
           .holdAgentSession(conn, e.sessionId, this.opts.clientId)
           .catch((err) => this.opts.log(`에이전트 hold 실패: ${(err as Error).message}`))
-      const stream = await this.opts.deps.openAgentStream(conn, e.sessionId, {
-        onPage: (p) => live() && this.onPage(e, p),
-        onBatch: (b) => live() && this.onBatch(e, b),
-        onEnd: (why) => {
-          if (!live()) return
-          const reason = endReason(why)
-          for (const v of e.viewers)
-            v.send({ v: 1, type: 'agent.ended', hostId: e.hostId, sessionId: e.sessionId, reason })
-          e.stream = undefined
-          this.entries.delete(key(e.hostId, e.sessionId))
+      const stream = await this.opts.deps.openAgentStream(
+        conn,
+        e.sessionId,
+        {
+          onPage: (p) => live() && this.onPage(e, p),
+          onBatch: (b) => live() && this.onBatch(e, b),
+          onEnd: (why) => {
+            if (!live()) return
+            const reason = endReason(why)
+            for (const v of e.viewers)
+              v.send({ v: 1, type: 'agent.ended', hostId: e.hostId, sessionId: e.sessionId, reason })
+            e.stream = undefined
+            this.entries.delete(key(e.hostId, e.sessionId))
+          },
         },
-      })
+        this.opts.capabilities(e.hostId).includes('agent-session.prompt-suggestions.v1') &&
+          (this.opts.promptSuggestions?.() ?? true),
+      )
       if (live()) e.stream = stream
       else stream.close()
     } catch (err) {
@@ -237,6 +248,8 @@ export class AgentRelay {
     e.items = new Map(p.items.map((i) => [i.id, i]))
     if (p.fence > e.fence) e.fence = p.fence
     e.working = p.working
+    e.startedAt = p.working ? p.startedAt : undefined
+    e.promptSuggestion = null
     if (p.turnId) e.turnId = p.turnId
     if (p.queue) e.queue = p.queue
     e.ready = true
@@ -264,6 +277,11 @@ export class AgentRelay {
     }
     if (b.fence !== undefined && b.fence > e.fence) e.fence = b.fence
     if (b.working !== undefined) e.working = b.working
+    if (!e.working || b.cleared || (b.turnId && b.turnId !== e.turnId)) e.startedAt = undefined
+    if (e.working && b.startedAt) e.startedAt = b.startedAt
+    const previous = e.promptSuggestion
+    if (b.promptSuggestion !== undefined) e.promptSuggestion = b.promptSuggestion
+    if (e.working || b.cleared || b.items.some((item) => item.kind === 'user')) e.promptSuggestion = null
     if (b.turnId) e.turnId = b.turnId
     if (b.contextPercent !== undefined) e.contextPercent = b.contextPercent
     if (b.queue) e.queue = b.queue
@@ -279,6 +297,8 @@ export class AgentRelay {
       sessionId: e.sessionId,
       items: changed,
       removed: b.removed,
+      ...(previous !== e.promptSuggestion ? { promptSuggestion: e.promptSuggestion ?? null } : {}),
+      ...(e.startedAt ? { startedAt: e.startedAt } : {}),
       ...(b.working !== undefined ? { working: b.working } : {}),
       ...(b.contextPercent !== undefined ? { contextPercent: b.contextPercent } : {}),
       ...(b.queue ? { queue: this.queueOf(e.hostId, b.queue) } : {}),

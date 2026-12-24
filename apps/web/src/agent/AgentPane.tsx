@@ -1,3 +1,5 @@
+import { useNewMessages } from './ChatProgress.js'
+import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { ToolOutputContext } from './ToolLines.js'
 import { Transcript } from './Transcript.js'
 import type { AgentItem, AgentAnswer, AgentModel, PermissionMode } from '@pitter/protocol'
@@ -190,6 +192,8 @@ export function AgentPane({
           : view.items,
     [view.items, tab.pendingText, tab.assistant],
   )
+  const { settings } = usePitterSettings()
+  const marker = useNewMessages(hostId, sessionId, active, view.items, view.working, settings.markNewMessages)
   return (
     <div
       data-agent-pane
@@ -222,6 +226,8 @@ export function AgentPane({
         )}
         <ToolOutputContext.Provider value={readTool}>
           <AgentItems
+            startedAt={active && !offline && !ended ? view.startedAt : undefined}
+            newAt={marker.id}
             paged={!!view.history || !!items[0]?.historical}
             items={items}
             mobile={mobile}
@@ -252,6 +258,9 @@ export function AgentPane({
       )}
       <Composer
         ref={composer}
+        onDraftInput={marker.dismiss}
+        suggestion={active && settings.promptSuggestions ? view.promptSuggestion : undefined}
+        {...(sessionId && active && !offline && !ended ? { commands: store.agentCommands, hostId, sessionId } : {})}
         agent={tab.agent}
         fixedModel={!!tab.assistant && !sessionId}
         agentName={tab.assistant ? t('assistant.name') : tab.memberId ? tab.title : engineOf(tab.agent).name}

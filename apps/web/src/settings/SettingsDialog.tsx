@@ -283,6 +283,20 @@ function General({ local, lang, onLang, client }: Props) {
           <option value="ko">한국어</option>
         </select>
       </Row>
+      <Row title={t('settings.chat')}>
+        <div style={{ display: 'grid', gap: 8 }}>
+          <Check
+            label={t('settings.promptSuggestions')}
+            checked={settings.promptSuggestions}
+            onChange={(promptSuggestions) => void patch({ promptSuggestions })}
+          />
+          <Check
+            label={t('settings.markNewMessages')}
+            checked={settings.markNewMessages}
+            onChange={(markNewMessages) => void patch({ markNewMessages })}
+          />
+        </div>
+      </Row>
       <Row
         title={t('settings.terminalFont')}
         {...(settings.terminalFont === 'd2coding' ? { desc: t('settings.d2codingNote') } : {})}

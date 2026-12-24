@@ -210,6 +210,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   daemons.on('sessions', (id) => watcher.refresh(id))
   hosts.on('hosts', (list) => watcher.sync(list))
   const agents = new AgentRelay({
+    promptSuggestions: () => readSettings(store).promptSuggestions,
     deps,
     connection: (id) => hosts.connection(id),
     capabilities: (id) => hosts.capabilities(id),

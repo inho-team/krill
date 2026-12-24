@@ -4,6 +4,7 @@ import {
   type Alert,
   type AgentAnswer,
   type AgentHistoryCursor,
+  type PromptSuggestion,
   type AgentItem,
   type EmulatorDeviceSummary,
   type AgentModel,
@@ -121,6 +122,8 @@ export type LogTab = { id: string; kind: 'log'; source: LogSource; title: string
 export type Tab = TerminalTab | AgentTab | FileTab | DeviceTab | BrowserTab | SpaceTab | ScreenTab | LogTab
 /** 에이전트 칸이 보는 대화(항목은 순서대로, itemId마다 가장 큰 revision). */
 export type AgentView = {
+  promptSuggestion?: PromptSuggestion
+  startedAt?: number
   history?: { state: 'ready' | 'loading' | 'failed'; load(): void }
   items: AgentItem[]
   working: boolean
@@ -516,6 +519,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         break
       }
       case 'agent.toolResult':
+      case 'agent.commandsResult':
       case 'agent.olderPage':
       case 'terminal.conversation':
       case 'agent.created':
@@ -1119,10 +1123,25 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         ...(s?.worktreeId ? { worktreeId: s.worktreeId } : {}),
       })
     },
-    /**
-     * 에이전트 칸을 세션 구독에 붙인다. 항목은 itemId마다 큰 revision만 남긴다.
-     * 서버 WebSocket이 다시 열리거나 기기가 다시 붙으면, 구독이 끝나면(정상 끝 제외) 다시 붙는다.
-     */
+    agentCommands: async (hostId: string, sessionId: string) => {
+      if (state.disconnected) throw new Error('서버에 다시 연결하고 있습니다.')
+      const reqId = newId('req')
+      const timer = setTimeout(
+        () => pendingAgent.get(reqId)?.reject(new Error('명령 목록을 불러오지 못했습니다.')),
+        12000,
+      )
+      try {
+        const result = request(reqId)
+        client.send({ v: 1, type: 'agent.commands', hostId, sessionId, reqId })
+        const page = await result
+        if (page.type !== 'agent.commandsResult' || page.hostId !== hostId || page.sessionId !== sessionId)
+          throw new Error('다른 세션의 명령 목록입니다.')
+        return page.catalog
+      } finally {
+        clearTimeout(timer)
+        pendingAgent.delete(reqId)
+      }
+    },
     toolOutput: async (hostId: string, sessionId: string, itemId: string, revision: number) => {
       const reqId = newId('req')
       const timer = setTimeout(
@@ -1147,6 +1166,10 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         pendingAgent.delete(reqId)
       }
     },
+    /**
+     * 에이전트 칸을 세션 구독에 붙인다. 항목은 itemId마다 큰 revision만 남긴다.
+     * 서버 WebSocket이 다시 열리거나 기기가 다시 붙으면, 구독이 끝나면(정상 끝 제외) 다시 붙는다.
+     */
     connectAgent: (hostId: string, sessionId: string, sink: AgentSink): AgentSession => {
       const key = paneKey({ hostId, terminalId: sessionId })
       const ref = { hostId, sessionId }
@@ -1199,6 +1222,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         failed = false
         removed.clear()
       }
+      let promptSuggestion: PromptSuggestion | null | undefined
+      let startedAt: number | undefined
       let working = false
       let contextPercent: number | undefined
       let queue: AgentQueue | undefined
@@ -1218,6 +1243,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
               }
             : {}),
           working,
+          ...(working && startedAt ? { startedAt } : {}),
+          ...(!working && promptSuggestion && !queue?.messages.length ? { promptSuggestion } : {}),
           ...(contextPercent !== undefined ? { contextPercent } : {}),
           ...(queue ? { queue } : {}),
         })
@@ -1260,6 +1287,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
           items.clear()
           for (const i of m.items) items.set(i.id, i)
           working = m.working
+          startedAt = m.startedAt
+          promptSuggestion = m.promptSuggestion
           queue = m.queue
           push()
         } else if (m.type === 'agent.items') {
@@ -1273,6 +1302,10 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
             if (loading) removed.add(id)
           }
           if (m.working !== undefined) working = m.working
+          if (!working) startedAt = undefined
+          else if (m.startedAt) startedAt = m.startedAt
+          if (m.promptSuggestion !== undefined) promptSuggestion = m.promptSuggestion
+          if (working) promptSuggestion = null
           if (m.contextPercent !== undefined) contextPercent = m.contextPercent
           if (m.queue) queue = m.queue
           push()

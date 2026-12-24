@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type {
+  PromptSuggestion,
+  AgentCommands,
   AgentHistoryCursor,
   AgentAnswer,
   AgentItem,
@@ -532,6 +534,34 @@ export async function readToolOutput(conn: OrcaConnection, sessionId: string, it
   return { text: output.head, ...(output.truncated ? { totalBytes: output.byteLength } : {}) }
 }
 
+// 웹에는 메뉴에 쓰는 필드만 보내고 호스트의 스킬 경로는 남겨 둔다.
+export async function agentCommands(conn: OrcaConnection, sessionId: string): Promise<AgentCommands> {
+  const method = 'agentSession.commands'
+  const r = await call(conn, method, { sessionId }, 10_000)
+  if (r.commands !== undefined && !Array.isArray(r.commands)) throw badShape(method, r, '명령 목록이 배열이 아니다.')
+  const commands: AgentCommands['commands'] = []
+  for (const row of r.commands ?? []) {
+    if (
+      !isObj(row) ||
+      (row.kind !== 'command' && row.kind !== 'skill') ||
+      typeof row.name !== 'string' ||
+      !row.name ||
+      row.name.length > 256 ||
+      /[\s\p{Cc}]/u.test(row.name) ||
+      /^[/$]/.test(row.name)
+    )
+      continue
+    const item: AgentCommands['commands'][number] = { kind: row.kind, name: row.name }
+    for (const field of ['displayName', 'description', 'argumentHint', 'unavailableReason'] as const) {
+      const value = row[field]
+      if (typeof value === 'string' && value.trim()) item[field] = value.slice(0, 1024)
+    }
+    if (row.mcp === true) item.mcp = true
+    commands.push(item)
+  }
+  return { commands, pending: r.commandsPending === true }
+}
+
 export async function olderAgentPage(conn: OrcaConnection, sessionId: string, cursor: AgentHistoryCursor) {
   const method = 'agentSession.history'
   const r = await call(conn, method, { sessionId, direction: 'before', cursor, limit: 200 })
@@ -556,6 +586,7 @@ export async function olderAgentPage(conn: OrcaConnection, sessionId: string, cu
 }
 
 export type AgentPage = {
+  startedAt?: number
   older?: AgentHistoryCursor
   items: AgentItem[]
   fence: number
@@ -564,6 +595,8 @@ export type AgentPage = {
   queue?: QueueState
 }
 export type AgentBatch = {
+  promptSuggestion?: PromptSuggestion | null
+  startedAt?: number
   cleared?: true
   items: AgentItem[]
   removed: string[]
@@ -583,6 +616,26 @@ export type AgentStreamSink = {
 const turnIdOf = (latest: unknown) =>
   isObj(latest) && isObj(latest.turn) && typeof latest.turn.turnId === 'string' ? latest.turn.turnId : undefined
 
+function timing(latest: unknown) {
+  if (!isObj(latest) || !isObj(latest.turn) || latest.turn.completedAt !== undefined) return {}
+  const at = latest.turn.requestedAt ?? latest.turn.startedAt ?? latest.observedAt
+  return typeof at === 'number' && Number.isSafeInteger(at) && at > 0 ? { startedAt: at } : {}
+}
+
+function suggestion(raw: unknown) {
+  if (raw === undefined) return {}
+  if (
+    isObj(raw) &&
+    typeof raw.id === 'string' &&
+    raw.id &&
+    typeof raw.text === 'string' &&
+    raw.text.trim() &&
+    raw.text.length <= 16384
+  )
+    return { promptSuggestion: { id: raw.id, text: raw.text } }
+  return { promptSuggestion: null }
+}
+
 function contextPercent(usage: unknown): number | undefined {
   if (!isObj(usage) || !isObj(usage.used)) return undefined
   const p = usage.used.percentage
@@ -598,6 +651,7 @@ export function createAgentStreamCallbacks(sessionId: string, sink: AgentStreamS
     const queue = parseQueue(method, sessionId, f) ?? parseQueue(method, sessionId, p)
     return {
       ...transcriptPage(p),
+      ...timing(p.latestTurn),
       fence: fenceOf(f, fenceOf(p, 0)),
       working: p.working === true,
       ...(turnId ? { turnId } : {}),
@@ -618,6 +672,8 @@ export function createAgentStreamCallbacks(sessionId: string, sink: AgentStreamS
           const queue = parseQueue(method, sessionId, f)
           sink.onBatch({
             ...transcriptPage(b),
+            ...timing(f.latestTurn),
+            ...suggestion(f.promptSuggestion),
             removed: Array.isArray(b.removedItemIds) ? b.removedItemIds.map(String) : [],
             ...(typeof f.fence === 'number' ? { fence: f.fence } : {}),
             ...(typeof f.working === 'boolean' ? { working: f.working } : {}),
@@ -657,12 +713,13 @@ export async function openAgentStream(
   conn: OrcaConnection,
   sessionId: string,
   sink: AgentStreamSink,
+  promptSuggestions = false,
 ): Promise<{ close(): void }> {
   ensureClientHome()
   const sub = await orca.subscribeRemoteRuntimeTransport(
     conn,
     'agentSession.subscribe',
-    { sessionId },
+    { sessionId, ...(promptSuggestions ? { capabilities: { promptSuggestions: 1 } } : {}) },
     15_000,
     createAgentStreamCallbacks(sessionId, sink),
     { clientCapabilities: AGENT_CLIENT_CAPABILITIES },

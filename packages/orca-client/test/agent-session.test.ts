@@ -19,6 +19,7 @@ vi.mock('../src/rpc.js', async (orig) => {
 })
 
 const {
+  agentCommands,
   changeQueue,
   clearAgentSession,
   createAgentStatusCallbacks,
@@ -396,4 +397,56 @@ test('도구 출력은 같은 항목과 버전만 허용하고 원본 크기를 
   expect(calls[0]).toMatchObject({ method: 'agentSession.item', params: { sessionId: 's', itemId: 't' } })
   await expect(readToolOutput({}, 's', 'other', 2)).rejects.toThrow()
   await expect(readToolOutput({}, 's', 't', 1)).rejects.toThrow()
+})
+
+test('명령과 스킬을 세션별로 조회하고 파일 경로나 여러 줄의 명령은 노출하지 않는다', async () => {
+  reply = {
+    commandsPending: true,
+    commands: [
+      { name: 'compact', kind: 'command', argumentHint: '[focus]' },
+      { name: '검토', kind: 'skill', path: '/secret/SKILL.md', displayName: 'UI 검토' },
+      { name: 'a\nb', kind: 'command' },
+      { kind: 'skill', name: '/wrong' },
+      { kind: 'unknown', name: 'x' },
+    ],
+  }
+  expect(await agentCommands({}, 's1')).toEqual({
+    pending: true,
+    commands: [
+      { name: 'compact', kind: 'command', argumentHint: '[focus]' },
+      { name: '검토', kind: 'skill', displayName: 'UI 검토' },
+    ],
+  })
+  expect(calls).toEqual([{ method: 'agentSession.commands', params: { sessionId: 's1' } }])
+})
+
+test('시작 시각은 호스트가 준 값을 쓰고 추천의 생략과 해제를 구분한다', () => {
+  const pages: unknown[] = []
+  const batches: unknown[] = []
+  const stream = createAgentStreamCallbacks('s1', {
+    onPage: (p) => pages.push(p),
+    onBatch: (b) => batches.push(b),
+    onEnd: (e) => {
+      throw Error(String(e.error))
+    },
+  })
+  const receive = (result: unknown) => stream.onResponse({ id: 'x', ok: true, result })
+  receive({
+    type: 'snapshot',
+    sessionId: 's1',
+    page: {
+      items: [],
+      working: true,
+      latestTurn: { observedAt: 20, turn: { turnId: '1', requestedAt: 10, startedAt: 12 } },
+    },
+  })
+  expect(pages[0]).toMatchObject({ startedAt: 10, working: true })
+  const batch = { type: 'batch', sessionId: 's1', batch: { items: [] } }
+  const promptSuggestion = { id: 'p1', text: 'Review changes' }
+  receive({ ...batch, promptSuggestion })
+  receive(batch)
+  receive({ ...batch, promptSuggestion: null })
+  expect(batches[0]).toMatchObject({ promptSuggestion })
+  expect(batches[1]).not.toHaveProperty('promptSuggestion')
+  expect(batches[2]).toMatchObject({ promptSuggestion: null })
 })

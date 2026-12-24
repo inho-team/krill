@@ -230,3 +230,23 @@ test('이전 기록의 그림은 대화를 비우면 늦게 도착해도 다시 
   expect(relay.imagePath('h', 's1', 'old', 0)).toBeUndefined()
   await expect(read()).rejects.toThrow('기록이 아닙니다')
 })
+
+test('추천은 새로 붙은 화면에도 전달하고 작업을 시작하거나 대화를 비우면 지운다', async () => {
+  const { fake, relay } = setup(['agent-session.prompt-suggestions.v1'])
+  const a = viewer()
+  await relay.attach(a, 'h', 's1')
+  const sink = fake.agentStreams[0]!.sink
+  sink.onPage({ items: [], working: false, fence: 1 })
+  const promptSuggestion = { id: 'one', text: 'Review changes' }
+  const batch = { items: [], removed: [] }
+  sink.onBatch({ ...batch, promptSuggestion })
+  const b = viewer()
+  await relay.attach(b, 'h', 's1')
+  expect(b.got[0]).toMatchObject({ promptSuggestion })
+  sink.onBatch({ ...batch, working: true, startedAt: 123 })
+  expect(b.got.at(-1)).toMatchObject({ working: true, startedAt: 123, promptSuggestion: null })
+  sink.onBatch({ ...batch, working: false, promptSuggestion })
+  sink.onBatch({ ...batch, cleared: true })
+  expect(a.got.at(-1)).not.toHaveProperty('promptSuggestion')
+  expect(a.got.at(-1)).not.toHaveProperty('startedAt')
+})

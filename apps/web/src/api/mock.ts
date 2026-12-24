@@ -751,6 +751,20 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         }),
     },
     send: (m: ClientMessage) => {
+      if (m.type === 'agent.commands')
+        emit({
+          ...m,
+          type: 'agent.commandsResult',
+          catalog: {
+            pending: false,
+            commands: [
+              { kind: 'command', name: 'compact', argumentHint: '[focus]', description: 'Summarize the conversation' },
+              { kind: 'command', name: 'review', description: 'Review changes' },
+              { kind: 'skill', name: 'review-ui', displayName: 'UI 검토', description: 'Check accessibility' },
+              { kind: 'skill', name: 'issue', mcp: true, unavailableReason: 'Sign in first' },
+            ],
+          },
+        })
       if (m.type === 'agent.toolOutput')
         emit({ ...m, type: 'agent.toolResult', output: { text: 'Ready' + 'a'.repeat(5992) + 'END' } })
       if (m.type === 'agent.older' && chat?.paged) {

@@ -163,7 +163,11 @@ function mapAnswers(res: Obj, questions: AgentQuestion[]): AgentAnswer[] | undef
 export function mapAgentItem(raw: unknown): AgentItem {
   if (!isObj(raw) || typeof raw.itemId !== 'string' || !isObj(raw.body) || typeof raw.body.kind !== 'string')
     throw badShape('agentSession.subscribe', raw, 'item에 itemId·body.kind가 없다')
-  const base = { id: raw.itemId, revision: typeof raw.revision === 'number' ? raw.revision : 0 }
+  const base = {
+    ...(typeof raw.sequence === 'number' && Number.isSafeInteger(raw.sequence) ? { sequence: raw.sequence } : {}),
+    id: raw.itemId,
+    revision: typeof raw.revision === 'number' ? raw.revision : 0,
+  }
   const body = raw.body
   switch (body.kind) {
     case 'message':

@@ -53,6 +53,7 @@ export {
   attachAgentFiles,
   agentOptions,
   agentProviderSession,
+  agentCommands,
   olderAgentPage,
   readToolOutput,
   clearAgentSession,

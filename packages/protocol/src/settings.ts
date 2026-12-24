@@ -14,6 +14,8 @@ const Notify = z.object({
 const Usage = z.object({ alert80: z.boolean(), handoff: z.boolean(), stopAt50: z.boolean() })
 
 const Fields = {
+  promptSuggestions: z.boolean(),
+  markNewMessages: z.boolean(),
   theme: z.enum(['dark', 'light', 'system']),
   accent: z.enum(ACCENTS),
   terminalFont: z.enum(['system', 'jetbrains', 'd2coding']),
@@ -25,6 +27,8 @@ export const PitterSettings = z.object({ ...Fields, notify: Notify, usage: Usage
 export type PitterSettings = z.infer<typeof PitterSettings>
 
 export const DEFAULT_SETTINGS: PitterSettings = {
+  promptSuggestions: true,
+  markNewMessages: true,
   theme: 'dark',
   accent: ACCENTS[0],
   terminalFont: 'system',
@@ -58,6 +62,8 @@ export function mergeSettings(base: PitterSettings, input: unknown): PitterSetti
     return out
   }
   return {
+    promptSuggestions: pick(Fields.promptSuggestions, src.promptSuggestions, base.promptSuggestions),
+    markNewMessages: pick(Fields.markNewMessages, src.markNewMessages, base.markNewMessages),
     theme: pick(Fields.theme, src.theme, base.theme),
     accent: pick(Fields.accent, src.accent, base.accent),
     terminalFont: pick(Fields.terminalFont, src.terminalFont, base.terminalFont),

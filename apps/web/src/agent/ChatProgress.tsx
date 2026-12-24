@@ -1,0 +1,134 @@
+import type { AgentItem } from '@pitter/protocol'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useI18n } from '../i18n/index.js'
+
+export function TurnClock({ start }: { start: number }) {
+  const { lang, t } = useI18n()
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  const seconds = Math.max(0, Math.floor((now - start) / 1000))
+  const minutes = Math.floor(seconds / 60)
+  const hours = Math.floor(minutes / 60)
+  const ko = lang === 'ko'
+  const time = [
+    hours ? hours + (ko ? '시간' : 'h') : '',
+    minutes ? (minutes % 60) + (ko ? '분' : 'm') : '',
+    (seconds % 60) + (ko ? '초' : 's'),
+  ]
+    .filter(Boolean)
+    .join(' ')
+  return (
+    <div role="timer" className="turn-clock">
+      {t('agent.workingFor', { time })}
+    </div>
+  )
+}
+
+type Position = { id: string; revision: number; sequence?: number; writer?: { id: string; size: number } }
+const key = 'pitter.chat.read.v1'
+function read() {
+  try {
+    const data = JSON.parse(localStorage.getItem(key) ?? '[]')
+    if (Array.isArray(data)) return new Map<string, Position>(data)
+  } catch {
+    /* 저장 공간을 사용할 수 없는 창에서도 채팅은 계속 쓴다. */
+  }
+  return new Map<string, Position>()
+}
+
+function save(scope: string, position: Position) {
+  try {
+    const records = read()
+    records.delete(scope)
+    records.set(scope, position)
+    localStorage.setItem(key, JSON.stringify([...records].slice(-200)))
+  } catch {
+    /* 저장 용량이나 정책으로 거부될 수 있다. */
+  }
+}
+
+export function firstMissed(items: AgentItem[], previous: Position) {
+  const at = items.findIndex((i) => i.id === previous.id)
+  const writer = previous.writer
+  if (writer && items.some((i) => i.id === writer.id && (i.text?.length ?? 0) > writer.size)) return writer.id
+  if (at >= 0) {
+    const last = items[at]!
+    if (last.kind !== 'user' && last.revision > previous.revision) return last.id
+    return items.slice(at + 1).find((i) => i.kind !== 'turn')?.id
+  }
+  const seq = previous.sequence
+  if (seq !== undefined) return items.find((i) => i.kind !== 'turn' && i.sequence !== undefined && i.sequence > seq)?.id
+}
+
+function listen(change: () => void) {
+  document.addEventListener('visibilitychange', change)
+  window.addEventListener('focus', change)
+  window.addEventListener('blur', change)
+  return () => {
+    document.removeEventListener('visibilitychange', change)
+    window.removeEventListener('focus', change)
+    window.removeEventListener('blur', change)
+  }
+}
+const visible = () => !document.hidden && document.hasFocus()
+
+/** 한 기기에서 마지막으로 본 위치만 기억한다. 본문이나 추천 문구는 저장하지 않는다. */
+export function useNewMessages(
+  host: string,
+  session: string | undefined,
+  active: boolean,
+  items: AgentItem[],
+  working: boolean,
+  enabled: boolean,
+) {
+  const foreground = useSyncExternalStore(listen, visible, () => false)
+  const scope = JSON.stringify([host, session])
+  const present = active && foreground && !!session
+  const seen = useRef<{ scope: string; position: Position } | null>(null)
+  const [mark, setMark] = useState<{ scope: string; id: string } | null>(null)
+  useLayoutEffect(() => {
+    const flush = () => {
+      const last = seen.current
+      if (last) save(last.scope, last.position)
+      seen.current = null
+    }
+    window.addEventListener('pagehide', flush)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
+  }, [scope, present])
+  useLayoutEffect(() => {
+    if (!present) return
+    const last = items.findLast((i) => i.kind !== 'turn' && !i.historical)
+    if (!last) return
+    const writer = working ? items.findLast((i) => i.kind === 'assistant' && !i.historical) : undefined
+    const position = {
+      id: last.id,
+      revision: last.revision,
+      ...(last.sequence !== undefined ? { sequence: last.sequence } : {}),
+      ...(writer ? { writer: { id: writer.id, size: writer.text?.length ?? 0 } } : {}),
+    }
+    if (!seen.current) {
+      const previous = read().get(scope)
+      const id = previous && enabled ? firstMissed(items, previous) : undefined
+      // 탭에 돌아온 시점의 경계를 고정한다. 이후 도착하는 항목은 경계를 옮기지 않는다.
+      // oxlint-disable-next-line react/set-state-in-effect
+      setMark(id ? { scope, id } : null)
+    }
+    seen.current = { scope, position }
+  }, [present, scope, items, working, enabled])
+  return { id: enabled && mark?.scope === scope ? mark.id : undefined, dismiss: () => setMark(null) }
+}
+
+export function NewMessages() {
+  const { t } = useI18n()
+  return (
+    <div role="separator" aria-label={t('agent.newMessages')} className="new-messages">
+      {t('agent.newMessages')}
+    </div>
+  )
+}
