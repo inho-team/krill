@@ -1,4 +1,4 @@
-import type { AgentVisual } from '@pitter/protocol'
+import type { AgentImage, AgentVisual } from '@pitter/protocol'
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { UI_FONT } from '../theme/fonts.js'
@@ -10,6 +10,8 @@ import { VisualFrame, type VisualPage } from './VisualFrame.js'
 /** 그림을 읽는 방법. 기기와 세션은 부르는 쪽이 안다. */
 export type VisualSource = {
   read(file: string, lang: 'ko' | 'en', signal: AbortSignal): Promise<AgentVisual>
+  /** 메시지에 붙인 그림. */
+  image?(itemId: string, index: number, signal: AbortSignal): Promise<AgentImage>
   /** 대화를 스크롤하는 요소. 여기서 멀어진 그림은 내린다. */
   scroller?: RefObject<HTMLElement | null>
 }
@@ -22,7 +24,10 @@ type State =
 const FIRST_HEIGHT = 160
 
 /** 그림이 화면 근처(위아래 800px)에 있는지. 긴 채팅에서 틀이 계속 쌓이지 않게 한다. */
-function useNear(ref: RefObject<HTMLElement | null>, scroller: RefObject<HTMLElement | null> | undefined): boolean {
+export function useNear(
+  ref: RefObject<HTMLElement | null>,
+  scroller: RefObject<HTMLElement | null> | undefined,
+): boolean {
   const [near, setNear] = useState(typeof IntersectionObserver !== 'function')
   useEffect(() => {
     if (!ref.current || typeof IntersectionObserver !== 'function') return
@@ -134,7 +139,9 @@ export function Visual({
         </div>
       )}
       {big && state.kind === 'ready' && (
-        <BigVisual visual={state.visual} title={title} mobile={mobile} onClose={() => setBig(false)} />
+        <BigView title={title} mobile={mobile} onClose={() => setBig(false)}>
+          <VisualFrame visual={state.visual} title={title} height="fill" />
+        </BigView>
       )}
     </figure>
   )
@@ -163,16 +170,16 @@ function ToolButton(p: { label: string; size: number; onClick(): void; children:
 }
 
 /** 화면을 덮는 크게 보기. 그림 안을 누른 뒤에는 키 입력이 그림으로 가므로 닫기 단추를 늘 보인다. */
-function BigVisual({
-  visual,
+export function BigView({
   title,
   mobile,
   onClose,
+  children,
 }: {
-  visual: VisualPage
   title: string
   mobile: boolean
   onClose(): void
+  children: ReactNode
 }) {
   const { t } = useI18n()
   const close = useRef<HTMLButtonElement>(null)
@@ -240,9 +247,7 @@ function BigVisual({
             <CloseIcon size={14} stroke={2.4} />
           </button>
         </div>
-        <div style={{ flex: 1, minHeight: 0 }}>
-          <VisualFrame visual={visual} title={title} height="fill" />
-        </div>
+        <div style={{ flex: 1, minHeight: 0 }}>{children}</div>
       </div>
     </div>,
     document.body,

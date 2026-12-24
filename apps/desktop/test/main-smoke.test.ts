@@ -64,6 +64,17 @@ test('창 맨 위는 제목 줄이 아니라 krill 화면이다', async () => {
   ])
 })
 
+test('왼쪽 패널을 가장 좁게 줄여도 버전이 다 보이고 창 단추와 겹치지 않는다', async () => {
+  const win = await app.firstWindow()
+  await win.setViewportSize({ width: 1440, height: 900 })
+  await win.evaluate(() => localStorage.setItem('pitter.panelWidths', '{"left":220,"right":280}'))
+  await win.reload()
+  const version = win.locator('[data-app-version]')
+  expect(await version.textContent()).toMatch(/^v\d+\.\d+\.\d+/)
+  expect(await version.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+  await expectNoTitleBar(win, ['.titlebar-left img', '[data-app-version]', '.titlebar-left button'])
+})
+
 test('묶은 pitter 명령이 켜진 앱의 티켓을 만들고 읽는다', async () => {
   await app.firstWindow()
   const cli = fileURLToPath(new URL('../out/cli/pitter.mjs', import.meta.url))

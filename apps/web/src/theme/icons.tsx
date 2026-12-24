@@ -86,12 +86,6 @@ export const StarIcon = (p: P) => (
     <path d="m12 3 2.7 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17.2l-5.6 3.1 1.2-6.3L3 9.6l6.3-.8z" />
   </Svg>
 )
-export const SplitIcon = (p: P) => (
-  <Svg {...p}>
-    <rect x="3" y="4" width="18" height="16" rx="2" />
-    <path d="M12 4v16" />
-  </Svg>
-)
 export const DotsIcon = (p: P) => (
   <Svg {...p} fill>
     <circle cx="5" cy="12" r="1.6" />
@@ -238,6 +232,12 @@ export const CopyIcon = (p: P) => (
 export const PowerIcon = (p: P) => (
   <Svg {...p}>
     <path d="M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0" />
+  </Svg>
+)
+/** 끌어서 옮기는 손잡이. */
+export const GripIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" />
   </Svg>
 )
 export const MoreIcon = (p: P) => (

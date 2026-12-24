@@ -8,6 +8,8 @@ type Sub = {
   revision: number
   close?: () => void
   timer?: ReturnType<typeof setTimeout>
+  /** 에이전트 목록을 다시 물을 때. */
+  listing?: ReturnType<typeof setTimeout>
   sessions: Map<string, AgentSummary>
   available: string[]
   /** 지금 구독에서 첫 목록을 받았다. */
@@ -127,14 +129,24 @@ export class AgentStatusWatcher extends EventEmitter {
     const gen = ++sub.gen
     const live = () => this.subs.get(hostId) === sub && sub.gen === gen
     const conn = this.opts.connection(hostId)
-    void this.opts.deps
-      .listAgents(conn)
-      .then((agents) => {
-        if (!live()) return
-        sub.available = agents
-        this.publish(hostId)
-      })
-      .catch((e) => this.opts.log(`에이전트 목록 실패: ${hostId.slice(0, 8)}: ${(e as Error).message}`))
+    // 한 번 실패했다고 새 탭 메뉴가 비어 있으면 안 된다. 받을 때까지 다시 묻는다.
+    const listAgents = () => {
+      void this.opts.deps
+        .listAgents(conn)
+        .then((agents) => {
+          if (!live()) return
+          sub.available = agents
+          this.publish(hostId)
+        })
+        .catch((e) => {
+          if (!live()) return
+          this.opts.log(`에이전트 목록 실패: ${hostId.slice(0, 8)}: ${(e as Error).message}`)
+          sub.listing = setTimeout(() => live() && listAgents(), this.retryMs)
+          sub.listing.unref?.()
+        })
+    }
+    clearTimeout(sub.listing)
+    listAgents()
     const retry = () => {
       if (!live()) return
       sub.gen++
@@ -189,6 +201,7 @@ export class AgentStatusWatcher extends EventEmitter {
     if (!sub) return
     sub.gen++
     if (sub.timer) clearTimeout(sub.timer)
+    clearTimeout(sub.listing)
     sub.close?.()
     this.subs.delete(hostId)
     this.publish(hostId)

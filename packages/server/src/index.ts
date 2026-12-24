@@ -20,6 +20,7 @@ import { ComputerControl } from './computer-control.js'
 import { ComputerLinks } from './computer-links.js'
 import { mountComputerRoutes, mountComputerSettingRoutes } from './computer-routes.js'
 import { HeldFiles } from './agent-files.js'
+import type { ReadImage } from './visual-routes.js'
 import { AgentRelay } from './agent-relay.js'
 import { AgentStatusWatcher } from './agent-status.js'
 import { terminalAgents } from './terminal-agents.js'
@@ -198,6 +199,11 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     clientId: PITTER_CLIENT_ID,
     log,
   })
+  const chatImage: ReadImage = async (hostId, sessionId, itemId, index) => {
+    const path = agents.imagePath(hostId, sessionId, itemId, index)
+    const worktreeId = watcher.find(hostId, sessionId)?.worktreeId
+    return path && worktreeId ? deps.readChatImage(hosts.connection(hostId), worktreeId, path) : { ok: false }
+  }
   const usage = new UsageGate(() => readSettings(store).usage)
   const runner = new WorkflowEngine({
     allowance: (hostId, engine) => usage.allowance(hostId, engine),
@@ -381,6 +387,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     tickets,
     workflows,
     runner,
+    chatImage,
   })
   const remote = new RemoteAccess(store)
   const lock = new AdminLock(store, remote)
@@ -421,6 +428,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     tickets,
     workflows,
     runner,
+    chatImage,
     devices,
     push,
     browser: { service: browser, agents: browserAgents },

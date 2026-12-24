@@ -1,7 +1,7 @@
 import { useBindings, chord, actions, displayKeys } from './settings/bindings.js'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Schedule } from './schedule/Schedule.js'
-import type { AgentStatus, TicketStatus, WhoAmI } from '@pitter/protocol'
+import type { AgentStatus, AgentSummary, TicketStatus, WhoAmI } from '@pitter/protocol'
 import {
   screenHosts,
   tabStatus,
@@ -371,15 +371,12 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       store.attachAgent(s.hostId, s.sessionId)
     } else if (waiting[0]) store.openSpace(waiting[0].id)
   }
-  const running = useMemo(
-    () =>
-      allSessions
-        .filter((s) => s.status === 'attention' || s.status === 'working')
-        .sort(
-          (a, b) => Number(b.status === 'attention') - Number(a.status === 'attention') || b.updatedAt - a.updatedAt,
-        ),
-    [allSessions],
-  )
+  const chats = useMemo(() => {
+    const rank = (s: AgentSummary) => (s.status === 'attention' ? 0 : s.status === 'working' ? 1 : 2)
+    return Object.values(workAgents)
+      .flat()
+      .sort((a, b) => rank(a) - rank(b) || b.updatedAt - a.updatedAt)
+  }, [workAgents])
   const agentStatus = useMemo(() => {
     const out: Record<string, AgentStatus> = {}
     for (const tab of tabs) {
@@ -444,7 +441,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               label={t('panel.left')}
               onClose={() => hidePanel('left')}
             >
-              <BrandRow label={t('panel.closeLeft')} onClose={() => hidePanel('left')} />
+              <BrandRow
+                version={window.pitter?.appVersion && version}
+                label={t('panel.closeLeft')}
+                onClose={() => hidePanel('left')}
+              />
               <AssistantButton store={store} />
               <div className="workspace-heading">
                 <h2>
@@ -550,6 +551,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             }}
           >
             <TabRow
+              onMove={store.moveTab}
               tabs={tabs}
               members={members}
               activeTabId={activeTabId}
@@ -559,23 +561,32 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               }}
               onClose={store.leaveTab}
               onNewTab={() => setMenuOpen((o) => !o)}
-              onSplitRight={() => activeTabId && void store.splitRight(activeTabId)}
               hostNames={Object.fromEntries(hosts.map((h) => [h.id, h.name]))}
               agentStatus={agentStatus}
               unsaved={unsavedTabs}
               onContextMenu={(id, x, y) => {
                 const tab = tabs.find((tb) => tb.id === id)
                 const items = tab ? tabMenuItems(store, tab, t) : []
+                if (tab?.kind === 'terminal')
+                  items.unshift({
+                    label: t('tabs.splitRight'),
+                    run: () => void store.splitRight(tab.id).catch(store.notify),
+                  })
                 if (items.length) setCtx({ items, x, y })
               }}
               menu={
                 menuOpen ? (
                   <NewTabMenu
                     onTerminal={newTerminal}
-                    onSimulator={() => {
-                      setMenuOpen(false)
-                      setPickingDevice(true)
-                    }}
+                    // 시뮬레이터는 이 컴퓨터의 것만 열므로 Windows 앱에는 두지 않는다.
+                    onSimulator={
+                      window.pitter?.platform === 'win32'
+                        ? undefined
+                        : () => {
+                            setMenuOpen(false)
+                            setPickingDevice(true)
+                          }
+                    }
                     onBrowser={window.pitter?.browser ? newBrowser : undefined}
                     screens={screenHosts(hosts)}
                     onScreen={(hostId) => {
@@ -584,7 +595,10 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                     }}
                     available={selected ? (agentsAvailable[selected.hostId] ?? []) : []}
                     onStartAgent={startAgent}
-                    running={running}
+                    spaces={spaces}
+                    space={selected}
+                    onSpace={(ref) => store.selectWorktree(ref)}
+                    chats={chats}
                     onAttach={(s) => {
                       setMenuOpen(false)
                       store.attachAgent(s.hostId, s.sessionId)
@@ -851,7 +865,6 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         </div>
       </div>
       <StatusBar
-        version={version}
         openTerminals={openTerminals}
         remoteConnected={remoteConnected}
         usage={primaryUsage(hosts, usage.usage)}
@@ -920,6 +933,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             : {})}
           members={members}
           spaces={spaces}
+          onNewMember={() => setEditing('new')}
           onSave={(d) => (teamAt === 'new' ? store.createTeam(d) : store.patchTeam(teamAt, d))}
           onCreateAndEdit={async (d) => {
             await store.createTeam(d)

@@ -139,6 +139,24 @@ describe('에이전트 쓰기', () => {
     await expect(act(edit, { status: '?' })).rejects.toThrow(/queuedMessageUpdate/)
   })
 
+  test('대기 메시지를 옆 메시지 앞뒤로 옮기고, 기준이 사라졌으면 바뀌었다고 한다', async () => {
+    const move = (side: 'before' | 'after', status: string) => {
+      reply = { ok: true, fence: 3, value: { messageId: 'm', status } }
+      return changeQueue({}, 'sess-0001', 2, { op: 'move', messageId: 'm', side, anchorId: 'n' })
+    }
+    await move('before', 'moved')
+    await move('after', 'unchanged')
+    expect(calls.map((c) => c.method)).toEqual(Array(2).fill('agentSession.queuedMessageMove'))
+    // orca는 모르는 칸이 있으면 거절한다.
+    expect(calls.map(({ params: { envelope: _envelope, ...rest } }) => rest)).toEqual([
+      { messageId: 'm', beforeMessageId: 'n' },
+      { messageId: 'm', afterMessageId: 'n' },
+    ])
+    await expect(move('after', 'stale')).rejects.toBeInstanceOf(QueuedChanged)
+    await expect(move('after', 'gone')).rejects.toBeInstanceOf(QueuedGone)
+    await expect(move('after', '?')).rejects.toThrow(/queuedMessageMove/)
+  })
+
   test('unknown fence goes out as null, not 0', async () => {
     await sendAgentMessage({}, 'sess-0001', 0, 'hi')
     await stopAgent({}, 'sess-0001', 0, { conversationStop: true })

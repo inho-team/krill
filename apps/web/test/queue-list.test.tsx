@@ -30,7 +30,9 @@ async function setup(first: AgentQueue, mobile = false) {
   const at = { v: 1, hostId: 'h1', sessionId: 's1' } as const
   await act(async () => fake.emit({ ...at, type: 'agent.snapshot', items: [], working: true, queue: first }))
   const show = (messages: QueuedMessage[], paused = false) =>
-    act(async () => fake.emit({ ...at, type: 'agent.items', items: [], removed: [], queue: { messages, paused } }))
+    act(async () =>
+      fake.emit({ ...at, type: 'agent.items', items: [], removed: [], queue: { messages, paused, movable: true } }),
+    )
   const sent = () =>
     fake.sent.filter((m): m is Extract<ClientMessage, { type: 'agent.queue' }> => m.type === 'agent.queue')
   const reply = (code?: 'request_gone' | 'conflict' | 'outcome_unknown') =>
@@ -159,6 +161,58 @@ test('고칠 수 없는 메시지에는 고치기가 없고, 폰에서는 동작
   expect(of('a').getByRole('button', { name: '빼기' })).toBeTruthy()
   expect(of('a').queryByRole('button', { name: '고치기' })).toBeNull()
   expect(of('a').getByText(/저절로 보내지 않아요/)).toBeTruthy()
+})
+
+test('데스크톱 단추는 그림만 보이고 이름과 툴팁이 남는다', async () => {
+  await setup({ messages: [card('a')], paused: false })
+  for (const name of ['지금 보내기', '고치기', '빼기']) {
+    const button = of('a').getByRole('button', { name })
+    expect(button.textContent).toBe('')
+    expect(button.title).toBe(name)
+  }
+})
+
+const grip = (id: string) => of(id).getByRole('button', { name: '순서 바꾸기' })
+
+test('손잡이에서 화살표 키로 옮긴다. 기기가 받기 전에도 새 순서로 보이고 포커스가 따라간다', async () => {
+  const cards = [card('a'), card('b'), card('c'), card('d')]
+  const { sent, reply, show } = await setup({ messages: cards, paused: false, movable: true })
+  grip('c').focus()
+  fireEvent.keyDown(grip('c'), { key: 'ArrowDown' })
+  expect(sent().at(-1)?.action).toEqual({ op: 'move', messageId: 'c', side: 'after', anchorId: 'd' })
+  // 접힌 자리로 옮기면 펼친다.
+  expect(list()).toEqual(['a', 'b', 'd', 'c'])
+  expect(document.activeElement).toBe(grip('c'))
+  // 앞의 결과가 오기 전에는 또 보내지 않는다.
+  fireEvent.keyDown(grip('c'), { key: 'ArrowUp' })
+  expect(sent()).toHaveLength(1)
+  await reply()
+  await show([cards[0]!, cards[1]!, cards[3]!, cards[2]!])
+  expect(list()).toEqual(['a', 'b', 'd', 'c'])
+  fireEvent.keyDown(grip('a'), { key: 'ArrowUp' })
+  expect(sent()).toHaveLength(1)
+})
+
+test('끌어서 옮기고, 그 사이 목록이 바뀌었으면 되돌리고 알린다', async () => {
+  const { sent, reply } = await setup({ messages: [card('a'), card('b'), card('c')], paused: false, movable: true })
+  const dataTransfer = { types: ['application/x-pitter-queue'], setData: () => {}, setDragImage: () => {} }
+  const row = (id: string) => document.querySelector(`[data-queued="${id}"]`)!
+  // jsdom에서는 모든 칸의 높이가 0이라 언제나 아래쪽 절반이다.
+  fireEvent.dragStart(grip('a'), { dataTransfer })
+  fireEvent.dragOver(row('b'), { dataTransfer, clientY: 1 })
+  fireEvent.drop(row('b'), { dataTransfer })
+  expect(sent().at(-1)?.action).toEqual({ op: 'move', messageId: 'a', side: 'after', anchorId: 'b' })
+  expect(list()).toEqual(['b', 'a', 'c'])
+  await reply('conflict')
+  expect(list()).toEqual(['a', 'b', 'c'])
+  expect(screen.getByRole('alert').textContent).toMatch(/옮기지 못했어요/)
+})
+
+test('순서 바꾸기를 모르는 기기와 하나뿐인 대기열에는 손잡이가 없다', async () => {
+  const { show } = await setup({ messages: [card('a'), card('b')], paused: false })
+  expect(of('a').queryByRole('button', { name: '순서 바꾸기' })).toBeNull()
+  await show([card('a')])
+  expect(of('a').queryByRole('button', { name: '순서 바꾸기' })).toBeNull()
 })
 
 test('일하는 중에도 글이 있으면 보내기가 정지와 함께 보인다', async () => {

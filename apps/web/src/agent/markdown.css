@@ -302,6 +302,15 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* 대기 메시지의 손잡이는 카드에 마우스를 올리거나 키보드로 고를 때 보인다. */
+.queue-grip {
+  opacity: 0;
+  cursor: grab;
+}
+[data-queued]:hover .queue-grip,
+.queue-grip:focus-visible {
+  opacity: 1;
+}
 [data-layout='mobile'] .tool-line {
   min-height: 36px;
 }

@@ -7,8 +7,10 @@ import {
   callOrca,
   closeAgentSession,
   createEmptyAgentSession,
+  imagePath,
   openAgentStream,
   OrcaStatusShape,
+  readChatImage,
   orcaSpeech,
   sendAgentMessage,
   setAgentOption,
@@ -79,6 +81,11 @@ test('그림과 글 파일을 붙여 보내면 에이전트가 읽는다', async
       text: 'Read the attached text file and reply with only the code word in it.',
       files: [expect.stringContaining('점'), expect.stringContaining('암호 메모')],
     })
+    // 보낸 그림을 그대로 다시 읽는다. 글 파일과 없는 그림은 읽지 않는다.
+    expect(mine?.images).toBe(1)
+    const path = imagePath(mine, 0)!
+    expect(await readChatImage(conn, worktreeId, path)).toEqual({ ok: true, mimeType: 'image/png', data: png })
+    expect(await readChatImage(conn, worktreeId, `${path}.none.png`)).toEqual({ ok: false })
     if (!answered()) console.warn(`[${hostName}] 파일 읽기 승인을 물었다. 답은 확인하지 못했다. working=${working}`)
   } finally {
     stream.close()

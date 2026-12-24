@@ -67,7 +67,7 @@ test('large output does not freeze the screen', async ({ page }) => {
   await run(page, 'echo after-$((40+2))')
   await expect(screenText(page)).toContainText('after-42', { timeout: 90_000 })
   // 화면이 멈추지 않았는지: 탭 행 버튼이 바로 반응한다.
-  await page.getByRole('button', { name: 'More tabs' }).click({ timeout: 2_000 })
+  await page.getByRole('button', { name: 'New tab', exact: true }).click({ timeout: 2_000 })
 })
 
 test('korean text round-trips', async ({ page }) => {

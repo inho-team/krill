@@ -95,7 +95,8 @@ test('분할 선을 손가락으로 끈다', async ({ page, browserName }) => {
     .getByRole('button', { name: /zsh · st/ })
     .first()
     .tap()
-  await page.getByRole('button', { name: 'Split right' }).tap()
+  await page.locator('[data-tab]').first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Split right' }).tap()
   await expect(page.locator('[data-pane]')).toHaveCount(2)
   const s = (await page.locator('main').getByRole('separator').boundingBox())!
   const before = (await page.locator('[data-pane]').first().boundingBox())!.width

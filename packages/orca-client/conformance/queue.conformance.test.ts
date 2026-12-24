@@ -112,6 +112,35 @@ test('일하는 중에 보낸 말을 고치고 빼면, 고친 것만 전달된�
   }
 })
 
+test('대기 순서를 바꾸면 바꾼 순서대로 전달된다', { timeout: 150_000 }, async () => {
+  expect(caps).toContain('agent-session.queued-message-reorder.v1')
+  const t = await busy(15)
+  try {
+    const [a, b, c] = ['Reply with only MOVE-A.', 'Reply with only MOVE-B.', 'Reply with only MOVE-C.'] as const
+    for (const text of [a, b, c]) await t.send(text)
+    await t.poll(t.texts).toEqual([a, b, c])
+    const id = (text: string) => t.s.queue!.cards.find((x) => x.text === text)!.id
+    const [idA, idB, idC] = [id(a), id(b), id(c)]
+    await t.act({ op: 'move', messageId: idC, side: 'before', anchorId: idA })
+    await t.poll(t.texts).toEqual([c, a, b])
+    await t.act({ op: 'move', messageId: idA, side: 'after', anchorId: idB })
+    await t.poll(t.texts).toEqual([c, b, a])
+    // 이미 그 자리면 아무 일도 없다.
+    await t.act({ op: 'move', messageId: idA, side: 'after', anchorId: idB })
+    await t.act({ op: 'remove', messageId: idB })
+    await t.poll(t.texts).toEqual([c, a])
+    await expect(t.act({ op: 'move', messageId: idA, side: 'after', anchorId: idB })).rejects.toBeInstanceOf(
+      QueuedChanged,
+    )
+    await expect(t.act({ op: 'move', messageId: idB, side: 'after', anchorId: idA })).rejects.toBeInstanceOf(QueuedGone)
+
+    await t.poll(() => t.s.heard).toMatch(/MOVE-C[^]*MOVE-A/)
+    expect(t.s.heard).not.toMatch(/MOVE-B/)
+  } finally {
+    t.stream.close()
+  }
+})
+
 test('정지하면 대기열이 멈추고, 이어 보내면 전달된다', { timeout: 150_000 }, async () => {
   const t = await busy(40)
   try {

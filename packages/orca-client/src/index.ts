@@ -143,6 +143,7 @@ export {
   type ScrcpySession,
   type StartScrcpyOptions,
 } from './scrcpy.js'
+export { imagePath, readChatImage, withImages } from './chat-image.js'
 export { readAgentVisual, type VisualLang } from './visual-read.js'
 export {
   computerNotSent,

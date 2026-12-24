@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, useRef, useLayoutEffect, type ReactNode } from 'react'
 import type { AgentStatus, Member } from '@pitter/protocol'
 import { EngineMark } from '../agent/EngineMark.js'
 import type { Tab } from '../api/store.js'
@@ -6,16 +6,18 @@ import { useI18n } from '../i18n/index.js'
 import {
   AgentIcon,
   CloseIcon,
+  ChevronDown,
   DotsIcon,
   FileIcon,
   GlobeIcon,
   MonitorIcon,
   PhoneIcon,
   PlusIcon,
-  SplitIcon,
   TerminalIcon,
 } from '../theme/icons.js'
 import { useLongPress } from '../theme/long-press.js'
+import './tab-row.css'
+import { useTabStrip } from './useTabStrip.js'
 import { Avatar } from './AgentsPanel.js'
 
 export function tabTitle(tab: Tab): string {
@@ -64,10 +66,10 @@ type Props = {
   tabs: Tab[]
   members?: Member[]
   activeTabId: string | undefined
+  onMove?(id: string, target: string, after: boolean): void
   onActivate(id: string): void
   onClose(id: string): void
   onNewTab(): void
-  onSplitRight(): void
   onContextMenu?(id: string, x: number, y: number): void
   /** + 버튼 아래에 열린 메뉴(없으면 null). */
   menu: ReactNode
@@ -96,7 +98,6 @@ export function TabRow(props: Props) {
     onActivate,
     onClose,
     onNewTab,
-    onSplitRight,
     onContextMenu,
     menu,
     hostNames = {},
@@ -107,6 +108,50 @@ export function TabRow(props: Props) {
   const [moreOpen, setMoreOpen] = useState(false)
   const longPress = useLongPress((x, y, el) => el.dataset.tab && onContextMenu?.(el.dataset.tab, x, y))
   const menuOpen = menu !== null
+  const { strip, edges, overflow, scroll } = useTabStrip(
+    activeTabId,
+    tabs.findIndex((tab) => tab.id === activeTabId),
+    tabs.length,
+  )
+  const dragging = useRef<string | undefined>(undefined)
+  const [drop, setDrop] = useState<{ id: string; after: boolean }>()
+  const add = useRef<HTMLDivElement>(null)
+  const resetDrag = () => {
+    dragging.current = undefined
+    setDrop(undefined)
+  }
+  useLayoutEffect(() => {
+    const anchor = add.current
+    if (!anchor || !menuOpen) return
+    const row = anchor.parentElement!
+    const popup = anchor.querySelector<HTMLElement>('[role=menu]')
+    if (!popup) return
+    const align = () => {
+      const room = row.getBoundingClientRect().right - anchor.getBoundingClientRect().left
+      anchor.style.setProperty('--menu-left', Math.min(0, room - popup.offsetWidth - 6) + 'px')
+    }
+    align()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(align)
+    observer.observe(row)
+    observer.observe(popup)
+    if (strip.current) observer.observe(strip.current)
+    return () => observer.disconnect()
+  }, [menuOpen, strip, overflow])
+  const arrow = (left: boolean) => {
+    const label = t(left ? 'tabs.scrollLeft' : 'tabs.scrollRight')
+    return (
+      <button
+        className="tab-action strip-scroll"
+        aria-label={label}
+        title={label}
+        disabled={left ? !edges.left : !edges.right}
+        onClick={() => scroll(left ? -1 : 1)}
+      >
+        <ChevronDown size={14} style={{ transform: left ? 'rotate(90deg)' : 'rotate(-90deg)' }} />
+      </button>
+    )
+  }
   const { onMenuDismiss } = props
   // + 메뉴나 More tabs 목록이 열려 있을 때 바깥을 누르면 닫는다.
   useEffect(() => {
@@ -125,20 +170,21 @@ export function TabRow(props: Props) {
   }, [menuOpen, moreOpen, onMenuDismiss])
   return (
     <div
-      className={[props.atLeft && 'titlebar-start', props.atRight && 'titlebar-end'].filter(Boolean).join(' ')}
-      style={{
-        boxSizing: 'content-box',
-        position: 'relative',
-        display: 'flex',
-        alignItems: 'stretch',
-        height: 40,
-        flex: 'none',
-        background: 'var(--panel)',
-        borderBottom: '1px solid var(--line)',
-      }}
+      className={['workspace-tabs', props.atLeft && 'titlebar-start', props.atRight && 'titlebar-end']
+        .filter(Boolean)
+        .join(' ')}
     >
       {props.start}
-      <div role="tablist" style={{ display: 'flex', alignItems: 'stretch', minWidth: 0, overflow: 'hidden' }}>
+      {overflow && arrow(true)}
+      <div
+        role="tablist"
+        aria-label={t('tabs.list')}
+        ref={strip}
+        className="tab-strip"
+        onDragLeave={(e) => {
+          if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setDrop(undefined)
+        }}
+      >
         {tabs.map((tab) => {
           const on = tab.id === activeTabId
           const name = tabTitle(tab) || t('browser.newTab')
@@ -149,30 +195,76 @@ export function TabRow(props: Props) {
               key={tab.id}
               data-tab={tab.id}
               {...longPress}
-              style={{
-                // 길게 누를 때 글자 선택과 iOS 기본 메뉴가 뜨지 않게 한다.
-                userSelect: 'none',
-                WebkitTouchCallout: 'none',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '0 8px 0 16px',
-                maxWidth: 220,
-                borderRight: '1px solid var(--line)',
-                borderTop: `2px solid ${on ? 'var(--accent)' : 'transparent'}`,
-                background: on ? 'var(--bg)' : 'transparent',
-                color: on ? 'var(--text)' : 'var(--muted)',
+              data-active={on}
+              data-drop={drop?.id === tab.id ? (drop.after ? 'after' : 'before') : undefined}
+              draggable={!!props.onMove}
+              onDragStart={(e) => {
+                dragging.current = tab.id
+                e.dataTransfer.effectAllowed = 'move'
+                e.dataTransfer.setData('application/x-pitter-tab', tab.id)
+              }}
+              onDragOver={(e) => {
+                if (!dragging.current) return
+                e.preventDefault()
+                const box = e.currentTarget.getBoundingClientRect()
+                const after = e.clientX > box.left + box.width / 2
+                if (dragging.current === tab.id) setDrop(undefined)
+                else if (drop?.id !== tab.id || drop.after !== after) setDrop({ id: tab.id, after })
+                const el = strip.current!
+                const bounds = el.getBoundingClientRect()
+                if (e.clientX < bounds.left + 22) el.scrollLeft -= 24
+                if (e.clientX > bounds.right - 22) el.scrollLeft += 24
+              }}
+              onDrop={(e) => {
+                if (!dragging.current) return
+                e.preventDefault()
+                const box = e.currentTarget.getBoundingClientRect()
+                props.onMove?.(dragging.current, tab.id, e.clientX > box.left + box.width / 2)
+                resetDrag()
+              }}
+              onDragEnd={resetDrag}
+              onMouseDown={(e) => {
+                if (e.button === 1) e.preventDefault()
+              }}
+              onAuxClick={(e) => {
+                if (e.button === 1) {
+                  e.preventDefault()
+                  onClose(tab.id)
+                }
               }}
             >
               <button
                 role="tab"
+                tabIndex={on ? 0 : -1}
                 aria-selected={on}
                 title={host && host !== name ? `${name} — ${host}` : name}
                 onClick={() => onActivate(tab.id)}
-                style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, height: '100%', fontSize: 12.5 }}
+                onKeyDown={(e) => {
+                  if (e.altKey || e.metaKey || e.ctrlKey) return
+                  const i = tabs.indexOf(tab)
+                  if (e.key === 'Delete') {
+                    e.preventDefault()
+                    onClose(tab.id)
+                    return
+                  }
+                  const offset = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
+                  if (!offset && e.key !== 'Home' && e.key !== 'End') return
+                  e.preventDefault()
+                  if (e.shiftKey && offset) {
+                    const target = tabs[i + offset]
+                    if (target) props.onMove?.(tab.id, target.id, offset > 0)
+                    return
+                  }
+                  const index =
+                    e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + offset + tabs.length) % tabs.length
+                  strip.current
+                    ?.querySelectorAll<HTMLButtonElement>('[role=tab]')
+                    [index]?.focus({ preventScroll: true })
+                  onActivate(tabs[index]!.id)
+                }}
               >
-                <TabIcon tab={tab} size={15} members={members} />
-                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</span>
+                <TabIcon tab={tab} size={14} members={members} />
+                <span className="tab-label">{name}</span>
                 {dot && (
                   <span
                     data-dot={agentStatus[tab.id]}
@@ -194,144 +286,105 @@ export function TabRow(props: Props) {
               <button
                 aria-label={t('tabs.close', { name })}
                 onClick={() => onClose(tab.id)}
-                style={{
-                  width: 22,
-                  height: 22,
-                  flex: 'none',
-                  borderRadius: 5,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: on ? 'var(--text3)' : 'var(--muted3)',
-                }}
+                className="tab-close"
+                title={t('tabs.close', { name })}
+                onMouseDown={(e) => e.preventDefault()}
               >
-                <CloseIcon size={12} stroke={2.4} />
+                <CloseIcon size={12} />
               </button>
             </div>
           )
         })}
       </div>
-      <div
-        onMouseDown={(e) => e.stopPropagation()}
-        style={{ position: 'relative', display: 'flex', alignItems: 'center', padding: '0 10px' }}
-      >
+      {overflow && arrow(false)}
+      <div ref={add} className="tab-add" onMouseDown={(e) => e.stopPropagation()}>
         <button
+          className="tab-action"
           aria-label={t('tabs.newLabel')}
           title={t('tabs.new')}
-          aria-expanded={menu !== null}
-          onClick={onNewTab}
-          style={{
-            width: 28,
-            height: 28,
-            borderRadius: 6,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: 'var(--text3)',
-            background: menu ? 'var(--line)' : 'transparent',
+          aria-expanded={menuOpen}
+          onClick={() => {
+            setMoreOpen(false)
+            onNewTab()
           }}
         >
-          <PlusIcon size={16} />
+          <PlusIcon size={14} />
         </button>
         {menu}
       </div>
-      {/* 탭이 가득 차도 창을 잡을 자리를 남긴다. */}
-      <div style={{ flex: '1 0 24px' }} />
-      <div
-        onMouseDown={(e) => e.stopPropagation()}
-        style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 2, padding: '0 8px' }}
-      >
-        <button
-          aria-label={t('tabs.splitRight')}
-          title={t('tabs.splitRight')}
-          onClick={onSplitRight}
-          disabled={tabs.find((x) => x.id === activeTabId)?.kind !== 'terminal'}
-          style={{
-            width: 28,
-            height: 28,
-            borderRadius: 6,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: 'var(--muted)',
-          }}
-        >
-          <SplitIcon size={16} />
-        </button>
-        <button
-          aria-label={t('tabs.more')}
-          title={t('tabs.more')}
-          aria-expanded={moreOpen}
-          onClick={() => setMoreOpen((o) => !o)}
-          style={{
-            width: 28,
-            height: 28,
-            borderRadius: 6,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: 'var(--muted)',
-          }}
-        >
-          <DotsIcon size={16} />
-        </button>
-        {moreOpen && (
-          <div
-            role="menu"
-            style={{
-              position: 'absolute',
-              top: 38,
-              right: 8,
-              zIndex: 20,
-              width: 260,
-              padding: 6,
-              borderRadius: 10,
-              background: 'var(--menu)',
-              border: '1px solid var(--line3)',
-              boxShadow: '0 12px 32px rgba(0,0,0,.5)',
+      {(overflow || moreOpen) && (
+        <div className="tab-actions" onMouseDown={(e) => e.stopPropagation()}>
+          <button
+            className="tab-action"
+            aria-label={t('tabs.more')}
+            title={t('tabs.more')}
+            aria-expanded={moreOpen}
+            onClick={() => {
+              onMenuDismiss?.()
+              setMoreOpen((o) => !o)
             }}
           >
-            {tabs.length === 0 && (
-              <div style={{ padding: '8px 10px', color: 'var(--muted)' }}>{t('tabs.moreEmpty')}</div>
-            )}
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                role="menuitem"
-                className="row"
-                onClick={() => {
-                  onActivate(tab.id)
-                  setMoreOpen(false)
-                }}
-                style={{
-                  width: '100%',
-                  height: 30,
-                  padding: '0 10px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  fontSize: 12.5,
-                  color: tab.id === activeTabId ? 'var(--text)' : 'var(--text3)',
-                }}
-              >
-                <TabIcon tab={tab} size={14} members={members} />
-                <span
+            <DotsIcon size={16} />
+          </button>
+          {moreOpen && (
+            <div
+              role="menu"
+              style={{
+                position: 'absolute',
+                top: 38,
+                right: 0,
+                zIndex: 20,
+                width: 260,
+                maxHeight: 'calc(100dvh - 90px)',
+                overflowY: 'auto',
+                padding: 6,
+                borderRadius: 10,
+                background: 'var(--menu)',
+                border: '1px solid var(--line3)',
+                boxShadow: '0 12px 32px rgba(0,0,0,.5)',
+              }}
+            >
+              {tabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  role="menuitem"
+                  className="row"
+                  onClick={() => {
+                    onActivate(tab.id)
+                    setMoreOpen(false)
+                  }}
                   style={{
-                    flex: 1,
-                    minWidth: 0,
-                    textAlign: 'left',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
+                    width: '100%',
+                    height: 30,
+                    padding: '0 10px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    fontSize: 12.5,
+                    color: tab.id === activeTabId ? 'var(--text)' : 'var(--text3)',
                   }}
                 >
-                  {tabTitle(tab) || t('browser.newTab')}
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+                  <TabIcon tab={tab} size={14} members={members} />
+                  <span
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      textAlign: 'left',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {tabTitle(tab) || t('browser.newTab')}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {/* 탭이 가득 차도 창을 잡을 자리를 남긴다. */}
+      <div className="tab-drag-space" />
       {props.end && <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>{props.end}</div>}
     </div>
   )

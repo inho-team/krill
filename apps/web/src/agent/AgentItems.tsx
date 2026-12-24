@@ -6,6 +6,7 @@ import { useI18n } from '../i18n/index.js'
 import { Markdown } from './Markdown.js'
 import { QuestionCard } from './QuestionCard.js'
 import { badTurn, groupTools, Reasoning, ToolLine, ToolRun } from './ToolLines.js'
+import { FileChip, SentImage } from './SentImage.js'
 import { Visual, type VisualSource } from './Visual.js'
 
 export type { VisualSource }
@@ -62,6 +63,7 @@ const Item = memo(function Item({
 }) {
   const { t } = useI18n()
   const mobile = useContext(Mobile)
+  const source = useContext(Visuals)
   switch (item.kind) {
     case 'user':
       return (
@@ -80,22 +82,22 @@ const Item = memo(function Item({
             }}
           >
             {!!item.files?.length && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: item.text ? 6 : 0 }}>
-                {item.files.map((f, i) => (
-                  <span
-                    key={i}
-                    data-attached
-                    style={{
-                      padding: '2px 8px',
-                      borderRadius: 7,
-                      border: '1px solid var(--line3)',
-                      fontSize: 12.5,
-                      color: 'var(--text3)',
-                    }}
-                  >
-                    {f}
-                  </span>
-                ))}
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'flex-start',
+                  gap: 6,
+                  marginBottom: item.text ? 6 : 0,
+                }}
+              >
+                {item.files.map((f, i) =>
+                  i < (item.images ?? 0) && source?.image ? (
+                    <SentImage key={i} source={source} itemId={item.id} index={i} name={f} mobile={mobile} />
+                  ) : (
+                    <FileChip key={i} name={f} />
+                  ),
+                )}
               </div>
             )}
             {item.text}

@@ -127,6 +127,7 @@ test('new team: name, colour, members with a lead, space and workflow', async ()
   fireEvent.click(screen.getByRole('button', { name: '서하' }))
   fireEvent.click(screen.getByRole('button', { name: '도윤' }))
   fireEvent.click(screen.getByRole('button', { name: 'Make 도윤 team lead' }))
+  fireEvent.click(screen.getByRole('button', { name: 'More settings' }))
   fireEvent.change(screen.getByLabelText('Default space'), { target: { value: 'h\u0000w' } })
   fireEvent.click(screen.getByRole('button', { name: /Release pipeline/ }))
   expect((screen.getByRole('button', { name: 'Create and edit workflow' }) as HTMLButtonElement).disabled).toBe(false)
@@ -170,4 +171,28 @@ test('있는 팀의 틀을 바꾸면 워크플로우가 바뀐다고 먼저 알�
   const other = team('t1', 'Release').workflow === 'blank' ? /Review loop/ : /Blank workflow/
   fireEvent.click(screen.getByRole('button', { name: other }))
   expect(screen.getByRole('note').textContent).toContain('turns it off')
+})
+
+test('새 팀은 이름만 있으면 만든다. 까닭을 이름 칸에서 알리고, Bot이 없으면 만드는 길을 보인다', async () => {
+  const onSave = vi.fn(async () => undefined)
+  const onNewMember = vi.fn()
+  render(
+    <I18nProvider lang="en">
+      <TeamDialog members={[]} spaces={[]} onSave={onSave} onNewMember={onNewMember} onClose={() => undefined} />
+    </I18nProvider>,
+  )
+  const name = screen.getByLabelText<HTMLInputElement>('Team name')
+  expect(document.activeElement).toBe(name)
+  const why = document.getElementById(name.getAttribute('aria-describedby')!)!
+  expect(why.textContent).toMatch(/A name is all you need/)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Create team' }).disabled).toBe(true)
+  // 고르지 않아도 되는 것은 접혀 있다.
+  expect(screen.queryByLabelText('Default space')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Create a bot' }))
+  expect(onNewMember).toHaveBeenCalled()
+  fireEvent.change(name, { target: { value: 'QA' } })
+  expect(name.getAttribute('aria-describedby')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Create team' }))
+  await Promise.resolve()
+  expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ name: 'QA', pickUp: 'label', workflow: 'review' }))
 })

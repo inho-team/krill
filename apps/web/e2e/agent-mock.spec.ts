@@ -158,6 +158,51 @@ for (const width of [390, 820, 1440])
     await shot('queue-typing')
   })
 
+test('대기 메시지를 끌거나 화살표 키로 옮긴다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=ko&chat=queue')
+  await openMember(page, 1440)
+  const order = () =>
+    page.locator('[data-queued]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.queued))
+  const grip = (id: string) => page.locator(`[data-queued="${id}"]`).getByRole('button', { name: '순서 바꾸기' })
+  await grip('m1').dragTo(page.locator('[data-queued="m3"]'))
+  await expect.poll(order).toEqual(['m2', 'm3', 'm1'])
+  // 화면 순서는 응답보다 먼저 바뀐다. 다음 입력은 이동이 끝나고 받는다.
+  await expect(grip('m3')).toBeEnabled()
+  await grip('m3').focus()
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(order).toEqual(['m3', 'm2', 'm1'])
+  // 자리가 바뀌어도 포커스가 남아 이어서 옮길 수 있다.
+  await expect(grip('m3')).toBeEnabled()
+  await expect(grip('m3')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(order).toEqual(['m2', 'm3', 'm1'])
+})
+
+test('작성창은 두 줄에서 시작해 글만큼 커지고 창의 40%에서 멈춘다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=ko&chat=work')
+  await openMember(page, 1440)
+  const box = page.locator('[data-composer] textarea')
+  const height = () => box.evaluate((el) => (el as HTMLElement).offsetHeight)
+  expect(await height()).toBe(42)
+  // 빈 마지막 줄도 센다.
+  await box.fill('하나\n둘\n셋\n')
+  expect(await height()).toBe(84)
+  await expect(page.getByRole('log').locator('[data-item]').last()).toBeInViewport({ ratio: 1 })
+  await box.fill('줄\n'.repeat(80))
+  expect(await height()).toBe(360)
+  await box.press('Enter')
+  await expect(box).toHaveValue('')
+  expect(await height()).toBe(42)
+})
+
+test('채팅이 길어도 앱 화면이 밀리지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 420 })
+  await page.goto('/?mock=1&lang=ko&chat=work')
+  await openMember(page, 1440)
+  await expect(page.locator('[role="log"] .sr-only').first()).toBeAttached()
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBe(0)
+})
+
 test('멈춘 대기열을 이어 보낸다', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 })
   await page.goto('/?mock=1&lang=ko&chat=paused')
@@ -185,3 +230,29 @@ for (const width of [320, 360, 390])
     if (process.env.PITTER_E2E_SHOTS)
       await page.screenshot({ path: `${process.env.PITTER_E2E_SHOTS}/narrow-${width}.png` })
   })
+
+test('붙인 그림을 채팅에서 보고 크게 연다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=ko&chat=images')
+  await openMember(page, 1440)
+  const open = page.getByRole('button', { name: 'design.png 크게 보기' })
+  const box = (await open.boundingBox())!
+  expect(box.height).toBe(200)
+  // 지워진 그림과 그림이 아닌 파일은 이름으로 남는다.
+  await expect(page.locator('[data-attached]')).toHaveText(['deleted.png', 'notes.pdf'])
+  if (process.env.PITTER_E2E_SHOTS) await page.screenshot({ path: `${process.env.PITTER_E2E_SHOTS}/images.png` })
+  await open.click()
+  await expect(page.getByRole('dialog', { name: 'design.png' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('새 탭 메뉴에서 워크트리를 고르고 열린 채팅을 본다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=ko')
+  await page.getByRole('button', { name: '새 탭', exact: true }).click()
+  const menu = page.getByRole('menu')
+  await menu.getByLabel('에이전트를 시작할 워크트리').selectOption({ index: 1 })
+  await expect(menu.getByRole('menuitem', { name: /Claude Code/ })).toBeVisible()
+  if (process.env.PITTER_E2E_SHOTS) await page.screenshot({ path: `${process.env.PITTER_E2E_SHOTS}/new-tab.png` })
+  await menu.getByRole('menuitem', { name: /Claude Code/ }).click()
+  await expect(page.locator('[data-composer]')).toBeVisible()
+})

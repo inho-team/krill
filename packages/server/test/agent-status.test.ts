@@ -72,6 +72,19 @@ test('stops when host disconnects and resubscribes after end', async () => {
   expect(events.at(-1)).toEqual({ hostId: 'h1', sessions: [], available: [] })
 })
 
+test('에이전트 목록을 받지 못하면 받을 때까지 다시 묻는다', async () => {
+  const { fake, w, events } = setup()
+  const real = fake.deps.listAgents
+  let left = 2
+  fake.deps.listAgents = async (c) => {
+    if (left-- > 0) throw new Error('끊김')
+    return real(c)
+  }
+  w.sync([host('h1')])
+  await expect.poll(() => events.at(-1)?.available).toEqual(['claude', 'codex', 'pi'])
+  expect(fake.statusSubs).toHaveLength(1)
+})
+
 test('이번 구독의 첫 목록을 받기 전에는 준비되지 않았다고 한다', async () => {
   const { fake, w } = setup()
   expect(w.ready('h1')).toBe(false)

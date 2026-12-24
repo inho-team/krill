@@ -11,29 +11,22 @@ const noop = () => undefined
 const renderRow = () =>
   render(
     <I18nProvider lang="en">
-      <TabRow
-        tabs={tabs}
-        activeTabId="a"
-        onActivate={noop}
-        onClose={noop}
-        onNewTab={noop}
-        onSplitRight={noop}
-        menu={null}
-      />
+      <TabRow tabs={tabs} activeTabId="a" onActivate={noop} onClose={noop} onNewTab={noop} menu={null} />
     </I18nProvider>,
   )
 
-test('모든 탭에 닫기 버튼이 늘 보이고 aria-label은 "Close {이름} tab"', () => {
+test('비활성 탭의 닫기 버튼에도 접근 가능한 이름을 제공한다', () => {
   renderRow()
   expect(screen.getByLabelText('Close zsh · st tab')).toBeTruthy()
   expect(screen.getByLabelText('Close cargo build tab')).toBeTruthy()
 })
 
-test('활성 탭은 위 2px 강조 줄과 bg 바탕', () => {
+test('활성 탭만 키보드 탭 이동의 시작점으로 둔다', () => {
   renderRow()
-  const active = screen.getByText('zsh · st').closest('[data-tab]') as HTMLElement
-  const inactive = screen.getByText('cargo build').closest('[data-tab]') as HTMLElement
-  expect(active.style.borderTop).toBe('2px solid var(--accent)')
-  expect(active.style.background).toBe('var(--bg)')
-  expect(inactive.style.borderTop).toBe('2px solid transparent')
+  const active = screen.getByRole('tab', { name: 'zsh · st' })
+  const inactive = screen.getByRole('tab', { name: 'cargo build' })
+  expect(active.closest('[data-tab]')?.getAttribute('data-active')).toBe('true')
+  expect(inactive.closest('[data-tab]')?.getAttribute('data-active')).toBe('false')
+  expect(active.tabIndex).toBe(0)
+  expect(inactive.tabIndex).toBe(-1)
 })
