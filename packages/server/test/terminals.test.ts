@@ -6,7 +6,7 @@ import { DaemonLinks } from '../src/daemon-links.js'
 import { HostsService } from '../src/hosts-service.js'
 import { openStore } from '../src/store.js'
 import { Terminals } from '../src/terminals.js'
-import { fakeDaemon, session } from './fake-daemon.js'
+import { fakeDaemon, session, type TestShells } from './fake-daemon.js'
 import { fakeOrca } from './fake-orca.js'
 
 const until = (f: () => void) => vi.waitFor(f, { timeout: 5000, interval: 10 })
@@ -15,9 +15,11 @@ const WT = { id: 'wt-1', repoId: 'repo-1', branch: 'main', path: 'C:\\p\\krill',
 async function setup(
   over: Parameters<typeof fakeOrca>[0] = {},
   linked = true,
-  daemonOver: Parameters<typeof fakeDaemon>[0] = {},
+  daemonOver: NonNullable<Parameters<typeof fakeDaemon>[0]> & TestShells = {},
 ) {
-  const daemon = await fakeDaemon(daemonOver)
+  const { posixShells, supportsWslDistro, windowsShells, ...options } = daemonOver
+  const daemon = await fakeDaemon(options)
+  daemon.state.shells = { posixShells, supportsWslDistro, windowsShells }
   const store = openStore(mkdtempSync(join(tmpdir(), 'krill-terms-')))
   const fake = fakeOrca({ listWorktrees: async () => ({ truncated: false, worktrees: [WT] }), ...over })
   const daemons = new DaemonLinks(store, () => undefined)
