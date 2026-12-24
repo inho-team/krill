@@ -4,10 +4,12 @@ import { useMemo } from 'react'
 import { useColorScheme, View } from 'react-native'
 import { ConnectionProvider, useConnection } from '../src/connection/provider'
 import { useColors } from '../src/ui/theme'
+import { useForegroundUpdate } from '../src/updates'
 
 export default function Layout() {
   const colors = useColors()
   const light = useColorScheme() === 'light'
+  useForegroundUpdate()
   const theme = useMemo(() => {
     const base = light ? DefaultTheme : DarkTheme
     return { ...base, colors: { ...base.colors, background: colors.canvas, card: colors.raised, text: colors.strong } }

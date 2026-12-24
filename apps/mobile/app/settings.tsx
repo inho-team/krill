@@ -4,6 +4,7 @@ import { appVersion, useConnection } from '../src/connection/provider'
 import { t } from '../src/i18n'
 import { Button, Card, Fact, Screen } from '../src/ui/parts'
 import { SIZES } from '../src/ui/tokens'
+import { UpdateCheck, UpdateFact } from '../src/ui/update'
 
 export default function Settings() {
   const { session, leave } = useConnection()
@@ -27,7 +28,9 @@ export default function Settings() {
           <Fact first name={t('settings.server')} value={origin.replace(/^https:\/\//, '')} />
           <Fact name={t('settings.device')} value={deviceName} />
           <Fact name={t('settings.version')} value={appVersion} />
+          <UpdateFact />
         </Card>
+        <UpdateCheck />
         <Button label={t('settings.unpair')} busy={busy} onPress={ask} />
       </View>
     </Screen>

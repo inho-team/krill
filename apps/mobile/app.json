@@ -2,7 +2,7 @@
   "expo": {
     "name": "Pitter",
     "slug": "pitter",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "scheme": "pitter",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
@@ -26,7 +26,8 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-foreground.png",
         "backgroundColor": "#08090a"
-      }
+      },
+      "versionCode": 2
     },
     "plugins": [
       "expo-router",
@@ -43,11 +44,20 @@
         {
           "faceIDPermission": false
         }
-      ]
+      ],
+      "./plugins/with-release-signing"
     ],
     "locales": {
       "ko": "./locales/ko.json",
       "en": "./locales/en.json"
+    },
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "requestHeaders": {
+        "expo-channel-name": "production"
+      }
     }
   }
 }
