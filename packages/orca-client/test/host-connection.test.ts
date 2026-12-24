@@ -102,3 +102,18 @@ test('연결 상태에 status.get 왕복 시간을 싣는다', async () => {
   expect(states.at(-1)).toMatchObject({ kind: 'connected', latencyMs: 30 })
   host.stop()
 })
+
+test('Windows에서만 셸 기본값과 Git Bash 상태를 보관한다', async () => {
+  const host = new HostConnection({
+    getStatus: async () => ({
+      ...status(),
+      hostPlatform: 'win32',
+      terminalWindowsShell: 'pwsh.exe',
+      gitBashAvailable: false,
+    }),
+  })
+  host.start()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(host.state).toMatchObject({ windows: { defaultShell: 'pwsh.exe', gitBashAvailable: false } })
+  host.stop()
+})

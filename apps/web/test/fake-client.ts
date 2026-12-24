@@ -563,6 +563,10 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     chatImage: async () => ({ ok: false }),
     visual: async () => ({ ok: true, html: '<p>그림</p>', isolated: false, links: [] }),
     settings: {
+      terminalShell: async () => ({ windows: false, shell: null, provider: 'orca', choices: [] }),
+      setTerminalShell: async () => {
+        throw new Error('unsupported')
+      },
       host: async () => ({ values: {}, writable: [] }),
       tools: async () => ({ page: 'profiles', items: [] }),
       changeTool: async () => ({ page: 'profiles', items: [] }),

@@ -48,6 +48,7 @@ const pages = {
       'underline',
       'cursorBlink',
       'scrollback',
+      'terminalShell',
       'terminalColors',
       'customThemes',
       'importTheme',

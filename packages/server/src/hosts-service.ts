@@ -1,3 +1,4 @@
+import { WindowsShell, type TerminalShellInfo } from '@pitter/protocol'
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type {
@@ -118,6 +119,39 @@ export class HostsService extends EventEmitter {
     return { conn: this.connection(id), usage: this.deps.usage }
   }
 
+  terminalShell(id: string): TerminalShellInfo {
+    const host = this.live.get(id)
+    if (!host) throw new HostNotFound(id)
+    const daemon = this.daemons?.get(id)
+    const state = host.conn.state
+    const win = state.kind === 'connected' ? state.windows : undefined
+    const current = WindowsShell.safeParse(win?.defaultShell)
+    const windows = daemon?.terminals ? daemon.platform === 'win32' : !!win
+    const choices = daemon?.terminals
+      ? daemon.state === 'connected' && windows
+        ? daemon.windowsShells
+        : []
+      : win &&
+          this.capabilities(id).includes('terminal.create-shell-selection.v1') &&
+          this.capabilities(id).includes('session-tabs.terminal-shell-choices.v1')
+        ? WindowsShell.options.filter((k) => k !== 'git-bash' || win.gitBashAvailable !== false)
+        : []
+    const saved = WindowsShell.safeParse(this.store.getSetting<unknown>('terminalShell.' + id, null))
+    return {
+      provider: daemon?.terminals ? 'daemon' : 'orca',
+      windows,
+      choices,
+      shell: saved.success && choices.includes(saved.data) ? saved.data : null,
+      ...(!daemon?.terminals && current.success ? { current: current.data } : {}),
+    }
+  }
+  setTerminalShell(id: string, shell: WindowsShell | null) {
+    const info = this.terminalShell(id)
+    if (shell && !info.choices.includes(shell)) return undefined
+    this.store.setSetting('terminalShell.' + id, shell)
+    return { ...info, shell }
+  }
+
   preferencesFor(id: string) {
     return {
       conn: this.connection(id),
@@ -163,6 +197,7 @@ export class HostsService extends EventEmitter {
     if (!l) throw new HostNotFound(id)
     l.conn.stop()
     this.live.delete(id)
+    this.store.setSetting('terminalShell.' + id, null)
     this.store.deleteHost(id)
     this.log(`기기 삭제: ${l.stored.id.slice(0, 8)}`)
     void this.daemons?.unlink(id)

@@ -10,11 +10,13 @@ export function DevicePicker({
   hosts,
   id,
   setSelected,
+  scope,
   children,
 }: {
   hosts: HostSummary[]
   id: string | undefined
   setSelected(id: string): void
+  scope?: string
   children: (id: string) => React.ReactNode
 }) {
   const { t } = useI18n()
@@ -39,7 +41,7 @@ export function DevicePicker({
           </select>
         </label>
       </div>
-      <span style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6 }}>{t('hostPrefs.scope')}</span>
+      <span style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6 }}>{scope ?? t('hostPrefs.scope')}</span>
       {id && connected.some((h) => h.id === id) && children(id)}
     </>
   )

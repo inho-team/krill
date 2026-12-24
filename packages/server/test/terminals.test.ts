@@ -265,3 +265,30 @@ test('데몬이 터미널을 다시 맡겠다고 알리면 저장한 값을 지�
   expect(store.listDocs('daemon')[0]).not.toHaveProperty('terminals')
   expect(await terminals.open(id, 'wt-1')).toBe('krill:s1')
 })
+
+test('Windows 데몬에서 제공한 셸만 지정하고 초기화하면 기본 옵션으로 만든다', async () => {
+  const { hosts, terminals, daemon, id } = await setup({}, true, { windowsShells: ['cmd.exe', 'pwsh.exe'] })
+  expect(hosts.setTerminalShell(id, 'git-bash')).toBeUndefined()
+  expect(hosts.setTerminalShell(id, 'pwsh.exe')?.shell).toBe('pwsh.exe')
+  await terminals.open(id, 'wt-1')
+  expect(daemon.got.at(-1)).toMatchObject({ type: 'create', windowsShell: 'pwsh.exe' })
+  hosts.setTerminalShell(id, null)
+  await terminals.open(id, 'wt-1')
+  expect(daemon.got.at(-1)).not.toHaveProperty('windowsShell')
+})
+test('Windows Orca에 셸을 명령과 분리해 전달하고 사용할 수 없는 Git Bash를 제외한다', async () => {
+  const { hosts, terminals, fake, id } = await setup({}, false)
+  const conn = fake.conns[0]!
+  if (conn.state.kind !== 'connected') throw new Error('not connected')
+  conn.state.capabilities = ['terminal.create-shell-selection.v1', 'session-tabs.terminal-shell-choices.v1']
+  conn.state.windows = { gitBashAvailable: false, defaultShell: 'powershell.exe' }
+  expect(hosts.terminalShell(id).choices).not.toContain('git-bash')
+  hosts.setTerminalShell(id, 'cmd.exe')
+  await terminals.open(id, 'wt-1', 'build')
+  expect(fake.agentCalls.find((c) => c.method === 'createTerminal')?.args).toEqual([
+    'wt-1',
+    'build',
+    undefined,
+    'cmd.exe',
+  ])
+})

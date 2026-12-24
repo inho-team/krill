@@ -1,3 +1,4 @@
+import type { WindowsShell } from '@pitter/protocol'
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -53,6 +54,28 @@ export async function pickShell(canRun: (file: string) => Promise<boolean>): Pro
     if (await canRun(file)) return { file, args: ['-NoLogo', '-NoExit', '-Command', `${UTF8};${MARK_PROMPT}`] }
   }
   return { file: system32('cmd.exe'), args: ['/k', 'chcp 65001>nul'] }
+}
+
+// 작업 폴더의 동명 실행 파일을 열지 않도록 운영체제와 설치 폴더에서만 찾는다.
+export function windowsShells(env: NodeJS.ProcessEnv = process.env, exists: (file: string) => boolean = existsSync) {
+  const root = env.SystemRoot ?? 'C:\\Windows'
+  const program = env.ProgramFiles ?? 'C:\\Program Files'
+  const paths: Record<WindowsShell, Shell> = {
+    'powershell.exe': {
+      file: root + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
+      args: ['-NoLogo', '-NoExit', '-Command', UTF8 + ';' + MARK_PROMPT],
+    },
+    'pwsh.exe': {
+      file: program + '\\PowerShell\\7\\pwsh.exe',
+      args: ['-NoLogo', '-NoExit', '-Command', UTF8 + ';' + MARK_PROMPT],
+    },
+    'cmd.exe': { file: root + '\\System32\\cmd.exe', args: ['/k', 'chcp 65001>nul'] },
+    'wsl.exe': { file: root + '\\System32\\wsl.exe', args: [] },
+    'git-bash': { file: program + '\\Git\\bin\\bash.exe', args: ['--login', '-i'] },
+  }
+  const found = new Map<WindowsShell, Shell>()
+  for (const key of Object.keys(paths) as WindowsShell[]) if (exists(paths[key].file)) found.set(key, paths[key])
+  return found
 }
 
 const canRun = (file: string) =>

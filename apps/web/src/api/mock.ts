@@ -39,6 +39,8 @@ import {
   unrunnable,
   workflowTemplate,
   type HostUsage,
+  type TerminalShellInfo,
+  type WindowsShell,
   type HostPreferenceState,
   type PitterSettings,
   type Member,
@@ -703,6 +705,17 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
   const listeners = new Set<(m: ServerMessage) => void>()
   let n = 10
   let queue = chat?.queue
+  const shells = new Map<string, WindowsShell | null>()
+  function shellInfo(id: string): TerminalShellInfo {
+    return id === 'win'
+      ? {
+          provider: 'daemon',
+          windows: true,
+          shell: shells.get(id) ?? null,
+          choices: ['powershell.exe', 'pwsh.exe', 'cmd.exe', 'git-bash', 'wsl.exe'],
+        }
+      : { provider: 'orca', windows: false, shell: null, choices: [] }
+  }
   const hostPrefs = new Map<string, HostPreferenceState>()
   function preferences(id: string): HostPreferenceState {
     const existing = hostPrefs.get(id)
@@ -821,6 +834,11 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       repo === 'krill' ? sampleProject(host).values.worktreeBaseRef || undefined : undefined,
     ),
     settings: {
+      terminalShell: async (id) => shellInfo(id),
+      setTerminalShell: async (id, shell) => {
+        shells.set(id, shell)
+        return shellInfo(id)
+      },
       host: async (id) => preferences(id),
       tools: async (id, page) => structuredClone(catalog(id)[page]),
       changeTool: async (id, e) => {

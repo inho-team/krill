@@ -1,3 +1,4 @@
+import type { WindowsShell } from '@pitter/protocol'
 import { isWorktreeName } from '@pitter/protocol'
 import * as z from 'zod'
 import { OrcaRpcError } from './errors.js'
@@ -176,11 +177,32 @@ export async function listTerminals(conn: OrcaConnection): Promise<OrcaTerminal[
 
 const CreateShape = z.object({ terminal: z.object({ handle: z.string() }).passthrough() }).passthrough()
 
-export async function createTerminal(conn: OrcaConnection, worktreeId: string, title?: string, command?: string) {
+export async function createTerminal(
+  conn: OrcaConnection,
+  worktreeId: string,
+  title?: string,
+  command?: string,
+  shell?: WindowsShell,
+) {
+  // 기기 기본값보다 워크트리의 실행 위치가 우선한다. SSH와 WSL 전용 작업 공간에는 호환되지 않는 셸을 보내지 않는다.
+  if (shell) {
+    const { shells } = await callOrca(
+      conn,
+      'session.tabs.terminalShellChoices',
+      { worktree: 'id:' + worktreeId },
+      z.object({ shells: z.array(z.string()) }),
+    )
+    if (!shells.includes(shell === 'pwsh.exe' ? 'powershell.exe' : shell)) shell = undefined
+  }
   const r = await callOrca(
     conn,
     'terminal.create',
-    { worktree: `id:${worktreeId}`, ...(title ? { title } : {}), ...(command ? { command } : {}) },
+    {
+      worktree: `id:${worktreeId}`,
+      ...(title ? { title } : {}),
+      ...(command ? { command } : {}),
+      ...(shell ? { shell } : {}),
+    },
     CreateShape,
   )
   return { handle: r.terminal.handle }

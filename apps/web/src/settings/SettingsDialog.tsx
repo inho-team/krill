@@ -12,6 +12,7 @@ import { LaunchOptions } from './LaunchOptions.js'
 import { Projects } from './Projects.js'
 import { ShortcutEditor } from './ShortcutEditor.js'
 import { Dictation } from './Dictation.js'
+import { TerminalShellPanel } from './TerminalShellPanel.js'
 import { HostOptions, DevicePicker } from './HostOptions.js'
 import { GitDefaultsPanel } from './GitDefaultsPanel.js'
 import { PreferencePanel } from './PreferencePanel.js'
@@ -215,6 +216,14 @@ export function SettingsDialog(props: Props) {
             {section === 'terminal' && <TerminalSettings />}
             {(section === 'editor' || section === 'conversation' || section === 'review' || section === 'terminal') && (
               <PreferencePanel page={section} />
+            )}
+            {section === 'terminal' && props.local && (
+              <section className="prefs-group" data-setting="terminalShell">
+                <h3 className="settings-caption">{t('settings.terminalShell')}</h3>
+                <DevicePicker hosts={hosts} id={deviceId} setSelected={selectDevice} scope={t('settings.shellScope')}>
+                  {(id) => <TerminalShellPanel key={id} id={id} client={props.client.settings} />}
+                </DevicePicker>
+              </section>
             )}
             {section === 'fonts' && <FontPanel />}
             {section === 'shortcuts' && <Shortcuts />}

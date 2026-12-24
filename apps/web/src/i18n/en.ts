@@ -1625,6 +1625,17 @@ export const en = {
   'settings.themePreview': 'Imported theme preview',
   'settings.themeSample': 'Terminal preview',
   'settings.themeInactive': 'Base colors apply when the separate light theme is disabled.',
+  'settings.terminalShell': 'Default Windows shell',
+  'settings.shellScope':
+    'Applies to new regular terminals opened in Pitter on this device. Agents and running terminals are unaffected.',
+  'settings.shellPlatform': 'On macOS and Linux, Pitter uses the host’s default shell.',
+  'settings.shellUnavailable':
+    'Check the connection and version of Orca or the Pitter daemon to enable shell selection.',
+  'settings.shellDefault': 'Device default',
+  'settings.shellLabel': 'Shell for new terminals',
+  'settings.shellDaemon': 'Only shells detected by the Pitter daemon are listed.',
+  'settings.shellOrca':
+    'Unsupported workspaces use the Orca default. PowerShell versions depend on the host installation and preferences.',
   'settings.palette': 'Terminal colors',
   'settings.terminalThemeDark': 'Base terminal theme',
   'settings.terminalUseSeparateLightTheme': 'Use a separate light theme',

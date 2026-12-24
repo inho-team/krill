@@ -11,6 +11,7 @@ import {
   ProjectActionQuery,
   ProjectActionEdit,
   ProjectChange,
+  ShellChoice,
   HostPreferenceChange,
   DEFAULT_SETTINGS,
   mergeSettings,
@@ -59,6 +60,28 @@ export function mountSettingsRoutes(app: Hono, hosts: HostsService, store: Setti
 
 // 외부 리스너에는 등록하지 않는다. 연결한 기기의 전역 설정이 바뀐다.
 export function mountHostPreferenceRoutes(app: Hono, hosts: HostsService) {
+  const shellPath = '/api/v1/hosts/:id/terminal-shell'
+  app.get(shellPath, (c) => {
+    c.header('Cache-Control', 'no-store')
+    try {
+      return c.json(hosts.terminalShell(c.req.param('id')))
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
+  app.patch(shellPath, async (c) => {
+    const parsed = ShellChoice.safeParse(await c.req.json().catch(() => null))
+    try {
+      const saved = parsed.success && hosts.setTerminalShell(c.req.param('id'), parsed.data.shell)
+      if (!saved)
+        return c.json({ code: 'bad_request', message: '이 기기에서 사용할 수 없는 셸입니다.' } satisfies ApiError, 400)
+      return c.json(saved)
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
   const toolsPath = '/api/v1/hosts/:id/device-tools'
   app.get('/api/v1/hosts/:id/device-tools/:page', async (c) => {
     c.header('Cache-Control', 'no-store')

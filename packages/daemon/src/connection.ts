@@ -1,7 +1,7 @@
 import type { WebSocket } from 'ws'
 import { ToDaemon, type FromDaemon, type ScreenInfo } from './protocol.js'
 import type { TerminalPort } from './no-terminals.js'
-import type { Shell } from './shells.js'
+import { windowsShells, type Shell } from './shells.js'
 
 /** 이보다 밀리면 그 터미널의 출력을 건너뛴다. 느린 망에서도 ping이 제때 닿게 작게 둔다. */
 const SLOW_BYTES = 2 * 1024 * 1024
@@ -21,6 +21,7 @@ export class Connection {
   private readonly behind = new Set<string>()
   private timer: NodeJS.Timeout | undefined
 
+  private readonly profiles = process.platform === 'win32' ? windowsShells() : undefined
   constructor(
     private readonly ws: WebSocket,
     private readonly manager: TerminalPort,
@@ -38,6 +39,7 @@ export class Connection {
     this.send({
       type: 'hello',
       v: 1,
+      ...(this.profiles && duties.terminals && !this.shell ? { windowsShells: Array.from(this.profiles.keys()) } : {}),
       platform: process.platform,
       ...(self.app ? { app: self.app } : {}),
       ...(self.build ? { build: self.build } : {}),
@@ -70,8 +72,11 @@ export class Connection {
   private async handle(m: ToDaemon) {
     switch (m.type) {
       case 'create': {
-        const { type: _type, reqId: _reqId, ...opts } = m
-        return await this.manager.create({ ...opts, ...(this.shell ? { shell: this.shell } : {}) })
+        const { type: _type, reqId: _reqId, windowsShell, ...opts } = m
+        const profile = windowsShell ? this.profiles?.get(windowsShell) : undefined
+        if (windowsShell && (!profile || this.shell)) throw new Error('이 기기에서 사용할 수 없는 셸입니다.')
+        const shell = profile ?? this.shell
+        return await this.manager.create({ ...opts, ...(shell ? { shell } : {}) })
       }
       case 'attach':
         return void (await this.attach(m.id))

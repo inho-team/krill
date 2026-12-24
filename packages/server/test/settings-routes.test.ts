@@ -225,3 +225,22 @@ test('프로젝트별 Git 작업 요청을 검증하고 명령을 캐시하지 �
   expect(saved.headers.get('Cache-Control')).toBe('no-store')
   expect(await saved.json()).toMatchObject({ fields: input.fields })
 })
+
+test('기기별 셸 API는 Windows에서 알려진 셸 이름만 허용한다', async () => {
+  const { req, fake } = await rig()
+  const host = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'pc', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const url = '/api/v1/hosts/' + host.id + '/terminal-shell'
+  const patch = (shell: unknown) => req(url, { method: 'PATCH', body: JSON.stringify({ shell }) })
+  expect((await patch('cmd.exe')).status).toBe(400)
+  const conn = fake.conns[0]!
+  if (conn.state.kind !== 'connected') throw new Error('not connected')
+  conn.state.capabilities = ['terminal.create-shell-selection.v1', 'session-tabs.terminal-shell-choices.v1']
+  conn.state.windows = { gitBashAvailable: false }
+  expect((await patch('cmd.exe /c echo')).status).toBe(400)
+  expect((await patch('git-bash')).status).toBe(400)
+  expect((await patch('wsl.exe')).status).toBe(200)
+  expect(await (await req(url)).json()).toMatchObject({ shell: 'wsl.exe', provider: 'orca' })
+  expect(await (await patch(null)).json()).toMatchObject({ shell: null })
+})

@@ -1611,6 +1611,16 @@ export const ko: Record<MessageKey, string> = {
   'settings.themePreview': '가져온 테마 미리보기',
   'settings.themeSample': '터미널 미리보기',
   'settings.themeInactive': '밝은 모드 테마를 따로 사용하지 않으면 기본 테마의 색상이 적용됩니다.',
+  'settings.terminalShell': 'Windows 기본 셸',
+  'settings.shellScope':
+    'Pitter에서 이 기기에 새로 여는 일반 터미널에만 적용합니다. 에이전트와 실행 중인 터미널에는 영향을 주지 않습니다.',
+  'settings.shellPlatform': 'macOS와 Linux에서는 연결한 기기의 기본 셸을 사용합니다.',
+  'settings.shellUnavailable': '이 기기에서는 셸을 선택할 수 없습니다. Orca 또는 데몬의 연결 상태와 버전을 확인하세요.',
+  'settings.shellDefault': '기기 기본값',
+  'settings.shellLabel': '새 터미널 셸',
+  'settings.shellDaemon': 'Pitter 데몬에서 확인한 셸만 표시합니다.',
+  'settings.shellOrca':
+    '선택한 셸을 지원하지 않는 작업 공간에서는 Orca 기본값을 사용합니다. PowerShell 버전은 기기의 설치 상태와 설정에 따라 달라집니다.',
   'settings.palette': '터미널 색상',
   'settings.terminalThemeDark': '기본 터미널 테마',
   'settings.terminalUseSeparateLightTheme': '밝은 모드에서 별도 테마 사용',
