@@ -4,6 +4,7 @@ import type { AgentImage, AgentItem, AgentPart, AgentQueue, AgentVisual, QueuedM
 export type MockChat = {
   claudeTerminal?: boolean
   terminalOutput?: string
+  cwd?: string
   echoInput?: boolean
   live?: 'live' | 'live-end'
   promptSuggestion?: { id: string; text: string }
@@ -273,6 +274,27 @@ export function mockChat(kind: string | null): MockChat | undefined {
         'Ready > ',
     }
   if (kind === 'terminal-echo') return { working: false, items: [], echoInput: true }
+  if (kind === 'paths-cwd')
+    return {
+      working: false,
+      items: [],
+      cwd: '/project/docs/install',
+      terminalOutput: 'File "mac mini.md", line 1, column 4',
+    }
+  if (kind === 'paths-osc')
+    return {
+      working: false,
+      items: [],
+      cwd: '/project/docs/release',
+      terminalOutput: '\x1b]7;file://host/project/docs/install\x07mac-mini.md(1,4)',
+    }
+  if (kind === 'paths-root')
+    return {
+      working: false,
+      items: [],
+      cwd: '/project/docs/release',
+      terminalOutput: '/project/docs/install/mac-mini.md#L1C4',
+    }
   if (kind === 'paths') return { working: false, items: [], terminalOutput: '오류 docs/install/mac-mini.md:2:4' }
   if (kind === 'outputs')
     return {

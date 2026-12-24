@@ -68,7 +68,11 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
   }, [client, hostId, worktreeId, path, source, notify, editing, at])
   useLayoutEffect(() => {
     const el = text.current
-    if (el && at) el.scrollTop = PAD + (at.line - 1) * LINE - el.clientHeight / 3
+    if (el && at) {
+      el.scrollTop = PAD + (at.line - 1) * LINE - el.clientHeight / 3
+      const mark = el.querySelector<HTMLElement>('[data-column]')
+      el.scrollLeft = mark ? Math.max(0, mark.offsetLeft - el.clientWidth / 3) : 0
+    }
   }, [at, file])
 
   const [opening, setOpening] = useState(false)
@@ -213,11 +217,40 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
               }}
             />
           )}
-          {file.content}
+          {at?.column ? <ColumnTarget content={file.content} line={at.line} column={at.column} /> : file.content}
         </pre>
       )}
       {diff?.kind === 'text' && <DiffView original={diff.original} modified={diff.modified} notes={notes} />}
     </div>
+  )
+}
+
+// 열은 1부터 센다. 탭과 한글 너비는 브라우저가 실제 본문에서 계산하도록 둔다.
+function ColumnTarget({ content, line, column }: { content: string; line: number; column: number }) {
+  let start = 0
+  for (let i = 1; i < line; i++) {
+    start = content.indexOf('\n', start) + 1
+    if (!start) return content
+  }
+  const end = content.indexOf('\n', start)
+  const limit = end < 0 ? content.length : end - (content[end - 1] === '\r' ? 1 : 0)
+  const index = Math.min(limit, start + column - 1)
+  return (
+    <>
+      {content.slice(0, index)}
+      <span
+        data-column={column}
+        style={{
+          boxShadow: 'inset 2px 0 var(--accent)',
+          display: 'inline-block',
+          width: 2,
+          marginRight: -2,
+          height: '1em',
+          verticalAlign: 'text-bottom',
+        }}
+      />
+      {content.slice(index)}
+    </>
   )
 }
 

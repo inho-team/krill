@@ -28,7 +28,7 @@ test('두 화면이 orca 구독 하나를 나눠 본다', async () => {
   const a = viewer()
   const b = viewer()
   await relay.attach(a, 'h', 'term-1', 80, 24)
-  fake.streams[0]!.sink.onSnapshot({ serialized: 'S', cols: 80, rows: 24 })
+  fake.streams[0]!.sink.onSnapshot({ serialized: 'S', cols: 80, rows: 24, cwd: '/p/src' })
   fake.streams[0]!.sink.onData('x')
   await relay.attach(b, 'h', 'term-1', 80, 24)
   fake.streams[0]!.sink.onData('y')
@@ -36,7 +36,16 @@ test('두 화면이 orca 구독 하나를 나눠 본다', async () => {
   expect(a.got.map((m) => m.type)).toEqual(['terminal.snapshot', 'terminal.data', 'terminal.data'])
   // 나중에 온 화면은 스냅샷 + 그 뒤 출력을 받는다.
   expect(b.got).toEqual([
-    { v: 1, type: 'terminal.snapshot', hostId: 'h', terminalId: 'term-1', serialized: 'S', cols: 80, rows: 24 },
+    {
+      v: 1,
+      type: 'terminal.snapshot',
+      hostId: 'h',
+      terminalId: 'term-1',
+      serialized: 'S',
+      cols: 80,
+      rows: 24,
+      cwd: '/p/src',
+    },
     { v: 1, type: 'terminal.data', hostId: 'h', terminalId: 'term-1', data: 'x' },
     { v: 1, type: 'terminal.data', hostId: 'h', terminalId: 'term-1', data: 'y' },
   ])

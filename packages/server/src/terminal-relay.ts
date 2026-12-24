@@ -244,6 +244,7 @@ export class TerminalRelay {
 
 function pickSnapshot(s: RelaySnapshot) {
   return {
+    ...(s.cwd ? { cwd: s.cwd } : {}),
     serialized: s.serialized,
     cols: s.cols,
     rows: s.rows,

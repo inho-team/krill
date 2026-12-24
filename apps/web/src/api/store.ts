@@ -153,7 +153,7 @@ export type FileTab = {
   path: string
   diff?: DiffSource
   /** 이 줄을 보인다. 같은 줄을 다시 골라도 옮겨 가게 고를 때마다 새로 만든다. */
-  at?: { line: number }
+  at?: { line: number; column?: number }
 }
 /** 시뮬레이터·에뮬레이터 탭. 화면 세션은 칸(DevicePane)이 열고 닫는다. */
 export type DeviceTab = {
@@ -202,7 +202,7 @@ export type PaneSink = {
   write(data: string): void
   ended(reason: string): void
   /** 스냅샷의 실제 터미널 크기와, 단말 질의에 서버 쪽이 답하는 터미널인지(그리기 전에 부른다). */
-  snapshot?(info: { answered: boolean; cols: number; rows: number }): void
+  snapshot?(info: { cwd?: string; answered: boolean; cols: number; rows: number }): void
 }
 /** 폰 크기로 맞춘 터미널(데스크톱 화면에 띠로 보인다). */
 export type PaneFit = { mode: 'phone'; cols?: number; rows?: number; restoreAt?: number }
@@ -1020,7 +1020,12 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
           attaching = undefined
           clearTimeout(retryTimer)
           retry = 0
-          sink.snapshot?.({ answered: m.answered === true, cols: m.cols, rows: m.rows })
+          sink.snapshot?.({
+            ...(m.cwd ? { cwd: m.cwd } : {}),
+            answered: m.answered === true,
+            cols: m.cols,
+            rows: m.rows,
+          })
           if (m.gap && !state.gaps[key]) set({ gaps: { ...state.gaps, [key]: 'shown' } })
           sink.reset()
           sink.write(m.serialized)
@@ -1112,8 +1117,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       openTab({ id, kind: 'space', spaceId, title: space.name })
     },
     /** 파일(또는 그 diff)을 가운데 탭으로 연다. 같은 파일·같은 보기 탭이 있으면 그 탭을 앞으로. */
-    openFile: (ref: WorktreeRef, path: string, diff?: DiffSource, line?: number): string => {
-      const at = line === undefined ? {} : { at: { line } }
+    openFile: (ref: WorktreeRef, path: string, diff?: DiffSource, line?: number, column?: number): string => {
+      const at = line === undefined ? {} : { at: { line, ...(column ? { column } : {}) } }
       const same = state.tabs.find(
         (t): t is FileTab => isFileOf(ref)(t) && t.path === path && diffKey(t.diff) === diffKey(diff),
       )

@@ -8,7 +8,7 @@ type Screen = Pick<IBuffer, 'baseY' | 'length'> & { getLine(row: number): Line |
 type Grid = { cols: number; buffer: { active: Pick<IBuffer, 'type'>; normal: Screen; alternate: Screen } }
 
 // Orca의 터미널 문맥 읽기와 분기 초안 처리에서 옮겼다. 출처와 MIT 고지는 NOTICE.md에 있다.
-function isWideGlyphWrapPadding(line: Line, next: Line, cols: number) {
+export function isWideGlyphWrapPadding(line: Line, next: Line, cols: number) {
   const last = line.getCell(cols - 1)
   return next.getCell(0)?.getWidth() === 2 && last?.getWidth() === 1 && last.getChars() === ''
 }

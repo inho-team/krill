@@ -185,6 +185,7 @@ export class HostsService extends EventEmitter {
         .sort((a, b) => Number(b.isMain) - Number(a.isMain))
         .map((w) => ({
           id: w.id,
+          rootPath: w.path,
           branch: w.branch,
           isMain: w.isMain,
           displayName: w.displayName ?? w.branch,

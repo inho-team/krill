@@ -120,6 +120,7 @@ const trees: Record<string, TreeRepo[]> = {
       worktrees: [
         {
           id: 'k-main',
+          rootPath: '/project',
           branch: 'main',
           isMain: true,
           displayName: 'main',
@@ -462,7 +463,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       if (device && !gate.token()) throw new ApiFailure({ code: 'locked', message: '잠겼다.' })
       return run()
     })
-  const files = createMockGit()
+  const files = createMockGit(!!chat?.cwd)
   return {
     ...files,
     review: createMockReview(files.git),
@@ -1094,6 +1095,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           type: 'terminal.snapshot',
           hostId: m.hostId,
           terminalId: m.terminalId,
+          ...(chat?.cwd ? { cwd: chat.cwd } : {}),
           serialized: launched.get(m.terminalId) ?? 'user@host st % ' + (chat?.terminalOutput ?? ''),
           cols: m.cols,
           rows: m.rows,

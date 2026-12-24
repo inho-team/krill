@@ -1230,3 +1230,26 @@ test('터미널 전송이 불확실하면 다시 시작하지 않고 기존 터�
   await page.getByRole('button', { name: 'Open terminal', exact: true }).click()
   await expect(page.locator('[data-tab]')).toHaveCount(2)
 })
+
+for (const kind of ['paths-cwd', 'paths-osc', 'paths-root'])
+  test('터미널 경로에서 읽기 화면과 편집기의 같은 열로 이동한다 ' + kind, async ({ page }) => {
+    await page.goto('/?mock=1&lang=en&chat=' + kind)
+    await page.locator('[data-kind="terminal"]').first().click()
+    const term = page.locator('[data-terminal]').first()
+    const name = kind === 'paths-cwd' ? 'mac mini.md' : 'mac-mini.md'
+    await expect(term).toContainText(name)
+    const screen = term.locator('.xterm-screen')
+    const row = term.locator('.xterm-rows > div').first()
+    const position = { x: kind === 'paths-cwd' ? 204 : 166, y: (await row.boundingBox())!.height / 2 }
+    await screen.hover({ position })
+    await screen.click({
+      position,
+      modifiers: [(await page.evaluate(() => navigator.platform.startsWith('Mac'))) ? 'Meta' : 'Control'],
+    })
+    const file = page.locator('[data-file-view="docs/install/' + name + '"]')
+    await expect(file.locator('[data-column="4"]')).toHaveCount(1)
+    await file.getByRole('button', { name: 'Edit', exact: true }).click()
+    await expect(file.locator('.cm-content')).toBeFocused()
+    await page.keyboard.type('ZZ')
+    await expect(file.locator('.cm-line').first()).toHaveText('# dZZocs/install/' + name)
+  })

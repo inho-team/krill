@@ -171,7 +171,13 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.loadAddon(new WebLinksAddon(openTerminalLink))
-    const clearFiles = registerFileLinks(term, store, hostId, terminalId, worktreeId)
+    let cwd: string | undefined
+    let snapshotCwd: string | undefined
+    term.parser.registerOscHandler(7, (data) => {
+      cwd = data
+      return false
+    })
+    const clearFiles = registerFileLinks(term, store, hostId, terminalId, worktreeId, () => cwd)
     term.open(el)
     /** 칸에 맞는 크기를 잰다. 폰 크기로 쓰는 krill 터미널은 그 크기로 두고, 되돌릴 크기만 알린다. */
     const measure = () => {
@@ -186,9 +192,15 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       { cols: Math.max(2, term.cols), rows: Math.max(1, term.rows) },
       {
         // reset()은 바로 실행되고 write()는 큐를 거치므로, 지우기도 큐에 넣어(ESC c) 순서를 지킨다.
-        reset: () => term.write('\x1bc'),
+        reset: () => {
+          const saved = snapshotCwd
+          term.write('\x1bc', () => {
+            cwd = saved
+          })
+        },
         write: (d) => term.write(d),
         snapshot: (s) => {
+          snapshotCwd = s.cwd
           answered = s.answered
           // krill 터미널은 실제 크기로 그려야 글자가 겹치지 않는다(폰이 폰 크기로 쓰는 동안 등).
           if (answered && (s.cols !== term.cols || s.rows !== term.rows)) term.resize(s.cols, s.rows)

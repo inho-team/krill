@@ -402,3 +402,29 @@ test('분기 생성 응답을 잃으면 같은 요청으로 결과만 조회하�
   await run(page, 'echo fork-original-$((40+3))')
   await expect(screenText(page)).toContainText('fork-original-43', { timeout: 15000 })
 })
+
+test('실제 셸에서 OSC 7로 폴더를 바꾸고 공백이 있는 파일의 두 번째 줄 세 번째 열로 이동한다', async ({ page }) => {
+  test.skip(windows, 'POSIX 셸의 OSC 7 출력을 검사한다.')
+  await openScratchTerminal(page)
+  await run(
+    page,
+    `mkdir -p probe && cd probe && printf 'first\\nsecond\\n' > "link test.txt" && clear && printf '\\033]7;file://localhost%s\\007' "$PWD" && echo 'File "link test.txt", line 2, column 3'`,
+  )
+  const row = page
+    .locator('.xterm-rows > div')
+    .filter({ hasText: /^File "link test.txt", line 2, column 3\s*$/ })
+    .first()
+  await expect(row).toBeVisible()
+  const screen = page.locator('.xterm-screen').last()
+  const box = (await row.boundingBox())!
+  const position = { x: 89, y: box.y - (await screen.boundingBox())!.y + box.height / 2 }
+  await screen.hover({ position })
+  await screen.click({
+    position,
+    modifiers: [(await page.evaluate(() => navigator.platform.startsWith('Mac'))) ? 'Meta' : 'Control'],
+  })
+  const file = page.locator('[data-file-view="probe/link test.txt"]')
+  await expect(file).toContainText('second')
+  await expect(file.locator('[data-line="2"]')).toHaveCount(1)
+  await expect(file.locator('[data-column="3"]')).toHaveCount(1)
+})

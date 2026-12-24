@@ -159,6 +159,7 @@ export type TerminalServerMessage =
       type: 'terminal.snapshot'
       hostId: string
       terminalId: string
+      cwd?: string
       serialized: string
       cols: number
       rows: number

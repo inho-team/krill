@@ -78,7 +78,14 @@ test('기기 트리는 숨긴 저장소를 빼고 live 터미널만 담는다', 
       id: 'repo-1',
       name: 'krill',
       worktrees: [
-        { id: 'wt-1', branch: 'main', isMain: true, displayName: 'main', terminals: [{ id: 'term-1', title: 'zsh' }] },
+        {
+          id: 'wt-1',
+          rootPath: '/p/krill',
+          branch: 'main',
+          isMain: true,
+          displayName: 'main',
+          terminals: [{ id: 'term-1', title: 'zsh' }],
+        },
       ],
     },
   ])
