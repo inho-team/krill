@@ -275,6 +275,12 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       if (target?.closest('[data-screen-pane]') || document.querySelector('[role="dialog"]:not(aside[data-region])'))
         return
       if (
+        target?.closest('.xterm') &&
+        usage.settings.terminalShortcutPolicy === 'terminal-first' &&
+        !['prevTerminal', 'nextTerminal', 'equalize'].includes(action)
+      )
+        return
+      if (
         !navigator.platform.startsWith('Mac') &&
         ['Control+KeyP', 'Control+KeyB', 'Control+KeyL'].includes(pressed) &&
         (target?.closest('.xterm') || (usage.settings.editorKeybindings === 'vim' && target?.closest('.cm-editor')))

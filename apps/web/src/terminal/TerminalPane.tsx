@@ -8,6 +8,7 @@ import type { PitterSettings } from '@pitter/protocol'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
+import { createRendering } from './rendering.js'
 import { useEffect, useMemo, useRef } from 'react'
 import { usePitter, type PitterStore, type Pane } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
@@ -89,6 +90,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
     () => terminalPalette(settings, light && settings.terminalUseSeparateLightTheme),
     [settings, light],
   )
+  const rendering = useRef<ReturnType<typeof createRendering>>(null)
   const optionsRef = useRef({ font, settings, palette })
   useEffect(() => {
     optionsRef.current = { font, settings, palette }
@@ -106,7 +108,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
       ...terminalOptions(optionsRef.current.settings),
       cursorBlink: false,
       linkHandler: { activate },
-      allowProposedApi: false,
+      allowProposedApi: true,
       allowTransparency: true,
       theme: renderTheme(el, optionsRef.current.palette),
     })
@@ -117,6 +119,8 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
     term.loadAddon(fit)
     term.loadAddon(new WebLinksAddon(activate))
     term.open(el)
+    if (term.element)
+      rendering.current = createRendering(term, el, () => answered, optionsRef.current.settings.terminalInlineImages)
     /** 칸에 맞는 크기를 잰다. 폰 크기로 쓰는 krill 터미널은 그 크기로 두고, 되돌릴 크기만 알린다. */
     const measure = () => {
       if (el.clientWidth <= 0 || el.clientHeight <= 0) return { cols: term.cols, rows: term.rows }
@@ -244,6 +248,8 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
       ta?.removeEventListener('focus', onFocus)
       ta?.removeEventListener('blur', onBlur)
       session.dispose()
+      rendering.current?.dispose()
+      rendering.current = null
       term.dispose()
       termRef.current = null
     }
@@ -269,6 +275,28 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
     if (!settings.terminalMouseHideWhileTyping) delete el.dataset.hidePointer
     if (resize) el.dispatchEvent(new Event('krill-refit'))
   }, [settings, hostId, terminalId, mobile, phone])
+  const { terminalLigatures, terminalGpuAcceleration, terminalInlineImages } = settings
+  useEffect(() => {
+    rendering.current?.update(
+      terminalLigatures,
+      font.fontFamily,
+      terminalGpuAcceleration,
+      pane.title,
+      terminalInlineImages,
+    )
+  }, [
+    store,
+    hostId,
+    terminalId,
+    mobile,
+    phone,
+    applyLatch,
+    terminalLigatures,
+    terminalGpuAcceleration,
+    terminalInlineImages,
+    font.fontFamily,
+    pane.title,
+  ])
   const { fontFamily, fontSize } = font
   useEffect(() => {
     const id = requestAnimationFrame(() => {

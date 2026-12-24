@@ -67,7 +67,7 @@ const pages = {
   conversation: { icon: ThoughtIcon, items: [] },
   editor: { icon: FileIcon, items: [] },
   review: { icon: BranchIcon, items: ['gitDefaults'] },
-  shortcuts: { icon: KeyboardIcon, items: ['closeDialog', 'breakLine'] },
+  shortcuts: { icon: KeyboardIcon, items: ['terminalShortcutPolicy', 'closeDialog', 'breakLine'] },
   ai: { icon: AgentIcon, items: ['alert80', 'handoff', 'stopAt50'] },
   providers: { icon: AgentIcon, items: ['providerOrder', 'providerPause', 'providerNames'] },
   profiles: { icon: MonitorIcon, items: ['newProfile'] },

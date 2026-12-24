@@ -524,7 +524,7 @@ const modEnter = () => modifier() + ' + Enter'
 
 function Shortcuts() {
   const { t } = useI18n()
-  const { settings } = usePitterSettings()
+  const { settings, patch } = usePitterSettings()
   const shortcuts = [
     ['sendKey', settings.sendKey === 'enter' ? 'Enter' : modEnter()],
     ['breakLine', 'Shift + Enter'],
@@ -533,6 +533,22 @@ function Shortcuts() {
   ] as const
   return (
     <>
+      <div style={card} data-setting="terminalShortcutPolicy">
+        <Row last title={t('settings.terminalShortcutPolicy')} desc={t('settings.shortcutPolicyHint')}>
+          <select
+            aria-label={t('settings.terminalShortcutPolicy')}
+            value={settings.terminalShortcutPolicy}
+            onChange={(e) =>
+              void patch({
+                terminalShortcutPolicy: e.target.value === 'terminal-first' ? 'terminal-first' : 'pitter-first',
+              })
+            }
+          >
+            <option value="pitter-first">{t('settings.pitterFirst')}</option>
+            <option value="terminal-first">{t('settings.terminalFirst')}</option>
+          </select>
+        </Row>
+      </div>
       <ShortcutEditor />
       <div style={card}>
         {shortcuts.map(([key, keys], index) => (

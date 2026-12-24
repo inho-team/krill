@@ -9,6 +9,7 @@ export const fontKeys = [
   'terminalSize',
   'terminalFontWeight',
   'terminalFontWeightBold',
+  'terminalLigatures',
   'terminalLineHeight',
   'nativeChatFontFamily',
   'nativeChatFontSize',

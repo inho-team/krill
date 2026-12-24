@@ -24,6 +24,7 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
     Object.keys(settings.terminalColorOverrides).length ||
     Object.keys(settings.terminalColorOverridesLight).length
   function display(k: PreferenceKey, value: string | number | boolean) {
+    if (value === 'auto' || value === 'on' || value === 'off') return t(`settings.render.${value}`)
     if (k === 'openLinksInAppPlacement') return t(value === 'split' ? 'settings.linkSplit' : 'settings.linkTab')
     if (k === 'terminalLinkClickBehavior' || k === 'terminalUrlMiddleClickBehavior')
       return t(
@@ -109,6 +110,9 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                         <b style={{ color: preview.green }}>$</b> git status <b style={{ color: preview.blue }}>main</b>
                       </small>
                     )}
+                    {k === 'terminalGpuAcceleration' && <small>{t('settings.gpuHint')}</small>}
+                    {k === 'terminalInlineImages' && <small>{t('settings.imagesHint')}</small>}
+                    {k === 'terminalLigatures' && <small>{t('settings.ligaturesHint')}</small>}
                     {k === 'terminalCopyTrimsGutter' && <small>{t('settings.gutterHint')}</small>}
                     {k === 'terminalTuiScrollSensitivity' && <small>{t('settings.tuiHint')}</small>}
                     {k === 'browserGuestWorktreeRetentionBudget' && <small>{t('settings.browserMemoryHint')}</small>}

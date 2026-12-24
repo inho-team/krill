@@ -162,6 +162,7 @@ for (const [source, key] of Object.entries({
   showTitlebarAppName: 'showTitlebarAppName',
   reduceVisualEffects: 'reduceVisualEffects',
   checkAgentCliUpdates: 'checkAgentCliUpdates',
+  terminalShortcutPolicy: 'terminalShortcutPolicy',
   appRailAutoHide: 'appRailAutoHide',
   ctrlTabOrderMode: 'ctrlTabOrderMode',
   terminalScrollbackRows: 'scrollback',
@@ -496,7 +497,7 @@ const destinations = {
   ],
   terminal: [
     '터미널',
-    '내장 테마 31개, 사용자 테마, Ghostty와 Warp 색상 가져오기, 모드별 색상과 구분선, 커서와 배경 불투명도, 창 분할, 스크롤 기록 줄 수, 단어 구분 문자, 복사 여백, JIS 키보드, TUI 휠 감도와 포인터를 설정한다. Windows 일반 터미널의 기본 셸과 PowerShell 버전을 기기별로 선택한다. macOS와 Linux의 셸 경로와 실행 인수는 남아 있다.',
+    '합자, GPU 가속, SIXEL과 iTerm2 이미지, 내장 테마 31개, 사용자 테마, Ghostty와 Warp 색상 가져오기, 모드별 색상과 구분선, 커서와 배경 불투명도, 창 분할, 스크롤 기록 줄 수, 단어 구분 문자, 복사 여백, JIS 키보드, TUI 휠 감도와 포인터를 설정한다. Windows 일반 터미널의 기본 셸과 PowerShell 버전을 기기별로 선택한다. macOS와 Linux의 셸 경로와 실행 인수는 남아 있다.',
   ],
   'quick-commands': [
     '빠른 명령',
@@ -521,7 +522,10 @@ const destinations = {
     '음성 받아쓰기',
     '모델 다운로드와 선택, 프로젝트 사전을 제공한다. 마이크, 언어, 개인 사전과 음성 정리는 남아 있다.',
   ],
-  shortcuts: ['키보드 단축키', 'Pitter 명령 23개를 편집한다. 원본 명령별 대응은 shortcuts.tsv에서 확인한다.'],
+  shortcuts: [
+    '키보드 단축키',
+    'Pitter 명령 23개를 편집하고 터미널 단축키 우선순위를 선택한다. 원본 명령별 대응은 shortcuts.tsv에서 확인한다.',
+  ],
   stats: ['연결된 AI', '연결별 사용량을 표시한다. 전체 사용 이력과 비용 통계는 남아 있다.'],
   ssh: ['SSH 호스트', '등록된 대상의 연결 상태를 보고 연결한다. 대상 편집과 연결 진단은 남아 있다.'],
   experimental: ['Orca 기기 설정', '워크트리 카드와 Slack 질문 카드를 설정한다. 나머지 실험 기능은 남아 있다.'],

@@ -1539,9 +1539,11 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           hostId: m.hostId,
           terminalId: m.terminalId,
           serialized:
-            typeof location !== 'undefined' && new URLSearchParams(location.search).has('linkSample')
-              ? 'https://example.com/report'
-              : 'user@host st % ',
+            typeof location !== 'undefined' && new URLSearchParams(location.search).has('imageSample')
+              ? 'a => b\r\n\x1bPq#1;2;100;0;0#1!32~\x1b\\\r\nuser@host st % '
+              : typeof location !== 'undefined' && new URLSearchParams(location.search).has('linkSample')
+                ? 'https://example.com/report'
+                : 'user@host st % ',
           cols: m.cols,
           rows: m.rows,
           ...(m.terminalId.startsWith('krill:') ? { answered: true as const, gap: true as const } : {}),

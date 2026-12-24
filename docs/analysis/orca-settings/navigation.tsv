@@ -10,7 +10,7 @@ app	Appearance	appearance	일반, 글꼴, 채팅, 터미널, 편집기	테마, �
 agents	Chat & voice	chat	채팅, 일반, Orca 기기 설정	메시지 표시, 전송 키, 대기열과 유휴 동작, 로그인 셸 환경 상속과 전달할 변수 목록을 설정한다. 활동 내역 표시는 일부만 제공한다.	navigation/settings-pages.ts:71	navigation/settings-navigation-types.ts:28
 workspace	Workspaces & input	input	일반, 키보드 단축키	줄바꿈과 전송 키를 설정한다. 전체 입력 정책은 남아 있다.	navigation/settings-pages.ts:134	navigation/settings-navigation-types.ts:29
 workspace	Workspaces & input	floating-workspace	플로팅 작업 공간	패널 사용 여부, 버튼 위치와 시작할 작업 공간을 기기별로 저장한다. 임의 폴더 선택과 브라우저 탭은 남아 있다.	navigation/settings-pages.ts:134	navigation/settings-navigation-types.ts:30
-workspace	Terminal	terminal	터미널	내장 테마 31개, 사용자 테마, Ghostty와 Warp 색상 가져오기, 모드별 색상과 구분선, 커서와 배경 불투명도, 창 분할, 스크롤 기록 줄 수, 단어 구분 문자, 복사 여백, JIS 키보드, TUI 휠 감도와 포인터를 설정한다. Windows 일반 터미널의 기본 셸과 PowerShell 버전을 기기별로 선택한다. macOS와 Linux의 셸 경로와 실행 인수는 남아 있다.	navigation/settings-pages.ts:141	navigation/settings-navigation-types.ts:31
+workspace	Terminal	terminal	터미널	합자, GPU 가속, SIXEL과 iTerm2 이미지, 내장 테마 31개, 사용자 테마, Ghostty와 Warp 색상 가져오기, 모드별 색상과 구분선, 커서와 배경 불투명도, 창 분할, 스크롤 기록 줄 수, 단어 구분 문자, 복사 여백, JIS 키보드, TUI 휠 감도와 포인터를 설정한다. Windows 일반 터미널의 기본 셸과 PowerShell 버전을 기기별로 선택한다. macOS와 Linux의 셸 경로와 실행 인수는 남아 있다.	navigation/settings-pages.ts:141	navigation/settings-navigation-types.ts:31
 workspace	Terminal	quick-commands	빠른 명령	기기별 명령과 프롬프트를 검색, 추가, 수정, 삭제한다. 프로젝트별 적용 범위와 Enter 입력을 지정한다.	navigation/settings-pages.ts:141	navigation/settings-navigation-types.ts:32
 app	Notifications	notifications	알림, Orca 기기 설정	Pitter 알림과 기기별 알림 조건을 설정한다. 개별 소리 설정은 남아 있다.	navigation/settings-pages.ts:162	navigation/settings-navigation-types.ts:33
 agents	Browser & computer use	computer-use	데몬 · 원격	화면 보기 권한을 관리한다. Orca의 자동화 권한과 범위가 다르다.	navigation/settings-pages.ts:92	navigation/settings-navigation-types.ts:34
@@ -19,7 +19,7 @@ app	Privacy & security	privacy	개인정보와 진단	연결 상태를 집계한
 top	General	advanced	고급 설정	로컬 데스크톱에서 HTTP/1.1 호환 모드와 프록시, 예외 호스트를 설정한다. 자격 증명과 터미널 자식 프로세스는 지원하지 않는다.	navigation/settings-pages.ts:36	navigation/settings-navigation-types.ts:37
 top	General	dev	개발자 도구	개발 모드에서 알림 여섯 종류와 버튼을 미리 본다. 로그인 상태 시뮬레이션은 남아 있다.	navigation/settings-pages.ts:36	navigation/settings-navigation-types.ts:38
 agents	Chat & voice	voice	음성 받아쓰기	모델 다운로드와 선택, 프로젝트 사전을 제공한다. 마이크, 언어, 개인 사전과 음성 정리는 남아 있다.	navigation/settings-pages.ts:71	navigation/settings-navigation-types.ts:39
-app	Keyboard shortcuts	shortcuts	키보드 단축키	Pitter 명령 23개를 편집한다. 원본 명령별 대응은 shortcuts.tsv에서 확인한다.	navigation/settings-pages.ts:169	navigation/settings-navigation-types.ts:40
+app	Keyboard shortcuts	shortcuts	키보드 단축키	Pitter 명령 23개를 편집하고 터미널 단축키 우선순위를 선택한다. 원본 명령별 대응은 shortcuts.tsv에서 확인한다.	navigation/settings-pages.ts:169	navigation/settings-navigation-types.ts:40
 pinned	Usage & accounts	stats	연결된 AI	연결별 사용량을 표시한다. 전체 사용 이력과 비용 통계는 남아 있다.	navigation/settings-pages.ts:190	navigation/settings-navigation-types.ts:41
 connections	Remote hosts	ssh	SSH 호스트	등록된 대상의 연결 상태를 보고 연결한다. 대상 편집과 연결 진단은 남아 있다.	navigation/settings-pages.ts:106	navigation/settings-navigation-types.ts:42
 app	Experimental	experimental	Orca 기기 설정	워크트리 카드와 Slack 질문 카드를 설정한다. 나머지 실험 기능은 남아 있다.	navigation/settings-pages.ts:183	navigation/settings-navigation-types.ts:43

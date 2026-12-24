@@ -22,10 +22,12 @@ export const preferenceGroups = {
     type: [
       'terminalFontWeight',
       'terminalFontWeightBold',
+      'terminalLigatures',
       'terminalLineHeight',
       'terminalBoldBrightColors',
       'terminalMinimumContrastRatio',
     ],
+    terminalRendering: ['terminalGpuAcceleration', 'terminalInlineImages'],
     panes: [
       'terminalPaddingX',
       'terminalPaddingY',

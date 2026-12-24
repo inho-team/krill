@@ -60,3 +60,11 @@ test('마우스 보고가 켜진 터미널에서만 휠 단계를 늘리고 재�
   expect(reports).toHaveBeenCalledTimes(3)
   expect(reports).toHaveReturnedWith(true)
 })
+
+import { resolveTerminalLigaturesEnabled } from '../src/terminal/orca/terminal-ligatures.js'
+test('합자는 자동 모드에서 첫 번째 글꼴만 확인하고 사용자가 지정한 값을 우선한다', () => {
+  expect(resolveTerminalLigaturesEnabled('auto', '"JetBrainsMono NF", monospace')).toBe(true)
+  expect(resolveTerminalLigaturesEnabled('auto', 'Menlo, "Fira Code"')).toBe(false)
+  expect(resolveTerminalLigaturesEnabled('on', 'Menlo')).toBe(true)
+  expect(resolveTerminalLigaturesEnabled('off', 'Fira Code')).toBe(false)
+})

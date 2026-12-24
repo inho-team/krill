@@ -21,7 +21,17 @@ const sections = [
       'nativeChatLineHeight',
     ],
   ],
-  ['terminal', ['terminalFont', 'terminalSize', 'terminalFontWeight', 'terminalFontWeightBold', 'terminalLineHeight']],
+  [
+    'terminal',
+    [
+      'terminalFont',
+      'terminalSize',
+      'terminalFontWeight',
+      'terminalFontWeightBold',
+      'terminalLineHeight',
+      'terminalLigatures',
+    ],
+  ],
   [
     'editor',
     [
@@ -130,13 +140,15 @@ export function FontPanel() {
                     >
                       {choices.map((value) => (
                         <option key={String(value)} value={String(value)}>
-                          {value === 'default' || value === 'terminal' || value === 'native' || value === 'grayscale'
-                            ? t(`settings.${value}`)
-                            : k === 'terminalFont'
-                              ? FONTS.find((f) => f.font === value)?.label
-                              : k.endsWith('Size')
-                                ? value + ' px'
-                                : String(value)}
+                          {value === 'auto' || value === 'on' || value === 'off'
+                            ? t(`settings.render.${value}`)
+                            : value === 'default' || value === 'terminal' || value === 'native' || value === 'grayscale'
+                              ? t(`settings.${value}`)
+                              : k === 'terminalFont'
+                                ? FONTS.find((f) => f.font === value)?.label
+                                : k.endsWith('Size')
+                                  ? value + ' px'
+                                  : String(value)}
                         </option>
                       ))}
                     </select>
