@@ -515,6 +515,9 @@ const actions = new Map<string, () => unknown>(
       return { revoked: list.length }
     },
     devices: () => call('GET', '/devices'),
+    // 관리 잠금을 시험할 PIN. 지우려면 nopin.
+    pin: () => call('PUT', '/admin-lock/pin', { pin: '246810' }),
+    nopin: () => call('DELETE', '/admin-lock/pin'),
     need: () =>
       publish((s) => (s.sessionId === 'release' ? { ...s, status: 'attention', lastMessage: 'push할까요?' } : s)),
     calm: () => publish((s) => (s.status === 'attention' ? { ...s, status: 'idle' } : s)),

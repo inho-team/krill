@@ -34,6 +34,7 @@ function Pages() {
       <Stack.Protected guard={paired}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="settings" />
+        <Stack.Screen name="admin" />
         <Stack.Screen name="session/[host]/[id]" />
         <Stack.Screen name="worktree/[host]/[id]" />
         <Stack.Screen name="terminal/[host]/[id]" />
