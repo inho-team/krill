@@ -1,5 +1,7 @@
 import { revealMessage } from './reply.js'
 import type { Navigation } from './VirtualRows.js'
+import { QuestionCard } from './QuestionCard.js'
+import { useDockFit } from './use-dock-fit.js'
 import { ApprovalCard } from './ApprovalCard.js'
 import { useNewMessages } from './ChatProgress.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
@@ -201,13 +203,20 @@ export function AgentPane({
     [view.items, tab.pendingText, tab.assistant],
   )
   const pending = useMemo(
-    () => items.filter((i) => i.kind === 'approval' && !i.historical && i.approval?.state === 'pending'),
+    () =>
+      items.filter(
+        (i) =>
+          !i.historical &&
+          ((i.kind === 'approval' && i.approval?.state === 'pending') ||
+            (i.kind === 'question' && i.ask?.state === 'pending' && i.ask.questions.length > 0)),
+      ),
     [items],
   )
   const transcript = useMemo(
     () => (pending.length ? items.filter((i) => !pending.includes(i)) : items),
     [items, pending],
   )
+  const { dock, tight } = useDockFit(pending.length > 0)
   const { settings } = usePitterSettings()
   const marker = useNewMessages(hostId, sessionId, active, view.items, view.working, settings.markNewMessages)
   return (
@@ -270,92 +279,109 @@ export function AgentPane({
         )}
       </Transcript>
       {sessionId && <ChatComputer store={store} hostId={hostId} sessionId={sessionId} mobile={mobile} />}
-      {view.queue && (
-        <QueueList
-          queue={view.queue}
-          mobile={mobile}
-          disabled={offline || !!ended}
-          onAction={(action) => store.changeQueue(tabId, action)}
-          onNote={onQueueNote}
-          {...(tab.assistant ? { visible: visibleRequest } : {})}
+      <div ref={dock} className="chat-dock" data-prompts={pending.length || undefined}>
+        {view.queue && (
+          <QueueList
+            queue={view.queue}
+            tight={tight}
+            mobile={mobile}
+            disabled={offline || !!ended}
+            onAction={(action) => store.changeQueue(tabId, action)}
+            onNote={onQueueNote}
+            {...(tab.assistant ? { visible: visibleRequest } : {})}
+          />
+        )}
+        {pending.length > 0 && (
+          <div className="approval-dock">
+            {pending.map((item) => {
+              const key = JSON.stringify([hostId, sessionId, item.id, item.revision])
+              const disabled = !active || offline || !!ended
+              return item.kind === 'question' ? (
+                <QuestionCard
+                  key={key}
+                  docked
+                  item={item}
+                  ask={item.ask!}
+                  mobile={mobile}
+                  disabled={disabled}
+                  onAnswer={onAnswer}
+                />
+              ) : (
+                <ApprovalCard
+                  key={key}
+                  item={item}
+                  approval={item.approval!}
+                  mobile={mobile}
+                  disabled={disabled}
+                  onApprove={onApprove}
+                />
+              )
+            })}
+          </div>
+        )}
+        <Composer
+          ref={composer}
+          onReveal={(id) => {
+            if (navigation.current) navigation.current.jump(id)
+            else revealMessage(scroller.current, id)
+          }}
+          onDraftInput={marker.dismiss}
+          suggestion={active && settings.promptSuggestions ? view.promptSuggestion : undefined}
+          {...(worktreeId && active && !offline && !ended
+            ? { files: store.client.files, skills: store.workspaceSkills, hostId, worktreeId }
+            : {})}
+          {...(sessionId && active && !offline && !ended ? { commands: store.agentCommands, hostId, sessionId } : {})}
+          agent={tab.agent}
+          fixedModel={!!tab.assistant && !sessionId}
+          agentName={tab.assistant ? t('assistant.name') : tab.memberId ? tab.title : engineOf(tab.agent).name}
+          working={!offline && !ended && view.working}
+          busy={offline || !!ended || tab.pendingText !== undefined}
+          {...(view.contextPercent !== undefined ? { contextPercent: view.contextPercent } : {})}
+          {...(model?.label || modelId ? { modelLabel: model?.label ?? modelId } : {})}
+          {...(effort ? { effortLabel: effort } : {})}
+          {...(effortShort ? { effortShort } : {})}
+          modelMenu={
+            menu === 'model' ? (
+              <ModelMenu
+                agent={tab.agent}
+                models={models}
+                current={{ ...(modelId ? { model: modelId } : {}), ...(effortId ? { effort: effortId } : {}) }}
+                onPick={(key, value) => {
+                  store.setAgentOption(tab.id, key, value)
+                  setCurrent((c) => ({ ...c, [key]: value }))
+                  if (key === 'effort') closeMenu()
+                }}
+                onDismiss={closeMenu}
+              />
+            ) : null
+          }
+          onModelClick={() => toggle('model')}
+          {...(permission ? { permission } : {})}
+          permissionMenu={
+            menu === 'permission' ? (
+              <PermissionMenu
+                modes={modes}
+                current={permission}
+                onPick={(mode) => {
+                  closeMenu()
+                  void store.setPermission(tab.id, mode).then((ok) => {
+                    if (ok) setCurrent((c) => ({ ...c, permissionMode: mode }))
+                  })
+                }}
+                onDismiss={closeMenu}
+              />
+            ) : null
+          }
+          onPermissionClick={() => toggle('permission')}
+          voice={voice}
+          compact={mobile}
+          onSend={(text, files) => {
+            stick.follow()
+            return store.sendAgent(tab.id, text, files)
+          }}
+          onStop={() => store.stopAgent(tab.id)}
         />
-      )}
-      {pending.length > 0 && (
-        <div className="approval-dock">
-          {pending.map((item) => (
-            <ApprovalCard
-              key={JSON.stringify([hostId, sessionId, item.id, item.revision])}
-              mobile={mobile}
-              item={item}
-              approval={item.approval!}
-              disabled={!active || offline || !!ended}
-              onApprove={onApprove}
-            />
-          ))}
-        </div>
-      )}
-      <Composer
-        ref={composer}
-        onReveal={(id) => {
-          if (navigation.current) navigation.current.jump(id)
-          else revealMessage(scroller.current, id)
-        }}
-        onDraftInput={marker.dismiss}
-        suggestion={active && settings.promptSuggestions ? view.promptSuggestion : undefined}
-        {...(worktreeId && active && !offline && !ended
-          ? { files: store.client.files, skills: store.workspaceSkills, hostId, worktreeId }
-          : {})}
-        {...(sessionId && active && !offline && !ended ? { commands: store.agentCommands, hostId, sessionId } : {})}
-        agent={tab.agent}
-        fixedModel={!!tab.assistant && !sessionId}
-        agentName={tab.assistant ? t('assistant.name') : tab.memberId ? tab.title : engineOf(tab.agent).name}
-        working={!offline && !ended && view.working}
-        busy={offline || !!ended || tab.pendingText !== undefined}
-        {...(view.contextPercent !== undefined ? { contextPercent: view.contextPercent } : {})}
-        {...(model?.label || modelId ? { modelLabel: model?.label ?? modelId } : {})}
-        {...(effort ? { effortLabel: effort } : {})}
-        {...(effortShort ? { effortShort } : {})}
-        modelMenu={
-          menu === 'model' ? (
-            <ModelMenu
-              agent={tab.agent}
-              models={models}
-              current={{ ...(modelId ? { model: modelId } : {}), ...(effortId ? { effort: effortId } : {}) }}
-              onPick={(key, value) => {
-                store.setAgentOption(tab.id, key, value)
-                setCurrent((c) => ({ ...c, [key]: value }))
-                if (key === 'effort') closeMenu()
-              }}
-              onDismiss={closeMenu}
-            />
-          ) : null
-        }
-        onModelClick={() => toggle('model')}
-        {...(permission ? { permission } : {})}
-        permissionMenu={
-          menu === 'permission' ? (
-            <PermissionMenu
-              modes={modes}
-              current={permission}
-              onPick={(mode) => {
-                closeMenu()
-                void store.setPermission(tab.id, mode).then((ok) => {
-                  if (ok) setCurrent((c) => ({ ...c, permissionMode: mode }))
-                })
-              }}
-              onDismiss={closeMenu}
-            />
-          ) : null
-        }
-        onPermissionClick={() => toggle('permission')}
-        voice={voice}
-        compact={mobile}
-        onSend={(text, files) => {
-          stick.follow()
-          return store.sendAgent(tab.id, text, files)
-        }}
-        onStop={() => store.stopAgent(tab.id)}
-      />
+      </div>
     </div>
   )
 }

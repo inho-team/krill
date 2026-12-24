@@ -29,6 +29,7 @@ type Edit = { id: string; version: string; was: string; text: string; saving: bo
 /** 에이전트가 일하는 동안 기기가 맡아 둔 메시지. 보낸 순서대로 입력창 위에 쌓는다. */
 export function QueueList({
   queue,
+  tight,
   mobile,
   disabled,
   visible = (text) => text,
@@ -36,6 +37,7 @@ export function QueueList({
   onNote,
 }: {
   queue: AgentQueue
+  tight?: boolean
   mobile: boolean
   /** 기기나 서버와 끊겨 다룰 수 없다. */
   disabled: boolean
@@ -47,7 +49,8 @@ export function QueueList({
 }) {
   const { t } = useI18n()
   const listId = useId()
-  const [folded, setFolded] = useState(false)
+  const [manualFold, setManualFold] = useState<boolean>()
+  const [listFocus, setListFocus] = useState(false)
   const [open, setOpen] = useState(false)
   const [menu, setMenu] = useState<string>()
   const [edit, setEdit] = useState<Edit>()
@@ -65,6 +68,8 @@ export function QueueList({
   const refocus = useRef<string>(undefined)
   const root = useRef<HTMLElement>(null)
   const { paused } = queue
+  const autoFold = !mobile && manualFold === undefined && !edit && !listFocus && !drag
+  const folded = manualFold ?? (autoFold && !!tight)
 
   if (moved && moved.base !== orderOf(queue.messages)) setMoved(undefined)
   const messages = moved ? moved.ids.flatMap((id) => queue.messages.find((m) => m.id === id) ?? []) : queue.messages
@@ -186,7 +191,7 @@ export function QueueList({
             className="queue-fold"
             aria-controls={listId}
             aria-expanded={!folded}
-            onClick={() => setFolded(!folded)}
+            onClick={() => setManualFold(!folded)}
           >
             {folded ? t('queue.title', { n: messages.length }) : t(paused ? 'queue.paused' : 'queue.heading')}
             <ChevronDown size={12} style={{ transform: folded ? '' : 'rotate(180deg)' }} />
@@ -208,6 +213,11 @@ export function QueueList({
       </span>
       <ul
         id={listId}
+        data-auto-fold={autoFold || undefined}
+        onFocus={() => setListFocus(true)}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) setListFocus(false)
+        }}
         hidden={!mobile && folded}
         style={{
           position: 'relative',

@@ -309,6 +309,35 @@ export function mockChat(kind: string | null): MockChat | undefined {
     }
   if (kind === 'markdown')
     return { items: [user, { id: 'a1', revision: 1, kind: 'assistant', text: markdown }], working: false }
+  if (kind === 'question-queue') return { items: [...work, questions[3]!], working: true, queue }
+  if (kind === 'question-fit')
+    return {
+      items: [
+        ...work,
+        {
+          id: 'fit',
+          revision: 1,
+          kind: 'question',
+          ask: {
+            state: 'pending',
+            questions: [
+              {
+                id: 'run',
+                text: 'Where should this run?',
+                multi: true,
+                skippable: false,
+                free: { multiline: false, allowEmpty: false, placeholder: 'Type your answer' },
+                options: [
+                  { id: 'local', label: 'Local', description: 'Use this computer.' },
+                  { id: 'remote', label: 'Remote', description: 'Use the connected host.' },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+      working: true,
+    }
   if (kind === 'questions') return { items: questions, working: true }
   if (kind === 'queue') return { items: work, working: true, queue }
   if (kind === 'paused') return { items: work, working: false, queue: { ...queue, paused: true } }
