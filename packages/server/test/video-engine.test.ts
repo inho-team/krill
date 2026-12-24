@@ -50,6 +50,7 @@ test.skipIf(!existsSync(engine))(
     const png = join(dir, 'frame.png')
     const frame = await video.frame({ episode, at: 'n04.end-0.3', out: png, audio: draft.audio })
     expect(frame).toMatchObject({ scene: 3, kind: 'chart' })
+    expect(frame.totalSecs).toBeCloseTo(checked.totalSecs!, 0)
     expect(statSync(png).size).toBeGreaterThan(1000)
     await expect(video.frame({ episode, at: 'n99.start', out: png, audio: draft.audio })).rejects.toThrow(/n99/)
 

@@ -173,7 +173,7 @@ function videoReply(pathname: string): unknown {
   if (last === 'status') return { engine: true, ffmpeg: true, whisper: true, uv: true }
   if (last === 'schema') return { schema: { kinds: ['card', 'chart'] } }
   if (last === 'check') return { ok: true, lines: 4, scenes: 5, audio: 'ok', totalSecs: 8.2, errors: [], warnings: [] }
-  if (last === 'frame') return { out: '/tmp/frame.png', time: 12.5, frame: 375, scene: 2, kind: 'chart', total: 900 }
+  if (last === 'frame') return { out: '/tmp/frame.png', time: 12.5, frame: 375, scene: 2, kind: 'chart', totalSecs: 30 }
   if (last === 'draft') return { audio: '/p/ep/draft/audio', lines: 4, totalSecs: 8.2 }
   return last === 'jobs' ? { jobs: [videoJob] } : { job: videoJob }
 }

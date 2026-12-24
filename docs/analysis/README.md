@@ -64,6 +64,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [44-m2-worktrees.md](44-m2-worktrees.md) | M2 워크트리 만들기와 지우기: 세 기기의 적합성과 실제 흐름, 잃을 것 확인, 알아 둘 orca 동작과 한계 |
 | [45-m3-review-pr.md](45-m3-review-pr.md) | M3 검토와 PR: 실제 GitHub에서 메모부터 CI 통과까지, 폰 확인, 알아 둘 orca 동작과 한계 |
 | [46-m4-edit-conflicts.md](46-m4-edit-conflicts.md) | M4 파일 편집과 충돌 해결: 세 기기의 실제 충돌, 메모리, 알아 둘 orca 동작과 한계 |
+| [49-video-engine.md](49-video-engine.md) | 영상 엔진: 가져온 범위, `pitter video`·화면·워크플로 노드, 실제 앱과 설치본에서 확인한 것, 알아 둘 것 |
 
 ## 고정 커밋
 

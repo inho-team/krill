@@ -328,6 +328,15 @@ test('미리보기는 엔진이 거절한 이유를 그대로 전한다', async 
   expect(((await framing) as Error).message).toBe('없는 문장 id: n99')
 })
 
+test('미리보기는 풀린 시각과 장면, 전체 길이를 준다', async () => {
+  const t = setup()
+  const out = join(t.dir, 'f.png')
+  const framing = t.video.frame({ episode: t.episode, at: '2.0', out })
+  t.children[0]!.stdout.write('{"ok":true,"time":2.0,"frame":60,"scene":0,"kind":"card","total":17.2}\n')
+  await t.children[0]!.exit(0)
+  expect(await framing).toEqual({ out, time: 2, frame: 60, scene: 0, kind: 'card', totalSecs: 17.2 })
+})
+
 test('산출물 주소는 그 작업의 파일만 가리키고 만료된다', async () => {
   const t = setup()
   const job = t.video.create({ kind: 'render', episode: t.episode })

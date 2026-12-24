@@ -253,7 +253,7 @@ export class VideoService extends EventEmitter {
       frame: Number(v.frame),
       scene: Number(v.scene),
       kind: typeof v.kind === 'string' ? v.kind : null,
-      total: Number(v.total),
+      totalSecs: Number(v.total),
     }
   }
 

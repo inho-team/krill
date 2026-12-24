@@ -152,7 +152,7 @@ async function frame(argv: string[], io: Io): Promise<0> {
     () =>
       `만듦: ${r.out}\n` +
       fields([
-        ['시각', `${r.time.toFixed(2)}초 (프레임 ${r.frame}/${r.total})`],
+        ['시각', `${r.time.toFixed(2)}초 / ${r.totalSecs.toFixed(1)}초 (프레임 ${r.frame})`],
         ['장면', `${r.scene + 1}${r.kind ? ` (${r.kind})` : ''}`],
       ]),
   )

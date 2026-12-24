@@ -104,7 +104,8 @@ export const VideoFrame = z.object({
   /** 장면 번호(0부터). */
   scene: z.number(),
   kind: z.string().nullable(),
-  total: z.number(),
+  /** 영상 전체 길이(초). */
+  totalSecs: z.number(),
 })
 export type VideoFrame = z.infer<typeof VideoFrame>
 

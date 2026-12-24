@@ -64,7 +64,7 @@ test('미리보기와 임시 음성', async () => {
   const f = rig()
   expect(await run(['video', 'frame', '/p/ep/episode.json', '--at', 'n03.end-0.3', '--out', 'f.png'], f.io)).toBe(0)
   expect(f.calls[0]!.body).toEqual({ episode: '/p/ep/episode.json', at: 'n03.end-0.3', out: '/p/krill/src/f.png' })
-  expect(f.out()).toBe('만듦: /tmp/frame.png\n시각: 12.50초 (프레임 375/900)\n장면: 3 (chart)\n')
+  expect(f.out()).toBe('만듦: /tmp/frame.png\n시각: 12.50초 / 30.0초 (프레임 375)\n장면: 3 (chart)\n')
   const d = rig()
   expect(await run(['video', 'draft', '/p/ep/episode.json'], d.io)).toBe(0)
   expect(d.out()).toContain('임시 음성 4개(8.2초): /p/ep/draft/audio\n')
