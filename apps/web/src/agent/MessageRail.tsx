@@ -2,20 +2,24 @@ import type { Navigation } from './VirtualRows.js'
 import type { AgentItem } from '@pitter/protocol'
 import { useLayoutEffect, useEffect, useRef, useMemo, useState, type RefObject } from 'react'
 import { useI18n } from '../i18n/index.js'
-import { SearchIcon, CloseIcon } from '../theme/icons.js'
+import { Search } from 'lucide-react'
+import { RailPreview, type Prompt } from './RailPreview.js'
 import './message-rail.css'
 
-type Prompt = { id: string; text: string; reply: string; index: number }
 function promptsOf(items: AgentItem[]) {
   const prompts: Prompt[] = []
   for (const item of items) {
-    if (item.kind === 'user')
+    if (item.kind === 'user') {
+      const text = (item.text || item.files?.join(', ') || '').replace(/\s+/g, ' ').slice(0, 200)
       prompts.push({
         id: item.id,
-        text: (item.text || item.files?.join(', ') || '').replace(/\s+/g, ' ').slice(0, 200),
+        text,
+        folded: item.text ? text.toLocaleLowerCase() : '',
+        ...(item.observedAt !== undefined ? { at: item.observedAt } : {}),
         reply: '',
         index: prompts.length,
       })
+    }
     const latest = prompts.at(-1)
     if (latest && item.kind === 'assistant' && !latest.reply && item.text)
       latest.reply = item.text.slice(0, 320).replace(/\s+/g, ' ')
@@ -43,7 +47,7 @@ function railSlot(i: number, count: number) {
   const edge = (slot: number) => count * 5.5 * (1 + Math.sin(angle(slot)) / Math.sin(1.06))
   const top = edge(i)
   const height = edge(i + 1) - top
-  return { height, y: Math.round(top + height / 2) - 1, depth: Math.cos(angle(i + 0.5)) }
+  return { height, center: edge(i + 0.5), y: Math.round(top + height / 2) - 1, depth: Math.cos(angle(i + 0.5)) }
 }
 
 function wheelDistance(event: WheelEvent, page: number) {
@@ -70,6 +74,8 @@ export function MessageRail({ navigation, items, scroller, log }: Props) {
   const [capacity, setCapacity] = useState(0)
   const [active, setActive] = useState(0)
   const [preview, setPreview] = useState<string | null>(null)
+  const [opener, setOpener] = useState<string | null>(null)
+  const restore = useRef<string | null>(null)
   const [query, setQuery] = useState<string | null>(null)
   const focusTick = useRef(false)
   const search = useRef<HTMLInputElement>(null)
@@ -87,10 +93,24 @@ export function MessageRail({ navigation, items, scroller, log }: Props) {
   const rows = useRef(new Map<string, HTMLElement>())
   const searching = query !== null
   const needle = query?.trim().toLocaleLowerCase()
-  const results = needle ? prompts.filter((p) => p.text.toLocaleLowerCase().includes(needle)) : prompts
+  const results = needle ? prompts.filter((p) => p.folded.includes(needle)) : prompts
   const previewIndex = preview === null ? -1 : results.findIndex((p) => p.id === preview)
-  const current = previewIndex >= 0 ? previewIndex : searching ? 0 : Math.max(0, Math.min(results.length - 1, active))
+  const original = searching ? prompts.findIndex((p) => p.id === opener) : -1
+  const nearest = searching ? results.findIndex((p) => p.index >= original) : -1
+  const current =
+    previewIndex >= 0
+      ? previewIndex
+      : searching
+        ? nearest < 0
+          ? Math.max(0, results.length - 1)
+          : nearest
+        : Math.max(0, Math.min(results.length - 1, active))
   const expanded = searching || previewIndex >= 0
+  if (expanded && (!capacity || (searching && original < 0))) {
+    setQuery(null)
+    setPreview(null)
+    setAnchor(null)
+  }
   const close = () => {
     setQuery(null)
     setPreview(null)
@@ -147,6 +167,13 @@ export function MessageRail({ navigation, items, scroller, log }: Props) {
       if (e.key === 'Escape' && !e.isComposing) {
         e.stopPropagation()
         e.preventDefault()
+        if (query) {
+          setQuery('')
+          setPreview(null)
+          resetWheel()
+          return
+        }
+        if (searching) restore.current = opener
         focusTick.current = searching || !!root.current?.contains(document.activeElement)
         close()
       }
@@ -157,13 +184,18 @@ export function MessageRail({ navigation, items, scroller, log }: Props) {
       document.removeEventListener('pointerdown', outside, true)
       document.removeEventListener('keydown', escape, true)
     }
-  }, [expanded, searching])
+  }, [expanded, searching, query, opener, original, capacity])
   useEffect(() => {
     if (searching) search.current?.focus()
   }, [searching])
   useLayoutEffect(() => {
     if (!focusTick.current) return
-    root.current?.querySelector<HTMLButtonElement>('[data-lit=true]')?.focus({ preventScroll: true })
+    const index = restore.current ? prompts.findIndex((p) => p.id === restore.current) : -1
+    restore.current = null
+    const button =
+      root.current?.querySelector<HTMLButtonElement>(`[data-tick="${index}"]`) ??
+      root.current?.querySelector<HTMLButtonElement>('[data-lit=true]')
+    button?.focus({ preventScroll: true })
     focusTick.current = false
   })
   if (!capacity || !prompts.length) return null
@@ -177,13 +209,10 @@ export function MessageRail({ navigation, items, scroller, log }: Props) {
   const overview = railIndices(results.length, capacity, searching ? current : active)
   const slot = anchor === null ? overview.indexOf(current) : Math.min(overview.length - 1, anchor)
   const ticks = anchor === null || searching || !expanded ? overview : overview.map((_, i) => current + i - slot)
-  const start = searching ? Math.max(0, Math.min(current - 6, results.length - 13)) : Math.max(0, current - 3)
-  const end = searching ? start + 13 : Math.min(results.length, current + 4)
-  // 선택한 질문의 중심을 눈금에 맞추고, 위아래 행 수가 다르면 그만큼 보정한다.
-  const offset =
-    !searching && slot >= 0
-      ? railSlot(slot, ticks.length).y + 1 - ticks.length * 5.5 + (end - 1 - current - (current - start)) * 12
-      : 0
+  const offset = !searching && slot >= 0 ? railSlot(slot, ticks.length).center - ticks.length * 5.5 : 0
+  // 검색창은 전체 질문 수에 맞춰 고정하고 눈금만 필터링된 목록의 중앙으로 이동한다.
+  const searchTop = Math.min(12, prompts.length - 1) * 14 + 78
+  const searchCenter = 98 + Math.min(12, Math.max(0, results.length - 1)) * 14
   const step = (index: number) => {
     const p = results[Math.max(0, Math.min(results.length - 1, index))]
     if (!p) return
@@ -191,6 +220,9 @@ export function MessageRail({ navigation, items, scroller, log }: Props) {
     setPreview(p.id)
   }
   const startSearch = () => {
+    if (searching) return
+    setOpener(results[current]?.id ?? null)
+    setPreview(null)
     resetWheel()
     setAnchor(null)
     setQuery('')
@@ -258,100 +290,100 @@ export function MessageRail({ navigation, items, scroller, log }: Props) {
         }
       }}
     >
-      <div role="group" aria-label={t('agent.rail')}>
-        {ticks.map((i, k) => {
-          const p = results[i]
-          const { height, y, depth } = railSlot(k, ticks.length)
-          if (!p) return <div key={'gap-' + k} style={{ height }} />
-          return (
-            <button
-              type="button"
-              key={p.id}
-              style={{ height }}
-              data-tick={p.index}
-              data-lit={i === current}
-              tabIndex={i === current ? 0 : -1}
-              aria-current={p.index === active ? 'true' : undefined}
-              aria-keyshortcuts="Alt+ArrowDown"
-              aria-label={t('agent.tick', { index: p.index + 1, count: prompts.length, text: p.text })}
-              onPointerMove={(e) => {
-                if (!searching && e.pointerType !== 'touch' && preview !== p.id) {
-                  resetWheel()
-                  if (anchor !== null) setAnchor(k)
-                  setPreview(p.id)
-                }
-              }}
-              onFocus={(e) => {
-                if (!focusTick.current && e.currentTarget.matches(':focus-visible')) setPreview(p.id)
-              }}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => pick(p)}
-            >
-              <span />
-              <i
-                aria-hidden
-                style={{
-                  transform: `translateY(calc(${y}px - var(--rail-fraction, 0) * ${height}px)) scaleX(${expanded ? depth : 1})`,
-                  opacity: expanded ? depth ** 2 * 0.65 : i === current ? 0 : 0.18,
+      <div
+        className="rail-track"
+        style={searching ? { top: `min(50%,max(0px,50% - ${searchTop}px) + ${searchCenter}px)` } : undefined}
+      >
+        <div role="group" aria-label={t('agent.rail')}>
+          {ticks.map((i, k) => {
+            const p = results[i]
+            const { height, y, depth } = railSlot(k, ticks.length)
+            if (!p) return <div key={'gap-' + k} style={{ height }} />
+            return (
+              <button
+                type="button"
+                key={p.id}
+                style={{ height }}
+                data-tick={p.index}
+                data-lit={i === current}
+                tabIndex={i === current ? 0 : -1}
+                aria-current={p.index === active ? 'true' : undefined}
+                aria-keyshortcuts="Alt+ArrowDown"
+                aria-label={t('agent.tick', { index: p.index + 1, count: prompts.length, text: p.text })}
+                onPointerMove={(e) => {
+                  if (!searching && e.pointerType !== 'touch' && preview !== p.id) {
+                    resetWheel()
+                    if (anchor !== null) setAnchor(k)
+                    setPreview(p.id)
+                  }
                 }}
+                onFocus={(e) => {
+                  if (!focusTick.current && e.currentTarget.matches(':focus-visible')) setPreview(p.id)
+                }}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pick(p)}
               >
                 <span />
-              </i>
-            </button>
-          )
-        })}
+                <i
+                  aria-hidden
+                  style={{
+                    transform: `translateY(calc(${y}px - var(--rail-fraction, 0) * ${height}px)) scaleX(${expanded ? depth : 1})`,
+                    opacity: expanded ? depth ** 2 * 0.65 : i === current ? 0 : 0.18,
+                  }}
+                >
+                  <span />
+                </i>
+              </button>
+            )
+          })}
+        </div>
+        {expanded && (
+          <>
+            {!searching && (
+              <button
+                type="button"
+                className="rail-search"
+                aria-label={t('agent.searchPrompts')}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={startSearch}
+              >
+                <Search size={14} />
+              </button>
+            )}
+            <span aria-hidden className="rail-before">
+              {current}
+            </span>
+            <span aria-hidden className="rail-after">
+              {Math.max(0, results.length - current - 1)}
+            </span>
+          </>
+        )}
       </div>
       {expanded && (
-        <>
-          <button
-            type="button"
-            className="rail-search"
-            aria-label={searching ? t('pick.close') : t('agent.searchPrompts')}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => (searching ? close() : startSearch())}
-          >
-            {searching ? <CloseIcon size={14} /> : <SearchIcon size={14} />}
-          </button>
-          <div
-            className="rail-preview"
-            data-searching={searching}
-            style={{
-              translate: searching
-                ? `0 min(0px, max(-50cqh, -${79 + Math.min(12, prompts.length - 1) * 14}px))`
-                : `0 clamp(-50cqh, calc(-50% + ${offset}px), 50cqh - 100%)`,
-            }}
-            onMouseDown={(e) => {
-              if (e.target !== search.current) e.preventDefault()
-            }}
-          >
-            {searching && (
-              <input
-                ref={search}
-                placeholder={t('agent.searchPrompts')}
-                aria-label={t('agent.searchPrompts')}
-                value={query}
-                onChange={(e) => {
-                  resetWheel()
-                  setQuery(e.target.value)
-                  setPreview(null)
-                }}
-              />
-            )}
-            {!results.length && <div role="status">{t('find.none')}</div>}
-            {results.slice(start, end).map((p) => (
-              <button type="button" key={p.id} data-current={p === results[current]} onClick={() => pick(p)}>
-                <span>{p.text}</span>
-                {p === results[current] && p.reply && <small>{p.reply}</small>}
-              </button>
-            ))}
-          </div>
-          <span aria-hidden className="rail-before">
-            {current}
-          </span>
-          <span aria-hidden className="rail-after">
-            {Math.max(0, results.length - current - 1)}
-          </span>
-        </>
+        <RailPreview
+          results={results}
+          total={prompts.length}
+          current={current}
+          offset={offset}
+          searchTop={searchTop}
+          query={query}
+          search={search}
+          change={(q) => {
+            resetWheel()
+            setQuery(q)
+            setPreview(null)
+          }}
+          step={(i) => {
+            resetWheel()
+            step(i)
+          }}
+          dismiss={() => {
+            restore.current = opener
+            focusTick.current = true
+            close()
+          }}
+          pick={pick}
+        />
       )}
     </div>
   )
