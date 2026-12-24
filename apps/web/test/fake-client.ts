@@ -123,6 +123,8 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     /** 충돌 해결 요청과, force가 아닐 때의 답. */
     resolves: ResolveConflictRequest[]
     resolved?: ResolveConflictResult['state']
+    /** git이 무시하는 경로. */
+    ignored?: string[]
   } = { status: sampleStatus(), history: sampleHistory(), resolves: [] }
   /** 디스크의 파일. 시험이 바꾸면 에이전트가 고친 것과 같다. */
   const files: {
@@ -443,6 +445,10 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       compareDiff: async (_h, _w, a) => {
         reads.push(`compareDiff:${a.oldPath ?? ''}>${a.path}`)
         return { kind: 'text', original: 'a\nb\n', modified: 'a\nc\n' }
+      },
+      ignored: async (_h, _w, paths) => {
+        reads.push(`ignored:${paths.join(',')}`)
+        return paths.filter((p) => git.ignored?.includes(p))
       },
       discardable: async () => ({
         files: git.status.changes.filter((c) => !c.conflict).map((c) => ({ ...c, token: `t-${c.path}` })),

@@ -1,4 +1,13 @@
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Schedule } from './schedule/Schedule.js'
 import type { AgentStatus, AgentSummary, TicketStatus, WhoAmI } from '@pitter/protocol'
 import {
@@ -98,6 +107,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const [created, setCreated] = useState<{ key: string; path: string }>()
   const folders = useKept<ReadonlySet<string>>(store.client, selected, 'folders', new Set<string>())
   const [showHidden, setShowHidden] = useKept(store.client, selected, 'hidden', true)
+  const [showIgnored, setShowIgnored] = useKept(store.client, selected, 'ignored', true)
   const git = useGit(store.client, offline || !supportsGit ? undefined : selected, {
     full: true,
     onError: store.notify,
@@ -122,6 +132,23 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       { label: t('files.deleteItem'), danger: true, run: pick('delete') },
     ]
   }
+  const active = tabs.find((tab) => tab.id === activeTabId)
+  const currentFile =
+    active?.kind === 'file' && workspaceKey(active) === workspaceKey(selected) ? active.path : undefined
+  /** 위 폴더를 펼치고 트리에서 그 파일로 간다. 걸러져 있으면 그 필터만 다시 켠다. */
+  const revealFile = (at: WorktreeRef, path: string) => {
+    const next = new Set(folders[0])
+    const parts = path.split('/')
+    for (let i = 1; i < parts.length; i++) next.add(parts.slice(0, i).join('/'))
+    folders[1](next)
+    if (parts.some((part) => part.startsWith('.'))) setShowHidden(true)
+    if (!showIgnored && git.status)
+      store.client.git
+        .ignored(at.hostId, at.worktreeId, [path])
+        .then((found) => found.length > 0 && setShowIgnored(true))
+        .catch(store.notify)
+    setCreated({ key: workspaceKey(at), path })
+  }
   const gitBadge = git.status
     ? [git.status.changes.length || undefined, git.status.ahead ? `↑${git.status.ahead}` : undefined]
         .filter(Boolean)
@@ -137,7 +164,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const [removing, setRemoving] = useState<WorktreeAt>()
   const [pickingDevice, setPickingDevice] = useState(false)
   const closeMenu = useCallback(() => setMenuOpen(false), [])
-  const [ctx, setCtx] = useState<{ items: MenuItem[]; x: number; y: number } | null>(null)
+  const [ctx, setCtx] = useState<{ items: MenuItem[]; x: number; y: number; keyboard?: boolean } | null>(null)
 
   const inset = useKeyboardInset()
   const layout = usePanelLayout()
@@ -712,6 +739,17 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                               label: (showHidden ? '✓ ' : '') + t('panel.hidden'),
                               run: () => setShowHidden(!showHidden),
                             },
+                            ...(supportsGit
+                              ? [
+                                  {
+                                    label: (showIgnored ? '✓ ' : '') + t('panel.ignored'),
+                                    run: () => setShowIgnored(!showIgnored),
+                                  },
+                                ]
+                              : []),
+                            ...(selected && currentFile
+                              ? [{ label: t('panel.revealFile'), run: () => revealFile(selected, currentFile) }]
+                              : []),
                           ],
                         })
                       }}
@@ -744,9 +782,14 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                     rev={filesRev}
                     folders={folders}
                     showHidden={showHidden}
+                    git={!!git.status}
+                    showIgnored={showIgnored}
+                    current={currentFile}
                     created={created?.key === workspaceKey(selected) ? created.path : undefined}
                     onRevealed={() => setCreated(undefined)}
-                    onMenu={(path, folder, x, y) => setCtx({ items: fileMenu(path, folder), x, y })}
+                    onMenu={(path, folder, x, y, keyboard = false) =>
+                      setCtx({ items: fileMenu(path, folder), x, y, keyboard })
+                    }
                     onOpen={opening((path: string) => selected && store.openFile(selected, path))}
                   />
                 ) : git.error && (rightTab === 'checks' || rightTab === 'git') ? (
@@ -978,12 +1021,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           onChanged={(path) => {
             if (workspaceKey(store.get().selectedWorktree) !== workspaceKey(fileTask.at)) return
             if (path) {
-              const next = new Set(folders[0])
-              const parts = path.split('/')
-              for (let i = 1; i < parts.length; i++) next.add(parts.slice(0, i).join('/'))
-              folders[1](next)
-              if (parts.some((part) => part.startsWith('.'))) setShowHidden(true)
-              setCreated({ key: workspaceKey(fileTask.at), path })
+              revealFile(fileTask.at, path)
               closeDrawer()
             }
             setFilesRev((n) => n + 1)
@@ -1002,6 +1040,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           x={ctx.x}
           y={ctx.y}
           items={ctx.items}
+          keyboard={ctx.keyboard}
           onPicked={() => setCtx(null)}
           onDismiss={() => setCtx(null)}
         />
@@ -1029,7 +1068,15 @@ export function worktreeTitle(store: PitterStore, ref: { hostId: string; worktre
 }
 
 /** 탭 문맥 메뉴. 터미널 끝내기·세션 닫기는 셸 exit와 같은 무게라 확인 없이 바로 보낸다. */
-function TabContextMenu(p: { x: number; y: number; items: MenuItem[]; onPicked(): void; onDismiss(): void }) {
+function TabContextMenu(p: {
+  x: number
+  y: number
+  items: MenuItem[]
+  /** 키보드로 열었다. 첫 항목에 초점을 두고, 닫으면 있던 곳으로 돌아간다. */
+  keyboard?: boolean | undefined
+  onPicked(): void
+  onDismiss(): void
+}) {
   useEffect(() => {
     const close = () => p.onDismiss()
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
@@ -1041,6 +1088,25 @@ function TabContextMenu(p: { x: number; y: number; items: MenuItem[]; onPicked()
     }
   })
   const box = useRef<HTMLDivElement>(null)
+  const back = useRef<Element | null>(null)
+  useEffect(() => {
+    if (!p.keyboard) return
+    // 다시 불려도 메뉴 자신을 돌아갈 곳으로 삼지 않는다.
+    if (!box.current?.contains(document.activeElement)) back.current = document.activeElement
+    box.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
+  }, [p.keyboard])
+  const onMenuKey = (e: ReactKeyboardEvent) => {
+    if (e.key === 'Escape' || e.key === 'Tab') {
+      if (back.current instanceof HTMLElement) back.current.focus()
+      e.preventDefault()
+      return p.onDismiss()
+    }
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+    if (!step) return
+    e.preventDefault()
+    const items = [...(box.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])]
+    items.at((items.indexOf(document.activeElement as HTMLElement) + step) % items.length)?.focus()
+  }
   const [{ left, top }, setAt] = useState({ left: p.x, top: p.y })
   // 메뉴가 창 밖으로 잘리지 않게 안으로 당긴다.
   useLayoutEffect(() => {
@@ -1054,6 +1120,7 @@ function TabContextMenu(p: { x: number; y: number; items: MenuItem[]; onPicked()
     <div
       ref={box}
       role="menu"
+      onKeyDown={onMenuKey}
       onMouseDown={(e) => e.stopPropagation()}
       style={{
         position: 'fixed',

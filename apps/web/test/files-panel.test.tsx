@@ -164,3 +164,120 @@ test('open folders survive closing the panel', async () => {
   await flush()
   expect(document.querySelector('[data-file-row="docs/a.md"]')).toBeTruthy()
 })
+
+const names = () => [...document.querySelectorAll('[data-file-row]')].map((e) => e.getAttribute('data-file-row'))
+
+test('화살표로 옮기고 펼치고 접으며, 한 줄만 Tab 순서에 든다', async () => {
+  const fake = fakeClient()
+  const onMenu = vi.fn()
+  render(
+    <I18nProvider lang="en">
+      <FilesPanel
+        client={fake.client}
+        worktree={REF}
+        changes={[]}
+        notify={() => {}}
+        onOpen={() => {}}
+        onMenu={onMenu}
+        current="docs/a.md"
+      />
+    </I18nProvider>,
+  )
+  await flush()
+  const press = (key: string, more = {}) => fireEvent.keyDown(document.activeElement!, { key, ...more })
+  const at = () => document.activeElement?.getAttribute('data-file-row')
+  screen.getByRole('treeitem', { name: 'docs' }).focus()
+  press('ArrowRight')
+  await flush()
+  expect(names()).toEqual(['docs', 'docs/a.md', 'README.md'])
+  press('ArrowRight')
+  expect(at()).toBe('docs/a.md')
+  expect(document.activeElement!.getAttribute('aria-selected')).toBe('true')
+  expect(document.querySelectorAll('[data-file-row][tabindex="0"]')).toHaveLength(1)
+  press('F10', { shiftKey: true })
+  expect(onMenu).toHaveBeenCalledWith('docs/a.md', false, expect.any(Number), expect.any(Number), true)
+  press('End')
+  expect(at()).toBe('README.md')
+  press('ArrowUp')
+  press('ArrowLeft')
+  expect(at()).toBe('docs')
+  press('ArrowLeft')
+  expect(names()).toEqual(['docs', 'README.md'])
+})
+
+test('무시하는 항목은 표시하고, 감추면 사라지고, 그 안은 묻지 않는다', async () => {
+  const fake = fakeClient()
+  fake.git.ignored = ['docs']
+  const props = { client: fake.client, worktree: REF, changes: [], notify: () => {}, onOpen: () => {}, git: true }
+  const { rerender } = render(
+    <I18nProvider lang="en">
+      <FilesPanel {...props} />
+    </I18nProvider>,
+  )
+  await flush()
+  fireEvent.click(screen.getByRole('treeitem', { name: /docs/ }))
+  await flush()
+  expect(screen.getAllByRole('img', { name: 'Ignored by Git' })).toHaveLength(1)
+  expect(document.querySelector('[data-file-row="docs/a.md"]')!.getAttribute('title')).toContain('Ignored by Git')
+  expect(fake.reads.filter((r) => r.startsWith('ignored:')).every((r) => !r.includes('docs/'))).toBe(true)
+  rerender(
+    <I18nProvider lang="en">
+      <FilesPanel {...props} showIgnored={false} />
+    </I18nProvider>,
+  )
+  expect(names()).toEqual(['README.md'])
+  // 무시를 풀면 안의 항목까지 다시 물어 보인다.
+  fake.git.ignored = []
+  rerender(
+    <I18nProvider lang="en">
+      <FilesPanel {...props} showIgnored={false} rev={1} />
+    </I18nProvider>,
+  )
+  await flush()
+  await flush()
+  expect(names()).toEqual(['docs', 'docs/a.md', 'README.md'])
+})
+
+test('무시 여부를 알 수 없으면 한 번만 알리고 모두 보인다', async () => {
+  const fake = fakeClient()
+  fake.client.git.ignored = async () => {
+    throw new Error('no answer')
+  }
+  const notify = vi.fn()
+  const panel = (rev: number) => (
+    <I18nProvider lang="en">
+      <FilesPanel
+        client={fake.client}
+        worktree={REF}
+        changes={[]}
+        notify={notify}
+        onOpen={() => {}}
+        git
+        showIgnored={false}
+        rev={rev}
+      />
+    </I18nProvider>
+  )
+  const { rerender } = render(panel(0))
+  await flush()
+  rerender(panel(1))
+  await flush()
+  expect(names()).toEqual(['docs', 'README.md'])
+  expect(notify).toHaveBeenCalledTimes(1)
+})
+
+test('파일이 아주 많아도 보이는 줄만 그린다', async () => {
+  const fake = fakeClient()
+  fake.client.files.list = async () =>
+    Array.from({ length: 5000 }, (_, i) => ({ name: `f${String(i).padStart(4, '0')}.ts`, dir: false, link: false }))
+  render(
+    <I18nProvider lang="en">
+      <FilesPanel client={fake.client} worktree={REF} changes={[]} notify={() => {}} onOpen={() => {}} />
+    </I18nProvider>,
+  )
+  await flush()
+  expect(names().length).toBeLessThan(100)
+  act(() => document.querySelector<HTMLElement>('[data-file-row]')!.focus())
+  fireEvent.keyDown(document.activeElement!, { key: 'End' })
+  expect(document.activeElement!.getAttribute('data-file-row')).toBe('f4999.ts')
+})
