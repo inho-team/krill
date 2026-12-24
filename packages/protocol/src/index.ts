@@ -4,6 +4,7 @@ export const API_VERSION = 1
 export * from './admin-lock.js'
 export * from './agent.js'
 export * from './answer.js'
+export * from './bot-tool.js'
 export * from './browser.js'
 export * from './browser-pick.js'
 export * from './browser-screen.js'

@@ -1,7 +1,15 @@
-import { calendarTrigger, type Member, type ScheduleItem, type Workflow, type WorkflowRun } from '@pitter/protocol'
+import {
+  calendarTrigger,
+  type Member,
+  type Team,
+  type ScheduleItem,
+  type Workflow,
+  type WorkflowRun,
+} from '@pitter/protocol'
 import { useI18n } from '../i18n/index.js'
 
 export function Automation({
+  teams = [],
   members,
   draft,
   workflows,
@@ -9,6 +17,7 @@ export function Automation({
   zone,
   patch,
 }: {
+  teams?: Team[]
   members: Member[]
   draft: ScheduleItem
   workflows: Workflow[]
@@ -37,14 +46,25 @@ export function Automation({
           }}
         >
           <option value="">{t('cal.noJob')}</option>
-          {draft.memberId && !members.some((m) => m.id === draft.memberId) && (
-            <option value={'member:' + draft.memberId}>{t('cal.inactive')}</option>
-          )}
+          {draft.memberId &&
+            !members.some((m) => m.id === draft.memberId) &&
+            !teams.some((team) => 'team:' + team.id === draft.memberId) && (
+              <option value={'member:' + draft.memberId}>{t('cal.inactive')}</option>
+            )}
           {!!members.length && (
             <optgroup label={t('cal.member')}>
               {members.map((m) => (
                 <option key={m.id} value={'member:' + m.id}>
                   {m.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {!!teams.length && (
+            <optgroup label={t('wf.teams')}>
+              {teams.map((team) => (
+                <option key={team.id} value={'member:team:' + team.id} disabled={!team.leadId}>
+                  {team.name} · {members.find((m) => m.id === team.leadId)?.name ?? t('wf.noLead')}
                 </option>
               ))}
             </optgroup>
@@ -56,13 +76,27 @@ export function Automation({
             {active.map((w) => (
               <option key={w.id} value={w.id}>
                 {w.name}
+                {w.process
+                  ? ' · ' +
+                    [
+                      ...new Set(
+                        w.nodes
+                          .map(
+                            (n) =>
+                              teams.find((team) => 'team:' + team.id === n.config.who)?.name ??
+                              members.find((m) => m.id === n.config.who)?.name,
+                          )
+                          .filter(Boolean),
+                      ),
+                    ].join(' → ')
+                  : ''}
               </option>
             ))}
           </optgroup>
         </select>
       </label>
       {draft.memberId ? (
-        <small>{t('cal.memberHelp')}</small>
+        <small>{t(draft.memberId.startsWith('team:') ? 'cal.teamHelp' : 'cal.memberHelp')}</small>
       ) : draft.workflowId ? (
         <small>
           {t('cal.jobHelp')}{' '}
@@ -82,6 +116,11 @@ export function Automation({
             <p key={r.id}>
               {new Date(r.startedAt).toLocaleString(lang, { timeZone: zone })} ·{' '}
               {t(r.status === 'canceled' ? 'wf.run.canceled' : `wf.step.${r.status}`)} {r.error}
+              {r.replies?.map((reply, i) => (
+                <span style={{ display: 'block', whiteSpace: 'pre-wrap' }} key={i}>
+                  <b>{reply.name}</b> {reply.text}
+                </span>
+              ))}
             </p>
           ))}
         </details>

@@ -1,3 +1,4 @@
+import { tempStore } from './temp-store.js'
 import {
   composeFirstMessage,
   type ServerMessage,
@@ -101,12 +102,7 @@ test('팀이나 팀원을 지우면 그 워크플로우도 지운다', async () 
 })
 
 test('실행 기록은 워크플로우마다 최근 20개만 남는다', () => {
-  const docs = new Map<string, unknown>()
-  const store = {
-    listDocs: (kind: string) => [...docs.entries()].filter(([k]) => k.startsWith(`${kind}:`)).map(([, v]) => v),
-    saveDoc: (kind: string, id: string, v: unknown) => void docs.set(`${kind}:${id}`, v),
-    deleteDoc: (kind: string, id: string) => void docs.delete(`${kind}:${id}`),
-  }
+  const store = tempStore()
   const s = new WorkflowsService(store, {
     team: () => ({ workflow: 'blank', memberIds: [] }),
     member: () => ({}),
@@ -125,7 +121,7 @@ test('실행 기록은 워크플로우마다 최근 20개만 남는다', () => {
   for (let i = 0; i < 21; i++) s.putRun(run(i))
   expect(s.snapshot().runs.map((r) => r.id)).not.toContain('r0')
   expect(s.snapshot().runs).toHaveLength(20)
-  expect(store.listDocs('workflowRun')).toHaveLength(20)
+  expect(store.workflowRuns.list()).toHaveLength(20)
   expect(s.nextRunNumber('w')).toBe(22)
 })
 
@@ -230,12 +226,7 @@ test('Test run과 사람 결정 REST', async () => {
 })
 
 test('리뷰 5: 보관 개수를 넘겨도 돌거나 기다리는 실행은 지우지 않는다', () => {
-  const docs = new Map<string, unknown>()
-  const store = {
-    listDocs: (kind: string) => [...docs.entries()].filter(([k]) => k.startsWith(`${kind}:`)).map(([, v]) => v),
-    saveDoc: (kind: string, id: string, v: unknown) => void docs.set(`${kind}:${id}`, v),
-    deleteDoc: (kind: string, id: string) => void docs.delete(`${kind}:${id}`),
-  }
+  const store = tempStore()
   const s = new WorkflowsService(store, {
     team: () => ({ workflow: 'blank', memberIds: [] }),
     member: () => ({}),

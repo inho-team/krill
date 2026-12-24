@@ -35,6 +35,7 @@ export function Schedule({ store, close, openTicket }: Props) {
   const { lang, t } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
   const tickets = usePitter(store, (s) => s.tickets)
+  const teams = usePitter(store, (s) => s.teams)
   const members = usePitter(store, (s) => s.members)
   const workflows = usePitter(store, (s) => s.workflows)
   const runs = usePitter(store, (s) => s.runs)
@@ -253,7 +254,7 @@ export function Schedule({ store, close, openTicket }: Props) {
           </button>
         </div>
       )
-    const member = members.find((m) => m.id === x.memberId)
+    const member = members.find((m) => m.id === x.memberId) ?? teams.find((t) => 'team:' + t.id === x.memberId)
     const wf = workflows.find((w) => w.id === x.workflowId)
     const run =
       (x.workflowId || x.memberId) &&
@@ -503,6 +504,7 @@ export function Schedule({ store, close, openTicket }: Props) {
                     </select>
                   </label>
                   <Automation
+                    teams={teams}
                     members={members}
                     draft={draft}
                     workflows={workflows}

@@ -20,7 +20,7 @@ krill은 혼자 쓰는 ADE(Agent Development Environment)다. 실제 일(터미�
 - 묶음 단위로 만들고, 묶음마다 실제로 설치해 써 보고 다음 묶음을 정한다.
 
 **비목표**
-- 터미널·PTY·에이전트 구동 엔진을 krill이 직접 만드는 것. orca가 맡는다. Windows 터미널은 예외다([데몬 설계](2026-12-19-krill-daemon-design.md) 참고).
+- 터미널·PTY·에이전트 구동 엔진을 krill이 직접 만드는 것. orca가 맡는다. Windows 터미널은 예외다([데몬 설계](2026-12-19-krill-daemon-design.md) 참고). orca 앱이 없는 서버에 붙는 SSH 터미널도 예외다. 서버가 SSH 세션을 직접 쥐고, PTY는 상대 서버가 연다([연결 설계](2026-12-25-pitter-connections-design.md), 사용자 결정 2026-12-25).
 - krill 전용 orca 데몬(`orca serve`)을 따로 띄우는 것. 켜 둔 orca 앱에 붙는다(사용자 결정).
 - 모바일 네이티브 앱. 폰과 태블릿은 홈 화면에 설치하는 웹앱(PWA)으로 쓴다(사용자 재확인 2026-12-20).
 - Linux 데스크톱 앱(이전 결정대로 보류).

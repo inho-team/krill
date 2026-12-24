@@ -6,13 +6,11 @@ import { encryptPayload, generateVapidKeys, vapidAuth, type VapidKeys } from './
 type Sub = PushSubscribeInput & { deviceId: string; createdAt: number }
 
 export type PushOptions = {
-  store: Pick<Store, 'getSetting' | 'setSetting' | 'listDocs' | 'saveDoc' | 'deleteDoc'>
+  store: Pick<Store, 'getSetting' | 'setSetting' | 'pushSubscriptions'>
   fetch?: typeof globalThis.fetch
   log(line: string): void
   now?: () => number
 }
-
-const KIND = 'pushSub'
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 const SUBJECT = 'https://krill.invalid'
@@ -46,7 +44,7 @@ export class PushService {
       o.store.setSetting('push.vapid', keys)
     }
     this.keys = keys
-    for (const s of o.store.listDocs(KIND) as Sub[]) this.subs.set(s.deviceId, s)
+    for (const s of o.store.pushSubscriptions.list() as Sub[]) this.subs.set(s.deviceId, s)
   }
 
   publicKey(): string {
@@ -63,13 +61,14 @@ export class PushService {
 
   subscribe(deviceId: string, input: PushSubscribeInput): void {
     const s: Sub = { ...input, deviceId, createdAt: this.now() }
+    this.o.store.pushSubscriptions.save(deviceId, s, s.createdAt)
     this.subs.set(deviceId, s)
-    this.o.store.saveDoc(KIND, deviceId, s, s.createdAt)
   }
 
   unsubscribe(deviceId: string): void {
-    if (!this.subs.delete(deviceId)) return
-    this.o.store.deleteDoc(KIND, deviceId)
+    if (!this.subs.has(deviceId)) return
+    this.o.store.pushSubscriptions.delete(deviceId)
+    this.subs.delete(deviceId)
   }
 
   /** 기기를 해제하면 구독도 지운다. */
