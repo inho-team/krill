@@ -69,3 +69,4 @@ export {
 } from '../../../docs/references/orca/src/shared/file-write/disk-baseline-signature'
 // 내용 찾기: 맞은 줄을 앞·맞은 곳·뒤로 나누기
 export { searchMatchLineParts } from '../../../docs/references/orca/src/shared/file-search/search-match-line-parts'
+export { TUI_AGENT_DISPLAY_NAMES } from '../../../docs/references/orca/src/shared/agent-launch/catalog/tui-agent-display-names'

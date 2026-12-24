@@ -1,5 +1,9 @@
+import { actions } from './bindings.js'
+import { hostPreferenceKeys, type PreferenceKey } from '@pitter/protocol'
+import { preferenceGroups, type PreferencePage } from './preference-groups.js'
+import { WrenchIcon, WorktreeIcon, MicIcon, MonitorIcon, BranchIcon, FileIcon, ThoughtIcon } from '../theme/icons.js'
 import { useCoarsePointer } from '../mobile/layout.js'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { translator, useI18n } from '../i18n/index.js'
 import { AgentIcon, BellIcon, GearIcon, KeyboardIcon, PlugIcon, SearchIcon, TerminalIcon } from '../theme/icons.js'
 import './settings.css'
@@ -14,7 +18,6 @@ const pages = {
       'theme.system',
       'accent',
       'language',
-      'chat',
       'sendKey',
       'newline',
       'restore',
@@ -28,15 +31,33 @@ const pages = {
     icon: TerminalIcon,
     items: ['terminalFont', 'cursorStyle', 'block', 'bar', 'underline', 'cursorBlink', 'scrollback'],
   },
-  shortcuts: { icon: KeyboardIcon, items: ['newTerm', 'findFile', 'findText', 'closeDialog', 'breakLine'] },
+  conversation: { icon: ThoughtIcon, items: [] },
+  editor: { icon: FileIcon, items: [] },
+  review: { icon: BranchIcon, items: [] },
+  shortcuts: { icon: KeyboardIcon, items: ['closeDialog', 'breakLine'] },
   ai: { icon: AgentIcon, items: ['alert80', 'handoff', 'stopAt50'] },
+  launch: { icon: WrenchIcon, items: ['defaultAgent', 'agentEnabled', 'agentModel', 'agentEffort'] },
+  projects: {
+    icon: WorktreeIcon,
+    items: [
+      'displayName',
+      'badgeColor',
+      'setupAgentStartupPolicy',
+      'issueSourcePreference',
+      'forkSyncMode',
+      'externalWorktreeVisibility',
+      'agentWorktreeVisibility',
+    ],
+  },
+  dictation: { icon: MicIcon, items: [] },
+  hostOptions: { icon: MonitorIcon, items: [] },
   daemons: { icon: PlugIcon, items: ['pairingQr', 'connectRemote', 'thisComputer'] },
 } as const
 export type SettingsSection = keyof typeof pages
 const groups = [
   ['app', ['general', 'notifications']],
-  ['workspace', ['terminal', 'shortcuts']],
-  ['connections', ['ai', 'daemons']],
+  ['workspace', ['conversation', 'terminal', 'editor', 'review', 'shortcuts']],
+  ['connections', ['ai', 'launch', 'projects', 'dictation', 'hostOptions', 'daemons']],
 ] as const
 
 export function SettingsNav({
@@ -45,12 +66,33 @@ export function SettingsNav({
   local,
 }: {
   section: SettingsSection
-  onSection(s: SettingsSection): void
+  onSection(s: SettingsSection, target?: string): void
   local: boolean
 }) {
   const touch = useCoarsePointer()
   const { t, lang } = useI18n()
   const other = translator(lang === 'ko' ? 'en' : 'ko')
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const search = (e: KeyboardEvent) => {
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        e.shiftKey ||
+        e.altKey ||
+        e.code !== 'KeyF' ||
+        !(navigator.platform.startsWith('Mac') ? e.metaKey : e.ctrlKey)
+      )
+        return
+      if ((e.target as Element)?.closest?.('.binding-key[aria-pressed=true]')) return
+      if (document.querySelectorAll('[aria-modal=true]').length > 1) return
+      e.preventDefault()
+      input.current?.focus()
+      input.current?.select()
+    }
+    window.addEventListener('keydown', search)
+    return () => window.removeEventListener('keydown', search)
+  }, [])
   const [query, setQuery] = useState('')
   const fold = (s: string) => s.toLowerCase().replace(/\s/g, '')
   const q = fold(query)
@@ -62,6 +104,11 @@ export function SettingsNav({
       const label = t(`settings.${key}`)
       if (fold(label).includes(q) || fold(other(`settings.${key}`)).includes(q)) return label
     }
+    if (
+      id === 'dictation' &&
+      fold(t('voice.setup') + other('voice.setup') + 'speech voice model 음성 모델').includes(q)
+    )
+      return t('voice.setup')
     if (id === 'daemons') {
       for (const key of ['screenSwitch.name', 'daemonLink.start', 'cliDevice.install'] as const) {
         if (fold(t(key)).includes(q) || fold(other(key)).includes(q)) return t(key)
@@ -74,20 +121,45 @@ export function SettingsNav({
     .map(([name, ids]) => ({
       name,
       rows: ids.flatMap((id) => {
+        if ((id === 'launch' || id === 'projects' || id === 'dictation' || id === 'hostOptions') && !local) return []
         const match = matches(id)
-        return match ? [{ id, match }] : []
+        const entries: { id: SettingsSection; match: string; target?: string }[] = match ? [{ id, match }] : []
+        if (q && id in preferenceGroups) {
+          for (const keys of Object.values(preferenceGroups[id as PreferencePage]) as (readonly PreferenceKey[])[]) {
+            for (const key of keys) {
+              const label = t(`settings.${key}`)
+              const words = fold(label + other(`settings.${key}`) + key)
+              if (words.includes(q)) entries.push({ id, match: label, target: key })
+            }
+          }
+        }
+        if (q && id === 'shortcuts') {
+          for (const key of actions) {
+            const label = t(`settings.${key}`)
+            if (fold(label + other(`settings.${key}`)).includes(q)) entries.push({ id, match: label, target: key })
+          }
+        }
+        if (q && id === 'hostOptions') {
+          for (const key of hostPreferenceKeys) {
+            const label = t(`hostPrefs.${key}`)
+            if (fold(label + other(`hostPrefs.${key}`)).includes(q))
+              entries.push({ id, match: label, target: 'host-' + key })
+          }
+        }
+        return entries
       }),
     }))
     .filter((g) => g.rows.length)
-  function pick(id: SettingsSection) {
+  function pick(id: SettingsSection, target?: string) {
     setQuery('')
-    onSection(id)
+    onSection(id, target)
   }
   return (
     <>
       <label className="settings-search">
         <SearchIcon size={15} />
         <input
+          ref={input}
           type="search"
           autoFocus={!touch}
           aria-label={t('settings.search')}
@@ -106,7 +178,7 @@ export function SettingsNav({
             const first = results[0]?.rows[0]
             if (e.key === 'Enter' && q && first) {
               e.preventDefault()
-              pick(first.id)
+              pick(first.id, first.target)
             }
           }}
         />
@@ -116,11 +188,15 @@ export function SettingsNav({
         {results.map(({ name, rows }) => (
           <div key={name}>
             <div className="settings-group">{t(`settings.${name}`)}</div>
-            {rows.map(({ id, match }) => {
+            {rows.map(({ id, match, target }) => {
               const Icon = pages[id].icon
               const title = t(`settings.${id}`)
               return (
-                <button key={id} aria-current={section === id ? 'page' : undefined} onClick={() => pick(id)}>
+                <button
+                  key={target ?? id}
+                  aria-current={section === id ? 'page' : undefined}
+                  onClick={() => pick(id, target)}
+                >
                   <Icon size={16} stroke={1.8} />
                   <span>
                     {title}

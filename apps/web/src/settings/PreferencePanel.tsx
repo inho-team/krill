@@ -1,0 +1,76 @@
+import { DEFAULT_PREFERENCES, PREFERENCE_OPTIONS, type PreferenceKey } from '@pitter/protocol'
+import { useI18n } from '../i18n/index.js'
+import { usePitterSettings } from './SettingsProvider.js'
+import { preferenceGroups, type PreferenceGroup, type PreferencePage } from './preference-groups.js'
+
+export function PreferencePanel({ page }: { page: PreferencePage }) {
+  const { settings, patch } = usePitterSettings()
+  const { t } = useI18n()
+  const groups = Object.entries(preferenceGroups[page]) as [PreferenceGroup, readonly PreferenceKey[]][]
+  function display(k: PreferenceKey, value: string | number | boolean) {
+    if (value === 'default' || value === 'terminal' || value === 'full' || value === 'wide' || value === 'comfortable')
+      return t(`settings.${value}`)
+    if (k.endsWith('Ms')) return value + ' ms'
+    if (k.endsWith('Opacity')) return value + '%'
+    if (/Size$|Padding[XY]$|Px$/.test(k)) return value + ' px'
+    return String(value)
+  }
+  return (
+    <>
+      {groups.map(([group, keys]) => (
+        <section key={group} className="prefs-group">
+          <div className="prefs-title">
+            <h3 className="settings-caption">{t(`settings.${group}`)}</h3>
+            <button
+              disabled={keys.every((k) => settings[k] === DEFAULT_PREFERENCES[k])}
+              onClick={() => void patch(Object.fromEntries(keys.map((k) => [k, DEFAULT_PREFERENCES[k]])))}
+            >
+              {t('settings.restoreGroup')}
+            </button>
+          </div>
+          <div className="prefs-list">
+            {keys.map((k) => {
+              const value = settings[k]
+              const label = t(`settings.${k}`)
+              const choices = PREFERENCE_OPTIONS[k]
+              const disabled =
+                (k === 'editorAutoSaveDelayMs' && !settings.editorAutoSave) ||
+                ((k === 'nativeChatFontFamily' || k === 'nativeChatFontSize') &&
+                  settings.nativeChatMatchTerminalInterface)
+              return (
+                <label key={k} data-setting={k}>
+                  <span>
+                    {label}
+                    {k === 'terminalRightClickToPaste' && <small>{t('settings.pasteHint')}</small>}
+                    {k === 'editorAutoSave' && <small>{t('settings.autoHint')}</small>}
+                  </span>
+                  {typeof value === 'boolean' ? (
+                    <input
+                      type="checkbox"
+                      aria-label={label}
+                      checked={value}
+                      onChange={(e) => void patch({ [k]: e.target.checked })}
+                    />
+                  ) : (
+                    <select
+                      aria-label={label}
+                      value={value}
+                      disabled={disabled}
+                      onChange={(e) => void patch({ [k]: choices[e.target.selectedIndex] })}
+                    >
+                      {choices.map((v) => (
+                        <option key={String(v)} value={String(v)}>
+                          {display(k, v)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </label>
+              )
+            })}
+          </div>
+        </section>
+      ))}
+    </>
+  )
+}

@@ -553,6 +553,16 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     speech,
     visual: async () => ({ ok: true, html: '<p>그림</p>', isolated: false, links: [] }),
     settings: {
+      host: async () => ({ values: {}, writable: [] }),
+      launch: async () => ({ defaultAgent: null, canChoose: false, agents: [] }),
+      changeLaunch: async () => {
+        throw new Error('missing agent')
+      },
+      projects: async () => [],
+      changeProject: async () => {
+        throw new Error('missing project')
+      },
+      changeHost: async () => ({ values: {}, writable: [] }),
       get: async () => ext.settings,
       patch: async (p) => {
         settingsCalls.push(p)

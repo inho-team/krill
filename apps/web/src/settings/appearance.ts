@@ -7,6 +7,7 @@ export function applyAppearance(root: HTMLElement, s: PitterSettings, prefersLig
   // 설치한 앱(PWA)의 상태 표시줄 색도 테마를 따른다.
   root.ownerDocument.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#FAFAF8' : '#272727')
   root.style.setProperty('--pitter-accent', s.accent)
+  root.style.setProperty('--chat-code-size', s.nativeChatCodeFontSize + 'px')
 }
 
 export function terminalFontOf(s: PitterSettings): { fontFamily: string; fontSize: number } {

@@ -1,5 +1,7 @@
 # Orca 설정을 Pitter에 적용한 기준
 
+[Orca 설정 하위 항목 조사표와 최신 이식 현황](orca-settings/README.md)을 함께 확인한다.
+
 2026-12-24에 Pitter의 기준 커밋 2972df5와 Orca의 고정 커밋 2bff2a6317e를 비교했다. 아래 Orca 경로는 `src/renderer/src/components/settings/`에서 시작한다. 화면 구성과 동작은 소스를 기준으로 확인했다. 실제 계정이나 프로젝트 설정은 변경하지 않았다.
 
 ## Orca에서 설정을 찾는 과정

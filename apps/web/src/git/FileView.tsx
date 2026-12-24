@@ -1,3 +1,4 @@
+import { usePitterSettings } from '../settings/SettingsProvider.js'
 import type { FileContent, GitDiff } from '@pitter/protocol'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { unsaved } from '../api/drafts.js'
@@ -27,6 +28,17 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
   const text = useRef<HTMLPreElement>(null)
   const draft = usePitter(store, (s) => s.drafts[tab.id])
   const editing = !!draft
+  const {
+    settings: { editorAutoSave, editorAutoSaveDelayMs },
+  } = usePitterSettings()
+  useEffect(() => {
+    if (!editorAutoSave || readOnly || !draft || draft.error || draft.saving || draft.conflict || !unsaved(draft))
+      return
+    const timer = setTimeout(() => {
+      if (store.get().drafts[tab.id] === draft) void store.saveDraft(tab.id)
+    }, editorAutoSaveDelayMs)
+    return () => clearTimeout(timer)
+  }, [store, tab.id, editorAutoSave, editorAutoSaveDelayMs, draft, readOnly])
   useEffect(() => {
     // 편집을 끝내면 저장한 글을 다시 읽는다.
     if (editing) return

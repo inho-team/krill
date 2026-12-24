@@ -1,0 +1,133 @@
+import type { ProjectPreferences, ProjectValues } from '@pitter/protocol'
+import { useEffect, useState } from 'react'
+import type { PitterClient } from '../api/client.js'
+import { useI18n } from '../i18n/index.js'
+
+const visibility = ['default', 'show', 'hide'] as const
+const options = {
+  setupAgentStartupPolicy: ['start-immediately', 'wait-for-setup'],
+  issueSourcePreference: ['auto', 'upstream', 'origin'],
+  forkSyncMode: ['ask', 'safe-auto', 'off'],
+  externalWorktreeVisibility: visibility,
+  agentWorktreeVisibility: visibility,
+} as const
+export function Projects({ client, id }: { client: PitterClient['settings']; id: string }) {
+  const { t } = useI18n()
+  const [rows, setRows] = useState<ProjectPreferences[]>()
+  const [selected, select] = useState('')
+  const [busy, save] = useState(false)
+  const [error, fail] = useState('')
+  const [attempt, retry] = useState(0)
+  useEffect(() => {
+    let live = true
+    client.projects(id).then(
+      (r) => live && setRows(r),
+      (e) => live && fail(String(e)),
+    )
+    return () => {
+      live = false
+    }
+  }, [client, id, attempt])
+  const project = rows?.find((r) => r.id === selected)
+  async function change(updates: Partial<ProjectValues>) {
+    if (!project || busy) return
+    save(true)
+    try {
+      const updated = await client.changeProject(id, { id: project.id, updates })
+      setRows((prev) => prev?.map((r) => (r.id === updated.id ? updated : r)))
+    } catch (e) {
+      fail(String(e))
+    } finally {
+      save(false)
+    }
+  }
+  if (error)
+    return (
+      <div role="alert">
+        {error}{' '}
+        <button
+          onClick={() => {
+            setRows(undefined)
+            fail('')
+            retry((a) => a + 1)
+          }}
+        >
+          {t('compare.retry')}
+        </button>
+      </div>
+    )
+  if (!rows) return <div role="status">{t('hostPrefs.loading')}</div>
+  if (!rows.length) return <p>{t('settings.noProjects')}</p>
+  return (
+    <>
+      <div className="prefs-list">
+        <label>
+          <span>{t('settings.projectPicker')}</span>
+          <select disabled={busy} value={selected} onChange={(e) => select(e.target.value)}>
+            <option disabled value="">
+              {t('settings.projectPrompt')}
+            </option>
+            {rows.map((r, i) => (
+              <option key={r.id} value={r.id}>
+                {r.values.displayName}
+                {rows.some((x) => x.id !== r.id && x.values.displayName === r.values.displayName)
+                  ? ' · ' + (i + 1)
+                  : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {busy && <span role="status">{t('hostPrefs.saving')}</span>}
+      {project && (
+        <div key={project.id} className="prefs-list">
+          {(['displayName', 'badgeColor'] as const).map((key) => (
+            <form
+              className="project-field"
+              key={key + project.values[key]}
+              onSubmit={(e) => {
+                e.preventDefault()
+                const value = String(new FormData(e.currentTarget).get(key)).trim()
+                if (value) void change({ [key]: value })
+              }}
+            >
+              <label>
+                <span>{t(`settings.${key}`)}</span>
+                <input
+                  type={key === 'badgeColor' ? 'color' : 'text'}
+                  name={key}
+                  disabled={busy}
+                  required
+                  maxLength={256}
+                  defaultValue={project.values[key]}
+                />
+              </label>
+              <button disabled={busy} type="submit">
+                {t('file.save')}
+              </button>
+            </form>
+          ))}
+          {(Object.keys(options) as (keyof typeof options)[]).map(
+            (key) =>
+              (project.git || key === 'setupAgentStartupPolicy') && (
+                <label key={key}>
+                  <span>{t(`settings.${key}`)}</span>
+                  <select
+                    disabled={busy}
+                    value={project.values[key] ?? 'default'}
+                    onChange={(e) => void change({ [key]: e.target.value === 'default' ? null : e.target.value })}
+                  >
+                    {options[key].map((v) => (
+                      <option key={v} value={v}>
+                        {t(`projectValue.${v}`)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ),
+          )}
+        </div>
+      )}
+    </>
+  )
+}

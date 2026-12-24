@@ -1,6 +1,12 @@
+import { LaunchOptions } from './LaunchOptions.js'
+import { Projects } from './Projects.js'
+import { ShortcutEditor } from './ShortcutEditor.js'
+import { Dictation } from './Dictation.js'
+import { HostOptions, DevicePicker } from './HostOptions.js'
+import { PreferencePanel } from './PreferencePanel.js'
 import { ACCENTS, type HostSummary, type PitterSettings, type RemoteStatus } from '@pitter/protocol'
 import { useEscape } from '../theme/useEscape.js'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, useRef, type ReactNode } from 'react'
 import type { PitterClient } from '../api/client.js'
 import { useI18n, type Lang } from '../i18n/index.js'
 import { useCoarsePointer } from '../mobile/layout.js'
@@ -22,7 +28,7 @@ type Props = {
   hosts: HostSummary[]
   lang: Lang
   onLang(l: Lang): void
-  client: Pick<PitterClient, 'remote' | 'daemon' | 'cliDevices' | 'unlock' | 'computer'>
+  client: Pick<PitterClient, 'settings' | 'remote' | 'daemon' | 'cliDevices' | 'unlock' | 'computer' | 'speech'>
   onPairing(): void
   onConnectRemote(): void
 }
@@ -47,7 +53,30 @@ export function SettingsDialog(props: Props) {
   const { t } = useI18n()
   const touch = useCoarsePointer()
   const { section, onSection, onClose, version, hosts } = props
+  const [deviceId, selectDevice] = useState(() => hosts.find((h) => h.state === 'connected')?.id)
   const connected = hosts.some((h) => h.state === 'connected')
+  const content = useRef<HTMLDivElement>(null)
+  const [destination, setDestination] = useState<{ name: string }>()
+  useEffect(() => {
+    const panel = content.current
+    if (!panel || !destination) return
+    function focus() {
+      const row = panel?.querySelector<HTMLElement>(`[data-setting="${destination?.name}"]`)
+      if (!row) return false
+      row.scrollIntoView?.({ block: 'center' })
+      const control = row.querySelector<HTMLElement>('input:enabled,select:enabled,button:enabled') ?? row
+      if (control === row) control.tabIndex = -1
+      control.focus({ preventScroll: true })
+      return true
+    }
+    if (focus()) return
+    // 기기 설정은 서버가 응답한 다음에 생긴다.
+    const observer = new MutationObserver(() => {
+      if (focus()) observer.disconnect()
+    })
+    observer.observe(panel, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [destination, section])
   useEscape(onClose)
   return (
     <div
@@ -97,7 +126,14 @@ export function SettingsDialog(props: Props) {
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 10px 14px' }}>
             <span style={{ fontSize: 16, fontWeight: 600 }}>{t('settings.title')}</span>
           </div>
-          <SettingsNav section={section} onSection={onSection} local={props.local} />
+          <SettingsNav
+            section={section}
+            onSection={(id, target) => {
+              setDestination(target ? { name: target } : undefined)
+              onSection(id)
+            }}
+            local={props.local}
+          />
           <span
             className="mono"
             style={{
@@ -144,6 +180,7 @@ export function SettingsDialog(props: Props) {
           </div>
           <div
             key={section}
+            ref={content}
             style={{
               flex: 1,
               overflowY: 'auto',
@@ -155,8 +192,22 @@ export function SettingsDialog(props: Props) {
           >
             {section === 'general' && <General {...props} />}
             {section === 'terminal' && <TerminalSettings />}
+            {(section === 'editor' || section === 'conversation' || section === 'review' || section === 'terminal') && (
+              <PreferencePanel page={section} />
+            )}
             {section === 'shortcuts' && <Shortcuts />}
             {section === 'ai' && <ConnectedAI hosts={hosts} />}
+            {props.local && ['launch', 'projects', 'dictation', 'hostOptions'].includes(section) && (
+              <DevicePicker hosts={hosts} id={deviceId} setSelected={selectDevice}>
+                {(id) => {
+                  if (section === 'launch') return <LaunchOptions key={id} id={id} client={props.client.settings} />
+                  if (section === 'projects') return <Projects key={id} id={id} client={props.client.settings} />
+                  if (section === 'dictation')
+                    return <Dictation key={id + props.lang} id={id} speech={props.client.speech} />
+                  return <HostOptions key={id} id={id} client={props.client.settings} />
+                }}
+              </DevicePicker>
+            )}
             {section === 'daemons' && <DaemonsPanel {...props} />}
             {section === 'notifications' && <Notifications />}
           </div>
@@ -314,23 +365,23 @@ const modEnter = () => modifier() + ' + Enter'
 function Shortcuts() {
   const { t } = useI18n()
   const { settings } = usePitterSettings()
-  const mod = modifier()
   const shortcuts = [
-    ['findFile', mod + ' + P'],
-    ['findText', mod + ' + Shift + F'],
-    ['newTerm', 'Ctrl + `'],
     ['sendKey', settings.sendKey === 'enter' ? 'Enter' : modEnter()],
     ['breakLine', 'Shift + Enter'],
+    ['search', modifier() + ' + F'],
     ['closeDialog', 'Esc'],
   ] as const
   return (
-    <div style={card}>
-      {shortcuts.map(([key, keys], index) => (
-        <Row key={key} title={t(`settings.${key}`)} last={index === shortcuts.length - 1}>
-          <kbd>{keys}</kbd>
-        </Row>
-      ))}
-    </div>
+    <>
+      <ShortcutEditor />
+      <div style={card}>
+        {shortcuts.map(([key, keys], index) => (
+          <Row key={key} title={t(`settings.${key}`)} last={index === shortcuts.length - 1}>
+            <kbd>{keys}</kbd>
+          </Row>
+        ))}
+      </div>
+    </>
   )
 }
 
@@ -339,7 +390,17 @@ function TerminalSettings() {
   const { settings, patch } = usePitterSettings()
   return (
     <>
-      <div className="settings-preview" role="img" aria-label={t('settings.preview')} style={terminalFontOf(settings)}>
+      <div
+        className="settings-preview"
+        role="img"
+        aria-label={t('settings.preview')}
+        style={{
+          ...terminalFontOf(settings),
+          fontWeight: settings.terminalFontWeight,
+          lineHeight: settings.terminalLineHeight,
+          flex: 'none',
+        }}
+      >
         <span style={{ color: 'var(--green)' }}>pitter</span> git status --short
         <br />
         <span style={{ color: 'var(--accent)' }}> M</span> src/main.ts
@@ -365,7 +426,7 @@ function TerminalSettings() {
             style={select}
           >
             {FONTS.flatMap((f) =>
-              ([12, 13, 14] as const).map((size) => (
+              Array.from({ length: 25 }, (_, i) => 8 + i).map((size) => (
                 <option key={`${f.font}:${size}`} value={`${f.font}:${size}`}>
                   {`${f.label} · ${size}`}
                 </option>

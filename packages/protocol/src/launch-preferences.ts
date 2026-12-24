@@ -1,0 +1,26 @@
+import * as z from 'zod'
+const agent = z.string().regex(/^[a-z][a-z0-9-]{0,64}$/)
+export const LaunchEdit = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('default'), agent: agent.nullable() }),
+  z.strictObject({ kind: z.literal('availability'), agent, enabled: z.boolean() }),
+  z.strictObject({
+    kind: z.literal('model'),
+    agent: z.enum(['codex', 'claude']),
+    model: z
+      .string()
+      .trim()
+      .regex(/^[a-z0-9][a-z0-9._:/-]{0,127}$/i)
+      .nullable(),
+  }),
+  z.strictObject({
+    kind: z.literal('effort'),
+    agent: z.enum(['codex', 'claude']),
+    effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent']).nullable(),
+  }),
+])
+export type LaunchEdit = z.infer<typeof LaunchEdit>
+export type LaunchState = {
+  defaultAgent: string | null
+  canChoose: boolean
+  agents: { id: string; name: string; enabled: boolean; model: string | null; effort: string | null }[]
+}

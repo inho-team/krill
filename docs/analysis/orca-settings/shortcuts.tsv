@@ -1,0 +1,156 @@
+명령	이름	그룹	범위	플랫폼별 기본 조합	Pitter 대응 명령	위치
+worktree.quickOpen	Go to File	Global	global	platformBindings(['Mod+P'])	findFile	src/shared/keybindings/definitions-core-1.ts:6
+app.settings	Open Settings	Global	global	{ darwin: ['Mod+Comma'], linux: [], win32: [] }	openSettings	src/shared/keybindings/definitions-core-1.ts:14
+app.forceReload	Force Reload	Global	global	platformBindings(['Mod+Shift+R'])	—	src/shared/keybindings/definitions-core-1.ts:26
+worktree.palette	Search everything	Global	global	platformBindings(['Mod+K'])	—	src/shared/keybindings/definitions-core-1.ts:35
+worktree.navigateUp	Previous worktree	Global	global	platformBindings(['Mod+Shift+ArrowUp'])	—	src/shared/keybindings/definitions-core-1.ts:43
+worktree.navigateDown	Next worktree	Global	global	platformBindings(['Mod+Shift+ArrowDown'])	—	src/shared/keybindings/definitions-core-1.ts:54
+workspace.create	Create worktree	Global	global	platformBindings(['Mod+N', 'Mod+Shift+N'])	—	src/shared/keybindings/definitions-core-1.ts:65
+workspace.rename	Rename worktree	Global	global	{ darwin: ['Mod+Alt+R'], linux: [], win32: [] }	—	src/shared/keybindings/definitions-core-1.ts:73
+workspace.delete	Delete Selected Workspace	Global	global	platformBindings(['Mod+Shift+Backspace'])	—	src/shared/keybindings/definitions-core-1.ts:87
+workspace.openBoard	Toggle Workspace Board	Global	global	platformBindings([])	—	src/shared/keybindings/definitions-core-1.ts:106
+dashboard.toggle	Toggle Agent Dashboard	Global	global	platformBindings([])	—	src/shared/keybindings/definitions-core-1.ts:126
+workspace.selectByIndex	Select Workspace 1–9	Global	global	platformBindings(['Mod+1'])	—	src/shared/keybindings/definitions-core-1.ts:147
+voice.dictation	Dictation	Global	global	platformBindings(['Mod+E'])	—	src/shared/keybindings/definitions-core-1.ts:167
+view.tasks	Open Tasks	Global	global	platformBindings([])	—	src/shared/keybindings/definitions-core-1.ts:175
+view.plugins	Open Plugins	Global	global	{ darwin: ['Mod+Alt+X'], linux: ['Mod+Shift+Y'], win32: ['Mod+Shift+Y'] }	—	src/shared/keybindings/definitions-core-1.ts:183
+sidebar.left.toggle	Toggle Sidebar	Global	global	platformBindings(['Mod+B'])	—	src/shared/keybindings/definitions-core-1.ts:191
+sidebar.right.toggle	Toggle Right Sidebar	Global	global	platformBindings(['Mod+L'])	—	src/shared/keybindings/definitions-core-1.ts:199
+sidebar.explorer.toggle	Show Explorer	Global	global	platformBindings(['Mod+Shift+E'])	files	src/shared/keybindings/definitions-core-1.ts:207
+sidebar.search.toggle	Show Search	Global	global	platformBindings(['Mod+Shift+F'])	findText	src/shared/keybindings/definitions-core-1.ts:215
+sidebar.sourceControl.toggle	Show Source Control	Global	global	platformBindings(['Mod+Shift+G'])	git	src/shared/keybindings/definitions-core-1.ts:223
+sidebar.checks.toggle	Show Checks	Global	global	platformBindings([])	—	src/shared/keybindings/definitions-core-1.ts:231
+sidebar.ports.toggle	Show Ports	Global	global	{ darwin: ['Mod+Shift+I'], linux: [], win32: [] }	—	src/shared/keybindings/definitions-core-1.ts:239
+sidebar.sleepingWorkspaces.toggle	Toggle Sleeping Workspaces	Global	global	platformBindings([])	—	src/shared/keybindings/definitions-core-1.ts:251
+sidebar.focusWorktreeList	Focus worktree list	Global	global	platformBindings(['Mod+Shift+0'])	—	src/shared/keybindings/definitions-core-1.ts:270
+floatingTerminal.toggle	Toggle Floating Terminal	Global	global	platformBindings(['Mod+Alt+A'])	—	src/shared/keybindings/definitions-core-1.ts:279
+floatingWorkspace.maximize	Maximize Floating Workspace Panel	Global	global	{ darwin: ['Mod+Alt+Shift+A'], linux: [], win32: [] }	—	src/shared/keybindings/definitions-core-1.ts:288
+floatingWorkspace.minimize	Minimize Floating Workspace Panel	Global	global	{ darwin: [], linux: [], win32: [] }	—	src/shared/keybindings/definitions-core-2.ts:5
+zoom.in	Zoom In	Global	global	platformBindings(['Mod+Equal', 'Mod+Shift+Plus', 'Mod+NumpadAdd'])	—	src/shared/keybindings/definitions-core-2.ts:28
+zoom.out	Zoom Out	Global	global	platformBindings(['Mod+Minus', 'Mod+NumpadSubtract'])	—	src/shared/keybindings/definitions-core-2.ts:36
+zoom.reset	Reset Size	Global	global	platformBindings(['Mod+0'])	—	src/shared/keybindings/definitions-core-2.ts:44
+worktree.history.back	Worktree History Back	Global	global	{ darwin: ['Mod+Alt+ArrowLeft'], linux: ['Mod+Alt+Minus', 'Mod+Alt+ArrowLeft'], win32: ['Mod+Alt+ArrowLeft', 'Mod+Alt+Minus'] }	—	src/shared/keybindings/definitions-core-2.ts:52
+worktree.history.forward	Worktree History Forward	Global	global	{ darwin: ['Mod+Alt+ArrowRight'], linux: ['Mod+Alt+Equal', 'Mod+Alt+ArrowRight'], win32: ['Mod+Alt+ArrowRight', 'Mod+Alt+Equal'] }	—	src/shared/keybindings/definitions-core-2.ts:65
+tab.newTerminal	New terminal tab	Tabs	tabs	platformBindings(['Mod+T'])	newTerm	src/shared/keybindings/definitions-core-2.ts:77
+tab.newAgent	New agent tab (default agent)	Tabs	tabs	{ darwin: ['Mod+Alt+T'], linux: [], win32: [] }	—	src/shared/keybindings/definitions-core-2.ts:85
+tab.newBrowser	New browser tab	Tabs	tabs	platformBindings(['Mod+Shift+B'])	—	src/shared/keybindings/definitions-core-2.ts:98
+tab.newBrowserSplitRight	New browser tab in right split	Tabs	tabs	{ darwin: ['Mod+Alt+B'], linux: [], win32: [] }	—	src/shared/keybindings/definitions-core-2.ts:106
+tab.newSimulator	New mobile emulator tab	Tabs	tabs	{ darwin: ['Mod+Alt+Shift+E'], linux: [], win32: [] }	newSimulator	src/shared/keybindings/definitions-core-2.ts:119
+tab.newMarkdown	New markdown tab	Tabs	tabs	platformBindings(['Mod+Shift+M'])	—	src/shared/keybindings/definitions-core-2.ts:132
+tab.openMarkdown	Open markdown tab	Tabs	tabs	platformBindings(['Mod+Shift+O'])	—	src/shared/keybindings/definitions-core-2.ts:140
+tab.close	Close active tab	Tabs	tabs	platformBindings(['Mod+W'])	closeTab	src/shared/keybindings/definitions-core-2.ts:148
+tab.closeAll	Close all editor tabs	Tabs	tabs	platformBindings(['Mod+Alt+W'])	—	src/shared/keybindings/definitions-core-2.ts:156
+tab.rename	Rename active tab	Tabs	tabs	{ darwin: ['Mod+R'], linux: [], win32: [] }	—	src/shared/keybindings/definitions-core-2.ts:164
+tab.reopenClosed	Reopen closed tab	Tabs	tabs	platformBindings(['Mod+Shift+T'])	—	src/shared/keybindings/definitions-core-2.ts:178
+tab.nextSameType	Next tab (same type)	Tab Navigation	tabs	platformBindings(['Mod+Alt+BracketRight'])	nextKind	src/shared/keybindings/definitions-core-2.ts:186
+tab.previousSameType	Previous tab (same type)	Tab Navigation	tabs	platformBindings(['Mod+Alt+BracketLeft'])	prevKind	src/shared/keybindings/definitions-core-2.ts:195
+tab.nextAllTypes	Next tab (all types)	Tab Navigation	tabs	platformBindings(['Mod+Shift+BracketRight'])	nextTab	src/shared/keybindings/definitions-core-2.ts:203
+tab.previousAllTypes	Previous tab (all types)	Tab Navigation	tabs	platformBindings(['Mod+Shift+BracketLeft'])	prevTab	src/shared/keybindings/definitions-core-2.ts:211
+tab.previousRecent	Previous recent tab	Tab Navigation	tabs	platformBindings(['Ctrl+Tab'])	—	src/shared/keybindings/definitions-core-2.ts:219
+tab.nextTerminal	Next terminal tab	Tab Navigation	tabs	platformBindings(['Ctrl+PageDown'])	nextTerminal	src/shared/keybindings/definitions-core-2.ts:228
+tab.previousTerminal	Previous terminal tab	Tab Navigation	tabs	platformBindings(['Ctrl+PageUp'])	prevTerminal	src/shared/keybindings/definitions-core-2.ts:237
+tab.selectByIndex	Select Tab 1–9	Tab Navigation	tabs	{ darwin: ['Ctrl+1'], linux: ['Alt+1'], win32: ['Alt+1'] }	—	src/shared/keybindings/definitions-core-2.ts:246
+tab.openQuickCommandsMenu	Toggle Quick Commands menu	Quick Commands	tabs	platformBindings([])	—	src/shared/keybindings/definitions-core-2.ts:260
+browser.find	Find in Browser	Browser	browser	platformBindings(['Mod+F'])	—	src/shared/keybindings/definitions-core-2.ts:270
+browser.back	Go Back in Browser	Browser	browser	{ darwin: ['Mod+BracketLeft'], linux: ['Alt+ArrowLeft'], win32: ['Alt+ArrowLeft'] }	—	src/shared/keybindings/definitions-core-2.ts:278
+browser.forward	Go Forward in Browser	Browser	browser	{ darwin: ['Mod+BracketRight'], linux: ['Alt+ArrowRight'], win32: ['Alt+ArrowRight'] }	—	src/shared/keybindings/definitions-core-2.ts:290
+browser.showHistory	Show Browser History	Browser	browser	{ darwin: ['Mod+Y'], linux: ['Mod+H'], win32: ['Mod+H'] }	—	src/shared/keybindings/definitions-core-2.ts:302
+browser.reload	Reload Browser Page	Browser	browser	platformBindings(['Mod+R'])	—	src/shared/keybindings/definitions-core-3.ts:5
+browser.hardReload	Hard Reload Browser Page	Browser	browser	platformBindings(['Mod+Shift+R'])	—	src/shared/keybindings/definitions-core-3.ts:13
+browser.focusAddressBar	Focus Browser Address Bar	Browser	browser	platformBindings(['Mod+L'])	—	src/shared/keybindings/definitions-core-3.ts:21
+browser.grabElement	Grab Page Element	Browser	browser	platformBindings(['Mod+C'])	—	src/shared/keybindings/definitions-core-3.ts:29
+browser.annotateElement	Annotate Page Element	Browser	browser	{ darwin: ['Mod+Shift+C'], linux: ['Alt+Shift+N'], win32: ['Alt+Shift+N'] }	—	src/shared/keybindings/definitions-core-3.ts:37
+editor.find	Find in editor	Editors	editor	platformBindings(['Mod+F'])	—	src/shared/keybindings/definitions-core-3.ts:50
+editor.replace	Replace in editor	Editors	editor	{ darwin: ['Mod+Alt+F'], linux: ['Mod+H'], win32: ['Mod+H'] }	—	src/shared/keybindings/definitions-core-3.ts:58
+editor.save	Save File	Editors	editor	platformBindings(['Mod+S'])	—	src/shared/keybindings/definitions-core-3.ts:71
+editor.markdownPreview	Show Markdown Preview	Editors	editor	platformBindings(['Mod+Shift+V'])	—	src/shared/keybindings/definitions-core-3.ts:79
+editor.toggleWordWrap	Toggle Word Wrap	Editors	editor	platformBindings(['Alt+Z'])	—	src/shared/keybindings/definitions-core-3.ts:87
+editor.toggleChangesView	Toggle Changes View	Editors	editor	platformBindings([])	—	src/shared/keybindings/definitions-core-3.ts:96
+editor.copyContext	Copy Context	Editors	editor	platformBindings(['Mod+Alt+C'])	—	src/shared/keybindings/definitions-core-3.ts:105
+editor.previousChange	Go to Previous Change	Editors	editor	platformBindings(['Shift+F7'])	—	src/shared/keybindings/definitions-core-3.ts:114
+editor.nextChange	Go to Next Change	Editors	editor	platformBindings(['F7'])	—	src/shared/keybindings/definitions-core-3.ts:123
+editor.addReviewNote	Add Review Note	Editors	editor	platformBindings(['Mod+Shift+A'])	—	src/shared/keybindings/definitions-core-3.ts:132
+sourceControl.sendReviewNotes	Send Review Notes to Agent	Global	global	platformBindings([])	—	src/shared/keybindings/definitions-core-3.ts:141
+fileExplorer.undo	Undo file operation	File Explorer	fileExplorer	platformBindings(['Mod+Z'])	—	src/shared/keybindings/definitions-core-3.ts:161
+fileExplorer.redo	Redo file operation	File Explorer	fileExplorer	{ darwin: ['Mod+Shift+Z'], linux: ['Mod+Shift+Z', 'Ctrl+Y'], win32: ['Mod+Shift+Z', 'Ctrl+Y'] }	—	src/shared/keybindings/definitions-core-3.ts:169
+fileExplorer.copyPath	Copy file path	File Explorer	fileExplorer	{ darwin: ['Mod+Alt+C'], linux: ['Alt+Shift+C'], win32: ['Alt+Shift+C'] }	—	src/shared/keybindings/definitions-core-3.ts:181
+fileExplorer.copyRelativePath	Copy relative file path	File Explorer	fileExplorer	platformBindings(['Mod+Alt+Shift+C'])	—	src/shared/keybindings/definitions-core-3.ts:193
+fileExplorer.delete	Delete file	File Explorer	fileExplorer	{ darwin: ['Mod+Backspace', 'Delete'], linux: ['Delete'], win32: ['Delete'] }	—	src/shared/keybindings/definitions-core-3.ts:201
+fileExplorer.toggleDotfiles	Toggle dotfiles	File Explorer	fileExplorer	platformBindings(['Mod+Shift+Period'])	—	src/shared/keybindings/definitions-core-3.ts:214
+settings.search	Search Settings	Settings	settings	platformBindings(['Mod+F'])	search	src/shared/keybindings/definitions-core-3.ts:233
+page.search	Search this page	Global	global	platformBindings(['Mod+F'])	—	src/shared/keybindings/definitions-core-3.ts:241
+terminal.copySelection	Copy terminal selection	Terminal Panes	terminal	{ darwin: ['Mod+C'], linux: ['Ctrl+Shift+C', 'Ctrl+C'], win32: ['Ctrl+Shift+C', 'Ctrl+C'] }	—	src/shared/keybindings/definitions-core-3.ts:249
+terminal.selectAll	Select all terminal text	Terminal Panes	terminal	{ darwin: ['Mod+A'], linux: ['Ctrl+Shift+A'], win32: ['Ctrl+Shift+A'] }	—	src/shared/keybindings/definitions-core-3.ts:261
+terminal.paste	Paste into terminal	Terminal Panes	terminal	{ darwin: ['Mod+V'], linux: ['Ctrl+V', 'Ctrl+Shift+V', 'Shift+Insert'], win32: ['Ctrl+V', 'Ctrl+Shift+V', 'Shift+Insert'] }	—	src/shared/keybindings/definitions-core-3.ts:273
+terminal.search	Search active pane	Terminal Panes	terminal	platformBindings(['Mod+F'])	—	src/shared/keybindings/definitions-core-3.ts:285
+terminal.clear	Clear active pane	Terminal Panes	terminal	platformBindings([])	—	src/shared/keybindings/definitions-core-3.ts:293
+terminal.focusNextPane	Focus next pane	Terminal Panes	terminal	platformBindings(['Mod+BracketRight'])	—	src/shared/keybindings/definitions-core-3.ts:301
+terminal.focusPreviousPane	Focus previous pane	Terminal Panes	terminal	platformBindings(['Mod+BracketLeft'])	—	src/shared/keybindings/definitions-core-4.ts:7
+terminal.equalizePaneSizes	Equalize pane sizes	Terminal Panes	terminal	platformBindings([])	equalize	src/shared/keybindings/definitions-core-4.ts:15
+terminal.expandPane	Expand / collapse pane	Terminal Panes	terminal	platformBindings(['Mod+Shift+Enter'])	—	src/shared/keybindings/definitions-core-4.ts:23
+terminal.setTitle	Set Title…	Terminal Panes	terminal	platformBindings([])	—	src/shared/keybindings/definitions-core-4.ts:31
+sidebar.projects.toggleCollapse	Collapse / Expand All Projects	Global	global	{ darwin: ['Mod+Alt+P'], linux: ['Mod+Shift+H'], win32: ['Mod+Shift+H'] }	—	src/shared/keybindings/definitions-core-4.ts:39
+chat.find	Find in chat	Chat	chat	platformBindings(['Mod+F'])	—	src/shared/keybindings/definitions-core-4.ts:51
+terminal.toggleNativeChat	Switch between Chat UI and terminal	Chat	terminal	{ darwin: ['Mod+Shift+J'], // Why: Ctrl+Alt chords skip the physical-key fallback (AltGr guard), so a // letter primary would fail on non-Latin layouts and IMEs. Mod+Shift+J stays // as the alias wherever Search everything is remapped or terminal-first. linux: WINDOWS_LINUX_TOGGLE_BINDINGS, win32: WINDOWS_LINUX_TOGGLE_BINDINGS }	—	src/shared/keybindings/definitions-core-4.ts:59
+sidebar.childWorkspaces.toggle	Toggle Child Workspaces	Global	global	platformBindings([])	—	src/shared/keybindings/definitions-core-4.ts:76
+terminal.clearPaneTitle	Clear Pane Title	Terminal Panes	terminal	platformBindings([])	—	src/shared/keybindings/definitions-core-4.ts:98
+terminal.copySessionId	Copy Session ID	Terminal Panes	terminal	platformBindings([])	—	src/shared/keybindings/definitions-core-4.ts:106
+terminal.closePane	Close active pane	Terminal Panes	terminal	platformBindings(['Mod+W'])	—	src/shared/keybindings/definitions-core-4.ts:114
+terminal.splitRight	Split terminal right	Terminal Panes	terminal	{ darwin: ['Mod+D'], linux: ['Mod+Shift+D'], win32: ['Mod+Shift+D'] }	splitRight	src/shared/keybindings/definitions-core-4.ts:122
+terminal.splitDown	Split terminal down	Terminal Panes	terminal	{ darwin: ['Mod+Shift+D'], linux: ['Alt+Shift+D'], win32: ['Alt+Shift+D'] }	—	src/shared/keybindings/definitions-core-4.ts:134
+terminal.switchInputSource	Switch input source / language (native)	Terminal Panes	terminal	{ darwin: [], linux: [], win32: [] }	—	src/shared/keybindings/definitions-core-4.ts:146
+tab.moveLeft	Move active tab left	Tabs	tabs	platformBindings([])	—	src/shared/keybindings/definitions-core-4.ts:171
+tab.moveRight	Move active tab right	Tabs	tabs	platformBindings([])	—	src/shared/keybindings/definitions-core-4.ts:179
+botItem.back	Back to Items	Bots	botItem	{ darwin: ['Mod+BracketLeft'], linux: ['Alt+ArrowLeft'], win32: ['Alt+ArrowLeft'] }	—	src/shared/keybindings/definitions-core-4.ts:187
+botItem.previous	Previous item	Bots	botItem	platformBindings(['Mod+Alt+ArrowUp'])	—	src/shared/keybindings/definitions-core-4.ts:202
+botItem.next	Next item	Bots	botItem	platformBindings(['Mod+Alt+ArrowDown'])	—	src/shared/keybindings/definitions-core-4.ts:212
+editor.navigateBack	Navigate Back	Editors	editor	{ darwin: ['Ctrl+Minus'], linux: ['Alt+ArrowLeft'], win32: ['Alt+ArrowLeft'] }	—	src/shared/keybindings/definitions-core-4.ts:221
+editor.navigateForward	Navigate Forward	Editors	editor	{ darwin: ['Ctrl+Shift+Underscore', 'Ctrl+Shift+Minus'], linux: ['Alt+ArrowRight'], win32: ['Alt+ArrowRight'] }	—	src/shared/keybindings/definitions-core-4.ts:234
+editor.goToSymbolInWorkspace	Go to Symbol in Workspace	Editors	editor	platformBindings(['Mod+Shift+S'])	—	src/shared/keybindings/definitions-core-4.ts:247
+tab.newAgent.claude	New Claude tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:5
+tab.newAgent.claude-agent-teams	New Claude Agent Teams tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:6
+tab.newAgent.codebuddy	New CodeBuddy tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:7
+tab.newAgent.openclaude	New OpenClaude tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:8
+tab.newAgent.codex	New Codex tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:9
+tab.newAgent.devin	New Devin tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:10
+tab.newAgent.ante	New Ante tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:11
+tab.newAgent.trae	New Trae tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:12
+tab.newAgent.muse	New Muse tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:13
+tab.newAgent.dsh	New DeepSeek Harness tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:14
+tab.newAgent.reasonix	New Reasonix tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:15
+tab.newAgent.zcode	New ZCode tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:16
+tab.newAgent.autohand	New Autohand Code tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:17
+tab.newAgent.opencode	New OpenCode tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:18
+tab.newAgent.opencode2	New OpenCode 2 tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:19
+tab.newAgent.mimo-code	New MiMo Code tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:20
+tab.newAgent.minimax-code	New MiniMax Code tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:21
+tab.newAgent.pi	New Pi tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:22
+tab.newAgent.omp	New OMP tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:23
+tab.newAgent.prime-agent	New Prime Agent tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:24
+tab.newAgent.qoder	New Qoder CLI tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:25
+tab.newAgent.qoder-cn	New Qoder CLI China tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:26
+tab.newAgent.gemini	New Gemini tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:27
+tab.newAgent.antigravity	New Antigravity tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:28
+tab.newAgent.aider	New Aider tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:29
+tab.newAgent.goose	New Goose tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:30
+tab.newAgent.amp	New Amp tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:31
+tab.newAgent.kilo	New Kilocode tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:32
+tab.newAgent.kiro	New Kiro tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:33
+tab.newAgent.crush	New Charm tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:34
+tab.newAgent.aug	New Auggie tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:35
+tab.newAgent.cline	New Cline tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:36
+tab.newAgent.codebuff	New Codebuff tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:37
+tab.newAgent.freebuff	New Freebuff tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:38
+tab.newAgent.command-code	New Command Code tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:39
+tab.newAgent.continue	New Continue tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:40
+tab.newAgent.cursor	New Cursor tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:41
+tab.newAgent.droid	New Droid tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:42
+tab.newAgent.kimi	New Kimi tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:43
+tab.newAgent.mistral-vibe	New Mistral Vibe tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:44
+tab.newAgent.qwen-code	New Qwen Code tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:45
+tab.newAgent.rovo	New Rovo Dev tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:46
+tab.newAgent.hermes	New Hermes tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:47
+tab.newAgent.openclaw	New OpenClaw tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:48
+tab.newAgent.copilot	New GitHub Copilot tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:49
+tab.newAgent.grok	New Grok tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:50
+tab.newAgent.jcode	New Jcode tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:51

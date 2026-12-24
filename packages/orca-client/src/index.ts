@@ -156,3 +156,6 @@ export {
   type OrcaComputerState,
   type TreeElement,
 } from './computer.js'
+export { orcaHostPreferences } from './host-preferences.js'
+export { orcaProjectPreferences } from './project-preferences.js'
+export { orcaLaunchPreferences } from './launch-preferences.js'

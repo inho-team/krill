@@ -1,0 +1,1589 @@
+분류	컨트롤	표시명 또는 식	현재값 식	필드 후보	선택지 리터럴	비활성 조건	위치
+accounts	CodexResetActionButton	—	—	—	—	—	accounts/account-card-usage.tsx:377
+accounts	AccountRowActionButton	refreshLabel	—	—	—	refreshDisabled	accounts/account-card-usage.tsx:387
+accounts	Button	`${t('accounts.directory.details', 'Details')} · ${identity}`	—	—	—	—	accounts/account-card.tsx:146
+accounts	Button	`${switchText} · ${identity}`	—	—	—	selectDisabled || selecting || editing	accounts/account-card.tsx:207
+accounts	ImeInput	label	query	—	—	—	accounts/account-directory.tsx:184
+accounts	AccountRowActionButton	Clear search	—	—	—	—	accounts/account-directory.tsx:200
+accounts	AccountRowActionButton	Refresh Claude and Codex usage	—	—	—	model.wslCapabilitiesLoading || model.accountRuntimeUnavailable	accounts/account-directory.tsx:208
+accounts	Button	—	—	—	—	—	accounts/account-directory.tsx:227
+accounts	Button	Clear	—	—	—	—	accounts/account-directory.tsx:259
+accounts	Input	Account name	value	—	—	—	accounts/account-name-inline-edit.tsx:102
+accounts	Button	Retry	—	—	—	—	accounts/account-roster-status.tsx:18
+accounts	Button	More actions for {{label}}	—	—	—	allDisabled	accounts/account-row-more-menu.tsx:85
+accounts	DropdownMenuItem	Reapply account	—	—	—	reapply.disabled	accounts/account-row-more-menu.tsx:117
+accounts	DropdownMenuItem	Rename	—	—	—	rename.disabled || rename.pending	accounts/account-row-more-menu.tsx:123
+accounts	DropdownMenuItem	signInAgain.pending ? ( <LoadingSpinner className="size-3.5" /> ) : ( <LogIn className="size-3.5" /> ) signInAgain.label	—	—	—	signInAgain.disabled || signInAgain.pending	accounts/account-row-more-menu.tsx:135
+accounts	DropdownMenuItem	Copy sign-in link instead	—	—	—	copySignInLink.disabled	accounts/account-row-more-menu.tsx:148
+accounts	DropdownMenuItem	pause.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" /> pause.paused ? t('accounts.pause.resume', 'Resume account for auto switching') : t('accounts.pause.pause', 'Pause account from auto switching')	—	—	—	pause.disabled	accounts/account-row-more-menu.tsx:154
+accounts	DropdownMenuItem	remove.label	—	—	—	remove.disabled	accounts/account-row-more-menu.tsx:165
+accounts	Button	label	—	—	—	—	accounts/account-switching-behavior.tsx:114
+accounts	Switch	—	!pausedAccounts.isPaused(provider, account.id)	pausedAccounts	—	—	accounts/account-switching-behavior.tsx:201
+accounts	Button	Done	—	—	—	—	accounts/account-switching-behavior.tsx:214
+accounts	Button	Cancel	—	—	—	—	accounts/accounts-pane-removal-dialogs.tsx:66
+accounts	Button	Remove account	—	—	—	—	accounts/accounts-pane-removal-dialogs.tsx:69
+accounts	Button	Cancel	—	—	—	—	accounts/accounts-pane-removal-dialogs.tsx:110
+accounts	Button	Remove account	—	—	—	—	accounts/accounts-pane-removal-dialogs.tsx:113
+accounts	Button	label	—	—	—	—	accounts/add-account-dropdown.tsx:24
+accounts	AccountRowActionButton	Cancel	—	—	—	—	accounts/add-account-menu.tsx:87
+accounts	Button	`${signInAgainLabel} · ${identity}`	—	—	—	isBusy	accounts/claude/accounts-pane-claude-account-row.tsx:159
+accounts	Button	Dismiss	—	claudeCopiedSystemDefaultNoticeDismissed	—	—	accounts/claude/accounts-pane-claude-section.tsx:260
+accounts	SearchableSetting	title	—	claudeOAuthUsageEnabled	—	—	accounts/claude/claude-oauth-usage-setting.tsx:28
+accounts	Button	About Claude usage checks	—	—	—	—	accounts/claude/claude-oauth-usage-setting.tsx:41
+accounts	Switch	—	settings.claudeOAuthUsageEnabled !== false	claudeOAuthUsageEnabled	—	—	accounts/claude/claude-oauth-usage-setting.tsx:58
+accounts	Button	More sign-in options	—	—	—	disabled	accounts/claude/claude-sign-in-link-menu.tsx:59
+accounts	DropdownMenuItem	Copy sign-in link instead	—	—	—	—	accounts/claude/claude-sign-in-link-menu.tsx:70
+accounts	Button	status === 'copied' ? <Check /> : <Copy /> status === 'copied' ? t('auto.components.settings.AccountsPane.codexLoginLinkCopied', 'Copied') : t('auto.components.settings.AccountsPane.codexLoginLinkCopy', 'Copy link')	—	—	—	—	accounts/codex/CodexLoginLinkNotice.tsx:27
+accounts	Button	Open	—	—	—	—	accounts/codex/CodexLoginLinkNotice.tsx:33
+accounts	Button	`${signInAgainLabel} · ${identity}`	—	—	—	isBusy	accounts/codex/accounts-pane-codex-account-row.tsx:247
+accounts	Button	Unlink	—	—	—	—	accounts/orca/LinkedAccountsList.tsx:66
+accounts	Button	Cancel	—	—	—	—	accounts/orca/LinkedAccountsList.tsx:99
+accounts	Button	Unlink	—	—	—	—	accounts/orca/LinkedAccountsList.tsx:102
+accounts	UnlinkButton	label	—	—	—	—	accounts/orca/LinkedAccountsList.tsx:148
+accounts	Button	Cancel	—	—	—	—	accounts/orca/LinkedAccountsList.tsx:157
+accounts	Button	Link	—	—	—	—	accounts/orca/LinkedAccountsList.tsx:177
+accounts	Button	label	—	—	—	—	accounts/orca/LinkedAccountsList.tsx:216
+accounts	DropdownMenuItem	Icon ? <Icon className="size-3.5" /> : null linksBySource.has(source) ? ( <span className="text-xs text-muted-foreground"> {t('settings.linkedAccounts.anotherAccount', 'Another account')} </span> ) : null	—	—	—	—	accounts/orca/LinkedAccountsList.tsx:229
+accounts	Button	Try again	—	—	—	—	accounts/orca/LinkedAccountsSettings.tsx:123
+accounts	Button	Sign out	—	—	—	signingOut	accounts/orca/OrcaAccountSettingsPane.tsx:144
+accounts	OrcaSignInButton	authStatus?.state === 'reconnect-required' ? t('auto.components.settings.orcaAccount.signInAgain', 'Sign in again') : t('auto.components.settings.orcaAccount.signIn', 'Sign in to O	—	—	—	!canConnect	accounts/orca/OrcaAccountSettingsPane.tsx:154
+accounts	Button	reportingDetails	—	—	—	—	accounts/orca/OrcaAccountSettingsPane.tsx:183
+accounts	Button	Manage in browser	—	—	—	—	accounts/orca/OrcaConsoleRow.tsx:52
+accounts	Button	label	—	—	—	—	accounts/provider-account-list.tsx:34
+accounts	Button	Refresh accounts	—	—	—	busy	accounts/providers/AntigravityAccountsSection.tsx:341
+accounts	AntigravityChatAuthMenuItem	googleLabel	—	—	—	—	accounts/providers/AntigravityAddAccountMenu.tsx:48
+accounts	Button	Sign in again	—	—	—	busy || signIn.signInDisabled	accounts/providers/AntigravityAgyAccountRows.tsx:78
+accounts	Button	Save	—	—	—	busy	accounts/providers/AntigravityAgyAccountRows.tsx:89
+accounts	Button	Retry	—	—	—	busy	accounts/providers/AntigravityAgyAccountRows.tsx:167
+accounts	Button	Sign in with Google	—	—	—	signIn.signInDisabled	accounts/providers/AntigravityAgyAccountRows.tsx:211
+accounts	AgentCliUpdateButton	—	—	—	—	—	accounts/providers/AntigravityAgyCliRow.tsx:77
+accounts	Button	checking ? <Loader2 className="animate-spin" /> : null Check again	—	—	—	checking	accounts/providers/AntigravityAgyCliRow.tsx:79
+accounts	Button	Show account	—	—	—	busy	accounts/providers/AntigravityAgySignedInCard.tsx:31
+accounts	Button	signInAgainLabel	—	—	—	busy || signInAgain.disabled	accounts/providers/AntigravitySavedAccountCard.tsx:189
+accounts	SearchableSetting	label	—	—	—	—	accounts/providers/AutomaticAccountSwitchingSetting.tsx:135
+accounts	SettingsSwitchRow	<SettingsTitleWithBadge title={ <> <span className="@max-[440px]/providers:hidden">{label}</span> <span className="@min-[440px]/providers:hidden"> {t('accounts.directory.autoShort'	enabled	—	—	saving	accounts/providers/AutomaticAccountSwitchingSetting.tsx:136
+accounts	Button	refreshing ? ( <Loader2 className="size-3 animate-spin" /> ) : ( <RefreshCw className="size-3" /> ) Refresh usage	—	—	—	refreshing	accounts/providers/CopilotAccountsSection.tsx:243
+accounts	SearchableSetting	AI credits	—	—	—	—	accounts/providers/CopilotAccountsSection.tsx:260
+accounts	SearchableSetting	Usage	—	—	—	—	accounts/providers/CopilotAccountsSection.tsx:316
+accounts	Button	refreshing ? ( <Loader2 className="size-3 animate-spin" /> ) : ( <RefreshCw className="size-3" /> ) Refresh usage	—	—	—	refreshing	accounts/providers/CursorAccountsSection.tsx:201
+accounts	SearchableSetting	Plan usage	—	—	—	—	accounts/providers/CursorAccountsSection.tsx:218
+accounts	SearchableSetting	Usage	—	—	—	—	accounts/providers/CursorAccountsSection.tsx:265
+accounts	Button	refreshing ? ( <Loader2 className="size-3 animate-spin" /> ) : ( <RefreshCw className="size-3" /> ) Refresh usage	—	—	—	refreshing	accounts/providers/GrokAccountsSection.tsx:155
+accounts	SearchableSetting	usageIsWeekly ? t('auto.components.settings.GrokAccountsSection.a8f3e2c1b4', 'Weekly credits') : t('auto.components.settings.GrokAccountsSection.e6dadc1e2b', 'Monthly usage')	—	—	—	—	accounts/providers/GrokAccountsSection.tsx:172
+accounts	SearchableSetting	Usage	—	—	—	—	accounts/providers/GrokAccountsSection.tsx:211
+accounts	DropdownMenuItem	copied ? t('accounts.managedData.copied', 'Copied') : t('accounts.managedData.add', 'Copy setup command')	—	—	—	—	accounts/providers/ManagedDataAccountsSection.tsx:169
+accounts	DropdownMenuItem	Refresh accounts	—	—	—	busy	accounts/providers/ManagedDataAccountsSection.tsx:183
+accounts	Button	Cancel	—	—	—	—	accounts/providers/ManagedDataAccountsSection.tsx:288
+accounts	Button	Remove	—	—	—	—	accounts/providers/ManagedDataAccountsSection.tsx:291
+accounts	Button	refreshing ? ( <Loader2 className="size-3 animate-spin" /> ) : ( <RefreshCw className="size-3" /> ) Refresh usage	—	—	—	refreshing	accounts/providers/RemoteCliUsageAccountsSection.tsx:233
+accounts	SearchableSetting	usage?.weekly ? t('auto.components.settings.GrokAccountsSection.a8f3e2c1b4', 'Weekly credits') : t('auto.components.settings.GrokAccountsSection.e6dadc1e2b', 'Monthly usage')	—	—	—	—	accounts/providers/RemoteCliUsageAccountsSection.tsx:250
+accounts	SearchableSetting	Plan usage	—	—	—	—	accounts/providers/RemoteCliUsageAccountsSection.tsx:291
+accounts	SearchableSetting	AI credits	—	—	—	—	accounts/providers/RemoteCliUsageAccountsSection.tsx:334
+accounts	SearchableSetting	Use Gemini CLI credentials	—	geminiCliOAuthEnabled	—	—	accounts/providers/accounts-pane-gemini-section.tsx:37
+accounts	Switch	Use Gemini CLI credentials (experimental)	settings.geminiCliOAuthEnabled	geminiCliOAuthEnabled	—	—	accounts/providers/accounts-pane-gemini-section.tsx:61
+accounts	SearchableSetting	OpenCode Go session cookie	—	opencodeSessionCookie	—	—	accounts/providers/accounts-pane-opencode-section.tsx:39
+accounts	DebouncedSettingsTextInput	auth=…; __Host-console_session=…	settings.opencodeSessionCookie	opencodeSessionCookie	—	—	accounts/providers/accounts-pane-opencode-section.tsx:52
+accounts	Button	Clear	—	opencodeSessionCookie	—	—	accounts/providers/accounts-pane-opencode-section.tsx:65
+accounts	SearchableSetting	OpenCode Go workspace ID	—	opencodeWorkspaceId	—	—	accounts/providers/accounts-pane-opencode-section.tsx:96
+accounts	DebouncedSettingsTextInput	wrk_… (leave blank for automatic lookup)	settings.opencodeWorkspaceId	opencodeWorkspaceId	—	—	accounts/providers/accounts-pane-opencode-section.tsx:109
+accounts	Button	Clear	—	opencodeWorkspaceId	—	—	accounts/providers/accounts-pane-opencode-section.tsx:122
+accounts	SearchableSetting	title	—	—	ask, restart, keep	—	accounts/running-session-switch-setting.tsx:43
+accounts	Select	—	value ?? 'ask'	—	ask, restart, keep	—	accounts/running-session-switch-setting.tsx:54
+accounts	SelectItem	Restart idle sessions	ask	—	ask	—	accounts/running-session-switch-setting.tsx:66
+accounts	SelectItem	Always restart	restart	—	restart	—	accounts/running-session-switch-setting.tsx:69
+accounts	SelectItem	Never restart	keep	—	keep	—	accounts/running-session-switch-setting.tsx:72
+accounts	SearchableSetting	Account location	—	localAccountRuntime, localAccountWslDistro	host, wsl	—	accounts/scope/accounts-pane-location-section.tsx:42
+accounts	SettingsRow	Account location	—	localAccountRuntime, localAccountWslDistro	host, wsl	—	accounts/scope/accounts-pane-location-section.tsx:51
+accounts	SettingsSegmentedControl	wslSupportedPlatform && accountRuntime.runtime === 'wsl' ? ( <Select value={accountRuntime.wslDistro ?? WSL_DEFAULT_DISTRO_KEY} onValueChange={(value) => void updateAccountLocation	accountRuntime.runtime	localAccountRuntime, localAccountWslDistro	host, wsl	—	accounts/scope/accounts-pane-location-section.tsx:67
+accounts	Select	—	accountRuntime.wslDistro ?? WSL_DEFAULT_DISTRO_KEY	localAccountRuntime, localAccountWslDistro	—	wslCapabilitiesLoading || !wslAvailable	accounts/scope/accounts-pane-location-section.tsx:86
+accounts	SelectItem	WSL default	WSL_DEFAULT_DISTRO_KEY	—	—	—	accounts/scope/accounts-pane-location-section.tsx:106
+accounts	SelectItem	distro	distro	—	—	—	accounts/scope/accounts-pane-location-section.tsx:110
+accounts	Button	status === 'copied' ? <Check /> : <Copy /> status === 'copied' ? t('accounts.hostSignIn.copied', 'Copied') : status === 'failed' ? t('accounts.hostSignIn.copyFailed', 'Could not copy') : props.label	—	—	—	—	accounts/sign-in/HostAccountSignInPrompt.tsx:25
+accounts	Input	—	code	—	—	pending	accounts/sign-in/HostAccountSignInPrompt.tsx:69
+accounts	Button	Continue	—	—	—	pending || !trimmed	accounts/sign-in/HostAccountSignInPrompt.tsx:82
+accounts	Button	Cancel	—	—	—	—	accounts/sign-in/HostAccountSignInPrompt.tsx:129
+accounts	CopyButton	Copy link	—	—	—	—	accounts/sign-in/HostAccountSignInPrompt.tsx:146
+accounts	Button	Open	—	—	—	—	accounts/sign-in/HostAccountSignInPrompt.tsx:147
+accounts	CopyButton	Copy code	—	—	—	—	accounts/sign-in/HostAccountSignInPrompt.tsx:161
+accounts	DropdownMenuItem	label	—	—	—	props.disabled || pending	accounts/sign-in/sign-in-menu-row.tsx:54
+accounts	DropdownMenuItem	copyLabel	—	—	—	pending && !url	accounts/sign-in/sign-in-menu-row.tsx:65
+accounts	Button	Reorder {{account}}	—	—	—	—	accounts/sortable-account-rows.tsx:119
+accounts	DropdownMenuItem	Move up	—	—	—	!moveUp || saving	accounts/sortable-account-rows.tsx:142
+accounts	DropdownMenuItem	Move down	—	—	—	!moveDown || saving	accounts/sortable-account-rows.tsx:145
+accounts	Button	refreshing ? ( <Loader2 className="size-3 animate-spin" /> ) : ( <RefreshCw className="size-3" /> ) Refresh balance	—	—	—	refreshing	accounts/usage/DeepSeekAccountsSection.tsx:205
+accounts	SearchableSetting	API key	—	—	—	—	accounts/usage/DeepSeekAccountsSection.tsx:234
+accounts	Input	Paste your DeepSeek API key (sk-...)	apiKeyDraft	—	—	credentialBusy || !keyEditable	accounts/usage/DeepSeekAccountsSection.tsx:266
+accounts	Button	credentialBusy ? <Loader2 className="size-3 animate-spin" /> : null apiKeyConfigured ? t('auto.components.settings.DeepSeekAccountsSection.replace', 'Replace') : t('auto.components.settings.DeepSeekAccountsSection.save', 'Save')	—	—	—	credentialBusy || !keyEditable	accounts/usage/DeepSeekAccountsSection.tsx:280
+accounts	Button	Forget key	—	—	—	credentialBusy || !credentialEditable	accounts/usage/DeepSeekAccountsSection.tsx:296
+accounts	SearchableSetting	—	—	—	—	—	accounts/usage/DeepSeekAccountsSection.tsx:317
+accounts	SearchableSetting	MiniMax endpoint	—	minimaxEndpoint	overseas, cn	—	accounts/usage/MiniMaxAccountsSection.tsx:109
+accounts	Select	—	settings?.minimaxEndpoint ?? ''	minimaxEndpoint	overseas, cn	miniMaxCredentialBusy || settingsUnavailable	accounts/usage/MiniMaxAccountsSection.tsx:121
+accounts	SelectItem	option.label	option.value	—	—	—	accounts/usage/MiniMaxAccountsSection.tsx:146
+accounts	SearchableSetting	Group ID override	—	minimaxGroupId	—	—	accounts/usage/MiniMaxAccountsSection.tsx:177
+accounts	DebouncedSettingsTextInput	Use group ID from cookie	settings?.minimaxGroupId ?? ''	minimaxGroupId	—	settingsUnavailable	accounts/usage/MiniMaxAccountsSection.tsx:189
+accounts	SearchableSetting	Usage model names	—	minimaxUsageModels	—	—	accounts/usage/MiniMaxAccountsSection.tsx:203
+accounts	DebouncedSettingsTextInput	general	settings?.minimaxUsageModels ?? ''	minimaxUsageModels	—	settingsUnavailable	accounts/usage/MiniMaxAccountsSection.tsx:215
+accounts	Button	refreshing ? ( <Loader2 className="size-3 animate-spin" /> ) : ( <RefreshCw className="size-3" /> ) Refresh usage	—	—	—	refreshing	accounts/usage/ZcodePlanAccountsSection.tsx:239
+accounts	SearchableSetting	Plan site	—	—	—	—	accounts/usage/ZcodePlanAccountsSection.tsx:265
+accounts	Select	—	site ?? ''	—	—	credentialBusy || !siteEditable	accounts/usage/ZcodePlanAccountsSection.tsx:277
+accounts	SelectItem	siteLabel(option, t)	option	—	—	—	accounts/usage/ZcodePlanAccountsSection.tsx:292
+accounts	SearchableSetting	API key	—	—	—	—	accounts/usage/ZcodePlanAccountsSection.tsx:300
+accounts	Input	Paste your GLM Coding Plan API key	apiKeyDraft	—	—	credentialBusy || !keyEditable	accounts/usage/ZcodePlanAccountsSection.tsx:332
+accounts	Button	credentialBusy ? <Loader2 className="size-3 animate-spin" /> : null apiKeyConfigured ? t('auto.components.settings.ZcodePlanAccountsSection.replace', 'Replace') : t('auto.components.settings.ZcodePlanAccountsSection.save', 'Save')	—	—	—	credentialBusy || !keyEditable	accounts/usage/ZcodePlanAccountsSection.tsx:346
+accounts	Button	Forget key	—	—	—	credentialBusy || !credentialEditable	accounts/usage/ZcodePlanAccountsSection.tsx:362
+accounts	SearchableSetting	Plan usage	—	—	—	—	accounts/usage/ZcodePlanAccountsSection.tsx:385
+accounts	SearchableSetting	MiniMax session cookie	—	—	—	—	accounts/usage/accounts-pane-minimax-credentials.tsx:165
+accounts	Button	How to copy	—	—	—	—	accounts/usage/accounts-pane-minimax-credentials.tsx:191
+accounts	Input	Paste the Cookie header from DevTools	miniMaxCookieDraft	—	—	miniMaxCredentialBusy || !cookieEditable	accounts/usage/accounts-pane-minimax-credentials.tsx:214
+accounts	Button	miniMaxCredentialBusy ? <Loader2 className="size-3 animate-spin" /> : null miniMaxConfigured ? t('auto.components.settings.AccountsPane.f38b9cc4bd', 'Replace') : t('auto.components.settings.AccountsPane.590a3130f9', 'Save')	—	—	—	miniMaxCredentialBusy || !cookieEditable	accounts/usage/accounts-pane-minimax-credentials.tsx:228
+accounts	Button	Forget cookie	—	—	—	miniMaxCredentialBusy || !editable	accounts/usage/accounts-pane-minimax-credentials.tsx:244
+accounts	SearchableSetting	MiniMax API key	—	—	—	—	accounts/usage/accounts-pane-minimax-credentials.tsx:298
+accounts	Input	Paste your MiniMax API key	miniMaxApiKeyDraft	—	—	apiKeyReplaceLocked	accounts/usage/accounts-pane-minimax-credentials.tsx:346
+accounts	Button	miniMaxCredentialBusy ? <Loader2 className="size-3 animate-spin" /> : null miniMaxApiKeyConfigured ? t('auto.components.settings.AccountsPane.f38b9cc4bd', 'Replace') : t('auto.components.settings.AccountsPane.590a3130f9', 'Save')	—	—	—	apiKeyReplaceLocked	accounts/usage/accounts-pane-minimax-credentials.tsx:360
+accounts	Button	Forget key	—	—	—	apiKeyLocked	accounts/usage/accounts-pane-minimax-credentials.tsx:376
+accounts	SearchableSetting	OpenCode Go API key	—	—	—	—	accounts/usage/accounts-pane-opencode-credentials.tsx:62
+accounts	Input	Leave blank to use the key saved by /connect or OPENCODE_API_KEY	draft	—	—	busy	accounts/usage/accounts-pane-opencode-credentials.tsx:95
+accounts	Button	configured ? t('auto.components.settings.AccountsPane.f38b9cc4bd', 'Replace') : t('auto.components.settings.AccountsPane.590a3130f9', 'Save')	—	—	—	busy	accounts/usage/accounts-pane-opencode-credentials.tsx:109
+accounts	Button	Clear	—	—	—	busy	accounts/usage/accounts-pane-opencode-credentials.tsx:123
+advanced	SearchableSetting	getAdvancedSearchEntry().http1Compatibility.title	—	—	—	—	advanced/AdvancedPane.tsx:63
+advanced	button	Explain HTTP/1.1 compatibility	—	—	—	—	advanced/AdvancedPane.tsx:79
+advanced	Switch	—	http1CompatibilityEnabled	—	—	—	advanced/AdvancedPane.tsx:104
+advanced	Button	http1CompatibilityRelaunching ? ( <Loader2 className="size-3.5 animate-spin" /> ) : ( <RotateCw className="size-3.5" /> ) Restart	—	—	—	http1CompatibilityRelaunching	advanced/AdvancedPane.tsx:124
+advanced	SearchableSetting	Bun AOT runtime	—	—	—	—	advanced/BunAotRuntimeExperimentalSetting.tsx:140
+advanced	Switch	Toggle Bun AOT runtime	enabled || isBusy	—	—	relaunching	advanced/BunAotRuntimeExperimentalSetting.tsx:165
+advanced	Button	relaunching ? t('settings.experimental.bunAotRuntime.restarting', 'Restarting…') : t('settings.experimental.bunAotRuntime.restartNow', 'Restart now')	—	—	—	relaunching	advanced/BunAotRuntimeExperimentalSetting.tsx:189
+advanced	Button	Restart later	—	—	—	—	advanced/BunAotRuntimeExperimentalSetting.tsx:317
+advanced	Button	relaunching ? t('settings.experimental.bunAotRuntime.restarting', 'Restarting…') : t('settings.experimental.bunAotRuntime.restartNow', 'Restart now')	—	—	—	relaunching	advanced/BunAotRuntimeExperimentalSetting.tsx:320
+advanced	Button	Cancel & use standard runtime	—	—	—	—	advanced/BunAotRuntimeExperimentalSetting.tsx:329
+advanced	Button	Retry download	—	—	—	—	advanced/BunAotRuntimeExperimentalSetting.tsx:336
+advanced	Button	—	—	—	—	—	advanced/DevToolsPane.tsx:29
+advanced	Button	Sign out	—	—	—	—	advanced/DevToolsPane.tsx:173
+advanced	OrcaSignInButton	Connect profile	—	—	—	—	advanced/DevToolsPane.tsx:177
+advanced	Button	Refresh status	—	—	—	—	advanced/DevToolsPane.tsx:182
+advanced	DevToastActionButton	—	—	—	—	—	advanced/DevToolsPane.tsx:306
+advanced	SearchableSetting	Pet	—	experimentalPet	—	—	advanced/ExperimentalPane.tsx:120
+advanced	Switch	Pet	settings.experimentalPet	experimentalPet	—	—	advanced/ExperimentalPane.tsx:140
+advanced	SearchableSetting	Put idle agents to sleep	—	experimentalAgentHibernation, agentHibernationIdleMs	—	—	advanced/ExperimentalPane.tsx:152
+advanced	Switch	Toggle agent sleep	agentHibernationEnabled	experimentalAgentHibernation	—	—	advanced/ExperimentalPane.tsx:180
+advanced	SearchableSetting	Shared Codex servers	—	experimentalSharedCodexServers, experimentalSharedCodexServersUserSet	—	—	advanced/ExperimentalPane.tsx:225
+advanced	Switch	Toggle shared Codex servers	sharedCodexServersEnabled	experimentalSharedCodexServers, experimentalSharedCodexServersUserSet	—	—	advanced/ExperimentalPane.tsx:253
+advanced	SearchableSetting	slackQuestionCardsTitle	—	—	—	—	advanced/ExperimentalPane.tsx:285
+advanced	Switch	slackQuestionCardsTitle	slackQuestionCardsEnabled	—	—	slackQuestionCardsDisabled	advanced/ExperimentalPane.tsx:297
+advanced	Switch	Terminal render diagnostics	renderDiagnosticsArmed	—	—	—	advanced/HiddenExperimentalGroup.tsx:53
+advanced	Input	phase.preview.email	typedEmail	—	—	submitting || deleteLocked	advanced/account-deletion/DeleteAccountDialog.tsx:328
+advanced	Button	Check again	—	—	—	—	advanced/account-deletion/DeleteAccountDialog.tsx:350
+advanced	Button	Try again	—	—	—	—	advanced/account-deletion/DeleteAccountDialog.tsx:355
+advanced	Button	submitting ? ( <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> ) : null Delete account	—	—	—	!canDelete	advanced/account-deletion/DeleteAccountDialog.tsx:360
+advanced	Button	—	—	—	—	—	advanced/account-deletion/DeleteAccountDialogContent.tsx:39
+advanced	Button	Open team	—	—	—	openingTeam	advanced/account-deletion/DeleteAccountDialogContent.tsx:97
+advanced	Button	Delete account…	—	—	—	—	advanced/account-deletion/DeleteAccountSection.tsx:23
+advanced	SearchableSetting	Network	—	nodeDistMirrorUrl	—	—	advanced/network/AdvancedNetworkSettingsSection.tsx:230
+advanced	Button	Configure proxy	—	—	—	—	advanced/network/AdvancedNetworkSettingsSection.tsx:259
+advanced	Input	http://proxy.example.com:8080	httpProxyUrlDraft	—	—	—	advanced/network/AdvancedNetworkSettingsSection.tsx:284
+advanced	Input	https://mirror.example.com/nodejs/dist	current.text	—	—	—	advanced/network/NodeDistMirrorSettingField.tsx:51
+advanced	Button	label	—	—	—	—	advanced/uninstall/OrcaUninstallFooter.tsx:26
+advanced	Button	Quit Orca	—	—	—	—	advanced/uninstall/OrcaUninstallFooter.tsx:47
+advanced	Button	getShowInFileManagerLabel(platform, t)	—	—	—	—	advanced/uninstall/OrcaUninstallFooter.tsx:53
+advanced	Button	Open uninstaller	—	—	—	—	advanced/uninstall/OrcaUninstallFooter.tsx:98
+advanced	Button	Try again	—	—	—	—	advanced/uninstall/OrcaUninstallFooter.tsx:162
+advanced	Button	—	—	—	—	!plan || running	advanced/uninstall/OrcaUninstallFooter.tsx:191
+advanced	Button	Retry	—	—	—	—	advanced/uninstall/OrcaUninstallHostRows.tsx:74
+advanced	button	slot	—	—	—	—	advanced/uninstall/OrcaUninstallRowLayout.tsx:76
+advanced	Button	Retry	—	—	—	—	advanced/uninstall/OrcaUninstallRows.tsx:161
+advanced	Button	Retry	—	—	—	—	advanced/uninstall/OrcaUninstallRows.tsx:199
+advanced	Button	verifyDaemon ? t('settings.uninstall.tryAgain', 'Try again') : t('settings.uninstall.retry', 'Retry')	—	—	—	—	advanced/uninstall/OrcaUninstallRows.tsx:245
+agents	SearchableSetting	getAgentCliUpdateCheckTitle(t)	—	—	—	—	agents/AgentsPane.tsx:103
+agents	SettingsSwitchRow	getAgentStatusHooksTitle(t)	enabled	agentStatusHooksEnabled	—	—	agents/AgentsPane.tsx:176
+agents	SettingsSwitchRow	title	settings.claudeSubagentNavigationEnabled !== false	claudeSubagentNavigationEnabled	—	—	agents/AgentsPane.tsx:227
+agents	button	getClaudeSubagentNavigationHelpLabel(t)	—	—	—	—	agents/AgentsPane.tsx:233
+agents	SettingsRow	title	—	—	—	—	agents/AgentsPane.tsx:360
+agents	SettingsSegmentedControl	—	paired && !locked && mode === 'auto' ? 'remind' : mode	—	—	—	agents/AgentsPane.tsx:365
+agents	SettingsSwitchRow	getAgentGeneratedTabTitlesTitle(t)	enabled	tabAutoGenerateTitle	—	—	agents/AgentsPane.tsx:392
+agents	Button	Retry	—	—	—	—	agents/BulkCliConsent.tsx:50
+agents	SettingsRow	label	—	—	—	—	agents/BulkCliConsent.tsx:70
+agents	Select	—	consensus	—	—	(!loading && !value) || saving	agents/BulkCliConsent.tsx:75
+agents	SelectItem	m === 'auto' ? reason : undefined	m	—	—	loading || !value || (m === 'auto' && !!veto)	agents/BulkCliConsent.tsx:91
+agents	Button	listLabel	—	—	—	—	agents/BulkCliConsent.tsx:115
+agents	SearchableSetting	title	—	—	on, auto, off	—	agents/behavior/AgentAwakeSetting.tsx:49
+agents	SettingsSegmentedControl	—	mode	—	on, auto, off	—	agents/behavior/AgentAwakeSetting.tsx:59
+agents	SearchableSetting	Cache timer	—	promptCacheTimerEnabled	—	—	agents/behavior/AgentCacheTimerSection.tsx:36
+agents	Switch	Cache timer	settings.promptCacheTimerEnabled	promptCacheTimerEnabled	—	—	agents/behavior/AgentCacheTimerSection.tsx:63
+agents	SearchableSetting	Timer duration	—	promptCacheTtlMs	300000, 3600000	—	agents/behavior/AgentCacheTimerSection.tsx:80
+agents	Select	—	String(settings.promptCacheTtlMs)	promptCacheTtlMs	300000, 3600000	—	agents/behavior/AgentCacheTimerSection.tsx:100
+agents	SelectItem	5 minutes	300000	—	300000	—	agents/behavior/AgentCacheTimerSection.tsx:108
+agents	SelectItem	1 hour	3600000	—	3600000	—	agents/behavior/AgentCacheTimerSection.tsx:111
+agents	SettingsSwitchRow	getAgentWorkspaceTrustTitle(t)	enabled	agentWorkspaceTrustEnabled	—	—	agents/behavior/AgentWorkspaceTrustSetting.tsx:19
+agents	SettingsSwitchRow	getCodexHistorySharingTitle(t)	enabled	—	—	setting.state !== 'ready' || !hostScope.available	agents/behavior/CodexHistorySharingSetting.tsx:35
+agents	DeleteOrcaChatsSwitch	—	—	—	—	—	agents/behavior/DeleteAgentHistoryWithWorkspaceSetting.tsx:39
+agents	DeleteCliHistorySwitch	—	—	—	—	—	agents/behavior/DeleteAgentHistoryWithWorkspaceSetting.tsx:40
+agents	HistoryDeletionSwitch	—	—	deleteOrcaChatsWithWorkspace	—	—	agents/behavior/DeleteAgentHistoryWithWorkspaceSetting.tsx:56
+agents	LegacyCombinedHistorySwitch	—	—	—	—	—	agents/behavior/DeleteAgentHistoryWithWorkspaceSetting.tsx:61
+agents	HistoryDeletionSwitch	—	—	deleteAgentTranscriptsWithWorkspace	—	—	agents/behavior/DeleteAgentHistoryWithWorkspaceSetting.tsx:115
+agents	HistoryDeletionSwitch	—	—	deleteChatHistoryWithWorkspace	—	—	agents/behavior/DeleteAgentHistoryWithWorkspaceSetting.tsx:177
+agents	SearchableSetting	—	—	—	—	—	agents/behavior/DeleteAgentHistoryWithWorkspaceSetting.tsx:251
+agents	SettingsSwitchRow	<SettingsTitleWithBadge title={<span className="inline-block align-middle">{search.title}</span>} badge={badge} > {setting.state === 'unsupported' ? null : detail} </SettingsTitleW	enabled	—	—	setting.state !== 'ready' || !hostScope.available	agents/behavior/DeleteAgentHistoryWithWorkspaceSetting.tsx:252
+agents	Button	Cancel	—	—	—	—	agents/behavior/DeleteAgentHistoryWithWorkspaceSetting.tsx:284
+agents	Button	Turn on	—	—	—	—	agents/behavior/DeleteAgentHistoryWithWorkspaceSetting.tsx:287
+agents	SearchableSetting	title	—	keepScreenOn	—	—	agents/behavior/KeepScreenOnSetting.tsx:37
+agents	SettingsSwitchRow	title	!awakeOff && (needsScreenOn || settings.keepScreenOn === true)	keepScreenOn	—	awakeOff || needsScreenOn	agents/behavior/KeepScreenOnSetting.tsx:42
+agents	button	label	—	—	—	—	agents/launch/AgentCatalogRow.tsx:166
+agents	button	—	—	—	—	—	agents/launch/AgentCatalogRow.tsx:179
+agents	Switch	{{value0}} availability	isEnabled	—	—	—	agents/launch/AgentCatalogRow.tsx:249
+agents	Button	{{agent}} actions	—	—	—	—	agents/launch/AgentCatalogRow.tsx:262
+agents	DropdownMenuItem	—	—	—	—	—	agents/launch/AgentCatalogRow.tsx:275
+agents	AgentCommandOverrideInput	—	—	—	—	—	agents/launch/AgentCatalogRow.tsx:316
+agents	AgentCommandOverrideInput	environmentEditor ?? ( <div className="mt-2"> <AgentDefaultEnvInput key={agentId} defaultEnv={defaultEnv} envOverride={envOverride} onSaveEnv={onSaveEnv} /> </div> ) sessionSourceHome && ( <div className="mt-2"> <AgentSessionSourceHomeInput key={`${agentId}:${sessionSourceHome.runtimeLabel}:${sessionSourceHome.value}`} runtimeLabel={sessionSour	—	—	—	chatCommand !== undefined	agents/launch/AgentCatalogRow.tsx:334
+agents	AgentDefaultArgsInput	—	—	—	—	—	agents/launch/AgentCatalogRow.tsx:344
+agents	AgentDefaultEnvInput	—	—	—	—	—	agents/launch/AgentCatalogRow.tsx:379
+agents	AgentSessionSourceHomeInput	—	sessionSourceHome.value	—	—	—	agents/launch/AgentCatalogRow.tsx:389
+agents	RefreshButton	—	—	—	—	—	agents/launch/AgentDetectionCatalog.tsx:85
+agents	Button	activeServerEnvironmentId ? t( 'auto.components.settings.AgentsPane.25a41a9aad', 'Re-detect agents installed on this server' ) : t( 'auto.components.settings.AgentsPane.13647f9f80'	—	—	—	isRefreshing	agents/launch/AgentDetectionCatalog.tsx:128
+agents	Button	Retry	—	—	—	—	agents/launch/AgentDetectionCatalog.tsx:199
+agents	Button	isRefreshing ? t('auto.components.settings.AgentsPane.c9b33eb5c0', 'Refreshing…') : t('auto.components.settings.AgentsPane.0d9e293a02', 'Refresh')	—	—	—	isRefreshing	agents/launch/AgentDetectionCatalog.tsx:224
+agents	AgentCliUpdateButton	—	—	—	—	—	agents/launch/AgentLaunchSettingsCatalog.tsx:227
+agents	Button	open ? t('settings.agents.hideAgentDetails', 'Hide {{agent}} details', { agent: agentLabel }) : t('settings.agents.showAgentDetails', 'Show {{agent}} details', { agent: agentLabel	—	—	—	—	agents/launch/AgentRowDetailsToggle.tsx:21
+agents	Select	—	loading ? '' : selectValue	—	—	loading	agents/launch/DefaultAgentSetting.tsx:74
+agents	SelectItem	—	DEFAULT_AGENT_AUTO_VALUE	—	—	—	agents/launch/DefaultAgentSetting.tsx:83
+agents	SelectItem	—	DEFAULT_AGENT_BLANK_VALUE	—	—	—	agents/launch/DefaultAgentSetting.tsx:89
+agents	SelectItem	—	agent.id	—	—	—	agents/launch/DefaultAgentSetting.tsx:97
+agents	Input	Environment variable name	newName	—	—	—	agents/launch/HostAgentEnvironmentEditor.tsx:42
+agents	Input	Value for {{name}}	value	—	—	—	agents/launch/HostAgentEnvironmentEditor.tsx:100
+agents	Button	Save	—	—	—	!changed || pending	agents/launch/HostAgentEnvironmentEditor.tsx:118
+agents	Button	Remove	—	—	—	pending	agents/launch/HostAgentEnvironmentEditor.tsx:122
+agents	Button	Retry	—	—	—	—	agents/launch/HostAgentLaunchSettings.tsx:177
+agents	SearchableSetting	title	—	—	—	—	agents/launch/ZcodeCliSetupSection.tsx:36
+agents	Button	Z.AI browser sign-in	—	—	—	choice !== null	agents/launch/ZcodeCliSetupSection.tsx:51
+agents	Button	BigModel browser sign-in	—	—	—	choice !== null	agents/launch/ZcodeCliSetupSection.tsx:59
+agents	Button	ZCode API-key setup	—	—	—	choice !== null	agents/launch/ZcodeCliSetupSection.tsx:67
+agents	Button	Close setup terminal	—	—	—	—	agents/launch/ZcodeCliSetupSection.tsx:76
+agents	Button	label	—	—	—	—	agents/permissions/AgentPermissionModeMenu.tsx:37
+agents	DropdownMenuRadioGroup	label	choice	—	—	—	agents/permissions/AgentPermissionModeMenu.tsx:57
+agents	button	children	—	—	—	—	agents/permissions/AgentPermissionsSetting.tsx:36
+agents	button	{{agent}} permissions: {{mode}}	—	—	—	—	agents/permissions/AgentRowPermissions.tsx:36
+agents	Button	Replace with {{mode}}	—	—	—	—	agents/permissions/AgentRowPermissions.tsx:89
+agents	Button	title	—	—	—	—	agents/permissions/AllAgentsPermissionSetting.tsx:43
+agents	DropdownMenuRadioGroup	title	choice ?? ''	—	—	—	agents/permissions/AllAgentsPermissionSetting.tsx:63
+agents	Button	withoutAutoTitle	—	—	—	—	agents/permissions/AllAgentsPermissionSetting.tsx:87
+agents	DropdownMenuRadioGroup	withoutAutoTitle	withoutAutoChoice ?? ''	—	—	—	agents/permissions/AllAgentsPermissionSetting.tsx:111
+agents	SettingsRow	Agent runtime	—	localWindowsRuntimeDefault	windows-host, wsl	—	agents/runtime/AgentRuntimeSetting.tsx:84
+agents	SettingsSegmentedControl	runtimeDefault.kind === 'wsl' ? ( <Select value={runtimeDefault.distro ?? NO_DISTRO_VALUE} onValueChange={(distro) => { if (distro !== NO_DISTRO_VALUE) { updateAgentRuntime({ local	runtimeDefault.kind	localWindowsRuntimeDefault	windows-host, wsl	—	agents/runtime/AgentRuntimeSetting.tsx:96
+agents	Select	—	runtimeDefault.distro ?? NO_DISTRO_VALUE	localWindowsRuntimeDefault	—	wslCapabilitiesLoading || !wslAvailable	agents/runtime/AgentRuntimeSetting.tsx:114
+agents	SelectItem	Select distro	NO_DISTRO_VALUE	—	—	—	agents/runtime/AgentRuntimeSetting.tsx:142
+agents	SelectItem	distro	distro	—	—	—	agents/runtime/AgentRuntimeSetting.tsx:150
+agents	SearchableSetting	title	—	codexTerminalServerIsolation, codexSharedServerWarning	—	—	agents/runtime/CodexTerminalServerIsolationSetting.tsx:32
+agents	SettingsSwitchRow	title	enabled	codexTerminalServerIsolation, codexSharedServerWarning	—	—	agents/runtime/CodexTerminalServerIsolationSetting.tsx:40
+agents	SettingsSwitchRow	getCodexSharedServerWarningTitle(t)	isCodexSharedServerWarningEnabled(settings)	codexSharedServerWarning	—	—	agents/runtime/CodexTerminalServerIsolationSetting.tsx:48
+agents	input	—	checked	—	—	pending	agents/surfaces/AgentDefaultSurfaceSection.tsx:85
+agents	SettingsRow	<span className="text-lg font-semibold"> {surface === 'chat' ? t('settings.chat.launch.on', 'Chat UI is on') : t('settings.chat.launch.off', 'Chat UI is off')} </span>	—	—	—	—	agents/surfaces/AgentDefaultSurfaceSection.tsx:176
+agents	Button	surface === 'chat' ? t('settings.chat.launch.turnOff', 'Turn off') : t('settings.chat.launch.turnOn', 'Turn on')	—	—	—	pending	agents/surfaces/AgentDefaultSurfaceSection.tsx:190
+agents	button	Choose per agent	—	—	—	—	agents/surfaces/AgentDefaultSurfaceSection.tsx:259
+appearance	Button	label	—	—	—	—	appearance/AppIconSelector.tsx:89
+appearance	IconCycleButton	Previous icon	—	—	—	—	appearance/AppIconSelector.tsx:165
+appearance	IconCycleButton	Next icon	—	—	—	—	appearance/AppIconSelector.tsx:176
+appearance	Button	customPreviewUrl ? t('settings.appearance.appIcon.replaceCustom', 'Replace custom icon…') : t('settings.appearance.appIcon.importCustom', 'Custom…')	—	appIcon	—	—	appearance/AppIconSelector.tsx:185
+appearance	Button	Remove custom icon	—	appIcon	—	—	appearance/AppIconSelector.tsx:191
+appearance	SearchableSetting	themeLabel	—	—	—	—	appearance/AppearanceInterfaceSection.tsx:120
+appearance	SettingsRow	themeLabel	—	—	—	—	appearance/AppearanceInterfaceSection.tsx:126
+appearance	SearchableSetting	slot.title	—	—	—	—	appearance/AppearanceInterfaceSection.tsx:140
+appearance	SettingsRow	slot.title	—	—	—	—	appearance/AppearanceInterfaceSection.tsx:150
+appearance	AppearanceThemeSlotSelect	slot.title	—	—	—	—	appearance/AppearanceInterfaceSection.tsx:153
+appearance	SearchableSetting	slot.title	—	theme	—	—	appearance/AppearanceInterfaceSection.tsx:165
+appearance	SettingsRow	slot.title	—	theme	—	—	appearance/AppearanceInterfaceSection.tsx:174
+appearance	CodeEditorThemeSelect	slot.title	—	—	—	—	appearance/AppearanceInterfaceSection.tsx:178
+appearance	SearchableSetting	iconThemeTitle	—	pluginIconTheme, theme	built-in	—	appearance/AppearanceInterfaceSection.tsx:190
+appearance	SettingsRow	iconThemeTitle	—	pluginIconTheme, theme	built-in	—	appearance/AppearanceInterfaceSection.tsx:199
+appearance	SettingsSearchableSelect	—	pluginIconThemes.find((theme) => theme.id === settings.pluginIconTheme)?.id ?? 'built-in'	theme, pluginIconTheme	built-in	—	appearance/AppearanceInterfaceSection.tsx:202
+appearance	SearchableSetting	UI zoom	—	—	—	—	appearance/AppearanceInterfaceSection.tsx:245
+appearance	SettingsRow	UI zoom	—	—	—	—	appearance/AppearanceInterfaceSection.tsx:251
+appearance	SearchableSetting	Interface font	—	appFontFamily	—	—	appearance/AppearanceInterfaceSection.tsx:269
+appearance	SettingsRow	Interface font	—	appFontFamily	—	—	appearance/AppearanceInterfaceSection.tsx:275
+appearance	SearchableSetting	App name in title bar	—	showTitlebarAppName	—	—	appearance/AppearanceInterfaceSection.tsx:290
+appearance	SettingsSwitchRow	App name in title bar	settings.showTitlebarAppName	showTitlebarAppName	—	—	appearance/AppearanceInterfaceSection.tsx:295
+appearance	SearchableSetting	Minimize to tray on close	—	minimizeToTrayOnClose	—	—	appearance/AppearanceInterfaceSection.tsx:314
+appearance	SettingsSwitchRow	Minimize to tray on close	settings.minimizeToTrayOnClose === true	minimizeToTrayOnClose	—	—	appearance/AppearanceInterfaceSection.tsx:322
+appearance	SearchableSetting	Show menu bar icon	—	showMenuBarIcon	—	—	appearance/AppearanceInterfaceSection.tsx:341
+appearance	SettingsSwitchRow	Show menu bar icon	settings.showMenuBarIcon !== false	showMenuBarIcon	—	—	appearance/AppearanceInterfaceSection.tsx:346
+appearance	SearchableSetting	languageTitle	—	uiLanguage	—	—	appearance/AppearanceLanguageSetting.tsx:164
+appearance	SettingsRow	languageTitle	—	uiLanguage	—	—	appearance/AppearanceLanguageSetting.tsx:171
+appearance	SettingsSearchableSelect	—	uiLanguage	uiLanguage	—	selection.busy	appearance/AppearanceLanguageSetting.tsx:193
+appearance	SearchableSetting	App icon	—	appIcon	—	—	appearance/AppearancePane.tsx:221
+appearance	SearchableSetting	toggle.title	—	—	—	—	appearance/AppearanceStatusBarToggles.tsx:57
+appearance	SettingsSwitchRow	toggle.title	statusBarItems.includes(toggle.id)	—	—	—	appearance/AppearanceStatusBarToggles.tsx:63
+appearance	SearchableSetting	tilingModeRestartPending ? <TilingModeRestartBanner /> : null	—	linuxTilingWindowMode	—	—	appearance/AppearanceWindowSidebarSection.tsx:116
+appearance	SettingsSwitchRow	tilingWindowModeEntry.title	settings.linuxTilingWindowMode === true	linuxTilingWindowMode	—	—	appearance/AppearanceWindowSidebarSection.tsx:121
+appearance	SearchableSetting	leftSidebarAppearanceEntry.title	—	—	—	—	appearance/AppearanceWindowSidebarSection.tsx:132
+appearance	SearchableSetting	statusBarTitle	—	—	used, remaining	—	appearance/AppearanceWindowSidebarSection.tsx:151
+appearance	SettingsRow	statusBarTitle	—	—	used, remaining	—	appearance/AppearanceWindowSidebarSection.tsx:156
+appearance	SearchableSetting	usagePercentageDisplayEntry.title	—	—	used, remaining	—	appearance/AppearanceWindowSidebarSection.tsx:159
+appearance	SettingsRow	usagePercentageDisplayEntry.title	—	—	used, remaining	—	appearance/AppearanceWindowSidebarSection.tsx:165
+appearance	SettingsSegmentedControl	—	usagePercentageDisplay	—	used, remaining	—	appearance/AppearanceWindowSidebarSection.tsx:169
+appearance	SearchableSetting	statusBarUsageFormatEntry.title	—	—	—	—	appearance/AppearanceWindowSidebarSection.tsx:194
+appearance	SearchableSetting	workspaceCardLayoutEntry.title	—	compactWorktreeCards	detailed, compact	—	appearance/AppearanceWindowSidebarSection.tsx:223
+appearance	SettingsRow	workspaceCardLayoutEntry.title	—	compactWorktreeCards	detailed, compact	—	appearance/AppearanceWindowSidebarSection.tsx:228
+appearance	SettingsSegmentedControl	—	settings.compactWorktreeCards ? 'compact' : 'detailed'	compactWorktreeCards	detailed, compact	—	appearance/AppearanceWindowSidebarSection.tsx:232
+appearance	SearchableSetting	Show Tasks button	—	showTasksButton	—	—	appearance/AppearanceWindowSidebarSection.tsx:260
+appearance	SettingsSwitchRow	Show Tasks button	settings.showTasksButton !== false	showTasksButton	—	—	appearance/AppearanceWindowSidebarSection.tsx:265
+appearance	SearchableSetting	Show Automations button	—	showAutomationsButton	—	—	appearance/AppearanceWindowSidebarSection.tsx:277
+appearance	SettingsSwitchRow	Show Automations button	settings.showAutomationsButton !== false	showAutomationsButton	—	—	appearance/AppearanceWindowSidebarSection.tsx:285
+appearance	SearchableSetting	Show Orca Mobile button	—	showMobileButton	—	—	appearance/AppearanceWindowSidebarSection.tsx:299
+appearance	SettingsSwitchRow	Show Orca Mobile button	settings.showMobileButton === true	showMobileButton	—	—	appearance/AppearanceWindowSidebarSection.tsx:307
+appearance	SearchableSetting	getShowPinnedWorktreesInGroupsEntry().title	—	showPinnedWorktreesInGroups	—	—	appearance/AppearanceWindowSidebarSection.tsx:324
+appearance	SettingsSwitchRow	Keep pinned worktrees in their lists	settings.showPinnedWorktreesInGroups === true	showPinnedWorktreesInGroups	—	—	appearance/AppearanceWindowSidebarSection.tsx:329
+appearance	SearchableSetting	layoutEntries[0]?.title ?? t('auto.components.settings.AppearancePane.7e958ee950', 'Show Git-ignored files')	—	showGitIgnoredFiles	—	—	appearance/AppearanceWindowSidebarSection.tsx:354
+appearance	SettingsSwitchRow	Show Git-ignored files	settings.showGitIgnoredFiles ?? true	showGitIgnoredFiles	—	—	appearance/AppearanceWindowSidebarSection.tsx:362
+appearance	SearchableSetting	—	—	followSymlinkedDirectories	—	—	appearance/AppearanceWindowSidebarSection.tsx:379
+appearance	SettingsSwitchRow	followSymlinkEntry.title	settings.followSymlinkedDirectories ?? false	followSymlinkedDirectories	—	—	appearance/AppearanceWindowSidebarSection.tsx:380
+appearance	SettingsRow	Sidebar appearance	—	theme, leftSidebarAppearanceMode, leftSidebarTintColor, leftSidebarTintOpacity	default, tinted	—	appearance/LeftSidebarAppearanceSetting.tsx:29
+appearance	SettingsSegmentedControl	—	settings.leftSidebarAppearanceMode === 'tinted' ? 'tinted' : 'default'	leftSidebarAppearanceMode	default, tinted	—	appearance/LeftSidebarAppearanceSetting.tsx:40
+appearance	SearchableSetting	Tab order	—	ctrlTabOrderMode	mru, sequential	—	appearance/RecentTabOrderControl.tsx:25
+appearance	SettingsRow	Tab order	—	ctrlTabOrderMode	mru, sequential	—	appearance/RecentTabOrderControl.tsx:31
+appearance	Select	—	ctrlTabOrderMode	ctrlTabOrderMode	mru, sequential	—	appearance/RecentTabOrderControl.tsx:37
+appearance	SelectItem	Most recent	mru	—	mru	—	appearance/RecentTabOrderControl.tsx:51
+appearance	SelectItem	Tab strip order	sequential	—	sequential	—	appearance/RecentTabOrderControl.tsx:54
+appearance	SearchableSetting	title	—	reduceVisualEffects	—	—	appearance/ReduceVisualEffectsSetting.tsx:20
+appearance	SettingsSwitchRow	title	enabled	reduceVisualEffects	—	—	appearance/ReduceVisualEffectsSetting.tsx:25
+appearance	SettingsRow	entry.title	—	—	—	—	appearance/StatusBarUsageFormatSetting.tsx:127
+appearance	Button	Reset	—	—	—	—	appearance/StatusBarUsageFormatSetting.tsx:133
+appearance	Input	entry.title	template	—	—	—	appearance/StatusBarUsageFormatSetting.tsx:144
+appearance	Button	restarting ? t('auto.components.settings.TerminalWindowSection.907131d741', 'Restarting…') : t('auto.components.settings.TerminalWindowSection.8abdab9f7c', 'Restart now')	—	—	—	restarting	appearance/TilingModeRestartBanner.tsx:40
+appearance	Button	Zoom out	—	—	—	zoomLevel <= ZOOM_MIN	appearance/UIZoomControl.tsx:35
+appearance	Button	Zoom in	—	—	—	zoomLevel >= ZOOM_MAX	appearance/UIZoomControl.tsx:45
+appearance	Button	Reset	—	—	—	zoomLevel === 0	appearance/UIZoomControl.tsx:54
+appearance	Button	relaunching ? t('auto.components.settings.TerminalWindowSection.907131d741', 'Restarting…') : t('auto.components.settings.TerminalWindowSection.8abdab9f7c', 'Restart now')	—	—	—	relaunching	appearance/WindowMaterialSetting.tsx:115
+appearance	SettingsRow	label	—	windowMaterial	—	—	appearance/WindowMaterialSetting.tsx:147
+appearance	Select	—	hostWindowMaterial(windowMaterialPreference(settings, host.platform), host)	windowMaterial	—	selectable.length === 1	appearance/WindowMaterialSetting.tsx:151
+appearance	SelectItem	windowMaterialLabel(material, host, t)	material	—	—	—	appearance/WindowMaterialSetting.tsx:166
+appearance	SearchableSetting	entry.title	—	—	—	—	appearance/WorktreeCardStyleSetting.tsx:32
+appearance	SettingsRow	entry.title	—	—	—	—	appearance/WorktreeCardStyleSetting.tsx:39
+appearance	SettingsSegmentedControl	—	savedCardStyle	—	—	—	appearance/WorktreeCardStyleSetting.tsx:43
+appearance	SearchableSetting	—	—	—	—	—	appearance/chat/AppearanceChatContrastControls.tsx:30
+appearance	SettingsSwitchRow	entries.matchTerminalInterface.title	matching	—	—	—	appearance/chat/AppearanceChatContrastControls.tsx:35
+appearance	SearchableSetting	—	—	—	—	—	appearance/chat/AppearanceChatContrastControls.tsx:42
+appearance	SettingsRow	entries.contrast.title	—	—	—	—	appearance/chat/AppearanceChatContrastControls.tsx:47
+appearance	ChatContrastSlider	—	—	—	—	matching	appearance/chat/AppearanceChatContrastControls.tsx:51
+appearance	Slider	—	[draft.value]	—	—	disabled	appearance/chat/AppearanceChatContrastControls.tsx:82
+appearance	SearchableSetting	—	—	—	—	—	appearance/chat/AppearanceChatSection.tsx:79
+appearance	SearchableSetting	—	—	—	—	—	appearance/chat/AppearanceChatSection.tsx:98
+appearance	SearchableSetting	—	—	—	—	—	appearance/chat/AppearanceChatSection.tsx:117
+appearance	SearchableSetting	—	—	—	—	—	appearance/chat/AppearanceChatSection.tsx:134
+appearance	SettingsRow	entries.width.title	—	—	—	—	appearance/chat/AppearanceChatSection.tsx:139
+appearance	SettingsSegmentedControl	—	appearance.width	—	—	—	appearance/chat/AppearanceChatSection.tsx:143
+appearance	SearchableSetting	—	—	—	—	—	appearance/chat/AppearanceChatSection.tsx:152
+appearance	SettingsRow	entries.reset.title	—	—	—	—	appearance/chat/AppearanceChatSection.tsx:157
+appearance	Button	Reset	—	—	—	—	appearance/chat/AppearanceChatSection.tsx:161
+appearance	SearchableSetting	—	—	—	—	—	appearance/chat/ChatFontFamilySetting.tsx:52
+appearance	SettingsRow	entry.title	—	—	—	—	appearance/chat/ChatFontFamilySetting.tsx:53
+appearance	Input	ariaLabel	query	—	—	disabled	appearance/fonts/FontAutocomplete.tsx:211
+appearance	button	Clear	—	—	—	disabled	appearance/fonts/FontAutocomplete.tsx:300
+appearance	button	Fonts	—	—	—	disabled	appearance/fonts/FontAutocomplete.tsx:325
+appearance	button	font === value ? <Check className="ml-3 size-4 shrink-0" /> : null	—	—	—	—	appearance/fonts/FontAutocomplete.tsx:374
+appearance	Button	browseThemesLabel(t)	—	—	—	—	appearance/themes/AppearanceThemeControl.tsx:131
+appearance	SettingsSegmentedControl	isWebClientLocation() ? null : ( <Button variant="outline" size="sm" onClick={() => requestPluginBrowse('themes')}> <Store /> {browseThemesLabel(t)} </Button> )	settings.theme	theme	system, dark, light	—	appearance/themes/AppearanceThemeControl.tsx:136
+appearance	SettingsSearchableSelect	catalog.installing ? ( <span className="flex items-center gap-1.5 text-xs text-muted-foreground"> <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" /> {t( 'auto catalog.error ? ( <span role="alert" className="text-xs text-destructive"> {catalog.error} </span> ) : null terminal && !terminalInUse ? ( <Button variant="link" size="xs" onClick={() => updateSettings( terminalThemeUpdate(settings, terminal, base === 'dark', pluginTerminalThemes) ) } >	value	theme	—	—	appearance/themes/AppearanceThemeControl.tsx:190
+appearance	Button	Use theme colors	—	theme	—	—	appearance/themes/AppearanceThemeControl.tsx:275
+appearance	SettingsSearchableSelect	—	selected === null ? FOLLOW_APP : typeof selected === 'string' ? selected : selected.id	theme	light, dark	—	appearance/themes/AppearanceThemeControl.tsx:313
+artifacts	SettingsSwitchRow	Allow publishing public artifact links	sharingEnabled	artifactSharingEnabled, showArtifactsButton	—	!canChangeSharing	artifacts/ArtifactsSettingsPane.tsx:155
+artifacts	SettingsSwitchRow	Show artifacts button	settings.showArtifactsButton === true	artifactSharingEnabled, showArtifactsButton	—	—	artifacts/ArtifactsSettingsPane.tsx:173
+artifacts	OrcaSignInButton	authStatus?.state === 'reconnect-required' ? t('auto.components.settings.artifacts.signInAgain', 'Sign in again') : t('auto.components.settings.artifacts.signIn', 'Sign in to Orca'	—	—	—	authStatus?.configured !== true	artifacts/ArtifactsSettingsPane.tsx:198
+artifacts	Button	—	—	—	—	—	artifacts/ArtifactsSettingsPane.tsx:243
+automations	SettingsSwitchRow	Show Automations button	settings.showAutomationsButton !== false	showAutomationsButton	—	—	automations/AutomationsSettingsPane.tsx:22
+automations	Button	—	—	—	—	—	automations/AutomationsSettingsPane.tsx:96
+bots	AddConnectorButton	—	—	—	—	—	bots/BotConnectorsSection.tsx:101
+bots	Button	Add a connector	—	—	—	—	bots/BotConnectorsSection.tsx:123
+bots	Button	Add	—	—	—	—	bots/BotConnectorsSection.tsx:157
+bots	AddConnectorButton	—	—	—	—	—	bots/BotConnectorsSection.tsx:218
+bots	button	Settings → Agents	—	—	—	—	bots/BotGeneralSettings.tsx:201
+bots	button	—	—	—	—	rowDisabled	bots/BotGeneralSettings.tsx:310
+bots	button	Reset to default	—	—	—	controlsOff	bots/BotGeneralSettings.tsx:355
+bots	Button	Manage	—	—	—	—	bots/BotHostMcpServersRow.tsx:124
+bots	Switch	title	enabled	—	—	saving	bots/BotHostMcpServersRow.tsx:133
+bots	Switch	Look around	setting.on	—	—	—	bots/BotLookAroundSection.tsx:105
+bots	SettingsRow	How often	—	—	—	—	bots/BotLookAroundSection.tsx:123
+bots	Select	—	setting.every	—	—	—	bots/BotLookAroundSection.tsx:131
+bots	SelectItem	lookAroundEveryLabel(choice, t)	choice	—	—	—	bots/BotLookAroundSection.tsx:148
+bots	SettingsSwitchRow	Weekdays only	setting.weekdaysOnly	—	—	—	bots/BotLookAroundSection.tsx:156
+bots	Input	PRs waiting on me, questions in #eng, issues due this week	focus	—	—	—	bots/BotLookAroundSection.tsx:165
+bots	SettingsRow	Last looked	—	—	—	—	bots/BotLookAroundSection.tsx:194
+bots	Button	state?.running ? t('settings.bots.lookAround.looking', 'Looking…') : t('bots.upNext.lookNow', 'Look now')	—	—	—	state?.running === true || bot.paused	bots/BotLookAroundSection.tsx:214
+bots	button	—	—	—	—	—	bots/BotMemoryHistory.tsx:64
+bots	Button	Undo	—	—	—	—	bots/BotMemoryHistory.tsx:110
+bots	button	—	—	—	—	—	bots/BotMemoryList.tsx:45
+bots	Button	Cancel	—	—	—	—	bots/BotMemoryList.tsx:180
+bots	Button	Save	—	—	—	saving	bots/BotMemoryList.tsx:183
+bots	input	Add memory	quickAdd	—	—	—	bots/BotMemoryList.tsx:198
+bots	Button	Save	—	—	—	saving	bots/BotMemoryList.tsx:222
+bots	Button	openAsFileLabel	—	—	—	—	bots/BotMemoryList.tsx:236
+bots	button	fact.text	—	—	—	—	bots/BotMemoryList.tsx:293
+bots	Button	editLabel	—	—	—	—	bots/BotMemoryList.tsx:310
+bots	Button	forgetLabel	—	—	—	—	bots/BotMemoryList.tsx:320
+bots	SettingsInsetRow	bot.name	—	—	—	—	bots/BotSettingsGroups.tsx:224
+bots	SettingsSwitchRow	Enable bots on {{host}}	enabled ?? false	—	—	enabled === null || blocked	bots/BotSettingsGroups.tsx:253
+bots	Button	Wake	—	—	—	—	bots/BotSettingsGroups.tsx:301
+bots	Button	Show {{count}} more	—	—	—	—	bots/BotSkillRowParts.tsx:68
+bots	Button	Open folder	—	—	—	—	bots/BotSkillRowParts.tsx:89
+bots	Button	label	—	—	—	—	bots/BotSkillsSection.tsx:45
+bots	RemoveButton	—	—	—	—	—	bots/BotSkillsSection.tsx:113
+bots	RemoveButton	—	—	—	—	—	bots/BotSkillsSection.tsx:133
+bots	RemoveButton	—	—	—	—	—	bots/BotSkillsSection.tsx:149
+bots	button	—	—	—	—	—	bots/BotSkillsSection.tsx:274
+bots	CommandInput	Search projects	query	—	—	—	bots/BotSkillsSection.tsx:288
+bots	Checkbox	—	linked	—	—	—	bots/BotSkillsSection.tsx:311
+bots	Button	Retry	—	—	—	—	bots/BotSoulAndMemoryBodies.tsx:45
+bots	Button	Use theirs	—	—	—	saving !== null	bots/BotSoulEditor.tsx:117
+bots	Button	Keep mine	—	—	—	saving !== null	bots/BotSoulEditor.tsx:126
+bots	button	Read	—	—	—	changedOnDisk	bots/BotSoulEditor.tsx:174
+bots	button	Edit	—	—	—	—	bots/BotSoulEditor.tsx:189
+bots	Button	openAsFileLabel	—	—	—	—	bots/BotSoulEditor.tsx:208
+bots	Switch	Memory upkeep	setting.on	—	—	—	bots/BotTidyUpSection.tsx:75
+bots	SettingsRow	Schedule	—	—	—	—	bots/BotTidyUpSection.tsx:98
+bots	Select	—	setting.every	—	—	—	bots/BotTidyUpSection.tsx:103
+bots	SelectItem	everyLabel(choice)	choice	—	—	—	bots/BotTidyUpSection.tsx:120
+bots	Select	—	setting.at	—	—	!supportsTime	bots/BotTidyUpSection.tsx:129
+bots	SelectItem	formatTime(time)	time	—	—	—	bots/BotTidyUpSection.tsx:147
+bots	SettingsRow	Last tidied	—	—	—	—	bots/BotTidyUpSection.tsx:156
+bots	button	Review	—	—	—	—	bots/BotTidyUpSection.tsx:169
+bots	Button	view?.running ? t('settings.bots.tidyUp.tidying', 'Tidying…') : t('settings.bots.tidyUp.now', 'Tidy now')	—	—	—	view?.running === true || bot.paused	bots/BotTidyUpSection.tsx:189
+bots	Button	Check again	—	—	—	busy	bots/BotToolsSection.tsx:136
+bots	Button	Edit	—	—	—	busy	bots/BotToolsSection.tsx:146
+bots	Button	Remove	—	—	—	busy	bots/BotToolsSection.tsx:158
+bots	button	—	—	—	—	—	bots/BotToolsSection.tsx:201
+bots	button	—	—	—	—	—	bots/BotToolsSection.tsx:267
+bots	SettingsSwitchRow	Enable bots	enabled	botsEnabled	—	blocked	bots/BotsSettingsPane.tsx:44
+bots	SettingsSwitchRow	Ask before switching a bot’s agent	!settings.skipBotAgentSwitchConfirm	skipBotAgentSwitchConfirm	—	—	bots/BotsSettingsPane.tsx:64
+bots	SettingsSwitchRow	Queue follow-ups while a bot works	botQueueFollowUps(settings)	botFollowUps	—	—	bots/BotsSettingsPane.tsx:77
+bots	SettingsSwitchRow	Ask before removing access	!settings.skipRemoveAccessConfirm	skipRemoveAccessConfirm	—	—	bots/BotsSettingsPane.tsx:90
+bots	SettingsInsetRow	server	—	—	—	—	bots/PairedServerAgentAccessSwitch.tsx:38
+bots	Switch	Always allow agents on {{server}} to message bots here	checked	—	—	unsupported && !checked	bots/PairedServerAgentAccessSwitch.tsx:52
+bots	button	tooltip	—	—	—	—	bots/PairedServerAgentAccessSwitch.tsx:93
+bots	PairedServerAgentAccessSwitch	—	server.access === 'allowed'	—	—	—	bots/PairedServerAgentAccessSwitch.tsx:110
+bots	Button	Open Bots	—	—	—	—	bots/SharedLinksSettingsPane.tsx:36
+browser	SearchableSetting	Default zoom	—	—	—	—	browser/BrowserDefaultZoomSetting.tsx:27
+browser	Select	—	String(selectedZoomLevel)	—	—	—	browser/BrowserDefaultZoomSetting.tsx:47
+browser	SelectItem	browserPageZoomLevelToPercent(level) %	String(level)	—	—	—	browser/BrowserDefaultZoomSetting.tsx:53
+browser	SearchableSetting	Default home page	—	—	—	—	browser/BrowserHomePageSetting.tsx:25
+browser	Input	https://google.com	value	—	—	—	browser/BrowserHomePageSetting.tsx:63
+browser	Button	Save	—	—	—	—	browser/BrowserHomePageSetting.tsx:76
+browser	SearchableSetting	entry.title	—	browserGuestWorktreeRetentionBudget, browserMemorySaverHours	—	—	browser/BrowserMemorySaverSetting.tsx:28
+browser	SettingsSwitchRow	entry.title	enabled	browserGuestWorktreeRetentionBudget, browserMemorySaverHours	—	—	browser/BrowserMemorySaverSetting.tsx:34
+browser	SearchableSetting	Default search engine	—	—	—	—	browser/BrowserSearchEngineSetting.tsx:23
+browser	Select	—	selectedSearchEngine	—	—	—	browser/BrowserSearchEngineSetting.tsx:44
+browser	SelectItem	SEARCH_ENGINE_LABELS[engine]	engine	—	—	—	browser/BrowserSearchEngineSetting.tsx:60
+browser	SettingsRow	<span className="min-w-0 wrap-break-word">{label}</span>	—	—	allow, block, ask	—	browser/BrowserSitePermissionsSetting.tsx:73
+browser	Select	—	decision	—	allow, block, ask	—	browser/BrowserSitePermissionsSetting.tsx:76
+browser	SelectItem	allowLabel	allow	—	allow	—	browser/BrowserSitePermissionsSetting.tsx:87
+browser	SelectItem	blockLabel	block	—	block	—	browser/BrowserSitePermissionsSetting.tsx:88
+browser	SelectItem	askLabel	ask	—	ask	—	browser/BrowserSitePermissionsSetting.tsx:89
+browser	SearchableSetting	entries?.length === 0 ? ( <p className="text-xs text-muted-foreground"> {t( 'settings.browser.sitePermissions.empty', 'No sites have been allowed or blocked yet.' )} </p> ) : null entries && entries.length > 0 ? ( <div className={cn( 'space-y-2', // Past five sites the cards scroll under the header, at about five and a half cards. entries.length > SETTINGS_G	—	—	—	—	browser/BrowserSitePermissionsSetting.tsx:166
+browser	Select	—	profileId	—	—	—	browser/BrowserSitePermissionsSetting.tsx:177
+browser	SelectItem	translateBrowserSessionProfileLabel(profile.label, profile.id, t)	profile.id	—	—	—	browser/BrowserSitePermissionsSetting.tsx:194
+browser	SettingsSegmentedControl	status.identity.restartRequired ? ( <div className="text-[11px] text-muted-foreground"> {t('settings.browser.userAgent.restartRequired', 'Restart required')} </div> ) : null error ? <div className="text-[11px] text-destructive">{error}</div> : null	status.identity.configuredMode	—	clean, native	—	browser/BrowserUserAgentSetting.tsx:116
+browser	SearchableSetting	title	—	—	—	—	browser/BrowserUserAgentSetting.tsx:154
+browser	SettingsRow	title	—	—	—	—	browser/BrowserUserAgentSetting.tsx:160
+browser	Input	Kagi private session link	draft	—	—	—	browser/KagiSessionLinkForm.tsx:95
+browser	Button	Save	—	—	—	—	browser/KagiSessionLinkForm.tsx:115
+browser	Button	Clear	—	—	—	—	browser/KagiSessionLinkForm.tsx:119
+browser	Button	Review access	—	—	—	busy	browser/extensions/BrowserExtensionsSection.tsx:87
+browser	Button	Options	—	—	—	busy	browser/extensions/BrowserExtensionsSection.tsx:92
+browser	Switch	Turn {{name}} on or off	extension.enabled	—	—	busy	browser/extensions/BrowserExtensionsSection.tsx:97
+browser	Button	Reload from folder	—	—	—	busy	browser/extensions/BrowserExtensionsSection.tsx:108
+browser	Button	Remove	—	—	—	busy	browser/extensions/BrowserExtensionsSection.tsx:125
+browser	SearchableSetting	entry.title	—	browserExtensionsEnabled	—	—	browser/extensions/BrowserExtensionsSection.tsx:225
+browser	Button	Load unpacked…	—	—	—	!active || busyId !== null	browser/extensions/BrowserExtensionsSection.tsx:245
+browser	Switch	Turn browser extensions on or off	enabled	browserExtensionsEnabled	—	—	browser/extensions/BrowserExtensionsSection.tsx:256
+browser	Input	Add from Chrome Web Store	input	—	—	disabled || installing	browser/extensions/BrowserExtensionsWebStoreInstall.tsx:95
+browser	Button	installing ? <LoadingSpinner className="size-4" /> : null installing ? t('settings.browser.extensions.webStore.adding', 'Adding…') : t('settings.browser.extensions.webStore.add', 'Add')	—	—	—	disabled || installing	browser/extensions/BrowserExtensionsWebStoreInstall.tsx:116
+browser	Button	Chrome Web Store	—	—	—	disabled	browser/extensions/BrowserExtensionsWebStoreInstall.tsx:129
+browser	Input	example.com	draft.site	—	—	start.mode === 'edit'	browser/passwords/BrowserPasswordEntryDialog.tsx:170
+browser	Input	Email or username	draft.username	—	—	—	browser/passwords/BrowserPasswordEntryDialog.tsx:185
+browser	Input	—	draft.password	—	—	—	browser/passwords/BrowserPasswordEntryDialog.tsx:203
+browser	Button	showPassword ? t('settings.browser.passwords.hide', 'Hide password') : t('settings.browser.passwords.show', 'Show password')	—	—	—	—	browser/passwords/BrowserPasswordEntryDialog.tsx:211
+browser	Button	Add a note	—	—	—	—	browser/passwords/BrowserPasswordEntryDialog.tsx:246
+browser	Button	Cancel	—	—	—	—	browser/passwords/BrowserPasswordEntryDialog.tsx:256
+browser	Button	Save	—	—	—	saving	browser/passwords/BrowserPasswordEntryDialog.tsx:259
+browser	Button	Import	—	—	—	disabled	browser/passwords/BrowserPasswordImportMenu.tsx:41
+browser	DropdownMenuItem	From a CSV file…	—	—	—	—	browser/passwords/BrowserPasswordImportMenu.tsx:47
+browser	DropdownMenuItem	From another browser…	—	—	—	—	browser/passwords/BrowserPasswordImportMenu.tsx:50
+browser	Button	Copy password	—	—	—	—	browser/passwords/BrowserPasswordList.tsx:110
+browser	Button	Edit	—	—	—	—	browser/passwords/BrowserPasswordList.tsx:122
+browser	Button	More actions for {{account}}	—	—	—	—	browser/passwords/BrowserPasswordList.tsx:136
+browser	DropdownMenuItem	Delete…	—	—	—	—	browser/passwords/BrowserPasswordList.tsx:150
+browser	Button	Never saved for {{count}} sites	—	—	—	—	browser/passwords/BrowserPasswordNeverList.tsx:24
+browser	Button	Remove	—	—	—	—	browser/passwords/BrowserPasswordNeverList.tsx:44
+browser	SettingsSwitchRow	Offer to save passwords	offerToSave	browserPasswordsOfferToSave, browserPasswordsFillRequiresReauth	—	—	browser/passwords/BrowserPasswordPreferences.tsx:24
+browser	SettingsSwitchRow	Ask for Touch ID before filling	fillRequiresReauth && reauthMethod !== 'none'	browserPasswordsOfferToSave, browserPasswordsFillRequiresReauth	—	reauthMethod !== 'touch-id'	browser/passwords/BrowserPasswordPreferences.tsx:33
+browser	SearchableSetting	entry.title	—	—	—	—	browser/passwords/BrowserPasswordsSection.tsx:55
+browser	Button	Add	—	—	—	actionsDisabled	browser/passwords/BrowserPasswordsSection.tsx:247
+browser	Input	Search passwords	query	—	—	—	browser/passwords/BrowserPasswordsSection.tsx:298
+browser	SettingsRow	Delete all password data	—	—	—	—	browser/passwords/BrowserPasswordsSection.tsx:334
+browser	Button	Delete…	—	—	—	—	browser/passwords/BrowserPasswordsSection.tsx:343
+browser	Input	profileNameLabel	newProfileName	—	—	—	browser/profiles/BrowserNewProfileDialog.tsx:85
+browser	Button	Cancel	—	—	—	—	browser/profiles/BrowserNewProfileDialog.tsx:97
+browser	Button	isCreatingProfile ? t('auto.components.settings.BrowserPane.7b649a578a', 'Creating…') : t('auto.components.settings.BrowserPane.64898ecdab', 'Create')	—	—	—	isCreatingProfile	browser/profiles/BrowserNewProfileDialog.tsx:100
+browser	Button	isRefreshing ? ( <Loader2 className="size-3 animate-spin" /> ) : ( <RefreshCw className="size-3" /> ) Refresh	—	—	—	isImporting || isRefreshing || clearingCookies	browser/profiles/BrowserProfileRow.tsx:136
+browser	Button	isImporting ? ( <Loader2 className="size-3 animate-spin" /> ) : ( <Import className="size-3" /> ) Import	—	—	—	isImporting || isRefreshing || clearingCookies	browser/profiles/BrowserProfileRow.tsx:151
+browser	Button	Remove profile	—	—	—	—	browser/profiles/BrowserProfileRow.tsx:167
+browser	SearchableSetting	title	—	browserProfileScope	shared, repo, worktree	—	browser/profiles/BrowserProfileScopeSetting.tsx:19
+browser	SettingsRow	title	—	browserProfileScope	shared, repo, worktree	—	browser/profiles/BrowserProfileScopeSetting.tsx:25
+browser	SettingsSegmentedControl	—	settings.browserProfileScope ?? 'shared'	browserProfileScope	shared, repo, worktree	—	browser/profiles/BrowserProfileScopeSetting.tsx:29
+browser	SearchableSetting	Session & cookies	—	—	—	—	browser/profiles/BrowserSessionCookiesSection.tsx:99
+browser	Button	Add profile	—	—	—	—	browser/profiles/BrowserSessionCookiesSection.tsx:121
+browser	Select	—	selectedHostId	—	—	—	browser/profiles/BrowserSessionCookiesSection.tsx:144
+browser	SelectItem	host.kind === 'ssh' ? t('browser.profileCookieClear.sshHostOption', '{{host}} (SSH)', { host: host.label }) : host.label	host.id	—	—	—	browser/profiles/BrowserSessionCookiesSection.tsx:153
+browser	Switch	—	suggestSignInImport	—	—	—	browser/profiles/BrowserSessionCookiesSection.tsx:218
+browser	Button	Clear cookies…	—	—	—	!profileCookieClear.available || profileCookieClear.busy || activeProfileRefreshing	browser/profiles/BrowserSessionCookiesSection.tsx:237
+browser	Button	Clear Google cookies…	—	—	—	!googleCookieClear.available || googleCookieClear.busy	browser/profiles/BrowserSessionCookiesSection.tsx:267
+browser	SearchableSetting	title	—	browserClientHostedRemoteEnabled	device, server	—	browser/routing/BrowserClientHostedRemoteSetting.tsx:26
+browser	SettingsRow	title	—	browserClientHostedRemoteEnabled	device, server	—	browser/routing/BrowserClientHostedRemoteSetting.tsx:32
+browser	SettingsSegmentedControl	—	settings.browserClientHostedRemoteEnabled !== false ? 'device' : 'server'	browserClientHostedRemoteEnabled	device, server	—	browser/routing/BrowserClientHostedRemoteSetting.tsx:36
+browser	SearchableSetting	entry.title	—	openLinksInAppPlacement	split, tab	—	browser/routing/BrowserLinkPlacementSetting.tsx:21
+browser	SettingsRow	entry.title	—	openLinksInAppPlacement	split, tab	—	browser/routing/BrowserLinkPlacementSetting.tsx:26
+browser	SettingsSegmentedControl	—	settings.openLinksInAppPlacement ?? 'split'	openLinksInAppPlacement	split, tab	—	browser/routing/BrowserLinkPlacementSetting.tsx:30
+browser	SearchableSetting	entry.title	—	openLinksInAppInBackground	—	—	browser/routing/BrowserLinkRoutingBackgroundSetting.tsx:20
+browser	SettingsSwitchRow	entry.title	settings.openLinksInAppInBackground === true	openLinksInAppInBackground	—	—	browser/routing/BrowserLinkRoutingBackgroundSetting.tsx:25
+browser	SearchableSetting	title	—	openLinksInAppModifierInverts	—	—	browser/routing/BrowserLinkRoutingModifierSetting.tsx:28
+browser	SettingsSwitchRow	title	settings.openLinksInAppModifierInverts === true	openLinksInAppModifierInverts	—	—	browser/routing/BrowserLinkRoutingModifierSetting.tsx:33
+browser	SearchableSetting	Link routing	—	openLinksInApp, openLinksInAppPreferencePrompted	—	—	browser/routing/BrowserLinkRoutingSetting.tsx:23
+browser	Switch	Link routing	settings.openLinksInApp	openLinksInApp, openLinksInAppPreferencePrompted	—	—	browser/routing/BrowserLinkRoutingSetting.tsx:33
+browser	SearchableSetting	title	—	localhostWorktreeLabelsEnabled	—	—	browser/routing/BrowserLocalhostWorktreeLabelsSetting.tsx:27
+browser	SettingsSwitchRow	title	settings.localhostWorktreeLabelsEnabled === true	localhostWorktreeLabelsEnabled	—	—	browser/routing/BrowserLocalhostWorktreeLabelsSetting.tsx:32
+browser	SearchableSetting	title	—	browserSshWorkspaceRoutingEnabled, browserSshWorkspaceRoutingDisabledTargetIds	host, device	—	browser/routing/BrowserSshWorkspaceRoutingSetting.tsx:38
+browser	SettingsRow	title	—	browserSshWorkspaceRoutingEnabled, browserSshWorkspaceRoutingDisabledTargetIds	host, device	—	browser/routing/BrowserSshWorkspaceRoutingSetting.tsx:44
+browser	SettingsSegmentedControl	—	routingEnabled ? 'host' : 'device'	browserSshWorkspaceRoutingEnabled	host, device	—	browser/routing/BrowserSshWorkspaceRoutingSetting.tsx:68
+browser	Button	Use SSH host	—	browserSshWorkspaceRoutingDisabledTargetIds	—	—	browser/routing/BrowserSshWorkspaceRoutingSetting.tsx:122
+browser	SearchableSetting	title	—	terminalLinkClickBehavior, terminalUrlMiddleClickBehavior	actions, open, none	—	browser/routing/BrowserTerminalLinkActionsSetting.tsx:77
+browser	SettingsRow	plainClickLabel	—	terminalLinkClickBehavior, terminalUrlMiddleClickBehavior	actions, open, none	—	browser/routing/BrowserTerminalLinkActionsSetting.tsx:84
+browser	SettingsSegmentedControl	—	behavior	terminalLinkClickBehavior	actions, open, none	—	browser/routing/BrowserTerminalLinkActionsSetting.tsx:90
+browser	SettingsRow	middleClickLabel	—	terminalLinkClickBehavior, terminalUrlMiddleClickBehavior	actions, open, none	—	browser/routing/BrowserTerminalLinkActionsSetting.tsx:104
+browser	SettingsSegmentedControl	—	settings.terminalUrlMiddleClickBehavior ?? 'open'	terminalUrlMiddleClickBehavior	actions, open, none	—	browser/routing/BrowserTerminalLinkActionsSetting.tsx:109
+browser	Button	Open computer use	—	—	—	—	browser/use/BrowserUseComputerUseNotice.tsx:28
+browser	SearchableSetting	Import browser cookies	—	—	—	—	browser/use/BrowserUseCookieImportStep.tsx:89
+browser	button	Manage profiles	—	—	—	—	browser/use/BrowserUseCookieImportStep.tsx:115
+browser	Button	busy ? <Loader2 className="size-3.5 animate-spin" /> : <Import className="size-3.5" /> cookiesImported ? t('auto.components.settings.BrowserUsePane.0462565413', 'Re-import') : t('auto.components.settings.BrowserUsePane.2ccfc9cff8', 'Import')	—	—	—	busy	browser/use/BrowserUseCookieImportStep.tsx:124
+browser	Switch	Enable agent browser use	enabled	—	—	—	browser/use/BrowserUseEnableSwitch.tsx:12
+browser	Button	Copy example prompt	—	—	—	—	browser/use/BrowserUseExamples.tsx:61
+browser	SettingsRow	Browser Use is turned off by your team.	—	—	—	—	browser/use/BrowserUsePane.tsx:53
+browser	BrowserUseEnableSwitch	—	—	—	—	—	browser/use/BrowserUsePane.tsx:173
+browser	BrowserUseEnableSwitch	—	—	—	—	—	browser/use/BrowserUsePane.tsx:205
+browser	SearchableSetting	Install browser use skill	—	—	—	—	browser/use/BrowserUsePane.tsx:217
+chat	SearchableSetting	—	—	nativeChatResumeWorkOnRestart	—	—	chat/ChatBehaviorSetting.tsx:101
+chat	SettingsSwitchRow	entries.resumeOnRestart.title	resumeOnRestartEnabled	nativeChatResumeWorkOnRestart	—	—	chat/ChatBehaviorSetting.tsx:107
+chat	SearchableSetting	—	—	—	—	—	chat/ChatBehaviorSetting.tsx:120
+chat	SearchableSetting	automaticSwitchingOn ? ( <SettingsSwitchRow label={entries.autoContinueAfterUsageLimit.title} description={t( 'components.settings.nativeChat.usageLimitContinueForcedBySwitching',	—	nativeChatAutoContinueAfterUsageLimit	—	—	chat/ChatBehaviorSetting.tsx:135
+chat	SettingsSwitchRow	entries.autoContinueAfterUsageLimit.title	—	—	—	—	chat/ChatBehaviorSetting.tsx:142
+chat	SearchableSetting	—	—	nativeChatIdleCompaction	—	—	chat/ChatBehaviorSetting.tsx:168
+chat	SearchableSetting	—	—	nativeChatBackgroundCompaction	—	—	chat/ChatBehaviorSetting.tsx:186
+chat	SearchableSetting	—	—	nativeChatClaudeArtifactTool	—	—	chat/ChatBehaviorSetting.tsx:204
+chat	SearchableSetting	—	—	nativeChatQueueFollowUps	—	—	chat/ChatBehaviorSetting.tsx:220
+chat	SettingsSwitchRow	entries.queueFollowUps.title	queueFollowUps	nativeChatQueueFollowUps	—	—	chat/ChatBehaviorSetting.tsx:226
+chat	SearchableSetting	—	—	nativeChatScrollToLatestOnSend	—	—	chat/ChatBehaviorSetting.tsx:235
+chat	SettingsSwitchRow	entries.scrollToLatestOnSend.title	scrollToLatestOnSend	nativeChatScrollToLatestOnSend	—	—	chat/ChatBehaviorSetting.tsx:241
+chat	SearchableSetting	—	—	nativeChatMarkNewMessages	—	—	chat/ChatBehaviorSetting.tsx:249
+chat	SettingsSwitchRow	entries.markNewMessages.title	markNewMessages	nativeChatMarkNewMessages	—	—	chat/ChatBehaviorSetting.tsx:255
+chat	SearchableSetting	—	—	nativeChatLinkPreviews	—	—	chat/ChatBehaviorSetting.tsx:263
+chat	SettingsSwitchRow	entries.linkPreviews.title	linkPreviewsEnabled	nativeChatLinkPreviews	—	—	chat/ChatBehaviorSetting.tsx:269
+chat	SearchableSetting	—	—	nativeChatComposerSpellcheck	—	—	chat/ChatBehaviorSetting.tsx:280
+chat	SettingsSwitchRow	entries.composerSpellcheck.title	composerSpellcheckEnabled	nativeChatComposerSpellcheck	—	—	chat/ChatBehaviorSetting.tsx:286
+chat	SearchableSetting	—	—	nativeChatComposerMarkdown	—	—	chat/ChatBehaviorSetting.tsx:296
+chat	SettingsSwitchRow	entries.composerMarkdown.title	composerMarkdownEnabled	nativeChatComposerMarkdown	—	—	chat/ChatBehaviorSetting.tsx:302
+chat	SearchableSetting	—	—	nativeChatComposerDetails	—	—	chat/ChatBehaviorSetting.tsx:310
+chat	SettingsSwitchRow	entries.composerDetails.title	composerDetailsShown	nativeChatComposerDetails	—	—	chat/ChatBehaviorSetting.tsx:316
+chat	SearchableSetting	—	—	nativeChatContinueInTerminalButton	—	—	chat/ChatBehaviorSetting.tsx:322
+chat	SettingsSwitchRow	entries.continueInTerminalButton.title	continueInTerminalButtonShown	nativeChatContinueInTerminalButton	—	—	chat/ChatBehaviorSetting.tsx:328
+chat	SearchableSetting	—	—	nativeChatPromptSuggestions	—	—	chat/ChatBehaviorSetting.tsx:336
+chat	SettingsSwitchRow	entries.promptSuggestions.title	promptSuggestions	nativeChatPromptSuggestions	—	—	chat/ChatBehaviorSetting.tsx:342
+chat	SearchableSetting	—	—	—	—	—	chat/ChatBehaviorSetting.tsx:350
+chat	SearchableSetting	—	—	—	—	—	chat/ChatNamingSetting.tsx:137
+chat	SettingsSwitchRow	Name chats automatically	enabled	—	—	followsThisComputer || !hostScope.available || autoName.setting.state !== 'ready'	chat/ChatNamingSetting.tsx:142
+chat	SettingsSwitchRow	Generate chat titles with Antigravity	settings.antigravityChatNaming === true	antigravityChatAuth, antigravityChatNaming	—	—	chat/ChatNamingSetting.tsx:165
+chat	SearchableSetting	modern ? ( // Why: one row per agent; past five they scroll under the header row. <SettingsGroupScrollRows rowCount={agents.length} label={t('settings.chat.permissionsAgentList', '	—	nativeChatPermissionMode	—	—	chat/ChatPermissionSetting.tsx:41
+chat	SettingsRow	entry.title	—	nativeChatPermissionMode	—	—	chat/ChatPermissionSetting.tsx:47
+chat	Button	Settings → Agents	—	—	—	!supported	chat/ChatPermissionSetting.tsx:52
+chat	SettingsRow	TUI_AGENT_DISPLAY_NAMES[agent]	—	—	—	—	chat/ChatPermissionSetting.tsx:84
+chat	SearchableSetting	—	—	—	—	—	chat/ChatSettingsSection.tsx:71
+chat	SearchableSetting	—	—	—	—	—	chat/ChatSettingsSection.tsx:79
+chat	SearchableSetting	—	—	nativeChatTurnDiffSummary	—	—	chat/ChatTurnActivitySetting.tsx:38
+chat	SettingsSwitchRow	entries.turnDiffs.title	turnDiffsShown	nativeChatTurnDiffSummary	—	—	chat/ChatTurnActivitySetting.tsx:44
+chat	SearchableSetting	—	—	nativeChatOpenedPullRequests	—	—	chat/ChatTurnActivitySetting.tsx:52
+chat	SettingsSwitchRow	entries.openedPullRequests.title	openedPullRequestsShown	nativeChatOpenedPullRequests	—	—	chat/ChatTurnActivitySetting.tsx:58
+chat	SearchableSetting	—	—	nativeChatCiResultLines	—	—	chat/ChatTurnActivitySetting.tsx:68
+chat	SettingsSwitchRow	entries.ciResultLines.title	ciResultLinesShown	nativeChatCiResultLines	—	—	chat/ChatTurnActivitySetting.tsx:74
+chat	SettingsSwitchRow	label	enabled	—	—	setting.state !== 'ready' || !hostScope.available || (hostScope.target.kind === 'local' && settings[settingKey] === undefined)	chat/NativeChatHostSwitchSetting.tsx:45
+chat	SettingsRow	title	—	—	—	—	chat/NativeChatIdleStopSetting.tsx:66
+chat	Select	—	minutes === null ? '' : String(minutes)	—	—	minutes === null || !hostScope.available	chat/NativeChatIdleStopSetting.tsx:73
+chat	SelectItem	formatIdleStopMinutes(choice, t, intlLocale)	String(choice)	—	—	—	chat/NativeChatIdleStopSetting.tsx:83
+chat	SearchableSetting	—	—	nativeChatInlineVisuals	—	—	chat/NativeChatInlineVisualsSetting.tsx:31
+chat	SettingsSwitchRow	entry.title	enabled	nativeChatInlineVisuals	—	—	chat/NativeChatInlineVisualsSetting.tsx:37
+chat	Input	Variable name	draft	—	—	—	chat/NativeChatShellEnvironmentSetting.tsx:67
+chat	Button	Add	—	—	—	!canAdd	chat/NativeChatShellEnvironmentSetting.tsx:89
+chat	Button	Remove {{value0}}	—	—	—	—	chat/NativeChatShellEnvironmentSetting.tsx:110
+chat	SettingsSwitchRow	entry.title	inheritAll	—	—	!ready	chat/NativeChatShellEnvironmentSetting.tsx:162
+cli	Button	Cancel	—	—	—	busyAction !== null	cli/install/CliRegistrationDialog.tsx:73
+cli	Button	busyAction === 'remove' ? t('auto.components.settings.CliSection.068552b191', 'Removing…') : busyAction === 'install' ? t('auto.components.settings.CliSection.b0fca411a0', 'Registe	—	—	—	busyAction !== null || !isSupported	cli/install/CliRegistrationDialog.tsx:80
+cli	Button	Refresh CLI status	—	—	—	loading || busyAction !== null	cli/install/CliSection.tsx:202
+cli	Switch	shellCommandLabel	isEnabled	—	—	loading || !isSupported || pathStatusUnknown || busyAction !== null	cli/install/CliSection.tsx:221
+cli	Button	revealLabel	—	—	—	loading || !canRevealCommandPath	cli/install/CliSection.tsx:291
+cli	Button	Refresh WSL CLI status	—	—	—	loading || busyAction !== null	cli/install/WslCliRegistration.tsx:182
+cli	Switch	WSL shell command	isEnabled	—	—	loading || !isSupported || busyAction !== null	cli/install/WslCliRegistration.tsx:200
+cli	Button	Cancel	—	—	—	busyAction !== null	cli/install/WslCliRegistration.tsx:267
+cli	Button	busyAction === 'remove' ? t('auto.components.settings.WslCliRegistration.4598b18464', 'Removing...') : busyAction === 'install' ? t('auto.components.settings.WslCliRegistration.4c4	—	—	—	busyAction !== null || !isSupported	cli/install/WslCliRegistration.tsx:274
+computer-use	SettingsRow	Computer Use is turned off by your team.	—	—	—	—	computer-use/ComputerUsePane.tsx:78
+computer-use	Button	Refresh	—	—	—	resetting	computer-use/ComputerUsePane.tsx:330
+computer-use	Button	Open	—	—	—	resetting || pending || status === 'unsupported' || helperUnavailableReason !== null	computer-use/ComputerUsePane.tsx:373
+computer-use	button	resetting ? t('auto.components.settings.ComputerUsePane.506f2acf7a', 'Resetting access...') : t('auto.components.settings.ComputerUsePane.6b17602073', 'Reset access')	—	—	—	resetAccessDisabled	computer-use/ComputerUsePane.tsx:392
+developer-permissions	Button	pending ? t('auto.components.settings.DeveloperPermissionsPane.dac08ec03e', 'Working...') : actionLabel	—	—	—	pending || status === 'unsupported'	developer-permissions/DeveloperPermissionActions.tsx:41
+developer-permissions	Button	Open System Settings	—	—	—	—	developer-permissions/DeveloperPermissionActions.tsx:54
+developer-permissions	Button	Refresh	—	—	—	—	developer-permissions/DeveloperPermissionsPane.tsx:334
+developer-permissions	Button	—	—	—	—	—	developer-permissions/LocalNetworkConnectionTest.tsx:109
+developer-permissions	Input	192.168.1.20	host	—	—	running	developer-permissions/LocalNetworkConnectionTest.tsx:169
+developer-permissions	Input	3000	port	—	—	running	developer-permissions/LocalNetworkConnectionTest.tsx:182
+developer-permissions	Button	running ? t( 'auto.components.settings.DeveloperPermissionsPane.connectionTestRunning', 'Testing...' ) : t( 'auto.components.settings.DeveloperPermissionsPane.a162df27d5', 'Test co	—	—	—	running || !host || !port	developer-permissions/LocalNetworkConnectionTest.tsx:194
+developer-permissions	Button	Open manage sessions	—	—	—	—	developer-permissions/TerminalTccAttributionNotice.tsx:69
+editor	SearchableSetting	title	—	diffCollapseUnchangedRegions	off, on	—	editor/CollapseUnchangedRegionsSetting.tsx:45
+editor	SettingsSegmentedControl	—	settings.diffCollapseUnchangedRegions ? 'on' : 'off'	diffCollapseUnchangedRegions	off, on	—	editor/CollapseUnchangedRegionsSetting.tsx:56
+editor	SearchableSetting	—	—	diffFileEncoding	—	—	editor/DiffFileEncodingSettings.tsx:70
+editor	SettingsRow	selected.title	—	diffFileEncoding	—	—	editor/DiffFileEncodingSettings.tsx:71
+editor	SettingsSearchableSelect	—	settings.diffFileEncoding ?? 'utf8'	diffFileEncoding	—	—	editor/DiffFileEncodingSettings.tsx:75
+editor	SearchableSetting	—	—	diffGuessFileEncoding	—	—	editor/DiffFileEncodingSettings.tsx:90
+editor	SettingsSwitchRow	guess.title	guessFileEncoding	diffGuessFileEncoding	—	—	editor/DiffFileEncodingSettings.tsx:91
+editor	SearchableSetting	Show whitespace in diffs	—	diffShowWhitespace	off, on	—	editor/DiffShowWhitespaceSetting.tsx:20
+editor	SettingsSegmentedControl	—	settings.diffShowWhitespace ? 'on' : 'off'	diffShowWhitespace	off, on	—	editor/DiffShowWhitespaceSetting.tsx:47
+editor	SearchableSetting	—	—	editorEndOfLine	auto, lf, crlf	—	editor/EditorEndOfLineSetting.tsx:42
+editor	SettingsSegmentedControl	—	normalizeEditorEndOfLine(settings.editorEndOfLine)	editorEndOfLine	auto, lf, crlf	—	editor/EditorEndOfLineSetting.tsx:51
+editor	SearchableSetting	Editor font family	—	editorFontFamily	—	—	editor/EditorFontFamilySetting.tsx:25
+editor	SettingsRow	Editor font family	—	editorFontFamily	—	—	editor/EditorFontFamilySetting.tsx:34
+editor	SearchableSetting	—	—	editorFormatOnSave	—	—	editor/EditorFormatOnSaveSetting.tsx:35
+editor	SettingsSwitchRow	entry.title	settings.editorFormatOnSave === true	editorFormatOnSave	—	—	editor/EditorFormatOnSaveSetting.tsx:36
+editor	SearchableSetting	—	—	editorInsertFinalNewline	—	—	editor/EditorInsertFinalNewlineSetting.tsx:45
+editor	SettingsSwitchRow	entry.title	settings.editorInsertFinalNewline === true	editorInsertFinalNewline	—	—	editor/EditorInsertFinalNewlineSetting.tsx:46
+editor	SearchableSetting	—	—	editorRemoteJsonSchemas	—	—	editor/EditorJsonSchemasSetting.tsx:56
+editor	SettingsSwitchRow	entry.title	enabled	editorRemoteJsonSchemas	—	—	editor/EditorJsonSchemasSetting.tsx:57
+editor	SearchableSetting	—	—	editorKeybindings	default, vim	—	editor/EditorKeybindingsSetting.tsx:35
+editor	SettingsRow	entry.title	—	editorKeybindings	default, vim	—	editor/EditorKeybindingsSetting.tsx:36
+editor	SettingsSegmentedControl	—	settings.editorKeybindings === 'vim' ? 'vim' : 'default'	editorKeybindings	default, vim	—	editor/EditorKeybindingsSetting.tsx:40
+editor	SearchableSetting	—	—	editorFontSize, terminalFontSize	—	—	editor/EditorTypographySettings.tsx:46
+editor	SearchableSetting	—	—	editorFontWeight	—	—	editor/EditorTypographySettings.tsx:62
+editor	SearchableSetting	—	—	editorLineHeight	—	—	editor/EditorTypographySettings.tsx:78
+editor	SearchableSetting	—	—	editorFontFamily, editorLigatures	off, auto, on	—	editor/EditorTypographySettings.tsx:92
+editor	SettingsRow	entries.ligatures.title	—	editorFontFamily, editorLigatures	off, auto, on	—	editor/EditorTypographySettings.tsx:93
+editor	SettingsSegmentedControl	—	ligatures	editorLigatures	off, auto, on	—	editor/EditorTypographySettings.tsx:111
+editor	SearchableSetting	—	—	codeFontSmoothing	grayscale, native	—	editor/EditorTypographySettings.tsx:135
+editor	SettingsRow	entries.fontSmoothing.title	—	codeFontSmoothing	grayscale, native	—	editor/EditorTypographySettings.tsx:136
+editor	SettingsSegmentedControl	—	settings.codeFontSmoothing === 'native' ? 'native' : 'grayscale'	codeFontSmoothing	grayscale, native	—	editor/EditorTypographySettings.tsx:140
+editor	SearchableSetting	Wrap lines in the editor	—	editorWordWrap	off, on	—	editor/EditorWordWrapSetting.tsx:20
+editor	SettingsSegmentedControl	—	settings.editorWordWrap === false ? 'off' : 'on'	editorWordWrap	off, on	—	editor/EditorWordWrapSetting.tsx:47
+editor	SearchableSetting	—	—	editorAutoSave	—	—	editor/GeneralAutoSaveSetting.tsx:36
+editor	SettingsSwitchRow	entry.title	settings.editorAutoSave	editorAutoSave	—	—	editor/GeneralAutoSaveSetting.tsx:37
+editor	SearchableSetting	Auto save delay	—	—	—	—	editor/GeneralEditorSettingsSection.tsx:105
+editor	Input	Auto save delay	autoSaveDelayDraft	—	—	—	editor/GeneralEditorSettingsSection.tsx:135
+editor	SearchableSetting	Minimap	—	editorMinimapEnabled	—	—	editor/GeneralEditorSettingsSection.tsx:171
+editor	SettingsSwitchRow	Minimap	settings.editorMinimapEnabled	editorMinimapEnabled	—	—	editor/GeneralEditorSettingsSection.tsx:180
+editor	SearchableSetting	Inline Git blame	—	editorInlineBlame	—	—	editor/GeneralEditorSettingsSection.tsx:192
+editor	SettingsSwitchRow	Inline Git blame	settings.editorInlineBlame	editorInlineBlame	—	—	editor/GeneralEditorSettingsSection.tsx:201
+editor	SearchableSetting	Default diff view	—	diffDefaultView	inline, side-by-side	—	editor/GeneralEditorSettingsSection.tsx:213
+editor	SettingsSegmentedControl	—	settings.diffDefaultView	diffDefaultView	inline, side-by-side	—	editor/GeneralEditorSettingsSection.tsx:240
+editor	SearchableSetting	Wrap lines in diffs	—	diffWordWrap	off, on	—	editor/GeneralEditorSettingsSection.tsx:268
+editor	SettingsSegmentedControl	—	settings.diffWordWrap ? 'on' : 'off'	diffWordWrap	off, on	—	editor/GeneralEditorSettingsSection.tsx:295
+editor	SearchableSetting	Default diff file tree	—	combinedDiffFileTreeVisibleByDefault	shown, hidden	—	editor/GeneralEditorSettingsSection.tsx:314
+editor	SettingsSegmentedControl	—	settings.combinedDiffFileTreeVisibleByDefault ? 'shown' : 'hidden'	combinedDiffFileTreeVisibleByDefault	shown, hidden	—	editor/GeneralEditorSettingsSection.tsx:341
+editor	SearchableSetting	Markdown review notes	—	markdownReviewToolsEnabled	—	—	editor/GeneralEditorSettingsSection.tsx:372
+editor	SettingsSwitchRow	Markdown review notes	settings.markdownReviewToolsEnabled	markdownReviewToolsEnabled	—	—	editor/GeneralEditorSettingsSection.tsx:384
+editor	SearchableSetting	title	—	markdownDefaultViewMode	source, rich	—	editor/MarkdownDefaultViewSetting.tsx:35
+editor	SettingsSegmentedControl	—	normalizeMarkdownDefaultViewMode(settings.markdownDefaultViewMode)	markdownDefaultViewMode	source, rich	—	editor/MarkdownDefaultViewSetting.tsx:46
+editor	SearchableSetting	Rich Markdown spellcheck	—	richMarkdownSpellcheckEnabled	—	—	editor/RichMarkdownSpellcheckSetting.tsx:22
+editor	SettingsSwitchRow	Rich Markdown spellcheck	enabled	richMarkdownSpellcheckEnabled	—	—	editor/RichMarkdownSpellcheckSetting.tsx:34
+floating-workspaces	SearchableSetting	Floating workspace	—	floatingTerminalEnabled, floatingTerminalTriggerLocation	floating-button, status-bar	—	floating-workspaces/FloatingWorkspacePane.tsx:95
+floating-workspaces	SettingsSwitchRow	Enable floating workspace	settings.floatingTerminalEnabled	floatingTerminalEnabled, floatingTerminalTriggerLocation	floating-button, status-bar	unavailableReason !== null	floating-workspaces/FloatingWorkspacePane.tsx:104
+floating-workspaces	SettingsRow	Terminal directory	—	floatingTerminalEnabled, floatingTerminalTriggerLocation	floating-button, status-bar	—	floating-workspaces/FloatingWorkspacePane.tsx:130
+floating-workspaces	Input	~	directoryInputValue	—	—	—	floating-workspaces/FloatingWorkspacePane.tsx:143
+floating-workspaces	Button	Choose floating workspace directory	—	—	—	—	floating-workspaces/FloatingWorkspacePane.tsx:150
+floating-workspaces	SettingsRow	Toggle button location	—	floatingTerminalEnabled, floatingTerminalTriggerLocation	floating-button, status-bar	—	floating-workspaces/FloatingWorkspacePane.tsx:166
+floating-workspaces	SettingsSegmentedControl	—	settings.floatingTerminalTriggerLocation ?? 'floating-button'	floatingTerminalTriggerLocation	floating-button, status-bar	—	floating-workspaces/FloatingWorkspacePane.tsx:176
+form-controls	Input	—	draft.value	—	—	—	form-controls/DebouncedSettingsTextInput.tsx:23
+form-controls	SettingsRow	label	—	—	—	—	form-controls/SettingsFormControls.tsx:113
+form-controls	Switch	ariaLabel ?? (typeof label === 'string' ? label : undefined)	checked	—	—	disabled	form-controls/SettingsFormControls.tsx:124
+form-controls	SettingsRow	label	—	—	—	—	form-controls/SettingsFormControls.tsx:232
+form-controls	input	label	normalized	—	—	—	form-controls/SettingsFormControls.tsx:238
+form-controls	Input	fallback	value	—	—	—	form-controls/SettingsFormControls.tsx:245
+form-controls	SettingsRow	label	—	—	—	—	form-controls/SettingsFormControls.tsx:317
+form-controls	Input	label	draft	—	—	disabled	form-controls/SettingsFormControls.tsx:336
+form-controls	button	icon ? ( <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-muted/40 text-muted-foreground"> {icon} </span> ) : null	—	—	—	—	form-controls/SettingsNavigationRow.tsx:23
+form-controls	Button	ariaLabel	—	—	—	disabled	form-controls/SettingsSearchableSelect.tsx:193
+form-controls	CommandInput	searchPlaceholder	query	—	—	—	form-controls/SettingsSearchableSelect.tsx:240
+form-controls	button	group.headingAction.ariaLabel	—	—	—	—	form-controls/SettingsSearchableSelect.tsx:263
+form-controls	Button	option.action.label	—	—	—	option.disabled	form-controls/SettingsSearchableSelect.tsx:311
+form-controls	Button	—	—	—	—	—	form-controls/SettingsSearchableSelect.tsx:372
+form-controls	button	opt.ariaLabel	—	—	—	—	form-controls/SettingsSegmentedControl.tsx:104
+general	SearchableSetting	title	—	defaultWorktreeHostId	—	—	general/DefaultWorktreeHostSetting.tsx:231
+general	SettingsRow	title	—	defaultWorktreeHostId	—	—	general/DefaultWorktreeHostSetting.tsx:237
+general	SettingsSearchableSelect	—	selectedValue	defaultWorktreeHostId	—	—	general/DefaultWorktreeHostSetting.tsx:242
+general	SearchableSetting	row.title	—	—	—	—	general/GeneralConfirmationsSection.tsx:72
+general	SettingsSwitchRow	row.title	row.checked	—	—	—	general/GeneralConfirmationsSection.tsx:79
+general	SettingsNavigationRow	getGeneralSubPageTitle('folder', t)	nestWorkspaces.setting.state !== 'ready' ? undefined : nestWorkspaces.setting.value ? t('settings.general.folder.perProject', 'Folder per project') : t('settings.general.folder.one	workspaceDir, nestWorkspaces	—	—	general/GeneralPane.tsx:222
+general	SettingsNavigationRow	getGeneralSubPageTitle('worktrees', t)	visibilitySummary	—	—	—	general/GeneralPane.tsx:237
+general	SettingsNavigationRow	getGeneralSubPageTitle('open-in', t)	settings.openInApplications?.map((application) => application.label).join(', ') || t('settings.general.openIn.none', 'No apps added')	openInApplications	—	—	general/GeneralPane.tsx:247
+general	SearchableSetting	Preview tabs	—	editorPreviewTabsEnabled	—	—	general/GeneralPane.tsx:284
+general	SettingsSwitchRow	Preview tabs	settings.editorPreviewTabsEnabled ?? true	editorPreviewTabsEnabled	—	—	general/GeneralPane.tsx:292
+general	SettingsNavigationRow	getGeneralSubPageTitle('editor', t)	settings.diffDefaultView === 'side-by-side' ? t('settings.general.editor.sideBySide', 'Side-by-side diffs') : t('settings.general.editor.inline', 'Inline diffs')	diffDefaultView	—	—	general/GeneralPane.tsx:314
+general	SettingsNavigationRow	item.entry.title	—	—	—	—	general/GeneralSearchResults.tsx:38
+general	SettingsNavigationRow	title	—	—	—	—	general/GeneralSearchResults.tsx:46
+general	Button	Star Orca on GitHub	—	—	—	pending	general/GeneralSupportSection.tsx:96
+general	SearchableSetting	Folder per project	—	nestWorkspaces	—	—	general/GeneralWorkspaceSettingsSection.tsx:70
+general	SettingsSwitchRow	Folder per project	nested	nestWorkspaces	—	nestWorkspaces.setting.state !== 'ready' || !hostScope.available	general/GeneralWorkspaceSettingsSection.tsx:79
+general	SearchableSetting	External worktrees	—	—	—	—	general/GeneralWorkspaceSettingsSection.tsx:100
+general	SearchableSetting	Open in apps	—	openInApplications	—	—	general/GeneralWorkspaceSettingsSection.tsx:121
+general	Button	editing ? t('auto.components.settings.OpenInMenuSetting.494ed535cd', 'Collapse app details') : t('auto.components.settings.OpenInMenuSetting.af7d1c3656', 'Edit app')	—	—	—	—	general/OpenInMenuSetting.tsx:154
+general	Button	Remove app	—	—	—	—	general/OpenInMenuSetting.tsx:177
+general	Input	App name	application.label	—	—	—	general/OpenInMenuSetting.tsx:203
+general	Input	cursor	application.command	—	—	—	general/OpenInMenuSetting.tsx:223
+general	Button	Add app	—	—	—	isAtLimit	general/OpenInMenuSetting.tsx:337
+general	DropdownMenuItem	isAdded && ( <DropdownMenuShortcut className="inline-flex items-center gap-1"> <Check className="size-3" /> {t('auto.components.settings.OpenInMenuSetting.c1d817e027', 'Added')} </	—	—	—	isAdded || isAtLimit	general/OpenInMenuSetting.tsx:352
+general	DropdownMenuItem	—	—	—	—	isAtLimit	general/OpenInMenuSetting.tsx:369
+general	SearchableSetting	Workspace directory	—	—	—	—	general/RemoteWorkspaceDirectorySetting.tsx:95
+general	Input	—	draftValue	—	—	isDisabled	general/RemoteWorkspaceDirectorySetting.tsx:114
+general	SearchableSetting	Workspace directory	—	—	—	—	general/WorkspaceDirectorySetting.tsx:176
+general	Input	—	draftValue	—	—	—	general/WorkspaceDirectorySetting.tsx:218
+general	Button	Browse	—	—	—	—	general/WorkspaceDirectorySetting.tsx:244
+general	Button	Reset	—	—	—	—	general/WorkspaceDirectorySetting.tsx:271
+general	SettingsRow	Default project runtime	—	localWindowsRuntimeDefault	windows-host, wsl	—	general/project-runtime/DefaultWindowsProjectRuntimeSetting.tsx:69
+general	SettingsSegmentedControl	defaultRuntime.kind === 'wsl' ? ( <Select value={defaultRuntime.distro ?? NO_DISTRO_VALUE} onValueChange={(distro) => { if (distro !== NO_DISTRO_VALUE) { void updateSettings({ loca	defaultRuntime.kind	localWindowsRuntimeDefault	windows-host, wsl	—	general/project-runtime/DefaultWindowsProjectRuntimeSetting.tsx:84
+general	Select	—	defaultRuntime.distro ?? NO_DISTRO_VALUE	localWindowsRuntimeDefault	—	wslCapabilitiesLoading || !wslAvailable	general/project-runtime/DefaultWindowsProjectRuntimeSetting.tsx:111
+general	SelectItem	Select distro	NO_DISTRO_VALUE	—	—	—	general/project-runtime/DefaultWindowsProjectRuntimeSetting.tsx:132
+general	SelectItem	distro	distro	—	—	—	general/project-runtime/DefaultWindowsProjectRuntimeSetting.tsx:140
+general	Button	Cancel	—	—	—	—	general/project-runtime/RuntimeChangeConfirm.tsx:19
+general	Button	Apply runtime change	—	—	—	—	general/project-runtime/RuntimeChangeConfirm.tsx:22
+host-rows	Button	More actions for {{name}}	—	—	—	menuDisabled	host-rows/ServerListRow.tsx:103
+host-rows	button	expanded ? t('auto.components.settings.serverList.hideDetails', 'Hide details') : t('auto.components.settings.serverList.details', 'Details')	—	—	—	—	host-rows/ServerListRow.tsx:303
+host-scope	SettingsSearchableSelect	—	value	—	—	—	host-scope/SettingsHostScopePicker.tsx:73
+host-scope	SettingsSearchableSelect	—	value	—	—	—	host-scope/SettingsProjectHostPicker.tsx:87
+input	SearchableSetting	Middle-click paste from selection	—	primarySelectionMiddleClickPaste	—	—	input/InputPane.tsx:23
+input	Switch	Middle-click paste from selection	enabled	primarySelectionMiddleClickPaste	—	—	input/InputPane.tsx:49
+mcp-servers	Button	Refresh	—	—	—	copying || refreshing	mcp-servers/McpEmptyHost.tsx:63
+mcp-servers	Button	Add a server	—	—	—	copying	mcp-servers/McpEmptyHost.tsx:72
+mcp-servers	Button	copying ? t('settings.mcpServers.empty.copying', 'Copying…') : t('settings.mcpServers.empty.copyFrom', 'Copy from {{host}}', { host: localName })	—	—	—	copying	mcp-servers/McpEmptyHost.tsx:76
+mcp-servers	Button	allOn ? t('settings.mcpServers.agents.allOff', 'Turn all off') : t('settings.mcpServers.agents.allOn', 'Turn all on')	—	—	—	busy	mcp-servers/McpServerAgentsGroup.tsx:159
+mcp-servers	Switch	label	isOn(agent) || asking === agent	—	—	busy	mcp-servers/McpServerAgentsGroup.tsx:206
+mcp-servers	Button	Retry	—	—	—	—	mcp-servers/McpServerLaunchGroup.tsx:200
+mcp-servers	Input	—	draft.name	—	—	—	mcp-servers/McpServerLaunchGroup.tsx:298
+mcp-servers	Input	draft.command	draft.command	—	—	—	mcp-servers/McpServerLaunchGroup.tsx:312
+mcp-servers	Input	argsFixed ? argsFixedHint : argsLine	argsFixed ? draft.args.map((arg) => arg.value).join(' ') : argsLine	—	—	—	mcp-servers/McpServerLaunchGroup.tsx:325
+mcp-servers	Input	draft.url	draft.url	—	—	—	mcp-servers/McpServerLaunchGroup.tsx:365
+mcp-servers	Button	Cancel	—	—	—	saving	mcp-servers/McpServerLaunchGroup.tsx:397
+mcp-servers	Button	saving ? t('settings.bots.tools.details.saving', 'Saving…') : t('settings.bots.tools.details.save', 'Save changes')	—	—	—	!canSave	mcp-servers/McpServerLaunchGroup.tsx:400
+mcp-servers	Button	Sign in	—	—	—	—	mcp-servers/McpServerPage.tsx:89
+mcp-servers	Button	Sign-in actions	—	—	—	—	mcp-servers/McpServerPage.tsx:95
+mcp-servers	DropdownMenuItem	Sign in again	—	—	—	—	mcp-servers/McpServerPage.tsx:104
+mcp-servers	DropdownMenuItem	Sign out	—	—	—	—	mcp-servers/McpServerPage.tsx:109
+mcp-servers	Button	Check connection	—	—	—	checking	mcp-servers/McpServerPage.tsx:173
+mcp-servers	Button	Retry	—	—	—	—	mcp-servers/McpServerPage.tsx:245
+mcp-servers	Button	Retry	—	—	—	—	mcp-servers/McpServerPage.tsx:310
+mcp-servers	SettingsBackButton	backLabel	—	—	—	—	mcp-servers/McpServerPage.tsx:317
+mcp-servers	Button	removing ? t('settings.mcpServers.remove.removing', 'Removing…') : t('settings.mcpServers.remove.button', 'Remove server')	—	—	—	removing	mcp-servers/McpServerPage.tsx:385
+mcp-servers	button	action ? null : ( <span className="flex max-w-[45%] min-w-0 shrink-0 items-center gap-2 text-xs text-muted-foreground"> <span className="truncate" title={summary}> {summary} </span	—	—	—	—	mcp-servers/McpServerRows.tsx:92
+mcp-servers	Button	action.label	—	—	—	—	mcp-servers/McpServerRows.tsx:111
+mcp-servers	button	Open {{name}}	—	—	—	—	mcp-servers/McpServerRows.tsx:114
+mcp-servers	Button	Enter key	—	—	—	—	mcp-servers/McpServerRows.tsx:162
+mcp-servers	button	—	—	—	—	disabled	mcp-servers/McpServerRows.tsx:181
+mcp-servers	Button	moves ? t('settings.mcpServers.found.move', 'Move to Orca') : t('settings.mcpServers.found.copy', 'Copy to Orca')	—	—	—	busy	mcp-servers/McpServerRows.tsx:249
+mcp-servers	Button	{{name}} actions	—	—	—	busy	mcp-servers/McpServerRows.tsx:258
+mcp-servers	DropdownMenuItem	Copy to Orca	—	—	—	—	mcp-servers/McpServerRows.tsx:272
+mcp-servers	DropdownMenuItem	—	—	—	—	—	mcp-servers/McpServerRows.tsx:280
+mcp-servers	Switch	Share one process across agents	server.sharedProcess	—	—	readOnly || saving	mcp-servers/McpServerSharedProcessDisclosure.tsx:41
+mcp-servers	Button	Close	—	—	—	—	mcp-servers/McpServerSignInDialog.tsx:291
+mcp-servers	Button	Close	—	—	—	—	mcp-servers/McpServerSignInDialog.tsx:307
+mcp-servers	Button	Try again	—	—	—	—	mcp-servers/McpServerSignInDialog.tsx:310
+mcp-servers	Checkbox	—	checked	—	—	disabled	mcp-servers/McpServerWorkspacesGroup.tsx:43
+mcp-servers	Button	Retry	—	—	—	retrying	mcp-servers/McpServerWorkspacesGroup.tsx:137
+mcp-servers	Button	Custom server	—	—	—	—	mcp-servers/McpServersAddDialog.tsx:90
+mcp-servers	AppsAddedButton	—	—	—	—	—	mcp-servers/McpServersAddDialog.tsx:100
+mcp-servers	Button	—	—	—	—	—	mcp-servers/McpServersAddDialog.tsx:115
+mcp-servers	ManageButton	—	—	—	—	—	mcp-servers/McpServersCatalog.tsx:107
+mcp-servers	BotAppRowButton	Add	—	—	—	—	mcp-servers/McpServersCatalog.tsx:109
+mcp-servers	BotAppRowButton	Add	—	—	—	—	mcp-servers/McpServersCatalog.tsx:125
+mcp-servers	ManageButton	—	—	—	—	—	mcp-servers/McpServersCatalog.tsx:152
+mcp-servers	Button	Retry	—	—	—	—	mcp-servers/McpServersPane.tsx:89
+mcp-servers	Button	Refresh	—	—	—	isBusyRefreshing	mcp-servers/McpServersPane.tsx:274
+mcp-servers	Button	Move all to Orca	—	—	—	moving.size > 0	mcp-servers/McpServersPane.tsx:295
+mcp-servers	Button	Retry	—	—	—	—	mcp-servers/McpServersPane.tsx:337
+mcp-servers	Button	Retry	—	—	—	—	mcp-servers/McpServersSettings.tsx:71
+mobile	Select	—	autoRestoreValueFromMs(autoRestoreFitMs)	—	—	—	mobile/MobileAutoRestoreFitSection.tsx:36
+mobile	SelectItem	opt.label	opt.value	—	—	—	mobile/MobileAutoRestoreFitSection.tsx:55
+mobile	SearchableSetting	Mobile	—	—	—	—	mobile/MobileSettingsPane.tsx:44
+mobile	button	App Store	—	—	—	—	mobile/MobileSettingsPane.tsx:59
+mobile	button	Android APK	—	—	—	—	mobile/MobileSettingsPane.tsx:67
+mobile	SearchableSetting	Show Orca Mobile button	—	showMobileButton	—	—	mobile/MobileSettingsPane.tsx:81
+mobile	SettingsSwitchRow	Show Orca Mobile button	showMobileButton	showMobileButton	—	—	mobile/MobileSettingsPane.tsx:93
+mobile	SettingsRow	When opening	—	mobileEmulatorOpeningMode	last-used, ask, specific	—	mobile/emulator/EmulatorOpeningSettings.tsx:27
+mobile	Select	—	mode	mobileEmulatorOpeningMode	last-used, ask, specific	!enabled	mobile/emulator/EmulatorOpeningSettings.tsx:37
+mobile	SelectItem	Last used	last-used	—	last-used	—	mobile/emulator/EmulatorOpeningSettings.tsx:54
+mobile	SelectItem	Ask every time	ask	—	ask	—	mobile/emulator/EmulatorOpeningSettings.tsx:57
+mobile	SelectItem	Specific device	specific	—	specific	—	mobile/emulator/EmulatorOpeningSettings.tsx:58
+mobile	SettingsRow	Default device	—	mobileEmulatorDefaultDeviceUdid	—	—	mobile/emulator/EmulatorOpeningSettings.tsx:66
+mobile	Select	—	fixed	mobileEmulatorDefaultDeviceUdid	—	!enabled	mobile/emulator/EmulatorOpeningSettings.tsx:75
+mobile	SelectItem	fixed · Not found	fixed	—	—	—	mobile/emulator/EmulatorOpeningSettings.tsx:97
+mobile	SelectItem	—	device.udid	—	—	device.isAvailable === false	mobile/emulator/EmulatorOpeningSettings.tsx:102
+mobile	Button	Download Android Studio	—	—	—	—	mobile/emulator/MobileEmulatorAvailabilityDetails.tsx:141
+mobile	Button	Locate SDK folder	—	—	—	—	mobile/emulator/MobileEmulatorAvailabilityDetails.tsx:153
+mobile	Button	Clear	—	—	—	—	mobile/emulator/MobileEmulatorAvailabilityDetails.tsx:167
+mobile	Button	Copy example prompt	—	—	—	—	mobile/emulator/MobileEmulatorExamples.tsx:76
+mobile	SearchableSetting	Mobile emulator	—	mobileEmulatorEnabled, androidSdkPath, mobileEmulatorAndroidClipboardSync	—	—	mobile/emulator/MobileEmulatorSettingsPane.tsx:158
+mobile	SettingsSwitchRow	Enable mobile emulator	enabled	mobileEmulatorEnabled, androidSdkPath, mobileEmulatorAndroidClipboardSync	—	—	mobile/emulator/MobileEmulatorSettingsPane.tsx:170
+mobile	Button	Refresh emulator availability	—	—	—	refreshing || !enabled	mobile/emulator/MobileEmulatorSettingsPane.tsx:203
+mobile	SettingsSwitchRow	Copy from Android to this computer	settings.mobileEmulatorAndroidClipboardSync !== false	mobileEmulatorAndroidClipboardSync	—	!enabled	mobile/emulator/MobileEmulatorSettingsPane.tsx:244
+mobile	SearchableSetting	Agent mobile emulator control	—	—	—	—	mobile/emulator/MobileEmulatorSettingsPane.tsx:261
+mobile	Button	Revoke {{value0}}	—	—	—	—	mobile/pairing/MobilePairedDevicesSection.tsx:72
+mobile	button	—	—	—	—	—	mobile/pairing/MobilePairingQrSection.tsx:101
+mobile	Button	Copy pairing code	—	—	—	—	mobile/pairing/MobilePairingQrSection.tsx:158
+mobile	Button	Refresh network interfaces	—	—	—	refreshingNetworkInterfaces	mobile/pairing/MobilePairingSetupSection.tsx:89
+mobile	MobilePairingLocalPathSwitch	relayLocalPath ? addressControls : null	—	—	—	—	mobile/pairing/MobilePairingSetupSection.tsx:127
+mobile	Button	relayAddressLabel	—	—	—	—	mobile/pairing/MobilePairingSetupSection.tsx:168
+mobile	Button	loading ? ( <Loader2 className="size-3.5 animate-spin" /> ) : hasQrCode ? ( <RefreshCw className="size-3.5" /> ) : ( <QrCode className="size-3.5" /> ) hasQrCode ? t( 'auto.components.settings.MobilePairingSetupSection.regenerate', 'Regenerate QR code' ) : t( 'auto.components.settings.MobilePairingSetupSection.generate', 'Generate	—	—	—	generateDisabled	mobile/pairing/MobilePairingSetupSection.tsx:204
+mobile	Button	loading ? ( <Loader2 className="size-3.5 animate-spin" /> ) : qrDataUrl != null ? ( <RefreshCw className="size-3.5" /> ) : ( <QrCode className="size-3.5" /> ) qrDataUrl != null ? t( 'auto.components.settings.MobilePairingSetupSection.regenerate', 'Regenerate QR code' ) : t( 'auto.components.settings.MobilePairingSetupSection.generate', '	—	—	—	loading || !verified	mobile/pairing/RemoteMobilePairingPane.tsx:194
+mobile	Button	Cancel	—	—	—	—	mobile/pairing/RemoteMobilePairingPane.tsx:248
+mobile	Button	signInView.phase === 'starting' ? ( <Loader2 className="mr-1.5 size-3.5 animate-spin" /> ) : null Sign {{host}} in to Orca	—	—	—	signInView.phase === 'starting'	mobile/pairing/RemoteMobilePairingPane.tsx:258
+mobile	Button	Use Relay	—	—	—	—	mobile/pairing/RemoteMobilePairingPane.tsx:295
+mobile	Button	Try again	—	—	—	—	mobile/pairing/RemoteMobilePairingPane.tsx:310
+navigation	PageBackButton	—	—	—	—	—	navigation/SettingsBackButton.tsx:11
+navigation	BreadcrumbButton	rootLabel	—	—	—	—	navigation/SettingsHeader.tsx:66
+navigation	BreadcrumbButton	groupTitle	—	—	—	—	navigation/SettingsHeader.tsx:80
+navigation	BreadcrumbButton	title	—	—	—	—	navigation/SettingsHeader.tsx:89
+navigation	Button	closeLabel	—	—	—	—	navigation/SettingsHeader.tsx:102
+navigation	button	pathTooltip	—	—	—	—	navigation/SettingsProjectGroupNav.tsx:149
+navigation	button	groupTitle	—	—	—	—	navigation/SettingsProjectGroupNav.tsx:214
+navigation	SettingsProjectGroupScriptsRow	—	—	—	—	—	navigation/SettingsProjectGroupNav.tsx:236
+navigation	SettingsProjectGroupRow	—	—	—	—	—	navigation/SettingsProjectGroupNav.tsx:262
+navigation	SettingsProjectNavRow	—	—	—	—	—	navigation/SettingsProjectGroupNav.tsx:264
+navigation	button	`${host} · ${setup.path}`	—	—	—	—	navigation/SettingsProjectNavRow.tsx:86
+navigation	button	suffix ? `${section.title} · ${suffix}` : section.title	—	—	—	—	navigation/SettingsProjectNavRow.tsx:131
+navigation	Button	Show checkouts for {{name}}	—	—	—	—	navigation/SettingsProjectNavRow.tsx:162
+navigation	Button	—	—	—	—	—	navigation/SettingsSidebar.tsx:227
+navigation	Button	Skip to settings content	—	—	—	—	navigation/SettingsSidebar.tsx:272
+navigation	button	—	—	—	—	—	navigation/SettingsSidebarFooter.tsx:31
+navigation	button	Onboarding checklist, {{value0}} of {{value1}} done. Show setup guide.	—	—	—	—	navigation/SettingsSidebarFooter.tsx:49
+navigation	button	—	—	—	—	—	navigation/SettingsSidebarPageNav.tsx:91
+navigation	Input	Search settings	query	—	—	—	navigation/SettingsSidebarSearch.tsx:53
+navigation	Button	Clear search	—	—	—	—	navigation/SettingsSidebarSearch.tsx:80
+navigation	button	repoSection ? ( <RepoIconGlyph repoIcon={repoSection.repoIcon} color={repoSection.badgeColor} className="mt-0.5 size-4 shrink-0 text-worktree-sidebar-foreground/70" iconClassName=" isSelected && !pending ? ( <span aria-hidden className="inline-flex self-center"> <ShortcutKeyCombo keys={['↵']} size="compact" /> </span> ) : null	—	—	—	pending	navigation/SettingsSidebarSearch.tsx:174
+navigation	Button	Clear search	—	—	—	—	navigation/SettingsSidebarSearch.tsx:244
+notifications	Switch	label	checked	—	—	disabled	notifications/NotificationSettingToggle.tsx:31
+notifications	Select	—	selectedSoundId	—	—	!notificationsEnabled || isPickingSound	notifications/NotificationSoundSection.tsx:117
+notifications	SelectItem	—	option.id	—	—	—	notifications/NotificationSoundSection.tsx:134
+notifications	SelectItem	—	CHOOSE_CUSTOM_SOUND_VALUE	—	—	—	notifications/NotificationSoundSection.tsx:141
+notifications	Slider	Sound volume	[volumeDraft]	—	—	!notificationsEnabled	notifications/NotificationSoundSection.tsx:163
+notifications	Button	Send test notification	—	—	—	!notificationSettings.enabled	notifications/NotificationsPane.tsx:269
+notifications	Button	Try again	—	notifications	—	—	notifications/ServerNotificationsPane.tsx:68
+orchestration	SettingsSwitchRow	getWorkerAutoReleaseTitle(t)	'value' in autoRelease.setting && autoRelease.setting.value	—	—	autoReleaseState !== 'ready' || !hostScope.available	orchestration/OrchestrationHostWorkerSettings.tsx:80
+orchestration	SettingsSwitchRow	getCoordinatorApprovalsTitle(t)	'value' in approvals.setting && approvals.setting.value	—	—	approvalsState !== 'ready' || !hostScope.available	orchestration/OrchestrationHostWorkerSettings.tsx:92
+orchestration	SearchableSetting	Agent orchestration	—	—	—	—	orchestration/OrchestrationPane.tsx:99
+orchestration	button	Copy install command	—	—	—	—	orchestration/OrchestrationPane.tsx:133
+orchestration	Button	Copy orchestration skill install command	—	—	—	—	orchestration/OrchestrationSkillPromptDialog.tsx:69
+orchestration	Button	Done	—	—	—	—	orchestration/OrchestrationSkillPromptDialog.tsx:86
+orchestration	Button	Copy command	—	—	—	—	orchestration/OrchestrationSkillPromptDialog.tsx:89
+page	Button	browseLabel	—	—	—	—	page/settings-page-renderer.tsx:151
+privacy	Button	Copy reference ID	—	—	—	copyingTicket	privacy/PrivacyDiagnosticBundleControls.tsx:51
+privacy	Button	Delete sent file	—	—	—	deletingTicket	privacy/PrivacyDiagnosticBundleControls.tsx:63
+privacy	Button	Done	—	—	—	deletingTicket	privacy/PrivacyDiagnosticBundleControls.tsx:75
+privacy	Button	Open review file	—	—	—	openingPreview	privacy/PrivacyDiagnosticBundleControls.tsx:86
+privacy	Button	previewOpened ? undefined : t( 'auto.components.settings.PrivacyDiagnosticBundleControls.d8be621237', 'Open the review file first.' )	—	—	—	!previewOpened || uploading	privacy/PrivacyDiagnosticBundleControls.tsx:98
+privacy	Button	Discard	—	—	—	discarding	privacy/PrivacyDiagnosticBundleControls.tsx:117
+privacy	Button	Create diagnostic file	—	—	—	!status?.bundleEnabled || collecting	privacy/PrivacyDiagnosticBundleControls.tsx:126
+privacy	button	Privacy policy	—	—	—	—	privacy/PrivacyPane.tsx:114
+privacy	Switch	Share anonymous usage data	toggleChecked	—	—	blocked !== null || inFlight	privacy/PrivacyPane.tsx:123
+quick-commands	Button	editLabel	—	—	—	—	quick-commands/QuickCommandsList.tsx:123
+quick-commands	Button	copyLabel	—	—	—	!canCopy	quick-commands/QuickCommandsList.tsx:133
+quick-commands	Button	Remove {{value0}}	—	—	—	—	quick-commands/QuickCommandsList.tsx:148
+quick-commands	Button	Retry	—	—	—	—	quick-commands/QuickCommandsPane.tsx:326
+quick-commands	Button	Retry	—	—	—	—	quick-commands/QuickCommandsPane.tsx:357
+quick-commands	Button	Scope	—	—	—	—	quick-commands/QuickCommandsScopeFilter.tsx:69
+quick-commands	button	—	—	—	—	—	quick-commands/QuickCommandsScopeFilter.tsx:94
+quick-commands	Input	searchLabel	query	—	—	—	quick-commands/QuickCommandsToolbar.tsx:57
+quick-commands	Select	—	selectedHostId	—	—	—	quick-commands/QuickCommandsToolbar.tsx:77
+quick-commands	SelectItem	translateHostDisplayLabel(host)	host.id	—	—	—	quick-commands/QuickCommandsToolbar.tsx:94
+quick-commands	Button	Add command	—	—	—	!canAdd	quick-commands/QuickCommandsToolbar.tsx:102
+repository	SearchableSetting	entry.title	—	—	pre-trust, agent-asks	—	repository/RepositoryAgentTrustSection.tsx:36
+repository	SettingsSegmentedControl	!globalTrustEnabled ? ( <p className="text-xs text-muted-foreground">{copy.settingGlobalOff()}</p> ) : null	value	—	pre-trust, agent-asks	—	repository/RepositoryAgentTrustSection.tsx:47
+repository	SearchableSetting	entry.title	—	—	—	—	repository/RepositoryBrowserProfileSection.tsx:100
+repository	Select	—	value	—	—	!loaded || saving	repository/RepositoryBrowserProfileSection.tsx:115
+repository	SelectItem	Browser setting ({{scope}})	INHERIT_VALUE	—	—	—	repository/RepositoryBrowserProfileSection.tsx:141
+repository	SelectItem	Deleted profile	picked	—	—	—	repository/RepositoryBrowserProfileSection.tsx:151
+repository	SelectItem	profile.label	profile.id	—	—	—	repository/RepositoryBrowserProfileSection.tsx:156
+repository	SearchableSetting	—	—	—	—	—	repository/RepositoryFormatterSection.tsx:86
+repository	Input	npx --no-install prettier --stdin-filepath "${file}"	command	—	—	saving	repository/RepositoryFormatterSection.tsx:99
+repository	Button	saving ? t('settings.repositoryFormatter.saving', 'Saving…') : t('settings.repositoryFormatter.save', 'Save formatter')	—	—	—	!changed || saving	repository/RepositoryFormatterSection.tsx:142
+repository	SearchableSetting	Display name	—	—	—	—	repository/RepositoryIdentitySearchRows.tsx:54
+repository	RepoSettingsDraftInput	—	—	—	—	—	repository/RepositoryIdentitySearchRows.tsx:81
+repository	SearchableSetting	Project icon	—	—	—	—	repository/RepositoryIdentitySearchRows.tsx:90
+repository	SearchableSetting	label	—	—	—	—	repository/RepositoryJiraProjectSection.tsx:65
+repository	SearchableSetting	searchEntry.title	—	—	—	—	repository/RepositoryRemoveProjectSection.tsx:205
+repository	Button	Remove…	—	—	—	—	repository/RepositoryRemoveProjectSection.tsx:217
+repository	Button	summary	—	—	—	—	repository/RepositoryRemoveProjectSection.tsx:232
+repository	Button	Cancel	—	—	—	—	repository/RepositoryRemoveProjectSection.tsx:286
+repository	Button	Remove	—	—	—	—	repository/RepositoryRemoveProjectSection.tsx:289
+repository	Input	—	text	—	—	—	repository/RepositorySettingsDraftInput.tsx:86
+repository	SearchableSetting	searchEntry.title	—	—	—	—	repository/RepositorySidebarVisibilitySection.tsx:23
+repository	Switch	Hide {{name}} from the sidebar	isRepoHidden(repo)	—	—	—	repository/RepositorySidebarVisibilitySection.tsx:35
+repository	SearchableSetting	title	—	—	—	—	repository/hooks/OrcaYamlApprovalRow.tsx:196
+repository	Button	Revoke approval of orca.yaml scripts	—	—	—	—	repository/hooks/OrcaYamlApprovalRow.tsx:247
+repository	Button	Approve orca.yaml scripts	—	—	—	pending || pairedTrustLoading	repository/hooks/OrcaYamlApprovalRow.tsx:260
+repository	Button	Upgrade to Multi-Repo Project	—	—	—	upgrading	repository/hooks/ProjectGroupHooksSection.tsx:241
+repository	button	description	—	—	—	—	repository/hooks/RepositoryHookPolicySettings.tsx:32
+repository	Switch	label	setupAgentStartupPolicy === 'wait-for-setup'	—	—	—	repository/hooks/RepositoryHookPolicySettings.tsx:158
+repository	Button	Add local script	—	—	—	—	repository/hooks/RepositoryHookScriptSetting.tsx:168
+repository	textarea	field.label	value	—	—	—	repository/hooks/RepositoryHookScriptSetting.tsx:197
+repository	Button	notice.label	—	—	—	—	repository/hooks/RepositoryHookScriptSetting.tsx:253
+repository	SearchableSetting	Setup script	—	—	—	—	repository/hooks/RepositoryHooksSection.tsx:175
+repository	Button	Use this example	—	—	—	—	repository/hooks/RepositoryHooksSection.tsx:204
+repository	Button	Copy	—	—	—	—	repository/hooks/RepositoryHooksSection.tsx:214
+repository	SearchableSetting	When to run setup	—	—	—	—	repository/hooks/RepositoryHooksSection.tsx:225
+repository	SearchableSetting	Wait for setup to complete before starting agent	—	—	—	—	repository/hooks/RepositoryHooksSection.tsx:246
+repository	SearchableSetting	Archive script	—	—	—	—	repository/hooks/RepositoryHooksSection.tsx:263
+repository	SearchableSetting	Advanced	—	—	—	—	repository/hooks/RepositoryHooksSection.tsx:301
+repository	SearchableSetting	Custom GitHub issue command	—	—	—	—	repository/hooks/RepositoryHooksSection.tsx:350
+repository	Button	copiedTemplate ? t('auto.components.settings.RepositoryHooksSection.3149964b66', 'Copied') : t('auto.components.settings.RepositoryHooksSection.da37d6f10e', 'Copy')	—	—	—	—	repository/hooks/RepositoryHooksYamlStatus.tsx:123
+repository	button	—	—	—	—	—	repository/hooks/RepositoryHooksYamlStatus.tsx:165
+repository	Button	copiedTemplate ? t('auto.components.settings.RepositoryHooksSection.3149964b66', 'Copied') : t('auto.components.settings.RepositoryHooksSection.copyTemplate', 'Copy template')	—	—	—	—	repository/hooks/RepositoryHooksYamlStatus.tsx:199
+repository	textarea	Custom GitHub issue command	issueCommandDraft	—	—	—	repository/hooks/RepositoryIssueCommandSetting.tsx:47
+repository	button	isAuto ? autoLabel : undefined	—	—	—	—	repository/identity/RepositoryIconColorSection.tsx:72
+repository	button	customLabel	—	—	—	—	repository/identity/RepositoryIconColorSection.tsx:118
+repository	Button	Reset	—	—	—	—	repository/identity/RepositoryIconPicker.tsx:88
+repository	Button	Use GitHub avatar	—	—	—	loadingGitHub	repository/identity/RepositoryIconTabs.tsx:70
+repository	Button	Upload PNG	—	—	—	—	repository/identity/RepositoryIconTabs.tsx:86
+repository	Input	example.com	website	—	—	—	repository/identity/RepositoryIconTabs.tsx:97
+repository	Button	Favicon	—	—	—	—	repository/identity/RepositoryIconTabs.tsx:106
+repository	Button	Use {{value0}} repo icon	—	—	—	—	repository/identity/RepositoryIconTabs.tsx:130
+repository	Button	Open	—	—	—	—	repository/mcp/McpConfigFileRow.tsx:91
+repository	Button	Refresh MCP configs	—	—	—	—	repository/mcp/McpConfigSection.tsx:51
+repository	Button	createConfirm ? t('auto.components.settings.McpConfigSection.0a5c1ead54', 'Create empty config') : t('auto.components.settings.McpConfigSection.82436439eb', 'Add MCP config')	—	—	—	—	repository/mcp/McpConfigSection.tsx:67
+repository	button	body	—	—	—	—	repository/mcp/McpRepoServersSection.tsx:83
+repository	Button	Manage global	—	—	—	—	repository/mcp/McpRepoServersSection.tsx:182
+repository	Button	Refresh	—	—	—	isBusyRefreshing	repository/mcp/McpRepoServersSection.tsx:186
+repository	Button	Retry	—	—	—	—	repository/mcp/McpRepoServersSection.tsx:202
+repository	Button	Sign in	—	—	—	—	repository/mcp/McpRepoServersSection.tsx:251
+repository	Button	Enter key	—	—	—	—	repository/mcp/McpRepoServersSection.tsx:261
+repository	Switch	title	isOn	—	—	saving	repository/mcp/McpRepoServersSection.tsx:271
+repository	Button	Open {{file}}	—	—	—	—	repository/mcp/McpRepoServersSection.tsx:305
+repository	Button	Retry	—	—	—	—	repository/mcp/RepositoryMcpSection.tsx:60
+repository	Input	us-east-1	region	—	—	saving	repository/project/ProjectAwsProviderDialog.tsx:108
+repository	Input	default	localProfile	—	—	saving	repository/project/ProjectAwsProviderDialog.tsx:130
+repository	CopyTextButton	Copy verify command	—	—	—	—	repository/project/ProjectAwsProviderDialog.tsx:154
+repository	Button	Disconnect	—	—	—	saving	repository/project/ProjectAwsProviderDialog.tsx:167
+repository	Button	Save	—	—	—	saving	repository/project/ProjectAwsProviderDialog.tsx:180
+repository	Input	ENV_NAME	newKey	—	—	isSaving	repository/project/ProjectEnvVarAddRow.tsx:39
+repository	Input	Value	newValue	—	—	isSaving	repository/project/ProjectEnvVarAddRow.tsx:68
+repository	Button	Save	—	—	—	isSaving	repository/project/ProjectEnvVarAddRow.tsx:89
+repository	Button	Cancel	—	—	—	isSaving	repository/project/ProjectEnvVarAddRow.tsx:99
+repository	Input	Value	editingValue	—	—	isSaving	repository/project/ProjectEnvVarRow.tsx:46
+repository	button	value || undefined	—	—	—	anySaving	repository/project/ProjectEnvVarRow.tsx:72
+repository	Button	Save	—	—	—	isSaving	repository/project/ProjectEnvVarRow.tsx:88
+repository	Button	Cancel	—	—	—	isSaving	repository/project/ProjectEnvVarRow.tsx:99
+repository	Button	Edit value	—	—	—	anySaving	repository/project/ProjectEnvVarRow.tsx:115
+repository	Button	Remove environment variable	—	—	—	anySaving	repository/project/ProjectEnvVarRow.tsx:132
+repository	SearchableSetting	sectionTitle	—	—	—	—	repository/project/ProjectEnvVarsSection.tsx:183
+repository	input	—	—	—	—	—	repository/project/ProjectEnvVarsSection.tsx:215
+repository	Button	Import .env	—	—	—	—	repository/project/ProjectEnvVarsSection.tsx:234
+repository	Button	Add variable	—	—	—	—	repository/project/ProjectEnvVarsSection.tsx:251
+repository	button	Add variable	—	—	—	—	repository/project/ProjectEnvVarsSection.tsx:316
+repository	button	remote.url	—	—	—	—	repository/project/ProjectMemberCard.tsx:160
+repository	input	Default git remote	remoteDraft	—	—	saving	repository/project/ProjectMemberCard.tsx:193
+repository	input	Default base branch	baseBranchDraft	—	—	saving	repository/project/ProjectMemberCard.tsx:211
+repository	Button	removeDisabledReason	—	—	—	—	repository/project/ProjectMemberCard.tsx:240
+repository	Button	Remove member	—	—	—	saving	repository/project/ProjectMemberCard.tsx:256
+repository	SearchableSetting	sectionTitle	—	—	—	—	repository/project/ProjectMembersSection.tsx:249
+repository	Button	Add	—	—	—	saving	repository/project/ProjectMembersSection.tsx:272
+repository	DropdownMenuItem	Add repository or folder from disk…	—	—	—	—	repository/project/ProjectMembersSection.tsx:280
+repository	DropdownMenuItem	Scan folder for repositories…	—	—	—	—	repository/project/ProjectMembersSection.tsx:289
+repository	DropdownMenuItem	—	—	—	—	—	repository/project/ProjectMembersSection.tsx:297
+repository	DropdownMenuItem	isFolderRepo(candidate) ? ( <Folder className="size-3.5 text-muted-foreground" /> ) : ( <GitBranch className="size-3.5 text-muted-foreground" /> )	—	—	—	—	repository/project/ProjectMembersSection.tsx:325
+repository	button	CLI docs	—	—	—	—	repository/project/ProjectOnePasswordProviderDialog.tsx:96
+repository	Input	Engineering	vault	—	—	saving	repository/project/ProjectOnePasswordProviderDialog.tsx:113
+repository	Input	my.1password.com	account	—	—	saving	repository/project/ProjectOnePasswordProviderDialog.tsx:127
+repository	CopyTextButton	Copy verify command	—	—	—	—	repository/project/ProjectOnePasswordProviderDialog.tsx:154
+repository	Button	Disconnect	—	—	—	saving	repository/project/ProjectOnePasswordProviderDialog.tsx:167
+repository	Button	Save	—	—	—	saving	repository/project/ProjectOnePasswordProviderDialog.tsx:180
+repository	Input	DATABASE_URL	nameInput	—	—	saving	repository/project/ProjectSecretBindingDialog.tsx:240
+repository	Button	isCreate ? t('settings.project.secrets.addSecret', 'Add secret') : t('common.save', 'Save')	—	—	—	saving || providerNeedsSetup	repository/project/ProjectSecretBindingDialog.tsx:325
+repository	Input	Paste secret value	primaryInput	—	—	saving	repository/project/ProjectSecretBindingFields.tsx:69
+repository	Button	revealValue ? t('settings.project.secrets.hideValue', 'Hide value') : t('settings.project.secrets.showValue', 'Show value')	—	—	—	—	repository/project/ProjectSecretBindingFields.tsx:83
+repository	Button	Set up AWS	—	—	—	—	repository/project/ProjectSecretBindingFields.tsx:121
+repository	Input	prod/app/secrets or arn:aws:secretsmanager:…	primaryInput	—	—	saving	repository/project/ProjectSecretBindingFields.tsx:139
+repository	Input	normalizedName || t('settings.project.secrets.addPlaceholder', 'DATABASE_URL')	awsJsonKey	—	—	saving	repository/project/ProjectSecretBindingFields.tsx:166
+repository	Input	connectors?.awsSecretsManager?.region || t('settings.project.connectors.awsRegionPlaceholder', 'us-east-1')	awsRegion	—	—	saving	repository/project/ProjectSecretBindingFields.tsx:181
+repository	Button	Set up 1Password	—	—	—	—	repository/project/ProjectSecretBindingFields.tsx:205
+repository	Input	connectors?.onepassword?.vault ? t( 'settings.project.secrets.placeholderOnePasswordVault', 'op://{{vault}}/item/field', { vault: connectors.onepassword.vault } ) : t('settings.pro	primaryInput	—	—	saving	repository/project/ProjectSecretBindingFields.tsx:222
+repository	SearchableSetting	sectionTitle	—	—	—	—	repository/project/ProjectSecretConnectorsSection.tsx:117
+repository	Button	aws?.enabled ? t('settings.project.connectors.manage', 'Manage') : t('settings.project.connectors.setUp', 'Set up')	—	—	—	—	repository/project/ProjectSecretConnectorsSection.tsx:187
+repository	Button	onepassword?.enabled ? t('settings.project.connectors.manage', 'Manage') : t('settings.project.connectors.setUp', 'Set up')	—	—	—	—	repository/project/ProjectSecretConnectorsSection.tsx:243
+repository	Button	summary ? t('settings.project.env.edit', 'Edit') : t('settings.project.secrets.setValue', 'Set value')	—	—	—	hostUnsupported	repository/project/ProjectSecretRow.tsx:162
+repository	Button	Secret actions	—	—	—	—	repository/project/ProjectSecretRow.tsx:175
+repository	DropdownMenuItem	Clear value	—	—	—	—	repository/project/ProjectSecretRow.tsx:186
+repository	DropdownMenuItem	—	—	—	—	isYamlDeclared	repository/project/ProjectSecretRow.tsx:190
+repository	SearchableSetting	sectionTitle	—	—	—	—	repository/project/ProjectSecretsSection.tsx:172
+repository	button	Docs	—	—	—	—	repository/project/ProjectSecretsSection.tsx:208
+repository	Button	state.checkingReadiness ? ( <LoadingSpinner className="size-3.5" /> ) : ( <RefreshCw className="size-3.5" /> ) Check	—	—	—	state.checkingReadiness || state.hostUnsupported	repository/project/ProjectSecretsSection.tsx:236
+repository	Button	Add secret	—	—	—	—	repository/project/ProjectSecretsSection.tsx:269
+repository	button	Add secret	—	—	—	—	repository/project/ProjectSecretsSection.tsx:306
+repository	SettingsNavigationRow	General	—	—	—	—	repository/project/ProjectSettingsHub.tsx:130
+repository	SettingsNavigationRow	Repositories & folders	membersValue	—	—	—	repository/project/ProjectSettingsHub.tsx:150
+repository	SettingsNavigationRow	Secrets & environment	secretsValue	—	—	—	repository/project/ProjectSettingsHub.tsx:162
+repository	SettingsNavigationRow	MCP servers	—	—	—	—	repository/project/ProjectSettingsHub.tsx:173
+repository	SettingsNavigationRow	Hooks & cleanup	—	—	—	—	repository/project/ProjectSettingsHub.tsx:183
+repository	SettingsNavigationRow	Worktrees & files	—	—	—	—	repository/project/ProjectSettingsHub.tsx:203
+repository	SettingsNavigationRow	Hosts & runtime	—	—	—	—	repository/project/ProjectSettingsHub.tsx:213
+repository	SettingsNavigationRow	Agent trust & browser	—	—	—	—	repository/project/ProjectSettingsHub.tsx:223
+repository	SettingsNavigationRow	Source Control & GitHub	—	—	—	—	repository/project/ProjectSettingsHub.tsx:233
+repository	SettingsNavigationRow	title	value	—	—	—	repository/project/ProjectSettingsOverviewPane.tsx:160
+repository	SettingsNavigationRow	Scripts	—	—	—	—	repository/project/ProjectSettingsOverviewPane.tsx:209
+repository	RepoSettingsDraftInput	—	—	—	—	—	repository/project/ProjectSettingsSubpageView.tsx:95
+repository	Button	projectName	—	—	—	—	repository/project/ProjectSettingsSubpageView.tsx:262
+repository	SettingsRow	Project runtime	—	—	inherit-global, windows-host, wsl	—	repository/runtime/ProjectWindowsRuntimeSetting.tsx:132
+repository	SettingsSegmentedControl	isWslSelected ? ( <Select value={selectedPreference.kind === 'wsl' ? selectedPreference.distro : ''} onValueChange={handleDistroChange} disabled={wslCapabilitiesLoading || !wslAvai	selectedPreference.kind	—	inherit-global, windows-host, wsl	—	repository/runtime/ProjectWindowsRuntimeSetting.tsx:141
+repository	Select	—	selectedPreference.kind === 'wsl' ? selectedPreference.distro : ''	—	—	wslCapabilitiesLoading || !wslAvailable	repository/runtime/ProjectWindowsRuntimeSetting.tsx:168
+repository	SelectItem	distro	distro	—	—	—	repository/runtime/ProjectWindowsRuntimeSetting.tsx:183
+repository	SearchableSetting	Project runtime	—	localWindowsRuntimeDefault	—	—	repository/runtime/RepositoryWindowsRuntimeSection.tsx:67
+repository	SearchableSetting	Keep fork up to date	—	—	ask, safe-auto, off	—	repository/source-control/RepositoryForkSyncSection.tsx:164
+repository	Button	syncing ? t('auto.components.settings.RepositoryForkSyncSection.syncing', 'Syncing') : t('auto.components.settings.RepositoryForkSyncSection.c64463b5fc', 'Sync now')	—	—	—	syncing	repository/source-control/RepositoryForkSyncSection.tsx:226
+repository	SettingsSegmentedControl	—	mode	—	ask, safe-auto, off	—	repository/source-control/RepositoryForkSyncSection.tsx:240
+repository	SearchableSetting	GitHub account	—	—	—	—	repository/source-control/RepositoryGitHubAccountSection.tsx:173
+repository	Button	Refresh GitHub accounts	—	—	—	loading || saving	repository/source-control/RepositoryGitHubAccountSection.tsx:233
+repository	Select	—	repo.ghAccount ? selectedKey : AMBIENT_VALUE	—	—	loading || saving	repository/source-control/RepositoryGitHubAccountSection.tsx:252
+repository	SelectItem	Default (ambient gh login)	AMBIENT_VALUE	—	—	—	repository/source-control/RepositoryGitHubAccountSection.tsx:282
+repository	SelectItem	{{user}} @ {{host}} (unavailable)	selectedKey	—	—	—	repository/source-control/RepositoryGitHubAccountSection.tsx:290
+repository	SelectItem	label	key	—	—	disabled	repository/source-control/RepositoryGitHubAccountSection.tsx:306
+repository	Select	—	hasOverride ? ACTION_MODE_OVERRIDE : ACTION_MODE_INHERIT	—	—	—	repository/source-control/RepositorySourceControlAiActionRows.tsx:209
+repository	SelectItem	Use global	ACTION_MODE_INHERIT	—	—	—	repository/source-control/RepositorySourceControlAiActionRows.tsx:227
+repository	SelectItem	Customize	ACTION_MODE_OVERRIDE	—	—	—	repository/source-control/RepositorySourceControlAiActionRows.tsx:233
+repository	Input	agentArgsPlaceholder	agentArgsValue	—	—	!hasOverride	repository/source-control/RepositorySourceControlAiActionRows.tsx:311
+repository	textarea	inheritedTemplate	templateValue	—	—	!hasOverride	repository/source-control/RepositorySourceControlAiActionRows.tsx:330
+repository	Button	Discard	—	—	—	isSavingAction	repository/source-control/RepositorySourceControlAiActionSaveControls.tsx:30
+repository	Button	isSavingAction ? t( 'auto.components.settings.SourceControlAiActionRecipeDefaults.4f549a5fa8', 'Saving...' ) : t('auto.components.settings.SourceControlAiActionRecipeDefaults.d18d6	—	—	—	!actionDirty || isSavingAction	repository/source-control/RepositorySourceControlAiActionSaveControls.tsx:43
+repository	Select	—	mode	—	—	—	repository/source-control/RepositorySourceControlAiCustomCommand.tsx:63
+repository	SelectItem	Use global	CUSTOM_COMMAND_MODE_INHERIT	—	—	—	repository/source-control/RepositorySourceControlAiCustomCommand.tsx:92
+repository	SelectItem	Repository command	CUSTOM_COMMAND_MODE_REPO	—	—	—	repository/source-control/RepositorySourceControlAiCustomCommand.tsx:98
+repository	Input	source.customAgentCommand || t( 'auto.components.settings.RepositorySourceControlAiCustomCommand.f9941f0caf', 'e.g. ollama run llama3.1 {prompt}' )	value ?? ''	—	—	—	repository/source-control/RepositorySourceControlAiCustomCommand.tsx:107
+repository	Select	—	enablementValue(value)	—	inherit, on, off	—	repository/source-control/RepositorySourceControlAiEnablement.tsx:58
+repository	SelectItem	Use global	inherit	—	inherit	—	repository/source-control/RepositorySourceControlAiEnablement.tsx:72
+repository	SelectItem	Show	on	—	on	—	repository/source-control/RepositorySourceControlAiEnablement.tsx:78
+repository	SelectItem	Hide	off	—	off	—	repository/source-control/RepositorySourceControlAiEnablement.tsx:81
+repository	Select	—	triStateValue(value?.[row.key])	—	inherit, on, off	—	repository/source-control/RepositorySourceControlAiHostedReviewDefaults.tsx:93
+repository	SelectItem	Use global	inherit	—	inherit	—	repository/source-control/RepositorySourceControlAiHostedReviewDefaults.tsx:105
+repository	SelectItem	On	on	—	on	—	repository/source-control/RepositorySourceControlAiHostedReviewDefaults.tsx:111
+repository	SelectItem	Off	off	—	off	—	repository/source-control/RepositorySourceControlAiHostedReviewDefaults.tsx:117
+repository	SettingsSegmentedControl	—	choice	—	off, global, custom	—	repository/workspace-cleanup/RepositoryWorkspaceCleanupSection.tsx:214
+repository	SearchableSetting	—	—	—	—	—	repository/workspace-cleanup/RepositoryWorkspaceCleanupSection.tsx:241
+repository	SearchableSetting	—	—	—	—	—	repository/workspace-cleanup/RepositoryWorkspaceCleanupSection.tsx:271
+repository	SettingsSwitchRow	search.keepIgnoredFiles.title	policy.rules.keepWhen === 'any-local-files'	—	—	flow.busy	repository/workspace-cleanup/RepositoryWorkspaceCleanupSection.tsx:272
+repository	SearchableSetting	—	—	—	—	—	repository/workspace-cleanup/RepositoryWorkspaceCleanupSection.tsx:288
+repository	SearchableSetting	External worktrees	—	—	global, show, hide	—	repository/worktrees/RepositoryWorktreeDefaultsSection.tsx:65
+repository	Select	—	repo.externalWorktreeVisibility ?? 'global'	—	global, show, hide	—	repository/worktrees/RepositoryWorktreeDefaultsSection.tsx:104
+repository	SelectItem	Use global	global	—	global	—	repository/worktrees/RepositoryWorktreeDefaultsSection.tsx:116
+repository	SelectItem	Show	show	—	show	—	repository/worktrees/RepositoryWorktreeDefaultsSection.tsx:119
+repository	SelectItem	Hide	hide	—	hide	—	repository/worktrees/RepositoryWorktreeDefaultsSection.tsx:122
+repository	SearchableSetting	Default worktree base	—	—	—	—	repository/worktrees/RepositoryWorktreeDefaultsSection.tsx:130
+repository	SearchableSetting	Worktree location	—	workspaceDir	—	—	repository/worktrees/RepositoryWorktreeDefaultsSection.tsx:152
+repository	Button	Use global	—	—	—	—	repository/worktrees/RepositoryWorktreeDefaultsSection.tsx:167
+repository	RepoSettingsDraftInput	settings?.workspaceDir ?? ''	—	workspaceDir	—	—	repository/worktrees/RepositoryWorktreeDefaultsSection.tsx:177
+repository	Button	New preset	—	—	—	!!draft || presets === undefined || deletingPresetId !== null	repository/worktrees/SparsePresetSettingsSection.tsx:225
+repository	Button	Retry loading presets	—	—	—	loadStatus === 'loading'	repository/worktrees/SparsePresetSettingsSection.tsx:261
+repository	SearchableSetting	Worktree shared paths	—	—	—	—	repository/worktrees/WorktreeSymlinksSection.tsx:106
+repository	Button	Add path	—	—	—	—	repository/worktrees/WorktreeSymlinksSection.tsx:130
+repository	CommandInput	Type a path (e.g. .env or node_modules)…	query	—	—	—	repository/worktrees/WorktreeSymlinksSection.tsx:137
+repository	Button	Remove {{value0}}	—	—	—	—	repository/worktrees/WorktreeSymlinksSection.tsx:246
+repository	Button	Edit {{value0}}	—	—	—	submitting || deletingPresetId !== null	repository/worktrees/sparse-preset-settings-row.tsx:71
+repository	Button	Delete {{value0}}	—	—	—	submitting || deletingPresetId !== null	repository/worktrees/sparse-preset-settings-row.tsx:86
+runtime-environments	SearchableSetting	searchEntry.title	—	activeRuntimeEnvironmentId	—	—	runtime-environments/catalog/RuntimeEnvironmentsPane.tsx:162
+runtime-environments	Button	Use this computer	—	—	—	isBusy	runtime-environments/catalog/runtime-default-host-fallback.tsx:54
+runtime-environments	Button	Cancel	—	—	—	switchingValue !== null	runtime-environments/catalog/runtime-environment-dialogs.tsx:64
+runtime-environments	Button	switchingValue !== null ? <Loader2 className="animate-spin" /> : null Switch	—	—	—	switchingValue !== null	runtime-environments/catalog/runtime-environment-dialogs.tsx:67
+runtime-environments	Button	Cancel	—	—	—	removingId !== null	runtime-environments/catalog/runtime-environment-dialogs.tsx:125
+runtime-environments	Button	removingId !== null ? <Loader2 className="animate-spin" /> : <Trash2 /> Remove	—	—	—	removingId !== null	runtime-environments/catalog/runtime-environment-dialogs.tsx:128
+runtime-environments	Button	busy === 'recover' || busy === 'cancelStop' ? <LoadingSpinner className="size-3" /> : null cancelStop ? t('auto.components.settings.managedServers.row.cancelStop', 'Cancel stop') : t('auto.components.settings.managedServers.row.recover', 'Recover')	—	—	—	busy !== null	runtime-environments/managed-servers/managed-server-row-content.tsx:142
+runtime-environments	Button	busy === 'update' || busy === 'forceUpdate' ? <LoadingSpinner className="size-3" /> : null Update	—	—	—	busy !== null	runtime-environments/managed-servers/managed-server-row-content.tsx:168
+runtime-environments	Button	keepLabel	—	—	—	—	runtime-environments/managed-servers/managed-server-row-content.tsx:202
+runtime-environments	Button	confirmLabel	—	—	—	disabled	runtime-environments/managed-servers/managed-server-row-content.tsx:205
+runtime-environments	DropdownMenuItem	Refresh status	—	—	—	disabled	runtime-environments/managed-servers/managed-server-row-content.tsx:339
+runtime-environments	DropdownMenuItem	Update Orca on this host	—	—	—	disabled	runtime-environments/managed-servers/managed-server-row-content.tsx:343
+runtime-environments	DropdownMenuItem	Roll back	—	—	—	disabled	runtime-environments/managed-servers/managed-server-row-content.tsx:351
+runtime-environments	DropdownMenuItem	Recover	—	—	—	disabled	runtime-environments/managed-servers/managed-server-row-content.tsx:358
+runtime-environments	DropdownMenuItem	Stop…	—	—	—	disabled	runtime-environments/managed-servers/managed-server-row-content.tsx:364
+runtime-environments	DropdownMenuItem	Forget…	—	—	—	disabled	runtime-environments/managed-servers/managed-server-row-content.tsx:376
+runtime-environments	button	Add an SSH host	—	—	—	—	runtime-environments/managed-servers/runtime-install-server-dialog.tsx:169
+runtime-environments	Input	targetLabel || t( 'auto.components.settings.serverList.installNamePlaceholder', 'Same as the SSH host' )	name	—	—	—	runtime-environments/managed-servers/runtime-install-server-dialog.tsx:196
+runtime-environments	Button	deploying ? t('auto.components.settings.serverList.close', 'Close') : t('auto.components.settings.serverList.cancel', 'Cancel')	—	—	—	—	runtime-environments/managed-servers/runtime-install-server-dialog.tsx:210
+runtime-environments	Button	deploying ? <LoadingSpinner className="size-3.5" /> : null deploying ? t( 'auto.components.settings.sshHostServer.deploying', 'Setting up Orca on {{host}}…', { host: targetLabel } ) : t('auto.components.settings.serverList.setUp', 'Set up'	—	—	—	!canSubmit	runtime-environments/managed-servers/runtime-install-server-dialog.tsx:215
+runtime-environments	Button	Revoke {{value0}}	—	—	—	isRevoking	runtime-environments/pairing/RuntimeAccessGrantList.tsx:191
+runtime-environments	Button	Copy {{value0}}	—	—	—	—	runtime-environments/pairing/RuntimePairingGeneratedUrlRows.tsx:28
+runtime-environments	Input	host, host:port, or wss://host/path	selectedAddress	—	—	—	runtime-environments/pairing/RuntimePairingGeneratorForm.tsx:172
+runtime-environments	Button	Refresh connection addresses	—	—	—	refreshingNetworkInterfaces	runtime-environments/pairing/RuntimePairingGeneratorForm.tsx:272
+runtime-environments	Button	isGeneratingPairing ? <Loader2 className="animate-spin" /> : <Link2 /> Create link	—	—	—	isGeneratingPairing || !canGenerate	runtime-environments/pairing/RuntimePairingGeneratorForm.tsx:326
+runtime-environments	Button	activeLinkCount ? t('auto.components.settings.serverList.manageShare', 'Manage') : t('auto.components.settings.serverList.share', 'Share')	—	—	—	—	runtime-environments/pairing/runtime-share-computer-section.tsx:135
+runtime-environments	Button	Retry	—	—	—	—	runtime-environments/pairing/runtime-share-computer-section.tsx:173
+runtime-environments	button	Edit	—	—	—	—	runtime-environments/pairing/runtime-share-computer-section.tsx:198
+runtime-environments	Button	Done	—	—	—	—	runtime-environments/pairing/runtime-share-computer-section.tsx:208
+runtime-environments	Button	label	—	—	—	—	runtime-environments/runtime-add-server-menu.tsx:28
+runtime-environments	DropdownMenuItem	Paste access link	—	—	—	—	runtime-environments/runtime-add-server-menu.tsx:50
+runtime-environments	DropdownMenuItem	Install via SSH	—	—	—	—	runtime-environments/runtime-add-server-menu.tsx:55
+runtime-environments	DropdownMenuItem	Cloud VM	—	—	—	—	runtime-environments/runtime-add-server-menu.tsx:60
+runtime-environments	Button	Remote Orca Server updates are in progress	—	—	—	—	runtime-environments/server-rows/runtime-server-list-header.tsx:42
+runtime-environments	Button	availableCount === 1 ? t('auto.components.settings.RuntimeEnvironmentsPane.updateServer', 'Update') : t('auto.components.settings.serverList.updateAll', 'Update all')	—	—	—	—	runtime-environments/server-rows/runtime-server-list-header.tsx:71
+runtime-environments	Button	resumingId === row.migrationId ? <LoadingSpinner className="size-3" /> : null Resume	—	—	—	resumingId !== null	runtime-environments/server-rows/runtime-server-list.tsx:158
+runtime-environments	Button	errorOpen ? t('auto.components.settings.serverList.hideError', 'Hide error') : t('auto.components.settings.serverList.showError', 'Show error')	—	—	—	—	runtime-environments/server-rows/runtime-server-row-details.tsx:130
+runtime-environments	Button	Copy error	—	—	—	—	runtime-environments/server-rows/runtime-server-row-details.tsx:141
+runtime-environments	DropdownMenuItem	Update…	—	—	—	updateDisabled	runtime-environments/server-rows/runtime-server-row-menu.tsx:73
+runtime-environments	DropdownMenuItem	Disconnect	—	—	—	actionBusy	runtime-environments/server-rows/runtime-server-row-menu.tsx:79
+runtime-environments	DropdownMenuItem	Connect	—	—	—	actionBusy || connectDisabled	runtime-environments/server-rows/runtime-server-row-menu.tsx:85
+runtime-environments	DropdownMenuItem	Open new projects here	—	—	—	isBusy	runtime-environments/server-rows/runtime-server-row-menu.tsx:91
+runtime-environments	DropdownMenuItem	Open new projects on this computer	—	—	—	isBusy	runtime-environments/server-rows/runtime-server-row-menu.tsx:97
+runtime-environments	DropdownMenuItem	sshAccessLinked ? t('auto.components.settings.serverList.sshAccessLinked', 'SSH route…') : t('auto.components.settings.serverList.sshAccess', 'Connect through SSH…')	—	—	—	—	runtime-environments/server-rows/runtime-server-row-menu.tsx:107
+runtime-environments	DropdownMenuItem	getUpdateCheckHint()	—	—	—	—	runtime-environments/server-rows/runtime-server-row-menu.tsx:115
+runtime-environments	DropdownMenuItem	detailsExpanded ? t('auto.components.settings.serverList.hideDetails', 'Hide details') : t('auto.components.settings.serverList.details', 'Details')	—	—	—	—	runtime-environments/server-rows/runtime-server-row-menu.tsx:123
+runtime-environments	DropdownMenuItem	Remove…	—	—	—	isBusy	runtime-environments/server-rows/runtime-server-row-menu.tsx:131
+runtime-environments	Button	Re-pair…	—	—	—	actionBusy	runtime-environments/server-rows/runtime-server-row.tsx:94
+runtime-environments	Button	rechecking ? <LoadingSpinner className="size-3" /> : null Retry	—	—	—	rechecking	runtime-environments/server-rows/runtime-server-row.tsx:105
+runtime-environments	Button	connecting ? <LoadingSpinner className="size-3" /> : null primary === 'retry' ? t('auto.components.settings.serverList.retry', 'Retry') : t('auto.components.settings.RuntimeEnvironmentsPane.connect', 'Connect')	—	—	—	actionBusy || row.connectionState === 'checking'	runtime-environments/server-rows/runtime-server-row.tsx:110
+runtime-environments	Button	Cancel	—	—	—	busy	runtime-environments/ssh-access/RuntimeSshAccessControl.tsx:88
+runtime-environments	Button	Retry	—	—	—	busy	runtime-environments/ssh-access/RuntimeSshAccessControl.tsx:100
+runtime-environments	Button	busy ? <Loader2 className="animate-spin" /> : null Stop using SSH	—	—	—	busy	runtime-environments/ssh-access/RuntimeSshAccessControl.tsx:142
+runtime-environments	Input	portError.hint	remotePort	—	—	—	runtime-environments/ssh-access/RuntimeSshAccessControl.tsx:186
+runtime-environments	Button	busy ? <Loader2 className="animate-spin" /> : null busy ? t('auto.components.settings.managedServers.access.linking', 'Connecting…') : t('auto.components.settings.managedServers.access.connect', 'Connect')	—	—	—	busy || !targetId	runtime-environments/ssh-access/RuntimeSshAccessControl.tsx:197
+runtime-environments	Button	Cancel	—	—	—	—	runtime-environments/ssh-access/runtime-ssh-access-dialog.tsx:58
+runtime-environments	button	helpIconLabel	—	—	—	—	runtime-environments/updates/RemoteServerManualUpdateLabel.tsx:83
+runtime-environments	Button	—	—	—	—	—	runtime-environments/updates/RemoteServerManualUpdateLabel.tsx:161
+runtime-environments	Button	Retry	—	—	—	running	runtime-environments/updates/RemoteServerUpdateDialog.tsx:240
+runtime-environments	Button	Update all ({{value0}})	—	—	—	updatesBlocked	runtime-environments/updates/RemoteServerUpdateDialog.tsx:261
+runtime-environments	Button	open ? t('auto.components.settings.RemoteServerUpdateDialog.hideDetails', 'Hide details') : t( 'auto.components.settings.RemoteServerUpdateDialog.showDetails', 'Show details' )	—	—	—	—	runtime-environments/updates/remote-server-update-rows.tsx:30
+runtime-environments	Button	entry.phase === 'failed' ? t('auto.components.settings.RemoteServerUpdateDialog.retry', 'Retry') : entry.updateAnyway ? t('auto.components.settings.managedServers.row.updateAnyway'	—	—	—	disabled	runtime-environments/updates/remote-server-update-rows.tsx:79
+section-layout	button	summary ? ( <span className="min-w-0 flex-1"> <span className="inline-flex items-center gap-1.5"> <span>{label}</span> <ChevronRight aria-hidden="true" className={cn( 'size-3.5 shr	—	—	—	forceOpen	section-layout/SettingsGroupDisclosure.tsx:50
+section-layout	SettingsBackButton	heading	—	—	—	—	section-layout/SettingsSection.tsx:125
+session-history	Button	action.label	—	—	—	—	session-history/SessionHistoryComputerRow.tsx:57
+session-history	Switch	Search sessions on {{host}}	checked	—	—	disabled	session-history/SessionHistoryComputerRow.tsx:76
+session-history	Button	Enable everywhere	—	—	—	busy	session-history/SessionHistorySettingsPane.tsx:210
+session-history	SettingsRow	Open in the sidebar	—	—	—	—	session-history/SessionHistorySettingsPane.tsx:251
+session-history	Button	Open	—	—	—	—	session-history/SessionHistorySettingsPane.tsx:258
+session-history	Button	Advanced	—	—	—	—	session-history/SessionSearchAdvancedSection.tsx:92
+session-history	SettingsRow	Clear search data	—	—	—	—	session-history/SessionSearchAdvancedSection.tsx:103
+session-history	Button	Clear	—	—	—	busy || disabled	session-history/SessionSearchAdvancedSection.tsx:107
+session-history	Button	expanded ? ( <> {t('sessionHistory.settings.showFewer', 'Show fewer')} <ChevronUp /> </> ) : ( <> {t('sessionHistory.settings.showMore', 'Show {{count}} more', { count: hiddenCount	—	—	—	—	session-history/SessionSearchComputerList.tsx:41
+shortcuts	Button	Edit file in Orca	—	—	—	—	shortcuts/KeybindingsFileActions.tsx:180
+shortcuts	Button	Open keybindings file menu	—	keybindings	—	—	shortcuts/KeybindingsFileActions.tsx:192
+shortcuts	DropdownMenuItem	Open with default app	—	—	—	—	shortcuts/KeybindingsFileActions.tsx:206
+shortcuts	DropdownMenuItem	Open in VS Code	—	—	—	—	shortcuts/KeybindingsFileActions.tsx:213
+shortcuts	DropdownMenuItem	Open in Cursor	—	—	—	—	shortcuts/KeybindingsFileActions.tsx:217
+shortcuts	DropdownMenuItem	Reveal in file manager	—	—	—	—	shortcuts/KeybindingsFileActions.tsx:222
+shortcuts	DropdownMenuItem	Reload from disk	—	—	—	—	shortcuts/KeybindingsFileActions.tsx:229
+shortcuts	ShortcutRemoveButton	title	—	—	—	—	shortcuts/ShortcutBindingSubRow.tsx:49
+shortcuts	ShortcutRecorderButton	title	—	—	—	—	shortcuts/ShortcutBindingSubRow.tsx:58
+shortcuts	ShortcutRecorderButton	item.title	—	—	—	—	shortcuts/ShortcutCommandBlock.tsx:154
+shortcuts	SearchableSetting	item.title	—	—	—	—	shortcuts/ShortcutCommandBlock.tsx:172
+shortcuts	Button	Enable {{value0}}	—	—	—	—	shortcuts/ShortcutCommandBlock.tsx:276
+shortcuts	Button	Add shortcut for {{value0}}	—	—	—	—	shortcuts/ShortcutCommandBlock.tsx:292
+shortcuts	Input	Search command or keys	query	—	—	—	shortcuts/ShortcutFilterRail.tsx:151
+shortcuts	Button	Clear shortcut search	—	—	—	—	shortcuts/ShortcutFilterRail.tsx:163
+shortcuts	button	—	—	—	—	—	shortcuts/ShortcutFilterRail.tsx:192
+shortcuts	button	recorderLabel	—	—	—	—	shortcuts/ShortcutRecorderButton.tsx:203
+shortcuts	Button	Remove {{value0}} shortcut {{value1}}	—	—	—	—	shortcuts/ShortcutRemoveButton.tsx:24
+shortcuts	Button	Reset {{value0}} to default	—	—	—	—	shortcuts/ShortcutResetButton.tsx:31
+shortcuts	Button	Add another shortcut for {{value0}}	—	—	—	—	shortcuts/ShortcutRowActionsMenu.tsx:65
+shortcuts	ShortcutResetButton	title	—	—	—	—	shortcuts/ShortcutRowActionsMenu.tsx:85
+shortcuts	Button	Disable {{value0}}	—	—	—	—	shortcuts/ShortcutRowActionsMenu.tsx:97
+shortcuts	ShortcutRemoveButton	title	—	—	—	—	shortcuts/ShortcutRowActionsMenu.tsx:117
+shortcuts	Button	Actions for {{value0}}	—	—	—	—	shortcuts/ShortcutRowActionsMenu.tsx:276
+shortcuts	DropdownMenuItem	action.label	—	—	—	—	shortcuts/ShortcutRowActionsMenu.tsx:292
+shortcuts	SearchableSetting	Terminal shortcuts	—	terminalShortcutPolicy	orca-first, terminal-first	—	shortcuts/ShortcutTerminalPolicyControl.tsx:22
+shortcuts	SettingsRow	Terminal shortcuts	—	terminalShortcutPolicy	orca-first, terminal-first	—	shortcuts/ShortcutTerminalPolicyControl.tsx:35
+shortcuts	Select	—	terminalShortcutPolicy	terminalShortcutPolicy	orca-first, terminal-first	—	shortcuts/ShortcutTerminalPolicyControl.tsx:46
+shortcuts	SelectItem	Orca first	orca-first	—	orca-first	—	shortcuts/ShortcutTerminalPolicyControl.tsx:58
+shortcuts	SelectItem	Terminal first	terminal-first	—	terminal-first	—	shortcuts/ShortcutTerminalPolicyControl.tsx:64
+skills	Button	readiness.connected ? t('auto.components.settings.LinearAgentSkillGuide.manageKeys', 'Manage keys') : t('auto.components.settings.LinearAgentSkillGuide.addAccess', 'Add access')	—	—	—	—	skills/linear/LinearAgentSkillGuide.tsx:163
+skills	Button	Task sources	—	—	—	—	skills/linear/LinearAgentSkillGuide.tsx:216
+skills	SearchableSetting	Linear	—	—	—	—	skills/linear/LinearAgentSkillPane.tsx:101
+skills	Button	Integrations	—	—	—	—	skills/linear/LinearAgentSkillPane.tsx:144
+skills	SettingsSwitchRow	Allow agents and the Orca CLI to publish skill links	agentSharingEnabled	showSkillsButton	—	!canChangeAgentSharing	skills/sharing/ShareSkillsSettingsPane.tsx:131
+skills	SettingsSwitchRow	Show Skills button	settings?.showSkillsButton === true	showSkillsButton	—	—	skills/sharing/ShareSkillsSettingsPane.tsx:147
+skills	OrcaSignInButton	authStatus?.state === 'reconnect-required' ? t('auto.components.settings.shareSkills.signInAgain', 'Sign in again') : t('auto.components.settings.shareSkills.signIn', 'Sign in to O	—	—	—	authStatus?.configured !== true	skills/sharing/ShareSkillsSettingsPane.tsx:178
+skills	Button	Manage in skills	—	—	—	—	skills/sharing/ShareSkillsSettingsPane.tsx:202
+skills	Button	—	—	—	—	—	skills/sharing/ShareSkillsSettingsPane.tsx:236
+source-control	SearchableSetting	Automatically rename branches and worktrees	—	autoRenameBranchFromWork	—	—	source-control/AutoRenameBranchFromWorkSetting.tsx:129
+source-control	Switch	Automatically rename branches and worktrees	settings.autoRenameBranchFromWork	autoRenameBranchFromWork	—	—	source-control/AutoRenameBranchFromWorkSetting.tsx:164
+source-control	Button	Advanced	—	—	—	—	source-control/AutoRenameBranchFromWorkSetting.tsx:180
+source-control	textarea	{basePrompt}	branchNameTemplateDraft	—	—	—	source-control/AutoRenameBranchFromWorkSetting.tsx:220
+source-control	Button	Discard	—	—	—	isSavingPrompt	source-control/AutoRenameBranchFromWorkSetting.tsx:255
+source-control	Button	isSavingPrompt ? t( 'auto.components.settings.AutoRenameBranchFromWorkSetting.cfd82406dd', 'Saving...' ) : t( 'auto.components.settings.AutoRenameBranchFromWorkSetting.ec3e0c388e',	—	—	—	!branchNamePromptDirty || isSavingPrompt	source-control/AutoRenameBranchFromWorkSetting.tsx:268
+source-control	button	children	—	—	—	—	source-control/AutoRenameBranchFromWorkSetting.tsx:303
+source-control	SearchableSetting	Branch prefix	—	branchPrefix	—	—	source-control/BranchPrefixSetting.tsx:63
+source-control	button	option === 'git-username' ? t('auto.components.settings.GitPane.d12c81a103', 'Git username') : option === 'custom' ? t('auto.components.settings.GitPane.1f32ba27a6', 'Custom') : t(	—	branchPrefix	—	!ready	source-control/BranchPrefixSetting.tsx:87
+source-control	Input	usesGitUsername ? onServer ? t( 'components.settings.git.branchPrefixHostGitUsername', 'Git username on {{host}}', { host: hostLabel } ) : t('auto.components.settings.GitPane.aefa1	inputValue	—	—	—	source-control/BranchPrefixSetting.tsx:106
+source-control	SearchableSetting	Show Source Control AI actions	—	—	—	—	source-control/CommitMessageAiPane.tsx:200
+source-control	Switch	Show Source Control AI actions	config.enabled	—	—	—	source-control/CommitMessageAiPane.tsx:227
+source-control	SearchableSetting	Custom command	—	—	—	—	source-control/CommitMessageAiPane.tsx:255
+source-control	SearchableSetting	title	—	sourceControlCompareAgainstUpstream	repository-default, branch-upstream	—	source-control/CompareAgainstUpstreamSetting.tsx:41
+source-control	SettingsRow	title	—	sourceControlCompareAgainstUpstream	repository-default, branch-upstream	—	source-control/CompareAgainstUpstreamSetting.tsx:47
+source-control	SettingsSegmentedControl	—	value	sourceControlCompareAgainstUpstream	repository-default, branch-upstream	—	source-control/CompareAgainstUpstreamSetting.tsx:52
+source-control	Input	e.g. ollama run llama3.1 {prompt}	value	—	—	—	source-control/CustomAgentCommandField.tsx:42
+source-control	SearchableSetting	title	—	sourceControlGroupOrder	changes-first, staged-first	—	source-control/GitPane.tsx:70
+source-control	SettingsRow	title	—	sourceControlGroupOrder	changes-first, staged-first	—	source-control/GitPane.tsx:76
+source-control	SettingsSegmentedControl	—	value	sourceControlGroupOrder	changes-first, staged-first	—	source-control/GitPane.tsx:81
+source-control	SearchableSetting	GitHub API budget	—	—	—	—	source-control/GitProviderApiBudgetPane.tsx:48
+source-control	SearchableSetting	GitLab API budget	—	—	—	—	source-control/GitProviderApiBudgetPane.tsx:62
+source-control	SearchableSetting	Hosted-review creation defaults	—	—	—	—	source-control/HostedReviewCreationDefaults.tsx:80
+source-control	input	—	prDefaults[row.key] === true	—	—	—	source-control/HostedReviewCreationDefaults.tsx:118
+source-control	SearchableSetting	title	—	—	—	—	source-control/KeepLocalMainUpToDateSetting.tsx:58
+source-control	Switch	title	setting.state === 'ready' && setting.value	—	—	setting.state !== 'ready' || !hostScope.available	source-control/KeepLocalMainUpToDateSetting.tsx:86
+source-control	SearchableSetting	title	—	—	—	—	source-control/PRAutoRefreshControl.tsx:52
+source-control	SettingsRow	<> {title} <Tooltip> <TooltipTrigger asChild> <Button variant="muted-field-icon" size="icon-xs" aria-label={t( 'auto.components.settings.GitPane.prAutoRefreshAbout', 'About PR Upda	—	—	—	—	source-control/PRAutoRefreshControl.tsx:58
+source-control	Button	About PR Updates	—	—	—	—	source-control/PRAutoRefreshControl.tsx:65
+source-control	SettingsSegmentedControl	—	selected ?? ''	—	—	—	source-control/PRAutoRefreshControl.tsx:89
+source-control	Input	agentArgsPlaceholder	draftValue.agentArgs ?? ''	—	—	—	source-control/SourceControlActionRecipeRow.tsx:218
+source-control	textarea	—	draftValue.commandInputTemplate	—	—	—	source-control/SourceControlActionRecipeRow.tsx:236
+source-control	Button	Discard	—	—	—	isSavingTemplate	source-control/SourceControlActionRecipeRow.tsx:266
+source-control	Button	isSavingTemplate ? t( 'auto.components.settings.SourceControlAiActionRecipeDefaults.4f549a5fa8', 'Saving...' ) : t( 'auto.components.settings.SourceControlAiActionRecipeDefaults.d1	—	—	—	!templateDirty || isSavingTemplate	source-control/SourceControlActionRecipeRow.tsx:282
+source-control	Button	summary.count === 1 ? t('auto.components.settings.SourceControlActionRepoOverrideNote.review', 'Review') : t( 'auto.components.settings.SourceControlActionRepoOverrideNote.reviewFi	—	—	—	—	source-control/SourceControlActionRepoOverrideNote.tsx:125
+source-control	SearchableSetting	ACTION_RECIPES_SEARCH_ENTRY.title	—	—	—	—	source-control/SourceControlAiActionRecipeDefaults.tsx:210
+ssh	Button	syncing ? <Loader2 className="animate-spin" /> : <RefreshCw /> Sync ~/.ssh/config	—	—	—	syncing	ssh/SshPaneToolbar.tsx:72
+ssh	Button	Add host	—	—	—	—	ssh/SshPaneToolbar.tsx:76
+ssh	Button	More SSH host actions	—	—	—	—	ssh/SshPaneToolbar.tsx:82
+ssh	DropdownMenuItem	restoreLabel	—	—	—	syncing || removedCount === null || removedCount === 0	ssh/SshPaneToolbar.tsx:91
+ssh	Button	filtering ? t( 'auto.components.settings.SshPaneToolbar.selectMatching', 'Select all {{count}} matching', { count: props.visibleCount } ) : t('auto.components.settings.SshPaneToolb	—	—	—	props.allVisibleSelected	ssh/SshPaneToolbar.tsx:147
+ssh	Button	Clear	—	—	—	—	ssh/SshPaneToolbar.tsx:163
+ssh	Button	props.testing ? <Loader2 className="animate-spin" /> : <PlugZap /> Test	—	—	—	props.busy || props.testing	ssh/SshPaneToolbar.tsx:166
+ssh	Button	—	—	—	—	props.busy	ssh/SshPaneToolbar.tsx:176
+ssh	ImeInput	label	value	—	—	—	ssh/SshPaneToolbar.tsx:223
+ssh	Button	Clear filter	—	—	—	—	ssh/SshPaneToolbar.tsx:240
+ssh	Button	Cancel	—	—	—	running	ssh/server-actions/SshHostDeltaMoveDialog.tsx:151
+ssh	Button	running ? <Loader2 className="animate-spin" /> : null Move new projects	—	—	—	running || !preview || preview.added.length === 0 || blocked	ssh/server-actions/SshHostDeltaMoveDialog.tsx:154
+ssh	Button	Cancel	—	—	—	busy	ssh/server-actions/SshHostKeepServerVersionDialog.tsx:80
+ssh	Button	Keep server version	—	—	—	busy	ssh/server-actions/SshHostKeepServerVersionDialog.tsx:83
+ssh	Checkbox	—	confirmed	—	—	busy	ssh/server-actions/SshHostRecoverServerAction.tsx:185
+ssh	Button	busy ? t('components.settings.recoverServer.clearing', 'Clearing…') : t('auto.components.settings.recoverServer.confirm', 'Clear lock & restart')	—	—	—	busy || !confirmed || !approvedNonce	ssh/server-actions/SshHostRecoverServerAction.tsx:221
+ssh	Button	Cancel	—	—	—	busy	ssh/server-actions/SshHostRestartServerAction.tsx:88
+ssh	Button	Restart	—	—	—	busy	ssh/server-actions/SshHostRestartServerAction.tsx:91
+ssh	Button	Move anyway…	—	—	—	state ? isConnectingSshStatus(state.status) : false	ssh/server-actions/SshTargetServerStatus.tsx:65
+ssh	OpenPlainSshTerminalButton	line.hint ? <p className="px-1 text-xs text-muted-foreground">{line.hint}</p> : null onOpenDialog && canMoveSshHostAnyway(state?.managedServer) ? ( <Button type="button" size="xs" variant="default" // A connect in flight may clear the refusal; a click would start a onOpenDialog && canRecoverSshHostServer(state?.managedServer) ? ( <Button type="button" size="xs" variant="outline" onClick={() => onOpenDialog('recover')}> {t('auto.components.set	—	—	—	—	ssh/server-actions/SshTargetServerStatus.tsx:76
+ssh	Button	Recover server…	—	—	—	—	ssh/server-actions/SshTargetServerStatus.tsx:82
+ssh	DropdownMenuItem	Move the new projects…	—	—	—	—	ssh/server-actions/SshTargetServerStatus.tsx:114
+ssh	DropdownMenuItem	Keep the server’s version…	—	—	—	—	ssh/server-actions/SshTargetServerStatus.tsx:117
+ssh	DropdownMenuItem	Restart Orca’s server…	—	—	—	—	ssh/server-actions/SshTargetServerStatus.tsx:123
+ssh	DropdownMenuItem	Recover server…	—	—	—	—	ssh/server-actions/SshTargetServerStatus.tsx:128
+ssh	DropdownMenuItem	Move anyway…	—	—	—	—	ssh/server-actions/SshTargetServerStatus.tsx:133
+ssh	DropdownMenuItem	Details	—	—	—	—	ssh/server-actions/SshTargetServerStatus.tsx:138
+ssh	Button	Cancel	—	—	—	isBusy	ssh/targets/SshDestructiveActionDialog.tsx:98
+ssh	Button	isBusy ? <Loader2 className="size-3 animate-spin" /> : null isBusy ? (busyLabel ?? actionLabel) : actionLabel	—	—	—	isBusy	ssh/targets/SshDestructiveActionDialog.tsx:101
+ssh	Button	Cancel	—	—	—	—	ssh/targets/SshManagedHostRemoveDialog.tsx:74
+ssh	Button	Manage remote servers	—	—	—	—	ssh/targets/SshManagedHostRemoveDialog.tsx:77
+ssh	Button	Cancel	—	—	—	busy	ssh/targets/SshRestoreRemovedHostsDialog.tsx:96
+ssh	Button	busy ? <Loader2 className="size-3 animate-spin" /> : null Restore	—	—	—	busy || removed.status === 'loading' || (removed.status === 'ready' && aliases.length === 0)	ssh/targets/SshRestoreRemovedHostsDialog.tsx:106
+ssh	Button	Disconnect	—	—	—	hasActionInFlight	ssh/targets/SshTargetCard.tsx:173
+ssh	Button	Connecting	—	—	—	—	ssh/targets/SshTargetCard.tsx:180
+ssh	Button	actionInFlight === 'connect' ? <Loader2 className="size-3 animate-spin" /> : null Connect	—	—	—	hasActionInFlight	ssh/targets/SshTargetCard.tsx:186
+ssh	Checkbox	Select {{label}}	selected	—	—	—	ssh/targets/SshTargetCard.tsx:211
+ssh	Button	More actions for {{label}}	—	—	—	removeInFlight	ssh/targets/SshTargetCard.tsx:259
+ssh	DropdownMenuItem	Test connection	—	—	—	testing || hasActionInFlight || status === 'connected' || isConnectingSshStatus(status)	ssh/targets/SshTargetCard.tsx:273
+ssh	DropdownMenuItem	Edit…	—	—	—	hasActionInFlight	ssh/targets/SshTargetCard.tsx:285
+ssh	DropdownMenuItem	Remove…	—	—	—	hasActionInFlight	ssh/targets/SshTargetCard.tsx:295
+ssh	Input	My server	form.label	—	—	—	ssh/targets/SshTargetForm.tsx:167
+ssh	Input	server, deploy@server:2222, ssh://server	form.host	—	—	—	ssh/targets/SshTargetForm.tsx:178
+ssh	Input	deploy	form.username	—	—	—	ssh/targets/SshTargetForm.tsx:196
+ssh	Input	22	form.port	—	—	—	ssh/targets/SshTargetForm.tsx:207
+ssh	Input	~/.ssh/id_ed25519 (leave empty for SSH agent)	form.identityFile	—	—	—	ssh/targets/SshTargetForm.tsx:224
+ssh	Button	Cancel	—	—	—	—	ssh/targets/SshTargetForm.tsx:255
+ssh	Button	isEditing ? t('auto.components.settings.SshTargetForm.92ea40234c', 'Save changes') : t('auto.components.settings.SshTargetForm.addHost', 'Add host')	—	—	—	saving	ssh/targets/SshTargetForm.tsx:258
+ssh	Checkbox	group.id === 'manual' ? t( 'auto.components.settings.SshTargetList.selectManualGroup', 'Select all hosts added in Orca' ) : t( 'auto.components.settings.SshTargetList.selectConfigG	checkState	—	—	—	ssh/targets/SshTargetList.tsx:112
+tasks	SearchableSetting	title	—	jiraIssueKeyCasing	lowercase, preserve	—	tasks/JiraIssueKeyCasingSetting.tsx:42
+tasks	SettingsRow	title	—	jiraIssueKeyCasing	lowercase, preserve	—	tasks/JiraIssueKeyCasingSetting.tsx:48
+tasks	SettingsSegmentedControl	—	value	jiraIssueKeyCasing	lowercase, preserve	—	tasks/JiraIssueKeyCasingSetting.tsx:53
+tasks	Button	props.unavailable ? t('auto.components.settings.TasksPane.retryConnection', 'Try again') : props.connected ? t('auto.components.settings.TasksPane.openIntegrations', 'Integrations'	—	—	—	—	tasks/TaskSourceCodeHostSetup.tsx:38
+tasks	Button	props.connected ? t('auto.components.settings.TasksPane.manageJira', 'Manage keys') : t('auto.components.settings.TasksPane.addJira', 'Add Jira access')	—	—	—	—	tasks/TaskSourceJiraSetup.tsx:27
+tasks	Button	connected ? t('auto.components.settings.TaskSourceLinearSetup.manageAccess', 'Manage keys') : t( 'auto.components.settings.TaskSourceLinearSetup.addAccess', 'Add Linear access' )	—	—	—	—	tasks/TaskSourceLinearSetup.tsx:56
+tasks	Button	Re-check connection	—	—	—	—	tasks/TaskSourceLinearSetup.tsx:79
+tasks	Button	getShowInTasksActionLabel(visible, canHide, name, t)	—	—	—	—	tasks/TaskSourceProviderCard.tsx:121
+tasks	Button	expanded ? t( 'auto.components.settings.TaskSourceProviderCard.collapseSetup', 'Collapse {{provider}} setup steps', { provider: name } ) : t( 'auto.components.settings.TaskSourcePr	—	—	—	—	tasks/TaskSourceProviderCard.tsx:134
+tasks	Button	getShowInTasksActionLabel(visible, canHide, providerLabel, t)	—	—	—	—	tasks/TaskSourceShowInTasksStep.tsx:86
+tasks	SearchableSetting	Task providers	—	—	—	—	tasks/TasksPane.tsx:176
+tasks	Button	Integrations	—	—	—	—	tasks/TasksPane.tsx:248
+terminal	SearchableSetting	scrollbackLabel	—	terminalScrollbackRows	custom	—	terminal/TerminalAdvancedSection.tsx:117
+terminal	SettingsRow	scrollbackLabel	—	terminalScrollbackRows	custom	—	terminal/TerminalAdvancedSection.tsx:137
+terminal	SettingsSegmentedControl	scrollbackMode === 'custom' ? ( <div className="flex items-center gap-2"> <Input type="number" aria-label={scrollbackLabel} min={DESKTOP_TERMINAL_SCROLLBACK_ROWS_MIN} max={DESKTOP_	scrollbackToggleValue	terminalScrollbackRows	custom	—	terminal/TerminalAdvancedSection.tsx:146
+terminal	Input	scrollbackLabel	scrollbackRowsDraft	—	—	—	terminal/TerminalAdvancedSection.tsx:178
+terminal	SearchableSetting	wordSeparatorsLabel	—	—	—	—	terminal/TerminalAdvancedSection.tsx:206
+terminal	SettingsRow	wordSeparatorsLabel	—	—	—	—	terminal/TerminalAdvancedSection.tsx:226
+terminal	Input	wordSeparatorsLabel	wordSeparatorDraft	—	—	—	terminal/TerminalAdvancedSection.tsx:235
+terminal	Button	Reset	—	—	—	—	terminal/TerminalAdvancedSection.tsx:244
+terminal	SearchableSetting	PowerShell version	—	terminalWindowsPowerShellImplementation	auto, powershell.exe, pwsh.exe	—	terminal/TerminalAdvancedSection.tsx:277
+terminal	SettingsRow	PowerShell version	—	terminalWindowsPowerShellImplementation	auto, powershell.exe, pwsh.exe	—	terminal/TerminalAdvancedSection.tsx:285
+terminal	SettingsSegmentedControl	—	powerShellImplementation	terminalWindowsPowerShellImplementation	auto, powershell.exe, pwsh.exe	—	terminal/TerminalAdvancedSection.tsx:317
+terminal	SearchableSetting	Scroll speed	—	terminalScrollSensitivity, terminalFastScrollSensitivity, terminalTuiScrollSensitivity	—	—	terminal/TerminalInteractionSection.tsx:73
+terminal	Button	Reset	—	terminalScrollSensitivity, terminalFastScrollSensitivity, terminalTuiScrollSensitivity	—	—	terminal/TerminalInteractionSection.tsx:111
+terminal	ScrollSpeedSlider	Normal	normalizeTerminalScrollSensitivity(settings.terminalScrollSensitivity)	terminalScrollSensitivity, terminalFastScrollSensitivity, terminalTuiScrollSensitivity	—	—	terminal/TerminalInteractionSection.tsx:128
+terminal	ScrollSpeedSlider	Fast	normalizeTerminalFastScrollSensitivity(settings.terminalFastScrollSensitivity)	terminalScrollSensitivity, terminalFastScrollSensitivity, terminalTuiScrollSensitivity	—	—	terminal/TerminalInteractionSection.tsx:145
+terminal	ScrollSpeedSlider	TUI	normalizeTerminalTuiMouseWheelMultiplier( settings.terminalTuiScrollSensitivity )	terminalScrollSensitivity, terminalFastScrollSensitivity, terminalTuiScrollSensitivity	—	—	terminal/TerminalInteractionSection.tsx:162
+terminal	SearchableSetting	—	—	terminalScrollOnUserInput	—	—	terminal/TerminalInteractionSection.tsx:185
+terminal	SettingsSwitchRow	Scroll to bottom on input	resolveTerminalScrollOnUserInput(settings.terminalScrollOnUserInput)	terminalScrollOnUserInput	—	—	terminal/TerminalInteractionSection.tsx:186
+terminal	SearchableSetting	Right-click to paste	—	terminalRightClickToPaste	—	—	terminal/TerminalInteractionSection.tsx:207
+terminal	SettingsSwitchRow	Right-click to paste	settings.terminalRightClickToPaste	terminalRightClickToPaste	—	—	terminal/TerminalInteractionSection.tsx:212
+terminal	SearchableSetting	Focus follows mouse	—	terminalFocusFollowsMouse	—	—	terminal/TerminalInteractionSection.tsx:225
+terminal	SettingsSwitchRow	Focus follows mouse	settings.terminalFocusFollowsMouse	terminalFocusFollowsMouse	—	—	terminal/TerminalInteractionSection.tsx:247
+terminal	SearchableSetting	Copy on select	—	terminalClipboardOnSelect	—	—	terminal/TerminalInteractionSection.tsx:262
+terminal	SettingsSwitchRow	Copy on select	settings.terminalClipboardOnSelect	terminalClipboardOnSelect	—	—	terminal/TerminalInteractionSection.tsx:270
+terminal	SearchableSetting	Trim indentation on copy	—	terminalCopyTrimsGutter	—	—	terminal/TerminalInteractionSection.tsx:285
+terminal	SettingsSwitchRow	Trim indentation on copy	settings.terminalCopyTrimsGutter	terminalCopyTrimsGutter	—	—	terminal/TerminalInteractionSection.tsx:293
+terminal	SearchableSetting	Allow clipboard writes (OSC 52)	—	terminalAllowOsc52Clipboard	—	—	terminal/TerminalInteractionSection.tsx:311
+terminal	SettingsSwitchRow	Allow clipboard writes (OSC 52)	settings.terminalAllowOsc52Clipboard	terminalAllowOsc52Clipboard	—	—	terminal/TerminalInteractionSection.tsx:323
+terminal	SettingsSegmentedControl	shellMode === 'custom' ? ( <div className="space-y-1.5"> <TerminalCustomShellInput value={settings.terminalDefaultShell ?? ''} placeholder={t( 'auto.components.settings.TerminalPan	shellMode	terminalDefaultShell, terminalDefaultShellArgs	system, custom, default	—	terminal/TerminalPane.tsx:121
+terminal	TerminalCustomShellInput	Custom shell executable	settings.terminalDefaultShell ?? ''	terminalDefaultShell, terminalDefaultShellArgs	default, custom	—	terminal/TerminalPane.tsx:153
+terminal	button	Advanced	—	—	—	—	terminal/TerminalPane.tsx:189
+terminal	SettingsSegmentedControl	shellArgsMode === 'custom' ? ( <Textarea id="default-shell-args" value={customShellArgsText} onChange={(event) => { setCustomShellArgsText(event.target.value) updateSettings({ term	shellArgsMode	terminalDefaultShellArgs	default, custom	—	terminal/TerminalPane.tsx:218
+terminal	SearchableSetting	Predict typing in remote terminals	—	—	off, auto, always	—	terminal/TerminalPredictiveEchoSetting.tsx:229
+terminal	Button	Reset	—	—	—	—	terminal/TerminalPredictiveEchoSetting.tsx:272
+terminal	SettingsRow	Predict typing in remote terminals	—	—	off, auto, always	—	terminal/TerminalPredictiveEchoSetting.tsx:279
+terminal	SettingsSegmentedControl	—	effectiveMode	—	off, auto, always	—	terminal/TerminalPredictiveEchoSetting.tsx:286
+terminal	SearchableSetting	Predicted text style	—	terminalRemotePredictiveEchoStyle	underline, dim, none	—	terminal/TerminalPredictiveEchoSetting.tsx:313
+terminal	SettingsRow	Predicted text style	—	terminalRemotePredictiveEchoStyle	underline, dim, none	—	terminal/TerminalPredictiveEchoSetting.tsx:332
+terminal	SettingsSegmentedControl	—	style	terminalRemotePredictiveEchoStyle	underline, dim, none	—	terminal/TerminalPredictiveEchoSetting.tsx:339
+terminal	Slider	—	[value]	—	—	—	terminal/TerminalScrollSpeedSlider.tsx:43
+terminal	SearchableSetting	—	—	—	—	—	terminal/TerminalShellHistorySetting.tsx:45
+terminal	SettingsSwitchRow	searchEntry.title	pendingChecked ?? (setting.state === 'ready' && setting.value)	—	—	!hostScope.available || setting.state !== 'ready' || readOnly || pendingChecked !== null	terminal/TerminalShellHistorySetting.tsx:46
+terminal	SearchableSetting	Font weight	—	terminalFontWeight	—	—	terminal/appearance/TerminalAdvancedTypographyControls.tsx:42
+terminal	SearchableSetting	Bold font weight	—	terminalFontWeightBold	—	—	terminal/appearance/TerminalAdvancedTypographyControls.tsx:62
+terminal	SearchableSetting	Line height	—	terminalLineHeight	—	—	terminal/appearance/TerminalAdvancedTypographyControls.tsx:99
+terminal	SearchableSetting	Font ligatures	—	terminalLigatures, terminalFontFamily	auto, on, off	—	terminal/appearance/TerminalAdvancedTypographyControls.tsx:117
+terminal	SettingsRow	Font ligatures	—	terminalLigatures, terminalFontFamily	auto, on, off	—	terminal/appearance/TerminalAdvancedTypographyControls.tsx:122
+terminal	SettingsSegmentedControl	—	settings.terminalLigatures ?? 'auto'	terminalLigatures	auto, on, off	—	terminal/appearance/TerminalAdvancedTypographyControls.tsx:152
+terminal	Button	Import from Ghostty	—	—	—	—	terminal/appearance/TerminalAppearanceSection.tsx:201
+terminal	Button	Import from Kitty	—	—	—	—	terminal/appearance/TerminalAppearanceSection.tsx:213
+terminal	SearchableSetting	Font family	—	terminalFontFamily	—	—	terminal/appearance/TerminalAppearanceSection.tsx:235
+terminal	SettingsRow	Font family	—	terminalFontFamily	—	—	terminal/appearance/TerminalAppearanceSection.tsx:244
+terminal	SearchableSetting	title	—	theme, terminalMinimumContrastRatio	auto, off, custom	—	terminal/appearance/TerminalContrastSetting.tsx:54
+terminal	SettingsRow	title	—	theme, terminalMinimumContrastRatio	auto, off, custom	—	terminal/appearance/TerminalContrastSetting.tsx:99
+terminal	SettingsSegmentedControl	—	mode	—	auto, off, custom	—	terminal/appearance/TerminalContrastSetting.tsx:119
+terminal	Slider	—	[draft]	terminalMinimumContrastRatio	—	—	terminal/appearance/TerminalContrastSetting.tsx:153
+terminal	SearchableSetting	Cursor shape	—	terminalCursorStyle	bar, block, underline	—	terminal/appearance/TerminalCursorAppearanceSection.tsx:28
+terminal	SettingsRow	Cursor shape	—	terminalCursorStyle	bar, block, underline	—	terminal/appearance/TerminalCursorAppearanceSection.tsx:45
+terminal	SettingsSegmentedControl	—	settings.terminalCursorStyle	terminalCursorStyle	bar, block, underline	—	terminal/appearance/TerminalCursorAppearanceSection.tsx:48
+terminal	SearchableSetting	Blinking cursor	—	terminalCursorBlink	—	—	terminal/appearance/TerminalCursorAppearanceSection.tsx:77
+terminal	SettingsSwitchRow	Blinking cursor	settings.terminalCursorBlink	terminalCursorBlink	—	—	terminal/appearance/TerminalCursorAppearanceSection.tsx:95
+terminal	SearchableSetting	Cursor opacity	—	terminalCursorOpacity	—	—	terminal/appearance/TerminalCursorAppearanceSection.tsx:105
+terminal	SearchableSetting	fontSizeLabel	—	terminalFontSize	—	—	terminal/appearance/TerminalFontSizeSetting.tsx:49
+terminal	SettingsRow	fontSizeLabel	—	terminalFontSize	—	—	terminal/appearance/TerminalFontSizeSetting.tsx:65
+terminal	Button	Decrease font size	—	terminalFontSize	—	fontSize <= MIN_TERMINAL_FONT_SIZE	terminal/appearance/TerminalFontSizeSetting.tsx:69
+terminal	Input	fontSizeLabel	draft ?? fontSize	terminalFontSize	—	—	terminal/appearance/TerminalFontSizeSetting.tsx:81
+terminal	Button	Increase font size	—	terminalFontSize	—	fontSize >= MAX_TERMINAL_FONT_SIZE	terminal/appearance/TerminalFontSizeSetting.tsx:102
+terminal	SearchableSetting	Inactive pane opacity	—	terminalInactivePaneOpacity	—	—	terminal/appearance/TerminalPaneAppearanceSection.tsx:26
+terminal	SearchableSetting	Divider thickness	—	terminalDividerThicknessPx	—	—	terminal/appearance/TerminalPaneAppearanceSection.tsx:66
+terminal	SearchableSetting	GPU acceleration	—	terminalGpuAcceleration	auto, on, off	—	terminal/appearance/TerminalRenderingSection.tsx:36
+terminal	SettingsRow	GPU acceleration	—	terminalGpuAcceleration	auto, on, off	—	terminal/appearance/TerminalRenderingSection.tsx:59
+terminal	SettingsSegmentedControl	—	settings.terminalGpuAcceleration ?? 'auto'	terminalGpuAcceleration	auto, on, off	—	terminal/appearance/TerminalRenderingSection.tsx:79
+terminal	SearchableSetting	—	—	terminalBoldBrightColors	—	—	terminal/appearance/TerminalRenderingSection.tsx:105
+terminal	SettingsSwitchRow	boldBright.title	resolveTerminalBoldBrightColors(settings.terminalBoldBrightColors)	terminalBoldBrightColors	—	—	terminal/appearance/TerminalRenderingSection.tsx:106
+terminal	SearchableSetting	Inline images	—	terminalInlineImages	—	—	terminal/appearance/TerminalRenderingSection.tsx:119
+terminal	SettingsSwitchRow	Inline images	resolveTerminalInlineImagesEnabled(settings.terminalInlineImages)	terminalInlineImages	—	—	terminal/appearance/TerminalRenderingSection.tsx:142
+terminal	SearchableSetting	Image previews in pane headers	—	terminalDroppedImagesPreview	—	—	terminal/appearance/TerminalRenderingSection.tsx:158
+terminal	SettingsSwitchRow	Image previews in pane headers	settings.terminalDroppedImagesPreview !== false	terminalDroppedImagesPreview	—	—	terminal/appearance/TerminalRenderingSection.tsx:179
+terminal	button	Preview {{value0}} theme	—	theme	—	—	terminal/appearance/TerminalSettingsPreview.tsx:332
+terminal	SearchableSetting	Background opacity	—	terminalBackgroundOpacity	—	—	terminal/appearance/TerminalWindowSection.tsx:60
+terminal	SearchableSetting	Window material	—	windowMaterial	—	—	terminal/appearance/TerminalWindowSection.tsx:101
+terminal	SearchableSetting	Horizontal padding	—	terminalPaddingX	—	—	terminal/appearance/TerminalWindowSection.tsx:130
+terminal	SearchableSetting	Vertical padding	—	terminalPaddingY	—	—	terminal/appearance/TerminalWindowSection.tsx:162
+terminal	SearchableSetting	Hide mouse while typing	—	terminalMouseHideWhileTyping	—	—	terminal/appearance/TerminalWindowSection.tsx:191
+terminal	Switch	Hide mouse while typing	settings.terminalMouseHideWhileTyping ?? false	terminalMouseHideWhileTyping	—	—	terminal/appearance/TerminalWindowSection.tsx:219
+terminal	SearchableSetting	Color overrides	—	theme	—	—	terminal/appearance/TerminalWindowSection.tsx:233
+terminal	button	Color overrides	—	—	—	—	terminal/appearance/TerminalWindowSection.tsx:252
+terminal	Button	colorOverrideSlot === 'light' ? t( 'auto.components.settings.TerminalWindowSection.reset_light_color_overrides', 'Reset light color overrides' ) : t( 'auto.components.settings.Term	—	—	—	—	terminal/appearance/TerminalWindowSection.tsx:305
+terminal	Button	Choose config file	—	—	—	loading || choosingFile	terminal/configuration/TerminalConfigImportModal.tsx:133
+terminal	Button	Done	—	—	—	—	terminal/configuration/TerminalConfigImportModal.tsx:235
+terminal	Button	Cancel	—	—	—	—	terminal/configuration/TerminalConfigImportModal.tsx:240
+terminal	Button	Apply changes	—	—	—	choosingFile	terminal/configuration/TerminalConfigImportModal.tsx:244
+terminal	Input	—	draft ?? value	—	—	—	terminal/platform/TerminalCustomShellInput.tsx:23
+terminal	SearchableSetting	Option as Alt	—	terminalMacOptionAsAlt	auto, true, left, right, false	—	terminal/platform/TerminalMacKeyboardSection.tsx:40
+terminal	SettingsRow	Option as Alt	—	terminalMacOptionAsAlt	auto, true, left, right, false	—	terminal/platform/TerminalMacKeyboardSection.tsx:71
+terminal	SettingsSegmentedControl	—	settings.terminalMacOptionAsAlt	terminalMacOptionAsAlt	auto, true, left, right, false	—	terminal/platform/TerminalMacKeyboardSection.tsx:104
+terminal	SearchableSetting	JIS Yen (¥) to Backslash (\\)	—	terminalJISYenToBackslash	—	—	terminal/platform/TerminalMacKeyboardSection.tsx:136
+terminal	SettingsSwitchRow	JIS Yen (¥) to Backslash (\\)	settings.terminalJISYenToBackslash ?? false	terminalJISYenToBackslash	—	—	terminal/platform/TerminalMacKeyboardSection.tsx:161
+terminal	SearchableSetting	—	—	—	—	—	terminal/platform/TerminalWindowsAdministratorSection.tsx:104
+terminal	SettingsRow	<span className="flex flex-wrap items-center gap-2"> {t('settings.terminal.windows.administratorLabel', 'Administrator mode')} <Badge variant="outline" role="status"> {status} </Ba	—	—	—	—	terminal/platform/TerminalWindowsAdministratorSection.tsx:106
+terminal	Button	canRestart ? restartLabel : helpLabel	—	—	—	administrator === undefined	terminal/platform/TerminalWindowsAdministratorSection.tsx:122
+terminal	Button	Manual steps	—	—	—	restarting	terminal/platform/TerminalWindowsAdministratorSection.tsx:191
+terminal	Button	Read the guide	—	—	—	—	terminal/platform/TerminalWindowsAdministratorSection.tsx:203
+terminal	Button	restarting ? t('settings.terminal.windows.restartingAdministrator', 'Restarting…') : t('settings.terminal.windows.restartOrca', 'Restart')	—	—	—	restarting	terminal/platform/TerminalWindowsAdministratorSection.tsx:223
+terminal	Button	Open manage sessions	—	—	—	—	terminal/platform/TerminalWindowsAdministratorSection.tsx:234
+terminal	SearchableSetting	Default shell	—	terminalWindowsShell	powershell.exe, cmd.exe, wsl.exe	—	terminal/platform/TerminalWindowsShellSection.tsx:48
+terminal	SettingsRow	Default shell	—	terminalWindowsShell	powershell.exe, cmd.exe, wsl.exe	—	terminal/platform/TerminalWindowsShellSection.tsx:57
+terminal	SettingsSegmentedControl	—	windowsShell	terminalWindowsShell	powershell.exe, cmd.exe, wsl.exe	—	terminal/platform/TerminalWindowsShellSection.tsx:65
+terminal	Button	Cancel	—	—	—	isBusy	terminal/session-management/ManageSessionKillDialog.tsx:75
+terminal	Button	isBusy ? <LoaderCircle className="size-4 animate-spin" /> : null isBusy ? t('auto.components.settings.ManageSessionKillDialog.d3dba51b15', 'Killing…') : t( 'auto.components.settings.ManageSessionKillDialog.0b0db4c68c', 'Kill session' )	—	—	—	isBusy	terminal/session-management/ManageSessionKillDialog.tsx:78
+terminal	SearchableSetting	getManageSessionsSearchEntries()[0].title	—	—	—	—	terminal/session-management/ManageSessionsSection.tsx:232
+terminal	Button	Refresh	—	—	—	isBusy || isRefreshing	terminal/session-management/ManageSessionsTable.tsx:48
+terminal	Button	Kill all sessions	—	—	—	isBusy || sessionCount === 0	terminal/session-management/ManageSessionsTable.tsx:62
+terminal	Button	daemonBusyKind === 'restart' ? ( <LoaderCircle className="animate-spin motion-reduce:animate-none" /> ) : ( <RotateCw /> ) Restart daemon	—	—	—	isBusy	terminal/session-management/ManageSessionsTable.tsx:85
+terminal	Button	Restart daemon	—	—	—	isBusy	terminal/session-management/ManageSessionsTable.tsx:96
+terminal	Button	Kill session {{value0}}	—	—	—	isBusy	terminal/session-management/ManageSessionsTable.tsx:178
+terminal	SearchableSetting	label	—	—	—	—	terminal/session-management/TerminalLimitSetting.tsx:169
+terminal	SettingsRow	label	—	—	—	—	terminal/session-management/TerminalLimitSetting.tsx:177
+terminal	Button	Retry	—	—	—	—	terminal/session-management/TerminalLimitSetting.tsx:232
+terminal	Input	status === undefined && !failed ? '…' : '—'	draft ?? (status ? String(status.maxTerminals) : '')	—	—	!scope.available || !status?.editable || busy	terminal/session-management/TerminalLimitSetting.tsx:245
+terminal	SearchableSetting	—	—	claudeCodeThemeSync	—	—	terminal/themes/ClaudeCodeThemeSyncSetting.tsx:15
+terminal	SettingsSwitchRow	entry.title	settings.claudeCodeThemeSync	claudeCodeThemeSync	—	—	terminal/themes/ClaudeCodeThemeSyncSetting.tsx:16
+terminal	Button	Try again	—	—	—	—	terminal/themes/ServerTerminalThemeSection.tsx:197
+terminal	SearchableSetting	Theme mode	—	theme	dark, light	—	terminal/themes/ServerTerminalThemeSection.tsx:203
+terminal	SettingsSegmentedControl	—	target	theme	dark, light	—	terminal/themes/ServerTerminalThemeSection.tsx:221
+terminal	SearchableSetting	Match dark mode	—	theme, terminalUseSeparateLightTheme	—	—	terminal/themes/ServerTerminalThemeSection.tsx:244
+terminal	SettingsSwitchRow	Match dark mode	matchDarkMode	theme, terminalUseSeparateLightTheme	—	!ready	terminal/themes/ServerTerminalThemeSection.tsx:267
+terminal	SearchableSetting	pickerTitle	—	theme, terminalThemeLight, terminalThemeDark	—	—	terminal/themes/ServerTerminalThemeSection.tsx:309
+terminal	SettingsRow	label	—	—	—	—	terminal/themes/TerminalThemePicker.tsx:92
+terminal	SettingsSearchableSelect	—	selectedTheme	—	—	disabled	terminal/themes/TerminalThemePicker.tsx:97
+terminal	WarpThemeImportButton	—	—	—	—	—	terminal/themes/TerminalThemeSections.tsx:183
+terminal	YamlThemeImportButton	—	—	—	—	—	terminal/themes/TerminalThemeSections.tsx:184
+terminal	SearchableSetting	Theme mode	—	theme	dark, light	—	terminal/themes/TerminalThemeSections.tsx:189
+terminal	SettingsSegmentedControl	—	target	theme	dark, light	—	terminal/themes/TerminalThemeSections.tsx:207
+terminal	SearchableSetting	Match dark mode	—	theme, terminalUseSeparateLightTheme	—	—	terminal/themes/TerminalThemeSections.tsx:230
+terminal	SettingsSwitchRow	Match dark mode	matchDarkMode	theme, terminalUseSeparateLightTheme	—	—	terminal/themes/TerminalThemeSections.tsx:253
+terminal	SearchableSetting	pickerTitle	—	theme, terminalThemeLight, terminalThemeDark	—	—	terminal/themes/TerminalThemeSections.tsx:289
+terminal	SearchableSetting	dividerTitle	—	terminalDividerColorLight, terminalDividerColorDark	—	—	terminal/themes/TerminalThemeSections.tsx:333
+terminal	Button	Import from Warp	—	—	—	—	terminal/themes/WarpThemeImportButton.tsx:14
+terminal	Button	Choose file	—	—	—	loading	terminal/themes/WarpThemeImportModal.tsx:107
+terminal	Button	Choose folder	—	—	—	loading	terminal/themes/WarpThemeImportModal.tsx:117
+terminal	button	allSelected ? t('auto.components.settings.WarpThemeImportModal.clear_all', 'Clear all') : t('auto.components.settings.WarpThemeImportModal.select_all', 'Select all')	—	—	—	—	terminal/themes/WarpThemeImportModal.tsx:156
+terminal	button	—	—	theme	—	—	terminal/themes/WarpThemeImportModal.tsx:173
+terminal	Button	Cancel	—	—	—	—	terminal/themes/WarpThemeImportModal.tsx:292
+terminal	Button	selectedCount > 0 ? t( 'auto.components.settings.WarpThemeImportModal.import_theme', 'Import {{value0}} Themes', { value0: selectedCount, count: selectedCount, defaultValue_one: 'I	—	—	—	!preview?.found || selectedCount === 0 || loading	terminal/themes/WarpThemeImportModal.tsx:295
+terminal	Button	Import from YAML	—	—	—	—	terminal/themes/YamlThemeImportButton.tsx:14
+updates	button	—	—	—	—	—	updates/AboutDisclosureRow.tsx:34
+updates	SearchableSetting	title	—	automaticUpdates	—	—	updates/AutomaticUpdatesSetting.tsx:59
+updates	SettingsRow	<span id={labelId}>{title}</span>	—	automaticUpdates	—	—	updates/AutomaticUpdatesSetting.tsx:66
+updates	SettingsSegmentedControl	—	effectiveMode	—	—	—	updates/AutomaticUpdatesSetting.tsx:80
+updates	Button	getUpdateCheckHint()	—	—	—	busy	updates/GeneralRemoteServerUpdates.tsx:237
+updates	Button	checkLabel	—	—	—	busy	updates/GeneralRemoteServerUpdates.tsx:277
+updates	ServerRestartButton	onlyFailed ? eligible.length === 1 ? t('auto.components.settings.RemoteServerUpdateDialog.retry', 'Retry') : narrowable( t('settings.about.servers.retryAll', 'Retry all'), t('setti	—	—	—	open ? updatesBlocked : busy	updates/GeneralRemoteServerUpdates.tsx:297
+updates	SearchableSetting	Remote Orca servers	—	—	—	—	updates/GeneralRemoteServerUpdates.tsx:355
+updates	SearchableSetting	Check for updates	—	appIcon	—	—	updates/GeneralUpdateSettingsSection.tsx:149
+updates	Button	buildLabel	—	—	—	disabled	updates/ReleaseBuildPicker.tsx:113
+updates	CommandInput	Search builds…	query	—	—	—	updates/ReleaseBuildPicker.tsx:144
+updates	Button	Refresh build list	—	—	—	—	updates/ReleaseBuildPicker.tsx:153
+updates	SettingsSegmentedControl	—	activeChannel	—	—	—	updates/ReleaseChannelSection.tsx:264
+updates	Button	Refresh build list	—	—	—	—	updates/ReleaseChannelSection.tsx:318
+updates	Button	busy ? ( <Loader2 className="animate-spin" /> ) : needsManualInstall ? ( <Download /> ) : null needsManualInstall ? t( 'auto.components.settings.ReleaseChannelSection.downloadInstaller', 'Download installer' ) : isRunningBuild ? t('settings.about.channel.running', 'Running')	—	—	—	runningChannel === null || !selectedBuild || busy || isRunningBuild || refreshing	updates/ReleaseChannelSection.tsx:341
+updates	ServerRestartButton	failed ? t('auto.components.settings.RemoteServerUpdateDialog.retry', 'Retry') : entry.updateAnyway ? t('auto.components.settings.managedServers.row.updateAnyway', 'Update anyway')	—	—	—	disabled	updates/RemoteServerAboutRow.tsx:179
+updates	Button	!armed && disabled ? disabledReason : undefined	—	—	—	!armed && disabled	updates/ServerRestartButton.tsx:80
+updates	SearchableSetting	title	—	—	—	—	updates/UpdateDelaySetting.tsx:82
+updates	SettingsRow	title	—	—	—	—	updates/UpdateDelaySetting.tsx:88
+updates	Select	—	String(delayDays)	—	—	—	updates/UpdateDelaySetting.tsx:95
+updates	SelectItem	formatDelayDays(days, t, intlLocale)	String(days)	—	—	—	updates/UpdateDelaySetting.tsx:104
+updates	Button	Copy details	—	—	—	—	updates/UpdateStatusDetails.tsx:30
+updates	Button	—	—	—	—	—	updates/UpdateStatusRow.tsx:220
+updates	Button	Check for updates	—	—	—	model.secondaryCheck.disabled	updates/UpdateStatusRow.tsx:255
+updates	Button	disabled ? undefined : getUpdateCheckHint()	—	—	—	disabled	updates/UpdateStatusRow.tsx:314
+updates	Button	disabled ? undefined : skipHint	—	—	—	disabled	updates/UpdateStatusRow.tsx:348
+updates	Button	Update	—	—	—	—	updates/UpdateStatusRow.tsx:372
+updates	Button	spinner Restart	—	—	—	disabled	updates/UpdateStatusRow.tsx:378
+updates	Button	Retry	—	—	—	—	updates/UpdateStatusRow.tsx:385
+updates	Button	Quit Orca	—	—	—	—	updates/UpdateStatusRow.tsx:391
+virtual-machines	Button	Use in workspace	—	—	—	—	virtual-machines/recipes/EphemeralVmRecipeRow.tsx:47
+virtual-machines	SearchableSetting	entry.title	—	experimentalEphemeralVms	—	—	virtual-machines/recipes/EphemeralVmsExperimentalSetting.tsx:23
+virtual-machines	Switch	Toggle Cloud VM	enabled	experimentalEphemeralVms	—	—	virtual-machines/recipes/EphemeralVmsExperimentalSetting.tsx:40
+virtual-machines	Button	agentLaunching ? <Loader2 className="animate-spin" /> : <Bot /> Set up with agent	—	—	—	!setupRepo || agentLaunching	virtual-machines/recipes/EphemeralVmsPane.tsx:227
+virtual-machines	Button	Copy	—	—	—	—	virtual-machines/recipes/EphemeralVmsPane.tsx:260
+virtual-machines	Button	Refresh Cloud VM recipes	—	—	—	isLoading	virtual-machines/recipes/EphemeralVmsPane.tsx:294
+virtual-machines	Button	Set up recipes	—	—	—	—	virtual-machines/runtimes/CloudVmSetupGuide.tsx:30
+virtual-machines	Button	Keep cleaning	—	—	—	isStopping	virtual-machines/runtimes/EphemeralVmCleanupStopDialog.tsx:55
+virtual-machines	Button	isStopping ? <Loader2 className="animate-spin" /> : null isStopping ? t('auto.components.settings.EphemeralVmCleanupStopDialog.stopping', 'Stopping…') : t('auto.components.settings.EphemeralVmCleanupStopDialog.confirm', 'Stop cleanup')	—	—	—	isStopping	virtual-machines/runtimes/EphemeralVmCleanupStopDialog.tsx:58
+virtual-machines	Button	Remove from list	—	—	—	disabled	virtual-machines/runtimes/EphemeralVmRuntimeRow.tsx:77
+virtual-machines	Button	Copy command	—	—	—	disabled	virtual-machines/runtimes/EphemeralVmRuntimeRow.tsx:93
+virtual-machines	Button	isStopping ? ( <Loader2 className="size-3 animate-spin" /> ) : ( <Square className="size-3" /> ) isStopping ? t( 'auto.components.settings.EphemeralVmRuntimesSection.stoppingCleanup', 'Stopping…' ) : t( 'auto.components.settings.EphemeralVmRuntimesSection.stopCleanup', 'Stop c	—	—	—	disabled || isStopping	virtual-machines/runtimes/EphemeralVmRuntimeRow.tsx:106
+virtual-machines	Button	cleanupFailed ? t('auto.components.settings.EphemeralVmRuntimesSection.retry', 'Retry cleanup') : t('auto.components.settings.EphemeralVmRuntimesSection.cleanup', 'Cleanup')	—	—	—	disabled	virtual-machines/runtimes/EphemeralVmRuntimeRow.tsx:130
+virtual-machines	Button	Refresh Cloud VM runtimes	—	—	—	isLoading || cleaningId !== null	virtual-machines/runtimes/EphemeralVmRuntimesSection.tsx:293
+voice	Input	https://api.groq.com/openai/v1	baseUrl	voice	—	pending	voice/OpenAiCompatibleProviderDialog.tsx:110
+voice	Input	whisper-large-v3-turbo	model	voice	—	pending	voice/OpenAiCompatibleProviderDialog.tsx:128
+voice	Input	keepsSavedKey ? t('components.settings.voice.openAiCompatible.keySaved', 'Saved key kept') : t( 'components.settings.voice.openAiCompatible.keyOptional', 'Optional for local server	apiKey	voice	—	pending	voice/OpenAiCompatibleProviderDialog.tsx:146
+voice	Button	pending ? <Loader2 className="size-4 animate-spin" /> : null Save	—	voice	—	pending	voice/OpenAiCompatibleProviderDialog.tsx:170
+voice	Input	configured ? t( 'auto.components.settings.OpenAiTranscriptionKeyDialog.2f797018f0', 'API key configured' ) : t('auto.components.settings.OpenAiTranscriptionKeyDialog.c3380e4ca5', '	apiKeyDraft	—	—	pending	voice/OpenAiTranscriptionKeyDialog.tsx:67
+voice	Button	Clear key	—	—	—	pending	voice/OpenAiTranscriptionKeyDialog.tsx:99
+voice	Button	pending ? <Loader2 className="size-4 animate-spin" /> : null Save key	—	—	—	pending	voice/OpenAiTranscriptionKeyDialog.tsx:103
+voice	Button	copy.edit	—	—	—	disabled	voice/OpenAiTranscriptionSettingsRow.tsx:97
+voice	button	copy.clear	—	—	—	disabled	voice/OpenAiTranscriptionSettingsRow.tsx:100
+voice	Button	copy.add	—	—	—	disabled	voice/OpenAiTranscriptionSettingsRow.tsx:110
+voice	Button	Cancel	—	voice	—	—	voice/VoiceCleanupConsentDialog.tsx:104
+voice	Button	Turn on	—	voice	—	—	voice/VoiceCleanupConsentDialog.tsx:107
+voice	SettingsRow	label	—	voice	—	—	voice/VoiceCleanupInstructionsSetting.tsx:25
+voice	Button	Edit	—	voice	—	—	voice/VoiceCleanupInstructionsSetting.tsx:36
+voice	Button	Reset	—	voice	—	—	voice/VoiceCleanupInstructionsSetting.tsx:70
+voice	Button	Cancel	—	voice	—	—	voice/VoiceCleanupInstructionsSetting.tsx:77
+voice	Button	Save	—	voice	—	—	voice/VoiceCleanupInstructionsSetting.tsx:80
+voice	SettingsSwitchRow	AI cleanup	on	voice	—	—	voice/VoiceCleanupSettings.tsx:142
+voice	SettingsRow	Agent and model	—	voice	—	—	voice/VoiceCleanupSettings.tsx:153
+voice	SettingsRow	Correction word	—	voice	—	—	voice/VoiceCleanupSettings.tsx:211
+voice	Input	None	correctionDraft ?? dictationCorrectionWord(voiceSettings)	voice	—	—	voice/VoiceCleanupSettings.tsx:222
+voice	Button	result === 'running' ? ( <Loader2 className="animate-spin motion-reduce:animate-none" /> ) : null result === 'running' ? t('components.settings.voice.micTest.cleaningUp', 'Cleaning up…') : t('components.settings.voice.micTest.tryCleanup', 'Try cleanup')	—	voice	—	result === 'running'	voice/VoiceCleanupTry.tsx:34
+voice	SettingsRow	label	—	—	—	—	voice/VoiceDictationLanguageSetting.tsx:86
+voice	SettingsSearchableSelect	—	language	—	—	—	voice/VoiceDictationLanguageSetting.tsx:98
+voice	SettingsRow	dictationLabel	—	voice	auto, hold, toggle	—	voice/VoiceDictationSettings.tsx:104
+voice	Switch	dictationLabel	voiceSettings.enabled	—	—	permissionPending	voice/VoiceDictationSettings.tsx:108
+voice	SettingsRow	Shortcut	—	voice	auto, hold, toggle	—	voice/VoiceDictationSettings.tsx:118
+voice	Button	Change	—	voice	—	—	voice/VoiceDictationSettings.tsx:123
+voice	SettingsRow	modeLabel	—	voice	auto, hold, toggle	—	voice/VoiceDictationSettings.tsx:133
+voice	SettingsSegmentedControl	—	mode	—	auto, hold, toggle	—	voice/VoiceDictationSettings.tsx:138
+voice	Button	Allow access	—	—	—	accessPending	voice/VoiceMicrophoneSetting.tsx:248
+voice	Select	—	selectedValue	—	—	!voiceSettings.enabled	voice/VoiceMicrophoneSetting.tsx:261
+voice	SelectItem	option.label	option.value	—	—	—	voice/VoiceMicrophoneSetting.tsx:294
+voice	Button	Test	—	voice	—	testBusy || dictationActive	voice/VoiceMicrophoneSetting.tsx:300
+voice	Button	Stop	—	voice	—	—	voice/VoiceMicrophoneTestPanel.tsx:70
+voice	Button	Skip	—	voice	—	—	voice/VoiceMicrophoneTestPanel.tsx:96
+voice	Button	Play again	—	voice	—	—	voice/VoiceMicrophoneTestPanel.tsx:118
+voice	Button	Test again	—	voice	—	—	voice/VoiceMicrophoneTestPanel.tsx:122
+voice	SettingsRow	Keep model loaded	—	voice	—	—	voice/VoiceModelUnloadSetting.tsx:53
+voice	Select	—	choiceValue(current)	voice	—	isCloudModel	voice/VoiceModelUnloadSetting.tsx:68
+voice	SelectItem	choiceLabel(minutes, t, intlLocale)	choiceValue(minutes)	—	—	—	voice/VoiceModelUnloadSetting.tsx:83
+voice	SettingsRow	Stop after silence	—	voice	—	—	voice/VoiceSilenceStopSetting.tsx:46
+voice	Select	—	choiceValue(stopAfterSilenceSeconds(voiceSettings))	—	—	—	voice/VoiceSilenceStopSetting.tsx:54
+voice	SelectItem	label(seconds)	choiceValue(seconds)	—	—	—	voice/VoiceSilenceStopSetting.tsx:67
+voice	SettingsSwitchRow	Use GPU	gpuOn	voice	—	—	voice/VoiceSpeechGpuSetting.tsx:17
+voice	Button	label	—	—	—	disabled	voice/VoiceSpeechModelRow.tsx:86
+voice	Button	Delete {{value0}}	—	—	—	deletePending	voice/VoiceSpeechModelRow.tsx:187
+voice	SettingsSegmentedControl	—	tab	voice	local, cloud	—	voice/VoiceSpeechModelSection.tsx:98
+voice	SettingsSegmentedControl	—	scope	voice	personal, repo	—	voice/VoiceVocabularySetting.tsx:103
+voice	Button	Remove {{term}}	—	voice	—	—	voice/VoiceVocabularySetting.tsx:187
+voice	Input	Word or phrase	term	voice	—	—	voice/VoiceVocabularySetting.tsx:232
+voice	Input	Heard as	heardAs	voice	—	—	voice/VoiceVocabularySetting.tsx:241
+voice	Button	Add	—	voice	—	!canAdd	voice/VoiceVocabularySetting.tsx:250
+voice	SettingsSwitchRow	Remove filler words	voiceSettings.removeFillerWords	voice	—	—	voice/VoiceWordsSettings.tsx:20
+voice	SettingsSwitchRow	Use the repo name as a hint	voiceSettings.dictationRepoNameHint !== false	voice	—	—	voice/VoiceWordsSettings.tsx:34
+workspace-cleanup	button	Try again	—	—	—	—	workspace-cleanup/WorkspaceCleanupSettingsPane.tsx:102
+workspace-cleanup	button	—	—	—	—	applying	workspace-cleanup/WorkspaceCleanupSetupDialog.tsx:263
+workspace-cleanup	button	Try again	—	—	—	—	workspace-cleanup/WorkspaceCleanupSetupDialog.tsx:335
+workspace-cleanup	Button	Cancel	—	—	—	applying	workspace-cleanup/WorkspaceCleanupSetupDialog.tsx:363
+workspace-cleanup	Button	Apply	—	—	—	!dirty || preview.checkingFooter || preview.stagedRows === null || applying	workspace-cleanup/WorkspaceCleanupSetupDialog.tsx:367
+workspace-cleanup	button	—	—	—	—	—	workspace-cleanup/workspace-cleanup-activity-list.tsx:110
+workspace-cleanup	Button	showAll ? t('components.settings.workspaceCleanup.activity.showFewer', 'Show fewer') : t('components.settings.workspaceCleanup.activity.showMore', 'Show {{count}} more', { count: h showAll ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />	—	—	—	—	workspace-cleanup/workspace-cleanup-activity-rows.tsx:123
+workspace-cleanup	Button	running ? ( <> <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" /> {t('components.settings.workspaceCleanup.automatic.runningButton', 'Running…')} </> ) : ( t(	—	—	—	running	workspace-cleanup/workspace-cleanup-automatic-section.tsx:199
+workspace-cleanup	SearchableSetting	—	—	—	—	—	workspace-cleanup/workspace-cleanup-manual-section.tsx:17
+workspace-cleanup	Button	search.review.title	—	—	—	—	workspace-cleanup/workspace-cleanup-manual-section.tsx:26
+workspace-cleanup	SettingsRow	Always kept	—	—	—	—	workspace-cleanup/workspace-cleanup-protection-section.tsx:28
+workspace-cleanup	SearchableSetting	—	—	—	—	—	workspace-cleanup/workspace-cleanup-protection-section.tsx:36
+workspace-cleanup	SettingsSwitchRow	search.keepIgnoredFiles.title	keepIgnoredFiles	—	—	disabled	workspace-cleanup/workspace-cleanup-protection-section.tsx:37
+workspace-cleanup	Button	Cancel	—	—	—	confirming	workspace-cleanup/workspace-cleanup-rule-change-dialog.tsx:193
+workspace-cleanup	Button	disablingProtection ? t( 'components.settings.workspaceCleanup.disableIgnoredFiles.turnOff', 'Turn off protection' ) : enabling ? t('components.settings.workspaceCleanup.enable.tur	—	—	—	confirming	workspace-cleanup/workspace-cleanup-rule-change-dialog.tsx:196
+workspace-cleanup	button	Pin and keep {{name}}	—	—	—	confirming	workspace-cleanup/workspace-cleanup-rule-change-list.tsx:107
+workspace-cleanup	button	Try again	—	—	—	—	workspace-cleanup/workspace-cleanup-rule-preview-well.tsx:171
+workspace-cleanup	button	open ? ( <ChevronDown className="size-3.5 shrink-0" aria-hidden="true" /> ) : ( <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" /> )	—	—	—	—	workspace-cleanup/workspace-cleanup-rule-preview-well.tsx:180
+workspace-cleanup	button	Preview {{rule}}	—	—	—	previewDisabled	workspace-cleanup/workspace-cleanup-rule-preview-well.tsx:199
+workspace-cleanup	button	Selected workspaces will be pinned when you confirm. Pinned workspaces are excluded from automatic cleanup until you unpin them.	—	—	—	pinKeep.disabled	workspace-cleanup/workspace-cleanup-rule-preview-well.tsx:292
+workspace-cleanup	SearchableSetting	key === 'inactive' ? ( <Collapse open={rules.inactive.enabled}> <InactiveRuleOptions key={inactiveDraftKey} rules={rules} onChange={onChange} disabled={disabled || Boolean(operatio	—	—	—	—	workspace-cleanup/workspace-cleanup-rule-rows.tsx:155
+workspace-cleanup	Switch	search[key].title	shownOn	—	—	disabled	workspace-cleanup/workspace-cleanup-rule-rows.tsx:180
+workspace-cleanup	SettingsRow	Then	—	—	archive, delete	—	workspace-cleanup/workspace-cleanup-rule-rows.tsx:281
+workspace-cleanup	SettingsSegmentedControl	—	rules.inactive.action	—	archive, delete	—	workspace-cleanup/workspace-cleanup-rule-rows.tsx:295
+wsl	Switch	label	checked	—	—	disabled	wsl/hosts/WslHostConnectOnLaunchSwitch.tsx:27
+wsl	Button	Update	—	—	—	disabled	wsl/hosts/WslHostDeferredUpdateButton.tsx:26
+wsl	Button	request.pastLiveTerminals ? t( 'auto.components.settings.wslHosts.updateKeepingTerminals', 'Update now (terminals keep running)' ) : t('auto.components.settings.managedServers.row.	—	—	—	disabled	wsl/hosts/WslHostDeferredUpdateButton.tsx:42
+wsl	Button	Copy link	—	—	—	—	wsl/hosts/WslHostOrcaAccountNotice.tsx:90
+wsl	Button	Cancel	—	—	—	—	wsl/hosts/WslHostOrcaAccountNotice.tsx:98
+wsl	Button	p.signIn.phase === 'starting' ? <LoadingSpinner className="size-3" /> : null expired ? t('components.settings.wslHosts.account.signInAgain', 'Sign in again') : t('components.settings.wslHosts.account.signIn', 'Sign in')	—	—	—	p.signIn.phase === 'starting'	wsl/hosts/WslHostOrcaAccountNotice.tsx:200
+wsl	Button	Cancel	—	—	—	—	wsl/hosts/WslHostRestartAsWslHostDialog.tsx:40
+wsl	Button	End terminals and restart	—	—	—	—	wsl/hosts/WslHostRestartAsWslHostDialog.tsx:43
+wsl	WslHostConnectOnLaunchSwitch	—	connectOnLaunch	—	—	onConnectOnLaunchChange === null	wsl/hosts/WslHostRow.tsx:188
+wsl	Button	Restart as WSL host	—	—	—	connectingId !== null	wsl/hosts/WslHostRow.tsx:204
+wsl	WslHostDeferredUpdateButton	—	—	—	—	connectingId !== null	wsl/hosts/WslHostRow.tsx:214
+wsl	Button	connectingId === environment.id ? <LoadingSpinner className="size-3" /> : null Connect	—	—	—	connectDisabled	wsl/hosts/WslHostRow.tsx:221
+wsl	DropdownMenuItem	Force update	—	—	—	connectingId !== null	wsl/hosts/WslHostRow.tsx:239
+wsl	DropdownMenuItem	Connect	—	—	—	connectDisabled	wsl/hosts/WslHostRow.tsx:253
+wsl	DropdownMenuItem	Move projects from this distro…	—	—	—	—	wsl/hosts/WslHostRow.tsx:261
+wsl	FolderInput	Move projects from this distro…	—	—	—	—	wsl/hosts/WslHostRow.tsx:264
+wsl	DropdownMenuItem	Remove…	—	—	—	connectingId !== null	wsl/hosts/WslHostRow.tsx:268
+wsl	SearchableSetting	entry.title	—	experimentalWslHosts	—	—	wsl/hosts/WslHostsEnabledSetting.tsx:17
+wsl	Switch	Toggle WSL distros as hosts	enabled	experimentalWslHosts	—	—	wsl/hosts/WslHostsEnabledSetting.tsx:28
+wsl	Button	Add WSL distro	—	—	—	serverFilesMissing	wsl/hosts/WslHostsSection.tsx:119

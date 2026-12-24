@@ -112,7 +112,7 @@ export function SettingsProvider({
       setSettings((prev) => mergeSettings(prev, p))
       try {
         const saved = await client.settings.patch(p)
-        if (mine === patchSeq.current) setSettings(saved)
+        if (mine === patchSeq.current) setSettings(mergeSettings(DEFAULT_SETTINGS, saved))
       } catch (e) {
         notifyRef.current(new Error(t('settings.saveFailed', { message: e instanceof Error ? e.message : String(e) })))
         try {

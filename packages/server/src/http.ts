@@ -18,7 +18,7 @@ import { mountDeviceRoutes } from './device-routes.js'
 import type { DeviceService } from './devices.js'
 import { mountWorktreeFileRoutes } from './file-routes.js'
 import { mountGitRoutes } from './git-routes.js'
-import { mountSettingsRoutes, type SettingsStore } from './settings-routes.js'
+import { mountHostPreferenceRoutes, mountSettingsRoutes, type SettingsStore } from './settings-routes.js'
 import type { TeamsService } from './teams.js'
 import { mountTeamsRoutes } from './teams-routes.js'
 import type { TicketsService } from './tickets.js'
@@ -164,6 +164,7 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
     (id) => opts.teams.snapshot().members.some((m) => m.id === id),
   )
   mountSettingsRoutes(app, hosts, opts.store)
+  if (!opts.phoneClient) mountHostPreferenceRoutes(app, hosts)
   mountTeamsRoutes(app, opts.teams, opts.tickets, opts.workflows, opts.runner)
   return app
 }

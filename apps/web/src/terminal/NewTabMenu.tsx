@@ -1,3 +1,4 @@
+import { useBindings, displayKeys } from '../settings/bindings.js'
 import type { AgentSummary } from '@pitter/protocol'
 import type { ReactNode } from 'react'
 import { ENGINES, EngineMark } from '../agent/EngineMark.js'
@@ -37,6 +38,7 @@ export function NewTabMenu({
   onAttach,
 }: Props) {
   const { t } = useI18n()
+  const keys = useBindings()
   const agents = MENU_AGENTS.filter((a) => available.includes(a))
   return (
     <div
@@ -57,7 +59,12 @@ export function NewTabMenu({
       <div className="lbl" style={{ padding: '10px 10px 6px' }}>
         {t('menu.openNew')}
       </div>
-      <Item icon={<TerminalIcon size={16} />} label={t('menu.terminal')} hint="⌃`" onClick={onTerminal} />
+      <Item
+        icon={<TerminalIcon size={16} />}
+        label={t('menu.terminal')}
+        hint={displayKeys(keys.newTerm)}
+        onClick={onTerminal}
+      />
       <Item
         icon={<GlobeIcon size={16} />}
         label={t('menu.browser')}

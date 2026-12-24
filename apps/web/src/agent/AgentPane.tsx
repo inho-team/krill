@@ -1,3 +1,5 @@
+import { usePitterSettings } from '../settings/SettingsProvider.js'
+import { terminalFontOf } from '../settings/appearance.js'
 import type { AgentAnswer, AgentModel, PermissionMode } from '@pitter/protocol'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { usePitter, type AgentTab, type AgentView, type PitterStore } from '../api/store.js'
@@ -26,6 +28,9 @@ export function AgentPane({
   mobile?: boolean
 }) {
   const { t } = useI18n()
+  const { settings } = usePitterSettings()
+  const chatFont = settings.nativeChatFontFamily
+  const terminal = terminalFontOf(settings)
   const [target, setTarget] = useState<Target>()
   const invalidTarget = usePitter(
     store,
@@ -154,14 +159,25 @@ export function AgentPane({
           ref={log}
           role="log"
           style={{
-            maxWidth: 768,
+            maxWidth: { comfortable: 768, wide: 1024, full: 'none' }[settings.nativeChatWidth],
+            lineHeight: settings.nativeChatLineHeight,
+            fontFamily:
+              settings.nativeChatMatchTerminalInterface || chatFont === 'terminal'
+                ? terminal.fontFamily
+                : chatFont === 'default'
+                  ? undefined
+                  : chatFont,
             margin: '0 auto',
             padding: mobile ? 16 : '40px 21px 32px',
             boxSizing: 'border-box',
             display: 'flex',
             flexDirection: 'column',
             gap: 16,
-            fontSize: mobile ? 14 : undefined,
+            fontSize: settings.nativeChatMatchTerminalInterface
+              ? terminal.fontSize
+              : mobile
+                ? Math.max(14, settings.nativeChatFontSize)
+                : settings.nativeChatFontSize,
           }}
         >
           {view.items.length === 0 && tab.pendingText === undefined && (
@@ -256,7 +272,7 @@ export function AgentPane({
         voice={voice}
         compact={mobile}
         onSend={(text, files) => {
-          stick.follow()
+          if (settings.nativeChatScrollToLatestOnSend) stick.follow()
           return store.sendAgent(tab.id, tab.assistant ? assistantMessage(text, target) : text, files)
         }}
         onStop={() => store.stopAgent(tab.id)}

@@ -1,3 +1,4 @@
+import { useBindings, chord, actions, displayKeys } from './settings/bindings.js'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Schedule } from './schedule/Schedule.js'
 import type { AgentStatus, TicketStatus, WhoAmI } from '@pitter/protocol'
@@ -167,33 +168,77 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     }),
   )
 
-  // ⌃` 로 새 터미널(4.5절 힌트).
+  const bindings = useBindings()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Backquote') {
-        e.preventDefault()
-        newTerminal()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  })
-
-  // ⌘P 파일 찾기, ⌘⇧F 내용 찾기. 편집기와 터미널보다 먼저 받는다. 맥이 아니면 터미널의 Ctrl+P는 셸에 넘긴다.
-  useEffect(() => {
-    const mac = navigator.platform.startsWith('Mac')
-    const onKey = (e: KeyboardEvent) => {
-      if (e.altKey || (mac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey)) return
-      const mode = e.code === 'KeyP' && !e.shiftKey ? 'name' : e.code === 'KeyF' && e.shiftKey ? 'text' : undefined
-      if (!mode || (!mac && mode === 'name' && (e.target as Element).closest?.('.xterm'))) return
+      if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || settingsAt) return
+      const pressed = chord(e)
+      if (!pressed) return
+      const action = actions.find((k) => bindings[k] === pressed)
+      if (!action) return
+      const target = e.target instanceof Element ? e.target : null
+      if (target?.closest('[data-screen-pane]') || document.querySelector('[role="dialog"]:not(aside[data-region])'))
+        return
+      if (!navigator.platform.startsWith('Mac') && pressed === 'Control+KeyP' && target?.closest('.xterm')) return
       e.preventDefault()
       e.stopPropagation()
-      if (store.get().selectedWorktree) setFinding(mode)
-      else store.notify(new Error(t('menu.noWorktree')))
+      if (e.repeat) return
+      const current = tabs.find((tab) => tab.id === activeTabId)
+      switch (action) {
+        case 'newTerm':
+          return newTerminal()
+        case 'openSettings':
+          return openSettings()
+        case 'newMenu':
+          return setMenuOpen((v) => !v)
+        case 'newSimulator':
+          return setPickingDevice(true)
+        case 'closeTab':
+          if (current) store.leaveTab(current.id)
+          return
+        case 'splitRight':
+          if (current?.kind === 'terminal') void store.splitRight(current.id)
+          return
+        case 'equalize':
+          if (current?.kind === 'terminal')
+            store.resizePanes(
+              current.id,
+              current.panes.map(() => 1 / current.panes.length),
+            )
+          return
+        case 'findFile':
+        case 'findText':
+          if (store.get().selectedWorktree) setFinding(action === 'findFile' ? 'name' : 'text')
+          else store.notify(new Error(t('menu.noWorktree')))
+          return
+        case 'agents':
+        case 'spaces':
+          setLeftTab(action)
+          if (layout.left === 'drawer') setDrawer('left')
+          return
+        case 'git':
+        case 'tickets':
+        case 'files':
+          setRightTab(action)
+          if (layout.right === 'drawer') setDrawer('right')
+          return
+        default: {
+          const list = action.endsWith('Terminal')
+            ? tabs.filter((tab) => tab.kind === 'terminal')
+            : action.endsWith('Kind')
+              ? tabs.filter((tab) => tab.kind === current?.kind)
+              : tabs
+          const index = list.findIndex((tab) => tab.id === activeTabId)
+          const next = action.startsWith('next')
+          const tab =
+            list[index < 0 ? (next ? 0 : list.length - 1) : (index + (next ? 1 : -1) + list.length) % list.length]
+          if (tab) store.activate(tab.id)
+        }
+      }
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [store, t])
+  })
 
   const openTerminals = useMemo(
     () => tabs.reduce((n, tab) => n + (tab.kind === 'terminal' ? tab.panes.length : 0), 0),
@@ -577,7 +622,14 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                   <span style={{ display: 'flex', alignItems: 'center' }}>
                     <button
                       aria-label={t('find.title')}
-                      title={t('find.tip')}
+                      title={[
+                        t('settings.findFile'),
+                        displayKeys(bindings.findFile),
+                        t('settings.findText'),
+                        displayKeys(bindings.findText),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                       disabled={!selected}
                       onClick={() => setFinding('name')}
                       style={headButton}

@@ -1,5 +1,7 @@
 import { mockSchedule, mockCalendar } from './mock-schedule.js'
 import type {
+  LaunchState,
+  ProjectPreferences,
   AdminLockStatus,
   AgentItem,
   AgentSummary,
@@ -27,6 +29,7 @@ import {
   unrunnable,
   workflowTemplate,
   type HostUsage,
+  type HostPreferenceState,
   type PitterSettings,
   type Member,
   type Team,
@@ -389,9 +392,82 @@ const MOCK_VAPID = 'B' + 'A'.repeat(86)
 const MOCK_PIN = '123456'
 
 export function createMockClient(device = false, chat?: MockChat): PitterClient {
+  const launches = new Map<string, LaunchState>()
+  function launch(id: string): LaunchState {
+    return (
+      launches.get(id) ?? {
+        defaultAgent: null,
+        canChoose: true,
+        agents: ['Codex', 'Claude', 'Gemini'].map((name) => ({
+          name,
+          id: name.toLowerCase(),
+          enabled: true,
+          model: null,
+          effort: null,
+        })),
+      }
+    )
+  }
+  const projectMap = new Map<string, ProjectPreferences>()
+  function sampleProject(host: string): ProjectPreferences {
+    return (
+      projectMap.get(host) ?? {
+        id: 'demo',
+        git: true,
+        values: {
+          displayName: 'Demo',
+          badgeColor: '#737373',
+          setupAgentStartupPolicy: 'start-immediately',
+          issueSourcePreference: 'auto',
+          forkSyncMode: 'ask',
+          externalWorktreeVisibility: null,
+          agentWorktreeVisibility: null,
+        },
+      }
+    )
+  }
   const listeners = new Set<(m: ServerMessage) => void>()
   let n = 10
   let queue = chat?.queue
+  const hostPrefs = new Map<string, HostPreferenceState>()
+  function preferences(id: string): HostPreferenceState {
+    const existing = hostPrefs.get(id)
+    if (existing) return existing
+    const values: HostPreferenceState['values'] = {
+      autoName: id === 'mac',
+      agentSurface: 'chat',
+      queueMessages: true,
+      showCiResults: true,
+      agentStatus: true,
+      subagentNavigation: true,
+      idleMinutes: 30,
+      autoContinue: true,
+      backgroundCompaction: false,
+      botFollowUps: 'queue',
+      nestedWorkspaces: true,
+      compactCards: false,
+      cardDetails: true,
+      refreshBase: false,
+      refreshReviews: 'default',
+      defaultTasks: 'github',
+      taskView: 'issues',
+      notifications: true,
+      workComplete: true,
+      needsInput: true,
+      terminalBell: false,
+      branchPrefix: 'none',
+      customPrefix: '',
+      switchAccounts: false,
+      shareHistory: false,
+      workerDepth: 4,
+    }
+    const state = {
+      values,
+      writable: Object.keys(values).filter((k) => k !== 'workerDepth') as HostPreferenceState['writable'],
+    }
+    hostPrefs.set(id, state)
+    return state
+  }
   let settings: PitterSettings = DEFAULT_SETTINGS
   let teams = mockTeams()
   let tickets = mockTickets()
@@ -448,6 +524,33 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     speech: createMockSpeech(),
     worktrees: createMockWorktrees(trees, emit, admin),
     settings: {
+      host: async (id) => preferences(id),
+      launch: async (id) => launch(id),
+      changeLaunch: async (id, edit) => {
+        const next = launch(id)
+        if (edit.kind === 'default') next.defaultAgent = edit.agent
+        else {
+          const target = next.agents.find((a) => a.id === edit.agent)!
+          if (edit.kind === 'model') target.model = edit.model
+          else if (edit.kind === 'effort') target.effort = edit.effort
+          else target.enabled = edit.enabled
+        }
+        launches.set(id, next)
+        return { ...next }
+      },
+      projects: async (id) => [sampleProject(id)],
+      changeProject: async (id, { updates }) => {
+        const p = sampleProject(id)
+        const next = { ...p, values: { ...p.values, ...updates } }
+        projectMap.set(id, next)
+        return next
+      },
+      changeHost: async (id, change) => {
+        const state = preferences(id)
+        const next = { ...state, values: { ...state.values, ...change } }
+        hostPrefs.set(id, next)
+        return next
+      },
       get: async () => settings,
       patch: async (p) => (settings = mergeSettings(settings, p)),
     },

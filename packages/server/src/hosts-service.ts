@@ -111,6 +111,15 @@ export class HostsService extends EventEmitter {
     return { conn: this.connection(id), usage: this.deps.usage }
   }
 
+  preferencesFor(id: string) {
+    return {
+      conn: this.connection(id),
+      launch: this.deps.launchPreferences,
+      projects: this.deps.projectPreferences,
+      preferences: this.deps.hostPreferences,
+    }
+  }
+
   /** status.get이 밝힌 호스트 capability(연결 전이면 빈 목록). */
   capabilities(id: string): readonly string[] {
     const st = this.live.get(id)?.conn.state

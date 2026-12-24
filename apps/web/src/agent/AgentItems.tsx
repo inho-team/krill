@@ -1,3 +1,4 @@
+import { usePitterSettings } from '../settings/SettingsProvider.js'
 import type { AgentAnswer, AgentItem } from '@pitter/protocol'
 import { createContext, memo, useContext, useMemo, type ReactNode } from 'react'
 import type { AnswerOutcome } from '../api/store.js'
@@ -150,10 +151,17 @@ const Item = memo(function Item({
 function Parts({ item, writing }: { item: AgentItem; writing: boolean }) {
   const mobile = useContext(Mobile)
   const source = useContext(Visuals)
+  const { settings } = usePitterSettings()
   if (!item.parts) return <Markdown text={item.text ?? ''} />
   return item.parts.map((p, i) => {
     // 쓰이는 중인 그림 줄의 기호는 깜박이지 않게 감춘다.
     if (p.kind === 'text') return p.pending && writing ? null : <Markdown key={i} text={p.text} />
+    if (!settings.nativeChatInlineVisuals)
+      return (
+        <span key={i} className="mono">
+          {p.title || p.file}
+        </span>
+      )
     return <Visual key={i} source={source} file={p.file} title={p.title} over={p.over} mobile={mobile} />
   })
 }

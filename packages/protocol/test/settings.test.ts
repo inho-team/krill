@@ -42,3 +42,20 @@ test('이전 설정에 입력 기본값을 채우고 터미널 범위를 검증�
     expect(SettingsPatch.safeParse(invalid).success).toBe(false)
   }
 })
+
+test('모든 표시·입력 옵션의 선택값을 보존하고 잘못된 개별 값은 무시한다', async () => {
+  const { PREFERENCE_OPTIONS, preferenceKeys } = await import('../src/index.js')
+  for (const key of preferenceKeys) {
+    const options = PREFERENCE_OPTIONS[key]
+    expect(DEFAULT_SETTINGS[key]).toBe(options[0])
+    for (const value of options) {
+      const patch = SettingsPatch.parse({ [key]: value })
+      expect(mergeSettings(DEFAULT_SETTINGS, patch)[key]).toBe(value)
+    }
+    expect(SettingsPatch.safeParse({ [key]: 'invalid' }).success).toBe(false)
+    expect(mergeSettings(DEFAULT_SETTINGS, { [key]: 'invalid', theme: 'light' })).toEqual({
+      ...DEFAULT_SETTINGS,
+      theme: 'light',
+    })
+  }
+})

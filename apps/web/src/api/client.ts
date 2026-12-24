@@ -51,6 +51,12 @@ import type {
   HostComputerOff,
   HostSummary,
   HostUsage,
+  LaunchEdit,
+  LaunchState,
+  ProjectChange,
+  ProjectPreferences,
+  HostPreferences,
+  HostPreferenceState,
   PitterSettings,
   MemberInput,
   MemberPatch,
@@ -282,6 +288,12 @@ export interface PitterClient {
   }
   /** krill 설정(로컬 화면과 폰이 함께 쓴다). */
   settings: {
+    host(id: string): Promise<HostPreferenceState>
+    launch(id: string): Promise<LaunchState>
+    changeLaunch(id: string, change: LaunchEdit): Promise<LaunchState>
+    projects(id: string): Promise<ProjectPreferences[]>
+    changeProject(id: string, change: ProjectChange): Promise<ProjectPreferences>
+    changeHost(id: string, change: HostPreferences): Promise<HostPreferenceState>
     get(): Promise<PitterSettings>
     patch(p: SettingsPatch): Promise<PitterSettings>
   }
@@ -728,6 +740,14 @@ export function createHttpClient(
       },
     },
     settings: {
+      host: (id) => call(`${host(id)}/preferences`),
+      launch: (id) => call(`${host(id)}/launch-preferences`),
+      changeLaunch: (id, change) =>
+        call(`${host(id)}/launch-preferences`, { method: 'PATCH', body: JSON.stringify(change) }),
+      projects: (id) => call(`${host(id)}/project-preferences`),
+      changeProject: (id, change) =>
+        call(`${host(id)}/project-preferences`, { method: 'PATCH', body: JSON.stringify(change) }),
+      changeHost: (id, change) => call(`${host(id)}/preferences`, { method: 'PATCH', body: JSON.stringify(change) }),
       get: () => call('/api/v1/settings'),
       patch: (p) => call('/api/v1/settings', { method: 'PATCH', body: JSON.stringify(p) }),
     },

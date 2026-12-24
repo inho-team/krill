@@ -208,6 +208,22 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         return 1
       },
     },
+    launchPreferences: {
+      get: async () => ({ defaultAgent: null, canChoose: false, agents: [] }),
+      change: async () => {
+        throw new Error('missing agent')
+      },
+    },
+    projectPreferences: {
+      list: async () => [],
+      change: async () => {
+        throw new Error('missing project')
+      },
+    },
+    hostPreferences: {
+      get: async () => ({ values: {}, writable: [] }),
+      patch: async () => ({ values: {}, writable: [] }),
+    },
     usage: {
       get: async () => [],
     },

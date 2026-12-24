@@ -1,3 +1,5 @@
+import { usePitterSettings } from '../settings/SettingsProvider.js'
+import { terminalFontOf } from '../settings/appearance.js'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import {
   bracketMatching,
@@ -20,7 +22,7 @@ import {
   lineNumbers,
 } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { indentOf, lineBreakOf } from './text-format.js'
 
 const colors = HighlightStyle.define([
@@ -68,6 +70,8 @@ export default function CodeEditor(p: {
   onChange(text: string): void
   onSave(): void
 }) {
+  const { settings } = usePitterSettings()
+  const [wrap] = useState(() => new Compartment())
   const host = useRef<HTMLDivElement>(null)
   const latest = useRef(p)
   const editor = useRef<EditorView>(undefined)
@@ -100,6 +104,7 @@ export default function CodeEditor(p: {
           syntaxHighlighting(colors),
           theme,
           language.of([]),
+          wrap.of([]),
           EditorView.contentAttributes.of({ 'aria-label': label }),
           keymap.of([
             { key: 'Mod-s', preventDefault: true, run: () => (latest.current.onSave(), true) },
@@ -128,7 +133,20 @@ export default function CodeEditor(p: {
       live = false
       view.destroy()
     }
-  }, [])
+  }, [wrap])
+  useEffect(() => {
+    const view = editor.current
+    if (!view) return
+    const font = settings.editorFontFamily
+    view.dom.style.fontSize = settings.editorFontSize + 'px'
+    view.dom.style.fontWeight = String(settings.editorFontWeight)
+    view.scrollDOM.style.fontFamily =
+      font === 'terminal' ? terminalFontOf(settings).fontFamily : font === 'default' ? 'inherit' : font + ', monospace'
+    view.scrollDOM.style.lineHeight = String(settings.editorLineHeight)
+    view.scrollDOM.style.fontVariantLigatures = settings.editorLigatures ? 'normal' : 'none'
+    view.dispatch({ effects: wrap.reconfigure(settings.editorWordWrap ? EditorView.lineWrapping : []) })
+    view.requestMeasure()
+  }, [settings, wrap])
   const { at } = p
   useEffect(() => {
     const view = editor.current

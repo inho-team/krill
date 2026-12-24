@@ -68,3 +68,38 @@ test('host summaries carry latency', async () => {
   const list = (await (await req('/api/v1/hosts')).json()) as { latencyMs?: number }[]
   expect(list[0]?.latencyMs).toBe(12)
 })
+
+test('기기 설정은 지정한 연결로만 전달하고 허용하지 않은 키와 일괄 쓰기를 거절한다', async () => {
+  const changes: unknown[] = []
+  const { req } = await rig({
+    hostPreferences: {
+      get: async () => ({ values: { autoName: true }, writable: ['autoName'] }),
+      patch: async (_, change) => {
+        changes.push(change)
+        return { values: change, writable: ['autoName'] }
+      },
+    },
+  })
+  const host = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'test', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const path = `/api/v1/hosts/${host.id}/preferences`
+  expect(await (await req(path)).json()).toMatchObject({ values: { autoName: true } })
+  for (const change of [{}, { autoName: false, refreshBase: true }, { agentDefaultEnv: {} }, { autoName: 1 }]) {
+    expect((await req(path, { method: 'PATCH', body: JSON.stringify(change) })).status).toBe(400)
+  }
+  expect((await req('/api/v1/hosts/missing/preferences')).status).toBe(404)
+  expect((await req(path, { method: 'PATCH', body: JSON.stringify({ autoName: false }) })).status).toBe(200)
+  expect(changes).toEqual([{ autoName: false }])
+})
+test('프로젝트와 에이전트 설정에서 실행 명령과 임의 권한 변경을 거부한다', async () => {
+  const { req } = await rig()
+  for (const [route, input] of [
+    ['project-preferences', { id: 'demo', updates: { hookSettings: {} } }],
+    ['launch-preferences', { kind: 'permissions', agent: 'codex' }],
+  ] as const) {
+    const path = '/api/v1/hosts/missing/' + route
+    expect((await req(path)).status).toBe(404)
+    expect((await req(path, { method: 'PATCH', body: JSON.stringify(input) })).status).toBe(400)
+  }
+})

@@ -159,6 +159,7 @@ export function Composer(p: Props) {
           }}
         />
         <textarea
+          spellCheck={settings.nativeChatComposerSpellcheck}
           ref={box}
           rows={2}
           value={text}

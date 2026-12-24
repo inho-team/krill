@@ -69,6 +69,9 @@ export type OrcaDeps = {
   git: orca.OrcaGit
   reviews: orca.OrcaReviews
   files: orca.OrcaFiles
+  launchPreferences: typeof orca.orcaLaunchPreferences
+  projectPreferences: typeof orca.orcaProjectPreferences
+  hostPreferences: typeof orca.orcaHostPreferences
   usage: orca.OrcaUsage
   speech: orca.OrcaSpeech
   /** 조작 전용 연결로만 부른다. */
@@ -141,6 +144,9 @@ export function realOrcaDeps(): OrcaDeps {
     git: orca.orcaGit,
     reviews: orca.orcaReviews,
     files: orca.orcaFiles,
+    launchPreferences: orca.orcaLaunchPreferences,
+    projectPreferences: orca.orcaProjectPreferences,
+    hostPreferences: orca.orcaHostPreferences,
     usage: orca.orcaUsage,
     speech: orca.orcaSpeech,
     computer: orca.orcaComputer,

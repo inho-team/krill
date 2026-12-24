@@ -1,3 +1,4 @@
+import { usePitterSettings } from '../settings/SettingsProvider.js'
 import type { ReviewNote } from '@pitter/protocol'
 import { Fragment, useMemo, useState } from 'react'
 import { useI18n } from '../i18n/index.js'
@@ -21,6 +22,7 @@ export type DiffNotes = {
 /** 글자 비교. 바뀐 곳 주변만 보이고 접힌 곳을 펼칠 수 있다. 줄 번호를 누르면 메모를 단다. */
 export function DiffView({ original, modified, notes }: { original: string; modified: string; notes?: DiffNotes }) {
   const { t } = useI18n()
+  const { settings } = usePitterSettings()
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set())
   const [limit, setLimit] = useState(PAGE)
   // 고른 줄. 코드는 누른 때의 것을 담아, 쓰는 사이 파일이 바뀌면 메모가 그것을 알린다.
@@ -69,7 +71,7 @@ export function DiffView({ original, modified, notes }: { original: string; modi
     )
   const digits = String(Math.max(lines.findLast((l) => l.old)?.old ?? 0, lines.findLast((l) => l.new)?.new ?? 0)).length
   const shown = takeParts(
-    parts.map((p) => (opened.has(p.from) ? { ...p, folded: false } : p)),
+    parts.map((p) => (!settings.diffCollapseUnchangedRegions || opened.has(p.from) ? { ...p, folded: false } : p)),
     limit,
   )
   const choose = (l: DiffLine) => {
@@ -120,7 +122,7 @@ export function DiffView({ original, modified, notes }: { original: string; modi
         lineHeight: 1.6,
       }}
     >
-      <div style={{ minWidth: 'max-content', padding: '8px 0' }}>
+      <div style={{ minWidth: settings.diffWordWrap ? 0 : 'max-content', padding: '8px 0' }}>
         {cards(moved, true)}
         {shown.parts.map((p) =>
           p.folded ? (
@@ -170,6 +172,7 @@ function Line({
   onPick?: () => void
 }) {
   const { t } = useI18n()
+  const { settings } = usePitterSettings()
   const number = (n: number | undefined) => (
     <span style={{ width: `${digits}ch`, textAlign: 'right', flex: 'none' }}>{n}</span>
   )
@@ -214,9 +217,17 @@ function Line({
           {numbers}
         </span>
       )}
-      <span style={{ whiteSpace: 'pre', paddingRight: 16, color: COLOR[l.kind] }}>
+      <span
+        style={{
+          whiteSpace: settings.diffWordWrap ? 'pre-wrap' : 'pre',
+          overflowWrap: 'anywhere',
+          minWidth: 0,
+          paddingRight: 16,
+          color: COLOR[l.kind],
+        }}
+      >
         <span style={{ userSelect: 'none', WebkitUserSelect: 'none' }}>{l.kind} </span>
-        {l.text}
+        {settings.diffShowWhitespace ? l.text.replaceAll(' ', '·').replaceAll('\t', '→\t') : l.text}
       </span>
     </div>
   )

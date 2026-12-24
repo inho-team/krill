@@ -1,4 +1,13 @@
-import { DEFAULT_SETTINGS, mergeSettings, SettingsPatch, type ApiError, type PitterSettings } from '@pitter/protocol'
+import {
+  LaunchEdit,
+  ProjectChange,
+  HostPreferenceChange,
+  DEFAULT_SETTINGS,
+  mergeSettings,
+  SettingsPatch,
+  type ApiError,
+  type PitterSettings,
+} from '@pitter/protocol'
 import type { Hono } from 'hono'
 import type { HostsService } from './hosts-service.js'
 import { toApiError } from './http.js'
@@ -31,6 +40,79 @@ export function mountSettingsRoutes(app: Hono, hosts: HostsService, store: Setti
       const u = hosts.usageFor(hostId)
       const engines = await u.usage.get(u.conn, { refresh: c.req.query('refresh') === '1' })
       return c.json({ hostId, engines })
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
+}
+
+// 외부 리스너에는 등록하지 않는다. 연결한 기기의 전역 설정이 바뀐다.
+export function mountHostPreferenceRoutes(app: Hono, hosts: HostsService) {
+  const agents = '/api/v1/hosts/:id/launch-preferences'
+  app.get(agents, async (c) => {
+    try {
+      const { conn, launch } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await launch.get(conn))
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
+  app.patch(agents, async (c) => {
+    const parsed = LaunchEdit.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success)
+      return c.json({ code: 'bad_request', message: '에이전트 설정을 확인하세요.' } satisfies ApiError, 400)
+    try {
+      const { conn, launch } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await launch.change(conn, parsed.data))
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
+  const path = '/api/v1/hosts/:id/project-preferences'
+  app.get(path, async (c) => {
+    try {
+      const { conn, projects } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await projects.list(conn))
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
+  app.patch(path, async (c) => {
+    const parsed = ProjectChange.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success)
+      return c.json(
+        { code: 'bad_request', message: '프로젝트 설정을 한 번에 하나씩 변경하세요.' } satisfies ApiError,
+        400,
+      )
+    try {
+      const { conn, projects } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await projects.change(conn, parsed.data))
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
+
+  app.get('/api/v1/hosts/:id/preferences', async (c) => {
+    try {
+      const { conn, preferences } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await preferences.get(conn))
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
+  app.patch('/api/v1/hosts/:id/preferences', async (c) => {
+    const body = HostPreferenceChange.safeParse(await c.req.json().catch(() => null))
+    if (!body.success)
+      return c.json({ code: 'bad_request', message: '기기 설정을 한 번에 하나씩 변경하세요.' } satisfies ApiError, 400)
+    try {
+      const { conn, preferences } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await preferences.patch(conn, body.data))
     } catch (e) {
       const { status, body } = toApiError(e)
       return c.json(body, status)
