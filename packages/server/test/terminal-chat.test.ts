@@ -32,6 +32,7 @@ test('기록의 역할과 잘린 표시를 유지하고 도구 상태를 구분�
     limited: true,
     entries: [
       { kind: 'message', role: 'user', text: '질문' },
+      { kind: 'message', role: 'user', text: '일부', shortened: true },
       { kind: 'tool', name: 'Bash', state: 'failed' },
       { kind: 'message', role: 'assistant', text: '답', shortened: true },
     ],
@@ -40,6 +41,7 @@ test('기록의 역할과 잘린 표시를 유지하고 도구 상태를 구분�
     limited: true,
     items: [
       { kind: 'user', text: '질문' },
+      { kind: 'user', text: '일부…', excludeFromRecall: true },
       { kind: 'tool', tool: { state: 'failed' } },
       { kind: 'assistant', text: '답…' },
     ],

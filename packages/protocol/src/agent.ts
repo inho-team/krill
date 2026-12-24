@@ -81,6 +81,8 @@ export type AgentItem = {
   sequence?: number
   /** 이전 기록의 승인과 질문은 읽기만 한다. */
   historical?: true
+  /** 다른 발신자의 글이나 일부만 받은 본문은 작성창으로 불러오지 않는다. */
+  excludeFromRecall?: true
   id: string
   revision: number
   kind: 'user' | 'assistant' | 'reasoning' | 'tool' | 'approval' | 'question' | 'diff' | 'status' | 'turn' | 'unknown'

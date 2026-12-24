@@ -9,6 +9,7 @@ import { TERMINAL_ATTACHMENT_BYTES, type AgentItem } from '@pitter/protocol'
 import { ImageViewer } from './ImageViewer.js'
 import { lastNumber, nextImageName } from './image-notes.js'
 import { useCommandPicker, type CommandSource } from './CommandPicker.js'
+import { onEdge, recallPrompt } from './prompt-recall.js'
 import type { PromptSuggestion } from '@pitter/protocol'
 import {
   useCallback,
@@ -59,6 +60,8 @@ type Props = CommandSource & {
   terminalDraft?: ReturnType<typeof useComposerDraft>
   onReveal?(id: string): void
   ref?: Ref<ComposerHandle>
+  recallCommands?: readonly AgentItem[] | undefined
+  recallItems?: readonly AgentItem[] | undefined
   suggestion?: PromptSuggestion | undefined
   onDraftInput?(): void
   /** 화면에 쓰는 엔진 이름(Claude Code 등). */
@@ -91,7 +94,7 @@ type Props = CommandSource & {
 /** 터미널로 돌아가도 칸이 살아 있는 동안에는 글과 첨부를 보존한다. */
 export function useComposerDraft() {
   const [reply, setReply] = useState<ReplyTarget>()
-  const [prompt, setPrompt] = useState<Prompt>({ text: '', marks: [] })
+  const [prompt, setPrompt] = useState<Prompt & { recalled?: string | undefined }>({ text: '', marks: [] })
   const setText = useCallback((value: string | ((old: string) => string), caret?: number) => {
     setPrompt((old) => editPrompt(old, typeof value === 'string' ? value : value(old.text), caret))
   }, [])
@@ -112,7 +115,7 @@ export function Composer(p: Props) {
   const [note, setNote] = useState<string>()
   const [dragging, setDragging] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
-  const commands = useCommandPicker(p, box, text, setText, !!p.busy || sending)
+  const commands = useCommandPicker(p, box, text, setText, !!p.busy || sending || !!prompt.recalled)
   const picker = useRef<HTMLInputElement>(null)
   const alive = useRef(true)
   useEffect(() => {
@@ -431,7 +434,32 @@ export function Composer(p: Props) {
                 accept()
                 return
               }
-              if (commands.key(e) || e.key !== 'Enter' || e.shiftKey) return
+              if (commands.key(e)) return
+              if (
+                (e.key === 'ArrowUp' || e.key === 'ArrowDown') &&
+                !e.shiftKey &&
+                !e.ctrlKey &&
+                !e.altKey &&
+                !e.metaKey &&
+                !sending &&
+                !p.busy &&
+                !reply &&
+                !files.length &&
+                p.recallItems &&
+                (!text || prompt.recalled)
+              ) {
+                const back = e.key === 'ArrowUp'
+                if (!onEdge(field, back)) return
+                const next = recallPrompt(p.recallItems, prompt.recalled, text, back, p.recallCommands)
+                if (!next) return
+                e.preventDefault()
+                commands.dismiss()
+                p.onDraftInput?.()
+                pendingCaret.current = next.text.length
+                setPrompt({ text: next.text, marks: [], recalled: next.id })
+                return
+              }
+              if (e.key !== 'Enter' || e.shiftKey) return
               e.preventDefault()
               send()
             }}

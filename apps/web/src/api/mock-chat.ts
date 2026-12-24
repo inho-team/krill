@@ -224,6 +224,19 @@ export function mockImage(index: number): AgentImage {
 
 export function mockChat(kind: string | null): MockChat | undefined {
   if (kind === 'claude-terminal') return { claudeTerminal: true, working: false, items: [user] }
+  if (kind === 'recall')
+    return {
+      working: false,
+      items: [
+        user,
+        { ...user, id: 'again', text: ' Show me ' },
+        { ...user, id: 'wrapped', text: 'Compare the branches and run the tests. '.repeat(10) },
+        { ...user, id: 'slash', text: '/compact' },
+        { ...user, id: 'lines', text: 'one\ntwo' },
+        { ...user, id: 'bot', text: 'automation', excludeFromRecall: true },
+        { ...user, id: 'image', text: '', files: ['image.png'] },
+      ],
+    }
   if (kind === 'compare')
     return {
       working: false,

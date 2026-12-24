@@ -40,7 +40,7 @@ const toolState = (v: unknown, endedAs?: unknown): NonNullable<AgentItem['tool']
       ? v
       : 'completed'
 
-function mapMessage(base: { id: string; revision: number }, body: Obj): AgentItem {
+function mapMessage(base: { id: string; revision: number }, body: Obj, raw: Obj): AgentItem {
   const blocks = Array.isArray(body.blocks) ? body.blocks.filter(isObj) : []
   const texts = blocks.filter((b) => b.type === 'text' && typeof b.text === 'string').map((b) => b.text as string)
   const call = blocks.find((b) => b.type === 'tool-call')
@@ -82,6 +82,16 @@ function mapMessage(base: { id: string; revision: number }, body: Obj): AgentIte
       {
         ...base,
         kind,
+        ...(raw.agentId ||
+        raw.shortened ||
+        body.from ||
+        body.asker ||
+        body.automationRun ||
+        body.orcaNotice ||
+        body.restartContinuation ||
+        (isObj(body.command) && body.command.idle)
+          ? { excludeFromRecall: true as const }
+          : {}),
         text: images.length ? orca.stripSentImagePromptMarkers(said.text, images.length) : said.text,
         ...(files.length ? { files } : {}),
       },
@@ -185,6 +195,7 @@ export function mapAgentItem(raw: unknown): AgentItem {
             : {}),
         },
         body,
+        raw,
       )
     case 'tool-call': {
       const output = payloadText(body.output)

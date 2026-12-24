@@ -31,7 +31,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
   const [sending, setSending] = useState(false)
   const [failed, setFailed] = useState<false | 'upload' | 'delivery'>(false)
   const draft = useComposerDraft()
-  const { setText, setFiles, setReply } = draft
+  const { setPrompt, setFiles, setReply } = draft
   useLayoutEffect(() => {
     if (!target) return
     if (!draft.text && !draft.files.length && !draft.reply) {
@@ -42,10 +42,11 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     memory.saveDraft({
       identity: { sessionId, incarnation, agent },
       text: draft.text,
+      recalled: draft.prompt.recalled,
       files: draft.files,
       reply: draft.reply,
     })
-  }, [memory, target, draft.text, draft.files, draft.reply])
+  }, [memory, target, draft.text, draft.prompt.recalled, draft.files, draft.reply])
   const mounted = useRef(false)
   useEffect(() => {
     mounted.current = true
@@ -165,7 +166,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
             const saved = same(result, memory.draft?.identity) ? memory.draft : undefined
             setTarget(result)
             setView(null)
-            setText(saved?.text ?? '')
+            setPrompt({ text: saved?.text ?? '', marks: [], recalled: saved?.recalled })
             setFiles(saved?.files ?? [])
             setReply(saved?.reply)
             if (result && !same(result, memory.uncertain)) memory.markUncertain()
@@ -202,7 +203,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     requireNative,
     pane.chat,
     memory,
-    setText,
+    setPrompt,
     setFiles,
     setReply,
   ])
@@ -249,6 +250,10 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
         return false
       }
       accepted = true
+      // TUI가 직접 처리한 명령은 대화에 남지 않을 수 있다.
+      if (fromComposer && !files.length && /^\/\S+/.test(text.trim())) {
+        memory.rememberCommand(target, text)
+      }
       if (outgoing && outgoing === memory.draft) memory.saveDraft()
       refresh((n) => n + 1)
       return true
@@ -606,6 +611,10 @@ export function TerminalChat({
               ref={box}
               {...chat.picker}
               terminalDraft={draft}
+              recallItems={view?.items}
+              recallCommands={
+                same(target, chat.memory.sentCommands?.identity) ? chat.memory.sentCommands?.items : undefined
+              }
               agentName={name}
               working={false}
               busy={chat.blocked}

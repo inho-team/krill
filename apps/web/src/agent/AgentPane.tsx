@@ -339,6 +339,7 @@ export function AgentPane({
           </div>
         )}
         <Composer
+          recallItems={view.items.length ? transcript : undefined}
           ref={composer}
           onReveal={(id) => {
             if (navigation.current) navigation.current.jump(id)

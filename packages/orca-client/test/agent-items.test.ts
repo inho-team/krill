@@ -306,3 +306,15 @@ test('보낸 그림의 번호만 숨기고 코드와 범위 밖의 번호는 원
   expect(mapAgentItem(item({ kind: 'message', role: 'assistant', blocks })).text).toBe(text)
   expect(mapAgentItem(item({ kind: 'message', role: 'user', blocks: blocks.slice(0, 1) })).text).toBe(text)
 })
+
+test('다른 발신자가 보낸 글과 잘린 글은 작성창에서 제외한다', () => {
+  const message = { kind: 'message', role: 'user', blocks: [{ type: 'text', text: '질문' }] }
+  for (const raw of [
+    item(message, { agentId: 'bot' }),
+    item(message, { shortened: true }),
+    ...['from', 'asker', 'automationRun'].map((k) => item({ ...message, [k]: { id: 'foreign' } })),
+  ]) {
+    expect(mapAgentItem(raw)).toMatchObject({ kind: 'user', text: '질문', excludeFromRecall: true })
+    expect(JSON.stringify(mapAgentItem(raw))).not.toContain('foreign')
+  }
+})

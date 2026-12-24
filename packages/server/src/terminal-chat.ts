@@ -64,7 +64,13 @@ export async function terminalConversation(
         },
       }
     const text = e.text + (e.shortened ? '…' : '')
-    if (e.kind === 'message' && (e.role === 'user' || e.role === 'assistant')) return { ...row, kind: e.role, text }
+    if (e.kind === 'message' && (e.role === 'user' || e.role === 'assistant'))
+      return {
+        ...row,
+        kind: e.role,
+        text,
+        ...(e.role === 'user' && e.shortened ? { excludeFromRecall: true as const } : {}),
+      }
     return { ...row, kind: 'status', text }
   })
   return { ...target, items, limited }
