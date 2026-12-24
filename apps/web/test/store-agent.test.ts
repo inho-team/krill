@@ -221,3 +221,25 @@ test('새 탭은 공통 실행 위치보다 개별 선택을 먼저 적용한다
   await opened
   expect(store.get().tabs[1]).toMatchObject({ kind: 'terminal', panes: [{ terminalId: 'term-launch' }] })
 })
+
+test('새 모델로 이전 추론 강도를 넘기지 않고, 열린 세션이 거절한 모델은 탭에 적용하지 않는다', async () => {
+  const { fake, store } = await setup()
+  const tab = store.startAgent({ hostId: 'h1', worktreeId: 'wt-main' }, 'codex')
+  await store.setAgentOption(tab, 'model', 'a')
+  await store.setAgentOption(tab, 'effort', 'high')
+  await store.setAgentOption(tab, 'model', 'b')
+  store.sendAgent(tab, 'hello')
+  const first = fake.sent.find((m) => m.type === 'agent.create')!
+  if (first.type !== 'agent.create') throw new Error('missing create')
+  expect(first.model).toBe('b')
+  expect(first.effort).toBeUndefined()
+  fake.emit({ v: 1, type: 'agent.created', reqId: first.reqId, hostId: 'h1', sessionId: 's9' })
+  await flush()
+  const change = store.setAgentOption(tab, 'model', 'c')
+  const request = fake.sent.find((m) => m.type === 'agent.setOption')
+  if (request?.type !== 'agent.setOption' || !request.reqId) throw new Error('missing request')
+  fake.emit({ v: 1, type: 'error', code: 'rejected', message: 'unknown model', reqId: request.reqId })
+  expect(await change).toBe(false)
+  expect(store.get().tabs[0]).toMatchObject({ model: 'b' })
+  expect(store.get().notices.at(-1)?.message).toBe('unknown model')
+})

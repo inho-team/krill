@@ -199,6 +199,10 @@ walk(parse(join(root, 'packages/protocol/src/preferences.ts')), (n) => {
   if (!ts.isVariableDeclaration(n) || n.name.getText() !== 'PREFERENCE_OPTIONS') return
   for (const p of n.initializer.expression.properties) {
     const key = p.name.getText()
+    if (key === 'rememberCodexChatPicks') {
+      port('nativeChatSessionOptions', '일반 Codex 채팅의 모델과 추론 강도 저장', key)
+      continue
+    }
     if (key === 'appFontSize') continue // Pitter의 인터페이스 기본 크기는 Orca의 배율과 적용 범위가 다르다.
     const nested = key.replace(/^nativeChat([A-Z])/, (_, c) => 'nativeChatAppearance.' + c.toLowerCase())
     port(fields.has(key) ? key : nested, 'Pitter', key)
@@ -499,7 +503,7 @@ const destinations = {
   ],
   chat: [
     '채팅, 일반, Orca 기기 설정',
-    '답변 대비, 새 메시지 표시, 입력 중 Markdown 미리보기, 워크트리와 브랜치 표시, 전송 키, 대기열과 유휴 동작, 로그인 셸 환경 상속과 전달할 변수 목록을 설정한다. 터미널에서 대화 사본을 여는 버튼, 웹 링크 미리보기, 후속 질문 추천, 답변별 변경 파일과 새 PR 및 MR 표시를 따로 설정한다. 새 채팅 권한은 에이전트별 적용값을 확인하고 구버전 기기에서는 공통 모드를 지정한다. PR 전체의 줄 수와 다른 브랜치의 제목은 제공하지 않는다.',
+    '답변 대비, 새 메시지 표시, 입력 중 Markdown 미리보기, 워크트리와 브랜치 표시, 전송 키, 대기열과 유휴 동작, 로그인 셸 환경 상속과 전달할 변수 목록을 설정한다. 터미널에서 대화 사본을 여는 버튼, 웹 링크 미리보기, 후속 질문 추천, 답변별 변경 파일과 새 PR 및 MR 표시를 따로 설정한다. 일반 Codex 채팅에서 고른 모델과 추론 강도를 기기에 저장할 수 있다. 새 채팅 권한은 에이전트별 적용값을 확인하고 구버전 기기에서는 공통 모드를 지정한다. PR 전체의 줄 수와 다른 브랜치의 제목은 제공하지 않는다.',
   ],
   input: ['일반, 키보드 단축키', '줄바꿈과 전송 키를 설정한다. 전체 입력 정책은 남아 있다.'],
   'floating-workspace': [

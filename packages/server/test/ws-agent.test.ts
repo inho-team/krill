@@ -293,3 +293,65 @@ test('터미널 실행 위치를 명시할 수 있는 기기에서만 설치된 
     t.ws.close()
   }
 })
+
+test('Codex에서 직접 고른 값은 허용한 뒤에만 저장하며 채팅과 설정 쓰기의 성공 여부를 구분한다', async () => {
+  const t = await open()
+  try {
+    const create = {
+      type: 'agent.create',
+      hostId: t.hostId,
+      worktreeId: 'wt-1',
+      agent: 'codex',
+      model: 'm',
+      effort: 'high',
+      text: 'first',
+    }
+    const writes = () => t.fake.agentCalls.filter((c) => c.method === 'rememberCodexPicks').map((c) => c.args)
+    t.send({ ...create, reqId: 'off' })
+    await t.until((m) => m.type === 'agent.created' && m.reqId === 'off')
+    expect(writes()).toEqual([])
+    const response = await fetch(t.server.url + '/api/v1/settings', {
+      method: 'PATCH',
+      headers: { ...t.auth, 'content-type': 'application/json' },
+      body: JSON.stringify({ rememberCodexChatPicks: true }),
+    })
+    expect(response.ok).toBe(true)
+    t.send({ ...create, reqId: 'on' })
+    await t.until((m) => m.type === 'agent.created' && m.reqId === 'on')
+    await expect.poll(writes).toEqual([['sess-new', 'm', 'high']])
+    await t.until(() => t.fake.statusSubs.length > 0)
+    t.fake.statusSubs[0]!.sink.onSnapshot([
+      {
+        hostId: t.hostId,
+        sessionId: 's1',
+        worktreeId: 'wt-1',
+        agent: 'codex',
+        status: 'idle',
+        title: 'x',
+        updatedAt: 1,
+      },
+    ])
+    const set = { type: 'agent.setOption', hostId: t.hostId, sessionId: 's1' }
+    t.send({ ...set, reqId: 'permission', key: 'permissionMode', value: 'ask' })
+    await t.until((m) => m.type === 'agent.done' && m.reqId === 'permission')
+    t.send({ ...set, reqId: 'model', key: 'model', value: 'next' })
+    await t.until((m) => m.type === 'agent.done' && m.reqId === 'model')
+    await expect.poll(writes).toEqual([
+      ['sess-new', 'm', 'high'],
+      ['s1', 'next', undefined],
+    ])
+    t.fake.deps.agentOptions = async () => ({ models: [], current: { model: 'next', effort: 'low' } })
+    t.send({ ...set, reqId: 'level', key: 'effort', value: 'low' })
+    await t.until((m) => m.type === 'agent.done' && m.reqId === 'level')
+    await expect.poll(() => writes().at(-1)).toEqual(['s1', 'next', 'low'])
+    t.fake.deps.rememberCodexPicks = async () => {
+      throw new Error('unsupported')
+    }
+    t.send({ ...set, reqId: 'unsaved', key: 'model', value: 'another' })
+    await t.until((m) => m.type === 'agent.done' && m.reqId === 'unsaved')
+    await t.until((m) => m.type === 'error' && m.code === 'settings_write_failed')
+    expect(t.fake.agentCalls.filter((c) => c.method === 'setOption' && c.args.at(-1) === 'another')).toHaveLength(1)
+  } finally {
+    t.ws.close()
+  }
+})

@@ -2001,6 +2001,9 @@ export const ko: Record<MessageKey, string> = {
   'settings.nativeChatComposerSpellcheck': '입력창 맞춤법 검사',
   'settings.nativeChatContinueInTerminalButton': '터미널에서 대화 사본 열기 버튼 표시',
   'agent.forkTerminal': '터미널에서 사본 열기',
+  'settings.rememberCodexChatPicks': 'Codex 모델과 추론 강도 기억',
+  'settings.rememberCodexHint':
+    '일반 채팅에서 직접 고른 값을 연결 기기의 Orca에 저장합니다. 새 채팅에서는 실행 설정의 기본 모델이 우선합니다. 끄면 이후 선택을 저장하지 않습니다.',
   'settings.nativeChatPromptSuggestions': '후속 질문 추천',
   'settings.promptHint':
     'Claude 또는 Codex에 추천마다 추가 요청을 보냅니다. 빈 입력창에서 Tab이나 오른쪽 방향키를 누르면 추천 문구가 입력됩니다.',

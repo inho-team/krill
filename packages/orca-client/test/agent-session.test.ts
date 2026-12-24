@@ -357,3 +357,25 @@ test('추천이 없는 갱신과 추천 지우기를 구분하며 잘못된 추�
     cb.onResponse({ id: '1', ok: true, result: { type: 'batch', batch: { items: [] }, promptSuggestion } })
   expect(results).toEqual([{ id: 'a', text: '질문' }, undefined, null, null])
 })
+
+test('일반 Codex 대화의 모델과 강도를 세션에 묶어 한 번에 저장한다', async () => {
+  const { rememberCodexPicks } = await import('../src/agent-session.js')
+  reply = { ok: true }
+  await rememberCodexPicks({}, 's1', 'm', 'high')
+  expect(calls).toEqual([
+    {
+      method: 'settings.mutateNativeChatSessionOptions',
+      params: {
+        type: 'apply-picks',
+        agent: 'codex',
+        sessionId: 's1',
+        picks: [
+          { optionId: 'model', modelId: 'm', value: 'm' },
+          { optionId: 'effort', modelId: 'm', value: 'high' },
+        ],
+      },
+    },
+  ])
+  reply = { ok: false }
+  await expect(rememberCodexPicks({}, 's1', 'm')).rejects.toThrow()
+})

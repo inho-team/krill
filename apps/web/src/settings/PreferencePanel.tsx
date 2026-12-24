@@ -111,6 +111,7 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                       </small>
                     )}
                     {k === 'nativeChatComposerMarkdown' && <small>{t('settings.draftHint')}</small>}
+                    {k === 'rememberCodexChatPicks' && <small>{t('settings.rememberCodexHint')}</small>}
                     {k === 'nativeChatPromptSuggestions' && <small>{t('settings.promptHint')}</small>}
                     {k === 'nativeChatLinkPreviews' && <small>{t('settings.linkPreviewHint')}</small>}
                     {k === 'nativeChatMarkNewMessages' && <small>{t('settings.newHint')}</small>}

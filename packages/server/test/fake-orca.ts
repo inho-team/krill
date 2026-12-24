@@ -130,6 +130,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     changeQueue: rec('queue'),
     agentOptions: rec('options', { models: [], current: { model: 'opus' } }),
     agentModelCatalog: rec('catalog', []),
+    rememberCodexPicks: rec('rememberCodexPicks'),
     setAgentOption: rec('setOption'),
     closeAgentSession: rec('close'),
     holdAgentSession: rec('hold'),

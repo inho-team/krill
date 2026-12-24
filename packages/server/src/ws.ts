@@ -43,6 +43,8 @@ import { screenSocket } from './screen-ws.js'
 import type { Terminals } from './terminals.js'
 
 export type WsOptions = {
+  pickWrites: Map<string, Promise<void>>
+  rememberCodex(): boolean
   hosts: HostsService
   relay: TerminalRelay
   terminals: Terminals
@@ -321,6 +323,39 @@ export function createWsHandler(opts: WsOptions) {
       const conn = opts.hosts.connection(a.hostId)
       const capabilities = opts.hosts.capabilities(a.hostId)
       const target = { conn, hostId: a.hostId, capabilities }
+      // 설정 저장 실패로 이미 성공한 전송이나 옵션 변경을 다시 시도하지 않는다.
+      const remember = (sessionId: string, model?: string, effort?: string) => {
+        if ((!model && !effort) || !opts.rememberCodex()) return
+        const host = a.hostId
+        const previous = opts.pickWrites.get(host) ?? Promise.resolve()
+        const write = previous
+          .then(async () => {
+            if (
+              !opts.rememberCodex() ||
+              opts.teams.assistant.matches(host, sessionId) ||
+              opts.teams.snapshot().members.some((m) => m.session?.hostId === host && m.session.sessionId === sessionId)
+            )
+              return
+            if (!model) {
+              const { current } = await opts.deps.agentOptions(conn, sessionId)
+              if (current.effort !== effort || !current.model) return
+              model = current.model
+            }
+            await opts.deps.rememberCodexPicks(conn, sessionId, model, effort)
+          })
+          .catch(() =>
+            send({
+              v: 1,
+              type: 'error',
+              code: 'settings_write_failed',
+              message: '현재 대화에 적용했지만 다음 Codex 채팅을 위한 선택을 기기에 저장하지 못했습니다.',
+            }),
+          )
+          .finally(() => {
+            if (opts.pickWrites.get(host) === write) opts.pickWrites.delete(host)
+          })
+        opts.pickWrites.set(host, write)
+      }
       switch (a.type) {
         case 'agent.assistant': {
           if (!opts.hosts.summaries().some((h) => h.id === a.hostId && h.isLocal && h.state === 'connected'))
@@ -356,6 +391,7 @@ export function createWsHandler(opts: WsOptions) {
           const { sessionId, fence } = await startSession(opts.deps, target, first, opts.files.take(a.files))
           send({ v: 1, type: 'agent.created', reqId: a.reqId, hostId: a.hostId, sessionId })
           opts.agents.setFence(a.hostId, sessionId, fence)
+          if (!member && a.agent === 'codex') remember(sessionId, a.model, a.effort)
           if (member) opts.teams.bindSession(member.id, { hostId: a.hostId, worktreeId: a.worktreeId, sessionId })
           return
         }
@@ -423,6 +459,8 @@ export function createWsHandler(opts: WsOptions) {
             a.value,
           )
           if (a.reqId) send({ v: 1, type: 'agent.done', reqId: a.reqId })
+          if (a.key !== 'permissionMode' && opts.watcher.find(a.hostId, a.sessionId)?.agent === 'codex')
+            remember(a.sessionId, a.key === 'model' ? a.value : undefined, a.key === 'effort' ? a.value : undefined)
           return
         case 'agent.close':
           if (opts.teams.assistant.matches(a.hostId, a.sessionId))

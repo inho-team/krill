@@ -204,6 +204,7 @@ export function AgentPane({
       live = false
     }
   }, [reading, offline, latestOpened, store, hostId, worktreeId])
+  const [picking, setPicking] = useState(false)
   const [forking, setForking] = useState(false)
   const canFork =
     loaded &&
@@ -224,8 +225,9 @@ export function AgentPane({
 
   const modelId = current.model ?? tab.model ?? summary?.model
   const model = models?.find((m) => m.id === modelId)
-  const effortId = current.effort ?? tab.effort ?? summary?.effort
-  const effort = model?.efforts.find((e) => e.value === effortId)?.label ?? effortId
+  const effortId = current.effort ?? tab.effort ?? (summary?.model === modelId ? summary?.effort : undefined)
+  const effortModel = model ?? (!modelId ? models?.find((m) => m.isDefault) : undefined)
+  const effort = effortModel?.efforts.find((e) => e.value === effortId)?.label ?? effortId
 
   return (
     <div
@@ -349,10 +351,23 @@ export function AgentPane({
               agent={tab.agent}
               models={models}
               current={{ ...(modelId ? { model: modelId } : {}), ...(effortId ? { effort: effortId } : {}) }}
-              onPick={(key, value) => {
-                store.setAgentOption(tab.id, key, value)
-                setCurrent((c) => ({ ...c, [key]: value }))
-                if (key === 'effort') closeMenu()
+              disabled={picking}
+              onPick={async (key, value) => {
+                if (picking) return
+                setPicking(true)
+                try {
+                  if (!(await store.setAgentOption(tab.id, key, value))) return
+                  setCurrent((c) => {
+                    if (key === 'model' && value !== modelId) {
+                      const { effort: _, ...rest } = c
+                      return { ...rest, model: value }
+                    }
+                    return { ...c, [key]: value }
+                  })
+                  if (key === 'effort') closeMenu()
+                } finally {
+                  setPicking(false)
+                }
               }}
               onDismiss={closeMenu}
             />

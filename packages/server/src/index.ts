@@ -429,7 +429,10 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   const remote = new RemoteAccess(store)
   const lock = new AdminLock(store, remote)
   remote.on('revoked', (id: string) => push.dropDevice(id))
+  const pickWrites = new Map<string, Promise<void>>()
   const wsDeps = {
+    pickWrites,
+    rememberCodex: () => readSettings(store).rememberCodexChatPicks,
     hosts,
     files,
     relay,

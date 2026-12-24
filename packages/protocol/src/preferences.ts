@@ -101,6 +101,7 @@ export const PREFERENCE_OPTIONS = {
   nativeChatTurnDiffSummary: enabled,
   nativeChatOpenedPullRequests: enabled,
   nativeChatContinueInTerminalButton: enabled,
+  rememberCodexChatPicks: toggle,
   nativeChatPromptSuggestions: toggle,
   nativeChatLinkPreviews: enabled,
   nativeChatMarkNewMessages: enabled,

@@ -2015,6 +2015,9 @@ export const en = {
   'settings.nativeChatComposerSpellcheck': 'Check spelling in composer',
   'settings.nativeChatContinueInTerminalButton': 'Show the button to fork a chat in a terminal',
   'agent.forkTerminal': 'Fork in terminal',
+  'settings.rememberCodexChatPicks': 'Remember Codex model and effort',
+  'settings.rememberCodexHint':
+    'Saves your choices in regular chats to Orca on the connected device. A configured launch model takes priority. Turning this off stops future saves.',
   'settings.nativeChatPromptSuggestions': 'Suggested prompts',
   'settings.promptHint':
     'Each suggestion uses an extra Claude or Codex request. Press Tab or Right Arrow in an empty composer to insert it.',

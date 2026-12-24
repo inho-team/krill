@@ -69,6 +69,7 @@ export {
   respondQuestion,
   sendAgentMessage,
   uploadAgentImage,
+  rememberCodexPicks,
   setAgentOption,
   stopAgent,
   subscribeAgentStatus,

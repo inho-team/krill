@@ -1423,12 +1423,34 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         },
       )
     },
-    setAgentOption: (tabId: string, key: 'model' | 'effort', value: string) => {
+    setAgentOption: async (tabId: string, key: 'model' | 'effort', value: string): Promise<boolean> => {
       const tab = agentTab(tabId)
-      if (!tab) return
-      if (tab.sessionId)
-        client.send({ v: 1, type: 'agent.setOption', hostId: tab.hostId, sessionId: tab.sessionId, key, value })
-      patchTab(tabId, { [key]: value })
+      if (!tab || tab.pendingText !== undefined) return false
+      if (tab.sessionId) {
+        if (state.disconnected) {
+          notify(new Error('서버에 다시 연결하고 있습니다.'))
+          return false
+        }
+        const reqId = newId('req')
+        const done = request(reqId)
+        client.send({ v: 1, type: 'agent.setOption', reqId, hostId: tab.hostId, sessionId: tab.sessionId, key, value })
+        try {
+          await done
+        } catch (e) {
+          notify(e)
+          return false
+        }
+      }
+      if (key === 'model' && tab.model !== value) {
+        set({
+          tabs: state.tabs.map((t) => {
+            if (t.id !== tabId || t.kind !== 'agent') return t
+            const { effort: _, ...rest } = t
+            return { ...rest, model: value }
+          }),
+        })
+      } else patchTab(tabId, { [key]: value })
+      return true
     },
     /** orca 세션을 닫고 탭도 닫는다. */
     closeAgentSession: (tabId: string) => {

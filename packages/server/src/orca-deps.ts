@@ -62,6 +62,7 @@ export type OrcaDeps = {
   changeQueue: typeof orca.changeQueue
   agentOptions: typeof orca.agentOptions
   agentModelCatalog: typeof orca.agentModelCatalog
+  rememberCodexPicks: typeof orca.rememberCodexPicks
   setAgentOption: typeof orca.setAgentOption
   closeAgentSession: typeof orca.closeAgentSession
   holdAgentSession: typeof orca.holdAgentSession
@@ -147,6 +148,7 @@ export function realOrcaDeps(): OrcaDeps {
     changeQueue: orca.changeQueue,
     agentOptions: orca.agentOptions,
     agentModelCatalog: orca.agentModelCatalog,
+    rememberCodexPicks: orca.rememberCodexPicks,
     setAgentOption: orca.setAgentOption,
     closeAgentSession: orca.closeAgentSession,
     holdAgentSession: orca.holdAgentSession,
