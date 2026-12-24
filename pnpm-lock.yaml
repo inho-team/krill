@@ -58,6 +58,9 @@ importers:
 
   apps/mobile:
     dependencies:
+      '@pitter/orca-client':
+        specifier: workspace:*
+        version: link:../../packages/orca-client
       '@pitter/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol

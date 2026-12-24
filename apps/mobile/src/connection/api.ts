@@ -1,7 +1,21 @@
 import {
   API_VERSION,
+  UNLOCK_HEADER,
+  type DeviceSummary,
+  type PairCode,
+  type RemoteStatus,
+  type Unlocked,
+  type UnlockStatus,
   type AgentImage,
+  type AgentVisualPage,
   type ApiError,
+  type VisualPageRequest,
+  type AwakeAnswer,
+  type AwakeSetting,
+  type AwakeState,
+  type BaseRefs,
+  type CreatedWorktree,
+  type CreateWorktree,
   type AppPaired,
   type ConflictFix,
   type DiscardableChange,
@@ -16,11 +30,22 @@ import {
   type GitDiff,
   type GitHistory,
   type GitStatus,
+  type RemovalCheck,
+  type RemovedWorktree,
+  type RemoveWorktree,
   type ResolveConflictResult,
   type TextPage,
+  type TicketInput,
+  type TicketPatch,
+  type TicketsSnapshot,
   type TreeRepo,
   type WhoAmI,
   type WriteFileResult,
+  type MemberInput,
+  type MemberPatch,
+  type TeamInput,
+  type TeamPatch,
+  type TeamsSnapshot,
 } from '@pitter/protocol'
 import type { PairTarget } from './pair-link'
 
@@ -52,7 +77,15 @@ async function call(
   doFetch: Fetch,
   origin: string,
   path: string,
-  init: { method?: string; token?: string; body?: unknown; signal?: AbortSignal | undefined; timeoutMs?: number } = {},
+  init: {
+    method?: string
+    token?: string
+    body?: unknown
+    signal?: AbortSignal | undefined
+    timeoutMs?: number
+    /** 관리 잠금을 푼 표처럼 요청마다 다른 머리말. */
+    headers?: Record<string, string>
+  } = {},
 ): Promise<unknown> {
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), init.timeoutMs ?? TIMEOUT_MS)
@@ -67,6 +100,7 @@ async function call(
       headers: {
         ...(init.token ? { authorization: `Bearer ${init.token}` } : {}),
         ...(init.body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...init.headers,
       },
       ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
     })
@@ -186,6 +220,117 @@ export function files(doFetch: Fetch, c: Credentials, at: FilePlace) {
 }
 export type Files = ReturnType<typeof files>
 
+/** 워크트리를 만들고 지운다. 만들기는 저장소의 준비 스크립트까지 기다려 오래 걸릴 수 있다. */
+export function worktrees(doFetch: Fetch, c: Credentials, hostId: string) {
+  const base = `/api/v1/hosts/${encodeURIComponent(hostId)}/worktrees`
+  const send = async <T>(path: string, key: string, init: Parameters<typeof call>[3] = {}): Promise<T> => {
+    const v = await call(doFetch, c.origin, `${base}${path}`, { token: c.token, timeoutMs: GIT_MS, ...init })
+    if (typeof v !== 'object' || v === null || !(key in v)) throw new RequestFailed('refused')
+    return v as T
+  }
+  return {
+    /** 새 워크트리가 갈라질 수 있는 브랜치. query가 비면 흔히 쓰는 것을 준다. */
+    refs: (repoId: string, query: string, signal?: AbortSignal) =>
+      send<BaseRefs>(`/refs?repo=${encodeURIComponent(repoId)}&query=${encodeURIComponent(query)}`, 'refs', {
+        signal,
+        timeoutMs: FIND_MS,
+      }),
+    /** replay면 같은 requestId가 이미 만들었는지만 확인한다. */
+    create: (body: CreateWorktree) => send<CreatedWorktree>('', 'worktreeId', { method: 'POST', body }),
+    /** 지우면 사라질 것. token을 지우기에 함께 보낸다. */
+    removal: (worktreeId: string, signal?: AbortSignal) =>
+      send<RemovalCheck>(`/removal?worktree=${encodeURIComponent(worktreeId)}`, 'token', { signal }),
+    remove: (body: RemoveWorktree) => send<RemovedWorktree>('/remove', 'state', { method: 'POST', body }),
+  }
+}
+export type Worktrees = ReturnType<typeof worktrees>
+
+/** Bot과 팀을 만들고 고치고 지운다. 바뀐 목록은 연결로도 온다. */
+export function teams(doFetch: Fetch, c: Credentials) {
+  const send = async (method: string, path: string, body?: unknown): Promise<TeamsSnapshot> => {
+    const v = await call(doFetch, c.origin, `/api/v1${path}`, {
+      method,
+      token: c.token,
+      ...(body === undefined ? {} : { body }),
+    })
+    const snapshot = v as Partial<TeamsSnapshot> | null
+    if (typeof v !== 'object' || !Array.isArray(snapshot?.teams) || !Array.isArray(snapshot.members))
+      throw new RequestFailed('refused')
+    return v as TeamsSnapshot
+  }
+  const at = (kind: 'members' | 'teams', id: string) => `/${kind}/${encodeURIComponent(id)}`
+  return {
+    createBot: (input: MemberInput) => send('POST', '/members', input),
+    patchBot: (id: string, patch: MemberPatch) => send('PATCH', at('members', id), patch),
+    removeBot: (id: string) => send('DELETE', at('members', id)),
+    createTeam: (input: TeamInput) => send('POST', '/teams', input),
+    patchTeam: (id: string, patch: TeamPatch) => send('PATCH', at('teams', id), patch),
+    removeTeam: (id: string) => send('DELETE', at('teams', id)),
+  }
+}
+
+/**
+ * 관리 잠금과 그 뒤의 관리 화면. 잠금은 PIN으로 풀고, 푼 표(token)를 관리 요청마다 보낸다.
+ * 잠겨 있으면 code가 locked인 RequestFailed를 던진다.
+ */
+export function admin(doFetch: Fetch, c: Credentials) {
+  const send = async <T>(path: string, ok: (v: unknown) => boolean, init: Parameters<typeof call>[3] = {}) => {
+    const v = await call(doFetch, c.origin, `/api/v1${path}`, { token: c.token, ...init })
+    if (!ok(v)) throw new RequestFailed('refused')
+    return v as T
+  }
+  const has = (key: string) => (v: unknown) => typeof v === 'object' && v !== null && key in v
+  const unlocked = (token: string) => ({ headers: { [UNLOCK_HEADER]: token } })
+  return {
+    status: () => send<UnlockStatus>('/unlock', has('pinSet')),
+    /** 틀리면 pin_wrong, 다섯 번 틀렸으면 pin_locked다. */
+    unlock: (pin: string) => send<Unlocked>('/unlock/pin', has('token'), { method: 'POST', body: { pin } }),
+    lock: () => send<{ ok: boolean }>('/unlock', has('ok'), { method: 'DELETE' }),
+    devices: (token: string) => send<DeviceSummary[]>('/devices', Array.isArray, unlocked(token)),
+    /** 이 폰 자신이면 would_disconnect로 거절한다. 이 폰은 설정의 연결 끊기로 해제한다. */
+    revoke: (token: string, id: string) =>
+      send<{ ok: boolean }>(`/devices/${encodeURIComponent(id)}`, has('ok'), { method: 'DELETE', ...unlocked(token) }),
+    remote: (token: string) => send<RemoteStatus>('/remote', has('enabled'), unlocked(token)),
+    /** 다른 기기를 등록할 일회용 코드. */
+    code: (token: string) => send<PairCode>('/remote/code', has('code'), { method: 'POST', ...unlocked(token) }),
+  }
+}
+
+/** 서버가 도는 컴퓨터의 잠자기 막기. 못 하는 서버면 get이 undefined를 준다. */
+export function awake(doFetch: Fetch, c: Credentials) {
+  const send = async (init: Parameters<typeof call>[3]): Promise<AwakeState | undefined> => {
+    const v = (await call(doFetch, c.origin, '/api/v1/awake', { token: c.token, ...init })) as Partial<AwakeAnswer>
+    if (typeof v !== 'object' || v === null || typeof v.supported !== 'boolean') throw new RequestFailed('refused')
+    if (!v.supported) return undefined
+    const { supported: _supported, ...state } = v as AwakeAnswer & { supported: true }
+    return state
+  }
+  return {
+    get: () => send({}),
+    set: (setting: AwakeSetting) => send({ method: 'PUT', body: setting }),
+  }
+}
+
+/** 티켓을 만들고 고치고 지운다. 바뀐 목록은 연결로도 온다. */
+export function tickets(doFetch: Fetch, c: Credentials) {
+  const send = async (method: string, path: string, body?: unknown): Promise<TicketsSnapshot> => {
+    const v = await call(doFetch, c.origin, `/api/v1/tickets${path}`, {
+      method,
+      token: c.token,
+      ...(body === undefined ? {} : { body }),
+    })
+    if (typeof v !== 'object' || v === null || !Array.isArray((v as TicketsSnapshot).tickets))
+      throw new RequestFailed('refused')
+    return v as TicketsSnapshot
+  }
+  return {
+    create: (input: TicketInput) => send('POST', '', input),
+    patch: (id: string, patch: TicketPatch) => send('PATCH', `/${encodeURIComponent(id)}`, patch),
+    remove: (id: string) => send('DELETE', `/${encodeURIComponent(id)}`),
+  }
+}
+export type Tickets = ReturnType<typeof tickets>
+
 /** 대화에 붙일 파일을 맡기고, 보낸 그림을 다시 읽는다. */
 export function chat(doFetch: Fetch, c: Credentials) {
   return {
@@ -206,6 +351,19 @@ export function chat(doFetch: Fetch, c: Credentials) {
       const v = await call(doFetch, c.origin, url, { token: c.token, signal, timeoutMs: FIND_MS })
       if (typeof v !== 'object' || v === null || !('ok' in v)) throw new RequestFailed('refused')
       return v as AgentImage
+    },
+    /** 답 안의 그림 하나를 띄울 문서. 색은 지금 화면의 것을 입힌다. */
+    visual: async (
+      at: { hostId: string; sessionId: string },
+      file: string,
+      look: { lang: 'ko' | 'en'; theme: VisualPageRequest['theme'] },
+      signal?: AbortSignal,
+    ): Promise<AgentVisualPage> => {
+      const body: VisualPageRequest = { session: at.sessionId, file, ...look }
+      const url = `/api/v1/hosts/${encodeURIComponent(at.hostId)}/visual-page`
+      const v = await call(doFetch, c.origin, url, { method: 'POST', token: c.token, body, signal, timeoutMs: FIND_MS })
+      if (typeof v !== 'object' || v === null || !('ok' in v)) throw new RequestFailed('refused')
+      return v as AgentVisualPage
     },
   }
 }

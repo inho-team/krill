@@ -1,12 +1,24 @@
 import { router, useLocalSearchParams } from 'expo-router'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Keyboard, Pressable, View } from 'react-native'
 import { useConnection } from '../src/connection/provider'
 import { t } from '../src/i18n'
-import { agentsAt, assistantHost, openChat, places, planOf, type Who } from '../src/state/delegate'
+import {
+  agentsAt,
+  assistantHost,
+  openChat,
+  places,
+  planOf,
+  startSettings,
+  type StartOptions,
+  type StartPicks,
+  type Who,
+} from '../src/state/delegate'
 import { drafts, useDraft } from '../src/state/device-drafts'
 import { gate } from '../src/state/press'
+import { modelNow } from '../src/state/talk'
 import { homeOf, type SessionRef, type SpaceRef } from '../src/state/views'
+import { PickedList, UploadFailed, useAttachments } from '../src/ui/attach'
 import { talkDraft, whyFailed } from '../src/ui/composer'
 import { Choice, Field } from '../src/ui/field'
 import { Button, Card, openSession, Screen } from '../src/ui/parts'
@@ -46,14 +58,49 @@ export default function New() {
   const plan = planOf(lists, { text, who, where, fresh })
   const all = places(lists)
   const place = all.find((p) => p.hostId === where?.hostId && p.worktreeId === where.worktreeId)
+  const files = useAttachments()
+  // 글을 쓰기 전에도 누구에게 어디에서 시작할지는 정해진다.
+  const shape = planOf(lists, { text: '-', who, where, fresh })
+  const target = shape.kind === 'create' ? shape : undefined
+  const key = target ? `${target.hostId}/${target.worktreeId}/${target.agent}` : ''
+  // 목록과 고른 값은 그 컴퓨터·워크트리·에이전트의 것이다. 바꾸면 버린다.
+  const [loaded, setLoaded] = useState<{ key: string; options?: StartOptions }>()
+  const [picked, setPicked] = useState<{ key: string } & StartPicks>()
+  const [confirming, setConfirming] = useState(false)
+  const options = loaded?.key === key ? loaded.options : undefined
+  const picks: StartPicks = picked?.key === key ? picked : {}
+  const pick = (more: StartPicks) => setPicked({ ...picks, ...more, key })
+  const hostId = target?.hostId
+  const worktreeId = target?.worktreeId
+  const agent = target?.agent
+  useEffect(() => {
+    if (!hostId || !worktreeId || !agent || offline) return
+    let current = true
+    const at = `${hostId}/${worktreeId}/${agent}`
+    live.startOptions({ hostId, worktreeId, agent }).then(
+      (o) => current && setLoaded({ key: at, options: o }),
+      // 읽지 못하면 고르지 않고 기본값으로 시작한다.
+      () => current && setLoaded({ key: at }),
+    )
+    return () => {
+      current = false
+    }
+  }, [live, hostId, worktreeId, agent, offline])
+  const settings = startSettings(options, picks, member?.model)
+  const model = options && modelNow(options.models, settings.model)
+  const efforts = model?.efforts ?? []
+  const effort = settings.effort ?? model?.defaultEffort
+
   const why =
-    plan.kind === 'missing'
-      ? t(({ text: 'new.needText', who: 'new.needWho', where: 'new.needWhere' } as const)[plan.what])
-      : plan.kind === 'noAgent'
-        ? t('new.noAgent', { agent: agentName(plan.agent) })
-        : offline
-          ? t('talk.offline')
-          : undefined
+    files.picked.length && plan.kind === 'continue'
+      ? t('new.filesContinue')
+      : plan.kind === 'missing'
+        ? t(({ text: 'new.needText', who: 'new.needWho', where: 'new.needWhere' } as const)[plan.what])
+        : plan.kind === 'noAgent'
+          ? t('new.noAgent', { agent: agentName(plan.agent) })
+          : offline
+            ? t('talk.offline')
+            : undefined
 
   const go = (session: SessionRef) => {
     router.back()
@@ -71,18 +118,35 @@ export default function New() {
     if (plan.kind !== 'create' && plan.kind !== 'assistant') return
     setBusy(true)
     setProblem(undefined)
-    const { kind: _kind, ...to } = plan
-    const made =
-      plan.kind === 'assistant'
-        ? live.startAssistant(plan.hostId, text.trim())
-        : live.create({ ...(to as Omit<typeof plan, 'kind'>), text: text.trim() })
-    made
+    const said = text.trim()
+    // 파일을 먼저 맡긴다. 맡기지 못하면 대화를 시작하지 않는다.
+    files
+      .upload()
+      .then((ids) =>
+        plan.kind === 'assistant'
+          ? live.startAssistant(plan.hostId, said, ids)
+          : live.create({
+              hostId: plan.hostId,
+              worktreeId: plan.worktreeId,
+              agent: plan.agent,
+              text: said,
+              ...(plan.memberId ? { memberId: plan.memberId } : {}),
+              ...settings,
+              ...(ids.length ? { files: ids } : {}),
+            }),
+      )
       .then(
         (session) => {
           setText('')
+          files.clear()
           go(session)
         },
-        (e: unknown) => setProblem(whyFailed(e, t('new.unknown'), (detail) => t('new.failed', { detail }))),
+        (e: unknown) =>
+          setProblem(
+            e instanceof UploadFailed
+              ? e.message
+              : whyFailed(e, t('new.unknown'), (detail) => t('new.failed', { detail })),
+          ),
       )
       .finally(() => setBusy(false))
   }
@@ -106,6 +170,23 @@ export default function New() {
           editable={!busy}
           onChangeText={setText}
         />
+        <View style={{ gap: SIZES['space.2'] }}>
+          <PickedList files={files} disabled={busy} />
+          <View style={{ flexDirection: 'row', gap: SIZES['space.2'] }}>
+            <Button
+              label={t('attach.photos')}
+              accessibilityLabel={t('new.addPhotos')}
+              disabled={files.busy || busy}
+              onPress={files.addPhotos}
+            />
+            <Button
+              label={t('attach.files')}
+              accessibilityLabel={t('new.addFiles')}
+              disabled={files.busy || busy}
+              onPress={files.addFiles}
+            />
+          </View>
+        </View>
         <Picker label={t('new.who')} value={whoText} chosen={!!who}>
           {(close) => (
             <>
@@ -185,6 +266,118 @@ export default function New() {
                 </Text>
               )
             }
+          </Picker>
+        )}
+        {target && loaded?.key === key && !options && (
+          <Text kind="support" color="muted">
+            {t('new.optionsFailed')}
+          </Text>
+        )}
+        {options && options.models.length > 0 && (
+          <Picker label={t('options.model')} value={model?.label ?? t('new.auto')} chosen={!!model}>
+            {(close) =>
+              options.models.map((m) => (
+                <Choice
+                  key={m.id}
+                  label={m.label}
+                  {...(m.isDefault ? { help: t('options.default') } : {})}
+                  on={m.id === model?.id}
+                  onPress={() => {
+                    // 모델마다 고를 수 있는 추론 강도가 달라 함께 비운다.
+                    setPicked({
+                      key,
+                      model: m.id,
+                      ...(picks.permissionMode ? { permissionMode: picks.permissionMode } : {}),
+                    })
+                    close()
+                  }}
+                />
+              ))
+            }
+          </Picker>
+        )}
+        {efforts.length > 0 && (
+          <Picker
+            label={t('options.effort')}
+            value={efforts.find((e) => e.value === effort)?.label ?? t('new.auto')}
+            chosen={!!effort}
+          >
+            {(close) =>
+              efforts.map((e) => (
+                <Choice
+                  key={e.value}
+                  label={e.label}
+                  on={e.value === effort}
+                  onPress={() => {
+                    pick({ ...(model ? { model: model.id } : {}), effort: e.value })
+                    close()
+                  }}
+                />
+              ))
+            }
+          </Picker>
+        )}
+        {options && options.permissionModes.length > 0 && (
+          <Picker
+            label={t('options.permission')}
+            value={settings.permissionMode ? t(`perm.${settings.permissionMode}`) : t('new.ownMode')}
+            chosen
+          >
+            {(close) => (
+              <>
+                <Choice
+                  label={t('new.ownMode')}
+                  on={!settings.permissionMode}
+                  onPress={() => {
+                    const { permissionMode: _mode, ...rest } = picks
+                    setPicked({ ...rest, key })
+                    setConfirming(false)
+                    close()
+                  }}
+                />
+                {options.permissionModes.map((m) => (
+                  <Choice
+                    key={m}
+                    label={t(`perm.${m}`)}
+                    help={t(`perm.${m}.body`)}
+                    on={m === settings.permissionMode}
+                    onPress={() => {
+                      // 묻지 않고 고치고 실행하게 되므로 한 번 더 묻는다.
+                      if (m === 'full-access' && m !== settings.permissionMode) return setConfirming(true)
+                      setConfirming(false)
+                      pick({ permissionMode: m })
+                      close()
+                    }}
+                  />
+                ))}
+                {confirming && (
+                  <View style={{ padding: SIZES['space.4'], gap: SIZES['space.3'] }}>
+                    <Text kind="row-title" color="strong" accessibilityRole="header">
+                      {t('new.fullAccess')}
+                    </Text>
+                    <Text kind="support" color="need">
+                      {t('perm.confirmBody')}
+                    </Text>
+                    <View style={{ flexDirection: 'row', gap: SIZES['space.2'] }}>
+                      <View style={{ flex: 1 }}>
+                        <Button label={t('perm.cancel')} onPress={() => setConfirming(false)} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Button
+                          kind="danger"
+                          label={t('perm.allow')}
+                          onPress={() => {
+                            setConfirming(false)
+                            pick({ permissionMode: 'full-access' })
+                            close()
+                          }}
+                        />
+                      </View>
+                    </View>
+                  </View>
+                )}
+              </>
+            )}
           </Picker>
         )}
         {problem && (

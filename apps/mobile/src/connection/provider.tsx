@@ -40,7 +40,8 @@ export type Connection = {
   leave(): Promise<boolean>
   retry(): void
   /** 컴퓨터 하나의 저장소 목록을 지금 다시 읽는다. */
-  reload(hostId: string): void
+  /** 저장소 목록을 다시 읽는다. 읽기를 마치면(실패해도) 끝난다. */
+  reload(hostId: string): Promise<void>
   /** 대화 구독과 요청. 연결이 바뀌어도 같은 것을 쓴다. */
   live: Live
 }
@@ -89,7 +90,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   const [problem, setProblem] = useState<string>()
   // 렌더와 상관없이 지금 연결만 가리킨다.
   const linkRef = useRef<ServerLink>(undefined)
-  const reloadRef = useRef<(hostId: string) => void>(undefined)
+  const reloadRef = useRef<(hostId: string) => Promise<void>>(undefined)
   const [live] = useState(() => new Live())
   const credentials = session.kind === 'paired' ? session.credentials : undefined
 
@@ -127,7 +128,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       const put = (repos?: Awaited<ReturnType<typeof tree>>) => {
         if (current && asked.get(hostId) === n) setLists((l) => applyTree(l, hostId, repos))
       }
-      tree(fetch, credentials, hostId).then(put, () => put())
+      return tree(fetch, credentials, hostId).then(put, () => put())
     }
     reloadRef.current = loadTree
     const l = new ServerLink(
@@ -213,7 +214,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         return told
       },
       retry: () => linkRef.current?.retryNow(),
-      reload: (hostId) => reloadRef.current?.(hostId),
+      reload: (hostId) => reloadRef.current?.(hostId) ?? Promise.resolve(),
       live,
     }),
     [session, phase, lists, seenAt, problem, credentials, forget, live],
