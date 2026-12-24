@@ -6,10 +6,11 @@
     "start": "expo start",
     "ios": "expo run:ios",
     "android": "expo run:android",
-    "typecheck": "tsc --noEmit -p .",
+    "typecheck": "tsc --noEmit -p . && tsc --noEmit -p tsconfig.screen.json",
     "test": "vitest run --dir test",
     "fake-server": "tsx scripts/fake-server.mts",
     "build:terminal": "tsx scripts/build-terminal.mts",
+    "build:screen": "tsx scripts/build-screen.mts",
     "build:apk": "scripts/build-apk.sh",
     "release:update": "npx eas-cli update --channel production --environment production"
   },

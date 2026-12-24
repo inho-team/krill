@@ -661,6 +661,29 @@ const ko = {
   'visual.over': '그림이 너무 많아 보이지 않았어요.',
   'visual.link': '그림이 이 주소를 열려고 해요.',
   'visual.open': '열기',
+  'screen.name': '화면',
+  'screen.open': '화면 보기',
+  'screen.starting': '화면을 여는 중이에요.',
+  'screen.reconnecting': '다시 연결하는 중이에요.',
+  'screen.disabled': '이 컴퓨터의 화면이 꺼져 있어요. 컴퓨터 Pitter의 설정 > 데몬 · 원격에서 켜세요.',
+  'screen.unavailable':
+    '이 컴퓨터의 화면을 볼 수 없어요. 컴퓨터 Pitter의 설정 > 데몬 · 원격에서 데몬 연결을 확인하세요.',
+  'screen.disconnected': '연결이 끊겼어요.',
+  'screen.decode_failed': '이 컴퓨터의 화면을 그리지 못했어요.',
+  'screen.unsupported': '이 폰에서는 컴퓨터 화면을 볼 수 없어요. 폰을 최신 버전으로 업데이트하세요.',
+  'screen.no_screen_permission':
+    '그 컴퓨터에서 화면 기록을 허용해야 해요. 시스템 설정 > 개인정보 보호 및 보안 > 화면 및 시스템 오디오 녹음에서 krill Screen을 켜세요.',
+  'screen.helper_failed': '그 컴퓨터의 화면 앱이 거듭 멈췄어요.',
+  'screen.viewOnly':
+    '보기만 돼요. 조작하려면 그 컴퓨터의 시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용에서 krill Screen을 켜세요.',
+  'screen.help': '누르면 클릭, 끌면 끌기, 길게 누르면 오른쪽 클릭이에요. 두 손가락으로 밀면 스크롤, 벌리면 확대예요.',
+  'screen.reopen': '다시 열기',
+  'screen.keyboard': '자판',
+  'screen.fit': '맞춤',
+  'screen.key.hangul': '한/영',
+  'screen.key.switchApp': '앱 전환',
+  'screen.key.spotlight': 'Spotlight',
+  'screen.key.missionControl': 'Mission Control',
   'problem.message': '서버가 보낸 내용을 읽지 못했어요({type}). 앱과 컴퓨터의 pitter를 업데이트하세요.',
 }
 
@@ -1336,6 +1359,31 @@ const en: Record<TextKey, string> = {
   'visual.over': 'Too many visuals, so this one is not shown.',
   'visual.link': 'The visual wants to open this address.',
   'visual.open': 'Open',
+  'screen.name': 'Screen',
+  'screen.open': 'View screen',
+  'screen.starting': 'Opening the screen.',
+  'screen.reconnecting': 'Reconnecting.',
+  'screen.disabled':
+    'Screen sharing is off on this computer. Turn it on in Pitter on the computer, under Settings > Daemon · Remote.',
+  'screen.unavailable':
+    'This computer’s screen cannot be shown. Check the daemon connection in Pitter on the computer, under Settings > Daemon · Remote.',
+  'screen.disconnected': 'Disconnected.',
+  'screen.decode_failed': 'Could not draw this computer’s screen.',
+  'screen.unsupported': 'This phone cannot show computer screens. Update the phone to the latest version.',
+  'screen.no_screen_permission':
+    'Allow screen recording on that computer. Turn on krill Screen in System Settings > Privacy & Security > Screen & System Audio Recording.',
+  'screen.helper_failed': 'The screen app on that computer keeps stopping.',
+  'screen.viewOnly':
+    'View only. To control it, turn on krill Screen in System Settings > Privacy & Security > Accessibility on that computer.',
+  'screen.help':
+    'Tap to click, drag to drag, press and hold to right-click. Slide two fingers to scroll, spread them to zoom.',
+  'screen.reopen': 'Open again',
+  'screen.keyboard': 'Keyboard',
+  'screen.fit': 'Fit',
+  'screen.key.hangul': 'Kor/Eng',
+  'screen.key.switchApp': 'Switch app',
+  'screen.key.spotlight': 'Spotlight',
+  'screen.key.missionControl': 'Mission Control',
   'problem.message': 'Could not read a message from the server ({type}). Update this app and pitter on your computer.',
 }
 
