@@ -50,6 +50,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       worktrees: [{ id: 'wt-1', repoId: 'repo-1', branch: 'main', path: '/p/krill', isMain: true }],
     }),
     listTerminals: async () => [{ handle: 'term-1', worktreeId: 'wt-1', title: 'zsh', live: true }],
+    launchTerminalAgent: rec('launchTerminalAgent', { terminalId: 'new-agent-term', delivered: true }),
     createTerminal: async (_c, ...args) => {
       agentCalls.push({ method: 'createTerminal', args })
       return { handle: 'term-new' }

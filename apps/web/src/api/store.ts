@@ -603,6 +603,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       case 'terminal.conversation':
       case 'agent.created':
       case 'agent.optionsResult':
+      case 'agent.terminalLaunched':
       case 'agent.terminalOpened':
       case 'agent.done':
         pendingAgent.get(m.reqId)?.resolve(m)
@@ -1781,6 +1782,43 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       api.closeTab(tabId)
       if (!tab.assistant && tab.sessionId)
         client.send({ v: 1, type: 'agent.close', hostId: tab.hostId, sessionId: tab.sessionId })
+    },
+    /** 새 터미널의 생성과 첫 메시지 전달 결과를 따로 확인한다. */
+    launchTerminalAgent: async (
+      ref: WorktreeRef,
+      agent: 'claude' | 'codex' | 'gemini',
+      text: string,
+      model?: string,
+      effort?: string,
+    ) => {
+      if (state.disconnected) throw new Error('서버 연결이 끊겼습니다.')
+      const reqId = newId('req')
+      const result = request(reqId)
+      const timer = setTimeout(
+        () => pendingAgent.get(reqId)?.reject(new Error('터미널 생성 결과를 확인하지 못했습니다.')),
+        125000,
+      )
+      try {
+        client.send({
+          v: 1,
+          type: 'agent.launchTerminal',
+          reqId,
+          ...ref,
+          agent,
+          text,
+          ...(model ? { model } : {}),
+          ...(effort ? { effort } : {}),
+        })
+        const m = await result
+        if (m.type !== 'agent.terminalLaunched' || m.hostId !== ref.hostId)
+          throw new Error('터미널이 일치하지 않습니다.')
+        if (m.warning) notify(m.warning)
+        return m
+      } finally {
+        clearTimeout(timer)
+        pendingAgent.delete(reqId)
+        void refreshTree(ref.hostId)
+      }
     },
     /** 같은 대화를 CLI로 이어 가는 터미널 탭을 연다. */
     openAgentTerminal: (tabId: string) => {

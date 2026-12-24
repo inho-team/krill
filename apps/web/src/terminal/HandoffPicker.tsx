@@ -1,4 +1,4 @@
-import { Check, ChevronDown, MessageSquare, Search } from 'lucide-react'
+import { Check, ChevronDown, MessageSquare, SquareTerminal, Search } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { AgentModel } from '@pitter/protocol'
 import { EngineMark, engineOf } from '../agent/EngineMark.js'
@@ -7,6 +7,9 @@ import { useI18n } from '../i18n/index.js'
 
 export type Destination = { agent: string; model?: string; effort?: string; detail?: string }
 type Props = {
+  terminal: boolean
+  canLaunch: (agent: string) => boolean
+  onTerminal: (terminal: boolean) => void
   agents: string[]
   value: Destination
   onPick: (next: Destination) => void
@@ -16,7 +19,18 @@ type Props = {
   worktreeId: string | undefined
 }
 
-export function HandoffPicker({ agents, value, onPick, disabled, store, hostId, worktreeId }: Props) {
+export function HandoffPicker({
+  terminal,
+  canLaunch,
+  onTerminal,
+  agents,
+  value,
+  onPick,
+  disabled,
+  store,
+  hostId,
+  worktreeId,
+}: Props) {
   const { t } = useI18n()
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
@@ -91,7 +105,11 @@ export function HandoffPicker({ agents, value, onPick, disabled, store, hostId, 
           {engineOf(value.agent).name}
           {value.detail && <small> · {value.detail}</small>}
         </span>
-        <MessageSquare size={14} aria-label={t('settings.chat')} />
+        {terminal ? (
+          <SquareTerminal size={14} aria-label={t('menu.terminal')} />
+        ) : (
+          <MessageSquare size={14} aria-label={t('settings.chat')} />
+        )}
         <ChevronDown size={14} aria-hidden />
       </button>
       <div
@@ -131,9 +149,11 @@ export function HandoffPicker({ agents, value, onPick, disabled, store, hostId, 
           const col = target.closest<HTMLElement>('[role=group]')
           const index = col ? columns.indexOf(col) : 1
           if (horizontal) {
-            columns[index + (e.key === 'ArrowRight' ? 1 : -1)]?.querySelector('button')?.focus()
+            columns[index + (e.key === 'ArrowRight' ? 1 : -1)]
+              ?.querySelector<HTMLButtonElement>('button:enabled')
+              ?.focus()
           } else {
-            const buttons = Array.from(columns[index]?.querySelectorAll('button') ?? [])
+            const buttons = Array.from(columns[index]?.querySelectorAll<HTMLButtonElement>('button:enabled') ?? [])
             const i = buttons.findIndex((b) => b === target)
             if (i === 0 && e.key === 'ArrowUp') e.currentTarget.querySelector('input')?.focus()
             else buttons[i < 0 ? 0 : i + (e.key === 'ArrowDown' ? 1 : -1)]?.focus()
@@ -141,6 +161,29 @@ export function HandoffPicker({ agents, value, onPick, disabled, store, hostId, 
         }}
       >
         <div className="handoff-search">
+          {agents.some(canLaunch) && (
+            <div className="handoff-surfaces">
+              <button
+                type="button"
+                aria-label={t('settings.chat')}
+                title={t('settings.chat')}
+                aria-pressed={!terminal}
+                onClick={() => onTerminal(false)}
+              >
+                <MessageSquare size={15} />
+              </button>
+              <button
+                type="button"
+                aria-label={t('menu.terminal')}
+                title={t('menu.terminal')}
+                aria-pressed={terminal}
+                disabled={!canLaunch(value.agent)}
+                onClick={() => onTerminal(true)}
+              >
+                <SquareTerminal size={15} />
+              </button>
+            </div>
+          )}
           <Search size={15} />
           <input
             aria-label={t('handoff.search')}
@@ -159,6 +202,7 @@ export function HandoffPicker({ agents, value, onPick, disabled, store, hostId, 
                 key={a}
                 type="button"
                 aria-pressed={a === agent}
+                disabled={terminal && !canLaunch(a)}
                 onClick={() => {
                   if (a !== agent) {
                     setAgent(a)

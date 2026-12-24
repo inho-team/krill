@@ -551,6 +551,13 @@ export function createWsHandler(opts: WsOptions) {
           opts.agents.detach(viewer, a.hostId, a.sessionId)
           await opts.deps.closeAgentSession(conn, a.sessionId)
           return
+        case 'agent.launchTerminal': {
+          if (!opts.watcher.available(a.hostId).includes(a.agent))
+            throw new Error('이 기기에서 사용할 수 없는 에이전트입니다.')
+          const result = await opts.deps.launchTerminalAgent(conn, capabilities, a)
+          send({ v: 1, type: 'agent.terminalLaunched', reqId: a.reqId, hostId: a.hostId, ...result })
+          return
+        }
         case 'agent.terminal': {
           const summary = opts.watcher.find(a.hostId, a.sessionId)
           if (!summary?.worktreeId) throw new Error(`agent.terminal: 세션의 워크트리를 모른다: ${a.sessionId}`)

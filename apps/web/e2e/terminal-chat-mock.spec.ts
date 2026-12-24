@@ -1185,3 +1185,48 @@ test('작업 넘기기에서 출처를 확인할 수 없는 전체 기록은 선
   await expect(term.locator('textarea')).toBeFocused()
   await expect(page.locator('[data-tab]')).toHaveCount(1)
 })
+
+for (const claude of [false, true])
+  test(
+    '터미널로 작업을 넘길 때 ' + (claude ? 'Claude에 초안을 넣는다' : 'Codex가 준비되면 보낸다'),
+    async ({ page }) => {
+      await page.goto('/?mock=1&lang=en&chat=handoff')
+      await page.locator('[data-kind=terminal]').first().click()
+      await expect(page.locator('.terminal-switch').first()).toBeVisible()
+      await page.locator('[data-terminal]').first().click({ button: 'right' })
+      await page.getByRole('menuitem', { name: 'Hand off to agent' }).click()
+      await page.locator('.handoff-trigger').click()
+      const picker = page.locator('.handoff-picker')
+      await picker.getByRole('button', { name: 'Terminal', exact: true }).click()
+      if (claude) await picker.getByRole('button', { name: 'Claude Code' }).click()
+      await picker.getByRole('button', { name: 'Opus 5.5' }).click()
+      await picker.getByRole('button', { name: 'High' }).click()
+      await expect(page.locator('.handoff-dialog')).toContainText(claude ? 'open with a draft' : 'agent is ready')
+      await page.getByRole('button', { name: 'Start session' }).click()
+      await expect(page.locator('[data-tab]')).toHaveCount(2)
+      await expect(page.locator('[data-terminal]:visible')).toContainText(
+        claude ? 'claude opus high draft' : 'codex opus high submit',
+      )
+      await expect(page.locator('[data-terminal]:visible')).toContainText('Answer 4')
+      await page.locator('[data-tab]').first().getByRole('tab').click()
+      await expect(page.locator('[data-terminal]:visible')).toContainText('user@host st %')
+      await expect(page.locator('[data-terminal]:visible')).not.toContainText('Answer 4')
+    },
+  )
+
+test('터미널 전송이 불확실하면 다시 시작하지 않고 기존 터미널을 연다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en&chat=markdown')
+  await page.locator('[data-kind=terminal]').first().click()
+  await expect(page.locator('.terminal-switch').first()).toBeVisible()
+  await page.locator('[data-terminal]').first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Hand off to agent' }).click()
+  await page.locator('.handoff-trigger').click()
+  const picker = page.locator('.handoff-picker')
+  await picker.getByRole('button', { name: 'Terminal', exact: true }).click()
+  await picker.getByRole('button', { name: 'Default model' }).click()
+  await page.getByRole('button', { name: 'Start session' }).click()
+  await expect(page.locator('dialog [role=alert]')).toContainText('not be sent again')
+  await expect(page.getByRole('button', { name: 'Start session' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Open terminal', exact: true }).click()
+  await expect(page.locator('[data-tab]')).toHaveCount(2)
+})

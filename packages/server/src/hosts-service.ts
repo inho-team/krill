@@ -1,3 +1,4 @@
+import { terminalLaunchSupport } from '@pitter/orca-client'
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type {
@@ -300,6 +301,7 @@ function summarize(stored: StoredHost, state: HostState): HostSummary {
         ...base,
         state: 'connected',
         appVersion: state.version.appVersion,
+        terminalLaunch: terminalLaunchSupport(state.capabilities),
         ...(state.terminalHost ? { terminalHost: state.terminalHost } : {}),
         verified: state.version.verified,
         latencyMs: state.latencyMs,

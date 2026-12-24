@@ -1,3 +1,4 @@
+export { launchTerminalAgent, terminalLaunchSupport } from './terminal-launch.js'
 export {
   AnswerUnsupported,
   AutoPermissionUnavailable,

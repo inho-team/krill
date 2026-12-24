@@ -290,11 +290,34 @@ export const agentClientMessages = [
   z.object({ v: z.literal(1), type: z.literal('agent.close'), ...S }),
   /** 답을 기다리는 질문과 승인을 채팅에 붙지 않고 받는다. 바뀔 때마다 asks.changed가 온다. */
   z.object({ v: z.literal(1), type: z.literal('asks.watch'), on: z.boolean() }).strict(),
+  z
+    .object({
+      v: z.literal(1),
+      type: z.literal('agent.launchTerminal'),
+      reqId: z.string().min(1),
+      hostId: z.string().min(1),
+      worktreeId: z.string().min(1),
+      agent: z.enum(['claude', 'codex', 'gemini']),
+      text: Text.min(1),
+      model: z.string().min(1).max(256).optional(),
+      effort: z.string().min(1).max(64).optional(),
+    })
+    .strict()
+    .refine((a) => !a.effort || !!a.model),
   z.object({ v: z.literal(1), type: z.literal('agent.terminal'), reqId: z.string(), ...S }),
 ] as const
 
 /** 서버 → 화면(에이전트) */
 export type AgentServerMessage =
+  | {
+      v: 1
+      type: 'agent.terminalLaunched'
+      reqId: string
+      hostId: string
+      terminalId: string
+      delivered: boolean
+      warning?: string
+    }
   | {
       v: 1
       type: 'agent.skillsResult'

@@ -80,7 +80,15 @@ import { mockLogs } from './mock-logs.js'
 import { mockMachine } from './mock-machine.js'
 // 화면 확인용 가짜 서버(?mock=1). 시안 비교 캡처에 쓰는 예시 데이터.
 const hosts: HostSummary[] = [
-  { id: 'mac', name: 'MacBook', isLocal: true, state: 'connected', appVersion: '1.4.310', verified: true },
+  {
+    id: 'mac',
+    name: 'MacBook',
+    isLocal: true,
+    state: 'connected',
+    terminalLaunch: 'draft-and-submit',
+    appVersion: '1.4.310',
+    verified: true,
+  },
   {
     id: 'mini',
     name: 'Mac mini',
@@ -399,6 +407,7 @@ const MOCK_VAPID = 'B' + 'A'.repeat(86)
 const MOCK_PIN = '123456'
 
 export function createMockClient(device = false, chat?: MockChat): PitterClient {
+  const launched = new Map<string, string>()
   const started = new Map<string, { text: string; model?: string; effort?: string }>()
   const quick = new Map<string, import('@pitter/protocol').QuickCommand[]>()
   const listeners = new Set<(m: ServerMessage) => void>()
@@ -804,6 +813,21 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           ...(start ? { older: { epoch: 'mock', sequence: start } } : {}),
         })
       }
+      if (m.type === 'agent.launchTerminal') {
+        const terminalId = 'launch-' + m.reqId
+        launched.set(
+          terminalId,
+          [m.agent, m.model, m.effort, m.agent === 'claude' ? 'draft' : 'submit', m.text].filter(Boolean).join(' '),
+        )
+        emit({
+          v: 1,
+          type: 'agent.terminalLaunched',
+          hostId: m.hostId,
+          reqId: m.reqId,
+          terminalId,
+          delivered: !!chat?.echoInput,
+        })
+      }
       if (m.type === 'agent.create' && chat?.echoInput) {
         const sessionId = 'quick-' + m.reqId
         started.set(sessionId, {
@@ -1070,7 +1094,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           type: 'terminal.snapshot',
           hostId: m.hostId,
           terminalId: m.terminalId,
-          serialized: 'user@host st % ' + (chat?.terminalOutput ?? ''),
+          serialized: launched.get(m.terminalId) ?? 'user@host st % ' + (chat?.terminalOutput ?? ''),
           cols: m.cols,
           rows: m.rows,
           ...(m.terminalId.startsWith('krill:') ? { answered: true as const, gap: true as const } : {}),
