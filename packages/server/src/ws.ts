@@ -335,12 +335,12 @@ export function createWsHandler(opts: WsOptions) {
           return
         }
         case 'agent.create': {
-          // 팀원으로 시작하면 지시문을 첫 메시지 앞에 붙이고, 만든 세션을 팀원에 묶는다.
+          // 팀원으로 시작하면 지시문과 성격을 첫 메시지 앞에 붙이고, 만든 세션을 팀원에 묶는다.
           const member = a.memberId ? opts.teams.member(a.memberId) : undefined
           const first = {
             worktreeId: a.worktreeId,
             agent: a.agent,
-            text: member ? composeFirstMessage(member.instructions, a.text) : a.text,
+            text: member ? composeFirstMessage(member, a.text) : a.text,
             ...(a.model ? { model: a.model } : {}),
             ...(a.effort ? { effort: a.effort } : {}),
             ...(a.permissionMode ? { permissionMode: a.permissionMode } : {}),

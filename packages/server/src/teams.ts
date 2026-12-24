@@ -79,6 +79,7 @@ export class TeamsService extends EventEmitter {
     const next: Team = { ...team, ...patch, ...(patch.memberIds ? { memberIds: [...new Set(patch.memberIds)] } : {}) }
     this.checkMembers(next.memberIds, next.leadId)
     this.replaceTeam(next)
+    if (next.workflow !== team.workflow) this.emit('teamWorkflow', id)
     return this.changed()
   }
 

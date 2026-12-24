@@ -354,6 +354,11 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, conf
           ) : null}
         </div>
       )}
+      {!compare && status.incomplete && (
+        <div role="note" style={{ fontSize: 11.5, lineHeight: 1.45, color: 'var(--hash)' }}>
+          {t('git.incomplete')}
+        </div>
+      )}
       {!compare && status.changes.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column' }}>
           {status.changes.map((c) => {

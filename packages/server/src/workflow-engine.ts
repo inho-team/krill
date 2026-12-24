@@ -37,11 +37,15 @@ export type AgentPort = {
   status(hostId: string, sessionId: string): AgentStatus | undefined
 }
 
+export type Allowance = 'ok' | 'full' | 'paused'
+
 export type EngineOptions = {
   workflows: WorkflowsService
   tickets: { find(id: string): Ticket | undefined; patch(id: string, p: TicketPatch, by?: string): unknown }
   teams: { snapshot(): TeamsSnapshot }
   agents: AgentPort
+  /** 그 기기에서 이 엔진에 새 일을 맡겨도 되는지. full이면 한도에 닿았고, paused면 새 일을 멈추기로 했다. */
+  allowance?: (hostId: string, engine: Member['engine']) => Allowance
   newId: () => string
   now: () => number
   fetch: typeof fetch
@@ -280,6 +284,9 @@ export class WorkflowEngine {
     if (wf.scope === 'team') {
       const team = this.o.teams.snapshot().teams.find((x) => x.id === wf.ownerId)
       if (team?.pickUp === 'assigned' && !(t.assigneeId && team.memberIds.includes(t.assigneeId))) return false
+      // 트리거에 라벨을 따로 적었으면 그 라벨만 본다.
+      if (team?.pickUp === 'label' && !c.tag && t.tag.trim().toLowerCase() !== team.name.trim().toLowerCase())
+        return false
     }
     return true
   }
@@ -554,8 +561,31 @@ export class WorkflowEngine {
     return own ?? any ?? bound
   }
 
+  /** 이 팀원이 일할 기기의 사용량을 본다. */
+  private allowance(l: Live, m: Member): Allowance {
+    const live = m.session && this.o.agents.status(m.session.hostId, m.session.sessionId) !== undefined
+    const hostId = live ? m.session?.hostId : this.spaceFor(l, m)?.hostId
+    return hostId === undefined ? 'ok' : (this.o.allowance?.(hostId, m.engine) ?? 'ok')
+  }
+
+  /** 엔진이 한도에 닿았으면 같은 팀에서 다른 엔진을 쓰는 팀원으로 바꾼다. 없으면 그대로 맡긴다. */
+  private withinLimit(l: Live, m: Member): Member {
+    const state = this.allowance(l, m)
+    if (state === 'paused' && l.lastMember === undefined)
+      throw new StepError(`${m.name}의 주간 한도가 절반 남아 새 일을 맡기지 않았다`)
+    if (state !== 'full') return m
+    const { teams, members } = this.o.teams.snapshot()
+    const mine = teams.filter((t) =>
+      l.wf.scope === 'team' && t.id === l.wf.ownerId ? true : t.memberIds.includes(m.id),
+    )
+    const ids = new Set(mine.flatMap((t) => t.memberIds))
+    const other = members.find((x) => ids.has(x.id) && x.engine !== m.engine && this.allowance(l, x) === 'ok')
+    if (other) this.o.workflows.emit('notice', `${m.name}의 한도가 차서 ${other.name}에게 넘겼어요.`)
+    return other ?? m
+  }
+
   private agent(l: Live, n: WorkflowNode, who: string, text: string): void {
-    const m = this.memberFor(l, who)
+    const m = this.withinLimit(l, this.memberFor(l, who))
     const live = m.session && this.o.agents.status(m.session.hostId, m.session.sessionId) !== undefined
     const ref = this.spaceFor(l, m)
     if (!live && !ref) throw new StepError(`${m.name}에게 쓸 팀 기본 스페이스가 없다`)

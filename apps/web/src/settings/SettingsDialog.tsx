@@ -1,4 +1,5 @@
 import { ACCENTS, type HostSummary, type PitterSettings, type RemoteStatus } from '@pitter/protocol'
+import { useEscape } from '../theme/useEscape.js'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { PitterClient } from '../api/client.js'
 import { useI18n, type Lang } from '../i18n/index.js'
@@ -47,11 +48,7 @@ export function SettingsDialog(props: Props) {
   const touch = useCoarsePointer()
   const { section, onSection, onClose, version, hosts } = props
   const connected = hosts.some((h) => h.state === 'connected')
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  useEscape(onClose)
   return (
     <div
       role="presentation"
@@ -331,7 +328,7 @@ function RestoreRow({ remote }: { remote: PitterClient['remote'] }) {
     }
   }, [remote])
   const value = !status ? '' : status.keepPhoneSize ? 'keep' : String(status.restoreMinutes)
-  const minutes = new Set([1, 5, status?.restoreMinutes ?? 5])
+  const minutes = new Set([0, 5, status?.restoreMinutes ?? 5])
   return (
     <Row title={t('settings.restore')} desc={t('settings.restoreDesc')} last>
       <select
@@ -349,7 +346,7 @@ function RestoreRow({ remote }: { remote: PitterClient['remote'] }) {
           .sort((a, b) => b - a)
           .map((m) => (
             <option key={m} value={String(m)}>
-              {m === 1 ? t('settings.restore.now') : t('settings.restore.after', { n: m })}
+              {m === 0 ? t('settings.restore.now') : t('settings.restore.after', { n: m })}
             </option>
           ))}
         <option value="keep">{t('settings.restore.keep')}</option>
@@ -431,7 +428,7 @@ function ConnectedAI({ hosts }: { hosts: HostSummary[] }) {
           checked={settings.usage.stopAt50}
           onChange={(v) => void patch({ usage: { stopAt50: v } })}
         />
-        <span style={{ fontSize: 12, color: 'var(--muted)' }}>{t('settings.laterNote')}</span>
+        <span style={{ fontSize: 12, color: 'var(--muted)' }}>{t('settings.usageNote')}</span>
       </div>
       <span style={{ fontSize: 12, color: 'var(--muted)' }}>{t('usage.loginHint')}</span>
     </>

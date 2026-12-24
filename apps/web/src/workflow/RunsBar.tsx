@@ -1,6 +1,6 @@
 import type { WorkflowRun } from '@pitter/protocol'
 import type { MessageKey } from '../i18n/en.js'
-import { useI18n } from '../i18n/index.js'
+import { useI18n, type Translate } from '../i18n/index.js'
 import { useNow } from '../settings/useNow.js'
 import { BadgePill, RUN_BADGE } from './kinds.js'
 
@@ -12,11 +12,11 @@ type Props = {
   onCancel(runId: string): void
 }
 
-function age(ms: number): string {
+function age(t: Translate, ms: number): string {
   const m = Math.max(0, Math.round(ms / 60_000))
-  if (m < 60) return `${m} min`
+  if (m < 60) return t('wf.age.min', { n: m })
   const h = Math.round(m / 60)
-  return h < 24 ? `${h}h` : `${Math.round(h / 24)}d`
+  return h < 24 ? t('wf.age.hour', { n: h }) : t('wf.age.day', { n: Math.round(h / 24) })
 }
 
 /** 바닥 실행 기록 줄(시안 4.11절). 고른 실행의 사람 결정 버튼과 취소. */
@@ -62,7 +62,7 @@ export function RunsBar({ runs, selected, onSelect, onDecide, onCancel }: Props)
         >
           <span style={{ fontFamily: 'var(--mono, monospace)', color: 'var(--text3)' }}>#{r.number}</span>
           <BadgePill badge={RUN_BADGE[r.status]} label={t(RUN_BADGE[r.status].key as MessageKey)} />
-          <span>{t('wf.runMeta', { trigger: r.trigger, age: age((r.endedAt ?? now) - r.startedAt) })}</span>
+          <span>{t('wf.runMeta', { trigger: r.trigger, age: age(t, (r.endedAt ?? now) - r.startedAt) })}</span>
         </button>
       ))}
       {cur?.need && (

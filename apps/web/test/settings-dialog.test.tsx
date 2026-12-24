@@ -83,9 +83,9 @@ test('general: theme, accent, language and font go to settings', async () => {
 test('general: restore select changes the phone-size setting on the local screen only', async () => {
   const { fake } = rig()
   await flush()
-  fireEvent.change(screen.getByLabelText('Restore phone-size sessions'), { target: { value: '1' } })
+  fireEvent.change(screen.getByLabelText('Restore phone-size sessions'), { target: { value: '0' } })
   await flush()
-  expect(fake.remoteCalls).toContain('patch:{"keepPhoneSize":false,"restoreMinutes":1}')
+  expect(fake.remoteCalls).toContain('patch:{"keepPhoneSize":false,"restoreMinutes":0}')
 })
 
 test('device has no restore row', async () => {

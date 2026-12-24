@@ -168,6 +168,13 @@
   font: inherit;
   min-height: 38px;
 }
+.kr .sc input {
+  color-scheme: dark;
+}
+.kr.light .sc input,
+.light .kr .sc input {
+  color-scheme: light;
+}
 .sc-times {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -175,6 +182,14 @@
 }
 .sc footer {
   justify-content: flex-end;
+}
+/* 양식이 화면보다 길어도 저장 단추가 잘리지 않게 아래에 붙여 둔다. */
+.sc form > footer {
+  position: sticky;
+  bottom: 0;
+  margin-bottom: -18px;
+  padding: 10px 0 18px;
+  background: var(--panel);
 }
 .kr .sc .danger,
 .sc [role='alert'] {

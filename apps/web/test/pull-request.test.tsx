@@ -246,3 +246,16 @@ test('출력이 코드 블록을 닫지 못하고, 색 문자는 빠지고, 길�
   expect(cut.length).toBeLessThan(13_000)
   expect(cut).toContain('the end')
 })
+
+test('다시 실행하면 펼쳐 둔 옛 실패 출력을 접는다', async () => {
+  const { fake } = await open(withPr([check('test', 'failure')]))
+  fake.pr.details = DETAILS
+  fireEvent.click(screen.getByRole('button', { name: /1 of 1/ }))
+  fireEvent.click(document.querySelector('[data-check] button')!)
+  await flush()
+  expect(document.querySelector('[data-check] pre')).toBeTruthy()
+  fake.pr.checks = [check('test', null)]
+  fireEvent.click(button('Rerun failed checks'))
+  await flush()
+  expect(document.querySelector('[data-check] pre')).toBeNull()
+})

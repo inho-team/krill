@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import {
   ClientMessage,
   composeFirstMessage,
+  DEFAULT_PERSONALITY,
   MemberInput,
   MemberPatch,
   memberSession,
@@ -69,7 +70,26 @@ describe('팀원 상태', () => {
   })
 
   test('첫 메시지는 지시문 뒤에 사용자 글', () => {
-    expect(composeFirstMessage('You are 서하.', '시작해')).toBe('You are 서하.\n\n시작해')
-    expect(composeFirstMessage('  ', '시작해')).toBe('시작해')
+    const style = [
+      '- Use a polite tone.',
+      '- Keep reports short.',
+      '- If you get stuck or go out of scope, stop and ask first.',
+      '- Prefer small, careful changes over large refactors.',
+      '- Working traits: Thorough, Test first.',
+    ].join('\n')
+    const bot = (instructions: string) => ({ instructions, personality: DEFAULT_PERSONALITY })
+    expect(composeFirstMessage(bot('You are 서하.'), '시작해')).toBe(`You are 서하.\n\n${style}\n\n시작해`)
+    expect(composeFirstMessage(bot('  '), '시작해')).toBe(`${style}\n\n시작해`)
+    const other = { tone: 'casual', reporting: 'detailed', whenStuck: 'autonomous', workStyle: 90, traits: [] } as const
+    expect(composeFirstMessage({ instructions: '', personality: { ...other, traits: [] } }, '시작해')).toBe(
+      [
+        '- Use a casual, friendly tone.',
+        '- Report in detail: what you did, why, and what is left.',
+        '- If you get stuck, decide and move on by yourself, then report what you decided.',
+        '- Refactor boldly when it makes the code better.',
+        '',
+        '시작해',
+      ].join('\n'),
+    )
   })
 })

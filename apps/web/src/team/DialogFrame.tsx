@@ -1,6 +1,7 @@
-import { useEffect, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
+import { useEscape } from '../theme/useEscape.js'
 
 /** 공통 대화상자 틀(시안 4.0.7절: 가림막 .5 패딩 24, r14, 바탕 menu, 머리 16px 20px, 바닥 14px 20px). */
 export function DialogFrame(p: {
@@ -13,11 +14,7 @@ export function DialogFrame(p: {
 }) {
   const { t } = useI18n()
   const { onClose } = p
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  useEscape(onClose)
   return (
     <div
       role="presentation"

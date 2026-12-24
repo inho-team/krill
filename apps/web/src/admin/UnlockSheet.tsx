@@ -1,6 +1,7 @@
 import type { PasskeyOptions, UnlockStatus } from '@pitter/protocol'
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { UI_FONT } from '../theme/fonts.js'
 import { ApiFailure, type PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 import { canUsePasskey, createPasskey, getPasskey, isCancelled, isRegistered } from './passkey.js'
@@ -235,6 +236,7 @@ function Frame({ title, onCancel, children }: { title: string; onCancel(): void;
         inset: 0,
         zIndex: 70,
         background: 'rgba(0,0,0,.55)',
+        fontFamily: UI_FONT,
         display: 'flex',
         alignItems: 'flex-start',
         justifyContent: 'center',

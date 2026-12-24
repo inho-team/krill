@@ -36,7 +36,8 @@ function member(id: string, session?: Member['session']): Member {
 function team(over: Partial<Team> = {}): Team {
   return {
     id: 't1',
-    name: 'T',
+    // 티켓의 기본 라벨과 같다(팀이 라벨로 티켓을 가져간다).
+    name: 'Bug',
     color: 'purple',
     owns: '',
     memberIds: ['m1', 'm2'],
@@ -65,7 +66,13 @@ const e = (from: string, to: string, label?: string): WorkflowEdge => ({
   ...(label ? { label } : {}),
 })
 
-function rig(opts: { teams?: Team[]; members?: Member[] } = {}) {
+function rig(
+  opts: {
+    teams?: Team[]
+    members?: Member[]
+    allowance?: ConstructorParameters<typeof WorkflowEngine>[0]['allowance']
+  } = {},
+) {
   const docs = new Map<string, unknown>()
   const store = {
     listDocs: (kind: string) => [...docs.entries()].filter(([k]) => k.startsWith(`${kind}:`)).map(([, v]) => v),
@@ -105,6 +112,7 @@ function rig(opts: { teams?: Team[]; members?: Member[] } = {}) {
     },
     teams: { snapshot: () => ({ teams, members }) },
     agents,
+    ...(opts.allowance ? { allowance: opts.allowance } : {}),
     newId: () => `r${++ids}`,
     now: () => Date.now(),
     fetch: vi.fn(async () => new Response('{}', { status: 200 })) as unknown as typeof fetch,
@@ -579,4 +587,41 @@ test('캘린더에서 팀원에게 직접 예약하면 제목과 메모를 전�
   await r.finish('s-m1')
   expect(r.runs()[0]).toMatchObject({ status: 'done', trigger: 'Calendar event-a' })
   expect(r.workflows.list()).toEqual([])
+})
+
+test('라벨로 가져가는 팀은 팀 이름과 같은 라벨의 티켓만 받는다', () => {
+  const r = rig()
+  r.add([n('a', 'trigger.ticket', { event: 'status' })], [])
+  r.fire({ kind: 'status', ticket: r.ticket({ tag: 'docs' }) })
+  r.fire({ kind: 'status', ticket: r.ticket({ tag: '' }) })
+  expect(r.workflows.snapshot().runs).toHaveLength(0)
+  r.fire({ kind: 'status', ticket: r.ticket({ tag: 'BUG' }) })
+  expect(r.workflows.snapshot().runs).toHaveLength(1)
+})
+
+test('한도에 닿은 엔진의 일은 같은 팀의 다른 엔진에 넘기고 알린다', async () => {
+  const other = { ...member('m2'), engine: 'codex' as const }
+  const r = rig({ members: [member('m1'), other], allowance: (_h, engine) => (engine === 'claude' ? 'full' : 'ok') })
+  const id = r.add([n('a', 'trigger.manual'), n('b', 'agent.assign', { who: 'm1' })], [e('a', 'b')])
+  r.engine.start(id)
+  await flush()
+  expect(r.sent.map((s) => s.member)).toEqual(['m2'])
+  expect(r.notices).toEqual(['m1의 한도가 차서 m2에게 넘겼어요.'])
+})
+
+test('넘길 엔진이 없으면 맡은 팀원에게 그대로 보낸다', async () => {
+  const r = rig({ allowance: () => 'full' })
+  const id = r.add([n('a', 'trigger.manual'), n('b', 'agent.assign', { who: 'm1' })], [e('a', 'b')])
+  r.engine.start(id)
+  await flush()
+  expect(r.sent.map((s) => s.member)).toEqual(['m1'])
+})
+
+test('새 일을 멈춘 엔진에는 첫 단계를 맡기지 않는다', async () => {
+  const r = rig({ allowance: () => 'paused' })
+  const id = r.add([n('a', 'trigger.manual'), n('b', 'agent.assign', { who: 'm1' })], [e('a', 'b')])
+  r.engine.start(id)
+  await flush()
+  expect(r.sent).toEqual([])
+  expect(r.workflows.snapshot().runs[0]).toMatchObject({ status: 'failed' })
 })

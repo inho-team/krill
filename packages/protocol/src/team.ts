@@ -132,8 +132,25 @@ export function memberStatus(m: Member, sessions: Record<string, AgentSummary[]>
   return s.status === 'unknown' ? 'unknown' : 'done'
 }
 
-/** 팀원 세션의 첫 메시지: 지시문 + 빈 줄 + 사용자 글. */
-export function composeFirstMessage(instructions: string, text: string): string {
-  const head = instructions.trim()
-  return head ? `${head}\n\n${text}` : text
+/** 성격을 에이전트가 따를 문장으로 바꾼다. */
+export function personalityLines(p: Personality): string[] {
+  return [
+    p.tone === 'polite' ? 'Use a polite tone.' : 'Use a casual, friendly tone.',
+    p.reporting === 'brief' ? 'Keep reports short.' : 'Report in detail: what you did, why, and what is left.',
+    p.whenStuck === 'ask'
+      ? 'If you get stuck or go out of scope, stop and ask first.'
+      : 'If you get stuck, decide and move on by yourself, then report what you decided.',
+    ...(p.workStyle <= 35
+      ? ['Prefer small, careful changes over large refactors.']
+      : p.workStyle >= 65
+        ? ['Refactor boldly when it makes the code better.']
+        : []),
+    ...(p.traits.length ? [`Working traits: ${p.traits.join(', ')}.`] : []),
+  ]
+}
+
+/** 팀원 세션의 첫 메시지: 지시문, 성격, 사용자 글을 빈 줄로 나눈다. */
+export function composeFirstMessage(m: Pick<Member, 'instructions' | 'personality'>, text: string): string {
+  const style = personalityLines(m.personality).map((x) => `- ${x}`)
+  return [m.instructions.trim(), style.join('\n'), text].filter(Boolean).join('\n\n')
 }

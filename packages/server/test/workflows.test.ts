@@ -1,4 +1,10 @@
-import type { ServerMessage, TeamsSnapshot, WorkflowRun, WorkflowsSnapshot } from '@pitter/protocol'
+import {
+  composeFirstMessage,
+  type ServerMessage,
+  type TeamsSnapshot,
+  type WorkflowRun,
+  type WorkflowsSnapshot,
+} from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import WebSocket from 'ws'
 import { WorkflowsService } from '../src/workflows.js'
@@ -36,6 +42,18 @@ test('ensure는 팀 틀로 하나만 만들고 팀원 이름을 채운다', asyn
   expect(two.workflows).toHaveLength(1)
   expect(two.workflows[0]).toMatchObject({ scope: 'team', ownerId: team.id, name: 'Release pipeline', on: false })
   expect(two.workflows[0]!.nodes.find((n) => n.id === 'n2')?.title).toBe('Assign to 서하')
+})
+
+test('팀 틀을 바꾸면 만들어 둔 워크플로우도 새 틀로 바뀌고 꺼진다', async () => {
+  const t = await rig()
+  const team = (await t.req('POST', '/api/v1/teams', { name: 'Rel', color: 'purple', workflow: 'blank' })).body
+    .teams[0]!
+  const wf = (await t.req('POST', '/api/v1/workflows/ensure', { scope: 'team', ownerId: team.id })).body.workflows[0]!
+  await t.req('PATCH', `/api/v1/teams/${team.id}`, { name: 'Rel 2', workflow: 'blank' })
+  const list = async () => (await t.req('GET', '/api/v1/workflows')).body.workflows
+  expect(await list()).toEqual([wf])
+  await t.req('PATCH', `/api/v1/teams/${team.id}`, { workflow: 'review' })
+  expect(await list()).toMatchObject([{ id: wf.id, name: 'Ticket review', on: false }])
 })
 
 test('없는 주인은 404, 저장은 그래프를 바꾸고 잘못된 그래프는 400', async () => {
@@ -162,14 +180,15 @@ test('켜 둔 워크플로우: 티켓을 In progress로 옮기면 팀원 세션�
     ],
   })
   await t.req('POST', `/api/v1/workflows/${wf.id}/on`, { on: true })
-  const tk = (await t.req('POST', '/api/v1/tickets', { title: 'Fix login', assigneeId: m.id })).body as unknown as {
+  const tk = (await t.req('POST', '/api/v1/tickets', { title: 'Fix login', assigneeId: m.id, tag: 'rel' }))
+    .body as unknown as {
     tickets: { id: string; status: string }[]
   }
   await t.req('PATCH', `/api/v1/tickets/${tk.tickets[0]!.id}`, { status: 'progress' })
   for (let i = 0; i < 100 && !t.fake.agentCalls.some((c) => c.method === 'create'); i++)
     await new Promise((r) => setTimeout(r, 10))
   expect(t.fake.agentCalls.find((c) => c.method === 'create')?.args).toEqual([
-    { worktreeId: 'wt-1', agent: 'claude', text: 'You are 서하.\n\nKRL-1 · Fix login' },
+    { worktreeId: 'wt-1', agent: 'claude', text: composeFirstMessage(m, 'KRL-1 · Fix login') },
   ])
   for (let i = 0; i < 100 && t.fake.statusSubs.length === 0; i++) await new Promise((r) => setTimeout(r, 10))
   const sink = t.fake.statusSubs[0]!.sink

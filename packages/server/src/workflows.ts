@@ -67,15 +67,25 @@ export class WorkflowsService extends EventEmitter {
     if (this.workflows.some((w) => w.scope === scope && w.ownerId === ownerId)) return this.snapshot()
     const tpl =
       scope === 'team'
-        ? (() => {
-            const t = this.owners.team(ownerId)
-            return workflowTemplate('team', t.workflow, this.owners.people(t.memberIds))
-          })()
+        ? this.teamTemplate(ownerId)
         : (this.owners.member(ownerId), workflowTemplate('member', 'routine', this.owners.people([ownerId])))
     const wf: Workflow = { id: this.newId(), scope, ownerId, on: false, updatedAt: this.now(), ...tpl }
     this.workflows.push(wf)
     this.saveWf(wf)
     return this.changed()
+  }
+
+  private teamTemplate(teamId: string) {
+    const t = this.owners.team(teamId)
+    return workflowTemplate('team', t.workflow, this.owners.people(t.memberIds))
+  }
+
+  /** 팀이 고른 틀이 바뀌면 만들어 둔 워크플로우를 새 틀로 바꾸고 끈다. 아직 만들지 않았으면 그대로 둔다. */
+  retemplate(teamId: string): void {
+    const w = this.workflows.find((x) => x.scope === 'team' && x.ownerId === teamId)
+    if (!w) return
+    this.replace({ ...w, ...this.teamTemplate(teamId), on: false, updatedAt: this.now() })
+    this.changed()
   }
 
   /** 그래프를 바꾼다. 실행 못 하는 노드가 생기면 끈다. */

@@ -1,4 +1,4 @@
-import type { ServerMessage, TeamsSnapshot } from '@pitter/protocol'
+import { composeFirstMessage, type ServerMessage, type TeamsSnapshot } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import WebSocket from 'ws'
 import { startTestServer, TOKEN } from './helpers.js'
@@ -101,7 +101,7 @@ test('starting a member session prepends instructions, binds it and tells every 
   const bound = (x: ServerMessage) => x.type === 'teams.changed' && !!x.members[0]?.session
   for (let i = 0; i < 100 && !got.some(bound); i++) await new Promise((r) => setTimeout(r, 10))
   expect(t.fake.agentCalls.find((c) => c.method === 'create')?.args).toEqual([
-    { worktreeId: 'wt-1', agent: 'claude', text: 'You are 서하.\n\n시작해' },
+    { worktreeId: 'wt-1', agent: 'claude', text: composeFirstMessage(m, '시작해') },
   ])
   const changed = got.find(bound)
   expect(changed && 'members' in changed && changed.members[0]!.session).toEqual({

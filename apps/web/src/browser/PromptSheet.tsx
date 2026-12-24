@@ -1,6 +1,7 @@
 import type { BrowserPrompt, BrowserScreenInput } from '@pitter/protocol'
 import { useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
+import { UI_FONT } from '../theme/fonts.js'
 import type { MessageKey } from '../i18n/en.js'
 import { useI18n } from '../i18n/index.js'
 
@@ -50,6 +51,7 @@ export function PromptSheet({
         alignItems: 'flex-end',
         justifyContent: 'center',
         fontSize: 15,
+        fontFamily: UI_FONT,
         color: 'var(--text)',
       }}
     >

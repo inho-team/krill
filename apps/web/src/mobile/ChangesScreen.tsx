@@ -177,6 +177,11 @@ function ChangesBody({
                         </button>
                       )}
                     </div>
+                    {status.incomplete && (
+                      <div role="note" style={{ fontSize: 13, lineHeight: 1.45, color: 'var(--hash)' }}>
+                        {t('git.incomplete')}
+                      </div>
+                    )}
                     {status.changes.length > 0 && (
                       <div style={{ borderRadius: 12, background: 'var(--surface)', border: '1px solid var(--line)' }}>
                         {status.changes.map((c, i) => (

@@ -114,7 +114,7 @@ const Item = memo(function Item({
     case 'approval':
       return item.approval ? (
         <Answer>
-          <ApprovalCard item={item} approval={item.approval} onApprove={onApprove} />
+          <ApprovalCard item={item} approval={item.approval} disabled={offline} onApprove={onApprove} />
         </Answer>
       ) : (
         <Muted>{t('agent.unknown', { kind: 'approval' })}</Muted>
@@ -170,10 +170,13 @@ function Answer({ children }: { children: ReactNode }) {
 function ApprovalCard({
   item,
   approval,
+  disabled,
   onApprove,
 }: {
   item: AgentItem
   approval: NonNullable<AgentItem['approval']>
+  /** 연결이 끊겨 답을 보낼 수 없다. */
+  disabled: boolean
   onApprove: Props['onApprove']
 }) {
   const { t } = useI18n()
@@ -209,6 +212,7 @@ function ApprovalCard({
             return (
               <button
                 key={o.id}
+                disabled={disabled}
                 onClick={() => onApprove(item.id, item.revision, o.id)}
                 style={{
                   ...(mobile ? { flex: 1 } : {}),
@@ -220,6 +224,7 @@ function ApprovalCard({
                   background: allow ? 'var(--accent)' : 'transparent',
                   color: allow ? '#1b1c1f' : 'var(--text)',
                   border: allow ? 'none' : '1px solid var(--line3)',
+                  ...(disabled ? { opacity: 0.45 } : {}),
                 }}
               >
                 {o.label}

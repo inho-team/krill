@@ -33,7 +33,7 @@ export const RemoteSettingsPatch = z
   .object({
     enabled: z.boolean(),
     keepPhoneSize: z.boolean(),
-    restoreMinutes: z.number().int().min(1).max(120),
+    restoreMinutes: z.number().int().min(0).max(120),
   })
   .partial()
   .strict()

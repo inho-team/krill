@@ -449,7 +449,8 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               unsaved={unsavedTabs}
               onContextMenu={(id, x, y) => {
                 const tab = tabs.find((tb) => tb.id === id)
-                if (tab) setCtx({ items: tabMenuItems(store, tab, t), x, y })
+                const items = tab ? tabMenuItems(store, tab, t) : []
+                if (items.length) setCtx({ items, x, y })
               }}
               menu={
                 menuOpen ? (
