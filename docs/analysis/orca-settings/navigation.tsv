@@ -35,7 +35,7 @@ agents	Automations	automations	자동화	다음 실행 시각을 확인하고 �
 agents	Bots	bots	Orca 기기 설정	봇 사용 여부와 후속 메시지 동작을 제공한다. 봇별 채널과 연결은 남아 있다.	navigation/settings-pages.ts:64	navigation/settings-navigation-types.ts:53
 pinned	Usage & accounts	orca-account	Orca 계정	로그인 상태와 자격 증명 저장 방식을 보고 조직을 전환한다. 로그인과 로그아웃은 남아 있다.	navigation/settings-pages.ts:190	navigation/settings-navigation-types.ts:54
 connections	Integrations	linear	Orca 기기 설정	기본 작업 서비스로 선택할 수 있다. 팀별 설정은 남아 있다.	navigation/settings-pages.ts:120	navigation/settings-navigation-types.ts:55
-—	—	setup-guide	—	초기 설정 안내를 연결하지 않았다.	—	navigation/settings-navigation-types.ts:56
+—	—	setup-guide	초기 설정 안내	기본 에이전트, 프로젝트, 알림, 서비스 연동의 진행 상황과 설정 바로가기를 제공한다. 워크트리, 브라우저, 스킬과 설치 스크립트 안내는 남아 있다.	—	navigation/settings-navigation-types.ts:56
 connections	Remote hosts	servers	데몬 · 원격	Pitter의 기기별 페어링과 연결 관리를 사용한다.	navigation/settings-pages.ts:106	navigation/settings-navigation-types.ts:57
 connections	Mobile	mobile	데몬 · 원격	페어링과 원격 연결을 관리한다. 모바일의 모든 설정은 이식하지 않았다.	navigation/settings-pages.ts:113	navigation/settings-navigation-types.ts:58
 connections	Mobile	mobile-emulator	모바일 에뮬레이터	simctl, serve-sim, Android SDK와 가상 기기의 준비 상태를 확인한다. 기본 기기와 클립보드 설정은 남아 있다.	navigation/settings-pages.ts:113	navigation/settings-navigation-types.ts:59

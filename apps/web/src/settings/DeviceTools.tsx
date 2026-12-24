@@ -95,7 +95,15 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
       </div>
     )
   if (!data) return <p role="status">{t('settings.toolWait')}</p>
-  const filtered = data.items.filter((i) => i.name.toLowerCase().includes(query.trim().toLowerCase()))
+  const displayName = (i: { id: string; name: string }) =>
+    data.page === 'permissions' && i.id === 'accessibility'
+      ? t('settings.accessibility')
+      : data.page === 'permissions' && i.id === 'screenshots'
+        ? t('settings.screenshots')
+        : i.name
+  const filtered = data.items.filter((i) =>
+    (displayName(i) + ' ' + i.name).toLowerCase().includes(query.trim().toLowerCase()),
+  )
   const visible = new Set(filtered.slice(0, limit).map((i) => i.id))
   const locked = <small>{t('settings.toolLocked')}</small>
   function row(i: { id: string; name: string }, detail: ReactNode, actions: ReactNode) {
@@ -194,19 +202,7 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
       <div className="prefs-list">
         {(data.page === 'permissions' || data.page === 'emulator') &&
           data.items.map((i) =>
-            row(
-              {
-                ...i,
-                name:
-                  i.id === 'accessibility'
-                    ? t('settings.accessibility')
-                    : i.id === 'screenshots'
-                      ? t('settings.screenshots')
-                      : i.name,
-              },
-              null,
-              <small>{t(`settings.check.${i.state}`)}</small>,
-            ),
+            row({ ...i, name: displayName(i) }, null, <small>{t(`settings.check.${i.state}`)}</small>),
           )}
         {data.page === 'links' &&
           data.items.map((i) =>

@@ -1,4 +1,5 @@
 import { ToolPage } from '@pitter/protocol'
+import { SetupGuide } from './SetupGuide.js'
 import { DeviceTools } from './DeviceTools.js'
 import { QuickCommands } from './QuickCommands.js'
 import { Cleanup } from './Cleanup.js'
@@ -202,11 +203,30 @@ export function SettingsDialog(props: Props) {
             {section === 'shortcuts' && <Shortcuts />}
             {section === 'ai' && <ConnectedAI hosts={hosts} />}
             {props.local &&
-              [...ToolPage.options, 'quick', 'cleanup', 'launch', 'projects', 'dictation', 'hostOptions'].includes(
-                section,
-              ) && (
+              [
+                ...ToolPage.options,
+                'guide',
+                'quick',
+                'cleanup',
+                'launch',
+                'projects',
+                'dictation',
+                'hostOptions',
+              ].includes(section) && (
                 <DevicePicker hosts={hosts} id={deviceId} setSelected={selectDevice}>
                   {(id) => {
+                    if (section === 'guide')
+                      return (
+                        <SetupGuide
+                          key={id}
+                          id={id}
+                          client={props.client.settings}
+                          open={(s) => {
+                            setDestination(undefined)
+                            onSection(s)
+                          }}
+                        />
+                      )
                     const page = ToolPage.safeParse(section)
                     if (page.success)
                       return <DeviceTools key={id + section} page={page.data} id={id} client={props.client.settings} />

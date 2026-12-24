@@ -18,6 +18,7 @@ import { AgentIcon, BellIcon, GearIcon, KeyboardIcon, PlugIcon, SearchIcon, Term
 import './settings.css'
 
 const pages = {
+  guide: { icon: LayersIcon, items: ['guideAgent', 'guideNotifications', 'guideProjects', 'guideServices'] },
   general: {
     icon: GearIcon,
     items: [
@@ -87,7 +88,7 @@ const pages = {
 } as const
 export type SettingsSection = keyof typeof pages
 const groups = [
-  ['app', ['general', 'notifications']],
+  ['app', ['general', 'notifications', 'guide']],
   ['workspace', ['conversation', 'terminal', 'quick', 'editor', 'review', 'shortcuts']],
   [
     'tools',
@@ -159,6 +160,7 @@ export function SettingsNav({
       rows: ids.flatMap((id) => {
         if (
           (name === 'tools' ||
+            id === 'guide' ||
             id === 'quick' ||
             id === 'cleanup' ||
             id === 'launch' ||
