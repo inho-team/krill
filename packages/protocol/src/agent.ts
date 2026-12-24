@@ -76,6 +76,9 @@ export type AgentItem = {
     outputBytes?: number
   }
   approval?: {
+    description?: string
+    reason?: string
+    requiredPath?: string
     title: string
     detail?: string
     options: { id: string; label: string; intent: string }[]

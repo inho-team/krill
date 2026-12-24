@@ -89,6 +89,9 @@ describe('orca 항목 → krill 항목', () => {
           kind: 'approval',
           title: 'Bash',
           toolName: 'Bash',
+          description: 'Print a greeting',
+          decisionReason: 'Outside workspace',
+          blockedPath: '/example/out',
           detail: 'echo hi',
           options: [
             { id: 'a', label: 'Allow once', intent: 'allow_once' },
@@ -104,6 +107,9 @@ describe('orca 항목 → krill 항목', () => {
       kind: 'approval',
       approval: {
         title: 'Bash',
+        description: 'Print a greeting',
+        reason: 'Outside workspace',
+        requiredPath: '/example/out',
         detail: 'echo hi',
         options: [
           { id: 'a', label: 'Allow once', intent: 'allow_once' },

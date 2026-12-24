@@ -203,13 +203,19 @@ export function mapAgentItem(raw: unknown): AgentItem {
         intent: str(o.intent) ?? '',
       }))
       const res = isObj(body.resolution) ? body.resolution : {}
-      const detail = str(body.detail) ?? str(body.description)
+      const detail = str(body.detail)
+      const description = str(body.description)
+      const reason = str(body.decisionReason)
+      const requiredPath = str(body.blockedPath)
       const selected = str(res.selectedOptionId)
       return {
         ...base,
         kind: 'approval',
         approval: {
           title: str(body.title) ?? str(body.toolName) ?? '',
+          ...(description && description !== detail ? { description } : {}),
+          ...(reason ? { reason } : {}),
+          ...(requiredPath && ![description, reason, detail].includes(requiredPath) ? { requiredPath } : {}),
           ...(detail ? { detail } : {}),
           options,
           state: res.state === 'pending' || res.state === undefined ? 'pending' : 'resolved',

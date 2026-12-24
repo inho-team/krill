@@ -345,7 +345,7 @@ export function Composer(p: Props) {
             border: 'none',
             outline: 'none',
             background: 'transparent',
-            color: 'var(--text)',
+            color: 'var(--chat-strong, var(--text))',
             fontSize: p.compact ? 14 : 13,
             lineHeight: p.compact ? 1.5 : '20px',
             fontFamily: 'inherit',

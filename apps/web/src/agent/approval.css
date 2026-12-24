@@ -82,8 +82,23 @@
   border-radius: 8px;
   color: var(--approval-muted);
 }
-.chat .approval-header button[aria-expanded='true'] svg {
-  transform: rotate(180deg);
+.chat .approval-context {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 20px;
+  white-space: pre-wrap;
+  color: var(--approval-muted);
+}
+.chat .approval-context strong {
+  color: var(--approval-secondary);
+  font-weight: 500;
+}
+.chat .approval-card pre[data-clamp] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
 }
 .chat .approval-header button:hover {
   background: var(--chat-chip);
@@ -130,7 +145,32 @@
   cursor: default;
 }
 .chat .approval-actions button:enabled:hover {
-  box-shadow: inset 0 0 0 1px currentColor;
+  background: color-mix(in srgb, var(--approval-secondary) 10%, transparent);
+}
+.chat .approval-actions button[data-primary]:enabled:hover {
+  background: color-mix(in srgb, var(--approval-primary) 90%, transparent);
+}
+.chat .approval-actions .approval-details {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-inline: 6px;
+  color: var(--approval-muted);
+  background: transparent;
+}
+.chat .approval-actions button[aria-busy] svg {
+  vertical-align: middle;
+  animation: approval-spin 1s linear infinite;
+}
+@keyframes approval-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat .approval-actions button[aria-busy] svg {
+    animation: none;
+  }
 }
 .chat .approval-answer {
   padding-left: 20px;

@@ -320,6 +320,23 @@ export function mockChat(kind: string | null): MockChat | undefined {
       ],
       working: false,
     }
+  if (kind === 'approval-stack') {
+    const chat = mockChat('approval')!
+    const second = chat.items.at(-1)!
+    chat.items.splice(-1, 0, {
+      ...second,
+      id: 'approval2',
+      approval: {
+        ...second.approval!,
+        title: 'Allow report?',
+        description: 'Generate the report',
+        reason: 'Outside workspace',
+        requiredPath: '/example/out',
+        detail: 'cd project\npnpm build\npnpm test\npnpm report\ncat report.txt',
+      },
+    })
+    return chat
+  }
   if (kind === 'approval')
     return {
       working: true,
