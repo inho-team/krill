@@ -65,8 +65,8 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
   if (handoff && (!active || chat.open || !tab || offline || handoff !== chat.target)) setHandoff(null)
   const [fork, setFork] = useState<Fork>()
   if (fork && (!active || chat.open || !tab)) setFork(undefined)
-  const [adding, setAdding] = useState(false)
-  if (adding && (!active || chat.open || !tab)) setAdding(false)
+  const [adding, setAdding] = useState<string>()
+  if (adding && (!active || chat.open || !tab)) setAdding(undefined)
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const desktop = !!tab && !mobile && !phone
@@ -471,9 +471,10 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       {adding && active && (
         <QuickDialog
           store={store}
+          hostId={adding}
           pane={pane}
           done={() => {
-            setAdding(false)
+            setAdding(undefined)
             termRef.current?.focus()
           }}
         />
@@ -482,7 +483,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
         <TerminalMenu
           handoff={() => setHandoff(chat.target)}
           fork={setFork}
-          addQuick={() => setAdding(true)}
+          addQuick={setAdding}
           editTitle={canEdit ? edit : undefined}
           clearTitle={() => finish('', true)}
           point={menu}

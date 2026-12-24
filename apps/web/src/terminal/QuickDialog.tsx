@@ -11,25 +11,28 @@ import './quick-dialog.css'
 export function QuickDialog({
   store,
   pane,
-  hostId: settingsHost,
+  hostId,
   initial,
   done,
 }: {
   store: PitterStore
   done(items?: SavedQuickCommand[]): void
-} & (
-  | { pane: Pane; hostId?: never; initial?: never }
-  | { pane?: never; hostId: string; initial?: SavedQuickCommand | undefined }
-)) {
-  const hostId = pane ? pane.hostId : settingsHost
+  hostId: string
+  pane?: Pane
+  initial?: SavedQuickCommand | undefined
+}) {
   const { t } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
   const [context] = useState(() => (pane ? quickContext(store, pane) : undefined))
   const tree = usePitter(store, (s) => s.trees[hostId])
-  const repos = context ? (context.repo ? [context.repo] : []) : (tree?.filter((r) => r.kind !== 'krill') ?? [])
-  const [scope, setScope] = useState(initial?.repoId ?? context?.repo?.id ?? '')
+  // 다른 기기의 저장소 이름이 같아도 ID가 다르면 범위를 공유하지 않는다.
+  const [currentRepo] = useState(() =>
+    pane?.hostId === hostId ? context?.repo : tree?.find((r) => r.kind !== 'krill' && r.id === context?.repo?.id),
+  )
+  const repos = context ? (currentRepo ? [currentRepo] : []) : (tree?.filter((r) => r.kind !== 'krill') ?? [])
+  const [scope, setScope] = useState(initial?.repoId ?? currentRepo?.id ?? '')
   const title = t(initial ? 'quick.editTitle' : 'quick.add')
-  const available = usePitter(store, (s) => s.agentsAvailable[hostId])
+  const available = usePitter(store, (s) => s.agentsAvailable[pane?.hostId ?? hostId])
   const agents = MENU_AGENTS.filter((a) => available?.includes(a))
   const [agent, setAgent] = useState<string>(initial?.kind === 'agent' ? initial.agent : (agents[0] ?? ''))
   const [prompt, setPrompt] = useState(initial?.kind === 'agent' ? initial.text : '')

@@ -50,7 +50,7 @@ type Props = {
   editTitle: (() => void) | undefined
   handoff(): void
   fork(source: Fork): void
-  addQuick(): void
+  addQuick(hostId: string): void
   clearTitle(): void
   dismiss(): void
   paste(): void
@@ -301,9 +301,9 @@ export function TerminalMenu({
             setSubmenu(undefined)
             play.current?.focus()
           }}
-          add={() => {
+          add={(owner) => {
             close()
-            addQuick()
+            addQuick(owner)
           }}
           run={(data) => {
             close()

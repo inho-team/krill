@@ -374,6 +374,7 @@ export const en = {
   'quick.menu': 'Quick Commands',
   'quick.insert': 'Insert',
   'quick.empty': 'No quick commands',
+  'quick.addTo': 'Add to {host}',
   'quick.add': 'Add Quick Command',
   'quick.global': 'Global',
   'quick.load': 'Could not load quick commands.',

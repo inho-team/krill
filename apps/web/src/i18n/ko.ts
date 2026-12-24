@@ -374,6 +374,7 @@ export const ko: Record<MessageKey, string> = {
   'quick.menu': '빠른 명령',
   'quick.insert': '입력만',
   'quick.empty': '빠른 명령이 없습니다.',
+  'quick.addTo': '{host}에 추가',
   'quick.add': '빠른 명령 추가',
   'quick.global': '전체',
   'quick.load': '빠른 명령을 불러오지 못했습니다.',
