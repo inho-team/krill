@@ -164,7 +164,6 @@ function bar(usage?: HostUsage) {
   render(
     <I18nProvider lang="en">
       <StatusBar
-        version="0.1.0"
         openTerminals={5}
         remoteConnected={2}
         usage={usage}

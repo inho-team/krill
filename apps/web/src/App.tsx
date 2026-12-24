@@ -394,7 +394,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               label={t('panel.left')}
               onClose={() => hidePanel('left')}
             >
-              <BrandRow label={t('panel.closeLeft')} onClose={() => hidePanel('left')} />
+              <BrandRow
+                version={window.pitter?.appVersion && version}
+                label={t('panel.closeLeft')}
+                onClose={() => hidePanel('left')}
+              />
               <AssistantButton store={store} />
               <div className="workspace-heading">
                 <h2>
@@ -798,7 +802,6 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         </div>
       </div>
       <StatusBar
-        version={version}
         openTerminals={openTerminals}
         remoteConnected={remoteConnected}
         usage={primaryUsage(hosts, usage.usage)}

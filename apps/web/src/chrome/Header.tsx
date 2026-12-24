@@ -2,9 +2,14 @@ import { SidePanelIcon } from '../theme/icons.js'
 
 /**
  * 창 맨 위 줄(h40)은 따로 헤더를 두지 않고 레일·왼쪽 패널·탭 행·오른쪽 패널이 나눠 쓴다.
- * 이 줄은 왼쪽 패널의 몫이다: 맥 신호등의 나머지 자리와 로고.
+ * 이 줄은 왼쪽 패널의 몫이다: 맥 신호등의 나머지 자리, 로고, 앱 버전, 접기 단추.
  */
-export function BrandRow({ label, onClose }: { label: string; onClose(): void }) {
+export function BrandRow(p: {
+  /** 브라우저로 접속하면 앱 버전을 모르므로 비운다. */
+  version: string | undefined
+  label: string
+  onClose(): void
+}) {
   return (
     <div
       className="titlebar-left"
@@ -19,9 +24,24 @@ export function BrandRow({ label, onClose }: { label: string; onClose(): void })
         borderBottom: '1px solid var(--line)',
       }}
     >
-      <img src="./pitter-mark.svg" alt="Pitter logo" style={{ width: 30, height: 18, objectFit: 'contain' }} />
-      <strong style={{ fontSize: 13.5 }}>Pitter</strong>
-      <button className="fold-panel" onClick={onClose} aria-label={label} title={label}>
+      <img src="./pitter-mark.svg" alt="Pitter" style={{ width: 30, height: 18, flex: 'none', objectFit: 'contain' }} />
+      {p.version && (
+        <span
+          data-app-version
+          title={`v${p.version}`}
+          style={{
+            minWidth: 0,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+            fontSize: 11.5,
+            color: 'var(--muted)',
+          }}
+        >
+          v{p.version}
+        </span>
+      )}
+      <button className="fold-panel" onClick={p.onClose} aria-label={p.label} title={p.label}>
         <SidePanelIcon side="left" size={17} />
       </button>
     </div>

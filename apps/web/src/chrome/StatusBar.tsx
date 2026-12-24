@@ -8,7 +8,6 @@ import { agoText, barEngines, chipTitle } from '../settings/usage-text.js'
 import { CupIcon, OpenTerminalsIcon, PlugIcon, RefreshIcon } from '../theme/icons.js'
 
 type Props = {
-  version: string
   openTerminals: number
   remoteConnected: number
   /** 칩에 보일 기기의 사용량(이 컴퓨터, 없으면 처음 연결된 기기). */
@@ -20,9 +19,8 @@ type Props = {
   onDaemons?(): void
 }
 
-/** 상태 표시줄(h34, 4.0.6절): 버전, 사용량 칩·새로고침 | caffeinate, 열린 터미널, 원격 기기. 실행 중 서버는 브라우저 탭 묶음. */
+/** 상태 표시줄(h34, 4.0.6절): 사용량 칩·새로고침 | caffeinate, 열린 터미널, 원격 기기. 실행 중 서버는 브라우저 탭 묶음. */
 export function StatusBar({
-  version,
   openTerminals,
   remoteConnected,
   usage,
@@ -57,14 +55,13 @@ export function StatusBar({
         display: 'flex',
         alignItems: 'center',
         gap: 20,
-        padding: '0 14px 0 18px',
+        padding: '0 14px',
         borderTop: '1px solid var(--line)',
         background: 'var(--panel)',
         fontSize: 11,
         color: 'var(--muted)',
       }}
     >
-      <span className="mono">{t('status.version', { version })}</span>
       {usage && usage.engines.length > 0 && (
         <span style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           {barEngines(usage.engines).map((e) => {

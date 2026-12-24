@@ -456,7 +456,6 @@ export const ko: Record<MessageKey, string> = {
   'menu.findChat': '채팅 찾기',
   'menu.noFound': '맞는 채팅이 없어요',
   'menu.noWorktree': '먼저 스페이스에서 워크트리를 고르세요',
-  'status.version': 'Pitter v{version}',
   'status.openTerminals': '열린 터미널 {count}개',
   'status.remote': '원격 기기 {count}대 연결됨',
   'host.connecting': '연결 중…',

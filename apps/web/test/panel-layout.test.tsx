@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useRef } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { App } from '../src/App.js'
@@ -166,4 +166,15 @@ test('다른 워크트리를 선택하면 열린 파일 쓰기 창이 닫힌다'
   act(() => store.selectWorktree({ hostId: 'h1', worktreeId: 'wt-tabs' }))
   await settle()
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('버전은 앱에서만 왼쪽 위에 보인다', async () => {
+  await rig(1440)
+  expect(screen.getByRole('img', { name: 'Pitter' })).toBeTruthy()
+  expect(document.querySelector('[data-app-version]')).toBeNull()
+  cleanup()
+  vi.stubGlobal('pitter', { appVersion: '0' })
+  await rig(1440)
+  expect(document.querySelector('[data-app-version]')?.textContent).toBe('v0')
+  vi.unstubAllGlobals()
 })

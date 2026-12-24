@@ -455,7 +455,6 @@ export const en = {
   'menu.findChat': 'Find a chat',
   'menu.noFound': 'No matching chats',
   'menu.noWorktree': 'Pick a worktree in Spaces first',
-  'status.version': 'Pitter v{version}',
   'status.openTerminals': '{count} open terminals',
   'status.remote': '{count} remote devices connected',
   'host.connecting': 'Connecting…',
