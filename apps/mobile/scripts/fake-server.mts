@@ -124,24 +124,27 @@ const publish = (change: (s: AgentSummary) => AgentSummary = (s) => s) => {
 }
 publish()
 
-const actions: Record<string, () => Promise<unknown> | unknown> = {
-  code: () => call('POST', '/remote/code'),
-  revoke: async () => {
-    const list = await call<DeviceSummary[]>('GET', '/devices')
-    for (const d of list) await call('DELETE', `/devices/${d.id}`)
-    return { revoked: list.length }
-  },
-  devices: () => call('GET', '/devices'),
-  need: () =>
-    publish((s) => (s.sessionId === 'release' ? { ...s, status: 'attention', lastMessage: 'push할까요?' } : s)),
-  calm: () => publish((s) => (s.status === 'attention' ? { ...s, status: 'idle' } : s)),
-  /** 앱이 붙는 포트를 닫고 다시 연다. */
-  cut: () => call('PATCH', '/remote', { enabled: false }),
-  join: () => call('PATCH', '/remote', { enabled: true }),
-}
+// 주소에서 받은 이름으로 고르므로 정해 둔 조작만 부르게 Map으로 둔다.
+const actions = new Map<string, () => unknown>(
+  Object.entries({
+    code: () => call('POST', '/remote/code'),
+    revoke: async () => {
+      const list = await call<DeviceSummary[]>('GET', '/devices')
+      for (const d of list) await call('DELETE', `/devices/${d.id}`)
+      return { revoked: list.length }
+    },
+    devices: () => call('GET', '/devices'),
+    need: () =>
+      publish((s) => (s.sessionId === 'release' ? { ...s, status: 'attention', lastMessage: 'push할까요?' } : s)),
+    calm: () => publish((s) => (s.status === 'attention' ? { ...s, status: 'idle' } : s)),
+    /** 앱이 붙는 포트를 닫고 다시 연다. */
+    cut: () => call('PATCH', '/remote', { enabled: false }),
+    join: () => call('PATCH', '/remote', { enabled: true }),
+  }),
+)
 createServer((req: IncomingMessage, res) => {
-  const act = actions[(req.url ?? '').slice(1)]
-  if (!act) return void res.writeHead(404).end()
+  const act = actions.get((req.url ?? '').slice(1))
+  if (typeof act !== 'function') return void res.writeHead(404).end()
   Promise.resolve(act()).then(
     (v) => res.end(`${JSON.stringify(v ?? { ok: true })}\n`),
     (e: unknown) => res.writeHead(500).end(String(e)),
