@@ -1,5 +1,6 @@
 // 시험용 서버가 보여 줄 파일. 임시 폴더에 형식별 파일을 만들고 진짜 디스크처럼 읽어 준다.
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   mkdirSync,
   mkdtempSync,
@@ -106,14 +107,38 @@ function makeSamples(): string {
 }
 
 /** 가짜 orca의 파일 읽기를 임시 폴더로 잇는다. */
-export function sampleFiles(): Pick<OrcaFiles, 'list' | 'chunk' | 'find' | 'search'> & { root: string } {
+export function sampleFiles(): Pick<OrcaFiles, 'list' | 'chunk' | 'find' | 'search' | 'read' | 'write'> & {
+  root: string
+} {
   const root = makeSamples()
   const walk = (dir: string): string[] =>
     readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
       e.isDirectory() ? walk(join(dir, e.name)) : [relative(root, join(dir, e.name))],
     )
+  const versionOf = (content: Uint8Array | string) => createHash('sha1').update(content).digest('hex')
+  const diskOf = (path: string) => {
+    try {
+      return readFileSync(join(root, path))
+    } catch {
+      return undefined
+    }
+  }
   return {
     root,
+    read: async (_c, _wt, path) => {
+      const bytes = readFileSync(join(root, path))
+      if (bytes.includes(0)) return { path, content: '', truncated: false, size: 0, binary: true }
+      return { path, content: bytes.toString('utf8'), truncated: false, size: bytes.length, version: versionOf(bytes) }
+    },
+    // 연 때의 버전과 디스크가 같을 때만 쓴다.
+    write: async (_c, _wt, a) => {
+      const disk = diskOf(a.path)
+      if (!disk && !a.recreate) return { state: 'conflict', reason: 'missing' }
+      if (disk && versionOf(disk) !== a.version) return { state: 'conflict', reason: 'changed' }
+      mkdirSync(join(root, a.path, '..'), { recursive: true })
+      writeFileSync(join(root, a.path), a.content)
+      return { state: 'saved', version: versionOf(a.content) }
+    },
     list: async (_c, _wt, path) =>
       readdirSync(join(root, path), { withFileTypes: true }).map((e) => ({
         name: e.name,

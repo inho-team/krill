@@ -18,6 +18,7 @@ import type { TerminalStreamSink } from '@pitter/orca-client'
 import WebSocket from 'ws'
 import { startPitterServer } from '../../../packages/server/src/index.js'
 import { fakeOrca } from '../../../packages/server/test/fake-orca.js'
+import { SAFE_WRITE_CAPABILITY } from '../../../packages/orca-client/src/files.js'
 import { approvalItem, members, sessions, talks, teams, tickets, trees } from '../test/fixture.js'
 import { sampleFiles } from './fake-files.mjs'
 import { sampleGit } from './fake-git.mjs'
@@ -205,6 +206,17 @@ Object.assign(fake.deps.files, diskFiles)
 console.log(`시험 파일: ${fileRoot}`)
 // 그 폴더를 저장소로 만들어 변경과 커밋을 진짜 git으로 답한다.
 const { failPush, ...diskGit } = sampleGit(fileRoot)
+// 조건부 저장을 아는 orca처럼 보여야 앱이 파일을 고칠 수 있다.
+const connect = fake.deps.hostConnection
+fake.deps.hostConnection = (...args) => {
+  const conn = connect(...args)
+  const start = conn.start.bind(conn)
+  conn.start = () => {
+    start()
+    if (conn.state.kind === 'connected') conn.state.capabilities = [SAFE_WRITE_CAPABILITY]
+  }
+  return conn
+}
 Object.assign(fake.deps.git, diskGit)
 
 const server = await startPitterServer({

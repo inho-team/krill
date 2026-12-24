@@ -340,6 +340,9 @@ export const openDiff = (hostId: string, worktreeId: string, path: string, stage
     params: { host: hostId, id: worktreeId, path, staged: staged ? '1' : '' },
   })
 
+export const openEdit = (hostId: string, worktreeId: string, path: string) =>
+  router.push({ pathname: '/edit/[host]/[id]', params: { host: hostId, id: worktreeId, path } })
+
 /** line을 주면 그 줄을 고른 채로 연다. */
 export const openFile = (hostId: string, worktreeId: string, path: string, line?: number) =>
   router.push({
