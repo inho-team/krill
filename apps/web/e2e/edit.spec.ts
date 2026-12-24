@@ -5,8 +5,8 @@ import { listWorktrees, orcaFiles, type OrcaConnection } from '../../../packages
 import { E2E_SCRATCH, E2E_URL } from './real-env.js'
 
 // 실제 서버와 orca로 M4(편집)를 확인한다. 시험 워크트리의 파일만 바꾼다.
-const hostName = process.env.KRILL_E2E_HOST
-test.skip(!hostName, 'KRILL_E2E_HOST가 없으면 건너뛴다')
+const hostName = process.env.PITTER_E2E_HOST
+test.skip(!hostName, 'PITTER_E2E_HOST가 없으면 건너뛴다')
 test.setTimeout(120_000)
 test.use({ actionTimeout: 30_000 })
 

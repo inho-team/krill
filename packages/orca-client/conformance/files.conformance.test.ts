@@ -5,8 +5,8 @@ import { raw } from './raw.js'
 import { destroyScratchWorktrees, prepareScratchWorktree } from './scratch.js'
 
 // 파일 저장(M4). 시험 워크트리의 파일만 고친다. 끝나면 시험 워크트리를 지운다.
-const hostName = process.env.KRILL_CONFORMANCE_HOST
-if (!hostName) throw new Error('KRILL_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+const hostName = process.env.PITTER_CONFORMANCE_HOST
+if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
 let conn: OrcaConnection
 let wt: string
 

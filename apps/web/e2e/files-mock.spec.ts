@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 // 가짜 API로 파일 편집(M4)을 확인한다. docs/install/mac-mini.md는 처음 저장할 때 에이전트가 먼저 고친 것처럼 답한다.
 const shot = async (page: Page, name: string) => {
-  if (process.env.KRILL_E2E_SHOTS) await page.screenshot({ path: `${process.env.KRILL_E2E_SHOTS}/${name}.png` })
+  if (process.env.PITTER_E2E_SHOTS) await page.screenshot({ path: `${process.env.PITTER_E2E_SHOTS}/${name}.png` })
 }
 
 async function openFiles(page: Page, width: number, theme = '') {
