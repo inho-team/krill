@@ -124,6 +124,7 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                     {k === 'nativeChatPromptSuggestions' && <small>{t('settings.promptHint')}</small>}
                     {k === 'nativeChatLinkPreviews' && <small>{t('settings.linkPreviewHint')}</small>}
                     {k === 'nativeChatMarkNewMessages' && <small>{t('settings.newHint')}</small>}
+                    {k === 'primarySelectionMiddleClickPaste' && <small>{t('settings.selectionHint')}</small>}
                     {k === 'terminalGpuAcceleration' && <small>{t('settings.gpuHint')}</small>}
                     {k === 'terminalInlineImages' && <small>{t('settings.imagesHint')}</small>}
                     {k === 'terminalLigatures' && <small>{t('settings.ligaturesHint')}</small>}

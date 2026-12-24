@@ -1,6 +1,7 @@
 import type { HostPreference } from '@pitter/protocol'
 import type { PreferenceKey } from '@pitter/protocol'
 export const preferenceGroups = {
+  general: { selectionPaste: ['primarySelectionMiddleClickPaste'] },
   linkRouting: {
     browserMemory: ['browserGuestWorktreeRetentionBudget', 'browserMemorySaverHours'],
     linkDestination: [

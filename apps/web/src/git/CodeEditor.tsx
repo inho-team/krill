@@ -1,3 +1,4 @@
+import { registerSelectionEditor } from '../settings/primary-selection.js'
 import type { PitterClient } from '../api/client.js'
 import { inlineBlame } from './inline-blame.js'
 import { vim, getCM } from '@replit/codemirror-vim'
@@ -142,6 +143,18 @@ export default function CodeEditor(p: {
         ],
       }),
     })
+    const unregister = registerSelectionEditor(view.contentDOM, (value, event) => {
+      if (view.state.readOnly || !view.state.facet(EditorView.editable)) return
+      const at = view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? view.state.selection.main.head
+      const insert = view.state.toText(value.replace(/\r\n?|\n/g, lineBreak))
+      view.focus()
+      view.dispatch({
+        changes: { from: at, insert },
+        selection: { anchor: at + insert.length },
+        userEvent: 'input.paste',
+        scrollIntoView: true,
+      })
+    })
     editor.current = view
     view.focus()
     let live = true
@@ -154,6 +167,7 @@ export default function CodeEditor(p: {
       )
     return () => {
       live = false
+      unregister()
       view.destroy()
     }
   }, [wrap, map, bindings, markdown, blame])

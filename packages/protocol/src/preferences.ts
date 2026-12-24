@@ -115,6 +115,7 @@ export const PREFERENCE_OPTIONS = {
   terminalFocusFollowsMouse: toggle,
   terminalMouseHideWhileTyping: toggle,
   terminalMacOptionAsAlt: toggle,
+  primarySelectionMiddleClickPaste: ['auto', 'on', 'off'],
   terminalRightClickToPaste: toggle,
   terminalClipboardOnSelect: toggle,
   editorThemeDark: ['default', 'light', 'dark'],

@@ -1912,6 +1912,10 @@ export const en = {
   'settings.terminalFocusFollowsMouse': 'Focus terminal on hover',
   'settings.terminalMouseHideWhileTyping': 'Hide pointer while typing',
   'settings.terminalMacOptionAsAlt': 'Use Option as Alt on Mac',
+  'settings.selectionPaste': 'Mouse input',
+  'settings.primarySelectionMiddleClickPaste': 'Middle-click to paste selected text',
+  'settings.selectionHint':
+    'Paste text selected in this window into a text field or editor. Auto enables this on macOS and Linux.',
   'settings.terminalRightClickToPaste': 'Paste on right-click',
   'settings.terminalClipboardOnSelect': 'Copy text on selection',
   'settings.editorFontFamily': 'Editor font',

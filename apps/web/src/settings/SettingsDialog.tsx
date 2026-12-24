@@ -236,7 +236,8 @@ export function SettingsDialog(props: Props) {
             {section === 'mobileAccess' && props.local && <MobileAccess client={props.client} />}
             {section === 'general' && <General {...props} />}
             {section === 'terminal' && <TerminalSettings />}
-            {(section === 'linkRouting' ||
+            {(section === 'general' ||
+              section === 'linkRouting' ||
               section === 'editor' ||
               section === 'conversation' ||
               section === 'review' ||

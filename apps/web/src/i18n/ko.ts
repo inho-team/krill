@@ -1895,6 +1895,10 @@ export const ko: Record<MessageKey, string> = {
   'settings.terminalFocusFollowsMouse': '마우스를 올린 터미널에 포커스 이동',
   'settings.terminalMouseHideWhileTyping': '입력 중 마우스 포인터 숨기기',
   'settings.terminalMacOptionAsAlt': 'Mac에서 Option을 Alt로 사용',
+  'settings.selectionPaste': '마우스 입력',
+  'settings.primarySelectionMiddleClickPaste': '가운데 버튼으로 선택한 글 붙여넣기',
+  'settings.selectionHint':
+    '이 창에서 선택한 글을 입력란이나 편집기에 붙여넣습니다. 자동 모드에서는 macOS와 Linux에서 켜집니다.',
   'settings.terminalRightClickToPaste': '마우스 오른쪽 버튼으로 붙여넣기',
   'settings.terminalClipboardOnSelect': '선택한 텍스트 자동 복사',
   'settings.editorFontFamily': '편집기 글꼴',

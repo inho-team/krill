@@ -1,3 +1,4 @@
+import { usePrimarySelection } from './settings/primary-selection.js'
 import { preferred } from './device/opening.js'
 import { RecentTabs } from './chrome/RecentTabs.js'
 import { ContextMenu } from './chrome/ContextMenu.js'
@@ -106,6 +107,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const [created, setCreated] = useState<{ key: string; path: string }>()
   const folders = useKept<ReadonlySet<string>>(store.client, selected, 'folders', new Set<string>())
   const usage = usePitterSettings()
+  usePrimarySelection(usage.settings.primarySelectionMiddleClickPaste)
   const [showHidden, setShowHidden] = useKept(store.client, selected, 'hidden', true)
   const [showIgnored, setShowIgnored] = useKept(store.client, selected, 'ignored', usage.settings.showGitIgnoredFiles)
   const git = useGit(store.client, offline || !supportsGit ? undefined : selected, {
