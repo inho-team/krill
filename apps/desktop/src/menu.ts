@@ -57,6 +57,12 @@ export function buildMenu(
               },
             ]
           : []),
+        // 브라우저 페이지에 초점이 있어도 열린다. Windows의 Ctrl+K는 터미널이 쓴다.
+        {
+          label: L('빠른 이동…', 'Go to…'),
+          accelerator: process.platform === 'darwin' ? 'Cmd+K' : 'Ctrl+Shift+K',
+          click: () => send('quick-move'),
+        },
         { label: L('탭 닫기', 'Close Tab'), accelerator: 'CmdOrCtrl+W', click: () => send('close-tab') },
       ],
     },

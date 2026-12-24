@@ -63,6 +63,8 @@ import type {
   HostComputer,
   HostComputerOff,
   HostSummary,
+  LogChunk,
+  LogRequest,
   HostUsage,
   PitterSettings,
   MemberInput,
@@ -223,6 +225,8 @@ export interface PitterClient {
     connect(hostId: string, handlers: ScreenHandlers): ScreenConnection
   }
   /** 고른 워크트리의 git(Git 패널·모바일 Changes). */
+  /** 로그 탭의 최근 줄. 이 컴퓨터의 창에서만 읽는다. */
+  logs: { read(req: LogRequest): Promise<LogChunk> }
   /** 상태 줄이 쓰는 기기 정보. 끝내기와 업데이트는 외부 기기에서 잠금을 풀어야 한다. */
   machine: {
     ports(hostId: string): Promise<MachinePorts>
@@ -408,6 +412,7 @@ export type DesktopCommand =
   | 'close-tab'
   | 'settings'
   | 'reload'
+  | 'quick-move'
   | 'browser-find'
   | 'browser-address'
   | 'browser-history'
@@ -681,6 +686,7 @@ export function createHttpClient(
       return () => reconnects.delete(cb)
     },
     whoami: () => call('/api/v1/whoami'),
+    logs: { read: (req) => call('/api/v1/logs/read', { method: 'POST', body: JSON.stringify(req) }) },
     machine: {
       ports: (h) => call(`${host(h)}/ports`),
       stopPort: (h, a) => admin(`${host(h)}/ports/stop`, { method: 'POST', body: JSON.stringify(a) }),
