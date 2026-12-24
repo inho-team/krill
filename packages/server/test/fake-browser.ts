@@ -11,7 +11,7 @@ export function fakeBrowser() {
     bind: (e) => {
       events = e
     },
-    open: (p) => void calls.push(`open ${p.pageId} ${p.owner} ${p.url}`),
+    open: (p) => void calls.push(`open ${p.pageId} ${p.owner} ${p.url}${p.profile ? ` in ${p.profile}` : ''}`),
     navigate: (id, url) => void calls.push(`navigate ${id} ${url}`),
     back: (id) => void calls.push(`back ${id}`),
     act: (id, a) => {
@@ -23,7 +23,8 @@ export function fakeBrowser() {
       calls.push(`icon ${url}`)
       return { type: 'image/png', data: new Uint8Array([1, 2, 3]) }
     },
-    clearData: async () => void calls.push('clear data'),
+    clearData: async (profile) => void calls.push(`clear data${profile ? ` ${profile}` : ''}`),
+    dropProfile: async (id) => void calls.push(`drop profile ${id}`),
     download: (id, a) => void calls.push(`download ${id} ${a}`),
     reload: (id) => void calls.push(`reload ${id}`),
     close: (id) => void calls.push(`close ${id}`),

@@ -1,6 +1,6 @@
 import { pageKey, type BrowserAct } from '@pitter/protocol'
 import { useEffect, useRef, useState } from 'react'
-import { browserTabId, usePitter, type BrowserTab, type PitterStore } from '../api/store.js'
+import { browserTabId, placeOf, usePitter, type BrowserTab, type PitterStore } from '../api/store.js'
 import { ExpandIcon } from '../theme/icons.js'
 import { useI18n } from '../i18n/index.js'
 import { AddressBar, browserErrorText, isBlank } from './AddressBar.js'
@@ -10,6 +10,7 @@ import { FindBar } from './FindBar.js'
 import { HistoryDialog } from './HistoryDialog.js'
 import { NewTabPage } from './NewTabPage.js'
 import { PageAskBar } from './PageAskBar.js'
+import { ProfilesDialog, profileName } from './ProfilesDialog.js'
 import { SiteSettings } from './SiteSettings.js'
 import { usePick } from './usePick.js'
 import { usePlacedPage } from './usePlacedPage.js'
@@ -67,6 +68,9 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
   const [history, setHistory] = useState(false)
   const [settings, setSettings] = useState(false)
   const prefs = usePitter(store, (s) => s.browserPrefs)
+  const profiles = usePitter(store, (s) => s.browserProfiles)
+  const [managing, setManaging] = useState(false)
+  const place = managing ? placeOf(store.get()) : undefined
   const pages = usePitter(store, (s) => s.browserPages)
   /** 마우스를 올린 링크. */
   const [link, setLink] = useState('')
@@ -160,6 +164,11 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
             <ExpandIcon size={14} />
           </button>
         )}
+        {page.profile && (
+          <button type="button" className="browser-chip" onClick={() => setManaging(true)}>
+            {profileName(profiles, page.profile, t)}
+          </button>
+        )}
         {pick.button}
         <DownloadsButton api={api} list={downloads} />
         <BrowserMenu
@@ -171,6 +180,9 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
           prefs={prefs}
           onPrefs={(p) => void api.setPrefs(p).catch(tell)}
           onSettings={() => setSettings(true)}
+          profiles={profiles}
+          onProfile={(id) => void api.switchProfile(pageId, id).catch(tell)}
+          onProfiles={() => setManaging(true)}
           onSearch={(engine) => void api.setSearch(engine).catch(tell)}
         />
       </AddressBar>
@@ -191,7 +203,16 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
         </div>
       )}
       {page.prompt && <PageAskBar key={page.prompt.id} ask={page.prompt} act={act} />}
-      {settings && <SiteSettings api={api} url={page.url} onClose={() => setSettings(false)} />}
+      {settings && <SiteSettings api={api} url={page.url} profile={page.profile} onClose={() => setSettings(false)} />}
+      {managing && (
+        <ProfilesDialog
+          api={api}
+          profiles={profiles}
+          prefs={prefs}
+          project={place?.project}
+          onClose={() => setManaging(false)}
+        />
+      )}
       {history && (
         <HistoryDialog
           api={api}

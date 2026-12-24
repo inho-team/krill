@@ -20,7 +20,9 @@ import type {
   BrowserFound,
   BrowserPage,
   BrowserPermissionSet,
+  BrowserPlace,
   BrowserPrefsPatch,
+  BrowserProfile,
   BrowserSearch,
   BrowserServer,
   BrowserSitePermissions,
@@ -404,7 +406,14 @@ export interface PitterClient {
   }
   /** 내 브라우저 탭(데스크톱 앱만). 바뀐 목록은 browser.changed로 온다. */
   browser: {
-    open(url: string): Promise<BrowserPage>
+    /** at은 연 자리다. 프로젝트나 워크트리마다 프로필을 따로 쓸 때 고르는 데 쓴다. */
+    open(url: string, at?: BrowserPlace): Promise<BrowserPage>
+    createProfile(name: string): Promise<BrowserProfile>
+    renameProfile(id: string, name: string): Promise<void>
+    /** 저장한 로그인과 그 프로필의 탭도 함께 없앤다. */
+    deleteProfile(id: string): Promise<void>
+    /** 보던 주소를 다른 프로필로 다시 연다. */
+    switchProfile(pageId: string, profile: string): Promise<void>
     /** typed: 주소 줄에 적은 글. 주소가 아니면 검색한다. */
     navigate(id: string, url: string, typed?: boolean): Promise<void>
     /** 앞으로, 멈추기, 찾기, 확대 등. 찾기는 찾은 수를 준다. */
@@ -423,7 +432,7 @@ export interface PitterClient {
     permissions(): Promise<BrowserSitePermissions[]>
     setPermission(p: BrowserPermissionSet): Promise<void>
     /** 모든 사이트의 쿠키와 저장한 것을 지운다. */
-    clearData(): Promise<void>
+    clearData(profile?: string): Promise<void>
     /** 이 포트들 가운데 웹 페이지를 주는 것. */
     servers(ports: number[]): Promise<BrowserServer[]>
     download(id: string, a: BrowserDownloadAct): Promise<void>
@@ -980,7 +989,13 @@ export function createHttpClient(
       patch: (p) => call('/api/v1/settings', { method: 'PATCH', body: JSON.stringify(p) }),
     },
     browser: {
-      open: (url) => call('/api/v1/browser/pages', { method: 'POST', body: JSON.stringify({ url }) }),
+      open: (url, at) =>
+        call('/api/v1/browser/pages', { method: 'POST', body: JSON.stringify({ url, ...(at ? { at } : {}) }) }),
+      createProfile: (name) => call('/api/v1/browser/profiles', { method: 'POST', body: JSON.stringify({ name }) }),
+      renameProfile: (id, name) =>
+        call(`/api/v1/browser/profiles/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ name }) }),
+      deleteProfile: (id) => call(`/api/v1/browser/profiles/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+      switchProfile: (id, profile) => call(page(id, '/profile'), { method: 'PUT', body: JSON.stringify({ profile }) }),
       navigate: (id, url, typed) =>
         call(page(id, '/navigate'), { method: 'POST', body: JSON.stringify({ url, ...(typed ? { typed } : {}) }) }),
       act: (id, a) => call(page(id, '/act'), { method: 'POST', body: JSON.stringify(a) }),
@@ -1010,7 +1025,7 @@ export function createHttpClient(
       },
       permissions: async () => (await call<{ sites: BrowserSitePermissions[] }>('/api/v1/browser/permissions')).sites,
       setPermission: (p) => call('/api/v1/browser/permissions', { method: 'PUT', body: JSON.stringify(p) }),
-      clearData: () => call('/api/v1/browser/data', { method: 'DELETE' }),
+      clearData: (profile) => call(`/api/v1/browser/data${profile ? `?${q({ profile })}` : ''}`, { method: 'DELETE' }),
       servers: async (ports) =>
         (
           await call<{ servers: BrowserServer[] }>('/api/v1/browser/servers', {

@@ -4,6 +4,9 @@ import {
   BrowserAnswer,
   BrowserDownloadAct,
   BrowserPermissionSet,
+  BrowserOpen,
+  BrowserProfileName,
+  BrowserProfilePick,
   BrowserPrefsPatch,
   BrowserProbe,
   BrowserReturn,
@@ -79,7 +82,12 @@ export function mountBrowserRoutes(
     return id(c)
   }
   const pages = '/api/v1/browser/pages'
-  if (!phone) app.post(pages, (c) => withAddress(c, (url) => browser.openMine(url)))
+  if (!phone)
+    app.post(pages, async (c) => {
+      const body = BrowserOpen.safeParse(await c.req.json().catch(() => null))
+      if (!body.success) return c.json({ code: 'bad_request', message: '주소가 필요하다.' } satisfies ApiError, 400)
+      return run(c, () => browser.openMine(body.data.url, body.data.at))
+    })
   app.post(`${pages}/:id/navigate`, (c) => withAddress(c, (url, typed) => browser.navigate(pageId(c), url, typed)))
   app.post(`${pages}/:id/back`, (c) => run(c, () => browser.back(pageId(c))))
   app.post(`${pages}/:id/reload`, (c) => run(c, () => browser.reload(pageId(c))))
@@ -117,7 +125,21 @@ export function mountBrowserRoutes(
       if (!body.success) return c.json({ code: 'bad_request', message: '모르는 권한이다.' } satisfies ApiError, 400)
       return run(c, () => browser.permit(body.data))
     })
-    app.delete('/api/v1/browser/data', (c) => run(c, () => browser.clearData()))
+    app.delete('/api/v1/browser/data', (c) => run(c, () => browser.clearData(c.req.query('profile') || undefined)))
+    const profiles = '/api/v1/browser/profiles'
+    const withName = async (c: Context, fn: (name: string) => object | void) => {
+      const body = BrowserProfileName.safeParse(await c.req.json().catch(() => null))
+      if (!body.success) return c.json({ code: 'bad_request', message: '이름이 필요하다.' } satisfies ApiError, 400)
+      return run(c, () => fn(body.data.name))
+    }
+    app.post(profiles, (c) => withName(c, (name) => browser.createProfile(name)))
+    app.put(`${profiles}/:id`, (c) => withName(c, (name) => browser.renameProfile(id(c), name)))
+    app.delete(`${profiles}/:id`, (c) => run(c, () => browser.deleteProfile(id(c))))
+    app.put(`${pages}/:id/profile`, async (c) => {
+      const body = BrowserProfilePick.safeParse(await c.req.json().catch(() => null))
+      if (!body.success) return c.json({ code: 'bad_request', message: '프로필이 필요하다.' } satisfies ApiError, 400)
+      return run(c, () => browser.switchProfile(id(c), body.data.profile))
+    })
     app.post('/api/v1/browser/servers', async (c) => {
       const body = BrowserProbe.safeParse(await c.req.json().catch(() => null))
       if (!body.success) return c.json({ code: 'bad_request', message: '포트가 필요하다.' } satisfies ApiError, 400)

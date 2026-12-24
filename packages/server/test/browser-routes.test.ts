@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { BrowserPage, RemoteStatus, ServerMessage } from '@pitter/protocol'
+import { BROWSER_PREFS, type BrowserPage, type RemoteStatus, type ServerMessage } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import WebSocket from 'ws'
 import { startPitterServer } from '../src/index.js'
@@ -67,7 +67,8 @@ test('로컬 화면은 탭을 열고 옮기고 닫으며, 바뀐 목록을 WebSo
         v: 1,
         type: 'browser.changed',
         available: true,
-        prefs: { home: '', zoom: 100 },
+        prefs: BROWSER_PREFS,
+        profiles: [],
         pages: [],
         spaces: [],
         downloads: [],

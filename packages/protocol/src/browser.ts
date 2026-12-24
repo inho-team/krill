@@ -34,6 +34,8 @@ export type BrowserPage = {
   error?: { code: number; text: string }
   /** 이 컴퓨터의 개발 서버라 인증서를 믿고 열 수 있다. */
   trustable?: true
+  /** 쿠키와 로그인을 따로 두는 프로필. 없으면 기본 프로필이다. */
+  profile?: string
   /** 이 페이지를 새 창으로 연 페이지. */
   openerId?: string
   /** 뒤에서 열린 새 창(⌘클릭). */
@@ -133,12 +135,47 @@ export type BrowserDownloadAct = z.infer<typeof BrowserDownloadAct>['do']
 export type BrowserVisit = { url: string; title: string; at: number; count: number; icon?: string }
 /** 확대 단계(%). Chrome과 같다. */
 export const BROWSER_ZOOMS = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500]
-/** home이 빈 글이면 새 탭 화면을 연다. zoom은 사이트마다 정하지 않았을 때의 확대 비율이다. */
-export type BrowserPrefs = { home: string; zoom: number }
+/** 쿠키와 로그인을 따로 두는 브라우저. owner는 프로젝트나 워크트리에 맞춰 스스로 만든 것이다. */
+export type BrowserProfile = { id: string; name: string; owner?: string }
+export const BrowserProfileName = z.object({ name: z.string().trim().min(1).max(50) }).strict()
+/** 새 탭의 프로필을 정하는 단위: 모두 같게, 프로젝트마다, 워크트리마다. orca의 browserProfileScope와 같다. */
+export const BROWSER_PROFILE_SCOPES = ['shared', 'project', 'worktree'] as const
+export type BrowserProfileScope = (typeof BROWSER_PROFILE_SCOPES)[number]
+export const BrowserProfilePick = z.object({ profile: z.string().min(1).max(100) }).strict()
+/** 새 탭을 연 자리. 프로필을 고르는 데만 쓴다. */
+const Place = z.object({ id: z.string().min(1).max(4096), name: z.string().max(300) }).strict()
+export const BrowserPlace = z.object({ project: Place.optional(), worktree: Place.optional() }).strict()
+export type BrowserPlace = z.infer<typeof BrowserPlace>
+export const BrowserOpen = z.object({ url: z.string().max(8192), at: BrowserPlace.optional() }).strict()
+/** 기본 프로필을 가리키는 id. */
+export const DEFAULT_PROFILE = 'default'
+
+/**
+ * home이 빈 글이면 새 탭 화면을 연다. zoom은 사이트마다 정하지 않았을 때의 확대 비율이다.
+ * profile은 새 탭의 프로필이고, projects는 프로젝트마다 따로 고른 것이다(scope보다 먼저다).
+ */
+export type BrowserPrefs = {
+  home: string
+  zoom: number
+  profile: string
+  scope: BrowserProfileScope
+  projects: Record<string, string>
+}
+export const BROWSER_PREFS: BrowserPrefs = {
+  home: '',
+  zoom: 100,
+  profile: DEFAULT_PROFILE,
+  scope: 'shared',
+  projects: {},
+}
 export const BrowserPrefsPatch = z
   .object({
     home: z.string().max(8192),
     zoom: z.number().refine((n) => BROWSER_ZOOMS.includes(n)),
+    profile: z.string().min(1).max(100),
+    scope: z.enum(BROWSER_PROFILE_SCOPES),
+    /** 프로필을 null로 보내면 그 프로젝트는 다시 scope를 따른다. */
+    project: z.object({ id: z.string().min(1).max(4096), profile: z.string().max(100).nullable() }).strict(),
   })
   .partial()
   .strict()
@@ -232,6 +269,8 @@ export type BrowserSnapshot = {
   /** 주소 줄에 적은 말을 찾을 곳. */
   search?: BrowserSearch
   prefs?: BrowserPrefs
+  /** 기본 프로필을 뺀 나머지. */
+  profiles?: BrowserProfile[]
 }
 
 /** 폰에는 내 탭(pages), 로그인 상태, 받은 파일을 빼고 보낸다. */

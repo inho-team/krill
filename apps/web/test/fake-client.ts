@@ -514,6 +514,13 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         await browser(`open ${url}`)
         return { id: 'me-p1', url, title: '', loading: true, canGoBack: false }
       },
+      createProfile: async (name) => {
+        await browser(`create profile ${name}`)
+        return { id: 'new', name }
+      },
+      renameProfile: (id, name) => browser(`rename profile ${id} ${name}`),
+      deleteProfile: (id) => browser(`delete profile ${id}`),
+      switchProfile: (id, to) => browser(`switch ${id} ${to}`),
       navigate: (id, url) => browser(`navigate ${id} ${url}`),
       act: async (id, a) => {
         await browser(`act ${id} ${JSON.stringify(a)}`)

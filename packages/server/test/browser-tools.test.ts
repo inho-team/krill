@@ -157,7 +157,7 @@ test('색 구성과 너비 맞춤은 사이트마다 기억하고, 기본 확대
 test('홈은 열 수 있는 주소만 받는다', () => {
   const t = rig()
   t.service.setPrefs({ home: ' a.example ' })
-  expect(t.service.snapshot().prefs).toEqual({ home: 'https://a.example/', zoom: 100 })
+  expect(t.service.snapshot().prefs).toMatchObject({ home: 'https://a.example/', zoom: 100 })
   expect(() => t.service.setPrefs({ home: 'http://127.0.0.1:47800/' })).toThrow(
     expect.objectContaining({ code: 'blocked_url' }),
   )
@@ -239,4 +239,55 @@ test('내린 탭은 다시 볼 때 열고, 고른 화면 크기와 소리를 되
     'act me-p1 {"do":"mute","on":true}',
   ])
   expect(page(t.service)).not.toHaveProperty('sleeping')
+})
+
+test('프로필마다 따로 열고, 탭과 함께 기억하고, 새 창은 연 탭을 따른다', async () => {
+  const t = rig()
+  const work = t.service.createProfile('일')
+  t.service.openMine('https://a.example/')
+  t.service.switchProfile('me-p1', work.id)
+  expect(t.fake.calls.slice(-2)).toEqual(['close me-p1', `open me-p1 user https://a.example/ in ${work.id}`])
+  expect(page(t.service)).toMatchObject({ profile: work.id, loading: true })
+  expect(t.fake.events.popup('me-p1', 'https://b.example/', false)).toBe('me-p2')
+  t.fake.events.openFrom('me-p1', { url: 'https://c.example/' }, true)
+  expect([2, 3].map((n) => page(t.service, `me-p${n}`)?.profile)).toEqual([work.id, work.id])
+  t.service.openMine('https://d.example/')
+  // 다시 켜도 같은 프로필이다.
+  const again = rig(t.settings)
+  expect(again.service.snapshot().pages.map((p) => p.profile)).toEqual([work.id, work.id, work.id, undefined])
+  // 닫은 탭도 그 프로필로 되살린다.
+  t.service.closePage('me-p2')
+  expect(t.service.reopen()?.profile).toBe(work.id)
+  // 지우면 그 프로필의 탭도 닫는다.
+  t.service.setPrefs({ profile: work.id, project: { id: 'h/r', profile: work.id } })
+  await t.service.deleteProfile(work.id)
+  expect(t.service.snapshot().pages.map((p) => p.url)).toEqual(['https://d.example/'])
+  expect(t.fake.calls.at(-1)).toBe(`drop profile ${work.id}`)
+  expect(t.service.prefs).toMatchObject({ profile: 'default', projects: {} })
+  expect(t.service.reopen()).toBeUndefined()
+  expect(() => t.service.switchProfile('me-p4', 'gone')).toThrow(expect.objectContaining({ code: 'bad_request' }))
+})
+
+test('새 탭의 프로필은 프로젝트에 고른 것, 나누는 단위, 기본 순서로 정한다', () => {
+  const t = rig()
+  const at = (n: string) => ({ project: { id: 'h/r', name: '앱' }, worktree: { id: `h/${n}`, name: `앱 · ${n}` } })
+  const opened = (n: string) => {
+    const { profile } = t.service.openMine('https://a.example/', at(n))
+    return t.service.profiles.find((p) => p.id === profile)?.name
+  }
+  const side = t.service.createProfile('부업')
+  expect(opened('x')).toBeUndefined()
+  t.service.setPrefs({ profile: side.id })
+  expect(opened('x')).toBe('부업')
+  t.service.setPrefs({ scope: 'project' })
+  expect([opened('x'), opened('y')]).toEqual(['앱', '앱'])
+  t.service.setPrefs({ scope: 'worktree' })
+  expect([opened('x'), opened('y'), opened('x')]).toEqual(['앱 · x', '앱 · y', '앱 · x'])
+  expect(t.service.profiles).toHaveLength(4)
+  t.service.setPrefs({ project: { id: 'h/r', profile: side.id } })
+  expect(opened('x')).toBe('부업')
+  t.service.setPrefs({ project: { id: 'h/r', profile: null } })
+  expect(opened('x')).toBe('앱 · x')
+  // 워크트리를 고르지 않았으면 새 탭에 고른 프로필이다.
+  expect(t.service.openMine('https://a.example/').profile).toBe(side.id)
 })

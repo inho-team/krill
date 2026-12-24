@@ -38,12 +38,14 @@ import { BROWSER_PROMPT } from './commands.js'
 import { freePath } from './downloads.js'
 import { SWIPE_SHOW } from './swipe/channels.js'
 import { trackSwipe } from './swipe/track.js'
-import { createLoginStore, mergeStorage, type Cipher, type Login } from './login-store.js'
+import { createLoginStore, mergeStorage, type Cipher, type Login, type LoginStore } from './login-store.js'
 
 type Page = {
   id: string
   spaceId: string
   owner: 'user' | 'agent'
+  /** 쿠키와 로그인을 두는 곳. 에이전트는 공간마다, 나는 프로필마다 하나다. */
+  jar: string
   view: WebContentsView
   placed: boolean
   /** 주소 줄에서 옮긴 뒤 아직 놓이지 않았으면, 놓일 때 초점을 준다. */
@@ -80,6 +82,10 @@ type Page = {
   /** 마지막으로 막힌 인증서. */
   cert?: { host: string; fingerprint: string }
 }
+/** 기본 프로필의 쿠키를 두는 곳. 다른 프로필은 뒤에 id가 붙는다. */
+const ME = 'me'
+const jarOf = (profile?: string) => (profile ? `${ME}-${profile}` : ME)
+const isMine = (jar: string) => jar === ME || jar.startsWith(`${ME}-`)
 type AskAnswer = { ok: boolean; text?: string | undefined; user?: string | undefined; password?: string | undefined }
 type NewAsk<T = PageAsk> = T extends unknown ? Omit<T, 'id'> : never
 export type Rect = { x: number; y: number; width: number; height: number }
@@ -253,8 +259,6 @@ export function createBrowserHost(opts: {
       return true
     },
   })
-  /** 내 탭에서 본 localStorage. 저장할 때 쓴다. */
-  let storage: Login['storage'] = {}
   const sessions = new Map<string, { ses: Session; items: Set<DownloadItem> }>()
   let events: BrowserHostEvents | undefined
   let stage: BrowserWindow | undefined
@@ -466,9 +470,9 @@ export function createBrowserHost(opts: {
    */
   const spaceAnswers = new Map<string, boolean>()
   const answered = (spaceId: string, from: string, kind: string) =>
-    spaceId === 'me' ? events?.answered(from, kind) : spaceAnswers.get(keyOf(spaceId, from, kind))
+    isMine(spaceId) ? events?.answered(from, kind) : spaceAnswers.get(keyOf(spaceId, from, kind))
   const remember = (spaceId: string, from: string, kinds: string[], ok: boolean) => {
-    if (spaceId === 'me') return events?.remember(from, kinds, ok)
+    if (isMine(spaceId)) return events?.remember(from, kinds, ok)
     for (const k of kinds) spaceAnswers.set(keyOf(spaceId, from, k), ok)
   }
   const keyOf = (spaceId: string, from: string, kind: string) => `${spaceId} ${from} ${kind}`
@@ -624,11 +628,13 @@ export function createBrowserHost(opts: {
       })
     })
     if (owner === 'user') ses.registerPreloadScript({ type: 'frame', filePath: opts.preload })
-    if (owner === 'user') ses.cookies.on('changed', () => login.touch())
+    if (owner === 'user') ses.cookies.on('changed', () => loginOf(spaceId).touch())
     return ses
   }
 
-  const me = () => sessionOf('me', 'user')
+  /** 내 로그인을 둔 곳마다 파일 하나. 기본 프로필은 'me'다. */
+  const logins = new Map<string, LoginStore & { storage: Login['storage'] }>()
+  const states = new Map<string, 'locked' | 'off'>()
   /** 내 탭 하나의 localStorage를 적어 둔다. 제때 답하지 않으면 앞서 적은 값을 그대로 둔다. */
   const note = async (p: Page, limitMs: number) => {
     const wc = p.view.webContents
@@ -642,29 +648,44 @@ export function createBrowserHost(opts: {
     ])
     clearTimeout(limit)
     // 읽는 사이 옮겨 갔으면 다른 사이트의 것이다.
-    if (raw !== undefined && !wc.isDestroyed() && origin(wc.getURL()) === from) storage[from] = entriesOf(raw)
+    if (raw !== undefined && !wc.isDestroyed() && origin(wc.getURL()) === from)
+      loginOf(p.jar).storage[from] = entriesOf(raw)
   }
-  const login = createLoginStore({
-    file: opts.loginFile,
-    cipher: opts.cipher,
-    read: async () => {
-      await Promise.all([...pages.values()].filter((p) => p.owner === 'user').map((p) => note(p, SAVE_READ_MS)))
-      return { cookies: await readCookies(me()), storage }
-    },
-    restore: async (saved) => {
-      storage = mergeStorage(saved.storage, storage)
-      for (const o of Object.keys(saved.storage)) visited('me').add(o)
-      // 먼저 열어 쓰던 것이 있으면 그것이 새 것이다.
-      await Promise.all([writeCookies(me(), saved.cookies, true), writeStorage(me(), saved.storage, true)])
-    },
-    state: (s) => events?.login(s),
-  })
+  const loginOf = (jar: string) => {
+    const known = logins.get(jar)
+    if (known) return known
+    const ses = () => sessionOf(jar, 'user')
+    const login = createLoginStore({
+      file: loginFile(jar),
+      cipher: opts.cipher,
+      read: async () => {
+        await Promise.all([...pages.values()].filter((p) => p.jar === jar).map((p) => note(p, SAVE_READ_MS)))
+        return { cookies: await readCookies(ses()), storage: made.storage }
+      },
+      restore: async (saved) => {
+        made.storage = mergeStorage(saved.storage, made.storage)
+        for (const o of Object.keys(saved.storage)) visited(jar).add(o)
+        // 먼저 열어 쓰던 것이 있으면 그것이 새 것이다.
+        await Promise.all([writeCookies(ses(), saved.cookies, true), writeStorage(ses(), saved.storage, true)])
+      },
+      state: (s) => {
+        if (s === 'ready') states.delete(jar)
+        else states.set(jar, s)
+        const all = [...states.values()]
+        events?.login(all.includes('off') ? 'off' : (all[0] ?? 'ready'))
+      },
+    })
+    const made = Object.assign(login, { storage: {} as Login['storage'] })
+    logins.set(jar, made)
+    return made
+  }
+  const loginFile = (jar: string) => (jar === ME ? opts.loginFile : `${opts.loginFile}-${jar.slice(ME.length + 1)}`)
 
-  const add = (p: Pick<Page, 'id' | 'spaceId' | 'owner'>, webContents?: WebContents): Page => {
+  const add = (p: Pick<Page, 'id' | 'spaceId' | 'owner' | 'jar'>, webContents?: WebContents): Page => {
     const view = new WebContentsView({
       ...(webContents ? { webContents } : {}),
       webPreferences: {
-        session: sessionOf(p.spaceId, p.owner),
+        session: sessionOf(p.jar, p.owner),
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
@@ -695,8 +716,8 @@ export function createBrowserHost(opts: {
     // 주소로 옮긴 뒤 그 출처를 기억한다.
     const seen = () => {
       const from = wc.isDestroyed() ? '' : origin(wc.getURL())
-      if (/^https?:/.test(from)) visited(p.spaceId).add(from)
-      if (p.owner === 'user') login.touch()
+      if (/^https?:/.test(from)) visited(p.jar).add(from)
+      if (p.owner === 'user') loginOf(p.jar).touch()
     }
     const onInput = (type: string) => {
       if (type !== 'mouseDown' && type !== 'keyDown' && type !== 'rawKeyDown') return
@@ -830,7 +851,7 @@ export function createBrowserHost(opts: {
     // 다운로드나 취소로 끝난 이동이면 원래 주소로 되돌린다. 앞의 읽기가 끝난 알림은 새 이동을 시작한
     // 뒤에도 오므로, 잠깐 뒤에 정말 멈췄는지 보고 알린다.
     wc.on('did-stop-loading', () => {
-      if (p.owner === 'user') login.touch()
+      if (p.owner === 'user') loginOf(p.jar).touch()
       setTimeout(() => {
         if (wc.isDestroyed() || wc.isLoading()) return
         // 실제 주소를 먼저 알려야, 열다 만 주소가 방문 기록에 남지 않는다.
@@ -938,7 +959,7 @@ export function createBrowserHost(opts: {
         // Electron이 만든 webContents를 그대로 써야 opener가 이어진다(로그인 팝업).
         createWindow: (o) => {
           const made = (o as { webContents?: WebContents }).webContents
-          const child = add({ id, spaceId: p.spaceId, owner: p.owner }, made)
+          const child = add({ id, spaceId: p.spaceId, owner: p.owner, jar: p.jar }, made)
           if (!made) void child.view.webContents.loadURL(url || 'about:blank').catch(() => {})
           if (p.owner === 'agent') events?.opened(id)
           return child.view.webContents
@@ -1016,7 +1037,7 @@ export function createBrowserHost(opts: {
 
   const icons = new Map<string, Promise<{ type: string; data: Uint8Array } | undefined>>()
   const fetchIcon = async (url: string) => {
-    const r = await me().fetch(url, { signal: AbortSignal.timeout(ICON_MS) })
+    const r = await sessionOf(ME, 'user').fetch(url, { signal: AbortSignal.timeout(ICON_MS) })
     const type = r.headers.get('content-type')?.split(';')[0]?.trim() ?? ''
     if (!r.ok || !/^image\/[a-z0-9.+-]+$/i.test(type) || Number(r.headers.get('content-length') ?? 0) > ICON_MAX) {
       await r.body?.cancel().catch(() => {})
@@ -1051,6 +1072,7 @@ export function createBrowserHost(opts: {
     const wc = p.view.webContents
     const at = URL.parse(wc.getURL())
     if (!at || !/^https?:$/.test(at.protocol)) return
+    const login = loginOf(p.jar)
     await login.ready()
     const { cookies } = wc.session
     for (const c of await cookies.get({ url: at.href })) {
@@ -1058,8 +1080,8 @@ export function createBrowserHost(opts: {
       await cookies.remove(`${c.secure ? 'https' : 'http'}://${host}${c.path ?? '/'}`, c.name)
     }
     await wc.session.clearStorageData({ origin: at.origin })
-    delete storage[at.origin]
-    visited('me').delete(at.origin)
+    delete login.storage[at.origin]
+    visited(p.jar).delete(at.origin)
     login.touch()
     if (!wc.isDestroyed()) wc.reload()
   }
@@ -1140,12 +1162,14 @@ export function createBrowserHost(opts: {
     }
     if (p.owner !== 'user') return load()
     p.next = url
-    void login.ready().then(() => {
-      // 기다리는 사이 다른 주소로 바꿨으면 그쪽만 연다.
-      if (p.next !== url) return
-      delete p.next
-      load()
-    })
+    void loginOf(p.jar)
+      .ready()
+      .then(() => {
+        // 기다리는 사이 다른 주소로 바꿨으면 그쪽만 연다.
+        if (p.next !== url) return
+        delete p.next
+        load()
+      })
   }
 
   return {
@@ -1154,8 +1178,8 @@ export function createBrowserHost(opts: {
       // 이전 실행이 비정상 종료로 남긴 에이전트 다운로드를 지운다. 두 번째로 켠 앱은 건드리지 않는다.
       if (app.hasSingleInstanceLock()) rmSync(opts.downloadsDir, { recursive: true, force: true })
     },
-    open: ({ pageId, spaceId, owner, url }) => {
-      const p = add({ id: pageId, spaceId, owner })
+    open: ({ pageId, spaceId, owner, url, profile }) => {
+      const p = add({ id: pageId, spaceId, owner, jar: owner === 'user' ? jarOf(profile) : spaceId })
       // 빈 새 탭은 읽지 않는다. 늦게 끝난 about:blank가 바로 적은 주소를 덮고, 뒤로 가기에도 남는다.
       if (owner === 'user' && url === 'about:blank') return events?.state(pageId, { loading: false })
       if (owner === 'user') return go(p, url)
@@ -1247,13 +1271,28 @@ export function createBrowserHost(opts: {
       }
       return icon
     },
-    clearData: async () => {
+    clearData: async (profile) => {
+      const jar = jarOf(profile)
+      const login = loginOf(jar)
       await login.ready()
-      storage = {}
-      visited('me').clear()
-      await Promise.all([me().clearStorageData(), me().clearCache(), me().clearAuthCache()])
+      login.storage = {}
+      visited(jar).clear()
+      const ses = sessionOf(jar, 'user')
+      await Promise.all([ses.clearStorageData(), ses.clearCache(), ses.clearAuthCache()])
       login.touch()
-      for (const p of pages.values()) if (p.owner === 'user') live(p.id)?.reload()
+      for (const p of pages.values()) if (p.jar === jar) live(p.id)?.reload()
+    },
+    dropProfile: async (profile) => {
+      const jar = jarOf(profile)
+      logins.get(jar)?.stop()
+      logins.delete(jar)
+      states.delete(jar)
+      origins.delete(jar)
+      const known = sessions.get(jar)
+      sessions.delete(jar)
+      for (const item of known?.items ?? []) item.cancel()
+      rmSync(loginFile(jar), { force: true })
+      if (known) await Promise.all([known.ses.clearStorageData(), known.ses.clearCache(), known.ses.clearAuthCache()])
     },
     download: (id, a) => {
       const d = downloads.get(id)
@@ -1274,7 +1313,7 @@ export function createBrowserHost(opts: {
       if (p.owner !== 'user') return shut()
       // 닫기 전에 localStorage를 적어 둔다. 멈춘 페이지는 기다리지 않는다.
       void note(p, CLOSE_READ_MS).finally(() => {
-        login.touch()
+        loginOf(p.jar).touch()
         shut()
       })
     },
@@ -1330,7 +1369,8 @@ export function createBrowserHost(opts: {
       return d.type !== 'prompt' && response === 0
     },
     copyLogin: async (from, to, site) => {
-      const open = (id: string) => sessionOf(id, id === 'me' ? 'user' : 'agent')
+      const open = (id: string) => sessionOf(id, id === ME ? 'user' : 'agent')
+      const login = loginOf(ME)
       // 되살리기 전에는 저장하지 않으므로, 내 브라우저로 옮길 때도 먼저 연다.
       await login.ready()
       if (from === 'me' && login.locked)
@@ -1339,13 +1379,13 @@ export function createBrowserHost(opts: {
       if (to === 'me') {
         // 내 탭이 아직 열지 않은 출처도 저장되게 한다.
         for (const o of visited(from)) if (belongs(URL.parse(o)?.hostname ?? '', site)) visited('me').add(o)
-        storage = mergeStorage(storage, copied)
+        login.storage = mergeStorage(login.storage, copied)
         login.touch()
       }
       return count
     },
-    resetLogin: () => login.reset(),
-    flush: () => login.flush(),
+    resetLogin: () => logins.forEach((l) => l.reset()),
+    flush: async () => void (await Promise.all([...logins.values()].map((l) => l.flush()))),
     cdp: async (pageId) => {
       const p = pages.get(pageId)
       if (p?.owner !== 'agent') throw new Error(`에이전트 페이지가 아니다: ${pageId}`)

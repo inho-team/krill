@@ -28,6 +28,8 @@ export type LoginStore = {
   flush(limitMs?: number): Promise<void>
   /** 열지 못한 파일을 지우고 새로 저장하기 시작한다. */
   reset(): void
+  /** 더는 저장하지 않는다. 프로필을 지울 때 쓴다. */
+  stop(): void
 }
 
 const WAIT_MS = 1500
@@ -44,7 +46,7 @@ export function createLoginStore(opts: {
   waitMs?: number
   saveMs?: number
 }): LoginStore {
-  let state: 'new' | 'locked' | 'ready' | 'off' = 'new'
+  let state: 'new' | 'locked' | 'ready' | 'off' | 'gone' = 'new'
   let started: Promise<void> | undefined
   let dirty = false
   let timer: NodeJS.Timeout | undefined
@@ -88,6 +90,7 @@ export function createLoginStore(opts: {
     dirty = false
     try {
       const data = await cipher.seal(JSON.stringify({ v: 1, ...(await opts.read()) }))
+      if ((state as string) === 'gone') return
       const next = `${file}.next`
       writeFileSync(next, data, { mode: 0o600 })
       renameSync(next, file)
@@ -119,6 +122,10 @@ export function createLoginStore(opts: {
       let limit: NodeJS.Timeout | undefined
       await Promise.race([saveNow(), new Promise((r) => (limit = setTimeout(r, limitMs)))])
       clearTimeout(limit)
+    },
+    stop: () => {
+      clearTimeout(timer)
+      state = 'gone'
     },
     reset: () => {
       if (state !== 'off') return

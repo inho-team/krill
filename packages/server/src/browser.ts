@@ -3,8 +3,11 @@ import { EventEmitter } from 'node:events'
 import type { Cdp, Mouse, Operator, Rect } from '@pitter/browser'
 import {
   BROWSER_PERMISSIONS,
+  BROWSER_PREFS,
+  BROWSER_PROFILE_SCOPES,
   BROWSER_SEARCHES,
   BROWSER_ZOOMS,
+  DEFAULT_PROFILE,
   searchUrl,
   type BrowserAct,
   type BrowserDownload,
@@ -13,8 +16,10 @@ import {
   type BrowserLoginState,
   type BrowserPage,
   type BrowserPermissionSet,
+  type BrowserPlace,
   type BrowserPrefs,
   type BrowserPrefsPatch,
+  type BrowserProfile,
   type BrowserSearch,
   type BrowserSitePermissions,
   type BrowserSnapshot,
@@ -32,7 +37,8 @@ export type SiteDisplay = { zoom: number; scheme?: 'light' | 'dark'; fit?: true 
 /** 페이지를 실제로 띄우는 쪽(Electron). 공간과 한도는 모르고 시키는 일만 한다. */
 export interface BrowserHost {
   bind(events: BrowserHostEvents): void
-  open(p: { pageId: string; spaceId: string; owner: BrowserOwner; url: string }): void
+  /** profile은 내 페이지에만 있다. 없으면 기본 프로필이다. */
+  open(p: { pageId: string; spaceId: string; owner: BrowserOwner; url: string; profile?: string }): void
   navigate(pageId: string, url: string): void
   back(pageId: string): void
   reload(pageId: string): void
@@ -41,8 +47,10 @@ export interface BrowserHost {
   display(pageId: string, d: SiteDisplay): void
   /** 사이트 아이콘을 내 브라우저의 통신으로 받는다. 그림이 아니면 undefined. */
   icon(url: string): Promise<{ type: string; data: Uint8Array } | undefined>
-  /** 내 브라우저의 쿠키와 사이트 데이터를 모두 지운다. */
-  clearData(): Promise<void>
+  /** 한 프로필의 쿠키와 사이트 데이터를 모두 지운다. */
+  clearData(profile?: string): Promise<void>
+  /** 프로필과 저장한 로그인을 없앤다. 페이지를 모두 닫은 뒤 부른다. */
+  dropProfile(profile: string): Promise<void>
   download(id: string, a: Exclude<BrowserDownloadAct, 'clear'>): void
   close(pageId: string): void
   /** 에이전트 페이지의 CDP 통로. 페이지가 명령을 받을 수 있을 때 끝난다. 내 페이지는 거절한다. */
@@ -139,6 +147,8 @@ const ZOOM_KEY = 'browser.zoom'
 const LOOK_KEY = 'browser.look'
 const PERMISSION_KEY = 'browser.permissions'
 const PREFS_KEY = 'browser.prefs'
+const PROFILES_KEY = 'browser.profiles'
+const MAX_PROFILES = 50
 const ZOOMS = BROWSER_ZOOMS
 /** 웹 주소이거나 페이지에 든 작은 그림만 아이콘으로 쓴다. */
 const isIcon = (url: string) =>
@@ -166,7 +176,7 @@ export class BrowserService extends EventEmitter {
   readonly history: BrowserHistory
   private downloads: BrowserDownload[] = []
   /** 사용자가 닫은 탭의 주소. 마지막 것이 뒤다. */
-  private readonly closed: string[] = []
+  private readonly closed: SavedTab[] = []
   /** 탭마다 마지막으로 기록한 주소. 새로고침을 새 방문으로 세지 않는다. */
   private readonly visited = new Map<string, string>()
   /** 목록에서 지운 받은 파일. */
@@ -250,7 +260,8 @@ export class BrowserService extends EventEmitter {
     const saved = opts.store.getSetting<unknown>(TABS_KEY, [])
     for (const raw of Array.isArray(saved) ? saved.slice(0, MAX_PAGES.user) : []) {
       try {
-        this.add(this.me, { url: this.address(String(raw)), loading: false, sleeping: true })
+        const { url, profile } = savedTab(raw)
+        this.add(this.me, { ...this.inProfile(profile), url: this.address(url), loading: false, sleeping: true })
       } catch {
         // 지금은 열 수 없는 주소(막은 포트 등)는 건너뛴다.
       }
@@ -268,6 +279,7 @@ export class BrowserService extends EventEmitter {
             downloads: this.downloads.filter((d) => !this.cleared.has(d.id)),
             search: this.search,
             prefs: this.prefs,
+            profiles: this.profiles,
           }
         : {}),
     }
@@ -289,16 +301,103 @@ export class BrowserService extends EventEmitter {
 
   get prefs(): BrowserPrefs {
     const saved = this.opts.store.getSetting<Partial<BrowserPrefs>>(PREFS_KEY, {})
+    const known = (id: unknown): id is string => id === DEFAULT_PROFILE || this.profiles.some((p) => p.id === id)
     return {
       home: saved.home ?? '',
       zoom: ZOOMS.includes(saved.zoom ?? 0) ? saved.zoom! : 100,
+      profile: known(saved.profile) ? saved.profile : DEFAULT_PROFILE,
+      scope: BROWSER_PROFILE_SCOPES.includes(saved.scope!) ? saved.scope! : BROWSER_PREFS.scope,
+      projects: Object.fromEntries(Object.entries(saved.projects ?? {}).filter(([, id]) => known(id))),
     }
+  }
+
+  get profiles(): BrowserProfile[] {
+    return this.opts.store.getSetting<BrowserProfile[]>(PROFILES_KEY, [])
+  }
+
+  private set profiles(all: BrowserProfile[]) {
+    this.opts.store.setSetting(PROFILES_KEY, all)
+  }
+
+  createProfile(name: string, owner?: string): BrowserProfile {
+    const all = this.profiles
+    if (all.length >= MAX_PROFILES)
+      throw new BrowserError('limit_reached', `프로필은 ${MAX_PROFILES}개까지 만들 수 있다.`)
+    const made = { id: randomBytes(6).toString('hex'), name, ...(owner ? { owner } : {}) }
+    this.profiles = [...all, made]
+    this.refresh()
+    return made
+  }
+
+  renameProfile(id: string, name: string): void {
+    this.knownProfile(id)
+    this.profiles = this.profiles.map((p) => (p.id === id ? { ...p, name } : p))
+    this.refresh()
+  }
+
+  /** 프로필을 쓰던 탭도 닫는다. */
+  async deleteProfile(id: string): Promise<void> {
+    this.knownProfile(id)
+    for (const p of this.me.pages.values()) if (p.profile === id) this.closePage(p.id)
+    for (let i = this.closed.length; i--;) if (this.closed[i]!.profile === id) this.closed.splice(i, 1)
+    this.profiles = this.profiles.filter((p) => p.id !== id)
+    // 없앤 프로필을 가리키던 설정은 읽을 때 걸러진다. 다시 적어 남기지 않는다.
+    this.opts.store.setSetting(PREFS_KEY, this.prefs)
+    this.refresh()
+    await this.host().dropProfile(id)
+  }
+
+  /** 보던 주소를 다른 프로필로 다시 연다. 적던 글과 앞뒤 기록은 사라진다. */
+  switchProfile(pageId: string, id: string): void {
+    const page = this.mine(pageId)
+    if (id !== DEFAULT_PROFILE) this.knownProfile(id)
+    if ((page.profile ?? DEFAULT_PROFILE) === id) return
+    // 앞 프로필의 페이지와 이어지는 것은 두고 간다.
+    const { id: same, url, title, view, muted } = page
+    if (!page.sleeping) this.host().close(pageId)
+    const next: BrowserPage = {
+      id: same,
+      url,
+      title,
+      loading: false,
+      canGoBack: false,
+      ...(view ? { view } : {}),
+      ...(muted ? { muted } : {}),
+      ...this.inProfile(id),
+    }
+    this.me.pages.set(pageId, this.displayed(next))
+    this.wake(this.me, this.me.pages.get(pageId)!)
+  }
+
+  private knownProfile(id: string): void {
+    if (!this.profiles.some((p) => p.id === id)) throw new BrowserError('bad_request', `없는 프로필이다: ${id}`)
+  }
+
+  /** 페이지에 적을 프로필. 기본이거나 없어진 것이면 비운다. */
+  private inProfile(id: string | undefined): { profile?: string } {
+    return id && this.profiles.some((p) => p.id === id) ? { profile: id } : {}
+  }
+
+  /** 새 탭의 프로필: 프로젝트에 고른 것, 자리마다 따로 두는 것, 새 탭에 고른 것 순서다. */
+  private profileFor(at: BrowserPlace): string {
+    const { projects, scope, profile } = this.prefs
+    const picked = at.project && projects[at.project.id]
+    if (picked) return picked
+    const place = scope === 'shared' ? undefined : (at[scope] ?? at.worktree)
+    if (!place) return profile
+    const key = `${scope}:${place.id}`
+    return (this.profiles.find((p) => p.owner === key) ?? this.createProfile(place.name || place.id, key)).id
   }
 
   setPrefs(p: BrowserPrefsPatch): void {
     const old = this.prefs
     const home = p.home?.trim()
-    const next = { ...old, ...p, ...(home === undefined ? {} : { home: home && this.address(home) }) }
+    const { project, ...rest } = p
+    for (const id of [p.profile, project?.profile]) if (id && id !== DEFAULT_PROFILE) this.knownProfile(id)
+    const projects = { ...old.projects }
+    if (project?.profile) projects[project.id] = project.profile
+    else if (project) delete projects[project.id]
+    const next = { ...old, ...rest, projects, ...(home === undefined ? {} : { home: home && this.address(home) }) }
     this.opts.store.setSetting(PREFS_KEY, next)
     if (next.zoom !== old.zoom) {
       // 기본값과 같아진 사이트는 이제 기본값을 따른다.
@@ -341,19 +440,20 @@ export class BrowserService extends EventEmitter {
     return !this.opts.pitterPorts().includes(port)
   }
 
-  clearData(): Promise<void> {
-    return this.host().clearData()
+  clearData(profile?: string): Promise<void> {
+    if (profile) this.knownProfile(profile)
+    return this.host().clearData(profile)
   }
 
-  openMine(address: string): BrowserPage {
-    return this.openIn(this.me, address)
+  openMine(address: string, at: BrowserPlace = {}): BrowserPage {
+    return this.openIn(this.me, address, this.inProfile(this.profileFor(at)))
   }
 
   /** 마지막에 닫은 탭을 다시 연다. 없으면 undefined. */
   reopen(): BrowserPage | undefined {
-    const url = this.closed.at(-1)
-    if (!url) return undefined
-    const page = this.openMine(url)
+    const last = this.closed.at(-1)
+    if (!last) return undefined
+    const page = this.openIn(this.me, last.url, this.inProfile(last.profile))
     this.closed.pop()
     return page
   }
@@ -438,7 +538,12 @@ export class BrowserService extends EventEmitter {
     if (!space || space.control !== 'user') return
     try {
       const url = 'url' in target ? target.url : searchUrl(target.search, this.search)
-      this.openIn(space, url, { openerId: pageId, ...(background ? { background: true } : {}) })
+      const { profile } = space.pages.get(pageId)!
+      this.openIn(space, url, {
+        openerId: pageId,
+        ...(profile ? { profile } : {}),
+        ...(background ? { background: true } : {}),
+      })
     } catch {
       // 한도를 넘었거나 막은 주소다. 새 창과 같이 조용히 거절한다.
     }
@@ -468,7 +573,8 @@ export class BrowserService extends EventEmitter {
 
   closePage(pageId: string): void {
     const page = this.mine(pageId)
-    if (/^https?:/.test(page.url)) this.closed.push(page.url)
+    if (/^https?:/.test(page.url))
+      this.closed.push({ url: page.url, ...(page.profile ? { profile: page.profile } : {}) })
     if (this.closed.length > MAX_CLOSED) this.closed.shift()
     this.remove(this.me, pageId)
     if (!page.sleeping) this.host().close(pageId)
@@ -637,7 +743,7 @@ export class BrowserService extends EventEmitter {
     const url = this.address(address)
     this.checkLimit(space)
     const page = this.add(space, { ...from, url, loading: true })
-    host.open({ pageId: page.id, spaceId: space.id, owner: space.owner, url: startUrl(space, url) })
+    host.open(opening(space, page))
     return space.pages.get(page.id) ?? page
   }
 
@@ -669,7 +775,7 @@ export class BrowserService extends EventEmitter {
   private wake(space: Space, page: BrowserPage, url = page.url): void {
     const { sleeping: _, ...rest } = page
     space.pages.set(page.id, { ...rest, url, loading: true })
-    this.host().open({ pageId: page.id, spaceId: space.id, owner: space.owner, url: startUrl(space, url) })
+    this.host().open(opening(space, { ...page, url }))
     // 새로 띄운 페이지에는 사용자가 고른 것이 없다.
     if (page.view) void this.host().act(page.id, { do: 'view', id: page.view })
     if (page.muted) void this.host().act(page.id, { do: 'mute', on: true })
@@ -729,7 +835,14 @@ export class BrowserService extends EventEmitter {
       // blob은 연 페이지가 만든 문서다(영수증·PDF). 내용은 그 사이트의 것이라 그대로 연다.
       const url = /^blob:https?:/.test(raw) ? raw : this.address(raw || 'about:blank')
       this.checkLimit(space)
-      const { id } = this.add(space, { url, loading: true, openerId, ...(background ? { background: true } : {}) })
+      const { profile } = space.pages.get(openerId)!
+      const { id } = this.add(space, {
+        url,
+        loading: true,
+        openerId,
+        ...(profile ? { profile } : {}),
+        ...(background ? { background: true } : {}),
+      })
       if (space.owner === 'agent') this.emit('agentPopup', openerId, id)
       return id
     } catch {
@@ -740,15 +853,30 @@ export class BrowserService extends EventEmitter {
   private changed(space: Space): void {
     if (this.closing) return
     if (space.owner === 'agent') return this.refresh()
-    const urls = [...space.pages.values()].map((p) => p.url).filter((u) => /^https?:/.test(u))
-    const text = JSON.stringify(urls)
+    const tabs = [...space.pages.values()]
+      .filter((p) => /^https?:/.test(p.url))
+      .map(({ url, profile }) => (profile ? { url, profile } : url))
+    const text = JSON.stringify(tabs)
     if (text !== this.saved) {
       this.saved = text
-      this.opts.store.setSetting(TABS_KEY, urls)
+      this.opts.store.setSetting(TABS_KEY, tabs)
     }
     this.emit('pages', this.snapshot())
   }
 }
 
 /** 에이전트 페이지는 빈 채로 띄운 뒤 CDP로 옮긴다. */
-const startUrl = (space: Space, url: string) => (space.control === 'agent' ? 'about:blank' : url)
+const opening = (space: Space, { id, url, profile }: BrowserPage) => ({
+  pageId: id,
+  spaceId: space.id,
+  owner: space.owner,
+  url: space.control === 'agent' ? 'about:blank' : url,
+  ...(profile ? { profile } : {}),
+})
+
+type SavedTab = { url: string; profile?: string }
+/** 기본 프로필의 탭은 주소만 적어 둔다. */
+function savedTab(raw: unknown): SavedTab {
+  const v = (typeof raw === 'object' && raw ? raw : { url: raw }) as { url?: unknown; profile?: unknown }
+  return { url: String(v.url), ...(typeof v.profile === 'string' ? { profile: v.profile } : {}) }
+}

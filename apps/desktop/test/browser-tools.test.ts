@@ -642,6 +642,37 @@ test('방문한 주소의 나머지를 채워 Enter로 연다', async () => {
   await shut(id)
 })
 
+test('프로필마다 쿠키와 localStorage가 따로다', async () => {
+  const id = await open(`${site.url}/?t=jar`)
+  await run('jar', `document.cookie = 'who=me; max-age=600'; localStorage.setItem('who', 'me')`)
+  const read = () => run<string>('jar', `document.cookie + '|' + localStorage.getItem('who')`)
+  const other = await app.evaluate(() => globalThis.pitterBrowser.createProfile('다른 나').id)
+  const move = async (to: string) => {
+    await app.evaluate((_e, a) => globalThis.pitterBrowser.switchProfile(a.id, a.to), { id, to })
+    await expect.poll(() => page(id), { timeout: 10_000 }).toMatchObject({ loading: false, title: 'jar' })
+  }
+  await move(other)
+  expect(await read()).not.toContain('me')
+  await win.locator('[data-active-pane] .browser-chip', { hasText: '다른 나' }).waitFor()
+  // 관리 창까지 눌러서 연다.
+  await win.locator('[data-active-pane]').getByRole('button', { name: 'Browser menu' }).click()
+  if (process.env.PITTER_SHOTS) await win.screenshot({ path: join(process.env.PITTER_SHOTS, 'profile-menu.png') })
+  await win.getByRole('menuitem', { name: 'Manage profiles…' }).click()
+  const manage = win.getByRole('dialog', { name: 'Browser profiles' })
+  await manage.waitFor()
+  if (process.env.PITTER_SHOTS) await win.screenshot({ path: join(process.env.PITTER_SHOTS, 'profiles.png') })
+  await win.keyboard.press('Escape')
+  await manage.waitFor({ state: 'detached' })
+  await run('jar', `localStorage.setItem('who', 'other')`)
+  await move('default')
+  expect(await read()).toContain('who=me')
+  expect(await read()).toContain('|me')
+  await move(other)
+  expect(await read()).toContain('|other')
+  await app.evaluate((_e, p) => globalThis.pitterBrowser.deleteProfile(p), other)
+  expect(await page(id)).toBeUndefined()
+}, 30_000)
+
 // 마지막에 둔다. 앱을 끄는 afterAll이 제때 끝나는지로 확인한다.
 test('로그인을 묻는 중에도 앱이 꺼진다', async () => {
   await app.evaluate(() => globalThis.pitterBrowser.clearData())

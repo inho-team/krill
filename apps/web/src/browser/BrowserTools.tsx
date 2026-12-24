@@ -3,11 +3,13 @@ import {
   BROWSER_VIEWS,
   BROWSER_SEARCH_NAMES,
   BROWSER_ZOOMS,
+  DEFAULT_PROFILE,
   type BrowserAct,
   type BrowserDownload,
   type BrowserPage,
   type BrowserPrefs,
   type BrowserPrefsPatch,
+  type BrowserProfile,
   type BrowserSearch,
   type BrowserViewId,
 } from '@pitter/protocol'
@@ -18,6 +20,7 @@ import { CloseIcon, DotsIcon, DownloadIcon, FileIcon } from '../theme/icons.js'
 import { useEscape } from '../theme/useEscape.js'
 import { BarButton } from './AddressBar.js'
 import './browser.css'
+import { ProfileOptions } from './ProfilesDialog.js'
 
 /** 단추 아래로 열리는 창. 바깥이나 Esc로 닫힌다. */
 function Popup(p: { button: ReactNode; open: boolean; onClose(): void; children: ReactNode }) {
@@ -62,6 +65,10 @@ export function BrowserMenu(p: {
   prefs: BrowserPrefs
   onPrefs(p: BrowserPrefsPatch): void
   onSettings(): void
+  profiles: BrowserProfile[]
+  onProfile(id: string): void
+  /** 프로필 관리 창을 연다. */
+  onProfiles(): void
   onSearch(engine: BrowserSearch): void
 }) {
   const { t } = useI18n()
@@ -70,6 +77,8 @@ export function BrowserMenu(p: {
   const web = /^https?:/.test(page.url)
   /** 한 번 더 눌러야 지운다. */
   const [sure, setSure] = useState(false)
+  /** 옮기기로 고른 프로필. 페이지를 다시 열어야 해서 한 번 더 묻는다. */
+  const [moving, setMoving] = useState<string>()
   const mac = navigator.platform.startsWith('Mac')
   const key = (k: string, shift = false) => (mac ? `${shift ? '⇧' : ''}⌘${k}` : `Ctrl+${shift ? 'Shift+' : ''}${k}`)
   const item = (label: string, run: () => void, hint?: string, disabled = false) => (
@@ -79,6 +88,7 @@ export function BrowserMenu(p: {
       disabled={disabled}
       onClick={() => {
         setOpen(false)
+        setMoving(undefined)
         run()
       }}
     >
@@ -92,6 +102,7 @@ export function BrowserMenu(p: {
       onClose={() => {
         setOpen(false)
         setSure(false)
+        setMoving(undefined)
       }}
       button={
         <BarButton label={t('browser.menu')} disabled={false} pressed={open} onClick={() => setOpen(!open)}>
@@ -158,6 +169,28 @@ export function BrowserMenu(p: {
         {item(t('browser.external'), () => act({ do: 'external' }))}
         {item(t('browser.print'), () => act({ do: 'print' }), undefined, !web)}
         <hr />
+        <label className="row">
+          <span>{t('browser.profile')}</span>
+          <select
+            value={moving ?? page.profile ?? DEFAULT_PROFILE}
+            onChange={(e) => {
+              const to = e.target.value
+              // 빈 탭은 잃을 것이 없다.
+              if (web && to !== (page.profile ?? DEFAULT_PROFILE)) return setMoving(to)
+              setMoving(undefined)
+              if (!web) p.onProfile(to)
+            }}
+          >
+            <ProfileOptions profiles={p.profiles} />
+          </select>
+        </label>
+        {moving && (
+          <div className="note" role="alert">
+            {t('browser.profileMove')}
+            {item(t('browser.profileMoveDo'), () => p.onProfile(moving))}
+          </div>
+        )}
+        {item(t('browser.profilesManage'), p.onProfiles)}
         {item(t('browser.permissions'), p.onSettings)}
         <button
           type="button"

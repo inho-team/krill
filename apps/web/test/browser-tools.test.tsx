@@ -324,3 +324,39 @@ test('붙인 개발자 도구의 자리를 바꾸고, 떼고, 닫는다', async 
   t.push({})
   expect(screen.queryByRole('separator')).toBeNull()
 })
+
+test('메뉴에서 프로필을 바꾸면 한 번 더 묻고, 관리 창에서 만들고 지운다', async () => {
+  const t = await rig()
+  act(() =>
+    t.fake.emit({
+      v: 1,
+      type: 'browser.changed',
+      available: true,
+      spaces: [],
+      profiles: [{ id: 'w', name: '일' }],
+      pages: [{ id: 'me-p1', url: 'https://example.com/a', title: '예시', loading: false, canGoBack: false }],
+    }),
+  )
+  fireEvent.click(button('Browser menu'))
+  fireEvent.change(screen.getByLabelText('Profile'), { target: { value: 'w' } })
+  expect(t.calls).toEqual([])
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Switch profile' }))
+  expect(t.calls).toEqual(['switch me-p1 w'])
+  fireEvent.click(button('Browser menu'))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Manage profiles…' }))
+  fireEvent.change(screen.getByLabelText('New profile name'), { target: { value: ' 새것 ' } })
+  fireEvent.click(button('Create'))
+  const name = screen.getByLabelText('Name of 일')
+  fireEvent.change(name, { target: { value: '업무' } })
+  fireEvent.blur(name)
+  fireEvent.click(button('Delete 일'))
+  fireEvent.click(button('Really delete 일'))
+  fireEvent.change(screen.getByLabelText('Separate profiles'), { target: { value: 'project' } })
+  await settle()
+  expect(t.calls.slice(1)).toEqual([
+    'create profile 새것',
+    'rename profile w 업무',
+    'delete profile w',
+    'prefs {"scope":"project"}',
+  ])
+})

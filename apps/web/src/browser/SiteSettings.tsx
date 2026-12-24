@@ -13,7 +13,18 @@ const label = (kind: string, t: Translate) => {
 }
 
 /** 사이트마다 답한 권한을 보고 바꾼다. 보던 사이트는 답한 적이 없어도 모두 보인다. */
-export function SiteSettings({ api, url, onClose }: { api: PitterClient['browser']; url: string; onClose(): void }) {
+export function SiteSettings({
+  api,
+  url,
+  profile,
+  onClose,
+}: {
+  api: PitterClient['browser']
+  url: string
+  /** 쿠키와 데이터를 지울 프로필. */
+  profile: string | undefined
+  onClose(): void
+}) {
   const { t } = useI18n()
   const [sites, setSites] = useState<BrowserSitePermissions[]>()
   const [failed, setFailed] = useState(false)
@@ -87,7 +98,7 @@ export function SiteSettings({ api, url, onClose }: { api: PitterClient['browser
               onClick={() => {
                 setAsking(!asking)
                 if (asking)
-                  void api.clearData().then(
+                  void api.clearData(profile).then(
                     () => setDone(true),
                     () => setFailed(true),
                   )

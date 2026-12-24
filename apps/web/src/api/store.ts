@@ -15,7 +15,10 @@ import {
   type BrowserDownload,
   type BrowserLoginState,
   type BrowserPage,
+  BROWSER_PREFS,
+  type BrowserPlace,
   type BrowserPrefs,
+  type BrowserProfile,
   type BrowserSearch,
   type BrowserSpaceView,
   type ComputerAsk,
@@ -166,6 +169,8 @@ export type PitterState = {
   browserDownloads: BrowserDownload[]
   browserSearch: BrowserSearch
   browserPrefs: BrowserPrefs
+  /** 기본 프로필을 뺀 나머지. */
+  browserProfiles: BrowserProfile[]
   /** 에이전트의 브라우저 공간(browser.changed). */
   browserSpaces: BrowserSpaceView[]
   /** 저장한 내 로그인을 아직 쓸 수 없는 이유. */
@@ -215,6 +220,21 @@ const newId = (p: string) => `${p}-${++seq}`
 /** 구독이 닫혔을 때 다시 붙기 전에 기다리는 시간(ms). */
 const REATTACH_DELAYS = [1000, 2000, 5000, 10000, 30000]
 
+/** 새 브라우저 탭을 여는 자리. 고른 워크트리와 그 프로젝트다. */
+export function placeOf({
+  selectedWorktree: at,
+  trees,
+}: Pick<PitterState, 'selectedWorktree' | 'trees'>): BrowserPlace {
+  const repo = at && trees[at.hostId]?.find((r) => r.worktrees.some((w) => w.id === at.worktreeId))
+  if (!at || !repo) return {}
+  const worktree = repo.worktrees.find((w) => w.id === at.worktreeId)!
+  const name = worktree.displayName || worktree.branch
+  return {
+    project: { id: `${at.hostId}/${repo.id}`, name: repo.name },
+    worktree: { id: `${at.hostId}/${worktree.id}`, name: `${repo.name} · ${name}`.slice(0, 300) },
+  }
+}
+
 export function createPitterStore(client: PitterClient, storage?: Storage) {
   const layout = storage ? sessionLayout(storage, () => newId('tab')) : undefined
   const alertSubs = new Set<(a: Alert) => void>()
@@ -227,7 +247,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     browserPages: {},
     browserDownloads: [],
     browserSearch: 'google',
-    browserPrefs: { home: '', zoom: 100 },
+    browserPrefs: BROWSER_PREFS,
+    browserProfiles: [],
     browserSpaces: [],
     computerAsks: [],
     computerUses: [],
@@ -428,7 +449,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
             browserLogin: m.login,
             browserDownloads: m.downloads ?? [],
             browserSearch: m.search ?? 'google',
-            browserPrefs: m.prefs ?? { home: '', zoom: 100 },
+            browserPrefs: m.prefs ?? BROWSER_PREFS,
+            browserProfiles: m.profiles ?? [],
           })
         // 내 탭은 페이지를 보여 줄 수 있는 데스크톱 앱에서만 만든다. 공간은 어디서나 본다.
         syncBrowser(window.pitter?.browser ? m.pages : [], m.spaces)
@@ -911,7 +933,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       options?: { background: boolean; split: boolean },
     ) => {
       const source = state.tabs.find((t) => t.id === state.activeTabId)
-      const page = await client.browser.open(url)
+      const page = await client.browser.open(url, placeOf(state))
       // 바뀐 목록이 먼저 왔으면 탭이 이미 있다.
       if (!state.browserPages[page.id]) syncBrowser([...Object.values(state.browserPages), page])
       const browser = browserTabId(page.id)
