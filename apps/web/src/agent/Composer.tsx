@@ -1,3 +1,5 @@
+import { ImageMarks } from './ImageMarks.js'
+import { editPrompt, imageNumbers, insertImages, removeFile, promptText, type Prompt } from './image-references.js'
 import { ComposerToolbar } from './ComposerToolbar.js'
 import { EngineMark } from './EngineMark.js'
 import type { Gallery } from './image-gallery.js'
@@ -8,7 +10,17 @@ import { ImageViewer } from './ImageViewer.js'
 import { lastNumber, nextImageName } from './image-notes.js'
 import { useCommandPicker, type CommandSource } from './CommandPicker.js'
 import type { PromptSuggestion } from '@pitter/protocol'
-import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+  type ClipboardEvent,
+} from 'react'
 import { useI18n } from '../i18n/index.js'
 import {
   ArrowUp,
@@ -79,16 +91,21 @@ type Props = CommandSource & {
 /** 터미널로 돌아가도 칸이 살아 있는 동안에는 글과 첨부를 보존한다. */
 export function useComposerDraft() {
   const [reply, setReply] = useState<ReplyTarget>()
-  const [text, setText] = useState('')
+  const [prompt, setPrompt] = useState<Prompt>({ text: '', marks: [] })
+  const setText = useCallback((value: string | ((old: string) => string), caret?: number) => {
+    setPrompt((old) => editPrompt(old, typeof value === 'string' ? value : value(old.text), caret))
+  }, [])
   const [files, setFiles] = useState<File[]>([])
-  return { reply, setReply, text, setText, files, setFiles }
+  return { reply, setReply, text: prompt.text, setText, prompt, setPrompt, files, setFiles }
 }
 
 /** 컴포저(01-design-mockup 4.2절). Enter 보내기, ⇧Enter 줄바꿈, 한글 조합 중 Enter는 무시한다. */
 export function Composer(p: Props) {
   const { t } = useI18n()
   const local = useComposerDraft()
-  const { reply, setReply, text, setText, files, setFiles } = p.terminalDraft ?? local
+  const { reply, setReply, text, setText, prompt, setPrompt, files, setFiles } = p.terminalDraft ?? local
+  const numbers = imageNumbers(files)
+  const label = (n: number) => t('attach.number', { n })
   const maxBytes = p.terminalDraft ? TERMINAL_ATTACHMENT_BYTES : undefined
   const [view, setView] = useState<Gallery>()
   const [sending, setSending] = useState(false)
@@ -126,11 +143,45 @@ export function Composer(p: Props) {
     [setReply, setText, sending],
   )
 
+  const pendingCaret = useRef<number>(undefined)
+  useLayoutEffect(() => {
+    const pos = pendingCaret.current
+    if (pos === undefined) return
+    pendingCaret.current = undefined
+    box.current?.focus()
+    box.current?.setSelectionRange(pos, pos)
+  }, [prompt])
+
+  const copySelection = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const { selectionStart: start, selectionEnd: end } = e.currentTarget
+    if (!prompt.marks.some((m) => m.start >= start && m.end <= end)) return
+    e.preventDefault()
+    e.clipboardData.setData('text/plain', promptText(prompt, numbers, start, end))
+    if (e.type === 'cut' && !sending) {
+      pendingCaret.current = start
+      setText(text.slice(0, start) + text.slice(end), start)
+      p.onDraftInput?.()
+    }
+  }
   const attach = (more: File[]) => {
     if (!more.length || sending) return
     const r = addFiles(files, more, t, maxBytes)
     setFiles(r.files)
     setNote(r.error)
+    if (p.terminalDraft) return
+    const field = box.current
+    const added = insertImages(
+      prompt,
+      field?.selectionStart ?? text.length,
+      field?.selectionEnd ?? text.length,
+      imageNumbers(r.files),
+      files.length,
+      label,
+    )
+    if (!added) return
+    p.onDraftInput?.()
+    pendingCaret.current = added.caret
+    setPrompt(added.prompt)
   }
   /** 받아쓴 글은 커서 자리에 넣는다. 앞뒤 낱말과 붙지 않게 한 칸 띄운다. */
   const insert = (said: string) => {
@@ -172,7 +223,7 @@ export function Composer(p: Props) {
     if (!ready) return
     setNote(undefined)
     const target = !files.length && /^\/\S/.test(text.trim()) ? undefined : reply
-    const body = replyText(text.trim(), target, p.agentName)
+    const body = replyText(promptText(prompt, numbers).trim(), target, p.agentName)
     if (p.terminalDraft && body.length > 64000) {
       setNote(t('agent.quoteLimit'))
       return
@@ -281,9 +332,12 @@ export function Composer(p: Props) {
           onView={setView}
           mobile={!!p.compact}
           files={files}
+          numbers={p.terminalDraft ? undefined : numbers}
           busy={sending}
           onRemove={(i) => {
-            setFiles(files.filter((_, n) => n !== i))
+            const kept = files.filter((_, n) => n !== i)
+            setFiles(kept)
+            setPrompt(removeFile(prompt, i, imageNumbers(kept), label))
             setNote(undefined)
           }}
         />
@@ -301,70 +355,110 @@ export function Composer(p: Props) {
             </button>
           </div>
         )}
-        <textarea
-          ref={box}
-          {...commands.aria}
-          onBlur={commands.dismiss}
-          onSelect={(e) => commands.update(e.currentTarget)}
-          onCompositionStart={commands.dismiss}
-          onCompositionEnd={(e) => commands.update(e.currentTarget)}
-          rows={2}
-          maxLength={p.terminalDraft ? 64000 : undefined}
-          aria-label={p.terminalDraft ? t('agent.placeholder', { agent: p.agentName }) : undefined}
-          value={text}
-          readOnly={sending}
-          placeholder={
-            suggestion?.text ??
-            (dragging
-              ? t('attach.drop')
-              : p.files && (p.commands || (p.skills && (p.agent === 'claude' || p.agent === 'codex')))
-                ? t(p.commands || p.builtins?.length ? 'agent.fullPlaceholder' : 'agent.skillPlaceholder')
-                : t('agent.placeholder', { agent: p.agentName }))
-          }
-          onPaste={(e) => {
-            const pasted = filesOf(e.clipboardData)
-            // 표나 글을 복사하면 그림이 함께 올 때가 있다. 글이 있으면 글을 붙인다.
-            if (!pasted.length || e.clipboardData.getData('text/plain')) return
-            e.preventDefault()
-            attach(pasted)
-          }}
-          onChange={(e) => {
-            p.onDraftInput?.()
-            setText(e.target.value)
-            commands.update(e.currentTarget)
-          }}
-          onKeyDown={(e) => {
-            // 한글 등 조합 중의 Enter는 글자 확정이다(keyCode 229는 Safari 조합 Enter).
-            if (e.nativeEvent.isComposing || e.keyCode === 229) return
-            if (suggestion && e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
-              e.preventDefault()
-              accept()
-              return
+        <div className="prompt-field">
+          <textarea
+            ref={box}
+            {...commands.aria}
+            onBlur={commands.dismiss}
+            onSelect={(e) => {
+              const field = e.currentTarget
+              const a = field.selectionStart,
+                b = field.selectionEnd
+              const inside = (pos: number) => prompt.marks.find((m) => pos > m.start && pos < m.end)
+              const left = inside(a),
+                right = inside(b)
+              if (left || right) field.setSelectionRange(left?.start ?? a, right?.end ?? b, field.selectionDirection)
+              commands.update(field)
+            }}
+            onCompositionStart={commands.dismiss}
+            onCompositionEnd={(e) => commands.update(e.currentTarget)}
+            rows={2}
+            maxLength={p.terminalDraft ? 64000 : undefined}
+            aria-label={p.terminalDraft ? t('agent.placeholder', { agent: p.agentName }) : undefined}
+            value={text}
+            readOnly={sending}
+            placeholder={
+              suggestion?.text ??
+              (dragging
+                ? t('attach.drop')
+                : p.files && (p.commands || (p.skills && (p.agent === 'claude' || p.agent === 'codex')))
+                  ? t(p.commands || p.builtins?.length ? 'agent.fullPlaceholder' : 'agent.skillPlaceholder')
+                  : t('agent.placeholder', { agent: p.agentName }))
             }
-            if (commands.key(e) || e.key !== 'Enter' || e.shiftKey) return
-            e.preventDefault()
-            send()
-          }}
-          style={{
-            resize: 'none',
-            // 이 속성을 모르는 브라우저에서는 rows대로 두 줄에 머문다.
-            fieldSizing: text || p.compact ? 'content' : 'fixed',
-            overflowY: text || p.compact ? 'auto' : 'hidden',
-            minHeight: p.compact ? 42 : 48,
-            maxHeight: p.compact ? '40vh' : undefined,
-            flex: 'none',
-            display: 'block',
-            padding: p.compact ? 0 : '4px 8px',
-            margin: 0,
-            border: 'none',
-            outline: 'none',
-            background: 'transparent',
-            color: 'var(--chat-strong, var(--text))',
-            fontSize: p.compact ? 14 : 13,
-            lineHeight: p.compact ? 1.5 : '20px',
-            fontFamily: 'inherit',
-          }}
-        />
+            onCopy={copySelection}
+            onCut={copySelection}
+            onPaste={(e) => {
+              const pasted = filesOf(e.clipboardData)
+              // 표나 글을 복사하면 그림이 함께 올 때가 있다. 글이 있으면 글을 붙인다.
+              if (!pasted.length || e.clipboardData.getData('text/plain')) return
+              e.preventDefault()
+              attach(pasted)
+            }}
+            onChange={(e) => {
+              p.onDraftInput?.()
+              setText(e.target.value, e.target.selectionStart)
+              commands.update(e.currentTarget)
+            }}
+            onKeyDown={(e) => {
+              // 한글 등 조합 중의 Enter는 글자 확정이다(keyCode 229는 Safari 조합 Enter).
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return
+              const field = e.currentTarget
+              if (
+                !sending &&
+                !e.ctrlKey &&
+                !e.altKey &&
+                !e.metaKey &&
+                prompt.marks.length &&
+                field.selectionStart === field.selectionEnd
+              ) {
+                const pos = field.selectionStart
+                const back = e.key === 'Backspace'
+                const mark = prompt.marks.find((m) =>
+                  back
+                    ? pos === m.end || (pos === m.end + 1 && text[m.end] === ' ')
+                    : e.key === 'Delete' && pos === m.start,
+                )
+                if (mark) {
+                  e.preventDefault()
+                  const end = mark.end + (text[mark.end] === ' ' ? 1 : 0)
+                  setText(text.slice(0, mark.start) + text.slice(end), mark.start)
+                  pendingCaret.current = mark.start
+                  return
+                }
+              }
+              if (suggestion && e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+                e.preventDefault()
+                accept()
+                return
+              }
+              if (commands.key(e) || e.key !== 'Enter' || e.shiftKey) return
+              e.preventDefault()
+              send()
+            }}
+            style={{
+              width: '100%',
+              boxSizing: 'border-box',
+              resize: 'none',
+              // 이 속성을 모르는 브라우저에서는 rows대로 두 줄에 머문다.
+              fieldSizing: text || p.compact ? 'content' : 'fixed',
+              overflowY: text || p.compact ? 'auto' : 'hidden',
+              minHeight: p.compact ? 42 : 48,
+              maxHeight: p.compact ? '40vh' : undefined,
+              flex: 'none',
+              display: 'block',
+              padding: p.compact ? 0 : '4px 8px',
+              margin: 0,
+              border: 'none',
+              outline: 'none',
+              background: 'transparent',
+              color: 'var(--chat-strong, var(--text))',
+              fontSize: p.compact ? 14 : 13,
+              lineHeight: p.compact ? 1.5 : '20px',
+              fontFamily: 'inherit',
+            }}
+          />
+          {!!prompt.marks.length && <ImageMarks box={box} numbers={numbers} prompt={prompt} />}
+        </div>
         {listening && (
           <div role="status" style={{ display: 'flex', gap: 8, fontSize: 13, lineHeight: 1.5, color: 'var(--muted)' }}>
             <span className={voice.state === 'recording' ? 'mic-live' : undefined} style={{ flex: 'none' }}>

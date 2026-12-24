@@ -71,6 +71,7 @@ export {
 } from '../../../docs/references/orca/src/shared/file-write/disk-baseline-signature'
 // 내용 찾기: 맞은 줄을 앞·맞은 곳·뒤로 나누기
 export { searchMatchLineParts } from '../../../docs/references/orca/src/shared/file-search/search-match-line-parts'
+export { stripSentImagePromptMarkers } from '../../../docs/references/orca/src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 export { agentImagePastePath } from '../../../docs/references/orca/src/shared/native-chat/input/composer/agent-image-paste-path'
 export { agentImagePasteWrites } from '../../../docs/references/orca/src/shared/native-chat/input/composer/agent-image-paste'
 export { buildNativeChatImagePasteBytes } from '../../../docs/references/orca/src/shared/native-chat/input/composer/native-chat-paste-bytes'

@@ -1150,3 +1150,45 @@ test('채팅 웹 링크 메뉴에서 브라우저로 열기 전에는 외부로 
   await menu.getByRole('button', { name: 'Open in browser' }).click()
   await expect(page.locator('body')).toHaveAttribute('data-opened', 'https://example.com/report')
 })
+
+for (const width of [1440, 390]) {
+  test('그림 순번을 커서에 넣고 앞쪽 그림이나 본문 참조만 따로 지운다 ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/?mock=1&lang=en&chat=compare')
+    await openMember(page, width)
+    const composer = page.locator('[data-composer]')
+    const box = composer.locator('textarea')
+    const img = {
+      name: 'same.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFAAH/VscvDQAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+    }
+    await box.fill('앞 교체 뒤')
+    await box.evaluate((e: HTMLTextAreaElement) => e.setSelectionRange(2, 4))
+    await composer
+      .locator('[data-attach-input]')
+      .setInputFiles([img, { name: 'note.pdf', mimeType: 'application/pdf', buffer: Buffer.from('doc') }, img])
+    const marks = composer.locator('[data-image-reference]')
+    await expect(marks).toHaveText(['Image #1', 'Image #2'])
+    await expect(composer.locator('.draft-number')).toHaveText(['#1', '#2'])
+    await expect(box).toBeFocused()
+    await page.keyboard.insertText('추가')
+    await expect(box).toHaveValue(/^앞 .*#2.*추가 뒤$/)
+    await composer.getByRole('button', { name: 'Remove same.png' }).first().click()
+    await expect(marks).toHaveText(['Image #1'])
+    await expect(box).toHaveValue(/^앞 .*#1.*추가 뒤$/)
+    await composer.getByRole('button', { name: 'Remove note.pdf' }).click()
+    await box.focus()
+    await box.evaluate((e: HTMLTextAreaElement) => {
+      const at = e.value.indexOf(']') + 1
+      e.setSelectionRange(at, at)
+    })
+    await box.press('Backspace')
+    await expect(marks).toHaveCount(0)
+    await expect(composer.locator('.draft-number')).toHaveText('#1')
+    await expect(box).toHaveValue('앞 추가 뒤')
+  })
+}

@@ -294,3 +294,15 @@ test('중단된 호출은 실패와 구별하고 잘린 출력의 원래 길이�
     ),
   ).toMatchObject({ tool: { input: 'a.txt', state: 'interrupted', output: 'part…', outputBytes: 8000 } })
 })
+
+test('보낸 그림의 번호만 숨기고 코드와 범위 밖의 번호는 원문대로 둔다', () => {
+  const text = '[Image #1] 설명 `[Image #1]` [Image #2]\n\n~~~\n[Image #1]\n~~~'
+  const blocks = [
+    { type: 'text', text },
+    { type: 'image-ref', path: '/a.png' },
+  ]
+  const user = mapAgentItem(item({ kind: 'message', role: 'user', blocks }))
+  expect(user).toMatchObject({ images: 1, text: '설명 `[Image #1]` [Image #2]\n\n~~~\n[Image #1]\n~~~' })
+  expect(mapAgentItem(item({ kind: 'message', role: 'assistant', blocks })).text).toBe(text)
+  expect(mapAgentItem(item({ kind: 'message', role: 'user', blocks: blocks.slice(0, 1) })).text).toBe(text)
+})

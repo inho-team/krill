@@ -1,5 +1,6 @@
 import type { AgentAnswer, AgentItem, AgentQuestion, AgentStatus, AgentSummary } from '@pitter/protocol'
 import type * as z from 'zod'
+import { orca } from './orca-runtime.js'
 import { fileName, splitReferences } from './agent-files.js'
 import { answerParts } from './answer-parts.js'
 import { withImages } from './chat-image.js'
@@ -78,7 +79,12 @@ function mapMessage(base: { id: string; revision: number }, body: Obj): AgentIte
     const said = splitReferences(text)
     const files = [...images.map((b) => fileName(str(b.path) ?? 'image')), ...said.files]
     return withImages(
-      { ...base, kind, text: said.text, ...(files.length ? { files } : {}) },
+      {
+        ...base,
+        kind,
+        text: images.length ? orca.stripSentImagePromptMarkers(said.text, images.length) : said.text,
+        ...(files.length ? { files } : {}),
+      },
       images.map((b) => str(b.path) ?? ''),
     )
   }

@@ -781,6 +781,7 @@ export const ko: Record<MessageKey, string> = {
   'notes.large': '3,300만 화소를 넘는 이미지에는 주석을 달 수 없습니다.',
   'notes.copyFailed': '클립보드에 복사하지 못했습니다.',
   'notes.failed': '이미지를 준비하지 못했습니다.',
+  'attach.number': '이미지 #{n}',
   'attach.list': '붙인 파일',
   'attach.remove': '{name} 빼기',
   'attach.drop': '여기에 놓으면 붙여요',

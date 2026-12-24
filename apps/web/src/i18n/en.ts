@@ -784,6 +784,7 @@ export const en = {
   'notes.large': 'Images over 33 megapixels cannot be annotated.',
   'notes.copyFailed': 'Could not copy to the clipboard.',
   'notes.failed': 'Could not prepare the image.',
+  'attach.number': 'Image #{n}',
   'attach.list': 'Attached files',
   'attach.remove': 'Remove {name}',
   'attach.drop': 'Drop to attach',

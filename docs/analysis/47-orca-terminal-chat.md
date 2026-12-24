@@ -271,7 +271,19 @@ Chromium에서 `native-chat/prompts/NativeChatQuestionCard:standard`와 `?mock=1
 
 - `NativeChatApprovalContext.tsx`와 `NativeChatApprovalActions.tsx`를 참고해 설명과 명령, 승인 사유와 접근 경로를 함께 표시한다. 대기 중인 명령이 세 줄을 넘을 때만 세부 정보 단추가 나타난다. 요청별로 펼침 상태를 유지하고 응답 중인 선택지에 진행 표시를 붙인다. `?mock=1&lang=en&chat=approval-stack`에서 긴 명령을 펼치고 다른 카드를 접은 뒤 첫 요청을 거절해도 두 번째 요청과 초안이 유지되는지 검사한다.
 
-- Orca의 `attachments/chips/NativeChatImageAttachmentPreview.tsx`와 `composer/editor/NativeChatComposerField.tsx`를 기준으로 작성창 위에 이미지 56×56px, 일반 파일 160×56px, 간격 8px를 적용했다. 삭제 단추는 데스크톱에서 16px이고 휴대폰에서는 터치 영역을 넓혔다. PNG, JPEG, GIF, WebP는 기기 안에서 확대할 수 있고, 읽을 수 없으면 이름을 표시한다. 파일 순서와 업로드는 기존 전송 경로를 유지한다. 주석의 번호는 복사본에 그린다. 작성창 본문에서 첨부 순번을 참조하는 Orca의 이미지 토큰은 아직 지원하지 않는다.
+- Orca의 `attachments/chips/NativeChatImageAttachmentPreview.tsx`와 `composer/editor/NativeChatComposerField.tsx`를 기준으로 작성창 위에 이미지 56×56px, 일반 파일 160×56px, 간격 8px를 적용했다. 삭제 단추는 데스크톱에서 16px이고 휴대폰에서는 터치 영역을 넓혔다. PNG, JPEG, GIF, WebP는 기기 안에서 확대할 수 있고, 읽을 수 없으면 이름을 표시한다. 파일 순서와 업로드는 기존 전송 경로를 유지한다. 주석의 번호는 복사본에 그린다. 터미널 채팅에서는 그림을 첨부해도 본문에 순번을 넣지 않는다.
+
+#### 일반 채팅에서 그림을 번호로 참조한다
+
+Orca의 `NativeChatComposerPane.tsx`는 구조화된 에이전트 세션에서만 그림 참조를 켠다. `native-chat-composer-image-references.ts`와 `NativeChatImageReferencePill.tsx`를 기준으로 일반 채팅의 파일 선택, 끌어 놓기와 붙여넣기에 적용했다. 커서 위치나 선택한 글 자리에 그림 아이콘과 번호가 나타나고 썸네일 왼쪽 아래에 같은 번호를 표시한다.
+
+- Pitter는 한글 조합을 처리하는 기존 입력칸 위에 그림 번호를 그린다. 첨부 순서와 글 안의 범위를 함께 기록한다. 같은 이름의 그림을 두 번 붙여도 앞의 그림을 빼면 뒤의 번호만 바뀐다. 본문 참조만 지워도 첨부는 남는다. 문서와 한도를 초과해 제외된 그림은 번호에 넣지 않는다.
+- 전송할 때는 실제로 그림으로 보내는 확장자 순서에 맞춰 `[Image #N]`으로 변환한다. 클립보드에도 같은 일반 텍스트를 넣는다. 복사한 텍스트를 다시 붙여 넣어도 원래 첨부와 자동으로 연결되지는 않는다. 보낸 메시지는 고정된 Orca의 `stripSentImagePromptMarkers`로 그림 개수에 맞는 번호만 숨긴다. 코드와 범위 밖의 번호는 유지한다.
+- Chromium에서 그림 첨부 직후 입력한 글이 문장 맨 뒤에 들어가는 문제를 확인했다. 첫 화면을 그리기 전에 커서를 복원한 뒤 Chromium과 WebKit에서 1,440px와 390px로 세 번씩 반복해 통과했다. 별도로 같은 이름의 그림 두 개 사이에 문서를 넣고 앞 그림을 뺀 뒤 서버로 보내는 텍스트와 파일 순서를 검사했다.
+- 빈 작성창과 대화가 함께 있는 기존 Orca 예제의 위쪽 740px를 새 Pitter 화면과 다시 비교했다. 920px, 608px, 390px 순서로 어두운 테마에서 16개, 16개, 22개, 밝은 테마에서 0개, 0개, 18개 픽셀이 달랐다. 이 비교에는 첨부 중인 그림과 작성창 하단의 도구 모음은 포함하지 않았다.
+
+#### 승인 요청을 비교한다
+
 - 세션의 승인 대기 항목은 작성창 위에 표시한다. 이전 기록은 다시 선택할 수 없다. 선택하면 응답이 올 때까지 다른 선택을 막는다. 서버는 `agent.approve`에 `reqId`가 있을 때만 성공 응답을 보낸다. 성공 응답만으로 기록을 변경하지 않고 호스트의 확정 상태를 기다린다. 실패하거나 30초 안에 확인하지 못하면 알리고 자동으로 재전송하지 않는다. Orca 예제의 취소 명령은 Pitter에서 지원하지 않아 단추로 요청을 접고 펼친다. 접어도 거절로 처리하지 않는다.
 - Chromium에서 `native-chat/prompts/NativeChatApprovalCard:inChatWide`의 첫 카드와 `?mock=1&lang=en&chat=approval`의 카드를 같은 너비와 본문으로 맞췄다. 두 테마에서 카드가 656×108px이고, 제목과 본문, 선택 행 높이는 각각 24px, 32px, 24px였다. 허용과 거절 단추의 폭은 양쪽 모두 51.265625px와 48.6875px였다. 70,848픽셀 중 RGB가 다른 곳은 어두운 테마에서 96개, 밝은 테마에서 133개였다. Orca 예제의 취소 단추 자리에 Pitter는 접기 단추를 표시한다. 취소 동작은 연결하지 않았다. 폰트와 라이선스는 `apps/web/NOTICE.md`에 기록했다.
 - Chromium과 WebKit에서 1600px, 820px, 390px로 카드와 작성창의 정렬, 접기, 첨부 확대와 Esc 포커스 복귀, 제거, 모의 거절 뒤 기록 전환을 검사한다. 휴대폰의 선택 단추는 44px를 유지한다.
