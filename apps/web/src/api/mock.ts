@@ -1038,6 +1038,11 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           setTimeout(() => emit({ v: 1, type: 'error', code: 'unconfirmed', message: 'No response', reqId }), 500)
           return
         }
+        if (action.kind === 'send' && (chat?.delivery === 'late-enter' || chat?.delivery === 'lost-enter')) {
+          emit({ v: 1, type: 'error', reqId, code: 'terminal_submit_unknown', message: 'No acknowledgement' })
+          if (chat.delivery === 'lost-enter') return
+          publishedAt.set(key, Date.now() + 1000)
+        }
         if (action.kind === 'send' && chat?.delivery === 'delayed') publishedAt.set(key, Date.now() + 1400)
         const items =
           (action.kind === 'read' && Date.now() < (publishedAt.get(key) ?? 0) ? undefined : terminalChats.get(key)) ??
@@ -1056,6 +1061,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
               ...(action.files ? { files: action.files.map((id) => heldNames.get(id) ?? '') } : {}),
             },
           ])
+        if (action.kind === 'send' && chat?.delivery === 'late-enter') return
         emit({
           v: 1,
           type: 'terminal.conversation',

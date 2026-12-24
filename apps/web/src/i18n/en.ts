@@ -464,6 +464,7 @@ export const en = {
   'term.pasteOption': 'Check that the terminal input is empty. Your chat draft stays here.',
   'term.openOption': 'Open {command} in terminal',
   'term.uploadFailed': 'Upload failed. The message was not sent. Try again.',
+  'term.confirmSubmit': 'Checking the conversation for your message…',
   'term.sendFailed': 'Delivery is unconfirmed. Check the terminal before sending again.',
   'term.reconnecting': 'Reconnecting. Terminal input is paused and will not be replayed.',
   'term.ended': 'Terminal ended ({reason})',

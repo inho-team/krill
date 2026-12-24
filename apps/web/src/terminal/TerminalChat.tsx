@@ -1,4 +1,5 @@
 import { TurnActivity } from '../agent/ChatProgress.js'
+import { ApiFailure } from '../api/client.js'
 import { ChatFiles } from '../agent/ChatFiles.js'
 import { ModelMenu } from '../agent/ModelMenu.js'
 import { useClaudeModels, useModelConfirmation } from './claude-options.js'
@@ -49,6 +50,44 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
       reply: draft.reply,
     })
   }, [memory, target, draft.text, draft.prompt.recalled, draft.files, draft.reply])
+  const delivery = memory.delivery
+  const entries = delivery.read(target)
+  const { visible, keep, confirmed } = useMemo(() => deliveryRows(entries, view?.items ?? []), [entries, view?.items])
+  useLayoutEffect(() => {
+    delivery.settle(entries, keep, confirmed)
+  }, [delivery, entries, keep, confirmed])
+  const hold = same(target, memory.hold?.identity) ? memory.hold : undefined
+  // 탭을 바꾸거나 휴대폰에서 칸을 다시 열어도 최초 확인 기한을 유지한다.
+  useEffect(() => {
+    if (!hold) return
+    const matched = delivery.sawSubmission(hold.id)
+    const timer = setTimeout(
+      () => {
+        if (!memory.finishSubmit(hold, matched)) return
+        if (!matched) {
+          setFailed('delivery')
+          return
+        }
+        const original = hold.draft
+        const current = memory.draft
+        if (
+          original &&
+          current &&
+          same(original.identity, current.identity) &&
+          original.text === current.text &&
+          original.files === current.files &&
+          original.reply === current.reply
+        ) {
+          setPrompt({ text: '', marks: [] })
+          setFiles([])
+          setReply(undefined)
+        }
+        refresh((n) => n + 1)
+      },
+      matched ? 0 : Math.max(0, hold.deadline - Date.now()),
+    )
+    return () => clearTimeout(timer)
+  }, [hold, delivery, confirmed, memory, setFiles, setPrompt, setReply])
   const mounted = useRef(false)
   useEffect(() => {
     mounted.current = true
@@ -217,6 +256,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     view?.model,
   )
   const blocked =
+    !!hold ||
     checking ||
     failed === 'delivery' ||
     offline ||
@@ -247,6 +287,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
         : undefined
     let requested = false
     let accepted = false
+    let waiting = false
     try {
       const ids = await Promise.all(files.map(async (file) => (await store.client.holdFile(file)).id))
       if (!mounted.current) return false
@@ -270,7 +311,13 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
       if (outgoing && outgoing === memory.draft) memory.saveDraft()
       refresh((n) => n + 1)
       return true
-    } catch {
+    } catch (error) {
+      if (requested && echo && error instanceof ApiFailure && error.error.code === 'terminal_submit_unknown') {
+        memory.waitForSubmit(target, echo, outgoing)
+        waiting = true
+        refresh((n) => n + 1)
+        return false
+      }
       if (requested) {
         const { sessionId, incarnation, agent } = target
         memory.markUncertain({ sessionId, incarnation, agent })
@@ -278,7 +325,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
       setFailed(requested ? 'delivery' : 'upload')
       return false
     } finally {
-      if (!accepted && echo) memory.delivery.cancel(echo)
+      if (!accepted && !waiting && echo) memory.delivery.cancel(echo)
       finish?.(accepted)
       done()
       setSending(false)
@@ -315,6 +362,8 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     voice: { speech: store.client.speech, hostId, worktreeId },
     send,
     sending,
+    confirming: !!hold,
+    visible,
     blocked,
     failed,
     history:
@@ -355,12 +404,7 @@ export function TerminalChat({
   const box = useRef<ComposerHandle>(null)
   const { target, open, view, draft, problem, hostId, terminalImage } = chat
   const commands = same(target, chat.memory.sentCommands?.identity) ? chat.memory.sentCommands?.items : undefined
-  const delivery = chat.memory.delivery
-  const entries = delivery.read(target)
-  const { visible, keep } = useMemo(() => deliveryRows(entries, view?.items ?? []), [entries, view?.items])
-  useLayoutEffect(() => {
-    delivery.settle(entries, keep)
-  }, [delivery, entries, keep])
+  const visible = chat.visible
   const projected = useMemo(
     () => commandRows(view?.items ?? [], commands, t, visible),
     [view?.items, commands, t, visible],
@@ -619,14 +663,20 @@ export function TerminalChat({
                   onAnswer={async () => 'unsupported'}
                 />
               )}
-              {view && chat.active && !chat.offline && !problem && !chat.failed && view.status !== 'attention' && (
-                <TurnActivity
-                  agent={target.agent}
-                  items={projected.items}
-                  sending={visible.length > 0}
-                  working={view.status === 'working'}
-                />
-              )}
+              {view &&
+                chat.active &&
+                !chat.offline &&
+                !problem &&
+                !chat.failed &&
+                !chat.confirming &&
+                view.status !== 'attention' && (
+                  <TurnActivity
+                    agent={target.agent}
+                    items={projected.items}
+                    sending={visible.length > 0}
+                    working={view.status === 'working'}
+                  />
+                )}
               {!view && !problem && !chat.offline && <div role="status">{t('agent.connecting')}</div>}
             </Transcript>
           </ChatFiles>
@@ -635,6 +685,8 @@ export function TerminalChat({
               <div role="status">{t('term.reconnecting')}</div>
             ) : problem ? (
               <div role="alert">{t(problem === 'changed' ? 'term.changed' : 'term.readFailed')}</div>
+            ) : chat.confirming ? (
+              <div role="status">{t('term.confirmSubmit')}</div>
             ) : chat.failed ? (
               <div role="alert">{t(chat.failed === 'upload' ? 'term.uploadFailed' : 'term.sendFailed')}</div>
             ) : chat.checking ? (

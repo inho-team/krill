@@ -6,8 +6,8 @@ const row = (id: string, text: string): AgentItem => ({ kind: 'user', id, text, 
 const reply: AgentItem = { ...row('r', '답'), kind: 'assistant' }
 function read(d: TerminalDelivery, ...rows: AgentItem[]) {
   const entries = d.read(target)
-  const { visible, keep } = deliveryRows(entries, rows)
-  d.settle(entries, keep)
+  const { visible, keep, confirmed } = deliveryRows(entries, rows)
+  d.settle(entries, keep, confirmed)
   return visible.map((r) => r.id)
 }
 
@@ -55,4 +55,30 @@ test('첨부만 있는 글은 파일 개수로 대조하고 전송을 취소하�
   expect(read(d, { ...row('x', ''), files: ['uploaded.png'] })).toEqual([])
   d.cancel(id)
   expect(read(d)).toEqual([])
+})
+
+test('확인 응답보다 기록이 먼저 도착해도 새로 보낸 글이 맞으면 기억한다', () => {
+  const d = new TerminalDelivery()
+  const old = row('old', '같은 글')
+  const id = d.add(target, old, '같은 글', [], 1)
+  read(d, old)
+  expect(d.sawSubmission(id)).toBe(false)
+  read(d, old, row('new', '같은 글'), reply)
+  expect(d.sawSubmission(id)).toBe(true)
+  expect(d.read(target)).toHaveLength(0)
+})
+test('임시 행이 사라져도 공백이 달라졌거나 전송 전 행이 없으면 전송을 확정하지 않는다', () => {
+  const d = new TerminalDelivery()
+  const old = row('old', '이전')
+  const id = d.add(target, old, '메모 1', [], 1)
+  expect(read(d, row('a', '메모 1'))).toEqual([])
+  expect(d.sawSubmission(id)).toBe(false)
+  expect(read(d, old, row('b', '메모\n1'))).toEqual([])
+  expect(d.sawSubmission(id)).toBe(false)
+})
+test('첨부 개수만 일치할 때 초안을 지우지 않는다', () => {
+  const d = new TerminalDelivery()
+  const id = d.add(target, undefined, '', [new File(['a'], 'note.txt')], 1)
+  expect(read(d, { ...row('x', ''), files: ['other.txt'] })).toEqual([])
+  expect(d.sawSubmission(id)).toBe(false)
 })

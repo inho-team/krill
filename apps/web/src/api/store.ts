@@ -74,6 +74,7 @@ class PaneMemory {
   }
   pending?: Promise<void>
   uncertain?: ChatIdentity
+  hold?: { identity: ChatIdentity; id: string; deadline: number; draft: PaneMemory['draft'] }
   draft?: {
     identity: ChatIdentity
     recalled?: string | undefined
@@ -99,6 +100,19 @@ class PaneMemory {
   saveDraft(value?: PaneMemory['draft']) {
     if (value) this.draft = value
     else delete this.draft
+  }
+  waitForSubmit(target: ChatIdentity, id: string, draft: PaneMemory['draft']) {
+    const { sessionId, incarnation, agent } = target
+    this.hold = { identity: { sessionId, incarnation, agent }, id, deadline: Date.now() + 20_000, draft }
+  }
+  finishSubmit(hold: NonNullable<PaneMemory['hold']>, matched: boolean) {
+    if (this.hold !== hold) return false
+    delete this.hold
+    if (!matched) {
+      this.delivery.cancel(hold.id)
+      this.markUncertain(hold.identity)
+    }
+    return true
   }
   markUncertain(identity?: ChatIdentity) {
     if (identity) this.uncertain = identity

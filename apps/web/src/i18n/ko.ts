@@ -462,6 +462,7 @@ export const ko: Record<MessageKey, string> = {
   'term.pasteOption': '터미널 입력 줄이 비어 있는지 확인하세요. 채팅 초안은 유지됩니다.',
   'term.openOption': '터미널에서 {command} 열기',
   'term.uploadFailed': '첨부를 올리지 못했습니다. 메시지를 보내지 않았으니 다시 시도하세요.',
+  'term.confirmSubmit': '대화 기록에서 보낸 메시지를 확인하고 있습니다.',
   'term.sendFailed': '전송 결과를 확인하지 못했습니다. 다시 보내기 전에 터미널을 확인하세요.',
   'term.reconnecting': '다시 연결하는 동안 터미널 입력은 전송되지 않습니다.',
   'term.ended': '터미널이 끝났어요({reason})',
