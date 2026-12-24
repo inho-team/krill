@@ -117,14 +117,17 @@ export type TeamServerMessage = { v: 1; type: 'teams.changed' } & TeamsSnapshot
 export type MemberStatus = 'need' | 'work' | 'done' | 'idle' | 'unknown'
 
 /** 팀원에 묶인 세션(orca 목록에 아직 있을 때만). */
-export function memberSession(m: Member, sessions: Record<string, AgentSummary[]>): AgentSummary | undefined {
+export function memberSession(
+  m: Pick<Member, 'session'>,
+  sessions: Record<string, AgentSummary[]>,
+): AgentSummary | undefined {
   const b = m.session
   if (!b) return undefined
   return sessions[b.hostId]?.find((s) => s.sessionId === b.sessionId)
 }
 
 /** 묶인 세션의 orca 상태로 팀원 상태를 정한다. 세션이 없으면 Idle. */
-export function memberStatus(m: Member, sessions: Record<string, AgentSummary[]>): MemberStatus {
+export function memberStatus(m: Pick<Member, 'session'>, sessions: Record<string, AgentSummary[]>): MemberStatus {
   const s = memberSession(m, sessions)
   if (!s) return 'idle'
   if (s.status === 'attention') return 'need'
