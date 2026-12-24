@@ -234,11 +234,21 @@ export class DeviceService {
     const devices: EmulatorDeviceSummary[] = []
     if (mac)
       for (const d of orcaDevices.filter((d) => d.backend === 'ios'))
-        devices.push({ hostId, id: `ios:${d.id}`, platform: 'ios', name: d.name, state: state(d.state) })
+        devices.push({
+          ...(d.detail?.includes('SimRuntime.') ? { runtime: d.detail } : {}),
+          ...(d.isAvailable === false ? { unavailable: true } : {}),
+          hostId,
+          id: `ios:${d.id}`,
+          platform: 'ios',
+          name: d.name,
+          state: state(d.state),
+        })
     const androids = orcaDevices
       .filter((d) => d.backend === 'android')
       .map((d): EmulatorDeviceSummary => ({
         hostId,
+        ...(d.isAvailable === false ? { unavailable: true } : {}),
+        ...(d.detail === 'avd' || d.detail === 'emulator' ? { avd: true } : {}),
         id: `android:${d.id}`,
         platform: 'android',
         name: d.name,
@@ -256,8 +266,10 @@ export class DeviceService {
       }).catch(() => [])
       for (const b of booted) {
         const known = androids.find((a) => a.id === `android:${b.avd}` || a.id === `android:${b.serial}`)
-        if (known) known.state = 'booted'
-        else
+        if (known) {
+          known.state = 'booted'
+          if (b.avd && known.id === 'android:' + b.serial) known.name = b.avd
+        } else
           androids.push({
             hostId,
             id: `android:${b.serial}`,

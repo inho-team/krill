@@ -479,7 +479,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           items: [
             { id: 'ios', name: 'simctl', state: 'ready' },
             { id: 'serve', name: 'serve-sim', state: 'ready' },
-            { id: 'android', name: 'Android SDK', state: 'missing' },
+            { id: 'android', name: 'Android SDK', state: id === 'mac' ? 'ready' : 'missing' },
           ],
         },
         integrations: {

@@ -4,7 +4,14 @@ import { callOrca, type CallOptions, type OrcaConnection } from './rpc.js'
 
 export type OrcaEmuBackend = 'ios' | 'android'
 export type OrcaEmuOrientation = 'portrait' | 'portrait_upside_down' | 'landscape_left' | 'landscape_right'
-export type OrcaEmuDevice = { backend: OrcaEmuBackend; id: string; name: string; state: 'booted' | 'shutdown' | string }
+export type OrcaEmuDevice = {
+  isAvailable?: boolean
+  detail?: string
+  backend: OrcaEmuBackend
+  id: string
+  name: string
+  state: 'booted' | 'shutdown' | string
+}
 export type OrcaEmuAvailability = {
   platform: string
   /** iOS 시뮬레이터를 쓸 수 있다(simctl·serve-sim 정상, 기기 있음). orca `available`과 같다. */
@@ -34,7 +41,14 @@ const AvailabilityShape = z
   .passthrough()
 
 const DeviceShape = z
-  .object({ backend: z.enum(['ios', 'android']), id: z.string(), name: z.string(), state: z.string() })
+  .object({
+    isAvailable: z.boolean().optional().catch(undefined),
+    detail: z.string().optional().catch(undefined),
+    backend: z.enum(['ios', 'android']),
+    id: z.string(),
+    name: z.string(),
+    state: z.string(),
+  })
   .passthrough()
 
 // orca는 {attached, info:{...}}로 답한다. 평평한 모양도 받아 준다.
@@ -70,6 +84,8 @@ export function parseAvailability(raw: unknown): OrcaEmuAvailability {
 
 export function parseDevices(raw: unknown): OrcaEmuDevice[] {
   return expectShape(M.listDevices, raw, z.array(DeviceShape)).map((d) => ({
+    ...(d.isAvailable !== undefined ? { isAvailable: d.isAvailable } : {}),
+    ...(d.detail ? { detail: d.detail } : {}),
     backend: d.backend,
     id: d.id,
     name: d.name,

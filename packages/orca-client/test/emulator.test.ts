@@ -21,7 +21,7 @@ describe('emulator RPC 해석', () => {
     const d = parseDevices(fx('emulator-list-devices'))
     expect(d).toHaveLength(2)
     expect(d[0]).toMatchObject({ backend: 'ios', state: 'shutdown' })
-    expect(d[1]).toMatchObject({ backend: 'android', state: 'booted' })
+    expect(d[1]).toMatchObject({ backend: 'android', state: 'booted', detail: 'avd', isAvailable: true })
   })
   test('attach maps urls to port and paths', () => {
     const r = parseAttach(fx('emulator-attach-ios'), 'ios')

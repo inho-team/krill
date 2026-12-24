@@ -73,7 +73,10 @@ const pages = {
   providers: { icon: AgentIcon, items: ['providerOrder', 'providerPause', 'providerNames'] },
   profiles: { icon: MonitorIcon, items: ['newProfile'] },
   permissions: { icon: MonitorIcon, items: ['accessibility', 'screenshots'] },
-  emulator: { icon: MonitorIcon, items: ['emulatorTools'] },
+  emulator: {
+    icon: MonitorIcon,
+    items: ['emulatorEnable', 'emulatorMode', 'emulatorDefault', 'emulatorRecent', 'emulatorExamples', 'emulatorTools'],
+  },
   links: { icon: PlugIcon, items: ['stopLink'] },
   taskFilters: { icon: LayersIcon, items: ['taskRepos', 'taskTeams', 'taskFuture'] },
   integrations: { icon: PlugIcon, items: ['servicesList'] },
@@ -321,8 +324,8 @@ export function SettingsNav({
             }
           }
         }
-        if (q && id === 'mobileAccess') {
-          for (const key of pages.mobileAccess.items) {
+        if (q && (id === 'mobileAccess' || id === 'emulator')) {
+          for (const key of pages[id].items) {
             const label = t(`settings.${key}`)
             if (
               fold(

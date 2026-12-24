@@ -166,6 +166,10 @@ for (const [source, key] of Object.entries({
   reduceVisualEffects: 'reduceVisualEffects',
   checkAgentCliUpdates: 'checkAgentCliUpdates',
   terminalShortcutPolicy: 'terminalShortcutPolicy',
+  mobileEmulatorEnabled: 'emulatorByHost.enabled',
+  mobileEmulatorOpeningMode: 'emulatorByHost.mode',
+  mobileEmulatorDefaultDeviceUdid: 'emulatorByHost.fixed',
+  mobileEmulatorRecentDevices: 'emulatorByHost.recent',
   showMobileButton: 'showMobileButton',
   mobileAutoRestoreFitMs: 'remote.keepPhoneSize + remote.restoreMinutes',
   appRailAutoHide: 'appRailAutoHide',
@@ -575,7 +579,7 @@ const destinations = {
   ],
   'mobile-emulator': [
     '모바일 에뮬레이터',
-    'simctl, serve-sim, Android SDK와 가상 기기의 준비 상태를 확인한다. 기본 기기와 클립보드 설정은 남아 있다.',
+    'simctl, serve-sim, Android SDK와 가상 기기의 준비 상태를 확인한다. 컴퓨터별 새 탭 사용 여부, 최근 기기, 매번 선택, 특정 기기 지정을 지원한다. Android SDK 경로 변경과 클립보드 동기화는 남아 있다.',
   ],
   'project-settings': [
     '프로젝트',

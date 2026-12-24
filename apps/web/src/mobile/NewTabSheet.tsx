@@ -12,6 +12,7 @@ type Props = {
   onStartAgent(agent: string): void
   onAttach(s: AgentSummary): void
   /** 있으면 새 시뮬레이터 항목을 보인다. */
+  chooseSimulator?: (() => void) | undefined
   onSimulator?(): void
   /** 화면을 볼 수 있는 기기. 기기마다 한 줄씩 보인다. */
   screens?: { hostId: string; name: string }[]
@@ -26,6 +27,7 @@ export function NewTabSheet({
   onTerminal,
   onStartAgent,
   onAttach,
+  chooseSimulator,
   onSimulator,
   screens = [],
   onScreen,
@@ -39,6 +41,9 @@ export function NewTabSheet({
       <SheetItem icon={<TerminalIcon size={17} />} label={t('menu.terminal')} onClick={onTerminal} />
       <SheetItem icon={<GlobeIcon size={17} />} label={t('menu.browser')} hint={t('browser.desktopOnly')} />
       {onSimulator && <SheetItem icon={<PhoneIcon size={17} />} label={t('menu.simulator')} onClick={onSimulator} />}
+      {chooseSimulator && (
+        <SheetItem icon={<PhoneIcon size={17} />} label={t('settings.emulatorOther')} onClick={chooseSimulator} />
+      )}
       {screens.map((s) => (
         <SheetItem
           key={s.hostId}

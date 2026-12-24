@@ -1,3 +1,4 @@
+import { preferred } from './device/opening.js'
 import { RecentTabs } from './chrome/RecentTabs.js'
 import { ContextMenu } from './chrome/ContextMenu.js'
 import { quickMoveKey, useBindings, chord, actions, displayKeys } from './settings/bindings.js'
@@ -169,7 +170,16 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const [menuOpen, setMenuOpen] = useState(false)
   const [newIn, setNewIn] = useState<RepoAt>()
   const [removing, setRemoving] = useState<WorktreeAt>()
-  const [pickingDevice, setPickingDevice] = useState(false)
+  const [pickingDevice, setPickingDevice] = useState<'auto' | 'manual'>()
+  const localId = hosts.find((h) => h.isLocal && h.state === 'connected')?.id
+  const emulator = localId ? (usage.settings.emulatorByHost[localId] ?? {}) : {}
+  const simulatorEnabled = window.pitter?.platform !== 'win32' && emulator.enabled !== false
+  function launchSimulator(mode: 'auto' | 'manual') {
+    if (!simulatorEnabled) return
+    setMenuOpen(false)
+    setPickingDevice(mode)
+  }
+
   const [moving, setMoving] = useState(false)
   const closeMove = useCallback(() => setMoving(false), [])
   /** 다른 창이 떠 있으면 그 위에 겹쳐 열지 않는다. */
@@ -270,6 +280,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         return
       }
       const action = actions.find((k) => bindings[k] === pressed)
+      if (action === 'newSimulator' && !simulatorEnabled) return
       if (!action || ((action === 'git' || action === 'checks') && !supportsGit)) return
       const target = e.target instanceof Element ? e.target : null
       if (target?.closest('[data-screen-pane]') || document.querySelector('[role="dialog"]:not(aside[data-region])'))
@@ -298,7 +309,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         case 'newMenu':
           return setMenuOpen((v) => !v)
         case 'newSimulator':
-          return setPickingDevice(true)
+          return launchSimulator('auto')
         case 'closeTab':
           if (current) store.leaveTab(current.id)
           return
@@ -651,13 +662,9 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                   <NewTabMenu
                     onTerminal={newTerminal}
                     // 시뮬레이터는 이 컴퓨터의 것만 열므로 Windows 앱에는 두지 않는다.
-                    onSimulator={
-                      window.pitter?.platform === 'win32'
-                        ? undefined
-                        : () => {
-                            setMenuOpen(false)
-                            setPickingDevice(true)
-                          }
+                    onSimulator={simulatorEnabled ? () => launchSimulator('auto') : undefined}
+                    chooseSimulator={
+                      simulatorEnabled && preferred(emulator) ? () => launchSimulator('manual') : undefined
                     }
                     onBrowser={window.pitter?.browser ? newBrowser : undefined}
                     screens={screenHosts(hosts)}
@@ -1268,7 +1275,9 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         />
       )}
       {removing && <RemoveWorktreeDialog store={store} at={removing} onClose={() => setRemoving(undefined)} />}
-      {pickingDevice && <DevicePicker store={store} onClose={() => setPickingDevice(false)} />}
+      {pickingDevice && simulatorEnabled && (
+        <DevicePicker manual={pickingDevice === 'manual'} store={store} onClose={() => setPickingDevice(undefined)} />
+      )}
       {remoteOpen && (
         <RemoteDialog client={store.client} local={who?.kind !== 'device'} onClose={() => setRemoteOpen(false)} />
       )}

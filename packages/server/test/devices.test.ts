@@ -804,3 +804,21 @@ test('ios input without input ws reports input_failed once', async () => {
   await expect(svc.input(id, { type: 'touch', phase: 'end', x: 0, y: 0 })).resolves.toBeUndefined()
   await expect(svc.input(id, { type: 'key', key: 'enter' })).resolves.toBeUndefined()
 })
+
+test('기기 선택 화면에 iOS 런타임과 사용 가능 여부 및 Android AVD 구분을 전달한다', async () => {
+  const { f, svc } = service()
+  f.state.devices = [
+    {
+      backend: 'ios',
+      id: 'U1',
+      name: 'iPhone 16',
+      state: 'shutdown',
+      detail: 'com.apple.CoreSimulator.SimRuntime.iOS-26-0',
+      isAvailable: false,
+    },
+    { backend: 'android', id: 'Pixel_9', name: 'Pixel_9', state: 'shutdown', detail: 'avd' },
+  ]
+  const list = await svc.list('h1')
+  expect(list.devices[0]).toMatchObject({ unavailable: true, runtime: 'com.apple.CoreSimulator.SimRuntime.iOS-26-0' })
+  expect(list.devices[1]).toMatchObject({ avd: true })
+})

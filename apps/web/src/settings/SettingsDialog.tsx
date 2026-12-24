@@ -1,3 +1,4 @@
+import { EmulatorPanel } from './EmulatorPanel.js'
 import { RemotePanel, RestorePicker } from '../chrome/RemotePanel.js'
 import { DesktopPanel } from './DesktopPanel.js'
 import { TaskFilters } from './TaskFilters.js'
@@ -52,7 +53,16 @@ type Props = {
   onLang(l: Lang): void
   client: Pick<
     PitterClient,
-    'settings' | 'remote' | 'adminLock' | 'daemon' | 'cliDevices' | 'unlock' | 'computer' | 'speech' | 'worktrees'
+    | 'settings'
+    | 'remote'
+    | 'adminLock'
+    | 'devices'
+    | 'daemon'
+    | 'cliDevices'
+    | 'unlock'
+    | 'computer'
+    | 'speech'
+    | 'worktrees'
   >
   onPairing(): void
   onConnectRemote(): void
@@ -258,7 +268,12 @@ export function SettingsDialog(props: Props) {
                 'dictation',
                 'hostOptions',
               ].includes(section) && (
-                <DevicePicker hosts={hosts} id={deviceId} setSelected={selectDevice}>
+                <DevicePicker
+                  hosts={hosts}
+                  id={deviceId}
+                  setSelected={selectDevice}
+                  scope={section === 'emulator' ? t('settings.emulatorScope') : undefined}
+                >
                   {(id) => {
                     if (section === 'guide')
                       return (
@@ -287,6 +302,7 @@ export function SettingsDialog(props: Props) {
                     if (section === 'taskFilters')
                       return <TaskFilters key={id} id={id} client={props.client.settings} />
                     const page = ToolPage.safeParse(section)
+                    if (section === 'emulator') return <EmulatorPanel key={id} id={id} client={props.client} />
                     if (page.success)
                       return <DeviceTools key={id + section} page={page.data} id={id} client={props.client.settings} />
                     if (section === 'quick') return <QuickCommands key={id} id={id} client={props.client.settings} />

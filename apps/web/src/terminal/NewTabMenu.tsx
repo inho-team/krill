@@ -19,6 +19,7 @@ type Props = {
   onBrowser?: (() => void) | undefined
   /** New simulator: 기기 고르기를 연다. */
   /** 시뮬레이터를 못 쓰는 앱이면 없다. */
+  chooseSimulator?: (() => void) | undefined
   onSimulator?: (() => void) | undefined
   /** 화면을 볼 수 있는 기기. 기기마다 한 줄씩 보인다. */
   screens?: { hostId: string; name: string }[]
@@ -41,6 +42,7 @@ type Props = {
 export function NewTabMenu({
   onTerminal,
   onBrowser,
+  chooseSimulator,
   onSimulator,
   screens = [],
   onScreen,
@@ -97,6 +99,9 @@ export function NewTabMenu({
         {...(onBrowser ? { onClick: onBrowser } : { title: t('browser.desktopOnly') })}
       />
       {onSimulator && <Item icon={<PhoneIcon size={16} />} label={t('menu.simulator')} onClick={onSimulator} />}
+      {chooseSimulator && (
+        <Item icon={<PhoneIcon size={16} />} label={t('settings.emulatorOther')} onClick={chooseSimulator} />
+      )}
       {screens.map((s) => (
         <Item
           key={s.hostId}

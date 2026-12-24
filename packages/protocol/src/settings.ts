@@ -16,6 +16,33 @@ const Notify = z.object({
 const Usage = z.object({ alert80: z.boolean(), handoff: z.boolean(), stopAt50: z.boolean() })
 
 export const defaultWordSeparator = ' ()[]{}\',"\x60'
+const emulatorTarget = z
+  .object({
+    id: z.string().min(1).max(512),
+    name: z.string().min(1).max(512),
+    platform: z.enum(['ios', 'android']),
+    avd: z.boolean(),
+  })
+  .strict()
+export type EmulatorTarget = z.infer<typeof emulatorTarget>
+const emulatorPreferences = z
+  .object({
+    enabled: z.boolean(),
+    mode: z.enum(['last-used', 'ask', 'specific']),
+    fixed: emulatorTarget.nullable(),
+    recent: z.array(emulatorTarget.extend({ lastUsedAt: z.iso.datetime() })).max(20),
+  })
+  .partial()
+  .strict()
+export type EmulatorPreferences = z.infer<typeof emulatorPreferences>
+const emulators = z.record(
+  z
+    .string()
+    .min(1)
+    .max(256)
+    .refine((k) => !['constructor', 'prototype', '__proto__'].includes(k)),
+  emulatorPreferences,
+)
 const Fields = {
   ...ColorFields,
   ...PreferenceFields,
@@ -28,6 +55,7 @@ const Fields = {
   reduceVisualEffects: z.boolean(),
   checkAgentCliUpdates: z.boolean(),
   terminalShortcutPolicy: z.enum(['pitter-first', 'terminal-first']),
+  emulatorByHost: emulators,
   showMobileButton: z.boolean(),
   appRailAutoHide: z.boolean(),
   accent: z.enum(ACCENTS),
@@ -60,6 +88,7 @@ export const DEFAULT_SETTINGS: PitterSettings = {
   reduceVisualEffects: false,
   checkAgentCliUpdates: true,
   terminalShortcutPolicy: 'pitter-first',
+  emulatorByHost: {},
   showMobileButton: true,
   appRailAutoHide: false,
   accent: ACCENTS[0],
@@ -87,6 +116,15 @@ export function mergeSettings(base: PitterSettings, input: unknown): PitterSetti
   const src = input as Record<string, unknown>
   const next = { ...base }
   for (const [key, schema] of Object.entries(Fields)) {
+    if (key === 'emulatorByHost') {
+      const updates = emulators.safeParse(src[key])
+      if (updates.success) {
+        next.emulatorByHost = { ...base.emulatorByHost }
+        for (const [id, fields] of Object.entries(updates.data))
+          next.emulatorByHost[id] = { ...base.emulatorByHost[id], ...fields }
+      }
+      continue
+    }
     const result = schema.safeParse(src[key])
     if (result.success) Object.assign(next, { [key]: result.data })
   }

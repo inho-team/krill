@@ -6,6 +6,9 @@ export const EmulatorDeviceSummary = z.object({
   id: z.string(),
   platform: z.enum(['ios', 'android']),
   name: z.string(),
+  runtime: z.string().optional(),
+  unavailable: z.boolean().optional(),
+  avd: z.boolean().optional(),
   state: z.enum(['booted', 'shutdown']),
 })
 export type EmulatorDeviceSummary = z.infer<typeof EmulatorDeviceSummary>
