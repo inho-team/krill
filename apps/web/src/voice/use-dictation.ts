@@ -1,3 +1,4 @@
+import { vocabulary, createSpellingPass } from './vocabulary.js'
 import { inputPreferences } from './input-preferences.js'
 import type { SpeechSetup } from '@pitter/protocol'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -88,7 +89,17 @@ export function useDictation(source: VoiceSource, onText: (text: string) => void
       const mine = ++turn.current
       setState('starting')
       try {
-        const s = await speech.setup(hostId, lang)
+        const prefs = vocabulary(hostId)
+        const [s, words] = await Promise.all([
+          speech.setup(hostId, lang),
+          prefs.terms.length
+            ? speech.manage(hostId, { op: 'vocabulary', worktreeId }, lang).then(
+                (r) => r.terms,
+                () => undefined,
+              )
+            : undefined,
+        ])
+
         if (mine !== turn.current) return
         if (!usable(s)) {
           press.current = undefined
@@ -101,6 +112,7 @@ export function useDictation(source: VoiceSource, onText: (text: string) => void
         const choice = inputPreferences().silence
         const silence =
           choice === 'host' ? (s.silence === undefined ? 60 : s.silence) : choice === 'never' ? null : Number(choice)
+        const correct = createSpellingPass(prefs, words)
         const d = await dictate({
           signal: p.controller.signal,
           silence: p.mode === 'hold' ? null : silence,
@@ -108,15 +120,16 @@ export function useDictation(source: VoiceSource, onText: (text: string) => void
           hostId,
           worktreeId,
           record,
-          heard: (text) => {
+          heard: (raw) => {
             if (mine !== turn.current) return
+            const text = correct(raw)
             heardNow.current = text
             setHeard(text)
           },
           stopped: () => void finish(),
         })
         if (mine !== turn.current) return d.cancel()
-        active.current = d
+        active.current = { ...d, finish: async () => correct(await d.finish()) }
         setState('recording')
       } catch (e) {
         if (mine !== turn.current) return

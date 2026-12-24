@@ -98,3 +98,13 @@ test('키 상태는 원문을 반환하지 않고 기존 키를 동의 없이 �
   await expect(orcaSpeech.manage(conn, { op: 'keySet', apiKey: 'test', configured: false }, 'ko')).rejects.toThrow()
   expect(calls.at(-1)?.method).toBe('speech.openAiKey.status')
 })
+
+test('받아쓰기 사전은 워크트리 범위를 전달하고 일반 모델 목록에는 노출하지 않는다', async () => {
+  const terms = [{ term: 'Pitter', heardAs: '피터' }]
+  result = { enabled: true, models: [], selectedModelId: '', dictationTerms: terms }
+  expect(await orcaSpeech.manage(conn, { op: 'vocabulary', worktreeId: 'w' }, 'ko')).toEqual({ terms })
+  expect(calls.at(-1)).toEqual({ method: 'speech.models.list', params: { locale: 'ko', worktreeId: 'w' } })
+  expect(await orcaSpeech.setup(conn, 'ko')).not.toHaveProperty('dictationTerms')
+  result = {}
+  expect(await orcaSpeech.manage(conn, { op: 'vocabulary' }, 'en')).toEqual({})
+})

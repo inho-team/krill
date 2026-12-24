@@ -99,6 +99,20 @@ const KeyStatus = z.object({ configured: z.boolean(), protection: z.enum(['seale
 export const orcaSpeech = {
   manage: async (conn: OrcaConnection, edit: SpeechChange, locale: string): Promise<SpeechChangeResult> => {
     switch (edit.op) {
+      case 'vocabulary': {
+        const result = await call(
+          conn,
+          'speech.models.list',
+          { locale, ...(edit.worktreeId ? { worktreeId: edit.worktreeId } : {}) },
+          z.object({
+            dictationTerms: z
+              .array(z.object({ term: z.string().min(1).max(100), heardAs: z.string().max(100).optional() }))
+              .max(1000)
+              .optional(),
+          }),
+        )
+        return result.dictationTerms ? { terms: result.dictationTerms } : {}
+      }
       case 'keyStatus':
       case 'keyClear':
       case 'keySet': {

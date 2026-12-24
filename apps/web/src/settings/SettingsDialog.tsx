@@ -357,7 +357,14 @@ export function SettingsDialog(props: Props) {
                         <Projects worktrees={props.client.worktrees} key={id} id={id} client={props.client.settings} />
                       )
                     if (section === 'dictation')
-                      return <Dictation key={id + props.lang} id={id} speech={props.client.speech} />
+                      return (
+                        <Dictation
+                          client={props.client.settings}
+                          key={id + props.lang}
+                          id={id}
+                          speech={props.client.speech}
+                        />
+                      )
                     return <HostOptions key={id} id={id} client={props.client.settings} />
                   }}
                 </DevicePicker>

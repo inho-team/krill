@@ -1403,6 +1403,22 @@ export const ko: Record<MessageKey, string> = {
   'projectValue.hide': '숨기기',
   'settings.voiceScope':
     '녹음 방식, 모델과 API 키는 선택한 기기의 Orca에서 관리합니다. 마이크와 무음 종료 시간은 이 브라우저에만 저장됩니다.',
+  'settings.voiceVocabulary': '받아쓰기 사전',
+  'settings.voicePersonal': 'Pitter 개인 사전',
+  'settings.voicePersonalHint':
+    '이 브라우저에 기기별로 저장합니다. 선택한 기기의 모든 프로젝트에서 음성 인식이 끝난 뒤 표기를 보정합니다. 기기의 사전을 읽을 수 없으면 개인 단어를 적용하지 않습니다.',
+  'settings.voiceDeviceTerms': 'Orca 개인 사전 (읽기 전용)',
+  'settings.voiceTermsUnavailable': '기기 사전을 읽을 수 없습니다. Orca 버전과 연결을 확인해 주세요.',
+  'settings.voiceProjectUnavailable': '프로젝트 목록을 불러오지 못했습니다.',
+  'settings.voiceTermsConflict': '저장된 사전이 바뀌었습니다. 최신 목록을 확인하고 다시 시도해 주세요.',
+  'settings.voiceClean': 'Pitter에서 군더더기 표현 추가 제거',
+  'settings.voiceLanguage': '문장 정리 언어',
+  'settings.voiceLanguageHint':
+    '이 브라우저에서 받아쓴 글을 정리할 때만 사용합니다. 기기의 음성 인식 언어는 그대로 유지되며 이미 제거된 표현은 복원되지 않습니다.',
+  'settings.voicePreview': 'Pitter 문장 정리 미리보기',
+  'settings.voiceExample': '음, 피터에서 설정을 열어 줘.',
+  'settings.voicePreviewHint':
+    '기기가 보낸 문장을 입력하면 개인 사전과 문장 정리를 적용한 결과를 볼 수 있습니다. 입력한 문장은 저장하지 않습니다.',
   'settings.voiceMode': '녹음 방식',
   'settings.voiceAuto': '자동 · 짧게 누르거나 길게 누르기',
   'settings.voiceToggle': '한 번 눌러 시작하고 다시 눌러 종료',

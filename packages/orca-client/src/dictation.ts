@@ -1,7 +1,13 @@
+import type { ProjectTerms } from '@pitter/protocol'
 // @ts-ignore 고정된 Orca 소스를 묶은 산출물에는 타입 선언이 없다.
 import * as bundle from '../out/dictation.mjs'
 type Meter = { lastSpeechAt: number }
 const meter: {
+  createDictationTextPipeline(
+    model: { language: string } | undefined,
+    settings: { removeFillerWords: boolean },
+    terms: ProjectTerms,
+  ): ((text: string) => string) | null
   createDictationMeterAnalyzerState(): Meter
   analyzeDictationAudioChunk(samples: Float32Array, now: number, state: Meter): Meter
   DICTATION_METER_WINDOW_MS: number
@@ -20,4 +26,17 @@ export function silenceMonitor(rate: number) {
       return meter.watchDictationSilence(() => state.lastSpeechAt, now, seconds * 1000, stop)
     },
   }
+}
+
+/** 기기에서 교정한 표기는 같은 키의 개인 별칭보다 먼저 매칭한다. 기기의 별칭은 두 번 치환하지 않는다. */
+export function spellingPass(personal: ProjectTerms, host: ProjectTerms, language: string, removeFillers: boolean) {
+  const protectedTerms = personal.length ? host.map(({ term }) => ({ term, heardAs: term })) : []
+  const spellings = new Set(host.map(({ term }) => term))
+  const filtered = personal.filter((row) => !row.heardAs || !spellings.has(row.heardAs))
+  const apply = meter.createDictationTextPipeline(
+    language === 'auto' ? undefined : { language },
+    { removeFillerWords: removeFillers },
+    [...protectedTerms, ...filtered],
+  )
+  return apply ?? ((text: string) => text)
 }

@@ -1411,6 +1411,22 @@ export const en = {
   'projectValue.hide': 'Hide',
   'settings.voiceScope':
     'Recording mode, models and API keys are managed by Orca on the selected device. Microphone and silence preferences are saved in this browser only.',
+  'settings.voiceVocabulary': 'Dictation vocabulary',
+  'settings.voicePersonal': 'Pitter personal dictionary',
+  'settings.voicePersonalHint':
+    'Saved in this browser for the selected device. Spelling is corrected after transcription in all its projects. Personal terms are skipped if the device dictionary is unavailable.',
+  'settings.voiceDeviceTerms': 'Orca personal dictionary (read only)',
+  'settings.voiceTermsUnavailable': 'Cannot read the device dictionary. Check the connection and Orca version.',
+  'settings.voiceProjectUnavailable': 'Could not load projects.',
+  'settings.voiceTermsConflict': 'The dictionary changed. Review the latest list and try again.',
+  'settings.voiceClean': 'Remove remaining filler words in Pitter',
+  'settings.voiceLanguage': 'Text cleanup language',
+  'settings.voiceLanguageHint':
+    'Applies only to text cleanup in this browser. The device recognition language stays the same. Removed words cannot be restored.',
+  'settings.voicePreview': 'Preview text cleanup in Pitter',
+  'settings.voiceExample': 'Um, open settings in Pitter.',
+  'settings.voicePreviewHint':
+    'Enter transcribed text to preview personal spelling and cleanup. This text is never saved.',
   'settings.voiceMode': 'Recording mode',
   'settings.voiceAuto': 'Auto · tap or hold',
   'settings.voiceToggle': 'Tap to start and tap again to stop',

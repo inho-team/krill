@@ -47,6 +47,7 @@ function forHost(): PitterClient['speech'] {
   let heard = 0
   return {
     manage: async (_h, e) => {
+      if (e.op === 'vocabulary') return { terms: [{ term: 'TypeScript', heardAs: '타입 스크립트' }] }
       if (e.op === 'mode') state = { ...state, mode: e.mode }
       else if (e.op === 'enabled') state = { ...state, enabled: e.enabled }
       else if (e.op === 'delete') {

@@ -1,3 +1,4 @@
+import type { ProjectTerms } from './project-preferences.js'
 import * as z from 'zod'
 
 /** 에이전트가 묻지 않고 해도 되는 범위. 좁은 것부터 넓은 것 순서다. */
@@ -29,6 +30,7 @@ export const SpeechChange = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('mode'), mode: z.enum(['auto', 'hold', 'toggle']) }),
   z.strictObject({ op: z.literal('enabled'), enabled: z.boolean() }),
   z.strictObject({ op: z.literal('delete'), modelId: z.string().min(1).max(200), selected: z.boolean() }),
+  z.strictObject({ op: z.literal('vocabulary'), worktreeId: z.string().min(1).max(4096).optional() }),
   z.strictObject({ op: z.literal('keyStatus') }),
   z.strictObject({
     op: z.literal('keySet'),
@@ -44,6 +46,7 @@ export const SpeechChange = z.discriminatedUnion('op', [
 ])
 export type SpeechChange = z.infer<typeof SpeechChange>
 export type SpeechChangeResult = {
+  terms?: ProjectTerms
   setup?: SpeechSetup
   key?: { configured: boolean; protection: 'sealed' | 'plaintext' | null }
 }

@@ -1094,6 +1094,17 @@
   padding: 0;
   justify-content: start;
 }
+.voice-options label:not(.quick-check) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.voice-options textarea {
+  font-family: inherit;
+}
+.voice-options output {
+  padding: 10px 12px;
+  border-inline-start: 2px solid var(--accent);
+  background: var(--bg);
+}
 .voice-options label + label {
   padding-top: 12px;
 }

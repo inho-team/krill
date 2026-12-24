@@ -1,3 +1,4 @@
+import { VoiceVocabulary } from './VoiceVocabulary.js'
 import { inputPreferences, saveInput, intervals, type InputPreferences } from '../voice/input-preferences.js'
 import type { SpeechChange, SpeechChangeResult, SpeechSetup } from '@pitter/protocol'
 import { useState, useEffect } from 'react'
@@ -5,7 +6,15 @@ import { VoiceModels } from '../voice/VoiceSetup.js'
 import { useI18n } from '../i18n/index.js'
 import type { PitterClient } from '../api/client.js'
 
-export function Dictation({ id, speech }: { id: string; speech: PitterClient['speech'] }) {
+export function Dictation({
+  id,
+  speech,
+  client,
+}: {
+  client: PitterClient['settings']
+  id: string
+  speech: PitterClient['speech']
+}) {
   const { lang, t } = useI18n()
   const [setup, update] = useState<SpeechSetup>()
   const [pending, setPending] = useState(false)
@@ -189,6 +198,7 @@ export function Dictation({ id, speech }: { id: string; speech: PitterClient['sp
             )
           )}
         </fieldset>
+        <VoiceVocabulary id={id} speech={speech} client={client} />
         {problem && <div role="alert">{t('settings.voiceError')}</div>}
       </fieldset>
     </section>

@@ -610,13 +610,13 @@ voice.dictationHoldToRecord	자동 모드에서 300ms 이상 누르기 / speech.
 voice.dictationLanguage	—	string	DICTATION_LANGUAGE_AUTO	src/shared/speech/speech-types.ts:120	src/shared/orca-profiles/constants.ts:76	—	—
 voice.dictationMode	자동, 토글, 누르는 동안 녹음 / speech.manage	DictationMode	'toggle' as const	src/shared/speech/speech-types.ts:121	src/shared/orca-profiles/constants.ts:77	—	—
 voice.dictationRepoNameHint	—	boolean | undefined	—	src/shared/speech/speech-types.ts:140	—	—	—
-voice.dictationTerms	—	DictationTerm[] | undefined	—	src/shared/speech/speech-types.ts:138	—	—	—
+voice.dictationTerms	Orca 개인 사전 조회, 브라우저별 추가 사전과 프로젝트 사전 편집 / VoiceVocabulary	DictationTerm[] | undefined	—	src/shared/speech/speech-types.ts:138	—	—	—
 voice.enabled	기기 받아쓰기 켜기와 끄기 / speech.manage	boolean	false	src/shared/speech/speech-types.ts:116	src/shared/orca-profiles/constants.ts:73	—	—
 voice.microphoneDeviceId	브라우저별 마이크 선택 / inputPreferences	string | null	null	src/shared/speech/speech-types.ts:128	src/shared/orca-profiles/constants.ts:82	—	—
 voice.microphoneDeviceLabel	브라우저별 마이크 이름 / inputPreferences	string | null	null	src/shared/speech/speech-types.ts:130	src/shared/orca-profiles/constants.ts:83	—	—
 voice.modelsDir	—	string	''	src/shared/speech/speech-types.ts:118	src/shared/orca-profiles/constants.ts:75	—	—
 voice.openAiApiKeyConfigured	기기 키 확인, 검증 저장과 삭제 / speech.manage	boolean	false	src/shared/speech/speech-types.ts:126	src/shared/orca-profiles/constants.ts:81	—	—
-voice.removeFillerWords	기기 상태 표시만 지원 / speech.setup	boolean	true	src/shared/speech/speech-types.ts:124	src/shared/orca-profiles/constants.ts:79	—	—
+voice.removeFillerWords	기기 상태 표시와 브라우저별 추가 제거 / createSpellingPass	boolean	true	src/shared/speech/speech-types.ts:124	src/shared/orca-profiles/constants.ts:79	—	—
 voice.speechGpu	—	SpeechGpuMode | undefined	—	src/shared/speech/speech-types.ts:136	—	—	—
 voice.stopAfterSilenceSeconds	기기 기본값 또는 브라우저별 무음 종료 / inputPreferences	number | null | undefined	—	src/shared/speech/speech-types.ts:134	—	—	—
 voice.sttModel	Orca 받아쓰기 / speech.use	string	''	src/shared/speech/speech-types.ts:117	src/shared/orca-profiles/constants.ts:74	—	—

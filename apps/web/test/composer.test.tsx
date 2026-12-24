@@ -228,3 +228,33 @@ test('누르는 동안 녹음은 키를 놓으면 끝나며 준비 전에 놓으
   await flush()
   expect(button('음성 입력')).toBeTruthy()
 })
+
+test('개인 사전을 중간 결과와 입력창에 적용하고 기기의 표기를 보호한다', async () => {
+  const { saveVocabulary, vocabulary } = await import('../src/voice/vocabulary.js')
+  const prev = vocabulary('h1')
+  const data = {
+    language: 'ko' as const,
+    removeFillers: true,
+    terms: [
+      { term: 'Pitter', heardAs: '피터' },
+      { term: 'Other', heardAs: 'Orca' },
+    ],
+  }
+  expect(saveVocabulary('h1', prev, data)).toBe(true)
+  try {
+    const { fake } = await setup()
+    fake.speech.setup = async () => ({ enabled: true, modelId: 'm', models: [{ ...model, state: 'ready' }] })
+    fake.speech.manage = async () => ({ terms: [{ term: 'Orca' }] })
+    fake.speech.chunk = async () => ({ text: '음, 피터에서' })
+    fake.speech.finish = async () => ({ text: '음, 피터에서 Orca 설정을 열어 줘.' })
+    fireEvent.click(button('음성 입력'))
+    await flush()
+    await flush()
+    expect(screen.getByText('Pitter에서')).toBeTruthy()
+    fireEvent.click(button('음성 입력 끝내기'))
+    await flush()
+    expect(box().value).toBe('Pitter에서 Orca 설정을 열어 줘.')
+  } finally {
+    saveVocabulary('h1', data, prev)
+  }
+})
