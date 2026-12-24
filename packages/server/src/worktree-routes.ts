@@ -37,6 +37,8 @@ export function mountWorktreeRoutes(
   app.post(BASE, async (c) => {
     const body = CreateWorktree.safeParse(await c.req.json().catch(() => null))
     if (!body.success) return refuse(c, 400, 'bad_request', '이름과 기준 브랜치가 필요하다.')
+    if (body.data.setup && body.data.setup !== 'skip' && !unlocked(c))
+      return refuse(c, 403, 'locked', '관리 잠금을 해제하세요.')
     try {
       return c.json(await worktrees.create(c.req.param('id'), body.data), 201)
     } catch (e) {

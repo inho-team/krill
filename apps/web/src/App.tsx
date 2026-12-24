@@ -1126,6 +1126,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       )}
       {newIn && (
         <NewWorktreeDialog
+          remote={who?.kind === 'device'}
           store={store}
           at={newIn}
           onClose={() => setNewIn(undefined)}

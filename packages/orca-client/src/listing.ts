@@ -6,6 +6,7 @@ import { expectShape } from './expect-shape.js'
 import { callOrca, type OrcaConnection } from './rpc.js'
 
 export type OrcaRepo = {
+  setupPolicy?: 'ask' | 'skip-by-default' | 'run-by-default'
   worktreeBaseRef?: string
   id: string
   name: string
@@ -93,17 +94,23 @@ const TerminalListShape = z
 const baseName = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').split('/').at(-1) ?? p
 
 export function parseRepos(result: unknown): OrcaRepo[] {
-  return expectShape('repo.list', result, RepoListShape).repos.map((r) => ({
-    id: r.id,
-    ...(typeof r.worktreeBaseRef === 'string' && isWorktreeName(r.worktreeBaseRef)
-      ? { worktreeBaseRef: r.worktreeBaseRef.replace(/^refs\/(heads|remotes)\//, '') }
-      : {}),
-    name: r.displayName || baseName(r.path),
-    path: r.path,
-    ...(r.kind === 'folder' ? { folderOnly: true as const } : {}),
-    hidden: typeof r.hiddenAt === 'number',
-    ...(r.projectGroupId ? { groupId: r.projectGroupId } : {}),
-  }))
+  return expectShape('repo.list', result, RepoListShape).repos.map((r) => {
+    const policy = z
+      .object({ setupRunPolicy: z.enum(['ask', 'run-by-default', 'skip-by-default']) })
+      .safeParse(r.hookSettings)
+    return {
+      ...(policy.success ? { setupPolicy: policy.data.setupRunPolicy } : {}),
+      id: r.id,
+      ...(typeof r.worktreeBaseRef === 'string' && isWorktreeName(r.worktreeBaseRef)
+        ? { worktreeBaseRef: r.worktreeBaseRef.replace(/^refs\/(heads|remotes)\//, '') }
+        : {}),
+      name: r.displayName || baseName(r.path),
+      path: r.path,
+      ...(r.kind === 'folder' ? { folderOnly: true as const } : {}),
+      hidden: typeof r.hiddenAt === 'number',
+      ...(r.projectGroupId ? { groupId: r.projectGroupId } : {}),
+    }
+  })
 }
 
 export function parseProjectGroups(result: unknown): OrcaProjectGroup[] {

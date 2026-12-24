@@ -8,6 +8,9 @@ import {
   LaunchEdit,
   GitDefaultsQuery,
   ActionCatalogQuery,
+  SetupQuery,
+  ReadHooks,
+  EditHooks,
   ProjectActionQuery,
   ProjectActionEdit,
   ProjectChange,
@@ -218,6 +221,45 @@ export function mountHostPreferenceRoutes(app: Hono, hosts: HostsService) {
     }
   })
   const path = '/api/v1/hosts/:id/project-preferences'
+  // 스크립트 원문은 프로젝트 목록과 분리하고 사용자가 편집기를 연 경우에만 요청한다.
+  app.post(`${path}/setup-preview`, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const q = SetupQuery.safeParse(await c.req.json().catch(() => null))
+    if (!q.success)
+      return c.json({ code: 'bad_request', message: '프로젝트와 기준 브랜치를 선택하세요.' } satisfies ApiError, 400)
+    try {
+      const { conn, projects } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await projects.setupPreview(conn, q.data))
+    } catch {
+      return c.json({ code: 'bad_request', message: '준비 명령을 확인하지 못했습니다.' } satisfies ApiError, 400)
+    }
+  })
+  app.post(`${path}/hooks`, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const q = ReadHooks.safeParse(await c.req.json().catch(() => null))
+    if (!q.success) return c.json({ code: 'bad_request', message: '프로젝트를 선택하세요.' } satisfies ApiError, 400)
+    try {
+      const { conn, projects } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await projects.hooks(conn, q.data.id))
+    } catch {
+      return c.json({ code: 'bad_request', message: '프로젝트 훅을 읽을 수 없습니다.' } satisfies ApiError, 400)
+    }
+  })
+  app.patch(`${path}/hooks`, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const q = EditHooks.safeParse(await c.req.json().catch(() => null))
+    if (!q.success)
+      return c.json({ code: 'bad_request', message: '훅 설정과 저장 확인을 점검하세요.' } satisfies ApiError, 400)
+    try {
+      const { conn, projects } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await projects.changeHooks(conn, q.data))
+    } catch {
+      return c.json(
+        { code: 'bad_request', message: '저장 결과를 확인할 수 없습니다. 다시 불러오세요.' } satisfies ApiError,
+        400,
+      )
+    }
+  })
   app.get(`${path}/git-defaults`, async (c) => {
     c.header('Cache-Control', 'no-store')
     const q = GitDefaultsQuery.safeParse(c.req.query())

@@ -259,3 +259,33 @@ test('브라우저 메모리 절약의 시간 범위를 검증하고 끈 뒤에�
     browserMemorySaverHours: 8,
   })
 })
+
+test('훅 명령은 명시적으로 요청할 때만 읽고 저장 확인과 형식을 검사한다', async () => {
+  const { req } = await rig()
+  const h = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'one', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const path = '/api/v1/hosts/' + h.id + '/project-preferences/hooks'
+  const send = (body: unknown, method = 'POST') => req(path, { method, body: JSON.stringify(body) })
+  expect((await send({ id: 'one' })).status).toBe(400)
+  const got = await send({ id: 'one', readScripts: true })
+  expect(got.status).toBe(200)
+  expect(got.headers.get('Cache-Control')).toBe('no-store')
+  const input = {
+    id: 'one',
+    revision: 'a'.repeat(64),
+    fields: { setupRunPolicy: 'ask', commandSourcePolicy: 'auto', setup: 'private', archive: '' },
+  }
+  for (const bad of [
+    input,
+    { ...input, confirmed: true, fields: { ...input.fields, other: 'abc' } },
+    { ...input, confirmed: true, fields: { ...input.fields, setup: 'private\0' } },
+  ]) {
+    const r = await send(bad, 'PATCH')
+    expect(r.status).toBe(400)
+    expect(await r.text()).not.toContain('private')
+  }
+  const saved = await send({ ...input, confirmed: true }, 'PATCH')
+  expect(saved.status).toBe(200)
+  expect(saved.headers.get('Cache-Control')).toBe('no-store')
+})

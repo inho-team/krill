@@ -794,3 +794,43 @@
   color: var(--muted2);
   cursor: default;
 }
+.hook-editor {
+  margin: 22px 0;
+}
+.hook-editor fieldset {
+  border: 1px solid var(--line2);
+  padding: 16px;
+  border-radius: 10px;
+}
+.hook-editor textarea {
+  min-height: 74px;
+}
+.wt-hooks {
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  padding: 12px;
+}
+.wt-hooks label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.kr .wt-hooks button {
+  color: var(--accent);
+  text-align: left;
+  padding: 4px 0;
+}
+.wt-hooks pre {
+  max-height: 135px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  background: var(--bg);
+  padding: 8px;
+  border-radius: 6px;
+}

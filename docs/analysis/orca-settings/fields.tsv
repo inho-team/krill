@@ -358,13 +358,13 @@ repo.gitUsername	—	string | undefined	—	src/shared/repository/repo-types.ts:
 repo.hadGitWorktreeCatalog	—	true | undefined	—	src/shared/repository/repo-types.ts:55	—	—	—
 repo.hiddenAt	—	number | undefined	—	src/shared/repository/repo-types.ts:99	—	—	—
 repo.hookSettings	—	RepoHookSettings | undefined	—	src/shared/repository/repo-types.ts:62	—	—	—
-repo.hookSettings.commandSourcePolicy	—	HookCommandSourcePolicy | undefined	—	src/shared/workspace-setup/orca-yaml-hook-types.ts:79	—	—	—
+repo.hookSettings.commandSourcePolicy	프로젝트 > 워크스페이스 훅 / commandSourcePolicy	HookCommandSourcePolicy | undefined	—	src/shared/workspace-setup/orca-yaml-hook-types.ts:79	—	—	—
 repo.hookSettings.mode	—	"auto" | "override"	—	src/shared/workspace-setup/orca-yaml-hook-types.ts:76	—	—	—
 repo.hookSettings.scripts	—	{ setup: string; archive: string; }	—	src/shared/workspace-setup/orca-yaml-hook-types.ts:80	—	—	—
-repo.hookSettings.scripts.archive	—	string	—	src/shared/workspace-setup/orca-yaml-hook-types.ts:82	—	—	—
-repo.hookSettings.scripts.setup	—	string	—	src/shared/workspace-setup/orca-yaml-hook-types.ts:81	—	—	—
+repo.hookSettings.scripts.archive	프로젝트 > 워크스페이스 훅 / scripts.archive	string	—	src/shared/workspace-setup/orca-yaml-hook-types.ts:82	—	—	—
+repo.hookSettings.scripts.setup	프로젝트 > 워크스페이스 훅 / scripts.setup	string	—	src/shared/workspace-setup/orca-yaml-hook-types.ts:81	—	—	—
 repo.hookSettings.setupAgentStartupPolicy	Orca 프로젝트별 / setupAgentStartupPolicy	SetupAgentStartupPolicy | undefined	—	src/shared/workspace-setup/orca-yaml-hook-types.ts:78	—	—	—
-repo.hookSettings.setupRunPolicy	—	SetupRunPolicy | undefined	—	src/shared/workspace-setup/orca-yaml-hook-types.ts:77	—	—	—
+repo.hookSettings.setupRunPolicy	프로젝트 > 워크스페이스 훅 / setupRunPolicy	SetupRunPolicy | undefined	—	src/shared/workspace-setup/orca-yaml-hook-types.ts:77	—	—	—
 repo.id	—	string	—	src/shared/repository/repo-types.ts:45	—	—	—
 repo.importedExternalWorktreePaths	—	string[] | undefined	—	src/shared/repository/repo-types.ts:89	—	—	—
 repo.issueSourcePreference	Orca 프로젝트별 / issueSourcePreference	IssueSourcePreference | undefined	—	src/shared/repository/repo-types.ts:69	—	—	—

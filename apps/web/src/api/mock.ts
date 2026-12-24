@@ -10,6 +10,7 @@ import type {
   LaunchDetails,
   LaunchPermission,
   ActionMenu,
+  HookState,
   ProjectActionState,
   ProjectPreferences,
   AdminLockStatus,
@@ -672,6 +673,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
             ...menu.models.filter((m) => m.id !== 'device-model'),
           ],
         }
+  const hooks = new Map<string, HookState>()
   const actions = new Map<string, ProjectActionState>()
   const projectMap = new Map<string, ProjectPreferences>()
   function sampleProject(host: string): ProjectPreferences {
@@ -831,8 +833,12 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     chatImage: async (_h, _s, _item, index) => mockImage(index),
     holdFile: async () => ({ id: crypto.randomUUID() }),
     speech: createMockSpeech(),
-    worktrees: createMockWorktrees(trees, emit, admin, (host, repo) =>
-      repo === 'krill' ? sampleProject(host).values.worktreeBaseRef || undefined : undefined,
+    worktrees: createMockWorktrees(
+      trees,
+      emit,
+      admin,
+      (host, repo) => (repo === 'krill' ? sampleProject(host).values.worktreeBaseRef || undefined : undefined),
+      (h, r) => (r === 'krill' ? hooks.get(JSON.stringify([h, 'demo']))?.fields.setupRunPolicy : undefined),
     ),
     settings: {
       terminalShell: async (id) => shellInfo(id),
@@ -1020,6 +1026,22 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       }),
       actionCatalog: async (h, { id, action, agent }) =>
         probe((actions.get(JSON.stringify([h, id, action]))?.menus ?? mockMenus()).find((m) => m.agent === agent)!),
+      projectHooks: async (h, id) =>
+        hooks.get(JSON.stringify([h, id])) ?? {
+          fields: { setupRunPolicy: 'run-by-default', commandSourcePolicy: 'auto', setup: '', archive: '' },
+          revision: 'a'.repeat(64),
+          sharedFile: true,
+        },
+      setupPreview: async () => ({
+        command: 'echo setup',
+        revision: 'a'.repeat(64),
+        approvedSetupHash: 'b'.repeat(64),
+      }),
+      changeHooks: async (h, edit) => {
+        const state = { fields: edit.fields, revision: 'b'.repeat(64), sharedFile: true }
+        hooks.set(JSON.stringify([h, edit.id]), state)
+        return state
+      },
       projectAction: async (h, { id, action }) =>
         actions.get(JSON.stringify([h, id, action])) ?? {
           fields: {},

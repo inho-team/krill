@@ -587,6 +587,16 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         throw new Error('missing agent')
       },
       projects: async () => [],
+      projectHooks: async () => ({
+        revision: 'a'.repeat(64),
+        fields: { setupRunPolicy: 'ask', commandSourcePolicy: 'auto', setup: '', archive: '' },
+      }),
+      setupPreview: async () => ({
+        command: 'echo setup',
+        revision: 'a'.repeat(64),
+        approvedSetupHash: 'b'.repeat(64),
+      }),
+      changeHooks: async (_h, edit) => ({ revision: 'b'.repeat(64), fields: edit.fields }),
       gitDefaults: async () => ({ enabled: null }),
       actionCatalog: async (_h, q) => ({
         agent: q.agent,

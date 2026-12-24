@@ -255,3 +255,24 @@ test('새 워크트리에서 프로젝트 기준과 Git 기본 브랜치를 구�
     defaultRef: 'main',
   })
 })
+
+test('준비 명령의 확인 값이 달라지면 만들기 전에 중단하고 이미 만든 내역 확인은 유지한다', async () => {
+  const { post, called } = await rig()
+  const setup = { decision: 'run', approvedSetupHash: 'b'.repeat(64), revision: 'a'.repeat(64) }
+  for (const bad of [
+    { ...setup, revision: 'c'.repeat(64) },
+    { ...setup, approvedSetupHash: 'd'.repeat(64) },
+    { ...setup, command: 'echo extra' },
+  ]) {
+    expect((await post('', fresh({ setup: bad }))).status).toBe(400)
+  }
+  expect(called('createWorktree')).toHaveLength(0)
+  for (const body of [
+    fresh({ setup }),
+    fresh({ setup: 'skip' }),
+    fresh({ setup: { ...setup, revision: 'd'.repeat(64) }, replay: true }),
+  ]) {
+    expect((await post('', body)).status).toBe(201)
+  }
+  expect(called('createWorktree')).toHaveLength(3)
+})

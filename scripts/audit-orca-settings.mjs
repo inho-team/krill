@@ -211,6 +211,8 @@ for (const key of [
   'workspaceCleanupPolicy',
 ])
   port('repo.' + (key === 'setupAgentStartupPolicy' ? 'hookSettings.' : '') + key, 'Orca 프로젝트별', key)
+for (const key of ['setupRunPolicy', 'commandSourcePolicy', 'scripts.setup', 'scripts.archive'])
+  port('repo.hookSettings.' + key, '프로젝트 > 워크스페이스 훅', key)
 for (const key of ['defaultRepoSelection', 'defaultLinearTeamSelection']) port(key, '작업 필터', key)
 for (const key of [
   'defaultTuiAgent',
@@ -530,11 +532,11 @@ const destinations = {
   ],
   'project-settings': [
     '프로젝트',
-    '기기와 프로젝트를 선택하고 워크트리 기준 브랜치, 폴더, 복제 또는 연결 경로와 받아쓰기 사전을 편집한다.',
+    '기기와 프로젝트를 선택하고 워크트리 기준 브랜치, 폴더, 복제 또는 연결 경로와 받아쓰기 사전을 편집한다. 로컬 훅 편집과 새 워크트리의 준비 명령 검토를 지원한다.',
   ],
   repo: [
     '프로젝트',
-    'PR 기본값, 브라우저 프로필과 자동 정리 예외를 포함해 Git 저장소의 14개 항목을 제공한다. 훅 명령과 비밀 값은 남아 있다.',
+    'PR 기본값, 브라우저 프로필, 자동 정리 예외, 로컬 준비·보관 명령과 출처, 실행 정책을 설정한다. 공유 명령 승인 관리와 비밀 값은 남아 있다.',
   ],
 }
 const routes = []

@@ -80,6 +80,10 @@ import type {
   GitDefaultsQuery,
   ActionCatalogQuery,
   ActionMenu,
+  SetupPreview,
+  SetupQuery,
+  HookState,
+  EditHooks,
   ProjectActionQuery,
   ProjectActionEdit,
   ProjectActionState,
@@ -362,6 +366,9 @@ export interface PitterClient {
     changeLaunch(id: string, change: LaunchEdit): Promise<LaunchState>
     gitDefaults(id: string, query: GitDefaultsQuery): Promise<GitDefaults>
     actionCatalog(id: string, query: ActionCatalogQuery): Promise<ActionMenu>
+    setupPreview(host: string, query: SetupQuery): Promise<SetupPreview>
+    projectHooks(host: string, id: string): Promise<HookState>
+    changeHooks(host: string, edit: EditHooks): Promise<HookState>
     projectAction(id: string, query: ProjectActionQuery): Promise<ProjectActionState>
     changeAction(id: string, edit: ProjectActionEdit): Promise<ProjectActionState>
     projects(id: string): Promise<ProjectPreferences[]>
@@ -881,6 +888,15 @@ export function createHttpClient(
         call(`${host(id)}/project-preferences/git-defaults${query.action ? '?' + q({ action: query.action }) : ''}`),
       actionCatalog: (id, query) =>
         call(`${host(id)}/project-preferences/action/models`, { method: 'POST', body: JSON.stringify(query) }),
+      setupPreview: (hostId, query) =>
+        call(`${host(hostId)}/project-preferences/setup-preview`, { method: 'POST', body: JSON.stringify(query) }),
+      projectHooks: (hostId, id) =>
+        call(`${host(hostId)}/project-preferences/hooks`, {
+          method: 'POST',
+          body: JSON.stringify({ id, readScripts: true }),
+        }),
+      changeHooks: (hostId, edit) =>
+        call(`${host(hostId)}/project-preferences/hooks`, { method: 'PATCH', body: JSON.stringify(edit) }),
       projectAction: (id, query) => call(`${host(id)}/project-preferences/action?${q(query)}`),
       changeAction: (id, edit) =>
         call(`${host(id)}/project-preferences/action`, { method: 'PATCH', body: JSON.stringify(edit) }),

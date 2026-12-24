@@ -1,3 +1,4 @@
+import { ProjectHooks } from './ProjectHooks.js'
 import { ProjectDictionary } from './ProjectDictionary.js'
 import { ProjectWorktrees } from './ProjectWorktrees.js'
 import { ProjectActions } from './ProjectActions.js'
@@ -201,6 +202,15 @@ export function Projects({
               ),
           )}
         </div>
+      )}
+      {project && (
+        <ProjectHooks
+          key={JSON.stringify(['hooks', id, project.id])}
+          host={id}
+          project={project}
+          client={client}
+          busy={busy}
+        />
       )}
       {project?.git && (
         <ProjectWorktrees
