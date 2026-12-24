@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { usePitter, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
+import { UI_FONT } from '../theme/fonts.js'
 import { Button, Frame } from '../worktree/Frame.js'
 
 /** 저장하지 않은 글을 지킨다. 탭을 닫을 때는 여기서 묻고, 새로고침과 앱 종료는 브라우저(앱은 main)가 묻는다. */
@@ -16,7 +17,7 @@ export function UnsavedGuard({ store }: { store: PitterStore }) {
   if (!leaving || tab?.kind !== 'file') return null
   const answer = (a: 'stay' | 'discard' | 'save') => () => void store.answerLeaving(a)
   return (
-    <div className="kr">
+    <div className="kr" style={{ color: 'var(--text)', fontFamily: UI_FONT }}>
       <Frame
         title={t('leave.title')}
         phone={false}

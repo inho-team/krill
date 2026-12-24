@@ -41,6 +41,10 @@ import type {
   ReviewCheckDetails,
   ReviewDraft,
   ReviewStatus,
+  ChangeFileResult,
+  FoundFiles,
+  FoundText,
+  SearchTextRequest,
   WriteFileRequest,
 } from '@pitter/protocol'
 import { DEFAULT_PERSONALITY, DEFAULT_SETTINGS, mergeSettings, workflowTemplate } from '@pitter/protocol'
@@ -114,9 +118,27 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       history: sampleHistory(),
     }
   /** 디스크의 파일. 시험이 바꾸면 에이전트가 고친 것과 같다. */
-  const files: { disk: Record<string, string>; writes: WriteFileRequest[]; missing?: boolean; fail?: Error } = {
+  const files: {
+    disk: Record<string, string>
+    writes: WriteFileRequest[]
+    missing?: boolean
+    fail?: Error
+    /** 만들기·이름 바꾸기·지우기 기록과 그 답. */
+    changes: string[]
+    changed?: 'exists'
+    find: (query: string, signal: AbortSignal) => Promise<FoundFiles>
+    search: (a: SearchTextRequest, signal: AbortSignal) => Promise<FoundText>
+  } = {
     disk: {},
     writes: [],
+    changes: [],
+    find: async () => ({ files: [], truncated: false }),
+    search: async () => ({ files: [], total: 0, truncated: false }),
+  }
+  const changeFile = async (line: string): Promise<ChangeFileResult> => {
+    files.changes.push(line)
+    if (files.fail) throw files.fail
+    return { state: files.changed ?? 'done' }
   }
   const settingsCalls: SettingsPatch[] = []
   /** 서버에 맡긴 파일. */
@@ -455,6 +477,11 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         files.disk[a.path] = a.content
         return { state: 'saved', version: `v:${a.content}` }
       },
+      create: (_h, { path }) => changeFile(`create ${path}`),
+      rename: (_h, { from, to }) => changeFile(`rename ${from} ${to}`),
+      remove: (_h, { path, folder }) => changeFile(`remove ${path} ${folder}`),
+      find: (_h, _w, query, signal) => files.find(query, signal),
+      search: (_h, a, signal) => files.search(a, signal),
     },
     browser: {
       open: async (url) => {

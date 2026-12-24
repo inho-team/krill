@@ -1,5 +1,13 @@
 import { SAFE_WRITE_CAPABILITY } from '@pitter/orca-client'
-import { WriteFileRequest, type ApiError, type FileContent } from '@pitter/protocol'
+import {
+  CreateFileRequest,
+  DeleteFileRequest,
+  RenameFileRequest,
+  SearchTextRequest,
+  WriteFileRequest,
+  type ApiError,
+  type FileContent,
+} from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
 import type * as z from 'zod'
 import { settled } from './cli-messages.js'
@@ -55,4 +63,29 @@ export function mountWorktreeFileRoutes(app: Hono, hosts: HostsService): void {
   change('write', 'files.writeIfUnchanged', WriteFileRequest, (h, { worktree, ...a }) =>
     h.files.write(h.conn, worktree, a),
   )
+  change('create', 'files.createFile', CreateFileRequest, (h, a) => h.files.create(h.conn, a.worktree, a.path))
+  change('rename', 'files.rename', RenameFileRequest, (h, { worktree, ...a }) => h.files.rename(h.conn, worktree, a))
+  change('delete', 'files.delete', DeleteFileRequest, async (h, { worktree, ...a }) => {
+    await h.files.remove(h.conn, worktree, a)
+    return { state: 'done' }
+  })
+
+  // 화면이 새로 입력해 요청을 끊으면 orca의 찾기도 멈춘다.
+  app.get(`${BASE}/find`, (c) => {
+    const [worktree, query] = [c.req.query('worktree'), c.req.query('query') ?? '']
+    if (!worktree || query.length > 256) return bad(c, 'worktree가 필요하고 찾을 이름은 256자까지다.')
+    return answer(c, () => {
+      const h = hosts.gitFor(c.req.param('id'))
+      return h.files.find(h.conn, worktree, query, c.req.raw.signal)
+    })
+  })
+  app.post(`${BASE}/search`, async (c) => {
+    const body = SearchTextRequest.safeParse(await c.req.json().catch(() => null))
+    if (!body.success) return bad(c, '찾기 요청 형식이 맞지 않다.')
+    const { worktree, ...a } = body.data
+    return answer(c, () => {
+      const h = hosts.gitFor(c.req.param('id'))
+      return h.files.search(h.conn, worktree, a, c.req.raw.signal)
+    })
+  })
 }

@@ -83,6 +83,13 @@ import type {
   ReviewChecksRequest,
   ReviewDraft,
   ReviewStatus,
+  ChangeFileResult,
+  CreateFileRequest,
+  DeleteFileRequest,
+  RenameFileRequest,
+  FoundFiles,
+  FoundText,
+  SearchTextRequest,
   WriteFileRequest,
   WriteFileResult,
 } from '@pitter/protocol'
@@ -239,12 +246,20 @@ export interface PitterClient {
     /** 확인한 상태 그대로일 때만 지운다. 바뀌었으면 지우지 않고 새 상태를 준다. */
     remove(hostId: string, w: RemoveWorktree): Promise<RemovedWorktree | { state: 'changed'; check: RemovalCheck }>
   }
-  /** 워크트리 파일 읽기(읽기 전용). */
+  /** 워크트리 파일. */
   files: {
     list(hostId: string, worktreeId: string, path: string): Promise<FileEntry[]>
     read(hostId: string, worktreeId: string, path: string): Promise<FileContent>
     /** 읽은 뒤 바뀌지 않았을 때만 저장한다. */
     write(hostId: string, a: WriteFileRequest): Promise<WriteFileResult>
+    create(hostId: string, a: CreateFileRequest): Promise<ChangeFileResult>
+    rename(hostId: string, a: RenameFileRequest): Promise<ChangeFileResult>
+    /** 휴지통을 거치지 않는다. */
+    remove(hostId: string, a: DeleteFileRequest): Promise<ChangeFileResult>
+    /** 이름으로 찾기. */
+    find(hostId: string, worktreeId: string, query: string, signal: AbortSignal): Promise<FoundFiles>
+    /** 내용으로 찾기. */
+    search(hostId: string, a: SearchTextRequest, signal: AbortSignal): Promise<FoundText>
   }
   /** 채팅 답에 든 그림 하나. 로컬 이미지까지 채워서 온다. */
   visual(hostId: string, sessionId: string, file: string, lang: 'ko' | 'en', signal?: AbortSignal): Promise<AgentVisual>
@@ -677,6 +692,11 @@ export function createHttpClient(
       list: (h, worktree, path) => call(`${host(h)}/files/list?${q({ worktree, path })}`),
       read: (h, worktree, path) => call(`${host(h)}/files/read?${q({ worktree, path })}`),
       write: (h, a) => call(`${host(h)}/files/write`, { method: 'POST', body: JSON.stringify(a) }),
+      create: (h, a) => call(`${host(h)}/files/create`, { method: 'POST', body: JSON.stringify(a) }),
+      rename: (h, a) => call(`${host(h)}/files/rename`, { method: 'POST', body: JSON.stringify(a) }),
+      remove: (h, a) => call(`${host(h)}/files/delete`, { method: 'POST', body: JSON.stringify(a) }),
+      find: (h, worktree, query, signal) => call(`${host(h)}/files/find?${q({ worktree, query })}`, { signal }),
+      search: (h, a, signal) => call(`${host(h)}/files/search`, { method: 'POST', body: JSON.stringify(a), signal }),
     },
     visual: (h, session, file, lang, signal) =>
       call(`${host(h)}/visual?${q({ session, file, lang })}`, signal ? { signal } : {}),

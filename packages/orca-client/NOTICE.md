@@ -63,9 +63,10 @@ SOFTWARE.
 
 코드를 그대로 쓴다고 적은 것 말고는 위 MIT 라이선스 아래 같은 고정 커밋의 내용을 krill 코드로 옮겨 적은 것이다.
 
-## 파일 저장 관련 orca 파일(`src/orca.ts`의 서명 export)
+## 파일 저장과 찾기 관련 orca 파일(`src/orca.ts`의 서명·찾기 export)
 
 - `src/shared/file-write/disk-baseline-signature.ts`
+- `src/shared/file-search/search-match-line-parts.ts`
 
 위 MIT 라이선스 아래 같은 고정 커밋에서 가져온다.
 

@@ -4,6 +4,8 @@ import type { PitterClient } from '../api/client.js'
 import type { WorktreeRef } from '../api/store.js'
 import { useKept } from './kept.js'
 import { useI18n } from '../i18n/index.js'
+import { DotsIcon } from '../theme/icons.js'
+import { useLongPress } from '../theme/long-press.js'
 import { STATUS_COLOR } from './ChangeRow.js'
 
 /** 숨기는 항목: 워크트리의 .git(파일 또는 폴더). */
@@ -23,6 +25,10 @@ type FilesProps = {
   changes: GitChange[]
   notify(e: unknown): void
   onOpen(path: string): void
+  /** 바뀌면 다시 읽는다(여기서 만들거나 지운 뒤). */
+  rev?: number
+  /** 줄의 문맥 메뉴. 없으면 메뉴를 두지 않는다. */
+  onMenu?: ((path: string, folder: boolean, x: number, y: number) => void) | undefined
 }
 
 /** 워크트리가 바뀌면 트리를 새로 만든다(이전 워크트리의 늦은 답은 사라진 트리로 가 버려진다). */
@@ -43,7 +49,9 @@ function FilesTree(p: FilesProps & { worktree: WorktreeRef }) {
   })
   const { client, worktree, notify } = p
   // 변경 목록이 바뀌면(새 파일 등) 루트와 펼친 폴더를 다시 읽는다. 사라진 폴더는 빠진다.
-  const changesKey = p.changes.map((c) => `${c.status}:${c.path}`).join('\n')
+  const changesKey = `${p.rev ?? 0}\n${p.changes.map((c) => `${c.status}:${c.path}`).join('\n')}`
+  const { onMenu } = p
+  const menu = useLongPress((x, y, el) => onMenu?.(el.dataset.path!, 'folder' in el.dataset, x, y))
 
   useEffect(() => {
     let live = true
@@ -87,30 +95,51 @@ function FilesTree(p: FilesProps & { worktree: WorktreeRef }) {
       const path = dir ? `${dir}/${e.name}` : e.name
       const status = statusOf.get(path)
       const row = (
-        <button
+        <div
           key={path}
-          data-file-row={path}
-          className="row mono"
-          onClick={() => (e.dir ? toggle(path) : p.onOpen(path))}
-          style={{
-            width: '100%',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            padding: `8px 8px 8px ${8 + depth * 16}px`,
-            fontSize: 12.5,
-            textAlign: 'left',
-            color: e.dir ? 'var(--text3)' : 'var(--text4)',
-          }}
+          className="row"
+          style={{ display: 'flex', alignItems: 'center' }}
+          {...(onMenu && { 'data-path': path, ...(e.dir && { 'data-folder': '' }), ...menu })}
         >
-          <span style={{ color: 'var(--muted)', width: 8, flex: 'none' }}>
-            {e.dir ? (open.has(path) ? '▾' : '▸') : '·'}
-          </span>
-          <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {e.name}
-          </span>
-          {status && <span style={{ color: STATUS_COLOR[status as GitChange['status']] }}>{status}</span>}
-        </button>
+          <button
+            data-file-row={path}
+            className="mono"
+            onClick={() => (e.dir ? toggle(path) : p.onOpen(path))}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              padding: `8px 8px 8px ${8 + depth * 16}px`,
+              fontSize: 12.5,
+              textAlign: 'left',
+              color: e.dir ? 'var(--text3)' : 'var(--text4)',
+            }}
+          >
+            <span style={{ color: 'var(--muted)', width: 8, flex: 'none' }}>
+              {e.dir ? (open.has(path) ? '▾' : '▸') : '·'}
+            </span>
+            <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {e.name}
+            </span>
+            {status && <span style={{ color: STATUS_COLOR[status as GitChange['status']] }}>{status}</span>}
+          </button>
+          {onMenu && (
+            <button
+              className="hover-plus"
+              aria-label={t('files.menu', { name: e.name })}
+              title={t('files.menu', { name: e.name })}
+              onClick={(ev) => {
+                const b = ev.currentTarget.getBoundingClientRect()
+                onMenu(path, e.dir, b.right, b.bottom)
+              }}
+              style={{ flex: 'none', width: 24, height: 24, marginRight: 4, borderRadius: 5, color: 'var(--muted)' }}
+            >
+              <DotsIcon size={14} />
+            </button>
+          )}
+        </div>
       )
       return e.dir && open.has(path) ? [row, ...rows(path, depth + 1)] : [row]
     })

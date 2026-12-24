@@ -23,6 +23,8 @@ async function rig(files: Partial<ReturnType<typeof fakeOrca>['deps']['files']> 
   return {
     read: async (path: string) =>
       (await fetch(`${base}/read?worktree=${encodeURIComponent(WT)}&path=${path}`, { headers })).json(),
+    raw: (name: string, a: object, signal: AbortSignal) =>
+      fetch(`${base}/${name}`, { method: 'POST', headers, body: JSON.stringify(a), signal }),
     post: async (name: string, a: object) => {
       const r = await fetch(`${base}/${name}`, {
         method: 'POST',
@@ -100,4 +102,63 @@ test('워크트리 밖과 .git은 orca에 보내지 않는다', async () => {
   expect(calls).toBe(0)
   for (const path of ['a b/한글 #1.md', '.gitignore', '..a/b..', '.github/x.yml'])
     expect(FilePath.safeParse(path).success, path).toBe(true)
+})
+
+test('만들기·이름 바꾸기·지우기를 넘기고, 밖을 가리키는 경로는 받지 않는다', async () => {
+  const sent: unknown[] = []
+  const { post } = await rig({
+    create: async (_c, wt, path) => (sent.push(['create', wt, path]), { state: 'exists' }),
+    rename: async (_c, wt, a) => (sent.push(['rename', wt, a]), { state: 'done' }),
+    remove: async (_c, wt, a) => void sent.push(['remove', wt, a]),
+  })
+  expect(await post('create', { path: 'a.md' })).toEqual({ status: 200, body: { state: 'exists' } })
+  expect((await post('rename', { from: 'a.md', to: 'b/c.md' })).body).toEqual({ state: 'done' })
+  expect((await post('delete', { path: 'b', folder: true })).body).toEqual({ state: 'done' })
+  expect(sent).toEqual([
+    ['create', WT, 'a.md'],
+    ['rename', WT, { from: 'a.md', to: 'b/c.md' }],
+    ['remove', WT, { path: 'b', folder: true }],
+  ])
+  const refused = [
+    ['create', { path: '../a' }],
+    ['rename', { from: 'a.md', to: '/etc/x' }],
+    ['rename', { from: '.git/config', to: 'a' }],
+    ['delete', { path: '', folder: true }],
+    ['delete', { path: 'a' }],
+  ] as const
+  for (const [name, a] of refused) expect((await post(name, a)).status).toBe(400)
+  expect(sent).toHaveLength(3)
+})
+
+test('지우기의 답을 잃으면 결과를 모른다고 답한다', async () => {
+  const { post } = await rig({
+    remove: async () => {
+      throw new SendOutcomeUnknown('files.delete', new Error('closed'))
+    },
+  })
+  expect(await post('delete', { path: 'a', folder: false })).toMatchObject({
+    status: 502,
+    body: { code: 'outcome_unknown' },
+  })
+})
+
+test('화면이 찾기를 끊으면 기기의 찾기도 멈춘다', async () => {
+  let started!: () => void
+  const running = new Promise<void>((r) => (started = r))
+  let stopped!: () => void
+  const aborted = new Promise<void>((r) => (stopped = r))
+  const { raw } = await rig({
+    search: (_c, _wt, _a, signal) =>
+      new Promise((_done, fail) => {
+        started()
+        signal!.addEventListener('abort', () => (stopped(), fail(new Error('aborted'))))
+      }),
+  })
+  const stop = new AbortController()
+  const a = { worktree: WT, query: 'x', caseSensitive: false, wholeWord: false, regex: false }
+  const asked = raw('search', a, stop.signal)
+  await running
+  stop.abort()
+  await expect(asked).rejects.toThrow()
+  await aborted
 })

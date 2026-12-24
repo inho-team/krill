@@ -1,5 +1,5 @@
 import type { FileContent, GitDiff } from '@pitter/protocol'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { unsaved } from '../api/drafts.js'
 import { usePitter, type FileTab, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
@@ -12,6 +12,10 @@ import { GIT_POLL_MS } from './useGit.js'
 // 편집기는 크다. 고칠 때만 읽는다.
 const CodeEditor = lazy(() => import('./CodeEditor.js'))
 
+/** 읽기 화면의 한 줄 높이와 위 여백(px). 줄로 옮겨 갈 때도 쓴다. */
+const LINE = 19
+const PAD = 12
+
 /** 가운데 파일 탭: 파일 내용(고치기를 누르면 편집기) 또는 변경(diff). */
 export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: FileTab; readOnly?: boolean }) {
   const { client, notify } = store
@@ -19,7 +23,8 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
   const [file, setFile] = useState<FileContent | undefined>()
   const [diff, setDiff] = useState<GitDiff | undefined>()
   const root = useRef<HTMLDivElement>(null)
-  const { hostId, worktreeId, path, diff: source } = tab
+  const { hostId, worktreeId, path, diff: source, at } = tab
+  const text = useRef<HTMLPreElement>(null)
   const draft = usePitter(store, (s) => s.drafts[tab.id])
   const editing = !!draft
   useEffect(() => {
@@ -59,7 +64,12 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
       live = false
       clearInterval(timer)
     }
-  }, [client, hostId, worktreeId, path, source, notify, editing])
+    // 찾은 줄로 올 때(at)는 찾은 뒤 바뀌었을 수 있어 다시 읽는다.
+  }, [client, hostId, worktreeId, path, source, notify, editing, at])
+  useLayoutEffect(() => {
+    const el = text.current
+    if (el && at) el.scrollTop = PAD + (at.line - 1) * LINE - el.clientHeight / 3
+  }, [at, file])
 
   const [opening, setOpening] = useState(false)
   /** 보던 글은 오래됐을 수 있다. 고치기 직전에 다시 읽는다. */
@@ -92,11 +102,20 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
     minWidth: 0,
     overflow: 'auto',
     margin: 0,
-    padding: '12px 16px',
+    position: 'relative',
+    zIndex: 0,
+    padding: `${PAD}px 16px`,
     fontSize: 12.5,
-    lineHeight: 1.55,
+    lineHeight: `${LINE}px`,
     color: 'var(--text)',
   } as const
+  const state = draft
+    ? t(unsaved(draft) ? 'file.unsaved' : 'file.editing')
+    : !source
+      ? file && (readOnly || file.version === undefined) && t('file.readOnly')
+      : 'staged' in source
+        ? t(source.staged ? 'file.staged' : 'file.working')
+        : t('file.compared', { base: source.base })
   const note = (text: string) => (
     <div style={{ padding: '8px 16px', fontSize: 12, color: 'var(--muted)', borderBottom: '1px solid var(--line)' }}>
       {text}
@@ -123,14 +142,7 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
       >
         <span className="mono" style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
           {tab.path}
-          {' · '}
-          {draft
-            ? t(unsaved(draft) ? 'file.unsaved' : 'file.editing')
-            : !source
-              ? t('file.readOnly')
-              : 'staged' in source
-                ? t(source.staged ? 'file.staged' : 'file.working')
-                : t('file.compared', { base: source.base })}
+          {state && ` · ${state}`}
         </span>
         {draft ? (
           <>
@@ -176,6 +188,7 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
               key={draft.rev}
               path={path}
               text={draft.text}
+              at={at}
               label={t('file.editor', { name: path.split('/').at(-1)! })}
               onChange={(text) => store.typeDraft(tab.id, text)}
               onSave={() => void store.saveDraft(tab.id)}
@@ -184,7 +197,22 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
         </>
       )}
       {!draft && file && !file.binary && (
-        <pre className="mono" style={box}>
+        <pre ref={text} className="mono" style={box}>
+          {at && at.line <= file.content.split('\n').length && (
+            <span
+              data-line={at.line}
+              style={{
+                position: 'absolute',
+                left: 0,
+                right: 0,
+                top: PAD + (at.line - 1) * LINE,
+                height: LINE,
+                background: 'var(--tagamber)',
+                opacity: 0.55,
+                zIndex: -1,
+              }}
+            />
+          )}
           {file.content}
         </pre>
       )}

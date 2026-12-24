@@ -26,6 +26,8 @@ export type CallOptions = {
   capabilities?: readonly string[]
   /** 같은 ID로 다시 부르면 orca가 처음 결과를 돌려준다(agent.send에 필요). UUID. */
   requestId?: string
+  /** 취소하면 연결을 닫아 orca가 하던 일을 멈춘다. */
+  signal?: AbortSignal | undefined
 }
 
 export async function callOrcaRaw(conn: OrcaConnection, method: string, params: unknown, opts: CallOptions = {}) {
@@ -37,7 +39,7 @@ export async function callOrcaRaw(conn: OrcaConnection, method: string, params: 
     opts.timeoutMs ?? 15_000,
     opts.requestId === undefined ? undefined : { orchestrationRequestId: opts.requestId },
     undefined,
-    undefined,
+    opts.signal,
     (opts.capabilities ?? []) as never,
   )
 }
