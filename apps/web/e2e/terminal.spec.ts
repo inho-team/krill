@@ -107,7 +107,6 @@ test('중첩 분할을 새로고침하면 선택한 칸과 분할 방향이 유�
 })
 
 test('여러 줄을 붙여넣고 대체 화면에서 돌아온다', async ({ page }) => {
-  test.skip(windows, 'POSIX 셸에서 대체 화면을 확인한다.')
   await openScratchTerminal(page)
   await run(page, 'echo start-$((2+3))')
   await expect(screenText(page)).toContainText('start-5')
@@ -121,7 +120,12 @@ test('여러 줄을 붙여넣고 대체 화면에서 돌아온다', async ({ pag
   await page.keyboard.press('Enter')
   await expect(screenText(page)).toContainText('first-9')
   await expect(screenText(page)).toContainText('second-12')
-  await run(page, "printf '\\033[?1049h\\033[Halt-%d' 42; sleep 2; printf '\\033[?1049l'")
+  await run(
+    page,
+    windows
+      ? '$e=[char]27; [Console]::Write("${e}[?1049h${e}[Halt-$(40+2)"); Start-Sleep 2; [Console]::Write("${e}[?1049l")'
+      : "printf '\\033[?1049h\\033[Halt-%d' 42; sleep 2; printf '\\033[?1049l'",
+  )
   await expect(screenText(page)).toContainText('alt-42')
   await expect(screenText(page)).not.toContainText('second-12')
   await expect(screenText(page)).toContainText('second-12')
@@ -173,9 +177,13 @@ test('웹 주소는 일반 클릭으로 열리지 않고 보조키를 누르면 
 })
 
 test('실제 셸의 상대 경로를 눌러 시험 워크트리 파일의 두 번째 줄로 이동한다', async ({ page }) => {
-  test.skip(windows, '시험 파일은 POSIX 셸에서 만든다.')
   await openScratchTerminal(page)
-  await run(page, "printf 'first\\nsecond\\n' > pitter-link-probe.txt && clear && echo pitter-link-probe.txt:2:1")
+  await run(
+    page,
+    windows
+      ? 'Set-Content -Path pitter-link-probe.txt -Value first,second -Encoding ascii; Clear-Host; "pitter-link-probe.txt:2:1"'
+      : "printf 'first\\nsecond\\n' > pitter-link-probe.txt && clear && echo pitter-link-probe.txt:2:1",
+  )
   const row = page
     .locator('.xterm-rows > div')
     .filter({ hasText: /^pitter-link-probe[.]txt:2:1\s*$/ })

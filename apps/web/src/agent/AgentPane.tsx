@@ -21,6 +21,8 @@ import { PermissionMenu } from './PermissionMenu.js'
 import { QueueList } from './QueueList.js'
 import { useStick } from './use-stick.js'
 
+const emptyView: AgentView = { items: [], working: false }
+
 /** 에이전트 탭 본문(01-design-mockup 4.2절): 가운데 736 대화 목록 + 컴포저. */
 export function AgentPane({
   store,
@@ -35,8 +37,12 @@ export function AgentPane({
   mobile?: boolean
 }) {
   const { t } = useI18n()
-  const [view, setView] = useState<AgentView>({ items: [], working: false })
-  const [ended, setEnded] = useState<string | undefined>()
+  const { hostId, sessionId, worktreeId } = tab
+  // 기록이 없는 대화도 첫 스냅샷이 도착하면 연결이 끝난 상태다.
+  const [received, setReceived] = useState<{ hostId: string; sessionId: string; view?: AgentView; ended?: string }>()
+  const currentSession = received?.hostId === hostId && received.sessionId === sessionId ? received : undefined
+  const view = currentSession?.view ?? emptyView
+  const ended = currentSession?.ended
   const [menu, setMenu] = useState<'model' | 'permission' | null>(null)
   const menuOpen = menu !== null
   const [modes, setModes] = useState<PermissionMode[] | undefined>()
@@ -59,15 +65,16 @@ export function AgentPane({
   // 사용자가 위로 올려 읽는 중이면 새 항목이 오거나 그림이 커져도 끌어내리지 않는다.
   const stick = useStick(scroller, log)
 
-  const { hostId, sessionId, worktreeId } = tab
   useEffect(() => {
     if (!sessionId) return
     const session = store.connectAgent(hostId, sessionId, {
-      update: (v) => {
-        setEnded(undefined)
-        setView(v)
-      },
-      ended: setEnded,
+      update: (view) => setReceived({ hostId, sessionId, view }),
+      ended: (reason) =>
+        setReceived((prev) =>
+          prev?.hostId === hostId && prev.sessionId === sessionId
+            ? { ...prev, ended: reason }
+            : { hostId, sessionId, ended: reason },
+        ),
     })
     return () => session.dispose()
   }, [store, hostId, sessionId])
@@ -234,9 +241,13 @@ export function AgentPane({
         stick={stick}
         mobile={mobile}
       >
-        {view.items.length === 0 && tab.pendingText === undefined && (
+        {!offline && !ended && !view.working && view.items.length === 0 && tab.pendingText === undefined && (
           <div style={{ color: 'var(--muted)', textAlign: 'center', paddingTop: 40 }}>
-            {sessionId ? t('agent.connecting') : tab.assistant ? t('assistant.welcome') : t('agent.empty')}
+            {sessionId && !currentSession?.view
+              ? t('agent.connecting')
+              : tab.assistant
+                ? t('assistant.welcome')
+                : t('agent.empty')}
           </div>
         )}
         {!view.history && items[0]?.historical && <div className="history-start">{t('agent.historyStart')}</div>}

@@ -31,7 +31,7 @@ const items: AgentItem[] = [
   { id: 'x1', revision: 1, kind: 'unknown', label: 'orca-card' },
 ]
 
-async function setup(working = false) {
+async function setup(working = false, initialItems = items) {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
   const store = createPitterStore(fake.client)
   store.start()
@@ -45,7 +45,7 @@ async function setup(working = false) {
   )
   await flush()
   await act(async () => {
-    fake.emit({ v: 1, type: 'agent.snapshot', hostId: 'h1', sessionId: 's1', items, working })
+    fake.emit({ v: 1, type: 'agent.snapshot', hostId: 'h1', sessionId: 's1', items: initialItems, working })
   })
   return { fake, store }
 }
@@ -232,4 +232,11 @@ test('승인 실패 후 다시 선택할 수 있고 응답이 확정되면 기�
   expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull()
   expect(document.querySelector('.approval-dock')).toBeNull()
   expect(screen.getByText('Answered: Reject')).toBeTruthy()
+})
+
+test('빈 스냅샷을 받으면 연결 안내가 사라지고 새 글을 쓸 수 있다', async () => {
+  await setup(false, [])
+  expect(screen.queryByText('Connecting…')).toBeNull()
+  expect(screen.getByText('Start the conversation below.')).toBeTruthy()
+  expect(document.querySelector<HTMLTextAreaElement>('[data-composer] textarea')?.readOnly).toBe(false)
 })
