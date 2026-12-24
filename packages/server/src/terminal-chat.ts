@@ -14,10 +14,14 @@ export async function terminalConversation(
   handle: string,
   action: TerminalChatAction,
   connected: () => boolean,
+  files: { name: string; bytes: Buffer }[] = [],
 ): Promise<TerminalConversation | null> {
   if (!capabilities.includes('terminal.send-approval-guard.v1') || !capabilities.includes('terminal.agent-id.v1'))
     return null
-  if (action.kind === 'send') return sendTerminalChat(conn, handle, action.binding, action.text, connected)
+  if (action.kind === 'send') {
+    if ((action.files?.length ?? 0) !== files.length) throw new Error('첨부 파일이 누락됐습니다.')
+    return sendTerminalChat(conn, handle, action.binding, action.text, connected, files)
+  }
   const resolved = await resolveTerminalChat(conn, handle)
   if (!resolved || !connected()) return null
   const { target, readPage } = resolved

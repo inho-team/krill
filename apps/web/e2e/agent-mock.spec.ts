@@ -4,7 +4,9 @@ import { expect, test, type Page } from '@playwright/test'
 async function openMember(page: Page, width: number) {
   if (width === 390) {
     await page.getByRole('button', { name: /Bots/ }).click()
-    await page.locator('[data-member="m1"]').click()
+    const member = page.locator('[data-member="m1"]')
+    await expect(member).toHaveCount(1)
+    await member.click()
     return
   }
   // 좁은 창의 왼쪽 패널은 서랍이라 레일에서 연다.

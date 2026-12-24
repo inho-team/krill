@@ -1,3 +1,4 @@
+import { terminalPastes, type TerminalFile } from './terminal-attachments.js'
 import { orca } from './orca-runtime.js'
 import type { AgentCommand } from '@pitter/protocol'
 import { watchTerminalPage, type LiveSink } from './terminal-live.js'
@@ -120,6 +121,7 @@ export async function sendTerminalChat(
   binding: { sessionId: string; incarnation: string },
   text: string,
   connected: () => boolean,
+  files: readonly TerminalFile[] = [],
 ) {
   const busy = pending.get(conn) ?? new Set<string>()
   if (busy.has(handle)) throw new Error('이 칸에 다른 메시지를 보내고 있습니다.')
@@ -138,8 +140,17 @@ export async function sendTerminalChat(
       return current
     }
     const target = await verify()
-    const paste = '\x1b[200~' + text.replaceAll('\r\n', '\n') + '\x1b[201~'
-    await guardedWrite(conn, handle, target.incarnation, { text: paste })
+    const { images, paste } = await terminalPastes(conn, target.agent, text, files, connected)
+    if (!images.length && !paste) throw new Error('전송할 내용이 없습니다.')
+    for (const image of images) {
+      await verify()
+      await guardedWrite(conn, handle, target.incarnation, { text: image })
+    }
+    if (paste) {
+      if (images.length) await new Promise((resolve) => setTimeout(resolve, 300))
+      if (files.length) await verify()
+      await guardedWrite(conn, handle, target.incarnation, { text: paste })
+    }
     // 원격 OS가 불명확하므로 느린 쪽인 ConPTY의 흡수 시간을 적용한다.
     await new Promise((resolve) => setTimeout(resolve, 50 + Math.ceil(Buffer.byteLength(paste) / 64)))
     await verify()

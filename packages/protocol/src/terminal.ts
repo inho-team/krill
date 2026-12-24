@@ -1,7 +1,10 @@
 import type { AgentCommand, AgentItem } from './agent.js'
 import * as z from 'zod'
+import { FileIds } from './composer.js'
 import { HostSummary } from './hosts.js'
 
+// Orca의 임시 파일 업로드는 Base64로 24MiB까지 받는다.
+export const TERMINAL_ATTACHMENT_BYTES = 18 * 1024 * 1024
 const Size = { cols: z.number().int().min(2).max(1000), rows: z.number().int().min(1).max(500) }
 const Ref = { hostId: z.string(), terminalId: z.string() }
 
@@ -26,18 +29,22 @@ const ChatAction = z.discriminatedUnion('kind', [
     requireNative: z.boolean().optional(),
     cursor: z.object({ source: Source, beforeOffset: z.int().positive() }).optional(),
   }),
-  z.object({
-    kind: z.literal('send'),
-    binding: Binding,
-    text: z
-      .string()
-      .trim()
-      .min(1)
-      .max(64000)
-      .refine((text) =>
-        Array.from(text.replaceAll('\r\n', '\n')).every((c) => c === '\t' || c === '\n' || (c >= ' ' && c !== '\x7f')),
-      ),
-  }),
+  z
+    .object({
+      kind: z.literal('send'),
+      binding: Binding,
+      files: FileIds.optional(),
+      text: z
+        .string()
+        .trim()
+        .max(64000)
+        .refine((text) =>
+          Array.from(text.replaceAll('\r\n', '\n')).every(
+            (c) => c === '\t' || c === '\n' || (c >= ' ' && c !== '\x7f'),
+          ),
+        ),
+    })
+    .refine((a) => !!a.text || !!a.files?.length),
 ])
 export type TerminalChatAction = z.infer<typeof ChatAction>
 

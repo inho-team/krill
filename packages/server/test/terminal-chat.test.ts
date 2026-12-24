@@ -46,16 +46,19 @@ test('기록의 역할과 잘린 표시를 유지하고 도구 상태를 구분�
   })
 })
 test('채팅의 본문에 제어 명령이나 단독 Enter를 넣을 수 없다', () => {
-  const valid = (text: string) =>
+  const valid = (text: string, files?: string[]) =>
     ClientMessage.safeParse({
       v: 1,
       type: 'terminal.chat',
       reqId: 'r',
       hostId: 'h',
       terminalId: 't',
-      action: { kind: 'send', binding, text },
+      action: { kind: 'send', binding, text, files },
     }).success
   expect(valid('가\r\n나')).toBe(true)
+  expect(valid('', [])).toBe(false)
+  expect(valid('ok', ['invalid'])).toBe(false)
+  expect(valid('', ['8753a140-51ae-423a-8c36-11e29bcc4b20'])).toBe(true)
   for (const text of ['a\x1b[201~', 'a\rb', '\n', '\u0003']) expect(valid(text)).toBe(false)
 })
 
@@ -73,4 +76,14 @@ test('이전 기록 요청에 실패하면 최근 기록으로 대체하지 않�
   await expect(terminalConversation({}, caps, 'h', { ...read, cursor }, () => true)).rejects.toThrow()
   await expect(terminalConversation({}, caps, 'h', { ...read, requireNative: true }, () => true)).rejects.toThrow()
   expect(mocks.readTerminalChat).not.toHaveBeenCalled()
+})
+
+test('파일만 보내는 요청에서 보관한 첨부가 없으면 전송하지 않는다', async () => {
+  const action = { kind: 'send' as const, binding, text: '', files: ['8753a140-51ae-423a-8c36-11e29bcc4b20'] }
+  const connected = () => true
+  await expect(terminalConversation({}, caps, 'h', action, connected)).rejects.toThrow()
+  expect(mocks.sendTerminalChat).not.toHaveBeenCalled()
+  const files = [{ name: 'a.pdf', bytes: Buffer.from('sample') }]
+  await terminalConversation({}, caps, 'h', action, connected, files)
+  expect(mocks.sendTerminalChat).toHaveBeenCalledWith({}, 'h', binding, '', connected, files)
 })

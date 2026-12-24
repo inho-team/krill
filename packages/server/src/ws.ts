@@ -262,6 +262,8 @@ export function createWsHandler(opts: WsOptions) {
           return watches.stop(m, m.watchId)
         case 'terminal.chat': {
           const { hostId, terminalId, reqId, action } = m
+          // 화면에서 응답을 기다리는 시간이 지난 뒤에는 새 입력을 시작하지 않는다.
+          const deadline = Date.now() + (action.kind === 'send' && action.files?.length ? 295000 : 55000)
           const conversation = isDaemonTerminal(terminalId)
             ? null
             : await terminalConversation(
@@ -269,7 +271,8 @@ export function createWsHandler(opts: WsOptions) {
                 opts.hosts.capabilities(hostId),
                 terminalId,
                 action,
-                () => !closed && !revoked.has(ws) && ws.readyState === ws.OPEN,
+                () => Date.now() < deadline && !closed && !revoked.has(ws) && ws.readyState === ws.OPEN,
+                action.kind === 'send' && action.files ? opts.files.take(action.files) : [],
               )
           send({ v: 1, type: 'terminal.conversation', reqId, hostId, terminalId, conversation })
           return

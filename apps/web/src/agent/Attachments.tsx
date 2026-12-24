@@ -5,12 +5,17 @@ import './attachments.css'
 import { CloseIcon, FileIcon } from '../theme/icons.js'
 
 /** 새 파일을 더한다. 한도를 넘으면 넘는 파일만 빼고 이유를 준다. */
-export function addFiles(have: File[], more: File[], t: Translate): { files: File[]; error?: string } {
+export function addFiles(
+  have: File[],
+  more: File[],
+  t: Translate,
+  maxBytes = ATTACH_MAX_BYTES,
+): { files: File[]; error?: string } {
   const files = [...have]
   let total = have.reduce((n, f) => n + f.size, 0)
   let error: string | undefined
   for (const f of more) {
-    if (f.size > ATTACH_MAX_BYTES) error = t('attach.tooBig', { name: f.name })
+    if (f.size > maxBytes) error = t('attach.tooBig', { name: f.name, size: maxBytes / 1024 / 1024 })
     else if (files.length >= ATTACH_MAX_FILES) error = t('attach.tooMany', { count: ATTACH_MAX_FILES })
     else if (total + f.size > ATTACH_MAX_TOTAL_BYTES) error = t('attach.tooMuch')
     else {

@@ -1,6 +1,6 @@
 import { ReplyPreview } from './ReplyPreview.js'
 import { replyTarget, replyText, type ReplyTarget } from './reply.js'
-import type { AgentItem } from '@pitter/protocol'
+import { TERMINAL_ATTACHMENT_BYTES, type AgentItem } from '@pitter/protocol'
 import { ImageViewer } from './ImageViewer.js'
 import { lastNumber, nextImageName } from './image-notes.js'
 import { useCommandPicker, type CommandSource } from './CommandPicker.js'
@@ -28,12 +28,14 @@ import { isMode } from './PermissionMenu.js'
 
 /** 입력창 밖에서 알릴 말과, 밖에서 쓰던 글을 받는다. */
 export type ComposerHandle = {
+  focus(): void
   reply(item: AgentItem): void
   view(name: string, src: string): void
   take(note: string, text?: string): void
 }
 
 type Props = CommandSource & {
+  terminalDraft?: ReturnType<typeof useComposerDraft>
   onReveal?(id: string): void
   ref?: Ref<ComposerHandle>
   suggestion?: PromptSuggestion | undefined
@@ -64,12 +66,20 @@ type Props = CommandSource & {
   onStop(): void
 }
 
-/** 컴포저(01-design-mockup 4.2절). Enter 보내기, ⇧Enter 줄바꿈, 한글 조합 중 Enter는 무시한다. */
-export function Composer(p: Props) {
-  const { t } = useI18n()
+/** 터미널로 돌아가도 칸이 살아 있는 동안에는 글과 첨부를 보존한다. */
+export function useComposerDraft() {
   const [reply, setReply] = useState<ReplyTarget>()
   const [text, setText] = useState('')
   const [files, setFiles] = useState<File[]>([])
+  return { reply, setReply, text, setText, files, setFiles }
+}
+
+/** 컴포저(01-design-mockup 4.2절). Enter 보내기, ⇧Enter 줄바꿈, 한글 조합 중 Enter는 무시한다. */
+export function Composer(p: Props) {
+  const { t } = useI18n()
+  const local = useComposerDraft()
+  const { reply, setReply, text, setText, files, setFiles } = p.terminalDraft ?? local
+  const maxBytes = p.terminalDraft ? TERMINAL_ATTACHMENT_BYTES : undefined
   const [view, setView] = useState<{ name: string; src: string }>()
   const [sending, setSending] = useState(false)
   const [note, setNote] = useState<string>()
@@ -86,6 +96,7 @@ export function Composer(p: Props) {
   useImperativeHandle(
     p.ref,
     () => ({
+      focus: () => box.current?.focus(),
       reply: (item) => {
         setReply(replyTarget(item))
         box.current?.focus()
@@ -96,12 +107,12 @@ export function Composer(p: Props) {
         if (more) setText((now) => (now.trim() ? `${now}\n${more}` : more))
       },
     }),
-    [],
+    [setReply, setText],
   )
 
   const attach = (more: File[]) => {
     if (!more.length || sending) return
-    const r = addFiles(files, more, t)
+    const r = addFiles(files, more, t, maxBytes)
     setFiles(r.files)
     setNote(r.error)
   }
@@ -145,7 +156,12 @@ export function Composer(p: Props) {
     if (!ready) return
     setNote(undefined)
     const target = !files.length && /^\/\S/.test(text.trim()) ? undefined : reply
-    const done = p.onSend(replyText(text.trim(), target, p.agentName), files)
+    const body = replyText(text.trim(), target, p.agentName)
+    if (p.terminalDraft && body.length > 64000) {
+      setNote(t('agent.quoteLimit'))
+      return
+    }
+    const done = p.onSend(body, files)
     const clear = () => {
       setText('')
       setFiles([])
@@ -235,7 +251,7 @@ export function Composer(p: Props) {
             onSave={(blob, notes) => {
               if (sending || p.busy) return t('notes.busy')
               const copy = new File([blob], nextImageName(view.name, files), { type: 'image/png' })
-              const result = addFiles(files, [copy], t)
+              const result = addFiles(files, [copy], t, maxBytes)
               if (result.error) return result.error
               setFiles(result.files)
               setText((now) => (now.trim() ? now + '\n\n' + notes : notes))
@@ -278,6 +294,8 @@ export function Composer(p: Props) {
           onCompositionStart={commands.dismiss}
           onCompositionEnd={(e) => commands.update(e.currentTarget)}
           rows={2}
+          maxLength={p.terminalDraft ? 64000 : undefined}
+          aria-label={p.terminalDraft ? t('agent.placeholder', { agent: p.agentName }) : undefined}
           value={text}
           readOnly={sending}
           placeholder={
@@ -285,7 +303,7 @@ export function Composer(p: Props) {
             (dragging
               ? t('attach.drop')
               : p.files && (p.commands || (p.skills && (p.agent === 'claude' || p.agent === 'codex')))
-                ? t(p.commands ? 'agent.fullPlaceholder' : 'agent.skillPlaceholder')
+                ? t(p.commands || p.builtins?.length ? 'agent.fullPlaceholder' : 'agent.skillPlaceholder')
                 : t('agent.placeholder', { agent: p.agentName }))
           }
           onPaste={(e) => {
@@ -372,23 +390,25 @@ export function Composer(p: Props) {
           >
             <Plus size={16} />
           </button>
-          <div style={{ position: 'relative' }} onMouseDown={(e) => e.stopPropagation()}>
-            <button
-              aria-label={permissionLabel}
-              title={permissionLabel}
-              aria-expanded={p.permissionMenu !== null}
-              onClick={p.onPermissionClick}
-              style={{
-                ...iconBtn,
-                width: p.compact ? size : 28,
-                height: p.compact ? size : 28,
-                background: p.permissionMenu ? 'var(--hover)' : 'transparent',
-              }}
-            >
-              <PermissionIcon size={14} />
-            </button>
-            {p.permissionMenu}
-          </div>
+          {!p.terminalDraft && (
+            <div style={{ position: 'relative' }} onMouseDown={(e) => e.stopPropagation()}>
+              <button
+                aria-label={permissionLabel}
+                title={permissionLabel}
+                aria-expanded={p.permissionMenu !== null}
+                onClick={p.onPermissionClick}
+                style={{
+                  ...iconBtn,
+                  width: p.compact ? size : 28,
+                  height: p.compact ? size : 28,
+                  background: p.permissionMenu ? 'var(--hover)' : 'transparent',
+                }}
+              >
+                <PermissionIcon size={14} />
+              </button>
+              {p.permissionMenu}
+            </div>
+          )}
           <span style={{ flex: 1 }} />
           {/* 좁으면 단추 대신 모델 이름이 줄어든다. */}
           <div style={{ position: 'relative', minWidth: 34, marginRight: 4 }} onMouseDown={(e) => e.stopPropagation()}>

@@ -1634,7 +1634,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       const result = request(reqId)
       const timer = setTimeout(
         () => pendingAgent.get(reqId)?.reject(new Error('요청 결과를 확인하지 못했습니다. 터미널을 확인하세요.')),
-        60000,
+        action.kind === 'send' && action.files?.length ? 300000 : 60000,
       )
       try {
         client.send({ v: 1, type: 'terminal.chat', reqId, hostId, terminalId, action })

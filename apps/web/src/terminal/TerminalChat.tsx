@@ -1,15 +1,13 @@
-import { ReplyPreview } from '../agent/ReplyPreview.js'
-import { replyTarget, replyText, revealMessage, type ReplyTarget } from '../agent/reply.js'
+import { Composer, useComposerDraft, type ComposerHandle } from '../agent/Composer.js'
+import { revealMessage } from '../agent/reply.js'
 import type { TerminalConversation } from '@pitter/protocol'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useCommandPicker } from '../agent/CommandPicker.js'
 import { worktreeOf, type Pane, type PitterStore } from '../api/store.js'
 import { AgentItems } from '../agent/AgentItems.js'
-import { EngineMark, engineOf } from '../agent/EngineMark.js'
+import { engineOf } from '../agent/EngineMark.js'
 import { Transcript } from '../agent/Transcript.js'
 import { useStick } from '../agent/use-stick.js'
 import { useI18n } from '../i18n/index.js'
-import { ArrowUp } from 'lucide-react'
 import { TerminalIcon } from '../theme/icons.js'
 import { sameTerminal as same, mergeTerminalPage } from './terminal-history.js'
 import './terminal-chat.css'
@@ -25,10 +23,17 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
   const [historyFailed, setHistoryFailed] = useState(false)
   const [revision, refresh] = useState(0)
   const [sending, setSending] = useState(false)
-  const [failed, setFailed] = useState(false)
-  const [draft, setDraft] = useState('')
-  const [reply, setReply] = useState<ReplyTarget>()
+  const [failed, setFailed] = useState<false | 'upload' | 'delivery'>(false)
+  const draft = useComposerDraft()
+  const { setText, setFiles, setReply } = draft
   const sendingRef = useRef(false)
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const source = view?.source
   const requireNative = !!source
   const live = useRef(false)
@@ -133,7 +138,8 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
           } else if (!same(result, target) && (result || target)) {
             setTarget(result)
             setView(null)
-            setDraft('')
+            setText('')
+            setFiles([])
             setReply(undefined)
             setFailed(false)
             return
@@ -155,19 +161,35 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
       cancelled = true
       clearTimeout(timer)
     }
-  }, [active, offline, store, hostId, terminalId, open, target, revision, cursor, requireNative])
-  const quoted = /^\/\S/.test(draft.trim()) ? undefined : reply
-  const text = replyText(draft, quoted, target ? engineOf(target.agent).name : '')
-  const tooLong = text.length > 64000
+  }, [
+    active,
+    offline,
+    store,
+    hostId,
+    terminalId,
+    open,
+    target,
+    revision,
+    cursor,
+    requireNative,
+    setText,
+    setFiles,
+    setReply,
+  ])
   const blocked =
-    tooLong || failed || offline || !active || !view || !!problem || sending || view.status === 'attention'
-  const send = async () => {
-    if (!target || !open || blocked || sendingRef.current || !draft.trim()) return false
+    failed === 'delivery' || offline || !active || !view || !!problem || sending || view.status === 'attention'
+  const send = async (text: string, files: File[]) => {
+    if (!target || !open || blocked || sendingRef.current || (!text.trim() && !files.length)) return false
     sendingRef.current = true
     setSending(true)
     setFailed(false)
+    let requested = false
     try {
+      const ids = await Promise.all(files.map(async (file) => (await store.client.holdFile(file)).id))
+      if (!mounted.current) return false
+      requested = true
       const result = await store.terminalChat(requestPane, {
+        ...(ids.length ? { files: ids } : {}),
         kind: 'send',
         binding: { sessionId: target.sessionId, incarnation: target.incarnation },
         text,
@@ -176,12 +198,10 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
         setProblem('changed')
         return false
       }
-      setDraft('')
-      setReply((now) => (now === quoted ? undefined : now))
       refresh((n) => n + 1)
       return true
     } catch {
-      setFailed(true)
+      setFailed(requested ? 'delivery' : 'upload')
       return false
     } finally {
       sendingRef.current = false
@@ -205,10 +225,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     problem,
     offline,
     draft,
-    setDraft,
-    reply,
-    setReply,
-    tooLong,
+    voice: { speech: store.client.speech, hostId, worktreeId },
     send,
     sending,
     blocked,
@@ -247,9 +264,8 @@ export function TerminalChat({
   const { t } = useI18n()
   const scroller = useRef<HTMLDivElement>(null)
   const log = useRef<HTMLDivElement>(null)
-  const box = useRef<HTMLTextAreaElement>(null)
+  const box = useRef<ComposerHandle>(null)
   const { target, open, view, draft, problem, history } = chat
-  const picker = useCommandPicker(chat.picker, box, draft, chat.setDraft, !open || chat.sending)
   const earlier = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const root = scroller.current
@@ -301,30 +317,27 @@ export function TerminalChat({
   useLayoutEffect(() => {
     if (open) stick.settle()
   }, [open, stick, view])
-  useLayoutEffect(() => {
-    const el = box.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = Math.min(window.innerHeight * 0.4, el.scrollHeight) + 'px'
-  }, [draft, open])
   if (!target || (!open && chat.offline)) return null
   const label = t(open ? 'term.toTerminal' : 'term.toChat')
-  const send = () =>
-    void chat.send().then((ok) => {
-      if (ok && target.commands?.some((c) => c.opensInTerminal && draft.trim() === '/' + c.name)) {
-        const focused = box.current?.closest('.terminal-chat')?.contains(document.activeElement)
+  const send = (text: string, files: File[]) =>
+    chat.send(text, files).then((ok) => {
+      if (ok && !files.length && target.commands?.some((c) => c.opensInTerminal && text.trim() === '/' + c.name)) {
+        const focused = scroller.current?.closest('.terminal-chat')?.contains(document.activeElement)
+        draft.setText('')
         chat.toggle()
         if (focused) requestAnimationFrame(onReturn)
       } else if (ok) {
         stick.follow()
         stick.settle()
       }
+      return ok
     })
   const name = engineOf(target.agent).name
   return (
     <>
       <button
         className="terminal-switch"
+        disabled={chat.sending}
         type="button"
         title={label}
         aria-label={label}
@@ -358,8 +371,7 @@ export function TerminalChat({
         <section className="chat terminal-chat" aria-label={name}>
           <Transcript
             reply={(item) => {
-              chat.setReply(replyTarget(item))
-              box.current?.focus()
+              box.current?.reply(item)
             }}
             items={view?.items ?? []}
             scroller={scroller}
@@ -404,72 +416,29 @@ export function TerminalChat({
             ) : problem ? (
               <div role="alert">{t(problem === 'changed' ? 'term.changed' : 'term.readFailed')}</div>
             ) : chat.failed ? (
-              <div role="alert">{t('term.sendFailed')}</div>
+              <div role="alert">{t(chat.failed === 'upload' ? 'term.uploadFailed' : 'term.sendFailed')}</div>
             ) : view?.status === 'attention' ? (
               <div role="status">{t('term.attention')}</div>
             ) : null}
-            {chat.tooLong && <div role="alert">{t('agent.quoteLimit')}</div>}
-            <div data-composer data-desktop={mobile ? undefined : true}>
-              {picker.menu}
-              {chat.reply && (
-                <ReplyPreview
-                  reply={chat.reply}
-                  agentName={name}
-                  onReveal={(id) => revealMessage(scroller.current, id)}
-                  onCancel={() => {
-                    chat.setReply(undefined)
-                    box.current?.focus()
-                  }}
-                />
-              )}
-              <textarea
-                ref={box}
-                {...picker.aria}
-                onBlur={picker.dismiss}
-                onSelect={(e) => picker.update(e.currentTarget)}
-                onCompositionStart={picker.dismiss}
-                onCompositionEnd={(e) => picker.update(e.currentTarget)}
-                rows={1}
-                aria-label={t('agent.placeholder', { agent: name })}
-                placeholder={
-                  chat.picker.worktreeId && (target.agent === 'codex' || target.agent === 'claude')
-                    ? t('agent.fullPlaceholder')
-                    : t('agent.placeholder', { agent: name })
-                }
-                value={draft}
-                maxLength={64000}
-                readOnly={chat.sending}
-                onChange={(e) => {
-                  chat.setDraft(e.target.value)
-                  picker.update(e.currentTarget)
-                }}
-                onKeyDown={(e) => {
-                  if (
-                    e.nativeEvent.isComposing ||
-                    e.keyCode === 229 ||
-                    picker.key(e) ||
-                    e.key !== 'Enter' ||
-                    e.shiftKey
-                  )
-                    return
-                  e.preventDefault()
-                  send()
-                }}
-              />
-              <div>
-                <EngineMark agent={target.agent} size={16} />
-                {name}
-                <button
-                  type="button"
-                  aria-label={t('agent.send')}
-                  disabled={chat.blocked || !draft.trim()}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={send}
-                >
-                  <ArrowUp size={16} />
-                </button>
-              </div>
-            </div>
+            <Composer
+              ref={box}
+              {...chat.picker}
+              terminalDraft={draft}
+              agentName={name}
+              working={false}
+              busy={chat.blocked}
+              onReveal={(id) => revealMessage(scroller.current, id)}
+              compact={mobile}
+              voice={chat.voice}
+              fixedModel
+              modelLabel={name}
+              modelMenu={null}
+              permissionMenu={null}
+              onModelClick={() => {}}
+              onPermissionClick={() => {}}
+              onSend={send}
+              onStop={() => {}}
+            />
           </div>
         </section>
       )}

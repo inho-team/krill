@@ -20,7 +20,7 @@ test('같은 터미널에서 20번 전환하고 초안과 입력 대상을 유�
     expect(await terminal.evaluate((el, old) => el === old, original)).toBe(true)
   }
   await chat.click()
-  await expect(page.locator('.terminal-compose button')).toBeEnabled()
+  await expect(page.locator('.terminal-compose').getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
   await input.press('Shift+Enter')
   await input.pressSequentially('send once')
   await input.press('Enter')
@@ -334,4 +334,47 @@ test('터미널에서 열리는 명령은 선택한 뒤 직접 전송해야 원�
   await box.press('Enter')
   await expect(box).toHaveValue('')
   await expect(box).toBeVisible()
+})
+
+test('터미널 채팅에서 첨부를 미리 보고 전환 후 글 없이 파일만 보낸다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en&chat=markdown')
+  await page.locator('[data-kind="terminal"]').first().click()
+  const chat = page.getByRole('button', { name: 'Switch to chat' })
+  await chat.click()
+  const composer = page.locator('.terminal-compose')
+  const send = composer.getByRole('button', { name: 'Send', exact: true })
+  await expect(send).toBeDisabled()
+  await composer.locator('[data-attach-input]').evaluate((el) => {
+    const data = new DataTransfer()
+    data.items.add(new File([new Uint8Array(18 * 1024 * 1024 + 1)], 'large.pdf'))
+    const input = el as HTMLInputElement
+    input.files = data.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await expect(composer).toContainText('18MB')
+  await expect(send).toBeDisabled()
+  await composer.locator('[data-attach-input]').setInputFiles([
+    {
+      name: 'sample.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFAAH/VscvDQAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+    },
+    { name: 'notes.pdf', mimeType: 'application/pdf', buffer: Buffer.from('sample') },
+  ])
+  const image = composer.getByRole('button', { name: 'Open sample.png' })
+  await image.click()
+  await expect(page.getByRole('dialog', { name: 'sample.png' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Switch to terminal' }).click()
+  await chat.click()
+  await expect(image).toBeVisible()
+  await composer.getByRole('button', { name: 'Remove sample.png' }).click()
+  await expect(send).toBeEnabled()
+  await send.click()
+  await expect(composer.locator('.draft-files')).toHaveCount(0)
+  await expect(page.locator('[data-item=user]').last()).toContainText('notes.pdf')
+  await expect(page.locator('[data-item=user]').last()).not.toContainText('sample.png')
 })

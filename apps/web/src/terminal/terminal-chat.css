@@ -23,62 +23,12 @@
   flex-direction: column;
   background: var(--bg);
 }
-.terminal-compose {
-  width: 100%;
-  max-width: 768px;
-  margin: 0 auto;
-  padding: 8px 16px 16px;
-  box-sizing: border-box;
-}
 .terminal-compose > [role] {
+  padding: 0 16px;
+  margin: auto;
+  max-width: 736px;
   color: var(--muted);
-  margin-bottom: 8px;
 }
 .terminal-compose [role='alert'] {
   color: var(--redtext);
-}
-.terminal-compose [data-composer] {
-  position: relative;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
-  padding: 6px;
-  background: var(--chat-composer);
-  border: 1px solid var(--chat-composer-line);
-  border-radius: 14px;
-}
-.kr .terminal-compose textarea {
-  display: block;
-  width: 100%;
-  padding: 4px 8px;
-  box-sizing: border-box;
-  min-height: 48px;
-  background: transparent;
-  border: 0;
-  outline: none;
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  line-height: 20px;
-  resize: none;
-}
-.terminal-compose [data-composer] > div:last-child {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 2px;
-  color: var(--text3);
-}
-.kr .terminal-compose [data-composer] > div:last-child button {
-  margin-left: auto;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  width: 32px;
-  height: 32px;
-  color: var(--chat-primary-text);
-  background: var(--chat-primary);
-}
-.kr .terminal-compose [data-composer] > div:last-child button:disabled {
-  color: var(--chat-muted);
-  background: color-mix(in srgb, var(--text) 12%, transparent);
-  opacity: 1;
 }

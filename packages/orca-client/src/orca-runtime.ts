@@ -147,6 +147,9 @@ export type OrcaBundle = {
     wanted: () => boolean
   }): Promise<OrcaVisualImages | 'abandoned'>
   composeNativeChatVisualPage(html: string, images: OrcaVisualImages, labels: OrcaVisualImageLabels): string
+  agentImagePasteWrites(agent: string, images: string[], text: boolean): string[]
+  agentImagePastePath(agent: string, path: string): string
+  buildNativeChatImagePasteBytes(path: string): string
   getAgentSlashCommands(
     agent: string,
   ): readonly { name: string; description?: string; opensInTerminal?: true; reply?: string; orcaOwned?: true }[]

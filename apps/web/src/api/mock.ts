@@ -402,6 +402,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
   const listeners = new Set<(m: ServerMessage) => void>()
   let n = 10
   const watches = new Map<string, ReturnType<typeof setTimeout>>()
+  const heldNames = new Map<string, string>()
   const terminalChats = new Map<string, AgentItem[]>()
   let queue = chat?.queue
   let settings: PitterSettings = DEFAULT_SETTINGS
@@ -457,7 +458,11 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     screen: createMockScreen(),
     visual: async (_h, _s, file) => mockVisual(file),
     chatImage: async (_h, _s, _item, index) => mockImage(index),
-    holdFile: async () => ({ id: crypto.randomUUID() }),
+    holdFile: async (file) => {
+      const id = crypto.randomUUID()
+      heldNames.set(id, file.name)
+      return { id }
+    },
     speech: createMockSpeech(),
     worktrees: createMockWorktrees(trees, emit, admin),
     settings: {
@@ -945,7 +950,13 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         if (action.kind === 'send')
           terminalChats.set(key, [
             ...items,
-            { kind: 'user', id: 'sent' + items.length, revision: 0, text: action.text },
+            {
+              kind: 'user',
+              id: 'sent' + items.length,
+              revision: 0,
+              text: action.text,
+              ...(action.files ? { files: action.files.map((id) => heldNames.get(id) ?? '') } : {}),
+            },
           ])
         emit({
           v: 1,

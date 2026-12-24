@@ -121,3 +121,55 @@ test('고정한 Orca 명령 목록에서 터미널로 돌아갈 명령을 엔진
   expect(terminalCommands('claude')).toContainEqual(expect.objectContaining({ name: 'status', opensInTerminal: true }))
   expect(terminalCommands('unknown')).toEqual([])
 })
+
+const image = { name: 'shot.png', bytes: Buffer.from('picture') }
+function uploads(opts: { short?: boolean; changed?: boolean; unsafe?: boolean } = {}) {
+  const base = rpc.call.getMockImplementation()!
+  let committed = false
+  return rpc.call.mockImplementation(async (conn, method, p) => {
+    if (method === 'clipboard.startImageUpload') return { uploadId: p.fileName }
+    if (method === 'clipboard.appendImageUploadChunk')
+      return { receivedBase64Length: opts.short ? 1 : p.offset + p.contentBase64.length }
+    if (method === 'clipboard.commitImageUpload') {
+      committed = true
+      return opts.unsafe ? '/tmp/\x1b[201~.png' : '/tmp/' + p.uploadId
+    }
+    if (method === 'clipboard.abortImageUpload') return {}
+    if (committed && opts.changed && method === 'terminal.show')
+      return { terminal: { ...terminal, incarnationId: 'new' } }
+    return base(conn, method, p)
+  })
+}
+test('그림과 파일을 모두 올리고 그림 경로와 본문, Enter 순으로 보낸다', async () => {
+  uploads()
+  const bytes = Buffer.alloc(393217)
+  await sendTerminalChat({}, 't', binding, '검토', () => true, [image, { name: 'a b.pdf', bytes }])
+  expect(sent().map((p) => p.text ?? p.enter)).toEqual([
+    '\x1b[200~/tmp/shot.png\x1b[201~ ',
+    '\x1b[200~검토\n\n@"/tmp/a b.pdf"\x1b[201~',
+    true,
+  ])
+  expect(
+    rpc.call.mock.calls.filter((c) => c[1] === 'clipboard.appendImageUploadChunk').map((c) => c[2].offset),
+  ).toEqual([0, 0, 524288])
+})
+test('이미지만 보내면 빈 본문을 붙이지 않는다', async () => {
+  uploads()
+  await sendTerminalChat({}, 't', binding, '', () => true, [image])
+  expect(sent().map((p) => p.text ?? p.enter)).toEqual(['\x1b[200~/tmp/shot.png\x1b[201~', true])
+})
+test.each(['short', 'changed', 'unsafe'] as const)(
+  '첨부 도중 %s 오류가 나면 셸에 아무 입력도 보내지 않는다',
+  async (kind) => {
+    uploads({ [kind]: true })
+    await expect(sendTerminalChat({}, 't', binding, '검토', () => true, [image])).rejects.toThrow()
+    expect(sent()).toEqual([])
+    if (kind === 'short') expect(rpc.call.mock.calls.some((c) => c[1] === 'clipboard.abortImageUpload')).toBe(true)
+  },
+)
+
+test('그림을 붙인 뒤 연결이 끊기면 본문과 Enter를 보내지 않는다', async () => {
+  uploads()
+  await expect(sendTerminalChat({}, 't', binding, 'body', () => !sent().length, [image])).rejects.toThrow()
+  expect(sent()).toHaveLength(1)
+})
