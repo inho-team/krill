@@ -1,10 +1,12 @@
+import { completeMention, mentionTrigger, useMentions, type MentionSource, type Mention } from './mentions.js'
+import { FileIcon } from '../theme/icons.js'
 import type { AgentCommand, AgentCommands } from '@pitter/protocol'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { commandTrigger, commandToken, completeCommand, matchingCommands } from './command-completion.js'
 import './command-picker.css'
 
-export type CommandSource = {
+export type CommandSource = MentionSource & {
   agent: string
   hostId?: string
   sessionId?: string
@@ -14,12 +16,13 @@ export type CommandSource = {
 type Result = { scope: string; catalog?: AgentCommands; failed?: boolean; expires: number }
 
 export function useCommandPicker(
-  { agent, hostId, sessionId, commands }: CommandSource,
+  source: CommandSource,
   box: RefObject<HTMLTextAreaElement | null>,
   text: string,
   setText: (s: string) => void,
   disabled: boolean,
 ) {
+  const { agent, hostId, sessionId, commands } = source
   const { t } = useI18n()
   const id = useId()
   const [caret, setCaret] = useState(-1)
@@ -30,11 +33,15 @@ export function useCommandPicker(
   const scope = JSON.stringify([hostId, sessionId, agent])
   const trigger =
     caret >= 0 && !disabled && commands && sessionId && hostId ? commandTrigger(text, caret, codex) : undefined
-  const open = !!trigger
+  const mention =
+    caret >= 0 && !disabled && source.files && source.worktreeId && hostId ? mentionTrigger(text, caret) : undefined
+  const found = useMentions(source, hostId, mention?.query)
+  const open = !!trigger || !!mention
+  const commandOpen = !!trigger
   const own = result?.scope === scope ? result : undefined
   const expires = own?.expires ?? 0
   useEffect(() => {
-    if (!open || !commands || !hostId || !sessionId) return
+    if (!commandOpen || !commands || !hostId || !sessionId) return
     let live = true
     let timer: ReturnType<typeof setTimeout>
     let failures = 0
@@ -64,13 +71,17 @@ export function useCommandPicker(
       live = false
       clearTimeout(timer)
     }
-  }, [open, commands, hostId, sessionId, scope, expires])
-  const items = trigger && own?.catalog ? matchingCommands(own.catalog.commands, trigger) : []
+  }, [commandOpen, commands, hostId, sessionId, scope, expires])
+  const items: (Mention | AgentCommand)[] = mention
+    ? (found?.items ?? [])
+    : trigger && own?.catalog
+      ? matchingCommands(own.catalog.commands, trigger)
+      : []
   const current =
     items[index] && !items[index]?.unavailableReason ? index : items.findIndex((item) => !item.unavailableReason)
   useLayoutEffect(() => {
     selected.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [current, text, open, own])
+  }, [current, text, open, own, found])
   const dismiss = () => {
     setCaret(-1)
     setIndex(0)
@@ -87,10 +98,15 @@ export function useCommandPicker(
     completion.current = null
     if (next && text === next.text) box.current?.setSelectionRange(next.caret, next.caret)
   }, [box, text])
-  const choose = (item: AgentCommand) => {
+  const choose = (item: AgentCommand | Mention) => {
     const el = box.current
-    if (!trigger || item.unavailableReason || !el || el.value !== text || el.selectionStart !== trigger.caret) return
-    const next = completeCommand(text, trigger, item, codex)
+    if (item.unavailableReason || !el || el.value !== text || el.selectionStart !== caret || el.selectionEnd !== caret)
+      return
+    const next =
+      item.kind === 'file'
+        ? mention && completeMention(text, mention, item.description)
+        : trigger && completeCommand(text, trigger, item, codex)
+    if (!next) return
     completion.current = next
     dismiss()
     setText(next.text)
@@ -107,16 +123,17 @@ export function useCommandPicker(
       } while (items[next]?.unavailableReason)
       setIndex(next)
     } else if ((e.key === 'Enter' || e.key === 'Tab') && current >= 0) choose(items[current]!)
-    else if (e.key !== 'Enter' || (!items.length && own?.catalog && !own.catalog.pending)) return false
+    else if (e.key !== 'Enter' || (!items.length && (mention ? found : own?.catalog && !own.catalog.pending)))
+      return false
     e.preventDefault()
     e.stopPropagation()
     return true
   }
-  const label = t('command.list')
+  const label = t(mention ? 'mention.list' : 'command.list')
   const menu = open ? (
     <div className="command-picker" id={id} role="listbox" aria-label={label}>
       {items.map((item, i) => {
-        const token = commandToken(item, codex)
+        const token = item.kind === 'file' ? item.name : commandToken(item, codex)
         const display = item.kind === 'skill' ? item.displayName : undefined
         return (
           <button
@@ -134,6 +151,7 @@ export function useCommandPicker(
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => choose(item)}
           >
+            {item.kind === 'file' && <FileIcon size={14} />}
             {item.kind === 'skill' && (
               <svg
                 aria-label={t('command.skill')}
@@ -153,22 +171,30 @@ export function useCommandPicker(
               <span className="command-name">
                 <strong data-localized={display ? true : undefined}>{display || token}</strong>
                 {display && <code>{token}</code>}
-                {item.argumentHint && <code>{item.argumentHint}</code>}
+                {item.kind !== 'file' && item.argumentHint && <code>{item.argumentHint}</code>}
               </span>
-              {(item.unavailableReason || item.description) && (
+              {(item.unavailableReason || (item.description && item.description !== item.name)) && (
                 <small>{item.unavailableReason || item.description}</small>
               )}
             </span>
           </button>
         )
       })}
-      {(own?.failed || !own?.catalog || own.catalog.pending || !items.length) && (
-        <div role="status">
-          {t(
-            own?.failed ? 'command.failed' : !own?.catalog || own.catalog.pending ? 'command.loading' : 'command.empty',
+      {mention
+        ? !items.length && (
+            <div role="status">{t(found?.failed ? 'mention.failed' : found ? 'mention.empty' : 'mention.loading')}</div>
+          )
+        : (own?.failed || !own?.catalog || own.catalog.pending || !items.length) && (
+            <div role="status">
+              {t(
+                own?.failed
+                  ? 'command.failed'
+                  : !own?.catalog || own.catalog.pending
+                    ? 'command.loading'
+                    : 'command.empty',
+              )}
+            </div>
           )}
-        </div>
-      )}
     </div>
   ) : null
   return {

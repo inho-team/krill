@@ -260,6 +260,7 @@ export function AgentPane({
         ref={composer}
         onDraftInput={marker.dismiss}
         suggestion={active && settings.promptSuggestions ? view.promptSuggestion : undefined}
+        {...(worktreeId && active && !offline && !ended ? { files: store.client.files, hostId, worktreeId } : {})}
         {...(sessionId && active && !offline && !ended ? { commands: store.agentCommands, hostId, sessionId } : {})}
         agent={tab.agent}
         fixedModel={!!tab.assistant && !sessionId}
