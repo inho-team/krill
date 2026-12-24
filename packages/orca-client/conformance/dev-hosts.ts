@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { pairFromCode, setOrcaClientHome, type OrcaConnection } from '../src/index.js'
 
 export function devHome(): string {
-  return process.env.KRILL_DEV_HOME ?? join(homedir(), '.krill-dev')
+  return process.env.PITTER_DEV_HOME ?? join(homedir(), '.krill-dev')
 }
 
 type DevHosts = Record<string, { connection: OrcaConnection; pairedAt: string; deviceId?: string }>

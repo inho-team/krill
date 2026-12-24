@@ -40,8 +40,8 @@ test('phone changes screen opens from spaces', async ({ page }) => {
 for (const width of [390, 820, 1440])
   test(`branch compare and diff fit ${width}px`, async ({ page }) => {
     const shot = async (name: string) => {
-      if (process.env.KRILL_E2E_SHOTS)
-        await page.screenshot({ path: `${process.env.KRILL_E2E_SHOTS}/${name}-${width}.png` })
+      if (process.env.PITTER_E2E_SHOTS)
+        await page.screenshot({ path: `${process.env.PITTER_E2E_SHOTS}/${name}-${width}.png` })
     }
     const phone = width === 390
     await page.setViewportSize({ width, height: 844 })
@@ -110,8 +110,8 @@ for (const width of [390, 820, 1440])
     const phone = width === 390
     const bar = page.locator('[data-review-bar]').first()
     const shot = async (name: string) => {
-      if (process.env.KRILL_E2E_SHOTS)
-        await page.screenshot({ path: `${process.env.KRILL_E2E_SHOTS}/pr-${name}-${width}.png` })
+      if (process.env.PITTER_E2E_SHOTS)
+        await page.screenshot({ path: `${process.env.PITTER_E2E_SHOTS}/pr-${name}-${width}.png` })
     }
     await page.setViewportSize({ width, height: 844 })
     await page.goto('/?mock=1&lang=en')

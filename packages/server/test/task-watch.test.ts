@@ -156,10 +156,10 @@ test.each([
   const t = setup()
   await t.sweep()
   expect(t.get().state).toBe('working')
-  t.finish(`답\nkrill: ${mark}`)
+  t.finish(`답\npitter: ${mark}`)
   await t.sweep(3)
   expect(t.get()).toMatchObject({ state, news: { how: 'sent' } })
-  expect(t.sent).toEqual([{ to: 'boss', text: text(state, `답\nkrill: ${mark}`), requestId: t.get().news!.requestId }])
+  expect(t.sent).toEqual([{ to: 'boss', text: text(state, `답\npitter: ${mark}`), requestId: t.get().news!.requestId }])
 })
 
 test('표시가 없으면 30초 동안 쉬었을 때 알린다', async () => {
@@ -213,7 +213,7 @@ test('오류 글을 소식에 싣고, 표시가 있으면 표시가 이긴다', 
   await t.sweep()
   expect(t.sent[0]!.text).toContain('로그인이 필요하다')
   const u = setup()
-  u.finish('krill: 끝냄')
+  u.finish('pitter: 끝냄')
   u.w.turn = { ...done, outcome: 'cancellation' } as WaitResult
   await u.sweep()
   expect(u.get().state).toBe('done')
@@ -273,14 +273,14 @@ test('닫힌 것을 두 번 확인하면 알리고, 다시 열리면 하는 중�
   t.w.open.mini = open
   await t.sweep()
   expect(t.get().state).toBe('working')
-  t.finish('krill: 끝냄')
+  t.finish('pitter: 끝냄')
   await t.sweep()
   expect(t.sent).toHaveLength(2)
 })
 
 test('보지 못한 사이에 끝내고 닫혔으면 끝냄으로 알린다', async () => {
   const t = setup()
-  t.finish('krill: 끝냄')
+  t.finish('pitter: 끝냄')
   t.w.open.mini = []
   await t.gone()
   expect(t.get().state).toBe('done')
@@ -288,12 +288,12 @@ test('보지 못한 사이에 끝내고 닫혔으면 끝냄으로 알린다', as
 
 test('이어서 맡긴 글의 차례가 오기 전에는 앞 답으로 정하지 않는다', async () => {
   const t = setup([saved({ round: { requestId: 'q2', text: '둘째', sent: true } })])
-  t.finish('krill: 끝냄')
+  t.finish('pitter: 끝냄')
   t.w.turn = { status: 'timed_out', stage: 'queued' }
   await t.sweep(3)
   expect(t.get().state).toBe('working')
   expect(t.asks).toContain('q2')
-  t.finish('krill: 못 끝냄', '둘째')
+  t.finish('pitter: 못 끝냄', '둘째')
   t.w.turn = done
   await t.sweep()
   expect(t.get().state).toBe('not_done')
@@ -301,12 +301,12 @@ test('이어서 맡긴 글의 차례가 오기 전에는 앞 답으로 정하지
 
 test('사용자가 맡은 채팅에서 직접 답해 이어지면 다음 결과도 알린다', async () => {
   const t = setup()
-  t.finish('어느 쪽?\nkrill: 질문')
+  t.finish('어느 쪽?\npitter: 질문')
   await t.sweep()
   t.set({ status: 'working' })
   await t.sweep()
   expect(t.get().state).toBe('working')
-  t.finish('krill: 끝냄', '왼쪽')
+  t.finish('pitter: 끝냄', '왼쪽')
   await t.sweep(2)
   expect(t.sent.map((s) => s.text.split('\n')[2])).toEqual(['결과: 질문', '결과: 끝냄'])
 })
@@ -324,7 +324,7 @@ test('사람을 기다리면 알리지 않고 지금 모습만 바뀐다', async
 test('맡긴 채팅이 닫혀 있으면 보관했다가 다시 열릴 때 보낸다', async () => {
   const t = setup()
   t.w.open.mac = []
-  t.finish('krill: 끝냄')
+  t.finish('pitter: 끝냄')
   await t.sweep(3)
   expect(t.sent).toEqual([])
   expect(t.view().news).toMatchObject({ state: 'done', held: true })
@@ -339,7 +339,7 @@ test('소식의 결과를 모르면 30초 뒤 같은 요청 ID로 다시 보낸�
   t.w.send = async () => {
     throw new SendOutcomeUnknown('agent.send', new Error('ws://secret'))
   }
-  t.finish('비밀 답\nkrill: 끝냄')
+  t.finish('비밀 답\npitter: 끝냄')
   await t.sweep(3)
   expect(t.sent).toHaveLength(1)
   t.w.now += 31_000
@@ -353,7 +353,7 @@ test('소식의 결과를 모르면 30초 뒤 같은 요청 ID로 다시 보낸�
 test('보내다가 꺼져도 다시 켜면 같은 요청 ID로 보낸다', async () => {
   const t = setup()
   t.w.send = () => Promise.reject(new SendOutcomeUnknown('agent.send', new Error('x')))
-  t.finish('krill: 끝냄')
+  t.finish('pitter: 끝냄')
   await t.sweep()
   t.restart()
   t.w.send = async () => undefined
@@ -365,7 +365,7 @@ test('보내다가 꺼져도 다시 켜면 같은 요청 ID로 보낸다', async
 test('꺼진 사이에 끝난 일을 켤 때 알리고, 이미 알린 차례는 다시 알리지 않는다', async () => {
   const t = setup()
   await t.sweep()
-  t.finish('무엇을?\nkrill: 질문')
+  t.finish('무엇을?\npitter: 질문')
   t.restart()
   await t.sweep(2)
   expect(t.sent).toHaveLength(1)
@@ -380,7 +380,7 @@ test('꺼진 사이에 끝난 일을 켤 때 알리고, 이미 알린 차례는 
 test('기다리는 명령이 받으면 채팅으로 보내지 않는다', async () => {
   const t = setup()
   const waiting = t.watch().wait('tk_1', 5000)
-  t.finish('krill: 끝냄')
+  t.finish('pitter: 끝냄')
   await t.sweep()
   expect(await waiting).toMatchObject({ timedOut: false, task: { state: 'done', news: { held: false } } })
   await t.sweep(3)
@@ -391,7 +391,7 @@ test('기다리는 명령이 받으면 채팅으로 보내지 않는다', async 
 test('나눠 묻는 틈 5초 동안에는 채팅으로 보내지 않는다', async () => {
   const t = setup()
   expect(await t.watch().wait('tk_1', 5)).toMatchObject({ timedOut: true })
-  t.finish('krill: 끝냄')
+  t.finish('pitter: 끝냄')
   await t.sweep(2)
   expect(t.sent).toEqual([])
   t.w.now += 5_001
@@ -405,14 +405,14 @@ test('끊긴 대기는 받지 않은 것으로 두고 채팅으로 보낸다', a
   const waiting = t.watch().wait('tk_1', 5000, gone.signal)
   gone.abort()
   await waiting
-  t.finish('krill: 끝냄')
+  t.finish('pitter: 끝냄')
   await t.sweep()
   expect(t.sent).toHaveLength(1)
 })
 
 test('맡긴 쪽이 터미널이면 보내지 않고 전하지 못했다고 보인다', async () => {
   const t = setup([saved({ owner: { hostId: 'mac', sessionId: 'boss', chat: false } })])
-  t.finish('krill: 끝냄')
+  t.finish('pitter: 끝냄')
   await t.sweep(2)
   expect(t.sent).toEqual([])
   expect(t.view().news).toMatchObject({ held: true })
@@ -421,7 +421,7 @@ test('맡긴 쪽이 터미널이면 보내지 않고 전하지 못했다고 보�
 test('그만 기다리는 일은 살피지도 보내지도 않는다', async () => {
   const t = setup()
   t.w.open.mac = []
-  t.finish('krill: 질문')
+  t.finish('pitter: 질문')
   await t.sweep()
   t.list().update('tk_1', { state: 'dropped' })
   t.w.open.mac = [t.boss]
@@ -431,7 +431,7 @@ test('그만 기다리는 일은 살피지도 보내지도 않는다', async () 
 
 test('판정하는 사이에 이어서 맡기거나 그만두면 앞 판정을 버린다', async () => {
   const t = setup()
-  t.finish('krill: 끝냄')
+  t.finish('pitter: 끝냄')
   const read = t.w.entries
   Object.defineProperty(t.w, 'entries', {
     get: () => {
@@ -446,7 +446,7 @@ test('판정하는 사이에 이어서 맡기거나 그만두면 앞 판정을 �
 test('한 작업의 오류가 다른 작업을 막지 않는다', async () => {
   const t = setup([saved(), saved({ id: 'tk_2', sessionId: 'krill-2' })])
   t.w.open.mini!.push(agent({ sessionId: 'krill-2', status: 'idle' }))
-  t.finish('krill: 끝냄')
+  t.finish('pitter: 끝냄')
   let n = 0
   const turn = t.w.turn
   Object.defineProperty(t.w, 'turn', {
@@ -463,11 +463,11 @@ test('한 작업의 오류가 다른 작업을 막지 않는다', async () => {
 test('새 소식이 생기면 전하지 못한 앞 소식 대신 마지막 것만 보낸다', async () => {
   const t = setup()
   t.w.open.mac = []
-  t.finish('krill: 질문')
+  t.finish('pitter: 질문')
   await t.sweep()
   t.set({ status: 'working' })
   await t.sweep()
-  t.finish('krill: 끝냄', '왼쪽')
+  t.finish('pitter: 끝냄', '왼쪽')
   await t.sweep()
   t.w.open.mac = [t.boss]
   await t.sweep(2)
@@ -482,14 +482,14 @@ test.each([
   ['unread', true],
 ])('이어서 맡긴 글이 접수됐는지 모르면(%s) 앞 답으로 정하지 않는다', async (reason, sent) => {
   const t = setup([saved({ round: { requestId: 'q2', text: '둘째', sent } })])
-  t.finish('krill: 끝냄')
+  t.finish('pitter: 끝냄')
   t.w.turn = { status: 'unproven', reason }
   await t.sweep(2)
   t.w.now += 31_000
   await t.sweep(2)
   expect(t.get().state).toBe('working')
   expect(t.sent).toEqual([])
-  t.finish('krill: 못 끝냄', '둘째')
+  t.finish('pitter: 못 끝냄', '둘째')
   t.w.turn = done
   await t.sweep()
   expect(t.get().state).toBe('not_done')
@@ -497,7 +497,7 @@ test.each([
 
 test('보낸 글의 기록이 사라졌으면 지금 답으로 정한다', async () => {
   const t = setup()
-  t.finish('krill: 끝냄')
+  t.finish('pitter: 끝냄')
   t.w.turn = { status: 'unproven', reason: 'receipt_unavailable' }
   await t.sweep()
   expect(t.get().state).toBe('done')
@@ -508,7 +508,7 @@ test('거부된 소식은 새 요청 ID로 간격을 늘려 다시 보낸다', a
   t.w.send = async () => {
     throw new SendRefused('agent.send', 'agent_session_busy', '지금은 안 된다')
   }
-  t.finish('krill: 끝냄')
+  t.finish('pitter: 끝냄')
   await t.sweep()
   t.w.now += 31_000
   await t.sweep()
@@ -540,7 +540,7 @@ test.each<[string, (w: ReturnType<typeof setup>['w']) => void]>([
 
 test('이미 알린 차례는 채팅을 닫아도 또 알리지 않고, 그 뒤의 차례는 알린다', async () => {
   const t = setup()
-  t.finish('어느 쪽?\nkrill: 질문')
+  t.finish('어느 쪽?\npitter: 질문')
   await t.sweep()
   const open = t.w.open.mini!
   t.w.open.mini = []
@@ -562,7 +562,7 @@ test('이미 알린 차례는 채팅을 닫아도 또 알리지 않고, 그 뒤�
 
 test('첫 글을 다른 ID로 다시 보냈으면 그 ID로 기다린다', async () => {
   const t = setup([saved({ round: { requestId: 'q1', sendId: 's2', text: '첫 글', sent: true } })])
-  t.finish('krill: 끝냄')
+  t.finish('pitter: 끝냄')
   await t.sweep()
   expect(t.asks).toEqual(['s2'])
 })

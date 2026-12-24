@@ -72,11 +72,14 @@ test('claim sets httpOnly secure cookie and device can use api', async () => {
     appApi: 1,
   })
   const set = r.headers.get('set-cookie') ?? ''
-  expect(set).toMatch(/krill_device=/)
+  expect(set).toMatch(/pitter_device=/)
   expect(set).toMatch(/HttpOnly/)
   expect(set).toMatch(/Secure/)
   expect(set).toMatch(/SameSite=Strict/)
   expect((await fetch(`${ext}/api/v1/hosts`, { headers: { cookie } })).status).toBe(200)
+  // 이름을 바꾸기 전에 등록한 폰은 옛 쿠키를 보낸다.
+  const old = cookie.replace('pitter_device', 'krill_device')
+  expect((await fetch(`${ext}/api/v1/hosts`, { headers: { cookie: old } })).status).toBe(200)
   expect(await (await fetch(`${ext}/api/v1/whoami`, { headers: { cookie } })).json()).toEqual({
     kind: 'device',
     deviceName: 'iPhone',

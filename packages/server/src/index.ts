@@ -134,7 +134,7 @@ export type PitterServer = {
 }
 
 /** orca가 krill 서버를 한 기기(데스크톱 클라이언트)로 본다. */
-export const KRILL_CLIENT_ID = 'krill-desktop'
+export const PITTER_CLIENT_ID = 'krill-desktop'
 
 /** 폰 크기 설정(설계 6.4). 기본은 폰이 떠나고 5분 뒤 복원. */
 export function phoneSettings(store: { getSetting<T>(k: string, f: T): T }) {
@@ -145,7 +145,7 @@ export function phoneSettings(store: { getSetting<T>(k: string, f: T): T }) {
 }
 
 export async function startPitterServer(opts: PitterServerOptions): Promise<PitterServer> {
-  const log = opts.log ?? ((line: string) => console.log(`[krill] ${line}`))
+  const log = opts.log ?? ((line: string) => console.log(`[pitter] ${line}`))
   const deps = opts.orca ?? realOrcaDeps()
   deps.setOrcaClientHome(join(opts.dataDir, 'orca-client'))
   const store = openStore(opts.dataDir)
@@ -165,12 +165,12 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     workflows.dropOwner('member', id)
   })
   teams.on('teamDeleted', (id: string) => workflows.dropOwner('team', id))
-  const terminals = new Terminals({ deps, hosts, daemons, clientId: KRILL_CLIENT_ID })
+  const terminals = new Terminals({ deps, hosts, daemons, clientId: PITTER_CLIENT_ID })
   const worktrees = new WorktreeService(hosts, deps, terminals, notes)
   const relay = new TerminalRelay({
     deps,
     connection: (id) => hosts.connection(id),
-    clientId: KRILL_CLIENT_ID,
+    clientId: PITTER_CLIENT_ID,
     openStream: (...args) => terminals.openStream(...args),
     onStreamEnd: (hostId, why) => {
       if (why.reason !== 'end') hosts.reportFailure(hostId, why.error ?? why.reason ?? 'stream closed')
@@ -193,7 +193,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     deps,
     connection: (id) => hosts.connection(id),
     capabilities: (id) => hosts.capabilities(id),
-    clientId: KRILL_CLIENT_ID,
+    clientId: PITTER_CLIENT_ID,
     log,
   })
   const runner = new WorkflowEngine({

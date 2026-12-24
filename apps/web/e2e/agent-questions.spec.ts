@@ -3,7 +3,7 @@ import { E2E_URL } from './real-env.js'
 
 // 실제 서버와 적합성 시험 기기의 orca. 시험 워크트리의 실제 Claude 세션에서 질문에 답하고 대기열을 다룬다.
 // 넓은 창(Chromium)과 폰 폭의 창(WebKit)이 같은 세션을 본다.
-test.skip(!process.env.KRILL_E2E_HOST || process.env.KRILL_E2E_AGENT !== '1', 'KRILL_E2E_AGENT=1이 없으면 건너뛴다')
+test.skip(!process.env.PITTER_E2E_HOST || process.env.PITTER_E2E_AGENT !== '1', 'PITTER_E2E_AGENT=1이 없으면 건너뛴다')
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(240_000)
 

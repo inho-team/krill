@@ -93,7 +93,7 @@ export function Canvas(p: Props) {
     setLink(null)
   }
   const onDrop = (e: DragEvent) => {
-    const kind = e.dataTransfer.getData('application/x-krill-node')
+    const kind = e.dataTransfer.getData('application/x-pitter-node')
     if (!kind) return
     e.preventDefault()
     const at = local(e)
@@ -104,7 +104,7 @@ export function Canvas(p: Props) {
   return (
     <div
       style={{ flex: 1, minWidth: 0, overflow: 'auto', position: 'relative' }}
-      onDragOver={(e) => e.dataTransfer.types.includes('application/x-krill-node') && e.preventDefault()}
+      onDragOver={(e) => e.dataTransfer.types.includes('application/x-pitter-node') && e.preventDefault()}
       onDrop={onDrop}
     >
       <div

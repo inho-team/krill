@@ -43,7 +43,7 @@ async function within<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
 }
 
 /**
- * krill 명령의 터미널. 입력과 닫기는 krill terminal create로 만든 터미널에만 되고, 거기서 에이전트가 돌면 막는다.
+ * krill 명령의 터미널. 입력과 닫기는 pitter terminal create로 만든 터미널에만 되고, 거기서 에이전트가 돌면 막는다.
  * 사용자가 쓰는 셸과 다른 에이전트를 건드리지 않게 한다.
  */
 export class CliTerminals {
@@ -180,7 +180,7 @@ export class CliTerminals {
   private async guard(at: At, id: string, refused: string): Promise<void> {
     const no = (why: string) => new LookupError(400, `${why} ${refused}`)
     if (!this.made().some((m) => m.hostId === at.hostId && m.handle === id))
-      throw no('krill terminal create로 만든 터미널이 아니어서')
+      throw no('pitter terminal create로 만든 터미널이 아니어서')
     let occupant
     try {
       occupant = await within(this.deps.terminalOccupant(this.hosts.connection(at.hostId), id), this.guardTimeoutMs)

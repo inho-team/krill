@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { E2E_EXT_URL, E2E_PORT, E2E_SCRATCH, E2E_TOKEN, E2E_URL } from './real-env.js'
 
 // 실제 에이전트가 그린 차트가 채팅에 뜨는지 본다. 시험 워크트리에서만 세션을 만들고 끝에 닫는다.
-test.skip(!process.env.KRILL_E2E_HOST || process.env.KRILL_E2E_AGENT !== '1', 'KRILL_E2E_AGENT=1이 없으면 건너뛴다')
+test.skip(!process.env.PITTER_E2E_HOST || process.env.PITTER_E2E_AGENT !== '1', 'PITTER_E2E_AGENT=1이 없으면 건너뛴다')
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(420_000)
 

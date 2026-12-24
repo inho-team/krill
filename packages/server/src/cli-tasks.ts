@@ -23,7 +23,7 @@ const OPEN_MAX = 4
 const taskId = (requestId: string) => `tk_${requestId}`
 const hash = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex')
 
-/** krill task 명령. 작업은 orca를 부르기 전에 저장하고, 다시 부르면 저장한 단계부터 잇는다. */
+/** pitter task 명령. 작업은 orca를 부르기 전에 저장하고, 다시 부르면 저장한 단계부터 잇는다. */
 export class CliTasks {
   /** 작업마다 한 번에 하나씩 바꾼다. 응답을 기다리다 끊고 다시 부른 요청이 겹치지 않게 한다. */
   private readonly turns = new Map<string, Promise<unknown>>()
@@ -245,7 +245,7 @@ export class CliTasks {
     if (mine.length >= OPEN_MAX)
       throw new LookupError(
         403,
-        '동시에 맡길 수 있는 일은 네 개까지다. 끝난 일을 확인하거나 krill task drop 으로 정리한다.',
+        '동시에 맡길 수 있는 일은 네 개까지다. 끝난 일을 확인하거나 pitter task drop 으로 정리한다.',
       )
   }
 
@@ -270,7 +270,7 @@ export class CliTasks {
         if (!(err instanceof LookupError) || err.status === 504) throw err
         throw new LookupError(
           err.status,
-          `${err.message} 계속 실패하면 krill task drop ${t.id} 로 정리하고 --worktree "${worktreeId}" 로 새로 맡긴다.`,
+          `${err.message} 계속 실패하면 pitter task drop ${t.id} 로 정리하고 --worktree "${worktreeId}" 로 새로 맡긴다.`,
         )
       }
       if (e instanceof LookupError && e.status !== 504 && !again) this.tasks.remove(t.id)
@@ -318,7 +318,7 @@ export class CliTasks {
 
   private async sameName(hostId: string, repoId: string, name: string): Promise<string> {
     const list = await this.hosts.worktrees(hostId).catch(() => undefined)
-    if (!list) return 'krill worktree list 로 같은 이름의 워크트리가 있는지 확인한 뒤 다시 맡긴다.'
+    if (!list) return 'pitter worktree list 로 같은 이름의 워크트리가 있는지 확인한 뒤 다시 맡긴다.'
     const found = list.worktrees.find(
       (w) => w.repoId === repoId && (w.branch === name || w.path.split(/[\\/]/).at(-1) === name),
     )

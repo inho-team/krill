@@ -102,7 +102,7 @@ test.each([[['--help']], [['-h']], [['ticket', '--help']], [['ticket', 'show', '
   async (argv) => {
     const r = rig()
     expect(await run(argv, r.io)).toBe(0)
-    expect(r.out()).toContain('krill ticket update')
+    expect(r.out()).toContain('pitter ticket update')
     expect(r.calls).toEqual([])
   },
 )

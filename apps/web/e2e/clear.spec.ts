@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { E2E_SCRATCH, E2E_URL } from './real-env.js'
 
 // 실제 에이전트 채팅에서 /clear가 바로 끝나고, 그 뒤에 만든 그림도 뜨는지 본다.
-test.skip(!process.env.KRILL_E2E_HOST || process.env.KRILL_E2E_AGENT !== '1', 'KRILL_E2E_AGENT=1이 없으면 건너뛴다')
+test.skip(!process.env.PITTER_E2E_HOST || process.env.PITTER_E2E_AGENT !== '1', 'PITTER_E2E_AGENT=1이 없으면 건너뛴다')
 test.setTimeout(240_000)
 
 test('/clear는 대화를 비우고 다음 그림이 뜬다', async ({ page }) => {

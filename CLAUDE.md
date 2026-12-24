@@ -6,7 +6,8 @@ Pitter(옛 이름 krill)는 각 기기에서 켜 둔 orca 앱을 한 화면으�
 
 - 화면 문구, 앱 이름, 아이콘에는 `Pitter`를 쓴다.
 - 코드 안의 이름(`@pitter/*` 패키지, 타입, 함수)도 `pitter`다. 이 변경 전에 갈라진 브랜치는 `node scripts/rename-internal.mjs`를 실행해 커밋한 뒤 main을 합친다.
-- `krill` 명령과 `krill-*` 스킬, `KRILL_*` 환경 변수, `x-krill-*` 머리글, `dev.krill.*` 식별자, `krill Screen`, 데이터 폴더, `[krill]` 메시지 표지는 아직 `krill`이다. 설치본, 권한, 저장된 데이터, 다른 기기가 이 이름에 묶여 있으므로 [이름 이전 설계](docs/superpowers/specs/2026-12-24-pitter-internal-rename-design.md)의 단계를 따라서만 바꾼다.
+- 명령은 `pitter`, 스킬은 `pitter-*`, 환경 변수는 `PITTER_*`, 메시지 표지는 `[pitter]`다. 이미 설치된 것이 동작하도록 `krill` 명령, `KRILL_*`, `krill: 끝냄`, 옛 쿠키도 계속 받는다. 다른 기기에 보내는 묶음 안의 파일 이름 `krill.mjs`는 바꾸지 않는다.
+- `dev.krill.*` 식별자, `krill Screen`, 데몬, 데이터 폴더와 `krill.db`는 아직 `krill`이다. 설치본, 권한, 저장된 데이터가 이 이름에 묶여 있으므로 [이름 이전 설계](docs/superpowers/specs/2026-12-24-pitter-internal-rename-design.md)의 단계를 따라서만 바꾼다.
 
 ## 저장소 구성
 
@@ -14,7 +15,7 @@ Pitter(옛 이름 krill)는 각 기기에서 켜 둔 orca 앱을 한 화면으�
 | --- | --- |
 | `packages/protocol` | krill API 타입(서버·화면 공용, zod) |
 | `packages/orca-client` | orca 연결기(orca MIT 코드 + 적합성 시험, 출처 고지 `NOTICE.md`) |
-| `packages/cli` | `krill` 명령과 에이전트 스킬 본문·설치용 안내문 |
+| `packages/cli` | `pitter` 명령과 에이전트 스킬 본문·설치용 안내문 |
 | `packages/daemon` | Windows 터미널 데몬과 macOS 화면 모듈(orca Rust 호스트 + 세션·기록, 출처 고지 `NOTICE.md`) |
 | `packages/screen-mac` | `krill Screen` 맥 앱(Swift, 화면 캡처·입력. 데몬이 띄운다) |
 | `packages/server` | krill 서버(웹 서버, 번역, SQLite) |

@@ -43,7 +43,7 @@ test('app claim returns the token in the body without a cookie', async () => {
 test('web claim never puts the token in the body', async () => {
   const { t, ext } = await opened()
   const { r, cookie } = await pair(t, ext)
-  expect(cookie).toMatch(/^krill_device=/)
+  expect(cookie).toMatch(/^pitter_device=/)
   expect(await r.json()).not.toHaveProperty('token')
 })
 

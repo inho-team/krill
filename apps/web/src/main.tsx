@@ -85,7 +85,7 @@ function Root() {
   const [lang, setLang] = useState<Lang>(
     () =>
       (params.get('lang') as Lang | null) ??
-      (localStorage.getItem('krill.lang') as Lang | null) ??
+      (localStorage.getItem('pitter.lang') as Lang | null) ??
       pickDefaultLanguage(navigator.language),
   )
   const [state, setState] = useState<Boot>({ kind: 'loading' })
@@ -101,7 +101,7 @@ function Root() {
     document.documentElement.lang = lang
   }, [lang])
   const pickLang = (l: Lang) => {
-    localStorage.setItem('krill.lang', l)
+    localStorage.setItem('pitter.lang', l)
     setLang(l)
   }
   return (

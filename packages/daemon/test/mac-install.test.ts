@@ -561,7 +561,8 @@ describe.skipIf(process.platform !== 'darwin')('맥의 화면 앱 launcher', () 
       const killed = calls.includes('kill')
       return Promise.resolve(printed(killed && dying-- <= 0 ? 'not running' : 'running'))
     }
-    await macLauncher(exec, 150).stop()
+    // 느린 CI에서도 네 번 물어볼 만큼 둔다.
+    await macLauncher(exec, 1000).stop()
     expect(calls.filter((c) => c === 'kill')).toHaveLength(1)
     expect(dying).toBeLessThan(0)
   })

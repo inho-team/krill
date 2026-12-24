@@ -16,8 +16,8 @@ import { raw } from './raw.js'
 import { destroyScratchWorktrees, ensureScratchRepo, WORKTREE_PREFIX } from './scratch.js'
 
 // 워크트리 만들기와 지우기(M2). 시험 저장소에 시험 접두사로 만든 것만 지운다.
-const hostName = process.env.KRILL_CONFORMANCE_HOST
-if (!hostName) throw new Error('KRILL_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+const hostName = process.env.PITTER_CONFORMANCE_HOST
+if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
 let conn: OrcaConnection
 let repoId: string
 let base: string

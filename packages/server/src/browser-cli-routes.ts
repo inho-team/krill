@@ -26,7 +26,7 @@ const STATUS: Partial<Record<ActionError['code'], 400 | 404 | 409>> = {
   page_closed: 404,
 }
 
-/** `krill browser`가 부르는 경로. 명령 토큰 확인이 끝난 앱에 붙인다. */
+/** `pitter browser`가 부르는 경로. 명령 토큰 확인이 끝난 앱에 붙인다. */
 export function mountBrowserCliRoutes(cli: Hono, agents: BrowserAgents): void {
   const error = ko().localeError
   const reply = async (c: Context, fn: () => object | Promise<object>) => {

@@ -1,4 +1,4 @@
-// krill 명령의 시작점. 앱 안에서는 krill.mjs로 묶인다.
+// pitter 명령의 시작점. 앱 안에서는 pitter.mjs로 묶인다.
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { text } from 'node:stream/consumers'

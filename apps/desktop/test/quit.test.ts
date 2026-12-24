@@ -16,7 +16,7 @@ async function quits(
 ) {
   const app = await electron.launch({
     args: [main],
-    env: { ...process.env, KRILL_USER_DATA: dir, KRILL_TEST_HIDDEN: '1', ...env },
+    env: { ...process.env, PITTER_USER_DATA: dir, PITTER_TEST_HIDDEN: '1', ...env },
   })
   const proc = app.process()
   try {
@@ -49,7 +49,7 @@ test('키체인 확인 창에 답하지 않은 채 끝내도 앱이 꺼진다', 
       globalThis.pitterBrowser.openMine('https://krill.invalid')
       void netLog.startLogging(path).catch(() => {})
     }, fifo)
-  expect(await quits(dir, { KRILL_TEST_CIPHER: '600000' }, stuck)).toBe('꺼짐')
+  expect(await quits(dir, { PITTER_TEST_CIPHER: '600000' }, stuck)).toBe('꺼짐')
 })
 
 test.for(['닫은 뒤', '연 채'])('에이전트 공간을 %s 끝내도 앱이 꺼진다', async (when) => {

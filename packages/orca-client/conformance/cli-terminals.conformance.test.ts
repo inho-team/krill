@@ -12,9 +12,9 @@ import {
 import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 import { destroyScratchWorktrees, prepareScratchWorktree } from './scratch.js'
 
-// krill terminal이 쓰는 호출. 시험용 워크트리에서 만든 터미널만 건드린다.
-const hostName = process.env.KRILL_CONFORMANCE_HOST
-if (!hostName) throw new Error('KRILL_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+// pitter terminal이 쓰는 호출. 시험용 워크트리에서 만든 터미널만 건드린다.
+const hostName = process.env.PITTER_CONFORMANCE_HOST
+if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
 
 let conn: OrcaConnection
 let worktreeId: string

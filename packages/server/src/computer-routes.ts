@@ -20,7 +20,7 @@ import { toApiError } from './http.js'
 
 const bad = (c: Context, message: string) => c.json({ code: 'bad_request', message } satisfies ApiError, 400)
 
-/** `krill computer`가 부르는 경로. 명령 토큰 확인과 LookupError 변환을 하는 앱에 붙인다. */
+/** `pitter computer`가 부르는 경로. 명령 토큰 확인과 LookupError 변환을 하는 앱에 붙인다. */
 export function mountComputerCliRoutes(cli: Hono, computer: ComputerControl): void {
   const error = ko().localeError
   const on = <T>(

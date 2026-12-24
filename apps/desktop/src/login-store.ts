@@ -78,7 +78,7 @@ export function createLoginStore(opts: {
   }
   const off = (why: string) => {
     state = 'off'
-    console.error(`[krill] ${why}`)
+    console.error(`[pitter] ${why}`)
     opts.state('off')
   }
 

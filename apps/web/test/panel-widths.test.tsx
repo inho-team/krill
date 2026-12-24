@@ -77,7 +77,7 @@ test('화살표 키로 바꾸고, 서랍일 때는 손잡이가 없다', async (
 })
 
 test('저장한 값이 깨져 있으면 처음 폭을 쓴다', async () => {
-  localStorage.setItem('krill.panelWidths', '{"left":"x"')
+  localStorage.setItem('pitter.panelWidths', '{"left":"x"')
   await rig()
   expect([now(left()), now(right())]).toEqual([280, 360])
 })

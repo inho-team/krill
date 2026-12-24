@@ -27,7 +27,7 @@ describe('허용', () => {
     ]) {
       const f = await failure(p)
       expect(f.status).toBe(403)
-      expect(f.message).toContain('krill computer use')
+      expect(f.message).toContain('pitter computer use')
     }
     expect([world.sent, world.reads, world.launched]).toEqual([[], [], []])
   })
@@ -95,7 +95,7 @@ describe('허용', () => {
     const { c, use } = await control()
     const f = await failure(use('Terminal'))
     expect(f.status).toBe(403)
-    expect(f.message).toContain('krill terminal')
+    expect(f.message).toContain('pitter terminal')
     expect((await failure(use('dev.krill.desktop'))).status).toBe(403)
     expect(c.snapshot().asks).toEqual([])
   })

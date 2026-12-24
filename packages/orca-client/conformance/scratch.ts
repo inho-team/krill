@@ -6,8 +6,8 @@ import type { OrcaConnection } from '../src/index.js'
 import { raw } from './raw.js'
 
 export const SCRATCH_REPO = 'krill-conformance'
-/** 같은 기기에서 다른 세션도 시험 중이면 KRILL_SCRATCH_PREFIX로 이름을 나눠 서로의 것을 지우지 않는다. */
-export const WORKTREE_PREFIX = process.env.KRILL_SCRATCH_PREFIX ?? 'krill-conf-'
+/** 같은 기기에서 다른 세션도 시험 중이면 PITTER_SCRATCH_PREFIX로 이름을 나눠 서로의 것을 지우지 않는다. */
+export const WORKTREE_PREFIX = process.env.PITTER_SCRATCH_PREFIX ?? 'krill-conf-'
 
 type Repo = { id: string; path: string; displayName?: string; hidden?: boolean }
 type Worktree = { id: string; repoId: string; path: string; isMainWorktree: boolean; branch: string }

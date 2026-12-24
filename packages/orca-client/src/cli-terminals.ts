@@ -4,7 +4,7 @@ import { expectShape } from './expect-shape.js'
 import { orca } from './orca-runtime.js'
 import { callOrcaRaw, resultOf, type OrcaConnection } from './rpc.js'
 
-// krill terminal 명령이 쓰는 터미널 호출. 화면용 터미널 호출은 listing.ts에 있다.
+// pitter terminal 명령이 쓰는 터미널 호출. 화면용 터미널 호출은 listing.ts에 있다.
 
 /** 무엇을 바꾸는 호출의 제한. */
 const CHANGE_MS = 30_000

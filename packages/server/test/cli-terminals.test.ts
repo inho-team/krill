@@ -52,7 +52,7 @@ const mac = (over: Partial<Fake> = {}): Fake => ({ name: 'mac', local: true, ...
 
 test('만든 터미널에만 입력하고 닫는다. 앱을 다시 켜도 기억한다', async () => {
   const t = await setup([mac({ terminals: [term('user')] })])
-  const notMade = 'krill terminal create로 만든 터미널이 아니어서'
+  const notMade = 'pitter terminal create로 만든 터미널이 아니어서'
   expect(await failure(t.terminals.send('user', enter('ls'), t.me))).toEqual({
     status: 400,
     message: `${notMade} 입력하지 않았다.`,

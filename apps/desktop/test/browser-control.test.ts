@@ -19,7 +19,7 @@ beforeAll(async () => {
   userData = mkdtempSync(join(tmpdir(), 'krill-browser-test-'))
   app = await electron.launch({
     args: [main],
-    env: { ...process.env, KRILL_USER_DATA: userData, KRILL_TEST_HIDDEN: '1' },
+    env: { ...process.env, PITTER_USER_DATA: userData, PITTER_TEST_HIDDEN: '1' },
   })
   app.context().on('dialog', () => {})
   win = await app.firstWindow()

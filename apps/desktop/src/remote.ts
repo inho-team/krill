@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 export const WINDOWS_APP_ID = 'dev.krill.desktop'
 
 export function isRemoteMode(platform: string, env: Record<string, string | undefined>): boolean {
-  return platform === 'win32' || env.KRILL_REMOTE === '1'
+  return platform === 'win32' || env.PITTER_REMOTE === '1'
 }
 
 /** 사용자가 적은 krill 주소를 출처(origin)로 바꾼다. https만, 시험용 localhost만 http. */

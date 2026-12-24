@@ -10,7 +10,7 @@ Pitter 서버가 실행되는 Mac에서 Google 계정 하나의 기본 캘린더
 4. Mac의 Pitter에서 **티켓 → 일정 → Google 캘린더 → Google 계정 연결**을 누릅니다. 다운로드한 파일을 선택하고 기본 브라우저에서 권한을 승인합니다. 앱이 실행되는 Mac의 브라우저에서 3분 안에 승인을 마쳐 주세요.
 5. Pitter로 돌아와 기본 캘린더의 일정이 보이는지 확인합니다. 다른 기기에서 이미 일정 화면을 열어 두었다면 창으로 돌아오거나 화면을 다시 열어 주세요.
 
-Pitter는 [Google 캘린더 권한](https://developers.google.com/workspace/calendar/api/auth) 중 소유한 캘린더의 일정을 읽고 쓰는 `calendar.events.owned`를 요청합니다. 실제 조회와 저장에는 기본 캘린더만 사용합니다. 설치본에서는 Electron의 safeStorage로 연결 정보를 암호화합니다. 개발 버전은 앱을 닫으면 다시 연결해야 합니다. 개발 환경에서 `KRILL_GOOGLE_CLIENT_FILE`에 데스크톱 클라이언트 JSON의 경로를 설정하면 파일 선택을 생략합니다.
+Pitter는 [Google 캘린더 권한](https://developers.google.com/workspace/calendar/api/auth) 중 소유한 캘린더의 일정을 읽고 쓰는 `calendar.events.owned`를 요청합니다. 실제 조회와 저장에는 기본 캘린더만 사용합니다. 설치본에서는 Electron의 safeStorage로 연결 정보를 암호화합니다. 개발 버전은 앱을 닫으면 다시 연결해야 합니다. 개발 환경에서 `PITTER_GOOGLE_CLIENT_FILE`에 데스크톱 클라이언트 JSON의 경로를 설정하면 파일 선택을 생략합니다.
 
 ## 일정 관리
 

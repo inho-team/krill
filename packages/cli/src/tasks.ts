@@ -77,7 +77,7 @@ function detail(t: CliTask): string {
       .split(/\r?\n/)
       .map((l) => (answer ? `  ${noControl(l)}\n` : ''))
       .join('') +
-    (cut ? `! 답이 길어 앞부분만 실었다. krill session read ${flat(t.sessionId)} 로 나머지를 읽는다.\n` : '')
+    (cut ? `! 답이 길어 앞부분만 실었다. pitter session read ${flat(t.sessionId)} 로 나머지를 읽는다.\n` : '')
   )
 }
 
@@ -111,7 +111,7 @@ async function start(argv: string[], io: Io): Promise<0> {
   const r = await post(io, '/tasks', Started, input, {
     timeoutMs: name === undefined ? START_MS : FRESH_MS,
     again: values.retry !== undefined,
-    check: 'krill task list --all 로',
+    check: 'pitter task list --all 로',
     told: true,
   })
   const { task: t, tell, left, setupSkipped, baseChanged } = r.started
@@ -122,7 +122,7 @@ async function start(argv: string[], io: Io): Promise<0> {
     () =>
       (tell === 'chat'
         ? '맡김: 끝나면 이 채팅으로 알린다. 기다리지 않아도 된다.\n'
-        : `맡김: 이 채팅으로는 알릴 수 없다. krill task wait ${t.id} 로 기다린다.\n`) +
+        : `맡김: 이 채팅으로는 알릴 수 없다. pitter task wait ${t.id} 로 기다린다.\n`) +
       fields([['작업', t.id], ...place(t), ['세션', t.sessionId]]) +
       (left === null
         ? '! 커밋하지 않은 변경이 있는지 확인하지 못했다.\n'

@@ -8,9 +8,9 @@ import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 
 // 컴퓨터 제어의 전제. 조작 권한이 든 연결(orca pair --grant-desktop-control)로 돌린다.
 // 사용자의 문서를 건드리지 않게, 앱 조작은 이 컴퓨터에서 TextEdit이 꺼져 있을 때만 시험 파일로 한다.
-const hostName = process.env.KRILL_CONFORMANCE_HOST
-if (!hostName) throw new Error('KRILL_CONFORMANCE_HOST로 조작 권한이 든 기기 이름을 정한다(예: macbook-cu).')
-const LOCAL = process.env.KRILL_CONFORMANCE_LOCAL_TEXTEDIT === '1'
+const hostName = process.env.PITTER_CONFORMANCE_HOST
+if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 조작 권한이 든 기기 이름을 정한다(예: macbook-cu).')
+const LOCAL = process.env.PITTER_CONFORMANCE_LOCAL_TEXTEDIT === '1'
 
 const pids = () => {
   try {
@@ -55,7 +55,7 @@ test.runIf(LOCAL)('시험 창을 읽고 입력하고, 뒤에서 할 수 없는 �
     const s = await orcaComputer.read(conn, t, { shot: true })
     expect(s.app).toMatchObject({ id: 'com.apple.TextEdit', pid })
     expect(s.shot!.jpeg.startsWith('/9j/')).toBe(true)
-    if (process.env.KRILL_SHOW) console.log(showTree(treeElements(s.treeText), {}).text)
+    if (process.env.PITTER_SHOW) console.log(showTree(treeElements(s.treeText), {}).text)
     const area = treeElements(s.treeText).find((e) => e.label.includes('first'))!
     const set = await orcaComputer.act(conn, t, { kind: 'set', element: area.index, text: 'second' })
     expect(set).toMatchObject({ verified: true, front: false })

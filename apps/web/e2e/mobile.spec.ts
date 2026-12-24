@@ -2,10 +2,10 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { E2E_EXT_URL, E2E_PORT, E2E_TOKEN, E2E_URL } from './real-env.js'
 
 // 폰(390×844) e2e. 실제 서버의 외부 포트(가짜 tailscale)로 등록하고, 시험 워크트리 터미널만 쓴다.
-test.skip(!process.env.KRILL_E2E_HOST, 'KRILL_E2E_HOST가 없으면 건너뛴다')
+test.skip(!process.env.PITTER_E2E_HOST, 'PITTER_E2E_HOST가 없으면 건너뛴다')
 test.describe.configure({ mode: 'serial' })
 
-const windows = process.env.KRILL_E2E_WINDOWS === '1'
+const windows = process.env.PITTER_E2E_WINDOWS === '1'
 const sizeCmd = windows
   ? 'Clear-Host; "$($Host.UI.RawUI.WindowSize.Height) $($Host.UI.RawUI.WindowSize.Width)"'
   : 'clear; stty size'
@@ -94,7 +94,7 @@ test('leaving restores after delay', async () => {
 })
 
 test('phone agent tab answers', async () => {
-  test.skip(process.env.KRILL_E2E_AGENT !== '1', 'KRILL_E2E_AGENT=1이 없으면 건너뛴다')
+  test.skip(process.env.PITTER_E2E_AGENT !== '1', 'PITTER_E2E_AGENT=1이 없으면 건너뛴다')
   test.setTimeout(300_000)
   await phone.goto(`${E2E_EXT_URL}/?lang=en`)
   await phone.getByRole('button', { name: 'Spaces' }).click()

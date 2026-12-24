@@ -12,10 +12,10 @@ import {
   saveRemote,
 } from '../src/remote.js'
 
-test('Windows나 KRILL_REMOTE=1이면 원격 모드', () => {
+test('Windows나 PITTER_REMOTE=1이면 원격 모드', () => {
   expect(isRemoteMode('win32', {})).toBe(true)
   expect(isRemoteMode('darwin', {})).toBe(false)
-  expect(isRemoteMode('darwin', { KRILL_REMOTE: '1' })).toBe(true)
+  expect(isRemoteMode('darwin', { PITTER_REMOTE: '1' })).toBe(true)
 })
 
 test('주소는 https만, 시험용 localhost만 http를 받는다', () => {

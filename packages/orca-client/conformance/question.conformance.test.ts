@@ -14,9 +14,9 @@ import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 import { destroyScratchWorktrees, prepareScratchWorktree } from './scratch.js'
 
 // 에이전트의 질문을 받고 답해, 그 답이 에이전트에게 전달되는지 본다. 만든 세션은 끝나면 닫는다.
-const hostName = process.env.KRILL_CONFORMANCE_HOST
-if (!hostName) throw new Error('KRILL_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
-const AGENT = process.env.KRILL_CONFORMANCE_AGENT ?? 'claude'
+const hostName = process.env.PITTER_CONFORMANCE_HOST
+if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+const AGENT = process.env.PITTER_CONFORMANCE_AGENT ?? 'claude'
 let conn: OrcaConnection
 let worktreeId: string
 let structured = false

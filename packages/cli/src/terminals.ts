@@ -50,7 +50,7 @@ async function list(argv: string[], io: Io): Promise<0> {
   const q = query({ host: filled('host', values.host), worktree: filled('worktree', values.worktree) })
   const r = await call(io, 'GET', `/terminals${q}`, List, undefined, READ_MS)
   const mark = (t: CliTerminal) =>
-    (t.made ? '  (krill)' : '') + (t.agent === null ? '  (에이전트 확인 못 함)' : t.agent ? '  (에이전트)' : '')
+    (t.made ? '  (Pitter)' : '') + (t.agent === null ? '  (에이전트 확인 못 함)' : t.agent ? '  (에이전트)' : '')
   print(
     io,
     values.json,
@@ -80,7 +80,7 @@ async function create(argv: string[], io: Io): Promise<0> {
   try {
     r = await call(io, 'POST', '/terminals', Made, input, CHANGE_MS)
   } catch (e) {
-    const again = `krill terminal list 로 먼저 확인하고, 없으면 같은 명령에 --retry ${input.requestId} 를 붙여 다시 실행한다.`
+    const again = `pitter terminal list 로 먼저 확인하고, 없으면 같은 명령에 --retry ${input.requestId} 를 붙여 다시 실행한다.`
     if (e instanceof OutcomeUnknown) throw new CliError(`${e.message} 만들었는지 알 수 없다. ${again}`)
     // orca의 오류는 터미널을 띄운 뒤에 났을 수도 있다.
     if (e instanceof CliError && (retry || e.code === 'orca_error'))
@@ -135,11 +135,11 @@ async function send(argv: string[], io: Io): Promise<0> {
   }
   try {
     const r = await call(io, 'POST', terminalPath(id, 'input'), Ok, input, CHANGE_MS)
-    print(io, values.json, r, () => '입력함. 결과는 krill terminal read 로 확인한다.\n')
+    print(io, values.json, r, () => '입력함. 결과는 pitter terminal read 로 확인한다.\n')
     return 0
   } catch (e) {
     if (!(e instanceof OutcomeUnknown)) throw e
-    throw new CliError(`${e.message} 입력됐는지 알 수 없다. 다시 보내지 말고 krill terminal read ${id} 로 확인한다.`)
+    throw new CliError(`${e.message} 입력됐는지 알 수 없다. 다시 보내지 말고 pitter terminal read ${id} 로 확인한다.`)
   }
 }
 
@@ -154,7 +154,7 @@ async function close(argv: string[], io: Io): Promise<0 | 1> {
     return stopped ? 0 : 1
   } catch (e) {
     if (!(e instanceof OutcomeUnknown)) throw e
-    throw new CliError(`${e.message} 닫혔는지 알 수 없다. krill terminal list 로 확인한다.`)
+    throw new CliError(`${e.message} 닫혔는지 알 수 없다. pitter terminal list 로 확인한다.`)
   }
 }
 

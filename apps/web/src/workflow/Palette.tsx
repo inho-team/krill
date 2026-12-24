@@ -70,7 +70,7 @@ export function Palette({ onAdd, onVariable }: Props) {
                   title={k.runnable ? name : `${name} · ${t('wf.comingSoon')}`}
                   disabled={!k.runnable}
                   draggable={k.runnable}
-                  onDragStart={(e) => e.dataTransfer.setData('application/x-krill-node', k.kind)}
+                  onDragStart={(e) => e.dataTransfer.setData('application/x-pitter-node', k.kind)}
                   onClick={() => onAdd(k.kind)}
                   style={{
                     display: 'flex',

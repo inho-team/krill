@@ -10,8 +10,8 @@ import type { ScrcpyPacket } from '../src/scrcpy.js'
 import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 
 // 이 프로세스가 에뮬레이터를 직접 띄울 수 있는 기기(macbook)에서만 시험한다. 터널은 그 기기의 adb(5037)로 낸다.
-const hostName = process.env.KRILL_CONFORMANCE_HOST
-if (!hostName) throw new Error('KRILL_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+const hostName = process.env.PITTER_CONFORMANCE_HOST
+if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
 const local = hostName === 'macbook'
 const PREFIX = 'krill-conf-avd-'
 

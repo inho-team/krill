@@ -8,7 +8,7 @@ type Rule = { why: string; ids: string[] }
 const SELF = '사용자의 승인 화면을 누를 수 있다'
 const PASSWORDS = '비밀번호가 보인다'
 const SETTINGS = '앱 권한을 바꿀 수 있다'
-const SHELL = '셸 전체를 허용하는 것과 같다. krill terminal을 쓴다'
+const SHELL = '셸 전체를 허용하는 것과 같다. pitter terminal을 쓴다'
 
 const MAC: Rule[] = [
   { why: SELF, ids: ['dev.krill.*', 'com.stablyai.orca.*'] },

@@ -64,7 +64,7 @@ const click = async (name: string, i = 0) => {
 
 test('두 운영체제의 한 줄을 보이고, 등록되면 사라진다', async () => {
   const { state, calls, copied } = await rig()
-  await click('Install krill command')
+  await click('Install pitter command')
   expect(calls).toEqual(['install:h1'])
   expect(screen.getByText('curl mac ABCD2345')).toBeTruthy()
   expect(screen.getByText('irm windows ABCD2345')).toBeTruthy()
@@ -81,11 +81,11 @@ test('두 운영체제의 한 줄을 보이고, 등록되면 사라진다', asyn
 
 test('시간이 지나면 한 줄을 지운다', async () => {
   await rig()
-  await click('Install krill command')
+  await click('Install pitter command')
   await pass(301_000)
   expect(screen.queryByText(/ABCD2345/)).toBeNull()
   expect(screen.getByRole('alert').textContent).toContain('expired')
-  expect(screen.getByRole('button', { name: 'Install krill command' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Install pitter command' })).toBeTruthy()
 })
 
 test('다시 설치할 때는 새로 등록될 때까지 한 줄을 남긴다', async () => {
@@ -122,7 +122,7 @@ test('해제는 확인받고, 끝나면 설치 버튼으로 돌아간다', async
   expect(calls).toEqual([])
   await click('Yes, revoke')
   expect(calls).toEqual(['revoke:h1'])
-  expect(screen.getByRole('button', { name: 'Install krill command' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Install pitter command' })).toBeTruthy()
 })
 
 test.each([
@@ -133,7 +133,7 @@ test.each([
 ] as const)('%s 이유를 보인다', async (code, text) => {
   const { state } = await rig()
   state.fail = new ApiFailure({ code, message: '원문' })
-  await click('Install krill command')
+  await click('Install pitter command')
   expect(screen.getByRole('alert').textContent).toMatch(text)
 })
 
@@ -154,7 +154,7 @@ test('이 컴퓨터에는 나오지 않는다', async () => {
 
 test('기다리는 사이 잠겨도, 설치가 끝났는지 풀고 확인할 수 있다', async () => {
   const { state } = await rig()
-  await click('Install krill command')
+  await click('Install pitter command')
   state.locked = true
   state.devices = [registered()]
   await pass(301_000)

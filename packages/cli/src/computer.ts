@@ -36,7 +36,7 @@ const spot = { window: text, front: flag, reason: text } as const
 
 const WAITING =
   '아직 사용자의 답을 기다린다(Pitter 화면의 카드). 대화에서 알리고 같은 명령을 다시 실행하면 이어서 기다린다.\n'
-const UNKNOWN = '처리됐는지 알 수 없다. 다시 보내지 말고 krill computer read로 확인한다.'
+const UNKNOWN = '처리됐는지 알 수 없다. 다시 보내지 말고 pitter computer read로 확인한다.'
 
 function number(name: string, value: string | undefined): number | undefined {
   if (value === undefined) return undefined
@@ -198,7 +198,7 @@ async function act(kind: string, argv: string[], io: Io, me: string): Promise<0 
       { ...base, action, ...(ask ? { front: { ...ask, timeoutMs } } : {}) },
       timeoutMs,
     ).catch((e: unknown) => {
-      throw e instanceof OutcomeUnknown && !e.message.includes('krill computer read')
+      throw e instanceof OutcomeUnknown && !e.message.includes('pitter computer read')
         ? new CliError(`${e.message} ${UNKNOWN}`)
         : e
     })
@@ -276,7 +276,7 @@ export async function computer(command: string | undefined, argv: string[], io: 
         io.err(WAITING)
         return 3
       }
-      const next = r.running ? '' : '지금 꺼져 있다. krill computer open으로 켠다.\n'
+      const next = r.running ? '' : '지금 꺼져 있다. pitter computer open으로 켠다.\n'
       print(io, values.json, r, () => `허용됨: ${app}\n${next}`)
       return 0
     }
@@ -339,7 +339,7 @@ export async function computer(command: string | undefined, argv: string[], io: 
       print(io, values.json, { ...r, ...(view ? { view } : {}) }, () =>
         view ? shown(view) : r.windows ? listed(r.windows) : '',
       )
-      if (!r.found) io.err(`${total / 1000}초 안에 나타나지 않았다. krill computer read로 지금 화면을 확인한다.\n`)
+      if (!r.found) io.err(`${total / 1000}초 안에 나타나지 않았다. pitter computer read로 지금 화면을 확인한다.\n`)
       return r.found ? 0 : 1
     }
     default:
