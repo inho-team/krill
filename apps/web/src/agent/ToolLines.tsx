@@ -39,6 +39,7 @@ function Line(p: {
   icon: ReactNode
   open: boolean
   onToggle?: (() => void) | undefined
+  complete?: boolean
   live?: boolean
   children: ReactNode
 }) {
@@ -48,11 +49,17 @@ function Line(p: {
       <span className="tool-line-text" data-live={p.live || undefined}>
         {p.children}
       </span>
-      {p.onToggle && (
-        <ChevronDown
-          size={14}
-          style={{ transform: p.open ? undefined : 'rotate(-90deg)', transition: 'transform .15s' }}
-        />
+      {p.complete && !p.open ? (
+        <svg width="12" height="12" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" fill="none">
+          <path d="m4 12 5 5L20 6" />
+        </svg>
+      ) : (
+        p.onToggle && (
+          <ChevronDown
+            size={14}
+            style={{ transform: p.open ? undefined : 'rotate(-90deg)', transition: 'transform .15s' }}
+          />
+        )
       )}
     </>
   )
@@ -189,18 +196,28 @@ export const ToolRun = memo(
     const tools = items.flatMap((i) => i.tool ?? [])
     const interrupted = tools.filter((x) => x.state === 'interrupted').length
     const failed = tools.filter((x) => x.state === 'failed').length
+    const reads = tools.filter((x) => /^(read|read_file)$/i.test(x.name)).length
+    const searches = tools.filter((x) => /^(grep|glob|search)$/i.test(x.name)).length
+    const summary =
+      reads + searches === tools.length && tools.every((x) => x.state === 'completed')
+        ? [
+            reads && t(reads === 1 ? 'agent.readOne' : 'agent.readMany', { count: reads }),
+            searches && t(searches === 1 ? 'agent.searchOne' : 'agent.searchMany', { count: searches }),
+          ]
+            .filter(Boolean)
+            .join(t('agent.toolAnd'))
+        : t('agent.toolRun', { count: tools.length })
     const now = live ? tools.findLast((x) => x.state === 'running') : undefined
     return (
       <div data-item="tool-run">
         <Line
           icon={now ? <ToolIcon name={now.name} /> : <WrenchIcon size={14} />}
+          complete={tools.every((x) => x.state === 'completed')}
           open={open}
           live={!!now}
           onToggle={() => setOpen((o) => !o)}
         >
-          <span className="tool-line-target">
-            {now ? now.input || now.name : t('agent.toolRun', { count: tools.length })}
-          </span>
+          <span className="tool-line-target">{now ? now.input || now.name : summary}</span>
           {now && <span className="tool-line-name">{t('agent.toolRun', { count: tools.length })}</span>}
           {interrupted > 0 && (
             <span className="tool-line-state" data-state="interrupted">

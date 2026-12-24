@@ -1,3 +1,6 @@
+import { ReplyPreview } from './ReplyPreview.js'
+import { replyTarget, replyText, type ReplyTarget } from './reply.js'
+import type { AgentItem } from '@pitter/protocol'
 import { ImageViewer } from './ImageViewer.js'
 import { lastNumber, nextImageName } from './image-notes.js'
 import { useCommandPicker, type CommandSource } from './CommandPicker.js'
@@ -12,9 +15,14 @@ import { EngineMark } from './EngineMark.js'
 import { isMode } from './PermissionMenu.js'
 
 /** 입력창 밖에서 알릴 말과, 밖에서 쓰던 글을 받는다. */
-export type ComposerHandle = { view(name: string, src: string): void; take(note: string, text?: string): void }
+export type ComposerHandle = {
+  reply(item: AgentItem): void
+  view(name: string, src: string): void
+  take(note: string, text?: string): void
+}
 
 type Props = CommandSource & {
+  onReveal?(id: string): void
   ref?: Ref<ComposerHandle>
   suggestion?: PromptSuggestion | undefined
   onDraftInput?(): void
@@ -46,6 +54,7 @@ type Props = CommandSource & {
 /** 컴포저(01-design-mockup 4.2절). Enter 보내기, ⇧Enter 줄바꿈, 한글 조합 중 Enter는 무시한다. */
 export function Composer(p: Props) {
   const { t } = useI18n()
+  const [reply, setReply] = useState<ReplyTarget>()
   const [text, setText] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [view, setView] = useState<{ name: string; src: string }>()
@@ -64,6 +73,10 @@ export function Composer(p: Props) {
   useImperativeHandle(
     p.ref,
     () => ({
+      reply: (item) => {
+        setReply(replyTarget(item))
+        box.current?.focus()
+      },
       view: (name, src) => setView({ name, src }),
       take: (said, more) => {
         setNote(said)
@@ -96,6 +109,7 @@ export function Composer(p: Props) {
 
   const [accepted, setAccepted] = useState<string>()
   const suggestion =
+    !reply &&
     !p.working &&
     !p.busy &&
     !text &&
@@ -117,11 +131,16 @@ export function Composer(p: Props) {
   const send = () => {
     if (!ready) return
     setNote(undefined)
-    const done = p.onSend(text.trim(), files)
-    if (done === false) return
-    if (!(done instanceof Promise)) {
+    const target = !files.length && /^\/\S/.test(text.trim()) ? undefined : reply
+    const done = p.onSend(replyText(text.trim(), target, p.agentName), files)
+    const clear = () => {
       setText('')
       setFiles([])
+      setReply((now) => (now === target ? undefined : now))
+    }
+    if (done === false) return
+    if (!(done instanceof Promise)) {
+      clear()
       return
     }
     // 큰 파일은 오래 걸린다. 실패하면 다시 보낼 수 있게 다 보낸 뒤에 비운다.
@@ -130,8 +149,7 @@ export function Composer(p: Props) {
       if (!alive.current) return
       setSending(false)
       if (!ok) return
-      setText('')
-      setFiles([])
+      clear()
     })
   }
   const size = p.compact ? 36 : 32
@@ -178,6 +196,17 @@ export function Composer(p: Props) {
         }}
       >
         {commands.menu}
+        {reply && (
+          <ReplyPreview
+            reply={reply}
+            agentName={p.agentName}
+            onReveal={(id) => p.onReveal?.(id)}
+            onCancel={() => {
+              setReply(undefined)
+              box.current?.focus()
+            }}
+          />
+        )}
         {view && (
           <ImageViewer
             name={view.name}
@@ -233,7 +262,12 @@ export function Composer(p: Props) {
           value={text}
           readOnly={sending}
           placeholder={
-            suggestion?.text ?? (dragging ? t('attach.drop') : t('agent.placeholder', { agent: p.agentName }))
+            suggestion?.text ??
+            (dragging
+              ? t('attach.drop')
+              : p.files && p.commands
+                ? t('agent.fullPlaceholder')
+                : t('agent.placeholder', { agent: p.agentName }))
           }
           onPaste={(e) => {
             const pasted = filesOf(e.clipboardData)

@@ -17,6 +17,7 @@ export type Navigation = {
   jump(id: string): void
 }
 export type Viewport = {
+  reply?: ((item: AgentItem) => void) | undefined
   settle(): void
   scroller: RefObject<HTMLDivElement | null>
   navigation: RefObject<Navigation | null>
@@ -25,12 +26,12 @@ export const TranscriptContext = createContext<Viewport | null>(null)
 const keyOf = (row: Row) => (Array.isArray(row) ? row[0]!.id : row.id)
 
 /** 실제로 그리기 전에는 짧은 메시지의 기본 높이와 명시적인 줄바꿈만 반영한다. */
-function estimate(row: Row, mobile: boolean) {
-  if (Array.isArray(row)) return 20
+function estimate(row: Row, mobile: boolean, next: Row | undefined) {
+  if (Array.isArray(row)) return mobile ? 36 : 25.125
   const lines = 1 + (row.text?.match(/\n/g)?.length ?? 0)
   const text = lines * (mobile ? 21.54 : 20)
-  if (row.kind === 'user') return text + 22 + (mobile ? 0 : 28)
-  if (row.kind === 'assistant') return text + (mobile ? 0 : 28)
+  if (row.kind === 'user') return text + 22 + (row.text ? 28 : 0)
+  if (row.kind === 'assistant') return text + (Array.isArray(next) || next?.kind === 'tool' ? -8 : row.text ? 30 : 0)
   return 20
 }
 
@@ -81,7 +82,7 @@ export function VirtualRows({
     getScrollElement: () => scroller.current,
     initialOffset: () => scroller.current?.scrollTop ?? 0,
     getItemKey: useCallback((i: number) => keyOf(rows[i]!), [rows]),
-    estimateSize: (i) => estimate(rows[i]!, mobile),
+    estimateSize: (i) => estimate(rows[i]!, mobile, rows[i + 1]),
     overscan: 6,
     gap: 16,
     scrollMargin: margin,

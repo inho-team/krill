@@ -219,6 +219,41 @@ export function mockImage(index: number): AgentImage {
 }
 
 export function mockChat(kind: string | null): MockChat | undefined {
+  if (kind === 'compare')
+    return {
+      working: false,
+      items: [
+        {
+          observedAt: Date.parse('2026-12-04T15:14:30Z'),
+          ...user,
+          text: 'Review the parser change and run the tests.',
+        },
+        {
+          observedAt: Date.parse('2026-12-04T15:15:00Z'),
+          id: 'a1',
+          revision: 1,
+          kind: 'assistant',
+          text: 'I will check how the parser handles empty input, then run the focused tests.',
+        },
+        step('r', 'Read', 'src/parser/tokens.ts'),
+        step('g', 'Grep', 'readToken'),
+        {
+          observedAt: Date.parse('2026-12-04T15:16:00Z'),
+          id: 'a2',
+          revision: 1,
+          kind: 'assistant',
+          text: '**Two tests passed.** The parser keeps its tokens in order.\n\n- Empty input returns an empty list.\n- The narrow layout still truncates long titles.',
+        },
+        { ...user, observedAt: Date.parse('2026-12-04T15:16:30Z'), id: 'u2', text: '한글 입력은 어떻게 처리하나요?' },
+        {
+          observedAt: Date.parse('2026-12-04T15:17:00Z'),
+          id: 'a3',
+          revision: 1,
+          kind: 'assistant',
+          text: '한글을 조합하는 동안에는 기다립니다. 조합이 끝나면 확정된 글자만 한 번 보냅니다.',
+        },
+      ],
+    }
   if (kind === 'paths') return { working: false, items: [], terminalOutput: '오류 docs/install/mac-mini.md:2:4' }
   if (kind === 'outputs')
     return {

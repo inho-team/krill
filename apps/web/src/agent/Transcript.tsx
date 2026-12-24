@@ -6,6 +6,8 @@ import type { Stick } from './use-stick.js'
 import { useI18n } from '../i18n/index.js'
 
 type Props = {
+  reply?: (item: AgentItem) => void
+  navigationRef?: RefObject<Navigation | null>
   scroller: RefObject<HTMLDivElement | null>
   log: RefObject<HTMLDivElement | null>
   items: AgentItem[]
@@ -14,10 +16,14 @@ type Props = {
   children: ReactNode
 }
 
-export function Transcript({ scroller, log, items, stick, mobile, children }: Props) {
+export function Transcript({ scroller, log, items, stick, mobile, children, reply, navigationRef }: Props) {
   const { t } = useI18n()
-  const navigation = useRef<Navigation | null>(null)
-  const viewport = useMemo(() => ({ scroller, navigation, settle: stick.settle }), [scroller, stick.settle])
+  const local = useRef<Navigation | null>(null)
+  const navigation = navigationRef ?? local
+  const viewport = useMemo(
+    () => ({ scroller, navigation, reply, settle: stick.settle }),
+    [scroller, navigation, reply, stick.settle],
+  )
   return (
     <div
       className="transcript-viewport"

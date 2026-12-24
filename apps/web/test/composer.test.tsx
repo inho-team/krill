@@ -188,3 +188,27 @@ test('음성 입력을 취소하면 들은 것을 버린다', async () => {
   expect(box().value).toBe('')
   expect(button('음성 입력')).toBeTruthy()
 })
+
+test('파일을 붙인 답장은 원문을 인용하며 호스트가 전송을 확인하면 인용을 지운다', async () => {
+  const { fake, last } = await setup()
+  await act(async () =>
+    fake.emit({
+      v: 1,
+      type: 'agent.snapshot',
+      hostId: 'h1',
+      sessionId: 's1',
+      working: false,
+      items: [{ kind: 'user', id: 'u', revision: 1, text: '처음 질문' }],
+    }),
+  )
+  fireEvent.click(button('답장'))
+  pick(new File(['details'], 'notes.txt', { type: 'text/plain' }))
+  fireEvent.change(box(), { target: { value: '추가 질문' } })
+  fireEvent.click(button('보내기'))
+  await flush()
+  const sent = last('agent.send')!
+  expect(sent.text).toBe('> Replying to my earlier message:\n> 처음 질문\n\n추가 질문')
+  expect(document.querySelector('.chat-reply')).toBeTruthy()
+  await act(async () => fake.emit({ v: 1, type: 'agent.done', reqId: sent.reqId! }))
+  expect(document.querySelector('.chat-reply')).toBeNull()
+})

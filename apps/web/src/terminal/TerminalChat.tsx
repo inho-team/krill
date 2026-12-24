@@ -1,3 +1,5 @@
+import { ReplyPreview } from '../agent/ReplyPreview.js'
+import { replyTarget, replyText, revealMessage, type ReplyTarget } from '../agent/reply.js'
 import type { TerminalConversation } from '@pitter/protocol'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Pane, PitterStore } from '../api/store.js'
@@ -23,6 +25,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
   const [sending, setSending] = useState(false)
   const [failed, setFailed] = useState(false)
   const [draft, setDraft] = useState('')
+  const [reply, setReply] = useState<ReplyTarget>()
   const sendingRef = useRef(false)
   const requestPane = { hostId, terminalId }
   useEffect(() => {
@@ -50,6 +53,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
             setTarget(result)
             setView(null)
             setDraft('')
+            setReply(undefined)
             setFailed(false)
             return
           }
@@ -66,7 +70,11 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
       clearTimeout(timer)
     }
   }, [active, offline, store, hostId, terminalId, open, target, revision])
-  const blocked = failed || offline || !active || !view || !!problem || sending || view.status === 'attention'
+  const quoted = /^\/\S/.test(draft.trim()) ? undefined : reply
+  const text = replyText(draft, quoted, target ? engineOf(target.agent).name : '')
+  const tooLong = text.length > 64000
+  const blocked =
+    tooLong || failed || offline || !active || !view || !!problem || sending || view.status === 'attention'
   const send = async () => {
     if (!target || !open || blocked || sendingRef.current || !draft.trim()) return false
     sendingRef.current = true
@@ -76,13 +84,14 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
       const result = await store.terminalChat(requestPane, {
         kind: 'send',
         binding: { sessionId: target.sessionId, incarnation: target.incarnation },
-        text: draft,
+        text,
       })
       if (!same(target, result)) {
         setProblem('changed')
         return false
       }
       setDraft('')
+      setReply((now) => (now === quoted ? undefined : now))
       refresh((n) => n + 1)
       return true
     } catch {
@@ -101,6 +110,9 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     offline,
     draft,
     setDraft,
+    reply,
+    setReply,
+    tooLong,
     send,
     sending,
     blocked,
@@ -153,7 +165,7 @@ export function TerminalChat({
     const el = box.current
     if (!el) return
     el.style.height = 'auto'
-    el.style.height = Math.min(180, el.scrollHeight) + 'px'
+    el.style.height = Math.min(window.innerHeight * 0.4, el.scrollHeight) + 'px'
   }, [draft, open])
   if (!target || (!open && chat.offline)) return null
   const label = t(open ? 'term.toTerminal' : 'term.toChat')
@@ -200,7 +212,17 @@ export function TerminalChat({
       </button>
       {open && (
         <section className="chat terminal-chat" aria-label={name}>
-          <Transcript items={view?.items ?? []} scroller={scroller} log={log} stick={stick} mobile={mobile}>
+          <Transcript
+            reply={(item) => {
+              chat.setReply(replyTarget(item))
+              box.current?.focus()
+            }}
+            items={view?.items ?? []}
+            scroller={scroller}
+            log={log}
+            stick={stick}
+            mobile={mobile}
+          >
             {view?.limited && <small>{t('term.limited')}</small>}
             {view && (
               <AgentItems
@@ -224,7 +246,19 @@ export function TerminalChat({
             ) : view?.status === 'attention' ? (
               <div role="status">{t('term.attention')}</div>
             ) : null}
+            {chat.tooLong && <div role="alert">{t('agent.quoteLimit')}</div>}
             <div data-composer>
+              {chat.reply && (
+                <ReplyPreview
+                  reply={chat.reply}
+                  agentName={name}
+                  onReveal={(id) => revealMessage(scroller.current, id)}
+                  onCancel={() => {
+                    chat.setReply(undefined)
+                    box.current?.focus()
+                  }}
+                />
+              )}
               <textarea
                 ref={box}
                 rows={1}

@@ -1,3 +1,5 @@
+import { revealMessage } from './reply.js'
+import type { Navigation } from './VirtualRows.js'
 import { ApprovalCard } from './ApprovalCard.js'
 import { useNewMessages } from './ChatProgress.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
@@ -47,6 +49,8 @@ export function AgentPane({
   )
   const scroller = useRef<HTMLDivElement>(null)
   const composer = useRef<ComposerHandle>(null)
+  const navigation = useRef<Navigation | null>(null)
+  const reply = useCallback((item: AgentItem) => composer.current?.reply(item), [])
   const earlier = useRef<HTMLButtonElement>(null)
   const fill = useRef({ pages: 0, height: 0 })
   const log = useRef<HTMLDivElement>(null)
@@ -210,7 +214,15 @@ export function AgentPane({
       className="chat"
       style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
     >
-      <Transcript items={transcript} scroller={scroller} log={log} stick={stick} mobile={mobile}>
+      <Transcript
+        navigationRef={navigation}
+        reply={reply}
+        items={transcript}
+        scroller={scroller}
+        log={log}
+        stick={stick}
+        mobile={mobile}
+      >
         {view.items.length === 0 && tab.pendingText === undefined && (
           <div style={{ color: 'var(--muted)', textAlign: 'center', paddingTop: 40 }}>
             {sessionId ? t('agent.connecting') : tab.assistant ? t('assistant.welcome') : t('agent.empty')}
@@ -282,6 +294,10 @@ export function AgentPane({
       )}
       <Composer
         ref={composer}
+        onReveal={(id) => {
+          if (navigation.current) navigation.current.jump(id)
+          else revealMessage(scroller.current, id)
+        }}
         onDraftInput={marker.dismiss}
         suggestion={active && settings.promptSuggestions ? view.promptSuggestion : undefined}
         {...(worktreeId && active && !offline && !ended ? { files: store.client.files, hostId, worktreeId } : {})}

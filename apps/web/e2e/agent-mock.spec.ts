@@ -385,7 +385,7 @@ test('목록 위에서 600px 안으로 들어오면 이전 대화를 한 번만 
   await view.evaluate((el) => el.scrollTo(0, 500))
   await expect(page.locator('[data-tick="199"]')).toHaveCount(1)
   await expect(page.locator('[data-prompt-id=u903]')).toBeInViewport()
-  await expect.poll(() => view.evaluate((el) => el.scrollTop)).toBe(15500)
+  await expect.poll(() => view.evaluate((el) => el.scrollTop)).toBe(500 + 100 * (70 + 16 + 50 + 16))
 })
 
 test('중단과 실패를 구분하고 요청할 때만 잘린 도구 출력을 다시 읽는다', async ({ page }) => {
@@ -689,4 +689,35 @@ test('메모를 키보드로 편집하고 실행을 취소하며 저장하지 �
   await expect(dialog).toHaveCount(0)
   await expect(page.locator('[data-composer] textarea')).toHaveValue('')
   await expect(page.locator('.draft-thumbnail')).toHaveCount(0)
+})
+
+test('Orca와 같은 간격으로 도구 묶음을 배치하고 초안을 유지한 채 답장을 취소한다', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 960 })
+  await page.goto('/?mock=1&lang=en&chat=compare')
+  await openMember(page, 1600)
+  const pane = page.locator('[data-agent-pane]').first()
+  const run = pane.getByRole('button', { name: 'Read 1 file and searched 1 time' })
+  await expect(run).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  const rows = pane.locator('[data-message-id], [data-item="tool-run"]')
+  const positions = await rows.evaluateAll((nodes) =>
+    nodes.map(
+      (n) => n.getBoundingClientRect().top - nodes[0]!.closest('[data-agent-pane]')!.getBoundingClientRect().top,
+    ),
+  )
+  expect(positions).toHaveLength(6)
+  ;[40, 126, 154, 195.125, 314.125, 400.125].forEach((y, i) => expect(Math.abs(positions[i]! - y)).toBeLessThan(1))
+  await expect(rows.nth(1).locator('.message-actions')).toHaveCount(0)
+  await expect(rows.last().locator('time')).toHaveText(/Dec/)
+  await run.click()
+  await expect(pane.getByText('src/parser/tokens.ts')).toBeVisible()
+  await run.click()
+  const box = pane.locator('textarea').first()
+  await box.fill('Keep this draft')
+  await rows.last().getByRole('button', { name: 'Reply', exact: true }).click()
+  await expect(box).toBeFocused()
+  await expect(pane.getByRole('button', { name: 'Show the original message' })).toContainText('한글을 조합')
+  await pane.getByRole('button', { name: 'Cancel reply' }).click()
+  await expect(box).toHaveValue('Keep this draft')
+  await expect(pane.locator('.chat-reply')).toHaveCount(0)
 })

@@ -1,10 +1,11 @@
+import { readQuote } from './reply.js'
 import { ApprovalCard } from './ApprovalCard.js'
 import { TurnClock, NewMessages } from './ChatProgress.js'
 import type { AgentAnswer, AgentItem } from '@pitter/protocol'
 import { createContext, memo, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AnswerOutcome } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
-import { CopyIcon } from '../theme/icons.js'
+import { ArrowUpIcon, CopyIcon } from '../theme/icons.js'
 import { TranscriptContext, VirtualRows, type Row } from './VirtualRows.js'
 import { Markdown } from './Markdown.js'
 import { QuestionCard } from './QuestionCard.js'
@@ -54,7 +55,8 @@ export function AgentItems({
     [grouped],
   )
   const prompt = working && startedAt ? items.findLast((i) => i.kind === 'user' && !i.historical) : undefined
-  const render = (row: Row) => {
+  const render = (row: Row, index: number) => {
+    const next = rows[index + 1]
     const last = working && row === grouped.at(-1)
     const content = Array.isArray(row) ? (
       <ToolRun key={row[0]!.id} items={row} live={last} />
@@ -63,6 +65,7 @@ export function AgentItems({
         key={row.id}
         item={row}
         writing={last}
+        beforeTool={Array.isArray(next) || next?.kind === 'tool'}
         onApprove={onApprove}
         onAnswer={onAnswer}
         offline={offline || !!row.historical}
@@ -96,11 +99,13 @@ export function AgentItems({
 const Item = memo(function Item({
   item,
   writing,
+  beforeTool,
   onApprove,
   onAnswer,
   offline,
 }: {
   item: AgentItem
+  beforeTool: boolean
   writing: boolean
   onApprove: Props['onApprove']
   onAnswer: Props['onAnswer']
@@ -110,11 +115,13 @@ const Item = memo(function Item({
   const mobile = useContext(Mobile)
   const source = useContext(Visuals)
   switch (item.kind) {
-    case 'user':
+    case 'user': {
+      const quote = readQuote(item.text ?? '')
       return (
         <div
           data-item="user"
           data-prompt-id={item.id}
+          data-message-id={item.id}
           style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}
         >
           <div
@@ -149,16 +156,26 @@ const Item = memo(function Item({
                 )}
               </div>
             )}
-            {item.text}
+            {quote ? (
+              <>
+                <div className="chat-quoted" title={quote.excerpt}>
+                  {quote.label ?? t('agent.you')} · {quote.excerpt}
+                </div>
+                {quote.rest}
+              </>
+            ) : (
+              item.text
+            )}
           </div>
-          {!mobile && item.text && <CopyMessage text={item.text} />}
+          {item.text && <MessageActions item={item} text={item.text} />}
         </div>
       )
+    }
     case 'assistant':
       return (
-        <Answer>
+        <Answer id={item.id} compact={beforeTool}>
           <Parts item={item} writing={writing} />
-          {!mobile && !writing && item.text && <CopyMessage text={item.text} />}
+          {!beforeTool && !writing && item.text && <MessageActions item={item} text={item.text} />}
         </Answer>
       )
     case 'reasoning':
@@ -207,8 +224,13 @@ const Item = memo(function Item({
   }
 })
 
-function CopyMessage({ text }: { text: string }) {
-  const { t } = useI18n()
+const dates = {
+  en: new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }),
+  ko: new Intl.DateTimeFormat('ko-KR', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }),
+}
+function MessageActions({ item, text }: { item: AgentItem; text: string }) {
+  const { t, lang } = useI18n()
+  const viewport = useContext(TranscriptContext)
   const [result, setResult] = useState<'copied' | 'copyFailed' | null>(null)
   useEffect(() => {
     if (!result) return
@@ -249,6 +271,44 @@ function CopyMessage({ text }: { text: string }) {
           <CopyIcon size={14} />
         )}
       </button>
+      {viewport?.reply && (
+        <button
+          type="button"
+          aria-label={t('agent.reply')}
+          title={t('agent.reply')}
+          onClick={() => viewport.reply?.(item)}
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m9 17-5-5 5-5M4 12h11a5 5 0 0 1 5 5v2" />
+          </svg>
+        </button>
+      )}
+      {viewport && item.kind === 'assistant' && (
+        <button
+          type="button"
+          aria-label={t('agent.toTop')}
+          title={t('agent.toTop')}
+          onClick={(e) => {
+            const el = e.currentTarget.closest('[data-message-id]')
+            const root = viewport.scroller.current
+            if (root && el)
+              root.scrollTo({ top: root.scrollTop + el.getBoundingClientRect().top - root.getBoundingClientRect().top })
+          }}
+        >
+          <ArrowUpIcon size={14} />
+        </button>
+      )}
+      {item.observedAt !== undefined && <time>{dates[lang].format(item.observedAt)}</time>}
       {result === 'copyFailed' && <small role="alert">{label}</small>}
     </span>
   )
@@ -267,9 +327,14 @@ function Parts({ item, writing }: { item: AgentItem; writing: boolean }) {
 }
 
 /** 답: 아바타 없이 본문 폭을 다 쓴다. */
-function Answer({ children }: { children: ReactNode }) {
+function Answer({ children, id, compact }: { children: ReactNode; id?: string; compact?: boolean }) {
   return (
-    <div data-item="answer" style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div
+      data-item="answer"
+      data-message-id={id}
+      data-before-tool={compact || undefined}
+      style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}
+    >
       {children}
     </div>
   )

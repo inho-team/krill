@@ -171,7 +171,15 @@ export function mapAgentItem(raw: unknown): AgentItem {
   const body = raw.body
   switch (body.kind) {
     case 'message':
-      return mapMessage(base, body)
+      return mapMessage(
+        {
+          ...base,
+          ...(typeof raw.observedAt === 'number' && raw.observedAt > 0 && raw.observedAt <= 8640000000000000
+            ? { observedAt: raw.observedAt }
+            : {}),
+        },
+        body,
+      )
     case 'tool-call': {
       const output = payloadText(body.output)
       return {

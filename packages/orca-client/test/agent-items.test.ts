@@ -18,6 +18,7 @@ describe('orca 항목 → krill 항목', () => {
       sequence: 1,
       revision: 2,
       kind: 'user',
+      observedAt: 1,
       text: '안녕',
     })
     const a = mapAgentItem(

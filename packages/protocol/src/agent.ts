@@ -51,6 +51,7 @@ export type AgentImage = { ok: true; mimeType: string; data: string } | { ok: fa
 
 export type PromptSuggestion = { id: string; text: string }
 export type AgentItem = {
+  observedAt?: number
   sequence?: number
   /** 이전 기록의 승인과 질문은 읽기만 한다. */
   historical?: true
