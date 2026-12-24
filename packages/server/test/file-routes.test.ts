@@ -162,3 +162,18 @@ test('화면이 찾기를 끊으면 기기의 찾기도 멈춘다', async () => 
   await expect(asked).rejects.toThrow()
   await aborted
 })
+
+test('포맷은 파일을 쓰지 않으며 외부 경로와 실행 명령은 받지 않는다', async () => {
+  const requests: unknown[] = []
+  const { post } = await rig({
+    format: async (_c, wt, a) => {
+      requests.push([wt, a])
+      return { kind: 'formatted', text: 'a = 1' }
+    },
+  })
+  const input = { path: 'a.toml', content: 'a=1' }
+  expect(await post('format', input)).toEqual({ status: 200, body: { kind: 'formatted', text: 'a = 1' } })
+  for (const patch of [{ path: '../a' }, { path: '.git/config' }, { command: 'other' }, { version: 'v1' }])
+    expect((await post('format', { ...input, ...patch })).status).toBe(400)
+  expect(requests).toEqual([[WT, input]])
+})

@@ -213,3 +213,11 @@ test('충돌 표시가 남았거나 읽지 못한 파일은 확인 없이 해결
   ])
   expect((await post('/git/resolve', { worktree: WT, path: '../a', fix: 'keep', force: false })).status).toBe(400)
 })
+
+test('git blame validates paths and optional HEAD markers', async () => {
+  const { get } = await rig()
+  const path = '/git/blame?worktree=' + encodeURIComponent(WT) + '&path='
+  expect(await (await get(path + 'x&knownHeadOid=' + A + '%2Bshallow')).json()).toEqual({ kind: 'unavailable' })
+  for (const bad of ['../file', '.git/config', 'x&knownHeadOid=bad', ''])
+    expect((await get(path + bad)).status).toBe(400)
+})

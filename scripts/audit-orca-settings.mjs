@@ -187,6 +187,7 @@ for (const key of [
   'externalWorktreeVisibility',
   'agentWorktreeVisibility',
   'browserProfileId',
+  'editorFormatter',
   'workspaceCleanupPolicy',
 ])
   port('repo.' + (key === 'setupAgentStartupPolicy' ? 'hookSettings.' : '') + key, 'Orca 프로젝트별', key)
@@ -416,7 +417,7 @@ const destinations = {
   ],
   appearance: [
     '일반, 글꼴, 채팅, 터미널, 편집기',
-    '테마, 강조색과 영역별 글꼴을 선택하고 편집기에서 미리보기 탭, 코드 미니맵, Vim 키, Markdown 기본 보기와 맞춤법 검사, 줄바꿈을 설정한다. 비교 화면은 원문을 사용한다. 글꼴은 기기별 저장과 기본값 복원을 지원한다. 사용자 테마 가져오기와 창 장식은 남아 있다.',
+    '테마, 강조색과 영역별 글꼴을 선택하고 편집기에서 미리보기 탭, 코드 미니맵, 모드별 편집기 테마, Vim 키, 현재 줄의 Git 작성자, Markdown 기본 보기와 맞춤법 검사, 줄바꿈, 저장 시 자동 포맷을 설정한다. 포맷터 명령과 대상 패턴은 프로젝트별로 지정한다. 비교 화면은 원문을 사용한다. 글꼴은 기기별 저장과 기본값 복원을 지원한다. 사용자 테마 가져오기와 창 장식은 남아 있다.',
   ],
   chat: [
     '채팅, 일반, Orca 기기 설정',

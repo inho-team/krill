@@ -215,11 +215,15 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
           />
           <Suspense fallback={note(t('file.opening'))}>
             <CodeEditor
+              git={client.git}
+              hostId={hostId}
+              worktreeId={worktreeId}
               key={draft.rev}
               rich={rich}
               path={path}
               text={draft.text}
               lineBreak={draft.lineBreak}
+              beforeFormat={draft.beforeFormat}
               at={at}
               label={t('file.editor', { name: path.split('/').at(-1)! })}
               onChange={(text) => store.typeDraft(tab.id, text)}

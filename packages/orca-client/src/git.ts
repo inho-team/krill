@@ -1,4 +1,5 @@
 import {
+  GitBlame,
   PausedOperation,
   type ConflictFix,
   type GitAction,
@@ -465,6 +466,13 @@ export const orcaGit = {
     ]
     return parseGitBranches(local, refs)
   },
+  blame: async (conn: OrcaConnection, worktreeId: string, path: string, knownHeadOid?: string) =>
+    callOrca(
+      conn,
+      'git.blame',
+      { worktree: sel(worktreeId), filePath: path, ...(knownHeadOid ? { knownHeadOid } : {}) },
+      GitBlame,
+    ),
   diff: async (conn: OrcaConnection, worktreeId: string, path: string, staged: boolean) =>
     parseGitDiff(await callOrca(conn, 'git.diff', { worktree: sel(worktreeId), filePath: path, staged }, Any)),
   /** 준 경로 가운데 git이 무시하는 것. */

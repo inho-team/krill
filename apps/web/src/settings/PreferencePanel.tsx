@@ -8,6 +8,14 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
   const { t } = useI18n()
   const groups = Object.entries(preferenceGroups[page]) as [PreferenceGroup, readonly PreferenceKey[]][]
   function display(k: PreferenceKey, value: string | number | boolean) {
+    if (k === 'editorThemeDark' || k === 'editorThemeLight')
+      return t(
+        value === 'default'
+          ? 'settings.editorFollowTheme'
+          : value === 'dark'
+            ? 'settings.theme.dark'
+            : 'settings.theme.light',
+      )
     if (value === 'default' || value === 'terminal' || value === 'full' || value === 'wide' || value === 'comfortable')
       return t(`settings.${value}`)
     if (k === 'editorKeybindings') return 'Vim'
@@ -63,6 +71,7 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                     {k === 'editorEndOfLine' && <small>{t('settings.eolHint')}</small>}
                     {k === 'editorPreviewTabsEnabled' && <small>{t('settings.previewHint')}</small>}
                     {k === 'markdownDefaultViewMode' && <small>{t('settings.mdHint')}</small>}
+                    {k === 'editorFormatOnSave' && <small>{t('settings.formatHint')}</small>}
                     {k === 'editorAutoSave' && <small>{t('settings.autoHint')}</small>}
                   </span>
                   {typeof value === 'boolean' ? (

@@ -463,3 +463,47 @@ test('rebase는 본 지점에 그대로 멈춰 있을 때만 이어 한다', asy
   replies = [PAUSED, { outcome: 'inspected', stop: STOP }, { outcome: 'failed', message: 'hook said no' }]
   await expect(orcaGit.act({}, 'wt-1', GO)).rejects.toThrow('hook said no')
 })
+
+test('포맷 요청은 기기 로컬 워크트리와 원문만 보내며 빈 결과로 내용을 잃지 않는다', async () => {
+  replies = [
+    { kind: 'formatted', text: 'a = 1\n' },
+    { kind: 'skipped' },
+    { kind: 'formatted', text: '  ' },
+    { kind: 'bad' },
+  ]
+  const format = () => orcaFiles.format({}, 'wt', { path: 'a.toml', content: 'a=1' })
+  expect(await format()).toEqual({ kind: 'formatted', text: 'a = 1\n' })
+  expect(calls[0]).toEqual({
+    method: 'files.formatText',
+    params: { worktree: 'id:wt', relativePath: 'a.toml', expectedExecutionHostId: 'local', content: 'a=1' },
+  })
+  expect(await format()).toEqual({ kind: 'skipped' })
+  await expect(format()).rejects.toThrow('빈 글')
+  await expect(format()).rejects.toBeInstanceOf(UnexpectedOrcaResponse)
+})
+
+test('git.blame passes the shallow HEAD marker and validates line intervals', async () => {
+  const knownHeadOid = A + '+shallow'
+  const ready = {
+    kind: 'ready',
+    headOid: B,
+    headText: 'x\ny\n',
+    commits: [{ oid: A, author: 'Alex', authorEmail: '', summary: 'add', authorTime: 1 }],
+    ranges: [1, 2, 0],
+  }
+  replies = [ready, { kind: 'unchanged' }]
+  expect(await orcaGit.blame({}, 'wt', 'a b.md', knownHeadOid)).toEqual(ready)
+  expect(calls[0]).toEqual({ method: 'git.blame', params: { worktree: 'id:wt', filePath: 'a b.md', knownHeadOid } })
+  expect(await orcaGit.blame({}, 'wt', 'a b.md', B)).toEqual({ kind: 'unchanged' })
+  for (const ranges of [
+    [1, 1],
+    [1, 0, 0],
+    [1, 1, 1],
+    [1, 2, 0, 2, 1, 0],
+    [0, 1, 0],
+    [1, 3, 0],
+  ]) {
+    replies = [{ ...ready, ranges }]
+    await expect(orcaGit.blame({}, 'wt', 'x')).rejects.toThrow(UnexpectedOrcaResponse)
+  }
+})

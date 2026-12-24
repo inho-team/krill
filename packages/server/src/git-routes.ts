@@ -1,5 +1,7 @@
 import { OrcaRpcError } from '@pitter/orca-client'
 import {
+  FilePath,
+  GitBlameHead,
   DiscardRequest,
   ResolveConflictRequest,
   type ResolveConflictResult,
@@ -82,6 +84,15 @@ export function mountGitRoutes(app: Hono, hosts: HostsService): void {
   app.get(
     `${base}/git/branches`,
     handle((g, _c, wt) => g.git.branches(g.conn, wt)),
+  )
+  app.get(
+    `${base}/git/blame`,
+    handle((g, c, wt) => {
+      const known = c.req.query('knownHeadOid')
+      if (!FilePath.safeParse(path(c)).success || (known !== undefined && !GitBlameHead.safeParse(known).success))
+        throw new BadRequest('파일 경로나 커밋 ID를 확인하세요.')
+      return g.git.blame(g.conn, wt, path(c), known)
+    }),
   )
   app.get(
     `${base}/git/diff`,

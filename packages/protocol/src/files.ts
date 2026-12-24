@@ -38,6 +38,9 @@ export const WriteFileRequest = z
     recreate: z.literal(true).optional(),
   })
   .strict()
+export const FormatFileRequest = WriteFileRequest.pick({ worktree: true, path: true, content: true })
+export type FormatFileRequest = z.infer<typeof FormatFileRequest>
+export type FormatFileResult = { kind: 'skipped' } | { kind: 'formatted'; text: string }
 export type WriteFileRequest = z.infer<typeof WriteFileRequest>
 /** conflict면 저장하지 않았다. */
 export type WriteFileResult =

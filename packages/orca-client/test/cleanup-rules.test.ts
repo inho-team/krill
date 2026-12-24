@@ -149,3 +149,22 @@ test('프로젝트 PR 설정을 바꿀 때 다른 명령과 모델을 화면에 
   await orcaProjectPreferences.change(conn, { id: repo.id, updates: { draft: null } })
   expect(rpc.mock.calls.at(-1)?.[2]).toEqual({ repo: 'id:p1', updates: { sourceControlAi: null } })
 })
+
+test('포맷터는 기기 로컬 프로젝트에만 저장하고 응답의 명령과 패턴까지 대조한다', async () => {
+  const { orcaProjectPreferences } = await import('../src/project-preferences.js')
+  const editorFormatter = { command: 'taplo format -', include: ['**/*.toml'] }
+  const input = { id: repo.id, updates: { editorFormatter } }
+  rpc.mockClear()
+  rpc.mockResolvedValueOnce({ repos: [{ ...repo, executionHostId: 'ssh:other' }] })
+  await expect(orcaProjectPreferences.change(conn, input)).rejects.toThrow()
+  expect(rpc.mock.calls.map((c) => c[1])).toEqual(['repo.list'])
+  rpc
+    .mockResolvedValueOnce({ repos: [repo] })
+    .mockResolvedValueOnce({ repo: { ...repo, editorFormatter: { ...editorFormatter, include: [] } } })
+  await expect(orcaProjectPreferences.change(conn, input)).rejects.toThrow('변경 결과')
+  rpc
+    .mockResolvedValueOnce({ repos: [repo] })
+    .mockResolvedValueOnce({ repo: { ...repo, editorFormatter: structuredClone(editorFormatter) } })
+  expect((await orcaProjectPreferences.change(conn, input)).values.editorFormatter).toEqual(editorFormatter)
+  expect(rpc.mock.calls.at(-1)?.[2]).toEqual({ repo: 'id:p1', updates: { editorFormatter } })
+})

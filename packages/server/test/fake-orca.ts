@@ -168,6 +168,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         agentCalls.push({ method: 'git.branches', args: [wt] })
         return [{ name: 'main', kind: 'local' as const, current: true }]
       },
+      blame: async () => ({ kind: 'unavailable' }) as const,
       diff: async (_c, wt, path, staged) => {
         agentCalls.push({ method: 'git.diff', args: [wt, path, staged] })
         return { kind: 'text' as const, original: '', modified: 'x\n' }
@@ -296,6 +297,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       throw new Error('가짜 orca에는 scrcpy가 없다')
     },
     files: {
+      format: async () => ({ kind: 'skipped' }),
       list: async (_c, wt, path) => {
         agentCalls.push({ method: 'files.list', args: [wt, path] })
         return [{ name: 'docs', dir: true, link: false }]

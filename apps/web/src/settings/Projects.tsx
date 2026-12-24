@@ -1,4 +1,4 @@
-import { projectReviewKeys } from '@pitter/protocol'
+import { projectReviewKeys, ProjectChange } from '@pitter/protocol'
 import type { ToolData, ProjectPreferences, ProjectValues } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import type { PitterClient } from '../api/client.js'
@@ -186,6 +186,95 @@ export function Projects({ client, id }: { client: PitterClient['settings']; id:
           )}
         </div>
       )}
+      {project &&
+        (project.formatterAvailable ? (
+          <FormatterForm
+            key={JSON.stringify([project.id, project.values.editorFormatter])}
+            project={project}
+            busy={busy}
+            change={change}
+          />
+        ) : (
+          <p>{t('settings.formatterUnavailable')}</p>
+        ))}
     </>
+  )
+}
+
+const defaults = '**/*.{ts,tsx,js,jsx,json,css,scss,html,md,yaml,yml}'
+function FormatterForm({
+  project,
+  busy,
+  change,
+}: {
+  project: ProjectPreferences
+  busy: boolean
+  change: (updates: Partial<ProjectValues>) => Promise<void>
+}) {
+  const { t } = useI18n()
+  const current = project.values.editorFormatter
+  const [command, setCommand] = useState(current?.command ?? '')
+  const [show, setShow] = useState(false)
+  const [patterns, setPatterns] = useState(current?.include.join('\n') ?? defaults)
+  const updates = {
+    editorFormatter: {
+      command: command.trim(),
+      include: patterns
+        .split('\n')
+        .map((x) => x.trim())
+        .filter(Boolean),
+    },
+  }
+  const valid = ProjectChange.safeParse({ id: project.id, updates }).success
+  const dirty =
+    updates.editorFormatter.command !== (current?.command ?? '') ||
+    updates.editorFormatter.include.join('\n') !== (current?.include.join('\n') ?? defaults)
+  return (
+    <form
+      className="quick-editor"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (valid && dirty && !busy) void change(updates)
+      }}
+    >
+      <fieldset disabled={busy}>
+        <label>
+          <span>{t('settings.editorFormatter')}</span>
+          <input
+            type={show ? 'text' : 'password'}
+            className="mono"
+            autoComplete="off"
+            aria-label={t('settings.editorFormatter')}
+            value={command}
+            onChange={(e) => setCommand(e.target.value)}
+            maxLength={4096}
+            spellCheck={false}
+            placeholder={'prettier --stdin-filepath "${file}"'}
+          />
+          <small>{t('settings.formatterHelp')}</small>
+        </label>
+        <label className="quick-check">
+          <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
+          {t('settings.showFormatter')}
+        </label>
+        <label>
+          <span>{t('settings.formatterPatterns')}</span>
+          <textarea
+            aria-label={t('settings.formatterPatterns')}
+            rows={3}
+            value={patterns}
+            onChange={(e) => setPatterns(e.target.value)}
+            spellCheck={false}
+          />
+          <small>{t('settings.patternHelp')}</small>
+        </label>
+        {!valid && <div role="alert">{t('settings.formatterInvalid')}</div>}
+        <div className="cleanup-actions">
+          <button disabled={!dirty || !valid} type="submit">
+            {t('settings.saveFormatter')}
+          </button>
+        </div>
+      </fieldset>
+    </form>
   )
 }

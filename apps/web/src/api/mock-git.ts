@@ -132,6 +132,26 @@ export function createMockGit(): Pick<PitterClient, 'git' | 'files'> {
       status: async () => status(),
       history: async () => ({ commits, hasMore: false }),
       branches: async () => branches(),
+      blame: async (_h, _w, path, known) =>
+        path !== 'Cargo.toml'
+          ? { kind: 'untracked' }
+          : known
+            ? { kind: 'unchanged' }
+            : {
+                kind: 'ready',
+                headOid: 'a'.repeat(40),
+                headText: '[workspace]\nmembers = ["crates/*"]\n',
+                commits: [
+                  {
+                    oid: 'a'.repeat(40),
+                    author: 'Alex',
+                    authorEmail: 'alex@example.org',
+                    authorTime: Date.now() - 3600000,
+                    summary: 'Add workspace',
+                  },
+                ],
+                ranges: [1, 2, 0],
+              },
       diff: async (_h, _w, path) => ({
         kind: 'text',
         original: path.endsWith('mac-mini.md') ? '' : '# 0.3.1\n\n- Windows build\n',
@@ -206,6 +226,7 @@ export function createMockGit(): Pick<PitterClient, 'git' | 'files'> {
         const content = textOf(path)
         return { path, content, truncated: false, size: content.length, version: content }
       },
+      format: async () => ({ kind: 'skipped' }),
       write: async (_h, a) => {
         if (a.path === agentEdits) {
           agentEdits = ''

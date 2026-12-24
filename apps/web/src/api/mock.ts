@@ -635,6 +635,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     return (
       projectMap.get(host) ?? {
         id: 'demo',
+        formatterAvailable: true,
         git: true,
         cleanup: null,
         values: {
@@ -755,6 +756,12 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       return run()
     })
   const files = createMockGit()
+  // 시험용 TOML 포맷터. 입력한 명령은 실행하지 않는다.
+  files.files.format = async (host, { path, content }) => {
+    const config = sampleProject(host).values.editorFormatter
+    if (config?.command !== 'taplo format -' || !config.include.includes(path)) return { kind: 'skipped' }
+    return { kind: 'formatted', text: content.replace(/^(\w+)\s*=\s*/gm, '$1 = ') }
+  }
   return {
     ...files,
     review: createMockReview(files.git),

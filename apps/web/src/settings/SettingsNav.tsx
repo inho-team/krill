@@ -101,6 +101,8 @@ const pages = {
     icon: WorktreeIcon,
     items: [
       'browserProfileId',
+      'editorFormatter',
+      'formatterPatterns',
       'sourceControlAiEnabled',
       'draft',
       'useTemplate',

@@ -46,6 +46,7 @@ import type {
   GitBranch,
   GitCompare,
   GitComparePoints,
+  GitBlame,
   GitDiff,
   GitHistory,
   GitStatus,
@@ -120,6 +121,8 @@ import type {
   FoundText,
   SearchTextRequest,
   WriteFileRequest,
+  FormatFileRequest,
+  FormatFileResult,
   WriteFileResult,
 } from '@pitter/protocol'
 import { createUnlockGate, sendAdmin, type UnlockGate } from '../admin/unlock.js'
@@ -251,6 +254,13 @@ export interface PitterClient {
     status(hostId: string, worktreeId: string): Promise<GitStatus>
     history(hostId: string, worktreeId: string, opts: { limit: number; all: boolean }): Promise<GitHistory>
     branches(hostId: string, worktreeId: string): Promise<GitBranch[]>
+    blame(
+      hostId: string,
+      worktreeId: string,
+      path: string,
+      knownHeadOid?: string,
+      signal?: AbortSignal,
+    ): Promise<GitBlame>
     diff(hostId: string, worktreeId: string, path: string, staged: boolean): Promise<GitDiff>
     /** 기준 브랜치와 갈라진 뒤의 변경. 기준이 없으면 저장소의 기본값을 쓴다. */
     compare(hostId: string, worktreeId: string, base?: string): Promise<GitCompare>
@@ -294,6 +304,7 @@ export interface PitterClient {
     list(hostId: string, worktreeId: string, path: string): Promise<FileEntry[]>
     read(hostId: string, worktreeId: string, path: string): Promise<FileContent>
     /** 읽은 뒤 바뀌지 않았을 때만 저장한다. */
+    format(hostId: string, a: FormatFileRequest): Promise<FormatFileResult>
     write(hostId: string, a: WriteFileRequest): Promise<WriteFileResult>
     create(hostId: string, a: CreateFileRequest): Promise<ChangeFileResult>
     rename(hostId: string, a: RenameFileRequest): Promise<ChangeFileResult>
@@ -734,6 +745,11 @@ export function createHttpClient(
       history: (h, worktree, o) =>
         call(`${host(h)}/git/history?${q({ worktree, limit: String(o.limit), all: o.all ? '1' : '0' })}`),
       branches: (h, worktree) => call(`${host(h)}/git/branches?${q({ worktree })}`),
+      blame: (h, worktree, path, knownHeadOid, signal) =>
+        call(
+          `${host(h)}/git/blame?${q({ worktree, path, ...(knownHeadOid ? { knownHeadOid } : {}) })}`,
+          signal ? { signal } : {},
+        ),
       diff: (h, worktree, path, staged) =>
         call(`${host(h)}/git/diff?${q({ worktree, path, staged: staged ? '1' : '0' })}`),
       compare: (h, worktree, base) => call(`${host(h)}/git/compare?${q({ worktree, ...(base ? { base } : {}) })}`),
@@ -782,6 +798,7 @@ export function createHttpClient(
     files: {
       list: (h, worktree, path) => call(`${host(h)}/files/list?${q({ worktree, path })}`),
       read: (h, worktree, path) => call(`${host(h)}/files/read?${q({ worktree, path })}`),
+      format: (h, a) => call(`${host(h)}/files/format`, { method: 'POST', body: JSON.stringify(a) }),
       write: (h, a) => call(`${host(h)}/files/write`, { method: 'POST', body: JSON.stringify(a) }),
       create: (h, a) => call(`${host(h)}/files/create`, { method: 'POST', body: JSON.stringify(a) }),
       rename: (h, a) => call(`${host(h)}/files/rename`, { method: 'POST', body: JSON.stringify(a) }),

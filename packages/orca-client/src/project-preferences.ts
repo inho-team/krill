@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { orcaDeviceTools } from './device-tools.js'
 import {
   projectReviewKeys,
@@ -42,10 +43,12 @@ const row = z.object({
   kind: z.string().optional(),
   connectionId: z.string().nullish(),
   executionHostId: z.string().nullish(),
+  editorFormatter: z.unknown().optional(),
   sourceControlAi: z.unknown().optional(),
   workspaceCleanupPolicy: z.unknown().optional(),
   hookSettings: z.object({ setupAgentStartupPolicy: ProjectValues.shape.setupAgentStartupPolicy.optional() }).nullish(),
   ...ProjectValues.omit({
+    editorFormatter: true,
     setupAgentStartupPolicy: true,
     sourceControlAiEnabled: true,
     draft: true,
@@ -66,10 +69,13 @@ export function projectRows(input: unknown[]): ProjectPreferences[] {
     if (r.hiddenAt != null || duplicates.has(r.id) || !r.displayName || !r.badgeColor) return []
     const ai = review.safeParse(r.sourceControlAi ?? {})
     const policy = ProjectCleanup.safeParse(r.workspaceCleanupPolicy ?? null)
+    const formatter = ProjectValues.shape.editorFormatter.safeParse(r.editorFormatter)
+    const available = formatter.success && !r.connectionId && (!r.executionHostId || r.executionHostId === 'local')
     const localGit = r.kind !== 'folder' && !r.connectionId && (!r.executionHostId || r.executionHostId === 'local')
     return [
       {
         ...(policy.success && localGit ? { cleanup: policy.data } : {}),
+        ...(available ? { formatterAvailable: true as const } : {}),
         id: r.id,
         git: r.kind !== 'folder',
         values: {
@@ -82,6 +88,7 @@ export function projectRows(input: unknown[]): ProjectPreferences[] {
                 openAfterCreate: ai.data.prCreationDefaults?.openAfterCreate ?? null,
               }
             : {}),
+          ...(available && formatter.data ? { editorFormatter: formatter.data } : {}),
           browserProfileId: r.browserProfileId ?? null,
           displayName: r.displayName,
           badgeColor: r.badgeColor,
@@ -110,7 +117,9 @@ export const orcaProjectPreferences = {
     const current = projectRows(repos).find((r) => r.id === id)
     if (
       !current ||
-      (!current.git && !['badgeColor', 'displayName', 'setupAgentStartupPolicy', 'browserProfileId'].includes(key))
+      (key === 'editorFormatter' && !current.formatterAvailable) ||
+      (!current.git &&
+        !['editorFormatter', 'badgeColor', 'displayName', 'setupAgentStartupPolicy', 'browserProfileId'].includes(key))
     )
       throw new Error('이 프로젝트에서는 해당 설정을 바꿀 수 없습니다.')
     if (key === 'browserProfileId' && updates.browserProfileId !== null) {
@@ -138,7 +147,7 @@ export const orcaProjectPreferences = {
       z.object({ repo: z.unknown() }),
     )
     const saved = projectRows([result.repo])[0]
-    if (!saved || saved.id !== id || saved.values[key] !== updates[key])
+    if (!saved || saved.id !== id || !isDeepStrictEqual(saved.values[key], updates[key]))
       throw new Error('기기에서 변경 결과를 확인하지 못했습니다. 프로젝트 설정을 다시 불러오세요.')
     return saved
   },

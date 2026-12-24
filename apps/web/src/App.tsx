@@ -164,10 +164,15 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const [settingsAt, setSettingsAt] = useState<SettingsSection>()
   const openSettings = (section: SettingsSection = 'general') => setSettingsAt(section)
   const usage = usePitterSettings()
-  const { editorEndOfLine, editorInsertFinalNewline } = usage.settings
+  const { editorEndOfLine, editorInsertFinalNewline, editorFormatOnSave } = usage.settings
   useLayoutEffect(() => {
-    store.configureEditorSave({ editorEndOfLine, editorInsertFinalNewline })
-  }, [store, editorEndOfLine, editorInsertFinalNewline])
+    store.configureEditorSave({
+      editorEndOfLine,
+      editorInsertFinalNewline,
+      editorFormatOnSave,
+      onFormatFailed: (path) => store.notify(new Error(t('file.formatFailed', { path }))),
+    })
+  }, [store, editorEndOfLine, editorInsertFinalNewline, editorFormatOnSave, t])
   const [menuOpen, setMenuOpen] = useState(false)
   const [newIn, setNewIn] = useState<RepoAt>()
   const [removing, setRemoving] = useState<WorktreeAt>()

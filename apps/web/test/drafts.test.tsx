@@ -165,7 +165,7 @@ test('줄바꿈이 없는 파일에만 기본 형식을 쓰고, 빈 파일이나
 test('설정한 마지막 줄바꿈을 디스크와 편집 중인 글에 한 번씩만 반영한다', async () => {
   const { store, id, draft, fake } = await editing()
   fake.files.disk['a.md'] = 'single'
-  store.configureEditorSave({ editorEndOfLine: 'crlf', editorInsertFinalNewline: true })
+  store.configureEditorSave({ editorEndOfLine: 'crlf', editorInsertFinalNewline: true, editorFormatOnSave: false })
   store.editFile(id, await fake.client.files.read(REF.hostId, REF.worktreeId, 'a.md'))
   store.typeDraft(id, 'new')
   expect(await store.saveDraft(id)).toBe(true)
@@ -204,4 +204,63 @@ test('미리보기는 같은 작업 공간에서만 교체하고 편집한 파�
       .map((t) => t.id),
   ).toEqual([next, other, remote, kept, last])
   expect(store.get().drafts[next]?.text).toBe('draft')
+})
+
+const formatOptions = { editorEndOfLine: 'auto', editorFormatOnSave: true, editorInsertFinalNewline: true } as const
+test('포맷한 뒤 원래 BOM과 CRLF를 유지하고 마지막 줄바꿈을 붙여 저장한다', async () => {
+  const { store, fake, id, draft } = await editing()
+  fake.files.disk['a.md'] = '\uFEFFa\r\n'
+  store.editFile(id, await fake.client.files.read(REF.hostId, REF.worktreeId, 'a.md'))
+  store.configureEditorSave(formatOptions)
+  fake.client.files.format = async (h, a) => {
+    expect([h, a]).toEqual(['h1', { worktree: 'w1', path: 'a.md', content: '\uFEFFx' }])
+    return { kind: 'formatted', text: 'x\ny' }
+  }
+  store.typeDraft(id, '\uFEFFx')
+  expect(await store.saveDraft(id)).toBe(true)
+  expect(fake.files.disk['a.md']).toBe('\uFEFFx\r\ny\r\n')
+  expect(draft()?.text).toBe(fake.files.disk['a.md'])
+})
+test('포맷 실패와 대상 제외는 원문을 저장하고 실패한 경우에만 알린다', async () => {
+  const { store, fake, id } = await editing()
+  const warnings: string[] = []
+  store.configureEditorSave({ ...formatOptions, onFormatFailed: (p) => warnings.push(p) })
+  fake.client.files.format = async () => ({ kind: 'skipped' })
+  store.typeDraft(id, 'skip')
+  await store.saveDraft(id)
+  expect(fake.files.disk['a.md']).toBe('skip\n')
+  fake.client.files.format = async () => {
+    throw new Error('formatter')
+  }
+  store.typeDraft(id, 'original')
+  await store.saveDraft(id)
+  expect(fake.files.disk['a.md']).toBe('original\n')
+  expect(warnings).toEqual(['a.md'])
+})
+test('포맷을 기다리는 동안 새로 입력한 글은 남고 닫거나 옮긴 파일은 쓰지 않는다', async () => {
+  for (const action of ['type', 'close', 'move'] as const) {
+    const { store, fake, id, draft } = await editing()
+    store.configureEditorSave(formatOptions)
+    fake.client.files.format = async () => ({ kind: 'formatted', text: 'formatted' })
+    store.typeDraft(id, 'original')
+    const pending = store.saveDraft(id)
+    if (action === 'close') store.closeTab(id)
+    else if (action === 'move') store.moveFiles(REF, 'a.md', 'b.md')
+    else store.typeDraft(id, 'latest')
+    expect(await pending).toBe(false)
+    if (action === 'type') expect(draft()).toMatchObject({ text: 'latest', saved: 'formatted\n' })
+    else expect(fake.files.writes).toHaveLength(0)
+    expect(draft()?.saving).toBeUndefined()
+  }
+})
+test('포맷 중 디스크가 변경되면 덮어쓰지 않는다', async () => {
+  const { store, fake, id, draft } = await editing()
+  store.configureEditorSave(formatOptions)
+  fake.client.files.format = async () => ({ kind: 'formatted', text: 'formatted' })
+  store.typeDraft(id, 'original')
+  const pending = store.saveDraft(id)
+  fake.files.disk['a.md'] = 'external'
+  expect(await pending).toBe(false)
+  expect(draft()).toMatchObject({ text: 'formatted\n', conflict: { reason: 'changed' } })
+  expect(fake.files.disk['a.md']).toBe('external')
 })

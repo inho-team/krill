@@ -434,6 +434,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         { name: 'feat/x', kind: 'local', current: false },
         { name: 'origin/main', kind: 'remote', current: false },
       ],
+      blame: async () => ({ kind: 'unavailable' }) as const,
       diff: async (_h, _w, path) =>
         path.endsWith('.png')
           ? { kind: 'binary', tooLarge: false }
@@ -486,6 +487,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         const truncated = path.startsWith('big')
         return { path, content, truncated, size: 9, ...(truncated ? {} : { version: `v:${content}` }) }
       },
+      format: async () => ({ kind: 'skipped' }),
       write: async (_h, a) => {
         files.writes.push(a)
         if (files.fail) throw files.fail

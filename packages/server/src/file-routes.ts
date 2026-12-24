@@ -5,6 +5,7 @@ import {
   RenameFileRequest,
   SearchTextRequest,
   WriteFileRequest,
+  FormatFileRequest,
   type ApiError,
   type FileContent,
 } from '@pitter/protocol'
@@ -60,6 +61,9 @@ export function mountWorktreeFileRoutes(app: Hono, hosts: HostsService): void {
         : { ...file, locked: 'update' }
     })
   })
+  change('format', 'files.formatText', FormatFileRequest, (h, { worktree, ...a }) =>
+    h.files.format(h.conn, worktree, a),
+  )
   change('write', 'files.writeIfUnchanged', WriteFileRequest, (h, { worktree, ...a }) =>
     h.files.write(h.conn, worktree, a),
   )

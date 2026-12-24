@@ -42,6 +42,8 @@ export const preferenceGroups = {
   },
   editor: {
     code: [
+      'editorThemeDark',
+      'editorThemeLight',
       'editorFontFamily',
       'editorFontSize',
       'editorFontWeight',
@@ -51,9 +53,16 @@ export const preferenceGroups = {
       'editorKeybindings',
       'editorMinimapEnabled',
       'editorPreviewTabsEnabled',
+      'editorInlineBlame',
     ],
     markdown: ['markdownDefaultViewMode', 'richMarkdownSpellcheckEnabled'],
-    save: ['editorEndOfLine', 'editorInsertFinalNewline', 'editorAutoSave', 'editorAutoSaveDelayMs'],
+    save: [
+      'editorEndOfLine',
+      'editorInsertFinalNewline',
+      'editorFormatOnSave',
+      'editorAutoSave',
+      'editorAutoSaveDelayMs',
+    ],
   },
   review: { compare: ['diffDefaultView', 'diffWordWrap', 'diffShowWhitespace', 'diffCollapseUnchangedRegions'] },
 } as const satisfies Record<string, Record<string, readonly PreferenceKey[]>>
