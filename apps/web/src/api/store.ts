@@ -6,6 +6,7 @@ import {
   type EmulatorDeviceSummary,
   type AgentModel,
   type AgentQueue,
+  type AnswerOutcome,
   type ApiError,
   type PermissionMode,
   type QueueAction,
@@ -118,11 +119,7 @@ export type Tab = TerminalTab | AgentTab | FileTab | DeviceTab | BrowserTab | Sp
 /** 에이전트 칸이 보는 대화(항목은 순서대로, itemId마다 가장 큰 revision). */
 export type AgentView = { items: AgentItem[]; working: boolean; contextPercent?: number; queue?: AgentQueue }
 export type AgentSink = { update(view: AgentView): void; ended(reason: string): void }
-/**
- * 질문에 답한 결과. sent: 기기가 받았다. unknown: 받았는지 모른다(같은 답을 다시 보내도 된다).
- * gone: 이미 끝나거나 바뀐 질문이다. unsupported: 기기가 이런 답을 모른다. failed: 알림으로 알렸다.
- */
-export type AnswerOutcome = 'sent' | 'unknown' | 'gone' | 'unsupported' | 'failed'
+export type { AnswerOutcome }
 /** 대기 중인 메시지를 다룬 결과. gone: 이미 전달됐거나 없다. changed: 그 사이 다른 곳에서 고쳤다. */
 export type QueueOutcome = 'done' | 'unknown' | 'gone' | 'changed' | 'failed'
 export type AgentSession = { dispose(): void }
