@@ -1,3 +1,4 @@
+import { RecentTabs } from './chrome/RecentTabs.js'
 import { ContextMenu } from './chrome/ContextMenu.js'
 import { quickMoveKey, useBindings, chord, actions, displayKeys } from './settings/bindings.js'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -248,7 +249,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       if (cmd === 'settings') return openSettings()
       if (cmd === 'quick-move') return openMove()
       // 좁은 화면에서도 쓰므로 main.tsx가 맡는다.
-      if (cmd === 'reload') return
+      if (cmd !== 'close-tab') return
       const active = store.get().activeTabId
       if (active) store.leaveTab(active)
       else window.close()
@@ -456,6 +457,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   return (
     <div
       className="kr"
+      data-rail-auto={usage.settings.appRailAutoHide || undefined}
       style={{
         position: 'relative',
         height: appHeight(inset),
@@ -475,6 +477,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     >
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <AppRail
+          autoHide={usage.settings.appRailAutoHide}
           panel={docked('left') || drawer === 'left' ? leftTab : undefined}
           needsYou={needsYou}
           onPanel={(panel) => {
@@ -1094,6 +1097,16 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           onClose={store.closeWorkflow}
         />
       )}
+      <RecentTabs
+        tabs={tabs}
+        active={activeTabId}
+        members={members}
+        mode={usage.settings.ctrlTabOrderMode}
+        activate={(id) => {
+          selectTarget(tabTarget(store.get(), id))
+          store.activate(id)
+        }}
+      />
       {settingsAt && (
         <SettingsDialog
           floating={floating.settings}

@@ -87,3 +87,31 @@ test('스크롤 기록 직접 입력 범위와 구분 문자를 검증한다', (
   for (const terminalWordSeparator of ['', '1\n2', 'x'.repeat(257)])
     expect(SettingsPatch.safeParse({ terminalWordSeparator }).success).toBe(false)
 })
+test('사이드바 색상, 강도, 탭 순서와 레일 표시를 독립적으로 복원한다', () => {
+  expect(mergeSettings(DEFAULT_SETTINGS, {})).toMatchObject({
+    leftSidebarAppearanceMode: 'default',
+    leftSidebarTintOpacity: 0.08,
+    leftSidebarTintColor: '#18181b',
+    ctrlTabOrderMode: 'mru',
+    appRailAutoHide: false,
+  })
+  const next = {
+    leftSidebarAppearanceMode: 'tinted',
+    leftSidebarTintOpacity: 0.35,
+    leftSidebarTintColor: '#123abc',
+    ctrlTabOrderMode: 'sequential',
+    appRailAutoHide: true,
+  }
+  expect(SettingsPatch.parse(next)).toEqual(next)
+  expect(mergeSettings(DEFAULT_SETTINGS, next)).toMatchObject(next)
+  for (const bad of [
+    { leftSidebarTintOpacity: 0.351 },
+    { leftSidebarTintOpacity: -0.1 },
+    { leftSidebarTintColor: 'red' },
+    { ctrlTabOrderMode: 'next' },
+    { appRailAutoHide: 'false' },
+  ]) {
+    expect(SettingsPatch.safeParse(bad).success).toBe(false)
+    expect(mergeSettings(DEFAULT_SETTINGS, bad)).toEqual(DEFAULT_SETTINGS)
+  }
+})

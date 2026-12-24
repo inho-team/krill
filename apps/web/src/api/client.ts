@@ -480,7 +480,18 @@ declare global {
       platform: string
       /** 데스크톱 앱 메뉴·단축키 명령(⌘T·⌘⇧B·⌘W·⌘,·⌘R). 브라우저에서는 없다. */
       onCommand?(
-        cb: (cmd: 'new-terminal' | 'new-browser' | 'close-tab' | 'settings' | 'reload' | 'quick-move') => void,
+        cb: (
+          cmd:
+            | 'new-terminal'
+            | 'new-browser'
+            | 'close-tab'
+            | 'tab-forward'
+            | 'tab-back'
+            | 'tab-commit'
+            | 'settings'
+            | 'reload'
+            | 'quick-move',
+        ) => void,
       ): () => void
       /** 브라우저 탭의 페이지를 창의 자리에 놓는다(맥 앱만). */
       browser?: {

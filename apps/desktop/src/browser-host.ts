@@ -1,3 +1,4 @@
+import { bindTabSwitch } from './tab-switch.js'
 // 브라우저 페이지를 WebContentsView로 띄운다. 공간·한도·주소 판단은 서버의 BrowserService가 한다.
 import { BROWSER_AGENT_SIZE } from '@pitter/protocol'
 import type { BrowserHost, BrowserHostEvents } from '@pitter/server'
@@ -457,6 +458,7 @@ export function createBrowserHost(opts: {
       p.keepAwake = true
     })
     wc.on('before-mouse-event', (_e, m) => onInput(m.type))
+    bindTabSwitch(wc, () => (p.placed && wc.isFocused() ? opts.window()?.webContents : undefined))
     wc.on('before-input-event', (_e, k) => onInput(k.type))
     // 닫는 중인 옛 페이지의 늦은 알림이, 같은 번호로 다시 연 페이지의 상태를 덮지 않게 한다.
     const tell = (patch: Parameters<BrowserHostEvents['state']>[1]) => {

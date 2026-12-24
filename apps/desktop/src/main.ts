@@ -1,3 +1,4 @@
+import { bindTabSwitch } from './tab-switch.js'
 import { desktopNetwork } from './network.js'
 // krill 데스크톱 앱. main 안에서 krill 서버를 띄우고 창 하나로 화면을 연다.
 import { googleAuth } from './google-auth.js'
@@ -217,6 +218,7 @@ function showWindow(): void {
         : [`--pitter-version=${app.getVersion()}`],
     },
   })
+  bindTabSwitch(w.webContents, () => w.webContents)
   win = w
   const origin = () => (remote ? (remoteUrl ? new URL(remoteUrl).origin : '') : new URL(server!.url).origin)
   // krill 화면 밖으로 이동하지 않는다. 바깥 링크는 기본 브라우저로 연다.

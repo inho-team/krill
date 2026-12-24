@@ -17,6 +17,7 @@ import { HostOptions, DevicePicker } from './HostOptions.js'
 import { GitDefaultsPanel } from './GitDefaultsPanel.js'
 import { PreferencePanel } from './PreferencePanel.js'
 import {
+  DEFAULT_SETTINGS,
   defaultWordSeparator,
   ACCENTS,
   type HostSummary,
@@ -414,6 +415,79 @@ function General({ local, lang, onLang, client }: Props) {
           >
             <option value="en">English</option>
             <option value="ko">한국어</option>
+          </select>
+        </Row>
+      </div>
+      <div style={{ ...card, marginTop: 12 }}>
+        <Row title={t('settings.leftSidebarAppearanceMode')}>
+          <select
+            aria-label={t('settings.leftSidebarAppearanceMode')}
+            style={select}
+            value={settings.leftSidebarAppearanceMode}
+            onChange={(e) =>
+              void patch({ leftSidebarAppearanceMode: e.target.value as PitterSettings['leftSidebarAppearanceMode'] })
+            }
+          >
+            <option value="default">{t('settings.sidebarDefault')}</option>
+            <option value="tinted">{t('settings.sidebarTinted')}</option>
+            <option value="match-terminal">{t('settings.sidebarTerminal')}</option>
+          </select>
+        </Row>
+        {settings.leftSidebarAppearanceMode === 'tinted' && (
+          <>
+            <Row title={t('settings.leftSidebarTintColor')}>
+              <input
+                type="color"
+                aria-label={t('settings.leftSidebarTintColor')}
+                value={settings.leftSidebarTintColor}
+                onChange={(e) => void patch({ leftSidebarTintColor: e.target.value })}
+              />
+              <button
+                title={t('settings.sidebarReset')}
+                aria-label={t('settings.sidebarReset')}
+                onClick={() =>
+                  void patch({
+                    leftSidebarTintColor: DEFAULT_SETTINGS.leftSidebarTintColor,
+                    leftSidebarTintOpacity: DEFAULT_SETTINGS.leftSidebarTintOpacity,
+                  })
+                }
+              >
+                ↺
+              </button>
+            </Row>
+            <Row title={t('settings.leftSidebarTintOpacity')}>
+              <input
+                type="range"
+                style={{ width: 'min(25vw, 140px)', accentColor: 'var(--accent)' }}
+                aria-label={t('settings.leftSidebarTintOpacity')}
+                min="0"
+                max="35"
+                step="1"
+                value={Math.round(settings.leftSidebarTintOpacity * 100)}
+                onChange={(e) => void patch({ leftSidebarTintOpacity: e.target.valueAsNumber / 100 })}
+              />
+              <span style={{ minWidth: 34 }}>{Math.round(settings.leftSidebarTintOpacity * 100)}%</span>
+            </Row>
+          </>
+        )}
+        <Row title={t('settings.appRailAutoHide')} desc={t('settings.railHint')}>
+          <input
+            type="checkbox"
+            aria-label={t('settings.appRailAutoHide')}
+            style={{ accentColor: 'var(--accent)' }}
+            checked={settings.appRailAutoHide}
+            onChange={(e) => void patch({ appRailAutoHide: e.target.checked })}
+          />
+        </Row>
+        <Row title={t('settings.ctrlTabOrderMode')} desc={t('settings.ctrlTabHint')} last>
+          <select
+            aria-label={t('settings.ctrlTabOrderMode')}
+            style={select}
+            value={settings.ctrlTabOrderMode}
+            onChange={(e) => void patch({ ctrlTabOrderMode: e.target.value === 'sequential' ? 'sequential' : 'mru' })}
+          >
+            <option value="mru">{t('settings.mru')}</option>
+            <option value="sequential">{t('settings.sequential')}</option>
           </select>
         </Row>
       </div>

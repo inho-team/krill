@@ -131,12 +131,12 @@ a,
 [data-drawer-backdrop] {
   -webkit-app-region: no-drag;
 }
-/* 창 맨 위 줄에서 왼쪽 끝이나 오른쪽 끝에 닿는 영역이 창 단추 자리를 비운다. 왼쪽 48px는 레일이 이미 비웠다. */
+/* 창 맨 위 줄에서 왼쪽 끝이나 오른쪽 끝에 닿는 영역이 창 단추 자리를 비운다. 왼쪽에서는 레일이 차지하는 폭을 뺀다. */
 .titlebar-left {
-  padding-left: calc(max(env(titlebar-area-x, 0px) - 48px, 0px) + 12px);
+  padding-left: calc(max(env(titlebar-area-x, 0px) - var(--rail-space, 48px), 0px) + 12px);
 }
 .titlebar-start {
-  padding-left: max(env(titlebar-area-x, 0px) - 48px, 0px);
+  padding-left: max(env(titlebar-area-x, 0px) - var(--rail-space, 48px), 0px);
 }
 .titlebar-end {
   padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
@@ -545,4 +545,41 @@ a,
   border-left: 2px solid var(--accent);
   padding-left: 8px;
   color: var(--text3);
+}
+
+.kr[data-rail-auto] {
+  --rail-space: 10px;
+}
+.rail-auto {
+  position: relative;
+  flex: 0 0 var(--rail-space);
+  z-index: 30;
+  background: var(--panel);
+}
+.kr .rail-edge {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.rail-edge::before {
+  content: '';
+  height: 38px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--line4);
+}
+.rail-auto .rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  box-shadow: 4px 0 16px #0002;
+}
+@media (pointer: coarse) {
+  .kr[data-rail-auto] {
+    --rail-space: 28px;
+  }
 }

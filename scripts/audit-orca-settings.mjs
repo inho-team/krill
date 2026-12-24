@@ -156,6 +156,11 @@ for (const [source, key] of Object.entries({
   terminalWordSeparator: 'terminalWordSeparator',
   terminalCursorBlink: 'cursorBlink',
   terminalCursorStyle: 'cursorStyle',
+  leftSidebarAppearanceMode: 'leftSidebarAppearanceMode',
+  leftSidebarTintColor: 'leftSidebarTintColor',
+  leftSidebarTintOpacity: 'leftSidebarTintOpacity',
+  appRailAutoHide: 'appRailAutoHide',
+  ctrlTabOrderMode: 'ctrlTabOrderMode',
   terminalScrollbackRows: 'scrollback',
   keybindings: 'bindings',
 }))

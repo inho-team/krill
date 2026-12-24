@@ -1,3 +1,4 @@
+import { useState, useRef, useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
 import {
@@ -17,6 +18,7 @@ export const RAIL_WIDTH = 48
 type Props = {
   /** 지금 왼쪽에 보이는 패널. 서랍이 닫혀 있으면 없다. */
   panel: 'spaces' | 'agents' | undefined
+  autoHide?: boolean
   needsYou: number
   onPanel(panel: 'spaces' | 'agents'): void
   onNeedsYou(): void
@@ -31,7 +33,18 @@ type Props = {
 /** 맨 왼쪽 앱 레일. 어느 화면에서나 큰 기능으로 바로 간다. */
 export function AppRail(p: Props) {
   const { t } = useI18n()
-  return (
+  const [shown, reveal] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const edge = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!shown) return
+    const outside = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) reveal(false)
+    }
+    document.addEventListener('pointerdown', outside, true)
+    return () => document.removeEventListener('pointerdown', outside, true)
+  }, [shown])
+  const rail = (
     <nav className="rail" aria-label={t('rail.label')}>
       {/* 맥에서는 신호등이 놓이는 줄이다. 그 밖에서는 높이가 0이다. */}
       <div className="rail-lights" />
@@ -68,6 +81,40 @@ export function AppRail(p: Props) {
         </RailButton>
       </div>
     </nav>
+  )
+  if (!p.autoHide) return rail
+  return (
+    <div
+      className="rail-auto"
+      ref={root}
+      onMouseLeave={() => {
+        if (!root.current?.querySelector(':focus-visible')) reveal(false)
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) reveal(false)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          reveal(false)
+          edge.current?.focus()
+        }
+      }}
+    >
+      <button
+        className="rail-edge"
+        aria-label={t('settings.railShow')}
+        aria-expanded={shown}
+        ref={edge}
+        onPointerEnter={(e) => {
+          if (e.pointerType === 'mouse') reveal(true)
+        }}
+        onClick={() => {
+          reveal(true)
+          requestAnimationFrame(() => root.current?.querySelector<HTMLButtonElement>('nav button')?.focus())
+        }}
+      />
+      {shown && rail}
+    </div>
   )
 }
 
