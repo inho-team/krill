@@ -720,6 +720,18 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         return wsnap()
       },
     },
+    machine: {
+      ports: async () => ({ ports: [] }),
+      stopPort: async () => ({ state: 'stopped' }),
+      resources: async () => ({
+        memory: { used: 1, total: 2, percent: 50 },
+        cores: 1,
+        orca: { memory: 1, cpu: 1 },
+        worktrees: [],
+      }),
+      updates: async () => ({ supported: true, updates: [] }),
+      runUpdate: async () => ({ state: 'done' }),
+    },
     usage: async (hostId, refresh) => {
       usageCalls.push(`${hostId}:${refresh ? 1 : 0}`)
       const u = ext.usage[hostId]

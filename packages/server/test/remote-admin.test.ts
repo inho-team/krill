@@ -72,6 +72,8 @@ test('관리 경로는 모두 잠금을 풀어야 쓴다', async () => {
   for (const [method, path] of [
     ['POST', '/hosts'],
     ['POST', '/hosts/local'],
+    ['POST', '/hosts/h1/ports/stop'],
+    ['POST', '/hosts/h1/cli-updates'],
     ['DELETE', '/hosts/h1'],
     ['GET', '/remote'],
     ['PATCH', '/remote'],
