@@ -114,6 +114,7 @@ export class HostsService extends EventEmitter {
   preferencesFor(id: string) {
     return {
       conn: this.connection(id),
+      cleanup: this.deps.cleanupRules,
       launch: this.deps.launchPreferences,
       projects: this.deps.projectPreferences,
       preferences: this.deps.hostPreferences,

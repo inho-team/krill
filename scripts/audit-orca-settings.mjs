@@ -188,6 +188,18 @@ for (const key of [
 ])
   port('repo.' + (key === 'setupAgentStartupPolicy' ? 'hookSettings.' : '') + key, 'Orca 프로젝트별', key)
 for (const key of ['defaultTuiAgent', 'disabledTuiAgents', 'agentLaunchChoices']) port(key, 'Orca 에이전트별', key)
+for (const name of [
+  'botWorkspaces.enabled',
+  'merged.enabled',
+  'unchanged.enabled',
+  'unchanged.afterDays',
+  'inactive.enabled',
+  'inactive.afterDays',
+  'automationRuns.enabled',
+  'orchestrationWorkers.enabled',
+  'keepWhen',
+])
+  port('workspaceCleanupPolicy.' + name, 'Orca 자동 정리', name)
 port('voice.enabled', 'Orca 모델 사용 시 활성화', 'speech.use')
 port('voice.sttModel', 'Orca 받아쓰기', 'speech.use')
 for (const key of ports.keys()) if (!fields.has(key)) console.warn('저장 필드 확인 필요', key)
@@ -351,7 +363,10 @@ walk(parse(join(ui, 'navigation/settings-pages.ts')), (n) => {
 })
 const destinations = {
   general: ['일반', '앱 언어와 화면 표시를 설정한다. 기본 작업 공간 정책은 일부만 제공한다.'],
-  'workspace-cleanup': ['', '정리 기준과 예약 실행 설정이 남아 있다.'],
+  'workspace-cleanup': [
+    '워크스페이스 정리',
+    '기기별 자동 정리 규칙, 경과 일수, 무시한 파일 보호와 대상 미리보기를 제공한다. 프로젝트별 예외와 실행 기록은 남아 있다.',
+  ],
   integrations: ['', '서비스별 로그인과 연결 관리가 남아 있다.'],
   accounts: [
     '연결된 AI, Orca 기기 설정',

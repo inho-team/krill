@@ -51,6 +51,9 @@ import type {
   HostComputerOff,
   HostSummary,
   HostUsage,
+  CleanupRules,
+  CleanupDraft,
+  CleanupPreview,
   LaunchEdit,
   LaunchState,
   ProjectChange,
@@ -289,6 +292,9 @@ export interface PitterClient {
   /** krill 설정(로컬 화면과 폰이 함께 쓴다). */
   settings: {
     host(id: string): Promise<HostPreferenceState>
+    cleanup(id: string): Promise<CleanupRules>
+    previewCleanup(id: string, draft: CleanupDraft): Promise<CleanupPreview>
+    saveCleanup(id: string, draft: CleanupDraft): Promise<CleanupRules>
     launch(id: string): Promise<LaunchState>
     changeLaunch(id: string, change: LaunchEdit): Promise<LaunchState>
     projects(id: string): Promise<ProjectPreferences[]>
@@ -741,6 +747,11 @@ export function createHttpClient(
     },
     settings: {
       host: (id) => call(`${host(id)}/preferences`),
+      cleanup: (id) => call(`${host(id)}/cleanup-rules`),
+      previewCleanup: (id, draft) =>
+        call(`${host(id)}/cleanup-rules/preview`, { method: 'POST', body: JSON.stringify(draft) }),
+      saveCleanup: (id, draft) =>
+        call(`${host(id)}/cleanup-rules/save`, { method: 'POST', body: JSON.stringify(draft) }),
       launch: (id) => call(`${host(id)}/launch-preferences`),
       changeLaunch: (id, change) =>
         call(`${host(id)}/launch-preferences`, { method: 'PATCH', body: JSON.stringify(change) }),

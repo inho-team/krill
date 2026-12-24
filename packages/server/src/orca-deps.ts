@@ -69,6 +69,7 @@ export type OrcaDeps = {
   git: orca.OrcaGit
   reviews: orca.OrcaReviews
   files: orca.OrcaFiles
+  cleanupRules: typeof orca.orcaCleanupRules
   launchPreferences: typeof orca.orcaLaunchPreferences
   projectPreferences: typeof orca.orcaProjectPreferences
   hostPreferences: typeof orca.orcaHostPreferences
@@ -144,6 +145,7 @@ export function realOrcaDeps(): OrcaDeps {
     git: orca.orcaGit,
     reviews: orca.orcaReviews,
     files: orca.orcaFiles,
+    cleanupRules: orca.orcaCleanupRules,
     launchPreferences: orca.orcaLaunchPreferences,
     projectPreferences: orca.orcaProjectPreferences,
     hostPreferences: orca.orcaHostPreferences,

@@ -554,6 +554,11 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     visual: async () => ({ ok: true, html: '<p>그림</p>', isolated: false, links: [] }),
     settings: {
       host: async () => ({ values: {}, writable: [] }),
+      cleanup: async () => {
+        throw new Error('no rules')
+      },
+      previewCleanup: async () => ({ kept: 0, remove: [] }),
+      saveCleanup: async (_, draft) => draft.rules,
       launch: async () => ({ defaultAgent: null, canChoose: false, agents: [] }),
       changeLaunch: async () => {
         throw new Error('missing agent')

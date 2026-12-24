@@ -159,3 +159,4 @@ export {
 export { orcaHostPreferences } from './host-preferences.js'
 export { orcaProjectPreferences } from './project-preferences.js'
 export { orcaLaunchPreferences } from './launch-preferences.js'
+export { orcaCleanupRules } from './cleanup-rules.js'

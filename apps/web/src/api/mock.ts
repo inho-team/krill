@@ -1,5 +1,6 @@
 import { mockSchedule, mockCalendar } from './mock-schedule.js'
 import type {
+  CleanupRules,
   LaunchState,
   ProjectPreferences,
   AdminLockStatus,
@@ -392,6 +393,7 @@ const MOCK_VAPID = 'B' + 'A'.repeat(86)
 const MOCK_PIN = '123456'
 
 export function createMockClient(device = false, chat?: MockChat): PitterClient {
+  const rulesByHost = new Map<string, CleanupRules>()
   const launches = new Map<string, LaunchState>()
   function launch(id: string): LaunchState {
     return (
@@ -525,6 +527,24 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     worktrees: createMockWorktrees(trees, emit, admin),
     settings: {
       host: async (id) => preferences(id),
+      cleanup: async (id) =>
+        rulesByHost.get(id) ?? {
+          botWorkspaces: { enabled: true },
+          merged: { enabled: false },
+          unchanged: { enabled: false, afterDays: 1 },
+          inactive: { enabled: false, afterDays: 30, action: 'delete' },
+          automationRuns: { enabled: false },
+          orchestrationWorkers: { enabled: false },
+          keepWhen: 'uncommitted',
+        },
+      previewCleanup: async (_id, { rules }) => ({
+        kept: 3,
+        remove: rules.merged.enabled ? [{ project: 'Demo', workspace: 'merged-branch' }] : [],
+      }),
+      saveCleanup: async (id, { rules }) => {
+        rulesByHost.set(id, rules)
+        return rules
+      },
       launch: async (id) => launch(id),
       changeLaunch: async (id, edit) => {
         const next = launch(id)

@@ -273,3 +273,56 @@ test('기기별 설정을 오갈 때 대상이 첫 번째 기기로 바뀌지 �
     await expect(picker).toHaveValue('mini')
   }
 })
+
+test('정리 규칙을 편집하면 이전 미리보기와 저장 확인을 무효화한다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  const d = page.getByRole('dialog', { name: 'Settings' })
+  await d.getByRole('button', { name: 'Workspace cleanup' }).click()
+  await d.getByLabel('Delete merged workspaces').check()
+  const preview = d.getByRole('button', { name: 'Preview cleanup' })
+  const save = d.getByRole('button', { name: 'Save cleanup rules' })
+  await preview.click()
+  await expect(d.getByText('Demo / merged-branch')).toBeVisible()
+  await expect(save).toBeDisabled()
+  const confirm = d.getByLabel(/I understand that scheduled/)
+  await confirm.check()
+  await d.getByLabel('Delete unchanged workspaces').check()
+  await expect(save).toHaveCount(0)
+  await d.getByRole('spinbutton').fill('9')
+  await preview.click()
+  await expect(confirm).not.toBeChecked()
+  await confirm.check()
+  await save.click()
+  await expect(d.getByText('Cleanup rules saved.')).toBeVisible()
+})
+
+test('한국어 설정 화면은 좁은 데스크톱에서도 본문이 가로로 넘치지 않는다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=ko')
+  await page.getByRole('button', { name: '설정', exact: true }).click()
+  const d = page.getByRole('dialog', { name: '설정' })
+  for (const [id, name] of Object.entries({
+    general: '일반',
+    conversation: '채팅',
+    terminal: '터미널',
+    editor: '편집기',
+    review: 'Git 및 리뷰',
+    shortcuts: '키보드 단축키',
+    launch: '에이전트 실행',
+    projects: '프로젝트',
+    cleanup: '워크스페이스 정리',
+    dictation: '음성 받아쓰기',
+    host: 'Orca 기기 설정',
+  })) {
+    await d.locator('nav').getByRole('button', { name, exact: true }).click()
+    if (id === 'projects') await d.getByRole('combobox', { name: '프로젝트', exact: true }).selectOption('demo')
+    if (id === 'cleanup' || id === 'host' || id === 'launch')
+      await expect(d.locator('.prefs-list input').first()).toBeVisible()
+    if (id === 'dictation') await expect(d.locator('[data-speech-model]').first()).toBeVisible()
+    await d.screenshot({ path: 'test-results/settings-ko-' + id + '.png' })
+    await page.setViewportSize({ width: 820, height: 680 })
+    const body = d.locator(':scope > section > div').last()
+    expect(await body.evaluate((e) => e.scrollWidth - e.clientWidth), name).toBeLessThanOrEqual(1)
+    await page.setViewportSize({ width: 1440, height: 900 })
+  }
+})

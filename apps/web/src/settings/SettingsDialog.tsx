@@ -1,3 +1,4 @@
+import { Cleanup } from './Cleanup.js'
 import { LaunchOptions } from './LaunchOptions.js'
 import { Projects } from './Projects.js'
 import { ShortcutEditor } from './ShortcutEditor.js'
@@ -197,9 +198,10 @@ export function SettingsDialog(props: Props) {
             )}
             {section === 'shortcuts' && <Shortcuts />}
             {section === 'ai' && <ConnectedAI hosts={hosts} />}
-            {props.local && ['launch', 'projects', 'dictation', 'hostOptions'].includes(section) && (
+            {props.local && ['cleanup', 'launch', 'projects', 'dictation', 'hostOptions'].includes(section) && (
               <DevicePicker hosts={hosts} id={deviceId} setSelected={selectDevice}>
                 {(id) => {
+                  if (section === 'cleanup') return <Cleanup key={id} id={id} client={props.client.settings} />
                   if (section === 'launch') return <LaunchOptions key={id} id={id} client={props.client.settings} />
                   if (section === 'projects') return <Projects key={id} id={id} client={props.client.settings} />
                   if (section === 'dictation')

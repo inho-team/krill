@@ -208,6 +208,13 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         return 1
       },
     },
+    cleanupRules: {
+      get: async () => {
+        throw new Error('no rules')
+      },
+      preview: async () => ({ kept: 0, remove: [] }),
+      save: async (_, input) => input.rules,
+    },
     launchPreferences: {
       get: async () => ({ defaultAgent: null, canChoose: false, agents: [] }),
       change: async () => {

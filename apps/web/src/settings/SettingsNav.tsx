@@ -1,7 +1,16 @@
 import { actions } from './bindings.js'
 import { hostPreferenceKeys, type PreferenceKey } from '@pitter/protocol'
 import { preferenceGroups, type PreferencePage } from './preference-groups.js'
-import { WrenchIcon, WorktreeIcon, MicIcon, MonitorIcon, BranchIcon, FileIcon, ThoughtIcon } from '../theme/icons.js'
+import {
+  LayersIcon,
+  WrenchIcon,
+  WorktreeIcon,
+  MicIcon,
+  MonitorIcon,
+  BranchIcon,
+  FileIcon,
+  ThoughtIcon,
+} from '../theme/icons.js'
 import { useCoarsePointer } from '../mobile/layout.js'
 import { useEffect, useRef, useState } from 'react'
 import { translator, useI18n } from '../i18n/index.js'
@@ -36,6 +45,18 @@ const pages = {
   review: { icon: BranchIcon, items: [] },
   shortcuts: { icon: KeyboardIcon, items: ['closeDialog', 'breakLine'] },
   ai: { icon: AgentIcon, items: ['alert80', 'handoff', 'stopAt50'] },
+  cleanup: {
+    icon: LayersIcon,
+    items: [
+      'cleanup.botWorkspaces',
+      'cleanup.merged',
+      'cleanup.unchanged',
+      'cleanup.inactive',
+      'cleanup.automationRuns',
+      'cleanup.orchestrationWorkers',
+      'cleanup.keepWhen',
+    ],
+  },
   launch: { icon: WrenchIcon, items: ['defaultAgent', 'agentEnabled', 'agentModel', 'agentEffort'] },
   projects: {
     icon: WorktreeIcon,
@@ -57,7 +78,7 @@ export type SettingsSection = keyof typeof pages
 const groups = [
   ['app', ['general', 'notifications']],
   ['workspace', ['conversation', 'terminal', 'editor', 'review', 'shortcuts']],
-  ['connections', ['ai', 'launch', 'projects', 'dictation', 'hostOptions', 'daemons']],
+  ['connections', ['ai', 'launch', 'projects', 'cleanup', 'dictation', 'hostOptions', 'daemons']],
 ] as const
 
 export function SettingsNav({
@@ -121,7 +142,11 @@ export function SettingsNav({
     .map(([name, ids]) => ({
       name,
       rows: ids.flatMap((id) => {
-        if ((id === 'launch' || id === 'projects' || id === 'dictation' || id === 'hostOptions') && !local) return []
+        if (
+          (id === 'cleanup' || id === 'launch' || id === 'projects' || id === 'dictation' || id === 'hostOptions') &&
+          !local
+        )
+          return []
         const match = matches(id)
         const entries: { id: SettingsSection; match: string; target?: string }[] = match ? [{ id, match }] : []
         if (q && id in preferenceGroups) {

@@ -1,4 +1,5 @@
 import {
+  CleanupDraft,
   LaunchEdit,
   ProjectChange,
   HostPreferenceChange,
@@ -49,6 +50,29 @@ export function mountSettingsRoutes(app: Hono, hosts: HostsService, store: Setti
 
 // 외부 리스너에는 등록하지 않는다. 연결한 기기의 전역 설정이 바뀐다.
 export function mountHostPreferenceRoutes(app: Hono, hosts: HostsService) {
+  const rules = '/api/v1/hosts/:id/cleanup-rules'
+  app.get(rules, async (c) => {
+    try {
+      const { conn, cleanup } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await cleanup.get(conn))
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
+  for (const op of ['preview', 'save'] as const)
+    app.post(`${rules}/${op}` as const, async (c) => {
+      const parsed = CleanupDraft.safeParse(await c.req.json().catch(() => null))
+      if (!parsed.success)
+        return c.json({ code: 'bad_request', message: '정리 규칙을 확인하세요.' } satisfies ApiError, 400)
+      try {
+        const { conn, cleanup } = hosts.preferencesFor(c.req.param('id'))
+        return c.json(await cleanup[op](conn, parsed.data))
+      } catch (e) {
+        const { status, body } = toApiError(e)
+        return c.json(body, status)
+      }
+    })
   const agents = '/api/v1/hosts/:id/launch-preferences'
   app.get(agents, async (c) => {
     try {
