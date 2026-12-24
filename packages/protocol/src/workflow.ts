@@ -27,6 +27,7 @@ export const NODE_KINDS = [
   { kind: 'action.shell', group: 'action', runnable: true },
   { kind: 'action.notify', group: 'action', runnable: true },
   { kind: 'action.http', group: 'action', runnable: true },
+  { kind: 'action.video', group: 'action', runnable: true },
 ] as const satisfies readonly { kind: string; group: NodeGroup; runnable: boolean }[]
 export type NodeKind = (typeof NODE_KINDS)[number]['kind']
 const KIND_NAMES = NODE_KINDS.map((k) => k.kind) as [NodeKind, ...NodeKind[]]
@@ -61,8 +62,11 @@ const Edge = z
 export type WorkflowEdge = z.infer<typeof Edge>
 
 /** 저장할 그래프. 선은 있는 노드끼리만 잇는다. */
+export const FOLLOWUP_LIMIT = 6
 export const WorkflowInput = z
   .object({
+    chatRule: z.string().trim().max(800).optional(),
+    followUps: z.boolean().optional(),
     name: z.string().trim().min(1).max(64),
     nodes: z.array(Node).max(60),
     edges: z.array(Edge).max(120),
@@ -81,6 +85,9 @@ export const WorkflowScope = z.enum(['team', 'member'])
 export type WorkflowScope = z.infer<typeof WorkflowScope>
 
 export type Workflow = {
+  chatRule?: string | undefined
+  followUps?: boolean | undefined
+  process?: boolean
   id: string
   scope: WorkflowScope
   /** 팀 id 또는 팀원 id. */
@@ -94,7 +101,36 @@ export type Workflow = {
 
 export type RunStep = 'running' | 'waiting' | 'done' | 'failed' | 'skipped'
 export type RunStatus = 'running' | 'waiting' | 'done' | 'failed' | 'canceled'
+export const REWORK_LIMIT = 3
+/** 반복할 수 있는 구간은 분기나 외부 작업이 없는 연속된 실행 단계로 제한한다. */
+export function reviewSources(w: Pick<Workflow, 'nodes' | 'edges'>, id: string) {
+  const result: WorkflowNode[] = []
+  const seen = new Set([id])
+  while (true) {
+    const incoming = w.edges.filter((e) => e.to === id)
+    if (incoming.length !== 1) break
+    const prev = w.nodes.find((n) => n.id === incoming[0]!.from)
+    if (
+      !prev ||
+      seen.has(prev.id) ||
+      !prev.kind.startsWith('agent.') ||
+      prev.config.chatOnly !== false ||
+      w.edges.filter((e) => e.from === prev.id).length !== 1
+    )
+      break
+    seen.add(prev.id)
+    result.push(prev)
+    id = prev.id
+  }
+  return result
+}
+
 export type WorkflowRun = {
+  reworks?: { review: string; target: string; issue: string }[]
+  followUp?: { from: string; to: string; number: number }
+  followUpStop?: 'duplicate' | 'limit' | 'unavailable'
+  sessions?: { sessionId: string; hostId: string; worktreeId: string; memberId: string; nodeId: string }[]
+  replies?: { memberId?: string; nodeId: string; name: string; text: string; requestedBy?: string; question?: string }[]
   id: string
   workflowId: string
   /** 워크플로우마다 1부터 오르는 실행 번호(#12). */

@@ -64,12 +64,12 @@ test('연결을 해제하면 데몬의 토큰도 해제한다. 데몬이 꺼져 
   await l.unlink('h1')
   expect(daemon.state.token).toBe('해제됨')
   expect(l.get('h1')).toBeUndefined()
-  expect(store.listDocs('daemon')).toEqual([])
+  expect(store.daemons.list()).toEqual([])
   daemon.state.token = 'again'
   await l.link('h1', daemon.codeText())
   await daemon.stop()
   await l.unlink('h1')
-  expect(store.listDocs('daemon')).toEqual([])
+  expect(store.daemons.list()).toEqual([])
 })
 
 test('로컬 창 API로 연결하면 기기 상태에 보이고, 기기를 지우면 함께 지운다', async () => {

@@ -11,7 +11,7 @@
     "test": "pnpm --filter @pitter/web build >/dev/null && node scripts/build.mjs && vitest run --dir test",
     "dist:mac": "bash scripts/dist-mac.sh",
     "dist:win": "pnpm --filter @pitter/web build && node scripts/build.mjs && electron-builder --win --x64 --publish never",
-    "dist": "pnpm --filter @pitter/web build && node scripts/build.mjs && electron-builder --mac dir && codesign --force --deep --sign - dist/mac-arm64/Pitter.app"
+    "dist": "pnpm --filter @pitter/web build && node scripts/build.mjs && node ../../packages/video-engine/scripts/build.mjs && electron-builder --mac dir && codesign --force --deep --sign - dist/mac-arm64/Pitter.app"
   },
   "devDependencies": {
     "@pitter/protocol": "workspace:*",

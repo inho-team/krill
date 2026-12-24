@@ -1,3 +1,5 @@
+import type { ChannelService } from './channels.js'
+import type { BotTools } from './bot-tools.js'
 import type { CalendarService } from './calendar.js'
 import type { ReadImage } from './visual-routes.js'
 import { createServer, type IncomingMessage } from 'node:http'
@@ -17,6 +19,7 @@ import {
 } from '@pitter/protocol'
 import type { Context, Hono, MiddlewareHandler } from 'hono'
 import { cookieValue, createApi } from './http.js'
+import type { VideoService } from './video.js'
 import type { TeamsService } from './teams.js'
 import type { TicketsService } from './tickets.js'
 import type { WorkflowsService } from './workflows.js'
@@ -41,6 +44,7 @@ import { mountReviewRoutes, type ReviewDeps } from './review-routes.js'
 import { mountMachineRoutes } from './machine-routes.js'
 import { mountWorktreeRoutes } from './worktree-routes.js'
 import type { WorktreeService } from './worktree-service.js'
+import { mountAwakeRoutes, type Awake } from './awake-routes.js'
 
 const COOKIE = 'pitter_device'
 /** 이름을 바꾸기 전에 등록한 폰의 쿠키. 계속 받아 다시 등록하지 않게 한다. */
@@ -86,10 +90,15 @@ export type ExternalOptions = {
   tailscale: Tailscale
   hosts: HostsService
   worktrees: WorktreeService
+  /** 이 컴퓨터의 잠자기 막기. 데스크톱 앱이 넘긴다. */
+  awake?: Awake | undefined
   review: ReviewDeps
   teams: TeamsService
   tickets: TicketsService
   workflows: WorkflowsService
+  channels?: ChannelService
+  /** 봇이 만든 도구. 폰에서는 관리 잠금을 푼 뒤에 승인한다. */
+  botTools?: BotTools
   runner: WorkflowRunner
   /** 기기 칸. 폰도 기기 탭을 열고 조작한다. */
   devices?: DeviceService
@@ -100,6 +109,8 @@ export type ExternalOptions = {
   chatImage: ReadImage
   /** 앱 조작. 폰에서 답하고 멈춘다. */
   computer?: ComputerControl
+  /** 영상 작업. 폰에서도 같은 API로 보고 시작하고 취소한다. */
+  video?: VideoService
   /** 외부 포트용 WebSocket 처리기를 만든다(기기 쿠키 인증, 외부 출처만). */
   createWs(authorize: (req: IncomingMessage) => WsIdentity | undefined, origins: () => string[]): WsHandler
   /** 외부 로컬 포트. 기본 47801, 0이면 빈 포트. */
@@ -156,10 +167,12 @@ export class ExternalAccess {
   }
 
   async patch(p: RemoteSettingsPatch): Promise<RemoteStatus> {
-    if (p.keepPhoneSize !== undefined) this.opts.store.setSetting('keepPhoneSize', p.keepPhoneSize)
-    if (p.restoreMinutes !== undefined) this.opts.store.setSetting('restoreMinutes', p.restoreMinutes)
+    this.opts.store.transaction(() => {
+      if (p.keepPhoneSize !== undefined) this.opts.store.setSetting('keepPhoneSize', p.keepPhoneSize)
+      if (p.restoreMinutes !== undefined) this.opts.store.setSetting('restoreMinutes', p.restoreMinutes)
+      if (p.enabled !== undefined) this.opts.store.setSetting('remoteEnabled', p.enabled)
+    })
     if (p.enabled !== undefined) {
-      this.opts.store.setSetting('remoteEnabled', p.enabled)
       if (p.enabled) await this.open()
       else await this.shut()
     }
@@ -244,9 +257,17 @@ export class ExternalAccess {
       teams: this.opts.teams,
       tickets: this.opts.tickets,
       workflows: this.opts.workflows,
+      ...(this.opts.channels ? { channels: this.opts.channels } : {}),
+      ...(this.opts.botTools
+        ? {
+            botTools: this.opts.botTools,
+            botToolsUnlocked: (c: Context) => this.opts.lock.isUnlocked(deviceOf(c), c.req.header(UNLOCK_HEADER)),
+          }
+        : {}),
       runner: this.opts.runner,
       chatImage: this.opts.chatImage,
       ...(this.opts.devices ? { devices: this.opts.devices } : {}),
+      ...(this.opts.video ? { video: this.opts.video } : {}),
       before: (a: Hono) => {
         if (gate)
           a.use('*', async (c, next) => {
@@ -298,6 +319,7 @@ export class ExternalAccess {
     mountWorktreeRoutes(app, this.opts.worktrees, (c) =>
       this.opts.lock.isUnlocked(deviceOf(c), c.req.header(UNLOCK_HEADER)),
     )
+    mountAwakeRoutes(app, this.opts.awake)
     mountMachineRoutes(app, this.opts.hosts, (c) => this.opts.lock.isUnlocked(deviceOf(c), c.req.header(UNLOCK_HEADER)))
     const { browser, computer } = this.opts
     if (browser) mountBrowserRoutes(app, browser.service, browser.agents, { phone: true })

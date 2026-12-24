@@ -6,6 +6,7 @@ import {
   type EmulatorDeviceSummary,
   type AgentModel,
   type AgentQueue,
+  type AnswerOutcome,
   type ApiError,
   type PermissionMode,
   type QueueAction,
@@ -38,6 +39,9 @@ import {
   type WorkflowRun,
   type WorkflowScope,
   type WorkflowsSnapshot,
+  type VideoJob,
+  type VideoJobCreate,
+  type VideoStatus,
   ticketPrompt,
   type TreeRepo,
 } from '@pitter/protocol'
@@ -117,11 +121,7 @@ export type Tab = TerminalTab | AgentTab | FileTab | DeviceTab | BrowserTab | Sp
 /** 에이전트 칸이 보는 대화(항목은 순서대로, itemId마다 가장 큰 revision). */
 export type AgentView = { items: AgentItem[]; working: boolean; contextPercent?: number; queue?: AgentQueue }
 export type AgentSink = { update(view: AgentView): void; ended(reason: string): void }
-/**
- * 질문에 답한 결과. sent: 기기가 받았다. unknown: 받았는지 모른다(같은 답을 다시 보내도 된다).
- * gone: 이미 끝나거나 바뀐 질문이다. unsupported: 기기가 이런 답을 모른다. failed: 알림으로 알렸다.
- */
-export type AnswerOutcome = 'sent' | 'unknown' | 'gone' | 'unsupported' | 'failed'
+export type { AnswerOutcome }
 /** 대기 중인 메시지를 다룬 결과. gone: 이미 전달됐거나 없다. changed: 그 사이 다른 곳에서 고쳤다. */
 export type QueueOutcome = 'done' | 'unknown' | 'gone' | 'changed' | 'failed'
 export type AgentSession = { dispose(): void }
@@ -185,6 +185,9 @@ export type PitterState = {
   /** 워크플로우와 실행 기록(workflows.changed). */
   workflows: Workflow[]
   runs: WorkflowRun[]
+  /** 영상 작업과 준비물(video.changed). 준비물은 처음 읽기 전에는 없다. */
+  videoJobs: VideoJob[]
+  videoStatus: VideoStatus | null
   /** 고치는 중인 파일(탭 id → 글). */
   drafts: Record<string, Draft>
   /** 저장하지 않은 글이 있는 탭을 닫거나 편집을 끝내려 해 묻는 중이다. */
@@ -233,6 +236,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     notes: [],
     workflows: [],
     runs: [],
+    videoJobs: [],
+    videoStatus: null,
     editor: null,
   }
   const listeners = new Set<() => void>()
@@ -256,6 +261,13 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   let teamsPushed = false
   let ticketsPushed = false
   let workflowsPushed = false
+  let videoPushed = false
+  const putVideo = (job: VideoJob) =>
+    set({
+      videoJobs: state.videoJobs.some((j) => j.id === job.id)
+        ? state.videoJobs.map((j) => (j.id === job.id ? job : j))
+        : [...state.videoJobs, job],
+    })
   /** 워크플로우 바꾸기: 돌아온 스냅샷을 건다. 실패는 알리고 다시 던진다. */
   const flowsCall = async (p: Promise<WorkflowsSnapshot>): Promise<WorkflowsSnapshot> => {
     try {
@@ -425,6 +437,10 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       case 'workflows.changed':
         workflowsPushed = true
         set({ workflows: m.workflows, runs: m.runs })
+        break
+      case 'video.changed':
+        videoPushed = true
+        set({ videoJobs: m.jobs, videoStatus: m.status })
         break
       case 'alert':
         for (const cb of Array.from(alertSubs)) cb(m.alert)
@@ -604,6 +620,13 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
           if (!workflowsPushed) set({ workflows: snap.workflows, runs: snap.runs })
         })
         .catch(notify)
+      void client.video
+        .snapshot()
+        .then((snap) => {
+          if (!videoPushed) set({ videoJobs: snap.jobs, videoStatus: snap.status })
+        })
+        // 옛 서버에는 영상 API가 없다. 화면이 준비물 없음으로 보인다.
+        .catch(() => {})
       return off
     },
     refreshTree,
@@ -1024,12 +1047,28 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     /** 주인의 워크플로우를 (없으면 틀로) 만들고 id를 돌려준다. */
     ensureWorkflow: async (scope: WorkflowScope, ownerId: string): Promise<string | undefined> => {
       const snap = await flowsCall(client.workflows.ensure(scope, ownerId))
-      return snap.workflows.find((w) => w.scope === scope && w.ownerId === ownerId)?.id
+      return snap.workflows.find((w) => !w.process && w.scope === scope && w.ownerId === ownerId)?.id
     },
     /** 워크플로우 편집기를 연다. */
     openWorkflow: async (scope: WorkflowScope, ownerId: string): Promise<void> => {
       const id = await api.ensureWorkflow(scope, ownerId)
       if (id) set({ editor: { workflowId: id } })
+    },
+    selectProcess: (workflowId: string) => set({ editor: { workflowId } }),
+    addProcess: async (scope: WorkflowScope, ownerId: string, input: WorkflowInput) => {
+      const snap = await flowsCall(client.workflows.ensure(scope, ownerId, input))
+      const wf = snap.workflows.at(-1)
+      if (wf) set({ editor: { workflowId: wf.id } })
+    },
+    removeProcess: async (id: string) => {
+      const removed = state.workflows.find((x) => x.id === id)
+      const snap = await flowsCall(client.workflows.remove(id))
+      if (state.editor?.workflowId === id) {
+        const next = snap.workflows.find(
+          (w) => !w.process && w.scope === removed?.scope && w.ownerId === removed.ownerId,
+        )
+        set({ editor: next ? { workflowId: next.id } : null })
+      }
     },
     closeWorkflow: () => set({ editor: null }),
     saveWorkflow: (id: string, input: WorkflowInput) => flowsCall(client.workflows.save(id, input)).then(() => {}),
@@ -1037,6 +1076,13 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     runWorkflow: (id: string) => flowsCall(client.workflows.run(id)).then(() => {}),
     decideRun: (runId: string, option: string) => flowsCall(client.workflows.decide(runId, option)).then(() => {}),
     cancelRun: (runId: string) => flowsCall(client.workflows.cancel(runId)).then(() => {}),
+    /** 영상 작업을 시작한다. 밀어 주는 목록보다 먼저 답이 오면 그 작업을 넣어 둔다. */
+    startVideo: async (q: VideoJobCreate): Promise<VideoJob> => {
+      const job = await client.video.create(q)
+      putVideo(job)
+      return job
+    },
+    cancelVideo: async (id: string): Promise<void> => putVideo(await client.video.cancel(id)),
     /**
      * 담당 팀원에게 티켓을 시킨다: 팀원 탭을 열고 티켓 프롬프트를 보낸 뒤 In progress로 옮긴다.
      * 살아 있는 세션이면 그 세션에, 없으면 새 세션(첫 메시지에 지시문)으로 간다.

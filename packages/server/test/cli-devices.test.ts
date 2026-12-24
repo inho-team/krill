@@ -35,7 +35,7 @@ test('토큰은 기기에 묶이고, 해시만 저장하고, 앱을 다시 켜�
   expect(devices.verify(token)).toEqual(caller)
   expect(open().verify(token)).toEqual(caller)
   for (const bad of [undefined, '', 'nope']) expect(devices.verify(bad)).toBeUndefined()
-  expect(JSON.stringify(store.listDocs('cli-device'))).not.toContain(token)
+  expect(JSON.stringify(store.cliDevices.list())).not.toContain(token)
   expect(JSON.stringify(devices.list())).not.toMatch(/hash|token/i)
 })
 
@@ -74,7 +74,7 @@ test('마지막 사용은 1분에 한 번만 적는다', async () => {
   const { devices, store, mini } = await make()
   const { token } = devices.claim(devices.createCode(mini).code)
   expect(devices.list()[0]!.lastUsedAt).toBeNull()
-  const save = vi.spyOn(store, 'saveDoc')
+  const save = vi.spyOn(store.cliDevices, 'save')
   devices.verify(token)
   devices.verify(token)
   expect(save).toHaveBeenCalledTimes(1)

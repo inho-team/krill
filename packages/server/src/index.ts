@@ -1,3 +1,5 @@
+import { ChannelService } from './channels.js'
+import { BotTools } from './bot-tools.js'
 import type { CalendarService } from './calendar.js'
 export { GoogleCalendar, type GoogleAuth } from './google-calendar.js'
 export { CalendarAuthError } from './calendar.js'
@@ -44,6 +46,7 @@ import { openStore } from './store.js'
 import { TaskStore } from './task-store.js'
 import { TaskWatch } from './task-watch.js'
 import { TeamsService } from './teams.js'
+import { VideoService, type EngineSpawn } from './video.js'
 import { NotesService } from './notes.js'
 import { mountReviewRoutes } from './review-routes.js'
 import { TicketsService } from './tickets.js'
@@ -67,11 +70,13 @@ import { mountLogRoutes } from './log-routes.js'
 import { LogError, LogService } from './logs.js'
 import { mountWorktreeRoutes } from './worktree-routes.js'
 import { WorktreeService } from './worktree-service.js'
+import type { Awake } from './awake-routes.js'
 import { RemoteAccess } from './remote.js'
 import { AdminLock } from './admin-lock.js'
 import { mountAdminLockRoutes } from './admin-lock-routes.js'
 import { CLI_HTTPS_PORT, createTailscale, systemTailscaleExec, type TailscaleExec } from './tailscale.js'
 export type { TailscaleExec }
+import { AskWatcher } from './asks.js'
 import { createWsHandler, sessionTokenAuth } from './ws.js'
 import { PushService } from './push.js'
 import { Alerter, type DesktopAlert } from './alerts.js'
@@ -120,6 +125,8 @@ export type PitterServerOptions = {
   onAlert?: (a: DesktopAlert) => void
   /** 이 컴퓨터에서 일하는 에이전트 수가 바뀔 때. 절전 방지가 쓴다. */
   onLocalWork?: (working: number) => void
+  /** 이 컴퓨터의 절전 방지. 넘기면 폰에서도 보고 바꾼다. */
+  awake?: Awake
   /** 맥 알림 문구의 언어. 기본 en. */
   alertLang?: () => 'en' | 'ko'
   /** 푸시 서비스로 보내는 fetch(시험용). */
@@ -130,6 +137,10 @@ export type PitterServerOptions = {
   browser?: BrowserHost
   /** 이 앱에 든 krill 데몬 파일. 연결한 데몬이 이것과 다르면 업데이트를 권한다. */
   daemonFile?: string
+  /** 영상 엔진(vengine) 실행 파일. 없으면 영상 기능을 쓸 수 없다고 알린다. */
+  videoEngine?: string
+  /** 영상 엔진 실행기(시험용). */
+  videoSpawn?: EngineSpawn
 }
 
 export type PitterServer = {
@@ -178,7 +189,9 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     member: (id) => teams.member(id),
     people: (ids) => ids.flatMap((id) => teams.snapshot().members.filter((m) => m.id === id)),
   })
+  const botTools = new BotTools(store, Date.now, (id) => teams.snapshot().members.find((m) => m.id === id)?.name)
   teams.on('memberDeleted', (id: string) => {
+    botTools.dropOwner(id)
     tickets.unassign(id)
     workflows.dropOwner('member', id)
   })
@@ -215,17 +228,31 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     clientId: PITTER_CLIENT_ID,
     log,
   })
+  const asks = new AskWatcher({ watcher, relay: agents, log })
   const chatImage: ReadImage = async (hostId, sessionId, itemId, index) => {
     const path = agents.imagePath(hostId, sessionId, itemId, index)
     const worktreeId = watcher.find(hostId, sessionId)?.worktreeId
     return path && worktreeId ? deps.readChatImage(hosts.connection(hostId), worktreeId, path) : { ok: false }
   }
   const usage = new UsageGate(() => readSettings(store).usage)
-  const runner = new WorkflowEngine({
+  const runner: WorkflowEngine = new WorkflowEngine({
+    work: (...args) => channels.processWork(...args),
+    chat: (m, text, signal) => channels.processChat(m, text, signal),
     allowance: (hostId, engine) => usage.allowance(hostId, engine),
     workflows,
     tickets,
     teams,
+    // 영상 엔진은 아래에서 만든다. 노드가 돌 때는 이미 있다.
+    video: {
+      start: (q) => video.create({ kind: 'render', episode: q.episode, ...(q.final ? { final: true } : {}) }).id,
+      wait: async (id, signal) => {
+        const job = await video.until(id, signal)
+        if (!job) return { status: 'aborted' }
+        const said = job.error?.message.trim().split(/\r?\n/).at(-1)
+        return { status: job.status as 'done' | 'failed' | 'canceled', ...(said ? { error: said } : {}) }
+      },
+      cancel: (id) => void video.cancel(id),
+    },
     agents: {
       // 묶인 세션이 살아 있으면 거기에 보내고, 아니면 새 세션(첫 메시지에 지시문)을 만들어 묶는다.
       dispatch: async (member, ref, text) => {
@@ -323,7 +350,13 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
       (item) =>
         item.memberId
           ? runner.startCalendarAgent({ ...item, id: item.id!, memberId: item.memberId })
-          : runner.startScheduled(item.workflowId!, item.ticketId, item.id!, item.time),
+          : runner.startScheduled(
+              item.workflowId!,
+              item.ticketId,
+              item.id!,
+              item.time,
+              [item.title, item.note].filter(Boolean).join('\n'),
+            ),
     )
   }, 15_000)
   ticker.unref()
@@ -407,8 +440,28 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
       return s && sessionName(s)
     }),
   )
+  const video = new VideoService({
+    store,
+    engine: opts.videoEngine,
+    themesDir: join(opts.dataDir, 'video', 'themes'),
+    ...(opts.videoSpawn ? { spawn: opts.videoSpawn } : {}),
+    log,
+  })
   const files = new HeldFiles()
+  const channels = new ChannelService({
+    toolGuide: (memberId) => botTools.guide(memberId),
+    workflows,
+    runner,
+    teams: () => teams.snapshot().teams,
+    store,
+    hosts,
+    deps,
+    members: () => teams.snapshot().members,
+    allowed: (host, engine) => usage.allowance(host, engine) === 'ok',
+  })
   const app = createApi(hosts, {
+    channels,
+    botTools,
     calendar: opts.calendar,
     devices,
     auth: sessionTokenApiAuth(opts.sessionToken),
@@ -419,6 +472,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     workflows,
     runner,
     chatImage,
+    video,
   })
   const remote = new RemoteAccess(store)
   const lock = new AdminLock(store, remote)
@@ -430,6 +484,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     terminals,
     agents,
     watcher,
+    asks,
     phoneFit,
     teams,
     tickets,
@@ -439,6 +494,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     alerts: alerter,
     browser,
     computer,
+    video,
     screens,
     daemons,
     deps,
@@ -447,6 +503,8 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   const tailscaleExec = opts.tailscale === undefined ? systemTailscaleExec() : opts.tailscale
   const review = { hosts, notes, agents, deps }
   const external = new ExternalAccess({
+    botTools,
+    channels,
     review,
     calendar: opts.calendar,
     store,
@@ -455,6 +513,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     lock,
     hosts,
     worktrees,
+    awake: opts.awake,
     teams,
     tickets,
     workflows,
@@ -464,6 +523,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     push,
     browser: { service: browser, agents: browserAgents },
     computer,
+    video,
     tailscale: createTailscale(tailscaleExec),
     createWs: (authorize, allowedOrigins) => createWsHandler({ ...wsDeps, authorize, allowedOrigins }),
     port: opts.externalPort ?? 47801,
@@ -502,7 +562,30 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   const saved = new TaskStore(store)
   const taskWatch = new TaskWatch({ tasks: saved, hosts, watcher, deps, log })
   const tasks = new CliTasks(hosts, lookup, messages, deps, saved, taskWatch)
-  const cli = { tickets, teams, lookup, messages, tasks, terminals: cliTerminals, browser: browserAgents, computer }
+  // 도구 명령을 부른 세션의 봇. 채널이 연 세션과 팀원에 묶인 세션에서 찾는다. /clear한 채팅은 첫 ID로 다시 찾는다.
+  const botOf = async (caller: { hostId: string | undefined }, me: string) => {
+    const find = (sessionId: string) =>
+      channels.snapshot().sessions.find((s) => s.hostId === caller.hostId && s.sessionId === sessionId)?.memberId ??
+      teams.snapshot().members.find((m) => m.session?.hostId === caller.hostId && m.session?.sessionId === sessionId)
+        ?.id
+    if (!caller.hostId) return undefined
+    const direct = find(me)
+    if (direct) return direct
+    const root = await deps.agentRoot(hosts.connection(caller.hostId), me).catch(() => undefined)
+    return root && root !== me ? find(root) : undefined
+  }
+  const cli = {
+    tickets,
+    teams,
+    lookup,
+    messages,
+    tasks,
+    terminals: cliTerminals,
+    browser: browserAgents,
+    computer,
+    video,
+    tools: { service: botTools, botOf },
+  }
   app.route(
     '/cli/v1',
     createCliRoutes(cli, (token) => (sameToken(token, cliToken) ? lookup.local() : undefined)),
@@ -572,7 +655,9 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     browser,
     browserAgents,
     close: async () => {
+      channels.close()
       taskWatch.stop()
+      video.close()
       computer.close()
       // 화면이 먼저 끝나야 남은 타이머가 지운 공간을 읽지 않는다.
       screens.close()

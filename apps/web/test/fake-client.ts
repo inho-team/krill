@@ -1,4 +1,6 @@
+import { emptyChannels, applyChannelAction } from '@pitter/protocol'
 import { mockSchedule, mockCalendar } from '../src/api/mock-schedule.js'
+import { createMockBotTools } from '../src/api/mock-bot-tools.js'
 import type {
   AgentSummary,
   BaseRefs,
@@ -32,6 +34,9 @@ import type {
   SendToAgent,
   TicketsSnapshot,
   WorkflowsSnapshot,
+  VideoCheck,
+  VideoJob,
+  VideoSnapshot,
   TreeRepo,
   AdminLockStatus,
   UnlockStatus,
@@ -198,6 +203,12 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   const workflowCalls: string[] = []
   const workflows: WorkflowsSnapshot = { workflows: [], runs: [] }
   const workflowFail: { error?: Error } = {}
+  /** 영상 엔진이 줄 답과 부른 차례. */
+  const videoCalls: string[] = []
+  const video: { snapshot: VideoSnapshot; check: VideoCheck; fail?: Error } = {
+    snapshot: { status: { engine: true, ffmpeg: true, whisper: true, uv: true }, jobs: [] },
+    check: { ok: true, lines: 4, scenes: 5, audio: 'ok', totalSecs: 8.2, errors: [], warnings: [] },
+  }
   const wsnap = async (): Promise<WorkflowsSnapshot> => {
     if (workflowFail.error) throw workflowFail.error
     return { workflows: [...workflows.workflows], runs: [...workflows.runs] }
@@ -252,7 +263,17 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     refs: { defaultRef: 'main', refs: ['main', 'origin/main', 'feat/x'] },
     create: async () => ({ worktreeId: 'wt-new', branch: 'fix', setupSkipped: false, baseChanged: false }),
   }
+  const channels = emptyChannels()
   const client: PitterClient = {
+    botTools: createMockBotTools(),
+    channels: {
+      skills: async () => [{ name: 'video-qa', description: '영상 품질 검수' }],
+      list: async (rev) => (rev === channels.revision ? null : structuredClone(channels)),
+      act: async (a) => {
+        applyChannelAction(channels, a, teams.members)
+        return structuredClone(channels)
+      },
+    },
     worktrees: {
       checkRemoval: async () => worktrees.check,
       remove: async (_h, w) => {
@@ -681,18 +702,59 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         return tsnap()
       },
     },
+    video: {
+      snapshot: async () => {
+        if (video.fail) throw video.fail
+        return { status: video.snapshot.status, jobs: [...video.snapshot.jobs] }
+      },
+      check: async (q) => {
+        videoCalls.push(`check:${JSON.stringify(q)}`)
+        if (video.fail) throw video.fail
+        return video.check
+      },
+      create: async (q) => {
+        videoCalls.push(`create:${JSON.stringify(q)}`)
+        if (video.fail) throw video.fail
+        const job: VideoJob = {
+          id: `v${video.snapshot.jobs.length + 1}`,
+          kind: q.kind,
+          episode: q.episode,
+          ...(q.kind === 'render' && q.final ? { final: true } : {}),
+          status: 'running',
+          createdAt: 100 + video.snapshot.jobs.length,
+        }
+        video.snapshot.jobs.push(job)
+        return job
+      },
+      cancel: async (id) => {
+        videoCalls.push(`cancel:${id}`)
+        const job = { ...video.snapshot.jobs.find((j) => j.id === id)!, status: 'canceled' as const }
+        video.snapshot.jobs = video.snapshot.jobs.map((j) => (j.id === id ? job : j))
+        return job
+      },
+      link: async (id, name) => {
+        videoCalls.push(`link:${id}:${name}`)
+        return { url: `http://mac.test/video-file/${id}-${name}`, expiresAt: 9e12 }
+      },
+    },
     workflows: {
       list: async () => wsnap(),
-      ensure: async (scope, ownerId) => {
+      remove: async (id) => {
+        workflows.workflows = workflows.workflows.filter((w) => w.id !== id)
+        return wsnap()
+      },
+      ensure: async (scope, ownerId, process) => {
         workflowCalls.push(`ensure:${scope}:${ownerId}`)
-        if (!workflows.workflows.some((w) => w.scope === scope && w.ownerId === ownerId))
+        if (process || !workflows.workflows.some((w) => !w.process && w.scope === scope && w.ownerId === ownerId))
           workflows.workflows.push({
             id: `wf-${++nextId}`,
             scope,
             ownerId,
             on: false,
             updatedAt: nextId,
-            ...workflowTemplate(scope, scope === 'team' ? 'release' : 'routine', []),
+            ...(process
+              ? { ...process, process: true }
+              : workflowTemplate(scope, scope === 'team' ? 'release' : 'routine', [])),
           })
         return wsnap()
       },
@@ -759,6 +821,8 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     ticketCalls,
     workflows,
     workflowCalls,
+    video,
+    videoCalls,
     workflowFail,
     settingsCalls,
     held,

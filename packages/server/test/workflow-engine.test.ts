@@ -1,3 +1,4 @@
+import { tempStore } from './temp-store.js'
 import type {
   AgentStatus,
   Member,
@@ -9,7 +10,7 @@ import type {
   WorkflowNode,
 } from '@pitter/protocol'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { WorkflowEngine, type AgentPort, type TicketEvent } from '../src/workflow-engine.js'
+import { WorkflowEngine, type AgentPort, type TicketEvent, type VideoPort } from '../src/workflow-engine.js'
 import { WorkflowsService } from '../src/workflows.js'
 
 beforeEach(() => vi.useFakeTimers())
@@ -70,15 +71,12 @@ function rig(
   opts: {
     teams?: Team[]
     members?: Member[]
+    work?: ConstructorParameters<typeof WorkflowEngine>[0]['work']
     allowance?: ConstructorParameters<typeof WorkflowEngine>[0]['allowance']
+    video?: VideoPort
   } = {},
 ) {
-  const docs = new Map<string, unknown>()
-  const store = {
-    listDocs: (kind: string) => [...docs.entries()].filter(([k]) => k.startsWith(`${kind}:`)).map(([, v]) => v),
-    saveDoc: (kind: string, id: string, v: unknown) => void docs.set(`${kind}:${id}`, v),
-    deleteDoc: (kind: string, id: string) => void docs.delete(`${kind}:${id}`),
-  }
+  const store = tempStore()
   const teams = opts.teams ?? [team()]
   const members = opts.members ?? [member('m1'), member('m2')]
   let ids = 0
@@ -112,7 +110,9 @@ function rig(
     },
     teams: { snapshot: () => ({ teams, members }) },
     agents,
+    ...(opts.work ? { work: opts.work } : {}),
     ...(opts.allowance ? { allowance: opts.allowance } : {}),
+    ...(opts.video ? { video: opts.video } : {}),
     newId: () => `r${++ids}`,
     now: () => Date.now(),
     fetch: vi.fn(async () => new Response('{}', { status: 200 })) as unknown as typeof fetch,
@@ -624,4 +624,166 @@ test('새 일을 멈춘 엔진에는 첫 단계를 맡기지 않는다', async (
   await flush()
   expect(r.sent).toEqual([])
   expect(r.workflows.snapshot().runs[0]).toMatchObject({ status: 'failed' })
+})
+
+/** 가짜 렌더. end로 끝낸다. */
+function fakeVideo() {
+  const started: { episode: string; final: boolean }[] = []
+  const canceled: string[] = []
+  const ends = new Map<string, (r: Awaited<ReturnType<VideoPort['wait']>>) => void>()
+  const port: VideoPort = {
+    start: (q) => {
+      if (q.episode.includes('missing')) throw new Error(`episode.json 파일이 없다: ${q.episode}`)
+      started.push(q)
+      return `v${started.length}`
+    },
+    wait: (id, signal) =>
+      new Promise((resolve) => {
+        ends.set(id, resolve)
+        signal.addEventListener('abort', () => resolve({ status: 'aborted' }), { once: true })
+      }),
+    cancel: (id) => void canceled.push(id),
+  }
+  return { port, started, canceled, end: (id: string, r: Awaited<ReturnType<VideoPort['wait']>>) => ends.get(id)!(r) }
+}
+
+const videoFlow = (config: Record<string, unknown>): [WorkflowNode[], WorkflowEdge[]] => [
+  [
+    n('a', 'trigger.ticket', { event: 'status', status: 'progress' }),
+    n('v', 'action.video', config),
+    n('z', 'action.notify', { text: 'rendered' }),
+  ],
+  [e('a', 'v'), e('v', 'z')],
+]
+
+test('action.video: 티켓 변수로 경로를 채워 렌더하고, 끝나야 다음 노드로 간다', async () => {
+  const video = fakeVideo()
+  const r = rig({ video: video.port })
+  r.add(...videoFlow({ episode: ' /v/{{ticket.key}}/episode.json ', final: true }))
+  r.fire({ kind: 'status', ticket: r.ticket({ status: 'progress' }) })
+  expect(video.started).toEqual([{ episode: '/v/KRL-7/episode.json', final: true }])
+  expect(r.runs()[0]!.steps.v).toBe('running')
+  expect(r.notices).toEqual([])
+  video.end('v1', { status: 'done' })
+  await flush()
+  expect(r.notices).toEqual(['rendered'])
+  expect(r.runs()[0]!.status).toBe('done')
+  expect(video.canceled).toEqual([])
+})
+
+test('action.video: 렌더가 실패하거나 누가 취소하면 실행이 실패로 끝난다', async () => {
+  for (const [end, said] of [
+    [{ status: 'failed', error: '장면 3: 모르는 필드' }, '장면 3: 모르는 필드'],
+    [{ status: 'canceled' }, '렌더가 취소됐다'],
+  ] as const) {
+    const video = fakeVideo()
+    const r = rig({ video: video.port })
+    r.add(...videoFlow({ episode: '/v/episode.json' }))
+    r.fire({ kind: 'status', ticket: r.ticket({ status: 'progress' }) })
+    video.end('v1', end)
+    await flush()
+    expect(r.runs()[0]!.status).toBe('failed')
+    expect(r.runs()[0]!.error).toBe(`v(v): ${said}`)
+    expect(r.notices).toEqual([])
+  }
+})
+
+test('action.video: 실행을 취소하면 렌더도 취소한다', async () => {
+  const video = fakeVideo()
+  const r = rig({ video: video.port })
+  r.add(...videoFlow({ episode: '/v/episode.json' }))
+  r.fire({ kind: 'status', ticket: r.ticket({ status: 'progress' }) })
+  r.engine.cancel(r.runs()[0]!.id)
+  await flush()
+  expect(video.canceled).toEqual(['v1'])
+  expect(r.runs()[0]!.status).toBe('canceled')
+  expect(r.runs()[0]!.steps.v).toBe('skipped')
+})
+
+test('action.video: 제한 시간이 지나면 렌더를 멈추고 실패로 끝난다', async () => {
+  const video = fakeVideo()
+  const r = rig({ video: video.port })
+  r.add(...videoFlow({ episode: '/v/episode.json', timeoutMin: 2 }))
+  r.fire({ kind: 'status', ticket: r.ticket({ status: 'progress' }) })
+  await vi.advanceTimersByTimeAsync(119_000)
+  expect(r.runs()[0]!.status).toBe('running')
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(video.canceled).toEqual(['v1'])
+  expect(r.runs()[0]!.status).toBe('failed')
+  expect(r.runs()[0]!.error).toBe('v(v): 2분 안에 끝나지 않아 렌더를 멈췄다')
+})
+
+test('action.video: 경로가 없거나 틀리거나 엔진이 없으면 시작하지 못하고 실패한다', async () => {
+  const cases: [Record<string, unknown>, boolean, string][] = [
+    [{ episode: '' }, true, '회차 파일(episode.json) 경로가 없다'],
+    [{ episode: '/v/missing/episode.json' }, true, 'episode.json 파일이 없다: /v/missing/episode.json'],
+    [{ episode: '/v/episode.json', timeoutMin: 0 }, true, '기다릴 시간이 잘못됐다: 0'],
+    [{ episode: '/v/episode.json' }, false, '이 서버에는 영상 엔진이 없다'],
+  ]
+  for (const [config, has, said] of cases) {
+    const video = fakeVideo()
+    const r = rig(has ? { video: video.port } : {})
+    r.add(...videoFlow(config))
+    r.fire({ kind: 'status', ticket: r.ticket({ status: 'progress' }) })
+    await flush()
+    expect(r.runs()[0]!.error).toBe(`v(v): ${said}`)
+    expect(video.started).toEqual([])
+  }
+})
+
+function reviewRig(answers: string[]) {
+  const order: string[] = [],
+    prompts: string[] = []
+  const r = rig({
+    work: async (m, ref, prompt) => {
+      order.push(m.name + '@' + ref.worktreeId)
+      prompts.push(prompt)
+      return answers.shift() ?? '[수정 1]\n계속 실패'
+    },
+  })
+  const id = r.add(
+    [
+      n('start', 'trigger.manual'),
+      n('fix', 'agent.assign', { who: 'm1', chatOnly: false }),
+      n('test', 'agent.assign', { who: 'm2', chatOnly: false }),
+      n('qa', 'agent.assign', { who: 'm2', chatOnly: false, reviewTargets: ['fix'] }),
+    ],
+    [e('start', 'fix'), e('fix', 'test'), e('test', 'qa')],
+  )
+  return { ...r, id, order, prompts }
+}
+test('수정 담당자에게 검수 의견을 전달하고 회귀 검증과 재검수까지 완료한다', async () => {
+  const r = reviewRig([
+    '초안',
+    '테스트',
+    '[수정 1]\n입력 오류',
+    '수정 완료',
+    '테스트 통과',
+    '[통과]\n재현되지 않습니다.',
+  ])
+  r.engine.start(r.id)
+  await flush()
+  await flush()
+  expect(r.order).toEqual(['m1@wt', 'm2@wt', 'm2@wt', 'm1@wt', 'm2@wt', 'm2@wt'])
+  expect(r.prompts[3]).toContain('입력 오류')
+  expect(r.runs()[0]?.status).toBe('done')
+  expect(r.runs()[0]?.replies?.at(-1)?.text).toContain('재검수 통과')
+})
+test.each(['문제가 있습니다', '[수정 2]\n범위 밖', '[수정 1]'])(
+  '모호하거나 허용되지 않은 검수 결과를 거절한다 %s',
+  async (answer) => {
+    const r = reviewRig(['초안', '검증', answer])
+    r.engine.start(r.id)
+    await flush()
+    expect(r.runs()[0]?.status).toBe('failed')
+    expect(r.order).toHaveLength(3)
+  },
+)
+test('수정 세 번 이후에도 실패하면 완료하지 않는다', async () => {
+  const r = reviewRig([])
+  r.engine.start(r.id)
+  for (let i = 0; i < 6; i++) await flush()
+  expect(r.runs()[0]?.status).toBe('failed')
+  expect(r.runs()[0]?.reworks).toHaveLength(3)
+  expect(r.order).toHaveLength(12)
 })

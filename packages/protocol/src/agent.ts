@@ -17,6 +17,32 @@ export type AgentVisual =
   | { ok: true; html: string; isolated: boolean; links: string[] }
   | { ok: false; reason: 'missing' | 'unreadable' | 'unsupported' }
 
+/**
+ * 스스로 틀 문서를 만들지 못하는 화면(폰 앱)이 받는 그림 한 장.
+ * page는 격리한 WebView에 그대로 띄우는 문서이고, channel은 그 문서가 보내는 메시지의 표시다.
+ */
+export type AgentVisualPage =
+  | { ok: true; page: string; channel: string; isolated: boolean; links: string[] }
+  | { ok: false; reason: 'missing' | 'unreadable' | 'unsupported' }
+
+/** 그림에 입힐 화면의 색. 이름은 `--background` 같은 CSS 변수다. */
+export const VisualPageRequest = z
+  .object({
+    session: z.string().min(1).max(1024),
+    file: z.string().min(1).max(4096),
+    lang: z.enum(['ko', 'en']).optional(),
+    theme: z
+      .object({
+        colorScheme: z.enum(['light', 'dark']),
+        tokens: z
+          .record(z.string().regex(/^--[a-z0-9-]{1,60}$/), z.string().max(200))
+          .refine((v) => Object.keys(v).length <= 64),
+      })
+      .strict(),
+  })
+  .strict()
+export type VisualPageRequest = z.infer<typeof VisualPageRequest>
+
 /** 대화 항목 하나. orca journal 항목을 orca-client가 이 모양으로 번역한다(화면은 orca 형식을 모른다). */
 /** 에이전트가 사람에게 묻는 질문 하나. */
 export type AgentQuestion = {
@@ -74,6 +100,9 @@ export type AgentItem = {
   /** diff 경로, turn 상태, 모르는 항목의 원래 종류 같은 짧은 표시. */
   label?: string
 }
+
+/** 답을 기다리는 질문이나 승인 하나. item은 kind가 approval이나 question이다. */
+export type PendingAsk = { hostId: string; sessionId: string; item: AgentItem }
 
 export type AgentStatus = 'working' | 'attention' | 'idle' | 'unknown'
 
@@ -193,6 +222,8 @@ export const agentClientMessages = [
   z.object({
     v: z.literal(1),
     type: z.literal('agent.approve'),
+    /** 있으면 기기가 받은 뒤 agent.done으로 답한다. */
+    reqId: z.string().optional(),
     ...S,
     itemId: z.string(),
     revision: z.number().int(),
@@ -233,12 +264,16 @@ export const agentClientMessages = [
     })
     .refine((m) => m.key !== 'permissionMode' || PermissionMode.safeParse(m.value).success),
   z.object({ v: z.literal(1), type: z.literal('agent.close'), ...S }),
+  /** 답을 기다리는 질문과 승인을 채팅에 붙지 않고 받는다. 바뀔 때마다 asks.changed가 온다. */
+  z.object({ v: z.literal(1), type: z.literal('asks.watch'), on: z.boolean() }).strict(),
   z.object({ v: z.literal(1), type: z.literal('agent.terminal'), reqId: z.string(), ...S }),
 ] as const
 
 /** 서버 → 화면(에이전트) */
 export type AgentServerMessage =
   | { v: 1; type: 'agents.changed'; hostId: string; sessions: AgentSummary[]; available: string[] }
+  /** 터미널 에이전트의 질문은 들어 있지 않다. */
+  | { v: 1; type: 'asks.changed'; asks: PendingAsk[] }
   | { v: 1; type: 'agent.created'; reqId: string; hostId: string; sessionId: string }
   | {
       v: 1

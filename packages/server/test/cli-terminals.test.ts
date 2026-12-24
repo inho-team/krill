@@ -254,9 +254,9 @@ test('명령과 입력한 글을 로그와 DB에 남기지 않는다', async () 
 
 test('기록은 1000개까지만 남긴다', async () => {
   const t = await setup([mac()])
-  for (let i = 0; i < 1000; i++) t.store.saveDoc('cli-terminal', `old-${i}`, { requestId: `old-${i}` }, i)
+  for (let i = 0; i < 1000; i++) t.store.cliTerminals.save(`old-${i}`, { requestId: `old-${i}` }, i)
   await t.terminals.create(q, t.me)
-  const left = t.store.listDocs('cli-terminal') as { requestId: string }[]
+  const left = t.store.cliTerminals.list() as { requestId: string }[]
   expect(left).toHaveLength(1000)
   expect([left[0]!.requestId, left.at(-1)!.requestId]).toEqual(['old-1', ID])
 })

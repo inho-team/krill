@@ -13,6 +13,7 @@ import {
   type ServerMessage,
   type TeamsSnapshot,
   type TicketsSnapshot,
+  type VideoSnapshot,
   type WorkflowsSnapshot,
 } from '@pitter/protocol'
 import { WebSocketServer, type WebSocket } from 'ws'
@@ -21,6 +22,7 @@ import { agentPermissionModes } from '@pitter/orca-client'
 import { sendWithFiles, startSession, type HeldFiles } from './agent-files.js'
 import type { AgentRelay } from './agent-relay.js'
 import type { AgentStatusWatcher } from './agent-status.js'
+import type { AskWatcher } from './asks.js'
 import { deviceSocket } from './device-ws.js'
 import type { DeviceService } from './devices.js'
 import type { BrowserScreens } from './browser-screen.js'
@@ -40,6 +42,7 @@ import type { TerminalRelay, Viewer } from './terminal-relay.js'
 import { isDaemonTerminal, type DaemonLinks } from './daemon-links.js'
 import { screenSocket } from './screen-ws.js'
 import type { Terminals } from './terminals.js'
+import type { VideoService } from './video.js'
 
 export type WsOptions = {
   hosts: HostsService
@@ -47,6 +50,7 @@ export type WsOptions = {
   terminals: Terminals
   agents: AgentRelay
   watcher: AgentStatusWatcher
+  asks: AskWatcher
   phoneFit: PhoneFit
   teams: TeamsService
   tickets: TicketsService
@@ -60,6 +64,8 @@ export type WsOptions = {
   browser?: BrowserService
   /** 앱 조작의 카드와 허용. */
   computer?: ComputerControl
+  /** 영상 작업. */
+  video?: VideoService
   /** 에이전트 공간의 화면. 있으면 /api/v1/browser-ws도 받는다. */
   screens?: BrowserScreens
   /** 기기의 krill 데몬. /api/v1/screen-ws가 그 화면에 붙는다. */
@@ -152,6 +158,7 @@ export function createWsHandler(opts: WsOptions) {
     }
     const viewer: Viewer = { send, bufferedAmount: () => ws.bufferedAmount }
     const inputs = new Map<string, InputQueue>()
+    let stopAsks: (() => void) | undefined
     const onFit = (e: FitEvent) => send({ v: 1, type: 'terminal.fit', ...e })
     opts.phoneFit.on('fit', onFit)
     const onHosts = (hosts: HostSummary[]) => send({ v: 1, type: 'hosts.changed', hosts })
@@ -178,7 +185,7 @@ export function createWsHandler(opts: WsOptions) {
     opts.workflows.on('notice', onNotice)
     const onAlert = (alert: Alert) => send({ v: 1, type: 'alert', alert })
     opts.alerts?.on('alert', onAlert)
-    const { browser, computer } = opts
+    const { browser, computer, video } = opts
     const onPages = (snap: BrowserSnapshot) =>
       send({
         v: 1,
@@ -188,6 +195,8 @@ export function createWsHandler(opts: WsOptions) {
     browser?.on('pages', onPages)
     const onComputer = (snap: ComputerSnapshot) => send({ v: 1, type: 'computer.changed', ...snap })
     computer?.on('computer', onComputer)
+    const onVideo = (snap: VideoSnapshot) => send({ v: 1, type: 'video.changed', ...snap })
+    video?.on('video', onVideo)
     // 구독 해제에 따른 빈 세션 목록보다 기기의 연결 상태를 먼저 보낸다.
     opts.hosts.prependListener('hosts', onHosts)
     opts.hosts.on('tree', onTree)
@@ -200,6 +209,7 @@ export function createWsHandler(opts: WsOptions) {
     onWorkflows(opts.workflows.snapshot())
     if (browser) onPages(browser.snapshot())
     if (computer) onComputer(computer.snapshot())
+    if (video) onVideo(video.snapshot())
     for (const h of opts.watcher.hosts()) {
       onAgents(h, opts.watcher.list(h), opts.watcher.available(h))
       void opts.watcher.reconcile(h)
@@ -300,6 +310,11 @@ export function createWsHandler(opts: WsOptions) {
         case 'terminal.close':
           opts.relay.detach(viewer, m.hostId, m.terminalId)
           await opts.terminals.close(m.hostId, m.terminalId)
+          if (m.reqId !== undefined) send({ v: 1, type: 'terminal.closed', reqId: m.reqId })
+          return
+        case 'asks.watch':
+          stopAsks?.()
+          stopAsks = m.on && !closed ? opts.asks.watch((asks) => send({ v: 1, type: 'asks.changed', asks })) : undefined
           return
         default:
           await handleAgent(m)
@@ -375,6 +390,7 @@ export function createWsHandler(opts: WsOptions) {
             revision: a.revision,
             optionId: a.optionId,
           })
+          if (a.reqId) send({ v: 1, type: 'agent.done', reqId: a.reqId })
           return
         case 'agent.answer':
           await opts.deps.respondQuestion(
@@ -444,12 +460,14 @@ export function createWsHandler(opts: WsOptions) {
       opts.workflows.off('notice', onNotice)
       opts.alerts?.off('alert', onAlert)
       browser?.off('pages', onPages)
+      video?.off('video', onVideo)
       computer?.off('computer', onComputer)
       opts.hosts.off('hosts', onHosts)
       opts.hosts.off('tree', onTree)
       opts.watcher.off('agents', onAgents)
       opts.relay.detachAll(viewer)
       opts.agents.detachAll(viewer)
+      stopAsks?.()
       opts.phoneFit.off('fit', onFit)
       opts.phoneFit.detachAll(viewer)
     })

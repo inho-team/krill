@@ -12,7 +12,6 @@ import type { Store } from './store.js'
 export const TERMINAL_PREFIX = 'krill:'
 export const isDaemonTerminal = (terminalId: string) => terminalId.startsWith(TERMINAL_PREFIX)
 
-const KIND = 'daemon'
 const REQUEST_MS = 10_000
 /** 데몬 파일(약 0.7MB)을 느린 망으로 보내는 시간 */
 const UPLOAD_MS = 120_000
@@ -77,7 +76,7 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
   }
 
   start(): void {
-    for (const doc of this.store.listDocs(KIND)) this.track(Link.parse(doc))
+    for (const doc of this.store.daemons.list()) this.track(Link.parse(doc))
   }
 
   stop(): void {
@@ -103,7 +102,7 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
     const { token } = z.object({ token: z.string() }).parse(await res.json())
     const link: Link = { hostId, address, port, token }
     await this.unlink(hostId)
-    this.store.saveDoc(KIND, hostId, link, Date.now())
+    this.store.daemons.save(hostId, link, Date.now())
     this.track(link)
     this.log(`Pitter 데몬 연결: ${hostId.slice(0, 8)}`)
     this.emit('state', hostId)
@@ -115,7 +114,7 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
     if (!found) return
     const { link, conn, screens } = found
     this.live.delete(hostId)
-    this.store.deleteDoc(KIND, hostId)
+    this.store.daemons.delete(hostId)
     conn.stop()
     conn.endStreams()
     for (const ws of screens) ws.terminate()
@@ -229,7 +228,7 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
     if (this.live.get(link.hostId)?.conn !== conn || (link.terminals === false) === !conn.terminals) return
     if (conn.terminals) delete link.terminals
     else link.terminals = false
-    this.store.saveDoc(KIND, link.hostId, link, Date.now())
+    this.store.daemons.save(link.hostId, link, Date.now())
   }
 
   private track(link: Link): void {

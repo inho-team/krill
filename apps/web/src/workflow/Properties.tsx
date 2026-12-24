@@ -1,7 +1,10 @@
 import {
+  REWORK_LIMIT,
+  reviewSources,
   TICKET_STATUSES,
   nodeGroup,
   type Member,
+  type Team,
   type WorkflowEdge,
   type WorkflowNode,
   type WorkflowScope,
@@ -12,7 +15,10 @@ import { useI18n } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
 import { outcomes } from './kinds.js'
 
+import { Targets } from './ProcessDialog.js'
 type Props = {
+  spaces?: { hostId: string; worktreeId: string; label: string }[] | undefined
+  teams?: Team[]
   node: WorkflowNode
   nodes: WorkflowNode[]
   edges: WorkflowEdge[]
@@ -67,6 +73,12 @@ export function Properties(p: Props) {
   const { t } = useI18n()
   const n = p.node
   const c = n.config
+  const eligible = reviewSources(p, n.id)
+  const reviewIds = Array.isArray(c.reviewTargets)
+    ? c.reviewTargets.filter((v): v is string => typeof v === 'string')
+    : []
+  const pinned = c.workspace as { hostId: string; worktreeId: string } | undefined
+  const selected = p.spaces?.findIndex((s) => s.hostId === pinned?.hostId && s.worktreeId === pinned?.worktreeId) ?? -1
   const str = (k: string) => (typeof c[k] === 'string' ? (c[k] as string) : '')
   const num = (k: string) => (typeof c[k] === 'number' ? String(c[k]) : '')
   const set = (k: string, v: unknown) => p.onConfig({ ...c, [k]: v })
@@ -99,11 +111,7 @@ export function Properties(p: Props) {
         {withPrevious && <option value="previous">{t('wf.who.previous')}</option>}
         <option value="assignee">{t('wf.who.assignee')}</option>
         <option value="lead">{t('wf.who.lead')}</option>
-        {p.members.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.name}
-          </option>
-        ))}
+        <Targets teams={p.teams ?? []} members={p.members} />
       </select>
     </Field>
   )
@@ -181,6 +189,73 @@ export function Properties(p: Props) {
         return (
           <>
             {whoSelect(false)}
+            <label style={{ display: 'flex', gap: 6, fontSize: 12, alignItems: 'center' }}>
+              <input
+                type="checkbox"
+                checked={c.chatOnly === true}
+                onChange={(e) => p.onConfig({ ...c, chatOnly: e.target.checked, reviewTargets: undefined })}
+              />
+              {t('wf.chatOnly')}
+            </label>
+            {c.chatOnly !== true && (
+              <Field name="실행 워크트리">
+                <select
+                  aria-label="실행 워크트리"
+                  style={box}
+                  value={pinned ? selected : -2}
+                  onChange={(e) => {
+                    const s = p.spaces?.[Number(e.target.value)]
+                    p.onConfig({
+                      ...c,
+                      chatOnly: false,
+                      workspace: s ? { hostId: s.hostId, worktreeId: s.worktreeId } : undefined,
+                    })
+                  }}
+                >
+                  <option value={-2}>팀 기본 스페이스</option>
+                  {pinned && selected < 0 && (
+                    <option disabled value={-1}>
+                      연결 끊김 · {pinned.worktreeId}
+                    </option>
+                  )}
+                  {p.spaces?.map((s, i) => (
+                    <option key={i} value={i}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+                <small>채팅에서 실행할 때는 승인 화면에서 선택한 워크트리를 모든 작업 단계에 사용합니다.</small>
+              </Field>
+            )}
+            {c.chatOnly !== true && (eligible.length > 0 || reviewIds.length > 0) && (
+              <Field name="검수 실패 시 수정 담당 단계">
+                {[
+                  ...eligible,
+                  ...reviewIds
+                    .filter((id) => !eligible.some((o) => o.id === id))
+                    .map((id) => ({ id, title: '연결이 끊긴 단계 · ' + id })),
+                ].map((src) => (
+                  <label key={src.id} style={{ display: 'flex', gap: 6, fontSize: 12, alignItems: 'center' }}>
+                    <input
+                      type="checkbox"
+                      checked={reviewIds.includes(src.id)}
+                      onChange={(e) => {
+                        const next = e.target.checked ? [...reviewIds, src.id] : reviewIds.filter((id) => id !== src.id)
+                        p.onConfig({ ...c, chatOnly: false, reviewTargets: next.length ? next : undefined })
+                      }}
+                    />
+                    {src.title}
+                  </label>
+                ))}
+                <small>
+                  {reviewIds.length
+                    ? '검수자가 선택한 담당 단계부터 다시 실행합니다. 최대 ' +
+                      REWORK_LIMIT +
+                      '회 수정하며, 통과해야 다음 단계로 넘어갑니다.'
+                    : '수정 담당 단계를 선택하면 이 단계에서 검수합니다.'}
+                </small>
+              </Field>
+            )}
             {longText('instructions', t('wf.instructions'))}
             {number('timeoutMin', t('wf.timeout'), 1, '30')}
           </>
@@ -257,6 +332,17 @@ export function Properties(p: Props) {
         return text('text', t('wf.message'))
       case 'action.http':
         return text('url', t('wf.url'))
+      case 'action.video':
+        return (
+          <>
+            {text('episode', t('wf.episode'))}
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+              <input type="checkbox" checked={c.final === true} onChange={(e) => set('final', e.target.checked)} />
+              {t('wf.videoFinal')}
+            </label>
+            {number('timeoutMin', t('wf.timeout'), 1, '60')}
+          </>
+        )
       default:
         return null
     }

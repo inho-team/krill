@@ -47,6 +47,7 @@ import { openWith, withOldKey } from './old-key.js'
 import { startUpdates } from './updates.js'
 import { APP_TITLE, buildMenu } from './menu.js'
 import { scrcpyJarPath } from './scrcpy-jar.js'
+import { videoEnginePath } from './video-engine.js'
 import { desktopAlerts } from './notify.js'
 import { createTray, type TrayHost } from './tray.js'
 import { loadState, MIN_SIZE, restoreState, saveState } from './window-state.js'
@@ -355,9 +356,12 @@ void app.whenReady().then(async () => {
     ...(hidden ? { tailscale: null, externalPort: 0, cloudflarePort: 0 } : {}),
     scrcpyJarPath: scrcpyJarPath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, here }),
     cliBundle: app.isPackaged ? join(process.resourcesPath, 'cli') : join(here, 'cli'),
+    videoEngine: videoEnginePath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, here }),
     alertLang: () => (ko() ? 'ko' : 'en'),
     onAlert: alerts,
     onLocalWork: (n) => caffeinate.working(n),
+    // 폰에서도 절전 방지를 보고 바꾼다.
+    awake: { get: () => caffeinate.get(), set: (s) => caffeinate.set(s) },
     ...(browser ? { browser } : {}),
   })
   // krill 서버 화면의 메인 프레임에서 온 것만 받는다(다른 출처·하위 프레임·브라우저 페이지는 거절).

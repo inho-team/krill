@@ -1,6 +1,7 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type {
   CliComputerView,
   CliBrowserSpace,
@@ -13,8 +14,12 @@ import type {
   CliTerminal,
   CliTerminalRead,
   CliTicket,
+  CliTool,
+  CliToolSource,
   CliWorktree,
+  VideoJob,
 } from '@pitter/protocol'
+import { toolCanonical } from '@pitter/protocol'
 import type { Io } from '../src/run.js'
 
 export const TOKEN = 'cli-secret-token'
@@ -113,6 +118,45 @@ export const doneTask: CliTask = {
 }
 export const started: CliTaskStarted = { task: work, tell: 'chat', left: 0, setupSkipped: false, baseChanged: false }
 
+export const toolFiles = {
+  'tool.json': JSON.stringify({
+    name: 'pr-summary',
+    description: 'PR 본문 초안을 만든다.',
+    usage: 'pr-summary [--base 브랜치]',
+    run: ['node', 'main.mjs', '--quiet'],
+  }),
+  'main.mjs': 'console.log(1)\n',
+  'lib/util.mjs': 'export const a = 1\n',
+}
+/** 도구 파일을 폴더로 쓴다. */
+export function toolFolder(dir: string, files: Record<string, string> = toolFiles): string {
+  const root = join(dir, 'tool')
+  for (const [rel, body] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, rel)), { recursive: true })
+    writeFileSync(join(root, rel), body)
+  }
+  return root
+}
+export const toolRow: CliTool = {
+  name: 'pr-summary',
+  ref: 'pr-summary',
+  owner: null,
+  runnable: true,
+  state: 'approved',
+  description: 'PR 본문 초안을 만든다.',
+  usage: 'pr-summary [--base 브랜치]',
+  approved: 1,
+  pending: null,
+  reason: null,
+}
+export const toolSource: CliToolSource = {
+  name: 'pr-summary',
+  n: 1,
+  hash: createHash('sha256').update(toolCanonical(toolFiles)).digest('hex'),
+  run: ['node', 'main.mjs', '--quiet'],
+  files: toolFiles,
+}
+
 const computerAt = { hostId: 'h1', host: 'mac', app: { id: 'com.apple.Numbers', name: 'Numbers' } }
 export const view: CliComputerView = {
   ...computerAt,
@@ -152,10 +196,40 @@ function computerReply(name: string): unknown {
   }
 }
 
+export const videoJob: VideoJob = {
+  id: '4f9d922d5c9a',
+  kind: 'render',
+  episode: '/p/ep/episode.json',
+  status: 'done',
+  out: '/p/ep/out.mp4',
+  outputs: [
+    { name: 'out.mp4', bytes: 2_621_440 },
+    { name: 'out.srt', bytes: 512 },
+  ],
+  createdAt: 1,
+  startedAt: 2,
+  endedAt: 3,
+}
+
+function videoReply(pathname: string): unknown {
+  const last = pathname.split('/').at(-1)!
+  if (last === 'status') return { engine: true, ffmpeg: true, whisper: true, uv: true }
+  if (last === 'schema') return { schema: { kinds: ['card', 'chart'] } }
+  if (last === 'check') return { ok: true, lines: 4, scenes: 5, audio: 'ok', totalSecs: 8.2, errors: [], warnings: [] }
+  if (last === 'frame') return { out: '/tmp/frame.png', time: 12.5, frame: 375, scene: 2, kind: 'chart', totalSecs: 30 }
+  if (last === 'draft') return { audio: '/p/ep/draft/audio', lines: 4, totalSecs: 8.2 }
+  return last === 'jobs' ? { jobs: [videoJob] } : { job: videoJob }
+}
+
 /** 서버가 경로마다 주는 응답. */
 export function replyFor(url: string, hasBody = false): unknown {
   const { pathname } = new URL(url, 'http://x')
+  if (pathname.includes('/video/'))
+    return pathname.endsWith('/jobs') && hasBody ? { job: videoJob } : videoReply(pathname)
   if (pathname.includes('/computer/')) return computerReply(pathname.split('/').at(-1)!)
+  if (/\/tools\/[^/]+\/(run|source)$/.test(pathname)) return toolSource
+  if (pathname.endsWith('/tools')) return hasBody ? { tool: toolRow, n: 1, same: false } : { tools: [toolRow] }
+  if (pathname.includes('/tools/')) return { tool: toolRow }
   if (pathname.endsWith('/tasks')) return hasBody ? { started } : { tasks: [work] }
   if (/\/tasks\/[^/]+\/wait$/.test(pathname)) return { task: doneTask, timedOut: false }
   if (pathname.includes('/tasks/')) return { task: work }
@@ -194,6 +268,7 @@ export function rig(
     noFile?: boolean
     stdin?: string
     me?: string
+    exec?: Io['exec']
   } = {},
 ) {
   const dir = mkdtempSync(join(tmpdir(), 'krill cli-'))
@@ -205,7 +280,11 @@ export function rig(
   const io: Io = {
     out: (s) => void (out += s),
     err: (s) => void (err += s),
-    env: { PITTER_USER_DATA: dir, ...(opts.me === undefined ? {} : { ORCA_AGENT_SESSION_ID: opts.me }) },
+    env: {
+      PITTER_USER_DATA: dir,
+      PITTER_TOOL_CACHE: join(dir, 'tool-cache'),
+      ...(opts.me === undefined ? {} : { ORCA_AGENT_SESSION_ID: opts.me }),
+    },
     home: '/nonexistent',
     platform: 'darwin',
     runtime: '/nonexistent/krill',
@@ -213,6 +292,7 @@ export function rig(
     uuid: () => REQUEST,
     now: opts.now ?? Date.now,
     stdin: async () => opts.stdin ?? '',
+    exec: opts.exec ?? (async () => ({ code: 0, timedOut: false, missing: false })),
     fetch: async (input, init) => {
       if (opts.fail) throw opts.fail
       calls.push({

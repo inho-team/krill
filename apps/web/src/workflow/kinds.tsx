@@ -27,9 +27,21 @@ const DEFAULT_CONFIG: Record<NodeKind, Record<string, unknown>> = {
   'trigger.schedule': { daily: '09:00' },
   'trigger.webhook': {},
   'trigger.manual': {},
-  'agent.assign': { who: 'assignee', instructions: '{{ticket.key}} · {{ticket.title}}\n\n{{ticket.body}}' },
-  'agent.review': { who: 'lead', instructions: 'Review the changes for {{ticket.key}} and leave fixes as comments.' },
-  'agent.lead': { who: 'lead', instructions: 'Split {{ticket.title}} into parts and hand them to the team.' },
+  'agent.assign': {
+    chatOnly: false,
+    who: 'assignee',
+    instructions: '{{ticket.key}} · {{ticket.title}}\n\n{{ticket.body}}',
+  },
+  'agent.review': {
+    chatOnly: false,
+    who: 'lead',
+    instructions: 'Review the changes for {{ticket.key}} and leave fixes as comments.',
+  },
+  'agent.lead': {
+    chatOnly: false,
+    who: 'lead',
+    instructions: 'Split {{ticket.title}} into parts and hand them to the team.',
+  },
   'flow.condition': { field: 'tag', equals: '' },
   'flow.parallel': {},
   'flow.loop': { max: 3 },
@@ -42,6 +54,7 @@ const DEFAULT_CONFIG: Record<NodeKind, Record<string, unknown>> = {
   'action.shell': { who: 'previous', command: '' },
   'action.notify': { text: '{{ticket.key}} · {{ticket.title}}' },
   'action.http': { url: '' },
+  'action.video': { episode: '', final: false, timeoutMin: 60 },
 }
 
 export const RUNNABLE = new Set<string>(NODE_KINDS.filter((k) => k.runnable).map((k) => k.kind))

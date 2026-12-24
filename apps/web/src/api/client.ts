@@ -1,5 +1,18 @@
+import type { ChannelAction, ChannelSnapshot } from '@pitter/protocol'
+import type { BotToolsClient } from '../chrome/BotTools.js'
 import type { DictationHeard, HeldFile, SpeechSetup } from '@pitter/protocol'
-import type { CalendarClient, ScheduleChange, ScheduleSnapshot } from '@pitter/protocol'
+import type {
+  CalendarClient,
+  ScheduleChange,
+  ScheduleSnapshot,
+  VideoCheck,
+  VideoCheckRequest,
+  VideoJob,
+  VideoJobCreate,
+  VideoLink,
+  VideoSnapshot,
+  VideoStatus,
+} from '@pitter/protocol'
 import type {
   AdminLockStatus,
   AgentImage,
@@ -343,6 +356,14 @@ export interface PitterClient {
   }
   /** 기기의 엔진 사용량. refresh면 orca가 공급자에 다시 묻는다. */
   usage(hostId: string, refresh: boolean): Promise<HostUsage>
+  /** 봇이 만든 도구. 사용자가 읽고 승인한다. */
+  botTools: BotToolsClient
+  channels: {
+    draft?: (id: string, input: WorkflowInput, request: string) => Promise<WorkflowInput>
+    skills(): Promise<{ name: string; description: string }[]>
+    list(revision: number): Promise<ChannelSnapshot | null>
+    act(action: ChannelAction): Promise<ChannelSnapshot>
+  }
   /** 팀·팀원. 바꾸면 전체 스냅샷이 돌아온다. */
   teams: {
     list(): Promise<TeamsSnapshot>
@@ -372,12 +393,22 @@ export interface PitterClient {
   /** 워크플로우와 실행. 바꾸면 전체 스냅샷이 돌아온다. */
   workflows: {
     list(): Promise<WorkflowsSnapshot>
-    ensure(scope: WorkflowScope, ownerId: string): Promise<WorkflowsSnapshot>
+    ensure(scope: WorkflowScope, ownerId: string, process?: WorkflowInput): Promise<WorkflowsSnapshot>
+    remove(id: string): Promise<WorkflowsSnapshot>
     save(id: string, input: WorkflowInput): Promise<WorkflowsSnapshot>
     setOn(id: string, on: boolean): Promise<WorkflowsSnapshot>
     run(id: string): Promise<WorkflowsSnapshot>
     decide(runId: string, option: string): Promise<WorkflowsSnapshot>
     cancel(runId: string): Promise<WorkflowsSnapshot>
+  }
+  /** 영상 엔진. 파일 경로는 서버가 있는 컴퓨터의 절대 경로다. */
+  video: {
+    snapshot(): Promise<VideoSnapshot>
+    check(q: VideoCheckRequest): Promise<VideoCheck>
+    create(q: VideoJobCreate): Promise<VideoJob>
+    cancel(id: string): Promise<VideoJob>
+    /** 산출물을 재생하거나 받을 주소. 잠시 뒤 만료된다. */
+    link(id: string, name: string): Promise<VideoLink>
   }
 }
 
@@ -834,6 +865,19 @@ export function createHttpClient(
       },
     },
     usage: (h, refresh) => call(`${host(h)}/usage${refresh ? '?refresh=1' : ''}`),
+    botTools: {
+      list: (revision) => call('/api/v1/bot-tools?revision=' + revision),
+      files: (id, n) => call(`/api/v1/bot-tools/${encodeURIComponent(id)}/versions/${n}/files`),
+      // 폰에서는 관리 잠금을 푼 뒤에 바꾼다.
+      act: (action) => admin('/api/v1/bot-tools', { method: 'POST', body: JSON.stringify(action) }),
+    },
+    channels: {
+      draft: (id, input, request) =>
+        call('/api/v1/channels/draft', { method: 'POST', body: JSON.stringify({ id, input, request }) }),
+      skills: () => call('/api/v1/channels/skills'),
+      list: (revision) => call('/api/v1/channels?revision=' + revision),
+      act: (action) => call('/api/v1/channels', { method: 'POST', body: JSON.stringify(action) }),
+    },
     teams: {
       list: () => call('/api/v1/teams'),
       createTeam: (input) => call('/api/v1/teams', { method: 'POST', body: JSON.stringify(input) }),
@@ -871,8 +915,9 @@ export function createHttpClient(
     },
     workflows: {
       list: () => call('/api/v1/workflows'),
-      ensure: (scope, ownerId) =>
-        call('/api/v1/workflows/ensure', { method: 'POST', body: JSON.stringify({ scope, ownerId }) }),
+      remove: (id) => call('/api/v1/workflows/' + encodeURIComponent(id), { method: 'DELETE' }),
+      ensure: (scope, ownerId, process) =>
+        call('/api/v1/workflows/ensure', { method: 'POST', body: JSON.stringify({ scope, ownerId, process }) }),
       save: (id, input) =>
         call(`/api/v1/workflows/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
       setOn: (id, on) =>
@@ -881,6 +926,28 @@ export function createHttpClient(
       decide: (runId, option) =>
         call(`/api/v1/runs/${encodeURIComponent(runId)}/decide`, { method: 'POST', body: JSON.stringify({ option }) }),
       cancel: (runId) => call(`/api/v1/runs/${encodeURIComponent(runId)}/cancel`, { method: 'POST' }),
+    },
+    video: {
+      snapshot: async () => {
+        const [status, list] = await Promise.all([
+          call<VideoStatus>('/api/v1/video/status'),
+          call<{ jobs: VideoJob[] }>('/api/v1/video/jobs'),
+        ])
+        return { status, jobs: list.jobs }
+      },
+      check: (q) => call('/api/v1/video/check', { method: 'POST', body: JSON.stringify(q) }),
+      create: async (q) =>
+        (await call<{ job: VideoJob }>('/api/v1/video/jobs', { method: 'POST', body: JSON.stringify(q) })).job,
+      cancel: async (id) =>
+        (await call<{ job: VideoJob }>(`/api/v1/video/jobs/${encodeURIComponent(id)}/cancel`, { method: 'POST' })).job,
+      link: async (id, name) => {
+        const link = await call<VideoLink>(`/api/v1/video/jobs/${encodeURIComponent(id)}/link`, {
+          method: 'POST',
+          body: JSON.stringify({ name }),
+        })
+        // 서버는 경로만 준다. 다른 주소의 서버에 붙은 창에서도 열리게 한다.
+        return { ...link, url: `${base}${link.url}` }
+      },
     },
   }
 }

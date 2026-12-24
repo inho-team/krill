@@ -1,4 +1,5 @@
-import type { AgentImage, ApiError } from '@pitter/protocol'
+import { buildVisualDocument, newVisualChannel } from '@pitter/orca-client/visual-frame'
+import { VisualPageRequest, type AgentImage, type AgentVisualPage, type ApiError } from '@pitter/protocol'
 import type { Hono } from 'hono'
 import type { HostsService } from './hosts-service.js'
 import { toApiError } from './http.js'
@@ -30,6 +31,25 @@ export function mountVisualRoutes(app: Hono, hosts: HostsService, image: ReadIma
       const { conn, read } = hosts.visualFor(c.req.param('id'))
       const lang = c.req.query('lang') === 'en' ? 'en' : 'ko'
       return c.json(await read(conn, session, file, { lang, signal: c.req.raw.signal }))
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
+  // 폰 앱은 안전한 난수가 없어 틀 문서를 스스로 만들지 못한다. 서버가 만들어 준다.
+  app.post('/api/v1/hosts/:id/visual-page', async (c) => {
+    c.header('cache-control', 'no-store')
+    const body = VisualPageRequest.safeParse(await c.req.json().catch(() => null))
+    if (!body.success)
+      return c.json({ code: 'bad_request', message: 'session, file, theme이 필요하다.' } satisfies ApiError, 400)
+    const { session, file, lang = 'ko', theme } = body.data
+    try {
+      const { conn, read } = hosts.visualFor(c.req.param('id'))
+      const v = await read(conn, session, file, { lang, signal: c.req.raw.signal })
+      if (!v.ok) return c.json(v satisfies AgentVisualPage)
+      const channel = newVisualChannel()
+      const page = buildVisualDocument({ html: v.html, channel, theme, isolated: v.isolated })
+      return c.json({ ok: true, page, channel, isolated: v.isolated, links: v.links } satisfies AgentVisualPage)
     } catch (e) {
       const { status, body } = toApiError(e)
       return c.json(body, status)
