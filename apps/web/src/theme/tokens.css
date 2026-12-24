@@ -583,3 +583,13 @@ a,
     --rail-space: 28px;
   }
 }
+
+.reduce-effects .kr *,
+.reduce-effects .kr *::before,
+.reduce-effects .kr *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  backdrop-filter: none !important;
+  scroll-behavior: auto !important;
+}

@@ -122,6 +122,36 @@ test('절전 방지를 상태 줄에서 바꾸면 실제로 풀리고 저장된�
   await win.keyboard.press('Escape')
 })
 
+test('데스크톱 옵션을 저장하고 메뉴 막대 아이콘을 다시 켠다', async () => {
+  const win = await app.firstWindow()
+  const saved = await win.evaluate(async () => {
+    type Options = { showMenuBarIcon: boolean; updateDelayDays: number; automaticUpdateMode: string }
+    const { desktopOptions: api } = (
+      window as unknown as {
+        pitter: {
+          desktopOptions: {
+            get(): Promise<{ options: Options; canCheck: boolean }>
+            patch(p: Partial<Options>): Promise<{ options: Options }>
+            check(): Promise<boolean>
+          }
+        }
+      }
+    ).pitter
+    const initial = await api.get()
+    const hidden = await api.patch({ showMenuBarIcon: false, updateDelayDays: 14, automaticUpdateMode: 'off' })
+    const restored = await api.patch({ showMenuBarIcon: true })
+    return { initial, hidden, restored, checked: await api.check() }
+  })
+  expect(saved.initial.canCheck).toBe(false)
+  expect(saved.checked).toBe(false)
+  expect(saved.hidden.options.showMenuBarIcon).toBe(false)
+  expect(saved.restored.options).toMatchObject({
+    showMenuBarIcon: true,
+    updateDelayDays: 14,
+    automaticUpdateMode: 'off',
+  })
+  expect(JSON.parse(readFileSync(join(userData, 'desktop-options.json'), 'utf8'))).toEqual(saved.restored.options)
+})
 test('closing window keeps process alive in tray', async () => {
   const win = await app.firstWindow()
   const before = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.id))

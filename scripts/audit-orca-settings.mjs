@@ -159,12 +159,19 @@ for (const [source, key] of Object.entries({
   leftSidebarAppearanceMode: 'leftSidebarAppearanceMode',
   leftSidebarTintColor: 'leftSidebarTintColor',
   leftSidebarTintOpacity: 'leftSidebarTintOpacity',
+  showTitlebarAppName: 'showTitlebarAppName',
+  reduceVisualEffects: 'reduceVisualEffects',
+  checkAgentCliUpdates: 'checkAgentCliUpdates',
   appRailAutoHide: 'appRailAutoHide',
   ctrlTabOrderMode: 'ctrlTabOrderMode',
   terminalScrollbackRows: 'scrollback',
   keybindings: 'bindings',
 }))
   port(source, 'Pitter', key)
+for (const key of ['computerAwakeMode', 'keepScreenOn', 'showMenuBarIcon', 'automaticUpdateMode', 'updateDelayDays'])
+  port(key, '로컬 데스크톱과 업데이트', key)
+port('keepComputerAwakeWhileAgentsRun', '로컬 데스크톱과 업데이트', 'computerAwakeMode / agents')
+port('minimizeToTrayOnClose', '데스크톱 / Windows 앱 메뉴 및 Linux 설정', 'minimizeToTrayOnClose')
 for (const key of [
   'terminalCustomThemes',
   'terminalDividerColorDark',
@@ -446,7 +453,10 @@ walk(parse(join(ui, 'navigation/settings-pages.ts')), (n) => {
     pageMembers.set(label(member), [label(props.group), label(props.titleDefault), loc(member)])
 })
 const destinations = {
-  general: ['일반', '앱 언어와 화면 표시를 설정한다. 기본 작업 공간 정책은 일부만 제공한다.'],
+  general: [
+    '일반, 데스크톱과 업데이트',
+    '앱 언어와 화면 표시, 절전 방지, 메뉴 막대와 업데이트 정책을 설정한다. 기본 작업 공간 정책은 일부만 제공한다.',
+  ],
   'workspace-cleanup': [
     '워크스페이스 정리',
     '기기 기본값과 프로젝트별 규칙, 제외, 미리보기, 다음 실행 시각과 실행 기록을 제공한다. 즉시 삭제와 원격 프로젝트 예외는 남아 있다.',

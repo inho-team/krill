@@ -88,3 +88,71 @@ test('진단 파일은 검토한 집계만 포함하고 알림 미리보기는 �
   await dialog.getByRole('button', { name: 'General', exact: true }).click()
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
+
+test('데스크톱 설정의 절전 방지와 업데이트 정책을 변경하고 상태 줄에서 확인한다', async ({ page }) => {
+  await page.addInitScript(() => {
+    let options = {
+      showMenuBarIcon: true,
+      automaticUpdateMode: 'notify',
+      updateDelayDays: 0,
+      minimizeToTrayOnClose: true,
+    }
+    let power = { mode: 'on', screen: false, active: true }
+    const desktopOptions = {
+      get: async () => ({ options, canCheck: true }),
+      patch: async (p: Partial<typeof options>) => {
+        options = { ...options, ...p }
+        return { options, canCheck: true }
+      },
+      check: async () => {
+        document.body.dataset.updateCheck = 'yes'
+        return true
+      },
+    }
+    Object.assign(window, {
+      pitter: {
+        desktopOptions,
+        platform: 'darwin',
+        appVersion: '0.4.1',
+        sessionToken: '',
+        caffeinate: {
+          get: async () => power,
+          set: async (p: typeof power) => (power = { ...p, active: p.mode === 'on' }),
+        },
+      },
+    })
+  })
+  await page.setViewportSize({ width: 1460, height: 950 })
+  await page.goto('/?mock=1&lang=ko')
+  const d = page.getByRole('dialog', { name: '설정' })
+  const open = async () => {
+    await page.getByRole('button', { name: '설정', exact: true }).click()
+    await d.getByRole('button', { name: '데스크톱과 업데이트' }).click()
+  }
+  await open()
+  await d.getByLabel('제목 표시줄에 앱 이름 표시').uncheck()
+  await expect(page.locator('[data-app-name]')).toHaveCount(0)
+  await d.getByLabel('시각 효과 줄이기').check()
+  await expect(page.locator('html')).toHaveClass(/reduce-effects/)
+  await d.getByLabel('메뉴 막대에 아이콘 표시', { exact: true }).uncheck()
+  await d.getByLabel('컴퓨터 절전 방지', { exact: true }).selectOption('agents')
+  await d.getByLabel('화면도 켜 두기', { exact: true }).check()
+  await expect(page.getByRole('button', { name: '절전 방지 · 에이전트 작업 중' })).toHaveAttribute('data-on', 'false')
+  const mode = d.getByLabel('Pitter 업데이트', { exact: true })
+  const delay = d.getByLabel('출시 후 대기 기간', { exact: true })
+  await mode.selectOption('off')
+  await expect(delay).toBeDisabled()
+  await mode.selectOption('auto')
+  await delay.selectOption('7')
+  await d.getByLabel('에이전트 CLI 업데이트 확인', { exact: true }).uncheck()
+  await d.getByRole('button', { name: '지금 업데이트 확인' }).click()
+  await expect(page.locator('body')).toHaveAttribute('data-update-check', 'yes')
+  await d.screenshot({ path: 'test-results/settings-ko-desktop.png' })
+  await page.keyboard.press('Escape')
+  await open()
+  await expect(mode).toHaveValue('auto')
+  await expect(delay).toHaveValue('7')
+  await expect(d.getByLabel('메뉴 막대에 아이콘 표시', { exact: true })).not.toBeChecked()
+  await d.getByLabel('컴퓨터 절전 방지', { exact: true }).selectOption('off')
+  await expect(d.getByLabel('화면도 켜 두기', { exact: true })).toBeDisabled()
+})

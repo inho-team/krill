@@ -5,6 +5,9 @@ import {
   BROWSER_PLACE,
   NETWORK_GET,
   NETWORK_SET,
+  DESKTOP_GET,
+  DESKTOP_PATCH,
+  UPDATE_NOW,
   CAFFEINATE_GET,
   CAFFEINATE_SET,
   COMMAND_CHANNEL,
@@ -62,6 +65,11 @@ if (location.protocol === 'file:') {
     network: {
       get: () => ipcRenderer.invoke(NETWORK_GET),
       save: (value: unknown) => ipcRenderer.invoke(NETWORK_SET, value),
+    },
+    desktopOptions: {
+      get: () => ipcRenderer.invoke(DESKTOP_GET),
+      patch: (value: unknown) => ipcRenderer.invoke(DESKTOP_PATCH, value),
+      check: () => ipcRenderer.invoke(UPDATE_NOW),
     },
     caffeinate: {
       get: () => ipcRenderer.invoke(CAFFEINATE_GET) as Promise<unknown>,

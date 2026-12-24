@@ -83,6 +83,21 @@ const pages = {
   account: { icon: AgentIcon, items: ['organization'] },
   privacy: { icon: FileIcon, items: ['diagnostics', 'telemetry', 'createReport'] },
   dev: { icon: WrenchIcon, items: ['testNotices', 'devAction', 'devDelete', 'devBehind'] },
+  desktop: {
+    icon: MonitorIcon,
+    items: [
+      'showTitlebarAppName',
+      'reduceVisualEffects',
+      'showMenuBarIcon',
+      'minimizeToTrayOnClose',
+      'computerAwakeMode',
+      'keepScreenOn',
+      'automaticUpdateMode',
+      'updateDelayDays',
+      'checkAgentCliUpdates',
+      'updateNow',
+    ],
+  },
   advanced: { icon: WrenchIcon, items: ['network', 'http1', 'proxy', 'proxyBypass'] },
   floating: { icon: LayersIcon, items: ['floatEnable', 'floatPosition', 'floatStart'] },
   quick: { icon: TerminalIcon, items: ['quickShell', 'quickPrompt', 'quickEnter', 'quickAdd'] },
@@ -173,7 +188,7 @@ const pages = {
 } as const
 export type SettingsSection = keyof typeof pages
 const groups = [
-  ['app', ['general', 'fonts', 'notifications', 'guide', 'privacy', 'advanced', 'dev']],
+  ['app', ['general', 'desktop', 'fonts', 'notifications', 'guide', 'privacy', 'advanced', 'dev']],
   ['workspace', ['conversation', 'terminal', 'linkRouting', 'floating', 'quick', 'editor', 'review', 'shortcuts']],
   [
     'tools',
@@ -225,6 +240,21 @@ export function SettingsNav({
     const title = t(`settings.${id}`)
     if (fold(title).includes(q) || fold(other(`settings.${id}`)).includes(q)) return title
     for (const key of pages[id].items) {
+      if (id === 'desktop') {
+        if ((key === 'computerAwakeMode' || key === 'keepScreenOn') && !window.pitter?.caffeinate) continue
+        if (
+          ['showMenuBarIcon', 'minimizeToTrayOnClose', 'automaticUpdateMode', 'updateDelayDays', 'updateNow'].includes(
+            key,
+          ) &&
+          !window.pitter?.desktopOptions
+        )
+          continue
+        if (
+          (key === 'showMenuBarIcon' && window.pitter?.platform !== 'darwin') ||
+          (key === 'minimizeToTrayOnClose' && window.pitter?.platform === 'darwin')
+        )
+          continue
+      }
       if (!local && key === 'gitDefaults') continue
       if (!local && (key === 'restore' || key === 'pairingQr')) continue
       const label = t(`settings.${key}`)
@@ -253,6 +283,7 @@ export function SettingsNav({
             id === 'providers' ||
             id === 'guide' ||
             id === 'privacy' ||
+            id === 'desktop' ||
             id === 'advanced' ||
             id === 'floating' ||
             id === 'quick' ||

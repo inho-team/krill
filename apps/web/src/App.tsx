@@ -503,6 +503,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               onClose={() => hidePanel('left')}
             >
               <BrandRow
+                showName={usage.settings.showTitlebarAppName}
                 version={window.pitter?.appVersion && version}
                 label={t('panel.closeLeft')}
                 onClose={() => hidePanel('left')}
@@ -989,6 +990,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           <MachineTools
             client={store.client}
             hosts={hosts}
+            checkUpdates={usage.loaded && usage.settings.checkAgentCliUpdates}
             openTerminals={openTerminals}
             notify={store.notify}
             onOpenUrl={(url) => void store.openBrowser(url).catch(store.notify)}

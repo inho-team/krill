@@ -3,6 +3,7 @@ import type { HostSummary, HostUsage, PitterSettings } from '@pitter/protocol'
 /** 테마·강조색을 화면 뿌리(html)에 건다. .kr 토큰은 --pitter-accent를 읽는다. */
 export function applyAppearance(root: HTMLElement, s: PitterSettings, prefersLight: boolean): void {
   const light = s.theme === 'light' || (s.theme === 'system' && prefersLight)
+  root.classList.toggle('reduce-effects', s.reduceVisualEffects)
   root.classList.toggle('light', light)
   // 설치한 앱(PWA)의 상태 표시줄 색도 테마를 따른다.
   root.ownerDocument.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#FAFAF8' : '#272727')

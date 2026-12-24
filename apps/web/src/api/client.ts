@@ -1,3 +1,4 @@
+import type { DesktopOptions } from '@pitter/protocol'
 import type { VisibilityState, VisibilityEdit } from '@pitter/protocol'
 import type { DictationHeard, HeldFile, SpeechSetup } from '@pitter/protocol'
 import type { CalendarClient, ScheduleChange, ScheduleSnapshot } from '@pitter/protocol'
@@ -501,6 +502,11 @@ declare global {
       }
       /** 잠자기 막기(데스크톱 앱만). */
       network?: { get(): Promise<NetworkState>; save(value: NetworkState['settings']): Promise<NetworkState | null> }
+      desktopOptions?: {
+        get(): Promise<DesktopState>
+        patch(value: Partial<DesktopOptions>): Promise<DesktopState>
+        check(): Promise<boolean>
+      }
       caffeinate?: { get(): Promise<AwakeState>; set(s: AwakeSetting): Promise<AwakeState> }
       /** 원격 데스크톱(Windows): 맥북 krill에 붙은 창. */
       remote?: boolean
@@ -510,6 +516,7 @@ declare global {
   }
 }
 
+export type DesktopState = { options: DesktopOptions; canCheck: boolean }
 export type AwakeSetting = { mode: 'on' | 'agents' | 'off'; screen: boolean }
 /** active: 지금 잠자기를 막고 있는지. */
 export type AwakeState = AwakeSetting & { active: boolean }

@@ -1,5 +1,5 @@
 그룹	페이지	이동 대상	Pitter 대응 화면	제공 범위와 남은 작업	페이지 정의	이동 대상 정의
-top	General	general	일반	앱 언어와 화면 표시를 설정한다. 기본 작업 공간 정책은 일부만 제공한다.	navigation/settings-pages.ts:36	navigation/settings-navigation-types.ts:20
+top	General	general	일반, 데스크톱과 업데이트	앱 언어와 화면 표시, 절전 방지, 메뉴 막대와 업데이트 정책을 설정한다. 기본 작업 공간 정책은 일부만 제공한다.	navigation/settings-pages.ts:36	navigation/settings-navigation-types.ts:20
 workspace	Workspaces & input	workspace-cleanup	워크스페이스 정리	기기 기본값과 프로젝트별 규칙, 제외, 미리보기, 다음 실행 시각과 실행 기록을 제공한다. 즉시 삭제와 원격 프로젝트 예외는 남아 있다.	navigation/settings-pages.ts:134	navigation/settings-navigation-types.ts:21
 connections	Integrations	integrations	서비스 연동	Linear, Jira, Bitbucket 연결 상태를 확인하고 등록된 워크스페이스와 사이트를 선택한다. 신규 로그인과 연결 해제는 남아 있다.	navigation/settings-pages.ts:120	navigation/settings-navigation-types.ts:22
 agents	AI Provider Accounts	accounts	연결된 AI, AI 계정 전환, Orca 기기 설정	사용량, 자동 전환, Claude와 Codex의 관리 계정 순서, 네 공급자의 전환 제외를 지원한다. 계정 추가와 인증은 남아 있다.	navigation/settings-pages.ts:57	navigation/settings-navigation-types.ts:23

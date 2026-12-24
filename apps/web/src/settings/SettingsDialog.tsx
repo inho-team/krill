@@ -1,3 +1,4 @@
+import { DesktopPanel } from './DesktopPanel.js'
 import { TaskFilters } from './TaskFilters.js'
 import { Privacy } from './Privacy.js'
 import { DevTools } from './DevTools.js'
@@ -218,6 +219,7 @@ export function SettingsDialog(props: Props) {
             {section === 'floating' && props.floating}
             {section === 'privacy' && props.local && <Privacy hosts={hosts} version={version} />}
             {import.meta.env.DEV && section === 'dev' && props.local && <DevTools />}
+            {section === 'desktop' && props.local && <DesktopPanel />}
             {section === 'advanced' && <Advanced />}
             {section === 'general' && <General {...props} />}
             {section === 'terminal' && <TerminalSettings />}
