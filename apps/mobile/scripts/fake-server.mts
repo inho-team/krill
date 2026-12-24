@@ -205,7 +205,7 @@ const { root: fileRoot, ...diskFiles } = sampleFiles()
 Object.assign(fake.deps.files, diskFiles)
 console.log(`시험 파일: ${fileRoot}`)
 // 그 폴더를 저장소로 만들어 변경과 커밋을 진짜 git으로 답한다.
-const { failPush, ...diskGit } = sampleGit(fileRoot)
+const { failPush, makeConflict, ...diskGit } = sampleGit(fileRoot)
 // 조건부 저장을 아는 orca처럼 보여야 앱이 파일을 고칠 수 있다.
 const connect = fake.deps.hostConnection
 fake.deps.hostConnection = (...args) => {
@@ -341,6 +341,8 @@ const actions = new Map<string, () => unknown>(
     /** push가 거절되게 하거나 되돌린다. */
     pushfail: () => failPush(true),
     pushok: () => failPush(false),
+    /** merge가 충돌로 멈춘 상태를 만든다. */
+    conflict: () => makeConflict(),
     /** 앱이 붙는 포트를 닫고 다시 연다. */
     cut: () => call('PATCH', '/remote', { enabled: false }),
     join: () => call('PATCH', '/remote', { enabled: true }),

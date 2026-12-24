@@ -1,6 +1,6 @@
 // 시험용 서버의 git. 시험 파일 폴더를 진짜 저장소로 만들고 git 명령으로 답한다.
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { OrcaGit } from '@pitter/orca-client'
@@ -9,9 +9,13 @@ import type { GitChange, GitChangeStatus } from '@pitter/protocol'
 import { OrcaRpcError } from '../../../packages/orca-client/src/errors.js'
 
 /** 커밋한 뒤 몇 파일을 고쳐 담은 것, 담지 않은 것, 새 파일이 다 있게 한다. */
-export function sampleGit(
-  root: string,
-): Pick<OrcaGit, 'status' | 'diff' | 'act' | 'history' | 'branches'> & { failPush(on: boolean): void } {
+export function sampleGit(root: string): Pick<
+  OrcaGit,
+  'status' | 'diff' | 'act' | 'history' | 'branches' | 'resolve' | 'discard'
+> & {
+  failPush(on: boolean): void
+  makeConflict(): void
+} {
   const git = (...args: string[]) =>
     execFileSync('git', ['-c', 'user.name=시험', '-c', 'user.email=test@example.invalid', ...args], {
       cwd: root,
@@ -61,9 +65,53 @@ export function sampleGit(
       return ''
     }
   }
+  const merging = () => existsSync(join(root, '.git/MERGE_HEAD'))
+  let conflicts = 0
   return {
     failPush: (on) => {
       pushFails = on
+    },
+    /** 다른 브랜치와 같은 줄을 다르게 고쳐 merge가 충돌로 멈추게 한다. 커밋하지 않은 변경은 stash에 둔다. */
+    makeConflict: () => {
+      const other = `other-${++conflicts}`
+      const edit = (who: string) => {
+        writeFileSync(join(root, 'src/clash.ts'), `export const who = '${who}'\n`)
+        git('add', 'src/clash.ts')
+        git('commit', '-q', '-m', `feat: ${who}가 고친다`)
+      }
+      git('stash', '-q', '-u')
+      edit('바탕')
+      git('switch', '-q', '-c', other)
+      edit('저쪽')
+      git('switch', '-q', '-')
+      edit('이쪽')
+      try {
+        git('merge', other)
+      } catch {
+        // 충돌로 멈추는 것이 목적이다.
+      }
+    },
+    resolve: async (_c, _wt, path, fix) => {
+      if (fix === 'delete') git('rm', '-q', '--', path)
+      else git('add', '--', path)
+    },
+    discard: async (_c, _wt, a) => {
+      const kept: string[] = []
+      for (const path of a.paths) {
+        const tracked = git('ls-files', '--', path).trim() !== ''
+        if (tracked) git('restore', '--worktree', '--', path)
+        else rmSync(join(root, path))
+      }
+      for (const path of a.stagedPaths) {
+        // 담지 않은 수정이 남은 파일은 스테이지에서만 내린다.
+        const dirty = git('diff', '--name-only', '--', path).trim() !== ''
+        const added = git('ls-tree', 'HEAD', '--', path).trim() === ''
+        git('restore', '--staged', '--', path)
+        if (dirty) kept.push(path)
+        else if (added) rmSync(join(root, path))
+        else git('restore', '--worktree', '--', path)
+      }
+      return { kept }
     },
     status: async () => {
       const staged = counts(true)
@@ -73,6 +121,14 @@ export function sampleGit(
         const [x, y] = [line[0]!, line[1]!]
         const path = line.slice(3)
         if (x === '?') changes.push({ path, status: 'U', area: 'untracked' })
+        else if (x === 'U' || y === 'U' || (x === y && (x === 'A' || x === 'D')))
+          // 한쪽이 지운 파일은 남길지 지울지 고르고, 나머지는 고친 뒤 해결함으로 둔다.
+          changes.push({
+            path,
+            status: 'M',
+            area: 'unstaged',
+            conflict: x === 'D' || y === 'D' ? ['keep', 'delete'] : ['resolved'],
+          })
         else {
           if (x !== ' ') changes.push({ path, status: x as GitChangeStatus, area: 'staged', ...staged.get(path) })
           if (y !== ' ') changes.push({ path, status: y as GitChangeStatus, area: 'unstaged', ...unstaged.get(path) })
@@ -92,7 +148,7 @@ export function sampleGit(
         ahead: upstream?.[1] ?? 0,
         behind: upstream?.[0] ?? 0,
         changes,
-        operation: 'unknown',
+        ...(merging() ? { operation: 'merge', run: git('rev-parse', 'MERGE_HEAD').trim() } : { operation: 'unknown' }),
       }
     },
     history: async (_c, _wt, o) => {
@@ -168,7 +224,14 @@ export function sampleGit(
         } catch (e) {
           fail('git.switchBranch', e)
         }
-      } else throw new OrcaRpcError(`git.${a.op}`, 'unsupported', '시험용 서버에는 없는 동작이다.')
+      } else if (a.op === 'continue') {
+        try {
+          git('commit', '-q', '--no-edit')
+        } catch (e) {
+          fail('git.continueConflictOperation', e)
+        }
+      } else if (a.op === 'abort') git('merge', '--abort')
+      else throw new OrcaRpcError(`git.${a.op}`, 'unsupported', '시험용 서버에는 없는 동작이다.')
       return { ok: true }
     },
   }
