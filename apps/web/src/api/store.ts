@@ -3,6 +3,8 @@ import {
   memberSession,
   type Alert,
   type AgentAnswer,
+  type TerminalConversation,
+  type TerminalBinding,
   type AgentHistoryCursor,
   type PromptSuggestion,
   type AgentItem,
@@ -1556,6 +1558,47 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
           void refreshTree(m.hostId)
         })
         .catch(notify)
+    },
+    watchTerminalChat: (
+      { hostId, terminalId }: Pick<Pane, 'hostId' | 'terminalId'>,
+      binding: TerminalBinding,
+      source: string,
+      receive: (page: TerminalConversation | null, replace: boolean) => void,
+    ) => {
+      const ref = { hostId, terminalId }
+      let watchId = newId('watch')
+      let previous: AgentItem[] = []
+      const listen = (m: ServerMessage) => {
+        if (
+          m.type === 'terminal.liveChat' &&
+          m.hostId === hostId &&
+          m.terminalId === terminalId &&
+          m.watchId === watchId
+        ) {
+          let page = m.conversation
+          if (m.reuse) {
+            const { from, count, firstId } = m.reuse
+            if (!page || m.replace || previous[from]?.id !== firstId || from + count > previous.length)
+              return receive(null, false)
+            page = { ...page, items: previous.slice(from, from + count).concat(page.items ?? []) }
+          }
+          previous = page?.items ?? []
+          receive(page, m.replace)
+        }
+      }
+      terminalListeners.add(listen)
+      const start = () => client.send({ v: 1, type: 'terminal.watchChat', ...ref, watchId, binding, source })
+      const reconnect = client.onReconnect(() => {
+        previous = []
+        watchId = newId('watch')
+        start()
+      })
+      start()
+      return () => {
+        reconnect()
+        terminalListeners.delete(listen)
+        if (!state.disconnected) client.send({ v: 1, type: 'terminal.unwatchChat', ...ref, watchId })
+      }
     },
     terminalChat: async (
       { hostId, terminalId }: Pick<Pane, 'hostId' | 'terminalId'>,

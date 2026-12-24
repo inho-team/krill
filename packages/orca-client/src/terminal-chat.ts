@@ -1,3 +1,4 @@
+import { watchTerminalPage, type LiveSink } from './terminal-live.js'
 import { readTerminalPage } from './terminal-history.js'
 import * as z from 'zod'
 import { OrcaRpcError, transportError } from './errors.js'
@@ -54,6 +55,7 @@ export async function resolveTerminalChat(conn: OrcaConnection, handle: string) 
   const target = { sessionId: a.sessionId, incarnation: t.incarnationId, agent: a.agent, status: a.status }
   return {
     target,
+    watch: (source: string, sink: LiveSink) => watchTerminalPage(conn, t, target, source, sink),
     readPage: (cursor?: { source: string; beforeOffset: number }) => readTerminalPage(conn, t, target, cursor),
   }
 }

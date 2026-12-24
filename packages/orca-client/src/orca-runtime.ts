@@ -73,7 +73,7 @@ export type OrcaBundle = {
     params: unknown,
     timeoutMs: number,
     callbacks: RemoteRuntimeTransportCallbacks,
-    options?: { clientCapabilities?: readonly string[]; perMessageDeflate?: boolean },
+    options?: { clientCapabilities?: readonly string[]; perMessageDeflate?: boolean; signal?: AbortSignal },
   ): Promise<RemoteRuntimeTransportSubscription>
   BrowserNetworkTunnelClient: new (options: {
     tunnelGeneration: number

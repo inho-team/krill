@@ -15,13 +15,15 @@ export type TerminalConversation = TerminalBinding & {
   source?: string
   beforeOffset?: number
 }
+const Source = z.string().regex(/^[a-f0-9]{64}$/)
+const Watch = { v: z.literal(1), ...Ref, watchId: z.string().min(1).max(128) }
 const ChatAction = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('probe') }),
   z.object({
     kind: z.literal('read'),
     binding: Binding,
     requireNative: z.boolean().optional(),
-    cursor: z.object({ source: z.string().regex(/^[a-f0-9]{64}$/), beforeOffset: z.int().positive() }).optional(),
+    cursor: z.object({ source: Source, beforeOffset: z.int().positive() }).optional(),
   }),
   z.object({
     kind: z.literal('send'),
@@ -40,6 +42,8 @@ export type TerminalChatAction = z.infer<typeof ChatAction>
 
 /** 화면 → 서버(터미널) */
 export const terminalClientMessages = [
+  z.object({ ...Watch, type: z.literal('terminal.watchChat'), binding: Binding, source: Source }),
+  z.object({ ...Watch, type: z.literal('terminal.unwatchChat') }),
   z.object({ v: z.literal(1), type: z.literal('terminal.chat'), reqId: z.string(), ...Ref, action: ChatAction }),
   z.object({
     v: z.literal(1),
@@ -69,6 +73,17 @@ export const terminalClientMessages = [
 
 /** 서버 → 화면(터미널·기기) */
 export type TerminalServerMessage =
+  | {
+      v: 1
+      type: 'terminal.liveChat'
+      hostId: string
+      terminalId: string
+      watchId: string
+      conversation: TerminalConversation | null
+      replace: boolean
+      /** 같은 구독의 직전 창에서 변경 없이 이어지는 앞부분. */
+      reuse?: { from: number; count: number; firstId: string }
+    }
   | {
       v: 1
       type: 'terminal.conversation'

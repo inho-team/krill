@@ -16,6 +16,7 @@ import {
   type WorkflowsSnapshot,
 } from '@pitter/protocol'
 import { WebSocketServer, type WebSocket } from 'ws'
+import { terminalWatches } from './terminal-live.js'
 import { terminalConversation } from './terminal-chat.js'
 import { instructions } from './assistant.js'
 import { agentCommands, agentPermissionModes, olderAgentPage, readToolOutput } from '@pitter/orca-client'
@@ -153,6 +154,12 @@ export function createWsHandler(opts: WsOptions) {
     const send = (m: ServerMessage) => {
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m))
     }
+    const watches = terminalWatches(
+      (id) => opts.hosts.connection(id),
+      (id) => opts.hosts.capabilities(id),
+      send,
+      () => !closed && !revoked.has(ws) && ws.readyState === ws.OPEN,
+    )
     const viewer: Viewer = { send, bufferedAmount: () => ws.bufferedAmount }
     const inputs = new Map<string, InputQueue>()
     let stopAsks: (() => void) | undefined
@@ -243,6 +250,10 @@ export function createWsHandler(opts: WsOptions) {
 
     const handle = async (m: ClientMessage) => {
       switch (m.type) {
+        case 'terminal.watchChat':
+          return watches.start(m)
+        case 'terminal.unwatchChat':
+          return watches.stop(m, m.watchId)
         case 'terminal.chat': {
           const { hostId, terminalId, reqId, action } = m
           const conversation = isDaemonTerminal(terminalId)
@@ -308,6 +319,7 @@ export function createWsHandler(opts: WsOptions) {
           await opts.terminals.viewport(m.hostId, m.terminalId, m.cols, m.rows)
           return
         case 'terminal.detach': {
+          watches.stop(m)
           const k = `${m.hostId}\u0000${m.terminalId}`
           attachGen.set(k, (attachGen.get(k) ?? 0) + 1)
           phoneTerms.delete(k)
@@ -316,6 +328,7 @@ export function createWsHandler(opts: WsOptions) {
           return
         }
         case 'terminal.close':
+          watches.stop(m)
           opts.relay.detach(viewer, m.hostId, m.terminalId)
           await opts.terminals.close(m.hostId, m.terminalId)
           if (m.reqId !== undefined) send({ v: 1, type: 'terminal.closed', reqId: m.reqId })
@@ -496,6 +509,7 @@ export function createWsHandler(opts: WsOptions) {
 
     ws.on('close', () => {
       closed = true
+      watches.close()
       opts.teams.off('teams', onTeams)
       opts.tickets.off('tickets', onTickets)
       opts.notes.off('notes', onNotes)

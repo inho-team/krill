@@ -11,16 +11,20 @@ const Tab = z.object({
   incarnationId: z.string(),
   agentStatus: z.object({
     agentType: z.string(),
+    state: z.string().optional(),
     orcaSessionId: z.string(),
     providerSession: z.object({ id: z.string().min(1), transcriptPath: z.string().optional() }),
   }),
 })
-const Page = z.object({
+export const Page = z.object({
   hasMore: z.boolean(),
   beforeOffset: z.int().nonnegative(),
   messages: z.array(
     z.object({
       id: z.string().min(1),
+      source: z.enum(['transcript', 'hook', 'scrape']).optional(),
+      transcriptOffset: z.int().nonnegative().optional(),
+      transcriptOrder: z.number().optional(),
       role: z.enum(['user', 'assistant', 'tool', 'reasoning', 'system']),
       timestamp: z.number().nullable(),
       blocks: z.array(
@@ -38,16 +42,24 @@ const Page = z.object({
     }),
   ),
 })
-type Pane = { worktreeId: string; tabId: string; leafId: string; ptyId?: string | null }
-type Target = Pick<TerminalConversation, 'agent' | 'sessionId' | 'incarnation'>
+export type Pane = { worktreeId: string; tabId: string; leafId: string; ptyId?: string | null }
+export type Target = Pick<TerminalConversation, 'agent' | 'sessionId' | 'incarnation'>
 
 // 제공자의 세션 ID와 파일 경로는 웹에서 받거나 웹으로 돌려주지 않는다.
-async function sourceFor(conn: OrcaConnection, pane: Pane, target: Target) {
+export async function sourceFor(
+  conn: OrcaConnection,
+  pane: Pane,
+  target: Target,
+  signal?: AbortSignal,
+): Promise<
+  { source: string; sessionId: string; transcriptPath?: string; status?: TerminalConversation['status'] } | undefined
+> {
   const frame = await callOrca(
     conn,
     'session.tabs.list',
     { worktree: 'id:' + pane.worktreeId },
     z.object({ worktree: z.string(), tabs: z.array(z.unknown()) }),
+    { signal },
   )
   if (frame.worktree !== pane.worktreeId) return
   const matches = frame.tabs.flatMap((raw) => {
@@ -68,7 +80,16 @@ async function sourceFor(conn: OrcaConnection, pane: Pane, target: Target) {
   const source = createHash('sha256')
     .update(JSON.stringify([target.agent, id, transcriptPath]))
     .digest('hex')
-  return { source, sessionId: id, transcriptPath }
+  const state = tab.agentStatus.state
+  const status =
+    state === 'blocked' || state === 'waiting'
+      ? 'attention'
+      : state === 'working'
+        ? 'working'
+        : state === 'done'
+          ? 'idle'
+          : undefined
+  return { source, sessionId: id, transcriptPath, status }
 }
 
 export async function readTerminalPage(
@@ -97,7 +118,7 @@ export async function readTerminalPage(
   return projectPage(page, source.source)
 }
 
-function projectPage(page: z.infer<typeof Page>, source: string) {
+export function projectPage(page: z.infer<typeof Page>, source: string) {
   const items: AgentItem[] = []
   const calls = new Map<string, NonNullable<AgentItem['tool']>>()
   const seen = new Set<string>()

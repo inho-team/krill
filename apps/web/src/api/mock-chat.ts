@@ -3,6 +3,7 @@ import type { AgentImage, AgentItem, AgentPart, AgentQueue, AgentVisual, QueuedM
 /** 화면 시험용 대화. 주소의 chat= 값으로 고른다. 없으면 시안의 견본 대화를 쓴다. */
 export type MockChat = {
   terminalOutput?: string
+  live?: 'live' | 'live-end'
   promptSuggestion?: { id: string; text: string }
   startedAt?: number
   paged?: number
@@ -294,6 +295,7 @@ export function mockChat(kind: string | null): MockChat | undefined {
   if (kind === 'suggestion')
     return { items: [user], working: false, promptSuggestion: { id: 'demo', text: 'Review the changes' } }
   if (kind === 'elapsed') return { items: [user], working: true, startedAt: Date.now() - 65000 }
+  if (kind === 'live' || kind === 'live-end') return { items: [user], working: false, live: kind, paged: 200 }
   if (kind === 'paged') return { ...mockChat('history')!, paged: 200 }
   if (kind === 'rail' || kind === 'history')
     return {

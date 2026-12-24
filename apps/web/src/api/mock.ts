@@ -401,6 +401,7 @@ const MOCK_PIN = '123456'
 export function createMockClient(device = false, chat?: MockChat): PitterClient {
   const listeners = new Set<(m: ServerMessage) => void>()
   let n = 10
+  const watches = new Map<string, ReturnType<typeof setTimeout>>()
   const terminalChats = new Map<string, AgentItem[]>()
   let queue = chat?.queue
   let settings: PitterSettings = DEFAULT_SETTINGS
@@ -865,6 +866,61 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         emit({ v: 1, type: 'agent.done', reqId: m.reqId })
       if (m.type === 'terminal.open')
         emit({ v: 1, type: 'terminal.opened', reqId: m.reqId, hostId: m.hostId, terminalId: `t${++n}` })
+      if (m.type === 'terminal.watchChat' && chat?.live) {
+        const { hostId, terminalId, watchId, source, binding } = m
+        const key = JSON.stringify([hostId, terminalId])
+        const show = (text: string, working: boolean) => {
+          const items: AgentItem[] = [...chat.items, { kind: 'assistant', revision: 0, id: 'live', text }]
+          terminalChats.set(key, items)
+          emit({
+            v: 1,
+            type: 'terminal.liveChat',
+            ...(!working ? { reuse: { from: 0, count: 1, firstId: chat.items[0]!.id } } : {}),
+            watchId,
+            hostId,
+            terminalId,
+            replace: false,
+            conversation: {
+              ...binding,
+              source,
+              items: working ? items : items.slice(1),
+              agent: 'codex',
+              status: working ? 'working' : 'idle',
+            },
+          })
+        }
+        watches.set(
+          watchId,
+          setTimeout(() => {
+            show('Reading…', true)
+            watches.set(
+              watchId,
+              setTimeout(() => {
+                if (chat.live === 'live-end') {
+                  terminalChats.set(key, [
+                    ...chat.items,
+                    { kind: 'assistant', revision: 0, id: 'live', text: 'Read after disconnect' },
+                  ])
+                  emit({
+                    v: 1,
+                    type: 'terminal.liveChat',
+                    watchId,
+                    hostId,
+                    terminalId,
+                    replace: false,
+                    conversation: null,
+                  })
+                } else show('Read complete', false)
+                watches.delete(watchId)
+              }, 600),
+            )
+          }, 100),
+        )
+      }
+      if (m.type === 'terminal.unwatchChat') {
+        clearTimeout(watches.get(m.watchId))
+        watches.delete(m.watchId)
+      }
       if (m.type === 'terminal.chat') {
         const { hostId, terminalId, reqId, action } = m
         const key = JSON.stringify([hostId, terminalId])

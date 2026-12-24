@@ -28,15 +28,71 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
   const [draft, setDraft] = useState('')
   const [reply, setReply] = useState<ReplyTarget>()
   const sendingRef = useRef(false)
-  const requireNative = !!view?.source
+  const source = view?.source
+  const requireNative = !!source
+  const live = useRef(false)
+  const received = useRef(0)
+  const changed = problem === 'changed'
+  useEffect(() => {
+    if (!open || !source || !target || !active || offline || changed) return
+    let cancelled = false
+    let unsubscribe: (() => void) | undefined
+    let retry: ReturnType<typeof setTimeout> | undefined
+    const start = () => {
+      if (cancelled || document.hidden) return
+      unsubscribe = store.watchTerminalChat(
+        { hostId, terminalId },
+        { sessionId: target.sessionId, incarnation: target.incarnation },
+        source,
+        (page, replace) => {
+          if (cancelled) return
+          if (!page || !same(target, page) || page.source !== source) {
+            live.current = false
+            unsubscribe?.()
+            retry = setTimeout(start, 15000)
+            refresh((n) => n + 1)
+            return
+          }
+          live.current = true
+          received.current++
+          if (replace) {
+            setCursor(undefined)
+            setHistoryFailed(false)
+          }
+          setView((prev) => (replace ? page : mergeTerminalPage(prev, page, false)))
+          setProblem(null)
+        },
+      )
+    }
+    const stop = () => {
+      clearTimeout(retry)
+      unsubscribe?.()
+      unsubscribe = undefined
+      live.current = false
+    }
+    const visibility = () => {
+      stop()
+      start()
+    }
+    document.addEventListener('visibilitychange', visibility)
+    start()
+    return () => {
+      cancelled = true
+      document.removeEventListener('visibilitychange', visibility)
+      stop()
+    }
+  }, [open, source, target, active, offline, changed, store, hostId, terminalId])
   const requestPane = { hostId, terminalId }
   useEffect(() => {
     if (offline || !active || terminalId.startsWith('krill:')) return
     let cancelled = false
     let recent = ''
     let timer: ReturnType<typeof setTimeout>
+    let checked = 0
     const poll = async () => {
-      if (!document.hidden) {
+      if (!document.hidden && (cursor || !live.current || Date.now() - checked >= 15000)) {
+        checked = Date.now()
+        const at = received.current
         try {
           const result = await store.terminalChat(
             { hostId, terminalId },
@@ -55,11 +111,15 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
               setProblem('changed')
               return
             }
+            if (!cursor && at !== received.current) {
+              timer = setTimeout(poll, 2200)
+              return
+            }
             if (cursor && (cursor.source !== result.source || (result.beforeOffset ?? 0) >= cursor.beforeOffset))
               throw new Error()
             // 주기적인 갱신에서는 이미 불러온 전체 기록을 다시 직렬화하지 않는다.
             const snapshot = cursor ? '' : JSON.stringify(result)
-            if (cursor || recent !== snapshot) {
+            if (cursor || live.current || recent !== snapshot) {
               recent = snapshot
               setView((prev) => mergeTerminalPage(prev, result, !!cursor))
             }
@@ -84,7 +144,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
             setHistoryFailed(true)
             return
           }
-          if (open) setProblem('readFailed')
+          if (open && at === received.current) setProblem('readFailed')
         }
       }
       if (!cancelled) timer = setTimeout(poll, open ? 2200 : 15000)
