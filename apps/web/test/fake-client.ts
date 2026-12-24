@@ -551,6 +551,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         pushCalls.push('test')
       },
     },
+    terminalFile: async (_h, _w, file) => ({ path: `/tmp/pitter/${file.name}` }),
     holdFile: async (file) => {
       held.push(file)
       if (ext.holdFail) throw ext.holdFail

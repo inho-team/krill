@@ -915,6 +915,38 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         layout,
       )
     },
+    /** 분할한 탭에서 한 칸만 화면에서 뺀다. 터미널은 끝나지 않는다. */
+    leavePane: (tabId: string, pane: Pick<Pane, 'hostId' | 'terminalId'>) => {
+      const tab = state.tabs.find((t) => t.id === tabId)
+      if (tab?.kind !== 'terminal' || tab.panes.length < 2) return
+      sessions.get(paneKey(pane))?.dispose()
+      set({ tabs: state.tabs.map((t) => (t === tab ? withoutPane(tab, pane) : t)) })
+    },
+    /** 끝난 터미널 자리에 같은 워크트리의 새 터미널을 연다. */
+    restartPane: async (pane: Pane) => {
+      const ref =
+        worktreeOf(state, pane.hostId, pane.terminalId) ??
+        (pane.worktreeId ? { hostId: pane.hostId, worktreeId: pane.worktreeId } : undefined)
+      if (!ref) throw new Error('이 터미널의 워크트리를 찾지 못했습니다.')
+      const terminalId = await api.createTerminal(ref)
+      const old = paneKey(pane)
+      const tab = state.tabs.find((t) => t.kind === 'terminal' && t.panes.some((p) => paneKey(p) === old))
+      if (tab?.kind !== 'terminal') return api.attachTerminal(ref.hostId, terminalId, pane.title, ref.worktreeId)
+      const next: Pane = { ...pane, terminalId, worktreeId: ref.worktreeId }
+      set({
+        tabs: state.tabs.map((t) =>
+          t === tab
+            ? {
+                ...tab,
+                panes: tab.panes.map((p) => (paneKey(p) === old ? next : p)),
+                layout: replaceNode(layoutOf(tab), pane.terminalId, terminalId),
+                shown: paneKey(next),
+              }
+            : t,
+        ),
+      })
+      void refreshTree(ref.hostId)
+    },
     togglePaneZoom: (tabId: string) =>
       set({
         tabs: state.tabs.map((t) =>
@@ -1164,21 +1196,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       const tabs = state.tabs
         .map((t) => {
           if (t.kind !== 'terminal') return t
-          const idx = t.panes.findIndex((p) => p.hostId === pane.hostId && p.terminalId === pane.terminalId)
-          if (idx < 0) return t
-          const sizes = t.sizes.filter((_, i) => i !== idx)
-          const total = sizes.reduce((a, b) => a + b, 0) || 1
-          const panes = t.panes.filter((_, i) => i !== idx)
-          return {
-            ...t,
-            panes,
-            layout: restoreLayout(
-              t.layout,
-              panes.map((p) => p.terminalId),
-            ),
-            zoomed: false,
-            sizes: sizes.map((s) => s / total),
-          }
+          return t.panes.some((p) => paneKey(p) === paneKey(pane)) ? withoutPane(t, pane) : t
         })
         .filter((t) => t.kind !== 'terminal' || t.panes.length > 0)
       const activeTabId = tabs.some((t) => t.id === state.activeTabId) ? state.activeTabId : tabs.at(-1)?.id
@@ -1857,6 +1875,24 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     },
   }
   return api
+}
+
+/** 한 칸을 뺀 탭. 남은 칸이 그 자리를 채운다. */
+function withoutPane(tab: TerminalTab, pane: Pick<Pane, 'hostId' | 'terminalId'>): TerminalTab {
+  const keep = tab.panes.map((p) => paneKey(p) !== paneKey(pane))
+  const panes = tab.panes.filter((_, i) => keep[i])
+  const sizes = tab.sizes.filter((_, i) => keep[i])
+  const total = sizes.reduce((a, b) => a + b, 0) || 1
+  return {
+    ...tab,
+    panes,
+    layout: restoreLayout(
+      tab.layout,
+      panes.map((p) => p.terminalId),
+    ),
+    zoomed: false,
+    sizes: sizes.map((s) => s / total),
+  }
 }
 
 export type PitterStore = ReturnType<typeof createPitterStore>

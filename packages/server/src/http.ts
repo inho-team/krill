@@ -17,6 +17,7 @@ import { Hono, type Context } from 'hono'
 import { mountDeviceRoutes } from './device-routes.js'
 import type { DeviceService } from './devices.js'
 import { mountWorktreeFileRoutes } from './file-routes.js'
+import { mountTerminalFileRoutes } from './terminal-files.js'
 import { mountGitRoutes } from './git-routes.js'
 import { mountSettingsRoutes, type SettingsStore } from './settings-routes.js'
 import type { TeamsService } from './teams.js'
@@ -148,6 +149,7 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
   })
   mountGitRoutes(app, hosts)
   mountWorktreeFileRoutes(app, hosts)
+  mountTerminalFileRoutes(app, hosts)
   mountVisualRoutes(app, hosts, opts.chatImage)
   mountSpeechRoutes(app, hosts)
   mountFileRoutes(app, opts.files)

@@ -17,6 +17,8 @@ import { installTerminalKeys } from './terminal-keys.js'
 import { createInputBatcher } from './input.js'
 import { isIOS } from '../pwa/standalone.js'
 import { composeJamo } from './jamo-input.js'
+import { ExitCard } from './ExitCard.js'
+import { attachTools, type TerminalTools } from './terminal-tools.js'
 import { DaemonBanner, GapBanner } from './GapBanner.js'
 import { muteReplies } from './mute-replies.js'
 import { PhoneFitBanner } from './PhoneFitBanner.js'
@@ -89,6 +91,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       .catch(() => store.notify(t('term.titleFailed')))
       .finally(() => setSaving(false))
   }
+  const tools = useRef<TerminalTools | null>(null)
   const pendingPaste = useRef<AbortController | null>(null)
   useEffect(() => {
     const cancel = () => pendingPaste.current?.abort()
@@ -97,6 +100,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
   if (menu && (!active || chat.open || menu.target !== chat.target || !tab)) setMenu(undefined)
   const paste = async () => {
     const term = termRef.current
+    if (!offline && (await tools.current?.pasteImage())) return
     pendingPaste.current?.abort()
     const request = new AbortController()
     pendingPaste.current = request
@@ -126,7 +130,11 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
   const { hostId, terminalId, worktreeId } = pane
   const { settings, light } = usePitterSettings()
   // 모바일은 시안대로 12px 고정, 데스크톱은 설정 글꼴·크기.
-  const font = mobile ? { fontFamily: terminalFontOf(settings).fontFamily, fontSize: 12 } : terminalFontOf(settings)
+  const base = mobile ? { fontFamily: terminalFontOf(settings).fontFamily, fontSize: 12 } : terminalFontOf(settings)
+  // ⌘+·⌘-로 이 칸만 키운 만큼. 설정의 글꼴 크기는 그대로 둔다.
+  const [bigger, setBigger] = useState(0)
+  const font = { ...base, fontSize: Math.min(32, Math.max(8, base.fontSize + bigger)) }
+  const [ended, setEnded] = useState(false)
   const lightRef = useRef(light)
   const fontRef = useRef(font)
   useEffect(() => {
@@ -152,7 +160,8 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       minimumContrastRatio: lightRef.current ? 4.5 : 3,
       allowProposedApi: true,
       macOptionClickForcesSelection: true,
-      vtExtensions: { colorSchemeQuery: false, kittyKeyboard: !mobile },
+      // 데몬 터미널의 질의에는 데몬이 답하는데 아직 이 방식을 모른다.
+      vtExtensions: { colorSchemeQuery: false, kittyKeyboard: !mobile && !terminalId.startsWith('krill:') },
       ...(!mobile ? { scrollbar: { width: 7 } } : {}),
       linkHandler: { activate: openTerminalLink },
       scrollback: 5000,
@@ -174,19 +183,26 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       return { cols: term.cols, rows: term.rows }
     }
     measure()
+    // 다시 그리는 지난 출력에 든 요청이 지금 클립보드를 바꾸지 않게 한다.
+    let replaying = false
     const session = store.connectPane(
       { hostId, terminalId },
       { cols: Math.max(2, term.cols), rows: Math.max(1, term.rows) },
       {
         // reset()은 바로 실행되고 write()는 큐를 거치므로, 지우기도 큐에 넣어(ESC c) 순서를 지킨다.
         reset: () => term.write('\x1bc'),
-        write: (d) => term.write(d),
+        write: (d) => term.write(d, replaying ? () => (replaying = false) : undefined),
         snapshot: (s) => {
+          replaying = true
+          setEnded(false)
           answered = s.answered
           // krill 터미널은 실제 크기로 그려야 글자가 겹치지 않는다(폰이 폰 크기로 쓰는 동안 등).
           if (answered && (s.cols !== term.cols || s.rows !== term.rows)) term.resize(s.cols, s.rows)
         },
-        ended: (reason) => term.write(`\r\n\x1b[2m${endedLabel.current('term.ended', { reason })}\x1b[0m\r\n`),
+        ended: (reason) => {
+          if (reason === 'end') return setEnded(true)
+          term.write(`\r\n\x1b[2m${endedLabel.current('term.ended', { reason })}\x1b[0m\r\n`)
+        },
       },
       phone ? { phone: true } : {},
     )
@@ -200,6 +216,16 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       batcher.push(d)
       term.focus()
     }
+    const attached = attachTools({
+      term,
+      el,
+      store,
+      pane: { hostId, terminalId, title: '', ...(worktreeId ? { worktreeId } : {}) },
+      replaying: () => replaying,
+      send: (d) => batcher.push(d),
+      onFont: (step) => setBigger((n) => (step ? Math.max(-24, Math.min(24, n + step)) : 0)),
+    })
+    tools.current = attached
     // 크기가 바뀌면 100ms 묶어서 한 번만 알린다.
     let timer: ReturnType<typeof setTimeout> | undefined
     const ro = new ResizeObserver(() => {
@@ -219,6 +245,8 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       clearTimeout(timer)
       ro.disconnect()
       jamo?.dispose()
+      attached.dispose()
+      tools.current = null
       batcher.flush()
       onData.dispose()
       session.dispose()
@@ -388,6 +416,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
             style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0 }}
           />
         </div>
+        {ended && !offline && <ExitCard store={store} pane={pane} />}
         {keys && (
           // 조합하던 한글을 먼저 보낸 뒤 단축키를 처리한다.
           <div style={{ flex: 'none' }} onClickCapture={() => finishRef.current()}>

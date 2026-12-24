@@ -301,6 +301,10 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         return { files: [], total: 0, truncated: false }
       },
     },
+    terminalFiles: {
+      image: rec('terminal.image', '/tmp/paste/a.png'),
+      drop: rec('terminal.drop', '.orca/drops/1/a.txt'),
+    },
     ...over,
   }
   /** 모든 기기의 orca 앱이 꺼진 것처럼 한다. */

@@ -108,6 +108,11 @@ export class HostsService extends EventEmitter {
     return { conn: this.connection(id), read: this.deps.readAgentVisual }
   }
 
+  /** 터미널에 붙이는 파일용: 그 기기의 연결과 올리기. */
+  terminalFilesFor(id: string): { conn: OrcaConnection; files: OrcaDeps['terminalFiles'] } {
+    return { conn: this.connection(id), files: this.deps.terminalFiles }
+  }
+
   /** 음성 입력용: 그 기기의 연결과 orca 받아쓰기. */
   speechFor(id: string): { conn: OrcaConnection; speech: OrcaDeps['speech'] } {
     return { conn: this.connection(id), speech: this.deps.speech }

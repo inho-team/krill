@@ -2,7 +2,15 @@ import { paneHint } from '../terminal/pane-shortcuts.js'
 import type { PitterStore, Pane, Tab } from '../api/store.js'
 import type { Translate } from '../i18n/index.js'
 
-export type MenuItem = { label: string; shortcut?: string; danger?: boolean; disabled?: boolean; run(): void }
+/** shortcut은 오른쪽에 옅게 보이는 단축키, line은 위에 긋는 구분선이다. */
+export type MenuItem = {
+  label: string
+  danger?: boolean
+  disabled?: boolean
+  shortcut?: string
+  line?: boolean
+  run(): void
+}
 
 /**
  * 탭 종류마다 문맥 메뉴 항목. 에이전트 탭은 CLI로 이어 보기와 세션 닫기.

@@ -73,6 +73,9 @@ export const QuickCommand = z.discriminatedUnion('kind', [
 ])
 export type QuickCommand = z.infer<typeof QuickCommand>
 
+/** 그 기기에 올린 파일의 경로. */
+export type TerminalFile = { path: string }
+
 /** 화면 → 서버(터미널) */
 export const terminalClientMessages = [
   z.object({
