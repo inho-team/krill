@@ -44,6 +44,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       return e
     },
     listRepos: async () => [{ id: 'repo-1', name: 'krill', path: '/p/krill', hidden: false }],
+    listProjectGroups: async () => [],
     listWorktrees: async () => ({
       truncated: false,
       worktrees: [{ id: 'wt-1', repoId: 'repo-1', branch: 'main', path: '/p/krill', isMain: true }],

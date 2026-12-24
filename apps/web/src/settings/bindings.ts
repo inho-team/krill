@@ -21,6 +21,9 @@ export const actions = [
   'files',
   'git',
   'tickets',
+  'checks',
+  'toggleLeft',
+  'toggleRight',
 ] as const
 export type Action = (typeof actions)[number]
 export type Bindings = Record<Action, string>
@@ -46,9 +49,12 @@ export function defaults(mac: boolean): Bindings {
     equalize: '',
     spaces: '',
     agents: '',
-    files: '',
-    git: '',
+    files: mod + '+Shift+KeyE',
+    git: mod + '+Shift+KeyG',
     tickets: '',
+    checks: '',
+    toggleLeft: mod + '+KeyB',
+    toggleRight: mod + '+KeyL',
   }
 }
 type Key = Pick<KeyboardEvent, 'code' | 'metaKey' | 'altKey' | 'ctrlKey' | 'shiftKey'>

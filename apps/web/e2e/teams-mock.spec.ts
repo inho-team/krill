@@ -5,7 +5,7 @@ const box = async (loc: import('@playwright/test').Locator) => (await loc.boundi
 // 가짜 API로 팀·팀원(시안 2.3·4.1·4.6·4.10·5.1·5.9·5.14절)을 확인한다.
 test('agents tab member rows match mockup and open sessions', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
-  await page.getByRole('tab', { name: /^Bots/ }).click()
+  await page.getByRole('button', { name: 'Bots', exact: true }).click()
   const release = page.getByRole('group', { name: 'Release' })
   await expect(release).toBeVisible()
   const row = release.locator('[data-member="m1"]')
@@ -29,7 +29,7 @@ test('agents tab member rows match mockup and open sessions', async ({ page }) =
 
 test('create a member and a team from the desktop dialogs', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
-  await page.getByRole('tab', { name: /^Bots/ }).click()
+  await page.getByRole('button', { name: 'Bots', exact: true }).click()
   await page.getByRole('button', { name: 'Add bot' }).click()
   const dlg = page.getByRole('dialog', { name: 'New bot' })
   expect(Math.round((await box(dlg)).width)).toBeLessThanOrEqual(540)

@@ -19,18 +19,22 @@ const DRAWER = { left: 'min(300px, 88vw)', right: 'min(380px, 88vw)' }
  */
 export function SidePanel({ side, mode, open, width, label, onClose, children }: Props) {
   const drawer = mode === 'drawer'
+  const dialog = useRef<HTMLElement>(null)
   const close = useRef(onClose)
   useEffect(() => {
     close.current = onClose
   })
   useEffect(() => {
     if (!drawer || !open) return
+    dialog.current?.focus()
     // 서랍 위에 대화 상자가 떠 있으면 Escape는 그 대화 상자의 몫이다.
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && document.querySelectorAll('[role="dialog"]').length === 1) close.current()
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+    }
   }, [drawer, open])
   if (drawer && !open) return null
   const base: CSSProperties = {
@@ -57,6 +61,8 @@ export function SidePanel({ side, mode, open, width, label, onClose, children }:
       />
       <aside
         data-region={side}
+        ref={dialog}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={label}

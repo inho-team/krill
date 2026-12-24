@@ -22,7 +22,7 @@ async function open(page: Page, visual: Visual) {
     Object.assign(window, { pitterMockVisual: { ok: true, isolated: false, links: [], ...v } })
   }, visual)
   await page.goto('/?mock=1&lang=ko&chat=attack')
-  await page.getByRole('tab', { name: /^Bots/ }).click()
+  await page.getByRole('button', { name: 'Bots', exact: true }).click()
   await page.locator('[data-member="m1"] button').first().click()
   await expect(page.locator('iframe')).toBeVisible()
   const home = page.url()

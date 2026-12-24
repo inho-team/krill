@@ -4,7 +4,7 @@ import type { PitterClient } from '../api/client.js'
 import type { WorktreeRef } from '../api/store.js'
 import { useKept } from './kept.js'
 import { useI18n } from '../i18n/index.js'
-import { DotsIcon } from '../theme/icons.js'
+import { DotsIcon, FileIcon, ChevronDown } from '../theme/icons.js'
 import { useLongPress } from '../theme/long-press.js'
 import { STATUS_COLOR } from './ChangeRow.js'
 
@@ -27,6 +27,10 @@ type FilesProps = {
   onOpen(path: string): void
   /** 바뀌면 다시 읽는다(여기서 만들거나 지운 뒤). */
   rev?: number
+  folders?: [ReadonlySet<string>, (next: ReadonlySet<string>) => void]
+  showHidden?: boolean
+  created?: string | undefined
+  onRevealed?(): void
   /** 줄의 문맥 메뉴. 없으면 메뉴를 두지 않는다. */
   onMenu?: ((path: string, folder: boolean, x: number, y: number) => void) | undefined
 }
@@ -41,9 +45,30 @@ export function FilesPanel(p: FilesProps) {
 function FilesTree(p: FilesProps & { worktree: WorktreeRef }) {
   const { t } = useI18n()
   const [dirs, setDirs] = useState<Record<string, FileEntry[]>>({})
-  const [open, setOpen] = useKept<ReadonlySet<string>>(p.client, p.worktree, 'folders', NONE)
+  const own = useKept<ReadonlySet<string>>(p.client, p.worktree, 'folders', NONE)
+  const [open, setOpen] = p.folders ?? own
   const [loaded, setLoaded] = useState(false)
+  const viewport = useRef<HTMLDivElement>(null)
+  const [scroll, saveScroll] = useKept(p.client, p.worktree, 'fileScroll', 0)
+  const { created, onRevealed } = p
   const openRef = useRef(open)
+  const generation = useRef(0)
+  const requests = useRef(new Map<string, number>())
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (!loaded || !viewport.current) return
+    viewport.current.scrollTop = scroll
+  }, [loaded, scroll])
+  useEffect(() => {
+    if (!created) return
+    const row = Array.from(viewport.current?.querySelectorAll<HTMLElement>('[data-file-row]') ?? []).find(
+      (el) => el.dataset.fileRow === created,
+    )
+    if (row) {
+      row.scrollIntoView?.({ block: 'nearest' })
+      onRevealed?.()
+    }
+  }, [dirs, created, onRevealed])
   useEffect(() => {
     openRef.current = open
   })
@@ -55,43 +80,77 @@ function FilesTree(p: FilesProps & { worktree: WorktreeRef }) {
 
   useEffect(() => {
     let live = true
-    const paths = ['', ...openRef.current]
+    const epoch = ++generation.current
+    const folders = new Set(openRef.current)
+    const paths = ['', ...folders]
     void Promise.allSettled(paths.map((d) => client.files.list(worktree.hostId, worktree.worktreeId, d))).then(
       (results) => {
         if (!live) return
         const root = results[0]!
-        if (root.status === 'rejected') return notify(root.reason)
+        if (root.status === 'rejected') {
+          setFailed(true)
+          return notify(root.reason)
+        }
+        setFailed(false)
         const next: Record<string, FileEntry[]> = {}
         results.forEach((r, i) => {
           if (r.status === 'fulfilled') next[paths[i]!] = sortEntries(r.value)
         })
-        setDirs(next)
+        setDirs((old) => {
+          for (const path of openRef.current) if (!folders.has(path) && old[path]) next[path] = old[path]
+          return next
+        })
         setLoaded(true)
       },
     )
     return () => {
+      generation.current = epoch + 1
       live = false
     }
   }, [client, worktree.hostId, worktree.worktreeId, changesKey, notify])
 
+  if (failed)
+    return (
+      <div role="alert" style={{ padding: 16 }}>
+        {t('panel.readError')}
+      </div>
+    )
   if (!loaded) return <div style={{ padding: 24, fontSize: 12, color: 'var(--muted)' }}>{t('git.loading')}</div>
 
-  const statusOf = new Map(p.changes.map((c) => [c.path, c.status === 'U' ? 'A' : c.status]))
+  const statusOf = new Map<string, GitChange['status']>()
+  for (const c of p.changes) {
+    const status = c.status === 'U' ? 'A' : c.status
+    statusOf.set(c.path, status)
+    let parent = c.path
+    while (parent.includes('/')) {
+      parent = parent.slice(0, parent.lastIndexOf('/'))
+      statusOf.set(parent, statusOf.has(parent) && statusOf.get(parent) !== status ? 'M' : status)
+    }
+  }
   const toggle = (path: string) => {
     const next = new Set(open)
     if (next.has(path)) next.delete(path)
     else {
       next.add(path)
+      const current = generation.current
+      const seq = (requests.current.get(path) ?? 0) + 1
+      requests.current.set(path, seq)
       if (!dirs[path])
         client.files
           .list(worktree.hostId, worktree.worktreeId, path)
-          .then((list) => setDirs((d) => ({ ...d, [path]: sortEntries(list) })))
-          .catch(notify)
+          .then((list) => {
+            if (generation.current === current && requests.current.get(path) === seq)
+              setDirs((d) => ({ ...d, [path]: sortEntries(list) }))
+          })
+          .catch((e) => {
+            if (generation.current === current && requests.current.get(path) === seq) notify(e)
+          })
     }
     setOpen(next)
   }
   const rows = (dir: string, depth: number): React.ReactNode[] =>
     (dirs[dir] ?? []).flatMap((e) => {
+      if (p.showHidden === false && e.name.startsWith('.')) return []
       const path = dir ? `${dir}/${e.name}` : e.name
       const status = statusOf.get(path)
       const row = (
@@ -103,27 +162,36 @@ function FilesTree(p: FilesProps & { worktree: WorktreeRef }) {
         >
           <button
             data-file-row={path}
-            className="mono"
+            aria-expanded={e.dir ? open.has(path) : undefined}
+            title={path}
             onClick={() => (e.dir ? toggle(path) : p.onOpen(path))}
             style={{
               flex: 1,
               minWidth: 0,
               display: 'flex',
               alignItems: 'center',
-              gap: 10,
-              padding: `8px 8px 8px ${8 + depth * 16}px`,
+              gap: 5,
+              height: !p.folders ? 36 : 26,
+              padding: `0 6px 0 ${6 + depth * 16}px`,
               fontSize: 12.5,
               textAlign: 'left',
-              color: e.dir ? 'var(--text3)' : 'var(--text4)',
+              color: status ? STATUS_COLOR[status] : e.dir ? 'var(--text3)' : 'var(--text4)',
             }}
           >
-            <span style={{ color: 'var(--muted)', width: 8, flex: 'none' }}>
-              {e.dir ? (open.has(path) ? '▾' : '▸') : '·'}
+            <span aria-hidden style={{ display: 'flex', color: 'var(--muted)', width: 12, flex: 'none' }}>
+              {e.dir && <ChevronDown size={11} style={{ transform: open.has(path) ? '' : 'rotate(-90deg)' }} />}
             </span>
+            {e.dir ? (
+              <svg aria-hidden width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor">
+                <path d="M1.5 4Q1.5 3 2.5 3H6L8 5H14Q15 5 15 6V13H1.5Z" />
+              </svg>
+            ) : (
+              <FileIcon size={13} />
+            )}
             <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {e.name}
             </span>
-            {status && <span style={{ color: STATUS_COLOR[status as GitChange['status']] }}>{status}</span>}
+            {status && <span style={{ color: STATUS_COLOR[status] }}>{status}</span>}
           </button>
           {onMenu && (
             <button
@@ -143,5 +211,13 @@ function FilesTree(p: FilesProps & { worktree: WorktreeRef }) {
       )
       return e.dir && open.has(path) ? [row, ...rows(path, depth + 1)] : [row]
     })
-  return <div style={{ padding: '12px 12px 20px' }}>{rows('', 0)}</div>
+  return (
+    <div
+      ref={viewport}
+      onScroll={(e) => saveScroll(e.currentTarget.scrollTop)}
+      style={{ overflowY: 'auto', minHeight: 0, padding: '4px 8px 20px' }}
+    >
+      {rows('', 0)}
+    </div>
+  )
 }

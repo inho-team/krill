@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import type { HostState, OpenAgent, OrcaConnection, OrcaRepo, OrcaWorktree } from '@pitter/orca-client'
+import type {
+  HostState,
+  OpenAgent,
+  OrcaConnection,
+  OrcaProjectGroup,
+  OrcaRepo,
+  OrcaWorktree,
+} from '@pitter/orca-client'
 import type { HostSummary, TreeRepo, TreeTerminal } from '@pitter/protocol'
 import { TERMINAL_PREFIX, type DaemonLinks } from './daemon-links.js'
 import type { Session } from '@pitter/daemon/protocol'
@@ -170,10 +177,14 @@ export class HostsService extends EventEmitter {
       this.deps.listTerminals(conn),
     ])
     const shown = repos.filter((r) => !r.hidden)
+    // 그룹에 든 저장소가 있을 때만 묻는다. 그룹을 모르는 옛 orca에는 부르지 않게 된다.
+    const groups = shown.some((r) => r.groupId) ? await this.deps.listProjectGroups(conn) : []
     const here = new Set(worktrees.filter((w) => shown.some((r) => r.id === w.repoId)).map((w) => w.id))
     const tree: TreeRepo[] = shown.map((r) => ({
       id: r.id,
       name: r.name,
+      ...(r.folderOnly ? { folderOnly: true as const } : {}),
+      ...groupOf(groups, r.groupId),
       worktrees: worktrees
         .filter((w) => w.repoId === r.id)
         .sort((a, b) => Number(b.isMain) - Number(a.isMain))
@@ -182,6 +193,8 @@ export class HostsService extends EventEmitter {
           branch: w.branch,
           isMain: w.isMain,
           displayName: w.displayName ?? w.branch,
+          ...(w.parentId ? { parentId: w.parentId } : {}),
+          ...(w.pinned ? { pinned: true as const } : {}),
           terminals: [
             ...terminals.filter((t) => t.live && t.worktreeId === w.id).map((t) => ({ id: t.handle, title: t.title })),
             ...sessions.filter((s) => s.worktreeId === w.id).map(daemonTerminal),
@@ -242,6 +255,17 @@ export class HostsService extends EventEmitter {
       }
     }
   }
+}
+
+/** 저장소가 든 그룹. 그룹 안의 그룹은 이름을 이어 한 줄로 보인다. */
+function groupOf(groups: OrcaProjectGroup[], id: string | undefined): Pick<TreeRepo, 'group'> {
+  const path: OrcaProjectGroup[] = []
+  for (let at = groups.find((g) => g.id === id); at && !path.includes(at);) {
+    path.unshift(at)
+    const { parentId } = at
+    at = groups.find((g) => g.id === parentId)
+  }
+  return id && path.length > 0 ? { group: { id, name: path.map((g) => g.name).join(' / ') } } : {}
 }
 
 const daemonTerminal = (s: Session): TreeTerminal => ({

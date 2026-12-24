@@ -30,7 +30,7 @@ test('팀이 없으면 세션이 있어도 팀을 만들라고 안내한다', as
   })
   // 세션은 스페이스 탭에 있고, 목록에 없는 워크트리의 세션도 열 수 있다.
   expect(within(screen.getByRole('group', { name: 'Other sessions' })).getByText('Review PR')).toBeTruthy()
-  fireEvent.click(screen.getByRole('tab', { name: /Bots/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Bots' }))
   expect(screen.queryByText('Review PR')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Create a bot' }))
   expect(screen.getByRole('dialog', { name: 'New bot' })).toBeTruthy()
@@ -56,8 +56,9 @@ test('needs-you count in header', async () => {
     })
   })
   expect(screen.getByRole('button', { name: 'Needs you 1' })).toBeTruthy()
-  // 탭의 수는 세션이 아니라 팀원 수다.
-  expect(screen.getByRole('tab', { name: /Bots/ }).textContent).not.toContain('2')
+  // 제목 옆의 수는 세션이 아니라 팀원 수다.
+  fireEvent.click(screen.getByRole('button', { name: 'Bots' }))
+  expect(screen.getByRole('heading', { name: /^Bots 0/ })).toBeTruthy()
 })
 
 const mem = (id: string, name: string, over: Partial<Member> = {}): Member => ({

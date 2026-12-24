@@ -47,7 +47,7 @@ test('create a member and a team', async () => {
   const wt = page.locator('[data-kind="worktree"]', { hasText: 'krill-conf-' }).first()
   await expect(wt).toBeVisible({ timeout: 20_000 })
   await wt.click()
-  await page.getByRole('tab', { name: /^Bots/ }).click()
+  await page.getByRole('button', { name: 'Bots', exact: true }).click()
 
   await page.getByRole('button', { name: 'Add bot' }).click()
   const dlg = page.getByRole('dialog', { name: 'New bot' })

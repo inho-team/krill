@@ -14,12 +14,12 @@ workspace.selectByIndex	Select Workspace 1–9	Global	global	platformBindings(['
 voice.dictation	Dictation	Global	global	platformBindings(['Mod+E'])	—	src/shared/keybindings/definitions-core-1.ts:167
 view.tasks	Open Tasks	Global	global	platformBindings([])	—	src/shared/keybindings/definitions-core-1.ts:175
 view.plugins	Open Plugins	Global	global	{ darwin: ['Mod+Alt+X'], linux: ['Mod+Shift+Y'], win32: ['Mod+Shift+Y'] }	—	src/shared/keybindings/definitions-core-1.ts:183
-sidebar.left.toggle	Toggle Sidebar	Global	global	platformBindings(['Mod+B'])	—	src/shared/keybindings/definitions-core-1.ts:191
-sidebar.right.toggle	Toggle Right Sidebar	Global	global	platformBindings(['Mod+L'])	—	src/shared/keybindings/definitions-core-1.ts:199
+sidebar.left.toggle	Toggle Sidebar	Global	global	platformBindings(['Mod+B'])	toggleLeft	src/shared/keybindings/definitions-core-1.ts:191
+sidebar.right.toggle	Toggle Right Sidebar	Global	global	platformBindings(['Mod+L'])	toggleRight	src/shared/keybindings/definitions-core-1.ts:199
 sidebar.explorer.toggle	Show Explorer	Global	global	platformBindings(['Mod+Shift+E'])	files	src/shared/keybindings/definitions-core-1.ts:207
 sidebar.search.toggle	Show Search	Global	global	platformBindings(['Mod+Shift+F'])	findText	src/shared/keybindings/definitions-core-1.ts:215
 sidebar.sourceControl.toggle	Show Source Control	Global	global	platformBindings(['Mod+Shift+G'])	git	src/shared/keybindings/definitions-core-1.ts:223
-sidebar.checks.toggle	Show Checks	Global	global	platformBindings([])	—	src/shared/keybindings/definitions-core-1.ts:231
+sidebar.checks.toggle	Show Checks	Global	global	platformBindings([])	checks	src/shared/keybindings/definitions-core-1.ts:231
 sidebar.ports.toggle	Show Ports	Global	global	{ darwin: ['Mod+Shift+I'], linux: [], win32: [] }	—	src/shared/keybindings/definitions-core-1.ts:239
 sidebar.sleepingWorkspaces.toggle	Toggle Sleeping Workspaces	Global	global	platformBindings([])	—	src/shared/keybindings/definitions-core-1.ts:251
 sidebar.focusWorktreeList	Focus worktree list	Global	global	platformBindings(['Mod+Shift+0'])	—	src/shared/keybindings/definitions-core-1.ts:270

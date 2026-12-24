@@ -25,3 +25,11 @@ export function useKept<T>(
   )
   return [values?.has(key) ? (values.get(key) as T) : initial, set]
 }
+
+/** 삭제가 확정된 작업의 초안과 도구 상태만 비운다. */
+export function forgetWorkspace(owner: object, ref: { hostId: string; worktreeId: string }) {
+  const values = all.get(owner)
+  if (!values) return
+  const prefix = JSON.stringify([ref.hostId, ref.worktreeId]).slice(0, -1) + ','
+  for (const key of values.keys()) if (key.startsWith(prefix)) values.delete(key)
+}

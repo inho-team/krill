@@ -9,7 +9,7 @@ async function openFiles(page: Page, width: number, theme = '') {
   await page.setViewportSize({ width, height: 844 })
   await page.goto(`/?mock=1&lang=ko${theme}`)
   if (width < 1100) await page.getByRole('button', { name: '왼쪽 패널 열기' }).click()
-  await page.getByRole('button', { name: '├ docs/release-0.3.1-result' }).click()
+  await page.getByRole('button', { name: 'docs/release-0.3.1-result' }).click()
   if (width < 1100) {
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: '오른쪽 패널 열기' }).click()
@@ -140,7 +140,7 @@ for (const width of [820, 1440])
     await expect(page.getByRole('textbox', { name: 'start.md 편집기' })).toBeFocused()
 
     await files()
-    await row(page, 'docs').click()
+    await expect(row(page, 'docs/guide/start.md')).toBeVisible()
     await row(page, 'docs/guide').click({ button: 'right' })
     await page.getByRole('menuitem', { name: '이름 바꾸기…' }).click()
     await page.keyboard.type('manual')

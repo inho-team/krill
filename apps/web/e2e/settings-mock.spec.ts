@@ -174,7 +174,7 @@ test('Orca 설정을 선택한 기기에만 저장하고 읽기 전용 항목은
 
 test('채팅의 본문 크기와 맞춤법 설정이 열린 채팅에 적용된다', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
-  await page.getByRole('tab', { name: /^Bots/ }).click()
+  await page.getByRole('button', { name: 'Bots', exact: true }).click()
   await page.locator('[data-member="m1"] button').first().click()
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Settings' })
@@ -205,10 +205,11 @@ test('직접 지정한 단축키가 새로고침해도 남고, 중복을 막고 
   await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible()
   await page.keyboard.press('Control+Shift+U')
   await expect(page.getByRole('tab', { name: 'Files', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'Files', exact: true })).toHaveAttribute('title', /Ctrl \+ Shift \+ U/)
   await open()
   await expect(key).toHaveText('Ctrl + Shift + U')
   await dialog.locator('[data-setting="files"]').getByRole('button', { name: 'Reset', exact: true }).click()
-  await expect(key).toHaveText('Unassigned')
+  await expect(key).toHaveText(/^(Ctrl|⌘) \+ Shift \+ E$/)
 })
 
 test('dictation uses a downloaded model on the selected device', async ({ page }) => {

@@ -25,13 +25,19 @@ import { NoHosts } from './chrome/EmptyState.js'
 import { AppRail } from './chrome/AppRail.js'
 import { BrandRow, PanelButton } from './chrome/Header.js'
 import { Notices } from './chrome/Notices.js'
-import { PanelTabs } from './chrome/PanelTabs.js'
+import './chrome/panels.css'
+import { RightToolBar } from './chrome/RightToolBar.js'
+import { usePanelState } from './chrome/usePanelState.js'
+import { tabTarget, workspaceKey } from './chrome/panel-routing.js'
+import { worktreeOf } from './api/store.js'
+import { RefreshIcon, DotsIcon } from './theme/icons.js'
+import { useKept } from './git/kept.js'
 import { usePanelLayout } from './chrome/panel-layout.js'
 import { usePanelWidths } from './chrome/panel-widths.js'
 import { PanelGrip } from './chrome/PanelGrip.js'
 import { RemoteDialog } from './chrome/RemoteDialog.js'
 import { SidePanel } from './chrome/SidePanel.js'
-import { SpacesTree } from './chrome/SpacesTree.js'
+import { SpacesTree, TreeMemory } from './chrome/SpacesTree.js'
 import { StatusBar } from './chrome/StatusBar.js'
 import { tabMenuItems, type MenuItem } from './chrome/tab-menu.js'
 import { TabRow } from './chrome/TabRow.js'
@@ -39,7 +45,7 @@ import { ConflictBar } from './git/ConflictBar.js'
 import { FileDialog, type FileTask } from './git/FileDialog.js'
 import { FilesPanel } from './git/FilesPanel.js'
 import { FindDialog, type FindMode } from './git/FindDialog.js'
-import { ReviewTools } from './git/ReviewBar.js'
+import { ReviewBar, ReviewTools } from './git/ReviewBar.js'
 import { COMMIT_FIELD, GitPanel } from './git/GitPanel.js'
 import { useGit } from './git/useGit.js'
 import { useI18n, type Lang } from './i18n/index.js'
@@ -80,13 +86,33 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const notices = usePitter(store, (s) => s.notices)
   const agents = usePitter(store, (s) => s.agents)
   const agentsAvailable = usePitter(store, (s) => s.agentsAvailable)
+  const [treeMemory] = useState(() => new TreeMemory())
   const [leftTab, setLeftTab] = useState<'agents' | 'spaces'>('spaces')
-  const [rightTab, setRightTab] = useState<'tickets' | 'files' | 'git'>('tickets')
-  const git = useGit(store.client, selected, { full: true, onError: store.notify })
+  const { rightTab: requested, pick: setRightTab, collapsed, fold } = usePanelState(store.client, selected)
+  const repo = selected && trees[selected.hostId]?.find((r) => r.worktrees.some((w) => w.id === selected.worktreeId))
+  const target = repo?.worktrees.find((w) => w.id === selected?.worktreeId)
+  const targetName = repo && target ? repo.name + ' / ' + target.displayName : ''
+  const supportsGit = !repo?.folderOnly && repo?.kind !== 'krill'
+  const rightTab = !supportsGit && (requested === 'git' || requested === 'checks') ? 'files' : requested
+  const disconnected = usePitter(store, (s) => s.disconnected)
+  const offline = selected && (disconnected || hosts.find((h) => h.id === selected.hostId)?.state !== 'connected')
+  const [created, setCreated] = useState<{ key: string; path: string }>()
+  const folders = useKept<ReadonlySet<string>>(store.client, selected, 'folders', new Set<string>())
+  const [showHidden, setShowHidden] = useKept(store.client, selected, 'hidden', true)
+  const git = useGit(store.client, offline || !supportsGit ? undefined : selected, {
+    full: true,
+    onError: store.notify,
+  })
   const [finding, setFinding] = useState<FindMode>()
+  const [findTarget, setFindTarget] = useState(workspaceKey(selected))
+  if (findTarget !== workspaceKey(selected) || (offline && finding)) {
+    setFindTarget(workspaceKey(selected))
+    setFinding(undefined)
+  }
   const closeFind = useCallback(() => setFinding(undefined), [])
   const [fileTask, setFileTask] = useState<{ at: WorktreeRef; task: FileTask }>()
-  const closeFileTask = useCallback(() => setFileTask(undefined), [])
+  if (fileTask && (offline || workspaceKey(fileTask.at) !== workspaceKey(selected))) setFileTask(undefined)
+  const closeFileTask = () => setFileTask((current) => (current === fileTask ? undefined : current))
   /** 화면에서 파일을 만들거나 지울 때마다 늘어난다. */
   const [filesRev, setFilesRev] = useState(0)
   const fileMenu = (path: string, folder: boolean): MenuItem[] => {
@@ -116,9 +142,10 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
 
   const inset = useKeyboardInset()
   const layout = usePanelLayout()
-  const panels = usePanelWidths()
+  const panels = usePanelWidths(collapsed)
+  const docked = (side: 'left' | 'right') => layout[side] === 'docked' && !collapsed[side]
   const grip = (side: 'left' | 'right') =>
-    layout[side] === 'docked' && (
+    docked(side) && (
       <PanelGrip
         side={side}
         label={t(side === 'left' ? 'panel.resizeLeft' : 'panel.resizeRight')}
@@ -132,6 +159,29 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const closeDrawer = useCallback(() => setDrawer(undefined), [])
   if (drawer && layout[drawer] === 'docked') setDrawer(undefined)
 
+  const caller = useRef<HTMLElement | null>(null)
+  const showPanel = (side: 'left' | 'right') => {
+    if (layout[side] === 'drawer') {
+      caller.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      setDrawer(side)
+    } else {
+      fold(side, false)
+      closeDrawer()
+    }
+  }
+  const hidePanel = (side: 'left' | 'right') => {
+    if (layout[side] === 'drawer') closeDrawer()
+    else fold(side, true)
+    const opener = layout[side] === 'drawer' ? caller.current : null
+    requestAnimationFrame(() => {
+      if (opener?.isConnected && opener !== document.body) opener.focus()
+      else document.querySelector<HTMLButtonElement>(`[data-opener="${side}"]`)?.focus()
+    })
+  }
+  const selectTarget = (at?: WorktreeRef) => {
+    if (at && store.hasWorktree(at) && workspaceKey(at) !== workspaceKey(store.get().selectedWorktree))
+      store.selectWorktree(at)
+  }
   useEffect(() => store.start(), [store])
   /** 패널에서 탭을 여는 동작. 서랍이면 가운데가 보이게 닫는다(이미 보던 탭을 다시 골라도). */
   const opening =
@@ -175,11 +225,16 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       const pressed = chord(e)
       if (!pressed) return
       const action = actions.find((k) => bindings[k] === pressed)
-      if (!action) return
+      if (!action || ((action === 'git' || action === 'checks') && !supportsGit)) return
       const target = e.target instanceof Element ? e.target : null
       if (target?.closest('[data-screen-pane]') || document.querySelector('[role="dialog"]:not(aside[data-region])'))
         return
-      if (!navigator.platform.startsWith('Mac') && pressed === 'Control+KeyP' && target?.closest('.xterm')) return
+      if (
+        !navigator.platform.startsWith('Mac') &&
+        ['Control+KeyP', 'Control+KeyB', 'Control+KeyL'].includes(pressed) &&
+        target?.closest('.xterm')
+      )
+        return
       e.preventDefault()
       e.stopPropagation()
       if (e.repeat) return
@@ -208,19 +263,28 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           return
         case 'findFile':
         case 'findText':
-          if (store.get().selectedWorktree) setFinding(action === 'findFile' ? 'name' : 'text')
+          if (offline) store.notify(new Error(t('panel.offline')))
+          else if (store.get().selectedWorktree) setFinding(action === 'findFile' ? 'name' : 'text')
           else store.notify(new Error(t('menu.noWorktree')))
           return
         case 'agents':
         case 'spaces':
           setLeftTab(action)
-          if (layout.left === 'drawer') setDrawer('left')
+          showPanel('left')
           return
+        case 'toggleLeft':
+        case 'toggleRight': {
+          const side = action === 'toggleLeft' ? 'left' : 'right'
+          if (docked(side) || drawer === side) hidePanel(side)
+          else showPanel(side)
+          return
+        }
+        case 'checks':
         case 'git':
         case 'tickets':
         case 'files':
           setRightTab(action)
-          if (layout.right === 'drawer') setDrawer('right')
+          showPanel('right')
           return
         default: {
           const list = action.endsWith('Terminal')
@@ -302,8 +366,10 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   /** Needs you 알약: 나를 기다리는 첫 세션이나 공간을 연다. */
   const openNeedsYou = () => {
     const s = allSessions.find((x) => x.status === 'attention')
-    if (s) store.attachAgent(s.hostId, s.sessionId)
-    else if (waiting[0]) store.openSpace(waiting[0].id)
+    if (s) {
+      selectTarget({ hostId: s.hostId, worktreeId: s.worktreeId })
+      store.attachAgent(s.hostId, s.sessionId)
+    } else if (waiting[0]) store.openSpace(waiting[0].id)
   }
   const running = useMemo(
     () =>
@@ -355,11 +421,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     >
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <AppRail
-          panel={layout.left === 'docked' || drawer === 'left' ? leftTab : undefined}
+          panel={docked('left') || drawer === 'left' ? leftTab : undefined}
           needsYou={needsYou}
           onPanel={(panel) => {
             setLeftTab(panel)
-            if (layout.left === 'drawer') setDrawer('left')
+            showPanel('left')
           }}
           onNeedsYou={opening(openNeedsYou)}
           onBoard={() => setBoard(true)}
@@ -369,29 +435,23 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         />
         {/* 서랍은 레일을 덮지 않는다. */}
         <div style={{ position: 'relative', flex: 1, minWidth: 0, display: 'flex' }}>
-          <SidePanel
-            side="left"
-            mode={layout.left}
-            open={drawer === 'left'}
-            width={panels.widths.left}
-            label={t('panel.left')}
-            onClose={closeDrawer}
-          >
-            <BrandRow />
-            <AssistantButton store={store} />
-            <PanelTabs<'agents' | 'spaces'>
-              tabs={[
-                {
-                  id: 'agents',
-                  label: t('left.agents'),
-                  count: members.length,
-                },
-                { id: 'spaces', label: t('left.spaces'), count: hosts.length },
-              ]}
-              active={leftTab}
-              onPick={setLeftTab}
-              right={
-                leftTab === 'agents' ? (
+          {(docked('left') || drawer === 'left') && (
+            <SidePanel
+              side="left"
+              mode={layout.left}
+              open={drawer === 'left'}
+              width={panels.widths.left}
+              label={t('panel.left')}
+              onClose={() => hidePanel('left')}
+            >
+              <BrandRow label={t('panel.closeLeft')} onClose={() => hidePanel('left')} />
+              <AssistantButton store={store} />
+              <div className="workspace-heading">
+                <h2>
+                  {leftTab === 'agents' ? t('left.agents') : t('left.spaces')}{' '}
+                  <span>{leftTab === 'agents' ? members.length : hosts.length}</span>
+                </h2>
+                {leftTab === 'agents' ? (
                   <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                     <button
                       aria-label={t('left.newTeam')}
@@ -429,47 +489,55 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                       +
                     </button>
                   </span>
-                ) : null
-              }
-            />
-            {leftTab === 'agents' ? (
-              <AgentsPanel
-                agents={workAgents}
-                teams={teams}
-                members={members}
-                spaces={browserSpaces}
-                onSpace={opening(store.openSpace)}
-                onMember={opening(openMember)}
-                onEditMember={setEditing}
-                onEditTeam={setTeamAt}
-                onTeamWorkflow={(id) => void store.openWorkflow('team', id).catch(() => {})}
-                onMemberWorkflow={(id) => void store.openWorkflow('member', id).catch(() => {})}
-                onNewTeam={() => setTeamAt('new')}
-                onNewMember={() => setEditing('new')}
-              />
-            ) : (
-              <SpacesTree
-                empty={<NoHosts onConnectLocal={() => void connectLocal()} onAdd={() => setAdding(true)} />}
-                hosts={hosts}
-                trees={trees}
-                agents={workAgents}
-                spaces={browserSpaces}
-                onSpace={opening(store.openSpace)}
-                onOpenAgent={opening(store.attachAgent)}
-                selected={selected}
-                onSelectWorktree={store.selectWorktree}
-                onNewWorktree={setNewIn}
-                onWorktreeMenu={(at, x, y) =>
-                  setCtx({ items: [{ label: t('wt.remove'), danger: true, run: () => setRemoving(at) }], x, y })
-                }
-                onOpenTerminal={opening(store.attachTerminal)}
-                onNewTerminal={opening((ref: WorktreeRef) => {
-                  store.selectWorktree(ref)
-                  void store.openTerminal(ref, worktreeTitle(store, ref))
-                })}
-              />
-            )}
-          </SidePanel>
+                ) : null}
+              </div>
+              {leftTab === 'agents' ? (
+                <AgentsPanel
+                  agents={workAgents}
+                  teams={teams}
+                  members={members}
+                  spaces={browserSpaces}
+                  onSpace={opening(store.openSpace)}
+                  onMember={opening(openMember)}
+                  onEditMember={setEditing}
+                  onEditTeam={setTeamAt}
+                  onTeamWorkflow={(id) => void store.openWorkflow('team', id).catch(() => {})}
+                  onMemberWorkflow={(id) => void store.openWorkflow('member', id).catch(() => {})}
+                  onNewTeam={() => setTeamAt('new')}
+                  onNewMember={() => setEditing('new')}
+                />
+              ) : (
+                <SpacesTree
+                  memory={treeMemory}
+                  empty={<NoHosts onConnectLocal={() => void connectLocal()} onAdd={() => setAdding(true)} />}
+                  hosts={hosts}
+                  trees={trees}
+                  agents={workAgents}
+                  spaces={browserSpaces}
+                  onSpace={opening(store.openSpace)}
+                  onOpenAgent={opening((host: string, id: string) => {
+                    const a = agents[host]?.find((a) => a.sessionId === id)
+                    if (a) selectTarget({ hostId: host, worktreeId: a.worktreeId })
+                    store.attachAgent(host, id)
+                  })}
+                  selected={selected}
+                  onSelectWorktree={store.selectWorktree}
+                  onNewWorktree={setNewIn}
+                  onWorktreeMenu={(at, x, y) =>
+                    setCtx({ items: [{ label: t('wt.remove'), danger: true, run: () => setRemoving(at) }], x, y })
+                  }
+                  onOpenTerminal={opening((hostId: string, terminalId: string, title: string) => {
+                    selectTarget(worktreeOf(store.get(), hostId, terminalId))
+                    store.attachTerminal(hostId, terminalId, title)
+                  })}
+                  onNewTerminal={opening((ref: WorktreeRef) => {
+                    store.selectWorktree(ref)
+                    void store.openTerminal(ref, worktreeTitle(store, ref))
+                  })}
+                />
+              )}
+            </SidePanel>
+          )}
           {grip('left')}
           <main
             data-region="center"
@@ -485,7 +553,10 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               tabs={tabs}
               members={members}
               activeTabId={activeTabId}
-              onActivate={store.activate}
+              onActivate={(id) => {
+                selectTarget(tabTarget(store.get(), id))
+                store.activate(id)
+              }}
               onClose={store.leaveTab}
               onNewTab={() => setMenuOpen((o) => !o)}
               onSplitRight={() => activeTabId && void store.splitRight(activeTabId)}
@@ -523,19 +594,19 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               }
               onMenuDismiss={closeMenu}
               start={
-                layout.left === 'drawer' && (
-                  <PanelButton side="left" label={t('panel.openLeft')} onClick={() => setDrawer('left')} />
+                !docked('left') && (
+                  <PanelButton side="left" label={t('panel.openLeft')} onClick={() => showPanel('left')} />
                 )
               }
               end={
                 <>
-                  {layout.right === 'drawer' && (
-                    <PanelButton side="right" label={t('panel.openRight')} onClick={() => setDrawer('right')} />
+                  {!docked('right') && (
+                    <PanelButton side="right" label={t('panel.openRight')} onClick={() => showPanel('right')} />
                   )}
                 </>
               }
-              atLeft={layout.left === 'drawer'}
-              atRight={layout.right === 'drawer'}
+              atLeft={!docked('left')}
+              atRight={!docked('right')}
             />
             {tabs.length === 0 ? (
               <div
@@ -572,33 +643,26 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             )}
           </main>
           {grip('right')}
-          <SidePanel
-            side="right"
-            mode={layout.right}
-            open={drawer === 'right'}
-            width={panels.widths.right}
-            label={t('panel.right')}
-            onClose={closeDrawer}
-          >
-            <div className="titlebar-controls" />
-            <PanelTabs<'tickets' | 'files' | 'git'>
-              tabs={[
-                {
-                  id: 'tickets',
-                  label: t('right.tickets'),
-                  count: tickets.filter((k) => k.status !== 'done').length || undefined,
-                },
-                { id: 'files', label: t('right.files') },
-                {
-                  id: 'git',
-                  label: t('right.git'),
-                  ...(gitBadge ? { count: gitBadge, countColor: 'var(--redtext)' } : {}),
-                },
-              ]}
-              active={rightTab}
-              onPick={setRightTab}
-              right={
-                rightTab === 'tickets' ? (
+          {(docked('right') || drawer === 'right') && (
+            <SidePanel
+              side="right"
+              mode={layout.right}
+              open={drawer === 'right'}
+              width={panels.widths.right}
+              label={t('panel.right')}
+              onClose={() => hidePanel('right')}
+            >
+              <div className="titlebar-controls" />
+              <RightToolBar
+                supportsGit={supportsGit}
+                active={rightTab}
+                onPick={setRightTab}
+                onClose={() => hidePanel('right')}
+                gitBadge={gitBadge}
+                tickets={tickets.filter((k) => k.status !== 'done').length}
+                title={rightTab === 'tickets' ? t('right.tickets') : targetName || t('git.noWorktree')}
+              >
+                {rightTab === 'tickets' ? (
                   <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                     <button
                       aria-label={t('ticket.new')}
@@ -621,6 +685,32 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 ) : rightTab === 'files' ? (
                   <span style={{ display: 'flex', alignItems: 'center' }}>
                     <button
+                      title={t('panel.collapse')}
+                      aria-label={t('panel.collapse')}
+                      disabled={!selected || offline || !folders[0].size}
+                      onClick={() => folders[1](new Set())}
+                    >
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                        aria-hidden
+                      >
+                        <path d="M2 3l2 2 2-2M2 13l2-2 2 2M8 4h6M8 12h6M2 8h12" />
+                      </svg>
+                    </button>
+                    <button
+                      title={t('panel.refresh')}
+                      aria-label={t('panel.refresh')}
+                      disabled={!selected || offline}
+                      onClick={() => setFilesRev((n) => n + 1)}
+                    >
+                      <RefreshIcon size={14} />
+                    </button>
+                    <button
                       aria-label={t('find.title')}
                       title={[
                         t('settings.findFile'),
@@ -630,7 +720,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                       ]
                         .filter(Boolean)
                         .join(' · ')}
-                      disabled={!selected}
+                      disabled={!selected || offline}
                       onClick={() => setFinding('name')}
                       style={headButton}
                     >
@@ -639,7 +729,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                     <button
                       aria-label={t('files.new')}
                       title={t('files.new')}
-                      disabled={!selected}
+                      disabled={!selected || offline}
                       onClick={() =>
                         selected && setFileTask({ at: selected, task: { op: 'new', path: '', folder: true } })
                       }
@@ -647,71 +737,117 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                     >
                       <PlusIcon size={14} />
                     </button>
+                    <button
+                      title={t('panel.fileMore')}
+                      aria-label={t('panel.fileMore')}
+                      disabled={!selected || offline}
+                      aria-haspopup="menu"
+                      onClick={(e) => {
+                        const b = e.currentTarget.getBoundingClientRect()
+                        setCtx({
+                          x: b.right,
+                          y: b.bottom,
+                          items: [
+                            {
+                              label: (showHidden ? '✓ ' : '') + t('panel.hidden'),
+                              run: () => setShowHidden(!showHidden),
+                            },
+                          ],
+                        })
+                      }}
+                    >
+                      <DotsIcon size={15} />
+                    </button>
                   </span>
-                ) : rightTab === 'git' && git.status?.branch ? (
-                  <span
-                    className="mono"
-                    title={t('git.currentBranch')}
-                    style={{
-                      alignSelf: 'center',
-                      maxWidth: 150,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                      fontSize: 11,
-                      color: 'var(--green)',
-                    }}
+                ) : rightTab === 'checks' ? null : (
+                  <button
+                    aria-label={t('panel.refresh')}
+                    title={t('panel.refresh')}
+                    disabled={!selected || offline}
+                    onClick={git.refresh}
                   >
-                    {git.status.branch}
-                  </span>
-                ) : null
-              }
-            />
-            {rightTab === 'files' ? (
-              <FilesPanel
-                client={store.client}
-                worktree={selected}
-                changes={git.status?.changes ?? []}
-                notify={store.notify}
-                rev={filesRev}
-                onMenu={(path, folder, x, y) => setCtx({ items: fileMenu(path, folder), x, y })}
-                onOpen={opening((path: string) => selected && store.openFile(selected, path))}
-              />
-            ) : rightTab === 'git' ? (
-              <GitPanel
-                client={store.client}
-                worktree={selected}
-                view={git}
-                review={
-                  selected &&
-                  ((view) => (
-                    <ReviewTools
-                      store={store}
-                      worktree={selected}
-                      git={view}
-                      commitField={COMMIT_FIELD}
-                      onOpened={closeDrawer}
-                    />
-                  ))
-                }
-                conflict={
-                  selected && ((at) => <ConflictBar {...at} store={store} worktree={selected} onOpened={closeDrawer} />)
-                }
-                notify={store.notify}
-                onOpenDiff={opening(
-                  (path: string, source: DiffSource) => selected && store.openFile(selected, path, source),
+                    <RefreshIcon size={14} />
+                  </button>
                 )}
-              />
-            ) : (
-              <TicketsPanel
-                tickets={tickets}
-                members={members}
-                agents={agents}
-                spaces={browserSpaces}
-                onOpen={(id) => setTicketAt({ id })}
-              />
-            )}
-          </SidePanel>
+              </RightToolBar>
+              <div className="tool-body" key={rightTab === 'tickets' ? rightTab : workspaceKey(selected) + rightTab}>
+                {offline && rightTab !== 'tickets' ? (
+                  <div role="status" style={{ padding: 16 }}>
+                    {t('panel.offline')}
+                  </div>
+                ) : rightTab === 'files' ? (
+                  <FilesPanel
+                    client={store.client}
+                    worktree={selected}
+                    changes={git.status?.changes ?? []}
+                    notify={store.notify}
+                    rev={filesRev}
+                    folders={folders}
+                    showHidden={showHidden}
+                    created={created?.key === workspaceKey(selected) ? created.path : undefined}
+                    onRevealed={() => setCreated(undefined)}
+                    onMenu={(path, folder, x, y) => setCtx({ items: fileMenu(path, folder), x, y })}
+                    onOpen={opening((path: string) => selected && store.openFile(selected, path))}
+                  />
+                ) : git.error && (rightTab === 'checks' || rightTab === 'git') ? (
+                  <div role="alert" style={{ padding: 12, overflowWrap: 'anywhere' }}>
+                    {git.error} <button onClick={git.refresh}>{t('compare.retry')}</button>
+                  </div>
+                ) : rightTab === 'checks' ? (
+                  <div style={{ padding: 10 }}>
+                    {selected && git.status ? (
+                      <ReviewBar
+                        key={workspaceKey(selected)}
+                        store={store}
+                        worktree={selected}
+                        git={git}
+                        status={git.status}
+                        checksOnly
+                        commitField={COMMIT_FIELD}
+                        onOpened={closeDrawer}
+                      />
+                    ) : (
+                      t(selected ? 'git.loading' : 'git.noWorktree')
+                    )}
+                  </div>
+                ) : rightTab === 'git' ? (
+                  <GitPanel
+                    client={store.client}
+                    worktree={selected}
+                    view={git}
+                    review={
+                      selected &&
+                      ((view) => (
+                        <ReviewTools
+                          store={store}
+                          worktree={selected}
+                          git={view}
+                          commitField={COMMIT_FIELD}
+                          onOpened={closeDrawer}
+                        />
+                      ))
+                    }
+                    conflict={
+                      selected &&
+                      ((at) => <ConflictBar {...at} store={store} worktree={selected} onOpened={closeDrawer} />)
+                    }
+                    notify={store.notify}
+                    onOpenDiff={opening(
+                      (path: string, source: DiffSource) => selected && store.openFile(selected, path, source),
+                    )}
+                  />
+                ) : (
+                  <TicketsPanel
+                    tickets={tickets}
+                    members={members}
+                    agents={agents}
+                    spaces={browserSpaces}
+                    onOpen={(id) => setTicketAt({ id })}
+                  />
+                )}
+              </div>
+            </SidePanel>
+          )}
         </div>
       </div>
       <StatusBar
@@ -869,12 +1005,27 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           onClose={closeFind}
         />
       )}
-      {fileTask && (
+      {fileTask && !offline && workspaceKey(fileTask.at) === workspaceKey(selected) && (
         <FileDialog
           store={store}
           worktree={fileTask.at}
           task={fileTask.task}
-          onChanged={() => {
+          stillSelected={() =>
+            workspaceKey(store.get().selectedWorktree) === workspaceKey(fileTask.at) &&
+            !store.get().disconnected &&
+            store.get().hosts.some((h) => h.id === fileTask.at.hostId && h.state === 'connected')
+          }
+          onChanged={(path) => {
+            if (workspaceKey(store.get().selectedWorktree) !== workspaceKey(fileTask.at)) return
+            if (path) {
+              const next = new Set(folders[0])
+              const parts = path.split('/')
+              for (let i = 1; i < parts.length; i++) next.add(parts.slice(0, i).join('/'))
+              folders[1](next)
+              if (parts.some((part) => part.startsWith('.'))) setShowHidden(true)
+              setCreated({ key: workspaceKey(fileTask.at), path })
+              closeDrawer()
+            }
             setFilesRev((n) => n + 1)
             git.refresh()
           }}

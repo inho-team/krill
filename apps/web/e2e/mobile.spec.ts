@@ -110,7 +110,7 @@ test('phone agent tab answers', async () => {
   })
   // 세션은 데스크톱 문맥 메뉴로 닫는다(폰에는 세션 닫기가 없다).
   await desktop.goto(E2E_URL)
-  await desktop.getByRole('tab', { name: /Spaces/ }).click()
+  await desktop.getByRole('button', { name: 'Spaces', exact: true }).click()
   await desktop
     .getByText(/Reply with exactly/)
     .first()

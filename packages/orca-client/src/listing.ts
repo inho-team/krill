@@ -3,7 +3,8 @@ import { OrcaRpcError } from './errors.js'
 import { expectShape } from './expect-shape.js'
 import { callOrca, type OrcaConnection } from './rpc.js'
 
-export type OrcaRepo = { id: string; name: string; path: string; hidden: boolean }
+export type OrcaRepo = { id: string; name: string; path: string; hidden: boolean; folderOnly?: true; groupId?: string }
+export type OrcaProjectGroup = { id: string; name: string; parentId?: string }
 export type OrcaWorktree = {
   id: string
   repoId: string
@@ -11,6 +12,9 @@ export type OrcaWorktree = {
   path: string
   isMain: boolean
   displayName?: string
+  /** 부모 워크트리. orca가 지워진 부모와 순환을 걸러 준다. */
+  parentId?: string
+  pinned?: true
 }
 export type OrcaTerminal = { handle: string; worktreeId: string; title: string; live: boolean }
 
@@ -22,8 +26,10 @@ const RepoListShape = z
           id: z.string(),
           path: z.string(),
           displayName: z.string().optional(),
+          kind: z.enum(['folder', 'git']).optional(),
           // 숨긴 시각. 숨기지 않은 저장소에는 없다.
           hiddenAt: z.number().nullish(),
+          projectGroupId: z.string().nullish(),
         })
         .passthrough(),
     ),
@@ -42,10 +48,18 @@ const WorktreeListShape = z
           isMainWorktree: z.boolean(),
           displayName: z.string().optional(),
           isArchived: z.boolean().optional(),
+          parentWorktreeId: z.string().nullish(),
+          isPinned: z.boolean().optional(),
         })
         .passthrough(),
     ),
     truncated: z.boolean().optional(),
+  })
+  .passthrough()
+
+const ProjectGroupListShape = z
+  .object({
+    groups: z.array(z.object({ id: z.string(), name: z.string(), parentGroupId: z.string().nullish() }).passthrough()),
   })
   .passthrough()
 
@@ -73,7 +87,17 @@ export function parseRepos(result: unknown): OrcaRepo[] {
     id: r.id,
     name: r.displayName || baseName(r.path),
     path: r.path,
+    ...(r.kind === 'folder' ? { folderOnly: true as const } : {}),
     hidden: typeof r.hiddenAt === 'number',
+    ...(r.projectGroupId ? { groupId: r.projectGroupId } : {}),
+  }))
+}
+
+export function parseProjectGroups(result: unknown): OrcaProjectGroup[] {
+  return expectShape('projectGroup.list', result, ProjectGroupListShape).groups.map((g) => ({
+    id: g.id,
+    name: g.name,
+    ...(g.parentGroupId ? { parentId: g.parentGroupId } : {}),
   }))
 }
 
@@ -90,6 +114,8 @@ export function parseWorktrees(result: unknown): { worktrees: OrcaWorktree[]; tr
         path: w.path,
         isMain: w.isMainWorktree,
         ...(w.displayName ? { displayName: w.displayName } : {}),
+        ...(w.parentWorktreeId ? { parentId: w.parentWorktreeId } : {}),
+        ...(w.isPinned ? { pinned: true as const } : {}),
       })),
   }
 }
@@ -113,6 +139,10 @@ const Any = z.unknown()
 
 export async function listRepos(conn: OrcaConnection): Promise<OrcaRepo[]> {
   return parseRepos(await callOrca(conn, 'repo.list', {}, Any))
+}
+
+export async function listProjectGroups(conn: OrcaConnection): Promise<OrcaProjectGroup[]> {
+  return parseProjectGroups(await callOrca(conn, 'projectGroup.list', undefined, Any))
 }
 
 export async function listWorktrees(conn: OrcaConnection, repoId?: string) {

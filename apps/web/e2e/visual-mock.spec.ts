@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 // 그림이 20개 든 대화(가짜 API). 바닥 고정, 읽던 자리, 동시에 떠 있는 틀의 수를 본다.
 async function open(page: Page) {
   await page.goto('/?mock=1&lang=ko&chat=visuals')
-  await page.getByRole('tab', { name: /^Bots/ }).click()
+  await page.getByRole('button', { name: 'Bots', exact: true }).click()
   await page.locator('[data-member="m1"] button').first().click()
   await expect(page.locator('iframe').last()).toBeVisible()
 }

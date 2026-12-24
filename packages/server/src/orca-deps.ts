@@ -21,6 +21,7 @@ export type OrcaDeps = {
   hostConnection: (conn: OrcaConnection) => HostConnectionLike
   assistantWorktree: typeof orca.assistantWorktree
   listRepos: typeof orca.listRepos
+  listProjectGroups: typeof orca.listProjectGroups
   listWorktrees: typeof orca.listWorktrees
   listTerminals: typeof orca.listTerminals
   createTerminal: typeof orca.createTerminal
@@ -97,6 +98,7 @@ export function realOrcaDeps(): OrcaDeps {
     hostConnection: (conn) => orca.HostConnection.forOrca(conn),
     assistantWorktree: orca.assistantWorktree,
     listRepos: orca.listRepos,
+    listProjectGroups: orca.listProjectGroups,
     listWorktrees: orca.listWorktrees,
     listTerminals: orca.listTerminals,
     createTerminal: orca.createTerminal,

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { UnexpectedOrcaResponse } from '../src/expect-shape.js'
-import { parseRepos, parseTerminals, parseTerminalsPage, parseWorktrees } from '../src/listing.js'
+import { parseProjectGroups, parseRepos, parseTerminals, parseTerminalsPage, parseWorktrees } from '../src/listing.js'
 import { repoListFixture, terminalListFixture, worktreeListFixture } from './fixtures/listing.js'
 
 test('저장소 목록: 이름은 displayName, 없으면 폴더 이름. 숨김을 읽는다', () => {
@@ -68,4 +68,41 @@ test('터미널 목록이 잘렸는지 읽는다. 값이 없으면 잘리지 않
     truncated: true,
   })
   expect(parseTerminalsPage({ terminals: [] })).toEqual({ terminals: [], truncated: false })
+})
+
+test('워크트리 목록: 부모와 즐겨찾기를 읽고, 없거나 null이면 넣지 않는다', () => {
+  const [main, child] = worktreeListFixture.worktrees
+  const { worktrees } = parseWorktrees({
+    worktrees: [
+      { ...main, parentWorktreeId: null, isPinned: false },
+      { ...child, parentWorktreeId: main!.id, isPinned: true },
+    ],
+  })
+  expect(worktrees[0]).not.toHaveProperty('parentId')
+  expect(worktrees[0]).not.toHaveProperty('pinned')
+  expect(worktrees[1]).toMatchObject({ parentId: main!.id, pinned: true })
+})
+
+test('저장소 그룹: 저장소의 그룹 id와 그룹 목록을 읽는다', () => {
+  const [repo] = repoListFixture.repos
+  expect(parseRepos({ repos: [{ ...repo, projectGroupId: 'g1' }] })[0]!.groupId).toBe('g1')
+  expect(parseRepos({ repos: [{ ...repo, projectGroupId: null }] })[0]).not.toHaveProperty('groupId')
+  expect(
+    parseProjectGroups({
+      groups: [
+        { id: 'g1', name: '업무', parentGroupId: null, tabOrder: 1 },
+        { id: 'g2', name: '웹', parentGroupId: 'g1', tabOrder: 2 },
+      ],
+    }),
+  ).toEqual([
+    { id: 'g1', name: '업무' },
+    { id: 'g2', name: '웹', parentId: 'g1' },
+  ])
+  expect(() => parseProjectGroups({ groups: [{ id: 'g1' }] })).toThrow(/projectGroup\.list/)
+})
+
+test('일반 폴더만 Git 도구에서 제외한다', () => {
+  const repo = { id: 'f', path: '/test/f' }
+  expect(parseRepos({ repos: [{ ...repo, kind: 'folder' }] })[0]?.folderOnly).toBe(true)
+  expect(parseRepos({ repos: [{ ...repo, kind: 'git' }] })[0]?.folderOnly).toBeUndefined()
 })

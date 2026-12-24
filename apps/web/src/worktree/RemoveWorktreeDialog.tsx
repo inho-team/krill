@@ -1,3 +1,4 @@
+import { forgetWorkspace } from '../git/kept.js'
 import { needsForce, type RemovalCheck } from '@pitter/protocol'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isDeclined } from '../admin/unlock.js'
@@ -66,7 +67,10 @@ export function RemoveWorktreeDialog(p: { store: PitterStore; at: WorktreeAt; ph
     if (!check) return
     const ref = { hostId, worktreeId }
     const tabs = store.worktreeTabs(ref)
-    const closeTabs = () => tabs.forEach(store.closeTab)
+    const closeTabs = () => {
+      forgetWorkspace(store.client, { hostId, worktreeId })
+      tabs.forEach(store.closeTab)
+    }
     const reselect = store.unselectWorktree(ref)
     /** 창을 닫은 뒤 실패하면 알림으로 알린다. */
     const fail = (message: string) => (open.current ? setError(message) : store.notify(new Error(message)))
