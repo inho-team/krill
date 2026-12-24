@@ -1067,6 +1067,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
                           ...(chat.claudeTerminal
                             ? []
                             : [{ kind: 'command' as const, name: 'permissions', opensInTerminal: true as const }]),
+                          { kind: 'command' as const, name: 'clear' },
                           { kind: 'command' as const, name: 'status', opensInTerminal: true as const },
                           { kind: 'command' as const, name: 'review', opensInTerminal: true as const },
                         ],

@@ -89,3 +89,18 @@ test('파일만 보내는 요청에서 보관한 첨부가 없으면 전송하�
   await terminalConversation({}, caps, 'h', action, connected, files)
   expect(mocks.sendTerminalChat).toHaveBeenCalledWith({}, 'h', binding, '', connected, files)
 })
+
+test('최근 기록이 밀려도 명령 직전 행의 ID를 유지하고 같은 본문끼리 구분한다', async () => {
+  const ids = async (...texts: string[]) => {
+    mocks.readTerminalChat.mockResolvedValue({
+      limited: true,
+      entries: texts.map((text) => ({ kind: 'message', role: 'user', text })),
+    })
+    return (await terminalConversation({}, caps, 'h', read, () => true))!.items!.map((item) => item.id)
+  }
+  const before = await ids('a', 'b', 'b')
+  expect(new Set(before).size).toBe(3)
+  const after = await ids('b', 'b', 'c')
+  expect(after.slice(0, 2)).toEqual(before.slice(1))
+  expect(after[2]).not.toBe(before[2])
+})

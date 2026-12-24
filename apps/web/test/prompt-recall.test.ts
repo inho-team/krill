@@ -1,3 +1,5 @@
+import { commandRows } from '../src/terminal/terminal-history.js'
+import { translator } from '../src/i18n/index.js'
 import { test, expect } from 'vitest'
 import { recallPrompt } from '../src/agent/prompt-recall.js'
 import type { AgentItem } from '@pitter/protocol'
@@ -32,10 +34,12 @@ test('터미널 명령을 시각 순서로 합치고 대화에 남은 같은 명
     { ...row('3', 'b'), observedAt: 5 },
   ]
   const commands = [
-    { ...row('c', '/status'), observedAt: 2 },
-    { ...row('d', '/help'), observedAt: 4 },
+    { id: 'c', text: '/status', sentAt: 2, after: '1' },
+    { id: 'd', text: '/help', sentAt: 4, after: '2' },
   ]
-  expect(recallPrompt(items, '3', 'b', true, commands)?.text).toBe('/help')
-  expect(recallPrompt(items, 'd', '/help', true, commands)?.id).toBe('2')
-  expect(recallPrompt(items, '2', '/status', true, commands)?.text).toBe('a')
+  const projected = commandRows(items, commands, translator('en'))
+  expect(projected.items.map((item) => item.text)).toEqual(['a', 'Ran /status', 'Ran /help', 'b'])
+  expect(recallPrompt(projected.recall, '3', 'b', true)?.text).toBe('/help')
+  expect(recallPrompt(projected.recall, 'd', '/help', true)?.id).toBe('2')
+  expect(recallPrompt(projected.recall, '2', '/status', true)?.text).toBe('a')
 })

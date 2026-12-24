@@ -452,6 +452,7 @@ export const ko: Record<MessageKey, string> = {
   'term.next': '다음 일치 항목',
   'term.toChat': '채팅으로 전환',
   'term.toTerminal': '터미널로 전환',
+  'term.ran': '{command} 명령을 실행했습니다.',
   'term.limited': '이전 대화나 긴 메시지의 일부가 생략되었습니다.',
   'term.attention': '터미널에서 대기 중인 요청을 확인하세요.',
   'term.changed': '세션이 바뀌었습니다. 터미널로 돌아가서 확인하세요.',

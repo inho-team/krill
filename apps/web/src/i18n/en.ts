@@ -454,6 +454,7 @@ export const en = {
   'term.next': 'Next match',
   'term.toChat': 'Switch to chat',
   'term.toTerminal': 'Switch to terminal',
+  'term.ran': 'Ran {command}',
   'term.limited': 'Some earlier messages or long entries are omitted.',
   'term.attention': 'Check the terminal for a pending request.',
   'term.changed': 'This session changed. Return to the terminal before sending.',

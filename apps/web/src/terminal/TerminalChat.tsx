@@ -14,7 +14,7 @@ import type { Navigation } from '../agent/VirtualRows.js'
 import { useStick } from '../agent/use-stick.js'
 import { useI18n } from '../i18n/index.js'
 import { MessagesSquare, SquareTerminal } from 'lucide-react'
-import { sameTerminal as same, mergeTerminalPage } from './terminal-history.js'
+import { sameTerminal as same, mergeTerminalPage, commandRows } from './terminal-history.js'
 import './terminal-chat.css'
 
 /** 가려진 터미널은 계속 출력을 받는다. 대화 기록만 활성 탭에서 갱신한다. */
@@ -225,6 +225,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     view.status === 'attention'
   const send = async (text: string, files: File[], fromComposer = false) => {
     if (!target || !open || blocked || memory.pending || (!text.trim() && !files.length)) return false
+    const sentAt = Date.now()
     const outgoing = fromComposer ? memory.draft : undefined
     const done = memory.beginSend()
     setSending(true)
@@ -251,8 +252,9 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
       }
       accepted = true
       // TUI가 직접 처리한 명령은 대화에 남지 않을 수 있다.
-      if (fromComposer && !files.length && /^\/\S+/.test(text.trim())) {
-        memory.rememberCommand(target, text)
+      const token = text.split(/\s/, 1)[0]
+      if (!files.length && (!fromComposer || target.commands?.some((c) => token === '/' + c.name))) {
+        memory.rememberCommand(target, text.trim(), sentAt, view?.items?.at(-1)?.id)
       }
       if (outgoing && outgoing === memory.draft) memory.saveDraft()
       refresh((n) => n + 1)
@@ -338,7 +340,10 @@ export function TerminalChat({
   const scroller = useRef<HTMLDivElement>(null)
   const log = useRef<HTMLDivElement>(null)
   const box = useRef<ComposerHandle>(null)
-  const { target, open, view, draft, problem, history, hostId, terminalImage } = chat
+  const { target, open, view, draft, problem, hostId, terminalImage } = chat
+  const commands = same(target, chat.memory.sentCommands?.identity) ? chat.memory.sentCommands?.items : undefined
+  const projected = useMemo(() => commandRows(view?.items ?? [], commands, t), [view?.items, commands, t])
+  const history = projected.atClearBoundary ? undefined : chat.history
   const visuals = useMemo<VisualSource>(
     () => ({
       scroller,
@@ -556,7 +561,7 @@ export function TerminalChat({
               reply={(item) => {
                 box.current?.reply(item)
               }}
-              items={view?.items ?? []}
+              items={projected.items}
               scroller={scroller}
               log={log}
               stick={stick}
@@ -584,7 +589,7 @@ export function TerminalChat({
                 <AgentItems
                   visuals={visuals}
                   paged={!!view.source}
-                  items={view.items ?? []}
+                  items={projected.items}
                   working={view.status === 'working'}
                   mobile={mobile}
                   offline
@@ -611,10 +616,7 @@ export function TerminalChat({
               ref={box}
               {...chat.picker}
               terminalDraft={draft}
-              recallItems={view?.items}
-              recallCommands={
-                same(target, chat.memory.sentCommands?.identity) ? chat.memory.sentCommands?.items : undefined
-              }
+              recallItems={projected.recall}
               agentName={name}
               working={false}
               busy={chat.blocked}

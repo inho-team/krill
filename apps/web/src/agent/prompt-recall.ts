@@ -3,29 +3,16 @@ import type { AgentItem } from '@pitter/protocol'
 type Entry = { id: string; text: string }
 
 // 대화가 갱신돼도 현재 위치는 메시지 ID로 찾는다. 임시 항목이 교체됐을 때만 본문으로 찾는다.
-export function recallPrompt(
-  items: readonly AgentItem[],
-  recalled: string | undefined,
-  draft: string,
-  back: boolean,
-  commands: readonly AgentItem[] = [],
-) {
+export function recallPrompt(items: readonly AgentItem[], recalled: string | undefined, draft: string, back: boolean) {
   if (!recalled && (draft || !back)) return
   const entries: Entry[] = []
-  const add = (item: AgentItem) => {
+  for (const item of items) {
+    if (item.kind !== 'user' || item.excludeFromRecall) continue
     const text = item.text?.trim()
-    if (!text) return
+    if (!text) continue
     if (entries.at(-1)?.text === text) entries.pop()
     entries.push({ id: item.id, text })
   }
-  let cursor = 0
-  for (const item of items) {
-    if (item.kind !== 'user' || item.excludeFromRecall) continue
-    while (cursor < commands.length && (commands[cursor]!.observedAt ?? 0) < (item.observedAt ?? 0))
-      add(commands[cursor++]!)
-    add(item)
-  }
-  for (; cursor < commands.length; cursor++) add(commands[cursor]!)
   if (!recalled) return entries.at(-1)
   let index = entries.findIndex((e) => e.id === recalled)
   if (index < 0) index = entries.findLastIndex((e) => e.text === draft)

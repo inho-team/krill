@@ -1,4 +1,4 @@
-import { sameTerminal } from '../terminal/terminal-history.js'
+import { sameTerminal, type TerminalCommand } from '../terminal/terminal-history.js'
 import {
   equalizeLayout,
   locate,
@@ -63,7 +63,7 @@ import { createDrafts, type Draft, unsaved } from './drafts.js'
 
 export type ChatIdentity = TerminalBinding & { agent: string }
 class PaneMemory {
-  sentCommands?: { identity: ChatIdentity; items: AgentItem[] }
+  sentCommands?: { identity: ChatIdentity; items: TerminalCommand[] }
   reading?: {
     identity: ChatIdentity
     source: string | undefined
@@ -82,15 +82,12 @@ class PaneMemory {
   switchView?: { open: boolean; disabled: boolean; identity: ChatIdentity; addQuote(quote: string): void; run(): void }
 
   private commandSequence = 0
-  rememberCommand(target: ChatIdentity, text: string) {
+  rememberCommand(target: ChatIdentity, text: string, sentAt: number, after: string | undefined) {
     const { sessionId, incarnation, agent } = target
     const previous = sameTerminal(target, this.sentCommands?.identity) ? (this.sentCommands?.items ?? []) : []
     this.sentCommands = {
       identity: { sessionId, incarnation, agent },
-      items: [
-        ...previous.slice(-7),
-        { kind: 'user', id: 'command:' + ++this.commandSequence, revision: 0, text, observedAt: Date.now() },
-      ],
+      items: [...previous.slice(-7), { id: 'command:' + ++this.commandSequence, text, sentAt, after }],
     }
   }
   saveReading(value?: PaneMemory['reading']) {

@@ -60,7 +60,6 @@ type Props = CommandSource & {
   terminalDraft?: ReturnType<typeof useComposerDraft>
   onReveal?(id: string): void
   ref?: Ref<ComposerHandle>
-  recallCommands?: readonly AgentItem[] | undefined
   recallItems?: readonly AgentItem[] | undefined
   suggestion?: PromptSuggestion | undefined
   onDraftInput?(): void
@@ -450,7 +449,7 @@ export function Composer(p: Props) {
               ) {
                 const back = e.key === 'ArrowUp'
                 if (!onEdge(field, back)) return
-                const next = recallPrompt(p.recallItems, prompt.recalled, text, back, p.recallCommands)
+                const next = recallPrompt(p.recallItems, prompt.recalled, text, back)
                 if (!next) return
                 e.preventDefault()
                 commands.dismiss()
