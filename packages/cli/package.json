@@ -1,5 +1,5 @@
 {
-  "name": "@krill/cli",
+  "name": "@pitter/cli",
   "private": true,
   "type": "module",
   "exports": {
@@ -10,7 +10,7 @@
     "test": "vitest run --dir test"
   },
   "dependencies": {
-    "@krill/protocol": "workspace:*",
+    "@pitter/protocol": "workspace:*",
     "zod": "~4.6.7"
   }
 }

@@ -1,4 +1,4 @@
-import { SCRCPY_JAR_SHA256 } from '@krill/server'
+import { SCRCPY_JAR_SHA256 } from '@pitter/server'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'

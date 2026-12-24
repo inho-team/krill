@@ -1,4 +1,4 @@
-import type { WhoAmI } from '@krill/protocol'
+import type { WhoAmI } from '@pitter/protocol'
 import { useState } from 'react'
 import { ApiFailure } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'

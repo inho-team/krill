@@ -1,6 +1,6 @@
-import type { DeviceListResponse, EmulatorDeviceSummary } from '@krill/protocol'
+import type { DeviceListResponse, EmulatorDeviceSummary } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
-import type { KrillStore } from '../api/store.js'
+import type { PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { PhoneIcon } from '../theme/icons.js'
 import { Group, Sheet, SheetItem } from './NewTabSheet.js'
@@ -17,7 +17,7 @@ export function DeviceSheet({
   onClose,
   onOpened,
 }: {
-  store: KrillStore
+  store: PitterStore
   hostId: string
   onClose(): void
   onOpened?(): void

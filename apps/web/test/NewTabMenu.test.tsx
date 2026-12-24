@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { App } from '../src/App.js'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { NewTabMenu } from '../src/terminal/NewTabMenu.js'
 import { installBridge, removeBridge } from './browser-bridge.js'
@@ -26,7 +26,7 @@ test('only Terminal item is enabled', () => {
 
 test('menu closes and new tab becomes active', async () => {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   render(
     <I18nProvider lang="en">
       <App store={store} version="0" renderTab={(tab) => <div data-testid={`body-${tab.id}`} />} />
@@ -54,7 +54,7 @@ test('menu closes and new tab becomes active', async () => {
 
 test('start agent opens an agent tab on the selected worktree', async () => {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   render(
     <I18nProvider lang="en">
       <App store={store} version="0" renderTab={() => null} />
@@ -82,7 +82,7 @@ test('Browser는 데스크톱 앱에서만 켜지고 새 탭을 연다', async (
     const fake = fakeClient({ hosts: [connectedHost()] })
     const r = render(
       <I18nProvider lang="en">
-        <App store={createKrillStore(fake.client)} version="0" renderTab={() => null} />
+        <App store={createPitterStore(fake.client)} version="0" renderTab={() => null} />
       </I18nProvider>,
     )
     await flush()

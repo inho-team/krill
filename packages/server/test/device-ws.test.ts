@@ -1,11 +1,11 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { OrcaRpcError } from '@krill/orca-client'
-import type { DeviceListResponse, DeviceStatus, RemoteStatus } from '@krill/protocol'
+import { OrcaRpcError } from '@pitter/orca-client'
+import type { DeviceListResponse, DeviceStatus, RemoteStatus } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import WebSocket from 'ws'
-import { startKrillServer } from '../src/index.js'
+import { startPitterServer } from '../src/index.js'
 import { deviceFakes, until } from './device-fakes.js'
 import { fakeOrca } from './fake-orca.js'
 import { TOKEN } from './helpers.js'
@@ -21,7 +21,7 @@ async function start() {
   f.state.devices = [{ backend: 'android', id: 'Pixel_9', name: 'Pixel 9', state: 'shutdown' }]
   f.state.adbDevices = [{ serial: 'emulator-5554', state: 'device' }]
   f.state.avdNames = { 'emulator-5554': 'Pixel_9' }
-  const server = await startKrillServer({
+  const server = await startPitterServer({
     dataDir: mkdtempSync(join(tmpdir(), 'krill-devws-')),
     sessionToken: TOKEN,
     port: 0,

@@ -7,7 +7,7 @@ import {
   type RemovedWorktree,
   type RemoveWorktree,
   type TreeWorktree,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { settled } from './cli-messages.js'
 import { hashContents, sha256 } from './git-contents.js'
 import { isDaemonTerminal } from './daemon-links.js'

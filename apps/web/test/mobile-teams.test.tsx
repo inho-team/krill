@@ -1,7 +1,7 @@
-import { DEFAULT_PERSONALITY, type Member, type Team } from '@krill/protocol'
+import { DEFAULT_PERSONALITY, type Member, type Team } from '@pitter/protocol'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { Notices } from '../src/chrome/Notices.js'
 import { TeamsScreen } from '../src/mobile/TeamsScreen.js'
@@ -38,7 +38,7 @@ async function setup() {
   const fake = fakeClient({ hosts: [connectedHost()] })
   fake.teams.teams = [team()]
   fake.teams.members = [member(), member({ id: 'm2', name: '도윤', engine: 'codex', session: undefined })]
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   await flush()
   act(() =>

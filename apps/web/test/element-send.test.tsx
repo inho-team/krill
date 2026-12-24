@@ -1,8 +1,8 @@
-import { elementMessage, type BrowserSpaceView, type PickedElement } from '@krill/protocol'
+import { elementMessage, type BrowserSpaceView, type PickedElement } from '@pitter/protocol'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ApiFailure } from '../src/api/client.js'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { BrowserPane } from '../src/browser/BrowserPane.js'
 import { SpacePane } from '../src/browser/SpacePane.js'
 import { I18nProvider } from '../src/i18n/index.js'
@@ -44,7 +44,7 @@ const space: BrowserSpaceView = {
 
 async function rig(kind: 'mine' | 'space' = 'mine') {
   const fake = fakeClient({ hosts: [connectedHost()] })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   await flush()
   const push = (pages = [page('me-p1')], spaces = [space]) =>

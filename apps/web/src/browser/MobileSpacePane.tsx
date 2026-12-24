@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import type { KrillStore, SpaceTab } from '../api/store.js'
+import type { PitterStore, SpaceTab } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { BackIcon, CopyIcon, KeyboardIcon, RefreshIcon } from '../theme/icons.js'
 import { AskCard } from './AskCard.js'
@@ -7,7 +7,7 @@ import { ScreenView, type ScreenHandle } from './ScreenView.js'
 import { pageLabel, useSpace } from './useSpace.js'
 
 /** 폰에서 보는 에이전트 공간(시안 5.4절). 이어받으면 화면 전송으로 조작한다. */
-export function MobileSpacePane({ store, tab, active }: { store: KrillStore; tab: SpaceTab; active: boolean }) {
+export function MobileSpacePane({ store, tab, active }: { store: PitterStore; tab: SpaceTab; active: boolean }) {
   const { t } = useI18n()
   const s = useSpace(store, tab)
   const [typing, setTyping] = useState(false)

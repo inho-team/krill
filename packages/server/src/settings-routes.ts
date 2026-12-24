@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, mergeSettings, SettingsPatch, type ApiError, type KrillSettings } from '@krill/protocol'
+import { DEFAULT_SETTINGS, mergeSettings, SettingsPatch, type ApiError, type PitterSettings } from '@pitter/protocol'
 import type { Hono } from 'hono'
 import type { HostsService } from './hosts-service.js'
 import { toApiError } from './http.js'
@@ -11,7 +11,7 @@ export type SettingsStore = {
 const KEY = 'krill.settings'
 
 /** 저장된 설정(옛 형식이어도 기본값과 합친다). */
-export function readSettings(store: SettingsStore): KrillSettings {
+export function readSettings(store: SettingsStore): PitterSettings {
   return mergeSettings(DEFAULT_SETTINGS, store.getSetting<unknown>(KEY, null))
 }
 

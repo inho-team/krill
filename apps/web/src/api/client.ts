@@ -1,5 +1,5 @@
-import type { DictationHeard, HeldFile, SpeechSetup } from '@krill/protocol'
-import type { CalendarClient, ScheduleChange, ScheduleSnapshot } from '@krill/protocol'
+import type { DictationHeard, HeldFile, SpeechSetup } from '@pitter/protocol'
+import type { CalendarClient, ScheduleChange, ScheduleSnapshot } from '@pitter/protocol'
 import type {
   AdminLockStatus,
   AgentVisual,
@@ -51,7 +51,7 @@ import type {
   HostComputerOff,
   HostSummary,
   HostUsage,
-  KrillSettings,
+  PitterSettings,
   MemberInput,
   MemberPatch,
   PairCode,
@@ -75,7 +75,7 @@ import type {
   Unlocked,
   UnlockStatus,
   WhoAmI,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { createUnlockGate, sendAdmin, type UnlockGate } from '../admin/unlock.js'
 
 /** 기기 WS가 화면에 주는 것: 상태(JSON), 프레임(바이너리, ArrayBuffer), 닫힘(닫기 코드). */
@@ -105,7 +105,7 @@ export type BrowserScreenHandlers = {
 export type BrowserScreenConnection = { send(m: BrowserScreenInput): void; close(): void }
 
 /** 화면이 krill 서버와 주고받는 길. 화면은 orca 형식을 모른다. */
-export interface KrillClient {
+export interface PitterClient {
   listHosts(): Promise<HostSummary[]>
   tree(hostId: string): Promise<TreeRepo[]>
   addHost(name: string, pairingCode: string): Promise<HostSummary>
@@ -240,8 +240,8 @@ export interface KrillClient {
   }
   /** krill 설정(로컬 화면과 폰이 함께 쓴다). */
   settings: {
-    get(): Promise<KrillSettings>
-    patch(p: SettingsPatch): Promise<KrillSettings>
+    get(): Promise<PitterSettings>
+    patch(p: SettingsPatch): Promise<PitterSettings>
   }
   /** 내 브라우저 탭(데스크톱 앱만). 바뀐 목록은 browser.changed로 온다. */
   browser: {
@@ -326,7 +326,7 @@ export class ServerUnreachable extends Error {}
 
 declare global {
   interface Window {
-    krill?: {
+    pitter?: {
       sessionToken: string
       appVersion: string
       platform: string
@@ -350,7 +350,7 @@ declare global {
 
 /** 세션 토큰: Electron이 넣어 준 값, 개발 중에는 ?token= 쿼리. */
 export function sessionToken(): string {
-  return window.krill?.sessionToken ?? new URLSearchParams(location.search).get('token') ?? ''
+  return window.pitter?.sessionToken ?? new URLSearchParams(location.search).get('token') ?? ''
 }
 
 /** 폰이 등록 코드로 기기를 등록한다. 서버가 기기 쿠키를 심는다. */
@@ -393,7 +393,7 @@ export function createHttpClient(
   base = location.origin,
   token = sessionToken(),
   opts: { onRevoked?: () => void; gate?: UnlockGate } = {},
-): KrillClient {
+): PitterClient {
   const gate = opts.gate ?? createUnlockGate(sessionStorage)
   const listeners = new Set<(m: ServerMessage) => void>()
   const disconnects = new Set<() => void>()

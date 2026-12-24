@@ -1,7 +1,7 @@
-import type { SpeechModel, SpeechSetup } from '@krill/protocol'
+import type { SpeechModel, SpeechSetup } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import { popButton, Popover } from '../agent/Popover.js'
-import type { KrillClient } from '../api/client.js'
+import type { PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 
 const size = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)}GB` : `${Math.round(bytes / 1e6)}MB`)
@@ -16,7 +16,7 @@ export function VoiceSetup({
   onError,
   onDismiss,
 }: {
-  speech: KrillClient['speech']
+  speech: PitterClient['speech']
   hostId: string
   lang: 'ko' | 'en'
   setup: SpeechSetup

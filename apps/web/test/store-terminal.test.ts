@@ -1,6 +1,6 @@
-import type { ClientMessage } from '@krill/protocol'
+import type { ClientMessage } from '@pitter/protocol'
 import { expect, test, vi } from 'vitest'
-import { createKrillStore, type Pane, type TerminalTab } from '../src/api/store.js'
+import { createPitterStore, type Pane, type TerminalTab } from '../src/api/store.js'
 import { connectedHost, fakeClient, sampleTree } from './fake-client.js'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
@@ -22,7 +22,7 @@ const types = (sent: ClientMessage[]) => sent.map((m) => m.type)
 
 async function setup() {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   await flush()
   store.attachTerminal(pane.hostId, pane.terminalId, pane.title)
@@ -95,7 +95,7 @@ test('input and resize go to the pane terminal', async () => {
 
 test('pane titles follow the terminal title from the tree', async () => {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.attachTerminal('h1', 'term-1', 'zsh · krill')
   store.start()
   await flush()

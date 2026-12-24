@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import type { AgentStatusSink, AgentStreamSink, HostState, TerminalStreamSink } from '@krill/orca-client'
+import type { AgentStatusSink, AgentStreamSink, HostState, TerminalStreamSink } from '@pitter/orca-client'
 import type { OrcaDeps } from '../src/orca-deps.js'
 
 /** 시험용 가짜 orca. 실제 RPC 없이 서버 동작만 본다. */

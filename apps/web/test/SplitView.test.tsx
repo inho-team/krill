@@ -1,6 +1,6 @@
 import { fireEvent, render } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
-import { createKrillStore, type TerminalTab } from '../src/api/store.js'
+import { createPitterStore, type TerminalTab } from '../src/api/store.js'
 import { SplitView } from '../src/terminal/SplitView.js'
 import { connectedHost, fakeClient, sampleTree } from './fake-client.js'
 
@@ -8,7 +8,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0))
 
 test('split right adds pane with new terminal in same worktree', async () => {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   await flush()
   store.attachTerminal('h1', 'term-1', 'zsh')

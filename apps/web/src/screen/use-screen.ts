@@ -1,6 +1,6 @@
-import { SCREEN_CLOSE, type ScreenInput, type ScreenStatus } from '@krill/protocol'
+import { SCREEN_CLOSE, type ScreenInput, type ScreenStatus } from '@pitter/protocol'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
-import { canWatchScreen, type KrillState, type KrillStore } from '../api/store.js'
+import { canWatchScreen, type PitterState, type PitterStore } from '../api/store.js'
 import type { Size } from '../device/device-input.js'
 import { canDecodeH264, type DeviceStreamDeps } from '../device/device-stream.js'
 import { ScreenKeys, ScreenPointer } from './screen-input.js'
@@ -82,14 +82,14 @@ class ScreenControls {
 }
 
 /** 화면을 볼 수 있는지를 정하는 값만 모은 글. 기기의 다른 변화(왕복 시간 등)로는 바뀌지 않는다. */
-const hostKey = (s: KrillState, hostId: string): string => {
+const hostKey = (s: PitterState, hostId: string): string => {
   const daemon = s.hosts.find((h) => h.id === hostId)?.daemon
   return `${daemon?.state}/${daemon?.screen?.enabled}`
 }
 
 /** 화면 탭의 연결: 보일 때만 붙고, 끊기면 다시 붙고, 그림을 canvas에 그린다. */
 export function useScreen(opts: {
-  store: KrillStore
+  store: PitterStore
   hostId: string
   active: boolean
   deps: DeviceStreamDeps

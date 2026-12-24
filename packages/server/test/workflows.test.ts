@@ -1,4 +1,4 @@
-import type { ServerMessage, TeamsSnapshot, WorkflowRun, WorkflowsSnapshot } from '@krill/protocol'
+import type { ServerMessage, TeamsSnapshot, WorkflowRun, WorkflowsSnapshot } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import WebSocket from 'ws'
 import { WorkflowsService } from '../src/workflows.js'

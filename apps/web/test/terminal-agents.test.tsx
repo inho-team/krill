@@ -1,8 +1,8 @@
-import type { AgentSummary } from '@krill/protocol'
+import type { AgentSummary } from '@pitter/protocol'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { App } from '../src/App.js'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { SendElementDialog } from '../src/browser/SendElementDialog.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { MobileApp } from '../src/mobile/MobileApp.js'
@@ -16,7 +16,7 @@ async function setup(phone = false) {
   const [repo] = sampleTree
   const main = { ...repo!.worktrees[0]!, terminals: ['krill:s1', 'krill:s2'].map((id) => ({ id, title: 'pwsh' })) }
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: [{ ...repo!, worktrees: [main] }] } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   const props = { store, renderTab: () => null }
   render(
     <I18nProvider lang="en">

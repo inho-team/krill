@@ -1,4 +1,4 @@
-import type { AgentSummary } from '@krill/protocol'
+import type { AgentSummary } from '@pitter/protocol'
 import type { ReactNode } from 'react'
 import { ENGINES, EngineMark } from '../agent/EngineMark.js'
 import { useI18n } from '../i18n/index.js'

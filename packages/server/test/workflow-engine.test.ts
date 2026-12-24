@@ -7,7 +7,7 @@ import type {
   Workflow,
   WorkflowEdge,
   WorkflowNode,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { WorkflowEngine, type AgentPort, type TicketEvent } from '../src/workflow-engine.js'
 import { WorkflowsService } from '../src/workflows.js'

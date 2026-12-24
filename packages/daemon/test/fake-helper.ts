@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createConnection, type Socket } from 'node:net'
 import { join } from 'node:path'
-import { encodeDeviceFrame } from '@krill/protocol'
+import { encodeDeviceFrame } from '@pitter/protocol'
 import { screenEndpoint, type ScreenLauncher } from '../src/screen-module/hub.js'
 import { encodeWire, WireReader } from '../src/screen-module/wire.js'
 

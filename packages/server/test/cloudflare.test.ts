@@ -2,11 +2,11 @@ import { mkdtempSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { CloudflareStatus, PairCode } from '@krill/protocol'
+import type { CloudflareStatus, PairCode } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import WebSocket from 'ws'
 import type { Cloudflared, CloudflaredState } from '../src/cloudflared.js'
-import { startKrillServer } from '../src/index.js'
+import { startPitterServer } from '../src/index.js'
 import { accessJwt, accessKey } from './access-fixture.js'
 import { fakeOrca } from './fake-orca.js'
 import { TOKEN } from './helpers.js'
@@ -49,7 +49,7 @@ function fakeCloudflared() {
 async function start(dataDir = mkdtempSync(join(tmpdir(), 'krill-cf-')), cloudflarePort = 0) {
   const fake = fakeCloudflared()
   const certs: string[] = []
-  const server = await startKrillServer({
+  const server = await startPitterServer({
     dataDir,
     sessionToken: TOKEN,
     port: 0,

@@ -1,7 +1,7 @@
-import type { HostSummary } from '@krill/protocol'
+import type { HostSummary } from '@pitter/protocol'
 import { useState } from 'react'
 import { isDeclined } from '../admin/unlock.js'
-import { ApiFailure, type KrillClient } from '../api/client.js'
+import { ApiFailure, type PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 
 const REASONS = {
@@ -31,7 +31,7 @@ export function DaemonLink({
   api,
 }: {
   host: HostSummary
-  api: Pick<KrillClient['daemon'], 'link' | 'unlink' | 'update'>
+  api: Pick<PitterClient['daemon'], 'link' | 'unlink' | 'update'>
 }) {
   const { t } = useI18n()
   const [step, setStep] = useState<'idle' | 'code' | 'confirm'>('idle')

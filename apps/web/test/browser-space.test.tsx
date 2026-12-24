@@ -1,8 +1,8 @@
-import { encodeDeviceFrame, type BrowserPage, type BrowserSpaceView } from '@krill/protocol'
+import { encodeDeviceFrame, type BrowserPage, type BrowserSpaceView } from '@pitter/protocol'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../src/App.js'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { reloadActive } from '../src/browser/BrowserPane.js'
 import { SpacePane } from '../src/browser/SpacePane.js'
 import { I18nProvider } from '../src/i18n/index.js'
@@ -51,7 +51,7 @@ const space = (over: Partial<BrowserSpaceView> = {}): BrowserSpaceView => ({
 
 async function rig(first: BrowserSpaceView[] = [space()]) {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   render(
     <I18nProvider lang="ko">
       <App

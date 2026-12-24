@@ -1,6 +1,6 @@
-import type { GitAction, GitActionResult, GitChange } from '@krill/protocol'
+import type { GitAction, GitActionResult, GitChange } from '@pitter/protocol'
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import type { KrillClient } from '../api/client.js'
+import type { PitterClient } from '../api/client.js'
 import type { DiffSource, WorktreeRef } from '../api/store.js'
 import { BranchCompare, ChangesTabs } from './BranchCompare.js'
 import { ChangeRow } from './ChangeRow.js'
@@ -13,7 +13,7 @@ import { CommitGraph } from './CommitGraph.js'
 import { useGit, type GitView } from './useGit.js'
 
 export type GitPanelProps = {
-  client: KrillClient
+  client: PitterClient
   worktree: WorktreeRef | undefined
   notify(e: unknown): void
   /** 변경 파일을 누르면 가운데에 diff 탭을 연다. */

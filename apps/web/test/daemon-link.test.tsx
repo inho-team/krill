@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import type { HostSummary } from '@krill/protocol'
+import type { HostSummary } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { ApiFailure } from '../src/api/client.js'
 import { I18nProvider } from '../src/i18n/index.js'

@@ -1,6 +1,6 @@
-import type { BrowserPage } from '@krill/protocol'
+import type { BrowserPage } from '@pitter/protocol'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ApiFailure, type KrillClient } from '../api/client.js'
+import { ApiFailure, type PitterClient } from '../api/client.js'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { BackIcon, RefreshIcon } from '../theme/icons.js'
 
@@ -43,7 +43,7 @@ export function AddressBar({
   active,
   children,
 }: {
-  api: KrillClient['browser']
+  api: PitterClient['browser']
   page: BrowserPage
   active: boolean
   children?: ReactNode

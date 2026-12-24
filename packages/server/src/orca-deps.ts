@@ -1,7 +1,7 @@
 import type { EventEmitter } from 'node:events'
 import type { Duplex } from 'node:stream'
-import * as orca from '@krill/orca-client'
-import type { HostState, OrcaConnection } from '@krill/orca-client'
+import * as orca from '@pitter/orca-client'
+import type { HostState, OrcaConnection } from '@pitter/orca-client'
 import { localControlPairing, localPairingCode, revokeLocalPairing } from './local-pairing.js'
 
 export type HostConnectionLike = EventEmitter & {

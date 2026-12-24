@@ -51,7 +51,7 @@ test('그림의 틀은 다른 주소로 가지 못하고, 그림은 그대로 �
   ]) {
     const visual = `<p>그림</p>${attack}`
     await win.addInitScript((html) => {
-      Object.assign(window, { krillMockVisual: { ok: true, html, isolated: false, links: [] } })
+      Object.assign(window, { pitterMockVisual: { ok: true, html, isolated: false, links: [] } })
     }, visual)
     await win.goto(`${home}/?mock=1&lang=ko&chat=attack`)
     await win.getByRole('tab', { name: /^Bots/ }).click()

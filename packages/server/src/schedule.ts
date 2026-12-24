@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { ScheduleChange, changeSchedule, occurs, type ScheduleItem, type ScheduleSnapshot } from '@krill/protocol'
+import { ScheduleChange, changeSchedule, occurs, type ScheduleItem, type ScheduleSnapshot } from '@pitter/protocol'
 import type { Hono } from 'hono'
 import type { SettingsStore } from './settings-routes.js'
 

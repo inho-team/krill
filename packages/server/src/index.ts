@@ -57,7 +57,7 @@ import {
   type WhoAmI,
   type WorkflowsSnapshot,
   type HostSummary,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { TerminalRelay } from './terminal-relay.js'
 import { Terminals } from './terminals.js'
 import { mountWorktreeRoutes } from './worktree-routes.js'
@@ -76,11 +76,11 @@ import { createCloudflared, systemCloudflaredBin, type Cloudflared } from './clo
 
 export type { OrcaDeps } from './orca-deps.js'
 /** 데스크톱이 함께 싣는 scrcpy jar를 확인할 때 쓴다. */
-export { SCRCPY_JAR_SHA256, defaultScrcpyJarPath } from '@krill/orca-client'
+export { SCRCPY_JAR_SHA256, defaultScrcpyJarPath } from '@pitter/orca-client'
 export type { BrowserAgents } from './browser-agent.js'
 export type { BrowserHost, BrowserHostEvents, BrowserService } from './browser.js'
 
-export type KrillServerOptions = {
+export type PitterServerOptions = {
   calendar?: CalendarService
   dataDir: string
   sessionToken: string
@@ -125,7 +125,7 @@ export type KrillServerOptions = {
   daemonFile?: string
 }
 
-export type KrillServer = {
+export type PitterServer = {
   url: string
   port: number
   browser: BrowserService
@@ -144,7 +144,7 @@ export function phoneSettings(store: { getSetting<T>(k: string, f: T): T }) {
   }
 }
 
-export async function startKrillServer(opts: KrillServerOptions): Promise<KrillServer> {
+export async function startPitterServer(opts: PitterServerOptions): Promise<PitterServer> {
   const log = opts.log ?? ((line: string) => console.log(`[krill] ${line}`))
   const deps = opts.orca ?? realOrcaDeps()
   deps.setOrcaClientHome(join(opts.dataDir, 'orca-client'))
@@ -302,7 +302,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const browser = new BrowserService({
     store,
     ...(opts.browser ? { host: opts.browser } : {}),
-    krillPorts: () =>
+    pitterPorts: () =>
       [port, opts.externalPort ?? 47801, opts.cloudflarePort ?? 47802, opts.cliPort ?? 47803].filter((p) => p > 0),
   })
   browser.on('pages', (snap: BrowserSnapshot) => alerter.onSpaces(snap.spaces))

@@ -7,7 +7,7 @@ import {
   CliTerminalRead,
   type CliTerminalCreate,
   type CliTerminalSend,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import * as z from 'zod'
 import { args, filled, flat, integer, json, noControl, requestId, required, text, UsageError } from './args.js'
 import { call, CliError, OutcomeUnknown } from './client.js'

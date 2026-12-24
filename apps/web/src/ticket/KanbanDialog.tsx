@@ -7,7 +7,7 @@ import {
   type Member,
   type Ticket,
   type TicketStatus,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { Avatar } from '../chrome/AgentsPanel.js'
 import { useI18n } from '../i18n/index.js'

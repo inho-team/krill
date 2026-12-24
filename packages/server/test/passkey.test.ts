@@ -1,4 +1,4 @@
-import { UNLOCK_HEADER, type PasskeyOptions, type Unlocked, type UnlockStatus } from '@krill/protocol'
+import { UNLOCK_HEADER, type PasskeyOptions, type Unlocked, type UnlockStatus } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { AdminLock } from '../src/admin-lock.js'
 import { verifyAssertion, verifyCreated } from '../src/passkey.js'

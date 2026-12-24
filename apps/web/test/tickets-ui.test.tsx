@@ -1,4 +1,4 @@
-import { DEFAULT_PERSONALITY, type BrowserSpaceView, type Member, type Ticket } from '@krill/protocol'
+import { DEFAULT_PERSONALITY, type BrowserSpaceView, type Member, type Ticket } from '@pitter/protocol'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/index.js'

@@ -1,18 +1,18 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { App } from '../src/App.js'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { AgentsPanel } from '../src/chrome/AgentsPanel.js'
 import { TabIcon } from '../src/chrome/TabRow.js'
 import { I18nProvider } from '../src/i18n/index.js'
-import { DEFAULT_PERSONALITY, type Member, type Team } from '@krill/protocol'
+import { DEFAULT_PERSONALITY, type Member, type Team } from '@pitter/protocol'
 import { connectedHost, fakeClient, sampleTree, summary } from './fake-client.js'
 
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 
 test('팀이 없으면 세션이 있어도 팀을 만들라고 안내한다', async () => {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   render(
     <I18nProvider lang="en">
       <App store={store} version="0" renderTab={() => null} />
@@ -38,7 +38,7 @@ test('팀이 없으면 세션이 있어도 팀을 만들라고 안내한다', as
 
 test('needs-you count in header', async () => {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   render(
     <I18nProvider lang="en">
       <App store={store} version="0" renderTab={() => null} />
@@ -138,7 +138,7 @@ test('teams list members with status from their sessions, other sessions stay ou
 
 test('needs-you pill opens the first session that needs you', async () => {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   render(
     <I18nProvider lang="en">
       <App store={store} version="0" renderTab={() => null} />

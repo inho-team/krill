@@ -1,4 +1,4 @@
-import { DICTATION_RATE } from '@krill/protocol'
+import { DICTATION_RATE } from '@pitter/protocol'
 
 /** stop은 남은 소리를 모두 넘긴 뒤 끝난다. 마이크도 놓는다. */
 export type Recorder = { stop(): Promise<void> }

@@ -13,7 +13,7 @@ import {
   CliComputerWindows,
   ComputerAction,
   type CliComputerWindow,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import type * as z from 'zod'
 import { args, filled, flat, integer, json, noControl, required, text, UsageError } from './args.js'
 import { call, CliError, OutcomeUnknown } from './client.js'

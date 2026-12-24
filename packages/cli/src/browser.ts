@@ -4,7 +4,7 @@ import {
   CliBrowserSpace,
   CliBrowserWait,
   type CliBrowserCreate,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import * as z from 'zod'
 import { args, bodyText, filled, flat, json, text, UsageError } from './args.js'
 import { runScript } from './browser-script.js'

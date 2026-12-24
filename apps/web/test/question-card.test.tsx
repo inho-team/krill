@@ -1,8 +1,8 @@
-import type { AgentAnswer, AgentItem, AgentQuestion } from '@krill/protocol'
+import type { AgentAnswer, AgentItem, AgentQuestion } from '@pitter/protocol'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { AgentItems } from '../src/agent/AgentItems.js'
-import { createKrillStore, type AnswerOutcome } from '../src/api/store.js'
+import { createPitterStore, type AnswerOutcome } from '../src/api/store.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { connectedHost, fakeClient, sampleTree, summary } from './fake-client.js'
 
@@ -152,7 +152,7 @@ test('미리 보기는 HTML로 해석하지 않는다', () => {
 
 test('store는 서버의 답을 결과로 나눈다. 기다리다 끊기면 모른다고 하고 다시 보내지 않는다', async () => {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   fake.emit({ v: 1, type: 'agents.changed', hostId: 'h1', sessions: [summary()], available: ['claude'] })
   store.attachAgent('h1', 's1')

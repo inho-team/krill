@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react'
-import { useKrill, type BrowserTab, type KrillStore } from '../api/store.js'
+import { usePitter, type BrowserTab, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { AddressBar, browserErrorText, isBlank } from './AddressBar.js'
 import { usePick } from './usePick.js'
 import { usePlacedPage } from './usePlacedPage.js'
 
 /** ⌘R: 보던 것이 브라우저 탭이면 그 페이지만 다시 읽는다. 에이전트 공간은 보기만 하므로 그대로 둔다. krill 화면을 다시 읽으면 열린 탭이 사라진다. */
-export function reloadActive(store: KrillStore, reloadApp: () => void): void {
+export function reloadActive(store: PitterStore, reloadApp: () => void): void {
   const { tabs, activeTabId, browserPages } = store.get()
   const tab = tabs.find((t) => t.id === activeTabId)
   if (tab?.kind === 'space') return
@@ -22,14 +22,14 @@ const BLOCKED = -20
 const LOOPBACK = /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/
 
 /** 내 브라우저 탭(시안 4.3절). 페이지는 데스크톱 앱이 이 칸 위에 그리고, 여기서는 자리를 알린다. */
-export function BrowserPane({ store, tab, active }: { store: KrillStore; tab: BrowserTab; active: boolean }) {
+export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: BrowserTab; active: boolean }) {
   const { t } = useI18n()
   const { pageId } = tab
   const api = store.client.browser
-  const page = useKrill(store, (s) => s.browserPages[pageId])
-  const hosts = useKrill(store, (s) => s.hosts)
-  const selected = useKrill(store, (s) => s.selectedWorktree)
-  const login = useKrill(store, (s) => s.browserLogin)
+  const page = usePitter(store, (s) => s.browserPages[pageId])
+  const hosts = usePitter(store, (s) => s.hosts)
+  const selected = usePitter(store, (s) => s.selectedWorktree)
+  const login = usePitter(store, (s) => s.browserLogin)
   const blank = isBlank(page)
   const show = active && !!page && !page.error && !page.sleeping && !blank
   const { area, still } = usePlacedPage(pageId, show)

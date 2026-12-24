@@ -1,4 +1,4 @@
-import type { AgentItem } from '@krill/protocol'
+import type { AgentItem } from '@pitter/protocol'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import {
   callOrca,

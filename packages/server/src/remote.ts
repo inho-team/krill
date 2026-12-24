@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import type { DeviceSummary } from '@krill/protocol'
+import type { DeviceSummary } from '@pitter/protocol'
 import { ClaimRefused, OneTimeCodes } from './one-time-codes.js'
 import type { Store } from './store.js'
 

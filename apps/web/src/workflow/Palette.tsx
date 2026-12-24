@@ -1,4 +1,4 @@
-import { NODE_GROUPS, NODE_KINDS, type NodeKind } from '@krill/protocol'
+import { NODE_GROUPS, NODE_KINDS, type NodeKind } from '@pitter/protocol'
 import { useState } from 'react'
 import type { MessageKey } from '../i18n/en.js'
 import { useI18n } from '../i18n/index.js'

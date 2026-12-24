@@ -1,5 +1,5 @@
 {
-  "name": "@krill/desktop",
+  "name": "@pitter/desktop",
   "private": true,
   "version": "0.4.1",
   "description": "Pitter",
@@ -8,14 +8,14 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit -p .",
-    "test": "pnpm --filter @krill/web build >/dev/null && node scripts/build.mjs && vitest run --dir test",
+    "test": "pnpm --filter @pitter/web build >/dev/null && node scripts/build.mjs && vitest run --dir test",
     "dist:mac": "bash scripts/dist-mac.sh",
-    "dist:win": "pnpm --filter @krill/web build && node scripts/build.mjs && electron-builder --win --x64 --publish never",
-    "dist": "pnpm --filter @krill/web build && node scripts/build.mjs && electron-builder --mac dir && codesign --force --deep --sign - dist/mac-arm64/Pitter.app"
+    "dist:win": "pnpm --filter @pitter/web build && node scripts/build.mjs && electron-builder --win --x64 --publish never",
+    "dist": "pnpm --filter @pitter/web build && node scripts/build.mjs && electron-builder --mac dir && codesign --force --deep --sign - dist/mac-arm64/Pitter.app"
   },
   "devDependencies": {
-    "@krill/protocol": "workspace:*",
-    "@krill/server": "workspace:*",
+    "@pitter/protocol": "workspace:*",
+    "@pitter/server": "workspace:*",
     "@playwright/test": "^1.58.0",
     "electron": "45.8.2",
     "electron-builder": "^26.18.0",

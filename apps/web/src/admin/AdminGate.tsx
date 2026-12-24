@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import type { KrillClient } from '../api/client.js'
+import type { PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 
 /** 관리 칸. 맥 창에서는 바로 보이고, 폰과 태블릿에서는 잠금을 풀어야 보인다. 막는 일은 서버가 한다. */
@@ -8,7 +8,7 @@ export function AdminGate({
   local,
   children,
 }: {
-  unlock: KrillClient['unlock']
+  unlock: PitterClient['unlock']
   local: boolean
   children: ReactNode
 }) {
@@ -16,7 +16,7 @@ export function AdminGate({
   return open ? children : <UnlockButton unlock={unlock} onOpen={() => setOpen(true)} />
 }
 
-export function UnlockButton({ unlock, onOpen }: { unlock: KrillClient['unlock']; onOpen(): void }) {
+export function UnlockButton({ unlock, onOpen }: { unlock: PitterClient['unlock']; onOpen(): void }) {
   const { t } = useI18n()
   return (
     <button

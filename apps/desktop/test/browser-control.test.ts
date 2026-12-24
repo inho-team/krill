@@ -1,5 +1,5 @@
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import type { BrowserPageAction, BrowserSpaceView, CliBrowserAct } from '@krill/protocol'
+import type { BrowserPageAction, BrowserSpaceView, CliBrowserAct } from '@pitter/protocol'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -40,13 +40,13 @@ afterAll(async () => {
 }, 20_000)
 afterEach(() =>
   app.evaluate(async () => {
-    for (const s of globalThis.krillBrowser.snapshot().spaces) await globalThis.krillAgents.finish(s.id)
+    for (const s of globalThis.pitterBrowser.snapshot().spaces) await globalThis.pitterAgents.finish(s.id)
   }),
 )
 
 async function space(path = '/control') {
   const { id, run } = await app.evaluate(async (_e, url) => {
-    const { krillAgents: agents } = globalThis
+    const { pitterAgents: agents } = globalThis
     const { id } = agents.create({ name: '시험' })
     const run = agents.start(id).id
     await agents.act(run, { open: url })
@@ -57,7 +57,7 @@ async function space(path = '/control') {
 const act = (run: string, input: CliBrowserAct) =>
   app.evaluate(
     (_e, a) =>
-      globalThis.krillAgents.act(a.run, a.input).then(
+      globalThis.pitterAgents.act(a.run, a.input).then(
         (r) => String(r.receipt.value ?? 'ok'),
         (e: { code?: string }) => `오류 ${e.code}`,
       ),
@@ -65,9 +65,9 @@ const act = (run: string, input: CliBrowserAct) =>
   )
 const p1 = (action: BrowserPageAction): CliBrowserAct => ({ page: 'p1', action })
 const agents = (what: 'take' | 'giveBack', id: string) =>
-  app.evaluate((_e, a) => globalThis.krillAgents[a.what](a.id), { what, id })
+  app.evaluate((_e, a) => globalThis.pitterAgents[a.what](a.id), { what, id })
 const view = (id: string) =>
-  app.evaluate((_e, i): BrowserSpaceView => globalThis.krillBrowser.snapshot().spaces.find((s) => s.id === i)!, id)
+  app.evaluate((_e, i): BrowserSpaceView => globalThis.pitterBrowser.snapshot().spaces.find((s) => s.id === i)!, id)
 const inPage = <T>(url: string, code: string) =>
   app.evaluate(
     async ({ webContents }, a) => {
@@ -78,7 +78,7 @@ const inPage = <T>(url: string, code: string) =>
   )
 const log = () => inPage<string[]>('/control', 'log')
 const place = (page: string) =>
-  win.evaluate(`window.krill.browser.place(${JSON.stringify(page)}, { x: 300, y: 200, width: 700, height: 500 })`)
+  win.evaluate(`window.pitter.browser.place(${JSON.stringify(page)}, { x: 300, y: 200, width: 700, height: 500 })`)
 const placed = () =>
   app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()
@@ -111,7 +111,7 @@ test('쉬지 않고 누르는 중에 가져오면 이후 입력이 하나도 들
     // 앱 안에서 바로 이어 눌러 틈을 없앤다.
     const count = await app.evaluate(
       async ({ webContents }, a) => {
-        const { krillAgents } = globalThis
+        const { pitterAgents } = globalThis
         const actions = [
           { do: 'click', target: 'loc=css:#b' },
           { do: 'press', keys: 'a', target: 'loc=css:#i' },
@@ -120,13 +120,13 @@ test('쉬지 않고 누르는 중에 가져오면 이후 입력이 하나도 들
         let stop = ''
         const loop = (async () => {
           for (let n = 0; !stop; n++)
-            await krillAgents.act(a.run, { page: 'p1', action: actions[n % 3]! }).catch((e: { code: string }) => {
+            await pitterAgents.act(a.run, { page: 'p1', action: actions[n % 3]! }).catch((e: { code: string }) => {
               stop = e.code
             })
         })()
         await new Promise((r) => setTimeout(r, 400 + a.i * 37))
         const wc = webContents.getAllWebContents().find((w) => w.getURL().includes('/control'))!
-        await krillAgents.take(a.id)
+        await pitterAgents.take(a.id)
         const read = () => wc.executeJavaScript('log.length') as Promise<number>
         const before = await read()
         await loop
@@ -138,7 +138,7 @@ test('쉬지 않고 누르는 중에 가져오면 이후 입력이 하나도 들
     expect(count.stop).toBe('user_in_control')
     expect(count.before).toBeGreaterThan(0)
     expect(count.after).toBe(count.before)
-    await app.evaluate((_e, i) => globalThis.krillAgents.finish(i), id)
+    await app.evaluate((_e, i) => globalThis.pitterAgents.finish(i), id)
   }
 }, 60_000)
 
@@ -161,7 +161,7 @@ test('가져온 페이지만 창에 놓이고, 돌려주면 바로 떼어 에이
 
 test('돌려받은 공간에서 새 실행을 시작할 수 있다', async () => {
   const run = await app.evaluate(async (_e, url) => {
-    const { krillAgents: agents } = globalThis
+    const { pitterAgents: agents } = globalThis
     const { id } = agents.create({ name: '시험' })
     const first = agents.start(id)
     await agents.act(first.id, { open: url })
@@ -212,8 +212,8 @@ test('에이전트가 누른 페이지가 위치를 물으면 공간을 멈추�
   await expect.poll(async () => (await view(id)).ask).toMatchObject({ kind: 'permission', what: ['geolocation'] })
   expect(await act(run, p1({ do: 'snapshot' }))).toBe('오류 waiting_approval')
   await app.evaluate((_e, i) => {
-    const s = globalThis.krillBrowser.snapshot().spaces.find((x) => x.id === i)!
-    return globalThis.krillAgents.answer(i, s.ask!.id, false)
+    const s = globalThis.pitterBrowser.snapshot().spaces.find((x) => x.id === i)!
+    return globalThis.pitterAgents.answer(i, s.ask!.id, false)
   }, id)
   await expect.poll(() => inPage('/control', 'document.title')).toBe('위치 1')
   // 거절한 것을 다시 묻지 않는다.
@@ -226,14 +226,14 @@ test('재운 페이지를 바로 다시 열어도, 늦게 닫힌 옛 페이지�
   const { id, page } = await space()
   await app.evaluate(
     async (_e, a) => {
-      const agents = globalThis.krillAgents as unknown as {
+      const agents = globalThis.pitterAgents as unknown as {
         drop(id: string): void
         spaces: Map<string, { run?: unknown }>
         take(id: string): Promise<void>
       }
       delete agents.spaces.get(a.id)!.run
       agents.drop(a.page)
-      globalThis.krillBrowser.sleepSpace(a.id)
+      globalThis.pitterBrowser.sleepSpace(a.id)
       await agents.take(a.id)
       // 옛 페이지가 닫힌 알림이 다 올 때까지 둔다.
       await new Promise((r) => setTimeout(r, 500))
@@ -247,13 +247,13 @@ test('쉬던 페이지의 서버가 답하지 않아도 가져왔다가 돌려�
   const { id, page } = await space()
   await app.evaluate(
     (_e, a) => {
-      const agents = globalThis.krillAgents as unknown as {
+      const agents = globalThis.pitterAgents as unknown as {
         drop(id: string): void
         spaces: Map<string, { run?: unknown }>
       }
       delete agents.spaces.get(a.id)!.run
       agents.drop(a.page)
-      globalThis.krillBrowser.sleepSpace(a.id)
+      globalThis.pitterBrowser.sleepSpace(a.id)
     },
     { id, page },
   )
@@ -267,7 +267,7 @@ test('쉬던 페이지의 서버가 답하지 않아도 가져왔다가 돌려�
     expect(Date.now() - at).toBeLessThan(5000)
     expect((await view(id)).state).toBe('agent')
     // 돌려받은 에이전트가 그 페이지를 바로 쓴다.
-    const next = await app.evaluate((_e, i) => globalThis.krillAgents.start(i).id, id)
+    const next = await app.evaluate((_e, i) => globalThis.pitterAgents.start(i).id, id)
     expect(await act(next, p1({ do: 'goto', url: `${site.url}/?t=next` }))).toBe('ok')
     expect(await act(next, p1({ do: 'evaluate', code: 'document.title' }))).toBe('next')
   } finally {
@@ -290,13 +290,13 @@ test('늦게 닫히는 옛 페이지의 알림이 새로 연 페이지의 상태
           "const f = document.createElement('iframe'); f.srcdoc = 'x'; document.body.append(f)",
         )
         await stopped
-        const agents = globalThis.krillAgents as unknown as {
+        const agents = globalThis.pitterAgents as unknown as {
           drop(id: string): void
           spaces: Map<string, { run?: unknown }>
         }
         delete agents.spaces.get(a.id)!.run
         agents.drop(a.page)
-        globalThis.krillBrowser.sleepSpace(a.id)
+        globalThis.pitterBrowser.sleepSpace(a.id)
       },
       { id, page },
     )

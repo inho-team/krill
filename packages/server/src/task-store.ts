@@ -1,4 +1,4 @@
-import type { CliTask, CliTaskState } from '@krill/protocol'
+import type { CliTask, CliTaskState } from '@pitter/protocol'
 import type { Store } from './store.js'
 
 /** 저장하는 맡긴 일. */

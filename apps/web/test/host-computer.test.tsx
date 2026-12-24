@@ -1,4 +1,4 @@
-import type { HostComputer as Status, HostComputerOff } from '@krill/protocol'
+import type { HostComputer as Status, HostComputerOff } from '@pitter/protocol'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { createUnlockGate, sendAdmin } from '../src/admin/unlock.js'

@@ -1,4 +1,4 @@
-import { TEAM_COLORS, TEAM_WORKFLOWS, type Member, type Team, type TeamInput } from '@krill/protocol'
+import { TEAM_COLORS, TEAM_WORKFLOWS, type Member, type Team, type TeamInput } from '@pitter/protocol'
 import { useState } from 'react'
 import { Avatar } from '../chrome/AgentsPanel.js'
 import { useI18n } from '../i18n/index.js'

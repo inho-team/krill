@@ -1,4 +1,4 @@
-import type { EngineUsage, UsageWindow } from '@krill/protocol'
+import type { EngineUsage, UsageWindow } from '@pitter/protocol'
 import { EngineMark } from '../agent/EngineMark.js'
 import { useI18n } from '../i18n/index.js'
 import { barColor, clampPercent } from './appearance.js'

@@ -11,8 +11,8 @@ import {
   SendOutcomeUnknown,
   SpeechRefused,
   UnexpectedOrcaResponse,
-} from '@krill/orca-client'
-import { calendarTrigger, AddHostRequest, type ApiError } from '@krill/protocol'
+} from '@pitter/orca-client'
+import { calendarTrigger, AddHostRequest, type ApiError } from '@pitter/protocol'
 import { Hono, type Context } from 'hono'
 import { mountDeviceRoutes } from './device-routes.js'
 import type { DeviceService } from './devices.js'

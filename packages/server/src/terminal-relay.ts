@@ -4,8 +4,8 @@ import type {
   TerminalSnapshot,
   TerminalStreamHandle,
   TerminalStreamSink,
-} from '@krill/orca-client'
-import type { ServerMessage } from '@krill/protocol'
+} from '@pitter/orca-client'
+import type { ServerMessage } from '@pitter/protocol'
 import type { OrcaDeps } from './orca-deps.js'
 
 /** 터미널을 보는 화면 하나(WebSocket 연결 하나). */

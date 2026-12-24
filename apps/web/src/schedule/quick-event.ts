@@ -1,4 +1,4 @@
-import type { ScheduleItem } from '@krill/protocol'
+import type { ScheduleItem } from '@pitter/protocol'
 
 export function shift(date: string, days: number) {
   const d = new Date(date)

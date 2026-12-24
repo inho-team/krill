@@ -1,4 +1,4 @@
-import type { KrillStore, WorktreeRef } from '../api/store.js'
+import type { PitterStore, WorktreeRef } from '../api/store.js'
 import { FilesPanel } from '../git/FilesPanel.js'
 import { NotesBar } from '../git/NotesBar.js'
 import { GitPanel } from '../git/GitPanel.js'
@@ -9,7 +9,7 @@ import { IconButton } from './parts.js'
 import { WorktreePicker } from './WorktreePicker.js'
 
 type Props = {
-  store: KrillStore
+  store: PitterStore
   kind: 'files' | 'git'
   onBack(): void
   /** 파일이나 diff 탭을 연 뒤(세션 화면으로 간다). */
@@ -65,7 +65,7 @@ export function PanelScreen({ store, kind, onBack, onOpened }: Props) {
   )
 }
 
-function Files({ store, worktree, onOpened }: { store: KrillStore; worktree: WorktreeRef; onOpened(): void }) {
+function Files({ store, worktree, onOpened }: { store: PitterStore; worktree: WorktreeRef; onOpened(): void }) {
   const git = useGit(store.client, worktree, { onError: store.notify })
   return (
     <FilesPanel

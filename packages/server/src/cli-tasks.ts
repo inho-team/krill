@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { OrcaRpcError, SendOutcomeUnknown, SendRefused } from '@krill/orca-client'
-import type { CliTask, CliTaskSend, CliTaskStart, CliTaskStarted } from '@krill/protocol'
+import { OrcaRpcError, SendOutcomeUnknown, SendRefused } from '@pitter/orca-client'
+import type { CliTask, CliTaskSend, CliTaskStart, CliTaskStarted } from '@pitter/protocol'
 import { allow, type CliCaller } from './cli-caller.js'
 import { LookupError, type At, type CliLookup } from './cli-lookup.js'
 import { senderLine, settled, type CliMessages } from './cli-messages.js'

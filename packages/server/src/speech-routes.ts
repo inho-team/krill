@@ -1,4 +1,4 @@
-import { DictationChunk, DictationHandle, DictationStart, SpeechModelPick, type ApiError } from '@krill/protocol'
+import { DictationChunk, DictationHandle, DictationStart, SpeechModelPick, type ApiError } from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
 import type * as z from 'zod'
 import type { HostsService } from './hosts-service.js'

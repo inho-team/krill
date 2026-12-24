@@ -1,4 +1,4 @@
-import { useKrill, type KrillStore } from '../api/store.js'
+import { usePitter, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 
 /** 폰이 이 터미널을 폰 크기로 맞춰 둔 동안 데스크톱 칸 위에 뜨는 띠. Restore로 바로 되돌린다. */
@@ -7,12 +7,12 @@ export function PhoneFitBanner({
   hostId,
   terminalId,
 }: {
-  store: KrillStore
+  store: PitterStore
   hostId: string
   terminalId: string
 }) {
   const { t } = useI18n()
-  const fit = useKrill(store, (s) => s.fits[`${hostId}\u0000${terminalId}`])
+  const fit = usePitter(store, (s) => s.fits[`${hostId}\u0000${terminalId}`])
   if (!fit) return null
   return (
     <div

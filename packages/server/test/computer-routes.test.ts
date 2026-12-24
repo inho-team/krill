@@ -9,12 +9,12 @@ import {
   type HostComputer,
   type RemoteStatus,
   type Unlocked,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { afterEach, expect, test, vi } from 'vitest'
 import WebSocket from 'ws'
 import { createCliRoutes } from '../src/cli-access.js'
 import type { CliCaller } from '../src/cli-caller.js'
-import { startKrillServer } from '../src/index.js'
+import { startPitterServer } from '../src/index.js'
 import { control } from './computer-fixture.js'
 import { fakeOrca } from './fake-orca.js'
 import { screen, TOKEN } from './helpers.js'
@@ -102,7 +102,7 @@ async function server() {
       apps: async () => [{ id: 'com.apple.Numbers', name: 'Numbers', pid: 7 }],
     } as never,
   })
-  const s = await startKrillServer({
+  const s = await startPitterServer({
     dataDir,
     sessionToken: TOKEN,
     port: 0,

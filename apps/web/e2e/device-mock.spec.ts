@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
-import type { DeviceInput } from '@krill/protocol'
+import type { DeviceInput } from '@pitter/protocol'
 
 /** 가짜 API가 기록한 기기 입력. */
 const inputs = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __krillDeviceInputs?: DeviceInput[] }).__krillDeviceInputs ?? [])
+  page.evaluate(() => (window as unknown as { __pitterDeviceInputs?: DeviceInput[] }).__pitterDeviceInputs ?? [])
 
 // 가짜 API로 기기 탭(설계 §5.4·§9 가짜 API e2e): 고르기 → 탭 → 가짜 JPEG 그리기 → 화면 비율 맞춤 → 클릭.
 test('pick a simulator, draw fake frames and fit the device in the pane', async ({ page }) => {

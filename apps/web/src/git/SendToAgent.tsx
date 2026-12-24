@@ -1,8 +1,8 @@
-import type { ReviewNote } from '@krill/protocol'
+import type { ReviewNote } from '@pitter/protocol'
 import { useState } from 'react'
 import { engineOf } from '../agent/EngineMark.js'
 import { ApiFailure } from '../api/client.js'
-import { useKrill, type KrillStore, type WorktreeRef } from '../api/store.js'
+import { usePitter, type PitterStore, type WorktreeRef } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { DialogFrame, fieldLabel, ghostBtn, input, primaryBtn } from '../team/DialogFrame.js'
 
@@ -18,7 +18,7 @@ export function SendToAgent({
   onClose,
   onOpened,
 }: {
-  store: KrillStore
+  store: PitterStore
   worktree: WorktreeRef
   title: string
   initial: string
@@ -30,8 +30,8 @@ export function SendToAgent({
 }) {
   const { t } = useI18n()
   const { hostId, worktreeId } = worktree
-  const sessions = useKrill(store, (s) => s.agents[hostId] ?? NONE)
-  const available = useKrill(store, (s) => s.agentsAvailable[hostId] ?? NONE)
+  const sessions = usePitter(store, (s) => s.agents[hostId] ?? NONE)
+  const available = usePitter(store, (s) => s.agentsAvailable[hostId] ?? NONE)
   // 터미널에서 도는 에이전트는 채팅이 아니다.
   const chats = sessions
     .filter((s) => s.worktreeId === worktreeId && !s.terminalId)

@@ -21,10 +21,10 @@ const Fields = {
 }
 
 /** krill 설정(서버에 저장해 로컬 화면과 폰이 함께 쓴다). 언어는 기기마다 따로 둔다. */
-export const KrillSettings = z.object({ ...Fields, notify: Notify, usage: Usage })
-export type KrillSettings = z.infer<typeof KrillSettings>
+export const PitterSettings = z.object({ ...Fields, notify: Notify, usage: Usage })
+export type PitterSettings = z.infer<typeof PitterSettings>
 
-export const DEFAULT_SETTINGS: KrillSettings = {
+export const DEFAULT_SETTINGS: PitterSettings = {
   theme: 'dark',
   accent: ACCENTS[0],
   terminalFont: 'jetbrains',
@@ -41,7 +41,7 @@ export const SettingsPatch = z
 export type SettingsPatch = z.infer<typeof SettingsPatch>
 
 /** 저장된 값(옛 형식일 수 있음)이나 PATCH를 base에 합친다. 틀리거나 모르는 값은 버린다. */
-export function mergeSettings(base: KrillSettings, input: unknown): KrillSettings {
+export function mergeSettings(base: PitterSettings, input: unknown): PitterSettings {
   if (!input || typeof input !== 'object') return base
   const src = input as Record<string, unknown>
   const pick = <T>(schema: z.ZodType<T>, value: unknown, fallback: T): T => {

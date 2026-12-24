@@ -1,4 +1,4 @@
-import type { EngineUsage, UsageWindow } from '@krill/protocol'
+import type { EngineUsage, UsageWindow } from '@pitter/protocol'
 import type { Translate } from '../i18n/index.js'
 import { clampPercent } from './appearance.js'
 

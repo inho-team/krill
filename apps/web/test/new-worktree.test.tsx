@@ -1,8 +1,8 @@
-import type { HostSummary } from '@krill/protocol'
+import type { HostSummary } from '@pitter/protocol'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { ApiFailure } from '../src/api/client.js'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { App } from '../src/App.js'
 import { SpacesTree } from '../src/chrome/SpacesTree.js'
 import { I18nProvider } from '../src/i18n/index.js'
@@ -19,7 +19,7 @@ const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: 
 
 function rig() {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   return { fake, store }
 }
 /** 대화상자만 연다. */

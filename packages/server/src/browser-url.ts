@@ -1,4 +1,4 @@
-import type { ApiErrorCode } from '@krill/protocol'
+import type { ApiErrorCode } from '@pitter/protocol'
 
 /** 화면과 명령이 코드로 구분하는 브라우저 오류. */
 export class BrowserError extends Error {
@@ -59,9 +59,9 @@ const DEFAULT_PORTS: Record<string, number> = { 'http:': 80, 'ws:': 80, 'https:'
  * 페이지가 보내도 되는 요청인지. 파일과 krill 자신의 포트를 막는다.
  * 127.0.0.1을 가리키는 다른 이름으로 돌아가지 못하게 호스트 이름은 보지 않는다.
  */
-export function isAllowedRequest(raw: string, krillPorts: number[]): boolean {
+export function isAllowedRequest(raw: string, pitterPorts: number[]): boolean {
   const url = URL.parse(raw)
   if (!url || url.protocol === 'file:') return false
   const known = DEFAULT_PORTS[url.protocol]
-  return known === undefined || !krillPorts.includes(url.port ? Number(url.port) : known)
+  return known === undefined || !pitterPorts.includes(url.port ? Number(url.port) : known)
 }

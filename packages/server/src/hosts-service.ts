@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import type { HostState, OpenAgent, OrcaConnection, OrcaRepo, OrcaWorktree } from '@krill/orca-client'
-import type { HostSummary, TreeRepo, TreeTerminal } from '@krill/protocol'
+import type { HostState, OpenAgent, OrcaConnection, OrcaRepo, OrcaWorktree } from '@pitter/orca-client'
+import type { HostSummary, TreeRepo, TreeTerminal } from '@pitter/protocol'
 import { TERMINAL_PREFIX, type DaemonLinks } from './daemon-links.js'
-import type { Session } from '@krill/daemon/protocol'
+import type { Session } from '@pitter/daemon/protocol'
 import type { HostConnectionLike, OrcaDeps } from './orca-deps.js'
 import type { Store, StoredHost } from './store.js'
 

@@ -1,12 +1,12 @@
-import type { SpeechSetup } from '@krill/protocol'
+import type { SpeechSetup } from '@pitter/protocol'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { KrillClient } from '../api/client.js'
+import type { PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 import { dictate, type Dictation } from './dictation.js'
 import { recordMic, type Record } from './recorder.js'
 
 export type VoiceSource = {
-  speech: KrillClient['speech']
+  speech: PitterClient['speech']
   hostId: string
   worktreeId?: string | undefined
   /** 시험에서 마이크를 바꾼다. */

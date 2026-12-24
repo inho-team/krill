@@ -1,7 +1,7 @@
-import type { PasskeyOptions, UnlockStatus } from '@krill/protocol'
+import type { PasskeyOptions, UnlockStatus } from '@pitter/protocol'
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ApiFailure, type KrillClient } from '../api/client.js'
+import { ApiFailure, type PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 import { canUsePasskey, createPasskey, getPasskey, isCancelled, isRegistered } from './passkey.js'
 import { PIN, pinInput } from './pin.js'
@@ -16,7 +16,7 @@ const tall = { flex: 'none' } as const
 /** 이 기기에서 Face ID·지문 권유를 거절했다. */
 const DECLINED = 'krill.passkey-declined'
 
-type Props = { unlock: KrillClient['unlock']; deviceName: string }
+type Props = { unlock: PitterClient['unlock']; deviceName: string }
 
 /** 원격 관리 잠금 창과 접속 끊김 확인. 관리 요청이 막히면 저절로 뜬다. */
 export function UnlockSheet({ unlock, deviceName }: Props) {

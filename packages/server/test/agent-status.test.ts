@@ -1,4 +1,4 @@
-import type { AgentSummary, HostSummary } from '@krill/protocol'
+import type { AgentSummary, HostSummary } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { AgentStatusWatcher } from '../src/agent-status.js'
 import { fakeOrca } from './fake-orca.js'

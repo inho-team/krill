@@ -1,4 +1,4 @@
-import type { ScreenInput } from '@krill/protocol'
+import type { ScreenInput } from '@pitter/protocol'
 
 export type KeyLike = Pick<KeyboardEvent, 'code' | 'key' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey'>
 export type PointerLike = Pick<PointerEvent, 'clientX' | 'clientY' | 'buttons' | 'timeStamp'>

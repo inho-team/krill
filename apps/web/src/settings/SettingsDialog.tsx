@@ -1,12 +1,12 @@
-import { ACCENTS, type HostSummary, type KrillSettings, type RemoteStatus } from '@krill/protocol'
+import { ACCENTS, type HostSummary, type PitterSettings, type RemoteStatus } from '@pitter/protocol'
 import { useEffect, useState, type ReactNode } from 'react'
-import type { KrillClient } from '../api/client.js'
+import type { PitterClient } from '../api/client.js'
 import { useI18n, type Lang } from '../i18n/index.js'
 import { useCoarsePointer } from '../mobile/layout.js'
 import { CloseIcon } from '../theme/icons.js'
 import { EngineHead, UsageBar } from './UsageBars.js'
 import { DaemonsPanel } from './DaemonsPanel.js'
-import { useKrillSettings } from './SettingsProvider.js'
+import { usePitterSettings } from './SettingsProvider.js'
 
 export type SettingsSection = 'general' | 'ai' | 'daemons' | 'notifications'
 const SECTIONS: SettingsSection[] = ['general', 'ai', 'daemons', 'notifications']
@@ -21,7 +21,7 @@ type Props = {
   hosts: HostSummary[]
   lang: Lang
   onLang(l: Lang): void
-  client: Pick<KrillClient, 'remote' | 'daemon' | 'cliDevices' | 'unlock' | 'computer'>
+  client: Pick<PitterClient, 'remote' | 'daemon' | 'cliDevices' | 'unlock' | 'computer'>
   onPairing(): void
   onConnectRemote(): void
 }
@@ -236,7 +236,7 @@ export function Segment<T extends string>({
   )
 }
 
-const FONTS: { font: KrillSettings['terminalFont']; label: string }[] = [
+const FONTS: { font: PitterSettings['terminalFont']; label: string }[] = [
   { font: 'jetbrains', label: 'JetBrains Mono' },
   { font: 'd2coding', label: 'D2Coding' },
 ]
@@ -244,7 +244,7 @@ const FONTS: { font: KrillSettings['terminalFont']; label: string }[] = [
 function General({ local, lang, onLang, client }: Props) {
   const { t } = useI18n()
   const dot = useCoarsePointer() ? 32 : 22
-  const { settings, patch } = useKrillSettings()
+  const { settings, patch } = usePitterSettings()
   return (
     <div style={card}>
       <Row title={t('settings.theme')} desc={t('settings.themeDesc')}>
@@ -296,8 +296,8 @@ function General({ local, lang, onLang, client }: Props) {
           onChange={(e) => {
             const [font, size] = e.target.value.split(':')
             void patch({
-              terminalFont: font as KrillSettings['terminalFont'],
-              terminalSize: Number(size) as KrillSettings['terminalSize'],
+              terminalFont: font as PitterSettings['terminalFont'],
+              terminalSize: Number(size) as PitterSettings['terminalSize'],
             })
           }}
           style={select}
@@ -317,7 +317,7 @@ function General({ local, lang, onLang, client }: Props) {
 }
 
 /** 폰 크기 세션 복원(원격 설정 restoreMinutes·keepPhoneSize를 그대로 쓴다). */
-function RestoreRow({ remote }: { remote: KrillClient['remote'] }) {
+function RestoreRow({ remote }: { remote: PitterClient['remote'] }) {
   const { t } = useI18n()
   const [status, setStatus] = useState<RemoteStatus>()
   useEffect(() => {
@@ -369,7 +369,7 @@ function Check({ label, checked, onChange }: { label: string; checked: boolean; 
 
 function ConnectedAI({ hosts }: { hosts: HostSummary[] }) {
   const { t } = useI18n()
-  const { usage, settings, patch } = useKrillSettings()
+  const { usage, settings, patch } = usePitterSettings()
   const live = hosts.filter((h) => h.state === 'connected')
   return (
     <>
@@ -440,7 +440,7 @@ function ConnectedAI({ hosts }: { hosts: HostSummary[] }) {
 
 function Notifications() {
   const { t } = useI18n()
-  const { settings, patch } = useKrillSettings()
+  const { settings, patch } = usePitterSettings()
   const keys = ['needsYou', 'workDone', 'inbox', 'pushPr', 'dnd'] as const
   return (
     <div style={{ ...card, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>

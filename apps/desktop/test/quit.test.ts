@@ -46,7 +46,7 @@ test('키체인 확인 창에 답하지 않은 채 끝내도 앱이 꺼진다', 
   const stuck = (app: ElectronApplication) =>
     app.evaluate(({ netLog }, path) => {
       // 첫 탭을 열 때 저장한 로그인을 연다.
-      globalThis.krillBrowser.openMine('https://krill.invalid')
+      globalThis.pitterBrowser.openMine('https://krill.invalid')
       void netLog.startLogging(path).catch(() => {})
     }, fifo)
   expect(await quits(dir, { KRILL_TEST_CIPHER: '600000' }, stuck)).toBe('꺼짐')
@@ -57,7 +57,7 @@ test.for(['닫은 뒤', '연 채'])('에이전트 공간을 %s 끝내도 앱이 
   const used = (app: ElectronApplication) =>
     app.evaluate(
       async (_e, a) => {
-        const { krillAgents: agents } = globalThis
+        const { pitterAgents: agents } = globalThis
         const { id } = agents.create({ name: '시험' })
         await agents.act(agents.start(id).id, { open: a.url })
         if (a.close) await agents.finish(id)

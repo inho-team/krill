@@ -1,4 +1,4 @@
-import type { PasskeyAssertion, PasskeyCreated, PasskeyOptions } from '@krill/protocol'
+import type { PasskeyAssertion, PasskeyCreated, PasskeyOptions } from '@pitter/protocol'
 
 const encode = (b: ArrayBuffer) =>
   btoa(String.fromCharCode(...new Uint8Array(b)))

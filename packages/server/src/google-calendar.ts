@@ -1,4 +1,4 @@
-import type { CalendarChange, CalendarEvent, CalendarFields } from '@krill/protocol'
+import type { CalendarChange, CalendarEvent, CalendarFields } from '@pitter/protocol'
 import { CalendarAuthError, CalendarConflict, type CalendarService } from './calendar.js'
 
 export interface GoogleAuth extends Pick<CalendarService, 'connect' | 'disconnect' | 'status'> {

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { BrowserPick, DeviceInput } from '@krill/protocol'
+import type { BrowserPick, DeviceInput } from '@pitter/protocol'
 import type { Cdp } from './cdp.js'
 import { parseKeys } from './keys.js'
 
@@ -68,8 +68,8 @@ const OPTIONS_MAX = 500
  * 누르면 무엇을 고를 수 있는지 알린다.
  */
 export const PICK_WATCH = `(() => {
-  if (globalThis.krillPicked !== undefined) return
-  globalThis.krillPicked = null
+  if (globalThis.pitterPicked !== undefined) return
+  globalThis.pitterPicked = null
   const cut = (s) => String(s).replace(/\\s+/g, ' ').trim().slice(0, 200)
   window.addEventListener('click', (e) => {
     const el = e.composedPath()[0]
@@ -95,14 +95,14 @@ export const PICK_WATCH = `(() => {
         ...(el.max ? { max: el.max } : {}),
       }
     if (!pick) return
-    globalThis.krillPicked = select
+    globalThis.pitterPicked = select
     ${PICK_CALL}(JSON.stringify(pick))
   }, true)
 })()`
 
 /** 고른 값을 감시가 기억한 요소에 넣는다. */
 export const pickAnswer = (value: string | number[]) => `((value) => {
-  const el = globalThis.krillPicked
+  const el = globalThis.pitterPicked
   if (!el || !el.isConnected || el.matches(':disabled')) return
   if (Array.isArray(value)) [...el.options].forEach((o, i) => { o.selected = value.includes(i) })
   else el.value = value

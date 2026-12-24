@@ -1,4 +1,4 @@
-import { parseTicketKey, type BrowserSpaceView, type Ticket } from '@krill/protocol'
+import { parseTicketKey, type BrowserSpaceView, type Ticket } from '@pitter/protocol'
 import { SpaceList } from '../browser/SpaceList.js'
 import { useI18n } from '../i18n/index.js'
 import { fieldLabel } from '../team/DialogFrame.js'

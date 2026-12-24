@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from 'vitest'
 import { ScreenKeys, ScreenPointer, SHORTCUTS } from '../src/screen/screen-input.js'
-import type { ScreenInput } from '@krill/protocol'
+import type { ScreenInput } from '@pitter/protocol'
 
 const base = { shiftKey: false, ctrlKey: false, altKey: false, metaKey: false }
 const key = (code: string, extra: Partial<typeof base & { key: string }> = {}) => ({

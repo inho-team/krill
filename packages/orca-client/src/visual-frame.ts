@@ -1,4 +1,4 @@
-// 채팅 그림을 격리된 틀에 띄우는 데 필요한 것. 브라우저에서 돈다(@krill/orca-client/visual-frame).
+// 채팅 그림을 격리된 틀에 띄우는 데 필요한 것. 브라우저에서 돈다(@pitter/orca-client/visual-frame).
 // 틀 안에서 도는 코드와 메시지 이름은 orca의 것이고, 화면은 여기 있는 이름만 안다.
 // @ts-ignore 묶음은 빌드 산출물이라 타입 선언이 없다.
 import * as bundle from '../out/visual-frame.mjs'

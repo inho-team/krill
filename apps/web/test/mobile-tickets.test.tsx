@@ -1,7 +1,7 @@
-import { DEFAULT_PERSONALITY, type Member, type Ticket } from '@krill/protocol'
+import { DEFAULT_PERSONALITY, type Member, type Ticket } from '@pitter/protocol'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { TicketSheet } from '../src/mobile/TicketSheet.js'
 import { TicketsScreen } from '../src/mobile/TicketsScreen.js'
@@ -42,7 +42,7 @@ async function setup() {
     k(41, 'todo', { tag: 'GUI' }),
     k(37, 'done', { assigneeId: 'm1' }),
   ]
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   await flush()
   const onOpen = vi.fn()

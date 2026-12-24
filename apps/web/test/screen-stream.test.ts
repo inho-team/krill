@@ -1,4 +1,4 @@
-import { encodeDeviceFrame, SCREEN_CLOSE, type ScreenInput, type ScreenStatus } from '@krill/protocol'
+import { encodeDeviceFrame, SCREEN_CLOSE, type ScreenInput, type ScreenStatus } from '@pitter/protocol'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ScreenHandlers } from '../src/api/client.js'
 import { createScreenStream } from '../src/screen/screen-stream.js'

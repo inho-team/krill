@@ -19,7 +19,7 @@ async function open(page: Page, visual: Visual) {
   })
   await page.addInitScript((v) => {
     document.cookie = 'krill_secret=1'
-    Object.assign(window, { krillMockVisual: { ok: true, isolated: false, links: [], ...v } })
+    Object.assign(window, { pitterMockVisual: { ok: true, isolated: false, links: [], ...v } })
   }, visual)
   await page.goto('/?mock=1&lang=ko&chat=attack')
   await page.getByRole('tab', { name: /^Bots/ }).click()

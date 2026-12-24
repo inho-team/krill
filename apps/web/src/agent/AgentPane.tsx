@@ -1,6 +1,6 @@
-import type { AgentAnswer, AgentModel, PermissionMode } from '@krill/protocol'
+import type { AgentAnswer, AgentModel, PermissionMode } from '@pitter/protocol'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useKrill, type AgentTab, type AgentView, type KrillStore } from '../api/store.js'
+import { usePitter, type AgentTab, type AgentView, type PitterStore } from '../api/store.js'
 import { ChatComputer } from '../computer/ChatComputer.js'
 import { useI18n } from '../i18n/index.js'
 import { AgentItems, type VisualSource } from './AgentItems.js'
@@ -19,7 +19,7 @@ export function AgentPane({
   active,
   mobile = false,
 }: {
-  store: KrillStore
+  store: PitterStore
   tab: AgentTab
   active: boolean
   /** 모바일 화면(5.3절): padding 16, 간격 18, 14px. */
@@ -27,7 +27,7 @@ export function AgentPane({
 }) {
   const { t } = useI18n()
   const [target, setTarget] = useState<Target>()
-  const invalidTarget = useKrill(
+  const invalidTarget = usePitter(
     store,
     (s) =>
       !!target &&
@@ -45,10 +45,10 @@ export function AgentPane({
   const [modes, setModes] = useState<PermissionMode[] | undefined>()
   const [models, setModels] = useState<AgentModel[] | undefined>()
   const [current, setCurrent] = useState<{ model?: string; effort?: string; permissionMode?: string }>({})
-  const summary = useKrill(store, (s) =>
+  const summary = usePitter(store, (s) =>
     tab.sessionId ? s.agents[tab.hostId]?.find((x) => x.sessionId === tab.sessionId) : undefined,
   )
-  const offline = useKrill(
+  const offline = usePitter(
     store,
     (s) => s.disconnected || s.hosts.some((h) => h.id === tab.hostId && h.state !== 'connected'),
   )

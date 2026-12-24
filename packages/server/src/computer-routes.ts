@@ -8,7 +8,7 @@ import {
   ComputerStop,
   HostComputerEnable,
   type ApiError,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
 import * as z from 'zod'
 import { ko } from 'zod/locales'

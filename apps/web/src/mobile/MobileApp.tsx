@@ -1,7 +1,7 @@
-import type { WhoAmI } from '@krill/protocol'
+import type { WhoAmI } from '@pitter/protocol'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { worktreeTitle } from '../App.js'
-import { screenHosts, useKrill, type KrillStore, type Tab, type WorktreeRef } from '../api/store.js'
+import { screenHosts, usePitter, type PitterStore, type Tab, type WorktreeRef } from '../api/store.js'
 import { Notices } from '../chrome/Notices.js'
 import { useI18n, type Lang } from '../i18n/index.js'
 import { AdminScreen, type AdminKind } from './AdminScreen.js'
@@ -23,7 +23,7 @@ import { RemoveWorktreeDialog, type WorktreeAt } from '../worktree/RemoveWorktre
 import { UI_FONT } from '../theme/fonts.js'
 
 export type MobileAppProps = {
-  store: KrillStore
+  store: PitterStore
   who: WhoAmI | undefined
   lang: Lang
   onLang(lang: Lang): void
@@ -33,11 +33,11 @@ export type MobileAppProps = {
 /** 폰 화면(5절, 390×844 기준). Spaces 탭 화면과 세션 화면을 오간다. */
 export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProps) {
   const { t } = useI18n()
-  const tabs = useKrill(store, (s) => s.tabs)
-  const notices = useKrill(store, (s) => s.notices)
-  const hosts = useKrill(store, (s) => s.hosts)
-  const agents = useKrill(store, (s) => s.agents)
-  const available = useKrill(store, (s) => s.agentsAvailable)
+  const tabs = usePitter(store, (s) => s.tabs)
+  const notices = usePitter(store, (s) => s.notices)
+  const hosts = usePitter(store, (s) => s.hosts)
+  const agents = usePitter(store, (s) => s.agents)
+  const available = usePitter(store, (s) => s.agentsAvailable)
   const [screen, setScreen] = useState<'teams' | 'tickets' | 'spaces' | 'session' | 'changes' | 'files' | 'git'>(
     'teams',
   )
@@ -48,7 +48,7 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
     setHome(tab)
     setScreen(tab)
   }
-  const selected = useKrill(store, (s) => s.selectedWorktree)
+  const selected = usePitter(store, (s) => s.selectedWorktree)
   const git = useGit(store.client, screen === 'spaces' ? selected : undefined, { onError: store.notify })
   const [sheetFor, setSheetFor] = useState<WorktreeRef | undefined>()
   const [deviceFor, setDeviceFor] = useState<WorktreeRef | undefined>()

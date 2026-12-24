@@ -1,7 +1,7 @@
-import type { HostSummary } from '@krill/protocol'
+import type { HostSummary } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import { isDeclined } from '../admin/unlock.js'
-import type { KrillClient } from '../api/client.js'
+import type { PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 
 const btn = {
@@ -21,7 +21,7 @@ export const SCREEN_SWITCH_WAIT_MS = 10_000
  * 설정의 화면 보기 줄. 켜짐은 기기 요약이 알려 준 값만 보인다.
  * `api`가 없으면(잠금을 풀지 않은 폰) 상태만 보이고 단추와 경고는 없다.
  */
-export function ScreenSwitch({ host, api }: { host: HostSummary; api?: Pick<KrillClient['daemon'], 'setScreen'> }) {
+export function ScreenSwitch({ host, api }: { host: HostSummary; api?: Pick<PitterClient['daemon'], 'setScreen'> }) {
   const { t } = useI18n()
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)

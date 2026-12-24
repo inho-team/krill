@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, renameSync, statSync, writeFileSync } from 'node
 import { rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
-import { decodeDeviceFrame, type ScreenInput, type ScreenStatus } from '@krill/protocol'
+import { decodeDeviceFrame, type ScreenInput, type ScreenStatus } from '@pitter/protocol'
 import { afterAll, expect, test } from 'vitest'
 import { screenEndpoint, ScreenHub, type ScreenHubOptions } from '../src/screen-module/hub.js'
 import { encodeWire } from '../src/screen-module/wire.js'

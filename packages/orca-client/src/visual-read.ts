@@ -1,4 +1,4 @@
-import type { AgentVisual } from '@krill/protocol'
+import type { AgentVisual } from '@pitter/protocol'
 import * as z from 'zod'
 import { AGENT_CLIENT_CAPABILITIES } from './agent-session.js'
 import { OrcaRpcError } from './errors.js'

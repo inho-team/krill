@@ -1,4 +1,4 @@
-import type { AgentSummary, BrowserSpaceView, HostSummary, TreeRepo, TreeTerminal } from '@krill/protocol'
+import type { AgentSummary, BrowserSpaceView, HostSummary, TreeRepo, TreeTerminal } from '@pitter/protocol'
 import { useEffect, useState, type ReactNode } from 'react'
 import { EngineMark } from '../agent/EngineMark.js'
 import type { WorktreeRef } from '../api/store.js'
@@ -189,7 +189,7 @@ export function SpacesTree({
                             fontWeight: 600,
                           }}
                         >
-                          {(krill ? t('space.krillTerminals') : repo.name).slice(0, 1).toUpperCase()}
+                          {(krill ? t('space.pitterTerminals') : repo.name).slice(0, 1).toUpperCase()}
                         </span>
                         <span
                           style={{
@@ -199,7 +199,7 @@ export function SpacesTree({
                             textOverflow: 'ellipsis',
                           }}
                         >
-                          {krill ? t('space.krillTerminals') : repo.name}
+                          {krill ? t('space.pitterTerminals') : repo.name}
                         </span>
                         {!krill && (
                           <span

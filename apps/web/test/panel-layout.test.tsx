@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { useRef } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { App } from '../src/App.js'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { useCovered } from '../src/browser/cover.js'
 import { panelLayoutFor } from '../src/chrome/panel-layout.js'
 import { I18nProvider } from '../src/i18n/index.js'
@@ -37,7 +37,7 @@ function Cover() {
 async function rig(width = 820) {
   setWidth(width)
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   render(
     <I18nProvider lang="en">
       <App store={store} version="0" renderTab={() => null} />

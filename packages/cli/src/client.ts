@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { CLI_VERSION_HEADER, CliConnection } from '@krill/protocol'
+import { CLI_VERSION_HEADER, CliConnection } from '@pitter/protocol'
 import * as z from 'zod'
 import type { Io } from './run.js'
 

@@ -1,10 +1,10 @@
 import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { CliTicket, RemoteStatus, ServerMessage, TeamsSnapshot, TicketsSnapshot } from '@krill/protocol'
+import type { CliTicket, RemoteStatus, ServerMessage, TeamsSnapshot, TicketsSnapshot } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import WebSocket from 'ws'
-import { startKrillServer } from '../src/index.js'
+import { startPitterServer } from '../src/index.js'
 import { fakeOrca } from './fake-orca.js'
 import { TOKEN } from './helpers.js'
 
@@ -19,7 +19,7 @@ type Reply = { ticket: CliTicket; tickets: CliTicket[]; code?: string; message?:
 async function rig(webRoot?: string) {
   const dataDir = mkdtempSync(join(tmpdir(), 'krill-cli-srv-'))
   const logs: string[] = []
-  const server = await startKrillServer({
+  const server = await startPitterServer({
     dataDir,
     sessionToken: TOKEN,
     port: 0,

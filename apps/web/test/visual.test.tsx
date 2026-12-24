@@ -1,4 +1,4 @@
-import type { AgentItem, AgentVisual } from '@krill/protocol'
+import type { AgentItem, AgentVisual } from '@pitter/protocol'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { AgentItems, type VisualSource } from '../src/agent/AgentItems.js'

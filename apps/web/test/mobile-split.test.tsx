@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
-import { createKrillStore, shownPane, type TerminalTab } from '../src/api/store.js'
+import { createPitterStore, shownPane, type TerminalTab } from '../src/api/store.js'
 import { tabMenuItems } from '../src/chrome/tab-menu.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { SessionScreen } from '../src/mobile/SessionScreen.js'
@@ -10,7 +10,7 @@ const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 
 async function rig() {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   await flush()
   act(() => store.attachTerminal('h1', 'term-1', 'zsh'))

@@ -1,8 +1,8 @@
-import { encodeDeviceFrame, type EmulatorDeviceSummary } from '@krill/protocol'
+import { encodeDeviceFrame, type EmulatorDeviceSummary } from '@pitter/protocol'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { ApiFailure } from '../src/api/client.js'
-import { createKrillStore, type DeviceTab } from '../src/api/store.js'
+import { createPitterStore, type DeviceTab } from '../src/api/store.js'
 import { DevicePane } from '../src/device/DevicePane.js'
 import type { DeviceStreamDeps } from '../src/device/device-stream.js'
 import { I18nProvider } from '../src/i18n/index.js'
@@ -39,7 +39,7 @@ const liveStatus = { type: 'status', state: 'live', width: 100, height: 200 } as
 
 async function setup(device = iphone, deps?: DeviceStreamDeps) {
   const fake = fakeClient({ hosts: [connectedHost()] })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   await store.openDevice('h1', device)
   const tab = store.get().tabs[0] as DeviceTab
   const bitmap = { width: 100, height: 200, close: vi.fn() }

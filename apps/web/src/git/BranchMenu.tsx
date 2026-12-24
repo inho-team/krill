@@ -1,4 +1,4 @@
-import type { GitBranch } from '@krill/protocol'
+import type { GitBranch } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import { useI18n } from '../i18n/index.js'
 

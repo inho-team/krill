@@ -1,9 +1,9 @@
 import { act, renderHook } from '@testing-library/react'
-import { DEFAULT_SETTINGS, type HostUsage } from '@krill/protocol'
+import { DEFAULT_SETTINGS, type HostUsage } from '@pitter/protocol'
 import type { ReactNode } from 'react'
 import { expect, test } from 'vitest'
 import { applyAppearance, barColor, clampPercent, primaryUsage, terminalFontOf } from '../src/settings/appearance.js'
-import { SettingsProvider, useKrillSettings } from '../src/settings/SettingsProvider.js'
+import { SettingsProvider, usePitterSettings } from '../src/settings/SettingsProvider.js'
 import { connectedHost, fakeClient } from './fake-client.js'
 
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
@@ -12,7 +12,7 @@ test('applyAppearance toggles light and sets the accent', () => {
   const root = document.createElement('div')
   applyAppearance(root, { ...DEFAULT_SETTINGS, theme: 'light', accent: '#8FB4FF' }, false)
   expect(root.classList.contains('light')).toBe(true)
-  expect(root.style.getPropertyValue('--krill-accent')).toBe('#8FB4FF')
+  expect(root.style.getPropertyValue('--pitter-accent')).toBe('#8FB4FF')
   applyAppearance(root, { ...DEFAULT_SETTINGS, theme: 'system' }, true)
   expect(root.classList.contains('light')).toBe(true)
   applyAppearance(root, { ...DEFAULT_SETTINGS, theme: 'system' }, false)
@@ -61,7 +61,7 @@ function rig(over: Parameters<typeof fakeClient>[0] = {}) {
 
 test('patch applies at once and rolls back on failure', async () => {
   const { fake, wrapper } = rig()
-  const { result } = renderHook(() => useKrillSettings(), { wrapper })
+  const { result } = renderHook(() => usePitterSettings(), { wrapper })
   await flush()
   await act(() => result.current.patch({ theme: 'light' }))
   expect(result.current.settings.theme).toBe('light')
@@ -82,7 +82,7 @@ test('one failing host does not hide the others, refresh asks for fresh values',
   ]
   const { fake, wrapper } = rig({ hosts })
   fake.usage.b = new Error('accounts.list 모름')
-  const { result } = renderHook(() => useKrillSettings(), { wrapper })
+  const { result } = renderHook(() => usePitterSettings(), { wrapper })
   await flush()
   expect(result.current.usage.a).toMatchObject({ hostId: 'a' })
   expect(result.current.usage.b).toBeInstanceOf(Error)
@@ -100,7 +100,7 @@ test('crossing 80% notifies once while alert80 is on', async () => {
     hostId: 'a',
     engines: [{ engine: 'claude', status: 'ok', windows: [{ kind: 'weekly', usedPercent: 85 }] }],
   }
-  const { result } = renderHook(() => useKrillSettings(), { wrapper })
+  const { result } = renderHook(() => usePitterSettings(), { wrapper })
   await flush()
   act(() => result.current.refreshUsage())
   await flush()
@@ -116,7 +116,7 @@ test('no 80% notice when alert80 is off', async () => {
     hostId: 'a',
     engines: [{ engine: 'codex', status: 'ok', windows: [{ kind: 'weekly', usedPercent: 100 }] }],
   }
-  renderHook(() => useKrillSettings(), { wrapper })
+  renderHook(() => usePitterSettings(), { wrapper })
   await flush()
   await flush()
   expect(notices).toHaveLength(0)
@@ -124,7 +124,7 @@ test('no 80% notice when alert80 is off', async () => {
 
 test('overlapping patches keep the latest server state', async () => {
   const { fake, wrapper } = rig()
-  const { result } = renderHook(() => useKrillSettings(), { wrapper })
+  const { result } = renderHook(() => usePitterSettings(), { wrapper })
   await flush()
   let failA: (e: Error) => void = () => undefined
   const realPatch = fake.client.settings.patch

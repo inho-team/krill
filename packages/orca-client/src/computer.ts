@@ -1,4 +1,4 @@
-import type { ComputerAction } from '@krill/protocol'
+import type { ComputerAction } from '@pitter/protocol'
 import * as z from 'zod'
 import { OrcaRpcError, SendOutcomeUnknown, transportError } from './errors.js'
 import { expectShape, UnexpectedOrcaResponse } from './expect-shape.js'

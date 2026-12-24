@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { BrowserPageAction, CliBrowserAct, CliBrowserResult } from '@krill/protocol'
+import type { BrowserPageAction, CliBrowserAct, CliBrowserResult } from '@pitter/protocol'
 import { afterAll, beforeAll, expect, onTestFinished, test } from 'vitest'
 import { startSite } from './site.js'
 
@@ -36,13 +36,13 @@ type Reply = { ok: CliBrowserResult } | { error: { code: string; message: string
 /** 공간 하나를 열고 스크립트처럼 동작을 시킨다. 실패는 코드로 돌려준다. */
 async function space(path: string) {
   const { id, run } = await app.evaluate(() => {
-    const s = globalThis.krillAgents.create({ name: '시험' })
-    return { id: s.id, run: globalThis.krillAgents.start(s.id).id }
+    const s = globalThis.pitterAgents.create({ name: '시험' })
+    return { id: s.id, run: globalThis.pitterAgents.start(s.id).id }
   })
   const send = (input: CliBrowserAct) =>
     app.evaluate(
       (_e, a): Promise<Reply> =>
-        globalThis.krillAgents.act(a.run, a.input).then(
+        globalThis.pitterAgents.act(a.run, a.input).then(
           (ok) => ({ ok }),
           (e: Error & { code?: string }) => ({ error: { code: e.code ?? 'none', message: e.message } }),
         ),
@@ -58,7 +58,7 @@ async function space(path: string) {
     if (!('error' in r)) throw new Error(`실패해야 한다: ${JSON.stringify(r.ok.receipt)}`)
     return `${r.error.code} ${r.error.message}`
   }
-  const close = () => app.evaluate((_e, i) => globalThis.krillAgents.finish(i).catch(() => {}), id)
+  const close = () => app.evaluate((_e, i) => globalThis.pitterAgents.finish(i).catch(() => {}), id)
   onTestFinished(close)
   const opened = await send({ open: `${site.url}${path}` })
   expect(opened).toMatchObject({ ok: { page: 'p1' } })

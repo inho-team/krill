@@ -1,4 +1,4 @@
-import { NoteInput, NotePatch, SendToAgent, type ApiError, type SentToAgent } from '@krill/protocol'
+import { NoteInput, NotePatch, SendToAgent, type ApiError, type SentToAgent } from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
 import type * as z from 'zod'
 import { startSession } from './agent-files.js'

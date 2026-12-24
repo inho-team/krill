@@ -1,6 +1,6 @@
 import { realpath } from 'node:fs'
 import { promisify } from 'node:util'
-import { OrcaRpcError, UnexpectedOrcaResponse, type OpenAgent } from '@krill/orca-client'
+import { OrcaRpcError, UnexpectedOrcaResponse, type OpenAgent } from '@pitter/orca-client'
 import {
   CLI_SESSION_STATUSES,
   type CliHere,
@@ -10,7 +10,7 @@ import {
   type CliSessionDetail,
   type CliWorktree,
   type HostSummary,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import type { CliCaller } from './cli-caller.js'
 import { contains, depthBelow } from './cli-paths.js'
 import type { HostsService } from './hosts-service.js'

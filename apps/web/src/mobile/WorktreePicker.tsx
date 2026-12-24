@@ -1,16 +1,16 @@
 import { useState, type ReactNode } from 'react'
-import { useKrill, worktreeOptions, type KrillStore, type WorktreeRef } from '../api/store.js'
+import { usePitter, worktreeOptions, type PitterStore, type WorktreeRef } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 
 /**
  * 고른 워크트리 이름(누르면 바꾸기)과 본문. 고르지 않았으면 목록부터 보인다.
  * 변경·파일·Git 화면이 함께 쓴다.
  */
-export function WorktreePicker({ store, children }: { store: KrillStore; children(ref: WorktreeRef): ReactNode }) {
+export function WorktreePicker({ store, children }: { store: PitterStore; children(ref: WorktreeRef): ReactNode }) {
   const { t } = useI18n()
-  const selected = useKrill(store, (s) => s.selectedWorktree)
-  const hosts = useKrill(store, (s) => s.hosts)
-  const trees = useKrill(store, (s) => s.trees)
+  const selected = usePitter(store, (s) => s.selectedWorktree)
+  const hosts = usePitter(store, (s) => s.hosts)
+  const trees = usePitter(store, (s) => s.trees)
   const [picking, setPicking] = useState(false)
   const worktrees = worktreeOptions(hosts, trees).map(({ hostId, worktreeId, host, w }) => ({
     hostId,

@@ -1,6 +1,6 @@
-import type { FileContent, GitDiff } from '@krill/protocol'
+import type { FileContent, GitDiff } from '@pitter/protocol'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useKrill, type FileTab, type KrillStore } from '../api/store.js'
+import { usePitter, type FileTab, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { DiffView, type DiffNotes } from './DiffView.js'
 import { notesOf } from './notes.js'
@@ -8,7 +8,7 @@ import { NotesBar } from './NotesBar.js'
 import { GIT_POLL_MS } from './useGit.js'
 
 /** 가운데 파일 탭: 읽기 전용 내용 또는 변경(diff). */
-export function FileView({ store, tab }: { store: KrillStore; tab: FileTab }) {
+export function FileView({ store, tab }: { store: PitterStore; tab: FileTab }) {
   const { client, notify } = store
   const { t } = useI18n()
   const [file, setFile] = useState<FileContent | undefined>()
@@ -52,7 +52,7 @@ export function FileView({ store, tab }: { store: KrillStore; tab: FileTab }) {
     }
   }, [client, hostId, worktreeId, path, source, notify])
 
-  const all = useKrill(store, (s) => s.notes)
+  const all = usePitter(store, (s) => s.notes)
   const notes = useMemo(
     (): DiffNotes => ({
       list: notesOf(all, { hostId, worktreeId }).filter((n) => n.path === path),

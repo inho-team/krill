@@ -1,12 +1,12 @@
-import type { DeviceListResponse, EmulatorDeviceSummary } from '@krill/protocol'
+import type { DeviceListResponse, EmulatorDeviceSummary } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
-import { useKrill, type KrillState, type KrillStore } from '../api/store.js'
+import { usePitter, type PitterState, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { DialogFrame, ghostBtn, input } from '../team/DialogFrame.js'
 import { PhoneIcon } from '../theme/icons.js'
 
 /** 기본 컴퓨터: 활성 탭의 기기 → 고른 워크트리의 기기 → 첫 연결된 기기. */
-export function defaultDeviceHost(state: KrillState): string | undefined {
+export function defaultDeviceHost(state: PitterState): string | undefined {
   const tab = state.tabs.find((t) => t.id === state.activeTabId)
   const connected = (id: string | undefined) =>
     id && state.hosts.some((h) => h.id === id && h.state === 'connected') ? id : undefined
@@ -31,9 +31,9 @@ type Loaded = { hostId: string; list?: DeviceListResponse; error?: string }
  * 기기 고르기(+ 메뉴 → New simulator). 컴퓨터를 고르고, 그 orca의 시뮬레이터·에뮬레이터를
  * 플랫폼별로 켜짐/꺼짐과 함께 보인다. 고르면 기기 탭을 열고 닫힌다.
  */
-export function DevicePicker({ store, onClose }: { store: KrillStore; onClose(): void }) {
+export function DevicePicker({ store, onClose }: { store: PitterStore; onClose(): void }) {
   const { t } = useI18n()
-  const hosts = useKrill(store, (s) => s.hosts)
+  const hosts = usePitter(store, (s) => s.hosts)
   const connected = hosts.filter((h) => h.state === 'connected')
   const [hostId, setHostId] = useState(() => defaultDeviceHost(store.get()))
   const [loaded, setLoaded] = useState<Loaded>()

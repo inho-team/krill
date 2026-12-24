@@ -1,4 +1,4 @@
-import type { ApiError } from '@krill/protocol'
+import type { ApiError } from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
 import * as z from 'zod'
 import { BadDeviceId, DeviceError, DeviceNotRunning, type DeviceService } from './devices.js'

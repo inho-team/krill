@@ -1,4 +1,4 @@
-import type { Member, RunStep, WorkflowEdge, WorkflowNode } from '@krill/protocol'
+import type { Member, RunStep, WorkflowEdge, WorkflowNode } from '@pitter/protocol'
 import { useRef, useState, type DragEvent, type PointerEvent } from 'react'
 import type { MessageKey } from '../i18n/en.js'
 import { useI18n } from '../i18n/index.js'

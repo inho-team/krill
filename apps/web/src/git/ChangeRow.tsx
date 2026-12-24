@@ -1,4 +1,4 @@
-import type { GitChange, GitCompareFile } from '@krill/protocol'
+import type { GitChange, GitCompareFile } from '@pitter/protocol'
 import type { ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { UndoIcon } from '../theme/icons.js'

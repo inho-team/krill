@@ -1,4 +1,4 @@
-import type { AgentPart } from '@krill/protocol'
+import type { AgentPart } from '@pitter/protocol'
 import { orca } from './orca-runtime.js'
 
 // 코드 블록 규칙(CommonMark). orca의 native-chat-visual-directive.ts(MIT, NOTICE.md)와 같은 식이며,

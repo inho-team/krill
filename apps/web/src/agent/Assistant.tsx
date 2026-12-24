@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { useKrill, worktreeOptions, type KrillStore, type WorktreeRef } from '../api/store.js'
+import { usePitter, worktreeOptions, type PitterStore, type WorktreeRef } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { Avatar } from '../chrome/AgentsPanel.js'
 
@@ -24,13 +24,13 @@ export function visibleRequest(text: string) {
   return text
 }
 
-export function AssistantButton({ store, onOpen }: { store: KrillStore; onOpen?: () => void }) {
+export function AssistantButton({ store, onOpen }: { store: PitterStore; onOpen?: () => void }) {
   const { t } = useI18n()
-  const main = useKrill(store, (s) => s.assistant)
-  const selected = useKrill(store, (s) =>
+  const main = usePitter(store, (s) => s.assistant)
+  const selected = usePitter(store, (s) =>
     s.tabs.some((x) => x.id === s.activeTabId && x.kind === 'agent' && x.assistant),
   )
-  const status = useKrill(store, (s) =>
+  const status = usePitter(store, (s) =>
     main ? s.agents[main.hostId]?.find((x) => x.sessionId === main.sessionId)?.status : undefined,
   )
   return (
@@ -94,15 +94,15 @@ export function AssistantScope({
   target,
   onChange,
 }: {
-  store: KrillStore
+  store: PitterStore
   target: Target | undefined
   onChange: (t?: Target) => void
 }) {
   const { t } = useI18n()
-  const hosts = useKrill(store, (s) => s.hosts)
-  const trees = useKrill(store, (s) => s.trees)
-  const agents = useKrill(store, (s) => s.agents)
-  const main = useKrill(store, (s) => s.assistant)
+  const hosts = usePitter(store, (s) => s.hosts)
+  const trees = usePitter(store, (s) => s.trees)
+  const agents = usePitter(store, (s) => s.agents)
+  const main = usePitter(store, (s) => s.assistant)
   const spaces = worktreeOptions(hosts, trees).filter(
     (w) => w.host.state === 'connected' && !(main?.hostId === w.hostId && main.worktreeId === w.worktreeId),
   )

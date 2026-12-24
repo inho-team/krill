@@ -1,4 +1,4 @@
-import type { PickedElement } from '@krill/protocol'
+import type { PickedElement } from '@pitter/protocol'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { Cdp } from './cdp.js'
 import { Frames } from './frames.js'

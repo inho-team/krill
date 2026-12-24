@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { connectedHost, fakeClient, sampleTree, summary } from './fake-client.js'
 function boot() {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
@@ -8,7 +8,7 @@ function boot() {
     disconnect = cb
     return () => {}
   }
-  const store = createKrillStore(fake.client, localStorage)
+  const store = createPitterStore(fake.client, localStorage)
   store.start()
   const publish = () =>
     fake.emit({

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test } from 'vitest'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { AdminScreen } from '../src/mobile/AdminScreen.js'
 import { MobileApp } from '../src/mobile/MobileApp.js'
@@ -17,7 +17,7 @@ const hosts = [connectedHost({ id: 'mini', name: 'Mac mini', isLocal: false })]
 
 test('설정에서 기기 관리와 폰 접속을 열고, 뒤로 가면 설정으로 돌아온다', async () => {
   const fake = fakeClient({ hosts })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   render(
     <I18nProvider lang="ko">
       <SettingsProvider client={fake.client} hosts={hosts} notify={() => undefined}>
@@ -38,7 +38,7 @@ test('설정에서 기기 관리와 폰 접속을 열고, 뒤로 가면 설정�
 test('잠금을 풀면 폰에서 기기를 더하고 접속을 관리한다', async () => {
   const fake = fakeClient({ hosts })
   fake.client.unlock.gate.save('t')
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   const show = (kind: 'hosts' | 'remote', local = false) =>
     render(
       <I18nProvider lang="ko">

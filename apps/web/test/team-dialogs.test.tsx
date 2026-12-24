@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { DEFAULT_PERSONALITY, type Member, type Team } from '@krill/protocol'
+import { DEFAULT_PERSONALITY, type Member, type Team } from '@pitter/protocol'
 import { expect, test, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/index.js'
 import { autoWrite } from '../src/team/autowrite.js'

@@ -747,7 +747,7 @@ export const en = {
   'remote.cf.error': 'Tunnel error: {error}',
   'remote.later': 'Other settings come in a later bundle.',
   'term.phoneSize': 'Phone size {cols}×{rows}',
-  'space.krillTerminals': 'Pitter terminals',
+  'space.pitterTerminals': 'Pitter terminals',
   'term.gap': 'Some output may be missing',
   'term.dismiss': 'Dismiss',
   'term.endedTip': 'This terminal has ended',

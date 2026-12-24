@@ -1,4 +1,4 @@
-import type { KrillState, Tab, WorktreeRef } from './store.js'
+import type { PitterState, Tab, WorktreeRef } from './store.js'
 
 const key = 'krill.spaces.layout.v1'
 type Saved = { hostId: string; sessionId: string } | { hostId: string; terminals: string[]; sizes: number[] }
@@ -46,7 +46,7 @@ export function sessionLayout(storage: Storage, newId: () => string) {
     selectionChanged() {
       selected = undefined
     },
-    restore(state: KrillState) {
+    restore(state: PitterState) {
       const tabs = [...state.tabs]
       let activeTabId = state.activeTabId
       let selectedWorktree = state.selectedWorktree
@@ -118,7 +118,7 @@ export function sessionLayout(storage: Storage, newId: () => string) {
       }
       return { tabs: tabs.length === state.tabs.length ? state.tabs : tabs, activeTabId, selectedWorktree }
     },
-    save(state: KrillState) {
+    save(state: PitterState) {
       const entries = [...pending].map(([i, tab]) => ({ i, tab, focus: i === active }))
       for (const t of state.tabs) {
         let tab: Saved

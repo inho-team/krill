@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { sendAdmin } from '../src/admin/unlock.js'
 import { ApiFailure } from '../src/api/client.js'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { RemoteDialog } from '../src/chrome/RemoteDialog.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { PhoneFitBanner } from '../src/terminal/PhoneFitBanner.js'
@@ -43,7 +43,7 @@ test('remote dialog shows qr and revokes device', async () => {
 
 test('desktop pane shows restore when phone-fit', async () => {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   await flush()
   render(

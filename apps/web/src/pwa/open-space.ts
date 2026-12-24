@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
-import { useKrill, type KrillState, type KrillStore } from '../api/store.js'
+import { usePitter, type PitterState, type PitterStore } from '../api/store.js'
 
 type Chat = { hostId: string; sessionId: string }
 /** 알림이 가리키는 곳. seen은 그때의 목록으로, 다음 목록이 왔는지 아는 데 쓴다. */
@@ -12,9 +12,9 @@ const PARAMS = ['space', 'chatHost', 'chat'] as const
  * 열려 있었으면 서비스 워커의 메시지로 온다.
  * 목록이 아직 오지 않았을 수 있어 다음 목록까지 기다리고, 거기에도 없으면(끝난 공간이나 채팅) 그만둔다.
  */
-export function useOpenSpace(store: KrillStore, onOpened: () => void): void {
-  const spaces = useKrill(store, (s) => s.browserSpaces)
-  const agents = useKrill(store, (s) => s.agents)
+export function useOpenSpace(store: PitterStore, onOpened: () => void): void {
+  const spaces = usePitter(store, (s) => s.browserSpaces)
+  const agents = usePitter(store, (s) => s.agents)
   const want = useRef<Want | undefined>(undefined)
   const opened = useRef(onOpened)
   useEffect(() => {
@@ -50,9 +50,9 @@ export function useOpenSpace(store: KrillStore, onOpened: () => void): void {
   useEffect(() => open(store, want, opened), [store, spaces, agents])
 }
 
-const listOf = (s: KrillState, chat: Chat) => s.agents[chat.hostId]
+const listOf = (s: PitterState, chat: Chat) => s.agents[chat.hostId]
 
-function open(store: KrillStore, want: RefObject<Want | undefined>, opened: RefObject<() => void>): void {
+function open(store: PitterStore, want: RefObject<Want | undefined>, opened: RefObject<() => void>): void {
   const w = want.current
   if (!w) return
   const s = store.get()

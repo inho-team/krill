@@ -21,7 +21,7 @@ import {
   type ApiError,
   type CliTicket,
   type Ticket,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { Hono, type Context } from 'hono'
 import * as z from 'zod'
 import { ko } from 'zod/locales'

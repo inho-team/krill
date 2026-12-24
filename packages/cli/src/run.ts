@@ -7,7 +7,7 @@ import {
   type CliTicketCreate,
   type CliTicketUpdate,
   type TicketStatus,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import * as z from 'zod'
 import { args, bodyText, flat, HelpAsked, json, text, UsageError } from './args.js'
 import { browser } from './browser.js'

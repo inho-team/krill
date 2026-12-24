@@ -1,7 +1,7 @@
 import { Schedule } from '../schedule/Schedule.js'
-import { sortTickets, ticketKey, type Ticket, type TicketStatus } from '@krill/protocol'
+import { sortTickets, ticketKey, type Ticket, type TicketStatus } from '@pitter/protocol'
 import { useState } from 'react'
-import { useKrill, type KrillStore } from '../api/store.js'
+import { usePitter, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { GearIcon, CalendarIcon, KanbanIcon } from '../theme/icons.js'
 import { LIST_ORDER, TagPill, assigneeDot, assigneeOf } from '../ticket/tags.js'
@@ -11,7 +11,7 @@ import { BottomTabs, type MobileTab } from './SpacesScreen.js'
 import { TicketSheet } from './TicketSheet.js'
 
 type Props = {
-  store: KrillStore
+  store: PitterStore
   /** 팀원에게 시켜 세션 화면으로 간다. */
   onOpen(): void
   onSettings(): void
@@ -23,10 +23,10 @@ type Filter = 'all' | 'mine' | 'unassigned'
 /** 모바일 Tickets 탭 화면(시안 5.5절): 필터 칩 → 상태 묶음 → 카드. 머리의 칸반 버튼은 Q4 결정. */
 export function TicketsScreen({ store, onOpen, onSettings, onTab }: Props) {
   const { t } = useI18n()
-  const tickets = useKrill(store, (s) => s.tickets)
-  const members = useKrill(store, (s) => s.members)
-  const agents = useKrill(store, (s) => s.agents)
-  const spaces = useKrill(store, (s) => s.browserSpaces)
+  const tickets = usePitter(store, (s) => s.tickets)
+  const members = usePitter(store, (s) => s.members)
+  const agents = usePitter(store, (s) => s.agents)
+  const spaces = usePitter(store, (s) => s.browserSpaces)
   const [filter, setFilter] = useState<Filter>('all')
   const [calendar, setCalendar] = useState(false)
   const [board, setBoard] = useState(false)
@@ -137,10 +137,10 @@ export function TicketsScreen({ store, onOpen, onSettings, onTab }: Props) {
   )
 }
 
-function TicketCard({ k, onOpen, store }: { k: Ticket; onOpen(): void; store: KrillStore }) {
+function TicketCard({ k, onOpen, store }: { k: Ticket; onOpen(): void; store: PitterStore }) {
   const { t } = useI18n()
-  const members = useKrill(store, (s) => s.members)
-  const agents = useKrill(store, (s) => s.agents)
+  const members = usePitter(store, (s) => s.members)
+  const agents = usePitter(store, (s) => s.agents)
   const m = assigneeOf(k, members)
   return (
     <button

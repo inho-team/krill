@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { KrillStore, ScreenTab } from '../api/store.js'
+import type { PitterStore, ScreenTab } from '../api/store.js'
 import { containRect, type Size } from '../device/device-input.js'
 import { browserDeps, type DeviceStreamDeps } from '../device/device-stream.js'
 import { useI18n } from '../i18n/index.js'
@@ -42,7 +42,7 @@ export function ScreenPane({
   mobile = false,
   deps,
 }: {
-  store: KrillStore
+  store: PitterStore
   tab: ScreenTab
   active: boolean
   mobile?: boolean

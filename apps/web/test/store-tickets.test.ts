@@ -1,6 +1,6 @@
-import { DEFAULT_PERSONALITY, type Member, type Team, type Ticket } from '@krill/protocol'
+import { DEFAULT_PERSONALITY, type Member, type Team, type Ticket } from '@pitter/protocol'
 import { expect, test } from 'vitest'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { connectedHost, fakeClient, summary } from './fake-client.js'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
@@ -47,7 +47,7 @@ async function setup(members: Member[] = [member()], tickets: Ticket[] = [ticket
   fake.teams.teams = [team]
   fake.teams.members = members
   fake.tickets.tickets = tickets
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   await flush()
   return { fake, store }

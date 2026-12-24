@@ -1,6 +1,6 @@
-import type { GitAction, GitActionResult, GitBranch, GitHistory, GitStatus } from '@krill/protocol'
+import type { GitAction, GitActionResult, GitBranch, GitHistory, GitStatus } from '@pitter/protocol'
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
-import type { KrillClient } from '../api/client.js'
+import type { PitterClient } from '../api/client.js'
 import type { WorktreeRef } from '../api/store.js'
 
 /** 보이는 동안 상태를 다시 읽는 간격(ms). 트리 폴링과 같은 5초. */
@@ -25,7 +25,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
  * - 커밋 목록·브랜치(full)는 상태 요약이 바뀌었거나 동작을 한 뒤에만 다시 읽는다(폴링은 status 하나).
  * - 폴링 오류는 같은 오류가 이어지는 동안 한 번만 알린다. 앞 폴링이 끝나지 않았거나 창이 가려져 있으면 건너뛴다.
  */
-function createGitWatcher(client: KrillClient, ref: WorktreeRef | undefined, opts: WatchOpts) {
+function createGitWatcher(client: PitterClient, ref: WorktreeRef | undefined, opts: WatchOpts) {
   let snap: GitSnapshot = {}
   let onError: ((e: unknown) => void) | undefined
   let disposed = false
@@ -113,7 +113,7 @@ function createGitWatcher(client: KrillClient, ref: WorktreeRef | undefined, opt
  * 고른 워크트리의 git 상태. full이면 커밋 목록과 브랜치도 읽는다(Git 패널·Changes 화면).
  * 워크트리가 바뀌면 새로 읽고, 이전 워크트리의 늦은 답은 버린다.
  */
-export function useGit(client: KrillClient, ref: WorktreeRef | undefined, opts: Opts = {}): GitView {
+export function useGit(client: PitterClient, ref: WorktreeRef | undefined, opts: Opts = {}): GitView {
   const hostId = ref?.hostId
   const worktreeId = ref?.worktreeId
   const { full, poll, onError } = opts

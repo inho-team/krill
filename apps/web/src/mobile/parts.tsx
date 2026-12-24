@@ -1,4 +1,4 @@
-import type { AgentStatus, AgentSummary } from '@krill/protocol'
+import type { AgentStatus, AgentSummary } from '@pitter/protocol'
 import type { CSSProperties, ReactNode } from 'react'
 import { EngineMark } from '../agent/EngineMark.js'
 import { dotColor } from '../chrome/TabRow.js'

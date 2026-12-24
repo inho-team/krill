@@ -1,5 +1,5 @@
-import { CLOSE } from '@krill/daemon/protocol'
-import { SCREEN_CLOSE, ScreenInput } from '@krill/protocol'
+import { CLOSE } from '@pitter/daemon/protocol'
+import { SCREEN_CLOSE, ScreenInput } from '@pitter/protocol'
 import type { RawData, WebSocket } from 'ws'
 
 const PING_MS = 5000

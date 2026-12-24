@@ -1,4 +1,4 @@
-import { DeviceInput } from '@krill/protocol'
+import { DeviceInput } from '@pitter/protocol'
 import type { WebSocket } from 'ws'
 import { clientMessage, DeviceSessionNotFound, type DeviceService, type DeviceViewer } from './devices.js'
 
