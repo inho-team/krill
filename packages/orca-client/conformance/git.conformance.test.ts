@@ -12,6 +12,7 @@ if (!hostName) throw new Error('KRILL_CONFORMANCE_HOST로 기기 이름을 정�
 let conn: OrcaConnection
 let worktreeId: string
 const terminals: string[] = []
+let win = false
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 beforeAll(async () => {
@@ -32,11 +33,11 @@ async function makeFiles(): Promise<void> {
   }
   const { handle, hostPlatform } = created.terminal
   terminals.push(handle)
+  win = hostPlatform === 'win32'
   await sleep(1500)
-  const cmd =
-    hostPlatform === 'win32'
-      ? 'New-Item -ItemType Directory -Force docs | Out-Null; Set-Content -NoNewline -Path \'docs/한글 #1.md\' -Value "a`n"; Set-Content -NoNewline -Path probe.txt -Value "hello`n"\r'
-      : "mkdir -p docs && printf 'a\\n' > 'docs/한글 #1.md' && printf 'hello\\n' > probe.txt\r"
+  const cmd = win
+    ? 'New-Item -ItemType Directory -Force docs | Out-Null; Set-Content -NoNewline -Path \'docs/한글 #1.md\' -Value "a`n"; Set-Content -NoNewline -Path probe.txt -Value "hello`n"\r'
+    : "mkdir -p docs && printf 'a\\n' > 'docs/한글 #1.md' && printf 'hello\\n' > probe.txt\r"
   await sendInput(conn, handle, cmd, { id: 'krill-conformance', type: 'desktop' })
   for (let i = 0; i < 40; i++) {
     const s = await orcaGit.status(conn, worktreeId)
@@ -44,6 +45,68 @@ async function makeFiles(): Promise<void> {
     await sleep(500)
   }
   throw new Error('시험 파일이 생기지 않았다')
+}
+
+/** 버리기의 네 경우와 이름 바꾸기. 앞에서 커밋한 probe.txt를 쓰고, 남은 변경은 한글 이름 파일 하나로 되돌린다. */
+async function discards(): Promise<void> {
+  const mine = async () =>
+    (await orcaGit.status(conn, worktreeId)).changes
+      .filter((c) => !c.path.startsWith('docs/'))
+      .map((c) => `${c.area}:${c.status}:${c.path}`)
+      .sort()
+  const until = async (want: string[]) => {
+    for (let i = 0; i < 40; i++) {
+      if (JSON.stringify(await mine()) === JSON.stringify(want)) return
+      await sleep(250)
+    }
+    expect(await mine()).toEqual(want)
+  }
+  const run = async (posix: string, windows: string) =>
+    sendInput(conn, terminals[0]!, `${win ? windows : posix}\r`, { id: 'krill-conformance', type: 'desktop' })
+  const text = async (staged: boolean) => {
+    const d = await orcaGit.diff(conn, worktreeId, 'probe.txt', staged)
+    return d.kind === 'text' ? d.modified : d
+  }
+  const set = (value: string) =>
+    run(`printf '${value}\\n' > probe.txt`, `Set-Content -NoNewline -Path probe.txt -Value "${value}\`n"`)
+
+  // 작업 중 변경
+  await set('edited')
+  await until(['unstaged:M:probe.txt'])
+  await orcaGit.discard(conn, worktreeId, { paths: ['probe.txt'], stagedPaths: [] })
+  await until([])
+  // 스테이지한 변경
+  await set('staged')
+  await until(['unstaged:M:probe.txt'])
+  await orcaGit.act(conn, worktreeId, { op: 'stage', paths: ['probe.txt'] })
+  expect(await orcaGit.discard(conn, worktreeId, { paths: [], stagedPaths: ['probe.txt'] })).toEqual({ kept: [] })
+  await until([])
+  // 둘 다: 스테이지한 것만 버리면 작업 중 변경이 남고, 함께 버리면 모두 사라진다.
+  await set('staged')
+  await until(['unstaged:M:probe.txt'])
+  await orcaGit.act(conn, worktreeId, { op: 'stage', paths: ['probe.txt'] })
+  await set('working')
+  await until(['staged:M:probe.txt', 'unstaged:M:probe.txt'])
+  expect(await orcaGit.discard(conn, worktreeId, { paths: [], stagedPaths: ['probe.txt'] })).toEqual({
+    kept: ['probe.txt'],
+  })
+  await until(['unstaged:M:probe.txt'])
+  expect(await text(false)).toBe('working\n')
+  await orcaGit.act(conn, worktreeId, { op: 'stage', paths: ['probe.txt'] })
+  await set('again')
+  await until(['staged:M:probe.txt', 'unstaged:M:probe.txt'])
+  await orcaGit.discard(conn, worktreeId, { paths: ['probe.txt'], stagedPaths: ['probe.txt'] })
+  await until([])
+  // 새 파일
+  await run("printf 'x\\n' > fresh.txt", 'Set-Content -Path fresh.txt -Value x')
+  await until(['untracked:U:fresh.txt'])
+  await orcaGit.discard(conn, worktreeId, { paths: ['fresh.txt'], stagedPaths: [] })
+  await until([])
+  // 이름 바꾸기
+  await run('git mv probe.txt moved.txt', 'git mv probe.txt moved.txt')
+  await until(['staged:R:moved.txt'])
+  await orcaGit.discard(conn, worktreeId, { paths: [], stagedPaths: ['moved.txt', 'probe.txt'] })
+  await until([])
 }
 
 test('status, stage, commit, history, branches, diff and files', async () => {
@@ -104,6 +167,8 @@ test('status, stage, commit, history, branches, diff and files', async () => {
     state: 'blocked',
     reason: 'invalid-base',
   })
+
+  await discards()
 
   // 남은 변경이 있으면 브랜치 전환은 orca 오류로 온다.
   await orcaGit.act(conn, worktreeId, { op: 'createBranch', name: `${before.branch}-b`, startPoint: top.id })

@@ -1,9 +1,10 @@
-import type { GitAction, GitActionResult } from '@krill/protocol'
+import type { GitAction, GitActionResult, GitChange } from '@krill/protocol'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import type { KrillClient } from '../api/client.js'
 import type { DiffSource, WorktreeRef } from '../api/store.js'
 import { BranchCompare, ChangesTabs } from './BranchCompare.js'
 import { ChangeRow } from './ChangeRow.js'
+import { DiscardDialog } from './DiscardDialog.js'
 import { useKept } from './kept.js'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { BranchIcon } from '../theme/icons.js'
@@ -79,6 +80,7 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, touc
   const [message, setMessage] = useKept(client, worktree, 'message', '')
   const [description, setDescription] = useKept(client, worktree, 'description', '')
   const [busy, setBusy] = useState(false)
+  const [discarding, setDiscarding] = useState<{ first?: GitChange }>()
   const [compare, setCompare] = useKept(client, worktree, 'compare', false)
 
   if (!worktree) return <Hint text={t('git.noWorktree')} />
@@ -315,6 +317,11 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, touc
               : t('git.noChanges')}
           </span>
           <span style={{ flex: 1 }} />
+          {status.changes.length > 0 && (
+            <button style={{ marginRight: 12, fontSize: 11, color: 'var(--muted)' }} onClick={() => setDiscarding({})}>
+              {t('discard.open')}
+            </button>
+          )}
           {staged.length > 0 ? (
             <button
               style={{ fontSize: 11, color: 'var(--muted)' }}
@@ -351,10 +358,22 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, touc
                   />
                 }
                 onOpen={() => onOpenDiff(c.path, { staged: on })}
+                onDiscard={c.conflict ? undefined : () => setDiscarding({ first: c })}
               />
             )
           })}
         </div>
+      )}
+      {discarding && (
+        <DiscardDialog
+          client={client}
+          worktree={worktree}
+          first={discarding.first}
+          phone={touch}
+          notify={notify}
+          onDone={git.refresh}
+          onClose={() => setDiscarding(undefined)}
+        />
       )}
       <label htmlFor="git-commit-message" style={{ fontSize: 11, color: 'var(--muted)' }}>
         {t('git.commitMessage')}

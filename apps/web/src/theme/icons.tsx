@@ -214,6 +214,12 @@ export const RotateIcon = (p: P) => (
     <path d="M20 12a8 8 0 1 1-2.3-5.7L20 8.6M20 4v4.6h-4.6" />
   </Svg>
 )
+export const UndoIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M9 14 4 9l5-5" />
+    <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+  </Svg>
+)
 export const KeyboardIcon = (p: P) => (
   <Svg {...p}>
     <path d="M3 7h18v10H3zM7 10h.01M11 10h.01M15 10h.01M8 14h8" />

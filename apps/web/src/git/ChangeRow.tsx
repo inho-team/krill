@@ -1,5 +1,7 @@
 import type { GitChange, GitCompareFile } from '@krill/protocol'
 import type { ReactNode } from 'react'
+import { useI18n } from '../i18n/index.js'
+import { UndoIcon } from '../theme/icons.js'
 
 export const STATUS_COLOR: Record<GitChange['status'], string> = {
   M: 'var(--hash)',
@@ -17,7 +19,10 @@ export function ChangeRow(p: {
   /** 앞에 놓을 것(체크박스). */
   lead?: ReactNode
   onOpen(): void
+  /** 있으면 버리기 단추를 보인다. */
+  onDiscard?: (() => void) | undefined
 }) {
+  const { t } = useI18n()
   const { change: c } = p
   return (
     <div
@@ -54,6 +59,25 @@ export function ChangeRow(p: {
       </button>
       {c.added !== undefined && <span style={{ flex: 'none', color: 'var(--green)' }}>+{c.added}</span>}
       {!!c.removed && <span style={{ flex: 'none', color: 'var(--redtext)' }}>−{c.removed}</span>}
+      {p.onDiscard && (
+        <button
+          aria-label={t('discard.one', { path: c.path })}
+          title={t('discard.one', { path: c.path })}
+          onClick={p.onDiscard}
+          style={{
+            flex: 'none',
+            width: p.touch ? 44 : 24,
+            height: p.touch ? 44 : 24,
+            marginRight: p.touch ? -14 : 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: 'var(--muted)',
+          }}
+        >
+          <UndoIcon size={p.touch ? 17 : 14} />
+        </button>
+      )}
     </div>
   )
 }

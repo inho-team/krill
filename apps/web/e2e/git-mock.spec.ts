@@ -59,6 +59,10 @@ for (const width of [390, 820, 1440])
       }
       await page.getByRole('tab', { name: /^Git/ }).click()
     }
+    await page.getByRole('button', { name: /^Discard changes in .*mac-mini/ }).click()
+    await expect(page.getByRole('button', { name: 'Discard 1' })).toBeEnabled()
+    await shot('discard')
+    await page.getByRole('button', { name: 'Cancel' }).click()
     const tab = page.getByRole('tab', { name: 'Whole branch' })
     if (phone) expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     await tab.click()

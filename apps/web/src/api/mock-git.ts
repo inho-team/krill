@@ -121,6 +121,11 @@ export function createMockGit(): Pick<KrillClient, 'git' | 'files'> {
               ],
             },
       compareDiff: async (_h, _w, { path }) => ({ kind: 'text', ...sampleDiff(path) }),
+      discardable: async () => ({ files: changes.map((c) => ({ ...c, token: 't' })) }),
+      discard: async (_h, a) => {
+        changes = changes.filter((c) => !a.files.some((f) => f.path === c.path && f.area === c.area))
+        return { state: 'discarded', kept: [] }
+      },
       act: async (_h, _w, a) => {
         if (a.op === 'stage')
           changes = changes.map((c) => (a.paths.includes(c.path) ? { ...c, area: 'staged' as const } : c))

@@ -59,6 +59,23 @@ export type GitCompare =
 /** 비교한 두 지점. 파일을 열 때 비교 응답의 값을 그대로 넘긴다. */
 export const GitComparePoints = z.object({ mergeBase: commitId, head: commitId })
 export type GitComparePoints = z.infer<typeof GitComparePoints>
+/** 버릴 수 있는 변경. token은 확인한 때의 상태와 내용이다. */
+export type DiscardableChange = GitChange & { token: string }
+export const DiscardRequest = z
+  .object({
+    worktree: z.string().min(1),
+    files: z
+      .array(
+        z
+          .object({ path: z.string().min(1), area: z.enum(['staged', 'unstaged', 'untracked']), token: z.string() })
+          .strict(),
+      )
+      .min(1),
+  })
+  .strict()
+export type DiscardRequest = z.infer<typeof DiscardRequest>
+/** kept: 작업 중 변경이 남아 있어 스테이지에서 내리기만 한 파일. changed면 아무것도 버리지 않았다. */
+export type DiscardResult = { state: 'discarded'; kept: string[] } | { state: 'changed'; files: DiscardableChange[] }
 export type FileEntry = { name: string; dir: boolean; link: boolean }
 /** binary면 내용 없이 바이너리 파일임만 알린다. */
 export type FileContent = { path: string; content: string; truncated: boolean; size: number; binary?: boolean }

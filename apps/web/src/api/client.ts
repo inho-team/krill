@@ -30,6 +30,9 @@ import type {
   WorkflowsSnapshot,
   FileContent,
   FileEntry,
+  DiscardableChange,
+  DiscardRequest,
+  DiscardResult,
   GitAction,
   GitActionResult,
   GitBranch,
@@ -200,6 +203,9 @@ export interface KrillClient {
       worktreeId: string,
       a: GitComparePoints & { path: string; oldPath?: string },
     ): Promise<GitDiff>
+    /** 버릴 수 있는 변경과 지금 상태. 고른 것을 그대로 discard에 넘긴다. */
+    discardable(hostId: string, worktreeId: string): Promise<{ files: DiscardableChange[] }>
+    discard(hostId: string, a: DiscardRequest): Promise<DiscardResult>
     act(hostId: string, worktreeId: string, action: GitAction): Promise<GitActionResult>
   }
   /** 워크트리 만들기와 지우기. */
@@ -627,6 +633,8 @@ export function createHttpClient(
             ...(a.oldPath ? { oldPath: a.oldPath } : {}),
           })}`,
         ),
+      discardable: (h, worktree) => call(`${host(h)}/git/discard?${q({ worktree })}`),
+      discard: (h, a) => call(`${host(h)}/git/discard`, { method: 'POST', body: JSON.stringify(a) }),
       act: (h, worktree, action) =>
         call(`${host(h)}/git/action`, { method: 'POST', body: JSON.stringify({ worktree, action }) }),
     },

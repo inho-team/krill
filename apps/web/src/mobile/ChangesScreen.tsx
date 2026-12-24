@@ -1,10 +1,11 @@
-import type { GitAction } from '@krill/protocol'
+import type { GitAction, GitChange } from '@krill/protocol'
 import { useState } from 'react'
 import { useKrill, type DiffSource, type KrillStore, type WorktreeRef } from '../api/store.js'
 import { CommitGraph } from '../git/CommitGraph.js'
 import { BranchCompare, ChangesTabs } from '../git/BranchCompare.js'
 import { ChangeRow } from '../git/ChangeRow.js'
 import { NotesBar } from '../git/NotesBar.js'
+import { DiscardDialog } from '../git/DiscardDialog.js'
 import { useGit } from '../git/useGit.js'
 import { useKept } from '../git/kept.js'
 import { useI18n } from '../i18n/index.js'
@@ -45,6 +46,7 @@ function ChangesBody({
   const git = useGit(store.client, selected, { full: true, onError: store.notify })
   const [message, setMessage] = useKept(store.client, selected, 'message', '')
   const [busy, setBusy] = useState(false)
+  const [discarding, setDiscarding] = useState<{ first?: GitChange }>()
   const [compare, setCompare] = useKept(store.client, selected, 'compare', false)
   const { status, history } = git
   const conflicts = status?.changes.some((c) => c.conflict) ?? false
@@ -145,10 +147,20 @@ function ChangesBody({
                   />
                 ) : (
                   <>
-                    <div className="lbl">
-                      {status.changes.length
-                        ? t('mobile.changeCount', { n: status.changes.length })
-                        : t('git.noChanges')}
+                    <div style={{ display: 'flex', alignItems: 'center' }}>
+                      <span className="lbl" style={{ flex: 1 }}>
+                        {status.changes.length
+                          ? t('mobile.changeCount', { n: status.changes.length })
+                          : t('git.noChanges')}
+                      </span>
+                      {status.changes.length > 0 && (
+                        <button
+                          onClick={() => setDiscarding({})}
+                          style={{ minHeight: 44, padding: '0 4px', fontSize: 13, color: 'var(--muted)' }}
+                        >
+                          {t('discard.open')}
+                        </button>
+                      )}
                     </div>
                     {status.changes.length > 0 && (
                       <div style={{ borderRadius: 12, background: 'var(--surface)', border: '1px solid var(--line)' }}>
@@ -161,12 +173,24 @@ function ChangesBody({
                               change={c}
                               touch
                               onOpen={() => open(ref, c.path, { staged: c.area === 'staged' })}
+                              onDiscard={c.conflict ? undefined : () => setDiscarding({ first: c })}
                             />
                           </div>
                         ))}
                       </div>
                     )}
                   </>
+                )}
+                {discarding && (
+                  <DiscardDialog
+                    client={store.client}
+                    worktree={ref}
+                    first={discarding.first}
+                    phone
+                    notify={store.notify}
+                    onDone={git.refresh}
+                    onClose={() => setDiscarding(undefined)}
+                  />
                 )}
                 <label htmlFor="mobile-commit-message" className="lbl">
                   {t('git.commitMessage')}
