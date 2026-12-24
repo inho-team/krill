@@ -1,3 +1,6 @@
+import { turnActivity } from './turn-activity.js'
+import { TurnActivity } from './TurnActivity.js'
+import type { PullRequest } from '@pitter/protocol'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import type { AgentAnswer, AgentItem } from '@pitter/protocol'
 import { Fragment, createContext, memo, useContext, useMemo, type ReactNode } from 'react'
@@ -12,6 +15,7 @@ import { Visual, type VisualSource } from './Visual.js'
 export type { VisualSource }
 
 type Props = {
+  pr?: PullRequest | undefined
   marker?: string | undefined
   items: AgentItem[]
   /** 에이전트가 일하는 중인지. 마지막 답이 쓰이는 중일 수 있다. */
@@ -31,6 +35,7 @@ const Visuals = createContext<VisualSource | undefined>(undefined)
 
 /** 대화 항목 목록(01-design-mockup 4.2절). 모르는 항목도 줄 하나로 보인다. */
 export function AgentItems({
+  pr,
   marker,
   items,
   working,
@@ -41,18 +46,26 @@ export function AgentItems({
   mobile = false,
 }: Props) {
   const { t } = useI18n()
+  const summaries = useMemo(() => turnActivity(items), [items])
   const rows = useMemo(() => groupTools(items), [items])
   return (
     <Mobile.Provider value={mobile}>
       <Visuals.Provider value={visuals}>
         {rows.map((row, i) => {
           const last = working && i === rows.length - 1
-          return Array.isArray(row) ? (
-            <ToolRun key={row[0]!.id} items={row} live={last} />
-          ) : (
-            <Fragment key={row.id}>
-              {marker === row.id && <div data-new-messages>{t('agent.newMessages')}</div>}
-              <Item item={row} writing={last} onApprove={onApprove} onAnswer={onAnswer} offline={offline} />
+          const tail = Array.isArray(row) ? row.at(-1)! : row
+          const summary = summaries.get(tail.id)
+          return (
+            <Fragment key={Array.isArray(row) ? row[0]!.id : row.id}>
+              {Array.isArray(row) ? (
+                <ToolRun items={row} live={last} />
+              ) : (
+                <>
+                  {marker === row.id && <div data-new-messages>{t('agent.newMessages')}</div>}
+                  <Item item={row} writing={last} onApprove={onApprove} onAnswer={onAnswer} offline={offline} />
+                </>
+              )}
+              {summary && <TurnActivity summary={summary} pr={pr} />}
             </Fragment>
           )
         })}

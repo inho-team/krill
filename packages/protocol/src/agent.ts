@@ -50,6 +50,20 @@ export type AgentAnswer = z.infer<typeof AgentAnswer>
 export type AgentImage = { ok: true; mimeType: string; data: string } | { ok: false }
 
 export type AgentItem = {
+  turnId?: string
+  activity?: {
+    edits?: {
+      path: string
+      oldPath?: string
+      added: number
+      removed: number
+      deleted?: true
+      partial?: true
+      callId?: string
+      owner?: string
+    }[]
+    opened?: { url: string; number: number; provider: 'github' | 'gitlab' }[]
+  }
   id: string
   revision: number
   kind: 'user' | 'assistant' | 'reasoning' | 'tool' | 'approval' | 'question' | 'diff' | 'status' | 'turn' | 'unknown'

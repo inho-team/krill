@@ -130,7 +130,7 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                     {k === 'editorAutoSave' && <small>{t('settings.autoHint')}</small>}
                   </span>
                   {k === 'nativeChatContrast' ? (
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
                       <input
                         type="range"
                         min={50}
@@ -140,7 +140,7 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                         aria-valuetext={value + '%'}
                         value={String(value)}
                         onChange={(e) => void patch({ nativeChatContrast: e.target.valueAsNumber })}
-                        style={{ width: 'min(23vw,124px)' }}
+                        style={{ accentColor: 'var(--accent)', width: 'min(23vw,124px)' }}
                       />
                       <span style={{ minWidth: '4ch', textAlign: 'right' }}>{String(value)}%</span>
                     </span>

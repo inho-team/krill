@@ -211,6 +211,29 @@ export function mockImage(index: number): AgentImage {
 }
 
 export function mockChat(kind: string | null): MockChat | undefined {
+  if (kind === 'activity')
+    return {
+      working: false,
+      items: [
+        user,
+        {
+          kind: 'diff',
+          id: 'diff',
+          revision: 1,
+          label: 'src/index.ts',
+          text: '@@ -1 +1 @@\n-before\n+after',
+          activity: { edits: [{ path: 'src/index.ts', added: 1, removed: 1 }] },
+        },
+        {
+          kind: 'tool',
+          id: 'create',
+          revision: 1,
+          tool: { name: 'Bash', input: 'gh pr create', state: 'completed' },
+          activity: { opened: [{ url: 'https://github.com/example/krill/pull/42', number: 42, provider: 'github' }] },
+        },
+        { kind: 'assistant', id: 'answer', revision: 1, text: '변경 사항을 올렸습니다.' },
+      ],
+    }
   if (kind === 'markdown')
     return { items: [user, { id: 'a1', revision: 1, kind: 'assistant', text: markdown }], working: false }
   if (kind === 'questions') return { items: questions, working: true }

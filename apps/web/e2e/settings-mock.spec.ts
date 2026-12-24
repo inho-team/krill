@@ -395,6 +395,7 @@ test('한국어 설정 화면은 좁은 데스크톱에서도 본문이 가로�
     await d.screenshot({ path: 'test-results/settings-ko-' + id + '.png' })
     if (id === 'conversation') {
       await d.locator('[data-setting=nativeChatInlineVisuals]').scrollIntoViewIfNeeded()
+      await d.locator('[data-setting=nativeChatOpenedPullRequests]').scrollIntoViewIfNeeded()
       await d.screenshot({ path: 'test-results/settings-ko-chatBehavior.png' })
     }
     if (id === 'host') {

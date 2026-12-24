@@ -96,3 +96,35 @@ export { saveSourceControlAiActionModelChoice } from '../../../docs/references/o
 export { getRepoCommitMessageModelDiscoveryHostKey } from '../../../docs/references/orca/src/shared/source-control/ai/generation/commit-message-host-key'
 export { normalizeCustomWorktreeVisibilitySources } from '../../../docs/references/orca/src/shared/worktree/visibility/visibility-sources'
 export { sanitizeRepoIcon } from '../../../docs/references/orca/src/shared/repository/appearance/repo-icon'
+
+import { itemBlocks } from '../../../docs/references/orca/src/shared/agent-session/view/structured-agent-session-item-blocks'
+import { buildEditSummaries } from '../../../docs/references/orca/src/shared/native-chat/tools/native-chat-edit-cards'
+import { companionDiffCallId } from '../../../docs/references/orca/src/shared/native-chat/tools/native-chat-companion-diff'
+import { nativeChatTurnOpenedPullRequests } from '../../../docs/references/orca/src/shared/native-chat/tools/native-chat-opened-pull-requests'
+
+/** 긴 입력을 한 줄로 줄이기 전에 Orca가 표시하는 변경과 생성 결과만 뽑는다. */
+export function journalActivity(item: Parameters<typeof itemBlocks>[0]) {
+  const row = itemBlocks(item)
+  if (!row) return
+  const edits = []
+  for (const [call, edit] of buildEditSummaries(row.blocks)) {
+    const owner = companionDiffCallId(call)
+    for (const file of edit.files) {
+      edits.push({
+        path: file.path,
+        added: file.added,
+        removed: file.removed,
+        ...(file.oldPath ? { oldPath: file.oldPath } : {}),
+        ...(file.changeKind === 'deleted' ? { deleted: true } : {}),
+        ...(file.truncated || (item.body.kind === 'diff' && item.body.patch.truncated) ? { partial: true } : {}),
+        ...(owner ? { owner } : call.callId ? { callId: call.callId } : {}),
+      })
+    }
+  }
+  const message = { ...row, id: item.itemId, timestamp: null, source: 'transcript' as const }
+  const opened = nativeChatTurnOpenedPullRequests([message], ['row'])
+    .byTurn.get('row')
+    ?.map(({ provider, url, number }) => ({ provider, url, number }))
+  if (edits.length || opened?.length)
+    return { ...(edits.length ? { edits } : {}), ...(opened?.length ? { opened } : {}) }
+}

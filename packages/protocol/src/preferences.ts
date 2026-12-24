@@ -98,6 +98,8 @@ export const PREFERENCE_OPTIONS = {
   nativeChatContrast: [100, ...Array.from({ length: 101 }, (_, i) => 50 + i).filter((n) => n !== 100)],
   nativeChatComposerMarkdown: enabled,
   nativeChatComposerDetails: toggle,
+  nativeChatTurnDiffSummary: enabled,
+  nativeChatOpenedPullRequests: enabled,
   nativeChatMarkNewMessages: enabled,
   nativeChatWidth: ['comfortable', 'wide', 'full'],
   nativeChatMatchTerminalInterface: toggle,

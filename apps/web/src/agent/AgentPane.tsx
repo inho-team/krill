@@ -1,6 +1,6 @@
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { chatFontOf } from '../settings/appearance.js'
-import type { AgentAnswer, AgentModel, PermissionMode } from '@pitter/protocol'
+import type { PullRequest, AgentAnswer, AgentModel, PermissionMode } from '@pitter/protocol'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { usePitter, type AgentTab, type AgentView, type PitterStore } from '../api/store.js'
 import { ChatComputer } from '../computer/ChatComputer.js'
@@ -162,6 +162,25 @@ export function AgentPane({
         : undefined,
     [store, hostId, sessionId],
   )
+  const latestOpened = settings.nativeChatOpenedPullRequests
+    ? view.items.findLast((i) => i.activity?.opened?.length)?.activity?.opened?.at(-1)?.url
+    : undefined
+  const [review, setReview] = useState<{ host: string; tree: string; pr: PullRequest | null }>()
+  useEffect(() => {
+    if (!reading || offline || !latestOpened || !worktreeId) return
+    let live = true
+    void store.client.review
+      .status(hostId, worktreeId, false)
+      .then(({ pr }) => {
+        if (live) setReview({ host: hostId, tree: worktreeId, pr })
+      })
+      .catch(() => {
+        /* 제목을 읽지 못하면 생성 결과의 주소로 표시한다. */
+      })
+    return () => {
+      live = false
+    }
+  }, [reading, offline, latestOpened, store, hostId, worktreeId])
   const closeMenu = useCallback(() => setMenu(null), [])
   const toggle = (which: 'model' | 'permission') => {
     if (!models?.length) setModels(undefined)
@@ -224,6 +243,7 @@ export function AgentPane({
                   : view.items
             }
             mobile={mobile}
+            pr={review?.host === hostId && review.tree === worktreeId ? (review.pr ?? undefined) : undefined}
             marker={marker}
             working={view.working}
             visuals={visuals}

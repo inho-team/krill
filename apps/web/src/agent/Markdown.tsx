@@ -19,7 +19,7 @@ const plugins: Options['remarkPlugins'] = [
 /** 누를 수 있는 주소는 http·https뿐이다. 나머지는 빈 값이 되어 글자로 보인다. */
 const webUrl = (url: string) => (/^https?:\/\//i.test(url) ? url : '')
 
-function Link({ href, children }: { href?: string | undefined; children?: ReactNode }) {
+export function Link({ href, children }: { href?: string | undefined; children?: ReactNode }) {
   const follow = useWebLink()
   return href ? (
     <a
