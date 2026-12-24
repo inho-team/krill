@@ -1,10 +1,11 @@
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer, type Server } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import type { BrowserAct, BrowserFound } from '@pitter/protocol'
 import { afterAll, beforeAll, expect, test } from 'vitest'
@@ -671,6 +672,43 @@ test('프로필마다 쿠키와 localStorage가 따로다', async () => {
   expect(await read()).toContain('|other')
   await app.evaluate((_e, p) => globalThis.pitterBrowser.deleteProfile(p), other)
   expect(await page(id)).toBeUndefined()
+}, 30_000)
+
+test('쿠키 파일을 가져오면 고른 프로필의 페이지가 그 쿠키를 쓴다', async () => {
+  const id = await open(`${site.url}/?t=import`)
+  const fox = join(dir, 'data', 'home/Library/Application Support/Firefox/Profiles/x.default-release')
+  mkdirSync(fox, { recursive: true })
+  const db = new DatabaseSync(join(fox, 'cookies.sqlite'))
+  db.exec('CREATE TABLE moz_cookies (name, value, host, path, expiry INTEGER, isSecure, isHttpOnly, sameSite)')
+  const add = db.prepare("INSERT INTO moz_cookies VALUES (?, 'fox', ?, '/', ?, 0, 0, 1)")
+  for (const host of ['127.0.0.1', '.github.com', '.example.com']) add.run('from', host, Date.now() / 1000 + 9999)
+  db.close()
+  await win.locator('[data-active-pane]').getByRole('button', { name: 'Browser menu' }).click()
+  await win.getByRole('menuitem', { name: 'Import from another browser…' }).click()
+  const box = win.getByRole('dialog', { name: 'Import from another browser' })
+  // 시험 창은 실제 브라우저를 찾지 않고, 여기서 만든 가짜 Firefox만 본다.
+  await box.getByRole('combobox', { name: 'Browser', exact: true }).waitFor()
+  expect(await box.getByRole('combobox', { name: 'Browser', exact: true }).locator('option').allTextContents()).toEqual(
+    ['Firefox'],
+  )
+  await box.getByLabel('Sites to import cookies for').selectOption('some')
+  await box.getByRole('checkbox', { name: '127.0.0.1' }).check()
+  if (process.env.PITTER_SHOTS) await win.screenshot({ path: join(process.env.PITTER_SHOTS, 'import.png') })
+  await box.getByRole('button', { name: 'Import', exact: true }).click()
+  await box.getByText('Imported 1 cookies.', { exact: true }).waitFor()
+  const cookies = [
+    { domain: '127.0.0.1', name: 'got', value: '가져옴', path: '/', sameSite: 'lax' },
+    { domain: '127.0.0.1', name: 'bad;', value: 'x' },
+  ]
+  await box
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'c.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(cookies)) })
+  await box.getByText('Imported 1 cookies. 1 could not be moved and were left out.').waitFor()
+  if (process.env.PITTER_SHOTS) await win.screenshot({ path: join(process.env.PITTER_SHOTS, 'import-file.png') })
+  await win.keyboard.press('Escape')
+  await box.waitFor({ state: 'detached' })
+  await app.evaluate((_e, p) => globalThis.pitterBrowser.reload(p), id)
+  await expect.poll(() => run<string>('import', 'document.cookie')).toContain('from=fox; got=가져옴')
 }, 30_000)
 
 // 마지막에 둔다. 앱을 끄는 afterAll이 제때 끝나는지로 확인한다.

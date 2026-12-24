@@ -82,6 +82,7 @@ SOFTWARE.
 - `src/shared/history-swipe/history-swipe-gesture.ts`(시험 포함), `src/preload/history-swipe/history-swipe-wheel.ts`, `src/main/browser/guest-lifecycle/input/history-swipe-tracking.ts`, `native/macos-history-swipe/history-swipe-lift.m`: 두 손가락으로 밀어 뒤로·앞으로 가는 동작을 `apps/desktop/src/swipe`와 `apps/desktop/native/trackpad.m`에 옮겼다. 화살표의 움직임은 `HistorySwipeIndicator.tsx`를 따랐다.
 - `browser-pane/assemble-chrome/address-bar`: 적던 주소를 채우는 규칙(`browser-address-bar-suggestions.ts`)을 `packages/protocol/src/browser-address.ts`에, 읽는 동안 흐르는 줄(`browser-load-progress.tsx`)을 `apps/web/src/browser/LoadProgress.tsx`에 옮겨 줄여 썼다.
 - 브라우저 프로필: 프로필마다 저장 공간을 나누고 공유·프로젝트·워크트리 단위로 새 탭의 프로필을 정하는 동작을 따라 `packages/server/src/browser.ts`와 `apps/desktop/src/browser-host.ts`에 다시 썼다.
+- `src/main/browser/cookies/{sources,chromium,imports,policy}`, `src/main/foreign-sqlite-readers/readers/browser-history*.ts`, `src/main/daemon/sessions/checkpoint-lz4-block.ts`: 다른 브라우저의 쿠키와 방문 기록을 읽는 코드를 `packages/server/src/browser-import`에 옮겨 줄여 썼다. 가져오기 창은 `browser-pane/import`의 동작을 따랐다.
 - 다음은 코드를 옮기지 않고 동작과 값을 따라 다시 썼다: 휠 확대와 옆 단추(`guest-lifecycle/input`), 페이지의 창과 HTTP 인증(`guest-lifecycle/prompts`), 권한 종류와 기억(`site-settings/permissions`), 새 탭 화면과 열린 탭으로 이동(`browser-pane/new-tab`, `address-bar`).
 
 위 MIT 라이선스 아래 커밋 `2bff2a6317e7cfbd7edc011fe96d4649975b696e`의 내용을 옮긴 것이다.

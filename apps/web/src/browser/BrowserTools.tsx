@@ -69,6 +69,8 @@ export function BrowserMenu(p: {
   onProfile(id: string): void
   /** 프로필 관리 창을 연다. */
   onProfiles(): void
+  /** 다른 브라우저에서 가져오는 창을 연다. */
+  onImport(): void
   onSearch(engine: BrowserSearch): void
 }) {
   const { t } = useI18n()
@@ -191,6 +193,7 @@ export function BrowserMenu(p: {
           </div>
         )}
         {item(t('browser.profilesManage'), p.onProfiles)}
+        {item(t('browser.importOpen'), p.onImport)}
         {item(t('browser.permissions'), p.onSettings)}
         <button
           type="button"

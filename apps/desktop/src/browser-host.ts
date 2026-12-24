@@ -1282,6 +1282,14 @@ export function createBrowserHost(opts: {
       login.touch()
       for (const p of pages.values()) if (p.jar === jar) live(p.id)?.reload()
     },
+    addCookies: async (cookies, profile) => {
+      const jar = jarOf(profile)
+      // 저장한 로그인을 되살리는 중이어도 넣는다. 되살리기는 이미 있는 쿠키를 덮지 않는다.
+      await loginOf(jar).ready()
+      const n = await writeCookies(sessionOf(jar, 'user'), cookies)
+      loginOf(jar).touch()
+      return n
+    },
     dropProfile: async (profile) => {
       const jar = jarOf(profile)
       logins.get(jar)?.stop()

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { DesktopCommand } from '../src/api/client.js'
 import { createPitterStore, type BrowserTab } from '../src/api/store.js'
 import { BrowserPane } from '../src/browser/BrowserPane.js'
+import { ImportDialog } from '../src/browser/ImportDialog.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { installBridge, removeBridge } from './browser-bridge.js'
 import { connectedHost, fakeClient } from './fake-client.js'
@@ -359,4 +360,35 @@ test('메뉴에서 프로필을 바꾸면 한 번 더 묻고, 관리 창에서 �
     'delete profile w',
     'prefs {"scope":"project"}',
   ])
+})
+
+test('다른 브라우저에서 고른 사이트의 쿠키와 방문 기록을 가져온다', async () => {
+  const { browserCalls, client } = fakeClient()
+  render(
+    <I18nProvider lang="en">
+      <ImportDialog api={client.browser} profiles={[{ id: 'w', name: '일' }]} into="w" onClose={() => {}} />
+    </I18nProvider>,
+  )
+  fireEvent.change(await screen.findByLabelText('Profile in that browser'), { target: { value: 'Profile 1' } })
+  fireEvent.change(screen.getByLabelText('Sites to import cookies for'), { target: { value: 'some' } })
+  const go = screen.getByRole('button', { name: 'Import' })
+  expect(go).toHaveProperty('disabled', true)
+  fireEvent.change(await screen.findByLabelText('Find a site'), { target: { value: 'git' } })
+  expect(screen.queryByLabelText('linear.app')).toBeNull()
+  fireEvent.click(screen.getByLabelText('github.com'))
+  fireEvent.click(go)
+  await screen.findByText('Imported 7 cookies. 1 could not be moved and were left out. 2 could not be decrypted.')
+  screen.getByText('History: That browser is using its data. Quit it and try again.')
+  expect(browserCalls).toEqual([
+    'import {"source":"chrome","profile":"Profile 1","into":"w","cookies":true,"history":true,"sites":["github.com"]}',
+  ])
+  // Safari는 막힌 까닭과 할 일을 알린다.
+  fireEvent.change(screen.getByLabelText('Browser'), { target: { value: 'safari' } })
+  fireEvent.change(screen.getByLabelText('Sites to import cookies for'), { target: { value: 'some' } })
+  await screen.findByText(/Full Disk Access/)
+  fireEvent.change(screen.getByLabelText('Cookie file (JSON)…'), {
+    target: { files: [{ text: async () => '[1]' }] },
+  })
+  await screen.findByText('Imported 1 cookies.')
+  expect(browserCalls.at(-1)).toBe('import file [1] w')
 })

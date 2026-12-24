@@ -3,6 +3,8 @@ import {
   BrowserAddress,
   BrowserAnswer,
   BrowserDownloadAct,
+  BrowserImport,
+  BrowserImportFile,
   BrowserPermissionSet,
   BrowserOpen,
   BrowserProfileName,
@@ -16,11 +18,13 @@ import {
   type ApiError,
 } from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { BrowserError } from './browser-url.js'
 import type { BrowserAgents } from './browser-agent.js'
 import { spaceOf } from './browser-screen.js'
 import { probeServers } from './browser-probe.js'
 import type { BrowserService } from './browser.js'
+import type { BrowserImporter } from './browser-import/index.js'
 import type { BrowserPicker } from './browser-pick.js'
 import { toApiError } from './http.js'
 
@@ -41,12 +45,15 @@ export const BROWSER_STATUS: Record<BrowserError['code'], 400 | 404 | 409 | 503>
   browser_unavailable: 503,
 }
 
+const MAX_COOKIE_FILE = 20 * 1024 * 1024
+
 /** 폰에서 가져온 공간에 할 수 있는 일. 나머지는 맥의 창과 파일을 건드린다. */
 const PHONE_ACTS = new Set<BrowserAct['do']>(['forward', 'stop', 'hardReload'])
 
 /**
  * 내 브라우저 탭과, 에이전트 공간의 가져오기·돌려주기·승인·끝내기. 바뀐 목록은 WebSocket으로 간다.
  * picker·send: 요소를 고르고 채팅에 보낸다. 맥의 krill 창이 쓰는 포트에만 준다.
+ * importer: 다른 브라우저에서 가져온다. 맥의 창에만 준다.
  * phone: 외부 포트에 붙인다. 내 탭과 로그인 초기화는 없고, 가져오면 늘 원격 조작이다.
  */
 export function mountBrowserRoutes(
@@ -57,7 +64,13 @@ export function mountBrowserRoutes(
     phone = false,
     picker,
     send,
-  }: { phone?: boolean; picker?: BrowserPicker; send?: (m: BrowserSend) => Promise<void> } = {},
+    importer,
+  }: {
+    phone?: boolean
+    picker?: BrowserPicker
+    importer?: BrowserImporter
+    send?: (m: BrowserSend) => Promise<void>
+  } = {},
 ): void {
   const run = async (c: Context, fn: () => object | void | Promise<object | void>) => {
     try {
@@ -161,6 +174,24 @@ export function mountBrowserRoutes(
     })
     app.delete(`${pages}/:id`, (c) => run(c, () => browser.closePage(id(c))))
     app.post('/api/v1/browser/login/reset', (c) => run(c, () => browser.resetLogin()))
+  }
+  if (importer) {
+    const base = '/api/v1/browser/import'
+    app.get(`${base}/sources`, (c) => run(c, async () => ({ sources: await importer.sources() })))
+    app.get(`${base}/sites`, (c) =>
+      run(c, () => importer.sites(c.req.query('source') ?? '', c.req.query('profile') ?? '')),
+    )
+    app.post(base, async (c) => {
+      const body = BrowserImport.safeParse(await c.req.json().catch(() => null))
+      if (!body.success || !(body.data.cookies || body.data.history))
+        return c.json({ code: 'bad_request', message: '가져올 것을 고른다.' } satisfies ApiError, 400)
+      return run(c, () => importer.run(body.data))
+    })
+    app.post(`${base}/file`, bodyLimit({ maxSize: MAX_COOKIE_FILE }), async (c) => {
+      const body = BrowserImportFile.safeParse(await c.req.json().catch(() => null))
+      if (!body.success) return c.json({ code: 'bad_request', message: '파일이 필요하다.' } satisfies ApiError, 400)
+      return run(c, () => importer.file(body.data.text, body.data.into))
+    })
   }
   // 연결을 끊으면 고르기도 끝난다.
   if (picker)

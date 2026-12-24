@@ -2,6 +2,7 @@ import type { CalendarService } from './calendar.js'
 export { GoogleCalendar, type GoogleAuth } from './google-calendar.js'
 export { CalendarAuthError } from './calendar.js'
 import { remind } from './schedule.js'
+import { homedir } from 'node:os'
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -13,6 +14,7 @@ import { BrowserService, type BrowserHost, type PageConsole } from './browser.js
 import { BrowserError } from './browser-url.js'
 import { BrowserAgents } from './browser-agent.js'
 import { BrowserScreens } from './browser-screen.js'
+import { BrowserImporter } from './browser-import/index.js'
 import { BrowserPicker } from './browser-pick.js'
 import { BrowserSessions } from './browser-sessions.js'
 import { mountBrowserRoutes } from './browser-routes.js'
@@ -129,6 +131,8 @@ export type PitterServerOptions = {
   usagePollMs?: number
   /** 브라우저 페이지를 띄우는 쪽(Electron main). 없으면 브라우저를 쓸 수 없다. */
   browser?: BrowserHost
+  /** 가져올 다른 브라우저를 찾는 홈 폴더. 시험은 실제 자료를 읽지 않도록 다른 곳을 준다. */
+  browsersHome?: string
   /** 이 앱에 든 krill 데몬 파일. 연결한 데몬이 이것과 다르면 업데이트를 권한다. */
   daemonFile?: string
 }
@@ -483,6 +487,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   mountComputerRoutes(app, computer)
   mountBrowserRoutes(app, browser, browserAgents, {
     picker: new BrowserPicker(browser, browserAgents),
+    ...(opts.browser ? { importer: new BrowserImporter({ browser, home: opts.browsersHome ?? homedir() }) } : {}),
     send: async ({ hostId, sessionId, text, images = [] }) => {
       if (!watcher.find(hostId, sessionId)) throw new BrowserError('session_gone', '닫혔거나 없는 채팅이다.')
       if (images.length && !hosts.capabilities(hostId).includes('agent-session.attachments.v1'))

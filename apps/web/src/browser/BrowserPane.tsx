@@ -8,6 +8,7 @@ import { BrowserMenu, DownloadsButton } from './BrowserTools.js'
 import { DevToolsSplit } from './DevToolsDock.js'
 import { FindBar } from './FindBar.js'
 import { HistoryDialog } from './HistoryDialog.js'
+import { ImportDialog } from './ImportDialog.js'
 import { NewTabPage } from './NewTabPage.js'
 import { PageAskBar } from './PageAskBar.js'
 import { ProfilesDialog, profileName } from './ProfilesDialog.js'
@@ -70,6 +71,7 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
   const prefs = usePitter(store, (s) => s.browserPrefs)
   const profiles = usePitter(store, (s) => s.browserProfiles)
   const [managing, setManaging] = useState(false)
+  const [importing, setImporting] = useState(false)
   const place = managing ? placeOf(store.get()) : undefined
   const pages = usePitter(store, (s) => s.browserPages)
   /** 마우스를 올린 링크. */
@@ -183,6 +185,7 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
           profiles={profiles}
           onProfile={(id) => void api.switchProfile(pageId, id).catch(tell)}
           onProfiles={() => setManaging(true)}
+          onImport={() => setImporting(true)}
           onSearch={(engine) => void api.setSearch(engine).catch(tell)}
         />
       </AddressBar>
@@ -212,6 +215,9 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
           project={place?.project}
           onClose={() => setManaging(false)}
         />
+      )}
+      {importing && (
+        <ImportDialog api={api} profiles={profiles} into={page.profile} onClose={() => setImporting(false)} />
       )}
       {history && (
         <HistoryDialog

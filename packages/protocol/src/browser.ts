@@ -207,6 +207,37 @@ export type BrowserServer = { port: number; url: string; title: string }
 export const BrowserProbe = z.object({ ports: z.array(z.number().int().min(1).max(65535)).max(100) }).strict()
 export const BrowserSearchSet = z.object({ engine: z.enum(BROWSER_SEARCHES) }).strict()
 
+/** 다른 브라우저 하나와 그 안의 프로필. 마지막에 쓰던 프로필이 맨 앞이다. */
+export type BrowserImportSource = {
+  id: string
+  name: string
+  profiles: { id: string; name: string; account?: string }[]
+}
+/** 쿠키가 있는 사이트와 그 수. */
+export type BrowserImportSite = { site: string; cookies: number }
+const IMPORT_INTO = z.string().min(1).max(100)
+/** into는 넣을 Pitter 프로필. sites를 주면 그 사이트의 쿠키만 가져온다. */
+export const BrowserImport = z
+  .object({
+    source: z.string().min(1).max(50),
+    profile: z.string().min(1).max(300),
+    into: IMPORT_INTO,
+    cookies: z.boolean(),
+    history: z.boolean(),
+    sites: z.array(z.string().min(1).max(253)).min(1).max(1000).optional(),
+  })
+  .strict()
+export type BrowserImport = z.infer<typeof BrowserImport>
+/** 다른 도구가 내보낸 쿠키 JSON 파일의 글. */
+export const BrowserImportFile = z.object({ text: z.string(), into: IMPORT_INTO }).strict()
+/** no_access: macOS가 막음. no_key: 키체인에서 키를 받지 못함. busy: 그 브라우저가 계속 쓰는 중. empty: 자료가 없음. */
+export type BrowserImportFail = 'no_access' | 'no_key' | 'busy' | 'empty' | 'unreadable' | 'bad_file'
+/** 고른 항목만 있다. locked는 풀지 못한 쿠키, skipped는 옮길 수 없어 뺀 쿠키의 수다. */
+export type BrowserImportDone = {
+  cookies?: { imported: number; skipped: number; locked: number } | { failed: BrowserImportFail }
+  history?: { imported: number } | { failed: BrowserImportFail }
+}
+
 /** 에이전트가 사용자에게 부탁한 일. id는 본 요청에만 답하게 하는 값이다. */
 export type BrowserAsk = { id: string } & (
   | { kind: 'handoff'; reason: string }

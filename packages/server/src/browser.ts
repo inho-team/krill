@@ -35,6 +35,19 @@ export type HostAct = Exclude<BrowserAct, { do: 'zoom' | 'popup' | 'scheme' | 'f
 export type SiteDisplay = { zoom: number; scheme?: 'light' | 'dark'; fit?: true }
 
 /** 페이지를 실제로 띄우는 쪽(Electron). 공간과 한도는 모르고 시키는 일만 한다. */
+/** 다른 브라우저나 파일에서 읽은 쿠키. 값은 로그와 오류에 담지 않는다. */
+export type ImportedCookie = {
+  name: string
+  value: string
+  domain: string
+  path: string
+  hostOnly?: boolean
+  secure?: boolean
+  httpOnly?: boolean
+  sameSite?: 'unspecified' | 'no_restriction' | 'lax' | 'strict'
+  expirationDate?: number
+}
+
 export interface BrowserHost {
   bind(events: BrowserHostEvents): void
   /** profile은 내 페이지에만 있다. 없으면 기본 프로필이다. */
@@ -49,6 +62,8 @@ export interface BrowserHost {
   icon(url: string): Promise<{ type: string; data: Uint8Array } | undefined>
   /** 한 프로필의 쿠키와 사이트 데이터를 모두 지운다. */
   clearData(profile?: string): Promise<void>
+  /** 쿠키를 프로필에 넣고 넣은 수를 준다. 같은 자리의 것은 덮는다. */
+  addCookies(cookies: ImportedCookie[], profile?: string): Promise<number>
   /** 프로필과 저장한 로그인을 없앤다. 페이지를 모두 닫은 뒤 부른다. */
   dropProfile(profile: string): Promise<void>
   download(id: string, a: Exclude<BrowserDownloadAct, 'clear'>): void
@@ -443,6 +458,12 @@ export class BrowserService extends EventEmitter {
   clearData(profile?: string): Promise<void> {
     if (profile) this.knownProfile(profile)
     return this.host().clearData(profile)
+  }
+
+  addCookies(cookies: ImportedCookie[], profile: string): Promise<number> {
+    if (profile === DEFAULT_PROFILE) return this.host().addCookies(cookies)
+    this.knownProfile(profile)
+    return this.host().addCookies(cookies, profile)
   }
 
   openMine(address: string, at: BrowserPlace = {}): BrowserPage {

@@ -24,6 +24,12 @@ export function fakeBrowser() {
       return { type: 'image/png', data: new Uint8Array([1, 2, 3]) }
     },
     clearData: async (profile) => void calls.push(`clear data${profile ? ` ${profile}` : ''}`),
+    addCookies: async (cookies, profile) => {
+      calls.push(
+        `add cookies ${cookies.map((c) => `${c.domain} ${c.name}=${c.value}`).join(', ')} in ${profile ?? 'default'}`,
+      )
+      return cookies.length
+    },
     dropProfile: async (id) => void calls.push(`drop profile ${id}`),
     download: (id, a) => void calls.push(`download ${id} ${a}`),
     reload: (id) => void calls.push(`reload ${id}`),

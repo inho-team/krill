@@ -18,6 +18,11 @@ import type {
   BrowserAct,
   BrowserDownloadAct,
   BrowserFound,
+  BrowserImport,
+  BrowserImportDone,
+  BrowserImportFail,
+  BrowserImportSite,
+  BrowserImportSource,
   BrowserPage,
   BrowserPermissionSet,
   BrowserPlace,
@@ -433,6 +438,12 @@ export interface PitterClient {
     setPermission(p: BrowserPermissionSet): Promise<void>
     /** 모든 사이트의 쿠키와 저장한 것을 지운다. */
     clearData(profile?: string): Promise<void>
+    /** 이 맥에 깔린 다른 브라우저. */
+    importSources(): Promise<BrowserImportSource[]>
+    importSites(source: string, profile: string): Promise<{ sites: BrowserImportSite[]; failed?: BrowserImportFail }>
+    import(a: BrowserImport): Promise<BrowserImportDone>
+    /** 쿠키 JSON 파일의 글을 프로필에 넣는다. */
+    importFile(text: string, into: string): Promise<BrowserImportDone>
     /** 이 포트들 가운데 웹 페이지를 주는 것. */
     servers(ports: number[]): Promise<BrowserServer[]>
     download(id: string, a: BrowserDownloadAct): Promise<void>
@@ -1026,6 +1037,12 @@ export function createHttpClient(
       permissions: async () => (await call<{ sites: BrowserSitePermissions[] }>('/api/v1/browser/permissions')).sites,
       setPermission: (p) => call('/api/v1/browser/permissions', { method: 'PUT', body: JSON.stringify(p) }),
       clearData: (profile) => call(`/api/v1/browser/data${profile ? `?${q({ profile })}` : ''}`, { method: 'DELETE' }),
+      importSources: async () =>
+        (await call<{ sources: BrowserImportSource[] }>('/api/v1/browser/import/sources')).sources,
+      importSites: (source, profile) => call(`/api/v1/browser/import/sites?${q({ source, profile })}`),
+      import: (a) => call('/api/v1/browser/import', { method: 'POST', body: JSON.stringify(a) }),
+      importFile: (text, into) =>
+        call('/api/v1/browser/import/file', { method: 'POST', body: JSON.stringify({ text, into }) }),
       servers: async (ports) =>
         (
           await call<{ servers: BrowserServer[] }>('/api/v1/browser/servers', {

@@ -550,6 +550,32 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         else if (site && allow !== null) site.answers[kind] = allow
       },
       clearData: () => browser('clear data'),
+      importSources: async () => [
+        {
+          id: 'chrome',
+          name: 'Google Chrome',
+          profiles: [
+            { id: 'Default', name: '나', account: 'me@example.com' },
+            { id: 'Profile 1', name: '일' },
+          ],
+        },
+        { id: 'safari', name: 'Safari', profiles: [{ id: 'default', name: 'Safari' }] },
+      ],
+      importSites: async (source) =>
+        source === 'safari'
+          ? { sites: [], failed: 'no_access' }
+          : { sites: ['github.com', 'example.com', 'linear.app'].map((site, i) => ({ site, cookies: 9 - i })) },
+      import: async (a) => {
+        await browser(`import ${JSON.stringify(a)}`)
+        return {
+          ...(a.cookies ? { cookies: { imported: 7, skipped: 1, locked: 2 } } : {}),
+          ...(a.history ? { history: { failed: 'busy' } } : {}),
+        }
+      },
+      importFile: async (text, into) => {
+        await browser(`import file ${text} ${into}`)
+        return { cookies: { imported: 1, skipped: 0, locked: 0 } }
+      },
       servers: async (ports) =>
         ports.map((port) => ({ port, url: `http://localhost:${port}/`, title: `서버 ${port}` })),
       download: (id, a) => browser(`download ${id} ${a}`),

@@ -38,6 +38,28 @@ export class BrowserHistory {
     this.later()
   }
 
+  /** 다른 브라우저의 기록을 합치고 새로 생긴 수를 준다. 같은 주소는 최근 때와 많은 횟수를 남긴다. */
+  merge(others: BrowserVisit[]): number {
+    const mine = new Map(this.visits.map((v) => [v.url, v]))
+    const fresh = new Set<string>()
+    for (const o of others) {
+      const url = clean(o.url)
+      if (!url || !(o.at > 0)) continue
+      const old = mine.get(url)
+      if (!old) fresh.add(url)
+      mine.set(url, {
+        ...old,
+        url,
+        title: old?.title || o.title,
+        at: Math.max(old?.at ?? 0, o.at),
+        count: Math.max(old?.count ?? 0, o.count),
+      })
+    }
+    this.visits = [...mine.values()].sort((a, b) => b.at - a.at).slice(0, MAX)
+    this.save()
+    return this.visits.filter((v) => fresh.has(v.url)).length
+  }
+
   /** 늦게 온 제목. 새 방문으로 세지 않는다. */
   retitle(raw: string, title: string): void {
     const url = clean(raw)
