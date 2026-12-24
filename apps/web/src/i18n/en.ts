@@ -781,6 +781,12 @@ export const en = {
   'settings.pluginCurrent': 'Already up to date.',
   'settings.pluginPinned': 'Version pinned.',
   'settings.plugins': 'Plugins',
+  'settings.railDestinations': 'App rail shortcuts',
+  'settings.showTasksButton': 'Show Kanban board button in app rail',
+  'settings.showPluginsButton': 'Show Plugins button in app rail',
+  'settings.openPlugins': 'Open plugins',
+  'settings.taskBoard': 'Open Kanban board',
+  'settings.boardRailHint': 'You can still open the Kanban board from Quick Move when this button is hidden.',
   'settings.showAutomationsButton': 'Show Automations in the sidebar',
   'settings.openAutomations': 'Open automations',
   'settings.autoInfo':
@@ -1233,7 +1239,7 @@ export const en = {
   'settings.cleanupWaiting': 'Waiting for the device…',
   'settings.launch': 'Agent launch',
   'settings.launchScope':
-    'Pitter saves launch surfaces for new tabs. Other settings are saved in Orca on the selected device.',
+    'Pitter saves the cache timer and launch surfaces for new tabs. Other settings are saved in Orca on the selected device.',
   'settings.agentDefaultSurface': 'Default surface for new tabs',
   'settings.nativeChatProviders': 'Agent launch surface',
   'settings.surfaceHint':
@@ -2096,6 +2102,16 @@ export const en = {
   'settings.panes': 'Spacing and panes',
   'settings.interaction': 'Scrolling and input',
   'settings.reading': 'Reading',
+  'settings.promptCache': 'Claude prompt cache',
+  'settings.promptCacheTimerEnabled': 'Show prompt cache timer in sidebar',
+  'settings.promptCacheTtlMs': 'Prompt cache duration',
+  'settings.cacheFiveMinutes': '5 minutes',
+  'settings.cacheOneHour': '1 hour',
+  'settings.cacheHint':
+    'Estimate the time remaining after Claude finishes a response. The next request may cost more after the cache expires.',
+  'settings.cacheDurationHint': 'Match the duration to your provider. This only changes the countdown.',
+  'settings.cacheRemaining': 'Claude prompt cache expires in about {time}.',
+  'settings.cacheExpired': 'The estimated Claude prompt cache duration has elapsed. Your next request may cost more.',
   'settings.turnActivity': 'Turn activity',
   'settings.nativeChatTurnDiffSummary': 'Show changed files and line counts below replies',
   'settings.nativeChatOpenedPullRequests': 'Show newly opened GitHub PRs and GitLab MRs',

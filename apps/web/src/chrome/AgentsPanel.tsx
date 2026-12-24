@@ -1,3 +1,4 @@
+import { PromptCacheTimer } from './PromptCacheTimer.js'
 import {
   memberSession,
   memberStatus,
@@ -283,6 +284,7 @@ function MemberRow(p: {
 }) {
   const { t } = useI18n()
   const { m } = p
+  const session = memberSession(m, p.agents)
   const status = memberStatus(m, p.agents)
   const badge = MEMBER_BADGE[status]
   return (
@@ -321,6 +323,7 @@ function MemberRow(p: {
                 ★
               </span>
             )}
+            {session && <PromptCacheTimer sessions={[session]} />}
             <span
               style={{
                 marginLeft: 'auto',

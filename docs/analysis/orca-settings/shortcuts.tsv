@@ -12,7 +12,7 @@ workspace.openBoard	Toggle Workspace Board	Global	global	platformBindings([])	�
 dashboard.toggle	Toggle Agent Dashboard	Global	global	platformBindings([])	—	src/shared/keybindings/definitions-core-1.ts:126
 workspace.selectByIndex	Select Workspace 1–9	Global	global	platformBindings(['Mod+1'])	spaceIndex	src/shared/keybindings/definitions-core-1.ts:147
 voice.dictation	Dictation	Global	global	platformBindings(['Mod+E'])	—	src/shared/keybindings/definitions-core-1.ts:167
-view.tasks	Open Tasks	Global	global	platformBindings([])	—	src/shared/keybindings/definitions-core-1.ts:175
+view.tasks	Open Tasks	Global	global	platformBindings([])	taskBoard	src/shared/keybindings/definitions-core-1.ts:175
 view.plugins	Open Plugins	Global	global	{ darwin: ['Mod+Alt+X'], linux: ['Mod+Shift+Y'], win32: ['Mod+Shift+Y'] }	pluginSettings	src/shared/keybindings/definitions-core-1.ts:183
 sidebar.left.toggle	Toggle Sidebar	Global	global	platformBindings(['Mod+B'])	toggleLeft	src/shared/keybindings/definitions-core-1.ts:191
 sidebar.right.toggle	Toggle Right Sidebar	Global	global	platformBindings(['Mod+L'])	toggleRight	src/shared/keybindings/definitions-core-1.ts:199

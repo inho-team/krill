@@ -280,3 +280,19 @@
   background: var(--active);
   box-shadow: inset 3px 0 var(--accent);
 }
+.prompt-cache-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  font-size: 10.5px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--text4);
+}
+.prompt-cache-timer[data-cache-state='warning'] {
+  color: var(--hash);
+}
+.prompt-cache-timer[data-cache-state='expired'] {
+  color: var(--redtext);
+}

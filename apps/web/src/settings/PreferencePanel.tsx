@@ -3,12 +3,13 @@ import { TerminalColorsPanel } from './TerminalColorsPanel.js'
 import { terminalPalettes, DEFAULT_PREFERENCES, PREFERENCE_OPTIONS, type PreferenceKey } from '@pitter/protocol'
 import { useI18n } from '../i18n/index.js'
 import { usePitterSettings } from './SettingsProvider.js'
-import { preferenceGroups, type PreferenceGroup, type PreferencePage } from './preference-groups.js'
+import { visiblePreference, preferenceGroups, type PreferenceGroup, type PreferencePage } from './preference-groups.js'
 
-export function PreferencePanel({ page }: { page: PreferencePage }) {
+export function PreferencePanel({ page, local = true }: { page: PreferencePage; local?: boolean }) {
   const { settings, patch } = usePitterSettings()
   const { t } = useI18n()
-  const groups = Object.entries(preferenceGroups[page]) as [PreferenceGroup, readonly PreferenceKey[]][]
+  const entries = Object.entries(preferenceGroups[page]) as [PreferenceGroup, readonly PreferenceKey[]][]
+  const groups = entries.map(([group, keys]) => [group, keys.filter((k) => visiblePreference(k, local))] as const)
   const resetColors = {
     terminalColorOverrides: {},
     terminalColorOverridesLight: {},
@@ -49,6 +50,7 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
     if (k === 'sourceControlViewMode') return t(value === 'tree' ? 'settings.gitTree' : 'settings.gitList')
     if (k === 'diffFileEncoding') return encodingName(String(value))
     if (k === 'diffDefaultView') return t(value === 'inline' ? 'settings.diffInline' : 'settings.diffSplit')
+    if (k === 'promptCacheTtlMs') return t(value === 300_000 ? 'settings.cacheFiveMinutes' : 'settings.cacheOneHour')
     if (k.endsWith('Ms')) return value + ' ms'
     if (k.endsWith('Opacity')) return value + '%'
     if (/Size$|Padding[XY]$|Px$/.test(k)) return value + ' px'
@@ -76,6 +78,7 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
           </div>
           <div className="prefs-list">
             {keys.map((k) => {
+              if (k === 'promptCacheTtlMs' && !settings.promptCacheTimerEnabled) return null
               const value = settings[k]
               const label = t(`settings.${k}`)
               const choices = PREFERENCE_OPTIONS[k]
@@ -115,6 +118,9 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                         <b style={{ color: preview.green }}>$</b> git status <b style={{ color: preview.blue }}>main</b>
                       </small>
                     )}
+                    {k === 'showTasksButton' && <small>{t('settings.boardRailHint')}</small>}
+                    {k === 'promptCacheTimerEnabled' && <small>{t('settings.cacheHint')}</small>}
+                    {k === 'promptCacheTtlMs' && <small>{t('settings.cacheDurationHint')}</small>}
                     {k === 'diffFileEncoding' && <small>{t('settings.diffEncodingHint')}</small>}
                     {k === 'diffGuessFileEncoding' && <small>{t('settings.diffGuessHint')}</small>}
                     {k === 'showGitIgnoredFiles' && <small>{t('settings.gitIgnoredHint')}</small>}

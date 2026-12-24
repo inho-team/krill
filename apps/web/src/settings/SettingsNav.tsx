@@ -1,8 +1,9 @@
+import { usePitterSettings } from './SettingsProvider.js'
 import { mcpCatalog } from '@pitter/orca-client/mcp-catalog'
 import { encodingKeywords } from './diff-encoding.js'
 import { actions, actionLabel, localOnly } from './bindings.js'
 import { hostPreferenceKeys, type PreferenceKey } from '@pitter/protocol'
-import { preferenceGroups, type PreferencePage } from './preference-groups.js'
+import { visiblePreference, preferenceGroups, type PreferencePage } from './preference-groups.js'
 import {
   PhoneIcon,
   GlobeIcon,
@@ -34,7 +35,6 @@ const pages = {
       'leftSidebarAppearanceMode',
       'leftSidebarTintColor',
       'leftSidebarTintOpacity',
-      'showAutomationsButton',
       'appRailAutoHide',
       'ctrlTabOrderMode',
       'accent',
@@ -326,6 +326,7 @@ export function SettingsNav({
   local: boolean
 }) {
   const touch = useCoarsePointer()
+  const { settings } = usePitterSettings()
   const { t, lang } = useI18n()
   const other = translator(lang === 'ko' ? 'en' : 'ko')
   const input = useRef<HTMLInputElement>(null)
@@ -430,6 +431,8 @@ export function SettingsNav({
         if (q && id in preferenceGroups) {
           for (const keys of Object.values(preferenceGroups[id as PreferencePage]) as (readonly PreferenceKey[])[]) {
             for (const key of keys) {
+              if (!visiblePreference(key, local)) continue
+              if (key === 'promptCacheTtlMs' && !settings.promptCacheTimerEnabled) continue
               const label = t(`settings.${key}`)
               const words = fold(
                 label + other(`settings.${key}`) + key + (key === 'diffFileEncoding' ? encodingKeywords : ''),

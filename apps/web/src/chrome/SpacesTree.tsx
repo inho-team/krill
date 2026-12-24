@@ -1,3 +1,4 @@
+import { PromptCacheTimer } from './PromptCacheTimer.js'
 import { ProjectMark } from '../chrome/ProjectMark.js'
 import type { AgentStatus, AgentSummary, BrowserSpaceView, HostSummary, TreeRepo, TreeTerminal } from '@pitter/protocol'
 import { useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode } from 'react'
@@ -429,6 +430,7 @@ export function SpacesTree({
                         <StarIcon size={11} />
                       </span>
                     )}
+                    {local.length > 0 && <PromptCacheTimer sessions={local} />}
                     {status ? <StatusDot status={status} /> : null}
                     {stamp && stamp > 1e12 && stamp < 8.64e15 ? (
                       <time aria-hidden className="work-age" title={new Date(stamp).toLocaleString()}>
@@ -748,6 +750,7 @@ function AgentRow(p: { s: AgentSummary; level: number; guide: Guide; onOpen(): v
         >
           {s.title}
         </span>
+        <PromptCacheTimer sessions={[s]} />
         <AgentBadge s={s} />
       </button>
       {p.onSpace && <SpaceButton onClick={p.onSpace} style={{ marginTop: 0 }} />}
@@ -804,6 +807,7 @@ function TerminalRow(p: {
       >
         {term.title}
       </span>
+      {p.agent && !term.ended && <PromptCacheTimer sessions={[p.agent]} />}
       <AgentBadge s={p.agent} />
     </button>
   )

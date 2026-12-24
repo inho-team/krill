@@ -1865,7 +1865,15 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           v: 1,
           type: 'agents.changed',
           hostId,
-          sessions: sessions.filter((x) => x.hostId === hostId),
+          sessions: sessions
+            .filter((x) => x.hostId === hostId)
+            .map((s) =>
+              typeof location !== 'undefined' &&
+              new URLSearchParams(location.search).has('cacheSample') &&
+              s.sessionId === 'a1'
+                ? { ...s, status: 'idle' as const, updatedAt: Date.now() - 245_000 }
+                : s,
+            ),
           available: ['claude', 'codex', 'gemini'],
         })
       return () => listeners.delete(l)

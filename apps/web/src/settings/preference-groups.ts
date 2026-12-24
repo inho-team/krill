@@ -1,7 +1,14 @@
 import type { HostPreference } from '@pitter/protocol'
 import type { PreferenceKey } from '@pitter/protocol'
+export function visiblePreference(key: PreferenceKey, local: boolean) {
+  return local || !['showPluginsButton', 'showAutomationsButton', 'showMobileButton'].includes(key)
+}
 export const preferenceGroups = {
-  general: { selectionPaste: ['primarySelectionMiddleClickPaste'] },
+  launch: { promptCache: ['promptCacheTimerEnabled', 'promptCacheTtlMs'] },
+  general: {
+    railDestinations: ['showTasksButton', 'showAutomationsButton', 'showPluginsButton', 'showMobileButton'],
+    selectionPaste: ['primarySelectionMiddleClickPaste'],
+  },
   linkRouting: {
     browserMemory: ['browserGuestWorktreeRetentionBudget', 'browserMemorySaverHours'],
     linkDestination: [

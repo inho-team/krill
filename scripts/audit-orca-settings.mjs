@@ -207,8 +207,6 @@ for (const [source, key] of Object.entries({
   mobileEmulatorOpeningMode: 'emulatorByHost.mode',
   mobileEmulatorDefaultDeviceUdid: 'emulatorByHost.fixed',
   mobileEmulatorRecentDevices: 'emulatorByHost.recent',
-  showAutomationsButton: 'showAutomationsButton',
-  showMobileButton: 'showMobileButton',
   mobileAutoRestoreFitMs: 'remote.keepPhoneSize + remote.restoreMinutes',
   appRailAutoHide: 'appRailAutoHide',
   ctrlTabOrderMode: 'ctrlTabOrderMode',
@@ -533,7 +531,7 @@ const destinations = {
   ],
   appearance: [
     '일반, 글꼴, 채팅, 터미널, 편집기',
-    '테마, 강조색과 영역별 글꼴을 선택하고 편집기에서 미리보기 탭, 코드 미니맵, 모드별 편집기 테마, Vim 키, 현재 줄의 Git 작성자, Markdown 기본 보기와 맞춤법 검사, 줄바꿈, 저장 시 자동 포맷을 설정한다. 포맷터 명령과 대상 패턴은 프로젝트별로 지정한다. 비교 화면은 원문을 사용한다. 글꼴은 기기별 저장과 기본값 복원을 지원한다. 사용자 테마 가져오기와 창 장식은 남아 있다.',
+    '앱 레일의 칸반 보드, 자동화, 플러그인과 폰 접속 버튼을 선택한다. 테마, 강조색과 영역별 글꼴을 선택하고 편집기에서 미리보기 탭, 코드 미니맵, 모드별 편집기 테마, Vim 키, 현재 줄의 Git 작성자, Markdown 기본 보기와 맞춤법 검사, 줄바꿈, 저장 시 자동 포맷을 설정한다. 포맷터 명령과 대상 패턴은 프로젝트별로 지정한다. 비교 화면은 원문을 사용한다. 글꼴은 기기별 저장과 기본값 복원을 지원한다. 사용자 테마 가져오기와 창 장식은 남아 있다.',
   ],
   chat: [
     '채팅, 일반, Orca 기기 설정',
@@ -576,7 +574,7 @@ const destinations = {
   ],
   shortcuts: [
     '키보드 단축키',
-    'Pitter 명령 95개에 복수 조합을 지정한다. 편집기와 터미널의 검색, 분할 창 이동과 확대를 지원한다. Orca 단축키 파일을 미리 보고 가져올 수 있다. 에이전트 47종은 해당 기기에서 지원하고 활성화한 경우에 실행한다. 원본 명령별 대응은 shortcuts.tsv에서 확인한다.',
+    'Pitter 명령 96개에 복수 조합을 지정한다. 편집기와 터미널의 검색, 분할 창 이동과 확대를 지원한다. Orca 단축키 파일을 미리 보고 가져올 수 있다. 에이전트 47종은 해당 기기에서 지원하고 활성화한 경우에 실행한다. 원본 명령별 대응은 shortcuts.tsv에서 확인한다.',
   ],
   stats: [
     '사용량과 비용, 연결된 AI',
@@ -593,7 +591,7 @@ const destinations = {
   ],
   agents: [
     '에이전트 실행, Orca 기기 설정',
-    'Pitter 새 탭의 기본 실행 위치와 에이전트별 채팅 또는 터미널 선택을 저장한다. 기기별 기본 에이전트, 사용 여부, 권한, 실행 명령, 인수와 환경 변수를 설정한다. 에이전트 13종에서 모델을 지정하고 지원하는 추론 강도, 사고 모드, 빠른 모드와 서비스 등급을 선택한다.',
+    'Claude 프롬프트 캐시의 예상 남은 시간을 사이드바에 표시하고 5분과 1시간 중 선택한다. Pitter 새 탭의 기본 실행 위치와 에이전트별 채팅 또는 터미널 선택을 저장한다. 기기별 기본 에이전트, 사용 여부, 권한, 실행 명령, 인수와 환경 변수를 설정한다. 에이전트 13종에서 모델을 지정하고 지원하는 추론 강도, 사고 모드, 빠른 모드와 서비스 등급을 선택한다.',
   ],
   'mcp-servers': [
     'MCP 서버',

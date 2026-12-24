@@ -9,6 +9,7 @@ import {
   GearIcon,
   KanbanIcon,
   LayersIcon,
+  PlugIcon,
   PhoneIcon,
   SearchIcon,
 } from '../theme/icons.js'
@@ -19,6 +20,8 @@ export const RAIL_WIDTH = 48
 type Props = {
   /** 지금 왼쪽에 보이는 패널. 서랍이 닫혀 있으면 없다. */
   panel: 'spaces' | 'agents' | undefined
+  showTasksButton?: boolean
+  onPlugins?: (() => void) | undefined
   showMobileButton?: boolean
   autoHide?: boolean
   needsYou: number
@@ -66,15 +69,22 @@ export function AppRail(p: Props) {
           <BellIcon size={20} stroke={1.75} />
           {p.needsYou > 0 && <span className="rail-badge">{p.needsYou > 99 ? '99+' : p.needsYou}</span>}
         </RailButton>
-        <RailButton label={t('ticket.board')} onClick={p.onBoard}>
-          <KanbanIcon size={20} stroke={1.75} />
-        </RailButton>
+        {p.showTasksButton !== false && (
+          <RailButton label={t('ticket.board')} onClick={p.onBoard}>
+            <KanbanIcon size={20} stroke={1.75} />
+          </RailButton>
+        )}
         <RailButton label={t('cal.title')} onClick={p.onCalendar}>
           <CalendarIcon size={20} stroke={1.75} />
         </RailButton>
         {p.onAutomations && (
           <RailButton label={t('settings.openAutomations')} onClick={p.onAutomations}>
             <WorkflowIcon size={20} stroke={1.75} />
+          </RailButton>
+        )}
+        {p.onPlugins && (
+          <RailButton label={t('settings.openPlugins')} onClick={p.onPlugins}>
+            <PlugIcon size={20} stroke={1.75} />
           </RailButton>
         )}
         {p.showMobileButton !== false && (

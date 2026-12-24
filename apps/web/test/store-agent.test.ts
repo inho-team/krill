@@ -27,6 +27,26 @@ function viewLog() {
   return { views, ends, sink: { update: (v: AgentView) => views.push(v), ended: (r: string) => ends.push(r) } }
 }
 
+test('작업을 재개하거나 세션이 사라지면 Claude 캐시 타이머를 지운다', async () => {
+  const { fake, store } = await setup()
+  const emit = (sessions: ReturnType<typeof summary>[]) =>
+    fake.emit({ v: 1, type: 'agents.changed', hostId: 'h1', sessions, available: ['claude'] })
+  const started = () => store.get().agents.h1?.[0]?.promptIdleAt
+  emit([summary({ status: 'working' })])
+  expect(started()).toBeUndefined()
+  emit([summary()])
+  const time = started()
+  expect(time).toBeGreaterThan(0)
+  emit([summary({ title: '새 제목' })])
+  expect(started()).toBe(time)
+  emit([summary({ status: 'working' })])
+  expect(started()).toBeUndefined()
+  emit([summary()])
+  expect(started()).toBeGreaterThan(0)
+  emit([])
+  expect(started()).toBeUndefined()
+})
+
 test('agents.changed fills agents per host', async () => {
   const { fake, store } = await setup()
   fake.emit({

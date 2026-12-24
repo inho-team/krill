@@ -243,7 +243,7 @@ export function SettingsDialog(props: Props) {
               section === 'editor' ||
               section === 'conversation' ||
               section === 'review' ||
-              section === 'terminal') && <PreferencePanel page={section} />}
+              section === 'terminal') && <PreferencePanel page={section} local={props.local} />}
             {section === 'conversation' && props.local && (
               <section className="prefs-group" data-setting="chatPermissions" style={{ display: 'grid', gap: 12 }}>
                 <h3 className="settings-caption">{t('settings.chatPermissions')}</h3>
@@ -280,6 +280,7 @@ export function SettingsDialog(props: Props) {
                 </DevicePicker>
               </section>
             )}
+            {section === 'launch' && props.local && <PreferencePanel page="launch" />}
             {section === 'automations' && props.local && <AutomationShortcut />}
             {section === 'fonts' && <FontPanel />}
             {section === 'shortcuts' && <Shortcuts key={destination?.name} local={props.local} />}
@@ -555,17 +556,6 @@ function General({ local, lang, onLang, client }: Props) {
             onChange={(e) => void patch({ appRailAutoHide: e.target.checked })}
           />
         </Row>
-        {local && (
-          <Row title={t('settings.showAutomationsButton')}>
-            <input
-              type="checkbox"
-              aria-label={t('settings.showAutomationsButton')}
-              style={{ accentColor: 'var(--accent)' }}
-              checked={settings.showAutomationsButton}
-              onChange={(e) => void patch({ showAutomationsButton: e.target.checked })}
-            />
-          </Row>
-        )}
         <Row title={t('settings.ctrlTabOrderMode')} desc={t('settings.ctrlTabHint')} last>
           <select
             aria-label={t('settings.ctrlTabOrderMode')}

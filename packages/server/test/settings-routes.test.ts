@@ -33,6 +33,31 @@ test('settings start at defaults and PATCH keeps other fields', async () => {
   expect(again).toMatchObject({ ...input, notify: { dnd: true } })
 })
 
+test('Claude 캐시 표시 시간과 앱 레일 설정을 저장하고 잘못된 값이 섞인 요청은 거부한다', async () => {
+  const { req } = await rig()
+  const patch = (body: unknown) => req('/api/v1/settings', { method: 'PATCH', body: JSON.stringify(body) })
+  const read = async () => (await req('/api/v1/settings')).json()
+  expect(await read()).toMatchObject({
+    promptCacheTimerEnabled: false,
+    promptCacheTtlMs: 300000,
+    showTasksButton: true,
+    showPluginsButton: false,
+  })
+  const input = {
+    promptCacheTimerEnabled: true,
+    promptCacheTtlMs: 3600000,
+    showTasksButton: false,
+    showPluginsButton: true,
+    showAutomationsButton: false,
+    showMobileButton: false,
+  }
+  expect((await patch(input)).status).toBe(200)
+  expect(await read()).toMatchObject(input)
+  expect((await patch({ promptCacheTtlMs: 60000, showTasksButton: true })).status).toBe(400)
+  expect((await patch({ showPluginsButton: 'false' })).status).toBe(400)
+  expect(await read()).toMatchObject(input)
+})
+
 test('bad settings PATCH is a bad request', async () => {
   const { req } = await rig()
   const r = await req('/api/v1/settings', { method: 'PATCH', body: JSON.stringify({ theme: 'x' }) })

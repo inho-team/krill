@@ -308,6 +308,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       })),
     [hosts, trees],
   )
+  const [board, setBoard] = useState(false)
   const bindings = useBindings()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -362,6 +363,8 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       switch (action) {
         case 'quickMove':
           return openMove()
+        case 'taskBoard':
+          return setBoard(true)
         case 'pluginSettings':
           return openSettings('plugins')
         case 'browserTab':
@@ -501,7 +504,6 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   /** 티켓 대화상자: 티켓 id, 또는 새 티켓의 처음 상태. */
   const [ticketAt, setTicketAt] = useState<{ id?: string; status?: TicketStatus }>()
   const [calendar, setCalendar] = useState(false)
-  const [board, setBoard] = useState(false)
   const startTicket = (id: string) => {
     const r = store.startTicket(id)
     if (r === 'no-assignee') store.notify(new Error(t('ticket.noAssignee')))
@@ -584,6 +586,10 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     >
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <AppRail
+          showTasksButton={usage.settings.showTasksButton}
+          onPlugins={
+            who?.kind !== 'device' && usage.settings.showPluginsButton ? () => openSettings('plugins') : undefined
+          }
           onAutomations={
             who?.kind !== 'device' && usage.settings.showAutomationsButton
               ? () => openSettings('automations')

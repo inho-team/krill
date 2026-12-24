@@ -1,3 +1,4 @@
+import { trackPromptIdle, type TimedAgent } from './prompt-cache.js'
 import type { PitterSettings } from '@pitter/protocol'
 import {
   memberSession,
@@ -175,7 +176,7 @@ export type PitterState = {
   computerAsks: ComputerAsk[]
   computerUses: ComputerUse[]
   /** 기기마다 orca 에이전트 세션 목록(agents.changed). 앱 조작 카드가 있는 채팅은 나를 기다리는 상태다. */
-  agents: Record<string, AgentSummary[]>
+  agents: Record<string, TimedAgent[]>
   /** 기기마다 쓸 수 있는 에이전트 id. */
   agentsAvailable: Record<string, string[]>
   /** 폰 크기로 맞춘 터미널(paneKey → 상태). 데스크톱 크기로 돌아오면 지운다. */
@@ -397,10 +398,10 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     set({ browserPages: byId, browserSpaces: spaces, tabs, activeTabId })
   }
 
-  /** 서버가 준 그대로의 에이전트 목록. */
-  const sessionsOf = new Map<string, AgentSummary[]>()
+  /** 앱 조작 요청을 표시하기 전 상태와 Claude의 마지막 작업 완료 시각. */
+  const sessionsOf = new Map<string, TimedAgent[]>()
   /** 앱 조작 카드가 있는 채팅을 나를 기다리는 상태로 바꾼다. 바뀐 것이 없으면 앞의 목록을 그대로 쓴다. */
-  const marked = (hostId: string, asks: ComputerAsk[]): AgentSummary[] => {
+  const marked = (hostId: string, asks: ComputerAsk[]): TimedAgent[] => {
     const list = sessionsOf.get(hostId) ?? []
     const asking = new Set(asks.flatMap((a) => (a.session.hostId === hostId ? [a.session.sessionId] : [])))
     if (!list.some((s) => asking.has(s.sessionId) && s.status !== 'attention')) return list
@@ -496,7 +497,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
               ...m.sessions.filter((s) => s.terminalId),
             ]
           : m.sessions
-        sessionsOf.set(m.hostId, sessions)
+        sessionsOf.set(m.hostId, trackPromptIdle(sessionsOf.get(m.hostId) ?? [], sessions, Date.now()))
         set({
           agents: { ...state.agents, [m.hostId]: marked(m.hostId, state.computerAsks) },
           agentsAvailable: { ...state.agentsAvailable, [m.hostId]: m.available },
