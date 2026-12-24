@@ -332,6 +332,9 @@ export const openSession = (s: SessionRef) =>
 export const openOptions = (s: SessionRef) =>
   router.push({ pathname: '/options/[host]/[id]', params: { host: s.hostId, id: s.sessionId } })
 
+/** id가 new면 새 티켓을 쓴다. */
+export const openTicket = (id: string) => router.push({ pathname: '/ticket/[id]', params: { id } })
+
 export const openTerminal = (hostId: string, terminalId: string) =>
   router.push({ pathname: '/terminal/[host]/[id]', params: { host: hostId, id: terminalId } })
 
