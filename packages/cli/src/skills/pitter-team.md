@@ -13,17 +13,34 @@ Hand out a task only when the user asked you to give work to other agents, or to
 - Agents use the user's quota. Tell the user which tasks you handed out, to which agent and where.
 - Merge, push or delete a worktree only when the user told you to.
 
+## Where the work goes
+
+You own the work that the user gave you: the goal, the split, the check of every result, and the delivery. The agents that you start own only their task.
+
+- Do small work yourself. Work is small when it has one acceptance criterion, touches few files, changes no public contract and no second module, and can be checked at once.
+- A code change that is not small gets its own worktree and branch with `--new`. It starts from what is committed, and you take the result in only after you checked it.
+- A review, a check or an investigation runs in the worktree that it is about, without `--new`. Say in the task file that it is read only.
+- Do not check out another branch in your own worktree to do or to look at a task. One branch has one worktree.
+- An agent that does a task cannot hand out tasks. If its task must be split, it tells you, and you split it.
+- A question from an agent comes to you first. Take a question to the user only when you cannot answer it from what the user already told you.
+
 ## The steps
 
-1. Hand out the tasks.
+1. Compare the split with the user's goal, then hand out the tasks.
 2. Tell the user what you handed out, and end your turn. Do not poll, sleep or wait in a loop.
 3. The news arrives in this chat as a new message when a task ends or the agent has a question.
-4. Check the evidence yourself: read the diff, run the tests.
+4. Check the evidence yourself, as `Check the result` says.
 5. If something is missing, send it back to the same agent. If it is good, report to the user.
 
 ## Hand out a task
 
-Write the task to a file. Say three things: the goal, what the agent may change, and what evidence shows that it is finished, such as a test command and its result.
+Write the task to a file. The other agent sees nothing else, so the file says:
+
+- The goal: the result that the user wants, not only the method.
+- The scope: the paths that the agent may change, and what it must leave alone. Two tasks never get the same file.
+- The work type and the evidence that it requires. Load them with `pitter skills get pitter-work`. Write the type and its evidence into the file, and tell the agent to run the same command and follow the steps of that type.
+- The checks: the exact commands that must pass.
+- The decisions that the user already made. Quote the user's words unchanged when they allow or forbid something, and do not make them wider.
 
 ```bash
 pitter task start --agent claude --title "Fix the login error" --body-file /path/to/body.md
@@ -70,6 +87,28 @@ pitter task send tk_7d0e1c2a-0000-4000-8000-000000000001 --body-file /path/to/bo
 
 Use this to answer a question or to ask for a correction. The same agent continues with its context, and you get news again when it ends. This also works after `끝냄`.
 
+When you pass on a decision of the user, quote the user's words unchanged, and say which action and which target they cover. Keep your own reading apart from the quote. Never present your own judgment as the user's approval.
+
+## Check the result
+
+`끝냄` is a claim. Before you tell the user that the work is finished:
+
+1. Read the diff and compare it with the goal, the scope and the acceptance criteria of the task file. A change that no criterion needs goes back to the agent.
+2. Find the evidence that the work type requires in the answer, and make it yourself once: run the reproduction, the test or the measurement. An answer without that evidence is not finished.
+3. Run the checks that the repository requires on the last commit. If the agent committed after its own checks, those results are old.
+4. Tell the user what you ran, what you could not run, and what remains.
+
+Ask for an independent review when the change touches a public contract or a stored format, changes the behavior of several modules, or deals with security, permissions or deleted data, and when the user asks for one. A check by the agent that wrote the change is not independent.
+
+```bash
+pitter task start --agent codex --title "Review the login fix" --body-file /path/to/body.md --worktree "r1::/path/to/worktree"
+```
+
+- Give the review to a different agent than the one that wrote the change, in the worktree of the change, and name the full commit.
+- The task file says: read only, try to break the change, and give for every finding the command, its real output and the output that the goal requires. No findings is a valid result.
+- Run the command of each finding again. Send the findings that you confirmed back to the agent that wrote the change, and have the new commit reviewed again.
+- If you cannot get a different agent, say that the review was not independent.
+
 ## Look at your tasks
 
 ```bash
@@ -105,9 +144,13 @@ When the error says `보냈는지 알 수 없다`, or prints `--retry` with a re
 pitter task start --agent codex --title "Fix the login error" --body-file /path/to/body.md --new fix-login --retry 7d0e1c2a-0000-4000-8000-000000000001
 ```
 
-## Clean up
+## Deliver and clean up
 
-The new worktree and the chat stay after the task ends, because they can hold work that is not merged. Tell the user where they are. Delete them only when the user asks.
+- The agents never push or merge. You do that, and only when the user allowed that action for that target. Permission to open a pull request is not permission to merge it.
+- Before you merge, check the target branch, the commits that go in, and the results of the required checks on the last commit.
+- Report the delivery and the clean-up as two things. "Merged" does not say that the worktrees are gone, and a worktree that you could not remove does not undo the delivery.
+- The new worktree and the chat stay after the task ends, because they can hold work that is not merged. Tell the user where they are. Delete them only when the user asks.
+- Never delete the worktree in which you run.
 
 ## Not available
 
