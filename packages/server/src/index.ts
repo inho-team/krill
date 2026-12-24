@@ -44,6 +44,7 @@ import { openStore } from './store.js'
 import { TaskStore } from './task-store.js'
 import { TaskWatch } from './task-watch.js'
 import { TeamsService } from './teams.js'
+import { VideoService, type EngineSpawn } from './video.js'
 import { NotesService } from './notes.js'
 import { mountReviewRoutes } from './review-routes.js'
 import { TicketsService } from './tickets.js'
@@ -125,6 +126,10 @@ export type PitterServerOptions = {
   browser?: BrowserHost
   /** 이 앱에 든 krill 데몬 파일. 연결한 데몬이 이것과 다르면 업데이트를 권한다. */
   daemonFile?: string
+  /** 영상 엔진(vengine) 실행 파일. 없으면 영상 기능을 쓸 수 없다고 알린다. */
+  videoEngine?: string
+  /** 영상 엔진 실행기(시험용). */
+  videoSpawn?: EngineSpawn
 }
 
 export type PitterServer = {
@@ -376,6 +381,13 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
       return s && sessionName(s)
     }),
   )
+  const video = new VideoService({
+    store,
+    engine: opts.videoEngine,
+    themesDir: join(opts.dataDir, 'video', 'themes'),
+    ...(opts.videoSpawn ? { spawn: opts.videoSpawn } : {}),
+    log,
+  })
   const files = new HeldFiles()
   const app = createApi(hosts, {
     calendar: opts.calendar,
@@ -388,6 +400,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     workflows,
     runner,
     chatImage,
+    video,
   })
   const remote = new RemoteAccess(store)
   const lock = new AdminLock(store, remote)
@@ -408,6 +421,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     alerts: alerter,
     browser,
     computer,
+    video,
     screens,
     daemons,
     deps,
@@ -433,6 +447,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     push,
     browser: { service: browser, agents: browserAgents },
     computer,
+    video,
     tailscale: createTailscale(tailscaleExec),
     createWs: (authorize, allowedOrigins) => createWsHandler({ ...wsDeps, authorize, allowedOrigins }),
     port: opts.externalPort ?? 47801,
@@ -469,7 +484,17 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   const saved = new TaskStore(store)
   const taskWatch = new TaskWatch({ tasks: saved, hosts, watcher, deps, log })
   const tasks = new CliTasks(hosts, lookup, messages, deps, saved, taskWatch)
-  const cli = { tickets, teams, lookup, messages, tasks, terminals: cliTerminals, browser: browserAgents, computer }
+  const cli = {
+    tickets,
+    teams,
+    lookup,
+    messages,
+    tasks,
+    terminals: cliTerminals,
+    browser: browserAgents,
+    computer,
+    video,
+  }
   app.route(
     '/cli/v1',
     createCliRoutes(cli, (token) => (sameToken(token, cliToken) ? lookup.local() : undefined)),
@@ -540,6 +565,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     browserAgents,
     close: async () => {
       taskWatch.stop()
+      video.close()
       computer.close()
       // 화면이 먼저 끝나야 남은 타이머가 지운 공간을 읽지 않는다.
       screens.close()

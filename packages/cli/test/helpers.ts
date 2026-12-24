@@ -14,6 +14,7 @@ import type {
   CliTerminalRead,
   CliTicket,
   CliWorktree,
+  VideoJob,
 } from '@pitter/protocol'
 import type { Io } from '../src/run.js'
 
@@ -152,9 +153,36 @@ function computerReply(name: string): unknown {
   }
 }
 
+export const videoJob: VideoJob = {
+  id: '4f9d922d5c9a',
+  kind: 'render',
+  episode: '/p/ep/episode.json',
+  status: 'done',
+  out: '/p/ep/out.mp4',
+  outputs: [
+    { name: 'out.mp4', bytes: 2_621_440 },
+    { name: 'out.srt', bytes: 512 },
+  ],
+  createdAt: 1,
+  startedAt: 2,
+  endedAt: 3,
+}
+
+function videoReply(pathname: string): unknown {
+  const last = pathname.split('/').at(-1)!
+  if (last === 'status') return { engine: true, ffmpeg: true, whisper: true, uv: true }
+  if (last === 'schema') return { schema: { kinds: ['card', 'chart'] } }
+  if (last === 'check') return { ok: true, lines: 4, scenes: 5, audio: 'ok', totalSecs: 8.2, errors: [], warnings: [] }
+  if (last === 'frame') return { out: '/tmp/frame.png', time: 12.5, frame: 375, scene: 2, kind: 'chart', total: 900 }
+  if (last === 'draft') return { audio: '/p/ep/draft/audio', lines: 4, totalSecs: 8.2 }
+  return last === 'jobs' ? { jobs: [videoJob] } : { job: videoJob }
+}
+
 /** 서버가 경로마다 주는 응답. */
 export function replyFor(url: string, hasBody = false): unknown {
   const { pathname } = new URL(url, 'http://x')
+  if (pathname.includes('/video/'))
+    return pathname.endsWith('/jobs') && hasBody ? { job: videoJob } : videoReply(pathname)
   if (pathname.includes('/computer/')) return computerReply(pathname.split('/').at(-1)!)
   if (pathname.endsWith('/tasks')) return hasBody ? { started } : { tasks: [work] }
   if (/\/tasks\/[^/]+\/wait$/.test(pathname)) return { task: doneTask, timedOut: false }

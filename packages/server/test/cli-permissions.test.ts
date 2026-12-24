@@ -73,6 +73,7 @@ beforeEach(async () => {
       terminals: new CliTerminals(t.hosts, t.lookup, t.deps, t.store, () => undefined),
       browser: {} as never,
       computer: {} as never,
+      video: {} as never,
     },
     (token) => (token === undefined ? undefined : callers[token]),
   )
@@ -172,5 +173,19 @@ test('없는 기기를 넣어도 실행되지 않고, 브라우저는 풀어도 
       expect(await call(by, m, p, m === 'POST' ? {} : undefined)).toEqual({
         status: 403,
         message: '브라우저 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.',
+      })
+})
+
+test('영상 명령은 앱이 있는 컴퓨터에서만 받는다', async () => {
+  for (const by of ['kept', 'free'] as const)
+    for (const [m, p] of [
+      ['GET', '/video/status'],
+      ['GET', '/video/jobs'],
+      ['POST', '/video/jobs'],
+      ['POST', '/video/jobs/x/cancel'],
+    ] as const)
+      expect(await call(by, m, p, m === 'POST' ? {} : undefined)).toEqual({
+        status: 403,
+        message: '영상 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.',
       })
 })

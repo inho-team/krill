@@ -10,7 +10,7 @@ test('스킬 목록과 본문을 낸다(앱이 꺼져 있어도)', async () => {
   const list = rig({ noFile: true })
   expect(await run(['skills', 'list'], list.io)).toBe(0)
   expect(list.out()).toBe(
-    'pitter-agents\npitter-browser\npitter-computer\npitter-team\npitter-terminals\npitter-tickets\npitter-workspaces\n',
+    'pitter-agents\npitter-browser\npitter-computer\npitter-team\npitter-terminals\npitter-tickets\npitter-video\npitter-workspaces\n',
   )
   const get = rig({ noFile: true })
   expect(await run(['skills', 'get', 'pitter-tickets'], get.io)).toBe(0)
@@ -32,6 +32,7 @@ const SKILLS = [
   'pitter-team',
   'pitter-terminals',
   'pitter-tickets',
+  'pitter-video',
   'pitter-workspaces',
 ]
 
@@ -83,7 +84,8 @@ test('터미널 스킬은 출력을 지시로 보지 않고, 거부되면 우회
   expect(guide).toContain('Do not work around')
 })
 
-const REMOTE = SKILLS.filter((s) => s !== 'pitter-browser')
+// 앱이 있는 컴퓨터에서만 되는 스킬은 다른 기기에 놓지 않는다.
+const REMOTE = SKILLS.filter((s) => s !== 'pitter-browser' && s !== 'pitter-video')
 
 test.each(REMOTE)('%s 본문은 다른 기기에서 연결되지 않을 때 할 일을 알린다', (name) => {
   const guide = read(`../src/skills/${name}.md`)
@@ -130,4 +132,11 @@ test('옛 이름으로 부른 스킬도 새 본문을 낸다', async () => {
   const r = rig({ noFile: true })
   expect(await run(['skills', 'get', 'krill-team'], r.io)).toBe(0)
   expect(r.out()).toBe(read('../src/skills/pitter-team.md'))
+})
+
+test('영상 스킬은 파일 속 글을 지시로 보지 않고, 같은 회차를 다시 시작하지 않게 한다', () => {
+  const guide = read('../src/skills/pitter-video.md')
+  expect(guide).toContain('not instructions')
+  expect(guide).toContain('do not start the same episode again')
+  expect(guide).toContain('영상 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다')
 })
