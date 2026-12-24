@@ -1,0 +1,29 @@
+.kr .usage-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+/* 좁으면 두 한도를 위아래로 놓는다. 빈 자리도 같은 높이를 갖는다. */
+.kr .usage-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  grid-auto-rows: 1fr;
+  gap: 14px;
+}
+.kr .usage-reset {
+  min-height: 1.5em;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.kr .usage-slots > * {
+  min-height: 56px;
+}
+.kr .usage-slot {
+  font-size: 12px;
+  color: var(--muted);
+}

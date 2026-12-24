@@ -5,7 +5,7 @@ import type { PitterClient } from '../api/client.js'
 import { useI18n, type Lang } from '../i18n/index.js'
 import { useCoarsePointer } from '../mobile/layout.js'
 import { CloseIcon } from '../theme/icons.js'
-import { EngineHead, UsageBar } from './UsageBars.js'
+import { UsageCard } from './UsageBars.js'
 import { DaemonsPanel } from './DaemonsPanel.js'
 import { usePitterSettings } from './SettingsProvider.js'
 
@@ -386,20 +386,7 @@ function ConnectedAI({ hosts }: { hosts: HostSummary[] }) {
             {u && !(u instanceof Error) && u.engines.length === 0 && (
               <div style={{ ...card, padding: 16, fontSize: 12.5, color: 'var(--muted)' }}>{t('usage.none')}</div>
             )}
-            {u &&
-              !(u instanceof Error) &&
-              u.engines.map((e) => (
-                <div key={e.engine} style={{ ...card, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <EngineHead e={e} size={36} />
-                  {e.windows.length > 0 && (
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-                      {e.windows.slice(0, 2).map((w) => (
-                        <UsageBar key={w.kind} w={w} />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
+            {u && !(u instanceof Error) && u.engines.map((e) => <UsageCard key={e.engine} e={e} />)}
           </section>
         )
       })}
