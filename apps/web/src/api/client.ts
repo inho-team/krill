@@ -18,7 +18,11 @@ import type {
   BrowserDownloadAct,
   BrowserFound,
   BrowserPage,
+  BrowserPermissionSet,
+  BrowserPrefsPatch,
   BrowserSearch,
+  BrowserServer,
+  BrowserSitePermissions,
   BrowserVisit,
   BrowserScreenInput,
   BrowserScreenMessage,
@@ -329,6 +333,17 @@ export interface PitterClient {
     /** 주소를 주지 않으면 모두 지운다. */
     forget(url?: string): Promise<void>
     setSearch(engine: BrowserSearch): Promise<void>
+    setPrefs(p: BrowserPrefsPatch): Promise<void>
+    /** 자주 가는 곳. */
+    top(): Promise<BrowserVisit[]>
+    /** 사이트 아이콘(그림 주소). 없으면 undefined. */
+    icon(url: string): Promise<string | undefined>
+    permissions(): Promise<BrowserSitePermissions[]>
+    setPermission(p: BrowserPermissionSet): Promise<void>
+    /** 모든 사이트의 쿠키와 저장한 것을 지운다. */
+    clearData(): Promise<void>
+    /** 이 포트들 가운데 웹 페이지를 주는 것. */
+    servers(ports: number[]): Promise<BrowserServer[]>
     download(id: string, a: BrowserDownloadAct): Promise<void>
     back(id: string): Promise<void>
     /** 새로고침. 잠든 탭이면 연다. */
@@ -432,6 +447,8 @@ declare global {
         place(pageId: string, bounds: { x: number; y: number; width: number; height: number } | null): void
         /** 지금 화면(data URL). 찍지 못하면 빈 글. */
         capture(pageId: string): Promise<string>
+        /** 마우스를 올린 링크. 벗어나면 빈 글이다. 옛 앱에는 없다. */
+        onHover?(cb: (pageId: string, url: string) => void): () => void
       }
       /** 잠자기 막기(데스크톱 앱만). */
       caffeinate?: { get(): Promise<AwakeState>; set(s: AwakeSetting): Promise<AwakeState> }
@@ -578,6 +595,7 @@ export function createHttpClient(
   const admin = <T>(path: string, init: RequestInit = {}, o: { quiet?: boolean } = {}) =>
     sendAdmin(gate, (headers) => call<T>(path, { ...init, headers }), o)
 
+  const icons = new Map<string, Promise<string | undefined>>()
   const q = (params: Record<string, string>) => new URLSearchParams(params).toString()
   const page = (id: string, action = '') => `/api/v1/browser/pages/${encodeURIComponent(id)}${action}`
   const space = (id: string, action = '') => `/api/v1/browser/spaces/${encodeURIComponent(id)}${action}`
@@ -824,6 +842,34 @@ export function createHttpClient(
           .visits,
       forget: (url) => call(`/api/v1/browser/history${url ? `?${q({ url })}` : ''}`, { method: 'DELETE' }),
       setSearch: (engine) => call('/api/v1/browser/search', { method: 'PUT', body: JSON.stringify({ engine }) }),
+      setPrefs: (p) => call('/api/v1/browser/prefs', { method: 'PUT', body: JSON.stringify(p) }),
+      top: async () => (await call<{ visits: BrowserVisit[] }>('/api/v1/browser/top')).visits,
+      icon: (url) => {
+        let icon = icons.get(url)
+        if (!icon) {
+          icon = fetch(`${base}/api/v1/browser/icon?${q({ url })}`, {
+            credentials: 'same-origin',
+            headers: token ? { authorization: `Bearer ${token}` } : {},
+          }).then(
+            async (r) => (r.ok ? URL.createObjectURL(await r.blob()) : undefined),
+            () => undefined,
+          )
+          icons.set(url, icon)
+          // 아직 받지 못한 것은 다음에 다시 묻는다.
+          void icon.then((x) => x ?? icons.delete(url))
+        }
+        return icon
+      },
+      permissions: async () => (await call<{ sites: BrowserSitePermissions[] }>('/api/v1/browser/permissions')).sites,
+      setPermission: (p) => call('/api/v1/browser/permissions', { method: 'PUT', body: JSON.stringify(p) }),
+      clearData: () => call('/api/v1/browser/data', { method: 'DELETE' }),
+      servers: async (ports) =>
+        (
+          await call<{ servers: BrowserServer[] }>('/api/v1/browser/servers', {
+            method: 'POST',
+            body: JSON.stringify({ ports }),
+          })
+        ).servers,
       download: (id, a) =>
         call(`/api/v1/browser/downloads/${encodeURIComponent(id)}`, {
           method: 'POST',

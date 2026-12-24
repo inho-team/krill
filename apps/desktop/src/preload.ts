@@ -2,6 +2,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import {
   BROWSER_CAPTURE,
+  BROWSER_HOVER,
   BROWSER_PLACE,
   CAFFEINATE_GET,
   CAFFEINATE_SET,
@@ -56,6 +57,11 @@ if (location.protocol === 'file:') {
     browser: {
       place: (pageId: string, bounds: unknown) => ipcRenderer.send(BROWSER_PLACE, String(pageId), bounds),
       capture: (pageId: string) => ipcRenderer.invoke(BROWSER_CAPTURE, String(pageId)) as Promise<string>,
+      onHover: (cb: (pageId: string, url: string) => void) => {
+        const listener = (_e: unknown, pageId: string, url: string) => cb(pageId, url)
+        ipcRenderer.on(BROWSER_HOVER, listener)
+        return () => ipcRenderer.removeListener(BROWSER_HOVER, listener)
+      },
     },
     caffeinate: {
       get: () => ipcRenderer.invoke(CAFFEINATE_GET) as Promise<unknown>,

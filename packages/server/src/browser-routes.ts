@@ -3,6 +3,9 @@ import {
   BrowserAddress,
   BrowserAnswer,
   BrowserDownloadAct,
+  BrowserPermissionSet,
+  BrowserPrefsPatch,
+  BrowserProbe,
   BrowserReturn,
   BrowserSearchSet,
   BrowserSend,
@@ -13,6 +16,7 @@ import type { Context, Hono } from 'hono'
 import { BrowserError } from './browser-url.js'
 import type { BrowserAgents } from './browser-agent.js'
 import { spaceOf } from './browser-screen.js'
+import { probeServers } from './browser-probe.js'
 import type { BrowserService } from './browser.js'
 import type { BrowserPicker } from './browser-pick.js'
 import { toApiError } from './http.js'
@@ -89,6 +93,35 @@ export function mountBrowserRoutes(
     app.get('/api/v1/browser/history', (c) => {
       const limit = Math.min(Math.max(Number(c.req.query('limit')) || 200, 1), 1000)
       return c.json({ visits: browser.history.find((c.req.query('q') ?? '').slice(0, 1000), limit) })
+    })
+    app.get('/api/v1/browser/top', (c) => c.json({ visits: browser.history.top(8) }))
+    app.get('/api/v1/browser/icon', async (c) => {
+      const icon = await browser.icon(c.req.query('url') ?? '').catch(() => undefined)
+      if (!icon) return c.json({ code: 'not_found', message: '아이콘이 없다.' } satisfies ApiError, 404)
+      return c.body(new Uint8Array(icon.data), 200, {
+        'content-type': icon.type,
+        'cache-control': 'private, max-age=3600',
+        'x-content-type-options': 'nosniff',
+        // SVG를 바로 열어도 안의 코드가 돌지 않는다.
+        'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+      })
+    })
+    app.put('/api/v1/browser/prefs', async (c) => {
+      const body = BrowserPrefsPatch.safeParse(await c.req.json().catch(() => null))
+      if (!body.success) return c.json({ code: 'bad_request', message: '모르는 설정이다.' } satisfies ApiError, 400)
+      return run(c, () => browser.setPrefs(body.data))
+    })
+    app.get('/api/v1/browser/permissions', (c) => c.json({ sites: browser.sitePermissions() }))
+    app.put('/api/v1/browser/permissions', async (c) => {
+      const body = BrowserPermissionSet.safeParse(await c.req.json().catch(() => null))
+      if (!body.success) return c.json({ code: 'bad_request', message: '모르는 권한이다.' } satisfies ApiError, 400)
+      return run(c, () => browser.permit(body.data))
+    })
+    app.delete('/api/v1/browser/data', (c) => run(c, () => browser.clearData()))
+    app.post('/api/v1/browser/servers', async (c) => {
+      const body = BrowserProbe.safeParse(await c.req.json().catch(() => null))
+      if (!body.success) return c.json({ code: 'bad_request', message: '포트가 필요하다.' } satisfies ApiError, 400)
+      return run(c, async () => ({ servers: await probeServers(body.data.ports.filter((p) => browser.mayProbe(p))) }))
     })
     // 주소를 주지 않으면 모두 지운다.
     app.delete('/api/v1/browser/history', (c) => run(c, () => browser.history.forget(c.req.query('url'))))

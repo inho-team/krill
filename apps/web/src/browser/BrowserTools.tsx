@@ -1,9 +1,12 @@
 import {
   BROWSER_SEARCHES,
   BROWSER_VIEWS,
+  BROWSER_ZOOMS,
   type BrowserAct,
   type BrowserDownload,
   type BrowserPage,
+  type BrowserPrefs,
+  type BrowserPrefsPatch,
   type BrowserSearch,
   type BrowserViewId,
 } from '@pitter/protocol'
@@ -15,7 +18,12 @@ import { useEscape } from '../theme/useEscape.js'
 import { BarButton } from './AddressBar.js'
 import './browser.css'
 
-const SEARCH_NAMES: Record<BrowserSearch, string> = { google: 'Google', duckduckgo: 'DuckDuckGo', bing: 'Bing' }
+const SEARCH_NAMES: Record<BrowserSearch, string> = {
+  google: 'Google',
+  duckduckgo: 'DuckDuckGo',
+  bing: 'Bing',
+  kagi: 'Kagi',
+}
 
 /** 단추 아래로 열리는 창. 바깥이나 Esc로 닫힌다. */
 function Popup(p: { button: ReactNode; open: boolean; onClose(): void; children: ReactNode }) {
@@ -57,11 +65,17 @@ export function BrowserMenu(p: {
   act(a: BrowserAct): void
   onFind(): void
   onHistory(): void
+  prefs: BrowserPrefs
+  onPrefs(p: BrowserPrefsPatch): void
+  onSettings(): void
   onSearch(engine: BrowserSearch): void
 }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
-  const { page, act } = p
+  const { page, act, prefs } = p
+  const web = /^https?:/.test(page.url)
+  /** 한 번 더 눌러야 지운다. */
+  const [sure, setSure] = useState(false)
   const mac = navigator.platform.startsWith('Mac')
   const key = (k: string, shift = false) => (mac ? `${shift ? '⇧' : ''}⌘${k}` : `Ctrl+${shift ? 'Shift+' : ''}${k}`)
   const item = (label: string, run: () => void, hint?: string, disabled = false) => (
@@ -81,7 +95,10 @@ export function BrowserMenu(p: {
   return (
     <Popup
       open={open}
-      onClose={() => setOpen(false)}
+      onClose={() => {
+        setOpen(false)
+        setSure(false)
+      }}
       button={
         <BarButton label={t('browser.menu')} disabled={false} pressed={open} onClick={() => setOpen(!open)}>
           <DotsIcon size={15} />
@@ -132,10 +149,35 @@ export function BrowserMenu(p: {
             <option value="dark">{t('browser.schemeDark')}</option>
           </select>
         </label>
+        <button
+          type="button"
+          role="menuitemcheckbox"
+          aria-checked={page.fit === true}
+          disabled={!web}
+          onClick={() => act({ do: 'fit', on: !page.fit })}
+        >
+          {t('browser.fit')}
+        </button>
         <hr />
         {item(t('browser.hardReload'), () => act({ do: 'hardReload' }))}
         {item(t('browser.devtools'), () => act({ do: 'devtools' }), mac ? '⌥⌘I' : undefined)}
         {item(t('browser.external'), () => act({ do: 'external' }))}
+        {item(t('browser.print'), () => act({ do: 'print' }), undefined, !web)}
+        <hr />
+        {item(t('browser.permissions'), p.onSettings)}
+        <button
+          type="button"
+          role="menuitem"
+          disabled={!web}
+          onClick={() => {
+            if (!sure) return setSure(true)
+            setSure(false)
+            setOpen(false)
+            act({ do: 'forgetSite' })
+          }}
+        >
+          {t(sure ? 'browser.forgetSiteSure' : 'browser.forgetSite')}
+        </button>
         <hr />
         {item(t('browser.history'), p.onHistory, key(mac ? 'Y' : 'H'))}
         <label className="row">
@@ -148,6 +190,19 @@ export function BrowserMenu(p: {
             ))}
           </select>
         </label>
+        <label className="row">
+          <span>{t('browser.baseZoom')}</span>
+          <select value={prefs.zoom} onChange={(e) => p.onPrefs({ zoom: Number(e.target.value) })}>
+            {BROWSER_ZOOMS.map((z) => (
+              <option key={z} value={z}>
+                {z}%
+              </option>
+            ))}
+          </select>
+        </label>
+        {prefs.home
+          ? item(t('browser.homeClear'), () => p.onPrefs({ home: '' }))
+          : item(t('browser.homeSet'), () => p.onPrefs({ home: page.url }), undefined, !web)}
       </div>
     </Popup>
   )

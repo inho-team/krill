@@ -1,0 +1,113 @@
+import type { BrowserServer, BrowserVisit } from '@pitter/protocol'
+import { useEffect, useState } from 'react'
+import { usePitter, type PitterStore } from '../api/store.js'
+import { useI18n } from '../i18n/index.js'
+import { CloseIcon } from '../theme/icons.js'
+import { SiteIcon } from './SiteIcon.js'
+import './browser.css'
+
+/** 이 에뮬레이터 프로세스는 포트에 GET을 보내면 멈춘다(orca #42748). */
+const QEMU = /^qemu-system-/i
+type Found = BrowserServer & { owner?: { worktreeId: string; name: string } }
+
+/** 빈 새 탭: 이 컴퓨터에서 실행 중인 서버와 자주 가는 곳. 구성은 orca의 새 탭 화면을 따른다. */
+export function NewTabPage({ store, onOpen }: { store: PitterStore; onOpen(url: string): void }) {
+  const { t } = useI18n()
+  const { client } = store
+  const local = usePitter(store, (s) => s.hosts.find((h) => h.isLocal)?.id)
+  const worktree = usePitter(store, (s) => s.selectedWorktree?.worktreeId)
+  const [servers, setServers] = useState<Found[]>([])
+  const [top, setTop] = useState<BrowserVisit[]>([])
+  useEffect(() => {
+    let off = false
+    client.browser.top().then(
+      (v) => !off && setTop(v),
+      () => {},
+    )
+    return () => {
+      off = true
+    }
+  }, [client])
+  useEffect(() => {
+    if (!local) return
+    let off = false
+    const find = async () => {
+      const { ports } = await client.machine.ports(local)
+      // 다른 앱이 연 포트까지 두드리지 않는다. 워크트리와 컨테이너의 것만 본다.
+      const mine = ports.filter((p) => p.kind !== 'external' && !QEMU.test(p.process ?? ''))
+      if (!mine.length) return []
+      const pages = await client.browser.servers([...new Set(mine.map((p) => p.port))])
+      return pages.map((s): Found => {
+        const owner = mine.find((p) => p.port === s.port)?.owner
+        return { ...s, ...(owner ? { owner } : {}) }
+      })
+    }
+    find().then(
+      (list) => !off && setServers(list),
+      () => {},
+    )
+    return () => {
+      off = true
+    }
+  }, [client, local])
+
+  const rows = [...servers].sort(
+    (a, b) => Number(b.owner?.worktreeId === worktree) - Number(a.owner?.worktreeId === worktree) || a.port - b.port,
+  )
+  if (!rows.length && !top.length)
+    return (
+      <>
+        <span>{t('browser.blank')}</span>
+        <span style={{ fontSize: 12 }}>{t('browser.loginNote')}</span>
+      </>
+    )
+  return (
+    <div className="browser-new">
+      {rows.length > 0 && (
+        <section aria-label={t('browser.servers')}>
+          <h2>{t('browser.servers')}</h2>
+          {rows.map((s) => (
+            <button key={s.port} type="button" className="server" onClick={() => onOpen(s.url)}>
+              <span className="browser-clip">{s.title || `localhost:${s.port}`}</span>
+              <span className="browser-clip dim">
+                {[`localhost:${s.port}`, s.owner?.name].filter(Boolean).join(' · ')}
+              </span>
+            </button>
+          ))}
+        </section>
+      )}
+      {top.length > 0 && (
+        <section aria-label={t('browser.top')}>
+          <h2>{t('browser.top')}</h2>
+          <div className="tiles">
+            {top.map((v) => {
+              const name = v.title || (URL.parse(v.url)?.host ?? v.url)
+              return (
+                <div key={v.url}>
+                  <button type="button" title={v.url} onClick={() => onOpen(v.url)}>
+                    <SiteIcon api={client.browser} url={v.icon} size={24} />
+                    <span className="browser-clip">{name}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="forget"
+                    aria-label={t('browser.historyForget', { title: name })}
+                    title={t('browser.historyForget', { title: name })}
+                    onClick={() =>
+                      void client.browser
+                        .forget(v.url)
+                        .then(() => setTop((all) => all.filter((x) => x.url !== v.url)), store.notify)
+                    }
+                  >
+                    <CloseIcon size={11} />
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
+      <p>{t('browser.loginNote')}</p>
+    </div>
+  )
+}

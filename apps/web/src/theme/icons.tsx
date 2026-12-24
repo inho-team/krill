@@ -253,6 +253,13 @@ export const VolumeUpIcon = (p: P) => (
     <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM18.5 9v6M15.5 12h6" />
   </Svg>
 )
+export const SoundIcon = ({ off, ...p }: P & { off?: boolean }) => (
+  <Svg {...p}>
+    <path
+      d={`M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z${off ? 'M21 9.5l-5 5M16 9.5l5 5' : 'M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11'}`}
+    />
+  </Svg>
+)
 export const VolumeDownIcon = (p: P) => (
   <Svg {...p}>
     <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 12h6" />

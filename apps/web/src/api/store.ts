@@ -14,6 +14,7 @@ import {
   type BrowserDownload,
   type BrowserLoginState,
   type BrowserPage,
+  type BrowserPrefs,
   type BrowserSearch,
   type BrowserSpaceView,
   type ComputerAsk,
@@ -165,6 +166,7 @@ export type PitterState = {
   /** 내 탭에서 받은 파일. 먼저 받은 것이 앞이다. */
   browserDownloads: BrowserDownload[]
   browserSearch: BrowserSearch
+  browserPrefs: BrowserPrefs
   /** 에이전트의 브라우저 공간(browser.changed). */
   browserSpaces: BrowserSpaceView[]
   /** 저장한 내 로그인을 아직 쓸 수 없는 이유. */
@@ -198,7 +200,7 @@ export type PitterState = {
   editor: { workflowId: string } | null
 }
 
-const browserTabId = (pageId: string) => `browser-${pageId}`
+export const browserTabId = (pageId: string) => `browser-${pageId}`
 const pageTitle = (p: BrowserPage) => p.title || (URL.parse(p.url)?.host ?? '')
 const browserTab = (p: BrowserPage): BrowserTab => ({
   id: browserTabId(p.id),
@@ -226,6 +228,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     browserPages: {},
     browserDownloads: [],
     browserSearch: 'google',
+    browserPrefs: { home: '', zoom: 100 },
     browserSpaces: [],
     computerAsks: [],
     computerUses: [],
@@ -419,7 +422,12 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       case 'browser.changed':
         // 없으면 쓸 수 있다는 뜻이므로 앞의 값을 잇지 않는다.
         if (window.pitter?.browser)
-          set({ browserLogin: m.login, browserDownloads: m.downloads ?? [], browserSearch: m.search ?? 'google' })
+          set({
+            browserLogin: m.login,
+            browserDownloads: m.downloads ?? [],
+            browserSearch: m.search ?? 'google',
+            browserPrefs: m.prefs ?? { home: '', zoom: 100 },
+          })
         // 내 탭은 페이지를 보여 줄 수 있는 데스크톱 앱에서만 만든다. 공간은 어디서나 본다.
         syncBrowser(window.pitter?.browser ? m.pages : [], m.spaces)
         break
@@ -861,7 +869,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     },
     ...createDrafts({ client, get: () => state, set, closeTab: (id) => api.closeTab(id) }),
     /** 새 브라우저 탭을 열고 그 탭으로 간다. 실패 이유는 화면이 알맞은 언어로 알린다. */
-    openBrowser: async (url = 'about:blank') => {
+    openBrowser: async (url = state.browserPrefs.home || 'about:blank') => {
       const page = await client.browser.open(url)
       // 바뀐 목록이 먼저 왔으면 탭이 이미 있다.
       if (!state.browserPages[page.id]) syncBrowser([...Object.values(state.browserPages), page])

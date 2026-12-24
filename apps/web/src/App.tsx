@@ -328,6 +328,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     [agents, assistant],
   )
   const allSessions = useMemo(() => Object.values(agents).flat(), [agents])
+  const browserPages = usePitter(store, (s) => s.browserPages)
   const browserSpaces = usePitter(store, (s) => s.browserSpaces)
   const waiting = browserSpaces.filter((s) => s.state === 'waiting')
   const needsYou = allSessions.filter((s) => s.status === 'attention').length + waiting.length
@@ -572,6 +573,8 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               hostNames={Object.fromEntries(hosts.map((h) => [h.id, h.name]))}
               agentStatus={agentStatus}
               unsaved={unsavedTabs}
+              site={{ api: store.client.browser, pages: browserPages }}
+              onMute={(id, on) => void store.client.browser.act(id, { do: 'mute', on }).catch(store.notify)}
               onContextMenu={(id, x, y) => {
                 const tab = tabs.find((tb) => tb.id === id)
                 const items = tab ? tabMenuItems(store, tab, t) : []

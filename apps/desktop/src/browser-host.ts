@@ -1,10 +1,13 @@
 // 브라우저 페이지를 WebContentsView로 띄운다. 공간·한도·주소 판단은 서버의 BrowserService가 한다.
 import {
   BROWSER_AGENT_SIZE,
+  BROWSER_PERMISSIONS,
   pageKey,
+  type BrowserPermission,
   type BrowserDownload,
   type BrowserFound,
   type BrowserSearch,
+  type PageAsk,
   type PageKey,
 } from '@pitter/protocol'
 import type { BrowserHost, BrowserHostEvents } from '@pitter/server'
@@ -22,11 +25,14 @@ import {
   type WebContents,
 } from 'electron'
 import { execFile } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { mkdirSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { FIT_WORLD, fitWidthScript } from './browser-fit.js'
 import { applyEmulation, fitView, viewOf, type Emulation } from './browser-emulate.js'
 import { belongs, copySite, entriesOf, READ_STORAGE, readCookies, writeCookies, writeStorage } from './browser-login.js'
 import { pageMenu } from './browser-menu.js'
+import { BROWSER_PROMPT } from './commands.js'
 import { freePath } from './downloads.js'
 import { createLoginStore, mergeStorage, type Cipher, type Login } from './login-store.js'
 
@@ -51,13 +57,30 @@ type Page = {
   area?: Rect
   /** 영상 등을 창 전체로 보는 중. */
   full?: true
+  /** 사이트의 너비 맞춤을 켰다. */
+  fit?: true
+  /** 답을 기다리는 창. 한 번에 하나다. 같은 로그인을 묻는 요청은 한 답을 함께 쓴다. */
+  ask?: { view: PageAsk; key: string; answer: ((a: AskAnswer) => void)[] }
+  /** 창을 물리친 뒤에는 사용자가 페이지를 다시 만질 때까지 띄우지 않는다. */
+  quiet?: true
+  /** 마지막으로 휠로 확대를 바꾼 때. */
+  wheel?: number
   /** 마지막으로 막힌 인증서. */
   cert?: { host: string; fingerprint: string }
 }
+type AskAnswer = { ok: boolean; text?: string | undefined; user?: string | undefined; password?: string | undefined }
+type NewAsk<T = PageAsk> = T extends unknown ? Omit<T, 'id'> : never
 export type Rect = { x: number; y: number; width: number; height: number }
 
 /** 묻지 않고 허용하는 것. 사용자가 누른 동작에서만 쓸 수 있고 정보를 내주지 않는다. */
-const SAFE_PERMISSIONS = new Set(['clipboard-sanitized-write', 'pointerLock', 'fullscreen'])
+const SAFE_PERMISSIONS = new Set([
+  'clipboard-sanitized-write',
+  'pointerLock',
+  'fullscreen',
+  // 다른 사이트에 든 창이 자기 쿠키를 쓰는 것(소셜 로그인)과, 저장한 것을 지우지 않게 하는 것. orca와 같다.
+  'storage-access',
+  'persistent-storage',
+])
 /** 사용자가 스스로 멈춘 이동(새 이동으로 바뀜 포함). 오류가 아니다. */
 const ERR_ABORTED = -3
 
@@ -70,12 +93,30 @@ const CLOSE_READ_MS = 300
 /** 저장할 때 멈춘 탭이 다른 로그인까지 막지 않게 한다. */
 const SAVE_READ_MS = 1000
 
-const PERMISSIONS: Record<string, [ko: string, en: string]> = {
+/** 휠을 한 번 굴리면 여러 번 온다. 이 간격마다 한 단계만 바꾼다. */
+const WHEEL_MS = 80
+/** 사이트 아이콘. 크거나 늦으면 받지 않는다. */
+const ICON_MAX = 256 * 1024
+const ICON_MS = 5000
+const ICONS_KEPT = 200
+
+const PERMISSIONS: Record<BrowserPermission, [ko: string, en: string]> = {
   camera: ['카메라 사용', 'use your camera'],
   microphone: ['마이크 사용', 'use your microphone'],
   geolocation: ['현재 위치 확인', 'know your location'],
   notifications: ['알림 표시', 'show notifications'],
   'clipboard-read': ['클립보드 읽기', 'read your clipboard'],
+  midi: ['MIDI 장치 사용', 'use your MIDI devices'],
+  'window-management': ['모든 화면의 창 관리', 'manage windows on all your displays'],
+  'idle-detection': ['이 컴퓨터를 쓰고 있는지 확인', 'know when you are using this device'],
+  'local-network': ['이 컴퓨터와 같은 망의 기기에 연결', 'connect to this device and your local network'],
+}
+const isPermission = (k: string): k is BrowserPermission => (BROWSER_PERMISSIONS as readonly string[]).includes(k)
+/** Electron이 다르게 부르는 이름. */
+const SAME_AS: Record<string, BrowserPermission> = {
+  midiSysex: 'midi',
+  'local-network-access': 'local-network',
+  'loopback-network': 'local-network',
 }
 
 /** 요청한 장치(video·audio)를 우리 이름으로. 모르는 것이 섞이면 그대로 두어 거절되게 한다. */
@@ -152,7 +193,11 @@ export function createBrowserHost(opts: {
   /** 내 로그인을 암호화해 두는 파일. cipher가 없으면 저장하지 않는다. */
   /** 페이지를 보며 누른 단축키 가운데 Pitter 화면이 받을 것. */
   command: (key: 'find' | 'address' | 'history') => void
+  /** 링크 위에 마우스를 올렸다. 벗어나면 빈 글이다. */
+  hover: (pageId: string, url: string) => void
   search: () => BrowserSearch
+  /** 내 탭의 페이지에 붙는 프리로드 파일. */
+  preload: string
   loginFile: string
   cipher: Cipher | undefined
 }): DesktopBrowserHost {
@@ -203,6 +248,78 @@ export function createBrowserHost(opts: {
     e.preventDefault()
     done()
   })
+
+  // 비밀번호를 묻는 사이트(HTTP 인증). 답하지 않으면 Electron이 요청을 취소한다.
+  app.on('login', (e, wc, details, auth, done) => {
+    const p = pageOf(wc)
+    const from = origin(details.url)
+    if (auth.isProxy || !p || !wc || p.owner !== 'user' || !/^https?:/.test(from)) return
+    // 페이지에 든 다른 사이트의 그림이 비밀번호를 묻지 못하게 한다.
+    if (!details.isRequestForNavigation && from !== origin(wc.getURL())) return
+    const asked = openAsk(
+      p,
+      { kind: 'auth', from, ...(details.firstAuthAttempt ? {} : { retry: true as const }) },
+      (a) => (a.ok ? done(a.user ?? '', a.password ?? '') : done()),
+      `${from} ${auth.scheme} ${auth.realm}`,
+    )
+    if (asked) e.preventDefault()
+  })
+
+  /** 페이지의 창을 띄운다. 이미 다른 것을 묻고 있거나 물리친 뒤면 띄우지 않고 false를 준다. */
+  const openAsk = (p: Page, view: NewAsk, answer: (a: AskAnswer) => void, key = ''): boolean => {
+    if (p.ask && key && p.ask.key === key) {
+      p.ask.answer.push(answer)
+      return true
+    }
+    if (p.ask || p.quiet || pages.get(p.id) !== p) return false
+    p.ask = { view: { ...view, id: randomUUID() }, key, answer: [answer] }
+    events?.state(p.id, { prompt: p.ask.view })
+    return true
+  }
+  const settle = (p: Page, a: AskAnswer) => {
+    const { ask } = p
+    if (!ask) return
+    delete p.ask
+    if (pages.get(p.id) === p) events?.state(p.id, { prompt: null })
+    for (const f of ask.answer) f(a)
+  }
+  /** alert, confirm, prompt. Electron의 창은 앱 전체를 막고 prompt를 받지 않으므로 페이지 위에 직접 띄운다. */
+  const takeDialogs = (p: Page) => {
+    // 공개된 이벤트가 아니다. Electron을 올릴 때 시험이 확인한다.
+    const wc = p.view.webContents as unknown as NodeJS.EventEmitter
+    wc.removeAllListeners('-run-dialog')
+    wc.on(
+      '-run-dialog',
+      (
+        info: {
+          frame?: { origin?: string } | null
+          dialogType: string
+          messageText: string
+          defaultPromptText: string
+        },
+        done: (ok: boolean, text: string) => void,
+      ) => {
+        // 페이지에 든 다른 사이트가 이 사이트인 척하지 못하게, 물은 프레임을 밝힌다.
+        const from = info.frame?.origin ?? origin(p.view.webContents.getURL())
+        const { messageText: text } = info
+        const kind = info.dialogType === 'confirm' || info.dialogType === 'prompt' ? info.dialogType : 'alert'
+        const shown = openAsk(
+          p,
+          kind === 'prompt' ? { kind, from, text, value: info.defaultPromptText } : { kind, from, text },
+          (a) => done(a.ok, a.ok ? (a.text ?? '') : ''),
+        )
+        if (!shown) done(false, '')
+      },
+    )
+    p.view.webContents.ipc.on(BROWSER_PROMPT, (e, text: unknown, value: unknown) => {
+      const from = e.senderFrame?.origin ?? ''
+      const shown = openAsk(p, { kind: 'prompt', from, text: String(text), value: String(value) }, (a) => {
+        e.returnValue = a.ok ? (a.text ?? '') : null
+      })
+      if (!shown) e.returnValue = null
+    })
+    wc.on('-cancel-dialogs', () => p.ask?.view.kind !== 'auth' && settle(p, { ok: false }))
+  }
 
   const pageOf = (wc: WebContents | null) =>
     wc ? [...pages.values()].find((p) => p.view.webContents === wc) : undefined
@@ -272,6 +389,7 @@ export function createBrowserHost(opts: {
   /** 없앤 페이지인지 돌려준다. 재웠다 바로 다시 열면 같은 id의 새 페이지가 있으므로 id만 보지 않는다. */
   const forget = (p: Page): boolean => {
     if (pages.get(p.id) !== p) return false
+    settle(p, { ok: false })
     pages.delete(p.id)
     detach(p)
     if (p.owner !== 'agent' || !stage || stage.isDestroyed()) return true
@@ -285,38 +403,49 @@ export function createBrowserHost(opts: {
   const origin = (url: string) => URL.parse(url)?.origin ?? ''
   const recent = (p: Page) => Date.now() - p.input.at < GESTURE_MS
 
-  const askUser = async (from: string, ko: string, en: string): Promise<boolean> => {
+  const askUser = async (from: string, ko: string, en: string, remember?: () => void): Promise<boolean> => {
     const w = opts.window()
     if (!w) return false
     const isKo = opts.ko()
-    const { response } = await dialog.showMessageBox(w, {
+    const { response, checkboxChecked } = await dialog.showMessageBox(w, {
       type: 'question',
       message: isKo ? `${from}에서 권한을 요청했어요` : `${from} wants permission`,
       detail: isKo ? ko : `To ${en}`,
       buttons: isKo ? ['허용', '거절'] : ['Allow', 'Deny'],
       defaultId: 1,
       cancelId: 1,
+      ...(remember ? { checkboxLabel: isKo ? '이 사이트에서는 다시 묻지 않기' : 'Remember for this site' } : {}),
     })
+    if (response === 0 && checkboxChecked) remember?.()
     return response === 0
   }
 
-  /** 내 탭의 권한은 보이는 동안에만 묻고, 끌 때까지 사이트와 종류마다 기억한다. */
-  const answers = new Map<string, boolean>()
+  /**
+   * 권한은 페이지가 보이는 동안에만 묻고 사이트와 종류마다 기억한다.
+   * 내 탭의 답은 서비스가 저장하고, 에이전트 공간의 답은 앱을 끌 때까지만 여기에 둔다.
+   */
+  const spaceAnswers = new Map<string, boolean>()
+  const answered = (spaceId: string, from: string, kind: string) =>
+    spaceId === 'me' ? events?.answered(from, kind) : spaceAnswers.get(keyOf(spaceId, from, kind))
+  const remember = (spaceId: string, from: string, kinds: string[], ok: boolean) => {
+    if (spaceId === 'me') return events?.remember(from, kinds, ok)
+    for (const k of kinds) spaceAnswers.set(keyOf(spaceId, from, k), ok)
+  }
   const keyOf = (spaceId: string, from: string, kind: string) => `${spaceId} ${from} ${kind}`
   const asking = new Map<string, Promise<boolean>>()
   const ask = async (p: Page, kinds: string[], from: string): Promise<boolean> => {
     if (kinds.length === 0 || !p.placed || from === '' || from === 'null') return false
-    if (kinds.some((k) => !PERMISSIONS[k] || answers.get(keyOf(p.spaceId, from, k)) === false)) return false
-    const open = kinds.filter((k) => !answers.has(keyOf(p.spaceId, from, k)))
+    if (!kinds.every(isPermission) || kinds.some((k) => answered(p.spaceId, from, k) === false)) return false
+    const open = kinds.filter((k) => answered(p.spaceId, from, k) === undefined)
     if (open.length === 0) return true
     // 같은 질문이 겹치면 먼저 띄운 답을 함께 쓴다.
     const key = keyOf(p.spaceId, from, open.join('+'))
     let pending = asking.get(key)
     if (!pending) {
-      const names = open.map((k) => PERMISSIONS[k]!)
+      const names = open.map((k) => PERMISSIONS[k])
       pending = askUser(from, names.map((n) => n[0]).join(', '), names.map((n) => n[1]).join(' and '))
         .then((ok) => {
-          for (const k of open) answers.set(keyOf(p.spaceId, from, k), ok)
+          remember(p.spaceId, from, open, ok)
           return ok
         })
         .finally(() => asking.delete(key))
@@ -329,22 +458,26 @@ export function createBrowserHost(opts: {
   const askForAgent = async (p: Page, kinds: string[], from: string): Promise<boolean> => {
     const site = URL.parse(from)?.host
     if (!kinds.length || !site || !kinds.every((k) => AGENT_ASKS.has(k))) return false
-    const known = kinds.map((k) => answers.get(keyOf(p.spaceId, from, k)))
+    const known = kinds.map((k) => answered(p.spaceId, from, k))
     if (known.includes(false)) return false
     if (known.every(Boolean)) return true
     const ok = await events?.permission(p.id, site, kinds)
-    if (ok !== undefined) for (const k of kinds) answers.set(keyOf(p.spaceId, from, k), ok)
+    if (ok !== undefined) remember(p.spaceId, from, kinds, ok)
     return ok === true
   }
 
-  /** 다른 앱 열기는 앱마다 다르므로 기억하지 않는다. 사용자가 누른 뒤에만, 한 번에 하나만 묻는다. */
+  /** 다른 앱 열기는 사용자가 고르면 앱마다 기억한다. 사용자가 누른 뒤에만, 한 번에 하나만 묻는다. */
   let askingApp = false
   const askApp = async (p: Page, from: string, target: string | undefined): Promise<boolean> => {
     const scheme = target && URL.parse(target)?.protocol
     if (!scheme || askingApp || !p.placed || !recent(p)) return false
+    const kind = `app:${scheme.slice(0, -1)}`
+    if (answered(p.spaceId, from, kind)) return true
     askingApp = true
     try {
-      return await askUser(from, `다른 앱 열기(${scheme})`, `open another app (${scheme})`)
+      return await askUser(from, `다른 앱 열기(${scheme})`, `open another app (${scheme})`, () =>
+        remember(p.spaceId, from, [kind], true),
+      )
     } finally {
       askingApp = false
     }
@@ -378,13 +511,16 @@ export function createBrowserHost(opts: {
           ? askApp(p, from, (details as Electron.OpenExternalPermissionRequest).externalURL)
           : permission === 'media'
             ? ask(p, mediaKinds((details as Electron.MediaAccessPermissionRequest).mediaTypes), from)
-            : ask(p, [permission], from)
+            : ask(p, [SAME_AS[permission] ?? permission], from)
       void answer.then(done, () => done(false))
     })
     ses.setPermissionCheckHandler((_wc, permission, from, details) => {
       if (SAFE_PERMISSIONS.has(permission)) return owner === 'user' || taken.has(spaceId)
-      const kinds = permission === 'media' ? mediaKinds(details.mediaType ? [details.mediaType] : []) : [permission]
-      return kinds.some((k) => answers.get(keyOf(spaceId, origin(from), k)) === true)
+      const kinds =
+        permission === 'media'
+          ? mediaKinds(details.mediaType ? [details.mediaType] : [])
+          : [SAME_AS[permission] ?? permission]
+      return kinds.some((k) => answered(spaceId, origin(from), k) === true)
     })
     const names = new Set<string>()
     ses.on('will-download', (_e, item) => {
@@ -426,6 +562,7 @@ export function createBrowserHost(opts: {
         if (owner === 'user') app.dock?.downloadFinished(path)
       })
     })
+    if (owner === 'user') ses.registerPreloadScript({ type: 'frame', filePath: opts.preload })
     if (owner === 'user') ses.cookies.on('changed', () => login.touch())
     return ses
   }
@@ -435,7 +572,8 @@ export function createBrowserHost(opts: {
   const note = async (p: Page, limitMs: number) => {
     const wc = p.view.webContents
     const from = wc.isDestroyed() ? '' : origin(wc.getURL())
-    if (!/^https?:/.test(from)) return
+    // 읽는 중인 페이지에 시키면 다 읽을 때까지 미뤄지고, 그대로 앱을 끄면 끝나지 않는다.
+    if (!/^https?:/.test(from) || wc.isLoadingMainFrame()) return
     let limit: NodeJS.Timeout | undefined
     const raw: unknown = await Promise.race([
       wc.executeJavaScriptInIsolatedWorld(999, [{ code: READ_STORAGE }]).catch(() => undefined),
@@ -486,7 +624,7 @@ export function createBrowserHost(opts: {
       // 보이지 않는 페이지의 소리가 사용자에게 들리지 않게 한다.
       view.webContents.setAudioMuted(!taken.has(p.spaceId))
       toStage(page)
-    }
+    } else takeDialogs(page)
     watch(page)
     return page
   }
@@ -500,8 +638,9 @@ export function createBrowserHost(opts: {
       if (p.owner === 'user') login.touch()
     }
     const onInput = (type: string) => {
-      if (type === 'mouseDown' || type === 'keyDown' || type === 'rawKeyDown')
-        p.input = { at: Date.now(), popup: false }
+      if (type !== 'mouseDown' && type !== 'keyDown' && type !== 'rawKeyDown') return
+      p.input = { at: Date.now(), popup: false }
+      delete p.quiet
     }
     if (p.owner === 'user')
       wc.on('console-message', (e) => {
@@ -510,7 +649,29 @@ export function createBrowserHost(opts: {
         const level = e.level === 'warning' ? 'warn' : e.level
         events?.console(p.id, { level, text: e.message, ...(at ? { from: at } : {}) })
       })
-    wc.on('before-mouse-event', (_e, m) => onInput(m.type))
+    wc.on('before-mouse-event', (e, m) => {
+      onInput(m.type)
+      if (!byUser(p) || !p.placed) return
+      // 옆 단추. Electron의 타입에는 없지만 'back'과 'forward'로 온다.
+      const button = m.button as string | undefined
+      if (m.type === 'mouseUp' && button === 'back') return wc.navigationHistory.goBack()
+      if (m.type === 'mouseUp' && button === 'forward') return wc.navigationHistory.goForward()
+      const to = m.type === 'mouseWheel' ? wheelZoom(m as Electron.MouseWheelInputEvent) : undefined
+      if (!to) return
+      e.preventDefault()
+      if (Date.now() - (p.wheel ?? 0) < WHEEL_MS) return
+      p.wheel = Date.now()
+      events?.zoomBy(p.id, to)
+    })
+    if (p.owner === 'user') {
+      wc.on('update-target-url', (_e, url) => p.placed && opts.hover(p.id, url))
+      wc.on('audio-state-changed', (e) => tell({ audible: e.audible }))
+      wc.on('page-favicon-updated', (_e, icons) => {
+        const icon = icons[0]
+        if (icon) tell({ icon })
+      })
+      wc.on('dom-ready', () => fitWidth(p))
+    }
     wc.on('before-input-event', (e, k) => {
       onInput(k.type)
       const down = k.type === 'keyDown' || k.type === 'rawKeyDown'
@@ -560,6 +721,7 @@ export function createBrowserHost(opts: {
           copyImage: () => wc.copyImageAt(params.x, params.y),
           saveImage: (url) => wc.downloadURL(url),
           search: (text) => events?.openFrom(p.id, { search: text }, false),
+          print: () => wc.print({}),
           inspect: () => wc.inspectElement(params.x, params.y),
         },
       )
@@ -596,6 +758,14 @@ export function createBrowserHost(opts: {
     wc.on('did-start-navigation', (d) => {
       if (!d.isMainFrame || d.isSameDocument) return
       failed = false
+      // 주소 줄에서 옮긴 것은 사용자가 한 일이다.
+      if (!d.initiator) delete p.quiet
+      if (p.ask?.view.kind === 'auth') settle(p, { ok: false })
+      if (p.owner === 'user') {
+        opts.hover(p.id, '')
+        // 새 문서가 그려지기 전에 그 사이트의 색 구성으로 바꾼다.
+        applyScheme(p, events?.displayOf(d.url).scheme)
+      }
       tell({ error: null })
     })
     wc.on('did-navigate', (_e, url) => {
@@ -604,9 +774,15 @@ export function createBrowserHost(opts: {
       delete p.blank
       wc.navigationHistory.clear()
     })
+    // 창을 띄운 문서가 사라졌다.
+    wc.on('did-navigate', () => settle(p, { ok: false }))
     wc.on('did-navigate', report)
     wc.on('did-navigate', (_e, url) => {
-      if (p.owner === 'user') wc.setZoomFactor((events?.zoomOf(url) ?? 100) / 100)
+      const d = p.owner === 'user' ? events?.displayOf(url) : undefined
+      if (!d) return
+      wc.setZoomFactor(d.zoom / 100)
+      applyScheme(p, d.scheme)
+      p.fit = d.fit
     })
     wc.on('did-navigate', seen)
     wc.on('did-navigate-in-page', (_e, _url, isMain) => isMain && report())
@@ -628,6 +804,7 @@ export function createBrowserHost(opts: {
       })
     })
     wc.on('render-process-gone', (_e, d) => {
+      settle(p, { ok: false })
       // 멈춘 에이전트 페이지는 닫아, 기다리던 동작이 바로 실패하게 한다.
       if (p.owner === 'agent' && d.reason !== 'clean-exit') {
         const gone = forget(p)
@@ -682,6 +859,14 @@ export function createBrowserHost(opts: {
     })
   }
 
+  const wheelZoom = (m: Electron.MouseWheelInputEvent): 'in' | 'out' | undefined => {
+    const on = (names: string[]) => m.modifiers?.some((x) => names.includes(x)) ?? false
+    if (on(['alt', 'shift']) || !m.deltaY) return undefined
+    if (!on(process.platform === 'darwin' ? ['control', 'ctrl', 'meta', 'command', 'cmd'] : ['control', 'ctrl']))
+      return undefined
+    return m.deltaY < 0 ? 'in' : 'out'
+  }
+
   const openExternal = (url: string) => {
     if (/^https?:/i.test(url)) void shell.openExternal(url).catch(() => {})
   }
@@ -720,6 +905,28 @@ export function createBrowserHost(opts: {
     )
   }
   const inspecting = new Set<string>()
+  const applyScheme = (p: Page, scheme: 'light' | 'dark' | undefined) => {
+    if (p.emulation.scheme === scheme) return
+    p.emulation.scheme = scheme
+    emulate(p)
+  }
+  const fitWidth = (p: Page) => {
+    const wc = p.view.webContents
+    if (wc.isDestroyed()) return
+    void wc.executeJavaScriptInIsolatedWorld(FIT_WORLD, [{ code: fitWidthScript(p.fit === true) }]).catch(() => {})
+  }
+
+  const icons = new Map<string, Promise<{ type: string; data: Uint8Array } | undefined>>()
+  const fetchIcon = async (url: string) => {
+    const r = await me().fetch(url, { signal: AbortSignal.timeout(ICON_MS) })
+    const type = r.headers.get('content-type')?.split(';')[0]?.trim() ?? ''
+    if (!r.ok || !/^image\/[a-z0-9.+-]+$/i.test(type) || Number(r.headers.get('content-length') ?? 0) > ICON_MAX) {
+      await r.body?.cancel().catch(() => {})
+      return undefined
+    }
+    const data = new Uint8Array(await r.arrayBuffer())
+    return data.length && data.length <= ICON_MAX ? { type, data } : undefined
+  }
 
   /** 찾은 수는 여러 번 나뉘어 온다. 마지막 것을 준다. */
   const find = (wc: WebContents, a: { text: string; next?: boolean; back?: boolean }): Promise<BrowserFound> =>
@@ -740,6 +947,24 @@ export function createBrowserHost(opts: {
       // Electron에서 findNext: true는 새로 찾기, false는 찾던 것의 다음이다.
       const id = wc.findInPage(a.text, { forward: !a.back, findNext: !a.next })
     })
+
+  /** 이 페이지에 가는 쿠키, 이 출처에 저장한 것을 지운다. */
+  const forgetSite = async (p: Page): Promise<void> => {
+    const wc = p.view.webContents
+    const at = URL.parse(wc.getURL())
+    if (!at || !/^https?:$/.test(at.protocol)) return
+    await login.ready()
+    const { cookies } = wc.session
+    for (const c of await cookies.get({ url: at.href })) {
+      const host = c.domain?.replace(/^\./, '') ?? at.hostname
+      await cookies.remove(`${c.secure ? 'https' : 'http'}://${host}${c.path ?? '/'}`, c.name)
+    }
+    await wc.session.clearStorageData({ origin: at.origin })
+    delete storage[at.origin]
+    visited('me').delete(at.origin)
+    login.touch()
+    if (!wc.isDestroyed()) wc.reload()
+  }
 
   /** 주소를 연다. 내 탭은 저장한 로그인을 되살린 뒤에 연다. */
   const go = (p: Page, url: string) => {
@@ -807,23 +1032,63 @@ export function createBrowserHost(opts: {
           return toggleDevTools(wc)
         case 'external':
           return openExternal(wc.getURL())
+        case 'print':
+          return wc.print({}, (_ok, why) => {
+            if (why && why !== 'Print job canceled') console.error(`[pitter] 인쇄하지 못했다: ${why}`)
+          })
+        case 'mute':
+          if (p.owner !== 'user') return
+          wc.setAudioMuted(a.on)
+          return events?.state(pageId, { muted: a.on })
+        case 'answer': {
+          if (p.ask?.view.id !== a.id) return
+          // 취소한 뒤에도 거듭 띄우는 페이지에 붙잡히지 않게 한다. 다시 누르면 풀린다.
+          if (!a.ok) p.quiet = true
+          return settle(p, a)
+        }
+        case 'forgetSite':
+          return p.owner === 'user' ? forgetSite(p) : undefined
         case 'trust': {
           if (!p.cert) return
           trusted.add(`${p.cert.host} ${p.cert.fingerprint}`)
           return wc.reload()
         }
-        case 'view':
-        case 'scheme': {
+        case 'view': {
           // 에이전트 페이지는 에이전트의 CDP가 붙어 있고 크기도 따로 정한다.
           if (p.owner !== 'user') return
-          if (a.do === 'view') p.emulation.view = a.id ?? undefined
-          else p.emulation.scheme = a.to ?? undefined
+          p.emulation.view = a.id ?? undefined
           emulate(p)
-          return events?.state(pageId, a.do === 'view' ? { view: a.id } : { scheme: a.to })
+          return events?.state(pageId, { view: a.id })
         }
       }
     },
-    zoom: (pageId, percent) => live(pageId)?.setZoomFactor(percent / 100),
+    display: (pageId, d) => {
+      const p = pages.get(pageId)
+      if (p?.owner !== 'user' || p.view.webContents.isDestroyed()) return
+      p.view.webContents.setZoomFactor(d.zoom / 100)
+      applyScheme(p, d.scheme)
+      if (p.fit === d.fit) return
+      p.fit = d.fit
+      fitWidth(p)
+    },
+    icon: (url) => {
+      let icon = icons.get(url)
+      if (!icon) {
+        icons.set(url, (icon = fetchIcon(url)))
+        // 받지 못한 것은 다음에 다시 받는다.
+        icon.then((x) => x ?? icons.delete(url)).catch(() => icons.delete(url))
+        if (icons.size > ICONS_KEPT) icons.delete(icons.keys().next().value!)
+      }
+      return icon
+    },
+    clearData: async () => {
+      await login.ready()
+      storage = {}
+      visited('me').clear()
+      await Promise.all([me().clearStorageData(), me().clearCache(), me().clearAuthCache()])
+      login.touch()
+      for (const p of pages.values()) if (p.owner === 'user') live(p.id)?.reload()
+    },
     download: (id, a) => {
       const d = downloads.get(id)
       if (!d) return
@@ -1026,7 +1291,7 @@ export function createBrowserHost(opts: {
       taken.delete(spaceId)
       sizes.delete(spaceId)
       origins.delete(spaceId)
-      for (const k of answers.keys()) if (k.startsWith(`${spaceId} `)) answers.delete(k)
+      for (const k of spaceAnswers.keys()) if (k.startsWith(`${spaceId} `)) spaceAnswers.delete(k)
       for (const item of known?.items ?? []) item.cancel()
       rmSync(join(opts.downloadsDir, spaceId), { recursive: true, force: true })
       if (known) await Promise.all([known.ses.clearStorageData(), known.ses.clearCache()])

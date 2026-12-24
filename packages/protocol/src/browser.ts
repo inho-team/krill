@@ -14,6 +14,16 @@ export type BrowserPage = {
   view?: BrowserViewId
   /** 사이트에 알리는 색 구성. 없으면 이 컴퓨터의 설정을 따른다. */
   scheme?: 'light' | 'dark'
+  /** 넓은 페이지를 칸의 너비에 맞춰 줄여 본다. 사이트마다 기억한다. */
+  fit?: true
+  /** 사이트 아이콘의 주소. 그림은 서버가 받아 준다. */
+  icon?: string
+  /** 소리를 내는 중. */
+  audible?: true
+  /** 사용자가 소리를 껐다. */
+  muted?: true
+  /** 페이지가 답을 기다리는 창. */
+  prompt?: PageAsk
   /** 사용자가 누르지 않아 막은 새 창의 주소. */
   blocked?: string
   /** 앱을 다시 켠 뒤 아직 열지 않은 탭. 볼 때 연다. */
@@ -30,6 +40,14 @@ export type BrowserPage = {
   site?: string
 }
 
+/** 페이지가 띄운 창이나 로그인 요청. from은 물은 곳의 출처다. */
+export type PageAsk = { id: string; from: string } & (
+  | { kind: 'alert' | 'confirm'; text: string }
+  | { kind: 'prompt'; text: string; value: string }
+  /** retry: 앞서 적은 것이 틀렸다. */
+  | { kind: 'auth'; retry?: true }
+)
+
 /** 화면 크기 흉내. 크기와 배율은 orca(Chrome 개발자 도구)와 같다. */
 export const BROWSER_VIEWS = [
   { id: 'mobile-s', width: 320, height: 568, scale: 2, mobile: true },
@@ -42,7 +60,7 @@ export const BROWSER_VIEWS = [
 ] as const
 export type BrowserViewId = (typeof BROWSER_VIEWS)[number]['id']
 
-export const BROWSER_SEARCHES = ['google', 'duckduckgo', 'bing'] as const
+export const BROWSER_SEARCHES = ['google', 'duckduckgo', 'bing', 'kagi'] as const
 export type BrowserSearch = (typeof BROWSER_SEARCHES)[number]
 
 /** 페이지에 시키는 일. 주소를 옮기는 것과 닫는 것은 따로 있다. */
@@ -65,6 +83,22 @@ export const BrowserAct = z.discriminatedUnion('do', [
   z.object({ do: z.literal('external') }).strict(),
   z.object({ do: z.literal('view'), id: z.enum(BROWSER_VIEWS.map((v) => v.id)).nullable() }).strict(),
   z.object({ do: z.literal('scheme'), to: z.enum(['light', 'dark']).nullable() }).strict(),
+  z.object({ do: z.literal('fit'), on: z.boolean() }).strict(),
+  z.object({ do: z.literal('mute'), on: z.boolean() }).strict(),
+  z.object({ do: z.literal('print') }).strict(),
+  /** 이 사이트의 쿠키와 저장한 것을 지우고 다시 읽는다. */
+  z.object({ do: z.literal('forgetSite') }).strict(),
+  /** 페이지가 띄운 창에 답한다. id는 본 것에만 답하게 하는 값이다. */
+  z
+    .object({
+      do: z.literal('answer'),
+      id: z.string().max(100),
+      ok: z.boolean(),
+      text: z.string().max(100_000).optional(),
+      user: z.string().max(1000).optional(),
+      password: z.string().max(10_000).optional(),
+    })
+    .strict(),
   /** 막은 새 창을 열거나 알림을 지운다. */
   z.object({ do: z.literal('popup'), open: z.boolean() }).strict(),
   /** 이 컴퓨터 개발 서버의 인증서를 믿고 다시 연다. */
@@ -87,7 +121,41 @@ export const BrowserDownloadAct = z.object({ do: z.enum(['cancel', 'reveal', 'cl
 export type BrowserDownloadAct = z.infer<typeof BrowserDownloadAct>['do']
 
 /** 내 탭의 방문 기록 하나. */
-export type BrowserVisit = { url: string; title: string; at: number; count: number }
+export type BrowserVisit = { url: string; title: string; at: number; count: number; icon?: string }
+/** 확대 단계(%). Chrome과 같다. */
+export const BROWSER_ZOOMS = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500]
+/** home이 빈 글이면 새 탭 화면을 연다. zoom은 사이트마다 정하지 않았을 때의 확대 비율이다. */
+export type BrowserPrefs = { home: string; zoom: number }
+export const BrowserPrefsPatch = z
+  .object({ home: z.string().max(8192), zoom: z.number().refine((n) => BROWSER_ZOOMS.includes(n)) })
+  .partial()
+  .strict()
+export type BrowserPrefsPatch = z.infer<typeof BrowserPrefsPatch>
+
+/** 사이트에 물어보고 기억하는 권한. */
+export const BROWSER_PERMISSIONS = [
+  'camera',
+  'microphone',
+  'geolocation',
+  'notifications',
+  'clipboard-read',
+  'midi',
+  'window-management',
+  'idle-detection',
+  'local-network',
+] as const
+export type BrowserPermission = (typeof BROWSER_PERMISSIONS)[number]
+/** 사이트의 답. 다른 앱 열기는 `app:zoommtg`처럼 앱마다 기억한다. */
+export type BrowserSitePermissions = { origin: string; answers: Record<string, boolean> }
+/** allow가 null이면 잊고 다음에 다시 묻는다. */
+export const BrowserPermissionSet = z
+  .object({ origin: z.string().max(300), kind: z.string().max(100), allow: z.boolean().nullable() })
+  .strict()
+export type BrowserPermissionSet = z.infer<typeof BrowserPermissionSet>
+
+/** 새 탭 화면에 보일, 이 컴퓨터에서 실행 중인 서버. */
+export type BrowserServer = { port: number; url: string; title: string }
+export const BrowserProbe = z.object({ ports: z.array(z.number().int().min(1).max(65535)).max(100) }).strict()
 export const BrowserSearchSet = z.object({ engine: z.enum(BROWSER_SEARCHES) }).strict()
 
 /** 에이전트가 사용자에게 부탁한 일. id는 본 요청에만 답하게 하는 값이다. */
@@ -151,6 +219,7 @@ export type BrowserSnapshot = {
   downloads?: BrowserDownload[]
   /** 주소 줄에 적은 말을 찾을 곳. */
   search?: BrowserSearch
+  prefs?: BrowserPrefs
 }
 
 /** 폰에는 내 탭(pages), 로그인 상태, 받은 파일을 빼고 보낸다. */

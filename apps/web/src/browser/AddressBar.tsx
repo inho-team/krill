@@ -47,6 +47,9 @@ export function AddressBar({
   active,
   history = false,
   focus = 0,
+  link = '',
+  open,
+  onSwitch,
   children,
 }: {
   api: PitterClient['browser']
@@ -56,6 +59,11 @@ export function AddressBar({
   history?: boolean
   /** 바뀌면 주소 칸에 초점을 준다. */
   focus?: number
+  /** 페이지에서 마우스를 올린 링크. 적는 중이 아니면 주소 대신 보인다. */
+  link?: string
+  /** 열린 탭. 찾은 주소가 이미 열려 있으면 그 탭으로 갈 수 있다. */
+  open?: Record<string, BrowserPage>
+  onSwitch?(pageId: string): void
   children?: ReactNode
 }) {
   const { t } = useI18n()
@@ -76,6 +84,9 @@ export function AddressBar({
   const [visits, setVisits] = useState<BrowserVisit[]>([])
   /** 고른 줄. -1이면 적은 글 그대로다. */
   const [picked, setPicked] = useState(-1)
+  /** Tab으로 고른 줄의 단추에 갔다. 초점은 주소 칸에 남는다. */
+  const [onButton, setOnButton] = useState(false)
+  const [focused, setFocused] = useState(false)
   const typing = history && draft !== undefined && draft.trim() !== ''
   useEffect(() => {
     if (!typing) return
@@ -94,10 +105,13 @@ export function AddressBar({
     }
   }, [api, draft, typing])
   const rows = typing ? visits : []
+  const opened = (url: string) =>
+    onSwitch && Object.values(open ?? {}).find((p) => p.id !== pageId && p.url === url)?.id
   const drop = () => {
     setDraft(undefined)
     setVisits([])
     setPicked(-1)
+    setOnButton(false)
   }
 
   const run = (p: Promise<unknown>, done = () => {}) => {
@@ -116,7 +130,11 @@ export function AddressBar({
         onSubmit={(e) => {
           e.preventDefault()
           const row = rows[picked]
-          if (row) go(row.url, false)
+          const tab = row && onButton ? opened(row.url) : undefined
+          if (tab) {
+            drop()
+            onSwitch?.(tab)
+          } else if (row) go(row.url, false)
           else if (address.trim()) go(address)
         }}
         style={{
@@ -155,54 +173,72 @@ export function AddressBar({
             <RefreshIcon size={14} />
           </BarButton>
         )}
-        <input
-          ref={input}
-          aria-label={t('browser.address')}
-          placeholder={t('browser.placeholder')}
-          className="mono"
-          spellCheck={false}
-          autoCapitalize="off"
-          value={address}
-          {...(history
-            ? {
-                role: 'combobox',
-                'aria-expanded': rows.length > 0,
-                'aria-controls': `suggest-${pageId}`,
-                ...(picked >= 0 ? { 'aria-activedescendant': `suggest-${pageId}-${picked}` } : {}),
+        <div style={{ position: 'relative', flex: 1, minWidth: 0, display: 'flex' }}>
+          <input
+            ref={input}
+            aria-label={t('browser.address')}
+            placeholder={t('browser.placeholder')}
+            className="mono"
+            spellCheck={false}
+            autoCapitalize="off"
+            value={address}
+            {...(history
+              ? {
+                  role: 'combobox',
+                  'aria-expanded': rows.length > 0,
+                  'aria-controls': `suggest-${pageId}`,
+                  ...(picked >= 0 ? { 'aria-activedescendant': `suggest-${pageId}-${picked}` } : {}),
+                }
+              : {})}
+            onChange={(e) => {
+              setDraft(e.target.value)
+              setPicked(-1)
+              setOnButton(false)
+            }}
+            onFocus={(e) => {
+              setFocused(true)
+              e.target.select()
+            }}
+            // 페이지로 돌아간 뒤에는 적다 만 글이 아니라 지금 보는 주소를 보인다.
+            onBlur={() => {
+              setFocused(false)
+              drop()
+              setFailed(undefined)
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return
+              if (rows.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                e.preventDefault()
+                const n = rows.length + 1
+                setOnButton(false)
+                setPicked(((picked + 1 + (e.key === 'ArrowDown' ? 1 : n - 1)) % n) - 1)
+                return
               }
-            : {})}
-          onChange={(e) => {
-            setDraft(e.target.value)
-            setPicked(-1)
-          }}
-          onFocus={(e) => e.target.select()}
-          // 페이지로 돌아간 뒤에는 적다 만 글이 아니라 지금 보는 주소를 보인다.
-          onBlur={() => {
-            drop()
-            setFailed(undefined)
-          }}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return
-            if (rows.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-              e.preventDefault()
-              const n = rows.length + 1
-              setPicked(((picked + 1 + (e.key === 'ArrowDown' ? 1 : n - 1)) % n) - 1)
-              return
-            }
-            if (e.key !== 'Escape') return
-            drop()
-            setFailed(undefined)
-          }}
-          style={{
-            flex: 1,
-            minWidth: 0,
-            border: 'none',
-            outline: 'none',
-            background: 'transparent',
-            fontSize: 12,
-            color: 'var(--text4)',
-          }}
-        />
+              const row = rows[picked]
+              if (e.key === 'Tab' && row && opened(row.url) && e.shiftKey === onButton) {
+                e.preventDefault()
+                return setOnButton(!onButton)
+              }
+              if (e.key !== 'Escape') return
+              drop()
+              setFailed(undefined)
+            }}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              border: 'none',
+              outline: 'none',
+              background: 'transparent',
+              fontSize: 12,
+              color: 'var(--text4)',
+            }}
+          />
+          {link && !focused && (
+            <span className="browser-link" data-link>
+              <span className="browser-clip">{link}</span>
+            </span>
+          )}
+        </div>
         {children}
         {rows.length > 0 && (
           <div
@@ -227,6 +263,22 @@ export function AddressBar({
               >
                 <span className="browser-clip">{v.title || URL.parse(v.url)?.host}</span>
                 <span className="browser-clip dim">{v.url}</span>
+                {opened(v.url) && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    data-on={onButton && i === picked}
+                    onMouseDown={(e) => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      const tab = opened(v.url)
+                      drop()
+                      if (tab) onSwitch?.(tab)
+                    }}
+                  >
+                    {t('browser.switchTab')}
+                  </button>
+                )}
               </div>
             ))}
           </div>

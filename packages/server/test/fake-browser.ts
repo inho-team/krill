@@ -18,7 +18,12 @@ export function fakeBrowser() {
       calls.push(`act ${id} ${JSON.stringify(a)}`)
       if (a.do === 'find') return Promise.resolve({ active: 1, total: 3 })
     },
-    zoom: (id, percent) => void calls.push(`zoom ${id} ${percent}`),
+    display: (id, d) => void calls.push(`display ${id} ${JSON.stringify(d)}`),
+    icon: async (url) => {
+      calls.push(`icon ${url}`)
+      return { type: 'image/png', data: new Uint8Array([1, 2, 3]) }
+    },
+    clearData: async () => void calls.push('clear data'),
     download: (id, a) => void calls.push(`download ${id} ${a}`),
     reload: (id) => void calls.push(`reload ${id}`),
     close: (id) => void calls.push(`close ${id}`),

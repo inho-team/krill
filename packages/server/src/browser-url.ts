@@ -30,6 +30,7 @@ const SEARCH_URLS: Record<BrowserSearch, string> = {
   google: 'https://www.google.com/search?q=',
   duckduckgo: 'https://duckduckgo.com/?q=',
   bing: 'https://www.bing.com/search?q=',
+  kagi: 'https://kagi.com/search?q=',
 }
 export const searchUrl = (text: string, engine: BrowserSearch) =>
   SEARCH_URLS[engine] + encodeURIComponent(text.trim().toWellFormed())

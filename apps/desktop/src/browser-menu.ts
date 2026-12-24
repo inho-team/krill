@@ -15,10 +15,16 @@ export type PageMenuActions = {
   copyImage(): void
   saveImage(url: string): void
   search(text: string): void
+  print(): void
   inspect(): void
 }
 
-const SEARCH_NAMES: Record<BrowserSearch, string> = { google: 'Google', duckduckgo: 'DuckDuckGo', bing: 'Bing' }
+const SEARCH_NAMES: Record<BrowserSearch, string> = {
+  google: 'Google',
+  duckduckgo: 'DuckDuckGo',
+  bing: 'Bing',
+  kagi: 'Kagi',
+}
 const LABEL_MAX = 32
 const isWeb = (url: string) => /^https?:/i.test(url)
 
@@ -101,6 +107,7 @@ export function pageMenu(
       { label: L('뒤로', 'Back'), enabled: o.canGoBack, click: () => act.back() },
       { label: L('앞으로', 'Forward'), enabled: o.canGoForward, click: () => act.forward() },
       { label: L('새로고침', 'Reload'), click: () => act.reload() },
+      { label: L('인쇄…', 'Print…'), click: () => act.print() },
     ])
     if (isWeb(p.pageURL))
       sections.push([

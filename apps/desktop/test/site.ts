@@ -15,6 +15,13 @@ const FIXTURES: Record<string, string> = {
     <a id=l href="/?t=link" style="position:absolute;left:0;top:200px;width:200px;height:60px">링크</a>
     <div id=full style="width:100px;height:40px;background:#ccc">전체</div>
     <script>window.info=()=>JSON.stringify([innerWidth,innerHeight,devicePixelRatio,matchMedia('(prefers-color-scheme: dark)').matches,navigator.maxTouchPoints>0])</script>`,
+  // 창을 띄우는 페이지. 아이콘과 넓은 표, 소리도 함께 둔다.
+  '/ask': `<!doctype html><title>묻는 곳</title><link rel=icon href="/icon.svg"><body style="margin:0">
+    <a id=link href="/?t=linked" style="position:absolute;left:0;top:0;width:200px;height:60px">링크</a>
+    <div style="margin-top:80px;width:3000px;height:20px;background:#ccc"></div>
+    <iframe src="OTHER/ask-inner"></iframe>
+    <script>window.beep=()=>{const a=new AudioContext(),o=a.createOscillator();o.connect(a.destination);o.start();window.hush=()=>a.close()}</script>`,
+  '/ask-inner': `<!doctype html><script>addEventListener('message',()=>parent.postMessage(confirm('안쪽'),'*'))</script>`,
   '/pick-inner': `<!doctype html><body style="margin:0"><button id=in style="position:absolute;left:20px;top:20px;width:120px;height:40px;background:rgb(0,160,0);border:0">안</button>`,
   // 폰에서 마칠 로그인. 글자, 비밀번호, 목록, 날짜, 확인 창, 팝업, 다른 출처의 목록을 모두 거친다.
   '/signin': `<!doctype html><meta name=viewport content="width=device-width"><title>로그인</title>
@@ -125,6 +132,21 @@ export async function startSite(): Promise<{
       const sid = /(?:^|; )sid=([^;]*)/.exec(req.headers.cookie ?? '')?.[1] ?? '없음'
       const title = `document.title = '${sid} ' + (localStorage.token ?? '없음')`
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(`<body><script>${title}</script>`)
+      return
+    }
+    if (u.pathname === '/icon.svg') {
+      res
+        .writeHead(200, { 'content-type': 'image/svg+xml' })
+        .end(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="red"/></svg>',
+        )
+      return
+    }
+    // 사용자 이름은 kim, 비밀번호는 열쇠다.
+    if (u.pathname === '/secret') {
+      if (req.headers.authorization !== `Basic ${Buffer.from('kim:열쇠').toString('base64')}`)
+        res.writeHead(401, { 'www-authenticate': 'Basic realm="s", charset="UTF-8"' }).end('<title>막힘</title>')
+      else res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<title>비밀</title>')
       return
     }
     if (u.pathname === '/redirect') {

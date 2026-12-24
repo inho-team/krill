@@ -2,14 +2,20 @@ import { randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type { Cdp, Mouse, Operator, Rect } from '@pitter/browser'
 import {
+  BROWSER_PERMISSIONS,
   BROWSER_SEARCHES,
+  BROWSER_ZOOMS,
   type BrowserAct,
   type BrowserDownload,
   type BrowserDownloadAct,
   type BrowserFound,
   type BrowserLoginState,
   type BrowserPage,
+  type BrowserPermissionSet,
+  type BrowserPrefs,
+  type BrowserPrefsPatch,
   type BrowserSearch,
+  type BrowserSitePermissions,
   type BrowserSnapshot,
   type BrowserSpaceView,
   type LogLevel,
@@ -17,8 +23,10 @@ import {
 import { BrowserHistory } from './browser-history.js'
 import { BrowserError, isAllowedRequest, parseAddress, parseTyped, searchUrl } from './browser-url.js'
 
-/** 확대와 막은 새 창은 서비스가 정한다. 나머지는 페이지를 띄운 쪽이 그대로 한다. */
-export type HostAct = Exclude<BrowserAct, { do: 'zoom' | 'popup' }>
+/** 사이트마다 기억하는 것과 막은 새 창은 서비스가 정한다. 나머지는 페이지를 띄운 쪽이 그대로 한다. */
+export type HostAct = Exclude<BrowserAct, { do: 'zoom' | 'popup' | 'scheme' | 'fit' }>
+/** 사이트마다 기억하는 보기. zoom은 확대 비율(%)이다. */
+export type SiteDisplay = { zoom: number; scheme?: 'light' | 'dark'; fit?: true }
 
 /** 페이지를 실제로 띄우는 쪽(Electron). 공간과 한도는 모르고 시키는 일만 한다. */
 export interface BrowserHost {
@@ -27,9 +35,13 @@ export interface BrowserHost {
   navigate(pageId: string, url: string): void
   back(pageId: string): void
   reload(pageId: string): void
-  act(pageId: string, a: HostAct): void | Promise<BrowserFound>
-  /** 확대 비율(%). 같은 사이트의 다른 탭에도 적용된다. */
-  zoom(pageId: string, percent: number): void
+  act(pageId: string, a: HostAct): void | Promise<BrowserFound | void>
+  /** 사이트의 보기를 이 페이지에 적용한다. */
+  display(pageId: string, d: SiteDisplay): void
+  /** 사이트 아이콘을 내 브라우저의 통신으로 받는다. 그림이 아니면 undefined. */
+  icon(url: string): Promise<{ type: string; data: Uint8Array } | undefined>
+  /** 내 브라우저의 쿠키와 사이트 데이터를 모두 지운다. */
+  clearData(): Promise<void>
   download(id: string, a: Exclude<BrowserDownloadAct, 'clear'>): void
   close(pageId: string): void
   /** 에이전트 페이지의 CDP 통로. 페이지가 명령을 받을 수 있을 때 끝난다. 내 페이지는 거절한다. */
@@ -57,13 +69,17 @@ export interface BrowserHost {
 }
 
 export type BrowserOwner = 'user' | 'agent'
-export type PagePatch = Partial<Pick<BrowserPage, 'url' | 'title' | 'loading' | 'canGoBack' | 'canGoForward'>> & {
+export type PagePatch = Partial<
+  Pick<BrowserPage, 'url' | 'title' | 'loading' | 'canGoBack' | 'canGoForward' | 'icon'>
+> & {
   /** null이면 오류를 지운다. */
   error?: BrowserPage['error'] | null
   trustable?: true
   /** 없앨 때는 null. */
   view?: BrowserPage['view'] | null
-  scheme?: BrowserPage['scheme'] | null
+  prompt?: BrowserPage['prompt'] | null
+  audible?: boolean
+  muted?: boolean
 }
 
 /** from은 줄을 남긴 파일과 줄 번호. */
@@ -79,8 +95,11 @@ export interface BrowserHostEvents {
   openFrom(pageId: string, target: { url: string } | { search: string }, background: boolean): void
   /** 단축키로 확대를 바꾼다. */
   zoomBy(pageId: string, to: 'in' | 'out' | 'reset'): void
-  /** 이 주소의 사이트에서 쓸 확대 비율(%). */
-  zoomOf(url: string): number
+  /** 이 주소의 사이트에서 쓸 보기. */
+  displayOf(url: string): SiteDisplay
+  /** 내 탭에서 사용자가 전에 한 답. 물은 적이 없으면 undefined. */
+  answered(origin: string, kind: string): boolean | undefined
+  remember(origin: string, kinds: string[], allow: boolean): void
   downloads(list: BrowserDownload[]): void
   /** 새 창의 페이지가 만들어져 CDP로 붙을 수 있다. */
   opened(pageId: string): void
@@ -109,8 +128,13 @@ const TABS_KEY = 'browser.tabs'
 const MAX_CLOSED = 30
 const SEARCH_KEY = 'browser.search'
 const ZOOM_KEY = 'browser.zoom'
-/** Chrome의 확대 단계(orca와 같다). */
-const ZOOMS = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500]
+const LOOK_KEY = 'browser.look'
+const PERMISSION_KEY = 'browser.permissions'
+const PREFS_KEY = 'browser.prefs'
+const ZOOMS = BROWSER_ZOOMS
+/** 웹 주소이거나 페이지에 든 작은 그림만 아이콘으로 쓴다. */
+const isIcon = (url: string) =>
+  /^https?:/.test(url) ? url.length < 4096 : url.startsWith('data:image/') && url.length < 32_768
 const MAX_PAGES: Record<BrowserOwner, number> = { user: 20, agent: 5 }
 /** 페이지가 떠 있는 에이전트 공간의 최대 수. 하나에 80~90MB쯤 든다(0단계 측정). */
 const MAX_AGENT_SPACES = 4
@@ -139,8 +163,12 @@ export class BrowserService extends EventEmitter {
   private readonly visited = new Map<string, string>()
   /** 목록에서 지운 받은 파일. */
   private readonly cleared = new Set<string>()
-  /** 호스트마다 고른 확대 비율. 100은 두지 않는다. */
+  /** 호스트마다 고른 확대 비율. 기본값과 같은 것은 두지 않는다. */
   private readonly zooms: Map<string, number>
+  /** 호스트마다 고른 색 구성과 너비 맞춤. */
+  private readonly looks: Map<string, Omit<SiteDisplay, 'zoom'>>
+  /** 출처마다 사용자가 한 답. */
+  private readonly permissions: Map<string, Record<string, boolean>>
 
   constructor(
     private readonly opts: {
@@ -155,6 +183,10 @@ export class BrowserService extends EventEmitter {
     this.zooms = new Map(
       Object.entries(opts.store.getSetting<Record<string, number>>(ZOOM_KEY, {})).filter(([, z]) => ZOOMS.includes(z)),
     )
+    this.looks = new Map(Object.entries(opts.store.getSetting<Record<string, Omit<SiteDisplay, 'zoom'>>>(LOOK_KEY, {})))
+    this.permissions = new Map(
+      Object.entries(opts.store.getSetting<Record<string, Record<string, boolean>>>(PERMISSION_KEY, {})),
+    )
     if (!opts.host) return
     opts.host.bind({
       state: (id, patch) => this.onState(id, patch),
@@ -167,7 +199,9 @@ export class BrowserService extends EventEmitter {
       },
       openFrom: (id, target, background) => this.openFrom(id, target, background),
       zoomBy: (id, to) => this.zoom(id, to),
-      zoomOf: (url) => this.zoomOf(url),
+      displayOf: (url) => this.displayOf(url),
+      answered: (origin, kind) => this.permissions.get(origin)?.[kind],
+      remember: (origin, kinds, allow) => this.setPermission(origin, kinds, allow),
       downloads: (list) => {
         this.downloads = list
         this.refresh()
@@ -204,7 +238,11 @@ export class BrowserService extends EventEmitter {
       spaces: this.views(),
       ...(this.login ? { login: this.login } : {}),
       ...(this.opts.host
-        ? { downloads: this.downloads.filter((d) => !this.cleared.has(d.id)), search: this.search }
+        ? {
+            downloads: this.downloads.filter((d) => !this.cleared.has(d.id)),
+            search: this.search,
+            prefs: this.prefs,
+          }
         : {}),
     }
   }
@@ -221,6 +259,61 @@ export class BrowserService extends EventEmitter {
   set search(engine: BrowserSearch) {
     this.opts.store.setSetting(SEARCH_KEY, engine)
     this.refresh()
+  }
+
+  get prefs(): BrowserPrefs {
+    const saved = this.opts.store.getSetting<Partial<BrowserPrefs>>(PREFS_KEY, {})
+    return { home: saved.home ?? '', zoom: ZOOMS.includes(saved.zoom ?? 0) ? saved.zoom! : 100 }
+  }
+
+  setPrefs(p: BrowserPrefsPatch): void {
+    const old = this.prefs
+    const home = p.home?.trim()
+    const next = { ...old, ...p, ...(home === undefined ? {} : { home: home && this.address(home) }) }
+    this.opts.store.setSetting(PREFS_KEY, next)
+    if (next.zoom !== old.zoom) {
+      // 기본값과 같아진 사이트는 이제 기본값을 따른다.
+      for (const [host, z] of this.zooms) if (z === next.zoom) this.zooms.delete(host)
+      this.opts.store.setSetting(ZOOM_KEY, Object.fromEntries(this.zooms))
+    }
+    this.show()
+  }
+
+  /** 사이트마다 답한 권한. */
+  sitePermissions(): BrowserSitePermissions[] {
+    return [...this.permissions].map(([origin, answers]) => ({ origin, answers: { ...answers } }))
+  }
+
+  permit({ origin, kind, allow }: BrowserPermissionSet): void {
+    const known = (BROWSER_PERMISSIONS as readonly string[]).includes(kind) || /^app:[a-z][a-z0-9+.-]*$/.test(kind)
+    if (!known || !/^https?:/.test(origin) || URL.parse(origin)?.origin !== origin)
+      throw new BrowserError('bad_request', '모르는 권한이다.')
+    this.setPermission(origin, [kind], allow)
+  }
+
+  private setPermission(origin: string, kinds: string[], allow: boolean | null): void {
+    const next = { ...this.permissions.get(origin) }
+    for (const k of kinds)
+      if (allow === null) delete next[k]
+      else next[k] = allow
+    if (Object.keys(next).length) this.permissions.set(origin, next)
+    else this.permissions.delete(origin)
+    this.opts.store.setSetting(PERMISSION_KEY, Object.fromEntries(this.permissions))
+  }
+
+  /** 열린 탭이나 방문 기록에 있는 아이콘만 받는다. */
+  async icon(url: string): Promise<{ type: string; data: Uint8Array } | undefined> {
+    const known = [...this.me.pages.values()].some((p) => p.icon === url) || this.history.hasIcon(url)
+    return known && /^https?:/.test(url) ? this.host().icon(url) : undefined
+  }
+
+  /** Pitter 자신의 포트에는 묻지 않는다. */
+  mayProbe(port: number): boolean {
+    return !this.opts.pitterPorts().includes(port)
+  }
+
+  clearData(): Promise<void> {
+    return this.host().clearData()
   }
 
   openMine(address: string): BrowserPage {
@@ -249,6 +342,8 @@ export class BrowserService extends EventEmitter {
     }
     if (page.sleeping) return
     if (a.do === 'zoom') return this.zoom(pageId, a.to)
+    if (a.do === 'scheme') return this.look(page, { scheme: a.to ?? undefined })
+    if (a.do === 'fit') return this.look(page, { fit: a.on || undefined })
     return this.host().act(pageId, a)
   }
 
@@ -262,7 +357,31 @@ export class BrowserService extends EventEmitter {
   }
 
   private zoomOf(url: string): number {
-    return this.zooms.get(URL.parse(url)?.host ?? '') ?? 100
+    return this.zooms.get(URL.parse(url)?.host ?? '') ?? this.prefs.zoom
+  }
+
+  private displayOf(url: string): SiteDisplay {
+    return { zoom: this.zoomOf(url), ...this.looks.get(URL.parse(url)?.host ?? '') }
+  }
+
+  /** 사이트의 색 구성이나 너비 맞춤을 바꾼다. */
+  private look(page: BrowserPage, p: { scheme?: 'light' | 'dark' | undefined; fit?: true | undefined }): void {
+    const host = URL.parse(page.url)?.host
+    if (!host || !this.me.pages.has(page.id)) return
+    const { scheme, fit } = { ...this.looks.get(host), ...p }
+    if (scheme || fit) this.looks.set(host, { ...(scheme ? { scheme } : {}), ...(fit ? { fit } : {}) })
+    else this.looks.delete(host)
+    this.opts.store.setSetting(LOOK_KEY, Object.fromEntries(this.looks))
+    this.show(host)
+  }
+
+  /** 바뀐 보기를 열린 탭에 적용한다. host가 없으면 모든 탭이다. */
+  private show(host?: string): void {
+    for (const [id, p] of this.me.pages) {
+      this.me.pages.set(id, this.displayed(p))
+      if (!p.sleeping && (!host || URL.parse(p.url)?.host === host)) this.host().display(id, this.displayOf(p.url))
+    }
+    this.changed(this.me)
   }
 
   private zoom(pageId: string, to: 'in' | 'out' | 'reset'): void {
@@ -270,20 +389,19 @@ export class BrowserService extends EventEmitter {
     const host = URL.parse(page?.url ?? '')?.host
     if (!page || !host) return
     const at = ZOOMS.indexOf(this.zoomOf(page.url)) + (to === 'in' ? 1 : -1)
-    const percent = to === 'reset' ? 100 : ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, at))]!
-    if (percent === 100) this.zooms.delete(host)
+    const base = this.prefs.zoom
+    const percent = to === 'reset' ? base : ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, at))]!
+    if (percent === base) this.zooms.delete(host)
     else this.zooms.set(host, percent)
     this.opts.store.setSetting(ZOOM_KEY, Object.fromEntries(this.zooms))
-    this.host().zoom(pageId, percent)
-    for (const [id, p] of this.me.pages) this.me.pages.set(id, this.zoomed(p))
-    this.changed(this.me)
+    this.show(host)
   }
 
-  /** 주소에 맞는 확대 비율을 담은 페이지. */
-  private zoomed(from: BrowserPage): BrowserPage {
-    const { zoom: _, ...page } = from
-    const percent = this.zoomOf(page.url)
-    return percent === 100 ? page : { ...page, zoom: percent }
+  /** 주소에 맞는 보기를 담은 페이지. */
+  private displayed(from: BrowserPage): BrowserPage {
+    const { zoom: _, scheme: _s, fit: _f, ...page } = from
+    const { zoom, ...look } = this.displayOf(page.url)
+    return { ...page, ...look, ...(zoom === 100 ? {} : { zoom }) }
   }
 
   private openFrom(pageId: string, target: { url: string } | { search: string }, background: boolean): void {
@@ -356,7 +474,7 @@ export class BrowserService extends EventEmitter {
     const space = this.agentSpace(spaceId)
     for (const [id, page] of space.pages) {
       if (page.sleeping) continue
-      const { error: _, view: _v, scheme: _s, ...rest } = page
+      const { error: _, view: _v, prompt: _p, audible: _a, ...rest } = page
       space.pages.set(id, { ...rest, loading: false, canGoBack: false, canGoForward: false, sleeping: true })
       this.host().close(id)
     }
@@ -531,7 +649,7 @@ export class BrowserService extends EventEmitter {
     if (space.pages.delete(pageId)) this.changed(space)
   }
 
-  private onState(pageId: string, { error, trustable, view, scheme, ...patch }: PagePatch): void {
+  private onState(pageId: string, { error, trustable, view, prompt, audible, muted, icon, ...patch }: PagePatch): void {
     const space = this.spaceOf(pageId)
     const page = space?.pages.get(pageId)
     if (!space || !page) return
@@ -545,8 +663,15 @@ export class BrowserService extends EventEmitter {
     if (trustable) next.trustable = true
     if (view) next.view = view
     else if (view === null) delete next.view
-    if (scheme) next.scheme = scheme
-    else if (scheme === null) delete next.scheme
+    if (prompt) next.prompt = prompt
+    else if (prompt === null) delete next.prompt
+    if (audible) next.audible = true
+    else if (audible === false) delete next.audible
+    if (muted) next.muted = true
+    else if (muted === false) delete next.muted
+    // 다른 사이트로 옮기면 앞 사이트의 아이콘을 보이지 않는다.
+    if (patch.url && URL.parse(patch.url)?.host !== URL.parse(page.url)?.host) delete next.icon
+    if (icon && isIcon(icon)) next.icon = icon
     if (space === this.me) {
       // 연 뒤의 주소만 남긴다. 주소 줄에 적은 주소는 아직 읽는 중이라 열리지 않을 수 있다.
       if (patch.loading === false && !next.error && this.visited.get(pageId) !== next.url) {
@@ -554,8 +679,9 @@ export class BrowserService extends EventEmitter {
         this.history.visit(next.url, next.title)
       } else if (patch.title && !next.error && this.visited.get(pageId) === next.url)
         this.history.retitle(next.url, patch.title)
+      if (next.icon && this.visited.get(pageId) === next.url) this.history.setIcon(next.url, next.icon)
     }
-    space.pages.set(pageId, space === this.me ? this.zoomed(next) : next)
+    space.pages.set(pageId, space === this.me ? this.displayed(next) : next)
     this.changed(space)
   }
 

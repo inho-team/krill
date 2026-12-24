@@ -1,7 +1,9 @@
 import { useEffect, useState, useRef, useLayoutEffect, type ReactNode } from 'react'
-import type { AgentStatus, Member } from '@pitter/protocol'
+import type { AgentStatus, BrowserPage, Member } from '@pitter/protocol'
 import { EngineMark } from '../agent/EngineMark.js'
 import type { Tab } from '../api/store.js'
+import type { PitterClient } from '../api/client.js'
+import { SiteIcon } from '../browser/SiteIcon.js'
 import { useI18n } from '../i18n/index.js'
 import {
   AgentIcon,
@@ -14,6 +16,7 @@ import {
   MonitorIcon,
   PhoneIcon,
   PlusIcon,
+  SoundIcon,
   TerminalIcon,
 } from '../theme/icons.js'
 import { useLongPress } from '../theme/long-press.js'
@@ -41,7 +44,19 @@ export function dotColor(status: AgentStatus | undefined): string | undefined {
 }
 
 /** Bot과 하는 대화는 모델 대신 그 Bot의 아바타를 보인다. */
-export const TabIcon = ({ tab, size, members }: { tab: Tab; size: number; members: Member[] }) => {
+export const TabIcon = ({
+  tab,
+  size,
+  members,
+  site,
+}: {
+  tab: Tab
+  size: number
+  members: Member[]
+  /** 브라우저 탭의 사이트 아이콘. */
+  site?: { api: PitterClient['browser']; pages: Record<string, BrowserPage> } | undefined
+}) => {
+  if (site && tab.kind === 'browser') return <SiteIcon api={site.api} url={site.pages[tab.pageId]?.icon} size={size} />
   const bot = tab.kind === 'agent' && tab.memberId ? members.find((m) => m.id === tab.memberId) : undefined
   if (bot) return <Avatar m={bot} size={size + 2} font={Math.round(size * 0.6)} />
   return tab.kind === 'agent' ? (
@@ -84,6 +99,9 @@ type Props = {
   agentStatus?: Record<string, AgentStatus>
   /** 저장하지 않은 글이 있는 탭 id. */
   unsaved?: string[]
+  /** 브라우저 탭의 페이지(아이콘과 소리). */
+  site?: { api: PitterClient['browser']; pages: Record<string, BrowserPage> } | undefined
+  onMute?(pageId: string, on: boolean): void
   /** 행의 양 끝에 두는 단추(서랍 열기, 설정 등). */
   start?: ReactNode
   end?: ReactNode
@@ -106,6 +124,7 @@ export function TabRow(props: Props) {
     hostNames = {},
     agentStatus = {},
     unsaved = [],
+    site,
   } = props
   const { t } = useI18n()
   const [moreOpen, setMoreOpen] = useState(false)
@@ -192,6 +211,7 @@ export function TabRow(props: Props) {
           const on = tab.id === activeTabId
           const name = tabTitle(tab) || t('browser.newTab')
           const host = hostNames[tabHost(tab)]
+          const page = tab.kind === 'browser' ? site?.pages[tab.pageId] : undefined
           const dot = dotColor(agentStatus[tab.id])
           return (
             <div
@@ -266,8 +286,22 @@ export function TabRow(props: Props) {
                   onActivate(tabs[index]!.id)
                 }}
               >
-                <TabIcon tab={tab} size={14} members={members} />
+                <TabIcon tab={tab} size={14} members={members} site={site} />
                 <span className="tab-label">{name}</span>
+                {page && (page.audible || page.muted) && (
+                  <span
+                    className="tab-sound"
+                    role="img"
+                    aria-label={t(page.muted ? 'browser.unmute' : 'browser.mute')}
+                    title={t(page.muted ? 'browser.unmute' : 'browser.mute')}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      props.onMute?.(page.id, !page.muted)
+                    }}
+                  >
+                    <SoundIcon size={12} off={page.muted === true} />
+                  </span>
+                )}
                 {dot && (
                   <span
                     data-dot={agentStatus[tab.id]}
@@ -367,7 +401,7 @@ export function TabRow(props: Props) {
                     color: tab.id === activeTabId ? 'var(--text)' : 'var(--text3)',
                   }}
                 >
-                  <TabIcon tab={tab} size={14} members={members} />
+                  <TabIcon tab={tab} size={14} members={members} site={site} />
                   <span
                     style={{
                       flex: 1,

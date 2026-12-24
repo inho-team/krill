@@ -54,7 +54,7 @@ async function rig(over: Partial<BrowserPage> = {}) {
     </I18nProvider>,
   )
   await settle()
-  return { fake, push, calls: fake.browserCalls }
+  return { fake, store, push, calls: fake.browserCalls }
 }
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement
 const address = () => screen.getByLabelText('Address') as HTMLInputElement
@@ -189,4 +189,61 @@ test('꺼진 개발 서버는 3초마다 다시 열고, 인증서는 이 컴퓨�
   t.push({ url: 'https://localhost:1/', trustable: true, error: { code: -202, text: 'ERR_CERT_AUTHORITY_INVALID' } })
   fireEvent.click(button(/trust its certificate/))
   expect(t.calls.at(-1)).toBe('act me-p1 {"do":"trust"}')
+})
+
+test('페이지의 창에 답하고, 알림은 Esc로도 확인이 된다', async () => {
+  const t = await rig({ prompt: { id: 'q1', from: 'https://a.example', kind: 'prompt', text: '이름?', value: '김' } })
+  const input = screen.getByLabelText('이름?')
+  expect(document.activeElement).toBe(input)
+  fireEvent.change(input, { target: { value: '박' } })
+  fireEvent.click(button('OK'))
+  t.push({ prompt: { id: 'q2', from: 'null', kind: 'alert', text: '끝' } })
+  expect(screen.getByRole('group', { name: 'This page says' })).toBeTruthy()
+  fireEvent.keyDown(window, { key: 'Escape' })
+  t.push({ prompt: { id: 'q3', from: 'https://a.example', kind: 'auth', retry: true } })
+  expect(screen.getByRole('alert')).toBeTruthy()
+  fireEvent.click(button('Cancel'))
+  expect(t.calls.map((c) => c.slice('act me-p1 '.length))).toEqual([
+    '{"do":"answer","id":"q1","ok":true,"text":"박"}',
+    '{"do":"answer","id":"q2","ok":true}',
+    '{"do":"answer","id":"q3","ok":false}',
+  ])
+})
+
+test('찾은 주소가 이미 열려 있으면 Tab과 Enter로 그 탭에 간다', async () => {
+  const t = await rig()
+  t.fake.visits.push({ url: 'https://b.example/', title: '둘째', at: 1, count: 1 })
+  act(() =>
+    t.fake.emit({
+      v: 1,
+      type: 'browser.changed',
+      available: true,
+      spaces: [],
+      pages: [
+        { id: 'me-p1', url: 'https://example.com/a', title: '예시', loading: false, canGoBack: false },
+        { id: 'me-p2', url: 'https://b.example/', title: '둘째', loading: false, canGoBack: false },
+      ],
+    }),
+  )
+  fireEvent.focus(address())
+  fireEvent.change(address(), { target: { value: '둘째' } })
+  await settle(150)
+  fireEvent.keyDown(address(), { key: 'ArrowDown' })
+  fireEvent.keyDown(address(), { key: 'Tab' })
+  fireEvent.submit(address())
+  expect(t.store.get().activeTabId).toBe('browser-me-p2')
+  expect(t.calls).toEqual([])
+})
+
+test('빈 새 탭은 실행 중인 서버와 자주 가는 곳을 보인다', async () => {
+  const t = await rig()
+  t.fake.visits.push({ url: 'https://b.example/', title: '둘째', at: 1, count: 3 })
+  t.push({ url: 'about:blank', title: '' })
+  await settle()
+  fireEvent.click(button('둘째'))
+  await settle()
+  expect(t.calls).toEqual(['navigate me-p1 https://b.example/'])
+  fireEvent.click(button(/둘째.+/))
+  await settle()
+  expect(t.calls.at(-1)).toBe('forget https://b.example/')
 })

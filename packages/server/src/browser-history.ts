@@ -3,6 +3,7 @@ import type { BrowserVisit } from '@pitter/protocol'
 const KEY = 'browser.history'
 const MAX = 1000
 const SAVE_MS = 1000
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 
 /** 내 탭의 방문 기록. 에이전트 공간은 남기지 않는다. 최근 것이 앞이다. */
 export class BrowserHistory {
@@ -26,7 +27,13 @@ export class BrowserHistory {
     const url = clean(raw)
     if (!url) return
     const old = this.take(url)
-    this.visits.unshift({ url, title: title || old?.title || '', at: this.now(), count: (old?.count ?? 0) + 1 })
+    this.visits.unshift({
+      ...old,
+      url,
+      title: title || old?.title || '',
+      at: this.now(),
+      count: (old?.count ?? 0) + 1,
+    })
     this.visits.length = Math.min(this.visits.length, MAX)
     this.later()
   }
@@ -38,6 +45,30 @@ export class BrowserHistory {
     if (!v || !title || v.title === title) return
     v.title = title
     this.later()
+  }
+
+  /** 사이트 아이콘의 주소. 페이지에 든 그림은 커서 남기지 않는다. */
+  setIcon(raw: string, icon: string): void {
+    const url = clean(raw)
+    const v = this.visits.find((x) => x.url === url)
+    if (!v || v.icon === icon || !/^https?:/.test(icon)) return
+    v.icon = icon
+    this.later()
+  }
+
+  hasIcon(icon: string): boolean {
+    return this.visits.some((v) => v.icon === icon)
+  }
+
+  /** 자주 가는 곳. 사이트마다 가장 자주 간 페이지 하나만 준다. */
+  top(limit: number): BrowserVisit[] {
+    const best = new Map<string, BrowserVisit>()
+    const score = (v: BrowserVisit) => v.count / (1 + Math.max(0, this.now() - v.at) / WEEK_MS)
+    for (const v of [...this.visits].sort((a, b) => score(b) - score(a))) {
+      const host = URL.parse(v.url)?.host.replace(/^www\./, '') ?? ''
+      if (!best.has(host)) best.set(host, v)
+    }
+    return [...best.values()].slice(0, limit)
   }
 
   /** 낱말이 모두 들어 있는 기록. 호스트가 그 글로 시작하는 것, 자주 간 것, 최근 것 순서다. */

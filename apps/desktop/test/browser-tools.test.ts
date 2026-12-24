@@ -25,6 +25,8 @@ beforeAll(async () => {
     args: [main, '--lang=en'],
     env: { ...process.env, PITTER_USER_DATA: join(dir, 'data'), PITTER_TEST_HIDDEN: '1' },
   })
+  // 듣는 곳이 없으면 Playwright가 페이지의 창을 먼저 닫아 버린다.
+  app.context().on('dialog', () => {})
   win = await app.firstWindow()
   await win.waitForSelector('.titlebar-left', { timeout: 30_000 })
   await app.evaluate(({ app: a }, d) => a.setPath('downloads', d), dir)
@@ -112,10 +114,12 @@ test('화면 크기와 색 구성을 흉내 내고, 옮겨 가도 유지하다�
   expect(small.width / small.height).toBeCloseTo(375 / 667, 1)
   expect(Math.abs(small.x + small.width / 2 - (area.x + area.width / 2))).toBeLessThanOrEqual(1)
   expect(await page(id)).toMatchObject({ view: 'mobile-m' })
-  // 다른 출처로 갔다 와도 그대로다.
+  // 다른 출처로 가도 크기는 그대로이고, 색 구성은 사이트마다 기억한다.
   const go = (url: string) => app.evaluate((_e, a) => globalThis.pitterBrowser.navigate(a.id, a.url), { id, url })
   await go(`${site.url.replace('127.0.0.1', 'localhost')}/tools?2`)
   await expect.poll(async () => (await page(id))?.url).toContain('localhost')
+  await expect.poll(info).toEqual([375, 667, 2, before[3], true])
+  await go(`${site.url}/tools?3`)
   await expect.poll(info).toEqual([375, 667, 2, !before[3], true])
   await act(id, { do: 'view', id: null })
   await act(id, { do: 'scheme', to: null })
@@ -284,3 +288,162 @@ test('이 컴퓨터의 자체 서명 서버는 믿기로 하면 열린다', asyn
   await expect.poll(async () => (await page(id))?.title).toBe('secure')
   expect(await page(id)).not.toHaveProperty('trustable')
 }, 20_000)
+
+/** 제목으로 페이지를 찾으므로 같은 페이지를 남기지 않는다. */
+const shut = (id: string) =>
+  app.evaluate((_e, i) => {
+    if (globalThis.pitterBrowser.myPage(i)) globalThis.pitterBrowser.closePage(i)
+  }, id)
+const ask = () => win.locator('[data-active-pane] .browser-ask')
+const say = (code: string) => run<unknown>('묻는 곳', code)
+
+test('alert·confirm·prompt는 페이지 위에 뜨고, 취소한 뒤 거듭 띄우는 창은 다시 누를 때까지 막는다', async ({
+  onTestFinished,
+}) => {
+  const id = await open(`${site.url}/ask`)
+  onTestFinished(() => shut(id))
+  const typed = say(`prompt('이름은?', '기본')`)
+  await ask().waitFor()
+  expect(await ask().innerText()).toContain('이름은?')
+  expect(await ask().locator('input').inputValue()).toBe('기본')
+  await ask().locator('input').fill('파이')
+  await ask().locator('input').press('Enter')
+  expect(await typed).toBe('파이')
+  const yes = say(`confirm('할까요?')`)
+  await ask().getByRole('button', { name: 'OK' }).click()
+  expect(await yes).toBe(true)
+  // 페이지에 든 다른 사이트의 창에는 그 사이트의 이름을 보인다.
+  const inner = say(
+    `new Promise((r) => { addEventListener('message', (e) => r(e.data), { once: true }); frames[0].postMessage(1, '*') })`,
+  )
+  // 앞의 창이 치워지고 새 창이 뜨기를 기다린다.
+  await ask().filter({ hasText: 'localhost:' }).waitFor()
+  await ask().getByRole('button', { name: 'Cancel' }).click()
+  expect(await inner).toBe(false)
+  expect(await say(`confirm('또?')`)).toBe(false)
+  await press('묻는 곳', 'a', [])
+  const again = say(`alert('다시')`)
+  await ask().getByRole('button', { name: 'OK' }).click()
+  await again
+  // 창이 떠 있을 때 탭을 닫아도 남는 것이 없다.
+  void say(`alert('닫기')`).catch(() => {})
+  await ask().filter({ hasText: '닫기' }).waitFor()
+  await app.evaluate((_e, i) => globalThis.pitterBrowser.closePage(i), id)
+  await expect.poll(() => ask().count()).toBe(0)
+})
+
+test('비밀번호를 묻는 사이트에 적은 것으로 들어가고, 틀리면 다시 묻는다', async () => {
+  const id = await app.evaluate((_e, u) => globalThis.pitterBrowser.openMine(u).id, `${site.url}/secret`)
+  await win.locator(`[data-tab="browser-${id}"] [role=tab]`).click()
+  await ask().waitFor()
+  await ask().getByLabel('Username').fill('kim')
+  await ask().getByLabel('Password').fill('틀림')
+  await ask().getByRole('button', { name: 'Sign in' }).click()
+  await ask().getByRole('alert').waitFor()
+  await ask().getByLabel('Username').fill('kim')
+  await ask().getByLabel('Password').fill('열쇠')
+  await ask().getByRole('button', { name: 'Sign in' }).click()
+  await expect.poll(async () => (await page(id))?.title).toBe('비밀')
+  // 화면에 보내는 상태에 비밀번호가 남지 않는다.
+  expect(JSON.stringify(await page(id))).not.toContain('열쇠')
+})
+
+test('아이콘과 올린 링크의 주소를 보이고, 휠로 확대하고, 너비에 맞춘다', async ({ onTestFinished }) => {
+  const id = await open(`${site.url}/ask`)
+  onTestFinished(() => shut(id))
+  await expect.poll(async () => (await page(id))?.icon).toBe(`${site.url}/icon.svg`)
+  await win.locator(`[data-tab="browser-${id}"] img[src^="blob:"]`).waitFor()
+  const mouse = (e: object) =>
+    app.evaluate(({ webContents }, ev) => {
+      const wc = webContents.getAllWebContents().find((w) => w.getTitle() === '묻는 곳')!
+      wc.sendInputEvent(ev as Electron.MouseInputEvent)
+    }, e)
+  await mouse({ type: 'mouseMove', x: 50, y: 30 })
+  await expect.poll(() => win.locator('[data-active-pane] [data-link]').innerText()).toBe(`${site.url}/?t=linked`)
+  await mouse({ type: 'mouseMove', x: 50, y: 300 })
+  await expect.poll(() => win.locator('[data-active-pane] [data-link]').count()).toBe(0)
+  await app.evaluate(({ webContents }) => {
+    const wc = webContents.getAllWebContents().find((w) => w.getTitle() === '묻는 곳')!
+    const emitter = wc as unknown as NodeJS.EventEmitter
+    const send = (deltaY: number, modifiers: string[]) =>
+      emitter.emit('before-mouse-event', { preventDefault: () => {} }, { type: 'mouseWheel', deltaY, modifiers })
+    send(-10, [])
+    // 한 번 굴린 휠은 한 단계만 바꾼다.
+    for (let i = 0; i < 5; i++) send(-10, ['control'])
+  })
+  await expect.poll(async () => (await page(id))?.zoom).toBe(110)
+  await act(id, { do: 'zoom', to: 'reset' })
+  const wide = () => say('document.scrollingElement.scrollWidth - innerWidth') as Promise<number>
+  await expect.poll(wide).toBeGreaterThan(1000)
+  await act(id, { do: 'fit', on: true })
+  await expect.poll(wide).toBeLessThan(30)
+  // 다시 읽어도 그대로다.
+  await app.evaluate((_e, i) => globalThis.pitterBrowser.reload(i), id)
+  await expect.poll(async () => (await page(id))?.loading).toBe(false)
+  await expect.poll(wide).toBeLessThan(30)
+  await act(id, { do: 'fit', on: false })
+  await expect.poll(wide).toBeGreaterThan(1000)
+})
+
+test('소리를 내는 탭을 표시하고 끈다', async ({ onTestFinished }) => {
+  const id = await open(`${site.url}/ask`)
+  onTestFinished(() => shut(id))
+  // 시험이 스피커를 울리지 않게 먼저 끈 채로 확인한다.
+  await act(id, { do: 'mute', on: true })
+  expect(await page(id)).toMatchObject({ muted: true })
+  await say('void beep()')
+  await expect.poll(async () => (await page(id))?.audible, { timeout: 10_000 }).toBe(true)
+  await win.locator(`[data-tab="browser-${id}"]`).getByRole('img', { name: 'Unmute tab' }).waitFor()
+  await say('void hush()')
+  await expect.poll(async () => (await page(id))?.audible, { timeout: 10_000 }).toBeUndefined()
+})
+
+test('사이트의 쿠키와 저장한 것을 지운다', async () => {
+  const id = await open(`${site.url}/login?as=park`)
+  const go = (url: string) => app.evaluate((_e, a) => globalThis.pitterBrowser.navigate(a.id, a.url), { id, url })
+  await go(`${site.url}/me`)
+  await expect.poll(async () => (await page(id))?.title).toBe('park park')
+  await act(id, { do: 'forgetSite' })
+  await expect.poll(async () => (await page(id))?.title).toBe('없음 없음')
+  await go(`${site.url}/login?as=lee`)
+  await expect.poll(async () => (await page(id))?.title).toBe('login')
+  await go(`${site.url}/me`)
+  await expect.poll(async () => (await page(id))?.title).toBe('lee lee')
+  await app.evaluate(() => globalThis.pitterBrowser.clearData())
+  await expect.poll(async () => (await page(id))?.title).toBe('없음 없음')
+})
+
+test('권한의 답을 사이트 설정에서 보고 바꾼다', async ({ onTestFinished }) => {
+  const id = await open(`${site.url}/ask`)
+  onTestFinished(() => shut(id))
+  const { origin } = new URL(site.url)
+  await app.evaluate(
+    (_e, o) => globalThis.pitterBrowser.permit({ origin: o, kind: 'geolocation', allow: false }),
+    origin,
+  )
+  await win.locator('[data-active-pane]').getByRole('button', { name: 'Browser menu' }).click()
+  await win.getByRole('menuitem', { name: 'Site permissions' }).click()
+  const location = win.getByLabel(`${origin} Location`)
+  expect(await location.inputValue()).toBe('false')
+  await location.selectOption('true')
+  await expect
+    .poll(() => app.evaluate(() => globalThis.pitterBrowser.sitePermissions()))
+    .toContainEqual({ origin, answers: { geolocation: true } })
+  await win.keyboard.press('Escape')
+  await expect
+    .poll(() => say(`navigator.permissions.query({ name: 'geolocation' }).then((x) => x.state)`))
+    .toBe('granted')
+  await app.evaluate(
+    (_e, o) => globalThis.pitterBrowser.permit({ origin: o, kind: 'geolocation', allow: null }),
+    origin,
+  )
+  expect((await page(id))?.title).toBe('묻는 곳')
+})
+
+// 마지막에 둔다. 앱을 끄는 afterAll이 제때 끝나는지로 확인한다.
+test('로그인을 묻는 중에도 앱이 꺼진다', async () => {
+  await app.evaluate(() => globalThis.pitterBrowser.clearData())
+  const id = await app.evaluate((_e, u) => globalThis.pitterBrowser.openMine(u).id, `${site.url}/secret?quit`)
+  await win.locator(`[data-tab="browser-${id}"] [role=tab]`).click()
+  await ask().waitFor()
+})

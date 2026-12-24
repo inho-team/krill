@@ -1,11 +1,14 @@
 import { pageKey, type BrowserAct } from '@pitter/protocol'
 import { useEffect, useRef, useState } from 'react'
-import { usePitter, type BrowserTab, type PitterStore } from '../api/store.js'
+import { browserTabId, usePitter, type BrowserTab, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { AddressBar, browserErrorText, isBlank } from './AddressBar.js'
 import { BrowserMenu, DownloadsButton } from './BrowserTools.js'
 import { FindBar } from './FindBar.js'
 import { HistoryDialog } from './HistoryDialog.js'
+import { NewTabPage } from './NewTabPage.js'
+import { PageAskBar } from './PageAskBar.js'
+import { SiteSettings } from './SiteSettings.js'
 import { usePick } from './usePick.js'
 import { usePlacedPage } from './usePlacedPage.js'
 
@@ -58,6 +61,19 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
   const [finding, setFinding] = useState(0)
   const [addressing, setAddressing] = useState(0)
   const [history, setHistory] = useState(false)
+  const [settings, setSettings] = useState(false)
+  const prefs = usePitter(store, (s) => s.browserPrefs)
+  const pages = usePitter(store, (s) => s.browserPages)
+  /** 마우스를 올린 링크. */
+  const [link, setLink] = useState('')
+  useEffect(() => {
+    if (!active) return
+    const off = window.pitter?.browser?.onHover?.((id, url) => id === pageId && setLink(url))
+    return () => {
+      off?.()
+      setLink('')
+    }
+  }, [active, pageId])
   const act = (a: BrowserAct) => void api.act(pageId, a).catch(tell)
   const open = (key: 'find' | 'address' | 'history') => {
     if (key === 'address') setAddressing((n) => n + 1)
@@ -115,7 +131,16 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
       data-active-pane={active || undefined}
       style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', padding: 12 }}
     >
-      <AddressBar api={api} page={page} active={active} history focus={addressing}>
+      <AddressBar
+        api={api}
+        page={page}
+        active={active}
+        history
+        focus={addressing}
+        link={link}
+        open={pages}
+        onSwitch={(id) => store.activate(browserTabId(id))}
+      >
         {pick.button}
         <DownloadsButton api={api} list={downloads} />
         <BrowserMenu
@@ -124,6 +149,9 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
           act={act}
           onFind={() => open('find')}
           onHistory={() => open('history')}
+          prefs={prefs}
+          onPrefs={(p) => void api.setPrefs(p).catch(tell)}
+          onSettings={() => setSettings(true)}
           onSearch={(engine) => void api.setSearch(engine).catch(tell)}
         />
       </AddressBar>
@@ -143,6 +171,8 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
           </button>
         </div>
       )}
+      {page.prompt && <PageAskBar key={page.prompt.id} ask={page.prompt} act={act} />}
+      {settings && <SiteSettings api={api} url={page.url} onClose={() => setSettings(false)} />}
       {history && (
         <HistoryDialog
           api={api}
@@ -220,10 +250,7 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
             )}
           </>
         ) : blank ? (
-          <>
-            <span>{t('browser.blank')}</span>
-            <span style={{ fontSize: 12 }}>{t('browser.loginNote')}</span>
-          </>
+          <NewTabPage store={store} onOpen={(url) => void api.navigate(pageId, url).catch(tell)} />
         ) : null}
         {show && still && (
           <img

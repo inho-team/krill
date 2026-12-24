@@ -15,6 +15,7 @@ import type {
   DeviceListResponse,
   BrowserScreenInput,
   BrowserSend,
+  BrowserSitePermissions,
   BrowserVisit,
   PickedElement,
   DeviceSummary,
@@ -177,6 +178,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   } = { settings: DEFAULT_SETTINGS, usage: {}, pushOn: false }
   const pushCalls: string[] = []
   const browserCalls: string[] = []
+  const permissions: BrowserSitePermissions[] = []
   /** 방문 기록. 시험이 채운다. */
   const visits: BrowserVisit[] = []
   const screens: FakeScreen[] = []
@@ -527,6 +529,19 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         visits.splice(0, visits.length, ...(url ? visits.filter((v) => v.url !== url) : []))
       },
       setSearch: (engine) => browser(`search ${engine}`),
+      setPrefs: (p) => browser(`prefs ${JSON.stringify(p)}`),
+      top: async () => visits.slice(0, 8),
+      icon: async () => undefined,
+      permissions: async () => permissions,
+      setPermission: async ({ origin, kind, allow }) => {
+        await browser(`permit ${origin} ${kind} ${allow}`)
+        const site = permissions.find((s) => s.origin === origin)
+        if (site && allow === null) delete site.answers[kind]
+        else if (site && allow !== null) site.answers[kind] = allow
+      },
+      clearData: () => browser('clear data'),
+      servers: async (ports) =>
+        ports.map((port) => ({ port, url: `http://localhost:${port}/`, title: `서버 ${port}` })),
       download: (id, a) => browser(`download ${id} ${a}`),
       back: (id) => browser(`back ${id}`),
       reload: (id) => browser(`reload ${id}`),
@@ -791,6 +806,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     usageCalls,
     pushCalls,
     browserCalls,
+    permissions,
     visits,
     /** 고르기를 끝내는 손과, 채팅에 보낸 요소. */
     picks,

@@ -22,6 +22,7 @@ import { createCaffeinate, readAwake } from './caffeinate.js'
 import type { Cipher } from './login-store.js'
 import {
   BROWSER_CAPTURE,
+  BROWSER_HOVER,
   BROWSER_PLACE,
   CAFFEINATE_GET,
   CAFFEINATE_SET,
@@ -153,7 +154,9 @@ const browser = remote
       downloadsDir: join(app.getPath('userData'), 'browser-downloads'),
       ko,
       command: (key) => send(`browser-${key}`),
+      hover: (pageId, url) => win?.webContents.send(BROWSER_HOVER, pageId, url),
       search: () => server?.browser.search ?? 'google',
+      preload: join(here, 'browser-preload.cjs'),
       loginFile: join(app.getPath('userData'), 'browser-login'),
       cipher,
     })
