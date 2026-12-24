@@ -782,3 +782,32 @@ test('로그인을 묻는 중에도 앱이 꺼진다', async () => {
   await win.locator(`[data-tab="browser-${id}"] [role=tab]`).click()
   await ask().waitFor()
 })
+
+test('받아쓴 글은 고른 칸의 커서 자리에 넣고, 비밀번호 칸이나 고른 칸이 없으면 넣지 않는다', async () => {
+  const id = await open(`${site.url}/?t=받아쓰기`)
+  await run(
+    '받아쓰기',
+    `document.body.innerHTML = '<input id=a value="오늘은 좋다"><input id=p type=password><div id=e contenteditable><p>앞</p><p>뒤</p></div>' +
+       '<iframe id=f1 srcdoc="<textarea id=t></textarea>"></iframe><iframe id=f2 srcdoc="<textarea id=t></textarea>"></iframe>'; 0`,
+  )
+  const say = (text: string) =>
+    win.evaluate<boolean>(`window.pitter.browser.insertText(${JSON.stringify(id)}, ${JSON.stringify(text)})`)
+  expect(await say('없음')).toBe(false)
+  await run('받아쓰기', `a.focus(); a.setSelectionRange(3, 3); 0`)
+  expect(await say('날씨가')).toBe(true)
+  expect(await run('받아쓰기', 'a.value')).toBe('오늘은 날씨가 좋다')
+  await run('받아쓰기', 'p.focus(); 0')
+  expect(await say('비밀')).toBe(false)
+  await run('받아쓰기', 'e.focus(); getSelection().collapse(e.lastChild.firstChild, 0); 0')
+  expect(await say('말한 글')).toBe(true)
+  expect(await run('받아쓰기', 'e.innerText.replace(/\\n+/g, "|")')).toBe('앞|말한 글 뒤')
+  // 안쪽 프레임이 여럿이면 고른 프레임에 넣는다.
+  await run(
+    '받아쓰기',
+    `f1.contentDocument.getElementById('t').focus(); f2.contentDocument.getElementById('t').focus(); 0`,
+  )
+  expect(await say('둘째')).toBe(true)
+  expect(await run('받아쓰기', '[f1, f2].map((f) => f.contentDocument.getElementById("t").value).join("/")')).toBe(
+    '/둘째',
+  )
+})

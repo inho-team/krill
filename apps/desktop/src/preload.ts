@@ -2,6 +2,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import {
   BROWSER_CAPTURE,
+  BROWSER_INSERT,
   BROWSER_HOVER,
   BROWSER_PLACE,
   PASSWORDS,
@@ -67,6 +68,8 @@ if (location.protocol === 'file:') {
     browser: {
       place: (pageId: string, bounds: unknown) => ipcRenderer.send(BROWSER_PLACE, String(pageId), bounds),
       capture: (pageId: string) => ipcRenderer.invoke(BROWSER_CAPTURE, String(pageId)) as Promise<string>,
+      insertText: (pageId: string, text: string) =>
+        ipcRenderer.invoke(BROWSER_INSERT, String(pageId), String(text)) as Promise<boolean>,
       onHover: (cb: (pageId: string, url: string) => void) => {
         const listener = (_e: unknown, pageId: string, url: string) => cb(pageId, url)
         ipcRenderer.on(BROWSER_HOVER, listener)

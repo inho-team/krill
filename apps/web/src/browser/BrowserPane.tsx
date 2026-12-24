@@ -16,6 +16,7 @@ import { PasswordsDialog } from './PasswordsDialog.js'
 import { ProfilesDialog, profileName } from './ProfilesDialog.js'
 import { SaveLoginBar, useSaveOffer } from './SaveLoginBar.js'
 import { SiteSettings } from './SiteSettings.js'
+import { usePageVoice } from './usePageVoice.js'
 import { usePick } from './usePick.js'
 import { usePlacedPage } from './usePlacedPage.js'
 
@@ -52,6 +53,7 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
   const show = active && !!page && !page.error && !page.sleeping && !blank
   const { area, still } = usePlacedPage(pageId, show)
   const pick = usePick(store, pageId, show)
+  const voice = usePageVoice(store, pageId, show)
   const tell = (e: unknown) => store.notify(new Error(browserErrorText(e, t)))
 
   // 앱을 다시 켰거나 오래 보지 않아 메모리에서 내린 뒤, 다시 볼 때 연다.
@@ -182,6 +184,7 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
           </button>
         )}
         {pick.button}
+        {voice.button}
         <DownloadsButton api={api} list={downloads} />
         <BrowserMenu
           page={page}
@@ -248,6 +251,7 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
         />
       )}
       {pick.below}
+      {voice.below}
       {login && (
         <div role="note" style={{ padding: '6px 10px 0', fontSize: 12, color: 'var(--muted)' }}>
           {t(login === 'locked' ? 'browser.loginLocked' : 'browser.loginOff')}

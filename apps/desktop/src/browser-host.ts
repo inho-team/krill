@@ -31,6 +31,7 @@ import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { insertDictation } from './browser-dictation.js'
 import { createDevToolsDocks } from './browser-devtools.js'
 import { BUSY_SCRIPT, dueToRest, memoryCritical, RECENT_AUDIO_MS } from './browser-rest.js'
 import { FIT_WORLD, fitWidthScript } from './browser-fit.js'
@@ -101,6 +102,8 @@ const DOCS = 'docs'
 /** 밖으로 나가지 않는 주소. 뒤의 둘은 크로미엄에 든 PDF 보기와 그 화면의 자원이다. */
 const DOC_INSIDE =
   /^(data:|blob:|devtools:|chrome-extension:\/\/mhjfbmdgcfjbbpaeojofohoefgiehjai\/|chrome:\/\/(resources|theme)\/)/
+/** 한 번에 넣는 받아쓴 글의 길이. */
+const DICTATION_MAX = 20_000
 const jarOf = (profile?: string) => (profile ? `${ME}-${profile}` : ME)
 const isMine = (jar: string) => jar === ME || jar.startsWith(`${ME}-`)
 type AskAnswer = {
@@ -210,6 +213,8 @@ export type DesktopBrowserHost = BrowserHost & {
   place(pageId: unknown, bounds: unknown): void
   /** 페이지의 지금 화면(data URL). 메뉴가 겹친 내 페이지와, 보기만 하는 에이전트 페이지에 쓴다. */
   capture(pageId: unknown): Promise<string>
+  /** 놓인 페이지에서 고른 입력 칸에 받아쓴 글을 넣는다. */
+  insertText(pageId: unknown, text: unknown): Promise<boolean>
   /** 화면이 저장한 비밀번호를 다룬다. 이 앱의 창에서 온 것만 넘긴다. */
   passwords(act: unknown): Promise<unknown>
   /** 놓은 페이지를 모두 뗀다. 페이지는 계속 산다. */
@@ -1685,6 +1690,12 @@ export function createBrowserHost(opts: {
       if (!wc || wc.isDestroyed()) return ''
       const image = await wc.capturePage().catch(() => undefined)
       return image && !image.isEmpty() ? `data:image/jpeg;base64,${image.toJPEG(85).toString('base64')}` : ''
+    },
+    insertText: async (pageId, text) => {
+      const p = placeable(pageId)
+      const wc = p?.placed ? p.view.webContents : undefined
+      if (!wc || wc.isDestroyed() || typeof text !== 'string' || !text || text.length > DICTATION_MAX) return false
+      return insertDictation(wc.mainFrame, text).catch(() => false)
     },
     passwords: passwords.act,
     detachAll: () => {

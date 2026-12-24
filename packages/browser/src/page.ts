@@ -41,6 +41,8 @@ export type AttachOptions = {
   onDialog?: (d: Dialog) => Promise<boolean | undefined>
   /** 원격 화면에서 누른 드롭다운·날짜 등을 그 화면에서 고르게 한다. 취소하면 undefined. */
   onPick?: (p: BrowserPick) => Promise<string | number[] | undefined>
+  /** 에이전트가 곧 조작할 자리. 보는 화면의 커서가 닿을 때까지 기다린 뒤에 조작한다. */
+  onAim?: (p: { x: number; y: number; press: boolean }) => Promise<void> | undefined
   /** 원격 화면이 조작하는 동안 페이지가 파일을 달라고 했다. */
   onFile?: () => void
 }
@@ -415,7 +417,7 @@ export class PageDriver {
         return this.settle(run)
       }
       case 'click': {
-        const at = await this.point(run, a.target, 'click')
+        const at = await this.aimed(run, a.target, 'click')
         await this.mouse(run, 'mouseMoved', at)
         for (let n = 1; n <= (a.count ?? 1); n++) {
           const o = { button: a.button ?? 'left', clickCount: n }
@@ -430,7 +432,7 @@ export class PageDriver {
         return this.settle(run)
       }
       case 'hover':
-        await this.mouse(run, 'mouseMoved', await this.point(run, a.target))
+        await this.mouse(run, 'mouseMoved', await this.aimed(run, a.target))
         return this.settle(run)
       case 'fill':
         await this.fill(run, a.target, a.text)
@@ -901,6 +903,18 @@ export class PageDriver {
     return { x, y }
   }
 
+  /** 조작할 자리를 찾아 보는 화면에 알리고, 커서가 닿기를 기다린 뒤의 자리를 준다. */
+  private async aimed(run: Run, target: string, hit?: boolean | 'click'): Promise<Point> {
+    const at = await this.point(run, target, hit)
+    const shown = this.opts.onAim?.({ ...at, press: hit === 'click' })
+    if (!shown) return at
+    const from = Date.now()
+    await this.race(run, shown)
+    // 보여 주느라 쓴 시간은 동작의 제한에 넣지 않는다.
+    run.deadline += Date.now() - from
+    return this.point(run, target, hit)
+  }
+
   private async mouse(
     run: Run,
     type: string,
@@ -918,7 +932,7 @@ export class PageDriver {
   }
 
   private async fill(run: Run, target: string, text: string): Promise<void> {
-    run.point = await this.point(run, target, false)
+    run.point = await this.aimed(run, target, false)
     const { ref, value } = await this.onElement(run, target, PREPARE_FILL, [text])
     if (value.done) return
     if (text !== '') await this.call(run, 'Input.insertText', { text })
@@ -953,7 +967,7 @@ export class PageDriver {
   private async dragTo(run: Run, from: string, to: string): Promise<void> {
     // 끌기 전에 놓을 자리가 있는지 본다.
     await this.one(run, parseTarget(to))
-    const a = await this.point(run, from)
+    const a = await this.aimed(run, from, 'click')
     this.drag = undefined
     await this.call(run, 'Input.setInterceptDrags', { enabled: true })
     const held = { button: 'left', buttons: 1 }
@@ -965,7 +979,7 @@ export class PageDriver {
       down = true
       for (const d of [3, 8]) await this.mouse(run, 'mouseMoved', { x: a.x + d, y: a.y + d }, held)
       await this.pause(run, 50)
-      b = await this.point(run, to, false)
+      b = await this.aimed(run, to, false)
       const data = this.drag as object | undefined
       if (data) {
         for (const type of ['dragEnter', 'dragOver', 'drop'])

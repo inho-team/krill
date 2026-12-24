@@ -25,6 +25,7 @@ import { createCaffeinate, readAwake } from './caffeinate.js'
 import type { Cipher } from './login-store.js'
 import {
   BROWSER_CAPTURE,
+  BROWSER_INSERT,
   PASSWORDS,
   PASSWORD_OFFERS,
   PASSWORD_UNFILLED,
@@ -409,6 +410,9 @@ void app.whenReady().then(async () => {
     if (fromPitter(e)) browser?.place(pageId, bounds)
   })
   ipcMain.handle(BROWSER_CAPTURE, (e, pageId: unknown) => (fromPitter(e) ? browser?.capture(pageId) : '') ?? '')
+  ipcMain.handle(BROWSER_INSERT, (e, pageId: unknown, text: unknown) =>
+    fromPitter(e) && browser ? browser.insertText(pageId, text) : false,
+  )
   ipcMain.handle(PASSWORDS, (e, a: unknown) =>
     fromPitter(e) && browser ? browser.passwords(a) : { failed: 'unavailable' },
   )

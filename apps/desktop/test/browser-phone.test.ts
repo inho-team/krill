@@ -95,7 +95,9 @@ async function watch(page: string) {
     if (typeof data === 'string') {
       const m = JSON.parse(data) as BrowserScreenMessage
       if (m.type === 'prompt') s.prompt = m.prompt
-      else s.notice = m.code
+      else if (m.type === 'notice') s.notice = m.code
+      // 보는 화면이 답하지 않으면 에이전트가 커서를 기다린다.
+      else ws.send(JSON.stringify({ type: 'arrived', n: m.n } satisfies BrowserScreenInput))
       return
     }
     s.frames++

@@ -16,6 +16,8 @@ export const BROWSER_PROMPT = 'pitter:browser:prompt'
 /** main → 화면: 마우스를 올린 링크의 주소. */
 export const BROWSER_HOVER = 'pitter:browser:hover'
 export const BROWSER_CAPTURE = 'pitter:browser:capture'
+/** 화면 → main: 받아쓴 글을 페이지에서 고른 칸에 넣는다. 넣었는지 답한다. */
+export const BROWSER_INSERT = 'pitter:browser:insert'
 /** 화면 → main: 세션 토큰(동기). 실행 인자로 넘기면 프로세스 목록에 보인다. */
 export const TOKEN_GET = 'pitter:token:get'
 export const NETWORK_GET = 'pitter:network:get'

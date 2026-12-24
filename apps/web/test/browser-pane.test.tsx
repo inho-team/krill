@@ -9,6 +9,12 @@ import { I18nProvider } from '../src/i18n/index.js'
 import { installBridge, removeBridge } from './browser-bridge.js'
 import { connectedHost, fakeClient } from './fake-client.js'
 
+vi.mock('../src/voice/recorder.js', () => ({
+  recordMic: async (on: (s: Float32Array) => void) => {
+    on(new Float32Array(8000))
+    return { stop: async () => undefined }
+  },
+}))
 let bridge: string[]
 const rects = new Map<string, [number, number, number, number]>()
 beforeEach(() => {
@@ -281,4 +287,31 @@ test('파일을 끄는 동안 받는 칸이 뜨고, 놓으면 미리 본다', as
   await settle()
   expect(t.fake.browserCalls).toContain('open doc docs/a.html')
   expect(zone()).toBeNull()
+})
+
+test('말한 글을 페이지의 입력 칸에 넣고, 고른 칸이 없으면 다시 넣을 수 있게 남긴다', async () => {
+  const typed: string[] = []
+  let field = false
+  window.pitter!.browser!.insertText = async (id, text) => (typed.push(`${id} ${text}`), field)
+  const t = await rig()
+  t.fake.speech.setup = async () => ({
+    enabled: true,
+    modelId: 'm',
+    models: [{ id: 'm', label: 'Sense', where: 'device', recommended: true, state: 'ready' }],
+  })
+  t.fake.speech.chunk = async () => ({ text: 'hello' })
+  t.fake.speech.finish = async () => ({ text: 'hello there' })
+  fireEvent.click(screen.getByRole('button', { name: 'Voice input' }))
+  await settle()
+  await settle()
+  expect(screen.getByRole('status').textContent).toContain('hello')
+  fireEvent.click(screen.getByRole('button', { name: 'Finish voice input' }))
+  await settle()
+  expect(typed).toEqual(['me-p1 hello there'])
+  expect(screen.getByRole('status').textContent).toContain('hello there')
+  field = true
+  fireEvent.click(screen.getByRole('button', { name: 'Insert' }))
+  await settle()
+  expect(typed).toHaveLength(2)
+  expect(screen.queryByRole('status')).toBeNull()
 })

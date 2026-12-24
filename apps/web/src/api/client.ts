@@ -563,6 +563,8 @@ declare global {
         place(pageId: string, bounds: { x: number; y: number; width: number; height: number } | null): void
         /** 지금 화면(data URL). 찍지 못하면 빈 글. */
         capture(pageId: string): Promise<string>
+        /** 받아쓴 글을 페이지에서 고른 칸에 넣는다. 넣었는지 답한다. 옛 앱에는 없다. */
+        insertText?(pageId: string, text: string): Promise<boolean>
         /** 마우스를 올린 링크. 벗어나면 빈 글이다. 옛 앱에는 없다. */
         onHover?(cb: (pageId: string, url: string) => void): () => void
       }

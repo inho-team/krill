@@ -436,6 +436,8 @@ export const ko: Record<MessageKey, string> = {
   'file.preview': '미리보기',
   'file.previewSaved': '저장한 내용을 미리 봐요',
   'files.preview': '브라우저에서 미리보기',
+  'browser.voice.noField': '글을 넣을 입력 칸을 페이지에서 누르세요: {text}',
+  'browser.voice.put': '넣기',
   'browser.ask.page': '이 페이지',
   'browser.ask.from': '{host}의 메시지',
   'browser.ask.auth': '{host}에 로그인하세요',

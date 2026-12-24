@@ -99,6 +99,8 @@ export class BrowserAgents {
   prompt: (pageId: string, p: Prompt) => Promise<boolean | string | number[] | undefined> = async () => undefined
   /** 원격 화면에 잠깐 알린다. */
   notice: (pageId: string, code: 'file') => void = () => {}
+  /** 곧 조작할 자리를 보는 화면에 알린다. 보는 화면이 없으면 undefined. BrowserScreens가 넣는다. */
+  aim: (pageId: string, p: { x: number; y: number; press: boolean }) => Promise<void> | undefined = () => undefined
 
   constructor(
     private readonly opts: {
@@ -592,6 +594,7 @@ export class BrowserAgents {
             return typeof v === 'boolean' ? undefined : v
           },
           onFile: () => this.notice(pageId, 'file'),
+          onAim: (p) => this.aim(pageId, p),
         }),
       )
       this.drivers.set(pageId, d)

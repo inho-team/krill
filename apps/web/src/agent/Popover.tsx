@@ -18,6 +18,8 @@ export function Popover(p: {
   role?: 'menu' | 'dialog'
   width: number
   align: 'left' | 'right'
+  /** 위쪽 막대의 단추처럼 아래로 열어야 하는 자리. */
+  down?: boolean
   onDismiss(): void
   children: ReactNode
 }) {
@@ -37,7 +39,7 @@ export function Popover(p: {
       aria-label={p.label}
       style={{
         position: 'absolute',
-        bottom: 42,
+        ...(p.down ? { top: 'calc(100% + 10px)' } : { bottom: 42 }),
         [p.align]: 0,
         zIndex: 20,
         width: p.width,

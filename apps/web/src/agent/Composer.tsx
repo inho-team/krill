@@ -1,6 +1,6 @@
 import { chatFontOf } from '../settings/appearance.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
-import type { PermissionMode } from '@pitter/protocol'
+import { spaceDictation, type PermissionMode } from '@pitter/protocol'
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { ArrowUpIcon, ChevronDown, CloseIcon, MicIcon, PlusIcon, ShieldIcon } from '../theme/icons.js'
@@ -80,8 +80,8 @@ export function Composer(p: Props) {
     const at = box.current?.selectionStart ?? text.length
     const end = box.current?.selectionEnd ?? at
     const [before, after] = [text.slice(0, at), text.slice(end)]
-    const head = before + (before && !/\s$/.test(before) ? ' ' : '') + said
-    setText(head + (after && !/^\s/.test(after) ? ' ' : '') + after)
+    const head = before + spaceDictation(before, said, after)
+    setText(head + after)
     requestAnimationFrame(() => {
       box.current?.focus()
       box.current?.setSelectionRange(head.length, head.length)

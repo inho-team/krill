@@ -5,6 +5,7 @@ import { AddressBar } from './AddressBar.js'
 import { AskCard } from './AskCard.js'
 import { PageAskBar } from './PageAskBar.js'
 import { ScreenView } from './ScreenView.js'
+import { usePageVoice } from './usePageVoice.js'
 import { usePick } from './usePick.js'
 import { usePlacedPage } from './usePlacedPage.js'
 import { pageLabel, useSpace } from './useSpace.js'
@@ -21,10 +22,12 @@ export function SpacePane({ store, tab, active }: { store: PitterStore; tab: Spa
   const show = active && placed && !page?.sleeping && !page?.error
   const { area, still } = usePlacedPage(page?.id, show)
   const pick = usePick(store, page?.id, show, space?.session)
+  const voice = usePageVoice(store, page?.id, show)
   if (!space) return null
   const controls = (
     <>
       {pick.button}
+      {voice.button}
       {mine ? (
         <Driver color="var(--blue)">{t('space.mine')}</Driver>
       ) : elsewhere ? (
@@ -117,6 +120,7 @@ export function SpacePane({ store, tab, active }: { store: PitterStore; tab: Spa
         </div>
       )}
       {pick.below}
+      {voice.below}
       {space.ask && (
         <AskCard
           // 요청이 바뀌면 새 카드다. 앞의 카드에서 누르던 것을 잇지 않는다.
@@ -188,7 +192,15 @@ export function SpacePane({ store, tab, active }: { store: PitterStore; tab: Spa
       >
         {s.why ??
           (active && page && !placed && (
-            <ScreenView key={page.id} client={api} page={page} control={mine} point={s.point} onBlocked={s.showHint} />
+            <ScreenView
+              key={page.id}
+              client={api}
+              page={page}
+              control={mine}
+              driving={space.running}
+              point={s.point}
+              onBlocked={s.showHint}
+            />
           ))}
         {pick.over}
         {placed && still && (

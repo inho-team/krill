@@ -437,6 +437,8 @@ export const en = {
   'file.preview': 'Preview',
   'file.previewSaved': 'Preview the saved version',
   'files.preview': 'Preview in browser',
+  'browser.voice.noField': 'Click a text field on the page to insert: {text}',
+  'browser.voice.put': 'Insert',
   'browser.ask.page': 'This page',
   'browser.ask.from': '{host} says',
   'browser.ask.auth': 'Sign in to {host}',
