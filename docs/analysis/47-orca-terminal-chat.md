@@ -166,6 +166,14 @@ Orca의 `native-chat/pane/routing/native-chat-pane-resolution.ts`와 `native-cha
 
 전송 전과 본문 붙여넣기 후에 세션 ID와 터미널 실행 ID, 연결 상태를 확인한다. 호스트가 쓰기 성공을 확인해야 Enter를 따로 보낸다. 두 입력은 원자적인 작업이 아니다. 중간에 끊기면 본문만 남을 수 있어 자동 재전송하지 않는다. 모의 시험은 `apps/web/e2e/terminal-chat-mock.spec.ts`, 실제 빈 셸 검증은 `packages/orca-client/conformance/terminal-chat.conformance.test.ts`에서 한다.
 
+### 질문 눈금과 휠 이동을 대조했다
+
+Orca의 `native-chat-rail-wheel.ts`와 `NativeChatRailWheel.tsx`에 맞춰 눈금과 클릭 영역을 같은 원호에 배치했다. 가운데에서 양 끝으로 갈수록 간격이 좁아진다. 펼치면 양 끝의 눈금이 짧고 흐려진다. 위에는 이전 질문 수를, 아래에는 이후 질문 수를 표시한다.
+
+처음에는 전체 대화에서 최대 20개를 골라 표시한다. 휠을 돌리면 선택한 위치는 그대로 두고 이웃한 질문을 순서대로 표시한다. 트랙패드는 첫 입력에 한 칸 이동하고 이후에는 48px마다 한 칸씩 이동한다. 140ms 동안 입력이 없으면 누적량을 초기화한다. Chromium과 WebKit에서 40개 질문을 열고 줄 단위, 페이지 단위, 방향 전환을 차례로 적용해 40번째에서 39번째, 19번째, 20번째로 이동하는지 확인했다. Home과 End, 검색을 닫은 뒤의 키보드 포커스도 확인했다. 실제 트랙패드의 관성은 별도로 확인해야 한다.
+
+Chromium에서 Orca의 `NativeChatMessageRail:longChatPreview`와 Pitter의 `chat=rail`을 각각 열고 11번째 눈금에 마우스를 올렸다. 어두운 테마에서 20개 클릭 영역의 상대 위치와 너비, 높이가 모두 일치했다. 펼친 눈금 영역 24×220px의 RGB 채널별 최대 차이는 255단계 중 1이었다. 이 비교에는 미리보기 내용과 위아래 개수 표시가 포함되지 않는다. 미리보기는 선택한 질문 양쪽으로 최대 3개씩 보여 주고, 검색할 때는 선택한 질문을 포함해 최대 13개를 보여 준다.
+
 ## 단계별 완료 조건
 
 ### 2단계에서 같은 칸의 터미널과 채팅을 연결한다
@@ -184,7 +192,7 @@ Orca의 `native-chat/pane/routing/native-chat-pane-resolution.ts`와 `native-cha
 
 ### 4단계에서 긴 채팅과 입력창을 맞춘다
 
-- Orca의 `viewport/rail`은 목록 폭 512px부터 사용자 메시지 위치를 표시한다. 눈금 간격은 11px이며 목록 높이의 70% 안에 최대 20개를 표시한다. `AgentItems.tsx`에서 접기 전 메시지 ID를 보존하고, 미리보기와 검색, 방향키 이동, 과거 기록 로딩을 이 ID에 연결한다. 511px와 512px에서 표시 여부를 비교한다.
+- Orca의 `viewport/rail`은 목록 폭 512px부터 사용자 메시지 위치를 표시한다. 눈금의 평균 간격은 11px이며 목록 높이의 70% 안에 최대 20개를 표시한다. `AgentItems.tsx`에서 접기 전 메시지 ID를 보존하고, 미리보기와 검색, 방향키 이동, 과거 기록 로딩을 이 ID에 연결한다. 511px와 512px에서 표시 여부를 비교한다.
 - `viewport/{history,virtualization,scroll}`의 동작을 재현한다. 1,000턴 대화에서 이전 기록을 불러오거나 이미지가 늦게 커져도 읽던 줄의 위치 오차가 1px 이내여야 한다. 휠·터치·키보드와 프로그램이 만든 이동을 구분하고 탭별 위치를 복원한다.
 - `composer/{editor,pickers,submit,tray}`와 `Composer.tsx`, `QueueList.tsx`를 맞춘다. 초안, 파일 첨부, 멘션, 명령 선택, 모델·권한 변경, 실행 중 수정과 취소를 각각 확인한다. 한글 조합 Enter는 전송하지 않고 확정 후 Enter는 한 번만 보낸다.
 - `ToolLines.tsx`와 `QuestionCard.tsx`에서 도구 실행 중·성공·실패, 승인 대기, 수정된 질문, 재연결을 같은 순서로 재생한다. 접힌 상태와 키보드 포커스가 유지되고 오래된 승인 요청을 다시 실행할 수 없어야 한다.
