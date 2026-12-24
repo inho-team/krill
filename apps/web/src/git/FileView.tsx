@@ -1,13 +1,15 @@
 import type { FileContent, GitDiff } from '@krill/protocol'
-import { useEffect, useRef, useState } from 'react'
-import type { KrillClient } from '../api/client.js'
-import type { FileTab } from '../api/store.js'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useKrill, type FileTab, type KrillStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
-import { DiffView } from './DiffView.js'
+import { DiffView, type DiffNotes } from './DiffView.js'
+import { notesOf } from './notes.js'
+import { NotesBar } from './NotesBar.js'
 import { GIT_POLL_MS } from './useGit.js'
 
 /** 가운데 파일 탭: 읽기 전용 내용 또는 변경(diff). */
-export function FileView({ client, tab, notify }: { client: KrillClient; tab: FileTab; notify(e: unknown): void }) {
+export function FileView({ store, tab }: { store: KrillStore; tab: FileTab }) {
+  const { client, notify } = store
   const { t } = useI18n()
   const [file, setFile] = useState<FileContent | undefined>()
   const [diff, setDiff] = useState<GitDiff | undefined>()
@@ -50,6 +52,16 @@ export function FileView({ client, tab, notify }: { client: KrillClient; tab: Fi
     }
   }, [client, hostId, worktreeId, path, source, notify])
 
+  const all = useKrill(store, (s) => s.notes)
+  const notes = useMemo(
+    (): DiffNotes => ({
+      list: notesOf(all, { hostId, worktreeId }).filter((n) => n.path === path),
+      add: (spot, text) => store.addNote({ hostId, worktreeId, path, ...spot, text }),
+      edit: store.editNote,
+      remove: (id) => void store.deleteNote(id),
+    }),
+    [store, all, hostId, worktreeId, path],
+  )
   const box = {
     flex: 1,
     minWidth: 0,
@@ -89,6 +101,11 @@ export function FileView({ client, tab, notify }: { client: KrillClient; tab: Fi
             ? t(source.staged ? 'file.staged' : 'file.working')
             : t('file.compared', { base: source.base })}
       </div>
+      {source && (
+        <div style={{ padding: '8px 16px 0' }}>
+          <NotesBar store={store} worktree={{ hostId, worktreeId }} />
+        </div>
+      )}
       {file?.truncated && note(t('file.truncated'))}
       {file?.binary && note(t('file.binary'))}
       {diff?.kind === 'binary' && note(diff.tooLarge ? t('file.tooLarge') : t('file.binary'))}
@@ -97,7 +114,7 @@ export function FileView({ client, tab, notify }: { client: KrillClient; tab: Fi
           {file.content}
         </pre>
       )}
-      {diff?.kind === 'text' && <DiffView original={diff.original} modified={diff.modified} />}
+      {diff?.kind === 'text' && <DiffView original={diff.original} modified={diff.modified} notes={notes} />}
     </div>
   )
 }

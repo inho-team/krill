@@ -167,7 +167,7 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
       : undefined
     const renderTab = (tab: Tab, active: boolean) => {
       if (tab.kind === 'agent') return <AgentPane store={store} tab={tab} active={active} mobile />
-      if (tab.kind === 'file') return <FileView client={store.client} tab={tab} notify={store.notify} />
+      if (tab.kind === 'file') return <FileView store={store} tab={tab} />
       if (tab.kind === 'device') return <DevicePane store={store} tab={tab} active={active} mobile />
       if (tab.kind === 'screen') return <ScreenPane store={store} tab={tab} active={active} mobile {...screenDeps} />
       if (tab.kind === 'browser') return <BrowserPane store={store} tab={tab} active={active} />
@@ -205,7 +205,7 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
         tab.kind === 'agent' ? (
           <AgentPane store={store} tab={tab} active={active} />
         ) : tab.kind === 'file' ? (
-          <FileView client={store.client} tab={tab} notify={store.notify} />
+          <FileView store={store} tab={tab} />
         ) : tab.kind === 'device' ? (
           <DevicePane store={store} tab={tab} active={active} />
         ) : tab.kind === 'screen' ? (

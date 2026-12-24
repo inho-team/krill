@@ -13,6 +13,7 @@ import {
 } from '@krill/protocol'
 import { settled } from './cli-messages.js'
 import { isDaemonTerminal } from './daemon-links.js'
+import type { NotesService } from './notes.js'
 import type { HostsService } from './hosts-service.js'
 import type { OrcaDeps } from './orca-deps.js'
 import type { Terminals } from './terminals.js'
@@ -42,6 +43,7 @@ export class WorktreeService {
     private readonly hosts: HostsService,
     private readonly deps: OrcaDeps,
     private readonly terminals: Pick<Terminals, 'close'>,
+    private readonly notes: Pick<NotesService, 'dropWorktree'>,
   ) {}
 
   async refs(hostId: string, repoId: string, query: string): Promise<BaseRefs> {
@@ -78,11 +80,14 @@ export class WorktreeService {
     // 폴더에만 있는 파일은 orca가 막지 않는다. 그것만 확인받았으면 force를 빼 orca가 변경을 한 번 더 보게 한다.
     const risky = needsForce({ ...check, localOnly: { count: 0, samples: [], complete: true } }, a.deleteBranch)
     try {
-      return await this.deps.removeWorktree(this.hosts.connection(hostId), {
+      const removed = await this.deps.removeWorktree(this.hosts.connection(hostId), {
         worktreeId: wt.id,
         deleteBranch: a.deleteBranch,
         force: a.force && risky,
       })
+      // 같은 폴더에 다시 만든 워크트리는 id도 같다.
+      this.notes.dropWorktree(hostId, wt.id)
+      return removed
     } catch (e) {
       throw settled('worktree.rm', e)
     } finally {

@@ -1,24 +1,70 @@
-import { useMemo, useState } from 'react'
+import type { ReviewNote } from '@krill/protocol'
+import { Fragment, useMemo, useState } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { diffLines, foldDiff, takeParts, type DiffLine } from './diff.js'
+import { NoteCard, NoteEditor } from './NoteCard.js'
+import { linesAt, type NoteSpot } from './notes.js'
 
 const COLOR = { ' ': 'var(--text3)', '+': 'var(--green)', '-': 'var(--redtext)' } as const
 const BG = { ' ': undefined, '+': 'rgba(127,209,160,.08)', '-': 'rgba(245,154,146,.08)' } as const
 /** 한 번에 그리는 줄 수. 새로 만든 큰 파일은 접을 곳이 없다. */
 const PAGE = 1500
 
-/** 글자 비교. 바뀐 곳 주변만 보이고 접힌 곳을 펼칠 수 있다. */
-export function DiffView({ original, modified }: { original: string; modified: string }) {
+/** 이 파일에 단 메모와 그것을 바꾸는 일. 저장했으면 true다. */
+export type DiffNotes = {
+  list: ReviewNote[]
+  add(spot: NoteSpot, text: string): Promise<boolean>
+  edit(id: string, text: string): Promise<boolean>
+  remove(id: string): void
+}
+
+/** 글자 비교. 바뀐 곳 주변만 보이고 접힌 곳을 펼칠 수 있다. 줄 번호를 누르면 메모를 단다. */
+export function DiffView({ original, modified, notes }: { original: string; modified: string; notes?: DiffNotes }) {
   const { t } = useI18n()
-  const lines = useMemo(() => diffLines(original, modified), [original, modified])
-  const parts = useMemo(() => foldDiff(lines), [lines])
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set())
   const [limit, setLimit] = useState(PAGE)
+  // 고른 줄. 코드는 누른 때의 것을 담아, 쓰는 사이 파일이 바뀌면 메모가 그것을 알린다.
+  const [pick, setPick] = useState<NoteSpot & { anchor: number }>()
+  const [text, setText] = useState('')
+  const lines = useMemo(() => diffLines(original, modified), [original, modified])
+  const list = notes?.list
+  const { placed, moved } = useMemo(() => {
+    const here = (n: ReviewNote) =>
+      linesAt(n.side === 'old' ? original : modified, n.startLine, n.endLine) === n.excerpt
+    const placed = new Map<string, ReviewNote[]>()
+    const moved: ReviewNote[] = []
+    for (const n of list ?? []) {
+      const key = `${n.side}:${n.endLine}`
+      if (here(n)) placed.set(key, [...(placed.get(key) ?? []), n])
+      else moved.push(n)
+    }
+    return { placed, moved }
+  }, [list, original, modified])
+  const parts = useMemo(
+    () => foldDiff(lines, (l) => placed.has(`old:${l.old}`) || placed.has(`new:${l.new}`)),
+    [lines, placed],
+  )
 
-  if (lines.every((l) => l.kind === ' '))
+  const cards = (all: ReviewNote[], stale: boolean) =>
+    notes &&
+    all.map((n) => (
+      <NoteCard
+        key={n.id}
+        note={n}
+        moved={stale}
+        onEdit={(value) => notes.edit(n.id, value)}
+        onDelete={() => notes.remove(n.id)}
+      />
+    ))
+  const same = lines.every((l) => l.kind === ' ')
+  if (same)
     return (
-      <div style={{ padding: 16, fontSize: 12.5, color: 'var(--muted)' }}>
-        {t(original === modified ? 'file.same' : 'file.sameLines')}
+      <div style={{ flex: 1, minWidth: 0, overflow: 'auto', containerType: 'inline-size' }}>
+        <div style={{ padding: 16, fontSize: 12.5, color: 'var(--muted)' }}>
+          {t(original === modified ? 'file.same' : 'file.sameLines')}
+        </div>
+        {cards([...placed.values()].flat(), false)}
+        {cards(moved, true)}
       </div>
     )
   const digits = String(Math.max(lines.findLast((l) => l.old)?.old ?? 0, lines.findLast((l) => l.new)?.new ?? 0)).length
@@ -26,33 +72,79 @@ export function DiffView({ original, modified }: { original: string; modified: s
     parts.map((p) => (opened.has(p.from) ? { ...p, folded: false } : p)),
     limit,
   )
-  const rows = shown.parts.map((p) =>
-    p.folded ? (
-      <button
-        key={`fold-${p.from}`}
-        data-fold={p.count}
-        onClick={() => setOpened(new Set([...opened, p.from]))}
-        style={{
-          display: 'block',
-          width: '100%',
-          minHeight: 28,
-          padding: '0 16px',
-          textAlign: 'left',
-          fontSize: 11.5,
-          color: 'var(--muted)',
-          background: 'var(--surface)',
-        }}
-      >
-        {t('file.unfold', { n: p.count })}
-      </button>
-    ) : (
-      lines.slice(p.from, p.from + p.count).map((l, i) => <Line key={p.from + i} line={l} digits={digits} />)
-    ),
+  const choose = (l: DiffLine) => {
+    const at = pick && l[pick.side]
+    const side = at ? pick.side : l.new ? 'new' : 'old'
+    const line = at ?? l[side]!
+    const anchor = at ? pick.anchor : line
+    const [startLine, endLine] = [Math.min(anchor, line), Math.max(anchor, line)]
+    const excerpt = linesAt(side === 'old' ? original : modified, startLine, endLine)
+    setPick({ side, anchor, startLine, endLine, excerpt })
+  }
+  const close = () => {
+    setPick(undefined)
+    setText('')
+  }
+  const picked = (l: DiffLine) => {
+    const at = pick && l[pick.side]
+    return !!at && at >= pick.startLine && at <= pick.endLine
+  }
+  const row = (l: DiffLine, key: number) => (
+    <Fragment key={key}>
+      <Line line={l} digits={digits} picked={picked(l)} {...(notes ? { onPick: () => choose(l) } : {})} />
+      {l.old && cards(placed.get(`old:${l.old}`) ?? [], false)}
+      {l.new && cards(placed.get(`new:${l.new}`) ?? [], false)}
+      {notes && pick && l[pick.side] === pick.endLine && (
+        <NoteEditor
+          spot={pick}
+          text={text}
+          onText={setText}
+          onSave={(value) => {
+            const { anchor: _, ...spot } = pick
+            return notes.add(spot, value)
+          }}
+          onCancel={close}
+        />
+      )}
+    </Fragment>
   )
   return (
-    <div className="mono" style={{ flex: 1, minWidth: 0, overflow: 'auto', fontSize: 12.5, lineHeight: 1.6 }}>
+    <div
+      className="mono"
+      style={{
+        flex: 1,
+        minWidth: 0,
+        overflow: 'auto',
+        containerType: 'inline-size',
+        fontSize: 12.5,
+        lineHeight: 1.6,
+      }}
+    >
       <div style={{ minWidth: 'max-content', padding: '8px 0' }}>
-        {rows}
+        {cards(moved, true)}
+        {shown.parts.map((p) =>
+          p.folded ? (
+            <button
+              key={`fold-${p.from}`}
+              data-fold={p.count}
+              onClick={() => setOpened(new Set([...opened, p.from]))}
+              style={{
+                display: 'block',
+                width: '100%',
+                minHeight: 28,
+                padding: '0 16px',
+                textAlign: 'left',
+                fontSize: 11.5,
+                color: 'var(--muted)',
+                background: 'var(--surface)',
+              }}
+            >
+              {t('file.unfold', { n: p.count })}
+            </button>
+          ) : (
+            lines.slice(p.from, p.from + p.count).map((l, i) => row(l, p.from + i))
+          ),
+        )}
         {shown.more && (
           <button
             onClick={() => setLimit(limit + PAGE)}
@@ -66,27 +158,62 @@ export function DiffView({ original, modified }: { original: string; modified: s
   )
 }
 
-function Line({ line: l, digits }: { line: DiffLine; digits: number }) {
+function Line({
+  line: l,
+  digits,
+  picked,
+  onPick,
+}: {
+  line: DiffLine
+  digits: number
+  picked: boolean
+  onPick?: () => void
+}) {
+  const { t } = useI18n()
   const number = (n: number | undefined) => (
     <span style={{ width: `${digits}ch`, textAlign: 'right', flex: 'none' }}>{n}</span>
   )
+  const gutter = {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '1ch',
+    padding: '0 1ch',
+    flex: 'none',
+    fontFamily: 'inherit',
+    fontSize: 'inherit',
+    lineHeight: 'inherit',
+    color: picked ? 'var(--accent)' : 'var(--muted)',
+    userSelect: 'none',
+    WebkitUserSelect: 'none',
+  } as const
+  const numbers = (
+    <>
+      {number(l.old)}
+      {number(l.new)}
+    </>
+  )
   return (
-    <div data-diff={l.kind} style={{ display: 'flex', background: BG[l.kind] }}>
-      <span
-        aria-hidden
-        style={{
-          display: 'flex',
-          gap: '1ch',
-          padding: '0 1ch',
-          flex: 'none',
-          color: 'var(--muted)',
-          userSelect: 'none',
-          WebkitUserSelect: 'none',
-        }}
-      >
-        {number(l.old)}
-        {number(l.new)}
-      </span>
+    <div
+      className="diff-line"
+      data-diff={l.kind}
+      style={{ display: 'flex', alignItems: 'center', background: picked ? 'var(--active)' : BG[l.kind] }}
+    >
+      {onPick ? (
+        <button
+          aria-label={t('note.add', { line: l.new ?? l.old! })}
+          aria-pressed={picked}
+          // 바뀌지 않은 줄까지 탭으로 지나면 수백 번을 눌러야 한다.
+          tabIndex={l.kind === ' ' ? -1 : 0}
+          onClick={onPick}
+          style={{ ...gutter, alignSelf: 'stretch' }}
+        >
+          {numbers}
+        </button>
+      ) : (
+        <span aria-hidden style={gutter}>
+          {numbers}
+        </span>
+      )}
       <span style={{ whiteSpace: 'pre', paddingRight: 16, color: COLOR[l.kind] }}>
         <span style={{ userSelect: 'none', WebkitUserSelect: 'none' }}>{l.kind} </span>
         {l.text}

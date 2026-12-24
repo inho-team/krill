@@ -4,6 +4,7 @@ import { useKrill, type DiffSource, type KrillStore, type WorktreeRef } from '..
 import { CommitGraph } from '../git/CommitGraph.js'
 import { BranchCompare, ChangesTabs } from '../git/BranchCompare.js'
 import { ChangeRow } from '../git/ChangeRow.js'
+import { NotesBar } from '../git/NotesBar.js'
 import { useGit } from '../git/useGit.js'
 import { useKept } from '../git/kept.js'
 import { useI18n } from '../i18n/index.js'
@@ -130,6 +131,7 @@ function ChangesBody({
                   </button>
                 </div>
                 {history && <CommitGraph commits={history.commits} unpushed={status.ahead} rowHeight={50} mobile />}
+                <NotesBar store={store} worktree={ref} touch onOpened={onOpened} />
                 <ChangesTabs compare={compare} onChange={setCompare} touch />
                 {compare ? (
                   <BranchCompare

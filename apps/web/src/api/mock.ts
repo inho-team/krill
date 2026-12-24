@@ -32,6 +32,7 @@ import {
   type TeamsSnapshot,
   type Ticket,
   type Workflow,
+  type ReviewNote,
   type WorkflowRun,
   type WorkflowsSnapshot,
 } from '@krill/protocol'
@@ -394,6 +395,12 @@ export function createMockClient(device = false, chat?: MockChat): KrillClient {
   let teams = mockTeams()
   let tickets = mockTickets()
   let ticketNo = 47
+  let notes: ReviewNote[] = []
+  const noteSnap = (next: ReviewNote[]) => {
+    notes = next
+    emit({ v: 1, type: 'notes.changed', notes })
+    return { notes }
+  }
   let flows = mockWorkflows(teams.members)
   const flowSnap = (next: WorkflowsSnapshot = flows) => {
     flows = next
@@ -532,6 +539,16 @@ export function createMockClient(device = false, chat?: MockChat): KrillClient {
     },
     calendar: mockCalendar(),
     schedule: mockSchedule(),
+    notes: {
+      create: async (input) =>
+        noteSnap([...notes, { ...input, id: `n${notes.length}-${Date.now()}`, state: 'draft', createdAt: Date.now() }]),
+      edit: async (id, text) => noteSnap(notes.map((x) => (x.id === id ? { ...x, text, state: 'draft' as const } : x))),
+      delete: async (id) => noteSnap(notes.filter((x) => x.id !== id)),
+    },
+    sendToAgent: async (_h, a) => {
+      noteSnap(notes.map((x) => (a.notes.some((s) => s.id === x.id) ? { ...x, state: 'sent' as const } : x)))
+      return { sessionId: 'sessionId' in a.to ? a.to.sessionId : 's1' }
+    },
     tickets: {
       list: async () => ({ tickets }),
       create: async (input) => {

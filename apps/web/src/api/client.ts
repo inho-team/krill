@@ -21,6 +21,10 @@ import type {
   TicketInput,
   TicketPatch,
   TicketsSnapshot,
+  NoteInput,
+  NotesSnapshot,
+  SendToAgent,
+  SentToAgent,
   WorkflowInput,
   WorkflowScope,
   WorkflowsSnapshot,
@@ -279,6 +283,14 @@ export interface KrillClient {
   }
   calendar: CalendarClient
   schedule: { list(): Promise<ScheduleSnapshot>; save(change: ScheduleChange): Promise<ScheduleSnapshot> }
+  /** 비교 화면의 줄 메모. 바꾸면 전체 스냅샷이 돌아오고, 다른 화면에는 notes.changed로 간다. */
+  notes: {
+    create(input: NoteInput): Promise<NotesSnapshot>
+    edit(id: string, text: string): Promise<NotesSnapshot>
+    delete(id: string): Promise<NotesSnapshot>
+  }
+  /** 기기가 받은 뒤에 답한다. 담은 메모도 그때 보낸 것이 된다. */
+  sendToAgent(hostId: string, a: SendToAgent): Promise<SentToAgent>
   tickets: {
     list(): Promise<TicketsSnapshot>
     create(input: TicketInput): Promise<TicketsSnapshot>
@@ -721,6 +733,13 @@ export function createHttpClient(
       list: () => call('/api/v1/schedule'),
       save: (change) => call('/api/v1/schedule', { method: 'POST', body: JSON.stringify(change) }),
     },
+    notes: {
+      create: (input) => call('/api/v1/notes', { method: 'POST', body: JSON.stringify(input) }),
+      edit: (id, text) =>
+        call(`/api/v1/notes/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ text }) }),
+      delete: (id) => call(`/api/v1/notes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    },
+    sendToAgent: (h, a) => call(`${host(h)}/agent-message`, { method: 'POST', body: JSON.stringify(a) }),
     tickets: {
       list: () => call('/api/v1/tickets'),
       create: (input) => call('/api/v1/tickets', { method: 'POST', body: JSON.stringify(input) }),

@@ -34,6 +34,7 @@ import type { HeldFiles } from './agent-files.js'
 import type { AdminLock } from './admin-lock.js'
 import { guardCut, mountLocked, mountUnlockRoutes, originOf, unlockedOnly, type Via } from './admin-lock-routes.js'
 import type { CloudflareAccess } from './cloudflare.js'
+import { mountReviewRoutes, type ReviewDeps } from './review-routes.js'
 import { mountWorktreeRoutes } from './worktree-routes.js'
 import type { WorktreeService } from './worktree-service.js'
 
@@ -70,6 +71,7 @@ export type ExternalOptions = {
   tailscale: Tailscale
   hosts: HostsService
   worktrees: WorktreeService
+  review: ReviewDeps
   teams: TeamsService
   tickets: TicketsService
   workflows: WorkflowsService
@@ -259,6 +261,7 @@ export class ExternalAccess {
     )
     this.mountAdmin(app, gate ? 'cloudflare' : 'tailscale', deviceOf, guard)
     if (this.opts.push) mountPushRoutes(app, this.opts.push, (c) => this.device(c)!.id)
+    mountReviewRoutes(app, this.opts.review)
     mountWorktreeRoutes(app, this.opts.worktrees, (c) =>
       this.opts.lock.isUnlocked(deviceOf(c), c.req.header(UNLOCK_HEADER)),
     )

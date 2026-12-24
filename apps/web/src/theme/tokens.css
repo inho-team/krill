@@ -297,6 +297,10 @@ a,
   touch-action: none;
 }
 @media (pointer: coarse) {
+  /* 줄 번호를 손가락으로 고를 수 있게 넓힌다. */
+  .diff-line {
+    min-height: 32px;
+  }
   .kr .menu-item {
     min-height: 44px;
   }

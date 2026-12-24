@@ -3,6 +3,7 @@ import { agentClientMessages, type AgentServerMessage } from './agent.js'
 import type { BrowserServerMessage } from './browser.js'
 import type { ComputerServerMessage } from './computer.js'
 import type { RemoteServerMessage } from './remote.js'
+import type { NoteServerMessage } from './review.js'
 import type { TeamServerMessage } from './team.js'
 import type { TicketServerMessage } from './ticket.js'
 import type { WorkflowServerMessage } from './workflow.js'
@@ -21,6 +22,7 @@ export type ServerMessage =
   | BrowserServerMessage
   | ComputerServerMessage
   | RemoteServerMessage
+  | NoteServerMessage
   | TeamServerMessage
   | TicketServerMessage
   | WorkflowServerMessage

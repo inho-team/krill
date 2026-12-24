@@ -29,6 +29,9 @@ import {
   type TicketInput,
   type TicketPatch,
   type TicketsSnapshot,
+  type NoteInput,
+  type NotesSnapshot,
+  type ReviewNote,
   type Workflow,
   type WorkflowInput,
   type WorkflowRun,
@@ -165,6 +168,8 @@ export type KrillState = {
   members: Member[]
   /** 티켓(krill 고유 상태, tickets.changed). */
   tickets: Ticket[]
+  /** 비교 화면의 줄 메모(notes.changed). */
+  notes: ReviewNote[]
   /** 워크플로우와 실행 기록(workflows.changed). */
   workflows: Workflow[]
   runs: WorkflowRun[]
@@ -208,6 +213,7 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
     teams: [],
     members: [],
     tickets: [],
+    notes: [],
     workflows: [],
     runs: [],
     editor: null,
@@ -245,6 +251,17 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
     }
   }
   /** 티켓 바꾸기: 팀과 같이 돌아온 스냅샷을 건다. */
+  const notesCall = (p: Promise<NotesSnapshot>): Promise<boolean> =>
+    p.then(
+      ({ notes }) => {
+        set({ notes })
+        return true
+      },
+      (e: unknown) => {
+        notify(e)
+        return false
+      },
+    )
   const ticketsCall = async (p: Promise<TicketsSnapshot>): Promise<void> => {
     try {
       set({ tickets: (await p).tickets })
@@ -380,6 +397,9 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
         if (window.krill?.browser) set({ browserLogin: m.login })
         // 내 탭은 페이지를 보여 줄 수 있는 데스크톱 앱에서만 만든다. 공간은 어디서나 본다.
         syncBrowser(window.krill?.browser ? m.pages : [], m.spaces)
+        break
+      case 'notes.changed':
+        set({ notes: m.notes })
         break
       case 'tickets.changed':
         ticketsPushed = true
@@ -950,6 +970,10 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
     createMember: (input: MemberInput) => teamsCall(client.teams.createMember(input)),
     patchMember: (id: string, p: MemberPatch) => teamsCall(client.teams.patchMember(id, p)),
     deleteMember: (id: string) => teamsCall(client.teams.deleteMember(id)),
+    /** 메모를 달고 고치고 지운다. 실패하면 알리고 false를 준다(쓰던 글을 지우지 않게). */
+    addNote: (input: NoteInput) => notesCall(client.notes.create(input)),
+    editNote: (id: string, text: string) => notesCall(client.notes.edit(id, text)),
+    deleteNote: (id: string) => notesCall(client.notes.delete(id)),
     createTicket: (input: TicketInput) => ticketsCall(client.tickets.create(input)),
     patchTicket: (id: string, p: TicketPatch) => ticketsCall(client.tickets.patch(id, p)),
     deleteTicket: (id: string) => ticketsCall(client.tickets.delete(id)),

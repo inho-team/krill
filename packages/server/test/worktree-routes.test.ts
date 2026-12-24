@@ -234,9 +234,14 @@ test('그 폴더의 데몬 터미널을 먼저 닫고 지운다', async () => {
       return { state: 'removed' as const, branch: 'kept' as const, scriptSkipped: false }
     },
   }
-  const service = new WorktreeService(hosts, deps, { close: async (_h, id) => void order.push(id) })
+  const service = new WorktreeService(
+    hosts,
+    deps,
+    { close: async (_h, id) => void order.push(id) },
+    { dropWorktree: (_h, id) => void order.push(`notes:${id}`) },
+  )
   const { token, terminals: count } = await service.checkRemoval('h1', 'wt-2')
   expect(count).toBe(2)
   await service.remove('h1', { worktree: 'wt-2', token, deleteBranch: false, force: false })
-  expect(order).toEqual(['krill:s1', 'rm'])
+  expect(order).toEqual(['krill:s1', 'rm', 'notes:wt-2'])
 })
