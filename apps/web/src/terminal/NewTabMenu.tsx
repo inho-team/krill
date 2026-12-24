@@ -1,11 +1,16 @@
 import type { AgentSummary } from '@pitter/protocol'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ENGINES, EngineMark } from '../agent/EngineMark.js'
+import type { WorktreeRef } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { GlobeIcon, MonitorIcon, PhoneIcon, TerminalIcon } from '../theme/icons.js'
 
 /** + 메뉴의 Start agent에 내는 에이전트(4.5절 순서). */
 export const MENU_AGENTS = ['claude', 'codex', 'gemini'] as const
+
+/** 붙기 목록에 한 번에 보이는 채팅 수. 이보다 많으면 찾는 칸을 둔다. */
+const SHOWN = 5
+const refKey = (r: WorktreeRef) => JSON.stringify([r.hostId, r.worktreeId])
 
 type Props = {
   onTerminal(): void
@@ -16,11 +21,15 @@ type Props = {
   /** 화면을 볼 수 있는 기기. 기기마다 한 줄씩 보인다. */
   screens?: { hostId: string; name: string }[]
   onScreen?(hostId: string): void
+  /** 에이전트를 시작할 수 있는 워크트리와 지금 고른 것. */
+  spaces?: (WorktreeRef & { label: string })[]
+  space?: WorktreeRef | undefined
+  onSpace?(ref: WorktreeRef): void
   /** 고른 워크트리 기기가 가진 에이전트 id. */
   available?: string[]
   onStartAgent?(agent: string): void
-  /** 도움 필요·진행 중 세션(앞 5개만 보인다). */
-  running?: AgentSummary[]
+  /** 열려 있는 채팅. 확인 필요, 진행 중, 최근 순서다. */
+  chats?: AgentSummary[]
   onAttach?(s: AgentSummary): void
 }
 
@@ -31,13 +40,23 @@ export function NewTabMenu({
   onSimulator,
   screens = [],
   onScreen,
+  spaces = [],
+  space,
+  onSpace,
   available = [],
   onStartAgent,
-  running = [],
+  chats = [],
   onAttach,
 }: Props) {
   const { t } = useI18n()
+  const [query, setQuery] = useState('')
   const agents = MENU_AGENTS.filter((a) => available.includes(a))
+  const picked = space && spaces.find((s) => refKey(s) === refKey(space))
+  const where = new Map(spaces.map((s) => [refKey(s), s.label]))
+  const wanted = query.trim().toLowerCase()
+  const found = wanted
+    ? chats.filter((s) => `${s.title} ${where.get(refKey(s)) ?? ''}`.toLowerCase().includes(wanted))
+    : chats
   return (
     <div
       role="menu"
@@ -46,7 +65,9 @@ export function NewTabMenu({
         top: 38,
         left: 6,
         zIndex: 20,
-        width: 280,
+        width: 300,
+        maxHeight: 'calc(100vh - 100px)',
+        overflowY: 'auto',
         padding: 6,
         borderRadius: 10,
         background: 'var(--menu)',
@@ -81,7 +102,33 @@ export function NewTabMenu({
       <div className="lbl" style={{ padding: '10px 10px 6px' }}>
         {t('menu.startAgent')}
       </div>
-      {agents.length === 0 && <Empty>{t('menu.noAgents')}</Empty>}
+      {spaces.length > 0 && onSpace && (
+        <div style={{ padding: '0 10px 6px' }}>
+          <select
+            aria-label={t('menu.space')}
+            value={picked ? refKey(picked) : ''}
+            onChange={(e) => {
+              const s = spaces.find((x) => refKey(x) === e.target.value)
+              if (s) onSpace({ hostId: s.hostId, worktreeId: s.worktreeId })
+            }}
+            style={field}
+          >
+            {!picked && (
+              <option value="" disabled>
+                {t('menu.pickSpace')}
+              </option>
+            )}
+            {spaces.map((s) => (
+              <option key={refKey(s)} value={refKey(s)}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {agents.length === 0 && (picked || spaces.length === 0) && (
+        <Empty>{t(picked ? 'menu.noAgents' : 'menu.noSpaces')}</Empty>
+      )}
       {agents.map((a) => (
         <Item
           key={a}
@@ -92,10 +139,22 @@ export function NewTabMenu({
       ))}
       <Sep />
       <div className="lbl" style={{ padding: '10px 10px 6px' }}>
-        {t('menu.attach')}
+        {t('menu.chats')}
       </div>
-      {running.length === 0 && <Empty>{t('menu.noRunning')}</Empty>}
-      {running.slice(0, 5).map((s) => (
+      {chats.length > SHOWN && (
+        <div style={{ padding: '0 10px 6px' }}>
+          <input
+            type="search"
+            aria-label={t('menu.findChat')}
+            placeholder={t('menu.findChat')}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            style={field}
+          />
+        </div>
+      )}
+      {found.length === 0 && <Empty>{t(chats.length ? 'menu.noFound' : 'menu.noChats')}</Empty>}
+      {found.slice(0, SHOWN).map((s) => (
         <Item
           key={`${s.hostId}/${s.sessionId}`}
           icon={
@@ -104,18 +163,32 @@ export function NewTabMenu({
                 width: 8,
                 height: 8,
                 borderRadius: '50%',
-                background: s.status === 'attention' ? '#F2685E' : 'var(--accent)',
+                background:
+                  s.status === 'attention' ? '#F2685E' : s.status === 'working' ? 'var(--accent)' : 'var(--line4)',
               }}
             />
           }
           label={s.title}
-          hint={t(s.status === 'attention' ? 'agent.status.attention' : 'agent.status.working')}
+          title={where.get(refKey(s))}
+          hint={t(`agent.status.${s.status}`)}
           {...(onAttach ? { onClick: () => onAttach(s) } : {})}
         />
       ))}
     </div>
   )
 }
+
+const field = {
+  width: '100%',
+  height: 30,
+  boxSizing: 'border-box',
+  padding: '0 8px',
+  borderRadius: 7,
+  border: '1px solid var(--line3)',
+  background: 'var(--surface)',
+  color: 'var(--text)',
+  fontSize: 12.5,
+} as const
 
 function Empty({ children }: { children: string }) {
   return <div style={{ padding: '4px 10px 8px', fontSize: 12, color: 'var(--muted)' }}>{children}</div>
@@ -125,7 +198,7 @@ function Sep() {
   return <div role="separator" style={{ height: 1, background: 'var(--line2)', margin: '6px 4px' }} />
 }
 
-function Item(p: { icon: ReactNode; label: string; hint?: string; title?: string; onClick?: () => void }) {
+function Item(p: { icon: ReactNode; label: string; hint?: string; title?: string | undefined; onClick?: () => void }) {
   const off = !p.onClick
   return (
     <button

@@ -226,3 +226,29 @@ for (const width of [320, 360, 390])
     if (process.env.PITTER_E2E_SHOTS)
       await page.screenshot({ path: `${process.env.PITTER_E2E_SHOTS}/narrow-${width}.png` })
   })
+
+test('붙인 그림을 채팅에서 보고 크게 연다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=ko&chat=images')
+  await openMember(page, 1440)
+  const open = page.getByRole('button', { name: 'design.png 크게 보기' })
+  const box = (await open.boundingBox())!
+  expect(box.height).toBe(200)
+  // 지워진 그림과 그림이 아닌 파일은 이름으로 남는다.
+  await expect(page.locator('[data-attached]')).toHaveText(['deleted.png', 'notes.pdf'])
+  if (process.env.PITTER_E2E_SHOTS) await page.screenshot({ path: `${process.env.PITTER_E2E_SHOTS}/images.png` })
+  await open.click()
+  await expect(page.getByRole('dialog', { name: 'design.png' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('새 탭 메뉴에서 워크트리를 고르고 열린 채팅을 본다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=ko')
+  await page.getByRole('button', { name: '새 탭', exact: true }).click()
+  const menu = page.getByRole('menu')
+  await menu.getByLabel('에이전트를 시작할 워크트리').selectOption({ index: 1 })
+  await expect(menu.getByRole('menuitem', { name: /Claude Code/ })).toBeVisible()
+  if (process.env.PITTER_E2E_SHOTS) await page.screenshot({ path: `${process.env.PITTER_E2E_SHOTS}/new-tab.png` })
+  await menu.getByRole('menuitem', { name: /Claude Code/ }).click()
+  await expect(page.locator('[data-composer]')).toBeVisible()
+})

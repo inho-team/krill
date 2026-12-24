@@ -5,7 +5,7 @@ import { createPitterStore } from '../src/api/store.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { NewTabMenu } from '../src/terminal/NewTabMenu.js'
 import { installBridge, removeBridge } from './browser-bridge.js'
-import { connectedHost, fakeClient, sampleTree } from './fake-client.js'
+import { connectedHost, fakeClient, sampleTree, summary } from './fake-client.js'
 
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 
@@ -100,4 +100,43 @@ test('Browser는 데스크톱 앱에서만 켜지고 새 탭을 연다', async (
   expect(desktop.fake.browserCalls).toEqual(['open about:blank'])
   expect(screen.queryByRole('menu')).toBeNull()
   removeBridge()
+})
+
+test('메뉴에서 워크트리를 고르고 에이전트를 시작한다', async () => {
+  const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
+  const store = createPitterStore(fake.client)
+  render(
+    <I18nProvider lang="ko">
+      <App store={store} version="0" renderTab={() => null} />
+    </I18nProvider>,
+  )
+  await flush()
+  await act(async () => {
+    fake.emit({ v: 1, type: 'agents.changed', hostId: 'h1', sessions: [], available: ['claude'] })
+  })
+  fireEvent.click(screen.getByRole('button', { name: '새 탭' }))
+  // 워크트리를 고르기 전에는 에이전트가 없다고 하지 않는다.
+  expect(screen.queryByText(/에이전트가 없어요/)).toBeNull()
+  expect(screen.queryByRole('menuitem', { name: /Claude Code/ })).toBeNull()
+  const pick = screen.getByLabelText<HTMLSelectElement>('에이전트를 시작할 워크트리')
+  fireEvent.change(pick, { target: { value: JSON.stringify(['h1', 'wt-tabs']) } })
+  fireEvent.click(screen.getByRole('menuitem', { name: /Claude Code/ }))
+  expect(store.get().tabs[0]).toMatchObject({ kind: 'agent', agent: 'claude', worktreeId: 'wt-tabs' })
+})
+
+test('기다리는 채팅도 최근 순으로 보이고, 많으면 찾는다', () => {
+  const chats = ['가', '나', '다', '라', '마', '바사'].map((title, i) => summary({ sessionId: `s${i}`, title }))
+  const attached: string[] = []
+  render(
+    <I18nProvider lang="ko">
+      <NewTabMenu onTerminal={() => {}} chats={chats} onAttach={(s) => attached.push(s.sessionId)} />
+    </I18nProvider>,
+  )
+  expect(screen.queryByRole('menuitem', { name: /바사/ })).toBeNull()
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '바' } })
+  expect(screen.queryByRole('menuitem', { name: /^가/ })).toBeNull()
+  fireEvent.click(screen.getByRole('menuitem', { name: /바사/ }))
+  expect(attached).toEqual(['s5'])
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '없는 이름' } })
+  expect(screen.getByText('맞는 채팅이 없어요')).toBeTruthy()
 })

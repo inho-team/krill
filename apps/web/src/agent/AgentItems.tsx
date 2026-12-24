@@ -81,7 +81,15 @@ const Item = memo(function Item({
             }}
           >
             {!!item.files?.length && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: item.text ? 6 : 0 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'flex-start',
+                  gap: 6,
+                  marginBottom: item.text ? 6 : 0,
+                }}
+              >
                 {item.files.map((f, i) =>
                   i < (item.images ?? 0) && source?.image ? (
                     <SentImage key={i} source={source} itemId={item.id} index={i} name={f} mobile={mobile} />
