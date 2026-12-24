@@ -9,6 +9,7 @@ import {
   type BrowserSnapshot,
   type ComputerSnapshot,
   type HostSummary,
+  type NotesSnapshot,
   type ServerMessage,
   type TeamsSnapshot,
   type TicketsSnapshot,
@@ -28,6 +29,7 @@ import type { BrowserService } from './browser.js'
 import type { ComputerControl } from './computer-control.js'
 import type { HostsService } from './hosts-service.js'
 import type { TeamsService } from './teams.js'
+import type { NotesService } from './notes.js'
 import type { TicketsService } from './tickets.js'
 import type { WorkflowsService } from './workflows.js'
 import { sameToken, toApiError } from './http.js'
@@ -48,6 +50,7 @@ export type WsOptions = {
   phoneFit: PhoneFit
   teams: TeamsService
   tickets: TicketsService
+  notes: NotesService
   workflows: WorkflowsService
   /** 기기 칸. 있으면 /api/v1/device-ws도 받는다. */
   devices?: DeviceService
@@ -167,6 +170,8 @@ export function createWsHandler(opts: WsOptions) {
     opts.teams.on('teams', onTeams)
     const onTickets = (snap: TicketsSnapshot) => send({ v: 1, type: 'tickets.changed', ...snap })
     opts.tickets.on('tickets', onTickets)
+    const onNotes = (snap: NotesSnapshot) => send({ v: 1, type: 'notes.changed', ...snap })
+    opts.notes.on('notes', onNotes)
     const onWorkflows = (snap: WorkflowsSnapshot) => send({ v: 1, type: 'workflows.changed', ...snap })
     opts.workflows.on('workflows', onWorkflows)
     const onNotice = (text: string) => send({ v: 1, type: 'workflow.notice', text })
@@ -191,6 +196,7 @@ export function createWsHandler(opts: WsOptions) {
     // 다시 붙은 화면도 끊긴 동안 바뀐 팀·팀원을 받는다.
     onTeams(opts.teams.snapshot())
     onTickets(opts.tickets.snapshot())
+    onNotes(opts.notes.snapshot())
     onWorkflows(opts.workflows.snapshot())
     if (browser) onPages(browser.snapshot())
     if (computer) onComputer(computer.snapshot())
@@ -433,6 +439,7 @@ export function createWsHandler(opts: WsOptions) {
       closed = true
       opts.teams.off('teams', onTeams)
       opts.tickets.off('tickets', onTickets)
+      opts.notes.off('notes', onNotes)
       opts.workflows.off('workflows', onWorkflows)
       opts.workflows.off('notice', onNotice)
       opts.alerts?.off('alert', onAlert)

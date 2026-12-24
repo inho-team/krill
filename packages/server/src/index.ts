@@ -43,6 +43,8 @@ import { openStore } from './store.js'
 import { TaskStore } from './task-store.js'
 import { TaskWatch } from './task-watch.js'
 import { TeamsService } from './teams.js'
+import { NotesService } from './notes.js'
+import { mountReviewRoutes } from './review-routes.js'
 import { TicketsService } from './tickets.js'
 import { WorkflowsService } from './workflows.js'
 import { WorkflowEngine, type TicketEvent } from './workflow-engine.js'
@@ -54,6 +56,7 @@ import {
   type AgentSummary,
   type WhoAmI,
   type WorkflowsSnapshot,
+  type HostSummary,
 } from '@krill/protocol'
 import { TerminalRelay } from './terminal-relay.js'
 import { Terminals } from './terminals.js'
@@ -150,6 +153,8 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const hosts = new HostsService(store, deps, log, undefined, daemons)
   const teams = new TeamsService(store)
   const tickets = new TicketsService(store, teams)
+  const notes = new NotesService(store)
+  hosts.on('hosts', (list: HostSummary[]) => notes.keepHosts(list.map((h) => h.id)))
   const workflows = new WorkflowsService(store, {
     team: (id) => teams.team(id),
     member: (id) => teams.member(id),
@@ -161,7 +166,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   })
   teams.on('teamDeleted', (id: string) => workflows.dropOwner('team', id))
   const terminals = new Terminals({ deps, hosts, daemons, clientId: KRILL_CLIENT_ID })
-  const worktrees = new WorktreeService(hosts, deps, terminals)
+  const worktrees = new WorktreeService(hosts, deps, terminals, notes)
   const relay = new TerminalRelay({
     deps,
     connection: (id) => hosts.connection(id),
@@ -380,6 +385,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     phoneFit,
     teams,
     tickets,
+    notes,
     workflows,
     devices,
     alerts: alerter,
@@ -391,7 +397,9 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     log,
   }
   const tailscaleExec = opts.tailscale === undefined ? systemTailscaleExec() : opts.tailscale
+  const review = { hosts, notes, agents, deps }
   const external = new ExternalAccess({
+    review,
     calendar: opts.calendar,
     store,
     files,
@@ -416,6 +424,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   app.get('/api/v1/whoami', (c) => c.json({ kind: 'local' } satisfies WhoAmI))
   mountAdminLockRoutes(app, lock)
   mountWorktreeRoutes(app, worktrees)
+  mountReviewRoutes(app, review)
   mountComputerRoutes(app, computer)
   mountBrowserRoutes(app, browser, browserAgents, {
     picker: new BrowserPicker(browser, browserAgents),

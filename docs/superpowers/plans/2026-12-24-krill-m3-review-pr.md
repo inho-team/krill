@@ -70,11 +70,11 @@ export type GitCompare =
 
 **Files:** Create `packages/protocol/src/review.ts`, `packages/server/src/{review-notes,review-routes}.ts`, `apps/web/src/git/{notes.ts,NoteEditor.tsx,SendToAgent.tsx}`
 
-- [ ] 서버: 만들기, 고치기, 지우기, 보냄으로 바꾸기. 워크트리를 지우면 함께 지운다
-- [ ] 바뀌면 `notes.changed`를 알려 다른 화면이 다시 읽는다
-- [ ] 줄 번호를 눌러 고르고, 다른 번호를 눌러 범위를 넓힌다
-- [ ] 보낼 글을 미리 보이고 고칠 수 있게 한다. 기기가 받은 뒤에만 `sent`로 바꾼다
-- [ ] 코드가 `excerpt`와 다르면 "줄이 바뀌었어요"를 보인다
+- [x] 서버: 만들기, 고치기, 지우기, 보냄으로 바꾸기. 워크트리를 지우면 함께 지운다
+- [x] 바뀌면 `notes.changed`를 알려 다른 화면이 다시 읽는다
+- [x] 줄 번호를 눌러 고르고, 다른 번호를 눌러 범위를 넓힌다
+- [x] 보낼 글을 미리 보이고 고칠 수 있게 한다. 기기가 받은 뒤에만 `sent`로 바꾼다
+- [x] 코드가 `excerpt`와 다르면 "줄이 바뀌었어요"를 보인다
 
 ### Task 3: 변경 버리기
 

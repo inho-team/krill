@@ -19,6 +19,8 @@ export type GitPanelProps = {
   onOpenDiff(path: string, source: DiffSource): void
   /** App이 배지용으로 이미 읽고 있으면 그것을 쓴다. */
   view?: GitView
+  /** 변경 목록 위에 놓을 것(메모와 PR). */
+  review?: ReactNode
   /** 폰 전체 화면: 커밋 줄도 손가락 크기(44)로 그린다. */
   touch?: boolean
 }
@@ -67,7 +69,7 @@ export function GitPanel(props: GitPanelProps) {
 }
 
 /** 시안 4.4절 ①–⑥. 본문 padding 16, 세로 간격 14. */
-function GitPanelBody({ client, worktree, notify, onOpenDiff, view, touch }: GitPanelProps) {
+function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, touch }: GitPanelProps) {
   const { t } = useI18n()
   const own = useGit(client, view ? undefined : worktree, { full: true, onError: notify })
   const git = view ?? own
@@ -292,6 +294,7 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, touch }: Git
       </div>
 
       {/* ⑥ 변경·커밋 */}
+      {review}
       <ChangesTabs compare={compare} onChange={setCompare} touch={touch} />
       {compare && (
         <BranchCompare

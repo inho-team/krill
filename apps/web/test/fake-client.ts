@@ -26,6 +26,8 @@ import type {
   ServerMessage,
   SettingsPatch,
   TeamsSnapshot,
+  ReviewNote,
+  SendToAgent,
   TicketsSnapshot,
   WorkflowsSnapshot,
   TreeRepo,
@@ -152,6 +154,10 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   const wsnap = async (): Promise<WorkflowsSnapshot> => {
     if (workflowFail.error) throw workflowFail.error
     return { workflows: [...workflows.workflows], runs: [...workflows.runs] }
+  }
+  const review: { notes: ReviewNote[]; sent: ({ hostId: string } & SendToAgent)[]; fail?: Error } = {
+    notes: [],
+    sent: [],
   }
   const tickets: TicketsSnapshot = { tickets: [] }
   const tsnap = (): TicketsSnapshot => ({ tickets: [...tickets.tickets] })
@@ -496,6 +502,26 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     },
     calendar: mockCalendar(),
     schedule: mockSchedule(),
+    notes: {
+      create: async (input) => {
+        if (review.fail) throw review.fail
+        review.notes.push({ ...input, id: `note-${++nextId}`, state: 'draft', createdAt: nextId })
+        return { notes: [...review.notes] }
+      },
+      edit: async (id, text) => {
+        review.notes = review.notes.map((n) => (n.id === id ? { ...n, text, state: 'draft' as const } : n))
+        return { notes: [...review.notes] }
+      },
+      delete: async (id) => {
+        review.notes = review.notes.filter((n) => n.id !== id)
+        return { notes: [...review.notes] }
+      },
+    },
+    sendToAgent: async (hostId, a) => {
+      review.sent.push({ hostId, ...a })
+      if (review.fail) throw review.fail
+      return { sessionId: 'sessionId' in a.to ? a.to.sessionId : 'sess-new' }
+    },
     tickets: {
       list: async () => tsnap(),
       create: async (input) => {
@@ -576,6 +602,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   return {
     client,
     worktrees,
+    review,
     lock,
     deviceCalls,
     deviceLists,

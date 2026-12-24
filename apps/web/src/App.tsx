@@ -34,6 +34,7 @@ import { StatusBar } from './chrome/StatusBar.js'
 import { tabMenuItems, type MenuItem } from './chrome/tab-menu.js'
 import { TabRow } from './chrome/TabRow.js'
 import { FilesPanel } from './git/FilesPanel.js'
+import { NotesBar } from './git/NotesBar.js'
 import { GitPanel } from './git/GitPanel.js'
 import { useGit } from './git/useGit.js'
 import { useI18n, type Lang } from './i18n/index.js'
@@ -577,6 +578,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 client={store.client}
                 worktree={selected}
                 view={git}
+                review={selected && <NotesBar store={store} worktree={selected} onOpened={closeDrawer} />}
                 notify={store.notify}
                 onOpenDiff={opening(
                   (path: string, source: DiffSource) => selected && store.openFile(selected, path, source),

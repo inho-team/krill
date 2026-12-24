@@ -99,11 +99,11 @@ function uniquePairs(a: string[], b: string[], aFrom: number, aTo: number, bFrom
 /** 보일 줄 묶음. 접힌 묶음은 from부터 count줄이다. */
 export type DiffPart = { from: number; count: number; folded: boolean }
 
-/** 바뀐 곳에서 context줄까지만 보이고 나머지는 접는다. */
-export function foldDiff(lines: DiffLine[], context = 3): DiffPart[] {
+/** 바뀐 곳과 keep이 고른 줄에서 context줄까지만 보이고 나머지는 접는다. */
+export function foldDiff(lines: DiffLine[], keep: (l: DiffLine) => boolean = () => false, context = 3): DiffPart[] {
   const show = new Uint8Array(lines.length)
   lines.forEach((l, i) => {
-    if (l.kind !== ' ') show.fill(1, Math.max(0, i - context), i + context + 1)
+    if (l.kind !== ' ' || keep(l)) show.fill(1, Math.max(0, i - context), i + context + 1)
   })
   const parts: DiffPart[] = []
   for (let i = 0; i < lines.length;) {

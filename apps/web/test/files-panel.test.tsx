@@ -53,7 +53,7 @@ test('file view shows content and a truncation note', async () => {
   const fake = fakeClient()
   render(
     <I18nProvider lang="en">
-      <FileView client={fake.client} tab={{ id: 'f', kind: 'file', ...REF, path: 'big.log' }} notify={() => {}} />
+      <FileView store={createKrillStore(fake.client)} tab={{ id: 'f', kind: 'file', ...REF, path: 'big.log' }} />
     </I18nProvider>,
   )
   await flush()
@@ -66,9 +66,8 @@ test('diff view shows changed lines and binary note', async () => {
   const { unmount } = render(
     <I18nProvider lang="en">
       <FileView
-        client={fake.client}
+        store={createKrillStore(fake.client)}
         tab={{ id: 'f', kind: 'file', ...REF, path: 'a.md', diff: { staged: false } }}
-        notify={() => {}}
       />
     </I18nProvider>,
   )
@@ -79,9 +78,8 @@ test('diff view shows changed lines and binary note', async () => {
   render(
     <I18nProvider lang="en">
       <FileView
-        client={fake.client}
+        store={createKrillStore(fake.client)}
         tab={{ id: 'g', kind: 'file', ...REF, path: 'x.png', diff: { staged: false } }}
-        notify={() => {}}
       />
     </I18nProvider>,
   )
@@ -143,7 +141,7 @@ test('binary file shows a note', async () => {
   fake.client.files.read = async (_h, _w, path) => ({ path, content: '', truncated: false, size: 0, binary: true })
   render(
     <I18nProvider lang="en">
-      <FileView client={fake.client} tab={{ id: 'f', kind: 'file', ...REF, path: 'x.png' }} notify={() => {}} />
+      <FileView store={createKrillStore(fake.client)} tab={{ id: 'f', kind: 'file', ...REF, path: 'x.png' }} />
     </I18nProvider>,
   )
   await flush()

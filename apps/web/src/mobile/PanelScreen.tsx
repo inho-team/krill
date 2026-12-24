@@ -1,5 +1,6 @@
 import type { KrillStore, WorktreeRef } from '../api/store.js'
 import { FilesPanel } from '../git/FilesPanel.js'
+import { NotesBar } from '../git/NotesBar.js'
 import { GitPanel } from '../git/GitPanel.js'
 import { useGit } from '../git/useGit.js'
 import { useI18n } from '../i18n/index.js'
@@ -50,6 +51,7 @@ export function PanelScreen({ store, kind, onBack, onOpened }: Props) {
                 worktree={ref}
                 notify={store.notify}
                 touch
+                review={<NotesBar store={store} worktree={ref} touch onOpened={onOpened} />}
                 onOpenDiff={(path, source) => {
                   store.openFile(ref, path, source)
                   onOpened()
