@@ -534,6 +534,41 @@ export async function readToolOutput(conn: OrcaConnection, sessionId: string, it
   return { text: output.head, ...(output.truncated ? { totalBytes: output.byteLength } : {}) }
 }
 
+// 스킬 검색은 세션을 만들지 않는다. 호스트가 에이전트별로 걸러 준 목록만 사용한다.
+export async function workspaceSkills(conn: OrcaConnection, worktreeId: string, agent: string): Promise<AgentCommands> {
+  const method = 'skills.discover'
+  const r = await call(conn, method, { worktreeId, agent, compact: true }, 10000)
+  if (r.compact !== true || !Array.isArray(r.skills))
+    throw badShape(method, {}, '에이전트별 스킬 목록을 확인할 수 없다.')
+  const commands: AgentCommands['commands'] = []
+  const seen = new Set<string>()
+  const safe = (value: unknown): value is string =>
+    typeof value === 'string' && value.length <= 200 && /^[\p{L}\p{N}_][\p{L}\p{N}\p{M}_.:-]*$/u.test(value)
+  for (const row of r.skills) {
+    if (!isObj(row)) continue
+    const folder =
+      typeof row.directoryPath === 'string' ? row.directoryPath.split(/[\\/]/).filter(Boolean).at(-1) : undefined
+    const name = row.pluginName
+      ? safe(row.pluginName) && safe(folder)
+        ? row.pluginName + ':' + folder
+        : undefined
+      : safe(row.name)
+        ? row.name
+        : folder
+    if (!safe(name) || seen.has(name)) continue
+    seen.add(name)
+    const description =
+      typeof row.description === 'string'
+        ? row.description
+            .replace(/[\p{Cc}\p{Cf}]+/gu, ' ')
+            .trim()
+            .slice(0, 240)
+        : ''
+    commands.push({ kind: 'skill', name, ...(description ? { description } : {}) })
+  }
+  return { commands, pending: false }
+}
+
 // 웹에는 메뉴에 쓰는 필드만 보내고 호스트의 스킬 경로는 남겨 둔다.
 export async function agentCommands(conn: OrcaConnection, sessionId: string): Promise<AgentCommands> {
   const method = 'agentSession.commands'

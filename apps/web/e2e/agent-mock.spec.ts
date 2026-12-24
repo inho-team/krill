@@ -773,3 +773,16 @@ test('Orca와 같은 간격으로 도구 묶음을 배치하고 초안을 유지
   await expect(box).toHaveValue('Keep this draft')
   await expect(pane.locator('.chat-reply')).toHaveCount(0)
 })
+
+test('첫 메시지를 보내기 전에도 Claude 플러그인 스킬을 선택한다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=ko')
+  await page.getByRole('button', { name: '새 탭', exact: true }).click()
+  const menu = page.getByRole('menu')
+  await menu.getByLabel('에이전트를 시작할 워크트리').selectOption({ index: 1 })
+  await menu.getByRole('menuitem', { name: /Claude Code/ }).click()
+  const box = page.locator('[data-composer] textarea')
+  await box.fill('/review')
+  await page.getByRole('option', { name: /studio:review-ui/ }).click()
+  await expect(box).toHaveValue('/studio:review-ui ')
+  await expect(page.locator('[data-item=user]')).toHaveCount(0)
+})

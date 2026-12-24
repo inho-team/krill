@@ -22,6 +22,7 @@ export {
   agentSessionSendBodyFingerprint,
   structuredAgentSessionMessageSendMutation,
 } from '../../../docs/references/orca/src/shared/agent-session/requests/structured-agent-session-send-mutation'
+export { getAgentSlashCommands } from '../../../docs/references/orca/src/shared/native-chat/input/commands/native-chat-slash-commands'
 export { recognizeAgentProcess } from '../../../docs/references/orca/src/shared/agent-status/process/agent-process-recognition'
 // 터널(network.portForward) 클라이언트 표면. 모듈 상태를 가르지 않으려고 같은 묶음에 둔다.
 export { BrowserNetworkTunnelClient } from '../../../docs/references/orca/src/main/browser/network/tunnels/browser-network-tunnel-client'

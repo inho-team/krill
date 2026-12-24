@@ -302,7 +302,9 @@ export function AgentPane({
         }}
         onDraftInput={marker.dismiss}
         suggestion={active && settings.promptSuggestions ? view.promptSuggestion : undefined}
-        {...(worktreeId && active && !offline && !ended ? { files: store.client.files, hostId, worktreeId } : {})}
+        {...(worktreeId && active && !offline && !ended
+          ? { files: store.client.files, skills: store.workspaceSkills, hostId, worktreeId }
+          : {})}
         {...(sessionId && active && !offline && !ended ? { commands: store.agentCommands, hostId, sessionId } : {})}
         agent={tab.agent}
         fixedModel={!!tab.assistant && !sessionId}

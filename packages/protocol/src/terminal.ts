@@ -1,4 +1,4 @@
-import type { AgentItem } from './agent.js'
+import type { AgentCommand, AgentItem } from './agent.js'
 import * as z from 'zod'
 import { HostSummary } from './hosts.js'
 
@@ -10,6 +10,7 @@ export type TerminalBinding = z.infer<typeof Binding>
 export type TerminalConversation = TerminalBinding & {
   agent: string
   status: 'idle' | 'working' | 'attention'
+  commands?: AgentCommand[]
   items?: AgentItem[]
   limited?: boolean
   source?: string

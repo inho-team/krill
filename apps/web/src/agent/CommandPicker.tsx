@@ -10,6 +10,8 @@ export type CommandSource = MentionSource & {
   agent: string
   hostId?: string
   sessionId?: string
+  builtins?: AgentCommand[]
+  skills?: (hostId: string, worktreeId: string, agent: 'claude' | 'codex') => Promise<AgentCommands>
   commands?: (hostId: string, sessionId: string) => Promise<AgentCommands>
 }
 
@@ -22,7 +24,7 @@ export function useCommandPicker(
   setText: (s: string) => void,
   disabled: boolean,
 ) {
-  const { agent, hostId, sessionId, commands } = source
+  const { agent, hostId, sessionId, commands, skills, worktreeId } = source
   const { t } = useI18n()
   const id = useId()
   const [caret, setCaret] = useState(-1)
@@ -30,25 +32,35 @@ export function useCommandPicker(
   const [result, setResult] = useState<Result>()
   const selected = useRef<HTMLButtonElement>(null)
   const codex = agent === 'codex'
-  const scope = JSON.stringify([hostId, sessionId, agent])
+  const scope = JSON.stringify([hostId, sessionId, worktreeId, agent])
+  const available = sessionId ? commands : worktreeId && (agent === 'codex' || agent === 'claude') && skills
   const trigger =
-    caret >= 0 && !disabled && commands && sessionId && hostId ? commandTrigger(text, caret, codex) : undefined
+    caret >= 0 && !disabled && (available || source.builtins?.length) && hostId
+      ? commandTrigger(text, caret, codex)
+      : undefined
   const mention =
     caret >= 0 && !disabled && source.files && source.worktreeId && hostId ? mentionTrigger(text, caret) : undefined
   const found = useMentions(source, hostId, mention?.query)
   const open = !!trigger || !!mention
-  const commandOpen = !!trigger
+  const commandOpen = !!trigger && !!available
   const own = result?.scope === scope ? result : undefined
   const expires = own?.expires ?? 0
   useEffect(() => {
-    if (!commandOpen || !commands || !hostId || !sessionId) return
+    if (!commandOpen || !hostId) return
+    const load =
+      sessionId && commands
+        ? () => commands(hostId, sessionId)
+        : !sessionId && worktreeId && skills && (agent === 'codex' || agent === 'claude')
+          ? () => skills(hostId, worktreeId, agent)
+          : null
+    if (!load) return
     let live = true
     let timer: ReturnType<typeof setTimeout>
     let failures = 0
     const deadline = Date.now() + 330000
     const read = async () => {
       try {
-        const catalog = await commands(hostId, sessionId)
+        const catalog = await load()
         if (!live) return
         failures = 0
         setResult({ scope, catalog, expires: catalog.pending ? 0 : Date.now() + 60000 })
@@ -71,11 +83,11 @@ export function useCommandPicker(
       live = false
       clearTimeout(timer)
     }
-  }, [commandOpen, commands, hostId, sessionId, scope, expires])
+  }, [commandOpen, commands, skills, hostId, sessionId, worktreeId, agent, scope, expires])
   const items: (Mention | AgentCommand)[] = mention
     ? (found?.items ?? [])
-    : trigger && own?.catalog
-      ? matchingCommands(own.catalog.commands, trigger)
+    : trigger
+      ? matchingCommands([...(source.builtins ?? []), ...(own?.catalog?.commands ?? [])], trigger)
       : []
   const current =
     items[index] && !items[index]?.unavailableReason ? index : items.findIndex((item) => !item.unavailableReason)
@@ -123,7 +135,10 @@ export function useCommandPicker(
       } while (items[next]?.unavailableReason)
       setIndex(next)
     } else if ((e.key === 'Enter' || e.key === 'Tab') && current >= 0) choose(items[current]!)
-    else if (e.key !== 'Enter' || (!items.length && (mention ? found : own?.catalog && !own.catalog.pending)))
+    else if (
+      e.key !== 'Enter' ||
+      (!items.length && (mention ? found : !commandOpen || (own?.catalog && !own.catalog.pending)))
+    )
       return false
     e.preventDefault()
     e.stopPropagation()
@@ -184,12 +199,12 @@ export function useCommandPicker(
         ? !items.length && (
             <div role="status">{t(found?.failed ? 'mention.failed' : found ? 'mention.empty' : 'mention.loading')}</div>
           )
-        : (own?.failed || !own?.catalog || own.catalog.pending || !items.length) && (
+        : ((commandOpen && (own?.failed || !own?.catalog || own.catalog.pending)) || !items.length) && (
             <div role="status">
               {t(
                 own?.failed
                   ? 'command.failed'
-                  : !own?.catalog || own.catalog.pending
+                  : commandOpen && (!own?.catalog || own.catalog.pending)
                     ? 'command.loading'
                     : 'command.empty',
               )}

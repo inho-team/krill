@@ -623,6 +623,7 @@ export const en = {
   'agent.cancelReply': 'Cancel reply',
   'agent.yesterday': 'Yesterday {time}',
   'agent.toTop': 'Scroll this message to top',
+  'agent.skillPlaceholder': 'Ask anything, @ to mention files, / for skills',
   'agent.fullPlaceholder': 'Ask anything, @ to mention files, / for commands',
   'agent.placeholder': 'Ask {agent} anything',
   'agent.send': 'Send',

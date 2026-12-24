@@ -20,6 +20,7 @@ vi.mock('../src/rpc.js', async (orig) => {
 
 const {
   agentCommands,
+  workspaceSkills,
   changeQueue,
   clearAgentSession,
   createAgentStatusCallbacks,
@@ -449,4 +450,30 @@ test('시작 시각은 호스트가 준 값을 쓰고 추천의 생략과 해제
   expect(batches[0]).toMatchObject({ promptSuggestion })
   expect(batches[1]).not.toHaveProperty('promptSuggestion')
   expect(batches[2]).toMatchObject({ promptSuggestion: null })
+})
+
+test('세션이 없는 스킬 검색은 워크트리와 에이전트로 범위를 정하고 플러그인 경로를 제거한다', async () => {
+  reply = {
+    compact: true,
+    roots: ['/private'],
+    skills: [
+      { name: 'review', description: '설명\n두 번째 줄', skillFilePath: '/private/review/SKILL.md' },
+      { name: 'review', description: '중복' },
+      { name: 'plugin title', pluginName: 'studio', directoryPath: 'C:\\secret\\draw', skillFilePath: 'local' },
+      { name: '/wrong' },
+      { name: 'unsafe\nname' },
+      { name: '$.x' },
+      { name: 'a', pluginName: '../../x', directoryPath: 'tool' },
+    ],
+  }
+  expect(await workspaceSkills({}, 'w', 'claude')).toEqual({
+    pending: false,
+    commands: [
+      { kind: 'skill', name: 'review', description: '설명 두 번째 줄' },
+      { kind: 'skill', name: 'studio:draw' },
+    ],
+  })
+  expect(calls).toEqual([{ method: 'skills.discover', params: { worktreeId: 'w', agent: 'claude', compact: true } }])
+  reply = { skills: [{ name: 'unfiltered' }] }
+  await expect(workspaceSkills({}, 'w', 'codex')).rejects.toThrow()
 })

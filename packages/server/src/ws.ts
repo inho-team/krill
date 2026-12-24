@@ -19,7 +19,13 @@ import { WebSocketServer, type WebSocket } from 'ws'
 import { terminalWatches } from './terminal-live.js'
 import { terminalConversation } from './terminal-chat.js'
 import { instructions } from './assistant.js'
-import { agentCommands, agentPermissionModes, olderAgentPage, readToolOutput } from '@pitter/orca-client'
+import {
+  workspaceSkills,
+  agentCommands,
+  agentPermissionModes,
+  olderAgentPage,
+  readToolOutput,
+} from '@pitter/orca-client'
 import { sendWithFiles, startSession, type HeldFiles } from './agent-files.js'
 import type { AgentRelay } from './agent-relay.js'
 import type { AgentStatusWatcher } from './agent-status.js'
@@ -401,6 +407,11 @@ export function createWsHandler(opts: WsOptions) {
             revision: a.revision,
             output,
           })
+          return
+        }
+        case 'agent.skills': {
+          const catalog = await workspaceSkills(conn, a.worktreeId, a.agent)
+          send({ ...a, type: 'agent.skillsResult', catalog })
           return
         }
         case 'agent.commands': {

@@ -521,6 +521,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         break
       }
       case 'agent.toolResult':
+      case 'agent.skillsResult':
       case 'agent.commandsResult':
       case 'agent.olderPage':
       case 'terminal.conversation':
@@ -1124,6 +1125,30 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         ...(m ? { memberId: m.id } : {}),
         ...(s?.worktreeId ? { worktreeId: s.worktreeId } : {}),
       })
+    },
+    workspaceSkills: async (hostId: string, worktreeId: string, agent: 'codex' | 'claude') => {
+      if (state.disconnected) throw new Error('서버에 다시 연결하고 있습니다.')
+      const reqId = newId('req')
+      const timer = setTimeout(
+        () => pendingAgent.get(reqId)?.reject(new Error('스킬 목록을 불러오지 못했습니다.')),
+        12000,
+      )
+      try {
+        const result = request(reqId)
+        client.send({ v: 1, type: 'agent.skills', hostId, worktreeId, agent, reqId })
+        const page = await result
+        if (
+          page.type !== 'agent.skillsResult' ||
+          page.hostId !== hostId ||
+          page.worktreeId !== worktreeId ||
+          page.agent !== agent
+        )
+          throw new Error('다른 워크트리나 에이전트의 스킬 목록입니다.')
+        return page.catalog
+      } finally {
+        clearTimeout(timer)
+        pendingAgent.delete(reqId)
+      }
     },
     agentCommands: async (hostId: string, sessionId: string) => {
       if (state.disconnected) throw new Error('서버에 다시 연결하고 있습니다.')

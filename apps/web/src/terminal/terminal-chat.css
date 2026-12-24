@@ -30,7 +30,7 @@
   padding: 8px 16px 16px;
   box-sizing: border-box;
 }
-.terminal-compose [role] {
+.terminal-compose > [role] {
   color: var(--muted);
   margin-bottom: 8px;
 }
@@ -38,6 +38,8 @@
   color: var(--redtext);
 }
 .terminal-compose [data-composer] {
+  position: relative;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
   padding: 6px;
   background: var(--chat-composer);
   border: 1px solid var(--chat-composer-line);

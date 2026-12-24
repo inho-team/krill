@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { openAgentRow } from './fixtures/open-agents.js'
-import { terminalChatTarget, readTerminalChat, sendTerminalChat } from '../src/terminal-chat.js'
+import { terminalCommands, terminalChatTarget, readTerminalChat, sendTerminalChat } from '../src/terminal-chat.js'
 
 const rpc = vi.hoisted(() => ({ call: vi.fn(), raw: vi.fn() }))
 vi.mock('../src/rpc.js', async (orig) => ({
@@ -112,4 +112,12 @@ test('호스트가 프로세스의 생존을 확인하지 못하거나 관측한
     expect(await terminalChatTarget({}, 't')).toBeNull()
   }
   expect(sent()).toHaveLength(0)
+})
+
+test('고정한 Orca 명령 목록에서 터미널로 돌아갈 명령을 엔진별로 구분한다', () => {
+  const codex = terminalCommands('codex')
+  expect(codex.find((c) => c.name === 'review')?.opensInTerminal).toBe(true)
+  expect(terminalCommands('claude').find((c) => c.name === 'review')?.opensInTerminal).toBeUndefined()
+  expect(terminalCommands('claude')).toContainEqual(expect.objectContaining({ name: 'status', opensInTerminal: true }))
+  expect(terminalCommands('unknown')).toEqual([])
 })

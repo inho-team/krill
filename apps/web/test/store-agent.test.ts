@@ -257,3 +257,15 @@ test('명령 목록은 요청한 세션의 응답만 받는다', async () => {
   fake.emit({ ...message, type: 'agent.commandsResult', sessionId: 's2', catalog: { commands: [], pending: false } })
   await expect(result).rejects.toThrow('다른 세션')
 })
+
+test.each([{ worktreeId: 'w2' }, { hostId: 'h2' }, { agent: 'claude' as const }])(
+  '스킬 목록에서 다른 대상의 응답을 버린다 %o',
+  async (change) => {
+    const { fake, store } = await setup()
+    const result = store.workspaceSkills('h1', 'w1', 'codex')
+    const message = fake.sent.at(-1)!
+    if (message.type !== 'agent.skills') throw new Error('스킬 요청이 없다.')
+    fake.emit({ ...message, ...change, type: 'agent.skillsResult', catalog: { commands: [], pending: false } })
+    await expect(result).rejects.toThrow('다른 워크트리')
+  },
+)

@@ -1,3 +1,5 @@
+import { orca } from './orca-runtime.js'
+import type { AgentCommand } from '@pitter/protocol'
 import { watchTerminalPage, type LiveSink } from './terminal-live.js'
 import { readTerminalPage } from './terminal-history.js'
 import * as z from 'zod'
@@ -5,6 +7,20 @@ import { OrcaRpcError, transportError } from './errors.js'
 import { callOrca, type OrcaConnection } from './rpc.js'
 import { readAgent } from './agent-messages.js'
 import { listOpenAgents } from './open-agents.js'
+
+// Orca가 직접 처리하거나 작성창에서만 답할 수 있는 명령은 PTY로 전달하지 않는다.
+export function terminalCommands(agent: string): AgentCommand[] {
+  if (agent !== 'claude' && agent !== 'codex') return []
+  return orca
+    .getAgentSlashCommands(agent)
+    .filter((row) => !row.orcaOwned && row.reply !== 'composer')
+    .map((row) => ({
+      kind: 'command',
+      name: row.name,
+      ...(row.description ? { description: row.description } : {}),
+      ...(row.opensInTerminal ? { opensInTerminal: true } : {}),
+    }))
+}
 
 const Show = z.object({
   terminal: z.object({

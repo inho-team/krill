@@ -752,6 +752,21 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         }),
     },
     send: (m: ClientMessage) => {
+      if (m.type === 'agent.skills')
+        emit({
+          ...m,
+          type: 'agent.skillsResult',
+          catalog: {
+            pending: false,
+            commands: [
+              {
+                kind: 'skill',
+                name: m.agent === 'codex' ? 'review-ui' : 'studio:review-ui',
+                description: 'Check accessibility',
+              },
+            ],
+          },
+        })
       if (m.type === 'agent.commands')
         emit({
           ...m,
@@ -945,6 +960,14 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
                   incarnation: 'mock',
                   agent: 'codex',
                   status: 'idle',
+                  ...(action.kind === 'probe'
+                    ? {
+                        commands: [
+                          { kind: 'command' as const, name: 'status', opensInTerminal: true as const },
+                          { kind: 'command' as const, name: 'review', opensInTerminal: true as const },
+                        ],
+                      }
+                    : {}),
                   ...(action.kind === 'read'
                     ? {
                         items: items.slice(start, end),

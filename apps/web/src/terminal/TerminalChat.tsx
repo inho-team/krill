@@ -2,7 +2,8 @@ import { ReplyPreview } from '../agent/ReplyPreview.js'
 import { replyTarget, replyText, revealMessage, type ReplyTarget } from '../agent/reply.js'
 import type { TerminalConversation } from '@pitter/protocol'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { Pane, PitterStore } from '../api/store.js'
+import { useCommandPicker } from '../agent/CommandPicker.js'
+import { worktreeOf, type Pane, type PitterStore } from '../api/store.js'
 import { AgentItems } from '../agent/AgentItems.js'
 import { EngineMark, engineOf } from '../agent/EngineMark.js'
 import { Transcript } from '../agent/Transcript.js'
@@ -187,7 +188,17 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
       setSending(false)
     }
   }
+  const worktreeId =
+    open && active && !offline && !problem
+      ? (worktreeOf(store.get(), hostId, terminalId)?.worktreeId ?? pane.worktreeId)
+      : undefined
   return {
+    picker: {
+      agent: target?.agent ?? '',
+      ...(open && active && !offline && !problem && target?.commands ? { builtins: target.commands } : {}),
+      hostId,
+      ...(worktreeId ? { worktreeId, files: store.client.files, skills: store.workspaceSkills } : {}),
+    },
     target,
     open,
     view,
@@ -238,6 +249,7 @@ export function TerminalChat({
   const log = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const { target, open, view, draft, problem, history } = chat
+  const picker = useCommandPicker(chat.picker, box, draft, chat.setDraft, !open || chat.sending)
   const earlier = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const root = scroller.current
@@ -299,7 +311,11 @@ export function TerminalChat({
   const label = t(open ? 'term.toTerminal' : 'term.toChat')
   const send = () =>
     void chat.send().then((ok) => {
-      if (ok) {
+      if (ok && target.commands?.some((c) => c.opensInTerminal && draft.trim() === '/' + c.name)) {
+        const focused = box.current?.closest('.terminal-chat')?.contains(document.activeElement)
+        chat.toggle()
+        if (focused) requestAnimationFrame(onReturn)
+      } else if (ok) {
         stick.follow()
         stick.settle()
       }
@@ -393,7 +409,8 @@ export function TerminalChat({
               <div role="status">{t('term.attention')}</div>
             ) : null}
             {chat.tooLong && <div role="alert">{t('agent.quoteLimit')}</div>}
-            <div data-composer>
+            <div data-composer data-desktop={mobile ? undefined : true}>
+              {picker.menu}
               {chat.reply && (
                 <ReplyPreview
                   reply={chat.reply}
@@ -407,15 +424,34 @@ export function TerminalChat({
               )}
               <textarea
                 ref={box}
+                {...picker.aria}
+                onBlur={picker.dismiss}
+                onSelect={(e) => picker.update(e.currentTarget)}
+                onCompositionStart={picker.dismiss}
+                onCompositionEnd={(e) => picker.update(e.currentTarget)}
                 rows={1}
                 aria-label={t('agent.placeholder', { agent: name })}
-                placeholder={t('agent.placeholder', { agent: name })}
+                placeholder={
+                  chat.picker.worktreeId && (target.agent === 'codex' || target.agent === 'claude')
+                    ? t('agent.fullPlaceholder')
+                    : t('agent.placeholder', { agent: name })
+                }
                 value={draft}
                 maxLength={64000}
                 readOnly={chat.sending}
-                onChange={(e) => chat.setDraft(e.target.value)}
+                onChange={(e) => {
+                  chat.setDraft(e.target.value)
+                  picker.update(e.currentTarget)
+                }}
                 onKeyDown={(e) => {
-                  if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return
+                  if (
+                    e.nativeEvent.isComposing ||
+                    e.keyCode === 229 ||
+                    picker.key(e) ||
+                    e.key !== 'Enter' ||
+                    e.shiftKey
+                  )
+                    return
                   e.preventDefault()
                   send()
                 }}

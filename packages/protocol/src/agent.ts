@@ -109,6 +109,7 @@ export type AgentSummary = {
 }
 
 export type AgentCommand = {
+  opensInTerminal?: true
   kind: 'command' | 'skill'
   name: string
   displayName?: string
@@ -211,6 +212,16 @@ export const agentClientMessages = [
     itemId: z.string().min(1),
     revision: z.number().int().nonnegative(),
   }),
+  z
+    .object({
+      v: z.literal(1),
+      type: z.literal('agent.skills'),
+      reqId: z.string(),
+      hostId: z.string(),
+      worktreeId: z.string().min(1),
+      agent: z.enum(['claude', 'codex']),
+    })
+    .strict(),
   z.object({ v: z.literal(1), type: z.literal('agent.commands'), reqId: z.string(), ...S }).strict(),
   z.object({ v: z.literal(1), type: z.literal('agent.older'), reqId: z.string(), ...S, cursor: HistoryCursor }),
   z.object({ v: z.literal(1), type: z.literal('agent.attach'), reqId: z.string(), ...S }),
@@ -279,6 +290,15 @@ export const agentClientMessages = [
 
 /** 서버 → 화면(에이전트) */
 export type AgentServerMessage =
+  | {
+      v: 1
+      type: 'agent.skillsResult'
+      reqId: string
+      hostId: string
+      worktreeId: string
+      agent: 'claude' | 'codex'
+      catalog: AgentCommands
+    }
   | { v: 1; type: 'agent.commandsResult'; reqId: string; hostId: string; sessionId: string; catalog: AgentCommands }
   | { v: 1; type: 'agents.changed'; hostId: string; sessions: AgentSummary[]; available: string[] }
   /** 터미널 에이전트의 질문은 들어 있지 않다. */

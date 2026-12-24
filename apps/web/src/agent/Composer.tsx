@@ -284,8 +284,8 @@ export function Composer(p: Props) {
             suggestion?.text ??
             (dragging
               ? t('attach.drop')
-              : p.files && p.commands
-                ? t('agent.fullPlaceholder')
+              : p.files && (p.commands || (p.skills && (p.agent === 'claude' || p.agent === 'codex')))
+                ? t(p.commands ? 'agent.fullPlaceholder' : 'agent.skillPlaceholder')
                 : t('agent.placeholder', { agent: p.agentName }))
           }
           onPaste={(e) => {

@@ -1,4 +1,10 @@
-import { resolveTerminalChat, readTerminalChat, sendTerminalChat, type OrcaConnection } from '@pitter/orca-client'
+import {
+  terminalCommands,
+  resolveTerminalChat,
+  readTerminalChat,
+  sendTerminalChat,
+  type OrcaConnection,
+} from '@pitter/orca-client'
 import type { AgentItem, TerminalChatAction, TerminalConversation } from '@pitter/protocol'
 
 /** 전환만으로 셸을 시작하거나 글을 보내지 않는다. 매번 현재 연결에서 대상 칸을 다시 찾는다. */
@@ -16,13 +22,14 @@ export async function terminalConversation(
   if (!resolved || !connected()) return null
   const { target, readPage } = resolved
   if (action.kind === 'probe') {
+    const preview = { ...target, commands: terminalCommands(target.agent) }
     // 대화 ID가 있어도 제공자가 기록을 지원하지 않거나 경로가 아직 없을 수 있다.
     try {
       await readTerminalChat(conn, target.sessionId, 1)
-      return connected() ? target : null
+      return connected() ? preview : null
     } catch {
       const page = await readPage().catch(() => null)
-      return page && connected() ? target : null
+      return page && connected() ? preview : null
     }
   }
   if (target.sessionId !== action.binding.sessionId || target.incarnation !== action.binding.incarnation) return null

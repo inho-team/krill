@@ -147,6 +147,9 @@ export type OrcaBundle = {
     wanted: () => boolean
   }): Promise<OrcaVisualImages | 'abandoned'>
   composeNativeChatVisualPage(html: string, images: OrcaVisualImages, labels: OrcaVisualImageLabels): string
+  getAgentSlashCommands(
+    agent: string,
+  ): readonly { name: string; description?: string; opensInTerminal?: true; reply?: string; orcaOwned?: true }[]
   recognizeAgentProcess(processName: string | null | undefined): { agent: string } | null
   getDiskBaselineSignature(content: string): string
   getWrittenContentDiskSignature(content: string): string

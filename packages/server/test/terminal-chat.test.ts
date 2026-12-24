@@ -1,7 +1,12 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { ClientMessage } from '@pitter/protocol'
 import { terminalConversation } from '../src/terminal-chat.js'
-const mocks = vi.hoisted(() => ({ resolveTerminalChat: vi.fn(), readTerminalChat: vi.fn(), sendTerminalChat: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  terminalCommands: () => [{ kind: 'command', name: 'status', opensInTerminal: true }],
+  resolveTerminalChat: vi.fn(),
+  readTerminalChat: vi.fn(),
+  sendTerminalChat: vi.fn(),
+}))
 vi.mock('@pitter/orca-client', () => mocks)
 const caps = ['terminal.agent-id.v1', 'terminal.send-approval-guard.v1']
 const binding = { sessionId: 's', incarnation: 'i' }
@@ -60,7 +65,7 @@ test('전환을 표시하기 전에 조회 가능한 기록인지 확인한다',
   expect(await probe()).toBeNull()
   expect(mocks.readTerminalChat).toHaveBeenCalledWith({}, 's', 1)
   mocks.readTerminalChat.mockResolvedValueOnce({ entries: [], limited: false })
-  expect(await probe()).toMatchObject(binding)
+  expect(await probe()).toMatchObject({ ...binding, commands: [{ name: 'status', opensInTerminal: true }] })
 })
 
 test('이전 기록 요청에 실패하면 최근 기록으로 대체하지 않는다', async () => {
