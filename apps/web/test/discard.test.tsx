@@ -17,7 +17,7 @@ async function open() {
       { path: 'a.md', status: 'M', area: 'unstaged', added: 1 },
       { path: 'b.md', status: 'M', area: 'staged', added: 1 },
       { path: 'new.md', status: 'U', area: 'untracked' },
-      { path: 'fight.md', status: 'M', area: 'unstaged', conflict: true },
+      { path: 'fight.md', status: 'M', area: 'unstaged', conflict: ['resolved'] },
     ],
   })
   const notify = vi.fn()

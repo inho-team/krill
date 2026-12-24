@@ -183,12 +183,12 @@ test('unresolved conflict blocks commit and says so', async () => {
   await setup({
     status: sampleStatus({
       operation: 'cherry-pick',
-      changes: [{ path: 'docs/a.md', status: 'M', area: 'staged', conflict: true }],
+      changes: [{ path: 'docs/a.md', status: 'M', area: 'staged', conflict: ['resolved'] }],
     }),
   })
   fireEvent.change(screen.getByLabelText('Commit message'), { target: { value: 'x' } })
   expect((screen.getByRole('button', { name: 'Commit' }) as HTMLButtonElement).disabled).toBe(true)
-  expect(screen.getByText(/Resolve conflicts in orca/)).toBeTruthy()
+  expect(screen.getByText(/Resolve the conflicts in Pitter on your computer/)).toBeTruthy()
 })
 
 test('conflicted action result is not shown as success', async () => {

@@ -1,4 +1,5 @@
 import type { PitterStore, WorktreeRef } from '../api/store.js'
+import { ConflictBar } from '../git/ConflictBar.js'
 import { FilesPanel } from '../git/FilesPanel.js'
 import { ReviewTools } from '../git/ReviewBar.js'
 import { COMMIT_FIELD, GitPanel } from '../git/GitPanel.js'
@@ -14,10 +15,12 @@ type Props = {
   onBack(): void
   /** 파일이나 diff 탭을 연 뒤(세션 화면으로 간다). */
   onOpened(): void
+  /** 등록한 폰은 충돌을 풀지 않는다(편집처럼 폰 앱에서 한다). */
+  readOnly: boolean
 }
 
 /** 데스크톱의 파일·Git 패널을 폰 전체 화면으로 연다. 기능을 두 벌 만들지 않는다. */
-export function PanelScreen({ store, kind, onBack, onOpened }: Props) {
+export function PanelScreen({ store, kind, onBack, onOpened, readOnly }: Props) {
   const { t } = useI18n()
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
@@ -51,6 +54,11 @@ export function PanelScreen({ store, kind, onBack, onOpened }: Props) {
                 worktree={ref}
                 notify={store.notify}
                 touch
+                conflict={
+                  readOnly
+                    ? undefined
+                    : (at) => <ConflictBar {...at} store={store} worktree={ref} touch onOpened={onOpened} />
+                }
                 review={(git) => (
                   <ReviewTools
                     store={store}

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { usePitter, type DiffSource, type PitterStore, type WorktreeRef } from '../api/store.js'
 import { CommitGraph } from '../git/CommitGraph.js'
 import { BranchCompare, ChangesTabs } from '../git/BranchCompare.js'
+import { ConflictBar } from '../git/ConflictBar.js'
 import { ChangeRow } from '../git/ChangeRow.js'
 import { ReviewTools } from '../git/ReviewBar.js'
 import { DiscardDialog } from '../git/DiscardDialog.js'
@@ -23,6 +24,8 @@ export function ChangesScreen(props: {
   onOpened?(): void
   /** 데스크톱 Git 패널의 모든 기능(브랜치, 파일별 스테이지, 커밋 동작)을 여는 화면으로 간다. */
   onAll?(): void
+  /** 등록한 폰은 충돌을 풀지 않는다(편집처럼 폰 앱에서 한다). */
+  readOnly?: boolean
 }) {
   // 워크트리가 바뀌면 커밋 메시지를 새로 시작한다.
   const selected = usePitter(props.store, (s) => s.selectedWorktree)
@@ -34,12 +37,14 @@ function ChangesBody({
   onBack,
   onOpened,
   onAll,
+  readOnly = false,
 }: {
   store: PitterStore
   onBack(): void
   /** 변경 파일 diff 탭을 연 뒤(세션 화면으로 간다). */
   onOpened?(): void
   onAll?(): void
+  readOnly?: boolean
 }) {
   const { t } = useI18n()
   const selected = usePitter(store, (s) => s.selectedWorktree)
@@ -111,6 +116,9 @@ function ChangesBody({
               <div style={{ color: 'var(--muted)', fontSize: 14 }}>{t('git.loading')}</div>
             ) : (
               <>
+                {!readOnly && (
+                  <ConflictBar store={store} worktree={ref} git={git} run={run} busy={busy} touch onOpened={onOpened} />
+                )}
                 <ReviewTools
                   store={store}
                   worktree={ref}
@@ -219,7 +227,7 @@ function ChangesBody({
                 />
                 {conflicts && (
                   <div style={{ fontSize: 13, color: 'var(--redtext)' }}>
-                    {t('git.conflicts', { op: status.operation })}
+                    {t(readOnly ? 'git.conflictsPhone' : 'git.conflicts')}
                   </div>
                 )}
                 <div style={{ display: 'flex', gap: 8 }}>

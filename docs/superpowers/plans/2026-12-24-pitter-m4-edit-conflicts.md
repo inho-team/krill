@@ -25,6 +25,9 @@
 | rebase는 `git.continueRebase`를 부른다 | 먼저 `inspect`로 멈춘 지점을 받아 `expected`로 넘긴다 | `expected`가 없으면 orca는 늘 `stale`로 거절한다 |
 | 파일을 지운다 | 확인 창에 되돌릴 수 없다고 밝힌다 | orca는 휴지통에 넣지 않고 지운다 |
 | 충돌 표시가 남았는지 화면이 확인한다 | 서버가 확인하고 `markers`로 답한다 | 폰 앱도 같은 확인을 거친다 |
+| 이어 하기의 확인은 rebase만 orca가 한다 | 서버가 네 작업 모두에서 `head`와 `run`을 먼저 대조한다 | merge·cherry-pick·revert는 orca가 작업 종류만 본다. 그 사이 다른 작업으로 바뀌면 그것을 커밋한다 |
+| `conflictOperation`으로 revert를 안다 | `git.conflict-operation.revert.v1`을 밝히고 읽는다 | 밝히지 않으면 orca가 멈춘 revert를 `unknown`으로 알린다 |
+| 있던 `여기로 rebase`를 그대로 쓴다 | 원격 브랜치가 붙은 커밋에서만 켜고 그 이름을 넘긴다 | orca는 커밋 id를 거절한다. 이 단추는 지금까지 늘 실패했다 |
 
 ## 지킬 것
 
@@ -83,10 +86,10 @@ type FileWriteResult = { state: 'saved'; version: string } | { state: 'conflict'
 
 ### Task 4: 충돌 해결
 
-- [ ] `GitStatus`에 멈춘 작업의 `run`, 충돌 파일에 고를 수 있는 해결 방법을 싣는다
-- [ ] 충돌 배너: 파일 열기, 해결함, 파일 남기기, 지우기, 이어 하기, 그만두기, 에이전트에게 맡기기
-- [ ] `<<<<<<<`가 남았으면 한 번 더 묻는다
-- [ ] merge, rebase, cherry-pick, revert를 세 기기에서 실제로 풀고 이어 간다
+- [x] `GitStatus`에 멈춘 작업의 `run`, 충돌 파일에 고를 수 있는 해결 방법을 싣는다
+- [x] 충돌 배너: 파일 열기, 해결함, 파일 남기기, 지우기, 이어 하기, 그만두기, 에이전트에게 맡기기
+- [x] `<<<<<<<`가 남았으면 한 번 더 묻는다
+- [x] merge, rebase, cherry-pick, revert를 세 기기에서 실제로 풀고 이어 간다
 
 ### Task 5: 확인과 기록
 

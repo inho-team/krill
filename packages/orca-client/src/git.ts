@@ -1,16 +1,18 @@
-import type {
-  GitAction,
-  GitActionResult,
-  GitBranch,
-  GitChangeStatus,
-  GitCommit,
-  GitCompare,
-  GitCompareFile,
-  GitComparePoints,
-  GitDiff,
-  GitHistory,
-  GitRef,
-  GitStatus,
+import {
+  PausedOperation,
+  type ConflictFix,
+  type GitAction,
+  type GitActionResult,
+  type GitBranch,
+  type GitChangeStatus,
+  type GitCommit,
+  type GitCompare,
+  type GitCompareFile,
+  type GitComparePoints,
+  type GitDiff,
+  type GitHistory,
+  type GitRef,
+  type GitStatus,
 } from '@pitter/protocol'
 import * as z from 'zod'
 import { OrcaRpcError } from './errors.js'
@@ -38,10 +40,13 @@ const StatusShape = z
           added: z.number().optional(),
           removed: z.number().optional(),
           conflictStatus: z.enum(['unresolved', 'resolved_locally']).optional(),
+          conflictKind: z.string().optional(),
+          submoduleRoot: z.string().optional(),
         })
         .passthrough(),
     ),
     conflictOperation: z.string(),
+    operationRunIdentity: z.string().nullish(),
     head: z.string().nullish(),
     branch: z.string().nullish(),
     upstreamStatus: z
@@ -128,9 +133,55 @@ const OutcomeShape = z
   })
   .passthrough()
 
+const StopShape = z.object({
+  head: z.string().nullable(),
+  step: z.string().nullable(),
+  incarnation: z.string().nullable(),
+})
+const ContinueRebaseShape = z
+  .object({
+    outcome: z.enum([
+      'inspected',
+      'completed',
+      'completed_autostash_conflict',
+      'conflicted',
+      'empty',
+      'stopped',
+      'failed',
+      'not_rebasing',
+      'stale',
+    ]),
+    message: z.string().optional(),
+    stop: StopShape.optional(),
+  })
+  .passthrough()
+const ContinueShape = z.union([OkShape, OutcomeShape])
+const RESOLUTION: Record<ConflictFix, string> = {
+  resolved: 'mark_resolved',
+  keep: 'keep_file',
+  delete: 'keep_deletion',
+}
+/** 커밋을 만드는 쓰기는 훅까지 돌린다. orca도 기한을 두지 않으므로 오래 기다린다. */
+const COMMIT_MS = 5 * 60_000
+/** orca가 원격을 받아 온 뒤 rebase하는 데 주는 시간(REBASE_FROM_BASE_RPC_TIMEOUT_MS). */
+const REBASE_MS = 135_000
+/** 확인한 뒤 멈춘 작업이 바뀌었을 때 orca가 오류 문구 앞에 붙이는 표지. */
+const RUN_CHANGED = 'ORCA_OPERATION_RUN_CHANGED'
+/** 이것을 밝히지 않으면 orca는 멈춘 revert를 unknown으로 알린다. */
+const REVERT_CAPABILITY = 'git.conflict-operation.revert.v1'
+const STALE: GitActionResult = { ok: true, note: 'stale' }
+
 const sel = (worktreeId: string) => `id:${worktreeId}`
 const Any = z.unknown()
 const shortBranch = (b: string | null | undefined) => (b ? b.replace(/^refs\/heads\//, '') : null)
+
+/** orca의 getConflictResolutions와 같은 규칙. */
+function fixesOf(e: z.infer<typeof StatusShape>['entries'][number]): ConflictFix[] {
+  if (!e.conflictKind || e.submoduleRoot !== undefined) return []
+  if (e.status === 'deleted') return ['delete']
+  if (e.conflictKind === 'deleted_by_us' || e.conflictKind === 'deleted_by_them') return ['keep', 'delete']
+  return ['resolved']
+}
 
 export function parseGitStatus(result: unknown): GitStatus {
   const r = expectShape('git.status', result, StatusShape)
@@ -141,6 +192,7 @@ export function parseGitStatus(result: unknown): GitStatus {
     ahead: r.upstreamStatus?.ahead ?? 0,
     behind: r.upstreamStatus?.behind ?? 0,
     operation: r.conflictOperation,
+    ...(r.operationRunIdentity !== undefined ? { run: r.operationRunIdentity } : {}),
     ...(r.didHitLimit || r.readError !== undefined ? { incomplete: true as const } : {}),
     changes: r.entries.map((e) => ({
       path: e.path,
@@ -149,7 +201,7 @@ export function parseGitStatus(result: unknown): GitStatus {
       ...(e.oldPath !== undefined ? { oldPath: e.oldPath } : {}),
       ...(e.added !== undefined ? { added: e.added } : {}),
       ...(e.removed !== undefined ? { removed: e.removed } : {}),
-      ...(e.conflictStatus === 'unresolved' ? { conflict: true } : {}),
+      ...(e.conflictStatus === 'unresolved' ? { conflict: fixesOf(e) } : {}),
     })),
   }
 }
@@ -252,6 +304,86 @@ async function discard(
   return { kept: r.keptWorktreePaths ?? [] }
 }
 
+/** 멈춘 작업을 이어 간다. 화면이 본 지점이 아니면 아무것도 하지 않는다. */
+async function resume(
+  conn: OrcaConnection,
+  worktreeId: string,
+  a: Extract<GitAction, { op: 'continue' }>,
+): Promise<GitActionResult> {
+  const worktree = sel(worktreeId)
+  const timeoutMs = COMMIT_MS
+  const now = await orcaGit.status(conn, worktreeId)
+  if (now.operation !== a.operation || now.head !== a.head || (now.run ?? null) !== (a.run ?? null)) return STALE
+  if (a.operation === 'merge') {
+    const r = await callOrca(conn, 'git.completeMerge', { worktree }, CommitShape, { timeoutMs })
+    if (!r.success) throw new OrcaRpcError('git.completeMerge', 'commit_failed', r.error ?? 'commit failed')
+    return { ok: true }
+  }
+  if (a.operation !== 'rebase') {
+    const method = 'git.sequencerContinue'
+    const r = await callOrca(conn, method, { worktree, operation: a.operation }, ContinueShape, { timeoutMs })
+    return 'outcome' in r ? outcome(method, r as z.infer<typeof OutcomeShape>) : { ok: true }
+  }
+  const method = 'git.continueRebase'
+  const at = await callOrca(conn, method, { worktree, action: 'inspect' }, ContinueRebaseShape)
+  if (at.stop?.head !== a.head) return STALE
+  const params = { worktree, action: 'continue', expected: at.stop }
+  const r = await callOrca(conn, method, params, ContinueRebaseShape, { timeoutMs })
+  switch (r.outcome) {
+    case 'completed':
+      return { ok: true }
+    case 'completed_autostash_conflict':
+      return { ok: true, note: 'autostash-conflict' }
+    case 'conflicted':
+      return { ok: true, note: 'conflicted' }
+    // rebase에서는 orca가 빈 커밋을 건너뛰어 주지 않는다.
+    case 'empty':
+      return { ok: true, note: 'rebase-empty' }
+    case 'stopped':
+      return { ok: true, note: 'stopped' }
+    case 'stale':
+    case 'not_rebasing':
+      return STALE
+    default:
+      throw new OrcaRpcError(method, r.outcome, r.message ?? r.outcome)
+  }
+}
+
+/** 멈춘 작업을 그만두고 시작하기 전으로 돌린다. run을 주면 그 작업일 때만 한다. */
+async function abort(
+  conn: OrcaConnection,
+  worktreeId: string,
+  a: Extract<GitAction, { op: 'abort' }>,
+): Promise<GitActionResult> {
+  const [method, extra] =
+    a.operation === 'merge'
+      ? ['git.abortMerge', {}]
+      : a.operation === 'rebase'
+        ? ['git.abortRebase', {}]
+        : ['git.sequencerAbort', { operation: a.operation }]
+  const params = { worktree: sel(worktreeId), ...extra, ...(a.run ? { expectedRunIdentity: a.run } : {}) }
+  try {
+    await callOrca(conn, method as string, params, OkShape, { timeoutMs: 60_000 })
+    return { ok: true }
+  } catch (e) {
+    if (e instanceof OrcaRpcError && e.message.includes(RUN_CHANGED)) return STALE
+    throw e
+  }
+}
+
+/** pull과 rebase는 충돌로 멈추면 오류를 낸다. 멈춘 것이 맞으면 오류 대신 알린다. */
+async function orConflicted(conn: OrcaConnection, worktreeId: string, run: () => Promise<GitActionResult>) {
+  try {
+    return await run()
+  } catch (e) {
+    if (!(e instanceof OrcaRpcError)) throw e
+    const now = await orcaGit.status(conn, worktreeId).catch(() => undefined)
+    const stopped = PausedOperation.safeParse(now?.operation).success && now!.changes.some((c) => c.conflict)
+    if (stopped) return { ok: true as const, note: 'conflicted' }
+    throw e
+  }
+}
+
 async function act(conn: OrcaConnection, worktreeId: string, a: GitAction): Promise<GitActionResult> {
   const worktree = sel(worktreeId)
   switch (a.op) {
@@ -270,10 +402,11 @@ async function act(conn: OrcaConnection, worktreeId: string, a: GitAction): Prom
     case 'push':
       await callOrca(conn, 'git.push', { worktree }, OkShape)
       return { ok: true }
-    case 'pull': {
-      const r = await callOrca(conn, 'git.pull', { worktree }, PullShape)
-      return r.autostashConflict ? { ok: true, note: 'autostash-conflict' } : { ok: true }
-    }
+    case 'pull':
+      return orConflicted(conn, worktreeId, async () => {
+        const r = await callOrca(conn, 'git.pull', { worktree }, PullShape)
+        return r.autostashConflict ? { ok: true, note: 'autostash-conflict' } : { ok: true }
+      })
     case 'fetch':
       await callOrca(conn, 'git.fetch', { worktree }, OkShape)
       return { ok: true }
@@ -295,17 +428,26 @@ async function act(conn: OrcaConnection, worktreeId: string, a: GitAction): Prom
       )
     case 'revert':
       return outcome('git.revert', await callOrca(conn, 'git.revert', { worktree, commitId: a.commitId }, OutcomeShape))
-    case 'rebaseOnto': {
-      const r = await callOrca(conn, 'git.rebaseFromBase', { worktree, baseRef: a.commitId }, PullShape)
-      return r.autostashConflict ? { ok: true, note: 'autostash-conflict' } : { ok: true }
-    }
+    case 'rebaseOnto':
+      return orConflicted(conn, worktreeId, async () => {
+        const r = await callOrca(conn, 'git.rebaseFromBase', { worktree, baseRef: a.base }, PullShape, {
+          timeoutMs: REBASE_MS,
+        })
+        return r.autostashConflict ? { ok: true, note: 'autostash-conflict' } : { ok: true }
+      })
+    case 'continue':
+      return resume(conn, worktreeId, a)
+    case 'abort':
+      return abort(conn, worktreeId, a)
   }
 }
 
 /** orca git RPC를 krill 형식으로 감싼다. */
 export const orcaGit = {
   status: async (conn: OrcaConnection, worktreeId: string) =>
-    parseGitStatus(await callOrca(conn, 'git.status', { worktree: sel(worktreeId) }, Any)),
+    parseGitStatus(
+      await callOrca(conn, 'git.status', { worktree: sel(worktreeId) }, Any, { capabilities: [REVERT_CAPABILITY] }),
+    ),
   history: async (conn: OrcaConnection, worktreeId: string, opts: { limit: number; all: boolean }) =>
     parseGitHistory(
       await callOrca(
@@ -348,6 +490,11 @@ export const orcaGit = {
       'git.branchDiff',
     ),
   discard,
+  /** 충돌 하나를 푼다. resolved는 충돌 표시가 남았는지 보지 않으므로 부르기 전에 확인한다. */
+  resolve: async (conn: OrcaConnection, worktreeId: string, path: string, fix: ConflictFix): Promise<void> => {
+    const params = { worktree: sel(worktreeId), filePath: path, resolution: RESOLUTION[fix] }
+    await callOrca(conn, 'git.resolveConflict', params, OkShape, { timeoutMs: 60_000 })
+  },
   act,
 }
 export type OrcaGit = typeof orcaGit

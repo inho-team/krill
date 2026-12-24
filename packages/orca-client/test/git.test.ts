@@ -203,12 +203,12 @@ test('commit actions on a commit id', async () => {
   await orcaGit.act({}, 'wt-1', { op: 'checkout', commitId: A })
   await orcaGit.act({}, 'wt-1', { op: 'cherryPick', commitId: A })
   await orcaGit.act({}, 'wt-1', { op: 'revert', commitId: A })
-  await orcaGit.act({}, 'wt-1', { op: 'rebaseOnto', commitId: A })
+  await orcaGit.act({}, 'wt-1', { op: 'rebaseOnto', base: 'origin/main' })
   expect(calls.map((c) => [c.method, c.params])).toEqual([
     ['git.checkout', { worktree: 'id:wt-1', branch: A, detached: true }],
     ['git.cherryPick', { worktree: 'id:wt-1', commitId: A }],
     ['git.revert', { worktree: 'id:wt-1', commitId: A }],
-    ['git.rebaseFromBase', { worktree: 'id:wt-1', baseRef: A }],
+    ['git.rebaseFromBase', { worktree: 'id:wt-1', baseRef: 'origin/main' }],
   ])
 })
 
@@ -309,7 +309,7 @@ test('unresolved conflict entries are marked', async () => {
   ]
   const s = await orcaGit.status({}, 'wt-1')
   expect(s.operation).toBe('cherry-pick')
-  expect(s.changes.map((c) => c.conflict)).toEqual([true, undefined])
+  expect(s.changes.map((c) => c.conflict)).toEqual([['resolved'], undefined])
 })
 
 test('binary file read returns a binary marker instead of failing', async () => {
@@ -405,4 +405,52 @@ test('스테이지한 변경을 버릴 줄 모르는 옛 orca는 버렸다고 �
   await expect(orcaGit.discard({}, 'wt-1', { paths: [], stagedPaths: ['a'] })).rejects.toMatchObject({
     code: 'unsupported',
   })
+})
+
+test('멈춘 작업과, 충돌마다 고를 수 있는 방법을 읽는다', async () => {
+  const entry = (path: string, over: object) => ({
+    path,
+    status: 'modified',
+    area: 'unstaged',
+    conflictStatus: 'unresolved',
+    ...over,
+  })
+  replies = [
+    {
+      entries: [
+        entry('both', { conflictKind: 'both_modified' }),
+        entry('gone', { conflictKind: 'both_deleted', status: 'deleted' }),
+        entry('one', { conflictKind: 'deleted_by_them' }),
+        entry('sub', { conflictKind: 'both_modified', submoduleRoot: 'sub' }),
+        entry('old', {}),
+        entry('done', { conflictStatus: 'resolved_locally', conflictKind: 'both_modified' }),
+      ],
+      conflictOperation: 'revert',
+      operationRunIdentity: null,
+    },
+  ]
+  const s = await orcaGit.status({}, 'wt-1')
+  expect(s).toMatchObject({ operation: 'revert', run: null })
+  expect(s.changes.map((c) => c.conflict)).toEqual([['resolved'], ['delete'], ['keep', 'delete'], [], [], undefined])
+})
+
+const PAUSED = { entries: [], conflictOperation: 'rebase', operationRunIdentity: 'r', head: A }
+const STOP = { head: A, step: '1', incarnation: 'i' }
+const GO = { op: 'continue', operation: 'rebase', head: A, run: 'r' } as const
+
+test('rebase는 본 지점에 그대로 멈춰 있을 때만 이어 한다', async () => {
+  replies = [PAUSED, { outcome: 'inspected', stop: STOP }, { outcome: 'empty', stop: STOP }]
+  expect(await orcaGit.act({}, 'wt-1', GO)).toEqual({ ok: true, note: 'rebase-empty' })
+  expect(calls[2]).toEqual({
+    method: 'git.continueRebase',
+    params: { worktree: 'id:wt-1', action: 'continue', expected: STOP },
+  })
+  calls.length = 0
+  replies = [PAUSED, { outcome: 'inspected', stop: { ...STOP, head: B } }]
+  expect(await orcaGit.act({}, 'wt-1', GO)).toEqual({ ok: true, note: 'stale' })
+  replies = [{ ...PAUSED, operationRunIdentity: 'other' }]
+  expect(await orcaGit.act({}, 'wt-1', GO)).toEqual({ ok: true, note: 'stale' })
+  expect(calls.some((c) => (c.params as { action?: string }).action === 'continue')).toBe(false)
+  replies = [PAUSED, { outcome: 'inspected', stop: STOP }, { outcome: 'failed', message: 'hook said no' }]
+  await expect(orcaGit.act({}, 'wt-1', GO)).rejects.toThrow('hook said no')
 })

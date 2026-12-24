@@ -83,6 +83,8 @@ import type {
   ReviewChecksRequest,
   ReviewDraft,
   ReviewStatus,
+  ResolveConflictRequest,
+  ResolveConflictResult,
   ChangeFileResult,
   CreateFileRequest,
   DeleteFileRequest,
@@ -224,6 +226,8 @@ export interface PitterClient {
     discardable(hostId: string, worktreeId: string): Promise<{ files: DiscardableChange[] }>
     discard(hostId: string, a: DiscardRequest): Promise<DiscardResult>
     act(hostId: string, worktreeId: string, action: GitAction): Promise<GitActionResult>
+    /** 충돌 하나를 푼다. */
+    resolve(hostId: string, a: ResolveConflictRequest): Promise<ResolveConflictResult>
   }
   /** 워크트리 브랜치의 PR과 CI. */
   review: {
@@ -673,6 +677,7 @@ export function createHttpClient(
         ),
       discardable: (h, worktree) => call(`${host(h)}/git/discard?${q({ worktree })}`),
       discard: (h, a) => call(`${host(h)}/git/discard`, { method: 'POST', body: JSON.stringify(a) }),
+      resolve: (h, a) => call(`${host(h)}/git/resolve`, { method: 'POST', body: JSON.stringify(a) }),
       act: (h, worktree, action) =>
         call(`${host(h)}/git/action`, { method: 'POST', body: JSON.stringify({ worktree, action }) }),
     },

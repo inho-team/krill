@@ -41,6 +41,8 @@ import type {
   ReviewCheckDetails,
   ReviewDraft,
   ReviewStatus,
+  ResolveConflictRequest,
+  ResolveConflictResult,
   ChangeFileResult,
   FoundFiles,
   FoundText,
@@ -112,11 +114,16 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   const gitCalls: { hostId: string; worktreeId: string; action: GitAction }[] = []
   const reads: string[] = []
   const discards: DiscardRequest[] = []
-  const git: { status: GitStatus; history: GitHistory; compare?: GitCompare; discarded?: DiscardResult; fail?: Error } =
-    {
-      status: sampleStatus(),
-      history: sampleHistory(),
-    }
+  const git: {
+    status: GitStatus
+    history: GitHistory
+    compare?: GitCompare
+    discarded?: DiscardResult
+    fail?: Error
+    /** 충돌 해결 요청과, force가 아닐 때의 답. */
+    resolves: ResolveConflictRequest[]
+    resolved?: ResolveConflictResult['state']
+  } = { status: sampleStatus(), history: sampleHistory(), resolves: [] }
   /** 디스크의 파일. 시험이 바꾸면 에이전트가 고친 것과 같다. */
   const files: {
     disk: Record<string, string>
@@ -444,6 +451,11 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         discards.push(a)
         if (git.fail) throw git.fail
         return git.discarded ?? { state: 'discarded', kept: [] }
+      },
+      resolve: async (_h, a) => {
+        git.resolves.push(a)
+        if (git.fail) throw git.fail
+        return { state: a.force ? 'resolved' : (git.resolved ?? 'resolved') }
       },
       act: async (hostId, worktreeId, action) => {
         if (git.fail) throw git.fail

@@ -167,3 +167,69 @@ for (const width of [390, 820, 1440])
     await bar.getByRole('button', { name: 'Rerun failed checks' }).click()
     await expect(bar.getByRole('button', { name: /Checks running: 1 of 2/ })).toBeVisible()
   })
+
+for (const width of [600, 820, 1440])
+  test(`충돌로 멈춘 cherry-pick을 풀고 이어 한다 (${width}px)`, async ({ page }) => {
+    const shot = async (name: string) => {
+      if (process.env.PITTER_E2E_SHOTS)
+        await page.screenshot({ path: `${process.env.PITTER_E2E_SHOTS}/${name}-${width}.png` })
+    }
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/?mock=1&lang=ko')
+    /** 파일을 연 뒤 Git 화면으로 돌아온다. */
+    const git = async (first = false) => {
+      if (width === 600) {
+        if (!first) await page.getByRole('button', { name: '뒤로' }).click()
+        if (first) await page.getByRole('button', { name: '스페이스' }).click()
+        await page.getByRole('button', { name: /^Git ·/ }).click()
+        if (first) await page.getByRole('button', { name: 'MacBook / docs/release-0.3.1-result' }).click()
+        await page.getByRole('button', { name: '모든 Git 기능' }).click()
+        return
+      }
+      if (width === 820) {
+        if (first) await page.getByRole('button', { name: '왼쪽 패널 열기' }).click()
+        else await page.getByRole('button', { name: '오른쪽 패널 열기' }).click()
+      }
+      if (!first) return
+      await page.getByRole('button', { name: '├ docs/release-0.3.1-result' }).click()
+      if (width === 820) {
+        await page.keyboard.press('Escape')
+        await page.getByRole('button', { name: '오른쪽 패널 열기' }).click()
+      }
+      await page.getByRole('tab', { name: /^Git/ }).click()
+    }
+    await git(true)
+    await page.locator('[data-commit]').nth(3).click()
+    await page.getByRole('button', { name: 'Cherry-pick' }).click()
+    const bar = page.getByRole('region', { name: 'cherry-pick하다가 충돌로 멈췄어요' })
+    await expect(bar.getByText('풀 파일이 2개 남았어요.')).toBeVisible()
+    await bar.scrollIntoViewIfNeeded()
+    const one = bar.locator('[data-conflict="Cargo.toml"]')
+    await one.getByRole('button', { name: '해결함', exact: true }).click()
+    await expect(one.getByText(/충돌 표시\(<<<<<<<\)가 남아/)).toBeVisible()
+    expect(await bar.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    await shot('m4-conflict')
+
+    await one.getByRole('button', { name: '파일 열기' }).click()
+    const editor = page.getByRole('textbox', { name: 'Cargo.toml 편집기' })
+    await expect(editor).toBeFocused()
+    await expect(page.locator('.cm-activeLine')).toHaveText('<<<<<<< HEAD')
+    await shot('m4-conflict-file')
+    await editor.fill('[workspace]\nmembers = ["crates/*", "packages/*"]\n')
+    await page.keyboard.press('ControlOrMeta+s')
+    await expect(page.getByText('Cargo.toml · 고치는 중')).toBeVisible()
+
+    await git()
+    await one.getByRole('button', { name: '해결함', exact: true }).click()
+    await expect(one).toHaveCount(0)
+    await expect(bar.getByRole('button', { name: '이어 하기' })).toBeDisabled()
+    await bar.getByRole('button', { name: '그만두기' }).click()
+    await shot('m4-conflict-abort')
+    await page.getByRole('dialog').last().getByRole('button', { name: '취소' }).click()
+    await bar.getByRole('button', { name: '파일 남기기' }).click()
+    await expect(bar.getByText('남은 충돌이 없어요. 이어 하면 커밋해요.')).toBeVisible()
+    await shot('m4-conflict-clear')
+    await bar.getByRole('button', { name: '이어 하기' }).click()
+    await expect(bar).toHaveCount(0)
+    await expect(page.getByText('✓ 이어서 끝냈어요')).toBeVisible()
+  })
