@@ -1,0 +1,436 @@
+import type { CliUpdate, HostSummary, MachinePort } from '@pitter/protocol'
+import { useEffect, useState, type ReactNode } from 'react'
+import { engineOf } from '../agent/EngineMark.js'
+import type { AwakeSetting, AwakeState, PitterClient } from '../api/client.js'
+import { useI18n } from '../i18n/index.js'
+import { CupIcon, DownloadIcon, PlugIcon, PulseIcon } from '../theme/icons.js'
+import { StatusMenu } from './StatusMenu.js'
+import { useMachine, type Reading } from './useMachine.js'
+
+const PORTS_MS = 30_000
+const RESOURCES_MS = 5_000
+const UPDATES_MS = 60 * 60_000
+
+type Props = {
+  client: PitterClient
+  hosts: HostSummary[]
+  openTerminals: number
+  notify(e: unknown): void
+  /** 이 컴퓨터의 주소를 앱의 브라우저로 연다. */
+  onOpenUrl(url: string): void
+  /** 워크트리의 이름(저장소 포함). 모르면 undefined. */
+  nameOf(hostId: string, worktreeId: string): string | undefined
+}
+
+/** 상태 줄 오른쪽: 절전 방지, 리소스, 포트, 에이전트 업데이트. */
+export function MachineTools(p: Props) {
+  const connected = p.hosts.filter((h) => h.state === 'connected')
+  return (
+    <>
+      <AwakeTool notify={p.notify} />
+      <ResourcesTool {...p} hosts={connected} />
+      <PortsTool {...p} hosts={connected} />
+      <UpdatesTool {...p} hosts={connected} />
+    </>
+  )
+}
+
+/** 데스크톱 앱(preload)이 줄 때만 쓴다. 브라우저와 폰에는 없다. */
+function AwakeTool({ notify }: Pick<Props, 'notify'>) {
+  const { t } = useI18n()
+  const api = window.pitter?.caffeinate
+  const [state, setState] = useState<AwakeState>()
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!api) return
+    let live = true
+    const read = () =>
+      api.get().then(
+        (v) => live && setState(v),
+        () => undefined,
+      )
+    void read()
+    // 에이전트가 일을 시작하고 끝내면 바뀐다. 열어 둔 동안은 더 자주 본다.
+    const timer = setInterval(read, open ? 2000 : 15_000)
+    return () => {
+      live = false
+      clearInterval(timer)
+    }
+  }, [api, open])
+  if (!api || !state) return null
+  const set = (s: AwakeSetting) => void api.set(s).then(setState, notify)
+  const modes = [
+    { mode: 'on', name: t('awake.on'), hint: t('awake.onHint') },
+    { mode: 'agents', name: t('awake.agents'), hint: t('awake.agentsHint') },
+    { mode: 'off', name: t('awake.off'), hint: t('awake.offHint') },
+  ] as const
+  const current = modes.find((m) => m.mode === state.mode)!
+  return (
+    <StatusMenu
+      icon={<CupIcon size={16} />}
+      label={`${t('awake.title')} · ${current.name}`}
+      title={t('awake.title')}
+      on={state.active}
+      onOpen={setOpen}
+    >
+      {modes.map((m) => (
+        <label key={m.mode}>
+          <input
+            type="radio"
+            name="awake"
+            checked={state.mode === m.mode}
+            onChange={() => set({ mode: m.mode, screen: state.screen })}
+          />
+          <span>
+            {m.name}
+            <small>{m.hint}</small>
+          </span>
+        </label>
+      ))}
+      <label>
+        <input
+          type="checkbox"
+          checked={state.screen && state.mode !== 'off'}
+          disabled={state.mode === 'off'}
+          onChange={(e) => set({ mode: state.mode, screen: e.target.checked })}
+        />
+        {t('awake.screen')}
+      </label>
+      {state.active && <p role="status">{t('awake.now')}</p>}
+    </StatusMenu>
+  )
+}
+
+/** 기기마다 한 묶음. 읽는 중이거나 읽지 못했으면 그렇게 알린다. */
+function PerHost<T>(p: {
+  hosts: HostSummary[]
+  readings: Record<string, Reading<T>>
+  children(value: T, host: HostSummary): ReactNode
+}) {
+  const { t } = useI18n()
+  if (!p.hosts.length) return <p>{t('machine.none')}</p>
+  return p.hosts.map((h) => {
+    const r = p.readings[h.id]
+    return (
+      <section key={h.id} aria-label={h.name}>
+        <h4>{h.name}</h4>
+        {r?.value ? (
+          p.children(r.value, h)
+        ) : (
+          <p>{r?.error ? t('machine.failed', { message: r.error }) : t('machine.loading')}</p>
+        )}
+      </section>
+    )
+  })
+}
+
+/** macOS처럼 1024로 나눈 값을 GB·MB로 적는다. */
+export const sizeText = (bytes: number) =>
+  bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)}GB` : `${Math.round(bytes / 1024 ** 2)}MB`
+
+function ResourcesTool({ client, hosts, openTerminals, nameOf }: Props) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  const ids = hosts.map((h) => h.id)
+  const { readings } = useMachine(ids, (id) => client.machine.resources(id), open ? RESOURCES_MS : 0)
+  return (
+    <StatusMenu
+      icon={<PulseIcon size={16} />}
+      label={t('machine.resources')}
+      title={t('machine.resources')}
+      onOpen={setOpen}
+    >
+      <p>{t('machine.terminals', { count: openTerminals })}</p>
+      <PerHost hosts={hosts} readings={readings}>
+        {(r, h) => {
+          // orca는 코어 하나를 100으로 센다. 컴퓨터 전체를 100으로 바꿔 보인다.
+          const cpu = (n: number) => Math.round(n / Math.max(1, r.cores))
+          const percent = Math.round(r.memory.percent)
+          const memory = t('machine.memory', {
+            used: sizeText(r.memory.used),
+            total: sizeText(r.memory.total),
+            percent,
+          })
+          return (
+            <>
+              <p>{memory}</p>
+              <div
+                role="meter"
+                aria-label={memory}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={percent}
+                className="status-meter"
+              >
+                <span
+                  style={{
+                    width: `${Math.min(100, percent)}%`,
+                    background: percent >= 90 ? 'var(--redtext)' : percent >= 75 ? 'var(--accent)' : 'var(--green)',
+                  }}
+                />
+              </div>
+              <p>{t('machine.orca', { memory: sizeText(r.orca.memory), cpu: cpu(r.orca.cpu) })}</p>
+              {[...r.worktrees]
+                .sort((a, b) => b.memory - a.memory)
+                .slice(0, 8)
+                .map((w) => (
+                  <div key={w.worktreeId} className="status-row">
+                    <span>{nameOf(h.id, w.worktreeId) ?? `${w.repo} / ${w.name}`}</span>
+                    <small>{t('machine.use', { memory: sizeText(w.memory), cpu: cpu(w.cpu) })}</small>
+                  </div>
+                ))}
+            </>
+          )
+        }}
+      </PerHost>
+    </StatusMenu>
+  )
+}
+
+function PortsTool({ client, hosts, notify, onOpenUrl, nameOf }: Props) {
+  const { t } = useI18n()
+  const { readings, read } = useMachine(
+    hosts.map((h) => h.id),
+    (id) => client.machine.ports(id),
+    PORTS_MS,
+  )
+  const [asking, setAsking] = useState<{ hostId: string; port: MachinePort }>()
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState('')
+  const count = hosts.reduce(
+    (n, h) => n + (readings[h.id]?.value?.ports.filter((x) => x.kind === 'workspace').length ?? 0),
+    0,
+  )
+  const copy = (url: string) => navigator.clipboard.writeText(url).then(() => setResult(t('ports.copied')), notify)
+  const stop = async (hostId: string, port: MachinePort) => {
+    setBusy(true)
+    try {
+      const r = await client.machine.stopPort(hostId, { pid: port.pid!, port: port.port })
+      setResult(r.state === 'refused' ? t('ports.refused', { reason: r.reason }) : '')
+    } catch (e) {
+      notify(e)
+    } finally {
+      setBusy(false)
+      setAsking(undefined)
+      void read(hostId)
+    }
+  }
+  const row = (h: HostSummary, x: MachinePort) => (
+    <div key={x.id}>
+      <div className="status-row">
+        <span>
+          <span className="mono" style={{ color: 'var(--text)' }}>
+            {x.port}
+          </span>{' '}
+          <small>{x.process}</small>
+        </span>
+        {h.isLocal && (
+          <button
+            className="status-act"
+            aria-label={t('ports.open', { port: x.port })}
+            onClick={() => onOpenUrl(x.url)}
+          >
+            {t('ports.openShort')}
+          </button>
+        )}
+        <button className="status-act" aria-label={t('ports.copy', { port: x.port })} onClick={() => void copy(x.url)}>
+          {t('ports.copyShort')}
+        </button>
+        {x.kind === 'workspace' && x.pid !== undefined && (
+          <button
+            className="status-act"
+            data-danger
+            aria-label={t('ports.stop', { port: x.port })}
+            onClick={() => setAsking({ hostId: h.id, port: x })}
+          >
+            {t('ports.stopYes')}
+          </button>
+        )}
+      </div>
+      {asking?.hostId === h.id && asking.port.id === x.id && (
+        <div role="alertdialog" aria-label={t('ports.stop', { port: x.port })} className="status-confirm">
+          {t('ports.confirm', {
+            port: x.port,
+            process: asking.port.process ?? t('ports.process'),
+            pid: asking.port.pid ?? '',
+          })}
+          <div>
+            <button className="status-act" autoFocus disabled={busy} onClick={() => setAsking(undefined)}>
+              {t('device.cancel')}
+            </button>
+            <button
+              className="status-act"
+              data-danger
+              disabled={busy}
+              onClick={() => void stop(asking.hostId, asking.port)}
+            >
+              {t('ports.stopYes')}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+  return (
+    <StatusMenu
+      icon={<PlugIcon size={16} />}
+      label={t('ports.count', { count })}
+      title={t('ports.title')}
+      count={count}
+      onOpen={(open) => {
+        setAsking(undefined)
+        setResult('')
+        if (open) for (const h of hosts) void read(h.id)
+      }}
+    >
+      {result && <p role="status">{result}</p>}
+      <PerHost hosts={hosts} readings={readings}>
+        {(r, h) => {
+          const mine = new Map<string, MachinePort[]>()
+          for (const x of r.ports)
+            if (x.owner) mine.set(x.owner.worktreeId, [...(mine.get(x.owner.worktreeId) ?? []), x])
+          const others = r.ports.filter((x) => !x.owner)
+          return (
+            <>
+              {r.unavailable && <p>{t('machine.failed', { message: r.unavailable })}</p>}
+              {!h.isLocal && r.ports.length > 0 && <small>{t('ports.elsewhere')}</small>}
+              {mine.size === 0 && !r.unavailable && <p>{t('ports.empty')}</p>}
+              {[...mine].map(([worktreeId, list]) => (
+                <div key={worktreeId}>
+                  <small>{nameOf(h.id, worktreeId) ?? list[0]!.owner!.name}</small>
+                  {list.map((x) => row(h, x))}
+                </div>
+              ))}
+              {others.length > 0 && (
+                <details>
+                  <summary>{t('ports.others', { count: others.length })}</summary>
+                  {others.map((x) => row(h, x))}
+                </details>
+              )}
+            </>
+          )
+        }}
+      </PerHost>
+    </StatusMenu>
+  )
+}
+
+/** 올릴 것이 있을 때만 보인다. 누르기 전에는 아무것도 실행하지 않는다. */
+function UpdatesTool({ client, hosts, notify, onOpenUrl }: Props) {
+  const { t } = useI18n()
+  const { readings, read } = useMachine(
+    hosts.map((h) => h.id),
+    (id) => client.machine.updates(id),
+    UPDATES_MS,
+  )
+  const [running, setRunning] = useState<string>()
+  const [failed, setFailed] = useState<Record<string, string>>({})
+  const [result, setResult] = useState('')
+  const found = hosts.flatMap((h) => (readings[h.id]?.value?.updates ?? []).map((u) => ({ h, u })))
+  if (!found.length) return null
+  const keyOf = (h: HostSummary, u: CliUpdate) => `${h.id}\n${u.agent}`
+  const run = async (list: typeof found) => {
+    for (const { h, u } of list) {
+      const key = keyOf(h, u)
+      setRunning(key)
+      try {
+        const r = await client.machine.runUpdate(h.id, u.agent)
+        setFailed((all) => {
+          const next = { ...all }
+          if (r.state === 'failed') next[key] = r.output
+          else delete next[key]
+          return next
+        })
+        await read(h.id)
+      } catch (e) {
+        // 연결이 끊기거나 잠금을 풀지 않았다. 남은 것을 이어서 하지 않는다.
+        notify(e)
+        break
+      }
+    }
+    setRunning(undefined)
+  }
+  const runnable = found.filter((x) => x.u.how.kind === 'run')
+  const copy = (text: string) => navigator.clipboard.writeText(text).then(() => setResult(t('ports.copied')), notify)
+  return (
+    <StatusMenu
+      icon={<DownloadIcon size={16} />}
+      label={t('updates.count', { count: found.length })}
+      title={t('updates.title')}
+      count={found.length}
+      on
+    >
+      {result && <p role="status">{result}</p>}
+      {hosts.map((h) => {
+        const list = found.filter((x) => x.h.id === h.id)
+        if (!list.length) return null
+        return (
+          <section key={h.id} aria-label={h.name}>
+            <h4>{h.name}</h4>
+            {list.map(({ u }) => {
+              const name = engineOf(u.agent).name
+              const key = keyOf(h, u)
+              return (
+                <div key={u.agent}>
+                  <div className="status-row">
+                    <span>
+                      <span style={{ color: 'var(--text)' }}>{name}</span>{' '}
+                      <small>
+                        {u.installed} → {u.latest}
+                      </small>
+                    </span>
+                    {u.how.kind === 'run' ? (
+                      <button
+                        className="status-act"
+                        aria-label={t('updates.run', { name })}
+                        title={u.how.text}
+                        disabled={running !== undefined}
+                        onClick={() => void run([{ h, u }])}
+                      >
+                        {t(running === key ? 'updates.running' : 'updates.short')}
+                      </button>
+                    ) : u.how.kind === 'command' ? (
+                      <button
+                        className="status-act"
+                        aria-label={t('updates.copy', { name })}
+                        title={u.how.text}
+                        onClick={() => void copy(u.how.text)}
+                      >
+                        {t('updates.copyShort')}
+                      </button>
+                    ) : u.how.kind === 'page' ? (
+                      <button
+                        className="status-act"
+                        aria-label={t('updates.page', { name })}
+                        onClick={() => onOpenUrl(u.how.text)}
+                      >
+                        {t('updates.pageShort')}
+                      </button>
+                    ) : null}
+                  </div>
+                  {u.how.kind === 'note' && <small>{u.how.text}</small>}
+                  {failed[key] !== undefined && (
+                    <div role="alert" className="status-confirm">
+                      {t('updates.failed')}
+                      <pre style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap', fontSize: 11 }}>
+                        {failed[key]!.slice(-600)}
+                      </pre>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </section>
+        )
+      })}
+      {runnable.length > 1 && (
+        <div className="status-row" style={{ justifyContent: 'flex-end', marginTop: 8 }}>
+          <span />
+          <button className="status-act" disabled={running !== undefined} onClick={() => void run(runnable)}>
+            {t('updates.all')}
+          </button>
+        </div>
+      )}
+    </StatusMenu>
+  )
+}

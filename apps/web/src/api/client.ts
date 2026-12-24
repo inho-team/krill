@@ -32,6 +32,12 @@ import type {
   FileContent,
   FileEntry,
   GitIgnored,
+  CliUpdates,
+  MachinePorts,
+  MachineResources,
+  RunCliUpdateResult,
+  StopPortRequest,
+  StopPortResult,
   DiscardableChange,
   DiscardRequest,
   DiscardResult,
@@ -212,6 +218,14 @@ export interface PitterClient {
     connect(hostId: string, handlers: ScreenHandlers): ScreenConnection
   }
   /** 고른 워크트리의 git(Git 패널·모바일 Changes). */
+  /** 상태 줄이 쓰는 기기 정보. 끝내기와 업데이트는 외부 기기에서 잠금을 풀어야 한다. */
+  machine: {
+    ports(hostId: string): Promise<MachinePorts>
+    stopPort(hostId: string, a: StopPortRequest): Promise<StopPortResult>
+    resources(hostId: string): Promise<MachineResources>
+    updates(hostId: string): Promise<CliUpdates>
+    runUpdate(hostId: string, agent: string): Promise<RunCliUpdateResult>
+  }
   git: {
     status(hostId: string, worktreeId: string): Promise<GitStatus>
     history(hostId: string, worktreeId: string, opts: { limit: number; all: boolean }): Promise<GitHistory>
@@ -387,7 +401,7 @@ declare global {
         capture(pageId: string): Promise<string>
       }
       /** 잠자기 막기(데스크톱 앱만). */
-      caffeinate?: { get(): Promise<boolean>; set(on: boolean): Promise<boolean> }
+      caffeinate?: { get(): Promise<AwakeState>; set(s: AwakeSetting): Promise<AwakeState> }
       /** 원격 데스크톱(Windows): 맥북 krill에 붙은 창. */
       remote?: boolean
       /** OS 알림(원격 데스크톱만). 창이 앞에 있으면 띄우지 않는다. */
@@ -395,6 +409,10 @@ declare global {
     }
   }
 }
+
+export type AwakeSetting = { mode: 'on' | 'agents' | 'off'; screen: boolean }
+/** active: 지금 잠자기를 막고 있는지. */
+export type AwakeState = AwakeSetting & { active: boolean }
 
 /** 세션 토큰: Electron이 넣어 준 값, 개발 중에는 ?token= 쿼리. */
 export function sessionToken(): string {
@@ -637,6 +655,13 @@ export function createHttpClient(
       return () => reconnects.delete(cb)
     },
     whoami: () => call('/api/v1/whoami'),
+    machine: {
+      ports: (h) => call(`${host(h)}/ports`),
+      stopPort: (h, a) => admin(`${host(h)}/ports/stop`, { method: 'POST', body: JSON.stringify(a) }),
+      resources: (h) => call(`${host(h)}/resources`),
+      updates: (h) => call(`${host(h)}/cli-updates`),
+      runUpdate: (h, agent) => admin(`${host(h)}/cli-updates`, { method: 'POST', body: JSON.stringify({ agent }) }),
+    },
     remote: {
       status: () => admin('/api/v1/remote'),
       patch: (p) => admin('/api/v1/remote', { method: 'PATCH', body: JSON.stringify(p) }),
