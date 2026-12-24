@@ -305,6 +305,7 @@ test('한국어 설정 화면은 좁은 데스크톱에서도 본문이 가로�
   for (const [id, name] of Object.entries({
     general: '일반',
     guide: '초기 설정 안내',
+    fonts: '글꼴',
     conversation: '채팅',
     terminal: '터미널',
     editor: '편집기',

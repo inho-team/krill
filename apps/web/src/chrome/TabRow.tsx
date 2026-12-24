@@ -360,7 +360,7 @@ export function TabRow(props: Props) {
                     display: 'flex',
                     alignItems: 'center',
                     gap: 8,
-                    fontSize: 12.5,
+                    fontSize: 'calc(var(--app-size, 13px) - 0.5px)',
                     color: tab.id === activeTabId ? 'var(--text)' : 'var(--text3)',
                   }}
                 >

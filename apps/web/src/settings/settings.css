@@ -18,7 +18,7 @@
   border: none;
   outline: none;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--app-size, 13px);
 }
 .settings-search:focus-within,
 .kr .settings-links button:focus-visible {
@@ -45,7 +45,7 @@
   padding: 6px 10px;
   min-height: 34px;
   text-align: left;
-  font-size: 13px;
+  font-size: var(--app-size, 13px);
   color: var(--text4);
   border-radius: 7px;
 }
@@ -73,7 +73,7 @@
 }
 .settings-caption {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--app-size, 13px);
   font-weight: 600;
   color: var(--text4);
 }
@@ -152,7 +152,7 @@
 .prefs-list label {
   min-height: 48px;
   padding: 9px 16px;
-  font-size: 13px;
+  font-size: var(--app-size, 13px);
   flex-wrap: wrap;
 }
 .prefs-list label + label {
@@ -215,7 +215,7 @@
   align-items: center;
   gap: 10px;
   padding: 9px 16px;
-  font-size: 13px;
+  font-size: var(--app-size, 13px);
 }
 .binding-row + .binding-row {
   border-top: 1px solid var(--line);
@@ -269,10 +269,10 @@
 }
 .kr .project-field button {
   color: var(--blue);
-  font-size: 13px;
+  font-size: var(--app-size, 13px);
 }
 .cleanup-form {
-  font-size: 13px;
+  font-size: var(--app-size, 13px);
   line-height: 1.6;
 }
 .cleanup-form p {
@@ -301,13 +301,13 @@
   padding: 7px 12px;
   border-radius: 7px;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--app-size, 13px);
 }
 .kr .cleanup-actions button:disabled {
   opacity: 0.5;
 }
 .quick-editor {
-  font-size: 13px;
+  font-size: var(--app-size, 13px);
   line-height: 1.6;
   min-width: 0;
 }
@@ -374,7 +374,7 @@
 }
 .kr .quick-row button {
   color: var(--blue);
-  font-size: 13px;
+  font-size: var(--app-size, 13px);
   padding: 6px;
 }
 .kr .quick-trigger {
@@ -460,4 +460,36 @@
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.font-panel {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.font-panel .prefs-group {
+  min-width: 0;
+}
+.font-panel .prefs-title small {
+  color: var(--muted);
+}
+.font-panel .prefs-title button {
+  flex: none;
+}
+.font-sample {
+  padding: 14px 16px;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--line);
+  color: var(--text2);
+}
+.mobile-fonts {
+  flex: none;
+}
+.mobile-fonts[open] summary {
+  margin-bottom: 12px;
+}
+.mobile-fonts .prefs-title {
+  flex-wrap: wrap;
+}
+.mobile-fonts .prefs-list label {
+  padding: 8px 10px;
 }

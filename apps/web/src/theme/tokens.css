@@ -379,3 +379,10 @@ a,
     font-size: 16px;
   }
 }
+.code-editor,
+.chat .md code,
+.terminal-surface,
+.font-sample[data-font-preview='editor'],
+.font-sample[data-font-preview='terminal'] {
+  -webkit-font-smoothing: var(--code-smoothing, antialiased);
+}

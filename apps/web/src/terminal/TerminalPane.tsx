@@ -68,9 +68,12 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
   const finishRef = useRef<() => void>(() => {})
   // 제목이 바뀌어도 터미널을 다시 만들지 않도록 id만 쓴다.
   const { hostId, terminalId } = pane
-  const { settings, light } = usePitterSettings()
-  // 모바일은 시안대로 12px 고정, 데스크톱은 설정 글꼴·크기.
-  const font = mobile ? { fontFamily: terminalFontOf(settings).fontFamily, fontSize: 12 } : terminalFontOf(settings)
+  const { settings, light, localFonts } = usePitterSettings()
+  // 모바일에서 공유 기본값을 사용할 때만 기존 12px을 유지한다.
+  const font =
+    mobile && !localFonts && settings.terminalSize === 13
+      ? { fontFamily: terminalFontOf(settings).fontFamily, fontSize: 12 }
+      : terminalFontOf(settings)
   const optionsRef = useRef({ font, settings })
   useEffect(() => {
     optionsRef.current = { font, settings }

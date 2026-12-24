@@ -1,4 +1,5 @@
 import { ToolPage } from '@pitter/protocol'
+import { FontPanel } from './FontPanel.js'
 import { SetupGuide } from './SetupGuide.js'
 import { DeviceTools } from './DeviceTools.js'
 import { QuickCommands } from './QuickCommands.js'
@@ -20,7 +21,7 @@ import { EngineHead, UsageBar } from './UsageBars.js'
 import { DaemonsPanel } from './DaemonsPanel.js'
 import { usePitterSettings } from './SettingsProvider.js'
 import { SettingsNav, type SettingsSection } from './SettingsNav.js'
-import { terminalFontOf } from './appearance.js'
+import { FONTS, terminalFontOf } from './appearance.js'
 export type { SettingsSection } from './SettingsNav.js'
 
 type Props = {
@@ -200,6 +201,7 @@ export function SettingsDialog(props: Props) {
             {(section === 'editor' || section === 'conversation' || section === 'review' || section === 'terminal') && (
               <PreferencePanel page={section} />
             )}
+            {section === 'fonts' && <FontPanel />}
             {section === 'shortcuts' && <Shortcuts />}
             {section === 'ai' && <ConnectedAI hosts={hosts} />}
             {props.local &&
@@ -312,11 +314,6 @@ export function Segment<T extends string>({
     </div>
   )
 }
-
-const FONTS: { font: PitterSettings['terminalFont']; label: string }[] = [
-  { font: 'jetbrains', label: 'JetBrains Mono' },
-  { font: 'd2coding', label: 'D2Coding' },
-]
 
 function General({ local, lang, onLang, client }: Props) {
   const { t } = useI18n()

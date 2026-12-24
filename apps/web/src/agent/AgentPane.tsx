@@ -1,5 +1,5 @@
 import { usePitterSettings } from '../settings/SettingsProvider.js'
-import { terminalFontOf } from '../settings/appearance.js'
+import { chatFontOf } from '../settings/appearance.js'
 import type { AgentAnswer, AgentModel, PermissionMode } from '@pitter/protocol'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { usePitter, type AgentTab, type AgentView, type PitterStore } from '../api/store.js'
@@ -29,8 +29,6 @@ export function AgentPane({
 }) {
   const { t } = useI18n()
   const { settings } = usePitterSettings()
-  const chatFont = settings.nativeChatFontFamily
-  const terminal = terminalFontOf(settings)
   const [view, setView] = useState<AgentView>({ items: [], working: false })
   const [ended, setEnded] = useState<string | undefined>()
   const [menu, setMenu] = useState<'model' | 'permission' | null>(null)
@@ -150,23 +148,13 @@ export function AgentPane({
           style={{
             maxWidth: { comfortable: 768, wide: 1024, full: 'none' }[settings.nativeChatWidth],
             lineHeight: settings.nativeChatLineHeight,
-            fontFamily:
-              settings.nativeChatMatchTerminalInterface || chatFont === 'terminal'
-                ? terminal.fontFamily
-                : chatFont === 'default'
-                  ? undefined
-                  : chatFont,
+            ...chatFontOf(settings, mobile),
             margin: '0 auto',
             padding: mobile ? 16 : '40px 21px 32px',
             boxSizing: 'border-box',
             display: 'flex',
             flexDirection: 'column',
             gap: 16,
-            fontSize: settings.nativeChatMatchTerminalInterface
-              ? terminal.fontSize
-              : mobile
-                ? Math.max(14, settings.nativeChatFontSize)
-                : settings.nativeChatFontSize,
           }}
         >
           {view.items.length === 0 && tab.pendingText === undefined && (

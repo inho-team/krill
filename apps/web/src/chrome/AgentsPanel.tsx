@@ -108,7 +108,9 @@ export function AgentsPanel({
           textAlign: 'center',
         }}
       >
-        <span style={{ fontSize: 13, lineHeight: 1.6, wordBreak: 'keep-all', color: 'var(--muted)' }}>
+        <span
+          style={{ fontSize: 'var(--app-size, 13px)', lineHeight: 1.6, wordBreak: 'keep-all', color: 'var(--muted)' }}
+        >
           {t('team.empty')}
         </span>
         <span style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
@@ -204,7 +206,13 @@ export function AgentsPanel({
   )
 }
 
-const emptyBtn: CSSProperties = { height: 34, padding: '0 14px', borderRadius: 8, fontSize: 13, fontWeight: 600 }
+const emptyBtn: CSSProperties = {
+  height: 34,
+  padding: '0 14px',
+  borderRadius: 8,
+  fontSize: 'var(--app-size, 13px)',
+  fontWeight: 600,
+}
 
 /** 그 세션이 만든 공간을 여는 일. 답이 필요한 공간이 먼저다. */
 export function spaceOpener(
@@ -253,7 +261,9 @@ function FoldButton(p: { folded: boolean; onClick(): void; label: string; count:
           transition: 'transform .15s',
         }}
       />
-      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text3)' }}>{p.label}</span>
+      <span style={{ fontSize: 'calc(var(--app-size, 13px) - 1px)', fontWeight: 600, color: 'var(--text3)' }}>
+        {p.label}
+      </span>
       <span style={{ fontSize: 11, color: 'var(--muted)' }}>{p.count}</span>
     </button>
   )
@@ -292,7 +302,7 @@ function MemberRow(p: {
           <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, overflow: 'hidden' }}>
             <span
               style={{
-                fontSize: 13,
+                fontSize: 'var(--app-size, 13px)',
                 fontWeight: 600,
                 color: 'var(--text)',
                 whiteSpace: 'nowrap',
@@ -326,7 +336,7 @@ function MemberRow(p: {
           </span>
           <span
             style={{
-              fontSize: 12,
+              fontSize: 'calc(var(--app-size, 13px) - 1px)',
               color: status === 'need' ? 'var(--redtext)' : 'var(--text4)',
               overflow: 'hidden',
               textOverflow: 'ellipsis',

@@ -19,11 +19,14 @@ import {
 } from 'react'
 import type { PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
+import { decodeFonts, pickFonts, routeFontPatch, storeFonts, useDeviceFonts } from './device-fonts.js'
 import { applyAppearance, clampPercent } from './appearance.js'
 
 export const USAGE_POLL_MS = 60_000
 
 type Value = {
+  localFonts: boolean
+  setLocalFonts(on: boolean): void
   settings: PitterSettings
   /** 실제로 라이트로 그리는가(System이면 OS 설정을 따른다). */
   light: boolean
@@ -39,6 +42,8 @@ type Value = {
 }
 
 const Ctx = createContext<Value>({
+  localFonts: false,
+  setLocalFonts: () => undefined,
   settings: DEFAULT_SETTINGS,
   light: false,
   loaded: false,
@@ -76,7 +81,10 @@ export function SettingsProvider({
   children: ReactNode
 }) {
   const { t } = useI18n()
-  const [settings, setSettings] = useState<PitterSettings>(DEFAULT_SETTINGS)
+  const [shared, setSettings] = useState<PitterSettings>(DEFAULT_SETTINGS)
+  const rawFonts = useDeviceFonts()
+  const fonts = useMemo(() => decodeFonts(rawFonts), [rawFonts])
+  const settings = useMemo(() => (fonts ? { ...shared, ...fonts } : shared), [shared, fonts])
   const [loaded, setLoaded] = useState(false)
   const [usage, setUsage] = useState<Record<string, HostUsage | Error>>({})
   const [usageUpdatedAt, setUpdatedAt] = useState<number>()
@@ -108,6 +116,13 @@ export function SettingsProvider({
   const patchSeq = useRef(0)
   const patch = useCallback(
     async (p: SettingsPatch) => {
+      try {
+        p = routeFontPatch(p)
+      } catch {
+        notifyRef.current(new Error(t('settings.fontStorageError')))
+        return
+      }
+      if (!Object.keys(p).length) return
       const mine = ++patchSeq.current
       setSettings((prev) => mergeSettings(prev, p))
       try {
@@ -194,6 +209,14 @@ export function SettingsProvider({
   const value = useMemo<Value>(
     () => ({
       settings,
+      localFonts: !!fonts,
+      setLocalFonts(on) {
+        try {
+          storeFonts(on ? pickFonts(settings) : null)
+        } catch {
+          notifyRef.current(new Error(t('settings.fontStorageError')))
+        }
+      },
       light: settings.theme === 'light' || (settings.theme === 'system' && prefersLight),
       loaded,
       patch,
@@ -205,7 +228,7 @@ export function SettingsProvider({
       ...(usageUpdatedAt ? { usageUpdatedAt } : {}),
       refreshing,
     }),
-    [settings, prefersLight, loaded, patch, usage, load, usageUpdatedAt, refreshing],
+    [settings, fonts, t, prefersLight, loaded, patch, usage, load, usageUpdatedAt, refreshing],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

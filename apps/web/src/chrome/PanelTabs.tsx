@@ -39,7 +39,7 @@ export function PanelTabs<T extends string>({
               alignItems: 'center',
               gap: 6,
               padding: '0 10px',
-              fontSize: 12.5,
+              fontSize: 'calc(var(--app-size, 13px) - 0.5px)',
               fontWeight: 600,
               borderBottom: `2px solid ${on ? 'var(--accent)' : 'transparent'}`,
               color: on ? 'var(--text)' : 'var(--muted)',

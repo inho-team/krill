@@ -8,6 +8,17 @@ const editorSizes = [12.5, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24] as const
 const opacity = [100, 90, 80, 70, 60, 50, 40] as const
 const padding = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 24, 28, 32] as const
 export const PREFERENCE_OPTIONS = {
+  appFontFamily: [
+    'default',
+    'system-ui',
+    'Inter',
+    'Noto Sans KR',
+    'Apple SD Gothic Neo',
+    'Malgun Gothic',
+    'JetBrains Mono',
+  ],
+  appFontSize: [13, 11, 12, 14, 15, 16, 17, 18],
+  codeFontSmoothing: ['grayscale', 'native'],
   terminalFontWeight: weights,
   terminalFontWeightBold: [700, 500, 600, 800, 900],
   terminalLineHeight: [1.7, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.8, 2],
@@ -38,7 +49,17 @@ export const PREFERENCE_OPTIONS = {
   diffWordWrap: toggle,
   diffShowWhitespace: toggle,
   diffCollapseUnchangedRegions: enabled,
-  nativeChatFontFamily: ['default', 'terminal', 'Inter', 'Noto Sans KR', 'system-ui'],
+  nativeChatFontFamily: [
+    'default',
+    'terminal',
+    'Inter',
+    'Noto Sans KR',
+    'system-ui',
+    'Apple SD Gothic Neo',
+    'Malgun Gothic',
+    'JetBrains Mono',
+    'D2Coding',
+  ],
   nativeChatFontSize: [13, 11, 12, 14, 15, 16, 17, 18, 20, 22, 24],
   nativeChatCodeFontSize: [12, ...editorSizes.filter((n) => n !== 12)],
   nativeChatLineHeight: [1.54, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 2],

@@ -411,7 +411,7 @@ export function SpacesTree({
                       style={{
                         ...ellipsis,
                         flex: '0 1 auto',
-                        fontSize: 12.5,
+                        fontSize: 'calc(var(--app-size, 13px) - 0.5px)',
                         fontWeight: wt.isMain ? 600 : 400,
                         color: wt.isMain ? 'var(--text)' : 'var(--text3)',
                       }}
@@ -628,7 +628,14 @@ export function SpacesTree({
                         style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', textAlign: 'left' }}
                       >
                         <Chevron open={groupOpen} />
-                        <span style={{ ...ellipsis, fontSize: 12, fontWeight: 600, color: 'var(--text4)' }}>
+                        <span
+                          style={{
+                            ...ellipsis,
+                            fontSize: 'calc(var(--app-size, 13px) - 1px)',
+                            fontWeight: 600,
+                            color: 'var(--text4)',
+                          }}
+                        >
                           {group.name}
                         </span>
                         <span
@@ -743,7 +750,7 @@ function AgentRow(p: { s: AgentSummary; level: number; guide: Guide; onOpen(): v
           style={{
             flex: 1,
             minWidth: 0,
-            fontSize: 12.5,
+            fontSize: 'calc(var(--app-size, 13px) - 0.5px)',
             color: 'var(--text3)',
             whiteSpace: 'nowrap',
             overflow: 'hidden',
@@ -799,7 +806,7 @@ function TerminalRow(p: {
         style={{
           flex: 1,
           minWidth: 0,
-          fontSize: 12.5,
+          fontSize: 'calc(var(--app-size, 13px) - 0.5px)',
           color: 'var(--text3)',
           whiteSpace: 'nowrap',
           overflow: 'hidden',

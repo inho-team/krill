@@ -161,6 +161,7 @@ walk(parse(join(root, 'packages/protocol/src/preferences.ts')), (n) => {
   if (!ts.isVariableDeclaration(n) || n.name.getText() !== 'PREFERENCE_OPTIONS') return
   for (const p of n.initializer.expression.properties) {
     const key = p.name.getText()
+    if (key === 'appFontSize') continue // Pitter의 인터페이스 기본 크기는 Orca의 배율과 적용 범위가 다르다.
     const nested = key.replace(/^nativeChat([A-Z])/, (_, c) => 'nativeChatAppearance.' + c.toLowerCase())
     port(fields.has(key) ? key : nested, 'Pitter', key)
   }
@@ -389,8 +390,8 @@ const destinations = {
   ],
   tasks: ['Orca 기기 설정', '기본 작업 서비스와 시작 보기를 설정한다. 서비스별 노출 설정은 남아 있다.'],
   appearance: [
-    '일반, 채팅, 터미널, 편집기',
-    '테마, 강조색과 글꼴을 선택한다. 사용자 테마 가져오기와 창 장식은 남아 있다.',
+    '일반, 글꼴, 채팅, 터미널, 편집기',
+    '테마, 강조색과 영역별 글꼴을 선택한다. 글꼴은 기기별 저장과 기본값 복원을 지원한다. 사용자 테마 가져오기와 창 장식은 남아 있다.',
   ],
   chat: [
     '채팅, 일반, Orca 기기 설정',

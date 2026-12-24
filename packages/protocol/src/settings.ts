@@ -22,7 +22,7 @@ const Fields = {
   cursorStyle: z.enum(['block', 'bar', 'underline']),
   cursorBlink: z.boolean(),
   scrollback: z.union([z.literal(1000), z.literal(5000), z.literal(10000), z.literal(20000)]),
-  terminalFont: z.enum(['jetbrains', 'd2coding']),
+  terminalFont: z.enum(['jetbrains', 'd2coding', 'Menlo', 'Consolas', 'monospace']),
   terminalSize: z.number().int().min(8).max(32),
 }
 

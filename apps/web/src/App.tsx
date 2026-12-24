@@ -413,7 +413,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         fontFamily: UI_FONT,
         color: 'var(--text)',
         background: 'var(--bg)',
-        fontSize: 13,
+        fontSize: 'var(--app-size, 13px)',
       }}
     >
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>

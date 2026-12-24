@@ -6,7 +6,7 @@ agents	AI Provider Accounts	accounts	연결된 AI, Orca 기기 설정	사용량�
 agents	Browser & computer use	browser	브라우저 프로필	목록을 검색하고 격리 프로필을 만들거나 삭제한다. 쿠키 가져오기, 링크 처리와 원격 라우팅은 남아 있다.	navigation/settings-pages.ts:92	navigation/settings-navigation-types.ts:24
 workspace	Git & review	git	Git 및 리뷰, 프로젝트, Orca 기기 설정	변경 비교, 브랜치 접두사와 포크 동기화를 제공한다. AI 커밋 규칙은 남아 있다.	navigation/settings-pages.ts:148	navigation/settings-navigation-types.ts:25
 connections	Integrations	tasks	Orca 기기 설정	기본 작업 서비스와 시작 보기를 설정한다. 서비스별 노출 설정은 남아 있다.	navigation/settings-pages.ts:120	navigation/settings-navigation-types.ts:26
-app	Appearance	appearance	일반, 채팅, 터미널, 편집기	테마, 강조색과 글꼴을 선택한다. 사용자 테마 가져오기와 창 장식은 남아 있다.	navigation/settings-pages.ts:155	navigation/settings-navigation-types.ts:27
+app	Appearance	appearance	일반, 글꼴, 채팅, 터미널, 편집기	테마, 강조색과 영역별 글꼴을 선택한다. 글꼴은 기기별 저장과 기본값 복원을 지원한다. 사용자 테마 가져오기와 창 장식은 남아 있다.	navigation/settings-pages.ts:155	navigation/settings-navigation-types.ts:27
 agents	Chat & voice	chat	채팅, 일반, Orca 기기 설정	메시지 표시, 전송 키, 대기열과 유휴 동작을 설정한다. 활동 내역 표시는 일부만 제공한다.	navigation/settings-pages.ts:71	navigation/settings-navigation-types.ts:28
 workspace	Workspaces & input	input	일반, 키보드 단축키	줄바꿈과 전송 키를 설정한다. 전체 입력 정책은 남아 있다.	navigation/settings-pages.ts:134	navigation/settings-navigation-types.ts:29
 workspace	Workspaces & input	floating-workspace	—	독립 창의 동작과 배치 설정이 남아 있다.	navigation/settings-pages.ts:134	navigation/settings-navigation-types.ts:30

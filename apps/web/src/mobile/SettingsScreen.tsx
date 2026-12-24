@@ -1,6 +1,7 @@
 import type { HostSummary } from '@pitter/protocol'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useI18n, type Lang } from '../i18n/index.js'
+import { FontPanel } from '../settings/FontPanel.js'
 import { Segment } from '../settings/SettingsDialog.js'
 import { ScreenSwitch } from '../settings/ScreenSwitch.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
@@ -181,6 +182,10 @@ export function SettingsScreen({ hosts, lang, onLang, onBack, note, push, onErro
             ))}
           </div>
         )}
+        <details className="mobile-fonts" style={{ ...card, padding: 14 }}>
+          <summary>{t('settings.fonts')}</summary>
+          <FontPanel />
+        </details>
         {note && (
           <div style={{ padding: '4px 4px 0', fontSize: 13, color: 'var(--muted)', lineHeight: 1.5 }}>{note}</div>
         )}

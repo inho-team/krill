@@ -19,6 +19,7 @@ import './settings.css'
 
 const pages = {
   guide: { icon: LayersIcon, items: ['guideAgent', 'guideNotifications', 'guideProjects', 'guideServices'] },
+  fonts: { icon: FileIcon, items: ['appFontFamily', 'appFontSize', 'codeFontSmoothing', 'localFonts', 'resetFonts'] },
   general: {
     icon: GearIcon,
     items: [
@@ -88,7 +89,7 @@ const pages = {
 } as const
 export type SettingsSection = keyof typeof pages
 const groups = [
-  ['app', ['general', 'notifications', 'guide']],
+  ['app', ['general', 'fonts', 'notifications', 'guide']],
   ['workspace', ['conversation', 'terminal', 'quick', 'editor', 'review', 'shortcuts']],
   [
     'tools',

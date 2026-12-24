@@ -144,3 +144,37 @@ test('overlapping patches keep the latest server state', async () => {
   expect(result.current.settings.accent).toBe('#7FD1A0')
   expect(result.current.settings.theme).toBe('dark')
 })
+
+test('기기별 글꼴과 공유 설정을 분리하고 기기 전용 모드를 끄면 공유 값을 복원한다', async () => {
+  const { fake, wrapper } = rig()
+  fake.settings = { ...DEFAULT_SETTINGS, terminalSize: 16 }
+  const first = renderHook(() => usePitterSettings(), { wrapper })
+  await flush()
+  act(() => first.result.current.setLocalFonts(true))
+  await act(() =>
+    first.result.current.patch({
+      appFontSize: 15,
+      terminalSize: 19,
+      editorFontSize: 18,
+      nativeChatFontFamily: 'Inter',
+      theme: 'light',
+    }),
+  )
+  expect(fake.settings).toMatchObject({
+    terminalSize: 16,
+    appFontSize: 13,
+    theme: 'light',
+    nativeChatFontFamily: 'default',
+  })
+  expect(first.result.current.settings).toMatchObject({
+    terminalSize: 19,
+    appFontSize: 15,
+    nativeChatFontFamily: 'Inter',
+  })
+  first.unmount()
+  const next = renderHook(() => usePitterSettings(), { wrapper })
+  await flush()
+  expect(next.result.current.settings).toMatchObject({ terminalSize: 19, theme: 'light' })
+  act(() => next.result.current.setLocalFonts(false))
+  expect(next.result.current.settings).toMatchObject({ terminalSize: 16, appFontSize: 13, theme: 'light' })
+})

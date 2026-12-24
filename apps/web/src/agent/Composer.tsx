@@ -1,3 +1,4 @@
+import { chatFontOf } from '../settings/appearance.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import type { PermissionMode } from '@pitter/protocol'
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react'
@@ -186,7 +187,7 @@ export function Composer(p: Props) {
             // 두 줄에서 시작해 글만큼 커지고, 창의 40%를 넘으면 안에서 스크롤한다.
             // 이 속성을 모르는 브라우저에서는 rows대로 두 줄에 머문다.
             fieldSizing: 'content',
-            minHeight: 42,
+            minHeight: '3em',
             maxHeight: '40vh',
             flex: 'none',
             display: 'block',
@@ -196,9 +197,8 @@ export function Composer(p: Props) {
             outline: 'none',
             background: 'transparent',
             color: 'var(--text)',
-            fontSize: 14,
+            ...chatFontOf(settings, true),
             lineHeight: 1.5,
-            fontFamily: 'inherit',
           }}
         />
         {listening && (
