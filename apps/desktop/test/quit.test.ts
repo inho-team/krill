@@ -87,7 +87,8 @@ test('저장하지 않은 글이 있으면 끝내기 전에 묻고, 돌아가기
       a.quit()
     })
     await expect.poll(() => app.evaluate(() => (globalThis as unknown as { asks: number }).asks)).toBe(1)
-    expect(await page.title()).toBeTruthy()
+    // 느린 기기에서는 화면이 제목을 달기 전에 여기 닿는다. 창이 남아 제목이 달리는지 기다려 본다.
+    await expect.poll(() => page.title()).toBeTruthy()
   }
   expect(await quits(tmp(), {}, asked)).toBe('꺼짐')
 })

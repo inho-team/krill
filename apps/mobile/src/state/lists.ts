@@ -9,10 +9,12 @@ export type Lists = {
   teams?: TeamsSnapshot
   tickets?: Ticket[]
   sessions: Record<string, AgentSummary[]>
+  /** 컴퓨터마다 시작할 수 있는 에이전트. */
+  available: Record<string, string[]>
   trees: Record<string, HostTree>
 }
 
-export const EMPTY: Lists = { sessions: {}, trees: {} }
+export const EMPTY: Lists = { sessions: {}, available: {}, trees: {} }
 
 /** 아는 종류의 메시지인데 모양이 다르다. 받은 값은 담지 않는다. */
 export class BadMessage extends Error {
@@ -24,7 +26,7 @@ export class BadMessage extends Error {
 const pick = <T>(all: Record<string, T>, keep: Set<string>): Record<string, T> =>
   Object.fromEntries(Object.entries(all).filter(([id]) => keep.has(id)))
 
-/** 서버 메시지 하나를 반영한다. A0에서 쓰지 않는 메시지는 그대로 넘긴다. */
+/** 서버 메시지 하나를 반영한다. 목록이 아닌 메시지는 그대로 넘긴다. */
 export function applyMessage(l: Lists, m: ServerMessage): Lists {
   const need = (ok: boolean) => {
     if (!ok) throw new BadMessage(m.type)
@@ -35,11 +37,22 @@ export function applyMessage(l: Lists, m: ServerMessage): Lists {
       // 끊긴 컴퓨터의 세션은 지금 상태를 모르므로 지운다. 저장소 목록은 컴퓨터가 남아 있으면 둔다.
       const connected = new Set(m.hosts.filter((h) => h.state === 'connected').map((h) => h.id))
       const known = new Set(m.hosts.map((h) => h.id))
-      return { ...l, hosts: m.hosts, sessions: pick(l.sessions, connected), trees: pick(l.trees, known) }
+      return {
+        ...l,
+        hosts: m.hosts,
+        sessions: pick(l.sessions, connected),
+        trees: pick(l.trees, known),
+        available: pick(l.available, connected),
+      }
     }
     case 'agents.changed':
       need(typeof m.hostId === 'string' && Array.isArray(m.sessions))
-      return { ...l, sessions: { ...l.sessions, [m.hostId]: m.sessions } }
+      need(Array.isArray(m.available))
+      return {
+        ...l,
+        sessions: { ...l.sessions, [m.hostId]: m.sessions },
+        available: { ...l.available, [m.hostId]: m.available },
+      }
     case 'teams.changed':
       need(Array.isArray(m.teams) && Array.isArray(m.members))
       return {

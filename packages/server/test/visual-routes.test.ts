@@ -88,3 +88,47 @@ test('메시지에 붙인 그림은 열린 채팅의 것만 읽는다', async ()
   expect(await r.json()).toEqual({ ok: false })
   expect(fake.agentCalls.some((c) => c.method === 'readChatImage')).toBe(false)
 })
+
+test('폰 앱에는 틀 문서를 만들어 준다', async () => {
+  const { server, auth, fake } = await rig()
+  const hosts = (await (await fetch(`${server.url}/api/v1/hosts`, { headers: auth })).json()) as { id: string }[]
+  const post = (body: unknown, id = hosts[0]!.id) =>
+    fetch(`${server.url}/api/v1/hosts/${id}/visual-page`, {
+      method: 'POST',
+      headers: { ...auth, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  const theme = { colorScheme: 'dark', tokens: { '--background': '#08090a' } }
+  const r = await post({ session: 's', file: 'a.html', lang: 'en', theme })
+  expect(r.status).toBe(200)
+  expect(r.headers.get('cache-control')).toBe('no-store')
+  const v = (await r.json()) as { ok: true; page: string; channel: string; isolated: boolean; links: string[] }
+  expect(v).toMatchObject({ ok: true, isolated: false, links: [] })
+  expect(v.channel).toMatch(/^[0-9a-f]{32}$/)
+  expect(v.page).toContain('<p>그림</p>')
+  expect(v.page).toContain(v.channel)
+  expect(v.page).toContain('--background:#08090a')
+  expect(fake.agentCalls).toContainEqual({ method: 'readAgentVisual', args: ['s', 'a.html', 'en'] })
+  // 문서마다 표시가 다르다.
+  const again = (await (await post({ session: 's', file: 'a.html', theme })).json()) as { channel: string }
+  expect(again.channel).not.toBe(v.channel)
+
+  for (const bad of [
+    { file: 'a.html', theme },
+    { session: 's', file: 'a.html' },
+    { session: 's', file: 'a.html', theme: { colorScheme: 'dark', tokens: { 'color;x': 'red' } } },
+  ])
+    expect((await post(bad)).status).toBe(400)
+  expect((await post({ session: 's', file: 'a.html', theme }, 'nope')).status).toBe(404)
+})
+
+test('읽지 못한 그림은 까닭만 준다', async () => {
+  const { server, auth } = await rig({ readAgentVisual: async () => ({ ok: false, reason: 'missing' }) })
+  const hosts = (await (await fetch(`${server.url}/api/v1/hosts`, { headers: auth })).json()) as { id: string }[]
+  const r = await fetch(`${server.url}/api/v1/hosts/${hosts[0]!.id}/visual-page`, {
+    method: 'POST',
+    headers: { ...auth, 'content-type': 'application/json' },
+    body: JSON.stringify({ session: 's', file: 'a.html', theme: { colorScheme: 'light', tokens: {} } }),
+  })
+  expect(await r.json()).toEqual({ ok: false, reason: 'missing' })
+})

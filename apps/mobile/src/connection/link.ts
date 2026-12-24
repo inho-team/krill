@@ -1,4 +1,4 @@
-import type { ServerMessage } from '@pitter/protocol'
+import type { ClientMessage, ServerMessage } from '@pitter/protocol'
 import { RequestFailed, type Failure } from './api'
 
 /** 서버와의 연결 상태. 끊긴 이유는 다시 붙는 동안에도 남긴다. */
@@ -11,6 +11,7 @@ export type Socket = {
   onmessage: ((e: { data?: unknown }) => void) | null
   onclose: ((e: { code?: number }) => void) | null
   onerror: ((e: unknown) => void) | null
+  send(data: string): void
   close(): void
 }
 
@@ -41,6 +42,7 @@ const REVOKED = 4401
  */
 export class ServerLink {
   private socket: Socket | undefined
+  private open = false
   private retry = 0
   private timer: ReturnType<typeof setTimeout> | undefined
   /** 연결을 새로 시도할 때마다 오른다. 늦게 끝난 옛 시도를 버린다. */
@@ -71,8 +73,16 @@ export class ServerLink {
     void this.connect()
   }
 
+  /** 연결이 열려 있을 때만 보낸다. 끊긴 동안의 것을 모아 두었다가 보내지 않는다. */
+  send(m: ClientMessage): boolean {
+    if (!this.open || !this.socket) return false
+    this.socket.send(JSON.stringify(m))
+    return true
+  }
+
   private drop(): void {
     this.turn++
+    this.open = false
     clearTimeout(this.timer)
     const s = this.socket
     this.socket = undefined
@@ -97,6 +107,7 @@ export class ServerLink {
     s.onopen = () => {
       clearTimeout(this.timer)
       this.retry = 0
+      this.open = true
       this.on.opened()
       this.on.phase({ kind: 'connected' })
       this.probe(turn)
