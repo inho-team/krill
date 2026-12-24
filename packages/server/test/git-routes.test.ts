@@ -231,3 +231,29 @@ test('커밋 초안 요청은 확인을 요구하며 설정과 명령을 덮어�
   expect(r.headers.get('cache-control')).toBe('no-store')
   expect(await r.json()).toEqual({ kind: 'disabled' })
 })
+
+test('선택한 기준, 워크트리, 프로젝트, 업스트림, 저장소 기본값 순으로 비교한다', async () => {
+  let project: string | undefined = 'project'
+  let pinned: string | undefined = 'worktree'
+  const { get } = await rig({
+    defaultBaseRef: async () => 'main',
+    listRepos: async () => [
+      { id: 'r', name: 'repo', path: '/p', hidden: false, ...(project ? { worktreeBaseRef: project } : {}) },
+    ],
+    listWorktrees: async () => ({
+      truncated: false,
+      worktrees: [
+        { id: 'w', repoId: 'r', branch: 'dev', path: '/p', isMain: true, ...(pinned ? { baseRef: pinned } : {}) },
+      ],
+    }),
+  })
+  const base = async (q = '&upstream=origin%2Fdev') =>
+    ((await (await get('/git/compare?worktree=w' + q)).json()) as { base: string }).base
+  expect(await base('&base=manual&upstream=origin%2Fdev')).toBe('manual')
+  expect(await base()).toBe('worktree')
+  pinned = undefined
+  expect(await base()).toBe('project')
+  project = undefined
+  expect(await base()).toBe('origin/dev')
+  expect(await base('')).toBe('main')
+})

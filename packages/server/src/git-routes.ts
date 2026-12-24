@@ -1,5 +1,6 @@
 import { OrcaRpcError } from '@pitter/orca-client'
 import {
+  isWorktreeName,
   FilePath,
   CommitDraftRequest,
   GitBlameHead,
@@ -121,7 +122,9 @@ export function mountGitRoutes(app: Hono, hosts: HostsService): void {
   app.get(
     `${base}/git/compare`,
     handle(async (g, c, wt) => {
-      const chosen = c.req.query('base') || (await hosts.defaultBase(c.req.param('id')!, wt))
+      const upstream = c.req.query('upstream')
+      if (upstream && !isWorktreeName(upstream)) throw new BadRequest('업스트림 브랜치 이름을 확인하세요.')
+      const chosen = c.req.query('base') || (await hosts.defaultBase(c.req.param('id')!, wt, upstream))
       if (!chosen) return { state: 'blocked', base: null, reason: 'no-base' } satisfies GitCompare
       return g.git.compare(g.conn, wt, chosen)
     }),

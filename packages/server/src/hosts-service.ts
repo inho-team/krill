@@ -93,9 +93,12 @@ export class HostsService extends EventEmitter {
     return (await this.tree(id)).find((r) => r.kind !== 'krill' && r.worktrees.some((w) => w.id === worktreeId))
   }
 
-  async defaultBase(id: string, worktreeId: string): Promise<string | null> {
-    const repo = await this.repoOf(id, worktreeId)
-    return repo ? this.deps.defaultBaseRef(this.connection(id), repo.id) : null
+  async defaultBase(id: string, worktreeId: string, upstream?: string): Promise<string | null> {
+    const { repos, worktrees } = await this.worktrees(id)
+    const tree = worktrees.find((w) => w.id === worktreeId)
+    const repo = repos.find((r) => r.id === tree?.repoId && !r.hidden)
+    if (!tree || !repo) return null
+    return tree.baseRef || repo.worktreeBaseRef || upstream || this.deps.defaultBaseRef(this.connection(id), repo.id)
   }
 
   previewLink(id: string, url: string, signal: AbortSignal) {

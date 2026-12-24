@@ -67,6 +67,8 @@ export type GitChange = {
 export type GitStatus = {
   branch: string | null
   head: string | null
+  upstreamName?: string
+  upstreamOid?: string
   hasUpstream: boolean
   ahead: number
   behind: number

@@ -105,8 +105,9 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const offline = selected && (disconnected || hosts.find((h) => h.id === selected.hostId)?.state !== 'connected')
   const [created, setCreated] = useState<{ key: string; path: string }>()
   const folders = useKept<ReadonlySet<string>>(store.client, selected, 'folders', new Set<string>())
+  const usage = usePitterSettings()
   const [showHidden, setShowHidden] = useKept(store.client, selected, 'hidden', true)
-  const [showIgnored, setShowIgnored] = useKept(store.client, selected, 'ignored', true)
+  const [showIgnored, setShowIgnored] = useKept(store.client, selected, 'ignored', usage.settings.showGitIgnoredFiles)
   const git = useGit(store.client, offline || !supportsGit ? undefined : selected, {
     full: true,
     onError: store.notify,
@@ -157,7 +158,6 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const [remoteOpen, setRemoteOpen] = useState(false)
   const [settingsAt, setSettingsAt] = useState<SettingsSection>()
   const openSettings = (section: SettingsSection = 'general') => setSettingsAt(section)
-  const usage = usePitterSettings()
   const { editorEndOfLine, editorInsertFinalNewline, editorFormatOnSave } = usage.settings
   useLayoutEffect(() => {
     store.configureEditorSave({

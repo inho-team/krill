@@ -43,6 +43,9 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
     if (k === 'editorKeybindings') return 'Vim'
     if (k === 'markdownDefaultViewMode') return t(value === 'rich' ? 'settings.mdRich' : 'settings.mdSource')
     if (k === 'editorEndOfLine') return value === 'auto' ? t('settings.eolAuto') : String(value).toUpperCase()
+    if (k === 'sourceControlGroupOrder')
+      return t(value === 'changes-first' ? 'settings.changesFirst' : 'settings.stagedFirst')
+    if (k === 'sourceControlViewMode') return t(value === 'tree' ? 'settings.gitTree' : 'settings.gitList')
     if (k === 'diffDefaultView') return t(value === 'inline' ? 'settings.diffInline' : 'settings.diffSplit')
     if (k.endsWith('Ms')) return value + ' ms'
     if (k.endsWith('Opacity')) return value + '%'
@@ -110,6 +113,8 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                         <b style={{ color: preview.green }}>$</b> git status <b style={{ color: preview.blue }}>main</b>
                       </small>
                     )}
+                    {k === 'showGitIgnoredFiles' && <small>{t('settings.gitIgnoredHint')}</small>}
+                    {k === 'sourceControlCompareAgainstUpstream' && <small>{t('settings.upstreamHint')}</small>}
                     {k === 'nativeChatComposerMarkdown' && <small>{t('settings.draftHint')}</small>}
                     {k === 'rememberCodexChatPicks' && <small>{t('settings.rememberCodexHint')}</small>}
                     {k === 'nativeChatPromptSuggestions' && <small>{t('settings.promptHint')}</small>}

@@ -287,7 +287,7 @@ export interface PitterClient {
     ): Promise<GitBlame>
     diff(hostId: string, worktreeId: string, path: string, staged: boolean): Promise<GitDiff>
     /** 기준 브랜치와 갈라진 뒤의 변경. 기준이 없으면 저장소의 기본값을 쓴다. */
-    compare(hostId: string, worktreeId: string, base?: string): Promise<GitCompare>
+    compare(hostId: string, worktreeId: string, base?: string, upstream?: string): Promise<GitCompare>
     compareDiff(
       hostId: string,
       worktreeId: string,
@@ -815,7 +815,8 @@ export function createHttpClient(
         ),
       diff: (h, worktree, path, staged) =>
         call(`${host(h)}/git/diff?${q({ worktree, path, staged: staged ? '1' : '0' })}`),
-      compare: (h, worktree, base) => call(`${host(h)}/git/compare?${q({ worktree, ...(base ? { base } : {}) })}`),
+      compare: (h, worktree, base, upstream) =>
+        call(`${host(h)}/git/compare?${q({ worktree, ...(base ? { base } : upstream ? { upstream } : {}) })}`),
       compareDiff: (h, worktree, a) =>
         call(
           `${host(h)}/git/compare/diff?${q({

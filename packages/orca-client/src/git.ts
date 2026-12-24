@@ -52,7 +52,13 @@ const StatusShape = z
     head: z.string().nullish(),
     branch: z.string().nullish(),
     upstreamStatus: z
-      .object({ hasUpstream: z.boolean(), ahead: z.number(), behind: z.number() })
+      .object({
+        hasUpstream: z.boolean(),
+        upstreamName: z.string().nullish(),
+        upstreamOid: z.string().nullish(),
+        ahead: z.number(),
+        behind: z.number(),
+      })
       .passthrough()
       .optional(),
     didHitLimit: z.boolean().optional(),
@@ -190,6 +196,10 @@ export function parseGitStatus(result: unknown): GitStatus {
   return {
     branch: shortBranch(r.branch),
     head: r.head ?? null,
+    ...(r.upstreamStatus?.hasUpstream && r.upstreamStatus.upstreamName
+      ? { upstreamName: r.upstreamStatus.upstreamName.replace(/^refs\/remotes\//, '') }
+      : {}),
+    ...(r.upstreamStatus?.upstreamOid ? { upstreamOid: r.upstreamStatus.upstreamOid } : {}),
     hasUpstream: r.upstreamStatus?.hasUpstream ?? false,
     ahead: r.upstreamStatus?.ahead ?? 0,
     behind: r.upstreamStatus?.behind ?? 0,

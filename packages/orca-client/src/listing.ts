@@ -22,6 +22,7 @@ export type OrcaRepo = {
 }
 export type OrcaProjectGroup = { id: string; name: string; parentId?: string }
 export type OrcaWorktree = {
+  baseRef?: string
   id: string
   repoId: string
   branch: string
@@ -142,6 +143,9 @@ export function parseWorktrees(result: unknown): { worktrees: OrcaWorktree[]; tr
         repoId: w.repoId,
         branch: w.branch.replace(/^refs\/heads\//, ''),
         path: w.path,
+        ...(typeof w.baseRef === 'string' && isWorktreeName(w.baseRef)
+          ? { baseRef: w.baseRef.replace(/^refs\/(heads|remotes)\//, '') }
+          : {}),
         isMain: w.isMainWorktree,
         ...(w.displayName ? { displayName: w.displayName } : {}),
         ...(w.parentWorktreeId ? { parentId: w.parentWorktreeId } : {}),

@@ -1,3 +1,4 @@
+import { ChangeGroups } from '../git/ChangeList.js'
 import type { GitAction, GitChange } from '@pitter/protocol'
 import { useState } from 'react'
 import { usePitter, type DiffSource, type PitterStore, type WorktreeRef } from '../api/store.js'
@@ -155,6 +156,8 @@ function ChangesBody({
                     client={store.client}
                     worktree={ref}
                     head={status.head}
+                    upstream={status.hasUpstream ? status.upstreamName : undefined}
+                    upstreamOid={status.upstreamOid}
                     branches={git.branches ?? []}
                     uncommitted={status.changes.length}
                     touch
@@ -184,19 +187,20 @@ function ChangesBody({
                     )}
                     {status.changes.length > 0 && (
                       <div style={{ borderRadius: 12, background: 'var(--surface)', border: '1px solid var(--line)' }}>
-                        {status.changes.map((c, i) => (
-                          <div
-                            key={`${c.area}:${c.path}`}
-                            style={{ padding: '0 14px', borderTop: i ? '1px solid var(--line)' : undefined }}
-                          >
-                            <ChangeRow
-                              change={c}
-                              touch
-                              onOpen={() => open(ref, c.path, { staged: c.area === 'staged' })}
-                              onDiscard={c.conflict ? undefined : () => setDiscarding({ first: c })}
-                            />
-                          </div>
-                        ))}
+                        <div style={{ padding: '0 14px' }}>
+                          <ChangeGroups changes={status.changes} touch>
+                            {(c, tree) => (
+                              <ChangeRow
+                                key={c.path}
+                                tree={tree}
+                                change={c}
+                                touch
+                                onOpen={() => open(ref, c.path, { staged: c.area === 'staged' })}
+                                onDiscard={c.conflict ? undefined : () => setDiscarding({ first: c })}
+                              />
+                            )}
+                          </ChangeGroups>
+                        </div>
                       </div>
                     )}
                   </>

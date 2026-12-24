@@ -41,7 +41,13 @@ test('status maps orca entries to krill changes', async () => {
       conflictOperation: 'unknown',
       head: A,
       branch: 'refs/heads/feat/x',
-      upstreamStatus: { hasUpstream: true, ahead: 1, behind: 2 },
+      upstreamStatus: {
+        hasUpstream: true,
+        upstreamName: 'refs/remotes/origin/feat/x',
+        upstreamOid: B,
+        ahead: 1,
+        behind: 2,
+      },
     },
   ]
   const s = await orcaGit.status({}, 'wt-1')
@@ -49,6 +55,8 @@ test('status maps orca entries to krill changes', async () => {
   expect(s).toEqual({
     branch: 'feat/x',
     head: A,
+    upstreamName: 'origin/feat/x',
+    upstreamOid: B,
     hasUpstream: true,
     ahead: 1,
     behind: 2,

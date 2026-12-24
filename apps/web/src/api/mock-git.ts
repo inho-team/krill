@@ -79,6 +79,7 @@ export function createMockGit(): Pick<PitterClient, 'git' | 'files'> {
   const status = (): GitStatus => ({
     branch,
     head: commits[0]!.id,
+    upstreamName: 'origin/release-0.3.1-result',
     hasUpstream: true,
     ahead,
     behind: 0,
@@ -163,8 +164,9 @@ export function createMockGit(): Pick<PitterClient, 'git' | 'files'> {
         original: path.endsWith('mac-mini.md') ? '' : '# 0.3.1\n\n- Windows build\n',
         modified: '# 0.3.1\n\n- Windows build\n- Mac mini install\n',
       }),
-      compare: async (_h, _w, base = 'main') =>
-        base.endsWith('desktop-tabs')
+      compare: async (_h, _w, selected, upstream) => {
+        const base = selected || upstream || 'main'
+        return base.endsWith('desktop-tabs')
           ? { state: 'blocked', base, reason: 'no-merge-base' }
           : {
               state: 'ready',
@@ -176,7 +178,8 @@ export function createMockGit(): Pick<PitterClient, 'git' | 'files'> {
                 { path: 'packages/server/src/release/really-long-folder-name/notes.ts', status: 'A', added: 120 },
                 { path: 'docs/install.md', oldPath: 'docs/setup.md', status: 'R', added: 0, removed: 0 },
               ],
-            },
+            }
+      },
       compareDiff: async (_h, _w, { path }) => ({ kind: 'text', ...sampleDiff(path) }),
       ignored: async (_h, _w, paths) => paths.filter((p) => /(^|\/)(target|\.env)$/.test(p)),
       discardable: async () => ({ files: changes.map((c) => ({ ...c, token: 't' })) }),

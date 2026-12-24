@@ -98,7 +98,15 @@ export const preferenceGroups = {
       'editorAutoSaveDelayMs',
     ],
   },
-  review: { compare: ['diffDefaultView', 'diffWordWrap', 'diffShowWhitespace', 'diffCollapseUnchangedRegions'] },
+  review: {
+    gitListing: [
+      'showGitIgnoredFiles',
+      'sourceControlGroupOrder',
+      'sourceControlViewMode',
+      'sourceControlCompareAgainstUpstream',
+    ],
+    compare: ['diffDefaultView', 'diffWordWrap', 'diffShowWhitespace', 'diffCollapseUnchangedRegions'],
+  },
 } as const satisfies Record<string, Record<string, readonly PreferenceKey[]>>
 export type PreferencePage = keyof typeof preferenceGroups
 export type PreferenceGroup = { [K in PreferencePage]: keyof (typeof preferenceGroups)[K] }[PreferencePage]

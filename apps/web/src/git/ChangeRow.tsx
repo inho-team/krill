@@ -14,6 +14,7 @@ export const STATUS_COLOR: Record<GitChange['status'], string> = {
 
 /** 바뀐 파일 한 줄. 누르면 비교를 연다. */
 export function ChangeRow(p: {
+  tree?: boolean
   change: GitChange | GitCompareFile
   touch?: boolean | undefined
   /** 앞에 놓을 것(체크박스). */
@@ -40,6 +41,7 @@ export function ChangeRow(p: {
         {c.status === 'U' ? 'A' : c.status}
       </span>
       <button
+        aria-label={c.path}
         onClick={p.onOpen}
         title={c.oldPath ? `${c.oldPath} → ${c.path}` : c.path}
         className="mono"
@@ -55,7 +57,7 @@ export function ChangeRow(p: {
           whiteSpace: 'nowrap',
         }}
       >
-        {c.path}
+        {p.tree ? c.path.split('/').at(-1) : c.path}
       </button>
       {c.added !== undefined && <span style={{ flex: 'none', color: 'var(--green)' }}>+{c.added}</span>}
       {!!c.removed && <span style={{ flex: 'none', color: 'var(--redtext)' }}>−{c.removed}</span>}
