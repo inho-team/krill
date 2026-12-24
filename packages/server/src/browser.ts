@@ -8,7 +8,9 @@ import {
   BROWSER_PROFILE_SCOPES,
   BROWSER_SEARCHES,
   BROWSER_ZOOMS,
+  BrowserDocOpen,
   DEFAULT_PROFILE,
+  DOC_SCHEME,
   searchUrl,
   type BrowserAct,
   type BrowserDownload,
@@ -30,11 +32,12 @@ import {
   type PasswordMerge,
   type PasswordRow,
 } from '@pitter/protocol'
+import { BrowserDocs, readDocUrl, type DocRead } from './browser-docs.js'
 import { BrowserHistory } from './browser-history.js'
 import { BrowserError, isAllowedRequest, parseAddress, parseTyped } from './browser-url.js'
 
 /** 사이트마다 기억하는 것과 막은 새 창은 서비스가 정한다. 나머지는 페이지를 띄운 쪽이 그대로 한다. */
-export type HostAct = Exclude<BrowserAct, { do: 'zoom' | 'popup' | 'scheme' | 'fit' }>
+export type HostAct = Exclude<BrowserAct, { do: 'zoom' | 'popup' | 'scheme' | 'fit' | 'docAllow' }>
 /** 사이트마다 기억하는 보기. zoom은 확대 비율(%)이다. */
 export type SiteDisplay = { zoom: number; scheme?: 'light' | 'dark'; fit?: true }
 
@@ -54,8 +57,8 @@ export type ImportedCookie = {
 
 export interface BrowserHost {
   bind(events: BrowserHostEvents): void
-  /** profile은 내 페이지에만 있다. 없으면 기본 프로필이다. */
-  open(p: { pageId: string; spaceId: string; owner: BrowserOwner; url: string; profile?: string }): void
+  /** profile은 내 페이지에만 있다. 없으면 기본 프로필이다. doc이면 워크트리의 파일을 밖과 끊어 보인다. */
+  open(p: { pageId: string; spaceId: string; owner: BrowserOwner; url: string; profile?: string; doc?: true }): void
   navigate(pageId: string, url: string): void
   back(pageId: string): void
   reload(pageId: string): void
@@ -135,6 +138,10 @@ export interface BrowserHostEvents {
   answered(origin: string, kind: string): boolean | undefined
   remember(origin: string, kinds: string[], allow: boolean): void
   downloads(list: BrowserDownload[]): void
+  /** 미리보기 주소의 파일을 준다. */
+  readDoc(req: { url: string; range?: string | undefined; signal: AbortSignal }): Promise<Response>
+  /** 미리보기 탭이 문서를 새로 읽기 시작했다. 앞서 읽지 못한 것은 지운다. */
+  docStarted(pageId: string): void
   /** 새 창의 페이지가 만들어져 CDP로 붙을 수 있다. */
   opened(pageId: string): void
   /** 오래 보지 않은 내 페이지를 메모리에서 내렸다. 다시 볼 때 open을 받으면 앞뒤 기록까지 되살린다. */
@@ -190,6 +197,7 @@ export class BrowserService extends EventEmitter {
   private readonly me: Space = { id: 'me', owner: 'user', control: 'user', name: '', seq: 0, pages: new Map() }
   private readonly spaces = new Map<string, Space>([['me', this.me]])
   private closing = false
+  private readonly docs: BrowserDocs
   /** 에이전트 공간을 화면에 보일 모양으로. BrowserAgents가 넣는다. */
   views: () => BrowserSpaceView[] = () => []
   /** 에이전트 페이지의 권한 요청에 답한다. BrowserAgents가 넣는다. */
@@ -219,11 +227,14 @@ export class BrowserService extends EventEmitter {
       memoryPolicy?: () => { browserGuestWorktreeRetentionBudget: boolean; browserMemorySaverHours: number }
       host?: BrowserHost
       pitterPorts: () => number[]
+      /** 워크트리의 파일을 읽는다. 없으면 미리보기를 열지 않는다. */
+      readDoc?: DocRead
     },
   ) {
     super()
     this.setMaxListeners(0)
     this.history = new BrowserHistory(opts.store)
+    this.docs = new BrowserDocs(opts.readDoc ?? (async () => 'missing'))
     this.zooms = new Map(
       Object.entries(opts.store.getSetting<Record<string, number>>(ZOOM_KEY, {})).filter(([, z]) => ZOOMS.includes(z)),
     )
@@ -250,6 +261,14 @@ export class BrowserService extends EventEmitter {
       downloads: (list) => {
         this.downloads = list
         this.refresh()
+      },
+      readDoc: (req) => this.docs.respond(req),
+      docStarted: (id) => {
+        const page = this.me.pages.get(id)
+        if (!page?.doc?.problem) return
+        const { problem: _, ...doc } = page.doc
+        this.me.pages.set(id, { ...page, doc })
+        this.changed(this.me)
       },
       opened: (id) => void this.emit('agentOpened', id),
       napped: (id) => {
@@ -285,8 +304,9 @@ export class BrowserService extends EventEmitter {
     const saved = opts.store.getSetting<unknown>(TABS_KEY, [])
     for (const raw of Array.isArray(saved) ? saved.slice(0, MAX_PAGES.user) : []) {
       try {
-        const { url, profile } = savedTab(raw)
-        this.add(this.me, { ...this.inProfile(profile), url: this.address(url), loading: false, sleeping: true })
+        const { url, profile, doc } = savedTab(raw)
+        if (doc) this.addDoc(doc, { loading: false, sleeping: true })
+        else this.add(this.me, { ...this.inProfile(profile), url: this.address(url), loading: false, sleeping: true })
       } catch {
         // 지금은 열 수 없는 주소(막은 포트 등)는 건너뛴다.
       }
@@ -376,6 +396,7 @@ export class BrowserService extends EventEmitter {
   /** 보던 주소를 다른 프로필로 다시 연다. 적던 글과 앞뒤 기록은 사라진다. */
   switchProfile(pageId: string, id: string): void {
     const page = this.mine(pageId)
+    if (page.doc) throw new BrowserError('bad_request', '미리보기 탭에는 프로필이 없다.')
     if (id !== DEFAULT_PROFILE) this.knownProfile(id)
     if ((page.profile ?? DEFAULT_PROFILE) === id) return
     // 앞 프로필의 페이지와 이어지는 것은 두고 간다.
@@ -488,11 +509,34 @@ export class BrowserService extends EventEmitter {
     return this.openIn(this.me, address, this.inProfile(this.profileFor(at)))
   }
 
+  /** 워크트리의 파일을 새 탭에서 미리 본다. */
+  openDoc(doc: BrowserDocOpen): BrowserPage {
+    const host = this.host()
+    this.checkLimit(this.me)
+    const page = this.addDoc(doc, { loading: true })
+    host.open(opening(this.me, page))
+    return this.me.pages.get(page.id) ?? page
+  }
+
+  private addDoc({ hostId, worktreeId, path }: BrowserDocOpen, init: { loading: boolean; sleeping?: true }) {
+    const doc = { hostId, worktreeId, path }
+    // 읽지 못한 것 가운데 먼저 것만 알린다. 하나가 풀리면 다음 것을 묻는다.
+    const url = this.docs.open(doc, (problem) => {
+      const page = this.me.pages.get(id)
+      if (!page?.doc || page.doc.problem) return
+      this.me.pages.set(id, { ...page, doc: { ...page.doc, problem } })
+      this.changed(this.me)
+    })
+    const page = this.add(this.me, { url, title: path.split('/').at(-1)!, doc, ...init })
+    const { id } = page
+    return page
+  }
+
   /** 마지막에 닫은 탭을 다시 연다. 없으면 undefined. */
   reopen(): BrowserPage | undefined {
     const last = this.closed.at(-1)
     if (!last) return undefined
-    const page = this.openIn(this.me, last.url, this.inProfile(last.profile))
+    const page = last.doc ? this.openDoc(last.doc) : this.openIn(this.me, last.url, this.inProfile(last.profile))
     this.closed.pop()
     return page
   }
@@ -507,6 +551,15 @@ export class BrowserService extends EventEmitter {
       this.changed(space)
       if (a.open) this.openFrom(pageId, { url: blocked }, false)
       return
+    }
+    if (a.do === 'docAllow') {
+      const { problem, ...doc } = page.doc ?? {}
+      // 화면에서 본 것과 다르면 허락하지 않는다.
+      if (problem?.why !== 'denied' || problem.path !== a.path) return
+      this.docs.allow(page.url, a.path)
+      space.pages.set(pageId, { ...page, doc: doc as NonNullable<BrowserPage['doc']> })
+      this.changed(space)
+      return this.host().reload(pageId)
     }
     if (page.sleeping) return
     if (a.do === 'zoom') return this.zoom(pageId, a.to)
@@ -525,16 +578,16 @@ export class BrowserService extends EventEmitter {
   }
 
   private zoomOf(url: string): number {
-    return this.zooms.get(URL.parse(url)?.host ?? '') ?? this.prefs.zoom
+    return this.zooms.get(siteOf(url)) ?? this.prefs.zoom
   }
 
   private displayOf(url: string): SiteDisplay {
-    return { zoom: this.zoomOf(url), ...this.looks.get(URL.parse(url)?.host ?? '') }
+    return { zoom: this.zoomOf(url), ...this.looks.get(siteOf(url)) }
   }
 
   /** 사이트의 색 구성이나 너비 맞춤을 바꾼다. */
   private look(page: BrowserPage, p: { scheme?: 'light' | 'dark' | undefined; fit?: true | undefined }): void {
-    const host = URL.parse(page.url)?.host
+    const host = siteOf(page.url)
     if (!host || !this.me.pages.has(page.id)) return
     const { scheme, fit } = { ...this.looks.get(host), ...p }
     if (scheme || fit) this.looks.set(host, { ...(scheme ? { scheme } : {}), ...(fit ? { fit } : {}) })
@@ -547,14 +600,14 @@ export class BrowserService extends EventEmitter {
   private show(host?: string): void {
     for (const [id, p] of this.me.pages) {
       this.me.pages.set(id, this.displayed(p))
-      if (!p.sleeping && (!host || URL.parse(p.url)?.host === host)) this.host().display(id, this.displayOf(p.url))
+      if (!p.sleeping && (!host || siteOf(p.url) === host)) this.host().display(id, this.displayOf(p.url))
     }
     this.changed(this.me)
   }
 
   private zoom(pageId: string, to: 'in' | 'out' | 'reset'): void {
     const page = this.me.pages.get(pageId)
-    const host = URL.parse(page?.url ?? '')?.host
+    const host = siteOf(page?.url ?? '')
     if (!page || !host) return
     const at = ZOOMS.indexOf(this.zoomOf(page.url)) + (to === 'in' ? 1 : -1)
     const base = this.prefs.zoom
@@ -592,6 +645,13 @@ export class BrowserService extends EventEmitter {
   navigate(pageId: string, address: string, typed = false): void {
     const { space, page } = this.operable(pageId)
     const url = this.address(typed ? parseTyped(address, this.search) : address)
+    // 미리보기는 밖과 끊겨 있다. 웹 주소는 새로 만든 페이지에서 연다.
+    if (page.doc) {
+      if (!page.sleeping) this.host().close(pageId)
+      this.docs.close(page.url)
+      const { doc: _, sleeping: _s, error: _e, prompt: _p, ...rest } = page
+      return this.wake(space, { ...rest, title: '', canGoBack: false, canGoForward: false }, url)
+    }
     if (page.sleeping) return this.wake(space, page, url)
     // 느린 페이지도 바로 새 주소와 읽는 중을 보인다. 이동이 끝나면 호스트가 실제 주소를 알린다.
     this.onState(pageId, { url, loading: true, error: null })
@@ -612,8 +672,7 @@ export class BrowserService extends EventEmitter {
 
   closePage(pageId: string): void {
     const page = this.mine(pageId)
-    if (/^https?:/.test(page.url))
-      this.closed.push({ url: page.url, ...(page.profile ? { profile: page.profile } : {}) })
+    if (page.doc || /^https?:/.test(page.url)) this.closed.push(savedOf(page))
     if (this.closed.length > MAX_CLOSED) this.closed.shift()
     this.remove(this.me, pageId)
     if (!page.sleeping) this.host().close(pageId)
@@ -822,6 +881,7 @@ export class BrowserService extends EventEmitter {
   }
 
   private remove(space: Space, pageId: string): void {
+    this.docs.close(space.pages.get(pageId)?.url ?? '')
     this.visited.delete(pageId)
     if (space.pages.delete(pageId)) this.changed(space)
   }
@@ -834,6 +894,12 @@ export class BrowserService extends EventEmitter {
     const page = space?.pages.get(pageId)
     if (!space || !page) return
     const next: BrowserPage = { ...page, ...patch }
+    if (page.doc) {
+      const path = (patch.url && readDocUrl(patch.url)?.path) || page.doc.path
+      next.doc = { ...page.doc, path }
+      // 제목이 없는 그림이나 PDF는 주소가 제목으로 온다.
+      if (!next.title || next.title.startsWith(`${DOC_SCHEME}:`)) next.title = path.split('/').at(-1)!
+    }
     if (error) next.error = error
     else if (error === null) {
       delete next.error
@@ -893,8 +959,8 @@ export class BrowserService extends EventEmitter {
     if (this.closing) return
     if (space.owner === 'agent') return this.refresh()
     const tabs = [...space.pages.values()]
-      .filter((p) => /^https?:/.test(p.url))
-      .map(({ url, profile }) => (profile ? { url, profile } : url))
+      .filter((p) => p.doc || /^https?:/.test(p.url))
+      .map((p) => (p.doc || p.profile ? savedOf(p) : p.url))
     const text = JSON.stringify(tabs)
     if (text !== this.saved) {
       this.saved = text
@@ -905,17 +971,31 @@ export class BrowserService extends EventEmitter {
 }
 
 /** 에이전트 페이지는 빈 채로 띄운 뒤 CDP로 옮긴다. */
-const opening = (space: Space, { id, url, profile }: BrowserPage) => ({
+const opening = (space: Space, { id, url, profile, doc }: BrowserPage) => ({
   pageId: id,
   spaceId: space.id,
   owner: space.owner,
   url: space.control === 'agent' ? 'about:blank' : url,
   ...(profile ? { profile } : {}),
+  ...(doc ? { doc: true as const } : {}),
 })
 
-type SavedTab = { url: string; profile?: string }
+type SavedTab = { url: string; profile?: string; doc?: BrowserDocOpen }
+/** 미리보기 주소의 이름은 앱을 끄면 쓸 수 없다. 파일만 적어 두고 다시 열 때 새로 만든다. */
+const savedOf = ({ url, profile, doc }: BrowserPage): SavedTab =>
+  doc
+    ? { url: '', doc: { hostId: doc.hostId, worktreeId: doc.worktreeId, path: doc.path } }
+    : { url, ...(profile ? { profile } : {}) }
+/** 사이트마다 기억하는 값의 이름. 미리보기는 모두 같은 곳으로 본다. */
+const siteOf = (url: string) => (readDocUrl(url) ? 'preview' : (URL.parse(url)?.host ?? ''))
 /** 기본 프로필의 탭은 주소만 적어 둔다. */
 function savedTab(raw: unknown): SavedTab {
-  const v = (typeof raw === 'object' && raw ? raw : { url: raw }) as { url?: unknown; profile?: unknown }
+  const v = (typeof raw === 'object' && raw ? raw : { url: raw }) as {
+    url?: unknown
+    profile?: unknown
+    doc?: unknown
+  }
+  const doc = BrowserDocOpen.safeParse(v.doc)
+  if (doc.success) return { url: '', doc: doc.data }
   return { url: String(v.url), ...(typeof v.profile === 'string' ? { profile: v.profile } : {}) }
 }

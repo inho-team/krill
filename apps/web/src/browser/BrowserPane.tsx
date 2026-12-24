@@ -5,6 +5,7 @@ import { ExpandIcon } from '../theme/icons.js'
 import { useI18n } from '../i18n/index.js'
 import { AddressBar, browserErrorText, isBlank } from './AddressBar.js'
 import { BrowserMenu, DownloadsButton } from './BrowserTools.js'
+import { DocDrop, DocStrip } from './Docs.js'
 import { DevToolsSplit } from './DevToolsDock.js'
 import { FindBar } from './FindBar.js'
 import { HistoryDialog } from './HistoryDialog.js'
@@ -215,6 +216,7 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
           </button>
         </div>
       )}
+      {page.doc?.problem && <DocStrip problem={page.doc.problem} act={act} />}
       {page.prompt && <PageAskBar key={page.prompt.id} ask={page.prompt} act={act} />}
       {offer && passwords && (
         <SaveLoginBar key={offer.id} api={passwords} offer={offer} onFail={(text) => store.notify(new Error(text))} />
@@ -315,6 +317,7 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
             <NewTabPage store={store} onOpen={(url) => void api.navigate(pageId, url).catch(tell)} />
           ) : null}
           {pick.over}
+          <DocDrop store={store} active={active} />
           {show && still && (
             <img
               data-still

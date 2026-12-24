@@ -2,7 +2,7 @@ import { ContextMenu } from './chrome/ContextMenu.js'
 import { quickMoveKey, useBindings, chord, actions, displayKeys } from './settings/bindings.js'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Schedule } from './schedule/Schedule.js'
-import { ticketKey } from '@pitter/protocol'
+import { canPreview, ticketKey } from '@pitter/protocol'
 import type { AgentStatus, AgentSummary, TicketStatus, WhoAmI } from '@pitter/protocol'
 import {
   screenHosts,
@@ -125,6 +125,14 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     const pick = (op: FileTask['op']) => () => selected && setFileTask({ at: selected, task: { op, path, folder } })
     return [
       ...(folder ? [{ label: t('files.newIn'), run: pick('new') }] : []),
+      ...(!folder && window.pitter?.browser && canPreview(path)
+        ? [
+            {
+              label: t('files.preview'),
+              run: () => void (selected && store.openDoc(selected, path).catch(store.notify)),
+            },
+          ]
+        : []),
       { label: t('files.renameItem'), run: pick('rename') },
       { label: t('files.deleteItem'), danger: true, run: pick('delete') },
     ]

@@ -6,6 +6,7 @@ import {
   BrowserImport,
   BrowserImportFile,
   BrowserPermissionSet,
+  BrowserDocOpen,
   BrowserOpen,
   BrowserProfileName,
   BrowserProfilePick,
@@ -100,6 +101,12 @@ export function mountBrowserRoutes(
       const body = BrowserOpen.safeParse(await c.req.json().catch(() => null))
       if (!body.success) return c.json({ code: 'bad_request', message: '주소가 필요하다.' } satisfies ApiError, 400)
       return run(c, () => browser.openMine(body.data.url, body.data.at))
+    })
+  if (!phone)
+    app.post('/api/v1/browser/docs', async (c) => {
+      const body = BrowserDocOpen.safeParse(await c.req.json().catch(() => null))
+      if (!body.success) return c.json({ code: 'bad_request', message: '파일이 필요하다.' } satisfies ApiError, 400)
+      return run(c, () => browser.openDoc(body.data))
     })
   app.post(`${pages}/:id/navigate`, (c) => withAddress(c, (url, typed) => browser.navigate(pageId(c), url, typed)))
   app.post(`${pages}/:id/back`, (c) => run(c, () => browser.back(pageId(c))))

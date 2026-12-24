@@ -346,6 +346,10 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         agentCalls.push({ method: 'files.chunk', args: [wt, a] })
         return undefined
       },
+      docChunk: async (_c, wt, a) => {
+        agentCalls.push({ method: 'files.docChunk', args: [wt, a] })
+        return 'missing'
+      },
       write: async (_c, wt, a) => {
         agentCalls.push({ method: 'files.write', args: [wt, a] })
         return { state: 'saved', version: 'v2' }

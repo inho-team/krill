@@ -11,7 +11,10 @@ export function fakeBrowser() {
     bind: (e) => {
       events = e
     },
-    open: (p) => void calls.push(`open ${p.pageId} ${p.owner} ${p.url}${p.profile ? ` in ${p.profile}` : ''}`),
+    open: (p) =>
+      void calls.push(
+        `open ${p.pageId} ${p.owner} ${p.url}${p.profile ? ` in ${p.profile}` : ''}${p.doc ? ' doc' : ''}`,
+      ),
     navigate: (id, url) => void calls.push(`navigate ${id} ${url}`),
     back: (id) => void calls.push(`back ${id}`),
     act: (id, a) => {

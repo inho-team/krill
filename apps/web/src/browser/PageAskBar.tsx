@@ -17,7 +17,7 @@ export function PageAskBar({ ask, act }: { ask: PageAsk; act(a: BrowserAct): voi
   const [user, setUser] = useState('')
   const [password, setPassword] = useState('')
   const [always, setAlways] = useState(false)
-  const guarded = ask.kind === 'permission' || ask.kind === 'app'
+  const guarded = ask.kind === 'permission' || ask.kind === 'app' || ask.kind === 'link'
   const [ready, setReady] = useState(!guarded)
   const first = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -49,7 +49,9 @@ export function PageAskBar({ ask, act }: { ask: PageAsk; act(a: BrowserAct): voi
         ? t('browser.ask.permission', { host })
         : ask.kind === 'app'
           ? t('browser.ask.app', { app })
-          : t('browser.ask.from', { host })
+          : ask.kind === 'link'
+            ? t('browser.ask.link')
+            : t('browser.ask.from', { host })
   const input = { autoComplete: 'off', spellCheck: false, autoCapitalize: 'off' } as const
   return (
     <form
@@ -99,6 +101,13 @@ export function PageAskBar({ ask, act }: { ask: PageAsk; act(a: BrowserAct): voi
             {t('browser.ask.appAlways', { host, scheme: ask.scheme })}
           </label>
         </>
+      ) : ask.kind === 'link' ? (
+        <>
+          <p className="mono" style={{ overflowWrap: 'anywhere', maxHeight: 96, overflowY: 'auto' }}>
+            {ask.url}
+          </p>
+          <p>{t('browser.ask.linkWhy')}</p>
+        </>
       ) : (
         <p>{ask.text}</p>
       )}
@@ -128,7 +137,7 @@ export function PageAskBar({ ask, act }: { ask: PageAsk; act(a: BrowserAct): voi
               ? 'browser.ask.login'
               : ask.kind === 'permission'
                 ? 'browser.permission.allow'
-                : ask.kind === 'app'
+                : ask.kind === 'app' || ask.kind === 'link'
                   ? 'browser.ask.appOpen'
                   : 'browser.ask.ok',
           )}

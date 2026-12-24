@@ -1158,6 +1158,14 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     // 시안 화면에는 데스크톱 통로가 없어 브라우저 탭이 생기지 않는다.
     browser: {
       open: async (url) => ({ id: 'me-p' + ++pageCounter, url, title: '', loading: false, canGoBack: false }),
+      openDoc: async (doc) => ({
+        id: 'me-p' + ++pageCounter,
+        url: '',
+        title: doc.path,
+        loading: false,
+        canGoBack: false,
+        doc,
+      }),
       createProfile: async (name) => ({ id: 'p1', name }),
       renameProfile: async () => {},
       deleteProfile: async () => {},

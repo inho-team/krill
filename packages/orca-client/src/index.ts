@@ -111,7 +111,14 @@ export {
 export { mapAgentItem, mapAgentSummary } from './agent-items.js'
 export { orcaReviews, type OrcaReviews, type ReviewEligibility } from './reviews.js'
 export { orcaGit, parseGitBranches, parseGitDiff, parseGitHistory, parseGitStatus, type OrcaGit } from './git.js'
-export { FILE_CHUNK_BYTES, orcaFiles, SAFE_WRITE_CAPABILITY, type OrcaFiles } from './files.js'
+export {
+  FILE_CHUNK_BYTES,
+  orcaFiles,
+  SAFE_WRITE_CAPABILITY,
+  type DocChunk,
+  type DocRefusal,
+  type OrcaFiles,
+} from './files.js'
 export { CLI_UPDATE_CAPABILITY, orcaMachine, type OrcaMachine } from './machine.js'
 export { orcaUsage, parseUsage, type OrcaUsage } from './usage.js'
 export {

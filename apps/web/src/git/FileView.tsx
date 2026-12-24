@@ -1,5 +1,5 @@
 import { usePitterSettings } from '../settings/SettingsProvider.js'
-import type { FileContent, GitDiff } from '@pitter/protocol'
+import { canPreview, type FileContent, type GitDiff } from '@pitter/protocol'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Markdown } from '../agent/Markdown.js'
 import { MarkdownSwitch } from './MarkdownSwitch.js'
@@ -173,6 +173,16 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
           {tab.path}
           {state && ` · ${state}`}
         </span>
+        {!source && window.pitter?.browser && canPreview(path) && (
+          <button
+            // 저장하지 않은 글은 미리보기에 나오지 않는다.
+            title={t(draft && unsaved(draft) ? 'file.previewSaved' : 'file.preview')}
+            onClick={() => void store.openDoc({ hostId, worktreeId }, path).catch(notify)}
+            style={quiet}
+          >
+            {t('file.preview')}
+          </button>
+        )}
         {canSwitch && <MarkdownSwitch mode={mode} allowDefault={!readOnly} onChange={setMode} />}
         {draft ? (
           <>

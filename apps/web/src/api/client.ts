@@ -1,4 +1,5 @@
 import type { VisibilityState, VisibilityEdit } from '@pitter/protocol'
+import type { BrowserDocOpen } from '@pitter/protocol'
 import type { PasswordAct, PasswordOffer, PasswordReply } from '@pitter/protocol'
 import type { DictationHeard, HeldFile, SpeechSetup } from '@pitter/protocol'
 import type { CalendarClient, ScheduleChange, ScheduleSnapshot } from '@pitter/protocol'
@@ -414,6 +415,8 @@ export interface PitterClient {
   browser: {
     /** at은 연 자리다. 프로젝트나 워크트리마다 프로필을 따로 쓸 때 고르는 데 쓴다. */
     open(url: string, at?: BrowserPlace): Promise<BrowserPage>
+    /** 워크트리의 파일을 새 탭에서 미리 본다. */
+    openDoc(doc: BrowserDocOpen): Promise<BrowserPage>
     createProfile(name: string): Promise<BrowserProfile>
     renameProfile(id: string, name: string): Promise<void>
     /** 저장한 로그인과 그 프로필의 탭도 함께 없앤다. */
@@ -1013,6 +1016,7 @@ export function createHttpClient(
     browser: {
       open: (url, at) =>
         call('/api/v1/browser/pages', { method: 'POST', body: JSON.stringify({ url, ...(at ? { at } : {}) }) }),
+      openDoc: (doc) => call('/api/v1/browser/docs', { method: 'POST', body: JSON.stringify(doc) }),
       createProfile: (name) => call('/api/v1/browser/profiles', { method: 'POST', body: JSON.stringify({ name }) }),
       renameProfile: (id, name) =>
         call(`/api/v1/browser/profiles/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ name }) }),

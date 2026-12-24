@@ -355,6 +355,10 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     memoryPolicy: () => readSettings(store),
     store,
     ...(opts.browser ? { host: opts.browser } : {}),
+    readDoc: (doc, a, signal) => {
+      const h = hosts.gitFor(doc.hostId)
+      return h.files.docChunk(h.conn, doc.worktreeId, a, signal)
+    },
     pitterPorts: () =>
       [port, opts.externalPort ?? 47801, opts.cloudflarePort ?? 47802, opts.cliPort ?? 47803].filter((p) => p > 0),
   })

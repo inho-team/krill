@@ -944,6 +944,12 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         ...(!options?.background || !source ? { activeTabId: browser } : {}),
       })
     },
+    /** 워크트리의 파일을 브라우저 탭에서 미리 본다. */
+    openDoc: async ({ hostId, worktreeId }: WorktreeRef, path: string) => {
+      const page = await client.browser.openDoc({ hostId, worktreeId, path })
+      if (!state.browserPages[page.id]) syncBrowser([...Object.values(state.browserPages), page])
+      set({ activeTabId: browserTabId(page.id) })
+    },
     /** 마지막에 닫은 브라우저 탭을 다시 열고 그 탭으로 간다. */
     reopenBrowser: async () => {
       const page = await client.browser.reopen()

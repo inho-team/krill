@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ApiFailure } from '../src/api/client.js'
 import { createPitterStore, type BrowserTab } from '../src/api/store.js'
 import { BrowserPane, reloadActive } from '../src/browser/BrowserPane.js'
+import { FILE_DRAG } from '../src/git/file-drag.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { installBridge, removeBridge } from './browser-bridge.js'
 import { connectedHost, fakeClient } from './fake-client.js'
@@ -244,4 +245,40 @@ test('저장한 로그인을 아직 쓸 수 없으면 이유와 할 일을 알�
   delete opts.login
   t.push()
   expect(screen.queryByRole('note')).toBeNull()
+})
+
+const DOC = { hostId: 'h1', worktreeId: 'w', path: 'docs/a.html' }
+test('미리보기 탭은 파일의 경로를 보이고, 폴더 밖의 파일은 허락하면 다시 읽는다', async () => {
+  const t = await rig({ url: 'pitter-preview://0/docs/a.html', doc: DOC })
+  expect(address().value).toBe('docs/a.html')
+  fireEvent.submit(address().form!)
+  expect(t.fake.browserCalls.at(-1)).toBe('reload me-p1')
+  t.push({ url: 'pitter-preview://0/docs/a.html', doc: { ...DOC, problem: { why: 'denied', path: 'art/i.png' } } })
+  fireEvent.click(screen.getByRole('button', { name: 'Allow this folder' }))
+  expect(t.fake.browserCalls.at(-1)).toBe('act me-p1 {"do":"docAllow","path":"art/i.png"}')
+  t.push({ url: 'pitter-preview://0/docs/a.html', doc: { ...DOC, problem: { why: 'missing', path: 'x.png' } } })
+  expect(screen.getByRole('status').textContent).toBe('x.png does not exist.')
+  expect(screen.queryByRole('button', { name: 'Allow this folder' })).toBeNull()
+})
+
+test('파일을 끄는 동안 받는 칸이 뜨고, 놓으면 미리 본다', async () => {
+  const t = await rig()
+  const data = (path: string) => ({
+    dataTransfer: { getData: (k: string) => (k === FILE_DRAG ? JSON.stringify({ ...DOC, path }) : '') },
+  })
+  const zone = () => screen.queryByText('Drop to preview this file')
+  fireEvent.dragStart(document.body, data('src/a.ts'))
+  await settle()
+  expect(zone()).toBeNull()
+  fireEvent.dragStart(document.body, data('docs/a.html'))
+  await settle()
+  expect(zone()).not.toBeNull()
+  fireEvent.dragEnd(document.body)
+  expect(zone()).toBeNull()
+  fireEvent.dragStart(document.body, data('docs/a.html'))
+  await settle()
+  fireEvent.drop(zone()!, data('docs/a.html'))
+  await settle()
+  expect(t.fake.browserCalls).toContain('open doc docs/a.html')
+  expect(zone()).toBeNull()
 })

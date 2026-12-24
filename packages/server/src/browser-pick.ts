@@ -1,8 +1,9 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pickOnce, type Mouse, type Picked } from '@pitter/browser'
-import type { PickedElement } from '@pitter/protocol'
+import { addressOf, type PickedElement } from '@pitter/protocol'
 import type { BrowserAgents } from './browser-agent.js'
 import type { BrowserService } from './browser.js'
+import { readDocUrl } from './browser-docs.js'
 import { BrowserError } from './browser-url.js'
 
 /** 앞의 고르기가 멈춰 끝나지 않을 때 기다리는 시간. 보통은 바로 끝난다. */
@@ -57,8 +58,8 @@ export class BrowserPicker {
       // 찍는 사이 다른 쪽이 가져갔으면 보여 주지 않는다.
       if (signal.aborted || !page()) return undefined
       return {
-        url: now.url,
-        ...(url === now.url ? {} : { frame: url }),
+        url: addressOf(now),
+        ...(url === now.url ? {} : { frame: readDocUrl(url)?.path ?? url }),
         ...rest,
         ...(image ? { image } : { noImage: secret ? 'secret' : 'failed' }),
       }

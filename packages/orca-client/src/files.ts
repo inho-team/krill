@@ -31,6 +31,20 @@ const ChunkShape = z
     path: ['bytesRead'],
     message: 'contentBase64의 길이와 다르다',
   })
+/** 미리보기로 읽은 구간. version은 파일이 바뀌면 달라진다. */
+export type DocChunk = { bytes: Uint8Array; size: number; version: string }
+/** denied: 문서의 폴더 밖이라 따로 허락해야 한다. update: 그 기기의 orca가 미리보기 읽기를 모른다. */
+export type DocRefusal = 'denied' | 'too_large' | 'missing' | 'changed' | 'update'
+const DocChunkShape = z
+  .object({ contentBase64: z.string(), size: z.number(), mtimeMs: z.number(), ctimeMs: z.number() })
+  .passthrough()
+const DOC_REFUSALS: [RegExp, DocRefusal][] = [
+  [/doc_preview_path_unauthorized/, 'denied'],
+  [/file_too_large/, 'too_large'],
+  [/ENOENT|ENOTDIR|EISDIR|Not a regular file/, 'missing'],
+  [/changed while it was loading/, 'changed'],
+]
+
 /** orca가 한 번에 주는 바이트의 상한. */
 export const FILE_CHUNK_BYTES = 512 * 1024
 /** orca는 없는 파일과 폴더를 코드 없이 문구로만 알린다. */
@@ -162,6 +176,39 @@ export const orcaFiles = {
     )
     if (!r) return undefined
     return { bytes: Buffer.from(r.contentBase64, 'base64'), size: r.size }
+  },
+  /**
+   * 미리보는 문서와 그것이 쓰는 파일의 한 구간. entry의 폴더(워크트리의 맨 위면 entry만)와 roots 안의 파일만 준다.
+   * 심볼릭 링크로 밖을 가리키는 것까지 그 기기가 직접 확인해 거절한다.
+   */
+  docChunk: async (
+    conn: OrcaConnection,
+    worktreeId: string,
+    a: { path: string; entry: string; roots: string[]; offset: number; length: number },
+    signal?: AbortSignal,
+  ): Promise<DocChunk | DocRefusal> => {
+    const folder = a.entry.split('/').slice(0, -1).join('/')
+    const params = {
+      worktree: `id:${worktreeId}`,
+      relativePath: a.path,
+      entryRelativePath: a.entry,
+      implicitRootRelativePath: folder || null,
+      authorizedRootRelativePaths: a.roots,
+      offset: a.offset,
+      length: a.length,
+      media: true,
+      streamHtml: true,
+    }
+    try {
+      const r = await callOrca(conn, 'files.readDocPreviewChunk', params, DocChunkShape, { timeoutMs: 30_000, signal })
+      return { bytes: Buffer.from(r.contentBase64, 'base64'), size: r.size, version: `${r.mtimeMs}/${r.ctimeMs}` }
+    } catch (e) {
+      if (!(e instanceof OrcaRpcError)) throw e
+      if (e.code === 'method_not_found') return 'update'
+      const known = DOC_REFUSALS.find(([text]) => text.test(e.message))
+      if (known) return known[1]
+      throw e
+    }
   },
   /** version을 읽은 뒤 바뀌지 않았을 때만 쓴다. 같은 글을 다시 보내도 결과가 같다. */
   write: async (

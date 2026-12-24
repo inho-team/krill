@@ -1,3 +1,4 @@
+import { addressOf } from '@pitter/protocol'
 import type { PitterStore, Pane, Tab } from '../api/store.js'
 import type { Translate } from '../i18n/index.js'
 
@@ -21,13 +22,16 @@ export function tabMenuItems(store: PitterStore, tab: Tab, t: Translate, pane?: 
     return [
       {
         label: t('browser.duplicate'),
-        disabled: !web,
-        run: () => void store.openBrowser(page!.url).catch(store.notify),
+        disabled: !web && !page?.doc,
+        run: () =>
+          void (page!.doc ? store.openDoc(page!.doc, page!.doc.path) : store.openBrowser(page!.url)).catch(
+            store.notify,
+          ),
       },
       {
         label: t('browser.copyAddress'),
-        disabled: !web,
-        run: () => void navigator.clipboard.writeText(page!.url).catch(store.notify),
+        disabled: !web && !page?.doc,
+        run: () => void navigator.clipboard.writeText(addressOf(page!)).catch(store.notify),
       },
       {
         label: t('browser.external'),

@@ -1,6 +1,7 @@
 import { desktopNetwork } from './network.js'
 // krill 데스크톱 앱. main 안에서 krill 서버를 띄우고 창 하나로 화면을 연다.
 import { googleAuth } from './google-auth.js'
+import { DOC_SCHEME } from '@pitter/protocol'
 import { GoogleCalendar, startPitterServer, type PitterServer } from '@pitter/server'
 import {
   app,
@@ -10,6 +11,7 @@ import {
   Menu,
   Notification,
   powerSaveBlocker,
+  protocol,
   safeStorage,
   screen,
   shell,
@@ -103,6 +105,11 @@ if (!ownData) {
 }
 
 if (!app.requestSingleInstanceLock()) app.quit()
+
+// 준비되기 전에만 등록할 수 있다. 파일은 미리보기 세션에서만 읽힌다.
+protocol.registerSchemesAsPrivileged([
+  { scheme: DOC_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+])
 
 let server: PitterServer | undefined
 let win: BrowserWindow | undefined

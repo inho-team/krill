@@ -1,4 +1,4 @@
-import { notesMessage, PAGE_NOTES_MAX, type BrowserSpaceView, type PickedElement } from '@pitter/protocol'
+import { addressOf, notesMessage, PAGE_NOTES_MAX, type BrowserSpaceView, type PickedElement } from '@pitter/protocol'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
@@ -91,7 +91,8 @@ export function usePick(
     if (!can || pageId === undefined) return
     cancel()
     const { browserPages, browserSpaces } = store.get()
-    const url = (browserPages[pageId] ?? browserSpaces.flatMap((s) => s.pages).find((p) => p.id === pageId))?.url ?? ''
+    const page = browserPages[pageId] ?? browserSpaces.flatMap((s) => s.pages).find((p) => p.id === pageId)
+    const url = page ? addressOf(page) : ''
     void window.pitter?.browser?.capture(pageId).then((image) => {
       if (image) setDrawing({ url, image })
       else store.notify(new Error(t('draw.failed')))

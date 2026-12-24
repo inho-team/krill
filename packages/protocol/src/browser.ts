@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { FilePath } from './files.js'
 import type { PasswordMerge } from './passwords.js'
 
 /** 내 브라우저 탭 하나. id는 `me-p1`처럼 공간과 번호로 만들고 번호는 다시 쓰지 않는다. */
@@ -43,7 +44,31 @@ export type BrowserPage = {
   background?: true
   /** 로그인을 저장할 사이트. 사용자가 조작하는 에이전트 공간의 페이지에만 있다. */
   site?: string
+  /** 웹 주소 대신 워크트리의 파일을 미리 보는 탭. */
+  doc?: BrowserDoc
 }
+
+/** 미리보기 주소의 앞부분. 뒤에 탭마다 다른 무작위 이름과 파일의 경로가 붙는다. */
+export const DOC_SCHEME = 'pitter-preview'
+/** path는 워크트리 안의 상대 경로로, 문서 안의 링크를 따라가면 바뀐다. */
+export type BrowserDoc = { hostId: string; worktreeId: string; path: string; problem?: DocProblem }
+/**
+ * 문서나 문서가 쓰는 파일을 읽지 못한 이유. denied면 문서의 폴더 밖이라 사용자가 허락해야 한다.
+ * unreachable: 기기에 닿지 못했다.
+ */
+export type DocProblem = {
+  why: 'denied' | 'too_large' | 'missing' | 'changed' | 'update' | 'unreachable'
+  path: string
+}
+/** 사람에게 보일 주소. 미리보기 탭은 파일의 경로다. */
+export const addressOf = (page: Pick<BrowserPage, 'url' | 'doc'>) => page.doc?.path ?? page.url
+/** 브라우저에서 볼 수 있는 파일. */
+export const canPreview = (path: string) =>
+  /\.(html?|pdf|svg|png|jpe?g|gif|webp|avif|bmp|ico|mp4|webm|mov|mp3|wav|m4a|ogg)$/i.test(path)
+export const BrowserDocOpen = z
+  .object({ hostId: z.string().min(1).max(200), worktreeId: z.string().min(1).max(4096), path: FilePath })
+  .strict()
+export type BrowserDocOpen = z.infer<typeof BrowserDocOpen>
 
 /** 페이지가 띄운 창이나 로그인 요청. from은 물은 곳의 출처다. */
 export type PageAsk = { id: string; from: string } & (
@@ -53,6 +78,8 @@ export type PageAsk = { id: string; from: string } & (
   | { kind: 'auth'; retry?: true }
   /** what은 BROWSER_PERMISSIONS의 이름들. */
   | { kind: 'permission'; what: string[] }
+  /** 미리보는 문서에서 누른 웹 링크. 문서가 읽은 것을 주소에 실어 보낼 수 있어 주소를 보이고 묻는다. */
+  | { kind: 'link'; url: string }
   /** 다른 앱을 여는 링크. app은 그 앱의 이름이고, 이 컴퓨터가 모르면 없다. */
   | { kind: 'app'; scheme: string; app?: string }
 )
@@ -119,6 +146,8 @@ export const BrowserAct = z.discriminatedUnion('do', [
     .strict(),
   /** 막은 새 창을 열거나 알림을 지운다. */
   z.object({ do: z.literal('popup'), open: z.boolean() }).strict(),
+  /** 미리보는 문서가 읽지 못한 파일의 폴더를 허락하고 다시 읽는다. path는 화면에서 본 것이다. */
+  z.object({ do: z.literal('docAllow'), path: FilePath }).strict(),
   /** 이 컴퓨터 개발 서버의 인증서를 믿고 다시 연다. */
   z.object({ do: z.literal('trust') }).strict(),
 ])

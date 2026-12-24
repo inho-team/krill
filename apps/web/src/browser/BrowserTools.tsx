@@ -172,12 +172,13 @@ export function BrowserMenu(p: {
         <hr />
         {item(t('browser.hardReload'), () => act({ do: 'hardReload' }))}
         {item(t('browser.devtools'), () => act({ do: 'devtools' }), mac ? '⌥⌘I' : undefined)}
-        {item(t('browser.external'), () => act({ do: 'external' }))}
-        {item(t('browser.print'), () => act({ do: 'print' }), undefined, !web)}
+        {item(t('browser.external'), () => act({ do: 'external' }), undefined, !web)}
+        {item(t('browser.print'), () => act({ do: 'print' }), undefined, !web && !page.doc)}
         <hr />
         <label className="row">
           <span>{t('browser.profile')}</span>
           <select
+            disabled={!!page.doc}
             value={moving ?? page.profile ?? DEFAULT_PROFILE}
             onChange={(e) => {
               const to = e.target.value

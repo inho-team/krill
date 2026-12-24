@@ -1,4 +1,11 @@
-import { completeAddress, readTyped, type BrowserPage, type BrowserSearch, type BrowserVisit } from '@pitter/protocol'
+import {
+  addressOf,
+  completeAddress,
+  readTyped,
+  type BrowserPage,
+  type BrowserSearch,
+  type BrowserVisit,
+} from '@pitter/protocol'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ApiFailure, type PitterClient } from '../api/client.js'
 import { useI18n, type Translate } from '../i18n/index.js'
@@ -74,7 +81,7 @@ export function AddressBar({
   const input = useRef<HTMLInputElement>(null)
   const blank = isBlank(page)
   const pageId = page.id
-  const address = draft ?? (blank ? '' : page.url)
+  const address = draft ?? (blank ? '' : addressOf(page))
 
   useEffect(() => {
     if (active && blank) input.current?.focus()
@@ -192,6 +199,8 @@ export function AddressBar({
           if (row && onButton) switchTo(row.url)
           else if (row) go(row.url, false)
           else if (tail) go(tail.url, false)
+          // 파일의 경로는 주소가 아니다. 그대로 Enter를 누르면 다시 읽는다.
+          else if (page.doc && draft === undefined) run(api.reload(pageId))
           else if (address.trim()) go(address)
         }}
         style={{

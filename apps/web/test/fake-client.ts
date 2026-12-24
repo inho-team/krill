@@ -514,6 +514,10 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         await browser(`open ${url}`)
         return { id: 'me-p1', url, title: '', loading: true, canGoBack: false }
       },
+      openDoc: async (doc) => {
+        await browser(`open doc ${doc.path}`)
+        return { id: 'me-p1', url: 'pitter-preview://a/', title: '', loading: true, canGoBack: false, doc }
+      },
       createProfile: async (name) => {
         await browser(`create profile ${name}`)
         return { id: 'new', name }

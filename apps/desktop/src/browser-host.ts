@@ -3,6 +3,7 @@ import {
   BROWSER_AGENT_SIZE,
   BROWSER_PERMISSIONS,
   DEFAULT_PROFILE,
+  DOC_SCHEME,
   pageKey,
   type BrowserPermission,
   type BrowserDownload,
@@ -95,6 +96,11 @@ type Page = {
 }
 /** 기본 프로필의 쿠키를 두는 곳. 다른 프로필은 뒤에 id가 붙는다. */
 const ME = 'me'
+/** 워크트리 파일 미리보기. 밖과 끊긴 세션 하나를 함께 쓰고, 문서마다 출처가 달라 저장소는 나뉜다. */
+const DOCS = 'docs'
+/** 밖으로 나가지 않는 주소. 뒤의 둘은 크로미엄에 든 PDF 보기와 그 화면의 자원이다. */
+const DOC_INSIDE =
+  /^(data:|blob:|devtools:|chrome-extension:\/\/mhjfbmdgcfjbbpaeojofohoefgiehjai\/|chrome:\/\/(resources|theme)\/)/
 const jarOf = (profile?: string) => (profile ? `${ME}-${profile}` : ME)
 const isMine = (jar: string) => jar === ME || jar.startsWith(`${ME}-`)
 type AskAnswer = {
@@ -550,9 +556,38 @@ export function createBrowserHost(opts: {
   /** 앱 이름을 뺀 Electron의 값. */
   const agent = withoutApp(app.userAgentFallback)
   const mode = () => events?.identity() ?? 'native'
+  const docSession = (): Session => {
+    const known = sessions.get(DOCS)
+    if (known) return known.ses
+    const ses = session.fromPartition('pitter-docs')
+    sessions.set(DOCS, { ses, items: new Set() })
+    ses.setUserAgent(baseAgent(agent, mode()))
+    // 요청 없이 이어 보기만 하는 것(preconnect)과 WebRTC의 TCP도 아무도 듣지 않는 곳으로 보낸다.
+    void ses.setProxy({ mode: 'fixed_servers', proxyRules: '127.0.0.1:9', proxyBypassRules: '<-loopback>' })
+    // 문서가 읽은 파일을 밖으로 보내지 못하게, 모두 막은 뒤에 파일을 읽는 길을 연다.
+    ses.webRequest.onBeforeRequest((d, done) => {
+      const ours = d.url.startsWith(`${DOC_SCHEME}://`)
+      if (ours && d.resourceType === 'mainFrame') {
+        const p = [...pages.values()].find((x) => live(x.id)?.id === d.webContentsId)
+        if (p) events?.docStarted(p.id)
+      }
+      done({ cancel: !ours && !DOC_INSIDE.test(d.url) })
+    })
+    ses.setPermissionRequestHandler((_wc, permission, done) => done(permission === 'fullscreen'))
+    ses.setPermissionCheckHandler((_wc, permission) => permission === 'fullscreen')
+    ses.on('will-download', (e) => e.preventDefault())
+    ses.registerPreloadScript({ type: 'frame', filePath: opts.preload })
+    ses.protocol.handle(DOC_SCHEME, (req) =>
+      events && req.method === 'GET'
+        ? events.readDoc({ url: req.url, range: req.headers.get('range') ?? undefined, signal: req.signal })
+        : new Response(null, { status: 405 }),
+    )
+    return ses
+  }
   const sessionOf = (spaceId: string, owner: Page['owner']): Session => {
     const known = sessions.get(spaceId)
     if (known) return known.ses
+    if (spaceId === DOCS) return docSession()
     // `persist:`가 없으면 메모리에만 둔다. 내 로그인은 login이 암호화해 따로 저장한다(설계 7.4절).
     const ses = session.fromPartition(`pitter-browser-${spaceId}`)
     const items = new Set<DownloadItem>()
@@ -656,7 +691,7 @@ export function createBrowserHost(opts: {
   /** 내 탭 하나의 localStorage를 적어 둔다. 제때 답하지 않으면 앞서 적은 값을 그대로 둔다. */
   const note = async (p: Page, limitMs: number) => {
     const wc = p.view.webContents
-    const from = wc.isDestroyed() ? '' : origin(wc.getURL())
+    const from = wc.isDestroyed() || p.jar === DOCS ? '' : origin(wc.getURL())
     // 읽는 중인 페이지에 시키면 다 읽을 때까지 미뤄지고, 그대로 앱을 끄면 끝나지 않는다.
     if (!/^https?:/.test(from) || wc.isLoadingMainFrame()) return
     let limit: NodeJS.Timeout | undefined
@@ -668,6 +703,10 @@ export function createBrowserHost(opts: {
     // 읽는 사이 옮겨 갔으면 다른 사이트의 것이다.
     if (raw !== undefined && !wc.isDestroyed() && origin(wc.getURL()) === from)
       loginOf(p.jar).storage[from] = entriesOf(raw)
+  }
+  /** 저장할 로그인이 바뀌었을 수 있다. 에이전트 공간과 미리보기는 저장하지 않는다. */
+  const touch = (p: Page) => {
+    if (p.owner === 'user' && p.jar !== DOCS) loginOf(p.jar).touch()
   }
   const loginOf = (jar: string) => {
     const known = logins.get(jar)
@@ -748,16 +787,38 @@ export function createBrowserHost(opts: {
       toStage(page)
     } else {
       takeDialogs(page)
-      page.hideLogins = passwords.attach({
-        id: p.id,
-        jar: p.jar,
-        wc: view.webContents,
-        placed: () => page.placed,
-        bounds: () => view.getBounds(),
-      }).hide
+      if (p.jar === DOCS) shutIn(page)
+      else
+        page.hideLogins = passwords.attach({
+          id: p.id,
+          jar: p.jar,
+          wc: view.webContents,
+          placed: () => page.placed,
+          bounds: () => view.getBounds(),
+        }).hide
     }
     watch(page)
     return page
+  }
+
+  /** 미리보는 문서가 밖으로 나가지 못하게 한다. 사용자가 누른 웹 링크만 주소를 보이고 묻는다. */
+  const shutIn = (p: Page) => {
+    const wc = p.view.webContents
+    // WebRTC는 요청을 막는 곳을 거치지 않는다.
+    wc.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
+    const leave = (e: { preventDefault(): void }, url: string) => {
+      // 웹이 아닌 주소의 origin은 모두 'null'이라 이름으로 견준다.
+      if (url.startsWith(`${DOC_SCHEME}://${URL.parse(wc.getURL())?.host}/`)) return
+      e.preventDefault()
+      void askLeave(p, url)
+    }
+    wc.on('will-navigate', (e, url) => leave(e, url))
+    wc.on('will-redirect', (e, url) => leave(e, url))
+  }
+  const askLeave = async (p: Page, url: string) => {
+    if (!/^https?:/.test(url) || !recent(p) || !p.placed) return
+    const { ok } = await askOver(p, { kind: 'link', from: p.view.webContents.getURL(), url })
+    if (ok) events?.openFrom(p.id, { url }, false)
   }
 
   const watch = (p: Page) => {
@@ -766,7 +827,7 @@ export function createBrowserHost(opts: {
     const seen = () => {
       const from = wc.isDestroyed() ? '' : origin(wc.getURL())
       if (/^https?:/.test(from)) visited(p.jar).add(from)
-      if (p.owner === 'user') loginOf(p.jar).touch()
+      touch(p)
     }
     const onInput = (type: string) => {
       if (type !== 'mouseDown' && type !== 'keyDown' && type !== 'rawKeyDown') return
@@ -896,11 +957,13 @@ export function createBrowserHost(opts: {
         canGoForward: wc.navigationHistory.canGoForward(),
       })
     }
+    // 페이지가 받지 않는 파일을 끌어 놓으면 그 파일로 옮겨 가려 한다. 보던 페이지를 막힌 화면으로 바꾸지 않는다.
+    wc.on('will-navigate', (e, url) => url.startsWith('file:') && e.preventDefault())
     wc.on('did-start-loading', () => tell({ loading: true }))
     // 다운로드나 취소로 끝난 이동이면 원래 주소로 되돌린다. 앞의 읽기가 끝난 알림은 새 이동을 시작한
     // 뒤에도 오므로, 잠깐 뒤에 정말 멈췄는지 보고 알린다.
     wc.on('did-stop-loading', () => {
-      if (p.owner === 'user') loginOf(p.jar).touch()
+      touch(p)
       setTimeout(() => {
         if (wc.isDestroyed() || wc.isLoading()) return
         // 실제 주소를 먼저 알려야, 열다 만 주소가 방문 기록에 남지 않는다.
@@ -992,6 +1055,10 @@ export function createBrowserHost(opts: {
       if (forget(p)) events?.closed(p.id)
     })
     wc.setWindowOpenHandler(({ url, disposition }) => {
+      if (p.jar === DOCS) {
+        void askLeave(p, url)
+        return { action: 'deny' }
+      }
       // 내 탭에서는 누른 뒤에만, 한 번 누르면 하나만 연다. 광고가 탭을 채우지 못하게 한다.
       if (byUser(p)) {
         if (!recent(p) || p.input.popup) {
@@ -1215,7 +1282,7 @@ export function createBrowserHost(opts: {
       const wc = live(p.id)
       void (back ? wc?.navigationHistory.restore(back) : wc?.loadURL(url))?.catch(() => {})
     }
-    if (p.owner !== 'user') return load()
+    if (p.owner !== 'user' || p.jar === DOCS) return load()
     p.next = url
     void loginOf(p.jar)
       .ready()
@@ -1233,8 +1300,8 @@ export function createBrowserHost(opts: {
       // 이전 실행이 비정상 종료로 남긴 에이전트 다운로드를 지운다. 두 번째로 켠 앱은 건드리지 않는다.
       if (app.hasSingleInstanceLock()) rmSync(opts.downloadsDir, { recursive: true, force: true })
     },
-    open: ({ pageId, spaceId, owner, url, profile }) => {
-      const p = add({ id: pageId, spaceId, owner, jar: owner === 'user' ? jarOf(profile) : spaceId })
+    open: ({ pageId, spaceId, owner, url, profile, doc }) => {
+      const p = add({ id: pageId, spaceId, owner, jar: doc ? DOCS : owner === 'user' ? jarOf(profile) : spaceId })
       // 빈 새 탭은 읽지 않는다. 늦게 끝난 about:blank가 바로 적은 주소를 덮고, 뒤로 가기에도 남는다.
       if (owner === 'user' && url === 'about:blank') return events?.state(pageId, { loading: false })
       if (owner === 'user') return go(p, url)
@@ -1389,7 +1456,7 @@ export function createBrowserHost(opts: {
       if (p.owner !== 'user') return shut()
       // 닫기 전에 localStorage를 적어 둔다. 멈춘 페이지는 기다리지 않는다.
       void note(p, CLOSE_READ_MS).finally(() => {
-        loginOf(p.jar).touch()
+        touch(p)
         shut()
       })
     },
