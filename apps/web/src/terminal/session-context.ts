@@ -63,7 +63,7 @@ type AgentSessionForkPromptInput = {
   agentLabel?: string | null
 }
 
-function getMarkdownFenceForTranscript(value: string): string {
+export function getMarkdownFenceForTranscript(value: string): string {
   let longestFence = 0
   let currentFence = 0
   for (let index = 0; index < value.length; index++) {

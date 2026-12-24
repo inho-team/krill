@@ -16,6 +16,7 @@ import {
   Clipboard,
   Copy,
   ClipboardCopy,
+  MessageSquarePlus,
   GitFork,
   RotateCcw,
   Eraser,
@@ -47,6 +48,7 @@ type Props = {
   chat: ReturnType<typeof useTerminalChat>
   store: PitterStore
   editTitle: (() => void) | undefined
+  handoff(): void
   fork(source: Fork): void
   addQuick(): void
   clearTitle(): void
@@ -65,6 +67,7 @@ export function TerminalMenu({
   paste,
   editTitle,
   clearTitle,
+  handoff,
   fork,
   addQuick,
 }: Props) {
@@ -309,6 +312,7 @@ export function TerminalMenu({
           close={close}
         />
       )}
+      {chat.target && !chat.offline && row(MessageSquarePlus, t('handoff.menu'), handoff, chat.sending)}
       {row(GitFork, t('fork.menu'), () => context(true))}
       {row(ClipboardCopy, t('fork.copy'), () => context(false))}
       {chat.target &&

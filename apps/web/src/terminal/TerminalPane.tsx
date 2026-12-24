@@ -1,3 +1,4 @@
+import { HandoffDialog } from './HandoffDialog.js'
 import { ForkDialog } from './ForkDialog.js'
 import type { Fork } from './session-fork.js'
 import { QuickDialog } from './QuickDialog.js'
@@ -61,6 +62,8 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     term: Terminal
     target: typeof chat.target
   }>()
+  const [handoff, setHandoff] = useState<typeof chat.target>(null)
+  if (handoff && (!active || chat.open || !tab || offline || handoff !== chat.target)) setHandoff(null)
   const [fork, setFork] = useState<Fork>()
   if (fork && (!active || chat.open || !tab)) setFork(undefined)
   const [adding, setAdding] = useState(false)
@@ -280,6 +283,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       data-terminal-pane
       onKeyDownCapture={(e) => {
         if (
+          handoff ||
           fork ||
           adding ||
           editing ||
@@ -409,6 +413,18 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
           </div>
         )}
       </div>
+      {handoff && active && (
+        <HandoffDialog
+          key={JSON.stringify([pane.hostId, pane.terminalId])}
+          store={store}
+          pane={pane}
+          target={handoff}
+          done={() => {
+            setHandoff(null)
+            termRef.current?.focus()
+          }}
+        />
+      )}
       {fork && active && (
         <ForkDialog
           source={fork}
@@ -432,6 +448,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       )}
       {menu && tab && active && !chat.open && (
         <TerminalMenu
+          handoff={() => setHandoff(chat.target)}
           fork={setFork}
           addQuick={() => setAdding(true)}
           editTitle={canEdit ? edit : undefined}
