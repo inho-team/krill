@@ -285,7 +285,12 @@ export function MessageRail({ navigation, items, scroller, log }: Props) {
           e.preventDefault()
           e.stopPropagation()
           resetWheel()
-          focusTick.current = !searching && next !== current && next >= 0 && next < results.length
+          // 포인터가 이미 목적지를 강조해도 키보드 초점은 다른 눈금에 남아 있을 수 있다.
+          if (!searching && next === current) {
+            root.current?.querySelector<HTMLButtonElement>('[data-lit=true]')?.focus({ preventScroll: true })
+            return
+          }
+          focusTick.current = !searching && next >= 0 && next < results.length
           step(next)
         }
       }}
