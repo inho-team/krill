@@ -2,6 +2,7 @@ import type { AgentAnswer, AgentItem, AgentQuestion, AgentStatus, AgentSummary }
 import type * as z from 'zod'
 import { fileName, splitReferences } from './agent-files.js'
 import { answerParts } from './answer-parts.js'
+import { withImages } from './chat-image.js'
 import { UnexpectedOrcaResponse } from './expect-shape.js'
 
 // orca structured agent session의 journal 항목을 krill 항목으로 바꾼다.
@@ -71,7 +72,10 @@ function mapMessage(base: { id: string; revision: number }, body: Obj): AgentIte
   if (kind === 'user') {
     const said = splitReferences(text)
     const files = [...images.map((b) => fileName(str(b.path) ?? 'image')), ...said.files]
-    return { ...base, kind, text: said.text, ...(files.length ? { files } : {}) }
+    return withImages(
+      { ...base, kind, text: said.text, ...(files.length ? { files } : {}) },
+      images.map((b) => str(b.path) ?? ''),
+    )
   }
   const parts = kind === 'assistant' ? answerParts(text) : undefined
   return {

@@ -11,7 +11,7 @@ import type {
   ServerMessage,
   TreeRepo,
 } from '@pitter/protocol'
-import { mockVisual, type MockChat } from './mock-chat.js'
+import { mockImage, mockVisual, type MockChat } from './mock-chat.js'
 import { ApiFailure, type PitterClient } from './client.js'
 import { createUnlockGate, sendAdmin } from '../admin/unlock.js'
 import { createMockDevices } from './mock-device.js'
@@ -452,6 +452,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     devices: createMockDevices(),
     screen: createMockScreen(),
     visual: async (_h, _s, file) => mockVisual(file),
+    chatImage: async (_h, _s, _item, index) => mockImage(index),
     holdFile: async () => ({ id: crypto.randomUUID() }),
     speech: createMockSpeech(),
     worktrees: createMockWorktrees(trees, emit, admin),

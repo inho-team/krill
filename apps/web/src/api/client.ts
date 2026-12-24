@@ -2,6 +2,7 @@ import type { DictationHeard, HeldFile, SpeechSetup } from '@pitter/protocol'
 import type { CalendarClient, ScheduleChange, ScheduleSnapshot } from '@pitter/protocol'
 import type {
   AdminLockStatus,
+  AgentImage,
   AgentVisual,
   CliDevice,
   CliInstall,
@@ -267,6 +268,8 @@ export interface PitterClient {
   }
   /** 채팅 답에 든 그림 하나. 로컬 이미지까지 채워서 온다. */
   visual(hostId: string, sessionId: string, file: string, lang: 'ko' | 'en', signal?: AbortSignal): Promise<AgentVisual>
+  /** 메시지에 붙인 그림 하나. 화면은 기기 안의 경로를 모른다. */
+  chatImage(hostId: string, sessionId: string, itemId: string, index: number, signal?: AbortSignal): Promise<AgentImage>
   /** 채팅에 붙일 파일을 서버에 맡긴다. 받은 id를 보내기에 싣는다. */
   holdFile(file: File): Promise<HeldFile>
   /** 음성 입력. 소리를 글로 바꾸는 일은 그 기기의 orca가 한다. */
@@ -705,6 +708,8 @@ export function createHttpClient(
     },
     visual: (h, session, file, lang, signal) =>
       call(`${host(h)}/visual?${q({ session, file, lang })}`, signal ? { signal } : {}),
+    chatImage: (h, session, item, index, signal) =>
+      call(`${host(h)}/chat-image?${q({ session, item, index: String(index) })}`, signal ? { signal } : {}),
     holdFile: (file) =>
       call(`/api/v1/files?${q({ name: file.name })}`, {
         method: 'POST',

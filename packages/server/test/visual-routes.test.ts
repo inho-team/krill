@@ -74,3 +74,17 @@ test('화면이 요청을 끊으면 읽기도 멈춘다', async () => {
   await pending
   await expect.poll(() => seen?.aborted).toBe(true)
 })
+
+test('메시지에 붙인 그림은 열린 채팅의 것만 읽는다', async () => {
+  const { auth, fake, get } = await rig()
+  const { url } = await get('session=s&file=a.html')
+  const at = url.replace(/visual\?.*/, 'chat-image')
+  const read = (q: string, headers: Record<string, string> = auth) => fetch(`${at}?${q}`, { headers })
+  for (const q of ['session=s&item=u1', 'session=s&index=0', 'session=s&item=u1&index=-1'])
+    expect((await read(q)).status).toBe(400)
+  expect((await read('session=s&item=u1&index=0', {})).status).toBe(401)
+  const r = await read('session=s&item=u1&index=0')
+  expect(r.headers.get('cache-control')).toBe('no-store')
+  expect(await r.json()).toEqual({ ok: false })
+  expect(fake.agentCalls.some((c) => c.method === 'readChatImage')).toBe(false)
+})

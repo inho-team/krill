@@ -1,4 +1,5 @@
 import {
+  imagePath,
   publicQueue,
   QueuedGone,
   type AgentBatch,
@@ -103,6 +104,11 @@ export class AgentRelay {
       working: e?.working ?? false,
       ...(e?.turnId ? { turnId: e.turnId } : {}),
     }
+  }
+
+  /** 지금 열려 있는 채팅의 메시지에 붙은 그림 경로. 다른 경로는 읽게 하지 않는다. */
+  imagePath(hostId: string, sessionId: string, itemId: string, index: number): string | undefined {
+    return imagePath(this.entries.get(key(hostId, sessionId))?.items.get(itemId), index)
   }
 
   setFence(hostId: string, sessionId: string, fence: number): void {

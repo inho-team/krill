@@ -1,4 +1,4 @@
-import type { AgentItem, AgentPart, AgentQueue, AgentVisual, QueuedMessage } from '@pitter/protocol'
+import type { AgentImage, AgentItem, AgentPart, AgentQueue, AgentVisual, QueuedMessage } from '@pitter/protocol'
 
 /** 화면 시험용 대화. 주소의 chat= 값으로 고른다. 없으면 시안의 견본 대화를 쓴다. */
 export type MockChat = { items: AgentItem[]; working: boolean; queue?: AgentQueue }
@@ -202,12 +202,28 @@ const queue: AgentQueue = {
   movable: true,
 }
 
+/** 보낸 그림. 두 번째는 지워진 그림이다. */
+export function mockImage(index: number): AgentImage {
+  if (index > 0) return { ok: false }
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="#3866bb"/><circle cx="320" cy="200" r="120" fill="#e9b75c"/></svg>'
+  return { ok: true, mimeType: 'image/svg+xml', data: btoa(svg) }
+}
+
 export function mockChat(kind: string | null): MockChat | undefined {
   if (kind === 'markdown')
     return { items: [user, { id: 'a1', revision: 1, kind: 'assistant', text: markdown }], working: false }
   if (kind === 'questions') return { items: questions, working: true }
   if (kind === 'queue') return { items: work, working: true, queue }
   if (kind === 'paused') return { items: work, working: false, queue: { ...queue, paused: true } }
+  if (kind === 'images')
+    return {
+      items: [
+        { ...user, files: ['design.png', 'deleted.png', 'notes.pdf'], images: 2 },
+        { id: 'a1', revision: 1, kind: 'assistant', text: '그림을 봤습니다.' },
+      ],
+      working: false,
+    }
   if (kind === 'work') return { items: work, working: false }
   if (kind === 'attack')
     return {

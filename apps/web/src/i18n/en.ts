@@ -576,6 +576,7 @@ export const en = {
   'agent.code.copied': 'Copied',
   'agent.code.copyFailed': "Couldn't copy",
   'agent.visual.refresh': 'Reload',
+  'agent.openImage': 'Open {name}',
   'agent.visual.expand': 'Expand',
   'agent.visual.retry': 'Try again',
   'agent.visual.missing': 'The visual file is missing.',

@@ -107,6 +107,7 @@ export function AgentPane({
       sessionId
         ? {
             read: (file, lang, signal) => store.client.visual(hostId, sessionId, file, lang, signal),
+            image: (item, index, signal) => store.client.chatImage(hostId, sessionId, item, index, signal),
             scroller,
           }
         : undefined,

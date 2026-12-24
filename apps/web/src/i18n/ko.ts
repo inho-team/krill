@@ -573,6 +573,7 @@ export const ko: Record<MessageKey, string> = {
   'agent.code.copied': '복사됨',
   'agent.code.copyFailed': '복사하지 못함',
   'agent.visual.refresh': '새로 고침',
+  'agent.openImage': '{name} 크게 보기',
   'agent.visual.expand': '크게 보기',
   'agent.visual.retry': '다시 시도',
   'agent.visual.missing': '그림 파일이 없습니다.',

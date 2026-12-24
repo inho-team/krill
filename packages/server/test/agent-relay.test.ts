@@ -1,5 +1,6 @@
 import type { AgentItem, ServerMessage } from '@pitter/protocol'
 import { expect, test } from 'vitest'
+import { withImages } from '@pitter/orca-client'
 import { AgentRelay } from '../src/agent-relay.js'
 import type { Viewer } from '../src/terminal-relay.js'
 import { fakeOrca } from './fake-orca.js'
@@ -185,4 +186,18 @@ test('대기열을 아는 기기에만 맡겨 달라고 한다', async () => {
   const old = setup()
   await old.relay.send('h', 's1', '나중에', [], true)
   expect(old.fake.agentCalls.at(-1)?.args).toEqual(['s1', 0, '나중에'])
+})
+
+test('열린 채팅의 메시지에 붙은 그림 경로만 알려 준다', async () => {
+  const { fake, relay } = setup()
+  const a = viewer()
+  await relay.attach(a, 'h', 's1')
+  const item = withImages({ id: 'u1', revision: 0, kind: 'user', text: '', files: ['a.png'] }, ['/store/a.png'])
+  fake.agentStreams[0]!.sink.onPage({ items: [item], fence: 1, working: false })
+  expect(relay.imagePath('h', 's1', 'u1', 0)).toBe('/store/a.png')
+  expect(relay.imagePath('h', 's1', 'u1', 1)).toBeUndefined()
+  expect(relay.imagePath('h', 's1', 'x', 0)).toBeUndefined()
+  expect(relay.imagePath('h', 's2', 'u1', 0)).toBeUndefined()
+  expect(a.got[0]).toMatchObject({ items: [{ images: 1 }] })
+  expect(JSON.stringify(a.got)).not.toContain('/store/')
 })
