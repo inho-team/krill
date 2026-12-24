@@ -1,17 +1,10 @@
+import { AutomationPanel } from './AutomationPanel.js'
 import { SshPanel } from './SshPanel.js'
 import { McpAgent, type ToolChange, type ToolData, type ToolPage } from '@pitter/protocol'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 
-function scheduleTime(timestamp: number, timeZone: string, lang: string) {
-  const date = new Date(timestamp)
-  try {
-    return date.toLocaleString(lang, { timeZone }) + ' (' + timeZone + ')'
-  } catch {
-    return date.toLocaleString(lang, { timeZone: 'UTC' }) + ' (UTC)'
-  }
-}
 const statusKo: Record<string, string> = {
   'signed-in': '로그인됨',
   'signed-out': '로그아웃됨',
@@ -96,6 +89,25 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
       </div>
     )
   if (!data) return <p role="status">{t('settings.toolWait')}</p>
+  if (data.page === 'automations')
+    return (
+      <AutomationPanel
+        page={data}
+        busy={busy}
+        refresh={refresh}
+        submit={async (edit) => {
+          wait(true)
+          try {
+            const next = await client.changeTool(id, edit)
+            if (next.page !== 'automations') throw new Error('page')
+            if (!next.invalidRule) set(next)
+            return next
+          } finally {
+            wait(false)
+          }
+        }}
+      />
+    )
   if (data.page === 'ssh') return <SshPanel page={data} save={save} refresh={refresh} busy={busy} />
   const displayName = (i: { id: string; name: string }) =>
     data.page === 'permissions' && i.id === 'accessibility'
@@ -313,27 +325,6 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
                 : data.state === 'signed-in'
                   ? button({ kind: 'organization', id: i.id }, t('settings.organization'))
                   : locked,
-            ),
-          )}
-        {data.page === 'automations' &&
-          data.items.map((i) =>
-            row(
-              i,
-              <>
-                {i.agentId} · {t(i.enabled ? 'settings.toolActive' : 'settings.toolInactive')}
-                {i.enabled && i.nextRunAt != null && (
-                  <>
-                    {' '}
-                    · {t('settings.toolNext')} {scheduleTime(i.nextRunAt, i.timezone, lang)}
-                  </>
-                )}
-              </>,
-              i.locked
-                ? locked
-                : button(
-                    { kind: 'schedule', id: i.id, updatedAt: i.updatedAt, enabled: !i.enabled },
-                    t(i.enabled ? 'settings.toolPause' : 'settings.toolResume'),
-                  ),
             ),
           )}
         {data.page === 'mcp' &&

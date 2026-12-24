@@ -4,6 +4,7 @@ import { useI18n } from '../i18n/index.js'
 import {
   AgentIcon,
   BellIcon,
+  WorkflowIcon,
   CalendarIcon,
   GearIcon,
   KanbanIcon,
@@ -24,6 +25,7 @@ type Props = {
   onPanel(panel: 'spaces' | 'agents'): void
   onNeedsYou(): void
   onBoard(): void
+  onAutomations?: (() => void) | undefined
   onCalendar(): void
   onPhone(): void
   onSettings(): void
@@ -70,6 +72,11 @@ export function AppRail(p: Props) {
         <RailButton label={t('cal.title')} onClick={p.onCalendar}>
           <CalendarIcon size={20} stroke={1.75} />
         </RailButton>
+        {p.onAutomations && (
+          <RailButton label={t('settings.openAutomations')} onClick={p.onAutomations}>
+            <WorkflowIcon size={20} stroke={1.75} />
+          </RailButton>
+        )}
         {p.showMobileButton !== false && (
           <RailButton label={t('remote.title')} onClick={p.onPhone}>
             <PhoneIcon size={20} stroke={1.75} />

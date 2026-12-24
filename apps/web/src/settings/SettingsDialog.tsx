@@ -1,3 +1,4 @@
+import { AutomationShortcut } from './AutomationPanel.js'
 import { ChatPermissionsPanel } from './ChatPermissionsPanel.js'
 import { EmulatorPanel } from './EmulatorPanel.js'
 import { RemotePanel, RestorePicker } from '../chrome/RemotePanel.js'
@@ -278,6 +279,7 @@ export function SettingsDialog(props: Props) {
                 </DevicePicker>
               </section>
             )}
+            {section === 'automations' && props.local && <AutomationShortcut />}
             {section === 'fonts' && <FontPanel />}
             {section === 'shortcuts' && <Shortcuts />}
             {section === 'ai' && <ConnectedAI hosts={hosts} />}
@@ -539,6 +541,17 @@ function General({ local, lang, onLang, client }: Props) {
             onChange={(e) => void patch({ appRailAutoHide: e.target.checked })}
           />
         </Row>
+        {local && (
+          <Row title={t('settings.showAutomationsButton')}>
+            <input
+              type="checkbox"
+              aria-label={t('settings.showAutomationsButton')}
+              style={{ accentColor: 'var(--accent)' }}
+              checked={settings.showAutomationsButton}
+              onChange={(e) => void patch({ showAutomationsButton: e.target.checked })}
+            />
+          </Row>
+        )}
         <Row title={t('settings.ctrlTabOrderMode')} desc={t('settings.ctrlTabHint')} last>
           <select
             aria-label={t('settings.ctrlTabOrderMode')}

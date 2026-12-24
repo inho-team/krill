@@ -401,3 +401,53 @@ test('SSH 설정은 비밀번호와 기기 전용 필드를 거부하고 오류�
   expect(r.headers.get('Cache-Control')).toBe('no-store')
   expect(await r.text()).not.toContain('private.example.test')
 })
+
+test('자동화 등록은 허용한 입력만 전달하고 기기 오류에서 작업 지시문을 숨긴다', async () => {
+  const { req } = await rig({
+    deviceTools: {
+      get: async () => ({ page: 'automations', items: [] }),
+      change: async () => {
+        throw new Error('sensitive request')
+      },
+    },
+  })
+  const h = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'test', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const submit = (override: object) =>
+    req('/api/v1/hosts/' + h.id + '/device-tools', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        kind: 'scheduleCreate',
+        creationKey: '510c965d-73ef-41e6-9fcc-5b9e7c85968a',
+        draft: {
+          name: 'test',
+          agentId: 'codex',
+          repoId: 'demo',
+          enabled: false,
+          dtstart: 10,
+          timezone: 'Asia/Seoul',
+          rrule: 'FREQ=DAILY',
+          missedRunGraceMinutes: 720,
+          prompt: 'sensitive request',
+          workspace: { mode: 'existing', id: 'main', reuseSession: false },
+          ...override,
+        },
+      }),
+    })
+  for (const over of [
+    { prompt: '  ' },
+    { agentArgs: 'flags' },
+    { precheck: { command: 'test' } },
+    { workspace: { mode: 'new_per_run', setupDecision: 'run' } },
+    { timezone: 'Unknown/place' },
+    { missedRunGraceMinutes: 0 },
+    { destination: { selector: { kind: 'self' } } },
+  ]) {
+    expect((await submit(over)).status).toBe(400)
+  }
+  const response = await submit({})
+  expect(response.ok).toBe(false)
+  expect(response.status).not.toBe(400)
+  expect(await response.text()).not.toContain('sensitive request')
+})

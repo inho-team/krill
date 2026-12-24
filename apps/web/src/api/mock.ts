@@ -534,6 +534,12 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           items: [
             {
               id: 'job',
+              timing: {
+                name: 'Review',
+                timezone: 'Asia/Seoul',
+                rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+                missedRunGraceMinutes: 720,
+              },
               name: 'Review',
               enabled: true,
               nextRunAt: Date.now() + 3600000,
@@ -999,6 +1005,69 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           }
           return structuredClone(page)
         }
+        if (
+          e.kind === 'schedule' ||
+          e.kind === 'scheduleNew' ||
+          e.kind === 'scheduleCreate' ||
+          e.kind === 'scheduleUpdate' ||
+          e.kind === 'scheduleDelete' ||
+          e.kind === 'scheduleRuns'
+        ) {
+          const page = all.automations
+          if (page.page !== 'automations') throw new Error('page')
+          if (e.kind === 'scheduleNew')
+            return structuredClone({
+              ...page,
+              options: {
+                truncated: false,
+                projects: [{ id: 'demo', name: 'Demo', folder: false, workspaces: [{ id: 'main', name: 'main' }] }],
+                agents: [
+                  { id: 'codex', name: 'Codex' },
+                  { id: 'claude', name: 'Claude' },
+                ],
+              },
+            })
+          if (e.kind === 'scheduleCreate') {
+            const { name, timezone, agentId, enabled, rrule, missedRunGraceMinutes } = e.draft
+            page.items.push({
+              name,
+              timezone,
+              agentId,
+              enabled,
+              id: e.creationKey,
+              updatedAt: Date.now(),
+              nextRunAt: null,
+              locked: false,
+              timing: { name, timezone, rrule, missedRunGraceMinutes },
+            })
+          } else {
+            const item = page.items.find((i) => i.id === e.id)
+            if (!item || item.updatedAt !== e.updatedAt) throw new Error('stale')
+            if (e.kind === 'scheduleRuns')
+              return structuredClone({
+                ...page,
+                history: {
+                  id: e.id,
+                  runs: [
+                    {
+                      id: 'run1',
+                      automationId: e.id,
+                      scheduledFor: Date.now() - 3600000,
+                      status: 'completed' as const,
+                      trigger: 'scheduled' as const,
+                      workspaceDisplayName: 'Review',
+                    },
+                  ],
+                },
+              })
+            if (e.kind === 'schedule') item.enabled = e.enabled
+            if (e.kind === 'scheduleUpdate')
+              Object.assign(item, { timing: e.timing, name: e.timing.name, timezone: e.timing.timezone })
+            if (e.kind === 'scheduleDelete') page.items = page.items.filter((i) => i.id !== e.id)
+            item.updatedAt++
+          }
+          return structuredClone(page)
+        }
         if (e.kind === 'taskSelection') {
           const scope = all[e.page]
           if ((scope.page !== 'taskTeams' && scope.page !== 'taskRepos') || scope.revision !== e.revision)
@@ -1015,7 +1084,6 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
                 create: 'profiles',
                 remove: 'profiles',
                 plugin: 'plugins',
-                schedule: 'automations',
                 organization: 'account',
                 selectService: 'integrations',
                 stopLink: 'links',
@@ -1049,7 +1117,6 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         if (a.page === 'links' && e.kind === 'stopLink') a.items = a.items.filter((i) => i.id !== e.id)
         if (a.page === 'integrations' && e.kind === 'selectService') a.items[0]!.selected = e.id
         if (a.page === 'account' && e.kind === 'organization') a.current = e.id
-        if (a.page === 'automations' && e.kind === 'schedule') a.items[0]!.enabled = e.enabled
         if (a.page === 'mcp') {
           const s = a.items[0]!
           if (e.kind === 'workspace' && s.scope) {

@@ -394,3 +394,146 @@ test('SSH 등록은 자동 연결하지 않고 진단에는 공개 상태만 담
     'ssh.getState',
   ])
 })
+
+const automationRef = { id: 'job', updatedAt: 17 }
+const timing = {
+  name: 'Review',
+  timezone: 'Asia/Seoul',
+  rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+  missedRunGraceMinutes: 720,
+}
+const job = { ...automationRef, ...timing, agentId: 'codex', enabled: false, nextRunAt: null, prompt: 'secret' }
+const jobs = { automations: [job], items: [{ automationId: 'job', selector: { kind: 'self' } }] }
+const repos = {
+  repos: [
+    { id: 'repo', displayName: 'Local' },
+    { id: 'hidden', displayName: 'Hidden', hiddenAt: 1 },
+    { id: 'remote', displayName: 'Remote', connectionId: 'ssh' },
+    { id: 'nested', displayName: 'Nested', executionHostId: 'ssh:abc' },
+  ],
+}
+const trees = {
+  worktrees: [
+    { id: 'main', branch: 'main', repoId: 'repo' },
+    { id: 'old', branch: 'old', repoId: 'repo', isArchived: true },
+  ],
+}
+const draft = {
+  ...timing,
+  enabled: false,
+  agentId: 'codex',
+  repoId: 'repo',
+  prompt: 'Review the week',
+  dtstart: 12345678,
+  workspace: { mode: 'existing', id: 'main', reuseSession: true },
+} as const
+const creationKey = '998db9c3-6e89-43b5-a62b-b58491f64c11'
+test('자동화 등록 시 프로젝트와 작업 공간을 다시 검증하고 중복 방지 키와 실행 대상을 지정한다', async () => {
+  responses.push(jobs, repos, trees, repos, trees, { automation: job }, jobs)
+  const first = await tools.change(conn, { kind: 'scheduleNew' })
+  if (first.page !== 'automations') throw new Error('page')
+  expect(first.options?.projects).toEqual([
+    { id: 'repo', name: 'Local', folder: false, workspaces: [{ id: 'main', name: 'main' }] },
+  ])
+  expect(JSON.stringify(first)).not.toContain('secret')
+  await tools.change(conn, { kind: 'scheduleCreate', creationKey, draft })
+  expect(rpc.mock.calls.at(-2)?.slice(1, 3)).toEqual([
+    'automation.create',
+    {
+      ...timing,
+      enabled: false,
+      prompt: draft.prompt,
+      agentId: 'codex',
+      dtstart: draft.dtstart,
+      repo: 'id:repo',
+      workspace: 'id:main',
+      workspaceMode: 'existing',
+      reuseSession: true,
+      timezoneExplicit: true,
+      creationKey,
+      destination: { selector: { kind: 'self' } },
+    },
+  ])
+  responses.push(repos, trees, { automation: job }, jobs)
+  await tools.change(conn, {
+    kind: 'scheduleCreate',
+    creationKey,
+    draft: { ...draft, workspace: { mode: 'new_per_run', baseBranch: 'main', setupDecision: 'skip' } },
+  })
+  expect(rpc.mock.calls.at(-2)?.[2]).toMatchObject({
+    workspaceMode: 'new_per_run',
+    setupDecision: 'skip',
+    baseBranch: 'main',
+  })
+  expect(rpc.mock.calls.at(-2)?.[2]).not.toHaveProperty('workspace')
+})
+test('자동화 대상이 보관되거나 다른 기기에 있으면 등록하지 않는다', async () => {
+  for (const update of [
+    { repoId: 'remote' },
+    { repoId: 'hidden' },
+    { agentId: 'missing' },
+    { workspace: { ...draft.workspace, id: 'old' } },
+  ]) {
+    responses.push(repos, trees)
+    await expect(
+      tools.change(conn, { kind: 'scheduleCreate', creationKey, draft: { ...draft, ...update } }),
+    ).rejects.toThrow()
+  }
+  expect(rpc.mock.calls.some((c) => c[1] === 'automation.create')).toBe(false)
+})
+test('Orca가 거부하는 반복 규칙은 저장하지 않고 수정한 일정 필드만 보낸다', async () => {
+  const base = { kind: 'scheduleUpdate', ...automationRef } as const
+  for (const rrule of ['0 0 31 2 *', 'FREQ=WEEKLY', 'FREQ=DAILY;INTERVAL=3', 'FREQ=DAILY;BYHOUR=24']) {
+    responses.push(jobs)
+    expect(await tools.change(conn, { ...base, timing: { ...timing, rrule } })).toMatchObject({ invalidRule: true })
+  }
+  expect(rpc.mock.calls.every((c) => c[1] === 'automation.list')).toBe(true)
+  responses.push(jobs, {}, jobs)
+  await tools.change(conn, { ...base, timing: { ...timing, rrule: '30 9 * * 1-5', timezone: 'UTC' } })
+  expect(rpc.mock.calls.at(-2)?.[2]).toEqual({
+    id: 'job',
+    expectedOwner: { selector: { kind: 'self' } },
+    updates: { rrule: '30 9 * * 1-5', timezone: 'UTC', timezoneExplicit: true },
+  })
+})
+test('실행 기록은 선택한 작업의 상태와 시간만 반환하고 원문과 세션을 제외한다', async () => {
+  const run = {
+    id: 'run',
+    automationId: 'job',
+    scheduledFor: 10,
+    status: 'completed',
+    trigger: 'manual',
+    outputSnapshot: { text: 'secret' },
+    error: 'secret',
+    chatSessionId: 'secret',
+  }
+  responses.push(jobs, { runs: [run], nextCursor: 'more' })
+  const page = await tools.change(conn, { kind: 'scheduleRuns', ...automationRef, cursor: 'prev' })
+  expect(page).toMatchObject({ history: { id: 'job', runs: [{ status: 'completed' }], nextCursor: 'more' } })
+  expect(JSON.stringify(page)).not.toContain('secret')
+  expect(rpc.mock.calls.at(-1)?.[2]).toEqual({
+    automationId: 'job',
+    expectedOwner: { selector: { kind: 'self' } },
+    preview: true,
+    limit: 20,
+    cursor: 'prev',
+  })
+  responses.push(jobs, { runs: [{ ...run, automationId: 'other' }] })
+  await expect(tools.change(conn, { kind: 'scheduleRuns', ...automationRef })).rejects.toThrow()
+})
+test('일시 중지한 반복 작업만 제거할 수 있고 수정 시각, 소유자, 이벤트 조건을 확인한다', async () => {
+  const remove = { kind: 'scheduleDelete', ...automationRef } as const
+  for (const over of [{ enabled: true }, { updatedAt: 18 }, { once: {} }, { on: [{}] }, { bot: {} }]) {
+    responses.push({ ...jobs, automations: [{ ...job, ...over }] })
+    await expect(tools.change(conn, remove)).rejects.toThrow()
+  }
+  responses.push({ ...jobs, items: [] })
+  await expect(tools.change(conn, remove)).rejects.toThrow()
+  expect(rpc.mock.calls.every((c) => c[1] === 'automation.list')).toBe(true)
+  responses.push(jobs, {}, jobs)
+  await tools.change(conn, remove)
+  expect(rpc.mock.calls.at(-2)?.slice(1, 3)).toEqual([
+    'automation.delete',
+    { id: 'job', expectedOwner: { selector: { kind: 'self' } } },
+  ])
+})

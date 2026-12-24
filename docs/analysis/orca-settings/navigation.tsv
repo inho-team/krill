@@ -31,7 +31,7 @@ connections	Sharing	artifacts	Orca 기기 설정	공유 여부를 읽기 전용�
 app	Privacy & security	session-history	Orca 기기 설정	삭제된 작업 공간의 Orca 대화와 CLI 기록 삭제를 각각 설정한다. 터미널 기록 범위는 읽기 전용이다.	navigation/settings-pages.ts:176	navigation/settings-navigation-types.ts:49
 agents	Skills & MCP	share-skills	Orca 기기 설정	스킬 공유 여부를 읽기 전용으로 제공한다.	navigation/settings-pages.ts:99	navigation/settings-navigation-types.ts:50
 connections	Sharing	shared-links	공유 링크	게시한 봇의 이름과 날짜를 확인하고 공유를 중지한다. 링크 복사와 스킬 공유 관리는 남아 있다.	navigation/settings-pages.ts:127	navigation/settings-navigation-types.ts:51
-agents	Automations	automations	자동화	다음 실행 시각을 확인하고 일시 중지하거나 재개한다. 작업 등록과 일정 편집은 남아 있다.	navigation/settings-pages.ts:85	navigation/settings-navigation-types.ts:52
+agents	Automations	automations	자동화	일반과 자동화에서 사이드바 바로가기를 설정한다. 선택한 기기의 프로젝트에 반복 작업을 등록하고 일정 편집, 일시 중지, 재개, 실행 기록 조회와 중지한 일정 삭제를 지원한다. 봇과 이벤트 트리거 편집, 즉시 실행과 결과 원문 조회는 남아 있다.	navigation/settings-pages.ts:85	navigation/settings-navigation-types.ts:52
 agents	Bots	bots	Orca 기기 설정	봇 사용 여부와 후속 메시지 동작을 제공한다. 봇별 채널과 연결은 남아 있다.	navigation/settings-pages.ts:64	navigation/settings-navigation-types.ts:53
 pinned	Usage & accounts	orca-account	Orca 계정	로그인 상태와 자격 증명 저장 방식을 보고 조직을 전환한다. 로그인과 로그아웃은 남아 있다.	navigation/settings-pages.ts:190	navigation/settings-navigation-types.ts:54
 connections	Integrations	linear	Orca 기기 설정, 서비스 연동, 작업 필터	기본 작업 서비스, 연결된 워크스페이스와 팀 필터를 선택한다. 계정 연결은 Orca에서 진행한다.	navigation/settings-pages.ts:120	navigation/settings-navigation-types.ts:55

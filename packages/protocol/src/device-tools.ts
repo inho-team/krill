@@ -1,3 +1,4 @@
+import { automationChanges, type AutomationPage } from './automation-settings.js'
 import { sshChanges, type SshPage } from './ssh-settings.js'
 import * as z from 'zod'
 export const ToolPage = z.enum([
@@ -53,7 +54,7 @@ export const ToolChange = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('remove'), id, label: z.string() }),
   z.strictObject({ kind: z.literal('plugin'), id, version: z.string(), enabled }),
   z.strictObject({ kind: z.literal('connect'), id, generation }),
-  z.strictObject({ kind: z.literal('schedule'), id, updatedAt: z.number(), enabled }),
+  ...automationChanges,
   z.strictObject({ kind: z.literal('organization'), id }),
   z.strictObject({ kind: z.literal('agent'), id, agent: McpAgent, enabled }),
   z.strictObject({ kind: z.literal('workspace'), id, target: id.nullable(), enabled }),
@@ -97,17 +98,7 @@ export type ToolData =
   | { page: 'profiles'; items: (Named & { scope: 'default' | 'isolated' | 'imported'; managed: boolean })[] }
   | { page: 'plugins'; items: (Named & { publisher: string; version: string; status: string; locked: boolean })[] }
   | SshPage
-  | {
-      page: 'automations'
-      items: (Named & {
-        enabled: boolean
-        updatedAt: number
-        nextRunAt: number | null
-        timezone: string
-        agentId: string
-        locked: boolean
-      })[]
-    }
+  | AutomationPage
   | { page: 'account'; state: string; storage: string; current: string | null; items: Named[] }
   | {
       page: 'mcp'

@@ -75,6 +75,7 @@ export type OrcaBundle = {
   journalActivity(item: unknown): import('@pitter/protocol').AgentItem['activity']
   sanitizeRepoIcon(value: unknown): unknown
   normalizeCustomWorktreeVisibilitySources(value: unknown): { id: string; rootPath: string }[] | undefined
+  getAutomationScheduleInputError(schedule: string): string | null
   getTaskEligibleRepos<T extends { id: string }>(repos: T[]): T[]
   getInitialTaskRepoSelection(repos: { id: string }[], preselected: undefined, saved: string[] | null): Set<string>
   getTaskProjectPickerGroups<T extends { id: string }>(repos: T[], preferred: Set<string>): { repo: T; sources: T[] }[]

@@ -170,6 +170,7 @@ for (const [source, key] of Object.entries({
   mobileEmulatorOpeningMode: 'emulatorByHost.mode',
   mobileEmulatorDefaultDeviceUdid: 'emulatorByHost.fixed',
   mobileEmulatorRecentDevices: 'emulatorByHost.recent',
+  showAutomationsButton: 'showAutomationsButton',
   showMobileButton: 'showMobileButton',
   mobileAutoRestoreFitMs: 'remote.keepPhoneSize + remote.restoreMinutes',
   appRailAutoHide: 'appRailAutoHide',
@@ -570,7 +571,10 @@ const destinations = {
     '공유 링크',
     '게시한 봇의 이름과 날짜를 확인하고 공유를 중지한다. 링크 복사와 스킬 공유 관리는 남아 있다.',
   ],
-  automations: ['자동화', '다음 실행 시각을 확인하고 일시 중지하거나 재개한다. 작업 등록과 일정 편집은 남아 있다.'],
+  automations: [
+    '자동화',
+    '일반과 자동화에서 사이드바 바로가기를 설정한다. 선택한 기기의 프로젝트에 반복 작업을 등록하고 일정 편집, 일시 중지, 재개, 실행 기록 조회와 중지한 일정 삭제를 지원한다. 봇과 이벤트 트리거 편집, 즉시 실행과 결과 원문 조회는 남아 있다.',
+  ],
   bots: ['Orca 기기 설정', '봇 사용 여부와 후속 메시지 동작을 제공한다. 봇별 채널과 연결은 남아 있다.'],
   'orca-account': [
     'Orca 계정',

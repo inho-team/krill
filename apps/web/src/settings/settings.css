@@ -1019,3 +1019,30 @@
 .ssh-panel .cleanup-actions {
   flex-wrap: wrap;
 }
+.automation-panel {
+  overflow-wrap: anywhere;
+}
+.automation-panel small {
+  display: block;
+}
+.automation-panel .cleanup-actions {
+  flex-wrap: wrap;
+}
+.auto-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(210px, 45%)), 1fr));
+  gap: 12px;
+}
+.auto-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.auto-prompt {
+  white-space: pre-wrap;
+  max-height: 12em;
+  overflow: auto;
+  background: var(--bg);
+  padding: 12px;
+  border-radius: 6px;
+}

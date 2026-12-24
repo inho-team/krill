@@ -33,6 +33,7 @@ const pages = {
       'leftSidebarAppearanceMode',
       'leftSidebarTintColor',
       'leftSidebarTintOpacity',
+      'showAutomationsButton',
       'appRailAutoHide',
       'ctrlTabOrderMode',
       'accent',
@@ -83,7 +84,20 @@ const pages = {
   integrations: { icon: PlugIcon, items: ['servicesList'] },
   plugins: { icon: PlugIcon, items: ['toolEnable'] },
   mcp: { icon: WrenchIcon, items: ['sharedProcess', 'mcpWorkspaces', 'mcpLater'] },
-  automations: { icon: LayersIcon, items: ['toolPause', 'toolResume'] },
+  automations: {
+    icon: LayersIcon,
+    items: [
+      'showAutomationsButton',
+      'openAutomations',
+      'autoCreate',
+      'autoHistory',
+      'autoRepeat',
+      'autoZone',
+      'autoGrace',
+      'toolPause',
+      'toolResume',
+    ],
+  },
   ssh: {
     icon: TerminalIcon,
     items: [

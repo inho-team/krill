@@ -1,3 +1,4 @@
+import { automationPage, changeAutomation } from './automation-settings.js'
 import { sshPage, changeSsh } from './ssh-settings.js'
 import { taskScope, saveTaskScope } from './task-scope.js'
 import * as z from 'zod'
@@ -7,34 +8,8 @@ import { ToolChange, type ToolData, type ToolPage } from '@pitter/protocol'
 import { callOrca, type OrcaConnection } from './rpc.js'
 
 const str = z.string(),
-  bool = z.boolean(),
-  num = z.number()
+  bool = z.boolean()
 const named = { id: str, name: str }
-const schedules = z.object({
-  automations: z.array(
-    z.object({ ...named, enabled: bool, updatedAt: num, nextRunAt: num.nullable(), agentId: str, timezone: str }),
-  ),
-  items: z
-    .array(
-      z.object({
-        automationId: str,
-        selector: z.discriminatedUnion('kind', [
-          z.object({ kind: z.literal('self') }),
-          z.object({ kind: z.literal('ssh'), targetId: str, targetGeneration: num }),
-          z.object({ kind: z.literal('orphan') }),
-        ]),
-      }),
-    )
-    .optional(),
-})
-async function readSchedules(conn: OrcaConnection) {
-  const data = await callOrca(conn, 'automation.list', {}, schedules)
-  const owners = new Map(data.items?.map((i) => [i.automationId, i.selector]))
-  return {
-    owners,
-    items: data.automations.map((a) => ({ ...a, locked: !owners.has(a.id) || owners.get(a.id)?.kind === 'orphan' })),
-  }
-}
 type Service = Extract<ToolData, { page: 'integrations' }>['items'][number]
 async function service(conn: OrcaConnection, id: 'linear' | 'jira' | 'bitbucket'): Promise<Service> {
   const basic = {
@@ -235,7 +210,7 @@ async function get(conn: OrcaConnection, page: ToolPage): Promise<ToolData> {
     case 'ssh':
       return sshPage(conn)
     case 'automations':
-      return { page, items: (await readSchedules(conn)).items }
+      return automationPage(conn)
     case 'account': {
       const a = await callOrca(
         conn,
@@ -340,21 +315,13 @@ async function change(conn: OrcaConnection, input: ToolChange): Promise<ToolData
       await callOrca(conn, 'ssh.connect', { targetId: edit.id, automatic: false }, z.unknown())
       return get(conn, 'ssh')
     }
-    case 'schedule': {
-      const { items, owners } = await readSchedules(conn)
-      check(
-        items.some(
-          (a) => a.id === edit.id && !a.locked && a.updatedAt === edit.updatedAt && a.enabled !== edit.enabled,
-        ),
-      )
-      await callOrca(
-        conn,
-        'automation.update',
-        { id: edit.id, updates: { enabled: edit.enabled }, expectedOwner: { selector: owners.get(edit.id) } },
-        z.unknown(),
-      )
-      return get(conn, 'automations')
-    }
+    case 'schedule':
+    case 'scheduleNew':
+    case 'scheduleCreate':
+    case 'scheduleUpdate':
+    case 'scheduleRuns':
+    case 'scheduleDelete':
+      return changeAutomation(conn, edit)
     case 'organization': {
       const data = await get(conn, 'account')
       check(
