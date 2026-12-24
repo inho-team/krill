@@ -27,7 +27,7 @@
   width: 100%;
   max-width: 768px;
   margin: 0 auto;
-  padding: 4px 16px 16px;
+  padding: 8px 16px 16px;
   box-sizing: border-box;
 }
 .terminal-compose [role] {
@@ -72,11 +72,11 @@
   border-radius: 50%;
   width: 32px;
   height: 32px;
-  color: var(--bg);
-  background: var(--text);
+  color: var(--chat-primary-text);
+  background: var(--chat-primary);
 }
 .kr .terminal-compose [data-composer] > div:last-child button:disabled {
-  color: var(--text3);
+  color: var(--chat-muted);
   background: color-mix(in srgb, var(--text) 12%, transparent);
   opacity: 1;
 }

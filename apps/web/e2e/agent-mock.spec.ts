@@ -239,7 +239,7 @@ for (const width of [320, 360, 390])
     const box = page.locator('[data-composer]')
     await box.locator('textarea').fill('하나 더')
     const outer = (await box.boundingBox())!
-    for (const name of ['파일 · 이미지 첨부', '권한', '음성 입력', /정지$/, '보내기']) {
+    for (const name of ['파일 · 이미지 첨부', /^권한/, '음성 입력', /정지$/, '보내기']) {
       const b = (await box.getByRole('button', { name, exact: true }).boundingBox())!
       expect(b.width).toBeGreaterThanOrEqual(36)
       expect(b.x + b.width).toBeLessThanOrEqual(outer.x + outer.width)
@@ -708,7 +708,19 @@ test('Orca와 같은 간격으로 도구 묶음을 배치하고 초안을 유지
   expect(positions).toHaveLength(6)
   ;[40, 126, 154, 195.125, 314.125, 400.125].forEach((y, i) => expect(Math.abs(positions[i]! - y)).toBeLessThan(1))
   await expect(rows.nth(1).locator('.message-actions')).toHaveCount(0)
-  await expect(rows.last().locator('time')).toHaveText(/Dec/)
+  await expect(rows.last().locator('time')).toHaveAttribute('datetime', '2026-12-04T15:17:00.000Z')
+  const card = pane.locator('[data-composer]')
+  const perm = card.getByRole('button', { name: 'Permissions Always ask' })
+  const model = card.getByRole('button', { name: 'Model Opus 5.5 Medium' })
+  await expect(perm.locator('svg.lucide-hand')).toHaveCount(1)
+  await expect(perm).toHaveText('')
+  await expect(perm).toHaveAttribute('title', 'Permissions Always ask')
+  await expect(model).toHaveText('Opus 5.5Med')
+  const c = (await card.boundingBox())!
+  const p = (await perm.boundingBox())!
+  const m = (await model.boundingBox())!
+  expect([p.x - c.x, p.y - c.y, p.width, p.height]).toEqual([41, 59, 28, 28])
+  expect([m.y - c.y, m.height, c.x + c.width - m.x - m.width]).toEqual([61, 24, 89])
   await run.click()
   await expect(pane.getByText('src/parser/tokens.ts')).toBeVisible()
   await run.click()

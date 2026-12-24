@@ -180,6 +180,8 @@ export function AgentPane({
   const modelId = current.model ?? tab.model ?? summary?.model
   const model = models?.find((m) => m.id === modelId)
   const effortId = current.effort ?? tab.effort ?? summary?.effort
+  const effortShort =
+    effortId === 'minimal' || effortId === 'medium' || effortId === 'xhigh' ? t(`agent.effort.${effortId}`) : undefined
   const effort = model?.efforts.find((e) => e.value === effortId)?.label ?? effortId
 
   const items = useMemo<AgentItem[]>(
@@ -310,6 +312,7 @@ export function AgentPane({
         {...(view.contextPercent !== undefined ? { contextPercent: view.contextPercent } : {})}
         {...(model?.label || modelId ? { modelLabel: model?.label ?? modelId } : {})}
         {...(effort ? { effortLabel: effort } : {})}
+        {...(effortShort ? { effortShort } : {})}
         modelMenu={
           menu === 'model' ? (
             <ModelMenu

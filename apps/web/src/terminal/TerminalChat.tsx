@@ -8,7 +8,8 @@ import { EngineMark, engineOf } from '../agent/EngineMark.js'
 import { Transcript } from '../agent/Transcript.js'
 import { useStick } from '../agent/use-stick.js'
 import { useI18n } from '../i18n/index.js'
-import { TerminalIcon, ArrowUpIcon } from '../theme/icons.js'
+import { ArrowUp } from 'lucide-react'
+import { TerminalIcon } from '../theme/icons.js'
 import './terminal-chat.css'
 
 const same = (a: TerminalConversation | null, b: TerminalConversation | null) =>
@@ -284,7 +285,7 @@ export function TerminalChat({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={send}
                 >
-                  <ArrowUpIcon size={18} />
+                  <ArrowUp size={16} />
                 </button>
               </div>
             </div>

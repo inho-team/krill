@@ -32,7 +32,14 @@ export function Transcript({ scroller, log, items, stick, mobile, children, repl
       <div
         ref={scroller}
         onScroll={stick.onScroll}
-        style={{ flex: 1, minHeight: 0, position: 'relative', overflowY: 'auto', overflowAnchor: 'none' }}
+        style={{
+          flex: 1,
+          minHeight: 0,
+          position: 'relative',
+          overflowY: 'auto',
+          overflowAnchor: 'none',
+          transform: 'translateZ(0)',
+        }}
       >
         <div
           ref={log}

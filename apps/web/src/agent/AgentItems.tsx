@@ -1,3 +1,4 @@
+import { MessageTime, MessageCalendar } from './MessageTime.js'
 import { readQuote } from './reply.js'
 import { ApprovalCard } from './ApprovalCard.js'
 import { TurnClock, NewMessages } from './ChatProgress.js'
@@ -5,7 +6,7 @@ import type { AgentAnswer, AgentItem } from '@pitter/protocol'
 import { createContext, memo, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AnswerOutcome } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
-import { ArrowUpIcon, CopyIcon } from '../theme/icons.js'
+import { ArrowUp, Copy, Reply } from 'lucide-react'
 import { TranscriptContext, VirtualRows, type Row } from './VirtualRows.js'
 import { Markdown } from './Markdown.js'
 import { QuestionCard } from './QuestionCard.js'
@@ -83,15 +84,17 @@ export function AgentItems({
     )
   }
   return (
-    <Mobile.Provider value={mobile}>
-      <Visuals.Provider value={visuals}>
-        {viewport && (paged || rows.length > 120) && typeof ResizeObserver === 'function' ? (
-          <VirtualRows rows={rows} viewport={viewport} mobile={mobile} render={render} />
-        ) : (
-          rows.map(render)
-        )}
-      </Visuals.Provider>
-    </Mobile.Provider>
+    <MessageCalendar>
+      <Mobile.Provider value={mobile}>
+        <Visuals.Provider value={visuals}>
+          {viewport && (paged || rows.length > 120) && typeof ResizeObserver === 'function' ? (
+            <VirtualRows rows={rows} viewport={viewport} mobile={mobile} render={render} />
+          ) : (
+            rows.map(render)
+          )}
+        </Visuals.Provider>
+      </Mobile.Provider>
+    </MessageCalendar>
   )
 }
 
@@ -224,12 +227,8 @@ const Item = memo(function Item({
   }
 })
 
-const dates = {
-  en: new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }),
-  ko: new Intl.DateTimeFormat('ko-KR', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }),
-}
 function MessageActions({ item, text }: { item: AgentItem; text: string }) {
-  const { t, lang } = useI18n()
+  const { t } = useI18n()
   const viewport = useContext(TranscriptContext)
   const [result, setResult] = useState<'copied' | 'copyFailed' | null>(null)
   useEffect(() => {
@@ -268,7 +267,7 @@ function MessageActions({ item, text }: { item: AgentItem; text: string }) {
             <path d="m5 12 4 4L19 6" />
           </svg>
         ) : (
-          <CopyIcon size={14} />
+          <Copy size={14} />
         )}
       </button>
       {viewport?.reply && (
@@ -278,19 +277,7 @@ function MessageActions({ item, text }: { item: AgentItem; text: string }) {
           title={t('agent.reply')}
           onClick={() => viewport.reply?.(item)}
         >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m9 17-5-5 5-5M4 12h11a5 5 0 0 1 5 5v2" />
-          </svg>
+          <Reply size={14} />
         </button>
       )}
       {viewport && item.kind === 'assistant' && (
@@ -305,10 +292,10 @@ function MessageActions({ item, text }: { item: AgentItem; text: string }) {
               root.scrollTo({ top: root.scrollTop + el.getBoundingClientRect().top - root.getBoundingClientRect().top })
           }}
         >
-          <ArrowUpIcon size={14} />
+          <ArrowUp size={14} />
         </button>
       )}
-      {item.observedAt !== undefined && <time>{dates[lang].format(item.observedAt)}</time>}
+      {item.observedAt !== undefined && <MessageTime at={item.observedAt} />}
       {result === 'copyFailed' && <small role="alert">{label}</small>}
     </span>
   )

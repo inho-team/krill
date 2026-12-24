@@ -1,16 +1,8 @@
+import { Check, Wrench as WrenchIcon } from 'lucide-react'
 import type { AgentItem } from '@pitter/protocol'
 import { createContext, useContext, memo, useState, type ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
-import {
-  ChevronDown,
-  FileIcon,
-  GlobeIcon,
-  PencilIcon,
-  SearchIcon,
-  TerminalIcon,
-  ThoughtIcon,
-  WrenchIcon,
-} from '../theme/icons.js'
+import { ChevronDown, FileIcon, GlobeIcon, PencilIcon, SearchIcon, TerminalIcon, ThoughtIcon } from '../theme/icons.js'
 import { Markdown } from './Markdown.js'
 
 // 도구와 생각을 상자 없이 한 줄로 보인다. 배치와 묶는 방식은 orca 채팅에서 가져왔다(NOTICE.md).
@@ -50,9 +42,7 @@ function Line(p: {
         {p.children}
       </span>
       {p.complete && !p.open ? (
-        <svg width="12" height="12" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" fill="none">
-          <path d="m4 12 5 5L20 6" />
-        </svg>
+        <Check size={12} />
       ) : (
         p.onToggle && (
           <ChevronDown

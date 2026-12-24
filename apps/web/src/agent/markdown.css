@@ -1,6 +1,11 @@
 /* 채팅 본문. 크기·간격·색의 비율은 orca 채팅에서 가져왔다(NOTICE.md). 넓은 표·코드는 안에서 옆으로 스크롤한다. */
 .chat {
   --bg: #151515;
+  --chat-muted: #acacac;
+  --chat-faint: color-mix(in srgb, var(--chat-muted) 83%, var(--bg));
+  --chat-hint: color-mix(in srgb, var(--chat-faint) 67%, var(--bg));
+  --chat-primary: #e5e5e5;
+  --chat-primary-text: #171717;
   --text: #f0f0f0;
   --text2: color-mix(in srgb, var(--text) 88%, var(--bg));
   --chat-strong: color-mix(in srgb, var(--text) 98%, var(--bg));
@@ -18,6 +23,11 @@
 }
 .light .chat {
   --bg: #fff;
+  --chat-muted: #696969;
+  --chat-faint: var(--chat-muted);
+  --chat-hint: color-mix(in srgb, var(--chat-faint) 72%, var(--bg));
+  --chat-primary: #171717;
+  --chat-primary-text: #fafafa;
   --text: #0a0a0a;
   --chat-bubble: color-mix(in srgb, var(--text) 4%, var(--bg));
   --chat-bubble-line: color-mix(in srgb, var(--text) 7%, transparent);
@@ -424,8 +434,8 @@
   color: var(--muted);
 }
 .chat [data-item='user'] > .message-actions {
-  margin: 6px -5px 0 0;
-  height: 22px;
+  margin: 6px 0 2px 0;
+  height: 20px;
 }
 .kr .message-actions button {
   display: grid;
@@ -487,7 +497,7 @@
   box-sizing: border-box;
 }
 .chat [data-composer] textarea::placeholder {
-  color: color-mix(in srgb, var(--text) 56%, transparent);
+  color: var(--chat-faint);
 }
 .chat [data-composer][data-desktop] {
   line-height: 20px;
@@ -626,6 +636,10 @@
 .chat [data-before-tool] {
   margin-bottom: -8px;
 }
+.chat .message-actions time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .chat .message-actions time,
 .chat-quoted {
   font-size: 12px;
@@ -667,13 +681,14 @@
   color: var(--text);
 }
 
-.chat .md strong {
+.chat .md :is(strong, b):not(:where(h1, h2, h3, h4, h5, h6, a) *) {
+  font-weight: 700;
   color: var(--chat-strong);
 }
 .chat [data-item='tool-run'] > .tool-line:not(:hover),
 .chat .message-actions time {
-  color: color-mix(in srgb, var(--text) 57%, var(--bg));
+  color: var(--chat-faint);
 }
 .chat .message-actions button:not(:hover, :focus-visible) {
-  color: color-mix(in srgb, var(--text) 37%, var(--bg));
+  color: var(--chat-hint);
 }

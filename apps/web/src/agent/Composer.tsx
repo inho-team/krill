@@ -4,14 +4,26 @@ import type { AgentItem } from '@pitter/protocol'
 import { ImageViewer } from './ImageViewer.js'
 import { lastNumber, nextImageName } from './image-notes.js'
 import { useCommandPicker, type CommandSource } from './CommandPicker.js'
-import type { PermissionMode, PromptSuggestion } from '@pitter/protocol'
+import type { PromptSuggestion } from '@pitter/protocol'
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useI18n } from '../i18n/index.js'
-import { ArrowUpIcon, ChevronDown, CloseIcon, MicIcon, PlusIcon, ShieldIcon } from '../theme/icons.js'
+import {
+  ArrowUp,
+  ChevronDown,
+  FilePenLine,
+  Hand,
+  Mic,
+  Plus,
+  Settings2,
+  ShieldAlert,
+  ShieldCheck,
+  Square,
+  X as CloseIcon,
+} from 'lucide-react'
 import { useDictation, type VoiceSource } from '../voice/use-dictation.js'
 import { VoiceSetup } from '../voice/VoiceSetup.js'
 import { addFiles, Attachments, filesOf } from './Attachments.js'
-import { EngineMark } from './EngineMark.js'
+
 import { isMode } from './PermissionMenu.js'
 
 /** 입력창 밖에서 알릴 말과, 밖에서 쓰던 글을 받는다. */
@@ -35,16 +47,17 @@ type Props = CommandSource & {
   fixedModel?: boolean
   modelLabel?: string
   effortLabel?: string
+  effortShort?: string
   /** 모델 버튼 위에 뜨는 메뉴(열려 있지 않으면 null). */
   modelMenu: ReactNode
   onModelClick(): void
   /** 지금 권한. 아직 모르거나 기기 기본값이면 없다. */
   permission?: string
-  /** 방패 단추 위에 뜨는 메뉴(열려 있지 않으면 null). */
+  /** 권한 단추 위에 뜨는 메뉴(열려 있지 않으면 null). */
   permissionMenu: ReactNode
   onPermissionClick(): void
   voice: VoiceSource
-  /** 좁은 화면이면 권한 이름을 줄인다. */
+  /** 좁은 화면에서는 터치 영역을 넓힌다. */
   compact?: boolean
   /** 보냈으면 true나 undefined. false면 쓰던 글과 파일을 그대로 둔다. */
   onSend(text: string, files: File[]): void | boolean | Promise<boolean>
@@ -152,6 +165,12 @@ export function Composer(p: Props) {
       clear()
     })
   }
+  const mode = isMode(p.permission) ? p.permission : undefined
+  const PermissionIcon = mode
+    ? { ask: Hand, 'accept-edits': FilePenLine, auto: ShieldCheck, 'full-access': ShieldAlert }[mode]
+    : Settings2
+  const permissionLabel = mode ? [t('agent.permissions'), t(`perm.${mode}`)].join(' ') : t('agent.permissions')
+  const modelLabel = p.modelLabel ?? t('agent.modelDefault')
   const size = p.compact ? 36 : 32
   const iconBtn = {
     width: size,
@@ -161,11 +180,11 @@ export function Composer(p: Props) {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    color: 'var(--text4)',
+    color: 'var(--chat-faint)',
   } as const
   const shrink = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' } as const
   return (
-    <div style={{ padding: '4px 16px 16px', maxWidth: 768, width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
+    <div style={{ padding: '8px 16px 16px', maxWidth: 768, width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
       <div
         data-composer
         data-desktop={p.compact ? undefined : true}
@@ -189,7 +208,7 @@ export function Composer(p: Props) {
           borderRadius: 14,
           padding: p.compact ? '12px 10px 10px 16px' : 6,
           background: 'var(--chat-composer)',
-          boxShadow: '0 1px 0 rgba(0,0,0,.08)',
+          boxShadow: '0 1px 2px 0 rgb(0 0 0 / 5%)',
           display: 'flex',
           flexDirection: 'column',
           gap: p.compact ? 8 : 2,
@@ -351,65 +370,58 @@ export function Composer(p: Props) {
             onClick={() => picker.current?.click()}
             style={{ ...iconBtn, marginLeft: p.compact ? -8 : 0 }}
           >
-            <PlusIcon size={18} />
+            <Plus size={16} />
           </button>
           <div style={{ position: 'relative' }} onMouseDown={(e) => e.stopPropagation()}>
             <button
-              aria-label={t('agent.permissions')}
-              title={`${t('agent.permissions')}${isMode(p.permission) ? `: ${t(`perm.${p.permission as PermissionMode}`)}` : ''}`}
+              aria-label={permissionLabel}
+              title={permissionLabel}
               aria-expanded={p.permissionMenu !== null}
               onClick={p.onPermissionClick}
               style={{
                 ...iconBtn,
-                width: 'auto',
-                minWidth: size,
-                padding: '0 9px',
-                gap: 6,
-                fontSize: 13,
-                whiteSpace: 'nowrap',
-                color: p.permission === 'full-access' ? 'var(--redtext)' : 'var(--text4)',
+                width: p.compact ? size : 28,
+                height: p.compact ? size : 28,
                 background: p.permissionMenu ? 'var(--hover)' : 'transparent',
               }}
             >
-              <ShieldIcon size={17} />
-              {!p.compact && isMode(p.permission) && t(`perm.${p.permission}`)}
+              <PermissionIcon size={14} />
             </button>
             {p.permissionMenu}
           </div>
           <span style={{ flex: 1 }} />
           {/* 좁으면 단추 대신 모델 이름이 줄어든다. */}
-          <div style={{ position: 'relative', minWidth: 34 }} onMouseDown={(e) => e.stopPropagation()}>
+          <div style={{ position: 'relative', minWidth: 34, marginRight: 4 }} onMouseDown={(e) => e.stopPropagation()}>
             <button
               disabled={p.fixedModel}
-              aria-label={t('agent.model')}
+              aria-label={[t('agent.model'), modelLabel, p.effortLabel].filter(Boolean).join(' ')}
+              title={[modelLabel, p.effortLabel].filter(Boolean).join(' ')}
               aria-expanded={p.modelMenu !== null}
               onClick={p.onModelClick}
               style={{
-                height: size,
+                height: p.compact ? size : 24,
                 maxWidth: '100%',
                 overflow: 'hidden',
-                padding: '0 9px',
+                padding: '0 6px',
                 borderRadius: 8,
                 display: 'flex',
                 alignItems: 'center',
-                gap: 6,
-                fontSize: 13,
+                gap: 4,
+                fontSize: 12,
+                fontWeight: 500,
+                lineHeight: '16px',
                 whiteSpace: 'nowrap',
+                color: 'var(--chat-faint)',
                 background: p.modelMenu ? 'var(--hover)' : 'transparent',
               }}
             >
-              <EngineMark agent={p.agent} size={16} />
-              <span style={{ ...shrink, fontWeight: 600, color: 'var(--text)' }}>
-                {p.modelLabel ?? t('agent.modelDefault')}
-              </span>
-              {p.effortLabel && (
-                <span style={{ ...shrink, flexShrink: 20, color: 'var(--muted)' }}>{p.effortLabel}</span>
-              )}
-              {!p.fixedModel && <ChevronDown size={12} />}
+              <span style={{ ...shrink, color: 'var(--text2)' }}>{modelLabel}</span>
+              {p.effortLabel && <span style={{ ...shrink, flexShrink: 20 }}>{p.effortShort ?? p.effortLabel}</span>}
+              {!p.fixedModel && <ChevronDown size={12} style={{ flex: 'none' }} />}
             </button>
             {p.modelMenu}
           </div>
-          {(!p.compact || p.contextPercent !== undefined) && <ContextRing percent={p.contextPercent} size={size} />}
+          {p.contextPercent !== undefined && <ContextRing percent={p.contextPercent} size={p.compact ? size : 28} />}
           {listening && (
             <button
               aria-label={t('voice.cancel')}
@@ -434,11 +446,11 @@ export function Composer(p: Props) {
               }}
               style={{
                 ...iconBtn,
-                color: listening ? '#1b1c1f' : 'var(--text4)',
+                color: listening ? '#1b1c1f' : 'var(--chat-faint)',
                 background: listening ? 'var(--accent)' : voice.setup ? 'var(--hover)' : 'transparent',
               }}
             >
-              <MicIcon size={17} />
+              <Mic size={16} />
             </button>
             {voice.setup && (
               <VoiceSetup
@@ -470,7 +482,7 @@ export function Composer(p: Props) {
                 justifyContent: 'center',
               }}
             >
-              <span style={{ width: 12, height: 12, borderRadius: 2, background: 'var(--text)' }} />
+              <Square size={14} fill="currentColor" />
             </button>
           )}
           {(!p.working || ready || sending) && (
@@ -485,15 +497,15 @@ export function Composer(p: Props) {
                 flex: 'none',
                 marginLeft: p.compact ? 4 : 10,
                 borderRadius: '50%',
-                background: ready ? 'var(--text)' : 'color-mix(in srgb,var(--text) 12%, transparent)',
-                color: ready ? 'var(--bg)' : 'var(--text3)',
+                background: ready ? 'var(--chat-primary)' : 'color-mix(in srgb,var(--text) 12%, transparent)',
+                color: ready ? 'var(--chat-primary-text)' : 'var(--chat-muted)',
                 opacity: 1,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
               }}
             >
-              <ArrowUpIcon size={16} stroke={2.4} />
+              <ArrowUp size={16} />
             </button>
           )}
         </div>
@@ -502,15 +514,15 @@ export function Composer(p: Props) {
   )
 }
 
-/** 컨텍스트 링: 단추 크기의 칸 안 20px 링. 값이 없으면 빈 칸만 둔다. */
-function ContextRing({ percent, size }: { percent?: number; size: number }) {
+/** 컨텍스트 링: 사용량이 있을 때만 20px 링을 그린다. */
+function ContextRing({ percent, size }: { percent: number; size: number }) {
   const { t } = useI18n()
   const r = 8
   const c = 2 * Math.PI * r
-  const p = percent === undefined ? undefined : Math.max(0, Math.min(100, percent))
+  const p = Math.max(0, Math.min(100, percent))
   return (
     <span
-      title={p === undefined ? undefined : t('agent.context', { percent: Math.round(p) })}
+      title={t('agent.context', { percent: Math.round(p) })}
       style={{
         width: size,
         height: size,
@@ -520,22 +532,20 @@ function ContextRing({ percent, size }: { percent?: number; size: number }) {
         justifyContent: 'center',
       }}
     >
-      {p !== undefined && (
-        <svg width={20} height={20} viewBox="0 0 20 20" aria-hidden="true">
-          <circle cx="10" cy="10" r={r} fill="none" stroke="var(--line3)" strokeWidth="2.5" />
-          <circle
-            cx="10"
-            cy="10"
-            r={r}
-            fill="none"
-            stroke={p >= 80 ? '#F2685E' : 'var(--accent)'}
-            strokeWidth="2.5"
-            strokeDasharray={`${(c * p) / 100} ${c}`}
-            transform="rotate(-90 10 10)"
-            strokeLinecap="round"
-          />
-        </svg>
-      )}
+      <svg width={20} height={20} viewBox="0 0 20 20" aria-hidden="true">
+        <circle cx="10" cy="10" r={r} fill="none" stroke="var(--line3)" strokeWidth="2.5" />
+        <circle
+          cx="10"
+          cy="10"
+          r={r}
+          fill="none"
+          stroke={p >= 80 ? '#F2685E' : 'var(--accent)'}
+          strokeWidth="2.5"
+          strokeDasharray={`${(c * p) / 100} ${c}`}
+          transform="rotate(-90 10 10)"
+          strokeLinecap="round"
+        />
+      </svg>
     </span>
   )
 }

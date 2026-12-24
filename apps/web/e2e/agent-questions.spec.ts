@@ -142,7 +142,9 @@ test('승인 카드에서 거절하면 실행하지 않고, 허용하면 실행�
   await expect(wide.getByRole('button', { name: /^Stop/ })).toHaveCount(0, slow)
   await wide.getByRole('button', { name: 'Permissions' }).click()
   await wide.getByRole('menuitemradio', { name: /Always ask/ }).click()
-  await expect(wide.getByRole('button', { name: 'Permissions' })).toContainText('Always ask', { timeout: 15_000 })
+  await expect(wide.getByRole('button', { name: 'Permissions' })).toHaveAccessibleName('Permissions Always ask', {
+    timeout: 15_000,
+  })
   const card = (p: Page) => p.locator('[data-item="approval"]').last()
   const run = (dir: string) =>
     say(

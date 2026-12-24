@@ -20,7 +20,7 @@ test('파일을 끌어 놓고, 권한을 바꾸고, 마이크로 들은 말을 �
 
   await composer.getByRole('button', { name: '권한' }).click()
   await page.getByRole('menuitemradio', { name: /편집 자동 승인/ }).click()
-  await expect(composer.getByRole('button', { name: '권한' })).toHaveText('편집 자동 승인')
+  await expect(composer.getByRole('button', { name: '권한' })).toHaveAccessibleName('권한 편집 자동 승인')
 
   await composer.getByRole('button', { name: '음성 입력' }).click()
   await page.getByRole('button', { name: 'Whisper Tiny 이 모델 쓰기' }).click()
