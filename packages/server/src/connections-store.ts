@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events'
 import type { Connection, ConnectionCreate, ConnectionSecrets, ConnectionUpdate, HostKey } from '@pitter/protocol'
 import type { Store } from './store.js'
 
-type DocStore = Pick<Store, 'listDocs' | 'saveDoc' | 'deleteDoc'>
+type ConnectionTables = Pick<Store, 'connections' | 'connectionSecrets' | 'connectionHostKeys'>
 
 /** 비밀값을 잠그고 여는 곳(설치한 앱에서는 키체인). */
 export type SecretBox = { seal(text: string): Promise<Buffer>; open(data: Buffer): Promise<string> }
@@ -18,16 +18,12 @@ export class ConnectionRefused extends Error {
   }
 }
 
-type Saved = Omit<Connection, 'saved'>
+export type SavedConnection = Omit<Connection, 'saved'>
 const SECRET_NAMES = ['password', 'privateKey', 'passphrase'] as const
 type SecretName = (typeof SECRET_NAMES)[number]
 /** 잠근 값(base64). 평문은 저장하지 않는다. */
-type SavedSecrets = { id: string } & Partial<Record<SecretName, string>>
-type SavedHostKey = { id: string; key: HostKey; trustedAt: number }
-
-const KIND = 'connection'
-const SECRET_KIND = 'connection-secret'
-const HOST_KEY_KIND = 'connection-host-key'
+export type SavedSecrets = { id: string } & Partial<Record<SecretName, string>>
+export type SavedHostKey = { id: string; key: HostKey; trustedAt: number }
 
 /** 호스트 키는 서버 주소마다 하나다. 같은 서버를 가리키는 연결들이 함께 쓴다. */
 const endpoint = (c: { host: string; port: number }) => `[${c.host.toLowerCase()}]:${c.port}`
@@ -37,21 +33,21 @@ const endpoint = (c: { host: string; port: number }) => `[${c.host.toLowerCase()
  * 비밀값은 잠근 채로만 저장하고 화면에는 있는지만 알린다.
  */
 export class ConnectionsStore extends EventEmitter<{ changed: [] }> {
-  private readonly items = new Map<string, Saved>()
+  private readonly items = new Map<string, SavedConnection>()
   private readonly sealed = new Map<string, SavedSecrets>()
   private readonly hostKeys = new Map<string, SavedHostKey>()
 
   constructor(
-    private readonly store: DocStore,
+    private readonly store: ConnectionTables,
     /** 없으면 비밀값을 저장하지 않는다(개발 실행). */
     private readonly box: SecretBox | undefined,
     private readonly now: () => number = Date.now,
     private readonly newId: () => string = randomUUID,
   ) {
     super()
-    for (const c of store.listDocs(KIND) as Saved[]) this.items.set(c.id, c)
-    for (const s of store.listDocs(SECRET_KIND) as SavedSecrets[]) this.sealed.set(s.id, s)
-    for (const k of store.listDocs(HOST_KEY_KIND) as SavedHostKey[]) this.hostKeys.set(k.id, k)
+    for (const c of store.connections.list()) this.items.set(c.id, c)
+    for (const s of store.connectionSecrets.list()) this.sealed.set(s.id, s)
+    for (const k of store.connectionHostKeys.list()) this.hostKeys.set(k.id, k)
   }
 
   list(): Connection[] {
@@ -65,10 +61,10 @@ export class ConnectionsStore extends EventEmitter<{ changed: [] }> {
   async create(input: ConnectionCreate): Promise<Connection> {
     const sealed = await this.seal(input.secrets ?? {})
     const { secrets: _secrets, ...rest } = input
-    const c: Saved = { ...rest, id: this.newId(), createdAt: this.now() }
+    const c: SavedConnection = { ...rest, id: this.newId(), createdAt: this.now() }
     this.check(c, sealed)
     this.items.set(c.id, c)
-    this.store.saveDoc(KIND, c.id, c, c.createdAt)
+    this.store.connections.save(c.id, c, c.createdAt)
     this.saveSecrets(c.id, sealed)
     this.emit('changed')
     return this.view(c)
@@ -80,8 +76,8 @@ export class ConnectionsStore extends EventEmitter<{ changed: [] }> {
     const fresh = await this.seal(secrets ?? {})
     // 잠그는 동안 지워졌을 수 있으므로 다시 읽는다.
     const before = this.saved(id)
-    const next: Saved = { ...before }
-    for (const [name, value] of Object.entries(fields) as [keyof Saved, unknown][]) {
+    const next: SavedConnection = { ...before }
+    for (const [name, value] of Object.entries(fields) as [keyof SavedConnection, unknown][]) {
       if (value === null) delete next[name]
       else if (value !== undefined) Object.assign(next, { [name]: value })
     }
@@ -89,7 +85,7 @@ export class ConnectionsStore extends EventEmitter<{ changed: [] }> {
     for (const name of SECRET_NAMES) if (secrets?.[name] === null) delete sealed[name]
     this.check(next, sealed)
     this.items.set(id, next)
-    this.store.saveDoc(KIND, id, next, next.createdAt)
+    this.store.connections.save(id, next, next.createdAt)
     this.saveSecrets(id, sealed)
     if (endpoint(before) !== endpoint(next)) this.dropUnusedHostKey(endpoint(before))
     this.emit('changed')
@@ -102,7 +98,7 @@ export class ConnectionsStore extends EventEmitter<{ changed: [] }> {
     const user = [...this.items.values()].find((x) => x.via === id)
     if (user) throw new ConnectionRefused('in_use', `"${user.name}" 연결이 이 연결을 거쳐 간다. 먼저 그 연결을 고친다.`)
     this.items.delete(id)
-    this.store.deleteDoc(KIND, id)
+    this.store.connections.delete(id)
     this.saveSecrets(id, {})
     this.dropUnusedHostKey(endpoint(c))
     this.emit('changed')
@@ -136,16 +132,16 @@ export class ConnectionsStore extends EventEmitter<{ changed: [] }> {
     const at = endpoint(this.saved(id))
     const doc: SavedHostKey = { id: at, key, trustedAt: this.now() }
     this.hostKeys.set(at, doc)
-    this.store.saveDoc(HOST_KEY_KIND, at, doc, doc.trustedAt)
+    this.store.connectionHostKeys.save(at, doc, doc.trustedAt)
   }
 
-  private saved(id: string): Saved {
+  private saved(id: string): SavedConnection {
     const c = this.items.get(id)
     if (!c) throw new ConnectionRefused('not_found', '연결을 찾을 수 없다.')
     return c
   }
 
-  private view(c: Saved): Connection {
+  private view(c: SavedConnection): Connection {
     const s = this.sealed.get(c.id)
     return {
       ...c,
@@ -180,20 +176,20 @@ export class ConnectionsStore extends EventEmitter<{ changed: [] }> {
     for (const name of SECRET_NAMES) if (sealed[name] !== undefined) doc[name] = sealed[name]
     if (Object.keys(doc).length === 1) {
       this.sealed.delete(id)
-      this.store.deleteDoc(SECRET_KIND, id)
+      this.store.connectionSecrets.delete(id)
       return
     }
     this.sealed.set(id, doc)
-    this.store.saveDoc(SECRET_KIND, id, doc, this.now())
+    this.store.connectionSecrets.save(id, doc, this.now())
   }
 
   private dropUnusedHostKey(at: string): void {
     if ([...this.items.values()].some((c) => endpoint(c) === at)) return
-    if (this.hostKeys.delete(at)) this.store.deleteDoc(HOST_KEY_KIND, at)
+    if (this.hostKeys.delete(at)) this.store.connectionHostKeys.delete(at)
   }
 
   /** 고친 결과가 말이 되는지 본다. */
-  private check(c: Saved, sealed: Partial<Record<SecretName, string>>): void {
+  private check(c: SavedConnection, sealed: Partial<Record<SecretName, string>>): void {
     if (c.auth === 'key' && c.keyPath === undefined && sealed.privateKey === undefined)
       throw new ConnectionRefused('bad_input', '개인 키 파일의 경로나 내용이 필요하다.')
     const seen = new Set([c.id])

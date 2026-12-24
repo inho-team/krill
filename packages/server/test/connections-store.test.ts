@@ -146,17 +146,17 @@ describe('비밀값', () => {
   test('연결을 지우면 비밀값도 지운다', async () => {
     const { store, connections } = open()
     const c = await connections.create(input({ secrets: { password: 'pw-PLAIN-1' } }))
-    expect(store.listDocs('connection-secret')).toHaveLength(1)
+    expect(store.connectionSecrets.list()).toHaveLength(1)
     connections.remove(c.id)
-    expect(store.listDocs('connection-secret')).toEqual([])
-    expect(store.listDocs('connection')).toEqual([])
+    expect(store.connectionSecrets.list()).toEqual([])
+    expect(store.connections.list()).toEqual([])
   })
 
   test('키체인이 없으면 저장을 거절하고 평문으로 남기지 않는다', async () => {
     const { store, connections } = open(undefined, null)
     expect(await code(() => connections.create(input({ secrets: { password: 'pw-PLAIN-1' } })))).toBe('no_keychain')
     expect(connections.list()).toEqual([])
-    expect(store.listDocs('connection-secret')).toEqual([])
+    expect(store.connectionSecrets.list()).toEqual([])
     // 비밀값이 없는 연결은 만들 수 있다.
     const c = await connections.create(input())
     expect(await code(() => connections.update(c.id, { secrets: { password: 'x' } }))).toBe('no_keychain')
@@ -205,7 +205,7 @@ describe('호스트 키', () => {
     expect(b.connections.hostKey(c.id)).toEqual(key('A'))
     b.connections.trustHostKey(c.id, key('B'))
     expect(b.connections.hostKey(c.id)).toEqual(key('B'))
-    expect(b.store.listDocs('connection-host-key')).toHaveLength(1)
+    expect(b.store.connectionHostKeys.list()).toHaveLength(1)
   })
 
   test('같은 서버를 가리키는 연결은 키를 함께 쓴다. 대소문자는 가리지 않는다', async () => {
@@ -225,7 +225,7 @@ describe('호스트 키', () => {
     await connections.update(c.id, { host: 'other.example.com' })
     expect(connections.hostKey(c.id)).toBeUndefined()
     // 아무도 쓰지 않는 옛 키는 지운다.
-    expect(store.listDocs('connection-host-key')).toEqual([])
+    expect(store.connectionHostKeys.list()).toEqual([])
   })
 
   test('연결을 지워도 같은 서버의 다른 연결이 있으면 키를 남긴다', async () => {
@@ -236,6 +236,6 @@ describe('호스트 키', () => {
     connections.remove(a.id)
     expect(connections.hostKey(b.id)).toEqual(key('A'))
     connections.remove(b.id)
-    expect(store.listDocs('connection-host-key')).toEqual([])
+    expect(store.connectionHostKeys.list()).toEqual([])
   })
 })
