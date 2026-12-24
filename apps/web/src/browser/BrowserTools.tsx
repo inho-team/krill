@@ -25,7 +25,7 @@ import './browser.css'
 import { ProfileOptions } from './ProfilesDialog.js'
 
 /** 단추 아래로 열리는 창. 바깥이나 Esc로 닫힌다. */
-function Popup(p: { button: ReactNode; open: boolean; onClose(): void; children: ReactNode }) {
+export function Popup(p: { button: ReactNode; open: boolean; onClose(): void; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null)
   const close = useRef(p.onClose)
   useEffect(() => {
@@ -77,6 +77,8 @@ export function BrowserMenu(p: {
   onImport(): void
   /** 저장한 비밀번호 창을 연다. 맥 앱에만 있다. */
   onPasswords?(): void
+  /** 확장 프로그램 창을 연다. 맥 앱에만 있다. */
+  onExtensions?(): void
   onSearch(engine: BrowserSearch): void
 }) {
   const { t } = useI18n()
@@ -202,6 +204,7 @@ export function BrowserMenu(p: {
         )}
         {item(t('browser.profilesManage'), p.onProfiles)}
         {p.onPasswords && item(t('passwords.manage'), p.onPasswords)}
+        {p.onExtensions && item(t('extensions.manage'), p.onExtensions)}
         {item(t('browser.importOpen'), p.onImport)}
         {item(t('browser.permissions'), p.onSettings)}
         <button

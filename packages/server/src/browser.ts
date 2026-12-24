@@ -110,6 +110,8 @@ export interface BrowserHost {
   copyLogin(from: string, to: string, site: string): Promise<number>
   /** 열지 못한 로그인 파일을 지우고 새로 저장하기 시작한다. */
   resetLogin(): void
+  /** 이 컴퓨터에서 여는 내 탭. 잠든 것도 들어 있다. 확장 프로그램이 탭의 목록으로 본다. */
+  listed?(tabs: { id: string; profile: string; url: string; title: string }[]): void
   /** 공간의 로그인 저장소와 받은 파일을 지운다. 페이지를 모두 닫은 뒤 부른다. */
   dropSpace(spaceId: string): Promise<void>
 }
@@ -172,6 +174,10 @@ export interface BrowserHostEvents {
   permission(pageId: string, site: string, what: string[]): Promise<boolean | undefined>
   /** 내 페이지가 콘솔에 남긴 줄. */
   console(pageId: string, m: PageConsole): void
+  /** 확장 프로그램이 여는 탭. 확장의 화면도 연다. 한도를 넘으면 던진다. */
+  openTab(o: { profile: string; url: string; background: boolean }): string
+  closeTab(pageId: string): void
+  profileName(profile: string): string | undefined
   /** 저장한 내 로그인을 쓸 수 있는지. */
   login(state: BrowserLoginState | 'ready'): void
 }
@@ -317,6 +323,20 @@ export class BrowserService extends EventEmitter {
       },
       permission: (id, site, what) => this.permission(id, site, what),
       console: (id, m) => void (this.me.pages.has(id) && this.emit('console', id, m)),
+      openTab: ({ profile, url, background }) => {
+        const inside = /^chrome-extension:\/\/[a-p]{32}\//.test(url)
+        this.checkLimit(this.me)
+        const page = this.add(this.me, {
+          ...this.inProfile(profile),
+          url: inside ? url : this.address(url),
+          loading: true,
+          ...(background ? { background: true as const } : {}),
+        })
+        this.host().open(opening(this.me, page))
+        return page.id
+      },
+      closeTab: (id) => void (this.me.pages.has(id) && this.closePage(id)),
+      profileName: (id) => this.profiles.find((p) => p.id === id)?.name,
       login: (state) => {
         this.login = state === 'ready' ? undefined : state
         this.refresh()
@@ -1042,6 +1062,11 @@ export class BrowserService extends EventEmitter {
   private changed(space: Space): void {
     if (this.closing) return
     if (space.owner === 'agent') return this.refresh()
+    this.opts.host?.listed?.(
+      [...space.pages.values()]
+        .filter((p) => !p.doc && !p.via)
+        .map(({ id, profile, url, title }) => ({ id, profile: profile ?? DEFAULT_PROFILE, url, title })),
+    )
     const tabs = [...space.pages.values()]
       .filter((p) => p.doc || /^https?:/.test(p.url))
       .map((p) => (p.doc || p.profile || p.via ? savedOf(p) : p.url))

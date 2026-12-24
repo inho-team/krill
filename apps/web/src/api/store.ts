@@ -394,6 +394,13 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
 
   // 닫기를 보낸 페이지. 그 전에 떠난 목록이 늦게 와도 탭을 되살리지 않는다.
   const closedPages = new Set<string>()
+  /** 확장 프로그램이 앞으로 가져오라고 한 탭. 목록보다 먼저 올 수 있어, 생기면 그때 보인다. */
+  let wanted: string | undefined
+  window.pitter?.extensions?.onNews((n) => {
+    if (n.kind !== 'show') return
+    if (state.browserPages[n.pageId]) set({ activeTabId: browserTabId(n.pageId) })
+    else wanted = n.pageId
+  })
   const syncBrowser = (all: BrowserPage[], spaces = state.browserSpaces) => {
     for (const id of closedPages) if (!all.some((p) => p.id === id)) closedPages.delete(id)
     const pages = all.filter((p) => !closedPages.has(p.id))
@@ -412,8 +419,10 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     // 보던 탭이 연 새 창(로그인 팝업 등)은 앞으로 온다. ⌘클릭으로 뒤에서 연 것은 그대로 둔다.
     const popup = fresh.findLast((p) => p.openerId && p.openerId === activePage && !p.background)
     const opener = activePage ? state.browserPages[activePage]?.openerId : undefined
-    const activeTabId = popup
-      ? browserTabId(popup.id)
+    const called = wanted !== undefined && byId[wanted] ? wanted : popup?.id
+    if (called === wanted) wanted = undefined
+    const activeTabId = called
+      ? browserTabId(called)
       : tabs.some((t) => t.id === state.activeTabId)
         ? state.activeTabId
         : opener && byId[opener]

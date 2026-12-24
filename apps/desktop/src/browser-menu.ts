@@ -1,5 +1,5 @@
 // 내 탭 페이지의 우클릭 메뉴. 구성은 orca(MIT)의 browser-page-context-menu-items.tsx를 따랐다.
-import type { BrowserSearch } from '@pitter/protocol'
+import type { BrowserSearch, ExtensionMenu, ExtensionMenuItem } from '@pitter/protocol'
 import type { ContextMenuParams, MenuItemConstructorOptions } from 'electron'
 
 export type PageMenuActions = {
@@ -122,4 +122,26 @@ export function pageMenu(
   return sections
     .filter((s) => s.length)
     .flatMap((s, i): MenuItemConstructorOptions[] => (i ? [{ type: 'separator' }, ...s] : s))
+}
+
+/** 확장 프로그램이 넣은 항목. 확장마다 선으로 나눈다. */
+export function extensionItems(
+  menu: ExtensionMenu,
+  click: (c: { token: string; extensionId: string; key: string }) => void,
+): MenuItemConstructorOptions[] {
+  const item = (extensionId: string, i: ExtensionMenuItem): MenuItemConstructorOptions =>
+    i.type === 'separator'
+      ? { type: 'separator' }
+      : {
+          label: i.title.replaceAll('&', '&&'),
+          enabled: i.enabled,
+          ...(i.children.length
+            ? { submenu: i.children.map((c) => item(extensionId, c)) }
+            : {
+                type: i.type,
+                checked: i.checked,
+                click: () => click({ token: menu.token, extensionId, key: i.key }),
+              }),
+        }
+  return menu.groups.flatMap((g) => [{ type: 'separator' as const }, ...g.items.map((i) => item(g.extensionId, i))])
 }

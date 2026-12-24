@@ -26,3 +26,6 @@ export const NETWORK_SET = 'pitter:network:set'
 export const PASSWORDS = 'pitter:browser:passwords'
 export const PASSWORD_OFFERS = 'pitter:browser:passwords:offers'
 export const PASSWORD_UNFILLED = 'pitter:browser:passwords:unfilled'
+/** 화면 → main: 확장 프로그램을 다룬다. main → 화면: 이 탭을 앞으로. 나머지 알림은 orca의 채널 이름 그대로다. */
+export const EXTENSIONS = 'pitter:browser:extensions'
+export const EXTENSION_SHOW = 'pitter:browser:extensions:show'

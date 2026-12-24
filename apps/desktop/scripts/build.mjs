@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { build } from 'esbuild'
 import headers from 'node-api-headers'
 import { bundleApp } from '../../../packages/daemon/scripts/bundle.mjs'
+import { bundleExtensions } from './extensions.mjs'
 
 const common = {
   bundle: true,
@@ -27,6 +28,8 @@ await build({
 await build({ ...common, entryPoints: ['src/preload.ts'], outfile: 'out/preload.cjs', format: 'cjs' })
 await build({ ...common, entryPoints: ['src/browser-preload.ts'], outfile: 'out/browser-preload.cjs', format: 'cjs' })
 await build({ ...common, entryPoints: ['src/passkey-preload.ts'], outfile: 'out/passkey-preload.cjs', format: 'cjs' })
+// 크롬 확장 프로그램(orca 원본). 확장을 켠 때만 읽는다.
+await bundleExtensions(resolve('out'))
 
 // pitter 명령(설계: krill-cli-tickets). 실행 스크립트·스킬 본문·설치용 안내문을 한 폴더에 모은다.
 const cli = '../../packages/cli'

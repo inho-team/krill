@@ -1,10 +1,13 @@
 // 화면에 krill 정보를 넘긴다. contextIsolation·sandbox라 Node 기능은 넘기지 않는다.
+import type { ExtensionNews, ExtensionPanel, ExtensionPrompt } from '@pitter/protocol'
 import { contextBridge, ipcRenderer } from 'electron'
 import {
   BROWSER_CAPTURE,
   BROWSER_INSERT,
   BROWSER_HOVER,
   BROWSER_PLACE,
+  EXTENSIONS,
+  EXTENSION_SHOW,
   PASSWORDS,
   PASSWORD_OFFERS,
   PASSWORD_UNFILLED,
@@ -31,6 +34,23 @@ const onCommand = (cb: (cmd: DesktopCommand) => void) => {
   const listener = (_e: unknown, cmd: DesktopCommand) => cb(cmd)
   ipcRenderer.on(COMMAND_CHANNEL, listener)
   return () => ipcRenderer.removeListener(COMMAND_CHANNEL, listener)
+}
+
+/** orca의 확장 묶음이 보내는 알림(shared/browser/extensions/*-types.ts의 채널)을 Pitter의 말로 바꾼다. */
+const EXTENSION_NEWS: Record<string, (v: unknown) => ExtensionNews> = {
+  'browserExtensions:changed': () => ({ kind: 'list' }),
+  'browserExtensions:toolbarChanged': (v) => ({ kind: 'bar', profileId: (v as { profileId: string }).profileId }),
+  'browserExtensions:popupRequested': (v) => {
+    const { browserPageId, extensionId } = v as { browserPageId: string; extensionId: string }
+    return { kind: 'popup', pageId: browserPageId, extensionId }
+  },
+  'browserExtensions:sidePanelsChanged': (v) => ({ kind: 'panels', panels: v as ExtensionPanel[] }),
+  'browserExtensions:installPromptRequested': (v) => ({ kind: 'prompt', prompt: v as ExtensionPrompt }),
+  'browserExtensions:installPromptClosed': (v) => ({
+    kind: 'promptClosed',
+    requestId: (v as { requestId: string }).requestId,
+  }),
+  [EXTENSION_SHOW]: (v) => ({ kind: 'show', pageId: String(v) }),
 }
 
 /**
@@ -80,6 +100,13 @@ if (location.protocol === 'file:') {
       act: (a: unknown) => ipcRenderer.invoke(PASSWORDS, a) as Promise<unknown>,
       onOffers: (cb: (all: unknown) => void) => listen(PASSWORD_OFFERS, cb),
       onUnfilled: (cb: (pageId: unknown) => void) => listen(PASSWORD_UNFILLED, cb),
+    },
+    extensions: {
+      act: (a: unknown) => ipcRenderer.invoke(EXTENSIONS, a) as Promise<unknown>,
+      onNews: (cb: (n: ExtensionNews) => void) => {
+        const offs = Object.entries(EXTENSION_NEWS).map(([ch, make]) => listen(ch, (v) => cb(make(v))))
+        return () => offs.forEach((off) => off())
+      },
     },
     network: {
       get: () => ipcRenderer.invoke(NETWORK_GET),

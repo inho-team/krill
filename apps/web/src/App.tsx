@@ -44,6 +44,7 @@ import { MachineTools } from './chrome/MachineTools.js'
 import { StatusBar } from './chrome/StatusBar.js'
 import { tabMenuItems, type MenuItem } from './chrome/tab-menu.js'
 import { TabRow, tabTitle } from './chrome/TabRow.js'
+import { ExtensionPrompts } from './browser/extensions/ExtensionPromptDialog.js'
 import { ConflictBar } from './git/ConflictBar.js'
 import { FileDialog, type FileTask } from './git/FileDialog.js'
 import { FilesPanel } from './git/FilesPanel.js'
@@ -1258,6 +1259,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           onClose={closeFileTask}
         />
       )}
+      <ExtensionPrompts api={window.pitter?.extensions} />
       {removing && <RemoveWorktreeDialog store={store} at={removing} onClose={() => setRemoving(undefined)} />}
       {pickingDevice && <DevicePicker store={store} onClose={() => setPickingDevice(false)} />}
       {remoteOpen && (

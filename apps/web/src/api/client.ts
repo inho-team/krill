@@ -1,6 +1,13 @@
 import type { VisibilityState, VisibilityEdit } from '@pitter/protocol'
 import type { BrowserDocOpen } from '@pitter/protocol'
-import type { PasswordAct, PasswordOffer, PasswordReply } from '@pitter/protocol'
+import type {
+  ExtensionAct,
+  ExtensionNews,
+  ExtensionReply,
+  PasswordAct,
+  PasswordOffer,
+  PasswordReply,
+} from '@pitter/protocol'
 import type { DictationHeard, HeldFile, SpeechSetup } from '@pitter/protocol'
 import type { CalendarClient, ScheduleChange, ScheduleSnapshot } from '@pitter/protocol'
 import type {
@@ -551,6 +558,12 @@ export type PasswordBridge = {
   onUnfilled(cb: (pageId: string) => void): () => void
 }
 
+/** 크롬 확장 프로그램. 맥 앱의 창에만 있고 서버를 거치지 않는다. */
+export type ExtensionBridge = {
+  act<T extends ExtensionAct>(a: T): Promise<ExtensionReply<T['do']>>
+  onNews(cb: (n: ExtensionNews) => void): () => void
+}
+
 declare global {
   interface Window {
     pitter?: {
@@ -571,6 +584,7 @@ declare global {
       }
       /** 옛 앱과 원격 창에는 없다. */
       passwords?: PasswordBridge
+      extensions?: ExtensionBridge
       /** 잠자기 막기(데스크톱 앱만). */
       network?: { get(): Promise<NetworkState>; save(value: NetworkState['settings']): Promise<NetworkState | null> }
       caffeinate?: { get(): Promise<AwakeState>; set(s: AwakeSetting): Promise<AwakeState> }

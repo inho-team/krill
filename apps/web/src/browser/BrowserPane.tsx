@@ -17,6 +17,10 @@ import { PasswordsDialog } from './PasswordsDialog.js'
 import { ProfilesDialog, profileName } from './ProfilesDialog.js'
 import { SaveLoginBar, useSaveOffer } from './SaveLoginBar.js'
 import { SiteSettings } from './SiteSettings.js'
+import { ExtensionButtons } from './extensions/ExtensionButtons.js'
+import { ExtensionPanelSplit } from './extensions/ExtensionPanelSplit.js'
+import { ExtensionsDialog } from './extensions/ExtensionsDialog.js'
+import { useBar, usePanel } from './extensions/useExtensions.js'
 import { usePageVoice } from './usePageVoice.js'
 import { usePick } from './usePick.js'
 import { usePlacedPage } from './usePlacedPage.js'
@@ -80,6 +84,10 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
   const passwords = window.pitter?.passwords
   const [vault, setVault] = useState(false)
   const offer = useSaveOffer(passwords, pageId)
+  const extensions = window.pitter?.extensions
+  const [extending, setExtending] = useState(false)
+  const bar = useBar(extensions, pageId, active, `${page?.url} ${page?.loading} ${page?.sleeping} ${page?.profile}`)
+  const panel = usePanel(extensions, pageId, active)
   const place = managing ? placeOf(store.get()) : undefined
   const pages = usePitter(store, (s) => s.browserPages)
   /** 마우스를 올린 링크. */
@@ -197,6 +205,15 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
         )}
         {pick.button}
         {voice.button}
+        {extensions && bar && (
+          <ExtensionButtons
+            api={extensions}
+            pageId={pageId}
+            bar={bar}
+            onManage={() => setExtending(true)}
+            onFail={(text) => store.notify(new Error(text))}
+          />
+        )}
         <DownloadsButton api={api} list={downloads} />
         <BrowserMenu
           page={page}
@@ -213,6 +230,7 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
           onProfiles={() => setManaging(true)}
           onImport={() => setImporting(true)}
           {...(passwords ? { onPasswords: () => setVault(true) } : {})}
+          {...(extensions ? { onExtensions: () => setExtending(true) } : {})}
           onSearch={(engine) => void api.setSearch(engine).catch(tell)}
         />
       </AddressBar>
@@ -240,6 +258,14 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
       )}
       {vault && passwords && (
         <PasswordsDialog api={passwords} profiles={profiles} profile={page.profile} onClose={() => setVault(false)} />
+      )}
+      {extending && extensions && (
+        <ExtensionsDialog
+          api={extensions}
+          profiles={profiles}
+          profile={page.profile}
+          onClose={() => setExtending(false)}
+        />
       )}
       {settings && <SiteSettings api={api} url={page.url} profile={page.profile} onClose={() => setSettings(false)} />}
       {managing && (
@@ -289,78 +315,80 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
           </button>
         </div>
       )}
-      <DevToolsSplit pageId={pageId} open={page.devtools === true} show={active} act={act}>
-        <div
-          ref={area}
-          data-rect="page"
-          style={{
-            flex: 1,
-            minWidth: 0,
-            position: 'relative',
-            overflow: 'hidden',
-            borderRadius: 8,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-            color: 'var(--muted)',
-          }}
-        >
-          {page.error ? (
-            <>
-              <span style={{ fontSize: 14, color: 'var(--text)' }}>{t('browser.failed')}</span>
-              <span
-                className={page.error.code === BLOCKED || page.error.code === DEVICE_UNREACHABLE ? undefined : 'mono'}
-                style={{ fontSize: 12 }}
-              >
-                {page.error.code === BLOCKED
-                  ? t(via ? 'browser.viaBlocked' : 'browser.blockedPage')
-                  : page.error.code === DEVICE_UNREACHABLE && via
-                    ? t('browser.viaDown', { host: via })
-                    : page.error.text}
-              </span>
-              <button
-                onClick={() => void api.navigate(pageId, page.url).catch(tell)}
-                style={{
-                  height: 32,
-                  padding: '0 14px',
-                  marginTop: 4,
-                  borderRadius: 8,
-                  border: '1px solid var(--line2)',
-                  color: 'var(--text)',
-                }}
-              >
-                {t('browser.retry')}
-              </button>
-              {retry && <span style={{ fontSize: 12 }}>{t('browser.retrying')}</span>}
-              {page.trustable && (
-                <button
-                  onClick={() => act({ do: 'trust' })}
-                  style={{ height: 28, fontSize: 12, color: 'var(--text)', textDecoration: 'underline' }}
+      <ExtensionPanelSplit api={extensions} panel={panel} show={active}>
+        <DevToolsSplit pageId={pageId} open={page.devtools === true} show={active} act={act}>
+          <div
+            ref={area}
+            data-rect="page"
+            style={{
+              flex: 1,
+              minWidth: 0,
+              position: 'relative',
+              overflow: 'hidden',
+              borderRadius: 8,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+              color: 'var(--muted)',
+            }}
+          >
+            {page.error ? (
+              <>
+                <span style={{ fontSize: 14, color: 'var(--text)' }}>{t('browser.failed')}</span>
+                <span
+                  className={page.error.code === BLOCKED || page.error.code === DEVICE_UNREACHABLE ? undefined : 'mono'}
+                  style={{ fontSize: 12 }}
                 >
-                  {t('browser.trust')}
+                  {page.error.code === BLOCKED
+                    ? t(via ? 'browser.viaBlocked' : 'browser.blockedPage')
+                    : page.error.code === DEVICE_UNREACHABLE && via
+                      ? t('browser.viaDown', { host: via })
+                      : page.error.text}
+                </span>
+                <button
+                  onClick={() => void api.navigate(pageId, page.url).catch(tell)}
+                  style={{
+                    height: 32,
+                    padding: '0 14px',
+                    marginTop: 4,
+                    borderRadius: 8,
+                    border: '1px solid var(--line2)',
+                    color: 'var(--text)',
+                  }}
+                >
+                  {t('browser.retry')}
                 </button>
-              )}
-            </>
-          ) : blank ? (
-            <NewTabPage
-              store={store}
-              onOpen={(url, at) => void api.navigate(pageId, url, false, at ?? selected?.hostId).catch(tell)}
-            />
-          ) : null}
-          {pick.over}
-          <DocDrop store={store} active={active} />
-          {show && still && (
-            <img
-              data-still
-              alt=""
-              src={still}
-              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
-            />
-          )}
-        </div>
-      </DevToolsSplit>
+                {retry && <span style={{ fontSize: 12 }}>{t('browser.retrying')}</span>}
+                {page.trustable && (
+                  <button
+                    onClick={() => act({ do: 'trust' })}
+                    style={{ height: 28, fontSize: 12, color: 'var(--text)', textDecoration: 'underline' }}
+                  >
+                    {t('browser.trust')}
+                  </button>
+                )}
+              </>
+            ) : blank ? (
+              <NewTabPage
+                store={store}
+                onOpen={(url, at) => void api.navigate(pageId, url, false, at ?? selected?.hostId).catch(tell)}
+              />
+            ) : null}
+            {pick.over}
+            <DocDrop store={store} active={active} />
+            {show && still && (
+              <img
+                data-still
+                alt=""
+                src={still}
+                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
+              />
+            )}
+          </div>
+        </DevToolsSplit>
+      </ExtensionPanelSplit>
     </div>
   )
 }

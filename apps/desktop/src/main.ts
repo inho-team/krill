@@ -26,6 +26,8 @@ import type { Cipher } from './login-store.js'
 import {
   BROWSER_CAPTURE,
   BROWSER_INSERT,
+  EXTENSIONS,
+  EXTENSION_SHOW,
   PASSWORDS,
   PASSWORD_OFFERS,
   PASSWORD_UNFILLED,
@@ -110,6 +112,18 @@ if (!app.requestSingleInstanceLock()) app.quit()
 // 준비되기 전에만 등록할 수 있다. 파일은 미리보기 세션에서만 읽힌다.
 protocol.registerSchemesAsPrivileged([
   { scheme: DOC_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+  // 확장 프로그램의 워커가 orca의 묶음에 말을 거는 주소. 이름과 값은 orca의 browser-extension-api-scheme.ts 그대로다.
+  {
+    scheme: 'orca-extension-api',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true,
+      allowServiceWorkers: true,
+    },
+  },
 ])
 
 let server: PitterServer | undefined
@@ -185,6 +199,12 @@ const browser = remote
       owner: hidden ? { check: async () => 'none', confirm: async () => true } : touchId(),
       passwordOffers: (all) => win?.webContents.send(PASSWORD_OFFERS, all),
       passwordUnfilled: (pageId) => win?.webContents.send(PASSWORD_UNFILLED, pageId),
+      extensions: {
+        files: here,
+        dir: app.getPath('userData'),
+        quiet: hidden,
+        show: (pageId) => win?.webContents.send(EXTENSION_SHOW, pageId),
+      },
     })
 const alerts = desktopAlerts({
   focused: () => !!win && win.isVisible() && win.isFocused(),
@@ -245,6 +265,7 @@ function showWindow(): void {
     },
   })
   win = w
+  browser?.windowMade(w)
   const origin = () => (remote ? (remoteUrl ? new URL(remoteUrl).origin : '') : new URL(server!.url).origin)
   // krill 화면 밖으로 이동하지 않는다. 바깥 링크는 기본 브라우저로 연다.
   w.webContents.on('will-navigate', (e, url) => {
@@ -416,6 +437,9 @@ void app.whenReady().then(async () => {
   )
   ipcMain.handle(PASSWORDS, (e, a: unknown) =>
     fromPitter(e) && browser ? browser.passwords(a) : { failed: 'unavailable' },
+  )
+  ipcMain.handle(EXTENSIONS, (e, a: unknown) =>
+    fromPitter(e) && browser ? browser.extensions(a, e.sender) : { ok: false, why: 'off' },
   )
   // 에이전트 공간을 여는 명령은 2단계에서 생긴다. 시험 창에서만 서비스를 꺼내 확인한다.
   if (hidden)

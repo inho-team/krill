@@ -43,12 +43,13 @@ import { mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { insertDictation } from './browser-dictation.js'
 import { createDevToolsDocks } from './browser-devtools.js'
+import { createExtensions } from './extensions/index.js'
 import { BUSY_SCRIPT, dueToRest, memoryCritical, RECENT_AUDIO_MS } from './browser-rest.js'
 import { FIT_WORLD, fitWidthScript } from './browser-fit.js'
 import { baseAgent, headersFor, pageAgent, REWRITTEN, withoutApp } from './browser-identity.js'
 import { applyEmulation, fitView, viewOf, type Emulation } from './browser-emulate.js'
 import { belongs, copySite, entriesOf, READ_STORAGE, readCookies, writeCookies, writeStorage } from './browser-login.js'
-import { pageMenu } from './browser-menu.js'
+import { extensionItems, pageMenu } from './browser-menu.js'
 import { BROWSER_PROMPT } from './commands.js'
 import { freePath } from './downloads.js'
 import { createPasswords } from './passwords/index.js'
@@ -219,6 +220,9 @@ async function repainted(wc: WebContents): Promise<boolean> {
   return done
 }
 
+/** 확장 프로그램이 보고 바꿀 수 있는 요청. */
+const WEB_REQUESTS = ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*']
+
 type Cdp = Awaited<ReturnType<BrowserHost['cdp']>>
 const cdpOf = (dbg: WebContents['debugger']): Cdp => ({
   send: (method, params = {}, sessionId) => dbg.sendCommand(method, params, sessionId),
@@ -239,6 +243,10 @@ export type DesktopBrowserHost = BrowserHost & {
   insertText(pageId: unknown, text: unknown): Promise<boolean>
   /** 화면이 저장한 비밀번호를 다룬다. 이 앱의 창에서 온 것만 넘긴다. */
   passwords(act: unknown): Promise<unknown>
+  /** 화면이 확장 프로그램을 다룬다. 이 앱의 창에서 온 것만 넘긴다. */
+  extensions(act: unknown, screen: WebContents): Promise<unknown>
+  /** 앱의 창이 새로 만들어졌다. */
+  windowMade(w: BrowserWindow): void
   /** 놓은 페이지를 모두 뗀다. 페이지는 계속 산다. */
   detachAll(): void
   /** 1분이 지난 것으로 치고, 오래 보지 않은 탭을 내린다. */
@@ -249,6 +257,8 @@ export type DesktopBrowserHost = BrowserHost & {
 
 /** 붙인 개발자 도구를 가리키는 자리 이름. 페이지의 자리와 같은 길로 온다. */
 const DEVTOOLS = 'devtools:'
+/** 확장이 페이지 옆에 연 칸. */
+const PANEL = 'panel:'
 
 /** 화면에 알리는 받은 파일의 최대 수와, 받는 동안 알리는 간격. */
 const MAX_DOWNLOADS = 50
@@ -291,6 +301,14 @@ export function createBrowserHost(opts: {
   /** 저장할지 묻는 로그인이 바뀌었다. */
   passwordOffers: (all: PasswordOffer[]) => void
   passwordUnfilled: (pageId: string) => void
+  extensions: {
+    /** 묶음과 프리로드가 있는 폴더, 목록과 자료를 두는 폴더. */
+    files: string
+    dir: string
+    quiet: boolean
+    /** 확장이 이 탭을 앞으로 가져오라고 한다. */
+    show: (pageId: string) => void
+  }
 }): DesktopBrowserHost {
   const pages = new Map<string, Page>()
   /** 사용자가 이 맥에서 조작하려고 가져온 에이전트 공간. 원격 조작은 들어가지 않는다. */
@@ -501,6 +519,7 @@ export function createBrowserHost(opts: {
     settle(p, { ok: false })
     p.passkeys?.forget()
     pages.delete(p.id)
+    ext.gone(p.id)
     void docks.drop(p.id)
     detach(p)
     if (p.owner !== 'agent' || !stage || stage.isDestroyed()) return true
@@ -655,19 +674,26 @@ export function createBrowserHost(opts: {
     if (known) return known.ses
     if (spaceId === DOCS) return docSession()
     // `persist:`가 없으면 메모리에만 둔다. 내 로그인은 login이 암호화해 따로 저장한다(설계 7.4절).
-    const ses = session.fromPartition(`pitter-browser-${spaceId}`)
+    // 확장 프로그램을 켠 프로필만 디스크에 둔다. Electron은 메모리 세션에서 확장을 돌리지 못한다.
+    const profile = profileOf(spaceId)
+    const partition = profile && ext.partitionOf(profile)
+    const ses = session.fromPartition(partition ?? `pitter-browser-${spaceId}`)
     const items = new Set<DownloadItem>()
     sessions.set(spaceId, { ses, items })
     const via = vias.get(spaceId)
     if (via) routes.set(spaceId, takeRoute(ses, via))
     ses.setUserAgent(baseAgent(agent, mode()))
-    ses.webRequest.onBeforeSendHeaders({ urls: REWRITTEN }, (d, done) =>
-      done({ requestHeaders: headersFor(d.url, d.resourceType === 'mainFrame', d.requestHeaders, agent) }),
-    )
+    ses.webRequest.onBeforeSendHeaders({ urls: partition ? WEB_REQUESTS : REWRITTEN }, (d, done) => {
+      const headers = headersFor(d.url, d.resourceType === 'mainFrame', d.requestHeaders, agent)
+      done({ requestHeaders: (partition && ext.engine()?.headers(ses, d, headers)) || headers })
+    })
     ses.webRequest.onBeforeRequest((d, done) => {
       const p = d.resourceType === 'mainFrame' && d.method !== 'GET' && pageOf(d.webContents ?? null)
       if (p) p.post = true
-      done({ cancel: !events?.allows(d.url, !!via) })
+      const cancel = !events?.allows(d.url, !!via)
+      const engine = partition && !cancel ? ext.engine() : undefined
+      if (engine) engine.request(ses, d, done)
+      else done({ cancel })
     })
     ses.setPermissionRequestHandler((wc, permission, done, details) => {
       const p = pageOf(wc)
@@ -713,7 +739,9 @@ export function createBrowserHost(opts: {
     ses.on('will-download', (_e, item) => {
       const dir = owner === 'user' ? app.getPath('downloads') : join(opts.downloadsDir, spaceId)
       mkdirSync(dir, { recursive: true })
-      const path = freePath(dir, item.getFilename(), names)
+      // 확장의 처리기가 먼저 불려 이름이나 자리를 정해 둔다. 자리는 사용자가 저장 창에서 고른 것이다.
+      const at = ext.placeOf(item)
+      const path = at && 'path' in at ? at.path : freePath(dir, at?.name ?? item.getFilename(), names)
       names.add(path)
       item.setSavePath(path)
       items.add(item)
@@ -898,21 +926,135 @@ export function createBrowserHost(opts: {
     unfilled: opts.passwordUnfilled,
   })
 
+  /** 쿠키를 두는 곳을 쓰는 프로필. 다른 기기로 이어지는 것, 미리보기, 에이전트의 것은 없다. */
+  const profileOf = (jar: string): string | undefined =>
+    !isMine(jar) || jar.includes(AT) ? undefined : jar === ME ? DEFAULT_PROFILE : jar.slice(ME.length + 1)
+  const jarBy = (profile: string) => jarOf(profile === DEFAULT_PROFILE ? undefined : profile)
+  /**
+   * 확장을 켜거나 끄면 세션이 디스크의 것과 메모리의 것 사이에서 바뀐다. 로그인은 옮기고 탭은 재운다.
+   * 보던 탭은 화면이 바로 깨우고, 나머지는 볼 때 앞뒤 기록까지 되살아난다.
+   */
+  const move = async (profile: string, swap: () => Promise<void>): Promise<void> => {
+    const jar = jarBy(profile)
+    if (held.has(jar)) throw new Error('앞의 것이 아직 끝나지 않았다.')
+    const waiting = new Map<string, Opening>()
+    held.set(jar, waiting)
+    const login = loginOf(jar)
+    try {
+      await login.ready()
+      const old = sessionOf(jar, 'user')
+      const all = [...pages.values()].filter((p) => p.jar === jar)
+      await Promise.all(all.map((p) => note(p, CLOSE_READ_MS)))
+      for (const p of all) if (pages.get(p.id) === p) sleep(p)
+      const cookies = await readCookies(old)
+      try {
+        await swap()
+      } finally {
+        sessions.delete(jar)
+        const now = sessionOf(jar, 'user')
+        if (now !== old) {
+          await Promise.all([writeCookies(now, cookies), writeStorage(now, login.storage)])
+          await Promise.all([old.clearStorageData(), old.clearCache(), old.clearAuthCache()])
+          login.touch()
+        }
+      }
+    } finally {
+      held.delete(jar)
+      for (const o of waiting.values()) open(o)
+    }
+  }
+  type Opening = Parameters<BrowserHost['open']>[0]
+  /** 세션을 바꾸는 중인 곳마다, 끝나면 열 페이지. 도중에 열면 렌더러가 죽는다. */
+  const held = new Map<string, Map<string, Opening>>()
+  const ext = createExtensions({
+    files: opts.extensions.files,
+    dir: opts.extensions.dir,
+    quiet: opts.extensions.quiet,
+    window: opts.window,
+    ko: opts.ko,
+    move,
+    labelOf: (profile) => events?.profileName(profile) ?? (opts.ko() ? '기본 프로필' : 'Default profile'),
+    openTab: (o) => {
+      if (!events) throw new Error('아직 이어지지 않았다.')
+      const id = events.openTab({ profile: o.profile, url: o.url, background: !o.active })
+      if (o.active) opts.extensions.show(id)
+      return id
+    },
+    closeTab: (id) => events?.closeTab(id),
+    showTab: opts.extensions.show,
+    panels: (ids) => {
+      for (const id of panels.keys()) if (!ids.includes(id)) dropPanel(id)
+    },
+    panelKeys: (wc, page) => {
+      const on = (e: Electron.Event, k: Electron.Input) => {
+        const p = pages.get(page() ?? '')
+        const key = p && k.type === 'keyDown' ? pageKey(k, process.platform === 'darwin') : undefined
+        if (!key) return
+        e.preventDefault()
+        onKey(p!, key)
+      }
+      wc.on('before-input-event', on)
+      return () => void (wc.isDestroyed() || wc.off('before-input-event', on))
+    },
+  })
+  /** 확장이 연 옆 칸. 화면이 자리를 처음 알려 줄 때 만든다. */
+  const panels = new Map<string, { view: WebContentsView; window?: BrowserWindow }>()
+  const unplacePanel = (d: { view: WebContentsView; window?: BrowserWindow }) => {
+    if (d.window && !d.window.isDestroyed()) d.window.contentView.removeChildView(d.view)
+    delete d.window
+  }
+  const dropPanel = (id: string) => {
+    const d = panels.get(id)
+    if (!d) return
+    panels.delete(id)
+    unplacePanel(d)
+    const wc = d.view.webContents as WebContents | undefined
+    if (wc && !wc.isDestroyed()) wc.close()
+  }
+  const placePanel = (id: string, w: BrowserWindow, bounds: Rect | null) => {
+    let d = panels.get(id)
+    if (!bounds) return void (d && unplacePanel(d))
+    if (!d) {
+      let view: WebContentsView | undefined
+      ext.engine()?.panel(id, (partition) => {
+        const ses = session.fromPartition(partition)
+        view = ext.make(
+          ses,
+          () => new WebContentsView({ webPreferences: { session: ses, sandbox: true, contextIsolation: true } }),
+        )
+        return view.webContents
+      })
+      if (!view) return
+      panels.set(id, (d = { view }))
+      view.webContents.once('destroyed', () => dropPanel(id))
+    }
+    d.view.setBounds(bounds)
+    if (d.window === w) return
+    unplacePanel(d)
+    d.window = w
+    w.contentView.addChildView(d.view)
+  }
+
   const add = (p: Pick<Page, 'id' | 'spaceId' | 'owner' | 'jar'>, webContents?: WebContents): Page => {
-    const view = new WebContentsView({
-      ...(webContents ? { webContents } : {}),
-      webPreferences: {
-        session: sessionOf(p.jar, p.owner),
-        sandbox: true,
-        contextIsolation: true,
-        nodeIntegration: false,
-        // 안쪽 프레임에도 프리로드를 붙인다. 로그인 창은 다른 사이트의 iframe일 때가 많다. Node는 열리지 않는다.
-        nodeIntegrationInSubFrames: true,
-        // 뒤에서 열리거나 옮겨 가는 페이지가 내 입력 초점을 가져가지 않게 한다.
-        focusOnNavigation: false,
-        ...(p.owner === 'agent' ? { backgroundThrottling: false } : { safeDialogs: true }),
-      },
-    })
+    const ses = sessionOf(p.jar, p.owner)
+    const make = () =>
+      new WebContentsView({
+        ...(webContents ? { webContents } : {}),
+        webPreferences: {
+          session: ses,
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+          // 안쪽 프레임에도 프리로드를 붙인다. 로그인 창은 다른 사이트의 iframe일 때가 많다. Node는 열리지 않는다.
+          nodeIntegrationInSubFrames: true,
+          // 뒤에서 열리거나 옮겨 가는 페이지가 내 입력 초점을 가져가지 않게 한다.
+          focusOnNavigation: false,
+          ...(p.owner === 'agent' ? { backgroundThrottling: false } : { safeDialogs: true }),
+        },
+      })
+    const profile = profileOf(p.jar)
+    const extended = profile !== undefined && ext.partitionOf(profile) !== undefined
+    const view = extended ? ext.make(ses, make) : make()
     view.setBackgroundColor('#ffffff')
     // 시안 4.3절의 페이지 영역 모서리.
     if (p.owner === 'user') view.setBorderRadius(8)
@@ -951,6 +1093,7 @@ export function createBrowserHost(opts: {
         }).hide
     }
     watch(page)
+    if (extended) ext.opened(p.id, profile, view.webContents)
     return page
   }
 
@@ -1092,6 +1235,8 @@ export function createBrowserHost(opts: {
             ),
         },
       )
+      const added = profileOf(p.jar) ? ext.engine()?.pageMenu(wc, params) : undefined
+      if (added) items.push(...extensionItems(added, (c) => ext.engine()?.menuClick(c)))
       Menu.buildFromTemplate(items).popup({ window: w })
     })
     // 닫는 중인 옛 페이지의 늦은 알림이, 같은 번호로 다시 연 페이지의 상태를 덮지 않게 한다.
@@ -1223,6 +1368,8 @@ export function createBrowserHost(opts: {
       }
       const id = events?.popup(p.id, url, disposition === 'background-tab')
       if (!id) return { action: 'deny' }
+      const profile = profileOf(p.jar)
+      if (profile && ext.partitionOf(profile)) ext.expect(wc.session)
       return {
         action: 'allow',
         // 기본값은 연 탭을 닫을 때 새 창도 닫는다. 일반 브라우저처럼 남긴다.
@@ -1403,10 +1550,15 @@ export function createBrowserHost(opts: {
     }
     await note(p, CLOSE_READ_MS)
     if (pages.get(p.id) !== p || p.placed) return
+    sleep(p)
+  }
+  /** 앞뒤 기록만 남기고 페이지를 없앤다. */
+  const sleep = (p: Page) => {
     const { navigationHistory: h } = p.view.webContents
     naps.set(p.id, { index: h.getActiveIndex(), entries: h.getAllEntries() })
     forget(p)
     events?.napped(p.id)
+    ext.napped(p.id)
     p.view.webContents.close()
   }
   const tick = async (minutes = 1): Promise<void> => {
@@ -1448,10 +1600,34 @@ export function createBrowserHost(opts: {
     // 프록시를 넣기 전에 열면 이 컴퓨터의 localhost가 열린다.
     void Promise.resolve(routes.get(p.jar))
       .then(() => loginOf(p.jar).ready())
+      // 확장이 다 켜지기 전에 읽기 시작한 요청은 Electron이 버린다.
+      .then(() => ext.ready(profileOf(p.jar)))
       .then(
         () => mine() && load(),
         () => mine() && events?.state(p.id, { url, loading: false, error: ROUTE_ERRORS.unreachable }),
       )
+  }
+
+  const open = (o: Opening): void => {
+    const { pageId, spaceId, owner, url, profile, doc, via } = o
+    const jar = doc ? DOCS : owner === 'user' ? jarOf(profile, via) : spaceId
+    const waiting = held.get(jar)
+    if (waiting) return void waiting.set(pageId, o)
+    if (via) vias.set(jar, via)
+    const p = add({ id: pageId, spaceId, owner, jar })
+    // 빈 새 탭은 읽지 않는다. 늦게 끝난 about:blank가 바로 적은 주소를 덮고, 뒤로 가기에도 남는다.
+    if (owner === 'user' && url === 'about:blank') return events?.state(pageId, { loading: false })
+    if (owner === 'user') return go(p, url)
+    // 아무 문서도 열지 않은 페이지는 CDP 명령에 답하지 않는다(2단계 시험). 서버가 답하지 않는 주소에
+    // 묶이지 않도록 빈 페이지를 먼저 띄운다. 실패는 did-fail-load로 알린다.
+    p.ready = p.view.webContents.loadURL('about:blank').catch(() => {})
+    if (url === 'about:blank') return
+    p.blank = true
+    void p.ready.then(() =>
+      live(pageId)
+        ?.loadURL(url)
+        .catch(() => {}),
+    )
   }
 
   return {
@@ -1460,25 +1636,10 @@ export function createBrowserHost(opts: {
       // 이전 실행이 비정상 종료로 남긴 에이전트 다운로드를 지운다. 두 번째로 켠 앱은 건드리지 않는다.
       if (app.hasSingleInstanceLock()) rmSync(opts.downloadsDir, { recursive: true, force: true })
     },
-    open: ({ pageId, spaceId, owner, url, profile, doc, via }) => {
-      const jar = doc ? DOCS : owner === 'user' ? jarOf(profile, via) : spaceId
-      if (via) vias.set(jar, via)
-      const p = add({ id: pageId, spaceId, owner, jar })
-      // 빈 새 탭은 읽지 않는다. 늦게 끝난 about:blank가 바로 적은 주소를 덮고, 뒤로 가기에도 남는다.
-      if (owner === 'user' && url === 'about:blank') return events?.state(pageId, { loading: false })
-      if (owner === 'user') return go(p, url)
-      // 아무 문서도 열지 않은 페이지는 CDP 명령에 답하지 않는다(2단계 시험). 서버가 답하지 않는 주소에
-      // 묶이지 않도록 빈 페이지를 먼저 띄운다. 실패는 did-fail-load로 알린다.
-      p.ready = p.view.webContents.loadURL('about:blank').catch(() => {})
-      if (url === 'about:blank') return
-      p.blank = true
-      void p.ready.then(() =>
-        live(pageId)
-          ?.loadURL(url)
-          .catch(() => {}),
-      )
-    },
+    open,
     navigate: (pageId, url) => {
+      const waiting = [...held.values()].find((w) => w.has(pageId))
+      if (waiting) return void waiting.set(pageId, { ...waiting.get(pageId)!, url })
       const wc = live(pageId)
       if (!wc) return
       const p = pages.get(pageId)
@@ -1584,7 +1745,13 @@ export function createBrowserHost(opts: {
         login.storage = {}
         visited(jar).clear()
         const ses = sessionOf(jar, 'user')
-        await Promise.all([ses.clearStorageData(), ses.clearCache(), ses.clearAuthCache()])
+        const kept = ext.originsOf(profileOf(jar))
+        await Promise.all([
+          // 확장의 저장소와 등록은 사이트 데이터가 아니다.
+          kept.length ? ses.clearData({ excludeOrigins: kept }) : ses.clearStorageData(),
+          ses.clearCache(),
+          ses.clearAuthCache(),
+        ])
         const route = proxies.get(ses)
         if (route) await signIn(ses, route)
         login.touch()
@@ -1615,6 +1782,7 @@ export function createBrowserHost(opts: {
         if (known) await Promise.all([known.ses.clearStorageData(), known.ses.clearCache(), known.ses.clearAuthCache()])
       }
       passwords.drop(jarOf(profile))
+      await ext.drop(profile)
       await Promise.all(jarsOf(profile).map(drop))
     },
     download: (id, a) => {
@@ -1626,6 +1794,7 @@ export function createBrowserHost(opts: {
     reload: (pageId) => live(pageId)?.reload(),
     close: (pageId) => {
       naps.delete(pageId)
+      for (const w of held.values()) w.delete(pageId)
       const p = pages.get(pageId)
       if (!p) return
       forget(p)
@@ -1711,7 +1880,8 @@ export function createBrowserHost(opts: {
       return count
     },
     resetLogin: () => logins.forEach((l) => l.reset()),
-    flush: async () => void (await Promise.all([...logins.values()].map((l) => l.flush()))),
+    flush: async () => void (await Promise.all([ext.close(), ...[...logins.values()].map((l) => l.flush())])),
+    listed: ext.listed,
     cdp: async (pageId) => {
       const p = pages.get(pageId)
       if (p?.owner !== 'agent') throw new Error(`에이전트 페이지가 아니다: ${pageId}`)
@@ -1833,14 +2003,18 @@ export function createBrowserHost(opts: {
     place: (raw, bounds) => {
       const w = opts.window()
       const tools = typeof raw === 'string' && raw.startsWith(DEVTOOLS) ? raw.slice(DEVTOOLS.length) : undefined
-      const p = placeable(tools ?? raw)
-      if (!p) return
-      if (bounds === null) return tools ? w && docks.place(tools, w, null) : detach(p)
+      const panel = typeof raw === 'string' && raw.startsWith(PANEL) ? raw.slice(PANEL.length) : undefined
+      if (panel && bounds === null) return w && placePanel(panel, w, null)
+      const p = panel ? undefined : placeable(tools ?? raw)
+      if (!p && !panel) return
+      if (p && bounds === null) return tools ? w && docks.place(tools, w, null) : detach(p)
       const b = bounds as Partial<Rect> | undefined
       const n = [b?.x, b?.y, b?.width, b?.height]
       if (!w || w.isDestroyed() || !n.every((v): v is number => Number.isFinite(v))) return
       const zoom = w.webContents.getZoomFactor()
       const [x, y, width, height] = n.map((v) => Math.round(v * zoom)) as [number, number, number, number]
+      if (panel) return placePanel(panel, w, width < 1 || height < 1 ? null : { x, y, width, height })
+      if (!p) return
       if (tools) return docks.place(tools, w, width < 1 || height < 1 ? null : { x, y, width, height })
       if (width < 1 || height < 1) return detach(p)
       const resized = p.area?.width !== width || p.area.height !== height
@@ -1851,6 +2025,7 @@ export function createBrowserHost(opts: {
       // 한 번에 한 페이지만 보인다.
       for (const other of pages.values()) detach(other)
       p.placed = true
+      if (profileOf(p.jar)) ext.active(p.id)
       if (p.owner === 'agent') {
         if (stage && !stage.isDestroyed()) stage.contentView.removeChildView(p.view)
         p.view.setBorderRadius(8)
@@ -1861,7 +2036,9 @@ export function createBrowserHost(opts: {
     },
     capture: async (pageId) => {
       const id = typeof pageId === 'string' ? pageId : ''
-      const wc = id.startsWith(DEVTOOLS) ? docks.view(id.slice(DEVTOOLS.length)) : pages.get(id)?.view.webContents
+      const wc = id.startsWith(DEVTOOLS)
+        ? docks.view(id.slice(DEVTOOLS.length))
+        : (id.startsWith(PANEL) ? panels.get(id.slice(PANEL.length)) : pages.get(id))?.view.webContents
       if (!wc || wc.isDestroyed()) return ''
       const image = await wc.capturePage().catch(() => undefined)
       return image && !image.isEmpty() ? `data:image/jpeg;base64,${image.toJPEG(85).toString('base64')}` : ''
@@ -1873,8 +2050,11 @@ export function createBrowserHost(opts: {
       return insertDictation(wc.mainFrame, text).catch(() => false)
     },
     passwords: passwords.act,
+    extensions: ext.act,
+    windowMade: ext.window,
     detachAll: () => {
       for (const p of pages.values()) detach(p)
+      for (const d of panels.values()) unplacePanel(d)
       docks.unplaceAll()
     },
     tick,
