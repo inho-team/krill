@@ -1,3 +1,5 @@
+import { ForkDialog } from './ForkDialog.js'
+import type { Fork } from './session-fork.js'
 import { QuickDialog } from './QuickDialog.js'
 import { PaneHeader } from './PaneHeader.js'
 import { TerminalMenu } from './TerminalMenu.js'
@@ -59,6 +61,8 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     term: Terminal
     target: typeof chat.target
   }>()
+  const [fork, setFork] = useState<Fork>()
+  if (fork && (!active || chat.open || !tab)) setFork(undefined)
   const [adding, setAdding] = useState(false)
   if (adding && (!active || chat.open || !tab)) setAdding(false)
   const [editing, setEditing] = useState(false)
@@ -275,7 +279,17 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     <div
       data-terminal-pane
       onKeyDownCapture={(e) => {
-        if (adding || editing || menu || chat.open || e.altKey || e.nativeEvent.isComposing || e.keyCode === 229) return
+        if (
+          fork ||
+          adding ||
+          editing ||
+          menu ||
+          chat.open ||
+          e.altKey ||
+          e.nativeEvent.isComposing ||
+          e.keyCode === 229
+        )
+          return
         const key = e.key.toLowerCase()
         if (!mobile && !phone && e.target === termRef.current?.textarea) {
           if (tab && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
@@ -395,6 +409,17 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
           </div>
         )}
       </div>
+      {fork && active && (
+        <ForkDialog
+          source={fork}
+          store={store}
+          pane={pane}
+          done={() => {
+            setFork(undefined)
+            termRef.current?.focus()
+          }}
+        />
+      )}
       {adding && active && (
         <QuickDialog
           store={store}
@@ -407,6 +432,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       )}
       {menu && tab && active && !chat.open && (
         <TerminalMenu
+          fork={setFork}
           addQuick={() => setAdding(true)}
           editTitle={canEdit ? edit : undefined}
           clearTitle={() => finish('', true)}
