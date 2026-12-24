@@ -1,12 +1,18 @@
 import { expect, test, vi } from 'vitest'
-import type { QuickCommand } from '@pitter/protocol'
+import type { SavedQuickCommand } from '@pitter/protocol'
 import { screen, startTestServer } from './helpers.js'
 
 test('빠른 명령은 요청한 화면에만 보내고 저장해도 터미널에 입력하지 않는다', async () => {
-  const saved: QuickCommand[] = []
+  const saved: SavedQuickCommand[] = []
   const { server, auth, logs } = await startTestServer({
-    quickCommands: async (_conn, add) => {
-      if (add) saved.push(add)
+    quickCommands: async (_conn, add, change) => {
+      if (add) saved.push({ ...add, id: 'one' })
+      if (change) {
+        expect(change.id).toBe('one')
+        expect(saved[0]).toEqual({ ...change.before, id: change.id })
+        saved.splice(0, 1)
+        if (change.after) saved.push({ ...change.after, id: change.id })
+      }
       return saved
     },
   })
@@ -24,13 +30,28 @@ test('빠른 명령은 요청한 화면에만 보내고 저장해도 터미널�
       client.send({ type: 'terminal.quick', reqId: 'save', hostId, add })
       await vi.waitFor(() =>
         expect(client.ofType('terminal.quickResult')).toEqual([
-          { v: 1, type: 'terminal.quickResult', reqId: 'save', hostId, commands: [add] },
+          { v: 1, type: 'terminal.quickResult', reqId: 'save', hostId, commands: [{ ...add, id: 'one' }] },
         ]),
       )
       client.send({ type: 'terminal.quick', reqId: 'read', hostId })
       await vi.waitFor(() =>
-        expect(client.ofType('terminal.quickResult')[1]).toMatchObject({ reqId: 'read', commands: [add] }),
+        expect(client.ofType('terminal.quickResult')[1]).toMatchObject({
+          reqId: 'read',
+          commands: [{ ...add, id: 'one' }],
+        }),
       )
+      const edited = { ...add, label: '변경' }
+      client.send({ type: 'terminal.quick', reqId: 'edit', hostId, change: { id: 'one', before: add, after: edited } })
+      await vi.waitFor(() =>
+        expect(client.ofType('terminal.quickResult')[2]).toMatchObject({ commands: [{ ...edited, id: 'one' }] }),
+      )
+      client.send({
+        type: 'terminal.quick',
+        reqId: 'delete',
+        hostId,
+        change: { id: 'one', before: edited, after: null },
+      })
+      await vi.waitFor(() => expect(client.ofType('terminal.quickResult')[3]).toMatchObject({ commands: [] }))
       expect(other.ofType('terminal.quickResult')).toEqual([])
       expect(client.ofType('terminal.data')).toEqual([])
       expect(logs.join('')).not.toContain(add.text)

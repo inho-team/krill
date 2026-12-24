@@ -289,9 +289,10 @@ export function createWsHandler(opts: WsOptions) {
           return
         }
         case 'terminal.quick': {
-          const { hostId, reqId, add } = m
+          const { hostId, reqId, add, change } = m
+          if (add && change) throw new Error('한 번에 한 명령만 변경할 수 있습니다.')
           const conn = opts.hosts.connection(hostId)
-          const commands = await opts.deps.quickCommands(conn, add)
+          const commands = await opts.deps.quickCommands(conn, add, change)
           if (opts.hosts.connection(hostId) !== conn) throw new Error('연결이 바뀌었습니다.')
           send({ v: 1, type: 'terminal.quickResult', hostId, reqId, commands })
           return

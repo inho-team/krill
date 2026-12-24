@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { quickPromptFits } from '@pitter/protocol'
+import { quickPromptFits, type SavedQuickCommand, type QuickCommand } from '@pitter/protocol'
 import { X } from 'lucide-react'
 import { usePitter, type Pane, type PitterStore } from '../api/store.js'
 import { engineOf } from '../agent/EngineMark.js'
@@ -8,19 +8,35 @@ import { MENU_AGENTS } from './NewTabMenu.js'
 import { quickContext } from './quick.js'
 import './quick-dialog.css'
 
-export function QuickDialog({ store, pane, done }: { store: PitterStore; pane: Pane; done(): void }) {
+export function QuickDialog({
+  store,
+  pane,
+  hostId: settingsHost,
+  initial,
+  done,
+}: {
+  store: PitterStore
+  done(items?: SavedQuickCommand[]): void
+} & (
+  | { pane: Pane; hostId?: never; initial?: never }
+  | { pane?: never; hostId: string; initial?: SavedQuickCommand | undefined }
+)) {
+  const hostId = pane ? pane.hostId : settingsHost
   const { t } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
-  const [{ repo, worktreeId }] = useState(() => quickContext(store, pane))
-  const available = usePitter(store, (s) => s.agentsAvailable[pane.hostId])
+  const [context] = useState(() => (pane ? quickContext(store, pane) : undefined))
+  const tree = usePitter(store, (s) => s.trees[hostId])
+  const repos = context ? (context.repo ? [context.repo] : []) : (tree?.filter((r) => r.kind !== 'krill') ?? [])
+  const [scope, setScope] = useState(initial?.repoId ?? context?.repo?.id ?? '')
+  const title = t(initial ? 'quick.editTitle' : 'quick.add')
+  const available = usePitter(store, (s) => s.agentsAvailable[hostId])
   const agents = MENU_AGENTS.filter((a) => available?.includes(a))
-  const [agent, setAgent] = useState<string>(agents[0] ?? '')
-  const [prompt, setPrompt] = useState('')
-  const [shell, setShell] = useState('')
-  const [label, setLabel] = useState('')
-  const [ai, setAi] = useState(false)
-  const [local, setLocal] = useState(!!repo)
-  const [enter, setEnter] = useState(true)
+  const [agent, setAgent] = useState<string>(initial?.kind === 'agent' ? initial.agent : (agents[0] ?? ''))
+  const [prompt, setPrompt] = useState(initial?.kind === 'agent' ? initial.text : '')
+  const [shell, setShell] = useState(initial?.kind === 'shell' ? initial.text : '')
+  const [label, setLabel] = useState(initial?.label ?? '')
+  const [ai, setAi] = useState(initial?.kind === 'agent')
+  const [enter, setEnter] = useState(initial?.kind === 'shell' ? initial.enter : true)
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
   useLayoutEffect(() => {
@@ -32,19 +48,19 @@ export function QuickDialog({ store, pane, done }: { store: PitterStore; pane: P
   const tooLong = ai && !quickPromptFits(prompt.trim())
   const save = async () => {
     if (saving || tooLong || !label.trim() || !(ai ? prompt : shell).trim()) return
-    const scope = local ? repo?.id : undefined
+    if (ai && !agent) return
     setSaving(true)
     setFailed(false)
     try {
-      if (scope && quickContext(store, pane).repo?.id !== scope) throw new Error()
-      const base = { label: label.trim(), repoId: scope }
-      await store.quickCommands(
-        pane.hostId,
-        ai
-          ? { ...base, kind: 'agent', agent, text: prompt.trim() }
-          : { ...base, kind: 'shell', text: shell.trim(), enter },
-      )
-      if (dialog.current) done()
+      if (scope && pane && quickContext(store, pane).repo?.id !== scope) throw new Error()
+      const base = { label: label.trim(), ...(scope ? { repoId: scope } : {}) }
+      const next: QuickCommand = ai
+        ? { ...base, kind: 'agent', agent, text: prompt.trim() }
+        : { ...base, kind: 'shell', text: shell.trim(), enter }
+      const items = initial
+        ? await store.quickCommands(hostId, undefined, { id: initial.id, before: initial, after: next })
+        : await store.quickCommands(hostId, next)
+      if (dialog.current) done(items)
     } catch {
       setFailed(true)
       setSaving(false)
@@ -54,7 +70,7 @@ export function QuickDialog({ store, pane, done }: { store: PitterStore; pane: P
     <dialog
       ref={dialog}
       className="quick-dialog"
-      aria-label={t('quick.add')}
+      aria-label={title}
       onCancel={(e) => {
         e.preventDefault()
         if (!saving) done()
@@ -75,9 +91,9 @@ export function QuickDialog({ store, pane, done }: { store: PitterStore; pane: P
         }}
       >
         <header>
-          <h3>{t('quick.add')}</h3>
+          <h3>{title}</h3>
           <p>{t('quick.desc')}</p>
-          <button type="button" disabled={saving} aria-label={t('add.cancel')} onClick={done}>
+          <button type="button" disabled={saving} aria-label={t('add.cancel')} onClick={() => done()}>
             <X size={16} />
           </button>
         </header>
@@ -94,7 +110,7 @@ export function QuickDialog({ store, pane, done }: { store: PitterStore; pane: P
                   type="button"
                   aria-label={t(value ? 'quick.agent' : 'quick.shell')}
                   aria-pressed={ai === value}
-                  disabled={value && (!agents.length || !worktreeId)}
+                  disabled={value && ((!agents.length && !agent) || (pane && !context?.worktreeId))}
                   onClick={() => setAi(value)}
                 >
                   {t(value ? 'quick.engine' : 'menu.terminal')}
@@ -106,6 +122,7 @@ export function QuickDialog({ store, pane, done }: { store: PitterStore; pane: P
             <label>
               {t('quick.engine')}
               <select value={agent} onChange={(e) => setAgent(e.target.value)}>
+                {agent && !agents.some((a) => a === agent) && <option value={agent}>{engineOf(agent).name}</option>}
                 {agents.map((a) => (
                   <option key={a} value={a}>
                     {engineOf(a).name}
@@ -141,8 +158,18 @@ export function QuickDialog({ store, pane, done }: { store: PitterStore; pane: P
             <summary>{t('quick.advanced')}</summary>
             <label>
               {t('quick.scope')}
-              <select value={local ? 'repo' : 'global'} onChange={(e) => setLocal(e.target.value === 'repo')}>
-                {repo && <option value="repo">{repo.name}</option>}
+              <select
+                value={scope ? 'repo:' + scope : 'global'}
+                onChange={(e) => setScope(e.target.value === 'global' ? '' : e.target.value.slice(5))}
+              >
+                {scope && !repos.some((r) => r.id === scope) && (
+                  <option value={'repo:' + scope}>{t('quick.missing')}</option>
+                )}
+                {repos.map((repo) => (
+                  <option key={repo.id} value={'repo:' + repo.id}>
+                    {repo.name}
+                  </option>
+                ))}
                 <option value="global">{t('quick.global')}</option>
               </select>
             </label>
@@ -151,7 +178,7 @@ export function QuickDialog({ store, pane, done }: { store: PitterStore; pane: P
           {failed && <p role="alert">{t('quick.failed')}</p>}
         </fieldset>
         <footer>
-          <button type="button" disabled={saving} onClick={done}>
+          <button type="button" disabled={saving} onClick={() => done()}>
             {t('add.cancel')}
           </button>
           <button type="submit" disabled={saving || tooLong || !label.trim() || !(ai ? prompt : shell).trim()}>

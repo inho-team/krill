@@ -855,7 +855,11 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       paneMemory.set(key, memory)
       return memory
     },
-    quickCommands: async (hostId: string, add?: import('@pitter/protocol').QuickCommand) => {
+    quickCommands: async (
+      hostId: string,
+      add?: import('@pitter/protocol').QuickCommand,
+      change?: import('@pitter/protocol').QuickChange,
+    ) => {
       if (state.disconnected) throw new Error('연결이 끊어졌습니다.')
       const reqId = newId('req')
       const result = request(reqId)
@@ -864,7 +868,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         30000,
       )
       try {
-        client.send({ v: 1, type: 'terminal.quick', reqId, hostId, add })
+        client.send({ v: 1, type: 'terminal.quick', reqId, hostId, add, change })
         const message = await result
         if (message.type !== 'terminal.quickResult' || message.hostId !== hostId)
           throw new Error('기기가 일치하지 않습니다.')

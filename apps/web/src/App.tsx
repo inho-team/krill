@@ -1038,6 +1038,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       )}
       {settingsAt && (
         <SettingsDialog
+          store={store}
           section={settingsAt}
           onSection={setSettingsAt}
           onClose={() => setSettingsAt(undefined)}

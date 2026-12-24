@@ -410,7 +410,7 @@ const MOCK_PIN = '123456'
 export function createMockClient(device = false, chat?: MockChat): PitterClient {
   const launched = new Map<string, string>()
   const started = new Map<string, { text: string; model?: string; effort?: string }>()
-  const quick = new Map<string, import('@pitter/protocol').QuickCommand[]>()
+  const quick = new Map<string, import('@pitter/protocol').SavedQuickCommand[]>()
   const listeners = new Set<(m: ServerMessage) => void>()
   let n = 10
   const watches = new Map<string, ReturnType<typeof setTimeout>>()
@@ -940,7 +940,15 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         emit({ v: 1, type: 'agent.done', reqId: m.reqId })
       if (m.type === 'terminal.quick') {
         const commands = quick.get(m.hostId) ?? []
-        if (m.add) commands.push(m.add)
+        if (m.add) commands.push({ ...m.add, id: crypto.randomUUID() })
+        const change = m.change
+        if (change) {
+          const index = commands.findIndex((c) => c.id === change.id)
+          if (index >= 0) {
+            if (change.after) commands[index] = { ...change.after, id: change.id }
+            else commands.splice(index, 1)
+          }
+        }
         quick.set(m.hostId, commands)
         emit({ v: 1, type: 'terminal.quickResult', hostId: m.hostId, reqId: m.reqId, commands: [...commands] })
       }
