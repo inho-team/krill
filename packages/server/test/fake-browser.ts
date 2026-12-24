@@ -18,6 +18,7 @@ export function fakeBrowser() {
       calls.push(`act ${id} ${JSON.stringify(a)}`)
       if (a.do === 'find') return Promise.resolve({ active: 1, total: 3 })
     },
+    identify: () => void calls.push('identify'),
     display: (id, d) => void calls.push(`display ${id} ${JSON.stringify(d)}`),
     icon: async (url) => {
       calls.push(`icon ${url}`)

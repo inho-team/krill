@@ -6,6 +6,14 @@ export const TreeTerminal = z.object({
   /** 셸이 끝나 마지막 화면만 남았다(krill 데몬 터미널). */
   ended: z.literal(true).optional(),
 })
+/** orca에서 워크트리에 연결한 이슈나 PR. key는 `#12`나 `ENG-3`처럼 짧게 부르는 이름이다. */
+export const TreeLink = z.object({
+  kind: z.enum(['issue', 'pr']),
+  key: z.string(),
+  url: z.string(),
+  title: z.string().optional(),
+})
+export type TreeLink = z.infer<typeof TreeLink>
 export const TreeWorktree = z.object({
   id: z.string(),
   branch: z.string(),
@@ -17,6 +25,7 @@ export const TreeWorktree = z.object({
   parentId: z.string().optional(),
   /** orca에서 즐겨찾기로 고정했다. */
   pinned: z.literal(true).optional(),
+  links: z.array(TreeLink).optional(),
   terminals: z.array(TreeTerminal),
 })
 export const TreeRepo = z.object({

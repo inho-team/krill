@@ -1,4 +1,5 @@
 import {
+  BROWSER_IDENTITIES,
   BROWSER_SEARCHES,
   BROWSER_VIEWS,
   BROWSER_SEARCH_NAMES,
@@ -6,6 +7,7 @@ import {
   DEFAULT_PROFILE,
   type BrowserAct,
   type BrowserDownload,
+  type BrowserIdentity,
   type BrowserPage,
   type BrowserPrefs,
   type BrowserPrefsPatch,
@@ -229,6 +231,16 @@ export function BrowserMenu(p: {
             {BROWSER_ZOOMS.map((z) => (
               <option key={z} value={z}>
                 {z}%
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="row">
+          <span>{t('browser.identity')}</span>
+          <select value={prefs.identity} onChange={(e) => p.onPrefs({ identity: e.target.value as BrowserIdentity })}>
+            {BROWSER_IDENTITIES.map((i) => (
+              <option key={i} value={i}>
+                {t(`browser.identity.${i}`)}
               </option>
             ))}
           </select>

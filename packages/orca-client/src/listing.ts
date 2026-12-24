@@ -1,5 +1,5 @@
 import { visibilityOptions } from './visibility-options.js'
-import type { WindowsShell } from '@pitter/protocol'
+import type { TreeLink, WindowsShell } from '@pitter/protocol'
 import { isWorktreeName } from '@pitter/protocol'
 import * as z from 'zod'
 import { OrcaRpcError } from './errors.js'
@@ -27,6 +27,8 @@ export type OrcaWorktree = {
   /** 부모 워크트리. orca가 지워진 부모와 순환을 걸러 준다. */
   parentId?: string
   pinned?: true
+  /** 연결한 이슈와 PR 가운데 주소를 아는 것. */
+  links?: TreeLink[]
 }
 export type OrcaTerminal = { handle: string; worktreeId: string; title: string; live: boolean }
 
@@ -48,6 +50,19 @@ const RepoListShape = z
   })
   .passthrough()
 
+const LinkShape = z
+  .object({
+    provider: z.string(),
+    type: z.enum(['issue', 'pr', 'mr']),
+    number: z.number(),
+    title: z.string().nullish(),
+    url: z.string().nullish(),
+    identifier: z.string().nullish(),
+    linearIdentifier: z.string().nullish(),
+    jiraIdentifier: z.string().nullish(),
+  })
+  .passthrough()
+
 const WorktreeListShape = z
   .object({
     worktrees: z.array(
@@ -62,6 +77,9 @@ const WorktreeListShape = z
           isArchived: z.boolean().optional(),
           parentWorktreeId: z.string().nullish(),
           isPinned: z.boolean().optional(),
+          linkedItems: z.array(LinkShape).nullish(),
+          // linkedItems가 없던 옛 orca는 하나만 준다.
+          linkedWorkItem: LinkShape.nullish(),
         })
         .passthrough(),
     ),
@@ -122,13 +140,29 @@ export function parseProjectGroups(result: unknown): OrcaProjectGroup[] {
   }))
 }
 
+function linksOf(items: z.infer<typeof LinkShape>[]): TreeLink[] {
+  const links = new Map<string, TreeLink>()
+  for (const i of items) {
+    if (!i.url || !/^https?:/.test(i.url)) continue
+    const mark = i.type === 'mr' ? '!' : '#'
+    links.set(i.url, {
+      kind: i.type === 'issue' ? 'issue' : 'pr',
+      key: i.identifier || i.linearIdentifier || i.jiraIdentifier || `${mark}${i.number}`,
+      url: i.url,
+      ...(i.title ? { title: i.title } : {}),
+    })
+  }
+  return [...links.values()]
+}
+
 export function parseWorktrees(result: unknown): { worktrees: OrcaWorktree[]; truncated: boolean } {
   const parsed = expectShape('worktree.list', result, WorktreeListShape)
   return {
     truncated: parsed.truncated ?? false,
     worktrees: parsed.worktrees
       .filter((w) => !w.isArchived)
-      .map((w) => ({
+      .map((w) => ({ w, links: linksOf(w.linkedItems ?? (w.linkedWorkItem ? [w.linkedWorkItem] : [])) }))
+      .map(({ w, links }) => ({
         id: w.id,
         repoId: w.repoId,
         branch: w.branch.replace(/^refs\/heads\//, ''),
@@ -137,6 +171,7 @@ export function parseWorktrees(result: unknown): { worktrees: OrcaWorktree[]; tr
         ...(w.displayName ? { displayName: w.displayName } : {}),
         ...(w.parentWorktreeId ? { parentId: w.parentWorktreeId } : {}),
         ...(w.isPinned ? { pinned: true as const } : {}),
+        ...(links.length ? { links } : {}),
       })),
   }
 }

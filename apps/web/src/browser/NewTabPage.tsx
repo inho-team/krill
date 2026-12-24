@@ -1,6 +1,6 @@
-import type { BrowserServer, BrowserVisit } from '@pitter/protocol'
+import type { BrowserServer, BrowserVisit, PullRequest, TreeLink } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
-import { usePitter, type PitterStore } from '../api/store.js'
+import { usePitter, type PitterStore, type WorktreeRef } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
 import { SiteIcon } from './SiteIcon.js'
@@ -10,12 +10,45 @@ import './browser.css'
 const QEMU = /^qemu-system-/i
 type Found = BrowserServer & { owner?: { worktreeId: string; name: string } }
 
+type Linked = TreeLink & { state?: PullRequest['state'] }
+
+/** 브랜치의 PR과, 워크트리에 연결한 이슈·PR. */
+function useLinked(store: PitterStore, at: WorktreeRef | undefined): Linked[] {
+  const { client } = store
+  const repo = usePitter(store, (s) =>
+    s.trees[at?.hostId ?? '']?.find((r) => r.worktrees.some((w) => w.id === at?.worktreeId)),
+  )
+  const links = repo?.worktrees.find((w) => w.id === at?.worktreeId)?.links ?? []
+  const [pr, setPr] = useState<{ of: string; pr: Linked }>()
+  const [host, id] = [at?.hostId, at?.worktreeId]
+  const git = !!repo && !repo.folderOnly && repo.kind !== 'krill'
+  useEffect(() => {
+    if (!host || !id || !git) return
+    let off = false
+    client.review.status(host, id, false).then(
+      ({ pr }) => {
+        if (off || !pr) return
+        const { number, url, title, state } = pr
+        setPr({ of: id, pr: { kind: 'pr', key: `#${number}`, url, title, state } })
+      },
+      () => {},
+    )
+    return () => {
+      off = true
+    }
+  }, [client, host, id, git])
+  const mine = pr && pr.of === id ? pr.pr : undefined
+  return mine ? [mine, ...links.filter((l) => l.url !== mine.url)] : links
+}
+
 /** 빈 새 탭: 이 컴퓨터에서 실행 중인 서버와 자주 가는 곳. 구성은 orca의 새 탭 화면을 따른다. */
 export function NewTabPage({ store, onOpen }: { store: PitterStore; onOpen(url: string): void }) {
   const { t } = useI18n()
   const { client } = store
   const local = usePitter(store, (s) => s.hosts.find((h) => h.isLocal)?.id)
-  const worktree = usePitter(store, (s) => s.selectedWorktree?.worktreeId)
+  const at = usePitter(store, (s) => s.selectedWorktree)
+  const worktree = at?.worktreeId
+  const linked = useLinked(store, at)
   const [servers, setServers] = useState<Found[]>([])
   const [top, setTop] = useState<BrowserVisit[]>([])
   useEffect(() => {
@@ -54,7 +87,7 @@ export function NewTabPage({ store, onOpen }: { store: PitterStore; onOpen(url: 
   const rows = [...servers].sort(
     (a, b) => Number(b.owner?.worktreeId === worktree) - Number(a.owner?.worktreeId === worktree) || a.port - b.port,
   )
-  if (!rows.length && !top.length)
+  if (!rows.length && !top.length && !linked.length)
     return (
       <>
         <span>{t('browser.blank')}</span>
@@ -63,6 +96,19 @@ export function NewTabPage({ store, onOpen }: { store: PitterStore; onOpen(url: 
     )
   return (
     <div className="browser-new">
+      {linked.length > 0 && (
+        <section aria-label={t('browser.linked')}>
+          <h2>{t('browser.linked')}</h2>
+          {linked.map((l) => (
+            <button key={l.url} type="button" className="server" title={l.url} onClick={() => onOpen(l.url)}>
+              <span className="browser-clip">{l.title || URL.parse(l.url)?.host}</span>
+              <span className="browser-clip dim">
+                {[l.key, l.state && t(`pr.state.${l.state}`)].filter(Boolean).join(' · ')}
+              </span>
+            </button>
+          ))}
+        </section>
+      )}
       {rows.length > 0 && (
         <section aria-label={t('browser.servers')}>
           <h2>{t('browser.servers')}</h2>

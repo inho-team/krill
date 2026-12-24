@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { DesktopCommand } from '../src/api/client.js'
 import { createPitterStore, type BrowserTab } from '../src/api/store.js'
 import { BrowserPane } from '../src/browser/BrowserPane.js'
+import { NewTabPage } from '../src/browser/NewTabPage.js'
 import { ImportDialog } from '../src/browser/ImportDialog.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { installBridge, removeBridge } from './browser-bridge.js'
@@ -271,6 +272,78 @@ test('페이지의 창에 답하고, 알림은 Esc로도 확인이 된다', asyn
     '{"do":"answer","id":"q2","ok":true}',
     '{"do":"answer","id":"q3","ok":false}',
   ])
+})
+
+test('권한은 종류를 밝혀 묻고, 뜨자마자 누른 것은 받지 않는다', async () => {
+  const from = 'https://meet.example'
+  const t = await rig({ prompt: { id: 'q1', from, kind: 'permission', what: ['camera', 'microphone'] } })
+  const bar = screen.getByRole('group', { name: 'meet.example wants to' })
+  expect(bar.textContent).toContain('Use your camera')
+  expect(bar.textContent).toContain('Use your microphone')
+  expect(document.activeElement).toBe(bar)
+  fireEvent.submit(bar)
+  fireEvent.click(button('Block'))
+  expect(t.calls).toEqual([])
+  await settle(600)
+  fireEvent.click(button('Allow'))
+  t.push({ prompt: { id: 'q2', from, kind: 'permission', what: ['geolocation'] } })
+  await settle(600)
+  fireEvent.click(button('Block'))
+  // Esc는 이번만 거절한다.
+  t.push({ prompt: { id: 'q3', from, kind: 'permission', what: ['midi'] } })
+  fireEvent.keyDown(window, { key: 'Escape' })
+  t.push({ prompt: { id: 'q4', from, kind: 'app', scheme: 'zoommtg', app: 'zoom.us' } })
+  expect(screen.getByText('Open zoom.us?')).toBeTruthy()
+  await settle(600)
+  fireEvent.click(screen.getByLabelText('Always allow meet.example to open zoommtg links'))
+  fireEvent.click(button('Open'))
+  expect(t.calls.map((c) => c.slice('act me-p1 '.length))).toEqual([
+    '{"do":"answer","id":"q1","ok":true,"always":true}',
+    '{"do":"answer","id":"q2","ok":false,"always":true}',
+    '{"do":"answer","id":"q3","ok":false}',
+    '{"do":"answer","id":"q4","ok":true,"always":true}',
+  ])
+})
+
+test('새 탭은 브랜치의 PR과 연결한 이슈를 보이고, 같은 PR은 한 번만 보인다', async () => {
+  const fake = fakeClient({ hosts: [connectedHost()] })
+  const url = 'https://github.com/a/b/pull/7'
+  const host = connectedHost()
+  const wt = { id: 'w1', branch: 'feat/x', isMain: false, displayName: 'x', terminals: [] }
+  const links = [
+    { kind: 'pr' as const, key: '#7', url, title: '옛 제목' },
+    { kind: 'issue' as const, key: 'ENG-3', url: 'https://linear.app/a/issue/ENG-3', title: '할 일' },
+  ]
+  const store = createPitterStore({
+    ...fake.client,
+    review: {
+      ...fake.client.review,
+      status: async () => ({
+        repo: null,
+        branch: 'feat/x',
+        base: null,
+        block: null,
+        lookup: 'found',
+        pr: { number: 7, title: '고침', url, state: 'open', checks: 'success' },
+      }),
+    },
+  })
+  vi.spyOn(store, 'get').mockReturnValue({
+    ...store.get(),
+    selectedWorktree: { hostId: host.id, worktreeId: 'w1' },
+    trees: { [host.id]: [{ id: 'r1', name: 'r', worktrees: [{ ...wt, links }] }] },
+  })
+  const opened: string[] = []
+  render(
+    <I18nProvider lang="en">
+      <NewTabPage store={store} onOpen={(u) => opened.push(u)} />
+    </I18nProvider>,
+  )
+  await settle()
+  const rows = screen.getByRole('region', { name: 'Linked work' })
+  expect([...rows.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['고침#7 · Open', '할 일ENG-3'])
+  fireEvent.click(rows.querySelectorAll('button')[1]!)
+  expect(opened).toEqual(['https://linear.app/a/issue/ENG-3'])
 })
 
 test('찾은 주소가 이미 열려 있으면 Tab과 Enter로 그 탭에 간다', async () => {

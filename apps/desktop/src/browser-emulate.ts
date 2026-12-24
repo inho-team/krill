@@ -1,8 +1,14 @@
-// 내 탭의 화면 크기와 색 구성 흉내. CDP에 붙어 있는 동안만 유지되므로, 흉내 내는 동안 붙어 있는다.
+// 내 탭의 화면 크기와 색 구성, 브라우저 정보 흉내. CDP에 붙어 있는 동안만 유지되므로, 흉내 내는 동안 붙어 있는다.
 import { BROWSER_VIEWS, type BrowserViewId } from '@pitter/protocol'
 import type { WebContents } from 'electron'
+import type { UserAgent } from './browser-identity.js'
 
-export type Emulation = { view?: BrowserViewId | undefined; scheme?: 'light' | 'dark' | undefined }
+export type Emulation = {
+  view?: BrowserViewId | undefined
+  scheme?: 'light' | 'dark' | undefined
+  /** 이 페이지에만 따로 알리는 브라우저 정보. */
+  agent?: UserAgent | undefined
+}
 type Size = { width: number; height: number }
 
 export const viewOf = (id: BrowserViewId | undefined) => BROWSER_VIEWS.find((v) => v.id === id)
@@ -24,12 +30,14 @@ export async function applyEmulation(wc: WebContents, e: Emulation, area: Size |
   if (wc.isDestroyed()) return
   const dbg = wc.debugger
   const view = viewOf(e.view)
-  if (!view && !e.scheme) {
+  if (!view && !e.scheme && !e.agent) {
     // 떼면 크기와 색이 모두 원래대로 돌아간다.
     if (dbg.isAttached()) dbg.detach()
     return
   }
   if (!dbg.isAttached()) dbg.attach('1.3')
+  // 빈 글이면 세션의 값으로 돌아간다.
+  await dbg.sendCommand('Emulation.setUserAgentOverride', e.agent ?? { userAgent: '' })
   await dbg.sendCommand('Emulation.setEmulatedMedia', {
     features: e.scheme ? [{ name: 'prefers-color-scheme', value: e.scheme }] : [],
   })

@@ -84,6 +84,7 @@ SOFTWARE.
 - 브라우저 프로필: 프로필마다 저장 공간을 나누고 공유·프로젝트·워크트리 단위로 새 탭의 프로필을 정하는 동작을 따라 `packages/server/src/browser.ts`와 `apps/desktop/src/browser-host.ts`에 다시 썼다.
 - `src/main/browser/cookies/{sources,chromium,imports,policy}`, `src/main/foreign-sqlite-readers/readers/browser-history*.ts`, `src/main/daemon/sessions/checkpoint-lz4-block.ts`: 다른 브라우저의 쿠키와 방문 기록을 읽는 코드를 `packages/server/src/browser-import`에 옮겨 줄여 썼다. 가져오기 창은 `browser-pane/import`의 동작을 따랐다.
 - `src/main/browser-passwords`, `src/preload/browser/passwords`: 비밀번호를 저장하고 채우는 코드를 `apps/desktop/src/passwords`에, 크로미엄의 비밀번호를 읽는 코드를 `packages/server/src/browser-import/passwords.ts`에 옮겨 줄여 썼다. 화면은 `browser-pane/passwords`와 `settings/browser/passwords`의 동작을 따랐다.
+- `src/main/browser/identity`, `src/shared/browser/identity`: 사이트에 알리는 브라우저 정보와 사이트 목록을 `apps/desktop/src/browser-identity.ts`에 줄여 옮겼다. 권한과 다른 앱 열기를 페이지에서 묻는 동작은 `browser-pane/page-prompts`를, 새 탭의 연결된 작업은 `browser-pane/new-tab`을 따랐다.
 - 다음은 코드를 옮기지 않고 동작과 값을 따라 다시 썼다: 휠 확대와 옆 단추(`guest-lifecycle/input`), 페이지의 창과 HTTP 인증(`guest-lifecycle/prompts`), 권한 종류와 기억(`site-settings/permissions`), 새 탭 화면과 열린 탭으로 이동(`browser-pane/new-tab`, `address-bar`).
 
 위 MIT 라이선스 아래 커밋 `2bff2a6317e7cfbd7edc011fe96d4649975b696e`의 내용을 옮긴 것이다.

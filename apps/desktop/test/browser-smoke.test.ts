@@ -277,42 +277,62 @@ test('사용자가 누르지 않으면 새 창을 열지 못하고, 한 번 누�
   await closeMine((await pages())[0]!.id)
 })
 
-test('권한은 종류마다 따로 묻고, 다른 앱 열기는 기억하지 않는다', async ({ onTestFinished }) => {
+test('권한은 종류마다 페이지 위에서 따로 묻고, 다른 앱 열기는 고를 때만 기억한다', async ({ onTestFinished }) => {
   const id = await openMine(`${site.url}/?t=perm`)
   onTestFinished(() => closeMine(id))
   await loaded(id)
   await bridge(`(b) => b.place('${id}', { x: 300, y: 100, width: 400, height: 300 })`)
-  await app.evaluate(({ dialog }) => {
-    const log: string[] = []
-    Object.assign(globalThis, { asked: log })
-    dialog.showMessageBox = (async (_w: unknown, o: Electron.MessageBoxOptions) => {
-      log.push(String(o.detail))
-      await new Promise((r) => setTimeout(r, 50))
-      return { response: 1, checkboxChecked: false }
-    }) as unknown as typeof dialog.showMessageBox
-  })
-  const asked = () => app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked)
+  const asked = () =>
+    app.evaluate((_e, i) => globalThis.pitterBrowser.snapshot().pages.find((p) => p.id === i)?.prompt, id)
+  const answer = async (want: object, a: { ok: boolean; always?: boolean }) => {
+    await expect.poll(asked).toMatchObject(want)
+    const ask = (await asked())!
+    await app.evaluate((_e, x) => globalThis.pitterBrowser.act(x.id, { do: 'answer', ...x.a }), {
+      id,
+      a: { id: ask.id, ...a },
+    })
+  }
   const media = (c: string) =>
     run<string>('perm', `navigator.mediaDevices.getUserMedia(${c}).then(() => 'ok', (e) => e.name)`)
-  expect(await media('{ audio: true }')).toBe('NotAllowedError')
-  expect(await media('{ audio: true }')).toBe('NotAllowedError')
-  expect(await asked()).toEqual([expect.stringMatching(/^(마이크|To use your microphone)/)])
-  expect(await media('{ video: true }')).toBe('NotAllowedError')
-  expect((await asked())[1]).toMatch(/^(카메라|To use your camera)/)
-  // 같은 질문이 겹치면 하나만 띄운다.
-  const geo = `new Promise((r) => navigator.geolocation.getCurrentPosition(() => r(0), () => r(1)))`
-  await run('perm', `Promise.all([${geo}, ${geo}, ${geo}])`)
-  expect(await asked()).toHaveLength(3)
+  const geo = `new Promise((r) => navigator.geolocation.getCurrentPosition(() => r(0), (e) => r(e.code)))`
+  const from = site.url
   // 누르지 않았는데 다른 앱을 열려고 하면 묻지도 않는다.
   await run('perm', `location.href = 'krill-test-a:hello'`)
   await new Promise((r) => setTimeout(r, 200))
-  expect(await asked()).toHaveLength(3)
+  expect(await asked()).toBeUndefined()
+  // 닫기만 하면 기억하지 않고, 차단하면 다시 묻지 않는다.
+  const first = media('{ audio: true }')
+  await answer({ kind: 'permission', from, what: ['microphone'] }, { ok: false })
+  expect(await first).toBe('NotAllowedError')
+  await gesture('perm')
+  const second = media('{ audio: true }')
+  await answer({ what: ['microphone'] }, { ok: false, always: true })
+  expect(await second).toBe('NotAllowedError')
+  expect(await media('{ audio: true }')).toBe('NotAllowedError')
+  // 묻는 중에 온 다른 물음은 차례를 기다리고, 같은 물음은 하나로 묻는다.
+  const video = media('{ video: true }')
+  await expect.poll(asked).toMatchObject({ what: ['camera'] })
+  const spots = run<number[]>('perm', `Promise.all([${geo}, ${geo}, ${geo}])`)
+  await new Promise((r) => setTimeout(r, 200))
+  await answer({ what: ['camera'] }, { ok: false, always: true })
+  expect(await video).toBe('NotAllowedError')
+  await answer({ what: ['geolocation'] }, { ok: false, always: true })
+  expect(await spots).toEqual([1, 1, 1])
+  expect(await asked()).toBeUndefined()
+  // 묻는 중에 문서가 바뀌면 거두고, 앞 문서의 물음을 이어 묻지 않는다.
+  await run('perm', `void Notification.requestPermission(); void navigator.permissions.query({ name: 'midi' })`)
+  await expect.poll(asked).toMatchObject({ what: ['notifications'] })
+  await run('perm', `void navigator.requestMIDIAccess(); 0`)
+  await app.evaluate((_e, i) => globalThis.pitterBrowser.reload(i), id)
+  await expect.poll(asked).toBeUndefined()
+  await loaded(id)
+  await new Promise((r) => setTimeout(r, 200))
+  expect(await asked()).toBeUndefined()
   for (const scheme of ['krill-test-a', 'krill-test-a', 'krill-test-b']) {
-    const n = (await asked()).length
     await gesture('perm')
     await run('perm', `location.href = '${scheme}:hello'`)
-    await expect.poll(async () => (await asked()).slice(n)).toEqual([expect.stringContaining(scheme)])
-    await new Promise((r) => setTimeout(r, 100))
+    await answer({ kind: 'app', from, scheme }, { ok: false })
+    await expect.poll(asked).toBeUndefined()
   }
 })
 

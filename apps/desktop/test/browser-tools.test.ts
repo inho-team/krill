@@ -13,6 +13,9 @@ import { startSite } from './site.js'
 
 // 내 탭의 도구를 빌드한 앱에서 확인한다. 앱이 붙인 화면과 페이지를 실제로 놓은 채로 본다.
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
+declare global {
+  var pageTitled: (title: string) => Electron.WebContents
+}
 let app: ElectronApplication
 let win: Page
 let dir: string
@@ -23,7 +26,8 @@ beforeAll(async () => {
   site = await startSite()
   dir = mkdtempSync(join(tmpdir(), 'krill-browser-tools-'))
   app = await electron.launch({
-    args: [main, '--lang=en'],
+    // 사이트별 규칙을 이 컴퓨터의 시험 서버로 확인한다.
+    args: [main, '--lang=en', '--host-resolver-rules=MAP www.coupang.com 127.0.0.1'],
     env: { ...process.env, PITTER_USER_DATA: join(dir, 'data'), PITTER_TEST_HIDDEN: '1' },
   })
   // 듣는 곳이 없으면 Playwright가 페이지의 창을 먼저 닫아 버린다.
@@ -31,6 +35,15 @@ beforeAll(async () => {
   win = await app.firstWindow()
   await win.waitForSelector('.titlebar-left', { timeout: 30_000 })
   await app.evaluate(({ app: a }, d) => a.setPath('downloads', d), dir)
+  // 앞 시험이 제목이 같은 탭을 남긴다. 창에 놓인 것을 먼저 고른다.
+  await app.evaluate(({ BrowserWindow, webContents }) => {
+    globalThis.pageTitled = (title) => {
+      const placed = BrowserWindow.getAllWindows().flatMap((w) =>
+        w.contentView.children.map((v) => (v as Electron.WebContentsView).webContents),
+      )
+      return [...placed, ...webContents.getAllWebContents()].find((w) => w?.getTitle() === title)!
+    }
+  })
   // 앱이 세션에 건 권한 처리기를 받아 둔다. 숨긴 창에서는 전체 화면 요청의 결과가 페이지에 오지 않는다.
   await app.evaluate(({ session }) => {
     const proto = Object.getPrototypeOf(session.defaultSession) as Electron.Session
@@ -61,18 +74,14 @@ async function open(url: string): Promise<string> {
 const act = (id: string, a: BrowserAct) =>
   app.evaluate((_e, x) => globalThis.pitterBrowser.act(x.id, x.a), { id, a }) as Promise<BrowserFound | void>
 const run = <T>(title: string, code: string): Promise<T> =>
-  app.evaluate(
-    async ({ webContents }, a) =>
-      (await webContents
-        .getAllWebContents()
-        .find((w) => w.getTitle() === a.title)!
-        .executeJavaScript(a.code, true)) as T,
-    { title, code },
-  )
+  app.evaluate(async (_e, a) => (await globalThis.pageTitled(a.title).executeJavaScript(a.code, true)) as T, {
+    title,
+    code,
+  })
 const press = (title: string, keyCode: string, modifiers: ('meta' | 'control' | 'shift' | 'alt')[]) =>
   app.evaluate(
-    ({ webContents }, a) => {
-      const wc = webContents.getAllWebContents().find((w) => w.getTitle() === a.title)!
+    (_e, a) => {
+      const wc = globalThis.pageTitled(a.title)
       wc.sendInputEvent({ type: 'keyDown', keyCode: a.keyCode, modifiers: a.modifiers })
     },
     { title, keyCode, modifiers },
@@ -102,6 +111,61 @@ test('앞뒤로 가고, 찾기는 개수와 순서를 준다', async () => {
   expect(await act(id, { do: 'find', text: '사과', next: true, back: true })).toEqual({ active: 1, total: 3 })
   expect(await act(id, { do: 'find', text: '포도' })).toEqual({ active: 0, total: 0 })
   await act(id, { do: 'findEnd' })
+})
+
+test('브라우저 정보: 앱 이름은 빼고, 고른 대로 알리며, 모바일 화면과 막는 사이트에는 맞춰 바꾼다', async () => {
+  const id = await open(`${site.url}/ua`)
+  /** 요청에 적힌 것과, 문서를 열 때 페이지가 읽은 것. */
+  const told = async (go: string) => {
+    await app.evaluate((_e, a) => globalThis.pitterBrowser.navigate(a.id, a.url), { id, url: go })
+    await expect.poll(async () => (await page(id))?.url).toBe(go)
+    await expect.poll(async () => (await page(id))?.loading).toBe(false)
+    return JSON.parse(
+      await run<string>('누구', 'JSON.stringify([sent[0], navigator.userAgentData?.mobile ?? null, seen])'),
+    ) as [string, boolean | null, string]
+  }
+  const prefs = (identity: 'native' | 'clean') =>
+    app.evaluate((_e, i) => globalThis.pitterBrowser.setPrefs({ identity: i }), identity)
+  const [sent, mobile, seen] = await told(`${site.url}/ua?1`)
+  expect([sent, mobile]).toEqual([seen, false])
+  expect(sent).toMatch(/like Gecko\) Chrome\/\S+ Electron\/\S+ Safari/)
+  const clean = sent.replace(/ Electron\/\S+/, '')
+  const shop = site.url.replace('127.0.0.1', 'www.coupang.com')
+  // 안전한 곳이 아니라 힌트는 없다.
+  expect(await told(`${shop}/ua?1`)).toEqual([clean, null, clean])
+  expect((await told(`${site.url}/ua?2`))[2]).toBe(sent)
+  await act(id, { do: 'view', id: 'mobile-m' })
+  const [phone, isPhone, phoneSeen] = await told(`${site.url}/ua?3`)
+  expect(phone).toMatch(/iPhone.*CriOS/)
+  expect([isPhone, phoneSeen]).toEqual([true, phone])
+  await act(id, { do: 'view', id: null })
+  await prefs('clean')
+  expect(await told(`${site.url}/ua?4`)).toEqual([clean, false, clean])
+  await prefs('native')
+  expect((await told(`${site.url}/ua?5`))[0]).toBe(sent)
+})
+
+test('권한 물음이 페이지 위에 보인다', async () => {
+  const id = await open(`${site.url}/?t=perm-bar`)
+  await run('perm-bar', `void navigator.mediaDevices.getUserMedia({ video: true, audio: true }).catch(() => 0); 0`)
+  const bar = win.getByRole('group', { name: /wants to$/ })
+  await bar.waitFor()
+  expect(await bar.innerText()).toMatch(/Use your microphone[\s\S]*Use your camera/)
+  await win.waitForTimeout(700)
+  if (process.env.PITTER_SHOTS) await win.screenshot({ path: join(process.env.PITTER_SHOTS, 'ask-permission.png') })
+  await bar.getByRole('button', { name: 'Block' }).click()
+  await bar.waitFor({ state: 'detached' })
+  const saved = await app.evaluate(() => globalThis.pitterBrowser.sitePermissions())
+  expect(saved).toContainEqual({ origin: site.url, answers: { camera: false, microphone: false } })
+  // 뒤 시험이 같은 출처의 답을 본다.
+  await app.evaluate(
+    (_e, a) => {
+      for (const kind of ['camera', 'microphone'])
+        globalThis.pitterBrowser.permit({ origin: a.origin, kind, allow: null })
+      globalThis.pitterBrowser.closePage(a.id)
+    },
+    { id, origin: site.url },
+  )
 })
 
 test('화면 크기와 색 구성을 흉내 내고, 옮겨 가도 유지하다가 되돌린다', async () => {

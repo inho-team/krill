@@ -3,6 +3,7 @@ import type { PitterStore, SpaceTab } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { AddressBar } from './AddressBar.js'
 import { AskCard } from './AskCard.js'
+import { PageAskBar } from './PageAskBar.js'
 import { ScreenView } from './ScreenView.js'
 import { usePick } from './usePick.js'
 import { usePlacedPage } from './usePlacedPage.js'
@@ -126,6 +127,9 @@ export function SpacePane({ store, tab, active }: { store: PitterStore; tab: Spa
           onTake={s.take}
           onAnswer={s.answer}
         />
+      )}
+      {placed && page?.prompt && (
+        <PageAskBar key={page.prompt.id} ask={page.prompt} act={(a) => void api.act(page.id, a).catch(store.notify)} />
       )}
       {space.kept && <div style={note}>{t('space.kept')}</div>}
       {site && (

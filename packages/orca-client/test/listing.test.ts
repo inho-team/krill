@@ -83,6 +83,49 @@ test('워크트리 목록: 부모와 즐겨찾기를 읽고, 없거나 null이�
   expect(worktrees[1]).toMatchObject({ parentId: main!.id, pinned: true })
 })
 
+test('워크트리 목록: 연결한 이슈와 PR 가운데 주소를 아는 것만 읽는다', () => {
+  const [main, child] = worktreeListFixture.worktrees
+  const { worktrees } = parseWorktrees({
+    worktrees: [
+      {
+        ...main,
+        linkedItems: [
+          { provider: 'github', type: 'pr', number: 7, title: '고침', url: 'https://github.com/a/b/pull/7' },
+          {
+            provider: 'linear',
+            type: 'issue',
+            number: 3,
+            identifier: 'ENG-3',
+            url: 'https://linear.app/a/issue/ENG-3',
+          },
+          { provider: 'gitlab', type: 'mr', number: 9, url: 'https://gitlab.com/a/b/-/merge_requests/9' },
+          { provider: 'github', type: 'issue', number: 1 },
+          { provider: 'github', type: 'issue', number: 2, url: 'javascript:alert(1)' },
+        ],
+      },
+      { ...child, linkedItems: null, linkedWorkItem: null },
+    ],
+  })
+  expect(worktrees[0]!.links).toEqual([
+    { kind: 'pr', key: '#7', url: 'https://github.com/a/b/pull/7', title: '고침' },
+    { kind: 'issue', key: 'ENG-3', url: 'https://linear.app/a/issue/ENG-3' },
+    { kind: 'pr', key: '!9', url: 'https://gitlab.com/a/b/-/merge_requests/9' },
+  ])
+  expect(worktrees[1]).not.toHaveProperty('links')
+  // 여러 개를 두지 못하던 옛 orca.
+  const old = {
+    ...child,
+    linkedWorkItem: {
+      provider: 'github',
+      type: 'issue',
+      number: 4,
+      title: '옛것',
+      url: 'https://github.com/a/b/issues/4',
+    },
+  }
+  expect(parseWorktrees({ worktrees: [old] }).worktrees[0]!.links).toMatchObject([{ kind: 'issue', key: '#4' }])
+})
+
 test('저장소 그룹: 저장소의 그룹 id와 그룹 목록을 읽는다', () => {
   const [repo] = repoListFixture.repos
   expect(parseRepos({ repos: [{ ...repo, projectGroupId: 'g1' }] })[0]!.groupId).toBe('g1')

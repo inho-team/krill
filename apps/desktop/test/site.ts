@@ -149,6 +149,13 @@ export async function startSite(): Promise<{
       else res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<title>비밀</title>')
       return
     }
+    if (u.pathname === '/ua') {
+      const sent = JSON.stringify([req.headers['user-agent']])
+      res
+        .writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+        .end(`<title>누구</title><script>window.sent=${sent};window.seen=navigator.userAgent</script>`)
+      return
+    }
     if (u.pathname === '/redirect') {
       res.writeHead(302, { location: u.searchParams.get('to') ?? '/' }).end()
       return

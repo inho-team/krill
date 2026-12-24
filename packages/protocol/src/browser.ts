@@ -51,6 +51,10 @@ export type PageAsk = { id: string; from: string } & (
   | { kind: 'prompt'; text: string; value: string }
   /** retry: 앞서 적은 것이 틀렸다. */
   | { kind: 'auth'; retry?: true }
+  /** what은 BROWSER_PERMISSIONS의 이름들. */
+  | { kind: 'permission'; what: string[] }
+  /** 다른 앱을 여는 링크. app은 그 앱의 이름이고, 이 컴퓨터가 모르면 없다. */
+  | { kind: 'app'; scheme: string; app?: string }
 )
 
 /** 화면 크기 흉내. 크기와 배율은 orca(Chrome 개발자 도구)와 같다. */
@@ -109,6 +113,8 @@ export const BrowserAct = z.discriminatedUnion('do', [
       text: z.string().max(100_000).optional(),
       user: z.string().max(1000).optional(),
       password: z.string().max(10_000).optional(),
+      /** 이 사이트의 답으로 기억한다. 없으면 이번만이다. */
+      always: z.boolean().optional(),
     })
     .strict(),
   /** 막은 새 창을 열거나 알림을 지운다. */
@@ -152,6 +158,13 @@ export const BrowserOpen = z.object({ url: z.string().max(8192), at: BrowserPlac
 export const DEFAULT_PROFILE = 'default'
 
 /**
+ * 사이트에 알리는 브라우저 정보. native는 Electron이라고 그대로 알리고, clean은 그 표시를 뺀다.
+ * 어느 쪽이든 Google 로그인에는 그대로, Electron을 막는 몇 사이트에는 빼고 알린다.
+ */
+export const BROWSER_IDENTITIES = ['native', 'clean'] as const
+export type BrowserIdentity = (typeof BROWSER_IDENTITIES)[number]
+
+/**
  * home이 빈 글이면 새 탭 화면을 연다. zoom은 사이트마다 정하지 않았을 때의 확대 비율이다.
  * profile은 새 탭의 프로필이고, projects는 프로젝트마다 따로 고른 것이다(scope보다 먼저다).
  */
@@ -161,6 +174,7 @@ export type BrowserPrefs = {
   profile: string
   scope: BrowserProfileScope
   projects: Record<string, string>
+  identity: BrowserIdentity
 }
 export const BROWSER_PREFS: BrowserPrefs = {
   home: '',
@@ -168,6 +182,7 @@ export const BROWSER_PREFS: BrowserPrefs = {
   profile: DEFAULT_PROFILE,
   scope: 'shared',
   projects: {},
+  identity: 'native',
 }
 export const BrowserPrefsPatch = z
   .object({
@@ -175,6 +190,7 @@ export const BrowserPrefsPatch = z
     zoom: z.number().refine((n) => BROWSER_ZOOMS.includes(n)),
     profile: z.string().min(1).max(100),
     scope: z.enum(BROWSER_PROFILE_SCOPES),
+    identity: z.enum(BROWSER_IDENTITIES),
     /** 프로필을 null로 보내면 그 프로젝트는 다시 scope를 따른다. */
     project: z.object({ id: z.string().min(1).max(4096), profile: z.string().max(100).nullable() }).strict(),
   })

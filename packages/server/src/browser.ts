@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type { Cdp, Mouse, Operator, Rect } from '@pitter/browser'
 import {
+  BROWSER_IDENTITIES,
   BROWSER_PERMISSIONS,
   BROWSER_PREFS,
   BROWSER_PROFILE_SCOPES,
@@ -13,6 +14,7 @@ import {
   type BrowserDownload,
   type BrowserDownloadAct,
   type BrowserFound,
+  type BrowserIdentity,
   type BrowserLoginState,
   type BrowserPage,
   type BrowserPermissionSet,
@@ -60,6 +62,8 @@ export interface BrowserHost {
   act(pageId: string, a: HostAct): void | Promise<BrowserFound | void>
   /** 사이트의 보기를 이 페이지에 적용한다. */
   display(pageId: string, d: SiteDisplay): void
+  /** 사이트에 알리는 브라우저 정보가 바뀌었다. 열린 페이지는 다음에 읽을 때부터 쓴다. */
+  identify(): void
   /** 사이트 아이콘을 내 브라우저의 통신으로 받는다. 그림이 아니면 undefined. */
   icon(url: string): Promise<{ type: string; data: Uint8Array } | undefined>
   /** 한 프로필의 쿠키와 사이트 데이터를 모두 지운다. */
@@ -126,6 +130,7 @@ export interface BrowserHostEvents {
   zoomBy(pageId: string, to: 'in' | 'out' | 'reset'): void
   /** 이 주소의 사이트에서 쓸 보기. */
   displayOf(url: string): SiteDisplay
+  identity(): BrowserIdentity
   /** 내 탭에서 사용자가 전에 한 답. 물은 적이 없으면 undefined. */
   answered(origin: string, kind: string): boolean | undefined
   remember(origin: string, kinds: string[], allow: boolean): void
@@ -239,6 +244,7 @@ export class BrowserService extends EventEmitter {
       openFrom: (id, target, background) => this.openFrom(id, target, background),
       zoomBy: (id, to) => this.zoom(id, to),
       displayOf: (url) => this.displayOf(url),
+      identity: () => this.prefs.identity,
       answered: (origin, kind) => this.permissions.get(origin)?.[kind],
       remember: (origin, kinds, allow) => this.setPermission(origin, kinds, allow),
       downloads: (list) => {
@@ -327,6 +333,7 @@ export class BrowserService extends EventEmitter {
       profile: known(saved.profile) ? saved.profile : DEFAULT_PROFILE,
       scope: BROWSER_PROFILE_SCOPES.includes(saved.scope!) ? saved.scope! : BROWSER_PREFS.scope,
       projects: Object.fromEntries(Object.entries(saved.projects ?? {}).filter(([, id]) => known(id))),
+      identity: BROWSER_IDENTITIES.includes(saved.identity!) ? saved.identity! : BROWSER_PREFS.identity,
     }
   }
 
@@ -418,6 +425,7 @@ export class BrowserService extends EventEmitter {
     else if (project) delete projects[project.id]
     const next = { ...old, ...rest, projects, ...(home === undefined ? {} : { home: home && this.address(home) }) }
     this.opts.store.setSetting(PREFS_KEY, next)
+    if (next.identity !== old.identity) this.host().identify()
     if (next.zoom !== old.zoom) {
       // 기본값과 같아진 사이트는 이제 기본값을 따른다.
       for (const [host, z] of this.zooms) if (z === next.zoom) this.zooms.delete(host)
