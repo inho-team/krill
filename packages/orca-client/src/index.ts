@@ -127,6 +127,8 @@ export {
   parseAttach,
   parseAvailability,
   parseDevices,
+  parseLogcat,
+  type OrcaLogEntry,
   type OrcaEmulator,
   type OrcaEmuAttach,
   type OrcaEmuAvailability,

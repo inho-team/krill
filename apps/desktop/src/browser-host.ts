@@ -426,6 +426,13 @@ export function createBrowserHost(opts: {
       if (type === 'mouseDown' || type === 'keyDown' || type === 'rawKeyDown')
         p.input = { at: Date.now(), popup: false }
     }
+    if (p.owner === 'user')
+      wc.on('console-message', (e) => {
+        if (pages.get(p.id) !== p) return
+        const at = e.sourceId ? `${e.sourceId.split(/[?#]/)[0]!.split('/').at(-1)}:${e.lineNumber}` : ''
+        const level = e.level === 'warning' ? 'warn' : e.level
+        events?.console(p.id, { level, text: e.message, ...(at ? { from: at } : {}) })
+      })
     wc.on('before-mouse-event', (_e, m) => onInput(m.type))
     wc.on('before-input-event', (_e, k) => onInput(k.type))
     // 닫는 중인 옛 페이지의 늦은 알림이, 같은 번호로 다시 연 페이지의 상태를 덮지 않게 한다.

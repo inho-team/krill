@@ -131,6 +131,7 @@ export function deviceFakes() {
       button: async (_c: OrcaConnection, device: string, name: string) => void rec('button', device, name),
       rotate: async (_c: OrcaConnection, device: string, o: string) => void rec('rotate', device, o),
       type: async (_c: OrcaConnection, device: string, text: string) => void rec('type', device, text),
+      logcat: async () => [],
     },
     adb: (open) =>
       ({

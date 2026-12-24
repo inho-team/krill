@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
-import { BrowserService, type BrowserHost } from './browser.js'
+import { BrowserService, type BrowserHost, type PageConsole } from './browser.js'
 import { BrowserError } from './browser-url.js'
 import { BrowserAgents } from './browser-agent.js'
 import { BrowserScreens } from './browser-screen.js'
@@ -63,6 +63,8 @@ import {
 import { TerminalRelay } from './terminal-relay.js'
 import { Terminals } from './terminals.js'
 import { mountMachineRoutes } from './machine-routes.js'
+import { mountLogRoutes } from './log-routes.js'
+import { LogError, LogService } from './logs.js'
 import { mountWorktreeRoutes } from './worktree-routes.js'
 import { WorktreeService } from './worktree-service.js'
 import { RemoteAccess } from './remote.js'
@@ -150,8 +152,19 @@ export function phoneSettings(store: { getSetting<T>(k: string, f: T): T }) {
 }
 
 export async function startPitterServer(opts: PitterServerOptions): Promise<PitterServer> {
-  const log = opts.log ?? ((line: string) => console.log(`[pitter] ${line}`))
   const deps = opts.orca ?? realOrcaDeps()
+  const logs = new LogService({
+    logcat: (device, lines) => {
+      const local = hosts.summaries().find((h) => h.isLocal)
+      if (!local) throw new LogError('이 컴퓨터의 orca에 연결되지 않았다.')
+      return deps.emulator.logcat(hosts.connection(local.id), device, lines)
+    },
+  })
+  const write = opts.log ?? ((line: string) => console.log(`[pitter] ${line}`))
+  const log = (line: string) => {
+    logs.own(line)
+    write(line)
+  }
   deps.setOrcaClientHome(join(opts.dataDir, 'orca-client'))
   const store = openStore(opts.dataDir)
   const daemons = new DaemonLinks(store, log, opts.daemonFile)
@@ -338,6 +351,8 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
       [port, opts.externalPort ?? 47801, opts.cloudflarePort ?? 47802, opts.cliPort ?? 47803].filter((p) => p > 0),
   })
   browser.on('pages', (snap: BrowserSnapshot) => alerter.onSpaces(snap.spaces))
+  browser.on('pages', (snap: BrowserSnapshot) => logs.keepPages(snap.pages.map((p) => p.id)))
+  browser.on('console', (id: string, m: PageConsole) => logs.page(id, m))
   const assigneeOf = (ticket: string | undefined) => {
     const n = ticket === undefined ? undefined : parseTicketKey(ticket)
     const id = n && tickets.snapshot().tickets.find((t) => t.number === n)?.assigneeId
@@ -459,6 +474,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   mountAdminLockRoutes(app, lock)
   mountWorktreeRoutes(app, worktrees)
   mountMachineRoutes(app, hosts)
+  mountLogRoutes(app, logs)
   mountReviewRoutes(app, review)
   mountComputerRoutes(app, computer)
   mountBrowserRoutes(app, browser, browserAgents, {
@@ -565,6 +581,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
       removeCliConnection(opts.dataDir, cliToken)
       clearInterval(ticker)
       devices.closeAll()
+      logs.close()
       clearInterval(usagePoll)
       await phoneFit.closeAll()
       await cloudflare.close()

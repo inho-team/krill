@@ -127,6 +127,11 @@ export const ServerIcon = (p: P) => (
     <path d="M4 4h16v7H4zM4 13h16v7H4zM8 7.5h.01M8 16.5h.01" />
   </Svg>
 )
+export const LogIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M4 6h2M9 6h11M4 12h2M9 12h11M4 18h2M9 18h7" />
+  </Svg>
+)
 export const DownloadIcon = (p: P) => (
   <Svg {...p}>
     <path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14" />
