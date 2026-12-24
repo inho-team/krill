@@ -115,7 +115,15 @@ export function sessionLayout(storage: Storage, newId: () => string) {
               chat && [chat.sessionId, chat.incarnation, chat.agent].every((v) => typeof v === 'string' && v.length > 0)
                 ? { chat: { sessionId: chat.sessionId, incarnation: chat.incarnation, agent: chat.agent } }
                 : {}
-            return [{ hostId, terminalId, title: term.title ?? '', ...identity }]
+            return [
+              {
+                hostId,
+                terminalId,
+                title: term.title ?? '',
+                ...(term.paneTitle ? { paneTitle: term.paneTitle } : {}),
+                ...identity,
+              },
+            ]
           })
           if (!panes.length) continue
           pending.delete(i)

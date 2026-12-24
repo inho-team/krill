@@ -21,7 +21,12 @@ test('가로와 세로 경계가 섞인 배치에서 사라진 칸만 접는다'
 test('저장한 분할 비율과 선택을 복원하고 제목은 저장하지 않는다', () => {
   localStorage.clear()
   const base = createPitterStore(fakeClient().client).get()
-  const panes = ['a', 'b', 'c'].map((terminalId) => ({ hostId: 'h1', terminalId, title: 'private' }))
+  const panes = ['a', 'b', 'c'].map((terminalId) => ({
+    hostId: 'h1',
+    terminalId,
+    title: 'private',
+    paneTitle: 'private-custom',
+  }))
   sessionLayout(localStorage, () => 'unused').save({
     ...base,
     tabs: [{ kind: 'terminal', id: 'tabs', panes, sizes: [0.24, 0.36, 0.4], layout, shown: 'h1\u0000a' }],
@@ -32,7 +37,10 @@ test('저장한 분할 비율과 선택을 복원하고 제목은 저장하지 �
     {
       ...sampleTree[0]!,
       worktrees: [
-        { ...sampleTree[0]!.worktrees[0]!, terminals: panes.map((p) => ({ id: p.terminalId, title: 'live' })) },
+        {
+          ...sampleTree[0]!.worktrees[0]!,
+          terminals: panes.map((p) => ({ id: p.terminalId, title: 'live', paneTitle: '호스트 제목' })),
+        },
       ],
     },
   ]
@@ -45,6 +53,7 @@ test('저장한 분할 비율과 선택을 복원하고 제목은 저장하지 �
   if (tab?.kind !== 'terminal') throw new Error('터미널을 복원하지 못했다.')
   expect(layoutOf(tab)).toEqual(layout)
   expect(shownPane(tab)?.terminalId).toBe('a')
+  expect(shownPane(tab)?.paneTitle).toBe('호스트 제목')
   localStorage.clear()
 })
 

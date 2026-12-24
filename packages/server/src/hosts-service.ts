@@ -190,7 +190,9 @@ export class HostsService extends EventEmitter {
           ...(w.parentId ? { parentId: w.parentId } : {}),
           ...(w.pinned ? { pinned: true as const } : {}),
           terminals: [
-            ...terminals.filter((t) => t.live && t.worktreeId === w.id).map((t) => ({ id: t.handle, title: t.title })),
+            ...terminals
+              .filter((t) => t.live && t.worktreeId === w.id)
+              .map((t) => ({ id: t.handle, title: t.title, ...(t.paneTitle ? { paneTitle: t.paneTitle } : {}) })),
             ...sessions.filter((s) => s.worktreeId === w.id).map(daemonTerminal),
           ],
         })),

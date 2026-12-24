@@ -16,7 +16,7 @@ export type OrcaWorktree = {
   parentId?: string
   pinned?: true
 }
-export type OrcaTerminal = { handle: string; worktreeId: string; title: string; live: boolean }
+export type OrcaTerminal = { handle: string; worktreeId: string; title: string; paneTitle?: string; live: boolean }
 
 const RepoListShape = z
   .object({
@@ -71,6 +71,7 @@ const TerminalListShape = z
           handle: z.string(),
           worktreeId: z.string(),
           title: z.string().nullish(),
+          paneTitle: z.string().nullish(),
           verdict: z.string().optional(),
           connected: z.boolean().optional(),
         })
@@ -128,6 +129,7 @@ export function parseTerminalsPage(result: unknown): { terminals: OrcaTerminal[]
       handle: t.handle,
       worktreeId: t.worktreeId,
       title: t.title ?? '',
+      ...(t.paneTitle ? { paneTitle: t.paneTitle } : {}),
       live: isLive(t),
     })),
   }
@@ -204,6 +206,17 @@ export async function updateViewport(
     { terminal: handle, client: { id: clientId, type: 'desktop' }, viewport: { cols, rows } },
     ViewportShape,
   )
+}
+
+/** 탭 제목은 유지한다. 빈 문자열을 보내면 해당 칸의 자동 제목으로 돌아간다. */
+export async function setPaneTitle(conn: OrcaConnection, handle: string, title: string) {
+  const result = await callOrca(
+    conn,
+    'terminal.setPaneTitle',
+    { terminal: handle, title: title.trim() },
+    z.object({ paneTitle: z.object({ handle: z.literal(handle), title: z.string().nullable() }) }),
+  )
+  return result.paneTitle.title
 }
 
 export async function closeTerminal(conn: OrcaConnection, handle: string): Promise<void> {

@@ -3,6 +3,7 @@ import { quoteTargets } from './quote-targets.js'
 import { terminalQuote } from './terminal-quote.js'
 import {
   ChevronRight,
+  Pencil,
   Clipboard,
   Copy,
   Eraser,
@@ -33,11 +34,13 @@ type Props = {
   pane: Pane
   chat: ReturnType<typeof useTerminalChat>
   store: PitterStore
+  editTitle: (() => void) | undefined
+  clearTitle(): void
   dismiss(): void
   paste(): void
 }
 
-export function TerminalMenu({ point, term, tab, pane, chat, store, dismiss, paste }: Props) {
+export function TerminalMenu({ point, term, tab, pane, chat, store, dismiss, paste, editTitle, clearTitle }: Props) {
   const { t } = useI18n()
   const box = useRef<HTMLDivElement>(null)
   const { x, y, selection } = point
@@ -51,7 +54,10 @@ export function TerminalMenu({ point, term, tab, pane, chat, store, dismiss, pas
   }
   useLayoutEffect(() => () => clearTimeout(closing.current), [])
   const [choices] = useState(() => quoteTargets(store, pane))
-  const { quote, removed } = useMemo(() => terminalQuote(pane.title, selection), [pane.title, selection])
+  const { quote, removed } = useMemo(
+    () => terminalQuote(pane.paneTitle ?? pane.title, selection),
+    [pane.paneTitle, pane.title, selection],
+  )
   const mac = navigator.platform.startsWith('Mac')
   const multi = tab.panes.length > 1
   const close = () => {
@@ -100,7 +106,7 @@ export function TerminalMenu({ point, term, tab, pane, chat, store, dismiss, pas
       role="menuitem"
       disabled={disabled}
       tabIndex={-1}
-      data-danger={Icon === X || undefined}
+      data-danger={label === t('term.closePane') || undefined}
       onPointerMove={(e) => {
         if (submenu && !closing.current) {
           closing.current = setTimeout(() => {
@@ -227,6 +233,8 @@ export function TerminalMenu({ point, term, tab, pane, chat, store, dismiss, pas
           paneHint('zoom'),
         )}
       <hr />
+      {editTitle && row(Pencil, t('term.setTitle'), editTitle)}
+      {editTitle && pane.paneTitle && row(X, t('term.clearTitle'), clearTitle)}
       {chat.target && row(Copy, t('term.copySession'), () => void copy(chat.target!.sessionId))}
       {row(Copy, t('term.copyId'), () => void copy(pane.terminalId))}
       {multi && (

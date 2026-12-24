@@ -887,6 +887,16 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       }
       if ((m.type === 'agent.setOption' || m.type === 'agent.send') && m.reqId)
         emit({ v: 1, type: 'agent.done', reqId: m.reqId })
+      if (m.type === 'terminal.setPaneTitle') {
+        const { hostId, terminalId, reqId } = m
+        const title = m.title.trim() || null
+        const term = trees[hostId]
+          ?.flatMap((r) => r.worktrees)
+          .flatMap((w) => w.terminals)
+          .find((t) => t.id === terminalId)
+        if (term) term.paneTitle = title ?? undefined
+        emit({ v: 1, type: 'terminal.paneTitle', hostId, terminalId, reqId, title })
+      }
       if (m.type === 'terminal.open')
         emit({ v: 1, type: 'terminal.opened', reqId: m.reqId, hostId: m.hostId, terminalId: `t${++n}` })
       if (m.type === 'terminal.watchChat' && chat?.live) {

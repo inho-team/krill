@@ -106,3 +106,12 @@ test('일반 폴더만 Git 도구에서 제외한다', () => {
   expect(parseRepos({ repos: [{ ...repo, kind: 'folder' }] })[0]?.folderOnly).toBe(true)
   expect(parseRepos({ repos: [{ ...repo, kind: 'git' }] })[0]?.folderOnly).toBeUndefined()
 })
+
+test('탭 제목과 사용자가 입력한 칸 제목을 구분한다', () => {
+  const terminal = { handle: 'h', worktreeId: 'w', title: '셸', connected: true }
+  expect(parseTerminals({ terminals: [{ ...terminal, paneTitle: '작업' }] })[0]).toMatchObject({
+    title: '셸',
+    paneTitle: '작업',
+  })
+  expect(parseTerminals({ terminals: [{ ...terminal, paneTitle: null }] })[0]).not.toHaveProperty('paneTitle')
+})

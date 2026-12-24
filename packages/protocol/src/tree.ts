@@ -3,6 +3,7 @@ import * as z from 'zod'
 export const TreeTerminal = z.object({
   id: z.string(),
   title: z.string(),
+  paneTitle: z.string().optional(),
   /** 셸이 끝나 마지막 화면만 남았다(krill 데몬 터미널). */
   ended: z.literal(true).optional(),
 })

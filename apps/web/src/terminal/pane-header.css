@@ -1,0 +1,183 @@
+.pane-header {
+  --ink: 255 255 255;
+  --title: rgb(var(--ink) / 49%);
+  --selected: rgb(var(--ink) / 58%);
+  --detail: rgb(var(--ink) / 28%);
+  --edit: rgb(var(--ink) / 70%);
+  --fill: rgb(var(--ink) / 4%);
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 24px;
+  gap: 5px;
+  box-sizing: border-box;
+  padding: 0 8px 0 4px;
+  color: var(--title);
+  font:
+    500 11px/24px 'Geist Variable',
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.01em;
+  user-select: none;
+  container-type: inline-size;
+}
+.light .pane-header {
+  --ink: 24 24 27;
+  --title: rgb(var(--ink) / 59%);
+  --selected: rgb(var(--ink) / 60%);
+  --detail: rgb(var(--ink) / 34%);
+  --edit: rgb(var(--ink) / 82%);
+  --fill: rgb(var(--ink) / 5%);
+}
+.pane-header[data-selected='true'] :is(.pane-name, .pane-lead) {
+  color: var(--selected);
+}
+.pane-lead {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  opacity: 0.78;
+}
+.pane-lead i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.pane-lead i[data-state='working'] {
+  background: #37ae71;
+}
+.pane-lead i[data-state='attention'] {
+  background: #e8a737;
+}
+.pane-labels {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 24px;
+  overflow: hidden;
+  align-items: center;
+  align-content: flex-start;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  row-gap: 4px;
+  margin-right: 48px;
+}
+.pane-header:has(.pane-remove) .pane-labels {
+  margin-right: 0;
+}
+.kr .pane-header .pane-name,
+.pane-labels span {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  height: 24px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  letter-spacing: inherit;
+}
+.pane-labels span {
+  flex: 1 0 48px;
+  font-weight: 400;
+  color: var(--detail);
+}
+.pane-header small {
+  color: #e8a737;
+  margin-right: 48px;
+  white-space: nowrap;
+}
+.pane-header:has(small) .pane-labels {
+  margin-right: 0;
+}
+.kr .pane-header .pane-remove {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-left: 48px;
+  opacity: 0;
+}
+.pane-header:has(.pane-remove) small {
+  margin-right: 0;
+}
+.kr .pane-header:is(:hover, :focus-within) .pane-remove {
+  opacity: 1;
+}
+.pane-header[data-editing] {
+  padding: 0;
+}
+.kr .pane-header input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  background: var(--fill);
+  color: var(--edit);
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: 22px;
+  outline: none;
+  border-radius: 0;
+  border: 1px solid var(--line3);
+}
+.kr .pane-header input::placeholder {
+  color: var(--detail);
+}
+[data-terminal-pane]:has(.pane-header) > .terminal-chat {
+  top: 24px;
+}
+[data-terminal-pane]:has(.pane-header) > [data-terminal-search] {
+  top: 24px;
+}
+[data-pane]:has(.pane-header) {
+  container-type: inline-size;
+  container-name: terminal-pane;
+}
+.kr [data-pane]:has(.pane-header) :is(.terminal-switch, .terminal-split) {
+  width: 24px;
+  height: 24px;
+}
+@container terminal-pane (max-width:132px) {
+  .kr [data-pane] :is(.terminal-switch, .terminal-split) {
+    display: none;
+  }
+  .pane-header .pane-labels {
+    margin-right: 0;
+  }
+}
+.kr [data-pane]:has(.pane-header) .terminal-split {
+  right: 8px;
+}
+.kr [data-pane]:has(.pane-header) .terminal-switch {
+  right: 32px;
+}
+.kr [data-pane]:has(.pane-remove) .terminal-split {
+  right: 32px;
+}
+.kr [data-pane]:has(.pane-remove) .terminal-switch {
+  right: 56px;
+}
+.kr [data-pane]:has(.pane-header) :is(.terminal-switch, .terminal-split)::before {
+  display: none;
+}
+.kr [data-pane]:has(.pane-header) :is(.terminal-switch, .terminal-split) svg {
+  stroke-width: 2;
+}
+.kr [data-pane]:has(.pane-header[data-editing]) :is(.terminal-switch, .terminal-split) {
+  display: none;
+}
+@container (max-width:120px) {
+  .pane-header :is(.pane-labels span, small, .pane-remove) {
+    display: none;
+  }
+}
+@container (max-width:64px) {
+  .pane-header .pane-labels {
+    display: none;
+  }
+}

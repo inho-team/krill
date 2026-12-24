@@ -288,6 +288,15 @@ export function createWsHandler(opts: WsOptions) {
           send({ v: 1, type: 'terminal.conversation', reqId, hostId, terminalId, conversation })
           return
         }
+        case 'terminal.setPaneTitle': {
+          const { reqId, hostId, terminalId } = m
+          if (isDaemonTerminal(terminalId)) throw new Error('데몬 터미널에는 제목을 지정할 수 없습니다.')
+          const conn = opts.hosts.connection(hostId)
+          const title = await opts.deps.setPaneTitle(conn, terminalId, m.title)
+          if (opts.hosts.connection(hostId) !== conn) throw new Error('연결이 바뀌었습니다.')
+          send({ v: 1, type: 'terminal.paneTitle', reqId, hostId, terminalId, title })
+          return
+        }
         case 'terminal.open': {
           const terminalId = await opts.terminals.open(m.hostId, m.worktreeId, m.title)
           send({ v: 1, type: 'terminal.opened', reqId: m.reqId, hostId: m.hostId, terminalId })

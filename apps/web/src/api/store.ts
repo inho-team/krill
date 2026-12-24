@@ -98,6 +98,7 @@ class PaneMemory {
   }
 }
 export type Pane = {
+  paneTitle?: string | undefined
   chat?: ChatIdentity | undefined
   worktreeId?: string
   hostId: string
@@ -596,6 +597,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       case 'agent.skillsResult':
       case 'agent.commandsResult':
       case 'agent.olderPage':
+      case 'terminal.paneTitle':
       case 'terminal.conversation':
       case 'agent.created':
       case 'agent.optionsResult':
@@ -764,10 +766,16 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         api.showPane(existing.id, { hostId, terminalId })
         return api.activate(existing.id)
       }
+      const paneTitle = state.trees[hostId]
+        ?.flatMap((r) => r.worktrees)
+        .flatMap((w) => w.terminals)
+        .find((t) => t.id === terminalId)?.paneTitle
       openTab({
         id: newId('tab'),
         kind: 'terminal',
-        panes: [{ hostId, terminalId, title, ...(worktreeId ? { worktreeId } : {}) }],
+        panes: [
+          { hostId, terminalId, title, ...(paneTitle ? { paneTitle } : {}), ...(worktreeId ? { worktreeId } : {}) },
+        ],
         sizes: [1],
       })
     },
@@ -833,6 +841,39 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       const memory = new PaneMemory()
       paneMemory.set(key, memory)
       return memory
+    },
+    setPaneTitle: async ({ hostId, terminalId }: Pane, title: string) => {
+      const tab = findTab(hostId, terminalId)
+      if (!tab || state.disconnected || terminalId.startsWith('krill:')) throw new Error('터미널을 확인할 수 없습니다.')
+      const reqId = newId('req')
+      const result = request(reqId)
+      const timer = setTimeout(
+        () => pendingAgent.get(reqId)?.reject(new Error('제목 변경을 확인하지 못했습니다.')),
+        30000,
+      )
+      try {
+        client.send({ v: 1, type: 'terminal.setPaneTitle', reqId, hostId, terminalId, title })
+        const m = await result
+        if (m.type !== 'terminal.paneTitle' || m.hostId !== hostId || m.terminalId !== terminalId)
+          throw new Error('터미널이 일치하지 않습니다.')
+        if (findTab(hostId, terminalId)?.id !== tab.id) return
+        set({
+          tabs: state.tabs.map((t) =>
+            t.id === tab.id && t.kind === 'terminal'
+              ? {
+                  ...t,
+                  panes: t.panes.map((p) =>
+                    p.hostId === hostId && p.terminalId === terminalId ? { ...p, paneTitle: m.title ?? undefined } : p,
+                  ),
+                }
+              : t,
+          ),
+        })
+        void refreshTree(hostId)
+      } finally {
+        clearTimeout(timer)
+        pendingAgent.delete(reqId)
+      }
     },
     setPaneChat: (pane: Pick<Pane, 'hostId' | 'terminalId'>, chat: ChatIdentity | undefined) => {
       const tab = findTab(pane.hostId, pane.terminalId)
@@ -1827,17 +1868,16 @@ export function tabStatus(tab: Tab, agents: Record<string, AgentSummary[]>): Age
 
 /** 트리에서 읽은 터미널 제목을 탭 이름에 반영한다(빈 제목이면 그대로 둔다). */
 function syncTitles(tabs: Tab[], hostId: string, tree: TreeRepo[]): Tab[] {
-  const titles = new Map<string, string>()
-  for (const repo of tree)
-    for (const w of repo.worktrees) for (const t of w.terminals) if (t.title) titles.set(t.id, t.title)
+  const titles = new Map<string, { title: string; paneTitle?: string | undefined }>()
+  for (const repo of tree) for (const w of repo.worktrees) for (const t of w.terminals) titles.set(t.id, t)
   let changed = false
   const next = tabs.map((tab) => {
     if (tab.kind !== 'terminal' || !tab.panes.some((p) => p.hostId === hostId && titles.has(p.terminalId))) return tab
     const panes = tab.panes.map((p) => {
       const title = p.hostId === hostId ? titles.get(p.terminalId) : undefined
-      if (!title || title === p.title) return p
+      if (!title || ((!title.title || title.title === p.title) && title.paneTitle === p.paneTitle)) return p
       changed = true
-      return { ...p, title }
+      return { ...p, title: title.title || p.title, paneTitle: title.paneTitle }
     })
     return { ...tab, panes }
   })

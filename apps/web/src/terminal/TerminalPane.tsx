@@ -1,3 +1,4 @@
+import { PaneHeader } from './PaneHeader.js'
 import { TerminalMenu } from './TerminalMenu.js'
 import { TerminalChat, useTerminalChat } from './TerminalChat.js'
 import { WebLinksAddon } from '@xterm/addon-web-links'
@@ -7,7 +8,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { TerminalSearch, type SearchState, type SearchHandle } from './TerminalSearch.js'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEventHandler } from 'react'
 import { usePitter, type PitterStore, type TerminalTab, type Pane } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { ShortcutKeys, useKeyLatch } from '../mobile/ShortcutKeys.js'
@@ -57,6 +58,34 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     term: Terminal
     target: typeof chat.target
   }>()
+  const [editing, setEditing] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const desktop = !!tab && !mobile && !phone
+  const canEdit = desktop && !offline && !saving && !pane.terminalId.startsWith('krill:')
+  if (editing && (!active || !canEdit)) setEditing(false)
+  const edit = () => {
+    if (!canEdit || !tab) return
+    store.showPane(tab.id, pane)
+    setSearchOpen(false)
+    setEditing(true)
+  }
+  const finish = (title?: string, restore = false) => {
+    setEditing(false)
+    if (restore) {
+      if (chat.open)
+        ref.current
+          ?.closest('[data-terminal-pane]')
+          ?.querySelector<HTMLTextAreaElement>('.terminal-compose textarea')
+          ?.focus()
+      else termRef.current?.focus()
+    }
+    if (!canEdit || title === undefined || title === (pane.paneTitle ?? '')) return
+    setSaving(true)
+    void store
+      .setPaneTitle(pane, title)
+      .catch(() => store.notify(t('term.titleFailed')))
+      .finally(() => setSaving(false))
+  }
   const pendingPaste = useRef<AbortController | null>(null)
   useEffect(() => {
     const cancel = () => pendingPaste.current?.abort()
@@ -199,7 +228,12 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
   // 다음 프레임에 이전 칸으로 초점을 돌리면 그사이에 선택한 다른 칸의 입력을 가로챈다.
   const wasChat = useRef(false)
   useEffect(() => {
-    if (!chat.open && (focus || (mobile && active && wasChat.current))) termRef.current?.focus()
+    if (
+      !chat.open &&
+      !document.activeElement?.closest('.terminal-menu,.pane-header[data-editing]') &&
+      (focus || (mobile && active && wasChat.current))
+    )
+      termRef.current?.focus()
     wasChat.current = chat.open
   }, [focus, chat.open, mobile, active])
 
@@ -221,11 +255,24 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     return () => cancelAnimationFrame(id)
   }, [light, fontFamily, fontSize])
 
+  const context: MouseEventHandler<HTMLDivElement> = (e) => {
+    if (!tab || mobile || phone || !active || chat.open || !termRef.current) return
+    e.preventDefault()
+    e.stopPropagation()
+    const term = termRef.current
+    const rect = term.textarea?.getBoundingClientRect()
+    const keyboard = !e.clientX && !e.clientY
+    const x = keyboard && rect ? rect.left : e.clientX
+    const y = keyboard && rect ? rect.bottom : e.clientY
+    store.showPane(tab.id, pane)
+    term.focus()
+    setMenu({ x, y, term, target: chat.target, selection: term.getSelection() })
+  }
   return (
     <div
       data-terminal-pane
       onKeyDownCapture={(e) => {
-        if (menu || chat.open || e.altKey || e.nativeEvent.isComposing || e.keyCode === 229) return
+        if (editing || menu || chat.open || e.altKey || e.nativeEvent.isComposing || e.keyCode === 229) return
         const key = e.key.toLowerCase()
         if (!mobile && !phone && e.target === termRef.current?.textarea) {
           if (tab && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
@@ -282,6 +329,21 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       }}
       style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
     >
+      {desktop && (
+        <div style={{ background: chat.open ? 'var(--bg)' : xtermTheme(light).background }}>
+          <PaneHeader
+            pane={pane}
+            store={store}
+            selected={!!focus}
+            agent={chat.target?.agent}
+            editing={editing}
+            edit={edit}
+            canEdit={canEdit}
+            finish={finish}
+            context={context}
+          />
+        </div>
+      )}
       <div
         inert={chat.open}
         style={{
@@ -319,19 +381,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
           <div
             ref={ref}
             data-terminal={pane.terminalId}
-            onContextMenuCapture={(e) => {
-              if (!tab || mobile || phone || !active || chat.open || !termRef.current) return
-              e.preventDefault()
-              e.stopPropagation()
-              const term = termRef.current
-              const rect = term.textarea?.getBoundingClientRect()
-              const keyboard = !e.clientX && !e.clientY
-              const x = keyboard && rect ? rect.left : e.clientX
-              const y = keyboard && rect ? rect.bottom : e.clientY
-              store.showPane(tab.id, pane)
-              term.focus()
-              setMenu({ x, y, term, target: chat.target, selection: term.getSelection() })
-            }}
+            onContextMenuCapture={context}
             style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0 }}
           />
         </div>
@@ -344,6 +394,8 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       </div>
       {menu && tab && active && !chat.open && (
         <TerminalMenu
+          editTitle={canEdit ? edit : undefined}
+          clearTitle={() => finish('', true)}
           point={menu}
           term={menu.term}
           tab={tab}

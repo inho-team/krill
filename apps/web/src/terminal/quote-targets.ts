@@ -110,7 +110,7 @@ export function quoteTargets(store: PitterStore, source: Pane) {
       const disabled = action.disabled || !connected(state)
       targets.push({
         key: JSON.stringify([tab.id, pane.terminalId]),
-        title: tab.panes.length > 1 ? pane.title + ' · ' + (i + 1) : pane.title,
+        title: pane.paneTitle ?? (tab.panes.length > 1 ? pane.title + ' · ' + (i + 1) : pane.title),
         agent: action.identity.agent,
         status: summary?.status ?? 'idle',
         disabled,

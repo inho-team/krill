@@ -27,6 +27,7 @@ export { HostConnection, type HostConnectionOptions, type HostState } from './ho
 export {
   assistantWorktree,
   closeTerminal,
+  setPaneTitle,
   createTerminal,
   listProjectGroups,
   listRepos,
