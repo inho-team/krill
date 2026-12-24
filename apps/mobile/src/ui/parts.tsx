@@ -29,6 +29,7 @@ export function Screen({
   title,
   subtitle,
   fill = false,
+  wide = false,
   sheet = false,
   back,
   linked,
@@ -40,6 +41,8 @@ export function Screen({
   /** 컴퓨터와 워크트리처럼 늘 보여야 하는 곳. */
   subtitle?: string | undefined
   fill?: boolean
+  /** 내용이 화면 너비를 다 쓴다. 제목도 같은 줄에서 시작한다. */
+  wide?: boolean
   /** 아래에서 올라온 화면이다. 위쪽 안전 여백이 필요 없고 닫기로 끝낸다. */
   sheet?: boolean
   back?: boolean
@@ -62,7 +65,11 @@ export function Screen({
       }}
     >
       <View
-        style={[side, COLUMN, { flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: SIZES['space.2'] }]}
+        style={[
+          side,
+          !wide && COLUMN,
+          { flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: SIZES['space.2'] },
+        ]}
       >
         {back && (
           <IconButton name="back" label={t('common.back')} onPress={() => router.back()} style={{ marginLeft: -12 }} />
@@ -97,7 +104,7 @@ export function Screen({
       </View>
       {fill ? (
         <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-          <View style={[side, COLUMN]}>{linked && <ConnectionBanner />}</View>
+          <View style={[side, !wide && COLUMN]}>{linked && <ConnectionBanner />}</View>
           <View style={{ flex: 1 }}>{children}</View>
           {footer}
         </KeyboardAvoidingView>
@@ -147,12 +154,15 @@ export function Button({
   kind = 'secondary',
   busy = false,
   disabled = false,
+  selected,
   onPress,
 }: {
   label: string
   kind?: 'primary' | 'secondary' | 'danger'
   busy?: boolean
   disabled?: boolean
+  /** 여럿 가운데 하나를 고르는 단추에서만 준다. */
+  selected?: boolean
   onPress(): void
 }) {
   const colors = useColors()
@@ -165,7 +175,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: off, busy }}
+      accessibilityState={{ disabled: off, busy, ...(selected === undefined ? {} : { selected }) }}
       disabled={off}
       onPress={onPress}
       style={({ pressed }) => ({
@@ -311,6 +321,9 @@ export function Note({ title, children, action }: { title?: string; children?: s
 
 export const openSession = (s: SessionRef) =>
   router.push({ pathname: '/session/[host]/[id]', params: { host: s.hostId, id: s.sessionId } })
+
+export const openTerminal = (hostId: string, terminalId: string) =>
+  router.push({ pathname: '/terminal/[host]/[id]', params: { host: hostId, id: terminalId } })
 
 /** 12:40처럼 적는다. toLocaleTimeString은 앱 언어가 아니라 기기 설정을 따라 iOS에서 `AM`이 섞인다. */
 const clock = (at: number) =>

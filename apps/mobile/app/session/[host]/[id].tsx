@@ -6,7 +6,7 @@ import { t } from '../../../src/i18n'
 import { gate } from '../../../src/state/press'
 import { findSession, sessionStatus, whoIs, type SessionRef } from '../../../src/state/views'
 import { Composer } from '../../../src/ui/composer'
-import { Note, Screen, StatusLabel } from '../../../src/ui/parts'
+import { Button, Note, openTerminal, Screen, StatusLabel } from '../../../src/ui/parts'
 import { TalkList } from '../../../src/ui/talk'
 import { Text } from '../../../src/ui/theme'
 
@@ -23,11 +23,14 @@ export default function Session() {
     subtitle: [who.host, who.branch, s?.model ?? s?.agent].filter(Boolean).join(' · '),
     ...(s ? { action: <StatusLabel status={sessionStatus(lists, s)} /> } : {}),
   }
-  if (s?.terminalId !== undefined)
+  const terminalId = s?.terminalId
+  if (s && terminalId !== undefined)
     return (
       <Screen {...head}>
         {s.lastMessage && <Text selectable>{s.lastMessage}</Text>}
-        <Note>{t('talk.terminal')}</Note>
+        <Note action={<Button kind="primary" label={t('term.show')} onPress={() => openTerminal(host, terminalId)} />}>
+          {t('talk.terminal')}
+        </Note>
       </Screen>
     )
   return <Chat key={`${host}/${id}`} session={session} head={head} />

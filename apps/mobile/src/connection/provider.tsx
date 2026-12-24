@@ -39,6 +39,8 @@ export type Connection = {
   /** 이 폰의 등록을 해제한다. 서버에 닿지 않아 폰에서만 지웠으면 false다. */
   leave(): Promise<boolean>
   retry(): void
+  /** 컴퓨터 하나의 저장소 목록을 지금 다시 읽는다. */
+  reload(hostId: string): void
   /** 대화 구독과 요청. 연결이 바뀌어도 같은 것을 쓴다. */
   live: Live
 }
@@ -87,6 +89,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   const [problem, setProblem] = useState<string>()
   // 렌더와 상관없이 지금 연결만 가리킨다.
   const linkRef = useRef<ServerLink>(undefined)
+  const reloadRef = useRef<(hostId: string) => void>(undefined)
   const [live] = useState(() => new Live())
   const credentials = session.kind === 'paired' ? session.credentials : undefined
 
@@ -126,6 +129,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       }
       tree(fetch, credentials, hostId).then(put, () => put())
     }
+    reloadRef.current = loadTree
     const l = new ServerLink(
       { check: () => check(fetch, credentials), socket: () => openSocket(credentials) },
       {
@@ -181,6 +185,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       l.stop()
       live.closed()
       linkRef.current = undefined
+      reloadRef.current = undefined
     }
   }, [credentials, forget, live])
 
@@ -208,6 +213,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         return told
       },
       retry: () => linkRef.current?.retryNow(),
+      reload: (hostId) => reloadRef.current?.(hostId),
       live,
     }),
     [session, phase, lists, seenAt, problem, credentials, forget, live],

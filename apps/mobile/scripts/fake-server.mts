@@ -2,6 +2,7 @@
 // 실행: pnpm --filter @pitter/mobile fake-server
 // 조작: curl -X POST http://127.0.0.1:47990/<code|revoke|need|calm|cut|join|ask|mute>
 // 대화는 아래 talks에 있다. 승인 하나를 허용하면 바로 다음 승인이 온다(두 번 누름 확인).
+import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { createServer, type IncomingMessage } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -13,6 +14,7 @@ import {
   type DeviceSummary,
   type TeamsSnapshot,
 } from '@pitter/protocol'
+import type { TerminalStreamSink } from '@pitter/orca-client'
 import WebSocket from 'ws'
 import { startPitterServer } from '../../../packages/server/src/index.js'
 import { fakeOrca } from '../../../packages/server/test/fake-orca.js'
@@ -35,6 +37,43 @@ const talkOf = (id: string): AgentItem[] => {
   store.set(id, all)
   return all
 }
+/** 터미널마다 진짜 셸을 연다. Python이 pty를 만든다. 실제 홈 폴더의 설정은 읽지 않는다. */
+type Shell = { child: ChildProcess; past: string; sinks: Set<TerminalStreamSink>; size: Size; tty?: string }
+type Size = { cols: number; rows: number }
+const shells = new Map<string, Shell>()
+const shellHome = mkdtempSync(join(tmpdir(), 'pitter-shell-'))
+const resize = (s: Shell, size: Size) => {
+  s.size = size
+  if (s.tty) execFile('stty', ['-f', s.tty, 'cols', String(size.cols), 'rows', String(size.rows)], () => undefined)
+}
+const shell = (id: string): Shell => {
+  const old = shells.get(id)
+  if (old) return old
+  const env = { HOME: shellHome, PATH: process.env.PATH, TERM: 'xterm-256color', LANG: 'ko_KR.UTF-8', PS1: '%1~ %# ' }
+  const child = spawn('python3', ['-c', 'import pty; pty.spawn(["/bin/zsh", "-f"])'], { cwd: shellHome, env })
+  const s: Shell = { child, past: '', sinks: new Set(), size: { cols: 80, rows: 24 } }
+  shells.set(id, s)
+  const text = new TextDecoder()
+  child.stdout.on('data', (d: Buffer) => {
+    const data = text.decode(d, { stream: true })
+    s.past = (s.past + data).slice(-200_000)
+    for (const sink of s.sinks) sink.onData(data)
+  })
+  child.on('exit', () => {
+    shells.delete(id)
+    for (const sink of s.sinks) sink.onEnd({ reason: 'end' })
+  })
+  setTimeout(() => {
+    execFile('sh', ['-c', `ps -o tty= -p $(pgrep -P ${child.pid})`], (_e, out) => {
+      if (!out.trim()) return
+      s.tty = `/dev/${out.trim()}`
+      resize(s, s.size)
+    })
+  }, 300)
+  return s
+}
+let nextTerminal = 0
+const extra: { handle: string; worktreeId: string; title: string; live: true }[] = []
 const working = new Set(['release'])
 const push = (id: string, item: AgentItem) => {
   const all = talkOf(id)
@@ -47,6 +86,30 @@ const push = (id: string, item: AgentItem) => {
 /** 답이 다 풀린 세션은 다시 일한다. */
 const settle = () => publish((s) => s)
 const fake = fakeOrca({
+  openTerminalStream: async (_c, handle, opts, sink) => {
+    const s = shell(handle)
+    s.sinks.add(sink)
+    setTimeout(() => sink.onSnapshot({ serialized: s.past, cols: opts.cols, rows: opts.rows }), 100)
+    return { close: () => s.sinks.delete(sink) } as never
+  },
+  sendInput: async (_c, handle, data) => {
+    console.log(`입력 ${handle} ${JSON.stringify(data)}`)
+    shell(handle).child.stdin!.write(data)
+  },
+  resizeForClient: async (_c, handle, _id, size) => {
+    const s = shell(handle)
+    if (size !== 'restore') resize(s, size)
+    return { mode: size === 'restore' ? 'desktop-fit' : 'mobile-fit', ...s.size } as never
+  },
+  createTerminal: async (_c, worktreeId) => {
+    const handle = `new-terminal-${++nextTerminal}`
+    extra.push({ handle, worktreeId, title: `zsh ${nextTerminal}`, live: true })
+    return { handle }
+  },
+  closeTerminal: async (_c, handle) => {
+    extra.splice(0, extra.length, ...extra.filter((x) => x.handle !== handle))
+    shells.get(handle)?.child.kill()
+  },
   createAgentSession: async (_c: unknown, a: { text: string; worktreeId: string; agent: string }) => {
     const sessionId = nextSession || `new-${++opened}`
     if (!nextSession) {
@@ -125,12 +188,14 @@ fake.deps.listWorktrees = async (conn) => ({
     r.worktrees.map((w) => ({ id: w.id, repoId: r.id, branch: w.branch, path: `/p/${w.id}`, isMain: w.isMain })),
   ),
 })
-fake.deps.listTerminals = async (conn) =>
-  trees[nameOf(conn)]!.flatMap((r) =>
+fake.deps.listTerminals = async (conn) => [
+  ...trees[nameOf(conn)]!.flatMap((r) =>
     r.worktrees.flatMap((w) =>
       w.terminals.map((x) => ({ handle: x.id, worktreeId: w.id, title: x.title, live: true })),
     ),
-  )
+  ),
+  ...(nameOf(conn) === 'laptop' ? extra : []),
+]
 
 const server = await startPitterServer({
   dataDir: mkdtempSync(join(tmpdir(), 'pitter-fake-')),

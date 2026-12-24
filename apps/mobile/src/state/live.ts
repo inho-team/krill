@@ -4,6 +4,7 @@ import type {
   AgentQueue,
   AnswerOutcome,
   ClientMessage,
+  HostSummary,
   PendingAsk,
   QueueAction,
   ServerMessage,
@@ -32,11 +33,8 @@ export class LiveError extends Error {
   }
 }
 
-type Bare<M> = M extends { v: 1; reqId: string }
-  ? Omit<M, 'v' | 'reqId'>
-  : M extends { v: 1 }
-    ? Omit<M, 'v' | 'reqId'>
-    : never
+type Bare<M> = M extends { v: 1 } ? Omit<M, 'v' | 'reqId'> : never
+type Follower = { closed(): void; receive(m: ServerMessage): void }
 type Entry = {
   ref: SessionRef
   users: number
@@ -64,14 +62,17 @@ export const refKey = (r: SessionRef) => `${r.hostId}\u0000${r.sessionId}`
  * 끊기면 답을 기다리던 요청은 '모름'으로 끝낸다. 자동으로 다시 보내지 않는다.
  */
 export class Live {
+  /** 마지막으로 받은 컴퓨터 목록. 끊기면 비운다. */
+  hosts: HostSummary[] = []
   /** 답을 기다리는 질문과 승인. 서버가 이 기능을 모르면 undefined로 남는다. */
   asks: PendingAsk[] | undefined
   private readonly entries = new Map<string, Entry>()
   private readonly waiting = new Map<string, Waiting>()
   private readonly listeners = new Set<() => void>()
   private readonly connected = new Set<string>()
+  private readonly followers = new Set<Follower>()
   /** 연결이 열려 있을 때만 있다. */
-  private post: ((m: ClientMessage) => boolean) | undefined
+  private channel: ((m: ClientMessage) => boolean) | undefined
   private serial = 0
 
   readonly subscribe = (fn: () => void): (() => void) => {
@@ -79,24 +80,41 @@ export class Live {
     return () => void this.listeners.delete(fn)
   }
 
+  /** 터미널처럼 받은 메시지를 스스로 다루는 화면을 잇는다. */
+  join(f: Follower): () => void {
+    this.followers.add(f)
+    return () => void this.followers.delete(f)
+  }
+
+  /** 답을 기다리지 않는 메시지를 보낸다. 끊겨 있으면 보내지 않고 false다. */
+  post(m: ClientMessage): boolean {
+    return this.channel?.(m) ?? false
+  }
+
+  nextId(): string {
+    return `m${++this.serial}`
+  }
+
   talk(ref: SessionRef): Talk {
     return this.entries.get(refKey(ref))?.talk ?? EMPTY_TALK
   }
 
   opened(post: (m: ClientMessage) => boolean): void {
-    this.post = post
+    this.channel = post
     this.connected.clear()
     post({ v: 1, type: 'asks.watch', on: true })
   }
 
   closed(): void {
-    this.post = undefined
+    this.channel = undefined
+    this.hosts = []
     for (const [id, w] of this.waiting) {
       this.waiting.delete(id)
       clearTimeout(w.timer)
       w.fail(new LiveError('outcome_unknown'))
     }
     for (const e of this.entries.values()) this.detached(e)
+    for (const f of this.followers) f.closed()
     this.changed()
   }
 
@@ -129,11 +147,13 @@ export class Live {
       if (--entry.users > 0) return
       clearTimeout(entry.timer)
       this.entries.delete(k)
-      this.post?.({ v: 1, type: 'agent.detach', ...entry.ref })
+      this.post({ v: 1, type: 'agent.detach', ...entry.ref })
     }
   }
 
   receive(m: ServerMessage): void {
+    if (m.type === 'hosts.changed') this.hosts = m.hosts
+    for (const f of this.followers) f.receive(m)
     switch (m.type) {
       case 'hosts.changed':
         for (const h of m.hosts) {
@@ -150,6 +170,8 @@ export class Live {
       case 'agent.done':
       case 'agent.created':
       case 'agent.optionsResult':
+      case 'terminal.opened':
+      case 'terminal.closed':
         return this.settle(m.reqId, (w) => w.done(m))
       case 'error': {
         if (!m.reqId) return
@@ -197,7 +219,7 @@ export class Live {
   }
 
   stop(ref: SessionRef): boolean {
-    return this.post?.({ v: 1, type: 'agent.stop', ...only(ref) }) ?? false
+    return this.post({ v: 1, type: 'agent.stop', ...only(ref) })
   }
 
   approve(ref: SessionRef, item: AgentItem, optionId: string): Promise<AnswerOutcome> {
@@ -232,6 +254,18 @@ export class Live {
     return created(await this.request({ type: 'agent.assistant', hostId, text }, CREATE_MS))
   }
 
+  /** 워크트리에 새 터미널을 연다. */
+  async openTerminal(hostId: string, worktreeId: string): Promise<string> {
+    const m = await this.request({ type: 'terminal.open', hostId, worktreeId })
+    if (m.type !== 'terminal.opened') throw new LiveError('outcome_unknown')
+    return m.terminalId
+  }
+
+  /** 터미널을 끝낸다. 안에서 돌던 것도 멈춘다. */
+  async closeTerminal(hostId: string, terminalId: string): Promise<void> {
+    await this.request({ type: 'terminal.close', hostId, terminalId })
+  }
+
   private request(m: Bare<ClientMessage>, ms = ANSWER_MS): Promise<ServerMessage> {
     const reqId = this.nextId()
     return new Promise((done, fail) => {
@@ -240,7 +274,7 @@ export class Live {
         fail(new LiveError('outcome_unknown'))
       }, ms)
       this.waiting.set(reqId, { done, fail, timer })
-      if (this.post?.({ v: 1, reqId, ...m } as ClientMessage)) return
+      if (this.post({ v: 1, reqId, ...m } as ClientMessage)) return
       // 보내지 않은 것은 확실하다.
       this.settle(reqId, (w) => w.fail(new LiveError('offline')))
     })
@@ -254,13 +288,9 @@ export class Live {
     end(w)
   }
 
-  private nextId(): string {
-    return `m${++this.serial}`
-  }
-
   private attach(e: Entry): void {
     clearTimeout(e.timer)
-    if (!this.post || !this.connected.has(e.ref.hostId)) return
+    if (!this.channel || !this.connected.has(e.ref.hostId)) return
     e.attaching = this.nextId()
     this.post({ v: 1, type: 'agent.attach', reqId: e.attaching, ...e.ref })
   }
