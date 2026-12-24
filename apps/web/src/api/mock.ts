@@ -1,3 +1,4 @@
+import { mockMcp } from './mock-mcp.js'
 import type { VisibilityFields } from '@pitter/protocol'
 import { isLaunchAction } from '@pitter/protocol'
 import { mockSchedule, mockCalendar } from './mock-schedule.js'
@@ -540,7 +541,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           allowed: ['codex', 'claude'],
           items: [
             {
-              id: 'demo',
+              id: 'demo-docs',
               name: 'Documentation',
               scope: {
                 later: true,
@@ -961,6 +962,10 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       tools: async (id, page) => structuredClone(catalog(id)[page]),
       changeTool: async (id, e) => {
         const all = catalog(id)
+        if (e.kind === 'mcpManage') {
+          if (all.mcp.page !== 'mcp') throw new Error('page')
+          return structuredClone(mockMcp(all.mcp, e.action))
+        }
         if (
           e.kind === 'sshAdd' ||
           e.kind === 'sshUpdate' ||
@@ -1218,7 +1223,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         if (a.page === 'integrations' && e.kind === 'selectService') a.items[0]!.selected = e.id
         if (a.page === 'account' && e.kind === 'organization') a.current = e.id
         if (a.page === 'mcp') {
-          const s = a.items[0]!
+          const s = a.items.find((i) => 'id' in e && i.id === e.id)!
           if (e.kind === 'workspace' && s.scope) {
             if (e.target === null) s.scope.later = e.enabled
             else for (const p of s.scope.projects) if (p.id === e.target) p.enabled = e.enabled

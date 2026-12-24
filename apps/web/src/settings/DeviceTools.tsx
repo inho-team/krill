@@ -1,3 +1,4 @@
+import { McpManager, type McpMode } from './McpManager.js'
 import { PluginPanel } from './PluginPanel.js'
 import { AutomationPanel } from './AutomationPanel.js'
 import { SshPanel } from './SshPanel.js'
@@ -37,6 +38,7 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
   const [label, name] = useState('')
   const [query, search] = useState('')
   const [limit, more] = useState(30)
+  const [manager, manage] = useState<McpMode>()
   const [pending, ask] = useState<{ id: string; action: string; edit: ToolChange }>()
   useEffect(() => {
     let live = true
@@ -90,6 +92,26 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
       </div>
     )
   if (!data) return <p role="status">{t('settings.toolWait')}</p>
+  if (data.page === 'mcp' && manager)
+    return (
+      <McpManager
+        mode={manager}
+        page={data}
+        close={(next) => {
+          if (next) {
+            set(next)
+            search('')
+            more(30)
+          }
+          manage(undefined)
+        }}
+        submit={async (action) => {
+          const next = await client.changeTool(id, { kind: 'mcpManage', action })
+          if (next.page !== 'mcp') throw new Error('page')
+          return next
+        }}
+      />
+    )
   if (data.page === 'automations')
     return (
       <AutomationPanel
@@ -180,7 +202,25 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
         </p>
       )}
 
-      {data.page === 'mcp' && <p>{t('settings.toolFiles')}</p>}
+      {data.page === 'mcp' && (
+        <>
+          <p>{t('settings.toolFiles')}</p>
+          <div className="cleanup-actions">
+            <button disabled={busy || !!pending} onClick={() => manage({ op: 'add' })}>
+              {t('settings.mcpAdd')}
+            </button>
+            <button disabled={busy || !!pending} onClick={() => manage({ op: 'discover' })}>
+              {t('settings.mcpDiscover')}
+            </button>
+            <button disabled={busy || !!pending} onClick={() => manage({ op: 'sessions' })}>
+              {t('settings.mcpSessions')}
+            </button>
+            <button disabled={busy || !!pending} onClick={() => manage({ op: 'files' })}>
+              {t('settings.mcpFiles')}
+            </button>
+          </div>
+        </>
+      )}
       {data.page === 'links' && <p>{t('settings.linkScope')}</p>}
       {data.page === 'permissions' && <p>{t('settings.permissionInfo')}</p>}
       {data.page === 'emulator' && <p>{t('settings.emulatorInfo')}</p>}
@@ -330,97 +370,132 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
           data.items.map((i) =>
             row(
               i,
-              local(i.transport),
-              i.locked ? (
-                locked
-              ) : (
-                <div className="tool-agents">
-                  {McpAgent.options.map((agent) => (
-                    <label key={agent}>
-                      <input
-                        type="checkbox"
-                        disabled={!data.allowed.includes(agent) || busy || !!pending}
-                        checked={!i.agentsOff.includes(agent) && data.allowed.includes(agent)}
-                        onChange={(e) =>
-                          ask({
-                            id: i.id,
-                            action: agent + ' · ' + toggle(!e.target.checked),
-                            edit: { kind: 'agent', id: i.id, agent, enabled: e.target.checked },
-                          })
-                        }
-                      />
-                      {agent}
-                    </label>
-                  ))}
-                  {i.transport === 'command' && (
-                    <label>
-                      <input
-                        type="checkbox"
+              [
+                local(i.transport),
+                i.keyMissing
+                  ? t('settings.mcpKeyMissing')
+                  : i.signIn?.state === 'lost'
+                    ? t('settings.mcpLost')
+                    : i.signIn && local(i.signIn.state),
+                i.signIn?.limited && t('settings.mcpLimited'),
+              ]
+                .filter(Boolean)
+                .join(' · '),
+              <>
+                {!i.plugin && (
+                  <div className="cleanup-actions">
+                    {i.signIn && !i.keyMissing && (
+                      <button
                         disabled={busy || !!pending}
-                        checked={i.sharedProcess}
-                        onChange={(e) =>
-                          ask({
-                            id: i.id,
-                            action: t('settings.sharedProcess') + ' · ' + toggle(i.sharedProcess),
-                            edit: { kind: 'shared', id: i.id, enabled: e.target.checked },
-                          })
-                        }
-                      />
-                      {t('settings.sharedProcess')}
-                    </label>
-                  )}
-                  <div className="mcp-projects">
-                    {i.scope ? (
-                      <details>
-                        <summary>
-                          {t('settings.mcpWorkspaces')} · {i.scope.projects.filter((p) => p.enabled).length} /{' '}
-                          {i.scope.projects.length}
-                        </summary>
-                        <label>
-                          <span>
-                            {t('settings.mcpLater')}
-                            <small>{t('settings.mcpKeep')}</small>
-                          </span>
-                          <input
-                            type="checkbox"
-                            disabled={busy || !!pending}
-                            aria-label={t('settings.mcpLater')}
-                            checked={i.scope.later}
-                            onChange={(e) =>
-                              ask({
-                                id: i.id,
-                                action: t('settings.mcpLater') + ' · ' + toggle(!e.target.checked),
-                                edit: { kind: 'workspace', id: i.id, target: null, enabled: e.target.checked },
-                              })
-                            }
-                          />
-                        </label>
-                        <div className="mcp-catalog">
-                          {i.scope.projects.map((p) => (
-                            <label key={p.id}>
-                              <span>{p.name}</span>
-                              <input
-                                type="checkbox"
-                                checked={p.enabled}
-                                disabled={busy || !!pending}
-                                onChange={(e) =>
-                                  ask({
-                                    id: i.id,
-                                    action: p.name + ' · ' + toggle(!e.target.checked),
-                                    edit: { kind: 'workspace', id: i.id, target: p.id, enabled: e.target.checked },
-                                  })
-                                }
-                              />
-                            </label>
-                          ))}
-                        </div>
-                      </details>
-                    ) : (
-                      <small>{t('settings.mcpMissing')}</small>
+                        onClick={() => manage({ op: i.signIn?.state === 'signed-in' ? 'logout' : 'login', item: i })}
+                      >
+                        {t(i.signIn.state === 'signed-in' ? 'settings.mcpLogout' : 'settings.mcpLogin')}
+                      </button>
                     )}
+                    {!i.locked && (
+                      <button disabled={busy || !!pending} onClick={() => manage({ op: 'check', item: i })}>
+                        {t('settings.mcpCheck')}
+                      </button>
+                    )}
+                    <button disabled={busy || !!pending} onClick={() => manage({ op: 'details', item: i })}>
+                      {t('settings.quickEdit')}
+                    </button>
+                    <button disabled={busy || !!pending} onClick={() => manage({ op: 'remove', item: i })}>
+                      {t('settings.quickDelete')}
+                    </button>
                   </div>
-                </div>
-              ),
+                )}
+                {i.locked ? (
+                  locked
+                ) : (
+                  <div className="tool-agents">
+                    {McpAgent.options.map((agent) => (
+                      <label key={agent}>
+                        <input
+                          type="checkbox"
+                          disabled={!data.allowed.includes(agent) || busy || !!pending}
+                          checked={!i.agentsOff.includes(agent) && data.allowed.includes(agent)}
+                          onChange={(e) =>
+                            ask({
+                              id: i.id,
+                              action: agent + ' · ' + toggle(!e.target.checked),
+                              edit: { kind: 'agent', id: i.id, agent, enabled: e.target.checked },
+                            })
+                          }
+                        />
+                        {agent}
+                      </label>
+                    ))}
+                    {i.transport === 'command' && (
+                      <label>
+                        <input
+                          type="checkbox"
+                          disabled={busy || !!pending}
+                          checked={i.sharedProcess}
+                          onChange={(e) =>
+                            ask({
+                              id: i.id,
+                              action: t('settings.sharedProcess') + ' · ' + toggle(i.sharedProcess),
+                              edit: { kind: 'shared', id: i.id, enabled: e.target.checked },
+                            })
+                          }
+                        />
+                        {t('settings.sharedProcess')}
+                      </label>
+                    )}
+                    <div className="mcp-projects">
+                      {i.scope ? (
+                        <details>
+                          <summary>
+                            {t('settings.mcpWorkspaces')} · {i.scope.projects.filter((p) => p.enabled).length} /{' '}
+                            {i.scope.projects.length}
+                          </summary>
+                          <label>
+                            <span>
+                              {t('settings.mcpLater')}
+                              <small>{t('settings.mcpKeep')}</small>
+                            </span>
+                            <input
+                              type="checkbox"
+                              disabled={busy || !!pending}
+                              aria-label={t('settings.mcpLater')}
+                              checked={i.scope.later}
+                              onChange={(e) =>
+                                ask({
+                                  id: i.id,
+                                  action: t('settings.mcpLater') + ' · ' + toggle(!e.target.checked),
+                                  edit: { kind: 'workspace', id: i.id, target: null, enabled: e.target.checked },
+                                })
+                              }
+                            />
+                          </label>
+                          <div className="mcp-catalog">
+                            {i.scope.projects.map((p) => (
+                              <label key={p.id}>
+                                <span>{p.name}</span>
+                                <input
+                                  type="checkbox"
+                                  checked={p.enabled}
+                                  disabled={busy || !!pending}
+                                  onChange={(e) =>
+                                    ask({
+                                      id: i.id,
+                                      action: p.name + ' · ' + toggle(!e.target.checked),
+                                      edit: { kind: 'workspace', id: i.id, target: p.id, enabled: e.target.checked },
+                                    })
+                                  }
+                                />
+                              </label>
+                            ))}
+                          </div>
+                        </details>
+                      ) : (
+                        <small>{t('settings.mcpMissing')}</small>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </>,
             ),
           )}
       </div>

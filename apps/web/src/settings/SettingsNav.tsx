@@ -94,7 +94,22 @@ const pages = {
       'pluginUpdate',
     ],
   },
-  mcp: { icon: WrenchIcon, items: ['sharedProcess', 'mcpWorkspaces', 'mcpLater'] },
+  mcp: {
+    icon: WrenchIcon,
+    items: [
+      'sharedProcess',
+      'mcpWorkspaces',
+      'mcpLater',
+      'mcpFiles',
+      'mcpAdd',
+      'mcpCheck',
+      'mcpSessions',
+      'mcpDiscover',
+      'mcpLogin',
+      'mcpHeaders',
+      'mcpEnv',
+    ],
+  },
   automations: {
     icon: LayersIcon,
     items: [

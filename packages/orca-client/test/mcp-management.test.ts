@@ -1,0 +1,164 @@
+import { beforeEach, expect, test, vi } from 'vitest'
+import { mcpReturnQuery, type McpOperation } from '@pitter/protocol'
+import { callOrca, type OrcaConnection } from '../src/rpc.js'
+import { manageMcp } from '../src/mcp-management.js'
+vi.mock('../src/rpc.js', () => ({ callOrca: vi.fn() }))
+const rpc = vi.mocked(callOrca)
+const responses: unknown[] = []
+const conn: OrcaConnection = {}
+const invoke = (e: McpOperation) => manageMcp(conn, e)
+const target = { id: 'server01', name: 'demo' }
+const item = {
+  ...target,
+  transport: 'http',
+  agentsOff: [],
+  sharedProcess: false,
+  signIn: { state: 'signed-out' },
+  detail: 'secret',
+}
+const list = { servers: [item], agentFiles: { cursor: false } }
+const version = 'a'.repeat(64)
+const detail = {
+  id: target.id,
+  version,
+  server: {
+    name: target.name,
+    url: 'https://example.org/secret',
+    headers: [{ key: 'Authorization', configured: true, value: 'secret' }],
+  },
+}
+const attempt = {
+  state: 'waiting',
+  flowId: 'private-flow',
+  authorizationUrl: 'https://example.org/auth?state=demo',
+  redirectUri: 'http://127.0.0.1:5000/callback',
+  expiresAt: Date.now() + 600000,
+}
+beforeEach(() => {
+  responses.length = 0
+  rpc.mockReset().mockImplementation(async (_c, _m, _p, schema) => schema.parse(responses.shift()))
+})
+test('붙여넣기 결과가 바뀌거나 작업 공간이 숨겨졌으면 등록하지 않는다', async () => {
+  const servers = [{ name: 'demo', transport: 'http' as const, detail: 'secret' }]
+  const e = { op: 'add' as const, source: 'https://example.org', preview: servers, workspace: 'repo' }
+  responses.push({ servers: [{ ...servers[0], name: 'demo-2' }] })
+  await expect(invoke(e)).rejects.toThrow()
+  const repo = { id: 'repo', displayName: 'Demo' }
+  responses.push({ servers }, list, { repos: [{ ...repo, hiddenAt: 1 }] }, { folderWorkspaces: [] })
+  await expect(invoke(e)).rejects.toThrow()
+  responses.push({ servers }, list, { repos: [repo] }, { folderWorkspaces: [] }, {}, list)
+  await invoke(e)
+  expect(rpc.mock.calls.filter((c) => c[1] === 'mcpServers.add').map((c) => c[2])).toEqual([
+    { source: e.source, workspaces: { later: false, on: ['repo'], off: [] } },
+  ])
+})
+test('저장된 명령과 주소, 키 값을 노출하지 않고 변경된 대상에는 키를 전달하지 않는다', async () => {
+  responses.push(list, detail, list)
+  const view = await invoke({ ...target, op: 'details' })
+  expect(JSON.stringify(view)).not.toContain('secret')
+  expect(view.details?.keys).toEqual([{ key: 'Authorization', configured: true }])
+  const edit = {
+    ...target,
+    op: 'update' as const,
+    newName: 'docs',
+    version,
+    secrets: [{ key: 'Authorization', keep: true as const }],
+  }
+  responses.push(list, detail, list, { ...detail, version: 'b'.repeat(64) }, list, detail, {}, list)
+  await expect(invoke({ ...edit, location: { url: 'https://other.example.org' } })).rejects.toThrow()
+  await expect(invoke(edit)).rejects.toThrow()
+  await invoke(edit)
+  expect(rpc.mock.calls.filter((c) => c[1] === 'mcpServers.update').map((c) => c[2])).toEqual([
+    {
+      id: target.id,
+      version,
+      config: { url: detail.server.url, transport: 'http', name: 'docs', headers: edit.secrets },
+    },
+  ])
+})
+test('로그인은 반환 주소와 상태를 확인하고 요청한 기기에서 한 번만 완료한다', async () => {
+  responses.push(list, list, attempt, { ...attempt, state: 'done' }, list)
+  const result = await invoke({ ...target, op: 'login' })
+  expect(JSON.stringify(result)).not.toContain('private-flow')
+  const login = result.login!
+  const query = 'code=test&state=demo'
+  for (const bad of [
+    'https://example.org/callback?' + query,
+    login.redirectUri + '?state=other',
+    login.redirectUri + '?' + query + '&state=demo',
+    login.redirectUri + '?' + query + '#x',
+  ])
+    expect(mcpReturnQuery(bad, login)).toBeNull()
+  expect(mcpReturnQuery(login.redirectUri + '?' + query, login)).toBe(query)
+  const finish = { op: 'finish' as const, token: login.token, query }
+  await expect(manageMcp({}, finish)).rejects.toThrow()
+  await expect(invoke({ ...finish, query: 'state=wrong' })).rejects.toThrow()
+  expect((await invoke(finish)).loginFailed).toBe(false)
+  await expect(invoke(finish)).rejects.toThrow()
+  expect(rpc.mock.calls[3]?.slice(1, 3)).toEqual(['mcpServers.signIn.finish', { flowId: attempt.flowId, query }])
+})
+test('취소된 로그인과 안전하지 않은 로그인 주소를 거부한다', async () => {
+  responses.push(list, list, attempt, {}, list, list, list, { ...attempt, authorizationUrl: 'javascript:void(0)' })
+  const login = (await invoke({ ...target, op: 'login' })).login!
+  await invoke({ op: 'cancel', token: login.token })
+  await expect(invoke({ op: 'finish', token: login.token, query: 'state=demo' })).rejects.toThrow()
+  await expect(invoke({ ...target, op: 'login' })).rejects.toThrow()
+})
+test('이동 직전 원본의 삭제 범위를 확인하고 설정 파일 경로를 노출하지 않는다', async () => {
+  const entry = {
+    name: 'demo',
+    transport: 'command' as const,
+    agents: ['claude', 'cursor'],
+    removesFrom: ['claude'],
+    key: 'opaque',
+    movable: true,
+    projectNames: [],
+  }
+  const found = { servers: [{ ...entry, detail: 'secret', files: ['secret'] }] }
+  responses.push(found, list, found, found, {}, list)
+  const result = await invoke({ op: 'discover' })
+  expect(JSON.stringify(result)).not.toContain('secret')
+  await expect(invoke({ op: 'move', entry: { ...entry, removesFrom: ['cursor'] } })).rejects.toThrow()
+  await invoke({ op: 'move', entry })
+  expect(rpc.mock.calls.filter((c) => c[1] === 'mcpServers.move').map((c) => c[2])).toEqual([
+    { key: 'opaque', agents: ['claude'] },
+  ])
+})
+test('플러그인 서버는 변경하지 않고 검사할 서버와 에이전트를 한정한다', async () => {
+  responses.push({ ...list, servers: [{ ...item, plugin: { key: 'test' } }] }, list, {
+    problems: { server01: { kind: 'failed', detail: 'secret' } },
+  })
+  await expect(invoke({ ...target, op: 'remove' })).rejects.toThrow()
+  const result = await invoke({
+    ...target,
+    op: 'check',
+    token: crypto.randomUUID(),
+    transport: 'http',
+    agent: 'claude',
+  })
+  expect(result.health).toBe('failed')
+  expect(JSON.stringify(result)).not.toContain('secret')
+  expect(rpc.mock.calls[2]?.[2]).toMatchObject({ scope: 'remote', ids: [target.id], agent: 'claude' })
+})
+test('다시 시작할 세션 수가 바뀌면 변경을 중지한다', async () => {
+  const previous = { count: 4, restartable: 2, busy: 1 }
+  responses.push({ ...previous, restartable: 1 }, previous, { restarted: 2, skipped: 2 }, list)
+  await expect(invoke({ op: 'restart', previous })).rejects.toThrow()
+  expect((await invoke({ op: 'restart', previous })).restarted).toEqual({ restarted: 2, skipped: 2 })
+  expect(rpc.mock.calls.filter((c) => c[1] === 'mcpServers.sessions.restart')).toHaveLength(1)
+})
+test('연결 검사는 요청한 기기의 검사만 취소하고 늦은 응답을 버린다', async () => {
+  const token = crypto.randomUUID()
+  const deferred = Promise.withResolvers<unknown>()
+  rpc.mockResolvedValueOnce(list).mockReturnValueOnce(deferred.promise)
+  responses.push(list, {}, list)
+  const pending = invoke({ ...target, op: 'check', agent: 'codex', token, transport: 'http' })
+  await vi.waitFor(() => expect(rpc.mock.calls[1]?.[1]).toBe('mcpServers.problems'))
+  await manageMcp({}, { op: 'cancelCheck', token })
+  await invoke({ op: 'cancelCheck', token })
+  deferred.resolve({ problems: {} })
+  await expect(pending).rejects.toThrow()
+  expect(rpc.mock.calls.filter((c) => c[1] === 'mcpServers.cancelProblems').map((c) => c[2])).toEqual([
+    { requestId: 'pitter-' + token },
+  ])
+})

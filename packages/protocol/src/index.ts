@@ -1,3 +1,4 @@
+export * from './mcp-management.js'
 export * from './plugin-settings.js'
 export * from './automation-settings.js'
 export * from './ssh-settings.js'

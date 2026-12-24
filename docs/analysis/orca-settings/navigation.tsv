@@ -25,7 +25,7 @@ connections	Remote hosts	ssh	SSH 호스트	호스트를 추가, 편집, 제거�
 app	Experimental	experimental	Orca 기기 설정	워크트리 카드와 Slack 질문 카드를 설정한다. 나머지 실험 기능은 남아 있다.	navigation/settings-pages.ts:183	navigation/settings-navigation-types.ts:43
 top	Plugins	plugins	플러그인	시스템과 카탈로그를 관리하고 설치, 권한 검토, 재시작, 로그 조회, 업데이트와 삭제를 지원한다. 자동 업데이트 정책, 개발 폴더 관리와 버전 복원은 남아 있다.	navigation/settings-pages.ts:43	navigation/settings-navigation-types.ts:44
 agents	Agents	agents	에이전트 실행, Orca 기기 설정	Pitter 새 탭의 기본 실행 위치와 에이전트별 채팅 또는 터미널 선택을 저장한다. 기기별 기본 에이전트, 사용 여부, 권한, 실행 명령, 인수와 환경 변수를 설정한다. 에이전트 13종에서 모델을 지정하고 지원하는 추론 강도, 사고 모드, 빠른 모드와 서비스 등급을 선택한다.	navigation/settings-pages.ts:50	navigation/settings-navigation-types.ts:45
-agents	Skills & MCP	mcp-servers	MCP 서버	에이전트, 프로젝트, 폴더, 새 작업 공간별 사용 여부와 프로세스 공유를 설정한다. 서버 등록과 인증은 남아 있다.	navigation/settings-pages.ts:99	navigation/settings-navigation-types.ts:46
+agents	Skills & MCP	mcp-servers	MCP 서버	서버 등록, 편집, 삭제, 로그인, 연결 검사, 에이전트에서 복사와 이동, 파일 관리 허용과 세션 재시작을 지원한다. 프로젝트와 에이전트별 범위 및 프로세스 공유를 설정한다. 추천 서버 탐색은 남아 있다.	navigation/settings-pages.ts:99	navigation/settings-navigation-types.ts:46
 agents	Orchestration	orchestration	Orca 기기 설정	워커 깊이, 해제와 승인 정책을 읽기 전용으로 제공한다.	navigation/settings-pages.ts:78	navigation/settings-navigation-types.ts:47
 connections	Sharing	artifacts	Orca 기기 설정	공유 여부를 읽기 전용으로 제공한다.	navigation/settings-pages.ts:127	navigation/settings-navigation-types.ts:48
 app	Privacy & security	session-history	Orca 기기 설정	삭제된 작업 공간의 Orca 대화와 CLI 기록 삭제를 각각 설정한다. 터미널 기록 범위는 읽기 전용이다.	navigation/settings-pages.ts:176	navigation/settings-navigation-types.ts:49

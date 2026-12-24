@@ -1056,3 +1056,17 @@
 .plugin-panel li {
   white-space: pre-wrap;
 }
+.mcp-manager fieldset {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.mcp-secret {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+}
+.mcp-secret .cleanup-actions {
+  margin: 0;
+}

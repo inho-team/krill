@@ -1,3 +1,4 @@
+import { McpOperation, type McpState } from './mcp-management.js'
 import { pluginChanges, type PluginPage } from './plugin-settings.js'
 import { automationChanges, type AutomationPage } from './automation-settings.js'
 import { sshChanges, type SshPage } from './ssh-settings.js'
@@ -36,6 +37,7 @@ const generation = z.number().int().positive()
 const taskPage = z.enum(['taskRepos', 'taskTeams'])
 export type TaskPage = z.infer<typeof taskPage>
 export const ToolChange = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('mcpManage'), action: McpOperation }),
   ...sshChanges,
   z.strictObject({
     kind: z.literal('taskSelection'),
@@ -101,14 +103,17 @@ export type ToolData =
   | SshPage
   | AutomationPage
   | { page: 'account'; state: string; storage: string; current: string | null; items: Named[] }
-  | {
+  | (McpState & {
       page: 'mcp'
       items: (Named & {
         transport: 'http' | 'command'
         scope: { later: boolean; projects: (Named & { enabled: boolean })[] } | null
         sharedProcess: boolean
+        plugin?: boolean
+        keyMissing?: boolean
+        signIn?: { state: 'signed-in' | 'signed-out' | 'lost'; limited?: boolean }
         agentsOff: string[]
         locked: boolean
       })[]
       allowed: string[]
-    }
+    })

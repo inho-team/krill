@@ -1,3 +1,4 @@
+import { manageMcp } from './mcp-management.js'
 import { pluginPage, changePlugin } from './plugin-settings.js'
 import { automationPage, changeAutomation } from './automation-settings.js'
 import { sshPage, changeSsh } from './ssh-settings.js'
@@ -298,6 +299,8 @@ async function change(conn: OrcaConnection, input: ToolChange): Promise<ToolData
       await callOrca(conn, 'orcaAccount.selectOrg', { orgId: edit.id }, z.unknown())
       return get(conn, 'account')
     }
+    case 'mcpManage':
+      return manageMcp(conn, edit.action)
     case 'workspace':
       return changeMcpScope(conn, edit.id, edit.target, edit.enabled)
     case 'shared':
