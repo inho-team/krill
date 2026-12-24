@@ -1,3 +1,5 @@
+import { ProjectDictionary } from './ProjectDictionary.js'
+import { ProjectWorktrees } from './ProjectWorktrees.js'
 import { ProjectActions } from './ProjectActions.js'
 import { projectReviewKeys, ProjectChange } from '@pitter/protocol'
 import type { ToolData, ProjectPreferences, ProjectValues } from '@pitter/protocol'
@@ -13,7 +15,15 @@ const options = {
   externalWorktreeVisibility: visibility,
   agentWorktreeVisibility: visibility,
 } as const
-export function Projects({ client, id }: { client: PitterClient['settings']; id: string }) {
+export function Projects({
+  client,
+  id,
+  worktrees,
+}: {
+  worktrees: PitterClient['worktrees']
+  client: PitterClient['settings']
+  id: string
+}) {
   const { t } = useI18n()
   const [rows, setRows] = useState<ProjectPreferences[]>()
   const [profiles, setProfiles] = useState<Extract<ToolData, { page: 'profiles' }>['items']>()
@@ -47,7 +57,12 @@ export function Projects({ client, id }: { client: PitterClient['settings']; id:
     if (!project || busy) return
     save(true)
     try {
-      const updated = await client.changeProject(id, { id: project.id, updates })
+      const updated = await client.changeProject(id, {
+        id: project.id,
+        updates,
+        ...(updates.dictationTerms ? { previousTerms: project.values.dictationTerms } : {}),
+        ...(updates.symlinkPaths ? { previousLinks: project.values.symlinkPaths } : {}),
+      })
       setRows((prev) => prev?.map((r) => (r.id === updated.id ? updated : r)))
     } catch (e) {
       fail(String(e))
@@ -186,6 +201,24 @@ export function Projects({ client, id }: { client: PitterClient['settings']; id:
               ),
           )}
         </div>
+      )}
+      {project?.git && (
+        <ProjectWorktrees
+          key={'worktree-' + project.id}
+          host={id}
+          project={project}
+          worktrees={worktrees}
+          busy={busy}
+          change={change}
+        />
+      )}
+      {project?.values.dictationTerms && (
+        <ProjectDictionary
+          key={'terms-' + project.id}
+          terms={project.values.dictationTerms}
+          busy={busy}
+          change={change}
+        />
       )}
       {project?.git && (
         <ProjectActions

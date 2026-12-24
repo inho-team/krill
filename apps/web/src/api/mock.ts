@@ -680,6 +680,10 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         git: true,
         cleanup: null,
         values: {
+          dictationTerms: [],
+          worktreeBaseRef: '',
+          worktreeBasePath: '',
+          symlinkPaths: [],
           sourceControlAiEnabled: null,
           draft: null,
           useTemplate: null,
@@ -739,6 +743,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       needsInput: true,
       terminalBell: false,
       branchPrefix: 'none',
+      workspaceDir: '',
       customPrefix: '',
       switchAccounts: false,
       shareHistory: false,
@@ -812,7 +817,9 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     chatImage: async (_h, _s, _item, index) => mockImage(index),
     holdFile: async () => ({ id: crypto.randomUUID() }),
     speech: createMockSpeech(),
-    worktrees: createMockWorktrees(trees, emit, admin),
+    worktrees: createMockWorktrees(trees, emit, admin, (host, repo) =>
+      repo === 'krill' ? sampleProject(host).values.worktreeBaseRef || undefined : undefined,
+    ),
     settings: {
       host: async (id) => preferences(id),
       tools: async (id, page) => structuredClone(catalog(id)[page]),

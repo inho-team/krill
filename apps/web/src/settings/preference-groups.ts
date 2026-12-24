@@ -105,6 +105,7 @@ export const hostGroups = {
   history: ['deleteChats', 'deleteTranscripts', 'deleteCombined'],
   work: [
     'externalTrees',
+    'workspaceDir',
     'nestedWorkspaces',
     'refreshBase',
     'branchPrefix',

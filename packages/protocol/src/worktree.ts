@@ -3,7 +3,7 @@ import { gitName } from './cli-task.js'
 import type { ApiError } from './errors.js'
 
 /** 새 워크트리가 갈라질 기준. defaultRef가 null이면 사용자가 골라야 한다. */
-export type BaseRefs = { defaultRef: string | null; refs: string[] }
+export type BaseRefs = { projectRef?: string; defaultRef: string | null; refs: string[] }
 
 export const CreateWorktree = z
   .object({

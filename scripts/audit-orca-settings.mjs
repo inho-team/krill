@@ -187,6 +187,10 @@ for (const key of [
   'externalWorktreeVisibility',
   'agentWorktreeVisibility',
   'browserProfileId',
+  'dictationTerms',
+  'worktreeBaseRef',
+  'worktreeBasePath',
+  'symlinkPaths',
   'editorFormatter',
   'workspaceCleanupPolicy',
 ])
@@ -460,7 +464,10 @@ const destinations = {
     '로컬 데스크톱에서 HTTP/1.1 호환 모드와 프록시, 예외 호스트를 설정한다. 자격 증명과 터미널 자식 프로세스는 지원하지 않는다.',
   ],
   dev: ['개발자 도구', '개발 모드에서 알림 여섯 종류와 버튼을 미리 본다. 로그인 상태 시뮬레이션은 남아 있다.'],
-  voice: ['음성 받아쓰기', '모델 다운로드와 선택을 제공한다. 마이크, 언어, 사전과 음성 정리는 남아 있다.'],
+  voice: [
+    '음성 받아쓰기',
+    '모델 다운로드와 선택, 프로젝트 사전을 제공한다. 마이크, 언어, 개인 사전과 음성 정리는 남아 있다.',
+  ],
   shortcuts: ['키보드 단축키', 'Pitter 명령 23개를 편집한다. 원본 명령별 대응은 shortcuts.tsv에서 확인한다.'],
   stats: ['연결된 AI', '연결별 사용량을 표시한다. 전체 사용 이력과 비용 통계는 남아 있다.'],
   ssh: ['SSH 호스트', '등록된 대상의 연결 상태를 보고 연결한다. 대상 편집과 연결 진단은 남아 있다.'],
@@ -505,7 +512,10 @@ const destinations = {
     '모바일 에뮬레이터',
     'simctl, serve-sim, Android SDK와 가상 기기의 준비 상태를 확인한다. 기본 기기와 클립보드 설정은 남아 있다.',
   ],
-  'project-settings': ['프로젝트', '기기와 프로젝트를 선택하고 프로젝트별 설정을 편집한다.'],
+  'project-settings': [
+    '프로젝트',
+    '기기와 프로젝트를 선택하고 워크트리 기준 브랜치, 폴더, 복제 또는 연결 경로와 받아쓰기 사전을 편집한다.',
+  ],
   repo: [
     '프로젝트',
     'PR 기본값, 브라우저 프로필과 자동 정리 예외를 포함해 Git 저장소의 14개 항목을 제공한다. 훅 명령과 비밀 값은 남아 있다.',

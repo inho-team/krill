@@ -336,7 +336,7 @@ repo.browserProfileId	Orca 프로젝트별 / browserProfileId	string | undefined
 repo.connectionId	—	string | null | undefined	—	src/shared/repository/repo-types.ts:65	—	—	—
 repo.customWorktreeVisibilitySources	—	CustomWorktreeVisibilitySource[] | undefined	—	src/shared/repository/repo-types.ts:93	—	—	—
 repo.defaultJiraProject	—	JiraProjectReference | null | undefined	—	src/shared/repository/repo-types.ts:71	—	—	—
-repo.dictationTerms	—	DictationTerm[] | undefined	—	src/shared/repository/repo-types.ts:117	—	—	—
+repo.dictationTerms	Orca 프로젝트별 / dictationTerms	DictationTerm[] | undefined	—	src/shared/repository/repo-types.ts:117	—	—	—
 repo.displayName	Orca 프로젝트별 / displayName	string	—	src/shared/repository/repo-types.ts:47	—	—	—
 repo.editorFormatter	Orca 프로젝트별 / editorFormatter	any	—	src/shared/repository/repo-types.ts:63	—	—	—
 repo.executionHostId	—	"local" | `ssh:${string}` | `runtime:${string}` | null | undefined	—	src/shared/repository/repo-types.ts:67	—	—	—
@@ -390,14 +390,14 @@ repo.sourceControlAi.prCreationDefaults.draft	Orca 프로젝트별 / draft	boole
 repo.sourceControlAi.prCreationDefaults.generateDetailsOnOpen	Orca 프로젝트별 / generateDetailsOnOpen	boolean | null | undefined	—	src/shared/source-control/ai/settings/source-control-ai-settings-types.ts:76	—	—	—
 repo.sourceControlAi.prCreationDefaults.openAfterCreate	Orca 프로젝트별 / openAfterCreate	boolean | null | undefined	—	src/shared/source-control/ai/settings/source-control-ai-settings-types.ts:77	—	—	—
 repo.sourceControlAi.prCreationDefaults.useTemplate	Orca 프로젝트별 / useTemplate	boolean | null | undefined	—	src/shared/source-control/ai/settings/source-control-ai-settings-types.ts:75	—	—	—
-repo.symlinkPaths	—	string[] | undefined	—	src/shared/repository/repo-types.ts:101	—	—	—
+repo.symlinkPaths	Orca 프로젝트별 / symlinkPaths	string[] | undefined	—	src/shared/repository/repo-types.ts:101	—	—	—
 repo.upstream	—	GitHubRepositoryIdentity | null | undefined	—	src/shared/repository/repo-types.ts:51	—	—	—
 repo.upstream.host	—	string | undefined	—	src/shared/github/repositories/repository-identity.ts:2	—	—	—
 repo.upstream.owner	—	string	—	src/shared/github/repositories/repository-identity.ts:2	—	—	—
 repo.upstream.repo	—	string	—	src/shared/github/repositories/repository-identity.ts:2	—	—	—
 repo.workspaceCleanupPolicy	Orca 프로젝트별 / workspaceCleanupPolicy	RepoWorkspaceCleanupPolicy | undefined	—	src/shared/repository/repo-types.ts:109	—	—	—
-repo.worktreeBasePath	—	string | undefined	—	src/shared/repository/repo-types.ts:61	—	—	—
-repo.worktreeBaseRef	—	string | undefined	—	src/shared/repository/repo-types.ts:59	—	—	—
+repo.worktreeBasePath	Orca 프로젝트별 / worktreeBasePath	string | undefined	—	src/shared/repository/repo-types.ts:61	—	—	—
+repo.worktreeBaseRef	Orca 프로젝트별 / worktreeBaseRef	string | undefined	—	src/shared/repository/repo-types.ts:59	—	—	—
 repo.worktreeVisibilitySourcePreferences	—	WorktreeVisibilitySourcePreferences | undefined	—	src/shared/repository/repo-types.ts:95	—	—	—
 repo.worktreeVisibilitySourcePreferences.builtIn	—	Partial<Record<BuiltInWorktreeVisibilitySourceId, ExternalWorktreeVisibility>> | undefined	—	src/shared/repository/repo-types.ts:31	—	—	—
 repo.worktreeVisibilitySourcePreferences.custom	—	Record<string, ExternalWorktreeVisibility> | undefined	—	src/shared/repository/repo-types.ts:32	—	—	—
@@ -643,7 +643,7 @@ workspaceCleanupPolicy.orchestrationWorkers.enabled	Orca 자동 정리 / orchest
 workspaceCleanupPolicy.unchanged	—	{ enabled: boolean; afterDays: number; }	—	src/shared/workspace-cleanup/workspace-cleanup-policy.ts:16	—	—	—
 workspaceCleanupPolicy.unchanged.afterDays	Orca 자동 정리 / unchanged.afterDays	number	—	src/shared/workspace-cleanup/workspace-cleanup-policy.ts:16	—	—	—
 workspaceCleanupPolicy.unchanged.enabled	Orca 자동 정리 / unchanged.enabled	boolean	—	src/shared/workspace-cleanup/workspace-cleanup-policy.ts:16	—	—	—
-workspaceDir	—	string	getDefaultWorkspaceDir(homedir)	src/shared/settings/global-settings-types.ts:50	src/shared/orca-profiles/constants.ts:52	z.string()	general/GeneralPane.tsx:186, general/GeneralPane.tsx:226, general/RemoteWorkspaceDirectorySetting.tsx:52, general/RemoteWorkspaceDirectorySetting.tsx:53, general/RemoteWorkspaceDirectorySetting.tsx:55, general/RemoteWorkspaceDirectorySetting.tsx:56, general/RemoteWorkspaceDirectorySetting.tsx:57, general/RemoteWorkspaceDirectorySetting.tsx:83, general/WorkspaceDirectorySetting.tsx:90, general/WorkspaceDirectorySetting.tsx:92, general/WorkspaceDirectorySetting.tsx:110, repository/worktrees/RepositoryWorktreeDefaultsSection.tsx:180
+workspaceDir	Orca 기기별 / workspaceDir	string	getDefaultWorkspaceDir(homedir)	src/shared/settings/global-settings-types.ts:50	src/shared/orca-profiles/constants.ts:52	z.string()	general/GeneralPane.tsx:186, general/GeneralPane.tsx:226, general/RemoteWorkspaceDirectorySetting.tsx:52, general/RemoteWorkspaceDirectorySetting.tsx:53, general/RemoteWorkspaceDirectorySetting.tsx:55, general/RemoteWorkspaceDirectorySetting.tsx:56, general/RemoteWorkspaceDirectorySetting.tsx:57, general/RemoteWorkspaceDirectorySetting.tsx:83, general/WorkspaceDirectorySetting.tsx:90, general/WorkspaceDirectorySetting.tsx:92, general/WorkspaceDirectorySetting.tsx:110, repository/worktrees/RepositoryWorktreeDefaultsSection.tsx:180
 workspaceDirHistory	—	OrcaWorkspaceLayout[] | undefined	[]	src/shared/settings/global-settings-types.ts:56	src/shared/settings/default-global-settings.ts:44	—	—
 worktreeCardDetailsRow	Orca 기기별 / cardDetails	boolean | undefined	—	src/shared/worktree/card-display-settings-types.ts:3	—	z.boolean().optional()	—
 worktreeCardProjectBadge	—	boolean | undefined	—	src/shared/worktree/card-display-settings-types.ts:5	—	—	—

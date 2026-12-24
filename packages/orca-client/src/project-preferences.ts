@@ -1,3 +1,4 @@
+import { searchBaseRefs, defaultBaseRef } from './repo-refs.js'
 import { gitDefaults } from './git-defaults.js'
 import { projectActionMethods } from './project-action.js'
 import { isDeepStrictEqual } from 'node:util'
@@ -45,11 +46,19 @@ const row = z.object({
   kind: z.string().optional(),
   connectionId: z.string().nullish(),
   executionHostId: z.string().nullish(),
+  worktreeBaseRef: z.unknown().optional(),
+  worktreeBasePath: z.unknown().optional(),
+  dictationTerms: z.unknown().optional(),
+  symlinkPaths: z.unknown().optional(),
   editorFormatter: z.unknown().optional(),
   sourceControlAi: z.unknown().optional(),
   workspaceCleanupPolicy: z.unknown().optional(),
   hookSettings: z.object({ setupAgentStartupPolicy: ProjectValues.shape.setupAgentStartupPolicy.optional() }).nullish(),
   ...ProjectValues.omit({
+    worktreeBaseRef: true,
+    worktreeBasePath: true,
+    dictationTerms: true,
+    symlinkPaths: true,
     editorFormatter: true,
     setupAgentStartupPolicy: true,
     sourceControlAiEnabled: true,
@@ -73,6 +82,14 @@ export function projectRows(input: unknown[]): ProjectPreferences[] {
     const policy = ProjectCleanup.safeParse(r.workspaceCleanupPolicy ?? null)
     const formatter = ProjectValues.shape.editorFormatter.safeParse(r.editorFormatter)
     const available = formatter.success && !r.connectionId && (!r.executionHostId || r.executionHostId === 'local')
+    const ref = ProjectValues.shape.worktreeBaseRef.safeParse(
+      typeof r.worktreeBaseRef === 'string'
+        ? r.worktreeBaseRef.replace(/^refs\/(heads|remotes)\//, '')
+        : (r.worktreeBaseRef ?? ''),
+    )
+    const path = ProjectValues.shape.worktreeBasePath.safeParse(r.worktreeBasePath ?? '')
+    const terms = ProjectValues.shape.dictationTerms.safeParse(r.dictationTerms ?? [])
+    const links = ProjectValues.shape.symlinkPaths.safeParse(r.symlinkPaths ?? [])
     const localGit = r.kind !== 'folder' && !r.connectionId && (!r.executionHostId || r.executionHostId === 'local')
     return [
       {
@@ -81,6 +98,10 @@ export function projectRows(input: unknown[]): ProjectPreferences[] {
         id: r.id,
         git: r.kind !== 'folder',
         values: {
+          ...(r.kind !== 'folder' && terms.success ? { dictationTerms: terms.data } : {}),
+          ...(r.kind !== 'folder' && ref.success ? { worktreeBaseRef: ref.data } : {}),
+          ...(localGit && path.success ? { worktreeBasePath: path.data } : {}),
+          ...(localGit && links.success ? { symlinkPaths: links.data } : {}),
           ...(ai.success && r.kind !== 'folder'
             ? {
                 sourceControlAiEnabled: ai.data.enabled ?? null,
@@ -115,17 +136,27 @@ export const orcaProjectPreferences = {
   ...projectActionMethods(readRepos),
   list,
   async change(conn: OrcaConnection, input: ProjectChange) {
-    const { id, updates } = ProjectChange.parse(input)
+    const { id, updates, previousLinks, previousTerms } = ProjectChange.parse(input)
     const key = Object.keys(updates)[0] as keyof ProjectValues
     const repos = await readRepos(conn)
     const current = projectRows(repos).find((r) => r.id === id)
     if (
       !current ||
+      (['worktreeBaseRef', 'worktreeBasePath', 'symlinkPaths'].includes(key) && current.values[key] === undefined) ||
       (key === 'editorFormatter' && !current.formatterAvailable) ||
       (!current.git &&
         !['editorFormatter', 'badgeColor', 'displayName', 'setupAgentStartupPolicy', 'browserProfileId'].includes(key))
     )
       throw new Error('이 프로젝트에서는 해당 설정을 바꿀 수 없습니다.')
+    if (previousTerms && !isDeepStrictEqual(previousTerms, current.values.dictationTerms))
+      throw new Error('받아쓰기 사전이 변경되었습니다. 프로젝트를 다시 불러오세요.')
+    if (previousLinks && !isDeepStrictEqual(previousLinks, current.values.symlinkPaths))
+      throw new Error('공유 경로가 변경되었습니다. 프로젝트를 다시 불러오세요.')
+    if (updates.worktreeBaseRef) {
+      const ref = updates.worktreeBaseRef
+      if (!(await searchBaseRefs(conn, id, ref)).includes(ref) && (await defaultBaseRef(conn, id)) !== ref)
+        throw new Error('기준 브랜치를 다시 선택하세요.')
+    }
     if (key === 'browserProfileId' && updates.browserProfileId !== null) {
       const profiles = await orcaDeviceTools.get(conn, 'profiles')
       if (

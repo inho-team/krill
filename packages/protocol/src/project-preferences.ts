@@ -1,3 +1,5 @@
+import { FilePath } from './files.js'
+import { gitName } from './cli-task.js'
 import type { ProjectCleanup } from './cleanup-rules.js'
 import * as z from 'zod'
 
@@ -29,7 +31,40 @@ export const EditorFormatter = z
   })
   .strict()
 export type EditorFormatter = z.infer<typeof EditorFormatter>
+export const WorkspacePath = z
+  .string()
+  .max(4096)
+  .refine((p) => p === p.trim() && !/[\r\n\0]/.test(p))
+const links = z
+  .array(
+    FilePath.refine(
+      (p) => p.trim() === p && !/[\r\n\\]/.test(p) && !p.split('/').some((s) => s.toLowerCase() === '.git'),
+    ),
+  )
+  .max(500)
+  .refine((paths) => {
+    const names = paths.map((p) => p.normalize().toLowerCase())
+    const all = new Set(names)
+    return (
+      all.size === paths.length &&
+      names.every((p) => !p.split('/').some((_, i, a) => i > 0 && all.has(a.slice(0, i).join('/'))))
+    )
+  })
+const word = z
+  .string()
+  .min(1)
+  .max(100)
+  .refine((w) => w === w.trim() && !/[\r\n\0]/.test(w))
+export const ProjectTerms = z
+  .array(z.object({ term: word, heardAs: word.optional() }).strict())
+  .max(500)
+  .refine((rows) => new Set(rows.map((r) => r.term + '\0' + (r.heardAs ?? ''))).size === rows.length)
+export type ProjectTerms = z.infer<typeof ProjectTerms>
 export const ProjectValues = z.object({
+  worktreeBaseRef: z.union([gitName, z.literal('')]).optional(),
+  worktreeBasePath: WorkspacePath.optional(),
+  dictationTerms: ProjectTerms.optional(),
+  symlinkPaths: links.optional(),
   editorFormatter: EditorFormatter.optional(),
   sourceControlAiEnabled: inherited,
   draft: inherited,
@@ -56,7 +91,10 @@ export type ProjectPreferences = {
 export const ProjectChange = z
   .object({
     id: z.string().min(1),
+    previousTerms: ProjectTerms.optional(),
+    previousLinks: links.optional(),
     updates: ProjectValues.extend({
+      worktreeBaseRef: gitName,
       editorFormatter: EditorFormatter.refine((f) => !/(?:^|\s)["']?(?:--write|-w)["']?(?:\s|$)/.test(f.command)),
     })
       .partial()
@@ -64,4 +102,6 @@ export const ProjectChange = z
       .refine((v) => Object.keys(v).length === 1 && Object.values(v)[0] !== undefined),
   })
   .strict()
+  .refine((v) => (v.updates.dictationTerms !== undefined) === (v.previousTerms !== undefined))
+  .refine((v) => (v.updates.symlinkPaths !== undefined) === (v.previousLinks !== undefined))
 export type ProjectChange = z.infer<typeof ProjectChange>

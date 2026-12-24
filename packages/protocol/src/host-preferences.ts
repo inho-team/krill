@@ -1,3 +1,4 @@
+import { WorkspacePath } from './project-preferences.js'
 import * as z from 'zod'
 
 // 기기가 보내는 값만 표시한다. 없는 필드를 클라이언트 기본값으로 채우지 않는다.
@@ -12,6 +13,7 @@ export const HostPreferences = z
     switchAccounts: flag,
     shareHistory: flag,
     antigravityNaming: flag,
+    workspaceDir: WorkspacePath,
     customPrefix: z.string(),
     agentSurface: z.enum(['chat', 'terminal']),
     agentStatus: flag,

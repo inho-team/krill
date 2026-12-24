@@ -57,3 +57,38 @@ test('기기 로컬 프로젝트에만 포맷터를 표시하고 명령과 대�
   ])
     expect(valid(patch)).toBe(false)
 })
+test('로컬 프로젝트만 공유 경로를 편집하며 손상된 경로는 덮어쓰지 않는다', () => {
+  const p = {
+    id: 'a',
+    displayName: 'demo',
+    badgeColor: '#abcdef',
+    worktreeBaseRef: 'refs/remotes/origin/main',
+    symlinkPaths: ['.env'],
+  }
+  expect(projectRows([p])[0]?.values).toMatchObject({
+    worktreeBaseRef: 'origin/main',
+    worktreeBasePath: '',
+    symlinkPaths: ['.env'],
+  })
+  for (const overrides of [{ connectionId: 'ssh' }, { kind: 'folder' }, { symlinkPaths: ['../x'] }]) {
+    expect(projectRows([{ ...p, ...overrides }])[0]?.values.symlinkPaths).toBeUndefined()
+  }
+  const valid = (symlinkPaths: string[]) =>
+    ProjectChange.safeParse({ id: 'a', previousLinks: [], updates: { symlinkPaths } }).success
+  expect(valid(['.env', 'lib/config'])).toBe(true)
+  for (const paths of [['/x'], ['../x'], ['a/.git/config'], ['a', 'A/x'], ['foo', 'foo'], ['a\\b']])
+    expect(valid(paths)).toBe(false)
+  expect(ProjectChange.safeParse({ id: 'a', updates: { symlinkPaths: [] } }).success).toBe(false)
+})
+test('프로젝트 사전에서 중복과 범위 초과를 거부하고 기존 형식이 다르면 편집하지 않는다', () => {
+  const p = { id: 'a', displayName: 'demo', badgeColor: '#abcdef' }
+  const entry = { term: 'Pitter', heardAs: '피터' }
+  const valid = (dictationTerms: unknown[]) =>
+    ProjectChange.safeParse({ id: 'a', previousTerms: [], updates: { dictationTerms } }).success
+  expect(valid([entry, { term: 'Pitter' }])).toBe(true)
+  expect(valid([entry, entry])).toBe(false)
+  expect(valid([{ term: 'x'.repeat(101) }])).toBe(false)
+  expect(valid(Array.from({ length: 501 }, (_, i) => ({ term: String(i) })))).toBe(false)
+  expect(projectRows([p])[0]?.values.dictationTerms).toEqual([])
+  expect(projectRows([{ ...p, dictationTerms: [{ ...entry, hint: true }] }])[0]?.values.dictationTerms).toBeUndefined()
+})

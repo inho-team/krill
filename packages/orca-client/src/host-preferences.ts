@@ -20,6 +20,7 @@ const fields = {
   switchAccounts: ['automaticAccountSwitching', 'host'],
   shareHistory: ['codexShareHistoryAcrossAccounts', 'host'],
   antigravityNaming: ['antigravityChatNaming', 'host'],
+  workspaceDir: ['workspaceDir', 'host'],
   customPrefix: ['branchPrefixCustom', 'host'],
   agentSurface: ['agentDefaultSurface', 'host'],
   agentStatus: ['agentStatusHooksEnabled', 'direct'],

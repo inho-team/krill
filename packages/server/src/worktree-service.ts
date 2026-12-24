@@ -42,11 +42,13 @@ export class WorktreeService {
 
   async refs(hostId: string, repoId: string, query: string): Promise<BaseRefs> {
     const conn = this.hosts.connection(hostId)
-    const [defaultRef, refs] = await Promise.all([
+    const [defaultRef, refs, repos] = await Promise.all([
       this.deps.defaultBaseRef(conn, repoId),
       this.deps.searchBaseRefs(conn, repoId, query),
+      query === '' ? this.deps.listRepos(conn) : [],
     ])
-    return { defaultRef, refs }
+    const projectRef = repos.find((r) => r.id === repoId)?.worktreeBaseRef
+    return { defaultRef, refs, ...(projectRef ? { projectRef } : {}) }
   }
 
   async create(hostId: string, a: CreateWorktree): Promise<CreatedWorktree> {

@@ -51,7 +51,7 @@ export function NewWorktreeDialog(p: {
           (r) => {
             if (!live) return
             setRefs(r)
-            if (query === undefined) setBase((b) => b || (r.defaultRef ?? ''))
+            if (query === undefined) setBase((b) => b || (r.projectRef ?? r.defaultRef ?? ''))
           },
           (e: unknown) => live && setError((e as Error).message),
         ),

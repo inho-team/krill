@@ -40,7 +40,10 @@ type Props = {
   hosts: HostSummary[]
   lang: Lang
   onLang(l: Lang): void
-  client: Pick<PitterClient, 'settings' | 'remote' | 'daemon' | 'cliDevices' | 'unlock' | 'computer' | 'speech'>
+  client: Pick<
+    PitterClient,
+    'settings' | 'remote' | 'daemon' | 'cliDevices' | 'unlock' | 'computer' | 'speech' | 'worktrees'
+  >
   onPairing(): void
   onConnectRemote(): void
 }
@@ -261,7 +264,10 @@ export function SettingsDialog(props: Props) {
                     if (section === 'quick') return <QuickCommands key={id} id={id} client={props.client.settings} />
                     if (section === 'cleanup') return <Cleanup key={id} id={id} client={props.client.settings} />
                     if (section === 'launch') return <LaunchOptions key={id} id={id} client={props.client.settings} />
-                    if (section === 'projects') return <Projects key={id} id={id} client={props.client.settings} />
+                    if (section === 'projects')
+                      return (
+                        <Projects worktrees={props.client.worktrees} key={id} id={id} client={props.client.settings} />
+                      )
                     if (section === 'dictation')
                       return <Dictation key={id + props.lang} id={id} speech={props.client.speech} />
                     return <HostOptions key={id} id={id} client={props.client.settings} />

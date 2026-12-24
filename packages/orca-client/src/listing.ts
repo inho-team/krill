@@ -1,9 +1,18 @@
+import { isWorktreeName } from '@pitter/protocol'
 import * as z from 'zod'
 import { OrcaRpcError } from './errors.js'
 import { expectShape } from './expect-shape.js'
 import { callOrca, type OrcaConnection } from './rpc.js'
 
-export type OrcaRepo = { id: string; name: string; path: string; hidden: boolean; folderOnly?: true; groupId?: string }
+export type OrcaRepo = {
+  worktreeBaseRef?: string
+  id: string
+  name: string
+  path: string
+  hidden: boolean
+  folderOnly?: true
+  groupId?: string
+}
 export type OrcaProjectGroup = { id: string; name: string; parentId?: string }
 export type OrcaWorktree = {
   id: string
@@ -85,6 +94,9 @@ const baseName = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').split(
 export function parseRepos(result: unknown): OrcaRepo[] {
   return expectShape('repo.list', result, RepoListShape).repos.map((r) => ({
     id: r.id,
+    ...(typeof r.worktreeBaseRef === 'string' && isWorktreeName(r.worktreeBaseRef)
+      ? { worktreeBaseRef: r.worktreeBaseRef.replace(/^refs\/(heads|remotes)\//, '') }
+      : {}),
     name: r.displayName || baseName(r.path),
     path: r.path,
     ...(r.kind === 'folder' ? { folderOnly: true as const } : {}),

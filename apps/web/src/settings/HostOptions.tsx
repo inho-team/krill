@@ -229,29 +229,39 @@ export function HostOptions({ client, id }: { id: string; client: Client }) {
                     </fieldset>
                   )
                 }
-                if (k === 'customPrefix')
+                if (k === 'customPrefix' || k === 'workspaceDir')
                   return (
                     <form
-                      data-setting="host-customPrefix"
-                      key={k + state.values.customPrefix}
+                      data-setting={'host-' + k}
+                      key={k + state.values[k]}
                       className="project-field"
                       onSubmit={(e) => {
                         e.preventDefault()
-                        void change({ customPrefix: String(new FormData(e.currentTarget).get('prefix')).trim() })
+                        void change({ [k]: String(new FormData(e.currentTarget).get('prefix')).trim() })
                       }}
                     >
                       <label>
-                        <span>{t('hostPrefs.customPrefix')}</span>
+                        <span>
+                          {k === 'customPrefix' ? t('hostPrefs.customPrefix') : t('hostPrefs.workspaceDir')}
+                          {k === 'workspaceDir' && <small>{t('settings.workspaceHint')}</small>}
+                        </span>
                         <input
                           type="text"
                           name="prefix"
-                          maxLength={128}
-                          defaultValue={state.values.customPrefix}
-                          disabled={saving || !writable || state.values.branchPrefix !== 'custom'}
+                          maxLength={k === 'workspaceDir' ? 4096 : 128}
+                          defaultValue={state.values[k]}
+                          disabled={
+                            saving || !writable || (k === 'customPrefix' && state.values.branchPrefix !== 'custom')
+                          }
                         />
                       </label>
-                      <button disabled={saving || !writable || state.values.branchPrefix !== 'custom'} type="submit">
-                        {t('file.save')}
+                      <button
+                        disabled={
+                          saving || !writable || (k === 'customPrefix' && state.values.branchPrefix !== 'custom')
+                        }
+                        type="submit"
+                      >
+                        {k === 'workspaceDir' ? t('settings.savePath') : t('file.save')}
                       </button>
                     </form>
                   )

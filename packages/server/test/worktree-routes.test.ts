@@ -245,3 +245,13 @@ test('그 폴더의 데몬 터미널을 먼저 닫고 지운다', async () => {
   await service.remove('h1', { worktree: 'wt-2', token, deleteBranch: false, force: false })
   expect(order).toEqual(['krill:s1', 'rm', 'notes:wt-2'])
 })
+
+test('새 워크트리에서 프로젝트 기준과 Git 기본 브랜치를 구별한다', async () => {
+  const { get } = await rig({
+    listRepos: async () => [{ id: 'repo-1', path: '/p', name: 'krill', hidden: false, worktreeBaseRef: 'release' }],
+  })
+  expect(await (await get('/refs?repo=repo-1&query=')).json()).toMatchObject({
+    projectRef: 'release',
+    defaultRef: 'main',
+  })
+})

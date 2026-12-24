@@ -101,6 +101,10 @@ const pages = {
     icon: WorktreeIcon,
     items: [
       'browserProfileId',
+      'dictationTerms',
+      'worktreeBaseRef',
+      'worktreeBasePath',
+      'symlinkPaths',
       'editorFormatter',
       'formatterPatterns',
       'gitModel',
