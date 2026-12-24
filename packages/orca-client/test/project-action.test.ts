@@ -157,3 +157,128 @@ test('추론 강도만 바꾸면 다른 실행 기기의 모델을 유지한다'
   })
   expect(rpc.mock.calls.at(-1)?.[2]).toEqual({ repo: 'id:one', updates: { sourceControlAi: next } })
 })
+
+const item = { id: 'device-v2', label: 'Device v2', thinkingLevels: [{ id: 'medium', label: 'Medium' }] }
+const listing = {
+  success: true,
+  catalogOrigin: 'probe',
+  capability: { id: 'codex' },
+  models: [item, item, { id: '--bad', label: 'Bad' }],
+  defaultModelId: item.id,
+}
+const tree = { id: 'main', repoId: 'one', isMainWorktree: true, path: '/one', branch: 'main' }
+function discover(response: unknown = listing) {
+  list({})
+  rpc
+    .mockResolvedValueOnce({ settings: { disabledTuiAgents: [], defaultTuiAgent: null } })
+    .mockResolvedValueOnce({
+      worktrees: [{ ...tree, id: 'other', repoId: 'other' }, { ...tree, id: 'branch', isMainWorktree: false }, tree],
+    })
+    .mockResolvedValueOnce(response)
+}
+test('Git 작업을 열 때는 조회하지 않고 사용자가 요청한 프로젝트의 주 작업 공간에서만 모델을 확인한다', async () => {
+  list({})
+  const { revision } = await api.action(conn, query)
+  expect(rpc.mock.calls.map((c) => c[1])).toEqual(['repo.list'])
+  const q = { ...query, agent: 'codex', revision }
+  discover()
+  const found = await api.actionCatalog(conn, q)
+  expect(found.origin).toBe('probe')
+  expect(found.models).toEqual([
+    { id: item.id, label: item.label, preferred: true, levels: item.thinkingLevels, effort: null },
+  ])
+  expect(rpc.mock.calls.at(-1)?.slice(1, 3)).toEqual([
+    'git.discoverCommitMessageModels',
+    { worktree: 'id:main', agentId: 'codex' },
+  ])
+  discover({ ...listing, catalogOrigin: 'spec' })
+  const fallback = await api.actionCatalog(conn, q)
+  expect(fallback.origin).toBe('spec')
+  expect(fallback.models.some((m) => m.id === item.id)).toBe(false)
+  discover({ ...listing, capability: { id: 'claude' } })
+  await expect(api.actionCatalog(conn, q)).rejects.toThrow('모델 목록')
+})
+test('기기의 최신 목록으로 모델 및 추론 강도를 검사하고 결과를 다시 읽는다', async () => {
+  list({})
+  const { revision } = await api.action(conn, query)
+  const edit = {
+    ...query,
+    revision,
+    confirmed: true,
+    verifyCatalog: true,
+    fields: { agentId: 'codex' },
+    model: { id: item.id, effort: 'medium' },
+  } as const
+  const next = {
+    actionOverrides: { commitMessage: edit.fields },
+    modelOverridesByOperation: {
+      commitMessage: { selectedModelByAgent: { codex: item.id }, selectedThinkingByModel: { [item.id]: 'medium' } },
+    },
+  }
+  discover()
+  list({})
+  rpc.mockResolvedValueOnce({ repo: { ...project, sourceControlAi: next } })
+  const saved = await api.changeAction(conn, edit)
+  expect(saved.catalog?.models[0]?.effort).toBe('medium')
+  expect(saved.catalog?.current).toBe(item.id)
+  expect(rpc.mock.calls.at(-1)?.[2]).toEqual({ repo: 'id:one', updates: { sourceControlAi: next } })
+  discover({ ...listing, models: [{ ...item, id: 'other' }] })
+  list({})
+  await expect(api.changeAction(conn, edit)).rejects.toThrow('모델을 선택')
+  discover({ ...listing, models: [{ ...item, thinkingLevels: [] }] })
+  list({})
+  await expect(api.changeAction(conn, edit)).rejects.toThrow('추론 강도')
+  discover()
+  list({ enabled: false })
+  await expect(api.changeAction(conn, edit)).rejects.toThrow('바뀌었습니다')
+  discover({ ...listing, catalogOrigin: 'spec' })
+  await expect(api.changeAction(conn, edit)).rejects.toThrow('계정 모델')
+  expect(rpc.mock.calls.filter((c) => c[1] === 'repo.update')).toHaveLength(1)
+})
+test('지원하지 않는 에이전트, 중복 작업 공간 또는 꺼진 에이전트로 모델 조회를 요청하지 않는다', async () => {
+  list({})
+  const { revision } = await api.action(conn, query)
+  const q = { ...query, revision, agent: 'codex' }
+  list({})
+  await expect(api.actionCatalog(conn, { ...q, agent: 'unknown' })).rejects.toThrow()
+  list({})
+  rpc.mockResolvedValueOnce({ settings: { disabledTuiAgents: ['codex'], defaultTuiAgent: null } })
+  await expect(api.actionCatalog(conn, q)).rejects.toThrow('에이전트')
+  list({})
+  rpc
+    .mockResolvedValueOnce({ settings: { disabledTuiAgents: [], defaultTuiAgent: null } })
+    .mockResolvedValueOnce({ worktrees: [tree, tree] })
+  await expect(api.actionCatalog(conn, q)).rejects.toThrow('작업 공간')
+  expect(rpc.mock.calls.some((c) => c[1] === 'git.discoverCommitMessageModels')).toBe(false)
+})
+
+test('기기 기본값은 선택한 작업만 읽고 다른 작업의 실행 인수와 환경을 제외한다', async () => {
+  const sourceControlAi = {
+    enabled: false,
+    customAgentCommand: 'private',
+    actions: {
+      fixChecks: {
+        agentId: 'codex',
+        agentArgs: '--verbose',
+        surface: 'chat',
+        launchPreferences: {
+          agentId: 'codex',
+          permissionMode: 'ask',
+          modelSelection: { model: { agentId: 'codex', value: 'demo' } },
+          env: 'private',
+        },
+      },
+      fixPushFailure: { agentArgs: 'private' },
+    },
+  }
+  rpc.mockResolvedValue({ settings: { sourceControlAi } })
+  expect(await api.gitDefaults(conn, {})).toEqual({ enabled: false })
+  expect(await api.gitDefaults(conn, { action: 'fixChecks' })).toEqual({
+    enabled: false,
+    fields: { agentId: 'codex', agentArgs: '--verbose', surface: 'chat' },
+    permission: 'ask',
+    model: 'demo',
+  })
+  await expect(api.gitDefaults(conn, { action: 'branchName' })).rejects.toThrow()
+  expect(rpc.mock.calls.map((c) => c[1])).toEqual(['settings.get', 'settings.get'])
+})

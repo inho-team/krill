@@ -3,6 +3,11 @@ import { FilePath } from './files.js'
 
 const commitId = z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/)
 
+export type CommitDraft =
+  | { kind: 'ready'; title: string; description: string; agent?: string }
+  | { kind: 'disabled' | 'unavailable' | 'canceled' | 'failed' }
+export const CommitDraftRequest = z.strictObject({ worktree: z.string().min(1).max(8192), confirmed: z.literal(true) })
+
 export const GitBlameHead = z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?(\+shallow)?$/)
 export const GitBlame = z.union([
   z.object({ kind: z.enum(['untracked', 'too-large', 'unavailable', 'unchanged']) }),

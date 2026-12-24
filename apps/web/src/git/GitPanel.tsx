@@ -9,6 +9,7 @@ import { useKept } from './kept.js'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { BranchIcon } from '../theme/icons.js'
 import { BranchMenu } from './BranchMenu.js'
+import { CommitDraftControl } from './CommitDraftControl.js'
 import { CommitGraph } from './CommitGraph.js'
 import { useGit, type GitView } from './useGit.js'
 
@@ -321,9 +322,19 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, conf
           onClose={() => setDiscarding(undefined)}
         />
       )}
-      <label htmlFor={COMMIT_FIELD} style={{ fontSize: 11, color: 'var(--muted)' }}>
-        {t('git.commitMessage')}
-      </label>
+      <CommitDraftControl
+        key={JSON.stringify([status.head, status.branch, staged])}
+        field={COMMIT_FIELD}
+        git={client.git}
+        worktree={worktree}
+        disabled={busy || conflicts || !staged.length || !!status.incomplete}
+        hasText={!!(message || description)}
+        touch={!!touch}
+        apply={(title, body) => {
+          setMessage(title)
+          setDescription(body)
+        }}
+      />
       <input
         id={COMMIT_FIELD}
         value={message}

@@ -1,8 +1,10 @@
+import { discoverActionMenu } from './project-action-catalog.js'
 import { orca } from './orca-runtime.js'
 import { operationModels, actionMenus, applyModel } from './project-action-models.js'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import {
+  ActionCatalogQuery,
   ActionFields,
   ProjectActionQuery,
   ProjectActionEdit,
@@ -61,13 +63,26 @@ function read(input: unknown[], { id, action }: ProjectActionQuery) {
   return { ai, recipe, state, host }
 }
 export function projectActionMethods(readRepos: (conn: OrcaConnection) => Promise<unknown[]>) {
+  async function actionCatalog(conn: OrcaConnection, input: ActionCatalogQuery) {
+    const q = ActionCatalogQuery.parse(input)
+    const { state, ai, host } = read(await readRepos(conn), q)
+    if (q.revision !== state.revision) throw new Error('기기의 Git 설정이 바뀌었습니다. 다시 불러오세요.')
+    const base = state.menus?.find((m) => m.agent === q.agent)
+    if (!base || host.startsWith('ssh:')) throw new Error('이 프로젝트에서는 모델 목록을 조회할 수 없습니다.')
+    return discoverActionMenu(conn, q, base, ai.modelOverridesByOperation?.[q.action]?.selectedThinkingByModel)
+  }
   return {
+    actionCatalog,
     async action(conn: OrcaConnection, query: ProjectActionQuery) {
       return read(await readRepos(conn), ProjectActionQuery.parse(query)).state
     },
     async changeAction(conn: OrcaConnection, input: ProjectActionEdit) {
       const edit = ProjectActionEdit.parse(input)
       const { fields, action, id } = edit
+      const catalog = edit.verifyCatalog
+        ? await actionCatalog(conn, { id, action, revision: edit.revision, agent: fields.agentId! })
+        : undefined
+      if (catalog && catalog.origin !== 'probe') throw new Error('계정 모델 목록을 다시 확인하세요.')
       const { ai, recipe, state, host } = read(await readRepos(conn), edit)
       if (edit.revision !== state.revision) throw new Error('기기의 Git 설정이 바뀌었습니다. 다시 불러오세요.')
       if (state.boundArgs && fields.agentArgs !== state.fields.agentArgs)
@@ -82,7 +97,7 @@ export function projectActionMethods(readRepos: (conn: OrcaConnection) => Promis
       if (fields.agentId !== state.fields.agentId || edit.model) {
         if (state.boundAgent && fields.agentId !== state.fields.agentId)
           throw new Error('모델이나 권한이 연결된 에이전트는 Orca에서 변경하세요.')
-        if (fields.agentId) {
+        if (fields.agentId && !catalog) {
           const { agents } = await orcaLaunchPreferences.get(conn)
           if (fields.agentId === 'custom' || !agents.some((a) => a.id === fields.agentId && a.enabled))
             throw new Error('기기에서 사용할 수 없는 에이전트입니다.')
@@ -103,15 +118,27 @@ export function projectActionMethods(readRepos: (conn: OrcaConnection) => Promis
       else delete overrides[action]
       if (Object.keys(overrides).length) ai.actionOverrides = overrides
       else delete ai.actionOverrides
-      applyModel(edit, ai, host)
+      applyModel(edit, ai, host, catalog)
       const result = await callOrca(
         conn,
         'repo.update',
         { repo: 'id:' + id, updates: { sourceControlAi: Object.keys(ai).length ? ai : null } },
         z.object({ repo: z.unknown() }),
       )
-      const saved = read([result.repo], edit).state
-      const menu = saved.menus?.find((m) => m.agent === fields.agentId)
+      const { state: saved, ai: savedAI } = read([result.repo], edit)
+      const base = saved.menus?.find((m) => m.agent === fields.agentId)
+      if (catalog && base) {
+        const thinking = savedAI.modelOverridesByOperation?.[action]?.selectedThinkingByModel
+        saved.catalog = {
+          ...catalog,
+          current: base.current,
+          models: catalog.models.map((v) => ({
+            ...v,
+            effort: v.levels.find((l) => l.id === thinking?.[v.id])?.id ?? null,
+          })),
+        }
+      }
+      const menu = saved.catalog ?? base
       if (
         !isDeepStrictEqual(saved.fields, fields) ||
         (edit.model &&

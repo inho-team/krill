@@ -3,6 +3,7 @@ import {
   ActionFields,
   isLaunchAction,
   projectActions,
+  type ActionMenu,
   type ProjectActionQuery,
   type ProjectActionState,
   type LaunchState,
@@ -50,11 +51,34 @@ export function ProjectActions({
   const [error, fail] = useState('')
   const [saved, done] = useState(false)
   const area = useRef<HTMLTextAreaElement>(null)
+  const [catalog, setCatalog] = useState<ActionMenu>()
+  const [refreshing, refresh] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
   const [model, selectModel] = useState<ActionModel>()
-  const menu = state?.menus?.find((m) => m.agent === fields.agentId)
+  const menu = catalog ?? state?.menus?.find((m) => m.agent === fields.agentId)
   const chosen = model ? model.id : menu?.current
   const row = menu?.models.find((m) => m.id === chosen)
   const effort = model?.effort === undefined ? row?.effort : model.effort
+  const device = menu?.origin === 'probe'
+  const missing = !!(device && chosen && !row)
+  const invalidEffort = !!effort && !row?.levels.some((l) => l.id === effort)
+  async function fetchModels() {
+    if (!state || !action || !menu || busy) return
+    setBusy(true)
+    refresh(true)
+    setUnavailable(false)
+    confirm(false)
+    done(false)
+    try {
+      const result = await client.actionCatalog(host, { id, action, agent: menu.agent, revision: state.revision })
+      setCatalog(result)
+    } catch {
+      setUnavailable(true)
+    } finally {
+      setBusy(false)
+      refresh(false)
+    }
+  }
   function updateModel(value: ActionModel) {
     selectModel(
       value.id === menu?.current && (value.effort === undefined || value.effort === row?.effort) ? undefined : value,
@@ -66,15 +90,23 @@ export function ProjectActions({
     state &&
     (!!model ||
       (['agentId', 'commandInputTemplate', 'agentArgs', 'surface'] as const).some((k) => fields[k] !== state.fields[k]))
-  const valid = ActionFields.safeParse(fields).success && (!model || ActionModel.safeParse(model).success)
+  const valid =
+    !(model && (missing || invalidEffort)) &&
+    ActionFields.safeParse(fields).success &&
+    (!model || ActionModel.safeParse(model).success)
   function change(patch: ActionFields) {
-    if ('agentId' in patch) selectModel(undefined)
+    if ('agentId' in patch) {
+      setCatalog(undefined)
+      selectModel(undefined)
+      setUnavailable(false)
+    }
     set({ ...fields, ...patch })
     confirm(false)
     done(false)
   }
   async function choose(next: Action | undefined) {
     selectModel(undefined)
+    setUnavailable(false)
     pick(next)
     loaded(undefined)
     set({})
@@ -90,6 +122,7 @@ export function ProjectActions({
         client.launch(host).catch(() => undefined),
       ])
       list(catalog?.agents.filter((a) => a.enabled && (!s.menus || s.menus.some((m) => m.agent === a.id))) ?? [])
+      setCatalog(undefined)
       loaded(s)
       set(s.fields)
     } catch (e) {
@@ -103,9 +136,19 @@ export function ProjectActions({
     setBusy(true)
     fail('')
     try {
-      const result = await client.changeAction(host, { id, action, revision: state.revision, fields, confirmed, model })
+      const result = await client.changeAction(host, {
+        id,
+        action,
+        revision: state.revision,
+        fields,
+        confirmed,
+        model,
+        ...(device && model?.id ? { verifyCatalog: true as const } : {}),
+      })
       selectModel(undefined)
+      setCatalog(result.catalog)
       loaded(result)
+      setUnavailable(false)
       set(result.fields)
       confirm(false)
       done(true)
@@ -180,20 +223,69 @@ export function ProjectActions({
                 <label>
                   <span>{t('settings.gitModel')}</span>
                   <select
-                    value={chosen === null ? '' : (row?.id ?? '__custom')}
+                    value={chosen === null ? '' : (row?.id ?? (missing ? '__missing' : '__custom'))}
                     onChange={(e) => updateModel({ id: e.target.value === '__custom' ? '' : e.target.value || null })}
                   >
                     <option value="">{t('settings.globalAction')}</option>
                     {menu.models.map((m) => (
                       <option value={m.id} key={m.id}>
                         {m.label}
+                        {m.preferred ? ` · ${t('settings.default')}` : ''}
                       </option>
                     ))}
-                    {menu.dynamic && <option value="__custom">{t('settings.gitModelInput')}</option>}
+                    {missing && (
+                      <option disabled value="__missing">
+                        {chosen}
+                      </option>
+                    )}
+                    {menu.dynamic && !device && <option value="__custom">{t('settings.gitModelInput')}</option>}
                   </select>
                   <small>{t('settings.gitModelHint')}</small>
                 </label>
-                {menu.dynamic && chosen !== null && !row && (
+                {menu.dynamic && (
+                  <div>
+                    <div className="cleanup-actions">
+                      <button type="button" onClick={() => void fetchModels()}>
+                        {t('settings.refreshModels')}
+                      </button>
+                      <small aria-live="polite">
+                        {t(
+                          refreshing
+                            ? 'hostPrefs.loading'
+                            : unavailable
+                              ? 'settings.modelUnavailable'
+                              : device
+                                ? 'settings.deviceModels'
+                                : menu.origin === 'spec'
+                                  ? 'settings.gitModelsFallback'
+                                  : 'settings.builtinModels',
+                        )}
+                      </small>
+                      {device && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCatalog(undefined)
+                            confirm(false)
+                            setUnavailable(false)
+                          }}
+                        >
+                          {t('settings.gitUseBuiltins')}
+                        </button>
+                      )}
+                    </div>
+                    {missing && <small role="alert">{t('settings.gitMissingModel')}</small>}
+                    {invalidEffort && (
+                      <div role="alert">
+                        {t('settings.gitMissingEffort')}
+                        <button type="button" onClick={() => updateModel({ id: chosen ?? null })}>
+                          {t('settings.undoAction')}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+                {menu.dynamic && !device && chosen !== null && !row && (
                   <label>
                     <span>{t('settings.gitModelInput')}</span>
                     <input
@@ -335,6 +427,7 @@ export function ProjectActions({
                   type="button"
                   onClick={() => {
                     selectModel(undefined)
+                    setCatalog(undefined)
                     set(state.fields)
                     confirm(false)
                     fail('')

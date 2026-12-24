@@ -1,6 +1,7 @@
 import { OrcaRpcError } from '@pitter/orca-client'
 import {
   FilePath,
+  CommitDraftRequest,
   GitBlameHead,
   DiscardRequest,
   ResolveConflictRequest,
@@ -85,6 +86,22 @@ export function mountGitRoutes(app: Hono, hosts: HostsService): void {
     `${base}/git/branches`,
     handle((g, _c, wt) => g.git.branches(g.conn, wt)),
   )
+  app.post(`${base}/git/commit-draft`, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const parsed = CommitDraftRequest.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success)
+      return c.json(
+        { code: 'bad_request', message: '작업 공간과 초안 생성 요청을 확인하세요.' } satisfies ApiError,
+        400,
+      )
+    try {
+      const g = hosts.gitFor(c.req.param('id'))
+      return c.json(await g.git.commitDraft(g.conn, parsed.data.worktree))
+    } catch (e) {
+      const { body, status } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
   app.get(
     `${base}/git/blame`,
     handle((g, c, wt) => {

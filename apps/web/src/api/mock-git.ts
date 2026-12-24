@@ -132,6 +132,12 @@ export function createMockGit(): Pick<PitterClient, 'git' | 'files'> {
       status: async () => status(),
       history: async () => ({ commits, hasMore: false }),
       branches: async () => branches(),
+      commitDraft: async () => ({
+        kind: 'ready',
+        title: 'docs: update release notes',
+        description: 'Document the release and Mac mini setup.',
+        agent: 'Codex',
+      }),
       blame: async (_h, _w, path, known) =>
         path !== 'Cargo.toml'
           ? { kind: 'untracked' }

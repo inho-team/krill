@@ -221,3 +221,13 @@ test('git blame validates paths and optional HEAD markers', async () => {
   for (const bad of ['../file', '.git/config', 'x&knownHeadOid=bad', ''])
     expect((await get(path + bad)).status).toBe(400)
 })
+
+test('커밋 초안 요청은 확인을 요구하며 설정과 명령을 덮어쓸 수 없다', async () => {
+  const { post } = await rig()
+  const path = '/git/commit-draft'
+  for (const extra of [{ confirmed: false }, { agentCmdOverrides: {} }, { sourceControlAi: {} }, { worktree: '' }])
+    expect((await post(path, { worktree: WT, confirmed: true, ...extra })).status).toBe(400)
+  const r = await post(path, { worktree: WT, confirmed: true })
+  expect(r.headers.get('cache-control')).toBe('no-store')
+  expect(await r.json()).toEqual({ kind: 'disabled' })
+})

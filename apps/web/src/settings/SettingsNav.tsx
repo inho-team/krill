@@ -44,7 +44,7 @@ const pages = {
   },
   conversation: { icon: ThoughtIcon, items: [] },
   editor: { icon: FileIcon, items: [] },
-  review: { icon: BranchIcon, items: [] },
+  review: { icon: BranchIcon, items: ['gitDefaults'] },
   shortcuts: { icon: KeyboardIcon, items: ['closeDialog', 'breakLine'] },
   ai: { icon: AgentIcon, items: ['alert80', 'handoff', 'stopAt50'] },
   providers: { icon: AgentIcon, items: ['providerOrder', 'providerPause', 'providerNames'] },
@@ -187,6 +187,7 @@ export function SettingsNav({
     const title = t(`settings.${id}`)
     if (fold(title).includes(q) || fold(other(`settings.${id}`)).includes(q)) return title
     for (const key of pages[id].items) {
+      if (!local && key === 'gitDefaults') continue
       if (!local && (key === 'restore' || key === 'pairingQr')) continue
       const label = t(`settings.${key}`)
       if (fold(label).includes(q) || fold(other(`settings.${key}`)).includes(q)) return label

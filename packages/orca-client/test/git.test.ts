@@ -507,3 +507,40 @@ test('git.blame passes the shallow HEAD marker and validates line intervals', as
     await expect(orcaGit.blame({}, 'wt', 'x')).rejects.toThrow(UnexpectedOrcaResponse)
   }
 })
+
+test('커밋 초안은 기기 설정을 상속하고 프로젝트에서 끄면 에이전트를 호출하지 않는다', async () => {
+  const target = { worktree: { id: 'wt', repoId: 'r' } }
+  replies = [target, { repo: { id: 'r' } }, { settings: { sourceControlAi: { enabled: false } } }]
+  expect(await orcaGit.commitDraft({}, 'wt')).toEqual({ kind: 'disabled' })
+  replies = [target, { repo: { id: 'r', sourceControlAi: { enabled: false } } }]
+  expect(await orcaGit.commitDraft({}, 'wt')).toEqual({ kind: 'disabled' })
+  replies = [target, { repo: { id: 'r', connectionId: 'ssh' } }]
+  expect(await orcaGit.commitDraft({}, 'wt')).toEqual({ kind: 'unavailable' })
+  expect(calls.map((c) => c.method)).not.toContain('git.generateCommitMessage')
+})
+test('초안은 프로젝트 설정으로 생성하고 명령을 직접 넘기거나 커밋하지 않는다', async () => {
+  const target = { worktree: { id: 'wt', repoId: 'r' } }
+  replies = [
+    target,
+    { repo: { id: 'r', sourceControlAi: { enabled: true } } },
+    { success: true, message: 'title\r\n\r\nbody\r\nsecond', agentLabel: 'Codex', other: 'private' },
+  ]
+  expect(await orcaGit.commitDraft({}, 'wt')).toEqual({
+    kind: 'ready',
+    title: 'title',
+    description: 'body\nsecond',
+    agent: 'Codex',
+  })
+  expect(calls).toEqual([
+    { method: 'worktree.show', params: { worktree: 'id:wt' } },
+    { method: 'repo.show', params: { repo: 'id:r' } },
+    { method: 'git.generateCommitMessage', params: { worktree: 'id:wt' } },
+  ])
+  replies = [
+    target,
+    { repo: { id: 'r' } },
+    { settings: { sourceControlAi: { enabled: true } } },
+    { success: false, error: 'private' },
+  ]
+  expect(await orcaGit.commitDraft({}, 'wt')).toEqual({ kind: 'failed' })
+})

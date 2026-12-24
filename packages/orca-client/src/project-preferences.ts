@@ -1,3 +1,4 @@
+import { gitDefaults } from './git-defaults.js'
 import { projectActionMethods } from './project-action.js'
 import { isDeepStrictEqual } from 'node:util'
 import { orcaDeviceTools } from './device-tools.js'
@@ -110,6 +111,7 @@ async function list(conn: OrcaConnection) {
   return projectRows(await readRepos(conn))
 }
 export const orcaProjectPreferences = {
+  gitDefaults,
   ...projectActionMethods(readRepos),
   list,
   async change(conn: OrcaConnection, input: ProjectChange) {

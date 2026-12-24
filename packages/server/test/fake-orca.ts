@@ -168,6 +168,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         agentCalls.push({ method: 'git.branches', args: [wt] })
         return [{ name: 'main', kind: 'local' as const, current: true }]
       },
+      commitDraft: async () => ({ kind: 'disabled' }) as const,
       blame: async () => ({ kind: 'unavailable' }) as const,
       diff: async (_c, wt, path, staged) => {
         agentCalls.push({ method: 'git.diff', args: [wt, path, staged] })
@@ -242,6 +243,14 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       },
     },
     projectPreferences: {
+      gitDefaults: async () => ({ enabled: null }),
+      actionCatalog: async (_h, q) => ({
+        agent: q.agent,
+        origin: 'spec' as const,
+        dynamic: true,
+        models: [],
+        current: null,
+      }),
       action: async () => ({ fields: {}, revision: 'a'.repeat(64), boundAgent: false, boundArgs: false }),
       changeAction: async (_id, edit) => ({
         fields: edit.fields,

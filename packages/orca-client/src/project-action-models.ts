@@ -39,16 +39,28 @@ export function actionMenus(all: Models | undefined, action: string, host: strin
       }
     })
 }
-export function applyModel(edit: ProjectActionEdit, ai: { modelOverridesByOperation?: Models }, host: string) {
+export function applyModel(
+  edit: ProjectActionEdit,
+  ai: { modelOverridesByOperation?: Models },
+  host: string,
+  listing?: ActionMenu,
+) {
   const {
     model,
     fields: { agentId, agentArgs },
     action,
   } = edit
   if (!model || !agentId) return
-  const choice = model.id ? orca.getCommitMessageModel(agentId, model.id) : undefined
+  const choice = model.id
+    ? listing
+      ? listing.models.find((m) => m.id === model.id)
+      : orca.getCommitMessageModel(agentId, model.id)
+    : undefined
   if (model.id && !choice) throw new Error('이 에이전트가 지원하는 모델을 선택하세요.')
-  if (model.effort && !choice?.thinkingLevels?.some((t) => t.id === model.effort))
+  if (
+    model.effort &&
+    !(choice && ('levels' in choice ? choice.levels : choice.thinkingLevels)?.some((t) => t.id === model.effort))
+  )
     throw new Error('모델이 지원하는 추론 강도를 선택하세요.')
   function write(
     change:

@@ -434,6 +434,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         { name: 'feat/x', kind: 'local', current: false },
         { name: 'origin/main', kind: 'remote', current: false },
       ],
+      commitDraft: async () => ({ kind: 'disabled' }) as const,
       blame: async () => ({ kind: 'unavailable' }) as const,
       diff: async (_h, _w, path) =>
         path.endsWith('.png')
@@ -582,6 +583,14 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         throw new Error('missing agent')
       },
       projects: async () => [],
+      gitDefaults: async () => ({ enabled: null }),
+      actionCatalog: async (_h, q) => ({
+        agent: q.agent,
+        origin: 'spec' as const,
+        dynamic: true,
+        models: [],
+        current: null,
+      }),
       projectAction: async () => ({ fields: {}, revision: 'a'.repeat(64), boundAgent: false, boundArgs: false }),
       changeAction: async (_id, edit) => ({
         fields: edit.fields,

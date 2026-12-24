@@ -33,9 +33,16 @@ export const ActionFields = z.strictObject({
 export type ActionFields = z.infer<typeof ActionFields>
 export type ActionMenu = {
   agent: string
+  origin?: 'spec' | 'probe'
   dynamic: boolean
   current: string | null
-  models: { id: string; label: string; levels: { id: string; label: string }[]; effort: string | null }[]
+  models: {
+    preferred?: boolean
+    id: string
+    label: string
+    levels: { id: string; label: string }[]
+    effort: string | null
+  }[]
 }
 export const ActionModel = z.strictObject({
   id: z
@@ -47,20 +54,38 @@ export const ActionModel = z.strictObject({
 })
 export type ActionModel = z.infer<typeof ActionModel>
 export type ProjectActionState = {
+  catalog?: ActionMenu
   menus?: ActionMenu[]
   revision: string
   fields: ActionFields
   boundAgent: boolean
   boundArgs: boolean
 }
+export const ActionCatalogQuery = ProjectActionQuery.extend({
+  agent: LaunchAgent,
+  revision: z.string().regex(/^[0-9a-f]{64}$/),
+}).refine((q) => !isLaunchAction(q.action))
+export type ActionCatalogQuery = z.infer<typeof ActionCatalogQuery>
 export const ProjectActionEdit = ProjectActionQuery.extend({
   revision: z.string().regex(/^[0-9a-f]{64}$/),
+  verifyCatalog: z.literal(true).optional(),
   model: ActionModel.optional(),
   fields: ActionFields,
   confirmed: z.literal(true),
-}).refine((e) =>
-  isLaunchAction(e.action)
-    ? !e.model
-    : !e.fields.surface && (!e.model || (!!e.fields.agentId && (!!e.model.id || e.model.effort === undefined))),
-)
+})
+  .refine((e) => !e.verifyCatalog || !!e.model?.id)
+  .refine((e) =>
+    isLaunchAction(e.action)
+      ? !e.model
+      : !e.fields.surface && (!e.model || (!!e.fields.agentId && (!!e.model.id || e.model.effort === undefined))),
+  )
 export type ProjectActionEdit = z.infer<typeof ProjectActionEdit>
+
+export const GitDefaultsQuery = z.strictObject({ action: z.enum(projectActions).refine(isLaunchAction).optional() })
+export type GitDefaultsQuery = z.infer<typeof GitDefaultsQuery>
+export type GitDefaults = {
+  enabled: boolean | null
+  fields?: ActionFields
+  permission?: import('./launch-preferences.js').LaunchPermission
+  model?: string
+}

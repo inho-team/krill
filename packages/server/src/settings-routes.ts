@@ -6,6 +6,8 @@ import {
   LaunchAgent,
   LaunchDetailEdit,
   LaunchEdit,
+  GitDefaultsQuery,
+  ActionCatalogQuery,
   ProjectActionQuery,
   ProjectActionEdit,
   ProjectChange,
@@ -193,6 +195,18 @@ export function mountHostPreferenceRoutes(app: Hono, hosts: HostsService) {
     }
   })
   const path = '/api/v1/hosts/:id/project-preferences'
+  app.get(`${path}/git-defaults`, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const q = GitDefaultsQuery.safeParse(c.req.query())
+    if (!q.success) return c.json({ code: 'bad_request', message: 'Git 작업을 확인하세요.' } satisfies ApiError, 400)
+    try {
+      const { conn, projects } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await projects.gitDefaults(conn, q.data))
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
   app.get(`${path}/action`, async (c) => {
     c.header('Cache-Control', 'no-store')
     const q = ProjectActionQuery.safeParse(c.req.query())
@@ -201,6 +215,19 @@ export function mountHostPreferenceRoutes(app: Hono, hosts: HostsService) {
     try {
       const { conn, projects } = hosts.preferencesFor(c.req.param('id'))
       return c.json(await projects.action(conn, q.data))
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
+  app.post(`${path}/action/models`, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const q = ActionCatalogQuery.safeParse(await c.req.json().catch(() => null))
+    if (!q.success)
+      return c.json({ code: 'bad_request', message: '프로젝트와 에이전트를 확인하세요.' } satisfies ApiError, 400)
+    try {
+      const { conn, projects } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await projects.actionCatalog(conn, q.data))
     } catch (e) {
       const { status, body } = toApiError(e)
       return c.json(body, status)

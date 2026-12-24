@@ -13,6 +13,7 @@ import { Projects } from './Projects.js'
 import { ShortcutEditor } from './ShortcutEditor.js'
 import { Dictation } from './Dictation.js'
 import { HostOptions, DevicePicker } from './HostOptions.js'
+import { GitDefaultsPanel } from './GitDefaultsPanel.js'
 import { PreferencePanel } from './PreferencePanel.js'
 import { ACCENTS, type HostSummary, type PitterSettings, type RemoteStatus } from '@pitter/protocol'
 import { useEscape } from '../theme/useEscape.js'
@@ -216,6 +217,7 @@ export function SettingsDialog(props: Props) {
             {props.local &&
               [
                 ...ToolPage.options,
+                'review',
                 'taskFilters',
                 'guide',
                 'quick',
@@ -236,6 +238,18 @@ export function SettingsDialog(props: Props) {
                           open={(s) => {
                             setDestination(undefined)
                             onSection(s)
+                          }}
+                        />
+                      )
+                    if (section === 'review')
+                      return (
+                        <GitDefaultsPanel
+                          key={id}
+                          id={id}
+                          client={props.client.settings}
+                          open={() => {
+                            setDestination(undefined)
+                            onSection('projects')
                           }}
                         />
                       )

@@ -16,6 +16,7 @@ import {
   type GitStatus,
 } from '@pitter/protocol'
 import * as z from 'zod'
+import { commitDraft } from './commit-draft.js'
 import { OrcaRpcError } from './errors.js'
 import { expectShape, UnexpectedOrcaResponse } from './expect-shape.js'
 import { callOrca, type OrcaConnection } from './rpc.js'
@@ -466,6 +467,7 @@ export const orcaGit = {
     ]
     return parseGitBranches(local, refs)
   },
+  commitDraft,
   blame: async (conn: OrcaConnection, worktreeId: string, path: string, knownHeadOid?: string) =>
     callOrca(
       conn,

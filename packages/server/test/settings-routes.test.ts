@@ -187,6 +187,19 @@ test('프로젝트별 Git 작업 요청을 검증하고 명령을 캐시하지 �
     await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'test', pairingCode: 'orca://pair?x' }) })
   ).json()) as { id: string }
   const path = '/api/v1/hosts/' + h.id + '/project-preferences/action'
+  const q = { id: 'one', agent: 'codex', action: 'commitMessage', revision: 'a'.repeat(64) }
+  const lookup = (input: unknown) => req(path + '/models', { method: 'POST', body: JSON.stringify(input) })
+  const catalog = await lookup(q)
+  expect(catalog.status).toBe(200)
+  expect(catalog.headers.get('Cache-Control')).toBe('no-store')
+  expect(await catalog.json()).toMatchObject({ agent: 'codex', origin: 'spec' })
+  for (const extra of [
+    { action: 'fixChecks' },
+    { revision: '' },
+    { agentCmdOverrides: { codex: 'invalid' } },
+    { worktree: 'other' },
+  ])
+    expect((await lookup({ ...q, ...extra })).status).toBe(400)
   const r = await req(path + '?id=one&action=commitMessage')
   expect(r.status).toBe(200)
   expect(r.headers.get('Cache-Control')).toBe('no-store')

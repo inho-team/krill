@@ -222,6 +222,8 @@ port(
 )
 port('repo.sourceControlAi.modelOverridesByOperation', 'Orca 프로젝트별', 'Git 문구 생성 3종 / 모델 및 추론 강도')
 port('repo.sourceControlAi.instructionsByOperation', 'Orca 프로젝트별', '이전 지침 읽기 및 프롬프트로 전환')
+port('sourceControlAi.enabled', 'Orca 기기별', 'Git 및 리뷰 / 소스 제어 AI 사용 여부 읽기')
+port('sourceControlAi.actions', 'Orca 기기별', 'Git 및 리뷰 / 실행 작업 5종의 기본값 읽기')
 port('repo.sourceControlAi.enabled', 'Orca 프로젝트별', 'sourceControlAiEnabled')
 for (const key of ['draft', 'useTemplate', 'generateDetailsOnOpen', 'openAfterCreate'])
   port('repo.sourceControlAi.prCreationDefaults.' + key, 'Orca 프로젝트별', key)
@@ -416,7 +418,7 @@ const destinations = {
   ],
   git: [
     'Git 및 리뷰, 프로젝트, Orca 기기 설정',
-    '한 화면 비교, 좌우 비교, 양쪽 줄의 메모, 브랜치 접두사와 포크 동기화를 제공한다. 프로젝트별 소스 제어 AI와 PR 생성 기본값을 제공한다. 프로젝트별 Git 작업 8종의 프롬프트와 인수를 편집하고 문구 생성 3종의 모델과 추론 강도를 지정한다. 기기 전체의 Git 작업 기본값과 구조화된 인수 편집은 남아 있다.',
+    '한 화면 비교, 좌우 비교, 양쪽 줄의 메모, 브랜치 접두사와 포크 동기화를 제공한다. 프로젝트별 소스 제어 AI와 PR 생성 기본값을 제공한다. 프로젝트별 Git 작업 8종의 프롬프트와 인수를 편집하고 문구 생성 3종의 모델과 추론 강도를 지정한다. 기기에서 모델 목록을 조회하고 Git 패널에서 커밋 메시지 초안을 검토한다. 기기의 실행 작업 기본값 5종은 읽기 전용이다. 구조화된 인수 편집은 남아 있다.',
   ],
   tasks: [
     'Orca 기기 설정, 작업 필터',

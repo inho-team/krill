@@ -9,6 +9,7 @@ import type {
   LaunchModelMenu,
   LaunchDetails,
   LaunchPermission,
+  ActionMenu,
   ProjectActionState,
   ProjectPreferences,
   AdminLockStatus,
@@ -632,7 +633,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       }
     )
   }
-  const mockMenus = () =>
+  const mockMenus = (): ActionMenu[] =>
     ['codex', 'claude'].map((agent) => ({
       agent,
       dynamic: true,
@@ -649,6 +650,26 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         },
       ],
     }))
+  const probe = (menu: ActionMenu): ActionMenu =>
+    menu.agent === 'claude'
+      ? { ...menu, origin: 'spec' }
+      : {
+          ...menu,
+          origin: 'probe',
+          models: [
+            {
+              id: 'device-model',
+              label: 'Device model',
+              preferred: true,
+              levels: [
+                { id: 'medium', label: 'Medium' },
+                { id: 'high', label: 'High' },
+              ],
+              effort: null,
+            },
+            ...menu.models.filter((m) => m.id !== 'device-model'),
+          ],
+        }
   const actions = new Map<string, ProjectActionState>()
   const projectMap = new Map<string, ProjectPreferences>()
   function sampleProject(host: string): ProjectPreferences {
@@ -954,6 +975,25 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         launches.set(id, next)
         return { ...next }
       },
+      gitDefaults: async (h, { action }) => ({
+        enabled: h === 'mac',
+        ...(action
+          ? {
+              fields:
+                action === 'fixChecks'
+                  ? {
+                      agentId: 'codex',
+                      commandInputTemplate: '{basePrompt}',
+                      surface: 'chat' as const,
+                      agentArgs: '--verbose',
+                    }
+                  : {},
+              permission: 'ask' as const,
+            }
+          : {}),
+      }),
+      actionCatalog: async (h, { id, action, agent }) =>
+        probe((actions.get(JSON.stringify([h, id, action]))?.menus ?? mockMenus()).find((m) => m.agent === agent)!),
       projectAction: async (h, { id, action }) =>
         actions.get(JSON.stringify([h, id, action])) ?? {
           fields: {},
@@ -962,18 +1002,20 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           boundAgent: false,
           boundArgs: false,
         },
-      changeAction: async (h, { id, action, fields, model }) => {
-        const menus = (actions.get(JSON.stringify([h, id, action]))?.menus ?? mockMenus()).map((m) =>
-          !model || m.agent !== fields.agentId
-            ? m
-            : {
-                ...m,
-                current: model.id,
-                models: m.models.map((v) =>
-                  v.id === model.id && model.effort !== undefined ? { ...v, effort: model.effort } : v,
-                ),
-              },
-        )
+      changeAction: async (h, { id, action, fields, model, verifyCatalog }) => {
+        const menus = (actions.get(JSON.stringify([h, id, action]))?.menus ?? mockMenus())
+          .map((m) => (verifyCatalog && m.agent === fields.agentId ? probe(m) : m))
+          .map((m) =>
+            !model || m.agent !== fields.agentId
+              ? m
+              : {
+                  ...m,
+                  current: model.id,
+                  models: m.models.map((v) =>
+                    v.id === model.id && model.effort !== undefined ? { ...v, effort: model.effort } : v,
+                  ),
+                },
+          )
         const state = {
           ...(!isLaunchAction(action) ? { menus } : {}),
           fields,
@@ -981,8 +1023,21 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           boundAgent: false,
           boundArgs: false,
         }
-        actions.set(JSON.stringify([h, id, action]), state)
-        return state
+        const catalog = menus.find((m) => m.origin === 'probe')
+        const saved = {
+          ...state,
+          ...(!isLaunchAction(action)
+            ? {
+                menus: menus.map((m) => {
+                  const entry = { ...m }
+                  delete entry.origin
+                  return entry
+                }),
+              }
+            : {}),
+        }
+        actions.set(JSON.stringify([h, id, action]), saved)
+        return { ...saved, ...(catalog ? { catalog } : {}) }
       },
       projects: async (id) => [sampleProject(id)],
       changeProject: async (id, { updates }) => {

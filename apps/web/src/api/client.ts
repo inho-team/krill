@@ -46,6 +46,7 @@ import type {
   GitBranch,
   GitCompare,
   GitComparePoints,
+  CommitDraft,
   GitBlame,
   GitDiff,
   GitHistory,
@@ -75,6 +76,10 @@ import type {
   LaunchDetails,
   LaunchEdit,
   LaunchState,
+  GitDefaults,
+  GitDefaultsQuery,
+  ActionCatalogQuery,
+  ActionMenu,
   ProjectActionQuery,
   ProjectActionEdit,
   ProjectActionState,
@@ -257,6 +262,7 @@ export interface PitterClient {
     status(hostId: string, worktreeId: string): Promise<GitStatus>
     history(hostId: string, worktreeId: string, opts: { limit: number; all: boolean }): Promise<GitHistory>
     branches(hostId: string, worktreeId: string): Promise<GitBranch[]>
+    commitDraft(hostId: string, worktreeId: string): Promise<CommitDraft>
     blame(
       hostId: string,
       worktreeId: string,
@@ -350,6 +356,8 @@ export interface PitterClient {
     changeLaunchDetails(id: string, input: LaunchDetailEdit): Promise<LaunchDetails>
     launch(id: string, agent?: string, refresh?: boolean): Promise<LaunchState>
     changeLaunch(id: string, change: LaunchEdit): Promise<LaunchState>
+    gitDefaults(id: string, query: GitDefaultsQuery): Promise<GitDefaults>
+    actionCatalog(id: string, query: ActionCatalogQuery): Promise<ActionMenu>
     projectAction(id: string, query: ProjectActionQuery): Promise<ProjectActionState>
     changeAction(id: string, edit: ProjectActionEdit): Promise<ProjectActionState>
     projects(id: string): Promise<ProjectPreferences[]>
@@ -750,6 +758,8 @@ export function createHttpClient(
       history: (h, worktree, o) =>
         call(`${host(h)}/git/history?${q({ worktree, limit: String(o.limit), all: o.all ? '1' : '0' })}`),
       branches: (h, worktree) => call(`${host(h)}/git/branches?${q({ worktree })}`),
+      commitDraft: (h, worktree) =>
+        call(`${host(h)}/git/commit-draft`, { method: 'POST', body: JSON.stringify({ worktree, confirmed: true }) }),
       blame: (h, worktree, path, knownHeadOid, signal) =>
         call(
           `${host(h)}/git/blame?${q({ worktree, path, ...(knownHeadOid ? { knownHeadOid } : {}) })}`,
@@ -860,6 +870,10 @@ export function createHttpClient(
         ),
       changeLaunch: (id, change) =>
         call(`${host(id)}/launch-preferences`, { method: 'PATCH', body: JSON.stringify(change) }),
+      gitDefaults: (id, query) =>
+        call(`${host(id)}/project-preferences/git-defaults${query.action ? '?' + q({ action: query.action }) : ''}`),
+      actionCatalog: (id, query) =>
+        call(`${host(id)}/project-preferences/action/models`, { method: 'POST', body: JSON.stringify(query) }),
       projectAction: (id, query) => call(`${host(id)}/project-preferences/action?${q(query)}`),
       changeAction: (id, edit) =>
         call(`${host(id)}/project-preferences/action`, { method: 'PATCH', body: JSON.stringify(edit) }),
