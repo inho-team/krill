@@ -110,6 +110,8 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                         <b style={{ color: preview.green }}>$</b> git status <b style={{ color: preview.blue }}>main</b>
                       </small>
                     )}
+                    {k === 'nativeChatComposerMarkdown' && <small>{t('settings.draftHint')}</small>}
+                    {k === 'nativeChatMarkNewMessages' && <small>{t('settings.newHint')}</small>}
                     {k === 'terminalGpuAcceleration' && <small>{t('settings.gpuHint')}</small>}
                     {k === 'terminalInlineImages' && <small>{t('settings.imagesHint')}</small>}
                     {k === 'terminalLigatures' && <small>{t('settings.ligaturesHint')}</small>}
@@ -127,7 +129,22 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                     {k === 'editorFormatOnSave' && <small>{t('settings.formatHint')}</small>}
                     {k === 'editorAutoSave' && <small>{t('settings.autoHint')}</small>}
                   </span>
-                  {k === 'browserMemorySaverHours' ? (
+                  {k === 'nativeChatContrast' ? (
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <input
+                        type="range"
+                        min={50}
+                        max={150}
+                        step={1}
+                        aria-label={label}
+                        aria-valuetext={value + '%'}
+                        value={String(value)}
+                        onChange={(e) => void patch({ nativeChatContrast: e.target.valueAsNumber })}
+                        style={{ width: 'min(23vw,124px)' }}
+                      />
+                      <span style={{ minWidth: '4ch', textAlign: 'right' }}>{String(value)}%</span>
+                    </span>
+                  ) : k === 'browserMemorySaverHours' ? (
                     <input
                       key={String(value)}
                       aria-label={label}

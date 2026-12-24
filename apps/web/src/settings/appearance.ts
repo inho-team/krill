@@ -12,6 +12,9 @@ export function applyAppearance(root: HTMLElement, s: PitterSettings, prefersLig
   else root.style.setProperty('--app-family', s.appFontFamily + ', system-ui, sans-serif')
   root.style.setProperty('--app-size', s.appFontSize + 'px')
   root.style.setProperty('--code-smoothing', s.codeFontSmoothing === 'native' ? 'auto' : 'antialiased')
+  const delta = s.nativeChatContrast - 100
+  const mix = 88 + (delta * (delta >= 0 ? 12 : light ? 24 : 32)) / 50
+  root.style.setProperty('--chat-body-mix', mix + '%')
   root.style.setProperty('--chat-code-size', s.nativeChatCodeFontSize + 'px')
 }
 

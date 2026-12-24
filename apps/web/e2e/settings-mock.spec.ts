@@ -201,11 +201,26 @@ test('채팅의 본문 크기와 맞춤법 설정이 열린 채팅에 적용된�
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Settings' })
   await dialog.getByRole('button', { name: 'Chat', exact: true }).click()
+  const slider = dialog.getByLabel('Reply contrast')
+  await slider.press('End')
+  await expect(slider).toHaveValue('150')
+  await expect(page.locator('html')).toHaveCSS('--chat-body-mix', '100%')
+  await dialog.getByLabel('Show worktree and branch in composer').check()
+  await expect(page.locator('[data-chat-details]')).toContainText('docs/release')
   await dialog.getByLabel('Chat font size').selectOption('18')
   await dialog.getByLabel('Check spelling in composer').uncheck()
   await expect(page.locator('.chat [role="log"]').first()).toHaveCSS('font-size', '18px')
   await expect(page.locator('.chat textarea').first()).toHaveAttribute('spellcheck', 'false')
   await dialog.screenshot({ path: 'test-results/settings-chat.png' })
+  await page.keyboard.press('Escape')
+  const draft = page.locator('.chat textarea').first()
+  await draft.fill('**원문**')
+  await expect(page.locator('[data-composer] strong')).toHaveText('원문')
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Chat', exact: true }).click()
+  await dialog.getByLabel('Preview Markdown while typing').uncheck()
+  await expect(page.locator('[data-composer] strong')).toHaveCount(0)
+  await expect(draft).toHaveValue('**원문**')
 })
 
 test('직접 지정한 단축키가 새로고침해도 남고, 중복을 막고 초기화한다', async ({ page }) => {
@@ -378,6 +393,10 @@ test('한국어 설정 화면은 좁은 데스크톱에서도 본문이 가로�
     if (id === 'taskFilters') await d.getByLabel('새 항목 자동 포함').uncheck()
     if (id === 'dictation') await expect(d.locator('[data-speech-model]').first()).toBeVisible()
     await d.screenshot({ path: 'test-results/settings-ko-' + id + '.png' })
+    if (id === 'conversation') {
+      await d.locator('[data-setting=nativeChatInlineVisuals]').scrollIntoViewIfNeeded()
+      await d.screenshot({ path: 'test-results/settings-ko-chatBehavior.png' })
+    }
     if (id === 'host') {
       await d.getByLabel('로그인 셸 환경 전체 상속').uncheck()
       await d.getByLabel('채팅에 전달할 셸 환경 변수').evaluate((el) => el.scrollIntoView({ block: 'center' }))

@@ -238,7 +238,7 @@ mobilePairingInterface.name	—	string	—	src/shared/remote-runtime/pairing/pai
 mobilePairingRelayLocalPath	—	boolean | undefined	—	src/shared/remote-runtime/pairing/mobile-pairing-relay-settings.ts:3	—	—	—
 nativeChatAppearance	—	NativeChatAppearanceSettings | undefined	—	src/shared/native-chat/settings/native-chat-appearance-settings.ts:27	—	—	appearance/chat/AppearanceChatSection.tsx:53, appearance/chat/ChatFontFamilySetting.tsx:36, appearance/chat/ChatFontFamilySetting.tsx:42, appearance/chat/ChatFontFamilySetting.tsx:43
 nativeChatAppearance.codeFontSize	Pitter / nativeChatCodeFontSize	number | undefined	—	src/shared/native-chat/settings/native-chat-appearance-settings.ts:9	—	—	—
-nativeChatAppearance.contrast	—	number | undefined	—	src/shared/native-chat/settings/native-chat-appearance-settings.ts:15	—	—	—
+nativeChatAppearance.contrast	Pitter / nativeChatContrast	number | undefined	—	src/shared/native-chat/settings/native-chat-appearance-settings.ts:15	—	—	—
 nativeChatAppearance.fontFamily	Pitter / nativeChatFontFamily	string | undefined	—	src/shared/native-chat/settings/native-chat-appearance-settings.ts:5	—	—	—
 nativeChatAppearance.fontSize	Pitter / nativeChatFontSize	number | undefined	—	src/shared/native-chat/settings/native-chat-appearance-settings.ts:7	—	—	—
 nativeChatAppearance.lineHeight	Pitter / nativeChatLineHeight	number | undefined	—	src/shared/native-chat/settings/native-chat-appearance-settings.ts:11	—	—	—
@@ -250,8 +250,8 @@ nativeChatAutoName	Orca 기기별 / autoName	boolean | undefined	—	src/shared/
 nativeChatBackgroundCompaction	Orca 기기별 / backgroundCompaction	boolean | undefined	false	src/shared/settings/global-settings-base.ts:143	src/shared/settings/default-native-chat-settings.ts:12	z.boolean()	—
 nativeChatCiResultLines	Orca 기기별 / showCiResults	boolean | undefined	—	src/shared/native-chat/settings/native-chat-appearance-settings.ts:39	—	z.boolean().optional()	chat/ChatTurnActivitySetting.tsx:79
 nativeChatClaudeArtifactTool	Orca 기기별 / claudeArtifacts	boolean | undefined	false	src/shared/settings/global-settings-base.ts:145	src/shared/settings/default-native-chat-settings.ts:13	z.boolean()	—
-nativeChatComposerDetails	—	boolean | undefined	—	src/shared/native-chat/settings/native-chat-appearance-settings.ts:47	—	—	chat/ChatBehaviorSetting.tsx:91, chat/ChatBehaviorSetting.tsx:319
-nativeChatComposerMarkdown	—	boolean | undefined	—	src/shared/native-chat/settings/native-chat-appearance-settings.ts:43	—	—	chat/ChatBehaviorSetting.tsx:90, chat/ChatBehaviorSetting.tsx:307
+nativeChatComposerDetails	Pitter / nativeChatComposerDetails	boolean | undefined	—	src/shared/native-chat/settings/native-chat-appearance-settings.ts:47	—	—	chat/ChatBehaviorSetting.tsx:91, chat/ChatBehaviorSetting.tsx:319
+nativeChatComposerMarkdown	Pitter / nativeChatComposerMarkdown	boolean | undefined	—	src/shared/native-chat/settings/native-chat-appearance-settings.ts:43	—	—	chat/ChatBehaviorSetting.tsx:90, chat/ChatBehaviorSetting.tsx:307
 nativeChatComposerSpellcheck	Pitter / nativeChatComposerSpellcheck	boolean | undefined	—	src/shared/settings/global-settings-types.ts:215	—	—	chat/ChatBehaviorSetting.tsx:89, chat/ChatBehaviorSetting.tsx:292
 nativeChatContinueInTerminalButton	—	boolean | undefined	—	src/shared/native-chat/settings/native-chat-appearance-settings.ts:49	—	—	chat/ChatBehaviorSetting.tsx:92, chat/ChatBehaviorSetting.tsx:332
 nativeChatIdleCompaction	Orca 기기별 / idleCompaction	boolean | undefined	true	src/shared/settings/global-settings-base.ts:141	src/shared/settings/default-native-chat-settings.ts:11	z.boolean()	—
@@ -259,7 +259,7 @@ nativeChatIdleStopMinutes	Orca 기기별 / idleMinutes	number | undefined	DEFAUL
 nativeChatInheritShellEnvironment	Orca 기기별 / inheritShell	boolean | undefined	true	src/shared/settings/global-settings-types.ts:219	src/shared/settings/default-native-chat-settings.ts:19	z.boolean()	—
 nativeChatInlineVisuals	Pitter / nativeChatInlineVisuals	boolean | undefined	true	src/shared/settings/global-settings-types.ts:211	src/shared/settings/default-native-chat-settings.ts:14	—	chat/NativeChatInlineVisualsSetting.tsx:22, chat/NativeChatInlineVisualsSetting.tsx:45
 nativeChatLinkPreviews	—	boolean | undefined	true	src/shared/settings/global-settings-types.ts:213	src/shared/settings/default-native-chat-settings.ts:15	—	chat/ChatBehaviorSetting.tsx:88, chat/ChatBehaviorSetting.tsx:277
-nativeChatMarkNewMessages	—	boolean | undefined	—	src/shared/native-chat/settings/native-chat-appearance-settings.ts:41	—	—	chat/ChatBehaviorSetting.tsx:260
+nativeChatMarkNewMessages	Pitter / nativeChatMarkNewMessages	boolean | undefined	—	src/shared/native-chat/settings/native-chat-appearance-settings.ts:41	—	—	chat/ChatBehaviorSetting.tsx:260
 nativeChatOpenedPullRequests	—	boolean | undefined	true	src/shared/settings/global-settings-types.ts:217	src/shared/settings/default-native-chat-settings.ts:16	—	chat/ChatTurnActivitySetting.tsx:34, chat/ChatTurnActivitySetting.tsx:64
 nativeChatPermissionMode	—	AgentChatPermissionMode | undefined	'full-access'	src/shared/settings/global-settings-types.ts:225	src/shared/settings/default-native-chat-settings.ts:23	z.enum(AGENT_CHAT_PERMISSION_MODES).optional()	chat/ChatBehaviorSetting.tsx:61, chat/ChatPermissionSetting.tsx:35, chat/ChatPermissionSetting.tsx:62, chat/ChatPermissionSetting.tsx:64
 nativeChatPromptSuggestions	—	boolean | undefined	—	src/shared/native-chat/settings/native-chat-appearance-settings.ts:45	—	—	chat/ChatBehaviorSetting.tsx:347

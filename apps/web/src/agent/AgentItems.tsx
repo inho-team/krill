@@ -1,6 +1,6 @@
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import type { AgentAnswer, AgentItem } from '@pitter/protocol'
-import { createContext, memo, useContext, useMemo, type ReactNode } from 'react'
+import { Fragment, createContext, memo, useContext, useMemo, type ReactNode } from 'react'
 import type { AnswerOutcome } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { Markdown } from './Markdown.js'
@@ -12,6 +12,7 @@ import { Visual, type VisualSource } from './Visual.js'
 export type { VisualSource }
 
 type Props = {
+  marker?: string | undefined
   items: AgentItem[]
   /** 에이전트가 일하는 중인지. 마지막 답이 쓰이는 중일 수 있다. */
   working: boolean
@@ -29,7 +30,17 @@ const Mobile = createContext(false)
 const Visuals = createContext<VisualSource | undefined>(undefined)
 
 /** 대화 항목 목록(01-design-mockup 4.2절). 모르는 항목도 줄 하나로 보인다. */
-export function AgentItems({ items, working, visuals, onApprove, onAnswer, offline = false, mobile = false }: Props) {
+export function AgentItems({
+  marker,
+  items,
+  working,
+  visuals,
+  onApprove,
+  onAnswer,
+  offline = false,
+  mobile = false,
+}: Props) {
+  const { t } = useI18n()
   const rows = useMemo(() => groupTools(items), [items])
   return (
     <Mobile.Provider value={mobile}>
@@ -39,7 +50,10 @@ export function AgentItems({ items, working, visuals, onApprove, onAnswer, offli
           return Array.isArray(row) ? (
             <ToolRun key={row[0]!.id} items={row} live={last} />
           ) : (
-            <Item key={row.id} item={row} writing={last} onApprove={onApprove} onAnswer={onAnswer} offline={offline} />
+            <Fragment key={row.id}>
+              {marker === row.id && <div data-new-messages>{t('agent.newMessages')}</div>}
+              <Item item={row} writing={last} onApprove={onApprove} onAnswer={onAnswer} offline={offline} />
+            </Fragment>
           )
         })}
       </Visuals.Provider>

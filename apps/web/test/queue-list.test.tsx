@@ -223,3 +223,29 @@ test('일하는 중에도 글이 있으면 보내기가 정지와 함께 보인�
   fireEvent.click(screen.getByRole('button', { name: '보내기' }))
   expect(fake.sent.at(-1)).toMatchObject({ type: 'agent.send', text: '다음 일' })
 })
+
+test('다른 탭에 있는 동안 받은 첫 답변 앞에 한 번만 표시한다', async () => {
+  const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
+  const store = createPitterStore(fake.client)
+  store.start()
+  fake.emit({ v: 1, type: 'agents.changed', hostId: 'h1', sessions: [summary()], available: ['claude'] })
+  store.attachAgent('h1', 's1')
+  const pane = (active: boolean) => (
+    <I18nProvider lang="ko">
+      <AgentPane store={store} tab={store.get().tabs[0] as AgentTab} active={active} />
+    </I18nProvider>
+  )
+  const { rerender } = render(pane(true))
+  const at = { v: 1, hostId: 'h1', sessionId: 's1' } as const
+  const reply = (id: string) => ({ id, kind: 'assistant' as const, revision: 1, text: id })
+  await act(async () => fake.emit({ ...at, type: 'agent.snapshot', items: [reply('before')], working: true }))
+  rerender(pane(false))
+  await act(async () =>
+    fake.emit({ ...at, type: 'agent.items', items: [reply('first'), reply('second')], removed: [] }),
+  )
+  rerender(pane(true))
+  expect(screen.getByText('새 메시지').nextElementSibling?.textContent).toBe('first')
+  rerender(pane(false))
+  rerender(pane(true))
+  expect(screen.queryByText('새 메시지')).toBeNull()
+})

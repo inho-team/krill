@@ -1,7 +1,8 @@
+import { Markdown } from './Markdown.js'
 import { chatFontOf } from '../settings/appearance.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import type { PermissionMode } from '@pitter/protocol'
-import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useDeferredValue, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { ArrowUpIcon, ChevronDown, CloseIcon, MicIcon, PlusIcon, ShieldIcon } from '../theme/icons.js'
 import { useDictation, type VoiceSource } from '../voice/use-dictation.js'
@@ -15,6 +16,7 @@ export type ComposerHandle = { take(note: string, text?: string): void }
 
 type Props = {
   ref?: Ref<ComposerHandle>
+  details?: string | undefined
   agent: string
   /** 화면에 쓰는 엔진 이름(Claude Code 등). */
   agentName: string
@@ -46,6 +48,12 @@ export function Composer(p: Props) {
   const { settings } = usePitterSettings()
   const { t } = useI18n()
   const [text, setText] = useState('')
+  const draft = useDeferredValue(text)
+  const preview =
+    settings.nativeChatComposerMarkdown &&
+    text &&
+    draft.length <= 24000 &&
+    /(?:^|\n)(?:#{1,6} |>|[-*+] |\d+\. )|\*[^*\n]+\*|__[^_]+__|~~[^~]+~~|`|\]\(/.test(draft)
   const [files, setFiles] = useState<File[]>([])
   const [sending, setSending] = useState(false)
   const [note, setNote] = useState<string>()
@@ -151,6 +159,21 @@ export function Composer(p: Props) {
           gap: 8,
         }}
       >
+        {settings.nativeChatComposerDetails && p.details && (
+          <div
+            data-chat-details
+            title={p.details}
+            style={{
+              color: 'var(--muted)',
+              fontSize: 12,
+              whiteSpace: 'nowrap',
+              textOverflow: 'ellipsis',
+              overflow: 'hidden',
+            }}
+          >
+            {p.details}
+          </div>
+        )}
         <Attachments
           files={files}
           busy={sending}
@@ -159,6 +182,20 @@ export function Composer(p: Props) {
             setNote(undefined)
           }}
         />
+        {preview && (
+          <div
+            role="region"
+            aria-label={t('agent.draftPreview')}
+            style={{
+              overflow: 'auto',
+              maxHeight: 'min(18vh,160px)',
+              borderBottom: '1px solid var(--line)',
+              paddingBottom: 6,
+            }}
+          >
+            <Markdown text={draft} />
+          </div>
+        )}
         <textarea
           spellCheck={settings.nativeChatComposerSpellcheck}
           ref={box}

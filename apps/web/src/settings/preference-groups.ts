@@ -56,10 +56,18 @@ export const preferenceGroups = {
       'nativeChatFontSize',
       'nativeChatCodeFontSize',
       'nativeChatLineHeight',
+      'nativeChatContrast',
       'nativeChatWidth',
       'nativeChatMatchTerminalInterface',
     ],
-    messages: ['nativeChatScrollToLatestOnSend', 'nativeChatComposerSpellcheck', 'nativeChatInlineVisuals'],
+    messages: [
+      'nativeChatScrollToLatestOnSend',
+      'nativeChatMarkNewMessages',
+      'nativeChatComposerMarkdown',
+      'nativeChatComposerDetails',
+      'nativeChatComposerSpellcheck',
+      'nativeChatInlineVisuals',
+    ],
   },
   editor: {
     code: [

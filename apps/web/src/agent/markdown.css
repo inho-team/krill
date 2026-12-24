@@ -14,6 +14,24 @@
   line-height: 1.54;
   color: var(--text2);
 }
+.chat [data-item='answer'] {
+  color: color-mix(in srgb, var(--text) var(--chat-body-mix, 88%), var(--bg));
+}
+.chat [data-new-messages] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--accent);
+  font-size: 12px;
+}
+.chat [data-new-messages]::before,
+.chat [data-new-messages]::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: currentColor;
+  opacity: 0.5;
+}
 .md {
   min-width: 0;
   /* 한글을 낱말 단위로 넘긴다. 한 줄보다 긴 낱말만 쪼갠다. */

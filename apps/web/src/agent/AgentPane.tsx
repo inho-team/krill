@@ -1,7 +1,7 @@
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { chatFontOf } from '../settings/appearance.js'
 import type { AgentAnswer, AgentModel, PermissionMode } from '@pitter/protocol'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { usePitter, type AgentTab, type AgentView, type PitterStore } from '../api/store.js'
 import { ChatComputer } from '../computer/ChatComputer.js'
 import { useI18n } from '../i18n/index.js'
@@ -14,6 +14,11 @@ import { PermissionMenu } from './PermissionMenu.js'
 import { QueueList } from './QueueList.js'
 import { useStick } from './use-stick.js'
 
+function visibility(subscribe: () => void) {
+  document.addEventListener('visibilitychange', subscribe)
+  return () => document.removeEventListener('visibilitychange', subscribe)
+}
+const isVisible = () => !document.hidden
 /** 에이전트 탭 본문(01-design-mockup 4.2절): 가운데 736 대화 목록 + 컴포저. */
 export function AgentPane({
   store,
@@ -50,6 +55,9 @@ export function AgentPane({
   const stick = useStick(scroller, log)
 
   const { hostId, sessionId, worktreeId } = tab
+  const tree = usePitter(store, (s) =>
+    worktreeId ? s.trees[hostId]?.flatMap((r) => r.worktrees).find((w) => w.id === worktreeId) : undefined,
+  )
   useEffect(() => {
     if (!sessionId) return
     const session = store.connectAgent(hostId, sessionId, {
@@ -62,7 +70,45 @@ export function AgentPane({
     return () => session.dispose()
   }, [store, hostId, sessionId])
 
-  useLayoutEffect(() => stick.settle(), [stick, view, active])
+  const visible = useSyncExternalStore(visibility, isVisible, () => true)
+  const reading = active && visible
+  // 탭을 떠나는 시점의 마지막 항목만 기억한다. 같은 항목의 스트리밍 갱신은 새 메시지가 아니다.
+  const [read, setRead] = useState({
+    sessionId,
+    reading,
+    enabled: settings.nativeChatMarkNewMessages,
+    tail: undefined as string | undefined,
+    marker: undefined as string | undefined,
+  })
+  if (read.sessionId !== sessionId || read.reading !== reading || read.enabled !== settings.nativeChatMarkNewMessages) {
+    let next: string | undefined
+    if (
+      reading &&
+      !read.reading &&
+      read.enabled &&
+      settings.nativeChatMarkNewMessages &&
+      sessionId &&
+      read.sessionId === sessionId
+    ) {
+      const at = read.tail === undefined ? -1 : view.items.findIndex((item) => item.id === read.tail)
+      if (at >= 0 || read.tail === undefined)
+        next = view.items.slice(at + 1).find((item) => item.kind === 'assistant' || item.kind === 'user')?.id
+    }
+    setRead({
+      sessionId,
+      reading,
+      enabled: settings.nativeChatMarkNewMessages,
+      tail: view.items.at(-1)?.id,
+      marker: next,
+    })
+  }
+  const marker = read.marker
+  useLayoutEffect(() => {
+    if (reading) stick.settle()
+  }, [reading, stick, view])
+  useLayoutEffect(() => {
+    if (marker) stick.revealMarker()
+  }, [marker, stick])
 
   // 모델 버튼에 id 대신 이름을 쓰려고, 세션이 생기면 옵션을 한 번 읽어 둔다.
   const tabId = tab.id
@@ -178,6 +224,7 @@ export function AgentPane({
                   : view.items
             }
             mobile={mobile}
+            marker={marker}
             working={view.working}
             visuals={visuals}
             onApprove={onApprove}
@@ -204,6 +251,7 @@ export function AgentPane({
         />
       )}
       <Composer
+        details={tree ? [tree.displayName, tree.branch].filter(Boolean).join('  ·  ') : undefined}
         ref={composer}
         agent={tab.agent}
         fixedModel={!!tab.assistant && !sessionId}
