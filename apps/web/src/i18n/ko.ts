@@ -377,6 +377,8 @@ export const ko: Record<MessageKey, string> = {
   'quick.desc': '저장한 명령은 터미널의 빠른 명령 메뉴에서 실행할 수 있습니다.',
   'quick.lines': '여러 줄을 세미콜론으로 연결해 한 번에 입력합니다.',
   'quick.insertHint': '현재 터미널에 입력하고 Enter 키를 기다립니다.',
+  'handoff.search': '모델 검색',
+  'handoff.default': '기본값',
   'handoff.menu': '다른 에이전트에게 넘기기',
   'handoff.title': '다른 에이전트에게 작업 넘기기',
   'handoff.meta': '{agent} · 현재 세션 · 원래 세션은 그대로 유지됩니다.',

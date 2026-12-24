@@ -1,3 +1,4 @@
+import { HandoffPicker, type Destination } from './HandoffPicker.js'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import type { TerminalConversation } from '@pitter/protocol'
@@ -18,8 +19,8 @@ export function HandoffDialog({ store, pane, target, done }: Props) {
   const [{ worktreeId }] = useState(() => quickContext(store, pane))
   const available = usePitter(store, (s) => s.agentsAvailable[hostId])
   const agents = MENU_AGENTS.filter((a) => available?.includes(a))
-  const [pick, setPick] = useState<string>()
-  const agent = pick ?? agents.find((a) => a === target.agent) ?? agents[0]
+  const [pick, setPick] = useState<Destination>()
+  const agent = pick?.agent ?? agents.find((a) => a === target.agent) ?? agents[0]
   const [initial, setInitial] = useState<TerminalConversation>()
   const [full, setFull] = useState(false)
   const [error, setError] = useState('')
@@ -30,7 +31,7 @@ export function HandoffDialog({ store, pane, target, done }: Props) {
     let live = true
     const el = dialog.current!
     el.showModal()
-    el.querySelector('select')?.focus()
+    el.querySelector<HTMLButtonElement>('.handoff-trigger')?.focus()
     void store
       .terminalChat(
         { hostId, terminalId },
@@ -73,6 +74,8 @@ export function HandoffDialog({ store, pane, target, done }: Props) {
         throw new Error('changed')
       done()
       const id = store.startAgent({ hostId, worktreeId }, agent)
+      if (pick?.model) store.setAgentOption(id, 'model', pick.model)
+      if (pick?.effort) store.setAgentOption(id, 'effort', pick.effort)
       if (!store.sendAgent(id, prompt)) store.notify(t('handoff.changed'))
     } catch (e) {
       setError(t(e instanceof Error && e.message === 'incomplete' ? 'handoff.incomplete' : 'handoff.changed'))
@@ -100,16 +103,15 @@ export function HandoffDialog({ store, pane, target, done }: Props) {
         </button>
       </header>
       <p>{t('handoff.meta', { agent: engineOf(target.agent).name })}</p>
-      <label>
-        {t('handoff.agent')}
-        <select disabled={pending || !agents.length} value={agent ?? ''} onChange={(e) => setPick(e.target.value)}>
-          {agents.map((a) => (
-            <option key={a} value={a}>
-              {engineOf(a).name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <HandoffPicker
+        agents={agents}
+        value={pick ?? { agent: agent ?? '' }}
+        onPick={setPick}
+        disabled={pending}
+        store={store}
+        hostId={hostId}
+        worktreeId={worktreeId}
+      />
       <label>
         {t('handoff.context')}
         <select

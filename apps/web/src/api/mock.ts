@@ -399,7 +399,7 @@ const MOCK_VAPID = 'B' + 'A'.repeat(86)
 const MOCK_PIN = '123456'
 
 export function createMockClient(device = false, chat?: MockChat): PitterClient {
-  const started = new Map<string, string>()
+  const started = new Map<string, { text: string; model?: string; effort?: string }>()
   const quick = new Map<string, import('@pitter/protocol').QuickCommand[]>()
   const listeners = new Set<(m: ServerMessage) => void>()
   let n = 10
@@ -806,7 +806,11 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       }
       if (m.type === 'agent.create' && chat?.echoInput) {
         const sessionId = 'quick-' + m.reqId
-        started.set(sessionId, m.text)
+        started.set(sessionId, {
+          text: m.text,
+          ...(m.model ? { model: m.model } : {}),
+          ...(m.effort ? { effort: m.effort } : {}),
+        })
         emit({ v: 1, type: 'agent.created', hostId: m.hostId, sessionId, reqId: m.reqId })
       }
       if (m.type === 'agent.attach' && started.has(m.sessionId)) {
@@ -815,7 +819,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           type: 'agent.snapshot',
           hostId: m.hostId,
           sessionId: m.sessionId,
-          items: [{ kind: 'user', revision: 1, id: 'first', text: started.get(m.sessionId)! }],
+          items: [{ kind: 'user', revision: 1, id: 'first', text: started.get(m.sessionId)!.text }],
           working: false,
         })
         return
@@ -855,7 +859,11 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
             { id: 'sonnet', label: 'Sonnet 5.5', isDefault: false, efforts: [] },
             ...(chat?.claudeTerminal ? [{ id: 'haiku', label: 'Haiku', isDefault: false, efforts: [] }] : []),
           ],
-          current: { model: 'opus', effort: 'medium', permissionMode: permission },
+          current: {
+            model: (m.sessionId && started.get(m.sessionId)?.model) || 'opus',
+            effort: (m.sessionId && started.get(m.sessionId)?.effort) || 'medium',
+            permissionMode: permission,
+          },
           permissionModes: ['ask', 'accept-edits', 'auto', 'full-access'],
         })
       if (m.type === 'agent.setOption' && m.key === 'permissionMode') permission = m.value

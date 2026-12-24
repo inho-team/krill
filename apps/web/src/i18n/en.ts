@@ -377,6 +377,8 @@ export const en = {
   'quick.desc': 'Run saved commands from the terminal context menu.',
   'quick.lines': 'Multiple lines are joined with semicolons.',
   'quick.insertHint': 'Insert in the current terminal and wait for Enter.',
+  'handoff.search': 'Search models',
+  'handoff.default': 'Default',
   'handoff.menu': 'Hand off to agent',
   'handoff.title': 'Hand off to another agent',
   'handoff.meta': 'From {agent} · Current session · original stays unchanged',

@@ -148,6 +148,7 @@
   width: min(480px, 100vw - 32px);
   padding: 20px;
 }
+.handoff-field,
 .handoff-dialog label {
   display: grid;
   gap: 6px;
@@ -171,4 +172,101 @@
 .handoff-dialog > p {
   font-size: 12px;
   line-height: 16px;
+}
+.kr .handoff-trigger {
+  border: 1px solid var(--outline);
+  height: 36px;
+  padding: 0 10px;
+  width: 100%;
+  min-width: 0;
+  border-radius: 8px;
+}
+.handoff-trigger span:not(:first-child) {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.handoff-trigger small,
+.handoff-trigger > svg {
+  color: var(--muted);
+  font: inherit;
+}
+.handoff-field {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.kr .handoff-picker {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  width: min(34rem, 100vw - 16px);
+  background: #171717;
+  color: var(--text);
+  border-radius: 12px;
+  border: 1px solid var(--outline);
+  box-shadow: 0 12px 36px rgb(0 0 0 / 24%);
+  font: inherit;
+}
+.handoff-picker:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+.handoff-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--stroke);
+  color: var(--muted);
+}
+.kr .handoff-search input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  color: var(--text);
+  font: inherit;
+}
+.handoff-columns {
+  display: flex;
+  height: 196px;
+  overflow: auto;
+}
+.handoff-columns > div {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 6px;
+  overflow: auto;
+}
+.handoff-columns > div:nth-child(2) {
+  flex: 1.6;
+}
+.handoff-columns > div + div {
+  border-left: 1px solid var(--stroke);
+}
+.kr .handoff-columns button {
+  padding: 6px 8px;
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+  min-height: 30px;
+  line-height: 18px;
+}
+.kr .handoff-columns button[aria-pressed='true'],
+.kr .handoff-columns button:hover {
+  background: var(--stroke);
+}
+.kr .handoff-columns button:focus-visible {
+  outline-offset: -2px;
+}
+.handoff-columns p {
+  font-size: 12px;
+  margin: 6px 8px;
+}
+.light .kr .handoff-picker {
+  background: #fff;
 }
