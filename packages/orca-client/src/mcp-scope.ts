@@ -1,3 +1,4 @@
+import { mcpCatalogId } from './mcp-catalog.js'
 import * as z from 'zod'
 import { McpAgent, type ToolData } from '@pitter/protocol'
 import { callOrca, type OrcaConnection } from './rpc.js'
@@ -16,6 +17,7 @@ const list = z.object({
     z.object({
       id: z.string(),
       name: z.string(),
+      detail: z.string().optional(),
       transport: z.enum(['http', 'command']),
       agentsOff: z.array(z.string()),
       sharedProcess: z.boolean(),
@@ -91,10 +93,12 @@ export async function mcpPage(conn: OrcaConnection): Promise<Extract<ToolData, {
   const { servers, agentFiles, catalog } = await read(conn)
   return {
     page: 'mcp',
-    items: servers.map(({ plugin, keyMissing, workspaces, ...s }) => {
+    items: servers.map(({ plugin, keyMissing, workspaces, detail, ...s }) => {
+      const catalogId = mcpCatalogId({ ...s, detail })
       const locked = !!(plugin || keyMissing)
       return {
         ...s,
+        ...(catalogId ? { catalogId } : {}),
         ...(plugin ? { plugin: true } : {}),
         ...(keyMissing ? { keyMissing: true } : {}),
         locked,

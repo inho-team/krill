@@ -1070,3 +1070,19 @@
 .mcp-secret .cleanup-actions {
   margin: 0;
 }
+.kr .mcp-filters button[aria-pressed='true'] {
+  color: var(--text);
+  background: var(--line2);
+  border-color: var(--blue);
+}
+.mcp-manager .cleanup-actions {
+  margin: 0;
+}
+.mcp-manager .mcp-entries {
+  max-height: min(48vh, 540px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.mcp-entries .quick-row small {
+  display: block;
+}

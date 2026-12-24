@@ -1,3 +1,4 @@
+import { mcpCatalog, mcpCatalogUrl, mcpCatalogId } from '../src/mcp-catalog.js'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { mcpReturnQuery, type McpOperation } from '@pitter/protocol'
 import { callOrca, type OrcaConnection } from '../src/rpc.js'
@@ -160,5 +161,79 @@ test('연결 검사는 요청한 기기의 검사만 취소하고 늦은 응답�
   await expect(pending).rejects.toThrow()
   expect(rpc.mock.calls.filter((c) => c[1] === 'mcpServers.cancelProblems').map((c) => c[2])).toEqual([
     { requestId: 'pitter-' + token },
+  ])
+})
+
+test('추천 서버의 기본 주소와 지역별 주소를 모두 식별한다', () => {
+  expect(mcpCatalog).toHaveLength(21)
+  const seen = new Set<string>()
+  for (const entry of mcpCatalog) {
+    const v = entry.variable
+    const choices = v && 'choices' in v ? v.choices.map((c) => c.value) : ['']
+    for (const value of choices) {
+      const url = mcpCatalogUrl(entry, value)!
+      expect(new URL(url).protocol).toBe('https:')
+      expect(url).not.toContain('{')
+      expect(mcpCatalogId({ name: 'my-server', transport: 'http', detail: url })).toBe(entry.id)
+      seen.add(url)
+    }
+    expect(seen.has(mcpCatalogUrl(entry)!)).toBe(true)
+  }
+  expect(seen.size).toBe(28)
+})
+test('지역 선택을 제한하고 GitLab 자체 주소에서 사용자 정보와 잘못된 포트를 거부한다', () => {
+  const git = mcpCatalog.find((i) => i.id === 'gitlab')!
+  expect(mcpCatalogUrl(git, 'https://lab.example.org:9443/team')).toBe('https://lab.example.org:9443/api/v4/mcp')
+  for (const v of ['ftp://example.org', 'git.example.org:0', 'https://user:pass@example.org'])
+    expect(mcpCatalogUrl(git, v)).toBeNull()
+  for (const entry of mcpCatalog.filter((i) => i.id !== 'gitlab'))
+    expect(mcpCatalogUrl(entry, 'example.org')).toBeNull()
+})
+test('GitHub의 고정 주소에서만 토큰을 사용하고 응답에는 인증 정보를 남기지 않는다', async () => {
+  const add = { op: 'catalogAdd' as const, entry: 'github', name: 'git', credential: 'Bearer fake-test-value' }
+  await expect(invoke({ ...add, entry: 'gitlab' })).rejects.toThrow()
+  await expect(invoke({ ...add, site: 'example.org' })).rejects.toThrow()
+  await expect(invoke({ ...add, credential: undefined })).rejects.toThrow()
+  expect(rpc).not.toHaveBeenCalled()
+  responses.push(
+    list,
+    { server: { headers: [add.credential] } },
+    { ...list, servers: [{ ...item, name: 'git', detail: 'https://api.githubcopilot.com/mcp/' }] },
+  )
+  const result = await invoke(add)
+  expect(result.items[0]?.catalogId).toBe('github')
+  expect(JSON.stringify(result)).not.toMatch(/fake-test-value|githubcopilot/)
+  expect(rpc.mock.calls[1]?.slice(1, 3)).toEqual([
+    'mcpServers.add',
+    {
+      config: {
+        name: 'git',
+        url: 'https://api.githubcopilot.com/mcp/',
+        transport: 'http',
+        headers: [{ key: 'Authorization', value: add.credential }],
+      },
+    },
+  ])
+})
+test('추천 서버는 기존 등록을 재확인하고 선택한 폴더에만 등록한다', async () => {
+  const add = {
+    op: 'catalogAdd' as const,
+    entry: 'datadog',
+    site: 'datadoghq.eu',
+    name: 'metrics',
+    workspace: 'folder:project',
+  }
+  responses.push({
+    ...list,
+    servers: [{ ...item, name: 'my-datadog', detail: 'https://mcp.us5.datadoghq.com/v1/mcp' }],
+  })
+  await expect(invoke(add)).rejects.toThrow()
+  responses.push(list, list, { repos: [] }, { folderWorkspaces: [{ id: 'project', name: 'Project' }] }, {}, list)
+  await invoke(add)
+  expect(rpc.mock.calls.filter((c) => c[1] === 'mcpServers.add').map((c) => c[2])).toEqual([
+    {
+      config: { name: add.name, url: 'https://mcp.datadoghq.eu/v1/mcp', headers: [], transport: 'http' },
+      workspaces: { on: [add.workspace], off: [], later: false },
+    },
   ])
 })

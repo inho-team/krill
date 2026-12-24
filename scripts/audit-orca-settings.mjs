@@ -52,6 +52,43 @@ function label(node) {
     return label(node.arguments[1])
   return compact(node.getText()).slice(0, 180)
 }
+// 설정 디렉터리 밖에서 관리하는 추천 서버와 가변 주소를 정적 데이터로 대조한다.
+function catalogLiteral(n) {
+  if (ts.isStringLiteralLike(n)) return n.text
+  if (ts.isArrayLiteralExpression(n)) return n.elements.map(catalogLiteral)
+  if (ts.isObjectLiteralExpression(n))
+    return Object.fromEntries(n.properties.map((p) => [p.name.getText(), catalogLiteral(p.initializer)]))
+  throw Error('추천 서버 정의를 확인하세요. ' + loc(n))
+}
+const catalogRows = []
+for (const file of ['mcp-servers/mcp-server-catalog.ts', 'bots/bot-mcp-apps.ts']) {
+  walk(parse(join(shared, file)), (node) => {
+    if (!ts.isObjectLiteralExpression(node) || !node.properties.some((p) => p.name?.getText() === 'id')) return
+    const app = catalogLiteral(node)
+    const v = app.variable
+    for (const choice of v?.choices ?? [null]) {
+      const value = choice?.value ?? v?.default
+      const url = v ? app.url.replace('{' + v.key + '}', value) : app.url
+      const category = ['coding', 'docs', 'chat', 'monitoring'].includes(app.category) ? app.category : 'more'
+      catalogRows.push([
+        app.id,
+        app.name,
+        category,
+        choice?.name ?? (v ? '자체 호스트 입력 가능' : ''),
+        choice?.place,
+        value === v?.default ? '기본' : '',
+        url,
+        app.headers ? '토큰' : app.signIn === 'browser' ? '브라우저' : '없음',
+        loc(node),
+      ])
+    }
+  })
+}
+save(
+  'mcp-catalog',
+  ['서버 ID', '서비스', '분류', '선택지', '지역', '기본값', '연결 주소', '인증 방식', '원본 위치'],
+  catalogRows,
+)
 const defaults = new Map()
 for (const name of ['global', 'native-chat', 'experimental', 'link-opening']) {
   const file = parse(join(shared, 'settings/default-' + name + '-settings.ts'))
@@ -562,7 +599,7 @@ const destinations = {
   ],
   'mcp-servers': [
     'MCP 서버',
-    '서버 등록, 편집, 삭제, 로그인, 연결 검사, 에이전트에서 복사와 이동, 파일 관리 허용과 세션 재시작을 지원한다. 프로젝트와 에이전트별 범위 및 프로세스 공유를 설정한다. 추천 서버 탐색은 남아 있다.',
+    '서버 등록, 편집, 삭제, 로그인, 연결 검사, 에이전트에서 복사와 이동, 파일 관리 허용과 세션 재시작을 지원한다. 프로젝트와 에이전트별 범위 및 프로세스 공유를 설정한다. 추천 서버 21개, Datadog 사이트 7개, Intercom 지역 2개와 GitLab 자체 호스트를 지원한다.',
   ],
   orchestration: ['Orca 기기 설정', '워커 깊이, 해제와 승인 정책을 읽기 전용으로 제공한다.'],
   artifacts: ['Orca 기기 설정', '공유 여부를 읽기 전용으로 제공한다.'],

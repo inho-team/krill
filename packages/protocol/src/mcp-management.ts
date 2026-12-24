@@ -55,6 +55,26 @@ export const McpFound = z.object({
 })
 export const McpSessions = z.object({ count, restartable: count, busy: count })
 export const McpOperation = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('catalog') }),
+  z.strictObject({
+    op: z.literal('catalogAdd'),
+    entry: name,
+    name,
+    site: z
+      .string()
+      .trim()
+      .max(2048)
+      .regex(/^[^\p{Cc}]*$/u)
+      .optional(),
+    credential: z
+      .string()
+      .trim()
+      .min(1)
+      .max(4089)
+      .regex(/^[^\p{Cc}]+$/u)
+      .optional(),
+    workspace: z.string().min(1).max(512).optional(),
+  }),
   z.strictObject({ op: z.literal('discover') }),
   z.strictObject({ op: z.enum(['move', 'copy']), entry: McpFound }),
   z.strictObject({ op: z.literal('sessions') }),
@@ -92,6 +112,7 @@ export const McpOperation = z.discriminatedUnion('op', [
 ])
 export type McpOperation = z.infer<typeof McpOperation>
 export type McpState = {
+  catalogProjects?: { id: string; name: string }[] | null
   found?: z.infer<typeof McpFound>[]
   sessions?: z.infer<typeof McpSessions>
   restarted?: { restarted: number; skipped: number }

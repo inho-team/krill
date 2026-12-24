@@ -1,3 +1,4 @@
+import { mcpCatalog } from '@pitter/orca-client/mcp-catalog'
 import { encodingKeywords } from './diff-encoding.js'
 import { actions } from './bindings.js'
 import { hostPreferenceKeys, type PreferenceKey } from '@pitter/protocol'
@@ -101,6 +102,9 @@ const pages = {
       'mcpWorkspaces',
       'mcpLater',
       'mcpFiles',
+      'mcpCatalog',
+      'mcpGitlab',
+      'mcpSite',
       'mcpAdd',
       'mcpCheck',
       'mcpSessions',
@@ -350,6 +354,7 @@ export function SettingsNav({
         if (fold(t(key)).includes(q) || fold(other(key)).includes(q)) return t(key)
       }
     }
+    if (id === 'mcp' && mcpCatalog.some((entry) => fold(entry.name).includes(q))) return t('settings.mcpCatalog')
     if (id === 'terminal' && ['d2coding', 'jetbrainsmono'].some((s) => s.includes(q))) return t('settings.terminalFont')
     if (id === 'ai' && ['claude', 'codex', 'gemini', 'antigravity'].some((s) => s.includes(q))) return title
   }

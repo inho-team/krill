@@ -1,3 +1,4 @@
+import { mcpCatalog } from '@pitter/orca-client/mcp-catalog'
 import type { McpOperation, ToolData } from '@pitter/protocol'
 type Page = Extract<ToolData, { page: 'mcp' }>
 export function mockMcp(page: Page, e: McpOperation): Page {
@@ -5,6 +6,25 @@ export function mockMcp(page: Page, e: McpOperation): Page {
     { id: 'demo', name: 'Demo' },
     { id: 'folder:docs', name: 'Design' },
   ]
+  if (e.op === 'catalog') return { ...page, catalogProjects: projects }
+  if (e.op === 'catalogAdd') {
+    const entry = mcpCatalog.find((i) => i.id === e.entry)!
+    page.items.push({
+      id: crypto.randomUUID(),
+      name: e.name,
+      catalogId: entry.id,
+      transport: 'http',
+      agentsOff: [],
+      scope: {
+        later: !e.workspace,
+        projects: projects.map((p) => ({ ...p, enabled: !e.workspace || p.id === e.workspace })),
+      },
+      locked: false,
+      sharedProcess: false,
+      signIn: entry.signIn === 'browser' ? { state: 'signed-out' } : undefined,
+    })
+    return page
+  }
   if (e.op === 'discover')
     return {
       ...page,

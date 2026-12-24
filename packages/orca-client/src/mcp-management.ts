@@ -1,3 +1,4 @@
+import { mcpCatalog, mcpCatalogUrl } from './mcp-catalog.js'
 import { McpFound, McpSessions } from '@pitter/protocol'
 import { isDeepStrictEqual } from 'node:util'
 import { randomUUID } from 'node:crypto'
@@ -63,6 +64,37 @@ async function complete(conn: OrcaConnection, e: Extract<McpOperation, { op: 'fi
 }
 export async function manageMcp(conn: OrcaConnection, e: McpOperation): Promise<Extract<ToolData, { page: 'mcp' }>> {
   switch (e.op) {
+    case 'catalog':
+      return { ...(await mcpPage(conn)), catalogProjects: await projects(conn).catch(() => null) }
+    case 'catalogAdd': {
+      const entry = mcpCatalog.find((x) => x.id === e.entry)
+      check(entry)
+      const url = mcpCatalogUrl(entry, e.site)
+      check(url)
+      // GitHub 토큰은 고정된 GitHub 항목과 그 주소에서만 허용한다.
+      const headers: { key: string; value: string }[] = []
+      if (entry.headers) {
+        check(entry.id === 'github' && entry.headers.length === 1 && e.credential)
+        const token = e.credential.replace(/^Bearer +/i, '')
+        check(token && !/\s/.test(token))
+        const header = entry.headers[0]!
+        headers.push({ key: header.key, value: header.value + token })
+      } else check(!e.credential)
+      const current = await mcpPage(conn)
+      check(!current.items.some((i) => i.name === e.name || i.catalogId === e.entry))
+      if (e.workspace) check((await projects(conn)).some((p) => p.id === e.workspace))
+      await callOrca(
+        conn,
+        'mcpServers.add',
+        {
+          config: { name: e.name, url, transport: 'http', headers },
+          ...(e.workspace ? { workspaces: { later: false, on: [e.workspace], off: [] } } : {}),
+        },
+        z.unknown(),
+        { timeoutMs: 60000 },
+      )
+      break
+    }
     case 'discover':
     case 'move':
     case 'copy': {

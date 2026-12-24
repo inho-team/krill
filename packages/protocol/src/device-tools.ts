@@ -109,6 +109,7 @@ export type ToolData =
         transport: 'http' | 'command'
         scope: { later: boolean; projects: (Named & { enabled: boolean })[] } | null
         sharedProcess: boolean
+        catalogId?: string
         plugin?: boolean
         keyMissing?: boolean
         signIn?: { state: 'signed-in' | 'signed-out' | 'lost'; limited?: boolean }

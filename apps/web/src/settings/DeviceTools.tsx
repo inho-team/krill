@@ -1,3 +1,4 @@
+import { McpCatalogPanel } from './McpCatalogPanel.js'
 import { McpManager, type McpMode } from './McpManager.js'
 import { PluginPanel } from './PluginPanel.js'
 import { AutomationPanel } from './AutomationPanel.js'
@@ -38,6 +39,7 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
   const [label, name] = useState('')
   const [query, search] = useState('')
   const [limit, more] = useState(30)
+  const [catalogOpen, showCatalog] = useState(false)
   const [manager, manage] = useState<McpMode>()
   const [pending, ask] = useState<{ id: string; action: string; edit: ToolChange }>()
   useEffect(() => {
@@ -92,6 +94,25 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
       </div>
     )
   if (!data) return <p role="status">{t('settings.toolWait')}</p>
+  if (data.page === 'mcp' && catalogOpen)
+    return (
+      <McpCatalogPanel
+        page={data}
+        client={client}
+        id={id}
+        close={(next, focus, custom) => {
+          showCatalog(false)
+          if (next) set(next)
+          if (custom) manage({ op: 'add' })
+          if (focus) {
+            search(focus.name)
+            more(30)
+            if (next && focus.signIn?.state === 'signed-out' && !focus.keyMissing && !focus.plugin)
+              manage({ op: 'login', item: focus })
+          }
+        }}
+      />
+    )
   if (data.page === 'mcp' && manager)
     return (
       <McpManager
@@ -209,6 +230,9 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
             <button disabled={busy || !!pending} onClick={() => manage({ op: 'add' })}>
               {t('settings.mcpAdd')}
             </button>
+            <button disabled={busy || !!pending} onClick={() => showCatalog(true)}>
+              {t('settings.mcpCatalog')}
+            </button>
             <button disabled={busy || !!pending} onClick={() => manage({ op: 'discover' })}>
               {t('settings.mcpDiscover')}
             </button>
@@ -265,7 +289,17 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
         </small>
         {refresh}
       </div>
-      {!filtered.length && <p>{t(data.items.length ? 'settings.quickNone' : 'settings.toolEmpty')}</p>}
+      {!filtered.length && (
+        <p>
+          {t(
+            data.items.length
+              ? data.page === 'mcp'
+                ? 'settings.mcpNoResults'
+                : 'settings.quickNone'
+              : 'settings.toolEmpty',
+          )}
+        </p>
+      )}
       <div className="prefs-list">
         {(data.page === 'permissions' || data.page === 'emulator') &&
           data.items.map((i) =>

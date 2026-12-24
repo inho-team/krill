@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./mcp-catalog": "./src/mcp-catalog.ts",
     "./visual-frame": "./src/visual-frame.ts"
   },
   "scripts": {

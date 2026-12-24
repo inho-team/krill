@@ -130,6 +130,11 @@ test('기기 도구는 허용한 페이지와 변경 명령만 받아들이고 �
   expect(await response.json()).toEqual({ page: 'profiles', items: [] })
   expect((await req(path + '/unknown')).status).toBe(400)
   for (const input of [
+    {
+      kind: 'mcpManage',
+      action: { op: 'catalogAdd', entry: 'github', name: 'github', url: 'https://example.org', credential: 'fake' },
+    },
+    { kind: 'mcpManage', action: { op: 'catalogAdd', entry: 'github', name: 'github', credential: 'fake\nheader' } },
     { kind: 'mcpManage', action: { op: 'add', source: 'https://example.org' } },
     { kind: 'mcpManage', action: { op: 'files', agent: 'codex', allowed: true } },
     { kind: 'mcpManage', action: { op: 'finish', token: 'bad', query: 'state=test' } },
