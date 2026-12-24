@@ -165,6 +165,8 @@ export const PREFERENCE_OPTIONS = {
   nativeChatComposerMarkdown: enabled,
   nativeChatComposerDetails: toggle,
   nativeChatTurnDiffSummary: enabled,
+  pinnedWorktreePlacement: ['original', 'pinned', 'both'],
+  rightSidebarOpenByDefault: enabled,
   showTasksButton: enabled,
   showAutomationsButton: enabled,
   showMobileButton: enabled,

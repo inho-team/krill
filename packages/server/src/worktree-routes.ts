@@ -1,4 +1,4 @@
-import { CreateWorktree, RemoveWorktree, type ApiError, type RemovalChanged } from '@pitter/protocol'
+import { PinWorktree, CreateWorktree, RemoveWorktree, type ApiError, type RemovalChanged } from '@pitter/protocol'
 import { OrcaRpcError } from '@pitter/orca-client'
 import type { Context, Hono } from 'hono'
 import { toApiError } from './http.js'
@@ -45,6 +45,16 @@ export function mountWorktreeRoutes(
       // 확인만 부탁했는데 orca에 기록이 없다. 만들지 않았거나 기록이 지워졌다.
       if (body.data.replay && e instanceof OrcaRpcError && e.code === 'retry_not_replayable')
         return refuse(c, 409, 'request_gone', e.message)
+      return failed(c, e)
+    }
+  })
+  app.post(`${BASE}/pin`, async (c) => {
+    if (!unlocked(c)) return refuse(c, 403, 'locked', '관리 잠금을 해제하세요.')
+    const body = PinWorktree.safeParse(await c.req.json().catch(() => null))
+    if (!body.success) return refuse(c, 400, 'bad_request', '워크트리와 고정 여부가 필요하다.')
+    try {
+      return c.json(await worktrees.pin(c.req.param('id'), body.data.worktree, body.data.pinned))
+    } catch (e) {
       return failed(c, e)
     }
   })

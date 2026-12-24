@@ -255,6 +255,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   }
   const client: PitterClient = {
     worktrees: {
+      pin: async (_host, _worktree, pinned) => ({ pinned }),
       checkRemoval: async () => worktrees.check,
       remove: async (_h, w) => {
         worktrees.removals.push(w)

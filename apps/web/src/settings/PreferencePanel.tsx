@@ -50,6 +50,10 @@ export function PreferencePanel({ page, local = true }: { page: PreferencePage; 
     if (k === 'sourceControlViewMode') return t(value === 'tree' ? 'settings.gitTree' : 'settings.gitList')
     if (k === 'diffFileEncoding') return encodingName(String(value))
     if (k === 'diffDefaultView') return t(value === 'inline' ? 'settings.diffInline' : 'settings.diffSplit')
+    if (k === 'pinnedWorktreePlacement')
+      return t(
+        value === 'original' ? 'settings.pinOriginal' : value === 'both' ? 'settings.pinBoth' : 'settings.pinOnly',
+      )
     if (k === 'promptCacheTtlMs') return t(value === 300_000 ? 'settings.cacheFiveMinutes' : 'settings.cacheOneHour')
     if (k.endsWith('Ms')) return value + ' ms'
     if (k.endsWith('Opacity')) return value + '%'
@@ -118,6 +122,8 @@ export function PreferencePanel({ page, local = true }: { page: PreferencePage; 
                         <b style={{ color: preview.green }}>$</b> git status <b style={{ color: preview.blue }}>main</b>
                       </small>
                     )}
+                    {k === 'pinnedWorktreePlacement' && <small>{t('settings.pinHint')}</small>}
+                    {k === 'rightSidebarOpenByDefault' && <small>{t('settings.rightDefaultHint')}</small>}
                     {k === 'showTasksButton' && <small>{t('settings.boardRailHint')}</small>}
                     {k === 'promptCacheTimerEnabled' && <small>{t('settings.cacheHint')}</small>}
                     {k === 'promptCacheTtlMs' && <small>{t('settings.cacheDurationHint')}</small>}

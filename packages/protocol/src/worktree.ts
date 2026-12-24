@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { gitName } from './cli-task.js'
 import type { ApiError } from './errors.js'
 
+export const PinWorktree = z.strictObject({ worktree: z.string().min(1).max(4096), pinned: z.boolean() })
 export const SetupQuery = z.strictObject({ id: z.string().min(1).max(4096), baseBranch: gitName })
 export type SetupQuery = z.infer<typeof SetupQuery>
 export type SetupPreview = { command: string; revision: string; approvedSetupHash: string }

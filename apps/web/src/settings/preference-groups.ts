@@ -6,6 +6,7 @@ export function visiblePreference(key: PreferenceKey, local: boolean) {
 export const preferenceGroups = {
   launch: { promptCache: ['promptCacheTimerEnabled', 'promptCacheTtlMs'] },
   general: {
+    workspaceSidebar: ['pinnedWorktreePlacement', 'rightSidebarOpenByDefault'],
     railDestinations: ['showTasksButton', 'showAutomationsButton', 'showPluginsButton', 'showMobileButton'],
     selectionPaste: ['primarySelectionMiddleClickPaste'],
   },

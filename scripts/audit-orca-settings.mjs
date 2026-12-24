@@ -236,6 +236,10 @@ walk(parse(join(root, 'packages/protocol/src/preferences.ts')), (n) => {
   if (!ts.isVariableDeclaration(n) || n.name.getText() !== 'PREFERENCE_OPTIONS') return
   for (const p of n.initializer.expression.properties) {
     const key = p.name.getText()
+    if (key === 'pinnedWorktreePlacement') {
+      port('showPinnedWorktreesInGroups', 'Pitter', key)
+      continue
+    }
     if (key === 'rememberCodexChatPicks') {
       port('nativeChatSessionOptions', '일반 Codex 채팅의 모델과 추론 강도 저장', key)
       continue
@@ -531,7 +535,7 @@ const destinations = {
   ],
   appearance: [
     '일반, 글꼴, 채팅, 터미널, 편집기',
-    '앱 레일의 칸반 보드, 자동화, 플러그인과 폰 접속 버튼을 선택한다. 테마, 강조색과 영역별 글꼴을 선택하고 편집기에서 미리보기 탭, 코드 미니맵, 모드별 편집기 테마, Vim 키, 현재 줄의 Git 작성자, Markdown 기본 보기와 맞춤법 검사, 줄바꿈, 저장 시 자동 포맷을 설정한다. 포맷터 명령과 대상 패턴은 프로젝트별로 지정한다. 비교 화면은 원문을 사용한다. 글꼴은 기기별 저장과 기본값 복원을 지원한다. 사용자 테마 가져오기와 창 장식은 남아 있다.',
+    '고정 워크트리의 표시 위치와 오른쪽 사이드바의 초기 상태를 설정한다. 앱 레일의 칸반 보드, 자동화, 플러그인과 폰 접속 버튼을 선택한다. 테마, 강조색과 영역별 글꼴을 선택하고 편집기에서 미리보기 탭, 코드 미니맵, 모드별 편집기 테마, Vim 키, 현재 줄의 Git 작성자, Markdown 기본 보기와 맞춤법 검사, 줄바꿈, 저장 시 자동 포맷을 설정한다. 포맷터 명령과 대상 패턴은 프로젝트별로 지정한다. 비교 화면은 원문을 사용한다. 글꼴은 기기별 저장과 기본값 복원을 지원한다. 사용자 테마 가져오기와 창 장식은 남아 있다.',
   ],
   chat: [
     '채팅, 일반, Orca 기기 설정',

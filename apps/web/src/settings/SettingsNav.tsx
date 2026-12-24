@@ -435,7 +435,14 @@ export function SettingsNav({
               if (key === 'promptCacheTtlMs' && !settings.promptCacheTimerEnabled) continue
               const label = t(`settings.${key}`)
               const words = fold(
-                label + other(`settings.${key}`) + key + (key === 'diffFileEncoding' ? encodingKeywords : ''),
+                label +
+                  other(`settings.${key}`) +
+                  key +
+                  (key === 'pinnedWorktreePlacement'
+                    ? 'showPinnedWorktreesInGroups 즐겨찾기 고정 목록'
+                    : key === 'diffFileEncoding'
+                      ? encodingKeywords
+                      : ''),
               )
               if (words.includes(q)) entries.push({ id, match: label, target: key })
             }

@@ -705,9 +705,20 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                   selected={selected}
                   onSelectWorktree={store.selectWorktree}
                   onNewWorktree={setNewIn}
-                  onWorktreeMenu={(at, x, y) =>
-                    setCtx({ items: [{ label: t('wt.remove'), danger: true, run: () => setRemoving(at) }], x, y })
-                  }
+                  onWorktreeMenu={(at, x, y, keyboard) => {
+                    const wt = trees[at.hostId]?.flatMap((r) => r.worktrees).find((w) => w.id === at.worktreeId)
+                    if (!wt) return
+                    const items: MenuItem[] = [
+                      {
+                        label: t(wt.pinned ? 'settings.unpinWorkspace' : 'settings.pinWorkspace'),
+                        run: () => {
+                          void store.client.worktrees.pin(at.hostId, at.worktreeId, !wt.pinned).catch(store.notify)
+                        },
+                      },
+                    ]
+                    if (!wt.isMain) items.push({ label: t('wt.remove'), danger: true, run: () => setRemoving(at) })
+                    setCtx({ items, x, y, keyboard: !!keyboard })
+                  }}
                   onOpenTerminal={opening((hostId: string, terminalId: string, title: string) => {
                     selectTarget(worktreeOf(store.get(), hostId, terminalId))
                     store.attachTerminal(hostId, terminalId, title)

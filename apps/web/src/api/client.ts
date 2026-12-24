@@ -325,6 +325,7 @@ export interface PitterClient {
   }
   /** 워크트리 만들기와 지우기. */
   worktrees: {
+    pin(hostId: string, worktree: string, pinned: boolean): Promise<{ pinned: boolean }>
     /** 새 워크트리의 기준으로 쓸 브랜치. */
     refs(hostId: string, repoId: string, query: string): Promise<BaseRefs>
     create(hostId: string, w: CreateWorktree): Promise<CreatedWorktree>
@@ -756,6 +757,8 @@ export function createHttpClient(
       disable: (id) => admin(`${host(id)}/computer`, { method: 'DELETE' }),
     },
     worktrees: {
+      pin: (id, worktree, pinned) =>
+        admin(`${host(id)}/worktrees/pin`, { method: 'POST', body: JSON.stringify({ worktree, pinned }) }),
       refs: (id, repo, query) => call(`${host(id)}/worktrees/refs?${q({ repo, query })}`),
       create: (id, w) => call(`${host(id)}/worktrees`, { method: 'POST', body: JSON.stringify(w) }),
       checkRemoval: (id, worktree) => call(`${host(id)}/worktrees/removal?${q({ worktree })}`),

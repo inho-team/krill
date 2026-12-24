@@ -276,3 +276,26 @@ test('준비 명령의 확인 값이 달라지면 만들기 전에 중단하고 
   }
   expect(called('createWorktree')).toHaveLength(3)
 })
+
+test('고정 요청은 목록에 있는 워크트리의 고정 여부만 바꾸고 목록을 갱신한다', async () => {
+  const { post, called, server, id } = await rig()
+  const s = await screen(server.url)
+  for (const body of [
+    { worktree: 'wt-1', pinned: 'yes' },
+    { worktree: 'wt-1', pinned: true, displayName: 'rename' },
+  ])
+    expect((await post('/pin', body)).status).toBe(400)
+  expect((await post('/pin', { worktree: 'gone', pinned: true })).status).toBe(404)
+  expect(called('pinWorktree')).toEqual([])
+  for (const pinned of [true, false]) {
+    expect(await (await post('/pin', { worktree: 'wt-1', pinned })).json()).toEqual({ pinned })
+    await vi.waitFor(() =>
+      expect(s.ofType('tree.changed').filter((m) => m.hostId === id).length).toBeGreaterThanOrEqual(pinned ? 1 : 2),
+    )
+  }
+  expect(called('pinWorktree')).toEqual([
+    ['wt-1', true],
+    ['wt-1', false],
+  ])
+  s.ws.close()
+})

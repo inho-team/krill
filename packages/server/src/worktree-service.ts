@@ -77,6 +77,14 @@ export class WorktreeService {
     return { worktreeId: w.id, branch: w.branch, setupSkipped: w.setupSkipped, baseChanged: w.baseChanged }
   }
 
+  async pin(hostId: string, worktree: string, pinned: boolean) {
+    if (!(await this.hosts.repoOf(hostId, worktree)))
+      throw new WorktreeRefused('not_found', '이 워크트리는 목록에 없다.')
+    await this.deps.pinWorktree(this.hosts.connection(hostId), worktree, pinned)
+    this.hosts.emit('tree', hostId)
+    return { pinned }
+  }
+
   async checkRemoval(hostId: string, worktreeId: string): Promise<RemovalCheck> {
     return await this.check(hostId, await this.removable(hostId, worktreeId))
   }
