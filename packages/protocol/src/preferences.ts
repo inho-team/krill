@@ -1,3 +1,4 @@
+import { terminalPaletteNames } from './terminal-palettes.js'
 import * as z from 'zod'
 
 // 첫 값은 기존 Pitter 동작을 유지하는 초기값이다. 같은 목록으로 PATCH와 선택지를 검증한다.
@@ -19,6 +20,9 @@ export const PREFERENCE_OPTIONS = {
   ],
   appFontSize: [13, 11, 12, 14, 15, 16, 17, 18],
   codeFontSmoothing: ['grayscale', 'native'],
+  terminalThemeDark: ['default', ...terminalPaletteNames],
+  terminalThemeLight: ['default', ...terminalPaletteNames],
+  terminalUseSeparateLightTheme: enabled,
   terminalFontWeight: weights,
   terminalFontWeightBold: [700, 500, 600, 800, 900],
   terminalLineHeight: [1.7, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.8, 2],

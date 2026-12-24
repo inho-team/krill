@@ -73,3 +73,63 @@ test('공유와 승인 항목은 쓰기 목록에 있더라도 데스크톱에�
   expect(() => hostUpdate(s, { customPrefix: 'foo..bar' })).toThrow()
   expect(() => hostUpdate(s, { coordinatorApprovals: true })).toThrow()
 })
+
+test('분리된 기록 삭제 옵션이 있으면 통합 스위치를 쓰지 않는다', () => {
+  const settings = {
+    deleteChatHistoryWithWorkspace: false,
+    hostSettingWrites: [
+      'deleteChatHistoryWithWorkspace',
+      'deleteOrcaChatsWithWorkspace',
+      'deleteAgentTranscriptsWithWorkspace',
+    ],
+  }
+  const legacy = readHostPreferences({ settings })
+  expect(hostUpdate(legacy, { deleteCombined: true })).toEqual({ deleteChatHistoryWithWorkspace: true })
+  const split = readHostPreferences({
+    settings: { ...settings, deleteOrcaChatsWithWorkspace: false, deleteAgentTranscriptsWithWorkspace: true },
+  })
+  expect(split.values).toEqual({ deleteChats: false, deleteTranscripts: true })
+  expect(() => hostUpdate(split, { deleteCombined: true })).toThrow()
+  expect(hostUpdate(split, { deleteChats: true })).toEqual({ deleteOrcaChatsWithWorkspace: true })
+  expect(hostUpdate(split, { deleteTranscripts: false })).toEqual({ deleteAgentTranscriptsWithWorkspace: false })
+})
+test('외부 워크트리의 경로와 개별 표시 규칙은 보내지 않고 기본 표시 방식만 수정한다', () => {
+  const state = readHostPreferences({
+    settings: {
+      worktreeVisibilityDefaults: { external: 'hide', customSources: [{ rootPath: 'private' }] },
+      nativeChatResumeWorkOnRestart: true,
+    },
+  })
+  expect(state.values).toEqual({ externalTrees: 'hide', resumeChats: true })
+  expect(hostUpdate(state, { externalTrees: 'show' })).toEqual({ worktreeVisibilityDefaults: { external: 'show' } })
+  expect(hostUpdate(state, { resumeChats: false })).toEqual({ nativeChatResumeWorkOnRestart: false })
+})
+test('작업 서비스의 기본값과 표시 목록을 일치시키고 저장 후 배열을 대조한다', async () => {
+  const settings = { defaultTaskSource: 'github', visibleTaskProviders: ['github', 'jira'] }
+  const state = readHostPreferences({ settings })
+  const changes: Parameters<typeof hostUpdate>[1][] = [
+    { visibleProviders: [] },
+    { visibleProviders: ['jira'] },
+    { visibleProviders: ['github', 'github'] },
+    { defaultTasks: 'linear' },
+  ]
+  for (const change of changes) expect(() => hostUpdate(state, change)).toThrow()
+  vi.mocked(callOrca)
+    .mockResolvedValueOnce({ settings })
+    .mockResolvedValueOnce({ settings: {} })
+    .mockResolvedValueOnce({ settings: { ...settings, visibleTaskProviders: ['github'] } })
+  const next = await orcaHostPreferences.patch({} as OrcaConnection, { visibleProviders: ['github'] })
+  expect(next.values.visibleProviders).toEqual(['github'])
+})
+test('기기의 사용자 테마는 읽을 수 있고 내장 테마만 변경할 수 있다', () => {
+  const settings = {
+    terminalThemeDark: 'Plugin Theme',
+    terminalThemeLight: 'One Light',
+    hostSettingWrites: ['terminalThemeDark'],
+  }
+  const state = readHostPreferences({ settings })
+  expect(state.values.darkPalette).toBe('Plugin Theme')
+  expect(hostUpdate(state, { darkPalette: 'Nord' })).toEqual({ terminalThemeDark: 'Nord' })
+  expect(() => hostUpdate(state, { darkPalette: 'unknown' })).toThrow()
+  expect(() => hostUpdate(state, { lightPalette: 'Nord' })).toThrow()
+})

@@ -2,6 +2,7 @@ import type { HostPreference } from '@pitter/protocol'
 import type { PreferenceKey } from '@pitter/protocol'
 export const preferenceGroups = {
   terminal: {
+    palette: ['terminalThemeDark', 'terminalUseSeparateLightTheme', 'terminalThemeLight'],
     type: [
       'terminalFontWeight',
       'terminalFontWeightBold',
@@ -61,6 +62,9 @@ export const hostGroups = {
     'agentStatus',
     'subagentNavigation',
     'antigravityUpdates',
+    'googleSignIn',
+    'minimaxRegion',
+    'zcodeSite',
     'bots',
     'botFollowUps',
     'workerDepth',
@@ -73,6 +77,7 @@ export const hostGroups = {
   ],
   chats: [
     'autoName',
+    'resumeChats',
     'antigravityNaming',
     'queueMessages',
     'autoContinue',
@@ -82,7 +87,9 @@ export const hostGroups = {
     'claudeArtifacts',
     'showCiResults',
   ],
+  history: ['deleteChats', 'deleteTranscripts', 'deleteCombined'],
   work: [
+    'externalTrees',
     'nestedWorkspaces',
     'refreshBase',
     'branchPrefix',
@@ -93,8 +100,11 @@ export const hostGroups = {
     'cardsV2',
     'refreshReviews',
     'defaultTasks',
+    'visibleProviders',
     'taskView',
+    'darkPalette',
     'separateLightTheme',
+    'lightPalette',
     'workspaceHistory',
   ],
   alerts: ['notifications', 'workComplete', 'needsInput', 'terminalBell', 'slackQuestions'],

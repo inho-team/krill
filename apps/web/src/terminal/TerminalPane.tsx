@@ -15,6 +15,7 @@ import { muteReplies } from './mute-replies.js'
 import { PhoneFitBanner } from './PhoneFitBanner.js'
 import { terminalFontOf } from '../settings/appearance.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
+import { terminalPalettes } from '@pitter/protocol'
 import { xtermTheme } from './xterm-theme.js'
 
 function terminalOptions(s: PitterSettings) {
@@ -74,9 +75,12 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
     mobile && !localFonts && settings.terminalSize === 13
       ? { fontFamily: terminalFontOf(settings).fontFamily, fontSize: 12 }
       : terminalFontOf(settings)
-  const optionsRef = useRef({ font, settings })
+  const themeName =
+    light && settings.terminalUseSeparateLightTheme ? settings.terminalThemeLight : settings.terminalThemeDark
+  const palette = themeName === 'default' ? undefined : terminalPalettes[themeName]
+  const optionsRef = useRef({ font, settings, palette })
   useEffect(() => {
-    optionsRef.current = { font, settings }
+    optionsRef.current = { font, settings, palette }
   })
 
   useEffect(() => {
@@ -88,7 +92,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
       ...terminalOptions(optionsRef.current.settings),
       cursorBlink: false,
       allowProposedApi: false,
-      theme: xtermTheme(el),
+      theme: optionsRef.current.palette ?? xtermTheme(el),
     })
     termRef.current = term
     let answered = false
@@ -226,7 +230,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
       const term = termRef.current
       const el = ref.current
       if (!term || !el) return
-      term.options.theme = xtermTheme(el)
+      term.options.theme = palette ?? xtermTheme(el)
       if (term.options.fontFamily !== fontFamily || term.options.fontSize !== fontSize) {
         term.options.fontFamily = fontFamily
         term.options.fontSize = fontSize
@@ -235,7 +239,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
       }
     })
     return () => cancelAnimationFrame(id)
-  }, [light, accent, fontFamily, fontSize])
+  }, [light, accent, fontFamily, fontSize, palette])
 
   return (
     <div
@@ -268,7 +272,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
           minWidth: 0,
           minHeight: 0,
           padding: mobile ? 14 : `${settings.terminalPaddingY}px ${settings.terminalPaddingX}px`,
-          background: 'var(--bg)',
+          background: palette?.background ?? 'var(--bg)',
           display: 'flex',
           flexDirection: 'column',
         }}

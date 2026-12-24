@@ -1,3 +1,4 @@
+import { terminalPaletteNames } from '@pitter/protocol'
 import type { HostPreference, HostPreferences, HostPreferenceState, HostSummary } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import type { PitterClient } from '../api/client.js'
@@ -45,6 +46,10 @@ export function DevicePicker({
 }
 
 const choices = {
+  externalTrees: ['hide', 'show'],
+  googleSignIn: ['auto', 'agy', 'orca'],
+  minimaxRegion: ['overseas', 'cn'],
+  zcodeSite: ['zai', 'bigmodel'],
   agentSurface: ['chat', 'terminal'],
   botFollowUps: ['queue', 'steer'],
   idleMinutes: [15, 30, 60, 120, 240, 480, 1440, 0],
@@ -102,6 +107,7 @@ export function HostOptions({ client, id }: { id: string; client: Client }) {
   if (!Object.keys(state.values).length) return <div role="status">{t('hostPrefs.empty')}</div>
   function control(key: HostPreference, value: NonNullable<HostPreferences[HostPreference]>, disabled: boolean) {
     const label = t(`hostPrefs.${key}`)
+    if (Array.isArray(value)) return null
     if (typeof value === 'boolean')
       return (
         <input
@@ -109,11 +115,40 @@ export function HostOptions({ client, id }: { id: string; client: Client }) {
           aria-label={label}
           disabled={disabled}
           checked={value}
-          onChange={(e) => void change({ [key]: e.target.checked })}
+          onChange={(e) => {
+            const checked = e.target.checked
+            if (
+              checked &&
+              (key === 'deleteChats' || key === 'deleteTranscripts' || key === 'deleteCombined') &&
+              !window.confirm(label + '\n\n' + t('hostPrefs.historyWarning'))
+            )
+              return
+            void change({ [key]: checked })
+          }}
         />
       )
+    if (key === 'darkPalette' || key === 'lightPalette') {
+      return (
+        <select
+          aria-label={label}
+          value={value}
+          disabled={disabled || (key === 'lightPalette' && state?.values.separateLightTheme === false)}
+          onChange={(e) => void change({ [key]: e.target.value })}
+        >
+          {!terminalPaletteNames.some((name) => name === value) && (
+            <option disabled value={value}>
+              {value || t('settings.default')}
+            </option>
+          )}
+          {terminalPaletteNames.map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+        </select>
+      )
+    }
     if (key === 'workerDepth') return <output>{value}</output>
-    const opts = choices[key as keyof typeof choices]
+    const visible = state?.values.visibleProviders
+    const opts = key === 'defaultTasks' && visible ? visible : choices[key as keyof typeof choices]
     return (
       <select
         aria-label={label}
@@ -152,6 +187,36 @@ export function HostOptions({ client, id }: { id: string; client: Client }) {
             <div className="prefs-list">
               {keys.map((k) => {
                 const writable = state.writable.includes(k)
+                if (k === 'visibleProviders') {
+                  const visible = state.values.visibleProviders!
+                  return (
+                    <fieldset key={k} data-setting="host-visibleProviders" className="host-providers">
+                      <legend>{t('hostPrefs.visibleProviders')}</legend>
+                      {choices.defaultTasks.map((provider) => (
+                        <label key={provider}>
+                          <span>{t(`hostPrefs.${provider}`)}</span>
+                          <input
+                            type="checkbox"
+                            checked={visible.includes(provider)}
+                            disabled={
+                              saving ||
+                              !writable ||
+                              provider === state.values.defaultTasks ||
+                              (visible.length === 1 && visible.includes(provider))
+                            }
+                            onChange={(e) =>
+                              void change({
+                                visibleProviders: e.target.checked
+                                  ? [...visible, provider]
+                                  : visible.filter((v) => v !== provider),
+                              })
+                            }
+                          />
+                        </label>
+                      ))}
+                    </fieldset>
+                  )
+                }
                 if (k === 'customPrefix')
                   return (
                     <form

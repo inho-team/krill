@@ -1,6 +1,7 @@
 import * as z from 'zod'
 
 // 기기가 보내는 값만 표시한다. 없는 필드를 클라이언트 기본값으로 채우지 않는다.
+const provider = z.enum(['github', 'gitlab', 'linear', 'jira'])
 const flag = z.boolean()
 export const HostPreferences = z
   .object({
@@ -31,13 +32,28 @@ export const HostPreferences = z
     newCards: flag,
     cardsV2: flag,
     refreshReviews: z.enum(['default', 'reduced', 'minimal', 'off']),
-    defaultTasks: z.enum(['github', 'gitlab', 'linear', 'jira']),
+    defaultTasks: provider,
+    visibleProviders: z
+      .array(provider)
+      .min(1)
+      .max(4)
+      .refine((v) => new Set(v).size === v.length),
+    externalTrees: z.enum(['hide', 'show']),
+    resumeChats: flag,
+    deleteChats: flag,
+    deleteTranscripts: flag,
+    deleteCombined: flag,
+    googleSignIn: z.enum(['auto', 'agy', 'orca']),
+    minimaxRegion: z.enum(['overseas', 'cn']),
+    zcodeSite: z.enum(['zai', 'bigmodel']),
     taskView: z.enum(['issues', 'my-issues', 'prs', 'my-prs', 'review', 'all']),
     antigravityUpdates: flag,
     notifications: flag,
     workComplete: flag,
     needsInput: flag,
     terminalBell: flag,
+    darkPalette: z.string().max(256),
+    lightPalette: z.string().max(256),
     separateLightTheme: flag,
     slackQuestions: flag,
     workerDepth: z.number().int().positive(),

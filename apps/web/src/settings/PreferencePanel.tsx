@@ -1,4 +1,4 @@
-import { DEFAULT_PREFERENCES, PREFERENCE_OPTIONS, type PreferenceKey } from '@pitter/protocol'
+import { terminalPalettes, DEFAULT_PREFERENCES, PREFERENCE_OPTIONS, type PreferenceKey } from '@pitter/protocol'
 import { useI18n } from '../i18n/index.js'
 import { usePitterSettings } from './SettingsProvider.js'
 import { preferenceGroups, type PreferenceGroup, type PreferencePage } from './preference-groups.js'
@@ -33,7 +33,12 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
               const value = settings[k]
               const label = t(`settings.${k}`)
               const choices = PREFERENCE_OPTIONS[k]
+              const preview =
+                (k === 'terminalThemeDark' || k === 'terminalThemeLight') && settings[k] !== 'default'
+                  ? terminalPalettes[settings[k]]
+                  : undefined
               const disabled =
+                (k === 'terminalThemeLight' && !settings.terminalUseSeparateLightTheme) ||
                 (k === 'editorAutoSaveDelayMs' && !settings.editorAutoSave) ||
                 ((k === 'nativeChatFontFamily' || k === 'nativeChatFontSize') &&
                   settings.nativeChatMatchTerminalInterface)
@@ -41,6 +46,15 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                 <label key={k} data-setting={k}>
                   <span>
                     {label}
+                    {preview && (
+                      <small
+                        aria-hidden="true"
+                        className="palette-preview"
+                        style={{ background: preview.background, color: preview.foreground }}
+                      >
+                        <b style={{ color: preview.green }}>$</b> git status <b style={{ color: preview.blue }}>main</b>
+                      </small>
+                    )}
                     {k === 'terminalRightClickToPaste' && <small>{t('settings.pasteHint')}</small>}
                     {k === 'editorAutoSave' && <small>{t('settings.autoHint')}</small>}
                   </span>
