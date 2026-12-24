@@ -88,6 +88,21 @@ export function findWorktree(
   return undefined
 }
 
+/** 터미널의 이름과 있는 곳. 방금 연 것은 목록에 아직 없다. */
+export function findTerminal(
+  l: Lists,
+  hostId: string,
+  terminalId: string,
+): { terminal: TreeWorktree['terminals'][number]; host?: string; branch: string } | undefined {
+  const host = hostName(l, hostId)
+  for (const repo of l.trees[hostId]?.repos ?? [])
+    for (const w of repo.worktrees) {
+      const terminal = w.terminals.find((x) => x.id === terminalId)
+      if (terminal) return { terminal, branch: w.branch, ...(host ? { host } : {}) }
+    }
+  return undefined
+}
+
 export function findSession(l: Lists, ref: SessionRef): AgentSummary | undefined {
   return l.sessions[ref.hostId]?.find((s) => s.sessionId === ref.sessionId)
 }
