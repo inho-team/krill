@@ -91,6 +91,7 @@ export type FileTab = {
   hostId: string
   worktreeId: string
   path: string
+  preview?: true
   diff?: DiffSource
   /** 이 줄을 보인다. 같은 줄을 다시 골라도 옮겨 가게 고를 때마다 새로 만든다. */
   at?: { line: number }
@@ -556,11 +557,44 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   }
   const patchTab = (tabId: string, patch: Partial<AgentTab>) =>
     set({ tabs: state.tabs.map((t) => (t.id === tabId && t.kind === 'agent' ? { ...t, ...patch } : t)) })
+  const permanent = (tab: FileTab): FileTab => {
+    const { preview: _, ...kept } = tab
+    return kept
+  }
+  const keepFile = (id: string) => {
+    if (state.tabs.some((t) => t.id === id && t.kind === 'file' && t.preview))
+      set({ tabs: state.tabs.map((t) => (t.id === id && t.kind === 'file' ? permanent(t) : t)) })
+  }
   const openTab = (tab: Tab) => {
     layout?.focusChanged()
     set({ tabs: [...state.tabs, tab], activeTabId: tab.id })
   }
 
+  /** 파일(또는 그 diff)을 가운데 탭으로 연다. 같은 파일·같은 보기 탭이 있으면 그 탭을 앞으로. */
+  const openFile = (ref: WorktreeRef, path: string, diff?: DiffSource, line?: number, preview = false): string => {
+    const at = line === undefined ? {} : { at: { line } }
+    const same = state.tabs.find(
+      (t): t is FileTab => isFileOf(ref)(t) && t.path === path && diffKey(t.diff) === diffKey(diff),
+    )
+    if (same) {
+      const now = { ...(preview ? same : permanent(same)), ...(diff ? { diff } : {}), ...at }
+      set({ tabs: state.tabs.map((t) => (t.id === same.id ? now : t)), activeTabId: same.id })
+      return same.id
+    }
+    const id = newId('file')
+    const tab: FileTab = { id, kind: 'file', ...ref, path, ...(diff ? { diff } : {}), ...at }
+    if (preview && !diff) {
+      tab.preview = true
+      const previous = state.tabs.find((t) => isFileOf(ref)(t) && t.preview && !state.drafts[t.id])
+      if (previous) {
+        layout?.focusChanged()
+        set({ tabs: state.tabs.map((t) => (t === previous ? tab : t)), activeTabId: id })
+        return id
+      }
+    }
+    openTab(tab)
+    return id
+  }
   const api = {
     get: () => state,
     subscribe: (l: () => void) => {
@@ -643,7 +677,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       const tabs = state.tabs.filter((item) => item !== tab)
       const index = tabs.findIndex((item) => item.id === target)
       if (index < 0) return
-      tabs.splice(index + Number(after), 0, tab)
+      tabs.splice(index + Number(after), 0, tab.kind === 'file' && tab.preview ? permanent(tab) : tab)
       set({ tabs })
     },
     activate: (tabId: string) => {
@@ -851,7 +885,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       const { [tabId]: _, ...drafts } = state.drafts
       set({ tabs, drafts, ...(activeTabId ? { activeTabId } : { activeTabId: undefined }) })
     },
-    ...createDrafts({ client, get: () => state, set, closeTab: (id) => api.closeTab(id) }),
+    keepFile,
+    ...createDrafts({ client, keepFile, get: () => state, set, closeTab: (id) => api.closeTab(id) }),
     /** 새 브라우저 탭을 열고 그 탭으로 간다. 실패 이유는 화면이 알맞은 언어로 알린다. */
     openBrowser: async (url = 'about:blank') => {
       const page = await client.browser.open(url)
@@ -867,21 +902,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       if (state.tabs.some((t) => t.id === id)) return set({ activeTabId: id })
       openTab({ id, kind: 'space', spaceId, title: space.name })
     },
-    /** 파일(또는 그 diff)을 가운데 탭으로 연다. 같은 파일·같은 보기 탭이 있으면 그 탭을 앞으로. */
-    openFile: (ref: WorktreeRef, path: string, diff?: DiffSource, line?: number): string => {
-      const at = line === undefined ? {} : { at: { line } }
-      const same = state.tabs.find(
-        (t): t is FileTab => isFileOf(ref)(t) && t.path === path && diffKey(t.diff) === diffKey(diff),
-      )
-      if (same) {
-        const now = { ...same, ...(diff ? { diff } : {}), ...at }
-        set({ tabs: state.tabs.map((t) => (t.id === same.id ? now : t)), activeTabId: same.id })
-        return same.id
-      }
-      const id = newId('file')
-      openTab({ id, kind: 'file', ...ref, path, ...(diff ? { diff } : {}), ...at })
-      return id
-    },
+    openFile: (ref: WorktreeRef, path: string, diff?: DiffSource, line?: number) => openFile(ref, path, diff, line),
+    previewFile: (ref: WorktreeRef, path: string) => openFile(ref, path, undefined, undefined, true),
     /** 이름을 바꾼 파일(폴더면 그 아래까지)의 탭이 새 경로를 따라가게 한다. 비교 탭은 Git의 경로라 그대로 둔다. */
     moveFiles: (ref: WorktreeRef, from: string, to: string) =>
       set({

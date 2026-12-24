@@ -86,6 +86,8 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
   const [opening, setOpening] = useState(false)
   /** 보던 글은 오래됐을 수 있다. 고치기 직전에 다시 읽는다. */
   const edit = async () => {
+    // 다시 읽는 동안 다른 파일을 눌러도 편집할 탭은 유지한다.
+    store.keepFile(tab.id)
     setOpening(true)
     try {
       const fresh = await client.files.read(hostId, worktreeId, path)

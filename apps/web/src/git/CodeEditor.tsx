@@ -1,3 +1,5 @@
+import { minimap } from './minimap.js'
+import { useI18n } from '../i18n/index.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { terminalFontOf } from '../settings/appearance.js'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
@@ -72,6 +74,9 @@ export default function CodeEditor(p: {
   onSave(): void
 }) {
   const { settings } = usePitterSettings()
+  const { t } = useI18n()
+  const label = t('file.minimap')
+  const [map] = useState(() => new Compartment())
   const [wrap] = useState(() => new Compartment())
   const host = useRef<HTMLDivElement>(null)
   const latest = useRef(p)
@@ -106,6 +111,7 @@ export default function CodeEditor(p: {
           theme,
           language.of([]),
           wrap.of([]),
+          map.of([]),
           EditorView.contentAttributes.of({ 'aria-label': label }),
           keymap.of([
             { key: 'Mod-s', preventDefault: true, run: () => (latest.current.onSave(), true) },
@@ -134,7 +140,10 @@ export default function CodeEditor(p: {
       live = false
       view.destroy()
     }
-  }, [wrap])
+  }, [wrap, map])
+  useEffect(() => {
+    editor.current?.dispatch({ effects: map.reconfigure(settings.editorMinimapEnabled ? minimap(label) : []) })
+  }, [map, label, settings.editorMinimapEnabled])
   useEffect(() => {
     const view = editor.current
     if (!view) return

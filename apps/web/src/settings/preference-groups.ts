@@ -48,6 +48,8 @@ export const preferenceGroups = {
       'editorLineHeight',
       'editorLigatures',
       'editorWordWrap',
+      'editorMinimapEnabled',
+      'editorPreviewTabsEnabled',
     ],
     save: ['editorEndOfLine', 'editorInsertFinalNewline', 'editorAutoSave', 'editorAutoSaveDelayMs'],
   },

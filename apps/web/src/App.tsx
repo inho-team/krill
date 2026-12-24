@@ -609,6 +609,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             }}
           >
             <TabRow
+              onKeepFile={usage.settings.editorPreviewTabsEnabled ? store.keepFile : undefined}
               onMove={store.moveTab}
               tabs={tabs}
               members={members}
@@ -625,6 +626,8 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               onContextMenu={(id, x, y) => {
                 const tab = tabs.find((tb) => tb.id === id)
                 const items = tab ? tabMenuItems(store, tab, t) : []
+                if (tab?.kind === 'file' && tab.preview && usage.settings.editorPreviewTabsEnabled)
+                  items.unshift({ label: t('tabs.keepFile'), run: () => store.keepFile(id) })
                 if (tab?.kind === 'terminal')
                   items.unshift({
                     label: t('tabs.splitRight'),
@@ -893,6 +896,9 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                     onMenu={(path, folder, x, y, keyboard = false) =>
                       setCtx({ items: fileMenu(path, folder), x, y, keyboard })
                     }
+                    {...(usage.settings.editorPreviewTabsEnabled
+                      ? { onPreview: opening((path: string) => selected && store.previewFile(selected, path)) }
+                      : {})}
                     onOpen={opening((path: string) => selected && store.openFile(selected, path))}
                   />
                 ) : git.error && (rightTab === 'checks' || rightTab === 'git') ? (

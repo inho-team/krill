@@ -174,3 +174,31 @@ test('설정한 마지막 줄바꿈을 디스크와 편집 중인 글에 한 번
   expect(await pending).toBe(false)
   expect(draft()).toMatchObject({ saved: 'later\r\n', text: 'latest' })
 })
+
+test('미리보기는 같은 작업 공간에서만 교체하고 편집한 파일과 고정한 탭을 보존한다', async () => {
+  const { client } = fakeClient()
+  const store = createPitterStore(client)
+  const old = store.previewFile(REF, 'a.md')
+  const other = store.previewFile({ ...REF, worktreeId: 'w2' }, 'a.md')
+  const remote = store.previewFile({ ...REF, hostId: 'h2' }, 'a.md')
+  const next = store.previewFile(REF, 'b.md')
+  expect(store.get().tabs.map((t) => t.id)).toEqual([next, other, remote])
+  expect(store.get().activeTabId).not.toBe(old)
+  store.editFile(old, await client.files.read(REF.hostId, REF.worktreeId, 'a.md'))
+  expect(store.get().drafts[old]).toBeUndefined()
+  store.editFile(next, await client.files.read(REF.hostId, REF.worktreeId, 'b.md'))
+  store.typeDraft(next, 'draft')
+  const kept = store.previewFile(REF, 'c.md')
+  store.keepFile(kept)
+  const last = store.previewFile(REF, 'd.md')
+  expect(store.previewFile(REF, 'c.md')).toBe(kept)
+  expect(store.openFile(REF, 'd.md')).toBe(last)
+  store.previewFile(REF, 'e.md')
+  expect(
+    store
+      .get()
+      .tabs.slice(0, 5)
+      .map((t) => t.id),
+  ).toEqual([next, other, remote, kept, last])
+  expect(store.get().drafts[next]?.text).toBe('draft')
+})

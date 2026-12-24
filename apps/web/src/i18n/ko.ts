@@ -1550,6 +1550,13 @@ export const ko: Record<MessageKey, string> = {
   'settings.editorLineHeight': '줄 높이',
   'settings.editorLigatures': '합자 사용',
   'settings.editorWordWrap': '긴 줄 자동 줄바꿈',
+  'settings.editorMinimapEnabled': '코드 미니맵 표시',
+  'settings.editorPreviewTabsEnabled': '미리보기 탭 사용',
+  'settings.previewHint':
+    '파일을 한 번 클릭하면 같은 탭에서 열립니다. 편집을 시작하거나 탭을 두 번 클릭하면 해당 파일이 계속 열려 있습니다.',
+  'tabs.keepFile': '미리보기 탭 고정',
+  'tabs.preview': '미리보기 탭입니다. 두 번 클릭하면 탭을 고정합니다.',
+  'file.minimap': '코드 미니맵에서 이동할 줄',
   'settings.editorEndOfLine': '줄바꿈 방식',
   'settings.editorInsertFinalNewline': '저장할 때 파일 끝에 줄바꿈 추가',
   'settings.eolAuto': '자동',

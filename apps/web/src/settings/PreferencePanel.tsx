@@ -59,6 +59,7 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                     )}
                     {k === 'terminalRightClickToPaste' && <small>{t('settings.pasteHint')}</small>}
                     {k === 'editorEndOfLine' && <small>{t('settings.eolHint')}</small>}
+                    {k === 'editorPreviewTabsEnabled' && <small>{t('settings.previewHint')}</small>}
                     {k === 'editorAutoSave' && <small>{t('settings.autoHint')}</small>}
                   </span>
                   {typeof value === 'boolean' ? (

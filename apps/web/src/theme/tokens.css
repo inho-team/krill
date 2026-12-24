@@ -408,3 +408,32 @@ a,
   padding: 5px 12px;
   font-size: 12px;
 }
+.editor-minimap {
+  position: relative;
+  flex: 0 0 clamp(42px, 6vw, 88px);
+  min-height: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+}
+.editor-minimap canvas {
+  position: absolute;
+  width: 100%;
+  opacity: 0.62;
+  filter: invert(0.55);
+}
+.editor-minimap > div {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: var(--accent);
+  opacity: 0.16;
+}
+.editor-minimap [role='slider'] {
+  top: 0;
+  background: transparent;
+  opacity: 1;
+  touch-action: none;
+  cursor: crosshair;
+  outline-offset: -2px;
+}

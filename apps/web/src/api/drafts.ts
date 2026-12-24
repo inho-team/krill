@@ -23,10 +23,11 @@ type Deps = {
   client: PitterClient
   get(): PitterState
   set(patch: Partial<PitterState>): void
+  keepFile(tabId: string): void
   closeTab(tabId: string): void
 }
 
-export function createDrafts({ client, get, set, closeTab }: Deps) {
+export function createDrafts({ client, get, set, closeTab, keepFile }: Deps) {
   type SaveOptions = Pick<PitterSettings, 'editorEndOfLine' | 'editorInsertFinalNewline'>
   let options: SaveOptions = { editorEndOfLine: 'auto', editorInsertFinalNewline: false }
   const at = (tabId: string) => get().drafts[tabId]
@@ -35,9 +36,11 @@ export function createDrafts({ client, get, set, closeTab }: Deps) {
   const edit = (tabId: string, file: FileContent) => {
     if (file.version === undefined) return
     const tab = tabOf(tabId)
-    const windows =
-      tab &&
-      get().trees[tab.hostId]?.some((repo) => repo.worktrees.some((w) => w.id === tab.worktreeId && w.windowsPath))
+    if (!tab) return
+    keepFile(tabId)
+    const windows = get().trees[tab.hostId]?.some((repo) =>
+      repo.worktrees.some((w) => w.id === tab.worktreeId && w.windowsPath),
+    )
     put(tabId, {
       lineBreak: lineBreakOf(file.content, options.editorEndOfLine, windows),
       text: file.content,

@@ -48,6 +48,8 @@ export const PREFERENCE_OPTIONS = {
   editorLineHeight: [1.55, 1, 1.2, 1.4, 1.5, 1.6, 1.8, 2],
   editorLigatures: toggle,
   editorWordWrap: toggle,
+  editorMinimapEnabled: toggle,
+  editorPreviewTabsEnabled: enabled,
   editorEndOfLine: ['auto', 'lf', 'crlf'],
   editorInsertFinalNewline: toggle,
   editorAutoSave: toggle,
