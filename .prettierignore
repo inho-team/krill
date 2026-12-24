@@ -8,3 +8,7 @@ pnpm-lock.yaml
 .superpowers/
 .playwright-mcp/
 *.md
+apps/mobile/ios/
+apps/mobile/android/
+apps/mobile/.expo/
+.omd/runs/

@@ -1,0 +1,53 @@
+{
+  "expo": {
+    "name": "Pitter",
+    "slug": "pitter",
+    "version": "0.1.0",
+    "scheme": "pitter",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#08090a",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "bundleIdentifier": "dev.pitter.mobile",
+      "supportsTablet": true,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "dev.pitter.mobile",
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.RECORD_AUDIO"
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon-foreground.png",
+        "backgroundColor": "#08090a"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "컴퓨터에 뜬 연결 QR 코드를 찍습니다.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ]
+    ],
+    "locales": {
+      "ko": "./locales/ko.json",
+      "en": "./locales/en.json"
+    }
+  }
+}

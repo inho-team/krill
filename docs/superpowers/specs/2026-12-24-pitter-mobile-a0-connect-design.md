@@ -24,7 +24,7 @@
 | WebSocket은 `Origin`이 있을 때만 출처를 검사한다 | 위와 같음 |
 | 연결하자마자 컴퓨터, 세션, 팀, 티켓 목록을 WebSocket으로 보낸다. 워크트리 나무는 `GET /api/v1/hosts/:id/tree`로 받는다 | `packages/server/src/ws.ts`, `packages/server/src/http.ts` |
 | Cloudflare로 들어온 요청은 기기 확인보다 먼저 Cloudflare Access 로그인을 요구한다 | `packages/server/src/cloudflare.ts` |
-| React Native 0.89.1의 WebSocket은 요청 헤더를 넣을 수 있다. 앱의 쿠키 저장소에 있는 쿠키도 함께 보낸다. Android는 접속 주소로 만든 `Origin`을 붙인다 | React Native 소스의 `WebSocket.js`, `RCTWebSocketModule.mm`, `WebSocketModule.kt` |
+| React Native 0.88.2의 WebSocket은 요청 헤더를 넣을 수 있다. iOS와 Android 모두 접속 주소로 만든 `Origin`을 붙인다. HTTP 요청에는 붙지 않는다. 서버가 쿠키를 심지 않으므로 쿠키도 가지 않는다 | 시뮬레이터와 에뮬레이터에서 받은 요청 머리 |
 
 목록에 필요한 서버 기능은 이미 있다. 서버에서 바꿀 것은 인증과 등록 응답뿐이다.
 
@@ -52,7 +52,7 @@ POST /api/v1/pair
 ```
 
 - `client`가 없으면 지금과 똑같이 쿠키를 심고 본문에는 토큰을 넣지 않는다.
-- `client: "app"` 요청에 `Origin`이 있으면 거절한다. 브라우저의 페이지가 본문으로 토큰을 받는 길을 만들지 않는다. 앱의 HTTP 요청에 `Origin`이 붙지 않는지는 두 플랫폼에서 먼저 확인한다.
+- `client: "app"` 요청에 `Origin`이 있으면 거절한다. 브라우저의 페이지가 본문으로 토큰을 받는 길을 만들지 않는다. 앱의 HTTP 요청에는 두 플랫폼 모두 `Origin`이 붙지 않는 것을 확인했다.
 - 토큰을 담은 응답에는 `cache-control: no-store`를 붙인다.
 
 ### 3.3 요청 확인
@@ -184,7 +184,25 @@ apps/mobile/
 - Android SDK와 에뮬레이터 프로그램은 있지만 `ANDROID_HOME`이 없는 폴더를 가리킨다. 빌드할 때 맞는 경로를 넘긴다.
 - 실제 iPhone에 설치할 때 개인 Apple 개발자 팀으로 서명한다.
 
-## 11. 정한 것
+## 11. 확인한 것(2026-12-24)
+
+시험용 서버(실제 서버 코드에 가짜 목록)로 iPhone·iPad 시뮬레이터(iOS 27.2)와 Android 에뮬레이터(API 36, 폭 320)에서 개발용 빌드로 보았다.
+
+| 확인 | iOS | Android |
+| --- | --- | --- |
+| 주소와 코드로 등록 | 됨 | 됨 |
+| 카메라로 QR을 찍어 등록 | 시뮬레이터에 카메라가 없어 못 봄 | 됨 |
+| 네 탭, 세션·워크트리 화면, 바뀐 상태 반영 | 됨 | 됨 |
+| 끊김 표시와 저절로 다시 붙기 | 됨 | 됨 |
+| 컴퓨터에서 해제 | 됨 | 됨 |
+| 앱에서 연결 끊기 | 됨 | 됨 |
+| 앱을 다시 켜도 등록이 남음 | 됨 | 됨 |
+| 밝은 테마, 큰 글자 | 됨 | 됨 |
+| 영어, 가로·태블릿 폭 | 됨 | 안 봄 |
+
+실제 폰, https 주소, 배포용 빌드, 화면 낭독기는 아직 확인하지 않았다. 1절의 끝나는 조건은 실제 폰에서 확인한 뒤에 채워진다.
+
+## 12. 정한 것
 
 사용자가 2026-12-24에 추천대로 정했다.
 
