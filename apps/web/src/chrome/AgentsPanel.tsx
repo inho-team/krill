@@ -8,11 +8,13 @@ import {
   type MemberStatus,
   type Team,
 } from '@pitter/protocol'
-import { useState, type CSSProperties } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { ChevronDown, GlobeIcon, PencilIcon, WorkflowIcon } from '../theme/icons.js'
 
 type Props = {
+  /** 목록 맨 위의 기본 Bot. 팀에 넣지 않는다. */
+  defaultBot?: ReactNode
   agents: Record<string, AgentSummary[]>
   teams: Team[]
   members: Member[]
@@ -78,6 +80,7 @@ export function Avatar({ m, size, font }: { m: Pick<Member, 'name' | 'color'>; s
 
 /** 왼쪽 Bots 탭: 사용자가 만든 팀 > 팀원(orca의 그룹 > Bot). 작업 세션은 스페이스 탭의 워크트리 아래에 있다. */
 export function AgentsPanel({
+  defaultBot,
   agents,
   teams,
   members,
@@ -96,37 +99,37 @@ export function AgentsPanel({
   const byId = new Map(members.map((m) => [m.id, m]))
   // 어느 팀에도 없는 팀원도 보여야 고칠 수 있다.
   const noTeam = members.filter((m) => !teams.some((x) => x.memberIds.includes(m.id)))
-  if (teams.length === 0 && noTeam.length === 0)
-    return (
-      <div
-        style={{
-          padding: '32px 20px',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: 16,
-          textAlign: 'center',
-        }}
-      >
-        <span
-          style={{ fontSize: 'var(--app-size, 13px)', lineHeight: 1.6, wordBreak: 'keep-all', color: 'var(--muted)' }}
-        >
-          {t('team.empty')}
-        </span>
-        <span style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
-          <button onClick={onNewTeam} style={{ ...emptyBtn, background: 'var(--accent)', color: '#1A1408' }}>
-            {t('team.createFirst')}
-          </button>
-          <button onClick={onNewMember} style={{ ...emptyBtn, border: '1px solid var(--line3)' }}>
-            {t('team.createMember')}
-          </button>
-        </span>
-      </div>
-    )
   const openSpaceOf = (m: Member) => spaceOpener(spaces, m.session, onSpace)
   const fold = (id: string, isFolded: boolean) => setFolded((f) => ({ ...f, [id]: !isFolded }))
   return (
     <div style={{ padding: '6px 12px 20px', overflowY: 'auto' }}>
+      {defaultBot}
+      {teams.length === 0 && noTeam.length === 0 && (
+        <div
+          style={{
+            padding: '32px 20px',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 16,
+            textAlign: 'center',
+          }}
+        >
+          <span
+            style={{ fontSize: 'var(--app-size, 13px)', lineHeight: 1.6, wordBreak: 'keep-all', color: 'var(--muted)' }}
+          >
+            {t('team.empty')}
+          </span>
+          <span style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
+            <button onClick={onNewTeam} style={{ ...emptyBtn, background: 'var(--accent)', color: '#1A1408' }}>
+              {t('team.createFirst')}
+            </button>
+            <button onClick={onNewMember} style={{ ...emptyBtn, border: '1px solid var(--line3)' }}>
+              {t('team.createMember')}
+            </button>
+          </span>
+        </div>
+      )}
       {teams.map((team) => {
         const list = team.memberIds.flatMap((id) => byId.get(id) ?? [])
         const isFolded = folded[team.id] ?? false

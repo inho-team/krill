@@ -3,6 +3,7 @@ import type { MessageKey } from './en.js'
 // 한국어 문구(해요체, 버튼은 명사형).
 export const ko: Record<MessageKey, string> = {
   'assistant.name': 'Pitter 비서',
+  'assistant.default': '기본',
   'assistant.main': '메인 세션',
   'assistant.noLocal': '비서를 사용하려면 스페이스에서 이 Mac을 연결하세요.',
   'assistant.welcome': '물어볼 일이나 맡길 일을 적어 주세요. 어느 스페이스의 일인지 함께 적으면 더 빨라요.',

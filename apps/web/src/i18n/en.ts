@@ -1,6 +1,7 @@
 // 영어 문구. 시안 원문이 영어판 원문이다(설계 5.3).
 export const en = {
   'assistant.name': 'Pitter assistant',
+  'assistant.default': 'Default',
   'assistant.main': 'Main session',
   'assistant.noLocal': 'Connect this Mac in Spaces to use the assistant.',
   'assistant.welcome': 'Ask a question or hand over a task. Naming the space helps.',
