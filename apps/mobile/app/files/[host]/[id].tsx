@@ -1,10 +1,11 @@
-import type { FileEntry, FoundFiles, FoundText } from '@pitter/protocol'
+import type { FileEntry, FoundFiles, FoundText, GitStatus } from '@pitter/protocol'
 import { useLocalSearchParams } from 'expo-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { FlatList, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { t } from '../../../src/i18n'
 import { useConnection } from '../../../src/connection/provider'
+import { marksIn } from '../../../src/state/changes'
 import { dirOf, joinPath, kindOf, nameOf, sortEntries } from '../../../src/state/files'
 import { findWorktree } from '../../../src/state/views'
 import { Field } from '../../../src/ui/field'
@@ -13,6 +14,7 @@ import { Button, EDGE, openFile, openFiles, Row, Screen, Waiting } from '../../.
 import { mono, Text, useColors } from '../../../src/ui/theme'
 import { SIZES } from '../../../src/ui/tokens'
 import { fileProblem, useFiles } from '../../../src/ui/use-files'
+import { useGit } from '../../../src/ui/use-git'
 
 export default function Files() {
   const { host, id, path = '' } = useLocalSearchParams<{ host: string; id: string; path?: string }>()
@@ -43,6 +45,16 @@ function Page({ host, id, path }: { host: string; id: string; path: string }) {
   const [query, setQuery] = useState('')
   const [mode, setMode] = useState<Mode>('name')
   const [found, setFound] = useState<Found>({ key: '' })
+  // 바뀐 파일 표시는 덤이다. 읽지 못해도 목록은 보인다.
+  const git = useGit(host, id)
+  const [status, setStatus] = useState<GitStatus>()
+  useEffect(() => {
+    if (!git) return
+    const stop = new AbortController()
+    git.status(stop.signal).then(setStatus, () => undefined)
+    return () => stop.abort()
+  }, [git, turn])
+  const marks = useMemo(() => (status ? marksIn(status, path) : undefined), [status, path])
   const asked = query.trim()
   const key = asked ? `${mode}:${asked}` : ''
 
@@ -157,10 +169,13 @@ function Page({ host, id, path }: { host: string; id: string; path: string }) {
           if (item.kind === 'entry') {
             const { name, dir, link } = item.entry
             const to = joinPath(path, name)
+            const mark = marks?.get(name)
             return (
               <Row
                 first={index === 0}
-                label={[name, dir && t('files.folder'), link && t('files.link')].filter(Boolean).join(', ')}
+                label={[name, dir && t('files.folder'), link && t('files.link'), mark && t(`changes.status.${mark}`)]
+                  .filter(Boolean)
+                  .join(', ')}
                 onPress={() => (dir ? openFiles(host, id, to) : openFile(host, id, to))}
               >
                 <Icon name={dir ? 'folder' : iconOf(name)} color={dir ? colors.accentText : colors.muted} />
@@ -170,6 +185,11 @@ function Page({ host, id, path }: { host: string; id: string; path: string }) {
                 {link && (
                   <Text kind="caption" color="muted">
                     {t('files.link')}
+                  </Text>
+                )}
+                {mark && (
+                  <Text kind="caption" color={mark === 'conflict' ? 'need' : 'accentText'}>
+                    {t(`changes.status.${mark}`)}
                   </Text>
                 )}
               </Row>

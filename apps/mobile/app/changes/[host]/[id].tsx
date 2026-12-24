@@ -8,7 +8,18 @@ import { commitBlock, groupChanges, partlyStaged, pausedOf } from '../../../src/
 import { dirOf, nameOf } from '../../../src/state/files'
 import { findWorktree } from '../../../src/state/views'
 import { Field } from '../../../src/ui/field'
-import { Button, Card, EDGE, openDiff, openFile, Screen, SectionTitle, Waiting } from '../../../src/ui/parts'
+import {
+  Button,
+  Card,
+  EDGE,
+  openBranches,
+  openDiff,
+  openFile,
+  openHistory,
+  Screen,
+  SectionTitle,
+  Waiting,
+} from '../../../src/ui/parts'
 import { mono, Text, useColors } from '../../../src/ui/theme'
 import { SIZES } from '../../../src/ui/tokens'
 import { useChanges, useGit, type Changes as Source } from '../../../src/ui/use-git'
@@ -138,6 +149,8 @@ function Body({ host, id, status, git }: { host: string; id: string; status: Git
             />
           )}
           <Button label={t('changes.reload')} disabled={git.busy !== undefined} onPress={git.reload} />
+          <Button label={t('changes.history')} onPress={() => openHistory(host, id)} />
+          <Button label={t('changes.branches')} onPress={() => openBranches(host, id)} />
         </View>
       </Card>
 

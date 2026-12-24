@@ -333,6 +333,12 @@ export const openFiles = (hostId: string, worktreeId: string, path = '') =>
 export const openChanges = (hostId: string, worktreeId: string) =>
   router.push({ pathname: '/changes/[host]/[id]', params: { host: hostId, id: worktreeId } })
 
+export const openHistory = (hostId: string, worktreeId: string) =>
+  router.push({ pathname: '/history/[host]/[id]', params: { host: hostId, id: worktreeId } })
+
+export const openBranches = (hostId: string, worktreeId: string) =>
+  router.push({ pathname: '/branches/[host]/[id]', params: { host: hostId, id: worktreeId } })
+
 /** staged면 커밋에 담은 쪽을 비교한다. */
 export const openDiff = (hostId: string, worktreeId: string, path: string, staged: boolean) =>
   router.push({

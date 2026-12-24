@@ -42,6 +42,8 @@ function Pages() {
         <Stack.Screen name="changes/[host]/[id]" />
         <Stack.Screen name="diff/[host]/[id]" />
         <Stack.Screen name="edit/[host]/[id]" />
+        <Stack.Screen name="history/[host]/[id]" />
+        <Stack.Screen name="branches/[host]/[id]" />
         <Stack.Screen name="answer" options={{ presentation: 'modal' }} />
         <Stack.Screen name="new" options={{ presentation: 'modal' }} />
       </Stack.Protected>
