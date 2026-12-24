@@ -357,3 +357,48 @@ test('두 창에서 화면을 지우고 입력 모드를 초기화해도 같은 
   await run(page, 'echo same-shell-$((pitterkeep+4))')
   await expect(screenText(second)).toContainText('same-shell-45', { timeout: 15000 })
 })
+
+test('분기 생성 응답을 잃으면 같은 요청으로 결과만 조회하고 원래 셸을 유지한다', async ({ page }) => {
+  test.skip(!!process.env.PITTER_E2E_REPO, '시험 전용 저장소에서만 만든다.')
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text: string) => {
+          document.documentElement.dataset.hasFork = String(text.includes('fork-proof-42'))
+        },
+      },
+    }),
+  )
+  const calls: { requestId: string; name: string; baseBranch: string; replay?: boolean }[] = []
+  await page.route('**/api/v1/hosts/*/worktrees', async (route) => {
+    const body = route.request().postDataJSON()
+    if (!body.name?.startsWith(E2E_SCRATCH) || !body.name.endsWith('-fork') || !body.baseBranch?.includes(E2E_SCRATCH))
+      return route.abort()
+    calls.push(body)
+    if (calls.length === 1) {
+      const response = await route.fetch({ timeout: 60000 })
+      if (!response.ok()) return route.fulfill({ response })
+      return route.abort()
+    }
+    if (!body.replay || body.requestId !== calls[0]!.requestId) return route.abort()
+    return route.continue()
+  })
+  await openScratchTerminal(page)
+  await run(page, 'echo fork-proof-$((40+2))')
+  await expect(screenText(page)).toContainText('fork-proof-42', { timeout: 15000 })
+  const term = page.locator('[data-terminal]')
+  const id = await term.getAttribute('data-terminal')
+  await term.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Fork Agent Session…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Fork Agent Session' })
+  await dialog.getByRole('button', { name: 'Create fork' }).click()
+  await dialog.getByRole('button', { name: 'Check if it was created' }).click({ timeout: 65000 })
+  await expect(dialog).toHaveCount(0, { timeout: 15000 })
+  expect(calls).toHaveLength(2)
+  expect(calls[1]).toEqual({ ...calls[0], replay: true })
+  await expect(page.locator('[data-kind=worktree]').filter({ hasText: calls[0]!.name })).toHaveCount(1)
+  await expect(page.locator('html')).toHaveAttribute('data-has-fork', 'true')
+  await expect(term).toHaveAttribute('data-terminal', id!)
+  await run(page, 'echo fork-original-$((40+3))')
+  await expect(screenText(page)).toContainText('fork-original-43', { timeout: 15000 })
+})

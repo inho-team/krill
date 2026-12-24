@@ -295,6 +295,7 @@ export function mockChat(kind: string | null): MockChat | undefined {
         },
       ],
     }
+  if (kind === 'handoff') return { ...mockChat('shortPages')!, echoInput: true }
   if (kind === 'shortPages') return { items: mockChat('rail')!.items.slice(0, 8), working: false, paged: 2 }
   if (kind === 'suggestion')
     return { items: [user], working: false, promptSuggestion: { id: 'demo', text: 'Review the changes' } }

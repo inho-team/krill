@@ -1,3 +1,9 @@
+import {
+  buildAgentSessionForkPrompt,
+  buildBoundedSessionTranscript,
+  readTerminalContextText,
+} from './session-context.js'
+import { forkSource, type Fork } from './session-fork.js'
 import { QuickMenu } from './QuickMenu.js'
 import { Play } from 'lucide-react'
 import { resetInputModes } from './input-modes.js'
@@ -12,6 +18,9 @@ import {
   Pencil,
   Clipboard,
   Copy,
+  ClipboardCopy,
+  MessageSquarePlus,
+  GitFork,
   RotateCcw,
   Eraser,
   Maximize2,
@@ -42,6 +51,8 @@ type Props = {
   chat: ReturnType<typeof useTerminalChat>
   store: PitterStore
   editTitle: (() => void) | undefined
+  handoff(): void
+  fork(source: Fork): void
   addQuick(): void
   clearTitle(): void
   dismiss(): void
@@ -59,6 +70,8 @@ export function TerminalMenu({
   paste,
   editTitle,
   clearTitle,
+  handoff,
+  fork,
   addQuick,
 }: Props) {
   const { t } = useI18n()
@@ -125,9 +138,27 @@ export function TerminalMenu({
     }
     void store.changeBuffer(pane, action).catch(() => store.notify(t('term.bufferLocal')))
   }
-  const copy = async (text: string) => {
+  const context = (create: boolean) => {
+    const capturedText = readTerminalContextText(term)
+    if (create) {
+      const source = forkSource(store, pane, chat.target?.agent)
+      const prompt = buildAgentSessionForkPrompt({
+        capturedText,
+        sourceLabel: pane.terminalId,
+        agentLabel: source.agent,
+      })
+      if (!prompt) return store.notify(t('fork.empty'))
+      fork({ ...source, prompt })
+    } else {
+      const transcript = buildBoundedSessionTranscript(capturedText)
+      if (!transcript) return store.notify(t('fork.empty'))
+      void copy(transcript, true)
+    }
+  }
+  const copy = async (text: string, contextCopied = false) => {
     try {
       await navigator.clipboard.writeText(text)
+      if (contextCopied) store.notify(t('fork.copied'))
     } catch {
       store.notify(new Error(t('notes.copyFailed')))
     }
@@ -293,6 +324,9 @@ export function TerminalMenu({
           close={close}
         />
       )}
+      {chat.target && !chat.offline && row(MessageSquarePlus, t('handoff.menu'), handoff, chat.sending)}
+      {row(GitFork, t('fork.menu'), () => context(true))}
+      {row(ClipboardCopy, t('fork.copy'), () => context(false))}
       {chat.target &&
         !chat.offline &&
         row(MessageSquare, t('term.toChat'), chat.toggle, chat.sending, paneHint('chat'))}
