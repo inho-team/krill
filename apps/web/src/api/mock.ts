@@ -77,6 +77,8 @@ function mockUsage(hostId: string): HostUsage {
   }
 }
 
+import { mockLogs } from './mock-logs.js'
+import { mockMachine } from './mock-machine.js'
 // 화면 확인용 가짜 서버(?mock=1). 시안 비교 캡처에 쓰는 예시 데이터.
 const hosts: HostSummary[] = [
   { id: 'mac', name: 'MacBook', isLocal: true, state: 'connected', appVersion: '1.4.310', verified: true },
@@ -486,6 +488,8 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     },
     usage: async (hostId) => mockUsage(hostId),
     video: createMockVideo(emit),
+    logs: mockLogs(),
+    machine: mockMachine(),
     workflows: {
       list: async () => flows,
       ensure: async (scope, ownerId) => {

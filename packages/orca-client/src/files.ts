@@ -23,6 +23,18 @@ const WriteShape = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(false), diskConflict: z.enum(['changed', 'missing', 'not-utf8']) }).passthrough(),
 ])
 
+const ChunkShape = z
+  .object({ contentBase64: z.string(), bytesRead: z.number(), eof: z.boolean(), size: z.number() })
+  .passthrough()
+  .refine((r) => Buffer.byteLength(r.contentBase64, 'base64') === r.bytesRead, {
+    path: ['bytesRead'],
+    message: 'contentBase64의 길이와 다르다',
+  })
+/** orca가 한 번에 주는 바이트의 상한. */
+export const FILE_CHUNK_BYTES = 512 * 1024
+/** orca는 없는 파일과 폴더를 코드 없이 문구로만 알린다. */
+const NO_FILE = /ENOENT|Not a regular file/
+
 const OkShape = z.object({ ok: z.literal(true) }).passthrough()
 const FoundShape = z
   .object({
@@ -109,6 +121,26 @@ export const orcaFiles = {
     // 읽지 못한 바이트는 U+FFFD로 온다. 원래 글을 알 수 없으므로 고치지 않는다.
     if (r.content.includes('\uFFFD')) return { ...file, locked: 'encoding' }
     return { ...file, version: orca.getDiskBaselineSignature(r.content) }
+  },
+  /**
+   * 파일의 한 구간을 바이트 그대로 읽는다. 이미지·PDF·영상과 큰 글의 뒷부분에 쓴다.
+   * length는 FILE_CHUNK_BYTES까지다. 파일이 없거나 폴더면 undefined다.
+   */
+  chunk: async (
+    conn: OrcaConnection,
+    worktreeId: string,
+    a: { path: string; offset: number; length: number },
+    signal?: AbortSignal,
+  ): Promise<{ bytes: Uint8Array; size: number } | undefined> => {
+    const params = { worktree: `id:${worktreeId}`, relativePath: a.path, offset: a.offset, length: a.length }
+    const r = await callOrca(conn, 'files.readChunk', params, ChunkShape, { timeoutMs: 30_000, signal }).catch(
+      (e: unknown) => {
+        if (e instanceof OrcaRpcError && NO_FILE.test(e.message)) return undefined
+        throw e
+      },
+    )
+    if (!r) return undefined
+    return { bytes: Buffer.from(r.contentBase64, 'base64'), size: r.size }
   },
   /** version을 읽은 뒤 바뀌지 않았을 때만 쓴다. 같은 글을 다시 보내도 결과가 같다. */
   write: async (

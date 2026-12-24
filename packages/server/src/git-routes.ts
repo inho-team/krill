@@ -4,6 +4,8 @@ import {
   ResolveConflictRequest,
   type ResolveConflictResult,
   GitActionRequest,
+  type GitIgnored,
+  GitIgnoredRequest,
   type DiscardResult,
   GitComparePoints,
   type ApiError,
@@ -109,6 +111,18 @@ export function mountGitRoutes(app: Hono, hosts: HostsService): void {
     `${base}/git/action`,
     handle((g, _c, wt, action) => g.git.act(g.conn, wt, action!), true),
   )
+  app.post(`${base}/git/ignored`, async (c) => {
+    const body = GitIgnoredRequest.safeParse(await c.req.json().catch(() => null))
+    if (!body.success)
+      return c.json({ code: 'bad_request', message: '확인할 경로 형식이 맞지 않다.' } satisfies ApiError, 400)
+    try {
+      const g = hosts.gitFor(c.req.param('id'))
+      return c.json({ paths: await g.git.ignored(g.conn, body.data.worktree, body.data.paths) } satisfies GitIgnored)
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
   app.post(`${base}/git/resolve`, async (c) => {
     const body = ResolveConflictRequest.safeParse(await c.req.json().catch(() => null))
     if (!body.success)

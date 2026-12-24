@@ -126,6 +126,8 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     /** 충돌 해결 요청과, force가 아닐 때의 답. */
     resolves: ResolveConflictRequest[]
     resolved?: ResolveConflictResult['state']
+    /** git이 무시하는 경로. */
+    ignored?: string[]
   } = { status: sampleStatus(), history: sampleHistory(), resolves: [] }
   /** 디스크의 파일. 시험이 바꾸면 에이전트가 고친 것과 같다. */
   const files: {
@@ -453,6 +455,10 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         reads.push(`compareDiff:${a.oldPath ?? ''}>${a.path}`)
         return { kind: 'text', original: 'a\nb\n', modified: 'a\nc\n' }
       },
+      ignored: async (_h, _w, paths) => {
+        reads.push(`ignored:${paths.join(',')}`)
+        return paths.filter((p) => git.ignored?.includes(p))
+      },
       discardable: async () => ({
         files: git.status.changes.filter((c) => !c.conflict).map((c) => ({ ...c, token: `t-${c.path}` })),
       }),
@@ -757,6 +763,19 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         workflowCalls.push(`cancel:${runId}`)
         return wsnap()
       },
+    },
+    logs: { read: async () => ({ log: '', lines: [] }) },
+    machine: {
+      ports: async () => ({ ports: [] }),
+      stopPort: async () => ({ state: 'stopped' }),
+      resources: async () => ({
+        memory: { used: 1, total: 2, percent: 50 },
+        cores: 1,
+        orca: { memory: 1, cpu: 1 },
+        worktrees: [],
+      }),
+      updates: async () => ({ supported: true, updates: [] }),
+      runUpdate: async () => ({ state: 'done' }),
     },
     usage: async (hostId, refresh) => {
       usageCalls.push(`${hostId}:${refresh ? 1 : 0}`)

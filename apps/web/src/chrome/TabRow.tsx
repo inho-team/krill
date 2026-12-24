@@ -10,6 +10,7 @@ import {
   DotsIcon,
   FileIcon,
   GlobeIcon,
+  LogIcon,
   MonitorIcon,
   PhoneIcon,
   PlusIcon,
@@ -28,7 +29,7 @@ export function tabTitle(tab: Tab): string {
 const tabHost = (tab: Tab) =>
   tab.kind === 'terminal'
     ? (tab.panes[0]?.hostId ?? '')
-    : tab.kind === 'browser' || tab.kind === 'space'
+    : tab.kind === 'browser' || tab.kind === 'space' || tab.kind === 'log'
       ? ''
       : tab.hostId
 
@@ -57,6 +58,8 @@ export const TabIcon = ({ tab, size, members }: { tab: Tab; size: number; member
     <PhoneIcon size={size} />
   ) : tab.kind === 'screen' ? (
     <MonitorIcon size={size} />
+  ) : tab.kind === 'log' ? (
+    <LogIcon size={size} />
   ) : (
     <TerminalIcon size={size} />
   )

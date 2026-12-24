@@ -172,6 +172,10 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         agentCalls.push({ method: 'git.diff', args: [wt, path, staged] })
         return { kind: 'text' as const, original: '', modified: 'x\n' }
       },
+      ignored: async (_c, wt, paths) => {
+        agentCalls.push({ method: 'git.ignored', args: [wt, paths] })
+        return paths.filter((p) => p.startsWith('dist'))
+      },
       compare: async (_c, wt, base) => {
         agentCalls.push({ method: 'git.compare', args: [wt, base] })
         return { state: 'ready', base, mergeBase: 'a'.repeat(40), head: 'b'.repeat(40), files: [] }
@@ -216,6 +220,26 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     usage: {
       get: async () => [],
     },
+    machine: {
+      ports: async () => ({
+        ports: [{ id: 'p', port: 5173, url: 'http://localhost:5173', kind: 'external' as const }],
+      }),
+      stopPort: async (_c, a) => {
+        agentCalls.push({ method: 'machine.stopPort', args: [a] })
+        return { state: 'stopped' as const }
+      },
+      resources: async () => ({
+        memory: { used: 1, total: 2, percent: 50 },
+        cores: 8,
+        orca: { memory: 1, cpu: 1 },
+        worktrees: [],
+      }),
+      updates: async () => ({ supported: true, updates: [] }),
+      runUpdate: async (_c, agent) => {
+        agentCalls.push({ method: 'machine.runUpdate', args: [agent] })
+        return { state: 'done' as const }
+      },
+    },
     // 기기 칸 기본값: 터널을 열지 못한다(기기 시험은 device-fakes로 바꾼다).
     openTunnel: async () => {
       throw new Error('가짜 orca에는 터널이 없다')
@@ -230,6 +254,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       button: async () => undefined,
       rotate: async () => undefined,
       type: async () => undefined,
+      logcat: async () => [],
     },
     adb: () => {
       throw new Error('가짜 orca에는 adb가 없다')
@@ -245,6 +270,10 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       read: async (_c, wt, path) => {
         agentCalls.push({ method: 'files.read', args: [wt, path] })
         return { path, content: 'a\n', truncated: false, size: 2, version: 'v1' }
+      },
+      chunk: async (_c, wt, a) => {
+        agentCalls.push({ method: 'files.chunk', args: [wt, a] })
+        return undefined
       },
       write: async (_c, wt, a) => {
         agentCalls.push({ method: 'files.write', args: [wt, a] })

@@ -123,6 +123,14 @@ test('compare asks for a base when the repository has no default', async () => {
   expect(fake.agentCalls.some((c) => c.method === 'git.compare')).toBe(false)
 })
 
+test('무시되는 경로만 돌려주고 빈 목록은 받지 않는다', async () => {
+  const { post, fake } = await rig()
+  const r = await post('/git/ignored', { worktree: 'wt-1', paths: ['src', 'dist'] })
+  expect(await r.json()).toEqual({ paths: ['dist'] })
+  expect(fake.agentCalls).toContainEqual({ method: 'git.ignored', args: ['wt-1', ['src', 'dist']] })
+  expect((await post('/git/ignored', { worktree: 'wt-1', paths: [] })).status).toBe(400)
+})
+
 test('compare diff opens a file only at full commit ids', async () => {
   const { get, fake } = await rig()
   const at = `mergeBase=${A}&head=${'b'.repeat(40)}`

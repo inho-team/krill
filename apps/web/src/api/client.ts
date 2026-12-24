@@ -42,6 +42,13 @@ import type {
   WorkflowsSnapshot,
   FileContent,
   FileEntry,
+  GitIgnored,
+  CliUpdates,
+  MachinePorts,
+  MachineResources,
+  RunCliUpdateResult,
+  StopPortRequest,
+  StopPortResult,
   DiscardableChange,
   DiscardRequest,
   DiscardResult,
@@ -62,6 +69,8 @@ import type {
   HostComputer,
   HostComputerOff,
   HostSummary,
+  LogChunk,
+  LogRequest,
   HostUsage,
   PitterSettings,
   MemberInput,
@@ -222,6 +231,16 @@ export interface PitterClient {
     connect(hostId: string, handlers: ScreenHandlers): ScreenConnection
   }
   /** 고른 워크트리의 git(Git 패널·모바일 Changes). */
+  /** 로그 탭의 최근 줄. 이 컴퓨터의 창에서만 읽는다. */
+  logs: { read(req: LogRequest): Promise<LogChunk> }
+  /** 상태 줄이 쓰는 기기 정보. 끝내기와 업데이트는 외부 기기에서 잠금을 풀어야 한다. */
+  machine: {
+    ports(hostId: string): Promise<MachinePorts>
+    stopPort(hostId: string, a: StopPortRequest): Promise<StopPortResult>
+    resources(hostId: string): Promise<MachineResources>
+    updates(hostId: string): Promise<CliUpdates>
+    runUpdate(hostId: string, agent: string): Promise<RunCliUpdateResult>
+  }
   git: {
     status(hostId: string, worktreeId: string): Promise<GitStatus>
     history(hostId: string, worktreeId: string, opts: { limit: number; all: boolean }): Promise<GitHistory>
@@ -234,6 +253,8 @@ export interface PitterClient {
       worktreeId: string,
       a: GitComparePoints & { path: string; oldPath?: string },
     ): Promise<GitDiff>
+    /** 준 경로 가운데 git이 무시하는 것. */
+    ignored(hostId: string, worktreeId: string, paths: string[]): Promise<string[]>
     /** 버릴 수 있는 변경과 지금 상태. 고른 것을 그대로 discard에 넘긴다. */
     discardable(hostId: string, worktreeId: string): Promise<{ files: DiscardableChange[] }>
     discard(hostId: string, a: DiscardRequest): Promise<DiscardResult>
@@ -396,7 +417,9 @@ declare global {
       appVersion: string
       platform: string
       /** 데스크톱 앱 메뉴·단축키 명령(⌘T·⌘⇧B·⌘W·⌘,·⌘R). 브라우저에서는 없다. */
-      onCommand?(cb: (cmd: 'new-terminal' | 'new-browser' | 'close-tab' | 'settings' | 'reload') => void): () => void
+      onCommand?(
+        cb: (cmd: 'new-terminal' | 'new-browser' | 'close-tab' | 'settings' | 'reload' | 'quick-move') => void,
+      ): () => void
       /** 브라우저 탭의 페이지를 창의 자리에 놓는다(맥 앱만). */
       browser?: {
         place(pageId: string, bounds: { x: number; y: number; width: number; height: number } | null): void
@@ -404,7 +427,7 @@ declare global {
         capture(pageId: string): Promise<string>
       }
       /** 잠자기 막기(데스크톱 앱만). */
-      caffeinate?: { get(): Promise<boolean>; set(on: boolean): Promise<boolean> }
+      caffeinate?: { get(): Promise<AwakeState>; set(s: AwakeSetting): Promise<AwakeState> }
       /** 원격 데스크톱(Windows): 맥북 krill에 붙은 창. */
       remote?: boolean
       /** OS 알림(원격 데스크톱만). 창이 앞에 있으면 띄우지 않는다. */
@@ -412,6 +435,10 @@ declare global {
     }
   }
 }
+
+export type AwakeSetting = { mode: 'on' | 'agents' | 'off'; screen: boolean }
+/** active: 지금 잠자기를 막고 있는지. */
+export type AwakeState = AwakeSetting & { active: boolean }
 
 /** 세션 토큰: Electron이 넣어 준 값, 개발 중에는 ?token= 쿼리. */
 export function sessionToken(): string {
@@ -654,6 +681,14 @@ export function createHttpClient(
       return () => reconnects.delete(cb)
     },
     whoami: () => call('/api/v1/whoami'),
+    logs: { read: (req) => call('/api/v1/logs/read', { method: 'POST', body: JSON.stringify(req) }) },
+    machine: {
+      ports: (h) => call(`${host(h)}/ports`),
+      stopPort: (h, a) => admin(`${host(h)}/ports/stop`, { method: 'POST', body: JSON.stringify(a) }),
+      resources: (h) => call(`${host(h)}/resources`),
+      updates: (h) => call(`${host(h)}/cli-updates`),
+      runUpdate: (h, agent) => admin(`${host(h)}/cli-updates`, { method: 'POST', body: JSON.stringify({ agent }) }),
+    },
     remote: {
       status: () => admin('/api/v1/remote'),
       patch: (p) => admin('/api/v1/remote', { method: 'PATCH', body: JSON.stringify(p) }),
@@ -698,6 +733,20 @@ export function createHttpClient(
             ...(a.oldPath ? { oldPath: a.oldPath } : {}),
           })}`,
         ),
+      ignored: async (h, worktree, paths) => {
+        const found: string[] = []
+        // 서버가 한 번에 받는 수만큼 나눠 묻는다.
+        for (let i = 0; i < paths.length; i += 5000)
+          found.push(
+            ...(
+              await call<GitIgnored>(`${host(h)}/git/ignored`, {
+                method: 'POST',
+                body: JSON.stringify({ worktree, paths: paths.slice(i, i + 5000) }),
+              })
+            ).paths,
+          )
+        return found
+      },
       discardable: (h, worktree) => call(`${host(h)}/git/discard?${q({ worktree })}`),
       discard: (h, a) => call(`${host(h)}/git/discard`, { method: 'POST', body: JSON.stringify(a) }),
       resolve: (h, a) => call(`${host(h)}/git/resolve`, { method: 'POST', body: JSON.stringify(a) }),

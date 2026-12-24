@@ -9,6 +9,7 @@ import {
   KanbanIcon,
   LayersIcon,
   PhoneIcon,
+  SearchIcon,
 } from '../theme/icons.js'
 
 /** 레일이 차지하는 폭(테두리 포함). tokens.css의 .rail과 같은 값이다. */
@@ -25,6 +26,8 @@ type Props = {
   onVideos(): void
   onPhone(): void
   onSettings(): void
+  /** 빠른 이동(⌘K). */
+  onMove(): void
 }
 
 /** 맨 왼쪽 앱 레일. 어느 화면에서나 큰 기능으로 바로 간다. */
@@ -62,6 +65,9 @@ export function AppRail(p: Props) {
           <PhoneIcon size={20} stroke={1.75} />
         </RailButton>
         <span style={{ flex: 1 }} />
+        <RailButton label={t('move.title')} onClick={p.onMove}>
+          <SearchIcon size={20} stroke={1.75} />
+        </RailButton>
         <RailButton label={t('header.settings')} onClick={p.onSettings}>
           <GearIcon size={20} stroke={1.75} />
         </RailButton>

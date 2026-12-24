@@ -39,8 +39,10 @@ import type { AdminLock } from './admin-lock.js'
 import { guardCut, mountLocked, mountUnlockRoutes, originOf, unlockedOnly, type Via } from './admin-lock-routes.js'
 import type { CloudflareAccess } from './cloudflare.js'
 import { mountReviewRoutes, type ReviewDeps } from './review-routes.js'
+import { mountMachineRoutes } from './machine-routes.js'
 import { mountWorktreeRoutes } from './worktree-routes.js'
 import type { WorktreeService } from './worktree-service.js'
+import { mountAwakeRoutes, type Awake } from './awake-routes.js'
 
 const COOKIE = 'pitter_device'
 /** 이름을 바꾸기 전에 등록한 폰의 쿠키. 계속 받아 다시 등록하지 않게 한다. */
@@ -86,6 +88,8 @@ export type ExternalOptions = {
   tailscale: Tailscale
   hosts: HostsService
   worktrees: WorktreeService
+  /** 이 컴퓨터의 잠자기 막기. 데스크톱 앱이 넘긴다. */
+  awake?: Awake | undefined
   review: ReviewDeps
   teams: TeamsService
   tickets: TicketsService
@@ -301,6 +305,8 @@ export class ExternalAccess {
     mountWorktreeRoutes(app, this.opts.worktrees, (c) =>
       this.opts.lock.isUnlocked(deviceOf(c), c.req.header(UNLOCK_HEADER)),
     )
+    mountAwakeRoutes(app, this.opts.awake)
+    mountMachineRoutes(app, this.opts.hosts, (c) => this.opts.lock.isUnlocked(deviceOf(c), c.req.header(UNLOCK_HEADER)))
     const { browser, computer } = this.opts
     if (browser) mountBrowserRoutes(app, browser.service, browser.agents, { phone: true })
     if (computer) mountComputerRoutes(app, computer)

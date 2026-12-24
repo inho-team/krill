@@ -6,6 +6,7 @@ import {
   type EmulatorDeviceSummary,
   type AgentModel,
   type AgentQueue,
+  type AnswerOutcome,
   type ApiError,
   type PermissionMode,
   type QueueAction,
@@ -17,6 +18,7 @@ import {
   type ComputerAsk,
   type ComputerUse,
   type HostSummary,
+  type LogSource,
   type Member,
   type MemberInput,
   type MemberPatch,
@@ -113,15 +115,13 @@ export type BrowserTab = { id: string; kind: 'browser'; pageId: string; title: s
 export type SpaceTab = { id: string; kind: 'space'; spaceId: string; title: string }
 /** 다른 컴퓨터의 화면을 보는 탭. 연결은 칸(ScreenPane)이 열고 닫는다. */
 export type ScreenTab = { id: string; kind: 'screen'; hostId: string; title: string }
-export type Tab = TerminalTab | AgentTab | FileTab | DeviceTab | BrowserTab | SpaceTab | ScreenTab
+/** 최근 로그를 보는 탭. 하나만 열고 그 안에서 출처를 바꾼다. */
+export type LogTab = { id: string; kind: 'log'; source: LogSource; title: string }
+export type Tab = TerminalTab | AgentTab | FileTab | DeviceTab | BrowserTab | SpaceTab | ScreenTab | LogTab
 /** 에이전트 칸이 보는 대화(항목은 순서대로, itemId마다 가장 큰 revision). */
 export type AgentView = { items: AgentItem[]; working: boolean; contextPercent?: number; queue?: AgentQueue }
 export type AgentSink = { update(view: AgentView): void; ended(reason: string): void }
-/**
- * 질문에 답한 결과. sent: 기기가 받았다. unknown: 받았는지 모른다(같은 답을 다시 보내도 된다).
- * gone: 이미 끝나거나 바뀐 질문이다. unsupported: 기기가 이런 답을 모른다. failed: 알림으로 알렸다.
- */
-export type AnswerOutcome = 'sent' | 'unknown' | 'gone' | 'unsupported' | 'failed'
+export type { AnswerOutcome }
 /** 대기 중인 메시지를 다룬 결과. gone: 이미 전달됐거나 없다. changed: 그 사이 다른 곳에서 고쳤다. */
 export type QueueOutcome = 'done' | 'unknown' | 'gone' | 'changed' | 'failed'
 export type AgentSession = { dispose(): void }
@@ -936,6 +936,12 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       if (same) return set({ activeTabId: same.id })
       const host = state.hosts.find((h) => h.id === hostId)
       if (host) openTab({ id: newId('screen'), kind: 'screen', hostId, title: host.name })
+    },
+    /** 로그 탭을 연다. 이미 있으면 그 탭의 출처를 바꾼다. title은 출처의 이름이다. */
+    openLog: (source: LogSource, title: string): void => {
+      const same = state.tabs.find((t) => t.kind === 'log')
+      if (!same) return openTab({ id: newId('log'), kind: 'log', source, title })
+      set({ tabs: state.tabs.map((t) => (t.id === same.id ? { ...same, source, title } : t)), activeTabId: same.id })
     },
     /**
      * 기기 탭의 화면 세션을 열어 세션 id를 돌려준다. 폰 화면이면 phone을 실어 폰 크기로 연다

@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
-import { BrowserService, type BrowserHost } from './browser.js'
+import { BrowserService, type BrowserHost, type PageConsole } from './browser.js'
 import { BrowserError } from './browser-url.js'
 import { BrowserAgents } from './browser-agent.js'
 import { BrowserScreens } from './browser-screen.js'
@@ -63,13 +63,18 @@ import {
 } from '@pitter/protocol'
 import { TerminalRelay } from './terminal-relay.js'
 import { Terminals } from './terminals.js'
+import { mountMachineRoutes } from './machine-routes.js'
+import { mountLogRoutes } from './log-routes.js'
+import { LogError, LogService } from './logs.js'
 import { mountWorktreeRoutes } from './worktree-routes.js'
 import { WorktreeService } from './worktree-service.js'
+import type { Awake } from './awake-routes.js'
 import { RemoteAccess } from './remote.js'
 import { AdminLock } from './admin-lock.js'
 import { mountAdminLockRoutes } from './admin-lock-routes.js'
 import { CLI_HTTPS_PORT, createTailscale, systemTailscaleExec, type TailscaleExec } from './tailscale.js'
 export type { TailscaleExec }
+import { AskWatcher } from './asks.js'
 import { createWsHandler, sessionTokenAuth } from './ws.js'
 import { PushService } from './push.js'
 import { Alerter, type DesktopAlert } from './alerts.js'
@@ -116,6 +121,10 @@ export type PitterServerOptions = {
   scrcpyJarPath?: string
   /** 맥 OS 알림(Electron main이 띄운다). */
   onAlert?: (a: DesktopAlert) => void
+  /** 이 컴퓨터에서 일하는 에이전트 수가 바뀔 때. 절전 방지가 쓴다. */
+  onLocalWork?: (working: number) => void
+  /** 이 컴퓨터의 절전 방지. 넘기면 폰에서도 보고 바꾼다. */
+  awake?: Awake
   /** 맥 알림 문구의 언어. 기본 en. */
   alertLang?: () => 'en' | 'ko'
   /** 푸시 서비스로 보내는 fetch(시험용). */
@@ -152,8 +161,19 @@ export function phoneSettings(store: { getSetting<T>(k: string, f: T): T }) {
 }
 
 export async function startPitterServer(opts: PitterServerOptions): Promise<PitterServer> {
-  const log = opts.log ?? ((line: string) => console.log(`[pitter] ${line}`))
   const deps = opts.orca ?? realOrcaDeps()
+  const logs = new LogService({
+    logcat: (device, lines) => {
+      const local = hosts.summaries().find((h) => h.isLocal)
+      if (!local) throw new LogError('이 컴퓨터의 orca에 연결되지 않았다.')
+      return deps.emulator.logcat(hosts.connection(local.id), device, lines)
+    },
+  })
+  const write = opts.log ?? ((line: string) => console.log(`[pitter] ${line}`))
+  const log = (line: string) => {
+    logs.own(line)
+    write(line)
+  }
   deps.setOrcaClientHome(join(opts.dataDir, 'orca-client'))
   const store = openStore(opts.dataDir)
   const daemons = new DaemonLinks(store, log, opts.daemonFile)
@@ -204,6 +224,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     clientId: PITTER_CLIENT_ID,
     log,
   })
+  const asks = new AskWatcher({ watcher, relay: agents, log })
   const chatImage: ReadImage = async (hostId, sessionId, itemId, index) => {
     const path = agents.imagePath(hostId, sessionId, itemId, index)
     const worktreeId = watcher.find(hostId, sessionId)?.worktreeId
@@ -270,6 +291,19 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   workflows.on('workflows', (snap: WorkflowsSnapshot) => alerter.onWorkflows(snap))
   workflows.on('notice', (text: string) => alerter.onNotice(text))
   watcher.on('agents', (hostId: string, sessions: AgentSummary[]) => alerter.onAgents(hostId, sessions))
+  if (opts.onLocalWork) {
+    let last = 0
+    const count = () => {
+      const local = hosts.summaries().find((h) => h.isLocal)
+      // 연결이 끊기면 상태를 알 수 없으므로 일하는 것으로 치지 않는다.
+      const now = local?.state === 'connected' ? watcher.list(local.id).filter((s) => s.status === 'working').length : 0
+      if (now === last) return
+      last = now
+      opts.onLocalWork!(now)
+    }
+    watcher.on('agents', count)
+    hosts.on('hosts', count)
+  }
   // 사용량: 80% 알림을 받을 곳(폰 구독 또는 맥 알림)이 있거나, 한도를 보고 일을 맡길 워크플로우가 켜져 있을 때만 읽는다.
   const readUsage = (onlyNew = false) => {
     const alert = readSettings(store).usage.alert80 && (push.has() || !!opts.onAlert)
@@ -338,6 +372,8 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
       [port, opts.externalPort ?? 47801, opts.cloudflarePort ?? 47802, opts.cliPort ?? 47803].filter((p) => p > 0),
   })
   browser.on('pages', (snap: BrowserSnapshot) => alerter.onSpaces(snap.spaces))
+  browser.on('pages', (snap: BrowserSnapshot) => logs.keepPages(snap.pages.map((p) => p.id)))
+  browser.on('console', (id: string, m: PageConsole) => logs.page(id, m))
   const assigneeOf = (ticket: string | undefined) => {
     const n = ticket === undefined ? undefined : parseTicketKey(ticket)
     const id = n && tickets.snapshot().tickets.find((t) => t.number === n)?.assigneeId
@@ -423,6 +459,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     terminals,
     agents,
     watcher,
+    asks,
     phoneFit,
     teams,
     tickets,
@@ -449,6 +486,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     lock,
     hosts,
     worktrees,
+    awake: opts.awake,
     teams,
     tickets,
     workflows,
@@ -468,6 +506,8 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   app.get('/api/v1/whoami', (c) => c.json({ kind: 'local' } satisfies WhoAmI))
   mountAdminLockRoutes(app, lock)
   mountWorktreeRoutes(app, worktrees)
+  mountMachineRoutes(app, hosts)
+  mountLogRoutes(app, logs)
   mountReviewRoutes(app, review)
   mountComputerRoutes(app, computer)
   mountBrowserRoutes(app, browser, browserAgents, {
@@ -585,6 +625,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
       removeCliConnection(opts.dataDir, cliToken)
       clearInterval(ticker)
       devices.closeAll()
+      logs.close()
       clearInterval(usagePoll)
       await phoneFit.closeAll()
       await cloudflare.close()

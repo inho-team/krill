@@ -13,6 +13,7 @@ export type ApiErrorCode =
   | 'outcome_unknown'
   | 'pairing_failed'
   | 'browser_unavailable'
+  | 'log_unavailable'
   | 'limit_reached'
   | 'page_closed'
   | 'space_closed'

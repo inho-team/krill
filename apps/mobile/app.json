@@ -45,7 +45,17 @@
           "faceIDPermission": false
         }
       ],
-      "./plugins/with-release-signing"
+      "./plugins/with-release-signing",
+      "expo-video",
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "대화에 붙일 사진을 고릅니다.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
     ],
     "locales": {
       "ko": "./locales/ko.json",

@@ -91,12 +91,15 @@ export function createMockGit(): Pick<PitterClient, 'git' | 'files'> {
       { name: 'crates', dir: true, link: false },
       { name: 'docs', dir: true, link: false },
       { name: 'Cargo.toml', dir: false, link: false },
+      { name: 'target', dir: true, link: false },
+      { name: '.env', dir: false, link: false },
     ],
     crates: ['krill-core', 'krill-daemon', 'krill-ide'].map((name) => ({ name, dir: true, link: false })),
     docs: [
       { name: 'release', dir: true, link: false },
       { name: 'install', dir: true, link: false },
     ],
+    target: [{ name: 'debug.log', dir: false, link: false }],
     'docs/release': [{ name: '0.3.1.md', dir: false, link: false }],
     'docs/install': [{ name: 'mac-mini.md', dir: false, link: false }],
   }
@@ -149,6 +152,7 @@ export function createMockGit(): Pick<PitterClient, 'git' | 'files'> {
               ],
             },
       compareDiff: async (_h, _w, { path }) => ({ kind: 'text', ...sampleDiff(path) }),
+      ignored: async (_h, _w, paths) => paths.filter((p) => /(^|\/)(target|\.env)$/.test(p)),
       discardable: async () => ({ files: changes.map((c) => ({ ...c, token: 't' })) }),
       discard: async (_h, a) => {
         changes = changes.filter((c) => !a.files.some((f) => f.path === c.path && f.area === c.area))

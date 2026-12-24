@@ -1,6 +1,16 @@
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Schedule } from './schedule/Schedule.js'
 import { Videos } from './video/Videos.js'
+import { ticketKey } from '@pitter/protocol'
 import type { AgentStatus, AgentSummary, TicketStatus, WhoAmI } from '@pitter/protocol'
 import {
   screenHosts,
@@ -14,7 +24,7 @@ import {
 } from './api/store.js'
 import { unsaved } from './api/drafts.js'
 import { browserErrorText } from './browser/AddressBar.js'
-import { AssistantButton } from './agent/Assistant.js'
+import { DefaultBotRow } from './agent/Assistant.js'
 import { AgentsPanel } from './chrome/AgentsPanel.js'
 import { MemberDialog } from './team/MemberDialog.js'
 import { TeamDialog } from './team/TeamDialog.js'
@@ -38,9 +48,10 @@ import { PanelGrip } from './chrome/PanelGrip.js'
 import { RemoteDialog } from './chrome/RemoteDialog.js'
 import { SidePanel } from './chrome/SidePanel.js'
 import { SpacesTree, TreeMemory } from './chrome/SpacesTree.js'
+import { MachineTools } from './chrome/MachineTools.js'
 import { StatusBar } from './chrome/StatusBar.js'
 import { tabMenuItems, type MenuItem } from './chrome/tab-menu.js'
-import { TabRow } from './chrome/TabRow.js'
+import { TabRow, tabTitle } from './chrome/TabRow.js'
 import { ConflictBar } from './git/ConflictBar.js'
 import { FileDialog, type FileTask } from './git/FileDialog.js'
 import { FilesPanel } from './git/FilesPanel.js'
@@ -53,6 +64,7 @@ import { primaryUsage } from './settings/appearance.js'
 import { SettingsDialog, type SettingsSection } from './settings/SettingsDialog.js'
 import { useOpenSpace } from './pwa/open-space.js'
 import { usePitterSettings } from './settings/SettingsProvider.js'
+import { QuickMove, type MoveItem } from './chrome/QuickMove.js'
 import { NewTabMenu } from './terminal/NewTabMenu.js'
 import { DevicePicker } from './device/DevicePicker.js'
 import { KanbanDialog } from './ticket/KanbanDialog.js'
@@ -99,6 +111,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const [created, setCreated] = useState<{ key: string; path: string }>()
   const folders = useKept<ReadonlySet<string>>(store.client, selected, 'folders', new Set<string>())
   const [showHidden, setShowHidden] = useKept(store.client, selected, 'hidden', true)
+  const [showIgnored, setShowIgnored] = useKept(store.client, selected, 'ignored', true)
   const git = useGit(store.client, offline || !supportsGit ? undefined : selected, {
     full: true,
     onError: store.notify,
@@ -123,6 +136,23 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       { label: t('files.deleteItem'), danger: true, run: pick('delete') },
     ]
   }
+  const active = tabs.find((tab) => tab.id === activeTabId)
+  const currentFile =
+    active?.kind === 'file' && workspaceKey(active) === workspaceKey(selected) ? active.path : undefined
+  /** 위 폴더를 펼치고 트리에서 그 파일로 간다. 걸러져 있으면 그 필터만 다시 켠다. */
+  const revealFile = (at: WorktreeRef, path: string) => {
+    const next = new Set(folders[0])
+    const parts = path.split('/')
+    for (let i = 1; i < parts.length; i++) next.add(parts.slice(0, i).join('/'))
+    folders[1](next)
+    if (parts.some((part) => part.startsWith('.'))) setShowHidden(true)
+    if (!showIgnored && git.status)
+      store.client.git
+        .ignored(at.hostId, at.worktreeId, [path])
+        .then((found) => found.length > 0 && setShowIgnored(true))
+        .catch(store.notify)
+    setCreated({ key: workspaceKey(at), path })
+  }
   const gitBadge = git.status
     ? [git.status.changes.length || undefined, git.status.ahead ? `↑${git.status.ahead}` : undefined]
         .filter(Boolean)
@@ -137,8 +167,12 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const [newIn, setNewIn] = useState<RepoAt>()
   const [removing, setRemoving] = useState<WorktreeAt>()
   const [pickingDevice, setPickingDevice] = useState(false)
+  const [moving, setMoving] = useState(false)
+  const closeMove = useCallback(() => setMoving(false), [])
+  /** 다른 창이 떠 있으면 그 위에 겹쳐 열지 않는다. */
+  const openMove = () => !document.querySelector('[role=dialog]') && setMoving(true)
   const closeMenu = useCallback(() => setMenuOpen(false), [])
-  const [ctx, setCtx] = useState<{ items: MenuItem[]; x: number; y: number } | null>(null)
+  const [ctx, setCtx] = useState<{ items: MenuItem[]; x: number; y: number; keyboard?: boolean } | null>(null)
 
   const inset = useKeyboardInset()
   const layout = usePanelLayout()
@@ -210,6 +244,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       if (cmd === 'new-terminal') return newTerminal()
       if (cmd === 'new-browser') return newBrowser()
       if (cmd === 'settings') return openSettings()
+      if (cmd === 'quick-move') return openMove()
       // 좁은 화면에서도 쓰므로 main.tsx가 맡는다.
       if (cmd === 'reload') return
       const active = store.get().activeTabId
@@ -228,6 +263,22 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
+  })
+
+  // ⌘K 빠른 이동. 맥이 아니면 터미널의 Ctrl+K를 뺏지 않게 Shift를 더한다. 한글 자판에서도 되게 code로 비교한다.
+  useEffect(() => {
+    const mac = navigator.platform.startsWith('Mac')
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'KeyK' || e.altKey || e.isComposing) return
+      if (mac ? !e.metaKey || e.ctrlKey || e.shiftKey : !e.ctrlKey || e.metaKey || !e.shiftKey) return
+      // 다른 컴퓨터의 화면을 조작하는 동안의 키는 그 컴퓨터로 간다.
+      if (active?.kind === 'screen' && (e.target as Element).closest?.('main')) return
+      e.preventDefault()
+      e.stopPropagation()
+      openMove()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   })
 
   // ⌘P 파일 찾기, ⌘⇧F 내용 찾기. 편집기와 터미널보다 먼저 받는다. 맥이 아니면 터미널의 Ctrl+P는 셸에 넘긴다.
@@ -315,6 +366,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       })),
     [hosts, trees],
   )
+  const spaceLabel = (at: WorktreeRef) => spaces.find((s) => workspaceKey(s) === workspaceKey(at))?.label ?? ''
   const openMember = (id: string) => {
     if (store.openMember(id) === 'no-worktree') store.notify(new Error(t('menu.noWorktree')))
   }
@@ -385,6 +437,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           onVideos={() => setVideos(true)}
           onPhone={() => setRemoteOpen(true)}
           onSettings={() => openSettings()}
+          onMove={() => setMoving(true)}
         />
         {/* 서랍은 레일을 덮지 않는다. */}
         <div style={{ position: 'relative', flex: 1, minWidth: 0, display: 'flex' }}>
@@ -402,11 +455,10 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 label={t('panel.closeLeft')}
                 onClose={() => hidePanel('left')}
               />
-              <AssistantButton store={store} />
               <div className="workspace-heading">
                 <h2>
                   {leftTab === 'agents' ? t('left.agents') : t('left.spaces')}{' '}
-                  <span>{leftTab === 'agents' ? members.length : hosts.length}</span>
+                  <span>{leftTab === 'agents' ? members.length + 1 : hosts.length}</span>
                 </h2>
                 {leftTab === 'agents' ? (
                   <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
@@ -450,6 +502,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               </div>
               {leftTab === 'agents' ? (
                 <AgentsPanel
+                  defaultBot={<DefaultBotRow store={store} />}
                   agents={workAgents}
                   teams={teams}
                   members={members}
@@ -549,6 +602,14 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                       setMenuOpen(false)
                       store.openScreen(hostId)
                     }}
+                    onLogs={
+                      who?.kind !== 'device'
+                        ? () => {
+                            setMenuOpen(false)
+                            store.openLog({ kind: 'app' }, t('logs.app'))
+                          }
+                        : undefined
+                    }
                     available={selected ? (agentsAvailable[selected.hostId] ?? []) : []}
                     onStartAgent={startAgent}
                     spaces={spaces}
@@ -715,6 +776,17 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                               label: (showHidden ? '✓ ' : '') + t('panel.hidden'),
                               run: () => setShowHidden(!showHidden),
                             },
+                            ...(supportsGit
+                              ? [
+                                  {
+                                    label: (showIgnored ? '✓ ' : '') + t('panel.ignored'),
+                                    run: () => setShowIgnored(!showIgnored),
+                                  },
+                                ]
+                              : []),
+                            ...(selected && currentFile
+                              ? [{ label: t('panel.revealFile'), run: () => revealFile(selected, currentFile) }]
+                              : []),
                           ],
                         })
                       }}
@@ -747,9 +819,14 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                     rev={filesRev}
                     folders={folders}
                     showHidden={showHidden}
+                    git={!!git.status}
+                    showIgnored={showIgnored}
+                    current={currentFile}
                     created={created?.key === workspaceKey(selected) ? created.path : undefined}
                     onRevealed={() => setCreated(undefined)}
-                    onMenu={(path, folder, x, y) => setCtx({ items: fileMenu(path, folder), x, y })}
+                    onMenu={(path, folder, x, y, keyboard = false) =>
+                      setCtx({ items: fileMenu(path, folder), x, y, keyboard })
+                    }
                     onOpen={opening((path: string) => selected && store.openFile(selected, path))}
                   />
                 ) : git.error && (rightTab === 'checks' || rightTab === 'git') ? (
@@ -814,7 +891,20 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         </div>
       </div>
       <StatusBar
-        openTerminals={openTerminals}
+        tools={
+          <MachineTools
+            client={store.client}
+            hosts={hosts}
+            openTerminals={openTerminals}
+            notify={store.notify}
+            onOpenUrl={(url) => void store.openBrowser(url).catch(store.notify)}
+            nameOf={(hostId, worktreeId) => {
+              const owner = trees[hostId]?.find((r) => r.worktrees.some((w) => w.id === worktreeId))
+              const at = owner?.worktrees.find((w) => w.id === worktreeId)
+              return owner && at && `${owner.name} / ${at.displayName}`
+            }}
+          />
+        }
         remoteConnected={remoteConnected}
         usage={primaryUsage(hosts, usage.usage)}
         updatedAt={usage.usageUpdatedAt}
@@ -956,6 +1046,78 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           })}
         />
       )}
+      {moving && (
+        <QuickMove
+          onClose={closeMove}
+          items={[
+            ...chats.map((s): MoveItem => ({
+              id: `chat:${s.hostId}/${s.sessionId}`,
+              group: 'chats',
+              title: s.title,
+              detail: [t(`agent.status.${s.status}`), spaceLabel(s)].filter(Boolean).join(' · '),
+              // Bot의 채팅은 탭 이름이 Bot 이름이다.
+              keywords: `${s.agent} ${members.find((m) => m.session?.hostId === s.hostId && m.session.sessionId === s.sessionId)?.name ?? ''}`,
+              run: opening(() => {
+                selectTarget(s)
+                store.attachAgent(s.hostId, s.sessionId)
+              }),
+            })),
+            ...tabs
+              // 에이전트 탭은 위의 채팅과 같은 곳이다.
+              .filter((x) => x.kind !== 'agent' || !chats.some((s) => s.sessionId === x.sessionId))
+              .map((x): MoveItem => ({
+                id: `tab:${x.id}`,
+                group: 'tabs',
+                title: tabTitle(x),
+                detail: '',
+                run: opening(() => {
+                  selectTarget(tabTarget(store.get(), x.id))
+                  store.activate(x.id)
+                }),
+              })),
+            ...spaces
+              .filter((s) => hosts.some((h) => h.id === s.hostId && h.state === 'connected'))
+              .map((s): MoveItem => ({
+                id: `space:${s.hostId}/${s.worktreeId}`,
+                group: 'spaces',
+                title: s.label.split(' · ').slice(2).join(' · '),
+                detail: s.label.split(' · ').slice(0, 2).join(' · '),
+                run: () => store.selectWorktree(s),
+              })),
+            ...tickets.map((k): MoveItem => ({
+              id: `ticket:${k.id}`,
+              group: 'tickets',
+              title: k.title,
+              detail: `${ticketKey(k)} · ${t(`ticket.status.${k.status}`)}`,
+              run: () => setTicketAt({ id: k.id }),
+            })),
+            ...(
+              [
+                ['menu.terminal', '⌃`', newTerminal],
+                ...(window.pitter?.browser ? ([['menu.browser', '⌘⇧B', newBrowser]] as const) : []),
+                ['find.name', '⌘P', () => setFinding('name')],
+                ['find.text', '⌘⇧F', () => setFinding('text')],
+                ['ticket.new', '', () => setTicketAt({})],
+                ['ticket.board', '', () => setBoard(true)],
+                ['cal.title', '', () => setCalendar(true)],
+                ...(who?.kind !== 'device'
+                  ? ([['menu.logs', '', () => store.openLog({ kind: 'app' }, t('logs.app'))]] as const)
+                  : []),
+                ['header.settings', '⌘,', () => openSettings()],
+              ] as const
+            )
+              // 파일 찾기는 연결된 워크트리가 있어야 한다.
+              .filter(([key]) => !key.startsWith('find.') || (selected && !offline))
+              .map(([key, keys, run]): MoveItem => ({
+                id: key,
+                group: 'actions',
+                title: t(key),
+                detail: keyHint(keys),
+                run,
+              })),
+          ]}
+        />
+      )}
       {finding && selected && (
         <FindDialog
           client={store.client}
@@ -982,12 +1144,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           onChanged={(path) => {
             if (workspaceKey(store.get().selectedWorktree) !== workspaceKey(fileTask.at)) return
             if (path) {
-              const next = new Set(folders[0])
-              const parts = path.split('/')
-              for (let i = 1; i < parts.length; i++) next.add(parts.slice(0, i).join('/'))
-              folders[1](next)
-              if (parts.some((part) => part.startsWith('.'))) setShowHidden(true)
-              setCreated({ key: workspaceKey(fileTask.at), path })
+              revealFile(fileTask.at, path)
               closeDrawer()
             }
             setFilesRev((n) => n + 1)
@@ -1006,6 +1163,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           x={ctx.x}
           y={ctx.y}
           items={ctx.items}
+          keyboard={ctx.keyboard}
           onPicked={() => setCtx(null)}
           onDismiss={() => setCtx(null)}
         />
@@ -1014,6 +1172,10 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     </div>
   )
 }
+
+/** 맥이 아니면 단축키를 Ctrl·Shift로 적는다. */
+const keyHint = (keys: string) =>
+  navigator.platform.startsWith('Mac') ? keys : keys.replace(/[⌘⌃]/, 'Ctrl+').replace('⇧', 'Shift+')
 
 const headButton = {
   width: 28,
@@ -1033,7 +1195,15 @@ export function worktreeTitle(store: PitterStore, ref: { hostId: string; worktre
 }
 
 /** 탭 문맥 메뉴. 터미널 끝내기·세션 닫기는 셸 exit와 같은 무게라 확인 없이 바로 보낸다. */
-function TabContextMenu(p: { x: number; y: number; items: MenuItem[]; onPicked(): void; onDismiss(): void }) {
+function TabContextMenu(p: {
+  x: number
+  y: number
+  items: MenuItem[]
+  /** 키보드로 열었다. 첫 항목에 초점을 두고, 닫으면 있던 곳으로 돌아간다. */
+  keyboard?: boolean | undefined
+  onPicked(): void
+  onDismiss(): void
+}) {
   useEffect(() => {
     const close = () => p.onDismiss()
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
@@ -1045,6 +1215,25 @@ function TabContextMenu(p: { x: number; y: number; items: MenuItem[]; onPicked()
     }
   })
   const box = useRef<HTMLDivElement>(null)
+  const back = useRef<Element | null>(null)
+  useEffect(() => {
+    if (!p.keyboard) return
+    // 다시 불려도 메뉴 자신을 돌아갈 곳으로 삼지 않는다.
+    if (!box.current?.contains(document.activeElement)) back.current = document.activeElement
+    box.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
+  }, [p.keyboard])
+  const onMenuKey = (e: ReactKeyboardEvent) => {
+    if (e.key === 'Escape' || e.key === 'Tab') {
+      if (back.current instanceof HTMLElement) back.current.focus()
+      e.preventDefault()
+      return p.onDismiss()
+    }
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+    if (!step) return
+    e.preventDefault()
+    const items = [...(box.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])]
+    items.at((items.indexOf(document.activeElement as HTMLElement) + step) % items.length)?.focus()
+  }
   const [{ left, top }, setAt] = useState({ left: p.x, top: p.y })
   // 메뉴가 창 밖으로 잘리지 않게 안으로 당긴다.
   useLayoutEffect(() => {
@@ -1058,6 +1247,7 @@ function TabContextMenu(p: { x: number; y: number; items: MenuItem[]; onPicked()
     <div
       ref={box}
       role="menu"
+      onKeyDown={onMenuKey}
       onMouseDown={(e) => e.stopPropagation()}
       style={{
         position: 'fixed',

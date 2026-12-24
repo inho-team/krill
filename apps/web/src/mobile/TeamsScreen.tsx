@@ -1,6 +1,6 @@
 import { memberStatus, type Member } from '@pitter/protocol'
 import { useMemo, useState } from 'react'
-import { AssistantButton } from '../agent/Assistant.js'
+import { DefaultBotRow } from '../agent/Assistant.js'
 import { EngineMark } from '../agent/EngineMark.js'
 import { usePitter, type PitterStore } from '../api/store.js'
 import { Avatar, MEMBER_BADGE, memberLine } from '../chrome/AgentsPanel.js'
@@ -22,7 +22,7 @@ type Props = {
   onTab(tab: MobileTab): void
 }
 
-/** 모바일 Bots 탭 화면(시안 5.1절): 사용량 카드 → 팀 머리 → 팀원 행 → 새 팀·Bot 추가. */
+/** 모바일 Bots 탭 화면(시안 5.1절): 사용량 카드 → 기본 Bot → 팀 머리 → 팀원 행 → 새 팀·Bot 추가. */
 export function TeamsScreen({ store, onOpen, onSettings, onTab }: Props) {
   const { t } = useI18n()
   const hosts = usePitter(store, (s) => s.hosts)
@@ -65,7 +65,6 @@ export function TeamsScreen({ store, onOpen, onSettings, onTab }: Props) {
         </IconButton>
       </div>
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 12px 96px' }}>
-        <AssistantButton store={store} onOpen={onOpen} />
         <button
           aria-label={t('mobile.usageCard')}
           onClick={onSettings}
@@ -106,6 +105,7 @@ export function TeamsScreen({ store, onOpen, onSettings, onTab }: Props) {
             {connected}
           </span>
         </button>
+        <DefaultBotRow store={store} onOpen={onOpen} large />
         {groups.length === 0 && (
           <p style={{ padding: '14px 8px', fontSize: 13, color: 'var(--muted)' }}>{t('team.empty')}</p>
         )}

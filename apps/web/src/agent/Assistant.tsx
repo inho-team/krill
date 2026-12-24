@@ -1,6 +1,8 @@
+import { memberSession, memberStatus } from '@pitter/protocol'
+import type { CSSProperties } from 'react'
 import { usePitter, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
-import { Avatar } from '../chrome/AgentsPanel.js'
+import { Avatar, MEMBER_BADGE } from '../chrome/AgentsPanel.js'
 
 // 저장된 옛 대화도 읽도록 이름을 바꾸기 전 문장과 표지를 함께 받는다.
 const INTROS = ['당신은 Pitter의 개인 비서입니다.', '당신은 Krill의 개인 비서입니다.']
@@ -17,53 +19,72 @@ export function visibleRequest(text: string) {
   return text
 }
 
-export function AssistantButton({ store, onOpen }: { store: PitterStore; onOpen?: () => void }) {
+/**
+ * Bots 목록 맨 위의 기본 Bot. 늘 있는 비서 대화 하나를 연다.
+ * 설정·워크플로우는 아직 지원하지 않아 단추를 두지 않는다.
+ */
+export function DefaultBotRow({ store, onOpen, large }: { store: PitterStore; onOpen?: () => void; large?: boolean }) {
   const { t } = useI18n()
   const main = usePitter(store, (s) => s.assistant)
+  const agents = usePitter(store, (s) => s.agents)
   const selected = usePitter(store, (s) =>
     s.tabs.some((x) => x.id === s.activeTabId && x.kind === 'agent' && x.assistant),
   )
-  const status = usePitter(store, (s) =>
-    main ? s.agents[main.hostId]?.find((x) => x.sessionId === main.sessionId)?.status : undefined,
-  )
+  const bound = main ? { session: main } : {}
+  const status = memberStatus(bound, agents)
+  const badge = MEMBER_BADGE[status]
   return (
     <button
       className="row"
-      aria-label={t('assistant.name')}
+      data-default-bot
       aria-pressed={selected}
       onClick={() => {
         if (!store.openAssistant()) return store.notify(new Error(t('assistant.noLocal')))
         onOpen?.()
       }}
       style={{
-        flex: 'none',
+        width: '100%',
         display: 'flex',
-        alignItems: 'center',
-        gap: 12,
-        margin: '14px 14px 8px',
-        padding: '12px 14px',
-        borderRadius: 10,
-        background: selected ? 'var(--active)' : 'var(--surface)',
-        border: '1px solid var(--line)',
+        alignItems: large ? 'center' : 'flex-start',
+        gap: large ? 12 : 10,
+        padding: large ? '10px 8px' : '11px 8px',
+        borderRadius: large ? 12 : 8,
+        background: selected ? 'var(--active)' : undefined,
         textAlign: 'left',
         color: 'var(--text)',
       }}
     >
-      <Avatar m={{ name: 'Pitter', color: '#3866bb' }} size={30} font={15} />
-      <span style={{ flex: 1, minWidth: 0, display: 'grid', gap: 4 }}>
-        <strong style={{ fontSize: 13 }}>{t('assistant.name')}</strong>
-        <span style={{ fontSize: 11, color: 'var(--muted)' }}>{t('assistant.main')}</span>
-      </span>
-      {main && (
+      <Avatar m={{ name: 'Pitter', color: '#3866bb' }} size={large ? 40 : 30} font={large ? 16 : 13} />
+      <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: large ? 3 : 5 }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+          <span style={{ ...ellipsis, fontSize: large ? 15 : 13, fontWeight: 600 }}>{t('assistant.name')}</span>
+          <span style={{ ...tag(large), background: 'var(--taggray)', color: 'var(--text4)' }}>
+            {t('assistant.default')}
+          </span>
+          <span style={{ ...tag(large), marginLeft: 'auto', background: badge.bg, color: badge.fg }}>
+            {t(`team.status.${status}`)}
+          </span>
+        </span>
         <span
           style={{
-            fontSize: 11,
-            color: status === 'attention' ? 'var(--redtext)' : status === 'working' ? 'var(--accent)' : 'var(--muted)',
+            ...ellipsis,
+            fontSize: large ? 13 : 12,
+            color: status === 'need' ? 'var(--redtext)' : 'var(--text4)',
           }}
         >
-          {t(`agent.status.${status ?? 'unknown'}`)}
+          {memberSession(bound, agents)?.lastMessage ?? t('assistant.main')}
         </span>
-      )}
+      </span>
     </button>
   )
 }
+
+const ellipsis: CSSProperties = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
+const tag = (large?: boolean): CSSProperties => ({
+  flex: 'none',
+  padding: large ? '1px 7px' : '1px 6px',
+  borderRadius: 4,
+  fontSize: large ? 11 : 10.5,
+  fontWeight: 600,
+  lineHeight: large ? '16px' : '15px',
+})

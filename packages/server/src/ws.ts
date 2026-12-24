@@ -22,6 +22,7 @@ import { agentPermissionModes } from '@pitter/orca-client'
 import { sendWithFiles, startSession, type HeldFiles } from './agent-files.js'
 import type { AgentRelay } from './agent-relay.js'
 import type { AgentStatusWatcher } from './agent-status.js'
+import type { AskWatcher } from './asks.js'
 import { deviceSocket } from './device-ws.js'
 import type { DeviceService } from './devices.js'
 import type { BrowserScreens } from './browser-screen.js'
@@ -49,6 +50,7 @@ export type WsOptions = {
   terminals: Terminals
   agents: AgentRelay
   watcher: AgentStatusWatcher
+  asks: AskWatcher
   phoneFit: PhoneFit
   teams: TeamsService
   tickets: TicketsService
@@ -156,6 +158,7 @@ export function createWsHandler(opts: WsOptions) {
     }
     const viewer: Viewer = { send, bufferedAmount: () => ws.bufferedAmount }
     const inputs = new Map<string, InputQueue>()
+    let stopAsks: (() => void) | undefined
     const onFit = (e: FitEvent) => send({ v: 1, type: 'terminal.fit', ...e })
     opts.phoneFit.on('fit', onFit)
     const onHosts = (hosts: HostSummary[]) => send({ v: 1, type: 'hosts.changed', hosts })
@@ -307,6 +310,11 @@ export function createWsHandler(opts: WsOptions) {
         case 'terminal.close':
           opts.relay.detach(viewer, m.hostId, m.terminalId)
           await opts.terminals.close(m.hostId, m.terminalId)
+          if (m.reqId !== undefined) send({ v: 1, type: 'terminal.closed', reqId: m.reqId })
+          return
+        case 'asks.watch':
+          stopAsks?.()
+          stopAsks = m.on && !closed ? opts.asks.watch((asks) => send({ v: 1, type: 'asks.changed', asks })) : undefined
           return
         default:
           await handleAgent(m)
@@ -382,6 +390,7 @@ export function createWsHandler(opts: WsOptions) {
             revision: a.revision,
             optionId: a.optionId,
           })
+          if (a.reqId) send({ v: 1, type: 'agent.done', reqId: a.reqId })
           return
         case 'agent.answer':
           await opts.deps.respondQuestion(
@@ -458,6 +467,7 @@ export function createWsHandler(opts: WsOptions) {
       opts.watcher.off('agents', onAgents)
       opts.relay.detachAll(viewer)
       opts.agents.detachAll(viewer)
+      stopAsks?.()
       opts.phoneFit.off('fit', onFit)
       opts.phoneFit.detachAll(viewer)
     })

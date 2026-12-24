@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
-import { parseAttach, parseAvailability, parseDevices } from '../src/emulator.js'
+import { parseAttach, parseAvailability, parseDevices, parseLogcat } from '../src/emulator.js'
 import { UnexpectedOrcaResponse } from '../src/expect-shape.js'
 
 const fx = (name: string): unknown =>
@@ -74,4 +74,13 @@ describe('emulator RPC 해석', () => {
     v.attached = false
     expect(() => parseAttach(v, 'ios')).toThrow(UnexpectedOrcaResponse)
   })
+})
+
+test('logcat은 쓰는 값만 읽고, 모르는 모양이면 메서드 이름을 담아 던진다', () => {
+  const line = { timestamp: '12-25 01:02:03.004', pid: 1, tid: 2, level: 'E', tag: 'App', message: '실패' }
+  expect(parseLogcat([line, { message: '--------- beginning of main' }])).toEqual([
+    { timestamp: '12-25 01:02:03.004', level: 'E', tag: 'App', message: '실패' },
+    { message: '--------- beginning of main' },
+  ])
+  expect(() => parseLogcat({ entries: [] })).toThrow('emulator.logcat')
 })

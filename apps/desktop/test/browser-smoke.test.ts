@@ -106,6 +106,31 @@ test('내 탭: 제목·주소·뒤로 가기 상태가 목록에 온다', async 
   await closeMine(id)
 })
 
+test('페이지가 콘솔에 남긴 줄을 로그로 읽고, 탭을 닫으면 버린다', async () => {
+  const id = await openMine(`${site.url}/a?t=console`)
+  await loaded(id)
+  const log = () =>
+    win.evaluate(async (pageId) => {
+      const { sessionToken } = (window as unknown as { pitter: { sessionToken: string } }).pitter
+      const r = await fetch('/api/v1/logs/read', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${sessionToken}` },
+        body: JSON.stringify({ source: { kind: 'page', pageId } }),
+      })
+      return (await r.json()) as { lines: { level: string; text: string }[] }
+    }, id)
+  await run('console', `console.warn('조심', 3); console.error('실패'); 0`)
+  // 묶지 않은 Electron은 개발용 경고를 먼저 남긴다.
+  await expect
+    .poll(async () => (await log()).lines.slice(-2))
+    .toMatchObject([
+      { level: 'warn', text: '조심 3' },
+      { level: 'error', text: '실패' },
+    ])
+  await closeMine(id)
+  expect((await log()).lines).toEqual([])
+})
+
 test('페이지에는 krill·Node 기능이 없고 앱 이름도 보이지 않는다', async () => {
   const id = await openMine(`${site.url}/?t=bare`)
   await loaded(id)
