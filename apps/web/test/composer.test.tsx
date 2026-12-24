@@ -206,3 +206,25 @@ test('조합 중이거나 보조 키가 없으면 보내지 않는다', async ()
   await flush()
   expect(last('agent.send')).toMatchObject({ text: '확인' })
 })
+
+test('누르는 동안 녹음은 키를 놓으면 끝나며 준비 전에 놓으면 시작하지 않는다', async () => {
+  const { fake } = await setup()
+  fake.speech.setup = async () => ({
+    enabled: true,
+    mode: 'hold',
+    modelId: 'm',
+    models: [{ ...model, state: 'ready' }],
+  })
+  const mic = button('음성 입력')
+  fireEvent.keyDown(mic, { key: ' ' })
+  fireEvent.keyUp(mic, { key: ' ' })
+  await flush()
+  expect(fake.speechCalls).toEqual([])
+  fireEvent.keyDown(mic, { key: ' ' })
+  await flush()
+  await flush()
+  expect(button('음성 입력 끝내기')).toBeTruthy()
+  fireEvent.keyUp(mic, { key: ' ' })
+  await flush()
+  expect(button('음성 입력')).toBeTruthy()
+})

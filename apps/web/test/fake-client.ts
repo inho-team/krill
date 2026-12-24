@@ -158,6 +158,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     return value
   }
   const speech: PitterClient['speech'] = {
+    manage: async () => ({}),
     setup: () => said('setup', { enabled: false, models: [] }),
     use: (_h, id) => said(`use ${id}`, { enabled: true, modelId: id, models: [] }),
     download: (_h, id) => said(`download ${id}`, undefined),

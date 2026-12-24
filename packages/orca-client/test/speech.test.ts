@@ -43,6 +43,7 @@ test('받아쓰기 준비 상태를 화면 모양으로 바꾼다', async () => 
     ],
   }
   expect(await orcaSpeech.setup(conn, 'ko')).toEqual({
+    mode: 'auto',
     enabled: false,
     models: [
       { id: 'm', label: 'M', where: 'device', sizeBytes: 10, recommended: true, state: 'downloading', progress: 1 },
@@ -69,4 +70,31 @@ test('아는 거절은 읽을 수 있는 말로, 모르는 오류는 메서드 �
   await expect(orcaSpeech.start(conn, { id: 'd' })).rejects.toBeInstanceOf(SpeechRefused)
   error = 'kaboom'
   await expect(orcaSpeech.finish(conn, 'd')).rejects.toThrow(/speech\.dictation\.finish.*kaboom/)
+})
+
+test('자동, 토글, 누르기 모드를 두 필드에 맞추고 선택 상태가 바뀐 모델 삭제를 거부한다', async () => {
+  result = { enabled: true, selectedModelId: 'm', models: [{ ...model, status: 'ready' }] }
+  for (const mode of ['auto', 'toggle', 'hold'] as const) {
+    await orcaSpeech.manage(conn, { op: 'mode', mode }, 'ko')
+    expect(calls.at(-1)).toEqual({
+      method: 'speech.dictation.setup',
+      params: {
+        locale: 'ko',
+        dictationMode: mode === 'hold' ? 'hold' : 'toggle',
+        dictationHoldToRecord: mode === 'auto',
+      },
+    })
+  }
+  await expect(orcaSpeech.manage(conn, { op: 'delete', modelId: 'm', selected: false }, 'ko')).rejects.toThrow()
+  expect(calls.at(-1)?.method).toBe('speech.models.list')
+  await orcaSpeech.manage(conn, { op: 'delete', modelId: 'm', selected: true }, 'ko')
+  expect(calls.at(-1)?.method).toBe('speech.models.delete')
+})
+test('키 상태는 원문을 반환하지 않고 기존 키를 동의 없이 교체하지 않는다', async () => {
+  result = { configured: true, protection: 'sealed', apiKey: 'test-only' }
+  expect(await orcaSpeech.manage(conn, { op: 'keyStatus' }, 'ko')).toEqual({
+    key: { configured: true, protection: 'sealed' },
+  })
+  await expect(orcaSpeech.manage(conn, { op: 'keySet', apiKey: 'test', configured: false }, 'ko')).rejects.toThrow()
+  expect(calls.at(-1)?.method).toBe('speech.openAiKey.status')
 })

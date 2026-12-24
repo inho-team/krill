@@ -1,3 +1,4 @@
+import { SpeechChange } from '@pitter/protocol'
 import { VisibilityQuery, VisibilityEdit } from '@pitter/protocol'
 import {
   ToolPage,
@@ -87,6 +88,18 @@ export function mountSettingsRoutes(
 
 // 외부 리스너에는 등록하지 않는다. 연결한 기기의 전역 설정이 바뀐다.
 export function mountHostPreferenceRoutes(app: Hono, hosts: HostsService) {
+  app.patch('/api/v1/hosts/:id/speech/settings', async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const parsed = SpeechChange.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return c.json({ code: 'bad_request', message: '잘못된 받아쓰기 설정입니다.' }, 400)
+    try {
+      const { conn, speech } = hosts.speechFor(c.req.param('id'))
+      return c.json(await speech.manage(conn, parsed.data, c.req.query('lang') === 'en' ? 'en' : 'ko'))
+    } catch {
+      // 키 검증 실패 응답에는 원문이 섞일 수 있다.
+      return c.json({ code: 'unavailable', message: '받아쓰기 설정을 처리할 수 없습니다.' }, 502)
+    }
+  })
   const shellPath = '/api/v1/hosts/:id/terminal-shell'
   app.get(shellPath, (c) => {
     c.header('Cache-Control', 'no-store')

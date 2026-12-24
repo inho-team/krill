@@ -1674,3 +1674,60 @@ test('추천 MCP 서버의 GitLab 주소와 GitHub 토큰을 분리하고 Interc
   await expect(d.locator('.tool-row').filter({ hasText: 'github' })).toBeVisible()
   await expect(d.getByText('mock-input')).toHaveCount(0)
 })
+
+test('음성 받아쓰기 기기 설정과 브라우저별 마이크를 관리한다', async ({ page }) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: {
+        enumerateDevices: async () => [{ kind: 'audioinput', deviceId: 'usb', label: 'USB Mic' }],
+        getUserMedia: async () => ({
+          getTracks: () => [
+            {
+              stop: () => {
+                document.body.dataset.released = 'yes'
+              },
+            },
+          ],
+        }),
+      },
+    }),
+  )
+  await page.goto('/?mock=1&lang=ko')
+  const open = async () => {
+    await page.getByRole('button', { name: '설정', exact: true }).click()
+    await page.getByRole('button', { name: '음성 받아쓰기', exact: true }).click()
+  }
+  await open()
+  const d = page.getByRole('dialog', { name: '설정' })
+  await d.getByRole('button', { name: 'Whisper Tiny 이 모델 쓰기' }).click()
+  const enabled = d.getByLabel('선택한 기기에서 받아쓰기 사용')
+  await expect(enabled).toBeChecked()
+  await enabled.uncheck()
+  await expect(enabled).not.toBeChecked()
+  await d.getByLabel('녹음 방식').selectOption('hold')
+  await expect(d.getByLabel('녹음 방식')).toHaveValue('hold')
+  await d.getByRole('button', { name: /마이크 접근/ }).click()
+  await expect(page.locator('body')).toHaveAttribute('data-released', 'yes')
+  const mic = d.getByLabel('마이크', { exact: true })
+  await mic.selectOption('usb')
+  const silence = d.getByLabel('무음이 이어지면 녹음 종료')
+  await silence.selectOption('30')
+  const key = d.getByLabel('OpenAI 받아쓰기 API 키')
+  await key.scrollIntoViewIfNeeded()
+  await d.screenshot({ path: 'test-results/settings-ko-voiceOptions.png' })
+  await key.fill('test-only')
+  page.once('dialog', (dialog) => dialog.accept())
+  await d.getByRole('button', { name: '키 검증 및 저장' }).click()
+  await expect(d.getByText('보호된 키가 저장되어 있습니다.')).toBeVisible()
+  await expect(key).toHaveValue('')
+  page.once('dialog', (dialog) => dialog.accept())
+  await d.getByRole('button', { name: '키 삭제' }).click()
+  await expect(d.getByText('저장된 키가 없습니다.')).toBeVisible()
+  page.once('dialog', (dialog) => dialog.accept())
+  await d.getByRole('button', { name: 'Whisper Tiny 삭제' }).click()
+  await expect(d.locator('[data-speech-model=whisper] button')).not.toHaveText('이 모델 쓰기')
+  await page.reload()
+  await open()
+  await expect(mic).toHaveValue('usb')
+  await expect(silence).toHaveValue('30')
+})

@@ -254,7 +254,10 @@ const pages = {
       'agentWorktreeVisibility',
     ],
   },
-  dictation: { icon: MicIcon, items: [] },
+  dictation: {
+    icon: MicIcon,
+    items: ['voiceMode', 'voiceEnabled', 'voiceMic', 'voiceSilence', 'voiceKey', 'voiceFill'],
+  },
   hostOptions: { icon: MonitorIcon, items: [] },
   mobileAccess: { icon: PhoneIcon, items: ['showMobileButton', 'phonePairing', 'phoneDevices', 'restore'] },
   daemons: { icon: PlugIcon, items: ['pairingQr', 'connectRemote', 'thisComputer'] },

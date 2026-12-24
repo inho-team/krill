@@ -41,7 +41,9 @@ export function VoiceModels({
   setup,
   onChange,
   onError,
+  onBusy,
 }: {
+  onBusy?: (busy: boolean) => void
   speech: PitterClient['speech']
   hostId: string
   lang: 'ko' | 'en'
@@ -69,12 +71,14 @@ export function VoiceModels({
 
   const act = async (fn: () => Promise<SpeechSetup | undefined>) => {
     setBusy(true)
+    onBusy?.(true)
     try {
       onChange(await fn())
     } catch (e) {
       onError(e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(false)
+      onBusy?.(false)
     }
   }
   const pick = (m: SpeechModel) =>
@@ -132,7 +136,7 @@ export function VoiceModels({
             </span>
           ) : (
             <button
-              disabled={busy}
+              disabled={busy || downloading}
               aria-label={`${m.label} ${t(m.state === 'ready' ? 'voice.use' : 'voice.download')}`}
               onClick={() => void pick(m)}
               style={popButton}

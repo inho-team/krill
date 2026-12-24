@@ -343,7 +343,14 @@ for (const key of ['floatingTerminalEnabled', 'floatingTerminalTriggerLocation',
 for (const key of ['electronHttp1CompatibilityMode', 'httpProxyUrl', 'httpProxyBypassRules'])
   port(key, 'Pitter 데스크톱', key)
 port('terminalQuickCommands', 'Orca 빠른 명령', 'quick')
-port('voice.enabled', 'Orca 모델 사용 시 활성화', 'speech.use')
+port('voice.enabled', '기기 받아쓰기 켜기와 끄기', 'speech.manage')
+port('voice.dictationMode', '자동, 토글, 누르는 동안 녹음', 'speech.manage')
+port('voice.dictationHoldToRecord', '자동 모드에서 300ms 이상 누르기', 'speech.manage')
+port('voice.microphoneDeviceId', '브라우저별 마이크 선택', 'inputPreferences')
+port('voice.microphoneDeviceLabel', '브라우저별 마이크 이름', 'inputPreferences')
+port('voice.stopAfterSilenceSeconds', '기기 기본값 또는 브라우저별 무음 종료', 'inputPreferences')
+port('voice.removeFillerWords', '기기 상태 표시만 지원', 'speech.setup')
+port('voice.openAiApiKeyConfigured', '기기 키 확인, 검증 저장과 삭제', 'speech.manage')
 port('voice.sttModel', 'Orca 받아쓰기', 'speech.use')
 for (const key of ports.keys()) if (!fields.has(key)) console.warn('저장 필드 확인 필요', key)
 const search = [],
@@ -577,7 +584,7 @@ const destinations = {
   dev: ['개발자 도구', '개발 모드에서 알림 여섯 종류와 버튼을 미리 본다. 로그인 상태 시뮬레이션은 남아 있다.'],
   voice: [
     '음성 받아쓰기',
-    '모델 다운로드와 선택, 프로젝트 사전을 제공한다. 마이크, 언어, 개인 사전과 음성 정리는 남아 있다.',
+    '모델 관리, 녹음 방식, 마이크, 무음 종료, OpenAI 키와 프로젝트 사전을 제공한다. 언어, 개인 사전과 음성 정리 편집은 남아 있다.',
   ],
   shortcuts: [
     '키보드 단축키',

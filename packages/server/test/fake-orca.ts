@@ -117,6 +117,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     },
     speech: {
       setup: rec('speech.setup', { enabled: false, models: [] }),
+      manage: rec('speech.manage', { setup: { enabled: false, models: [] } }),
       use: rec('speech.use', { enabled: true, modelId: 'm1', models: [] }),
       download: rec('speech.download'),
       start: rec('speech.start'),

@@ -18,7 +18,7 @@ app	Privacy & security	developer-permissions	개발자 권한	컴퓨터 제어�
 app	Privacy & security	privacy	개인정보와 진단	연결 상태를 집계한 진단 파일을 검토, 저장, 폐기한다. Orca의 원격 통계 공유 제어와 지원팀 전송은 제공하지 않는다.	navigation/settings-pages.ts:176	navigation/settings-navigation-types.ts:36
 top	General	advanced	고급 설정	로컬 데스크톱에서 HTTP/1.1 호환 모드와 프록시, 예외 호스트를 설정한다. 자격 증명과 터미널 자식 프로세스는 지원하지 않는다.	navigation/settings-pages.ts:36	navigation/settings-navigation-types.ts:37
 top	General	dev	개발자 도구	개발 모드에서 알림 여섯 종류와 버튼을 미리 본다. 로그인 상태 시뮬레이션은 남아 있다.	navigation/settings-pages.ts:36	navigation/settings-navigation-types.ts:38
-agents	Chat & voice	voice	음성 받아쓰기	모델 다운로드와 선택, 프로젝트 사전을 제공한다. 마이크, 언어, 개인 사전과 음성 정리는 남아 있다.	navigation/settings-pages.ts:71	navigation/settings-navigation-types.ts:39
+agents	Chat & voice	voice	음성 받아쓰기	모델 관리, 녹음 방식, 마이크, 무음 종료, OpenAI 키와 프로젝트 사전을 제공한다. 언어, 개인 사전과 음성 정리 편집은 남아 있다.	navigation/settings-pages.ts:71	navigation/settings-navigation-types.ts:39
 app	Keyboard shortcuts	shortcuts	키보드 단축키	Pitter 명령 23개를 편집하고 터미널 단축키 우선순위를 선택한다. 원본 명령별 대응은 shortcuts.tsv에서 확인한다.	navigation/settings-pages.ts:169	navigation/settings-navigation-types.ts:40
 pinned	Usage & accounts	stats	연결된 AI	연결별 사용량을 표시한다. 전체 사용 이력과 비용 통계는 남아 있다.	navigation/settings-pages.ts:190	navigation/settings-navigation-types.ts:41
 connections	Remote hosts	ssh	SSH 호스트	호스트를 추가, 편집, 제거하고 연결한다. 인증과 경유 설정, 런타임, 터미널 유지 시간, CLI 제어를 설정한다. 연결 상태와 재시도 횟수를 조회한다. 별도 접속 시험과 일괄 처리, SSH 설정 파일 동기화는 남아 있다.	navigation/settings-pages.ts:106	navigation/settings-navigation-types.ts:42

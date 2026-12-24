@@ -1,3 +1,4 @@
+import { silenceMonitor } from '@pitter/orca-client/dictation'
 import { DICTATION_RATE } from '@pitter/protocol'
 import type { PitterClient } from '../api/client.js'
 import type { Record } from './recorder.js'
@@ -30,6 +31,8 @@ export async function dictate(o: {
   speech: PitterClient['speech']
   hostId: string
   worktreeId?: string | undefined
+  signal?: AbortSignal
+  silence?: number | null
   record: Record
   heard(text: string): void
   stopped(error?: unknown): void
@@ -81,25 +84,44 @@ export async function dictate(o: {
   }
 
   let ready = false
+  const meter = o.silence ? silenceMonitor(DICTATION_RATE) : undefined
   const recorder = await o.record((samples) => {
     if (over || failure || !samples.length) return
+    meter?.feed(samples)
     queue.push(samples)
     size += samples.length
     run()
   })
+  let stopping: Promise<void> | undefined
+  const stop = () => (stopping ??= recorder.stop())
+  const abort = () => {
+    over = true
+    queue = []
+    void stop()
+  }
+  o.signal?.addEventListener('abort', abort, { once: true })
   try {
+    o.signal?.throwIfAborted()
     await speech.start(hostId, { id, ...(o.worktreeId ? { worktreeId: o.worktreeId } : {}) })
+    if (over) {
+      void speech.cancel(hostId, id).catch(() => undefined)
+      o.signal?.throwIfAborted()
+    }
   } catch (e) {
     over = true
-    await recorder.stop()
+    await stop()
     throw e
+  } finally {
+    o.signal?.removeEventListener('abort', abort)
   }
+  const unwatch = o.silence ? meter?.watch(o.silence, () => o.stopped()) : undefined
   ready = true
   run()
 
   return {
     finish: async () => {
-      await recorder.stop()
+      unwatch?.()
+      await stop()
       while (pumping) await pumping
       if (failure) {
         void speech.cancel(hostId, id).catch(() => undefined)
@@ -110,7 +132,8 @@ export async function dictate(o: {
     },
     cancel: () => {
       over = true
-      void recorder.stop()
+      unwatch?.()
+      void stop()
       void speech.cancel(hostId, id).catch(() => undefined)
     },
   }

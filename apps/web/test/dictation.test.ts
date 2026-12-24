@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { dictate, toBase64Pcm } from '../src/voice/dictation.js'
 import { fakeClient } from './fake-client.js'
 
@@ -100,4 +100,25 @@ test('소리는 16비트 정수로 보내고 넘치는 값은 자른다', () => 
   const raw = atob(toBase64Pcm(new Float32Array([0, 1, -1, 2])))
   const view = new DataView(Uint8Array.from(raw, (c) => c.charCodeAt(0)).buffer)
   expect([0, 2, 4, 6].map((i) => view.getInt16(i, true))).toEqual([0, 32767, -32767, 32767])
+})
+
+test('무음 종료는 입력이 멎어도 실행하며 취소하면 타이머를 해제한다', async () => {
+  const { speech } = fakeClient()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  try {
+    const stopped = vi.fn()
+    const start = () =>
+      dictate({ speech, hostId: 'h', record: mic().record, heard: () => undefined, stopped, silence: 30 })
+    const d = await start()
+    vi.advanceTimersByTime(29999)
+    expect(stopped).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(stopped).toHaveBeenCalledOnce()
+    d.cancel()
+    ;(await start()).cancel()
+    vi.advanceTimersByTime(30000)
+    expect(stopped).toHaveBeenCalledOnce()
+  } finally {
+    vi.useRealTimers()
+  }
 })

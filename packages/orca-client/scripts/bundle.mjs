@@ -62,7 +62,10 @@ try {
 try {
   const browser = await build({
     write: false,
-    entryPoints: ['visual-frame', 'mcp-catalog'].map((name) => ({ in: `${root}src/${name}.orca.ts`, out: name })),
+    entryPoints: ['visual-frame', 'mcp-catalog', 'dictation'].map((name) => ({
+      in: `${root}src/${name}.orca.ts`,
+      out: name,
+    })),
     outdir: `${root}out`,
     outExtension: { '.js': '.mjs' },
     bundle: true,

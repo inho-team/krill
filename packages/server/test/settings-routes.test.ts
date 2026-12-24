@@ -476,3 +476,24 @@ test('자동화 등록은 허용한 입력만 전달하고 기기 오류에서 �
   expect(response.status).not.toBe(400)
   expect(await response.text()).not.toContain('sensitive request')
 })
+
+test('받아쓰기 설정은 알 수 없는 값과 잘못된 키를 거부한다', async () => {
+  const { req } = await rig()
+  const h = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'test', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const send = (edit: object) =>
+    req('/api/v1/hosts/' + h.id + '/speech/settings', { method: 'PATCH', body: JSON.stringify(edit) })
+  for (const edit of [
+    { op: 'enabled', enabled: true, apiKey: 'test-only' },
+    { op: 'mode', mode: 'bad' },
+    { op: 'keySet', apiKey: ' ', configured: true },
+  ]) {
+    const r = await send(edit)
+    expect(r.status).toBe(400)
+    expect(await r.text()).not.toContain('test-only')
+  }
+  const response = await send({ op: 'mode', mode: 'auto' })
+  expect(response.status).toBe(200)
+  expect(response.headers.get('Cache-Control')).toBe('no-store')
+})

@@ -305,7 +305,9 @@ export function SettingsDialog(props: Props) {
                       ? t('settings.emulatorScope')
                       : section === 'launch'
                         ? t('settings.launchScope')
-                        : undefined
+                        : section === 'dictation'
+                          ? t('settings.voiceScope')
+                          : undefined
                   }
                 >
                   {(id) => {

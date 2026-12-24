@@ -1086,3 +1086,17 @@
 .mcp-entries .quick-row small {
   display: block;
 }
+
+.voice-options > fieldset {
+  padding: 14px 16px;
+}
+.voice-options label {
+  padding: 0;
+  justify-content: start;
+}
+.voice-options label + label {
+  padding-top: 12px;
+}
+.voice-options .cleanup-actions {
+  margin: 0;
+}

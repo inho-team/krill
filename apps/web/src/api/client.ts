@@ -2,7 +2,7 @@ import type { PagePreview } from '@pitter/protocol'
 import type { ChatPermissions, ChangeChatPermission } from '@pitter/protocol'
 import type { DesktopOptions } from '@pitter/protocol'
 import type { VisibilityState, VisibilityEdit } from '@pitter/protocol'
-import type { DictationHeard, HeldFile, SpeechSetup } from '@pitter/protocol'
+import type { DictationHeard, HeldFile, SpeechChange, SpeechChangeResult, SpeechSetup } from '@pitter/protocol'
 import type { CalendarClient, ScheduleChange, ScheduleSnapshot } from '@pitter/protocol'
 import type {
   AdminLockStatus,
@@ -356,6 +356,7 @@ export interface PitterClient {
   holdFile(file: File): Promise<HeldFile>
   /** 음성 입력. 소리를 글로 바꾸는 일은 그 기기의 orca가 한다. */
   speech: {
+    manage(h: string, edit: SpeechChange, lang: 'ko' | 'en'): Promise<SpeechChangeResult>
     setup(hostId: string, lang: 'ko' | 'en'): Promise<SpeechSetup>
     /** 기기 orca의 받아쓰기를 켜고 이 모델을 쓴다. */
     use(hostId: string, modelId: string, lang: 'ko' | 'en'): Promise<SpeechSetup>
@@ -899,6 +900,8 @@ export function createHttpClient(
         headers: { 'content-type': 'application/octet-stream' },
       }),
     speech: {
+      manage: (h, edit, lang) =>
+        call(`${host(h)}/speech/settings?${q({ lang })}`, { method: 'PATCH', body: JSON.stringify(edit) }),
       setup: (h, lang) => call(`${host(h)}/speech?${q({ lang })}`),
       use: (h, modelId, lang) =>
         call(`${host(h)}/speech/use?${q({ lang })}`, { method: 'POST', body: JSON.stringify({ modelId }) }),

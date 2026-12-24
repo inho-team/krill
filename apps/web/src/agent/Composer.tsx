@@ -97,6 +97,12 @@ export function Composer(p: Props) {
     })
   }
   const voice = useDictation(p.voice, insert, setNote)
+  const activateVoice = (gesture: boolean) => {
+    setNote(undefined)
+    if (voice.setup) voice.dismissSetup()
+    else if (voice.state === 'recording') void voice.finish()
+    else if (voice.state === 'idle') void voice.start(gesture)
+  }
   const listening = voice.state !== 'idle'
 
   const [accepted, accept] = useState<string>()
@@ -410,15 +416,34 @@ export function Composer(p: Props) {
               aria-label={t(voice.state === 'recording' ? 'voice.stop' : 'agent.voice')}
               title={t(voice.state === 'recording' ? 'voice.stop' : 'agent.voice')}
               aria-pressed={listening}
-              disabled={sending || voice.state === 'starting' || voice.state === 'finishing'}
-              onClick={() => {
-                setNote(undefined)
-                if (voice.setup) voice.setSetup(undefined)
-                else if (voice.state === 'recording') void voice.finish()
-                else void voice.start()
+              disabled={sending || voice.state === 'finishing'}
+              onPointerDown={(e) => {
+                if (e.button !== 0 || !e.isPrimary) return
+                e.currentTarget.setPointerCapture(e.pointerId)
+                activateVoice(true)
+              }}
+              onPointerUp={(e) => {
+                if (e.isPrimary && e.button === 0) voice.release()
+              }}
+              onPointerCancel={voice.cancel}
+              onKeyDown={(e) => {
+                if (e.key === ' ' || e.key === 'Enter') {
+                  e.preventDefault()
+                  if (!e.repeat) activateVoice(true)
+                }
+              }}
+              onKeyUp={(e) => {
+                if (e.key === ' ' || e.key === 'Enter') {
+                  e.preventDefault()
+                  voice.release()
+                }
+              }}
+              onClick={(e) => {
+                if (e.detail === 0) activateVoice(false)
               }}
               style={{
                 ...iconBtn,
+                touchAction: 'none',
                 color: listening ? '#1b1c1f' : 'var(--text4)',
                 background: listening ? 'var(--accent)' : voice.setup ? 'var(--hover)' : 'transparent',
               }}
