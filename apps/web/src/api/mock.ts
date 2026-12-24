@@ -399,6 +399,8 @@ const MOCK_VAPID = 'B' + 'A'.repeat(86)
 const MOCK_PIN = '123456'
 
 export function createMockClient(device = false, chat?: MockChat): PitterClient {
+  const started = new Map<string, string>()
+  const quick = new Map<string, import('@pitter/protocol').QuickCommand[]>()
   const listeners = new Set<(m: ServerMessage) => void>()
   let n = 10
   const watches = new Map<string, ReturnType<typeof setTimeout>>()
@@ -802,6 +804,22 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           ...(start ? { older: { epoch: 'mock', sequence: start } } : {}),
         })
       }
+      if (m.type === 'agent.create' && chat?.echoInput) {
+        const sessionId = 'quick-' + m.reqId
+        started.set(sessionId, m.text)
+        emit({ v: 1, type: 'agent.created', hostId: m.hostId, sessionId, reqId: m.reqId })
+      }
+      if (m.type === 'agent.attach' && started.has(m.sessionId)) {
+        emit({
+          v: 1,
+          type: 'agent.snapshot',
+          hostId: m.hostId,
+          sessionId: m.sessionId,
+          items: [{ kind: 'user', revision: 1, id: 'first', text: started.get(m.sessionId)! }],
+          working: false,
+        })
+        return
+      }
       if (m.type === 'agent.attach')
         emit({
           v: 1,
@@ -887,6 +905,12 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       }
       if ((m.type === 'agent.setOption' || m.type === 'agent.send') && m.reqId)
         emit({ v: 1, type: 'agent.done', reqId: m.reqId })
+      if (m.type === 'terminal.quick') {
+        const commands = quick.get(m.hostId) ?? []
+        if (m.add) commands.push(m.add)
+        quick.set(m.hostId, commands)
+        emit({ v: 1, type: 'terminal.quickResult', hostId: m.hostId, reqId: m.reqId, commands: [...commands] })
+      }
       if (m.type === 'terminal.setPaneTitle') {
         const { hostId, terminalId, reqId } = m
         const title = m.title.trim() || null

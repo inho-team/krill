@@ -25,6 +25,7 @@ export type OrcaDeps = {
   listWorktrees: typeof orca.listWorktrees
   listTerminals: typeof orca.listTerminals
   createTerminal: typeof orca.createTerminal
+  quickCommands: typeof orca.quickCommands
   setPaneTitle: typeof orca.setPaneTitle
   closeTerminal: typeof orca.closeTerminal
   sendInput: typeof orca.sendInput
@@ -102,6 +103,7 @@ export function realOrcaDeps(): OrcaDeps {
     listWorktrees: orca.listWorktrees,
     listTerminals: orca.listTerminals,
     createTerminal: orca.createTerminal,
+    quickCommands: orca.quickCommands,
     setPaneTitle: orca.setPaneTitle,
     closeTerminal: orca.closeTerminal,
     sendInput: orca.sendInput,

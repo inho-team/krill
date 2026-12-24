@@ -597,6 +597,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       case 'agent.skillsResult':
       case 'agent.commandsResult':
       case 'agent.olderPage':
+      case 'terminal.quickResult':
       case 'terminal.paneTitle':
       case 'terminal.conversation':
       case 'agent.created':
@@ -841,6 +842,25 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       const memory = new PaneMemory()
       paneMemory.set(key, memory)
       return memory
+    },
+    quickCommands: async (hostId: string, add?: import('@pitter/protocol').QuickCommand) => {
+      if (state.disconnected) throw new Error('연결이 끊어졌습니다.')
+      const reqId = newId('req')
+      const result = request(reqId)
+      const timer = setTimeout(
+        () => pendingAgent.get(reqId)?.reject(new Error('빠른 명령을 확인하지 못했습니다.')),
+        30000,
+      )
+      try {
+        client.send({ v: 1, type: 'terminal.quick', reqId, hostId, add })
+        const message = await result
+        if (message.type !== 'terminal.quickResult' || message.hostId !== hostId)
+          throw new Error('기기가 일치하지 않습니다.')
+        return message.commands
+      } finally {
+        clearTimeout(timer)
+        pendingAgent.delete(reqId)
+      }
     },
     setPaneTitle: async ({ hostId, terminalId }: Pane, title: string) => {
       const tab = findTab(hostId, terminalId)
@@ -1197,6 +1217,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       }
       if (quote) agentQuotes.set(tab.id, { tab, quote })
       openTab(tab)
+      return tab.id
     },
     quoteAgentTab: (tab: AgentTab, quote: string) => {
       if (!state.tabs.includes(tab) || tab.assistant || tab.pendingText !== undefined || state.disconnected)

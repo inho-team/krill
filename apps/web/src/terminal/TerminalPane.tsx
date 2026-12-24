@@ -1,3 +1,4 @@
+import { QuickDialog } from './QuickDialog.js'
 import { PaneHeader } from './PaneHeader.js'
 import { TerminalMenu } from './TerminalMenu.js'
 import { TerminalChat, useTerminalChat } from './TerminalChat.js'
@@ -58,6 +59,8 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     term: Terminal
     target: typeof chat.target
   }>()
+  const [adding, setAdding] = useState(false)
+  if (adding && (!active || chat.open || !tab)) setAdding(false)
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const desktop = !!tab && !mobile && !phone
@@ -272,7 +275,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     <div
       data-terminal-pane
       onKeyDownCapture={(e) => {
-        if (editing || menu || chat.open || e.altKey || e.nativeEvent.isComposing || e.keyCode === 229) return
+        if (adding || editing || menu || chat.open || e.altKey || e.nativeEvent.isComposing || e.keyCode === 229) return
         const key = e.key.toLowerCase()
         if (!mobile && !phone && e.target === termRef.current?.textarea) {
           if (tab && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
@@ -392,8 +395,19 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
           </div>
         )}
       </div>
+      {adding && active && (
+        <QuickDialog
+          store={store}
+          pane={pane}
+          done={() => {
+            setAdding(false)
+            termRef.current?.focus()
+          }}
+        />
+      )}
       {menu && tab && active && !chat.open && (
         <TerminalMenu
+          addQuick={() => setAdding(true)}
           editTitle={canEdit ? edit : undefined}
           clearTitle={() => finish('', true)}
           point={menu}

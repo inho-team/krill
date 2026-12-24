@@ -50,8 +50,38 @@ const ChatAction = z.discriminatedUnion('kind', [
 ])
 export type TerminalChatAction = z.infer<typeof ChatAction>
 
+export function quickPromptFits(text: string) {
+  return new TextEncoder().encode(JSON.stringify([{ type: 'text', text }])).byteLength <= 256 * 1024
+}
+const QuickBase = {
+  label: z.string().trim().min(1).max(80),
+  repoId: z.string().min(1).max(200).optional(),
+}
+export const QuickCommand = z.discriminatedUnion('kind', [
+  z.object({ ...QuickBase, kind: z.literal('shell'), text: z.string().trim().min(1).max(4000), enter: z.boolean() }),
+  z.object({
+    ...QuickBase,
+    kind: z.literal('agent'),
+    text: z
+      .string()
+      .trim()
+      .min(1)
+      .max(256 * 1024)
+      .refine(quickPromptFits),
+    agent: z.string().regex(/^[a-z0-9-]{1,40}$/),
+  }),
+])
+export type QuickCommand = z.infer<typeof QuickCommand>
+
 /** 화면 → 서버(터미널) */
 export const terminalClientMessages = [
+  z.object({
+    v: z.literal(1),
+    type: z.literal('terminal.quick'),
+    reqId: z.string(),
+    hostId: z.string(),
+    add: QuickCommand.optional(),
+  }),
   z.object({ ...Watch, type: z.literal('terminal.watchChat'), binding: Binding, source: Source }),
   z.object({ ...Watch, type: z.literal('terminal.unwatchChat') }),
   z.object({ v: z.literal(1), type: z.literal('terminal.chat'), reqId: z.string(), ...Ref, action: ChatAction }),
@@ -113,6 +143,7 @@ export type TerminalServerMessage =
       conversation: TerminalConversation | null
     }
   | { v: 1; type: 'terminal.opened'; reqId: string; hostId: string; terminalId: string }
+  | { v: 1; type: 'terminal.quickResult'; reqId: string; hostId: string; commands: QuickCommand[] }
   | { v: 1; type: 'terminal.paneTitle'; reqId: string; hostId: string; terminalId: string; title: string | null }
   | { v: 1; type: 'terminal.closed'; reqId: string }
   | {

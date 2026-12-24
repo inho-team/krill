@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { QuickCommand } from '@pitter/protocol'
 import * as z from 'zod'
 import { OrcaRpcError } from './errors.js'
 import { expectShape } from './expect-shape.js'
@@ -280,4 +282,60 @@ export async function assistantWorktree(conn: OrcaConnection, name: string): Pro
   const main = worktrees.find((w) => w.repoId === repo.id && w.isMain)
   if (!main) throw new Error('비서 전용 워크트리를 찾을 수 없습니다.')
   return main.id
+}
+
+const QuickItem = z.object({
+  id: z.string(),
+  label: z.string(),
+  scope: z
+    .union([z.object({ type: z.literal('global') }), z.object({ type: z.literal('repo'), repoId: z.string() })])
+    .optional(),
+  action: z.enum(['agent-prompt', 'terminal-command']).optional(),
+  command: z.string().optional(),
+  appendEnter: z.boolean().optional(),
+  agent: z.string().optional(),
+  prompt: z.string().optional(),
+})
+export const QuickList = z
+  .object({ terminalQuickCommands: z.array(QuickItem) })
+  .transform(({ terminalQuickCommands }) =>
+    terminalQuickCommands.map((c) => ({
+      id: c.id,
+      value: {
+        label: c.label,
+        ...(c.scope?.type === 'repo' ? { repoId: c.scope.repoId } : {}),
+        ...(c.action === 'agent-prompt'
+          ? { kind: 'agent', agent: c.agent, text: c.prompt }
+          : { kind: 'shell', text: c.command, enter: c.appendEnter ?? true }),
+      },
+    })),
+  )
+  .pipe(z.array(z.object({ id: z.string(), value: QuickCommand })))
+
+/** 새 항목만 추가해 다른 기기에서 동시에 저장한 설정을 덮어쓰지 않는다. */
+export async function quickCommands(conn: OrcaConnection, add?: QuickCommand) {
+  const id = 'quick-command-' + randomUUID()
+  const command = add && {
+    id,
+    label: add.label,
+    scope: add.repoId ? { type: 'repo', repoId: add.repoId } : { type: 'global' },
+    ...(add.kind === 'agent'
+      ? { action: 'agent-prompt', agent: add.agent, prompt: add.text }
+      : { command: add.text, appendEnter: add.enter }),
+  }
+  const items = await callOrca(
+    conn,
+    command ? 'settings.updateTerminalQuickCommands' : 'settings.getTerminalQuickCommands',
+    command ? { mutation: { type: 'upsert', command } } : undefined,
+    QuickList,
+    {
+      capabilities: [
+        'terminal.quick-commands.v1',
+        'terminal.quick-commands.long-prompts.v1',
+        'terminal.quick-commands.large-lists.v1',
+      ],
+    },
+  )
+  if (add && !items.some((c) => c.id === id)) throw new Error('저장된 빠른 명령을 확인할 수 없습니다.')
+  return items.map((item) => item.value)
 }

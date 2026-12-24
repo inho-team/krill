@@ -1,3 +1,5 @@
+import { QuickMenu } from './QuickMenu.js'
+import { Play } from 'lucide-react'
 import { QuoteMenu } from './QuoteMenu.js'
 import { quoteTargets } from './quote-targets.js'
 import { terminalQuote } from './terminal-quote.js'
@@ -35,16 +37,31 @@ type Props = {
   chat: ReturnType<typeof useTerminalChat>
   store: PitterStore
   editTitle: (() => void) | undefined
+  addQuick(): void
   clearTitle(): void
   dismiss(): void
   paste(): void
 }
 
-export function TerminalMenu({ point, term, tab, pane, chat, store, dismiss, paste, editTitle, clearTitle }: Props) {
+export function TerminalMenu({
+  point,
+  term,
+  tab,
+  pane,
+  chat,
+  store,
+  dismiss,
+  paste,
+  editTitle,
+  clearTitle,
+  addQuick,
+}: Props) {
   const { t } = useI18n()
   const box = useRef<HTMLDivElement>(null)
   const { x, y, selection } = point
-  const [submenu, setSubmenu] = useState<'keyboard' | 'pointer'>()
+  const [submenu, setSubmenu] = useState<'keyboard' | 'pointer' | 'quickKeys' | 'quickHover'>()
+  const quick = submenu === 'quickKeys' || submenu === 'quickHover'
+  const play = useRef<HTMLButtonElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   // 하위 메뉴로 대각선 이동할 때 지나치는 행 때문에 메뉴가 닫히지 않게 한다.
   const closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -167,7 +184,7 @@ export function TerminalMenu({ point, term, tab, pane, chat, store, dismiss, pas
         role="menuitem"
         type="button"
         aria-haspopup="menu"
-        aria-expanded={!!submenu}
+        aria-expanded={!!submenu && !quick}
         tabIndex={-1}
         disabled={!quote || chat.offline || (!choices.engines.length && !choices.targets.length)}
         onPointerMove={(e) => {
@@ -187,7 +204,7 @@ export function TerminalMenu({ point, term, tab, pane, chat, store, dismiss, pas
         {t('term.addToChat')}
         <ChevronRight className="quote-chevron" size={14} aria-hidden />
       </button>
-      {submenu && (
+      {submenu && !quick && (
         <QuoteMenu
           keepOpen={keepOpen}
           choices={choices}
@@ -205,6 +222,53 @@ export function TerminalMenu({ point, term, tab, pane, chat, store, dismiss, pas
       )}
       {row(TextSelect, t('term.selectAll'), () => term.selectAll(), false, mac ? '⌘A' : 'Ctrl+Shift+A')}
       {row(Clipboard, t('space.paste'), paste, chat.offline, mac ? '⌘V' : 'Ctrl+V')}
+      <button
+        ref={play}
+        type="button"
+        role="menuitem"
+        aria-haspopup="menu"
+        aria-expanded={quick}
+        tabIndex={-1}
+        disabled={chat.offline || pane.terminalId.startsWith('krill:')}
+        onPointerMove={(e) => {
+          keepOpen()
+          e.currentTarget.focus({ preventScroll: true })
+          setSubmenu('quickHover')
+        }}
+        onClick={() => setSubmenu('quickKeys')}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowRight') {
+            e.preventDefault()
+            setSubmenu('quickKeys')
+          }
+        }}
+      >
+        <Play size={15} fill="currentColor" strokeWidth={0} aria-hidden />
+        {t('quick.menu')}
+        <ChevronRight className="quote-chevron" size={14} aria-hidden />
+      </button>
+      {quick && (
+        <QuickMenu
+          store={store}
+          pane={pane}
+          agents={choices.engines}
+          keyboard={submenu === 'quickKeys'}
+          keepOpen={keepOpen}
+          back={() => {
+            setSubmenu(undefined)
+            play.current?.focus()
+          }}
+          add={() => {
+            close()
+            addQuick()
+          }}
+          run={(data) => {
+            close()
+            term.input(data, true)
+          }}
+          close={close}
+        />
+      )}
       {chat.target &&
         !chat.offline &&
         row(MessageSquare, t('term.toChat'), chat.toggle, chat.sending, paneHint('chat'))}
