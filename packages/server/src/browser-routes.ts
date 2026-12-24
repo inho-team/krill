@@ -1,4 +1,14 @@
-import { BrowserAddress, BrowserAnswer, BrowserReturn, BrowserSend, BrowserTake, type ApiError } from '@pitter/protocol'
+import {
+  BrowserAct,
+  BrowserAddress,
+  BrowserAnswer,
+  BrowserDownloadAct,
+  BrowserReturn,
+  BrowserSearchSet,
+  BrowserSend,
+  BrowserTake,
+  type ApiError,
+} from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
 import { BrowserError } from './browser-url.js'
 import type { BrowserAgents } from './browser-agent.js'
@@ -23,6 +33,9 @@ export const BROWSER_STATUS: Record<BrowserError['code'], 400 | 404 | 409 | 503>
   bad_request: 400,
   browser_unavailable: 503,
 }
+
+/** 폰에서 가져온 공간에 할 수 있는 일. 나머지는 맥의 창과 파일을 건드린다. */
+const PHONE_ACTS = new Set<BrowserAct['do']>(['forward', 'stop', 'hardReload'])
 
 /**
  * 내 브라우저 탭과, 에이전트 공간의 가져오기·돌려주기·승인·끝내기. 바뀐 목록은 WebSocket으로 간다.
@@ -49,10 +62,10 @@ export function mountBrowserRoutes(
       return c.json(body, status)
     }
   }
-  const withAddress = async (c: Context, fn: (url: string) => object | void) => {
+  const withAddress = async (c: Context, fn: (url: string, typed: boolean) => object | void) => {
     const body = BrowserAddress.safeParse(await c.req.json().catch(() => null))
     if (!body.success) return c.json({ code: 'bad_request', message: '주소가 필요하다.' } satisfies ApiError, 400)
-    return run(c, () => fn(body.data.url))
+    return run(c, () => fn(body.data.url, body.data.typed === true))
   }
   const id = (c: Context) => c.req.param('id')!
   /** 이 화면이 움직여도 되는 페이지. 폰에는 내 탭이 없는 것과 같다. */
@@ -63,10 +76,34 @@ export function mountBrowserRoutes(
   }
   const pages = '/api/v1/browser/pages'
   if (!phone) app.post(pages, (c) => withAddress(c, (url) => browser.openMine(url)))
-  app.post(`${pages}/:id/navigate`, (c) => withAddress(c, (url) => browser.navigate(pageId(c), url)))
+  app.post(`${pages}/:id/navigate`, (c) => withAddress(c, (url, typed) => browser.navigate(pageId(c), url, typed)))
   app.post(`${pages}/:id/back`, (c) => run(c, () => browser.back(pageId(c))))
   app.post(`${pages}/:id/reload`, (c) => run(c, () => browser.reload(pageId(c))))
+  app.post(`${pages}/:id/act`, async (c) => {
+    const body = BrowserAct.safeParse(await c.req.json().catch(() => null))
+    if (!body.success || (phone && !PHONE_ACTS.has(body.data.do)))
+      return c.json({ code: 'bad_request', message: '할 수 없는 일이다.' } satisfies ApiError, 400)
+    return run(c, () => browser.act(pageId(c), body.data))
+  })
   if (!phone) {
+    app.get('/api/v1/browser/history', (c) => {
+      const limit = Math.min(Math.max(Number(c.req.query('limit')) || 200, 1), 1000)
+      return c.json({ visits: browser.history.find((c.req.query('q') ?? '').slice(0, 1000), limit) })
+    })
+    // 주소를 주지 않으면 모두 지운다.
+    app.delete('/api/v1/browser/history', (c) => run(c, () => browser.history.forget(c.req.query('url'))))
+    app.post('/api/v1/browser/reopen', (c) => run(c, () => ({ page: browser.reopen() ?? null })))
+    app.put('/api/v1/browser/search', async (c) => {
+      const body = BrowserSearchSet.safeParse(await c.req.json().catch(() => null))
+      if (!body.success)
+        return c.json({ code: 'bad_request', message: '모르는 검색 사이트다.' } satisfies ApiError, 400)
+      return run(c, () => void (browser.search = body.data.engine))
+    })
+    app.post('/api/v1/browser/downloads/:id', async (c) => {
+      const body = BrowserDownloadAct.safeParse(await c.req.json().catch(() => null))
+      if (!body.success) return c.json({ code: 'bad_request', message: '할 수 없는 일이다.' } satisfies ApiError, 400)
+      return run(c, () => browser.download(id(c), body.data.do))
+    })
     app.delete(`${pages}/:id`, (c) => run(c, () => browser.closePage(id(c))))
     app.post('/api/v1/browser/login/reset', (c) => run(c, () => browser.resetLogin()))
   }

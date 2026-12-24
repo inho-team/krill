@@ -465,6 +465,12 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     browser: {
       open: async (url) => ({ id: 'me-p1', url, title: '', loading: false, canGoBack: false }),
       navigate: async () => {},
+      act: async () => ({}),
+      reopen: async () => null,
+      history: async () => [],
+      forget: async () => {},
+      setSearch: async () => {},
+      download: async () => {},
       back: async () => {},
       reload: async () => {},
       close: async () => {},

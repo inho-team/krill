@@ -93,7 +93,7 @@ async function rig(over: Partial<BrowserPage> = {}, opts: { remoteWorktree?: boo
     unmount: r.unmount,
   }
 }
-const address = () => screen.getByRole('textbox', { name: 'Address' }) as HTMLInputElement
+const address = () => screen.getByRole('combobox', { name: 'Address' }) as HTMLInputElement
 
 test('보이는 탭만 페이지를 놓고, 가리거나 없애면 뗀다', async () => {
   const t = await rig()

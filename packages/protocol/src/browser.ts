@@ -7,10 +7,21 @@ export type BrowserPage = {
   title: string
   loading: boolean
   canGoBack: boolean
+  canGoForward?: boolean
+  /** 확대 비율(%). 100이면 없다. 사이트마다 기억한다. */
+  zoom?: number
+  /** 흉내 내는 화면 크기(BROWSER_VIEWS의 id). */
+  view?: BrowserViewId
+  /** 사이트에 알리는 색 구성. 없으면 이 컴퓨터의 설정을 따른다. */
+  scheme?: 'light' | 'dark'
+  /** 사용자가 누르지 않아 막은 새 창의 주소. */
+  blocked?: string
   /** 앱을 다시 켠 뒤 아직 열지 않은 탭. 볼 때 연다. */
   sleeping?: true
   /** 열지 못했거나 멈춘 이유. */
   error?: { code: number; text: string }
+  /** 이 컴퓨터의 개발 서버라 인증서를 믿고 열 수 있다. */
+  trustable?: true
   /** 이 페이지를 새 창으로 연 페이지. */
   openerId?: string
   /** 뒤에서 열린 새 창(⌘클릭). */
@@ -18,6 +29,66 @@ export type BrowserPage = {
   /** 로그인을 저장할 사이트. 사용자가 조작하는 에이전트 공간의 페이지에만 있다. */
   site?: string
 }
+
+/** 화면 크기 흉내. 크기와 배율은 orca(Chrome 개발자 도구)와 같다. */
+export const BROWSER_VIEWS = [
+  { id: 'mobile-s', width: 320, height: 568, scale: 2, mobile: true },
+  { id: 'mobile-m', width: 375, height: 667, scale: 2, mobile: true },
+  { id: 'mobile-l', width: 425, height: 812, scale: 2, mobile: true },
+  { id: 'tablet', width: 768, height: 1024, scale: 2, mobile: true },
+  { id: 'laptop', width: 1024, height: 768, scale: 1, mobile: false },
+  { id: 'laptop-l', width: 1440, height: 900, scale: 1, mobile: false },
+  { id: 'desktop', width: 1920, height: 1080, scale: 1, mobile: false },
+] as const
+export type BrowserViewId = (typeof BROWSER_VIEWS)[number]['id']
+
+export const BROWSER_SEARCHES = ['google', 'duckduckgo', 'bing'] as const
+export type BrowserSearch = (typeof BROWSER_SEARCHES)[number]
+
+/** 페이지에 시키는 일. 주소를 옮기는 것과 닫는 것은 따로 있다. */
+export const BrowserAct = z.discriminatedUnion('do', [
+  z.object({ do: z.literal('forward') }).strict(),
+  z.object({ do: z.literal('stop') }).strict(),
+  z.object({ do: z.literal('hardReload') }).strict(),
+  z.object({ do: z.literal('zoom'), to: z.enum(['in', 'out', 'reset']) }).strict(),
+  /** next가 없으면 처음부터 찾고, 있으면 찾던 것의 다음(back이면 이전)으로 간다. */
+  z
+    .object({
+      do: z.literal('find'),
+      text: z.string().min(1).max(1000),
+      next: z.boolean().optional(),
+      back: z.boolean().optional(),
+    })
+    .strict(),
+  z.object({ do: z.literal('findEnd') }).strict(),
+  z.object({ do: z.literal('devtools') }).strict(),
+  z.object({ do: z.literal('external') }).strict(),
+  z.object({ do: z.literal('view'), id: z.enum(BROWSER_VIEWS.map((v) => v.id)).nullable() }).strict(),
+  z.object({ do: z.literal('scheme'), to: z.enum(['light', 'dark']).nullable() }).strict(),
+  /** 막은 새 창을 열거나 알림을 지운다. */
+  z.object({ do: z.literal('popup'), open: z.boolean() }).strict(),
+  /** 이 컴퓨터 개발 서버의 인증서를 믿고 다시 연다. */
+  z.object({ do: z.literal('trust') }).strict(),
+])
+export type BrowserAct = z.infer<typeof BrowserAct>
+/** 찾은 수와 지금 보는 번호(1부터). */
+export type BrowserFound = { active: number; total: number }
+
+/** 내 탭에서 받은 파일. 앱을 끄면 목록이 사라지고 파일은 남는다. */
+export type BrowserDownload = {
+  id: string
+  name: string
+  received: number
+  /** 크기를 모르면 0. */
+  total: number
+  state: 'active' | 'done' | 'failed' | 'cancelled'
+}
+export const BrowserDownloadAct = z.object({ do: z.enum(['cancel', 'reveal', 'clear']) }).strict()
+export type BrowserDownloadAct = z.infer<typeof BrowserDownloadAct>['do']
+
+/** 내 탭의 방문 기록 하나. */
+export type BrowserVisit = { url: string; title: string; at: number; count: number }
+export const BrowserSearchSet = z.object({ engine: z.enum(BROWSER_SEARCHES) }).strict()
 
 /** 에이전트가 사용자에게 부탁한 일. id는 본 요청에만 답하게 하는 값이다. */
 export type BrowserAsk = { id: string } & (
@@ -77,9 +148,12 @@ export type BrowserSnapshot = {
   pages: BrowserPage[]
   spaces: BrowserSpaceView[]
   login?: BrowserLoginState
+  downloads?: BrowserDownload[]
+  /** 주소 줄에 적은 말을 찾을 곳. */
+  search?: BrowserSearch
 }
 
-/** 폰에는 내 탭(pages)과 로그인 상태를 빼고 보낸다. */
+/** 폰에는 내 탭(pages), 로그인 상태, 받은 파일을 빼고 보낸다. */
 export type BrowserServerMessage = { v: 1; type: 'browser.changed' } & BrowserSnapshot
 
 /** 주소 줄에 적은 글. */
@@ -87,4 +161,10 @@ export const BrowserAnswer = z.object({ ask: z.string().max(100), allow: z.boole
 /** remote: 맥의 krill 창이 아닌 화면에서 가져온다. */
 export const BrowserTake = z.object({ remote: z.boolean().optional() }).strict()
 export const BrowserReturn = z.object({ saveSite: z.string().max(300).optional() }).strict()
-export const BrowserAddress = z.object({ url: z.string().max(8192) }).strict()
+export const BrowserAddress = z
+  .object({
+    url: z.string().max(8192),
+    /** 주소 줄에 적은 글이라, 주소가 아니면 검색한다. */
+    typed: z.boolean().optional(),
+  })
+  .strict()

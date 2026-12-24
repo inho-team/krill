@@ -1,11 +1,21 @@
 // 브라우저 페이지를 WebContentsView로 띄운다. 공간·한도·주소 판단은 서버의 BrowserService가 한다.
-import { BROWSER_AGENT_SIZE } from '@pitter/protocol'
+import {
+  BROWSER_AGENT_SIZE,
+  pageKey,
+  type BrowserDownload,
+  type BrowserFound,
+  type BrowserSearch,
+  type PageKey,
+} from '@pitter/protocol'
 import type { BrowserHost, BrowserHostEvents } from '@pitter/server'
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
+  Menu,
   session,
+  shell,
   WebContentsView,
   type DownloadItem,
   type Session,
@@ -13,8 +23,10 @@ import {
 } from 'electron'
 import { execFile } from 'node:child_process'
 import { mkdirSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
+import { applyEmulation, fitView, viewOf, type Emulation } from './browser-emulate.js'
 import { belongs, copySite, entriesOf, READ_STORAGE, readCookies, writeCookies, writeStorage } from './browser-login.js'
+import { pageMenu } from './browser-menu.js'
 import { freePath } from './downloads.js'
 import { createLoginStore, mergeStorage, type Cipher, type Login } from './login-store.js'
 
@@ -34,11 +46,18 @@ type Page = {
   blank?: true
   /** 사용자가 마지막으로 누른 시각과, 그 누름으로 새 창을 열었는지. */
   input: { at: number; popup: boolean }
+  emulation: Emulation
+  /** 화면이 알려 준 자리. 흉내 낸 화면은 이 안에서 가운데에 놓는다. */
+  area?: Rect
+  /** 영상 등을 창 전체로 보는 중. */
+  full?: true
+  /** 마지막으로 막힌 인증서. */
+  cert?: { host: string; fingerprint: string }
 }
 export type Rect = { x: number; y: number; width: number; height: number }
 
 /** 묻지 않고 허용하는 것. 사용자가 누른 동작에서만 쓸 수 있고 정보를 내주지 않는다. */
-const SAFE_PERMISSIONS = new Set(['clipboard-sanitized-write', 'pointerLock'])
+const SAFE_PERMISSIONS = new Set(['clipboard-sanitized-write', 'pointerLock', 'fullscreen'])
 /** 사용자가 스스로 멈춘 이동(새 이동으로 바뀜 포함). 오류가 아니다. */
 const ERR_ABORTED = -3
 
@@ -116,12 +135,24 @@ export type DesktopBrowserHost = BrowserHost & {
   flush(): Promise<void>
 }
 
+/** 화면에 알리는 받은 파일의 최대 수와, 받는 동안 알리는 간격. */
+const MAX_DOWNLOADS = 50
+const PROGRESS_MS = 300
+/** 찾은 수를 기다리는 한도. */
+const FIND_MS = 3000
+
+/** 인증서를 믿고 열 수 있는 곳은 이 컴퓨터뿐이다(orca와 같다). */
+const isLoopback = (host: string) => /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/i.test(host)
+
 export function createBrowserHost(opts: {
   window: () => BrowserWindow | undefined
   /** 에이전트 공간의 다운로드를 받는 폴더. 공간을 닫을 때 지운다. */
   downloadsDir: string
   ko: () => boolean
   /** 내 로그인을 암호화해 두는 파일. cipher가 없으면 저장하지 않는다. */
+  /** 페이지를 보며 누른 단축키 가운데 Pitter 화면이 받을 것. */
+  command: (key: 'find' | 'address' | 'history') => void
+  search: () => BrowserSearch
   loginFile: string
   cipher: Cipher | undefined
 }): DesktopBrowserHost {
@@ -143,6 +174,28 @@ export function createBrowserHost(opts: {
   const sessions = new Map<string, { ses: Session; items: Set<DownloadItem> }>()
   let events: BrowserHostEvents | undefined
   let stage: BrowserWindow | undefined
+  /** 내 탭에서 받은 파일. 먼저 받은 것이 앞이다. */
+  const downloads = new Map<string, { view: BrowserDownload; item: DownloadItem; path: string }>()
+  let downloadSeq = 0
+  let progress: NodeJS.Timeout | undefined
+  const tellDownloads = (now = true) => {
+    if (!now) return void (progress ??= setTimeout(tellDownloads, PROGRESS_MS))
+    clearTimeout(progress)
+    progress = undefined
+    events?.downloads([...downloads.values()].map((d) => ({ ...d.view })))
+  }
+  /** 사용자가 믿기로 한 이 컴퓨터의 인증서. 앱을 끄면 잊는다. */
+  const trusted = new Set<string>()
+  app.on('certificate-error', (e, wc, url, _error, cert, done) => {
+    const p = pageOf(wc)
+    const host = URL.parse(url)?.host
+    if (!p || !host) return
+    if (trusted.has(`${host} ${cert.fingerprint}`)) {
+      e.preventDefault()
+      return done(true)
+    }
+    p.cert = { host, fingerprint: cert.fingerprint }
+  })
 
   // Electron은 정하지 않으면 첫 인증서를 자동으로 낸다. 어느 페이지에도 내 인증서를 내지 않는다.
   app.on('select-client-certificate', (e, wc, _url, _list, done) => {
@@ -341,6 +394,30 @@ export function createBrowserHost(opts: {
       names.add(path)
       item.setSavePath(path)
       items.add(item)
+      if (owner === 'user') {
+        const id = `d${++downloadSeq}`
+        const view: BrowserDownload = {
+          id,
+          name: basename(path),
+          received: 0,
+          total: item.getTotalBytes(),
+          state: 'active',
+        }
+        downloads.set(id, { view, item, path })
+        for (const [old, d] of downloads)
+          if (downloads.size > MAX_DOWNLOADS && d.view.state !== 'active') downloads.delete(old)
+        item.on('updated', () => {
+          view.received = item.getReceivedBytes()
+          view.total = item.getTotalBytes()
+          tellDownloads(false)
+        })
+        item.once('done', (_d, state) => {
+          view.received = item.getReceivedBytes()
+          view.state = state === 'completed' ? 'done' : state === 'cancelled' ? 'cancelled' : 'failed'
+          tellDownloads()
+        })
+        tellDownloads()
+      }
       item.once('done', (_d, state) => {
         items.delete(item)
         names.delete(path)
@@ -400,7 +477,7 @@ export function createBrowserHost(opts: {
     view.setBackgroundColor('#ffffff')
     // 시안 4.3절의 페이지 영역 모서리.
     if (p.owner === 'user') view.setBorderRadius(8)
-    const page: Page = { ...p, view, placed: false, input: { at: 0, popup: false } }
+    const page: Page = { ...p, view, placed: false, input: { at: 0, popup: false }, emulation: {} }
     pages.set(p.id, page)
     if (p.owner === 'agent') {
       // 경고 창은 사용자 화면에 띄우지 않고 CDP로 답한다. 빼지 않으면 Electron이 창을 연다.
@@ -427,7 +504,60 @@ export function createBrowserHost(opts: {
         p.input = { at: Date.now(), popup: false }
     }
     wc.on('before-mouse-event', (_e, m) => onInput(m.type))
-    wc.on('before-input-event', (_e, k) => onInput(k.type))
+    wc.on('before-input-event', (e, k) => {
+      onInput(k.type)
+      const down = k.type === 'keyDown' || k.type === 'rawKeyDown'
+      const key = down && byUser(p) && p.placed ? pageKey(k, process.platform === 'darwin') : undefined
+      if (!key) return
+      e.preventDefault()
+      onKey(p, key)
+    })
+    wc.on('enter-html-full-screen', () => {
+      const w = opts.window()
+      if (!p.placed || !w) return
+      p.full = true
+      const fill = () => {
+        const [width = 0, height = 0] = w.getContentSize()
+        if (p.full && !wc.isDestroyed()) p.view.setBounds({ x: 0, y: 0, width, height })
+      }
+      fill()
+      p.view.setBorderRadius(0)
+      w.on('resize', fill)
+      wc.once('leave-html-full-screen', () => {
+        w.off('resize', fill)
+        delete p.full
+        p.view.setBorderRadius(8)
+        lay(p)
+      })
+    })
+    wc.on('context-menu', (_e, params) => {
+      const w = opts.window()
+      if (!byUser(p) || !p.placed || !w) return
+      const items = pageMenu(
+        params,
+        {
+          ko: opts.ko(),
+          search: opts.search(),
+          canGoBack: wc.navigationHistory.canGoBack(),
+          canGoForward: wc.navigationHistory.canGoForward(),
+        },
+        {
+          back: () => wc.navigationHistory.goBack(),
+          forward: () => wc.navigationHistory.goForward(),
+          reload: () => wc.reload(),
+          replace: (word) => wc.replaceMisspelling(word),
+          learn: (word) => void wc.session.addWordToSpellCheckerDictionary(word),
+          openTab: (url) => events?.openFrom(p.id, { url }, true),
+          external: openExternal,
+          copy: (text) => clipboard.writeText(text),
+          copyImage: () => wc.copyImageAt(params.x, params.y),
+          saveImage: (url) => wc.downloadURL(url),
+          search: (text) => events?.openFrom(p.id, { search: text }, false),
+          inspect: () => wc.inspectElement(params.x, params.y),
+        },
+      )
+      Menu.buildFromTemplate(items).popup({ window: w })
+    })
     // 닫는 중인 옛 페이지의 늦은 알림이, 같은 번호로 다시 연 페이지의 상태를 덮지 않게 한다.
     const tell = (patch: Parameters<BrowserHostEvents['state']>[1]) => {
       if (pages.get(p.id) === p) events?.state(p.id, patch)
@@ -441,6 +571,7 @@ export function createBrowserHost(opts: {
         // 제목이 없는 빈 페이지는 주소를 제목으로 준다.
         title: wc.getTitle() === 'about:blank' ? '' : wc.getTitle(),
         canGoBack: wc.navigationHistory.canGoBack(),
+        canGoForward: wc.navigationHistory.canGoForward(),
       })
     }
     wc.on('did-start-loading', () => tell({ loading: true }))
@@ -450,8 +581,9 @@ export function createBrowserHost(opts: {
       if (p.owner === 'user') login.touch()
       setTimeout(() => {
         if (wc.isDestroyed() || wc.isLoading()) return
-        tell({ loading: false })
+        // 실제 주소를 먼저 알려야, 열다 만 주소가 방문 기록에 남지 않는다.
         report()
+        tell({ loading: false })
       }, 30)
     })
     wc.on('did-start-navigation', (d) => {
@@ -466,6 +598,9 @@ export function createBrowserHost(opts: {
       wc.navigationHistory.clear()
     })
     wc.on('did-navigate', report)
+    wc.on('did-navigate', (_e, url) => {
+      if (p.owner === 'user') wc.setZoomFactor((events?.zoomOf(url) ?? 100) / 100)
+    })
     wc.on('did-navigate', seen)
     wc.on('did-navigate-in-page', (_e, _url, isMain) => isMain && report())
     wc.on('page-title-updated', (_e, title) => tell({ title: title === 'about:blank' ? '' : title }))
@@ -473,7 +608,17 @@ export function createBrowserHost(opts: {
       if (!isMain || code === ERR_ABORTED) return
       delete p.blank
       failed = true
-      tell({ url, title: '', error: { code, text }, canGoBack: wc.navigationHistory.canGoBack() })
+      const host = URL.parse(url)
+      const trustable =
+        p.owner === 'user' && p.cert !== undefined && host?.host === p.cert.host && isLoopback(host.hostname)
+      tell({
+        url,
+        title: '',
+        error: { code, text },
+        canGoBack: wc.navigationHistory.canGoBack(),
+        canGoForward: wc.navigationHistory.canGoForward(),
+        ...(trustable && text.startsWith('ERR_CERT') ? { trustable: true } : {}),
+      })
     })
     wc.on('render-process-gone', (_e, d) => {
       // 멈춘 에이전트 페이지는 닫아, 기다리던 동작이 바로 실패하게 한다.
@@ -506,7 +651,10 @@ export function createBrowserHost(opts: {
     wc.setWindowOpenHandler(({ url, disposition }) => {
       // 내 탭에서는 누른 뒤에만, 한 번 누르면 하나만 연다. 광고가 탭을 채우지 못하게 한다.
       if (byUser(p)) {
-        if (!recent(p) || p.input.popup) return { action: 'deny' }
+        if (!recent(p) || p.input.popup) {
+          events?.blocked(p.id, url)
+          return { action: 'deny' }
+        }
         p.input.popup = true
       }
       const id = events?.popup(p.id, url, disposition === 'background-tab')
@@ -526,6 +674,65 @@ export function createBrowserHost(opts: {
       }
     })
   }
+
+  const openExternal = (url: string) => {
+    if (/^https?:/i.test(url)) void shell.openExternal(url).catch(() => {})
+  }
+
+  const onKey = (p: Page, key: PageKey) => {
+    const wc = p.view.webContents
+    if (key === 'back') return wc.navigationHistory.goBack()
+    if (key === 'forward') return wc.navigationHistory.goForward()
+    if (key === 'hardReload') return wc.reloadIgnoringCache()
+    if (key === 'devtools') return toggleDevTools(wc)
+    if (key === 'zoomIn') return events?.zoomBy(p.id, 'in')
+    if (key === 'zoomOut') return events?.zoomBy(p.id, 'out')
+    if (key === 'zoomReset') return events?.zoomBy(p.id, 'reset')
+    // 받을 칸이 Pitter 화면에 있다.
+    opts.window()?.webContents.focus()
+    opts.command(key)
+  }
+
+  const toggleDevTools = (wc: WebContents) => {
+    if (wc.isDevToolsOpened()) wc.closeDevTools()
+    else wc.openDevTools({ mode: 'detach' })
+  }
+
+  /** 페이지 자리와 흉내 낸 크기를 맞춘다. */
+  const lay = (p: Page) => {
+    if (!p.area || p.full) return
+    const view = viewOf(p.emulation.view)
+    p.view.setBounds(view ? fitView(view, p.area) : p.area)
+  }
+  const emulate = (p: Page) => {
+    lay(p)
+    // 요소를 고르는 동안에는 그쪽이 붙어 있다. 끝날 때 다시 부른다.
+    if (inspecting.has(p.id)) return
+    void applyEmulation(p.view.webContents, p.emulation, p.area).catch((e: unknown) =>
+      console.error('[pitter] 화면 흉내를 적용하지 못했다', e),
+    )
+  }
+  const inspecting = new Set<string>()
+
+  /** 찾은 수는 여러 번 나뉘어 온다. 마지막 것을 준다. */
+  const find = (wc: WebContents, a: { text: string; next?: boolean; back?: boolean }): Promise<BrowserFound> =>
+    new Promise((done) => {
+      let last: BrowserFound = { active: 0, total: 0 }
+      const end = () => {
+        clearTimeout(limit)
+        if (!wc.isDestroyed()) wc.off('found-in-page', on)
+        done(last)
+      }
+      const on = (_e: unknown, r: Electron.Result) => {
+        if (r.requestId !== id) return
+        last = { active: r.activeMatchOrdinal, total: r.matches }
+        if (r.finalUpdate) end()
+      }
+      const limit = setTimeout(end, FIND_MS)
+      wc.on('found-in-page', on)
+      // Electron에서 findNext: true는 새로 찾기, false는 찾던 것의 다음이다.
+      const id = wc.findInPage(a.text, { forward: !a.back, findNext: !a.next })
+    })
 
   /** 주소를 연다. 내 탭은 저장한 로그인을 되살린 뒤에 연다. */
   const go = (p: Page, url: string) => {
@@ -574,6 +781,48 @@ export function createBrowserHost(opts: {
       else if (p) p.wantsFocus = true
     },
     back: (pageId) => live(pageId)?.navigationHistory.goBack(),
+    act: (pageId, a) => {
+      const p = pages.get(pageId)
+      const wc = live(pageId)
+      if (!p || !wc) return
+      switch (a.do) {
+        case 'forward':
+          return wc.navigationHistory.goForward()
+        case 'stop':
+          return wc.stop()
+        case 'hardReload':
+          return wc.reloadIgnoringCache()
+        case 'find':
+          return find(wc, a)
+        case 'findEnd':
+          return wc.stopFindInPage('keepSelection')
+        case 'devtools':
+          return toggleDevTools(wc)
+        case 'external':
+          return openExternal(wc.getURL())
+        case 'trust': {
+          if (!p.cert) return
+          trusted.add(`${p.cert.host} ${p.cert.fingerprint}`)
+          return wc.reload()
+        }
+        case 'view':
+        case 'scheme': {
+          // 에이전트 페이지는 에이전트의 CDP가 붙어 있고 크기도 따로 정한다.
+          if (p.owner !== 'user') return
+          if (a.do === 'view') p.emulation.view = a.id ?? undefined
+          else p.emulation.scheme = a.to ?? undefined
+          emulate(p)
+          return events?.state(pageId, a.do === 'view' ? { view: a.id } : { scheme: a.to })
+        }
+      }
+    },
+    zoom: (pageId, percent) => live(pageId)?.setZoomFactor(percent / 100),
+    download: (id, a) => {
+      const d = downloads.get(id)
+      if (!d) return
+      if (a === 'cancel') return d.item.cancel()
+      if (d.view.state === 'done') shell.showItemInFolder(d.path)
+    },
     reload: (pageId) => live(pageId)?.reload(),
     close: (pageId) => {
       const p = pages.get(pageId)
@@ -669,11 +918,16 @@ export function createBrowserHost(opts: {
       if (!wc) throw new Error(`내 페이지가 아니다: ${pageId}`)
       const { debugger: dbg } = wc
       // 개발자 도구처럼 먼저 붙은 것이 있으면 여기서 실패한다.
-      dbg.attach('1.3')
+      if (!dbg.isAttached()) dbg.attach('1.3')
+      inspecting.add(pageId)
       return {
         cdp: cdpOf(dbg),
         done: () => {
-          if (!wc.isDestroyed() && dbg.isAttached()) dbg.detach()
+          inspecting.delete(pageId)
+          if (wc.isDestroyed()) return
+          // 고르기가 남긴 설정까지 지우고, 흉내 내던 것이 있으면 다시 붙인다.
+          if (dbg.isAttached()) dbg.detach()
+          emulate(p!)
         },
       }
     },
@@ -781,7 +1035,10 @@ export function createBrowserHost(opts: {
       const zoom = w.webContents.getZoomFactor()
       const [x, y, width, height] = n.map((v) => Math.round(v * zoom)) as [number, number, number, number]
       if (width < 1 || height < 1) return detach(p)
-      p.view.setBounds({ x, y, width, height })
+      const resized = p.area?.width !== width || p.area.height !== height
+      p.area = { x, y, width, height }
+      if (resized && p.emulation.view) emulate(p)
+      else lay(p)
       if (p.placed) return
       // 한 번에 한 페이지만 보인다.
       for (const other of pages.values()) detach(other)

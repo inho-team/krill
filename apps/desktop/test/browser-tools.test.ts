@@ -1,0 +1,286 @@
+import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createServer, type Server } from 'node:https'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import type { BrowserAct, BrowserFound } from '@pitter/protocol'
+import { afterAll, beforeAll, expect, test } from 'vitest'
+import { startSite } from './site.js'
+
+// 내 탭의 도구를 빌드한 앱에서 확인한다. 앱이 붙인 화면과 페이지를 실제로 놓은 채로 본다.
+const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
+let app: ElectronApplication
+let win: Page
+let dir: string
+let site: Awaited<ReturnType<typeof startSite>>
+let secure: Server | undefined
+
+beforeAll(async () => {
+  site = await startSite()
+  dir = mkdtempSync(join(tmpdir(), 'krill-browser-tools-'))
+  app = await electron.launch({
+    args: [main, '--lang=en'],
+    env: { ...process.env, PITTER_USER_DATA: join(dir, 'data'), PITTER_TEST_HIDDEN: '1' },
+  })
+  win = await app.firstWindow()
+  await win.waitForSelector('.titlebar-left', { timeout: 30_000 })
+  await app.evaluate(({ app: a }, d) => a.setPath('downloads', d), dir)
+  // 앱이 세션에 건 권한 처리기를 받아 둔다. 숨긴 창에서는 전체 화면 요청의 결과가 페이지에 오지 않는다.
+  await app.evaluate(({ session }) => {
+    const proto = Object.getPrototypeOf(session.defaultSession) as Electron.Session
+    const set = proto.setPermissionRequestHandler
+    proto.setPermissionRequestHandler = function (this: Electron.Session, h) {
+      Object.assign(globalThis, { asked: h })
+      return set.call(this, h)
+    }
+  })
+})
+afterAll(async () => {
+  await app?.close()
+  await site?.close()
+  secure?.closeAllConnections()
+  secure?.close()
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
+}, 20_000)
+
+const page = (id: string) =>
+  app.evaluate((_e, i) => globalThis.pitterBrowser.snapshot().pages.find((p) => p.id === i), id)
+/** 탭을 열어 화면이 놓을 때까지 기다린다. */
+async function open(url: string): Promise<string> {
+  const id = await app.evaluate((_e, u) => globalThis.pitterBrowser.openMine(u).id, url)
+  await win.locator(`[data-tab="browser-${id}"] [role=tab]`).click()
+  await expect.poll(async () => (await page(id))?.loading, { timeout: 10_000 }).toBe(false)
+  return id
+}
+const act = (id: string, a: BrowserAct) =>
+  app.evaluate((_e, x) => globalThis.pitterBrowser.act(x.id, x.a), { id, a }) as Promise<BrowserFound | void>
+const run = <T>(title: string, code: string): Promise<T> =>
+  app.evaluate(
+    async ({ webContents }, a) =>
+      (await webContents
+        .getAllWebContents()
+        .find((w) => w.getTitle() === a.title)!
+        .executeJavaScript(a.code, true)) as T,
+    { title, code },
+  )
+const press = (title: string, keyCode: string, modifiers: ('meta' | 'control' | 'shift' | 'alt')[]) =>
+  app.evaluate(
+    ({ webContents }, a) => {
+      const wc = webContents.getAllWebContents().find((w) => w.getTitle() === a.title)!
+      wc.sendInputEvent({ type: 'keyDown', keyCode: a.keyCode, modifiers: a.modifiers })
+    },
+    { title, keyCode, modifiers },
+  )
+const mod = process.platform === 'darwin' ? 'meta' : 'control'
+const bounds = (title: string) =>
+  app.evaluate(({ BrowserWindow }, t) => {
+    for (const w of BrowserWindow.getAllWindows())
+      for (const v of w.contentView.children) {
+        const wc = (v as Electron.WebContentsView).webContents
+        if (wc?.getTitle() === t) return v.getBounds()
+      }
+    return undefined
+  }, title)
+const info = async () => JSON.parse(await run<string>('도구', 'info()')) as [number, number, number, boolean, boolean]
+
+test('앞뒤로 가고, 찾기는 개수와 순서를 준다', async () => {
+  const id = await open(`${site.url}/?t=first`)
+  await app.evaluate((_e, a) => globalThis.pitterBrowser.navigate(a.id, a.url), { id, url: `${site.url}/tools` })
+  await expect.poll(async () => (await page(id))?.title).toBe('도구')
+  await app.evaluate((_e, i) => globalThis.pitterBrowser.back(i), id)
+  await expect.poll(() => page(id)).toMatchObject({ title: 'first', canGoForward: true })
+  await act(id, { do: 'forward' })
+  await expect.poll(() => page(id)).toMatchObject({ title: '도구', canGoForward: false, canGoBack: true })
+  expect(await act(id, { do: 'find', text: '사과' })).toEqual({ active: 1, total: 3 })
+  expect(await act(id, { do: 'find', text: '사과', next: true })).toEqual({ active: 2, total: 3 })
+  expect(await act(id, { do: 'find', text: '사과', next: true, back: true })).toEqual({ active: 1, total: 3 })
+  expect(await act(id, { do: 'find', text: '포도' })).toEqual({ active: 0, total: 0 })
+  await act(id, { do: 'findEnd' })
+})
+
+test('화면 크기와 색 구성을 흉내 내고, 옮겨 가도 유지하다가 되돌린다', async () => {
+  const id = await open(`${site.url}/tools`)
+  const before = await info()
+  const area = (await bounds('도구'))!
+  await act(id, { do: 'view', id: 'mobile-m' })
+  await act(id, { do: 'scheme', to: before[3] ? 'light' : 'dark' })
+  await expect.poll(info).toEqual([375, 667, 2, !before[3], true])
+  const small = (await bounds('도구'))!
+  expect(small.width / small.height).toBeCloseTo(375 / 667, 1)
+  expect(Math.abs(small.x + small.width / 2 - (area.x + area.width / 2))).toBeLessThanOrEqual(1)
+  expect(await page(id)).toMatchObject({ view: 'mobile-m' })
+  // 다른 출처로 갔다 와도 그대로다.
+  const go = (url: string) => app.evaluate((_e, a) => globalThis.pitterBrowser.navigate(a.id, a.url), { id, url })
+  await go(`${site.url.replace('127.0.0.1', 'localhost')}/tools?2`)
+  await expect.poll(async () => (await page(id))?.url).toContain('localhost')
+  await expect.poll(info).toEqual([375, 667, 2, !before[3], true])
+  await act(id, { do: 'view', id: null })
+  await act(id, { do: 'scheme', to: null })
+  await expect.poll(info).toEqual(before)
+  expect(await bounds('도구')).toEqual(area)
+})
+
+test('확대는 사이트마다 기억한다', async () => {
+  const id = await open(`${site.url}/tools?zoom`)
+  await press('도구', '=', [mod])
+  await expect.poll(async () => (await page(id))?.zoom).toBe(110)
+  await expect
+    .poll(() =>
+      app.evaluate(({ webContents }) =>
+        webContents
+          .getAllWebContents()
+          .find((w) => w.getURL().endsWith('?zoom'))!
+          .getZoomFactor(),
+      ),
+    )
+    .toBeCloseTo(1.1)
+  const other = await open(`${site.url}/?t=same-site`)
+  expect((await page(other))?.zoom).toBe(110)
+  await act(other, { do: 'zoom', to: 'reset' })
+  expect((await page(id))?.zoom).toBeUndefined()
+})
+
+test('페이지를 보며 ⌘F를 누르면 찾기가 열려 초점을 받는다', async () => {
+  await open(`${site.url}/?t=find-key`)
+  await press('find-key', 'F', [mod])
+  const input = win.locator('[data-active-pane] [role=search] input')
+  await input.waitFor()
+  await expect.poll(() => input.evaluate((e) => e === document.activeElement)).toBe(true)
+  await input.press('Escape')
+  await expect.poll(() => win.locator('[role=search]').count()).toBe(0)
+})
+
+test('적은 말은 고른 사이트에서 찾고, 방문한 곳은 기록에서 고른다', async () => {
+  const id = await open(`${site.url}/?t=history-one`)
+  const address = win.locator('[data-active-pane] form input')
+  await address.fill('history-one')
+  await win.locator('[role=option]').first().waitFor()
+  expect(await win.locator('[role=option]').first().innerText()).toContain('history-one')
+  await app.evaluate((_e, a) => globalThis.pitterBrowser.navigate(a.id, a.url), { id, url: `${site.url}/?t=elsewhere` })
+  await expect.poll(async () => (await page(id))?.title).toBe('elsewhere')
+  await address.fill('history-one')
+  await win.locator('[role=option]').first().click()
+  await expect.poll(async () => (await page(id))?.title).toBe('history-one')
+})
+
+test('받은 파일이 목록에 남고, 받는 중인 것은 취소한다', async () => {
+  const id = await open(`${site.url}/?t=downloads`)
+  const files = () => app.evaluate(() => globalThis.pitterBrowser.snapshot().downloads ?? [])
+  await run('downloads', "location.href = '/file'")
+  await expect.poll(files).toMatchObject([{ name: 'note.txt', state: 'done' }])
+  expect(readFileSync(join(dir, 'note.txt'), 'utf8')).toBe('내용')
+  await run('downloads', "location.href = '/slow-file'")
+  await expect.poll(async () => (await files())[1]?.received ?? 0).toBeGreaterThan(0)
+  await app.evaluate((_e, d) => globalThis.pitterBrowser.download(d, 'cancel'), (await files())[1]!.id)
+  await expect.poll(async () => (await files())[1]?.state).toBe('cancelled')
+  await expect.poll(() => site.open()).toBe(0)
+  expect((await page(id))?.title).toBe('downloads')
+})
+
+test('누르지 않고 연 창은 막고 알린다', async () => {
+  const id = await open(`${site.url}/?t=popups`)
+  await app.evaluate(({ webContents }) =>
+    webContents
+      .getAllWebContents()
+      .find((w) => w.getTitle() === 'popups')!
+      .executeJavaScript("void window.open('/?t=ad')"),
+  )
+  await expect.poll(async () => (await page(id))?.blocked).toBe(`${site.url}/?t=ad`)
+  await win.getByRole('button', { name: 'Open', exact: true }).click()
+  await expect
+    .poll(() => app.evaluate(() => globalThis.pitterBrowser.snapshot().pages.map((p) => p.title)))
+    .toContain('ad')
+})
+
+test('요소 고르기가 끝나도 흉내 낸 화면이 남는다', async () => {
+  const id = await open(`${site.url}/tools?pick`)
+  await act(id, { do: 'view', id: 'tablet' })
+  await expect.poll(async () => (await info())[0]).toBe(768)
+  await win.getByRole('button', { name: /element|요소/i }).click()
+  await new Promise((r) => setTimeout(r, 300))
+  await win.getByRole('button', { name: /element|요소/i }).click()
+  await new Promise((r) => setTimeout(r, 300))
+  await expect.poll(async () => (await info())[0]).toBe(768)
+  await act(id, { do: 'view', id: null })
+})
+
+test('개발자 도구를 따로 연 창으로 열고 닫는다', async () => {
+  const id = await open(`${site.url}/?t=devtools`)
+  // 진짜 창을 띄우면 닫히는 순간 들어온 마우스에 Electron이 죽을 때가 있어, 부른 것만 적는다.
+  await app.evaluate(({ webContents }) => {
+    const wc = webContents.getAllWebContents().find((w) => w.getTitle() === 'devtools')!
+    const calls: unknown[] = []
+    let on = false
+    Object.assign(globalThis, { devtools: calls })
+    wc.isDevToolsOpened = () => on
+    wc.openDevTools = (o) => void (calls.push(o), (on = true))
+    wc.closeDevTools = () => void (calls.push('닫기'), (on = false))
+  })
+  await act(id, { do: 'devtools' })
+  await act(id, { do: 'devtools' })
+  expect(await app.evaluate(() => (globalThis as unknown as { devtools: unknown[] }).devtools)).toEqual([
+    { mode: 'detach' },
+    '닫기',
+  ])
+})
+
+test('영상처럼 전체 화면을 요청하면 허용하고, 화면이 창을 채웠다가 돌아온다', async () => {
+  const id = await open(`${site.url}/tools?full`)
+  await run('도구', `void (document.title = '영상')`)
+  await expect.poll(async () => (await page(id))?.title).toBe('영상')
+  const allowed = await app.evaluate(({ webContents }) => {
+    const wc = webContents.getAllWebContents().find((w) => w.getTitle() === '영상')!
+    const { asked } = globalThis as unknown as {
+      asked: (wc: Electron.WebContents, p: string, done: (ok: boolean) => void, d: object) => void
+    }
+    return new Promise<boolean>((r) => asked(wc, 'fullscreen', r, { requestingUrl: wc.getURL() }))
+  })
+  expect(allowed).toBe(true)
+  const tell = (name: string) =>
+    app.evaluate(({ webContents }, n) => {
+      const wc = webContents.getAllWebContents().find((w) => w.getTitle() === '영상')!
+      ;(wc as unknown as NodeJS.EventEmitter).emit(n)
+    }, name)
+  const before = await bounds('영상')
+  const [width, height] = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getContentSize())
+  expect(before).not.toEqual({ x: 0, y: 0, width, height })
+  await tell('enter-html-full-screen')
+  expect(await bounds('영상')).toEqual({ x: 0, y: 0, width, height })
+  await tell('leave-html-full-screen')
+  expect(await bounds('영상')).toEqual(before)
+})
+
+test('이 컴퓨터의 자체 서명 서버는 믿기로 하면 열린다', async () => {
+  const [key, cert] = [join(dir, 'key.pem'), join(dir, 'cert.pem')]
+  execFileSync(
+    'openssl',
+    [
+      'req',
+      '-x509',
+      '-newkey',
+      'rsa:2048',
+      '-nodes',
+      '-days',
+      '2',
+      '-subj',
+      '/CN=localhost',
+      '-keyout',
+      key,
+      '-out',
+      cert,
+    ],
+    { stdio: 'ignore' },
+  )
+  secure = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (_q, r) =>
+    r.writeHead(200, { 'content-type': 'text/html' }).end('<title>secure</title>'),
+  )
+  await new Promise<void>((r) => secure!.listen(0, '127.0.0.1', r))
+  const id = await open(`https://localhost:${(secure.address() as AddressInfo).port}/`)
+  expect(await page(id)).toMatchObject({ trustable: true, error: { text: expect.stringMatching(/^ERR_CERT/) } })
+  await act(id, { do: 'trust' })
+  await expect.poll(async () => (await page(id))?.title).toBe('secure')
+  expect(await page(id)).not.toHaveProperty('trustable')
+}, 20_000)

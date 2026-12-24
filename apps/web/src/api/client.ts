@@ -14,7 +14,12 @@ import type {
   RemovalCheck,
   RemovedWorktree,
   RemoveWorktree,
+  BrowserAct,
+  BrowserDownloadAct,
+  BrowserFound,
   BrowserPage,
+  BrowserSearch,
+  BrowserVisit,
   BrowserScreenInput,
   BrowserScreenMessage,
   BrowserSend,
@@ -308,7 +313,17 @@ export interface PitterClient {
   /** 내 브라우저 탭(데스크톱 앱만). 바뀐 목록은 browser.changed로 온다. */
   browser: {
     open(url: string): Promise<BrowserPage>
-    navigate(id: string, url: string): Promise<void>
+    /** typed: 주소 줄에 적은 글. 주소가 아니면 검색한다. */
+    navigate(id: string, url: string, typed?: boolean): Promise<void>
+    /** 앞으로, 멈추기, 찾기, 확대 등. 찾기는 찾은 수를 준다. */
+    act(id: string, a: BrowserAct): Promise<Partial<BrowserFound>>
+    /** 마지막에 닫은 탭을 다시 연다. */
+    reopen(): Promise<BrowserPage | null>
+    history(q: string, limit: number): Promise<BrowserVisit[]>
+    /** 주소를 주지 않으면 모두 지운다. */
+    forget(url?: string): Promise<void>
+    setSearch(engine: BrowserSearch): Promise<void>
+    download(id: string, a: BrowserDownloadAct): Promise<void>
     back(id: string): Promise<void>
     /** 새로고침. 잠든 탭이면 연다. */
     reload(id: string): Promise<void>
@@ -386,6 +401,17 @@ export class ApiFailure extends Error {
 /** krill 서버에 닿지 못했다(네트워크 끊김, Tailscale 너머 krill 꺼짐 등). 등록 문제와 구분한다. */
 export class ServerUnreachable extends Error {}
 
+export type DesktopCommand =
+  | 'new-terminal'
+  | 'new-browser'
+  | 'reopen-tab'
+  | 'close-tab'
+  | 'settings'
+  | 'reload'
+  | 'browser-find'
+  | 'browser-address'
+  | 'browser-history'
+
 declare global {
   interface Window {
     pitter?: {
@@ -393,7 +419,7 @@ declare global {
       appVersion: string
       platform: string
       /** 데스크톱 앱 메뉴·단축키 명령(⌘T·⌘⇧B·⌘W·⌘,·⌘R). 브라우저에서는 없다. */
-      onCommand?(cb: (cmd: 'new-terminal' | 'new-browser' | 'close-tab' | 'settings' | 'reload') => void): () => void
+      onCommand?(cb: (cmd: DesktopCommand) => void): () => void
       /** 브라우저 탭의 페이지를 창의 자리에 놓는다(맥 앱만). */
       browser?: {
         place(pageId: string, bounds: { x: number; y: number; width: number; height: number } | null): void
@@ -780,7 +806,20 @@ export function createHttpClient(
     },
     browser: {
       open: (url) => call('/api/v1/browser/pages', { method: 'POST', body: JSON.stringify({ url }) }),
-      navigate: (id, url) => call(page(id, '/navigate'), { method: 'POST', body: JSON.stringify({ url }) }),
+      navigate: (id, url, typed) =>
+        call(page(id, '/navigate'), { method: 'POST', body: JSON.stringify({ url, ...(typed ? { typed } : {}) }) }),
+      act: (id, a) => call(page(id, '/act'), { method: 'POST', body: JSON.stringify(a) }),
+      reopen: async () => (await call<{ page: BrowserPage | null }>('/api/v1/browser/reopen', { method: 'POST' })).page,
+      history: async (text, limit) =>
+        (await call<{ visits: BrowserVisit[] }>(`/api/v1/browser/history?${q({ q: text, limit: String(limit) })}`))
+          .visits,
+      forget: (url) => call(`/api/v1/browser/history${url ? `?${q({ url })}` : ''}`, { method: 'DELETE' }),
+      setSearch: (engine) => call('/api/v1/browser/search', { method: 'PUT', body: JSON.stringify({ engine }) }),
+      download: (id, a) =>
+        call(`/api/v1/browser/downloads/${encodeURIComponent(id)}`, {
+          method: 'POST',
+          body: JSON.stringify({ do: a }),
+        }),
       back: (id) => call(page(id, '/back'), { method: 'POST' }),
       reload: (id) => call(page(id, '/reload'), { method: 'POST' }),
       close: (id) => call(page(id), { method: 'DELETE' }),

@@ -15,6 +15,7 @@ import type {
   DeviceListResponse,
   BrowserScreenInput,
   BrowserSend,
+  BrowserVisit,
   PickedElement,
   DeviceSummary,
   HostSummary,
@@ -176,6 +177,8 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   } = { settings: DEFAULT_SETTINGS, usage: {}, pushOn: false }
   const pushCalls: string[] = []
   const browserCalls: string[] = []
+  /** 방문 기록. 시험이 채운다. */
+  const visits: BrowserVisit[] = []
   const screens: FakeScreen[] = []
   const picks: ((e: PickedElement | null) => void)[] = []
   const elements: BrowserSend[] = []
@@ -507,6 +510,24 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         return { id: 'me-p1', url, title: '', loading: true, canGoBack: false }
       },
       navigate: (id, url) => browser(`navigate ${id} ${url}`),
+      act: async (id, a) => {
+        await browser(`act ${id} ${JSON.stringify(a)}`)
+        return a.do === 'find' ? { active: a.next ? 2 : 1, total: 3 } : {}
+      },
+      reopen: async () => {
+        await browser('reopen')
+        return null
+      },
+      history: async (q, limit) => {
+        const text = q.toLowerCase()
+        return visits.filter((v) => `${v.title} ${v.url}`.toLowerCase().includes(text)).slice(0, limit)
+      },
+      forget: async (url) => {
+        await browser(`forget ${url ?? 'all'}`)
+        visits.splice(0, visits.length, ...(url ? visits.filter((v) => v.url !== url) : []))
+      },
+      setSearch: (engine) => browser(`search ${engine}`),
+      download: (id, a) => browser(`download ${id} ${a}`),
       back: (id) => browser(`back ${id}`),
       reload: (id) => browser(`reload ${id}`),
       close: (id) => browser(`close ${id}`),
@@ -769,6 +790,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     usageCalls,
     pushCalls,
     browserCalls,
+    visits,
     /** 고르기를 끝내는 손과, 채팅에 보낸 요소. */
     picks,
     elements,

@@ -50,6 +50,11 @@ export function buildMenu(
                 accelerator: 'CmdOrCtrl+Shift+B',
                 click: () => send('new-browser'),
               },
+              {
+                label: L('닫은 브라우저 탭 다시 열기', 'Reopen Closed Browser Tab'),
+                accelerator: 'CmdOrCtrl+Shift+T',
+                click: () => send('reopen-tab'),
+              },
             ]
           : []),
         { label: L('탭 닫기', 'Close Tab'), accelerator: 'CmdOrCtrl+W', click: () => send('close-tab') },

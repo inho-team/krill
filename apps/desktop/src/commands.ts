@@ -1,5 +1,8 @@
 /** main → 화면 명령(메뉴·단축키). */
-export type DesktopCommand = 'new-terminal' | 'new-browser' | 'close-tab' | 'settings' | 'reload'
+export type DesktopCommand =
+  'new-terminal' | 'new-browser' | 'reopen-tab' | 'close-tab' | 'settings' | 'reload' | BrowserCommand
+/** 브라우저 페이지를 보며 누른 단축키. 보던 브라우저 탭이 받는다. */
+export type BrowserCommand = 'browser-find' | 'browser-address' | 'browser-history'
 export const COMMAND_CHANNEL = 'pitter:command'
 export const CAFFEINATE_GET = 'pitter:caffeinate:get'
 export const CAFFEINATE_SET = 'pitter:caffeinate:set'

@@ -1,4 +1,4 @@
-import type { ApiErrorCode } from '@pitter/protocol'
+import type { ApiErrorCode, BrowserSearch } from '@pitter/protocol'
 
 /** 화면과 명령이 코드로 구분하는 브라우저 오류. */
 export class BrowserError extends Error {
@@ -23,6 +23,29 @@ export class BrowserError extends Error {
     message: string,
   ) {
     super(message)
+  }
+}
+
+const SEARCH_URLS: Record<BrowserSearch, string> = {
+  google: 'https://www.google.com/search?q=',
+  duckduckgo: 'https://duckduckgo.com/?q=',
+  bing: 'https://www.bing.com/search?q=',
+}
+export const searchUrl = (text: string, engine: BrowserSearch) =>
+  SEARCH_URLS[engine] + encodeURIComponent(text.trim().toWellFormed())
+
+/** 다른 앱이나 파일, 코드를 여는 주소. 잘못 적은 것을 검색 사이트에 보내지 않는다. */
+const NOT_SEARCH = /^(file|javascript|data|blob|about|chrome|devtools|view-source|vbscript):/i
+
+/** 주소 줄에 적은 글. 주소가 아니면 검색 주소로 바꾼다. */
+export function parseTyped(text: string, engine: BrowserSearch): string {
+  try {
+    return parseAddress(text)
+  } catch (e) {
+    const s = text.trim()
+    // `ftp://…`처럼 다른 프로토콜의 주소는 말이 아니다.
+    if (!s || NOT_SEARCH.test(s) || /^[a-z][a-z0-9+.-]*:\/\//i.test(s)) throw e
+    return searchUrl(s, engine)
   }
 }
 

@@ -1,8 +1,23 @@
 import { randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type { Cdp, Mouse, Operator, Rect } from '@pitter/browser'
-import type { BrowserLoginState, BrowserPage, BrowserSnapshot, BrowserSpaceView } from '@pitter/protocol'
-import { BrowserError, isAllowedRequest, parseAddress } from './browser-url.js'
+import {
+  BROWSER_SEARCHES,
+  type BrowserAct,
+  type BrowserDownload,
+  type BrowserDownloadAct,
+  type BrowserFound,
+  type BrowserLoginState,
+  type BrowserPage,
+  type BrowserSearch,
+  type BrowserSnapshot,
+  type BrowserSpaceView,
+} from '@pitter/protocol'
+import { BrowserHistory } from './browser-history.js'
+import { BrowserError, isAllowedRequest, parseAddress, parseTyped, searchUrl } from './browser-url.js'
+
+/** 확대와 막은 새 창은 서비스가 정한다. 나머지는 페이지를 띄운 쪽이 그대로 한다. */
+export type HostAct = Exclude<BrowserAct, { do: 'zoom' | 'popup' }>
 
 /** 페이지를 실제로 띄우는 쪽(Electron). 공간과 한도는 모르고 시키는 일만 한다. */
 export interface BrowserHost {
@@ -11,6 +26,10 @@ export interface BrowserHost {
   navigate(pageId: string, url: string): void
   back(pageId: string): void
   reload(pageId: string): void
+  act(pageId: string, a: HostAct): void | Promise<BrowserFound>
+  /** 확대 비율(%). 같은 사이트의 다른 탭에도 적용된다. */
+  zoom(pageId: string, percent: number): void
+  download(id: string, a: Exclude<BrowserDownloadAct, 'clear'>): void
   close(pageId: string): void
   /** 에이전트 페이지의 CDP 통로. 페이지가 명령을 받을 수 있을 때 끝난다. 내 페이지는 거절한다. */
   cdp(pageId: string): Promise<Cdp>
@@ -37,15 +56,28 @@ export interface BrowserHost {
 }
 
 export type BrowserOwner = 'user' | 'agent'
-export type PagePatch = Partial<Pick<BrowserPage, 'url' | 'title' | 'loading' | 'canGoBack'>> & {
+export type PagePatch = Partial<Pick<BrowserPage, 'url' | 'title' | 'loading' | 'canGoBack' | 'canGoForward'>> & {
   /** null이면 오류를 지운다. */
   error?: BrowserPage['error'] | null
+  trustable?: true
+  /** 없앨 때는 null. */
+  view?: BrowserPage['view'] | null
+  scheme?: BrowserPage['scheme'] | null
 }
 
 export interface BrowserHostEvents {
   state(pageId: string, patch: PagePatch): void
   /** 페이지가 새 창을 연다. 같은 공간의 새 페이지 id를 주거나, 거절하면 undefined. */
   popup(openerId: string, url: string, background: boolean): string | undefined
+  /** 사용자가 누르지 않아 새 창을 막았다. */
+  blocked(pageId: string, url: string): void
+  /** 우클릭 메뉴에서 고른 링크나 찾을 말을 새 탭으로 연다. */
+  openFrom(pageId: string, target: { url: string } | { search: string }, background: boolean): void
+  /** 단축키로 확대를 바꾼다. */
+  zoomBy(pageId: string, to: 'in' | 'out' | 'reset'): void
+  /** 이 주소의 사이트에서 쓸 확대 비율(%). */
+  zoomOf(url: string): number
+  downloads(list: BrowserDownload[]): void
   /** 새 창의 페이지가 만들어져 CDP로 붙을 수 있다. */
   opened(pageId: string): void
   /** 페이지가 스스로 닫혔다. */
@@ -68,6 +100,11 @@ type Space = {
 }
 
 const TABS_KEY = 'browser.tabs'
+const MAX_CLOSED = 30
+const SEARCH_KEY = 'browser.search'
+const ZOOM_KEY = 'browser.zoom'
+/** Chrome의 확대 단계(orca와 같다). */
+const ZOOMS = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500]
 const MAX_PAGES: Record<BrowserOwner, number> = { user: 20, agent: 5 }
 /** 페이지가 떠 있는 에이전트 공간의 최대 수. 하나에 80~90MB쯤 든다(0단계 측정). */
 const MAX_AGENT_SPACES = 4
@@ -87,6 +124,16 @@ export class BrowserService extends EventEmitter {
   private login: BrowserLoginState | undefined
   /** 마지막으로 저장한 탭 주소. 제목만 바뀔 때는 다시 쓰지 않는다. */
   private saved = ''
+  readonly history: BrowserHistory
+  private downloads: BrowserDownload[] = []
+  /** 사용자가 닫은 탭의 주소. 마지막 것이 뒤다. */
+  private readonly closed: string[] = []
+  /** 탭마다 마지막으로 기록한 주소. 새로고침을 새 방문으로 세지 않는다. */
+  private readonly visited = new Map<string, string>()
+  /** 목록에서 지운 받은 파일. */
+  private readonly cleared = new Set<string>()
+  /** 호스트마다 고른 확대 비율. 100은 두지 않는다. */
+  private readonly zooms: Map<string, number>
 
   constructor(
     private readonly opts: {
@@ -97,10 +144,27 @@ export class BrowserService extends EventEmitter {
   ) {
     super()
     this.setMaxListeners(0)
+    this.history = new BrowserHistory(opts.store)
+    this.zooms = new Map(
+      Object.entries(opts.store.getSetting<Record<string, number>>(ZOOM_KEY, {})).filter(([, z]) => ZOOMS.includes(z)),
+    )
     if (!opts.host) return
     opts.host.bind({
       state: (id, patch) => this.onState(id, patch),
       popup: (openerId, url, background) => this.onPopup(openerId, url, background),
+      blocked: (id, url) => {
+        const page = this.me.pages.get(id)
+        if (!page || !/^https?:/.test(url)) return
+        this.me.pages.set(id, { ...page, blocked: url })
+        this.changed(this.me)
+      },
+      openFrom: (id, target, background) => this.openFrom(id, target, background),
+      zoomBy: (id, to) => this.zoom(id, to),
+      zoomOf: (url) => this.zoomOf(url),
+      downloads: (list) => {
+        this.downloads = list
+        this.refresh()
+      },
       opened: (id) => void this.emit('agentOpened', id),
       closed: (id) => {
         const space = this.spaceOf(id)
@@ -131,6 +195,9 @@ export class BrowserService extends EventEmitter {
       pages: [...this.me.pages.values()],
       spaces: this.views(),
       ...(this.login ? { login: this.login } : {}),
+      ...(this.opts.host
+        ? { downloads: this.downloads.filter((d) => !this.cleared.has(d.id)), search: this.search }
+        : {}),
     }
   }
 
@@ -138,13 +205,94 @@ export class BrowserService extends EventEmitter {
     return pageId.startsWith(`${this.me.id}-`)
   }
 
+  get search(): BrowserSearch {
+    const saved = this.opts.store.getSetting<BrowserSearch>(SEARCH_KEY, 'google')
+    return BROWSER_SEARCHES.includes(saved) ? saved : 'google'
+  }
+
+  set search(engine: BrowserSearch) {
+    this.opts.store.setSetting(SEARCH_KEY, engine)
+    this.refresh()
+  }
+
   openMine(address: string): BrowserPage {
     return this.openIn(this.me, address)
   }
 
-  navigate(pageId: string, address: string): void {
+  /** 마지막에 닫은 탭을 다시 연다. 없으면 undefined. */
+  reopen(): BrowserPage | undefined {
+    const url = this.closed.at(-1)
+    if (!url) return undefined
+    const page = this.openMine(url)
+    this.closed.pop()
+    return page
+  }
+
+  /** 페이지에 시키는 일. 찾기는 찾은 수를 준다. */
+  async act(pageId: string, a: BrowserAct): Promise<BrowserFound | void> {
     const { space, page } = this.operable(pageId)
-    const url = this.address(address)
+    if (a.do === 'popup') {
+      const { blocked, ...rest } = page
+      if (!blocked) return
+      space.pages.set(pageId, rest)
+      this.changed(space)
+      if (a.open) this.openFrom(pageId, { url: blocked }, false)
+      return
+    }
+    if (page.sleeping) return
+    if (a.do === 'zoom') return this.zoom(pageId, a.to)
+    return this.host().act(pageId, a)
+  }
+
+  download(id: string, a: BrowserDownloadAct): void {
+    const d = this.downloads.find((x) => x.id === id && !this.cleared.has(id))
+    if (!d) throw new BrowserError('request_gone', `목록에 없는 파일이다: ${id}`)
+    if (a !== 'clear') return this.host().download(id, a)
+    if (d.state === 'active') throw new BrowserError('busy', '아직 받는 중이다.')
+    this.cleared.add(id)
+    this.refresh()
+  }
+
+  private zoomOf(url: string): number {
+    return this.zooms.get(URL.parse(url)?.host ?? '') ?? 100
+  }
+
+  private zoom(pageId: string, to: 'in' | 'out' | 'reset'): void {
+    const page = this.me.pages.get(pageId)
+    const host = URL.parse(page?.url ?? '')?.host
+    if (!page || !host) return
+    const at = ZOOMS.indexOf(this.zoomOf(page.url)) + (to === 'in' ? 1 : -1)
+    const percent = to === 'reset' ? 100 : ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, at))]!
+    if (percent === 100) this.zooms.delete(host)
+    else this.zooms.set(host, percent)
+    this.opts.store.setSetting(ZOOM_KEY, Object.fromEntries(this.zooms))
+    this.host().zoom(pageId, percent)
+    for (const [id, p] of this.me.pages) this.me.pages.set(id, this.zoomed(p))
+    this.changed(this.me)
+  }
+
+  /** 주소에 맞는 확대 비율을 담은 페이지. */
+  private zoomed(from: BrowserPage): BrowserPage {
+    const { zoom: _, ...page } = from
+    const percent = this.zoomOf(page.url)
+    return percent === 100 ? page : { ...page, zoom: percent }
+  }
+
+  private openFrom(pageId: string, target: { url: string } | { search: string }, background: boolean): void {
+    const space = this.spaceOf(pageId)
+    if (!space || space.control !== 'user') return
+    try {
+      const url = 'url' in target ? target.url : searchUrl(target.search, this.search)
+      this.openIn(space, url, { openerId: pageId, ...(background ? { background: true } : {}) })
+    } catch {
+      // 한도를 넘었거나 막은 주소다. 새 창과 같이 조용히 거절한다.
+    }
+  }
+
+  /** typed: 주소 줄에 적은 글이라 주소가 아니면 검색한다. */
+  navigate(pageId: string, address: string, typed = false): void {
+    const { space, page } = this.operable(pageId)
+    const url = this.address(typed ? parseTyped(address, this.search) : address)
     if (page.sleeping) return this.wake(space, page, url)
     // 느린 페이지도 바로 새 주소와 읽는 중을 보인다. 이동이 끝나면 호스트가 실제 주소를 알린다.
     this.onState(pageId, { url, loading: true, error: null })
@@ -165,6 +313,8 @@ export class BrowserService extends EventEmitter {
 
   closePage(pageId: string): void {
     const page = this.mine(pageId)
+    if (/^https?:/.test(page.url)) this.closed.push(page.url)
+    if (this.closed.length > MAX_CLOSED) this.closed.shift()
     this.remove(this.me, pageId)
     if (!page.sleeping) this.host().close(pageId)
   }
@@ -198,8 +348,8 @@ export class BrowserService extends EventEmitter {
     const space = this.agentSpace(spaceId)
     for (const [id, page] of space.pages) {
       if (page.sleeping) continue
-      const { error: _, ...rest } = page
-      space.pages.set(id, { ...rest, loading: false, canGoBack: false, sleeping: true })
+      const { error: _, view: _v, scheme: _s, ...rest } = page
+      space.pages.set(id, { ...rest, loading: false, canGoBack: false, canGoForward: false, sleeping: true })
       this.host().close(id)
     }
     this.changed(space)
@@ -283,6 +433,7 @@ export class BrowserService extends EventEmitter {
   async close(): Promise<void> {
     if (!this.opts.host) return
     this.closing = true
+    this.history.flush()
     for (const [id, page] of this.me.pages) if (!page.sleeping) this.opts.host.close(id)
     await Promise.all([...this.spaces.keys()].filter((id) => id !== 'me').map((id) => this.closeSpace(id)))
   }
@@ -326,11 +477,11 @@ export class BrowserService extends EventEmitter {
     return undefined
   }
 
-  private openIn(space: Space, address: string): BrowserPage {
+  private openIn(space: Space, address: string, from: Partial<BrowserPage> = {}): BrowserPage {
     const host = this.host()
     const url = this.address(address)
     this.checkLimit(space)
-    const page = this.add(space, { url, loading: true })
+    const page = this.add(space, { ...from, url, loading: true })
     host.open({ pageId: page.id, spaceId: space.id, owner: space.owner, url: startUrl(space, url) })
     return space.pages.get(page.id) ?? page
   }
@@ -368,17 +519,35 @@ export class BrowserService extends EventEmitter {
   }
 
   private remove(space: Space, pageId: string): void {
+    this.visited.delete(pageId)
     if (space.pages.delete(pageId)) this.changed(space)
   }
 
-  private onState(pageId: string, { error, ...patch }: PagePatch): void {
+  private onState(pageId: string, { error, trustable, view, scheme, ...patch }: PagePatch): void {
     const space = this.spaceOf(pageId)
     const page = space?.pages.get(pageId)
     if (!space || !page) return
     const next: BrowserPage = { ...page, ...patch }
     if (error) next.error = error
-    else if (error === null) delete next.error
-    space.pages.set(pageId, next)
+    else if (error === null) {
+      delete next.error
+      delete next.trustable
+      delete next.blocked
+    }
+    if (trustable) next.trustable = true
+    if (view) next.view = view
+    else if (view === null) delete next.view
+    if (scheme) next.scheme = scheme
+    else if (scheme === null) delete next.scheme
+    if (space === this.me) {
+      // 연 뒤의 주소만 남긴다. 주소 줄에 적은 주소는 아직 읽는 중이라 열리지 않을 수 있다.
+      if (patch.loading === false && !next.error && this.visited.get(pageId) !== next.url) {
+        this.visited.set(pageId, next.url)
+        this.history.visit(next.url, next.title)
+      } else if (patch.title && !next.error && this.visited.get(pageId) === next.url)
+        this.history.retitle(next.url, patch.title)
+    }
+    space.pages.set(pageId, space === this.me ? this.zoomed(next) : next)
     this.changed(space)
   }
 

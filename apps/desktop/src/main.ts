@@ -152,6 +152,8 @@ const browser = remote
       window: () => win,
       downloadsDir: join(app.getPath('userData'), 'browser-downloads'),
       ko,
+      command: (key) => send(`browser-${key}`),
+      search: () => server?.browser.search ?? 'google',
       loginFile: join(app.getPath('userData'), 'browser-login'),
       cipher,
     })

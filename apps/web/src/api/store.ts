@@ -11,8 +11,10 @@ import {
   type QueueAction,
   type AgentStatus,
   type AgentSummary,
+  type BrowserDownload,
   type BrowserLoginState,
   type BrowserPage,
+  type BrowserSearch,
   type BrowserSpaceView,
   type ComputerAsk,
   type ComputerUse,
@@ -157,6 +159,9 @@ export type PitterState = {
   notices: Notice[]
   /** 내 브라우저 페이지(browser.changed). 데스크톱 앱이 아니면 비어 있다. */
   browserPages: Record<string, BrowserPage>
+  /** 내 탭에서 받은 파일. 먼저 받은 것이 앞이다. */
+  browserDownloads: BrowserDownload[]
+  browserSearch: BrowserSearch
   /** 에이전트의 브라우저 공간(browser.changed). */
   browserSpaces: BrowserSpaceView[]
   /** 저장한 내 로그인을 아직 쓸 수 없는 이유. */
@@ -216,6 +221,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     tabs: [],
     notices: [],
     browserPages: {},
+    browserDownloads: [],
+    browserSearch: 'google',
     browserSpaces: [],
     computerAsks: [],
     computerUses: [],
@@ -408,7 +415,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     switch (m.type) {
       case 'browser.changed':
         // 없으면 쓸 수 있다는 뜻이므로 앞의 값을 잇지 않는다.
-        if (window.pitter?.browser) set({ browserLogin: m.login })
+        if (window.pitter?.browser)
+          set({ browserLogin: m.login, browserDownloads: m.downloads ?? [], browserSearch: m.search ?? 'google' })
         // 내 탭은 페이지를 보여 줄 수 있는 데스크톱 앱에서만 만든다. 공간은 어디서나 본다.
         syncBrowser(window.pitter?.browser ? m.pages : [], m.spaces)
         break
@@ -853,6 +861,13 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     openBrowser: async (url = 'about:blank') => {
       const page = await client.browser.open(url)
       // 바뀐 목록이 먼저 왔으면 탭이 이미 있다.
+      if (!state.browserPages[page.id]) syncBrowser([...Object.values(state.browserPages), page])
+      set({ activeTabId: browserTabId(page.id) })
+    },
+    /** 마지막에 닫은 브라우저 탭을 다시 열고 그 탭으로 간다. */
+    reopenBrowser: async () => {
+      const page = await client.browser.reopen()
+      if (!page) return
       if (!state.browserPages[page.id]) syncBrowser([...Object.values(state.browserPages), page])
       set({ activeTabId: browserTabId(page.id) })
     },

@@ -1,8 +1,12 @@
-import type { BrowserPage } from '@pitter/protocol'
+import type { BrowserPage, BrowserVisit } from '@pitter/protocol'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ApiFailure, type PitterClient } from '../api/client.js'
 import { useI18n, type Translate } from '../i18n/index.js'
-import { BackIcon, RefreshIcon } from '../theme/icons.js'
+import { BackIcon, CloseIcon, ForwardIcon, RefreshIcon } from '../theme/icons.js'
+import './browser.css'
+
+const SUGGEST_MS = 80
+const SUGGESTIONS = 7
 
 /** 브라우저 요청이 실패한 이유를 화면 언어로 바꾼다. 모르는 오류는 서버 문구를 그대로 쓴다. */
 export function browserErrorText(e: unknown, t: Translate): string {
@@ -41,11 +45,17 @@ export function AddressBar({
   api,
   page,
   active,
+  history = false,
+  focus = 0,
   children,
 }: {
   api: PitterClient['browser']
   page: BrowserPage
   active: boolean
+  /** 적는 동안 방문 기록에서 찾아 보인다. 내 탭에서만 쓴다. */
+  history?: boolean
+  /** 바뀌면 주소 칸에 초점을 준다. */
+  focus?: number
   children?: ReactNode
 }) {
   const { t } = useI18n()
@@ -59,21 +69,58 @@ export function AddressBar({
   useEffect(() => {
     if (active && blank) input.current?.focus()
   }, [active, blank])
+  useEffect(() => {
+    if (focus) input.current?.focus()
+  }, [focus])
+
+  const [visits, setVisits] = useState<BrowserVisit[]>([])
+  /** 고른 줄. -1이면 적은 글 그대로다. */
+  const [picked, setPicked] = useState(-1)
+  const typing = history && draft !== undefined && draft.trim() !== ''
+  useEffect(() => {
+    if (!typing) return
+    let off = false
+    const timer = setTimeout(
+      () =>
+        void api.history(draft.trim(), SUGGESTIONS).then(
+          (v) => !off && setVisits(v),
+          () => {},
+        ),
+      SUGGEST_MS,
+    )
+    return () => {
+      off = true
+      clearTimeout(timer)
+    }
+  }, [api, draft, typing])
+  const rows = typing ? visits : []
+  const drop = () => {
+    setDraft(undefined)
+    setVisits([])
+    setPicked(-1)
+  }
 
   const run = (p: Promise<unknown>, done = () => {}) => {
     setFailed(undefined)
     void p.then(done, (e: unknown) => setFailed(browserErrorText(e, t)))
   }
-  const go = (url: string) => run(api.navigate(pageId, url), () => setDraft(undefined))
+  const go = (url: string, typed = true) => {
+    setVisits([])
+    setPicked(-1)
+    run(api.navigate(pageId, url, typed), () => setDraft(undefined))
+  }
 
   return (
     <>
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (address.trim()) go(address)
+          const row = rows[picked]
+          if (row) go(row.url, false)
+          else if (address.trim()) go(address)
         }}
         style={{
+          position: 'relative',
           flex: 'none',
           display: 'flex',
           alignItems: 'center',
@@ -88,13 +135,26 @@ export function AddressBar({
           <BackIcon size={15} />
         </BarButton>
         <BarButton
-          label={t('browser.reload')}
-          disabled={blank}
-          busy={page.loading && !blank}
-          onClick={() => run(api.reload(pageId))}
+          label={t('browser.forward')}
+          disabled={!page.canGoForward}
+          onClick={() => run(api.act(pageId, { do: 'forward' }))}
         >
-          <RefreshIcon size={14} />
+          <ForwardIcon size={15} />
         </BarButton>
+        {page.loading && !blank ? (
+          <BarButton
+            label={t('browser.stop')}
+            disabled={false}
+            busy
+            onClick={() => run(api.act(pageId, { do: 'stop' }))}
+          >
+            <CloseIcon size={14} />
+          </BarButton>
+        ) : (
+          <BarButton label={t('browser.reload')} disabled={blank} onClick={() => run(api.reload(pageId))}>
+            <RefreshIcon size={14} />
+          </BarButton>
+        )}
         <input
           ref={input}
           aria-label={t('browser.address')}
@@ -103,16 +163,34 @@ export function AddressBar({
           spellCheck={false}
           autoCapitalize="off"
           value={address}
-          onChange={(e) => setDraft(e.target.value)}
+          {...(history
+            ? {
+                role: 'combobox',
+                'aria-expanded': rows.length > 0,
+                'aria-controls': `suggest-${pageId}`,
+                ...(picked >= 0 ? { 'aria-activedescendant': `suggest-${pageId}-${picked}` } : {}),
+              }
+            : {})}
+          onChange={(e) => {
+            setDraft(e.target.value)
+            setPicked(-1)
+          }}
           onFocus={(e) => e.target.select()}
           // 페이지로 돌아간 뒤에는 적다 만 글이 아니라 지금 보는 주소를 보인다.
           onBlur={() => {
-            setDraft(undefined)
+            drop()
             setFailed(undefined)
           }}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return
+            if (rows.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+              e.preventDefault()
+              const n = rows.length + 1
+              setPicked(((picked + 1 + (e.key === 'ArrowDown' ? 1 : n - 1)) % n) - 1)
+              return
+            }
             if (e.key !== 'Escape') return
-            setDraft(undefined)
+            drop()
             setFailed(undefined)
           }}
           style={{
@@ -126,6 +204,33 @@ export function AddressBar({
           }}
         />
         {children}
+        {rows.length > 0 && (
+          <div
+            id={`suggest-${pageId}`}
+            role="listbox"
+            aria-label={t('browser.history')}
+            data-over-page
+            className="browser-suggest"
+          >
+            {rows.map((v, i) => (
+              <div
+                key={v.url}
+                id={`suggest-${pageId}-${i}`}
+                role="option"
+                aria-selected={i === picked}
+                title={v.url}
+                // 누르는 동안 주소 칸이 초점을 잃으면 목록이 먼저 사라진다.
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  if (e.button === 0) go(v.url, false)
+                }}
+              >
+                <span className="browser-clip">{v.title || URL.parse(v.url)?.host}</span>
+                <span className="browser-clip dim">{v.url}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </form>
       {failed && (
         <div role="alert" style={{ padding: '6px 10px 0', fontSize: 12, color: 'var(--redtext)' }}>

@@ -1,7 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { pageKey, type BrowserAct } from '@pitter/protocol'
+import { useEffect, useRef, useState } from 'react'
 import { usePitter, type BrowserTab, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { AddressBar, browserErrorText, isBlank } from './AddressBar.js'
+import { BrowserMenu, DownloadsButton } from './BrowserTools.js'
+import { FindBar } from './FindBar.js'
+import { HistoryDialog } from './HistoryDialog.js'
 import { usePick } from './usePick.js'
 import { usePlacedPage } from './usePlacedPage.js'
 
@@ -19,6 +23,9 @@ export function reloadActive(store: PitterStore, reloadApp: () => void): void {
 
 /** Chromium ERR_BLOCKED_BY_CLIENT: krill이 막은 주소. */
 const BLOCKED = -20
+/** 꺼진 개발 서버(ERR_CONNECTION_REFUSED). 켜지면 스스로 다시 연다. */
+const REFUSED = -102
+const RETRY_MS = 3000
 const LOOPBACK = /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/
 
 /** 내 브라우저 탭(시안 4.3절). 페이지는 데스크톱 앱이 이 칸 위에 그리고, 여기서는 자리를 알린다. */
@@ -45,17 +52,107 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
     void api.reload(pageId).catch(tell)
   })
 
+  const downloads = usePitter(store, (s) => s.browserDownloads)
+  const search = usePitter(store, (s) => s.browserSearch)
+  /** 0이면 닫혔다. 올리면 다시 초점을 준다. */
+  const [finding, setFinding] = useState(0)
+  const [addressing, setAddressing] = useState(0)
+  const [history, setHistory] = useState(false)
+  const act = (a: BrowserAct) => void api.act(pageId, a).catch(tell)
+  const open = (key: 'find' | 'address' | 'history') => {
+    if (key === 'address') setAddressing((n) => n + 1)
+    else if (key === 'history') setHistory(true)
+    else if (show) setFinding((n) => n + 1)
+  }
+  const latest = useRef({ act, open })
+  useEffect(() => {
+    latest.current = { act, open }
+  })
+  // 페이지를 보며 누른 단축키는 앱이 넘겨주고, 이 칸에 초점이 있을 때 누른 것은 여기서 받는다.
+  useEffect(() => {
+    if (!active) return
+    const off = window.pitter?.onCommand?.((cmd) => {
+      if (cmd === 'browser-find') latest.current.open('find')
+      if (cmd === 'browser-address') latest.current.open('address')
+      if (cmd === 'browser-history') latest.current.open('history')
+    })
+    const onKey = (e: KeyboardEvent) => {
+      const at = e.target as Element | null
+      if (e.defaultPrevented || (at !== document.body && !at?.closest?.('[data-active-pane]'))) return
+      const key = pageKey(
+        { code: e.code, meta: e.metaKey, control: e.ctrlKey, alt: e.altKey, shift: e.shiftKey },
+        navigator.platform.startsWith('Mac'),
+      )
+      if (!key) return
+      e.preventDefault()
+      const { act, open } = latest.current
+      if (key === 'find' || key === 'address' || key === 'history') open(key)
+      else if (key === 'back') void api.back(pageId).catch(() => {})
+      else if (key === 'zoomIn') act({ do: 'zoom', to: 'in' })
+      else if (key === 'zoomOut') act({ do: 'zoom', to: 'out' })
+      else if (key === 'zoomReset') act({ do: 'zoom', to: 'reset' })
+      else act({ do: key })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      off?.()
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [active, api, pageId])
+
+  const local = LOOPBACK.test(URL.parse(page?.url ?? '')?.hostname ?? '')
+  const retry = active && local && page?.error?.code === REFUSED && !page.loading ? page.url : undefined
+  useEffect(() => {
+    if (!retry) return
+    const timer = setInterval(() => void api.navigate(pageId, retry).catch(() => {}), RETRY_MS)
+    return () => clearInterval(timer)
+  }, [api, pageId, retry])
+
   if (!page) return null
-  const local = LOOPBACK.test(URL.parse(page.url)?.hostname ?? '')
   const host = hosts.find((h) => h.id === selected?.hostId)
   return (
     <div
       data-active-pane={active || undefined}
       style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', padding: 12 }}
     >
-      <AddressBar api={api} page={page} active={active}>
+      <AddressBar api={api} page={page} active={active} history focus={addressing}>
         {pick.button}
+        <DownloadsButton api={api} list={downloads} />
+        <BrowserMenu
+          page={page}
+          search={search}
+          act={act}
+          onFind={() => open('find')}
+          onHistory={() => open('history')}
+          onSearch={(engine) => void api.setSearch(engine).catch(tell)}
+        />
       </AddressBar>
+      {finding > 0 && show && (
+        <FindBar api={api} pageId={pageId} url={page.url} focus={finding} onClose={() => setFinding(0)} />
+      )}
+      {page.blocked && (
+        <div role="status" className="browser-strip">
+          <span className="browser-clip" title={page.blocked} style={{ flex: 1 }}>
+            {t('browser.popupBlocked', { host: URL.parse(page.blocked)?.host ?? page.blocked })}
+          </span>
+          <button type="button" className="text" onClick={() => act({ do: 'popup', open: true })}>
+            {t('browser.popupOpen')}
+          </button>
+          <button type="button" className="text" onClick={() => act({ do: 'popup', open: false })}>
+            {t('browser.popupDismiss')}
+          </button>
+        </div>
+      )}
+      {history && (
+        <HistoryDialog
+          api={api}
+          onClose={() => setHistory(false)}
+          onOpen={(url) => {
+            setHistory(false)
+            void api.navigate(pageId, url).catch(tell)
+          }}
+        />
+      )}
       {pick.below}
       {login && (
         <div role="note" style={{ padding: '6px 10px 0', fontSize: 12, color: 'var(--muted)' }}>
@@ -112,6 +209,15 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
             >
               {t('browser.retry')}
             </button>
+            {retry && <span style={{ fontSize: 12 }}>{t('browser.retrying')}</span>}
+            {page.trustable && (
+              <button
+                onClick={() => act({ do: 'trust' })}
+                style={{ height: 28, fontSize: 12, color: 'var(--text)', textDecoration: 'underline' }}
+              >
+                {t('browser.trust')}
+              </button>
+            )}
           </>
         ) : blank ? (
           <>

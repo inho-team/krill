@@ -62,7 +62,9 @@ test('로컬 화면은 탭을 열고 옮기고 닫으며, 바뀐 목록을 WebSo
   await l.opened
   await expect
     .poll(() => l.got.filter((m) => m.type === 'browser.changed'))
-    .toEqual([{ v: 1, type: 'browser.changed', available: true, pages: [], spaces: [] }])
+    .toEqual([
+      { v: 1, type: 'browser.changed', available: true, pages: [], spaces: [], downloads: [], search: 'google' },
+    ])
   const opened = await call<BrowserPage>('POST', P, { url: 'example.com' })
   expect(opened).toMatchObject({ status: 200, body: { id: 'me-p1', url: 'https://example.com/' } })
   await expect
@@ -80,6 +82,44 @@ test('로컬 화면은 탭을 열고 옮기고 닫으며, 바뀐 목록을 WebSo
     'close me-p1',
   ])
   l.ws.close()
+})
+
+test('찾기, 검색, 방문 기록, 받은 파일을 경로로 다룬다', async () => {
+  const { server, fake, call } = await rig()
+  server.browser.openMine('example.com')
+  fake.events.state('me-p1', { title: '예시', loading: false })
+  expect(await call('POST', `${P}/me-p1/act`, { do: 'find', text: '하늘' })).toMatchObject({
+    status: 200,
+    body: { active: 1, total: 3 },
+  })
+  expect((await call('POST', `${P}/me-p1/act`, { do: 'launch' })).status).toBe(400)
+  expect((await call('PUT', '/api/v1/browser/search', { engine: 'bing' })).status).toBe(200)
+  expect((await call('POST', `${P}/me-p1/navigate`, { url: '하늘 색' })).status).toBe(400)
+  expect((await call('POST', `${P}/me-p1/navigate`, { url: '하늘 색', typed: true })).status).toBe(200)
+  expect(fake.calls.at(-1)).toMatch(/^navigate me-p1 https:\/\/www\.bing\.com\/search/)
+  const H = '/api/v1/browser/history'
+  expect(await call('GET', `${H}?q=${encodeURIComponent('예시')}`)).toMatchObject({
+    body: { visits: [{ url: 'https://example.com/' }] },
+  })
+  await call('DELETE', `${H}?url=${encodeURIComponent('https://example.com/')}`)
+  expect((await call('GET', H)).body).toEqual({ visits: [] })
+  fake.events.downloads([{ id: 'd1', name: 'a', received: 1, total: 1, state: 'done' }])
+  expect((await call('POST', '/api/v1/browser/downloads/d1', { do: 'reveal' })).status).toBe(200)
+  expect((await call('POST', '/api/v1/browser/downloads/d2', { do: 'reveal' })).status).toBe(409)
+  await call('DELETE', `${P}/me-p1`)
+  expect((await call('POST', '/api/v1/browser/reopen')).body).toMatchObject({ page: { id: 'me-p2' } })
+})
+
+test('폰은 가져온 공간에서도 맥의 창과 파일을 건드리는 일을 시키지 못한다', async () => {
+  const { server, fake, call } = await rig()
+  const { from } = await phone(call)
+  const { id } = server.browserAgents.create({ name: '조사' })
+  const p = server.browser.openPage(id, 'https://example.com/')
+  await server.browserAgents.take(id, true)
+  for (const body of [{ do: 'devtools' }, { do: 'external' }, { do: 'trust' }, { do: 'view', id: 'tablet' }])
+    expect((await from('POST', `${P}/${p.id}/act`, body)).status).toBe(400)
+  expect((await from('POST', `${P}/${p.id}/act`, { do: 'forward' })).status).toBe(200)
+  expect(fake.calls.filter((c) => c.startsWith('act'))).toEqual([`act ${p.id} {"do":"forward"}`])
 })
 
 test('거절 이유를 코드로 답한다', async () => {
@@ -129,6 +169,12 @@ test('폰은 내 탭을 보지도 열지도 움직이지도 못한다', async ()
     ['DELETE', `${P}/me-p1`],
     ['POST', '/api/v1/browser/login/reset'],
     ['POST', `${P}/me-p1/pick`],
+    ['POST', `${P}/me-p1/act`, { do: 'forward' }],
+    ['GET', '/api/v1/browser/history'],
+    ['DELETE', '/api/v1/browser/history'],
+    ['POST', '/api/v1/browser/reopen'],
+    ['PUT', '/api/v1/browser/search', { engine: 'bing' }],
+    ['POST', '/api/v1/browser/downloads/d1', { do: 'reveal' }],
     ['POST', '/api/v1/browser/send', { hostId: 'h', sessionId: 's', text: '글' }],
   ] as const)
     expect((await from(method, path, body)).status).toBe(404)
