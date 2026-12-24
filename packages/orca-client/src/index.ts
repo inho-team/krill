@@ -28,6 +28,7 @@ export {
   assistantWorktree,
   closeTerminal,
   quickCommands,
+  changeTerminalBuffer,
   setPaneTitle,
   createTerminal,
   createTerminalAt,

@@ -296,6 +296,17 @@ export function createWsHandler(opts: WsOptions) {
           send({ v: 1, type: 'terminal.quickResult', hostId, reqId, commands })
           return
         }
+        case 'terminal.buffer': {
+          const { hostId, terminalId, reqId, action } = m
+          if (isDaemonTerminal(terminalId) || !opts.relay.attached(viewer, hostId, terminalId))
+            throw new Error('연결된 Orca 터미널이 아닙니다.')
+          const conn = opts.hosts.connection(hostId)
+          await opts.deps.changeTerminalBuffer(conn, terminalId, action)
+          if (opts.hosts.connection(hostId) !== conn) throw new Error('연결이 바뀌었습니다.')
+          await opts.relay.refresh(hostId, terminalId, 'buffer')
+          send({ v: 1, type: 'terminal.bufferDone', reqId, hostId, terminalId })
+          return
+        }
         case 'terminal.setPaneTitle': {
           const { reqId, hostId, terminalId } = m
           if (isDaemonTerminal(terminalId)) throw new Error('데몬 터미널에는 제목을 지정할 수 없습니다.')

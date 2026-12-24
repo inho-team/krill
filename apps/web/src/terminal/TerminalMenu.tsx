@@ -1,5 +1,6 @@
 import { QuickMenu } from './QuickMenu.js'
 import { Play } from 'lucide-react'
+import { resetInputModes } from './input-modes.js'
 import { QuoteMenu } from './QuoteMenu.js'
 import { quoteTargets } from './quote-targets.js'
 import { terminalQuote } from './terminal-quote.js'
@@ -11,6 +12,7 @@ import {
   Pencil,
   Clipboard,
   Copy,
+  RotateCcw,
   Eraser,
   Maximize2,
   MessageSquare,
@@ -113,6 +115,16 @@ export function TerminalMenu({
       window.removeEventListener('blur', dismiss)
     }
   }, [dismiss])
+  const changeBuffer = (action: 'clear' | 'reset') => {
+    if (action === 'clear') {
+      term.clear()
+      term.scrollToBottom()
+    } else {
+      const host = store.get().hosts.find((h) => h.id === pane.hostId)?.terminalHost
+      term.write(resetInputModes(host === 'windows' || host === 'cmd'))
+    }
+    void store.changeBuffer(pane, action).catch(() => store.notify(t('term.bufferLocal')))
+  }
   const copy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text)
@@ -320,7 +332,8 @@ export function TerminalMenu({
         </>
       )}
       <hr />
-      {row(Eraser, t('term.clear'), () => term.clear())}
+      {row(Eraser, t('term.clear'), () => changeBuffer('clear'))}
+      {row(RotateCcw, t('term.reset'), () => changeBuffer('reset'))}
     </div>,
     term.element?.closest('.kr') ?? document.body,
   )

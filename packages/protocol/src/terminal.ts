@@ -121,6 +121,13 @@ export const terminalClientMessages = [
       .max(1024)
       .regex(/^[^\r\n\0]*$/),
   }),
+  z.object({
+    v: z.literal(1),
+    type: z.literal('terminal.buffer'),
+    reqId: z.string(),
+    ...Ref,
+    action: z.enum(['clear', 'reset']),
+  }),
   z.object({ v: z.literal(1), type: z.literal('terminal.input'), ...Ref, data: z.string().max(1_000_000) }),
   z.object({ v: z.literal(1), type: z.literal('terminal.resize'), ...Ref, ...Size }),
   z.object({ v: z.literal(1), type: z.literal('terminal.detach'), ...Ref }),
@@ -152,6 +159,7 @@ export type TerminalServerMessage =
       conversation: TerminalConversation | null
     }
   | { v: 1; type: 'terminal.opened'; reqId: string; hostId: string; terminalId: string }
+  | { v: 1; type: 'terminal.bufferDone'; reqId: string; hostId: string; terminalId: string }
   | { v: 1; type: 'terminal.quickResult'; reqId: string; hostId: string; commands: QuickCommand[] }
   | { v: 1; type: 'terminal.paneTitle'; reqId: string; hostId: string; terminalId: string; title: string | null }
   | { v: 1; type: 'terminal.closed'; reqId: string }

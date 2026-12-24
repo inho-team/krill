@@ -914,6 +914,8 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         quick.set(m.hostId, commands)
         emit({ v: 1, type: 'terminal.quickResult', hostId: m.hostId, reqId: m.reqId, commands: [...commands] })
       }
+      if (m.type === 'terminal.buffer')
+        emit({ v: 1, type: 'terminal.bufferDone', reqId: m.reqId, hostId: m.hostId, terminalId: m.terminalId })
       if (m.type === 'terminal.setPaneTitle') {
         const { hostId, terminalId, reqId } = m
         const title = m.title.trim() || null
