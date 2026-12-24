@@ -1,7 +1,11 @@
+export function linkClick(event: MouseEvent) {
+  const modified = navigator.platform.startsWith('Mac') ? event.metaKey : event.ctrlKey
+  return modified && event.button === 0 && !event.altKey
+}
+
 /** 셸이 출력한 URL과 OSC 8 링크는 동일한 명시적 동작으로만 연다. */
 export function openTerminalLink(event: MouseEvent, uri: string) {
-  const modified = navigator.platform.startsWith('Mac') ? event.metaKey : event.ctrlKey
-  if (!modified || event.button !== 0 || event.altKey || !/^https?:\/\//i.test(uri)) return
+  if (!linkClick(event) || !/^https?:\/\//i.test(uri)) return
   let url: URL
   try {
     url = new URL(uri)

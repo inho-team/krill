@@ -910,7 +910,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           type: 'terminal.snapshot',
           hostId: m.hostId,
           terminalId: m.terminalId,
-          serialized: 'user@host st % ',
+          serialized: 'user@host st % ' + (chat?.terminalOutput ?? ''),
           cols: m.cols,
           rows: m.rows,
           ...(m.terminalId.startsWith('krill:') ? { answered: true as const, gap: true as const } : {}),

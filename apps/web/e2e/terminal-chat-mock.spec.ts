@@ -121,3 +121,26 @@ test('긴 대화를 닫았다가 열면 읽던 위치로 돌아간다', async ({
     .poll(() => scroll.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
     .toBeLessThanOrEqual(1)
 })
+
+test('터미널 파일 경로를 보조키로 눌러 해당 줄을 열고 원래 셸을 유지한다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en&chat=paths')
+  await page.locator('[data-kind="terminal"]').first().click()
+  const terminal = page.locator('[data-terminal]').first()
+  const original = await terminal.elementHandle()
+  await expect(terminal).toContainText('mac-mini.md:2:4')
+  const screen = terminal.locator('.xterm-screen')
+  const row = terminal.locator('.xterm-rows > div').first()
+  const pos = { x: 215, y: (await row.boundingBox())!.height / 2 }
+  await screen.hover({ position: pos })
+  await screen.click({ position: pos })
+  const file = page.locator('[data-file-view="docs/install/mac-mini.md"]')
+  await expect(file).toHaveCount(0)
+  await screen.click({
+    position: pos,
+    modifiers: [(await page.evaluate(() => navigator.platform.startsWith('Mac'))) ? 'Meta' : 'Control'],
+  })
+  await expect(file.locator('[data-line="2"]')).toHaveCount(1)
+  await page.locator('[data-kind="terminal"]').first().click()
+  await expect(terminal).toBeVisible()
+  expect(await terminal.evaluate((el, old) => el === old, original)).toBe(true)
+})

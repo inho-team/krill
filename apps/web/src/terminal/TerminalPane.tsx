@@ -1,5 +1,6 @@
 import { TerminalChat, useTerminalChat } from './TerminalChat.js'
 import { WebLinksAddon } from '@xterm/addon-web-links'
+import { registerFileLinks } from './terminal-files.js'
 import { openTerminalLink } from './terminal-links.js'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
@@ -57,7 +58,7 @@ export function TerminalPane({ store, pane, active = true, focus, mobile, phone,
   const sendRef = useRef<(d: string) => void>(() => {})
   const finishRef = useRef<() => void>(() => {})
   // 제목이 바뀌어도 터미널을 다시 만들지 않도록 id만 쓴다.
-  const { hostId, terminalId } = pane
+  const { hostId, terminalId, worktreeId } = pane
   const { settings, light } = usePitterSettings()
   // 모바일은 시안대로 12px 고정, 데스크톱은 설정 글꼴·크기.
   const font = mobile ? { fontFamily: terminalFontOf(settings).fontFamily, fontSize: 12 } : terminalFontOf(settings)
@@ -94,6 +95,7 @@ export function TerminalPane({ store, pane, active = true, focus, mobile, phone,
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.loadAddon(new WebLinksAddon(openTerminalLink))
+    const clearFiles = registerFileLinks(term, store, hostId, terminalId, worktreeId)
     term.open(el)
     /** 칸에 맞는 크기를 잰다. 폰 크기로 쓰는 krill 터미널은 그 크기로 두고, 되돌릴 크기만 알린다. */
     const measure = () => {
@@ -150,10 +152,11 @@ export function TerminalPane({ store, pane, active = true, focus, mobile, phone,
       batcher.flush()
       onData.dispose()
       session.dispose()
+      clearFiles()
       term.dispose()
       termRef.current = null
     }
-  }, [store, hostId, terminalId, mobile, phone, applyLatch])
+  }, [store, hostId, terminalId, worktreeId, mobile, phone, applyLatch])
 
   useEffect(() => {
     if (focus && !chat.open) termRef.current?.focus()

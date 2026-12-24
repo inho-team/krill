@@ -171,3 +171,25 @@ test('웹 주소는 일반 클릭으로 열리지 않고 보조키를 누르면 
   })
   await expect(page.locator('body')).toHaveAttribute('data-link', 'https://example.org/path')
 })
+
+test('실제 셸의 상대 경로를 눌러 시험 워크트리 파일의 두 번째 줄로 이동한다', async ({ page }) => {
+  test.skip(windows, '시험 파일은 POSIX 셸에서 만든다.')
+  await openScratchTerminal(page)
+  await run(page, "printf 'first\\nsecond\\n' > pitter-link-probe.txt && clear && echo pitter-link-probe.txt:2:1")
+  const row = page
+    .locator('.xterm-rows > div')
+    .filter({ hasText: /^pitter-link-probe[.]txt:2:1\s*$/ })
+    .first()
+  await expect(row).toBeVisible()
+  const screen = page.locator('.xterm-screen').last()
+  const box = (await row.boundingBox())!
+  const position = { x: 51, y: box.y - (await screen.boundingBox())!.y + box.height / 2 }
+  await screen.hover({ position })
+  await screen.click({
+    position,
+    modifiers: [(await page.evaluate(() => navigator.platform.startsWith('Mac'))) ? 'Meta' : 'Control'],
+  })
+  const file = page.locator('[data-file-view="pitter-link-probe.txt"]')
+  await expect(file).toContainText('second')
+  await expect(file.locator('[data-line="2"]')).toHaveCount(1)
+})
