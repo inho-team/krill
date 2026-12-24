@@ -11,3 +11,5 @@ export const BROWSER_PLACE = 'pitter:browser:place'
 export const BROWSER_CAPTURE = 'pitter:browser:capture'
 /** 화면 → main: 세션 토큰(동기). 실행 인자로 넘기면 프로세스 목록에 보인다. */
 export const TOKEN_GET = 'pitter:token:get'
+export const NETWORK_GET = 'pitter:network:get'
+export const NETWORK_SET = 'pitter:network:set'

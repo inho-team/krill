@@ -8,6 +8,7 @@ import { agoText, barEngines, chipTitle } from '../settings/usage-text.js'
 import { CupIcon, OpenTerminalsIcon, PlugIcon, RefreshIcon } from '../theme/icons.js'
 
 type Props = {
+  floating?: React.ReactNode
   openTerminals: number
   remoteConnected: number
   /** 칩에 보일 기기의 사용량(이 컴퓨터, 없으면 처음 연결된 기기). */
@@ -21,6 +22,7 @@ type Props = {
 
 /** 상태 표시줄(h34, 4.0.6절): 사용량 칩·새로고침 | caffeinate, 열린 터미널, 원격 기기. 실행 중 서버는 브라우저 탭 묶음. */
 export function StatusBar({
+  floating,
   openTerminals,
   remoteConnected,
   usage,
@@ -113,6 +115,7 @@ export function StatusBar({
         </span>
       )}
       <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
+        {floating}
         {caffeinate.available && (
           <button
             title={t(caffeinate.on ? 'caffeinate.on' : 'caffeinate.off')}

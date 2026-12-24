@@ -414,6 +414,7 @@ declare global {
         capture(pageId: string): Promise<string>
       }
       /** 잠자기 막기(데스크톱 앱만). */
+      network?: { get(): Promise<NetworkState>; save(value: NetworkState['settings']): Promise<NetworkState | null> }
       caffeinate?: { get(): Promise<boolean>; set(on: boolean): Promise<boolean> }
       /** 원격 데스크톱(Windows): 맥북 krill에 붙은 창. */
       remote?: boolean
@@ -896,4 +897,9 @@ export function createHttpClient(
       cancel: (runId) => call(`/api/v1/runs/${encodeURIComponent(runId)}/cancel`, { method: 'POST' }),
     },
   }
+}
+
+export type NetworkState = {
+  settings: { electronHttp1CompatibilityMode: boolean; httpProxyUrl: string; httpProxyBypassRules: string }
+  restart: boolean
 }

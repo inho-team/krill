@@ -1,3 +1,4 @@
+import { desktopNetwork } from './network.js'
 // krill 데스크톱 앱. main 안에서 krill 서버를 띄우고 창 하나로 화면을 연다.
 import { googleAuth } from './google-auth.js'
 import { GoogleCalendar, startPitterServer, type PitterServer } from '@pitter/server'
@@ -23,6 +24,8 @@ import type { Cipher } from './login-store.js'
 import {
   BROWSER_CAPTURE,
   BROWSER_PLACE,
+  NETWORK_GET,
+  NETWORK_SET,
   CAFFEINATE_GET,
   CAFFEINATE_SET,
   COMMAND_CHANNEL,
@@ -105,6 +108,7 @@ const asset = (name: string) =>
   app.isPackaged ? join(process.resourcesPath, 'assets', name) : join(here, '../assets', name)
 // 원격 모드(Windows): 서버 없이 맥북 krill의 외부 주소에 붙는다(설계 3절, 서버는 맥북).
 const remote = isRemoteMode(process.platform, process.env)
+const network = remote ? undefined : desktopNetwork(join(app.getPath('userData'), 'network.json'), app.commandLine)
 const remoteFile = () => join(app.getPath('userData'), 'remote.json')
 let remoteUrl: string | undefined
 const connectPage = (q?: Record<string, string>) => {
@@ -379,6 +383,8 @@ void app.whenReady().then(async () => {
   ipcMain.handle(BROWSER_CAPTURE, (e, pageId: unknown) => (fromPitter(e) ? browser?.capture(pageId) : '') ?? '')
   // 에이전트 공간을 여는 명령은 2단계에서 생긴다. 시험 창에서만 서비스를 꺼내 확인한다.
   if (hidden) Object.assign(globalThis, { pitterBrowser: server.browser, pitterAgents: server.browserAgents })
+  ipcMain.handle(NETWORK_GET, (e) => (fromPitter(e) ? network?.get() : undefined))
+  ipcMain.handle(NETWORK_SET, (e, value: unknown) => (fromPitter(e) ? network?.save(value) : undefined))
   ipcMain.handle(CAFFEINATE_GET, () => caffeinate.get())
   ipcMain.handle(CAFFEINATE_SET, (_e, on: unknown) => caffeinate.set(on === true))
   Menu.setApplicationMenu(buildMenu(send, ko(), { browser: true, update }))

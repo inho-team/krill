@@ -1,3 +1,6 @@
+import { Privacy } from './Privacy.js'
+import { DevTools } from './DevTools.js'
+import { Advanced } from './Advanced.js'
 import { ToolPage } from '@pitter/protocol'
 import { FontPanel } from './FontPanel.js'
 import { SetupGuide } from './SetupGuide.js'
@@ -25,6 +28,7 @@ import { FONTS, terminalFontOf } from './appearance.js'
 export type { SettingsSection } from './SettingsNav.js'
 
 type Props = {
+  floating?: ReactNode
   section: SettingsSection
   onSection(s: SettingsSection): void
   onClose(): void
@@ -196,6 +200,10 @@ export function SettingsDialog(props: Props) {
               gap: 14,
             }}
           >
+            {section === 'floating' && props.floating}
+            {section === 'privacy' && props.local && <Privacy hosts={hosts} version={version} />}
+            {import.meta.env.DEV && section === 'dev' && props.local && <DevTools />}
+            {section === 'advanced' && <Advanced />}
             {section === 'general' && <General {...props} />}
             {section === 'terminal' && <TerminalSettings />}
             {(section === 'editor' || section === 'conversation' || section === 'review' || section === 'terminal') && (

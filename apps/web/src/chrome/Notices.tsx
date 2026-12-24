@@ -6,9 +6,11 @@ import { CloseIcon } from '../theme/icons.js'
 export function Notices({
   notices,
   onDismiss,
+  actions,
   bottom = 42,
 }: {
-  notices: Notice[]
+  actions?: React.ReactNode
+  notices: (Notice & { tone?: 'info' | 'success' | 'error' })[]
   onDismiss(id: string): void
   bottom?: number
 }) {
@@ -25,13 +27,13 @@ export function Notices({
         display: 'flex',
         flexDirection: 'column',
         gap: 8,
-        width: 360,
+        width: 'min(360px, calc(100vw - 32px))',
       }}
     >
       {notices.slice(-3).map((n) => (
         <div
           key={n.id}
-          role="alert"
+          role={!n.tone || n.tone === 'error' ? 'alert' : 'status'}
           style={{
             display: 'flex',
             gap: 8,
@@ -39,6 +41,7 @@ export function Notices({
             borderRadius: 10,
             background: 'var(--menu)',
             border: '1px solid var(--redline)',
+            borderColor: n.tone === 'info' ? 'var(--blue)' : n.tone === 'success' ? 'var(--green)' : 'var(--redline)',
             boxShadow: '0 12px 32px rgba(0,0,0,.35)',
           }}
         >
@@ -51,6 +54,7 @@ export function Notices({
             <span className="mono" style={{ fontSize: 11.5, color: 'var(--text4)', wordBreak: 'break-word' }}>
               {n.message}
             </span>
+            {actions}
           </div>
           <button
             aria-label={t('error.dismiss')}

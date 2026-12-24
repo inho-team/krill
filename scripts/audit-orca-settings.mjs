@@ -203,6 +203,10 @@ for (const name of [
   port('workspaceCleanupPolicy.' + name, 'Orca 자동 정리', name)
 port('providerAccountOrder', 'Orca 기기별', 'AI 계정 전환 / Claude, Codex')
 port('pausedAccounts', 'Orca 기기별', 'AI 계정 전환 / Claude, Codex, OpenCode, Devin')
+for (const key of ['floatingTerminalEnabled', 'floatingTerminalTriggerLocation', 'floatingTerminalCwd'])
+  port(key, 'Pitter 플로팅 작업 공간', key === 'floatingTerminalCwd' ? '등록된 작업 공간' : key)
+for (const key of ['electronHttp1CompatibilityMode', 'httpProxyUrl', 'httpProxyBypassRules'])
+  port(key, 'Pitter 데스크톱', key)
 port('terminalQuickCommands', 'Orca 빠른 명령', 'quick')
 port('voice.enabled', 'Orca 모델 사용 시 활성화', 'speech.use')
 port('voice.sttModel', 'Orca 받아쓰기', 'speech.use')
@@ -400,7 +404,10 @@ const destinations = {
     '메시지 표시, 전송 키, 대기열과 유휴 동작을 설정한다. 활동 내역 표시는 일부만 제공한다.',
   ],
   input: ['일반, 키보드 단축키', '줄바꿈과 전송 키를 설정한다. 전체 입력 정책은 남아 있다.'],
-  'floating-workspace': ['', '독립 창의 동작과 배치 설정이 남아 있다.'],
+  'floating-workspace': [
+    '플로팅 작업 공간',
+    '패널 사용 여부, 버튼 위치와 시작할 작업 공간을 기기별로 저장한다. 임의 폴더 선택과 브라우저 탭은 남아 있다.',
+  ],
   terminal: [
     '터미널',
     '내장 테마 31개, 밝은 모드별 색상, 창 분할, 스크롤과 포인터를 설정한다. 프로필과 셸 설정은 남아 있다.',
@@ -415,9 +422,15 @@ const destinations = {
     '개발자 권한',
     '컴퓨터 제어의 손쉬운 사용과 화면 기록 권한을 조회한다. 마이크, 카메라, 디스크, 네트워크와 권한 복구는 남아 있다.',
   ],
-  privacy: ['', '진단 정보와 개인 정보 수집 정책 설정이 남아 있다.'],
-  advanced: ['', '런타임과 개발 도구의 고급 설정이 남아 있다.'],
-  dev: ['', '개발 전용 화면은 연결하지 않았다.'],
+  privacy: [
+    '개인정보와 진단',
+    '연결 상태를 집계한 진단 파일을 검토, 저장, 폐기한다. Orca의 원격 통계 공유 제어와 지원팀 전송은 제공하지 않는다.',
+  ],
+  advanced: [
+    '고급 설정',
+    '로컬 데스크톱에서 HTTP/1.1 호환 모드와 프록시, 예외 호스트를 설정한다. 자격 증명과 터미널 자식 프로세스는 지원하지 않는다.',
+  ],
+  dev: ['개발자 도구', '개발 모드에서 알림 여섯 종류와 버튼을 미리 본다. 로그인 상태 시뮬레이션은 남아 있다.'],
   voice: ['음성 받아쓰기', '모델 다운로드와 선택을 제공한다. 마이크, 언어, 사전과 음성 정리는 남아 있다.'],
   shortcuts: ['키보드 단축키', 'Pitter 명령 23개를 편집한다. 원본 명령별 대응은 shortcuts.tsv에서 확인한다.'],
   stats: ['연결된 AI', '연결별 사용량을 표시한다. 전체 사용 이력과 비용 통계는 남아 있다.'],

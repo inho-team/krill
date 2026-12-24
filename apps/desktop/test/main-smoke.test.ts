@@ -89,6 +89,23 @@ test('묶은 pitter 명령이 켜진 앱의 티켓을 만들고 읽는다', asyn
   expect(await pitter('ticket', 'update', 'KRL-1', '--status', 'review')).toBe('KRL-1  review  앱 시험  미배정\n')
 })
 
+test('로컬 창이 고급 설정을 저장하고 재시작 전 원래 값으로 되돌린다', async () => {
+  const win = await app.firstWindow()
+  const result = await win.evaluate(async () => {
+    type State = { settings: { electronHttp1CompatibilityMode: boolean }; restart: boolean }
+    const { network } = (
+      window as unknown as {
+        pitter: { network: { get(): Promise<State>; save(value: State['settings']): Promise<State> } }
+      }
+    ).pitter
+    const initial = await network.get()
+    const next = await network.save({ ...initial.settings, electronHttp1CompatibilityMode: true })
+    const restored = await network.save(initial.settings)
+    return [next.restart, restored.restart]
+  })
+  expect(result).toEqual([true, false])
+})
+
 test('closing window keeps process alive in tray', async () => {
   const win = await app.firstWindow()
   const before = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.id))

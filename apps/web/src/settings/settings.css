@@ -258,6 +258,7 @@
   flex: 1;
   min-width: 0;
 }
+.prefs-list input[type='text'],
 .project-field input {
   max-width: 100%;
   border: 1px solid var(--line2);
@@ -527,4 +528,36 @@
   width: fit-content;
   border-radius: 4px;
   padding: 3px 8px;
+}
+.prefs-list input[type='text'] {
+  width: min(245px, 100%);
+}
+.report-preview {
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  overflow: auto;
+}
+.prefs-title a {
+  color: var(--blue);
+  font-size: 13px;
+}
+.notice-samples {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.notice-samples button {
+  border: 1px solid var(--line2);
+  border-radius: 7px;
+  padding: 7px 12px;
+  font-size: 13px;
+  background: var(--surface);
+  color: var(--text);
+}
+.notice-samples button:hover {
+  background: var(--active);
 }

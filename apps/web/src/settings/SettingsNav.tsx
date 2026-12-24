@@ -58,6 +58,10 @@ const pages = {
   automations: { icon: LayersIcon, items: ['toolPause', 'toolResume'] },
   ssh: { icon: TerminalIcon, items: ['toolConnect'] },
   account: { icon: AgentIcon, items: ['organization'] },
+  privacy: { icon: FileIcon, items: ['diagnostics', 'telemetry', 'createReport'] },
+  dev: { icon: WrenchIcon, items: ['testNotices', 'devAction', 'devDelete', 'devBehind'] },
+  advanced: { icon: WrenchIcon, items: ['network', 'http1', 'proxy', 'proxyBypass'] },
+  floating: { icon: LayersIcon, items: ['floatEnable', 'floatPosition', 'floatStart'] },
   quick: { icon: TerminalIcon, items: ['quickShell', 'quickPrompt', 'quickEnter', 'quickAdd'] },
   cleanup: {
     icon: LayersIcon,
@@ -90,8 +94,8 @@ const pages = {
 } as const
 export type SettingsSection = keyof typeof pages
 const groups = [
-  ['app', ['general', 'fonts', 'notifications', 'guide']],
-  ['workspace', ['conversation', 'terminal', 'quick', 'editor', 'review', 'shortcuts']],
+  ['app', ['general', 'fonts', 'notifications', 'guide', 'privacy', 'advanced', 'dev']],
+  ['workspace', ['conversation', 'terminal', 'floating', 'quick', 'editor', 'review', 'shortcuts']],
   [
     'tools',
     ['plugins', 'mcp', 'profiles', 'automations', 'ssh', 'account', 'integrations', 'links', 'permissions', 'emulator'],
@@ -160,10 +164,14 @@ export function SettingsNav({
     .map(([name, ids]) => ({
       name,
       rows: ids.flatMap((id) => {
+        if (id === 'dev' && (!import.meta.env.DEV || !local)) return []
         if (
           (name === 'tools' ||
             id === 'providers' ||
             id === 'guide' ||
+            id === 'privacy' ||
+            id === 'advanced' ||
+            id === 'floating' ||
             id === 'quick' ||
             id === 'cleanup' ||
             id === 'launch' ||

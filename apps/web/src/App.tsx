@@ -59,6 +59,7 @@ import { COMMIT_FIELD, GitPanel } from './git/GitPanel.js'
 import { useGit } from './git/useGit.js'
 import { useI18n, type Lang } from './i18n/index.js'
 import { primaryUsage } from './settings/appearance.js'
+import { useFloatingWorkspace } from './settings/FloatingWorkspace.js'
 import { SettingsDialog, type SettingsSection } from './settings/SettingsDialog.js'
 import { useOpenSpace } from './pwa/open-space.js'
 import { usePitterSettings } from './settings/SettingsProvider.js'
@@ -387,6 +388,15 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       })),
     [hosts, trees],
   )
+  const floating = useFloatingWorkspace(
+    store,
+    spaces.filter((s) => hosts.some((h) => h.id === s.hostId && h.state === 'connected')),
+    tabs,
+    activeTabId,
+    selected,
+    () => openSettings('floating'),
+  )
+  const overlay = who?.kind !== 'device' ? floating.shown : undefined
   const openMember = (id: string) => {
     if (store.openMember(id) === 'no-worktree') store.notify(new Error(t('menu.noWorktree')))
   }
@@ -677,7 +687,17 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               </div>
             ) : (
               tabs.map((tab) => (
-                <div key={tab.id} style={{ flex: 1, minHeight: 0, display: tab.id === activeTabId ? 'flex' : 'none' }}>
+                <div
+                  key={tab.id}
+                  inert={tab.id === overlay?.behind && tab.id !== activeTabId}
+                  className={overlay?.id === tab.id ? 'float-panel' : undefined}
+                  style={{
+                    flex: 1,
+                    minHeight: 0,
+                    display: tab.id === activeTabId || tab.id === overlay?.behind ? 'flex' : 'none',
+                  }}
+                >
+                  {overlay?.id === tab.id ? floating.header : null}
                   {renderTab?.(tab, tab.id === activeTabId)}
                 </div>
               ))
@@ -907,7 +927,9 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           )}
         </div>
       </div>
+      {who?.kind !== 'device' && floating.corner}
       <StatusBar
+        floating={who?.kind !== 'device' && floating.status}
         openTerminals={openTerminals}
         remoteConnected={remoteConnected}
         usage={primaryUsage(hosts, usage.usage)}
@@ -1009,6 +1031,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       )}
       {settingsAt && (
         <SettingsDialog
+          floating={floating.settings}
           section={settingsAt}
           onSection={setSettingsAt}
           onClose={() => setSettingsAt(undefined)}
