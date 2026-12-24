@@ -1,9 +1,12 @@
-import { useLocalSearchParams } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
+import { View } from 'react-native'
 import { useConnection } from '../../../src/connection/provider'
 import { t } from '../../../src/i18n'
-import { findWorktree, spacesView, type BotRow, sessionStatus } from '../../../src/state/views'
-import { BotLine, Card, Note, Row, Screen, SectionTitle } from '../../../src/ui/parts'
+import { findWorktree, sessionRow, spacesView, type BotRow } from '../../../src/state/views'
+import { BotLine } from '../../../src/ui/bot-line'
+import { Button, Card, Note, Row, Screen, SectionTitle } from '../../../src/ui/parts'
 import { Text } from '../../../src/ui/theme'
+import { SIZES } from '../../../src/ui/tokens'
 import { useNow } from '../../../src/ui/use-now'
 
 export default function Worktree() {
@@ -19,21 +22,19 @@ export default function Worktree() {
     )
   const space = spacesView(lists).find((s) => s.host.id === host)
   const w = space?.repos.flatMap((r) => r.worktrees).find((x) => x.id === id)
-  const rows: BotRow[] = (w?.sessions ?? []).map((s) => ({
-    key: s.sessionId,
-    name: s.title || s.agent,
-    lead: false,
-    status: sessionStatus(lists, s),
-    ...(s.lastMessage ? { text: s.lastMessage } : {}),
-    at: s.updatedAt,
-    session: { hostId: host, sessionId: s.sessionId },
-  }))
+  // 컴퓨터와 브랜치는 머리에 있다.
+  const rows: BotRow[] = (w?.sessions ?? []).map((s) => {
+    const { host: _host, branch: _branch, ...row } = sessionRow(lists, s)
+    return row
+  })
   const terminals = found.worktree.terminals
   return (
-    <Screen back linked title={found.worktree.displayName || found.worktree.branch}>
-      <Text kind="location" color="muted">
-        {[space?.host.name, found.repo.name, found.worktree.branch].filter(Boolean).join(' · ')}
-      </Text>
+    <Screen
+      back
+      linked
+      title={found.worktree.displayName || found.worktree.branch}
+      subtitle={[space?.host.name, found.repo.name, found.worktree.branch].filter(Boolean).join(' · ')}
+    >
       <SectionTitle>{t('detail.sessions')}</SectionTitle>
       {rows.length === 0 && (
         <Text kind="support" color="muted">
@@ -43,6 +44,12 @@ export default function Worktree() {
       {rows.map((r) => (
         <BotLine key={r.key} row={r} now={now} />
       ))}
+      <View style={{ marginTop: SIZES['space.3'] }}>
+        <Button
+          label={t('bots.assign')}
+          onPress={() => router.push({ pathname: '/new', params: { host, worktree: id } })}
+        />
+      </View>
       {terminals.length > 0 && (
         <>
           <SectionTitle>{t('detail.terminals')}</SectionTitle>

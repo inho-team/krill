@@ -1,11 +1,12 @@
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import Constants from 'expo-constants'
-import { useRef, useState, type ComponentProps, type ComponentRef } from 'react'
+import { useRef, useState, type ComponentRef } from 'react'
 import { Platform, TextInput, View } from 'react-native'
 import { RequestFailed } from '../src/connection/api'
 import { readPairLink, readTyped, type PairTarget } from '../src/connection/pair-link'
 import { useConnection } from '../src/connection/provider'
 import { t } from '../src/i18n'
+import { Field } from '../src/ui/field'
 import { Button, Note, Screen } from '../src/ui/parts'
 import { Text, useColors } from '../src/ui/theme'
 import { SIZES } from '../src/ui/tokens'
@@ -14,39 +15,6 @@ const GAP = SIZES['space.4']
 /** Android는 이 종류여야 한글 자판을 쓰던 사람에게도 영문 자판을 연다. iOS는 칸에 맞는 영문 자판이 따로 있다. */
 const LATIN = Platform.OS === 'android' ? 'visible-password' : undefined
 const options = { allowHttp: __DEV__ }
-
-type FieldProps = ComponentProps<typeof TextInput> & { label: string; hint?: string }
-
-function Field({ label, hint, ...input }: FieldProps) {
-  const colors = useColors()
-  return (
-    <View style={{ gap: SIZES['space.2'] }}>
-      <Text kind="section">{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        placeholderTextColor={colors.muted}
-        autoCorrect={false}
-        {...input}
-        style={{
-          minHeight: SIZES['size.touch'],
-          paddingHorizontal: SIZES['space.3'],
-          paddingVertical: SIZES['space.3'],
-          borderWidth: 1,
-          borderColor: colors.lineControl,
-          borderRadius: SIZES['radius.control'],
-          backgroundColor: colors.card,
-          color: colors.strong,
-          fontSize: 16,
-        }}
-      />
-      {hint && (
-        <Text kind="support" color="muted">
-          {hint}
-        </Text>
-      )}
-    </View>
-  )
-}
 
 function Problem({ children }: { children?: string | undefined }) {
   if (!children) return null

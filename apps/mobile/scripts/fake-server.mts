@@ -1,15 +1,22 @@
 // 앱을 시뮬레이터에서 볼 때 붙는 시험용 서버. 실제 pitter 서버 코드에 가짜 orca를 붙인다. 실사용 orca와 설정은 건드리지 않는다.
 // 실행: pnpm --filter @pitter/mobile fake-server
-// 조작: curl -X POST http://127.0.0.1:47990/<code|revoke|need|calm|cut|join>
+// 조작: curl -X POST http://127.0.0.1:47990/<code|revoke|need|calm|cut|join|ask|mute>
+// 대화는 아래 talks에 있다. 승인 하나를 허용하면 바로 다음 승인이 온다(두 번 누름 확인).
 import { mkdtempSync } from 'node:fs'
 import { createServer, type IncomingMessage } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AgentSummary, DeviceSummary, TeamsSnapshot } from '@pitter/protocol'
+import {
+  isPendingAsk,
+  type AgentItem,
+  type AgentSummary,
+  type DeviceSummary,
+  type TeamsSnapshot,
+} from '@pitter/protocol'
 import WebSocket from 'ws'
 import { startPitterServer } from '../../../packages/server/src/index.js'
 import { fakeOrca } from '../../../packages/server/test/fake-orca.js'
-import { members, sessions, teams, tickets, trees } from '../test/fixture.js'
+import { approvalItem, members, sessions, talks, teams, tickets, trees } from '../test/fixture.js'
 
 const APP_PORT = 47991
 const CONTROL_PORT = 47990
@@ -17,7 +24,93 @@ const TOKEN = 'fake-server'
 const NAMES = ['laptop', 'pc'] as const
 
 let nextSession = ''
-const fake = fakeOrca({ createAgentSession: async () => ({ sessionId: nextSession, fence: 1 }) as never })
+let opened = 0
+/** 켜면 컴퓨터가 답하지 않는다. 됐는지 모르는 요청을 본다. */
+let mute = false
+const silent = () => new Promise<never>(() => undefined)
+const started: Pick<AgentSummary, 'sessionId' | 'worktreeId' | 'agent' | 'title'>[] = []
+const store = new Map(Object.entries(talks()))
+const talkOf = (id: string): AgentItem[] => {
+  const all = store.get(id) ?? []
+  store.set(id, all)
+  return all
+}
+const working = new Set(['release'])
+const push = (id: string, item: AgentItem) => {
+  const all = talkOf(id)
+  const at = all.findIndex((x) => x.id === item.id)
+  if (at < 0) all.push(item)
+  else all[at] = item
+  for (const s of fake.agentStreams)
+    if (s.sessionId === id && !s.closed) s.sink.onBatch({ items: [item], removed: [], working: working.has(id) })
+}
+/** 답이 다 풀린 세션은 다시 일한다. */
+const settle = () => publish((s) => s)
+const fake = fakeOrca({
+  createAgentSession: async (_c: unknown, a: { text: string; worktreeId: string; agent: string }) => {
+    const sessionId = nextSession || `new-${++opened}`
+    if (!nextSession) {
+      started.push({
+        sessionId,
+        worktreeId: a.worktreeId,
+        agent: a.agent,
+        title: a.text.split('\n').at(-1)!.slice(0, 40),
+      })
+      talkOf(sessionId).push({ id: 'u0', revision: 1, kind: 'user', text: a.text })
+      setTimeout(() => settle(), 50)
+    }
+    return { sessionId, fence: 1 } as never
+  },
+  openAgentStream: async (_c, sessionId, sink) => {
+    const s = { sessionId, sink, closed: false }
+    fake.agentStreams.push(s)
+    setTimeout(
+      () => sink.onPage({ items: [...talkOf(sessionId)], fence: 1, working: working.has(sessionId) } as never),
+      150,
+    )
+    return { close: () => (s.closed = true) } as never
+  },
+  sendAgentMessage: async (_c, id, _f, text) => {
+    if (mute) return silent()
+    const n = talkOf(id).length
+    push(id, { id: `said${n}`, revision: 1, kind: 'user', text })
+    working.add(id)
+    push(id, { id: `reply${n}`, revision: 1, kind: 'assistant', text: '**확인**했어요. ' })
+    settle()
+    setTimeout(() => {
+      working.delete(id)
+      push(id, { id: `reply${n}`, revision: 2, kind: 'assistant', text: `**확인**했어요. 받은 말: ${text}` })
+      settle()
+    }, 4000)
+    return { fence: 1 } as never
+  },
+  stopAgent: async (_c, id) => {
+    working.delete(id)
+    push(id, { id: `t${talkOf(id).length}`, revision: 1, kind: 'turn', label: 'interrupted' })
+    settle()
+    return undefined as never
+  },
+  respondApproval: async (_c, id, _f, a) => {
+    if (mute) return silent()
+    const item = talkOf(id).find((x) => x.id === a.itemId)!
+    console.log(`승인 ${id}/${a.itemId} → ${a.optionId}`)
+    push(id, {
+      ...item,
+      revision: item.revision + 1,
+      approval: { ...item.approval!, state: 'resolved', selected: a.optionId },
+    })
+    settle()
+    return undefined as never
+  },
+  respondQuestion: async (_c, id, _f, a) => {
+    if (mute) return silent()
+    const item = talkOf(id).find((x) => x.id === a.itemId)!
+    console.log(`답 ${id}/${a.itemId} → ${JSON.stringify(a.answers)}`)
+    push(id, { ...item, revision: item.revision + 1, ask: { ...item.ask!, state: 'resolved', answers: a.answers } })
+    settle()
+    return undefined as never
+  },
+})
 // 어느 기기인지 접속 주소로 구분한다.
 fake.deps.pairFromCode = async (code) => ({
   connection: { endpoint: `ws://${code.split('?')[1]}` } as never,
@@ -115,13 +208,26 @@ for (const x of tickets)
     assigneeId: x.assigneeId ? made.get(x.assigneeId) : null,
   })
 
+/** 기다리는 항목이 있으면 답 필요, 일하면 진행 중이다. */
+const statusOf = (s: AgentSummary) =>
+  talkOf(s.sessionId).some(isPendingAsk) ? 'attention' : working.has(s.sessionId) ? 'working' : 'idle'
 const publish = (change: (s: AgentSummary) => AgentSummary = (s) => s) => {
   const all = sessions(Date.now())
   for (const name of NAMES)
     fake.statusSubs
       .findLast((s) => s.hostId === ids[name] && !s.closed)
-      ?.sink.onSnapshot(all[name]!.map((s) => change({ ...s, hostId: ids[name]! })))
+      ?.sink.onSnapshot(
+        [
+          ...all[name]!,
+          ...started
+            .filter(
+              (s) => trees[name]!.some((r) => r.worktrees.some((w) => w.id === s.worktreeId)) && name === 'laptop',
+            )
+            .map((s) => ({ ...s, hostId: name, status: 'idle' as const, updatedAt: Date.now() })),
+        ].map((s) => change({ ...s, hostId: ids[name]!, status: statusOf(s) })),
+      )
 }
+nextSession = ''
 publish()
 
 // 주소에서 받은 이름으로 고르므로 정해 둔 조작만 부르게 Map으로 둔다.
@@ -137,6 +243,14 @@ const actions = new Map<string, () => unknown>(
     need: () =>
       publish((s) => (s.sessionId === 'release' ? { ...s, status: 'attention', lastMessage: 'push할까요?' } : s)),
     calm: () => publish((s) => (s.status === 'attention' ? { ...s, status: 'idle' } : s)),
+    /** 릴리스 세션에 승인 두 개를 잇달아 올린다. */
+    ask: () => {
+      const n = talkOf('release').length
+      push('release', approvalItem(`p${n}`, 'git push origin release', 'git push origin docs/release-0.3.1-result'))
+      push('release', approvalItem(`q${n}`, 'rm -rf dist', 'rm -rf dist && pnpm build'))
+      settle()
+    },
+    mute: () => ({ mute: (mute = !mute) }),
     /** 앱이 붙는 포트를 닫고 다시 연다. */
     cut: () => call('PATCH', '/remote', { enabled: false }),
     join: () => call('PATCH', '/remote', { enabled: true }),

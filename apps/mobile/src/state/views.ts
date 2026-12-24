@@ -19,6 +19,8 @@ export type SessionRef = { hostId: string; sessionId: string }
 
 export type BotRow = {
   key: string
+  /** Bot이면 그 id. 세션이 없어도 일을 맡길 수 있다. */
+  memberId?: string
   name: string
   /** 얼굴 그림의 바탕. 없으면 회색이다. */
   color?: string
@@ -31,10 +33,33 @@ export type BotRow = {
   host?: string
   branch?: string
   session?: SessionRef
+  /** 터미널에서 도는 에이전트. 대화와 질문이 터미널 화면에만 있다. */
+  terminal?: true
 }
 
 export type BotSection = { key: string; kind: 'team' | 'teamless' | 'loose'; name?: string; rows: BotRow[] }
 export type BotsView = { assistant?: BotRow; sections: BotSection[]; needs: number }
+
+/** 세션을 부르는 이름과 있는 곳. 비서는 이름이 따로 있어 assistant만 알린다. */
+export function whoIs(l: Lists, ref: SessionRef): { name: string; assistant: boolean; host?: string; branch?: string } {
+  const same = (b?: SessionRef) => b?.hostId === ref.hostId && b.sessionId === ref.sessionId
+  const s = findSession(l, ref)
+  return {
+    name: l.teams?.members.find((m) => same(m.session))?.name ?? (s ? s.title || s.agent : ''),
+    assistant: same(l.teams?.assistant),
+    ...(s ? place(l, s) : {}),
+  }
+}
+
+export type SpaceRef = { hostId: string; worktreeId: string }
+/** Bot에게 새 일을 맡길 때 먼저 고를 곳: 마지막으로 일하던 곳, 없으면 팀의 기본 스페이스. */
+export function homeOf(l: Lists, memberId: string): SpaceRef | undefined {
+  const m = l.teams?.members.find((x) => x.id === memberId)
+  const team = l.teams?.teams.find((t) => t.defaultSpace && t.memberIds.includes(memberId))
+  return [m?.session, team?.defaultSpace].find(
+    (r): r is SpaceRef & NonNullable<typeof r> => !!r && !!findWorktree(l, r.hostId, r.worktreeId),
+  )
+}
 
 /** 급한 것이 먼저다. 워크트리와 컴퓨터의 상태를 하나로 모을 때 쓴다. */
 const URGENCY: Status[] = ['need', 'work', 'done', 'unknown', 'idle']
@@ -75,7 +100,7 @@ function place(l: Lists, s: { hostId: string; worktreeId: string }): Pick<BotRow
   return { ...(host ? { host } : {}), ...(branch ? { branch } : {}) }
 }
 
-function sessionRow(l: Lists, s: AgentSummary): BotRow {
+export function sessionRow(l: Lists, s: AgentSummary): BotRow {
   return {
     key: `${s.hostId}/${s.sessionId}`,
     name: s.title || s.agent,
@@ -85,6 +110,7 @@ function sessionRow(l: Lists, s: AgentSummary): BotRow {
     at: s.updatedAt,
     ...place(l, s),
     session: { hostId: s.hostId, sessionId: s.sessionId },
+    ...(s.terminalId === undefined ? {} : { terminal: true as const }),
   }
 }
 
@@ -93,6 +119,7 @@ function memberRow(l: Lists, m: Member, lead: boolean, key: string): BotRow {
   return {
     ...(s ? sessionRow(l, s) : {}),
     key,
+    memberId: m.id,
     name: m.name,
     color: m.color,
     lead,
