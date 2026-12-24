@@ -43,10 +43,9 @@ export type DiffRow = ({ kind: 'line' } & { line: DiffLine }) | { kind: 'fold'; 
 export type DiffView =
   { state: 'text'; rows: DiffRow[]; added: number; removed: number } | { state: 'binary' | 'large' }
 
-/** 비교를 화면의 줄로 만든다. 바뀐 곳 둘레만 남기고 접는다. */
-export function diffView(diff: GitDiff): DiffView {
-  if (diff.kind === 'binary') return { state: diff.tooLarge ? 'large' : 'binary' }
-  const lines = diffLines(diff.original, diff.modified)
+/** 두 글을 견줘 화면의 줄로 만든다. 바뀐 곳 둘레만 남기고 접는다. */
+export function textDiff(original: string, modified: string): Extract<DiffView, { state: 'text' }> {
+  const lines = diffLines(original, modified)
   const rows = foldDiff(lines).flatMap((p): DiffRow[] =>
     p.folded
       ? [{ kind: 'fold', count: p.count }]
@@ -58,4 +57,10 @@ export function diffView(diff: GitDiff): DiffView {
     added: lines.filter((l) => l.kind === '+').length,
     removed: lines.filter((l) => l.kind === '-').length,
   }
+}
+
+/** 비교를 화면의 줄로 만든다. */
+export function diffView(diff: GitDiff): DiffView {
+  if (diff.kind === 'binary') return { state: diff.tooLarge ? 'large' : 'binary' }
+  return textDiff(diff.original, diff.modified)
 }

@@ -2,6 +2,7 @@ import {
   API_VERSION,
   type ApiError,
   type AppPaired,
+  type FileContent,
   type FileEntry,
   type FoundFiles,
   type FoundText,
@@ -12,6 +13,7 @@ import {
   type TextPage,
   type TreeRepo,
   type WhoAmI,
+  type WriteFileResult,
 } from '@pitter/protocol'
 import type { PairTarget } from './pair-link'
 
@@ -149,6 +151,17 @@ export function files(doFetch: Fetch, c: Credentials, at: FilePlace) {
     },
     text: (path: string, offset: number, signal?: AbortSignal) =>
       get<TextPage>(filesUrl(at, 'text', { path, offset }), has('size'), signal, FIND_MS),
+    /** 고치려고 통째로 읽는다. version이 있어야 저장할 수 있다. */
+    read: (path: string, signal?: AbortSignal) =>
+      get<FileContent>(filesUrl(at, 'read', { path }), has('content'), signal, FIND_MS),
+    /** version이 디스크와 같을 때만 쓴다. 다시 보내도 같은 글이면 안전하다. */
+    write: async (a: { path: string; content: string; version: string; recreate?: true }) => {
+      const url = `/api/v1/hosts/${encodeURIComponent(at.hostId)}/files/write`
+      const body = { worktree: at.worktreeId, ...a }
+      const v = await call(doFetch, c.origin, url, { method: 'POST', token: c.token, body, timeoutMs: FIND_MS })
+      if (!has('state')(v)) throw new RequestFailed('refused')
+      return v as WriteFileResult
+    },
     /** 이미지, PDF, 영상을 그리는 부품에 넘길 주소. 토큰은 주소가 아니라 머리말에 싣는다. */
     raw,
     /** 내려받기 전에 크기를 안다. */

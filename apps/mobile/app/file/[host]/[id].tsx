@@ -1,21 +1,21 @@
 import * as Clipboard from 'expo-clipboard'
 import { useEvent } from 'expo'
-import { router, useLocalSearchParams } from 'expo-router'
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useVideoPlayer, VideoView } from 'expo-video'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Image, Platform, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { WebView } from 'react-native-webview'
 import type { Files } from '../../../src/connection/api'
 import { useConnection } from '../../../src/connection/provider'
 import { t } from '../../../src/i18n'
-import { drafts } from '../../../src/state/device-drafts'
+import { drafts, editDraft, editKey } from '../../../src/state/device-drafts'
 import { codeFont, codeWrap, saveCodeFont, saveCodeWrap } from '../../../src/state/device-prefs'
 import { dirOf, extOf, formatSize, kindOf, nameOf, pickLine, quoteFor, type Lines } from '../../../src/state/files'
 import { findWorktree } from '../../../src/state/views'
 import { CodeView, lineHeightOf, type CodeList } from '../../../src/ui/code-view'
 import { Markdown } from '../../../src/ui/markdown'
-import { Button, EDGE, Note, Screen, Waiting } from '../../../src/ui/parts'
+import { Button, EDGE, Note, openEdit, Screen, Waiting } from '../../../src/ui/parts'
 import { useShare } from '../../../src/ui/share-file'
 import { Text, useColors } from '../../../src/ui/theme'
 import { SIZES } from '../../../src/ui/tokens'
@@ -42,11 +42,30 @@ function Page({ host, id, path, line }: Params) {
     router.push({ pathname: '/new', params: { host, worktree: id } })
   }
   const shared = { source, path, toChat }
+  // 고치고 돌아오면 저장된 내용을 다시 읽는다.
+  const [turn, setTurn] = useState(0)
+  const [unsaved, setUnsaved] = useState(false)
+  const away = useRef(false)
+  useFocusEffect(
+    useCallback(() => {
+      setUnsaved(editDraft(editKey(host, id, path)).exists())
+      if (!away.current) return
+      away.current = false
+      setTurn((n) => n + 1)
+    }, [host, id, path]),
+  )
+  const edit = {
+    unsaved,
+    open: () => {
+      away.current = true
+      openEdit(host, id, path)
+    },
+  }
   const head = {
     title: nameOf(path),
     subtitle: [hostName, place?.worktree.branch, dirOf(path)].filter(Boolean).join(' · '),
   }
-  if (kind === 'text') return <TextFile {...shared} head={head} line={Number(line) || 0} />
+  if (kind === 'text') return <TextFile key={turn} {...shared} edit={edit} head={head} line={Number(line) || 0} />
   return (
     <Media {...shared} head={head}>
       {(onFail, onShown) =>
@@ -108,7 +127,9 @@ const Tools = ({ children }: { children: ReactNode }) => (
   </ScrollView>
 )
 
-function TextFile({ source, path, toChat, head, line }: Shared & { head: Head; line: number }) {
+type Editing = { unsaved: boolean; open(): void }
+
+function TextFile({ source, path, toChat, edit, head, line }: Shared & { edit: Editing; head: Head; line: number }) {
   const { doc, more } = useTextFile(source, path, line)
   const { share, busy, problem: shareProblem } = useShare(source, path)
   const [picked, setPicked] = useState<Lines | undefined>(line > 0 ? { from: line, to: line } : undefined)
@@ -144,9 +165,11 @@ function TextFile({ source, path, toChat, head, line }: Shared & { head: Head; l
       : far
         ? t('file.lineFar', { n: line })
         : (pickedNote ??
-          (doc.next === undefined
-            ? undefined
-            : t('file.partial', { read: formatSize(doc.next), size: formatSize(doc.size) })))
+          (doc.next !== undefined
+            ? t('file.partial', { read: formatSize(doc.next), size: formatSize(doc.size) })
+            : edit.unsaved
+              ? t('edit.unsaved')
+              : undefined))
   const pick = (n: number) => {
     setCopied(false)
     setPicked(pickLine(picked, n))
@@ -210,6 +233,9 @@ function TextFile({ source, path, toChat, head, line }: Shared & { head: Head; l
             ) : (
               <>
                 <Button label={t('file.toChat')} onPress={() => toChat()} />
+                {(doc.state === 'ready' || edit.unsaved) && (
+                  <Button label={t(edit.unsaved ? 'edit.resume' : 'edit.open')} onPress={edit.open} />
+                )}
                 {markdown && (
                   <Button
                     label={t(pretty ? 'file.source' : 'file.pretty')}
