@@ -265,6 +265,28 @@ export function mockChat(kind: string | null): MockChat | undefined {
       ],
       working: false,
     }
+  if (kind === 'approval')
+    return {
+      working: true,
+      items: [
+        ...work,
+        {
+          id: 'approval1',
+          revision: 1,
+          kind: 'approval',
+          approval: {
+            state: 'pending',
+            title: 'Allow Bash?',
+            detail:
+              'cd ~/project/example/workspace/feature-documentation-update && python3 scripts/report_title.py --spec report.json --out build/titles.json --verbose',
+            options: [
+              { id: 'yes', label: 'Allow', intent: 'allow' },
+              { id: 'no', label: 'Deny', intent: 'deny' },
+            ],
+          },
+        },
+      ],
+    }
   if (kind === 'work') return { items: work, working: false }
   if (kind === 'attack')
     return {

@@ -1400,18 +1400,35 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       const tab = agentTab(tabId)
       if (tab?.sessionId) client.send({ v: 1, type: 'agent.stop', hostId: tab.hostId, sessionId: tab.sessionId })
     },
-    approve: (tabId: string, itemId: string, revision: number, optionId: string) => {
+    approve: async (tabId: string, itemId: string, revision: number, optionId: string): Promise<boolean> => {
       const tab = agentTab(tabId)
-      if (tab?.sessionId)
+      if (!tab?.sessionId || state.disconnected) return false
+      const reqId = newId('req')
+      const done = request(reqId)
+      const timer = setTimeout(
+        () => pendingAgent.get(reqId)?.reject(new Error('승인 요청 처리 결과를 확인하지 못했습니다.')),
+        30000,
+      )
+      try {
         client.send({
           v: 1,
           type: 'agent.approve',
+          reqId,
           hostId: tab.hostId,
           sessionId: tab.sessionId,
           itemId,
           revision,
           optionId,
         })
+        await done
+        return true
+      } catch (e) {
+        notify(e)
+        return false
+      } finally {
+        clearTimeout(timer)
+        pendingAgent.delete(reqId)
+      }
     },
     answer: async (tabId: string, itemId: string, revision: number, answers: AgentAnswer[]): Promise<AnswerOutcome> => {
       const tab = agentTab(tabId)

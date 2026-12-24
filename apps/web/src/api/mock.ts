@@ -817,6 +817,21 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           permissionModes: ['ask', 'accept-edits', 'auto', 'full-access'],
         })
       if (m.type === 'agent.setOption' && m.key === 'permissionMode') permission = m.value
+      if (m.type === 'agent.approve') {
+        const item = chat?.items.find((i) => i.id === m.itemId && i.revision === m.revision)
+        if (item?.approval?.state === 'pending' && item.approval.options.some((o) => o.id === m.optionId)) {
+          const approval = { ...item.approval, state: 'resolved' as const, selected: m.optionId }
+          emit({
+            v: 1,
+            type: 'agent.items',
+            hostId: m.hostId,
+            sessionId: m.sessionId,
+            items: [{ ...item, revision: item.revision + 1, approval }],
+            removed: [],
+          })
+          if (m.reqId) emit({ v: 1, type: 'agent.done', reqId: m.reqId })
+        }
+      }
       if (m.type === 'agent.answer') {
         const asked = (chat?.items ?? conversation).find((i) => i.id === m.itemId)
         emit({ v: 1, type: 'agent.done', reqId: m.reqId })

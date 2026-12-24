@@ -175,6 +175,7 @@ export function Composer(p: Props) {
       >
         {commands.menu}
         <Attachments
+          mobile={!!p.compact}
           files={files}
           busy={sending}
           onRemove={(i) => {

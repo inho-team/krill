@@ -58,6 +58,8 @@ test('renders user bubble, assistant text, tool card, approval buttons', async (
   expect(screen.getByText('Done')).toBeTruthy()
   expect(screen.getByText('Run rm -rf build?')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+  expect(fake.sent.filter((m) => m.type === 'agent.approve')).toHaveLength(1)
   expect(fake.sent.at(-1)).toMatchObject({ type: 'agent.approve', itemId: 'p1', revision: 3, optionId: 'reject' })
 })
 
@@ -199,4 +201,35 @@ test('쓰이는 중인 그림 줄은 답이 끝난 뒤에만 글로 보인다', 
   expect(screen.queryByText('::orca-vis')).toBeNull()
   await show(false)
   expect(screen.getByText('::orca-vis')).toBeTruthy()
+})
+
+test('승인 실패 후 다시 선택할 수 있고 응답이 확정되면 기록에만 남는다', async () => {
+  const { fake } = await setup()
+  const reject = () => screen.getByRole('button', { name: 'Reject' }) as HTMLButtonElement
+  fireEvent.click(reject())
+  expect(reject().disabled).toBe(true)
+  const message = fake.sent.at(-1)
+  if (message?.type !== 'agent.approve' || !message.reqId) throw new Error()
+  const reqId = message.reqId
+  await act(async () => fake.emit({ v: 1, type: 'error', reqId, code: 'outcome_unknown', message: 'unknown' }))
+  expect(reject().disabled).toBe(false)
+  const approval = items.find((i) => i.id === 'p1')!.approval!
+  const update = async (revision: number, state: 'pending' | 'resolved') =>
+    act(async () =>
+      fake.emit({
+        v: 1,
+        type: 'agent.items',
+        hostId: 'h1',
+        sessionId: 's1',
+        items: [{ id: 'p1', revision, kind: 'approval', approval: { ...approval, state, selected: 'reject' } }],
+        removed: [],
+      }),
+    )
+  fireEvent.click(reject())
+  await update(4, 'pending')
+  expect(reject().disabled).toBe(false)
+  await update(5, 'resolved')
+  expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull()
+  expect(document.querySelector('.approval-dock')).toBeNull()
+  expect(screen.getByText('Answered: Reject')).toBeTruthy()
 })

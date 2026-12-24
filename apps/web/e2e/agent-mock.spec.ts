@@ -555,3 +555,52 @@ test('파일 멘션으로 현재 워크트리의 경로만 초안에 넣는다',
   await box.fill('name@example.org')
   await expect(list).toHaveCount(0)
 })
+
+for (const width of [1600, 820, 390]) {
+  test('승인 카드와 첨부 미리보기를 작성창에서 조작한다 ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/?mock=1&lang=en&chat=approval')
+    await openMember(page, width)
+    const card = page.locator('[data-item="approval"]')
+    const composer = page.locator('[data-composer]')
+    await expect(card).toBeVisible()
+    const before = (await card.boundingBox())!
+    const c = (await composer.boundingBox())!
+    expect(Math.abs(before.width - c.width)).toBeLessThanOrEqual(1)
+    expect(Math.abs(before.x - c.x)).toBeLessThanOrEqual(1)
+    expect(before.y + before.height).toBeLessThan(c.y)
+    const allow = card.getByRole('button', { name: 'Allow', exact: true })
+    expect((await allow.boundingBox())!.height).toBe(width === 390 ? 44 : 24)
+    if (width === 1600) expect(before.height).toBe(108)
+    await card.getByRole('button', { name: 'Collapse approval' }).click()
+    await expect(allow).toHaveCount(0)
+    await card.getByRole('button', { name: 'Expand approval' }).click()
+    await expect(allow).toBeVisible()
+    await composer.locator('[data-attach-input]').setInputFiles([
+      {
+        name: 'sample.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFAAH/VscvDQAAAABJRU5ErkJggg==',
+          'base64',
+        ),
+      },
+      { name: 'notes.pdf', mimeType: 'application/pdf', buffer: Buffer.from('sample') },
+    ])
+    const image = composer.getByRole('button', { name: 'Open sample.png' })
+    await expect(image).toBeVisible()
+    expect(await image.boundingBox()).toMatchObject({ width: 56, height: 56 })
+    expect(await composer.locator('.draft-file').boundingBox()).toMatchObject({ width: 160, height: 56 })
+    await image.click()
+    await expect(page.getByRole('dialog', { name: 'sample.png' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(image).toBeFocused()
+    await composer.getByRole('button', { name: 'Remove sample.png' }).click()
+    await expect(image).toHaveCount(0)
+    await expect(composer.getByText('notes.pdf')).toBeVisible()
+    await card.getByRole('button', { name: 'Deny' }).click()
+    await expect(page.locator('.approval-dock')).toHaveCount(0)
+    await expect(card).toContainText('Answered: Deny')
+    await expect(allow).toHaveCount(0)
+  })
+}

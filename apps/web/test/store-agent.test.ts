@@ -113,16 +113,21 @@ test('approve sends option', async () => {
   const { fake, store } = await setup()
   store.attachAgent('h1', 's1')
   const tab = store.get().tabs[0] as AgentTab
-  store.approve(tab.id, 'ap1', 4, 'reject')
+  const done = store.approve(tab.id, 'ap1', 4, 'reject')
   expect(fake.sent.at(-1)).toEqual({
     v: 1,
     type: 'agent.approve',
+    reqId: expect.any(String),
     hostId: 'h1',
     sessionId: 's1',
     itemId: 'ap1',
     revision: 4,
     optionId: 'reject',
   })
+  const request = fake.sent.at(-1)!
+  if (request.type !== 'agent.approve' || !request.reqId) throw new Error()
+  fake.emit({ v: 1, type: 'agent.done', reqId: request.reqId })
+  expect(await done).toBe(true)
 })
 
 test('attachAgent reuses an open tab and takes the summary title', async () => {

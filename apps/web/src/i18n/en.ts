@@ -696,6 +696,8 @@ export const en = {
   'agent.unknown': 'Unknown item: {kind}',
   'agent.reconnecting': 'Reconnecting. Task status is unavailable.',
   'agent.ended': 'Session stream ended ({reason})',
+  'agent.expandApproval': 'Expand approval',
+  'agent.collapseApproval': 'Collapse approval',
   'agent.answered': 'Answered: {option}',
   'agent.question': 'Question',
   'question.send': 'Send answer',

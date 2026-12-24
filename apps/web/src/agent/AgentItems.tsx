@@ -1,3 +1,4 @@
+import { ApprovalCard } from './ApprovalCard.js'
 import { TurnClock, NewMessages } from './ChatProgress.js'
 import type { AgentAnswer, AgentItem } from '@pitter/protocol'
 import { createContext, memo, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -20,7 +21,7 @@ type Props = {
   items: AgentItem[]
   /** 에이전트가 일하는 중인지. 마지막 답이 쓰이는 중일 수 있다. */
   working: boolean
-  onApprove(itemId: string, revision: number, optionId: string): void
+  onApprove(itemId: string, revision: number, optionId: string): void | Promise<boolean>
   onAnswer(itemId: string, revision: number, answers: AgentAnswer[]): Promise<AnswerOutcome>
   /** 끊겼거나 끝난 세션이라 질문에 답할 수 없다. */
   offline?: boolean
@@ -167,7 +168,14 @@ const Item = memo(function Item({
     case 'approval':
       return item.approval ? (
         <Answer>
-          <ApprovalCard item={item} approval={item.approval} disabled={offline} onApprove={onApprove} />
+          <ApprovalCard
+            key={item.revision}
+            mobile={mobile}
+            item={item}
+            approval={item.approval}
+            disabled={offline}
+            onApprove={onApprove}
+          />
         </Answer>
       ) : (
         <Muted>{t('agent.unknown', { kind: 'approval' })}</Muted>
@@ -263,78 +271,6 @@ function Answer({ children }: { children: ReactNode }) {
   return (
     <div data-item="answer" style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
       {children}
-    </div>
-  )
-}
-
-function ApprovalCard({
-  item,
-  approval,
-  disabled,
-  onApprove,
-}: {
-  item: AgentItem
-  approval: NonNullable<AgentItem['approval']>
-  /** 연결이 끊겨 답을 보낼 수 없다. */
-  disabled: boolean
-  onApprove: Props['onApprove']
-}) {
-  const { t } = useI18n()
-  const mobile = useContext(Mobile)
-  const pending = approval.state === 'pending'
-  const selected = approval.options.find((o) => o.id === approval.selected)?.label ?? approval.selected
-  return (
-    <div
-      data-item="approval"
-      style={{
-        border: `1px solid ${pending ? 'var(--amberline)' : 'var(--line2)'}`,
-        borderRadius: mobile ? 12 : 8,
-        padding: mobile ? 12 : '12px 14px',
-        background: pending ? 'var(--amberrow)' : 'var(--surface)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: mobile ? 10 : 8,
-      }}
-    >
-      <div style={{ fontWeight: 600, color: 'var(--text)' }}>{approval.title}</div>
-      {approval.detail && (
-        <pre
-          className="mono"
-          style={{ margin: 0, fontSize: 12, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: 'var(--text4)' }}
-        >
-          {approval.detail}
-        </pre>
-      )}
-      {pending ? (
-        <div style={{ display: 'flex', flexWrap: mobile ? 'nowrap' : 'wrap', gap: mobile ? 8 : 6 }}>
-          {approval.options.map((o) => {
-            const allow = /allow|accept|approve|yes/i.test(o.intent)
-            return (
-              <button
-                key={o.id}
-                disabled={disabled}
-                onClick={() => onApprove(item.id, item.revision, o.id)}
-                style={{
-                  ...(mobile ? { flex: 1 } : {}),
-                  height: mobile ? 44 : 28,
-                  padding: '0 12px',
-                  borderRadius: mobile ? 10 : 6,
-                  fontSize: mobile ? 14 : 12.5,
-                  fontWeight: 500,
-                  background: allow ? 'var(--accent)' : 'transparent',
-                  color: allow ? '#1b1c1f' : 'var(--text)',
-                  border: allow ? 'none' : '1px solid var(--line3)',
-                  ...(disabled ? { opacity: 0.45 } : {}),
-                }}
-              >
-                {o.label}
-              </button>
-            )
-          })}
-        </div>
-      ) : (
-        <div style={{ fontSize: 12, color: 'var(--muted)' }}>{t('agent.answered', { option: selected ?? '' })}</div>
-      )}
     </div>
   )
 }

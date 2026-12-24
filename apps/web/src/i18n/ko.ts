@@ -694,6 +694,8 @@ export const ko: Record<MessageKey, string> = {
   'agent.unknown': '모르는 항목: {kind}',
   'agent.reconnecting': '다시 연결하는 동안 작업 상태를 확인할 수 없습니다.',
   'agent.ended': '세션 구독이 끝났어요({reason})',
+  'agent.expandApproval': '승인 요청 펼치기',
+  'agent.collapseApproval': '승인 요청 접기',
   'agent.answered': '응답함: {option}',
   'agent.question': '질문',
   'question.send': '답 보내기',

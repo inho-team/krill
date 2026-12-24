@@ -1,3 +1,4 @@
+import { ApprovalCard } from './ApprovalCard.js'
 import { useNewMessages } from './ChatProgress.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { ToolOutputContext } from './ToolLines.js'
@@ -192,6 +193,14 @@ export function AgentPane({
           : view.items,
     [view.items, tab.pendingText, tab.assistant],
   )
+  const pending = useMemo(
+    () => items.filter((i) => i.kind === 'approval' && !i.historical && i.approval?.state === 'pending'),
+    [items],
+  )
+  const transcript = useMemo(
+    () => (pending.length ? items.filter((i) => !pending.includes(i)) : items),
+    [items, pending],
+  )
   const { settings } = usePitterSettings()
   const marker = useNewMessages(hostId, sessionId, active, view.items, view.working, settings.markNewMessages)
   return (
@@ -200,7 +209,7 @@ export function AgentPane({
       className="chat"
       style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
     >
-      <Transcript items={items} scroller={scroller} log={log} stick={stick} mobile={mobile}>
+      <Transcript items={transcript} scroller={scroller} log={log} stick={stick} mobile={mobile}>
         {view.items.length === 0 && tab.pendingText === undefined && (
           <div style={{ color: 'var(--muted)', textAlign: 'center', paddingTop: 40 }}>
             {sessionId ? t('agent.connecting') : tab.assistant ? t('assistant.welcome') : t('agent.empty')}
@@ -229,7 +238,7 @@ export function AgentPane({
             startedAt={active && !offline && !ended ? view.startedAt : undefined}
             newAt={marker.id}
             paged={!!view.history || !!items[0]?.historical}
-            items={items}
+            items={transcript}
             mobile={mobile}
             working={view.working}
             visuals={visuals}
@@ -255,6 +264,20 @@ export function AgentPane({
           onNote={onQueueNote}
           {...(tab.assistant ? { visible: visibleRequest } : {})}
         />
+      )}
+      {pending.length > 0 && (
+        <div className="approval-dock">
+          {pending.map((item) => (
+            <ApprovalCard
+              key={JSON.stringify([hostId, sessionId, item.id, item.revision])}
+              mobile={mobile}
+              item={item}
+              approval={item.approval!}
+              disabled={!active || offline || !!ended}
+              onApprove={onApprove}
+            />
+          ))}
+        </div>
       )}
       <Composer
         ref={composer}
