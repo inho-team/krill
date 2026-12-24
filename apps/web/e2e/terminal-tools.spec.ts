@@ -90,3 +90,53 @@ test('글꼴 단축키는 이 칸만 키우고 칸 수를 다시 알린다', asy
   await page.keyboard.press(`${mod}+Digit0`)
   await expect.poll(size).toBe(before)
 })
+
+test('칸 머리를 끌어 자리를 바꾸고, 탭 줄에 놓으면 새 탭이 된다', async ({ page }) => {
+  await open(page)
+  const panes = page.locator('[data-pane]').filter({ visible: true })
+  await page.keyboard.press(mac ? 'Meta+d' : 'Control+Shift+d')
+  await expect(panes).toHaveCount(2, { timeout: 15_000 })
+  await page.waitForTimeout(500)
+  await run(page, 'echo mine-$((40+2))')
+  const mine = page.locator('[data-pane]', { hasText: 'mine-42' })
+  await expect(mine).toHaveCount(1, { timeout: 20_000 })
+  const other = page.locator('[data-pane]', { hasText: 'ready-42' })
+  const box = async (l: typeof mine) => (await l.boundingBox())!
+  expect((await box(mine)).x).toBeGreaterThan((await box(other)).x)
+  const grab = async () => {
+    const b = await box(mine.locator('.pane-header'))
+    await page.mouse.move(b.x + 60, b.y + 10)
+    await page.mouse.down()
+  }
+  // Esc를 누르면 아무것도 바뀌지 않는다.
+  const target = await box(other)
+  await grab()
+  await page.mouse.move(target.x + 20, target.y + target.height / 2, { steps: 5 })
+  await expect(page.locator('.pane-drop')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.pane-drop')).toHaveCount(0)
+  await page.mouse.up()
+  expect((await box(mine)).x).toBeGreaterThan((await box(other)).x)
+  // 위쪽에 놓으면 위아래로 나뉜다. 제목 고치기는 열리지 않는다.
+  await page.keyboard.press('Escape')
+  await grab()
+  await page.mouse.move(target.x + target.width / 2, target.y + 40, { steps: 5 })
+  await page.mouse.up()
+  await expect.poll(async () => (await box(mine)).y < (await box(other)).y).toBe(true)
+  await expect(page.locator('.pane-header input')).toHaveCount(0)
+  await expect(mine).toContainText('mine-42')
+  // 탭 줄에 놓으면 떨어져 나와 새 탭이 되고, 하던 셸이 이어진다.
+  const tabs = page.locator('.tab-strip [data-tab]')
+  await expect(tabs).toHaveCount(1)
+  const tab = (await tabs.first().boundingBox())!
+  await grab()
+  await page.mouse.move(tab.x + tab.width - 4, tab.y + 10, { steps: 8 })
+  await expect(page.locator('.pane-drop[data-kind=line]')).toBeVisible()
+  await page.mouse.up()
+  await expect(tabs).toHaveCount(2)
+  await expect(panes).toHaveCount(1)
+  await expect(panes).toContainText('mine-42', { timeout: 20_000 })
+  await page.locator('.xterm').filter({ visible: true }).click()
+  await run(page, 'echo still-$((40+2))')
+  await expect(panes).toContainText('still-42', { timeout: 20_000 })
+})

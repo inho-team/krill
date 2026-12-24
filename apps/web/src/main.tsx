@@ -232,6 +232,8 @@ function Shell({ store, who, lang, onLang }: { store: PitterStore; who: WhoAmI; 
             onSelect={(pane) => store.showPane(tab.id, pane)}
             onSplit={(pane, direction) => void store.splitPane(tab.id, direction, pane).catch(store.notify)}
             onZoom={() => store.togglePaneZoom(tab.id)}
+            onMove={(from, to, zone) => store.movePane(tab.id, from, to, zone)}
+            onDetach={(pane, at) => store.detachPane(tab.id, pane, at)}
             onSwitch={(pane) => {
               const action = store.terminalMemory(pane).switchView
               if (!action) return false

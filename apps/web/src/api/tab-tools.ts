@@ -32,6 +32,7 @@ export function createTabTools(d: Deps) {
   const cwds = new Map<string, string>()
   /** 끝내라고 보낸 터미널. 목록에서 빠지기 전에 되살리면 곧 죽을 터미널에 붙는다. */
   const killed = new Set<string>()
+  const rang = new Map<string, number>()
   let recent: string[] = []
 
   const live = (p: PaneRef) =>
@@ -171,7 +172,14 @@ export function createTabTools(d: Deps) {
     ring: (pane: PaneRef) => {
       const s = d.get()
       const tab = s.tabs.find((t) => t.kind === 'terminal' && t.panes.some((p) => keyOf(p) === keyOf(pane)))
-      if (!tab || s.bells[tab.id] || (s.activeTabId === tab.id && document.hasFocus())) return
+      if (!tab || (s.activeTabId === tab.id && document.hasFocus())) return
+      // 알릴지는 설정을 아는 서버가 정한다. 연달아 울려도 5초에 한 번만 보낸다.
+      const now = Date.now()
+      if (now - (rang.get(keyOf(pane)) ?? 0) >= 5000) {
+        rang.set(keyOf(pane), now)
+        d.client.send({ v: 1, type: 'terminal.bell', hostId: pane.hostId, terminalId: pane.terminalId })
+      }
+      if (s.bells[tab.id]) return
       d.set({ bells: { ...s.bells, [tab.id]: true } })
     },
     hush: (tabId: string | undefined) => {

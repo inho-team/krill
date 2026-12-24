@@ -6,7 +6,14 @@ describe('설정', () => {
     expect(DEFAULT_SETTINGS.theme).toBe('dark')
     expect(DEFAULT_SETTINGS.accent).toBe(ACCENTS[0])
     expect(DEFAULT_SETTINGS.terminalSize).toBe(14)
-    expect(DEFAULT_SETTINGS.notify).toEqual({ needsYou: true, workDone: true, inbox: true, pushPr: false, dnd: false })
+    expect(DEFAULT_SETTINGS.notify).toEqual({
+      needsYou: true,
+      workDone: true,
+      inbox: true,
+      pushPr: false,
+      bell: false,
+      dnd: false,
+    })
     expect(DEFAULT_SETTINGS.usage).toEqual({ alert80: true, handoff: true, stopAt50: false })
   })
 

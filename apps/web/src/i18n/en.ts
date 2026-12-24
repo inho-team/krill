@@ -1402,6 +1402,7 @@ export const en = {
   'settings.notify.workDone': 'Notify when work finishes',
   'settings.notify.inbox': 'Inbox approvals (wiki bundles · bot memory · orchestration decisions)',
   'settings.notify.pushPr': 'Notify on push · PR',
+  'settings.notify.bell': 'Notify when a bell rings in a terminal I am not viewing',
   'settings.notify.dnd': 'Do not disturb from 11 PM to 8 AM',
   'settings.saveFailed': 'Could not save the setting: {message}',
   'mobile.admin': 'Manage',

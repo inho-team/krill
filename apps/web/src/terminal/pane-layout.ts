@@ -99,3 +99,41 @@ export function equalizeLayout(tree: Layout): Layout {
   }
   return visit(tree).layout
 }
+
+export type DropZone = 'top' | 'bottom' | 'left' | 'right'
+
+/** 칸 안에서 가장 가까운 변. 그쪽 절반에 놓는다. */
+export function dropZone(x: number, y: number, box: { left: number; top: number; width: number; height: number }) {
+  const dx = (x - box.left) / box.width
+  const dy = (y - box.top) / box.height
+  const near: [DropZone, number][] = [
+    ['top', dy],
+    ['bottom', 1 - dy],
+    ['left', dx],
+    ['right', 1 - dx],
+  ]
+  return near.reduce((a, b) => (b[1] < a[1] ? b : a))[0]
+}
+
+const shape = (n: Layout): string =>
+  typeof n === 'string' ? JSON.stringify(n) : `[${n.direction},${shape(n.first)},${shape(n.second)}]`
+
+/** 칸을 떼어 다른 칸 옆에 붙인다. 옮겨도 그대로인 자리면 undefined. */
+export function moveLeaf(tree: Layout, source: string, target: string, zone: DropZone): Layout | undefined {
+  if (source === target) return undefined
+  const ids = [...locate(tree).panes.keys()]
+  if (!ids.includes(source) || !ids.includes(target)) return undefined
+  const rest = restoreLayout(
+    tree,
+    ids.filter((id) => id !== source),
+  )
+  if (!rest) return undefined
+  const before = zone === 'left' || zone === 'top'
+  const next = replaceNode(rest, target, {
+    direction: zone === 'left' || zone === 'right' ? 'right' : 'down',
+    ratio: 0.5,
+    first: before ? source : target,
+    second: before ? target : source,
+  })
+  return shape(next) === shape(tree) ? undefined : next
+}

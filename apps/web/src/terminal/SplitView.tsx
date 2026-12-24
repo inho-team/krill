@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { shownPane, type Pane, type TerminalTab } from '../api/store.js'
-import { layoutOf, locate, replaceNode, type Divider, type Direction, type Layout } from './pane-layout.js'
+import {
+  layoutOf,
+  locate,
+  replaceNode,
+  type Divider,
+  type Direction,
+  type DropZone,
+  type Layout,
+} from './pane-layout.js'
+import { dragPane, type StripDrop } from './pane-drag.js'
 import { SquareSplitHorizontal, SquareSplitVertical } from 'lucide-react'
 import { useI18n } from '../i18n/index.js'
 import { paneHint, paneShortcut } from './pane-shortcuts.js'
@@ -13,6 +22,10 @@ type Props = {
   onSplit?(pane: Pane, direction: Direction): void
   onZoom?(): void
   onSwitch?(pane: Pane): boolean
+  /** 칸 머리를 끌어 다른 칸 옆에 놓았다. */
+  onMove?(from: Pane, to: Pane, zone: DropZone): void
+  /** 칸 머리를 끌어 탭 줄에 놓았다. */
+  onDetach?(pane: Pane, at: StripDrop | undefined): void
   renderPane(pane: Pane, selected: boolean): ReactNode
 }
 const pct = (fraction: number) => fraction * 100 + '%'
@@ -51,7 +64,7 @@ function SplitButton({ split }: { split: (direction: Direction) => void }) {
   )
 }
 
-export function SplitView({ tab, onResize, onSelect, onSplit, onZoom, onSwitch, renderPane }: Props) {
+export function SplitView({ tab, onResize, onSelect, onSplit, onZoom, onSwitch, onMove, onDetach, renderPane }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const cancel = useRef<() => void>(undefined)
   useEffect(() => () => cancel.current?.(), [tab.panes])
@@ -99,6 +112,8 @@ export function SplitView({ tab, onResize, onSelect, onSplit, onZoom, onSwitch, 
     window.addEventListener('pointercancel', onUp)
     document.body.style.cursor = horizontal ? 'col-resize' : 'row-resize'
   }
+  const drag = useRef<() => void>(undefined)
+  useEffect(() => () => drag.current?.(), [tab.panes])
   return (
     <div ref={root} style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0 }}>
       {tab.panes.map((pane) => {
@@ -108,7 +123,24 @@ export function SplitView({ tab, onResize, onSelect, onSplit, onZoom, onSwitch, 
           <div
             data-pane
             key={pane.terminalId}
+            data-pane-id={pane.terminalId}
             data-selected={active}
+            onPointerDownCapture={(e) => {
+              if (!onMove || !onDetach || tab.panes.length < 2 || !root.current) return
+              drag.current?.()
+              drag.current = dragPane(e.nativeEvent, {
+                root: root.current,
+                layout,
+                source: pane.terminalId,
+                onMove: (id, zone) =>
+                  onMove(
+                    pane,
+                    tab.panes.find((p) => p.terminalId === id)!,
+                    zone,
+                  ),
+                onDetach: (at) => onDetach(pane, at),
+              })
+            }}
             onKeyDownCapture={(e) => {
               if (
                 e.defaultPrevented ||

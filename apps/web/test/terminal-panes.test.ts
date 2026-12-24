@@ -32,3 +32,41 @@ test('한 칸만 화면에서 빼면 터미널은 끝내지 않는다', async ()
   expect(tab().sizes).toEqual([1])
   expect(fake.sent.some((m) => m.type === 'terminal.close')).toBe(false)
 })
+
+test('칸을 다른 칸 옆으로 옮기면 배치와 순서가 함께 바뀐다', async () => {
+  const { fake, store, tab, id } = await setup()
+  await store.splitPane(id, 'right')
+  await store.splitPane(id, 'down')
+  const ids = () => tab().panes.map((p) => p.terminalId)
+  const at = (x: string) => tab().panes.find((p) => p.terminalId === x)!
+  expect(ids()).toEqual(['a', 'b', 'c'])
+  store.movePane(id, at('c'), at('a'), 'left')
+  expect(ids()).toEqual(['c', 'a', 'b'])
+  expect(tab().layout).toMatchObject({
+    direction: 'right',
+    first: { direction: 'right', first: 'c', second: 'a' },
+    second: 'b',
+  })
+  expect(tab().sizes).toEqual([0.25, 0.25, 0.5])
+  expect(tab().shown).toBe('h1\u0000c')
+  // 이미 그 자리에 있으면 비율도 그대로 둔다.
+  const before = tab()
+  store.movePane(id, at('c'), at('a'), 'left')
+  store.movePane(id, at('a'), at('c'), 'right')
+  store.movePane(id, at('a'), at('a'), 'top')
+  expect(tab()).toBe(before)
+  expect(fake.sent.some((m) => m.type === 'terminal.close')).toBe(false)
+})
+
+test('칸을 탭 줄에 놓으면 그 자리에 새 탭이 되고 터미널은 살아 있다', async () => {
+  const { fake, store, tab, id } = await setup()
+  await store.splitPane(id, 'right')
+  store.detachPane(id, tab().panes[1]!, { tabId: id, after: false })
+  const tabs = () => store.get().tabs.map((t) => (t.kind === 'terminal' ? t.panes.map((p) => p.terminalId) : []))
+  expect(tabs()).toEqual([['b'], ['a']])
+  expect(store.get().activeTabId).toBe(store.get().tabs[0]!.id)
+  // 칸이 하나뿐이면 뗄 것이 없다.
+  store.detachPane(id, (store.get().tabs[1] as TerminalTab).panes[0]!, undefined)
+  expect(tabs()).toEqual([['b'], ['a']])
+  expect(fake.sent.some((m) => m.type === 'terminal.close')).toBe(false)
+})

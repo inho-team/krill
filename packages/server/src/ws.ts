@@ -67,6 +67,8 @@ export type WsOptions = {
   devices?: DeviceService
   /** 알림기('alert' 이벤트). 화면에 그대로 전한다. */
   alerts?: EventEmitter
+  /** 보지 않는 터미널의 벨을 알림기에 넘긴다. */
+  onBell?: (hostId: string, terminalId: string) => void
   /** 브라우저 탭과 공간. 기기에는 공간만 보낸다. */
   browser?: BrowserService
   /** 앱 조작의 카드와 허용. */
@@ -376,6 +378,9 @@ export function createWsHandler(opts: WsOptions) {
           opts.phoneFit.detach(viewer, m.hostId, m.terminalId)
           return
         }
+        case 'terminal.bell':
+          opts.onBell?.(m.hostId, m.terminalId)
+          return
         case 'terminal.close': {
           const k = m.hostId + '\u0000' + m.terminalId
           attachGen.set(k, (attachGen.get(k) ?? 0) + 1)

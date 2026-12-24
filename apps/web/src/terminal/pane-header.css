@@ -181,3 +181,20 @@
     display: none;
   }
 }
+
+/* 끄는 동안 놓일 자리를 보인다. 브라우저 페이지 위에서도 보이게 가장 위에 둔다. */
+.pane-drop {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+  border-radius: 4px;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.pane-drop[data-kind='line'] {
+  border: 0;
+  background: var(--accent);
+}
+[data-pane][data-dragging] {
+  opacity: 0.55;
+}

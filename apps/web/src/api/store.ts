@@ -6,6 +6,8 @@ import {
   restoreLayout,
   type Layout,
   type Direction,
+  moveLeaf,
+  type DropZone,
 } from '../terminal/pane-layout.js'
 import {
   memberSession,
@@ -970,6 +972,30 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         }),
         layout,
       )
+    },
+    /** 칸을 같은 탭의 다른 칸 옆으로 옮긴다. */
+    movePane: (tabId: string, source: Pane, target: Pane, zone: DropZone) => {
+      const tab = state.tabs.find((t) => t.id === tabId)
+      if (tab?.kind !== 'terminal') return
+      const layout = moveLeaf(layoutOf(tab), source.terminalId, target.terminalId, zone)
+      if (!layout) return
+      // 앞뒤 칸으로 가는 단축키가 보이는 순서를 따르게 칸도 다시 늘어놓는다.
+      const order = [...locate(layout).panes]
+      const panes = order.flatMap(([id]) => tab.panes.filter((p) => p.terminalId === id))
+      const sizes = order.map(([, box]) => box.w * box.h)
+      const moved: TerminalTab = { ...tab, panes, sizes, layout, shown: paneKey(source) }
+      set({ tabs: state.tabs.map((t) => (t === tab ? moved : t)) })
+    },
+    /** 칸을 떼어 새 탭으로 만든다. at이 없으면 맨 뒤에 둔다. */
+    detachPane: (tabId: string, pane: Pane, at?: { tabId: string; after: boolean }) => {
+      const tab = state.tabs.find((t) => t.id === tabId)
+      const own = tab?.kind === 'terminal' ? tab.panes.find((p) => paneKey(p) === paneKey(pane)) : undefined
+      if (tab?.kind !== 'terminal' || !own || tab.panes.length < 2) return
+      const alone: Tab = { id: newId('tab'), kind: 'terminal', panes: [own], sizes: [1] }
+      const tabs = state.tabs.map((t) => (t === tab ? withoutPane(tab, own) : t))
+      const beside = at ? tabs.findIndex((t) => t.id === at.tabId) : -1
+      tabs.splice(beside < 0 ? tabs.length : beside + Number(at!.after), 0, alone)
+      set({ tabs, activeTabId: alone.id })
     },
     /** 분할한 탭에서 한 칸만 화면에서 뺀다. 터미널은 끝나지 않는다. */
     leavePane: (tabId: string, pane: Pick<Pane, 'hostId' | 'terminalId'>) => {

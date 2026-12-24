@@ -9,6 +9,7 @@ const Notify = z.object({
   workDone: z.boolean(),
   inbox: z.boolean(),
   pushPr: z.boolean(),
+  bell: z.boolean(),
   dnd: z.boolean(),
 })
 const Usage = z.object({ alert80: z.boolean(), handoff: z.boolean(), stopAt50: z.boolean() })
@@ -33,7 +34,7 @@ export const DEFAULT_SETTINGS: PitterSettings = {
   accent: ACCENTS[0],
   terminalFont: 'system',
   terminalSize: 14,
-  notify: { needsYou: true, workDone: true, inbox: true, pushPr: false, dnd: false },
+  notify: { needsYou: true, workDone: true, inbox: true, pushPr: false, bell: false, dnd: false },
   usage: { alert80: true, handoff: true, stopAt50: false },
 }
 

@@ -441,6 +441,15 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     workflows,
     devices,
     alerts: alerter,
+    onBell: (hostId: string, terminalId: string) =>
+      void alerter.onBell(`${hostId}-${terminalId}`, async () => {
+        for (const { worktrees } of await hosts.tree(hostId))
+          for (const w of worktrees) {
+            const at = w.terminals.find((x) => x.id === terminalId)
+            if (at) return { worktree: w.displayName, title: at.paneTitle || at.title }
+          }
+        return {}
+      }),
     browser,
     computer,
     screens,
