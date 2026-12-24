@@ -375,6 +375,15 @@ test('compare lists committed files with the points to open them at', async () =
   ])
 })
 
+test('무시되는 경로를 묻고 모르는 답은 오류로 올린다', async () => {
+  replies = [['dist', 'a b.log'], { paths: [] }]
+  expect(await orcaGit.ignored({}, 'wt-1', ['dist', 'src', 'a b.log'])).toEqual(['dist', 'a b.log'])
+  expect(calls).toEqual([
+    { method: 'git.checkIgnored', params: { worktree: 'id:wt-1', paths: ['dist', 'src', 'a b.log'] } },
+  ])
+  await expect(orcaGit.ignored({}, 'wt-1', ['src'])).rejects.toThrow('git.checkIgnored')
+})
+
 test('compare keeps the reason when it is not ready and rejects a status it does not know', async () => {
   replies = [
     { summary: summary({ status: 'no-merge-base', mergeBase: null, errorMessage: 'no common commit' }), entries: [] },

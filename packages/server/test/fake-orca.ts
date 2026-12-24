@@ -172,6 +172,10 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         agentCalls.push({ method: 'git.diff', args: [wt, path, staged] })
         return { kind: 'text' as const, original: '', modified: 'x\n' }
       },
+      ignored: async (_c, wt, paths) => {
+        agentCalls.push({ method: 'git.ignored', args: [wt, paths] })
+        return paths.filter((p) => p.startsWith('dist'))
+      },
       compare: async (_c, wt, base) => {
         agentCalls.push({ method: 'git.compare', args: [wt, base] })
         return { state: 'ready', base, mergeBase: 'a'.repeat(40), head: 'b'.repeat(40), files: [] }

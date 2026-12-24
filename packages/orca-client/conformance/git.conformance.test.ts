@@ -128,6 +128,29 @@ test('status, stage, commit, history, branches, diff and files', async () => {
   expect(await orcaFiles.list(conn, worktreeId, 'docs')).toEqual([{ name: '한글 #1.md', dir: false, link: false }])
   expect(await orcaFiles.read(conn, worktreeId, 'docs/한글 #1.md')).toMatchObject({ content: 'a\n', truncated: false })
 
+  // 무시 항목: 무시하는 것만, 물은 이름 그대로 온다.
+  await sendInput(
+    conn,
+    terminals[0]!,
+    win
+      ? 'Set-Content -Path .gitignore -Value "무시 폴더/`n*.skip"\r'
+      : "printf '무시 폴더/\\n*.skip\\n' > .gitignore; mkdir -p '무시 폴더' && touch '무시 폴더/a.md'\r",
+    { id: 'krill-conformance', type: 'desktop' },
+  )
+  await sleep(1500)
+  expect(await orcaGit.ignored(conn, worktreeId, ['probe.txt', 'docs/한글 #1.md', 'x.skip', '무시 폴더/a.md'])).toEqual(
+    ['x.skip', '무시 폴더/a.md'],
+  )
+  await sendInput(
+    conn,
+    terminals[0]!,
+    win
+      ? "Remove-Item .gitignore, '무시 폴더' -Recurse -ErrorAction SilentlyContinue\r"
+      : "rm .gitignore '무시 폴더/a.md' && rmdir '무시 폴더'\r",
+    { id: 'krill-conformance', type: 'desktop' },
+  )
+  await sleep(1000)
+
   await orcaGit.act(conn, worktreeId, { op: 'stage', paths: ['probe.txt', 'docs/한글 #1.md'] })
   const staged = await orcaGit.status(conn, worktreeId)
   expect(staged.changes.every((c) => c.area === 'staged' && c.status === 'A')).toBe(true)

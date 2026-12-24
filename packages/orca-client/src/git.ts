@@ -467,6 +467,9 @@ export const orcaGit = {
   },
   diff: async (conn: OrcaConnection, worktreeId: string, path: string, staged: boolean) =>
     parseGitDiff(await callOrca(conn, 'git.diff', { worktree: sel(worktreeId), filePath: path, staged }, Any)),
+  /** 준 경로 가운데 git이 무시하는 것. */
+  ignored: async (conn: OrcaConnection, worktreeId: string, paths: string[]): Promise<string[]> =>
+    callOrca(conn, 'git.checkIgnored', { worktree: sel(worktreeId), paths }, z.array(z.string())),
   /** 기준과 갈라진 뒤 커밋한 변경 목록. */
   compare: async (conn: OrcaConnection, worktreeId: string, base: string) =>
     parseGitCompare(await callOrca(conn, 'git.branchCompare', { worktree: sel(worktreeId), baseRef: base }, Any)),
