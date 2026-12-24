@@ -2,6 +2,9 @@ import {
   API_VERSION,
   type AgentImage,
   type ApiError,
+  type AwakeAnswer,
+  type AwakeSetting,
+  type AwakeState,
   type BaseRefs,
   type CreatedWorktree,
   type CreateWorktree,
@@ -219,6 +222,21 @@ export function worktrees(doFetch: Fetch, c: Credentials, hostId: string) {
   }
 }
 export type Worktrees = ReturnType<typeof worktrees>
+
+/** 서버가 도는 컴퓨터의 잠자기 막기. 못 하는 서버면 get이 undefined를 준다. */
+export function awake(doFetch: Fetch, c: Credentials) {
+  const send = async (init: Parameters<typeof call>[3]): Promise<AwakeState | undefined> => {
+    const v = (await call(doFetch, c.origin, '/api/v1/awake', { token: c.token, ...init })) as Partial<AwakeAnswer>
+    if (typeof v !== 'object' || v === null || typeof v.supported !== 'boolean') throw new RequestFailed('refused')
+    if (!v.supported) return undefined
+    const { supported: _supported, ...state } = v as AwakeAnswer & { supported: true }
+    return state
+  }
+  return {
+    get: () => send({}),
+    set: (setting: AwakeSetting) => send({ method: 'PUT', body: setting }),
+  }
+}
 
 /** 티켓을 만들고 고치고 지운다. 바뀐 목록은 연결로도 온다. */
 export function tickets(doFetch: Fetch, c: Credentials) {
