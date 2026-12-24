@@ -10,8 +10,8 @@ export function useTabStrip(activeId: string | undefined, activeIndex: number, c
     if (!el) return
     function measure() {
       if (!el) return
-      // 양쪽 화살표를 빼면 모든 탭이 들어갈 때 바로 원래 너비로 돌린다.
-      const fits = el.scrollWidth <= el.clientWidth + (overflow ? 48 : 0)
+      // 양쪽 화살표(각 24px)와 더보기(30px)를 빼면 모든 탭이 들어갈 때 바로 원래 너비로 돌린다.
+      const fits = el.scrollWidth <= el.clientWidth + (overflow ? 48 + 30 : 0)
       const left = !fits && el.scrollLeft > 0.5
       const right = !fits && el.scrollWidth - el.clientWidth - el.scrollLeft > 0.5
       setEdges((old) => (old.left === left && old.right === right ? old : { left, right }))

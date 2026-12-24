@@ -8,7 +8,7 @@ import { PhoneIcon } from '../theme/icons.js'
 /** 에뮬레이터를 만들고 켜는 공식 도구. Pitter가 직접 설치하지는 않는다. */
 const STUDIO_URL = 'https://developer.android.com/studio'
 
-type Loaded = { list?: DeviceListResponse; error?: string }
+type Loaded = { hostId: string; list?: DeviceListResponse; error?: string }
 
 /**
  * 기기 고르기(+ 메뉴 → New simulator). Pitter를 켠 컴퓨터의 시뮬레이터·에뮬레이터만
@@ -17,14 +17,15 @@ type Loaded = { list?: DeviceListResponse; error?: string }
 export function DevicePicker({ store, onClose }: { store: PitterStore; onClose(): void }) {
   const { t } = useI18n()
   const hostId = usePitter(store, (s) => s.hosts.find((h) => h.isLocal && h.state === 'connected')?.id)
-  const [loaded, setLoaded] = useState<Loaded>()
+  const [result, setLoaded] = useState<Loaded>()
+  const loaded = result?.hostId === hostId ? result : undefined
 
   useEffect(() => {
     if (!hostId) return
     let live = true
     store.client.devices.list(hostId).then(
-      (list) => live && setLoaded({ list }),
-      (e: unknown) => live && setLoaded({ error: e instanceof Error ? e.message : String(e) }),
+      (list) => live && setLoaded({ hostId, list }),
+      (e: unknown) => live && setLoaded({ hostId, error: e instanceof Error ? e.message : String(e) }),
     )
     return () => {
       live = false

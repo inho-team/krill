@@ -142,3 +142,17 @@ test('New simulator in the + menu opens the picker (ko)', async () => {
   expect(screen.queryByRole('dialog', { name: '기기 고르기' })).toBeNull()
   expect(screen.getByRole('tab', { name: /iPhone 17/ })).toBeTruthy()
 })
+
+test('이 Mac의 연결이 끊기면 이전 기기 목록을 숨긴다', async () => {
+  const { fake, store } = setup()
+  await flush()
+  render(
+    <I18nProvider lang="en">
+      <DevicePicker store={store} onClose={() => {}} />
+    </I18nProvider>,
+  )
+  await flush()
+  expect(screen.getByRole('button', { name: /iPhone 17/ })).toBeTruthy()
+  act(() => fake.emit({ v: 1, type: 'hosts.changed', hosts: [connectedHost({ state: 'disconnected' })] }))
+  expect(screen.queryByRole('button', { name: /iPhone 17/ })).toBeNull()
+})
