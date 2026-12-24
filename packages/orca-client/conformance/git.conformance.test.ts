@@ -85,6 +85,26 @@ test('status, stage, commit, history, branches, diff and files', async () => {
   const branches = await orcaGit.branches(conn, worktreeId)
   expect(branches).toContainEqual({ name: before.branch, kind: 'local', current: true })
 
+  // 갈라진 뒤 커밋한 파일만 비교에 든다. 아직 커밋하지 않은 한글 이름 파일은 빠진다.
+  const compared = await orcaGit.compare(conn, worktreeId, top.parents[0]!)
+  expect(compared).toMatchObject({
+    state: 'ready',
+    mergeBase: top.parents[0],
+    head: top.id,
+    files: [{ path: 'probe.txt', status: 'A', added: 1 }],
+  })
+  if (compared.state !== 'ready') throw new Error('비교가 준비되지 않았다')
+  const { mergeBase, head } = compared
+  expect(await orcaGit.compareDiff(conn, worktreeId, { mergeBase, head, path: 'probe.txt' })).toEqual({
+    kind: 'text',
+    original: '',
+    modified: 'hello\n',
+  })
+  expect(await orcaGit.compare(conn, worktreeId, 'krill-no-such-branch')).toMatchObject({
+    state: 'blocked',
+    reason: 'invalid-base',
+  })
+
   // 남은 변경이 있으면 브랜치 전환은 orca 오류로 온다.
   await orcaGit.act(conn, worktreeId, { op: 'createBranch', name: `${before.branch}-b`, startPoint: top.id })
   const sw = await orcaGit

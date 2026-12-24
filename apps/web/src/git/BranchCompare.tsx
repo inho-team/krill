@@ -1,0 +1,157 @@
+import type { GitBranch, GitCompare } from '@krill/protocol'
+import { useEffect, useState } from 'react'
+import type { KrillClient } from '../api/client.js'
+import type { DiffSource, WorktreeRef } from '../api/store.js'
+import { useI18n } from '../i18n/index.js'
+import { ChangeRow } from './ChangeRow.js'
+import { useKept } from './kept.js'
+
+/**
+ * 기준 브랜치와 갈라진 뒤 커밋한 변경. 기준은 워크트리마다 기억한다.
+ * head가 바뀌면(새 커밋, 브랜치 전환) 다시 읽는다.
+ */
+export function BranchCompare(p: {
+  client: KrillClient
+  worktree: WorktreeRef
+  head: string | null
+  branches: GitBranch[]
+  /** 비교에 들지 않는, 커밋하지 않은 파일 수. */
+  uncommitted: number
+  touch?: boolean | undefined
+  onOpen(path: string, source: DiffSource): void
+}) {
+  const { t } = useI18n()
+  const { client, head } = p
+  const { hostId, worktreeId } = p.worktree
+  const [base, setBase] = useKept(client, p.worktree, 'compareBase', '')
+  const [result, setResult] = useState<GitCompare>()
+  const [error, setError] = useState<string>()
+  const [retry, setRetry] = useState(0)
+  useEffect(() => {
+    let live = true
+    client.git.compare(hostId, worktreeId, base || undefined).then(
+      (r) => {
+        if (!live) return
+        setError(undefined)
+        setResult(r)
+      },
+      (e: unknown) => live && setError((e as Error).message),
+    )
+    return () => {
+      live = false
+    }
+  }, [client, hostId, worktreeId, base, head, retry])
+
+  const chosen = base || result?.base || ''
+  const names = p.branches.map((b) => b.name)
+  const size = p.touch ? 44 : 32
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--muted)' }}>
+        <span style={{ flex: 'none' }}>{t('compare.base')}</span>
+        <select
+          className="mono"
+          value={chosen}
+          onChange={(e) => setBase(e.target.value)}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            height: size,
+            padding: '0 8px',
+            borderRadius: 6,
+            border: '1px solid var(--line2)',
+            background: 'var(--bg)',
+            color: 'var(--text)',
+            fontSize: p.touch ? 16 : 12,
+          }}
+        >
+          {!chosen && <option value="">{t('compare.pick')}</option>}
+          {chosen && !names.includes(chosen) && <option value={chosen}>{chosen}</option>}
+          {names.map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+      </label>
+      {error !== undefined ? (
+        <div role="alert" style={{ fontSize: 12.5, lineHeight: 1.5, color: 'var(--redtext)' }}>
+          {error}
+          <button
+            onClick={() => setRetry(retry + 1)}
+            style={{ marginLeft: 8, minHeight: size, fontSize: 12.5, color: 'var(--accent)' }}
+          >
+            {t('compare.retry')}
+          </button>
+        </div>
+      ) : !result ? (
+        <Muted text={t('compare.loading')} />
+      ) : result.state === 'blocked' ? (
+        <div role="status" style={{ fontSize: 12.5, lineHeight: 1.5, color: 'var(--text3)' }}>
+          {t(`compare.${result.reason}`, { base: result.base ?? '' })}
+          {result.reason === 'error' && result.message ? ` ${result.message}` : ''}
+        </div>
+      ) : (
+        <>
+          <Muted
+            text={
+              result.files.length
+                ? t('compare.files', { n: result.files.length, base: result.base })
+                : t('compare.none', { base: result.base })
+            }
+          />
+          <div>
+            {result.files.map((f) => (
+              <ChangeRow
+                key={f.path}
+                change={f}
+                touch={p.touch}
+                onOpen={() =>
+                  p.onOpen(f.path, {
+                    base: result.base,
+                    mergeBase: result.mergeBase,
+                    head: result.head,
+                    ...(f.oldPath ? { oldPath: f.oldPath } : {}),
+                  })
+                }
+              />
+            ))}
+          </div>
+        </>
+      )}
+      {p.uncommitted > 0 && <Muted text={t('compare.uncommitted', { n: p.uncommitted })} />}
+    </div>
+  )
+}
+
+const Muted = ({ text }: { text: string }) => (
+  <div style={{ fontSize: 11.5, lineHeight: 1.5, color: 'var(--muted)' }}>{text}</div>
+)
+
+/** 작업 중 변경과 브랜치 비교를 오가는 단추. */
+export function ChangesTabs(p: { compare: boolean; onChange(compare: boolean): void; touch?: boolean | undefined }) {
+  const { t } = useI18n()
+  return (
+    <div role="tablist" style={{ display: 'flex', gap: 6 }}>
+      {([false, true] as const).map((on) => (
+        <button
+          key={String(on)}
+          role="tab"
+          aria-selected={p.compare === on}
+          onClick={() => p.onChange(on)}
+          style={{
+            flex: 1,
+            height: p.touch ? 44 : 30,
+            borderRadius: 6,
+            border: '1px solid var(--line2)',
+            fontSize: p.touch ? 14 : 12,
+            color: p.compare === on ? 'var(--text)' : 'var(--muted)',
+            background: p.compare === on ? 'var(--active)' : undefined,
+          }}
+        >
+          {t(on ? 'compare.tab' : 'compare.working')}
+        </button>
+      ))}
+    </div>
+  )
+}

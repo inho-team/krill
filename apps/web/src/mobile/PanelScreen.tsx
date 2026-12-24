@@ -50,8 +50,8 @@ export function PanelScreen({ store, kind, onBack, onOpened }: Props) {
                 worktree={ref}
                 notify={store.notify}
                 touch
-                onOpenDiff={(path, staged) => {
-                  store.openFile(ref, path, { staged })
+                onOpenDiff={(path, source) => {
+                  store.openFile(ref, path, source)
                   onOpened()
                 }}
               />

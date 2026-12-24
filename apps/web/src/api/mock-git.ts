@@ -21,6 +21,20 @@ const commit = (
   refs,
 })
 
+/** 앞뒤가 긴 파일의 가운데 두 곳이 바뀐 비교. */
+const sampleDiff = (path: string) => {
+  const lines = Array.from({ length: 60 }, (_, i) => `- step ${i + 1}: check the release build`)
+  if (path.endsWith('.ts')) return { original: '', modified: lines.map((l) => `// ${l}`).join('\n') + '\n' }
+  const changed = lines.flatMap((l, i) =>
+    i === 20
+      ? [`${l} on Windows and macOS, then compare the checksum with the one in the release notes`]
+      : i === 45
+        ? [l, '- new: tell the team']
+        : [l],
+  )
+  return { original: lines.join('\n') + '\n', modified: changed.join('\n') + '\n' }
+}
+
 export function createMockGit(): Pick<KrillClient, 'git' | 'files'> {
   let commits: GitCommit[] = [
     commit('a1b2c3d', 'docs(krill): tidy release notes table', ['4d8675b'], 0, [
@@ -92,6 +106,21 @@ export function createMockGit(): Pick<KrillClient, 'git' | 'files'> {
         original: path.endsWith('mac-mini.md') ? '' : '# 0.3.1\n\n- Windows build\n',
         modified: '# 0.3.1\n\n- Windows build\n- Mac mini install\n',
       }),
+      compare: async (_h, _w, base = 'main') =>
+        base.endsWith('desktop-tabs')
+          ? { state: 'blocked', base, reason: 'no-merge-base' }
+          : {
+              state: 'ready',
+              base,
+              mergeBase: hex('83fb63d'),
+              head: commits[0]!.id,
+              files: [
+                { path: 'docs/release/0.3.1.md', status: 'M', added: 3, removed: 1 },
+                { path: 'packages/server/src/release/really-long-folder-name/notes.ts', status: 'A', added: 120 },
+                { path: 'docs/install.md', oldPath: 'docs/setup.md', status: 'R', added: 0, removed: 0 },
+              ],
+            },
+      compareDiff: async (_h, _w, { path }) => ({ kind: 'text', ...sampleDiff(path) }),
       act: async (_h, _w, a) => {
         if (a.op === 'stage')
           changes = changes.map((c) => (a.paths.includes(c.path) ? { ...c, area: 'staged' as const } : c))

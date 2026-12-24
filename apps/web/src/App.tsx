@@ -9,6 +9,7 @@ import {
   type KrillStore,
   type Tab,
   type WorktreeRef,
+  type DiffSource,
 } from './api/store.js'
 import { browserErrorText } from './browser/AddressBar.js'
 import { AssistantButton } from './agent/Assistant.js'
@@ -578,7 +579,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 view={git}
                 notify={store.notify}
                 onOpenDiff={opening(
-                  (path: string, staged: boolean) => selected && store.openFile(selected, path, { staged }),
+                  (path: string, source: DiffSource) => selected && store.openFile(selected, path, source),
                 )}
               />
             ) : (

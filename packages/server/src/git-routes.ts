@@ -1,4 +1,4 @@
-import { GitActionRequest, type ApiError, type GitAction } from '@krill/protocol'
+import { GitActionRequest, GitComparePoints, type ApiError, type GitAction, type GitCompare } from '@krill/protocol'
 import type { Context, Hono } from 'hono'
 import type { HostsService } from './hosts-service.js'
 import { toApiError } from './http.js'
@@ -54,6 +54,23 @@ export function mountGitRoutes(app: Hono, hosts: HostsService): void {
     handle((g, c, wt) => {
       if (!path(c)) throw new BadRequest('path가 필요하다.')
       return g.git.diff(g.conn, wt, path(c), c.req.query('staged') === '1')
+    }),
+  )
+  app.get(
+    `${base}/git/compare`,
+    handle(async (g, c, wt) => {
+      const chosen = c.req.query('base') || (await hosts.defaultBase(c.req.param('id')!, wt))
+      if (!chosen) return { state: 'blocked', base: null, reason: 'no-base' } satisfies GitCompare
+      return g.git.compare(g.conn, wt, chosen)
+    }),
+  )
+  app.get(
+    `${base}/git/compare/diff`,
+    handle((g, c, wt) => {
+      const points = GitComparePoints.safeParse(c.req.query())
+      if (!path(c) || !points.success) throw new BadRequest('path와 비교한 커밋이 필요하다.')
+      const oldPath = c.req.query('oldPath')
+      return g.git.compareDiff(g.conn, wt, { ...points.data, path: path(c), ...(oldPath ? { oldPath } : {}) })
     }),
   )
   app.post(

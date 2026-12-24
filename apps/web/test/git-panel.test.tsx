@@ -143,7 +143,7 @@ test('clean worktree says no changes', async () => {
 test('clicking a file path opens its diff', async () => {
   const { onOpenDiff } = await setup()
   fireEvent.click(screen.getByText('docs/a.md'))
-  expect(onOpenDiff).toHaveBeenCalledWith('docs/a.md', true)
+  expect(onOpenDiff).toHaveBeenCalledWith('docs/a.md', { staged: true })
 })
 
 test('no worktree shows a hint', async () => {

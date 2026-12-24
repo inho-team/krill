@@ -29,6 +29,8 @@ import type {
   GitAction,
   GitActionResult,
   GitBranch,
+  GitCompare,
+  GitComparePoints,
   GitDiff,
   GitHistory,
   GitStatus,
@@ -187,6 +189,13 @@ export interface KrillClient {
     history(hostId: string, worktreeId: string, opts: { limit: number; all: boolean }): Promise<GitHistory>
     branches(hostId: string, worktreeId: string): Promise<GitBranch[]>
     diff(hostId: string, worktreeId: string, path: string, staged: boolean): Promise<GitDiff>
+    /** 기준 브랜치와 갈라진 뒤의 변경. 기준이 없으면 저장소의 기본값을 쓴다. */
+    compare(hostId: string, worktreeId: string, base?: string): Promise<GitCompare>
+    compareDiff(
+      hostId: string,
+      worktreeId: string,
+      a: GitComparePoints & { path: string; oldPath?: string },
+    ): Promise<GitDiff>
     act(hostId: string, worktreeId: string, action: GitAction): Promise<GitActionResult>
   }
   /** 워크트리 만들기와 지우기. */
@@ -595,6 +604,17 @@ export function createHttpClient(
       branches: (h, worktree) => call(`${host(h)}/git/branches?${q({ worktree })}`),
       diff: (h, worktree, path, staged) =>
         call(`${host(h)}/git/diff?${q({ worktree, path, staged: staged ? '1' : '0' })}`),
+      compare: (h, worktree, base) => call(`${host(h)}/git/compare?${q({ worktree, ...(base ? { base } : {}) })}`),
+      compareDiff: (h, worktree, a) =>
+        call(
+          `${host(h)}/git/compare/diff?${q({
+            worktree,
+            path: a.path,
+            mergeBase: a.mergeBase,
+            head: a.head,
+            ...(a.oldPath ? { oldPath: a.oldPath } : {}),
+          })}`,
+        ),
       act: (h, worktree, action) =>
         call(`${host(h)}/git/action`, { method: 'POST', body: JSON.stringify({ worktree, action }) }),
     },

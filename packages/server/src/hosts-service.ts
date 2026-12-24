@@ -86,6 +86,12 @@ export class HostsService extends EventEmitter {
     return { conn: this.connection(id), git: this.deps.git, files: this.deps.files }
   }
 
+  /** 이 워크트리의 저장소가 정한 기본 기준 브랜치. 모르면 null. */
+  async defaultBase(id: string, worktreeId: string): Promise<string | null> {
+    const repo = (await this.tree(id)).find((r) => r.worktrees.some((w) => w.id === worktreeId))
+    return repo ? this.deps.defaultBaseRef(this.connection(id), repo.id) : null
+  }
+
   /** 채팅 그림용: 그 기기의 연결과 그림 읽기. */
   visualFor(id: string): { conn: OrcaConnection; read: OrcaDeps['readAgentVisual'] } {
     return { conn: this.connection(id), read: this.deps.readAgentVisual }

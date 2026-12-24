@@ -99,3 +99,36 @@ test('unknown host is 404', async () => {
   const r = await fetch(`${server.url}/api/v1/hosts/nope/git/status?worktree=x`, { headers: auth })
   expect(r.status).toBe(404)
 })
+
+test('compare uses the chosen base, else the repository default', async () => {
+  const { get, fake } = await rig({ defaultBaseRef: async () => 'develop' })
+  expect(await (await get('/git/compare?worktree=wt-1')).json()).toMatchObject({ state: 'ready', base: 'develop' })
+  expect(await (await get('/git/compare?worktree=wt-1&base=origin%2Fmain')).json()).toMatchObject({
+    base: 'origin/main',
+  })
+  expect(fake.agentCalls.filter((c) => c.method === 'git.compare').map((c) => c.args[1])).toEqual([
+    'develop',
+    'origin/main',
+  ])
+})
+
+test('compare asks for a base when the repository has no default', async () => {
+  const { get, fake } = await rig({ defaultBaseRef: async () => null })
+  expect(await (await get('/git/compare?worktree=wt-1')).json()).toEqual({
+    state: 'blocked',
+    base: null,
+    reason: 'no-base',
+  })
+  expect(fake.agentCalls.some((c) => c.method === 'git.compare')).toBe(false)
+})
+
+test('compare diff opens a file only at full commit ids', async () => {
+  const { get, fake } = await rig()
+  const at = `mergeBase=${A}&head=${'b'.repeat(40)}`
+  expect((await get(`/git/compare/diff?worktree=wt-1&path=b.md&oldPath=a.md&${at}`)).status).toBe(200)
+  expect(fake.agentCalls).toContainEqual({
+    method: 'git.compareDiff',
+    args: ['wt-1', { path: 'b.md', oldPath: 'a.md', mergeBase: A, head: 'b'.repeat(40) }],
+  })
+  expect((await get('/git/compare/diff?worktree=wt-1&path=b.md&mergeBase=main&head=HEAD')).status).toBe(400)
+})

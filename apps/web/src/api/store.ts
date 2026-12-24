@@ -69,6 +69,10 @@ export type AgentTab = {
   /** 세션을 만드는 중인 첫 메시지(만들어질 때까지 다시 보내지 못하고, 화면에 말풍선으로 보인다). */
   pendingText?: string
 }
+/** 비교할 두 쪽: 작업 중이거나 스테이지한 변경, 또는 기준 브랜치와 갈라진 뒤의 커밋. */
+export type DiffSource = { staged: boolean } | { base: string; mergeBase: string; head: string; oldPath?: string }
+/** 같은 비교 탭인지. 브랜치 비교는 커밋이 늘어도 같은 탭이다. */
+const diffKey = (d: DiffSource | undefined) => (!d ? '' : 'staged' in d ? `staged:${d.staged}` : `base:${d.base}`)
 /** 파일 보기 탭(읽기 전용). diff가 있으면 그 파일의 변경을 보인다. */
 export type FileTab = {
   id: string
@@ -76,7 +80,7 @@ export type FileTab = {
   hostId: string
   worktreeId: string
   path: string
-  diff?: { staged: boolean }
+  diff?: DiffSource
 }
 /** 시뮬레이터·에뮬레이터 탭. 화면 세션은 칸(DevicePane)이 열고 닫는다. */
 export type DeviceTab = {
@@ -816,16 +820,20 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
       openTab({ id, kind: 'space', spaceId, title: space.name })
     },
     /** 파일(또는 그 diff)을 가운데 탭으로 연다. 같은 파일·같은 보기 탭이 있으면 그 탭을 앞으로. */
-    openFile: (ref: WorktreeRef, path: string, diff?: { staged: boolean }) => {
+    openFile: (ref: WorktreeRef, path: string, diff?: DiffSource) => {
       const same = state.tabs.find(
-        (t) =>
+        (t): t is FileTab =>
           t.kind === 'file' &&
           t.hostId === ref.hostId &&
           t.worktreeId === ref.worktreeId &&
           t.path === path &&
-          t.diff?.staged === diff?.staged,
+          diffKey(t.diff) === diffKey(diff),
       )
-      if (same) return set({ activeTabId: same.id })
+      if (same)
+        return set({
+          tabs: diff ? state.tabs.map((t) => (t.id === same.id ? { ...same, diff } : t)) : state.tabs,
+          activeTabId: same.id,
+        })
       openTab({ id: newId('file'), kind: 'file', ...ref, path, ...(diff ? { diff } : {}) })
     },
     /** 기기 탭을 연다(같은 기기 탭이 있으면 그 탭으로). 화면 세션은 칸이 openDeviceSession으로 연다. */

@@ -164,6 +164,14 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         agentCalls.push({ method: 'git.diff', args: [wt, path, staged] })
         return { kind: 'text' as const, original: '', modified: 'x\n' }
       },
+      compare: async (_c, wt, base) => {
+        agentCalls.push({ method: 'git.compare', args: [wt, base] })
+        return { state: 'ready', base, mergeBase: 'a'.repeat(40), head: 'b'.repeat(40), files: [] }
+      },
+      compareDiff: async (_c, wt, a) => {
+        agentCalls.push({ method: 'git.compareDiff', args: [wt, a] })
+        return { kind: 'text', original: 'a\n', modified: 'b\n' }
+      },
       act: async (_c, wt, action) => {
         agentCalls.push({ method: 'git.act', args: [wt, action] })
         return { ok: true as const }
