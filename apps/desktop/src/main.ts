@@ -176,6 +176,7 @@ const browser = remote
       hover: (pageId, url) => win?.webContents.send(BROWSER_HOVER, pageId, url),
       search: () => server?.browser.search ?? 'google',
       preload: join(here, 'browser-preload.cjs'),
+      passkeyPreload: join(here, 'passkey-preload.cjs'),
       systemMedia: hidden ? { has: () => true, ask: () => Promise.resolve(true) } : systemMedia,
       loginFile: join(app.getPath('userData'), 'browser-login'),
       cipher,

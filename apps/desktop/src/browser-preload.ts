@@ -13,17 +13,19 @@ if (process.platform === 'darwin' && process.isMainFrame) {
 
 if (process.isMainFrame) watchPasswords(ipcRenderer)
 
-contextBridge.executeInMainWorld({
-  func: (ask: (text: string, value: string) => string | null) => {
-    window.prompt = function prompt(text?: string, value?: string) {
-      return ask(text === undefined ? '' : String(text), value === undefined ? '' : String(value))
-    }
-  },
-  args: [
-    // 답할 때까지 페이지가 멈춘다. 원래 prompt()와 같다.
-    (text: string, value: string) => {
-      const answer: unknown = ipcRenderer.sendSync(BROWSER_PROMPT, String(text), String(value))
-      return typeof answer === 'string' ? answer : null
+// 안쪽 프레임의 prompt()는 Electron이 그대로 둔다.
+if (process.isMainFrame)
+  contextBridge.executeInMainWorld({
+    func: (ask: (text: string, value: string) => string | null) => {
+      window.prompt = function prompt(text?: string, value?: string) {
+        return ask(text === undefined ? '' : String(text), value === undefined ? '' : String(value))
+      }
     },
-  ],
-})
+    args: [
+      // 답할 때까지 페이지가 멈춘다. 원래 prompt()와 같다.
+      (text: string, value: string) => {
+        const answer: unknown = ipcRenderer.sendSync(BROWSER_PROMPT, String(text), String(value))
+        return typeof answer === 'string' ? answer : null
+      },
+    ],
+  })

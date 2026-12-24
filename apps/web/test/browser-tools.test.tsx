@@ -497,3 +497,32 @@ test('다른 브라우저에서 고른 사이트의 쿠키와 방문 기록을 �
   await screen.findByText('Imported 1 cookies.')
   expect(browserCalls.at(-1)).toBe('import file [1] w')
 })
+
+test('패스키를 기다리면 띠로 알리고, 닫은 띠는 다음 요청에 다시 뜬다', async () => {
+  const from = 'https://id.example'
+  const t = await rig({ passkey: { id: 'k1', from } })
+  expect(screen.getByText('id.example is waiting for a passkey')).toBeTruthy()
+  fireEvent.click(button('Open in default browser'))
+  fireEvent.click(button('Cancel passkey'))
+  fireEvent.click(button('Dismiss'))
+  expect(screen.queryByText('id.example is waiting for a passkey')).toBeNull()
+  t.push({ passkey: { id: 'k2', from } })
+  expect(screen.getByText('id.example is waiting for a passkey')).toBeTruthy()
+  expect(t.calls.map((c) => c.slice('act me-p1 '.length))).toEqual([
+    '{"do":"passkey","id":"k1","to":"open"}',
+    '{"do":"passkey","id":"k1","to":"cancel"}',
+  ])
+})
+
+test('보안 키의 계정은 누른 것을 고르고, Esc는 취소한다', async () => {
+  const accounts = [{ name: '가나', detail: 'a@example.com' }, { name: '다라' }]
+  const ask = { from: 'https://id.example', kind: 'account' as const, site: 'example', accounts }
+  const t = await rig({ prompt: { id: 'q1', ...ask } })
+  fireEvent.click(button('다라'))
+  t.push({ prompt: { id: 'q2', ...ask } })
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(t.calls.map((c) => c.slice('act me-p1 '.length))).toEqual([
+    '{"do":"answer","id":"q1","ok":true,"text":"1"}',
+    '{"do":"answer","id":"q2","ok":false}',
+  ])
+})

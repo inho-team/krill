@@ -30,12 +30,12 @@ export function PageAskBar({ ask, act }: { ask: PageAsk; act(a: BrowserAct): voi
     return () => clearTimeout(timer)
   }, [ready])
   /** keep: 이 사이트의 답으로 기억한다. */
-  const answer = (ok: boolean, keep = false) =>
+  const answer = (ok: boolean, keep = false, chosen = text) =>
     act({
       do: 'answer',
       id: ask.id,
       ok,
-      ...(ok && ask.kind === 'prompt' ? { text } : {}),
+      ...(ok && (ask.kind === 'prompt' || ask.kind === 'account') ? { text: chosen } : {}),
       ...(ok && ask.kind === 'auth' ? { user, password } : {}),
       ...(keep ? { always: true } : {}),
     })
@@ -51,7 +51,9 @@ export function PageAskBar({ ask, act }: { ask: PageAsk; act(a: BrowserAct): voi
           ? t('browser.ask.app', { app })
           : ask.kind === 'link'
             ? t('browser.ask.link')
-            : t('browser.ask.from', { host })
+            : ask.kind === 'account'
+              ? t('browser.ask.account', { site: ask.site })
+              : t('browser.ask.from', { host })
   const input = { autoComplete: 'off', spellCheck: false, autoCapitalize: 'off' } as const
   return (
     <form
@@ -62,7 +64,7 @@ export function PageAskBar({ ask, act }: { ask: PageAsk; act(a: BrowserAct): voi
       {...(guarded ? { tabIndex: -1, ref: first as React.RefObject<HTMLFormElement> } : {})}
       onSubmit={(e) => {
         e.preventDefault()
-        if (ready) answer(true, ask.kind === 'permission' || always)
+        if (ready && ask.kind !== 'account') answer(true, ask.kind === 'permission' || always)
       }}
     >
       <strong>{title}</strong>
@@ -108,6 +110,20 @@ export function PageAskBar({ ask, act }: { ask: PageAsk; act(a: BrowserAct): voi
           </p>
           <p>{t('browser.ask.linkWhy')}</p>
         </>
+      ) : ask.kind === 'account' ? (
+        <>
+          {ask.accounts.map((a, i) => (
+            <button
+              key={i}
+              type="button"
+              ref={i === 0 ? (first as React.RefObject<HTMLButtonElement>) : null}
+              onClick={() => answer(true, false, String(i))}
+            >
+              {a.name}
+              {a.detail && <span style={{ color: 'var(--muted)' }}> {a.detail}</span>}
+            </button>
+          ))}
+        </>
       ) : (
         <p>{ask.text}</p>
       )}
@@ -126,22 +142,24 @@ export function PageAskBar({ ask, act }: { ask: PageAsk; act(a: BrowserAct): voi
             {t(ask.kind === 'permission' ? 'browser.permission.deny' : 'browser.ask.cancel')}
           </button>
         )}
-        <button
-          type="submit"
-          className="main"
-          disabled={!ready}
-          ref={ask.kind === 'alert' || ask.kind === 'confirm' ? (first as React.RefObject<HTMLButtonElement>) : null}
-        >
-          {t(
-            ask.kind === 'auth'
-              ? 'browser.ask.login'
-              : ask.kind === 'permission'
-                ? 'browser.permission.allow'
-                : ask.kind === 'app' || ask.kind === 'link'
-                  ? 'browser.ask.appOpen'
-                  : 'browser.ask.ok',
-          )}
-        </button>
+        {ask.kind !== 'account' && (
+          <button
+            type="submit"
+            className="main"
+            disabled={!ready}
+            ref={ask.kind === 'alert' || ask.kind === 'confirm' ? (first as React.RefObject<HTMLButtonElement>) : null}
+          >
+            {t(
+              ask.kind === 'auth'
+                ? 'browser.ask.login'
+                : ask.kind === 'permission'
+                  ? 'browser.permission.allow'
+                  : ask.kind === 'app' || ask.kind === 'link'
+                    ? 'browser.ask.appOpen'
+                    : 'browser.ask.ok',
+            )}
+          </button>
+        )}
       </div>
     </form>
   )

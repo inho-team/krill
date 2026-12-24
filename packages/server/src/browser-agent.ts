@@ -87,6 +87,9 @@ const RESUME_MS = 5000
 const REOPENED =
   '쉬는 동안 내렸던 페이지를 다시 열었다. 입력하던 내용은 사라졌고 요소 번호도 바뀌었다. snapshot으로 다시 읽는다.'
 
+const PASSKEY = (from: string) =>
+  `${from}에서 패스키나 보안 키를 기다린다. 대신할 수 없다. handoff로 사용자에게 부탁하거나 dismissDialog()로 취소한다.`
+
 /** 에이전트 공간의 실행과 동작. 누가 언제 무엇을 해도 되는지는 여기서만 정한다. */
 export class BrowserAgents {
   private readonly spaces = new Map<string, Space>()
@@ -530,6 +533,9 @@ export class BrowserAgents {
         ? { ...input.action, url: this.opts.browser.checkAddress(input.action.url) }
         : input.action
     const page = this.page(s, input.page)
+    // 패스키 요청은 크롬이라면 창으로 떴을 것이다. 에이전트는 취소만 할 수 있다.
+    if (action.do === 'dialog' && !action.accept && !(await this.dialogOf(page.id)))
+      if (this.opts.browser.cancelPasskey(s.id, page.id)) return { receipt: {} }
     const notes: string[] = []
     if (page.sleeping) {
       this.opts.browser.wakePage(s.id, page.id)
@@ -538,6 +544,8 @@ export class BrowserAgents {
       notes.push(REOPENED)
     }
     const r = await this.drive(s, page.id, action, signal)
+    const asked = this.find(s, page.id)?.passkey
+    if (asked) notes.push(PASSKEY(asked.from))
     const all = [...notes, ...(r.receipt.notes ?? [])]
     return { receipt: { ...r.receipt, ...(all.length ? { notes: all } : {}) } }
   }
@@ -562,11 +570,15 @@ export class BrowserAgents {
     }
   }
 
+  private async dialogOf(pageId: string) {
+    return (await this.drivers.get(pageId)?.catch(() => undefined))?.waitingDialog
+  }
+
   /** 새 창의 경고 창은 그 창을 연 페이지까지 멈춘다. 어디에 답해야 하는지 알린다. */
   private async dialogElsewhere(s: Space, pageId: string): Promise<ActionError | undefined> {
     for (const { id } of this.opts.browser.pagesOf(s.id)) {
       if (id === pageId) continue
-      const d = (await this.drivers.get(id)?.catch(() => undefined))?.waitingDialog
+      const d = await this.dialogOf(id)
       if (d)
         return new ActionError(
           'dialog_open',

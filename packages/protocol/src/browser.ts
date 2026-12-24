@@ -28,6 +28,8 @@ export type BrowserPage = {
   devtools?: true
   /** 페이지가 답을 기다리는 창. */
   prompt?: PageAsk
+  /** 페이지가 패스키나 보안 키를 기다린다. from은 물은 곳의 출처다. */
+  passkey?: { id: string; from: string }
   /** 사용자가 누르지 않아 막은 새 창의 주소. */
   blocked?: string
   /** 앱을 다시 켠 뒤 아직 열지 않았거나, 오래 보지 않아 메모리에서 내린 탭. 볼 때 연다. */
@@ -88,6 +90,8 @@ export type PageAsk = { id: string; from: string } & (
   | { kind: 'link'; url: string }
   /** 다른 앱을 여는 링크. app은 그 앱의 이름이고, 이 컴퓨터가 모르면 없다. */
   | { kind: 'app'; scheme: string; app?: string }
+  /** 보안 키에 든 이 사이트의 계정이 여럿이다. 답의 text는 고른 것의 순서(0부터)다. */
+  | { kind: 'account'; site: string; accounts: { name: string; detail?: string }[] }
 )
 
 /** 화면 크기 흉내. 크기와 배율은 orca(Chrome 개발자 도구)와 같다. */
@@ -150,6 +154,8 @@ export const BrowserAct = z.discriminatedUnion('do', [
       always: z.boolean().optional(),
     })
     .strict(),
+  /** 기다리는 패스키 요청을 취소하거나, 물은 사이트를 기본 브라우저에서 연다. id는 화면에서 본 것이다. */
+  z.object({ do: z.literal('passkey'), id: z.string().max(100), to: z.enum(['cancel', 'open']) }).strict(),
   /** 막은 새 창을 열거나 알림을 지운다. */
   z.object({ do: z.literal('popup'), open: z.boolean() }).strict(),
   /** 미리보는 문서가 읽지 못한 파일의 폴더를 허락하고 다시 읽는다. path는 화면에서 본 것이다. */

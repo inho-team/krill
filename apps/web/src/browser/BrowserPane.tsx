@@ -12,6 +12,7 @@ import { HistoryDialog } from './HistoryDialog.js'
 import { ImportDialog } from './ImportDialog.js'
 import { NewTabPage } from './NewTabPage.js'
 import { PageAskBar } from './PageAskBar.js'
+import { PasskeyBar } from './PasskeyBar.js'
 import { PasswordsDialog } from './PasswordsDialog.js'
 import { ProfilesDialog, profileName } from './ProfilesDialog.js'
 import { SaveLoginBar, useSaveOffer } from './SaveLoginBar.js'
@@ -233,6 +234,7 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
       )}
       {page.doc?.problem && <DocStrip problem={page.doc.problem} act={act} />}
       {page.prompt && <PageAskBar key={page.prompt.id} ask={page.prompt} act={act} />}
+      <PasskeyBar page={page} act={act} />
       {offer && passwords && (
         <SaveLoginBar key={offer.id} api={passwords} offer={offer} onFail={(text) => store.notify(new Error(text))} />
       )}

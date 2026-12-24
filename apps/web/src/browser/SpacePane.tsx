@@ -4,6 +4,7 @@ import { useI18n } from '../i18n/index.js'
 import { AddressBar } from './AddressBar.js'
 import { AskCard } from './AskCard.js'
 import { PageAskBar } from './PageAskBar.js'
+import { PasskeyBar } from './PasskeyBar.js'
 import { ScreenView } from './ScreenView.js'
 import { usePageVoice } from './usePageVoice.js'
 import { usePick } from './usePick.js'
@@ -135,6 +136,7 @@ export function SpacePane({ store, tab, active }: { store: PitterStore; tab: Spa
       {placed && page?.prompt && (
         <PageAskBar key={page.prompt.id} ask={page.prompt} act={(a) => void api.act(page.id, a).catch(store.notify)} />
       )}
+      {placed && page && <PasskeyBar page={page} act={(a) => void api.act(page.id, a).catch(store.notify)} />}
       {space.kept && <div style={note}>{t('space.kept')}</div>}
       {site && (
         <label style={{ ...note, display: 'flex', alignItems: 'center', gap: 6 }}>

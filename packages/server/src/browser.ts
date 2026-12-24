@@ -124,6 +124,7 @@ export type PagePatch = Partial<
   /** 없앨 때는 null. */
   view?: BrowserPage['view'] | null
   prompt?: BrowserPage['prompt'] | null
+  passkey?: BrowserPage['passkey'] | null
   devtools?: boolean
   audible?: boolean
   muted?: boolean
@@ -767,7 +768,7 @@ export class BrowserService extends EventEmitter {
     const space = this.agentSpace(spaceId)
     for (const [id, page] of space.pages) {
       if (page.sleeping) continue
-      const { error: _, view: _v, prompt: _p, audible: _a, ...rest } = page
+      const { error: _, view: _v, prompt: _p, passkey: _k, audible: _a, ...rest } = page
       space.pages.set(id, { ...rest, loading: false, canGoBack: false, canGoForward: false, sleeping: true })
       this.host().close(id)
     }
@@ -791,6 +792,13 @@ export class BrowserService extends EventEmitter {
 
   resize(spaceId: string, size: { width: number; height: number }): void {
     this.host().resize(spaceId, size)
+  }
+
+  /** 에이전트 페이지가 기다리는 패스키 요청을 취소한다. 기다리는 것이 없으면 false. */
+  cancelPasskey(spaceId: string, pageId: string): boolean {
+    const id = this.agentSpace(spaceId).pages.get(pageId)?.passkey?.id
+    if (id) void this.host().act(pageId, { do: 'passkey', id, to: 'cancel' })
+    return !!id
   }
 
   copyLogin(from: string, to: string, site: string): Promise<number> {
@@ -959,7 +967,7 @@ export class BrowserService extends EventEmitter {
 
   private onState(
     pageId: string,
-    { error, trustable, view, prompt, devtools, audible, muted, icon, ...patch }: PagePatch,
+    { error, trustable, view, prompt, passkey, devtools, audible, muted, icon, ...patch }: PagePatch,
   ): void {
     const space = this.spaceOf(pageId)
     const page = space?.pages.get(pageId)
@@ -982,6 +990,8 @@ export class BrowserService extends EventEmitter {
     else if (view === null) delete next.view
     if (prompt) next.prompt = prompt
     else if (prompt === null) delete next.prompt
+    if (passkey) next.passkey = passkey
+    else if (passkey === null) delete next.passkey
     if (devtools) next.devtools = true
     else if (devtools === false) delete next.devtools
     if (audible) next.audible = true

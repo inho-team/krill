@@ -30,6 +30,7 @@ import {
   Menu,
   session,
   shell,
+  webContents,
   WebContentsView,
   type DownloadItem,
   type Session,
@@ -52,6 +53,7 @@ import { BROWSER_PROMPT } from './commands.js'
 import { freePath } from './downloads.js'
 import { createPasswords } from './passwords/index.js'
 import type { Owner } from './passwords/owner.js'
+import { isSecurityKey, mayUseKey, passkeyUrl, trackPasskeys, type Passkeys } from './passkeys/requests.js'
 import { SWIPE_SHOW } from './swipe/channels.js'
 import { trackSwipe } from './swipe/track.js'
 import { createLoginStore, mergeStorage, type Cipher, type Login, type LoginStore } from './login-store.js'
@@ -101,6 +103,8 @@ type Page = {
   quietAt?: number
   /** 저장한 로그인의 목록을 닫는다. 내 탭에만 있다. */
   hideLogins?: () => void
+  /** 패스키를 기다리는 요청. 미리보기에는 없다. */
+  passkeys?: Passkeys
   /** 다른 기기의 localhost를 여는 프록시가 이 문서를 받지 못한 이유. */
   unrouted?: RouteFailure
   /** 마지막으로 막힌 인증서. */
@@ -150,6 +154,8 @@ const GESTURE_MS = 5000
 /** 에이전트가 쓰는 동안 사용자에게 물을 권한. 알림처럼 그 밖의 것은 묻지 않고 거절한다. */
 const AGENT_ASKS = new Set(['camera', 'microphone', 'geolocation', 'clipboard-read'])
 const CLOSE_READ_MS = 300
+/** 보안 키의 계정을 고르기를 기다리는 시간(orca와 같다). */
+const ACCOUNT_MS = 60_000
 /** 저장할 때 멈춘 탭이 다른 로그인까지 막지 않게 한다. */
 const SAVE_READ_MS = 1000
 
@@ -273,6 +279,8 @@ export function createBrowserHost(opts: {
   search: () => BrowserSearch
   /** 내 탭의 페이지에 붙는 프리로드 파일. */
   preload: string
+  /** 패스키를 기다리는지 알리는 프리로드 파일. 에이전트 페이지에도 붙는다. */
+  passkeyPreload: string
   /** macOS가 이 앱에 카메라나 마이크를 허락했는지 보고, 처음이면 묻는다. */
   systemMedia: { has(kind: string): boolean; ask(kind: string): Promise<boolean> }
   loginFile: string
@@ -491,6 +499,7 @@ export function createBrowserHost(opts: {
   const forget = (p: Page): boolean => {
     if (pages.get(p.id) !== p) return false
     settle(p, { ok: false })
+    p.passkeys?.forget()
     pages.delete(p.id)
     void docks.drop(p.id)
     detach(p)
@@ -589,6 +598,27 @@ export function createBrowserHost(opts: {
     }
   }
 
+  /** 보안 키에 든 계정이 여럿이면 고르게 한다. 고르지 않으면 요청을 취소한다. */
+  const askAccount = async (d: Electron.SelectWebauthnAccountDetails): Promise<string | null> => {
+    if (d.accounts.length <= 1) return d.accounts[0]?.credentialId ?? null
+    const p = pageOf((d.frame && webContents.fromFrame(d.frame)) ?? null)
+    if (!p || !byUser(p) || !p.placed) return null
+    const accounts = d.accounts.map((a, i) => {
+      const user = a.name?.trim()
+      const name = a.displayName?.trim() || user || `#${i + 1}`
+      return { name, ...(user && user !== name ? { detail: user } : {}) }
+    })
+    const timer = setTimeout(() => dropAccounts(p), ACCOUNT_MS)
+    try {
+      const from = d.frame?.origin ?? ''
+      const { ok, text } = await askOver(p, { kind: 'account', from, site: d.relyingPartyId, accounts })
+      return (ok && text ? d.accounts[Number(text)]?.credentialId : undefined) ?? null
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  const dropAccounts = (p: Page) => p.ask?.view.kind === 'account' && settle(p, { ok: false })
+
   /** 앱 이름을 뺀 Electron의 값. */
   const agent = withoutApp(app.userAgentFallback)
   const mode = () => events?.identity() ?? 'native'
@@ -670,6 +700,7 @@ export function createBrowserHost(opts: {
     })
     ses.setPermissionCheckHandler((_wc, permission, from, details) => {
       if (SAFE_PERMISSIONS.has(permission)) return owner === 'user' || taken.has(spaceId)
+      if (mayUseKey(permission, details.securityOrigin)) return owner === 'user' || taken.has(spaceId)
       const kinds =
         permission === 'media'
           ? mediaKinds(details.mediaType ? [details.mediaType] : [])
@@ -718,6 +749,16 @@ export function createBrowserHost(opts: {
         if (owner === 'user') app.dock?.downloadFinished(path)
       })
     })
+    ses.setDevicePermissionHandler((d) => mayUseKey(d.deviceType, d.origin) && isSecurityKey(d.device))
+    ses.on('select-hid-device', (e, d, done) => {
+      e.preventDefault()
+      done(mayUseKey('hid', d.frame?.url) ? d.deviceList.find(isSecurityKey)?.deviceId : undefined)
+    })
+    ses.on('select-webauthn-account', (e, d, done) => {
+      e.preventDefault()
+      void askAccount(d).then(done, () => done(null))
+    })
+    ses.registerPreloadScript({ type: 'frame', filePath: opts.passkeyPreload })
     if (owner === 'user') ses.registerPreloadScript({ type: 'frame', filePath: opts.preload })
     if (owner === 'user') ses.cookies.on('changed', () => loginOf(spaceId).touch())
     return ses
@@ -865,6 +906,8 @@ export function createBrowserHost(opts: {
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
+        // 안쪽 프레임에도 프리로드를 붙인다. 로그인 창은 다른 사이트의 iframe일 때가 많다. Node는 열리지 않는다.
+        nodeIntegrationInSubFrames: true,
         // 뒤에서 열리거나 옮겨 가는 페이지가 내 입력 초점을 가져가지 않게 한다.
         focusOnNavigation: false,
         ...(p.owner === 'agent' ? { backgroundThrottling: false } : { safeDialogs: true }),
@@ -884,6 +927,10 @@ export function createBrowserHost(opts: {
       doc: 0,
     }
     pages.set(p.id, page)
+    if (p.jar !== DOCS)
+      page.passkeys = trackPasskeys(view.webContents, (passkey) => {
+        if (pages.get(p.id) === page) events?.state(p.id, { passkey })
+      })
     if (p.owner === 'agent') {
       // 경고 창은 사용자 화면에 띄우지 않고 CDP로 답한다. 빼지 않으면 Electron이 창을 연다.
       view.webContents.removeAllListeners('-run-dialog')
@@ -1472,6 +1519,13 @@ export function createBrowserHost(opts: {
           // 취소한 뒤에도 거듭 띄우는 페이지에 붙잡히지 않게 한다. 다시 누르면 풀린다.
           if (!a.ok && !a.always) p.quiet = true
           return settle(p, a)
+        }
+        case 'passkey': {
+          const asked = p.passkeys?.waiting
+          if (asked?.id !== a.id) return
+          if (a.to === 'open') return openExternal(passkeyUrl(wc.getURL(), asked.from))
+          p.passkeys?.cancel()
+          return void dropAccounts(p)
         }
         case 'forgetSite':
           return p.owner === 'user' ? forgetSite(p) : undefined
