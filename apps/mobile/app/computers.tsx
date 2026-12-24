@@ -1,13 +1,13 @@
 import type { HostSummary } from '@pitter/protocol'
 import { router } from 'expo-router'
 import { View } from 'react-native'
-import { useConnection } from '../../src/connection/provider'
-import { t } from '../../src/i18n'
-import { Icon } from '../../src/ui/icons'
-import { Card, Note, Row, Screen, SettingsButton, StatusLabel, Waiting } from '../../src/ui/parts'
-import { Text, useColors, useLargeText } from '../../src/ui/theme'
-import { SIZES } from '../../src/ui/tokens'
-import { canWatchScreen } from '../../src/state/screen'
+import { useConnection } from '../src/connection/provider'
+import { t } from '../src/i18n'
+import { Icon } from '../src/ui/icons'
+import { Card, Note, Row, Screen, StatusLabel, Waiting } from '../src/ui/parts'
+import { Text, useColors, useLargeText } from '../src/ui/theme'
+import { SIZES } from '../src/ui/tokens'
+import { canWatchScreen } from '../src/state/screen'
 
 const SHAPE = { connected: 'done', connecting: 'work', disconnected: 'need' } as const
 
@@ -60,7 +60,7 @@ function Computer({ host }: { host: HostSummary }) {
 export default function Computers() {
   const { lists } = useConnection()
   return (
-    <Screen title={t('tab.computers')} linked={!!lists.hosts} action={<SettingsButton />}>
+    <Screen back title={t('tab.computers')} linked={!!lists.hosts}>
       {!lists.hosts ? (
         <Waiting />
       ) : (

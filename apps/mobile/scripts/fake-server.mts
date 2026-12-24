@@ -1,20 +1,29 @@
 // 앱을 시뮬레이터에서 볼 때 붙는 시험용 서버. 실제 pitter 서버 코드에 가짜 orca를 붙인다. 실사용 orca와 설정은 건드리지 않는다.
 // 실행: pnpm --filter @pitter/mobile fake-server
-// 조작: curl -X POST http://127.0.0.1:47990/<code|revoke|need|calm|cut|join|ask|mute|viewonly|pushfail|pushok|conflict>
+// 조작: curl -X POST http://127.0.0.1:47990/<code|revoke|need|calm|cut|join|ask|mute|viewonly|pushfail|pushok|conflict|flow>
+// 다른 시험용 서버와 함께 띄우려면 FAKE_APP_PORT, FAKE_CONTROL_PORT로 포트를 바꾼다.
+// 이 브랜치의 서버에는 아직 채널이 없어, 앱 포트 앞에서 /api/v1/channels만 대신 답한다(규칙은 protocol의 것을 쓴다).
 // 대화는 아래 talks에 있다. 승인 하나를 허용하면 바로 다음 승인이 온다(두 번 누름 확인).
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
-import { createServer, type IncomingMessage } from 'node:http'
+import { createServer, request, type IncomingMessage } from 'node:http'
+import { connect as connectTcp } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   encodeDeviceFrame,
+  applyChannelAction,
+  ChannelAction,
+  ChannelError,
+  emptyChannels,
   isPendingAsk,
   type AgentItem,
   type AgentModel,
   type AgentSummary,
   type AwakeSetting,
+  type ChannelRun,
   type DeviceSummary,
+  type Member,
   type TeamsSnapshot,
 } from '@pitter/protocol'
 import type { QueuedCard, TerminalStreamSink } from '@pitter/orca-client'
@@ -29,8 +38,10 @@ import { approvalItem, members, sessions, talks, teams, tickets, trees } from '.
 import { sampleFiles } from './fake-files.mjs'
 import { sampleGit } from './fake-git.mjs'
 
-const APP_PORT = 47991
-const CONTROL_PORT = 47990
+const APP_PORT = Number(process.env.FAKE_APP_PORT ?? 47991)
+const CONTROL_PORT = Number(process.env.FAKE_CONTROL_PORT ?? 47990)
+/** 실제 서버가 듣는 포트. 앱은 APP_PORT의 앞단을 거쳐 온다. */
+const INNER_PORT = APP_PORT + 100
 const TOKEN = 'fake-server'
 const NAMES = ['laptop', 'pc'] as const
 
@@ -446,7 +457,7 @@ const server = await startPitterServer({
   dataDir: mkdtempSync(join(tmpdir(), 'pitter-fake-')),
   sessionToken: TOKEN,
   port: 0,
-  externalPort: APP_PORT,
+  externalPort: INNER_PORT,
   cloudflarePort: 0,
   cliPort: 0,
   tailscale: null,
@@ -541,6 +552,7 @@ await call('PUT', `/hosts/${ids.pc}/daemon`, { code: screenDaemon.codeText() })
 const ws = new WebSocket(`${server.url.replace('http', 'ws')}/api/v1/ws?token=${TOKEN}`)
 await new Promise((r) => ws.once('open', r))
 const made = new Map<string, string>()
+let people: Member[] = []
 for (const m of members) {
   // 만들기의 답은 팀과 팀원 전체 목록이다.
   const all = await call<TeamsSnapshot>('POST', '/members', {
@@ -550,6 +562,7 @@ for (const m of members) {
     role: m.role,
   })
   const id = all.members.find((x) => x.name === m.name)!.id
+  people = all.members
   made.set(m.id, id)
   if (!m.session) continue
   nextSession = m.session.sessionId
@@ -606,6 +619,101 @@ const publish = (change: (s: AgentSummary) => AgentSummary = (s) => s) => {
 nextSession = ''
 publish()
 
+// 채널. 말을 올리면 맡은 Bot이 잠시 일한 뒤 스레드에 답한다.
+const chan = emptyChannels()
+const who = (id: string) => people.find((m) => m.id === made.get(id))!
+const at = (name: string, worktreeId: string) => ({ hostId: ids[name]!, worktreeId })
+const bump = () => void chan.revision++
+/** Bot이 일하고 답하는 흉내. */
+const work = (run: ChannelRun) => {
+  const member = people.find((m) => m.id === run.memberId)!
+  const root = chan.messages.find((m) => m.id === run.messageId)!
+  setTimeout(() => {
+    run.state = 'running'
+    bump()
+  }, 1200)
+  setTimeout(() => {
+    run.state = 'done'
+    chan.messages.push({
+      id: crypto.randomUUID(),
+      roomId: root.roomId,
+      threadId: root.threadId,
+      author: member.id,
+      name: member.name,
+      text: `**확인**했어요. 받은 말: ${root.text}`,
+      at: Date.now(),
+      targets: [],
+      runId: run.id,
+    })
+    bump()
+  }, 5000)
+}
+const postRoom = (roomId: string, text: string, threadId?: string) => {
+  const id = crypto.randomUUID()
+  applyChannelAction(chan, { kind: 'post', id, roomId, text, ...(threadId ? { threadId } : {}) }, people)
+  return id
+}
+for (const [name, lead, rest] of [
+  ['릴리스', 'seoha', ['taeo', 'harin']],
+  ['잡담', 'taeo', ['minjae']],
+] as const)
+  applyChannelAction(
+    chan,
+    {
+      kind: 'room',
+      room: {
+        name,
+        leadId: who(lead).id,
+        participants: [
+          { memberId: who(lead).id, ref: lead === 'seoha' ? at('laptop', 'release') : at('pc', 'main') },
+          ...rest.map((id) => ({ memberId: who(id).id, ref: null })),
+        ],
+      },
+    },
+    people,
+  )
+const [release, chat] = chan.rooms
+{
+  const first = postRoom(release!.id, '0.3.1 릴리스 노트 초안을 써 주세요.')
+  const run = chan.runs.find((r) => r.messageId === first)!
+  run.state = 'done'
+  run.sessionId = 'release'
+  chan.sessions.push({
+    ...at('laptop', 'release'),
+    sessionId: 'release',
+    memberId: run.memberId,
+    roomId: release!.id,
+    threadId: first,
+    agent: 'claude',
+  })
+  chan.messages.push({
+    id: crypto.randomUUID(),
+    roomId: release!.id,
+    threadId: first,
+    author: run.memberId,
+    name: who('seoha').name,
+    text: '초안을 `docs/release-0.3.1.md`에 올렸어요.\n\n- 새 기능 3건\n- 고친 것 5건',
+    at: Date.now(),
+    targets: [],
+    runId: run.id,
+  })
+  postRoom(chat!.id, '점심 뭐 먹지?')
+  chan.runs.at(-1)!.state = 'running'
+  bump()
+}
+/** 업무 절차를 골라야 하는 말을 릴리스 채널에 올린다. */
+const flow = () => {
+  const id = postRoom(release!.id, '@태오 배포 전 점검을 해 주세요.')
+  const run = chan.runs.find((r) => r.messageId === id)!
+  run.state = 'waiting'
+  run.choices = [
+    { id: 'wf-check', name: '배포 전 점검', updatedAt: Date.now(), approval: true, work: true },
+    { id: 'wf-note', name: '점검 결과만 정리', updatedAt: Date.now(), approval: false },
+  ]
+  bump()
+  return { run: run.id }
+}
+
 // 주소에서 받은 이름으로 고르므로 정해 둔 조작만 부르게 Map으로 둔다.
 const actions = new Map<string, () => unknown>(
   Object.entries({
@@ -637,6 +745,7 @@ const actions = new Map<string, () => unknown>(
     pushok: () => failPush(false),
     /** merge가 충돌로 멈춘 상태를 만든다. */
     conflict: () => makeConflict(),
+    flow,
     /** 앱이 붙는 포트를 닫고 다시 연다. */
     cut: () => call('PATCH', '/remote', { enabled: false }),
     join: () => call('PATCH', '/remote', { enabled: true }),
@@ -650,4 +759,65 @@ createServer((req: IncomingMessage, res) => {
     (e: unknown) => res.writeHead(500).end(String(e)),
   )
 }).listen(CONTROL_PORT, '127.0.0.1')
+
+const read = (req: IncomingMessage) =>
+  new Promise<string>((done) => {
+    let text = ''
+    req.on('data', (d) => (text += d)).on('end', () => done(text))
+  })
+// 앱이 붙는 앞단. 채널만 여기서 답하고 나머지는 실제 서버로 넘긴다.
+createServer(async (req, res) => {
+  const url = req.url ?? ''
+  if (!url.startsWith('/api/v1/channels')) {
+    const inner = request(
+      { host: '127.0.0.1', port: INNER_PORT, path: url, method: req.method, headers: req.headers },
+      (r) => {
+        res.writeHead(r.statusCode ?? 502, r.headers)
+        r.pipe(res)
+      },
+    )
+    inner.on('error', () => res.writeHead(502).end())
+    return void req.pipe(inner)
+  }
+  const json = (status: number, body: unknown) =>
+    res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+  if (req.method === 'GET')
+    return json(200, new URL(url, 'http://x').searchParams.get('revision') === String(chan.revision) ? null : chan)
+  const action = ChannelAction.safeParse(JSON.parse((await read(req)) || 'null'))
+  if (!action.success) return json(400, { code: 'bad_request', message: '채널 입력을 확인해 주세요.' })
+  try {
+    if (action.data.kind === 'choose') {
+      const run = chan.runs.find((r) => r.id === action.data.runId)
+      if (!run?.choices) throw new ChannelError('이미 고른 업무 절차예요.')
+      console.log(`절차 ${run.id} → ${action.data.workflowId} ${JSON.stringify(action.data.workspace ?? null)}`)
+      delete run.choices
+      run.state = 'queued'
+      bump()
+      work(run)
+    } else {
+      const before = new Set(chan.runs.map((r) => r.id))
+      applyChannelAction(chan, action.data, people)
+      for (const run of chan.runs) if (!before.has(run.id)) work(run)
+    }
+    json(200, chan)
+  } catch (e) {
+    if (!(e instanceof ChannelError)) throw e
+    json(400, { code: 'bad_request', message: e.message })
+  }
+})
+  .on('upgrade', (req, socket, head) => {
+    const inner = connectTcp(INNER_PORT, '127.0.0.1', () => {
+      // 서버는 출처가 자기 주소와 같은 연결만 받는다. 앞단의 주소를 안쪽 주소로 바꿔 넘긴다.
+      const inside = (x: string | undefined) => x?.replace(`:${APP_PORT}`, `:${INNER_PORT}`)
+      const lines = Object.entries(req.headers).flatMap(([k, v]) =>
+        [v].flat().map((x) => `${k}: ${k === 'origin' || k === 'host' ? inside(x) : x}`),
+      )
+      inner.write([`${req.method} ${req.url} HTTP/1.1`, ...lines, '', ''].join('\r\n'))
+      inner.write(head)
+      socket.pipe(inner).pipe(socket)
+    })
+    inner.on('error', () => socket.destroy())
+    socket.on('error', () => inner.destroy())
+  })
+  .listen(APP_PORT, '127.0.0.1')
 console.log(`앱 포트 ${APP_PORT}, 조작 포트 ${CONTROL_PORT}`)

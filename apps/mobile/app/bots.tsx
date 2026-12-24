@@ -25,7 +25,7 @@ export default function Bots() {
     )
   return (
     <Screen back linked title={t('bot.manage')}>
-      <SectionTitle>{t('tab.bots')}</SectionTitle>
+      <SectionTitle>{t('bot.list')}</SectionTitle>
       {teams.members.length ? (
         <Card>
           {teams.members.map((m, i) => (

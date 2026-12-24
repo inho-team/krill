@@ -6,13 +6,11 @@ import { gate } from '../state/press'
 import { answersInline, askKey } from '../state/talk'
 import type { BotRow } from '../state/views'
 import { AskCard } from './ask'
-import { Button, openSession, StatusLabel } from './parts'
+import { Button, Face, openSession, StatusLabel } from './parts'
 import { Text, useColors, useLargeText } from './theme'
 import { SIZES } from './tokens'
 
 const EDGE = SIZES['space.4']
-
-const letter = (name: string) => [...name.trim()][0]?.toUpperCase() ?? '?'
 
 /** Bot이나 세션 한 줄(DESIGN.md bot-row). */
 export function BotLine({ row, now, asks }: { row: BotRow; now: number; asks?: PendingAsk[] | undefined }) {
@@ -59,20 +57,7 @@ export function BotLine({ row, now, asks }: { row: BotRow; now: number; asks?: P
         backgroundColor: pressed ? colors.control : need ? colors.needBg : undefined,
       })}
     >
-      <View
-        style={{
-          width: SIZES['size.avatar'],
-          height: SIZES['size.avatar'],
-          borderRadius: SIZES['size.avatar'] / 2,
-          backgroundColor: row.color ?? colors.control,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <Text kind="row-title" allowFontScaling={false} style={{ color: row.color ? '#ffffff' : colors.strong }}>
-          {letter(row.name)}
-        </Text>
-      </View>
+      <Face name={row.name} color={row.color} />
       <View style={{ flex: 1, gap: 2 }}>
         <View style={{ flexDirection: large ? 'column' : 'row', gap: large ? 2 : SIZES['space.2'] }}>
           <View style={{ flex: large ? undefined : 1, flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
@@ -123,7 +108,7 @@ export function BotLine({ row, now, asks }: { row: BotRow; now: number; asks?: P
 }
 
 /** 답이 필요한 줄을 펼친 자리. 다 보이지 않는 질문은 시트에서 답한다. */
-function InlineAsk({ ask }: { ask: PendingAsk }) {
+export function InlineAsk({ ask }: { ask: PendingAsk }) {
   if (answersInline(ask.item)) return <AskCard inline session={ask} item={ask.item} />
   const text = ask.item.approval?.title ?? ask.item.ask?.questions[0]?.text ?? ''
   return (
