@@ -19,6 +19,7 @@ Pitter(옛 이름 krill)는 각 기기에서 켜 둔 orca 앱을 한 화면으�
 | `packages/cli` | `pitter` 명령과 에이전트 스킬 본문·설치용 안내문 |
 | `packages/daemon` | Windows 터미널 데몬과 macOS 화면 모듈(orca Rust 호스트 + 세션·기록, 출처 고지 `NOTICE.md`) |
 | `packages/screen-mac` | `krill Screen` 맥 앱(Swift, 화면 캡처·입력. 데몬이 띄운다) |
+| `packages/video-engine` | 영상 엔진 `vengine`(Rust, 장면 JSON과 문장 WAV로 MP4를 만든다. 출처 고지 `NOTICE.md`) |
 | `packages/server` | krill 서버(웹 서버, 번역, SQLite) |
 | `apps/desktop` | Electron 앱(main에서 서버 실행, 트레이) |
 | `apps/web` | React 웹 UI(Vite) |
