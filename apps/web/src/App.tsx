@@ -464,7 +464,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     setMenuOpen(false)
     const ref = store.get().selectedWorktree
     if (!ref) return store.notify(new Error(t('menu.noWorktree')))
-    store.startAgent(ref, agent)
+    void store.launchAgent(ref, agent, usage.settings).catch(store.notify)
   }
   const remoteConnected = hosts.filter((h) => !h.isLocal && h.state === 'connected').length
   const hasLocal = hosts.some((h) => h.isLocal)

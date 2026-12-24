@@ -1013,6 +1013,12 @@ export const en = {
   'settings.cleanupSave': 'Save cleanup rules',
   'settings.cleanupWaiting': 'Waiting for the device…',
   'settings.launch': 'Agent launch',
+  'settings.launchScope':
+    'Pitter saves launch surfaces for new tabs. Other settings are saved in Orca on the selected device.',
+  'settings.agentDefaultSurface': 'Default surface for new tabs',
+  'settings.nativeChatProviders': 'Agent launch surface',
+  'settings.surfaceHint':
+    'Applies to the Pitter new tab menu on all devices. Individual agent choices take precedence.',
   'settings.defaultAgent': 'Default agent for new workspaces',
   'settings.firstAgent': 'First detected agent',
   'settings.noAgent': 'No agent',

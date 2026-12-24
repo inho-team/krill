@@ -53,7 +53,8 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
   const selected = usePitter(store, (s) => s.selectedWorktree)
   const git = useGit(store.client, screen === 'spaces' ? selected : undefined, { onError: store.notify })
   const [sheetFor, setSheetFor] = useState<WorktreeRef | undefined>()
-  const emulators = usePitterSettings().settings.emulatorByHost
+  const preferences = usePitterSettings().settings
+  const emulators = preferences.emulatorByHost
   const emulator = sheetFor ? (emulators[sheetFor.hostId] ?? {}) : {}
   const [deviceFor, setDeviceFor] = useState<{ hostId: string; manual: boolean }>()
   function simulator(manual: boolean) {
@@ -188,8 +189,8 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
               void store.openTerminal(sheetFor, worktreeTitle(store, sheetFor)).then(done, store.notify)
             }}
             onStartAgent={(agent) => {
-              store.startAgent(sheetFor, agent)
-              done()
+              setSheetFor(undefined)
+              void store.launchAgent(sheetFor, agent, preferences).then(done, store.notify)
             }}
             onAttach={(s) => {
               store.attachAgent(s.hostId, s.sessionId)

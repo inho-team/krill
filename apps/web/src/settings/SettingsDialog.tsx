@@ -297,7 +297,13 @@ export function SettingsDialog(props: Props) {
                   hosts={hosts}
                   id={deviceId}
                   setSelected={selectDevice}
-                  scope={section === 'emulator' ? t('settings.emulatorScope') : undefined}
+                  scope={
+                    section === 'emulator'
+                      ? t('settings.emulatorScope')
+                      : section === 'launch'
+                        ? t('settings.launchScope')
+                        : undefined
+                  }
                 >
                   {(id) => {
                     if (section === 'guide')

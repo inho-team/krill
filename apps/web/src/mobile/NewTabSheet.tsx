@@ -1,8 +1,8 @@
 import type { AgentSummary } from '@pitter/protocol'
 import type { ReactNode } from 'react'
-import { ENGINES, EngineMark } from '../agent/EngineMark.js'
+import { engineOf, EngineMark } from '../agent/EngineMark.js'
 import { useI18n } from '../i18n/index.js'
-import { MENU_AGENTS } from '../terminal/NewTabMenu.js'
+import { menuAgents } from '../terminal/NewTabMenu.js'
 import { GlobeIcon, MonitorIcon, PhoneIcon, TerminalIcon } from '../theme/icons.js'
 
 type Props = {
@@ -34,7 +34,7 @@ export function NewTabSheet({
   onClose,
 }: Props) {
   const { t } = useI18n()
-  const agents = MENU_AGENTS.filter((a) => available.includes(a))
+  const agents = menuAgents(available)
   return (
     <Sheet title={t('mobile.newTab')} onClose={onClose}>
       <Group label={t('menu.openNew')} />
@@ -58,7 +58,7 @@ export function NewTabSheet({
         <SheetItem
           key={a}
           icon={<EngineMark agent={a} size={20} />}
-          label={ENGINES[a]!.name}
+          label={engineOf(a).name}
           onClick={() => onStartAgent(a)}
         />
       ))}

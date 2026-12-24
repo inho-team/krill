@@ -430,6 +430,24 @@ export function createWsHandler(opts: WsOptions) {
           opts.agents.detach(viewer, a.hostId, a.sessionId)
           await opts.deps.closeAgentSession(conn, a.sessionId)
           return
+        case 'agent.launchTerminal': {
+          if (!capabilities.includes('agent.launch.v2') || !capabilities.includes('agent.launch.surface.v1'))
+            throw new Error(
+              '이 기기는 에이전트 실행 위치를 지정할 수 없습니다. 채팅을 선택하거나 Orca를 업데이트하세요.',
+            )
+          if (!(await opts.deps.listAgents(conn)).includes(a.agent))
+            throw new Error('이 기기에서 사용할 수 없는 에이전트입니다.')
+          const { handle, warning } = await opts.deps.launchTerminalAgent(conn, a.worktreeId, a.agent)
+          send({
+            v: 1,
+            type: 'agent.terminalOpened',
+            reqId: a.reqId,
+            hostId: a.hostId,
+            terminalId: handle,
+            ...(warning ? { warning } : {}),
+          })
+          return
+        }
         case 'agent.forkTerminal':
         case 'agent.terminal': {
           const summary = opts.watcher.find(a.hostId, a.sessionId)

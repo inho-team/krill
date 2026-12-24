@@ -206,3 +206,18 @@ test('pending agent requests fail after websocket reconnect', async () => {
   store.sendAgent(id, 'again')
   expect(types(fake.sent).filter((t) => t === 'agent.create')).toHaveLength(2)
 })
+
+test('새 탭은 공통 실행 위치보다 개별 선택을 먼저 적용한다', async () => {
+  const { fake, store } = await setup()
+  const ref = { hostId: 'h1', worktreeId: 'wt-main' }
+  const prefs = { agentDefaultSurface: 'terminal' as const, nativeChatProviders: { claude: true } }
+  await store.launchAgent(ref, 'claude', prefs)
+  expect(store.get().tabs[0]).toMatchObject({ kind: 'agent', agent: 'claude' })
+  const opened = store.launchAgent(ref, 'codex', prefs)
+  const msg = fake.sent.find((m) => m.type === 'agent.launchTerminal')!
+  expect(msg).toMatchObject({ ...ref, agent: 'codex' })
+  if (msg.type !== 'agent.launchTerminal') throw new Error('missing launch')
+  fake.emit({ v: 1, type: 'agent.terminalOpened', hostId: 'h1', reqId: msg.reqId, terminalId: 'term-launch' })
+  await opened
+  expect(store.get().tabs[1]).toMatchObject({ kind: 'terminal', panes: [{ terminalId: 'term-launch' }] })
+})

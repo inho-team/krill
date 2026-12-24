@@ -270,3 +270,26 @@ test('설정 저장이 열린 채팅의 추천 구독을 전환하고 추천만 
     t.ws.close()
   }
 })
+
+test('터미널 실행 위치를 명시할 수 있는 기기에서만 설치된 에이전트를 실행한다', async () => {
+  const t = await open()
+  try {
+    const launch = { type: 'agent.launchTerminal', hostId: t.hostId, worktreeId: 'wt-1', agent: 'codex' }
+    t.send({ ...launch, reqId: 'legacy' })
+    await t.until((m) => m.type === 'error' && m.reqId === 'legacy')
+    Object.assign(t.fake.conns[0]!.state, { capabilities: ['agent.launch.v2', 'agent.launch.surface.v1'] })
+    t.send({ ...launch, agent: 'unsupported', reqId: 'missing' })
+    await t.until((m) => m.type === 'error' && m.reqId === 'missing')
+    t.send({ ...launch, reqId: 'run' })
+    expect(await t.until((m) => m.type === 'agent.terminalOpened')).toMatchObject({
+      reqId: 'run',
+      terminalId: 'term-agent',
+      warning: 'launch warning',
+    })
+    expect(t.fake.agentCalls.filter((c) => c.method === 'launchTerminalAgent')).toEqual([
+      { method: 'launchTerminalAgent', args: ['wt-1', 'codex'] },
+    ])
+  } finally {
+    t.ws.close()
+  }
+})

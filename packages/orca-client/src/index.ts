@@ -1,3 +1,4 @@
+export { launchTerminalAgent } from './launch-preferences.js'
 export { readLinkPreview } from './link-preview.js'
 export {
   AnswerUnsupported,

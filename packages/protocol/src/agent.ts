@@ -262,6 +262,16 @@ export const agentClientMessages = [
   /** 답을 기다리는 질문과 승인을 채팅에 붙지 않고 받는다. 바뀔 때마다 asks.changed가 온다. */
   z.object({ v: z.literal(1), type: z.literal('asks.watch'), on: z.boolean() }).strict(),
   z.object({ v: z.literal(1), type: z.literal('agent.forkTerminal'), reqId: z.string(), ...S }).strict(),
+  z
+    .object({
+      v: z.literal(1),
+      type: z.literal('agent.launchTerminal'),
+      reqId: z.string(),
+      hostId: z.string(),
+      worktreeId: z.string().min(1),
+      agent: AgentId,
+    })
+    .strict(),
   z.object({ v: z.literal(1), type: z.literal('agent.terminal'), reqId: z.string(), ...S }),
 ] as const
 
@@ -306,4 +316,4 @@ export type AgentServerMessage =
       permissionModes: PermissionMode[]
     }
   | { v: 1; type: 'agent.done'; reqId: string }
-  | { v: 1; type: 'agent.terminalOpened'; reqId: string; hostId: string; terminalId: string }
+  | { v: 1; type: 'agent.terminalOpened'; reqId: string; hostId: string; terminalId: string; warning?: string }

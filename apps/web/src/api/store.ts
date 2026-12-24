@@ -1,3 +1,4 @@
+import type { PitterSettings } from '@pitter/protocol'
 import {
   memberSession,
   type Alert,
@@ -1010,6 +1011,25 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         ...(main ?? { hostId, model: 'GPT-6.2-Sol', effort: 'High' }),
       })
       return true
+    },
+    launchAgent: async (
+      ref: WorktreeRef,
+      agent: string,
+      preferences: Pick<PitterSettings, 'agentDefaultSurface' | 'nativeChatProviders'>,
+    ): Promise<void> => {
+      const chat = preferences.nativeChatProviders[agent] ?? preferences.agentDefaultSurface === 'chat'
+      if (chat) {
+        api.startAgent(ref, agent)
+        return
+      }
+      const reqId = newId('req')
+      const opened = request(reqId)
+      client.send({ v: 1, type: 'agent.launchTerminal', reqId, hostId: ref.hostId, worktreeId: ref.worktreeId, agent })
+      const m = await opened
+      if (m.type !== 'agent.terminalOpened') throw new Error('에이전트 실행 결과를 확인하지 못했습니다.')
+      api.attachTerminal(m.hostId, m.terminalId, agent)
+      if (m.warning) notify(new Error(m.warning))
+      void refreshTree(m.hostId)
     },
     /** 고른 워크트리에 새 에이전트 탭을 연다. 세션은 첫 보내기 때 만든다. */
     startAgent: (ref: WorktreeRef, agent: string) => {

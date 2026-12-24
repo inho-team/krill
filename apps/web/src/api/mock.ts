@@ -1506,7 +1506,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         }),
     },
     send: (m: ClientMessage) => {
-      if (m.type === 'agent.forkTerminal')
+      if (m.type === 'agent.forkTerminal' || m.type === 'agent.launchTerminal')
         emit({ v: 1, type: 'agent.terminalOpened', reqId: m.reqId, hostId: m.hostId, terminalId: `t${++n}` })
       if (m.type === 'agent.attach')
         emit({

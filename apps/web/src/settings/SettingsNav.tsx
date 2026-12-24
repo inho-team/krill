@@ -123,6 +123,8 @@ const pages = {
   launch: {
     icon: WrenchIcon,
     items: [
+      'agentDefaultSurface',
+      'nativeChatProviders',
       'defaultAgent',
       'agentEnabled',
       'agentModel',

@@ -1,7 +1,7 @@
 import { useBindings, displayKeys } from '../settings/bindings.js'
 import type { AgentSummary } from '@pitter/protocol'
 import { useState, type ReactNode } from 'react'
-import { ENGINES, EngineMark } from '../agent/EngineMark.js'
+import { engineOf, EngineMark } from '../agent/EngineMark.js'
 import type { WorktreeRef } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { GlobeIcon, LogIcon, MonitorIcon, PhoneIcon, TerminalIcon } from '../theme/icons.js'
@@ -9,6 +9,15 @@ import { GlobeIcon, LogIcon, MonitorIcon, PhoneIcon, TerminalIcon } from '../the
 /** + 메뉴의 Start agent에 내는 에이전트(4.5절 순서). */
 export const MENU_AGENTS = ['claude', 'codex', 'gemini'] as const
 
+export function menuAgents(available: string[]) {
+  const order: string[] = [...MENU_AGENTS]
+  return [
+    ...new Set([
+      ...order.filter((id) => available.includes(id)),
+      ...available.filter((id) => /^[a-z0-9-]{1,40}$/.test(id) && !['constructor', 'prototype'].includes(id)),
+    ]),
+  ]
+}
 /** 붙기 목록에 한 번에 보이는 채팅 수. 이보다 많으면 찾는 칸을 둔다. */
 const SHOWN = 5
 const refKey = (r: WorktreeRef) => JSON.stringify([r.hostId, r.worktreeId])
@@ -58,7 +67,7 @@ export function NewTabMenu({
   const { t } = useI18n()
   const keys = useBindings()
   const [query, setQuery] = useState('')
-  const agents = MENU_AGENTS.filter((a) => available.includes(a))
+  const agents = menuAgents(available)
   const picked = space && spaces.find((s) => refKey(s) === refKey(space))
   const where = new Map(spaces.map((s) => [refKey(s), s.label]))
   const wanted = query.trim().toLowerCase()
@@ -146,7 +155,7 @@ export function NewTabMenu({
         <Item
           key={a}
           icon={<EngineMark agent={a} size={18} />}
-          label={ENGINES[a]!.name}
+          label={engineOf(a).name}
           {...(onStartAgent ? { onClick: () => onStartAgent(a) } : {})}
         />
       ))}

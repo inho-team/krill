@@ -256,6 +256,7 @@ for (const key of ['upstream', 'upstream.host', 'upstream.owner', 'upstream.repo
 for (const key of ['setupRunPolicy', 'commandSourcePolicy', 'scripts.setup', 'scripts.archive'])
   port('repo.hookSettings.' + key, '프로젝트 > 워크스페이스 훅', key)
 for (const key of ['defaultRepoSelection', 'defaultLinearTeamSelection']) port(key, '작업 필터', key)
+port('nativeChatProviders', 'Pitter 새 탭 > 에이전트별 실행 위치', 'nativeChatProviders')
 for (const key of [
   'defaultTuiAgent',
   'disabledTuiAgents',
@@ -542,7 +543,7 @@ const destinations = {
   plugins: ['플러그인', '설치 목록을 검색하고 사용 여부를 바꾼다. 추가 승인, 설치와 업데이트는 남아 있다.'],
   agents: [
     '에이전트 실행, Orca 기기 설정',
-    '기본 에이전트, 사용 여부, 권한, 실행 명령, 인수와 환경 변수를 설정한다. 에이전트 13종에서 모델을 지정하고 지원하는 추론 강도, 사고 모드, 빠른 모드와 서비스 등급을 선택한다.',
+    'Pitter 새 탭의 기본 실행 위치와 에이전트별 채팅 또는 터미널 선택을 저장한다. 기기별 기본 에이전트, 사용 여부, 권한, 실행 명령, 인수와 환경 변수를 설정한다. 에이전트 13종에서 모델을 지정하고 지원하는 추론 강도, 사고 모드, 빠른 모드와 서비스 등급을 선택한다.',
   ],
   'mcp-servers': [
     'MCP 서버',

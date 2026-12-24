@@ -1310,3 +1310,37 @@ test('새 채팅 권한은 에이전트별 적용값과 구버전 공통 권한�
   await picker.selectOption('mini')
   await expect(legacy).toHaveValue('auto')
 })
+
+test('에이전트별 실행 위치를 저장하고 새 탭에서 터미널과 채팅을 구분한다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=ko')
+  await page.locator('[data-terminal-id="t1"]').click()
+  const settings = page.getByRole('button', { name: '설정', exact: true })
+  const dialog = page.getByRole('dialog', { name: '설정' })
+  const open = async () => {
+    await settings.click()
+    await dialog.getByRole('button', { name: '에이전트 실행', exact: true }).click()
+  }
+  await open()
+  const surface = dialog.getByLabel('에이전트별 실행 위치', { exact: true })
+  const base = dialog.getByLabel('새 탭의 기본 실행 위치', { exact: true })
+  await expect(base).toHaveValue('chat')
+  await surface.selectOption('terminal')
+  await expect(surface).toHaveValue('terminal')
+  await dialog.screenshot({ path: 'test-results/settings-ko-launchSurface.png' })
+  await page.keyboard.press('Escape')
+  const add = page.getByRole('button', { name: '새 탭', exact: true })
+  const launch = async () => {
+    await add.click()
+    await page.getByRole('menuitem', { name: /Codex/ }).first().click()
+  }
+  await launch()
+  await expect(page.locator('[data-tab]')).toHaveCount(2)
+  await expect(page.locator('.xterm:visible')).toBeVisible()
+  await open()
+  await expect(surface).toHaveValue('terminal')
+  await surface.selectOption('default')
+  await expect(surface).toHaveValue('default')
+  await page.keyboard.press('Escape')
+  await launch()
+  await expect(page.locator('[data-agent-pane]:visible')).toBeVisible()
+})

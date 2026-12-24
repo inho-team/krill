@@ -1,3 +1,4 @@
+import { AgentId } from './agent.js'
 import { ColorFields, defaultTerminalColors } from './terminal-colors.js'
 import { DEFAULT_PREFERENCES, PreferenceFields } from './preferences.js'
 import * as z from 'zod'
@@ -55,6 +56,11 @@ const Fields = {
   reduceVisualEffects: z.boolean(),
   checkAgentCliUpdates: z.boolean(),
   terminalShortcutPolicy: z.enum(['pitter-first', 'terminal-first']),
+  agentDefaultSurface: z.enum(['chat', 'terminal']),
+  nativeChatProviders: z.record(
+    AgentId.refine((id) => !['constructor', 'prototype'].includes(id)),
+    z.boolean(),
+  ),
   emulatorByHost: emulators,
   showMobileButton: z.boolean(),
   appRailAutoHide: z.boolean(),
@@ -88,6 +94,8 @@ export const DEFAULT_SETTINGS: PitterSettings = {
   reduceVisualEffects: false,
   checkAgentCliUpdates: true,
   terminalShortcutPolicy: 'pitter-first',
+  agentDefaultSurface: 'chat',
+  nativeChatProviders: {},
   emulatorByHost: {},
   showMobileButton: true,
   appRailAutoHide: false,
