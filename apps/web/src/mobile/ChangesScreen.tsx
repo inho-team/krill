@@ -1,8 +1,9 @@
 import type { GitAction } from '@krill/protocol'
 import { useState } from 'react'
-import { useKrill, type KrillStore } from '../api/store.js'
+import { useKrill, type DiffSource, type KrillStore, type WorktreeRef } from '../api/store.js'
 import { CommitGraph } from '../git/CommitGraph.js'
-import { STATUS_COLOR } from '../git/GitPanel.js'
+import { BranchCompare, ChangesTabs } from '../git/BranchCompare.js'
+import { ChangeRow } from '../git/ChangeRow.js'
 import { useGit } from '../git/useGit.js'
 import { useKept } from '../git/kept.js'
 import { useI18n } from '../i18n/index.js'
@@ -43,6 +44,7 @@ function ChangesBody({
   const git = useGit(store.client, selected, { full: true, onError: store.notify })
   const [message, setMessage] = useKept(store.client, selected, 'message', '')
   const [busy, setBusy] = useState(false)
+  const [compare, setCompare] = useKept(store.client, selected, 'compare', false)
   const { status, history } = git
   const conflicts = status?.changes.some((c) => c.conflict) ?? false
 
@@ -59,6 +61,10 @@ function ChangesBody({
     const ok = staged && (await git.act({ op: 'commit', message: message.trim() }))
     setBusy(false)
     if (ok) setMessage('')
+  }
+  const open = (ref: WorktreeRef, path: string, source: DiffSource) => {
+    store.openFile(ref, path, source)
+    onOpened?.()
   }
   const button = { height: 36, padding: '0 10px', borderRadius: 6, fontSize: 12 } as const
 
@@ -124,53 +130,41 @@ function ChangesBody({
                   </button>
                 </div>
                 {history && <CommitGraph commits={history.commits} unpushed={status.ahead} rowHeight={50} mobile />}
-                <div className="lbl">
-                  {status.changes.length ? t('mobile.changeCount', { n: status.changes.length }) : t('git.noChanges')}
-                </div>
-                {status.changes.length > 0 && (
-                  <div
-                    style={{
-                      borderRadius: 12,
-                      background: 'var(--surface)',
-                      border: '1px solid var(--line)',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    {status.changes.map((c, i) => (
-                      <button
-                        key={`${c.area}:${c.path}`}
-                        className="mono"
-                        onClick={() => {
-                          store.openFile(ref, c.path, { staged: c.area === 'staged' })
-                          onOpened?.()
-                        }}
-                        style={{
-                          width: '100%',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 10,
-                          padding: '12px 14px',
-                          fontSize: 12.5,
-                          textAlign: 'left',
-                          borderTop: i ? '1px solid var(--line)' : undefined,
-                        }}
-                      >
-                        <span style={{ color: STATUS_COLOR[c.status] }}>{c.status === 'U' ? 'A' : c.status}</span>
-                        <span
-                          style={{
-                            flex: 1,
-                            minWidth: 0,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {c.path}
-                        </span>
-                        {c.added !== undefined && <span style={{ color: 'var(--green)' }}>+{c.added}</span>}
-                      </button>
-                    ))}
-                  </div>
+                <ChangesTabs compare={compare} onChange={setCompare} touch />
+                {compare ? (
+                  <BranchCompare
+                    client={store.client}
+                    worktree={ref}
+                    head={status.head}
+                    branches={git.branches ?? []}
+                    uncommitted={status.changes.length}
+                    touch
+                    onOpen={(path, source) => open(ref, path, source)}
+                  />
+                ) : (
+                  <>
+                    <div className="lbl">
+                      {status.changes.length
+                        ? t('mobile.changeCount', { n: status.changes.length })
+                        : t('git.noChanges')}
+                    </div>
+                    {status.changes.length > 0 && (
+                      <div style={{ borderRadius: 12, background: 'var(--surface)', border: '1px solid var(--line)' }}>
+                        {status.changes.map((c, i) => (
+                          <div
+                            key={`${c.area}:${c.path}`}
+                            style={{ padding: '0 14px', borderTop: i ? '1px solid var(--line)' : undefined }}
+                          >
+                            <ChangeRow
+                              change={c}
+                              touch
+                              onOpen={() => open(ref, c.path, { staged: c.area === 'staged' })}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
                 )}
                 <label htmlFor="mobile-commit-message" className="lbl">
                   {t('git.commitMessage')}

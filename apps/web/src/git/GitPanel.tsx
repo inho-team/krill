@@ -1,7 +1,9 @@
-import type { GitAction, GitActionResult, GitChange } from '@krill/protocol'
+import type { GitAction, GitActionResult } from '@krill/protocol'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import type { KrillClient } from '../api/client.js'
-import type { WorktreeRef } from '../api/store.js'
+import type { DiffSource, WorktreeRef } from '../api/store.js'
+import { BranchCompare, ChangesTabs } from './BranchCompare.js'
+import { ChangeRow } from './ChangeRow.js'
 import { useKept } from './kept.js'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { BranchIcon } from '../theme/icons.js'
@@ -14,20 +16,11 @@ export type GitPanelProps = {
   worktree: WorktreeRef | undefined
   notify(e: unknown): void
   /** 변경 파일을 누르면 가운데에 diff 탭을 연다. */
-  onOpenDiff(path: string, staged: boolean): void
+  onOpenDiff(path: string, source: DiffSource): void
   /** App이 배지용으로 이미 읽고 있으면 그것을 쓴다. */
   view?: GitView
   /** 폰 전체 화면: 커밋 줄도 손가락 크기(44)로 그린다. */
   touch?: boolean
-}
-
-export const STATUS_COLOR: Record<GitChange['status'], string> = {
-  M: 'var(--hash)',
-  A: 'var(--green)',
-  U: 'var(--green)',
-  D: 'var(--redtext)',
-  R: 'var(--blue)',
-  C: 'var(--blue)',
 }
 
 const chip: CSSProperties = {
@@ -84,6 +77,7 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, touch }: Git
   const [message, setMessage] = useKept(client, worktree, 'message', '')
   const [description, setDescription] = useKept(client, worktree, 'description', '')
   const [busy, setBusy] = useState(false)
+  const [compare, setCompare] = useKept(client, worktree, 'compare', false)
 
   if (!worktree) return <Hint text={t('git.noWorktree')} />
   const { status, history, branches } = git
@@ -298,64 +292,63 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, touch }: Git
       </div>
 
       {/* ⑥ 변경·커밋 */}
-      <div style={{ display: 'flex', alignItems: 'center', fontSize: 11, color: 'var(--muted)' }}>
-        <span>
-          {status.changes.length
-            ? t('git.changes', { n: status.changes.length, staged: staged.length })
-            : t('git.noChanges')}
-        </span>
-        <span style={{ flex: 1 }} />
-        {staged.length > 0 ? (
-          <button
-            style={{ fontSize: 11, color: 'var(--muted)' }}
-            onClick={() => void run({ op: 'unstage', paths: staged.map((c) => c.path) })}
-          >
-            {t('git.unstageAll')}
-          </button>
-        ) : status.changes.length > 0 ? (
-          <button
-            style={{ fontSize: 11, color: 'var(--muted)' }}
-            onClick={() => void run({ op: 'stage', paths: status.changes.map((c) => c.path) })}
-          >
-            {t('git.stageAll')}
-          </button>
-        ) : null}
-      </div>
-      {status.changes.length > 0 && (
+      <ChangesTabs compare={compare} onChange={setCompare} touch={touch} />
+      {compare && (
+        <BranchCompare
+          client={client}
+          worktree={worktree}
+          head={status.head}
+          branches={branches ?? []}
+          uncommitted={status.changes.length}
+          touch={touch}
+          onOpen={onOpenDiff}
+        />
+      )}
+      {!compare && (
+        <div style={{ display: 'flex', alignItems: 'center', fontSize: 11, color: 'var(--muted)' }}>
+          <span>
+            {status.changes.length
+              ? t('git.changes', { n: status.changes.length, staged: staged.length })
+              : t('git.noChanges')}
+          </span>
+          <span style={{ flex: 1 }} />
+          {staged.length > 0 ? (
+            <button
+              style={{ fontSize: 11, color: 'var(--muted)' }}
+              onClick={() => void run({ op: 'unstage', paths: staged.map((c) => c.path) })}
+            >
+              {t('git.unstageAll')}
+            </button>
+          ) : status.changes.length > 0 ? (
+            <button
+              style={{ fontSize: 11, color: 'var(--muted)' }}
+              onClick={() => void run({ op: 'stage', paths: status.changes.map((c) => c.path) })}
+            >
+              {t('git.stageAll')}
+            </button>
+          ) : null}
+        </div>
+      )}
+      {!compare && status.changes.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column' }}>
           {status.changes.map((c) => {
             const on = c.area === 'staged'
             return (
-              <div
+              <ChangeRow
                 key={`${c.area}:${c.path}`}
-                className="mono"
-                style={{ minHeight: 32, display: 'flex', alignItems: 'center', gap: 10, fontSize: 12 }}
-              >
-                <input
-                  type="checkbox"
-                  aria-label={c.path}
-                  checked={on}
-                  disabled={busy}
-                  onChange={() => void run({ op: on ? 'unstage' : 'stage', paths: [c.path] })}
-                />
-                <span style={{ width: 10, color: STATUS_COLOR[c.status] }}>{c.status === 'U' ? 'A' : c.status}</span>
-                <button
-                  onClick={() => onOpenDiff(c.path, on)}
-                  className="mono"
-                  style={{
-                    flex: 1,
-                    minWidth: 0,
-                    textAlign: 'left',
-                    fontSize: 12,
-                    color: 'var(--text)',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {c.path}
-                </button>
-              </div>
+                change={c}
+                touch={touch}
+                lead={
+                  <input
+                    type="checkbox"
+                    aria-label={c.path}
+                    checked={on}
+                    disabled={busy}
+                    onChange={() => void run({ op: on ? 'unstage' : 'stage', paths: [c.path] })}
+                  />
+                }
+                onOpen={() => onOpenDiff(c.path, { staged: on })}
+              />
             )
           })}
         </div>

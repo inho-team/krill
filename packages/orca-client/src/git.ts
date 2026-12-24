@@ -4,6 +4,9 @@ import type {
   GitBranch,
   GitChangeStatus,
   GitCommit,
+  GitCompare,
+  GitCompareFile,
+  GitComparePoints,
   GitDiff,
   GitHistory,
   GitRef,
@@ -11,7 +14,7 @@ import type {
 } from '@krill/protocol'
 import * as z from 'zod'
 import { OrcaRpcError } from './errors.js'
-import { expectShape } from './expect-shape.js'
+import { expectShape, UnexpectedOrcaResponse } from './expect-shape.js'
 import { callOrca, type OrcaConnection } from './rpc.js'
 
 const STATUS: Record<string, GitChangeStatus> = {
@@ -86,6 +89,31 @@ const DiffShape = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('binary'), tooLarge: z.boolean().optional() }).passthrough(),
 ])
 
+const CompareShape = z
+  .object({
+    summary: z
+      .object({
+        baseRef: z.string(),
+        headOid: z.string().nullable(),
+        mergeBase: z.string().nullable(),
+        status: z.enum(['ready', 'invalid-base', 'unborn-head', 'no-merge-base', 'loading', 'error']),
+        errorMessage: z.string().optional(),
+      })
+      .passthrough(),
+    entries: z.array(
+      z
+        .object({
+          path: z.string(),
+          status: z.enum(['modified', 'added', 'deleted', 'renamed', 'copied']),
+          oldPath: z.string().optional(),
+          added: z.number().optional(),
+          removed: z.number().optional(),
+        })
+        .passthrough(),
+    ),
+  })
+  .passthrough()
+
 const OkShape = z.object({ ok: z.literal(true) }).passthrough()
 const CommitShape = z.object({ success: z.boolean(), error: z.string().optional() }).passthrough()
 const PullShape = OkShape.extend({ autostashConflict: z.boolean().optional() })
@@ -154,11 +182,39 @@ export function parseGitBranches(local: unknown, refs: unknown): GitBranch[] {
   return [...l.branches.map((name): GitBranch => ({ name, kind: 'local', current: name === l.current })), ...remote]
 }
 
-export function parseGitDiff(result: unknown): GitDiff {
-  const r = expectShape('git.diff', result, DiffShape)
+export function parseGitDiff(result: unknown, method = 'git.diff'): GitDiff {
+  const r = expectShape(method, result, DiffShape)
   return r.kind === 'text'
     ? { kind: 'text', original: r.originalContent, modified: r.modifiedContent }
     : { kind: 'binary', tooLarge: r.tooLarge ?? false }
+}
+
+export function parseGitCompare(result: unknown): GitCompare {
+  const { summary: s, entries } = expectShape('git.branchCompare', result, CompareShape)
+  if (s.status !== 'ready')
+    return {
+      state: 'blocked',
+      base: s.baseRef,
+      reason: s.status,
+      ...(s.errorMessage ? { message: s.errorMessage } : {}),
+    }
+  if (!s.mergeBase || !s.headOid)
+    throw new UnexpectedOrcaResponse('git.branchCompare', result, [
+      { code: 'custom', path: ['summary'], message: '비교한 커밋이 없다', input: s },
+    ])
+  return {
+    state: 'ready',
+    base: s.baseRef,
+    mergeBase: s.mergeBase,
+    head: s.headOid,
+    files: entries.map((e) => ({
+      path: e.path,
+      status: STATUS[e.status] as GitCompareFile['status'],
+      ...(e.oldPath !== undefined ? { oldPath: e.oldPath } : {}),
+      ...(e.added !== undefined ? { added: e.added } : {}),
+      ...(e.removed !== undefined ? { removed: e.removed } : {}),
+    })),
+  }
 }
 
 /** cherry-pick·revert·브랜치 만들기 결과. 거절은 오류, 충돌·빈 커밋은 note로 알린다. */
@@ -241,6 +297,28 @@ export const orcaGit = {
   },
   diff: async (conn: OrcaConnection, worktreeId: string, path: string, staged: boolean) =>
     parseGitDiff(await callOrca(conn, 'git.diff', { worktree: sel(worktreeId), filePath: path, staged }, Any)),
+  /** 기준과 갈라진 뒤 커밋한 변경 목록. */
+  compare: async (conn: OrcaConnection, worktreeId: string, base: string) =>
+    parseGitCompare(await callOrca(conn, 'git.branchCompare', { worktree: sel(worktreeId), baseRef: base }, Any)),
+  compareDiff: async (
+    conn: OrcaConnection,
+    worktreeId: string,
+    a: GitComparePoints & { path: string; oldPath?: string },
+  ) =>
+    parseGitDiff(
+      await callOrca(
+        conn,
+        'git.branchDiff',
+        {
+          worktree: sel(worktreeId),
+          filePath: a.path,
+          compare: { mergeBase: a.mergeBase, headOid: a.head },
+          ...(a.oldPath ? { oldPath: a.oldPath } : {}),
+        },
+        Any,
+      ),
+      'git.branchDiff',
+    ),
   act,
 }
 export type OrcaGit = typeof orcaGit

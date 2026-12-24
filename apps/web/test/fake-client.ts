@@ -7,6 +7,7 @@ import type {
   RemovalCheck,
   RemoveWorktree,
   GitAction,
+  GitCompare,
   GitHistory,
   GitStatus,
   ClientMessage,
@@ -66,6 +67,8 @@ export const safeRemoval: RemovalCheck = {
   token: 'seen',
 }
 
+const [OID_A, OID_B] = ['a'.repeat(40), 'b'.repeat(40)]
+
 /** 시험용 가짜 서버 연결. */
 export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string, TreeRepo[]> } = {}) {
   const listeners = new Set<(m: ServerMessage) => void>()
@@ -93,7 +96,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   const gate = createUnlockGate(sessionStorage)
   const gitCalls: { hostId: string; worktreeId: string; action: GitAction }[] = []
   const reads: string[] = []
-  const git: { status: GitStatus; history: GitHistory; fail?: Error } = {
+  const git: { status: GitStatus; history: GitHistory; compare?: GitCompare; fail?: Error } = {
     status: sampleStatus(),
     history: sampleHistory(),
   }
@@ -335,6 +338,14 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         path.endsWith('.png')
           ? { kind: 'binary', tooLarge: false }
           : { kind: 'text', original: 'a\nb\n', modified: 'a\nc\n' },
+      compare: async (_h, _w, base) => {
+        reads.push(`compare:${base ?? ''}`)
+        return git.compare ?? { state: 'ready', base: base ?? 'main', mergeBase: OID_A, head: OID_B, files: [] }
+      },
+      compareDiff: async (_h, _w, a) => {
+        reads.push(`compareDiff:${a.oldPath ?? ''}>${a.path}`)
+        return { kind: 'text', original: 'a\nb\n', modified: 'a\nc\n' }
+      },
       act: async (hostId, worktreeId, action) => {
         if (git.fail) throw git.fail
         gitCalls.push({ hostId, worktreeId, action })

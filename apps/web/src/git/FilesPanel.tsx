@@ -4,7 +4,7 @@ import type { KrillClient } from '../api/client.js'
 import type { WorktreeRef } from '../api/store.js'
 import { useKept } from './kept.js'
 import { useI18n } from '../i18n/index.js'
-import { STATUS_COLOR } from './GitPanel.js'
+import { STATUS_COLOR } from './ChangeRow.js'
 
 /** 숨기는 항목: 워크트리의 .git(파일 또는 폴더). */
 const HIDDEN = new Set(['.git'])

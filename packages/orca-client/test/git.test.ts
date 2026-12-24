@@ -298,3 +298,61 @@ test('변경 목록이 잘렸거나 git이 읽지 못했으면 전부가 아니�
     true,
   ])
 })
+
+const summary = (over: object = {}) => ({
+  baseRef: 'main',
+  baseOid: B,
+  compareRef: 'HEAD',
+  headOid: A,
+  mergeBase: B,
+  changedFiles: 1,
+  status: 'ready',
+  ...over,
+})
+
+test('compare lists committed files with the points to open them at', async () => {
+  replies = [
+    {
+      summary: summary(),
+      entries: [
+        { path: 'b.md', oldPath: 'a.md', status: 'renamed', added: 1, removed: 2 },
+        { path: 'gone.md', status: 'deleted' },
+      ],
+    },
+    { kind: 'text', originalContent: 'a\n', modifiedContent: 'b\n' },
+  ]
+  expect(await orcaGit.compare({}, 'wt-1', 'main')).toEqual({
+    state: 'ready',
+    base: 'main',
+    mergeBase: B,
+    head: A,
+    files: [
+      { path: 'b.md', oldPath: 'a.md', status: 'R', added: 1, removed: 2 },
+      { path: 'gone.md', status: 'D' },
+    ],
+  })
+  await orcaGit.compareDiff({}, 'wt-1', { path: 'b.md', oldPath: 'a.md', mergeBase: B, head: A })
+  expect(calls).toEqual([
+    { method: 'git.branchCompare', params: { worktree: 'id:wt-1', baseRef: 'main' } },
+    {
+      method: 'git.branchDiff',
+      params: { worktree: 'id:wt-1', filePath: 'b.md', oldPath: 'a.md', compare: { mergeBase: B, headOid: A } },
+    },
+  ])
+})
+
+test('compare keeps the reason when it is not ready and rejects a status it does not know', async () => {
+  replies = [
+    { summary: summary({ status: 'no-merge-base', mergeBase: null, errorMessage: 'no common commit' }), entries: [] },
+    { summary: summary({ status: 'later' }), entries: [] },
+    { summary: summary({ mergeBase: null }), entries: [] },
+  ]
+  expect(await orcaGit.compare({}, 'wt-1', 'main')).toEqual({
+    state: 'blocked',
+    base: 'main',
+    reason: 'no-merge-base',
+    message: 'no common commit',
+  })
+  await expect(orcaGit.compare({}, 'wt-1', 'main')).rejects.toBeInstanceOf(UnexpectedOrcaResponse)
+  await expect(orcaGit.compare({}, 'wt-1', 'main')).rejects.toBeInstanceOf(UnexpectedOrcaResponse)
+})

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { createKrillStore } from '../src/api/store.js'
-import { diffLines, FileView } from '../src/git/FileView.js'
+import { FileView } from '../src/git/FileView.js'
 import { FilesPanel } from '../src/git/FilesPanel.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { fakeClient, sampleStatus } from './fake-client.js'
@@ -47,16 +47,6 @@ test('openFile opens one tab per file and focuses an open one', () => {
   expect(store.get().activeTabId).toBe(tabs[0]!.id)
   store.openFile(REF, 'docs/a.md', { staged: true })
   expect(store.get().tabs).toHaveLength(3)
-})
-
-test('diff lines mark removed and added lines', () => {
-  expect(diffLines('a\nb\nc\n', 'a\nx\nc\n')).toEqual([
-    { kind: ' ', text: 'a' },
-    { kind: '-', text: 'b' },
-    { kind: '+', text: 'x' },
-    { kind: ' ', text: 'c' },
-  ])
-  expect(diffLines('', 'n\n')).toEqual([{ kind: '+', text: 'n' }])
 })
 
 test('file view shows content and a truncation note', async () => {

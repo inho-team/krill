@@ -36,3 +36,44 @@ test('phone changes screen opens from spaces', async ({ page }) => {
   await expect(page.getByText('+88')).toBeVisible()
   expect((await page.locator('[data-commit]').first().boundingBox())!.height).toBe(50)
 })
+
+for (const width of [390, 820, 1440])
+  test(`branch compare and diff fit ${width}px`, async ({ page }) => {
+    const shot = async (name: string) => {
+      if (process.env.KRILL_E2E_SHOTS)
+        await page.screenshot({ path: `${process.env.KRILL_E2E_SHOTS}/${name}-${width}.png` })
+    }
+    const phone = width === 390
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/?mock=1&lang=en')
+    if (phone) {
+      await page.getByRole('button', { name: 'Spaces' }).click()
+      await page.getByRole('button', { name: /^Git ·/ }).click()
+      await page.getByRole('button', { name: 'MacBook / docs/release-0.3.1-result' }).click()
+    } else {
+      if (width === 820) await page.getByRole('button', { name: 'Open left panel' }).click()
+      await page.getByRole('button', { name: '├ docs/release-0.3.1-result' }).click()
+      if (width === 820) {
+        await page.keyboard.press('Escape')
+        await page.getByRole('button', { name: 'Open right panel' }).click()
+      }
+      await page.getByRole('tab', { name: /^Git/ }).click()
+    }
+    const tab = page.getByRole('tab', { name: 'Whole branch' })
+    if (phone) expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await tab.click()
+    await expect(page.getByText('3 files committed since main')).toBeVisible()
+    await shot('compare')
+    await page.getByRole('button', { name: /0\.3\.1\.md/ }).click()
+    await expect(page.locator('[data-diff="+"]').first()).toBeVisible()
+    await expect(page.locator('[data-diff="+"]')).toHaveCount(2)
+    // 긴 줄은 비교 안에서만 옆으로 밀린다.
+    const view = (await page.locator('[data-file-view]').boundingBox())!
+    const region = (await page.locator('[data-file-view]').locator('..').boundingBox())!
+    expect(view.width).toBeLessThanOrEqual(region.width)
+    // 서랍이 닫히는 움직임이 끝날 때까지 기다린다.
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    await shot('diff')
+    await page.locator('[data-fold]').first().click()
+    await expect(page.getByText('step 1:')).toBeVisible()
+  })
