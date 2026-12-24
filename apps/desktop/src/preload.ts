@@ -4,6 +4,8 @@ import {
   BROWSER_CAPTURE,
   BROWSER_HOVER,
   BROWSER_PLACE,
+  NETWORK_GET,
+  NETWORK_SET,
   CAFFEINATE_GET,
   CAFFEINATE_SET,
   COMMAND_CHANNEL,
@@ -62,6 +64,10 @@ if (location.protocol === 'file:') {
         ipcRenderer.on(BROWSER_HOVER, listener)
         return () => ipcRenderer.removeListener(BROWSER_HOVER, listener)
       },
+    },
+    network: {
+      get: () => ipcRenderer.invoke(NETWORK_GET),
+      save: (value: unknown) => ipcRenderer.invoke(NETWORK_SET, value),
     },
     caffeinate: {
       get: () => ipcRenderer.invoke(CAFFEINATE_GET) as Promise<unknown>,

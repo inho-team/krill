@@ -1,3 +1,4 @@
+import type { WindowsShell } from '@pitter/protocol'
 import { EventEmitter } from 'node:events'
 import { CLOSE, FromDaemon, type ScreenInfo, type Session, type ToDaemon } from '@pitter/daemon/protocol'
 import type { TerminalEnd } from '@pitter/orca-client'
@@ -38,6 +39,7 @@ const UNREACHABLE = 'Pitter 데몬에 연결할 수 없다'
 export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> {
   state: 'connecting' | 'connected' | 'disconnected' = 'connecting'
   reason: 'unreachable' | 'unauthorized' | undefined
+  windowsShells: WindowsShell[] = []
   platform: string | undefined
   /** 데몬의 버전. 원격으로 업데이트할 수 없는 데몬은 알리지 않는다. */
   app: string | undefined
@@ -84,7 +86,13 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
     for (const sink of sinks) sink.onEnd({ reason: 'end' })
   }
 
-  async create(opts: { cwd: string; worktreeId?: string; cols: number; rows: number }): Promise<Session> {
+  async create(opts: {
+    windowsShell?: WindowsShell
+    cwd: string
+    worktreeId?: string
+    cols: number
+    rows: number
+  }): Promise<Session> {
     const session = await this.request({ type: 'create', ...opts })
     if (!session) throw new Error('Pitter 데몬이 만든 터미널을 알려 주지 않았다')
     return session
@@ -207,6 +215,7 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
     switch (m.type) {
       case 'hello':
         this.failures = 0
+        this.windowsShells = m.windowsShells ?? []
         this.platform = m.platform
         this.app = m.app
         this.build = m.build

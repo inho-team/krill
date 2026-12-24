@@ -204,3 +204,25 @@ test('사이트가 만든 문서(blob)는 새 창으로 열되 저장하지 않�
   expect(fake.events.popup('me-p1', 'blob:null/123', false)).toBeUndefined()
   expect(settings.get('browser.tabs')).toEqual(['https://example.com/'])
 })
+
+test('메모리 절약 설정을 바꾸면 바로 반영하고, 서로 연 탭은 이어진 것으로 알린다', () => {
+  const fake = fakeBrowser()
+  const memory = { browserGuestWorktreeRetentionBudget: false, browserMemorySaverHours: 4 }
+  const service = new BrowserService({
+    store: { getSetting: (_k, f) => f, setSetting: () => {} },
+    host: fake.host,
+    pitterPorts: () => [],
+    memoryPolicy: () => memory,
+  })
+  expect(fake.events.restHours()).toBe(0)
+  memory.browserGuestWorktreeRetentionBudget = true
+  expect(fake.events.restHours()).toBe(4)
+  memory.browserMemorySaverHours = 8
+  expect(fake.events.restHours()).toBe(8)
+  const alone = service.openMine('example.com').id
+  const parent = service.openMine('test.example').id
+  const child = fake.events.popup(parent, 'https://test.example/auth', false)!
+  expect([alone, parent, child].map((id) => fake.events.linked(id))).toEqual([false, true, true])
+  service.closePage(parent)
+  expect(fake.events.linked(child)).toBe(false)
+})

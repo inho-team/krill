@@ -326,25 +326,6 @@ test('공간을 닫으면 받던 파일도 멈춘다', async () => {
   await expect.poll(() => site.open()).toBe(0)
 })
 
-test('krill 화면이 다시 읽히면 놓았던 페이지를 뗀다', async () => {
-  const id = await openMine(`${site.url}/?t=stuck`)
-  await loaded(id)
-  const count = () =>
-    app.evaluate(
-      ({ BrowserWindow }) =>
-        BrowserWindow.getAllWindows().find((w) => w.getTitle() !== 'Pitter browser')!.contentView.children.length,
-    )
-  const before = await count()
-  await bridge(`(b) => b.place('${id}', { x: 300, y: 100, width: 400, height: 300 })`)
-  await expect.poll(count).toBe(before + 1)
-  // krill 화면 없이 글만 있는 주소로 옮겨 본다.
-  await win.goto(`${new URL(win.url()).origin}/sw.js`)
-  await expect.poll(count).toBe(before)
-  await win.goto(new URL(win.url()).origin)
-  await win.waitForSelector('.titlebar-left')
-  await closeMine(id)
-})
-
 // 창을 닫으므로 마지막에 둔다.
 test('창을 닫아도 페이지가 살아 있고, 공간을 닫으면 프로세스가 사라지고 투명 창은 감춰진다', async () => {
   const id = await openMine(`${site.url}/?t=mineLive`)

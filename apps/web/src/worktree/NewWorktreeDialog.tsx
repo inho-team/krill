@@ -1,4 +1,4 @@
-import { isWorktreeName, type BaseRefs } from '@pitter/protocol'
+import { isWorktreeName, type SetupChoice, type SetupPreview, type BaseRefs } from '@pitter/protocol'
 import { useEffect, useRef, useState } from 'react'
 import { ApiFailure } from '../api/client.js'
 import type { PitterStore, WorktreeRef } from '../api/store.js'
@@ -20,6 +20,7 @@ const SLOW_S = 3
 export function NewWorktreeDialog(p: {
   store: PitterStore
   at: RepoAt
+  remote?: boolean
   phone?: boolean
   onClose(): void
   /** 만든 워크트리가 목록에 들어온 뒤 부른다. */
@@ -33,6 +34,24 @@ export function NewWorktreeDialog(p: {
   /** 기준 칸에서 찾는 중이면 그 글. */
   const [query, setQuery] = useState<string>()
   const [refs, setRefs] = useState<BaseRefs>()
+  const [policy, setPolicy] = useState<BaseRefs['setupPolicy']>()
+  const [preview, show] = useState<SetupPreview | null>()
+  const [setup, choose] = useState<SetupChoice>()
+  const [loading, load] = useState(false)
+  const review = async () => {
+    load(true)
+    choose(undefined)
+    show(undefined)
+    try {
+      const value = await store.client.settings.setupPreview(hostId, { id: repoId, baseBranch: base })
+      show(value)
+      if (!value.command) choose('skip')
+    } catch {
+      show(null)
+    } finally {
+      load(false)
+    }
+  }
   const [phase, setPhase] = useState<Phase>('editing')
   const [seconds, setSeconds] = useState(0)
   const [error, setError] = useState<string>()
@@ -50,8 +69,9 @@ export function NewWorktreeDialog(p: {
         store.client.worktrees.refs(hostId, repoId, query ?? '').then(
           (r) => {
             if (!live) return
+            if (query === undefined) setPolicy(r.setupPolicy)
             setRefs(r)
-            if (query === undefined) setBase((b) => b || (r.defaultRef ?? ''))
+            if (query === undefined) setBase((b) => b || (r.projectRef ?? r.defaultRef ?? ''))
           },
           (e: unknown) => live && setError((e as Error).message),
         ),
@@ -72,7 +92,8 @@ export function NewWorktreeDialog(p: {
 
   const trimmed = name.trim()
   // 기준을 찾는 글이 남아 있으면 보이는 글과 고른 기준이 다르다.
-  const ready = isWorktreeName(trimmed) && isWorktreeName(base) && !query
+  const ready =
+    isWorktreeName(trimmed) && isWorktreeName(base) && !query && !loading && (policy !== 'ask' || setup !== undefined)
   const locked = phase !== 'editing'
 
   const send = async (replay: boolean) => {
@@ -91,6 +112,7 @@ export function NewWorktreeDialog(p: {
         requestId: requestId.current,
         repoId,
         name: trimmed,
+        ...(setup ? { setup } : {}),
         baseBranch: base,
         ...(replay ? { replay } : {}),
       })
@@ -163,7 +185,7 @@ export function NewWorktreeDialog(p: {
           <input
             className="mono"
             value={query ?? base}
-            disabled={locked}
+            disabled={locked || loading}
             autoCapitalize="off"
             autoCorrect="off"
             autoComplete="off"
@@ -196,6 +218,8 @@ export function NewWorktreeDialog(p: {
                 aria-selected={r === base}
                 className="row mono"
                 onClick={() => {
+                  show(undefined)
+                  choose(undefined)
                   setBase(r)
                   setQuery(undefined)
                 }}
@@ -216,6 +240,56 @@ export function NewWorktreeDialog(p: {
           </div>
         )}
       </div>
+      {policy && !query && base && (
+        <fieldset disabled={locked || loading} className="wt-hooks">
+          <legend>
+            {t('wt.setupPolicy')} · {t(`hook.${policy}`)}
+          </legend>
+          {policy !== 'ask' && (
+            <label>
+              <input type="radio" name="setup" checked={!setup} onChange={() => choose(undefined)} />
+              {t('wt.usePolicy')}
+            </label>
+          )}
+          <label>
+            <input type="radio" name="setup" checked={setup === 'skip'} onChange={() => choose('skip')} />
+            {t('wt.skipSetup')}
+          </label>
+          {!phone && !p.remote ? (
+            <>
+              <button type="button" onClick={() => void review()}>
+                {t('wt.checkSetup')}
+              </button>
+              {preview === null && <span role="alert">{t('wt.setupError')}</span>}
+              {preview &&
+                (preview.command ? (
+                  <>
+                    <pre dir="ltr">{preview.command}</pre>
+                    <label>
+                      <input
+                        type="radio"
+                        name="setup"
+                        checked={typeof setup === 'object'}
+                        onChange={() =>
+                          choose({
+                            decision: 'run',
+                            revision: preview.revision,
+                            approvedSetupHash: preview.approvedSetupHash,
+                          })
+                        }
+                      />
+                      {t('wt.runSetup')}
+                    </label>
+                  </>
+                ) : (
+                  <span>{t('wt.noSetup')}</span>
+                ))}
+            </>
+          ) : (
+            policy === 'ask' && <small>{t('wt.setupDesktop')}</small>
+          )}
+        </fieldset>
+      )}
       {error && (
         <span role="alert" style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--redtext)' }}>
           {error}

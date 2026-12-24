@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { pickShell, shellEnv } from '../src/shells.js'
+import { pickShell, shellEnv, windowsShells } from '../src/shells.js'
 
 const pick = (...broken: string[]) => pickShell((file) => Promise.resolve(!broken.some((b) => file.endsWith(b))))
 const UTF8 = '[Console]::InputEncoding=[Console]::OutputEncoding=$OutputEncoding=[Text.UTF8Encoding]::new($false)'
@@ -35,4 +35,15 @@ test('Windows 셸의 PATH 끝에 등록되지 않은 도구 폴더를 더한다'
     HOME: '/h',
     TERM: 'xterm-256color',
   })
+})
+
+test('셸 선택에는 설치 경로가 확인된 실행 파일만 보낸다', () => {
+  const available = windowsShells(
+    { SystemRoot: 'D:\\Windows', ProgramFiles: 'E:\\Programs' },
+    (file) => !file.endsWith('wsl.exe'),
+  )
+  expect(available.get('cmd.exe')?.file).toBe('D:\\Windows\\System32\\cmd.exe')
+  expect(available.get('git-bash')?.file).toBe('E:\\Programs\\Git\\bin\\bash.exe')
+  expect(available.get('pwsh.exe')?.args).toContain('-NoExit')
+  expect(available.has('wsl.exe')).toBe(false)
 })

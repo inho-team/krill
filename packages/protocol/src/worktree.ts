@@ -2,11 +2,29 @@ import * as z from 'zod'
 import { gitName } from './cli-task.js'
 import type { ApiError } from './errors.js'
 
+export const SetupQuery = z.strictObject({ id: z.string().min(1).max(4096), baseBranch: gitName })
+export type SetupQuery = z.infer<typeof SetupQuery>
+export type SetupPreview = { command: string; revision: string; approvedSetupHash: string }
+export const SetupChoice = z.union([
+  z.literal('skip'),
+  z.strictObject({
+    decision: z.literal('run'),
+    revision: z.string().regex(/^[a-f0-9]{64}$/),
+    approvedSetupHash: z.union([z.literal('local-only'), z.string().regex(/^[a-f0-9]{64}$/)]),
+  }),
+])
+export type SetupChoice = z.infer<typeof SetupChoice>
 /** 새 워크트리가 갈라질 기준. defaultRef가 null이면 사용자가 골라야 한다. */
-export type BaseRefs = { defaultRef: string | null; refs: string[] }
+export type BaseRefs = {
+  setupPolicy?: 'ask' | 'skip-by-default' | 'run-by-default'
+  projectRef?: string
+  defaultRef: string | null
+  refs: string[]
+}
 
 export const CreateWorktree = z
   .object({
+    setup: SetupChoice.optional(),
     requestId: z.uuid(),
     repoId: z.string().min(1),
     name: gitName,

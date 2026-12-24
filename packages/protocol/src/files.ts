@@ -14,6 +14,12 @@ export type FileContent = {
   locked?: 'encoding' | 'update'
 }
 
+/**
+ * 글 파일의 한 쪽. 줄이 끝나는 곳에서 자른다. next가 있으면 그 바이트부터 더 읽는다.
+ * binary면 글이 아니어서 내용이 없다.
+ */
+export type TextPage = { content: string; size: number; next?: number; binary?: true }
+
 /** 워크트리 안의 상대 경로. 밖으로 나가는 경로와 git이 쓰는 폴더는 받지 않는다. */
 export const FilePath = z
   .string()
@@ -38,6 +44,9 @@ export const WriteFileRequest = z
     recreate: z.literal(true).optional(),
   })
   .strict()
+export const FormatFileRequest = WriteFileRequest.pick({ worktree: true, path: true, content: true })
+export type FormatFileRequest = z.infer<typeof FormatFileRequest>
+export type FormatFileResult = { kind: 'skipped' } | { kind: 'formatted'; text: string }
 export type WriteFileRequest = z.infer<typeof WriteFileRequest>
 /** conflict면 저장하지 않았다. */
 export type WriteFileResult =

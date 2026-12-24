@@ -1,0 +1,489 @@
+분류	검색명 또는 식	설명 또는 식	이동 대상	위치
+accounts	Claude accounts	Switch Claude accounts and keep your chat history.	—	accounts/accounts-claude-search.ts:7
+accounts	Check Claude usage	Use your Claude Code login to check usage, credits and inactive accounts. Turn off for terminal readings only.	accounts-claude-polling	accounts/accounts-claude-search.ts:34
+accounts	GitHub Copilot usage	AI credits read from your Copilot CLI sign-in on this computer.	ACCOUNTS_COPILOT_SECTION_ID	accounts/accounts-copilot-search.ts:8
+accounts	DeepSeek API	Track your DeepSeek API prepaid balance in the status bar and on mobile.	ACCOUNTS_DEEPSEEK_SECTION_ID	accounts/accounts-deepseek-search.ts:9
+accounts	Account balance	Live prepaid balance for the linked DeepSeek API account.	—	accounts/accounts-deepseek-search.ts:56
+accounts	Use Gemini CLI credentials	Sign in to Google with OAuth credentials from your local Gemini CLI.	—	accounts/accounts-gemini-search.ts:6
+accounts	MiniMax usage	Choose the overseas or China endpoint, then add a session cookie or API key.	ACCOUNTS_MINIMAX_SECTION_ID	accounts/accounts-minimax-search.ts:54
+accounts	Account location	View and add accounts on this device or in WSL.	—	accounts/accounts-search.ts:43
+accounts	Codex accounts	Switch Codex accounts and check live rate limits.	—	accounts/accounts-search.ts:62
+accounts	Active Codex account	Select the account to check for remaining quota.	ACCOUNTS_SECTION_IDS.codex	accounts/accounts-search.ts:92
+accounts	OpenCode Go session cookie	Paste the full opencode.ai Cookie header, including __Host-console_session, for rate limit fetching.	—	accounts/accounts-search.ts:115
+accounts	OpenCode Go workspace ID	Optional workspace ID override if the automatic lookup fails.	—	accounts/accounts-search.ts:136
+accounts	OpenCode Go API key	Optional override. Orca checks the key saved by /connect first, then OPENCODE_API_KEY.	—	accounts/accounts-search.ts:157
+accounts	Grok (xAI) usage	OAuth sign-in via Grok CLI (grok login) for weekly credit usage.	ACCOUNTS_SECTION_IDS.grok	accounts/accounts-search.ts:187
+accounts	Antigravity accounts	Save and select native agy Google accounts on the execution host.	ACCOUNTS_SECTION_IDS.antigravity	accounts/accounts-search.ts:214
+accounts	Cursor usage	Check plan usage with your local Cursor login (cursor-agent login).	ACCOUNTS_SECTION_IDS.cursor	accounts/accounts-search.ts:238
+accounts	GLM coding plan	Choose Z.AI or Zhipu (BigModel) and enter your GLM Coding Plan API key.	ACCOUNTS_ZCODE_SECTION_ID	accounts/accounts-zcode-plan-search.ts:22
+accounts	Orca account	Sign in or out of the account used by Artifacts and Orca Relay.	—	accounts/orca/orca-account-settings-search.ts:6
+accounts	Grok (xAI)	Shows Grok CLI usage reported by {{server}}.	—	accounts/providers/remote-cli-usage-section-copy.ts:52
+accounts	Cursor	Shows Cursor plan usage reported by {{server}}.	—	accounts/providers/remote-cli-usage-section-copy.ts:63
+accounts	GitHub Copilot	Shows GitHub Copilot AI credit usage reported by {{server}}.	—	accounts/providers/remote-cli-usage-section-copy.ts:76
+accounts	Running Claude terminals	Idle sessions resume on the new account. You can restart busy sessions manually.	—	accounts/running-session-switch-search.ts:14
+accounts	Running Antigravity terminals	Idle sessions with saved chats resume on the new account. Other sessions keep running until you restart them.	—	accounts/running-session-switch-search.ts:25
+advanced	Info toast	Long informational copy with no explicit action.	—	advanced/DevToolsPane.tsx:203
+advanced	Success toast	Short confirmation state.	—	advanced/DevToolsPane.tsx:222
+advanced	Error toast	Long error copy without recovery actions.	—	advanced/DevToolsPane.tsx:237
+advanced	Native action toast	Uses Sonner action and cancel slots.	—	advanced/DevToolsPane.tsx:256
+advanced	Delete failure toast	Custom footer with View and Force Delete.	—	advanced/DevToolsPane.tsx:265
+advanced	Behind base ref toast	Persistent prompt with an inline Settings link and footer action.	—	advanced/DevToolsPane.tsx:274
+advanced	HTTP/1.1 Compatibility	Use HTTP/1.1 for Electron networking when HTTP/2 fails behind a proxy.	—	advanced/advanced-search.ts:10
+advanced	Uninstall Orca	Remove agent hooks, the orca command, the orca serve server and hooks on SSH hosts.	—	advanced/advanced-search.ts:67
+advanced	Delete Orca account	Permanently deletes your Orca account and its cloud data.	—	advanced/advanced-search.ts:81
+advanced	Pet	Floating animated pet in the bottom-right corner.	—	advanced/experimental-search.ts:20
+advanced	Agent dashboard	Track agents across worktrees on a board or in a separate window.	—	advanced/experimental-search.ts:61
+advanced	Shared Codex servers	Run Codex chats with matching settings in one process.	—	advanced/experimental-search.ts:105
+advanced	Put idle agents to sleep	Stop idle background agent terminals. Supported sessions resume when reopened. Manually started agents may use current defaults.	—	advanced/experimental-search.ts:129
+advanced	Bun AOT runtime	Download a native runtime for faster startup and lower memory use.	—	advanced/experimental-search.ts:168
+advanced	Slack question cards for Bots	Bots ask in Slack with a card when an item needs your answer.	—	advanced/experimental-search.ts:190
+advanced	Network	Proxy URL for Orca network requests and local terminal children.	—	advanced/network/advanced-network-search.ts:7
+agents	Agents	Choose a default agent and customize launch commands.	—	agents/agents-search.ts:129
+agents	agent.label	agent.cmd	getAgentSettingsRowId(agent.id)	agents/agents-search.ts:137
+agents	Agent runtime	Choose Windows or WSL for agent detection and launch.	—	agents/agents-search.ts:143
+agents	Open agents as	The default for agents on this computer.	AGENT_DEFAULT_SURFACE_SECTION_ID	agents/agents-search.ts:170
+agents	Open as chat or CLI	Open each agent in chat or its CLI.	AGENTS_INSTALLED_SECTION_ID	agents/agents-search.ts:183
+agents	getAgentStatusHooksTitle()	getAgentStatusHooksDescription()	—	agents/agents-search.ts:201
+agents	getAgentCliUpdateCheckTitle()	getAgentCliUpdateCheckDescription()	—	agents/agents-search.ts:206
+agents	getClaudeSubagentNavigationTitle()	getClaudeSubagentNavigationDescription()	—	agents/agents-search.ts:211
+agents	getAgentWorkspaceTrustTitle()	getAgentWorkspaceTrustDescription()	—	agents/agents-search.ts:217
+agents	getCodexHistorySharingTitle()	getCodexHistorySharingDescription()	—	agents/agents-search.ts:223
+agents	getCodexTerminalServerIsolationTitle()	getCodexTerminalServerIsolationDescription()	—	agents/agents-search.ts:230
+agents	getAgentGeneratedTabTitlesTitle()	getAgentGeneratedTabTitlesDescription()	—	agents/agents-search.ts:236
+agents	Agent permissions	Choose Approve for me, Full access, or each agent’s own permission settings.	AGENT_PERMISSIONS_SECTION_ID	agents/agents-search.ts:244
+agents	Delete agent chats with workspaces	Permanently delete Orca, Claude Code and Codex chats when you delete a workspace.	—	agents/behavior/DeleteAgentHistoryWithWorkspaceSetting.tsx:180
+agents	getAgentAwakeTitle()	getAgentAwakeDescription()	—	agents/behavior/agent-awake-copy.ts:105
+agents	Prompt cache timer	Countdown timer showing time until prompt cache expires (Claude agents).	—	agents/behavior/agent-cache-timer-search.ts:7
+agents	Timer duration	Match this to your provider's cache TTL.	—	agents/behavior/agent-cache-timer-search.ts:26
+agents	Delete Claude Code and Codex chats with workspaces	Permanently delete Claude Code and Codex transcripts when you delete a workspace.	—	agents/behavior/delete-agent-history-search.ts:5
+agents	Delete Orca chats with workspaces	Permanently delete Orca chats when you delete a workspace.	—	agents/behavior/delete-agent-history-search.ts:35
+agents	getKeepScreenOnTitle()	getKeepScreenOnDescription()	—	agents/behavior/keep-screen-on-copy.ts:41
+agents	Default agent	Defaults for new agents on the selected host.	AGENT_DEFAULT_SECTION_ID	agents/launch/default-agent-search.ts:7
+agents	Use GLM with ZCode	Sign in to ZCode to use GLM. The quota key only tracks usage.	—	agents/launch/zcode-cli-setup-search.ts:21
+appearance	Light editor theme	Editor, diff and notebook colors in light mode.	—	appearance/AppearanceInterfaceSection.tsx:76
+appearance	Dark editor theme	Editor, diff and notebook colors in dark mode.	—	appearance/AppearanceInterfaceSection.tsx:84
+appearance	windowSidebarTitle	windowSidebarSummary	—	appearance/AppearancePane.tsx:148
+appearance	windowSidebarTitle	windowSidebarSummary	—	appearance/AppearancePane.tsx:166
+appearance	statusBarTitle	statusBarDescription	—	appearance/AppearanceWindowSidebarSection.tsx:84
+appearance	toggle.title	toggle.description	—	appearance/AppearanceWindowSidebarSection.tsx:93
+appearance	App icon	Appears in the Dock and window switcher.	—	appearance/appearance-app-icon-search.ts:7
+appearance	Reduce visual effects	Disable menu and dialog blur to improve performance. Window transparency turns off after restart.	—	appearance/appearance-reduce-visual-effects-search.ts:7
+appearance	Editor theme	Code editor, diff and notebook colors, apart from the app theme.	APPEARANCE_EDITOR_THEME_SETTING_ID	appearance/appearance-search.ts:27
+appearance	Language	Choose the language used by the Orca interface.	—	appearance/appearance-search.ts:48
+appearance	UI zoom	Scale the entire application interface.	—	appearance/appearance-search.ts:99
+appearance	Interface font	Choose the font used by the Orca interface.	—	appearance/appearance-search.ts:116
+appearance	Follow symlinked directories	Include linked folders in Quick Open and expand local links in File Explorer.	—	appearance/appearance-search.ts:146
+appearance	Show Git-ignored files	Dim files matched by .gitignore in the file explorer.	—	appearance/appearance-search.ts:181
+appearance	App name in title bar	Show Orca in the titlebar.	—	appearance/appearance-search.ts:209
+appearance	Tiling window manager mode	Hide minimize and maximize controls and move tabs to the top. Use your window manager to move or resize Orca.	—	appearance/appearance-search.ts:232
+appearance	Interface	—	—	appearance/appearance-search.ts:261
+appearance	Terminal	—	—	appearance/appearance-search.ts:264
+appearance	Window & sidebar	Sidebar, status bar, and file explorer	—	appearance/appearance-search.ts:267
+appearance	Sidebar appearance	To follow terminal colors, choose Match Terminal for the light or dark theme.	—	appearance/appearance-sidebar-search.ts:6
+appearance	Workspace card layout	Workspace cards can use compact or detailed layouts.	—	appearance/appearance-sidebar-search.ts:32
+appearance	Keep pinned worktrees in their lists	Show pinned worktrees in All, Project, Status and PR as well as Pinned.	—	appearance/appearance-sidebar-search.ts:75
+appearance	Show Tasks button	Show the Tasks button at the top of the left sidebar.	—	appearance/appearance-sidebar-search.ts:123
+appearance	Show Automations button	Show the Automations button at the top of the left sidebar.	—	appearance/appearance-sidebar-search.ts:139
+appearance	Show Orca Mobile button	Show the Orca Mobile button at the top of the left sidebar.	—	appearance/appearance-sidebar-search.ts:167
+appearance	Antigravity usage	Show Antigravity subscription usage in the status bar.	—	appearance/appearance-status-bar-antigravity-toggle-search.ts:12
+appearance	GitHub Copilot usage	Show GitHub Copilot CLI AI credits in the status bar.	—	appearance/appearance-status-bar-copilot-toggle-search.ts:12
+appearance	Cursor usage	Show Cursor plan usage from the Cursor sign-in on this computer.	—	appearance/appearance-status-bar-cursor-toggle-search.ts:12
+appearance	DeepSeek balance	Show your DeepSeek API prepaid balance in the status bar.	—	appearance/appearance-status-bar-deepseek-toggle-search.ts:12
+appearance	Git blame	Show who last changed the cursor line in the status bar.	—	appearance/appearance-status-bar-git-blame-toggle-search.ts:12
+appearance	Grok usage	Show Grok weekly credit usage from Grok CLI OAuth.	—	appearance/appearance-status-bar-grok-toggle-search.ts:12
+appearance	MiniMax usage	Show MiniMax subscription usage in the status bar.	—	appearance/appearance-status-bar-minimax-toggle-search.ts:12
+appearance	Muse usage	Show Muse subscription quota in the status bar.	—	appearance/appearance-status-bar-muse-toggle-search.ts:12
+appearance	Claude usage	Show Claude token and cost usage in the status bar.	—	appearance/appearance-status-bar-search.ts:23
+appearance	Codex usage	Show Codex token and cost usage in the status bar.	—	appearance/appearance-status-bar-search.ts:55
+appearance	Gemini usage	Show Gemini token and cost usage in the status bar.	—	appearance/appearance-status-bar-search.ts:81
+appearance	OpenCode Go usage	Show OpenCode Go token and cost usage in the status bar.	—	appearance/appearance-status-bar-search.ts:110
+appearance	Kimi usage	Show Kimi subscription usage in the status bar.	—	appearance/appearance-status-bar-search.ts:145
+appearance	Remote hosts	Show remote host connection status in the status bar.	—	appearance/appearance-status-bar-search.ts:181
+appearance	Resource manager	Check CPU, memory, terminals and workspace disk usage from the status bar.	—	appearance/appearance-status-bar-search.ts:209
+appearance	Ports	Show live workspace ports in the status bar.	—	appearance/appearance-status-bar-search.ts:246
+appearance	Usage format	Use placeholders to format each provider’s usage in the status bar.	—	appearance/appearance-status-bar-usage-format-search.ts:7
+appearance	ZCode usage	Show ZCode Coding Plan quota usage in the status bar.	—	appearance/appearance-status-bar-zcode-toggle-search.ts:12
+appearance	Minimize to tray on close	Close the window to keep Orca running in the tray. On Linux without a detected tray, Orca minimizes.	—	appearance/appearance-system-presence-search.ts:9
+appearance	Show menu bar icon	Access Orca and check activity from the macOS menu bar.	—	appearance/appearance-system-presence-search.ts:43
+appearance	Theme	Choose how Orca looks in the app window.	—	appearance/appearance-theme-slot-search.ts:7
+appearance	Light theme	—	—	appearance/appearance-theme-slot-search.ts:47
+appearance	Dark theme	—	—	appearance/appearance-theme-slot-search.ts:61
+appearance	Icon theme	File and folder icons from an enabled plugin.	—	appearance/appearance-theme-slot-search.ts:76
+appearance	Usage percentages	Show usage as a percentage used or remaining.	—	appearance/appearance-usage-percentage-search.ts:21
+appearance	Card style	Choose how workspace cards look in the sidebar.	WORKTREE_CARD_STYLE_SETTING_ID	appearance/appearance-worktree-card-style-search.ts:8
+appearance	Match terminal interface	Keep chat fonts and colors in sync with your terminal.	chat-match-terminal-interface	appearance/chat/chat-appearance-search.ts:22
+appearance	Contrast	Adjust text brightness against the chat background.	chat-contrast	appearance/chat/chat-appearance-search.ts:33
+appearance	Font family	Font used for messages, activity, and the message box.	chat-font-family	appearance/chat/chat-appearance-search.ts:51
+appearance	Text size	—	chat-text-size	appearance/chat/chat-appearance-search.ts:65
+appearance	Code text size	Code blocks, inline code, commands and tool output.	chat-code-text-size	appearance/chat/chat-appearance-search.ts:81
+appearance	Line height	Line spacing for message paragraphs and lists.	chat-line-height	appearance/chat/chat-appearance-search.ts:96
+appearance	Width	Limit the width of messages and the message box.	chat-width	appearance/chat/chat-appearance-search.ts:116
+appearance	Reset chat appearance	Restore the defaults above.	chat-reset	appearance/chat/chat-appearance-search.ts:128
+appearance	Appearance	—	—	appearance/chat/chat-appearance-search.ts:163
+artifacts	Enable artifact sharing	isWebClient ? t( 'auto.components.settings.artifacts.enableStepWebDescription', 'Open Settings → Artifacts in the Orca desktop app on the host device and enable publishing.' ) : t(	—	artifacts/ArtifactsSettingsPane.tsx:109
+artifacts	Choose a file to share	Open an HTML or Markdown file and select Share as artifact, or ask an agent to share it.	—	artifacts/ArtifactsSettingsPane.tsx:126
+artifacts	Copy the public link	After publishing, copy the link and send it to your team.	—	artifacts/ArtifactsSettingsPane.tsx:134
+artifacts	Manage it in Orca	Open Artifacts from the sidebar to preview or remove links.	—	artifacts/ArtifactsSettingsPane.tsx:142
+artifacts	Allow publishing public artifact links	Allow Orca to publish HTML and Markdown files as public links.	—	artifacts/artifacts-settings-search.ts:6
+artifacts	Show artifacts button	Show the Artifacts shortcut in the sidebar.	—	artifacts/artifacts-settings-search.ts:26
+automations	Show Automations button	Show the Automations shortcut in the sidebar.	—	automations/automations-settings-search.ts:6
+bots	{{file}} changed on disk.	Keep your edit or use the file as it is now before you leave.	—	bots/BotSoulEditor.tsx:81
+browser	Memory Saver	Unload inactive tabs to free memory. Tabs reload when reopened.	—	browser/browser-memory-saver-search.ts:6
+browser	Default home page	Leave blank to open an empty tab.	—	browser/browser-search.ts:35
+browser	Default search engine	Search from the address bar when you enter text instead of a URL.	—	browser/browser-search.ts:52
+browser	Default zoom	Zoom level applied to newly opened browser tabs.	—	browser/browser-search.ts:76
+browser	Link routing	getBrowserLinkRoutingDescription(platform, undefined, t)	—	browser/browser-search.ts:99
+browser	getLinkRoutingModifierTitle(false, t)	getLinkRoutingModifierDescription( { openLinksInApp: false, isMac: platform.isMac }, t )	—	browser/browser-search.ts:120
+browser	File and URL link clicks	Choose how links and file paths open in terminals and chats.	—	browser/browser-search.ts:154
+browser	Localhost worktree labels	Give each worktree its own localhost URLs to distinguish tabs.	—	browser/browser-search.ts:165
+browser	Session & cookies	Import cookies to reuse logins from Chrome, Edge or other browsers.	—	browser/browser-search.ts:184
+browser	getBrowserClientHostedRemoteTitle(t)	getBrowserClientHostedRemoteDescription(t)	—	browser/browser-search.ts:210
+browser	getBrowserSshWorkspaceRoutingTitle(t)	getBrowserSshWorkspaceRoutingDescription(t)	—	browser/browser-search.ts:242
+browser	Site permissions	Review site permissions for your camera, microphone, location, external apps and more.	—	browser/browser-site-permissions-search.ts:7
+browser	Browser identity	getBrowserUserAgentDescription(translate)	—	browser/browser-user-agent-search.ts:7
+browser	Remove {{name}}?	browserExtensionRemovalDescription(extension.source)	—	browser/extensions/BrowserExtensionsSection.tsx:208
+browser	Extensions	Chrome extensions for the selected local browser profile.	browser-extensions	browser/extensions/browser-extensions-search.ts:6
+browser	Delete	[ browserPasswordHostOf(item.origin), item.username || t('settings.browser.passwords.noUsername', '(no username)'), t( 'settings.browser.passwords.deleteConfirmDescription', 'Orca	—	browser/passwords/BrowserPasswordsSection.tsx:168
+browser	Delete	All saved passwords, notes, and never-save sites in the {{profile}} profile will be permanently deleted. This can’t be undone.	—	browser/passwords/BrowserPasswordsSection.tsx:193
+browser	getBrowserPasswordsTitle(t)	getBrowserPasswordsDescription(t)	—	browser/passwords/browser-passwords-copy.ts:18
+browser	Profile for new tabs	Share the Default profile or isolate logins and storage by repository or workspace.	—	browser/profiles/browser-profile-scope-search.ts:7
+browser	local ? t( 'browser.profileCookieClear.confirmTitleLocal', 'Clear cookies in {{profile}} on this computer?', values ) : t( 'browser.profileCookieClear.confirmTitle', 'Clear cookies	kind === 'runtime' ? t( 'browser.profileCookieClear.confirmDescriptionServer', 'This signs you out of every site in this profile, both in pages on this computer and in streamed pag	—	browser/profiles/use-profile-cookie-clear.ts:116
+browser	getLinkRoutingBackgroundTitle(t)	getLinkRoutingBackgroundDescription(t)	—	browser/routing/browser-link-routing-copy.ts:90
+browser	Open links as	Split opens beside the current pane. Tab opens inside it.	—	browser/routing/browser-link-routing-copy.ts:129
+browser	Install browser use skill	Install the Browser Use skill so agents can operate Orca's browser.	BROWSER_USE_SETTINGS_TARGET_ID	browser/use/browser-use-search.ts:9
+browser	Import browser cookies	Import cookies from Chrome, Edge, or other browsers so agents can reuse your logins.	BROWSER_USE_SETTINGS_TARGET_ID	browser/use/browser-use-search.ts:44
+chat	Compact idle Claude chats	When a Claude chat over 200k tokens sits idle for most of an hour, compacts it before Claude's prompt cache expires, so your next message costs far less of your usage. Claude Code does the same in a terminal.	chat-idle-compaction	chat/chat-behavior-compaction-search.ts:6
+chat	Background compaction	Prepare context summaries while the agent works in Codex, Claude, Pi, and OpenCode 2.3.1+. Precomputed summaries count toward usage even if the chat ends before compacting.	chat-background-compaction	chat/chat-behavior-compaction-search.ts:31
+chat	Resume running chats on restart	Resume chats that were working when Orca quit or updated.	NATIVE_CHAT_RESUME_SETTING_SECTION_ID	chat/chat-behavior-search.ts:14
+chat	Resume chats when usage limits reset	When the limit resets at a known time, Orca asks the agent to resume with the same models, including for subagents.	NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID	chat/chat-behavior-search.ts:29
+chat	Stop idle agents after	Free memory until your next message restarts the agent. Choose Never for agents that work between turns.	chat-idle-stop	chat/chat-behavior-search.ts:50
+chat	Claude Artifacts	Let Claude publish to claude.ai. Adds context and usage to every request starting with the next agent launch.	chat-claude-artifact-tool	chat/chat-behavior-search.ts:67
+chat	Queue follow-ups	Hold messages and images until the turn ends. Cmd/Ctrl+Enter reverses this for one message. With an empty box, it sends the first queued message now.	chat-queue-follow-ups	chat/chat-behavior-search.ts:89
+chat	Scroll to latest when sending	Follow the reply when you send a message, even if you’ve scrolled up.	chat-scroll-to-latest-on-send	chat/chat-behavior-search.ts:101
+chat	Mark new messages	Mark where new messages start when you return. If you were at the latest message, scroll to the marker.	chat-mark-new-messages	chat/chat-behavior-search.ts:118
+chat	Link previews	Hover to preview a link. The site can see Orca’s request.	chat-link-previews	chat/chat-behavior-search.ts:132
+chat	Spellcheck and autocorrect	Underline misspellings and apply system text replacements in the chat box.	chat-composer-spellcheck	chat/chat-behavior-search.ts:150
+chat	Format Markdown as you type	Preview formatting in the message box. The agent receives your original Markdown.	chat-composer-markdown	chat/chat-behavior-search.ts:171
+chat	Show folder and branch	—	chat-composer-details	chat/chat-behavior-search.ts:192
+chat	Show Continue in terminal button	—	chat-continue-in-terminal-button	chat/chat-behavior-search.ts:217
+chat	Suggested prompts	Press Tab to accept. Each suggestion counts as an extra Claude or Codex request.	chat-prompt-suggestions	chat/chat-behavior-search.ts:230
+chat	Share shell variables with chats	Claude and Codex inherit all exported login shell variables. Turn off to choose which to share.	chat-shell-environment	chat/chat-behavior-search.ts:252
+chat	getChatBehaviorTitle(t)	—	—	chat/chat-behavior-search.ts:274
+chat	Inline visuals	Let agents include charts, diagrams and mockups in new chats.	chat-inline-visuals	chat/chat-inline-visuals-search.ts:5
+chat	Use Chat UI by default	—	CHAT_LAUNCH_DEFAULT_SECTION_ID	chat/chat-launch-search.ts:10
+chat	Default launch mode per agent	Choose whether each agent opens in Chat UI or its CLI.	chat-agent-launch	chat/chat-launch-search.ts:24
+chat	Chat names	Titles default to the first message. Use Antigravity for its chats or set a custom naming recipe in Advanced.	chat-names	chat/chat-naming-search.ts:6
+chat	Permissions for new chats	New chats follow each agent’s permission in Settings → Agents.	chat-permissions	chat/chat-permission-search.ts:5
+chat	Permissions for new chats	New chats only. Agent-specific defaults are in Settings → Agents.	chat-permissions	chat/chat-permission-search.ts:14
+chat	File changes per turn	List changed files and line counts below each reply.	NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID	chat/chat-turn-activity-search.ts:16
+chat	Opened pull requests	List pull requests opened each turn with titles and line counts.	NATIVE_CHAT_OPENED_PULL_REQUESTS_SETTING_SECTION_ID	chat/chat-turn-activity-search.ts:31
+chat	CI results	Show CI results for pull requests the agent opened or pushed to.	NATIVE_CHAT_CI_RESULT_LINES_SETTING_SECTION_ID	chat/chat-turn-activity-search.ts:52
+chat	getChatTurnActivityTitle(t)	—	—	chat/chat-turn-activity-search.ts:72
+computer-use	Computer use	Allow agents to inspect screenshots and operate local apps when you ask.	COMPUTER_USE_SETTINGS_TARGET_ID	computer-use/computer-use-search.ts:9
+developer-permissions	Developer permissions	macOS permissions for terminal-launched developer tools.	DEVELOPER_PERMISSIONS_OVERVIEW_ID	developer-permissions/developer-permissions-search.ts:13
+developer-permissions	Microphone and camera	Allow voice, transcription, webcam, and media capture tools.	getDeveloperPermissionSettingId('microphone')	developer-permissions/developer-permissions-search.ts:46
+developer-permissions	Screen recording and accessibility	Allow screenshots, screen inspection, keystrokes, and window automation.	getDeveloperPermissionSettingId('screen')	developer-permissions/developer-permissions-search.ts:91
+developer-permissions	Full Disk Access	Open the macOS privacy pane for protected project and worktree file access.	—	developer-permissions/developer-permissions-search.ts:124
+developer-permissions	LAN, USB, and Bluetooth	Allow device tools and LAN access used from terminal sessions.	getDeveloperPermissionSettingId('local-network')	developer-permissions/developer-permissions-search.ts:156
+editor	File encoding	Choose how Git diffs display files saved in a legacy encoding such as GBK.	—	editor/DiffFileEncodingSettings.tsx:38
+editor	Guess file encoding	Try to detect the encoding of non-UTF-8 files when opening Git diffs.	—	editor/DiffFileEncodingSettings.tsx:46
+editor	Line endings	Auto uses the workspace host’s default (LF on Linux, macOS and WSL, CRLF on Windows). Existing line endings stay unchanged.	—	editor/EditorEndOfLineSetting.tsx:15
+editor	Format on save	Run the project formatter on manual and automatic saves. Set it in Settings → Projects. Off by default.	—	editor/EditorFormatOnSaveSetting.tsx:10
+editor	Insert final newline	End nonempty code files with a line break on save. Off by default.	—	editor/EditorInsertFinalNewlineSetting.tsx:10
+editor	Download JSON schemas	Fetch schemas and filename mappings for validation and completion. Workspace schemas work offline.	—	editor/EditorJsonSchemasSetting.tsx:10
+editor	Editor keybindings	Use Vim motions and commands in editable files and diffs.	—	editor/EditorKeybindingsSetting.tsx:10
+editor	Auto save	Save edits after a short pause.	—	editor/GeneralAutoSaveSetting.tsx:9
+editor	Editor font size	Applies to editors and diffs. Leave blank to match the terminal.	—	editor/editor-typography-search.ts:23
+editor	Editor font weight	Applies to editors and diffs. Leave blank for regular (400).	—	editor/editor-typography-search.ts:34
+editor	Editor line height	Use a font size multiplier or 8 and above for pixels. Leave blank or enter 0 for automatic spacing.	—	editor/editor-typography-search.ts:46
+editor	Editor font ligatures	Render ligatures such as => and !== in file editors and diff views.	—	editor/editor-typography-search.ts:61
+editor	Font smoothing	Native makes text heavier in terminals and editors, like other macOS terminals.	—	editor/editor-typography-search.ts:83
+editor	Auto save delay	How long Orca waits after your last edit before saving automatically.	—	editor/general-editor-search.ts:19
+editor	Editor font family	Applies to editors, diffs and Markdown code. Leave blank to use the terminal font.	—	editor/general-editor-search.ts:34
+editor	Wrap lines in the editor	Wrap long lines in file editors instead of requiring horizontal scrolling.	—	editor/general-editor-search.ts:55
+editor	Collapse unchanged lines	Show changes with surrounding lines. Expand hidden lines as needed. View All Changes always collapses unchanged lines.	—	editor/general-editor-search.ts:73
+editor	Default diff view	Preferred presentation format for showing git diffs by default.	—	editor/general-editor-search.ts:100
+editor	Default diff file tree	Show or hide the file tree when opening combined diff views.	—	editor/general-editor-search.ts:117
+editor	Minimap	Show the minimap overview when editing a file.	—	editor/general-editor-search.ts:137
+editor	Inline Git blame	Show who last changed the cursor line, and when, at the end of the line.	—	editor/general-editor-search.ts:151
+editor	Default Markdown view	Right-click a Markdown tab’s view switcher to change its opening view.	—	editor/general-editor-search.ts:164
+editor	Rich Markdown spellcheck	Show spelling errors and suggestions in the rich editor.	—	editor/general-editor-search.ts:183
+editor	Markdown review notes	Show local markdown review note controls in rich editor mode.	—	editor/general-editor-search.ts:206
+editor	Show whitespace in diffs	Show leading and trailing whitespace differences in diffs.	—	editor/general-editor-search.ts:223
+editor	Wrap lines in diffs	Wrap long lines in diff editors instead of requiring horizontal scrolling.	—	editor/general-editor-search.ts:245
+floating-workspaces	Floating workspace	Set the starting folder and button position for the floating workspace.	—	floating-workspaces/floating-workspace-search.ts:7
+general	Default host for new worktrees	Default host for new worktrees when the project is available there.	GENERAL_SETTING_ANCHORS.defaultWorktreeHost	general/default-worktree-host-search.ts:42
+general	Closing a pinned tab	—	—	general/general-confirmations-search.ts:6
+general	Closing a running chat or terminal	Ask before stopping an agent or command that’s still running.	—	general/general-confirmations-search.ts:22
+general	Deleting a workspace	—	—	general/general-confirmations-search.ts:51
+general	Deleting an automation	Its run history is deleted too.	—	general/general-confirmations-search.ts:70
+general	Deleting a chat	—	—	general/general-confirmations-search.ts:92
+general	Deleting an artifact	Anyone with its public link loses access.	—	general/general-confirmations-search.ts:106
+general	Force pushing a branch	—	—	general/general-confirmations-search.ts:130
+general	Workspace directory	Where Orca creates workspace folders.	—	general/general-search.ts:21
+general	External worktrees	Choose whether worktrees created outside Orca appear by default.	—	general/general-search.ts:36
+general	Folder per project	Create workspaces inside a repo-named subfolder.	—	general/general-search.ts:64
+general	Open in apps	Choose apps for the workspace’s Open in menu.	—	general/general-search.ts:81
+general	Preview tabs	Single-click to reuse a preview tab until you edit or pin it.	—	general/general-search.ts:112
+general	Tab order	Recent or tab strip.	—	general/general-search.ts:135
+general	{{command}} in other terminals	Register or remove the Orca CLI command.	cli	general/general-search.ts:160
+general	Orca skill for agents	Install the Orca skill so agents know to use the Orca CLI.	GENERAL_SETTING_ANCHORS.cliSkill	general/general-search.ts:188
+general	getGeneralSubPageTitle(page, translate)	—	—	general/general-search.ts:266
+general	Updates	—	—	general/general-search.ts:274
+general	Star Orca on GitHub	Support the project with a GitHub star via the gh CLI.	—	general/general-support-search.ts:6
+general	Default project runtime	Choose the runtime inherited by local Windows projects.	—	general/project-runtime/general-project-runtime-search.ts:6
+input	Middle-click paste from selection	Uses the Linux selection clipboard or a private buffer elsewhere. On by default on Linux and macOS.	—	input/input-search.ts:6
+integrations	GitHub integration	GitHub authentication via the gh CLI.	INTEGRATION_SETTING_TARGET_IDS.github	integrations/integrations-search.ts:21
+integrations	GitLab integration	GitLab authentication via the glab CLI.	INTEGRATION_SETTING_TARGET_IDS.gitlab	integrations/integrations-search.ts:43
+integrations	Bitbucket integration	Bitbucket Cloud authentication with a saved API token or environment variables.	INTEGRATION_SETTING_TARGET_IDS.bitbucket	integrations/integrations-search.ts:70
+integrations	Azure DevOps integration	Azure DevOps Repos authentication via token environment variables.	INTEGRATION_SETTING_TARGET_IDS.azuredevops	integrations/integrations-search.ts:115
+integrations	Gitea integration	Gitea authentication via API token environment variables.	INTEGRATION_SETTING_TARGET_IDS.gitea	integrations/integrations-search.ts:149
+integrations	Jira integration	Connect Jira Cloud or update Jira API token credentials.	INTEGRATION_SETTING_TARGET_IDS.jira	integrations/integrations-search.ts:179
+integrations	Linear integration	Connect Linear to browse and link issues.	INTEGRATION_SETTING_TARGET_IDS.linear	integrations/integrations-search.ts:214
+machine-identity	Machine name	Choose the name other devices and hosts list this computer under.	—	machine-identity/machine-name-search.ts:18
+mcp-servers	Let Orca edit {{agent}}’s MCP file?	Orca manages its servers in {{agent}}’s settings ({{file}}) and leaves your entries intact.	—	mcp-servers/McpServerAgentsGroup.tsx:110
+mcp-servers	Remove {{name}}?	New sessions on {{host}} won’t have it. Its saved values and sign-in are deleted.	—	mcp-servers/McpServerPage.tsx:268
+mcp-servers	one ? t('settings.mcpServers.move.title', 'Move {{name}} to Orca?', { name: mcpServerTitle(one.name) }) : t('settings.mcpServers.move.allTitle', 'Move {{count}} servers to Orca?',	one ? t( 'settings.mcpServers.move.line', 'Add or reuse this host’s server entry. Orca tries to remove eligible copies from the settings for {{agents}}. It backs up each file befor	—	mcp-servers/McpServersPane.tsx:236
+mcp-servers	MCP servers	Servers your agents can use. Changes apply to new sessions.	—	mcp-servers/mcp-servers-search.ts:9
+mobile	Mobile emulator	Configure mobile emulator support for Orca and coding agents.	—	mobile/emulator/mobile-emulator-search.ts:13
+mobile	Default emulator device	Choose which emulator device Orca opens by default.	MOBILE_EMULATOR_SETTING_ANCHORS.opening	mobile/emulator/mobile-emulator-search.ts:77
+mobile	Emulator availability	Check whether Xcode, simctl, serve-sim, and emulator devices are ready.	MOBILE_EMULATOR_SETTING_ANCHORS.availability	mobile/emulator/mobile-emulator-search.ts:110
+mobile	Agent CLI control	Use Orca CLI commands to list, attach, tap, and type into a mobile emulator.	MOBILE_EMULATOR_SETTING_ANCHORS.agentControl	mobile/emulator/mobile-emulator-search.ts:143
+mobile	Copy from Android to this computer	Put text copied on an Android device on this computer's clipboard.	MOBILE_EMULATOR_SETTING_ANCHORS.androidClipboard	mobile/emulator/mobile-emulator-search.ts:176
+mobile	Network interface	Choose which network address to use for mobile pairing.	MOBILE_SETTING_ANCHORS.networkInterface	mobile/mobile-pane-search.ts:14
+mobile	Mobile pairing	Pair a mobile device by scanning a QR code.	MOBILE_SETTING_ANCHORS.pairing	mobile/mobile-pane-search.ts:63
+mobile	Connected devices	Manage paired mobile devices.	MOBILE_SETTING_ANCHORS.devices	mobile/mobile-pane-search.ts:79
+mobile	Terminal size after leaving mobile	Keep phone dimensions or restore desktop size when you leave the app.	—	mobile/mobile-pane-search.ts:101
+mobile	Mobile	Control terminals and agents from your phone.	—	mobile/mobile-settings-search.ts:7
+mobile	Show Orca Mobile button	Show the Orca Mobile button at the top of the left sidebar.	—	mobile/mobile-settings-search.ts:49
+navigation	Bots	Your AI teammate with a name, memory and automations.	—	navigation/settings-navigation-bots-sections.ts:24
+navigation	Bots	—	—	navigation/settings-navigation-bots-sections.ts:33
+navigation	Queue follow-ups while a bot works	Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.	—	navigation/settings-navigation-bots-sections.ts:37
+navigation	bot.name	botAgentLabel(bot.agent)	—	navigation/settings-navigation-bots-sections.ts:60
+navigation	bot.name	—	—	navigation/settings-navigation-bots-sections.ts:66
+navigation	Agents	Manage AI agents, set a default, and customize commands.	—	navigation/settings-navigation-capability-sections.ts:46
+navigation	MCP servers	Servers your agents can use. Changes apply to new sessions.	—	navigation/settings-navigation-capability-sections.ts:67
+navigation	AI Provider Accounts	Switch AI accounts and track provider usage.	—	navigation/settings-navigation-capability-sections.ts:80
+navigation	Orchestration	Coordinate multiple coding agents through Orca.	—	navigation/settings-navigation-capability-sections.ts:91
+navigation	Linear	How Linear works in Orca, setup checklist, agent skill, and example prompts.	—	navigation/settings-navigation-capability-sections.ts:107
+navigation	Computer Use	Enable agents to control any app on your computer.	—	navigation/settings-navigation-capability-sections.ts:122
+navigation	Voice	Local speech-to-text dictation with on-device models.	—	navigation/settings-navigation-capability-sections.ts:133
+navigation	Orca Account	Share work instantly and reach your desktop from Orca Mobile wherever you are.	—	navigation/settings-navigation-capability-sections.ts:163
+navigation	Onboarding checklist	Finish the onboarding checklist for core Orca workflows.	—	navigation/settings-navigation-capability-sections.ts:176
+navigation	Onboarding checklist	Open the onboarding checklist for setup and milestone steps.	—	navigation/settings-navigation-capability-sections.ts:185
+navigation	General	Workspace defaults, app setup, and maintenance.	—	navigation/settings-navigation-capability-sections.ts:200
+navigation	Workspace Cleanup	Orca rechecks for unsaved work before removing workspaces.	—	navigation/settings-navigation-capability-sections.ts:219
+navigation	Integrations	Connect GitHub, GitLab, Linear, and source-hosting services.	—	navigation/settings-navigation-capability-sections.ts:232
+navigation	Mobile	Control terminals and agents from your phone.	—	navigation/settings-navigation-capability-sections.ts:245
+navigation	Appearance	Theme, zoom, app and terminal appearance, sidebars, and status bar.	—	navigation/settings-navigation-interface-sections.ts:40
+navigation	Chat UI	Choose how chats look and behave.	—	navigation/settings-navigation-interface-sections.ts:61
+navigation	Input & Editing	Selection and editing behavior.	—	navigation/settings-navigation-interface-sections.ts:80
+navigation	Notifications	Native desktop notifications for agent and terminal events.	—	navigation/settings-navigation-interface-sections.ts:93
+navigation	Shortcuts	Keyboard shortcuts for common actions.	—	navigation/settings-navigation-interface-sections.ts:108
+navigation	Stats & Usage	Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.	—	navigation/settings-navigation-interface-sections.ts:125
+navigation	SSH Hosts	Use existing machines over SSH for files, terminals, Git, and workspaces.	—	navigation/settings-navigation-remote-sections.ts:51
+navigation	Remote Orca Servers	isWebClient ? t('auto.components.settings.Settings.7686cb5c36', 'Connect to a saved Orca server.') : t( 'auto.components.settings.Settings.remoteServersDescription', 'Work on anoth	—	navigation/settings-navigation-remote-sections.ts:64
+navigation	macOS Permissions	macOS privacy access for terminal-launched developer tools.	—	navigation/settings-navigation-remote-sections.ts:79
+navigation	Privacy & Telemetry	Anonymous usage data and telemetry controls.	—	navigation/settings-navigation-remote-sections.ts:92
+navigation	Advanced	Low-level compatibility settings for troubleshooting.	—	navigation/settings-navigation-remote-sections.ts:105
+navigation	Dev Tools	Dev-only tools for exercising UI states.	—	navigation/settings-navigation-remote-sections.ts:123
+navigation	Experimental	New features that are still taking shape. Give them a try.	—	navigation/settings-navigation-remote-sections.ts:138
+navigation	Plugins	Install and manage Orca plugins.	—	navigation/settings-navigation-remote-sections.ts:151
+navigation	projectSettingsTitle	projectSettingsDescription	—	navigation/settings-navigation-remote-sections.ts:185
+navigation	projectSettingsTitle	projectSettingsDescription	—	navigation/settings-navigation-remote-sections.ts:191
+navigation	group.settingsLabel ?? group.name	owner.path	—	navigation/settings-navigation-remote-sections.ts:202
+navigation	project.displayName	`${getRepoKindLabel(project)} • ${hostSummary}`	—	navigation/settings-navigation-remote-sections.ts:231
+navigation	Notification playground	Trigger representative toast and notification UI states.	—	navigation/settings-navigation-remote-sections.ts:247
+navigation	Automations	Schedule agent work and choose whether Automations appears in the sidebar.	—	navigation/settings-navigation-workflow-sections.ts:38
+navigation	Artifacts	Share HTML and Markdown files with your team and manage their public links.	—	navigation/settings-navigation-workflow-sections.ts:49
+navigation	Share Skills	Share your skills with an unlisted link. Anyone who has it can install them.	—	navigation/settings-navigation-workflow-sections.ts:61
+navigation	Shared links	Links you've published.	—	navigation/settings-navigation-workflow-sections.ts:78
+navigation	Shared links	—	—	navigation/settings-navigation-workflow-sections.ts:84
+navigation	Agent Session Search	Search agent conversations and actions here and on paired servers.	—	navigation/settings-navigation-workflow-sections.ts:97
+navigation	Search inside sessions	Turn on session search for this computer and paired servers, or clear search data.	—	navigation/settings-navigation-workflow-sections.ts:106
+navigation	Git & Source Control	Branch naming, base refs, and Git AI Author.	—	navigation/settings-navigation-workflow-sections.ts:116
+navigation	Task Sources	Connect providers, install the Linear skill, and choose what appears in Tasks.	—	navigation/settings-navigation-workflow-sections.ts:132
+navigation	Terminal	Shells, renderer, sessions, and terminal behavior.	—	navigation/settings-navigation-workflow-sections.ts:143
+navigation	Quick Commands	Saved terminal commands, scoped globally or per project.	—	navigation/settings-navigation-workflow-sections.ts:154
+navigation	Browser	Home page, link routing, and session cookies.	—	navigation/settings-navigation-workflow-sections.ts:167
+navigation	Mobile Emulator	Configure mobile emulator support for Orca and coding agents.	—	navigation/settings-navigation-workflow-sections.ts:182
+navigation	Floating Workspace	Global terminal, browser, and markdown tabs.	—	navigation/settings-navigation-workflow-sections.ts:197
+notifications	Notify about hidden workspaces	Turn off to mute desktop and phone alerts and hide unread dots for workspaces hidden by the sidebar’s Hide switches.	—	notifications/hidden-workspaces-search.ts:6
+notifications	Machines	Choose which SSH hosts and paired servers can notify you here.	—	notifications/local-notifications-search.ts:10
+notifications	Mute while focused	Avoid notifying when Orca is focused on the active worktree.	—	notifications/local-notifications-search.ts:28
+notifications	Notification sound	Use a built-in sound, system sound or local audio file.	—	notifications/local-notifications-search.ts:56
+notifications	Notification volume	Playback volume for non-system notification sounds.	—	notifications/local-notifications-search.ts:88
+notifications	Disk almost full	Suggest cleaning up workspaces when your disk is almost full.	—	notifications/local-notifications-search.ts:116
+notifications	Hidden browser tabs	Suggest Memory Saver when many hidden browser tabs stay loaded.	—	notifications/local-notifications-search.ts:127
+notifications	Large chat history	Suggest deleting chats with their workspace when history takes up too much space.	—	notifications/local-notifications-search.ts:138
+notifications	Send test notification	Trigger a sample desktop notification using the native delivery path.	—	notifications/local-notifications-search.ts:153
+notifications	Unread count on Dock icon	Count workspaces with unread activity. Off by default.	—	notifications/local-notifications-search.ts:173
+notifications	Enable notifications	Master switch for Orca desktop notifications.	—	notifications/notifications-search.ts:21
+notifications	Agent task complete	Notify when a coding agent transitions from working to idle.	—	notifications/notifications-search.ts:49
+notifications	Agent needs input	Notify when a coding agent asks for permission or has a question.	—	notifications/notifications-search.ts:75
+notifications	Terminal bell	Notify when a background terminal emits a bell character.	—	notifications/notifications-search.ts:104
+orchestration	Agent orchestration	Coordinate multiple coding agents via messaging, task DAGs, dispatch, and decision gates.	—	orchestration/orchestration-search.ts:34
+orchestration	getNestedWorkerDepthTitle()	getNestedWorkerDepthDescription()	—	orchestration/orchestration-search.ts:100
+orchestration	getWorkerAutoReleaseTitle()	getWorkerAutoReleaseDescription()	—	orchestration/orchestration-search.ts:106
+orchestration	getCoordinatorApprovalsTitle()	getCoordinatorApprovalsDescription()	—	orchestration/orchestration-search.ts:112
+page	Discard unsaved AI settings?	You have unsaved AI settings. Leaving will discard them.	—	page/use-settings-interaction-controller.ts:238
+plugins	Plugins	Install and manage Orca plugins.	—	plugins/plugins-search.ts:7
+plugins	Plugins	Themes, languages, commands, and more.	—	plugins/plugins-search.ts:25
+privacy	Privacy & telemetry	Anonymous product usage data, diagnostics, and telemetry controls.	PRIVACY_SETTING_ANCHORS.overview	privacy/privacy-search.ts:12
+privacy	Share anonymous usage data	Help improve Orca by sending anonymous feature-usage events.	—	privacy/privacy-search.ts:31
+privacy	Diagnostics	App diagnostics and support sharing controls.	PRIVACY_SETTING_ANCHORS.diagnostics	privacy/privacy-search.ts:49
+privacy	Telemetry environment variables	Environment variables that disable telemetry transmission.	PRIVACY_SETTING_ANCHORS.usageData	privacy/privacy-search.ts:64
+quick-commands	Delete	[ command.label || t('auto.components.settings.QuickCommandsPane.untitled', 'Untitled'), t( 'auto.components.settings.QuickCommandsPane.3d9dc558e8', 'This quick command will be rem	—	quick-commands/QuickCommandsPane.tsx:256
+quick-commands	Quick commands	Run saved commands in any terminal. Make them global or specific to a project.	QUICK_COMMANDS_SETTINGS_TARGET_ID	quick-commands/quick-commands-search.ts:8
+repository	copy.settingTitle()	copy.settingDescription()	—	repository/RepositoryAgentTrustSection.tsx:10
+repository	Browser profile	New tabs, including agent tabs, use this profile. Use the same profile across projects to share logins.	—	repository/RepositoryBrowserProfileSection.tsx:31
+repository	Formatter command	Use this project’s formatter for Format on Save.	—	repository/RepositoryFormatterSection.tsx:18
+repository	Advanced	Command source and orca.yaml details.	—	repository/hooks/RepositoryHookPolicySettings.tsx:207
+repository	orca.yaml scripts	Approve shared repository scripts to run without prompting.	—	repository/hooks/repository-git-hooks-search-entries.ts:42
+repository	Setup script	getRepositoryHookScriptDescription(repo, 'setup', t)	—	repository/hooks/repository-git-hooks-search-entries.ts:82
+repository	Archive script	getRepositoryHookScriptDescription(repo, 'archive', t)	—	repository/hooks/repository-git-hooks-search-entries.ts:109
+repository	Advanced	Command source and orca.yaml details.	—	repository/hooks/repository-git-hooks-search-entries.ts:139
+repository	When to run setup	Choose the default behavior when a setup script is available.	—	repository/hooks/repository-git-hooks-search-entries.ts:175
+repository	Custom GitHub issue command	File-based linked-issue command configured via orca.yaml and optional local override.	—	repository/hooks/repository-git-hooks-search-entries.ts:207
+repository	MCP configs	Inspect project-level MCP server config files.	—	repository/mcp/mcp-config-search.ts:13
+repository	Remove project	Remove this project from Orca.	—	repository/repository-project-presence-search.ts:13
+repository	Hide from sidebar	Hides this host's copy of the project from the sidebar, project pickers and the workspace switcher. Its terminals, agents and automations keep running. On a paired Orca server, this hides it for everyone connected to that server.	—	repository/repository-project-presence-search.ts:29
+repository	Default Jira project	Default Jira project for Tasks and issue selection. Override per worktree.	—	repository/repository-search.ts:37
+repository	Display name	Project-specific display details for the sidebar and tabs.	—	repository/repository-search.ts:56
+repository	Project icon	Project icon and color used in the sidebar and tabs.	—	repository/repository-search.ts:75
+repository	GitHub account	Bind a keyring gh login for this project’s GitHub API calls.	—	repository/repository-search.ts:101
+repository	Keep fork up to date	Safely fast-forward this fork from upstream.	—	repository/repository-search.ts:128
+repository	Project runtime	Choose whether this project runs on Windows or WSL.	—	repository/repository-search.ts:168
+repository	Fork updated	result.behind === 1 ? translate( 'auto.components.settings.RepositoryForkSyncSection.syncedDescriptionSingular', 'Fast-forwarded {{branch}} by 1 commit.', { branch } ) : translate(	—	repository/source-control/RepositoryForkSyncSection.tsx:32
+repository	Fork already up to date	{{branch}} already matches upstream.	—	repository/source-control/RepositoryForkSyncSection.tsx:49
+repository	Fork sync skipped	blockedDescription ?? translate( 'auto.components.settings.RepositoryForkSyncSection.blockedFallback', 'Orca could not fast-forward this fork safely.' )	—	repository/source-control/RepositoryForkSyncSection.tsx:88
+repository	Git AI author	Project-specific git generation overrides.	REPOSITORY_SOURCE_CONTROL_AI_CARD_ID	repository/source-control/repository-git-author-search-entries.ts:14
+repository	Cleanup rules	Which workspace cleanup rules apply to this project.	—	repository/workspace-cleanup/repository-workspace-cleanup-search.ts:32
+repository	External worktrees	Override whether worktrees created outside Orca appear for this project.	—	repository/worktrees/repository-git-worktree-search-entries.ts:10
+repository	Default worktree base	Default base branch or ref when creating worktrees.	—	repository/worktrees/repository-git-worktree-search-entries.ts:33
+repository	Worktree location	Project-specific directory for new worktrees.	—	repository/worktrees/repository-git-worktree-search-entries.ts:48
+repository	Sparse checkout presets	Saved directory sets for sparse worktree creation.	—	repository/worktrees/repository-git-worktree-search-entries.ts:78
+repository	Worktree shared paths	Paths to materialize from the primary checkout into newly created worktrees.	—	repository/worktrees/repository-git-worktree-search-entries.ts:116
+runtime-environments	Remote Orca servers	Add a remote Orca server, share this computer, or choose where new projects open.	—	runtime-environments/catalog/runtime-environments-search.ts:8
+runtime-environments	Remote Orca servers	Connect this browser to a saved Orca server.	—	runtime-environments/catalog/runtime-environments-search.ts:104
+runtime-environments	Custom connection address	Enter a reachable LAN or Tailscale address or a full ws(s):// URL.	—	runtime-environments/pairing/RuntimePairingGeneratorForm.tsx:238
+search	section.title	section.description	—	search/settings-search.ts:304
+section-layout	row.title	row.description	—	section-layout/settings-section-search-context.tsx:189
+session-history	Clear search data on this computer?	sessionSearchClearDescription(wasEnabled)	—	session-history/SessionSearchAdvancedSection.tsx:52
+shortcuts	row.item.title	{{value0}} shortcut	—	shortcuts/ShortcutFilterRail.tsx:57
+shortcuts	Terminal shortcuts	Choose who handles a shortcut when both Orca and the terminal use it.	—	shortcuts/shortcuts-search.ts:10
+shortcuts	item.title	{{value0}} shortcut	—	shortcuts/shortcuts-search.ts:39
+skills	Linear	Linear skill status, usage examples, and links to Task Sources setup.	—	skills/linear/linear-agent-skill-search.ts:6
+skills	Select one or more skills	Open Skills, choose Share skills, and select the skills to bundle behind one link.	—	skills/sharing/ShareSkillsSettingsPane.tsx:88
+skills	Review and publish	Review included files, scripts, and executables before uploading the immutable bundle.	—	skills/sharing/ShareSkillsSettingsPane.tsx:96
+skills	Copy the unlisted link	Anyone with the link can inspect and install all or selected skills without signing in.	—	skills/sharing/ShareSkillsSettingsPane.tsx:104
+skills	Manage or revoke links	Revoking blocks future access. Skills already installed on another machine remain there.	—	skills/sharing/ShareSkillsSettingsPane.tsx:112
+skills	Unlisted skill links	Share your skills with an unlisted link. Anyone who has it can install them.	—	skills/sharing/share-skills-settings-search.ts:6
+source-control	Custom command	Command line Orca runs when a text recipe uses Custom command.	—	source-control/CommitMessageAiPane.tsx:166
+source-control	Automatically rename branches and worktrees	Rename the auto-generated branch based on the work once an agent starts.	—	source-control/auto-rename-branch-search.ts:7
+source-control	Branch name command template	Agent command template used when generating branch names.	AUTO_RENAME_BRANCH_TEMPLATE_SETTING_ID	source-control/auto-rename-branch-search.ts:68
+source-control	Show Source Control AI actions	Adds action recipes for Source Control commit, pull request, branch-name, and fix actions.	—	source-control/commit-message-ai-search.ts:9
+source-control	Action recipes	Agent, CLI arguments, and command template used by each Source Control AI button.	—	source-control/commit-message-ai-search.ts:59
+source-control	PR creation defaults	Defaults used when the Create PR composer opens.	PR_CREATION_DEFAULTS_SETTING_ID	source-control/commit-message-ai-search.ts:130
+source-control	GitHub API budget	Current GitHub CLI REST, Search, and GraphQL rate limits.	—	source-control/git-provider-api-budget-search.ts:11
+source-control	GitLab API budget	Current GitLab CLI REST rate-limit headers when available.	—	source-control/git-provider-api-budget-search.ts:26
+source-control	getPRAutoRefreshTitle()	getPRAutoRefreshDescription()	—	source-control/git-provider-api-budget-search.ts:42
+source-control	Branch prefix	Prefix added to branch names when creating worktrees.	—	source-control/git-search.ts:7
+source-control	Jira issue key case	Choose PROJ-123 or proj-123 in suggested workspace and branch names. Existing and manually entered names stay unchanged.	—	source-control/git-search.ts:20
+source-control	Update the local base branch	Refresh the remote base and fast-forward the matching local branch when creating a workspace. Skip branches with uncommitted changes or local-only commits.	—	source-control/git-search.ts:36
+source-control	Source control group order	Choose whether Staged Changes or Changes appear first in Source Control.	—	source-control/git-search.ts:66
+source-control	Default comparison base	Compare commits against the repository default or the branch’s upstream. If there’s no upstream, use the repository default. Override per worktree in Git. PR and rebase targets stay unchanged.	—	source-control/git-search.ts:95
+source-control	getPRAutoRefreshTitle(t)	getPRAutoRefreshDescription(t)	—	source-control/pr-auto-refresh-search.ts:69
+ssh	SSH connections	Manage SSH hosts.	SSH_SETTING_ANCHORS.hosts	ssh/ssh-search.ts:11
+ssh	Add SSH target	Add a new SSH host.	SSH_SETTING_ANCHORS.headerActions	ssh/ssh-search.ts:23
+ssh	Import from SSH config	Import hosts from ~/.ssh/config.	SSH_SETTING_ANCHORS.headerActions	ssh/ssh-search.ts:36
+ssh	Test connection	Test connectivity to an SSH target.	SSH_SETTING_ANCHORS.hosts	ssh/ssh-search.ts:50
+tasks	Task providers	Connect task providers, install the Linear agent skill, and choose what appears in Tasks.	—	tasks/tasks-search.ts:23
+terminal	Inactive pane opacity	Dim panes that don’t have focus.	—	terminal/appearance/terminal-pane-appearance-search.ts:7
+terminal	Divider thickness	Width of the line between panes.	—	terminal/appearance/terminal-pane-appearance-search.ts:22
+terminal	Scroll to bottom on input	Jump to the latest output when you type or paste.	—	terminal/appearance/terminal-pane-appearance-search.ts:37
+terminal	Scroll speed	Adjust normal, fast and full-screen terminal scrolling.	—	terminal/appearance/terminal-pane-appearance-search.ts:65
+terminal	Ask before closing running terminals	Confirm before closing a terminal with an active command or agent.	—	terminal/appearance/terminal-pane-appearance-search.ts:86
+terminal	Focus follows mouse	Hover over a terminal pane to focus it without clicking.	—	terminal/appearance/terminal-pane-appearance-search.ts:108
+terminal	Predict typing in remote terminals	Display text before the remote host confirms each keystroke to reduce typing lag.	—	terminal/appearance/terminal-pane-appearance-search.ts:126
+terminal	Predicted text style	Style typed text until the remote host confirms it.	—	terminal/appearance/terminal-pane-appearance-search.ts:147
+terminal	Font size	Default terminal font size for new panes and live updates.	—	terminal/appearance/terminal-typography-search.ts:6
+terminal	Font family	Default terminal font family for new panes and live updates.	—	terminal/appearance/terminal-typography-search.ts:21
+terminal	Font weight	Controls the terminal text font weight.	—	terminal/appearance/terminal-typography-search.ts:36
+terminal	Line height	Controls the terminal line height multiplier.	—	terminal/appearance/terminal-typography-search.ts:51
+terminal	Font ligatures	Combine characters into symbols when supported. Auto recognizes fonts such as Fira Code and JetBrains Mono.	—	terminal/appearance/terminal-typography-search.ts:70
+terminal	GPU acceleration	Auto tries WebGL and falls back to the DOM for software or unknown GPUs.	—	terminal/appearance/terminal-typography-search.ts:112
+terminal	Color contrast	Improve readability or keep the app’s original colors.	—	terminal/appearance/terminal-typography-search.ts:132
+terminal	Bold text in bright colors	Use brighter versions of the eight base ANSI colors for bold text.	—	terminal/appearance/terminal-typography-search.ts:185
+terminal	Cursor shape	Default cursor appearance for Orca terminal panes.	—	terminal/appearance/terminal-typography-search.ts:208
+terminal	Blinking cursor	Make the selected cursor shape blink.	—	terminal/appearance/terminal-typography-search.ts:222
+terminal	Cursor opacity	Opacity of the terminal cursor.	—	terminal/appearance/terminal-typography-search.ts:234
+terminal	Background opacity	Controls the transparency of the terminal background.	—	terminal/appearance/terminal-window-search.ts:6
+terminal	Window material	What shows behind translucent terminals. Requires restart.	—	terminal/appearance/terminal-window-search.ts:25
+terminal	Horizontal padding	Space on each side of the terminal, in pixels.	—	terminal/appearance/terminal-window-search.ts:46
+terminal	Vertical padding	Space above and below the terminal, in pixels.	—	terminal/appearance/terminal-window-search.ts:62
+terminal	Hide mouse while typing	Hide the mouse cursor when typing in the terminal.	—	terminal/appearance/terminal-window-search.ts:75
+terminal	Color overrides	Override individual terminal colors.	—	terminal/appearance/terminal-window-search.ts:91
+terminal	Import from Kitty	Review the settings that will be imported from your kitty.conf and the files it includes.	—	terminal/configuration/TerminalConfigImportModal.tsx:77
+terminal	Import from Ghostty	Review the settings that will be imported from your Ghostty config.	—	terminal/configuration/TerminalConfigImportModal.tsx:92
+terminal	Import from Ghostty	One-time import of supported Ghostty terminal settings.	—	terminal/configuration/terminal-config-import-search.ts:6
+terminal	Import from Kitty	One-time import of supported settings from kitty.conf.	—	terminal/configuration/terminal-config-import-search.ts:22
+terminal	Maximum running terminals	Limits your running terminals across projects on this host.	—	terminal/platform/terminal-advanced-platform-search.ts:24
+terminal	Scrollback rows	Retained desktop terminal rows.	—	terminal/platform/terminal-advanced-platform-search.ts:32
+terminal	Word separators	Characters treated as word boundaries for double-click selection.	—	terminal/platform/terminal-advanced-platform-search.ts:49
+terminal	Option as Alt	Use Option for Alt/Esc shortcuts or special characters, like Ghostty’s macos-option-as-alt.	—	terminal/platform/terminal-advanced-platform-search.ts:70
+terminal	JIS Yen (¥) to Backslash (\)	Controls whether pressing the JIS Yen (¥) key sends a backslash (\) instead.	TERMINAL_MAC_YEN_SETTING_ID	terminal/platform/terminal-advanced-platform-search.ts:102
+terminal	Administrator mode	See Orca’s Windows permissions or restart with administrator approval.	—	terminal/platform/terminal-windows-search.ts:6
+terminal	Default shell	Choose the default shell for new terminal panes on Windows.	—	terminal/platform/terminal-windows-search.ts:27
+terminal	PowerShell version	Choose Windows PowerShell or PowerShell 7+ for new PowerShell panes.	—	terminal/platform/terminal-windows-search.ts:92
+terminal	Right-click to paste	Right-click pastes. Ctrl+right-click opens the menu.	—	terminal/platform/terminal-windows-search.ts:139
+terminal	Manage sessions	Stop sessions, clear saved scrollback or restart the daemon to recover frozen terminals.	—	terminal/session-management/manage-sessions-search.ts:6
+terminal	Copy on select	Automatically copy text selected in a terminal or chat.	—	terminal/terminal-clipboard-search.ts:6
+terminal	Allow clipboard writes (OSC 52)	Let terminal apps copy via OSC 52, including over SSH.	—	terminal/terminal-clipboard-search.ts:63
+terminal	Trim indentation on copy	Remove only the leading spaces shared by all selected lines.	—	terminal/terminal-clipboard-search.ts:128
+terminal	Default shell	Shell used for new terminal panes	—	terminal/terminal-default-shell-search.ts:8
+terminal	Terminal shell	Shell and arguments used for new local interactive terminal panes	—	terminal/terminal-search.ts:92
+terminal	Save shell history by workspace	Applies to new Bash, zsh and fish sessions on macOS, Linux and WSL. Turn off for normal shell history.	—	terminal/terminal-shell-history-search.ts:8
+terminal	Dark theme	Choose the terminal theme used in dark mode.	—	terminal/themes/terminal-theme-search.ts:9
+terminal	Dark divider color	Controls the split divider line between panes in dark mode.	TERMINAL_THEME_MODE_SETTING_ID	terminal/themes/terminal-theme-search.ts:24
+terminal	Theme mode	—	—	terminal/themes/terminal-theme-search.ts:42
+terminal	Match dark mode	Light mode can use its own terminal theme.	TERMINAL_THEME_MODE_SETTING_ID	terminal/themes/terminal-theme-search.ts:63
+terminal	Light theme	Choose the theme used when Orca is in light mode.	—	terminal/themes/terminal-theme-search.ts:94
+terminal	Light divider color	Controls the split divider line between panes in light mode.	TERMINAL_THEME_MODE_SETTING_ID	terminal/themes/terminal-theme-search.ts:109
+terminal	Import from YAML	Import theme YAML files as Orca terminal themes.	—	terminal/themes/terminal-theme-search.ts:126
+terminal	Import from Warp	Import Warp themes as Orca terminal themes.	—	terminal/themes/terminal-theme-search.ts:147
+terminal	Match Claude Code to terminal theme	Sync Claude Code colors across this computer, even outside Orca. Turn off to restore the previous theme. Choosing a theme in Claude Code stops syncing.	—	terminal/themes/terminal-theme-search.ts:172
+updates	Update behavior	Check for updates in the background, install eligible updates automatically or turn updates off.	—	updates/automatic-updates-copy.ts:6
+updates	Check for updates	Check for app updates and install a newer Orca version.	—	updates/updates-search.ts:30
+updates	getUpdateDelayTitle()	getUpdateDelayDescription()	—	updates/updates-search.ts:65
+updates	Remote Orca servers	Check and update paired Orca servers from this client.	—	updates/updates-search.ts:84
+virtual-machines	Cloud VM	Learn how repo-owned recipes give each workspace its own on-demand, disposable environment.	ephemeral-vms	virtual-machines/recipes/ephemeral-vms-search.ts:6
+voice	OpenAI transcription	Configure the OpenAI API key used for cloud speech-to-text models.	VOICE_SETTING_ANCHORS.speechModel	voice/voice-pane-search.ts:14
+voice	Dictation	Master toggle for voice dictation features.	—	voice/voice-pane-search.ts:40
+voice	Shortcut	The key that starts dictation.	—	voice/voice-pane-search.ts:60
+voice	Dictation mode	Toggle or hold-to-talk dictation behavior.	VOICE_SETTING_ANCHORS.mode	voice/voice-pane-search.ts:78
+voice	Microphone	Choose which input device voice dictation uses.	—	voice/voice-pane-search.ts:100
+voice	Dictation language	Tell the speech model which language you speak.	VOICE_SETTING_ANCHORS.language	voice/voice-pane-search.ts:125
+voice	Vocabulary	Names and code terms dictation spells your way, for you or for one repo.	—	voice/voice-pane-search.ts:145
+voice	Remove filler words	Drop “um”, “uh” and similar sounds from dictated text.	—	voice/voice-pane-search.ts:163
+voice	AI cleanup	Let your agent fix punctuation, numbers and spoken corrections before insertion.	—	voice/voice-pane-search.ts:184
+voice	Stop after silence	Choose how long dictation keeps listening when you stop talking.	—	voice/voice-pane-search.ts:206
+voice	Keep model loaded	Choose when the on-device speech model is unloaded from memory.	—	voice/voice-pane-search.ts:227
+voice	Use GPU	Turn off if dictation freezes your computer.	—	voice/voice-pane-search.ts:249
+voice	Speech model	Select a local or cloud speech-to-text model to use for dictation.	—	voice/voice-pane-search.ts:268
+workspace-cleanup	Cleanup may still be running	Check Workspace Cleanup in Settings for what was deleted.	—	workspace-cleanup/workspace-cleanup-apply-result.ts:45
+workspace-cleanup	Couldn't turn on auto-cleanup	Nothing was deleted and your rules weren't changed.	—	workspace-cleanup/workspace-cleanup-apply-result.ts:54
+workspace-cleanup	Couldn't finish cleanup	deleted > 0 ? t( 'workspaceCleanup.setup.partialError', '{{summary}}. Your rules are on, and the next run will try the rest.', { summary: deletedTitle(deleted, freedBytes) } ) : t(	—	workspace-cleanup/workspace-cleanup-apply-result.ts:65
+workspace-cleanup	deleted > 0 ? deletedTitle(deleted, freedBytes) : t('workspaceCleanup.setup.noDeletions', 'No workspaces were deleted')	kept > 0 ? t( 'workspaceCleanup.setup.kept', "{{count}} weren't deleted because they changed or are in use. {{continues}}", { count: kept, continues, defaultValue_one: "{{count}} w	—	workspace-cleanup/workspace-cleanup-apply-result.ts:86
+workspace-cleanup	Auto-cleanup is on	No workspaces match your rules right now. {{continues}}	—	workspace-cleanup/workspace-cleanup-apply-result.ts:107
+workspace-cleanup	Review workspaces	See every workspace and choose which to delete.	—	workspace-cleanup/workspace-cleanup-settings-search.ts:22
+workspace-cleanup	Automatic cleanup	Check cleanup status, see the next run or run the rules now.	—	workspace-cleanup/workspace-cleanup-settings-search.ts:34
+workspace-cleanup	Delete finished bot workspaces	Delete after the bot’s work lands or after 7 idle days. Keep workspaces with uncommitted changes and retain unmerged branches.	—	workspace-cleanup/workspace-cleanup-settings-search.ts:62
+workspace-cleanup	Delete merged workspaces	All changes are in a merged pull request or reached the base branch via squash or rebase.	—	workspace-cleanup/workspace-cleanup-settings-search.ts:76
+workspace-cleanup	Delete unchanged workspaces	No edits or commits ahead of the base branch. Includes fast-forwards without a PR.	—	workspace-cleanup/workspace-cleanup-settings-search.ts:90
+workspace-cleanup	WORKSPACE_ARCHIVE_SUPPORTED ? translate( 'components.settings.workspaceCleanup.rules.inactiveCleanUp', 'Clean up inactive workspaces' ) : translate( 'components.settings.workspaceC	No activity for a number of days.	—	workspace-cleanup/workspace-cleanup-settings-search.ts:107
+workspace-cleanup	Delete finished automation workspaces	Delete once the automation finishes.	—	workspace-cleanup/workspace-cleanup-settings-search.ts:128
+workspace-cleanup	Delete released worker workspaces	Delete once the orchestration coordinator releases the worker.	—	workspace-cleanup/workspace-cleanup-settings-search.ts:144
+workspace-cleanup	Keep workspaces with ignored files	Doesn’t protect finished bot workspaces, node_modules or build output. Deleted .env and local config files can’t be recovered.	—	workspace-cleanup/workspace-cleanup-settings-search.ts:160
+workspace-cleanup	Activity	What each cleanup run removed and kept.	—	workspace-cleanup/workspace-cleanup-settings-search.ts:179
+wsl	WSL distros as hosts	Run Git and terminals and access files inside WSL 2. Turning this off blocks new hosts and project moves. Existing hosts keep running.	wsl-hosts	wsl/hosts/wsl-hosts-search.ts:6

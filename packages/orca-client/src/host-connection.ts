@@ -4,11 +4,23 @@ import { checkOrcaVersion, OrcaStatusShape, type OrcaStatus, type OrcaVersionChe
 
 export type HostState =
   | { kind: 'connecting' }
-  | { kind: 'connected'; version: OrcaVersionCheck; capabilities?: readonly string[]; latencyMs: number }
+  | {
+      kind: 'connected'
+      version: OrcaVersionCheck
+      capabilities?: readonly string[]
+      latencyMs: number
+      windows?: { defaultShell?: string; gitBashAvailable?: boolean }
+    }
   | { kind: 'disconnected'; reason: string; retryAt: number }
 
 export type HostConnectionOptions = {
-  getStatus: () => Promise<Pick<OrcaStatus, 'appVersion' | 'runtimeProtocolVersion' | 'capabilities'>>
+  getStatus: () => Promise<
+    Pick<OrcaStatus, 'appVersion' | 'runtimeProtocolVersion' | 'capabilities'> & {
+      hostPlatform?: unknown
+      terminalWindowsShell?: unknown
+      gitBashAvailable?: unknown
+    }
+  >
   backoffMs?: number[]
   heartbeatMs?: number
 }
@@ -78,6 +90,16 @@ export class HostConnection extends EventEmitter {
         kind: 'connected',
         version: checkOrcaVersion(status),
         ...(status.capabilities ? { capabilities: status.capabilities } : {}),
+        ...(status.hostPlatform === 'win32'
+          ? {
+              windows: {
+                ...(typeof status.terminalWindowsShell === 'string'
+                  ? { defaultShell: status.terminalWindowsShell }
+                  : {}),
+                ...(typeof status.gitBashAvailable === 'boolean' ? { gitBashAvailable: status.gitBashAvailable } : {}),
+              },
+            }
+          : {}),
         latencyMs,
       })
       this.schedule(this.heartbeatMs)

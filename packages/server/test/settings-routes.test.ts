@@ -27,9 +27,10 @@ test('settings start at defaults and PATCH keeps other fields', async () => {
   const after = (await (await req('/api/v1/settings')).json()) as typeof DEFAULT_SETTINGS
   expect(after.notify).toEqual({ ...DEFAULT_SETTINGS.notify, dnd: true })
   expect(after.theme).toBe('dark')
-  await req('/api/v1/settings', { method: 'PATCH', body: JSON.stringify({ theme: 'light' }) })
+  const input = { theme: 'light', sendKey: 'modEnter', cursorBlink: false, cursorStyle: 'bar', scrollback: 10000 }
+  await req('/api/v1/settings', { method: 'PATCH', body: JSON.stringify(input) })
   const again = (await (await req('/api/v1/settings')).json()) as typeof DEFAULT_SETTINGS
-  expect(again).toMatchObject({ theme: 'light', notify: { dnd: true } })
+  expect(again).toMatchObject({ ...input, notify: { dnd: true } })
 })
 
 test('bad settings PATCH is a bad request', async () => {
@@ -66,4 +67,269 @@ test('host summaries carry latency', async () => {
   await new Promise((r) => setTimeout(r, 20))
   const list = (await (await req('/api/v1/hosts')).json()) as { latencyMs?: number }[]
   expect(list[0]?.latencyMs).toBe(12)
+})
+
+test('기기 설정은 지정한 연결로만 전달하고 허용하지 않은 키와 일괄 쓰기를 거절한다', async () => {
+  const changes: unknown[] = []
+  const { req } = await rig({
+    hostPreferences: {
+      get: async () => ({ values: { autoName: true }, writable: ['autoName'] }),
+      patch: async (_, change) => {
+        changes.push(change)
+        return { values: change, writable: ['autoName'] }
+      },
+    },
+  })
+  const host = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'test', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const path = `/api/v1/hosts/${host.id}/preferences`
+  expect(await (await req(path)).json()).toMatchObject({ values: { autoName: true } })
+  for (const change of [{}, { autoName: false, refreshBase: true }, { agentDefaultEnv: {} }, { autoName: 1 }]) {
+    expect((await req(path, { method: 'PATCH', body: JSON.stringify(change) })).status).toBe(400)
+  }
+  expect((await req('/api/v1/hosts/missing/preferences')).status).toBe(404)
+  expect((await req(path, { method: 'PATCH', body: JSON.stringify({ autoName: false }) })).status).toBe(200)
+  expect(changes).toEqual([{ autoName: false }])
+})
+test('프로젝트와 에이전트 설정에서 실행 명령과 임의 권한 변경을 거부한다', async () => {
+  const { req } = await rig()
+  for (const [route, input] of [
+    ['project-preferences', { id: 'demo', updates: { hookSettings: {} } }],
+    ['launch-preferences', { kind: 'permissions', agent: 'codex' }],
+  ] as const) {
+    const path = '/api/v1/hosts/missing/' + route
+    expect((await req(path)).status).toBe(404)
+    expect((await req(path, { method: 'PATCH', body: JSON.stringify(input) })).status).toBe(400)
+  }
+})
+
+test('빠른 명령은 별도 요청에서만 반환하고 캐시하지 않는다', async () => {
+  const { req } = await rig()
+  const h = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'test', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const path = '/api/v1/hosts/' + h.id + '/quick-commands'
+  const r = await req(path)
+  expect(r.headers.get('Cache-Control')).toBe('no-store')
+  expect(await r.json()).toEqual({ items: [], agents: [] })
+  expect((await req(path, { method: 'PATCH', body: JSON.stringify({ before: null, next: null }) })).status).toBe(400)
+  expect((await req('/api/v1/settings', { method: 'PATCH', body: JSON.stringify({ quickCommands: [] }) })).status).toBe(
+    400,
+  )
+})
+
+test('기기 도구는 허용한 페이지와 변경 명령만 받아들이고 캐시하지 않는다', async () => {
+  const { req } = await rig()
+  const h = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'test', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const path = '/api/v1/hosts/' + h.id + '/device-tools'
+  const response = await req(path + '/profiles')
+  expect(response.headers.get('Cache-Control')).toBe('no-store')
+  expect(await response.json()).toEqual({ page: 'profiles', items: [] })
+  expect((await req(path + '/unknown')).status).toBe(400)
+  for (const input of [
+    { kind: 'runNow' },
+    { kind: 'plugin', id: 'a', enabled: true, version: '1', approve: true },
+    { kind: 'create', label: 'test', scope: 'imported' },
+  ]) {
+    expect((await req(path, { method: 'PATCH', body: JSON.stringify(input) })).status).toBe(400)
+  }
+})
+
+test('정리 기록은 캐시하지 않고 프로젝트별 규칙도 허용한 구조만 받는다', async () => {
+  const { req } = await rig()
+  const h = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'test', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const path = '/api/v1/hosts/' + h.id + '/cleanup-rules'
+  const report = await req(path + '/report')
+  expect(report.headers.get('Cache-Control')).toBe('no-store')
+  expect(await report.json()).toEqual({ runs: [], running: false, nextRunAt: null })
+  const data = { before: {}, rules: {}, project: { id: 'x', mode: 'run-now', before: null } }
+  expect((await req(path + '/save', { method: 'POST', body: JSON.stringify(data) })).status).toBe(400)
+})
+
+test('에이전트 실행 설정은 확인한 요청만 전달하고 기기 오류에 포함된 값을 숨긴다', async () => {
+  const { req, logs } = await rig({
+    launchPreferences: {
+      details: async (_, agent) => ({ agent, revision: 'a'.repeat(64) }),
+      changeDetails: async () => {
+        throw new Error('private-token')
+      },
+      get: async () => ({ defaultAgent: null, canChoose: false, agents: [] }),
+      change: async () => {
+        throw new Error('unused')
+      },
+    },
+  })
+  const host = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'mac', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const path = '/api/v1/hosts/' + host.id + '/launch-preferences/details'
+  const r = await req(path + '/codex')
+  expect(r.status).toBe(200)
+  expect(r.headers.get('cache-control')).toBe('no-store')
+  const input = { kind: 'setVariable', agent: 'codex', revision: 'a'.repeat(64), name: 'TOKEN', value: 'private-token' }
+  const patch = (v: unknown) => req(path, { method: 'PATCH', body: JSON.stringify(v) })
+  expect((await patch(input)).status).toBe(400)
+  expect((await patch({ ...input, confirmed: true, name: '__proto__' })).status).toBe(400)
+  const failure = await patch({ ...input, confirmed: true })
+  expect(failure.ok).toBe(false)
+  expect(await failure.text()).not.toContain('private-token')
+  expect(logs.join('')).not.toContain('private-token')
+})
+
+test('프로젝트별 Git 작업 요청을 검증하고 명령을 캐시하지 않는다', async () => {
+  const { req } = await rig()
+  const h = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'test', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const path = '/api/v1/hosts/' + h.id + '/project-preferences/action'
+  const q = { id: 'one', agent: 'codex', action: 'commitMessage', revision: 'a'.repeat(64) }
+  const lookup = (input: unknown) => req(path + '/models', { method: 'POST', body: JSON.stringify(input) })
+  const catalog = await lookup(q)
+  expect(catalog.status).toBe(200)
+  expect(catalog.headers.get('Cache-Control')).toBe('no-store')
+  expect(await catalog.json()).toMatchObject({ agent: 'codex', origin: 'spec' })
+  for (const extra of [
+    { action: 'fixChecks' },
+    { revision: '' },
+    { agentCmdOverrides: { codex: 'invalid' } },
+    { worktree: 'other' },
+  ])
+    expect((await lookup({ ...q, ...extra })).status).toBe(400)
+  const r = await req(path + '?id=one&action=commitMessage')
+  expect(r.status).toBe(200)
+  expect(r.headers.get('Cache-Control')).toBe('no-store')
+  const input = {
+    id: 'one',
+    action: 'commitMessage',
+    revision: 'a'.repeat(64),
+    fields: { commandInputTemplate: '{basePrompt}' },
+    confirmed: true,
+  }
+  const patch = (v: unknown) => req(path, { method: 'PATCH', body: JSON.stringify(v) })
+  for (const bad of [
+    { confirmed: false },
+    { fields: { launchPreferences: { permissionMode: 'full-access' } } },
+    { fields: { agentArgs: '\0' } },
+    { action: 'conversationName' },
+    { fields: { surface: 'chat' } },
+    { fields: { commandInputTemplate: '  ' } },
+  ]) {
+    expect((await patch({ ...input, ...bad })).status).toBe(400)
+  }
+  const saved = await patch(input)
+  expect(saved.headers.get('Cache-Control')).toBe('no-store')
+  expect(await saved.json()).toMatchObject({ fields: input.fields })
+})
+
+test('기기별 셸 API는 Windows에서 알려진 셸 이름만 허용한다', async () => {
+  const { req, fake } = await rig()
+  const host = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'pc', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const url = '/api/v1/hosts/' + host.id + '/terminal-shell'
+  const patch = (shell: unknown) => req(url, { method: 'PATCH', body: JSON.stringify({ shell }) })
+  expect((await patch('cmd.exe')).status).toBe(400)
+  const conn = fake.conns[0]!
+  if (conn.state.kind !== 'connected') throw new Error('not connected')
+  conn.state.capabilities = ['terminal.create-shell-selection.v1', 'session-tabs.terminal-shell-choices.v1']
+  conn.state.windows = { gitBashAvailable: false }
+  expect((await patch('cmd.exe /c echo')).status).toBe(400)
+  expect((await patch('git-bash')).status).toBe(400)
+  expect((await patch('wsl.exe')).status).toBe(200)
+  expect(await (await req(url)).json()).toMatchObject({ shell: 'wsl.exe', provider: 'orca' })
+  expect(await (await patch(null)).json()).toMatchObject({ shell: null })
+})
+
+test('브라우저 메모리 절약의 시간 범위를 검증하고 끈 뒤에도 설정을 유지한다', async () => {
+  const { req } = await rig()
+  const patch = (hours: number) =>
+    req('/api/v1/settings', {
+      method: 'PATCH',
+      body: JSON.stringify({ browserGuestWorktreeRetentionBudget: false, browserMemorySaverHours: hours }),
+    })
+  for (const n of [1, 168, 8]) expect((await patch(n)).status).toBe(200)
+  for (const n of [0, 2.5, 169]) expect((await patch(n)).status).toBe(400)
+  expect(await (await req('/api/v1/settings')).json()).toMatchObject({
+    browserGuestWorktreeRetentionBudget: false,
+    browserMemorySaverHours: 8,
+  })
+})
+
+test('훅 명령은 명시적으로 요청할 때만 읽고 저장 확인과 형식을 검사한다', async () => {
+  const { req } = await rig()
+  const h = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'one', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const path = '/api/v1/hosts/' + h.id + '/project-preferences/hooks'
+  const send = (body: unknown, method = 'POST') => req(path, { method, body: JSON.stringify(body) })
+  expect((await send({ id: 'one' })).status).toBe(400)
+  const got = await send({ id: 'one', readScripts: true })
+  expect(got.status).toBe(200)
+  expect(got.headers.get('Cache-Control')).toBe('no-store')
+  const input = {
+    id: 'one',
+    revision: 'a'.repeat(64),
+    fields: { setupRunPolicy: 'ask', commandSourcePolicy: 'auto', setup: 'private', archive: '' },
+  }
+  for (const bad of [
+    input,
+    { ...input, confirmed: true, fields: { ...input.fields, other: 'abc' } },
+    { ...input, confirmed: true, fields: { ...input.fields, setup: 'private\0' } },
+  ]) {
+    const r = await send(bad, 'PATCH')
+    expect(r.status).toBe(400)
+    expect(await r.text()).not.toContain('private')
+  }
+  const saved = await send({ ...input, confirmed: true }, 'PATCH')
+  expect(saved.status).toBe(200)
+  expect(saved.headers.get('Cache-Control')).toBe('no-store')
+})
+
+test('프로젝트별 연결과 포크 동기화는 확인과 별도 요청을 요구하고 캐시하지 않는다', async () => {
+  const { req } = await rig()
+  const h = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'test', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const send = (route: string, method: string, input: unknown) =>
+    req('/api/v1/hosts/' + h.id + '/project-preferences/' + route, { method, body: JSON.stringify(input) })
+  const get = await send('integrations', 'POST', { id: 'one' })
+  expect(get.status).toBe(200)
+  expect(get.headers.get('Cache-Control')).toBe('no-store')
+  const edit = { id: 'one', key: 'ghAccount', previous: null, value: { host: 'github.com', user: 'test' } }
+  for (const bad of [
+    edit,
+    { ...edit, confirmed: true, value: { ...edit.value, token: 'private' } },
+    { ...edit, confirmed: true, key: 'upstream' },
+  ]) {
+    const r = await send('integrations', 'PATCH', bad)
+    expect(r.status).toBe(400)
+    expect(await r.text()).not.toContain('private')
+  }
+  expect((await send('integrations', 'PATCH', { ...edit, confirmed: true })).status).toBe(200)
+  const sync = { id: 'one', upstream: { owner: 'test', repo: 'test' } }
+  expect((await send('fork-sync', 'POST', sync)).status).toBe(400)
+  expect((await send('fork-sync', 'POST', { ...sync, confirmed: true, worktree: 'other' })).status).toBe(400)
+  expect((await send('fork-sync', 'POST', { ...sync, confirmed: true })).status).toBe(200)
+})
+test('표시 규칙을 캐시하지 않고 허용하지 않은 키와 상대 경로를 거부한다', async () => {
+  const { req } = await rig()
+  const h = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'one', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const path = '/api/v1/hosts/' + h.id + '/project-preferences/visibility'
+  const post = await req(path, { method: 'POST', body: '{}' })
+  expect(post.headers.get('Cache-Control')).toBe('no-store')
+  for (const fields of [
+    { sources: [], builtIn: { other: 'show' }, custom: {} },
+    { sources: [{ id: 'a', rootPath: '../dev' }], builtIn: {}, custom: {} },
+  ]) {
+    expect(
+      (await req(path, { method: 'PATCH', body: JSON.stringify({ revision: 'a'.repeat(64), fields }) })).status,
+    ).toBe(400)
+  }
 })

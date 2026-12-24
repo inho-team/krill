@@ -463,3 +463,84 @@ test('rebase는 본 지점에 그대로 멈춰 있을 때만 이어 한다', asy
   replies = [PAUSED, { outcome: 'inspected', stop: STOP }, { outcome: 'failed', message: 'hook said no' }]
   await expect(orcaGit.act({}, 'wt-1', GO)).rejects.toThrow('hook said no')
 })
+
+test('포맷 요청은 기기 로컬 워크트리와 원문만 보내며 빈 결과로 내용을 잃지 않는다', async () => {
+  replies = [
+    { kind: 'formatted', text: 'a = 1\n' },
+    { kind: 'skipped' },
+    { kind: 'formatted', text: '  ' },
+    { kind: 'bad' },
+  ]
+  const format = () => orcaFiles.format({}, 'wt', { path: 'a.toml', content: 'a=1' })
+  expect(await format()).toEqual({ kind: 'formatted', text: 'a = 1\n' })
+  expect(calls[0]).toEqual({
+    method: 'files.formatText',
+    params: { worktree: 'id:wt', relativePath: 'a.toml', expectedExecutionHostId: 'local', content: 'a=1' },
+  })
+  expect(await format()).toEqual({ kind: 'skipped' })
+  await expect(format()).rejects.toThrow('빈 글')
+  await expect(format()).rejects.toBeInstanceOf(UnexpectedOrcaResponse)
+})
+
+test('git.blame passes the shallow HEAD marker and validates line intervals', async () => {
+  const knownHeadOid = A + '+shallow'
+  const ready = {
+    kind: 'ready',
+    headOid: B,
+    headText: 'x\ny\n',
+    commits: [{ oid: A, author: 'Alex', authorEmail: '', summary: 'add', authorTime: 1 }],
+    ranges: [1, 2, 0],
+  }
+  replies = [ready, { kind: 'unchanged' }]
+  expect(await orcaGit.blame({}, 'wt', 'a b.md', knownHeadOid)).toEqual(ready)
+  expect(calls[0]).toEqual({ method: 'git.blame', params: { worktree: 'id:wt', filePath: 'a b.md', knownHeadOid } })
+  expect(await orcaGit.blame({}, 'wt', 'a b.md', B)).toEqual({ kind: 'unchanged' })
+  for (const ranges of [
+    [1, 1],
+    [1, 0, 0],
+    [1, 1, 1],
+    [1, 2, 0, 2, 1, 0],
+    [0, 1, 0],
+    [1, 3, 0],
+  ]) {
+    replies = [{ ...ready, ranges }]
+    await expect(orcaGit.blame({}, 'wt', 'x')).rejects.toThrow(UnexpectedOrcaResponse)
+  }
+})
+
+test('커밋 초안은 기기 설정을 상속하고 프로젝트에서 끄면 에이전트를 호출하지 않는다', async () => {
+  const target = { worktree: { id: 'wt', repoId: 'r' } }
+  replies = [target, { repo: { id: 'r' } }, { settings: { sourceControlAi: { enabled: false } } }]
+  expect(await orcaGit.commitDraft({}, 'wt')).toEqual({ kind: 'disabled' })
+  replies = [target, { repo: { id: 'r', sourceControlAi: { enabled: false } } }]
+  expect(await orcaGit.commitDraft({}, 'wt')).toEqual({ kind: 'disabled' })
+  replies = [target, { repo: { id: 'r', connectionId: 'ssh' } }]
+  expect(await orcaGit.commitDraft({}, 'wt')).toEqual({ kind: 'unavailable' })
+  expect(calls.map((c) => c.method)).not.toContain('git.generateCommitMessage')
+})
+test('초안은 프로젝트 설정으로 생성하고 명령을 직접 넘기거나 커밋하지 않는다', async () => {
+  const target = { worktree: { id: 'wt', repoId: 'r' } }
+  replies = [
+    target,
+    { repo: { id: 'r', sourceControlAi: { enabled: true } } },
+    { success: true, message: 'title\r\n\r\nbody\r\nsecond', agentLabel: 'Codex', other: 'private' },
+  ]
+  expect(await orcaGit.commitDraft({}, 'wt')).toEqual({
+    kind: 'ready',
+    title: 'title',
+    description: 'body\nsecond',
+    agent: 'Codex',
+  })
+  expect(calls).toEqual([
+    { method: 'worktree.show', params: { worktree: 'id:wt' } },
+    { method: 'repo.show', params: { repo: 'id:r' } },
+    { method: 'git.generateCommitMessage', params: { worktree: 'id:wt' } },
+  ])
+  replies = [
+    target,
+    { repo: { id: 'r' } },
+    { settings: { sourceControlAi: { enabled: true } } },
+    { success: false, error: 'private' },
+  ]
+  expect(await orcaGit.commitDraft({}, 'wt')).toEqual({ kind: 'failed' })
+})

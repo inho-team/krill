@@ -1,3 +1,4 @@
+import { useWebLink } from '../browser/LinkProvider.js'
 import { memo, useRef, useState, type ReactNode } from 'react'
 import ReactMarkdown, { type Components, type Options } from 'react-markdown'
 import remarkCjkFriendly from 'remark-cjk-friendly'
@@ -19,8 +20,25 @@ const plugins: Options['remarkPlugins'] = [
 const webUrl = (url: string) => (/^https?:\/\//i.test(url) ? url : '')
 
 function Link({ href, children }: { href?: string | undefined; children?: ReactNode }) {
+  const follow = useWebLink()
   return href ? (
-    <a href={href} target="_blank" rel="noopener noreferrer">
+    <a
+      href={href}
+      onClick={(e) => {
+        if (follow) {
+          e.preventDefault()
+          follow(e.nativeEvent, href, 'markdown')
+        }
+      }}
+      onAuxClick={(e) => {
+        if (e.button === 1 && follow) {
+          e.preventDefault()
+          follow(e.nativeEvent, href, 'markdown')
+        }
+      }}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
       {children}
     </a>
   ) : (

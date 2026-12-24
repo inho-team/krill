@@ -1,4 +1,12 @@
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import type { PitterClient } from '../api/client.js'
+import { inlineBlame } from './inline-blame.js'
+import { vim, getCM } from '@replit/codemirror-vim'
+import { richMarkdown } from './rich-markdown.js'
+import { minimap } from './minimap.js'
+import { useI18n } from '../i18n/index.js'
+import { usePitterSettings } from '../settings/SettingsProvider.js'
+import { terminalFontOf } from '../settings/appearance.js'
+import { defaultKeymap, isolateHistory, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import {
   bracketMatching,
   HighlightStyle,
@@ -20,8 +28,8 @@ import {
   lineNumbers,
 } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
-import { useEffect, useRef } from 'react'
-import { indentOf, lineBreakOf } from './text-format.js'
+import { useLayoutEffect, useEffect, useRef, useState } from 'react'
+import { indentOf } from './text-format.js'
 
 const colors = HighlightStyle.define([
   { tag: [tags.keyword, tags.operatorKeyword, tags.modifier], color: 'var(--purple)' },
@@ -60,14 +68,29 @@ const theme = EditorView.theme({
 
 /** 코드 편집기. 글은 처음 한 번만 받는다(바깥에서 바꾸려면 key를 바꾼다). 줄바꿈은 파일의 것을 지킨다. */
 export default function CodeEditor(p: {
+  git: PitterClient['git']
+  hostId: string
+  worktreeId: string
+  rich: boolean
   path: string
+  beforeFormat: string | undefined
   text: string
+  lineBreak: '\n' | '\r\n'
   label: string
   /** 이 줄로 옮긴다. */
   at?: { line: number } | undefined
   onChange(text: string): void
   onSave(): void
 }) {
+  const { settings, light } = usePitterSettings()
+  const editorTheme = light ? settings.editorThemeLight : settings.editorThemeDark
+  const { t, lang } = useI18n()
+  const [blame] = useState(() => new Compartment())
+  const label = t('file.minimap')
+  const [bindings] = useState(() => new Compartment())
+  const [markdown] = useState(() => new Compartment())
+  const [map] = useState(() => new Compartment())
+  const [wrap] = useState(() => new Compartment())
   const host = useRef<HTMLDivElement>(null)
   const latest = useRef(p)
   const editor = useRef<EditorView>(undefined)
@@ -77,7 +100,7 @@ export default function CodeEditor(p: {
   useEffect(() => {
     const { path, text, label } = latest.current
     const language = new Compartment()
-    const lineBreak = lineBreakOf(text)
+    const { lineBreak } = latest.current
     const view = new EditorView({
       parent: host.current!,
       state: EditorState.create({
@@ -86,6 +109,9 @@ export default function CodeEditor(p: {
           EditorState.lineSeparator.of(lineBreak),
           // 붙여넣은 글의 줄바꿈도 파일에 맞춘다.
           EditorView.clipboardInputFilter.of((pasted) => pasted.replace(/\r\n?|\n/g, lineBreak)),
+          blame.of([]),
+          bindings.of([]),
+          markdown.of([]),
           lineNumbers(),
           highlightActiveLineGutter(),
           highlightSpecialChars(),
@@ -100,6 +126,8 @@ export default function CodeEditor(p: {
           syntaxHighlighting(colors),
           theme,
           language.of([]),
+          wrap.of([]),
+          map.of([]),
           EditorView.contentAttributes.of({ 'aria-label': label }),
           keymap.of([
             { key: 'Mod-s', preventDefault: true, run: () => (latest.current.onSave(), true) },
@@ -128,7 +156,73 @@ export default function CodeEditor(p: {
       live = false
       view.destroy()
     }
-  }, [])
+  }, [wrap, map, bindings, markdown, blame])
+  const { git, hostId, worktreeId, path } = p
+  useEffect(() => {
+    editor.current?.dispatch({
+      effects: blame.reconfigure(
+        settings.editorInlineBlame
+          ? inlineBlame((known, signal) => git.blame(hostId, worktreeId, path, known, signal), t, lang)
+          : [],
+      ),
+    })
+  }, [blame, git, hostId, worktreeId, path, t, lang, settings.editorInlineBlame])
+  useEffect(() => {
+    const view = editor.current
+    if (!view) return
+    const enabled = settings.editorKeybindings === 'vim'
+    view.dispatch({ effects: bindings.reconfigure(enabled ? vim({ status: true }) : []) })
+    // :w는 현재 탭의 저장과 충돌 검사만 실행한다.
+    const cm = getCM(view)
+    if (cm) cm.save = () => latest.current.onSave()
+  }, [bindings, settings.editorKeybindings])
+  useEffect(() => {
+    editor.current?.dispatch({
+      effects: markdown.reconfigure(p.rich ? richMarkdown(settings.richMarkdownSpellcheckEnabled) : []),
+    })
+  }, [markdown, p.rich, settings.richMarkdownSpellcheckEnabled])
+  useEffect(() => {
+    editor.current?.dispatch({ effects: map.reconfigure(settings.editorMinimapEnabled ? minimap(label) : []) })
+  }, [map, label, settings.editorMinimapEnabled])
+  useEffect(() => {
+    const view = editor.current
+    if (!view) return
+    const font = settings.editorFontFamily
+    view.dom.style.fontSize = settings.editorFontSize + 'px'
+    view.dom.style.fontWeight = String(settings.editorFontWeight)
+    view.scrollDOM.style.fontFamily =
+      font === 'terminal' ? terminalFontOf(settings).fontFamily : font === 'default' ? 'inherit' : font + ', monospace'
+    view.scrollDOM.style.lineHeight = String(settings.editorLineHeight)
+    view.scrollDOM.style.fontVariantLigatures = settings.editorLigatures ? 'normal' : 'none'
+    view.dispatch({ effects: wrap.reconfigure(p.rich || settings.editorWordWrap ? EditorView.lineWrapping : []) })
+    view.requestMeasure()
+  }, [settings, wrap, p.rich])
+  // 포맷 결과는 원문이 남아 있는 편집기에만 반영한다. 실행 취소 기록과 커서의 줄을 유지한다.
+  useLayoutEffect(() => {
+    const view = editor.current
+    if (!view) return
+    if (p.beforeFormat !== undefined) {
+      if (view.state.sliceDoc() !== p.beforeFormat) return
+      const pos = view.state.selection.main.head
+      const old = view.state.doc.lineAt(pos)
+      const doc = view.state.toText(p.text)
+      const line = doc.line(Math.min(doc.lines, old.number))
+      view.dispatch({
+        annotations: isolateHistory.of('full'),
+        changes: { from: 0, to: view.state.doc.length, insert: doc },
+        selection: { anchor: Math.min(line.to, line.from + pos - old.from) },
+      })
+      return
+    }
+    if (!p.text.endsWith('\n')) return
+    const current = view.state.sliceDoc()
+    if (p.text === current + '\n' || p.text === current + '\r\n') {
+      view.dispatch({
+        annotations: isolateHistory.of('full'),
+        changes: { from: view.state.doc.length, insert: p.text.slice(current.length) },
+      })
+    }
+  }, [p.text, p.beforeFormat])
   const { at } = p
   useEffect(() => {
     const view = editor.current
@@ -137,5 +231,5 @@ export default function CodeEditor(p: {
     view.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: 'center' }) })
     view.focus()
   }, [at])
-  return <div ref={host} className="mono code-editor" />
+  return <div ref={host} data-editor-theme={editorTheme} className="mono code-editor" />
 }

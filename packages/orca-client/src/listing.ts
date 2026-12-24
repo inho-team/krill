@@ -1,9 +1,21 @@
+import { visibilityOptions } from './visibility-options.js'
+import type { WindowsShell } from '@pitter/protocol'
+import { isWorktreeName } from '@pitter/protocol'
 import * as z from 'zod'
 import { OrcaRpcError } from './errors.js'
 import { expectShape } from './expect-shape.js'
 import { callOrca, type OrcaConnection } from './rpc.js'
 
-export type OrcaRepo = { id: string; name: string; path: string; hidden: boolean; folderOnly?: true; groupId?: string }
+export type OrcaRepo = {
+  setupPolicy?: 'ask' | 'skip-by-default' | 'run-by-default'
+  worktreeBaseRef?: string
+  id: string
+  name: string
+  path: string
+  hidden: boolean
+  folderOnly?: true
+  groupId?: string
+}
 export type OrcaProjectGroup = { id: string; name: string; parentId?: string }
 export type OrcaWorktree = {
   id: string
@@ -83,14 +95,23 @@ const TerminalListShape = z
 const baseName = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').split('/').at(-1) ?? p
 
 export function parseRepos(result: unknown): OrcaRepo[] {
-  return expectShape('repo.list', result, RepoListShape).repos.map((r) => ({
-    id: r.id,
-    name: r.displayName || baseName(r.path),
-    path: r.path,
-    ...(r.kind === 'folder' ? { folderOnly: true as const } : {}),
-    hidden: typeof r.hiddenAt === 'number',
-    ...(r.projectGroupId ? { groupId: r.projectGroupId } : {}),
-  }))
+  return expectShape('repo.list', result, RepoListShape).repos.map((r) => {
+    const policy = z
+      .object({ setupRunPolicy: z.enum(['ask', 'run-by-default', 'skip-by-default']) })
+      .safeParse(r.hookSettings)
+    return {
+      ...(policy.success ? { setupPolicy: policy.data.setupRunPolicy } : {}),
+      id: r.id,
+      ...(typeof r.worktreeBaseRef === 'string' && isWorktreeName(r.worktreeBaseRef)
+        ? { worktreeBaseRef: r.worktreeBaseRef.replace(/^refs\/(heads|remotes)\//, '') }
+        : {}),
+      name: r.displayName || baseName(r.path),
+      path: r.path,
+      ...(r.kind === 'folder' ? { folderOnly: true as const } : {}),
+      hidden: typeof r.hiddenAt === 'number',
+      ...(r.projectGroupId ? { groupId: r.projectGroupId } : {}),
+    }
+  })
 }
 
 export function parseProjectGroups(result: unknown): OrcaProjectGroup[] {
@@ -138,7 +159,7 @@ export const parseTerminals = (result: unknown): OrcaTerminal[] => parseTerminal
 const Any = z.unknown()
 
 export async function listRepos(conn: OrcaConnection): Promise<OrcaRepo[]> {
-  return parseRepos(await callOrca(conn, 'repo.list', {}, Any))
+  return parseRepos(await callOrca(conn, 'repo.list', {}, Any, visibilityOptions))
 }
 
 export async function listProjectGroups(conn: OrcaConnection): Promise<OrcaProjectGroup[]> {
@@ -147,7 +168,13 @@ export async function listProjectGroups(conn: OrcaConnection): Promise<OrcaProje
 
 export async function listWorktrees(conn: OrcaConnection, repoId?: string) {
   return parseWorktrees(
-    await callOrca(conn, 'worktree.list', { ...(repoId ? { repo: `id:${repoId}` } : {}), limit: 1000 }, Any),
+    await callOrca(
+      conn,
+      'worktree.list',
+      { ...(repoId ? { repo: `id:${repoId}` } : {}), limit: 1000 },
+      Any,
+      visibilityOptions,
+    ),
   )
 }
 
@@ -164,11 +191,32 @@ export async function listTerminals(conn: OrcaConnection): Promise<OrcaTerminal[
 
 const CreateShape = z.object({ terminal: z.object({ handle: z.string() }).passthrough() }).passthrough()
 
-export async function createTerminal(conn: OrcaConnection, worktreeId: string, title?: string, command?: string) {
+export async function createTerminal(
+  conn: OrcaConnection,
+  worktreeId: string,
+  title?: string,
+  command?: string,
+  shell?: WindowsShell,
+) {
+  // 기기 기본값보다 워크트리의 실행 위치가 우선한다. SSH와 WSL 전용 작업 공간에는 호환되지 않는 셸을 보내지 않는다.
+  if (shell) {
+    const { shells } = await callOrca(
+      conn,
+      'session.tabs.terminalShellChoices',
+      { worktree: 'id:' + worktreeId },
+      z.object({ shells: z.array(z.string()) }),
+    )
+    if (!shells.includes(shell === 'pwsh.exe' ? 'powershell.exe' : shell)) shell = undefined
+  }
   const r = await callOrca(
     conn,
     'terminal.create',
-    { worktree: `id:${worktreeId}`, ...(title ? { title } : {}), ...(command ? { command } : {}) },
+    {
+      worktree: `id:${worktreeId}`,
+      ...(title ? { title } : {}),
+      ...(command ? { command } : {}),
+      ...(shell ? { shell } : {}),
+    },
     CreateShape,
   )
   return { handle: r.terminal.handle }

@@ -1,3 +1,5 @@
+import { chatFontOf } from '../settings/appearance.js'
+import { usePitterSettings } from '../settings/SettingsProvider.js'
 import type { PermissionMode } from '@pitter/protocol'
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useI18n } from '../i18n/index.js'
@@ -39,8 +41,9 @@ type Props = {
   onStop(): void
 }
 
-/** 컴포저(01-design-mockup 4.2절). Enter 보내기, ⇧Enter 줄바꿈, 한글 조합 중 Enter는 무시한다. */
+/** 컴포저(01-design-mockup 4.2절). 설정한 키로 보내기, ⇧Enter 줄바꿈, 한글 조합 중 Enter는 무시한다. */
 export function Composer(p: Props) {
+  const { settings } = usePitterSettings()
   const { t } = useI18n()
   const [text, setText] = useState('')
   const [files, setFiles] = useState<File[]>([])
@@ -157,6 +160,7 @@ export function Composer(p: Props) {
           }}
         />
         <textarea
+          spellCheck={settings.nativeChatComposerSpellcheck}
           ref={box}
           rows={2}
           value={text}
@@ -172,6 +176,7 @@ export function Composer(p: Props) {
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || e.shiftKey) return
+            if (settings.sendKey === 'modEnter' && !e.metaKey && !e.ctrlKey) return
             // 한글 등 조합 중의 Enter는 글자 확정이다(keyCode 229는 Safari 조합 Enter).
             if (e.nativeEvent.isComposing || e.keyCode === 229) return
             e.preventDefault()
@@ -182,7 +187,7 @@ export function Composer(p: Props) {
             // 두 줄에서 시작해 글만큼 커지고, 창의 40%를 넘으면 안에서 스크롤한다.
             // 이 속성을 모르는 브라우저에서는 rows대로 두 줄에 머문다.
             fieldSizing: 'content',
-            minHeight: 42,
+            minHeight: '3em',
             maxHeight: '40vh',
             flex: 'none',
             display: 'block',
@@ -192,9 +197,8 @@ export function Composer(p: Props) {
             outline: 'none',
             background: 'transparent',
             color: 'var(--text)',
-            fontSize: 14,
+            ...chatFontOf(settings, true),
             lineHeight: 1.5,
-            fontFamily: 'inherit',
           }}
         />
         {listening && (

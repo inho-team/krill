@@ -7,11 +7,22 @@ export function applyAppearance(root: HTMLElement, s: PitterSettings, prefersLig
   // 설치한 앱(PWA)의 상태 표시줄 색도 테마를 따른다.
   root.ownerDocument.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#FAFAF8' : '#272727')
   root.style.setProperty('--pitter-accent', s.accent)
+  if (s.appFontFamily === 'default') root.style.removeProperty('--app-family')
+  else root.style.setProperty('--app-family', s.appFontFamily + ', system-ui, sans-serif')
+  root.style.setProperty('--app-size', s.appFontSize + 'px')
+  root.style.setProperty('--code-smoothing', s.codeFontSmoothing === 'native' ? 'auto' : 'antialiased')
+  root.style.setProperty('--chat-code-size', s.nativeChatCodeFontSize + 'px')
 }
 
 export function terminalFontOf(s: PitterSettings): { fontFamily: string; fontSize: number } {
   const base = "'JetBrains Mono', ui-monospace, monospace"
-  return { fontFamily: s.terminalFont === 'd2coding' ? `D2Coding, ${base}` : base, fontSize: s.terminalSize }
+  return {
+    fontFamily:
+      s.terminalFont === 'jetbrains'
+        ? base
+        : (s.terminalFont === 'd2coding' ? 'D2Coding' : s.terminalFont) + ', ' + base,
+    fontSize: s.terminalSize,
+  }
 }
 
 /** 막대 색(4.9절): 80% 이상 빨강, 60% 이상 강조색, 그 밑 초록. */
@@ -29,4 +40,26 @@ export function primaryUsage(hosts: HostSummary[], byHost: Record<string, HostUs
   }
   const local = hosts.find((h) => h.isLocal)
   return (local && ok(local)) ?? hosts.map(ok).find((u) => u !== undefined)
+}
+
+export const FONTS: { font: PitterSettings['terminalFont']; label: string }[] = [
+  { font: 'jetbrains', label: 'JetBrains Mono' },
+  { font: 'd2coding', label: 'D2Coding' },
+  { font: 'Menlo', label: 'Menlo' },
+  { font: 'Consolas', label: 'Consolas' },
+  { font: 'monospace', label: 'monospace' },
+]
+
+export function chatFontOf(settings: PitterSettings, mobile = false) {
+  if (settings.nativeChatMatchTerminalInterface) return terminalFontOf(settings)
+  const family = settings.nativeChatFontFamily
+  return {
+    fontFamily:
+      family === 'terminal'
+        ? terminalFontOf(settings).fontFamily
+        : family === 'default'
+          ? "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif"
+          : family + ', system-ui, sans-serif',
+    fontSize: mobile ? Math.max(14, settings.nativeChatFontSize) : settings.nativeChatFontSize,
+  }
 }

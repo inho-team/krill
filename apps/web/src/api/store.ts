@@ -6,6 +6,7 @@ import {
   type EmulatorDeviceSummary,
   type AgentModel,
   type AgentQueue,
+  type AnswerOutcome,
   type ApiError,
   type PermissionMode,
   type QueueAction,
@@ -94,6 +95,7 @@ export type FileTab = {
   hostId: string
   worktreeId: string
   path: string
+  preview?: true
   diff?: DiffSource
   /** 이 줄을 보인다. 같은 줄을 다시 골라도 옮겨 가게 고를 때마다 새로 만든다. */
   at?: { line: number }
@@ -120,11 +122,7 @@ export type Tab = TerminalTab | AgentTab | FileTab | DeviceTab | BrowserTab | Sp
 /** 에이전트 칸이 보는 대화(항목은 순서대로, itemId마다 가장 큰 revision). */
 export type AgentView = { items: AgentItem[]; working: boolean; contextPercent?: number; queue?: AgentQueue }
 export type AgentSink = { update(view: AgentView): void; ended(reason: string): void }
-/**
- * 질문에 답한 결과. sent: 기기가 받았다. unknown: 받았는지 모른다(같은 답을 다시 보내도 된다).
- * gone: 이미 끝나거나 바뀐 질문이다. unsupported: 기기가 이런 답을 모른다. failed: 알림으로 알렸다.
- */
-export type AnswerOutcome = 'sent' | 'unknown' | 'gone' | 'unsupported' | 'failed'
+export type { AnswerOutcome }
 /** 대기 중인 메시지를 다룬 결과. gone: 이미 전달됐거나 없다. changed: 그 사이 다른 곳에서 고쳤다. */
 export type QueueOutcome = 'done' | 'unknown' | 'gone' | 'changed' | 'failed'
 export type AgentSession = { dispose(): void }
@@ -158,6 +156,7 @@ export type PitterState = {
   hosts: HostSummary[]
   trees: Record<string, TreeRepo[]>
   tabs: Tab[]
+  browserBeside?: { source: string; browser: string } | undefined
   activeTabId?: string
   selectedWorktree?: WorktreeRef | undefined
   notices: Notice[]
@@ -228,7 +227,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     browserPages: {},
     browserDownloads: [],
     browserSearch: 'google',
-    browserPrefs: { home: '', zoom: 100, rest: 4 },
+    browserPrefs: { home: '', zoom: 100 },
     browserSpaces: [],
     computerAsks: [],
     computerUses: [],
@@ -249,6 +248,9 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   const set = (patch: Partial<PitterState>) => {
     const before = state
     state = { ...state, ...patch }
+    const pair = state.browserBeside
+    if (pair && (!state.tabs.some((t) => t.id === pair.source) || !state.tabs.some((t) => t.id === pair.browser)))
+      state = { ...state, browserBeside: undefined }
     if (layout && (patch.trees || patch.agents || patch.hosts || patch.assistant))
       state = { ...state, ...layout.restore(state) }
     if (
@@ -426,7 +428,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
             browserLogin: m.login,
             browserDownloads: m.downloads ?? [],
             browserSearch: m.search ?? 'google',
-            browserPrefs: m.prefs ?? { home: '', zoom: 100, rest: 4 },
+            browserPrefs: m.prefs ?? { home: '', zoom: 100 },
           })
         // 내 탭은 페이지를 보여 줄 수 있는 데스크톱 앱에서만 만든다. 공간은 어디서나 본다.
         syncBrowser(window.pitter?.browser ? m.pages : [], m.spaces)
@@ -572,11 +574,44 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   }
   const patchTab = (tabId: string, patch: Partial<AgentTab>) =>
     set({ tabs: state.tabs.map((t) => (t.id === tabId && t.kind === 'agent' ? { ...t, ...patch } : t)) })
+  const permanent = (tab: FileTab): FileTab => {
+    const { preview: _, ...kept } = tab
+    return kept
+  }
+  const keepFile = (id: string) => {
+    if (state.tabs.some((t) => t.id === id && t.kind === 'file' && t.preview))
+      set({ tabs: state.tabs.map((t) => (t.id === id && t.kind === 'file' ? permanent(t) : t)) })
+  }
   const openTab = (tab: Tab) => {
     layout?.focusChanged()
     set({ tabs: [...state.tabs, tab], activeTabId: tab.id })
   }
 
+  /** 파일(또는 그 diff)을 가운데 탭으로 연다. 같은 파일·같은 보기 탭이 있으면 그 탭을 앞으로. */
+  const openFile = (ref: WorktreeRef, path: string, diff?: DiffSource, line?: number, preview = false): string => {
+    const at = line === undefined ? {} : { at: { line } }
+    const same = state.tabs.find(
+      (t): t is FileTab => isFileOf(ref)(t) && t.path === path && diffKey(t.diff) === diffKey(diff),
+    )
+    if (same) {
+      const now = { ...(preview ? same : permanent(same)), ...(diff ? { diff } : {}), ...at }
+      set({ tabs: state.tabs.map((t) => (t.id === same.id ? now : t)), activeTabId: same.id })
+      return same.id
+    }
+    const id = newId('file')
+    const tab: FileTab = { id, kind: 'file', ...ref, path, ...(diff ? { diff } : {}), ...at }
+    if (preview && !diff) {
+      tab.preview = true
+      const previous = state.tabs.find((t) => isFileOf(ref)(t) && t.preview && !state.drafts[t.id])
+      if (previous) {
+        layout?.focusChanged()
+        set({ tabs: state.tabs.map((t) => (t === previous ? tab : t)), activeTabId: id })
+        return id
+      }
+    }
+    openTab(tab)
+    return id
+  }
   const api = {
     get: () => state,
     subscribe: (l: () => void) => {
@@ -659,7 +694,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       const tabs = state.tabs.filter((item) => item !== tab)
       const index = tabs.findIndex((item) => item.id === target)
       if (index < 0) return
-      tabs.splice(index + Number(after), 0, tab)
+      tabs.splice(index + Number(after), 0, tab.kind === 'file' && tab.preview ? permanent(tab) : tab)
       set({ tabs })
     },
     activate: (tabId: string) => {
@@ -867,13 +902,25 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       const { [tabId]: _, ...drafts } = state.drafts
       set({ tabs, drafts, ...(activeTabId ? { activeTabId } : { activeTabId: undefined }) })
     },
-    ...createDrafts({ client, get: () => state, set, closeTab: (id) => api.closeTab(id) }),
+    keepFile,
+    ...createDrafts({ client, keepFile, get: () => state, set, closeTab: (id) => api.closeTab(id) }),
     /** 새 브라우저 탭을 열고 그 탭으로 간다. 실패 이유는 화면이 알맞은 언어로 알린다. */
-    openBrowser: async (url = state.browserPrefs.home || 'about:blank') => {
+    collapseBrowser: () => set({ browserBeside: undefined }),
+    openBrowser: async (
+      url = state.browserPrefs.home || 'about:blank',
+      options?: { background: boolean; split: boolean },
+    ) => {
+      const source = state.tabs.find((t) => t.id === state.activeTabId)
       const page = await client.browser.open(url)
       // 바뀐 목록이 먼저 왔으면 탭이 이미 있다.
       if (!state.browserPages[page.id]) syncBrowser([...Object.values(state.browserPages), page])
-      set({ activeTabId: browserTabId(page.id) })
+      const browser = browserTabId(page.id)
+      if (options && source && state.activeTabId !== source.id) return
+      const beside = options?.split && source && ['terminal', 'file', 'agent'].includes(source.kind)
+      set({
+        ...(beside ? { browserBeside: { source: source.id, browser } } : {}),
+        ...(!options?.background || !source ? { activeTabId: browser } : {}),
+      })
     },
     /** 마지막에 닫은 브라우저 탭을 다시 열고 그 탭으로 간다. */
     reopenBrowser: async () => {
@@ -890,21 +937,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       if (state.tabs.some((t) => t.id === id)) return set({ activeTabId: id })
       openTab({ id, kind: 'space', spaceId, title: space.name })
     },
-    /** 파일(또는 그 diff)을 가운데 탭으로 연다. 같은 파일·같은 보기 탭이 있으면 그 탭을 앞으로. */
-    openFile: (ref: WorktreeRef, path: string, diff?: DiffSource, line?: number): string => {
-      const at = line === undefined ? {} : { at: { line } }
-      const same = state.tabs.find(
-        (t): t is FileTab => isFileOf(ref)(t) && t.path === path && diffKey(t.diff) === diffKey(diff),
-      )
-      if (same) {
-        const now = { ...same, ...(diff ? { diff } : {}), ...at }
-        set({ tabs: state.tabs.map((t) => (t.id === same.id ? now : t)), activeTabId: same.id })
-        return same.id
-      }
-      const id = newId('file')
-      openTab({ id, kind: 'file', ...ref, path, ...(diff ? { diff } : {}), ...at })
-      return id
-    },
+    openFile: (ref: WorktreeRef, path: string, diff?: DiffSource, line?: number) => openFile(ref, path, diff, line),
+    previewFile: (ref: WorktreeRef, path: string) => openFile(ref, path, undefined, undefined, true),
     /** 이름을 바꾼 파일(폴더면 그 아래까지)의 탭이 새 경로를 따라가게 한다. 비교 탭은 Git의 경로라 그대로 둔다. */
     moveFiles: (ref: WorktreeRef, from: string, to: string) =>
       set({
@@ -996,8 +1030,11 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       return true
     },
     /** 고른 워크트리에 새 에이전트 탭을 연다. 세션은 첫 보내기 때 만든다. */
-    startAgent: (ref: WorktreeRef, agent: string) =>
-      openTab({ id: newId('tab'), kind: 'agent', hostId: ref.hostId, worktreeId: ref.worktreeId, agent, title: agent }),
+    startAgent: (ref: WorktreeRef, agent: string) => {
+      const id = newId('tab')
+      openTab({ id, kind: 'agent', hostId: ref.hostId, worktreeId: ref.worktreeId, agent, title: agent })
+      return id
+    },
     /**
      * 팀원을 연다: 묶인 세션이 살아 있으면 그 탭, 아니면 고른 워크트리(없으면 팀 기본 스페이스)에 팀원 탭을 연다.
      * 세션은 첫 보내기 때 서버가 지시문을 붙여 만든다.

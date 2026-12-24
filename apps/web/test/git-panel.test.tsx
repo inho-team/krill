@@ -234,3 +234,18 @@ test('목록이 전부가 아니면 알린다', async () => {
   await setup({ status: { ...sampleStatus(), incomplete: true } })
   expect(screen.getByRole('note').textContent).toContain('Some files are missing')
 })
+
+test('커밋 초안은 사용자 확인 후 요청하고 실패해도 입력한 내용을 남긴다', async () => {
+  const { fake } = await setup()
+  const generate = vi.spyOn(fake.client.git, 'commitDraft')
+  const title = screen.getByLabelText<HTMLInputElement>('Commit message')
+  fireEvent.change(title, { target: { value: 'draft' } })
+  fireEvent.click(screen.getByRole('button', { name: 'AI draft' }))
+  expect(generate).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Generate draft' }))
+  await flush()
+  expect(generate).toHaveBeenCalledWith('h1', 'wt-1')
+  expect(screen.getByRole('alert').textContent).toContain('Source control AI is off')
+  expect(title.value).toBe('draft')
+  expect(fake.gitCalls).toHaveLength(0)
+})

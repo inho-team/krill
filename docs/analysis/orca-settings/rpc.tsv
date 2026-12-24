@@ -1,0 +1,72 @@
+키	검증식	위치
+branchPrefix	z.enum(['git-username', 'custom', 'none'])	src/shared/settings/host-owned-settings.ts:139
+branchPrefixCustom	z.string()	src/shared/settings/host-owned-settings.ts:140
+workspaceDir	z.string()	src/shared/settings/host-owned-settings.ts:141
+nestWorkspaces	z.boolean()	src/shared/settings/host-owned-settings.ts:142
+refreshLocalBaseRefOnWorktreeCreate	z.boolean()	src/shared/settings/host-owned-settings.ts:143
+localBaseRefSuggestionDismissed	z.boolean()	src/shared/settings/host-owned-settings.ts:144
+codexShareHistoryAcrossAccounts	z.boolean()	src/shared/settings/host-owned-settings.ts:145
+providerAccountOrder	lazyZodSchema(() => ProviderAccountOrderUpdateSchema.optional())	src/shared/settings/host-owned-settings.ts:300
+automaticAccountSwitching	lazyZodSchema(() => z.union([z.boolean(), z.null().transform(() => false)]).optional() )	src/shared/settings/host-owned-settings.ts:296
+pausedAccounts	lazyZodSchema(() => PausedAccountsSchema.strict().optional())	src/shared/settings/host-owned-settings.ts:301
+deleteChatHistoryWithWorkspace	z.boolean()	src/shared/settings/host-owned-settings.ts:149
+deleteOrcaChatsWithWorkspace	z.boolean()	src/shared/settings/host-owned-settings.ts:150
+deleteAgentTranscriptsWithWorkspace	z.boolean()	src/shared/settings/host-owned-settings.ts:151
+nativeChatAutoName	z.boolean()	src/shared/settings/host-owned-settings.ts:152
+nativeChatAutoContinueAfterUsageLimit	z.boolean()	src/shared/settings/host-owned-settings.ts:153
+nativeChatIdleStopMinutes	z.number().min(0)	src/shared/settings/host-owned-settings.ts:154
+nativeChatIdleCompaction	z.boolean()	src/shared/settings/host-owned-settings.ts:155
+nativeChatBackgroundCompaction	z.boolean()	src/shared/settings/host-owned-settings.ts:156
+nativeChatClaudeArtifactTool	z.boolean()	src/shared/settings/host-owned-settings.ts:157
+nativeChatInheritShellEnvironment	z.boolean()	src/shared/settings/host-owned-settings.ts:158
+nativeChatShellEnvironmentVariables	z.array(z.string())	src/shared/settings/host-owned-settings.ts:160
+agentDefaultSurface	z.enum(['chat', 'terminal'])	src/shared/settings/host-owned-settings.ts:162
+terminalScopeHistoryByWorktree	z.boolean()	src/shared/settings/host-owned-settings.ts:163
+terminalThemeDark	z.string().max(TERMINAL_THEME_NAME_MAX_LENGTH)	src/shared/settings/host-owned-settings.ts:165
+terminalThemeLight	z.string().max(TERMINAL_THEME_NAME_MAX_LENGTH)	src/shared/settings/host-owned-settings.ts:166
+terminalUseSeparateLightTheme	z.boolean()	src/shared/settings/host-owned-settings.ts:167
+antigravityGoogleSignIn	z.enum(['auto', 'agy', 'orca'])	src/shared/settings/host-owned-settings.ts:169
+antigravityServerAutoUpdateEnabled	z.boolean()	src/shared/settings/host-owned-settings.ts:170
+artifactSharingEnabled	z.boolean()	src/shared/settings/host-owned-settings.ts:171
+agentSkillSharingEnabled	z.boolean()	src/shared/settings/host-owned-settings.ts:172
+nestedWorkerMaxDepth	z.number().int().min(1)	src/shared/settings/host-owned-settings.ts:173
+orchestrationWorkerAutoReleaseEnabled	z.boolean()	src/shared/settings/host-owned-settings.ts:174
+orchestrationCoordinatorApprovalsEnabled	z.boolean()	src/shared/settings/host-owned-settings.ts:176
+experimentalSlackQuestionCards	z.boolean()	src/shared/settings/host-owned-settings.ts:177
+giteaApiBaseUrl	z.string().nullable()	src/shared/settings/host-owned-settings.ts:178
+experimentalAccountSwitching	lazyZodSchema(() => z.literal(false).optional())	src/shared/settings/host-owned-settings.ts:299
+machineName	z.string().trim().max(MACHINE_NAME_MAX_LENGTH).optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:122
+worktreeVisibilityDefaults	WorktreeVisibilityDefaultsUpdate.optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:123
+defaultTuiAgent	z .unknown() .transform((value) => value === null || value === 'blank' || isTuiAgent(value) ? value : undefined ) .optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:124
+disabledTuiAgents	z .unknown() .transform((value) => normalizeDisabledTuiAgents(value)) .optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:130
+agentDefaultArgs	z .unknown() .transform((value) => normalizeTuiAgentArgsRecord(value)) .optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:134
+agentDefaultEnv	z .unknown() .transform((value) => normalizeTuiAgentEnvRecord(value)) .optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:138
+defaultTaskSource	TaskProviderParam.optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:142
+visibleTaskProviders	z.array(TaskProviderParam).optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:143
+defaultTaskViewPreset	z.enum(TASK_VIEW_PRESET_IDS).optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:144
+experimentalNewWorktreeCardStyle	z.boolean().optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:145
+experimentalWorktreeCardV2	z.boolean().optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:146
+worktreeCardDetailsRow	z.boolean().optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:147
+botsEnabled	z.boolean().optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:149
+agentStatusHooksEnabled	z.boolean().optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:150
+claudeSubagentNavigationEnabled	z.boolean().optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:151
+defaultRepoSelection	z.array(z.string()).nullable().optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:152
+defaultLinearTeamSelection	z.array(z.string()).nullable().optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:153
+compactWorktreeCards	z.boolean().optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:154
+minimaxGroupId	z.string().optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:155
+minimaxUsageModels	z.string().optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:156
+minimaxEndpoint	z.enum(['overseas', 'cn']).optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:157
+zcodePlanSite	z.enum(['zai', 'bigmodel']).optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:158
+githubProjects	GitHubProjectSettings.optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:159
+prBotAuthorOverrides	z .unknown() .transform((value) => normalizePRBotAuthorOverrides(value)) .optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:160
+nativeChatResumeWorkOnRestart	z.boolean().optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:164
+nativeChatPermissionMode	z.enum(AGENT_CHAT_PERMISSION_MODES).optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:165
+botFollowUps	z.enum(['queue', 'steer']).optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:166
+nativeChatQueueFollowUps	z.boolean().optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:167
+nativeChatCiResultLines	z.boolean().optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:168
+antigravityChatNaming	z.boolean().optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:169
+hostNotifications	HostNotificationSettingsUpdate.optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:171
+workspaceCleanupPolicy	WorkspaceCleanupRulesParam.optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:172
+prAutoRefresh	z.enum(PR_AUTO_REFRESH_CADENCES).optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:173
+newTabMenuLayout	z.unknown().transform(normalizeNewTabMenuLayout).optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:174
+floatingTerminalNewTabMenuLayout	z.unknown().transform(normalizeNewTabMenuLayout).optional()	src/shared/rpc-contract/client-ui/client-settings-params.ts:175

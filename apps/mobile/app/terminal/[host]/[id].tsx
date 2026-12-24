@@ -1,0 +1,223 @@
+import * as Clipboard from 'expo-clipboard'
+import { router, useLocalSearchParams } from 'expo-router'
+import { useRef, useState, type ComponentRef } from 'react'
+import { Alert, Modal, ScrollView, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useConnection } from '../../../src/connection/provider'
+import { t } from '../../../src/i18n'
+import { saveTerminalFont } from '../../../src/state/device-prefs'
+import { findTerminal } from '../../../src/state/views'
+import { whyFailed } from '../../../src/ui/composer'
+import { KeyRow, MoreKeys } from '../../../src/ui/key-row'
+import { Button, Screen } from '../../../src/ui/parts'
+import { TerminalView, useTerminal, type TerminalControl } from '../../../src/ui/terminal'
+import { Text, useColors } from '../../../src/ui/theme'
+import { SIZES } from '../../../src/ui/tokens'
+import { useKeyboardOpen } from '../../../src/ui/use-keyboard'
+
+export default function Terminal() {
+  const { host, id } = useLocalSearchParams<{ host: string; id: string }>()
+  return <Page key={`${host}/${id}`} host={host} id={id} />
+}
+
+function Page({ host, id }: { host: string; id: string }) {
+  const { lists, phase: link } = useConnection()
+  const connected = link.kind === 'connected'
+  const insets = useSafeAreaInsets()
+  const keyboard = useKeyboardOpen()
+  const colors = useColors()
+  const term = useTerminal({ hostId: host, terminalId: id })
+  const [tools, setTools] = useState(false)
+  const [note, setNote] = useState('')
+  const [typing, setTyping] = useState(keyboard)
+  // 도구와 자판은 같은 자리를 쓴다. 함께 펴면 터미널이 몇 줄 남지 않는다.
+  if (typing !== keyboard) {
+    setTyping(keyboard)
+    if (keyboard) setTools(false)
+  }
+  const found = findTerminal(lists, host, id)
+  const { phase, problem, gap } = term.view
+  const say = [
+    phase === 'loading' && t(connected ? 'term.loading' : 'term.offline'),
+    phase === 'ended' && t('term.ended'),
+    problem !== undefined && t('term.problem', { detail: problem }),
+    gap && t('term.gap'),
+    note,
+  ].filter(Boolean)
+  return (
+    <Screen
+      back
+      linked
+      fill
+      wide
+      title={found?.terminal.title || t('term.name')}
+      subtitle={[found?.host, found?.branch].filter(Boolean).join(' · ')}
+      footer={
+        <View
+          style={{
+            backgroundColor: colors.raised,
+            borderTopWidth: 1,
+            borderTopColor: colors.lineSubtle,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+            paddingBottom: keyboard ? 0 : insets.bottom,
+          }}
+        >
+          {say.length > 0 && (
+            <Text
+              kind="support"
+              color={problem === undefined ? 'muted' : 'need'}
+              accessibilityLiveRegion="polite"
+              style={{ paddingHorizontal: SIZES['space.4'], paddingVertical: SIZES['space.2'] }}
+            >
+              {say.join(' ')}
+            </Text>
+          )}
+          {tools && <Tools host={host} id={id} term={term} onNote={setNote} onClose={() => setTools(false)} />}
+          <KeyRow
+            latch={term.latch}
+            open={tools}
+            onTurn={term.turn}
+            onSend={term.send}
+            onTools={() => {
+              setNote('')
+              if (!tools) term.send({ type: 'blur' })
+              setTools(!tools)
+            }}
+          />
+        </View>
+      }
+    >
+      {/* 가로로 눕히면 카메라 자리에 글이 가려진다. */}
+      <View style={{ flex: 1, paddingLeft: insets.left, paddingRight: insets.right }}>
+        <TerminalView page={term.page} />
+      </View>
+    </Screen>
+  )
+}
+
+function Tools({
+  host,
+  id,
+  term,
+  onNote,
+  onClose,
+}: {
+  host: string
+  id: string
+  term: TerminalControl
+  onNote(text: string): void
+  onClose(): void
+}) {
+  const { live, reload } = useConnection()
+  const [text, setText] = useState<string>()
+  const [ending, setEnding] = useState(false)
+  const paste = async () => {
+    const copied = await Clipboard.getStringAsync()
+    if (!copied) return onNote(t('term.emptyClip'))
+    onNote('')
+    onClose()
+    term.send({ type: 'paste', text: copied })
+  }
+  const end = async () => {
+    setEnding(true)
+    try {
+      await live.closeTerminal(host, id)
+      reload(host)
+      router.back()
+    } catch (e) {
+      reload(host)
+      onNote(whyFailed(e, t('term.endUnknown'), (detail) => t('term.endFailed', { detail })))
+      setEnding(false)
+    }
+  }
+  const usable = term.view.phase === 'live'
+  return (
+    <ScrollView
+      keyboardShouldPersistTaps="always"
+      style={{ maxHeight: 340 }}
+      contentContainerStyle={{ padding: SIZES['space.3'], gap: SIZES['space.3'] }}
+    >
+      <View>
+        <MoreKeys onSend={term.send} />
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SIZES['space.2'] }}>
+        <Text kind="support" color="muted" style={{ marginRight: SIZES['space.1'] }}>
+          {t('term.size')}
+        </Text>
+        {([12, 13, 14] as const).map((n) => (
+          <Button
+            key={n}
+            label={String(n)}
+            kind={n === term.fontSize ? 'primary' : 'secondary'}
+            selected={n === term.fontSize}
+            onPress={() => {
+              term.setFontSize(n)
+              saveTerminalFont(n)
+            }}
+          />
+        ))}
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SIZES['space.2'] }}>
+        <Button label={t('term.paste')} disabled={!usable} onPress={() => void paste()} />
+        <Button label={t('term.copy')} onPress={() => void term.text().then(setText)} />
+        <Button
+          label={t('term.end')}
+          kind="danger"
+          busy={ending}
+          onPress={() =>
+            Alert.alert(t('term.endTitle'), t('term.endHelp'), [
+              { text: t('settings.cancel'), style: 'cancel' },
+              { text: t('term.end'), style: 'destructive', onPress: () => void end() },
+            ])
+          }
+        />
+      </View>
+      {text !== undefined && <CopySheet text={text} onClose={() => setText(undefined)} />}
+    </ScrollView>
+  )
+}
+
+/** 터미널 글은 손가락으로 고르기 어렵다. 보통 글로 펼쳐 필요한 곳을 고르게 한다. */
+function CopySheet({ text, onClose }: { text: string; onClose(): void }) {
+  const colors = useColors()
+  const insets = useSafeAreaInsets()
+  const [copied, setCopied] = useState(false)
+  const list = useRef<ComponentRef<typeof ScrollView>>(null)
+  return (
+    <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: colors.canvas,
+          padding: SIZES['space.4'],
+          paddingBottom: insets.bottom + SIZES['space.4'],
+          gap: SIZES['space.3'],
+        }}
+      >
+        <Text kind="row-title" color="strong" accessibilityRole="header">
+          {t('term.copy')}
+        </Text>
+        <Text kind="support" color="muted">
+          {t('term.copyHelp')}
+        </Text>
+        {/* 방금 나온 글부터 보인다. */}
+        <ScrollView
+          ref={list}
+          style={{ flex: 1 }}
+          onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
+        >
+          <Text kind="location" selectable>
+            {text}
+          </Text>
+        </ScrollView>
+        <Button
+          kind="primary"
+          label={t(copied ? 'term.copied' : 'term.copyAll')}
+          onPress={() => void Clipboard.setStringAsync(text).then(() => setCopied(true))}
+        />
+        <Button label={t('common.close')} onPress={onClose} />
+      </View>
+    </Modal>
+  )
+}

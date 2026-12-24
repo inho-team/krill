@@ -94,6 +94,10 @@ test('토큰을 주지 않는 옛 서버는 업데이트하라고 알린다', as
 })
 
 class FakeSocket implements Socket {
+  sent: string[] = []
+  send(data: string) {
+    this.sent.push(data)
+  }
   onopen: (() => void) | null = null
   onmessage: ((e: { data?: unknown }) => void) | null = null
   onclose: ((e: { code?: number }) => void) | null = null

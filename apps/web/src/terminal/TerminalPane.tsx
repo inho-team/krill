@@ -1,7 +1,14 @@
+import { WebLinksAddon } from '@xterm/addon-web-links'
+import { useWebLink } from '../browser/LinkProvider.js'
+import { attachTerminalMouseWheelMultiplier } from './orca/pane-terminal-mouse-wheel.js'
+import { resolveTerminalJisYenInput } from './orca/terminal-jis-yen-input.js'
+import { stripTerminalSelectionGutter } from './orca/terminal-selection-gutter.js'
+import { QuickLauncher } from './QuickLauncher.js'
+import type { PitterSettings } from '@pitter/protocol'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { usePitter, type PitterStore, type Pane } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { ShortcutKeys, useKeyLatch } from '../mobile/ShortcutKeys.js'
@@ -13,8 +20,24 @@ import { muteReplies } from './mute-replies.js'
 import { PhoneFitBanner } from './PhoneFitBanner.js'
 import { terminalFontOf } from '../settings/appearance.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
-import { xtermTheme } from './xterm-theme.js'
+import { terminalPalette, renderTheme } from './xterm-theme.js'
 
+function terminalOptions(s: PitterSettings) {
+  return {
+    lineHeight: s.terminalLineHeight,
+    fontWeight: s.terminalFontWeight,
+    fontWeightBold: s.terminalFontWeightBold,
+    drawBoldTextInBrightColors: s.terminalBoldBrightColors,
+    minimumContrastRatio: s.terminalMinimumContrastRatio,
+    scrollSensitivity: s.terminalScrollSensitivity,
+    fastScrollSensitivity: s.terminalFastScrollSensitivity,
+    scrollOnUserInput: s.terminalScrollOnUserInput,
+    macOptionIsMeta: s.terminalMacOptionAsAlt,
+    cursorStyle: s.cursorStyle,
+    wordSeparator: s.terminalWordSeparator,
+    scrollback: s.scrollback,
+  }
+}
 type Props = {
   store: PitterStore
   pane: Pane
@@ -31,6 +54,11 @@ type Props = {
 
 /** 터미널 한 칸(4.1절: mono 12.5px, 줄 높이 1.7, padding 16px 20px). */
 export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = mobile }: Props) {
+  const follow = useWebLink()
+  const linkRef = useRef(follow)
+  useEffect(() => {
+    linkRef.current = follow
+  }, [follow])
   const ref = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const { t } = useI18n()
@@ -51,31 +79,43 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
   const finishRef = useRef<() => void>(() => {})
   // 제목이 바뀌어도 터미널을 다시 만들지 않도록 id만 쓴다.
   const { hostId, terminalId } = pane
-  const { settings, light } = usePitterSettings()
-  // 모바일은 시안대로 12px 고정, 데스크톱은 설정 글꼴·크기.
-  const font = mobile ? { fontFamily: terminalFontOf(settings).fontFamily, fontSize: 12 } : terminalFontOf(settings)
-  const fontRef = useRef(font)
+  const { settings, light, localFonts } = usePitterSettings()
+  // 모바일에서 공유 기본값을 사용할 때만 기존 12px을 유지한다.
+  const font =
+    mobile && !localFonts && settings.terminalSize === 13
+      ? { fontFamily: terminalFontOf(settings).fontFamily, fontSize: 12 }
+      : terminalFontOf(settings)
+  const palette = useMemo(
+    () => terminalPalette(settings, light && settings.terminalUseSeparateLightTheme),
+    [settings, light],
+  )
+  const optionsRef = useRef({ font, settings, palette })
   useEffect(() => {
-    fontRef.current = font
+    optionsRef.current = { font, settings, palette }
   })
 
   useEffect(() => {
     const el = ref.current
     if (!el) return
+    function activate(e: MouseEvent, url: string) {
+      if (!term.hasSelection()) linkRef.current?.(e, url, 'terminal')
+    }
     const term = new Terminal({
-      fontFamily: fontRef.current.fontFamily,
-      fontSize: fontRef.current.fontSize,
-      lineHeight: 1.7,
+      fontFamily: optionsRef.current.font.fontFamily,
+      fontSize: optionsRef.current.font.fontSize,
+      ...terminalOptions(optionsRef.current.settings),
       cursorBlink: false,
+      linkHandler: { activate },
       allowProposedApi: false,
-      scrollback: 5000,
-      theme: xtermTheme(el),
+      allowTransparency: true,
+      theme: renderTheme(el, optionsRef.current.palette),
     })
     termRef.current = term
     let answered = false
     muteReplies(term, () => answered)
     const fit = new FitAddon()
     term.loadAddon(fit)
+    term.loadAddon(new WebLinksAddon(activate))
     term.open(el)
     /** 칸에 맞는 크기를 잰다. 폰 크기로 쓰는 krill 터미널은 그 크기로 두고, 되돌릴 크기만 알린다. */
     const measure = () => {
@@ -85,6 +125,9 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
       return { cols: term.cols, rows: term.rows }
     }
     measure()
+    attachTerminalMouseWheelMultiplier(term, {
+      getTuiMouseWheelMultiplier: () => optionsRef.current.settings.terminalTuiScrollSensitivity,
+    })
     const session = store.connectPane(
       { hostId, terminalId },
       { cols: Math.max(2, term.cols), rows: Math.max(1, term.rows) },
@@ -105,6 +148,19 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
     // 폰 단축키 줄의 ctrl·alt가 걸려 있으면 다음 글자에 붙인다.
     const onData = term.onData((d) => batcher.push(applyLatch(d)))
     const jamo = isIOS(navigator.userAgent, navigator.maxTouchPoints) ? composeJamo(term) : undefined
+    if (!jamo && navigator.platform.startsWith('Mac')) {
+      term.attachCustomKeyEventHandler((e) => {
+        if (e.isComposing) return true
+        const action = resolveTerminalJisYenInput(e, {
+          isMac: true,
+          enabled: optionsRef.current.settings.terminalJISYenToBackslash,
+        })
+        if (!action) return true
+        e.preventDefault()
+        if (action.type === 'input') term.input(action.data)
+        return false
+      })
+    }
     finishRef.current = () => jamo?.finish()
     sendRef.current = (d) => {
       batcher.push(d)
@@ -112,8 +168,52 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
     }
     // 포커스 칸은 커서 깜빡임으로 구분한다(칸 머리가 없음, 7.2절 Q5).
     const ta = term.textarea
-    const onFocus = () => (term.options.cursorBlink = true)
-    const onBlur = () => (term.options.cursorBlink = false)
+    const onFocus = () => {
+      term.options.cursorBlink = optionsRef.current.settings.cursorBlink
+      el.style.opacity = String(optionsRef.current.settings.terminalActivePaneOpacity / 100)
+    }
+    const onBlur = () => {
+      term.options.cursorBlink = false
+      el.style.opacity = String(optionsRef.current.settings.terminalInactivePaneOpacity / 100)
+      delete el.dataset.hidePointer
+    }
+    const hide = term.onKey(() => {
+      if (optionsRef.current.settings.terminalMouseHideWhileTyping) el.dataset.hidePointer = ''
+    })
+    const clipboardError = () => store.notify(new Error(endedLabel.current('settings.clipboardError')))
+    const selectedText = () => {
+      const raw = term.getSelection()
+      return optionsRef.current.settings.terminalCopyTrimsGutter ? stripTerminalSelectionGutter(raw) : raw
+    }
+    const copyEvent = (e: ClipboardEvent) => {
+      if (!e.clipboardData || !term.hasSelection() || !optionsRef.current.settings.terminalCopyTrimsGutter) return
+      e.clipboardData.setData('text/plain', selectedText())
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    const copy = async () => {
+      if (!optionsRef.current.settings.terminalClipboardOnSelect || !term.hasSelection()) return
+      try {
+        await navigator.clipboard.writeText(selectedText())
+      } catch {
+        clipboardError()
+      }
+    }
+    const paste = async (e: MouseEvent) => {
+      if (e.ctrlKey || !optionsRef.current.settings.terminalRightClickToPaste) return
+      e.preventDefault()
+      e.stopPropagation()
+      term.focus()
+      try {
+        const text = await navigator.clipboard.readText()
+        if (termRef.current === term && document.activeElement === term.textarea) term.paste(text)
+      } catch {
+        clipboardError()
+      }
+    }
+    el.addEventListener('contextmenu', paste, true)
+    el.addEventListener('copy', copyEvent, true)
+    el.addEventListener('mouseup', copy)
     ta?.addEventListener('focus', onFocus)
     ta?.addEventListener('blur', onBlur)
     // 크기가 바뀌면 100ms 묶어서 한 번만 알린다.
@@ -137,6 +237,10 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
       jamo?.dispose()
       batcher.flush()
       onData.dispose()
+      hide.dispose()
+      el.removeEventListener('copy', copyEvent, true)
+      el.removeEventListener('mouseup', copy)
+      el.removeEventListener('contextmenu', paste, true)
       ta?.removeEventListener('focus', onFocus)
       ta?.removeEventListener('blur', onBlur)
       session.dispose()
@@ -151,13 +255,27 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
 
   // 실제 밝기(System이면 OS 변경 포함)·강조색·글꼴이 바뀌면 열린 터미널에도 건다. 바깥(설정 제공자)이 html 색을 바꾼 뒤에 읽도록 한 틀 늦춘다.
   const { accent } = settings
+  useEffect(() => {
+    const term = termRef.current
+    const el = ref.current
+    if (!term || !el) return
+    const focused = document.activeElement === term.textarea
+    const resize =
+      term.options.lineHeight !== settings.terminalLineHeight || term.options.fontWeight !== settings.terminalFontWeight
+    term.options = { ...terminalOptions(settings), cursorBlink: settings.cursorBlink && focused }
+    el.style.opacity = String(
+      (focused ? settings.terminalActivePaneOpacity : settings.terminalInactivePaneOpacity) / 100,
+    )
+    if (!settings.terminalMouseHideWhileTyping) delete el.dataset.hidePointer
+    if (resize) el.dispatchEvent(new Event('krill-refit'))
+  }, [settings, hostId, terminalId, mobile, phone])
   const { fontFamily, fontSize } = font
   useEffect(() => {
     const id = requestAnimationFrame(() => {
       const term = termRef.current
       const el = ref.current
       if (!term || !el) return
-      term.options.theme = xtermTheme(el)
+      term.options.theme = renderTheme(el, palette)
       if (term.options.fontFamily !== fontFamily || term.options.fontSize !== fontSize) {
         term.options.fontFamily = fontFamily
         term.options.fontSize = fontSize
@@ -166,10 +284,24 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
       }
     })
     return () => cancelAnimationFrame(id)
-  }, [light, accent, fontFamily, fontSize])
+  }, [light, accent, fontFamily, fontSize, palette])
 
   return (
-    <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+    <div
+      className="terminal-surface"
+      style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
+    >
+      {!offline && !phone && !mobile && !terminalId.startsWith('krill:') && (
+        <QuickLauncher
+          key={hostId + ':' + terminalId}
+          store={store}
+          pane={pane}
+          send={(text) => {
+            finishRef.current()
+            sendRef.current(text)
+          }}
+        />
+      )}
       {offline && (
         <div role="status" style={{ padding: '6px 12px', color: 'var(--redtext)' }}>
           {t('term.reconnecting')}
@@ -184,8 +316,15 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
           flex: 1,
           minWidth: 0,
           minHeight: 0,
-          padding: mobile ? 14 : '16px 20px',
-          background: 'var(--bg)',
+          padding: mobile ? 14 : `${settings.terminalPaddingY}px ${settings.terminalPaddingX}px`,
+          background:
+            palette.backgroundOpacity === 100
+              ? (palette.colors.background ?? 'var(--bg)')
+              : 'color-mix(in srgb, ' +
+                (palette.colors.background ?? 'var(--bg)') +
+                ' ' +
+                palette.backgroundOpacity +
+                '%, transparent)',
           display: 'flex',
           flexDirection: 'column',
         }}
@@ -193,7 +332,28 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
         {mobile && note && (
           <div style={{ flex: 'none', marginBottom: 6, fontSize: 12, color: 'var(--muted)' }}>{note}</div>
         )}
-        <div ref={ref} data-terminal={pane.terminalId} style={{ flex: 1, minWidth: 0, minHeight: 0 }} />
+        <div
+          ref={ref}
+          data-terminal={pane.terminalId}
+          onMouseMove={(e) => {
+            delete e.currentTarget.dataset.hidePointer
+          }}
+          onMouseEnter={(e) => {
+            if (
+              !mobile &&
+              settings.terminalFocusFollowsMouse &&
+              !e.buttons &&
+              !document.querySelector('[aria-modal="true"]')
+            )
+              termRef.current?.focus()
+          }}
+          style={{
+            transition: `opacity ${settings.terminalPaneOpacityTransitionMs}ms`,
+            flex: 1,
+            minWidth: 0,
+            minHeight: 0,
+          }}
+        />
       </div>
       {keys && (
         // 조합하던 한글을 먼저 보낸 뒤 단축키를 처리한다.

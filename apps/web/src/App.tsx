@@ -1,13 +1,6 @@
-import {
-  type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { ContextMenu } from './chrome/ContextMenu.js'
+import { quickMoveKey, useBindings, chord, actions, displayKeys } from './settings/bindings.js'
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Schedule } from './schedule/Schedule.js'
 import { ticketKey } from '@pitter/protocol'
 import type { AgentStatus, AgentSummary, TicketStatus, WhoAmI } from '@pitter/protocol'
@@ -60,6 +53,7 @@ import { COMMIT_FIELD, GitPanel } from './git/GitPanel.js'
 import { useGit } from './git/useGit.js'
 import { useI18n, type Lang } from './i18n/index.js'
 import { primaryUsage } from './settings/appearance.js'
+import { useFloatingWorkspace } from './settings/FloatingWorkspace.js'
 import { SettingsDialog, type SettingsSection } from './settings/SettingsDialog.js'
 import { useOpenSpace } from './pwa/open-space.js'
 import { usePitterSettings } from './settings/SettingsProvider.js'
@@ -162,6 +156,15 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const [settingsAt, setSettingsAt] = useState<SettingsSection>()
   const openSettings = (section: SettingsSection = 'general') => setSettingsAt(section)
   const usage = usePitterSettings()
+  const { editorEndOfLine, editorInsertFinalNewline, editorFormatOnSave } = usage.settings
+  useLayoutEffect(() => {
+    store.configureEditorSave({
+      editorEndOfLine,
+      editorInsertFinalNewline,
+      editorFormatOnSave,
+      onFormatFailed: (path) => store.notify(new Error(t('file.formatFailed', { path }))),
+    })
+  }, [store, editorEndOfLine, editorInsertFinalNewline, editorFormatOnSave, t])
   const [menuOpen, setMenuOpen] = useState(false)
   const [newIn, setNewIn] = useState<RepoAt>()
   const [removing, setRemoving] = useState<WorktreeAt>()
@@ -254,57 +257,94 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     }),
   )
 
-  // ⌃` 로 새 터미널(4.5절 힌트).
+  const bindings = useBindings()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Backquote') {
-        e.preventDefault()
-        newTerminal()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  })
-
-  // ⌘K 빠른 이동. 맥이 아니면 터미널의 Ctrl+K를 뺏지 않게 Shift를 더한다. 한글 자판에서도 되게 code로 비교한다.
-  useEffect(() => {
-    const mac = navigator.platform.startsWith('Mac')
-    const onKey = (e: KeyboardEvent) => {
-      if (e.code !== 'KeyK' || e.altKey || e.isComposing) return
-      if (mac ? !e.metaKey || e.ctrlKey || e.shiftKey : !e.ctrlKey || e.metaKey || !e.shiftKey) return
-      // 다른 컴퓨터의 화면을 조작하는 동안의 키는 그 컴퓨터로 간다.
-      if (active?.kind === 'screen' && (e.target as Element).closest?.('main')) return
-      e.preventDefault()
-      e.stopPropagation()
-      openMove()
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  })
-
-  // ⌘P 파일 찾기, ⌘⇧F 내용 찾기. 편집기와 터미널보다 먼저 받는다. 맥이 아니면 터미널의 Ctrl+P는 셸에 넘긴다.
-  useEffect(() => {
-    const mac = navigator.platform.startsWith('Mac')
-    const onKey = (e: KeyboardEvent) => {
-      if (e.altKey || (mac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey)) return
-      if (
-        e.shiftKey &&
-        (e.code === 'KeyE' || (supportsGit && e.code === 'KeyG')) &&
-        !document.querySelector('[role=dialog]')
-      ) {
+      if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || settingsAt) return
+      const pressed = chord(e)
+      if (!pressed) return
+      if (pressed === quickMoveKey()) {
+        if (active?.kind === 'screen' && (e.target as Element)?.closest?.('main')) return
         e.preventDefault()
         e.stopPropagation()
-        showPanel('right')
-        setRightTab(e.code === 'KeyE' ? 'files' : 'git')
+        if (!e.repeat) openMove()
         return
       }
-      const mode = e.code === 'KeyP' && !e.shiftKey ? 'name' : e.code === 'KeyF' && e.shiftKey ? 'text' : undefined
-      if (!mode || (!mac && mode === 'name' && (e.target as Element).closest?.('.xterm'))) return
+      const action = actions.find((k) => bindings[k] === pressed)
+      if (!action || ((action === 'git' || action === 'checks') && !supportsGit)) return
+      const target = e.target instanceof Element ? e.target : null
+      if (target?.closest('[data-screen-pane]') || document.querySelector('[role="dialog"]:not(aside[data-region])'))
+        return
+      if (
+        !navigator.platform.startsWith('Mac') &&
+        ['Control+KeyP', 'Control+KeyB', 'Control+KeyL'].includes(pressed) &&
+        (target?.closest('.xterm') || (usage.settings.editorKeybindings === 'vim' && target?.closest('.cm-editor')))
+      )
+        return
       e.preventDefault()
       e.stopPropagation()
-      if (offline) store.notify(new Error(t('panel.offline')))
-      else if (store.get().selectedWorktree) setFinding(mode)
-      else store.notify(new Error(t('menu.noWorktree')))
+      if (e.repeat) return
+      const current = tabs.find((tab) => tab.id === activeTabId)
+      switch (action) {
+        case 'newTerm':
+          return newTerminal()
+        case 'openSettings':
+          return openSettings()
+        case 'newMenu':
+          return setMenuOpen((v) => !v)
+        case 'newSimulator':
+          return setPickingDevice(true)
+        case 'closeTab':
+          if (current) store.leaveTab(current.id)
+          return
+        case 'splitRight':
+          if (current?.kind === 'terminal') void store.splitRight(current.id)
+          return
+        case 'equalize':
+          if (current?.kind === 'terminal')
+            store.resizePanes(
+              current.id,
+              current.panes.map(() => 1 / current.panes.length),
+            )
+          return
+        case 'findFile':
+        case 'findText':
+          if (offline) store.notify(new Error(t('panel.offline')))
+          else if (store.get().selectedWorktree) setFinding(action === 'findFile' ? 'name' : 'text')
+          else store.notify(new Error(t('menu.noWorktree')))
+          return
+        case 'agents':
+        case 'spaces':
+          setLeftTab(action)
+          showPanel('left')
+          return
+        case 'toggleLeft':
+        case 'toggleRight': {
+          const side = action === 'toggleLeft' ? 'left' : 'right'
+          if (docked(side) || drawer === side) hidePanel(side)
+          else showPanel(side)
+          return
+        }
+        case 'checks':
+        case 'git':
+        case 'tickets':
+        case 'files':
+          setRightTab(action)
+          showPanel('right')
+          return
+        default: {
+          const list = action.endsWith('Terminal')
+            ? tabs.filter((tab) => tab.kind === 'terminal')
+            : action.endsWith('Kind')
+              ? tabs.filter((tab) => tab.kind === current?.kind)
+              : tabs
+          const index = list.findIndex((tab) => tab.id === activeTabId)
+          const next = action.startsWith('next')
+          const tab =
+            list[index < 0 ? (next ? 0 : list.length - 1) : (index + (next ? 1 : -1) + list.length) % list.length]
+          if (tab) store.activate(tab.id)
+        }
+      }
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
@@ -367,6 +407,18 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       })),
     [hosts, trees],
   )
+  const floating = useFloatingWorkspace(
+    store,
+    spaces.filter((s) => hosts.some((h) => h.id === s.hostId && h.state === 'connected')),
+    tabs,
+    activeTabId,
+    selected,
+    () => openSettings('floating'),
+  )
+  const paired = usePitter(store, (s) => s.browserBeside)
+  const overlay = who?.kind !== 'device' ? floating.shown : undefined
+  const beside =
+    !overlay && paired && (paired.source === activeTabId || paired.browser === activeTabId) ? paired : undefined
   const spaceLabel = (at: WorktreeRef) => spaces.find((s) => workspaceKey(s) === workspaceKey(at))?.label ?? ''
   const openMember = (id: string) => {
     if (store.openMember(id) === 'no-worktree') store.notify(new Error(t('menu.noWorktree')))
@@ -421,7 +473,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         fontFamily: UI_FONT,
         color: 'var(--text)',
         background: 'var(--bg)',
-        fontSize: 13,
+        fontSize: 'var(--app-size, 13px)',
       }}
     >
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
@@ -560,6 +612,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             }}
           >
             <TabRow
+              onKeepFile={usage.settings.editorPreviewTabsEnabled ? store.keepFile : undefined}
               onMove={store.moveTab}
               tabs={tabs}
               members={members}
@@ -578,6 +631,8 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               onContextMenu={(id, x, y) => {
                 const tab = tabs.find((tb) => tb.id === id)
                 const items = tab ? tabMenuItems(store, tab, t) : []
+                if (tab?.kind === 'file' && tab.preview && usage.settings.editorPreviewTabsEnabled)
+                  items.unshift({ label: t('tabs.keepFile'), run: () => store.keepFile(id) })
                 if (tab?.kind === 'terminal')
                   items.unshift({
                     label: t('tabs.splitRight'),
@@ -668,11 +723,38 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 </button>
               </div>
             ) : (
-              tabs.map((tab) => (
-                <div key={tab.id} style={{ flex: 1, minHeight: 0, display: tab.id === activeTabId ? 'flex' : 'none' }}>
-                  {renderTab?.(tab, tab.id === activeTabId)}
-                </div>
-              ))
+              <div
+                data-browser-split={beside ? 'true' : undefined}
+                style={{ display: 'flex', minWidth: 0, minHeight: 0, flex: 1 }}
+              >
+                {tabs.map((tab) => (
+                  <div
+                    key={tab.id}
+                    onPointerDownCapture={() => {
+                      if (beside && tab.id !== activeTabId) store.activate(tab.id)
+                    }}
+                    inert={tab.id === overlay?.behind && tab.id !== activeTabId}
+                    className={overlay?.id === tab.id ? 'float-panel' : undefined}
+                    style={{
+                      flex: 1,
+                      minHeight: 0,
+                      minWidth: 0,
+                      order: tab.id === beside?.browser ? 1 : 0,
+                      borderLeft: tab.id === beside?.browser ? '1px solid var(--line2)' : undefined,
+                      display:
+                        tab.id === activeTabId ||
+                        tab.id === overlay?.behind ||
+                        tab.id === beside?.browser ||
+                        tab.id === beside?.source
+                          ? 'flex'
+                          : 'none',
+                    }}
+                  >
+                    {overlay?.id === tab.id ? floating.header : null}
+                    {renderTab?.(tab, tab.id === activeTabId || tab.id === beside?.browser)}
+                  </div>
+                ))}
+              </div>
             )}
           </main>
           {grip('right')}
@@ -745,7 +827,14 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                     </button>
                     <button
                       aria-label={t('find.title')}
-                      title={t('find.tip')}
+                      title={[
+                        t('settings.findFile'),
+                        displayKeys(bindings.findFile),
+                        t('settings.findText'),
+                        displayKeys(bindings.findText),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                       disabled={!selected || offline}
                       onClick={() => setFinding('name')}
                       style={headButton}
@@ -829,6 +918,9 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                     onMenu={(path, folder, x, y, keyboard = false) =>
                       setCtx({ items: fileMenu(path, folder), x, y, keyboard })
                     }
+                    {...(usage.settings.editorPreviewTabsEnabled
+                      ? { onPreview: opening((path: string) => selected && store.previewFile(selected, path)) }
+                      : {})}
                     onOpen={opening((path: string) => selected && store.openFile(selected, path))}
                   />
                 ) : git.error && (rightTab === 'checks' || rightTab === 'git') ? (
@@ -892,7 +984,9 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           )}
         </div>
       </div>
+      {who?.kind !== 'device' && floating.corner}
       <StatusBar
+        floating={who?.kind !== 'device' && floating.status}
         tools={
           <MachineTools
             client={store.client}
@@ -1007,6 +1101,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       )}
       {settingsAt && (
         <SettingsDialog
+          floating={floating.settings}
           section={settingsAt}
           onSection={setSettingsAt}
           onClose={() => setSettingsAt(undefined)}
@@ -1036,6 +1131,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       )}
       {newIn && (
         <NewWorktreeDialog
+          remote={who?.kind === 'device'}
           store={store}
           at={newIn}
           onClose={() => setNewIn(undefined)}
@@ -1160,7 +1256,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         <RemoteDialog client={store.client} local={who?.kind !== 'device'} onClose={() => setRemoteOpen(false)} />
       )}
       {ctx && (
-        <TabContextMenu
+        <ContextMenu
           x={ctx.x}
           y={ctx.y}
           items={ctx.items}
@@ -1193,101 +1289,4 @@ export function worktreeTitle(store: PitterStore, ref: { hostId: string; worktre
   for (const repo of store.get().trees[ref.hostId] ?? [])
     if (repo.worktrees.some((w) => w.id === ref.worktreeId)) return `zsh · ${repo.name}`
   return 'zsh'
-}
-
-/** 탭 문맥 메뉴. 터미널 끝내기·세션 닫기는 셸 exit와 같은 무게라 확인 없이 바로 보낸다. */
-function TabContextMenu(p: {
-  x: number
-  y: number
-  items: MenuItem[]
-  /** 키보드로 열었다. 첫 항목에 초점을 두고, 닫으면 있던 곳으로 돌아간다. */
-  keyboard?: boolean | undefined
-  onPicked(): void
-  onDismiss(): void
-}) {
-  useEffect(() => {
-    const close = () => p.onDismiss()
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
-    window.addEventListener('mousedown', close)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('mousedown', close)
-      window.removeEventListener('keydown', onKey)
-    }
-  })
-  const box = useRef<HTMLDivElement>(null)
-  const back = useRef<Element | null>(null)
-  useEffect(() => {
-    if (!p.keyboard) return
-    // 다시 불려도 메뉴 자신을 돌아갈 곳으로 삼지 않는다.
-    if (!box.current?.contains(document.activeElement)) back.current = document.activeElement
-    box.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
-  }, [p.keyboard])
-  const onMenuKey = (e: ReactKeyboardEvent) => {
-    if (e.key === 'Escape' || e.key === 'Tab') {
-      if (back.current instanceof HTMLElement) back.current.focus()
-      e.preventDefault()
-      return p.onDismiss()
-    }
-    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
-    if (!step) return
-    e.preventDefault()
-    const items = [...(box.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])]
-    items.at((items.indexOf(document.activeElement as HTMLElement) + step) % items.length)?.focus()
-  }
-  const [{ left, top }, setAt] = useState({ left: p.x, top: p.y })
-  // 메뉴가 창 밖으로 잘리지 않게 안으로 당긴다.
-  useLayoutEffect(() => {
-    const { offsetWidth: w = 0, offsetHeight: h = 0 } = box.current ?? {}
-    setAt({
-      left: Math.max(8, Math.min(p.x, window.innerWidth - w - 8)),
-      top: Math.max(8, Math.min(p.y, window.innerHeight - h - 8)),
-    })
-  }, [p.x, p.y])
-  return (
-    <div
-      ref={box}
-      role="menu"
-      onKeyDown={onMenuKey}
-      onMouseDown={(e) => e.stopPropagation()}
-      style={{
-        position: 'fixed',
-        left,
-        top,
-        zIndex: 30,
-        minWidth: 180,
-        // 창 끝에서 열면 줄어든 폭으로 재지 않게 한다.
-        width: 'max-content',
-        padding: 6,
-        borderRadius: 10,
-        background: 'var(--menu)',
-        border: '1px solid var(--line3)',
-        boxShadow: '0 12px 32px rgba(0,0,0,.5)',
-      }}
-    >
-      {p.items.map((item) => (
-        <button
-          key={item.label}
-          role="menuitem"
-          className="row menu-item"
-          disabled={item.disabled}
-          onClick={() => {
-            item.run()
-            p.onPicked()
-          }}
-          style={{
-            width: '100%',
-            height: 30,
-            padding: '0 10px',
-            textAlign: 'left',
-            fontSize: 13,
-            color: item.danger ? 'var(--redtext)' : 'var(--text)',
-            opacity: item.disabled ? 0.45 : 1,
-          }}
-        >
-          {item.label}
-        </button>
-      ))}
-    </div>
-  )
 }

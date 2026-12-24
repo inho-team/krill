@@ -72,6 +72,7 @@ import { AdminLock } from './admin-lock.js'
 import { mountAdminLockRoutes } from './admin-lock-routes.js'
 import { CLI_HTTPS_PORT, createTailscale, systemTailscaleExec, type TailscaleExec } from './tailscale.js'
 export type { TailscaleExec }
+import { AskWatcher } from './asks.js'
 import { createWsHandler, sessionTokenAuth } from './ws.js'
 import { PushService } from './push.js'
 import { Alerter, type DesktopAlert } from './alerts.js'
@@ -215,6 +216,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     clientId: PITTER_CLIENT_ID,
     log,
   })
+  const asks = new AskWatcher({ watcher, relay: agents, log })
   const chatImage: ReadImage = async (hostId, sessionId, itemId, index) => {
     const path = agents.imagePath(hostId, sessionId, itemId, index)
     const worktreeId = watcher.find(hostId, sessionId)?.worktreeId
@@ -345,6 +347,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   })
   let port = 0
   const browser = new BrowserService({
+    memoryPolicy: () => readSettings(store),
     store,
     ...(opts.browser ? { host: opts.browser } : {}),
     pitterPorts: () =>
@@ -430,6 +433,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     terminals,
     agents,
     watcher,
+    asks,
     phoneFit,
     teams,
     tickets,

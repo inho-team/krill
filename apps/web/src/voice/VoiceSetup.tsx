@@ -25,6 +25,31 @@ export function VoiceSetup({
   onDismiss(): void
 }) {
   const { t } = useI18n()
+  return (
+    <Popover label={t('voice.setup')} width={320} align="right" onDismiss={onDismiss}>
+      <div style={{ padding: '8px 10px 4px', fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
+        {t('voice.setup')}
+      </div>
+      <VoiceModels {...{ speech, hostId, lang, setup, onChange, onError }} />
+    </Popover>
+  )
+}
+export function VoiceModels({
+  speech,
+  hostId,
+  lang,
+  setup,
+  onChange,
+  onError,
+}: {
+  speech: PitterClient['speech']
+  hostId: string
+  lang: 'ko' | 'en'
+  setup: SpeechSetup
+  onChange(s: SpeechSetup | undefined): void
+  onError(message: string): void
+}) {
+  const { t } = useI18n()
   const [busy, setBusy] = useState(false)
   const downloading = setup.models.some((m) => m.state === 'downloading')
   useEffect(() => {
@@ -71,10 +96,8 @@ export function VoiceSetup({
     .filter((m) => m.where === 'device' || m.state === 'ready')
     .sort((a, b) => Number(b.recommended) - Number(a.recommended))
   return (
-    <Popover label={t('voice.setup')} width={320} align="right" onDismiss={onDismiss}>
-      <div style={{ padding: '8px 10px 4px', fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
-        {t('voice.setup')}
-      </div>
+    <>
+      {' '}
       <div style={{ padding: '0 10px 8px', fontSize: 12.5, lineHeight: 1.5, color: 'var(--muted)' }}>
         {models.length ? t('voice.setupBody') : t('voice.noModels')}
       </div>
@@ -101,7 +124,9 @@ export function VoiceSetup({
                     : ''}
             </div>
           </div>
-          {m.state === 'downloading' ? (
+          {setup.enabled && setup.modelId === m.id && m.state === 'ready' ? (
+            <span role="status">{t('voice.selected')}</span>
+          ) : m.state === 'downloading' ? (
             <span role="status" style={{ padding: '0 8px', fontSize: 12.5, color: 'var(--muted)' }}>
               {t('voice.downloading', { percent: Math.round((m.progress ?? 0) * 100) })}
             </span>
@@ -117,6 +142,6 @@ export function VoiceSetup({
           )}
         </div>
       ))}
-    </Popover>
+    </>
   )
 }

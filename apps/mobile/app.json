@@ -45,7 +45,9 @@
           "faceIDPermission": false
         }
       ],
-      "./plugins/with-release-signing"
+      "./plugins/with-release-signing",
+      "expo-video",
+      "expo-sharing"
     ],
     "locales": {
       "ko": "./locales/ko.json",

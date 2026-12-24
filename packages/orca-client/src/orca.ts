@@ -74,3 +74,29 @@ export {
 } from '../../../docs/references/orca/src/shared/file-write/disk-baseline-signature'
 // 내용 찾기: 맞은 줄을 앞·맞은 곳·뒤로 나누기
 export { searchMatchLineParts } from '../../../docs/references/orca/src/shared/file-search/search-match-line-parts'
+export { TUI_AGENT_DISPLAY_NAMES } from '../../../docs/references/orca/src/shared/agent-launch/catalog/tui-agent-display-names'
+export { supportsTerminalAgentQuickCommand } from '../../../docs/references/orca/src/shared/terminal/quick-commands/terminal-quick-commands'
+export { TERMINAL_QUICK_COMMAND_RUNTIME_CAPABILITIES } from '../../../docs/references/orca/src/shared/terminal/quick-commands/terminal-quick-command-capabilities'
+export { agentPermissionChoices } from '../../../docs/references/orca/src/shared/agent-launch/permissions/tui-agent-permission-choice'
+export { getAgentSessionOptionLaunchCatalog } from '../../../docs/references/orca/src/shared/agent-session/options/agent-session-option-catalog'
+export { sourceControlActionOptions } from '../../../docs/references/orca/src/shared/source-control/ai/recipes/source-control-action-options'
+export {
+  agentPickerEntryOptions,
+  agentPickerModels,
+  withComposedParts,
+} from '../../../docs/references/orca/src/shared/agent-launch/picker/agent-launch-picker-catalog'
+export {
+  getTaskEligibleRepos,
+  getInitialTaskRepoSelection,
+  getTaskProjectPickerGroups,
+} from '../../../docs/references/orca/src/shared/work-items/task-repo-selection'
+export { getRepoExecutionHostId } from '../../../docs/references/orca/src/shared/execution-host/execution-host'
+export {
+  getCommitMessageAgentCapability,
+  getCommitMessageModel,
+  listCommitMessageAgentIds,
+  isNamingOnlyTextAgent,
+} from '../../../docs/references/orca/src/shared/source-control/ai/generation/commit-message-agent-spec'
+export { saveSourceControlAiActionModelChoice } from '../../../docs/references/orca/src/shared/source-control/ai/settings/source-control-ai-action-model-choice'
+export { getRepoCommitMessageModelDiscoveryHostKey } from '../../../docs/references/orca/src/shared/source-control/ai/generation/commit-message-host-key'
+export { normalizeCustomWorktreeVisibilitySources } from '../../../docs/references/orca/src/shared/worktree/visibility/visibility-sources'

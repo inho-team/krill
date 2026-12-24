@@ -1,6 +1,7 @@
 import { pageKey, type BrowserAct } from '@pitter/protocol'
 import { useEffect, useRef, useState } from 'react'
 import { browserTabId, usePitter, type BrowserTab, type PitterStore } from '../api/store.js'
+import { ExpandIcon } from '../theme/icons.js'
 import { useI18n } from '../i18n/index.js'
 import { AddressBar, browserErrorText, isBlank } from './AddressBar.js'
 import { BrowserMenu, DownloadsButton } from './BrowserTools.js'
@@ -35,6 +36,7 @@ const LOOPBACK = /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/
 /** 내 브라우저 탭(시안 4.3절). 페이지는 데스크톱 앱이 이 칸 위에 그리고, 여기서는 자리를 알린다. */
 export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: BrowserTab; active: boolean }) {
   const { t } = useI18n()
+  const beside = usePitter(store, (s) => s.browserBeside?.browser === tab.id)
   const { pageId } = tab
   const api = store.client.browser
   const page = usePitter(store, (s) => s.browserPages[pageId])
@@ -146,6 +148,18 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
         open={pages}
         onSwitch={(id) => store.activate(browserTabId(id))}
       >
+        {beside && (
+          <button
+            aria-label={t('link.collapse')}
+            title={t('link.collapse')}
+            onClick={() => {
+              store.activate(tab.id)
+              store.collapseBrowser()
+            }}
+          >
+            <ExpandIcon size={14} />
+          </button>
+        )}
         {pick.button}
         <DownloadsButton api={api} list={downloads} />
         <BrowserMenu

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { diffLines, foldDiff, takeParts } from '../src/git/diff.js'
+import { diffLines, foldDiff, takeParts, splitRows } from '../src/git/diff.js'
 
 const text = (lines: string[]) => lines.map((l) => `${l}\n`).join('')
 /** 비교 결과로 양쪽을 되살리고 줄 번호가 맞는지 본다. */
@@ -69,4 +69,16 @@ test('많은 줄은 나눠 보이고, 딱 맞으면 더 보기가 없다', () =>
   expect(takeParts([part], 4)).toEqual({ parts: [{ ...part, count: 4 }], more: true })
   const fold = { from: 10, count: 5, folded: true }
   expect(takeParts([part, fold], 20)).toEqual({ parts: [part, fold], more: false })
+})
+
+test('좌우 비교에서 길이가 다른 변경 구간 뒤의 공통 줄은 다시 맞춘다', () => {
+  const rows = splitRows(check(['a', 'b', 'c', 'd'], ['x', 'c', 'y', 'z']))
+  expect(rows.map((r) => [r.old?.old, r.new?.new])).toEqual([
+    [1, 1],
+    [2, undefined],
+    [3, 2],
+    [4, 3],
+    [undefined, 4],
+  ])
+  expect(rows[2]).toEqual({ old: { old: 3, kind: ' ', text: 'c' }, new: { new: 2, kind: ' ', text: 'c' } })
 })

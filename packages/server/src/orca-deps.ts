@@ -71,6 +71,12 @@ export type OrcaDeps = {
   git: orca.OrcaGit
   reviews: orca.OrcaReviews
   files: orca.OrcaFiles
+  deviceTools: typeof orca.orcaDeviceTools
+  quickCommands: typeof orca.orcaQuickCommands
+  cleanupRules: typeof orca.orcaCleanupRules
+  launchPreferences: typeof orca.orcaLaunchPreferences
+  projectPreferences: typeof orca.orcaProjectPreferences
+  hostPreferences: typeof orca.orcaHostPreferences
   usage: orca.OrcaUsage
   /** 상태 줄: 포트, 리소스, 에이전트 CLI 업데이트. */
   machine: orca.OrcaMachine
@@ -147,6 +153,12 @@ export function realOrcaDeps(): OrcaDeps {
     git: orca.orcaGit,
     reviews: orca.orcaReviews,
     files: orca.orcaFiles,
+    deviceTools: orca.orcaDeviceTools,
+    quickCommands: orca.orcaQuickCommands,
+    cleanupRules: orca.orcaCleanupRules,
+    launchPreferences: orca.orcaLaunchPreferences,
+    projectPreferences: orca.orcaProjectPreferences,
+    hostPreferences: orca.orcaHostPreferences,
     usage: orca.orcaUsage,
     machine: orca.orcaMachine,
     speech: orca.orcaSpeech,

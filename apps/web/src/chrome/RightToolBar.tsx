@@ -1,3 +1,4 @@
+import { useBindings, displayKeys } from '../settings/bindings.js'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { BranchIcon, DotsIcon, FileIcon, SidePanelIcon, TicketsIcon } from '../theme/icons.js'
@@ -31,6 +32,7 @@ export function RightToolBar(p: {
   gitBadge: string | undefined
   children: ReactNode
 }) {
+  const bindings = useBindings()
   const tools: Tool[] = p.supportsGit ? allTools : ['files', 'tickets']
   const { t } = useI18n()
   const bar = useRef<HTMLDivElement>(null)
@@ -92,12 +94,7 @@ export function RightToolBar(p: {
                 role="tab"
                 aria-selected={p.active === id}
                 tabIndex={p.active === id ? 0 : -1}
-                title={
-                  label(id) +
-                  (id === 'git' || id === 'files'
-                    ? '  ' + (navigator.platform.startsWith('Mac') ? '⌘⇧' : 'Ctrl+Shift+') + (id === 'git' ? 'G' : 'E')
-                    : '')
-                }
+                title={[label(id), displayKeys(bindings[id])].filter(Boolean).join('  ')}
                 aria-label={label(id) + (badge ? ' ' + badge : '')}
                 onClick={() => p.onPick(id)}
               >

@@ -1,4 +1,18 @@
-import { API_VERSION, type ApiError, type AppPaired, type TreeRepo, type WhoAmI } from '@pitter/protocol'
+import {
+  API_VERSION,
+  type ApiError,
+  type AppPaired,
+  type FileEntry,
+  type FoundFiles,
+  type FoundText,
+  type GitAction,
+  type GitActionResult,
+  type GitDiff,
+  type GitStatus,
+  type TextPage,
+  type TreeRepo,
+  type WhoAmI,
+} from '@pitter/protocol'
 import type { PairTarget } from './pair-link'
 
 export type Credentials = { origin: string; token: string; deviceName: string }
@@ -14,6 +28,8 @@ export class RequestFailed extends Error {
     readonly reason: Failure,
     /** 서버가 준 설명. 토큰과 코드는 들어 있지 않다. */
     readonly detail?: string,
+    /** 서버가 준 오류 이름. outcome_unknown이면 처리됐는지 모른다. */
+    readonly code?: string,
   ) {
     super(detail ?? reason)
   }
@@ -27,10 +43,12 @@ async function call(
   doFetch: Fetch,
   origin: string,
   path: string,
-  init: { method?: string; token?: string; body?: unknown } = {},
+  init: { method?: string; token?: string; body?: unknown; signal?: AbortSignal | undefined; timeoutMs?: number } = {},
 ): Promise<unknown> {
   const abort = new AbortController()
-  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS)
+  const timer = setTimeout(() => abort.abort(), init.timeoutMs ?? TIMEOUT_MS)
+  // 화면이 그만두면 요청도 끊는다.
+  init.signal?.addEventListener('abort', () => abort.abort())
   try {
     const r = await doFetch(`${origin}${path}`, {
       method: init.method ?? 'GET',
@@ -51,7 +69,7 @@ async function call(
     // 다른 서버나 중간 장비가 준 401에는 토큰을 지우지 않는다.
     if (r.status === 401 && error?.code === 'unauthorized') throw new RequestFailed('revoked')
     if (r.status === 403 && error?.code === 'forbidden') throw new RequestFailed('cloudflare', error.message)
-    if (typeof error?.code === 'string') throw new RequestFailed('refused', error.message)
+    if (typeof error?.code === 'string') throw new RequestFailed('refused', error.message, error.code)
     throw new RequestFailed('unreachable')
   } catch (e) {
     throw e instanceof RequestFailed ? e : new RequestFailed('unreachable')
@@ -94,3 +112,90 @@ export async function tree(doFetch: Fetch, c: Credentials, hostId: string): Prom
 export async function unpair(doFetch: Fetch, c: Credentials): Promise<void> {
   await call(doFetch, c.origin, '/api/v1/pair', { method: 'DELETE', token: c.token })
 }
+
+/** 파일이 있는 워크트리. */
+export type FilePlace = { hostId: string; worktreeId: string }
+
+const filesUrl = (at: FilePlace, name: string, query: Record<string, string | number> = {}) =>
+  `/api/v1/hosts/${encodeURIComponent(at.hostId)}/files/${name}?${Object.entries({ worktree: at.worktreeId, ...query })
+    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+    .join('&')}`
+/** 찾기는 큰 저장소에서 오래 걸린다. */
+const FIND_MS = 30_000
+
+/** 워크트리의 파일을 읽는다. 답이 약속한 모양이 아니면 거절로 본다. */
+export function files(doFetch: Fetch, c: Credentials, at: FilePlace) {
+  const get = async <T>(url: string, ok: (v: unknown) => boolean, signal?: AbortSignal, timeoutMs?: number) => {
+    const v = await call(doFetch, c.origin, url, { token: c.token, signal, ...(timeoutMs ? { timeoutMs } : {}) })
+    if (!ok(v)) throw new RequestFailed('refused')
+    return v as T
+  }
+  const has = (key: string) => (v: unknown) => typeof v === 'object' && v !== null && key in v
+  const raw = (path: string) => ({
+    uri: `${c.origin}${filesUrl(at, 'raw', { path })}`,
+    headers: { authorization: `Bearer ${c.token}` },
+  })
+  return {
+    list: (path: string, signal?: AbortSignal) =>
+      get<FileEntry[]>(filesUrl(at, 'list', { path }), Array.isArray, signal),
+    find: (query: string, signal: AbortSignal) =>
+      get<FoundFiles>(filesUrl(at, 'find', { query }), has('files'), signal, FIND_MS),
+    search: async (query: string, signal: AbortSignal): Promise<FoundText> => {
+      const body = { worktree: at.worktreeId, query, caseSensitive: false, wholeWord: false, regex: false }
+      const url = `/api/v1/hosts/${encodeURIComponent(at.hostId)}/files/search`
+      const v = await call(doFetch, c.origin, url, { method: 'POST', token: c.token, body, signal, timeoutMs: 60_000 })
+      if (!has('files')(v)) throw new RequestFailed('refused')
+      return v as FoundText
+    },
+    text: (path: string, offset: number, signal?: AbortSignal) =>
+      get<TextPage>(filesUrl(at, 'text', { path, offset }), has('size'), signal, FIND_MS),
+    /** 이미지, PDF, 영상을 그리는 부품에 넘길 주소. 토큰은 주소가 아니라 머리말에 싣는다. */
+    raw,
+    /** 내려받기 전에 크기를 안다. */
+    size: async (path: string): Promise<number> => {
+      const { uri, headers } = raw(path)
+      const r = await doFetch(uri, { credentials: 'omit', headers: { ...headers, range: 'bytes=0-0' } }).catch(() => {
+        throw new RequestFailed('unreachable')
+      })
+      const total = Number(/\/(\d+)$/.exec(r.headers.get('content-range') ?? '')?.[1])
+      if (r.status === 416) return 0
+      if (!r.ok || !Number.isSafeInteger(total)) throw new RequestFailed('refused')
+      return total
+    },
+  }
+}
+export type Files = ReturnType<typeof files>
+
+/** 커밋, pull, push는 원격을 기다린다. */
+const GIT_MS = 120_000
+
+/** 워크트리의 변경을 보고 커밋한다. */
+export function git(doFetch: Fetch, c: Credentials, at: FilePlace) {
+  const base = `/api/v1/hosts/${encodeURIComponent(at.hostId)}/git`
+  const query = (q: Record<string, string>) =>
+    Object.entries({ worktree: at.worktreeId, ...q })
+      .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+      .join('&')
+  const get = async <T>(url: string, key: string, signal?: AbortSignal) => {
+    const v = await call(doFetch, c.origin, url, { token: c.token, signal, timeoutMs: FIND_MS })
+    if (typeof v !== 'object' || v === null || !(key in v)) throw new RequestFailed('refused')
+    return v as T
+  }
+  return {
+    status: (signal?: AbortSignal) => get<GitStatus>(`${base}/status?${query({})}`, 'changes', signal),
+    diff: (path: string, staged: boolean, signal?: AbortSignal) =>
+      get<GitDiff>(`${base}/diff?${query({ path, ...(staged ? { staged: '1' } : {}) })}`, 'kind', signal),
+    /** 바꾸는 요청은 다시 보내지 않는다. */
+    act: async (action: GitAction): Promise<GitActionResult> => {
+      const body = { worktree: at.worktreeId, action }
+      const v = await call(doFetch, c.origin, `${base}/action`, {
+        method: 'POST',
+        token: c.token,
+        body,
+        timeoutMs: GIT_MS,
+      })
+      return v as GitActionResult
+    },
+  }
+}
+export type Git = ReturnType<typeof git>

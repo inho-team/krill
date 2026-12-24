@@ -157,7 +157,7 @@ test('색 구성과 너비 맞춤은 사이트마다 기억하고, 기본 확대
 test('홈은 열 수 있는 주소만 받는다', () => {
   const t = rig()
   t.service.setPrefs({ home: ' a.example ' })
-  expect(t.service.snapshot().prefs).toEqual({ home: 'https://a.example/', zoom: 100, rest: 4 })
+  expect(t.service.snapshot().prefs).toEqual({ home: 'https://a.example/', zoom: 100 })
   expect(() => t.service.setPrefs({ home: 'http://127.0.0.1:47800/' })).toThrow(
     expect.objectContaining({ code: 'blocked_url' }),
   )
@@ -226,9 +226,6 @@ test('내린 탭은 다시 볼 때 열고, 고른 화면 크기와 소리를 되
     devtools: true,
     audible: true,
   })
-  expect(t.fake.events.restHours()).toBe(4)
-  t.service.setPrefs({ rest: 0 })
-  expect(t.fake.events.restHours()).toBe(0)
   t.fake.events.napped('me-p1')
   const napped = page(t.service)
   expect(napped).toMatchObject({ sleeping: true, title: 'A', view: 'tablet', muted: true })

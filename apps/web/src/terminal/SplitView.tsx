@@ -1,3 +1,4 @@
+import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { Fragment, useRef, type ReactNode } from 'react'
 import type { Pane, TerminalTab } from '../api/store.js'
 
@@ -8,6 +9,7 @@ type Props = { tab: TerminalTab; onResize(sizes: number[]): void; renderPane(pan
 
 /** 탭 안 칸을 가로로 나눈다. 칸 사이는 세로 경계선만 있고 칸 머리는 없다(4.1절, 7.2절 Q5). */
 export function SplitView({ tab, onResize, renderPane }: Props) {
+  const { settings, light } = usePitterSettings()
   const root = useRef<HTMLDivElement>(null)
 
   const startDrag = (i: number) => {
@@ -52,13 +54,14 @@ export function SplitView({ tab, onResize, renderPane }: Props) {
               style={{
                 position: 'relative',
                 flex: 'none',
-                width: 1,
-                background: 'var(--line)',
+                width: settings.terminalDividerThicknessPx,
+                background:
+                  (light ? settings.terminalDividerColorLight : settings.terminalDividerColorDark) ?? 'var(--line)',
                 cursor: 'col-resize',
                 touchAction: 'none',
               }}
             >
-              {/* 1px 선을 잡기 쉽게 양옆으로 넓힌 손잡이(터치 화면에서는 더 넓다, tokens.css) */}
+              {/* 구분선을 잡기 쉽게 양옆으로 넓힌 손잡이(터치 화면에서는 더 넓다, tokens.css) */}
               <div className="split-grip" />
             </div>
           )}

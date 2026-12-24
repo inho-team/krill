@@ -1,6 +1,7 @@
 import type { HostSummary } from '@pitter/protocol'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useI18n, type Lang } from '../i18n/index.js'
+import { FontPanel } from '../settings/FontPanel.js'
 import { Segment } from '../settings/SettingsDialog.js'
 import { ScreenSwitch } from '../settings/ScreenSwitch.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
@@ -131,8 +132,11 @@ export function SettingsScreen({ hosts, lang, onLang, onBack, note, push, onErro
           <Row label={t('settings.theme')} tall={false}>
             <Segment
               big
-              value={settings.theme === 'light' ? 'light' : 'dark'}
-              options={(['dark', 'light'] as const).map((v) => ({ value: v, label: t(`settings.theme.${v}`) }))}
+              value={settings.theme}
+              options={(['dark', 'light', 'system'] as const).map((v) => ({
+                value: v,
+                label: t(`settings.theme.${v}`),
+              }))}
               onPick={(theme) => void patch({ theme })}
             />
           </Row>
@@ -178,6 +182,10 @@ export function SettingsScreen({ hosts, lang, onLang, onBack, note, push, onErro
             ))}
           </div>
         )}
+        <details className="mobile-fonts" style={{ ...card, padding: 14 }}>
+          <summary>{t('settings.fonts')}</summary>
+          <FontPanel />
+        </details>
         {note && (
           <div style={{ padding: '4px 4px 0', fontSize: 13, color: 'var(--muted)', lineHeight: 1.5 }}>{note}</div>
         )}
@@ -203,6 +211,7 @@ function Row({
         display: 'flex',
         alignItems: 'center',
         gap: 12,
+        flexWrap: 'wrap',
         minHeight: tall ? 52 : 36,
         padding: tall ? '0 14px' : '10px 14px',
         borderBottom: last ? 'none' : '1px solid var(--line)',

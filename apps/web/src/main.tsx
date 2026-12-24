@@ -13,6 +13,7 @@ import {
   sessionToken,
   type PitterClient,
 } from './api/client.js'
+import { LinkProvider } from './browser/LinkProvider.js'
 import { BrowserPane, reloadActive } from './browser/BrowserPane.js'
 import { MobileSpacePane } from './browser/MobileSpacePane.js'
 import { SpacePane } from './browser/SpacePane.js'
@@ -132,7 +133,9 @@ function Ready(props: { store: PitterStore; who: WhoAmI; lang: Lang; onLang(l: L
   const hosts = usePitter(props.store, (s) => s.hosts)
   return (
     <SettingsProvider client={props.store.client} hosts={hosts} notify={props.store.notify}>
-      <Shell {...props} />
+      <LinkProvider store={props.store}>
+        <Shell {...props} />
+      </LinkProvider>
       <UnsavedGuard store={props.store} />
       {props.who.kind === 'device' && (
         <UnlockSheet unlock={props.store.client.unlock} deviceName={props.who.deviceName ?? 'Pitter'} />

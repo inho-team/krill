@@ -132,3 +132,29 @@ export function takeParts(parts: DiffPart[], limit: number): { parts: DiffPart[]
   }
   return { parts: out, more: left < 0 }
 }
+
+/** 바뀐 구간의 삭제와 추가를 차례대로 짝짓고, 공통 줄에서 양쪽 위치를 다시 맞춘다. */
+export function splitRows(lines: DiffLine[]) {
+  const rows: { old?: DiffLine; new?: DiffLine }[] = []
+  let old: DiffLine[] = [],
+    next: DiffLine[] = []
+  function flush() {
+    for (let i = 0; i < Math.max(old.length, next.length); i++)
+      rows.push({ ...(old[i] ? { old: old[i]! } : {}), ...(next[i] ? { new: next[i]! } : {}) })
+    old = []
+    next = []
+  }
+  for (const line of lines) {
+    if (line.kind === '-') old.push(line)
+    else if (line.kind === '+') next.push(line)
+    else {
+      flush()
+      rows.push({
+        old: { kind: ' ', text: line.text, old: line.old! },
+        new: { kind: ' ', text: line.text, new: line.new! },
+      })
+    }
+  }
+  flush()
+  return rows
+}

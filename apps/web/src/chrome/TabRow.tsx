@@ -85,6 +85,7 @@ type Props = {
   members?: Member[]
   activeTabId: string | undefined
   onMove?(id: string, target: string, after: boolean): void
+  onKeepFile?: ((id: string) => void) | undefined
   onActivate(id: string): void
   onClose(id: string): void
   onNewTab(): void
@@ -209,6 +210,7 @@ export function TabRow(props: Props) {
       >
         {tabs.map((tab) => {
           const on = tab.id === activeTabId
+          const preview = tab.kind === 'file' && tab.preview && !!props.onKeepFile
           const name = tabTitle(tab) || t('browser.newTab')
           const host = hostNames[tabHost(tab)]
           const page = tab.kind === 'browser' ? site?.pages[tab.pageId] : undefined
@@ -261,10 +263,16 @@ export function TabRow(props: Props) {
                 tabIndex={on ? 0 : -1}
                 aria-selected={on}
                 title={host && host !== name ? `${name} — ${host}` : name}
+                aria-description={preview ? t('tabs.preview') : undefined}
+                data-preview={preview || undefined}
+                onDoubleClick={() => {
+                  if (preview) props.onKeepFile?.(tab.id)
+                }}
                 onClick={() => onActivate(tab.id)}
                 onKeyDown={(e) => {
                   if (e.altKey || e.metaKey || e.ctrlKey) return
                   const i = tabs.indexOf(tab)
+                  if (preview && e.key === 'Enter') props.onKeepFile?.(tab.id)
                   if (e.key === 'Delete') {
                     e.preventDefault()
                     onClose(tab.id)
@@ -287,7 +295,9 @@ export function TabRow(props: Props) {
                 }}
               >
                 <TabIcon tab={tab} size={14} members={members} site={site} />
-                <span className="tab-label">{name}</span>
+                <span className="tab-label" style={preview ? { fontStyle: 'italic' } : undefined}>
+                  {name}
+                </span>
                 {page && (page.audible || page.muted) && (
                   <span
                     className="tab-sound"
@@ -397,7 +407,7 @@ export function TabRow(props: Props) {
                     display: 'flex',
                     alignItems: 'center',
                     gap: 8,
-                    fontSize: 12.5,
+                    fontSize: 'calc(var(--app-size, 13px) - 0.5px)',
                     color: tab.id === activeTabId ? 'var(--text)' : 'var(--text3)',
                   }}
                 >

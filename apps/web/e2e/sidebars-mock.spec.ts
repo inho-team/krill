@@ -100,3 +100,15 @@ test('밝은 테마의 최소 폭과 키보드 명령으로 패널을 조작한�
   await page.keyboard.press('Escape')
   await expect(open).toBeFocused()
 })
+
+test('패널 단축키로 접힌 패널을 복원하고 Git 및 파일 도구를 연다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en')
+  await work(page, a).click()
+  const mod = await page.evaluate(() => (navigator.platform.startsWith('Mac') ? 'Meta' : 'Control'))
+  await page.keyboard.press(mod + '+l')
+  await expect(page.getByRole('button', { name: 'Open right panel' })).toBeVisible()
+  await page.keyboard.press(mod + '+Shift+g')
+  await expect(tab(page, /Git/)).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press(mod + '+Shift+e')
+  await expect(tab(page, /Files/)).toHaveAttribute('aria-selected', 'true')
+})

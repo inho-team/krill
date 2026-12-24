@@ -1,3 +1,5 @@
+import { usePitterSettings } from '../settings/SettingsProvider.js'
+import { chatFontOf } from '../settings/appearance.js'
 import type { AgentAnswer, AgentModel, PermissionMode } from '@pitter/protocol'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { usePitter, type AgentTab, type AgentView, type PitterStore } from '../api/store.js'
@@ -26,6 +28,7 @@ export function AgentPane({
   mobile?: boolean
 }) {
   const { t } = useI18n()
+  const { settings } = usePitterSettings()
   const [view, setView] = useState<AgentView>({ items: [], working: false })
   const [ended, setEnded] = useState<string | undefined>()
   const [menu, setMenu] = useState<'model' | 'permission' | null>(null)
@@ -143,14 +146,15 @@ export function AgentPane({
           ref={log}
           role="log"
           style={{
-            maxWidth: 768,
+            maxWidth: { comfortable: 768, wide: 1024, full: 'none' }[settings.nativeChatWidth],
+            lineHeight: settings.nativeChatLineHeight,
+            ...chatFontOf(settings, mobile),
             margin: '0 auto',
             padding: mobile ? 16 : '40px 21px 32px',
             boxSizing: 'border-box',
             display: 'flex',
             flexDirection: 'column',
             gap: 16,
-            fontSize: mobile ? 14 : undefined,
           }}
         >
           {view.items.length === 0 && tab.pendingText === undefined && (
@@ -245,7 +249,7 @@ export function AgentPane({
         voice={voice}
         compact={mobile}
         onSend={(text, files) => {
-          stick.follow()
+          if (settings.nativeChatScrollToLatestOnSend) stick.follow()
           return store.sendAgent(tab.id, text, files)
         }}
         onStop={() => store.stopAgent(tab.id)}

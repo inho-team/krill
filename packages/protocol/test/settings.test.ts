@@ -30,3 +30,60 @@ describe('설정', () => {
     expect(mergeSettings(DEFAULT_SETTINGS, null)).toEqual(DEFAULT_SETTINGS)
   })
 })
+
+test('이전 설정에 입력 기본값을 채우고 터미널 범위를 검증한다', () => {
+  expect(mergeSettings(DEFAULT_SETTINGS, { theme: 'light' })).toMatchObject({
+    sendKey: 'enter',
+    cursorStyle: 'block',
+    cursorBlink: true,
+    scrollback: 5000,
+  })
+  for (const invalid of [{ sendKey: 'tab' }, { scrollback: -1 }, { cursorStyle: 'line' }, { cursorBlink: 1 }]) {
+    expect(SettingsPatch.safeParse(invalid).success).toBe(false)
+  }
+})
+
+test('모든 표시·입력 옵션의 선택값을 보존하고 잘못된 개별 값은 무시한다', async () => {
+  const { PREFERENCE_OPTIONS, preferenceKeys } = await import('../src/index.js')
+  for (const key of preferenceKeys) {
+    const options = PREFERENCE_OPTIONS[key]
+    expect(DEFAULT_SETTINGS[key]).toBe(options[0])
+    for (const value of options) {
+      const patch = SettingsPatch.parse({ [key]: value })
+      expect(mergeSettings(DEFAULT_SETTINGS, patch)[key]).toBe(value)
+    }
+    expect(SettingsPatch.safeParse({ [key]: 'invalid' }).success).toBe(false)
+    expect(mergeSettings(DEFAULT_SETTINGS, { [key]: 'invalid', theme: 'light' })).toEqual({
+      ...DEFAULT_SETTINGS,
+      theme: 'light',
+    })
+  }
+})
+
+test('터미널 색상은 허용한 이름과 6자리 색상 코드만 저장하고 밝은 모드와 분리한다', () => {
+  const dark = { foreground: '#ffeedd', red: '#990000' }
+  const light = { cursor: '#123456' }
+  const saved = mergeSettings(DEFAULT_SETTINGS, { terminalColorOverrides: dark, terminalColorOverridesLight: light })
+  expect(mergeSettings(saved, { terminalColorOverrides: {} })).toMatchObject({
+    terminalColorOverrides: {},
+    terminalColorOverridesLight: light,
+  })
+  for (const invalid of [
+    { foreground: 'url(test)' },
+    { cursor: '#aaa' },
+    { unknown: '#ffffff' },
+    { constructor: '#112233' },
+  ]) {
+    expect(SettingsPatch.safeParse({ terminalColorOverrides: invalid }).success).toBe(false)
+  }
+  expect(SettingsPatch.safeParse({ terminalCursorOpacity: 101 }).success).toBe(false)
+  expect(SettingsPatch.safeParse({ terminalDividerColorDark: 'var(--line)' }).success).toBe(false)
+})
+test('스크롤 기록 직접 입력 범위와 구분 문자를 검증한다', () => {
+  for (const scrollback of [1000, 12345, 25000, 50000])
+    expect(SettingsPatch.safeParse({ scrollback }).success).toBe(true)
+  for (const scrollback of [999, 1000.1, 50001]) expect(SettingsPatch.safeParse({ scrollback }).success).toBe(false)
+  expect(mergeSettings(DEFAULT_SETTINGS, { terminalWordSeparator: ' |/' }).terminalWordSeparator).toBe(' |/')
+  for (const terminalWordSeparator of ['', '1\n2', 'x'.repeat(257)])
+    expect(SettingsPatch.safeParse({ terminalWordSeparator }).success).toBe(false)
+})

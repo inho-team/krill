@@ -3,7 +3,6 @@ import { EventEmitter } from 'node:events'
 import type { Cdp, Mouse, Operator, Rect } from '@pitter/browser'
 import {
   BROWSER_PERMISSIONS,
-  BROWSER_REST_HOURS,
   BROWSER_SEARCHES,
   BROWSER_ZOOMS,
   type BrowserAct,
@@ -109,6 +108,8 @@ export interface BrowserHostEvents {
   napped(pageId: string): void
   /** 보지 않은 탭을 내릴 때까지의 시간. 0이면 내리지 않는다. */
   restHours(): number
+  /** 이 탭을 연 탭이나 이 탭이 연 탭이 남아 있다. 내리면 둘 사이가 끊긴다. */
+  linked(pageId: string): boolean
   /** 페이지가 스스로 닫혔다. */
   closed(pageId: string): void
   allows(url: string): boolean
@@ -131,8 +132,6 @@ type Space = {
 }
 
 const TABS_KEY = 'browser.tabs'
-/** orca와 같다. */
-const REST_HOURS = 4
 const MAX_CLOSED = 30
 const SEARCH_KEY = 'browser.search'
 const ZOOM_KEY = 'browser.zoom'
@@ -181,6 +180,8 @@ export class BrowserService extends EventEmitter {
   constructor(
     private readonly opts: {
       store: { getSetting<T>(key: string, fallback: T): T; setSetting(key: string, value: unknown): void }
+      /** 설정 화면의 '메모리 절약'. 없으면 내리지 않는다. */
+      memoryPolicy?: () => { browserGuestWorktreeRetentionBudget: boolean; browserMemorySaverHours: number }
       host?: BrowserHost
       pitterPorts: () => number[]
     },
@@ -222,7 +223,15 @@ export class BrowserService extends EventEmitter {
         this.me.pages.set(id, { ...rest, loading: false, sleeping: true })
         this.changed(this.me)
       },
-      restHours: () => this.prefs.rest,
+      restHours: () => {
+        const m = opts.memoryPolicy?.()
+        return m?.browserGuestWorktreeRetentionBudget ? m.browserMemorySaverHours : 0
+      },
+      linked: (id) => {
+        const pages = this.spaceOf(id)?.pages
+        const by = pages?.get(id)?.openerId
+        return (!!by && pages!.has(by)) || [...(pages?.values() ?? [])].some((p) => p.openerId === id)
+      },
       closed: (id) => {
         const space = this.spaceOf(id)
         if (!space) return
@@ -282,7 +291,6 @@ export class BrowserService extends EventEmitter {
     return {
       home: saved.home ?? '',
       zoom: ZOOMS.includes(saved.zoom ?? 0) ? saved.zoom! : 100,
-      rest: BROWSER_REST_HOURS.includes(saved.rest ?? -1) ? saved.rest! : REST_HOURS,
     }
   }
 

@@ -78,7 +78,7 @@
   padding-left: 12px;
 }
 .tool-actions strong {
-  font-size: 12px;
+  font-size: calc(var(--app-size, 13px) - 1px);
   font-weight: 550;
   color: var(--text3);
   white-space: nowrap;
@@ -117,7 +117,7 @@
 }
 .space-tools input {
   font: inherit;
-  font-size: 12px;
+  font-size: calc(var(--app-size, 13px) - 1px);
   border: none;
   background: transparent;
   min-width: 0;
@@ -151,7 +151,7 @@
   width: 100%;
   justify-content: flex-start;
   padding: 0 12px;
-  font-size: 12px;
+  font-size: calc(var(--app-size, 13px) - 1px);
   white-space: nowrap;
 }
 .sort-workspaces button[aria-checked='true'] {
@@ -203,7 +203,7 @@
   border-top: 1px solid var(--line);
 }
 .workspace-heading h2 {
-  font-size: 12px;
+  font-size: calc(var(--app-size, 13px) - 1px);
   font-weight: 600;
   color: var(--text3);
   margin: 0;

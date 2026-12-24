@@ -1,0 +1,184 @@
+import type { AlignType, Code, List, PhrasingContent, RootContent, Table } from 'mdast'
+import { memo, useMemo, type ReactNode } from 'react'
+import { Linking, Platform, ScrollView, View } from 'react-native'
+import { canOpen, parseMarkdown } from '../state/markdown'
+import { Text, useColors } from './theme'
+import { SIZES } from './tokens'
+
+const mono = Platform.select({ ios: 'Menlo', default: 'monospace' })
+const GAP = SIZES['space.3']
+
+/** 답의 글. 코드와 표만 옆으로 민다. */
+export const Markdown = memo(function Markdown({ text }: { text: string }) {
+  const root = useMemo(() => parseMarkdown(text), [text])
+  return <Blocks nodes={root.children} />
+})
+
+function Blocks({ nodes }: { nodes: RootContent[] }) {
+  return (
+    <View style={{ gap: GAP }}>
+      {nodes.map((n, i) => (
+        <Block key={i} node={n} />
+      ))}
+    </View>
+  )
+}
+
+function Block({ node }: { node: RootContent }) {
+  const colors = useColors()
+  switch (node.type) {
+    case 'paragraph':
+      return (
+        <Text selectable>
+          <Inline nodes={node.children} />
+        </Text>
+      )
+    case 'heading':
+      return (
+        <Text selectable kind="row-title" color="strong" accessibilityRole="header">
+          <Inline nodes={node.children} />
+        </Text>
+      )
+    case 'code':
+      return <CodeBlock node={node} />
+    case 'list':
+      return <Items list={node} />
+    case 'table':
+      return <Grid table={node} />
+    case 'blockquote':
+      return (
+        <View style={{ borderLeftWidth: 2, borderLeftColor: colors.lineControl, paddingLeft: GAP }}>
+          <Blocks nodes={node.children} />
+        </View>
+      )
+    case 'thematicBreak':
+      return <View style={{ height: 1, backgroundColor: colors.lineSubtle }} />
+    case 'html':
+      return <Text selectable>{node.value}</Text>
+    default:
+      return null
+  }
+}
+
+function Items({ list }: { list: List }) {
+  return (
+    <View style={{ gap: SIZES['space.1'] }}>
+      {list.children.map((item, i) => (
+        <View key={i} style={{ flexDirection: 'row', gap: SIZES['space.2'] }}>
+          <Text color="muted" style={{ minWidth: 14 }}>
+            {typeof item.checked === 'boolean'
+              ? item.checked
+                ? '☑'
+                : '☐'
+              : list.ordered
+                ? `${(list.start ?? 1) + i}.`
+                : '•'}
+          </Text>
+          <View style={{ flex: 1 }}>
+            <Blocks nodes={item.children} />
+          </View>
+        </View>
+      ))}
+    </View>
+  )
+}
+
+/** 고정폭 글. 긴 줄은 옆으로 민다. wrap이면 줄을 바꿔 전부 보인다(승인할 명령의 끝이 가려지면 안 된다). */
+export function Pre({ children, wrap = false }: { children: string; wrap?: boolean }) {
+  const colors = useColors()
+  const box = { borderRadius: SIZES['radius.control'], backgroundColor: colors.control }
+  const text = (
+    <Text selectable kind="support" color="strong" style={{ fontFamily: mono, fontSize: 13 }}>
+      {children}
+    </Text>
+  )
+  if (wrap) return <View style={[box, { padding: GAP }]}>{text}</View>
+  return (
+    <ScrollView horizontal style={box} contentContainerStyle={{ padding: GAP }}>
+      {text}
+    </ScrollView>
+  )
+}
+
+const CodeBlock = ({ node }: { node: Code }) => <Pre>{node.value}</Pre>
+
+const ALIGN = { left: 'left', right: 'right', center: 'center' } as const
+const align = (a: AlignType | undefined) => (a ? ALIGN[a] : 'left')
+
+function Grid({ table }: { table: Table }) {
+  const colors = useColors()
+  const columns = table.children[0]?.children.length ?? 0
+  // 열마다 세로로 쌓으면 줄 높이가 어긋난다. 폭을 정해 두고 줄마다 그린다.
+  const width = columns > 2 ? 140 : 160
+  return (
+    <ScrollView horizontal>
+      <View style={{ borderWidth: 1, borderColor: colors.lineSubtle, borderRadius: SIZES['radius.control'] }}>
+        {table.children.map((row, y) => (
+          <View key={y} style={{ flexDirection: 'row', borderTopWidth: y ? 1 : 0, borderTopColor: colors.lineSubtle }}>
+            {row.children.map((cell, x) => (
+              <Text
+                key={x}
+                selectable
+                kind="support"
+                color={y ? 'body' : 'strong'}
+                style={{ width, padding: SIZES['space.2'], textAlign: align(table.align?.[x]) }}
+              >
+                <Inline nodes={cell.children} />
+              </Text>
+            ))}
+          </View>
+        ))}
+      </View>
+    </ScrollView>
+  )
+}
+
+function Inline({ nodes }: { nodes: PhrasingContent[] }): ReactNode {
+  const colors = useColors()
+  return nodes.map((n, i) => {
+    switch (n.type) {
+      case 'text':
+        return n.value
+      case 'strong':
+        return (
+          <Text key={i} color="strong" style={{ fontWeight: '600' }}>
+            <Inline nodes={n.children} />
+          </Text>
+        )
+      case 'emphasis':
+        return (
+          <Text key={i} style={{ fontStyle: 'italic' }}>
+            <Inline nodes={n.children} />
+          </Text>
+        )
+      case 'delete':
+        return (
+          <Text key={i} style={{ textDecorationLine: 'line-through' }}>
+            <Inline nodes={n.children} />
+          </Text>
+        )
+      case 'inlineCode':
+        return (
+          <Text key={i} color="strong" style={{ fontFamily: mono, fontSize: 14, backgroundColor: colors.control }}>
+            {n.value}
+          </Text>
+        )
+      case 'link':
+        return canOpen(n.url) ? (
+          <Text key={i} color="accentText" accessibilityRole="link" onPress={() => void Linking.openURL(n.url)}>
+            <Inline nodes={n.children} />
+          </Text>
+        ) : (
+          <Inline key={i} nodes={n.children} />
+        )
+      case 'image':
+        return n.alt ?? ''
+      case 'break':
+        return '\n'
+      case 'html':
+        return n.value
+      default:
+        return null
+    }
+  })
+}

@@ -1,3 +1,5 @@
+import { ColorFields, defaultTerminalColors } from './terminal-colors.js'
+import { DEFAULT_PREFERENCES, PreferenceFields } from './preferences.js'
 import * as z from 'zod'
 
 /** 강조색 4개(시안 4.9절 General). 첫 값이 기본. */
@@ -13,22 +15,41 @@ const Notify = z.object({
 })
 const Usage = z.object({ alert80: z.boolean(), handoff: z.boolean(), stopAt50: z.boolean() })
 
+export const defaultWordSeparator = ' ()[]{}\',"\x60'
 const Fields = {
+  ...ColorFields,
+  ...PreferenceFields,
   theme: z.enum(['dark', 'light', 'system']),
   accent: z.enum(ACCENTS),
-  terminalFont: z.enum(['jetbrains', 'd2coding']),
-  terminalSize: z.union([z.literal(12), z.literal(13), z.literal(14)]),
+  sendKey: z.enum(['enter', 'modEnter']),
+  cursorStyle: z.enum(['block', 'bar', 'underline']),
+  cursorBlink: z.boolean(),
+  scrollback: z.number().int().min(1000).max(50000),
+  terminalWordSeparator: z
+    .string()
+    .min(1)
+    .max(256)
+    .refine((s) => !/[\r\n\0]/.test(s)),
+  terminalFont: z.enum(['jetbrains', 'd2coding', 'Menlo', 'Consolas', 'monospace']),
+  terminalSize: z.number().int().min(8).max(32),
 }
 
-/** krill 설정(서버에 저장해 로컬 화면과 폰이 함께 쓴다). 언어는 기기마다 따로 둔다. */
+/** Pitter 설정(서버에 저장해 로컬 화면과 폰이 함께 쓴다). 언어는 기기마다 따로 둔다. */
 export const PitterSettings = z.object({ ...Fields, notify: Notify, usage: Usage })
 export type PitterSettings = z.infer<typeof PitterSettings>
 
 export const DEFAULT_SETTINGS: PitterSettings = {
+  ...defaultTerminalColors,
+  ...DEFAULT_PREFERENCES,
   theme: 'dark',
   accent: ACCENTS[0],
   terminalFont: 'jetbrains',
   terminalSize: 13,
+  sendKey: 'enter',
+  cursorStyle: 'block',
+  cursorBlink: true,
+  terminalWordSeparator: defaultWordSeparator,
+  scrollback: 5000,
   notify: { needsYou: true, workDone: true, inbox: true, pushPr: false, dnd: false },
   usage: { alert80: true, handoff: true, stopAt50: false },
 }
@@ -44,9 +65,10 @@ export type SettingsPatch = z.infer<typeof SettingsPatch>
 export function mergeSettings(base: PitterSettings, input: unknown): PitterSettings {
   if (!input || typeof input !== 'object') return base
   const src = input as Record<string, unknown>
-  const pick = <T>(schema: z.ZodType<T>, value: unknown, fallback: T): T => {
-    const r = schema.safeParse(value)
-    return r.success ? r.data : fallback
+  const next = { ...base }
+  for (const [key, schema] of Object.entries(Fields)) {
+    const result = schema.safeParse(src[key])
+    if (result.success) Object.assign(next, { [key]: result.data })
   }
   const group = <T extends Record<string, boolean>>(value: unknown, fallback: T): T => {
     if (!value || typeof value !== 'object') return fallback
@@ -58,10 +80,7 @@ export function mergeSettings(base: PitterSettings, input: unknown): PitterSetti
     return out
   }
   return {
-    theme: pick(Fields.theme, src.theme, base.theme),
-    accent: pick(Fields.accent, src.accent, base.accent),
-    terminalFont: pick(Fields.terminalFont, src.terminalFont, base.terminalFont),
-    terminalSize: pick(Fields.terminalSize, src.terminalSize, base.terminalSize),
+    ...next,
     notify: group(src.notify, base.notify),
     usage: group(src.usage, base.usage),
   }

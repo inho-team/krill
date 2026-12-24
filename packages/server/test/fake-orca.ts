@@ -168,6 +168,8 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         agentCalls.push({ method: 'git.branches', args: [wt] })
         return [{ name: 'main', kind: 'local' as const, current: true }]
       },
+      commitDraft: async () => ({ kind: 'disabled' }) as const,
+      blame: async () => ({ kind: 'unavailable' }) as const,
       diff: async (_c, wt, path, staged) => {
         agentCalls.push({ method: 'git.diff', args: [wt, path, staged] })
         return { kind: 'text' as const, original: '', modified: 'x\n' }
@@ -217,6 +219,73 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         return 1
       },
     },
+    deviceTools: {
+      get: async () => ({ page: 'profiles', items: [] }),
+      change: async () => ({ page: 'profiles', items: [] }),
+    },
+    quickCommands: { get: async () => ({ items: [], agents: [] }), change: async () => ({ items: [], agents: [] }) },
+    cleanupRules: {
+      report: async () => ({ runs: [], running: false, nextRunAt: null }),
+      get: async () => {
+        throw new Error('no rules')
+      },
+      preview: async () => ({ kept: 0, remove: [] }),
+      save: async (_, input) => input.rules,
+    },
+    launchPreferences: {
+      details: async (_, agent) => ({ agent, revision: 'a'.repeat(64) }),
+      changeDetails: async () => {
+        throw new Error('missing agent')
+      },
+      get: async () => ({ defaultAgent: null, canChoose: false, agents: [] }),
+      change: async () => {
+        throw new Error('missing agent')
+      },
+    },
+    projectPreferences: {
+      visibility: async () => {
+        throw new Error()
+      },
+      changeVisibility: async () => {
+        throw new Error()
+      },
+      hooks: async () => ({
+        revision: 'a'.repeat(64),
+        fields: { setupRunPolicy: 'ask', commandSourcePolicy: 'auto', setup: '', archive: '' },
+      }),
+      setupPreview: async () => ({
+        command: 'echo setup',
+        revision: 'a'.repeat(64),
+        approvedSetupHash: 'b'.repeat(64),
+      }),
+      integrations: async () => ({ ghAccount: null, defaultJiraProject: null, upstream: null }),
+      changeBinding: async () => ({ ghAccount: null, defaultJiraProject: null, upstream: null }),
+      syncFork: async () => ({ status: 'up-to-date' as const, ahead: 0, behind: 0 }),
+      changeHooks: async (_h, edit) => ({ revision: 'b'.repeat(64), fields: edit.fields }),
+      gitDefaults: async () => ({ enabled: null }),
+      actionCatalog: async (_h, q) => ({
+        agent: q.agent,
+        origin: 'spec' as const,
+        dynamic: true,
+        models: [],
+        current: null,
+      }),
+      action: async () => ({ fields: {}, revision: 'a'.repeat(64), boundAgent: false, boundArgs: false }),
+      changeAction: async (_id, edit) => ({
+        fields: edit.fields,
+        revision: 'b'.repeat(64),
+        boundAgent: false,
+        boundArgs: false,
+      }),
+      list: async () => [],
+      change: async () => {
+        throw new Error('missing project')
+      },
+    },
+    hostPreferences: {
+      get: async () => ({ values: {}, writable: [] }),
+      patch: async () => ({ values: {}, writable: [] }),
+    },
     usage: {
       get: async () => [],
     },
@@ -264,6 +333,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       throw new Error('가짜 orca에는 scrcpy가 없다')
     },
     files: {
+      format: async () => ({ kind: 'skipped' }),
       list: async (_c, wt, path) => {
         agentCalls.push({ method: 'files.list', args: [wt, path] })
         return [{ name: 'docs', dir: true, link: false }]
@@ -271,6 +341,10 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       read: async (_c, wt, path) => {
         agentCalls.push({ method: 'files.read', args: [wt, path] })
         return { path, content: 'a\n', truncated: false, size: 2, version: 'v1' }
+      },
+      chunk: async (_c, wt, a) => {
+        agentCalls.push({ method: 'files.chunk', args: [wt, a] })
+        return undefined
       },
       write: async (_c, wt, a) => {
         agentCalls.push({ method: 'files.write', args: [wt, a] })

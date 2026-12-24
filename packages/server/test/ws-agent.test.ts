@@ -196,3 +196,29 @@ test('비서 세션은 로컬 전용 공간에 하나만 만들며 일반 닫기
   expect(t.fake.agentCalls.some((c) => c.method === 'close')).toBe(false)
   t.ws.close()
 })
+
+test('asks.watch는 채팅에 붙지 않아도 기다리는 승인을 주고, 그 승인에 답하면 agent.done이다', async () => {
+  const t = await open()
+  t.send({ type: 'asks.watch', on: true })
+  await t.until((m) => m.type === 'asks.changed')
+  await t.until(() => t.fake.statusSubs.length > 0)
+  const s = { hostId: t.hostId, sessionId: 's1', worktreeId: 'wt-1', agent: 'claude', title: 'x', updatedAt: 1 }
+  t.fake.statusSubs[0]!.sink.onSnapshot([{ ...s, status: 'attention' }])
+  await t.until(() => t.fake.agentStreams.length > 0)
+  const options = [{ id: 'ok', label: '허용', intent: 'allow' }]
+  t.fake.agentStreams[0]!.sink.onPage({
+    items: [{ id: 'i', revision: 2, kind: 'approval', approval: { title: 'push', options, state: 'pending' } }],
+    fence: 5,
+    working: true,
+  })
+  const m = await t.until((x) => x.type === 'asks.changed' && x.asks.length === 1)
+  expect(m).toMatchObject({ asks: [{ hostId: t.hostId, sessionId: 's1', item: { id: 'i', revision: 2 } }] })
+  expect(t.got.some((x) => x.type === 'agent.snapshot')).toBe(false)
+  const reply = { hostId: t.hostId, sessionId: 's1', itemId: 'i', revision: 2, optionId: 'ok' }
+  t.send({ type: 'agent.approve', reqId: 'a1', ...reply })
+  await t.until((x) => x.type === 'agent.done' && x.reqId === 'a1')
+  expect(t.fake.agentCalls.find((c) => c.method === 'approve')?.args[1]).toBe(5)
+  t.ws.close()
+  for (let i = 0; i < 100 && !t.fake.agentStreams[0]!.closed; i++) await new Promise((r) => setTimeout(r, 10))
+  expect(t.fake.agentStreams[0]!.closed).toBe(true)
+})

@@ -36,6 +36,13 @@ function Pages() {
         <Stack.Screen name="settings" />
         <Stack.Screen name="session/[host]/[id]" />
         <Stack.Screen name="worktree/[host]/[id]" />
+        <Stack.Screen name="terminal/[host]/[id]" />
+        <Stack.Screen name="files/[host]/[id]" />
+        <Stack.Screen name="file/[host]/[id]" />
+        <Stack.Screen name="changes/[host]/[id]" />
+        <Stack.Screen name="diff/[host]/[id]" />
+        <Stack.Screen name="answer" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="new" options={{ presentation: 'modal' }} />
       </Stack.Protected>
       <Stack.Protected guard={!paired}>
         <Stack.Screen name="connect" />

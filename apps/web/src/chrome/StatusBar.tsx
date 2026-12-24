@@ -8,6 +8,7 @@ import { agoText, barEngines, chipTitle } from '../settings/usage-text.js'
 import { RefreshIcon, ServerIcon } from '../theme/icons.js'
 
 type Props = {
+  floating?: React.ReactNode
   /** 절전 방지, 리소스, 포트, 업데이트(MachineTools). */
   tools?: ReactNode
   remoteConnected: number
@@ -22,6 +23,7 @@ type Props = {
 
 /** 상태 표시줄(h34): 사용량 칩·새로고침 | 절전 방지, 리소스, 포트, 업데이트, 원격 기기. 확인 필요와 설정은 왼쪽 아이콘 줄에 있다. */
 export function StatusBar({
+  floating,
   tools,
   remoteConnected,
   usage,
@@ -113,6 +115,7 @@ export function StatusBar({
         </span>
       )}
       <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
+        {floating}
         {tools}
         <button
           title={t('status.remote', { count: remoteConnected })}

@@ -127,15 +127,12 @@ export type BrowserDownloadAct = z.infer<typeof BrowserDownloadAct>['do']
 export type BrowserVisit = { url: string; title: string; at: number; count: number; icon?: string }
 /** 확대 단계(%). Chrome과 같다. */
 export const BROWSER_ZOOMS = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500]
-/** 보지 않은 탭을 메모리에서 내릴 때까지의 시간. 0이면 내리지 않는다. */
-export const BROWSER_REST_HOURS = [0, 1, 2, 4, 8, 24]
 /** home이 빈 글이면 새 탭 화면을 연다. zoom은 사이트마다 정하지 않았을 때의 확대 비율이다. */
-export type BrowserPrefs = { home: string; zoom: number; rest: number }
+export type BrowserPrefs = { home: string; zoom: number }
 export const BrowserPrefsPatch = z
   .object({
     home: z.string().max(8192),
     zoom: z.number().refine((n) => BROWSER_ZOOMS.includes(n)),
-    rest: z.number().refine((n) => BROWSER_REST_HOURS.includes(n)),
   })
   .partial()
   .strict()

@@ -173,7 +173,7 @@
 .md .md-code pre {
   margin: 0;
   padding: 2px 14px 12px;
-  font-size: 12px;
+  font-size: var(--chat-code-size, 12px);
   line-height: 1.5;
   white-space: pre;
   overflow-wrap: normal;

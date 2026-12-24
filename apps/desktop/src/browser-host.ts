@@ -529,7 +529,7 @@ export function createBrowserHost(opts: {
     // Chrome처럼 꾸미지 않고 앱 이름만 뺀다.
     ses.setUserAgent(ses.getUserAgent().replace(` ${app.getName()}/${app.getVersion()}`, ''))
     ses.webRequest.onBeforeRequest((d, done) => {
-      const p = d.resourceType === 'mainFrame' && d.method === 'POST' && pageOf(d.webContents ?? null)
+      const p = d.resourceType === 'mainFrame' && d.method !== 'GET' && pageOf(d.webContents ?? null)
       if (p) p.post = true
       done({ cancel: !events?.allows(d.url) })
     })
@@ -1047,6 +1047,7 @@ export function createBrowserHost(opts: {
       p.post === true ||
       p.ask !== undefined ||
       p.next !== undefined ||
+      events?.linked(p.id) === true ||
       inspecting.has(p.id) ||
       wc.isLoading() ||
       wc.isCurrentlyAudible() ||
@@ -1237,8 +1238,9 @@ export function createBrowserHost(opts: {
       const p = pages.get(pageId)
       if (!p) return
       forget(p)
+      const wc = p.view.webContents
       const shut = () => {
-        if (!p.view.webContents.isDestroyed()) p.view.webContents.close()
+        if (wc && !wc.isDestroyed()) wc.close()
       }
       if (p.owner !== 'user') return shut()
       // 닫기 전에 localStorage를 적어 둔다. 멈춘 페이지는 기다리지 않는다.
