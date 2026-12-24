@@ -9,6 +9,7 @@ import { LiveError, type Talk } from '../state/live'
 import { gate } from '../state/press'
 import { moveAction } from '../state/talk'
 import type { SessionRef } from '../state/views'
+import { PickedList, UploadFailed, useAttachments } from './attach'
 import { Button } from './parts'
 import { Text, useColors } from './theme'
 import { SIZES } from './tokens'
@@ -33,23 +34,32 @@ export function Composer({ session, talk }: { session: SessionRef; talk: Talk })
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<string>()
   const ready = phase.kind === 'connected' && talk.phase === 'live'
-  const stops = talk.working && !text.trim() && !sending
+  const files = useAttachments()
+  const [adding, setAdding] = useState(false)
+  const empty = !text.trim() && !files.picked.length
+  const stops = talk.working && empty && !sending
   // 보내기가 정지로 바뀌었거나 자판이 오르내려 단추가 옮겨진 직후의 누름은 받지 않는다.
   useLayoutEffect(() => gate.changed(), [stops, keyboard])
 
-  const send = () => {
+  const send = async () => {
     const said = text.trim()
-    if (!said || !ready || sending || !gate.tap()) return
+    if (empty || !ready || sending || !gate.tap()) return
     setSending(true)
     setProblem(undefined)
-    live
-      .say(session, said)
-      .then(
-        () => setText(''),
-        // 됐는지 모르면 글을 남기고 다시 보낼지는 사람이 정한다.
-        (e: unknown) => setProblem(whyFailed(e, t('talk.unknown'), (detail) => t('talk.failed', { detail }))),
-      )
-      .finally(() => setSending(false))
+    setAdding(false)
+    try {
+      // 파일은 보낼 때마다 새로 맡긴다. 맡긴 것은 한 번 쓰면 컴퓨터가 버린다.
+      const ids = await files.upload()
+      await live.say(session, said, ids)
+      setText('')
+      files.clear()
+    } catch (e) {
+      // 됐는지 모르면 글과 파일을 남기고 다시 보낼지는 사람이 정한다.
+      if (e instanceof UploadFailed) setProblem(e.message)
+      else setProblem(whyFailed(e, t('talk.unknown'), (detail) => t('talk.failed', { detail })))
+    } finally {
+      setSending(false)
+    }
   }
   const change = async (action: QueueAction): Promise<QueueOutcome> => {
     if (!gate.tap()) return 'failed'
@@ -98,7 +108,21 @@ export function Composer({ session, talk }: { session: SessionRef; talk: Talk })
             {t('talk.offline')}
           </Text>
         )}
+        <PickedList files={files} disabled={sending} />
+        {adding && (
+          <View style={{ flexDirection: 'row', gap: SIZES['space.2'] }}>
+            <Button label={t('attach.photos')} disabled={files.busy || sending} onPress={files.addPhotos} />
+            <Button label={t('attach.files')} disabled={files.busy || sending} onPress={files.addFiles} />
+          </View>
+        )}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: SIZES['space.2'] }}>
+          <Button
+            label="+"
+            accessibilityLabel={t('attach.open')}
+            selected={adding}
+            disabled={sending}
+            onPress={() => setAdding(!adding)}
+          />
           <TextInput
             accessibilityLabel={t('talk.placeholder')}
             placeholder={t('talk.placeholder')}
@@ -129,8 +153,8 @@ export function Composer({ session, talk }: { session: SessionRef; talk: Talk })
               kind="primary"
               label={t('talk.send')}
               busy={sending}
-              disabled={!ready || !text.trim()}
-              onPress={send}
+              disabled={!ready || empty}
+              onPress={() => void send()}
             />
           )}
         </View>
