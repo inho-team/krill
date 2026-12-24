@@ -1,0 +1,137 @@
+import { emptyChannels, type ChannelSnapshot } from '@pitter/protocol'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { newId, roomLines, roomRows, Rooms } from '../src/state/rooms'
+import { members } from './fixture'
+
+const [lead, other] = members
+const snapshot = (): ChannelSnapshot => ({
+  ...emptyChannels(),
+  revision: 3,
+  rooms: [
+    {
+      id: 'r1',
+      name: '릴리스',
+      leadId: lead!.id,
+      participants: [
+        { memberId: lead!.id, ref: { hostId: 'laptop', worktreeId: 'release' } },
+        { memberId: other!.id, ref: null },
+      ],
+    },
+    { id: 'r2', name: '잡담', leadId: lead!.id, participants: [{ memberId: lead!.id, ref: null }] },
+  ],
+  messages: [
+    { id: 'm1', roomId: 'r1', threadId: 'm1', author: null, name: '', text: '노트 써 줘', at: 1, targets: [lead!.id] },
+    {
+      id: 'm2',
+      roomId: 'r1',
+      threadId: 'm1',
+      author: lead!.id,
+      name: lead!.name,
+      text: '다 썼어요',
+      at: 2,
+      targets: [],
+      runId: 'run1',
+    },
+    { id: 'm3', roomId: 'r1', threadId: 'm3', author: null, name: '', text: '배포할까?', at: 3, targets: [lead!.id] },
+    { id: 'm4', roomId: 'r2', threadId: 'm4', author: null, name: '', text: '안녕', at: 4, targets: [lead!.id] },
+  ],
+  runs: [
+    {
+      id: 'run1',
+      messageId: 'm1',
+      origin: 'm1',
+      memberId: lead!.id,
+      ref: { hostId: 'laptop', worktreeId: 'release' },
+      sessionId: 's1',
+      state: 'done',
+    },
+    { id: 'run2', messageId: 'm3', origin: 'm3', memberId: lead!.id, ref: null, state: 'waiting', reason: '확인 필요' },
+    { id: 'run3', messageId: 'm4', origin: 'm4', memberId: lead!.id, ref: null, state: 'running' },
+  ],
+})
+
+test('답을 기다리는 채널과 일하는 채널을 구분한다', () => {
+  expect(roomRows(snapshot())).toEqual([
+    { id: 'r1', name: '릴리스', people: 2, waiting: true, working: false },
+    { id: 'r2', name: '잡담', people: 1, waiting: false, working: true },
+  ])
+})
+
+test('채널에는 스레드의 첫 말만 보이고 답글 수를 센다', () => {
+  const lines = roomLines(snapshot(), 'r1', undefined, members)
+  expect(lines.map((l) => [l.message.id, l.mine, l.replies])).toEqual([
+    ['m1', true, 1],
+    ['m3', true, 0],
+  ])
+  // 끝난 일은 답글로 보이므로 줄에 남기지 않는다.
+  expect(lines[0]!.runs).toEqual([])
+  expect(lines[1]!.runs.map((r) => [r.status, r.who, r.run.reason])).toEqual([['need', lead!.name, '확인 필요']])
+})
+
+test('스레드에는 그 안의 말이 모두 보이고 Bot의 답에서 세션을 연다', () => {
+  const lines = roomLines(snapshot(), 'r1', 'm1', members)
+  expect(lines.map((l) => l.message.id)).toEqual(['m1', 'm2'])
+  expect(lines[1]).toMatchObject({
+    mine: false,
+    author: { id: lead!.id },
+    session: { hostId: 'laptop', sessionId: 's1' },
+  })
+})
+
+test('말에 붙이는 id는 uuid 모양이다', () => {
+  expect(newId()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+  expect(newId()).not.toBe(newId())
+})
+
+beforeEach(() => void vi.useFakeTimers())
+afterEach(() => void vi.useRealTimers())
+
+test('바뀐 것만 받고, 늦게 온 옛 답은 버린다', async () => {
+  const rooms = new Rooms()
+  const asked: number[] = []
+  let next: ChannelSnapshot | null = snapshot()
+  rooms.start({
+    list: async (revision) => (asked.push(revision), next),
+    act: async () => ({ ...snapshot(), revision: 2 }),
+  })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(rooms.state.phase).toBe('ready')
+  expect(rooms.state.data.revision).toBe(3)
+  next = null
+  await vi.advanceTimersByTimeAsync(2000)
+  // 처음에는 전부를, 다음부터는 받은 판 뒤의 것만 묻는다.
+  expect(asked).toEqual([-1, 3])
+  await rooms.act({ kind: 'post', id: newId(), roomId: 'r1', text: '안녕' })
+  expect(rooms.state.data.revision).toBe(3)
+  rooms.stop()
+})
+
+test('채널을 모르는 컴퓨터에는 자주 묻지 않는다', async () => {
+  const rooms = new Rooms()
+  let asked = 0
+  rooms.start({ list: async () => (asked++, 'unsupported'), act: async () => snapshot() })
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(rooms.state.phase).toBe('unsupported')
+  expect(asked).toBe(1)
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(asked).toBe(2)
+  rooms.stop()
+})
+
+test('닿지 않는 동안에는 마지막으로 받은 것을 둔다', async () => {
+  const rooms = new Rooms()
+  let fail = false
+  rooms.start({
+    list: async () => {
+      if (fail) throw new Error('unreachable')
+      return snapshot()
+    },
+    act: async () => snapshot(),
+  })
+  await vi.advanceTimersByTimeAsync(0)
+  fail = true
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(rooms.state.data.rooms).toHaveLength(2)
+  rooms.stop()
+  await expect(rooms.act({ kind: 'post', id: newId(), roomId: 'r1', text: '안녕' })).rejects.toThrow()
+})

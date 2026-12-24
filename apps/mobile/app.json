@@ -2,7 +2,7 @@
   "expo": {
     "name": "Pitter",
     "slug": "pitter",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "scheme": "pitter",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
@@ -27,7 +27,7 @@
         "foregroundImage": "./assets/icon-foreground.png",
         "backgroundColor": "#08090a"
       },
-      "versionCode": 2
+      "versionCode": 3
     },
     "plugins": [
       "expo-router",
