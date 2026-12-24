@@ -224,7 +224,7 @@ test('주소 줄의 버튼으로 요소를 고르면 보낼 글과 그림을 보
   // 창이 페이지에 가리지 않는다.
   await expect.poll(placed).toEqual([])
   await shot('pick-dialog')
-  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await win.keyboard.press('Escape')
   await expect.poll(async () => (await placed()).length).toBe(1)
   expect(await button.getAttribute('aria-pressed')).toBe('false')
 })

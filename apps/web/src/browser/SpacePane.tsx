@@ -186,6 +186,7 @@ export function SpacePane({ store, tab, active }: { store: PitterStore; tab: Spa
           (active && page && !placed && (
             <ScreenView key={page.id} client={api} page={page} control={mine} point={s.point} onBlocked={s.showHint} />
           ))}
+        {pick.over}
         {placed && still && (
           <img
             data-still

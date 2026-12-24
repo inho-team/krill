@@ -144,6 +144,16 @@ function markDownloaded(path: string): void {
 
 /** 고른 요소의 그림에 함께 담는 둘레(CSS px). */
 const SHOT_PAD = 8
+const isCopy = (k: Electron.Input) =>
+  k.code === 'KeyC' &&
+  !k.shift &&
+  !k.alt &&
+  (process.platform === 'darwin' ? k.meta && !k.control : k.control && !k.meta)
+const NOTHING_TO_COPY = `(() => {
+  const e = document.activeElement
+  if (e && (e.isContentEditable || /^(INPUT|TEXTAREA|SELECT|CANVAS|IFRAME|EMBED|OBJECT)$/.test(e.tagName))) return false
+  return String(getSelection()) === ''
+})()`
 /** 화면이 다시 그려지기를 기다리는 한도. 지나면 옛 화면이 찍힐 수 있으므로 찍지 않는다. */
 const REPAINT_MS = 3000
 /** 페이지의 코드와 섞이지 않는 실행 환경 번호. */
@@ -207,7 +217,7 @@ export function createBrowserHost(opts: {
   ko: () => boolean
   /** 내 로그인을 암호화해 두는 파일. cipher가 없으면 저장하지 않는다. */
   /** 페이지를 보며 누른 단축키 가운데 Pitter 화면이 받을 것. */
-  command: (key: 'find' | 'address' | 'history') => void
+  command: (key: 'find' | 'address' | 'history' | 'pick' | 'copy') => void
   /** 링크 위에 마우스를 올렸다. 벗어나면 빈 글이다. */
   hover: (pageId: string, url: string) => void
   search: () => BrowserSearch
@@ -715,6 +725,7 @@ export function createBrowserHost(opts: {
       onInput(k.type)
       const down = k.type === 'keyDown' || k.type === 'rawKeyDown'
       if (down && [...k.key].length === 1 && !k.meta && !k.control) p.dirty = true
+      if (down && byUser(p) && p.placed && isCopy(k)) void copyKey(p)
       const key = down && byUser(p) && p.placed ? pageKey(k, process.platform === 'darwin') : undefined
       if (!key) return
       e.preventDefault()
@@ -933,6 +944,13 @@ export function createBrowserHost(opts: {
     opts.command(key)
   }
 
+  /** 고른 글이 없을 때 누른 복사는 요소를 골라 복사하는 것으로 받는다(orca와 같다). 글이 있으면 페이지가 복사한다. */
+  const copyKey = async (p: Page) => {
+    const wc = p.view.webContents
+    const frame = wc.focusedFrame ?? wc.mainFrame
+    const empty: unknown = await frame.executeJavaScript(NOTHING_TO_COPY).catch(() => false)
+    if (empty === true && p.placed && !wc.isDestroyed()) opts.command('copy')
+  }
   /** to가 없으면 열고 닫는다. 내 탭은 칸 안에, 가져온 공간의 페이지는 따로 창에 연다. */
   const openDevTools = async (p: Page, to?: 'dock' | 'window' | 'close') => {
     const wc = p.view.webContents

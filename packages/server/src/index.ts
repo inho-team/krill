@@ -479,20 +479,16 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   mountComputerRoutes(app, computer)
   mountBrowserRoutes(app, browser, browserAgents, {
     picker: new BrowserPicker(browser, browserAgents),
-    send: async ({ hostId, sessionId, text, image }) => {
+    send: async ({ hostId, sessionId, text, images = [] }) => {
       if (!watcher.find(hostId, sessionId)) throw new BrowserError('session_gone', '닫혔거나 없는 채팅이다.')
-      if (image && !hosts.capabilities(hostId).includes('agent-session.attachments.v1'))
+      if (images.length && !hosts.capabilities(hostId).includes('agent-session.attachments.v1'))
         throw new BrowserError('no_images', '이 기기의 orca는 채팅 그림을 받지 못한다. 그림을 빼고 보낸다.')
-      const images = image
-        ? [
-            await deps.uploadAgentImage(hosts.connection(hostId), {
-              sessionId,
-              name: 'krill-element.png',
-              base64: image,
-            }),
-          ]
-        : []
-      await agents.send(hostId, sessionId, text, images)
+      const paths: string[] = []
+      for (const [i, base64] of images.entries()) {
+        const name = `pitter-page-${i + 1}.png`
+        paths.push(await deps.uploadAgentImage(hosts.connection(hostId), { sessionId, name, base64 }))
+      }
+      await agents.send(hostId, sessionId, text, paths)
     },
   })
   // krill 명령은 화면과 다른 토큰을 쓴다. 정적 파일 처리보다 먼저 붙인다.

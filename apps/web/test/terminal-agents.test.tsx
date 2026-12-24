@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { App } from '../src/App.js'
 import { createPitterStore } from '../src/api/store.js'
-import { SendElementDialog } from '../src/browser/SendElementDialog.js'
+import { NotesDialog } from '../src/browser/NotesDialog.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { MobileApp } from '../src/mobile/MobileApp.js'
 import { connectedHost, fakeClient, sampleTree, summary } from './fake-client.js'
@@ -77,7 +77,12 @@ test('화면 요소를 보낼 채팅 목록에는 터미널 에이전트가 나�
   const element = { url: 'http://localhost/', title: '', selector: 'a', html: '<a>', text: '', styles: {} }
   render(
     <I18nProvider lang="en">
-      <SendElementDialog store={store} element={element as never} onClose={() => {}} />
+      <NotesDialog
+        store={store}
+        notes={[{ id: 1, say: '', withImage: true, element: element as never }]}
+        onChange={() => {}}
+        onClose={() => {}}
+      />
     </I18nProvider>,
   )
   expect(within(screen.getByRole('dialog')).queryByText(/일 krill:s1/)).toBeNull()

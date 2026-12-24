@@ -1,5 +1,5 @@
 import { elementMessage, type BrowserSpaceView, type PickedElement } from '@pitter/protocol'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ApiFailure } from '../src/api/client.js'
 import { createPitterStore } from '../src/api/store.js'
@@ -118,7 +118,7 @@ test('보낼 글을 그대로 보여 주고, 그 글과 그림을 보낸 뒤 대
   expect(shown).toBe(elementMessage(element, '색을 바꿔 줘'))
   fireEvent.click(send())
   await flush()
-  expect(fake.elements).toEqual([{ hostId: 'h1', sessionId: 's1', text: shown, image: 'AAAA' }])
+  expect(fake.elements).toEqual([{ hostId: 'h1', sessionId: 's1', text: shown, images: ['AAAA'] }])
   fireEvent.click(screen.getByRole('button', { name: '대화 열기' }))
   expect(store.get().tabs.at(-1)).toMatchObject({ kind: 'agent', sessionId: 's1' })
   expect(screen.queryByRole('dialog')).toBeNull()
@@ -155,7 +155,7 @@ test('공간에서 고르면 그 공간을 만든 채팅을 먼저 고르고, �
   const { pick, push } = await rig('space')
   await pick()
   expect(target().value).toBe('h1/s2')
-  fireEvent.click(screen.getByRole('button', { name: '취소' }))
+  fireEvent.keyDown(window, { key: 'Escape' })
   push([], [{ ...space, state: 'agent' }])
   expect(screen.queryByRole('button', { name: '요소 골라 보내기' })).toBeNull()
 })
@@ -164,4 +164,63 @@ test('맥의 krill 앱이 아니면 버튼이 없다', async () => {
   removeBridge()
   await rig()
   expect(screen.queryByRole('button', { name: '요소 골라 보내기' })).toBeNull()
+})
+
+test('메모를 여러 개 모아 한 번에 보내고, 적은 것은 닫아도 남는다', async () => {
+  const { fake, pick } = await rig()
+  await pick()
+  say('색을 바꿔 줘')
+  fireEvent.click(screen.getByRole('button', { name: '요소 더 고르기' }))
+  await act(() => new Promise((r) => setTimeout(r, 5)))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fake.picks.at(-1)!({ ...element, selector: '#cart', image: 'BBBB' })
+  await flush()
+  const second = within(screen.getByRole('group', { name: '2. #cart' }))
+  // 말을 적지 않은 메모가 있으면 보내지 않고, 닫으면 그 메모만 버린다.
+  fireEvent.change(target(), { target: { value: 'h1/s1' } })
+  expect(send().disabled).toBe(true)
+  fireEvent.keyDown(window, { key: 'Escape' })
+  fireEvent.click(screen.getByRole('button', { name: '메모 1' }))
+  expect(screen.getByLabelText<HTMLTextAreaElement>('할 말').value).toBe('색을 바꿔 줘')
+  expect(second).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '요소 더 고르기' }))
+  await act(() => new Promise((r) => setTimeout(r, 5)))
+  fake.picks.at(-1)!({ ...element, selector: '#cart', image: 'BBBB' })
+  await flush()
+  const again = within(screen.getByRole('group', { name: '2. #cart' }))
+  fireEvent.change(again.getByLabelText('할 말'), { target: { value: '왜 여기 있어?' } })
+  fireEvent.click(again.getByLabelText('고치지 말고 답만 받기'))
+  fireEvent.change(target(), { target: { value: 'h1/s1' } })
+  fireEvent.click(send())
+  await flush()
+  expect(fake.elements).toHaveLength(1)
+  expect(fake.elements[0]!.images).toEqual(['AAAA', 'BBBB'])
+  expect(fake.elements[0]!.text).toMatch(
+    /메모 2개[^]*## 1\. 색을 바꿔 줘[^]*1번째 첨부[^]*## 2\. 왜 여기 있어\?\n\(질문/,
+  )
+  // 보낸 것은 비운다.
+  fireEvent.click(screen.getAllByRole('button', { name: '닫기' }).at(-1)!)
+  expect(screen.queryByRole('button', { name: /^메모/ })).toBeNull()
+})
+
+test('복사로 고르면 창 없이 요소의 글을 클립보드에 넣는다', async () => {
+  const wrote: string[] = []
+  vi.stubGlobal('navigator', {
+    platform: 'MacIntel',
+    clipboard: { writeText: async (v: string) => void wrote.push(v) },
+  })
+  let command: ((c: string) => void) | undefined
+  window.pitter!.onCommand = (cb) => {
+    command = cb as never
+    return () => {}
+  }
+  const { fake } = await rig()
+  act(() => command!('browser-copy'))
+  expect(screen.getByRole('status').textContent).toContain('복사할 요소')
+  await flush()
+  fake.picks.at(-1)!(element)
+  await flush()
+  expect(wrote).toEqual([elementMessage(element, '').trimStart()])
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.getByRole('status').textContent).toBe('복사했어요')
 })

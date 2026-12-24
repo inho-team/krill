@@ -308,12 +308,12 @@ test('고른 요소를 화면에서 본 글 그대로, 그림과 함께 채팅�
   expect((await send(body)).status).toBe(200)
   expect(did()).toEqual([['s1', 0, body.text]])
   // 그림을 받지 못하는 orca면 글도 보내지 않는다.
-  expect(await send({ ...body, image: 'AAAA' })).toMatchObject({ status: 409, body: { code: 'no_images' } })
+  expect(await send({ ...body, images: ['AAAA'] })).toMatchObject({ status: 409, body: { code: 'no_images' } })
   expect(did()).toHaveLength(1)
   Object.assign(orca.conns[0]!.state, { capabilities: ['agent-session.attachments.v1'] })
-  await expect.poll(async () => (await send({ ...body, image: 'AAAA' })).status).toBe(200)
+  await expect.poll(async () => (await send({ ...body, images: ['AAAA'] })).status).toBe(200)
   expect(did().slice(1)).toEqual([
-    [{ sessionId: 's1', name: 'krill-element.png', base64: 'AAAA' }],
+    [{ sessionId: 's1', name: 'pitter-page-1.png', base64: 'AAAA' }],
     ['s1', 5, body.text, ['/store/el.png']],
   ])
   expect(await send({ ...body, sessionId: '없음' })).toMatchObject({ status: 404, body: { code: 'session_gone' } })

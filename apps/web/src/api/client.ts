@@ -433,6 +433,8 @@ export type DesktopCommand =
   | 'browser-find'
   | 'browser-address'
   | 'browser-history'
+  | 'browser-pick'
+  | 'browser-copy'
 
 declare global {
   interface Window {

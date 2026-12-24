@@ -490,6 +490,49 @@ test('개발자 도구를 칸 안에 붙이고, 옮기고, 따로 창으로 떼�
   await shut(id)
 }, 40_000)
 
+test('화면에 그려 메모로 남기고, 고른 글이 없는 ⌘C는 요소 복사로 받는다', async () => {
+  const id = await open(`${site.url}/?t=draw`)
+  const pane = win.locator('[data-active-pane]')
+  await pane.getByRole('button', { name: 'Draw on the page' }).click()
+  const canvas = pane.locator('.browser-draw canvas')
+  await expect.poll(async () => (await canvas.boundingBox())?.width ?? 0).toBeGreaterThan(100)
+  // 그리는 동안에는 페이지를 떼야 화면이 누름을 받는다.
+  await expect.poll(() => bounds('draw')).toBeUndefined()
+  const b = (await canvas.boundingBox())!
+  await win.mouse.move(b.x + 40, b.y + 40)
+  await win.mouse.down()
+  await win.mouse.move(b.x + 160, b.y + 120, { steps: 5 })
+  await win.mouse.up()
+  await pane.getByRole('button', { name: 'Add note' }).click()
+  const image = win.getByRole('dialog').locator('img')
+  // 빨간 펜이 그림에 남았다.
+  const red = await image.evaluate(async (el: HTMLImageElement) => {
+    await el.decode()
+    const c = document.createElement('canvas')
+    c.width = el.naturalWidth
+    c.height = el.naturalHeight
+    const x = c.getContext('2d')!
+    x.drawImage(el, 0, 0)
+    const { data } = x.getImageData(0, 0, c.width, c.height)
+    let n = 0
+    for (let i = 0; i < data.length; i += 4) if (data[i]! > 200 && data[i + 1]! < 90 && data[i + 2]! < 90) n++
+    return n
+  })
+  expect(red).toBeGreaterThan(200)
+  await win.keyboard.press('Escape')
+  await expect.poll(() => bounds('draw')).toBeTruthy()
+  const hint = pane.getByText(/element to copy/)
+  await run('draw', 'getSelection().selectAllChildren(document.body)')
+  await press('draw', 'c', [mod])
+  await new Promise((r) => setTimeout(r, 300))
+  expect(await hint.count()).toBe(0)
+  await run('draw', 'getSelection().removeAllRanges()')
+  await press('draw', 'c', [mod])
+  await hint.waitFor()
+  await win.keyboard.press('Escape')
+  await shut(id)
+}, 40_000)
+
 test('오래 보지 않은 탭은 내렸다가 앞뒤 기록까지 되살리고, 적던 탭은 두지 않는다', async () => {
   const tick = (m: number) => app.evaluate((_e, n) => globalThis.pitterBrowserHost.tick(n), m)
   const id = await open(`${site.url}/?t=rest1`)

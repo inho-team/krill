@@ -460,3 +460,125 @@
   width: 100%;
   height: 100%;
 }
+.kr .browser-notes-count {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  background: var(--hover);
+}
+.kr .browser-note {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.kr .browser-note + .browser-note {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.kr .browser-note > header,
+.kr .browser-note-row,
+.kr .browser-note-row > label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12.5px;
+}
+.kr .browser-note-row {
+  gap: 14px;
+}
+.kr .browser-note-row .text {
+  font-size: 12px;
+  color: var(--text4);
+}
+.kr .browser-draw {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+}
+.kr .browser-draw img,
+.kr .browser-draw canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.kr .browser-draw canvas {
+  cursor: crosshair;
+  touch-action: none;
+}
+.kr .browser-draw input {
+  position: absolute;
+  min-width: 40px;
+  height: 1em;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-weight: 600;
+  line-height: 1;
+  outline: none;
+  field-sizing: content;
+}
+.kr .browser-draw .tools {
+  position: absolute;
+  bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  max-width: calc(100% - 24px);
+  padding: 5px;
+  border: 1px solid var(--line3);
+  border-radius: 10px;
+  background: var(--menu);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+.kr .browser-draw .tools button,
+.kr .browser-draw .tools select {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text3);
+}
+.kr .browser-draw .tools select {
+  border: 1px solid var(--line3);
+  background: var(--surface);
+}
+.kr .browser-draw .tools button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--text);
+}
+.kr .browser-draw .tools button:disabled {
+  opacity: 0.4;
+}
+.kr .browser-draw .tools .color {
+  padding: 0 4px;
+}
+.kr .browser-draw .tools .color span {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--line3);
+  border-radius: 50%;
+}
+.kr .browser-draw .tools .go {
+  background: var(--accent);
+  color: #1a1408;
+}
+.kr .browser-draw .tools i {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--line3);
+}

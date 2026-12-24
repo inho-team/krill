@@ -77,7 +77,8 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
     }
   }, [active, pageId])
   const act = (a: BrowserAct) => void api.act(pageId, a).catch(tell)
-  const open = (key: 'find' | 'address' | 'history') => {
+  const open = (key: 'find' | 'address' | 'history' | 'pick' | 'copy') => {
+    if (key === 'pick' || key === 'copy') return pick.start(key === 'pick' ? 'note' : 'copy')
     if (key === 'address') setAddressing((n) => n + 1)
     else if (key === 'history') setHistory(true)
     else if (show) setFinding((n) => n + 1)
@@ -93,6 +94,8 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
       if (cmd === 'browser-find') latest.current.open('find')
       if (cmd === 'browser-address') latest.current.open('address')
       if (cmd === 'browser-history') latest.current.open('history')
+      if (cmd === 'browser-pick') latest.current.open('pick')
+      if (cmd === 'browser-copy') latest.current.open('copy')
     })
     const onKey = (e: KeyboardEvent) => {
       const at = e.target as Element | null
@@ -104,7 +107,7 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
       if (!key) return
       e.preventDefault()
       const { act, open } = latest.current
-      if (key === 'find' || key === 'address' || key === 'history') open(key)
+      if (key === 'find' || key === 'address' || key === 'history' || key === 'pick') open(key)
       else if (key === 'back') void api.back(pageId).catch(() => {})
       else if (key === 'zoomIn') act({ do: 'zoom', to: 'in' })
       else if (key === 'zoomOut') act({ do: 'zoom', to: 'out' })
@@ -254,6 +257,7 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
           ) : blank ? (
             <NewTabPage store={store} onOpen={(url) => void api.navigate(pageId, url).catch(tell)} />
           ) : null}
+          {pick.over}
           {show && still && (
             <img
               data-still
