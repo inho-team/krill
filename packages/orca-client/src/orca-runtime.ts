@@ -70,6 +70,7 @@ type ModelRow = {
   defaultFastMode?: boolean
 }
 type ModelEntry = { agent: string; catalog: unknown; terminal: Record<string, never> }
+type TextModel = { id: string; label: string; thinkingLevels?: { id: string; label: string }[] }
 export type OrcaBundle = {
   getTaskEligibleRepos<T extends { id: string }>(repos: T[]): T[]
   getInitialTaskRepoSelection(repos: { id: string }[], preselected: undefined, saved: string[] | null): Set<string>
@@ -92,6 +93,38 @@ export type OrcaBundle = {
   agentPermissionChoices(agent: string): readonly string[]
   supportsTerminalAgentQuickCommand(agent: string): boolean
   TERMINAL_QUICK_COMMAND_RUNTIME_CAPABILITIES: readonly string[]
+  listCommitMessageAgentIds(): string[]
+  isNamingOnlyTextAgent(agent: string): boolean
+  getCommitMessageAgentCapability(agent: string): { models: TextModel[]; modelSource: 'static' | 'dynamic' } | undefined
+  getCommitMessageModel(agent: string, id: string): TextModel | undefined
+  getRepoCommitMessageModelDiscoveryHostKey(repo: {
+    connectionId?: string | null | undefined
+    executionHostId?: string | null | undefined
+  }): string
+  saveSourceControlAiActionModelChoice(input: {
+    target: { type: 'repo'; repoId: string }
+    settings: object
+    repo: { sourceControlAi: unknown }
+    agentId: string
+    actionId: string
+    hostKeys: string[]
+    change: object
+  }): {
+    unrecognizedArguments: boolean
+    update: {
+      sourceControlAi: {
+        actionOverrides?: Record<string, { agentArgs?: string | null }>
+        modelOverridesByOperation?: Record<
+          string,
+          {
+            selectedModelByAgent?: Record<string, string>
+            selectedThinkingByModel?: Record<string, string>
+            selectedModelByAgentByHost?: Record<string, Record<string, string>>
+          }
+        >
+      } | null
+    }
+  }
   TUI_AGENT_DISPLAY_NAMES: Record<string, string>
   sendRemoteRuntimeRequestOnSocket<T>(
     connection: PairedRuntimeConnection,

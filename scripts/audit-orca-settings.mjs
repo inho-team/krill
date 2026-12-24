@@ -215,6 +215,13 @@ for (const name of [
   'keepWhen',
 ])
   port('workspaceCleanupPolicy.' + name, 'Orca 자동 정리', name)
+port(
+  'repo.sourceControlAi.actionOverrides',
+  'Orca 프로젝트별',
+  'Git 작업 8종 / 에이전트, 입력 템플릿, 실행 인수와 실행 위치',
+)
+port('repo.sourceControlAi.modelOverridesByOperation', 'Orca 프로젝트별', 'Git 문구 생성 3종 / 모델 및 추론 강도')
+port('repo.sourceControlAi.instructionsByOperation', 'Orca 프로젝트별', '이전 지침 읽기 및 프롬프트로 전환')
 port('repo.sourceControlAi.enabled', 'Orca 프로젝트별', 'sourceControlAiEnabled')
 for (const key of ['draft', 'useTemplate', 'generateDetailsOnOpen', 'openAfterCreate'])
   port('repo.sourceControlAi.prCreationDefaults.' + key, 'Orca 프로젝트별', key)
@@ -409,7 +416,7 @@ const destinations = {
   ],
   git: [
     'Git 및 리뷰, 프로젝트, Orca 기기 설정',
-    '한 화면 비교, 좌우 비교, 양쪽 줄의 메모, 브랜치 접두사와 포크 동기화를 제공한다. 프로젝트별 소스 제어 AI와 PR 생성 기본값을 제공한다. 작업별 명령 편집은 남아 있다.',
+    '한 화면 비교, 좌우 비교, 양쪽 줄의 메모, 브랜치 접두사와 포크 동기화를 제공한다. 프로젝트별 소스 제어 AI와 PR 생성 기본값을 제공한다. 프로젝트별 Git 작업 8종의 프롬프트와 인수를 편집하고 문구 생성 3종의 모델과 추론 강도를 지정한다. 기기 전체의 Git 작업 기본값과 구조화된 인수 편집은 남아 있다.',
   ],
   tasks: [
     'Orca 기기 설정, 작업 필터',

@@ -1,3 +1,4 @@
+import { isLaunchAction } from '@pitter/protocol'
 import { mockSchedule, mockCalendar } from './mock-schedule.js'
 import type {
   ToolData,
@@ -8,6 +9,7 @@ import type {
   LaunchModelMenu,
   LaunchDetails,
   LaunchPermission,
+  ProjectActionState,
   ProjectPreferences,
   AdminLockStatus,
   AgentItem,
@@ -630,6 +632,24 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       }
     )
   }
+  const mockMenus = () =>
+    ['codex', 'claude'].map((agent) => ({
+      agent,
+      dynamic: true,
+      current: null,
+      models: [
+        {
+          id: agent === 'codex' ? 'demo-model' : 'sonnet',
+          label: agent === 'codex' ? 'Demo' : 'Sonnet',
+          levels: [
+            { id: 'medium', label: 'Medium' },
+            { id: 'high', label: 'High' },
+          ],
+          effort: null,
+        },
+      ],
+    }))
+  const actions = new Map<string, ProjectActionState>()
   const projectMap = new Map<string, ProjectPreferences>()
   function sampleProject(host: string): ProjectPreferences {
     return (
@@ -933,6 +953,36 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         }
         launches.set(id, next)
         return { ...next }
+      },
+      projectAction: async (h, { id, action }) =>
+        actions.get(JSON.stringify([h, id, action])) ?? {
+          fields: {},
+          ...(!isLaunchAction(action) ? { menus: mockMenus() } : {}),
+          revision: 'a'.repeat(64),
+          boundAgent: false,
+          boundArgs: false,
+        },
+      changeAction: async (h, { id, action, fields, model }) => {
+        const menus = (actions.get(JSON.stringify([h, id, action]))?.menus ?? mockMenus()).map((m) =>
+          !model || m.agent !== fields.agentId
+            ? m
+            : {
+                ...m,
+                current: model.id,
+                models: m.models.map((v) =>
+                  v.id === model.id && model.effort !== undefined ? { ...v, effort: model.effort } : v,
+                ),
+              },
+        )
+        const state = {
+          ...(!isLaunchAction(action) ? { menus } : {}),
+          fields,
+          revision: 'b'.repeat(64),
+          boundAgent: false,
+          boundArgs: false,
+        }
+        actions.set(JSON.stringify([h, id, action]), state)
+        return state
       },
       projects: async (id) => [sampleProject(id)],
       changeProject: async (id, { updates }) => {

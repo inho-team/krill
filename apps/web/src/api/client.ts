@@ -75,6 +75,9 @@ import type {
   LaunchDetails,
   LaunchEdit,
   LaunchState,
+  ProjectActionQuery,
+  ProjectActionEdit,
+  ProjectActionState,
   ProjectChange,
   ProjectPreferences,
   HostPreferences,
@@ -347,6 +350,8 @@ export interface PitterClient {
     changeLaunchDetails(id: string, input: LaunchDetailEdit): Promise<LaunchDetails>
     launch(id: string, agent?: string, refresh?: boolean): Promise<LaunchState>
     changeLaunch(id: string, change: LaunchEdit): Promise<LaunchState>
+    projectAction(id: string, query: ProjectActionQuery): Promise<ProjectActionState>
+    changeAction(id: string, edit: ProjectActionEdit): Promise<ProjectActionState>
     projects(id: string): Promise<ProjectPreferences[]>
     changeProject(id: string, change: ProjectChange): Promise<ProjectPreferences>
     changeHost(id: string, change: HostPreferences): Promise<HostPreferenceState>
@@ -855,6 +860,9 @@ export function createHttpClient(
         ),
       changeLaunch: (id, change) =>
         call(`${host(id)}/launch-preferences`, { method: 'PATCH', body: JSON.stringify(change) }),
+      projectAction: (id, query) => call(`${host(id)}/project-preferences/action?${q(query)}`),
+      changeAction: (id, edit) =>
+        call(`${host(id)}/project-preferences/action`, { method: 'PATCH', body: JSON.stringify(edit) }),
       projects: (id) => call(`${host(id)}/project-preferences`),
       changeProject: (id, change) =>
         call(`${host(id)}/project-preferences`, { method: 'PATCH', body: JSON.stringify(change) }),

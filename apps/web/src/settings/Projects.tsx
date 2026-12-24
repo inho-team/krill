@@ -1,3 +1,4 @@
+import { ProjectActions } from './ProjectActions.js'
 import { projectReviewKeys, ProjectChange } from '@pitter/protocol'
 import type { ToolData, ProjectPreferences, ProjectValues } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
@@ -185,6 +186,16 @@ export function Projects({ client, id }: { client: PitterClient['settings']; id:
               ),
           )}
         </div>
+      )}
+      {project?.git && (
+        <ProjectActions
+          key={JSON.stringify([id, project.id])}
+          client={client}
+          id={project.id}
+          host={id}
+          busy={busy}
+          setBusy={save}
+        />
       )}
       {project &&
         (project.formatterAvailable ? (

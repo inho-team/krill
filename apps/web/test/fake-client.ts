@@ -582,6 +582,14 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         throw new Error('missing agent')
       },
       projects: async () => [],
+      projectAction: async () => ({ fields: {}, revision: 'a'.repeat(64), boundAgent: false, boundArgs: false }),
+      changeAction: async (_id, edit) => ({
+        fields: edit.fields,
+        revision: 'b'.repeat(64),
+        boundAgent: false,
+        boundArgs: false,
+      }),
+
       changeProject: async () => {
         throw new Error('missing project')
       },

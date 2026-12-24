@@ -6,6 +6,8 @@ import {
   LaunchAgent,
   LaunchDetailEdit,
   LaunchEdit,
+  ProjectActionQuery,
+  ProjectActionEdit,
   ProjectChange,
   HostPreferenceChange,
   DEFAULT_SETTINGS,
@@ -191,6 +193,32 @@ export function mountHostPreferenceRoutes(app: Hono, hosts: HostsService) {
     }
   })
   const path = '/api/v1/hosts/:id/project-preferences'
+  app.get(`${path}/action`, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const q = ProjectActionQuery.safeParse(c.req.query())
+    if (!q.success)
+      return c.json({ code: 'bad_request', message: '프로젝트와 작업을 확인하세요.' } satisfies ApiError, 400)
+    try {
+      const { conn, projects } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await projects.action(conn, q.data))
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
+  app.patch(`${path}/action`, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const edit = ProjectActionEdit.safeParse(await c.req.json().catch(() => null))
+    if (!edit.success)
+      return c.json({ code: 'bad_request', message: '작업 설정과 저장 확인을 점검하세요.' } satisfies ApiError, 400)
+    try {
+      const { conn, projects } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await projects.changeAction(conn, edit.data))
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
   app.get(path, async (c) => {
     try {
       const { conn, projects } = hosts.preferencesFor(c.req.param('id'))

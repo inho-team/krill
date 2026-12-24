@@ -242,6 +242,13 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       },
     },
     projectPreferences: {
+      action: async () => ({ fields: {}, revision: 'a'.repeat(64), boundAgent: false, boundArgs: false }),
+      changeAction: async (_id, edit) => ({
+        fields: edit.fields,
+        revision: 'b'.repeat(64),
+        boundAgent: false,
+        boundArgs: false,
+      }),
       list: async () => [],
       change: async () => {
         throw new Error('missing project')

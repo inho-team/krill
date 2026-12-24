@@ -1,3 +1,4 @@
+import { projectActionMethods } from './project-action.js'
 import { isDeepStrictEqual } from 'node:util'
 import { orcaDeviceTools } from './device-tools.js'
 import {
@@ -109,6 +110,7 @@ async function list(conn: OrcaConnection) {
   return projectRows(await readRepos(conn))
 }
 export const orcaProjectPreferences = {
+  ...projectActionMethods(readRepos),
   list,
   async change(conn: OrcaConnection, input: ProjectChange) {
     const { id, updates } = ProjectChange.parse(input)

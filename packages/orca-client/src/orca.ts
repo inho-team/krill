@@ -86,3 +86,11 @@ export {
   getTaskProjectPickerGroups,
 } from '../../../docs/references/orca/src/shared/work-items/task-repo-selection'
 export { getRepoExecutionHostId } from '../../../docs/references/orca/src/shared/execution-host/execution-host'
+export {
+  getCommitMessageAgentCapability,
+  getCommitMessageModel,
+  listCommitMessageAgentIds,
+  isNamingOnlyTextAgent,
+} from '../../../docs/references/orca/src/shared/source-control/ai/generation/commit-message-agent-spec'
+export { saveSourceControlAiActionModelChoice } from '../../../docs/references/orca/src/shared/source-control/ai/settings/source-control-ai-action-model-choice'
+export { getRepoCommitMessageModelDiscoveryHostKey } from '../../../docs/references/orca/src/shared/source-control/ai/generation/commit-message-host-key'

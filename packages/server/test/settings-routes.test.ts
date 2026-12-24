@@ -180,3 +180,35 @@ test('에이전트 실행 설정은 확인한 요청만 전달하고 기기 오�
   expect(await failure.text()).not.toContain('private-token')
   expect(logs.join('')).not.toContain('private-token')
 })
+
+test('프로젝트별 Git 작업 요청을 검증하고 명령을 캐시하지 않는다', async () => {
+  const { req } = await rig()
+  const h = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'test', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const path = '/api/v1/hosts/' + h.id + '/project-preferences/action'
+  const r = await req(path + '?id=one&action=commitMessage')
+  expect(r.status).toBe(200)
+  expect(r.headers.get('Cache-Control')).toBe('no-store')
+  const input = {
+    id: 'one',
+    action: 'commitMessage',
+    revision: 'a'.repeat(64),
+    fields: { commandInputTemplate: '{basePrompt}' },
+    confirmed: true,
+  }
+  const patch = (v: unknown) => req(path, { method: 'PATCH', body: JSON.stringify(v) })
+  for (const bad of [
+    { confirmed: false },
+    { fields: { launchPreferences: { permissionMode: 'full-access' } } },
+    { fields: { agentArgs: '\0' } },
+    { action: 'conversationName' },
+    { fields: { surface: 'chat' } },
+    { fields: { commandInputTemplate: '  ' } },
+  ]) {
+    expect((await patch({ ...input, ...bad })).status).toBe(400)
+  }
+  const saved = await patch(input)
+  expect(saved.headers.get('Cache-Control')).toBe('no-store')
+  expect(await saved.json()).toMatchObject({ fields: input.fields })
+})
