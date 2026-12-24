@@ -12,6 +12,7 @@ vi.mock('../src/rpc.js', async (orig) => {
     callOrcaRaw: async (_conn: unknown, method: string, params: Record<string, unknown>) => {
       calls.push({ method, params })
       if (drop) throw drop
+      if (typeof reply === 'function') return { id: 'x', ok: true, result: reply(params) }
       if (failOn === method) return { id: 'x', ok: false, error: { code: 'boom', message: '가득 참' } }
       return { id: 'x', ok: true, result: reply }
     },
@@ -19,6 +20,7 @@ vi.mock('../src/rpc.js', async (orig) => {
 })
 
 const {
+  agentModelCatalog,
   agentCommands,
   workspaceSkills,
   changeQueue,
@@ -476,4 +478,24 @@ test('세션이 없는 스킬 검색은 워크트리와 에이전트로 범위�
   expect(calls).toEqual([{ method: 'skills.discover', params: { worktreeId: 'w', agent: 'claude', compact: true } }])
   reply = { skills: [{ name: 'unfiltered' }] }
   await expect(workspaceSkills({}, 'w', 'codex')).rejects.toThrow()
+})
+
+test('모델을 조회 중인 호스트에서만 같은 워크트리의 최종 목록을 기다린다', async () => {
+  const catalog = { origin: 'probe', models: [{ id: 'opus' }] }
+  reply = ({ waitForListing }: { waitForListing?: boolean }) =>
+    waitForListing ? catalog : { origin: 'unknown', listingInProgress: true }
+  expect(await agentModelCatalog({}, 'claude', 'work')).toMatchObject([{ id: 'opus' }])
+  const params = { agent: 'claude', worktree: 'id:work' }
+  expect(calls.map((c) => c.params)).toEqual([params, { ...params, waitForListing: true }])
+  reply = catalog
+  await agentModelCatalog({}, 'claude', 'work')
+  expect(calls).toHaveLength(3)
+})
+test('기다리던 목록을 읽지 못해도 앞서 받은 모델을 유지한다', async () => {
+  reply = ({ waitForListing }: { waitForListing?: boolean }) => {
+    if (waitForListing) throw new Error('timeout')
+    return { origin: 'probe', models: [{ id: 'opus' }], listingInProgress: true }
+  }
+  expect(await agentModelCatalog({}, 'claude', 'work')).toMatchObject([{ id: 'opus' }])
+  expect(calls).toHaveLength(2)
 })

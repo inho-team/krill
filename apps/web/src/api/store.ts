@@ -578,7 +578,26 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     set({ tabs: [...state.tabs, tab], activeTabId: tab.id })
   }
 
+  const readOptions = async (tab: Pick<AgentTab, 'hostId' | 'agent' | 'sessionId' | 'worktreeId'>) => {
+    const reqId = newId('req')
+    if (state.disconnected) throw new Error('서버에 다시 연결하고 있습니다.')
+    const answer = request(reqId)
+    client.send({
+      v: 1,
+      type: 'agent.options',
+      reqId,
+      hostId: tab.hostId,
+      ...(tab.sessionId
+        ? { sessionId: tab.sessionId, agent: tab.agent }
+        : { agent: tab.agent, ...(tab.worktreeId ? { worktreeId: tab.worktreeId } : {}) }),
+    })
+    const m = await answer
+    if (m.type !== 'agent.optionsResult') throw new Error('모델 목록을 확인할 수 없습니다.')
+    return m
+  }
   const api = {
+    workspaceModels: async (ref: WorktreeRef, agent: string) => (await readOptions({ ...ref, agent })).models,
+
     get: () => state,
     subscribe: (l: () => void) => {
       listeners.add(l)
@@ -1500,20 +1519,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     agentOptions: async (tabId: string): Promise<AgentOptions> => {
       const tab = agentTab(tabId)
       if (!tab) return { models: [], current: {}, permissionModes: [] }
-      const reqId = newId('req')
-      if (state.disconnected) throw new Error('서버에 다시 연결하고 있습니다.')
-      const answer = request(reqId)
-      client.send({
-        v: 1,
-        type: 'agent.options',
-        reqId,
-        hostId: tab.hostId,
-        ...(tab.sessionId
-          ? { sessionId: tab.sessionId, agent: tab.agent }
-          : { agent: tab.agent, ...(tab.worktreeId ? { worktreeId: tab.worktreeId } : {}) }),
-      })
-      const m = await answer
-      if (m.type !== 'agent.optionsResult') return { models: [], current: {}, permissionModes: [] }
+      const m = await readOptions(tab)
       const current = tab.sessionId
         ? m.current
         : {

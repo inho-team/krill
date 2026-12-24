@@ -362,6 +362,7 @@ export const ko: Record<MessageKey, string> = {
   'term.attention': '터미널에서 대기 중인 요청을 확인하세요.',
   'term.changed': '세션이 바뀌었습니다. 터미널로 돌아가서 확인하세요.',
   'term.readFailed': '대화 기록을 불러오지 못했습니다.',
+  'term.checkModel': '모델 변경을 확인하고 있습니다.',
   'term.typeOption': '터미널에서 커서 앞의 입력을 지우고 명령을 실행합니다. 채팅 초안은 유지됩니다.',
   'term.pasteOption': '터미널 입력 줄이 비어 있는지 확인하세요. 채팅 초안은 유지됩니다.',
   'term.openOption': '터미널에서 {command} 열기',

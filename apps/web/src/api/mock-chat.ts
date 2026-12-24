@@ -2,6 +2,7 @@ import type { AgentImage, AgentItem, AgentPart, AgentQueue, AgentVisual, QueuedM
 
 /** 화면 시험용 대화. 주소의 chat= 값으로 고른다. 없으면 시안의 견본 대화를 쓴다. */
 export type MockChat = {
+  claudeTerminal?: boolean
   terminalOutput?: string
   live?: 'live' | 'live-end'
   promptSuggestion?: { id: string; text: string }
@@ -220,6 +221,7 @@ export function mockImage(index: number): AgentImage {
 }
 
 export function mockChat(kind: string | null): MockChat | undefined {
+  if (kind === 'claude-terminal') return { claudeTerminal: true, working: false, items: [user] }
   if (kind === 'compare')
     return {
       working: false,

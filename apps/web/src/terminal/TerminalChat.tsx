@@ -1,3 +1,5 @@
+import { ModelMenu } from '../agent/ModelMenu.js'
+import { useClaudeModels, useModelConfirmation } from './claude-options.js'
 import { Popover, popButton } from '../agent/Popover.js'
 import { Composer, useComposerDraft, type ComposerHandle } from '../agent/Composer.js'
 import { revealMessage } from '../agent/reply.js'
@@ -177,14 +179,33 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     setFiles,
     setReply,
   ])
+  const { checking, observeModel } = useModelConfirmation(
+    store,
+    hostId,
+    terminalId,
+    open && active && !offline && !problem ? target?.sessionId : undefined,
+    view?.model,
+  )
   const blocked =
-    failed === 'delivery' || offline || !active || !view || !!problem || sending || view.status === 'attention'
+    checking ||
+    failed === 'delivery' ||
+    offline ||
+    !active ||
+    !view ||
+    !!problem ||
+    sending ||
+    view.status === 'attention'
   const send = async (text: string, files: File[]) => {
     if (!target || !open || blocked || sendingRef.current || (!text.trim() && !files.length)) return false
     sendingRef.current = true
     setSending(true)
     setFailed(false)
+    const finish =
+      target.agent === 'claude' && !files.length && /^\/model\s+\S+$/.test(text.trim())
+        ? observeModel(() => setOpen(false))
+        : undefined
     let requested = false
+    let accepted = false
     try {
       const ids = await Promise.all(files.map(async (file) => (await store.client.holdFile(file)).id))
       if (!mounted.current) return false
@@ -199,12 +220,14 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
         setProblem('changed')
         return false
       }
+      accepted = true
       refresh((n) => n + 1)
       return true
     } catch {
       setFailed(requested ? 'delivery' : 'upload')
       return false
     } finally {
+      finish?.(accepted)
       sendingRef.current = false
       setSending(false)
     }
@@ -213,7 +236,13 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     open && active && !offline && !problem
       ? (worktreeOf(store.get(), hostId, terminalId)?.worktreeId ?? pane.worktreeId)
       : undefined
+  const claude = target?.agent === 'claude' && !!target.commands?.some((c) => c.name === 'model' && c.opensInTerminal)
+  const models = useClaudeModels(store, hostId, claude ? worktreeId : undefined)
   return {
+    claude,
+    models,
+    worktreeId,
+    checking,
     picker: {
       agent: target?.agent ?? '',
       ...(open && active && !offline && !problem && target?.commands ? { builtins: target.commands } : {}),
@@ -268,6 +297,7 @@ export function TerminalChat({
   const box = useRef<ComposerHandle>(null)
   const { target, open, view, draft, problem, history } = chat
   const [option, setOption] = useState<'model' | 'permissions' | null>(null)
+  const { claude, models } = chat
   const earlier = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const root = scroller.current
@@ -337,8 +367,30 @@ export function TerminalChat({
   const name = engineOf(target.agent).name
   const supports = (key: 'model' | 'permissions') =>
     target.commands?.some((c) => c.name === key && c.opensInTerminal) ?? false
+  const pick = async (key: 'model' | 'effort', value: string) => {
+    if (!view || view.status !== 'idle' || chat.blocked || !claude) return
+    setOption(null)
+    if (view[key] === value) return
+    await chat.send('/' + key + ' ' + value, [])
+    box.current?.focus()
+  }
   const menu = (key: 'model' | 'permissions') =>
-    option === key && supports(key) ? (
+    key === 'model' &&
+    option === 'model' &&
+    claude &&
+    chat.worktreeId &&
+    models?.length !== 0 &&
+    !chat.blocked &&
+    view?.status === 'idle' ? (
+      <ModelMenu
+        terminal
+        agent="claude"
+        models={models}
+        current={view}
+        onPick={pick}
+        onDismiss={() => setOption(null)}
+      />
+    ) : option === key && supports(key) ? (
       <Popover
         label={t(key === 'model' ? 'agent.model' : 'agent.permissions')}
         width="min(248px, 100%)"
@@ -449,6 +501,8 @@ export function TerminalChat({
               <div role="alert">{t(problem === 'changed' ? 'term.changed' : 'term.readFailed')}</div>
             ) : chat.failed ? (
               <div role="alert">{t(chat.failed === 'upload' ? 'term.uploadFailed' : 'term.sendFailed')}</div>
+            ) : chat.checking ? (
+              <div role="status">{t('term.checkModel')}</div>
             ) : view?.status === 'attention' ? (
               <div role="status">{t('term.attention')}</div>
             ) : null}
@@ -464,7 +518,7 @@ export function TerminalChat({
               voice={chat.voice}
               fixedModel={!supports('model')}
               terminalPermissions={supports('permissions')}
-              modelLabel={view?.model ?? name}
+              modelLabel={models?.find((m) => m.id === view?.model)?.label ?? view?.model ?? name}
               {...(view?.effort ? { effortLabel: view.effort } : {})}
               modelMenu={menu('model')}
               permissionMenu={menu('permissions')}

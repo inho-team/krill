@@ -362,6 +362,7 @@ export const en = {
   'term.attention': 'Check the terminal for a pending request.',
   'term.changed': 'This session changed. Return to the terminal before sending.',
   'term.readFailed': 'Could not load the transcript.',
+  'term.checkModel': 'Checking the model change…',
   'term.typeOption': 'This clears terminal input before the cursor and runs the command. Your chat draft stays here.',
   'term.pasteOption': 'Check that the terminal input is empty. Your chat draft stays here.',
   'term.openOption': 'Open {command} in terminal',

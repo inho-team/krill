@@ -416,9 +416,16 @@ export async function agentModelCatalog(
   agent: string,
   worktreeId: string,
 ): Promise<AgentModel[]> {
-  const r = await call(conn, 'agentSession.modelCatalog', { agent, worktree: `id:${worktreeId}` })
-  if (r.origin === 'unknown' || r.models === undefined) return []
-  return parseModels('agentSession.modelCatalog', r.models)
+  const method = 'agentSession.modelCatalog'
+  const params = { agent, worktree: `id:${worktreeId}` }
+  const first = await call(conn, method, params)
+  // 목록을 만들고 있다고 알린 호스트만 기다리기 옵션을 지원한다. 기다리는 중 실패해도 이미 받은 목록은 유지한다.
+  if (first.listingInProgress === true) {
+    const latest = await call(conn, method, { ...params, waitForListing: true }).catch(() => undefined)
+    if (latest && latest.origin !== 'unknown' && latest.models !== undefined) return parseModels(method, latest.models)
+  }
+  if (first.origin === 'unknown' || first.models === undefined) return []
+  return parseModels(method, first.models)
 }
 
 /** provider와 메모리만 닫는다(기록은 orca에 남는다). */

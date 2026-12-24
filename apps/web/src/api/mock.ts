@@ -402,6 +402,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
   const listeners = new Set<(m: ServerMessage) => void>()
   let n = 10
   const watches = new Map<string, ReturnType<typeof setTimeout>>()
+  const terminalOptions = new Map<string, { model: string; effort: string }>()
   const heldNames = new Map<string, string>()
   const terminalChats = new Map<string, AgentItem[]>()
   let queue = chat?.queue
@@ -833,6 +834,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
               ],
             },
             { id: 'sonnet', label: 'Sonnet 5.5', isDefault: false, efforts: [] },
+            ...(chat?.claudeTerminal ? [{ id: 'haiku', label: 'Haiku', isDefault: false, efforts: [] }] : []),
           ],
           current: { model: 'opus', effort: 'medium', permissionMode: permission },
           permissionModes: ['ask', 'accept-edits', 'auto', 'full-access'],
@@ -944,6 +946,15 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       if (m.type === 'terminal.chat') {
         const { hostId, terminalId, reqId, action } = m
         const key = JSON.stringify([hostId, terminalId])
+        const options = terminalOptions.get(key) ?? { model: 'opus', effort: 'medium' }
+        if (chat?.claudeTerminal && action.kind === 'send') {
+          if (action.text === '/model haiku') terminalOptions.set(key, { ...options, model: 'haiku' })
+          if (action.text === '/model sonnet') {
+            for (const data of ['Switch\x1b[2Cmodel?', 'This conversation is cached for the current model'])
+              emit({ v: 1, type: 'terminal.data', hostId, terminalId, data })
+          }
+          if (action.text.startsWith('/effort ')) terminalOptions.set(key, { ...options, effort: action.text.slice(8) })
+        }
         const items = terminalChats.get(key) ?? chat?.items ?? []
         const end = action.kind === 'read' ? (action.cursor?.beforeOffset ?? items.length) : items.length
         const start = Math.max(0, end - (chat?.paged ?? items.length))
@@ -969,13 +980,15 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
               ? {
                   sessionId: key,
                   incarnation: 'mock',
-                  agent: 'codex',
+                  agent: chat.claudeTerminal ? 'claude' : 'codex',
                   status: 'idle',
                   ...(action.kind === 'probe'
                     ? {
                         commands: [
                           { kind: 'command' as const, name: 'model', opensInTerminal: true as const },
-                          { kind: 'command' as const, name: 'permissions', opensInTerminal: true as const },
+                          ...(chat.claudeTerminal
+                            ? []
+                            : [{ kind: 'command' as const, name: 'permissions', opensInTerminal: true as const }]),
                           { kind: 'command' as const, name: 'status', opensInTerminal: true as const },
                           { kind: 'command' as const, name: 'review', opensInTerminal: true as const },
                         ],
@@ -983,8 +996,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
                     : {}),
                   ...(action.kind === 'read'
                     ? {
-                        model: 'example-model',
-                        effort: 'high',
+                        ...(chat.claudeTerminal ? options : { model: 'example-model', effort: 'high' }),
                         items: items.slice(start, end),
                         ...(chat?.paged ? { source: 'a'.repeat(64), beforeOffset: start || undefined } : {}),
                       }
