@@ -100,3 +100,9 @@ test('저장소 그룹: 저장소의 그룹 id와 그룹 목록을 읽는다', (
   ])
   expect(() => parseProjectGroups({ groups: [{ id: 'g1' }] })).toThrow(/projectGroup\.list/)
 })
+
+test('일반 폴더만 Git 도구에서 제외한다', () => {
+  const repo = { id: 'f', path: '/test/f' }
+  expect(parseRepos({ repos: [{ ...repo, kind: 'folder' }] })[0]?.folderOnly).toBe(true)
+  expect(parseRepos({ repos: [{ ...repo, kind: 'git' }] })[0]?.folderOnly).toBeUndefined()
+})

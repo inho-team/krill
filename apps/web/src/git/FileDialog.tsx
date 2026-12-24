@@ -15,7 +15,8 @@ export function FileDialog(p: {
   worktree: WorktreeRef
   task: FileTask
   /** 바꾼 뒤(결과를 모를 때도) 파일 목록을 다시 읽는다. */
-  onChanged(): void
+  onChanged(created?: string): void
+  stillSelected?(): boolean
   onClose(): void
 }) {
   const { t } = useI18n()
@@ -44,6 +45,7 @@ export function FileDialog(p: {
 
   const run = async () => {
     if (!ready) return
+    if (p.stillSelected && !p.stillSelected()) return p.onClose()
     const { files } = store.client
     const at = { worktree: worktreeId }
     setBusy(true)
@@ -61,11 +63,12 @@ export function FileDialog(p: {
         if (op === 'rename') store.moveFiles(worktree, path, to.data)
         // 빈 파일은 바로 쓸 수 있게 편집기로 연다.
         else {
+          if (p.stillSelected && !p.stillSelected()) return
           const id = store.openFile(worktree, to.data)
           void files.read(hostId, worktreeId, to.data).then((f) => store.editFile(id, f), store.notify)
         }
       }
-      p.onChanged()
+      p.onChanged(op === 'new' && to.success ? to.data : undefined)
       p.onClose()
     } catch (e) {
       p.onChanged()

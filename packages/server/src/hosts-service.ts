@@ -173,6 +173,7 @@ export class HostsService extends EventEmitter {
     const tree: TreeRepo[] = shown.map((r) => ({
       id: r.id,
       name: r.name,
+      ...(r.folderOnly ? { folderOnly: true as const } : {}),
       ...groupOf(groups, r.groupId),
       worktrees: worktrees
         .filter((w) => w.repoId === r.id)

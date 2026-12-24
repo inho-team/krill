@@ -9,7 +9,7 @@ async function openMember(page: Page, width: number) {
   }
   // 좁은 창의 왼쪽 패널은 서랍이라 레일에서 연다.
   if (width === 820) await page.getByRole('navigation').getByRole('button', { name: 'Bots' }).click()
-  else await page.getByRole('tab', { name: /^Bots/ }).click()
+  else await page.getByRole('button', { name: 'Bots', exact: true }).click()
   await page.locator('[data-member="m1"] button').first().click()
 }
 
@@ -17,7 +17,7 @@ async function openMember(page: Page, width: number) {
 test('에이전트 탭이 시안 수치와 같다', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.goto('/?mock=1&lang=en')
-  await page.getByRole('tab', { name: /^Bots/ }).click()
+  await page.getByRole('button', { name: 'Bots', exact: true }).click()
   // 견본 세션 a1은 팀원 서하에 묶여 있다.
   await page.locator('[data-member="m1"] button').first().click()
   await expect(page.locator('[data-item="tool"]')).toBeVisible()
@@ -44,7 +44,7 @@ test('에이전트 탭이 시안 수치와 같다', async ({ page }) => {
 
 test('넓은 표와 코드는 안에서 스크롤하고 채팅은 옆으로 밀리지 않는다', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko&chat=markdown')
-  await page.getByRole('tab').filter({ hasText: /Bots/ }).first().click()
+  await page.getByRole('button', { name: 'Bots', exact: true }).click()
   await page.locator('[data-member="m1"] button').first().click()
   await expect(page.locator('.md strong')).toHaveText('서울(본사)')
   const size = (sel: string) =>
@@ -63,7 +63,7 @@ test('넓은 표와 코드는 안에서 스크롤하고 채팅은 옆으로 밀�
 
 test('도구는 한 줄로 접히고, 긴 문장 표는 본문 폭을 채우며, 코드는 고정폭 글꼴이다', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko&chat=work')
-  await page.getByRole('tab', { name: /^Bots/ }).click()
+  await page.getByRole('button', { name: 'Bots', exact: true }).click()
   await page.locator('[data-member="m1"] button').first().click()
   const run = page.locator('[data-item="tool-run"]')
   await expect(run).toHaveCount(1)

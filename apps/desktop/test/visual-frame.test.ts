@@ -54,7 +54,7 @@ test('그림의 틀은 다른 주소로 가지 못하고, 그림은 그대로 �
       Object.assign(window, { pitterMockVisual: { ok: true, html, isolated: false, links: [] } })
     }, visual)
     await win.goto(`${home}/?mock=1&lang=ko&chat=attack`)
-    await win.getByRole('tab', { name: /^Bots/ }).click()
+    await win.locator('.rail').getByRole('button', { name: /^Bots/ }).click()
     await win.locator('[data-member="m1"] button').first().click()
     await win.waitForSelector('iframe')
     await win.waitForTimeout(1200)

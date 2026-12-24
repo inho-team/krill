@@ -14,10 +14,13 @@ function load(): Set<string> {
 /** 접은 줄. 이 기기에 기억한다. */
 export function useClosedRows() {
   const [closed, setClosed] = useState(load)
-  const toggle = useCallback((k: string) => {
+  const change = useCallback((keys: string[], value?: boolean) => {
     setClosed((old) => {
       const next = new Set(old)
-      if (!next.delete(k)) next.add(k)
+      for (const k of keys) {
+        if (value ?? !next.has(k)) next.add(k)
+        else next.delete(k)
+      }
       try {
         localStorage.setItem(KEY, JSON.stringify([...next]))
       } catch {
@@ -26,7 +29,7 @@ export function useClosedRows() {
       return next
     })
   }, [])
-  return { closed, toggle }
+  return { closed, toggle: (k: string) => change([k]), change }
 }
 
 /** 줄 앞의 연결선. `rails`는 위 단계마다 선이 아래로 이어지는지, `last`는 형제 중 마지막인지. */
@@ -35,9 +38,9 @@ export type Guide = { rails: boolean[]; last: boolean }
 /** 아래 단계에 넘길 선. */
 export const under = (g: Guide): boolean[] => [...g.rails, !g.last]
 
-const STEP = 14
+const STEP = 18
 /** 더 깊은 자식은 이름이 보이도록 들여쓰기를 멈춘다. */
-const MAX_STEPS = 6
+const MAX_STEPS = 4
 
 export function Guides({ rails, last }: Guide) {
   const cells = [...rails.slice(0, MAX_STEPS - 1), !last]

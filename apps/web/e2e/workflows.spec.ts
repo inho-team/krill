@@ -19,7 +19,7 @@ test.beforeAll(async ({ browser }) => {
 test.afterAll(async () => {
   // 고친 채 열린 편집기는 Esc 한 번에 버릴지 묻고, 두 번째에 닫힌다.
   for (let i = 0; i < 2 && (await page.getByRole('dialog').count()); i++) await page.keyboard.press('Escape')
-  await page.getByRole('tab', { name: /^Bots/ }).click()
+  await page.getByRole('button', { name: 'Bots', exact: true }).click()
   const row = page.locator('[data-member]', { hasText: NAME })
   // 워크플로우가 만든 팀원 세션을 열어 닫는다.
   if (await row.count()) {
@@ -56,7 +56,7 @@ test('create a member and a team whose default space is the test worktree, then 
   await expect(page.locator('[data-kind="worktree"]', { hasText: 'krill-conf-' }).first()).toBeVisible({
     timeout: 20_000,
   })
-  await page.getByRole('tab', { name: /^Bots/ }).click()
+  await page.getByRole('button', { name: 'Bots', exact: true }).click()
   await page.getByRole('button', { name: 'Add bot' }).click()
   const m = page.getByRole('dialog', { name: 'New bot' })
   await m.getByLabel('Name').fill(NAME)
@@ -103,7 +103,7 @@ test('test run asks the member, waits for it to finish and then alerts', async (
   await page.screenshot({ path: '/tmp/krill-b7-workflows-e2e.png' })
   await dlg.getByRole('button', { name: 'Close' }).click()
   // 워크플로우가 만든 팀원 세션에 실제 답(PONG)이 있다.
-  await page.getByRole('tab', { name: /^Bots/ }).click()
+  await page.getByRole('button', { name: 'Bots', exact: true }).click()
   await page.locator('[data-member]', { hasText: NAME }).locator('button').first().click()
   await expect(page.locator('[data-item="answer"]').filter({ hasText: 'PONG' }).first()).toBeVisible({
     timeout: 30_000,

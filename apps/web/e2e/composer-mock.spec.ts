@@ -7,7 +7,7 @@ test.use({
 })
 test('파일을 끌어 놓고, 권한을 바꾸고, 마이크로 들은 말을 넣는다', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko')
-  await page.getByRole('tab').filter({ hasText: /Bots/ }).first().click()
+  await page.getByRole('button', { name: 'Bots', exact: true }).click()
   await page.locator('[data-member="m1"] button').first().click()
   const composer = page.locator('[data-composer]')
   const drop = await page.evaluateHandle(() => {

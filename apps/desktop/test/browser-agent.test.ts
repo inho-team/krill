@@ -377,7 +377,10 @@ test('에이전트가 만든 공간을 krill 화면에서 보고 끝낸다', asy
   const s = await space('/form')
   const win = await app.firstWindow()
   expect(await win.getByRole('img', { name: '양식' }).count()).toBe(0)
-  await win.getByRole('tab', { name: /스페이스|Spaces/ }).click()
+  await win
+    .locator('.rail')
+    .getByRole('button', { name: /스페이스|Spaces/ })
+    .click()
   await win
     .getByRole('group', { name: /브라우저 공간|Browser spaces/ })
     .getByText('시험')

@@ -63,9 +63,9 @@ test('서랍은 닫힌 채 시작하고 헤더 버튼으로 연다', async () =>
 test('터미널을 열면 닫히고, 패널 안의 탭을 바꾸면 그대로다', async () => {
   const { store } = await rig()
   openLeft()
-  fireEvent.click(screen.getByRole('tab', { name: /^Bots/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Bots' }))
   expect(screen.getByRole('dialog')).toBeTruthy()
-  fireEvent.click(screen.getByRole('tab', { name: /^Spaces/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Spaces' }))
   fireEvent.click(screen.getByRole('button', { name: /zsh/ }))
   expect(store.get().tabs).toHaveLength(1)
   expect(screen.queryByRole('dialog')).toBeNull()
@@ -138,4 +138,32 @@ test('서랍 위 대화 상자가 떠 있으면 Escape가 서랍을 닫지 않�
   expect(screen.getAllByRole('dialog')).toHaveLength(2)
   fireEvent.keyDown(window, { key: 'Escape' })
   expect(screen.getByRole('dialog', { name: 'Left panel' })).toBeTruthy()
+})
+
+test('일반 폴더에서는 Git과 PR을 숨기고 파일만 읽는다', async () => {
+  setWidth(1440)
+  const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: [{ ...sampleTree[0]!, folderOnly: true }] } })
+  const store = createPitterStore(fake.client)
+  render(
+    <I18nProvider lang="en">
+      <App store={store} version="0" renderTab={() => null} />
+    </I18nProvider>,
+  )
+  await settle()
+  act(() => store.selectWorktree({ hostId: 'h1', worktreeId: 'wt-main' }))
+  await settle()
+  expect(screen.queryByRole('tab', { name: /^Git|^Checks/ })).toBeNull()
+  expect(fake.reads).toContain('list:')
+  expect(fake.reads.some((r) => r.startsWith('status:'))).toBe(false)
+})
+
+test('다른 워크트리를 선택하면 열린 파일 쓰기 창이 닫힌다', async () => {
+  const { store } = await rig(1440)
+  act(() => store.selectWorktree({ hostId: 'h1', worktreeId: 'wt-main' }))
+  await settle()
+  fireEvent.click(screen.getByRole('button', { name: /^New file/i }))
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  act(() => store.selectWorktree({ hostId: 'h1', worktreeId: 'wt-tabs' }))
+  await settle()
+  expect(screen.queryByRole('dialog')).toBeNull()
 })

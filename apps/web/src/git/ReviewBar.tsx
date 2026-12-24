@@ -36,7 +36,8 @@ function why(t: Translate, s: ReviewStatus): string {
   return s.block ? t(`pr.block.${s.block}`) : t('pr.none')
 }
 
-function ReviewBar({
+export function ReviewBar({
+  checksOnly,
   store,
   worktree,
   git,
@@ -44,7 +45,7 @@ function ReviewBar({
   touch = false,
   commitField,
   onOpened,
-}: Props & { status: GitStatus }) {
+}: Props & { status: GitStatus; checksOnly?: boolean }) {
   const { t } = useI18n()
   const { status, checks, error, loading, refresh, restarted } = useReview(store.client, worktree, at)
   const [creating, setCreating] = useState<ReviewStatus>()
@@ -173,7 +174,7 @@ function ReviewBar({
           {t('pr.failed', { message: error })}
         </span>
       )}
-      {status && !pr && status.block !== 'unsupported_provider' && status.block !== 'default_branch' && (
+      {!checksOnly && status && !pr && status.block !== 'unsupported_provider' && status.block !== 'default_branch' && (
         <div style={{ display: 'flex' }}>{action(status)}</div>
       )}
       {pr && (pr.state === 'open' || pr.state === 'draft') && (

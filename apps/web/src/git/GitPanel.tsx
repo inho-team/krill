@@ -120,7 +120,10 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, conf
   }
 
   return (
-    <div data-panel="git" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div
+      data-panel="git"
+      style={{ padding: touch ? 16 : 12, display: 'flex', flexDirection: 'column', gap: touch ? 14 : 10 }}
+    >
       {/* ① 브랜치·Pull·Push */}
       <div style={{ position: 'relative', display: 'flex', gap: 8 }}>
         <button
@@ -204,9 +207,7 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, conf
           />
         )}
       </div>
-
       {conflict?.({ git, run, busy })}
-
       {/* ② 동작 칩 */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         <button style={chip} disabled={busy} onClick={() => void run({ op: 'fetch' })}>
@@ -224,93 +225,7 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, conf
           {result.text}
         </div>
       )}
-
       {review?.(git)}
-
-      {/* ③ 커밋 그래프 머리 */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span style={{ fontSize: 12, fontWeight: 600 }}>{t('git.graph')}</span>
-        <span style={{ flex: 1 }} />
-        <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
-          {t('git.allBranches')} ▾
-        </span>
-      </div>
-
-      {/* ④ 커밋 그래프 */}
-      {history && (
-        <CommitGraph
-          commits={history.commits}
-          unpushed={status.ahead}
-          selected={selected}
-          onSelect={setSelected}
-          {...(touch ? { rowHeight: 44 } : {})}
-        />
-      )}
-
-      {/* ⑤ 선택 커밋 카드 */}
-      <div
-        style={{
-          borderRadius: 8,
-          border: '1px solid var(--line2)',
-          background: 'var(--surface)',
-          padding: 12,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 8,
-        }}
-      >
-        <div style={{ fontSize: 11.5, display: 'flex', gap: 6, minWidth: 0 }}>
-          {commit ? (
-            <>
-              <span className="mono" style={{ color: 'var(--hash)', flex: 'none' }}>
-                {commit.shortId}
-              </span>
-              <span
-                style={{ color: 'var(--text3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-              >
-                {commit.subject}
-              </span>
-            </>
-          ) : (
-            <span style={{ color: 'var(--muted)' }}>{t('git.pickCommit')}</span>
-          )}
-        </div>
-        {commit && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            <Chip
-              label={t('git.checkout')}
-              tip={t('git.checkoutTip')}
-              onClick={() => void run({ op: 'checkout', commitId: commit.id })}
-            />
-            <Chip
-              label={t('git.cherryPick')}
-              tip={t('git.cherryPickTip', { branch: branchName })}
-              onClick={() => void run({ op: 'cherryPick', commitId: commit.id })}
-            />
-            <Chip
-              label={t('git.rebaseHere')}
-              tip={remoteRef ? t('git.rebaseHereTip', { base: remoteRef }) : t('git.rebaseNeedsRemote')}
-              onClick={remoteRef ? () => void run({ op: 'rebaseOnto', base: remoteRef }) : undefined}
-            />
-            <Chip
-              label={t('git.revert')}
-              tip={t('git.revertTip')}
-              onClick={() => void run({ op: 'revert', commitId: commit.id })}
-            />
-            <Chip
-              label={t('git.createBranch')}
-              tip={t('git.createBranchTip')}
-              onClick={() => {
-                const name = `branch-${commit.shortId}`
-                void run({ op: 'createBranch', name, startPoint: commit.id })
-              }}
-            />
-            <Chip label={t('git.tag')} tip={t('git.notInOrca')} />
-            <Chip label={t('git.reset')} tip={t('git.notInOrca')} />
-          </div>
-        )}
-      </div>
-
       {/* ⑥ 변경·커밋 */}
       <ChangesTabs compare={compare} onChange={setCompare} touch={touch} />
       {compare && (
@@ -361,25 +276,36 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, conf
       )}
       {!compare && status.changes.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column' }}>
-          {status.changes.map((c) => {
-            const on = c.area === 'staged'
+          {(['staged', 'unstaged'] as const).map((area) => {
+            const group = status.changes.filter((c) => (area === 'staged' ? c.area === 'staged' : c.area !== 'staged'))
+            if (!group.length) return null
             return (
-              <ChangeRow
-                key={`${c.area}:${c.path}`}
-                change={c}
-                touch={touch}
-                lead={
-                  <input
-                    type="checkbox"
-                    aria-label={c.path}
-                    checked={on}
-                    disabled={busy || !!c.conflict}
-                    onChange={() => void run({ op: on ? 'unstage' : 'stage', paths: [c.path] })}
-                  />
-                }
-                onOpen={() => onOpenDiff(c.path, { staged: on })}
-                onDiscard={c.conflict ? undefined : () => setDiscarding({ first: c })}
-              />
+              <section key={area} data-area={area}>
+                <h4 style={{ fontSize: 11, color: 'var(--muted)', margin: '6px 0' }}>
+                  {t(area === 'staged' ? 'panel.staged' : 'panel.unstaged')} · {group.length}
+                </h4>
+                {group.map((c) => {
+                  const on = c.area === 'staged'
+                  return (
+                    <ChangeRow
+                      key={`${c.area}:${c.path}`}
+                      change={c}
+                      touch={touch}
+                      lead={
+                        <input
+                          type="checkbox"
+                          aria-label={c.path}
+                          checked={on}
+                          disabled={busy || !!c.conflict}
+                          onChange={() => void run({ op: on ? 'unstage' : 'stage', paths: [c.path] })}
+                        />
+                      }
+                      onOpen={() => onOpenDiff(c.path, { staged: on })}
+                      onDiscard={c.conflict ? undefined : () => setDiscarding({ first: c })}
+                    />
+                  )
+                })}
+              </section>
             )
           })}
         </div>
@@ -472,6 +398,87 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, conf
         >
           {t('git.commitPush')}
         </button>
+      </div>{' '}
+      {/* ③ 커밋 그래프 머리 */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ fontSize: 12, fontWeight: 600 }}>{t('git.graph')}</span>
+        <span style={{ flex: 1 }} />
+        <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+          {t('git.allBranches')} ▾
+        </span>
+      </div>
+      {/* ④ 커밋 그래프 */}
+      {history && (
+        <CommitGraph
+          commits={history.commits}
+          unpushed={status.ahead}
+          selected={selected}
+          onSelect={setSelected}
+          {...(touch ? { rowHeight: 44 } : {})}
+        />
+      )}
+      {/* ⑤ 선택 커밋 카드 */}
+      <div
+        style={{
+          borderRadius: 8,
+          border: '1px solid var(--line2)',
+          background: 'var(--surface)',
+          padding: 12,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 8,
+        }}
+      >
+        <div style={{ fontSize: 11.5, display: 'flex', gap: 6, minWidth: 0 }}>
+          {commit ? (
+            <>
+              <span className="mono" style={{ color: 'var(--hash)', flex: 'none' }}>
+                {commit.shortId}
+              </span>
+              <span
+                style={{ color: 'var(--text3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+              >
+                {commit.subject}
+              </span>
+            </>
+          ) : (
+            <span style={{ color: 'var(--muted)' }}>{t('git.pickCommit')}</span>
+          )}
+        </div>
+        {commit && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <Chip
+              label={t('git.checkout')}
+              tip={t('git.checkoutTip')}
+              onClick={() => void run({ op: 'checkout', commitId: commit.id })}
+            />
+            <Chip
+              label={t('git.cherryPick')}
+              tip={t('git.cherryPickTip', { branch: branchName })}
+              onClick={() => void run({ op: 'cherryPick', commitId: commit.id })}
+            />
+            <Chip
+              label={t('git.rebaseHere')}
+              tip={remoteRef ? t('git.rebaseHereTip', { base: remoteRef }) : t('git.rebaseNeedsRemote')}
+              onClick={remoteRef ? () => void run({ op: 'rebaseOnto', base: remoteRef }) : undefined}
+            />
+            <Chip
+              label={t('git.revert')}
+              tip={t('git.revertTip')}
+              onClick={() => void run({ op: 'revert', commitId: commit.id })}
+            />
+            <Chip
+              label={t('git.createBranch')}
+              tip={t('git.createBranchTip')}
+              onClick={() => {
+                const name = `branch-${commit.shortId}`
+                void run({ op: 'createBranch', name, startPoint: commit.id })
+              }}
+            />
+            <Chip label={t('git.tag')} tip={t('git.notInOrca')} />
+            <Chip label={t('git.reset')} tip={t('git.notInOrca')} />
+          </div>
+        )}
       </div>
     </div>
   )

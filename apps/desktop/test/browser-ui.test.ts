@@ -132,7 +132,10 @@ test('에이전트 공간을 화면에서 가져와 조작하고 돌려준다', 
     agents.login(id, '127.0.0.1')
     return id
   }, `${site.url}/login?as=agent`)
-  await win.getByRole('tab', { name: /^Spaces/ }).click()
+  await win
+    .locator('.rail')
+    .getByRole('button', { name: /^Spaces/ })
+    .click()
   await win.getByRole('group', { name: 'Browser spaces' }).getByText('Check sign-in').click()
   const pane = win.getByRole('region', { name: 'Check sign-in' })
   const state = () => app.evaluate(() => globalThis.pitterBrowser.snapshot().spaces[0]?.state)

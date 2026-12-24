@@ -51,3 +51,8 @@ test('트리: 그룹에 든 저장소가 없으면 그룹 목록을 묻지 않�
   await treeOf({ listRepos: async () => [repo('a')], listProjectGroups })
   expect(listProjectGroups).not.toHaveBeenCalled()
 })
+
+test('일반 폴더를 트리에 표시한다', async () => {
+  const tree = await treeOf({ listRepos: async () => [repo('folder', { folderOnly: true })] })
+  expect(tree[0]?.folderOnly).toBe(true)
+})

@@ -22,6 +22,8 @@ export const TreeRepo = z.object({
   name: z.string(),
   /** 저장소가 아니라, 지금 목록에서 워크트리를 찾지 못한 krill 데몬 터미널 묶음이다. */
   kind: z.literal('krill').optional(),
+  /** 일반 폴더에는 Git 명령을 보내지 않는다. */
+  folderOnly: z.literal(true).optional(),
   /** orca의 저장소 그룹. */
   group: z.object({ id: z.string(), name: z.string() }).optional(),
   worktrees: z.array(TreeWorktree),

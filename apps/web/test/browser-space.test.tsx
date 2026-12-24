@@ -68,7 +68,7 @@ async function rig(first: BrowserSpaceView[] = [space()]) {
     act(() => fake.emit({ v: 1, type: 'browser.changed', available: true, pages: [], spaces }))
   push(...first)
   const open = async () => {
-    fireEvent.click(screen.getByRole('tab', { name: /^스페이스/ }))
+    fireEvent.click(screen.getByRole('button', { name: '스페이스' }))
     fireEvent.click(within(screen.getByRole('group', { name: '브라우저 공간' })).getByText('요금제 조사'))
     await wait()
   }
@@ -333,7 +333,7 @@ test('목록에서 답이 필요한 공간이 맨 위에 온다', async () => {
     mine({ id: 'sp_c-1', name: '내 것' }),
     space({ id: 'sp_d-1', name: '로그인', state: 'waiting', ask: { id: 'a', kind: 'handoff', reason: 'x' } }),
   ])
-  fireEvent.click(screen.getByRole('tab', { name: /^스페이스/ }))
+  fireEvent.click(screen.getByRole('button', { name: '스페이스' }))
   const rows = within(screen.getByRole('group', { name: '브라우저 공간' }))
     .getAllByRole('button')
     .map((b) => b.textContent)

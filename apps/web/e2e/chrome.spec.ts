@@ -37,7 +37,7 @@ test('레일에서 패널을 바꾸고 보드·일정·폰 접속·설정을 연
   expect((await rail.boundingBox())!).toMatchObject({ x: 0, y: 0, width: 48 })
   await expect(rail.getByRole('button', { name: '스페이스' })).toHaveAttribute('aria-pressed', 'true')
   await rail.getByRole('button', { name: 'Bots' }).click()
-  await expect(page.getByRole('tab', { name: /^Bots/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('heading', { name: /^Bots/ })).toBeVisible()
   await expect(rail.getByRole('button', { name: '확인 필요 1' })).toBeVisible()
   for (const [button, dialog] of [
     ['칸반 보드', '티켓 보드'],
@@ -61,13 +61,13 @@ test('서랍일 때도 레일이 보이고, 누르면 그 패널이 열린다', 
   const drawer = page.getByRole('dialog', { name: '왼쪽 패널' })
   expect((await drawer.boundingBox())!.x).toBe(48)
   await rail.getByRole('button', { name: '스페이스' }).click()
-  await expect(drawer.getByRole('tab', { name: /^스페이스/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(drawer.getByRole('heading', { name: /^스페이스/ })).toBeVisible()
 })
 
 test('한국어로 바꾸면 문구가 한국어다', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko')
   await expect(page.getByText('열린 탭이 없어요')).toBeVisible()
-  await expect(page.getByRole('tab', { name: /스페이스/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /스페이스/ })).toBeVisible()
 })
 
 // 같은 터미널에 스냅샷이 두 번 오면(StrictMode 이중 attach·재접속) 앞 내용을 지우고 한 번만 그려야 한다.

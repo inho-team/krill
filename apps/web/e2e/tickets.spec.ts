@@ -31,7 +31,7 @@ test.afterAll(async () => {
     await dlg.getByRole('button', { name: /^Delete KRL-/ }).click()
     await expect(ticketRow()).toHaveCount(0)
   }
-  await page.getByRole('tab', { name: /^Bots/ }).click()
+  await page.getByRole('button', { name: 'Bots', exact: true }).click()
   const row = page.locator('[data-member]', { hasText: NAME })
   if (await row.count()) {
     await row.getByRole('button', { name: 'Bot settings' }).click()
@@ -48,7 +48,7 @@ test('create a member and a ticket assigned to it', async () => {
   const wt = page.locator('[data-kind="worktree"]', { hasText: 'krill-conf-' }).first()
   await expect(wt).toBeVisible({ timeout: 20_000 })
   await wt.click()
-  await page.getByRole('tab', { name: /^Bots/ }).click()
+  await page.getByRole('button', { name: 'Bots', exact: true }).click()
   await page.getByRole('button', { name: 'Add bot' }).click()
   const m = page.getByRole('dialog', { name: 'New bot' })
   await m.getByLabel('Name').fill(NAME)

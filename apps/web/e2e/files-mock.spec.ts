@@ -140,7 +140,7 @@ for (const width of [820, 1440])
     await expect(page.getByRole('textbox', { name: 'start.md 편집기' })).toBeFocused()
 
     await files()
-    await row(page, 'docs').click()
+    await expect(row(page, 'docs/guide/start.md')).toBeVisible()
     await row(page, 'docs/guide').click({ button: 'right' })
     await page.getByRole('menuitem', { name: '이름 바꾸기…' }).click()
     await page.keyboard.type('manual')

@@ -3,7 +3,7 @@ import { OrcaRpcError } from './errors.js'
 import { expectShape } from './expect-shape.js'
 import { callOrca, type OrcaConnection } from './rpc.js'
 
-export type OrcaRepo = { id: string; name: string; path: string; hidden: boolean; groupId?: string }
+export type OrcaRepo = { id: string; name: string; path: string; hidden: boolean; folderOnly?: true; groupId?: string }
 export type OrcaProjectGroup = { id: string; name: string; parentId?: string }
 export type OrcaWorktree = {
   id: string
@@ -26,6 +26,7 @@ const RepoListShape = z
           id: z.string(),
           path: z.string(),
           displayName: z.string().optional(),
+          kind: z.enum(['folder', 'git']).optional(),
           // 숨긴 시각. 숨기지 않은 저장소에는 없다.
           hiddenAt: z.number().nullish(),
           projectGroupId: z.string().nullish(),
@@ -86,6 +87,7 @@ export function parseRepos(result: unknown): OrcaRepo[] {
     id: r.id,
     name: r.displayName || baseName(r.path),
     path: r.path,
+    ...(r.kind === 'folder' ? { folderOnly: true as const } : {}),
     hidden: typeof r.hiddenAt === 'number',
     ...(r.projectGroupId ? { groupId: r.projectGroupId } : {}),
   }))

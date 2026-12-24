@@ -6,7 +6,7 @@ import type { WorktreeRef } from '../api/store.js'
 /** 보이는 동안 상태를 다시 읽는 간격(ms). 트리 폴링과 같은 5초. */
 export const GIT_POLL_MS = 5000
 
-export type GitSnapshot = { status?: GitStatus; history?: GitHistory; branches?: GitBranch[] }
+export type GitSnapshot = { error?: string; status?: GitStatus; history?: GitHistory; branches?: GitBranch[] }
 export type GitView = GitSnapshot & {
   /** 동작을 보내고 상태를 다시 읽는다. 실패하면 onError로 알리고 false. */
   act(action: GitAction): Promise<GitActionResult | false>
@@ -55,11 +55,16 @@ function createGitWatcher(client: PitterClient, ref: WorktreeRef | undefined, op
       }
       sig = s
       lastError = undefined
-      snap = { ...snap, status, ...extra }
+      const next = { ...snap, status, ...extra }
+      delete next.error
+      snap = next
       for (const l of listeners) l()
     } catch (e) {
       if (disposed || my < applied) return
+      applied = my
       if (message(e) !== lastError) {
+        snap = { ...snap, error: message(e) }
+        for (const l of listeners) l()
         lastError = message(e)
         onError?.(e)
       }
@@ -95,7 +100,7 @@ function createGitWatcher(client: PitterClient, ref: WorktreeRef | undefined, op
     },
     refresh: () => void load(),
     async act(action: GitAction): Promise<GitActionResult | false> {
-      if (!ref) return false
+      if (!ref || disposed || snap.error) return false
       try {
         const r = await client.git.act(ref.hostId, ref.worktreeId, action)
         await load(true)
