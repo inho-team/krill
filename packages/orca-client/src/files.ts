@@ -1,4 +1,12 @@
-import type { FileContent, FileEntry, WriteFileResult } from '@pitter/protocol'
+import type {
+  ChangeFileResult,
+  FileContent,
+  FileEntry,
+  FoundFiles,
+  FoundText,
+  SearchTextRequest,
+  WriteFileResult,
+} from '@pitter/protocol'
 import * as z from 'zod'
 import { OrcaRpcError, transportError } from './errors.js'
 import { orca } from './orca-runtime.js'
@@ -14,6 +22,57 @@ const WriteShape = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(true) }).passthrough(),
   z.object({ ok: z.literal(false), diskConflict: z.enum(['changed', 'missing', 'not-utf8']) }).passthrough(),
 ])
+
+const OkShape = z.object({ ok: z.literal(true) }).passthrough()
+const FoundShape = z
+  .object({
+    files: z.array(z.object({ relativePath: z.string(), kind: z.enum(['text', 'binary']) }).passthrough()),
+    truncated: z.boolean(),
+  })
+  .passthrough()
+const SearchShape = z
+  .object({
+    files: z.array(
+      z
+        .object({
+          relativePath: z.string(),
+          matches: z.array(
+            z
+              .object({
+                line: z.number(),
+                column: z.number(),
+                matchLength: z.number(),
+                lineContent: z.string(),
+                displayColumn: z.number().optional(),
+                displayMatchLength: z.number().optional(),
+              })
+              .passthrough(),
+          ),
+        })
+        .passthrough(),
+    ),
+    totalMatches: z.number(),
+    truncated: z.boolean(),
+  })
+  .passthrough()
+/** orca가 한 번에 주는 이름 찾기 결과의 상한. */
+const FIND_LIMIT = 32
+/** 기기의 rg가 정규식을 읽지 못했을 때의 문구. */
+const BAD_PATTERN = /regex parse error|regex could not be compiled/
+/** 한 화면에서 훑을 만큼만 받는다. 넘으면 truncated다. */
+const MATCH_LIMIT = 500
+/** Windows의 orca는 찾기 결과를 \\로 준다. 다른 응답처럼 /로 맞춘다. */
+const slashes = (path: string) => path.replaceAll('\\', '/')
+
+/** orca는 이미 있는 이름을 코드 없이 문구로만 알린다. */
+const unlessExists = (done: Promise<unknown>): Promise<ChangeFileResult> =>
+  done.then(
+    () => ({ state: 'done' }),
+    (e: unknown) => {
+      if (e instanceof OrcaRpcError && e.message.endsWith('already exists in this location')) return { state: 'exists' }
+      throw e
+    },
+  )
 
 /** 이 기능이 있는 orca만 그 사이 바뀐 파일과 UTF-8이 아닌 파일을 스스로 거절한다. 없으면 저장하지 않는다. */
 export const SAFE_WRITE_CAPABILITY = 'files.write.identical-noop.v1'
@@ -75,6 +134,56 @@ export const orcaFiles = {
     return r.ok
       ? { state: 'saved', version: orca.getWrittenContentDiskSignature(a.content) }
       : { state: 'conflict', reason: r.diskConflict }
+  },
+  /** 없는 폴더는 함께 만든다. */
+  create: (conn: OrcaConnection, worktreeId: string, path: string): Promise<ChangeFileResult> =>
+    unlessExists(change(conn, 'files.createFile', worktreeId, { relativePath: path }, OkShape)),
+  rename: (conn: OrcaConnection, worktreeId: string, a: { from: string; to: string }): Promise<ChangeFileResult> =>
+    unlessExists(change(conn, 'files.rename', worktreeId, { oldRelativePath: a.from, newRelativePath: a.to }, OkShape)),
+  /** 휴지통을 거치지 않는다. folder가 아니면 폴더를 지우지 않는다. */
+  remove: async (conn: OrcaConnection, worktreeId: string, a: { path: string; folder: boolean }): Promise<void> => {
+    await change(conn, 'files.delete', worktreeId, { relativePath: a.path, recursive: a.folder }, OkShape)
+  },
+  find: async (conn: OrcaConnection, worktreeId: string, query: string, signal?: AbortSignal): Promise<FoundFiles> => {
+    const params = { worktree: `id:${worktreeId}`, query, limit: FIND_LIMIT, mode: 'quick-open' }
+    const r = await callOrca(conn, 'files.searchPaths', params, FoundShape, { timeoutMs: 30_000, signal })
+    return {
+      files: r.files.map((x) => ({ path: slashes(x.relativePath), binary: x.kind === 'binary' })),
+      truncated: r.truncated,
+    }
+  },
+  search: async (
+    conn: OrcaConnection,
+    worktreeId: string,
+    a: Omit<SearchTextRequest, 'worktree'>,
+    signal?: AbortSignal,
+  ): Promise<FoundText> => {
+    const r = await callOrca(
+      conn,
+      'files.search',
+      {
+        worktree: `id:${worktreeId}`,
+        query: a.query,
+        caseSensitive: a.caseSensitive,
+        wholeWord: a.wholeWord,
+        useRegex: a.regex,
+        maxResults: MATCH_LIMIT,
+      },
+      SearchShape,
+      { timeoutMs: 60_000, signal },
+    ).catch((e: unknown) => {
+      if (a.regex && e instanceof OrcaRpcError && BAD_PATTERN.test(e.message)) return undefined
+      throw e
+    })
+    if (!r) return { files: [], total: 0, truncated: false, badPattern: true }
+    return {
+      files: r.files.map((x) => ({
+        path: slashes(x.relativePath),
+        matches: x.matches.map((m) => ({ line: m.line, ...orca.searchMatchLineParts(m) })),
+      })),
+      total: r.totalMatches,
+      truncated: r.truncated,
+    }
   },
 }
 export type OrcaFiles = typeof orcaFiles

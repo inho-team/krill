@@ -99,6 +99,25 @@ export function createMockGit(): Pick<PitterClient, 'git' | 'files'> {
   const disk: Record<string, string> = {}
   const textOf = (path: string) =>
     disk[path] ?? (path.endsWith('.toml') ? '[workspace]\nmembers = ["crates/*"]\n' : `# ${path}\n`)
+  const split = (path: string) => {
+    const at = path.lastIndexOf('/')
+    return { dir: path.slice(0, Math.max(at, 0)), name: path.slice(at + 1) }
+  }
+  const entry = (path: string) => tree[split(path).dir]?.find((e) => e.name === split(path).name)
+  const put = (path: string, isDir: boolean): void => {
+    const { dir, name } = split(path)
+    if (dir && !entry(dir)) put(dir, true)
+    tree[dir] = [...(tree[dir] ?? []), { name, dir: isDir, link: false }]
+  }
+  const take = (path: string) => {
+    const { dir, name } = split(path)
+    tree[dir] = (tree[dir] ?? []).filter((e) => e.name !== name)
+  }
+  const allFiles = (dir = ''): string[] =>
+    (tree[dir] ?? []).flatMap((e) => {
+      const path = dir ? `${dir}/${e.name}` : e.name
+      return e.dir ? allFiles(path) : [path]
+    })
   /** 이 파일은 처음 저장할 때 에이전트가 먼저 고쳐 둔 것처럼 군다. */
   let agentEdits = 'docs/install/mac-mini.md'
   return {
@@ -164,6 +183,48 @@ export function createMockGit(): Pick<PitterClient, 'git' | 'files'> {
         if (textOf(a.path) !== a.version) return { state: 'conflict', reason: 'changed' }
         disk[a.path] = a.content
         return { state: 'saved', version: a.content }
+      },
+      create: async (_h, { path }) => {
+        if (entry(path)) return { state: 'exists' }
+        put(path, false)
+        disk[path] = ''
+        return { state: 'done' }
+      },
+      rename: async (_h, { from, to }) => {
+        if (entry(to)) return { state: 'exists' }
+        const [old, text] = [entry(from)!, textOf(from)]
+        take(from)
+        put(to, old.dir)
+        if (!old.dir) disk[to] = text
+        for (const dir of Object.keys(tree).filter((d) => d === from || d.startsWith(`${from}/`))) {
+          tree[to + dir.slice(from.length)] = tree[dir]!
+          delete tree[dir]
+        }
+        return { state: 'done' }
+      },
+      remove: async (_h, { path }) => {
+        take(path)
+        return { state: 'done' }
+      },
+      find: async (_h, _w, query) => {
+        const files = allFiles().filter((f) => f.toLowerCase().includes(query.toLowerCase()))
+        return { files: files.map((path) => ({ path, binary: false })), truncated: false }
+      },
+      search: async (_h, a) => {
+        const files = allFiles().flatMap((path) => {
+          const matches = textOf(path)
+            .split('\n')
+            .flatMap((line, i) => {
+              const at = line.toLowerCase().indexOf(a.query.toLowerCase())
+              const end = at + a.query.length
+              return at < 0
+                ? []
+                : [{ line: i + 1, before: line.slice(0, at), match: line.slice(at, end), after: line.slice(end) }]
+            })
+          return matches.length ? [{ path, matches }] : []
+        })
+        const total = files.reduce((n, f) => n + f.matches.length, 0)
+        return { files, total, truncated: a.query === 'docs' }
       },
     },
   }

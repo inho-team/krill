@@ -43,7 +43,7 @@ import {
 import { sessionLayout } from './session-layout.js'
 import { useSyncExternalStore } from 'react'
 import { ApiFailure, type PitterClient } from './client.js'
-import { createDrafts, type Draft } from './drafts.js'
+import { createDrafts, type Draft, unsaved } from './drafts.js'
 
 export type Pane = { hostId: string; terminalId: string; title: string }
 export type TerminalTab = {
@@ -75,9 +75,15 @@ export type AgentTab = {
 }
 /** 비교할 두 쪽: 작업 중이거나 스테이지한 변경, 또는 기준 브랜치와 갈라진 뒤의 커밋. */
 export type DiffSource = { staged: boolean } | { base: string; mergeBase: string; head: string; oldPath?: string }
+const isFileOf =
+  (ref: WorktreeRef) =>
+  (t: Tab): t is FileTab =>
+    t.kind === 'file' && t.hostId === ref.hostId && t.worktreeId === ref.worktreeId
+/** path가 그 경로 자신이거나 그 폴더 아래인지. */
+export const isUnder = (path: string, parent: string) => path === parent || path.startsWith(`${parent}/`)
 /** 같은 비교 탭인지. 브랜치 비교는 커밋이 늘어도 같은 탭이다. */
 const diffKey = (d: DiffSource | undefined) => (!d ? '' : 'staged' in d ? `staged:${d.staged}` : `base:${d.base}`)
-/** 파일 보기 탭(읽기 전용). diff가 있으면 그 파일의 변경을 보인다. */
+/** 파일 탭. diff가 있으면 그 파일의 변경을 보인다. */
 export type FileTab = {
   id: string
   kind: 'file'
@@ -85,6 +91,8 @@ export type FileTab = {
   worktreeId: string
   path: string
   diff?: DiffSource
+  /** 이 줄을 보인다. 같은 줄을 다시 골라도 옮겨 가게 고를 때마다 새로 만든다. */
+  at?: { line: number }
 }
 /** 시뮬레이터·에뮬레이터 탭. 화면 세션은 칸(DevicePane)이 열고 닫는다. */
 export type DeviceTab = {
@@ -848,21 +856,31 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       openTab({ id, kind: 'space', spaceId, title: space.name })
     },
     /** 파일(또는 그 diff)을 가운데 탭으로 연다. 같은 파일·같은 보기 탭이 있으면 그 탭을 앞으로. */
-    openFile: (ref: WorktreeRef, path: string, diff?: DiffSource) => {
+    openFile: (ref: WorktreeRef, path: string, diff?: DiffSource, line?: number): string => {
+      const at = line === undefined ? {} : { at: { line } }
       const same = state.tabs.find(
-        (t): t is FileTab =>
-          t.kind === 'file' &&
-          t.hostId === ref.hostId &&
-          t.worktreeId === ref.worktreeId &&
-          t.path === path &&
-          diffKey(t.diff) === diffKey(diff),
+        (t): t is FileTab => isFileOf(ref)(t) && t.path === path && diffKey(t.diff) === diffKey(diff),
       )
-      if (same)
-        return set({
-          tabs: diff ? state.tabs.map((t) => (t.id === same.id ? { ...same, diff } : t)) : state.tabs,
-          activeTabId: same.id,
-        })
-      openTab({ id: newId('file'), kind: 'file', ...ref, path, ...(diff ? { diff } : {}) })
+      if (same) {
+        const now = { ...same, ...(diff ? { diff } : {}), ...at }
+        set({ tabs: state.tabs.map((t) => (t.id === same.id ? now : t)), activeTabId: same.id })
+        return same.id
+      }
+      const id = newId('file')
+      openTab({ id, kind: 'file', ...ref, path, ...(diff ? { diff } : {}), ...at })
+      return id
+    },
+    /** 이름을 바꾼 파일(폴더면 그 아래까지)의 탭이 새 경로를 따라가게 한다. 비교 탭은 Git의 경로라 그대로 둔다. */
+    moveFiles: (ref: WorktreeRef, from: string, to: string) =>
+      set({
+        tabs: state.tabs.map((t) =>
+          isFileOf(ref)(t) && !t.diff && isUnder(t.path, from) ? { ...t, path: to + t.path.slice(from.length) } : t,
+        ),
+      }),
+    /** 지운 파일의 탭을 닫는다. 저장하지 않은 글이 있으면 남긴다(다시 만들 수 있다). */
+    closeRemoved: (ref: WorktreeRef, path: string) => {
+      for (const t of state.tabs)
+        if (isFileOf(ref)(t) && !t.diff && isUnder(t.path, path) && !unsaved(state.drafts[t.id])) api.closeTab(t.id)
     },
     /** 기기 탭을 연다(같은 기기 탭이 있으면 그 탭으로). 화면 세션은 칸이 openDeviceSession으로 연다. */
     openDevice: async (hostId: string, device: EmulatorDeviceSummary): Promise<void> => {

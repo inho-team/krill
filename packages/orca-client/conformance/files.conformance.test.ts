@@ -71,3 +71,50 @@ test('UTF-8이 아닌 파일은 고칠 수 없다', async () => {
   expect(file.version).toBeUndefined()
   expect((await orcaGit.status(conn, wt)).changes.length).toBeGreaterThan(0)
 })
+
+test('만들고, 이름을 바꾸고, 지운다. 있는 파일은 덮어쓰지 않는다', async () => {
+  const gone = async (path: string) => {
+    await expect(read(path)).rejects.toMatchObject({ name: 'OrcaRpcError' })
+  }
+  await orcaFiles.create(conn, wt, 'new dir/새 파일.txt')
+  expect(await read('new dir/새 파일.txt')).toMatchObject({ content: '' })
+  await put('keep.txt', 'keep\n')
+  expect(await orcaFiles.create(conn, wt, 'keep.txt')).toEqual({ state: 'exists' })
+  expect(await orcaFiles.rename(conn, wt, { from: 'new dir/새 파일.txt', to: 'keep.txt' })).toEqual({ state: 'exists' })
+  await expect(orcaFiles.remove(conn, wt, { path: 'new dir', folder: false })).rejects.toMatchObject({
+    name: 'OrcaRpcError',
+  })
+  expect((await read('keep.txt')).content).toBe('keep\n')
+  await orcaFiles.rename(conn, wt, { from: 'new dir', to: 'moved' })
+  await gone('new dir/새 파일.txt')
+  expect(await read('moved/새 파일.txt')).toMatchObject({ content: '' })
+  await orcaFiles.remove(conn, wt, { path: 'moved', folder: true })
+  await gone('moved/새 파일.txt')
+})
+
+test('이름과 내용으로 찾는다', async () => {
+  await put('find/Needle One.ts', 'const needle = 1\nconst Needles = 2\n')
+  await put('find/두번째.md', `${'x'.repeat(3000)} needle ${'y'.repeat(3000)}\n`)
+  const named = await orcaFiles.find(conn, wt, 'needle one')
+  expect(named.files[0]).toEqual({ path: 'find/Needle One.ts', binary: false })
+  expect(await orcaFiles.find(conn, wt, '')).toMatchObject({ files: [] })
+  const search = (query: string, o: object = {}) =>
+    orcaFiles.search(conn, wt, { query, caseSensitive: false, wholeWord: false, regex: false, ...o })
+  const lines = async (query: string, o?: object) =>
+    (await search(query, o)).files.flatMap((f) => f.matches.map((m) => `${f.path}:${m.line}:${m.match}`)).toSorted()
+  expect(await lines('needle')).toEqual([
+    'find/Needle One.ts:1:needle',
+    'find/Needle One.ts:2:Needle',
+    'find/두번째.md:1:needle',
+  ])
+  expect(await lines('Needle', { caseSensitive: true })).toEqual(['find/Needle One.ts:2:Needle'])
+  expect(await lines('needle', { wholeWord: true })).toEqual(['find/Needle One.ts:1:needle', 'find/두번째.md:1:needle'])
+  expect(await lines('needles? = \\d', { regex: true })).toHaveLength(2)
+  const long = (await search('needle')).files.find((f) => f.path === 'find/두번째.md')!.matches[0]!
+  expect(long.before.length).toBeLessThan(100)
+  expect(await search('(', { regex: true })).toMatchObject({ files: [], badPattern: true })
+  // 취소하면 바로 끝난다.
+  const stop = new AbortController()
+  stop.abort()
+  await expect(orcaFiles.find(conn, wt, 'needle', stop.signal)).rejects.toThrow()
+})

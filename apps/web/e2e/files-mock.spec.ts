@@ -45,6 +45,13 @@ for (const width of [820, 1440])
     await editor.click()
     await page.keyboard.type('더 쓴 글')
     await page.getByRole('button', { name: '편집 끝내기' }).click()
+    const title = page.getByRole('dialog').getByText('저장하지 않은 글이 있어요', { exact: true })
+    expect(await title.evaluate((el) => getComputedStyle(el).color)).toBe(
+      await page
+        .getByRole('tab', { selected: true })
+        .first()
+        .evaluate((el) => getComputedStyle(el).color),
+    )
     await shot(page, `m4-leave-${width}`)
     await page.getByRole('dialog').getByRole('button', { name: '계속 고치기' }).click()
     await page.getByRole('button', { name: /mac-mini\.md.*닫기/ }).click()
@@ -67,3 +74,91 @@ test('편집기는 고칠 때만 받고, 창 폭을 바꿔도 쓰던 글이 남�
   await page.setViewportSize({ width: 1440, height: 844 })
   await expect(page.getByRole('textbox', { name: 'Cargo.toml 편집기' })).toContainText('# 쓰던 글')
 })
+
+const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
+/** 창이 화면 안에 있고 옆으로 넘치지 않는다. */
+const fits = async (page: Page, width: number) => {
+  const dialog = page.getByRole('dialog').last()
+  const b = (await dialog.boundingBox())!
+  expect(b.x).toBeGreaterThanOrEqual(0)
+  expect(b.x + b.width).toBeLessThanOrEqual(width)
+  expect(b.y + b.height).toBeLessThanOrEqual(844)
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+}
+
+for (const width of [820, 1440])
+  test(`이름과 내용으로 찾아 그 줄로 간다 (${width}px)`, async ({ page }) => {
+    await openFiles(page, width)
+    await page.keyboard.press(`${MOD}+p`)
+    const field = page.getByRole('combobox')
+    await expect(field).toBeFocused()
+    await field.fill('md')
+    await expect(page.getByRole('option')).toHaveCount(2)
+    await fits(page, width)
+    await shot(page, `m4-find-name-${width}`)
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.getByRole('tab', { name: /mac-mini\.md/ })).toBeVisible()
+
+    await page.keyboard.press(`${MOD}+Shift+f`)
+    await expect(field).toBeFocused()
+    await field.fill('members')
+    await expect(page.getByRole('option', { name: 'Cargo.toml:2' })).toBeVisible()
+    await fits(page, width)
+    await shot(page, `m4-find-text-${width}`)
+    await page.keyboard.press('Enter')
+    await expect(page.locator('[data-line="2"]')).toBeVisible()
+    await shot(page, `m4-find-line-${width}`)
+    // 고치는 중에 다시 찾으면 편집기가 그 줄로 간다.
+    await page.getByRole('button', { name: '고치기', exact: true }).click()
+    await expect(page.getByRole('textbox', { name: 'Cargo.toml 편집기' })).toBeFocused()
+    await page.keyboard.press(`${MOD}+Shift+f`)
+    await expect(field).toHaveValue('members')
+    await page.getByRole('option', { name: 'Cargo.toml:2' }).click()
+    await expect(page.locator('.cm-activeLine')).toHaveText(/^members/)
+  })
+
+for (const width of [820, 1440])
+  test(`파일을 만들고, 옮기고, 지운다 (${width}px)`, async ({ page }) => {
+    const files = async () => {
+      if (width < 1100 && !(await row(page, 'docs').isVisible()))
+        await page.getByRole('button', { name: '오른쪽 패널 열기' }).click()
+    }
+    await openFiles(page, width)
+    await row(page, 'docs').click({ button: 'right' })
+    const menu = (await page.getByRole('menu').boundingBox())!
+    expect(Math.floor(menu.x + menu.width)).toBeLessThanOrEqual(width - 8)
+    await shot(page, `m4-file-menu-${width}`)
+    await page.getByRole('menuitem', { name: '여기에 새 파일…' }).click()
+    const path = page.getByRole('dialog').getByRole('textbox')
+    await expect(path).toHaveValue('docs/')
+    await page.keyboard.type('guide/start.md')
+    await fits(page, width)
+    await shot(page, `m4-file-new-${width}`)
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('textbox', { name: 'start.md 편집기' })).toBeFocused()
+
+    await files()
+    await row(page, 'docs').click()
+    await row(page, 'docs/guide').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: '이름 바꾸기…' }).click()
+    await page.keyboard.type('manual')
+    await expect(path).toHaveValue('docs/manual')
+    await page.keyboard.press('Enter')
+    await expect(row(page, 'docs/manual')).toBeVisible()
+    await expect(row(page, 'docs/guide')).toHaveCount(0)
+    await expect(page.locator('[data-file-view="docs/manual/start.md"]')).toHaveCount(1)
+
+    await row(page, 'docs/manual').hover()
+    await page.getByRole('button', { name: 'manual 메뉴' }).click()
+    await page.getByRole('menuitem', { name: '지우기…' }).click()
+    const remove = page.getByRole('dialog').getByRole('button', { name: '지우기', exact: true })
+    await expect(remove).toBeDisabled()
+    await page.keyboard.type('manual')
+    await fits(page, width)
+    await shot(page, `m4-file-delete-${width}`)
+    await remove.click()
+    await expect(row(page, 'docs/manual')).toHaveCount(0)
+    await expect(page.getByRole('tab', { name: /start\.md/ })).toHaveCount(0)
+  })

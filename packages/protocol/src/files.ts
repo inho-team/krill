@@ -42,3 +42,39 @@ export type WriteFileRequest = z.infer<typeof WriteFileRequest>
 /** conflict면 저장하지 않았다. */
 export type WriteFileResult =
   { state: 'saved'; version: string } | { state: 'conflict'; reason: 'changed' | 'missing' | 'not-utf8' }
+
+const worktree = z.string().min(1)
+/** 빈 파일을 만든다. 없는 폴더는 함께 만들고, 이미 있으면 거절한다. */
+export const CreateFileRequest = z.object({ worktree, path: FilePath }).strict()
+export type CreateFileRequest = z.infer<typeof CreateFileRequest>
+/** 파일이나 폴더의 경로를 바꾼다. 이미 있는 곳으로는 옮기지 않는다. */
+export const RenameFileRequest = z.object({ worktree, from: FilePath, to: FilePath }).strict()
+export type RenameFileRequest = z.infer<typeof RenameFileRequest>
+/** 휴지통을 거치지 않고 지운다. folder가 false면 폴더는 지우지 않는다. */
+export const DeleteFileRequest = z.object({ worktree, path: FilePath, folder: z.boolean() }).strict()
+export type DeleteFileRequest = z.infer<typeof DeleteFileRequest>
+
+/** exists면 그 이름이 이미 있어 아무것도 바꾸지 않았다. */
+export type ChangeFileResult = { state: 'done' | 'exists' }
+
+/** 이름으로 찾은 파일(가까운 순). */
+export type FoundFiles = { files: { path: string; binary: boolean }[]; truncated: boolean }
+export const SearchTextRequest = z
+  .object({
+    worktree,
+    query: z.string().min(1).max(1000),
+    caseSensitive: z.boolean(),
+    wholeWord: z.boolean(),
+    regex: z.boolean(),
+  })
+  .strict()
+export type SearchTextRequest = z.infer<typeof SearchTextRequest>
+/** 맞은 줄. 긴 줄은 맞은 곳 둘레만 온다. */
+export type TextMatch = { line: number; before: string; match: string; after: string }
+/** truncated면 결과가 더 있다. badPattern이면 정규식이 틀려 찾지 않았다. */
+export type FoundText = {
+  files: { path: string; matches: TextMatch[] }[]
+  total: number
+  truncated: boolean
+  badPattern?: true
+}

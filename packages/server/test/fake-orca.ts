@@ -242,6 +242,25 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         agentCalls.push({ method: 'files.write', args: [wt, a] })
         return { state: 'saved', version: 'v2' }
       },
+      create: async (_c, wt, path) => {
+        agentCalls.push({ method: 'files.create', args: [wt, path] })
+        return { state: 'done' }
+      },
+      rename: async (_c, wt, a) => {
+        agentCalls.push({ method: 'files.rename', args: [wt, a] })
+        return { state: 'done' }
+      },
+      remove: async (_c, wt, a) => {
+        agentCalls.push({ method: 'files.remove', args: [wt, a] })
+      },
+      find: async (_c, wt, query) => {
+        agentCalls.push({ method: 'files.find', args: [wt, query] })
+        return { files: [{ path: 'docs/a.md', binary: false }], truncated: false }
+      },
+      search: async (_c, wt, a) => {
+        agentCalls.push({ method: 'files.search', args: [wt, a] })
+        return { files: [], total: 0, truncated: false }
+      },
     },
     ...over,
   }

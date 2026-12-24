@@ -63,11 +63,14 @@ export default function CodeEditor(p: {
   path: string
   text: string
   label: string
+  /** 이 줄로 옮긴다. */
+  at?: { line: number } | undefined
   onChange(text: string): void
   onSave(): void
 }) {
   const host = useRef<HTMLDivElement>(null)
   const latest = useRef(p)
+  const editor = useRef<EditorView>(undefined)
   useEffect(() => {
     latest.current = p
   })
@@ -111,6 +114,7 @@ export default function CodeEditor(p: {
         ],
       }),
     })
+    editor.current = view
     view.focus()
     let live = true
     // 색은 없어도 고칠 수 있다. 읽지 못하면 색 없이 둔다.
@@ -125,5 +129,13 @@ export default function CodeEditor(p: {
       view.destroy()
     }
   }, [])
+  const { at } = p
+  useEffect(() => {
+    const view = editor.current
+    if (!view || !at) return
+    const { from } = view.state.doc.line(Math.min(at.line, view.state.doc.lines))
+    view.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: 'center' }) })
+    view.focus()
+  }, [at])
   return <div ref={host} className="mono code-editor" />
 }

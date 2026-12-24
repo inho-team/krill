@@ -18,7 +18,7 @@ import { AgentsPanel } from './chrome/AgentsPanel.js'
 import { MemberDialog } from './team/MemberDialog.js'
 import { TeamDialog } from './team/TeamDialog.js'
 import { appHeight, useKeyboardInset } from './theme/keyboard-inset.js'
-import { PersonPlusIcon, PlusIcon } from './theme/icons.js'
+import { PersonPlusIcon, PlusIcon, SearchIcon } from './theme/icons.js'
 import { AddHostDialog } from './chrome/AddHostDialog.js'
 import { NoHosts } from './chrome/EmptyState.js'
 import { AppRail } from './chrome/AppRail.js'
@@ -34,7 +34,9 @@ import { SpacesTree } from './chrome/SpacesTree.js'
 import { StatusBar } from './chrome/StatusBar.js'
 import { tabMenuItems, type MenuItem } from './chrome/tab-menu.js'
 import { TabRow } from './chrome/TabRow.js'
+import { FileDialog, type FileTask } from './git/FileDialog.js'
 import { FilesPanel } from './git/FilesPanel.js'
+import { FindDialog, type FindMode } from './git/FindDialog.js'
 import { ReviewTools } from './git/ReviewBar.js'
 import { COMMIT_FIELD, GitPanel } from './git/GitPanel.js'
 import { useGit } from './git/useGit.js'
@@ -79,6 +81,20 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const [leftTab, setLeftTab] = useState<'agents' | 'spaces'>('spaces')
   const [rightTab, setRightTab] = useState<'tickets' | 'files' | 'git'>('tickets')
   const git = useGit(store.client, selected, { full: true, onError: store.notify })
+  const [finding, setFinding] = useState<FindMode>()
+  const closeFind = useCallback(() => setFinding(undefined), [])
+  const [fileTask, setFileTask] = useState<{ at: WorktreeRef; task: FileTask }>()
+  const closeFileTask = useCallback(() => setFileTask(undefined), [])
+  /** 화면에서 파일을 만들거나 지울 때마다 늘어난다. */
+  const [filesRev, setFilesRev] = useState(0)
+  const fileMenu = (path: string, folder: boolean): MenuItem[] => {
+    const pick = (op: FileTask['op']) => () => selected && setFileTask({ at: selected, task: { op, path, folder } })
+    return [
+      ...(folder ? [{ label: t('files.newIn'), run: pick('new') }] : []),
+      { label: t('files.renameItem'), run: pick('rename') },
+      { label: t('files.deleteItem'), danger: true, run: pick('delete') },
+    ]
+  }
   const gitBadge = git.status
     ? [git.status.changes.length || undefined, git.status.ahead ? `↑${git.status.ahead}` : undefined]
         .filter(Boolean)
@@ -161,6 +177,22 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
+
+  // ⌘P 파일 찾기, ⌘⇧F 내용 찾기. 편집기와 터미널보다 먼저 받는다. 맥이 아니면 터미널의 Ctrl+P는 셸에 넘긴다.
+  useEffect(() => {
+    const mac = navigator.platform.startsWith('Mac')
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey || (mac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey)) return
+      const mode = e.code === 'KeyP' && !e.shiftKey ? 'name' : e.code === 'KeyF' && e.shiftKey ? 'text' : undefined
+      if (!mode || (!mac && mode === 'name' && (e.target as Element).closest?.('.xterm'))) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (store.get().selectedWorktree) setFinding(mode)
+      else store.notify(new Error(t('menu.noWorktree')))
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [store, t])
 
   const openTerminals = useMemo(
     () => tabs.reduce((n, tab) => n + (tab.kind === 'terminal' ? tab.panes.length : 0), 0),
@@ -542,12 +574,24 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 ) : rightTab === 'files' ? (
                   <span style={{ display: 'flex', alignItems: 'center' }}>
                     <button
-                      aria-label={t('files.new')}
-                      title={t('files.newTip')}
-                      disabled
-                      style={{ width: 24, height: 24, borderRadius: 6, color: 'var(--muted)', fontSize: 14 }}
+                      aria-label={t('find.title')}
+                      title={t('find.tip')}
+                      disabled={!selected}
+                      onClick={() => setFinding('name')}
+                      style={headButton}
                     >
-                      +
+                      <SearchIcon size={14} />
+                    </button>
+                    <button
+                      aria-label={t('files.new')}
+                      title={t('files.new')}
+                      disabled={!selected}
+                      onClick={() =>
+                        selected && setFileTask({ at: selected, task: { op: 'new', path: '', folder: true } })
+                      }
+                      style={headButton}
+                    >
+                      <PlusIcon size={14} />
                     </button>
                   </span>
                 ) : rightTab === 'git' && git.status?.branch ? (
@@ -575,6 +619,8 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 worktree={selected}
                 changes={git.status?.changes ?? []}
                 notify={store.notify}
+                rev={filesRev}
+                onMenu={(path, folder, x, y) => setCtx({ items: fileMenu(path, folder), x, y })}
                 onOpen={opening((path: string) => selected && store.openFile(selected, path))}
               />
             ) : rightTab === 'git' ? (
@@ -753,6 +799,31 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           })}
         />
       )}
+      {finding && selected && (
+        <FindDialog
+          client={store.client}
+          worktree={selected}
+          mode={finding}
+          onMode={setFinding}
+          onOpen={opening((path: string, line?: number) => {
+            closeFind()
+            store.openFile(selected, path, undefined, line)
+          })}
+          onClose={closeFind}
+        />
+      )}
+      {fileTask && (
+        <FileDialog
+          store={store}
+          worktree={fileTask.at}
+          task={fileTask.task}
+          onChanged={() => {
+            setFilesRev((n) => n + 1)
+            git.refresh()
+          }}
+          onClose={closeFileTask}
+        />
+      )}
       {removing && <RemoveWorktreeDialog store={store} at={removing} onClose={() => setRemoving(undefined)} />}
       {pickingDevice && <DevicePicker store={store} onClose={() => setPickingDevice(false)} />}
       {remoteOpen && (
@@ -771,6 +842,16 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     </div>
   )
 }
+
+const headButton = {
+  width: 28,
+  height: 28,
+  borderRadius: 6,
+  color: 'var(--muted)',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+} as const
 
 /** 새 터미널 탭 이름: 저장소 이름(시안 `zsh · st`의 st 자리). */
 export function worktreeTitle(store: PitterStore, ref: { hostId: string; worktreeId: string }): string {
@@ -792,11 +873,15 @@ function TabContextMenu(p: { x: number; y: number; items: MenuItem[]; onPicked()
     }
   })
   const box = useRef<HTMLDivElement>(null)
-  const [left, setLeft] = useState(p.x)
-  // 오른쪽 패널이 서랍이면 탭 줄이 창 끝까지 간다. 메뉴가 잘리지 않게 안으로 당긴다.
+  const [{ left, top }, setAt] = useState({ left: p.x, top: p.y })
+  // 메뉴가 창 밖으로 잘리지 않게 안으로 당긴다.
   useLayoutEffect(() => {
-    setLeft(Math.max(8, Math.min(p.x, window.innerWidth - (box.current?.offsetWidth ?? 0) - 8)))
-  }, [p.x])
+    const { offsetWidth: w = 0, offsetHeight: h = 0 } = box.current ?? {}
+    setAt({
+      left: Math.max(8, Math.min(p.x, window.innerWidth - w - 8)),
+      top: Math.max(8, Math.min(p.y, window.innerHeight - h - 8)),
+    })
+  }, [p.x, p.y])
   return (
     <div
       ref={box}
@@ -805,9 +890,11 @@ function TabContextMenu(p: { x: number; y: number; items: MenuItem[]; onPicked()
       style={{
         position: 'fixed',
         left,
-        top: p.y,
+        top,
         zIndex: 30,
         minWidth: 180,
+        // 창 끝에서 열면 줄어든 폭으로 재지 않게 한다.
+        width: 'max-content',
         padding: 6,
         borderRadius: 10,
         background: 'var(--menu)',

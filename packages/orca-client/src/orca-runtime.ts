@@ -150,6 +150,13 @@ export type OrcaBundle = {
   recognizeAgentProcess(processName: string | null | undefined): { agent: string } | null
   getDiskBaselineSignature(content: string): string
   getWrittenContentDiskSignature(content: string): string
+  searchMatchLineParts(match: {
+    lineContent: string
+    column: number
+    matchLength: number
+    displayColumn?: number | undefined
+    displayMatchLength?: number | undefined
+  }): { before: string; match: string; after: string }
   parseComputerTreeText(treeText: string): {
     header: string[]
     elements: { index: number; depth: number; lines: string[] }[]
