@@ -1448,6 +1448,13 @@ export const ko: Record<MessageKey, string> = {
   'settings.voiceMissing': '연결 또는 권한 확인 필요',
   'settings.voiceScan': '마이크 접근 허용 및 목록 새로 고침',
   'settings.voiceLocal': '마이크와 무음 종료 시간은 이 브라우저에만 저장됩니다.',
+  'settings.terminalConfirmBeforeInsert': '터미널에 받아쓴 글을 넣기 전에 확인',
+  'settings.terminalVoiceHint':
+    '이 브라우저의 데스크톱 터미널에 적용합니다. 줄바꿈은 공백으로 바꾸고 Enter 키는 보내지 않습니다.',
+  'voice.terminal': '터미널 받아쓰기',
+  'voice.enableFirst': '설정의 음성 받아쓰기에서 이 기기의 모델을 선택하고 받아쓰기를 켜세요.',
+  'voice.unsafe': '제어 문자가 포함된 글은 입력할 수 없습니다.',
+  'voice.transcript': '받아쓴 글',
   'settings.voiceSilence': '무음이 이어지면 녹음 종료',
   'settings.voiceHost': '기기 설정 따르기',
   'settings.voiceNever': '자동 종료 안 함',

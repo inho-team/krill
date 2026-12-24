@@ -288,6 +288,15 @@ function AudioInput({ setup }: { setup: SpeechSetup }) {
         </button>
       </div>
       {error && <div role="alert">{error}</div>}
+      <label className="quick-check" data-setting="terminalConfirmBeforeInsert">
+        <input
+          type="checkbox"
+          checked={prefs.terminalConfirmBeforeInsert}
+          onChange={(e) => save({ ...prefs, terminalConfirmBeforeInsert: e.target.checked })}
+        />
+        {t('settings.terminalConfirmBeforeInsert')}
+      </label>
+      <p>{t('settings.terminalVoiceHint')}</p>
       <label data-setting="voiceSilence">
         {t('settings.voiceSilence')}
         <select

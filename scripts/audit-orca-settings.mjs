@@ -354,6 +354,7 @@ port('voice.stopAfterSilenceSeconds', '기기 기본값 또는 브라우저별 �
 port('voice.dictationTerms', 'Orca 개인 사전 조회, 브라우저별 추가 사전과 프로젝트 사전 편집', 'VoiceVocabulary')
 port('voice.removeFillerWords', '기기 상태 표시와 브라우저별 추가 제거', 'createSpellingPass')
 port('voice.openAiApiKeyConfigured', '기기 키 확인, 검증 저장과 삭제', 'speech.manage')
+port('voice.terminalConfirmBeforeInsert', '데스크톱 터미널에서 받아쓴 글 검토와 편집', 'inputPreferences')
 port('voice.sttModel', 'Orca 받아쓰기', 'speech.use')
 for (const key of ports.keys()) if (!fields.has(key)) console.warn('저장 필드 확인 필요', key)
 const search = [],
@@ -574,7 +575,7 @@ const destinations = {
   dev: ['개발자 도구', '개발 모드에서 알림 여섯 종류와 버튼을 미리 본다. 로그인 상태 시뮬레이션은 남아 있다.'],
   voice: [
     '음성 받아쓰기',
-    '모델, 녹음 방식, 마이크, 무음 종료, OpenAI 키와 프로젝트 사전을 관리한다. Orca 개인 사전은 조회만 가능하며 추가 단어와 문장 정리는 브라우저별로 설정한다. 기기 인식 언어와 AI 정리 편집은 남아 있다.',
+    '모델, 녹음 방식, 마이크, 무음 종료, 터미널 삽입 확인, OpenAI 키와 프로젝트 사전을 관리한다. Orca 개인 사전은 조회만 가능하며 추가 단어와 문장 정리는 브라우저별로 설정한다. 기기 인식 언어와 AI 정리 편집은 남아 있다.',
   ],
   shortcuts: [
     '키보드 단축키',

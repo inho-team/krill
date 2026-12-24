@@ -1454,6 +1454,13 @@ export const en = {
   'settings.voiceMissing': 'Check connection or permission',
   'settings.voiceScan': 'Allow microphone access and refresh',
   'settings.voiceLocal': 'Microphone and silence preferences are saved in this browser only.',
+  'settings.terminalConfirmBeforeInsert': 'Review dictation before inserting into the terminal',
+  'settings.terminalVoiceHint':
+    'Applies to desktop terminals in this browser. Line breaks become spaces. No Enter key is sent.',
+  'voice.terminal': 'Terminal dictation',
+  'voice.enableFirst': 'Choose a model and enable dictation for this device in Voice dictation settings.',
+  'voice.unsafe': 'Text with control characters cannot be inserted.',
+  'voice.transcript': 'Transcript',
   'settings.voiceSilence': 'Stop recording after silence',
   'settings.voiceHost': 'Follow device',
   'settings.voiceNever': 'Never',

@@ -1829,6 +1829,8 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         emit({ v: 1, type: 'agent.done', reqId: m.reqId })
       if (m.type === 'terminal.open')
         emit({ v: 1, type: 'terminal.opened', reqId: m.reqId, hostId: m.hostId, terminalId: `t${++n}` })
+      if (m.type === 'terminal.input' && typeof window !== 'undefined')
+        window.dispatchEvent(new CustomEvent('pitter-mock-terminal-input', { detail: m }))
       if (m.type === 'terminal.attach' && m.phone)
         emit({
           v: 1,

@@ -275,6 +275,7 @@ const pages = {
       'voiceMode',
       'voiceEnabled',
       'voiceMic',
+      'terminalConfirmBeforeInsert',
       'voiceSilence',
       'voiceKey',
       'voiceFill',

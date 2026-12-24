@@ -1,3 +1,4 @@
+import { voiceGesture } from '../voice/gesture.js'
 import { Markdown } from './Markdown.js'
 import { chatFontOf } from '../settings/appearance.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
@@ -417,30 +418,7 @@ export function Composer(p: Props) {
               title={t(voice.state === 'recording' ? 'voice.stop' : 'agent.voice')}
               aria-pressed={listening}
               disabled={sending || voice.state === 'finishing'}
-              onPointerDown={(e) => {
-                if (e.button !== 0 || !e.isPrimary) return
-                e.currentTarget.setPointerCapture(e.pointerId)
-                activateVoice(true)
-              }}
-              onPointerUp={(e) => {
-                if (e.isPrimary && e.button === 0) voice.release()
-              }}
-              onPointerCancel={voice.cancel}
-              onKeyDown={(e) => {
-                if (e.key === ' ' || e.key === 'Enter') {
-                  e.preventDefault()
-                  if (!e.repeat) activateVoice(true)
-                }
-              }}
-              onKeyUp={(e) => {
-                if (e.key === ' ' || e.key === 'Enter') {
-                  e.preventDefault()
-                  voice.release()
-                }
-              }}
-              onClick={(e) => {
-                if (e.detail === 0) activateVoice(false)
-              }}
+              {...voiceGesture(voice, activateVoice)}
               style={{
                 ...iconBtn,
                 touchAction: 'none',

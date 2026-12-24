@@ -1,3 +1,4 @@
+import { TerminalDictation } from './TerminalDictation.js'
 import type { PaneControl } from './SplitView.js'
 import { usePaneKeys } from '../settings/bindings.js'
 import { TerminalSearch } from './TerminalSearch.js'
@@ -389,6 +390,18 @@ export function TerminalPane({ store, pane, control, focus, mobile, phone, note,
           send={(text) => {
             finishRef.current()
             sendRef.current(text)
+          }}
+        />
+      )}
+      {!offline && !phone && !mobile && !terminalId.startsWith('krill:') && (
+        <TerminalDictation
+          key={JSON.stringify([hostId, terminalId])}
+          store={store}
+          pane={pane}
+          insert={(text) => {
+            finishRef.current()
+            termRef.current?.paste(text)
+            termRef.current?.focus()
           }}
         />
       )}

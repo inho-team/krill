@@ -620,7 +620,7 @@ voice.removeFillerWords	기기 상태 표시와 브라우저별 추가 제거 / 
 voice.speechGpu	—	SpeechGpuMode | undefined	—	src/shared/speech/speech-types.ts:136	—	—	—
 voice.stopAfterSilenceSeconds	기기 기본값 또는 브라우저별 무음 종료 / inputPreferences	number | null | undefined	—	src/shared/speech/speech-types.ts:134	—	—	—
 voice.sttModel	Orca 받아쓰기 / speech.use	string	''	src/shared/speech/speech-types.ts:117	src/shared/orca-profiles/constants.ts:74	—	—
-voice.terminalConfirmBeforeInsert	—	boolean	false	src/shared/speech/speech-types.ts:125	src/shared/orca-profiles/constants.ts:80	—	—
+voice.terminalConfirmBeforeInsert	데스크톱 터미널에서 받아쓴 글 검토와 편집 / inputPreferences	boolean	false	src/shared/speech/speech-types.ts:125	src/shared/orca-profiles/constants.ts:80	—	—
 voice.unloadModelAfterMinutes	—	number | null	DEFAULT_UNLOAD_MODEL_AFTER_MINUTES	src/shared/speech/speech-types.ts:132	src/shared/orca-profiles/constants.ts:84	—	—
 voiceDictationModeDefaultedToAuto	—	boolean | undefined	true	src/shared/settings/global-settings-types.ts:501	src/shared/settings/default-global-settings.ts:303	—	—
 windowBackgroundBlur	—	boolean | undefined	false	src/shared/app-lifecycle/windows/window-material.ts:10	src/shared/settings/default-global-settings.ts:134	—	—

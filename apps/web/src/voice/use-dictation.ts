@@ -18,7 +18,11 @@ export type VoiceSource = {
 const usable = (s: SpeechSetup) => s.enabled && s.models.some((m) => m.id === s.modelId && m.state === 'ready')
 
 /** 마이크 단추의 상태. setup은 기기의 받아쓰기가 꺼졌거나 모델이 없어 사용자가 골라야 하는 때다. */
-export function useDictation(source: VoiceSource, onText: (text: string) => void, onError: (message: string) => void) {
+export function useDictation(
+  source: VoiceSource,
+  onText: (text: string, partial: boolean) => void,
+  onError: (message: string) => void,
+) {
   const { t, lang } = useI18n()
   const [state, setState] = useState<'idle' | 'starting' | 'recording' | 'finishing'>('idle')
   const [heard, setHeard] = useState('')
@@ -76,7 +80,7 @@ export function useDictation(source: VoiceSource, onText: (text: string) => void
     }
     if (mine !== turn.current) return
     reset()
-    if (text) latest.current.onText(text)
+    if (text) latest.current.onText(text, error !== undefined)
     if (error) latest.current.onError(error)
   }, [explain, reset, t])
 
