@@ -78,7 +78,10 @@ test.each([
   ['제목 없음', ['task', 'start', '--agent', 'codex', ...body]],
   ['에이전트 없음', ['task', 'start', '--title', 'a', ...body]],
   ['본문 없음', ['task', 'start', '--agent', 'codex', '--title', 'a']],
-  ['모르는 명령', ['task', 'stop', ID]],
+  ['모르는 명령', ['task', 'pause', ID]],
+  ['모델 없는 --effort', [...start, '--effort', 'high']],
+  ['작업 ID가 아닌 멈춤', ['task', 'stop', 'KRL-1']],
+  ['빈 --agent로 다시 맡기기', ['task', 'retry', ID, '--agent', ' ']],
   ['작업 ID가 아님', ['task', 'show', 'KRL-1']],
   ['긴 대기', [...wait, '--timeout', '601']],
 ])('사용법 오류: %s', async (_name, argv) => {
@@ -254,4 +257,86 @@ test('시작하지 못하고 남은 일은 잇는 방법을 알린다', async ()
   expect(await run(wait, waited.io)).toBe(1)
   expect(waited.out()).toContain(how)
   expect(waited.out()).not.toContain('다시 기다린다')
+})
+
+test('맡기기: 강도를 모델과 함께 보낸다', async () => {
+  const r = rig({ stdin: 'a', reply: { started } })
+  expect(await run([...start, '--model', 'm1', '--effort', 'high'], r.io)).toBe(0)
+  expect(r.calls[0]!.body).toMatchObject({ model: 'm1', effort: 'high' })
+})
+
+const halted: CliTask = { ...work, state: 'halted' }
+
+test('멈춤: 확인했을 때만 0이고, 이어 가는 방법을 알린다', async () => {
+  const r = rig({ me: 'me-1', reply: { task: halted, outcome: 'halted', queued: false } })
+  expect(await run(['task', 'stop', ID], r.io)).toBe(0)
+  expect(r.calls).toMatchObject([{ method: 'POST', url: `${BASE}/tasks/${ID}/stop`, body: { me: 'me-1' } }])
+  expect(r.out()).toBe(
+    `멈춤: ${work.title}\n작업: ${ID}\n상태: 멈춤\n` +
+      `채팅과 워크트리는 그대로 있다(세션 krill-${REQUEST}). pitter task send 로 이어 가거나 pitter task retry 로 다시 맡긴다.\n`,
+  )
+  const late = rig({ reply: { task: work, outcome: 'unconfirmed', queued: false } })
+  expect(await run(['task', 'stop', ID], late.io)).toBe(1)
+  expect(late.out()).toContain('정지를 보냈지만 멈춘 것을 확인하지 못했다')
+  expect(late.out()).toContain(`pitter session read krill-${REQUEST}`)
+})
+
+test('멈춤: 대기로 남은 글과 이미 끝난 차례를 알린다', async () => {
+  const queued = rig({ reply: { task: halted, outcome: 'halted', queued: true } })
+  expect(await run(['task', 'stop', ID], queued.io)).toBe(0)
+  expect(queued.out()).toContain('! 마지막으로 보낸 글이 대기로 남았다. 다음에 글을 보내면 그 글도 실행된다.\n')
+  const settled = rig({ reply: { task: done, outcome: 'settled', queued: false } })
+  expect(await run(['task', 'stop', ID], settled.io)).toBe(0)
+  expect(settled.out()).toBe(`멈추기 전에 차례가 끝났다: ${done.title}\n작업: ${ID}\n상태: 끝냄\n`)
+  const json = rig({ reply: { task: halted, outcome: 'halted', queued: false } })
+  expect(await run(['task', 'stop', ID, '--json'], json.io)).toBe(0)
+  expect(JSON.parse(json.out())).toMatchObject({ outcome: 'halted', task: { state: 'halted' } })
+})
+
+test('닫기: 워크트리와 기록이 남는다고 알리고, 보기에 닫음을 보인다', async () => {
+  const closed: CliTask = { ...done, chatClosed: true, effort: 'high', retryOf: 'tk_a', retriedBy: 'tk_b' }
+  const r = rig({ me: 'me-1', reply: { task: closed } })
+  expect(await run(['task', 'close', ID], r.io)).toBe(0)
+  expect(r.calls).toMatchObject([{ method: 'POST', url: `${BASE}/tasks/${ID}/close`, body: { me: 'me-1' } }])
+  expect(r.out()).toBe(
+    `채팅 닫음: ${done.title}\n작업: ${ID}\n워크트리와 대화 기록은 그대로 있다(${done.worktreeId}).\n`,
+  )
+  const show = rig({ reply: { task: closed } })
+  await run(['task', 'show', ID], show.io)
+  expect(show.out()).toContain(`세션: krill-${REQUEST} (채팅 닫음)\n`)
+  expect(show.out()).toContain('강도: high\n')
+  expect(show.out()).toContain('앞 작업: tk_a\n')
+  expect(show.out()).toContain('다시 맡긴 작업: tk_b\n')
+})
+
+test('다시 맡기기: 준 것만 보내고, 결과를 모르면 같은 요청을 잇게 한다', async () => {
+  const r = rig({ me: 'me-1', reply: { started } })
+  expect(await run(['task', 'retry', ID], r.io)).toBe(0)
+  expect(r.calls).toMatchObject([{ method: 'POST', url: `${BASE}/tasks/${ID}/retry` }])
+  expect(r.calls[0]!.body).toEqual({ requestId: REQUEST, from: { me: 'me-1', here } })
+  expect(r.out()).toContain('다시 맡김: 끝나면 이 채팅으로 알린다.')
+  expect(r.out()).toContain(`앞 작업: ${ID}\n`)
+
+  const full = rig({ stdin: '새 본문', reply: { started } })
+  const argv = ['task', 'retry', ID, '--agent', 'claude', '--model', 'm2', '--effort', 'low', ...body, '--retry', OTHER]
+  expect(await run(argv, full.io)).toBe(0)
+  expect(full.calls[0]!.body).toEqual({
+    requestId: OTHER,
+    body: '새 본문',
+    agent: 'claude',
+    model: 'm2',
+    effort: 'low',
+    from: { here },
+  })
+
+  const lost = rig({ status: 504, reply: { code: 'outcome_unknown', message: 'mac: 처리됐는지 알 수 없다.' } })
+  expect(await run(['task', 'retry', ID], lost.io)).toBe(1)
+  expect(lost.err()).toContain(`--retry ${REQUEST}`)
+})
+
+test('새 상태의 이름', async () => {
+  const r = rig({ reply: { tasks: [halted, { ...work, state: 'retried' }] } })
+  await run(['task', 'list', '--all'], r.io)
+  expect(r.out()).toContain('멈춤')
+  expect(r.out()).toContain('다시 맡김')
 })

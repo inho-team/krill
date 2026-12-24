@@ -9,6 +9,7 @@ import {
   CliHere,
   CliSend,
   CliStart,
+  CliTaskRetry,
   CliTaskSend,
   CliTaskStart,
   CliTerminalCreate,
@@ -214,6 +215,21 @@ export function createCliRoutes(
     const input = await body(c, z.object({ me }).strict())
     if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
     return c.json({ task: await tasks.drop(c.req.param('id'), input.data, c.get('caller')) })
+  })
+  cli.post('/tasks/:id/stop', async (c) => {
+    const input = await body(c, z.object({ me }).strict())
+    if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
+    return c.json(await tasks.stop(c.req.param('id'), input.data, c.get('caller')))
+  })
+  cli.post('/tasks/:id/close', async (c) => {
+    const input = await body(c, z.object({ me }).strict())
+    if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
+    return c.json({ task: await tasks.close(c.req.param('id'), input.data, c.get('caller')) })
+  })
+  cli.post('/tasks/:id/retry', async (c) => {
+    const input = await body(c, CliTaskRetry)
+    if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
+    return c.json({ started: await tasks.retry(c.req.param('id'), input.data, c.get('caller')) })
   })
   cli.get('/terminals', async (c) =>
     c.json(await terminals.list({ host: c.req.query('host'), worktree: c.req.query('worktree') })),

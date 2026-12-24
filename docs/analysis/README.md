@@ -64,6 +64,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [44-m2-worktrees.md](44-m2-worktrees.md) | M2 워크트리 만들기와 지우기: 세 기기의 적합성과 실제 흐름, 잃을 것 확인, 알아 둘 orca 동작과 한계 |
 | [45-m3-review-pr.md](45-m3-review-pr.md) | M3 검토와 PR: 실제 GitHub에서 메모부터 CI 통과까지, 폰 확인, 알아 둘 orca 동작과 한계 |
 | [46-m4-edit-conflicts.md](46-m4-edit-conflicts.md) | M4 파일 편집과 충돌 해결: 세 기기의 실제 충돌, 메모리, 알아 둘 orca 동작과 한계 |
+| [51-o1-task-stop.md](51-o1-task-stop.md) | O1 일 맡기기의 멈춤·닫기·다시 맡기기·강도: 정지에 대한 orca 동작, 두 기기의 실제 확인, 못 한 확인 |
 
 ## 고정 커밋
 
