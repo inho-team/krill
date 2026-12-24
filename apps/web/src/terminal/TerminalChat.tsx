@@ -1,7 +1,7 @@
 import { ModelMenu } from '../agent/ModelMenu.js'
 import { useClaudeModels, useModelConfirmation } from './claude-options.js'
 import { Popover, popButton } from '../agent/Popover.js'
-import { Composer, useComposerDraft, type ComposerHandle } from '../agent/Composer.js'
+import { appendQuote, Composer, useComposerDraft, type ComposerHandle } from '../agent/Composer.js'
 import { revealMessage } from '../agent/reply.js'
 import type { TerminalConversation } from '@pitter/protocol'
 import { useMemo, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -392,12 +392,23 @@ export function TerminalChat({
   useLayoutEffect(() => {
     if (open) stick.settle()
   }, [open, stick, view])
+  const { setText: appendToDraft } = draft
   const switchButton = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
     if (!target || (!open && chat.offline)) return
-    const action = { open, disabled: chat.sending, run: () => switchButton.current?.click() }
+    const action = {
+      open,
+      identity: target,
+      disabled: chat.sending || chat.offline,
+      run: () => switchButton.current?.click(),
+      addQuote: (quote: string) => {
+        appendToDraft((now) => appendQuote(now, quote))
+        if (!open) switchButton.current?.click()
+        else box.current?.focus()
+      },
+    }
     return chat.memory.registerSwitch(action)
-  }, [target, open, chat.offline, chat.sending, chat.memory])
+  }, [target, open, chat.offline, chat.sending, chat.memory, appendToDraft])
   if (!target || (!open && chat.offline)) return null
   const label = t(open ? 'term.toTerminal' : 'term.toChat')
   const send = (text: string, files: File[]) =>

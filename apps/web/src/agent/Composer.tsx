@@ -27,9 +27,15 @@ import { addFiles, Attachments, filesOf } from './Attachments.js'
 
 import { isMode } from './PermissionMenu.js'
 
+export function appendQuote(draft: string, quote: string) {
+  const current = draft.trimEnd()
+  return current ? current + '\n\n' + quote : quote
+}
+
 /** 입력창 밖에서 알릴 말과, 밖에서 쓰던 글을 받는다. */
 export type ComposerHandle = {
   focus(): void
+  quote(text: string): boolean
   reply(item: AgentItem): void
   view(gallery: Gallery): void
   take(note: string, text?: string): void
@@ -99,6 +105,12 @@ export function Composer(p: Props) {
     p.ref,
     () => ({
       focus: () => box.current?.focus(),
+      quote: (quote) => {
+        if (sending || !box.current) return false
+        setText((now) => appendQuote(now, quote))
+        box.current.focus()
+        return true
+      },
       reply: (item) => {
         setReply(replyTarget(item))
         box.current?.focus()
@@ -109,7 +121,7 @@ export function Composer(p: Props) {
         if (more) setText((now) => (now.trim() ? `${now}\n${more}` : more))
       },
     }),
-    [setReply, setText],
+    [setReply, setText, sending],
   )
 
   const attach = (more: File[]) => {

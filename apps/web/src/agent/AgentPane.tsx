@@ -57,6 +57,11 @@ export function AgentPane({
   )
   const scroller = useRef<HTMLDivElement>(null)
   const composer = useRef<ComposerHandle>(null)
+  useLayoutEffect(() => {
+    if (!active) return
+    const quote = store.takeAgentQuote(tab)
+    if (quote && (ended || offline || !composer.current?.quote(quote))) store.notify(t('term.quoteFailed'))
+  }, [active, store, tab, ended, offline, t])
   const navigation = useRef<Navigation | null>(null)
   const reply = useCallback((item: AgentItem) => composer.current?.reply(item), [])
   const earlier = useRef<HTMLButtonElement>(null)

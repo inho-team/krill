@@ -1,5 +1,8 @@
+import { QuoteMenu } from './QuoteMenu.js'
+import { quoteTargets } from './quote-targets.js'
 import { terminalQuote } from './terminal-quote.js'
 import {
+  ChevronRight,
   Clipboard,
   Copy,
   Eraser,
@@ -14,7 +17,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import type { Terminal } from '@xterm/xterm'
 import type { Pane, PitterStore, TerminalTab } from '../api/store.js'
@@ -38,6 +41,17 @@ export function TerminalMenu({ point, term, tab, pane, chat, store, dismiss, pas
   const { t } = useI18n()
   const box = useRef<HTMLDivElement>(null)
   const { x, y, selection } = point
+  const [submenu, setSubmenu] = useState<'keyboard' | 'pointer'>()
+  const trigger = useRef<HTMLButtonElement>(null)
+  // 하위 메뉴로 대각선 이동할 때 지나치는 행 때문에 메뉴가 닫히지 않게 한다.
+  const closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const keepOpen = () => {
+    clearTimeout(closing.current)
+    closing.current = undefined
+  }
+  useLayoutEffect(() => () => clearTimeout(closing.current), [])
+  const [choices] = useState(() => quoteTargets(store, pane))
+  const { quote, removed } = useMemo(() => terminalQuote(pane.title, selection), [pane.title, selection])
   const mac = navigator.platform.startsWith('Mac')
   const multi = tab.panes.length > 1
   const close = () => {
@@ -88,6 +102,12 @@ export function TerminalMenu({ point, term, tab, pane, chat, store, dismiss, pas
       tabIndex={-1}
       data-danger={Icon === X || undefined}
       onPointerMove={(e) => {
+        if (submenu && !closing.current) {
+          closing.current = setTimeout(() => {
+            closing.current = undefined
+            setSubmenu(undefined)
+          }, 240)
+        }
         if (document.activeElement !== e.currentTarget) e.currentTarget.focus({ preventScroll: true })
       }}
       onClick={() => {
@@ -109,6 +129,7 @@ export function TerminalMenu({ point, term, tab, pane, chat, store, dismiss, pas
       tabIndex={-1}
       onContextMenu={(e) => e.preventDefault()}
       onKeyDown={(e) => {
+        keepOpen()
         e.stopPropagation()
         if (e.key === 'Escape' || e.key === 'Tab') {
           e.preventDefault()
@@ -117,7 +138,9 @@ export function TerminalMenu({ point, term, tab, pane, chat, store, dismiss, pas
         }
         if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
         e.preventDefault()
-        const buttons = Array.from(e.currentTarget.querySelectorAll('button:not(:disabled)')) as HTMLButtonElement[]
+        const owner = (e.target as Element).closest('[role=menu]') ?? e.currentTarget
+        if (owner === box.current) setSubmenu(undefined)
+        const buttons = Array.from(owner.querySelectorAll<HTMLButtonElement>(':scope > button:not(:disabled)'))
         const i = buttons.indexOf(document.activeElement as HTMLButtonElement)
         const next =
           e.key === 'Home'
@@ -133,17 +156,46 @@ export function TerminalMenu({ point, term, tab, pane, chat, store, dismiss, pas
       }}
     >
       {row(Copy, t('agent.code.copy'), () => void copy(selection), !selection, mac ? '⌘C' : 'Ctrl+Shift+C')}
-      {row(
-        Quote,
-        t('term.addToChat'),
-        () => {
-          const { quote, removed } = terminalQuote(pane.title, selection)
-          if (removed) store.notify(t('term.removedHidden', { count: removed }))
-          if (!quote) return
-          chat.draft.setText((draft) => (draft.trimEnd() ? draft.trimEnd() + '\n\n' + quote : quote))
-          chat.toggle()
-        },
-        !selection.trim() || !chat.target || chat.offline || chat.sending,
+      <button
+        ref={trigger}
+        role="menuitem"
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={!!submenu}
+        tabIndex={-1}
+        disabled={!quote || chat.offline || (!choices.engines.length && !choices.targets.length)}
+        onPointerMove={(e) => {
+          e.currentTarget.focus({ preventScroll: true })
+          keepOpen()
+          setSubmenu('pointer')
+        }}
+        onClick={() => setSubmenu('keyboard')}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowRight') {
+            e.preventDefault()
+            setSubmenu('keyboard')
+          }
+        }}
+      >
+        <Quote size={15} strokeWidth={1.5} aria-hidden />
+        {t('term.addToChat')}
+        <ChevronRight className="quote-chevron" size={14} aria-hidden />
+      </button>
+      {submenu && (
+        <QuoteMenu
+          keepOpen={keepOpen}
+          choices={choices}
+          keyboard={submenu === 'keyboard'}
+          removed={removed}
+          back={() => {
+            setSubmenu(undefined)
+            trigger.current?.focus()
+          }}
+          choose={(add) => {
+            close()
+            if (!add(quote)) store.notify(t('term.quoteFailed'))
+          }}
+        />
       )}
       {row(TextSelect, t('term.selectAll'), () => term.selectAll(), false, mac ? '⌘A' : 'Ctrl+Shift+A')}
       {row(Clipboard, t('space.paste'), paste, chat.offline, mac ? '⌘V' : 'Ctrl+V')}

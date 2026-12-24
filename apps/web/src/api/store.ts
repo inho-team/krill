@@ -70,7 +70,7 @@ class PaneMemory {
     files: File[]
     reply: import('../agent/reply.js').ReplyTarget | undefined
   }
-  switchView?: { open: boolean; disabled: boolean; run(): void }
+  switchView?: { open: boolean; disabled: boolean; identity: ChatIdentity; addQuote(quote: string): void; run(): void }
 
   saveDraft(value?: PaneMemory['draft']) {
     if (value) this.draft = value
@@ -298,6 +298,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     runs: [],
     editor: null,
   }
+  // 초안은 탭 정보와 함께 저장하지 않는다. 작성창이 마운트되면 한 번만 가져간다.
+  const agentQuotes = new Map<string, { tab: AgentTab; quote: string }>()
   // 창 크기나 폰의 선택 칸이 바뀌어 화면을 다시 그려도 초안은 탭이 닫힐 때까지 메모리에만 둔다.
   const paneMemory = new Map<string, PaneMemory>()
   const listeners = new Set<() => void>()
@@ -312,6 +314,19 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       before.activeTabId !== state.activeTabId
     )
       layout?.save(state)
+    if (before.tabs !== state.tabs && agentQuotes.size) {
+      for (const [id, { tab }] of agentQuotes) {
+        const next = state.tabs.find((t) => t.id === id)
+        if (
+          next?.kind !== 'agent' ||
+          next.hostId !== tab.hostId ||
+          next.worktreeId !== tab.worktreeId ||
+          next.sessionId !== tab.sessionId ||
+          next.agent !== tab.agent
+        )
+          agentQuotes.delete(id)
+      }
+    }
     if (before.tabs !== state.tabs && paneMemory.size) {
       const kept = new Set(state.tabs.flatMap((t) => (t.kind === 'terminal' ? t.panes.map(paneKey) : [])))
       for (const key of paneMemory.keys()) if (!kept.has(key)) paneMemory.delete(key)
@@ -1130,8 +1145,31 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       return true
     },
     /** 고른 워크트리에 새 에이전트 탭을 연다. 세션은 첫 보내기 때 만든다. */
-    startAgent: (ref: WorktreeRef, agent: string) =>
-      openTab({ id: newId('tab'), kind: 'agent', hostId: ref.hostId, worktreeId: ref.worktreeId, agent, title: agent }),
+    startAgent: (ref: WorktreeRef, agent: string, quote?: string) => {
+      const tab: AgentTab = {
+        id: newId('tab'),
+        kind: 'agent',
+        hostId: ref.hostId,
+        worktreeId: ref.worktreeId,
+        agent,
+        title: agent,
+      }
+      if (quote) agentQuotes.set(tab.id, { tab, quote })
+      openTab(tab)
+    },
+    quoteAgentTab: (tab: AgentTab, quote: string) => {
+      if (!state.tabs.includes(tab) || tab.assistant || tab.pendingText !== undefined || state.disconnected)
+        return false
+      agentQuotes.set(tab.id, { tab, quote })
+      api.activate(tab.id)
+      return true
+    },
+    takeAgentQuote: (tab: AgentTab) => {
+      if (state.activeTabId !== tab.id || !state.tabs.includes(tab)) return
+      const entry = agentQuotes.get(tab.id)
+      agentQuotes.delete(tab.id)
+      return entry?.quote
+    },
     /**
      * 팀원을 연다: 묶인 세션이 살아 있으면 그 탭, 아니면 고른 워크트리(없으면 팀 기본 스페이스)에 팀원 탭을 연다.
      * 세션은 첫 보내기 때 서버가 지시문을 붙여 만든다.
@@ -1208,7 +1246,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       return 'started'
     },
     /** 돌고 있는 세션을 탭으로 연다(이미 열려 있으면 그 탭으로 간다). */
-    attachAgent: (hostId: string, sessionId: string) => {
+    attachAgent: (hostId: string, sessionId: string, quote?: string) => {
       if (state.assistant?.hostId === hostId && state.assistant.sessionId === sessionId) {
         api.openAssistant()
         return
@@ -1218,7 +1256,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       const s = state.agents[hostId]?.find((x) => x.sessionId === sessionId)
       if (s?.terminalId) return api.attachTerminal(hostId, s.terminalId, s.title)
       const m = state.members.find((x) => x.session?.hostId === hostId && x.session.sessionId === sessionId)
-      openTab({
+      const tab: AgentTab = {
         id: newId('tab'),
         kind: 'agent',
         hostId,
@@ -1228,7 +1266,9 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         title: m?.name ?? s?.title ?? s?.agent ?? 'agent',
         ...(m ? { memberId: m.id } : {}),
         ...(s?.worktreeId ? { worktreeId: s.worktreeId } : {}),
-      })
+      }
+      if (quote) agentQuotes.set(tab.id, { tab, quote })
+      openTab(tab)
     },
     workspaceSkills: async (hostId: string, worktreeId: string, agent: 'codex' | 'claude') => {
       if (state.disconnected) throw new Error('서버에 다시 연결하고 있습니다.')

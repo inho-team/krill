@@ -349,6 +349,8 @@ export const ko: Record<MessageKey, string> = {
   'tabs.more': '탭 더 보기',
   'tabs.closeTerminal': '터미널 끝내기',
   'term.removedHidden': '터미널 인용문에서 숨은 문자 {count}개를 제거했습니다.',
+  'term.newAgent': '새 에이전트',
+  'term.quoteFailed': '인용문을 추가하지 못했습니다. 선택한 대화를 확인하세요.',
   'term.menu': '터미널 작업',
   'term.addToChat': '채팅에 추가',
   'term.selectAll': '모두 선택',

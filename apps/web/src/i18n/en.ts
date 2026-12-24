@@ -349,6 +349,8 @@ export const en = {
   'tabs.more': 'More tabs',
   'tabs.closeTerminal': 'Close terminal',
   'term.removedHidden': 'Removed {count} hidden characters from the terminal quote.',
+  'term.newAgent': 'New agent',
+  'term.quoteFailed': 'Could not add the quote. Check the destination chat.',
   'term.menu': 'Terminal actions',
   'term.addToChat': 'Add to chat',
   'term.selectAll': 'Select All',
