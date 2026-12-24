@@ -157,6 +157,19 @@ for (const [source, key] of Object.entries({
   keybindings: 'bindings',
 }))
   port(source, 'Pitter', key)
+for (const key of [
+  'terminalCustomThemes',
+  'terminalDividerColorDark',
+  'terminalDividerColorLight',
+  'terminalColorOverrides',
+  'terminalColorOverridesLight',
+]) {
+  port(key, 'Pitter', key)
+  if (key.startsWith('terminalColorOverrides'))
+    for (const field of fields.keys())
+      if (field.startsWith(key + '.'))
+        port(field, field.endsWith('.bold') ? 'Pitter 가져오기 및 보존' : 'Pitter', field)
+}
 walk(parse(join(root, 'packages/protocol/src/preferences.ts')), (n) => {
   if (!ts.isVariableDeclaration(n) || n.name.getText() !== 'PREFERENCE_OPTIONS') return
   for (const p of n.initializer.expression.properties) {
@@ -443,7 +456,7 @@ const destinations = {
   ],
   terminal: [
     '터미널',
-    '내장 테마 31개, 밝은 모드별 색상, 창 분할, 스크롤과 포인터를 설정한다. 프로필과 셸 설정은 남아 있다.',
+    '내장 테마 31개, 사용자 테마, Ghostty와 Warp 색상 가져오기, 모드별 색상과 구분선, 커서와 배경 불투명도, 창 분할, 스크롤과 포인터를 설정한다. 셸 프로필과 실행 인수는 남아 있다.',
   ],
   'quick-commands': [
     '빠른 명령',

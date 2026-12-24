@@ -3,7 +3,7 @@ import type { PitterSettings } from '@pitter/protocol'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { usePitter, type PitterStore, type Pane } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { ShortcutKeys, useKeyLatch } from '../mobile/ShortcutKeys.js'
@@ -15,8 +15,7 @@ import { muteReplies } from './mute-replies.js'
 import { PhoneFitBanner } from './PhoneFitBanner.js'
 import { terminalFontOf } from '../settings/appearance.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
-import { terminalPalettes } from '@pitter/protocol'
-import { xtermTheme } from './xterm-theme.js'
+import { terminalPalette, renderTheme } from './xterm-theme.js'
 
 function terminalOptions(s: PitterSettings) {
   return {
@@ -75,9 +74,10 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
     mobile && !localFonts && settings.terminalSize === 13
       ? { fontFamily: terminalFontOf(settings).fontFamily, fontSize: 12 }
       : terminalFontOf(settings)
-  const themeName =
-    light && settings.terminalUseSeparateLightTheme ? settings.terminalThemeLight : settings.terminalThemeDark
-  const palette = themeName === 'default' ? undefined : terminalPalettes[themeName]
+  const palette = useMemo(
+    () => terminalPalette(settings, light && settings.terminalUseSeparateLightTheme),
+    [settings, light],
+  )
   const optionsRef = useRef({ font, settings, palette })
   useEffect(() => {
     optionsRef.current = { font, settings, palette }
@@ -92,7 +92,8 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
       ...terminalOptions(optionsRef.current.settings),
       cursorBlink: false,
       allowProposedApi: false,
-      theme: optionsRef.current.palette ?? xtermTheme(el),
+      allowTransparency: true,
+      theme: renderTheme(el, optionsRef.current.palette),
     })
     termRef.current = term
     let answered = false
@@ -230,7 +231,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
       const term = termRef.current
       const el = ref.current
       if (!term || !el) return
-      term.options.theme = palette ?? xtermTheme(el)
+      term.options.theme = renderTheme(el, palette)
       if (term.options.fontFamily !== fontFamily || term.options.fontSize !== fontSize) {
         term.options.fontFamily = fontFamily
         term.options.fontSize = fontSize
@@ -272,7 +273,14 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
           minWidth: 0,
           minHeight: 0,
           padding: mobile ? 14 : `${settings.terminalPaddingY}px ${settings.terminalPaddingX}px`,
-          background: palette?.background ?? 'var(--bg)',
+          background:
+            palette.backgroundOpacity === 100
+              ? (palette.colors.background ?? 'var(--bg)')
+              : 'color-mix(in srgb, ' +
+                (palette.colors.background ?? 'var(--bg)') +
+                ' ' +
+                palette.backgroundOpacity +
+                '%, transparent)',
           display: 'flex',
           flexDirection: 'column',
         }}

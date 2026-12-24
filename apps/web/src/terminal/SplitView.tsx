@@ -9,7 +9,7 @@ type Props = { tab: TerminalTab; onResize(sizes: number[]): void; renderPane(pan
 
 /** 탭 안 칸을 가로로 나눈다. 칸 사이는 세로 경계선만 있고 칸 머리는 없다(4.1절, 7.2절 Q5). */
 export function SplitView({ tab, onResize, renderPane }: Props) {
-  const { settings } = usePitterSettings()
+  const { settings, light } = usePitterSettings()
   const root = useRef<HTMLDivElement>(null)
 
   const startDrag = (i: number) => {
@@ -55,7 +55,8 @@ export function SplitView({ tab, onResize, renderPane }: Props) {
                 position: 'relative',
                 flex: 'none',
                 width: settings.terminalDividerThicknessPx,
-                background: 'var(--line)',
+                background:
+                  (light ? settings.terminalDividerColorLight : settings.terminalDividerColorDark) ?? 'var(--line)',
                 cursor: 'col-resize',
                 touchAction: 'none',
               }}

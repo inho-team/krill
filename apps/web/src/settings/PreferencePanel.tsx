@@ -1,3 +1,4 @@
+import { TerminalColorsPanel } from './TerminalColorsPanel.js'
 import { terminalPalettes, DEFAULT_PREFERENCES, PREFERENCE_OPTIONS, type PreferenceKey } from '@pitter/protocol'
 import { useI18n } from '../i18n/index.js'
 import { usePitterSettings } from './SettingsProvider.js'
@@ -7,6 +8,21 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
   const { settings, patch } = usePitterSettings()
   const { t } = useI18n()
   const groups = Object.entries(preferenceGroups[page]) as [PreferenceGroup, readonly PreferenceKey[]][]
+  const resetColors = {
+    terminalColorOverrides: {},
+    terminalColorOverridesLight: {},
+    terminalCustomDark: null,
+    terminalCustomLight: null,
+    terminalDividerColorDark: null,
+    terminalDividerColorLight: null,
+  }
+  const customized =
+    settings.terminalCustomDark ||
+    settings.terminalCustomLight ||
+    settings.terminalDividerColorLight ||
+    settings.terminalDividerColorDark ||
+    Object.keys(settings.terminalColorOverrides).length ||
+    Object.keys(settings.terminalColorOverridesLight).length
   function display(k: PreferenceKey, value: string | number | boolean) {
     if (k === 'editorThemeDark' || k === 'editorThemeLight')
       return t(
@@ -34,8 +50,15 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
           <div className="prefs-title">
             <h3 className="settings-caption">{t(`settings.${group}`)}</h3>
             <button
-              disabled={keys.every((k) => settings[k] === DEFAULT_PREFERENCES[k])}
-              onClick={() => void patch(Object.fromEntries(keys.map((k) => [k, DEFAULT_PREFERENCES[k]])))}
+              disabled={
+                !(group === 'palette' && customized) && keys.every((k) => settings[k] === DEFAULT_PREFERENCES[k])
+              }
+              onClick={() =>
+                void patch({
+                  ...Object.fromEntries(keys.map((k) => [k, DEFAULT_PREFERENCES[k]])),
+                  ...(group === 'palette' ? resetColors : {}),
+                })
+              }
             >
               {t('settings.restoreGroup')}
             </button>
@@ -45,10 +68,22 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
               const value = settings[k]
               const label = t(`settings.${k}`)
               const choices = PREFERENCE_OPTIONS[k]
-              const preview =
-                (k === 'terminalThemeDark' || k === 'terminalThemeLight') && settings[k] !== 'default'
+              const slot =
+                k === 'terminalThemeDark'
+                  ? 'terminalCustomDark'
+                  : k === 'terminalThemeLight'
+                    ? 'terminalCustomLight'
+                    : undefined
+              const custom = slot ? settings.terminalCustomThemes.find((c) => c.id === settings[slot]) : undefined
+              const basePreview =
+                custom?.terminal ??
+                ((k === 'terminalThemeDark' || k === 'terminalThemeLight') && settings[k] !== 'default'
                   ? terminalPalettes[settings[k]]
-                  : undefined
+                  : undefined)
+              const colors =
+                slot === 'terminalCustomDark' ? settings.terminalColorOverrides : settings.terminalColorOverridesLight
+              const preview =
+                slot && (basePreview || Object.keys(colors).length) ? { ...basePreview, ...colors } : undefined
               const disabled =
                 (k === 'terminalThemeLight' && !settings.terminalUseSeparateLightTheme) ||
                 (k === 'editorAutoSaveDelayMs' && !settings.editorAutoSave) ||
@@ -84,21 +119,32 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                   ) : (
                     <select
                       aria-label={label}
-                      value={value}
+                      value={custom?.id ?? value}
                       disabled={disabled}
-                      onChange={(e) => void patch({ [k]: choices[e.target.selectedIndex] })}
+                      onChange={(e) => {
+                        const index = e.target.selectedIndex
+                        if (slot && index >= choices.length) void patch({ [slot]: e.target.value })
+                        else void patch({ [k]: choices[index], ...(slot ? { [slot]: null } : {}) })
+                      }}
                     >
                       {choices.map((v) => (
                         <option key={String(v)} value={String(v)}>
                           {display(k, v)}
                         </option>
                       ))}
+                      {slot &&
+                        settings.terminalCustomThemes.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
                     </select>
                   )}
                 </label>
               )
             })}
           </div>
+          {group === 'palette' && <TerminalColorsPanel />}
         </section>
       ))}
     </>

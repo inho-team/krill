@@ -30,6 +30,8 @@ export const PREFERENCE_OPTIONS = {
   terminalMinimumContrastRatio: [1, 2, 3, 4.5, 7, 10, 15, 21],
   terminalPaddingX: [20, ...padding.filter((n) => n !== 20)],
   terminalPaddingY: [16, ...padding.filter((n) => n !== 16)],
+  terminalBackgroundOpacity: [100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 0],
+  terminalCursorOpacity: [100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 0],
   terminalActivePaneOpacity: opacity,
   terminalInactivePaneOpacity: opacity,
   terminalPaneOpacityTransitionMs: [0, 80, 140, 200, 300, 500],

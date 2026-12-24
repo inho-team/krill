@@ -1,3 +1,4 @@
+import { ColorFields, defaultTerminalColors } from './terminal-colors.js'
 import { DEFAULT_PREFERENCES, PreferenceFields } from './preferences.js'
 import * as z from 'zod'
 
@@ -15,6 +16,7 @@ const Notify = z.object({
 const Usage = z.object({ alert80: z.boolean(), handoff: z.boolean(), stopAt50: z.boolean() })
 
 const Fields = {
+  ...ColorFields,
   ...PreferenceFields,
   theme: z.enum(['dark', 'light', 'system']),
   accent: z.enum(ACCENTS),
@@ -31,6 +33,7 @@ export const PitterSettings = z.object({ ...Fields, notify: Notify, usage: Usage
 export type PitterSettings = z.infer<typeof PitterSettings>
 
 export const DEFAULT_SETTINGS: PitterSettings = {
+  ...defaultTerminalColors,
   ...DEFAULT_PREFERENCES,
   theme: 'dark',
   accent: ACCENTS[0],

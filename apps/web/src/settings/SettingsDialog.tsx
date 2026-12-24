@@ -78,6 +78,8 @@ export function SettingsDialog(props: Props) {
     function focus() {
       const row = panel?.querySelector<HTMLElement>(`[data-setting="${destination?.name}"]`)
       if (!row) return false
+      const details = row.closest('details')
+      if (details) details.open = true
       row.scrollIntoView?.({ block: 'center' })
       const control = row.querySelector<HTMLElement>('input:enabled,select:enabled,button:enabled') ?? row
       if (control === row) control.tabIndex = -1

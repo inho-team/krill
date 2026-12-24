@@ -479,68 +479,68 @@ terminalActivePaneOpacity	Pitter / terminalActivePaneOpacity	number	1	src/shared
 terminalAllowOsc52Clipboard	—	boolean	true	src/shared/settings/global-settings-types.ts:178	src/shared/settings/default-global-settings.ts:143	—	terminal/TerminalInteractionSection.tsx:332, terminal/TerminalInteractionSection.tsx:335
 terminalAllowOsc52ClipboardDefaultedOnForAllUsers	—	boolean | undefined	true	src/shared/settings/global-settings-types.ts:180	src/shared/settings/default-global-settings.ts:144	—	—
 terminalAttentionDeprecationNotice	—	"done" | "notice-pending" | undefined	—	src/shared/settings/global-settings-types.ts:106	—	—	—
-terminalBackgroundOpacity	—	number | undefined	—	src/shared/settings/global-settings-types.ts:137	—	—	appearance/WindowMaterialSetting.tsx:69, search/setting-labels.ts:42, terminal/appearance/TerminalSettingsPreview.tsx:122, terminal/appearance/TerminalSettingsPreview.tsx:123, terminal/appearance/TerminalSettingsPreview.tsx:129, terminal/appearance/TerminalWindowSection.tsx:88, terminal/appearance/TerminalWindowSection.tsx:95, terminal/themes/ServerTerminalThemeSection.tsx:177
+terminalBackgroundOpacity	Pitter / terminalBackgroundOpacity	number | undefined	—	src/shared/settings/global-settings-types.ts:137	—	—	appearance/WindowMaterialSetting.tsx:69, search/setting-labels.ts:42, terminal/appearance/TerminalSettingsPreview.tsx:122, terminal/appearance/TerminalSettingsPreview.tsx:123, terminal/appearance/TerminalSettingsPreview.tsx:129, terminal/appearance/TerminalWindowSection.tsx:88, terminal/appearance/TerminalWindowSection.tsx:95, terminal/themes/ServerTerminalThemeSection.tsx:177
 terminalBoldBrightColors	Pitter / terminalBoldBrightColors	boolean | undefined	—	src/shared/terminal/appearance/terminal-bold-bright-settings.ts:3	—	—	search/setting-labels.ts:60, terminal/appearance/TerminalRenderingSection.tsx:109, terminal/appearance/TerminalRenderingSection.tsx:112, terminal/appearance/TerminalRenderingSection.tsx:113
 terminalClipboardOnSelect	Pitter / terminalClipboardOnSelect	boolean	false	src/shared/settings/global-settings-types.ts:174	src/shared/settings/default-global-settings.ts:139	—	terminal/TerminalInteractionSection.tsx:276, terminal/TerminalInteractionSection.tsx:279
-terminalColorOverrides	—	TerminalColorOverrides | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:42	—	—	search/setting-labels.ts:105, terminal/appearance/TerminalSettingsPreview.tsx:113, terminal/themes/ServerTerminalThemeSection.tsx:175
-terminalColorOverrides.background	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:6	—	—	—
-terminalColorOverrides.black	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:11	—	—	—
-terminalColorOverrides.blue	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:15	—	—	—
-terminalColorOverrides.bold	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:28	—	—	—
-terminalColorOverrides.brightBlack	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:19	—	—	—
-terminalColorOverrides.brightBlue	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:23	—	—	—
-terminalColorOverrides.brightCyan	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:25	—	—	—
-terminalColorOverrides.brightGreen	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:21	—	—	—
-terminalColorOverrides.brightMagenta	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:24	—	—	—
-terminalColorOverrides.brightRed	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:20	—	—	—
-terminalColorOverrides.brightWhite	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:26	—	—	—
-terminalColorOverrides.brightYellow	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:22	—	—	—
-terminalColorOverrides.cursor	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:7	—	—	—
-terminalColorOverrides.cursorAccent	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:8	—	—	—
-terminalColorOverrides.cyan	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:17	—	—	—
-terminalColorOverrides.foreground	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:5	—	—	—
-terminalColorOverrides.green	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:13	—	—	—
-terminalColorOverrides.magenta	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:16	—	—	—
-terminalColorOverrides.red	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:12	—	—	—
-terminalColorOverrides.selectionBackground	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:9	—	—	—
-terminalColorOverrides.selectionForeground	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:10	—	—	—
-terminalColorOverrides.white	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:18	—	—	—
-terminalColorOverrides.yellow	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:14	—	—	—
-terminalColorOverridesLight	—	TerminalColorOverrides | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:44	—	—	search/setting-labels.ts:111, terminal/appearance/TerminalSettingsPreview.tsx:114, terminal/themes/ServerTerminalThemeSection.tsx:176
-terminalColorOverridesLight.background	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:6	—	—	—
-terminalColorOverridesLight.black	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:11	—	—	—
-terminalColorOverridesLight.blue	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:15	—	—	—
-terminalColorOverridesLight.bold	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:28	—	—	—
-terminalColorOverridesLight.brightBlack	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:19	—	—	—
-terminalColorOverridesLight.brightBlue	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:23	—	—	—
-terminalColorOverridesLight.brightCyan	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:25	—	—	—
-terminalColorOverridesLight.brightGreen	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:21	—	—	—
-terminalColorOverridesLight.brightMagenta	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:24	—	—	—
-terminalColorOverridesLight.brightRed	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:20	—	—	—
-terminalColorOverridesLight.brightWhite	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:26	—	—	—
-terminalColorOverridesLight.brightYellow	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:22	—	—	—
-terminalColorOverridesLight.cursor	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:7	—	—	—
-terminalColorOverridesLight.cursorAccent	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:8	—	—	—
-terminalColorOverridesLight.cyan	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:17	—	—	—
-terminalColorOverridesLight.foreground	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:5	—	—	—
-terminalColorOverridesLight.green	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:13	—	—	—
-terminalColorOverridesLight.magenta	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:16	—	—	—
-terminalColorOverridesLight.red	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:12	—	—	—
-terminalColorOverridesLight.selectionBackground	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:9	—	—	—
-terminalColorOverridesLight.selectionForeground	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:10	—	—	—
-terminalColorOverridesLight.white	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:18	—	—	—
-terminalColorOverridesLight.yellow	—	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:14	—	—	—
+terminalColorOverrides	Pitter / terminalColorOverrides	TerminalColorOverrides | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:42	—	—	search/setting-labels.ts:105, terminal/appearance/TerminalSettingsPreview.tsx:113, terminal/themes/ServerTerminalThemeSection.tsx:175
+terminalColorOverrides.background	Pitter / terminalColorOverrides.background	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:6	—	—	—
+terminalColorOverrides.black	Pitter / terminalColorOverrides.black	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:11	—	—	—
+terminalColorOverrides.blue	Pitter / terminalColorOverrides.blue	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:15	—	—	—
+terminalColorOverrides.bold	Pitter 가져오기 및 보존 / terminalColorOverrides.bold	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:28	—	—	—
+terminalColorOverrides.brightBlack	Pitter / terminalColorOverrides.brightBlack	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:19	—	—	—
+terminalColorOverrides.brightBlue	Pitter / terminalColorOverrides.brightBlue	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:23	—	—	—
+terminalColorOverrides.brightCyan	Pitter / terminalColorOverrides.brightCyan	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:25	—	—	—
+terminalColorOverrides.brightGreen	Pitter / terminalColorOverrides.brightGreen	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:21	—	—	—
+terminalColorOverrides.brightMagenta	Pitter / terminalColorOverrides.brightMagenta	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:24	—	—	—
+terminalColorOverrides.brightRed	Pitter / terminalColorOverrides.brightRed	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:20	—	—	—
+terminalColorOverrides.brightWhite	Pitter / terminalColorOverrides.brightWhite	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:26	—	—	—
+terminalColorOverrides.brightYellow	Pitter / terminalColorOverrides.brightYellow	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:22	—	—	—
+terminalColorOverrides.cursor	Pitter / terminalColorOverrides.cursor	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:7	—	—	—
+terminalColorOverrides.cursorAccent	Pitter / terminalColorOverrides.cursorAccent	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:8	—	—	—
+terminalColorOverrides.cyan	Pitter / terminalColorOverrides.cyan	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:17	—	—	—
+terminalColorOverrides.foreground	Pitter / terminalColorOverrides.foreground	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:5	—	—	—
+terminalColorOverrides.green	Pitter / terminalColorOverrides.green	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:13	—	—	—
+terminalColorOverrides.magenta	Pitter / terminalColorOverrides.magenta	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:16	—	—	—
+terminalColorOverrides.red	Pitter / terminalColorOverrides.red	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:12	—	—	—
+terminalColorOverrides.selectionBackground	Pitter / terminalColorOverrides.selectionBackground	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:9	—	—	—
+terminalColorOverrides.selectionForeground	Pitter / terminalColorOverrides.selectionForeground	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:10	—	—	—
+terminalColorOverrides.white	Pitter / terminalColorOverrides.white	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:18	—	—	—
+terminalColorOverrides.yellow	Pitter / terminalColorOverrides.yellow	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:14	—	—	—
+terminalColorOverridesLight	Pitter / terminalColorOverridesLight	TerminalColorOverrides | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:44	—	—	search/setting-labels.ts:111, terminal/appearance/TerminalSettingsPreview.tsx:114, terminal/themes/ServerTerminalThemeSection.tsx:176
+terminalColorOverridesLight.background	Pitter / terminalColorOverridesLight.background	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:6	—	—	—
+terminalColorOverridesLight.black	Pitter / terminalColorOverridesLight.black	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:11	—	—	—
+terminalColorOverridesLight.blue	Pitter / terminalColorOverridesLight.blue	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:15	—	—	—
+terminalColorOverridesLight.bold	Pitter 가져오기 및 보존 / terminalColorOverridesLight.bold	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:28	—	—	—
+terminalColorOverridesLight.brightBlack	Pitter / terminalColorOverridesLight.brightBlack	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:19	—	—	—
+terminalColorOverridesLight.brightBlue	Pitter / terminalColorOverridesLight.brightBlue	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:23	—	—	—
+terminalColorOverridesLight.brightCyan	Pitter / terminalColorOverridesLight.brightCyan	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:25	—	—	—
+terminalColorOverridesLight.brightGreen	Pitter / terminalColorOverridesLight.brightGreen	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:21	—	—	—
+terminalColorOverridesLight.brightMagenta	Pitter / terminalColorOverridesLight.brightMagenta	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:24	—	—	—
+terminalColorOverridesLight.brightRed	Pitter / terminalColorOverridesLight.brightRed	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:20	—	—	—
+terminalColorOverridesLight.brightWhite	Pitter / terminalColorOverridesLight.brightWhite	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:26	—	—	—
+terminalColorOverridesLight.brightYellow	Pitter / terminalColorOverridesLight.brightYellow	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:22	—	—	—
+terminalColorOverridesLight.cursor	Pitter / terminalColorOverridesLight.cursor	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:7	—	—	—
+terminalColorOverridesLight.cursorAccent	Pitter / terminalColorOverridesLight.cursorAccent	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:8	—	—	—
+terminalColorOverridesLight.cyan	Pitter / terminalColorOverridesLight.cyan	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:17	—	—	—
+terminalColorOverridesLight.foreground	Pitter / terminalColorOverridesLight.foreground	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:5	—	—	—
+terminalColorOverridesLight.green	Pitter / terminalColorOverridesLight.green	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:13	—	—	—
+terminalColorOverridesLight.magenta	Pitter / terminalColorOverridesLight.magenta	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:16	—	—	—
+terminalColorOverridesLight.red	Pitter / terminalColorOverridesLight.red	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:12	—	—	—
+terminalColorOverridesLight.selectionBackground	Pitter / terminalColorOverridesLight.selectionBackground	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:9	—	—	—
+terminalColorOverridesLight.selectionForeground	Pitter / terminalColorOverridesLight.selectionForeground	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:10	—	—	—
+terminalColorOverridesLight.white	Pitter / terminalColorOverridesLight.white	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:18	—	—	—
+terminalColorOverridesLight.yellow	Pitter / terminalColorOverridesLight.yellow	string | undefined	—	src/shared/terminal-themes/terminal-color-overrides.ts:14	—	—	—
 terminalColorOverridesSplit	—	boolean | undefined	true	src/shared/terminal-themes/terminal-color-overrides.ts:46	src/shared/settings/default-global-settings.ts:107	—	—
 terminalCopyTrimsGutter	—	boolean	true	src/shared/settings/global-settings-types.ts:176	src/shared/settings/default-global-settings.ts:141	—	terminal/TerminalInteractionSection.tsx:302, terminal/TerminalInteractionSection.tsx:305
 terminalCursorBlink	Pitter / cursorBlink	boolean	true	src/shared/settings/global-settings-types.ts:125	src/shared/settings/default-global-settings.ts:103	—	search/setting-labels.ts:57, terminal/appearance/TerminalCursorAppearanceSection.tsx:100, terminal/appearance/TerminalCursorAppearanceSection.tsx:101, terminal/appearance/TerminalSettingsPreview.tsx:158, terminal/appearance/TerminalSettingsPreview.tsx:228, terminal/appearance/TerminalSettingsPreview.tsx:237
-terminalCursorOpacity	—	number | undefined	—	src/shared/settings/global-settings-types.ts:146	—	—	search/setting-labels.ts:66, terminal/appearance/TerminalCursorAppearanceSection.tsx:130, terminal/appearance/TerminalCursorAppearanceSection.tsx:138, terminal/appearance/TerminalSettingsPreview.tsx:129, terminal/themes/ServerTerminalThemeSection.tsx:178
+terminalCursorOpacity	Pitter / terminalCursorOpacity	number | undefined	—	src/shared/settings/global-settings-types.ts:146	—	—	search/setting-labels.ts:66, terminal/appearance/TerminalCursorAppearanceSection.tsx:130, terminal/appearance/TerminalCursorAppearanceSection.tsx:138, terminal/appearance/TerminalSettingsPreview.tsx:129, terminal/themes/ServerTerminalThemeSection.tsx:178
 terminalCursorStyle	Pitter / cursorStyle	"underline" | "bar" | "block"	'block'	src/shared/settings/global-settings-types.ts:122	src/shared/settings/default-global-settings.ts:101	—	search/setting-labels.ts:54, terminal/appearance/TerminalCursorAppearanceSection.tsx:53, terminal/appearance/TerminalCursorAppearanceSection.tsx:54, terminal/appearance/TerminalSettingsPreview.tsx:156, terminal/appearance/TerminalSettingsPreview.tsx:157, terminal/appearance/TerminalSettingsPreview.tsx:225, terminal/appearance/TerminalSettingsPreview.tsx:227, terminal/appearance/TerminalSettingsPreview.tsx:236
 terminalCursorStyleDefaultedToBlock	—	boolean | undefined	true	src/shared/settings/global-settings-types.ts:124	src/shared/settings/default-global-settings.ts:102	—	—
-terminalCustomThemes	—	TerminalCustomTheme[] | undefined	[]	src/shared/settings/global-settings-types.ts:127	src/shared/settings/default-global-settings.ts:110	—	search/setting-labels.ts:132, terminal/appearance/TerminalSettingsPreview.tsx:109, terminal/themes/ServerTerminalThemeSection.tsx:65, terminal/themes/ServerTerminalThemeSection.tsx:173, terminal/themes/useWarpThemeImport.ts:123, terminal/themes/useWarpThemeImport.ts:152
+terminalCustomThemes	Pitter / terminalCustomThemes	TerminalCustomTheme[] | undefined	[]	src/shared/settings/global-settings-types.ts:127	src/shared/settings/default-global-settings.ts:110	—	search/setting-labels.ts:132, terminal/appearance/TerminalSettingsPreview.tsx:109, terminal/themes/ServerTerminalThemeSection.tsx:65, terminal/themes/ServerTerminalThemeSection.tsx:173, terminal/themes/useWarpThemeImport.ts:123, terminal/themes/useWarpThemeImport.ts:152
 terminalDefaultShell	—	string | undefined	''	src/shared/settings/global-settings-types.ts:155	src/shared/settings/default-global-settings.ts:120	—	terminal/TerminalPane.tsx:80, terminal/TerminalPane.tsx:132, terminal/TerminalPane.tsx:133, terminal/TerminalPane.tsx:154, terminal/TerminalPane.tsx:161
 terminalDefaultShellArgs	—	string[] | undefined	—	src/shared/settings/global-settings-types.ts:157	—	—	terminal/TerminalPane.tsx:82, terminal/TerminalPane.tsx:87, terminal/TerminalPane.tsx:132, terminal/TerminalPane.tsx:227, terminal/TerminalPane.tsx:257
-terminalDividerColorDark	—	string	'#3f3f46'	src/shared/terminal/appearance/terminal-divider-settings.ts:3	src/shared/settings/default-global-settings.ts:105	—	search/setting-labels.ts:153, terminal/appearance/TerminalSettingsPreview.tsx:111, terminal/themes/TerminalThemeSections.tsx:357, terminal/themes/TerminalThemeSections.tsx:364
-terminalDividerColorLight	—	string	'#d4d4d8'	src/shared/terminal/appearance/terminal-divider-settings.ts:4	src/shared/settings/default-global-settings.ts:111	—	search/setting-labels.ts:159, terminal/appearance/TerminalSettingsPreview.tsx:112, terminal/themes/TerminalThemeSections.tsx:356, terminal/themes/TerminalThemeSections.tsx:363
+terminalDividerColorDark	Pitter / terminalDividerColorDark	string	'#3f3f46'	src/shared/terminal/appearance/terminal-divider-settings.ts:3	src/shared/settings/default-global-settings.ts:105	—	search/setting-labels.ts:153, terminal/appearance/TerminalSettingsPreview.tsx:111, terminal/themes/TerminalThemeSections.tsx:357, terminal/themes/TerminalThemeSections.tsx:364
+terminalDividerColorLight	Pitter / terminalDividerColorLight	string	'#d4d4d8'	src/shared/terminal/appearance/terminal-divider-settings.ts:4	src/shared/settings/default-global-settings.ts:111	—	search/setting-labels.ts:159, terminal/appearance/TerminalSettingsPreview.tsx:112, terminal/themes/TerminalThemeSections.tsx:356, terminal/themes/TerminalThemeSections.tsx:363
 terminalDividerThicknessPx	Pitter / terminalDividerThicknessPx	number	3	src/shared/terminal/appearance/terminal-divider-settings.ts:5	src/shared/settings/default-global-settings.ts:115	—	terminal/appearance/TerminalPaneAppearanceSection.tsx:98, terminal/appearance/TerminalSettingsPreview.tsx:132
 terminalDroppedImagesPreview	—	boolean | undefined	true	src/shared/settings/global-settings-types.ts:121	src/shared/settings/default-global-settings.ts:100	—	terminal/appearance/TerminalRenderingSection.tsx:185, terminal/appearance/TerminalRenderingSection.tsx:188
 terminalFastScrollSensitivity	Pitter / terminalFastScrollSensitivity	number	5	src/shared/settings/global-settings-types.ts:110	src/shared/settings/default-global-settings.ts:91	—	search/setting-labels.ts:30, terminal/TerminalInteractionSection.tsx:118, terminal/TerminalInteractionSection.tsx:151, terminal/TerminalInteractionSection.tsx:158

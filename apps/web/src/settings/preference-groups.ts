@@ -2,7 +2,13 @@ import type { HostPreference } from '@pitter/protocol'
 import type { PreferenceKey } from '@pitter/protocol'
 export const preferenceGroups = {
   terminal: {
-    palette: ['terminalThemeDark', 'terminalUseSeparateLightTheme', 'terminalThemeLight'],
+    palette: [
+      'terminalThemeDark',
+      'terminalUseSeparateLightTheme',
+      'terminalThemeLight',
+      'terminalBackgroundOpacity',
+      'terminalCursorOpacity',
+    ],
     type: [
       'terminalFontWeight',
       'terminalFontWeightBold',

@@ -59,3 +59,23 @@ test('모든 표시·입력 옵션의 선택값을 보존하고 잘못된 개별
     })
   }
 })
+
+test('터미널 색상은 허용한 이름과 6자리 색상 코드만 저장하고 밝은 모드와 분리한다', () => {
+  const dark = { foreground: '#ffeedd', red: '#990000' }
+  const light = { cursor: '#123456' }
+  const saved = mergeSettings(DEFAULT_SETTINGS, { terminalColorOverrides: dark, terminalColorOverridesLight: light })
+  expect(mergeSettings(saved, { terminalColorOverrides: {} })).toMatchObject({
+    terminalColorOverrides: {},
+    terminalColorOverridesLight: light,
+  })
+  for (const invalid of [
+    { foreground: 'url(test)' },
+    { cursor: '#aaa' },
+    { unknown: '#ffffff' },
+    { constructor: '#112233' },
+  ]) {
+    expect(SettingsPatch.safeParse({ terminalColorOverrides: invalid }).success).toBe(false)
+  }
+  expect(SettingsPatch.safeParse({ terminalCursorOpacity: 101 }).success).toBe(false)
+  expect(SettingsPatch.safeParse({ terminalDividerColorDark: 'var(--line)' }).success).toBe(false)
+})
