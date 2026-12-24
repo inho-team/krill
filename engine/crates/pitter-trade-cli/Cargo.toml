@@ -1,0 +1,19 @@
+[package]
+name = "pitter-trade-cli"
+description = "실행 파일 pitter-trade. 명령을 받아 다른 crate로 넘긴다"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "pitter-trade"
+path = "src/main.rs"
+
+[dependencies]
+pitter-trade-core = { path = "../pitter-trade-core" }
+pitter-trade-error = { path = "../pitter-trade-error" }

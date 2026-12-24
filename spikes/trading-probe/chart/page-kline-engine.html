@@ -1,0 +1,127 @@
+<!doctype html>
+<!-- 버리는 시험 C4(T1 작업 1): 화면에서 계산하지 않고 밖에서 받은 값을 KLineChart의 등록 지표로 그린다.
+     "엔진"은 캔들보다 늦게 값을 주는 가짜다. 확인 값은 window.probe와 window.state()에 담는다. -->
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      html, body { margin: 0; height: 100%; background: #111; }
+      #chart { position: absolute; inset: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="chart"></div>
+    <script src="node_modules/klinecharts/dist/umd/klinecharts.min.js"></script>
+    <script>
+      const N = 20000
+      const PAGE = 2000
+      const probe = (window.probe = { version: klinecharts.version(), calcCalls: 0, backwardLoads: 0 })
+      let seed = 42
+      const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32)
+      const all = []
+      let price = 50000
+      const t0 = 1_700_000_000_000
+      for (let i = 0; i < N; i++) {
+        const open = price
+        const close = Math.max(100, open + (rnd() - 0.5) * 120)
+        all.push({ timestamp: t0 + i * 60_000, open, high: Math.max(open, close) + rnd() * 40, low: Math.min(open, close) - rnd() * 40, close, volume: 10 + rnd() * 90 })
+        price = close
+      }
+
+      // 가짜 엔진: 전체 캔들로 지표를 계산해 두고, 구간을 물으면 늦게 돌려준다. 화면은 계산하지 않는다.
+      const engine = (() => {
+        const sma = new Map()
+        const rsi = new Map()
+        let sum = 0, up = 0, down = 0
+        for (let i = 0; i < N; i++) {
+          sum += all[i].close
+          if (i >= 20) sum -= all[i - 20].close
+          if (i >= 19) sma.set(all[i].timestamp, sum / 20)
+          if (i >= 1) {
+            const d = all[i].close - all[i - 1].close
+            up = (up * 13 + Math.max(d, 0)) / 14
+            down = (down * 13 + Math.max(-d, 0)) / 14
+            if (i >= 14) rsi.set(all[i].timestamp, 100 - 100 / (1 + up / (down || 1e-9)))
+          }
+        }
+        return {
+          values: (from, to, delayMs) =>
+            new Promise((res) =>
+              setTimeout(() => {
+                const out = []
+                for (let ts = from; ts <= to; ts += 60_000) out.push({ ts, sma: sma.get(ts), rsi: rsi.get(ts) })
+                res(out)
+              }, delayMs),
+            ),
+        }
+      })()
+
+      // 화면이 쥐는 것: 엔진에서 받은 값. 지표의 calc는 이 표에서 시각으로 찾아 넣기만 한다.
+      const received = new Map()
+      let rev = 0
+      const lookup = (key) => (dataList) => {
+        probe.calcCalls++
+        return dataList.map((k) => {
+          const v = received.get(k.timestamp)?.[key]
+          return v === undefined ? {} : { v }
+        })
+      }
+      klinecharts.registerIndicator({ name: 'ENGINE_SMA', shortName: 'SMA(엔진)', series: 'price', figures: [{ key: 'v', title: 'SMA20: ', type: 'line' }], calc: lookup('sma') })
+      klinecharts.registerIndicator({ name: 'ENGINE_RSI', shortName: 'RSI(엔진)', figures: [{ key: 'v', title: 'RSI14: ', type: 'line' }], minValue: 0, maxValue: 100, calc: lookup('rsi') })
+
+      const chart = (window.chart = klinecharts.init('chart', { styles: 'dark' }))
+      // 엔진 값이 도착하면 표에 넣고 지표를 다시 계산하게 한다.
+      const absorb = (rows) => {
+        for (const r of rows) received.set(r.ts, r)
+        rev++
+        // extendData만 바꾸면 다시 계산하지 않는다. 라이브러리는 calcParams, figures, calc가 바뀔 때만 다시 계산한다.
+        probe.overrideSma = chart.overrideIndicator({ name: 'ENGINE_SMA', calcParams: [rev] })
+        probe.overrideRsi = chart.overrideIndicator({ name: 'ENGINE_RSI', calcParams: [rev] })
+      }
+
+      let push = null
+      let oldest = N - PAGE
+      chart.setSymbol({ ticker: 'PROBE' })
+      chart.setPeriod({ span: 1, type: 'minute' })
+      chart.setDataLoader({
+        getBars: ({ type, timestamp, callback }) => {
+          if (type === 'init') {
+            const page = all.slice(oldest).map((k) => ({ ...k }))
+            // 10판에서 forward는 더 오래된 쪽(앞에 붙는다), backward는 더 새로운 쪽(뒤에 붙는다)이다.
+            callback(page, { backward: false, forward: true })
+            // 지표 값은 캔들보다 300ms 늦게 온다.
+            engine.values(page[0].timestamp, page.at(-1).timestamp, 300).then(absorb)
+          } else if (type === 'forward') {
+            probe.backwardLoads++
+            const end = oldest
+            oldest = Math.max(0, oldest - PAGE)
+            const page = all.slice(oldest, end).map((k) => ({ ...k }))
+            setTimeout(() => callback(page, { forward: oldest > 0 }), 50)
+            if (page.length) engine.values(page[0].timestamp, page.at(-1).timestamp, 300).then(absorb)
+          } else callback([], false)
+        },
+        subscribeBar: ({ callback }) => { push = callback },
+      })
+      probe.smaPane = chart.createIndicator({ name: 'ENGINE_SMA', paneId: 'candle_pane' }, true)
+      probe.rsiPane = chart.createIndicator('ENGINE_RSI')
+
+      // 실시간: 마지막 캔들의 종가가 바뀌고, 엔진이 그 캔들의 지표 값을 조금 뒤에 다시 준다.
+      window.tick = (close, sma, rsi) => {
+        const last = { ...all[N - 1], close }
+        push(last)
+        return new Promise((res) => setTimeout(() => { absorb([{ ts: last.timestamp, sma, rsi }]); res() }, 100))
+      }
+      window.state = () => {
+        const list = chart.getDataList()
+        const pick = (name) => {
+          const ind = chart.getIndicators({ name })[0]
+          const r = ind?.result ?? []
+          return { paneId: ind?.paneId, length: r.length, withValue: r.filter((x) => x && x.v !== undefined).length, last: r.at(-1)?.v }
+        }
+        return { bars: list.length, first: list[0]?.timestamp, lastClose: list.at(-1)?.close, sma: pick('ENGINE_SMA'), rsi: pick('ENGINE_RSI'), calcCalls: probe.calcCalls, backwardLoads: probe.backwardLoads }
+      }
+      probe.ready = true
+    </script>
+  </body>
+</html>
