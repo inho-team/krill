@@ -99,16 +99,30 @@ export function googleAuth(o: Options): GoogleAuth {
       refresh: data.refresh_token,
     }
   }
+  const seal = async (record: Credentials, wanted: () => boolean) => {
+    if (!o.cipher) return
+    const encrypted = await waitForStorage(o.cipher.seal(JSON.stringify(record)))
+    if (!wanted()) return
+    const tmp = o.file + '.' + randomBytes(8).toString('hex')
+    try {
+      writeFileSync(tmp, encrypted, { mode: 0o600, flag: 'wx' })
+      renameSync(tmp, o.file)
+    } finally {
+      rmSync(tmp, { force: true })
+    }
+  }
   const refresh = async () => {
     const current = generation
     let info = saved
-    if (!info && o.cipher && existsSync(o.file))
-      info = JSON.parse(await waitForStorage(o.cipher.open(readFileSync(o.file)))) as Credentials
+    const fromFile = !info && !!o.cipher && existsSync(o.file)
+    if (fromFile) info = JSON.parse(await waitForStorage(o.cipher!.open(readFileSync(o.file)))) as Credentials
     if (!info || current !== generation) throw new CalendarAuthError()
     const { token } = await exchange({ ...info, grant_type: 'refresh_token' })
     if (current !== generation) throw new CalendarAuthError()
     saved = info
     cached = token
+    // 앱 이름이 krill일 때의 키로 잠겼을 수 있다. 지금 키로 다시 잠근다. 못 해도 다음에 다시 열 수 있다.
+    if (fromFile) void seal(info, () => current === generation).catch(() => undefined)
     return token.access
   }
   return {
@@ -124,16 +138,7 @@ export function googleAuth(o: Options): GoogleAuth {
         const { token, refresh } = await exchange({ ...client, ...(await authorize(client, o.open)) })
         if (!refresh) throw new CalendarAuthError()
         const record = { ...client, refresh_token: refresh }
-        if (o.cipher) {
-          const encrypted = await waitForStorage(o.cipher.seal(JSON.stringify(record)))
-          const tmp = o.file + '.' + randomBytes(8).toString('hex')
-          try {
-            writeFileSync(tmp, encrypted, { mode: 0o600, flag: 'wx' })
-            renameSync(tmp, o.file)
-          } finally {
-            rmSync(tmp, { force: true })
-          }
-        }
+        await seal(record, () => true)
         saved = record
         cached = token
       } finally {

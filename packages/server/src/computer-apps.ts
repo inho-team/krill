@@ -11,7 +11,7 @@ const SETTINGS = '앱 권한을 바꿀 수 있다'
 const SHELL = '셸 전체를 허용하는 것과 같다. pitter terminal을 쓴다'
 
 const MAC: Rule[] = [
-  { why: SELF, ids: ['dev.krill.*', 'com.stablyai.orca.*'] },
+  { why: SELF, ids: ['dev.pitter.*', 'dev.krill.*', 'com.stablyai.orca.*'] },
   {
     why: PASSWORDS,
     // 앞의 여덟 묶음은 orca가 막는 목록과 같다.

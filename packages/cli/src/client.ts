@@ -80,7 +80,13 @@ export function remote(io: Io): (CliConnection & { version: string }) | undefine
 function connection(io: Io): Target {
   const far = remote(io)
   if (far) return { ...far, away: true }
-  const dir = io.env.PITTER_USER_DATA || io.env.KRILL_USER_DATA || join(io.home, 'Library/Application Support/krill')
+  const support = join(io.home, 'Library/Application Support')
+  // 앱을 아직 업데이트하지 않았으면 옛 폴더에만 접속 정보가 있다.
+  const dir =
+    io.env.PITTER_USER_DATA ||
+    io.env.KRILL_USER_DATA ||
+    ['Pitter', 'krill'].map((d) => join(support, d)).find((d) => existsSync(join(d, 'cli.json'))) ||
+    join(support, 'Pitter')
   let text: string
   try {
     text = readFileSync(join(dir, 'cli.json'), 'utf8')

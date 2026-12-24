@@ -1,4 +1,4 @@
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from 'node:fs'
+import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { DeviceSummary } from '@pitter/protocol'
@@ -30,11 +30,21 @@ export type Store = {
   close(): void
 }
 
-/** krill 고유 상태(SQLite). 지금은 기기 연결 정보만 둔다. 파일 0600, 폴더 0700. */
+/** 이름이 krill일 때의 DB를 새 이름으로 복사한다. 쓰다 만 기록이 있으면 함께 옮겨야 SQLite가 되돌린다. */
+function adopt(old: string, file: string): void {
+  if (existsSync(file) || !existsSync(old)) return
+  for (const tail of ['-journal', '-wal']) if (existsSync(old + tail)) copyFileSync(old + tail, file + tail)
+  // 본 파일은 마지막에 이름을 바꿔 놓는다. 도중에 꺼지면 다음에 처음부터 다시 복사한다.
+  copyFileSync(old, `${file}.next`)
+  renameSync(`${file}.next`, file)
+}
+
+/** Pitter 고유 상태(SQLite). 지금은 기기 연결 정보만 둔다. 파일 0600, 폴더 0700. */
 export function openStore(dataDir: string): Store {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 })
   chmodSync(dataDir, 0o700)
-  const file = join(dataDir, 'krill.db')
+  const file = join(dataDir, 'pitter.db')
+  adopt(join(dataDir, 'krill.db'), file)
   if (!existsSync(file)) closeSync(openSync(file, 'w', 0o600))
   chmodSync(file, 0o600)
   const db = new DatabaseSync(file)
@@ -42,6 +52,10 @@ export function openStore(dataDir: string): Store {
     id TEXT PRIMARY KEY, name TEXT NOT NULL, connection TEXT NOT NULL, paired_at TEXT NOT NULL, is_local INTEGER NOT NULL
   )`)
   db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+  // 이름이 krill일 때의 열쇠를 옮긴다. 새 열쇠가 이미 있으면 그것을 쓴다.
+  db.exec(`INSERT OR IGNORE INTO settings (key, value)
+    SELECT 'pitter.' || substr(key, 7), value FROM settings WHERE key LIKE 'krill.%'`)
+  db.exec("DELETE FROM settings WHERE key LIKE 'krill.%'")
   db.exec(`CREATE TABLE IF NOT EXISTS devices (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, last_seen_at INTEGER
   )`)

@@ -3,7 +3,7 @@ import { ScheduleChange, changeSchedule, occurs, type ScheduleItem, type Schedul
 import type { Hono } from 'hono'
 import type { SettingsStore } from './settings-routes.js'
 
-const key = 'krill.schedule'
+const key = 'pitter.schedule'
 function read(store: SettingsStore): ScheduleSnapshot {
   return {
     ...store.getSetting(key, { revision: 0, items: [] }),
@@ -61,7 +61,7 @@ export function remind(
     String(now.getDate()).padStart(2, '0'),
   ].join('-')
   const time = now.toTimeString().slice(0, 5)
-  const sent = store.getSetting<string[]>('krill.schedule.sent', [])
+  const sent = store.getSetting<string[]>('pitter.schedule.sent', [])
   const due = read(store).items.filter(
     (x) =>
       (x.alert || x.workflowId || x.memberId) &&
@@ -71,7 +71,7 @@ export function remind(
       !sent.includes(date + x.id),
   )
   if (!due.length) return
-  store.setSetting('krill.schedule.sent', [...sent.filter((s) => s.startsWith(date)), ...due.map((x) => date + x.id)])
+  store.setSetting('pitter.schedule.sent', [...sent.filter((s) => s.startsWith(date)), ...due.map((x) => date + x.id)])
   for (const x of due) {
     if (x.alert) notify(time + ' · ' + x.title)
     if ((x.workflowId || x.memberId) && run) {

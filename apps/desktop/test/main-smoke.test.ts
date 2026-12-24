@@ -42,7 +42,7 @@ test('app starts server, window loads chrome, node:sqlite works', async () => {
   )
   const { stdout: ps } = await promisify(execFile)('ps', ['-ax', '-o', 'command='], { maxBuffer: 64 * 1024 * 1024 })
   expect(ps).not.toContain(token)
-  expect(existsSync(join(userData, 'krill.db'))).toBe(true)
+  expect(existsSync(join(userData, 'pitter.db'))).toBe(true)
   // vitest가 import()를 바꿔 쓰므로 Electron main 안에서는 getBuiltinModule로 꺼낸다.
   const sqlite = await app.evaluate(() => {
     const { DatabaseSync } = process.getBuiltinModule('node:sqlite') as typeof import('node:sqlite')
@@ -51,9 +51,9 @@ test('app starts server, window loads chrome, node:sqlite works', async () => {
   expect(sqlite).toEqual({ n: 2 })
 })
 
-test('화면에는 Pitter로 보이고, 데이터 폴더와 키체인을 정하는 내부 이름은 krill이다', async () => {
+test('화면에 보이는 이름과 키체인을 정하는 이름이 모두 Pitter다', async () => {
   const names = await app.evaluate(({ app: a, Menu }) => [a.getName(), Menu.getApplicationMenu()!.items[0]!.label])
-  expect(names).toEqual(['krill', 'Pitter'])
+  expect(names).toEqual(['Pitter', 'Pitter'])
 })
 
 test('창 맨 위는 제목 줄이 아니라 krill 화면이다', async () => {
