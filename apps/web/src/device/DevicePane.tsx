@@ -1,12 +1,14 @@
 import type { DeviceStatus } from '@pitter/protocol'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { DeviceTab, PitterStore } from '../api/store.js'
+import { usePitter, type DeviceTab, type PitterStore } from '../api/store.js'
+import { deviceLabel, deviceSource } from '../logs/LogPane.js'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { en, type MessageKey } from '../i18n/en.js'
 import {
   BackIcon,
   CopyIcon,
   HomeIcon,
+  LogIcon,
   KeyboardIcon,
   MoreIcon,
   PhoneIcon,
@@ -63,6 +65,8 @@ export function DevicePane({
   deps?: DeviceStreamDeps
 }) {
   const { t } = useI18n()
+  /** 로그는 이 컴퓨터의 기기에서만 읽는다. */
+  const local = usePitter(store, (s) => s.hosts.some((h) => h.id === tab.hostId && h.isLocal))
   const resolved = useMemo(() => deps ?? browserDeps(), [deps])
   const unsupported = tab.platform === 'android' && !canDecodeH264(resolved)
   const [status, setStatus] = useState<DeviceStatus>({ type: 'status', state: 'starting' })
@@ -269,6 +273,16 @@ export function DevicePane({
   )
   const extraButtons = (
     <>
+      {!mobile && local && (
+        <ToolButton
+          label={t('device.logs')}
+          onClick={() =>
+            store.openLog(deviceSource(tab.deviceId), deviceLabel({ platform: tab.platform, name: tab.title }))
+          }
+        >
+          <LogIcon size={15} />
+        </ToolButton>
+      )}
       <ToolButton label={copied ? t('device.copied') : t('device.copyId')} onClick={copyId}>
         <CopyIcon size={15} />
       </ToolButton>

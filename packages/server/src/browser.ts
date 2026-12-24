@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type { Cdp, Mouse, Operator, Rect } from '@pitter/browser'
-import type { BrowserLoginState, BrowserPage, BrowserSnapshot, BrowserSpaceView } from '@pitter/protocol'
+import type { BrowserLoginState, BrowserPage, BrowserSnapshot, BrowserSpaceView, LogLevel } from '@pitter/protocol'
 import { BrowserError, isAllowedRequest, parseAddress } from './browser-url.js'
 
 /** 페이지를 실제로 띄우는 쪽(Electron). 공간과 한도는 모르고 시키는 일만 한다. */
@@ -42,6 +42,9 @@ export type PagePatch = Partial<Pick<BrowserPage, 'url' | 'title' | 'loading' | 
   error?: BrowserPage['error'] | null
 }
 
+/** from은 줄을 남긴 파일과 줄 번호. */
+export type PageConsole = { level: LogLevel; text: string; from?: string }
+
 export interface BrowserHostEvents {
   state(pageId: string, patch: PagePatch): void
   /** 페이지가 새 창을 연다. 같은 공간의 새 페이지 id를 주거나, 거절하면 undefined. */
@@ -53,6 +56,8 @@ export interface BrowserHostEvents {
   allows(url: string): boolean
   /** 에이전트 페이지가 권한을 요청한다. 사용자가 답하지 않으면 undefined. */
   permission(pageId: string, site: string, what: string[]): Promise<boolean | undefined>
+  /** 내 페이지가 콘솔에 남긴 줄. */
+  console(pageId: string, m: PageConsole): void
   /** 저장한 내 로그인을 쓸 수 있는지. */
   login(state: BrowserLoginState | 'ready'): void
 }
@@ -74,6 +79,7 @@ const MAX_AGENT_SPACES = 4
 
 /**
  * 공간과 페이지의 유일한 기준. 바뀌면 'pages'를 낸다.
+ * 내 페이지의 콘솔은 'console'로 낸다.
  * 에이전트 공간에서는 새 창('agentPopup', 붙을 수 있게 되면 'agentOpened')과 스스로 닫힌 페이지('agentClosed')도 알린다.
  */
 export class BrowserService extends EventEmitter {
@@ -110,6 +116,7 @@ export class BrowserService extends EventEmitter {
       },
       allows: (url) => isAllowedRequest(url, opts.pitterPorts()),
       permission: (id, site, what) => this.permission(id, site, what),
+      console: (id, m) => void (this.me.pages.has(id) && this.emit('console', id, m)),
       login: (state) => {
         this.login = state === 'ready' ? undefined : state
         this.refresh()

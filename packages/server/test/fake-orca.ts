@@ -254,6 +254,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       button: async () => undefined,
       rotate: async () => undefined,
       type: async () => undefined,
+      logcat: async () => [],
     },
     adb: () => {
       throw new Error('가짜 orca에는 adb가 없다')

@@ -574,6 +574,14 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                       setMenuOpen(false)
                       store.openScreen(hostId)
                     }}
+                    onLogs={
+                      who?.kind !== 'device'
+                        ? () => {
+                            setMenuOpen(false)
+                            store.openLog({ kind: 'app' }, t('logs.app'))
+                          }
+                        : undefined
+                    }
                     available={selected ? (agentsAvailable[selected.hostId] ?? []) : []}
                     onStartAgent={startAgent}
                     spaces={spaces}
