@@ -12,10 +12,17 @@ export type TerminalConversation = TerminalBinding & {
   status: 'idle' | 'working' | 'attention'
   items?: AgentItem[]
   limited?: boolean
+  source?: string
+  beforeOffset?: number
 }
 const ChatAction = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('probe') }),
-  z.object({ kind: z.literal('read'), binding: Binding }),
+  z.object({
+    kind: z.literal('read'),
+    binding: Binding,
+    requireNative: z.boolean().optional(),
+    cursor: z.object({ source: z.string().regex(/^[a-f0-9]{64}$/), beforeOffset: z.int().positive() }).optional(),
+  }),
   z.object({
     kind: z.literal('send'),
     binding: Binding,

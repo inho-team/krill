@@ -1,0 +1,148 @@
+import { createHash } from 'node:crypto'
+import type { AgentItem, TerminalConversation } from '@pitter/protocol'
+import * as z from 'zod'
+import { callOrca, type OrcaConnection } from './rpc.js'
+
+const Tab = z.object({
+  type: z.literal('terminal'),
+  parentTabId: z.string(),
+  leafId: z.string(),
+  ptyId: z.string(),
+  incarnationId: z.string(),
+  agentStatus: z.object({
+    agentType: z.string(),
+    orcaSessionId: z.string(),
+    providerSession: z.object({ id: z.string().min(1), transcriptPath: z.string().optional() }),
+  }),
+})
+const Page = z.object({
+  hasMore: z.boolean(),
+  beforeOffset: z.int().nonnegative(),
+  messages: z.array(
+    z.object({
+      id: z.string().min(1),
+      role: z.enum(['user', 'assistant', 'tool', 'reasoning', 'system']),
+      timestamp: z.number().nullable(),
+      blocks: z.array(
+        z.object({
+          type: z.string(),
+          text: z.string().optional(),
+          name: z.string().optional(),
+          input: z.unknown().optional(),
+          output: z.string().optional(),
+          isError: z.boolean().optional(),
+          state: z.string().optional(),
+          callId: z.string().optional(),
+        }),
+      ),
+    }),
+  ),
+})
+type Pane = { worktreeId: string; tabId: string; leafId: string; ptyId?: string | null }
+type Target = Pick<TerminalConversation, 'agent' | 'sessionId' | 'incarnation'>
+
+// 제공자의 세션 ID와 파일 경로는 웹에서 받거나 웹으로 돌려주지 않는다.
+async function sourceFor(conn: OrcaConnection, pane: Pane, target: Target) {
+  const frame = await callOrca(
+    conn,
+    'session.tabs.list',
+    { worktree: 'id:' + pane.worktreeId },
+    z.object({ worktree: z.string(), tabs: z.array(z.unknown()) }),
+  )
+  if (frame.worktree !== pane.worktreeId) return
+  const matches = frame.tabs.flatMap((raw) => {
+    const tab = Tab.safeParse(raw).data
+    return tab && tab.parentTabId === pane.tabId && tab.leafId === pane.leafId ? [tab] : []
+  })
+  const tab = matches[0]
+  if (
+    matches.length !== 1 ||
+    !tab ||
+    tab.ptyId !== pane.ptyId ||
+    tab.incarnationId !== target.incarnation ||
+    tab.agentStatus.orcaSessionId !== target.sessionId ||
+    tab.agentStatus.agentType !== target.agent
+  )
+    return
+  const { id, transcriptPath } = tab.agentStatus.providerSession
+  const source = createHash('sha256')
+    .update(JSON.stringify([target.agent, id, transcriptPath]))
+    .digest('hex')
+  return { source, sessionId: id, transcriptPath }
+}
+
+export async function readTerminalPage(
+  conn: OrcaConnection,
+  pane: Pane,
+  target: Target,
+  cursor?: { source: string; beforeOffset: number },
+) {
+  const source = await sourceFor(conn, pane, target)
+  if (!source || (cursor && cursor.source !== source.source)) return null
+  const page = await callOrca(
+    conn,
+    'nativeChat.readSession',
+    {
+      agent: target.agent,
+      sessionId: source.sessionId,
+      transcriptPath: source.transcriptPath,
+      limit: 200,
+      beforeOffset: cursor?.beforeOffset,
+      capabilities: { transcriptSourceOrder: 1 },
+    },
+    Page,
+  )
+  if (cursor && page.beforeOffset >= cursor.beforeOffset) return null
+  if ((await sourceFor(conn, pane, target))?.source !== source.source) return null
+  return projectPage(page, source.source)
+}
+
+function projectPage(page: z.infer<typeof Page>, source: string) {
+  const items: AgentItem[] = []
+  const calls = new Map<string, NonNullable<AgentItem['tool']>>()
+  const seen = new Set<string>()
+  let limited = false
+  const clip = (text: string, limit: number) => {
+    if (text.length <= limit) return text
+    limited = true
+    return text.slice(0, limit) + '…'
+  }
+  for (const m of page.messages) {
+    if (seen.has(m.id)) return null
+    seen.add(m.id)
+    for (const [i, b] of m.blocks.entries()) {
+      const row = {
+        id: createHash('sha256')
+          .update(JSON.stringify([m.id, i]))
+          .digest('hex'),
+        revision: 0,
+        ...(m.timestamp !== null ? { observedAt: m.timestamp } : {}),
+      }
+      if (b.type === 'text' && b.text) {
+        const kind = m.role === 'system' || m.role === 'tool' ? 'status' : m.role
+        items.push({ ...row, kind, text: clip(b.text, 64000) })
+      } else if (b.type === 'tool-call' && b.name) {
+        const tool: NonNullable<AgentItem['tool']> = {
+          name: b.name,
+          input: clip(typeof b.input === 'string' ? b.input : (JSON.stringify(b.input) ?? ''), 4000),
+          state: b.state === 'running' || b.state === 'failed' || b.state === 'interrupted' ? b.state : 'completed',
+        }
+        if (b.callId) calls.set(b.callId, tool)
+        items.push({ ...row, kind: 'tool', tool })
+      } else if (b.type === 'tool-result') {
+        const tool = b.callId ? calls.get(b.callId) : items.at(-1)?.tool
+        if (tool) {
+          tool.output = clip(b.output ?? '', 4000)
+          tool.state = b.isError ? 'failed' : 'completed'
+        } else if (b.output) items.push({ ...row, kind: 'status', text: clip(b.output, 4000) })
+      } else limited = true
+    }
+  }
+  if (!items.length && (page.messages.length || page.hasMore)) return null
+  return {
+    source,
+    items,
+    limited,
+    ...(page.hasMore && page.beforeOffset > 0 ? { beforeOffset: page.beforeOffset } : {}),
+  }
+}

@@ -1,19 +1,22 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { ClientMessage } from '@pitter/protocol'
 import { terminalConversation } from '../src/terminal-chat.js'
-const mocks = vi.hoisted(() => ({ terminalChatTarget: vi.fn(), readTerminalChat: vi.fn(), sendTerminalChat: vi.fn() }))
+const mocks = vi.hoisted(() => ({ resolveTerminalChat: vi.fn(), readTerminalChat: vi.fn(), sendTerminalChat: vi.fn() }))
 vi.mock('@pitter/orca-client', () => mocks)
 const caps = ['terminal.agent-id.v1', 'terminal.send-approval-guard.v1']
 const binding = { sessionId: 's', incarnation: 'i' }
 const read = { kind: 'read' as const, binding }
 beforeEach(() => {
   vi.resetAllMocks()
-  mocks.terminalChatTarget.mockResolvedValue({ ...binding, status: 'idle', agent: 'codex' })
+  mocks.resolveTerminalChat.mockResolvedValue({
+    target: { ...binding, status: 'idle', agent: 'codex' },
+    readPage: async () => null,
+  })
 })
 test('지원하지 않는 호스트와 오래된 칸에서는 대화를 조회하지 않는다', async () => {
   for (const c of [[], caps.slice(0, 1), caps.slice(1)])
     expect(await terminalConversation({}, c, 'h', read, () => true)).toBeNull()
-  expect(mocks.terminalChatTarget).not.toHaveBeenCalled()
+  expect(mocks.resolveTerminalChat).not.toHaveBeenCalled()
   expect(
     await terminalConversation({}, caps, 'h', { kind: 'read', binding: { ...binding, sessionId: 'old' } }, () => true),
   ).toBeNull()
@@ -58,4 +61,11 @@ test('전환을 표시하기 전에 조회 가능한 기록인지 확인한다',
   expect(mocks.readTerminalChat).toHaveBeenCalledWith({}, 's', 1)
   mocks.readTerminalChat.mockResolvedValueOnce({ entries: [], limited: false })
   expect(await probe()).toMatchObject(binding)
+})
+
+test('이전 기록 요청에 실패하면 최근 기록으로 대체하지 않는다', async () => {
+  const cursor = { source: 'a'.repeat(64), beforeOffset: 40 }
+  await expect(terminalConversation({}, caps, 'h', { ...read, cursor }, () => true)).rejects.toThrow()
+  await expect(terminalConversation({}, caps, 'h', { ...read, requireNative: true }, () => true)).rejects.toThrow()
+  expect(mocks.readTerminalChat).not.toHaveBeenCalled()
 })

@@ -10,10 +10,8 @@ import { useStick } from '../agent/use-stick.js'
 import { useI18n } from '../i18n/index.js'
 import { ArrowUp } from 'lucide-react'
 import { TerminalIcon } from '../theme/icons.js'
+import { sameTerminal as same, mergeTerminalPage } from './terminal-history.js'
 import './terminal-chat.css'
-
-const same = (a: TerminalConversation | null, b: TerminalConversation | null) =>
-  !!a && !!b && a.sessionId === b.sessionId && a.incarnation === b.incarnation
 
 /** 가려진 터미널은 계속 출력을 받는다. 대화 기록만 활성 탭에서 갱신한다. */
 export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean, offline: boolean) {
@@ -22,16 +20,20 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<TerminalConversation | null>(null)
   const [problem, setProblem] = useState<'changed' | 'readFailed' | null>(null)
+  const [cursor, setCursor] = useState<{ source: string; beforeOffset: number }>()
+  const [historyFailed, setHistoryFailed] = useState(false)
   const [revision, refresh] = useState(0)
   const [sending, setSending] = useState(false)
   const [failed, setFailed] = useState(false)
   const [draft, setDraft] = useState('')
   const [reply, setReply] = useState<ReplyTarget>()
   const sendingRef = useRef(false)
+  const requireNative = !!view?.source
   const requestPane = { hostId, terminalId }
   useEffect(() => {
     if (offline || !active || terminalId.startsWith('krill:')) return
     let cancelled = false
+    let recent = ''
     let timer: ReturnType<typeof setTimeout>
     const poll = async () => {
       if (!document.hidden) {
@@ -39,16 +41,33 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
           const result = await store.terminalChat(
             { hostId, terminalId },
             open && target
-              ? { kind: 'read', binding: { sessionId: target.sessionId, incarnation: target.incarnation } }
+              ? {
+                  kind: 'read',
+                  cursor,
+                  requireNative,
+                  binding: { sessionId: target.sessionId, incarnation: target.incarnation },
+                }
               : { kind: 'probe' },
           )
           if (cancelled) return
           if (open) {
-            if (!same(result, target)) {
+            if (!result || !same(result, target)) {
               setProblem('changed')
               return
             }
-            setView((prev) => (JSON.stringify(prev) === JSON.stringify(result) ? prev : result))
+            if (cursor && (cursor.source !== result.source || (result.beforeOffset ?? 0) >= cursor.beforeOffset))
+              throw new Error()
+            // 주기적인 갱신에서는 이미 불러온 전체 기록을 다시 직렬화하지 않는다.
+            const snapshot = cursor ? '' : JSON.stringify(result)
+            if (cursor || recent !== snapshot) {
+              recent = snapshot
+              setView((prev) => mergeTerminalPage(prev, result, !!cursor))
+            }
+            if (cursor) {
+              setCursor(undefined)
+              setHistoryFailed(false)
+              return
+            }
             setProblem(null)
           } else if (!same(result, target) && (result || target)) {
             setTarget(result)
@@ -60,6 +79,11 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
           }
         } catch {
           if (cancelled) return
+          if (cursor) {
+            setCursor(undefined)
+            setHistoryFailed(true)
+            return
+          }
           if (open) setProblem('readFailed')
         }
       }
@@ -70,7 +94,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
       cancelled = true
       clearTimeout(timer)
     }
-  }, [active, offline, store, hostId, terminalId, open, target, revision])
+  }, [active, offline, store, hostId, terminalId, open, target, revision, cursor, requireNative])
   const quoted = /^\/\S/.test(draft.trim()) ? undefined : reply
   const text = replyText(draft, quoted, target ? engineOf(target.agent).name : '')
   const tooLong = text.length > 64000
@@ -118,11 +142,20 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     sending,
     blocked,
     failed,
+    history:
+      view?.source && view.beforeOffset
+        ? {
+            state: cursor ? 'loading' : historyFailed ? 'failed' : 'ready',
+            load: () => setCursor({ source: view.source!, beforeOffset: view.beforeOffset! }),
+          }
+        : undefined,
     toggle: () => {
+      setCursor(undefined)
+      setHistoryFailed(false)
       setOpen(!open)
       if (!open) {
         setProblem(null)
-        setView(null)
+        setView((prev) => (prev?.source ? prev : null))
         setFailed(false)
       }
     },
@@ -144,7 +177,41 @@ export function TerminalChat({
   const scroller = useRef<HTMLDivElement>(null)
   const log = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
-  const { target, open, view, draft, problem } = chat
+  const { target, open, view, draft, problem, history } = chat
+  const earlier = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const root = scroller.current
+    const button = earlier.current
+    if (
+      !open ||
+      !focus ||
+      !button ||
+      !root ||
+      problem ||
+      chat.offline ||
+      history?.state !== 'ready' ||
+      typeof IntersectionObserver === 'undefined'
+    )
+      return
+    let live = true
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (
+          live &&
+          entries.at(-1)?.isIntersecting &&
+          root.clientHeight &&
+          root.scrollHeight - root.clientHeight - root.scrollTop > 4
+        )
+          history.load()
+      },
+      { root, rootMargin: '600px 0px 0px 0px' },
+    )
+    observer.observe(button)
+    return () => {
+      live = false
+      observer.disconnect()
+    }
+  }, [open, focus, problem, chat.offline, history])
   const stick = useStick(scroller, log, open)
   const saved = useRef<{ target: TerminalConversation; top: number } | null>(null)
   useLayoutEffect(() => {
@@ -224,9 +291,27 @@ export function TerminalChat({
             stick={stick}
             mobile={mobile}
           >
+            {history && (
+              <button
+                ref={earlier}
+                type="button"
+                className="history-load"
+                disabled={!!problem || chat.offline || history.state === 'loading'}
+                onClick={history.load}
+              >
+                {t(
+                  history.state === 'failed'
+                    ? 'agent.olderFailed'
+                    : history.state === 'loading'
+                      ? 'agent.olderLoading'
+                      : 'agent.older',
+                )}
+              </button>
+            )}
             {view?.limited && <small>{t('term.limited')}</small>}
             {view && (
               <AgentItems
+                paged={!!view.source}
                 items={view.items ?? []}
                 working={view.status === 'working'}
                 mobile={mobile}

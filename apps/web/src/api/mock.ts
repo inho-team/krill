@@ -869,6 +869,8 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         const { hostId, terminalId, reqId, action } = m
         const key = JSON.stringify([hostId, terminalId])
         const items = terminalChats.get(key) ?? chat?.items ?? []
+        const end = action.kind === 'read' ? (action.cursor?.beforeOffset ?? items.length) : items.length
+        const start = Math.max(0, end - (chat?.paged ?? items.length))
         if (action.kind === 'send')
           terminalChats.set(key, [
             ...items,
@@ -887,7 +889,12 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
                   incarnation: 'mock',
                   agent: 'codex',
                   status: 'idle',
-                  ...(action.kind === 'read' ? { items } : {}),
+                  ...(action.kind === 'read'
+                    ? {
+                        items: items.slice(start, end),
+                        ...(chat?.paged ? { source: 'a'.repeat(64), beforeOffset: start || undefined } : {}),
+                      }
+                    : {}),
                 }
               : null,
         })

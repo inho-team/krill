@@ -166,4 +166,4 @@ export {
   type OrcaComputerState,
   type TreeElement,
 } from './computer.js'
-export { terminalChatTarget, readTerminalChat, sendTerminalChat } from './terminal-chat.js'
+export { resolveTerminalChat, terminalChatTarget, readTerminalChat, sendTerminalChat } from './terminal-chat.js'

@@ -1,3 +1,4 @@
+import { readTerminalPage } from './terminal-history.js'
 import * as z from 'zod'
 import { OrcaRpcError, transportError } from './errors.js'
 import { callOrca, type OrcaConnection } from './rpc.js'
@@ -28,7 +29,7 @@ const Send = z.object({
 })
 
 /** 같은 이름의 다른 칸이나 재시작한 프로세스의 대화를 이어 붙이지 않는다. */
-export async function terminalChatTarget(conn: OrcaConnection, handle: string) {
+export async function resolveTerminalChat(conn: OrcaConnection, handle: string) {
   const { terminal: t } = await callOrca(conn, 'terminal.show', { terminal: handle }, Show)
   if (
     t.handle !== handle ||
@@ -50,7 +51,15 @@ export async function terminalChatTarget(conn: OrcaConnection, handle: string) {
   )
   const a = matches[0]
   if (matches.length !== 1 || !a?.sessionId || !a.agent || (t.agentIdentity && t.agentIdentity !== a.agent)) return null
-  return { sessionId: a.sessionId, incarnation: t.incarnationId, agent: a.agent, status: a.status }
+  const target = { sessionId: a.sessionId, incarnation: t.incarnationId, agent: a.agent, status: a.status }
+  return {
+    target,
+    readPage: (cursor?: { source: string; beforeOffset: number }) => readTerminalPage(conn, t, target, cursor),
+  }
+}
+
+export async function terminalChatTarget(conn: OrcaConnection, handle: string) {
+  return (await resolveTerminalChat(conn, handle))?.target ?? null
 }
 
 export function readTerminalChat(conn: OrcaConnection, sessionId: string, limit = 100) {
