@@ -1,3 +1,4 @@
+import { SettingsProvider } from '../src/settings/SettingsProvider.js'
 import type { ClientMessage, SpeechSetup } from '@pitter/protocol'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
@@ -24,14 +25,19 @@ function Pane({ store }: { store: PitterStore }) {
     </I18nProvider>
   )
 }
-async function setup(fresh = false) {
+async function setup(fresh = false, modified = false) {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
   const store = createPitterStore(fake.client)
   store.start()
   fake.emit({ v: 1, type: 'agents.changed', hostId: 'h1', sessions: [summary()], available: ['claude'] })
   if (fresh) store.startAgent({ hostId: 'h1', worktreeId: 'wt-main' }, 'claude')
   else store.attachAgent('h1', 's1')
-  render(<Pane store={store} />)
+  if (modified) fake.settings = { ...fake.settings, sendKey: 'modEnter' }
+  render(
+    <SettingsProvider client={fake.client} hosts={[]} notify={() => undefined}>
+      <Pane store={store} />
+    </SettingsProvider>,
+  )
   await flush()
   const last = <T extends ClientMessage['type']>(type: T) =>
     fake.sent.findLast((m): m is Extract<ClientMessage, { type: T }> => m.type === type)
@@ -187,4 +193,16 @@ test('음성 입력을 취소하면 들은 것을 버린다', async () => {
   expect(fake.speechCalls.at(-1)).toBe('cancel')
   expect(box().value).toBe('')
   expect(button('음성 입력')).toBeTruthy()
+})
+
+test('조합 중이거나 보조 키가 없으면 보내지 않는다', async () => {
+  const { last } = await setup(false, true)
+  fireEvent.change(box(), { target: { value: '확인' } })
+  fireEvent.keyDown(box(), { key: 'Enter' })
+  fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true, isComposing: true })
+  fireEvent.keyDown(box(), { key: 'Enter', metaKey: true, shiftKey: true })
+  expect(last('agent.send')).toBeUndefined()
+  fireEvent.keyDown(box(), { key: 'Enter', metaKey: true })
+  await flush()
+  expect(last('agent.send')).toMatchObject({ text: '확인' })
 })

@@ -63,19 +63,15 @@ function rig(opts: { section?: SettingsSection; device?: boolean; hosts?: HostSu
   return { fake, calls, ui }
 }
 
-test('general: theme, accent, language and font go to settings', async () => {
+test('general: theme, accent, and language go to settings', async () => {
   const { fake, calls } = rig()
   await flush()
   fireEvent.click(screen.getByRole('button', { name: 'Light' }))
   fireEvent.click(screen.getByRole('button', { name: 'Accent #8FB4FF' }))
   fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'ko' } })
-  fireEvent.change(screen.getByLabelText('Terminal font'), { target: { value: 'd2coding:14' } })
+  fireEvent.click(screen.getByRole('button', { name: /^(Ctrl|⌘) \+ Enter$/ }))
   await flush()
-  expect(fake.settingsCalls).toEqual([
-    { theme: 'light' },
-    { accent: '#8FB4FF' },
-    { terminalFont: 'd2coding', terminalSize: 14 },
-  ])
+  expect(fake.settingsCalls).toEqual([{ theme: 'light' }, { accent: '#8FB4FF' }, { sendKey: 'modEnter' }])
   expect(calls.lang).toEqual(['ko'])
   expect(screen.getByRole('button', { name: 'Light' }).getAttribute('aria-pressed')).toBe('true')
 })
@@ -237,4 +233,36 @@ test('화면 보기: 로컬 창에서는 켜기 단추가 있고, 폰 창에서�
   })
   await flush()
   expect(screen.getByRole('button', { name: 'Turn on' })).toBeTruthy()
+})
+
+test('터미널 설정을 각각 저장한다', async () => {
+  const { fake } = rig({ section: 'terminal' })
+  await flush()
+  fireEvent.change(screen.getByLabelText('Terminal font'), { target: { value: 'd2coding:14' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Bar' }))
+  fireEvent.click(screen.getByLabelText('Blink the active cursor'))
+  fireEvent.change(screen.getByLabelText('Scrollback'), { target: { value: '10000' } })
+  await flush()
+  expect(fake.settings).toMatchObject({
+    terminalFont: 'd2coding',
+    terminalSize: 14,
+    cursorStyle: 'bar',
+    cursorBlink: false,
+    scrollback: 10000,
+  })
+})
+
+test('검색은 두 언어를 지원하고 Esc로 먼저 검색을 지운다', async () => {
+  const { calls } = rig()
+  await flush()
+  const search = screen.getByRole('searchbox')
+  fireEvent.change(search, { target: { value: 'xyzxyz' } })
+  expect(screen.getByRole('status').textContent).toBe('No matching settings')
+  fireEvent.keyDown(search, { key: 'Escape' })
+  expect(calls.close).toBe(0)
+  fireEvent.change(search, { target: { value: '커서' } })
+  fireEvent.keyDown(search, { key: 'Enter' })
+  expect(calls.section).toEqual(['terminal'])
+  fireEvent.keyDown(search, { key: 'Escape' })
+  expect(calls.close).toBe(1)
 })

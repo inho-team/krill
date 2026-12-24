@@ -1,0 +1,124 @@
+.settings-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px;
+  margin: 0 5px;
+  background: var(--bg);
+  border: 1px solid var(--line2);
+  border-radius: 7px;
+  color: var(--muted);
+}
+.kr .settings-search input {
+  min-width: 0;
+  flex: 1;
+  background: transparent;
+  color: var(--text);
+  height: 32px;
+  border: none;
+  outline: none;
+  font: inherit;
+  font-size: 13px;
+}
+.settings-search:focus-within,
+.kr .settings-links button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.settings-links {
+  overflow-y: auto;
+  padding: 3px 2px 12px;
+  min-height: 0;
+}
+.settings-group,
+.settings-links p {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  margin: 16px 10px 6px;
+}
+.kr .settings-links button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 10px;
+  min-height: 34px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--text4);
+  border-radius: 7px;
+}
+.settings-links svg {
+  flex: none;
+}
+.settings-links small {
+  display: block;
+  font-size: 12px;
+  margin-top: 3px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.kr .settings-links button:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+.kr .settings-links button[aria-current] {
+  background: var(--active);
+  color: var(--text);
+  font-weight: 600;
+}
+.settings-links [aria-current] svg {
+  color: var(--accent);
+}
+.settings-caption {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text4);
+}
+.settings-preview {
+  padding: 18px 16px;
+  background: var(--bg);
+  border-radius: 9px;
+  line-height: 1.7;
+  overflow: auto;
+}
+.settings-preview i {
+  display: inline-block;
+  width: 1ch;
+  height: 1.2em;
+  vertical-align: text-bottom;
+  background: var(--text);
+}
+.settings-preview i[data-shape='bar'] {
+  width: 2px;
+}
+.settings-preview i[data-shape='underline'] {
+  height: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .settings-preview i[data-blink='true'] {
+    animation: settings-blink 1.2s steps(2, jump-none) infinite;
+  }
+}
+@keyframes settings-blink {
+  to {
+    opacity: 0;
+  }
+}
+.settings-row {
+  flex-wrap: wrap;
+}
+.settings-row > div:first-child {
+  flex: 1 1 160px;
+}
+.settings-row kbd {
+  font:
+    12px 'JetBrains Mono',
+    monospace;
+  padding: 3px 7px;
+  background: var(--bg);
+  border: 1px solid var(--line2);
+  border-radius: 5px;
+}

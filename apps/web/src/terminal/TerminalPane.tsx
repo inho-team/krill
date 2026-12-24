@@ -54,21 +54,22 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
   const { settings, light } = usePitterSettings()
   // 모바일은 시안대로 12px 고정, 데스크톱은 설정 글꼴·크기.
   const font = mobile ? { fontFamily: terminalFontOf(settings).fontFamily, fontSize: 12 } : terminalFontOf(settings)
-  const fontRef = useRef(font)
+  const optionsRef = useRef({ font, settings })
   useEffect(() => {
-    fontRef.current = font
+    optionsRef.current = { font, settings }
   })
 
   useEffect(() => {
     const el = ref.current
     if (!el) return
     const term = new Terminal({
-      fontFamily: fontRef.current.fontFamily,
-      fontSize: fontRef.current.fontSize,
+      fontFamily: optionsRef.current.font.fontFamily,
+      fontSize: optionsRef.current.font.fontSize,
       lineHeight: 1.7,
       cursorBlink: false,
       allowProposedApi: false,
-      scrollback: 5000,
+      scrollback: optionsRef.current.settings.scrollback,
+      cursorStyle: optionsRef.current.settings.cursorStyle,
       theme: xtermTheme(el),
     })
     termRef.current = term
@@ -112,7 +113,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
     }
     // 포커스 칸은 커서 깜빡임으로 구분한다(칸 머리가 없음, 7.2절 Q5).
     const ta = term.textarea
-    const onFocus = () => (term.options.cursorBlink = true)
+    const onFocus = () => (term.options.cursorBlink = optionsRef.current.settings.cursorBlink)
     const onBlur = () => (term.options.cursorBlink = false)
     ta?.addEventListener('focus', onFocus)
     ta?.addEventListener('blur', onBlur)
@@ -150,7 +151,14 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
   }, [focus])
 
   // 실제 밝기(System이면 OS 변경 포함)·강조색·글꼴이 바뀌면 열린 터미널에도 건다. 바깥(설정 제공자)이 html 색을 바꾼 뒤에 읽도록 한 틀 늦춘다.
-  const { accent } = settings
+  const { accent, cursorStyle, cursorBlink, scrollback } = settings
+  useEffect(() => {
+    const term = termRef.current
+    if (!term) return
+    term.options.cursorStyle = cursorStyle
+    term.options.cursorBlink = cursorBlink && document.activeElement === term.textarea
+    term.options.scrollback = scrollback
+  }, [cursorStyle, cursorBlink, scrollback])
   const { fontFamily, fontSize } = font
   useEffect(() => {
     const id = requestAnimationFrame(() => {

@@ -8,9 +8,9 @@ import { CloseIcon } from '../theme/icons.js'
 import { EngineHead, UsageBar } from './UsageBars.js'
 import { DaemonsPanel } from './DaemonsPanel.js'
 import { usePitterSettings } from './SettingsProvider.js'
-
-export type SettingsSection = 'general' | 'ai' | 'daemons' | 'notifications'
-const SECTIONS: SettingsSection[] = ['general', 'ai', 'daemons', 'notifications']
+import { SettingsNav, type SettingsSection } from './SettingsNav.js'
+import { terminalFontOf } from './appearance.js'
+export type { SettingsSection } from './SettingsNav.js'
 
 type Props = {
   section: SettingsSection
@@ -88,6 +88,7 @@ export function SettingsDialog(props: Props) {
             flex: 'none',
             borderRight: '1px solid var(--line)',
             padding: '18px 10px',
+            background: 'var(--bg)',
             display: 'flex',
             flexDirection: 'column',
             gap: 2,
@@ -96,26 +97,18 @@ export function SettingsDialog(props: Props) {
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 10px 14px' }}>
             <span style={{ fontSize: 16, fontWeight: 600 }}>{t('settings.title')}</span>
           </div>
-          {SECTIONS.map((s) => (
-            <button
-              key={s}
-              aria-current={s === section ? 'page' : undefined}
-              onClick={() => onSection(s)}
-              style={{
-                height: 34,
-                padding: '0 12px',
-                borderRadius: 8,
-                fontSize: 13,
-                textAlign: 'left',
-                background: s === section ? 'var(--active)' : 'transparent',
-                color: s === section ? 'var(--text)' : 'var(--text4)',
-                fontWeight: s === section ? 600 : 400,
-              }}
-            >
-              {t(`settings.${s}`)}
-            </button>
-          ))}
-          <span className="mono" style={{ marginTop: 'auto', padding: '0 12px', fontSize: 11, color: 'var(--muted)' }}>
+          <SettingsNav section={section} onSection={onSection} local={props.local} />
+          <span
+            className="mono"
+            style={{
+              marginTop: 'auto',
+              whiteSpace: 'pre-line',
+              lineHeight: 1.65,
+              padding: '0 12px',
+              fontSize: 11,
+              color: 'var(--muted)',
+            }}
+          >
             {t('settings.footer', {
               version,
               state: t(connected ? 'settings.daemonConnected' : 'settings.daemonOffline'),
@@ -150,6 +143,7 @@ export function SettingsDialog(props: Props) {
             </button>
           </div>
           <div
+            key={section}
             style={{
               flex: 1,
               overflowY: 'auto',
@@ -160,6 +154,8 @@ export function SettingsDialog(props: Props) {
             }}
           >
             {section === 'general' && <General {...props} />}
+            {section === 'terminal' && <TerminalSettings />}
+            {section === 'shortcuts' && <Shortcuts />}
             {section === 'ai' && <ConnectedAI hosts={hosts} />}
             {section === 'daemons' && <DaemonsPanel {...props} />}
             {section === 'notifications' && <Notifications />}
@@ -173,6 +169,7 @@ export function SettingsDialog(props: Props) {
 function Row({ title, desc, children, last }: { title: string; desc?: string; children: ReactNode; last?: boolean }) {
   return (
     <div
+      className="settings-row"
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -243,73 +240,173 @@ function General({ local, lang, onLang, client }: Props) {
   const dot = useCoarsePointer() ? 32 : 22
   const { settings, patch } = usePitterSettings()
   return (
-    <div style={card}>
-      <Row title={t('settings.theme')} desc={t('settings.themeDesc')}>
-        <Segment
-          value={settings.theme}
-          options={(['dark', 'light', 'system'] as const).map((v) => ({ value: v, label: t(`settings.theme.${v}`) }))}
-          onPick={(theme) => void patch({ theme })}
-        />
-      </Row>
-      <Row title={t('settings.accent')}>
-        {ACCENTS.map((c) => (
-          <button
-            key={c}
-            aria-label={`Accent ${c}`}
-            aria-pressed={settings.accent === c}
-            onClick={() => void patch({ accent: c })}
-            style={{
-              width: dot,
-              height: dot,
-              // 손가락 크기 규칙(44px)이 세로로만 늘리지 않게 한다.
-              minHeight: dot,
-              borderRadius: dot / 2,
-              background: c,
-              outline: settings.accent === c ? '2px solid var(--text)' : 'none',
-              outlineOffset: 2,
-            }}
+    <>
+      <h3 className="settings-caption">{t('settings.display')}</h3>
+      <div style={card}>
+        <Row title={t('settings.theme')} desc={t('settings.themeDesc')}>
+          <Segment
+            value={settings.theme}
+            options={(['dark', 'light', 'system'] as const).map((v) => ({ value: v, label: t(`settings.theme.${v}`) }))}
+            onPick={(theme) => void patch({ theme })}
           />
-        ))}
-      </Row>
-      <Row title={t('settings.language')}>
-        <select
-          aria-label={t('settings.language')}
-          value={lang}
-          onChange={(e) => onLang(e.target.value as Lang)}
-          style={select}
-        >
-          <option value="en">English</option>
-          <option value="ko">한국어</option>
-        </select>
-      </Row>
-      <Row
-        title={t('settings.terminalFont')}
-        {...(settings.terminalFont === 'd2coding' ? { desc: t('settings.d2codingNote') } : {})}
-        last={!local}
-      >
-        <select
-          aria-label={t('settings.terminalFont')}
-          value={`${settings.terminalFont}:${settings.terminalSize}`}
-          onChange={(e) => {
-            const [font, size] = e.target.value.split(':')
-            void patch({
-              terminalFont: font as PitterSettings['terminalFont'],
-              terminalSize: Number(size) as PitterSettings['terminalSize'],
-            })
-          }}
-          style={select}
-        >
-          {FONTS.flatMap((f) =>
-            ([12, 13, 14] as const).map((size) => (
-              <option key={`${f.font}:${size}`} value={`${f.font}:${size}`}>
-                {`${f.label} · ${size}`}
-              </option>
-            )),
-          )}
-        </select>
-      </Row>
-      {local && <RestoreRow remote={client.remote} />}
+        </Row>
+        <Row title={t('settings.accent')}>
+          {ACCENTS.map((c) => (
+            <button
+              key={c}
+              aria-label={`Accent ${c}`}
+              aria-pressed={settings.accent === c}
+              onClick={() => void patch({ accent: c })}
+              style={{
+                width: dot,
+                height: dot,
+                // 손가락 크기 규칙(44px)이 세로로만 늘리지 않게 한다.
+                minHeight: dot,
+                borderRadius: dot / 2,
+                background: c,
+                outline: settings.accent === c ? '2px solid var(--text)' : 'none',
+                outlineOffset: 2,
+              }}
+            />
+          ))}
+        </Row>
+        <Row title={t('settings.language')} last>
+          <select
+            aria-label={t('settings.language')}
+            value={lang}
+            onChange={(e) => onLang(e.target.value as Lang)}
+            style={select}
+          >
+            <option value="en">English</option>
+            <option value="ko">한국어</option>
+          </select>
+        </Row>
+      </div>
+      <h3 className="settings-caption">{t('settings.chat')}</h3>
+      <div style={card}>
+        <Row title={t('settings.sendKey')} desc={t('settings.newline')} last>
+          <Segment
+            value={settings.sendKey}
+            options={[
+              { value: 'enter', label: 'Enter' },
+              { value: 'modEnter', label: modEnter() },
+            ]}
+            onPick={(sendKey) => void patch({ sendKey })}
+          />
+        </Row>
+      </div>
+      {local && (
+        <>
+          <h3 className="settings-caption">{t('mobile.admin.remote')}</h3>
+          <div style={card}>
+            <RestoreRow remote={client.remote} />
+          </div>
+        </>
+      )}
+      <span style={{ fontSize: 12, color: 'var(--muted)' }}>{t('settings.shared')}</span>
+    </>
+  )
+}
+
+const modifier = () => (navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl')
+const modEnter = () => modifier() + ' + Enter'
+
+function Shortcuts() {
+  const { t } = useI18n()
+  const { settings } = usePitterSettings()
+  const mod = modifier()
+  const shortcuts = [
+    ['findFile', mod + ' + P'],
+    ['findText', mod + ' + Shift + F'],
+    ['newTerm', 'Ctrl + `'],
+    ['sendKey', settings.sendKey === 'enter' ? 'Enter' : modEnter()],
+    ['breakLine', 'Shift + Enter'],
+    ['closeDialog', 'Esc'],
+  ] as const
+  return (
+    <div style={card}>
+      {shortcuts.map(([key, keys], index) => (
+        <Row key={key} title={t(`settings.${key}`)} last={index === shortcuts.length - 1}>
+          <kbd>{keys}</kbd>
+        </Row>
+      ))}
     </div>
+  )
+}
+
+function TerminalSettings() {
+  const { t } = useI18n()
+  const { settings, patch } = usePitterSettings()
+  return (
+    <>
+      <div className="settings-preview" role="img" aria-label={t('settings.preview')} style={terminalFontOf(settings)}>
+        <span style={{ color: 'var(--green)' }}>pitter</span> git status --short
+        <br />
+        <span style={{ color: 'var(--accent)' }}> M</span> src/main.ts
+        <br />
+        <span style={{ color: 'var(--green)' }}>pitter</span>{' '}
+        <i data-shape={settings.cursorStyle} data-blink={settings.cursorBlink} />
+      </div>
+      <div style={card}>
+        <Row
+          title={t('settings.terminalFont')}
+          {...(settings.terminalFont === 'd2coding' ? { desc: t('settings.d2codingNote') } : {})}
+        >
+          <select
+            aria-label={t('settings.terminalFont')}
+            value={`${settings.terminalFont}:${settings.terminalSize}`}
+            onChange={(e) => {
+              const [font, size] = e.target.value.split(':')
+              void patch({
+                terminalFont: font as PitterSettings['terminalFont'],
+                terminalSize: Number(size) as PitterSettings['terminalSize'],
+              })
+            }}
+            style={select}
+          >
+            {FONTS.flatMap((f) =>
+              ([12, 13, 14] as const).map((size) => (
+                <option key={`${f.font}:${size}`} value={`${f.font}:${size}`}>
+                  {`${f.label} · ${size}`}
+                </option>
+              )),
+            )}
+          </select>
+        </Row>
+        <Row title={t('settings.cursorStyle')}>
+          <Segment
+            value={settings.cursorStyle}
+            options={(['block', 'bar', 'underline'] as const).map((value) => ({
+              value,
+              label: t(`settings.${value}`),
+            }))}
+            onPick={(cursorStyle) => void patch({ cursorStyle })}
+          />
+        </Row>
+        <Row title={t('settings.cursorBlink')}>
+          <input
+            type="checkbox"
+            aria-label={t('settings.cursorBlink')}
+            checked={settings.cursorBlink}
+            onChange={(e) => void patch({ cursorBlink: e.target.checked })}
+          />
+        </Row>
+        <Row title={t('settings.scrollback')} desc={t('settings.scrollHint')} last>
+          <select
+            aria-label={t('settings.scrollback')}
+            style={select}
+            value={settings.scrollback}
+            onChange={(e) => void patch({ scrollback: Number(e.target.value) as PitterSettings['scrollback'] })}
+          >
+            {[1000, 5000, 10000, 20000].map((n) => (
+              <option key={n} value={n}>
+                {t('settings.lines', { n: n.toLocaleString('en-US') })}
+              </option>
+            ))}
+          </select>
+        </Row>
+      </div>
+    </>
   )
 }
 

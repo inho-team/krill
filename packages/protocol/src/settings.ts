@@ -16,11 +16,15 @@ const Usage = z.object({ alert80: z.boolean(), handoff: z.boolean(), stopAt50: z
 const Fields = {
   theme: z.enum(['dark', 'light', 'system']),
   accent: z.enum(ACCENTS),
+  sendKey: z.enum(['enter', 'modEnter']),
+  cursorStyle: z.enum(['block', 'bar', 'underline']),
+  cursorBlink: z.boolean(),
+  scrollback: z.union([z.literal(1000), z.literal(5000), z.literal(10000), z.literal(20000)]),
   terminalFont: z.enum(['jetbrains', 'd2coding']),
   terminalSize: z.union([z.literal(12), z.literal(13), z.literal(14)]),
 }
 
-/** krill 설정(서버에 저장해 로컬 화면과 폰이 함께 쓴다). 언어는 기기마다 따로 둔다. */
+/** Pitter 설정(서버에 저장해 로컬 화면과 폰이 함께 쓴다). 언어는 기기마다 따로 둔다. */
 export const PitterSettings = z.object({ ...Fields, notify: Notify, usage: Usage })
 export type PitterSettings = z.infer<typeof PitterSettings>
 
@@ -29,6 +33,10 @@ export const DEFAULT_SETTINGS: PitterSettings = {
   accent: ACCENTS[0],
   terminalFont: 'jetbrains',
   terminalSize: 13,
+  sendKey: 'enter',
+  cursorStyle: 'block',
+  cursorBlink: true,
+  scrollback: 5000,
   notify: { needsYou: true, workDone: true, inbox: true, pushPr: false, dnd: false },
   usage: { alert80: true, handoff: true, stopAt50: false },
 }
@@ -58,6 +66,10 @@ export function mergeSettings(base: PitterSettings, input: unknown): PitterSetti
     return out
   }
   return {
+    sendKey: pick(Fields.sendKey, src.sendKey, base.sendKey),
+    cursorStyle: pick(Fields.cursorStyle, src.cursorStyle, base.cursorStyle),
+    cursorBlink: pick(Fields.cursorBlink, src.cursorBlink, base.cursorBlink),
+    scrollback: pick(Fields.scrollback, src.scrollback, base.scrollback),
     theme: pick(Fields.theme, src.theme, base.theme),
     accent: pick(Fields.accent, src.accent, base.accent),
     terminalFont: pick(Fields.terminalFont, src.terminalFont, base.terminalFont),

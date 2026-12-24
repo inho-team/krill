@@ -30,3 +30,15 @@ describe('설정', () => {
     expect(mergeSettings(DEFAULT_SETTINGS, null)).toEqual(DEFAULT_SETTINGS)
   })
 })
+
+test('이전 설정에 입력 기본값을 채우고 터미널 범위를 검증한다', () => {
+  expect(mergeSettings(DEFAULT_SETTINGS, { theme: 'light' })).toMatchObject({
+    sendKey: 'enter',
+    cursorStyle: 'block',
+    cursorBlink: true,
+    scrollback: 5000,
+  })
+  for (const invalid of [{ sendKey: 'tab' }, { scrollback: -1 }, { cursorStyle: 'line' }, { cursorBlink: 1 }]) {
+    expect(SettingsPatch.safeParse(invalid).success).toBe(false)
+  }
+})

@@ -131,8 +131,11 @@ export function SettingsScreen({ hosts, lang, onLang, onBack, note, push, onErro
           <Row label={t('settings.theme')} tall={false}>
             <Segment
               big
-              value={settings.theme === 'light' ? 'light' : 'dark'}
-              options={(['dark', 'light'] as const).map((v) => ({ value: v, label: t(`settings.theme.${v}`) }))}
+              value={settings.theme}
+              options={(['dark', 'light', 'system'] as const).map((v) => ({
+                value: v,
+                label: t(`settings.theme.${v}`),
+              }))}
               onPick={(theme) => void patch({ theme })}
             />
           </Row>
@@ -203,6 +206,7 @@ function Row({
         display: 'flex',
         alignItems: 'center',
         gap: 12,
+        flexWrap: 'wrap',
         minHeight: tall ? 52 : 36,
         padding: tall ? '0 14px' : '10px 14px',
         borderBottom: last ? 'none' : '1px solid var(--line)',
