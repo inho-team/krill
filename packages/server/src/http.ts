@@ -27,7 +27,7 @@ import type { WorkflowRunner } from './teams-routes.js'
 import { HostNotFound, type HostsService } from './hosts-service.js'
 import { mountFileRoutes, type HeldFiles } from './agent-files.js'
 import { mountSpeechRoutes } from './speech-routes.js'
-import { mountVisualRoutes } from './visual-routes.js'
+import { mountVisualRoutes, type ReadImage } from './visual-routes.js'
 
 export function sameToken(given: string | undefined, expected: string): boolean {
   if (!given) return false
@@ -66,6 +66,8 @@ export type ApiOptions = {
   /** 워크플로우와 실행기. */
   workflows: WorkflowsService
   runner: WorkflowRunner
+  /** 채팅 메시지에 붙인 그림. */
+  chatImage: ReadImage
   /** 기기 칸(시뮬레이터·에뮬레이터). */
   devices?: DeviceService
   /** 폰(외부 리스너)에서 온 요청이다. 기기 화면을 폰 크기로 연다. */
@@ -146,7 +148,7 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
   })
   mountGitRoutes(app, hosts)
   mountWorktreeFileRoutes(app, hosts)
-  mountVisualRoutes(app, hosts)
+  mountVisualRoutes(app, hosts, opts.chatImage)
   mountSpeechRoutes(app, hosts)
   mountFileRoutes(app, opts.files)
   if (opts.devices) mountDeviceRoutes(app, opts.devices, { phoneClient: opts.phoneClient === true })

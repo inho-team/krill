@@ -316,7 +316,7 @@ export async function respondQuestion(
   })
 }
 
-/** 대기 중인 메시지를 지금 보내거나, 빼거나, 고치거나, 멈춘 대기열을 잇는다. edit의 text는 첨부 참조까지 붙인 글이다. */
+/** 대기 중인 메시지를 지금 보내거나, 빼거나, 고치거나, 옮기거나, 멈춘 대기열을 잇는다. edit의 text는 첨부 참조까지 붙인 글이다. */
 export async function changeQueue(
   conn: OrcaConnection,
   sessionId: string,
@@ -338,6 +338,14 @@ export async function changeQueue(
     const r = await act('queuedMessageDelete', { messageId })
     if (r.deleted !== true && r.disposition !== 'withdrawn') throw new QueuedGone()
     return
+  }
+  if (a.op === 'move') {
+    const anchor = a.side === 'before' ? { beforeMessageId: a.anchorId } : { afterMessageId: a.anchorId }
+    const r = await act('queuedMessageMove', { messageId, ...anchor })
+    if (r.status === 'moved' || r.status === 'unchanged') return
+    if (r.status === 'stale') throw new QueuedChanged()
+    if (r.status === 'gone') throw new QueuedGone()
+    throw badShape('agentSession.queuedMessageMove', r, `옮기지 못했다: ${JSON.stringify(r.status)}`)
   }
   const r = await act('queuedMessageUpdate', { messageId, expectedBodyFingerprint: a.version, text: a.text })
   if (r.status === 'updated' || r.status === 'unchanged') return

@@ -1,5 +1,6 @@
 import type { AgentItem, ServerMessage } from '@pitter/protocol'
 import { expect, test } from 'vitest'
+import { withImages } from '@pitter/orca-client'
 import { AgentRelay } from '../src/agent-relay.js'
 import type { Viewer } from '../src/terminal-relay.js'
 import { fakeOrca } from './fake-orca.js'
@@ -131,7 +132,11 @@ const card = (id: string, text = id) => ({
 const QUEUE = ['agent-session.subscribe-installs-host.v1', 'agent-session.queued-messages.v2']
 
 test('대기열 칸이 없는 프레임은 대기열을 지우지 않고, 새로 붙은 화면도 지금 대기열을 받는다', async () => {
-  const { fake, relay } = setup([...QUEUE, 'agent-session.queued-message-edit.v1'])
+  const { fake, relay } = setup([
+    ...QUEUE,
+    'agent-session.queued-message-edit.v1',
+    'agent-session.queued-message-reorder.v1',
+  ])
   const a = viewer()
   await relay.attach(a, 'h', 's1')
   const sink = fake.agentStreams[0]!.sink
@@ -139,7 +144,7 @@ test('대기열 칸이 없는 프레임은 대기열을 지우지 않고, 새로
   sink.onBatch({ items: [], removed: [], queue: { cards: [card('m1')], paused: false } })
   sink.onBatch({ items: [it('x', 0)], removed: [] })
   const { tail: _, ...shown } = card('m1')
-  expect(a.got[1]).toMatchObject({ queue: { messages: [shown], paused: false } })
+  expect(a.got[1]).toMatchObject({ queue: { messages: [shown], paused: false, movable: true } })
   expect(a.got[2]).not.toHaveProperty('queue')
   const late = viewer()
   await relay.attach(late, 'h', 's1')
@@ -158,6 +163,7 @@ test('고친 글에는 첨부 참조를 다시 붙이고, 없어진 메시지는
     queue: { cards: [card('m1')], paused: true },
   })
   // 고치기를 모르는 기기다.
+  expect(a.got[0]).not.toHaveProperty('queue.movable')
   expect(a.got[0]).toMatchObject({ queue: { messages: [{ editable: false }], paused: true } })
   await relay.changeQueue('h', 's1', { op: 'edit', messageId: 'm1', version: 'v-m1', text: '새 글' })
   expect(fake.agentCalls.at(-1)).toEqual({
@@ -180,4 +186,18 @@ test('대기열을 아는 기기에만 맡겨 달라고 한다', async () => {
   const old = setup()
   await old.relay.send('h', 's1', '나중에', [], true)
   expect(old.fake.agentCalls.at(-1)?.args).toEqual(['s1', 0, '나중에'])
+})
+
+test('열린 채팅의 메시지에 붙은 그림 경로만 알려 준다', async () => {
+  const { fake, relay } = setup()
+  const a = viewer()
+  await relay.attach(a, 'h', 's1')
+  const item = withImages({ id: 'u1', revision: 0, kind: 'user', text: '', files: ['a.png'] }, ['/store/a.png'])
+  fake.agentStreams[0]!.sink.onPage({ items: [item], fence: 1, working: false })
+  expect(relay.imagePath('h', 's1', 'u1', 0)).toBe('/store/a.png')
+  expect(relay.imagePath('h', 's1', 'u1', 1)).toBeUndefined()
+  expect(relay.imagePath('h', 's1', 'x', 0)).toBeUndefined()
+  expect(relay.imagePath('h', 's2', 'u1', 0)).toBeUndefined()
+  expect(a.got[0]).toMatchObject({ items: [{ images: 1 }] })
+  expect(JSON.stringify(a.got)).not.toContain('/store/')
 })

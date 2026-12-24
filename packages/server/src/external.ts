@@ -1,4 +1,5 @@
 import type { CalendarService } from './calendar.js'
+import type { ReadImage } from './visual-routes.js'
 import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { getRequestListener } from '@hono/node-server'
@@ -94,6 +95,8 @@ export type ExternalOptions = {
   push?: PushService
   /** 에이전트 공간. 폰에서 이어받고 돌려준다. */
   browser?: { service: BrowserService; agents: BrowserAgents }
+  /** 채팅 메시지에 붙인 그림. */
+  chatImage: ReadImage
   /** 앱 조작. 폰에서 답하고 멈춘다. */
   computer?: ComputerControl
   /** 외부 포트용 WebSocket 처리기를 만든다(기기 쿠키 인증, 외부 출처만). */
@@ -241,6 +244,7 @@ export class ExternalAccess {
       tickets: this.opts.tickets,
       workflows: this.opts.workflows,
       runner: this.opts.runner,
+      chatImage: this.opts.chatImage,
       ...(this.opts.devices ? { devices: this.opts.devices } : {}),
       before: (a: Hono) => {
         if (gate)

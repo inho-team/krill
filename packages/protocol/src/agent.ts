@@ -46,6 +46,9 @@ export const AgentAnswer = z
   .strict()
 export type AgentAnswer = z.infer<typeof AgentAnswer>
 
+/** 메시지에 붙인 그림 하나. data는 base64다. 지웠거나 읽을 수 없으면 ok가 false다. */
+export type AgentImage = { ok: true; mimeType: string; data: string } | { ok: false }
+
 export type AgentItem = {
   id: string
   revision: number
@@ -54,6 +57,8 @@ export type AgentItem = {
   text?: string
   /** 사용자가 이 말에 붙인 파일 이름. */
   files?: string[]
+  /** files의 앞쪽 몇 개가 다시 볼 수 있는 그림인지. */
+  images?: number
   /** 답에 그림 자리가 있을 때만 있다. text는 원래 글 그대로다. */
   parts?: AgentPart[]
   /** kind가 question일 때 있다. 묶음 질문은 여러 개다. */
@@ -116,13 +121,27 @@ export type QueuedMessage = {
   editable: boolean
 }
 /** paused면 이어 보내기를 누를 때까지 모두 기다린다. */
-export type AgentQueue = { messages: QueuedMessage[]; paused: boolean }
+export type AgentQueue = {
+  messages: QueuedMessage[]
+  paused: boolean
+  /** 기기가 순서 바꾸기를 안다. */
+  movable?: boolean
+}
 
 export const QueueAction = z.discriminatedUnion('op', [
   z.object({ op: z.literal('send'), messageId: z.string().min(1) }).strict(),
   z.object({ op: z.literal('remove'), messageId: z.string().min(1) }).strict(),
   z.object({ op: z.literal('edit'), messageId: z.string().min(1), version: z.string(), text: Text }).strict(),
   z.object({ op: z.literal('resume') }).strict(),
+  // 순번 대신 옆 메시지로 자리를 정한다. 그 사이 목록이 바뀌어도 엉뚱한 곳에 놓이지 않는다.
+  z
+    .object({
+      op: z.literal('move'),
+      messageId: z.string().min(1),
+      side: z.enum(['before', 'after']),
+      anchorId: z.string().min(1),
+    })
+    .strict(),
 ])
 export type QueueAction = z.infer<typeof QueueAction>
 

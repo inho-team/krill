@@ -240,6 +240,12 @@ export const PowerIcon = (p: P) => (
     <path d="M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0" />
   </Svg>
 )
+/** 끌어서 옮기는 손잡이. */
+export const GripIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" />
+  </Svg>
+)
 export const MoreIcon = (p: P) => (
   <Svg {...p}>
     <path d="M5 12h.01M12 12h.01M19 12h.01" />

@@ -129,6 +129,10 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     setAgentOption: rec('setOption'),
     closeAgentSession: rec('close'),
     holdAgentSession: rec('hold'),
+    readChatImage: async (_c, worktree, path) => {
+      agentCalls.push({ method: 'readChatImage', args: [worktree, path] })
+      return { ok: true, mimeType: 'image/png', data: 'AAAA' }
+    },
     readAgentVisual: async (_c, session, file, o) => {
       agentCalls.push({ method: 'readAgentVisual', args: [session, file, o.lang] })
       return { ok: true, html: '<p>그림</p>', isolated: false, links: [] }

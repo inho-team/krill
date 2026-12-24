@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Schedule } from './schedule/Schedule.js'
-import type { AgentStatus, TicketStatus, WhoAmI } from '@pitter/protocol'
+import type { AgentStatus, AgentSummary, TicketStatus, WhoAmI } from '@pitter/protocol'
 import {
   screenHosts,
   tabStatus,
@@ -324,15 +324,12 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       store.attachAgent(s.hostId, s.sessionId)
     } else if (waiting[0]) store.openSpace(waiting[0].id)
   }
-  const running = useMemo(
-    () =>
-      allSessions
-        .filter((s) => s.status === 'attention' || s.status === 'working')
-        .sort(
-          (a, b) => Number(b.status === 'attention') - Number(a.status === 'attention') || b.updatedAt - a.updatedAt,
-        ),
-    [allSessions],
-  )
+  const chats = useMemo(() => {
+    const rank = (s: AgentSummary) => (s.status === 'attention' ? 0 : s.status === 'working' ? 1 : 2)
+    return Object.values(workAgents)
+      .flat()
+      .sort((a, b) => rank(a) - rank(b) || b.updatedAt - a.updatedAt)
+  }, [workAgents])
   const agentStatus = useMemo(() => {
     const out: Record<string, AgentStatus> = {}
     for (const tab of tabs) {
@@ -537,7 +534,10 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                     }}
                     available={selected ? (agentsAvailable[selected.hostId] ?? []) : []}
                     onStartAgent={startAgent}
-                    running={running}
+                    spaces={spaces}
+                    space={selected}
+                    onSpace={(ref) => store.selectWorktree(ref)}
+                    chats={chats}
                     onAttach={(s) => {
                       setMenuOpen(false)
                       store.attachAgent(s.hostId, s.sessionId)
