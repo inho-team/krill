@@ -143,5 +143,6 @@ M1과 M2는 서로 기다리지 않는다. 다만 문구 파일(`ko.ts`, `en.ts`
 | M0 | 병합. 승인 카드 확인 | #103 | [43](../../analysis/43-m1-agent-answers.md) |
 | M1 | 구현. 설치본·iOS·Windows 확인 남음 | #104, #105 | [43](../../analysis/43-m1-agent-answers.md) |
 | M2 | 구현. 설치본·iOS 확인 남음 | #107, #108 | [44](../../analysis/44-m2-worktrees.md) |
-| M3–M5 | 설계 작성 | | |
+| M3 | 구현. 설치본 확인 남음 | #109, #110, #111, #112 | [45](../../analysis/45-m3-review-pr.md) |
+| M4–M5 | 설계 작성 | | |
 | M6 | 상위 설계만 있음 | | |

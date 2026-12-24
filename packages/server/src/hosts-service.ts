@@ -87,8 +87,12 @@ export class HostsService extends EventEmitter {
   }
 
   /** 이 워크트리의 저장소가 정한 기본 기준 브랜치. 모르면 null. */
+  async repoOf(id: string, worktreeId: string): Promise<TreeRepo | undefined> {
+    return (await this.tree(id)).find((r) => r.kind !== 'krill' && r.worktrees.some((w) => w.id === worktreeId))
+  }
+
   async defaultBase(id: string, worktreeId: string): Promise<string | null> {
-    const repo = (await this.tree(id)).find((r) => r.worktrees.some((w) => w.id === worktreeId))
+    const repo = await this.repoOf(id, worktreeId)
     return repo ? this.deps.defaultBaseRef(this.connection(id), repo.id) : null
   }
 
