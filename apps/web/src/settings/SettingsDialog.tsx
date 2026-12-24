@@ -1,3 +1,4 @@
+import { ChatPermissionsPanel } from './ChatPermissionsPanel.js'
 import { EmulatorPanel } from './EmulatorPanel.js'
 import { RemotePanel, RestorePicker } from '../chrome/RemotePanel.js'
 import { DesktopPanel } from './DesktopPanel.js'
@@ -91,7 +92,7 @@ export function SettingsDialog(props: Props) {
   const [deviceId, selectDevice] = useState(() => hosts.find((h) => h.state === 'connected')?.id)
   const connected = hosts.some((h) => h.state === 'connected')
   const content = useRef<HTMLDivElement>(null)
-  const [destination, setDestination] = useState<{ name: string }>()
+  const [destination, setDestination] = useState<{ name: string; agent?: string }>()
   useEffect(() => {
     const panel = content.current
     if (!panel || !destination) return
@@ -240,6 +241,30 @@ export function SettingsDialog(props: Props) {
               section === 'conversation' ||
               section === 'review' ||
               section === 'terminal') && <PreferencePanel page={section} />}
+            {section === 'conversation' && props.local && (
+              <section className="prefs-group" data-setting="chatPermissions" style={{ display: 'grid', gap: 12 }}>
+                <h3 className="settings-caption">{t('settings.chatPermissions')}</h3>
+                <DevicePicker
+                  hosts={hosts}
+                  id={deviceId}
+                  setSelected={selectDevice}
+                  scope={t('settings.chatPermissionScope')}
+                >
+                  {(id) => (
+                    <ChatPermissionsPanel
+                      key={id}
+                      client={props.client.settings}
+                      id={id}
+                      device={hosts.find((h) => h.id === id)?.name ?? id}
+                      open={(agent) => {
+                        setDestination({ name: 'agentPermission', agent })
+                        onSection('launch')
+                      }}
+                    />
+                  )}
+                </DevicePicker>
+              </section>
+            )}
             {section === 'terminal' && props.local && (
               <section
                 className="prefs-group quick-editor"
@@ -307,7 +332,15 @@ export function SettingsDialog(props: Props) {
                       return <DeviceTools key={id + section} page={page.data} id={id} client={props.client.settings} />
                     if (section === 'quick') return <QuickCommands key={id} id={id} client={props.client.settings} />
                     if (section === 'cleanup') return <Cleanup key={id} id={id} client={props.client.settings} />
-                    if (section === 'launch') return <LaunchOptions key={id} id={id} client={props.client.settings} />
+                    if (section === 'launch')
+                      return (
+                        <LaunchOptions
+                          key={id}
+                          initialAgent={destination?.agent}
+                          id={id}
+                          client={props.client.settings}
+                        />
+                      )
                     if (section === 'projects')
                       return (
                         <Projects worktrees={props.client.worktrees} key={id} id={id} client={props.client.settings} />

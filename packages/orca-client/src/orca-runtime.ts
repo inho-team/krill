@@ -93,6 +93,12 @@ export type OrcaBundle = {
     patch: { options: Record<string, string | null> },
   ): { options: Record<string, string | null> }
 
+  AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY: string
+  PERMISSION_CHOICE_AGENTS: readonly string[]
+  resolveNewChatPermissionForSettings(
+    agent: string,
+    settings: { agentPermissionDefault: string; agentPermissionOverrides: Record<string, string> },
+  ): { choice: string; fellBackFrom: string | null } | null
   agentPermissionChoices(agent: string): readonly string[]
   supportsTerminalAgentQuickCommand(agent: string): boolean
   TERMINAL_QUICK_COMMAND_RUNTIME_CAPABILITIES: readonly string[]

@@ -1,3 +1,4 @@
+import type { ChatPermissions, ChangeChatPermission } from '@pitter/protocol'
 import type { DesktopOptions } from '@pitter/protocol'
 import type { VisibilityState, VisibilityEdit } from '@pitter/protocol'
 import type { DictationHeard, HeldFile, SpeechSetup } from '@pitter/protocol'
@@ -367,6 +368,8 @@ export interface PitterClient {
     cleanup(id: string): Promise<CleanupRules>
     previewCleanup(id: string, draft: CleanupDraft): Promise<CleanupPreview>
     saveCleanup(id: string, draft: CleanupDraft): Promise<CleanupRules>
+    chatPermissions(id: string): Promise<ChatPermissions>
+    changeChatPermission(id: string, edit: ChangeChatPermission): Promise<ChatPermissions>
     launchDetails(id: string, agent: string): Promise<LaunchDetails>
     changeLaunchDetails(id: string, input: LaunchDetailEdit): Promise<LaunchDetails>
     launch(id: string, agent?: string, refresh?: boolean): Promise<LaunchState>
@@ -906,6 +909,9 @@ export function createHttpClient(
         call(`${host(id)}/cleanup-rules/preview`, { method: 'POST', body: JSON.stringify(draft) }),
       saveCleanup: (id, draft) =>
         call(`${host(id)}/cleanup-rules/save`, { method: 'POST', body: JSON.stringify(draft) }),
+      chatPermissions: (id) => call(`${host(id)}/launch-preferences/chat-permissions`),
+      changeChatPermission: (id, edit) =>
+        call(`${host(id)}/launch-preferences/chat-permissions`, { method: 'PATCH', body: JSON.stringify(edit) }),
       launchDetails: (id, agent) => call(`${host(id)}/launch-preferences/details/${encodeURIComponent(agent)}`),
       changeLaunchDetails: (id, input) =>
         call(`${host(id)}/launch-preferences/details`, { method: 'PATCH', body: JSON.stringify(input) }),

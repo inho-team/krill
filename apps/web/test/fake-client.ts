@@ -578,6 +578,10 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       cleanupReport: async () => ({ runs: [], running: false, nextRunAt: null }),
       previewCleanup: async () => ({ kept: 0, remove: [] }),
       saveCleanup: async (_, draft) => draft.rules,
+      chatPermissions: async () => ({ kind: 'unavailable' }),
+      changeChatPermission: async () => {
+        throw new Error('unused')
+      },
       launchDetails: async (_, agent) => ({ agent, revision: 'a'.repeat(64) }),
       changeLaunchDetails: async () => {
         throw new Error('missing agent')

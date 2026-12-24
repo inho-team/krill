@@ -1044,6 +1044,14 @@ export const en = {
   'settings.launchSaved': 'Launch settings saved.',
   'settings.invalidLaunch':
     'Check the input. Use letters, digits and underscores for variable names and do not start with a digit.',
+  'settings.chatPermissions': 'New chat permissions',
+  'settings.chatPermissionScope':
+    'Applies to new chats on this device. If agents are listed, select a name to edit permissions in Agent launch.',
+  'settings.chatPermissionsUnavailable': 'This device does not report new chat permissions.',
+  'settings.legacyChatPermission': 'Shared permission for new chats',
+  'settings.changeChatPermission': 'Change new chat permissions on {device} to {mode}?\n{detail}',
+  'settings.openChatPermission': 'Change permissions for {name}, currently {mode}',
+  'settings.permissionFallback': 'This agent does not support {mode} in chat.',
   'settings.agentPicker': 'Agent',
   'settings.agentEnabled': 'Enable agent',
   'settings.agentModel': 'Default model ID',

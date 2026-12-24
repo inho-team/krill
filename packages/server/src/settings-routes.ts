@@ -4,6 +4,7 @@ import {
   ToolChange,
   QuickChange,
   CleanupDraft,
+  ChangeChatPermission,
   LaunchAgent,
   LaunchDetailEdit,
   LaunchEdit,
@@ -173,6 +174,30 @@ export function mountHostPreferenceRoutes(app: Hono, hosts: HostsService) {
       }
     })
   const agents = '/api/v1/hosts/:id/launch-preferences'
+  app.get(`${agents}/chat-permissions`, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    try {
+      const { conn, launch } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await launch.chatPermissions(conn))
+    } catch (e) {
+      return c.json(
+        { code: toApiError(e).body.code, message: '기기에서 새 채팅 권한을 읽지 못했습니다.' },
+        toApiError(e).status,
+      )
+    }
+  })
+  app.patch(`${agents}/chat-permissions`, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const parsed = ChangeChatPermission.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success)
+      return c.json({ code: 'bad_request', message: '새 채팅 권한을 확인하세요.' } satisfies ApiError, 400)
+    try {
+      const { conn, launch } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await launch.changeChatPermission(conn, parsed.data))
+    } catch (e) {
+      return c.json({ code: toApiError(e).body.code, message: '새 채팅 권한을 다시 불러오세요.' }, toApiError(e).status)
+    }
+  })
   app.get(`${agents}/details/:agent`, async (c) => {
     c.header('Cache-Control', 'no-store')
     const agent = LaunchAgent.safeParse(c.req.param('agent'))

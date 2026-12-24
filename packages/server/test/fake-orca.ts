@@ -233,6 +233,8 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       save: async (_, input) => input.rules,
     },
     launchPreferences: {
+      chatPermissions: async () => ({ kind: 'legacy', mode: 'ask' }),
+      changeChatPermission: async (_, edit) => ({ kind: 'legacy', mode: edit.mode }),
       details: async (_, agent) => ({ agent, revision: 'a'.repeat(64) }),
       changeDetails: async () => {
         throw new Error('missing agent')

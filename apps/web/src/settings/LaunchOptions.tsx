@@ -4,10 +4,18 @@ import { useEffect, useState } from 'react'
 import { useI18n } from '../i18n/index.js'
 import type { PitterClient } from '../api/client.js'
 
-export function LaunchOptions({ client, id }: { client: PitterClient['settings']; id: string }) {
+export function LaunchOptions({
+  client,
+  id,
+  initialAgent = 'codex',
+}: {
+  initialAgent?: string | undefined
+  client: PitterClient['settings']
+  id: string
+}) {
   const { t } = useI18n()
   const [state, set] = useState<LaunchState>()
-  const [agent, pick] = useState('codex')
+  const [agent, pick] = useState(initialAgent)
   const [writing, busy] = useState(false)
   const [reading, loading] = useState(false)
   const [unavailable, report] = useState(false)

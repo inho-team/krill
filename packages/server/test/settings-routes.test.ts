@@ -154,6 +154,8 @@ test('정리 기록은 캐시하지 않고 프로젝트별 규칙도 허용한 �
 test('에이전트 실행 설정은 확인한 요청만 전달하고 기기 오류에 포함된 값을 숨긴다', async () => {
   const { req, logs } = await rig({
     launchPreferences: {
+      chatPermissions: async () => ({ kind: 'legacy', mode: 'ask' }),
+      changeChatPermission: async (_, edit) => ({ kind: 'legacy', mode: edit.mode }),
       details: async (_, agent) => ({ agent, revision: 'a'.repeat(64) }),
       changeDetails: async () => {
         throw new Error('private-token')
@@ -168,6 +170,12 @@ test('에이전트 실행 설정은 확인한 요청만 전달하고 기기 오�
     await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'mac', pairingCode: 'orca://pair?x' }) })
   ).json()) as { id: string }
   const path = '/api/v1/hosts/' + host.id + '/launch-preferences/details'
+  const permissions = path.replace('/details', '/chat-permissions')
+  expect(await (await req(permissions)).json()).toEqual({ kind: 'legacy', mode: 'ask' })
+  const select = (confirmed: boolean) =>
+    req(permissions, { method: 'PATCH', body: JSON.stringify({ before: 'ask', mode: 'auto', confirmed }) })
+  expect((await select(false)).status).toBe(400)
+  expect(await (await select(true)).json()).toEqual({ kind: 'legacy', mode: 'auto' })
   const r = await req(path + '/codex')
   expect(r.status).toBe(200)
   expect(r.headers.get('cache-control')).toBe('no-store')

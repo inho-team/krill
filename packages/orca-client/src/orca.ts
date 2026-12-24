@@ -128,3 +128,7 @@ export function journalActivity(item: Parameters<typeof itemBlocks>[0]) {
   if (edits.length || opened?.length)
     return { ...(edits.length ? { edits } : {}), ...(opened?.length ? { opened } : {}) }
 }
+
+export { resolveNewChatPermissionForSettings } from '../../../docs/references/orca/src/shared/agent-launch/permissions/agent-chat-permission-mode'
+export { PERMISSION_CHOICE_AGENTS } from '../../../docs/references/orca/src/shared/agent-launch/permissions/tui-agent-permission-choice'
+export { AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY } from '../../../docs/references/orca/src/shared/agent-session/options/permissions/agent-session-permission-modes-capability'

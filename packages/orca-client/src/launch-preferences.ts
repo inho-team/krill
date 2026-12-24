@@ -1,3 +1,4 @@
+import { chatPermissions, changeChatPermission } from './chat-permissions.js'
 import { modelMenu, readListing, optionPatch, type Listing } from './launch-models.js'
 import { details, changeDetails } from './launch-details.js'
 import { LaunchEdit, type LaunchState } from '@pitter/protocol'
@@ -66,6 +67,8 @@ async function get(conn: OrcaConnection, agent?: string, refresh = false) {
   )
 }
 export const orcaLaunchPreferences = {
+  chatPermissions,
+  changeChatPermission,
   details,
   changeDetails,
   get,

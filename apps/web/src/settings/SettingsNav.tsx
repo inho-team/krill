@@ -315,6 +315,11 @@ export function SettingsNav({
           return []
         const match = matches(id)
         const entries: { id: SettingsSection; match: string; target?: string }[] = match ? [{ id, match }] : []
+        if (q && local && id === 'conversation') {
+          const label = t('settings.chatPermissions')
+          if (fold(label + other('settings.chatPermissions') + 'nativeChatPermissionMode').includes(q))
+            entries.push({ id, match: label, target: 'chatPermissions' })
+        }
         if (q && id in preferenceGroups) {
           for (const keys of Object.values(preferenceGroups[id as PreferencePage]) as (readonly PreferenceKey[])[]) {
             for (const key of keys) {

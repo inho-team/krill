@@ -28,6 +28,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## 새 채팅 권한
+
+고정 버전의 `agent-chat-permission-mode`, `tui-agent-permission-choice`, `agent-session-permission-modes-capability`에서 기기 지원 여부를 구분하는 값과 에이전트 목록, 새 채팅 권한 판정 함수를 가져온다.
+
 ## 대화 활동 요약
 
 `src/orca.ts`에서 고정 버전의 `structured-agent-session-item-blocks`, `native-chat-edit-cards`, `native-chat-companion-diff`, `native-chat-opened-pull-requests`를 묶는다. 대화 항목에서 변경 파일의 줄 수와 도구가 만든 GitHub PR 및 GitLab MR을 판별한다.

@@ -568,6 +568,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     )
   }
   const rulesByHost = new Map<string, CleanupRules>()
+  const legacyModes = new Map<string, import('@pitter/protocol').PermissionMode>()
   const defaults = new Map<string, LaunchPermission>()
   const detailsByAgent = new Map<string, LaunchDetails>()
   let version = 0
@@ -1019,6 +1020,25 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         }
         rulesByHost.set(id, rules)
         return rules
+      },
+      chatPermissions: async (id) => {
+        if (id === 'mini') return { kind: 'legacy', mode: legacyModes.get(id) ?? 'ask' }
+        return {
+          kind: 'agents',
+          rows: launch(id).agents.map(({ id: agent, name }) => {
+            const { base, override, supported } = details(id, agent).permissions!
+            const mode = override === 'default' ? base : override
+            const fellBackFrom =
+              mode !== 'own' && (!supported.includes(mode) || (agent === 'gemini' && mode === 'auto')) ? mode : null
+            return { name, agent, choice: fellBackFrom ? 'ask' : mode, fellBackFrom }
+          }),
+        }
+      },
+      changeChatPermission: async (id, edit) => {
+        if (id !== 'mini' || !edit.confirmed || edit.before !== (legacyModes.get(id) ?? 'ask'))
+          throw new Error('changed')
+        legacyModes.set(id, edit.mode)
+        return { kind: 'legacy', mode: edit.mode }
       },
       launchDetails: async (id, agent) => details(id, agent),
       changeLaunchDetails: async (id, e) => {
