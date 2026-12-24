@@ -641,3 +641,54 @@
 .shell-names li button {
   padding: 6px 10px;
 }
+.task-filters .cleanup-actions {
+  margin: 12px 0;
+}
+.kr .task-filters button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.task-filters input[type='search'] {
+  height: 34px;
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 150px;
+  border-radius: 7px;
+  border: 1px solid var(--line2);
+  background: var(--bg);
+  color: var(--text);
+  padding: 0 10px;
+}
+.task-filters .task-list {
+  max-height: min(40vh, 360px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.task-list p {
+  padding: 0 16px;
+}
+.task-item {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-right: 12px;
+}
+.task-item + .task-item {
+  border-top: 1px solid var(--line);
+}
+.task-item label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.task-item label > span {
+  flex: 1 1 0;
+}
+.task-item select {
+  max-width: min(100%, 270px);
+  margin: 6px 0 6px 12px;
+}
+.task-filters [role='alert'] {
+  color: var(--redtext);
+}

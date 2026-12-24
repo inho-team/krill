@@ -71,6 +71,10 @@ type ModelRow = {
 }
 type ModelEntry = { agent: string; catalog: unknown; terminal: Record<string, never> }
 export type OrcaBundle = {
+  getTaskEligibleRepos<T extends { id: string }>(repos: T[]): T[]
+  getInitialTaskRepoSelection(repos: { id: string }[], preselected: undefined, saved: string[] | null): Set<string>
+  getTaskProjectPickerGroups<T extends { id: string }>(repos: T[], preferred: Set<string>): { repo: T; sources: T[] }[]
+  getRepoExecutionHostId(repo: { connectionId?: string | null; executionHostId?: string | null }): string
   getAgentSessionOptionLaunchCatalog(agent: string): { modelApply: { launchArgs?: unknown }; models: ModelRow[] } | null
   sourceControlActionOptions(
     agent: string,

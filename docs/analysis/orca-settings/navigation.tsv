@@ -5,7 +5,7 @@ connections	Integrations	integrations	서비스 연동	Linear, Jira, Bitbucket �
 agents	AI Provider Accounts	accounts	연결된 AI, AI 계정 전환, Orca 기기 설정	사용량, 자동 전환, Claude와 Codex의 관리 계정 순서, 네 공급자의 전환 제외를 지원한다. 계정 추가와 인증은 남아 있다.	navigation/settings-pages.ts:57	navigation/settings-navigation-types.ts:23
 agents	Browser & computer use	browser	브라우저 프로필	격리 프로필을 만들거나 삭제하고 프로젝트에 연결한다. 쿠키 가져오기, 링크 처리와 원격 라우팅은 남아 있다.	navigation/settings-pages.ts:92	navigation/settings-navigation-types.ts:24
 workspace	Git & review	git	Git 및 리뷰, 프로젝트, Orca 기기 설정	변경 비교, 브랜치 접두사와 포크 동기화를 제공한다. 프로젝트별 소스 제어 AI와 PR 생성 기본값을 제공한다. 작업별 명령 편집은 남아 있다.	navigation/settings-pages.ts:148	navigation/settings-navigation-types.ts:25
-connections	Integrations	tasks	Orca 기기 설정	표시할 작업 서비스와 기본 서비스, 시작 보기를 설정한다. 저장소와 팀별 필터는 남아 있다.	navigation/settings-pages.ts:120	navigation/settings-navigation-types.ts:26
+connections	Integrations	tasks	Orca 기기 설정, 작업 필터	표시할 작업 서비스, 기본 서비스, 시작 보기, 저장소와 Linear 팀을 지정한다. 현재 선택과 향후 항목 자동 포함을 구분한다.	navigation/settings-pages.ts:120	navigation/settings-navigation-types.ts:26
 app	Appearance	appearance	일반, 글꼴, 채팅, 터미널, 편집기	테마, 강조색과 영역별 글꼴을 선택한다. 글꼴은 기기별 저장과 기본값 복원을 지원한다. 사용자 테마 가져오기와 창 장식은 남아 있다.	navigation/settings-pages.ts:155	navigation/settings-navigation-types.ts:27
 agents	Chat & voice	chat	채팅, 일반, Orca 기기 설정	메시지 표시, 전송 키, 대기열과 유휴 동작, 로그인 셸 환경 상속과 전달할 변수 목록을 설정한다. 활동 내역 표시는 일부만 제공한다.	navigation/settings-pages.ts:71	navigation/settings-navigation-types.ts:28
 workspace	Workspaces & input	input	일반, 키보드 단축키	줄바꿈과 전송 키를 설정한다. 전체 입력 정책은 남아 있다.	navigation/settings-pages.ts:134	navigation/settings-navigation-types.ts:29
@@ -34,7 +34,7 @@ connections	Sharing	shared-links	공유 링크	게시한 봇의 이름과 날짜
 agents	Automations	automations	자동화	다음 실행 시각을 확인하고 일시 중지하거나 재개한다. 작업 등록과 일정 편집은 남아 있다.	navigation/settings-pages.ts:85	navigation/settings-navigation-types.ts:52
 agents	Bots	bots	Orca 기기 설정	봇 사용 여부와 후속 메시지 동작을 제공한다. 봇별 채널과 연결은 남아 있다.	navigation/settings-pages.ts:64	navigation/settings-navigation-types.ts:53
 pinned	Usage & accounts	orca-account	Orca 계정	로그인 상태와 자격 증명 저장 방식을 보고 조직을 전환한다. 로그인과 로그아웃은 남아 있다.	navigation/settings-pages.ts:190	navigation/settings-navigation-types.ts:54
-connections	Integrations	linear	Orca 기기 설정	기본 작업 서비스로 선택할 수 있다. 팀별 설정은 남아 있다.	navigation/settings-pages.ts:120	navigation/settings-navigation-types.ts:55
+connections	Integrations	linear	Orca 기기 설정, 서비스 연동, 작업 필터	기본 작업 서비스, 연결된 워크스페이스와 팀 필터를 선택한다. 계정 연결은 Orca에서 진행한다.	navigation/settings-pages.ts:120	navigation/settings-navigation-types.ts:55
 —	—	setup-guide	초기 설정 안내	기본 에이전트, 프로젝트, 알림, 서비스 연동의 진행 상황과 설정 바로가기를 제공한다. 워크트리, 브라우저, 스킬과 설치 스크립트 안내는 남아 있다.	—	navigation/settings-navigation-types.ts:56
 connections	Remote hosts	servers	데몬 · 원격	Pitter의 기기별 페어링과 연결 관리를 사용한다.	navigation/settings-pages.ts:106	navigation/settings-navigation-types.ts:57
 connections	Mobile	mobile	데몬 · 원격	페어링과 원격 연결을 관리한다. 모바일의 모든 설정은 이식하지 않았다.	navigation/settings-pages.ts:113	navigation/settings-navigation-types.ts:58

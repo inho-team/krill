@@ -249,3 +249,70 @@ test('선택한 공급자의 자동 전환만 수정하고 오래된 요청과 �
   await expect(tools.change(conn, edit)).rejects.toThrow()
   expect(rpc.mock.calls.filter((c) => c[1] === 'settings.update')).toHaveLength(1)
 })
+
+test('작업 저장소는 프로젝트별로 묶고 원격 위치 선택과 향후 추가 자동 포함을 구분한다', async () => {
+  const auto = { settings: { defaultRepoSelection: null } }
+  const fixed = { settings: { defaultRepoSelection: ['remote'] } }
+  const upstream = { owner: 'private', repo: 'private' }
+  const rows = {
+    repos: [
+      { id: 'remote', displayName: 'Demo', executionHostId: 'ssh:private', upstream },
+      { id: 'local', displayName: 'Demo', path: 'private', upstream },
+      { id: 'no', displayName: 'No', gitRemoteIdentity: null },
+      { id: 'hidden', displayName: 'Hidden', hiddenAt: 1234 },
+      { id: 'folder', displayName: 'Folder', kind: 'folder' },
+      { id: 'pending', displayName: 'Pending' },
+    ],
+  }
+  responses.push(auto, rows)
+  const scope = await tools.get(conn, 'taskRepos')
+  if (scope.page !== 'taskRepos') throw new Error()
+  expect(scope.selected).toEqual(['local', 'pending'])
+  expect(scope.items[0]?.sources.map((s) => s.remote)).toEqual([false, true])
+  expect(JSON.stringify(scope)).not.toContain('private')
+  const edit = { kind: 'taskSelection', page: 'taskRepos', revision: scope.revision } as const
+  for (const selection of [['remote', 'local'], ['hidden'], ['no'], ['folder']]) {
+    responses.push(auto, rows)
+    await expect(tools.change(conn, { ...edit, selection })).rejects.toThrow()
+  }
+  for (const selection of [[], ['local', 'local']])
+    await expect(tools.change(conn, { ...edit, selection })).rejects.toThrow()
+  responses.push(fixed, rows)
+  await expect(tools.change(conn, { ...edit, selection: ['pending'] })).rejects.toThrow()
+  expect(rpc.mock.calls.some((c) => c[1] === 'settings.update')).toBe(false)
+  responses.push(auto, rows, fixed, fixed, rows)
+  const saved = await tools.change(conn, { ...edit, selection: ['remote'] })
+  if (saved.page !== 'taskRepos') throw new Error()
+  expect(saved).toMatchObject({ all: false, selected: ['remote'] })
+  responses.push(fixed, rows, auto, auto, rows)
+  const next = await tools.change(conn, { ...edit, revision: saved.revision, selection: null })
+  expect(next).toMatchObject({ all: true, selected: ['local', 'pending'] })
+  expect(rpc.mock.calls.filter((c) => c[1] === 'settings.update').map((c) => c[2])).toEqual([
+    fixed.settings,
+    auto.settings,
+  ])
+})
+
+test('Linear 팀은 현재 워크스페이스에서만 조회하고 연결 실패와 사라진 팀을 구분한다', async () => {
+  const initial = { settings: { defaultLinearTeamSelection: ['old', 'one'] } }
+  const status = { connected: true, selectedWorkspaceId: 'chosen', activeWorkspaceId: 'other' }
+  const teams = [
+    { id: 'one', key: 'ONE', name: 'A', workspaceName: 'Example', url: 'private' },
+    { id: 'two', key: 'TWO', name: 'B' },
+  ]
+  responses.push({ settings: {} }, initial, { connected: false }, initial, status, teams)
+  expect(await tools.get(conn, 'taskTeams')).toMatchObject({ state: 'unsupported' })
+  expect(await tools.get(conn, 'taskTeams')).toMatchObject({ state: 'disconnected' })
+  const scope = await tools.get(conn, 'taskTeams')
+  if (scope.page !== 'taskTeams') throw new Error()
+  expect(scope).toMatchObject({ selected: ['one'], missing: 1, all: false })
+  expect(JSON.stringify(scope)).not.toContain('private')
+  expect(rpc.mock.calls.at(-1)?.[2]).toEqual({ workspaceId: 'chosen' })
+  const edit = { kind: 'taskSelection', page: 'taskTeams', revision: scope.revision, selection: ['two'] } as const
+  responses.push(initial, { ...status, selectedWorkspaceId: 'changed' }, teams)
+  await expect(tools.change(conn, { ...edit, selection: ['two'] })).rejects.toThrow()
+  const updated = { settings: { defaultLinearTeamSelection: ['two'] } }
+  responses.push(initial, status, teams, updated, updated, status, teams)
+  expect(await tools.change(conn, { ...edit, selection: ['two'] })).toMatchObject({ selected: ['two'], missing: 0 })
+  expect(rpc.mock.calls.filter((c) => c[1] === 'settings.update').map((c) => c[2])).toEqual([updated.settings])
+})

@@ -344,6 +344,7 @@ test('한국어 설정 화면은 좁은 데스크톱에서도 본문이 가로�
     shortcuts: '키보드 단축키',
     launch: '에이전트 실행',
     projects: '프로젝트',
+    taskFilters: '작업 필터',
     cleanup: '워크스페이스 정리',
     dictation: '음성 받아쓰기',
     host: 'Orca 기기 설정',
@@ -365,6 +366,7 @@ test('한국어 설정 화면은 좁은 데스크톱에서도 본문이 가로�
     if (id === 'cleanup' || id === 'host' || id === 'launch')
       await expect(d.locator('.prefs-list input').first()).toBeVisible()
     if (id === 'launch') await expect(d.getByLabel('에이전트별 권한')).toBeVisible()
+    if (id === 'taskFilters') await d.getByLabel('새 항목 자동 포함').uncheck()
     if (id === 'dictation') await expect(d.locator('[data-speech-model]').first()).toBeVisible()
     await d.screenshot({ path: 'test-results/settings-ko-' + id + '.png' })
     if (id === 'host') {
@@ -566,4 +568,52 @@ test('채팅의 셸 환경 변수는 이름만 추가하고 전체 상속과 기
   await remove.click()
   await expect(remove).toHaveCount(0)
   await expect(d.getByText('No additional variables are selected.')).toBeVisible()
+})
+
+test('작업 필터는 전체 자동 포함, 현재 선택, 프로젝트별 위치와 Linear 팀을 기기별로 저장한다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en')
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const d = page.getByRole('dialog', { name: 'Settings' })
+  const button = (name: string) => d.getByRole('button', { name, exact: true })
+  await button('Task filters').click()
+  const all = d.getByLabel('Include new items automatically')
+  const save = button('Save filter')
+  const select = d.getByLabel('Checkout for Demo')
+  await expect(all).toBeChecked()
+  await expect(select).toBeDisabled()
+  await all.uncheck()
+  await save.click()
+  await button('Reload').click()
+  await expect(all).not.toBeChecked()
+  await button('Clear selection').click()
+  await expect(save).toBeDisabled()
+  await d.getByLabel('Demo', { exact: true }).check()
+  await select.selectOption('remote')
+  await d.getByLabel('Filter by name').fill('docs')
+  await expect(select).toHaveCount(0)
+  await d.getByLabel('Docs', { exact: true }).check()
+  await save.click()
+  await button('Reload').click()
+  await expect(select).toHaveValue('remote')
+  await expect(d.getByLabel('Web', { exact: true })).not.toBeChecked()
+  await button('Linear teams').click()
+  await all.uncheck()
+  await d.getByLabel(/Studio · Design/).uncheck()
+  page.once('dialog', (d) => d.dismiss())
+  await button('Task repositories').click()
+  await save.click()
+  await button('Task repositories').click()
+  await expect(select).toHaveValue('remote')
+  await all.check()
+  await save.click()
+  await button('Linear teams').click()
+  await expect(d.getByLabel(/Studio · Design/)).not.toBeChecked()
+  const device = d.getByLabel('Target device')
+  await device.selectOption('mini')
+  await expect(all).toBeChecked()
+  await button('Linear teams').click()
+  await expect(d.getByText('Connect Linear on this device to choose teams.')).toBeVisible()
+  await device.selectOption('mac')
+  await expect(all).toBeChecked()
+  await expect(select).toHaveValue('demo')
 })

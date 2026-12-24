@@ -412,6 +412,38 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
   function catalog(id: string) {
     if (!catalogs.has(id))
       catalogs.set(id, {
+        taskRepos: {
+          page: 'taskRepos',
+          state: 'ready',
+          all: true,
+          selected: ['demo', 'docs', 'web'],
+          missing: 0,
+          revision: 'a'.repeat(64),
+          items: [
+            {
+              id: 'demo',
+              name: 'Demo',
+              sources: [
+                { id: 'demo', name: 'Demo', remote: false },
+                { id: 'remote', name: 'Demo', remote: true },
+              ],
+            },
+            { id: 'docs', name: 'Docs', sources: [{ id: 'docs', name: 'Docs', remote: false }] },
+            { id: 'web', name: 'Web', sources: [{ id: 'web', name: 'Web', remote: false }] },
+          ],
+        },
+        taskTeams: {
+          page: 'taskTeams',
+          state: id === 'mini' ? 'disconnected' : 'ready',
+          all: true,
+          selected: ['product', 'design'],
+          missing: 0,
+          revision: 'b'.repeat(64),
+          items: [
+            { id: 'product', name: 'Studio · Product · PRD', sources: [] },
+            { id: 'design', name: 'Studio · Design · DES', sources: [] },
+          ],
+        },
         providers: {
           page: 'providers',
           items: ['Studio', 'Review'].map((name, n) => ({
@@ -737,6 +769,15 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       tools: async (id, page) => structuredClone(catalog(id)[page]),
       changeTool: async (id, e) => {
         const all = catalog(id)
+        if (e.kind === 'taskSelection') {
+          const scope = all[e.page]
+          if ((scope.page !== 'taskTeams' && scope.page !== 'taskRepos') || scope.revision !== e.revision)
+            throw new Error('stale')
+          scope.all = e.selection === null
+          scope.selected = e.selection ?? scope.items.map((i) => i.id)
+          scope.revision = crypto.randomUUID().replaceAll('-', '').repeat(2)
+          return structuredClone(scope)
+        }
         const a =
           all[
             (

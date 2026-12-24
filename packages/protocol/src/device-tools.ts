@@ -1,5 +1,7 @@
 import * as z from 'zod'
 export const ToolPage = z.enum([
+  'taskRepos',
+  'taskTeams',
   'providers',
   'integrations',
   'permissions',
@@ -28,7 +30,19 @@ export const McpAgent = z.enum([
 const id = z.string().min(1).max(512)
 const enabled = z.boolean()
 const generation = z.number().int().positive()
+const taskPage = z.enum(['taskRepos', 'taskTeams'])
+export type TaskPage = z.infer<typeof taskPage>
 export const ToolChange = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('taskSelection'),
+    page: taskPage,
+    revision: z.string().regex(/^[0-9a-f]{64}$/),
+    selection: z
+      .array(id)
+      .min(1)
+      .refine((ids) => new Set(ids).size === ids.length)
+      .nullable(),
+  }),
   z.strictObject({ kind: z.literal('pauseProvider'), id, version: id, paused: z.boolean() }),
   z.strictObject({ kind: z.literal('moveProvider'), id, version: id, direction: z.enum(['up', 'down']) }),
   z.strictObject({ kind: z.literal('selectService'), service: z.enum(['linear', 'jira']), id }),
@@ -45,7 +59,17 @@ export const ToolChange = z.discriminatedUnion('kind', [
 ])
 export type ToolChange = z.infer<typeof ToolChange>
 type Named = { id: string; name: string }
+export type TaskScope = {
+  page: TaskPage
+  state: 'ready' | 'unsupported' | 'disconnected'
+  revision: string
+  all: boolean
+  missing: number
+  selected: string[]
+  items: (Named & { sources: (Named & { remote: boolean })[] })[]
+}
 export type ToolData =
+  | TaskScope
   | {
       page: 'providers'
       items: (Named & {

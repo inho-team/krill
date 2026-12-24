@@ -1,3 +1,4 @@
+import { TaskFilters } from './TaskFilters.js'
 import { Privacy } from './Privacy.js'
 import { DevTools } from './DevTools.js'
 import { Advanced } from './Advanced.js'
@@ -215,6 +216,7 @@ export function SettingsDialog(props: Props) {
             {props.local &&
               [
                 ...ToolPage.options,
+                'taskFilters',
                 'guide',
                 'quick',
                 'cleanup',
@@ -237,6 +239,8 @@ export function SettingsDialog(props: Props) {
                           }}
                         />
                       )
+                    if (section === 'taskFilters')
+                      return <TaskFilters key={id} id={id} client={props.client.settings} />
                     const page = ToolPage.safeParse(section)
                     if (page.success)
                       return <DeviceTools key={id + section} page={page.data} id={id} client={props.client.settings} />

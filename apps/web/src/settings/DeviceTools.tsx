@@ -137,7 +137,7 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
       </div>
     )
   }
-  function button(edit: Exclude<ToolChange, { kind: 'create' }>, action: string) {
+  function button(edit: Extract<ToolChange, { id: string }>, action: string) {
     return (
       <button disabled={busy || !!pending} onClick={() => ask({ id: edit.id, action, edit })}>
         {action}

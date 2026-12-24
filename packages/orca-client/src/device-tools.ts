@@ -1,3 +1,4 @@
+import { taskScope, saveTaskScope } from './task-scope.js'
 import * as z from 'zod'
 import { providerPage, changeProvider } from './provider-preferences.js'
 import { mcpPage, changeMcpScope } from './mcp-scope.js'
@@ -89,6 +90,9 @@ async function service(conn: OrcaConnection, id: 'linear' | 'jira' | 'bitbucket'
 }
 async function get(conn: OrcaConnection, page: ToolPage): Promise<ToolData> {
   switch (page) {
+    case 'taskRepos':
+    case 'taskTeams':
+      return taskScope(conn, page)
     case 'providers':
       return providerPage(conn)
     case 'integrations':
@@ -268,6 +272,8 @@ function check(ok: unknown): asserts ok {
 async function change(conn: OrcaConnection, input: ToolChange): Promise<ToolData> {
   const edit = ToolChange.parse(input)
   switch (edit.kind) {
+    case 'taskSelection':
+      return saveTaskScope(conn, edit)
     case 'pauseProvider':
     case 'moveProvider':
       return changeProvider(conn, edit)

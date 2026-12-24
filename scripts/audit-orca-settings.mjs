@@ -190,6 +190,7 @@ for (const key of [
   'workspaceCleanupPolicy',
 ])
   port('repo.' + (key === 'setupAgentStartupPolicy' ? 'hookSettings.' : '') + key, 'Orca 프로젝트별', key)
+for (const key of ['defaultRepoSelection', 'defaultLinearTeamSelection']) port(key, '작업 필터', key)
 for (const key of [
   'defaultTuiAgent',
   'disabledTuiAgents',
@@ -409,7 +410,10 @@ const destinations = {
     'Git 및 리뷰, 프로젝트, Orca 기기 설정',
     '변경 비교, 브랜치 접두사와 포크 동기화를 제공한다. 프로젝트별 소스 제어 AI와 PR 생성 기본값을 제공한다. 작업별 명령 편집은 남아 있다.',
   ],
-  tasks: ['Orca 기기 설정', '표시할 작업 서비스와 기본 서비스, 시작 보기를 설정한다. 저장소와 팀별 필터는 남아 있다.'],
+  tasks: [
+    'Orca 기기 설정, 작업 필터',
+    '표시할 작업 서비스, 기본 서비스, 시작 보기, 저장소와 Linear 팀을 지정한다. 현재 선택과 향후 항목 자동 포함을 구분한다.',
+  ],
   appearance: [
     '일반, 글꼴, 채팅, 터미널, 편집기',
     '테마, 강조색과 영역별 글꼴을 선택한다. 글꼴은 기기별 저장과 기본값 복원을 지원한다. 사용자 테마 가져오기와 창 장식은 남아 있다.',
@@ -477,7 +481,10 @@ const destinations = {
     'Orca 계정',
     '로그인 상태와 자격 증명 저장 방식을 보고 조직을 전환한다. 로그인과 로그아웃은 남아 있다.',
   ],
-  linear: ['Orca 기기 설정', '기본 작업 서비스로 선택할 수 있다. 팀별 설정은 남아 있다.'],
+  linear: [
+    'Orca 기기 설정, 서비스 연동, 작업 필터',
+    '기본 작업 서비스, 연결된 워크스페이스와 팀 필터를 선택한다. 계정 연결은 Orca에서 진행한다.',
+  ],
   'setup-guide': [
     '초기 설정 안내',
     '기본 에이전트, 프로젝트, 알림, 서비스 연동의 진행 상황과 설정 바로가기를 제공한다. 워크트리, 브라우저, 스킬과 설치 스크립트 안내는 남아 있다.',

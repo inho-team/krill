@@ -80,3 +80,9 @@ export {
   agentPickerModels,
   withComposedParts,
 } from '../../../docs/references/orca/src/shared/agent-launch/picker/agent-launch-picker-catalog'
+export {
+  getTaskEligibleRepos,
+  getInitialTaskRepoSelection,
+  getTaskProjectPickerGroups,
+} from '../../../docs/references/orca/src/shared/work-items/task-repo-selection'
+export { getRepoExecutionHostId } from '../../../docs/references/orca/src/shared/execution-host/execution-host'

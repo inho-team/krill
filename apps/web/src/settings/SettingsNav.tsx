@@ -52,6 +52,7 @@ const pages = {
   permissions: { icon: MonitorIcon, items: ['accessibility', 'screenshots'] },
   emulator: { icon: MonitorIcon, items: ['emulatorTools'] },
   links: { icon: PlugIcon, items: ['stopLink'] },
+  taskFilters: { icon: LayersIcon, items: ['taskRepos', 'taskTeams', 'taskFuture'] },
   integrations: { icon: PlugIcon, items: ['servicesList'] },
   plugins: { icon: PlugIcon, items: ['toolEnable'] },
   mcp: { icon: WrenchIcon, items: ['sharedProcess', 'mcpWorkspaces', 'mcpLater'] },
@@ -126,7 +127,10 @@ const groups = [
     'tools',
     ['plugins', 'mcp', 'profiles', 'automations', 'ssh', 'account', 'integrations', 'links', 'permissions', 'emulator'],
   ],
-  ['connections', ['ai', 'providers', 'launch', 'projects', 'cleanup', 'dictation', 'hostOptions', 'daemons']],
+  [
+    'connections',
+    ['ai', 'providers', 'launch', 'projects', 'taskFilters', 'cleanup', 'dictation', 'hostOptions', 'daemons'],
+  ],
 ] as const
 
 export function SettingsNav({
@@ -202,6 +206,7 @@ export function SettingsNav({
             id === 'cleanup' ||
             id === 'launch' ||
             id === 'projects' ||
+            id === 'taskFilters' ||
             id === 'dictation' ||
             id === 'hostOptions') &&
           !local
