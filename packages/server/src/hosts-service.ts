@@ -130,6 +130,10 @@ export class HostsService extends EventEmitter {
     }
   }
 
+  machineFor(id: string): { conn: OrcaConnection; machine: OrcaDeps['machine'] } {
+    return { conn: this.connection(id), machine: this.deps.machine }
+  }
+
   /** status.get이 밝힌 호스트 capability(연결 전이면 빈 목록). */
   capabilities(id: string): readonly string[] {
     const st = this.live.get(id)?.conn.state

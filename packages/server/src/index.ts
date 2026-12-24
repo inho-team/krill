@@ -62,6 +62,7 @@ import {
 } from '@pitter/protocol'
 import { TerminalRelay } from './terminal-relay.js'
 import { Terminals } from './terminals.js'
+import { mountMachineRoutes } from './machine-routes.js'
 import { mountWorktreeRoutes } from './worktree-routes.js'
 import { WorktreeService } from './worktree-service.js'
 import { RemoteAccess } from './remote.js'
@@ -115,6 +116,8 @@ export type PitterServerOptions = {
   scrcpyJarPath?: string
   /** 맥 OS 알림(Electron main이 띄운다). */
   onAlert?: (a: DesktopAlert) => void
+  /** 이 컴퓨터에서 일하는 에이전트 수가 바뀔 때. 절전 방지가 쓴다. */
+  onLocalWork?: (working: number) => void
   /** 맥 알림 문구의 언어. 기본 en. */
   alertLang?: () => 'en' | 'ko'
   /** 푸시 서비스로 보내는 fetch(시험용). */
@@ -254,6 +257,19 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   workflows.on('workflows', (snap: WorkflowsSnapshot) => alerter.onWorkflows(snap))
   workflows.on('notice', (text: string) => alerter.onNotice(text))
   watcher.on('agents', (hostId: string, sessions: AgentSummary[]) => alerter.onAgents(hostId, sessions))
+  if (opts.onLocalWork) {
+    let last = 0
+    const count = () => {
+      const local = hosts.summaries().find((h) => h.isLocal)
+      // 연결이 끊기면 상태를 알 수 없으므로 일하는 것으로 치지 않는다.
+      const now = local?.state === 'connected' ? watcher.list(local.id).filter((s) => s.status === 'working').length : 0
+      if (now === last) return
+      last = now
+      opts.onLocalWork!(now)
+    }
+    watcher.on('agents', count)
+    hosts.on('hosts', count)
+  }
   // 사용량: 80% 알림을 받을 곳(폰 구독 또는 맥 알림)이 있거나, 한도를 보고 일을 맡길 워크플로우가 켜져 있을 때만 읽는다.
   const readUsage = (onlyNew = false) => {
     const alert = readSettings(store).usage.alert80 && (push.has() || !!opts.onAlert)
@@ -442,6 +458,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   app.get('/api/v1/whoami', (c) => c.json({ kind: 'local' } satisfies WhoAmI))
   mountAdminLockRoutes(app, lock)
   mountWorktreeRoutes(app, worktrees)
+  mountMachineRoutes(app, hosts)
   mountReviewRoutes(app, review)
   mountComputerRoutes(app, computer)
   mountBrowserRoutes(app, browser, browserAgents, {

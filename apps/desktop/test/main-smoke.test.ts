@@ -1,6 +1,6 @@
 import { _electron as electron, type ElectronApplication } from '@playwright/test'
 import { execFile } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -104,6 +104,22 @@ test('로컬 창이 고급 설정을 저장하고 재시작 전 원래 값으로
     return [next.restart, restored.restart]
   })
   expect(result).toEqual([true, false])
+})
+
+test('절전 방지를 상태 줄에서 바꾸면 실제로 풀리고 저장된다', async () => {
+  const win = await app.firstWindow()
+  const tool = win.locator('.status-tool').first().locator('> button')
+  await tool.click()
+  const radios = win.locator('.status-pop input[type=radio]')
+  await expect
+    .poll(() => radios.evaluateAll((all) => all.map((r) => (r as HTMLInputElement).checked)))
+    .toEqual([true, false, false])
+  expect(await tool.getAttribute('data-on')).toBe('true')
+  // 시험 창에는 연결된 기기가 없으니 일하는 에이전트도 없다.
+  await radios.nth(1).click()
+  await expect.poll(() => tool.getAttribute('data-on')).toBe('false')
+  expect(JSON.parse(readFileSync(join(userData, 'caffeinate.json'), 'utf8'))).toEqual({ mode: 'agents', screen: false })
+  await win.keyboard.press('Escape')
 })
 
 test('closing window keeps process alive in tray', async () => {

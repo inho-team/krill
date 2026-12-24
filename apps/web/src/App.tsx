@@ -47,6 +47,7 @@ import { PanelGrip } from './chrome/PanelGrip.js'
 import { RemoteDialog } from './chrome/RemoteDialog.js'
 import { SidePanel } from './chrome/SidePanel.js'
 import { SpacesTree, TreeMemory } from './chrome/SpacesTree.js'
+import { MachineTools } from './chrome/MachineTools.js'
 import { StatusBar } from './chrome/StatusBar.js'
 import { tabMenuItems, type MenuItem } from './chrome/tab-menu.js'
 import { TabRow } from './chrome/TabRow.js'
@@ -930,7 +931,20 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       {who?.kind !== 'device' && floating.corner}
       <StatusBar
         floating={who?.kind !== 'device' && floating.status}
-        openTerminals={openTerminals}
+        tools={
+          <MachineTools
+            client={store.client}
+            hosts={hosts}
+            openTerminals={openTerminals}
+            notify={store.notify}
+            onOpenUrl={(url) => void store.openBrowser(url).catch(store.notify)}
+            nameOf={(hostId, worktreeId) => {
+              const owner = trees[hostId]?.find((r) => r.worktrees.some((w) => w.id === worktreeId))
+              const at = owner?.worktrees.find((w) => w.id === worktreeId)
+              return owner && at && `${owner.name} / ${at.displayName}`
+            }}
+          />
+        }
         remoteConnected={remoteConnected}
         usage={primaryUsage(hosts, usage.usage)}
         updatedAt={usage.usageUpdatedAt}

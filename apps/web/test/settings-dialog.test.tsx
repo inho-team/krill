@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { DEFAULT_SETTINGS, type HostSummary, type HostUsage } from '@pitter/protocol'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, expect, test } from 'vitest'
 import { StatusBar } from '../src/chrome/StatusBar.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { SettingsDialog, type SettingsSection } from '../src/settings/SettingsDialog.js'
@@ -160,7 +160,6 @@ function bar(usage?: HostUsage) {
   render(
     <I18nProvider lang="en">
       <StatusBar
-        openTerminals={5}
         remoteConnected={2}
         usage={usage}
         updatedAt={Date.now() - 60_000}
@@ -190,19 +189,6 @@ test('status bar chips: rounded first window, red at 80%, unused Gemini CLI hidd
   fireEvent.click(screen.getByRole('button', { name: 'Refresh usage · updated 1m ago' }))
   fireEvent.click(screen.getByLabelText('2 remote devices connected'))
   expect(calls).toEqual({ usage: 1, refresh: 1, daemons: 1 })
-})
-
-test('caffeinate shows only in the desktop app and toggles', async () => {
-  bar()
-  expect(screen.queryByLabelText(/caffeinate/)).toBeNull()
-  const set = vi.fn(async (on: boolean) => on)
-  window.pitter = { sessionToken: '', appVersion: '', platform: 'darwin', caffeinate: { get: async () => true, set } }
-  bar()
-  await flush()
-  fireEvent.click(screen.getByLabelText('caffeinate on · preventing sleep'))
-  await flush()
-  expect(set).toHaveBeenCalledWith(false)
-  expect(screen.getByLabelText('caffeinate off')).toBeTruthy()
 })
 
 test('화면 보기: 로컬 창에서는 켜기 단추가 있고, 폰 창에서는 잠금을 풀기 전까지 상태만 보인다', async () => {

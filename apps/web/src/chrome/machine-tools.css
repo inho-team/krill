@@ -1,0 +1,129 @@
+.kr .status-tool {
+  position: relative;
+  display: flex;
+}
+.kr .status-tool > button {
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text3);
+}
+.kr .status-tool > button:hover,
+.kr .status-tool > button[aria-expanded='true'] {
+  background: var(--hover);
+}
+.kr .status-tool > button[data-on='true'] {
+  color: var(--accent);
+}
+.kr .status-pop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 30;
+  box-sizing: border-box;
+  width: min(340px, calc(100vw - 24px));
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid var(--line3);
+  border-radius: 10px;
+  background: var(--menu);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  color: var(--text3);
+  font-size: 12px;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.kr .status-pop h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.kr .status-pop h4 {
+  margin: 12px 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.kr .status-pop p {
+  margin: 4px 0;
+}
+.kr .status-pop small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.kr .status-pop label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 0;
+  color: var(--text);
+}
+.kr .status-pop label small {
+  display: block;
+}
+.kr .status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+.kr .status-row > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.kr .status-pop .status-act {
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: var(--text);
+}
+.kr .status-pop .status-act:hover {
+  background: var(--hover);
+}
+.kr .status-pop .status-act[data-danger] {
+  color: var(--redtext);
+}
+.kr .status-confirm {
+  margin: 4px 0 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+}
+.kr .status-confirm > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+.kr .status-pop summary {
+  margin-top: 8px;
+  cursor: pointer;
+  color: var(--muted);
+}
+.kr .status-meter {
+  height: 5px;
+  margin: 6px 0;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--taggray);
+}
+.kr .status-meter > span {
+  display: block;
+  height: 100%;
+}
+@media (pointer: coarse) {
+  .kr .status-pop .status-act {
+    height: 36px;
+  }
+}

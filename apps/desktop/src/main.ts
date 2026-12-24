@@ -19,7 +19,7 @@ import { randomBytes } from 'node:crypto'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createBrowserHost } from './browser-host.js'
-import { createCaffeinate } from './caffeinate.js'
+import { createCaffeinate, readAwake } from './caffeinate.js'
 import type { Cipher } from './login-store.js'
 import {
   BROWSER_CAPTURE,
@@ -337,6 +337,18 @@ void app.whenReady().then(async () => {
       },
     }),
   )
+  const caffeinateFile = join(app.getPath('userData'), 'caffeinate.json')
+  const caffeinate = createCaffeinate({
+    blocker: powerSaveBlocker,
+    load: () => {
+      try {
+        return JSON.parse(readFileSync(caffeinateFile, 'utf8')) as unknown
+      } catch {
+        return undefined
+      }
+    },
+    save: (s) => writeFileSync(caffeinateFile, JSON.stringify(s)),
+  })
   server = await startPitterServer({
     calendar,
     dataDir: app.getPath('userData'),
@@ -349,19 +361,8 @@ void app.whenReady().then(async () => {
     cliBundle: app.isPackaged ? join(process.resourcesPath, 'cli') : join(here, 'cli'),
     alertLang: () => (ko() ? 'ko' : 'en'),
     onAlert: alerts,
+    onLocalWork: (n) => caffeinate.working(n),
     ...(browser ? { browser } : {}),
-  })
-  const caffeinateFile = join(app.getPath('userData'), 'caffeinate.json')
-  const caffeinate = createCaffeinate({
-    blocker: powerSaveBlocker,
-    load: () => {
-      try {
-        return (JSON.parse(readFileSync(caffeinateFile, 'utf8')) as { on?: boolean }).on
-      } catch {
-        return undefined
-      }
-    },
-    save: (on) => writeFileSync(caffeinateFile, JSON.stringify({ on })),
   })
   // krill 서버 화면의 메인 프레임에서 온 것만 받는다(다른 출처·하위 프레임·브라우저 페이지는 거절).
   const fromPitter = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => {
@@ -386,7 +387,10 @@ void app.whenReady().then(async () => {
   ipcMain.handle(NETWORK_GET, (e) => (fromPitter(e) ? network?.get() : undefined))
   ipcMain.handle(NETWORK_SET, (e, value: unknown) => (fromPitter(e) ? network?.save(value) : undefined))
   ipcMain.handle(CAFFEINATE_GET, () => caffeinate.get())
-  ipcMain.handle(CAFFEINATE_SET, (_e, on: unknown) => caffeinate.set(on === true))
+  ipcMain.handle(CAFFEINATE_SET, (_e, raw: unknown) => {
+    const s = readAwake(raw)
+    return s ? caffeinate.set(s) : caffeinate.get()
+  })
   Menu.setApplicationMenu(buildMenu(send, ko(), { browser: true, update }))
   createTray({
     update,

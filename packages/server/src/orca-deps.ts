@@ -78,6 +78,8 @@ export type OrcaDeps = {
   projectPreferences: typeof orca.orcaProjectPreferences
   hostPreferences: typeof orca.orcaHostPreferences
   usage: orca.OrcaUsage
+  /** 상태 줄: 포트, 리소스, 에이전트 CLI 업데이트. */
+  machine: orca.OrcaMachine
   speech: orca.OrcaSpeech
   /** 조작 전용 연결로만 부른다. */
   computer: orca.OrcaComputer
@@ -158,6 +160,7 @@ export function realOrcaDeps(): OrcaDeps {
     projectPreferences: orca.orcaProjectPreferences,
     hostPreferences: orca.orcaHostPreferences,
     usage: orca.orcaUsage,
+    machine: orca.orcaMachine,
     speech: orca.orcaSpeech,
     computer: orca.orcaComputer,
     openTunnel: orca.openTunnel,

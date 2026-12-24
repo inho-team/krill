@@ -64,8 +64,8 @@ if (location.protocol === 'file:') {
       save: (value: unknown) => ipcRenderer.invoke(NETWORK_SET, value),
     },
     caffeinate: {
-      get: () => ipcRenderer.invoke(CAFFEINATE_GET) as Promise<boolean>,
-      set: (on: boolean) => ipcRenderer.invoke(CAFFEINATE_SET, on === true) as Promise<boolean>,
+      get: () => ipcRenderer.invoke(CAFFEINATE_GET) as Promise<unknown>,
+      set: (s: unknown) => ipcRenderer.invoke(CAFFEINATE_SET, s) as Promise<unknown>,
     },
   })
 }

@@ -1,15 +1,16 @@
 import type { HostUsage } from '@pitter/protocol'
-import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { EngineMark } from '../agent/EngineMark.js'
 import { useI18n } from '../i18n/index.js'
 import { clampPercent } from '../settings/appearance.js'
 import { useNow } from '../settings/useNow.js'
 import { agoText, barEngines, chipTitle } from '../settings/usage-text.js'
-import { CupIcon, OpenTerminalsIcon, PlugIcon, RefreshIcon } from '../theme/icons.js'
+import { RefreshIcon, ServerIcon } from '../theme/icons.js'
 
 type Props = {
   floating?: React.ReactNode
-  openTerminals: number
+  /** 절전 방지, 리소스, 포트, 업데이트(MachineTools). */
+  tools?: ReactNode
   remoteConnected: number
   /** 칩에 보일 기기의 사용량(이 컴퓨터, 없으면 처음 연결된 기기). */
   usage?: HostUsage | undefined
@@ -20,10 +21,10 @@ type Props = {
   onDaemons?(): void
 }
 
-/** 상태 표시줄(h34, 4.0.6절): 사용량 칩·새로고침 | caffeinate, 열린 터미널, 원격 기기. 실행 중 서버는 브라우저 탭 묶음. */
+/** 상태 표시줄(h34): 사용량 칩·새로고침 | 절전 방지, 리소스, 포트, 업데이트, 원격 기기. 확인 필요와 설정은 왼쪽 아이콘 줄에 있다. */
 export function StatusBar({
   floating,
-  openTerminals,
+  tools,
   remoteConnected,
   usage,
   updatedAt,
@@ -33,7 +34,6 @@ export function StatusBar({
   onDaemons,
 }: Props) {
   const { t } = useI18n()
-  const caffeinate = useCaffeinate()
   const now = useNow(30_000)
   const btn = {
     height: 26,
@@ -116,65 +116,17 @@ export function StatusBar({
       )}
       <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
         {floating}
-        {caffeinate.available && (
-          <button
-            title={t(caffeinate.on ? 'caffeinate.on' : 'caffeinate.off')}
-            aria-label={t(caffeinate.on ? 'caffeinate.on' : 'caffeinate.off')}
-            aria-pressed={caffeinate.on}
-            onClick={caffeinate.toggle}
-            style={{
-              ...btn,
-              color: caffeinate.on ? 'var(--accent)' : 'var(--muted)',
-              background: caffeinate.on ? 'var(--active)' : 'transparent',
-            }}
-          >
-            <CupIcon size={16} />
-          </button>
-        )}
-        <span
-          title={t('status.openTerminals', { count: openTerminals })}
-          aria-label={t('status.openTerminals', { count: openTerminals })}
-          style={btn}
-        >
-          <OpenTerminalsIcon size={16} />
-          <span style={{ fontSize: 12 }}>{openTerminals}</span>
-        </span>
+        {tools}
         <button
           title={t('status.remote', { count: remoteConnected })}
           aria-label={t('status.remote', { count: remoteConnected })}
           onClick={onDaemons}
           style={btn}
         >
-          <PlugIcon size={16} />
+          <ServerIcon size={16} />
           <span style={{ fontSize: 12 }}>{remoteConnected}</span>
         </button>
       </span>
     </footer>
   )
-}
-
-/** 데스크톱 앱(preload)이 caffeinate를 줄 때만 쓴다. 브라우저·폰에는 버튼이 없다. */
-function useCaffeinate(): { available: boolean; on: boolean; toggle(): void } {
-  const api = window.pitter?.caffeinate
-  const [on, setOn] = useState(true)
-  useEffect(() => {
-    let live = true
-    api?.get().then(
-      (v) => live && setOn(v),
-      () => undefined,
-    )
-    return () => {
-      live = false
-    }
-  }, [api])
-  return {
-    available: api !== undefined,
-    on,
-    toggle: () => {
-      if (!api) return
-      const want = !on
-      setOn(want)
-      api.set(want).then(setOn, () => setOn(!want))
-    },
-  }
 }
