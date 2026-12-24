@@ -1,11 +1,22 @@
 import * as z from 'zod'
 const agent = z.string().regex(/^[a-z][a-z0-9-]{0,64}$/)
+const optionValue = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/i)
+export type LaunchModelMenu = {
+  source: 'device' | 'builtin'
+  models: { id: string; label: string }[]
+  options: {
+    key: 'effort' | 'fastMode' | 'thinking' | 'serviceTier'
+    route: 'terminals' | 'chats' | null
+    choices: { value: string; label: string }[]
+    current: string | null
+  }[]
+}
 export const LaunchEdit = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('default'), agent: agent.nullable() }),
   z.strictObject({ kind: z.literal('availability'), agent, enabled: z.boolean() }),
   z.strictObject({
     kind: z.literal('model'),
-    agent: z.enum(['codex', 'claude']),
+    agent,
     model: z
       .string()
       .trim()
@@ -14,15 +25,28 @@ export const LaunchEdit = z.discriminatedUnion('kind', [
   }),
   z.strictObject({
     kind: z.literal('effort'),
-    agent: z.enum(['codex', 'claude']),
-    effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent']).nullable(),
+    agent,
+    effort: optionValue.nullable(),
+  }),
+  z.strictObject({
+    kind: z.literal('option'),
+    agent,
+    key: z.enum(['fastMode', 'thinking', 'serviceTier']),
+    value: optionValue.nullable(),
   }),
 ])
 export type LaunchEdit = z.infer<typeof LaunchEdit>
 export type LaunchState = {
   defaultAgent: string | null
   canChoose: boolean
-  agents: { id: string; name: string; enabled: boolean; model: string | null; effort: string | null }[]
+  agents: {
+    id: string
+    name: string
+    enabled: boolean
+    model: string | null
+    effort: string | null
+    menu?: LaunchModelMenu
+  }[]
 }
 
 export const LaunchPermission = z.enum(['own', 'ask', 'accept-edits', 'auto', 'full-access'])

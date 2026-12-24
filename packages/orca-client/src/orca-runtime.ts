@@ -56,7 +56,35 @@ export type OrcaVisualImages = { reads: ReadonlyMap<string, unknown>; revision: 
 
 export type PairingOffer = { readonly [key: string]: unknown }
 
+type ModelOption = {
+  id: string
+  category?: string
+  apply: { composedIntoModel?: boolean }
+  kind: { type: 'select'; choices: { value: string; label: string }[] } | { type: 'boolean' }
+}
+type ModelRow = {
+  id: string
+  label: string
+  defaultEffort?: string | null
+  supportsFastMode?: boolean
+  defaultFastMode?: boolean
+}
+type ModelEntry = { agent: string; catalog: unknown; terminal: Record<string, never> }
 export type OrcaBundle = {
+  getAgentSessionOptionLaunchCatalog(agent: string): { modelApply: { launchArgs?: unknown }; models: ModelRow[] } | null
+  sourceControlActionOptions(
+    agent: string,
+    model: string,
+  ): { option: ModelOption; route: 'chats' | 'terminals' | null }[]
+  agentPickerEntryOptions(entry: ModelEntry, model: string | undefined, surface: 'terminal'): ModelOption[]
+  agentPickerModels(entry: ModelEntry): ModelRow[]
+  withComposedParts(
+    row: ModelRow | undefined,
+    current: { options: Record<string, string> },
+    options: ModelOption[],
+    patch: { options: Record<string, string | null> },
+  ): { options: Record<string, string | null> }
+
   agentPermissionChoices(agent: string): readonly string[]
   supportsTerminalAgentQuickCommand(agent: string): boolean
   TERMINAL_QUICK_COMMAND_RUNTIME_CAPABILITIES: readonly string[]

@@ -5,6 +5,7 @@ import type {
   QuickLibrary,
   CleanupRules,
   LaunchState,
+  LaunchModelMenu,
   LaunchDetails,
   LaunchPermission,
   ProjectPreferences,
@@ -547,6 +548,38 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       variables: old?.variables ?? [],
     }
   }
+  const discovered = new Set<string>()
+  function mockMenu(agent: string, model: string | null, device = false): LaunchModelMenu {
+    const ids =
+      agent === 'claude'
+        ? ['opus', 'sonnet', 'haiku']
+        : agent === 'gemini'
+          ? ['gemini-3.8-flash']
+          : ['gpt-5.6-sol', 'gpt-5.6-luna']
+    if (device) ids.unshift('device-model')
+    const options: LaunchModelMenu['options'] = []
+    if (agent !== 'gemini' && model !== 'haiku')
+      options.push({
+        key: 'effort',
+        route: null,
+        current: null,
+        choices: ['low', 'medium', 'high', ...(model === 'gpt-5.6-sol' ? ['ultra'] : [])].map((value) => ({
+          value,
+          label: value,
+        })),
+      })
+    if (model === 'opus')
+      options.push({
+        key: 'fastMode',
+        route: null,
+        current: null,
+        choices: [
+          { value: 'true', label: 'On' },
+          { value: 'false', label: 'Off' },
+        ],
+      })
+    return { source: device ? 'device' : 'builtin', models: ids.map((id) => ({ id, label: id })), options }
+  }
   const launches = new Map<string, LaunchState>()
   function launch(id: string): LaunchState {
     return (
@@ -554,6 +587,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         defaultAgent: null,
         canChoose: true,
         agents: ['Codex', 'Claude', 'Gemini'].map((name) => ({
+          menu: mockMenu(name.toLowerCase(), null),
           name,
           id: name.toLowerCase(),
           enabled: true,
@@ -820,15 +854,31 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         version++
         return details(id, e.agent)
       },
-      launch: async (id) => launch(id),
+      launch: async (id, agent, refresh) => {
+        const state = structuredClone(launch(id))
+        if (agent && refresh) {
+          const current = state.agents.find((a) => a.id === agent)!
+          discovered.add(id + '/' + agent)
+          current.menu = { ...mockMenu(agent, current.model, true), options: current.menu!.options }
+          launches.set(id, state)
+        }
+        return state
+      },
       changeLaunch: async (id, edit) => {
-        const next = launch(id)
+        const next = structuredClone(launch(id))
         if (edit.kind === 'default') next.defaultAgent = edit.agent
         else {
           const target = next.agents.find((a) => a.id === edit.agent)!
-          if (edit.kind === 'model') target.model = edit.model
-          else if (edit.kind === 'effort') target.effort = edit.effort
-          else target.enabled = edit.enabled
+          if (edit.kind === 'model') {
+            target.model = edit.model
+            target.effort = null
+            target.menu = mockMenu(edit.agent, edit.model, discovered.has(id + '/' + edit.agent))
+          } else if (edit.kind === 'availability') target.enabled = edit.enabled
+          else {
+            const option = target.menu!.options.find((o) => o.key === (edit.kind === 'effort' ? 'effort' : edit.key))!
+            if (edit.kind === 'effort') target.effort = edit.effort
+            option.current = edit.kind === 'effort' ? edit.effort : edit.value
+          }
         }
         launches.set(id, next)
         return { ...next }

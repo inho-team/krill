@@ -168,7 +168,11 @@ export function mountHostPreferenceRoutes(app: Hono, hosts: HostsService) {
   app.get(agents, async (c) => {
     try {
       const { conn, launch } = hosts.preferencesFor(c.req.param('id'))
-      return c.json(await launch.get(conn))
+      const agent = LaunchAgent.optional().safeParse(c.req.query('agent'))
+      if (!agent.success)
+        return c.json({ code: 'bad_request', message: '에이전트를 확인하세요.' } satisfies ApiError, 400)
+      c.header('Cache-Control', 'no-store')
+      return c.json(await launch.get(conn, agent.data, c.req.query('refresh') === '1'))
     } catch (e) {
       const { status, body } = toApiError(e)
       return c.json(body, status)

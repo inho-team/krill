@@ -599,3 +599,17 @@
 .launch-details .project-field button:disabled {
   opacity: 0.5;
 }
+.launch-model label select {
+  max-width: min(230px, 100%);
+}
+.launch-model label span {
+  min-width: 0;
+}
+.launch-model button {
+  flex-shrink: 0;
+}
+.model-notice {
+  font-size: var(--app-size, 13px);
+  padding: 0 16px;
+  color: var(--muted);
+}

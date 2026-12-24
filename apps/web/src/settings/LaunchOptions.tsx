@@ -8,20 +8,28 @@ export function LaunchOptions({ client, id }: { client: PitterClient['settings']
   const { t } = useI18n()
   const [state, set] = useState<LaunchState>()
   const [agent, pick] = useState('codex')
-  const [saving, busy] = useState(false)
+  const [writing, busy] = useState(false)
+  const [reading, loading] = useState(false)
+  const [unavailable, report] = useState(false)
+  const saving = writing || reading
   const [error, fail] = useState('')
   const [revision, refresh] = useState(0)
   const [attempt, retry] = useState(0)
   useEffect(() => {
     let live = true
-    client.launch(id).then(
-      (s) => live && set(s),
-      (e) => live && fail(String(e)),
-    )
+    client
+      .launch(id, agent)
+      .then(
+        (s) => live && set(s),
+        (e) => live && fail(String(e)),
+      )
+      .finally(() => {
+        if (live) loading(false)
+      })
     return () => {
       live = false
     }
-  }, [id, client, attempt])
+  }, [id, client, attempt, agent])
   async function change(input: unknown) {
     const parsed = LaunchEdit.safeParse(input)
     if (!parsed.success) {
@@ -30,7 +38,12 @@ export function LaunchOptions({ client, id }: { client: PitterClient['settings']
     }
     busy(true)
     try {
-      set(await client.changeLaunch(id, parsed.data))
+      const updated = await client.changeLaunch(id, parsed.data)
+      set(
+        parsed.data.kind === 'availability' || parsed.data.kind === 'default'
+          ? await client.launch(id, agent)
+          : updated,
+      )
       refresh((n) => n + 1)
     } catch (e) {
       fail(String(e))
@@ -55,7 +68,20 @@ export function LaunchOptions({ client, id }: { client: PitterClient['settings']
     )
   if (!state) return <p role="status">{t('hostPrefs.loading')}</p>
   const selected = state.agents.find((a) => a.id === agent)
-  const levels = ['low', 'medium', 'high', 'xhigh', 'max', ...(agent === 'codex' ? ['ultra', 'persistent'] : [])]
+  const menu = selected?.menu
+  async function listModels() {
+    loading(true)
+    report(false)
+    try {
+      const result = await client.launch(id, agent, true)
+      report(result.agents.find((a) => a.id === agent)?.menu?.source !== 'device')
+      set(result)
+    } catch (e) {
+      fail(String(e))
+    } finally {
+      loading(false)
+    }
+  }
   return (
     <>
       <div className="prefs-list">
@@ -88,7 +114,15 @@ export function LaunchOptions({ client, id }: { client: PitterClient['settings']
       <div className="prefs-list">
         <label>
           <span>{t('settings.agentPicker')}</span>
-          <select value={agent} disabled={saving} onChange={(e) => pick(e.target.value)}>
+          <select
+            value={agent}
+            disabled={saving}
+            onChange={(e) => {
+              loading(true)
+              report(false)
+              pick(e.target.value)
+            }}
+          >
             {state.agents.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
@@ -110,8 +144,48 @@ export function LaunchOptions({ client, id }: { client: PitterClient['settings']
                 onChange={(e) => void change({ kind: 'availability', agent, enabled: e.target.checked })}
               />
             </label>
-            {state.canChoose && (agent === 'codex' || agent === 'claude') && (
+            {state.canChoose && menu && (
               <>
+                <div className="project-field launch-model">
+                  <label>
+                    <span>
+                      {t('settings.modelList')}
+                      <small>
+                        {t(
+                          menu.source === 'device'
+                            ? 'settings.deviceModels'
+                            : menu.models.length
+                              ? 'settings.builtinModels'
+                              : 'settings.noModels',
+                        )}
+                      </small>
+                    </span>
+                    <select
+                      aria-label={t('settings.modelList')}
+                      disabled={saving}
+                      value={selected.model ?? ''}
+                      onChange={(e) => void change({ kind: 'model', agent, model: e.target.value || null })}
+                    >
+                      <option value="">{t('projectValue.default')}</option>
+                      {menu.models.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.label}
+                        </option>
+                      ))}
+                      {selected.model && !menu.models.some((m) => m.id === selected.model) && (
+                        <option value={selected.model}>{selected.model}</option>
+                      )}
+                    </select>
+                  </label>
+                  <button disabled={saving} onClick={() => void listModels()}>
+                    {t(reading ? 'hostPrefs.loading' : 'settings.refreshModels')}
+                  </button>
+                </div>
+                {unavailable && (
+                  <p role="status" className="model-notice">
+                    {t('settings.modelUnavailable')}
+                  </p>
+                )}
                 <form
                   key={agent + selected.model}
                   className="project-field"
@@ -139,26 +213,46 @@ export function LaunchOptions({ client, id }: { client: PitterClient['settings']
                     {t('file.save')}
                   </button>
                 </form>
-                <label>
-                  <span>{t('settings.agentEffort')}</span>
-                  <select
-                    value={selected.effort ?? ''}
-                    disabled={saving}
-                    onChange={(e) => void change({ kind: 'effort', agent, effort: e.target.value || null })}
-                  >
-                    <option value="">{t('projectValue.default')}</option>
-                    {levels.map((level) => (
-                      <option key={level} value={level}>
-                        {level}
-                      </option>
-                    ))}
-                    {selected.effort && !levels.includes(selected.effort) && (
-                      <option disabled value={selected.effort}>
-                        {selected.effort}
-                      </option>
-                    )}
-                  </select>
-                </label>
+                {menu.options.map(({ key, current, choices, route }) => {
+                  const label = t(key === 'effort' ? 'settings.agentEffort' : `settings.model.${key}`)
+                  return (
+                    <label key={key}>
+                      <span>
+                        {label}
+                        {route && <small>{t(`settings.model.${route}`)}</small>}
+                      </span>
+                      <select
+                        aria-label={label}
+                        disabled={saving}
+                        value={current ?? ''}
+                        onChange={(e) => {
+                          const value = e.target.value || null
+                          void change(
+                            key === 'effort'
+                              ? { kind: 'effort', agent, effort: value }
+                              : { kind: 'option', agent, key, value },
+                          )
+                        }}
+                      >
+                        <option value="">{t('projectValue.default')}</option>
+                        {choices.map((c) => (
+                          <option key={c.value} value={c.value}>
+                            {c.value === 'true'
+                              ? t('settings.model.true')
+                              : c.value === 'false'
+                                ? t('settings.model.false')
+                                : c.label}
+                          </option>
+                        ))}
+                        {current && !choices.some((c) => c.value === current) && (
+                          <option disabled value={current}>
+                            {current}
+                          </option>
+                        )}
+                      </select>
+                    </label>
+                  )
+                })}
               </>
             )}
           </>
@@ -173,10 +267,14 @@ export function LaunchOptions({ client, id }: { client: PitterClient['settings']
           name={selected.name}
           saving={saving}
           busy={busy}
-          reload={() => retry((n) => n + 1)}
+          reload={() => {
+            loading(true)
+            report(false)
+            retry((n) => n + 1)
+          }}
         />
       )}
-      {saving && <span role="status">{t('hostPrefs.saving')}</span>}
+      {writing && <span role="status">{t('hostPrefs.saving')}</span>}
     </>
   )
 }

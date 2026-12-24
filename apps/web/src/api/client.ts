@@ -330,7 +330,7 @@ export interface PitterClient {
     saveCleanup(id: string, draft: CleanupDraft): Promise<CleanupRules>
     launchDetails(id: string, agent: string): Promise<LaunchDetails>
     changeLaunchDetails(id: string, input: LaunchDetailEdit): Promise<LaunchDetails>
-    launch(id: string): Promise<LaunchState>
+    launch(id: string, agent?: string, refresh?: boolean): Promise<LaunchState>
     changeLaunch(id: string, change: LaunchEdit): Promise<LaunchState>
     projects(id: string): Promise<ProjectPreferences[]>
     changeProject(id: string, change: ProjectChange): Promise<ProjectPreferences>
@@ -824,7 +824,11 @@ export function createHttpClient(
       launchDetails: (id, agent) => call(`${host(id)}/launch-preferences/details/${encodeURIComponent(agent)}`),
       changeLaunchDetails: (id, input) =>
         call(`${host(id)}/launch-preferences/details`, { method: 'PATCH', body: JSON.stringify(input) }),
-      launch: (id) => call(`${host(id)}/launch-preferences`),
+      launch: (id, agent, refresh) =>
+        call(
+          `${host(id)}/launch-preferences` +
+            (agent ? '?agent=' + encodeURIComponent(agent) + (refresh ? '&refresh=1' : '') : ''),
+        ),
       changeLaunch: (id, change) =>
         call(`${host(id)}/launch-preferences`, { method: 'PATCH', body: JSON.stringify(change) }),
       projects: (id) => call(`${host(id)}/project-preferences`),
