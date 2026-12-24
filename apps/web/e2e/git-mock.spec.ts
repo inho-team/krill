@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 // 가짜 API로 Git 패널 수치를 시안 4.4절과 맞춘다.
 test('git panel matches mockup sizes', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
-  await page.getByRole('button', { name: '├ docs/release-0.3.1-result' }).click()
+  await page.getByRole('button', { name: 'docs/release-0.3.1-result' }).click()
   const tab = page.getByRole('tab', { name: /^Git/ })
   await expect(tab).toContainText('2 · ↑1')
   await tab.click()
@@ -52,7 +52,7 @@ for (const width of [390, 820, 1440])
       await page.getByRole('button', { name: 'MacBook / docs/release-0.3.1-result' }).click()
     } else {
       if (width === 820) await page.getByRole('button', { name: 'Open left panel' }).click()
-      await page.getByRole('button', { name: '├ docs/release-0.3.1-result' }).click()
+      await page.getByRole('button', { name: 'docs/release-0.3.1-result' }).click()
       if (width === 820) {
         await page.keyboard.press('Escape')
         await page.getByRole('button', { name: 'Open right panel' }).click()
@@ -121,7 +121,7 @@ for (const width of [390, 820, 1440])
       await page.getByRole('button', { name: 'MacBook / docs/release-0.3.1-result' }).click()
     } else {
       if (width === 820) await page.getByRole('button', { name: 'Open left panel' }).click()
-      await page.getByRole('button', { name: '├ docs/release-0.3.1-result' }).click()
+      await page.getByRole('button', { name: 'docs/release-0.3.1-result' }).click()
       if (width === 820) {
         await page.keyboard.press('Escape')
         await page.getByRole('button', { name: 'Open right panel' }).click()
@@ -191,7 +191,7 @@ for (const width of [600, 820, 1440])
         else await page.getByRole('button', { name: '오른쪽 패널 열기' }).click()
       }
       if (!first) return
-      await page.getByRole('button', { name: '├ docs/release-0.3.1-result' }).click()
+      await page.getByRole('button', { name: 'docs/release-0.3.1-result' }).click()
       if (width === 820) {
         await page.keyboard.press('Escape')
         await page.getByRole('button', { name: '오른쪽 패널 열기' }).click()

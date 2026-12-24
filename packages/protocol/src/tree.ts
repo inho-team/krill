@@ -11,6 +11,10 @@ export const TreeWorktree = z.object({
   branch: z.string(),
   isMain: z.boolean(),
   displayName: z.string(),
+  /** 이 워크트리를 만든 부모(orca에 기록된 관계만). 같은 기기의 다른 저장소일 수도, 목록에 없을 수도 있다. */
+  parentId: z.string().optional(),
+  /** orca에서 즐겨찾기로 고정했다. */
+  pinned: z.literal(true).optional(),
   terminals: z.array(TreeTerminal),
 })
 export const TreeRepo = z.object({
@@ -18,6 +22,8 @@ export const TreeRepo = z.object({
   name: z.string(),
   /** 저장소가 아니라, 지금 목록에서 워크트리를 찾지 못한 krill 데몬 터미널 묶음이다. */
   kind: z.literal('krill').optional(),
+  /** orca의 저장소 그룹. */
+  group: z.object({ id: z.string(), name: z.string() }).optional(),
   worktrees: z.array(TreeWorktree),
 })
 export type TreeTerminal = z.infer<typeof TreeTerminal>

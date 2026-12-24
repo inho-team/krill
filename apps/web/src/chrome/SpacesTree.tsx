@@ -1,14 +1,16 @@
-import type { AgentSummary, BrowserSpaceView, HostSummary, TreeRepo, TreeTerminal } from '@pitter/protocol'
+import type { AgentStatus, AgentSummary, BrowserSpaceView, HostSummary, TreeRepo, TreeTerminal } from '@pitter/protocol'
 import { useEffect, useState, type ReactNode } from 'react'
 import { EngineMark } from '../agent/EngineMark.js'
 import type { WorktreeRef } from '../api/store.js'
 import { SpaceList } from '../browser/SpaceList.js'
 import { useI18n } from '../i18n/index.js'
-import { ChevronDown, DefaultBranchIcon, PlusIcon, TerminalIcon, WorktreeIcon } from '../theme/icons.js'
+import { ChevronDown, DefaultBranchIcon, PlusIcon, StarIcon, TerminalIcon, WorktreeIcon } from '../theme/icons.js'
 import type { RepoAt } from '../worktree/NewWorktreeDialog.js'
 import type { WorktreeAt } from '../worktree/RemoveWorktreeDialog.js'
 import { useLongPress } from '../theme/long-press.js'
 import { SpaceButton, spaceOpener, STATUS_BADGE } from './AgentsPanel.js'
+import { Guides, navRow, treeKeyDown, under, useClosedRows, type Guide } from './tree-parts.js'
+import { arrangeWorktrees, groupRepos, worktreeStatus, type RepoNode, type WorktreeNode } from './worktree-lineage.js'
 
 type Props = {
   hosts: HostSummary[]
@@ -43,6 +45,8 @@ const rowButton = {
   color: 'var(--muted)',
 } as const
 
+const ellipsis = { minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } as const
+
 const Chevron = ({ open }: { open: boolean }) => (
   <ChevronDown
     size={10}
@@ -61,7 +65,7 @@ function useNow(active: boolean) {
   return now
 }
 
-/** 왼쪽 Spaces 본문(4.0.3절): 기기 → 저장소 → 워크트리 → 그 워크트리의 에이전트 세션과 터미널. */
+/** 왼쪽 Spaces 본문(4.0.3절): 기기 → 그룹 → 저장소 → 워크트리 → 그 워크트리의 세션·터미널과 자식 워크트리. */
 export function SpacesTree({
   hosts,
   empty,
@@ -78,8 +82,7 @@ export function SpacesTree({
   onSpace,
 }: Props) {
   const { t } = useI18n()
-  const [closed, setClosed] = useState<Record<string, boolean>>({})
-  const toggle = (k: string) => setClosed((c) => ({ ...c, [k]: !c[k] }))
+  const { closed, toggle } = useClosedRows()
   const menu = useLongPress((x, y, el) => {
     const { host = '', worktree = '', name = '' } = el.dataset
     onWorktreeMenu?.({ hostId: host, worktreeId: worktree, name }, x, y)
@@ -88,6 +91,7 @@ export function SpacesTree({
 
   return (
     <section
+      onKeyDown={(e) => treeKeyDown(e, toggle)}
       style={{
         flex: '1 1 0',
         minHeight: 0,
@@ -109,7 +113,7 @@ export function SpacesTree({
       {hosts.length === 0 && empty}
       {hosts.map((host) => {
         const hostKey = `h:${host.id}`
-        const open = !closed[hostKey]
+        const open = !closed.has(hostKey)
         const repos = trees[host.id] ?? []
         const here = agents[host.id] ?? []
         const worktrees = repos.flatMap((r) => r.worktrees)
@@ -121,19 +125,262 @@ export function SpacesTree({
         const strays = trees[host.id]
           ? here.filter((s) => (s.terminalId ? !terminals.has(s.terminalId) : !known.has(s.worktreeId)))
           : []
-        const agentRow = (s: AgentSummary, guide: string) => (
+        const agentRow = (s: AgentSummary, level: number, guide: Guide) => (
           <AgentRow
             key={s.sessionId}
             s={s}
+            level={level}
             guide={guide}
             onOpen={() => onOpenAgent?.(s.hostId, s.sessionId)}
             {...spaceOpener(spaces, s, onSpace)}
           />
         )
+        const worktreeRows = (node: WorktreeNode, home: TreeRepo, level: number, guide: Guide): ReactNode => {
+          const { wt, repo, children } = node
+          const isSel = selected?.hostId === host.id && selected.worktreeId === wt.id
+          const ref = { hostId: host.id, worktreeId: wt.id }
+          const sessions = here.filter((s) => s.worktreeId === wt.id && !s.terminalId)
+          const foldKey = `w:${host.id}:${wt.id}`
+          const unfolded = !closed.has(foldKey)
+          const shown = unfolded ? children : []
+          const count = sessions.length + wt.terminals.length + shown.length
+          const inner = (i: number): Guide => ({ rails: under(guide), last: i === count - 1 })
+          const status = worktreeStatus(node, here, !unfolded)
+          const label = t('space.children', { count: children.length })
+          return (
+            <div key={wt.id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <div
+                className="row"
+                data-kind="worktree"
+                {...(!wt.isMain &&
+                  onWorktreeMenu &&
+                  host.state === 'connected' && {
+                    'data-host': host.id,
+                    'data-worktree': wt.id,
+                    'data-name': wt.displayName,
+                    ...menu,
+                  })}
+                style={{
+                  WebkitTouchCallout: 'none',
+                  display: 'flex',
+                  alignItems: 'center',
+                  background: isSel ? 'var(--hover)' : undefined,
+                }}
+              >
+                <Guides {...guide} />
+                <button
+                  {...navRow(level, children.length > 0 ? { key: foldKey, open: unfolded } : undefined)}
+                  title={repo === home ? wt.displayName : `${repo.name} / ${wt.displayName}`}
+                  aria-current={isSel || undefined}
+                  onClick={() => onSelectWorktree(ref)}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    height: 34,
+                    padding: '0 6px 0 2px',
+                    textAlign: 'left',
+                  }}
+                >
+                  {wt.isMain ? (
+                    <DefaultBranchIcon size={13} stroke={2.2} color="var(--accent)" data-icon="default-branch" />
+                  ) : (
+                    <WorktreeIcon size={13} style={{ color: 'var(--muted)' }} data-icon="worktree" />
+                  )}
+                  {repo !== home && (
+                    <span
+                      data-repo-tag
+                      style={{
+                        ...ellipsis,
+                        flex: '0 1 auto',
+                        maxWidth: '45%',
+                        padding: '0 5px',
+                        borderRadius: 4,
+                        fontSize: 10.5,
+                        lineHeight: '16px',
+                        background: 'var(--taggray)',
+                        color: 'var(--text4)',
+                      }}
+                    >
+                      {repo.name}
+                    </span>
+                  )}
+                  <span
+                    className="mono"
+                    style={{
+                      ...ellipsis,
+                      flex: '0 1 auto',
+                      fontSize: 12.5,
+                      fontWeight: wt.isMain ? 600 : 400,
+                      color: wt.isMain ? 'var(--text)' : 'var(--text3)',
+                    }}
+                  >
+                    {wt.displayName}
+                  </span>
+                  {wt.pinned && (
+                    <span
+                      role="img"
+                      aria-label={t('space.pinned')}
+                      title={t('space.pinned')}
+                      style={{ display: 'flex', flex: 'none', color: 'var(--accent)' }}
+                    >
+                      <StarIcon size={11} />
+                    </span>
+                  )}
+                  {status && <StatusDot status={status} />}
+                  {wt.isMain && (
+                    <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--muted)', flex: 'none' }}>
+                      {t('space.default')}
+                    </span>
+                  )}
+                </button>
+                {children.length > 0 && (
+                  <button
+                    aria-expanded={unfolded}
+                    aria-label={t('space.childrenOf', { name: wt.displayName, count: children.length })}
+                    title={t(unfolded ? 'space.fold' : 'space.unfold')}
+                    onClick={() => toggle(foldKey)}
+                    style={{
+                      flex: 'none',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      height: 24,
+                      padding: '0 6px',
+                      marginRight: 2,
+                      borderRadius: 5,
+                      fontSize: 11,
+                      color: 'var(--text4)',
+                    }}
+                  >
+                    <Chevron open={unfolded} />
+                    {label}
+                  </button>
+                )}
+                <button
+                  className="hover-plus"
+                  aria-label={t('host.newTerminal')}
+                  title={t('host.newTerminal')}
+                  onClick={() => onNewTerminal(ref)}
+                  style={rowButton}
+                >
+                  <PlusIcon size={13} />
+                </button>
+              </div>
+              {sessions.map((s, i) => agentRow(s, level + 1, inner(i)))}
+              {wt.terminals.map((term, i) => (
+                <TerminalRow
+                  key={term.id}
+                  term={term}
+                  agent={inTerminal(term)}
+                  level={level + 1}
+                  guide={inner(sessions.length + i)}
+                  onOpen={() => onOpenTerminal(host.id, term.id, term.title)}
+                />
+              ))}
+              {shown.map((c, i) => worktreeRows(c, home, level + 1, inner(sessions.length + wt.terminals.length + i)))}
+            </div>
+          )
+        }
+        const repoRows = ({ repo, roots, moved }: RepoNode) => {
+          const repoKey = `r:${host.id}:${repo.id}`
+          const repoOpen = !closed.has(repoKey)
+          const level = repo.group ? 2 : 1
+          // 워크트리를 찾지 못한 krill 데몬 터미널 묶음이다. 터미널만 보인다.
+          const krill = repo.kind === 'krill'
+          const loose = krill ? repo.worktrees.flatMap((w) => w.terminals) : []
+          return (
+            <div key={repo.id} data-kind="repo" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <div className="row" style={{ display: 'flex', alignItems: 'center' }}>
+                <button
+                  {...navRow(level, { key: repoKey, open: repoOpen })}
+                  aria-expanded={repoOpen}
+                  onClick={() => toggle(repoKey)}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '7px 8px',
+                    textAlign: 'left',
+                  }}
+                >
+                  <Chevron open={repoOpen} />
+                  <span
+                    style={{
+                      width: 20,
+                      height: 20,
+                      flex: 'none',
+                      borderRadius: 5,
+                      background: 'var(--line)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: 11,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {(krill ? t('space.pitterTerminals') : repo.name).slice(0, 1).toUpperCase()}
+                  </span>
+                  <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+                    <span style={{ ...ellipsis, fontWeight: 600 }}>
+                      {krill ? t('space.pitterTerminals') : repo.name}
+                    </span>
+                    {moved.length > 0 && (
+                      <span
+                        title={t('space.movedHint', { names: moved.map((w) => w.displayName).join(', ') })}
+                        style={{ ...ellipsis, fontSize: 11, color: 'var(--muted)' }}
+                      >
+                        {t('space.moved', { count: moved.length })}
+                      </span>
+                    )}
+                  </span>
+                  {!krill && (
+                    <span
+                      className="mono"
+                      style={{ marginLeft: 'auto', flex: 'none', fontSize: 11, color: 'var(--muted)' }}
+                    >
+                      {t('space.trees', { count: repo.worktrees.length })}
+                    </span>
+                  )}
+                </button>
+                {!krill && onNewWorktree && (
+                  <button
+                    className="hover-plus"
+                    aria-label={t('wt.newIn', { repo: repo.name })}
+                    title={t('wt.new')}
+                    disabled={host.state !== 'connected'}
+                    onClick={() => onNewWorktree({ hostId: host.id, repoId: repo.id, repoName: repo.name })}
+                    style={rowButton}
+                  >
+                    <PlusIcon size={13} />
+                  </button>
+                )}
+              </div>
+              {repoOpen &&
+                loose.map((term, i) => (
+                  <TerminalRow
+                    key={term.id}
+                    term={term}
+                    agent={inTerminal(term)}
+                    level={level + 1}
+                    guide={{ rails: [], last: i === loose.length - 1 }}
+                    onOpen={() => onOpenTerminal(host.id, term.id, term.title)}
+                  />
+                ))}
+              {repoOpen &&
+                roots.map((n, i) => worktreeRows(n, repo, level + 1, { rails: [], last: i === roots.length - 1 }))}
+            </div>
+          )
+        }
         return (
           <div key={host.id} data-kind="host" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <button
               className="row"
+              {...navRow(0, { key: hostKey, open })}
               aria-expanded={open}
               onClick={() => toggle(hostKey)}
               style={{
@@ -152,190 +399,51 @@ export function SpacesTree({
               <HostState host={host} now={now} />
             </button>
             {open &&
-              repos.map((repo) => {
-                const repoKey = `r:${host.id}:${repo.id}`
-                const repoOpen = !closed[repoKey]
-                // 워크트리를 찾지 못한 krill 데몬 터미널 묶음이다. 터미널만 보인다.
-                const krill = repo.kind === 'krill'
-                const loose = krill ? repo.worktrees.flatMap((w) => w.terminals) : []
+              groupRepos(arrangeWorktrees(repos)).map(({ group, repos: nodes }) => {
+                if (!group) return nodes.map(repoRows)
+                const groupKey = `g:${host.id}:${group.id}`
+                const groupOpen = !closed.has(groupKey)
                 return (
-                  <div key={repo.id} data-kind="repo" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    <div className="row" style={{ display: 'flex', alignItems: 'center' }}>
-                      <button
-                        aria-expanded={repoOpen}
-                        onClick={() => toggle(repoKey)}
+                  <div
+                    key={groupKey}
+                    role="group"
+                    aria-label={group.name}
+                    data-kind="group"
+                    style={{ display: 'flex', flexDirection: 'column', gap: 2 }}
+                  >
+                    <button
+                      className="row"
+                      {...navRow(1, { key: groupKey, open: groupOpen })}
+                      aria-expanded={groupOpen}
+                      title={group.name}
+                      onClick={() => toggle(groupKey)}
+                      style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', textAlign: 'left' }}
+                    >
+                      <Chevron open={groupOpen} />
+                      <span style={{ ...ellipsis, fontSize: 12, fontWeight: 600, color: 'var(--text4)' }}>
+                        {group.name}
+                      </span>
+                      <span
+                        className="mono"
+                        style={{ marginLeft: 'auto', flex: 'none', fontSize: 11, color: 'var(--muted)' }}
+                      >
+                        {t('space.repos', { count: nodes.length })}
+                      </span>
+                    </button>
+                    {groupOpen && (
+                      <div
                         style={{
-                          flex: 1,
-                          minWidth: 0,
+                          marginLeft: 12,
+                          borderLeft: '1px solid var(--line)',
+                          paddingLeft: 4,
                           display: 'flex',
-                          alignItems: 'center',
-                          gap: 8,
-                          padding: '7px 8px',
-                          textAlign: 'left',
+                          flexDirection: 'column',
+                          gap: 2,
                         }}
                       >
-                        <Chevron open={repoOpen} />
-                        <span
-                          style={{
-                            width: 20,
-                            height: 20,
-                            flex: 'none',
-                            borderRadius: 5,
-                            background: 'var(--line)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontSize: 11,
-                            fontWeight: 600,
-                          }}
-                        >
-                          {(krill ? t('space.pitterTerminals') : repo.name).slice(0, 1).toUpperCase()}
-                        </span>
-                        <span
-                          style={{
-                            fontWeight: 600,
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                          }}
-                        >
-                          {krill ? t('space.pitterTerminals') : repo.name}
-                        </span>
-                        {!krill && (
-                          <span
-                            className="mono"
-                            style={{ marginLeft: 'auto', flex: 'none', fontSize: 11, color: 'var(--muted)' }}
-                          >
-                            {t('space.trees', { count: repo.worktrees.length })}
-                          </span>
-                        )}
-                      </button>
-                      {!krill && onNewWorktree && (
-                        <button
-                          className="hover-plus"
-                          aria-label={t('wt.newIn', { repo: repo.name })}
-                          title={t('wt.new')}
-                          disabled={host.state !== 'connected'}
-                          onClick={() => onNewWorktree({ hostId: host.id, repoId: repo.id, repoName: repo.name })}
-                          style={rowButton}
-                        >
-                          <PlusIcon size={13} />
-                        </button>
-                      )}
-                    </div>
-                    {repoOpen &&
-                      loose.map((term, ti) => (
-                        <TerminalRow
-                          key={term.id}
-                          term={term}
-                          agent={inTerminal(term)}
-                          guide={ti === loose.length - 1 ? '└ ' : '├ '}
-                          onOpen={() => onOpenTerminal(host.id, term.id, term.title)}
-                        />
-                      ))}
-                    {repoOpen &&
-                      !krill &&
-                      repo.worktrees.map((wt, wi) => {
-                        const lastWt = wi === repo.worktrees.length - 1
-                        const isSel = selected?.hostId === host.id && selected.worktreeId === wt.id
-                        const ref = { hostId: host.id, worktreeId: wt.id }
-                        const sessions = here.filter((s) => s.worktreeId === wt.id && !s.terminalId)
-                        const rows = sessions.length + wt.terminals.length
-                        const guide = (i: number) =>
-                          `${wt.isMain || lastWt ? '  ' : '│ '}${i === rows - 1 ? '└ ' : '├ '}`
-                        return (
-                          <div key={wt.id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                            <div
-                              className="row"
-                              data-kind="worktree"
-                              {...(!wt.isMain &&
-                                onWorktreeMenu &&
-                                host.state === 'connected' && {
-                                  'data-host': host.id,
-                                  'data-worktree': wt.id,
-                                  'data-name': wt.displayName,
-                                  ...menu,
-                                })}
-                              style={{
-                                WebkitTouchCallout: 'none',
-                                display: 'flex',
-                                alignItems: 'center',
-                                background: isSel ? 'var(--hover)' : undefined,
-                              }}
-                            >
-                              <button
-                                onClick={() => onSelectWorktree(ref)}
-                                style={{
-                                  flex: 1,
-                                  minWidth: 0,
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: 8,
-                                  height: 34,
-                                  padding: '0 8px 0 14px',
-                                  textAlign: 'left',
-                                }}
-                              >
-                                <span
-                                  className="mono"
-                                  style={{ fontSize: 12, color: 'var(--line4)', whiteSpace: 'pre', flex: 'none' }}
-                                >
-                                  {wt.isMain ? '' : lastWt ? '└ ' : '├ '}
-                                </span>
-                                {wt.isMain ? (
-                                  <DefaultBranchIcon
-                                    size={13}
-                                    stroke={2.2}
-                                    color="var(--accent)"
-                                    data-icon="default-branch"
-                                  />
-                                ) : (
-                                  <WorktreeIcon size={13} style={{ color: 'var(--muted)' }} data-icon="worktree" />
-                                )}
-                                <span
-                                  className="mono"
-                                  style={{
-                                    flex: 1,
-                                    minWidth: 0,
-                                    fontSize: 12.5,
-                                    fontWeight: wt.isMain ? 600 : 400,
-                                    whiteSpace: 'nowrap',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    color: wt.isMain ? 'var(--text)' : 'var(--text3)',
-                                  }}
-                                >
-                                  {wt.displayName}
-                                </span>
-                                {wt.isMain && (
-                                  <span style={{ fontSize: 11, color: 'var(--muted)', flex: 'none' }}>
-                                    {t('space.default')}
-                                  </span>
-                                )}
-                              </button>
-                              <button
-                                className="hover-plus"
-                                aria-label={t('host.newTerminal')}
-                                title={t('host.newTerminal')}
-                                onClick={() => onNewTerminal(ref)}
-                                style={rowButton}
-                              >
-                                <PlusIcon size={13} />
-                              </button>
-                            </div>
-                            {sessions.map((s, i) => agentRow(s, guide(i)))}
-                            {wt.terminals.map((term, ti) => (
-                              <TerminalRow
-                                key={term.id}
-                                term={term}
-                                agent={inTerminal(term)}
-                                guide={guide(sessions.length + ti)}
-                                onOpen={() => onOpenTerminal(host.id, term.id, term.title)}
-                              />
-                            ))}
-                          </div>
-                        )
-                      })}
+                        {nodes.map(repoRows)}
+                      </div>
+                    )}
                   </div>
                 )
               })}
@@ -344,13 +452,35 @@ export function SpacesTree({
                 <div className="lbl" style={{ padding: 8 }}>
                   {t('space.strays')}
                 </div>
-                {strays.map((s, i) => agentRow(s, i === strays.length - 1 ? '└ ' : '├ '))}
+                {strays.map((s, i) => agentRow(s, 1, { rails: [], last: i === strays.length - 1 }))}
               </div>
             )}
           </div>
         )
       })}
     </section>
+  )
+}
+
+const DOT: Record<AgentStatus, string> = {
+  attention: 'var(--redtext)',
+  working: 'var(--hash)',
+  idle: 'var(--line4)',
+  unknown: 'var(--line4)',
+}
+
+/** 워크트리에서 가장 급한 세션 상태. */
+function StatusDot({ status }: { status: AgentStatus }) {
+  const { t } = useI18n()
+  const label = t(`agent.status.${status}`)
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      data-status={status}
+      style={{ flex: 'none', width: 7, height: 7, borderRadius: '50%', background: DOT[status] }}
+    />
   )
 }
 
@@ -379,11 +509,13 @@ function AgentBadge({ s }: { s: AgentSummary | undefined }) {
 
 const agentTip = (s: AgentSummary) => (s.lastMessage ? `${s.title}\n${s.lastMessage}` : s.title)
 
-function AgentRow(p: { s: AgentSummary; guide: string; onOpen(): void; onSpace?: () => void }) {
+function AgentRow(p: { s: AgentSummary; level: number; guide: Guide; onOpen(): void; onSpace?: () => void }) {
   const { s } = p
   return (
     <div className="row" data-kind="agent" style={{ display: 'flex', alignItems: 'center' }}>
+      <Guides {...p.guide} />
       <button
+        {...navRow(p.level)}
         title={agentTip(s)}
         onClick={p.onOpen}
         style={{
@@ -393,13 +525,10 @@ function AgentRow(p: { s: AgentSummary; guide: string; onOpen(): void; onSpace?:
           alignItems: 'center',
           gap: 8,
           height: 32,
-          padding: '0 8px 0 14px',
+          padding: '0 8px 0 2px',
           textAlign: 'left',
         }}
       >
-        <span className="mono" style={{ fontSize: 12, color: 'var(--line4)', whiteSpace: 'pre', flex: 'none' }}>
-          {p.guide}
-        </span>
         <EngineMark agent={s.agent} size={14} />
         <span
           style={{
@@ -421,13 +550,20 @@ function AgentRow(p: { s: AgentSummary; guide: string; onOpen(): void; onSpace?:
   )
 }
 
-function TerminalRow(p: { term: TreeTerminal; agent?: AgentSummary | undefined; guide: string; onOpen(): void }) {
-  const { term, guide, onOpen } = p
+function TerminalRow(p: {
+  term: TreeTerminal
+  agent?: AgentSummary | undefined
+  level: number
+  guide: Guide
+  onOpen(): void
+}) {
+  const { term, onOpen } = p
   const { t } = useI18n()
   return (
     <button
       className="row"
       data-kind="terminal"
+      {...navRow(p.level)}
       data-terminal-id={term.id}
       data-ended={term.ended}
       title={term.ended ? t('term.endedTip') : p.agent && agentTip(p.agent)}
@@ -438,14 +574,12 @@ function TerminalRow(p: { term: TreeTerminal; agent?: AgentSummary | undefined; 
         alignItems: 'center',
         gap: 8,
         height: 32,
-        padding: '0 8px 0 14px',
+        padding: '0 8px 0 0',
         textAlign: 'left',
         opacity: term.ended ? 0.55 : undefined,
       }}
     >
-      <span className="mono" style={{ fontSize: 12, color: 'var(--line4)', whiteSpace: 'pre', flex: 'none' }}>
-        {guide}
-      </span>
+      <Guides {...p.guide} />
       {p.agent ? (
         <EngineMark agent={p.agent.agent} size={14} />
       ) : (

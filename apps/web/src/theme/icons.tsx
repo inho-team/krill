@@ -81,6 +81,11 @@ export const PlusIcon = (p: P) => (
     <path d="M12 5v14M5 12h14" />
   </Svg>
 )
+export const StarIcon = (p: P) => (
+  <Svg {...p} fill>
+    <path d="m12 3 2.7 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17.2l-5.6 3.1 1.2-6.3L3 9.6l6.3-.8z" />
+  </Svg>
+)
 export const SplitIcon = (p: P) => (
   <Svg {...p}>
     <rect x="3" y="4" width="18" height="16" rx="2" />
