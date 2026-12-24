@@ -86,6 +86,37 @@ export function RunsBar({ runs, selected, onSelect, onDecide, onCancel }: Props)
           ))}
         </span>
       )}
+      {cur?.followUp && (
+        <b role="status" style={{ color: 'var(--purple)' }}>
+          {t('wf.follow')} {cur.followUp.number} · {cur.followUp.from} → {cur.followUp.to}
+        </b>
+      )}
+      {cur?.followUpStop && <span>{t(`wf.stop.${cur.followUpStop}`)}</span>}
+      {!!cur?.replies?.length && (
+        <details style={{ maxHeight: '32vh', overflow: 'auto', maxWidth: '100%' }}>
+          <summary style={{ cursor: 'pointer' }}>
+            {t('wf.results')} · {cur.replies.length}
+          </summary>
+          {cur.replies.map((r, i) => (
+            <div
+              key={i}
+              style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', padding: 10, color: 'var(--text)' }}
+            >
+              {r.requestedBy ? (
+                <>
+                  <strong style={{ color: 'var(--purple)' }}>
+                    {t('wf.follow')} · {r.requestedBy} → {r.name}
+                  </strong>
+                  <div style={{ color: 'var(--muted)', marginBlock: 5 }}>{r.question}</div>
+                </>
+              ) : (
+                <strong>{r.name}</strong>
+              )}
+              <div>{r.text}</div>
+            </div>
+          ))}
+        </details>
+      )}
       {cur?.error && <span style={{ color: 'var(--redtext)', marginLeft: cur.need ? 0 : 'auto' }}>{cur.error}</span>}
       {live && (
         <button

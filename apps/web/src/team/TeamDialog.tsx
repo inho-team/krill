@@ -86,13 +86,13 @@ export function TeamDialog({ team, members, spaces, onSave, onCreateAndEdit, onN
           <button onClick={onClose} style={ghostBtn}>
             {t('member.cancel')}
           </button>
-          {!team && (
+          {onCreateAndEdit && (
             <button
               disabled={!onCreateAndEdit || !d.name.trim() || busy}
               onClick={() => onCreateAndEdit && save(onCreateAndEdit)}
               style={{ ...ghostBtn, padding: '0 14px' }}
             >
-              {t('teamDlg.createAndEdit')}
+              {t(team ? 'room.editFlow' : 'teamDlg.createAndEdit')}
             </button>
           )}
           <button disabled={!d.name.trim() || busy} onClick={() => save()} style={primaryBtn}>

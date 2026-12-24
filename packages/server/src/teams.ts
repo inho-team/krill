@@ -21,7 +21,7 @@ export class TeamNotFound extends Error {
 }
 export class TeamBadInput extends Error {}
 
-type DocStore = Pick<Store, 'listDocs' | 'saveDoc' | 'deleteDoc'>
+type DocStore = Pick<Store, 'teams' | 'members' | 'assistant' | 'assistantHome' | 'transaction'>
 
 /**
  * 팀·팀원(krill 고유 상태). 소속은 팀의 memberIds가 원본이다. 바뀔 때마다 'teams'로 스냅샷을 알린다.
@@ -37,8 +37,8 @@ export class TeamsService extends EventEmitter {
   ) {
     super()
     this.assistant = new Assistant(store, () => this.changed())
-    this.teams = store.listDocs('team') as Team[]
-    this.members = store.listDocs('member') as Member[]
+    this.teams = store.teams.list()
+    this.members = store.members.list()
   }
 
   snapshot(): TeamsSnapshot {
@@ -69,8 +69,8 @@ export class TeamsService extends EventEmitter {
       workflow: input.workflow ?? 'review',
       createdAt: Date.now(),
     }
-    this.teams.push(team)
     this.saveTeam(team)
+    this.teams.push(team)
     return this.changed()
   }
 
@@ -78,16 +78,20 @@ export class TeamsService extends EventEmitter {
     const team = this.team(id)
     const next: Team = { ...team, ...patch, ...(patch.memberIds ? { memberIds: [...new Set(patch.memberIds)] } : {}) }
     this.checkMembers(next.memberIds, next.leadId)
-    this.replaceTeam(next)
-    if (next.workflow !== team.workflow) this.emit('teamWorkflow', id)
+    this.changeTogether(() => {
+      this.replaceTeam(next)
+      if (next.workflow !== team.workflow) this.emit('teamWorkflow', id)
+    })
     return this.changed()
   }
 
   deleteTeam(id: string): TeamsSnapshot {
     this.team(id)
-    this.teams = this.teams.filter((t) => t.id !== id)
-    this.store.deleteDoc('team', id)
-    this.emit('teamDeleted', id)
+    this.changeTogether(() => {
+      this.teams = this.teams.filter((t) => t.id !== id)
+      this.store.teams.delete(id)
+      this.emit('teamDeleted', id)
+    })
     return this.changed()
   }
 
@@ -104,9 +108,11 @@ export class TeamsService extends EventEmitter {
       instructions: input.instructions ?? '',
       createdAt: Date.now(),
     }
-    this.members.push(member)
-    this.saveMember(member)
-    if (input.teamIds) this.setTeams(member.id, input.teamIds)
+    this.changeTogether(() => {
+      this.members = [...this.members, member]
+      this.saveMember(member)
+      if (input.teamIds) this.setTeams(member.id, input.teamIds)
+    })
     return this.changed()
   }
 
@@ -119,23 +125,27 @@ export class TeamsService extends EventEmitter {
       if (model === null) delete next.model
       else next.model = model
     }
-    this.replaceMember(next)
-    if (teamIds) this.setTeams(id, teamIds)
+    this.changeTogether(() => {
+      this.replaceMember(next)
+      if (teamIds) this.setTeams(id, teamIds)
+    })
     return this.changed()
   }
 
   deleteMember(id: string): TeamsSnapshot {
     this.member(id)
-    this.members = this.members.filter((m) => m.id !== id)
-    this.store.deleteDoc('member', id)
-    this.emit('memberDeleted', id)
-    for (const t of this.teams)
-      if (t.memberIds.includes(id) || t.leadId === id)
-        this.replaceTeam({
-          ...t,
-          memberIds: t.memberIds.filter((x) => x !== id),
-          leadId: t.leadId === id ? null : t.leadId,
-        })
+    this.changeTogether(() => {
+      this.members = this.members.filter((m) => m.id !== id)
+      this.store.members.delete(id)
+      this.emit('memberDeleted', id)
+      for (const t of this.teams)
+        if (t.memberIds.includes(id) || t.leadId === id)
+          this.replaceTeam({
+            ...t,
+            memberIds: t.memberIds.filter((x) => x !== id),
+            leadId: t.leadId === id ? null : t.leadId,
+          })
+    })
     return this.changed()
   }
 
@@ -143,6 +153,16 @@ export class TeamsService extends EventEmitter {
   bindSession(id: string, session: NonNullable<Member['session']>): TeamsSnapshot {
     this.replaceMember({ ...this.member(id), session })
     return this.changed()
+  }
+
+  // 소속과 담당, 워크플로우를 바꾸는 동기 리스너도 같은 트랜잭션에서 실행한다.
+  // 새 팀 구성으로 틀을 계산하므로, 실패하면 교체 전 배열을 복원한다.
+  private changeTogether(write: () => undefined): void {
+    const { teams, members } = this
+    this.store.transaction(write, () => {
+      this.teams = teams
+      this.members = members
+    })
   }
 
   private setTeams(memberId: string, teamIds: string[]): void {
@@ -178,16 +198,16 @@ export class TeamsService extends EventEmitter {
   }
 
   private replaceMember(m: Member): void {
-    this.members = this.members.map((x) => (x.id === m.id ? m : x))
     this.saveMember(m)
+    this.members = this.members.map((x) => (x.id === m.id ? m : x))
   }
 
   private saveTeam(t: Team): void {
-    this.store.saveDoc('team', t.id, t, t.createdAt)
+    this.store.teams.save(t.id, t, t.createdAt)
   }
 
   private saveMember(m: Member): void {
-    this.store.saveDoc('member', m.id, m, m.createdAt)
+    this.store.members.save(m.id, m, m.createdAt)
   }
 
   private changed(): TeamsSnapshot {

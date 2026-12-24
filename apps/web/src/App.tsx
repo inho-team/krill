@@ -1,3 +1,8 @@
+import { useRooms } from './chrome/rooms.js'
+import { RoomView, RoomDialog } from './chrome/RoomView.js'
+import { Channels, Sender, ThreadFeed } from './chrome/Channels.js'
+import { usePendingTools } from './chrome/BotTools.js'
+import { BranchIcon, TerminalIcon, FileIcon } from './theme/icons.js'
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
@@ -99,7 +104,27 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const agentsAvailable = usePitter(store, (s) => s.agentsAvailable)
   const [treeMemory] = useState(() => new TreeMemory())
   const [leftTab, setLeftTab] = useState<'agents' | 'spaces'>('spaces')
-  const { rightTab: requested, pick: setRightTab, collapsed, fold } = usePanelState(store.client, selected)
+  const {
+    rightTab: requested,
+    pick: setRightTab,
+    collapsed: classicPanels,
+    fold: classicFold,
+  } = usePanelState(store.client, selected)
+  const [channels, setChannels] = useState(false)
+  const toolWaiting = usePendingTools(store.client.botTools)
+  const rooms = useRooms(store.client, channels)
+  const roomOwners = useMemo(
+    () => new Map(rooms.data.sessions.map((s) => [JSON.stringify([s.hostId, s.sessionId]), s.memberId])),
+    [rooms.data.sessions],
+  )
+  const [conversation, setConversation] = useState(true)
+  const [overview, setOverview] = useState(false)
+  const [filter, setFilter] = useState('')
+  const [channelPanels, setChannelPanels] = useState({ left: false, right: true })
+  const collapsed = channels ? channelPanels : classicPanels
+  const fold = channels
+    ? (side: 'left' | 'right', value: boolean) => setChannelPanels((o) => ({ ...o, [side]: value }))
+    : classicFold
   const repo = selected && trees[selected.hostId]?.find((r) => r.worktrees.some((w) => w.id === selected.worktreeId))
   const target = repo?.worktrees.find((w) => w.id === selected?.worktreeId)
   const targetName = repo && target ? repo.name + ' / ' + target.displayName : ''
@@ -211,10 +236,13 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       else document.querySelector<HTMLButtonElement>(`[data-opener="${side}"]`)?.focus()
     })
   }
-  const selectTarget = (at?: WorktreeRef) => {
-    if (at && store.hasWorktree(at) && workspaceKey(at) !== workspaceKey(store.get().selectedWorktree))
-      store.selectWorktree(at)
-  }
+  const selectTarget = useCallback(
+    (at?: WorktreeRef) => {
+      if (at && store.hasWorktree(at) && workspaceKey(at) !== workspaceKey(store.get().selectedWorktree))
+        store.selectWorktree(at)
+    },
+    [store],
+  )
   useEffect(() => store.start(), [store])
   /** 패널에서 탭을 여는 동작. 서랍이면 가운데가 보이게 닫는다(이미 보던 탭을 다시 골라도). */
   const opening =
@@ -246,6 +274,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       if (cmd === 'quick-move') return openMove()
       // 좁은 화면에서도 쓰므로 main.tsx가 맡는다.
       if (cmd === 'reload') return
+      if (channels && overview) {
+        if (rooms.thread) rooms.reply(undefined)
+        else setOverview(false)
+        return
+      }
       const active = store.get().activeTabId
       if (active) store.leaveTab(active)
       else window.close()
@@ -360,6 +393,8 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       worktreeOptions(hosts, trees).map(({ hostId, worktreeId, host, repo, w }) => ({
         hostId,
         worktreeId,
+        name: repo.name === w.displayName ? repo.name : repo.name + ' / ' + w.displayName,
+        host: host.name,
         label: `${host.name} · ${repo.name} · ${w.displayName}`,
       })),
     [hosts, trees],
@@ -396,6 +431,77 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     if (!ref) return store.notify(new Error(t('menu.noWorktree')))
     store.startAgent(ref, agent)
   }
+  const channel = spaces.find((s) => workspaceKey(s) === workspaceKey(selected))
+  const [previousTab, setPreviousTab] = useState(activeTabId)
+  if (previousTab !== activeTabId) {
+    setPreviousTab(activeTabId)
+    setOverview(false)
+  }
+  const talking = channels && conversation && overview
+  const feed = channels && (overview || !active)
+  const openRoom = (id: string) => {
+    rooms.open(id)
+    setConversation(true)
+    setOverview(true)
+    setFilter('')
+    closeDrawer()
+  }
+  const [editRequest, setEditRequest] = useState<{ id: string; text: string }>()
+  const roomProps = {
+    requestEdit: (id: string, text: string) => {
+      setEditRequest({ id, text })
+      store.selectProcess(id)
+    },
+    workflows,
+    openProcess: store.selectProcess,
+    openTeamFlow: (id: string) => void store.openWorkflow('team', id).catch(() => {}),
+    teams,
+    editTeam: setTeamAt,
+    skills: store.client.channels.skills,
+    tools: store.client.botTools,
+    updateInstructions: (id: string, instructions: string) => store.patchMember(id, { instructions }),
+    rooms,
+    members,
+    spaces,
+    selected,
+    openRoom,
+    editMember: setEditing,
+    choose: ({ hostId, worktreeId }: WorktreeRef) => store.selectWorktree({ hostId, worktreeId }),
+    openSession: (s: WorktreeRef & { sessionId: string }) => {
+      selectTarget({ hostId: s.hostId, worktreeId: s.worktreeId })
+      store.attachAgent(s.hostId, s.sessionId)
+      setOverview(false)
+      closeDrawer()
+    },
+  }
+  useLayoutEffect(() => {
+    if (channels && activeTabId) selectTarget(tabTarget(store.get(), activeTabId))
+  }, [activeTabId, channels, store, selectTarget])
+  const chooseChannel = (at: WorktreeRef, a?: AgentSummary) => {
+    store.selectWorktree({ hostId: at.hostId, worktreeId: at.worktreeId })
+    setConversation(false)
+    setOverview(!a)
+    if (a) store.attachAgent(a.hostId, a.sessionId)
+    setFilter('')
+    closeDrawer()
+  }
+  const openChannels = () => {
+    setLeftTab('spaces')
+    showPanel('left')
+  }
+  const toggleChannels = () => {
+    closeDrawer()
+    setFilter('')
+    rooms.edit(undefined)
+    if (!channels) {
+      setLeftTab('spaces')
+      if (layout.left === 'drawer') setDrawer('left')
+    }
+    if (channels && overview && active) selectTarget(tabTarget(store.get(), active.id))
+    setOverview(!channels)
+    setConversation(true)
+    setChannels(!channels)
+  }
   const remoteConnected = hosts.filter((h) => !h.isLocal && h.state === 'connected').length
   const hasLocal = hosts.some((h) => h.isLocal)
   const localName = t('host.thisMac')
@@ -403,7 +509,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
 
   return (
     <div
-      className="kr"
+      className={channels ? 'kr ch-mode' : 'kr'}
       style={{
         position: 'relative',
         height: appHeight(inset),
@@ -421,15 +527,46 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         fontSize: 13,
       }}
     >
+      {channels && (
+        <div className="ch-top titlebar">
+          <label>
+            <SearchIcon size={17} />
+            <input
+              type="search"
+              aria-label={t('channel.search')}
+              placeholder={t('channel.search')}
+              value={filter}
+              onFocus={(e) => {
+                const input = e.currentTarget
+                openChannels()
+                if (layout.left === 'drawer') requestAnimationFrame(() => input.focus())
+              }}
+              onChange={(e) => {
+                setFilter(e.target.value)
+                openChannels()
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setFilter('')
+              }}
+            />
+          </label>
+          <button onClick={toggleChannels}>{t('channel.classic')}</button>
+        </div>
+      )}
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <AppRail
+          channels={channels}
+          toggleChannels={toggleChannels}
           panel={docked('left') || drawer === 'left' ? leftTab : undefined}
           needsYou={needsYou}
           onPanel={(panel) => {
             setLeftTab(panel)
             showPanel('left')
           }}
-          onNeedsYou={opening(openNeedsYou)}
+          onNeedsYou={opening(() => {
+            setOverview(false)
+            openNeedsYou()
+          })}
           onBoard={() => setBoard(true)}
           onCalendar={() => setCalendar(true)}
           onPhone={() => setRemoteOpen(true)}
@@ -447,101 +584,133 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               label={t('panel.left')}
               onClose={() => hidePanel('left')}
             >
-              <BrandRow
-                version={window.pitter?.appVersion && version}
-                label={t('panel.closeLeft')}
-                onClose={() => hidePanel('left')}
-              />
-              <div className="workspace-heading">
-                <h2>
-                  {leftTab === 'agents' ? t('left.agents') : t('left.spaces')}{' '}
-                  <span>{leftTab === 'agents' ? members.length + 1 : hosts.length}</span>
-                </h2>
-                {leftTab === 'agents' ? (
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                    <button
-                      aria-label={t('left.newTeam')}
-                      title={t('left.newTeam')}
-                      onClick={() => setTeamAt('new')}
-                      style={{
-                        width: 24,
-                        height: 24,
-                        borderRadius: 6,
-                        color: 'var(--muted)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      <PersonPlusIcon size={15} />
-                    </button>
-                    <button
-                      aria-label={t('left.addMember')}
-                      title={t('left.addMember')}
-                      onClick={() => setEditing('new')}
-                      style={{ width: 24, height: 24, borderRadius: 6, color: 'var(--muted)', fontSize: 16 }}
-                    >
-                      +
-                    </button>
-                  </span>
-                ) : leftTab === 'spaces' ? (
-                  <span style={{ display: 'flex', alignItems: 'center' }}>
-                    <button
-                      aria-label={t('left.addSpace')}
-                      title={t('left.addSpace')}
-                      onClick={() => setAdding(true)}
-                      style={{ width: 24, height: 24, borderRadius: 6, color: 'var(--muted)', fontSize: 16 }}
-                    >
-                      +
-                    </button>
-                  </span>
-                ) : null}
-              </div>
-              {leftTab === 'agents' ? (
-                <AgentsPanel
-                  defaultBot={<DefaultBotRow store={store} />}
-                  agents={workAgents}
-                  teams={teams}
-                  members={members}
-                  spaces={browserSpaces}
-                  onSpace={opening(store.openSpace)}
-                  onMember={opening(openMember)}
-                  onEditMember={setEditing}
-                  onEditTeam={setTeamAt}
-                  onTeamWorkflow={(id) => void store.openWorkflow('team', id).catch(() => {})}
-                  onMemberWorkflow={(id) => void store.openWorkflow('member', id).catch(() => {})}
-                  onNewTeam={() => setTeamAt('new')}
-                  onNewMember={() => setEditing('new')}
-                />
+              {channels && leftTab === 'spaces' ? (
+                <>
+                  <Channels
+                    spaces={spaces}
+                    chats={chats}
+                    agents={workAgents}
+                    members={members}
+                    toolWaiting={toolWaiting}
+                    query={filter}
+                    selected={selected}
+                    active={
+                      !feed && active?.kind === 'agent' ? JSON.stringify([active.hostId, active.sessionId]) : undefined
+                    }
+                    close={() => hidePanel('left')}
+                    add={() => setEditing('new')}
+                    onSelect={chooseChannel}
+                    rooms={rooms}
+                    talking={talking}
+                    openRoom={openRoom}
+                    onMember={(id) => openRoom('dm:' + id)}
+                  />
+                  {!hosts.length && (
+                    <NoHosts onConnectLocal={() => void connectLocal()} onAdd={() => setAdding(true)} />
+                  )}
+                </>
               ) : (
-                <SpacesTree
-                  memory={treeMemory}
-                  empty={<NoHosts onConnectLocal={() => void connectLocal()} onAdd={() => setAdding(true)} />}
-                  hosts={hosts}
-                  trees={trees}
-                  agents={workAgents}
-                  spaces={browserSpaces}
-                  onSpace={opening(store.openSpace)}
-                  onOpenAgent={opening((host: string, id: string) => {
-                    const a = agents[host]?.find((a) => a.sessionId === id)
-                    if (a) selectTarget({ hostId: host, worktreeId: a.worktreeId })
-                    store.attachAgent(host, id)
-                  })}
-                  selected={selected}
-                  onSelectWorktree={store.selectWorktree}
-                  onNewWorktree={setNewIn}
-                  onWorktreeMenu={(at, x, y) =>
-                    setCtx({ items: [{ label: t('wt.remove'), danger: true, run: () => setRemoving(at) }], x, y })
-                  }
-                  onOpenTerminal={opening((hostId: string, terminalId: string, title: string) => {
-                    selectTarget(worktreeOf(store.get(), hostId, terminalId))
-                    store.attachTerminal(hostId, terminalId, title)
-                  })}
-                  onNewTerminal={opening((ref: WorktreeRef) => {
-                    store.selectWorktree(ref)
-                    void store.openTerminal(ref, worktreeTitle(store, ref))
-                  })}
-                />
+                <>
+                  <BrandRow
+                    version={window.pitter?.appVersion && version}
+                    label={t('panel.closeLeft')}
+                    onClose={() => hidePanel('left')}
+                  />
+                  <div className="workspace-heading">
+                    <h2>
+                      {leftTab === 'agents' ? t('left.agents') : t('left.spaces')}{' '}
+                      <span>{leftTab === 'agents' ? members.length + 1 : hosts.length}</span>
+                    </h2>
+                    {leftTab === 'agents' ? (
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                        <button
+                          aria-label={t('left.newTeam')}
+                          title={t('left.newTeam')}
+                          onClick={() => setTeamAt('new')}
+                          style={{
+                            width: 24,
+                            height: 24,
+                            borderRadius: 6,
+                            color: 'var(--muted)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <PersonPlusIcon size={15} />
+                        </button>
+                        <button
+                          aria-label={t('left.addMember')}
+                          title={t('left.addMember')}
+                          onClick={() => setEditing('new')}
+                          style={{ width: 24, height: 24, borderRadius: 6, color: 'var(--muted)', fontSize: 16 }}
+                        >
+                          +
+                        </button>
+                      </span>
+                    ) : leftTab === 'spaces' ? (
+                      <span style={{ display: 'flex', alignItems: 'center' }}>
+                        <button
+                          aria-label={t('left.addSpace')}
+                          title={t('left.addSpace')}
+                          onClick={() => setAdding(true)}
+                          style={{ width: 24, height: 24, borderRadius: 6, color: 'var(--muted)', fontSize: 16 }}
+                        >
+                          +
+                        </button>
+                      </span>
+                    ) : null}
+                  </div>
+                  {leftTab === 'agents' ? (
+                    <AgentsPanel
+                      defaultBot={<DefaultBotRow store={store} />}
+                      agents={workAgents}
+                      teams={teams}
+                      members={members}
+                      spaces={browserSpaces}
+                      onSpace={opening(store.openSpace)}
+                      onMember={opening((id: string) => {
+                        setOverview(false)
+                        openMember(id)
+                      })}
+                      onEditMember={setEditing}
+                      onEditTeam={setTeamAt}
+                      onTeamWorkflow={(id) => void store.openWorkflow('team', id).catch(() => {})}
+                      onMemberWorkflow={(id) => void store.openWorkflow('member', id).catch(() => {})}
+                      onNewTeam={() => setTeamAt('new')}
+                      onNewMember={() => setEditing('new')}
+                    />
+                  ) : (
+                    <SpacesTree
+                      memory={treeMemory}
+                      empty={<NoHosts onConnectLocal={() => void connectLocal()} onAdd={() => setAdding(true)} />}
+                      hosts={hosts}
+                      trees={trees}
+                      agents={workAgents}
+                      spaces={browserSpaces}
+                      onSpace={opening(store.openSpace)}
+                      onOpenAgent={opening((host: string, id: string) => {
+                        const a = agents[host]?.find((a) => a.sessionId === id)
+                        if (a) selectTarget({ hostId: host, worktreeId: a.worktreeId })
+                        store.attachAgent(host, id)
+                      })}
+                      selected={selected}
+                      onSelectWorktree={store.selectWorktree}
+                      onNewWorktree={setNewIn}
+                      onWorktreeMenu={(at, x, y) =>
+                        setCtx({ items: [{ label: t('wt.remove'), danger: true, run: () => setRemoving(at) }], x, y })
+                      }
+                      onOpenTerminal={opening((hostId: string, terminalId: string, title: string) => {
+                        selectTarget(worktreeOf(store.get(), hostId, terminalId))
+                        store.attachTerminal(hostId, terminalId, title)
+                      })}
+                      onNewTerminal={opening((ref: WorktreeRef) => {
+                        store.selectWorktree(ref)
+                        void store.openTerminal(ref, worktreeTitle(store, ref))
+                      })}
+                    />
+                  )}
+                </>
               )}
             </SidePanel>
           )}
@@ -556,87 +725,158 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               background: 'var(--bg)',
             }}
           >
-            <TabRow
-              onMove={store.moveTab}
-              tabs={tabs}
-              members={members}
-              activeTabId={activeTabId}
-              onActivate={(id) => {
-                selectTarget(tabTarget(store.get(), id))
-                store.activate(id)
-              }}
-              onClose={store.leaveTab}
-              onNewTab={() => setMenuOpen((o) => !o)}
-              hostNames={Object.fromEntries(hosts.map((h) => [h.id, h.name]))}
-              agentStatus={agentStatus}
-              unsaved={unsavedTabs}
-              onContextMenu={(id, x, y) => {
-                const tab = tabs.find((tb) => tb.id === id)
-                const items = tab ? tabMenuItems(store, tab, t) : []
-                if (tab?.kind === 'terminal')
-                  items.unshift({
-                    label: t('tabs.splitRight'),
-                    run: () => void store.splitRight(tab.id).catch(store.notify),
-                  })
-                if (items.length) setCtx({ items, x, y })
-              }}
-              menu={
-                menuOpen ? (
-                  <NewTabMenu
-                    onTerminal={newTerminal}
-                    // 시뮬레이터는 이 컴퓨터의 것만 열므로 Windows 앱에는 두지 않는다.
-                    onSimulator={
-                      window.pitter?.platform === 'win32'
-                        ? undefined
-                        : () => {
-                            setMenuOpen(false)
-                            setPickingDevice(true)
-                          }
-                    }
-                    onBrowser={window.pitter?.browser ? newBrowser : undefined}
-                    screens={screenHosts(hosts)}
-                    onScreen={(hostId) => {
-                      setMenuOpen(false)
-                      store.openScreen(hostId)
+            {talking && <RoomView key={rooms.roomId} {...roomProps} />}
+            {channels && !talking && (
+              <div className="ch-head">
+                {rooms.roomId && (
+                  <button
+                    title={t('room.back')}
+                    onClick={() => {
+                      setConversation(true)
+                      setOverview(true)
                     }}
-                    onLogs={
-                      who?.kind !== 'device'
-                        ? () => {
-                            setMenuOpen(false)
-                            store.openLog({ kind: 'app' }, t('logs.app'))
-                          }
-                        : undefined
-                    }
-                    available={selected ? (agentsAvailable[selected.hostId] ?? []) : []}
-                    onStartAgent={startAgent}
-                    spaces={spaces}
-                    space={selected}
-                    onSpace={(ref) => store.selectWorktree(ref)}
-                    chats={chats}
-                    onAttach={(s) => {
-                      setMenuOpen(false)
-                      store.attachAgent(s.hostId, s.sessionId)
-                    }}
-                  />
-                ) : null
-              }
-              onMenuDismiss={closeMenu}
-              start={
-                !docked('left') && (
-                  <PanelButton side="left" label={t('panel.openLeft')} onClick={() => showPanel('left')} />
-                )
-              }
-              end={
-                <>
-                  {!docked('right') && (
-                    <PanelButton side="right" label={t('panel.openRight')} onClick={() => showPanel('right')} />
-                  )}
-                </>
-              }
-              atLeft={!docked('left')}
-              atRight={!docked('right')}
-            />
-            {tabs.length === 0 ? (
+                  >
+                    ← {rooms.room?.name ?? members.find((m) => m.id === rooms.dmId)?.name}
+                  </button>
+                )}
+                <button
+                  className="ch-title"
+                  onClick={() => {
+                    setConversation(false)
+                    if (channel) setOverview(true)
+                    else openChannels()
+                  }}
+                  title={channel?.label ?? t('channel.channels')}
+                >
+                  {channel?.name ?? t('room.resources')}
+                </button>
+                {channel && (
+                  <>
+                    <button
+                      onClick={() => {
+                        setRightTab('files')
+                        showPanel('right')
+                      }}
+                      title={t('right.files')}
+                    >
+                      <FileIcon size={16} />
+                      <span>{t('right.files')}</span>
+                    </button>
+                    {supportsGit && (
+                      <button
+                        onClick={() => {
+                          setRightTab('git')
+                          showPanel('right')
+                        }}
+                        title="Git"
+                      >
+                        <BranchIcon size={16} />
+                        <span>Git</span>
+                      </button>
+                    )}
+                    <button onClick={newTerminal} title={t('menu.terminal')}>
+                      <TerminalIcon size={16} />
+                      <span>{t('menu.terminal')}</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+            {!talking && (
+              <TabRow
+                onMove={store.moveTab}
+                tabs={tabs}
+                members={members}
+                activeTabId={feed ? undefined : activeTabId}
+                onActivate={(id) => {
+                  setOverview(false)
+                  selectTarget(tabTarget(store.get(), id))
+                  store.activate(id)
+                }}
+                onClose={store.leaveTab}
+                onNewTab={() => setMenuOpen((o) => !o)}
+                hostNames={Object.fromEntries(hosts.map((h) => [h.id, h.name]))}
+                agentStatus={agentStatus}
+                unsaved={unsavedTabs}
+                onContextMenu={(id, x, y) => {
+                  const tab = tabs.find((tb) => tb.id === id)
+                  const items = tab ? tabMenuItems(store, tab, t) : []
+                  if (tab?.kind === 'terminal')
+                    items.unshift({
+                      label: t('tabs.splitRight'),
+                      run: () => void store.splitRight(tab.id).catch(store.notify),
+                    })
+                  if (items.length) setCtx({ items, x, y })
+                }}
+                menu={
+                  menuOpen ? (
+                    <NewTabMenu
+                      onTerminal={newTerminal}
+                      // 시뮬레이터는 이 컴퓨터의 것만 열므로 Windows 앱에는 두지 않는다.
+                      onSimulator={
+                        window.pitter?.platform === 'win32'
+                          ? undefined
+                          : () => {
+                              setMenuOpen(false)
+                              setPickingDevice(true)
+                            }
+                      }
+                      onBrowser={window.pitter?.browser ? newBrowser : undefined}
+                      screens={screenHosts(hosts)}
+                      onScreen={(hostId) => {
+                        setMenuOpen(false)
+                        store.openScreen(hostId)
+                      }}
+                      onLogs={
+                        who?.kind !== 'device'
+                          ? () => {
+                              setMenuOpen(false)
+                              store.openLog({ kind: 'app' }, t('logs.app'))
+                            }
+                          : undefined
+                      }
+                      available={selected ? (agentsAvailable[selected.hostId] ?? []) : []}
+                      onStartAgent={startAgent}
+                      spaces={spaces}
+                      space={selected}
+                      onSpace={(ref) => store.selectWorktree(ref)}
+                      chats={chats}
+                      onAttach={(s) => {
+                        setMenuOpen(false)
+                        if (channels) chooseChannel(s, s)
+                        else store.attachAgent(s.hostId, s.sessionId)
+                      }}
+                    />
+                  ) : null
+                }
+                onMenuDismiss={closeMenu}
+                start={
+                  !docked('left') && (
+                    <PanelButton side="left" label={t('panel.openLeft')} onClick={() => showPanel('left')} />
+                  )
+                }
+                end={
+                  <>
+                    {!docked('right') && (
+                      <PanelButton side="right" label={t('panel.openRight')} onClick={() => showPanel('right')} />
+                    )}
+                  </>
+                }
+                atLeft={!docked('left')}
+                atRight={!docked('right')}
+              />
+            )}
+            {feed && !talking && (
+              <ThreadFeed
+                chats={chats}
+                members={members}
+                spaces={spaces}
+                selected={selected}
+                onSelect={chooseChannel}
+                create={() => setMenuOpen(true)}
+              />
+            )}
+            {!channels && tabs.length === 0 && (
               <div
                 style={{
                   flex: 1,
@@ -662,13 +902,29 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                   {t('tabs.open')}
                 </button>
               </div>
-            ) : (
-              tabs.map((tab) => (
-                <div key={tab.id} style={{ flex: 1, minHeight: 0, display: tab.id === activeTabId ? 'flex' : 'none' }}>
-                  {renderTab?.(tab, tab.id === activeTabId)}
-                </div>
-              ))
             )}
+            {tabs.map((tab) => (
+              <div
+                key={tab.id}
+                style={{ flex: 1, minHeight: 0, display: !feed && tab.id === activeTabId ? 'flex' : 'none' }}
+              >
+                <Sender.Provider
+                  value={
+                    channels && tab.kind === 'agent'
+                      ? {
+                          agent: tab.agent,
+                          member: members.find(
+                            (m) =>
+                              m.id === (tab.memberId ?? roomOwners.get(JSON.stringify([tab.hostId, tab.sessionId]))),
+                          ),
+                        }
+                      : null
+                  }
+                >
+                  {renderTab?.(tab, !feed && tab.id === activeTabId)}
+                </Sender.Provider>
+              </div>
+            ))}
           </main>
           {grip('right')}
           {(docked('right') || drawer === 'right') && (
@@ -910,6 +1166,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         onRefresh={usage.refreshUsage}
         onDaemons={() => openSettings('daemons')}
       />
+      {channels && rooms.dialog && <RoomDialog {...roomProps} />}
       {editing && (
         <MemberDialog
           {...(editing !== 'new' && members.find((m) => m.id === editing)
@@ -972,6 +1229,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           onNewMember={() => setEditing('new')}
           onSave={(d) => (teamAt === 'new' ? store.createTeam(d) : store.patchTeam(teamAt, d))}
           onCreateAndEdit={async (d) => {
+            if (teamAt !== 'new') {
+              await store.patchTeam(teamAt, d)
+              await store.openWorkflow('team', teamAt)
+              return
+            }
             await store.createTeam(d)
             // 방금 만든 팀: 같은 이름 중 가장 늦게 만든 팀.
             const made = store
@@ -988,6 +1250,13 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         <WorkflowEditor
           key={flow.id}
           workflow={flow}
+          spaces={spaces}
+          request={editRequest?.id === flow.id ? editRequest.text : ''}
+          propose={store.client.channels.draft}
+          processes={workflows}
+          onSelectProcess={store.selectProcess}
+          onCreateProcess={(input) => store.addProcess(flow.scope, flow.ownerId, input)}
+          onRemoveProcess={() => store.removeProcess(flow.id)}
           runs={runs}
           teams={teams}
           members={members}
@@ -997,7 +1266,10 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           onDecide={store.decideRun}
           onCancelRun={store.cancelRun}
           onOwner={(scope, id) => void store.openWorkflow(scope, id).catch(() => {})}
-          onClose={store.closeWorkflow}
+          onClose={() => {
+            setEditRequest(undefined)
+            store.closeWorkflow()
+          }}
         />
       )}
       {settingsAt && (
@@ -1054,6 +1326,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               // Bot의 채팅은 탭 이름이 Bot 이름이다.
               keywords: `${s.agent} ${members.find((m) => m.session?.hostId === s.hostId && m.session.sessionId === s.sessionId)?.name ?? ''}`,
               run: opening(() => {
+                setOverview(false)
                 selectTarget(s)
                 store.attachAgent(s.hostId, s.sessionId)
               }),
@@ -1067,6 +1340,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 title: tabTitle(x),
                 detail: '',
                 run: opening(() => {
+                  setOverview(false)
                   selectTarget(tabTarget(store.get(), x.id))
                   store.activate(x.id)
                 }),
@@ -1078,7 +1352,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 group: 'spaces',
                 title: s.label.split(' · ').slice(2).join(' · '),
                 detail: s.label.split(' · ').slice(0, 2).join(' · '),
-                run: () => store.selectWorktree(s),
+                run: () => (channels ? chooseChannel(s) : store.selectWorktree(s)),
               })),
             ...tickets.map((k): MoveItem => ({
               id: `ticket:${k.id}`,
