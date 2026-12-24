@@ -1,3 +1,4 @@
+import { Popover, popButton } from '../agent/Popover.js'
 import { Composer, useComposerDraft, type ComposerHandle } from '../agent/Composer.js'
 import { revealMessage } from '../agent/reply.js'
 import type { TerminalConversation } from '@pitter/protocol'
@@ -266,6 +267,7 @@ export function TerminalChat({
   const log = useRef<HTMLDivElement>(null)
   const box = useRef<ComposerHandle>(null)
   const { target, open, view, draft, problem, history } = chat
+  const [option, setOption] = useState<'model' | 'permissions' | null>(null)
   const earlier = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const root = scroller.current
@@ -333,6 +335,35 @@ export function TerminalChat({
       return ok
     })
   const name = engineOf(target.agent).name
+  const supports = (key: 'model' | 'permissions') =>
+    target.commands?.some((c) => c.name === key && c.opensInTerminal) ?? false
+  const menu = (key: 'model' | 'permissions') =>
+    option === key && supports(key) ? (
+      <Popover
+        label={t(key === 'model' ? 'agent.model' : 'agent.permissions')}
+        width="min(248px, 100%)"
+        align={key === 'model' ? 'right' : 'left'}
+        onDismiss={() => setOption(null)}
+      >
+        <div style={{ padding: '6px 8px', fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.5 }}>
+          {t(target.agent === 'codex' ? 'term.typeOption' : 'term.pasteOption')}
+        </div>
+        <button
+          className="row"
+          style={{ ...popButton, width: '100%' }}
+          disabled={chat.blocked || view?.status !== 'idle'}
+          onClick={async () => {
+            setOption(null)
+            if (await chat.send('/' + key, [])) {
+              chat.toggle()
+              requestAnimationFrame(onReturn)
+            }
+          }}
+        >
+          {t('term.openOption', { command: '/' + key })}
+        </button>
+      </Popover>
+    ) : null
   return (
     <>
       <button
@@ -342,6 +373,7 @@ export function TerminalChat({
         title={label}
         aria-label={label}
         onClick={() => {
+          setOption(null)
           const el = scroller.current
           if (open && view && el) {
             saved.current = el.scrollHeight - el.clientHeight - el.scrollTop > 4 ? { target, top: el.scrollTop } : null
@@ -430,12 +462,14 @@ export function TerminalChat({
               onReveal={(id) => revealMessage(scroller.current, id)}
               compact={mobile}
               voice={chat.voice}
-              fixedModel
-              modelLabel={name}
-              modelMenu={null}
-              permissionMenu={null}
-              onModelClick={() => {}}
-              onPermissionClick={() => {}}
+              fixedModel={!supports('model')}
+              terminalPermissions={supports('permissions')}
+              modelLabel={view?.model ?? name}
+              {...(view?.effort ? { effortLabel: view.effort } : {})}
+              modelMenu={menu('model')}
+              permissionMenu={menu('permissions')}
+              onModelClick={() => setOption(option === 'model' ? null : 'model')}
+              onPermissionClick={() => setOption(option === 'permissions' ? null : 'permissions')}
               onSend={send}
               onStop={() => {}}
             />

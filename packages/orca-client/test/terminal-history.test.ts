@@ -13,8 +13,9 @@ const tab = {
   incarnationId: 'inc',
   agentStatus: {
     agentType: 'claude',
+    model: 'example-model',
     orcaSessionId: 'orca',
-    providerSession: { id: 'provider-id', transcriptPath: '/host/example.jsonl' },
+    providerSession: { effort: 'high', id: 'provider-id', transcriptPath: '/host/example.jsonl' },
   },
 }
 const frame = { worktree: pane.worktreeId, tabs: [tab] }
@@ -61,6 +62,8 @@ beforeEach(() => {
 test('호스트가 알려준 세션으로 읽고 페이지와 도구 결과만 반환한다', async () => {
   const result = await readTerminalPage({}, pane, target)
   expect(result).toMatchObject({
+    model: 'example-model',
+    effort: 'high',
     limited: true,
     beforeOffset: 40,
     items: [

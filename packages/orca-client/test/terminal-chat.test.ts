@@ -173,3 +173,40 @@ test('그림을 붙인 뒤 연결이 끊기면 본문과 Enter를 보내지 않�
   await expect(sendTerminalChat({}, 't', binding, 'body', () => !sent().length, [image])).rejects.toThrow()
   expect(sent()).toHaveLength(1)
 })
+
+function codex(stopAfter?: number) {
+  const original = rpc.call.getMockImplementation()!
+  rpc.call.mockImplementation(async (conn, method, p) => {
+    if (method === 'agent.list')
+      return {
+        agents: [{ ...row, agent: 'codex', state: stopAfter === sent().length ? 'waiting' : 'done' }],
+        truncated: false,
+      }
+    return original(conn, method, p)
+  })
+}
+test.each(['/model', '/permissions'])('Codex 선택기 %s는 붙여넣지 않고 한 키씩 보낸다', async (command) => {
+  codex()
+  await sendTerminalChat({}, 't', binding, command, () => true)
+  expect(sent().map((s) => s.text ?? s.enter)).toEqual(['\x15', ...command, true])
+  expect(terminalCommands('codex')).toContainEqual(
+    expect.objectContaining({ name: command.slice(1), opensInTerminal: true }),
+  )
+})
+test('선택기를 입력하다 승인이 필요해지면 나머지 키와 Enter를 보내지 않는다', async () => {
+  codex(3)
+  await expect(sendTerminalChat({}, 't', binding, '/model', () => true)).rejects.toThrow()
+  expect(sent().map((s) => s.text)).toEqual(['\x15', '/', 'm'])
+})
+test('Claude 모델 선택기와 Codex의 인수가 있는 일반 명령은 본문으로 붙인다', async () => {
+  expect(terminalCommands('claude')).toContainEqual(expect.objectContaining({ name: 'model', opensInTerminal: true }))
+  await sendTerminalChat({}, 't', binding, '/model', () => true)
+  codex()
+  await sendTerminalChat({}, 't', binding, '/model details', () => true)
+  expect(sent().map((s) => s.text ?? s.enter)).toEqual([
+    '\x1b[200~/model\x1b[201~',
+    true,
+    '\x1b[200~/model details\x1b[201~',
+    true,
+  ])
+})

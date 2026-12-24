@@ -378,3 +378,33 @@ test('터미널 채팅에서 첨부를 미리 보고 전환 후 글 없이 파�
   await expect(page.locator('[data-item=user]').last()).toContainText('notes.pdf')
   await expect(page.locator('[data-item=user]').last()).not.toContainText('sample.png')
 })
+
+test('모델과 권한 선택기는 확인한 명령만 보내고 채팅 초안과 첨부를 유지한다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en&chat=markdown')
+  await page.locator('[data-kind="terminal"]').first().click()
+  const chat = page.getByRole('button', { name: 'Switch to chat' })
+  await chat.click()
+  const composer = page.locator('.terminal-compose')
+  const box = composer.locator('textarea')
+  await expect(composer.getByRole('button', { name: 'Model example-model high' })).toBeVisible()
+  await box.fill('남겨 둘 글')
+  await composer
+    .locator('[data-attach-input]')
+    .setInputFiles({ name: 'keep.pdf', mimeType: 'application/pdf', buffer: Buffer.from('sample') })
+  for (const key of ['model', 'permissions']) {
+    const trigger = composer.getByRole('button', { name: key === 'model' ? /^Model / : 'Permissions' })
+    await trigger.click()
+    const confirm = composer.getByRole('button', { name: 'Open /' + key + ' in terminal' })
+    await expect(confirm).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(confirm).toHaveCount(0)
+    await expect(box).toHaveValue('남겨 둘 글')
+    await trigger.click()
+    await confirm.click()
+    await expect(page.locator('[data-terminal] textarea')).toBeFocused()
+    await chat.click()
+    await expect(box).toHaveValue('남겨 둘 글')
+    await expect(composer).toContainText('keep.pdf')
+    await expect(page.locator('[data-item=user]').last()).toHaveText('/' + key)
+  }
+})

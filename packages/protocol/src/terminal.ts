@@ -13,6 +13,8 @@ export type TerminalBinding = z.infer<typeof Binding>
 export type TerminalConversation = TerminalBinding & {
   agent: string
   status: 'idle' | 'working' | 'attention'
+  model?: string
+  effort?: string
   commands?: AgentCommand[]
   items?: AgentItem[]
   limited?: boolean

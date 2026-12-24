@@ -24,7 +24,8 @@ const frame = {
         state: 'working',
         agentType: 'claude',
         orcaSessionId: 'session',
-        providerSession: { id: 'synthetic' },
+        model: 'example-model',
+        providerSession: { id: 'synthetic', effort: 'high' },
       },
     },
   ],
@@ -76,6 +77,8 @@ test('준비 중인 기록은 비우지 않고 겹치는 갱신은 출처 우선
   expect(sink.page).toHaveBeenCalledWith(
     expect.objectContaining({
       status: 'working',
+      model: 'example-model',
+      effort: 'high',
       items: [expect.objectContaining({ text: '완료' }), expect.objectContaining({ text: '1' })],
     }),
     false,

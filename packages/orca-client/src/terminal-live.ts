@@ -77,7 +77,7 @@ export function watchTerminalPage(
       if (!source || source.source !== expected || !page) return end()
       const result = projectPage(page, expected)
       if (!result) return end()
-      sink.page({ ...target, ...result, status: source.status ?? target.status }, replace)
+      sink.page({ ...target, ...result, ...source.options, status: source.status ?? target.status }, replace)
       replace = false
     } catch (error) {
       end(error)

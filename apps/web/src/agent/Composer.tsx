@@ -46,6 +46,7 @@ type Props = CommandSource & {
   /** 세션을 만드는 중이라 보낼 수 없다. */
   busy?: boolean
   contextPercent?: number
+  terminalPermissions?: boolean
   fixedModel?: boolean
   modelLabel?: string
   effortLabel?: string
@@ -390,9 +391,10 @@ export function Composer(p: Props) {
           >
             <Plus size={16} />
           </button>
-          {!p.terminalDraft && (
-            <div style={{ position: 'relative' }} onMouseDown={(e) => e.stopPropagation()}>
+          {(!p.terminalDraft || p.terminalPermissions) && (
+            <div style={{ position: p.terminalDraft ? 'static' : 'relative' }} onMouseDown={(e) => e.stopPropagation()}>
               <button
+                disabled={!!p.terminalDraft && p.busy}
                 aria-label={permissionLabel}
                 title={permissionLabel}
                 aria-expanded={p.permissionMenu !== null}
@@ -411,9 +413,12 @@ export function Composer(p: Props) {
           )}
           <span style={{ flex: 1 }} />
           {/* 좁으면 단추 대신 모델 이름이 줄어든다. */}
-          <div style={{ position: 'relative', minWidth: 34, marginRight: 4 }} onMouseDown={(e) => e.stopPropagation()}>
+          <div
+            style={{ position: p.terminalDraft ? 'static' : 'relative', minWidth: 34, marginRight: 4 }}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
             <button
-              disabled={p.fixedModel}
+              disabled={p.fixedModel || (!!p.terminalDraft && p.busy)}
               aria-label={[t('agent.model'), modelLabel, p.effortLabel].filter(Boolean).join(' ')}
               title={[modelLabel, p.effortLabel].filter(Boolean).join(' ')}
               aria-expanded={p.modelMenu !== null}

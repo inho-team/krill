@@ -176,6 +176,14 @@ Orca의 `native-chat/pane/routing/native-chat-pane-resolution.ts`와 `native-cha
 
 Orca의 `native-chat-runtime-image-send.ts`를 따라 그림 경로를 먼저 붙인다. 본문이 있으면 300ms 후에 일반 파일의 `@` 경로를 포함해 붙인다. 전송 도중 연결이나 세션이 바뀌면 이후 입력을 중단한다. 이미 업로드한 임시 파일은 호스트에 남을 수 있다. 로컬 Orca에서 한글 이름의 파일과 PNG를 올려 원본과 바이트가 같은지 확인했다. 실제 에이전트에 전송하는 단계는 모의 시험으로 확인했다.
 
+### 실행 중인 터미널의 모델과 권한을 고른다
+
+Orca의 `use-native-chat-session-options.ts`처럼 같은 터미널과 제공자 세션의 `agentStatus.model`, `providerSession.effort`를 읽는다. 처음 불러온 기록과 실시간 갱신에 모두 반영한다. 호스트가 모델을 알려 주지 않으면 엔진 이름을 표시한다.
+
+Codex에서는 모델과 추론 강도를 고르는 `/model`과 권한을 고르는 `/permissions`를 지원한다. Orca의 `typeAgentTuiCommand`가 Ctrl+U로 커서 앞의 입력을 지우므로 단추를 누르면 먼저 안내를 표시한다. 명령과 Enter를 한 키씩 보내고 매번 실행 ID, 세션, 승인 상태와 입력 수락 여부를 확인한다. 명령 실행이 확인된 뒤 원래 터미널을 보여 준다. 채팅 초안과 첨부는 보내지 않는다. 권한의 실제 선택은 사용자가 터미널에서 한다.
+
+Claude는 `/model`로 터미널의 선택기를 연다. Orca에서 제공하는 Claude 모델 목록을 채팅 안에 표시하고 선택 후 별도 확인 창을 감지하는 동작은 남아 있다. 실제 계정의 모델이나 권한을 변경하지 않고 모의 RPC와 브라우저로 검증한다.
+
 ### 질문 눈금과 휠 이동을 대조했다
 
 Orca의 `native-chat-rail-wheel.ts`와 `NativeChatRailWheel.tsx`에 맞춰 눈금과 클릭 영역을 같은 원호에 배치했다. 가운데에서 양 끝으로 갈수록 간격이 좁아진다. 펼치면 양 끝의 눈금이 짧고 흐려진다. 위에는 이전 질문 수를, 아래에는 이후 질문 수를 표시한다.

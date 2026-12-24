@@ -3,6 +3,8 @@ import type { AgentItem, TerminalConversation } from '@pitter/protocol'
 import * as z from 'zod'
 import { callOrca, type OrcaConnection } from './rpc.js'
 
+// 오래된 호스트에서 선택 정보가 누락되더라도 대화 기록은 계속 읽는다.
+const label = z.string().trim().min(1).max(256).optional().catch(undefined)
 const Tab = z.object({
   type: z.literal('terminal'),
   parentTabId: z.string(),
@@ -11,9 +13,10 @@ const Tab = z.object({
   incarnationId: z.string(),
   agentStatus: z.object({
     agentType: z.string(),
+    model: label,
     state: z.string().optional(),
     orcaSessionId: z.string(),
-    providerSession: z.object({ id: z.string().min(1), transcriptPath: z.string().optional() }),
+    providerSession: z.object({ effort: label, id: z.string().min(1), transcriptPath: z.string().optional() }),
   }),
 })
 export const Page = z.object({
@@ -52,7 +55,14 @@ export async function sourceFor(
   target: Target,
   signal?: AbortSignal,
 ): Promise<
-  { source: string; sessionId: string; transcriptPath?: string; status?: TerminalConversation['status'] } | undefined
+  | {
+      source: string
+      sessionId: string
+      transcriptPath?: string
+      status?: TerminalConversation['status']
+      options: Pick<TerminalConversation, 'model' | 'effort'>
+    }
+  | undefined
 > {
   const frame = await callOrca(
     conn,
@@ -89,7 +99,17 @@ export async function sourceFor(
         : state === 'done'
           ? 'idle'
           : undefined
-  return { source, sessionId: id, transcriptPath, status }
+  const {
+    model,
+    providerSession: { effort },
+  } = tab.agentStatus
+  return {
+    source,
+    sessionId: id,
+    transcriptPath,
+    status,
+    options: { ...(model ? { model } : {}), ...(effort ? { effort } : {}) },
+  }
 }
 
 export async function readTerminalPage(
@@ -114,8 +134,10 @@ export async function readTerminalPage(
     Page,
   )
   if (cursor && page.beforeOffset >= cursor.beforeOffset) return null
-  if ((await sourceFor(conn, pane, target))?.source !== source.source) return null
-  return projectPage(page, source.source)
+  const latest = await sourceFor(conn, pane, target)
+  if (latest?.source !== source.source) return null
+  const result = projectPage(page, source.source)
+  return result && { ...result, ...latest.options }
 }
 
 export function projectPage(page: z.infer<typeof Page>, source: string) {

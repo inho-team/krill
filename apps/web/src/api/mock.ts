@@ -974,6 +974,8 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
                   ...(action.kind === 'probe'
                     ? {
                         commands: [
+                          { kind: 'command' as const, name: 'model', opensInTerminal: true as const },
+                          { kind: 'command' as const, name: 'permissions', opensInTerminal: true as const },
                           { kind: 'command' as const, name: 'status', opensInTerminal: true as const },
                           { kind: 'command' as const, name: 'review', opensInTerminal: true as const },
                         ],
@@ -981,6 +983,8 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
                     : {}),
                   ...(action.kind === 'read'
                     ? {
+                        model: 'example-model',
+                        effort: 'high',
                         items: items.slice(start, end),
                         ...(chat?.paged ? { source: 'a'.repeat(64), beforeOffset: start || undefined } : {}),
                       }

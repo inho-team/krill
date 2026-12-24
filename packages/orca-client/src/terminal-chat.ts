@@ -12,15 +12,19 @@ import { listOpenAgents } from './open-agents.js'
 // Orca가 직접 처리하거나 작성창에서만 답할 수 있는 명령은 PTY로 전달하지 않는다.
 export function terminalCommands(agent: string): AgentCommand[] {
   if (agent !== 'claude' && agent !== 'codex') return []
-  return orca
+  const commands: AgentCommand[] = orca
     .getAgentSlashCommands(agent)
     .filter((row) => !row.orcaOwned && row.reply !== 'composer')
     .map((row) => ({
       kind: 'command',
       name: row.name,
       ...(row.description ? { description: row.description } : {}),
-      ...(row.opensInTerminal ? { opensInTerminal: true } : {}),
+      ...(row.opensInTerminal || row.name === 'model' ? { opensInTerminal: true } : {}),
     }))
+  // Claude의 모델 선택기는 일반 명령 목록이 아니라 세션 옵션의 pickerCommand에 있다.
+  if (agent === 'claude' && !commands.some((c) => c.name === 'model'))
+    commands.push({ kind: 'command', name: 'model', opensInTerminal: true })
+  return commands
 }
 
 const Show = z.object({
@@ -140,6 +144,20 @@ export async function sendTerminalChat(
       return current
     }
     const target = await verify()
+    // Codex는 한꺼번에 쓴 명령을 붙여넣은 본문으로 본다. 선택기만 한 키씩 보내고 각 키의 수락을 확인한다.
+    if (!files.length && target.agent === 'codex' && (text === '/model' || text === '/permissions')) {
+      const outcome = await orca.typeAgentTuiCommand({
+        command: text,
+        write: async (key) => {
+          const current = await verify()
+          if (current.agent !== target.agent || current.status !== 'idle') return 'rejected'
+          await guardedWrite(conn, handle, target.incarnation, key === '\r' ? { enter: true } : { text: key })
+          return 'accepted'
+        },
+      })
+      if (outcome !== 'accepted') throw new Error('터미널 선택기를 열지 못했습니다.')
+      return target
+    }
     const { images, paste } = await terminalPastes(conn, target.agent, text, files, connected)
     if (!images.length && !paste) throw new Error('전송할 내용이 없습니다.')
     for (const image of images) {

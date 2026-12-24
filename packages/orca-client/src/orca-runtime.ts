@@ -150,6 +150,10 @@ export type OrcaBundle = {
   agentImagePasteWrites(agent: string, images: string[], text: boolean): string[]
   agentImagePastePath(agent: string, path: string): string
   buildNativeChatImagePasteBytes(path: string): string
+  typeAgentTuiCommand(args: {
+    command: string
+    write(key: string): Promise<'accepted' | 'rejected' | 'unknown'>
+  }): Promise<'accepted' | 'rejected' | 'unknown'>
   getAgentSlashCommands(
     agent: string,
   ): readonly { name: string; description?: string; opensInTerminal?: true; reply?: string; orcaOwned?: true }[]
