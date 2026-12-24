@@ -1,5 +1,11 @@
 import {
   API_VERSION,
+  UNLOCK_HEADER,
+  type DeviceSummary,
+  type PairCode,
+  type RemoteStatus,
+  type Unlocked,
+  type UnlockStatus,
   type AgentImage,
   type ApiError,
   type AwakeAnswer,
@@ -64,7 +70,15 @@ async function call(
   doFetch: Fetch,
   origin: string,
   path: string,
-  init: { method?: string; token?: string; body?: unknown; signal?: AbortSignal | undefined; timeoutMs?: number } = {},
+  init: {
+    method?: string
+    token?: string
+    body?: unknown
+    signal?: AbortSignal | undefined
+    timeoutMs?: number
+    /** 관리 잠금을 푼 표처럼 요청마다 다른 머리말. */
+    headers?: Record<string, string>
+  } = {},
 ): Promise<unknown> {
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), init.timeoutMs ?? TIMEOUT_MS)
@@ -79,6 +93,7 @@ async function call(
       headers: {
         ...(init.token ? { authorization: `Bearer ${init.token}` } : {}),
         ...(init.body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...init.headers,
       },
       ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
     })
@@ -222,6 +237,33 @@ export function worktrees(doFetch: Fetch, c: Credentials, hostId: string) {
   }
 }
 export type Worktrees = ReturnType<typeof worktrees>
+
+/**
+ * 관리 잠금과 그 뒤의 관리 화면. 잠금은 PIN으로 풀고, 푼 표(token)를 관리 요청마다 보낸다.
+ * 잠겨 있으면 code가 locked인 RequestFailed를 던진다.
+ */
+export function admin(doFetch: Fetch, c: Credentials) {
+  const send = async <T>(path: string, ok: (v: unknown) => boolean, init: Parameters<typeof call>[3] = {}) => {
+    const v = await call(doFetch, c.origin, `/api/v1${path}`, { token: c.token, ...init })
+    if (!ok(v)) throw new RequestFailed('refused')
+    return v as T
+  }
+  const has = (key: string) => (v: unknown) => typeof v === 'object' && v !== null && key in v
+  const unlocked = (token: string) => ({ headers: { [UNLOCK_HEADER]: token } })
+  return {
+    status: () => send<UnlockStatus>('/unlock', has('pinSet')),
+    /** 틀리면 pin_wrong, 다섯 번 틀렸으면 pin_locked다. */
+    unlock: (pin: string) => send<Unlocked>('/unlock/pin', has('token'), { method: 'POST', body: { pin } }),
+    lock: () => send<{ ok: boolean }>('/unlock', has('ok'), { method: 'DELETE' }),
+    devices: (token: string) => send<DeviceSummary[]>('/devices', Array.isArray, unlocked(token)),
+    /** 이 폰 자신이면 would_disconnect로 거절한다. 이 폰은 설정의 연결 끊기로 해제한다. */
+    revoke: (token: string, id: string) =>
+      send<{ ok: boolean }>(`/devices/${encodeURIComponent(id)}`, has('ok'), { method: 'DELETE', ...unlocked(token) }),
+    remote: (token: string) => send<RemoteStatus>('/remote', has('enabled'), unlocked(token)),
+    /** 다른 기기를 등록할 일회용 코드. */
+    code: (token: string) => send<PairCode>('/remote/code', has('code'), { method: 'POST', ...unlocked(token) }),
+  }
+}
 
 /** 서버가 도는 컴퓨터의 잠자기 막기. 못 하는 서버면 get이 undefined를 준다. */
 export function awake(doFetch: Fetch, c: Credentials) {

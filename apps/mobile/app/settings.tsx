@@ -1,3 +1,4 @@
+import { router } from 'expo-router'
 import { useState } from 'react'
 import { Alert, View } from 'react-native'
 import { appVersion, useConnection } from '../src/connection/provider'
@@ -33,6 +34,7 @@ export default function Settings() {
         </Card>
         <UpdateCheck />
         <AwakeCard />
+        <Button label={t('admin.open')} onPress={() => router.push('/admin')} />
         <Button label={t('settings.unpair')} busy={busy} onPress={ask} />
       </View>
     </Screen>
