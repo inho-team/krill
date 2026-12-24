@@ -1,0 +1,61 @@
+import type { AgentSummary, HostSummary, ServerMessage, TeamsSnapshot, Ticket, TreeRepo } from '@pitter/protocol'
+
+/** 컴퓨터 하나의 저장소와 워크트리. error면 읽지 못했다. */
+export type HostTree = { repos: TreeRepo[]; error?: true }
+
+/** 서버가 알려 준 지금 상태. 아직 받지 못한 목록은 없다. */
+export type Lists = {
+  hosts?: HostSummary[]
+  teams?: TeamsSnapshot
+  tickets?: Ticket[]
+  sessions: Record<string, AgentSummary[]>
+  trees: Record<string, HostTree>
+}
+
+export const EMPTY: Lists = { sessions: {}, trees: {} }
+
+/** 아는 종류의 메시지인데 모양이 다르다. 받은 값은 담지 않는다. */
+export class BadMessage extends Error {
+  constructor(readonly type: string) {
+    super(`모양이 다른 메시지: ${type}`)
+  }
+}
+
+const pick = <T>(all: Record<string, T>, keep: Set<string>): Record<string, T> =>
+  Object.fromEntries(Object.entries(all).filter(([id]) => keep.has(id)))
+
+/** 서버 메시지 하나를 반영한다. A0에서 쓰지 않는 메시지는 그대로 넘긴다. */
+export function applyMessage(l: Lists, m: ServerMessage): Lists {
+  const need = (ok: boolean) => {
+    if (!ok) throw new BadMessage(m.type)
+  }
+  switch (m.type) {
+    case 'hosts.changed': {
+      need(Array.isArray(m.hosts))
+      // 끊긴 컴퓨터의 세션은 지금 상태를 모르므로 지운다. 저장소 목록은 컴퓨터가 남아 있으면 둔다.
+      const connected = new Set(m.hosts.filter((h) => h.state === 'connected').map((h) => h.id))
+      const known = new Set(m.hosts.map((h) => h.id))
+      return { ...l, hosts: m.hosts, sessions: pick(l.sessions, connected), trees: pick(l.trees, known) }
+    }
+    case 'agents.changed':
+      need(typeof m.hostId === 'string' && Array.isArray(m.sessions))
+      return { ...l, sessions: { ...l.sessions, [m.hostId]: m.sessions } }
+    case 'teams.changed':
+      need(Array.isArray(m.teams) && Array.isArray(m.members))
+      return {
+        ...l,
+        teams: { teams: m.teams, members: m.members, ...(m.assistant ? { assistant: m.assistant } : {}) },
+      }
+    case 'tickets.changed':
+      need(Array.isArray(m.tickets))
+      return { ...l, tickets: m.tickets }
+    default:
+      return l
+  }
+}
+
+export function applyTree(l: Lists, hostId: string, repos: TreeRepo[] | undefined): Lists {
+  // 읽지 못하면 마지막 목록을 남기고 오류만 표시한다.
+  const tree: HostTree = repos ? { repos } : { repos: l.trees[hostId]?.repos ?? [], error: true }
+  return { ...l, trees: { ...l.trees, [hostId]: tree } }
+}

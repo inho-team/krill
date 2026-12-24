@@ -1,0 +1,5 @@
+# Expo가 app.json으로 만든다. 손으로 고치지 않는다.
+/ios/
+/android/
+.expo/
+expo-env.d.ts

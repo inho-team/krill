@@ -1,0 +1,43 @@
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router'
+import { StatusBar } from 'expo-status-bar'
+import { useMemo } from 'react'
+import { useColorScheme, View } from 'react-native'
+import { ConnectionProvider, useConnection } from '../src/connection/provider'
+import { useColors } from '../src/ui/theme'
+
+export default function Layout() {
+  const colors = useColors()
+  const light = useColorScheme() === 'light'
+  const theme = useMemo(() => {
+    const base = light ? DefaultTheme : DarkTheme
+    return { ...base, colors: { ...base.colors, background: colors.canvas, card: colors.raised, text: colors.strong } }
+  }, [light, colors])
+  return (
+    <ThemeProvider value={theme}>
+      <StatusBar style="auto" />
+      <ConnectionProvider>
+        <Pages />
+      </ConnectionProvider>
+    </ThemeProvider>
+  )
+}
+
+function Pages() {
+  const { session } = useConnection()
+  const colors = useColors()
+  if (session.kind === 'loading') return <View style={{ flex: 1, backgroundColor: colors.canvas }} />
+  const paired = session.kind === 'paired'
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas } }}>
+      <Stack.Protected guard={paired}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="settings" />
+        <Stack.Screen name="session/[host]/[id]" />
+        <Stack.Screen name="worktree/[host]/[id]" />
+      </Stack.Protected>
+      <Stack.Protected guard={!paired}>
+        <Stack.Screen name="connect" />
+      </Stack.Protected>
+    </Stack>
+  )
+}

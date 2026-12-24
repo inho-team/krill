@@ -1,0 +1,208 @@
+import {
+  memberSession,
+  memberStatus,
+  sortTickets,
+  ticketKey,
+  type AgentSummary,
+  type HostSummary,
+  type Member,
+  type MemberStatus,
+  type TicketStatus,
+  type TreeRepo,
+  type TreeWorktree,
+} from '@pitter/protocol'
+import type { Lists } from './lists'
+
+export type Status = MemberStatus
+
+export type SessionRef = { hostId: string; sessionId: string }
+
+export type BotRow = {
+  key: string
+  name: string
+  /** 얼굴 그림의 바탕. 없으면 회색이다. */
+  color?: string
+  lead: boolean
+  status: Status
+  /** 마지막 말. 없으면 role을 보인다. */
+  text?: string
+  role?: string
+  at?: number
+  host?: string
+  branch?: string
+  session?: SessionRef
+}
+
+export type BotSection = { key: string; kind: 'team' | 'teamless' | 'loose'; name?: string; rows: BotRow[] }
+export type BotsView = { assistant?: BotRow; sections: BotSection[]; needs: number }
+
+/** 급한 것이 먼저다. 워크트리와 컴퓨터의 상태를 하나로 모을 때 쓴다. */
+const URGENCY: Status[] = ['need', 'work', 'done', 'unknown', 'idle']
+
+/** Bot이 맡은 세션은 Bot과 같은 상태로 보인다. 화면마다 다른 말이 나오면 안 된다. */
+export function sessionStatus(l: Lists, s: AgentSummary): Status {
+  const bot = l.teams?.members.find((m) => m.session?.hostId === s.hostId && m.session.sessionId === s.sessionId)
+  if (bot) return memberStatus(bot, l.sessions)
+  if (s.status === 'attention') return 'need'
+  if (s.status === 'working') return 'work'
+  if (s.status === 'unknown') return 'unknown'
+  return s.done ? 'done' : 'idle'
+}
+
+export function mostUrgent(all: Status[]): Status | undefined {
+  return URGENCY.find((s) => all.includes(s))
+}
+
+export function findWorktree(
+  l: Lists,
+  hostId: string,
+  worktreeId: string,
+): { repo: TreeRepo; worktree: TreeWorktree } | undefined {
+  for (const repo of l.trees[hostId]?.repos ?? [])
+    for (const worktree of repo.worktrees) if (worktree.id === worktreeId) return { repo, worktree }
+  return undefined
+}
+
+export function findSession(l: Lists, ref: SessionRef): AgentSummary | undefined {
+  return l.sessions[ref.hostId]?.find((s) => s.sessionId === ref.sessionId)
+}
+
+const hostName = (l: Lists, id: string) => l.hosts?.find((h) => h.id === id)?.name
+
+function place(l: Lists, s: { hostId: string; worktreeId: string }): Pick<BotRow, 'host' | 'branch'> {
+  const host = hostName(l, s.hostId)
+  const branch = findWorktree(l, s.hostId, s.worktreeId)?.worktree.branch
+  return { ...(host ? { host } : {}), ...(branch ? { branch } : {}) }
+}
+
+function sessionRow(l: Lists, s: AgentSummary): BotRow {
+  return {
+    key: `${s.hostId}/${s.sessionId}`,
+    name: s.title || s.agent,
+    lead: false,
+    status: sessionStatus(l, s),
+    ...(s.lastMessage ? { text: s.lastMessage } : {}),
+    at: s.updatedAt,
+    ...place(l, s),
+    session: { hostId: s.hostId, sessionId: s.sessionId },
+  }
+}
+
+function memberRow(l: Lists, m: Member, lead: boolean, key: string): BotRow {
+  const s = memberSession(m, l.sessions)
+  return {
+    ...(s ? sessionRow(l, s) : {}),
+    key,
+    name: m.name,
+    color: m.color,
+    lead,
+    status: memberStatus(m, l.sessions),
+    ...(m.role ? { role: m.role } : {}),
+  }
+}
+
+/** 답이 필요한 것을 앞으로 옮긴다. 나머지 순서는 바꾸지 않는다. */
+const needsFirst = <T>(all: T[], needs: (v: T) => boolean): T[] => [
+  ...all.filter(needs),
+  ...all.filter((v) => !needs(v)),
+]
+
+export function botsView(l: Lists): BotsView {
+  const teams = l.teams?.teams ?? []
+  const members = l.teams?.members ?? []
+  const bound = l.teams?.assistant
+  const same = (a: SessionRef, b: SessionRef) => a.hostId === b.hostId && a.sessionId === b.sessionId
+
+  const sections: BotSection[] = teams.map((t) => ({
+    key: t.id,
+    kind: 'team',
+    name: t.name,
+    rows: t.memberIds.flatMap((id) => {
+      const m = members.find((x) => x.id === id)
+      return m ? [memberRow(l, m, t.leadId === m.id, `${t.id}/${m.id}`)] : []
+    }),
+  }))
+  const teamed = new Set(teams.flatMap((t) => t.memberIds))
+  const teamless = members.filter((m) => !teamed.has(m.id)).map((m) => memberRow(l, m, false, m.id))
+  if (teamless.length) sections.push({ key: 'teamless', kind: 'teamless', rows: teamless })
+  const loose = Object.values(l.sessions)
+    .flat()
+    .filter((s) => !(bound && same(bound, s)) && !members.some((m) => m.session && same(m.session, s)))
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .map((s) => sessionRow(l, s))
+  if (loose.length) sections.push({ key: 'loose', kind: 'loose', rows: loose })
+
+  const needs = (r: BotRow) => r.status === 'need'
+  const assistantSession = bound && findSession(l, bound)
+  const assistant = assistantSession && sessionRow(l, assistantSession)
+  // 한 Bot이 여러 팀에 있어도 답할 일은 하나다.
+  const waiting = Object.values(l.sessions)
+    .flat()
+    .filter((s) => s.status === 'attention')
+  return {
+    ...(assistant ? { assistant } : {}),
+    sections: needsFirst(
+      sections.map((s) => ({ ...s, rows: needsFirst(s.rows, needs) })),
+      (s) => s.rows.some(needs),
+    ),
+    needs: waiting.length,
+  }
+}
+
+export type WorktreeRow = {
+  id: string
+  name: string
+  branch: string
+  status?: Status
+  sessions: AgentSummary[]
+  terminals: TreeWorktree['terminals']
+}
+export type SpaceHost = {
+  host: HostSummary
+  /** 아직 저장소 목록을 받지 못했다. */
+  loading: boolean
+  error: boolean
+  repos: { id: string; name: string; worktrees: WorktreeRow[] }[]
+}
+
+export function spacesView(l: Lists): SpaceHost[] {
+  return (l.hosts ?? []).map((host) => {
+    const tree = l.trees[host.id]
+    const sessions = l.sessions[host.id] ?? []
+    return {
+      host,
+      loading: !tree && host.state === 'connected',
+      error: tree?.error === true,
+      repos: (tree?.repos ?? []).map((r) => ({
+        id: r.id,
+        name: r.name,
+        worktrees: r.worktrees.map((w) => {
+          const here = sessions.filter((s) => s.worktreeId === w.id)
+          const status = mostUrgent(here.map((s) => sessionStatus(l, s)))
+          return {
+            id: w.id,
+            name: w.displayName || w.branch,
+            branch: w.branch,
+            ...(status ? { status } : {}),
+            sessions: here,
+            terminals: w.terminals,
+          }
+        }),
+      })),
+    }
+  })
+}
+
+/** 진행 중인 일이 위로 온다(시안 T1). */
+const TICKET_ORDER: TicketStatus[] = ['progress', 'todo', 'review', 'done']
+export type TicketRow = { id: string; key: string; title: string; assignee?: string }
+
+export function ticketsView(l: Lists): { status: TicketStatus; rows: TicketRow[] }[] {
+  return TICKET_ORDER.map((status) => ({
+    status,
+    rows: sortTickets((l.tickets ?? []).filter((t) => t.status === status)).map((t) => {
+      const who = l.teams?.members.find((m) => m.id === t.assigneeId)?.name
+      return { id: t.id, key: ticketKey(t), title: t.title, ...(who ? { assignee: who } : {}) }
+    }),
+  })).filter((s) => s.rows.length > 0)
+}

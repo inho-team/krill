@@ -1,5 +1,14 @@
 {
   "plugins": ["typescript", "react", "unicorn", "oxc"],
   "categories": { "correctness": "error" },
-  "ignorePatterns": ["docs/references/**", "spikes/**", "**/out/**", "**/dist/**", "**/node_modules/**"]
+  "ignorePatterns": [
+    "docs/references/**",
+    "spikes/**",
+    "**/out/**",
+    "**/dist/**",
+    "**/node_modules/**",
+    "apps/mobile/ios/**",
+    "apps/mobile/android/**",
+    "apps/mobile/.expo/**"
+  ]
 }

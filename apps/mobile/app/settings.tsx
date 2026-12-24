@@ -1,0 +1,35 @@
+import { useState } from 'react'
+import { Alert, View } from 'react-native'
+import { appVersion, useConnection } from '../src/connection/provider'
+import { t } from '../src/i18n'
+import { Button, Card, Fact, Screen } from '../src/ui/parts'
+import { SIZES } from '../src/ui/tokens'
+
+export default function Settings() {
+  const { session, leave } = useConnection()
+  const [busy, setBusy] = useState(false)
+  if (session.kind !== 'paired') return null
+  const { origin, deviceName } = session.credentials
+  const disconnect = async () => {
+    setBusy(true)
+    const told = await leave()
+    if (!told) Alert.alert(t('settings.unpair'), t('settings.unpairOffline'), [{ text: t('settings.ok') }])
+  }
+  const ask = () =>
+    Alert.alert(t('settings.unpairTitle'), t('settings.unpairHelp'), [
+      { text: t('settings.cancel'), style: 'cancel' },
+      { text: t('settings.unpair'), style: 'destructive', onPress: () => void disconnect() },
+    ])
+  return (
+    <Screen back title={t('common.settings')}>
+      <View style={{ gap: SIZES['space.6'], paddingTop: SIZES['space.4'] }}>
+        <Card>
+          <Fact first name={t('settings.server')} value={origin.replace(/^https:\/\//, '')} />
+          <Fact name={t('settings.device')} value={deviceName} />
+          <Fact name={t('settings.version')} value={appVersion} />
+        </Card>
+        <Button label={t('settings.unpair')} busy={busy} onPress={ask} />
+      </View>
+    </Screen>
+  )
+}
