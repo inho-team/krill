@@ -77,6 +77,8 @@ type Props = {
   hostNames?: Record<string, string>
   /** 에이전트 탭의 세션 상태(탭 id → 상태). */
   agentStatus?: Record<string, AgentStatus>
+  /** 저장하지 않은 글이 있는 탭 id. */
+  unsaved?: string[]
   /** 행의 양 끝에 두는 단추(서랍 열기, 설정 등). */
   start?: ReactNode
   end?: ReactNode
@@ -99,6 +101,7 @@ export function TabRow(props: Props) {
     menu,
     hostNames = {},
     agentStatus = {},
+    unsaved = [],
   } = props
   const { t } = useI18n()
   const [moreOpen, setMoreOpen] = useState(false)
@@ -174,6 +177,14 @@ export function TabRow(props: Props) {
                   <span
                     data-dot={agentStatus[tab.id]}
                     style={{ width: 6, height: 6, flex: 'none', borderRadius: '50%', background: dot }}
+                  />
+                )}
+                {unsaved.includes(tab.id) && (
+                  <span
+                    role="img"
+                    aria-label={t('file.unsaved')}
+                    title={t('file.unsaved')}
+                    style={{ width: 7, height: 7, flex: 'none', borderRadius: '50%', background: 'var(--text3)' }}
                   />
                 )}
                 {tab.kind === 'terminal' && tab.panes.length > 1 && (

@@ -1,0 +1,129 @@
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import {
+  bracketMatching,
+  HighlightStyle,
+  indentOnInput,
+  indentUnit,
+  LanguageDescription,
+  syntaxHighlighting,
+} from '@codemirror/language'
+import { languages } from '@codemirror/language-data'
+import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search'
+import { Compartment, EditorState } from '@codemirror/state'
+import {
+  drawSelection,
+  EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  highlightSpecialChars,
+  keymap,
+  lineNumbers,
+} from '@codemirror/view'
+import { tags } from '@lezer/highlight'
+import { useEffect, useRef } from 'react'
+import { indentOf, lineBreakOf } from './text-format.js'
+
+const colors = HighlightStyle.define([
+  { tag: [tags.keyword, tags.operatorKeyword, tags.modifier], color: 'var(--purple)' },
+  { tag: [tags.string, tags.regexp, tags.special(tags.string)], color: 'var(--green)' },
+  { tag: [tags.number, tags.bool, tags.null, tags.atom], color: 'var(--ref)' },
+  { tag: [tags.comment, tags.meta], color: 'var(--muted)', fontStyle: 'italic' },
+  { tag: [tags.typeName, tags.className, tags.tagName, tags.heading], color: 'var(--hash)' },
+  { tag: [tags.function(tags.variableName), tags.propertyName, tags.attributeName], color: 'var(--blue)' },
+  { tag: tags.link, color: 'var(--blue)', textDecoration: 'underline' },
+  { tag: tags.strong, fontWeight: 'bold' },
+  { tag: tags.invalid, color: 'var(--redtext)' },
+])
+const theme = EditorView.theme({
+  '&': { flex: '1', minHeight: '0', minWidth: '0', fontSize: '12.5px', color: 'var(--text)', background: 'var(--bg)' },
+  '&.cm-focused': { outline: 'none' },
+  '.cm-scroller': { fontFamily: 'inherit', lineHeight: '1.55' },
+  '.cm-content': { caretColor: 'var(--text)' },
+  '.cm-cursor': { borderLeftColor: 'var(--text)' },
+  '.cm-gutters': { background: 'var(--bg)', color: 'var(--muted2)', borderRight: '1px solid var(--line)' },
+  '.cm-activeLine, .cm-activeLineGutter': { background: 'var(--hover)' },
+  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': {
+    background: 'var(--tagblue)',
+  },
+  '.cm-panels': { background: 'var(--panel)', color: 'var(--text)' },
+  '.cm-textfield': { background: 'var(--bg)', border: '1px solid var(--line2)', borderRadius: '6px' },
+  '.cm-button': {
+    background: 'transparent',
+    backgroundImage: 'none',
+    border: '1px solid var(--line2)',
+    borderRadius: '6px',
+    color: 'inherit',
+  },
+  '.cm-searchMatch': { background: 'var(--tagamber)' },
+  '.cm-searchMatch-selected': { background: 'var(--amberline)' },
+})
+
+/** 코드 편집기. 글은 처음 한 번만 받는다(바깥에서 바꾸려면 key를 바꾼다). 줄바꿈은 파일의 것을 지킨다. */
+export default function CodeEditor(p: {
+  path: string
+  text: string
+  label: string
+  onChange(text: string): void
+  onSave(): void
+}) {
+  const host = useRef<HTMLDivElement>(null)
+  const latest = useRef(p)
+  useEffect(() => {
+    latest.current = p
+  })
+  useEffect(() => {
+    const { path, text, label } = latest.current
+    const language = new Compartment()
+    const lineBreak = lineBreakOf(text)
+    const view = new EditorView({
+      parent: host.current!,
+      state: EditorState.create({
+        doc: text,
+        extensions: [
+          EditorState.lineSeparator.of(lineBreak),
+          // 붙여넣은 글의 줄바꿈도 파일에 맞춘다.
+          EditorView.clipboardInputFilter.of((pasted) => pasted.replace(/\r\n?|\n/g, lineBreak)),
+          lineNumbers(),
+          highlightActiveLineGutter(),
+          highlightSpecialChars(),
+          history(),
+          drawSelection(),
+          indentUnit.of(indentOf(text)),
+          indentOnInput(),
+          bracketMatching(),
+          highlightActiveLine(),
+          highlightSelectionMatches(),
+          search({ top: true }),
+          syntaxHighlighting(colors),
+          theme,
+          language.of([]),
+          EditorView.contentAttributes.of({ 'aria-label': label }),
+          keymap.of([
+            { key: 'Mod-s', preventDefault: true, run: () => (latest.current.onSave(), true) },
+            ...searchKeymap,
+            ...historyKeymap,
+            indentWithTab,
+            ...defaultKeymap,
+          ]),
+          EditorView.updateListener.of((u) => {
+            if (u.docChanged) latest.current.onChange(u.state.sliceDoc())
+          }),
+        ],
+      }),
+    })
+    view.focus()
+    let live = true
+    // 색은 없어도 고칠 수 있다. 읽지 못하면 색 없이 둔다.
+    void LanguageDescription.matchFilename(languages, path.split('/').at(-1)!)
+      ?.load()
+      .then(
+        (support) => live && view.dispatch({ effects: language.reconfigure(support) }),
+        () => undefined,
+      )
+    return () => {
+      live = false
+      view.destroy()
+    }
+  }, [])
+  return <div ref={host} className="mono code-editor" />
+}

@@ -23,6 +23,7 @@ import { createPitterStore, shownPane, usePitter, type PitterStore, type Tab } f
 import { I18nProvider, pickDefaultLanguage, useI18n, type Lang } from './i18n/index.js'
 import { DevicePane } from './device/DevicePane.js'
 import { FileView } from './git/FileView.js'
+import { UnsavedGuard } from './git/UnsavedGuard.js'
 import { MobileApp } from './mobile/MobileApp.js'
 import { ScreenPane } from './screen/ScreenPane.js'
 import { SettingsProvider } from './settings/SettingsProvider.js'
@@ -131,6 +132,7 @@ function Ready(props: { store: PitterStore; who: WhoAmI; lang: Lang; onLang(l: L
   return (
     <SettingsProvider client={props.store.client} hosts={hosts} notify={props.store.notify}>
       <Shell {...props} />
+      <UnsavedGuard store={props.store} />
       {props.who.kind === 'device' && (
         <UnlockSheet unlock={props.store.client.unlock} deviceName={props.who.deviceName ?? 'Pitter'} />
       )}
@@ -168,7 +170,7 @@ function Shell({ store, who, lang, onLang }: { store: PitterStore; who: WhoAmI; 
       : undefined
     const renderTab = (tab: Tab, active: boolean) => {
       if (tab.kind === 'agent') return <AgentPane store={store} tab={tab} active={active} mobile />
-      if (tab.kind === 'file') return <FileView store={store} tab={tab} />
+      if (tab.kind === 'file') return <FileView store={store} tab={tab} readOnly={who.kind === 'device'} />
       if (tab.kind === 'device') return <DevicePane store={store} tab={tab} active={active} mobile />
       if (tab.kind === 'screen') return <ScreenPane store={store} tab={tab} active={active} mobile {...screenDeps} />
       if (tab.kind === 'browser') return <BrowserPane store={store} tab={tab} active={active} />

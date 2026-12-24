@@ -1,21 +1,30 @@
 import type { FileContent, GitDiff } from '@pitter/protocol'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { unsaved } from '../api/drafts.js'
 import { usePitter, type FileTab, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { DiffView, type DiffNotes } from './DiffView.js'
+import { SaveProblem } from './SaveProblem.js'
 import { notesOf } from './notes.js'
 import { NotesBar } from './NotesBar.js'
 import { GIT_POLL_MS } from './useGit.js'
 
-/** 가운데 파일 탭: 읽기 전용 내용 또는 변경(diff). */
-export function FileView({ store, tab }: { store: PitterStore; tab: FileTab }) {
+// 편집기는 크다. 고칠 때만 읽는다.
+const CodeEditor = lazy(() => import('./CodeEditor.js'))
+
+/** 가운데 파일 탭: 파일 내용(고치기를 누르면 편집기) 또는 변경(diff). */
+export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: FileTab; readOnly?: boolean }) {
   const { client, notify } = store
   const { t } = useI18n()
   const [file, setFile] = useState<FileContent | undefined>()
   const [diff, setDiff] = useState<GitDiff | undefined>()
   const root = useRef<HTMLDivElement>(null)
   const { hostId, worktreeId, path, diff: source } = tab
+  const draft = usePitter(store, (s) => s.drafts[tab.id])
+  const editing = !!draft
   useEffect(() => {
+    // 편집을 끝내면 저장한 글을 다시 읽는다.
+    if (editing) return
     let live = true
     let failed = false
     const read = async () => {
@@ -50,7 +59,23 @@ export function FileView({ store, tab }: { store: PitterStore; tab: FileTab }) {
       live = false
       clearInterval(timer)
     }
-  }, [client, hostId, worktreeId, path, source, notify])
+  }, [client, hostId, worktreeId, path, source, notify, editing])
+
+  const [opening, setOpening] = useState(false)
+  /** 보던 글은 오래됐을 수 있다. 고치기 직전에 다시 읽는다. */
+  const edit = async () => {
+    setOpening(true)
+    try {
+      const fresh = await client.files.read(hostId, worktreeId, path)
+      if (fresh.version === undefined) notify(new Error(t('file.cannotEdit')))
+      setFile(fresh)
+      store.editFile(tab.id, fresh)
+    } catch (e) {
+      notify(e)
+    } finally {
+      setOpening(false)
+    }
+  }
 
   const all = usePitter(store, (s) => s.notes)
   const notes = useMemo(
@@ -84,32 +109,81 @@ export function FileView({ store, tab }: { store: PitterStore; tab: FileTab }) {
       style={{ flex: 1, minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column' }}
     >
       <div
-        className="mono"
         style={{
           flex: 'none',
-          padding: '8px 16px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          minHeight: 36,
+          padding: '4px 16px',
           fontSize: 11.5,
           color: 'var(--muted)',
           borderBottom: '1px solid var(--line)',
         }}
       >
-        {tab.path}
-        {' · '}
-        {!source
-          ? t('file.readOnly')
-          : 'staged' in source
-            ? t(source.staged ? 'file.staged' : 'file.working')
-            : t('file.compared', { base: source.base })}
+        <span className="mono" style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+          {tab.path}
+          {' · '}
+          {draft
+            ? t(unsaved(draft) ? 'file.unsaved' : 'file.editing')
+            : !source
+              ? t('file.readOnly')
+              : 'staged' in source
+                ? t(source.staged ? 'file.staged' : 'file.working')
+                : t('file.compared', { base: source.base })}
+        </span>
+        {draft ? (
+          <>
+            <button onClick={() => store.leaveTab(tab.id, 'read')} style={quiet}>
+              {t('file.stopEditing')}
+            </button>
+            <button
+              disabled={!!draft.saving || !!draft.conflict || !unsaved(draft)}
+              onClick={() => void store.saveDraft(tab.id)}
+              style={{ ...quiet, border: 0, background: 'var(--accent)', color: '#1A1408', fontWeight: 600 }}
+            >
+              {t(draft.saving ? 'file.saving' : 'file.save')}
+            </button>
+          </>
+        ) : (
+          !source &&
+          !readOnly &&
+          file?.version !== undefined && (
+            <button disabled={opening} onClick={() => void edit()} style={quiet}>
+              {t('file.edit')}
+            </button>
+          )
+        )}
       </div>
       {source && (
         <div style={{ padding: '8px 16px 0' }}>
           <NotesBar store={store} worktree={{ hostId, worktreeId }} />
         </div>
       )}
-      {file?.truncated && note(t('file.truncated'))}
+      {!draft && file?.locked && !readOnly && note(t(`file.locked.${file.locked}`))}
+      {!draft && file?.truncated && note(t('file.truncated'))}
       {file?.binary && note(t('file.binary'))}
       {diff?.kind === 'binary' && note(diff.tooLarge ? t('file.tooLarge') : t('file.binary'))}
-      {file && !file.binary && (
+      {draft && (
+        <>
+          <SaveProblem
+            draft={draft}
+            onDisk={(disk) => (disk.version === undefined ? store.dropDraft(tab.id) : store.editFile(tab.id, disk))}
+            onMine={() => void store.saveDraft(tab.id, true)}
+          />
+          <Suspense fallback={note(t('file.opening'))}>
+            <CodeEditor
+              key={draft.rev}
+              path={path}
+              text={draft.text}
+              label={t('file.editor', { name: path.split('/').at(-1)! })}
+              onChange={(text) => store.typeDraft(tab.id, text)}
+              onSave={() => void store.saveDraft(tab.id)}
+            />
+          </Suspense>
+        </>
+      )}
+      {!draft && file && !file.binary && (
         <pre className="mono" style={box}>
           {file.content}
         </pre>
@@ -118,3 +192,13 @@ export function FileView({ store, tab }: { store: PitterStore; tab: FileTab }) {
     </div>
   )
 }
+
+const quiet = {
+  flex: 'none',
+  height: 28,
+  padding: '0 12px',
+  borderRadius: 6,
+  border: '1px solid var(--line2)',
+  fontSize: 12,
+  color: 'var(--text)',
+} as const

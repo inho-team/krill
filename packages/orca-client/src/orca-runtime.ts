@@ -148,6 +148,8 @@ export type OrcaBundle = {
   }): Promise<OrcaVisualImages | 'abandoned'>
   composeNativeChatVisualPage(html: string, images: OrcaVisualImages, labels: OrcaVisualImageLabels): string
   recognizeAgentProcess(processName: string | null | undefined): { agent: string } | null
+  getDiskBaselineSignature(content: string): string
+  getWrittenContentDiskSignature(content: string): string
   parseComputerTreeText(treeText: string): {
     header: string[]
     elements: { index: number; depth: number; lines: string[] }[]

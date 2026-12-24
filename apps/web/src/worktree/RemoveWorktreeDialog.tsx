@@ -2,6 +2,7 @@ import { needsForce, type RemovalCheck } from '@pitter/protocol'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isDeclined } from '../admin/unlock.js'
 import { ApiFailure } from '../api/client.js'
+import { unsaved } from '../api/drafts.js'
 import type { PitterStore, WorktreeRef } from '../api/store.js'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { Button, CloseButton, fieldOf, Frame } from './Frame.js'
@@ -55,6 +56,9 @@ export function RemoveWorktreeDialog(p: { store: PitterStore; at: WorktreeAt; ph
   useEffect(() => void load(), [load])
 
   const lost = check ? losses(check, deleteBranch, t) : []
+  const { drafts } = store.get()
+  const unwritten = store.worktreeTabs({ hostId, worktreeId }).filter((id) => unsaved(drafts[id])).length
+  if (check && unwritten) lost.push({ text: t('wt.lost.unsaved', { n: unwritten }) })
   const force = !!check && needsForce(check, deleteBranch)
   const ready = !!check && !busy && (!force || typed.trim() === check.name)
 

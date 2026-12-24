@@ -83,6 +83,8 @@ import type {
   ReviewChecksRequest,
   ReviewDraft,
   ReviewStatus,
+  WriteFileRequest,
+  WriteFileResult,
 } from '@pitter/protocol'
 import { createUnlockGate, sendAdmin, type UnlockGate } from '../admin/unlock.js'
 
@@ -241,6 +243,8 @@ export interface PitterClient {
   files: {
     list(hostId: string, worktreeId: string, path: string): Promise<FileEntry[]>
     read(hostId: string, worktreeId: string, path: string): Promise<FileContent>
+    /** 읽은 뒤 바뀌지 않았을 때만 저장한다. */
+    write(hostId: string, a: WriteFileRequest): Promise<WriteFileResult>
   }
   /** 채팅 답에 든 그림 하나. 로컬 이미지까지 채워서 온다. */
   visual(hostId: string, sessionId: string, file: string, lang: 'ko' | 'en', signal?: AbortSignal): Promise<AgentVisual>
@@ -672,6 +676,7 @@ export function createHttpClient(
     files: {
       list: (h, worktree, path) => call(`${host(h)}/files/list?${q({ worktree, path })}`),
       read: (h, worktree, path) => call(`${host(h)}/files/read?${q({ worktree, path })}`),
+      write: (h, a) => call(`${host(h)}/files/write`, { method: 'POST', body: JSON.stringify(a) }),
     },
     visual: (h, session, file, lang, signal) =>
       call(`${host(h)}/visual?${q({ session, file, lang })}`, signal ? { signal } : {}),

@@ -17,7 +17,7 @@ type Git = ReturnType<HostsService['gitFor']>
 class BadRequest extends Error {}
 
 /**
- * Git·Files 패널 REST. 워크트리 id는 `::`·`/`·공백이 섞여 있어 경로 대신 쿼리(worktree=)로 받는다.
+ * Git 패널 REST. 워크트리 id는 `::`·`/`·공백이 섞여 있어 경로 대신 쿼리(worktree=)로 받는다.
  * 폰(외부)도 같은 경로를 쓴다(모바일 Changes 화면에서 커밋한다).
  */
 export function mountGitRoutes(app: Hono, hosts: HostsService): void {
@@ -103,15 +103,4 @@ export function mountGitRoutes(app: Hono, hosts: HostsService): void {
       return c.json(body, status)
     }
   })
-  app.get(
-    `${base}/files/list`,
-    handle((g, c, wt) => g.files.list(g.conn, wt, path(c))),
-  )
-  app.get(
-    `${base}/files/read`,
-    handle((g, c, wt) => {
-      if (!path(c)) throw new BadRequest('path가 필요하다.')
-      return g.files.read(g.conn, wt, path(c))
-    }),
-  )
 }

@@ -41,6 +41,7 @@ import type {
   ReviewCheckDetails,
   ReviewDraft,
   ReviewStatus,
+  WriteFileRequest,
 } from '@pitter/protocol'
 import { DEFAULT_PERSONALITY, DEFAULT_SETTINGS, mergeSettings, workflowTemplate } from '@pitter/protocol'
 import { createUnlockGate } from '../src/admin/unlock.js'
@@ -112,6 +113,11 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       status: sampleStatus(),
       history: sampleHistory(),
     }
+  /** 디스크의 파일. 시험이 바꾸면 에이전트가 고친 것과 같다. */
+  const files: { disk: Record<string, string>; writes: WriteFileRequest[]; missing?: boolean; fail?: Error } = {
+    disk: {},
+    writes: [],
+  }
   const settingsCalls: SettingsPatch[] = []
   /** 서버에 맡긴 파일. */
   const held: File[] = []
@@ -436,7 +442,18 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       },
       read: async (_h, _w, path) => {
         reads.push(`read:${path}`)
-        return { path, content: `# ${path}\n`, truncated: path.startsWith('big'), size: 9 }
+        const content = files.disk[path] ?? `# ${path}\n`
+        const truncated = path.startsWith('big')
+        return { path, content, truncated, size: 9, ...(truncated ? {} : { version: `v:${content}` }) }
+      },
+      write: async (_h, a) => {
+        files.writes.push(a)
+        if (files.fail) throw files.fail
+        const now = files.disk[a.path] ?? `# ${a.path}\n`
+        if (files.missing && !a.recreate) return { state: 'conflict', reason: 'missing' }
+        if (!files.missing && a.version !== `v:${now}`) return { state: 'conflict', reason: 'changed' }
+        files.disk[a.path] = a.content
+        return { state: 'saved', version: `v:${a.content}` }
       },
     },
     browser: {
@@ -665,6 +682,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     },
   }
   return {
+    files,
     client,
     worktrees,
     discards,

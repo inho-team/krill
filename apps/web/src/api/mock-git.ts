@@ -96,6 +96,11 @@ export function createMockGit(): Pick<PitterClient, 'git' | 'files'> {
     'docs/release': [{ name: '0.3.1.md', dir: false, link: false }],
     'docs/install': [{ name: 'mac-mini.md', dir: false, link: false }],
   }
+  const disk: Record<string, string> = {}
+  const textOf = (path: string) =>
+    disk[path] ?? (path.endsWith('.toml') ? '[workspace]\nmembers = ["crates/*"]\n' : `# ${path}\n`)
+  /** 이 파일은 처음 저장할 때 에이전트가 먼저 고쳐 둔 것처럼 군다. */
+  let agentEdits = 'docs/install/mac-mini.md'
   return {
     git: {
       status: async () => status(),
@@ -147,12 +152,19 @@ export function createMockGit(): Pick<PitterClient, 'git' | 'files'> {
     },
     files: {
       list: async (_h, _w, path) => tree[path] ?? [],
-      read: async (_h, _w, path) => ({
-        path,
-        content: path.endsWith('.toml') ? '[workspace]\nmembers = ["crates/*"]\n' : `# ${path}\n`,
-        truncated: false,
-        size: 40,
-      }),
+      read: async (_h, _w, path) => {
+        const content = textOf(path)
+        return { path, content, truncated: false, size: content.length, version: content }
+      },
+      write: async (_h, a) => {
+        if (a.path === agentEdits) {
+          agentEdits = ''
+          disk[a.path] = `${textOf(a.path)}\n- agent: install with the signed build\n`
+        }
+        if (textOf(a.path) !== a.version) return { state: 'conflict', reason: 'changed' }
+        disk[a.path] = a.content
+        return { state: 'saved', version: a.content }
+      },
     },
   }
 }
