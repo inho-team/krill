@@ -4,6 +4,7 @@ import { browserTabId, usePitter, type BrowserTab, type PitterStore } from '../a
 import { useI18n } from '../i18n/index.js'
 import { AddressBar, browserErrorText, isBlank } from './AddressBar.js'
 import { BrowserMenu, DownloadsButton } from './BrowserTools.js'
+import { DevToolsSplit } from './DevToolsDock.js'
 import { FindBar } from './FindBar.js'
 import { HistoryDialog } from './HistoryDialog.js'
 import { NewTabPage } from './NewTabPage.js'
@@ -46,10 +47,11 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
   const pick = usePick(store, pageId, show)
   const tell = (e: unknown) => store.notify(new Error(browserErrorText(e, t)))
 
-  // 앱을 다시 켠 뒤 처음 볼 때 연다.
+  // 앱을 다시 켰거나 오래 보지 않아 메모리에서 내린 뒤, 다시 볼 때 연다.
   const woke = useRef(false)
   const sleeping = active && page?.sleeping === true
   useEffect(() => {
+    if (!sleeping) woke.current = false
     if (!sleeping || woke.current) return
     woke.current = true
     void api.reload(pageId).catch(tell)
@@ -202,65 +204,66 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
           {t('browser.localhost', { host: host.name })}
         </div>
       )}
-      <div
-        ref={area}
-        data-rect="page"
-        style={{
-          flex: 1,
-          minHeight: 0,
-          marginTop: 10,
-          position: 'relative',
-          overflow: 'hidden',
-          borderRadius: 8,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 8,
-          color: 'var(--muted)',
-        }}
-      >
-        {page.error ? (
-          <>
-            <span style={{ fontSize: 14, color: 'var(--text)' }}>{t('browser.failed')}</span>
-            <span className={page.error.code === BLOCKED ? undefined : 'mono'} style={{ fontSize: 12 }}>
-              {page.error.code === BLOCKED ? t('browser.blockedPage') : page.error.text}
-            </span>
-            <button
-              onClick={() => void api.navigate(pageId, page.url).catch(tell)}
-              style={{
-                height: 32,
-                padding: '0 14px',
-                marginTop: 4,
-                borderRadius: 8,
-                border: '1px solid var(--line2)',
-                color: 'var(--text)',
-              }}
-            >
-              {t('browser.retry')}
-            </button>
-            {retry && <span style={{ fontSize: 12 }}>{t('browser.retrying')}</span>}
-            {page.trustable && (
+      <DevToolsSplit pageId={pageId} open={page.devtools === true} show={active} act={act}>
+        <div
+          ref={area}
+          data-rect="page"
+          style={{
+            flex: 1,
+            minWidth: 0,
+            position: 'relative',
+            overflow: 'hidden',
+            borderRadius: 8,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            color: 'var(--muted)',
+          }}
+        >
+          {page.error ? (
+            <>
+              <span style={{ fontSize: 14, color: 'var(--text)' }}>{t('browser.failed')}</span>
+              <span className={page.error.code === BLOCKED ? undefined : 'mono'} style={{ fontSize: 12 }}>
+                {page.error.code === BLOCKED ? t('browser.blockedPage') : page.error.text}
+              </span>
               <button
-                onClick={() => act({ do: 'trust' })}
-                style={{ height: 28, fontSize: 12, color: 'var(--text)', textDecoration: 'underline' }}
+                onClick={() => void api.navigate(pageId, page.url).catch(tell)}
+                style={{
+                  height: 32,
+                  padding: '0 14px',
+                  marginTop: 4,
+                  borderRadius: 8,
+                  border: '1px solid var(--line2)',
+                  color: 'var(--text)',
+                }}
               >
-                {t('browser.trust')}
+                {t('browser.retry')}
               </button>
-            )}
-          </>
-        ) : blank ? (
-          <NewTabPage store={store} onOpen={(url) => void api.navigate(pageId, url).catch(tell)} />
-        ) : null}
-        {show && still && (
-          <img
-            data-still
-            alt=""
-            src={still}
-            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
-          />
-        )}
-      </div>
+              {retry && <span style={{ fontSize: 12 }}>{t('browser.retrying')}</span>}
+              {page.trustable && (
+                <button
+                  onClick={() => act({ do: 'trust' })}
+                  style={{ height: 28, fontSize: 12, color: 'var(--text)', textDecoration: 'underline' }}
+                >
+                  {t('browser.trust')}
+                </button>
+              )}
+            </>
+          ) : blank ? (
+            <NewTabPage store={store} onOpen={(url) => void api.navigate(pageId, url).catch(tell)} />
+          ) : null}
+          {show && still && (
+            <img
+              data-still
+              alt=""
+              src={still}
+              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
+            />
+          )}
+        </div>
+      </DevToolsSplit>
     </div>
   )
 }

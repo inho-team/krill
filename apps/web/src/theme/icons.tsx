@@ -309,6 +309,17 @@ export const SidePanelIcon = ({ side, ...p }: P & { side: 'left' | 'right' }) =>
     <path d={`M4 5h16v14H4zM${side === 'left' ? 9.5 : 14.5} 5v14`} />
   </Svg>
 )
+export const PopOutIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M13 5h6v6M19 5l-9 9M10 5H5v14h14v-5" />
+  </Svg>
+)
+export const BottomPanelIcon = (p: P) => (
+  <Svg {...p}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M3 14h18" />
+  </Svg>
+)
 export const CalendarIcon = (p: P) => (
   <Svg {...p}>
     <rect x="3" y="5" width="18" height="16" rx="3" />

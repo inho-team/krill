@@ -28,6 +28,8 @@ import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { createDevToolsDocks } from './browser-devtools.js'
+import { BUSY_SCRIPT, dueToRest, memoryCritical, RECENT_AUDIO_MS } from './browser-rest.js'
 import { FIT_WORLD, fitWidthScript } from './browser-fit.js'
 import { applyEmulation, fitView, viewOf, type Emulation } from './browser-emulate.js'
 import { belongs, copySite, entriesOf, READ_STORAGE, readCookies, writeCookies, writeStorage } from './browser-login.js'
@@ -65,6 +67,14 @@ type Page = {
   quiet?: true
   /** 마지막으로 휠로 확대를 바꾼 때. */
   wheel?: number
+  /** 이어서 보지 않은 시간(분). 컴퓨터가 잠든 동안은 세지 않는다. */
+  hidden: number
+  /** 이 문서에 글을 적었거나, 이 문서가 보낸 양식의 답이거나, 카메라·마이크를 쓴다. 내리면 잃는다. */
+  dirty?: true
+  /** 지금 양식을 보내 옮겨 가는 중. */
+  post?: true
+  /** 소리가 마지막으로 멎은 때. */
+  quietAt?: number
   /** 마지막으로 막힌 인증서. */
   cert?: { host: string; fingerprint: string }
 }
@@ -172,9 +182,14 @@ export type DesktopBrowserHost = BrowserHost & {
   capture(pageId: unknown): Promise<string>
   /** 놓은 페이지를 모두 뗀다. 페이지는 계속 산다. */
   detachAll(): void
+  /** 1분이 지난 것으로 치고, 오래 보지 않은 탭을 내린다. */
+  tick(minutes?: number): Promise<void>
   /** 끄기 전에 내 로그인을 저장한다. */
   flush(): Promise<void>
 }
+
+/** 붙인 개발자 도구를 가리키는 자리 이름. 페이지의 자리와 같은 길로 온다. */
+const DEVTOOLS = 'devtools:'
 
 /** 화면에 알리는 받은 파일의 최대 수와, 받는 동안 알리는 간격. */
 const MAX_DOWNLOADS = 50
@@ -214,6 +229,16 @@ export function createBrowserHost(opts: {
     if (!all) origins.set(spaceId, (all = new Set()))
     return all
   }
+  /** 메모리에서 내린 탭의 앞뒤 기록. 다시 볼 때 되살린다. */
+  const naps = new Map<string, { index: number; entries: Electron.NavigationEntry[] }>()
+  const docks = createDevToolsDocks({
+    changed: (pageId, open) => pages.has(pageId) && events?.state(pageId, { devtools: open }),
+    key: (pageId, k) => {
+      if (k.type !== 'keyDown' || pageKey(k, process.platform === 'darwin') !== 'devtools') return false
+      void docks.drop(pageId)
+      return true
+    },
+  })
   /** 내 탭에서 본 localStorage. 저장할 때 쓴다. */
   let storage: Login['storage'] = {}
   const sessions = new Map<string, { ses: Session; items: Set<DownloadItem> }>()
@@ -391,6 +416,7 @@ export function createBrowserHost(opts: {
     if (pages.get(p.id) !== p) return false
     settle(p, { ok: false })
     pages.delete(p.id)
+    void docks.drop(p.id)
     detach(p)
     if (p.owner !== 'agent' || !stage || stage.isDestroyed()) return true
     stage.contentView.removeChildView(p.view)
@@ -492,7 +518,11 @@ export function createBrowserHost(opts: {
     sessions.set(spaceId, { ses, items })
     // Chrome처럼 꾸미지 않고 앱 이름만 뺀다.
     ses.setUserAgent(ses.getUserAgent().replace(` ${app.getName()}/${app.getVersion()}`, ''))
-    ses.webRequest.onBeforeRequest((d, done) => done({ cancel: !events?.allows(d.url) }))
+    ses.webRequest.onBeforeRequest((d, done) => {
+      const p = d.resourceType === 'mainFrame' && d.method === 'POST' && pageOf(d.webContents ?? null)
+      if (p) p.post = true
+      done({ cancel: !events?.allows(d.url) })
+    })
     ses.setPermissionRequestHandler((wc, permission, done, details) => {
       const p = pageOf(wc)
       if (!p) return done(false)
@@ -512,7 +542,13 @@ export function createBrowserHost(opts: {
           : permission === 'media'
             ? ask(p, mediaKinds((details as Electron.MediaAccessPermissionRequest).mediaTypes), from)
             : ask(p, [SAME_AS[permission] ?? permission], from)
-      void answer.then(done, () => done(false))
+      void answer.then(
+        (ok) => {
+          if (ok && permission === 'media') p.dirty = true
+          done(ok)
+        },
+        () => done(false),
+      )
     })
     ses.setPermissionCheckHandler((_wc, permission, from, details) => {
       if (SAFE_PERMISSIONS.has(permission)) return owner === 'user' || taken.has(spaceId)
@@ -615,7 +651,7 @@ export function createBrowserHost(opts: {
     view.setBackgroundColor('#ffffff')
     // 시안 4.3절의 페이지 영역 모서리.
     if (p.owner === 'user') view.setBorderRadius(8)
-    const page: Page = { ...p, view, placed: false, input: { at: 0, popup: false }, emulation: {} }
+    const page: Page = { ...p, view, placed: false, hidden: 0, input: { at: 0, popup: false }, emulation: {} }
     pages.set(p.id, page)
     if (p.owner === 'agent') {
       // 경고 창은 사용자 화면에 띄우지 않고 CDP로 답한다. 빼지 않으면 Electron이 창을 연다.
@@ -665,7 +701,10 @@ export function createBrowserHost(opts: {
     })
     if (p.owner === 'user') {
       wc.on('update-target-url', (_e, url) => p.placed && opts.hover(p.id, url))
-      wc.on('audio-state-changed', (e) => tell({ audible: e.audible }))
+      wc.on('audio-state-changed', (e) => {
+        if (!e.audible) p.quietAt = Date.now()
+        tell({ audible: e.audible })
+      })
       wc.on('page-favicon-updated', (_e, icons) => {
         const icon = icons[0]
         if (icon) tell({ icon })
@@ -675,6 +714,7 @@ export function createBrowserHost(opts: {
     wc.on('before-input-event', (e, k) => {
       onInput(k.type)
       const down = k.type === 'keyDown' || k.type === 'rawKeyDown'
+      if (down && [...k.key].length === 1 && !k.meta && !k.control) p.dirty = true
       const key = down && byUser(p) && p.placed ? pageKey(k, process.platform === 'darwin') : undefined
       if (!key) return
       e.preventDefault()
@@ -722,7 +762,10 @@ export function createBrowserHost(opts: {
           saveImage: (url) => wc.downloadURL(url),
           search: (text) => events?.openFrom(p.id, { search: text }, false),
           print: () => wc.print({}),
-          inspect: () => wc.inspectElement(params.x, params.y),
+          inspect: () =>
+            void (docks.isOpen(p.id, wc) ? Promise.resolve() : openDevTools(p, 'dock')).then(
+              () => !wc.isDestroyed() && wc.inspectElement(params.x, params.y),
+            ),
         },
       )
       Menu.buildFromTemplate(items).popup({ window: w })
@@ -775,7 +818,12 @@ export function createBrowserHost(opts: {
       wc.navigationHistory.clear()
     })
     // 창을 띄운 문서가 사라졌다.
-    wc.on('did-navigate', () => settle(p, { ok: false }))
+    wc.on('did-navigate', () => {
+      settle(p, { ok: false })
+      if (p.post) p.dirty = true
+      else delete p.dirty
+      delete p.post
+    })
     wc.on('did-navigate', report)
     wc.on('did-navigate', (_e, url) => {
       const d = p.owner === 'user' ? events?.displayOf(url) : undefined
@@ -876,7 +924,7 @@ export function createBrowserHost(opts: {
     if (key === 'back') return wc.navigationHistory.goBack()
     if (key === 'forward') return wc.navigationHistory.goForward()
     if (key === 'hardReload') return wc.reloadIgnoringCache()
-    if (key === 'devtools') return toggleDevTools(wc)
+    if (key === 'devtools') return void openDevTools(p)
     if (key === 'zoomIn') return events?.zoomBy(p.id, 'in')
     if (key === 'zoomOut') return events?.zoomBy(p.id, 'out')
     if (key === 'zoomReset') return events?.zoomBy(p.id, 'reset')
@@ -885,9 +933,12 @@ export function createBrowserHost(opts: {
     opts.command(key)
   }
 
-  const toggleDevTools = (wc: WebContents) => {
-    if (wc.isDevToolsOpened()) wc.closeDevTools()
-    else wc.openDevTools({ mode: 'detach' })
+  /** to가 없으면 열고 닫는다. 내 탭은 칸 안에, 가져온 공간의 페이지는 따로 창에 연다. */
+  const openDevTools = async (p: Page, to?: 'dock' | 'window' | 'close') => {
+    const wc = p.view.webContents
+    to ??= docks.isOpen(p.id, wc) ? 'close' : 'dock'
+    if (to === 'close') return docks.close(p.id, wc)
+    return to === 'dock' && p.owner === 'user' ? docks.open(p.id, wc) : docks.detach(p.id, wc)
   }
 
   /** 페이지 자리와 흉내 낸 크기를 맞춘다. */
@@ -966,12 +1017,79 @@ export function createBrowserHost(opts: {
     if (!wc.isDestroyed()) wc.reload()
   }
 
+  /** 내리면 잃는 것이 있는 탭인지. 확실히 없을 때만 false다. */
+  const inUse = async (p: Page): Promise<boolean> => {
+    const wc = p.view.webContents
+    const now = () =>
+      pages.get(p.id) !== p ||
+      wc.isDestroyed() ||
+      p.owner !== 'user' ||
+      p.placed ||
+      p.dirty === true ||
+      p.post === true ||
+      p.ask !== undefined ||
+      p.next !== undefined ||
+      inspecting.has(p.id) ||
+      wc.isLoading() ||
+      wc.isCurrentlyAudible() ||
+      wc.isBeingCaptured() ||
+      docks.isOpen(p.id, wc) ||
+      Date.now() - (p.quietAt ?? 0) < RECENT_AUDIO_MS ||
+      !/^https?:/.test(wc.getURL()) ||
+      // 뒤에서 알림을 보내는 사이트다.
+      events?.answered(origin(wc.getURL()), 'notifications') === true ||
+      [...downloads.values()].some((d) => d.view.state === 'active')
+    if (now()) return true
+    let limit: NodeJS.Timeout | undefined
+    const busy: unknown = await Promise.race([
+      wc.executeJavaScriptInIsolatedWorld(SHOT_WORLD, [{ code: BUSY_SCRIPT }]).catch(() => true),
+      new Promise((r) => (limit = setTimeout(() => r(true), SAVE_READ_MS))),
+    ])
+    clearTimeout(limit)
+    return busy !== false || now()
+  }
+  const nap = async (p: Page): Promise<void> => {
+    // 아직 쓰는 탭은 다시 처음부터 센다.
+    if (await inUse(p)) {
+      if (p.dirty || p.placed) p.hidden = 0
+      return
+    }
+    await note(p, CLOSE_READ_MS)
+    if (pages.get(p.id) !== p || p.placed) return
+    const { navigationHistory: h } = p.view.webContents
+    naps.set(p.id, { index: h.getActiveIndex(), entries: h.getAllEntries() })
+    forget(p)
+    events?.napped(p.id)
+    p.view.webContents.close()
+  }
+  const tick = async (minutes = 1): Promise<void> => {
+    const hidden = new Map<string, number>()
+    for (const p of pages.values()) {
+      p.hidden = p.placed ? 0 : p.hidden + minutes
+      if (p.owner === 'user' && !p.placed) hidden.set(p.id, p.hidden)
+    }
+    const due = dueToRest(hidden, events?.restHours() ?? 0, critical())
+    await Promise.all(due.map((id) => nap(pages.get(id)!)))
+  }
+  const critical = () => {
+    try {
+      return memoryCritical(process.platform, process.getSystemMemoryInfo())
+    } catch {
+      return false
+    }
+  }
+  // 컴퓨터가 잠들면 타이머도 멈추므로, 깨어 있던 시간만 센다.
+  setInterval(() => void tick(), 60_000).unref()
+
   /** 주소를 연다. 내 탭은 저장한 로그인을 되살린 뒤에 연다. */
   const go = (p: Page, url: string) => {
-    const load = () =>
-      void live(p.id)
-        ?.loadURL(url)
-        .catch(() => {})
+    const kept = naps.get(p.id)
+    naps.delete(p.id)
+    const back = kept?.entries[kept.index]?.url === url ? kept : undefined
+    const load = () => {
+      const wc = live(p.id)
+      void (back ? wc?.navigationHistory.restore(back) : wc?.loadURL(url))?.catch(() => {})
+    }
     if (p.owner !== 'user') return load()
     p.next = url
     void login.ready().then(() => {
@@ -1029,7 +1147,7 @@ export function createBrowserHost(opts: {
         case 'findEnd':
           return wc.stopFindInPage('keepSelection')
         case 'devtools':
-          return toggleDevTools(wc)
+          return openDevTools(p, a.to)
         case 'external':
           return openExternal(wc.getURL())
         case 'print':
@@ -1097,6 +1215,7 @@ export function createBrowserHost(opts: {
     },
     reload: (pageId) => live(pageId)?.reload(),
     close: (pageId) => {
+      naps.delete(pageId)
       const p = pages.get(pageId)
       if (!p) return
       forget(p)
@@ -1296,16 +1415,18 @@ export function createBrowserHost(opts: {
       rmSync(join(opts.downloadsDir, spaceId), { recursive: true, force: true })
       if (known) await Promise.all([known.ses.clearStorageData(), known.ses.clearCache()])
     },
-    place: (pageId, bounds) => {
-      const p = placeable(pageId)
+    place: (raw, bounds) => {
       const w = opts.window()
+      const tools = typeof raw === 'string' && raw.startsWith(DEVTOOLS) ? raw.slice(DEVTOOLS.length) : undefined
+      const p = placeable(tools ?? raw)
       if (!p) return
-      if (bounds === null) return detach(p)
+      if (bounds === null) return tools ? w && docks.place(tools, w, null) : detach(p)
       const b = bounds as Partial<Rect> | undefined
       const n = [b?.x, b?.y, b?.width, b?.height]
       if (!w || w.isDestroyed() || !n.every((v): v is number => Number.isFinite(v))) return
       const zoom = w.webContents.getZoomFactor()
       const [x, y, width, height] = n.map((v) => Math.round(v * zoom)) as [number, number, number, number]
+      if (tools) return docks.place(tools, w, width < 1 || height < 1 ? null : { x, y, width, height })
       if (width < 1 || height < 1) return detach(p)
       const resized = p.area?.width !== width || p.area.height !== height
       p.area = { x, y, width, height }
@@ -1324,13 +1445,16 @@ export function createBrowserHost(opts: {
       p.wantsFocus = false
     },
     capture: async (pageId) => {
-      const p = typeof pageId === 'string' ? pages.get(pageId) : undefined
-      if (!p || p.view.webContents.isDestroyed()) return ''
-      const image = await p.view.webContents.capturePage().catch(() => undefined)
+      const id = typeof pageId === 'string' ? pageId : ''
+      const wc = id.startsWith(DEVTOOLS) ? docks.view(id.slice(DEVTOOLS.length)) : pages.get(id)?.view.webContents
+      if (!wc || wc.isDestroyed()) return ''
+      const image = await wc.capturePage().catch(() => undefined)
       return image && !image.isEmpty() ? `data:image/jpeg;base64,${image.toJPEG(85).toString('base64')}` : ''
     },
     detachAll: () => {
       for (const p of pages.values()) detach(p)
+      docks.unplaceAll()
     },
+    tick,
   }
 }

@@ -247,3 +247,18 @@ test('빈 새 탭은 실행 중인 서버와 자주 가는 곳을 보인다', as
   await settle()
   expect(t.calls.at(-1)).toBe('forget https://b.example/')
 })
+
+test('붙인 개발자 도구의 자리를 바꾸고, 떼고, 닫는다', async () => {
+  const t = await rig({ devtools: true })
+  const grip = screen.getByRole('separator', { name: 'Developer tools size' })
+  expect(grip.getAttribute('aria-valuenow')).toBe('40')
+  fireEvent.keyDown(grip, { key: 'ArrowUp' })
+  expect(grip.getAttribute('aria-valuenow')).toBe('42')
+  fireEvent.click(button('Dock to right'))
+  expect(screen.getByRole('separator').getAttribute('aria-valuenow')).toBe('45')
+  fireEvent.click(button('Open in separate window'))
+  fireEvent.click(button('Close developer tools'))
+  expect(t.calls).toEqual(['act me-p1 {"do":"devtools","to":"window"}', 'act me-p1 {"do":"devtools","to":"close"}'])
+  t.push({})
+  expect(screen.queryByRole('separator')).toBeNull()
+})

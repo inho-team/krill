@@ -384,7 +384,12 @@ void app.whenReady().then(async () => {
   })
   ipcMain.handle(BROWSER_CAPTURE, (e, pageId: unknown) => (fromPitter(e) ? browser?.capture(pageId) : '') ?? '')
   // 에이전트 공간을 여는 명령은 2단계에서 생긴다. 시험 창에서만 서비스를 꺼내 확인한다.
-  if (hidden) Object.assign(globalThis, { pitterBrowser: server.browser, pitterAgents: server.browserAgents })
+  if (hidden)
+    Object.assign(globalThis, {
+      pitterBrowser: server.browser,
+      pitterBrowserHost: browser,
+      pitterAgents: server.browserAgents,
+    })
   ipcMain.handle(CAFFEINATE_GET, () => caffeinate.get())
   ipcMain.handle(CAFFEINATE_SET, (_e, raw: unknown) => {
     const s = readAwake(raw)

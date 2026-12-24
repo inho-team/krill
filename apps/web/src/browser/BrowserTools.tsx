@@ -1,4 +1,5 @@
 import {
+  BROWSER_REST_HOURS,
   BROWSER_SEARCHES,
   BROWSER_VIEWS,
   BROWSER_ZOOMS,
@@ -196,6 +197,16 @@ export function BrowserMenu(p: {
             {BROWSER_ZOOMS.map((z) => (
               <option key={z} value={z}>
                 {z}%
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="row">
+          <span>{t('browser.rest')}</span>
+          <select value={prefs.rest} onChange={(e) => p.onPrefs({ rest: Number(e.target.value) })}>
+            {BROWSER_REST_HOURS.map((n) => (
+              <option key={n} value={n}>
+                {n ? t('browser.restHours', { n }) : t('browser.restOff')}
               </option>
             ))}
           </select>

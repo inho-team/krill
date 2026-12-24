@@ -396,3 +396,67 @@
   padding: 2px;
   border-radius: 4px;
 }
+.kr .browser-split {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  margin-top: 10px;
+}
+.kr .browser-split[data-side='bottom'] {
+  flex-direction: column;
+}
+.kr .browser-split > div:first-child {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+.kr .browser-split-grip {
+  flex: none;
+  flex-basis: 8px;
+  cursor: col-resize;
+  touch-action: none;
+  border-radius: 4px;
+}
+.kr .browser-split[data-side='bottom'] > .browser-split-grip {
+  cursor: row-resize;
+}
+.kr .browser-split-grip:hover,
+.kr .browser-split-grip:active,
+.kr .browser-split-grip:focus-visible {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+  outline: none;
+}
+.kr .browser-devtools {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+}
+.kr .browser-devtools > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 6px 0 10px;
+  border-bottom: 1px solid var(--line2);
+}
+.kr .browser-devtools > header > span {
+  flex: 1;
+  font-size: 12px;
+  color: var(--muted);
+}
+.kr .browser-devtools > div {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.kr .browser-devtools img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}

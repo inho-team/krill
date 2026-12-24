@@ -157,7 +157,7 @@ test('색 구성과 너비 맞춤은 사이트마다 기억하고, 기본 확대
 test('홈은 열 수 있는 주소만 받는다', () => {
   const t = rig()
   t.service.setPrefs({ home: ' a.example ' })
-  expect(t.service.snapshot().prefs).toEqual({ home: 'https://a.example/', zoom: 100 })
+  expect(t.service.snapshot().prefs).toEqual({ home: 'https://a.example/', zoom: 100, rest: 4 })
   expect(() => t.service.setPrefs({ home: 'http://127.0.0.1:47800/' })).toThrow(
     expect.objectContaining({ code: 'blocked_url' }),
   )
@@ -213,4 +213,33 @@ test('자주 가는 곳은 사이트마다 하나이고, 오래된 것은 뒤로
   h.visit('https://new.example/b', '')
   h.visit('https://new.example/b', '')
   expect(h.top(9).map((v) => v.url)).toEqual(['https://new.example/b', 'https://old.example/'])
+})
+
+test('내린 탭은 다시 볼 때 열고, 고른 화면 크기와 소리를 되돌린다', async () => {
+  const t = rig()
+  t.service.openMine('https://a.example/')
+  t.fake.events.state('me-p1', {
+    title: 'A',
+    loading: false,
+    view: 'tablet',
+    muted: true,
+    devtools: true,
+    audible: true,
+  })
+  expect(t.fake.events.restHours()).toBe(4)
+  t.service.setPrefs({ rest: 0 })
+  expect(t.fake.events.restHours()).toBe(0)
+  t.fake.events.napped('me-p1')
+  const napped = page(t.service)
+  expect(napped).toMatchObject({ sleeping: true, title: 'A', view: 'tablet', muted: true })
+  expect(napped).not.toHaveProperty('devtools')
+  expect(napped).not.toHaveProperty('audible')
+  t.fake.calls.length = 0
+  t.service.reload('me-p1')
+  expect(t.fake.calls).toEqual([
+    'open me-p1 user https://a.example/',
+    'act me-p1 {"do":"view","id":"tablet"}',
+    'act me-p1 {"do":"mute","on":true}',
+  ])
+  expect(page(t.service)).not.toHaveProperty('sleeping')
 })

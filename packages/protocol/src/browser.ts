@@ -22,11 +22,13 @@ export type BrowserPage = {
   audible?: true
   /** 사용자가 소리를 껐다. */
   muted?: true
+  /** 개발자 도구를 칸 안에 붙여 열었다. */
+  devtools?: true
   /** 페이지가 답을 기다리는 창. */
   prompt?: PageAsk
   /** 사용자가 누르지 않아 막은 새 창의 주소. */
   blocked?: string
-  /** 앱을 다시 켠 뒤 아직 열지 않은 탭. 볼 때 연다. */
+  /** 앱을 다시 켠 뒤 아직 열지 않았거나, 오래 보지 않아 메모리에서 내린 탭. 볼 때 연다. */
   sleeping?: true
   /** 열지 못했거나 멈춘 이유. */
   error?: { code: number; text: string }
@@ -79,7 +81,8 @@ export const BrowserAct = z.discriminatedUnion('do', [
     })
     .strict(),
   z.object({ do: z.literal('findEnd') }).strict(),
-  z.object({ do: z.literal('devtools') }).strict(),
+  /** to가 없으면 열고 닫는다. dock은 칸 안, window는 따로 창이다. */
+  z.object({ do: z.literal('devtools'), to: z.enum(['dock', 'window', 'close']).optional() }).strict(),
   z.object({ do: z.literal('external') }).strict(),
   z.object({ do: z.literal('view'), id: z.enum(BROWSER_VIEWS.map((v) => v.id)).nullable() }).strict(),
   z.object({ do: z.literal('scheme'), to: z.enum(['light', 'dark']).nullable() }).strict(),
@@ -124,10 +127,16 @@ export type BrowserDownloadAct = z.infer<typeof BrowserDownloadAct>['do']
 export type BrowserVisit = { url: string; title: string; at: number; count: number; icon?: string }
 /** 확대 단계(%). Chrome과 같다. */
 export const BROWSER_ZOOMS = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500]
+/** 보지 않은 탭을 메모리에서 내릴 때까지의 시간. 0이면 내리지 않는다. */
+export const BROWSER_REST_HOURS = [0, 1, 2, 4, 8, 24]
 /** home이 빈 글이면 새 탭 화면을 연다. zoom은 사이트마다 정하지 않았을 때의 확대 비율이다. */
-export type BrowserPrefs = { home: string; zoom: number }
+export type BrowserPrefs = { home: string; zoom: number; rest: number }
 export const BrowserPrefsPatch = z
-  .object({ home: z.string().max(8192), zoom: z.number().refine((n) => BROWSER_ZOOMS.includes(n)) })
+  .object({
+    home: z.string().max(8192),
+    zoom: z.number().refine((n) => BROWSER_ZOOMS.includes(n)),
+    rest: z.number().refine((n) => BROWSER_REST_HOURS.includes(n)),
+  })
   .partial()
   .strict()
 export type BrowserPrefsPatch = z.infer<typeof BrowserPrefsPatch>

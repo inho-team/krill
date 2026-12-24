@@ -75,6 +75,8 @@ SOFTWARE.
 - `src/shared/browser/guest-lifecycle/browser-viewport-presets.ts`: 화면 크기 목록 7개를 `packages/protocol/src/browser.ts`의 `BROWSER_VIEWS`에 옮겨 적었다.
 - 우클릭 메뉴의 항목 구성은 orca 브라우저 칸을 따라 `apps/desktop/src/browser-menu.ts`에 다시 썼다.
 - `src/main/browser/site-settings/display/browser-page-fit-width-script.ts`: 너비 맞춤 스크립트를 `apps/desktop/src/browser-fit.ts`에 옮겨 줄여 썼다.
+- `src/main/browser/guest-lifecycle/devtools/browser-guest-devtools-dock.ts`: 붙인 개발자 도구를 `apps/desktop/src/browser-devtools.ts`에 옮겨 줄여 썼다. 칸을 나누는 화면은 `browser-pane/devtools-dock`의 값과 동작을 따랐다.
+- `src/main/memory/system-memory-pressure.ts`의 기준값과 Memory Saver(`guest-lifecycle/browser-page-idle-discard.ts`, `browser-page-urgent-discard.ts`)의 동작을 `apps/desktop/src/browser-rest.ts`에 다시 썼다.
 - 다음은 코드를 옮기지 않고 동작과 값을 따라 다시 썼다: 휠 확대와 옆 단추(`guest-lifecycle/input`), 페이지의 창과 HTTP 인증(`guest-lifecycle/prompts`), 권한 종류와 기억(`site-settings/permissions`), 새 탭 화면과 열린 탭으로 이동(`browser-pane/new-tab`, `address-bar`).
 
 위 MIT 라이선스 아래 커밋 `2bff2a6317e7cfbd7edc011fe96d4649975b696e`의 내용을 옮긴 것이다.

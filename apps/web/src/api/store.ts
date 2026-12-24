@@ -228,7 +228,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     browserPages: {},
     browserDownloads: [],
     browserSearch: 'google',
-    browserPrefs: { home: '', zoom: 100 },
+    browserPrefs: { home: '', zoom: 100, rest: 4 },
     browserSpaces: [],
     computerAsks: [],
     computerUses: [],
@@ -426,7 +426,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
             browserLogin: m.login,
             browserDownloads: m.downloads ?? [],
             browserSearch: m.search ?? 'google',
-            browserPrefs: m.prefs ?? { home: '', zoom: 100 },
+            browserPrefs: m.prefs ?? { home: '', zoom: 100, rest: 4 },
           })
         // 내 탭은 페이지를 보여 줄 수 있는 데스크톱 앱에서만 만든다. 공간은 어디서나 본다.
         syncBrowser(window.pitter?.browser ? m.pages : [], m.spaces)

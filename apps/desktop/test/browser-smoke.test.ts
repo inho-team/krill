@@ -13,6 +13,7 @@ const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 declare global {
   var pitterBrowser: BrowserService
   var pitterAgents: BrowserAgents
+  var pitterBrowserHost: { tick(minutes?: number): Promise<void> }
 }
 let app: ElectronApplication
 let win: Page

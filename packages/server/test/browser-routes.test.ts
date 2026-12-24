@@ -67,7 +67,7 @@ test('로컬 화면은 탭을 열고 옮기고 닫으며, 바뀐 목록을 WebSo
         v: 1,
         type: 'browser.changed',
         available: true,
-        prefs: { home: '', zoom: 100 },
+        prefs: { home: '', zoom: 100, rest: 4 },
         pages: [],
         spaces: [],
         downloads: [],

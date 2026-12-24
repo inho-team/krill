@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events'
 import type { Cdp, Mouse, Operator, Rect } from '@pitter/browser'
 import {
   BROWSER_PERMISSIONS,
+  BROWSER_REST_HOURS,
   BROWSER_SEARCHES,
   BROWSER_ZOOMS,
   type BrowserAct,
@@ -78,6 +79,7 @@ export type PagePatch = Partial<
   /** 없앨 때는 null. */
   view?: BrowserPage['view'] | null
   prompt?: BrowserPage['prompt'] | null
+  devtools?: boolean
   audible?: boolean
   muted?: boolean
 }
@@ -103,6 +105,10 @@ export interface BrowserHostEvents {
   downloads(list: BrowserDownload[]): void
   /** 새 창의 페이지가 만들어져 CDP로 붙을 수 있다. */
   opened(pageId: string): void
+  /** 오래 보지 않은 내 페이지를 메모리에서 내렸다. 다시 볼 때 open을 받으면 앞뒤 기록까지 되살린다. */
+  napped(pageId: string): void
+  /** 보지 않은 탭을 내릴 때까지의 시간. 0이면 내리지 않는다. */
+  restHours(): number
   /** 페이지가 스스로 닫혔다. */
   closed(pageId: string): void
   allows(url: string): boolean
@@ -125,6 +131,8 @@ type Space = {
 }
 
 const TABS_KEY = 'browser.tabs'
+/** orca와 같다. */
+const REST_HOURS = 4
 const MAX_CLOSED = 30
 const SEARCH_KEY = 'browser.search'
 const ZOOM_KEY = 'browser.zoom'
@@ -207,6 +215,14 @@ export class BrowserService extends EventEmitter {
         this.refresh()
       },
       opened: (id) => void this.emit('agentOpened', id),
+      napped: (id) => {
+        const page = this.me.pages.get(id)
+        if (!page) return
+        const { devtools: _, audible: _a, ...rest } = page
+        this.me.pages.set(id, { ...rest, loading: false, sleeping: true })
+        this.changed(this.me)
+      },
+      restHours: () => this.prefs.rest,
       closed: (id) => {
         const space = this.spaceOf(id)
         if (!space) return
@@ -263,7 +279,11 @@ export class BrowserService extends EventEmitter {
 
   get prefs(): BrowserPrefs {
     const saved = this.opts.store.getSetting<Partial<BrowserPrefs>>(PREFS_KEY, {})
-    return { home: saved.home ?? '', zoom: ZOOMS.includes(saved.zoom ?? 0) ? saved.zoom! : 100 }
+    return {
+      home: saved.home ?? '',
+      zoom: ZOOMS.includes(saved.zoom ?? 0) ? saved.zoom! : 100,
+      rest: BROWSER_REST_HOURS.includes(saved.rest ?? -1) ? saved.rest! : REST_HOURS,
+    }
   }
 
   setPrefs(p: BrowserPrefsPatch): void {
@@ -641,6 +661,9 @@ export class BrowserService extends EventEmitter {
     const { sleeping: _, ...rest } = page
     space.pages.set(page.id, { ...rest, url, loading: true })
     this.host().open({ pageId: page.id, spaceId: space.id, owner: space.owner, url: startUrl(space, url) })
+    // 새로 띄운 페이지에는 사용자가 고른 것이 없다.
+    if (page.view) void this.host().act(page.id, { do: 'view', id: page.view })
+    if (page.muted) void this.host().act(page.id, { do: 'mute', on: true })
     this.changed(space)
   }
 
@@ -649,7 +672,10 @@ export class BrowserService extends EventEmitter {
     if (space.pages.delete(pageId)) this.changed(space)
   }
 
-  private onState(pageId: string, { error, trustable, view, prompt, audible, muted, icon, ...patch }: PagePatch): void {
+  private onState(
+    pageId: string,
+    { error, trustable, view, prompt, devtools, audible, muted, icon, ...patch }: PagePatch,
+  ): void {
     const space = this.spaceOf(pageId)
     const page = space?.pages.get(pageId)
     if (!space || !page) return
@@ -665,6 +691,8 @@ export class BrowserService extends EventEmitter {
     else if (view === null) delete next.view
     if (prompt) next.prompt = prompt
     else if (prompt === null) delete next.prompt
+    if (devtools) next.devtools = true
+    else if (devtools === false) delete next.devtools
     if (audible) next.audible = true
     else if (audible === false) delete next.audible
     if (muted) next.muted = true

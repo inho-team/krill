@@ -217,14 +217,12 @@ test('개발자 도구를 따로 연 창으로 열고 닫는다', async () => {
   await app.evaluate(({ webContents }) => {
     const wc = webContents.getAllWebContents().find((w) => w.getTitle() === 'devtools')!
     const calls: unknown[] = []
-    let on = false
     Object.assign(globalThis, { devtools: calls })
-    wc.isDevToolsOpened = () => on
-    wc.openDevTools = (o) => void (calls.push(o), (on = true))
-    wc.closeDevTools = () => void (calls.push('닫기'), (on = false))
+    wc.openDevTools = (o) => void calls.push(o)
+    wc.closeDevTools = () => void (calls.push('닫기'), wc.emit('devtools-closed'))
   })
-  await act(id, { do: 'devtools' })
-  await act(id, { do: 'devtools' })
+  await act(id, { do: 'devtools', to: 'window' })
+  await act(id, { do: 'devtools', to: 'close' })
   expect(await app.evaluate(() => (globalThis as unknown as { devtools: unknown[] }).devtools)).toEqual([
     { mode: 'detach' },
     '닫기',
@@ -439,6 +437,87 @@ test('권한의 답을 사이트 설정에서 보고 바꾼다', async ({ onTest
   )
   expect((await page(id))?.title).toBe('묻는 곳')
 })
+
+test('개발자 도구를 칸 안에 붙이고, 옮기고, 따로 창으로 떼고, 다시 붙인다', async () => {
+  const id = await open(`${site.url}/tools?dev`)
+  const whole = (await bounds('도구'))!
+  /** 창에 놓인 개발자 도구의 자리. */
+  const tools = () =>
+    app.evaluate(({ BrowserWindow }) => {
+      for (const w of BrowserWindow.getAllWindows())
+        for (const v of w.contentView.children) {
+          const wc = (v as Electron.WebContentsView).webContents
+          if (wc?.getURL().startsWith('devtools://')) return v.getBounds()
+        }
+      return null
+    })
+  await press('도구', 'i', ['meta', 'alt'])
+  await expect.poll(async () => (await page(id))?.devtools).toBe(true)
+  await expect.poll(async () => (await tools())?.height ?? 0).toBeGreaterThan(50)
+  const below = (await tools())!
+  expect(below.y).toBeGreaterThan((await bounds('도구'))!.y)
+  expect((await bounds('도구'))!.height).toBeLessThan(whole.height)
+  // 화면이 비어 있지 않고 실제로 페이지에 붙었다.
+  await expect
+    .poll(
+      () =>
+        app.evaluate(({ webContents }) =>
+          webContents
+            .getAllWebContents()
+            .find((w) => w.getURL().startsWith('devtools://'))!
+            .executeJavaScript('document.body.childElementCount'),
+        ),
+      { timeout: 10_000 },
+    )
+    .toBeGreaterThan(0)
+  await win.getByRole('button', { name: 'Dock to right' }).click()
+  await expect.poll(async () => (await tools())!.x).toBeGreaterThan(below.x)
+  // 진짜 창은 띄우지 않는다(위 시험과 같은 이유).
+  await app.evaluate(({ webContents }) => {
+    const wc = webContents.getAllWebContents().find((w) => w.getTitle() === '도구')!
+    const real = wc.openDevTools.bind(wc)
+    wc.openDevTools = (o) => (o?.mode === 'detach' ? undefined : real(o))
+    wc.closeDevTools = () => void wc.emit('devtools-closed')
+  })
+  await win.getByRole('button', { name: 'Open in separate window' }).click()
+  await expect.poll(async () => (await page(id))?.devtools).toBeUndefined()
+  await expect.poll(tools).toBeNull()
+  await expect.poll(() => bounds('도구')).toEqual(whole)
+  await act(id, { do: 'devtools', to: 'dock' })
+  await expect.poll(async () => (await tools())?.width ?? 0).toBeGreaterThan(50)
+  await win.getByRole('button', { name: 'Close developer tools' }).click()
+  await expect.poll(tools).toBeNull()
+  await shut(id)
+}, 40_000)
+
+test('오래 보지 않은 탭은 내렸다가 앞뒤 기록까지 되살리고, 적던 탭은 두지 않는다', async () => {
+  const tick = (m: number) => app.evaluate((_e, n) => globalThis.pitterBrowserHost.tick(n), m)
+  const id = await open(`${site.url}/?t=rest1`)
+  await app.evaluate((_e, a) => globalThis.pitterBrowser.navigate(a.id, a.url), { id, url: `${site.url}/tools?rest` })
+  await expect.poll(async () => (await page(id))?.title).toBe('도구')
+  const typed = await open(`${site.url}/?t=typed`)
+  await run(
+    'typed',
+    "document.body.insertAdjacentHTML('beforeend', '<input id=q>'); document.querySelector('#q').value = '적던 글'",
+  )
+  const seen = await open(`${site.url}/?t=seen`)
+  // Playwright가 붙으면 모든 페이지가 녹화되는 것으로 보인다. 녹화 중인 탭은 내리지 않는다.
+  await app.evaluate(({ webContents }) => {
+    for (const w of webContents.getAllWebContents()) w.isBeingCaptured = () => false
+  })
+  await tick(239)
+  expect((await page(id))?.sleeping).toBeUndefined()
+  await tick(1)
+  expect(await page(id)).toMatchObject({ sleeping: true, title: '도구' })
+  expect((await page(typed))?.sleeping).toBeUndefined()
+  expect((await page(seen))?.sleeping).toBeUndefined()
+  await win.locator(`[data-tab="browser-${id}"] [role=tab]`).click()
+  await expect.poll(() => page(id)).toMatchObject({ title: '도구', canGoBack: true, loading: false })
+  expect((await page(id))?.sleeping).toBeUndefined()
+  await app.evaluate((_e, i) => globalThis.pitterBrowser.back(i), id)
+  await expect.poll(async () => (await page(id))?.title).toBe('rest1')
+  for (const x of [id, typed, seen]) await shut(x)
+}, 40_000)
 
 // 마지막에 둔다. 앱을 끄는 afterAll이 제때 끝나는지로 확인한다.
 test('로그인을 묻는 중에도 앱이 꺼진다', async () => {
