@@ -139,7 +139,7 @@ test('확인한 그대로인 변경만 버리고, 이름을 바꾼 파일은 옛
     { path: 'a.md', status: 'M', area: 'unstaged', added: 1 },
     { path: 'a.md', status: 'M', area: 'staged', added: 1 },
     { path: 'new.md', oldPath: 'old.md', status: 'R', area: 'staged' },
-    { path: 'x.md', status: 'M', area: 'unstaged', conflict: true },
+    { path: 'x.md', status: 'M', area: 'unstaged', conflict: ['resolved'] },
   ]
   const { get, post, fake } = await rig()
   let modified = 'one'
@@ -173,4 +173,35 @@ test('확인한 그대로인 변경만 버리고, 이름을 바꾼 파일은 옛
     { paths: ['a.md'], stagedPaths: ['a.md', 'new.md', 'old.md'] },
   ])
   expect((await post('/git/discard', { worktree: WT, files: [] })).status).toBe(400)
+})
+
+test('충돌 표시가 남았거나 읽지 못한 파일은 확인 없이 해결함으로 두지 않는다', async () => {
+  const { post, fake } = await rig()
+  const read = (content: string, over: object = {}) => {
+    fake.deps.files.read = async (_c, _w, path) => ({ path, content, truncated: false, size: 1, ...over })
+  }
+  const resolve = async (a: object = {}) =>
+    (await post('/git/resolve', { worktree: WT, path: 'a.md', fix: 'resolved', force: false, ...a })).json()
+  const sent = () => fake.agentCalls.filter((c) => c.method === 'git.resolve').map((c) => c.args)
+  read('a\r\n<<<<<<< HEAD\r\nb\r\n')
+  expect(await resolve()).toEqual({ state: 'markers' })
+  read('b\n>>>>>>> 83fb63d\n')
+  expect(await resolve()).toEqual({ state: 'markers' })
+  read('', { binary: true })
+  expect(await resolve()).toEqual({ state: 'unchecked' })
+  read('x', { truncated: true })
+  expect(await resolve()).toEqual({ state: 'unchecked' })
+  expect(sent()).toEqual([])
+  // 제목 밑줄은 충돌 표시가 아니다.
+  read('Title\n=======\n<<<<<<<< x\n')
+  expect(await resolve()).toEqual({ state: 'resolved' })
+  read('<<<<<<< HEAD\n')
+  expect(await resolve({ force: true })).toEqual({ state: 'resolved' })
+  expect(await resolve({ fix: 'delete' })).toEqual({ state: 'resolved' })
+  expect(sent()).toEqual([
+    [WT, 'a.md', 'resolved'],
+    [WT, 'a.md', 'resolved'],
+    [WT, 'a.md', 'delete'],
+  ])
+  expect((await post('/git/resolve', { worktree: WT, path: '../a', fix: 'keep', force: false })).status).toBe(400)
 })

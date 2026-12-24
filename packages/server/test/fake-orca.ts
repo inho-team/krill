@@ -140,6 +140,9 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         : { mode: 'mobile-fit' as const, ...size }
     },
     git: {
+      resolve: async (_c, wt, path, fix) => {
+        agentCalls.push({ method: 'git.resolve', args: [wt, path, fix] })
+      },
       status: async (_c, wt) => {
         agentCalls.push({ method: 'git.status', args: [wt] })
         return {

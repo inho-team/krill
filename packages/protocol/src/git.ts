@@ -1,6 +1,14 @@
 import * as z from 'zod'
+import { FilePath } from './files.js'
 
 const commitId = z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/)
+
+/** 충돌을 푸는 방법. resolved: 지금 파일 내용으로, keep: 파일을 남긴다, delete: 파일을 지운다. */
+export const ConflictFix = z.enum(['resolved', 'keep', 'delete'])
+export type ConflictFix = z.infer<typeof ConflictFix>
+/** 충돌로 멈출 수 있는 작업. */
+export const PausedOperation = z.enum(['merge', 'rebase', 'cherry-pick', 'revert'])
+export type PausedOperation = z.infer<typeof PausedOperation>
 
 /** 변경 파일 상태 글자. U는 추적하지 않는 새 파일이다. */
 export type GitChangeStatus = 'M' | 'A' | 'D' | 'R' | 'C' | 'U'
@@ -12,8 +20,8 @@ export type GitChange = {
   oldPath?: string
   added?: number
   removed?: number
-  /** 아직 풀지 않은 충돌(merge·rebase·cherry-pick 중). */
-  conflict?: boolean
+  /** 아직 풀지 않은 충돌이면 고를 수 있는 방법. 비었으면 여기서 풀 수 없다(서브모듈 등). */
+  conflict?: ConflictFix[]
 }
 /** 워크트리의 변경 상태. branch가 null이면 HEAD가 분리돼 있다. */
 export type GitStatus = {
@@ -25,6 +33,8 @@ export type GitStatus = {
   changes: GitChange[]
   /** 진행 중인 merge·rebase 같은 작업(orca 값 그대로, 없으면 'unknown'). */
   operation: string
+  /** 멈춘 작업이 어느 것인지. 확인하고 그만두는 데 쓴다. null이면 기기가 알아내지 못했고, 옛 orca는 주지 않는다. */
+  run?: string | null
   /** 변경이 너무 많거나 git이 읽지 못해 changes가 전부가 아니다. */
   incomplete?: true
 }
@@ -92,10 +102,26 @@ export const GitAction = z.discriminatedUnion('op', [
   z.object({ op: z.literal('checkout'), commitId }),
   z.object({ op: z.literal('cherryPick'), commitId }),
   z.object({ op: z.literal('revert'), commitId }),
-  z.object({ op: z.literal('rebaseOnto'), commitId }),
+  /** base는 `origin/main` 같은 원격 브랜치다. orca는 커밋이나 로컬 브랜치를 받지 않는다. */
+  z.object({ op: z.literal('rebaseOnto'), base: z.string().min(1) }),
+  // 화면이 본 멈춘 지점을 함께 보낸다. 그 사이 달라졌으면 아무것도 하지 않고 note가 stale이다.
+  z.object({
+    op: z.literal('continue'),
+    operation: PausedOperation,
+    head: commitId.nullable(),
+    run: z.string().nullish(),
+  }),
+  z.object({ op: z.literal('abort'), operation: PausedOperation, run: z.string().min(1).optional() }),
 ])
 export type GitAction = z.infer<typeof GitAction>
 export const GitActionRequest = z.object({ worktree: z.string().min(1), action: GitAction })
 export type GitActionRequest = z.infer<typeof GitActionRequest>
+/** force가 아니면 파일에 충돌 표시가 남았는지 먼저 본다. */
+export const ResolveConflictRequest = z
+  .object({ worktree: z.string().min(1), path: FilePath, fix: ConflictFix, force: z.boolean() })
+  .strict()
+export type ResolveConflictRequest = z.infer<typeof ResolveConflictRequest>
+/** markers: 충돌 표시가 남았다. unchecked: 글로 읽지 못해 확인하지 못했다. 둘 다 아무것도 바꾸지 않았다. */
+export type ResolveConflictResult = { state: 'resolved' | 'markers' | 'unchecked' }
 /** 동작 결과. note는 성공했지만 알려야 할 것(예: pull 뒤 stash에 남은 변경). */
 export type GitActionResult = { ok: true; note?: string }

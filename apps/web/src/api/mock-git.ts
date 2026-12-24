@@ -73,13 +73,17 @@ export function createMockGit(): Pick<PitterClient, 'git' | 'files'> {
     ),
     { name: 'origin/feat/desktop-tabs', kind: 'remote', current: false },
   ]
+  /** 가짜 cherry-pick은 두 파일에서 충돌로 멈춘다. */
+  let operation: GitStatus['operation'] = 'unknown'
+  let before: GitChange[] = []
   const status = (): GitStatus => ({
     branch,
     head: commits[0]!.id,
     hasUpstream: true,
     ahead,
     behind: 0,
-    operation: 'unknown',
+    operation,
+    ...(operation === 'unknown' ? {} : { run: 'mock-run' }),
     changes,
   })
   const tree: Record<string, FileEntry[]> = {
@@ -150,6 +154,13 @@ export function createMockGit(): Pick<PitterClient, 'git' | 'files'> {
         changes = changes.filter((c) => !a.files.some((f) => f.path === c.path && f.area === c.area))
         return { state: 'discarded', kept: [] }
       },
+      resolve: async (_h, a) => {
+        if (a.fix === 'resolved' && !a.force && textOf(a.path).includes('<<<<<<<')) return { state: 'markers' }
+        changes = changes.map(({ conflict, ...c }) =>
+          c.path === a.path ? { ...c, area: 'staged' } : { ...c, ...(conflict ? { conflict } : {}) },
+        )
+        return { state: 'resolved' }
+      },
       act: async (_h, _w, a) => {
         if (a.op === 'stage')
           changes = changes.map((c) => (a.paths.includes(c.path) ? { ...c, area: 'staged' as const } : c))
@@ -165,6 +176,22 @@ export function createMockGit(): Pick<PitterClient, 'git' | 'files'> {
           ahead = a.push ? 0 : ahead + 1
         }
         if (a.op === 'push') ahead = 0
+        if (a.op === 'cherryPick') {
+          before = changes
+          operation = 'cherry-pick'
+          disk['Cargo.toml'] =
+            '[workspace]\n<<<<<<< HEAD\nmembers = ["crates/*"]\n=======\nmembers = ["packages/*"]\n>>>>>>> 83fb63d\n'
+          changes = [
+            { path: 'Cargo.toml', status: 'M', area: 'unstaged', conflict: ['resolved'] },
+            { path: 'docs/release/0.3.1.md', status: 'M', area: 'unstaged', conflict: ['keep', 'delete'] },
+          ]
+          return { ok: true, note: 'conflicted' }
+        }
+        if (a.op === 'continue' || a.op === 'abort') {
+          operation = 'unknown'
+          changes = a.op === 'abort' ? before : []
+          if (a.op === 'abort') delete disk['Cargo.toml']
+        }
         if (a.op === 'switch') branch = a.name.replace(/^origin\//, '')
         return { ok: true }
       },

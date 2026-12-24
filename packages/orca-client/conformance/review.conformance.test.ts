@@ -62,6 +62,9 @@ test('PR을 만들고 실패한 검사를 읽어 다시 돌린다', async () => 
   const before = await eligible()
   expect(before).toMatchObject({ provider: 'github', block: 'no_upstream', review: null, base: 'origin/main' })
   const branch = before.status.branch!
+  // rebase의 기준은 원격 브랜치만 된다.
+  expect(await orcaGit.act(conn, worktree.id, { op: 'rebaseOnto', base: 'origin/main' })).toEqual({ ok: true })
+  await expect(orcaGit.act(conn, worktree.id, { op: 'rebaseOnto', base: 'main' })).rejects.toThrow('remote base branch')
 
   const made = (await raw(conn, 'terminal.create', { worktree: `id:${worktree.id}`, title: 'krill-pr' })) as {
     terminal: { handle: string; hostPlatform?: string }

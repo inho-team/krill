@@ -1,5 +1,8 @@
+import { OrcaRpcError } from '@pitter/orca-client'
 import {
   DiscardRequest,
+  ResolveConflictRequest,
+  type ResolveConflictResult,
   GitActionRequest,
   type DiscardResult,
   GitComparePoints,
@@ -8,11 +11,31 @@ import {
   type GitCompare,
 } from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
+import { settled } from './cli-messages.js'
 import { discard, discardable, DiscardChanged } from './discard.js'
 import type { HostsService } from './hosts-service.js'
 import { toApiError } from './http.js'
 
 type Git = ReturnType<HostsService['gitFor']>
+
+/** git이 충돌한 곳에 남기는 표시. 가운데 `=======`는 글의 밑줄일 수 있어 보지 않는다. */
+const MARKER = /^(<{7}|>{7})( |\r?$)/m
+
+/** 충돌 하나를 푼다. 표시가 남은 파일을 해결됨으로 만들지 않게 먼저 읽어 본다. */
+async function resolveConflict(g: Git, a: ResolveConflictRequest): Promise<ResolveConflictResult> {
+  if (a.fix === 'resolved' && !a.force) {
+    const file = await g.files.read(g.conn, a.worktree, a.path).catch((e: unknown) => {
+      if (e instanceof OrcaRpcError) return undefined
+      throw e
+    })
+    if (!file || file.truncated || file.binary) return { state: 'unchecked' }
+    if (MARKER.test(file.content)) return { state: 'markers' }
+  }
+  await g.git.resolve(g.conn, a.worktree, a.path, a.fix).catch((e: unknown) => {
+    throw settled('git.resolveConflict', e)
+  })
+  return { state: 'resolved' }
+}
 
 class BadRequest extends Error {}
 
@@ -86,6 +109,17 @@ export function mountGitRoutes(app: Hono, hosts: HostsService): void {
     `${base}/git/action`,
     handle((g, _c, wt, action) => g.git.act(g.conn, wt, action!), true),
   )
+  app.post(`${base}/git/resolve`, async (c) => {
+    const body = ResolveConflictRequest.safeParse(await c.req.json().catch(() => null))
+    if (!body.success)
+      return c.json({ code: 'bad_request', message: '충돌 해결 형식이 맞지 않다.' } satisfies ApiError, 400)
+    try {
+      return c.json(await resolveConflict(hosts.gitFor(c.req.param('id')), body.data))
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
   app.get(
     `${base}/git/discard`,
     handle(async (g, _c, wt) => ({ files: await discardable(g.git, g.conn, wt) })),

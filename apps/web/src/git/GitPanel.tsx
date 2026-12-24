@@ -22,6 +22,8 @@ export type GitPanelProps = {
   view?: GitView
   /** 커밋 그래프 위에 놓을 것(PR과 메모). */
   review?: ((git: GitView) => ReactNode) | undefined
+  /** 충돌로 멈췄을 때 브랜치 줄 아래에 놓을 것. 없으면 여기서는 풀 수 없다고 알린다. */
+  conflict?: ((at: { git: GitView; run(action: GitAction): Promise<unknown>; busy: boolean }) => ReactNode) | undefined
   /** 폰 전체 화면: 커밋 줄도 손가락 크기(44)로 그린다. */
   touch?: boolean
 }
@@ -38,13 +40,12 @@ const chip: CSSProperties = {
   color: 'var(--text3)',
 }
 
-/** 결과 줄 문구: note가 있으면 그것, 없으면 동작별 완료 문구. */
+const NOTES = ['conflicted', 'empty', 'autostash-conflict', 'rebase-empty', 'stopped', 'stale'] as const
 /** 결과 줄: note가 있으면 경고(충돌·빈 커밋·stash 남음), 없으면 동작별 완료 문구. */
 export function resultLine(t: Translate, action: GitAction, r: GitActionResult): { text: string; warn: boolean } {
   if (r.note) {
-    const key = `git.note.${r.note}` as const
-    const known = key === 'git.note.conflicted' || key === 'git.note.empty' || key === 'git.note.autostash-conflict'
-    return { text: known ? t(key) : r.note, warn: true }
+    const known = NOTES.find((n) => n === r.note)
+    return { text: known ? t(`git.note.${known}`) : r.note, warn: true }
   }
   return { text: resultText(t, action), warn: false }
 }
@@ -61,6 +62,10 @@ function resultText(t: Translate, action: GitAction): string {
       return action.push ? `${t('git.committed')} · ${t('git.pushed')}` : t('git.committed')
     case 'switch':
       return t('git.switched', { name: action.name })
+    case 'continue':
+      return t('conflict.continued')
+    case 'abort':
+      return t('conflict.aborted')
     default:
       return t('git.done')
   }
@@ -73,7 +78,7 @@ export function GitPanel(props: GitPanelProps) {
 }
 
 /** 시안 4.4절 ①–⑥. 본문 padding 16, 세로 간격 14. */
-function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, touch }: GitPanelProps) {
+function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, conflict, touch }: GitPanelProps) {
   const { t } = useI18n()
   const own = useGit(client, view ? undefined : worktree, { full: true, onError: notify })
   const git = view ?? own
@@ -101,6 +106,10 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, touc
   const conflicts = status.changes.some((c) => c.conflict)
   const branchName = status.branch ?? t('git.detached')
   const commit = history?.commits.find((c) => c.id === selected)
+  /** orca는 원격 브랜치 위로만 rebase한다. */
+  const remoteRef = commit?.refs.find((r) => r.kind === 'remote' && !r.name.endsWith('/HEAD'))?.name
+  // 충돌한 파일을 스테이지하면 확인 없이 해결됨이 된다. 충돌은 위에서 푼다.
+  const stageable = [...new Set(status.changes.filter((c) => !c.conflict).map((c) => c.path))]
   const fullMessage = description.trim() ? `${message.trim()}\n\n${description.trim()}` : message.trim()
   const doCommit = async (push: boolean) => {
     const ok = await run({ op: 'commit', message: fullMessage, ...(push ? { push: true } : {}) })
@@ -196,6 +205,8 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, touc
         )}
       </div>
 
+      {conflict?.({ git, run, busy })}
+
       {/* ② 동작 칩 */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         <button style={chip} disabled={busy} onClick={() => void run({ op: 'fetch' })}>
@@ -278,8 +289,8 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, touc
             />
             <Chip
               label={t('git.rebaseHere')}
-              tip={t('git.rebaseHereTip')}
-              onClick={() => void run({ op: 'rebaseOnto', commitId: commit.id })}
+              tip={remoteRef ? t('git.rebaseHereTip', { base: remoteRef }) : t('git.rebaseNeedsRemote')}
+              onClick={remoteRef ? () => void run({ op: 'rebaseOnto', base: remoteRef }) : undefined}
             />
             <Chip
               label={t('git.revert')}
@@ -333,10 +344,10 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, touc
             >
               {t('git.unstageAll')}
             </button>
-          ) : status.changes.length > 0 ? (
+          ) : stageable.length > 0 ? (
             <button
               style={{ fontSize: 11, color: 'var(--muted)' }}
-              onClick={() => void run({ op: 'stage', paths: status.changes.map((c) => c.path) })}
+              onClick={() => void run({ op: 'stage', paths: stageable })}
             >
               {t('git.stageAll')}
             </button>
@@ -357,7 +368,7 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, touc
                     type="checkbox"
                     aria-label={c.path}
                     checked={on}
-                    disabled={busy}
+                    disabled={busy || !!c.conflict}
                     onChange={() => void run({ op: on ? 'unstage' : 'stage', paths: [c.path] })}
                   />
                 }
@@ -422,7 +433,9 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, touc
         {t('git.amend')}
       </label>
       {conflicts && (
-        <div style={{ fontSize: 11.5, color: 'var(--redtext)' }}>{t('git.conflicts', { op: status.operation })}</div>
+        <div style={{ fontSize: 11.5, color: 'var(--redtext)' }}>
+          {t(conflict ? 'git.conflicts' : 'git.conflictsPhone')}
+        </div>
       )}
       <div style={{ display: 'flex', gap: 8 }}>
         <button
@@ -459,7 +472,7 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, touc
   )
 }
 
-function Chip({ label, tip, onClick }: { label: string; tip: string; onClick?: () => void }) {
+function Chip({ label, tip, onClick }: { label: string; tip: string; onClick?: (() => void) | undefined }) {
   return (
     <button style={chip} title={tip} disabled={!onClick} onClick={onClick}>
       {label}

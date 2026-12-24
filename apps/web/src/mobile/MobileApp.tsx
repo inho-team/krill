@@ -128,6 +128,7 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
         ) : screen === 'changes' ? (
           <ChangesScreen
             store={store}
+            readOnly={who?.kind === 'device'}
             onBack={goHome}
             onOpened={() => setScreen('session')}
             onAll={() => setScreen('git')}
@@ -136,6 +137,7 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
           <PanelScreen
             store={store}
             kind={screen}
+            readOnly={who?.kind === 'device'}
             onBack={screen === 'git' ? () => setScreen('changes') : goHome}
             onOpened={() => setScreen('session')}
           />
