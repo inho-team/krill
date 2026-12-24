@@ -475,3 +475,70 @@ test('아래로 분할한 터미널의 긴 초안은 자기 칸 안에서 스크
   expect((await first.locator('.transcript-viewport').boundingBox())!.height).toBeGreaterThan(72)
   await expect(input).toHaveValue(draft)
 })
+
+test('탭 메뉴로 바꾼 보기는 같은 실행에서만 복원하고 초안과 첨부는 저장하지 않는다', async ({ page }) => {
+  // 앱은 열어 본 chat 매개변수를 지우므로 새 문서에도 같은 시험 대화를 지정한다.
+  const url = '/?mock=1&lang=en&chat=markdown&restore=1'
+  await page.goto(url)
+  await page.locator('[data-kind="terminal"]').first().click()
+  const tab = page.locator('[data-tab][data-active="true"]')
+  const chat = page.getByRole('button', { name: 'Switch to chat' })
+  await expect(chat).toBeVisible()
+  await tab.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Switch to chat' }).click()
+  const input = page.locator('.terminal-compose textarea')
+  await input.fill('비공개 초안')
+  await page
+    .locator('.terminal-compose [data-attach-input]')
+    .setInputFiles({ name: 'private.pdf', mimeType: 'application/pdf', buffer: Buffer.from('sample') })
+  await expect(page.locator('.draft-files li')).toHaveCount(1)
+  const key = 'pitter.spaces.layout.v1'
+  const saved = await page.evaluate((k) => sessionStorage.getItem(k)!, key)
+  expect(saved).toContain('incarnation')
+  expect(saved).not.toMatch(/비공개 초안|private.pdf|서울/)
+  await page.goto(url)
+  await expect(input).toHaveValue('')
+  await expect(page.locator('.draft-files li')).toHaveCount(0)
+  await tab.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Switch to terminal' }).click()
+  await expect(chat).toBeVisible()
+  await page.evaluate(
+    ([k, value]) => {
+      const layout = JSON.parse(value!)
+      layout.tabs[0].chats[0].incarnation = 'stale'
+      sessionStorage.setItem(k!, JSON.stringify(layout))
+    },
+    [key, saved],
+  )
+  await page.goto(url)
+  await expect(chat).toBeVisible()
+  await expect(input).toHaveCount(0)
+  await expect.poll(() => page.evaluate((k) => sessionStorage.getItem(k), key)).not.toContain('stale')
+})
+
+test('폰에서 분할 칸을 오가도 각 실행의 초안과 첨부가 섞이지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/?mock=1&lang=en&chat=markdown')
+  await page.getByRole('button', { name: 'Spaces' }).click()
+  await page.locator('[data-terminal-id]').first().click()
+  const chat = page.getByRole('button', { name: 'Switch to chat' })
+  await chat.click()
+  const input = page.locator('.terminal-compose textarea')
+  await input.fill('원래 초안')
+  await page
+    .locator('.terminal-compose [data-attach-input]')
+    .setInputFiles({ name: 'private.pdf', mimeType: 'application/pdf', buffer: Buffer.from('sample') })
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByText('Split right', { exact: true }).click()
+  const panes = page.locator('[data-pane-strip] button')
+  await panes.last().click()
+  await chat.click()
+  await expect(input).toHaveValue('')
+  await expect(page.locator('.draft-files li')).toHaveCount(0)
+  await input.fill('새 초안')
+  await panes.first().click()
+  await expect(input).toHaveValue('원래 초안')
+  await expect(page.locator('.draft-files li')).toHaveCount(1)
+  await panes.last().click()
+  await expect(input).toHaveValue('새 초안')
+})

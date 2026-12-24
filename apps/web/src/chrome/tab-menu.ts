@@ -16,5 +16,21 @@ export function tabMenuItems(store: PitterStore, tab: Tab, t: Translate, pane?: 
     ]
   if (tab.kind !== 'terminal') return []
   const target = pane ?? tab.panes.at(-1)
-  return target ? [{ label: t('tabs.closeTerminal'), danger: true, run: () => store.closeTerminal(target) }] : []
+  if (!target) return []
+  const memory = store.terminalMemory(target)
+  const action = memory.switchView
+  const items: MenuItem[] = []
+  if (action)
+    items.push({
+      label: t(action.open ? 'term.toTerminal' : 'term.toChat'),
+      disabled: action.disabled,
+      run: () => {
+        const current = memory.switchView
+        if (current !== action || current.disabled) return
+        store.activate(tab.id)
+        current.run()
+      },
+    })
+  items.push({ label: t('tabs.closeTerminal'), danger: true, run: () => store.closeTerminal(target) })
+  return items
 }

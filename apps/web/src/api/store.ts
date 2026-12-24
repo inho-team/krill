@@ -52,7 +52,50 @@ import { useSyncExternalStore } from 'react'
 import { ApiFailure, type PitterClient } from './client.js'
 import { createDrafts, type Draft, unsaved } from './drafts.js'
 
-export type Pane = { worktreeId?: string; hostId: string; terminalId: string; title: string }
+export type ChatIdentity = TerminalBinding & { agent: string }
+class PaneMemory {
+  pending?: Promise<void>
+  uncertain?: ChatIdentity
+  draft?: {
+    identity: ChatIdentity
+    text: string
+    files: File[]
+    reply: import('../agent/reply.js').ReplyTarget | undefined
+  }
+  switchView?: { open: boolean; disabled: boolean; run(): void }
+
+  saveDraft(value?: PaneMemory['draft']) {
+    if (value) this.draft = value
+    else delete this.draft
+  }
+  markUncertain(identity?: ChatIdentity) {
+    if (identity) this.uncertain = identity
+    else delete this.uncertain
+  }
+  beginSend() {
+    let done!: () => void
+    this.pending = new Promise<void>((resolve) => {
+      done = resolve
+    })
+    return () => {
+      delete this.pending
+      done()
+    }
+  }
+  registerSwitch(action: NonNullable<PaneMemory['switchView']>) {
+    this.switchView = action
+    return () => {
+      if (this.switchView === action) delete this.switchView
+    }
+  }
+}
+export type Pane = {
+  chat?: ChatIdentity | undefined
+  worktreeId?: string
+  hostId: string
+  terminalId: string
+  title: string
+}
 export type TerminalTab = {
   id: string
   kind: 'terminal'
@@ -247,6 +290,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     runs: [],
     editor: null,
   }
+  // 창 크기나 폰의 선택 칸이 바뀌어 화면을 다시 그려도 초안은 탭이 닫힐 때까지 메모리에만 둔다.
+  const paneMemory = new Map<string, PaneMemory>()
   const listeners = new Set<() => void>()
   const set = (patch: Partial<PitterState>) => {
     const before = state
@@ -259,6 +304,10 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       before.activeTabId !== state.activeTabId
     )
       layout?.save(state)
+    if (before.tabs !== state.tabs && paneMemory.size) {
+      const kept = new Set(state.tabs.flatMap((t) => (t.kind === 'terminal' ? t.panes.map(paneKey) : [])))
+      for (const key of paneMemory.keys()) if (!kept.has(key)) paneMemory.delete(key)
+    }
     for (const l of listeners) l()
   }
   const terminalListeners = new Set<(m: ServerMessage) => void>()
@@ -754,6 +803,20 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       set({
         tabs: state.tabs.map((t) => (t.id === tabId && t.kind === 'terminal' ? { ...t, shown: paneKey(pane) } : t)),
       }),
+    terminalMemory: (pane: Pick<Pane, 'terminalId' | 'hostId'>): PaneMemory => {
+      const key = paneKey(pane)
+      const current = paneMemory.get(key)
+      if (current) return current
+      const memory = new PaneMemory()
+      paneMemory.set(key, memory)
+      return memory
+    },
+    setPaneChat: (pane: Pick<Pane, 'hostId' | 'terminalId'>, chat: ChatIdentity | undefined) => {
+      const tab = findTab(pane.hostId, pane.terminalId)
+      if (tab?.kind !== 'terminal') return
+      const panes = tab.panes.map((p) => (paneKey(p) === paneKey(pane) ? { ...p, chat } : p))
+      set({ tabs: state.tabs.map((t) => (t === tab ? { ...tab, panes } : t)) })
+    },
     togglePaneZoom: (tabId: string) =>
       set({
         tabs: state.tabs.map((t) =>

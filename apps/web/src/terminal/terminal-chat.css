@@ -1,20 +1,47 @@
+/* Orca의 pane-title-split-trigger처럼 첫 줄을 덜 가리도록 아이콘 뒤만 채운다. */
 .kr .terminal-switch {
   position: absolute;
-  top: 6px;
-  right: 12px;
+  top: 0;
+  right: 8px;
   z-index: 2;
-  width: 30px;
-  height: 30px;
+  width: 18px;
+  height: 24px;
+  padding: 0;
   display: grid;
   place-items: center;
-  color: var(--text2);
-  background: var(--panel);
-  border: 1px solid var(--line2);
+  color: color-mix(in srgb, var(--text) 60%, transparent);
+  background: transparent;
   border-radius: 8px;
 }
-.kr .terminal-switch:hover {
-  background: var(--hover);
+.kr .terminal-switch::before {
+  content: '';
+  position: absolute;
+  width: 23px;
+  height: 23px;
+  background: radial-gradient(
+    circle,
+    var(--bg) 0 44%,
+    color-mix(in srgb, var(--bg) 74%, transparent) 62%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+.kr .terminal-switch svg {
+  position: relative;
+  stroke-width: 2.75px;
+}
+.kr .terminal-switch:hover,
+.kr .terminal-switch:focus-visible {
   color: var(--text);
+}
+.kr .terminal-switch[data-mobile] {
+  width: 44px;
+  height: 44px;
+  right: 0;
+}
+.kr .terminal-switch[data-mobile]::before {
+  width: 32px;
+  height: 32px;
 }
 .terminal-chat {
   position: absolute;

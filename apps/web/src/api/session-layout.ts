@@ -1,10 +1,17 @@
 import { restoreLayout, type Layout as SplitLayout } from '../terminal/pane-layout.js'
-import type { PitterState, Tab, WorktreeRef } from './store.js'
+import type { ChatIdentity, PitterState, Tab, WorktreeRef } from './store.js'
 
 const key = 'pitter.spaces.layout.v1'
 type Saved =
   | { hostId: string; sessionId: string }
-  | { hostId: string; terminals: string[]; sizes: number[]; layout?: SplitLayout; shown?: string }
+  | {
+      hostId: string
+      terminals: string[]
+      chats?: (ChatIdentity & { terminalId: string })[]
+      sizes: number[]
+      layout?: SplitLayout
+      shown?: string
+    }
 type Layout = { tabs: Saved[]; active: number; selected?: WorktreeRef }
 
 function read(storage: Storage): Layout {
@@ -103,7 +110,12 @@ export function sessionLayout(storage: Storage, newId: () => string) {
               )
             )
               return []
-            return [{ hostId, terminalId, title: term.title ?? '' }]
+            const chat = Array.isArray(t.chats) ? t.chats.find((c) => c?.terminalId === terminalId) : undefined
+            const identity =
+              chat && [chat.sessionId, chat.incarnation, chat.agent].every((v) => typeof v === 'string' && v.length > 0)
+                ? { chat: { sessionId: chat.sessionId, incarnation: chat.incarnation, agent: chat.agent } }
+                : {}
+            return [{ hostId, terminalId, title: term.title ?? '', ...identity }]
           })
           if (!panes.length) continue
           pending.delete(i)
@@ -134,11 +146,24 @@ export function sessionLayout(storage: Storage, newId: () => string) {
         let tab: Saved
         if (t.kind === 'agent' && t.sessionId) tab = { hostId: t.hostId, sessionId: t.sessionId }
         else if (t.kind === 'terminal' && t.panes[0]) {
+          const chats = t.panes.flatMap((p) =>
+            p.chat
+              ? [
+                  {
+                    terminalId: p.terminalId,
+                    sessionId: p.chat.sessionId,
+                    incarnation: p.chat.incarnation,
+                    agent: p.chat.agent,
+                  },
+                ]
+              : [],
+          )
           const selected = t.panes.find((p) => p.hostId + '\u0000' + p.terminalId === t.shown)
           tab = {
             hostId: t.panes[0].hostId,
             terminals: t.panes.map((p) => p.terminalId),
             sizes: t.sizes,
+            ...(chats.length ? { chats } : {}),
             ...(t.layout ? { layout: t.layout } : {}),
             ...(selected ? { shown: selected.terminalId } : {}),
           }

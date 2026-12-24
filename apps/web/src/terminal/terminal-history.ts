@@ -1,6 +1,7 @@
+import type { ChatIdentity } from '../api/store.js'
 import type { TerminalConversation } from '@pitter/protocol'
 
-export function sameTerminal(a: TerminalConversation | null, b: TerminalConversation | null) {
+export function sameTerminal(a: ChatIdentity | null | undefined, b: ChatIdentity | null | undefined) {
   return !!a && !!b && a.sessionId === b.sessionId && a.incarnation === b.incarnation && a.agent === b.agent
 }
 

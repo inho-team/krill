@@ -11,7 +11,7 @@ import { engineOf } from '../agent/EngineMark.js'
 import { Transcript } from '../agent/Transcript.js'
 import { useStick } from '../agent/use-stick.js'
 import { useI18n } from '../i18n/index.js'
-import { TerminalIcon } from '../theme/icons.js'
+import { MessagesSquare, SquareTerminal } from 'lucide-react'
 import { sameTerminal as same, mergeTerminalPage } from './terminal-history.js'
 import './terminal-chat.css'
 
@@ -19,7 +19,8 @@ import './terminal-chat.css'
 export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean, offline: boolean) {
   const { hostId, terminalId } = pane
   const [target, setTarget] = useState<TerminalConversation | null>(null)
-  const [open, setOpen] = useState(false)
+  const memory = store.terminalMemory(pane)
+  const open = same(pane.chat, target)
   const [view, setView] = useState<TerminalConversation | null>(null)
   const [problem, setProblem] = useState<'changed' | 'readFailed' | null>(null)
   const [cursor, setCursor] = useState<{ source: string; beforeOffset: number }>()
@@ -29,7 +30,20 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
   const [failed, setFailed] = useState<false | 'upload' | 'delivery'>(false)
   const draft = useComposerDraft()
   const { setText, setFiles, setReply } = draft
-  const sendingRef = useRef(false)
+  useLayoutEffect(() => {
+    if (!target) return
+    if (!draft.text && !draft.files.length && !draft.reply) {
+      memory.saveDraft()
+      return
+    }
+    const { sessionId, incarnation, agent } = target
+    memory.saveDraft({
+      identity: { sessionId, incarnation, agent },
+      text: draft.text,
+      files: draft.files,
+      reply: draft.reply,
+    })
+  }, [memory, target, draft.text, draft.files, draft.reply])
   const mounted = useRef(false)
   useEffect(() => {
     mounted.current = true
@@ -99,6 +113,11 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     let timer: ReturnType<typeof setTimeout>
     let checked = 0
     const poll = async () => {
+      // 다른 칸을 보는 동안 보낸 요청이 끝나야 초안을 다시 열 수 있다.
+      if (!open && memory.pending) {
+        await memory.pending
+        if (cancelled) return
+      }
       if (!document.hidden && (cursor || !live.current || Date.now() - checked >= 15000)) {
         checked = Date.now()
         const at = received.current
@@ -139,12 +158,16 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
             }
             setProblem(null)
           } else if (!same(result, target) && (result || target)) {
+            // 새로 열린 칸이면 서버가 확인한 같은 실행의 초안과 보기만 이어 간다.
+            if (result && pane.chat && !same(result, pane.chat)) store.setPaneChat({ hostId, terminalId }, undefined)
+            const saved = same(result, memory.draft?.identity) ? memory.draft : undefined
             setTarget(result)
             setView(null)
-            setText('')
-            setFiles([])
-            setReply(undefined)
-            setFailed(false)
+            setText(saved?.text ?? '')
+            setFiles(saved?.files ?? [])
+            setReply(saved?.reply)
+            if (result && !same(result, memory.uncertain)) memory.markUncertain()
+            setFailed(same(result, memory.uncertain) ? 'delivery' : false)
             return
           }
         } catch {
@@ -175,6 +198,8 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     revision,
     cursor,
     requireNative,
+    pane.chat,
+    memory,
     setText,
     setFiles,
     setReply,
@@ -195,14 +220,15 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     !!problem ||
     sending ||
     view.status === 'attention'
-  const send = async (text: string, files: File[]) => {
-    if (!target || !open || blocked || sendingRef.current || (!text.trim() && !files.length)) return false
-    sendingRef.current = true
+  const send = async (text: string, files: File[], fromComposer = false) => {
+    if (!target || !open || blocked || memory.pending || (!text.trim() && !files.length)) return false
+    const outgoing = fromComposer ? memory.draft : undefined
+    const done = memory.beginSend()
     setSending(true)
     setFailed(false)
     const finish =
       target.agent === 'claude' && !files.length && /^\/model\s+\S+$/.test(text.trim())
-        ? observeModel(() => setOpen(false))
+        ? observeModel(() => store.setPaneChat(requestPane, undefined))
         : undefined
     let requested = false
     let accepted = false
@@ -221,14 +247,19 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
         return false
       }
       accepted = true
+      if (outgoing && outgoing === memory.draft) memory.saveDraft()
       refresh((n) => n + 1)
       return true
     } catch {
+      if (requested) {
+        const { sessionId, incarnation, agent } = target
+        memory.markUncertain({ sessionId, incarnation, agent })
+      }
       setFailed(requested ? 'delivery' : 'upload')
       return false
     } finally {
       finish?.(accepted)
-      sendingRef.current = false
+      done()
       setSending(false)
     }
   }
@@ -239,6 +270,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
   const claude = target?.agent === 'claude' && !!target.commands?.some((c) => c.name === 'model' && c.opensInTerminal)
   const models = useClaudeModels(store, hostId, claude ? worktreeId : undefined)
   return {
+    memory,
     claude,
     models,
     worktreeId,
@@ -270,8 +302,11 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     toggle: () => {
       setCursor(undefined)
       setHistoryFailed(false)
-      setOpen(!open)
+      if (!target) return
+      const { sessionId, incarnation, agent } = target
+      store.setPaneChat(requestPane, open ? undefined : { sessionId, incarnation, agent })
       if (!open) {
+        memory.markUncertain()
         setProblem(null)
         setView((prev) => (prev?.source ? prev : null))
         setFailed(false)
@@ -349,10 +384,16 @@ export function TerminalChat({
   useLayoutEffect(() => {
     if (open) stick.settle()
   }, [open, stick, view])
+  const switchButton = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    if (!target || (!open && chat.offline)) return
+    const action = { open, disabled: chat.sending, run: () => switchButton.current?.click() }
+    return chat.memory.registerSwitch(action)
+  }, [target, open, chat.offline, chat.sending, chat.memory])
   if (!target || (!open && chat.offline)) return null
   const label = t(open ? 'term.toTerminal' : 'term.toChat')
   const send = (text: string, files: File[]) =>
-    chat.send(text, files).then((ok) => {
+    chat.send(text, files, true).then((ok) => {
       if (ok && !files.length && target.commands?.some((c) => c.opensInTerminal && text.trim() === '/' + c.name)) {
         const focused = scroller.current?.closest('.terminal-chat')?.contains(document.activeElement)
         draft.setText('')
@@ -419,6 +460,8 @@ export function TerminalChat({
   return (
     <>
       <button
+        ref={switchButton}
+        data-mobile={mobile || undefined}
         className="terminal-switch"
         disabled={chat.sending}
         type="button"
@@ -436,19 +479,9 @@ export function TerminalChat({
         }}
       >
         {open ? (
-          <TerminalIcon />
+          <SquareTerminal aria-hidden size={mobile ? 18 : 12} />
         ) : (
-          <svg
-            viewBox="0 0 24 24"
-            width="16"
-            height="16"
-            stroke="currentColor"
-            strokeWidth="2"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path strokeLinejoin="round" d="M5 4h14q2 0 2 2v10q0 2-2 2H9l-6 4V6q0-2 2-2Z" />
-          </svg>
+          <MessagesSquare aria-hidden size={mobile ? 18 : 12} />
         )}
       </button>
       {open && (

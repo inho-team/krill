@@ -49,8 +49,8 @@ type Boot =
   { kind: 'loading' } | { kind: 'pair' } | { kind: 'offline' } | { kind: 'ready'; store: PitterStore; who: WhoAmI }
 
 function layoutStorage(who: WhoAmI) {
-  if (mock) return undefined
   try {
+    if (mock) return params.get('restore') === '1' ? window.sessionStorage : undefined
     return who.kind === 'local' ? window.localStorage : window.sessionStorage
   } catch {
     return undefined
