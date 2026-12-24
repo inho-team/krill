@@ -243,7 +243,7 @@ test('화면 전용 데몬만 있고 orca가 꺼져 있으면 데몬이 없을 �
 
 test('서버를 다시 켠 직후 데몬에 닿지 않아도 화면 전용 기기의 새 터미널은 orca가 만든다', async () => {
   const { daemon, daemons, hosts, store, fake, id } = await setup({}, true, SCREEN_ONLY)
-  expect(store.listDocs('daemon')).toEqual([expect.objectContaining({ terminals: false })])
+  expect(store.daemons.list()).toEqual([expect.objectContaining({ terminals: false })])
   await daemon.stop()
   daemons.stop()
   const again = new DaemonLinks(store, () => undefined)
@@ -258,10 +258,10 @@ test('서버를 다시 켠 직후 데몬에 닿지 않아도 화면 전용 기�
 
 test('데몬이 터미널을 다시 맡겠다고 알리면 저장한 값을 지운다', async () => {
   const { daemon, daemons, store, terminals, id } = await setup({}, true, SCREEN_ONLY)
-  expect(store.listDocs('daemon')[0]).toMatchObject({ terminals: false })
+  expect(store.daemons.list()[0]).toMatchObject({ terminals: false })
   daemon.state.terminals = undefined
   daemon.drop()
   await until(() => expect(daemons.get(id)!.terminals).toBe(true))
-  expect(store.listDocs('daemon')[0]).not.toHaveProperty('terminals')
+  expect(store.daemons.list()[0]).not.toHaveProperty('terminals')
   expect(await terminals.open(id, 'wt-1')).toBe('krill:s1')
 })

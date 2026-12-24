@@ -17,6 +17,8 @@ export const RAIL_WIDTH = 48
 type Props = {
   /** 지금 왼쪽에 보이는 패널. 서랍이 닫혀 있으면 없다. */
   panel: 'spaces' | 'agents' | undefined
+  channels?: boolean
+  toggleChannels?(): void
   needsYou: number
   onPanel(panel: 'spaces' | 'agents'): void
   onNeedsYou(): void
@@ -36,7 +38,20 @@ export function AppRail(p: Props) {
       {/* 맥에서는 신호등이 놓이는 줄이다. 그 밖에서는 높이가 0이다. */}
       <div className="rail-lights" />
       <div className="rail-items">
-        <RailButton label={t('left.spaces')} on={p.panel === 'spaces'} onClick={() => p.onPanel('spaces')}>
+        {p.toggleChannels && (
+          <RailButton
+            label={t(p.channels ? 'channel.classic' : 'channel.open')}
+            on={!!p.channels}
+            onClick={p.toggleChannels}
+          >
+            <b style={{ fontSize: 22 }}>#</b>
+          </RailButton>
+        )}
+        <RailButton
+          label={t(p.channels ? 'channel.channels' : 'left.spaces')}
+          on={p.panel === 'spaces'}
+          onClick={() => p.onPanel('spaces')}
+        >
           <LayersIcon size={20} stroke={1.75} />
         </RailButton>
         <RailButton label={t('left.agents')} on={p.panel === 'agents'} onClick={() => p.onPanel('agents')}>

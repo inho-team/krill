@@ -1,0 +1,150 @@
+.bot-tools {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.bot-tools > small,
+.bot-tool-body small {
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.bot-tool {
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  min-width: 0;
+}
+.kr .bot-tool-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 8px;
+  width: 100%;
+  padding: 10px;
+  text-align: left;
+  border-radius: 8px;
+}
+.bot-tool-head:hover {
+  background: var(--hover);
+}
+.bot-tool-head span {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.bot-tool-head small {
+  grid-column: 1/-1;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.bot-tool-state {
+  font-style: normal;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--hover);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.bot-tool-state.pending {
+  background: var(--tagpurple);
+  color: var(--purple);
+}
+.bot-tool-body {
+  display: grid;
+  gap: 8px;
+  padding: 0 10px 10px;
+  min-width: 0;
+}
+.bot-tool-versions,
+.bot-tool-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.kr .bot-tool-versions button,
+.kr .bot-tool-actions button {
+  padding: 5px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--line2);
+  font-size: 12px;
+}
+.kr .bot-tool-versions button[aria-pressed='true'] {
+  border-color: var(--purple);
+  color: var(--purple);
+}
+.kr .bot-tool-actions button.primary {
+  background: var(--purple);
+  border-color: var(--purple);
+  color: #fff;
+}
+.kr .bot-tool-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.bot-tool-actions small {
+  flex-basis: 100%;
+}
+.bot-tool-actions input {
+  flex: 1 1 160px;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+.bot-tool-run {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.bot-tool-body details {
+  min-width: 0;
+}
+.bot-tool-body summary {
+  cursor: pointer;
+  font-size: 12px;
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+.bot-tool-body summary i {
+  font-style: normal;
+  margin-left: 6px;
+  color: var(--purple);
+}
+.bot-tool-body pre {
+  margin: 4px 0 0;
+  padding: 8px;
+  max-height: 260px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  tab-size: 2;
+}
+.bot-tool-diff span {
+  display: block;
+  white-space: pre;
+}
+.bot-tool-diff .add {
+  background: color-mix(in srgb, #2ea043 22%, transparent);
+}
+.bot-tool-diff .del {
+  background: color-mix(in srgb, #f85149 22%, transparent);
+}
+.bot-tool-diff .fold {
+  color: var(--muted);
+}
+.ch-row .tool-wait {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--purple);
+  flex: none;
+}
