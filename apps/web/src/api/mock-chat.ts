@@ -199,6 +199,7 @@ const queue: AgentQueue = {
     queued('m4', '마지막으로 커밋해 줘', { state: 'returned', held: true }),
   ],
   paused: false,
+  movable: true,
 }
 
 export function mockChat(kind: string | null): MockChat | undefined {

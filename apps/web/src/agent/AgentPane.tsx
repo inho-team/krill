@@ -4,7 +4,7 @@ import { usePitter, type AgentTab, type AgentView, type PitterStore } from '../a
 import { ChatComputer } from '../computer/ChatComputer.js'
 import { useI18n } from '../i18n/index.js'
 import { AgentItems, type VisualSource } from './AgentItems.js'
-import { AssistantScope, assistantMessage, visibleRequest, type Target } from './Assistant.js'
+import { visibleRequest } from './Assistant.js'
 import { Composer, type ComposerHandle } from './Composer.js'
 import { engineOf } from './EngineMark.js'
 import { ModelMenu } from './ModelMenu.js'
@@ -26,18 +26,6 @@ export function AgentPane({
   mobile?: boolean
 }) {
   const { t } = useI18n()
-  const [target, setTarget] = useState<Target>()
-  const invalidTarget = usePitter(
-    store,
-    (s) =>
-      !!target &&
-      (!s.hosts.some((h) => h.id === target.hostId && h.state === 'connected') ||
-        !s.trees[target.hostId]?.some((r) => r.worktrees.some((w) => w.id === target.worktreeId)) ||
-        (!!target.sessionId &&
-          !s.agents[target.hostId]?.some(
-            (x) => x.worktreeId === target.worktreeId && x.sessionId === target.sessionId,
-          ))),
-  )
   const [view, setView] = useState<AgentView>({ items: [], working: false })
   const [ended, setEnded] = useState<string | undefined>()
   const [menu, setMenu] = useState<'model' | 'permission' | null>(null)
@@ -144,11 +132,11 @@ export function AgentPane({
       className="chat"
       style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
     >
-      {tab.assistant && <AssistantScope store={store} target={target} onChange={setTarget} />}
       <div
         ref={scroller}
         onScroll={stick.onScroll}
-        style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowAnchor: 'none' }}
+        // relative가 없으면 안의 absolute 요소가 이 칸을 벗어나 앱 전체를 밀어 올린다.
+        style={{ position: 'relative', flex: 1, minHeight: 0, overflowY: 'auto', overflowAnchor: 'none' }}
       >
         <div
           ref={log}
@@ -216,7 +204,7 @@ export function AgentPane({
         fixedModel={!!tab.assistant && !sessionId}
         agentName={tab.assistant ? t('assistant.name') : tab.memberId ? tab.title : engineOf(tab.agent).name}
         working={!offline && !ended && view.working}
-        busy={invalidTarget || offline || !!ended || tab.pendingText !== undefined}
+        busy={offline || !!ended || tab.pendingText !== undefined}
         {...(view.contextPercent !== undefined ? { contextPercent: view.contextPercent } : {})}
         {...(model?.label || modelId ? { modelLabel: model?.label ?? modelId } : {})}
         {...(effort ? { effortLabel: effort } : {})}
@@ -257,7 +245,7 @@ export function AgentPane({
         compact={mobile}
         onSend={(text, files) => {
           stick.follow()
-          return store.sendAgent(tab.id, tab.assistant ? assistantMessage(text, target) : text, files)
+          return store.sendAgent(tab.id, text, files)
         }}
         onStop={() => store.stopAgent(tab.id)}
       />

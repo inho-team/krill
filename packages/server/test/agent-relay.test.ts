@@ -131,7 +131,11 @@ const card = (id: string, text = id) => ({
 const QUEUE = ['agent-session.subscribe-installs-host.v1', 'agent-session.queued-messages.v2']
 
 test('대기열 칸이 없는 프레임은 대기열을 지우지 않고, 새로 붙은 화면도 지금 대기열을 받는다', async () => {
-  const { fake, relay } = setup([...QUEUE, 'agent-session.queued-message-edit.v1'])
+  const { fake, relay } = setup([
+    ...QUEUE,
+    'agent-session.queued-message-edit.v1',
+    'agent-session.queued-message-reorder.v1',
+  ])
   const a = viewer()
   await relay.attach(a, 'h', 's1')
   const sink = fake.agentStreams[0]!.sink
@@ -139,7 +143,7 @@ test('대기열 칸이 없는 프레임은 대기열을 지우지 않고, 새로
   sink.onBatch({ items: [], removed: [], queue: { cards: [card('m1')], paused: false } })
   sink.onBatch({ items: [it('x', 0)], removed: [] })
   const { tail: _, ...shown } = card('m1')
-  expect(a.got[1]).toMatchObject({ queue: { messages: [shown], paused: false } })
+  expect(a.got[1]).toMatchObject({ queue: { messages: [shown], paused: false, movable: true } })
   expect(a.got[2]).not.toHaveProperty('queue')
   const late = viewer()
   await relay.attach(late, 'h', 's1')
@@ -158,6 +162,7 @@ test('고친 글에는 첨부 참조를 다시 붙이고, 없어진 메시지는
     queue: { cards: [card('m1')], paused: true },
   })
   // 고치기를 모르는 기기다.
+  expect(a.got[0]).not.toHaveProperty('queue.movable')
   expect(a.got[0]).toMatchObject({ queue: { messages: [{ editable: false }], paused: true } })
   await relay.changeQueue('h', 's1', { op: 'edit', messageId: 'm1', version: 'v-m1', text: '새 글' })
   expect(fake.agentCalls.at(-1)).toEqual({

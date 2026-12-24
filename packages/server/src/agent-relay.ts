@@ -41,6 +41,7 @@ export type AgentRelayOptions = {
 const key = (hostId: string, sessionId: string) => `${hostId}\u0000${sessionId}`
 const QUEUES = 'agent-session.queued-messages.v2'
 const QUEUE_EDITS = 'agent-session.queued-message-edit.v1'
+const QUEUE_MOVES = 'agent-session.queued-message-reorder.v1'
 const INSTALLS_HOST = 'agent-session.subscribe-installs-host.v1'
 
 function endReason(why: TerminalEnd): string {
@@ -139,12 +140,11 @@ export class AgentRelay {
     await this.opts.deps.changeQueue(this.opts.connection(hostId), sessionId, e?.fence ?? 0, a)
   }
 
-  /** 화면에 보낼 대기열. 고치기를 모르는 기기에서는 고칠 수 없다고 한다. */
+  /** 화면에 보낼 대기열. 기기가 모르는 고치기와 순서 바꾸기는 할 수 없다고 한다. */
   private queueOf(hostId: string, state: QueueState) {
-    const q = publicQueue(state)
-    return this.opts.capabilities(hostId).includes(QUEUE_EDITS)
-      ? q
-      : { ...q, messages: q.messages.map((m) => ({ ...m, editable: false })) }
+    const can = this.opts.capabilities(hostId)
+    const q = { ...publicQueue(state), ...(can.includes(QUEUE_MOVES) ? { movable: true } : {}) }
+    return can.includes(QUEUE_EDITS) ? q : { ...q, messages: q.messages.map((m) => ({ ...m, editable: false })) }
   }
 
   private snapshot(e: Entry) {

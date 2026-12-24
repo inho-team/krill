@@ -788,19 +788,21 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       }
       if (m.type === 'agent.queue' && queue) {
         const a = m.action
-        queue =
-          a.op === 'resume'
-            ? { ...queue, paused: false }
-            : {
-                ...queue,
-                messages: queue.messages.flatMap((x) =>
-                  x.id !== a.messageId
-                    ? [x]
-                    : a.op === 'edit'
-                      ? [{ ...x, text: a.text, version: `${x.version}+` }]
-                      : [],
-                ),
-              }
+        if (a.op === 'resume') queue = { ...queue, paused: false }
+        else if (a.op === 'edit')
+          queue = {
+            ...queue,
+            messages: queue.messages.map((x) =>
+              x.id === a.messageId ? { ...x, text: a.text, version: `${x.version}+` } : x,
+            ),
+          }
+        else {
+          const messages = queue.messages.filter((x) => x.id !== a.messageId)
+          const moving = queue.messages.find((x) => x.id === a.messageId)
+          if (a.op === 'move' && moving)
+            messages.splice(messages.findIndex((x) => x.id === a.anchorId) + (a.side === 'after' ? 1 : 0), 0, moving)
+          queue = { ...queue, messages }
+        }
         emit({ v: 1, type: 'agent.done', reqId: m.reqId })
         emit({ v: 1, type: 'agent.items', hostId: m.hostId, sessionId: m.sessionId, items: [], removed: [], queue })
       }

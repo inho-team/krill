@@ -158,6 +158,47 @@ for (const width of [390, 820, 1440])
     await shot('queue-typing')
   })
 
+test('대기 메시지를 끌거나 화살표 키로 옮긴다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=ko&chat=queue')
+  await openMember(page, 1440)
+  const order = () =>
+    page.locator('[data-queued]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.queued))
+  const grip = (id: string) => page.locator(`[data-queued="${id}"]`).getByRole('button', { name: '순서 바꾸기' })
+  await grip('m1').dragTo(page.locator('[data-queued="m3"]'))
+  await expect.poll(order).toEqual(['m2', 'm3', 'm1'])
+  await grip('m3').focus()
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(order).toEqual(['m3', 'm2', 'm1'])
+  // 자리가 바뀌어도 포커스가 남아 이어서 옮길 수 있다.
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(order).toEqual(['m2', 'm3', 'm1'])
+})
+
+test('작성창은 두 줄에서 시작해 글만큼 커지고 창의 40%에서 멈춘다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=ko&chat=work')
+  await openMember(page, 1440)
+  const box = page.locator('[data-composer] textarea')
+  const height = () => box.evaluate((el) => (el as HTMLElement).offsetHeight)
+  expect(await height()).toBe(42)
+  // 빈 마지막 줄도 센다.
+  await box.fill('하나\n둘\n셋\n')
+  expect(await height()).toBe(84)
+  await expect(page.getByRole('log').locator('[data-item]').last()).toBeInViewport({ ratio: 1 })
+  await box.fill('줄\n'.repeat(80))
+  expect(await height()).toBe(360)
+  await box.press('Enter')
+  await expect(box).toHaveValue('')
+  expect(await height()).toBe(42)
+})
+
+test('채팅이 길어도 앱 화면이 밀리지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 420 })
+  await page.goto('/?mock=1&lang=ko&chat=work')
+  await openMember(page, 1440)
+  await expect(page.locator('[role="log"] .sr-only').first()).toBeAttached()
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBe(0)
+})
+
 test('멈춘 대기열을 이어 보낸다', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 })
   await page.goto('/?mock=1&lang=ko&chat=paused')

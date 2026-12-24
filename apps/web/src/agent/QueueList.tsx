@@ -1,12 +1,24 @@
 import type { AgentQueue, QueueAction, QueuedMessage } from '@pitter/protocol'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { QueueOutcome } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
-import { ArrowUpIcon, CloseIcon, MoreIcon, PencilIcon } from '../theme/icons.js'
+import { ArrowUpIcon, CloseIcon, GripIcon, MoreIcon, PencilIcon } from '../theme/icons.js'
 
 /** 접었을 때 보이는 메시지 수. */
 const FOLDED = 3
+/** 이 목록에서 끈 것만 받는다. 작성창에 놓아도 글로 들어가지 않는다. */
+const DRAG = 'application/x-pitter-queue'
+const orderOf = (list: QueuedMessage[]) => JSON.stringify(list.map((m) => m.id))
 const stateOf = (m: QueuedMessage) => `${m.version}/${m.state}/${m.held}`
+
+type Side = 'before' | 'after'
+/** 목록에서 id를 anchor 옆으로 옮긴 순서. 자리가 그대로면 undefined다. */
+function movedOrder(ids: string[], id: string, side: Side, anchor: string): string[] | undefined {
+  if (id === anchor || !ids.includes(id) || !ids.includes(anchor)) return
+  const next = ids.filter((x) => x !== id)
+  next.splice(next.indexOf(anchor) + (side === 'after' ? 1 : 0), 0, id)
+  return next.every((x, i) => x === ids[i]) ? undefined : next
+}
 
 type Edit = { id: string; version: string; was: string; text: string; saving: boolean }
 
@@ -37,7 +49,29 @@ export function QueueList({
   const [pressed, setPressed] = useState<Record<string, string>>({})
   const [unknown, setUnknown] = useState<string>()
   const [resuming, setResuming] = useState(false)
-  const { messages, paused } = queue
+  /** 옮긴 뒤 기기가 새 목록을 줄 때까지 보일 순서. base가 지금 목록과 다르면 버린다. */
+  const [moved, setMoved] = useState<{ base: string; ids: string[] }>()
+  const [moving, setMoving] = useState(false)
+  const [said, setSaid] = useState('')
+  const [drag, setDrag] = useState<string>()
+  const [drop, setDrop] = useState<{ id: string; side: Side }>()
+  /** 키보드로 옮긴 손잡이. DOM에서 자리가 바뀌면 포커스를 잃으므로 다시 준다. */
+  const refocus = useRef<string>(undefined)
+  const root = useRef<HTMLElement>(null)
+  const { paused } = queue
+
+  if (moved && moved.base !== orderOf(queue.messages)) setMoved(undefined)
+  const messages = moved ? moved.ids.flatMap((id) => queue.messages.find((m) => m.id === id) ?? []) : queue.messages
+  const order = orderOf(messages)
+  useLayoutEffect(() => {
+    const id = refocus.current
+    if (!id) return
+    refocus.current = undefined
+    const card = [...(root.current?.querySelectorAll<HTMLElement>('[data-queued]') ?? [])].find(
+      (el) => el.dataset.queued === id,
+    )
+    card?.querySelector<HTMLElement>('.queue-grip')?.focus()
+  }, [order, open])
 
   if (!paused && resuming) setResuming(false)
   // 고치는 사이 메시지가 전달되면 쓰던 글을 버리지 않는다. 저장 중이면 그 결과를 보고 정한다.
@@ -60,6 +94,26 @@ export function QueueList({
     setPressed((p) => ({ ...p, [m.id]: '' }))
     if (got === 'unknown') setUnknown(m.id)
     if (got === 'gone') onNote(t('queue.gone'))
+  }
+  const move = async (id: string, side: Side, anchorId: string) => {
+    const ids = messages.map((m) => m.id)
+    const next = movedOrder(ids, id, side, anchorId)
+    if (!next || moving || disabled) return
+    const at = next.indexOf(id)
+    // 접힌 곳으로 옮기면 펼쳐서 옮긴 메시지를 계속 보인다.
+    if (at >= FOLDED) setOpen(true)
+    setUnknown(undefined)
+    setMoving(true)
+    setMoved({ base: orderOf(queue.messages), ids: next })
+    setSaid(t('queue.movedTo', { n: at + 1, total: next.length }))
+    const got = await onAction({ op: 'move', messageId: id, side, anchorId })
+    setMoving(false)
+    if (got === 'done') return
+    setMoved(undefined)
+    setSaid('')
+    if (got === 'unknown') setUnknown(id)
+    if (got === 'gone') onNote(t('queue.gone'))
+    if (got === 'changed') onNote(t('queue.moveChanged'))
   }
   const save = async (m: QueuedMessage, e: Edit) => {
     const shown = visible(m.text)
@@ -92,9 +146,17 @@ export function QueueList({
   const small = { fontSize: 12, lineHeight: 1.45, color: 'var(--muted)' } as const
   return (
     <section
+      ref={root}
       data-queue
       aria-label={t('queue.title', { n: messages.length })}
-      style={{ padding: '4px 16px 0', maxWidth: 768, width: '100%', margin: '0 auto', boxSizing: 'border-box' }}
+      style={{
+        position: 'relative',
+        padding: '4px 16px 0',
+        maxWidth: 768,
+        width: '100%',
+        margin: '0 auto',
+        boxSizing: 'border-box',
+      }}
     >
       <div style={{ ...small, display: 'flex', alignItems: 'center', gap: 8, padding: '0 5px 4px' }}>
         <span style={{ flex: 1, minWidth: 0 }}>
@@ -112,8 +174,12 @@ export function QueueList({
           </Action>
         )}
       </div>
+      <span role="status" className="sr-only">
+        {said}
+      </span>
       <ul
         style={{
+          position: 'relative',
           listStyle: 'none',
           margin: 0,
           padding: 0,
@@ -128,15 +194,23 @@ export function QueueList({
           const e = edit?.id === m.id ? edit : undefined
           const waiting = pressed[m.id] === stateOf(m)
           const locked = disabled || waiting
+          const grip = !mobile && !e && !!queue.movable && messages.length > 1
+          const at = messages.indexOf(m)
+          const mark = drop?.id === m.id && drag !== m.id ? drop.side : undefined
           const actions = (
             <>
-              <Action mobile={mobile} disabled={locked} onClick={() => void press(m, 'send')}>
-                <ArrowUpIcon size={13} />
+              <Action
+                mobile={mobile}
+                icon={<ArrowUpIcon size={13} />}
+                disabled={locked}
+                onClick={() => void press(m, 'send')}
+              >
                 {t('queue.send')}
               </Action>
               {m.editable && (
                 <Action
                   mobile={mobile}
+                  icon={<PencilIcon size={13} />}
                   disabled={locked || !!edit}
                   onClick={() => {
                     const text = visible(m.text)
@@ -144,12 +218,15 @@ export function QueueList({
                     setEdit({ id: m.id, version: m.version, was: text, text, saving: false })
                   }}
                 >
-                  <PencilIcon size={13} />
                   {t('queue.edit')}
                 </Action>
               )}
-              <Action mobile={mobile} disabled={locked} onClick={() => void press(m, 'remove')}>
-                <CloseIcon size={11} />
+              <Action
+                mobile={mobile}
+                icon={<CloseIcon size={11} />}
+                disabled={locked}
+                onClick={() => void press(m, 'remove')}
+              >
                 {t('queue.remove')}
               </Action>
             </>
@@ -159,12 +236,27 @@ export function QueueList({
               key={m.id}
               data-queued={m.id}
               aria-busy={waiting || e?.saving || undefined}
+              onDragOver={(ev) => {
+                if (!drag || !ev.dataTransfer.types.includes(DRAG)) return
+                ev.preventDefault()
+                const box = ev.currentTarget.getBoundingClientRect()
+                const side = ev.clientY < box.top + box.height / 2 ? 'before' : 'after'
+                if (drop?.id !== m.id || drop.side !== side) setDrop({ id: m.id, side })
+              }}
+              onDrop={(ev) => {
+                if (!drag || !drop) return
+                ev.preventDefault()
+                setDrag(undefined)
+                setDrop(undefined)
+                void move(drag, drop.side, drop.id)
+              }}
               style={{
                 border: `1px solid ${m.held ? 'var(--amberline)' : 'var(--line2)'}`,
                 borderRadius: 10,
                 padding: '7px 8px 7px 12px',
                 background: 'var(--surface)',
-                opacity: waiting ? 0.55 : 1,
+                boxShadow: mark ? `0 ${mark === 'before' ? -3 : 3}px 0 -1px var(--accent)` : undefined,
+                opacity: waiting || drag === m.id ? 0.55 : 1,
                 flex: 'none',
               }}
             >
@@ -179,6 +271,48 @@ export function QueueList({
                 />
               ) : (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {grip && (
+                    <button
+                      className="queue-grip"
+                      aria-label={t('queue.move')}
+                      title={t('queue.moveTip')}
+                      // disabled로 막으면 옮기는 동안 포커스를 잃는다. 막는 일은 move가 한다.
+                      aria-disabled={locked || moving || undefined}
+                      draggable={!locked && !moving}
+                      onDragStart={(ev) => {
+                        ev.dataTransfer.setData(DRAG, m.id)
+                        ev.dataTransfer.effectAllowed = 'move'
+                        const card = ev.currentTarget.closest('li')
+                        if (card) ev.dataTransfer.setDragImage(card, 12, 12)
+                        setDrag(m.id)
+                      }}
+                      onDragEnd={() => {
+                        setDrag(undefined)
+                        setDrop(undefined)
+                      }}
+                      onKeyDown={(ev) => {
+                        if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return
+                        ev.preventDefault()
+                        const up = ev.key === 'ArrowUp'
+                        const next = messages[at + (up ? -1 : 1)]
+                        if (!next || locked || moving) return
+                        refocus.current = m.id
+                        void move(m.id, up ? 'before' : 'after', next.id)
+                      }}
+                      style={{
+                        width: 18,
+                        height: 26,
+                        flex: 'none',
+                        margin: '0 -4px 0 -8px',
+                        display: 'grid',
+                        placeItems: 'center',
+                        borderRadius: 5,
+                        color: 'var(--muted)',
+                      }}
+                    >
+                      <GripIcon size={14} />
+                    </button>
+                  )}
                   <div style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.45, overflowWrap: 'anywhere' }}>
                     <span
                       style={{
@@ -266,18 +400,31 @@ function Editor(p: {
   )
 }
 
-function Action(p: { mobile: boolean; primary?: boolean; disabled?: boolean; onClick(): void; children: ReactNode }) {
+function Action(p: {
+  mobile: boolean
+  /** 데스크톱에서는 그림만 보이고, 글은 이름과 툴팁이 된다. */
+  icon?: ReactNode
+  primary?: boolean
+  disabled?: boolean
+  onClick(): void
+  children: ReactNode
+}) {
+  const bare = !p.mobile && p.icon && typeof p.children === 'string' ? p.children : undefined
   return (
     <button
       disabled={p.disabled}
       onClick={p.onClick}
+      aria-label={bare}
+      title={bare}
       style={{
         flex: 'none',
         display: 'flex',
         alignItems: 'center',
+        justifyContent: 'center',
         gap: 5,
         height: p.mobile ? 44 : 26,
-        padding: p.mobile ? '0 12px' : '0 8px',
+        width: bare ? 28 : undefined,
+        padding: bare ? 0 : p.mobile ? '0 12px' : '0 8px',
         borderRadius: 7,
         fontSize: p.mobile ? 13.5 : 12,
         whiteSpace: 'nowrap',
@@ -286,7 +433,8 @@ function Action(p: { mobile: boolean; primary?: boolean; disabled?: boolean; onC
         opacity: p.disabled ? 0.45 : 1,
       }}
     >
-      {p.children}
+      {p.icon}
+      {!bare && p.children}
     </button>
   )
 }
