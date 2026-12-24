@@ -1,7 +1,8 @@
-import { SAFE_WRITE_CAPABILITY } from '@pitter/orca-client'
+import { FILE_CHUNK_BYTES, SAFE_WRITE_CAPABILITY } from '@pitter/orca-client'
 import {
   CreateFileRequest,
   DeleteFileRequest,
+  FilePath,
   RenameFileRequest,
   SearchTextRequest,
   WriteFileRequest,
@@ -60,6 +61,68 @@ export function mountWorktreeFileRoutes(app: Hono, hosts: HostsService): void {
         : { ...file, locked: 'update' }
     })
   })
+  // 파일의 바이트를 그대로 준다. 이미지·PDF·영상을 보이고 큰 글의 뒷부분을 읽는 데 쓴다.
+  app.get(`${BASE}/raw`, async (c) => {
+    const [worktree, path] = [c.req.query('worktree'), FilePath.safeParse(c.req.query('path'))]
+    if (!worktree || !path.success) return bad(c, 'worktree와 워크트리 안의 path가 필요하다.')
+    const want = byteRange(c.req.header('range'))
+    if (want === 'bad') return bad(c, 'Range는 bytes 구간 하나만 받는다.')
+    const { signal } = c.req.raw
+    try {
+      const h = hosts.gitFor(c.req.param('id'))
+      const read = (offset: number, length: number) =>
+        h.files.chunk(h.conn, worktree, { path: path.data, offset, length: Math.min(length, FILE_CHUNK_BYTES) }, signal)
+      // 끝에서 센 구간은 크기를 알아야 시작을 정한다.
+      let first = await read(
+        want?.start ?? 0,
+        want?.last !== undefined ? 1 : want?.end === undefined ? FILE_CHUNK_BYTES : want.end - want.start! + 1,
+      )
+      if (!first) return c.json({ code: 'not_found', message: '그 파일이 없다.' } satisfies ApiError, 404)
+      const { size } = first
+      const start = want?.last === undefined ? (want?.start ?? 0) : Math.max(0, size - want.last)
+      if (want?.last !== undefined) first = (await read(start, size - start)) ?? first
+      const end = Math.min(want?.end ?? size - 1, size - 1)
+      const headers = {
+        'content-type': mediaType(path.data),
+        'accept-ranges': 'bytes',
+        'cache-control': 'private, no-store',
+        // SVG나 HTML이 이 서버의 화면처럼 스크립트를 돌리지 못한다.
+        'content-security-policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+        'x-content-type-options': 'nosniff',
+      }
+      if (want && (start >= size || end < start))
+        return c.body(null, 416, { ...headers, 'content-range': `bytes */${size}` })
+      let at = start
+      let next: Uint8Array | undefined = first.bytes
+      const body = new ReadableStream<Uint8Array>({
+        async pull(out) {
+          try {
+            const got = next ?? (await read(at, end - at + 1))?.bytes
+            next = undefined
+            // 읽는 사이 파일이 줄었다. 약속한 길이를 채울 수 없으므로 끊는다.
+            if (!got?.length) return out.error(new Error('읽는 사이 파일이 바뀌었다.'))
+            const part = got.subarray(0, end - at + 1)
+            out.enqueue(part)
+            at += part.length
+            if (at > end) out.close()
+          } catch (e) {
+            out.error(e)
+          }
+        },
+      })
+      return new Response(size === 0 ? null : body, {
+        status: want ? 206 : 200,
+        headers: {
+          ...headers,
+          'content-length': String(size === 0 ? 0 : end - start + 1),
+          ...(want ? { 'content-range': `bytes ${start}-${end}/${size}` } : {}),
+        },
+      })
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
   change('write', 'files.writeIfUnchanged', WriteFileRequest, (h, { worktree, ...a }) =>
     h.files.write(h.conn, worktree, a),
   )
@@ -89,3 +152,41 @@ export function mountWorktreeFileRoutes(app: Hono, hosts: HostsService): void {
     })
   })
 }
+
+/** Range 머리말의 구간 하나. last는 끝에서 센 바이트 수다. 없으면 파일 전체다. */
+export function byteRange(
+  header: string | undefined,
+): { start?: number; end?: number; last?: number } | 'bad' | undefined {
+  if (header === undefined) return undefined
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim())
+  if (!m || (m[1] === '' && m[2] === '')) return 'bad'
+  const [a, b] = [Number(m[1]), Number(m[2])]
+  if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b)) return 'bad'
+  if (m[1] === '') return b > 0 ? { last: b } : 'bad'
+  if (m[2] === '') return { start: a }
+  return b >= a ? { start: a, end: b } : 'bad'
+}
+
+const MEDIA: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  avif: 'image/avif',
+  bmp: 'image/bmp',
+  ico: 'image/x-icon',
+  svg: 'image/svg+xml',
+  pdf: 'application/pdf',
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+}
+/** 화면이 그대로 보일 수 있는 형식만 이름을 준다. 나머지는 내려받는 바이트다. */
+export const mediaType = (path: string): string =>
+  MEDIA[/\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase() ?? ''] ?? 'application/octet-stream'
