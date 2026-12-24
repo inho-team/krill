@@ -8,7 +8,9 @@ import {
   type FoundText,
   type GitAction,
   type GitActionResult,
+  type GitBranch,
   type GitDiff,
+  type GitHistory,
   type GitStatus,
   type TextPage,
   type TreeRepo,
@@ -198,6 +200,17 @@ export function git(doFetch: Fetch, c: Credentials, at: FilePlace) {
     status: (signal?: AbortSignal) => get<GitStatus>(`${base}/status?${query({})}`, 'changes', signal),
     diff: (path: string, staged: boolean, signal?: AbortSignal) =>
       get<GitDiff>(`${base}/diff?${query({ path, ...(staged ? { staged: '1' } : {}) })}`, 'kind', signal),
+    history: (limit: number, signal?: AbortSignal) =>
+      get<GitHistory>(`${base}/history?${query({ limit: String(limit) })}`, 'commits', signal),
+    branches: async (signal?: AbortSignal): Promise<GitBranch[]> => {
+      const v = await call(doFetch, c.origin, `${base}/branches?${query({})}`, {
+        token: c.token,
+        signal,
+        timeoutMs: FIND_MS,
+      })
+      if (!Array.isArray(v)) throw new RequestFailed('refused')
+      return v as GitBranch[]
+    },
     /** 바꾸는 요청은 다시 보내지 않는다. */
     act: async (action: GitAction): Promise<GitActionResult> => {
       const body = { worktree: at.worktreeId, action }
