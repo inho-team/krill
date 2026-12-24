@@ -3,7 +3,7 @@ import { worktreeOf, type PitterStore } from '../api/store.js'
 import { isWideGlyphWrapPadding } from './session-context.js'
 import { linkClick } from './terminal-links.js'
 
-type Target = { path: string; line?: number; column?: number }
+export type FileTarget = { path: string; line?: number; column?: number }
 type Location = { root?: string | undefined; cwd?: string | undefined }
 
 function localPath(value: string) {
@@ -27,7 +27,7 @@ function inside(root: string, path: string) {
 }
 
 // 호스트의 작업 폴더와 OSC 7은 경로 해석에만 사용한다. 파일 API에는 워크트리 안의 상대 경로만 보낸다.
-function relativePath(raw: string, { root, cwd }: Location) {
+export function relativePath(raw: string, { root, cwd }: Location) {
   const path = localPath(raw)
   if (!path || path.startsWith('//') || path.includes('\\')) return
   if (/^(?:[a-z]:)?\//i.test(path)) return root ? inside(root, path) : undefined
@@ -45,7 +45,7 @@ function relativePath(raw: string, { root, cwd }: Location) {
 }
 
 export function fileTargets(text: string, location: Location = {}) {
-  const targets: { text: string; start: number; target: Target }[] = []
+  const targets: { text: string; start: number; target: FileTarget }[] = []
   const tokens = /(?:^|[\s([{])(?:"([^"\r\n]+)"|'([^'\r\n]+)'|`([^`\r\n]+)`|([^\s()[\]{}"'`<>]+))/gu
   for (const m of text.matchAll(tokens)) {
     const quoted = m[1] ?? m[2] ?? m[3]
@@ -83,7 +83,7 @@ export function fileTargets(text: string, location: Location = {}) {
 /** xterm의 한글은 두 칸이고 결합 문자는 한 칸이다. UTF-16 오프셋마다 실제 칸을 기록한다. */
 export function fileProvider(
   term: Terminal,
-  open: (target: Target) => void,
+  open: (target: FileTarget) => void,
   location: () => Location = () => ({}),
 ): ILinkProvider {
   return {

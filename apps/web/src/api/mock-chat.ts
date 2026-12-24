@@ -332,6 +332,19 @@ export function mockChat(kind: string | null): MockChat | undefined {
         { id: 'a' + index, kind: 'assistant', revision: 1, text: 'Answer ' + (index + 1) },
       ]).flat(),
     }
+  if (kind === 'file-links')
+    return {
+      working: false,
+      items: [
+        user,
+        {
+          id: 'a1',
+          revision: 1,
+          kind: 'assistant',
+          text: '[Open notes](docs/install/mac-mini.md#L1C4) and [missing](not-here.txt) and [outside](../private.txt)\n\nCheck `Cargo.toml:2:3` and docs/release/0.3.1.md or `not-here.txt`.\n\n```txt\nCargo.toml\n```',
+        },
+      ],
+    }
   if (kind === 'markdown')
     return { items: [user, { id: 'a1', revision: 1, kind: 'assistant', text: markdown }], working: false }
   if (kind === 'question-queue') return { items: [...work, questions[3]!], working: true, queue }

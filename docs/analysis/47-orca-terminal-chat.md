@@ -148,6 +148,14 @@ Orca의 `AddToChatSubmenu`와 `ReviewNotesSendMenuContent`를 따라 ‘채팅�
 - 워크트리 안의 절대 경로, 파일 URI, 따옴표 안에 공백이 있는 파일명과 상위 폴더 참조를 처리한다. Git diff 헤더에서는 `a/`와 `b/`를 제거하고 루트에서 찾는다. 파일 API에는 상대 경로만 보낸다. 워크트리 밖의 파일, 심볼릭 링크 파일, 따옴표 없이 공백으로 구분된 파일명은 지원하지 않는다. 셸에서 새 폴더를 알리지 않으면 직전에 받은 경로를 계속 사용한다.
 - 2026-12-25에 Mac의 실제 시험 워크트리에서 하위 폴더로 이동해 OSC 7로 위치를 알렸다. Chromium과 WebKit에서 `File "link test.txt", line 2, column 3`을 누르면 해당 파일의 2행 3열에 표시가 나타났다. 기존 `pitter-link-probe.txt:2:1` 시험도 두 브라우저에서 통과했다. 모의 화면에서는 절대 경로와 스냅샷 경로, 폴더 변경을 각각 확인하고 편집기로 바꿔 지정한 열에서 입력했다. Windows 드라이브 경로는 단위 시험에서 확인했다.
 
+### 채팅에서 파일을 연다
+
+Orca의 `use-native-chat-file-link-click.ts`, `use-native-chat-file-link-existence.tsx`와 `LinkActionPopover.tsx`를 기준으로 일반 채팅과 터미널 채팅에서 같은 메뉴를 사용한다. 파일 링크를 클릭하거나 Enter를 누르면 링크와 6px 떨어진 곳에 메뉴가 열린다. 경로를 복사하면 워크트리 상대 경로만 클립보드에 들어간다. Esc를 누르면 링크로 초점이 돌아간다. Mac에서는 Command, 다른 환경에서는 Ctrl을 누르고 클릭하면 메뉴를 거치지 않고 파일을 연다.
+
+- 마크다운에서 직접 지정한 경로는 파일을 열 때 검사한다. 본문과 인라인 코드에서 찾은 경로는 화면에 들어오면 같은 폴더의 요청을 합쳐 실제 파일만 링크로 표시한다. 자동 조회는 한 번에 활성화한 채팅에서 최대 64개 폴더로 제한한다. 코드 블록은 변환하지 않는다.
+- 파일을 열기 직전에 목록을 다시 확인한다. 탭이나 워크트리가 바뀌거나 링크가 사라지면 결과를 버린다. 웹에서는 Pitter 파일 탭으로 이동한다. Orca의 운영체제 기본 앱으로 열기와 Finder에서 보기는 제공하지 않는다.
+- Chromium과 WebKit의 모의 호스트에서 두 채팅 화면의 경로 복사, Esc와 Enter, 없는 파일 안내와 1행 4열 이동을 확인했다.
+
 ### 같은 문장으로 치수를 재는 방법
 
 Orca에서 `config/vite.fixtures.config.ts`를 사용해 `fixtures.html?id=native-chat/viewport/virtualization/NativeChatTranscriptRhythm:listMany`를 연다. `theme=dark`와 `theme=light`를 각각 지정한다. Pitter에서는 `?mock=1&lang=en&chat=rail`로 첫 팀원의 대화를 열고 채팅 칸을 608px로 맞춘다. 첫 말풍선에 Orca 예제의 “Check step 18 of the parser change.”를 넣고 글꼴 로딩을 기다린다.

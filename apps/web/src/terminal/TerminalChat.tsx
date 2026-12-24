@@ -1,3 +1,4 @@
+import { ChatFiles } from '../agent/ChatFiles.js'
 import { ModelMenu } from '../agent/ModelMenu.js'
 import { useClaudeModels, useModelConfirmation } from './claude-options.js'
 import { Popover, popButton } from '../agent/Popover.js'
@@ -271,6 +272,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
   const models = useClaudeModels(store, hostId, claude ? worktreeId : undefined)
   return {
     hostId,
+    store,
     terminalImage: store.client.terminalImage,
     memory,
     claude,
@@ -503,48 +505,50 @@ export function TerminalChat({
       </button>
       {open && (
         <section className="chat terminal-chat" aria-label={name}>
-          <Transcript
-            reply={(item) => {
-              box.current?.reply(item)
-            }}
-            items={view?.items ?? []}
-            scroller={scroller}
-            log={log}
-            stick={stick}
-            mobile={mobile}
-          >
-            {history && (
-              <button
-                ref={earlier}
-                type="button"
-                className="history-load"
-                disabled={!!problem || chat.offline || history.state === 'loading'}
-                onClick={history.load}
-              >
-                {t(
-                  history.state === 'failed'
-                    ? 'agent.olderFailed'
-                    : history.state === 'loading'
-                      ? 'agent.olderLoading'
-                      : 'agent.older',
-                )}
-              </button>
-            )}
-            {view?.limited && <small>{t('term.limited')}</small>}
-            {view && (
-              <AgentItems
-                visuals={visuals}
-                paged={!!view.source}
-                items={view.items ?? []}
-                working={view.status === 'working'}
-                mobile={mobile}
-                offline
-                onApprove={() => {}}
-                onAnswer={async () => 'unsupported'}
-              />
-            )}
-            {!view && !problem && !chat.offline && <div role="status">{t('agent.connecting')}</div>}
-          </Transcript>
+          <ChatFiles store={chat.store} hostId={hostId} worktreeId={chat.worktreeId}>
+            <Transcript
+              reply={(item) => {
+                box.current?.reply(item)
+              }}
+              items={view?.items ?? []}
+              scroller={scroller}
+              log={log}
+              stick={stick}
+              mobile={mobile}
+            >
+              {history && (
+                <button
+                  ref={earlier}
+                  type="button"
+                  className="history-load"
+                  disabled={!!problem || chat.offline || history.state === 'loading'}
+                  onClick={history.load}
+                >
+                  {t(
+                    history.state === 'failed'
+                      ? 'agent.olderFailed'
+                      : history.state === 'loading'
+                        ? 'agent.olderLoading'
+                        : 'agent.older',
+                  )}
+                </button>
+              )}
+              {view?.limited && <small>{t('term.limited')}</small>}
+              {view && (
+                <AgentItems
+                  visuals={visuals}
+                  paged={!!view.source}
+                  items={view.items ?? []}
+                  working={view.status === 'working'}
+                  mobile={mobile}
+                  offline
+                  onApprove={() => {}}
+                  onAnswer={async () => 'unsupported'}
+                />
+              )}
+              {!view && !problem && !chat.offline && <div role="status">{t('agent.connecting')}</div>}
+            </Transcript>
+          </ChatFiles>
           <div className="terminal-compose">
             {chat.offline ? (
               <div role="status">{t('term.reconnecting')}</div>

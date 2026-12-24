@@ -1042,3 +1042,40 @@ test('그림을 누르거나 휠로 확대해도 포인터 아래 지점이 유�
   await stage.click({ position: { x: 8, y: 8 } })
   await expect(viewer).toHaveCount(0)
 })
+
+for (const surface of ['agent', 'terminal']) {
+  test('채팅 파일 링크에서 경로를 복사하고 지정한 줄과 열로 이동한다 ' + surface, async ({ page }) => {
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (text: string) => {
+            document.documentElement.dataset.copied = text
+          },
+        },
+      }),
+    )
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/?mock=1&lang=en&chat=file-links')
+    if (surface === 'terminal') {
+      await page.locator('[data-kind=terminal]').first().click()
+      await page.getByRole('button', { name: 'Switch to chat' }).click()
+    } else await openMember(page, 1440)
+    const log = page.getByRole('log')
+    await expect(log.getByRole('link')).toHaveCount(4)
+    await expect(log.locator('a[href], pre [role=link]')).toHaveCount(0)
+    await log.getByRole('link', { name: 'missing' }).click({ modifiers: ['ControlOrMeta'] })
+    await expect(page.getByText(/Could not open this file/)).toBeVisible()
+    const notes = log.getByRole('link', { name: 'Open notes' })
+    await notes.click()
+    const menu = page.getByRole('dialog', { name: 'docs/install/mac-mini.md:1:4' })
+    const open = menu.getByRole('button', { name: 'Open file' })
+    await expect(open).toBeFocused()
+    await menu.getByRole('button', { name: 'Copy file path' }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-copied', 'docs/install/mac-mini.md')
+    await page.keyboard.press('Escape')
+    await expect(notes).toBeFocused()
+    await notes.press('Enter')
+    await open.click()
+    await expect(page.locator('[data-file-view="docs/install/mac-mini.md"] [data-column="4"]')).toBeVisible()
+  })
+}
