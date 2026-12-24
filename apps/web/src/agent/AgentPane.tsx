@@ -4,7 +4,7 @@ import type { Navigation } from './VirtualRows.js'
 import { QuestionCard } from './QuestionCard.js'
 import { useDockFit } from './use-dock-fit.js'
 import { ApprovalCard } from './ApprovalCard.js'
-import { useNewMessages } from './ChatProgress.js'
+import { TurnActivity, useNewMessages } from './ChatProgress.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { ToolOutputContext } from './ToolLines.js'
 import { Transcript } from './Transcript.js'
@@ -289,6 +289,14 @@ export function AgentPane({
               offline={offline || !!ended}
             />
           </ToolOutputContext.Provider>
+          {active && !offline && !ended && !pending.length && (
+            <TurnActivity
+              agent={tab.agent}
+              items={transcript}
+              sending={tab.pendingText !== undefined && !view.items.length}
+              working={view.working}
+            />
+          )}
           {offline && <div role="status">{t('agent.reconnecting')}</div>}
           {!offline && ended && (
             <div style={{ fontSize: 12, color: 'var(--redtext)', textAlign: 'center' }}>

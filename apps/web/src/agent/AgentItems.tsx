@@ -16,6 +16,7 @@ import { Visual, type VisualSource } from './Visual.js'
 
 export type { VisualSource }
 
+type DisplayItem = AgentItem & { localImages?: File[] }
 type Props = {
   newAt?: string | undefined
   startedAt?: number | undefined
@@ -107,7 +108,7 @@ const Item = memo(function Item({
   onAnswer,
   offline,
 }: {
-  item: AgentItem
+  item: DisplayItem
   beforeTool: boolean
   writing: boolean
   onApprove: Props['onApprove']
@@ -123,6 +124,7 @@ const Item = memo(function Item({
       return (
         <div
           data-item="user"
+          aria-busy={item.localImages ? true : undefined}
           data-prompt-id={item.id}
           data-message-id={item.id}
           style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}
@@ -154,6 +156,7 @@ const Item = memo(function Item({
                   i < (item.images ?? 0) && source?.image ? (
                     <SentImage
                       key={(item.imageKey ?? item.id) + ':' + i}
+                      local={item.localImages?.[i]}
                       source={source}
                       itemId={item.imageKey ?? item.id}
                       index={i}
@@ -234,7 +237,7 @@ const Item = memo(function Item({
   }
 })
 
-function MessageActions({ item, text }: { item: AgentItem; text: string }) {
+function MessageActions({ item, text }: { item: DisplayItem; text: string }) {
   const { t } = useI18n()
   const viewport = useContext(TranscriptContext)
   const [result, setResult] = useState<'copied' | 'copyFailed' | null>(null)
@@ -277,7 +280,7 @@ function MessageActions({ item, text }: { item: AgentItem; text: string }) {
           <Copy size={14} />
         )}
       </button>
-      {viewport?.reply && (
+      {viewport?.reply && !item.localImages && (
         <button
           type="button"
           aria-label={t('agent.reply')}

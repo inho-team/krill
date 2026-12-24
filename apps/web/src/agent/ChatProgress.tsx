@@ -1,3 +1,5 @@
+import { Hourglass, Loader2 } from 'lucide-react'
+import { engineOf } from './EngineMark.js'
 import type { AgentItem } from '@pitter/protocol'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useI18n } from '../i18n/index.js'
@@ -129,6 +131,39 @@ export function NewMessages() {
   return (
     <div role="separator" aria-label={t('agent.newMessages')} className="new-messages">
       {t('agent.newMessages')}
+    </div>
+  )
+}
+
+export function TurnActivity({
+  agent,
+  items,
+  sending,
+  working,
+}: {
+  agent: string
+  items: readonly AgentItem[]
+  sending: boolean
+  working: boolean
+}) {
+  const { t } = useI18n()
+  if (!sending && !working) return null
+  const last = items.findLast((row) => row.kind !== 'status' && row.kind !== 'turn')
+  const name = agent === 'claude' ? 'Claude' : engineOf(agent).name
+  const label = sending
+    ? t('agent.sendingTo', { name })
+    : last?.kind === 'user'
+      ? t('agent.waitingFor', { name })
+      : last?.kind === 'reasoning'
+        ? t('agent.thinking')
+        : t('agent.workingNow')
+  return (
+    <div role="status" aria-atomic="true" className="turn-activity">
+      <span aria-hidden="true">
+        <Loader2 size={16} />
+      </span>
+      <Hourglass aria-hidden="true" size={16} />
+      <span>{label}</span>
     </div>
   )
 }

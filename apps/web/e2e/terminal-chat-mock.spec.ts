@@ -281,7 +281,9 @@ test('터미널 채팅의 실시간 답변이 같은 행에서 갱신되고 작�
   const input = page.locator('.terminal-compose textarea')
   await input.fill('답변을 기다리는 중')
   await expect(log).toContainText('Reading…')
+  await expect(log.locator('.turn-activity')).toHaveText('Working…')
   await expect(log).toContainText('Read complete')
+  await expect(log.locator('.turn-activity')).toHaveCount(0)
   await expect(log).toContainText('Show me')
   await expect(log).not.toContainText('Reading…')
   await expect(log.locator('[data-message-id=live]')).toHaveCount(1)
@@ -1541,4 +1543,57 @@ test('명령 실행 표시와 대화 비우기 경계가 터미널 전환 뒤에
   await expect(box).toHaveValue('/clear')
   await box.press('ArrowUp')
   await expect(box).toHaveValue('/clear')
+})
+
+test('임시 말풍선은 전환 뒤에도 남고 같은 글을 두 번 보내면 두 행으로 확정된다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en&chat=delayed')
+  await page.locator('[data-kind="terminal"]').first().click()
+  const chat = page.getByRole('button', { name: 'Switch to chat' })
+  await chat.click()
+  const box = page.locator('.terminal-compose textarea')
+  const rows = page.locator('[data-item=user]')
+  const pending = rows.and(page.locator('[aria-busy=true]'))
+  await expect(rows).toHaveCount(1)
+  for (let i = 1; i <= 2; i++) {
+    await box.fill('Show me')
+    await box.press('Enter')
+    await expect(box).toHaveValue('')
+    await expect(pending).toHaveCount(i)
+    await expect(rows).toHaveCount(i + 1)
+  }
+  await expect(page.locator('.turn-activity')).toHaveText('Sending to Codex…')
+  await expect(pending.getByRole('button', { name: 'Reply' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Switch to terminal' }).click()
+  await chat.click()
+  await expect(rows).toHaveCount(3)
+  await expect(pending).toHaveCount(0, { timeout: 8000 })
+  await expect(page.locator('.turn-activity')).toHaveCount(0)
+  await expect(rows).toHaveCount(3)
+  await expect(rows.last().getByRole('button', { name: 'Reply' })).toHaveCount(1)
+})
+test('전송 결과가 불확실하면 임시 말풍선을 거두고 글과 첨부를 유지한다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en&chat=unconfirmed')
+  await page.locator('[data-kind="terminal"]').first().click()
+  await page.getByRole('button', { name: 'Switch to chat' }).click()
+  const composer = page.locator('.terminal-compose')
+  const box = composer.locator('textarea')
+  await expect(page.locator('[data-item=user]')).toHaveCount(1)
+  await box.fill('check first')
+  await composer.locator('[data-attach-input]').setInputFiles({
+    name: 'image.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFAAH/VscvDQAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+  })
+  await box.press('Enter')
+  const pending = page.locator('[data-item=user][aria-busy=true]')
+  await expect(pending).toContainText('check first')
+  await expect(pending.locator('img')).toHaveAttribute('src', /^data:image\/png/)
+  await expect(composer.getByRole('alert')).toContainText('Delivery is unconfirmed')
+  await expect(pending).toHaveCount(0)
+  await expect(box).toHaveValue('check first')
+  await expect(composer.getByRole('button', { name: 'Open image.png' })).toBeVisible()
+  await expect(composer.getByRole('button', { name: 'Send', exact: true })).toBeDisabled()
 })

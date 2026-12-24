@@ -1,3 +1,4 @@
+import { TerminalDelivery } from '../terminal/terminal-delivery.js'
 import { sameTerminal, type TerminalCommand } from '../terminal/terminal-history.js'
 import {
   equalizeLayout,
@@ -63,6 +64,7 @@ import { createDrafts, type Draft, unsaved } from './drafts.js'
 
 export type ChatIdentity = TerminalBinding & { agent: string }
 class PaneMemory {
+  readonly delivery = new TerminalDelivery()
   sentCommands?: { identity: ChatIdentity; items: TerminalCommand[] }
   reading?: {
     identity: ChatIdentity

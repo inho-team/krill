@@ -569,6 +569,13 @@ test('설정에서 다음 메시지 추천을 끄고 켤 수 있다', async ({ p
 test('작업 시작 시간을 기준으로 경과 시간을 갱신한다', async ({ page }) => {
   await page.goto('/?mock=1&lang=en&chat=elapsed')
   await openMember(page, 1440)
+  const activity = page.locator('.turn-activity')
+  await expect(activity).toHaveText(/Waiting for (Codex|Claude)…/)
+  await expect(activity).toHaveCSS('min-height', '24px')
+  await expect(activity.locator('span > svg')).toBeVisible()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(activity.locator('span > svg')).toBeHidden()
+  await expect(activity.locator(':scope > svg')).toBeVisible()
   const clock = page.getByRole('timer')
   await expect(clock).toHaveText(/Working for 1m \d+s/)
   const first = await clock.innerText()

@@ -416,6 +416,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
   const watches = new Map<string, ReturnType<typeof setTimeout>>()
   const terminalOptions = new Map<string, { model: string; effort: string }>()
   const heldNames = new Map<string, string>()
+  const publishedAt = new Map<string, number>()
   const terminalChats = new Map<string, AgentItem[]>()
   let queue = chat?.queue
   let settings: PitterSettings = DEFAULT_SETTINGS
@@ -1033,7 +1034,15 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           }
           if (action.text.startsWith('/effort ')) terminalOptions.set(key, { ...options, effort: action.text.slice(8) })
         }
-        const items = terminalChats.get(key) ?? chat?.items ?? []
+        if (action.kind === 'send' && chat?.delivery === 'unconfirmed') {
+          setTimeout(() => emit({ v: 1, type: 'error', code: 'unconfirmed', message: 'No response', reqId }), 500)
+          return
+        }
+        if (action.kind === 'send' && chat?.delivery === 'delayed') publishedAt.set(key, Date.now() + 1400)
+        const items =
+          (action.kind === 'read' && Date.now() < (publishedAt.get(key) ?? 0) ? undefined : terminalChats.get(key)) ??
+          chat?.items ??
+          []
         const end = action.kind === 'read' ? (action.cursor?.beforeOffset ?? items.length) : items.length
         const start = Math.max(0, end - (chat?.paged ?? items.length))
         if (action.kind === 'send')

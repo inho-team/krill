@@ -1,3 +1,4 @@
+import { TurnActivity } from '../agent/ChatProgress.js'
 import { ChatFiles } from '../agent/ChatFiles.js'
 import { ModelMenu } from '../agent/ModelMenu.js'
 import { useClaudeModels, useModelConfirmation } from './claude-options.js'
@@ -15,6 +16,7 @@ import { useStick } from '../agent/use-stick.js'
 import { useI18n } from '../i18n/index.js'
 import { MessagesSquare, SquareTerminal } from 'lucide-react'
 import { sameTerminal as same, mergeTerminalPage, commandRows } from './terminal-history.js'
+import { deliveryRows } from './terminal-delivery.js'
 import './terminal-chat.css'
 
 /** 가려진 터미널은 계속 출력을 받는다. 대화 기록만 활성 탭에서 갱신한다. */
@@ -228,6 +230,15 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
     const sentAt = Date.now()
     const outgoing = fromComposer ? memory.draft : undefined
     const done = memory.beginSend()
+    const token = text.split(/\s/, 1)[0]
+    const command = !files.length && (!fromComposer || target.commands?.some((c) => token === '/' + c.name))
+    const after = view?.items?.at(-1)
+    const echo =
+      fromComposer &&
+      !command &&
+      (files.length || (!text.startsWith('/') && !(target.agent === 'codex' && text.startsWith('$'))))
+        ? memory.delivery.add(target, after, text, files, sentAt)
+        : undefined
     setSending(true)
     setFailed(false)
     const finish =
@@ -252,9 +263,9 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
       }
       accepted = true
       // TUI가 직접 처리한 명령은 대화에 남지 않을 수 있다.
-      const token = text.split(/\s/, 1)[0]
-      if (!files.length && (!fromComposer || target.commands?.some((c) => token === '/' + c.name))) {
-        memory.rememberCommand(target, text.trim(), sentAt, view?.items?.at(-1)?.id)
+      if (command) {
+        memory.rememberCommand(target, text.trim(), sentAt, after?.id)
+        if (token === '/clear') memory.delivery.clear(target)
       }
       if (outgoing && outgoing === memory.draft) memory.saveDraft()
       refresh((n) => n + 1)
@@ -267,6 +278,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
       setFailed(requested ? 'delivery' : 'upload')
       return false
     } finally {
+      if (!accepted && echo) memory.delivery.cancel(echo)
       finish?.(accepted)
       done()
       setSending(false)
@@ -280,6 +292,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
   const models = useClaudeModels(store, hostId, claude ? worktreeId : undefined)
   return {
     hostId,
+    active,
     store,
     terminalImage: store.client.terminalImage,
     memory,
@@ -342,7 +355,16 @@ export function TerminalChat({
   const box = useRef<ComposerHandle>(null)
   const { target, open, view, draft, problem, hostId, terminalImage } = chat
   const commands = same(target, chat.memory.sentCommands?.identity) ? chat.memory.sentCommands?.items : undefined
-  const projected = useMemo(() => commandRows(view?.items ?? [], commands, t), [view?.items, commands, t])
+  const delivery = chat.memory.delivery
+  const entries = delivery.read(target)
+  const { visible, keep } = useMemo(() => deliveryRows(entries, view?.items ?? []), [entries, view?.items])
+  useLayoutEffect(() => {
+    delivery.settle(entries, keep)
+  }, [delivery, entries, keep])
+  const projected = useMemo(
+    () => commandRows(view?.items ?? [], commands, t, visible),
+    [view?.items, commands, t, visible],
+  )
   const history = projected.atClearBoundary ? undefined : chat.history
   const visuals = useMemo<VisualSource>(
     () => ({
@@ -595,6 +617,14 @@ export function TerminalChat({
                   offline
                   onApprove={() => {}}
                   onAnswer={async () => 'unsupported'}
+                />
+              )}
+              {view && chat.active && !chat.offline && !problem && !chat.failed && view.status !== 'attention' && (
+                <TurnActivity
+                  agent={target.agent}
+                  items={projected.items}
+                  sending={visible.length > 0}
+                  working={view.status === 'working'}
                 />
               )}
               {!view && !problem && !chat.offline && <div role="status">{t('agent.connecting')}</div>}

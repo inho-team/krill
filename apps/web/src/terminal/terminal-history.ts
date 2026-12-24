@@ -44,8 +44,16 @@ export type TerminalCommand = {
   after: string | undefined
 }
 
-export function commandRows(rows: AgentItem[], commands: readonly TerminalCommand[] | undefined, t: Translate) {
-  if (!commands?.length) return { items: rows, recall: rows, atClearBoundary: false }
+export function commandRows(
+  rows: AgentItem[],
+  commands: readonly TerminalCommand[] | undefined,
+  t: Translate,
+  pending: readonly AgentItem[] = [],
+) {
+  if (!commands?.length) {
+    const items = pending.length ? [...rows, ...pending] : rows
+    return { items, recall: items, atClearBoundary: false }
+  }
   const items: AgentItem[] = []
   const recall: AgentItem[] = []
   const positions = commands.map((command) => {
@@ -67,8 +75,17 @@ export function commandRows(rows: AgentItem[], commands: readonly TerminalComman
       recall.push(row)
     }
   }
+  let sent = 0
+  const appendPending = (before: number) => {
+    while (sent < pending.length && (pending[sent]!.observedAt ?? 0) <= before) {
+      const item = pending[sent++]!
+      items.push(item)
+      recall.push(item)
+    }
+  }
   for (const [i, command] of commands.entries()) {
     if (i >= clear) appendUntil(positions[i]!)
+    appendPending(command.sentAt)
     const row = { id: command.id, revision: 0, observedAt: command.sentAt }
     // 같은 명령이 대화에도 남으면 실행 표시와 사용자 말풍선으로 두 번 그리지 않는다.
     const echo = rows[index]
@@ -85,5 +102,6 @@ export function commandRows(rows: AgentItem[], commands: readonly TerminalComman
     items.push({ ...row, kind: 'status', text: t('term.ran', { command: command.text }) })
   }
   appendUntil(rows.length)
+  appendPending(Infinity)
   return { items, recall, atClearBoundary: start > 0 }
 }

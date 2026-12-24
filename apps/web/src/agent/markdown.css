@@ -773,3 +773,42 @@
 .chat [data-composer][data-desktop] > .prompt-field > textarea::placeholder {
   white-space: break-spaces;
 }
+
+.chat .turn-activity {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.625;
+  color: var(--chat-faint);
+}
+.chat .turn-activity > span:first-child {
+  display: inline-flex;
+  flex: none;
+  animation: chat-activity-spin 1s steps(12, end) infinite;
+}
+.chat .turn-activity > svg {
+  display: none;
+}
+.chat .turn-activity > span:last-child {
+  color: var(--text);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@keyframes chat-activity-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat .turn-activity > span:first-child {
+    display: none;
+    animation: none;
+  }
+  .chat .turn-activity > svg {
+    display: block;
+    flex: none;
+  }
+}
