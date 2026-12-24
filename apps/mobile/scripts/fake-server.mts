@@ -12,6 +12,7 @@ import {
   type AgentItem,
   type AgentModel,
   type AgentSummary,
+  type AwakeSetting,
   type DeviceSummary,
   type TeamsSnapshot,
 } from '@pitter/protocol'
@@ -400,7 +401,13 @@ fake.deps.git.status = async (conn, worktreeId) => {
   return worktreeId.startsWith('clean') ? { ...real, branch: worktreeId, changes: [] } : real
 }
 
+// 데스크톱 앱이 넘기는 절전 방지를 흉내 낸다. 에이전트가 일하는지는 보지 않는다.
+let awakeNow: AwakeSetting = { mode: 'agents', screen: false }
 const server = await startPitterServer({
+  awake: {
+    get: () => ({ ...awakeNow, active: awakeNow.mode === 'on' }),
+    set: (s) => ((awakeNow = s), { ...s, active: s.mode === 'on' }),
+  },
   dataDir: mkdtempSync(join(tmpdir(), 'pitter-fake-')),
   sessionToken: TOKEN,
   port: 0,

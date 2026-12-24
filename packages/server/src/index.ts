@@ -67,6 +67,7 @@ import { mountLogRoutes } from './log-routes.js'
 import { LogError, LogService } from './logs.js'
 import { mountWorktreeRoutes } from './worktree-routes.js'
 import { WorktreeService } from './worktree-service.js'
+import type { Awake } from './awake-routes.js'
 import { RemoteAccess } from './remote.js'
 import { AdminLock } from './admin-lock.js'
 import { mountAdminLockRoutes } from './admin-lock-routes.js'
@@ -121,6 +122,8 @@ export type PitterServerOptions = {
   onAlert?: (a: DesktopAlert) => void
   /** 이 컴퓨터에서 일하는 에이전트 수가 바뀔 때. 절전 방지가 쓴다. */
   onLocalWork?: (working: number) => void
+  /** 이 컴퓨터의 절전 방지. 넘기면 폰에서도 보고 바꾼다. */
+  awake?: Awake
   /** 맥 알림 문구의 언어. 기본 en. */
   alertLang?: () => 'en' | 'ko'
   /** 푸시 서비스로 보내는 fetch(시험용). */
@@ -458,6 +461,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     lock,
     hosts,
     worktrees,
+    awake: opts.awake,
     teams,
     tickets,
     workflows,

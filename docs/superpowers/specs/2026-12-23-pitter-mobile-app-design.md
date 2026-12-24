@@ -126,7 +126,7 @@ Bots       비서, 팀별 Bot, Bot 없이 연 세션, 맡길 일 쓰기
 | 9 | 앱의 Face ID·지문으로 관리 잠금 풀기 | 웹 패스키만 있다. 방식 미결정 | `packages/server/src/passkey.ts` |
 | 10 | 내 브라우저 탭과 요소 보내기 | 외부 접속을 막는다 | `packages/server/src/browser-routes.ts` |
 | 11 | 브라우저 공간의 파일 올리기와 글 적는 창 | 컴퓨터에서 하라고 안내한다 | `packages/protocol/src/browser-screen.ts` |
-| 12 | 잠자기 막기 | 데스크톱 앱 안에서만 된다 | `apps/web/src/chrome/StatusBar.tsx` |
+| 12 | 잠자기 막기 | 있다(A6a). `/api/v1/awake`로 서버가 도는 컴퓨터의 절전 방지를 보고 바꾼다 | `packages/server/src/awake-routes.ts` |
 | 13 | 폰에서 PIN 정하기와 Google 연결 | PIN은 컴퓨터에서만 정하고, Google 연결은 외부 접속을 거절한다 | `packages/server/src/admin-lock-routes.ts`, `packages/server/src/calendar.ts` |
 | 14 | 워크트리 만들기와 지우기 | 서버에 있다(#107, #108). 앱 화면만 만들면 된다 | `packages/server/src/worktree-routes.ts` |
 
