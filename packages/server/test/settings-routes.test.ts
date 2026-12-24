@@ -244,3 +244,18 @@ test('기기별 셸 API는 Windows에서 알려진 셸 이름만 허용한다', 
   expect(await (await req(url)).json()).toMatchObject({ shell: 'wsl.exe', provider: 'orca' })
   expect(await (await patch(null)).json()).toMatchObject({ shell: null })
 })
+
+test('브라우저 메모리 절약의 시간 범위를 검증하고 끈 뒤에도 설정을 유지한다', async () => {
+  const { req } = await rig()
+  const patch = (hours: number) =>
+    req('/api/v1/settings', {
+      method: 'PATCH',
+      body: JSON.stringify({ browserGuestWorktreeRetentionBudget: false, browserMemorySaverHours: hours }),
+    })
+  for (const n of [1, 168, 8]) expect((await patch(n)).status).toBe(200)
+  for (const n of [0, 2.5, 169]) expect((await patch(n)).status).toBe(400)
+  expect(await (await req('/api/v1/settings')).json()).toMatchObject({
+    browserGuestWorktreeRetentionBudget: false,
+    browserMemorySaverHours: 8,
+  })
+})

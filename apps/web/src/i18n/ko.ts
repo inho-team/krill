@@ -1630,7 +1630,12 @@ export const ko: Record<MessageKey, string> = {
   'settings.terminalJISYenToBackslash': 'Mac의 JIS 키보드에서 엔화 키를 역슬래시로 입력',
   'settings.terminalTuiScrollSensitivity': '전체 화면 터미널 앱의 휠 감도',
   'settings.tuiHint': '마우스 입력을 받는 앱에서 휠을 한 칸씩 돌릴 때 적용합니다.',
-  'settings.linkRouting': '링크 열기',
+  'settings.browserMemory': '메모리 절약',
+  'settings.browserGuestWorktreeRetentionBudget': '사용하지 않는 브라우저 탭을 메모리에서 내리기',
+  'settings.browserMemorySaverHours': '대기 시간(1~168시간)',
+  'settings.browserMemoryHint':
+    '내장 브라우저에서 입력이나 미디어 활동이 없는 탭을 정리합니다. 다시 선택하면 마지막 주소를 불러옵니다. 이전 방문 기록과 스크롤 위치는 사라집니다.',
+  'settings.linkRouting': '브라우저와 링크',
   'settings.linkDestination': '열 위치',
   'settings.linkGestures': '클릭 동작',
   'settings.openLinksInApp': 'Pitter에서 웹 링크 열기',

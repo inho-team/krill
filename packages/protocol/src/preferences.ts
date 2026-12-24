@@ -20,6 +20,8 @@ export const PREFERENCE_OPTIONS = {
   ],
   appFontSize: [13, 11, 12, 14, 15, 16, 17, 18],
   codeFontSmoothing: ['grayscale', 'native'],
+  browserGuestWorktreeRetentionBudget: enabled,
+  browserMemorySaverHours: [4, ...Array.from({ length: 168 }, (_, i) => i + 1).filter((n) => n !== 4)],
   openLinksInApp: toggle,
   openLinksInAppInBackground: toggle,
   openLinksInAppModifierInverts: toggle,

@@ -1645,7 +1645,12 @@ export const en = {
   'settings.terminalJISYenToBackslash': 'Use the JIS yen key as backslash on Mac',
   'settings.terminalTuiScrollSensitivity': 'TUI wheel sensitivity',
   'settings.tuiHint': 'Applies to discrete wheel steps in apps that track mouse input.',
-  'settings.linkRouting': 'Link opening',
+  'settings.browserMemory': 'Memory saver',
+  'settings.browserGuestWorktreeRetentionBudget': 'Unload inactive browser tabs',
+  'settings.browserMemorySaverHours': 'Hours out of view (1–168)',
+  'settings.browserMemoryHint':
+    'Unload tabs without input or media activity in the desktop browser. Selecting a tab reloads its last address without its navigation history or scroll position.',
+  'settings.linkRouting': 'Browser and links',
   'settings.linkDestination': 'Destination',
   'settings.linkGestures': 'Click behavior',
   'settings.openLinksInApp': 'Open web links in Pitter',

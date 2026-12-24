@@ -23,6 +23,9 @@ type Page = {
   spaceId: string
   owner: 'user' | 'agent'
   view: WebContentsView
+  hiddenMs: number
+  lastCheck: number
+  keepAwake: boolean
   placed: boolean
   /** 주소 줄에서 옮긴 뒤 아직 놓이지 않았으면, 놓일 때 초점을 준다. */
   wantsFocus?: boolean
@@ -190,6 +193,8 @@ export function createBrowserHost(opts: {
 
   const detach = (p: Page) => {
     if (!p.placed) return
+    p.hiddenMs = 0
+    p.lastCheck = performance.now()
     p.placed = false
     const w = opts.window()
     if (w && !w.isDestroyed()) {
@@ -306,7 +311,13 @@ export function createBrowserHost(opts: {
     sessions.set(spaceId, { ses, items })
     // Chrome처럼 꾸미지 않고 앱 이름만 뺀다.
     ses.setUserAgent(ses.getUserAgent().replace(` ${app.getName()}/${app.getVersion()}`, ''))
-    ses.webRequest.onBeforeRequest((d, done) => done({ cancel: !events?.allows(d.url) }))
+    ses.webRequest.onBeforeRequest((d, done) => {
+      if (d.resourceType === 'mainFrame' && d.method !== 'GET') {
+        const p = pageOf(d.webContents ?? null)
+        if (p) p.keepAwake = true
+      }
+      done({ cancel: !events?.allows(d.url) })
+    })
     ses.setPermissionRequestHandler((wc, permission, done, details) => {
       const p = pageOf(wc)
       if (!p) return done(false)
@@ -318,6 +329,7 @@ export function createBrowserHost(opts: {
         void askForAgent(p, kinds, origin(details.requestingUrl)).then(done, () => done(false))
         return
       }
+      p.keepAwake = true
       if (SAFE_PERMISSIONS.has(permission)) return done(true)
       const from = origin(details.requestingUrl)
       const answer =
@@ -400,7 +412,15 @@ export function createBrowserHost(opts: {
     view.setBackgroundColor('#ffffff')
     // 시안 4.3절의 페이지 영역 모서리.
     if (p.owner === 'user') view.setBorderRadius(8)
-    const page: Page = { ...p, view, placed: false, input: { at: 0, popup: false } }
+    const page: Page = {
+      ...p,
+      view,
+      placed: false,
+      hiddenMs: 0,
+      lastCheck: performance.now(),
+      keepAwake: false,
+      input: { at: 0, popup: false },
+    }
     pages.set(p.id, page)
     if (p.owner === 'agent') {
       // 경고 창은 사용자 화면에 띄우지 않고 CDP로 답한다. 빼지 않으면 Electron이 창을 연다.
@@ -433,6 +453,9 @@ export function createBrowserHost(opts: {
         const level = e.level === 'warning' ? 'warn' : e.level
         events?.console(p.id, { level, text: e.message, ...(at ? { from: at } : {}) })
       })
+    wc.on('media-started-playing', () => {
+      p.keepAwake = true
+    })
     wc.on('before-mouse-event', (_e, m) => onInput(m.type))
     wc.on('before-input-event', (_e, k) => onInput(k.type))
     // 닫는 중인 옛 페이지의 늦은 알림이, 같은 번호로 다시 연 페이지의 상태를 덮지 않게 한다.
@@ -551,6 +574,34 @@ export function createBrowserHost(opts: {
   }
 
   return {
+    idlePages: (limitMs) => {
+      const ids: string[] = []
+      const now = performance.now()
+      for (const p of pages.values()) {
+        if (p.owner !== 'user' || p.placed) continue
+        // 긴 절전이나 이벤트 루프 정지는 대기 시간에 포함하지 않는다.
+        const elapsed = now - p.lastCheck
+        p.lastCheck = now
+        if (elapsed >= 0 && elapsed <= 90_000) p.hiddenMs += elapsed
+        if (p.hiddenMs < limitMs || p.keepAwake || p.input.at || p.next || sessions.get(p.spaceId)?.items.size) continue
+        const wc = p.view.webContents
+        if (
+          !wc ||
+          wc.isDestroyed() ||
+          wc.isLoading() ||
+          wc.isFocused() ||
+          wc.isCurrentlyAudible() ||
+          wc.isBeingCaptured() ||
+          wc.isDevToolsOpened() ||
+          wc.debugger.isAttached() ||
+          wc.mainFrame.frames.length ||
+          /\.pdf(?:$|[?#])/i.test(wc.getURL())
+        )
+          continue
+        ids.push(p.id)
+      }
+      return ids
+    },
     bind: (e) => {
       events = e
       // 이전 실행이 비정상 종료로 남긴 에이전트 다운로드를 지운다. 두 번째로 켠 앱은 건드리지 않는다.
@@ -586,8 +637,9 @@ export function createBrowserHost(opts: {
       const p = pages.get(pageId)
       if (!p) return
       forget(p)
+      const wc = p.view.webContents
       const shut = () => {
-        if (!p.view.webContents.isDestroyed()) p.view.webContents.close()
+        if (wc && !wc.isDestroyed()) wc.close()
       }
       if (p.owner !== 'user') return shut()
       // 닫기 전에 localStorage를 적어 둔다. 멈춘 페이지는 기다리지 않는다.

@@ -90,6 +90,7 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
               const preview =
                 slot && (basePreview || Object.keys(colors).length) ? { ...basePreview, ...colors } : undefined
               const disabled =
+                (k === 'browserMemorySaverHours' && !settings.browserGuestWorktreeRetentionBudget) ||
                 ((k === 'openLinksInAppInBackground' || k === 'openLinksInAppPlacement') && !settings.openLinksInApp) ||
                 (k === 'terminalThemeLight' && !settings.terminalUseSeparateLightTheme) ||
                 (k === 'editorAutoSaveDelayMs' && !settings.editorAutoSave) ||
@@ -110,6 +111,7 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                     )}
                     {k === 'terminalCopyTrimsGutter' && <small>{t('settings.gutterHint')}</small>}
                     {k === 'terminalTuiScrollSensitivity' && <small>{t('settings.tuiHint')}</small>}
+                    {k === 'browserGuestWorktreeRetentionBudget' && <small>{t('settings.browserMemoryHint')}</small>}
                     {k === 'openLinksInApp' && <small>{t('settings.linkDesktop')}</small>}
                     {k === 'openLinksInAppModifierInverts' && <small>{t('settings.linkShift')}</small>}
                     {k === 'terminalLinkClickBehavior' && <small>{t('settings.linkCtrl')}</small>}
@@ -121,7 +123,34 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                     {k === 'editorFormatOnSave' && <small>{t('settings.formatHint')}</small>}
                     {k === 'editorAutoSave' && <small>{t('settings.autoHint')}</small>}
                   </span>
-                  {typeof value === 'boolean' ? (
+                  {k === 'browserMemorySaverHours' ? (
+                    <input
+                      key={String(value)}
+                      aria-label={label}
+                      type="number"
+                      min={1}
+                      max={168}
+                      step={1}
+                      disabled={disabled}
+                      defaultValue={String(value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') e.currentTarget.blur()
+                        if (e.key === 'Escape') {
+                          e.stopPropagation()
+                          e.currentTarget.value = String(value)
+                          e.currentTarget.blur()
+                        }
+                      }}
+                      onBlur={(e) => {
+                        const input = e.currentTarget
+                        const hours = Number.isFinite(input.valueAsNumber)
+                          ? Math.max(1, Math.min(168, Math.round(input.valueAsNumber)))
+                          : Number(value)
+                        input.value = String(hours)
+                        if (hours !== value) void patch({ browserMemorySaverHours: hours })
+                      }}
+                    />
+                  ) : typeof value === 'boolean' ? (
                     <input
                       type="checkbox"
                       aria-label={label}

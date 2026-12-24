@@ -1,5 +1,5 @@
 import type { BrowserSnapshot } from '@pitter/protocol'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { BrowserService } from '../src/browser.js'
 import { fakeBrowser } from './fake-browser.js'
 
@@ -203,4 +203,44 @@ test('사이트가 만든 문서(blob)는 새 창으로 열되 저장하지 않�
   expect(fake.events.popup('me-p1', 'blob:https://example.com/123', false)).toBe('me-p2')
   expect(fake.events.popup('me-p1', 'blob:null/123', false)).toBeUndefined()
   expect(settings.get('browser.tabs')).toEqual(['https://example.com/'])
+})
+
+test('메모리 절약을 켜고 시간을 바꾸면 다음 검사에 반영하며 팝업과 부모 탭은 유지한다', async () => {
+  vi.useFakeTimers()
+  const fake = fakeBrowser()
+  const memory = { browserGuestWorktreeRetentionBudget: false, browserMemorySaverHours: 4 }
+  const limits: number[] = []
+  fake.host.idlePages = (ms) => {
+    limits.push(ms)
+    return ['me-p1', 'me-p2', 'me-p3', 'me-p4']
+  }
+  const service = new BrowserService({
+    store: { getSetting: (_k, f) => f, setSetting: () => {} },
+    host: fake.host,
+    pitterPorts: () => [],
+    memoryPolicy: () => memory,
+  })
+  try {
+    const id = service.openMine('example.com').id
+    const parent = service.openMine('test.example').id
+    const child = fake.events.popup(parent, 'https://test.example/auth', false)!
+    service.openMine('loading.example')
+    for (const p of [id, parent, child]) fake.events.state(p, { loading: false })
+    vi.advanceTimersByTime(60000)
+    expect(service.snapshot().pages.some((p) => p.sleeping)).toBe(false)
+    memory.browserGuestWorktreeRetentionBudget = true
+    memory.browserMemorySaverHours = 8
+    vi.advanceTimersByTime(60000)
+    expect(limits).toEqual([Infinity, 8 * 3600000])
+    expect(
+      service
+        .snapshot()
+        .pages.filter((p) => p.sleeping)
+        .map((p) => p.id),
+    ).toEqual([id])
+    expect(fake.calls.filter((c) => c.startsWith('close'))).toEqual(['close ' + id])
+  } finally {
+    await service.close()
+    vi.useRealTimers()
+  }
 })

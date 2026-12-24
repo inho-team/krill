@@ -347,6 +347,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   })
   let port = 0
   const browser = new BrowserService({
+    memoryPolicy: () => readSettings(store),
     store,
     ...(opts.browser ? { host: opts.browser } : {}),
     pitterPorts: () =>

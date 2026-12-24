@@ -168,6 +168,10 @@
   font-size: 12px;
   color: var(--muted);
 }
+.prefs-list input[type='number'] {
+  width: 85px;
+}
+.prefs-list input[type='number'],
 .prefs-list select {
   min-width: 120px;
   max-width: 100%;
@@ -184,6 +188,7 @@
   width: 16px;
   height: 16px;
 }
+.prefs-list input[type='number']:disabled,
 .prefs-list select:disabled {
   opacity: 0.65;
 }

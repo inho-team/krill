@@ -38,11 +38,15 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
   const pick = usePick(store, pageId, show)
   const tell = (e: unknown) => store.notify(new Error(browserErrorText(e, t)))
 
-  // 앱을 다시 켠 뒤 처음 볼 때 연다.
+  // 앱 재시작과 메모리 절약으로 잠든 탭은 선택할 때마다 한 번만 깨운다.
   const woke = useRef(false)
   const sleeping = active && page?.sleeping === true
   useEffect(() => {
-    if (!sleeping || woke.current) return
+    if (!sleeping) {
+      woke.current = false
+      return
+    }
+    if (woke.current) return
     woke.current = true
     void api.reload(pageId).catch(tell)
   })

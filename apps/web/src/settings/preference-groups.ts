@@ -2,6 +2,7 @@ import type { HostPreference } from '@pitter/protocol'
 import type { PreferenceKey } from '@pitter/protocol'
 export const preferenceGroups = {
   linkRouting: {
+    browserMemory: ['browserGuestWorktreeRetentionBudget', 'browserMemorySaverHours'],
     linkDestination: [
       'openLinksInApp',
       'openLinksInAppPlacement',
