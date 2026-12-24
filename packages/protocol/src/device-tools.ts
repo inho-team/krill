@@ -1,5 +1,6 @@
 import * as z from 'zod'
 export const ToolPage = z.enum([
+  'providers',
   'integrations',
   'permissions',
   'emulator',
@@ -28,6 +29,8 @@ const id = z.string().min(1).max(512)
 const enabled = z.boolean()
 const generation = z.number().int().positive()
 export const ToolChange = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('pauseProvider'), id, version: id, paused: z.boolean() }),
+  z.strictObject({ kind: z.literal('moveProvider'), id, version: id, direction: z.enum(['up', 'down']) }),
   z.strictObject({ kind: z.literal('selectService'), service: z.enum(['linear', 'jira']), id }),
   z.strictObject({ kind: z.literal('stopLink'), id, createdAt: z.string() }),
   z.strictObject({ kind: z.literal('create'), label: z.string().trim().min(1).max(80) }),
@@ -37,11 +40,24 @@ export const ToolChange = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('schedule'), id, updatedAt: z.number(), enabled }),
   z.strictObject({ kind: z.literal('organization'), id }),
   z.strictObject({ kind: z.literal('agent'), id, agent: McpAgent, enabled }),
+  z.strictObject({ kind: z.literal('workspace'), id, target: id.nullable(), enabled }),
   z.strictObject({ kind: z.literal('shared'), id, enabled }),
 ])
 export type ToolChange = z.infer<typeof ToolChange>
 type Named = { id: string; name: string }
 export type ToolData =
+  | {
+      page: 'providers'
+      items: (Named & {
+        version: string
+        provider: 'claude' | 'codex' | 'opencode' | 'devin'
+        active: boolean
+        paused: boolean
+        canPause: boolean
+        up: boolean
+        down: boolean
+      })[]
+    }
   | { page: 'permissions' | 'emulator'; items: (Named & { state: 'ready' | 'missing' | 'unsupported' | 'locked' })[] }
   | {
       page: 'integrations'
@@ -69,6 +85,12 @@ export type ToolData =
   | { page: 'account'; state: string; storage: string; current: string | null; items: Named[] }
   | {
       page: 'mcp'
-      items: (Named & { transport: 'http' | 'command'; sharedProcess: boolean; agentsOff: string[]; locked: boolean })[]
+      items: (Named & {
+        transport: 'http' | 'command'
+        scope: { later: boolean; projects: (Named & { enabled: boolean })[] } | null
+        sharedProcess: boolean
+        agentsOff: string[]
+        locked: boolean
+      })[]
       allowed: string[]
     }

@@ -201,6 +201,8 @@ for (const name of [
   'keepWhen',
 ])
   port('workspaceCleanupPolicy.' + name, 'Orca 자동 정리', name)
+port('providerAccountOrder', 'Orca 기기별', 'AI 계정 전환 / Claude, Codex')
+port('pausedAccounts', 'Orca 기기별', 'AI 계정 전환 / Claude, Codex, OpenCode, Devin')
 port('terminalQuickCommands', 'Orca 빠른 명령', 'quick')
 port('voice.enabled', 'Orca 모델 사용 시 활성화', 'speech.use')
 port('voice.sttModel', 'Orca 받아쓰기', 'speech.use')
@@ -377,8 +379,8 @@ const destinations = {
     'Linear, Jira, Bitbucket 연결 상태를 확인하고 등록된 워크스페이스와 사이트를 선택한다. 신규 로그인과 연결 해제는 남아 있다.',
   ],
   accounts: [
-    '연결된 AI, Orca 기기 설정',
-    '사용량과 자동 전환을 제공한다. 계정 추가, 순서 변경과 일시 중지는 남아 있다.',
+    '연결된 AI, AI 계정 전환, Orca 기기 설정',
+    '사용량, 자동 전환, Claude와 Codex의 관리 계정 순서, 네 공급자의 전환 제외를 지원한다. 계정 추가와 인증은 남아 있다.',
   ],
   browser: [
     '브라우저 프로필',
@@ -425,7 +427,7 @@ const destinations = {
   ],
   'mcp-servers': [
     'MCP 서버',
-    '에이전트별 연결과 명령 서버의 프로세스 공유를 설정한다. 서버 등록, 인증과 프로젝트별 설정은 남아 있다.',
+    '에이전트, 프로젝트, 폴더, 새 작업 공간별 사용 여부와 프로세스 공유를 설정한다. 서버 등록과 인증은 남아 있다.',
   ],
   orchestration: ['Orca 기기 설정', '워커 깊이, 해제와 승인 정책을 읽기 전용으로 제공한다.'],
   artifacts: ['Orca 기기 설정', '공유 여부를 읽기 전용으로 제공한다.'],

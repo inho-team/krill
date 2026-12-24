@@ -47,13 +47,14 @@ const pages = {
   review: { icon: BranchIcon, items: [] },
   shortcuts: { icon: KeyboardIcon, items: ['closeDialog', 'breakLine'] },
   ai: { icon: AgentIcon, items: ['alert80', 'handoff', 'stopAt50'] },
+  providers: { icon: AgentIcon, items: ['providerOrder', 'providerPause', 'providerNames'] },
   profiles: { icon: MonitorIcon, items: ['newProfile'] },
   permissions: { icon: MonitorIcon, items: ['accessibility', 'screenshots'] },
   emulator: { icon: MonitorIcon, items: ['emulatorTools'] },
   links: { icon: PlugIcon, items: ['stopLink'] },
   integrations: { icon: PlugIcon, items: ['servicesList'] },
   plugins: { icon: PlugIcon, items: ['toolEnable'] },
-  mcp: { icon: WrenchIcon, items: ['sharedProcess'] },
+  mcp: { icon: WrenchIcon, items: ['sharedProcess', 'mcpWorkspaces', 'mcpLater'] },
   automations: { icon: LayersIcon, items: ['toolPause', 'toolResume'] },
   ssh: { icon: TerminalIcon, items: ['toolConnect'] },
   account: { icon: AgentIcon, items: ['organization'] },
@@ -95,7 +96,7 @@ const groups = [
     'tools',
     ['plugins', 'mcp', 'profiles', 'automations', 'ssh', 'account', 'integrations', 'links', 'permissions', 'emulator'],
   ],
-  ['connections', ['ai', 'launch', 'projects', 'cleanup', 'dictation', 'hostOptions', 'daemons']],
+  ['connections', ['ai', 'providers', 'launch', 'projects', 'cleanup', 'dictation', 'hostOptions', 'daemons']],
 ] as const
 
 export function SettingsNav({
@@ -161,6 +162,7 @@ export function SettingsNav({
       rows: ids.flatMap((id) => {
         if (
           (name === 'tools' ||
+            id === 'providers' ||
             id === 'guide' ||
             id === 'quick' ||
             id === 'cleanup' ||

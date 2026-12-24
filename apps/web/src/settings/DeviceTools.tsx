@@ -147,6 +147,7 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
   const toggle = (enabled: boolean) => t(enabled ? 'settings.toolDisable' : 'settings.toolEnable')
   return (
     <section className="quick-editor">
+      {data.page === 'providers' && <p>{t('settings.providerInfo')}</p>}
       {data.page === 'account' && (
         <p>
           {local(data.state)} · {t('settings.toolStorage')} · {local(data.storage)}
@@ -203,6 +204,37 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
         {(data.page === 'permissions' || data.page === 'emulator') &&
           data.items.map((i) =>
             row({ ...i, name: displayName(i) }, null, <small>{t(`settings.check.${i.state}`)}</small>),
+          )}
+        {data.page === 'providers' &&
+          data.items.map((i) =>
+            row(
+              i,
+              [
+                { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', devin: 'Devin' }[i.provider],
+                i.active ? t('settings.providerActive') : '',
+                i.paused ? t('settings.providerPaused') : '',
+              ]
+                .filter(Boolean)
+                .join(' · '),
+              <>
+                {i.up &&
+                  button(
+                    { kind: 'moveProvider', id: i.id, version: i.version, direction: 'up' },
+                    t('settings.providerUp'),
+                  )}
+                {i.down &&
+                  button(
+                    { kind: 'moveProvider', id: i.id, version: i.version, direction: 'down' },
+                    t('settings.providerDown'),
+                  )}
+                {i.canPause
+                  ? button(
+                      { kind: 'pauseProvider', id: i.id, version: i.version, paused: !i.paused },
+                      t(i.paused ? 'settings.providerResume' : 'settings.providerPause'),
+                    )
+                  : locked}
+              </>,
+            ),
           )}
         {data.page === 'links' &&
           data.items.map((i) =>
@@ -355,6 +387,56 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
                       {t('settings.sharedProcess')}
                     </label>
                   )}
+                  <div className="mcp-projects">
+                    {i.scope ? (
+                      <details>
+                        <summary>
+                          {t('settings.mcpWorkspaces')} · {i.scope.projects.filter((p) => p.enabled).length} /{' '}
+                          {i.scope.projects.length}
+                        </summary>
+                        <label>
+                          <span>
+                            {t('settings.mcpLater')}
+                            <small>{t('settings.mcpKeep')}</small>
+                          </span>
+                          <input
+                            type="checkbox"
+                            disabled={busy || !!pending}
+                            aria-label={t('settings.mcpLater')}
+                            checked={i.scope.later}
+                            onChange={(e) =>
+                              ask({
+                                id: i.id,
+                                action: t('settings.mcpLater') + ' · ' + toggle(!e.target.checked),
+                                edit: { kind: 'workspace', id: i.id, target: null, enabled: e.target.checked },
+                              })
+                            }
+                          />
+                        </label>
+                        <div className="mcp-catalog">
+                          {i.scope.projects.map((p) => (
+                            <label key={p.id}>
+                              <span>{p.name}</span>
+                              <input
+                                type="checkbox"
+                                checked={p.enabled}
+                                disabled={busy || !!pending}
+                                onChange={(e) =>
+                                  ask({
+                                    id: i.id,
+                                    action: p.name + ' · ' + toggle(!e.target.checked),
+                                    edit: { kind: 'workspace', id: i.id, target: p.id, enabled: e.target.checked },
+                                  })
+                                }
+                              />
+                            </label>
+                          ))}
+                        </div>
+                      </details>
+                    ) : (
+                      <small>{t('settings.mcpMissing')}</small>
+                    )}
+                  </div>
                 </div>
               ),
             ),

@@ -135,3 +135,117 @@ test('공유 링크를 새로 확인하고 선택한 봇만 중지한다', async
   expect(rpc.mock.calls[2]?.slice(1, 3)).toEqual(['bots.share.stop', { shareId: 'link' }])
   expect(after.items).toHaveLength(0)
 })
+
+test('MCP 기본값을 변경해도 기존 프로젝트, 숨긴 프로젝트, 폴더의 선택을 유지한다', async () => {
+  const base = { later: true, on: [], off: ['old'] }
+  const list = {
+    servers: [
+      { id: 'server', name: 'Tools', transport: 'command', agentsOff: [], sharedProcess: false, workspaces: base },
+    ],
+    agentFiles: {},
+    projectBoundBotHomeKeys: ['folder:managed'],
+  }
+  const repos = {
+    repos: [
+      { id: 'a', displayName: 'A' },
+      { id: 'hidden', displayName: 'Hidden', hiddenAt: 1 },
+      { id: 'ssh', displayName: 'SSH', connectionId: 'other' },
+    ],
+  }
+  const folders = {
+    folderWorkspaces: [
+      { id: 'b', name: 'B' },
+      { id: 'managed', name: 'Managed' },
+    ],
+  }
+  const workspaces = { later: false, on: ['a', 'hidden', 'folder:b', 'folder:managed'], off: [] }
+  responses.push(list, repos, folders, {}, { ...list, servers: [{ ...list.servers[0], workspaces }] }, repos, folders)
+  const result = await tools.change(conn, { kind: 'workspace', id: 'server', target: null, enabled: false })
+  expect(rpc.mock.calls[3]?.slice(1, 3)).toEqual(['mcpServers.setWorkspaces', { id: 'server', base, workspaces }])
+  expect(result.items[0]).toMatchObject({
+    scope: {
+      later: false,
+      projects: [
+        { name: 'A', enabled: true },
+        { name: 'B', enabled: true },
+      ],
+    },
+  })
+  for (const target of ['hidden', 'ssh', 'folder:managed', 'unknown']) {
+    responses.push(list, repos, folders)
+    await expect(tools.change(conn, { kind: 'workspace', id: 'server', target, enabled: false })).rejects.toThrow()
+  }
+  expect(rpc.mock.calls.filter((c) => c[1] === 'mcpServers.setWorkspaces')).toHaveLength(1)
+})
+test('MCP 프로젝트 하나만 끄고 기존 예외를 유지하며 폴더 목록이 없으면 저장을 중단한다', async () => {
+  const base = { later: true, on: [], off: ['other'] }
+  const list = {
+    servers: [
+      { id: 'server', name: 'Tools', transport: 'http', agentsOff: [], sharedProcess: false, workspaces: base },
+    ],
+    agentFiles: {},
+  }
+  const repos = { repos: [{ id: 'a', displayName: 'A' }] }
+  const edit = { kind: 'workspace', id: 'server', target: 'a', enabled: false } as const
+  responses.push(list, repos, null)
+  await expect(tools.change(conn, edit)).rejects.toThrow()
+  responses.push(list, repos, { folderWorkspaces: [] }, {}, { servers: [], agentFiles: {} })
+  await tools.change(conn, edit)
+  expect(rpc.mock.calls[6]?.[2]).toEqual({
+    id: 'server',
+    base,
+    workspaces: { later: true, on: [], off: ['other', 'a'] },
+  })
+})
+
+const accounts = {
+  claude: { accounts: [] },
+  codex: {
+    activeAccountId: 'account1',
+    accounts: [
+      { id: 'account1', email: 'private@example.org', displayName: 'Studio', home: 'private' },
+      { id: 'account2', managedHomeRuntime: 'wsl' },
+      { id: 'account3', displayName: 'private@example.org' },
+    ],
+  },
+  devin: { accounts: [{ id: 'account4', label: 'Review' }] },
+}
+const providerSettings = {
+  hostSettingWrites: ['providerAccountOrder', 'pausedAccounts'],
+  providerAccountOrder: { codex: ['account1', 'account2', 'account3'] },
+  pausedAccounts: { devin: ['another'] },
+}
+test('계정 이메일과 ID를 내보내지 않고 WSL의 순서를 유지한다', async () => {
+  const state = { settings: providerSettings }
+  responses.push(accounts, state)
+  const data = await tools.get(conn, 'providers')
+  if (data.page !== 'providers') throw new Error()
+  expect(data.items).toHaveLength(3)
+  expect(JSON.stringify(data)).not.toMatch(/private|account[1-4]/)
+  expect(data.items[0]).toMatchObject({ active: true, up: false, down: true })
+  const { id, version } = data.items[0]!
+  const order = ['account3', 'account2', 'account1']
+  responses.push(accounts, state, state, accounts, {
+    settings: { ...providerSettings, providerAccountOrder: { codex: order } },
+  })
+  const after = await tools.change(conn, { kind: 'moveProvider', id, version, direction: 'down' })
+  expect(rpc.mock.calls[4]?.slice(1, 3)).toEqual(['settings.update', { providerAccountOrder: { codex: order } }])
+  expect(after.items[1]?.name).toBe('Studio')
+})
+test('선택한 공급자의 자동 전환만 수정하고 오래된 요청과 지원하지 않는 기기를 거부한다', async () => {
+  const state = { settings: providerSettings }
+  responses.push(accounts, state)
+  const data = await tools.get(conn, 'providers')
+  if (data.page !== 'providers') throw new Error()
+  const { id, version } = data.items[2]!
+  const edit = { kind: 'pauseProvider', id, version, paused: true } as const
+  const pausedAccounts = { devin: ['another', 'account4'] }
+  const updated = { settings: { ...providerSettings, pausedAccounts } }
+  responses.push(accounts, state, state, accounts, updated)
+  await tools.change(conn, edit)
+  expect(rpc.mock.calls[4]?.slice(1, 3)).toEqual(['settings.update', { pausedAccounts }])
+  responses.push(accounts, updated, accounts, { settings: { ...providerSettings, hostSettingWrites: [] } })
+  await expect(tools.change(conn, edit)).rejects.toThrow()
+  await expect(tools.change(conn, edit)).rejects.toThrow()
+  expect(rpc.mock.calls.filter((c) => c[1] === 'settings.update')).toHaveLength(1)
+})

@@ -493,3 +493,19 @@
 .mobile-fonts .prefs-list label {
   padding: 8px 10px;
 }
+
+.mcp-projects {
+  grid-column: 1/-1;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.mcp-projects summary {
+  cursor: pointer;
+  color: var(--text2);
+  padding: 6px;
+}
+.mcp-catalog {
+  max-height: 235px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

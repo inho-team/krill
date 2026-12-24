@@ -323,6 +323,7 @@ test('한국어 설정 화면은 좁은 데스크톱에서도 본문이 가로�
     automations: '자동화',
     ssh: 'SSH 호스트',
     account: 'Orca 계정',
+    providers: 'AI 계정 전환',
     integrations: '서비스 연동',
     links: '공유 링크',
     permissions: '개발자 권한',

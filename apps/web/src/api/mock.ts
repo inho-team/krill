@@ -408,6 +408,20 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
   function catalog(id: string) {
     if (!catalogs.has(id))
       catalogs.set(id, {
+        providers: {
+          page: 'providers',
+          items: ['Studio', 'Review'].map((name, n) => ({
+            id: 'acct' + n,
+            provider: 'codex' as const,
+            name,
+            version: '1',
+            active: n === 0,
+            paused: false,
+            canPause: true,
+            up: n > 0,
+            down: n === 0,
+          })),
+        },
         permissions: {
           page: 'permissions',
           items: [
@@ -453,6 +467,13 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
             {
               id: 'demo',
               name: 'Documentation',
+              scope: {
+                later: true,
+                projects: [
+                  { id: 'demo', name: 'Demo', enabled: true },
+                  { id: 'folder:docs', name: 'Design', enabled: false },
+                ],
+              },
               transport: 'command',
               agentsOff: ['claude'],
               sharedProcess: false,
@@ -652,10 +673,26 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
                 stopLink: 'links',
                 connect: 'ssh',
                 agent: 'mcp',
+                pauseProvider: 'providers',
+                moveProvider: 'providers',
+                workspace: 'mcp',
                 shared: 'mcp',
               } as const
             )[e.kind]
           ]
+        if (a.page === 'providers' && (e.kind === 'moveProvider' || e.kind === 'pauseProvider')) {
+          const index = a.items.findIndex((i) => i.id === e.id)
+          const item = a.items[index]!
+          if (e.kind === 'pauseProvider') item.paused = e.paused
+          else {
+            a.items.splice(index, 1)
+            a.items.splice(index + (e.direction === 'up' ? -1 : 1), 0, item)
+          }
+          a.items.forEach((i, n) => {
+            i.up = n > 0
+            i.down = n + 1 < a.items.length
+          })
+        }
         if (a.page === 'profiles') {
           if (e.kind === 'create')
             a.items.push({ name: e.label, id: crypto.randomUUID(), scope: 'isolated', managed: false })
@@ -669,6 +706,10 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         if (a.page === 'automations' && e.kind === 'schedule') a.items[0]!.enabled = e.enabled
         if (a.page === 'mcp') {
           const s = a.items[0]!
+          if (e.kind === 'workspace' && s.scope) {
+            if (e.target === null) s.scope.later = e.enabled
+            else for (const p of s.scope.projects) if (p.id === e.target) p.enabled = e.enabled
+          }
           if (e.kind === 'shared') s.sharedProcess = e.enabled
           if (e.kind === 'agent')
             s.agentsOff = e.enabled ? s.agentsOff.filter((v) => v !== e.agent) : [...s.agentsOff, e.agent]

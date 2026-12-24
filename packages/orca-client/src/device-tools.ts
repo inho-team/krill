@@ -1,5 +1,7 @@
 import * as z from 'zod'
-import { McpAgent, ToolChange, type ToolData, type ToolPage } from '@pitter/protocol'
+import { providerPage, changeProvider } from './provider-preferences.js'
+import { mcpPage, changeMcpScope } from './mcp-scope.js'
+import { ToolChange, type ToolData, type ToolPage } from '@pitter/protocol'
 import { callOrca, type OrcaConnection } from './rpc.js'
 
 const str = z.string(),
@@ -87,6 +89,8 @@ async function service(conn: OrcaConnection, id: 'linear' | 'jira' | 'bitbucket'
 }
 async function get(conn: OrcaConnection, page: ToolPage): Promise<ToolData> {
   switch (page) {
+    case 'providers':
+      return providerPage(conn)
     case 'integrations':
       return {
         page,
@@ -254,33 +258,8 @@ async function get(conn: OrcaConnection, page: ToolPage): Promise<ToolData> {
         items: (a.organizations ?? []).map((o) => ({ id: o.orgId, name: o.name })),
       }
     }
-    case 'mcp': {
-      const { servers, agentFiles } = await callOrca(
-        conn,
-        'mcpServers.list',
-        {},
-        z.object({
-          servers: z.array(
-            z.object({
-              ...named,
-              transport: z.enum(['http', 'command']),
-              agentsOff: z.array(str),
-              sharedProcess: bool,
-              keyMissing: bool.optional(),
-              plugin: z.unknown().optional(),
-            }),
-          ),
-          agentFiles: z.record(str, bool),
-        }),
-      )
-      return {
-        page,
-        items: servers.map(({ plugin, keyMissing, ...s }) => ({ ...s, locked: !!(plugin || keyMissing) })),
-        allowed: McpAgent.options.filter(
-          (a) => !['grok', 'cursor', 'droid', 'antigravity'].includes(a) || agentFiles[a] === true,
-        ),
-      }
-    }
+    case 'mcp':
+      return mcpPage(conn)
   }
 }
 function check(ok: unknown): asserts ok {
@@ -289,6 +268,9 @@ function check(ok: unknown): asserts ok {
 async function change(conn: OrcaConnection, input: ToolChange): Promise<ToolData> {
   const edit = ToolChange.parse(input)
   switch (edit.kind) {
+    case 'pauseProvider':
+    case 'moveProvider':
+      return changeProvider(conn, edit)
     case 'selectService': {
       const s = await service(conn, edit.service)
       check(s.state === 'configured' && s.selected !== edit.id && s.choices.some((c) => c.id === edit.id))
@@ -377,6 +359,8 @@ async function change(conn: OrcaConnection, input: ToolChange): Promise<ToolData
       await callOrca(conn, 'orcaAccount.selectOrg', { orgId: edit.id }, z.unknown())
       return get(conn, 'account')
     }
+    case 'workspace':
+      return changeMcpScope(conn, edit.id, edit.target, edit.enabled)
     case 'shared':
     case 'agent': {
       const data = await get(conn, 'mcp')
