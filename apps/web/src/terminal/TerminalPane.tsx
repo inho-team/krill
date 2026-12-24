@@ -1,3 +1,6 @@
+import type { PaneControl } from './SplitView.js'
+import { usePaneKeys } from '../settings/bindings.js'
+import { TerminalSearch } from './TerminalSearch.js'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { useWebLink } from '../browser/LinkProvider.js'
 import { attachTerminalMouseWheelMultiplier } from './orca/pane-terminal-mouse-wheel.js'
@@ -9,7 +12,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { createRendering } from './rendering.js'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePitter, type PitterStore, type Pane } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { ShortcutKeys, useKeyLatch } from '../mobile/ShortcutKeys.js'
@@ -42,6 +45,7 @@ function terminalOptions(s: PitterSettings) {
 type Props = {
   store: PitterStore
   pane: Pane
+  control?: PaneControl
   focus?: boolean
   /** 모바일 화면(5.2절: mono 12, padding 14, 위 안내 줄, 아래 단축키 줄). */
   mobile?: boolean
@@ -54,7 +58,12 @@ type Props = {
 }
 
 /** 터미널 한 칸(4.1절: mono 12.5px, 줄 높이 1.7, padding 16px 20px). */
-export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = mobile }: Props) {
+export function TerminalPane({ store, pane, control, focus, mobile, phone, note, keys = mobile }: Props) {
+  const [search, setSearch] = useState<Terminal>()
+  const paneControl = useRef(control)
+  useEffect(() => {
+    paneControl.current = control
+  }, [control])
   const follow = useWebLink()
   const linkRef = useRef(follow)
   useEffect(() => {
@@ -81,6 +90,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
   // 제목이 바뀌어도 터미널을 다시 만들지 않도록 id만 쓴다.
   const { hostId, terminalId } = pane
   const { settings, light, localFonts } = usePitterSettings()
+  const registerShortcut = usePaneKeys(settings.terminalShortcutPolicy)
   // 모바일에서 공유 기본값을 사용할 때만 기존 12px을 유지한다.
   const font =
     mobile && !localFonts && settings.terminalSize === 13
@@ -195,19 +205,24 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
       e.preventDefault()
       e.stopPropagation()
     }
-    const copy = async () => {
-      if (!optionsRef.current.settings.terminalClipboardOnSelect || !term.hasSelection()) return
+    const copySelection = async () => {
       try {
         await navigator.clipboard.writeText(selectedText())
       } catch {
         clipboardError()
       }
     }
-    const paste = async (e: MouseEvent) => {
+    const copy = () => {
+      if (optionsRef.current.settings.terminalClipboardOnSelect && term.hasSelection()) void copySelection()
+    }
+    const paste = (e: MouseEvent) => {
       if (e.ctrlKey || !optionsRef.current.settings.terminalRightClickToPaste) return
       e.preventDefault()
       e.stopPropagation()
       term.focus()
+      void pasteText()
+    }
+    const pasteText = async () => {
       try {
         const text = await navigator.clipboard.readText()
         if (termRef.current === term && document.activeElement === term.textarea) term.paste(text)
@@ -215,6 +230,42 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
         clipboardError()
       }
     }
+    const unregisterKeys =
+      ta &&
+      registerShortcut(el, {
+        scope: 'terminal',
+        run(key) {
+          switch (key) {
+            case 'terminalCopy':
+              if (!term.hasSelection()) return false
+              void copySelection()
+              break
+            case 'terminalPaste':
+              void pasteText()
+              break
+            case 'terminalSelect':
+              term.selectAll()
+              break
+            case 'terminalClear':
+              term.clear()
+              break
+            case 'terminalFind':
+              setSearch(term)
+              el.closest('.terminal-surface')?.querySelector<HTMLInputElement>('[data-terminal-search]')?.select()
+              break
+            case 'terminalExpand':
+              paneControl.current?.toggle()
+              break
+            case 'terminalNextPane':
+              paneControl.current?.move(1)
+              break
+            case 'terminalPrevPane':
+              paneControl.current?.move(-1)
+              break
+          }
+          return true
+        },
+      })
     el.addEventListener('contextmenu', paste, true)
     el.addEventListener('copy', copyEvent, true)
     el.addEventListener('mouseup', copy)
@@ -250,10 +301,12 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
       session.dispose()
       rendering.current?.dispose()
       rendering.current = null
+      unregisterKeys?.()
+      setSearch(undefined)
       term.dispose()
       termRef.current = null
     }
-  }, [store, hostId, terminalId, mobile, phone, applyLatch])
+  }, [store, hostId, terminalId, mobile, phone, applyLatch, registerShortcut])
 
   useEffect(() => {
     if (focus) termRef.current?.focus()
@@ -319,6 +372,15 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
       className="terminal-surface"
       style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
     >
+      {search && (
+        <TerminalSearch
+          terminal={search}
+          close={() => {
+            setSearch(undefined)
+            search.focus()
+          }}
+        />
+      )}
       {!offline && !phone && !mobile && !terminalId.startsWith('krill:') && (
         <QuickLauncher
           key={hostId + ':' + terminalId}

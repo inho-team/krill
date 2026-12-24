@@ -1143,3 +1143,35 @@
   height: auto;
   min-height: 32px;
 }
+.terminal-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.terminal-search input {
+  min-width: 60px;
+  flex: 1;
+  background: var(--bg);
+  border: 1px solid var(--line2);
+  border-radius: 5px;
+  padding: 5px 8px;
+  color: inherit;
+}
+.terminal-search output {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.kr .terminal-search button {
+  padding: 4px 6px;
+  border-radius: 4px;
+}
+.kr .terminal-search button:hover,
+.kr .terminal-search button[aria-pressed='true'] {
+  background: var(--tagblue);
+  color: var(--blue);
+}

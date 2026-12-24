@@ -66,7 +66,7 @@ export function importKeys(raw: string, current: Bindings, platform: 'darwin' | 
         altKey: p.alt,
         shiftKey: p.shift,
       })
-      if (!value || reserved(value, base[key], mac)) {
+      if (!value || reserved(key, value, base[key], mac)) {
         valid = false
         break
       }

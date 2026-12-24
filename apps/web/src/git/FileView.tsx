@@ -32,10 +32,12 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
   const draft = usePitter(store, (s) => s.drafts[tab.id])
   const editing = !!draft
   const {
+    patch,
     loaded,
     settings: {
       diffFileEncoding,
       diffGuessFileEncoding,
+      editorWordWrap,
       editorAutoSave,
       editorAutoSaveDelayMs,
       markdownDefaultViewMode,
@@ -235,6 +237,9 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
               hostId={hostId}
               worktreeId={worktreeId}
               key={draft.rev}
+              onMarkdown={canSwitch ? () => setMode(rich ? 'source' : 'rich') : undefined}
+              onWrap={() => void patch({ editorWordWrap: !editorWordWrap })}
+              onClipboardError={() => store.notify(new Error(t('settings.clipboardError')))}
               rich={rich}
               path={path}
               text={draft.text}

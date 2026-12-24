@@ -230,12 +230,13 @@ function Shell({ store, who, lang, onLang }: { store: PitterStore; who: WhoAmI; 
           <SplitView
             tab={tab}
             onResize={(sizes) => store.resizePanes(tab.id, sizes)}
-            renderPane={(pane, i) => (
+            renderPane={(pane, _i, control) => (
               // 서버는 등록한 기기를 폭과 상관없이 폰으로 붙인다. 화면도 같게 보아야 회전 뒤 크기가 맞는다.
               <TerminalPane
                 store={store}
                 pane={pane}
-                focus={active && i === tab.panes.length - 1}
+                control={control}
+                focus={active && control.preferred}
                 phone={who.kind === 'device'}
                 keys={keys}
               />

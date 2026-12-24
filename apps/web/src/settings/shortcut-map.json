@@ -29,5 +29,19 @@
   "tab.nextTerminal": "nextTerminal",
   "tab.previousTerminal": "prevTerminal",
   "terminal.splitRight": "splitRight",
-  "terminal.equalizePaneSizes": "equalize"
+  "terminal.equalizePaneSizes": "equalize",
+  "editor.find": "editorFind",
+  "editor.replace": "editorReplace",
+  "editor.save": "editorSave",
+  "editor.markdownPreview": "editorMarkdown",
+  "editor.toggleWordWrap": "editorWrap",
+  "editor.copyContext": "editorContext",
+  "terminal.search": "terminalFind",
+  "terminal.copySelection": "terminalCopy",
+  "terminal.selectAll": "terminalSelect",
+  "terminal.paste": "terminalPaste",
+  "terminal.clear": "terminalClear",
+  "terminal.focusNextPane": "terminalNextPane",
+  "terminal.focusPreviousPane": "terminalPrevPane",
+  "terminal.expandPane": "terminalExpand"
 }

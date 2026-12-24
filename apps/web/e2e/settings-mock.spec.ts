@@ -1790,7 +1790,7 @@ test('에이전트 단축키를 여러 개 지정하고 탭 번호와 충돌을 
   await open()
   const find = dialog.getByRole('searchbox', { name: '명령 또는 키 조합 검색' })
   const filter = dialog.getByLabel('단축키 필터')
-  await expect(dialog.locator('.binding-row')).toHaveCount(81)
+  await expect(dialog.locator('.binding-row')).toHaveCount(95)
   await expect(dialog.locator('[data-setting^="tab.newAgent."]')).toHaveCount(47)
   const bind = async (name: string, keys: string) => {
     await dialog.getByRole('button', { name, exact: true }).click()
@@ -1851,4 +1851,95 @@ test('단축키 파일을 미리 보고 충돌이 없는 명령을 적용한다'
   await apply.click()
   await dialog.getByLabel('단축키 필터').selectOption('keyChanged')
   await expect(dialog.locator('.binding-row')).toHaveCount(2)
+})
+
+test('터미널 분할 창 단축키로 현재 창만 검색하고 확대와 이동 후 복원한다', async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      'pitter.shortcuts.v1',
+      JSON.stringify({
+        terminalFind: 'Control+Alt+KeyF',
+        terminalNextPane: 'Control+Alt+KeyN',
+        terminalPrevPane: 'Control+Alt+KeyP',
+        terminalExpand: 'Control+Alt+KeyU',
+        splitRight: 'Control+Alt+KeyD',
+      }),
+    ),
+  )
+  await page.goto('/?mock=1&lang=ko&imageSample')
+  await page.locator('[data-kind="terminal"]').first().click()
+  const inputs = page.locator('[data-pane] .xterm-helper-textarea')
+  const first = inputs.first()
+  await expect(page.locator('.xterm-rows').first()).toContainText('user@host')
+  await first.press('Control+Alt+F')
+  const search = page.getByRole('textbox', { name: '터미널에서 찾기' })
+  await expect(search).toBeFocused()
+  await search.fill('user@host')
+  const count = page.locator('.terminal-search output')
+  await expect(count).toHaveText(/[1-9]\d* \/ [1-9]\d*/)
+  await page.getByRole('button', { name: '대소문자 구분' }).click()
+  await search.fill('USER@HOST')
+  await expect(count).toHaveText('0 / 0')
+  await search.fill('user@host')
+  await expect(count).toHaveText(/[1-9]\d* \/ [1-9]\d*/)
+  await page.screenshot({ path: 'test-results/settings-ko-terminalSearch.png' })
+  await search.press('Escape')
+  await expect(first).toBeFocused()
+  await first.press('Control+Alt+D')
+  await expect(inputs).toHaveCount(2)
+  await first.press('Control+Alt+N')
+  await expect(inputs.last()).toBeFocused()
+  await inputs.last().press('Control+Alt+U')
+  await expect(first).toBeHidden()
+  await inputs.last().press('Control+Alt+P')
+  await expect(first).toBeFocused()
+  await expect(inputs.last()).toBeHidden()
+  await first.press('Control+Alt+U')
+  await expect(inputs.last()).toBeVisible()
+  await expect(first).toBeFocused()
+})
+
+test('이전 전역 단축키를 보존하고 터미널 복사와 붙여넣기를 입력 창으로 제한한다', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'pitter.shortcuts.v1',
+      JSON.stringify({
+        newMenu: 'Alt+KeyZ',
+        terminalSelect: 'Control+Alt+KeyA',
+        terminalPaste: 'Control+Alt+KeyV',
+        terminalCopy: 'Control+Alt+KeyC',
+        terminalFind: 'Control+Alt+KeyF',
+      }),
+    )
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text: string) => {
+          document.body.dataset.copied = text
+        },
+        readText: async () => {
+          document.body.dataset.paste = 'yes'
+          return 'sample'
+        },
+      },
+    })
+  })
+  await page.goto('/?mock=1&lang=ko&imageSample')
+  await page.locator('[data-kind="terminal"]').first().click()
+  const input = page.locator('.xterm-helper-textarea').first()
+  await expect(page.locator('.xterm-rows').first()).toContainText('user@host')
+  await input.press('Control+Alt+A')
+  await input.press('Control+Alt+C')
+  await expect(page.locator('body')).toHaveAttribute('data-copied', /user@host/)
+  await input.press('Control+Alt+F')
+  await page.getByRole('textbox', { name: '터미널에서 찾기' }).press('Control+Alt+V')
+  await expect(page.locator('body')).not.toHaveAttribute('data-paste', 'yes')
+  await page.keyboard.press('Escape')
+  await input.press('Control+Alt+V')
+  await expect(page.locator('body')).toHaveAttribute('data-paste', 'yes')
+  await page.getByRole('button', { name: '설정', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '설정' })
+  await dialog.locator('nav').getByRole('button', { name: '키보드 단축키', exact: true }).click()
+  await expect(dialog.locator('[data-setting=editorWrap] .binding-key')).toContainText('미지정')
+  await dialog.getByLabel('단축키 필터').selectOption('keyConflicts')
+  await expect(dialog.locator('.binding-row')).toHaveCount(0)
 })

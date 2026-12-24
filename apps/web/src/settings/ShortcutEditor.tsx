@@ -12,6 +12,7 @@ import {
   indexed,
   isAgentKey,
   normalizeKey,
+  scopeOf,
   reserved,
   localOnly,
   saveBindings,
@@ -21,8 +22,10 @@ import {
 } from './bindings.js'
 
 const filters = ['keyAll', 'keyChanged', 'keyUnset', 'keyConflicts'] as const
-const groups = ['keyGeneralGroup', 'keyTabGroup', 'keyAgentGroup'] as const
+const groups = ['keyGeneralGroup', 'keyTabGroup', 'keyEditorGroup', 'keyTerminalGroup', 'keyAgentGroup'] as const
 function group(key: Action) {
+  if (scopeOf(key) === 'editor') return 'keyEditorGroup'
+  if (scopeOf(key) === 'terminal') return 'keyTerminalGroup'
   if (isAgentKey(key)) return 'keyAgentGroup'
   return [
     'newTerm',
@@ -78,7 +81,7 @@ export function ShortcutEditor({ local }: { local: boolean }) {
     if (!value) return setError(t('settings.keyInvalid'))
     if (indexed(key) && !value.match(/Digit[1-9]$/)) return setError(t('settings.keyDigit'))
     const next = normalizeKey(key, value)
-    if (reserved(next, base[key])) return setError(t('settings.reserved'))
+    if (reserved(key, next, base[key])) return setError(t('settings.reserved'))
     const keys = combos(bindings[key])
     if (keys.some((v, i) => i !== index && v === next)) return setError(t('settings.keyDuplicate'))
     keys[index] = next

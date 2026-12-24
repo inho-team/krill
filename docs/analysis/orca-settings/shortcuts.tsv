@@ -60,13 +60,13 @@ browser.hardReload	Hard Reload Browser Page	Browser	browser	platformBindings(['M
 browser.focusAddressBar	Focus Browser Address Bar	Browser	browser	platformBindings(['Mod+L'])	—	src/shared/keybindings/definitions-core-3.ts:21
 browser.grabElement	Grab Page Element	Browser	browser	platformBindings(['Mod+C'])	—	src/shared/keybindings/definitions-core-3.ts:29
 browser.annotateElement	Annotate Page Element	Browser	browser	{ darwin: ['Mod+Shift+C'], linux: ['Alt+Shift+N'], win32: ['Alt+Shift+N'] }	—	src/shared/keybindings/definitions-core-3.ts:37
-editor.find	Find in editor	Editors	editor	platformBindings(['Mod+F'])	—	src/shared/keybindings/definitions-core-3.ts:50
-editor.replace	Replace in editor	Editors	editor	{ darwin: ['Mod+Alt+F'], linux: ['Mod+H'], win32: ['Mod+H'] }	—	src/shared/keybindings/definitions-core-3.ts:58
-editor.save	Save File	Editors	editor	platformBindings(['Mod+S'])	—	src/shared/keybindings/definitions-core-3.ts:71
-editor.markdownPreview	Show Markdown Preview	Editors	editor	platformBindings(['Mod+Shift+V'])	—	src/shared/keybindings/definitions-core-3.ts:79
-editor.toggleWordWrap	Toggle Word Wrap	Editors	editor	platformBindings(['Alt+Z'])	—	src/shared/keybindings/definitions-core-3.ts:87
+editor.find	Find in editor	Editors	editor	platformBindings(['Mod+F'])	editorFind	src/shared/keybindings/definitions-core-3.ts:50
+editor.replace	Replace in editor	Editors	editor	{ darwin: ['Mod+Alt+F'], linux: ['Mod+H'], win32: ['Mod+H'] }	editorReplace	src/shared/keybindings/definitions-core-3.ts:58
+editor.save	Save File	Editors	editor	platformBindings(['Mod+S'])	editorSave	src/shared/keybindings/definitions-core-3.ts:71
+editor.markdownPreview	Show Markdown Preview	Editors	editor	platformBindings(['Mod+Shift+V'])	editorMarkdown	src/shared/keybindings/definitions-core-3.ts:79
+editor.toggleWordWrap	Toggle Word Wrap	Editors	editor	platformBindings(['Alt+Z'])	editorWrap	src/shared/keybindings/definitions-core-3.ts:87
 editor.toggleChangesView	Toggle Changes View	Editors	editor	platformBindings([])	—	src/shared/keybindings/definitions-core-3.ts:96
-editor.copyContext	Copy Context	Editors	editor	platformBindings(['Mod+Alt+C'])	—	src/shared/keybindings/definitions-core-3.ts:105
+editor.copyContext	Copy Context	Editors	editor	platformBindings(['Mod+Alt+C'])	editorContext	src/shared/keybindings/definitions-core-3.ts:105
 editor.previousChange	Go to Previous Change	Editors	editor	platformBindings(['Shift+F7'])	—	src/shared/keybindings/definitions-core-3.ts:114
 editor.nextChange	Go to Next Change	Editors	editor	platformBindings(['F7'])	—	src/shared/keybindings/definitions-core-3.ts:123
 editor.addReviewNote	Add Review Note	Editors	editor	platformBindings(['Mod+Shift+A'])	—	src/shared/keybindings/definitions-core-3.ts:132
@@ -79,15 +79,15 @@ fileExplorer.delete	Delete file	File Explorer	fileExplorer	{ darwin: ['Mod+Backs
 fileExplorer.toggleDotfiles	Toggle dotfiles	File Explorer	fileExplorer	platformBindings(['Mod+Shift+Period'])	—	src/shared/keybindings/definitions-core-3.ts:214
 settings.search	Search Settings	Settings	settings	platformBindings(['Mod+F'])	search	src/shared/keybindings/definitions-core-3.ts:233
 page.search	Search this page	Global	global	platformBindings(['Mod+F'])	—	src/shared/keybindings/definitions-core-3.ts:241
-terminal.copySelection	Copy terminal selection	Terminal Panes	terminal	{ darwin: ['Mod+C'], linux: ['Ctrl+Shift+C', 'Ctrl+C'], win32: ['Ctrl+Shift+C', 'Ctrl+C'] }	—	src/shared/keybindings/definitions-core-3.ts:249
-terminal.selectAll	Select all terminal text	Terminal Panes	terminal	{ darwin: ['Mod+A'], linux: ['Ctrl+Shift+A'], win32: ['Ctrl+Shift+A'] }	—	src/shared/keybindings/definitions-core-3.ts:261
-terminal.paste	Paste into terminal	Terminal Panes	terminal	{ darwin: ['Mod+V'], linux: ['Ctrl+V', 'Ctrl+Shift+V', 'Shift+Insert'], win32: ['Ctrl+V', 'Ctrl+Shift+V', 'Shift+Insert'] }	—	src/shared/keybindings/definitions-core-3.ts:273
-terminal.search	Search active pane	Terminal Panes	terminal	platformBindings(['Mod+F'])	—	src/shared/keybindings/definitions-core-3.ts:285
-terminal.clear	Clear active pane	Terminal Panes	terminal	platformBindings([])	—	src/shared/keybindings/definitions-core-3.ts:293
-terminal.focusNextPane	Focus next pane	Terminal Panes	terminal	platformBindings(['Mod+BracketRight'])	—	src/shared/keybindings/definitions-core-3.ts:301
-terminal.focusPreviousPane	Focus previous pane	Terminal Panes	terminal	platformBindings(['Mod+BracketLeft'])	—	src/shared/keybindings/definitions-core-4.ts:7
+terminal.copySelection	Copy terminal selection	Terminal Panes	terminal	{ darwin: ['Mod+C'], linux: ['Ctrl+Shift+C', 'Ctrl+C'], win32: ['Ctrl+Shift+C', 'Ctrl+C'] }	terminalCopy	src/shared/keybindings/definitions-core-3.ts:249
+terminal.selectAll	Select all terminal text	Terminal Panes	terminal	{ darwin: ['Mod+A'], linux: ['Ctrl+Shift+A'], win32: ['Ctrl+Shift+A'] }	terminalSelect	src/shared/keybindings/definitions-core-3.ts:261
+terminal.paste	Paste into terminal	Terminal Panes	terminal	{ darwin: ['Mod+V'], linux: ['Ctrl+V', 'Ctrl+Shift+V', 'Shift+Insert'], win32: ['Ctrl+V', 'Ctrl+Shift+V', 'Shift+Insert'] }	terminalPaste	src/shared/keybindings/definitions-core-3.ts:273
+terminal.search	Search active pane	Terminal Panes	terminal	platformBindings(['Mod+F'])	terminalFind	src/shared/keybindings/definitions-core-3.ts:285
+terminal.clear	Clear active pane	Terminal Panes	terminal	platformBindings([])	terminalClear	src/shared/keybindings/definitions-core-3.ts:293
+terminal.focusNextPane	Focus next pane	Terminal Panes	terminal	platformBindings(['Mod+BracketRight'])	terminalNextPane	src/shared/keybindings/definitions-core-3.ts:301
+terminal.focusPreviousPane	Focus previous pane	Terminal Panes	terminal	platformBindings(['Mod+BracketLeft'])	terminalPrevPane	src/shared/keybindings/definitions-core-4.ts:7
 terminal.equalizePaneSizes	Equalize pane sizes	Terminal Panes	terminal	platformBindings([])	equalize	src/shared/keybindings/definitions-core-4.ts:15
-terminal.expandPane	Expand / collapse pane	Terminal Panes	terminal	platformBindings(['Mod+Shift+Enter'])	—	src/shared/keybindings/definitions-core-4.ts:23
+terminal.expandPane	Expand / collapse pane	Terminal Panes	terminal	platformBindings(['Mod+Shift+Enter'])	terminalExpand	src/shared/keybindings/definitions-core-4.ts:23
 terminal.setTitle	Set Title…	Terminal Panes	terminal	platformBindings([])	—	src/shared/keybindings/definitions-core-4.ts:31
 sidebar.projects.toggleCollapse	Collapse / Expand All Projects	Global	global	{ darwin: ['Mod+Alt+P'], linux: ['Mod+Shift+H'], win32: ['Mod+Shift+H'] }	—	src/shared/keybindings/definitions-core-4.ts:39
 chat.find	Find in chat	Chat	chat	platformBindings(['Mod+F'])	—	src/shared/keybindings/definitions-core-4.ts:51

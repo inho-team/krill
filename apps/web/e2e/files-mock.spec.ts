@@ -560,3 +560,49 @@ test('가운데 버튼으로 선택한 글을 입력란과 코드 편집기에 �
   await page.keyboard.press('ControlOrMeta+z')
   await expect(editor).not.toContainText('예시')
 })
+
+test('편집기 단축키로 검색과 치환, Markdown, 줄바꿈과 문맥 복사를 제어한다', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'pitter.shortcuts.v1',
+      JSON.stringify({
+        editorReplace: 'Control+Alt+KeyJ',
+        editorMarkdown: 'Control+Alt+KeyY',
+        editorContext: 'Control+Alt+KeyI',
+      }),
+    )
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text: string) => {
+          document.body.dataset.copied = text
+        },
+      },
+    })
+  })
+  await openFiles(page, 1440)
+  for (const path of ['docs', 'docs/release', 'docs/release/0.3.1.md']) await row(page, path).click()
+  await page.getByRole('button', { name: '고치기', exact: true }).click()
+  const editor = page.locator('.cm-content')
+  await expect(editor).toBeFocused()
+  await editor.press('ControlOrMeta+f')
+  await expect(page.locator('.cm-search input[name=search]')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await editor.press('Control+Alt+J')
+  await expect(page.locator('.cm-search input[name=replace]')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await editor.press('Control+Alt+Y')
+  await expect(
+    page.getByRole('group', { name: 'Markdown 보기' }).getByRole('button', { name: '원문', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true')
+  const wrapped = await editor.evaluate((el) => el.classList.contains('cm-lineWrapping'))
+  await editor.press('Alt+z')
+  await expect.poll(() => editor.evaluate((el) => el.classList.contains('cm-lineWrapping'))).toBe(!wrapped)
+  await editor.press('ControlOrMeta+a')
+  await page.keyboard.insertText('first\nsecond')
+  await editor.press('ControlOrMeta+a')
+  await editor.press('Control+Alt+I')
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-copied',
+    /File: docs\/release\/0.3.1.md\nLines: 1-2[\s\S]*first\nsecond/,
+  )
+})

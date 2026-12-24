@@ -3,6 +3,7 @@ import { preferred } from './device/opening.js'
 import { RecentTabs } from './chrome/RecentTabs.js'
 import { ContextMenu } from './chrome/ContextMenu.js'
 import {
+  scopeOf,
   quickMoveKey,
   useBindings,
   chord,
@@ -320,7 +321,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         if (!e.repeat) openMove()
         return
       }
-      const action = actions.find((k) => matchesKey(k, bindings[k] ?? '', pressed))
+      const action = actions.find((k) => scopeOf(k) === 'global' && matchesKey(k, bindings[k] ?? '', pressed))
       if ((action === 'browserTab' || action === 'browserSplit') && !window.pitter?.browser) return
       if (action === 'browserSplit' && (!active || !['terminal', 'file', 'agent'].includes(active.kind))) return
       if (

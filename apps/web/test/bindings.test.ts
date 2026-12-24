@@ -50,3 +50,24 @@ test('운영체제별 덮어쓰기와 예약 키, 미지원 명령, 충돌을 �
   expect(importKeys(exportKeys(next), base, 'darwin').next).toEqual(next)
   expect(() => importKeys('{"version":2}', base, 'linux')).toThrow()
 })
+test('편집기와 터미널은 같은 키를 허용하고 전역 명령과는 충돌한다', () => {
+  const base = defaults(true)
+  const { next, conflicts, skipped } = importKeys(
+    JSON.stringify({
+      keybindings: {
+        'editor.find': 'Mod+F',
+        'terminal.search': 'Mod+F',
+        'terminal.copySelection': 'Mod+C',
+        'terminal.paste': 'Mod+V',
+      },
+    }),
+    base,
+    'darwin',
+  )
+  expect(skipped).toEqual([])
+  expect(conflicts).toEqual([])
+  expect(conflictOf(next, 'terminalFind', next.terminalFind)).toBeUndefined()
+  expect(conflictOf(next, 'newMenu', next.terminalFind)).toBe('editorFind')
+  expect(conflictOf(next, 'terminalClear', next.terminalFind)).toBe('terminalFind')
+  expect(importKeys(exportKeys(next), base, 'darwin').next).toEqual(next)
+})
