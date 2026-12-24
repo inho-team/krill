@@ -420,6 +420,7 @@ const MOCK_PIN = '123456'
 export function createMockClient(device = false, chat?: MockChat): PitterClient {
   const sshDetails = new Map<string, Map<string, SshDetail>>()
   const catalogs = new Map<string, Record<ToolPage, ToolData>>()
+  const reviews = new Map<string, { token: string; name: string; catalog: boolean }>()
   function catalog(id: string) {
     if (!catalogs.has(id))
       catalogs.set(id, {
@@ -504,7 +505,34 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         links: { page: 'links', items: [{ name: 'Review bot', id: 'bot', createdAt: '2026-11-10T03:00:00Z' }] },
         plugins: {
           page: 'plugins',
-          items: [{ id: 'one', name: 'Markdown', publisher: 'Demo', version: '1.0', status: 'running', locked: false }],
+          enabled: true,
+          catalogs: [
+            {
+              id: 'official',
+              name: 'Orca',
+              url: 'https://example.org/catalog',
+              ref: 'main',
+              official: true,
+              stale: false,
+            },
+          ],
+          items: [
+            {
+              id: 'demo.markdown',
+              name: 'Markdown',
+              publisher: 'Demo',
+              version: '1.0',
+              status: 'running',
+              locked: false,
+              reviewable: false,
+              rights: ['workspace.read'],
+              source: 'git',
+              execution: 'trusted-worker',
+              updatable: true,
+              removable: true,
+              restartable: true,
+            },
+          ],
         },
         profiles: { page: 'profiles', items: [{ id: 'default', name: 'Default', scope: 'default', managed: false }] },
         mcp: {
@@ -1068,6 +1096,78 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           }
           return structuredClone(page)
         }
+        if (
+          e.kind === 'plugin' ||
+          e.kind === 'pluginAction' ||
+          e.kind === 'pluginSystem' ||
+          e.kind === 'pluginRefresh' ||
+          e.kind === 'pluginInstall' ||
+          e.kind === 'pluginCatalogAdd' ||
+          e.kind === 'pluginCatalogRemove' ||
+          e.kind === 'pluginCancel' ||
+          e.kind === 'pluginApprove'
+        ) {
+          const p = all.plugins
+          if (p.page !== 'plugins') throw new Error('page')
+          const pending = reviews.get(id)
+          reviews.delete(id)
+          if (e.kind === 'pluginSystem') p.enabled = e.enabled
+          if (e.kind === 'pluginInstall' || e.kind === 'pluginCatalogAdd') {
+            const catalog = e.kind === 'pluginCatalogAdd'
+            const name =
+              e.kind === 'pluginCatalogAdd'
+                ? e.input
+                : e.source.kind === 'catalog'
+                  ? e.source.pluginKey
+                  : e.source.kind === 'git'
+                    ? e.source.input
+                    : e.source.path
+            const token = crypto.randomUUID()
+            reviews.set(id, { token, name, catalog })
+            return structuredClone({
+              ...p,
+              review: {
+                token,
+                title: name,
+                why: catalog ? 'Catalog' : 'trusted-worker',
+                details: catalog ? ['Git · main'] : ['workspace.read', 'commands · Preview'],
+                stale: false,
+              },
+            })
+          }
+          if (e.kind === 'pluginApprove') {
+            if (!pending || pending.token !== e.token) throw new Error('token')
+            const name = pending.name
+            if (pending.catalog)
+              p.catalogs.push({ id: name, name, url: name, ref: 'main', official: false, stale: false })
+            else
+              p.items.push({
+                id: name,
+                name,
+                publisher: 'Demo',
+                version: '1.0',
+                status: 'running',
+                locked: false,
+                reviewable: false,
+                rights: ['workspace.read'],
+                removable: true,
+                updatable: true,
+                restartable: true,
+              })
+          }
+          if (e.kind === 'pluginCatalogRemove') p.catalogs = p.catalogs.filter((c) => c.id !== e.id)
+          if (e.kind === 'plugin' || e.kind === 'pluginAction') {
+            const item = p.items.find((i) => i.id === e.id)!
+            if (e.kind === 'plugin') item.status = e.enabled ? 'running' : 'disabled'
+            else if (e.action === 'remove') p.items = p.items.filter((i) => i !== item)
+            else if (e.action === 'update') {
+              item.version = '2.0'
+              return structuredClone({ ...p, result: 'updated' as const })
+            } else if (e.action === 'logs')
+              return structuredClone({ ...p, logs: { name: item.name, lines: ['info · Running'] } })
+          }
+          return structuredClone(p)
+        }
         if (e.kind === 'taskSelection') {
           const scope = all[e.page]
           if ((scope.page !== 'taskTeams' && scope.page !== 'taskRepos') || scope.revision !== e.revision)
@@ -1083,7 +1183,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
               {
                 create: 'profiles',
                 remove: 'profiles',
-                plugin: 'plugins',
+
                 organization: 'account',
                 selectService: 'integrations',
                 stopLink: 'links',
@@ -1113,7 +1213,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
             a.items.push({ name: e.label, id: crypto.randomUUID(), scope: 'isolated', managed: false })
           if (e.kind === 'remove') a.items = a.items.filter((p) => p.id !== e.id)
         }
-        if (a.page === 'plugins' && e.kind === 'plugin') a.items[0]!.status = e.enabled ? 'running' : 'disabled'
+
         if (a.page === 'links' && e.kind === 'stopLink') a.items = a.items.filter((i) => i.id !== e.id)
         if (a.page === 'integrations' && e.kind === 'selectService') a.items[0]!.selected = e.id
         if (a.page === 'account' && e.kind === 'organization') a.current = e.id

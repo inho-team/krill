@@ -1,3 +1,4 @@
+export * from './plugin-settings.js'
 export * from './automation-settings.js'
 export * from './ssh-settings.js'
 export * from './link-preview.js'

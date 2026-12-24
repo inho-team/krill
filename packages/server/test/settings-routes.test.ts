@@ -131,6 +131,10 @@ test('기기 도구는 허용한 페이지와 변경 명령만 받아들이고 �
   expect((await req(path + '/unknown')).status).toBe(400)
   for (const input of [
     { kind: 'runNow' },
+    { kind: 'pluginInstall', source: { kind: 'git', input: 'https://user:pass@example.org/demo' } },
+    { kind: 'pluginInstall', source: { kind: 'catalog', pluginKey: '../demo' } },
+    { kind: 'pluginInstall', source: { kind: 'local-path', path: '/tmp/demo' }, approvalFingerprint: 'forged' },
+    { kind: 'pluginApprove', token: 'invalid' },
     { kind: 'plugin', id: 'a', enabled: true, version: '1', approve: true },
     { kind: 'create', label: 'test', scope: 'imported' },
   ]) {

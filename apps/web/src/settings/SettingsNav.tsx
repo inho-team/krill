@@ -82,7 +82,18 @@ const pages = {
   links: { icon: PlugIcon, items: ['stopLink'] },
   taskFilters: { icon: LayersIcon, items: ['taskRepos', 'taskTeams', 'taskFuture'] },
   integrations: { icon: PlugIcon, items: ['servicesList'] },
-  plugins: { icon: PlugIcon, items: ['toolEnable'] },
+  plugins: {
+    icon: PlugIcon,
+    items: [
+      'toolEnable',
+      'pluginInstall',
+      'pluginCatalog',
+      'pluginReview',
+      'pluginSystem',
+      'pluginLogs',
+      'pluginUpdate',
+    ],
+  },
   mcp: { icon: WrenchIcon, items: ['sharedProcess', 'mcpWorkspaces', 'mcpLater'] },
   automations: {
     icon: LayersIcon,

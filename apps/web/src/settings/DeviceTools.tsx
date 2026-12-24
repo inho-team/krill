@@ -1,3 +1,4 @@
+import { PluginPanel } from './PluginPanel.js'
 import { AutomationPanel } from './AutomationPanel.js'
 import { SshPanel } from './SshPanel.js'
 import { McpAgent, type ToolChange, type ToolData, type ToolPage } from '@pitter/protocol'
@@ -28,7 +29,7 @@ const statusKo: Record<string, string> = {
 }
 export function DeviceTools({ client, id, page }: { client: PitterClient['settings']; id: string; page: ToolPage }) {
   const { t, lang } = useI18n()
-  const local = (v: string) => (lang === 'ko' && Object.hasOwn(statusKo, v) ? statusKo[v] : v)
+  const local = (v: string) => (lang === 'ko' && Object.hasOwn(statusKo, v) ? (statusKo[v] ?? v) : v)
   const [data, set] = useState<ToolData>()
   const [busy, wait] = useState(false)
   const [error, fail] = useState(false)
@@ -108,6 +109,17 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
         }}
       />
     )
+  if (data.page === 'plugins')
+    return (
+      <PluginPanel
+        page={data}
+        save={save}
+        busy={busy}
+        refresh={refresh}
+        local={local}
+        close={() => set({ ...data, review: undefined, logs: undefined })}
+      />
+    )
   if (data.page === 'ssh') return <SshPanel page={data} save={save} refresh={refresh} busy={busy} />
   const displayName = (i: { id: string; name: string }) =>
     data.page === 'permissions' && i.id === 'accessibility'
@@ -167,7 +179,7 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
           {local(data.state)} · {t('settings.toolStorage')} · {local(data.storage)}
         </p>
       )}
-      {data.page === 'plugins' && <p>{t('settings.toolConsent')}</p>}
+
       {data.page === 'mcp' && <p>{t('settings.toolFiles')}</p>}
       {data.page === 'links' && <p>{t('settings.linkScope')}</p>}
       {data.page === 'permissions' && <p>{t('settings.permissionInfo')}</p>}
@@ -300,19 +312,6 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
               i.scope === 'isolated' && !i.managed
                 ? button({ kind: 'remove', id: i.id, label: i.name }, t('settings.quickDelete'))
                 : locked,
-            ),
-          )}
-        {data.page === 'plugins' &&
-          data.items.map((i) =>
-            row(
-              i,
-              [i.publisher, i.version, local(i.status)].join(' · '),
-              i.locked
-                ? locked
-                : button(
-                    { kind: 'plugin', id: i.id, version: i.version, enabled: i.status === 'disabled' },
-                    toggle(i.status !== 'disabled'),
-                  ),
             ),
           )}
         {data.page === 'account' &&

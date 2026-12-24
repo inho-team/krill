@@ -1,3 +1,4 @@
+import { pluginPage, changePlugin } from './plugin-settings.js'
 import { automationPage, changeAutomation } from './automation-settings.js'
 import { sshPage, changeSsh } from './ssh-settings.js'
 import { taskScope, saveTaskScope } from './task-scope.js'
@@ -172,41 +173,8 @@ async function get(conn: OrcaConnection, page: ToolPage): Promise<ToolData> {
       )
       return { page, items: profiles.map((p) => ({ id: p.id, name: p.label, scope: p.scope, managed: !!p.owner })) }
     }
-    case 'plugins': {
-      const plugins = await callOrca(
-        conn,
-        'plugins.list',
-        undefined,
-        z.array(
-          z.object({
-            pluginKey: str,
-            name: str,
-            version: str,
-            publisher: str,
-            status: str,
-            needsReconsent: bool,
-            requiredByTeam: bool.optional(),
-            blockedByKillList: z.unknown().optional(),
-          }),
-        ),
-      )
-      return {
-        page,
-        items: plugins.map((p) => ({
-          id: p.pluginKey,
-          name: p.name,
-          publisher: p.publisher,
-          status: p.status,
-          version: p.version,
-          locked: !!(
-            p.needsReconsent ||
-            p.requiredByTeam ||
-            p.blockedByKillList ||
-            !['running', 'idle', 'disabled', 'errored'].includes(p.status)
-          ),
-        })),
-      }
-    }
+    case 'plugins':
+      return pluginPage(conn)
     case 'ssh':
       return sshPage(conn)
     case 'automations':
@@ -288,18 +256,16 @@ async function change(conn: OrcaConnection, input: ToolChange): Promise<ToolData
       )
       return get(conn, 'profiles')
     }
-    case 'plugin': {
-      const data = await get(conn, 'plugins')
-      check(
-        data.page === 'plugins' &&
-          data.items.some(
-            (p) =>
-              p.id === edit.id && !p.locked && p.version === edit.version && (p.status === 'disabled') === edit.enabled,
-          ),
-      )
-      await callOrca(conn, 'plugins.setEnabled', { pluginKey: edit.id, enabled: edit.enabled }, z.unknown())
-      return get(conn, 'plugins')
-    }
+    case 'plugin':
+    case 'pluginSystem':
+    case 'pluginInstall':
+    case 'pluginRefresh':
+    case 'pluginAction':
+    case 'pluginCancel':
+    case 'pluginApprove':
+    case 'pluginCatalogAdd':
+    case 'pluginCatalogRemove':
+      return changePlugin(conn, edit)
     case 'sshInspect':
     case 'sshState':
     case 'sshAdd':

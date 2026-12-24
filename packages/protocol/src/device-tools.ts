@@ -1,3 +1,4 @@
+import { pluginChanges, type PluginPage } from './plugin-settings.js'
 import { automationChanges, type AutomationPage } from './automation-settings.js'
 import { sshChanges, type SshPage } from './ssh-settings.js'
 import * as z from 'zod'
@@ -52,7 +53,7 @@ export const ToolChange = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('stopLink'), id, createdAt: z.string() }),
   z.strictObject({ kind: z.literal('create'), label: z.string().trim().min(1).max(80) }),
   z.strictObject({ kind: z.literal('remove'), id, label: z.string() }),
-  z.strictObject({ kind: z.literal('plugin'), id, version: z.string(), enabled }),
+  ...pluginChanges,
   z.strictObject({ kind: z.literal('connect'), id, generation }),
   ...automationChanges,
   z.strictObject({ kind: z.literal('organization'), id }),
@@ -96,7 +97,7 @@ export type ToolData =
     }
   | { page: 'links'; items: (Named & { createdAt: string })[] }
   | { page: 'profiles'; items: (Named & { scope: 'default' | 'isolated' | 'imported'; managed: boolean })[] }
-  | { page: 'plugins'; items: (Named & { publisher: string; version: string; status: string; locked: boolean })[] }
+  | PluginPage
   | SshPage
   | AutomationPage
   | { page: 'account'; state: string; storage: string; current: string | null; items: Named[] }

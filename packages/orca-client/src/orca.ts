@@ -1,3 +1,4 @@
+export { parsePluginGitInstallInput } from '../../../docs/references/orca/src/shared/plugins/installation/plugin-git-install-input'
 export { getAutomationScheduleInputError } from '../../../docs/references/orca/src/shared/automations/scheduling/automation-schedule-parsing'
 // orca(MIT) 고정 커밋 클론에서 가져오는 클라이언트 코드의 단일 입구. NOTICE.md 참고.
 export { sendRemoteRuntimeRequestOnSocket } from '../../../docs/references/orca/src/shared/remote-runtime/requests/remote-runtime-request-socket'

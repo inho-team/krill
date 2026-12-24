@@ -1,3 +1,4 @@
+import { OrcaRpcError } from '../src/errors.js'
 import { expect, test, vi, beforeEach } from 'vitest'
 import { callOrca, type OrcaConnection } from '../src/rpc.js'
 import { orcaDeviceTools as tools } from '../src/device-tools.js'
@@ -536,4 +537,116 @@ test('일시 중지한 반복 작업만 제거할 수 있고 수정 시각, 소�
     'automation.delete',
     { id: 'job', expectedOwner: { selector: { kind: 'self' } } },
   ])
+})
+
+const install = { kind: 'pluginInstall', source: { kind: 'catalog', pluginKey: 'demo.preview' } } as const
+function challenge(stale = false) {
+  return new OrcaRpcError('plugins.install', stale ? 'approval_stale' : 'approval_required', 'review', {
+    pluginKey: 'demo.preview',
+    name: 'Demo',
+    version: '1',
+    action: 'install',
+    isDev: false,
+    why: 'review',
+    approvalFingerprint: 'ap1-' + (stale ? 'b' : 'a').repeat(32),
+    approveFlag: 'private',
+    source: {
+      kind: 'catalog',
+      official: false,
+      publisher: 'demo',
+      repository: 'demo/preview',
+      url: null,
+      ref: 'main',
+      commit: null,
+      path: null,
+      catalog: null,
+    },
+    grants: {
+      execution: 'trusted-worker',
+      executionDescription: 'worker',
+      capabilities: [{ kind: 'read', description: 'workspace' }],
+      contributions: [{ kind: 'commands', name: 'Preview' }],
+      replacements: [{ command: 'preview', action: 'open' }],
+    },
+  })
+}
+async function startReview() {
+  rpc.mockRejectedValueOnce(challenge())
+  responses.push([], [])
+  const result = await tools.change(conn, install)
+  if (result.page !== 'plugins' || !result.review) throw new Error('review')
+  expect(result.review.details).toContain('open → preview')
+  expect(JSON.stringify(result)).not.toMatch(/ap1-|private/)
+  return { kind: 'pluginApprove', token: result.review.token } as const
+}
+test('플러그인 승인은 기기와 요청에 묶이고 내용이 바뀌면 다시 검토한다', async () => {
+  const approve = await startReview()
+  await expect(tools.change({}, approve)).rejects.toThrow()
+  rpc.mockRejectedValueOnce(challenge(true))
+  responses.push([], [])
+  const result = await tools.change(conn, approve)
+  if (result.page !== 'plugins' || !result.review) throw new Error('review')
+  expect(result.review.stale).toBe(true)
+  await expect(tools.change(conn, approve)).rejects.toThrow()
+  responses.push({}, [], [])
+  const next = { ...approve, token: result.review.token }
+  await tools.change(conn, next)
+  await expect(tools.change(conn, next)).rejects.toThrow()
+  expect(rpc.mock.calls.filter((c) => c[1] === 'plugins.install').map((c) => c[2])).toEqual([
+    { source: install.source },
+    ...['a', 'b'].map((v) => ({ source: install.source, approvalFingerprint: 'ap1-' + v.repeat(32) })),
+  ])
+})
+test('취소했거나 5분이 지난 설치 요청은 승인할 수 없다', async () => {
+  const approve = await startReview()
+  responses.push([], [])
+  await tools.change(conn, { ...approve, kind: 'pluginCancel' })
+  await expect(tools.change(conn, approve)).rejects.toThrow()
+  const next = await startReview()
+  const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 300001)
+  try {
+    await expect(tools.change(conn, next)).rejects.toThrow()
+  } finally {
+    now.mockRestore()
+  }
+})
+test('공식 카탈로그와 팀 플러그인을 보호하고 기기의 내부 정보는 전송하지 않는다', async () => {
+  const p = {
+    pluginKey: 'demo.preview',
+    name: 'Preview',
+    publisher: 'demo',
+    status: 'running',
+    version: '1',
+    needsReconsent: false,
+    requiredByTeam: true,
+    bundled: false,
+    isDev: false,
+    source: { kind: 'git', reference: 'secret' },
+    consentFingerprint: 'secret',
+  }
+  const catalog = { id: 'orca', name: 'Orca', ref: 'main', url: 'https://example.org', official: true, stale: false }
+  responses.push([p], [catalog], [p], [p], [catalog])
+  expect(JSON.stringify(await tools.get(conn, 'plugins'))).not.toContain('secret')
+  await expect(
+    tools.change(conn, { kind: 'pluginAction', action: 'remove', version: '1', id: p.pluginKey }),
+  ).rejects.toThrow()
+  await expect(tools.change(conn, { kind: 'pluginCatalogRemove', id: 'orca' })).rejects.toThrow()
+  expect(rpc.mock.calls.every((c) => ['plugins.list', 'plugins.catalogList'].includes(c[1]))).toBe(true)
+})
+test('카탈로그 추가 승인은 검토한 저장소에만 사용한다', async () => {
+  const fingerprint = 'cat1-' + 'a'.repeat(32)
+  rpc.mockRejectedValueOnce(
+    new OrcaRpcError('plugins.catalogAdd', 'approval_required', 'review', {
+      kind: 'catalog',
+      catalog: { url: 'https://example.org/demo', owner: null, repository: null, ref: 'main' },
+      approvalFingerprint: fingerprint,
+      grants: ['list'],
+      why: 'trust',
+    }),
+  )
+  responses.push([], [], {}, [], [])
+  const r = await tools.change(conn, { kind: 'pluginCatalogAdd', input: 'demo/catalog' })
+  if (r.page !== 'plugins' || !r.review) throw new Error('catalog')
+  await tools.change(conn, { kind: 'pluginApprove', token: r.review.token })
+  expect(rpc.mock.calls[3]?.[2]).toEqual({ input: 'demo/catalog', approvalFingerprint: fingerprint })
 })

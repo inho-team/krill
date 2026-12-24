@@ -1046,3 +1046,13 @@
   padding: 12px;
   border-radius: 6px;
 }
+.plugin-panel fieldset {
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+.plugin-panel .cleanup-actions {
+  margin: 0;
+}
+.plugin-panel li {
+  white-space: pre-wrap;
+}

@@ -181,6 +181,7 @@ for (const [source, key] of Object.entries({
   port(source, 'Pitter', key)
 for (const key of ['computerAwakeMode', 'keepScreenOn', 'showMenuBarIcon', 'automaticUpdateMode', 'updateDelayDays'])
   port(key, '로컬 데스크톱과 업데이트', key)
+port('pluginSystemEnabled', 'Orca 기기', 'plugins.setSystemEnabled')
 port('keepComputerAwakeWhileAgentsRun', '로컬 데스크톱과 업데이트', 'computerAwakeMode / agents')
 port('minimizeToTrayOnClose', '데스크톱 / Windows 앱 메뉴 및 Linux 설정', 'minimizeToTrayOnClose')
 for (const key of [
@@ -551,7 +552,10 @@ const destinations = {
     '호스트를 추가, 편집, 제거하고 연결한다. 인증과 경유 설정, 런타임, 터미널 유지 시간, CLI 제어를 설정한다. 연결 상태와 재시도 횟수를 조회한다. 별도 접속 시험과 일괄 처리, SSH 설정 파일 동기화는 남아 있다.',
   ],
   experimental: ['Orca 기기 설정', '워크트리 카드와 Slack 질문 카드를 설정한다. 나머지 실험 기능은 남아 있다.'],
-  plugins: ['플러그인', '설치 목록을 검색하고 사용 여부를 바꾼다. 추가 승인, 설치와 업데이트는 남아 있다.'],
+  plugins: [
+    '플러그인',
+    '시스템과 카탈로그를 관리하고 설치, 권한 검토, 재시작, 로그 조회, 업데이트와 삭제를 지원한다. 자동 업데이트 정책, 개발 폴더 관리와 버전 복원은 남아 있다.',
+  ],
   agents: [
     '에이전트 실행, Orca 기기 설정',
     'Pitter 새 탭의 기본 실행 위치와 에이전트별 채팅 또는 터미널 선택을 저장한다. 기기별 기본 에이전트, 사용 여부, 권한, 실행 명령, 인수와 환경 변수를 설정한다. 에이전트 13종에서 모델을 지정하고 지원하는 추론 강도, 사고 모드, 빠른 모드와 서비스 등급을 선택한다.',
