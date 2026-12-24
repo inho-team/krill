@@ -1,4 +1,5 @@
 import { OrcaRpcError } from '@krill/orca-client'
+import type { DiscardableChange, GitChange } from '@krill/protocol'
 import { afterEach, expect, test } from 'vitest'
 import { startTestServer } from './helpers.js'
 
@@ -131,4 +132,45 @@ test('compare diff opens a file only at full commit ids', async () => {
     args: ['wt-1', { path: 'b.md', oldPath: 'a.md', mergeBase: A, head: 'b'.repeat(40) }],
   })
   expect((await get('/git/compare/diff?worktree=wt-1&path=b.md&mergeBase=main&head=HEAD')).status).toBe(400)
+})
+
+test('확인한 그대로인 변경만 버리고, 이름을 바꾼 파일은 옛 경로도 넘긴다', async () => {
+  const changes: GitChange[] = [
+    { path: 'a.md', status: 'M', area: 'unstaged', added: 1 },
+    { path: 'a.md', status: 'M', area: 'staged', added: 1 },
+    { path: 'new.md', oldPath: 'old.md', status: 'R', area: 'staged' },
+    { path: 'x.md', status: 'M', area: 'unstaged', conflict: true },
+  ]
+  const { get, post, fake } = await rig()
+  let modified = 'one'
+  fake.deps.git.status = async () => ({
+    branch: 'main',
+    head: A,
+    hasUpstream: false,
+    ahead: 0,
+    behind: 0,
+    operation: 'unknown',
+    changes,
+  })
+  fake.deps.git.diff = async () => ({ kind: 'text', original: '', modified })
+  const read = async () =>
+    ((await (await get(`/git/discard?worktree=${encodeURIComponent(WT)}`)).json()) as { files: DiscardableChange[] })
+      .files
+  const pick = (files: DiscardableChange[]) => files.map(({ path, area, token }) => ({ path, area, token }))
+  const seen = await read()
+  expect(seen.map((f) => f.path)).toEqual(['a.md', 'a.md', 'new.md'])
+
+  // 줄 수와 상태는 같고 내용만 바뀌어도 버리지 않는다.
+  modified = 'two'
+  const late = await post('/git/discard', { worktree: WT, files: pick(seen) })
+  expect(await late.json()).toMatchObject({ state: 'changed', files: [{ path: 'a.md' }, {}, {}] })
+  expect(fake.agentCalls.filter((c) => c.method === 'git.discard')).toEqual([])
+
+  const done = await post('/git/discard', { worktree: WT, files: pick(await read()) })
+  expect(await done.json()).toEqual({ state: 'discarded', kept: [] })
+  expect(fake.agentCalls.find((c) => c.method === 'git.discard')!.args).toEqual([
+    WT,
+    { paths: ['a.md'], stagedPaths: ['a.md', 'new.md', 'old.md'] },
+  ])
+  expect((await post('/git/discard', { worktree: WT, files: [] })).status).toBe(400)
 })

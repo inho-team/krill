@@ -1,17 +1,15 @@
-import { createHash } from 'node:crypto'
-import type { OrcaConnection } from '@krill/orca-client'
 import {
   needsForce,
   type BaseRefs,
   type CreatedWorktree,
   type CreateWorktree,
-  type GitChange,
   type RemovalCheck,
   type RemovedWorktree,
   type RemoveWorktree,
   type TreeWorktree,
 } from '@krill/protocol'
 import { settled } from './cli-messages.js'
+import { hashContents, sha256 } from './git-contents.js'
 import { isDaemonTerminal } from './daemon-links.js'
 import type { NotesService } from './notes.js'
 import type { HostsService } from './hosts-service.js'
@@ -32,10 +30,6 @@ export class WorktreeChanged extends Error {
     super('확인한 뒤 워크트리가 바뀌었다.')
   }
 }
-
-/** 내용까지 견줄 변경 파일 수. 넘치면 이름과 상태만 견준다. */
-const MAX_CONTENTS = 200
-const PARALLEL = 8
 
 /** 화면에서 워크트리를 만들고 지운다. */
 export class WorktreeService {
@@ -111,7 +105,7 @@ export class WorktreeService {
       this.deps.atRiskFiles(conn, wt.id).catch(() => null),
       this.hosts.openAgents(hostId),
     ])
-    const contents = await this.contents(conn, wt.id, status.changes)
+    const contents = await hashContents(this.deps.git, conn, wt.id, status.changes)
     const sessions = open.agents.filter((s) => s.worktreeId === wt.id && s.kind === 'chat')
     const terminals = wt.terminals.filter((x) => !x.ended)
     const seen = [
@@ -135,22 +129,4 @@ export class WorktreeService {
       token: sha256(JSON.stringify(seen)),
     }
   }
-
-  /** 바뀐 파일마다 내용의 해시. 읽지 못한 파일은 null이고 이름과 상태로만 견준다. */
-  private async contents(conn: OrcaConnection, worktreeId: string, changes: GitChange[]): Promise<(string | null)[]> {
-    const out: (string | null)[] = changes.map(() => null)
-    if (changes.length > MAX_CONTENTS) return out
-    const queue = [...changes.entries()]
-    const work = async () => {
-      for (let next = queue.shift(); next; next = queue.shift()) {
-        const [i, c] = next
-        const d = await this.deps.git.diff(conn, worktreeId, c.path, c.area === 'staged').catch(() => null)
-        if (d?.kind === 'text') out[i] = sha256(d.modified)
-      }
-    }
-    await Promise.all(Array.from({ length: PARALLEL }, work))
-    return out
-  }
 }
-
-const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')

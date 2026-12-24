@@ -26,6 +26,8 @@ import type {
   ServerMessage,
   SettingsPatch,
   TeamsSnapshot,
+  DiscardRequest,
+  DiscardResult,
   ReviewNote,
   SendToAgent,
   TicketsSnapshot,
@@ -98,10 +100,12 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   const gate = createUnlockGate(sessionStorage)
   const gitCalls: { hostId: string; worktreeId: string; action: GitAction }[] = []
   const reads: string[] = []
-  const git: { status: GitStatus; history: GitHistory; compare?: GitCompare; fail?: Error } = {
-    status: sampleStatus(),
-    history: sampleHistory(),
-  }
+  const discards: DiscardRequest[] = []
+  const git: { status: GitStatus; history: GitHistory; compare?: GitCompare; discarded?: DiscardResult; fail?: Error } =
+    {
+      status: sampleStatus(),
+      history: sampleHistory(),
+    }
   const settingsCalls: SettingsPatch[] = []
   /** 서버에 맡긴 파일. */
   const held: File[] = []
@@ -351,6 +355,14 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       compareDiff: async (_h, _w, a) => {
         reads.push(`compareDiff:${a.oldPath ?? ''}>${a.path}`)
         return { kind: 'text', original: 'a\nb\n', modified: 'a\nc\n' }
+      },
+      discardable: async () => ({
+        files: git.status.changes.filter((c) => !c.conflict).map((c) => ({ ...c, token: `t-${c.path}` })),
+      }),
+      discard: async (_h, a) => {
+        discards.push(a)
+        if (git.fail) throw git.fail
+        return git.discarded ?? { state: 'discarded', kept: [] }
       },
       act: async (hostId, worktreeId, action) => {
         if (git.fail) throw git.fail
@@ -602,6 +614,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   return {
     client,
     worktrees,
+    discards,
     review,
     lock,
     deviceCalls,

@@ -116,6 +116,10 @@ const CompareShape = z
 
 const OkShape = z.object({ ok: z.literal(true) }).passthrough()
 const CommitShape = z.object({ success: z.boolean(), error: z.string().optional() }).passthrough()
+const DiscardShape = OkShape.extend({
+  discardedStaged: z.literal(true).optional(),
+  keptWorktreePaths: z.array(z.string()).optional(),
+})
 const PullShape = OkShape.extend({ autostashConflict: z.boolean().optional() })
 const OutcomeShape = z
   .object({
@@ -224,6 +228,30 @@ function outcome(method: string, result: z.infer<typeof OutcomeShape>): GitActio
   return { ok: true, note: result.outcome }
 }
 
+/**
+ * 변경을 버린다. orca는 stagedPaths가 있으면 filePaths를 보지 않으므로 나눠 부른다.
+ * 스테이지한 것을 먼저 버리면, 작업 중 변경이 남은 파일은 스테이지에서 내리기만 하고 그 변경이 남는다.
+ */
+async function discard(
+  conn: OrcaConnection,
+  worktreeId: string,
+  a: { paths: string[]; stagedPaths: string[] },
+): Promise<{ kept: string[] }> {
+  const method = 'git.bulkDiscard'
+  const worktree = sel(worktreeId)
+  if (a.paths.length) await callOrca(conn, method, { worktree, filePaths: a.paths }, DiscardShape)
+  if (!a.stagedPaths.length) return { kept: [] }
+  const r = await callOrca(conn, method, { worktree, filePaths: [], stagedPaths: a.stagedPaths }, DiscardShape)
+  // 옛 orca는 stagedPaths를 모르고 지나친다. 버린 것으로 알리지 않는다.
+  if (!r.discardedStaged)
+    throw new OrcaRpcError(
+      method,
+      'unsupported',
+      '이 기기의 orca는 스테이지한 변경을 버리지 못한다. orca를 업데이트한다.',
+    )
+  return { kept: r.keptWorktreePaths ?? [] }
+}
+
 async function act(conn: OrcaConnection, worktreeId: string, a: GitAction): Promise<GitActionResult> {
   const worktree = sel(worktreeId)
   switch (a.op) {
@@ -319,6 +347,7 @@ export const orcaGit = {
       ),
       'git.branchDiff',
     ),
+  discard,
   act,
 }
 export type OrcaGit = typeof orcaGit

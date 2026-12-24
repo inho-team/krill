@@ -356,3 +356,19 @@ test('compare keeps the reason when it is not ready and rejects a status it does
   await expect(orcaGit.compare({}, 'wt-1', 'main')).rejects.toBeInstanceOf(UnexpectedOrcaResponse)
   await expect(orcaGit.compare({}, 'wt-1', 'main')).rejects.toBeInstanceOf(UnexpectedOrcaResponse)
 })
+
+test('스테이지하지 않은 변경을 먼저 버리고, 스테이지한 것은 따로 버린다', async () => {
+  replies = [{ ok: true }, { ok: true, discardedStaged: true, keptWorktreePaths: ['b'] }]
+  expect(await orcaGit.discard({}, 'wt-1', { paths: ['a'], stagedPaths: ['a', 'b'] })).toEqual({ kept: ['b'] })
+  expect(calls).toEqual([
+    { method: 'git.bulkDiscard', params: { worktree: 'id:wt-1', filePaths: ['a'] } },
+    { method: 'git.bulkDiscard', params: { worktree: 'id:wt-1', filePaths: [], stagedPaths: ['a', 'b'] } },
+  ])
+})
+
+test('스테이지한 변경을 버릴 줄 모르는 옛 orca는 버렸다고 하지 않는다', async () => {
+  replies = [{ ok: true }]
+  await expect(orcaGit.discard({}, 'wt-1', { paths: [], stagedPaths: ['a'] })).rejects.toMatchObject({
+    code: 'unsupported',
+  })
+})

@@ -1,5 +1,14 @@
-import { GitActionRequest, GitComparePoints, type ApiError, type GitAction, type GitCompare } from '@krill/protocol'
+import {
+  DiscardRequest,
+  GitActionRequest,
+  type DiscardResult,
+  GitComparePoints,
+  type ApiError,
+  type GitAction,
+  type GitCompare,
+} from '@krill/protocol'
 import type { Context, Hono } from 'hono'
+import { discard, discardable, DiscardChanged } from './discard.js'
 import type { HostsService } from './hosts-service.js'
 import { toApiError } from './http.js'
 
@@ -77,6 +86,23 @@ export function mountGitRoutes(app: Hono, hosts: HostsService): void {
     `${base}/git/action`,
     handle((g, _c, wt, action) => g.git.act(g.conn, wt, action!), true),
   )
+  app.get(
+    `${base}/git/discard`,
+    handle(async (g, _c, wt) => ({ files: await discardable(g.git, g.conn, wt) })),
+  )
+  app.post(`${base}/git/discard`, async (c) => {
+    const body = DiscardRequest.safeParse(await c.req.json().catch(() => null))
+    if (!body.success)
+      return c.json({ code: 'bad_request', message: '버릴 파일 형식이 맞지 않다.' } satisfies ApiError, 400)
+    try {
+      const g = hosts.gitFor(c.req.param('id'))
+      return c.json({ state: 'discarded', ...(await discard(g.git, g.conn, body.data)) } satisfies DiscardResult)
+    } catch (e) {
+      if (e instanceof DiscardChanged) return c.json({ state: 'changed', files: e.files } satisfies DiscardResult)
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
   app.get(
     `${base}/files/list`,
     handle((g, c, wt) => g.files.list(g.conn, wt, path(c))),
