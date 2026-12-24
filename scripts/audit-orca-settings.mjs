@@ -196,6 +196,7 @@ walk(parse(join(root, 'packages/orca-client/src/host-preferences.ts')), (n) => {
 })
 for (const key of [
   'displayName',
+  'repoIcon',
   'badgeColor',
   'setupAgentStartupPolicy',
   'issueSourcePreference',
@@ -224,6 +225,8 @@ port(
   '프로젝트 > 외부 워크트리 표시 시 해제',
   'externalWorktreeVisibility',
 )
+for (const key of ['projectGroupId', 'projectGroupOrder'])
+  port('repo.' + key, '프로젝트 > 그룹과 그룹 내 순서 조회', key)
 for (const key of ['ghAccount', 'ghAccount.host', 'ghAccount.user', 'defaultJiraProject'])
   port('repo.' + key, '프로젝트 > GitHub와 Jira 연결', key)
 for (const key of ['upstream', 'upstream.host', 'upstream.owner', 'upstream.repo'])
@@ -549,7 +552,7 @@ const destinations = {
   ],
   'project-settings': [
     '프로젝트',
-    '기기와 프로젝트를 선택하고 워크트리 기준 브랜치, 폴더, 복제 또는 연결 경로와 받아쓰기 사전을 편집한다. 로컬 훅 편집과 새 워크트리의 준비 명령 검토를 지원한다.',
+    '기기와 그룹별 프로젝트를 선택하고 아이콘과 배지 색상을 설정한다. 워크트리 기준 브랜치, 폴더, 복제 또는 연결 경로와 받아쓰기 사전을 편집한다. 로컬 훅 편집과 새 워크트리의 준비 명령 검토를 지원한다.',
   ],
   repo: [
     '프로젝트',

@@ -72,6 +72,7 @@ type ModelRow = {
 type ModelEntry = { agent: string; catalog: unknown; terminal: Record<string, never> }
 type TextModel = { id: string; label: string; thinkingLevels?: { id: string; label: string }[] }
 export type OrcaBundle = {
+  sanitizeRepoIcon(value: unknown): unknown
   normalizeCustomWorktreeVisibilitySources(value: unknown): { id: string; rootPath: string }[] | undefined
   getTaskEligibleRepos<T extends { id: string }>(repos: T[]): T[]
   getInitialTaskRepoSelection(repos: { id: string }[], preselected: undefined, saved: string[] | null): Set<string>

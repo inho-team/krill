@@ -861,3 +861,51 @@
 .visibility-editor button:not(:disabled):hover {
   background: var(--line2);
 }
+.project-appearance .mark-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.project-appearance button {
+  display: inline-flex;
+  align-items: center;
+}
+.project-appearance button[aria-pressed='true'] {
+  outline: 2px solid var(--text);
+}
+.project-appearance button:hover:not(:disabled) {
+  background: var(--line2);
+}
+.project-appearance button span:not([data-project-mark]) {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+}
+.project-appearance .mark-grid {
+  max-width: 392px;
+}
+.kr .project-appearance button,
+.kr .project-appearance .mark-file {
+  border: 1px solid var(--line2);
+  padding: 6px 10px;
+  border-radius: 7px;
+  width: fit-content;
+  cursor: pointer;
+}
+.kr .project-appearance button[aria-pressed] {
+  padding: 3px;
+}
+.project-appearance .mark-file {
+  position: relative;
+}
+.project-appearance .mark-file:focus-within {
+  outline: 2px solid var(--text);
+}
+.project-appearance .mark-file input[type='file'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}

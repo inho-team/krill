@@ -142,6 +142,7 @@ const pages = {
       'generateDetailsOnOpen',
       'openAfterCreate',
       'displayName',
+      'repoIcon',
       'badgeColor',
       'projectIntegrations',
       'ghAccount',

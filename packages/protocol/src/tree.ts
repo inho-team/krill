@@ -1,3 +1,4 @@
+import { ProjectIcon } from './project-icon.js'
 import * as z from 'zod'
 
 export const TreeTerminal = z.object({
@@ -19,7 +20,26 @@ export const TreeWorktree = z.object({
   pinned: z.literal(true).optional(),
   terminals: z.array(TreeTerminal),
 })
+export function groupOf(
+  groups: readonly { id: string; name: string; parentId?: string }[],
+  id: string | undefined,
+): Pick<TreeRepo, 'group'> {
+  const path: string[] = []
+  const seen = new Set<string>()
+  for (let at = groups.find((g) => g.id === id); at && !seen.has(at.id);) {
+    seen.add(at.id)
+    path.unshift(at.name)
+    const { parentId } = at
+    at = groups.find((g) => g.id === parentId)
+  }
+  return id && path.length ? { group: { id, name: path.join(' / ') } } : {}
+}
 export const TreeRepo = z.object({
+  repoIcon: ProjectIcon.optional(),
+  badgeColor: z
+    .string()
+    .regex(/^#[0-9a-f]{6}$/i)
+    .optional(),
   id: z.string(),
   name: z.string(),
   /** 저장소가 아니라, 지금 목록에서 워크트리를 찾지 못한 krill 데몬 터미널 묶음이다. */

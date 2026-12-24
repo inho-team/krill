@@ -1,3 +1,4 @@
+import { ProjectMark } from '../chrome/ProjectMark.js'
 import type { AgentStatus, AgentSummary, BrowserSpaceView, HostSummary, TreeRepo, TreeTerminal } from '@pitter/protocol'
 import { useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode } from 'react'
 import { EngineMark } from '../agent/EngineMark.js'
@@ -515,24 +516,12 @@ export function SpacesTree({
                     }}
                   >
                     <Chevron open={repoOpen} />
-                    <span
-                      style={{
-                        width: 17,
-                        height: 17,
-                        flex: 'none',
-                        borderRadius: 5,
-                        background: ['var(--tagpurple)', 'var(--taggreen)', 'var(--tagblue)', 'var(--tagamber)'][
-                          repo.name.length % 4
-                        ],
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: 11,
-                        fontWeight: 600,
-                      }}
-                    >
-                      {(krill ? t('space.pitterTerminals') : repo.name).slice(0, 2).toUpperCase()}
-                    </span>
+                    <ProjectMark
+                      icon={repo.repoIcon}
+                      name={krill ? t('space.pitterTerminals') : repo.name}
+                      color={repo.badgeColor}
+                      size={17}
+                    />
                     <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
                       <span style={{ ...ellipsis, fontWeight: 600 }}>
                         {krill ? t('space.pitterTerminals') : repo.name}

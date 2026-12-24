@@ -720,6 +720,9 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     return (
       projectMap.get(host) ?? {
         id: 'demo',
+        groupId: 'apps',
+        groupName: 'Studio / Apps',
+        order: 2,
         formatterAvailable: true,
         git: true,
         cleanup: null,
@@ -1143,6 +1146,15 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       changeProject: async (id, { updates }) => {
         const p = sampleProject(id)
         const next = { ...p, values: { ...p.values, ...updates } }
+        if (updates.repoIcon !== undefined || updates.badgeColor) {
+          const target = trees[id]?.find((r) => r.id === 'krill')
+          if (target) {
+            if (updates.repoIcon === null) delete target.repoIcon
+            else if (updates.repoIcon) target.repoIcon = updates.repoIcon
+            target.badgeColor = next.values.badgeColor
+            emit({ v: 1, type: 'tree.changed', hostId: id })
+          }
+        }
         projectMap.set(id, next)
         return next
       },

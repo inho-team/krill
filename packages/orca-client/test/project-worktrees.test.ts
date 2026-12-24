@@ -37,3 +37,29 @@ test('프로젝트별 경로가 사라진 응답을 기기 설정 사용으로 �
   const saved = await orcaProjectPreferences.change(conn, { id: 'p', updates: { worktreeBasePath: '' } })
   expect(saved.values.worktreeBasePath).toBe('')
 })
+test('프로젝트 그룹의 상위 경로와 순서를 보존하고 순환을 끊는다', async () => {
+  rpc.mockReset()
+  rpc.mockResolvedValueOnce({ repos: [{ ...repo, projectGroupId: 'b', projectGroupOrder: 4 }] }).mockResolvedValueOnce({
+    groups: [
+      { id: 'a', name: 'Studio', parentGroupId: 'b' },
+      { id: 'b', name: 'Apps', parentGroupId: 'a' },
+    ],
+  })
+  expect(await orcaProjectPreferences.list(conn)).toMatchObject([
+    { groupName: 'Studio / Apps', groupId: 'b', order: 4 },
+  ])
+  expect(rpc.mock.calls.map((c) => c[1])).toEqual(['repo.list', 'projectGroup.list'])
+})
+test('일반 폴더의 아이콘을 저장하고 기기가 초기화를 무시하면 알린다', async () => {
+  rpc.mockReset()
+  const folder = { ...repo, kind: 'folder' }
+  const repoIcon = { type: 'letters', text: '피터' } as const
+  rpc.mockResolvedValueOnce({ repos: [folder] }).mockResolvedValueOnce({ repo: { ...folder, repoIcon } })
+  const saved = await orcaProjectPreferences.change(conn, { id: 'p', updates: { repoIcon } })
+  expect(saved.values.repoIcon).toEqual(repoIcon)
+  expect(rpc.mock.calls[1]?.[2]).toEqual({ repo: 'id:p', updates: { repoIcon } })
+  rpc.mockResolvedValueOnce({ repos: [{ ...folder, repoIcon }] }).mockResolvedValueOnce({
+    repo: { ...folder, repoIcon: { type: 'image', source: 'github', src: 'https://github.com/example.png' } },
+  })
+  await expect(orcaProjectPreferences.change(conn, { id: 'p', updates: { repoIcon: null } })).rejects.toThrow(/초기화/)
+})

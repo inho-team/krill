@@ -1,3 +1,5 @@
+import { projectIcon } from './project-icon.js'
+import { TreeRepo, type ProjectIcon } from '@pitter/protocol'
 import { visibilityOptions } from './visibility-options.js'
 import type { WindowsShell } from '@pitter/protocol'
 import { isWorktreeName } from '@pitter/protocol'
@@ -7,6 +9,8 @@ import { expectShape } from './expect-shape.js'
 import { callOrca, type OrcaConnection } from './rpc.js'
 
 export type OrcaRepo = {
+  repoIcon?: ProjectIcon
+  badgeColor?: string
   setupPolicy?: 'ask' | 'skip-by-default' | 'run-by-default'
   worktreeBaseRef?: string
   id: string
@@ -96,10 +100,15 @@ const baseName = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').split(
 
 export function parseRepos(result: unknown): OrcaRepo[] {
   return expectShape('repo.list', result, RepoListShape).repos.map((r) => {
+    const icon = projectIcon(r.repoIcon)
+    if (icon?.type === 'image') delete icon.label
+    const badge = TreeRepo.shape.badgeColor.safeParse(r.badgeColor)
     const policy = z
       .object({ setupRunPolicy: z.enum(['ask', 'run-by-default', 'skip-by-default']) })
       .safeParse(r.hookSettings)
     return {
+      ...(icon ? { repoIcon: icon } : {}),
+      ...(badge.success && badge.data ? { badgeColor: badge.data } : {}),
       ...(policy.success ? { setupPolicy: policy.data.setupRunPolicy } : {}),
       id: r.id,
       ...(typeof r.worktreeBaseRef === 'string' && isWorktreeName(r.worktreeBaseRef)

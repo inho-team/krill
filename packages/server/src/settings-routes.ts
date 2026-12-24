@@ -406,6 +406,9 @@ export function mountHostPreferenceRoutes(app: Hono, hosts: HostsService) {
       const { conn, projects } = hosts.preferencesFor(c.req.param('id'))
       const saved = await projects.change(conn, parsed.data)
       if (
+        parsed.data.updates.repoIcon !== undefined ||
+        parsed.data.updates.displayName !== undefined ||
+        parsed.data.updates.badgeColor !== undefined ||
         parsed.data.updates.externalWorktreeVisibility !== undefined ||
         parsed.data.updates.agentWorktreeVisibility !== undefined
       )

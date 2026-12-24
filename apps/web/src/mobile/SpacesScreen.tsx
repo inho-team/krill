@@ -1,3 +1,4 @@
+import { ProjectMark } from '../chrome/ProjectMark.js'
 import { useMemo } from 'react'
 import { usePitter, type PitterStore, type WorktreeRef } from '../api/store.js'
 import { SpaceList } from '../browser/SpaceList.js'
@@ -177,21 +178,12 @@ export function SpacesScreen({
             {(trees[host.id] ?? []).map((repo) => (
               <div key={repo.id} data-kind="repo" style={card}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 14 }}>
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      width: 28,
-                      height: 28,
-                      borderRadius: 7,
-                      background: 'var(--line)',
-                      fontWeight: 600,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    {(repo.kind === 'krill' ? t('space.pitterTerminals') : repo.name).slice(0, 1).toUpperCase()}
-                  </span>
+                  <ProjectMark
+                    icon={repo.repoIcon}
+                    name={repo.kind === 'krill' ? t('space.pitterTerminals') : repo.name}
+                    color={repo.badgeColor}
+                    size={28}
+                  />
                   <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 600, overflowWrap: 'anywhere' }}>
                     {repo.kind === 'krill' ? t('space.pitterTerminals') : repo.name}
                   </span>

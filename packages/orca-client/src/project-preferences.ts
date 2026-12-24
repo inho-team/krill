@@ -1,3 +1,6 @@
+import { groupOf } from '@pitter/protocol'
+import { listProjectGroups } from './listing.js'
+import { projectIcon } from './project-icon.js'
 import { visibilityMethods } from './visibility.js'
 import { visibilityOptions } from './visibility-options.js'
 import { projectIntegrationMethods } from './project-integrations.js'
@@ -46,6 +49,9 @@ function reviewPatch(value: unknown, key: ProjectReviewKey, next: boolean | null
 }
 const row = z.object({
   id: z.string(),
+  repoIcon: z.unknown().optional(),
+  projectGroupId: z.string().nullish(),
+  projectGroupOrder: z.number().nullish(),
   hiddenAt: z.number().nullish(),
   kind: z.string().optional(),
   connectionId: z.string().nullish(),
@@ -59,6 +65,7 @@ const row = z.object({
   workspaceCleanupPolicy: z.unknown().optional(),
   hookSettings: z.object({ setupAgentStartupPolicy: ProjectValues.shape.setupAgentStartupPolicy.optional() }).nullish(),
   ...ProjectValues.omit({
+    repoIcon: true,
     worktreeBaseRef: true,
     worktreeBasePath: true,
     dictationTerms: true,
@@ -99,6 +106,8 @@ export function projectRows(input: unknown[]): ProjectPreferences[] {
       {
         ...(policy.success && localGit ? { cleanup: policy.data } : {}),
         ...(available ? { formatterAvailable: true as const } : {}),
+        ...(r.projectGroupId ? { groupId: r.projectGroupId } : {}),
+        ...(r.projectGroupOrder != null ? { order: r.projectGroupOrder } : {}),
         id: r.id,
         git: r.kind !== 'folder',
         values: {
@@ -118,6 +127,7 @@ export function projectRows(input: unknown[]): ProjectPreferences[] {
           ...(available && formatter.data ? { editorFormatter: formatter.data } : {}),
           browserProfileId: r.browserProfileId ?? null,
           displayName: r.displayName,
+          repoIcon: projectIcon(r.repoIcon),
           badgeColor: r.badgeColor,
           setupAgentStartupPolicy: r.hookSettings?.setupAgentStartupPolicy ?? 'start-immediately',
           issueSourcePreference: r.issueSourcePreference ?? 'auto',
@@ -133,7 +143,15 @@ async function readRepos(conn: OrcaConnection) {
   return (await callOrca(conn, 'repo.list', {}, z.object({ repos: z.array(z.unknown()) }), visibilityOptions)).repos
 }
 async function list(conn: OrcaConnection) {
-  return projectRows(await readRepos(conn))
+  const rows = projectRows(await readRepos(conn))
+  if (rows.some((r) => r.groupId)) {
+    const groups = await listProjectGroups(conn).catch(() => [])
+    for (const r of rows) {
+      const { group } = groupOf(groups, r.groupId)
+      if (group) r.groupName = group.name
+    }
+  }
+  return rows
 }
 export const orcaProjectPreferences = {
   gitDefaults,
@@ -152,9 +170,18 @@ export const orcaProjectPreferences = {
       (['worktreeBaseRef', 'worktreeBasePath', 'symlinkPaths'].includes(key) && current.values[key] === undefined) ||
       (key === 'editorFormatter' && !current.formatterAvailable) ||
       (!current.git &&
-        !['editorFormatter', 'badgeColor', 'displayName', 'setupAgentStartupPolicy', 'browserProfileId'].includes(key))
+        ![
+          'editorFormatter',
+          'repoIcon',
+          'badgeColor',
+          'displayName',
+          'setupAgentStartupPolicy',
+          'browserProfileId',
+        ].includes(key))
     )
       throw new Error('이 프로젝트에서는 해당 설정을 바꿀 수 없습니다.')
+    if (updates.repoIcon && !isDeepStrictEqual(projectIcon(updates.repoIcon), updates.repoIcon))
+      throw new Error('아이콘 형식을 확인하세요.')
     if (previousTerms && !isDeepStrictEqual(previousTerms, current.values.dictationTerms))
       throw new Error('받아쓰기 사전이 변경되었습니다. 프로젝트를 다시 불러오세요.')
     if (previousLinks && !isDeepStrictEqual(previousLinks, current.values.symlinkPaths))
@@ -192,6 +219,8 @@ export const orcaProjectPreferences = {
       z.object({ repo: z.unknown() }),
       visibilityOptions,
     )
+    if (updates.repoIcon === null && row.parse(result.repo).repoIcon != null)
+      throw new Error('아이콘 초기화 결과를 확인할 수 없습니다.')
     const saved = projectRows([result.repo])[0]
     if (!saved || saved.id !== id || !isDeepStrictEqual(saved.values[key], updates[key]))
       throw new Error('기기에서 변경 결과를 확인하지 못했습니다. 프로젝트 설정을 다시 불러오세요.')

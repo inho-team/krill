@@ -1,14 +1,8 @@
+import { groupOf } from '@pitter/protocol'
 import { WindowsShell, type TerminalShellInfo } from '@pitter/protocol'
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import type {
-  HostState,
-  OpenAgent,
-  OrcaConnection,
-  OrcaProjectGroup,
-  OrcaRepo,
-  OrcaWorktree,
-} from '@pitter/orca-client'
+import type { HostState, OpenAgent, OrcaConnection, OrcaRepo, OrcaWorktree } from '@pitter/orca-client'
 import type { HostSummary, TreeRepo, TreeTerminal } from '@pitter/protocol'
 import { TERMINAL_PREFIX, type DaemonLinks } from './daemon-links.js'
 import type { Session } from '@pitter/daemon/protocol'
@@ -225,6 +219,8 @@ export class HostsService extends EventEmitter {
       id: r.id,
       name: r.name,
       ...(r.folderOnly ? { folderOnly: true as const } : {}),
+      ...(r.repoIcon ? { repoIcon: r.repoIcon } : {}),
+      ...(r.badgeColor ? { badgeColor: r.badgeColor } : {}),
       ...groupOf(groups, r.groupId),
       worktrees: worktrees
         .filter((w) => w.repoId === r.id)
@@ -299,17 +295,6 @@ export class HostsService extends EventEmitter {
       }
     }
   }
-}
-
-/** 저장소가 든 그룹. 그룹 안의 그룹은 이름을 이어 한 줄로 보인다. */
-function groupOf(groups: OrcaProjectGroup[], id: string | undefined): Pick<TreeRepo, 'group'> {
-  const path: OrcaProjectGroup[] = []
-  for (let at = groups.find((g) => g.id === id); at && !path.includes(at);) {
-    path.unshift(at)
-    const { parentId } = at
-    at = groups.find((g) => g.id === parentId)
-  }
-  return id && path.length > 0 ? { group: { id, name: path.map((g) => g.name).join(' / ') } } : {}
 }
 
 const daemonTerminal = (s: Session): TreeTerminal => ({

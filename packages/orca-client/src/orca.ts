@@ -95,3 +95,4 @@ export {
 export { saveSourceControlAiActionModelChoice } from '../../../docs/references/orca/src/shared/source-control/ai/settings/source-control-ai-action-model-choice'
 export { getRepoCommitMessageModelDiscoveryHostKey } from '../../../docs/references/orca/src/shared/source-control/ai/generation/commit-message-host-key'
 export { normalizeCustomWorktreeVisibilitySources } from '../../../docs/references/orca/src/shared/worktree/visibility/visibility-sources'
+export { sanitizeRepoIcon } from '../../../docs/references/orca/src/shared/repository/appearance/repo-icon'

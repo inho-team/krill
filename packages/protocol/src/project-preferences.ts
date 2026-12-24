@@ -1,3 +1,4 @@
+import { ProjectIcon } from './project-icon.js'
 import { FilePath } from './files.js'
 import { gitName } from './cli-task.js'
 import type { ProjectCleanup } from './cleanup-rules.js'
@@ -73,6 +74,7 @@ export const ProjectValues = z.object({
   openAfterCreate: inherited,
   browserProfileId: z.string().min(1).max(4096).nullable().optional(),
   displayName: z.string().trim().min(1).max(256),
+  repoIcon: ProjectIcon.nullable().optional(),
   badgeColor: z.string().regex(/^#[a-f0-9]{6}$/i),
   setupAgentStartupPolicy: z.enum(['start-immediately', 'wait-for-setup']),
   issueSourcePreference: z.enum(['auto', 'upstream', 'origin']),
@@ -84,6 +86,9 @@ export type ProjectValues = z.infer<typeof ProjectValues>
 export type ProjectPreferences = {
   id: string
   git: boolean
+  groupId?: string
+  groupName?: string
+  order?: number
   formatterAvailable?: true
   cleanup?: ProjectCleanup
   values: ProjectValues
@@ -94,6 +99,9 @@ export const ProjectChange = z
     previousTerms: ProjectTerms.optional(),
     previousLinks: links.optional(),
     updates: ProjectValues.extend({
+      repoIcon: ProjectIcon.refine(
+        (icon) => icon.type !== 'image' || (icon.source === 'upload' && icon.src.startsWith('data:image/png;base64,')),
+      ).nullable(),
       worktreeBaseRef: gitName,
       editorFormatter: EditorFormatter.refine((f) => !/(?:^|\s)["']?(?:--write|-w)["']?(?:\s|$)/.test(f.command)),
     })

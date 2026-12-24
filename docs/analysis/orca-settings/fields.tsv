@@ -375,10 +375,10 @@ repo.orcadRetained.environmentId	—	string	—	src/shared/remote-runtime/orcad-
 repo.orcadRetained.migrationId	—	string	—	src/shared/remote-runtime/orcad-lifecycle/orcad-retained-marker.ts:10	—	—	—
 repo.orcadRetained.sourceChangedAt	—	string | undefined	—	src/shared/remote-runtime/orcad-lifecycle/orcad-retained-marker.ts:14	—	—	—
 repo.path	—	string	—	src/shared/repository/repo-types.ts:46	—	—	—
-repo.projectGroupId	—	string | null | undefined	—	src/shared/repository/repo-types.ts:103	—	—	—
-repo.projectGroupOrder	—	number | undefined	—	src/shared/repository/repo-types.ts:105	—	—	—
+repo.projectGroupId	프로젝트 > 그룹과 그룹 내 순서 조회 / projectGroupId	string | null | undefined	—	src/shared/repository/repo-types.ts:103	—	—	—
+repo.projectGroupOrder	프로젝트 > 그룹과 그룹 내 순서 조회 / projectGroupOrder	number | undefined	—	src/shared/repository/repo-types.ts:105	—	—	—
 repo.projectHostSetupMethod	—	RepoProjectHostSetupMethod | undefined	—	src/shared/repository/repo-types.ts:111	—	—	—
-repo.repoIcon	—	RepoIcon | null | undefined	—	src/shared/repository/repo-types.ts:49	—	—	—
+repo.repoIcon	Orca 프로젝트별 / repoIcon	RepoIcon | null | undefined	—	src/shared/repository/repo-types.ts:49	—	—	—
 repo.sourceControlAi	—	RepoSourceControlAiOverrides | undefined	—	src/shared/repository/repo-types.ts:107	—	—	—
 repo.sourceControlAi.actionOverrides	Orca 프로젝트별 / Git 작업 8종 / 에이전트, 입력 템플릿, 실행 인수와 실행 위치	Partial<Record<SourceControlActionId, { agentId?: TuiAgent | CustomAgentId | null; commandInputTemplate?: string | null; agentArgs?: string | null; argumentChoices?: SourceControlActionRecipe["argumentChoices"]; launchPreferences?: SourceControlActionLaunchPreferences; surface?: SourceControlActionSurface; }>> | undefined	—	src/shared/source-control/ai/settings/source-control-ai-settings-types.ts:60	—	—	—
 repo.sourceControlAi.customAgentCommand	—	string | undefined	—	src/shared/source-control/ai/settings/source-control-ai-settings-types.ts:57	—	—	—
