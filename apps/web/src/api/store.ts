@@ -62,6 +62,12 @@ import { createDrafts, type Draft, unsaved } from './drafts.js'
 
 export type ChatIdentity = TerminalBinding & { agent: string }
 class PaneMemory {
+  reading?: {
+    identity: ChatIdentity
+    source: string | undefined
+    top: number
+    row?: { id: string; offset: number }
+  }
   pending?: Promise<void>
   uncertain?: ChatIdentity
   draft?: {
@@ -72,6 +78,10 @@ class PaneMemory {
   }
   switchView?: { open: boolean; disabled: boolean; identity: ChatIdentity; addQuote(quote: string): void; run(): void }
 
+  saveReading(value?: PaneMemory['reading']) {
+    if (value) this.reading = value
+    else delete this.reading
+  }
   saveDraft(value?: PaneMemory['draft']) {
     if (value) this.draft = value
     else delete this.draft

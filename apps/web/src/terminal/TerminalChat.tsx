@@ -5,11 +5,12 @@ import { Popover, popButton } from '../agent/Popover.js'
 import { appendQuote, Composer, useComposerDraft, type ComposerHandle } from '../agent/Composer.js'
 import { revealMessage } from '../agent/reply.js'
 import type { TerminalConversation } from '@pitter/protocol'
-import { useMemo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useMemo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { worktreeOf, type Pane, type PitterStore } from '../api/store.js'
 import { AgentItems, type VisualSource } from '../agent/AgentItems.js'
 import { engineOf } from '../agent/EngineMark.js'
 import { Transcript } from '../agent/Transcript.js'
+import type { Navigation } from '../agent/VirtualRows.js'
 import { useStick } from '../agent/use-stick.js'
 import { useI18n } from '../i18n/index.js'
 import { MessagesSquare, SquareTerminal } from 'lucide-react'
@@ -378,16 +379,59 @@ export function TerminalChat({
     }
   }, [open, focus, problem, chat.offline, history])
   const stick = useStick(scroller, log, open)
-  const saved = useRef<{ target: TerminalConversation; top: number } | null>(null)
+  const navigation = useRef<Navigation | null>(null)
+  const { memory } = chat
+  const source = view?.source
+  const ready = open && !!view
+  const remember = useCallback(() => {
+    const el = scroller.current
+    if (!target || !el?.clientHeight) return
+    const top = el.scrollTop
+    if (el.scrollHeight - el.clientHeight - top <= 4) {
+      memory.saveReading()
+      return
+    }
+    // 앞쪽 기록이 달라져도 같은 메시지가 같은 높이에 오도록 본문 대신 ID와 위치만 남긴다.
+    const edge = el.getBoundingClientRect().top
+    const item = Array.from(el.querySelectorAll<HTMLElement>('[data-message-id]')).find(
+      (node) => node.getBoundingClientRect().bottom > edge,
+    )
+    const { sessionId, incarnation, agent } = target
+    memory.saveReading({
+      identity: { sessionId, incarnation, agent },
+      source,
+      top,
+      ...(item?.dataset.messageId
+        ? { row: { id: item.dataset.messageId, offset: item.getBoundingClientRect().top - edge } }
+        : {}),
+    })
+  }, [memory, target, source])
+  const { restore, follow } = stick
   useLayoutEffect(() => {
     const el = scroller.current
-    if (!open || !view || !el || !saved.current) return
-    if (same(saved.current.target, target)) {
-      el.scrollTop = saved.current.top
-      stick.onScroll()
-    }
-    saved.current = null
-  }, [open, view, target, stick])
+    if (!ready || !target || !el) return
+    const saved = memory.reading
+    memory.saveReading()
+    if (saved && same(saved.identity, target) && saved.source === source) {
+      const row = saved.row
+      const item =
+        row &&
+        Array.from(el.querySelectorAll<HTMLElement>('[data-message-id]')).find(
+          (node) => node.dataset.messageId === row.id,
+        )
+      const start = item
+        ? item.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop
+        : row && navigation.current?.offsetOf(row.id)
+      const top = row && start !== undefined ? start - row.offset : saved.top
+      restore(top)
+      // 개발 모드에서 가상 목록을 다시 연결하면 첫 스크롤 이벤트 전에 초기 위치를 덮어쓴다.
+      if (navigation.current)
+        queueMicrotask(() => {
+          if (scroller.current === el && el.scrollTop === 0) restore(top)
+        })
+    } else follow()
+    return remember
+  }, [memory, ready, target, source, restore, follow, remember])
   useLayoutEffect(() => {
     if (open && focus) box.current?.focus()
   }, [open, focus])
@@ -489,12 +533,8 @@ export function TerminalChat({
           // WebKit은 단추를 클릭해도 포커스를 옮기지 않으므로 이 칸을 먼저 선택한다.
           if (!mobile) event.currentTarget.focus({ preventScroll: true })
           setOption(null)
-          const el = scroller.current
-          if (open && view && el) {
-            saved.current = el.scrollHeight - el.clientHeight - el.scrollTop > 4 ? { target, top: el.scrollTop } : null
-          }
+          if (ready) remember()
           chat.toggle()
-          if (!open && !same(saved.current?.target ?? null, target)) stick.follow()
         }}
       >
         {open ? (
@@ -507,6 +547,7 @@ export function TerminalChat({
         <section className="chat terminal-chat" aria-label={name}>
           <ChatFiles store={chat.store} hostId={hostId} worktreeId={chat.worktreeId}>
             <Transcript
+              navigationRef={navigation}
               reply={(item) => {
                 box.current?.reply(item)
               }}
@@ -568,7 +609,10 @@ export function TerminalChat({
               agentName={name}
               working={false}
               busy={chat.blocked}
-              onReveal={(id) => revealMessage(scroller.current, id)}
+              onReveal={(id) => {
+                if (navigation.current) navigation.current.jump(id)
+                else revealMessage(scroller.current, id)
+              }}
               compact={mobile}
               voice={chat.voice}
               fixedModel={!supports('model')}

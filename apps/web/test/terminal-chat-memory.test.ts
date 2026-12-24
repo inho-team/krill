@@ -30,14 +30,18 @@ test('이름과 실행 ID까지 같은 두 호스트에서 전환해도 초안�
   }
   act(() => right.result.current.toggle())
   act(() => right.result.current.draft.setText('오른쪽'))
+  left.result.current.memory.saveReading({ identity: conversation, source: undefined, top: 620 })
+  expect(right.result.current.memory.reading).toBeUndefined()
   left.unmount()
   right.unmount()
   const pane = { hostId: 'left', terminalId: 'term', title: 'zsh' }
   expect(store.terminalMemory(pane).draft?.text).toBe('왼쪽')
+  expect(store.terminalMemory(pane).reading?.top).toBe(620)
   expect(fake.sent).toHaveLength(0)
   store.closeTerminal(pane)
   store.attachTerminal('left', 'term', 'zsh')
   expect(store.terminalMemory(pane).draft).toBeUndefined()
+  expect(store.terminalMemory(pane).reading).toBeUndefined()
   expect(store.terminalMemory({ ...pane, hostId: 'right' }).draft?.text).toBe('오른쪽')
 })
 

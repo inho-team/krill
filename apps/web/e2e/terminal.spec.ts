@@ -433,3 +433,90 @@ test('실제 셸에서 OSC 7로 폴더를 바꾸고 공백이 있는 파일의 �
   await expect(file.locator('[data-line="2"]')).toHaveCount(1)
   await expect(file.locator('[data-column="3"]')).toHaveCount(1)
 })
+
+// 셸·PTY·입력 경로는 실제 서버를 쓴다. 기록 조회 응답만 대체하고 채팅 전송은 서버로 보내지 않는다.
+test('실제 셸에 합성 기록을 연결해 20회 전환해도 셸과 읽던 메시지, 초안을 유지한다', async ({ page }) => {
+  test.setTimeout(90000)
+  let first = 0
+  let opened = 0
+  let writes = 0
+  let sent = 0
+  await page.routeWebSocket(/./, (socket) => {
+    const server = socket.connectToServer()
+    socket.onMessage((data) => {
+      const frame = typeof data === 'string' ? JSON.parse(data) : null
+      if (frame?.type === 'terminal.open') opened++
+      // 포커스 보고를 켠 PowerShell은 전환할 때마다 CSI I/O를 받는다.
+      if (frame?.type === 'terminal.input' && frame.data !== '\x1b[I' && frame.data !== '\x1b[O') writes++
+      if (frame?.type !== 'terminal.chat') return server.send(data)
+      if (frame.action.kind === 'send') {
+        sent++
+        return
+      }
+      const { reqId, hostId, terminalId } = frame
+      const items = Array.from({ length: 40 }, (_, i) => ({
+        id: 'row' + (i + first),
+        kind: i % 2 ? 'assistant' : 'user',
+        revision: 1,
+        text: 'Message ' + (i + first),
+      }))
+      socket.send(
+        JSON.stringify({
+          v: 1,
+          type: 'terminal.conversation',
+          reqId,
+          hostId,
+          terminalId,
+          conversation: {
+            sessionId: 'test-only',
+            incarnation: 'test-run',
+            agent: 'codex',
+            status: 'idle',
+            ...(frame.action.kind === 'read' ? { items } : {}),
+          },
+        }),
+      )
+    })
+  })
+  await openScratchTerminal(page)
+  const terminal = page.locator('[data-terminal]')
+  const original = await terminal.elementHandle()
+  const pid = async (label: string) => {
+    await run(page, windows ? 'Write-Output ("' + label + '-" + $PID)' : 'echo ' + label + '-$$')
+    const row = page
+      .locator('.xterm-rows > div')
+      .filter({ hasText: new RegExp('^' + label + '-[0-9]+\\s*$') })
+      .last()
+    await expect(row).toBeVisible()
+    return (await row.innerText()).trim().split('-').at(-1)
+  }
+  const before = await pid('before')
+  const initialWrites = writes
+  const chat = page.getByRole('button', { name: 'Switch to chat' })
+  const back = page.getByRole('button', { name: 'Switch to terminal' })
+  const box = page.locator('.terminal-compose textarea')
+  const message = page.locator('[data-message-id=row14]')
+  const offset = () =>
+    message.evaluate(
+      (el) => el.getBoundingClientRect().top - el.closest('[role=log]')!.parentElement!.getBoundingClientRect().top,
+    )
+  let baseline = 0
+  for (let n = 0; n < 20; n++) {
+    first = (n % 3) * 2
+    await chat.click()
+    await expect(page.getByRole('log')).toContainText('Message ' + (39 + first))
+    if (n === 0) {
+      await box.fill('아직 보내지 않은 초안')
+      await message.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+      await expect(page.locator('.chat-jump')).toHaveAttribute('aria-hidden', 'false')
+      baseline = await offset()
+    }
+    await expect(box).toHaveValue('아직 보내지 않은 초안')
+    await expect.poll(async () => Math.abs((await offset()) - baseline)).toBeLessThanOrEqual(1)
+    await back.click()
+    await expect(terminal.locator('textarea')).toBeFocused()
+    expect(await terminal.evaluate((el, old) => el === old, original)).toBe(true)
+  }
+  expect({ opened, writes, sent }).toEqual({ opened: 1, writes: initialWrites, sent: 0 })
+  expect(await pid('after')).toBe(before)
+})

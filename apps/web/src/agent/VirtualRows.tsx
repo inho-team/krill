@@ -14,6 +14,7 @@ import type { AgentItem } from '@pitter/protocol'
 export type Row = AgentItem | AgentItem[]
 export type Navigation = {
   indexAt(top: number): number
+  offsetOf(id: string): number | undefined
   jump(id: string): void
 }
 export type Viewport = {
@@ -116,6 +117,10 @@ export function VirtualRows({
           else hi = mid
         }
         return Math.max(0, lo - 1)
+      },
+      offsetOf(id) {
+        const index = layout.indices.get(id)
+        return index === undefined ? undefined : virtual.getOffsetForIndex(index, 'start')?.[0]
       },
       jump(id) {
         const index = layout.indices.get(id)

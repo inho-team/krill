@@ -8,6 +8,7 @@ const distance = (el: HTMLElement) => Math.max(0, el.scrollHeight - el.scrollTop
 export type Stick = {
   showJump: boolean
   onScroll(): void
+  restore(top: number): void
   /** 바닥에 머무는 중이면 바닥으로 내린다. */
   settle(): void
   /** 이제부터 바닥에 머문다(글을 보냈을 때). */
@@ -117,6 +118,22 @@ export function useStick(
     }
   }, [scrollerRef, keep, settle])
 
+  // 새 스크롤 칸에는 이전 scrollTop이 없어 onScroll만으로는 읽기 모드를 구분할 수 없다.
+  const restore = useCallback(
+    (top: number) => {
+      const view = scrollerRef.current
+      if (!view) return
+      anchor.current = undefined
+      // WebKit은 소수 부분을 버려 같은 위치를 반복해서 복원할 때마다 오차가 쌓인다.
+      view.scrollTop = Math.round(top)
+      lastTop.current = view.scrollTop
+      lastHeight.current = view.clientHeight
+      stuck.current = distance(view) <= FOLLOW_PX
+      keep()
+    },
+    [scrollerRef, keep],
+  )
+
   const follow = useCallback(() => {
     stuck.current = true
     setShowJump(false)
@@ -131,5 +148,5 @@ export function useStick(
     return () => observer.disconnect()
   }, [scrollerRef, contentRef, settle, keep, mounted])
 
-  return useMemo(() => ({ showJump, onScroll, settle, follow }), [showJump, onScroll, settle, follow])
+  return useMemo(() => ({ showJump, onScroll, settle, follow, restore }), [showJump, onScroll, settle, follow, restore])
 }
