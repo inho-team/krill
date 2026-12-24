@@ -324,6 +324,9 @@ export function Note({ title, children, action }: { title?: string; children?: s
 export const openSession = (s: SessionRef) =>
   router.push({ pathname: '/session/[host]/[id]', params: { host: s.hostId, id: s.sessionId } })
 
+export const openOptions = (s: SessionRef) =>
+  router.push({ pathname: '/options/[host]/[id]', params: { host: s.hostId, id: s.sessionId } })
+
 export const openTerminal = (hostId: string, terminalId: string) =>
   router.push({ pathname: '/terminal/[host]/[id]', params: { host: hostId, id: terminalId } })
 

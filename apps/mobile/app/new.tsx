@@ -8,7 +8,7 @@ import { drafts, useDraft } from '../src/state/device-drafts'
 import { gate } from '../src/state/press'
 import { homeOf, type SessionRef, type SpaceRef } from '../src/state/views'
 import { talkDraft, whyFailed } from '../src/ui/composer'
-import { Field, Mark } from '../src/ui/field'
+import { Choice, Field } from '../src/ui/field'
 import { Button, Card, openSession, Screen } from '../src/ui/parts'
 import { Text, useColors } from '../src/ui/theme'
 import { SIZES } from '../src/ui/tokens'
@@ -256,37 +256,5 @@ function Picker({
         {open && children(() => setOpen(false))}
       </Card>
     </View>
-  )
-}
-
-function Choice({ label, help, on, onPress }: { label: string; help?: string; on: boolean; onPress(): void }) {
-  const colors = useColors()
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityState={{ checked: on }}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        minHeight: SIZES['size.touch'],
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: SIZES['space.3'],
-        paddingHorizontal: SIZES['space.4'],
-        paddingVertical: SIZES['space.2'],
-        borderTopWidth: 1,
-        borderTopColor: colors.lineSubtle,
-        backgroundColor: pressed ? colors.control : undefined,
-      })}
-    >
-      <Mark on={on} />
-      <View style={{ flex: 1 }}>
-        <Text color="strong">{label}</Text>
-        {!!help && (
-          <Text kind="support" color="muted">
-            {help}
-          </Text>
-        )}
-      </View>
-    </Pressable>
   )
 }

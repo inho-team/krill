@@ -1,11 +1,13 @@
 import type {
   AgentAnswer,
   AgentItem,
+  AgentModel,
   AgentQueue,
   AnswerOutcome,
   ClientMessage,
   HostSummary,
   PendingAsk,
+  PermissionMode,
   QueueAction,
   ServerMessage,
 } from '@pitter/protocol'
@@ -20,6 +22,13 @@ export type Talk = {
   phase: 'loading' | 'live' | 'ended'
   /** ended인 까닭. 정상으로 끝났으면 end다. */
   reason?: string
+}
+
+/** permissionMode는 컴퓨터가 준 값 그대로라 고를 수 없는 값일 수 있다. permissionModes가 비면 고를 수 없다. */
+export type TalkOptions = {
+  models: AgentModel[]
+  current: { model?: string; effort?: string; permissionMode?: string }
+  permissionModes: PermissionMode[]
 }
 
 /** 서버가 거절했거나(code) 됐는지 모르는(unknown) 요청. */
@@ -236,6 +245,18 @@ export class Live {
 
   async queue(ref: SessionRef, action: QueueAction): Promise<void> {
     await this.request({ type: 'agent.queue', ...only(ref), action })
+  }
+
+  /** 이 대화에서 고를 수 있는 모델과 권한. agent를 알아야 컴퓨터가 권한 목록을 준다. */
+  async options(ref: SessionRef, agent?: string): Promise<TalkOptions> {
+    const m = await this.request({ type: 'agent.options', ...only(ref), ...(agent ? { agent } : {}) })
+    if (m.type !== 'agent.optionsResult') throw new LiveError('outcome_unknown')
+    return { models: m.models, current: m.current, permissionModes: m.permissionModes }
+  }
+
+  /** 컴퓨터가 받아들인 뒤에 끝난다. */
+  async setOption(ref: SessionRef, key: 'model' | 'effort' | 'permissionMode', value: string): Promise<void> {
+    await this.request({ type: 'agent.setOption', ...only(ref), key, value })
   }
 
   /** 새 채팅을 첫 말과 함께 연다. */

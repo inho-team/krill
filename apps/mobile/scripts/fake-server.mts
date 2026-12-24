@@ -1,6 +1,6 @@
 // 앱을 시뮬레이터에서 볼 때 붙는 시험용 서버. 실제 pitter 서버 코드에 가짜 orca를 붙인다. 실사용 orca와 설정은 건드리지 않는다.
 // 실행: pnpm --filter @pitter/mobile fake-server
-// 조작: curl -X POST http://127.0.0.1:47990/<code|revoke|need|calm|cut|join|ask|mute>
+// 조작: curl -X POST http://127.0.0.1:47990/<code|revoke|need|calm|cut|join|ask|mute|pushfail|pushok|conflict>
 // 대화는 아래 talks에 있다. 승인 하나를 허용하면 바로 다음 승인이 온다(두 번 누름 확인).
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
@@ -10,11 +10,13 @@ import { join } from 'node:path'
 import {
   isPendingAsk,
   type AgentItem,
+  type AgentModel,
   type AgentSummary,
   type DeviceSummary,
   type TeamsSnapshot,
 } from '@pitter/protocol'
-import type { TerminalStreamSink } from '@pitter/orca-client'
+import type { QueuedCard, TerminalStreamSink } from '@pitter/orca-client'
+import { QueuedChanged, QueuedGone } from '../../../packages/orca-client/src/errors.js'
 import WebSocket from 'ws'
 import { startPitterServer } from '../../../packages/server/src/index.js'
 import { fakeOrca } from '../../../packages/server/test/fake-orca.js'
@@ -86,6 +88,60 @@ const push = (id: string, item: AgentItem) => {
   for (const s of fake.agentStreams)
     if (s.sessionId === id && !s.closed) s.sink.onBatch({ items: [item], removed: [], working: working.has(id) })
 }
+/** 기다리는 말. 하던 일이 끝나면 맨 앞부터 보낸다. */
+const queues = new Map<string, QueuedCard[]>()
+let queued = 0
+const queueOf = (id: string): QueuedCard[] => {
+  const q = queues.get(id) ?? []
+  queues.set(id, q)
+  return q
+}
+const tellQueue = (id: string) => {
+  for (const s of fake.agentStreams)
+    if (s.sessionId === id && !s.closed)
+      s.sink.onBatch({
+        items: [],
+        removed: [],
+        working: working.has(id),
+        queue: { cards: [...queueOf(id)], paused: false },
+      })
+}
+/** '천천히'로 시작하는 말은 40초 걸린다. 그동안 기다리는 말을 다룬다. */
+const say = (id: string, text: string) => {
+  const n = talkOf(id).length
+  push(id, { id: `said${n}`, revision: 1, kind: 'user', text })
+  working.add(id)
+  push(id, { id: `reply${n}`, revision: 1, kind: 'assistant', text: '**확인**했어요. ' })
+  settle()
+  setTimeout(
+    () => {
+      working.delete(id)
+      push(id, { id: `reply${n}`, revision: 2, kind: 'assistant', text: `**확인**했어요. 받은 말: ${text}` })
+      settle()
+      const next = queueOf(id).shift()
+      if (!next) return
+      tellQueue(id)
+      say(id, next.text)
+    },
+    text.startsWith('천천히') ? 40_000 : 4000,
+  )
+}
+const MODELS: AgentModel[] = [
+  {
+    id: 'opus',
+    label: 'Claude Opus',
+    isDefault: true,
+    defaultEffort: 'medium',
+    efforts: ['low', 'medium', 'high'].map((value) => ({ value, label: value })),
+  },
+  { id: 'sonnet', label: 'Claude Sonnet', isDefault: false, efforts: [] },
+]
+const chosen = new Map<string, { model?: string; effort?: string; permissionMode?: string }>()
+const optionsOf = (id: string) => {
+  const now = chosen.get(id) ?? { model: 'opus', effort: 'medium', permissionMode: 'ask' }
+  chosen.set(id, now)
+  return now
+}
 /** 답이 다 풀린 세션은 다시 일한다. */
 const settle = () => publish((s) => s)
 const fake = fakeOrca({
@@ -131,24 +187,64 @@ const fake = fakeOrca({
     const s = { sessionId, sink, closed: false }
     fake.agentStreams.push(s)
     setTimeout(
-      () => sink.onPage({ items: [...talkOf(sessionId)], fence: 1, working: working.has(sessionId) } as never),
+      () =>
+        sink.onPage({
+          items: [...talkOf(sessionId)],
+          fence: 1,
+          working: working.has(sessionId),
+          queue: { cards: [...queueOf(sessionId)], paused: false },
+        } as never),
       150,
     )
     return { close: () => (s.closed = true) } as never
   },
-  sendAgentMessage: async (_c, id, _f, text) => {
+  sendAgentMessage: async (_c, id, _f, text, _images, how) => {
     if (mute) return silent()
-    const n = talkOf(id).length
-    push(id, { id: `said${n}`, revision: 1, kind: 'user', text })
-    working.add(id)
-    push(id, { id: `reply${n}`, revision: 1, kind: 'assistant', text: '**확인**했어요. ' })
-    settle()
-    setTimeout(() => {
-      working.delete(id)
-      push(id, { id: `reply${n}`, revision: 2, kind: 'assistant', text: `**확인**했어요. 받은 말: ${text}` })
-      settle()
-    }, 4000)
+    // 일하는 중에 온 말은 맡아 둔다.
+    if (working.has(id) && how?.queue) {
+      queueOf(id).push({
+        id: `q${++queued}`,
+        text,
+        version: '1',
+        state: 'waiting',
+        held: false,
+        editable: true,
+        tail: '',
+      })
+      tellQueue(id)
+    } else say(id, text)
     return { fence: 1 } as never
+  },
+  changeQueue: async (_c, id, _f, a) => {
+    if (mute) return silent()
+    const q = queueOf(id)
+    if (a.op === 'resume') return
+    const at = q.findIndex((m) => m.id === a.messageId)
+    if (at < 0) throw new QueuedGone()
+    const card = q[at]!
+    if (a.op === 'edit') {
+      if (a.version !== card.version) throw new QueuedChanged()
+      q[at] = { ...card, text: a.text, version: String(Number(card.version) + 1) }
+    } else if (a.op === 'move') {
+      const anchor = q.findIndex((m) => m.id === a.anchorId)
+      if (anchor < 0) throw new QueuedChanged()
+      q.splice(at, 1)
+      q.splice(q.findIndex((m) => m.id === a.anchorId) + (a.side === 'after' ? 1 : 0), 0, card)
+    } else {
+      q.splice(at, 1)
+      if (a.op === 'send') say(id, card.text)
+    }
+    tellQueue(id)
+  },
+  agentOptions: async (_c, id) => ({ models: MODELS, current: optionsOf(id) }),
+  setAgentOption: async (_c, id, _f, key, value) => {
+    if (mute) return silent()
+    console.log(`설정 ${id} ${key} → ${value}`)
+    const now = optionsOf(id)
+    now[key] = value
+    // 모델을 바꾸면 추론 강도는 그 모델의 기본값으로 돌아간다.
+    if (key === 'model') now.effort = MODELS.find((m) => m.id === value)?.defaultEffort ?? ''
+    if (!now.effort) delete now.effort
   },
   stopAgent: async (_c, id) => {
     working.delete(id)
@@ -213,7 +309,14 @@ fake.deps.hostConnection = (...args) => {
   const start = conn.start.bind(conn)
   conn.start = () => {
     start()
-    if (conn.state.kind === 'connected') conn.state.capabilities = [SAFE_WRITE_CAPABILITY]
+    if (conn.state.kind === 'connected')
+      conn.state.capabilities = [
+        SAFE_WRITE_CAPABILITY,
+        'agent-session.queued-messages.v2',
+        'agent-session.queued-message-edit.v1',
+        'agent-session.queued-message-reorder.v1',
+        'agent-session.permission-modes.v1',
+      ]
   }
   return conn
 }
