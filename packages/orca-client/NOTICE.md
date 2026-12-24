@@ -59,6 +59,7 @@ SOFTWARE.
 - `src/shared/native-chat/visuals/native-chat-visual-directive.ts`, `native-chat-visual-images.ts`, `native-chat-visual-image-loading.ts`와 그것이 끌어오는 파일들
 
 - `dictation-text-pipeline.ts`와 하위 모듈의 사전 적용과 군더더기 표현 제거 함수(`src/dictation.orca.ts`). 영단어 필터의 SCOWL 고지는 `dictation-english-words.ts`에서 묶음에 포함한다.
+- 단축키 구문 분석과 에이전트 이름(`shared/keybindings/parser.ts`, `tui-agent-display-names.ts`, `src/agent-names.orca.ts`, `out/agent-names.mjs`)
 - `dictation-audio-meter.ts`와 `dictation-silence-stop.ts`의 무음 감지 함수(`src/dictation.orca.ts`, `out/dictation.mjs`)
 - `mcp-server-catalog.ts`와 `bot-mcp-apps.ts`의 추천 서버 목록과 주소 처리 함수(`src/mcp-catalog.orca.ts`, `out/mcp-catalog.mjs`)
 - `native-chat-visual-shell.ts`, `native-chat-visual-csp.ts`, `native-chat-visual-theme.ts`, `native-chat-visual-height-governor.ts`와 그것이 끌어오는 파일들(`src/visual-frame.orca.ts`, 브라우저용 묶음 `out/visual-frame.mjs`)

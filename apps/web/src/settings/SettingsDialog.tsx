@@ -282,7 +282,7 @@ export function SettingsDialog(props: Props) {
             )}
             {section === 'automations' && props.local && <AutomationShortcut />}
             {section === 'fonts' && <FontPanel />}
-            {section === 'shortcuts' && <Shortcuts />}
+            {section === 'shortcuts' && <Shortcuts key={destination?.name} local={props.local} />}
             {section === 'ai' && <ConnectedAI hosts={hosts} />}
             {props.local &&
               [
@@ -607,7 +607,7 @@ function General({ local, lang, onLang, client }: Props) {
 const modifier = () => (navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl')
 const modEnter = () => modifier() + ' + Enter'
 
-function Shortcuts() {
+function Shortcuts({ local }: { local: boolean }) {
   const { t } = useI18n()
   const { settings, patch } = usePitterSettings()
   const shortcuts = [
@@ -621,6 +621,7 @@ function Shortcuts() {
       <div style={card} data-setting="terminalShortcutPolicy">
         <Row last title={t('settings.terminalShortcutPolicy')} desc={t('settings.shortcutPolicyHint')}>
           <select
+            style={select}
             aria-label={t('settings.terminalShortcutPolicy')}
             value={settings.terminalShortcutPolicy}
             onChange={(e) =>
@@ -634,7 +635,7 @@ function Shortcuts() {
           </select>
         </Row>
       </div>
-      <ShortcutEditor />
+      <ShortcutEditor local={local} />
       <div style={card}>
         {shortcuts.map(([key, keys], index) => (
           <Row key={key} title={t(`settings.${key}`)} last={index === shortcuts.length - 1}>

@@ -1,5 +1,11 @@
 {
   "extends": "../../tsconfig.base.json",
   "include": ["src", "test", "conformance", "scripts", "*.ts"],
-  "exclude": ["src/orca.ts", "src/visual-frame.orca.ts", "src/mcp-catalog.orca.ts", "src/dictation.orca.ts"]
+  "exclude": [
+    "src/orca.ts",
+    "src/visual-frame.orca.ts",
+    "src/mcp-catalog.orca.ts",
+    "src/dictation.orca.ts",
+    "src/agent-names.orca.ts"
+  ]
 }

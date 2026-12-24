@@ -2,18 +2,18 @@
 worktree.quickOpen	Go to File	Global	global	platformBindings(['Mod+P'])	findFile	src/shared/keybindings/definitions-core-1.ts:6
 app.settings	Open Settings	Global	global	{ darwin: ['Mod+Comma'], linux: [], win32: [] }	openSettings	src/shared/keybindings/definitions-core-1.ts:14
 app.forceReload	Force Reload	Global	global	platformBindings(['Mod+Shift+R'])	—	src/shared/keybindings/definitions-core-1.ts:26
-worktree.palette	Search everything	Global	global	platformBindings(['Mod+K'])	—	src/shared/keybindings/definitions-core-1.ts:35
-worktree.navigateUp	Previous worktree	Global	global	platformBindings(['Mod+Shift+ArrowUp'])	—	src/shared/keybindings/definitions-core-1.ts:43
-worktree.navigateDown	Next worktree	Global	global	platformBindings(['Mod+Shift+ArrowDown'])	—	src/shared/keybindings/definitions-core-1.ts:54
+worktree.palette	Search everything	Global	global	platformBindings(['Mod+K'])	quickMove	src/shared/keybindings/definitions-core-1.ts:35
+worktree.navigateUp	Previous worktree	Global	global	platformBindings(['Mod+Shift+ArrowUp'])	spaceUp	src/shared/keybindings/definitions-core-1.ts:43
+worktree.navigateDown	Next worktree	Global	global	platformBindings(['Mod+Shift+ArrowDown'])	spaceDown	src/shared/keybindings/definitions-core-1.ts:54
 workspace.create	Create worktree	Global	global	platformBindings(['Mod+N', 'Mod+Shift+N'])	—	src/shared/keybindings/definitions-core-1.ts:65
 workspace.rename	Rename worktree	Global	global	{ darwin: ['Mod+Alt+R'], linux: [], win32: [] }	—	src/shared/keybindings/definitions-core-1.ts:73
 workspace.delete	Delete Selected Workspace	Global	global	platformBindings(['Mod+Shift+Backspace'])	—	src/shared/keybindings/definitions-core-1.ts:87
 workspace.openBoard	Toggle Workspace Board	Global	global	platformBindings([])	—	src/shared/keybindings/definitions-core-1.ts:106
 dashboard.toggle	Toggle Agent Dashboard	Global	global	platformBindings([])	—	src/shared/keybindings/definitions-core-1.ts:126
-workspace.selectByIndex	Select Workspace 1–9	Global	global	platformBindings(['Mod+1'])	—	src/shared/keybindings/definitions-core-1.ts:147
+workspace.selectByIndex	Select Workspace 1–9	Global	global	platformBindings(['Mod+1'])	spaceIndex	src/shared/keybindings/definitions-core-1.ts:147
 voice.dictation	Dictation	Global	global	platformBindings(['Mod+E'])	—	src/shared/keybindings/definitions-core-1.ts:167
 view.tasks	Open Tasks	Global	global	platformBindings([])	—	src/shared/keybindings/definitions-core-1.ts:175
-view.plugins	Open Plugins	Global	global	{ darwin: ['Mod+Alt+X'], linux: ['Mod+Shift+Y'], win32: ['Mod+Shift+Y'] }	—	src/shared/keybindings/definitions-core-1.ts:183
+view.plugins	Open Plugins	Global	global	{ darwin: ['Mod+Alt+X'], linux: ['Mod+Shift+Y'], win32: ['Mod+Shift+Y'] }	pluginSettings	src/shared/keybindings/definitions-core-1.ts:183
 sidebar.left.toggle	Toggle Sidebar	Global	global	platformBindings(['Mod+B'])	toggleLeft	src/shared/keybindings/definitions-core-1.ts:191
 sidebar.right.toggle	Toggle Right Sidebar	Global	global	platformBindings(['Mod+L'])	toggleRight	src/shared/keybindings/definitions-core-1.ts:199
 sidebar.explorer.toggle	Show Explorer	Global	global	platformBindings(['Mod+Shift+E'])	files	src/shared/keybindings/definitions-core-1.ts:207
@@ -32,9 +32,9 @@ zoom.reset	Reset Size	Global	global	platformBindings(['Mod+0'])	—	src/shared/k
 worktree.history.back	Worktree History Back	Global	global	{ darwin: ['Mod+Alt+ArrowLeft'], linux: ['Mod+Alt+Minus', 'Mod+Alt+ArrowLeft'], win32: ['Mod+Alt+ArrowLeft', 'Mod+Alt+Minus'] }	—	src/shared/keybindings/definitions-core-2.ts:52
 worktree.history.forward	Worktree History Forward	Global	global	{ darwin: ['Mod+Alt+ArrowRight'], linux: ['Mod+Alt+Equal', 'Mod+Alt+ArrowRight'], win32: ['Mod+Alt+ArrowRight', 'Mod+Alt+Equal'] }	—	src/shared/keybindings/definitions-core-2.ts:65
 tab.newTerminal	New terminal tab	Tabs	tabs	platformBindings(['Mod+T'])	newTerm	src/shared/keybindings/definitions-core-2.ts:77
-tab.newAgent	New agent tab (default agent)	Tabs	tabs	{ darwin: ['Mod+Alt+T'], linux: [], win32: [] }	—	src/shared/keybindings/definitions-core-2.ts:85
-tab.newBrowser	New browser tab	Tabs	tabs	platformBindings(['Mod+Shift+B'])	—	src/shared/keybindings/definitions-core-2.ts:98
-tab.newBrowserSplitRight	New browser tab in right split	Tabs	tabs	{ darwin: ['Mod+Alt+B'], linux: [], win32: [] }	—	src/shared/keybindings/definitions-core-2.ts:106
+tab.newAgent	New agent tab (default agent)	Tabs	tabs	{ darwin: ['Mod+Alt+T'], linux: [], win32: [] }	agentDefaultTab	src/shared/keybindings/definitions-core-2.ts:85
+tab.newBrowser	New browser tab	Tabs	tabs	platformBindings(['Mod+Shift+B'])	browserTab	src/shared/keybindings/definitions-core-2.ts:98
+tab.newBrowserSplitRight	New browser tab in right split	Tabs	tabs	{ darwin: ['Mod+Alt+B'], linux: [], win32: [] }	browserSplit	src/shared/keybindings/definitions-core-2.ts:106
 tab.newSimulator	New mobile emulator tab	Tabs	tabs	{ darwin: ['Mod+Alt+Shift+E'], linux: [], win32: [] }	newSimulator	src/shared/keybindings/definitions-core-2.ts:119
 tab.newMarkdown	New markdown tab	Tabs	tabs	platformBindings(['Mod+Shift+M'])	—	src/shared/keybindings/definitions-core-2.ts:132
 tab.openMarkdown	Open markdown tab	Tabs	tabs	platformBindings(['Mod+Shift+O'])	—	src/shared/keybindings/definitions-core-2.ts:140
@@ -49,7 +49,7 @@ tab.previousAllTypes	Previous tab (all types)	Tab Navigation	tabs	platformBindin
 tab.previousRecent	Previous recent tab	Tab Navigation	tabs	platformBindings(['Ctrl+Tab'])	—	src/shared/keybindings/definitions-core-2.ts:219
 tab.nextTerminal	Next terminal tab	Tab Navigation	tabs	platformBindings(['Ctrl+PageDown'])	nextTerminal	src/shared/keybindings/definitions-core-2.ts:228
 tab.previousTerminal	Previous terminal tab	Tab Navigation	tabs	platformBindings(['Ctrl+PageUp'])	prevTerminal	src/shared/keybindings/definitions-core-2.ts:237
-tab.selectByIndex	Select Tab 1–9	Tab Navigation	tabs	{ darwin: ['Ctrl+1'], linux: ['Alt+1'], win32: ['Alt+1'] }	—	src/shared/keybindings/definitions-core-2.ts:246
+tab.selectByIndex	Select Tab 1–9	Tab Navigation	tabs	{ darwin: ['Ctrl+1'], linux: ['Alt+1'], win32: ['Alt+1'] }	tabIndex	src/shared/keybindings/definitions-core-2.ts:246
 tab.openQuickCommandsMenu	Toggle Quick Commands menu	Quick Commands	tabs	platformBindings([])	—	src/shared/keybindings/definitions-core-2.ts:260
 browser.find	Find in Browser	Browser	browser	platformBindings(['Mod+F'])	—	src/shared/keybindings/definitions-core-2.ts:270
 browser.back	Go Back in Browser	Browser	browser	{ darwin: ['Mod+BracketLeft'], linux: ['Alt+ArrowLeft'], win32: ['Alt+ArrowLeft'] }	—	src/shared/keybindings/definitions-core-2.ts:278
@@ -99,58 +99,58 @@ terminal.closePane	Close active pane	Terminal Panes	terminal	platformBindings(['
 terminal.splitRight	Split terminal right	Terminal Panes	terminal	{ darwin: ['Mod+D'], linux: ['Mod+Shift+D'], win32: ['Mod+Shift+D'] }	splitRight	src/shared/keybindings/definitions-core-4.ts:122
 terminal.splitDown	Split terminal down	Terminal Panes	terminal	{ darwin: ['Mod+Shift+D'], linux: ['Alt+Shift+D'], win32: ['Alt+Shift+D'] }	—	src/shared/keybindings/definitions-core-4.ts:134
 terminal.switchInputSource	Switch input source / language (native)	Terminal Panes	terminal	{ darwin: [], linux: [], win32: [] }	—	src/shared/keybindings/definitions-core-4.ts:146
-tab.moveLeft	Move active tab left	Tabs	tabs	platformBindings([])	—	src/shared/keybindings/definitions-core-4.ts:171
-tab.moveRight	Move active tab right	Tabs	tabs	platformBindings([])	—	src/shared/keybindings/definitions-core-4.ts:179
+tab.moveLeft	Move active tab left	Tabs	tabs	platformBindings([])	moveTabLeft	src/shared/keybindings/definitions-core-4.ts:171
+tab.moveRight	Move active tab right	Tabs	tabs	platformBindings([])	moveTabRight	src/shared/keybindings/definitions-core-4.ts:179
 botItem.back	Back to Items	Bots	botItem	{ darwin: ['Mod+BracketLeft'], linux: ['Alt+ArrowLeft'], win32: ['Alt+ArrowLeft'] }	—	src/shared/keybindings/definitions-core-4.ts:187
 botItem.previous	Previous item	Bots	botItem	platformBindings(['Mod+Alt+ArrowUp'])	—	src/shared/keybindings/definitions-core-4.ts:202
 botItem.next	Next item	Bots	botItem	platformBindings(['Mod+Alt+ArrowDown'])	—	src/shared/keybindings/definitions-core-4.ts:212
 editor.navigateBack	Navigate Back	Editors	editor	{ darwin: ['Ctrl+Minus'], linux: ['Alt+ArrowLeft'], win32: ['Alt+ArrowLeft'] }	—	src/shared/keybindings/definitions-core-4.ts:221
 editor.navigateForward	Navigate Forward	Editors	editor	{ darwin: ['Ctrl+Shift+Underscore', 'Ctrl+Shift+Minus'], linux: ['Alt+ArrowRight'], win32: ['Alt+ArrowRight'] }	—	src/shared/keybindings/definitions-core-4.ts:234
 editor.goToSymbolInWorkspace	Go to Symbol in Workspace	Editors	editor	platformBindings(['Mod+Shift+S'])	—	src/shared/keybindings/definitions-core-4.ts:247
-tab.newAgent.claude	New Claude tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:5
-tab.newAgent.claude-agent-teams	New Claude Agent Teams tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:6
-tab.newAgent.codebuddy	New CodeBuddy tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:7
-tab.newAgent.openclaude	New OpenClaude tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:8
-tab.newAgent.codex	New Codex tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:9
-tab.newAgent.devin	New Devin tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:10
-tab.newAgent.ante	New Ante tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:11
-tab.newAgent.trae	New Trae tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:12
-tab.newAgent.muse	New Muse tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:13
-tab.newAgent.dsh	New DeepSeek Harness tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:14
-tab.newAgent.reasonix	New Reasonix tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:15
-tab.newAgent.zcode	New ZCode tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:16
-tab.newAgent.autohand	New Autohand Code tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:17
-tab.newAgent.opencode	New OpenCode tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:18
-tab.newAgent.opencode2	New OpenCode 2 tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:19
-tab.newAgent.mimo-code	New MiMo Code tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:20
-tab.newAgent.minimax-code	New MiniMax Code tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:21
-tab.newAgent.pi	New Pi tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:22
-tab.newAgent.omp	New OMP tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:23
-tab.newAgent.prime-agent	New Prime Agent tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:24
-tab.newAgent.qoder	New Qoder CLI tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:25
-tab.newAgent.qoder-cn	New Qoder CLI China tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:26
-tab.newAgent.gemini	New Gemini tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:27
-tab.newAgent.antigravity	New Antigravity tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:28
-tab.newAgent.aider	New Aider tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:29
-tab.newAgent.goose	New Goose tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:30
-tab.newAgent.amp	New Amp tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:31
-tab.newAgent.kilo	New Kilocode tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:32
-tab.newAgent.kiro	New Kiro tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:33
-tab.newAgent.crush	New Charm tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:34
-tab.newAgent.aug	New Auggie tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:35
-tab.newAgent.cline	New Cline tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:36
-tab.newAgent.codebuff	New Codebuff tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:37
-tab.newAgent.freebuff	New Freebuff tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:38
-tab.newAgent.command-code	New Command Code tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:39
-tab.newAgent.continue	New Continue tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:40
-tab.newAgent.cursor	New Cursor tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:41
-tab.newAgent.droid	New Droid tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:42
-tab.newAgent.kimi	New Kimi tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:43
-tab.newAgent.mistral-vibe	New Mistral Vibe tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:44
-tab.newAgent.qwen-code	New Qwen Code tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:45
-tab.newAgent.rovo	New Rovo Dev tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:46
-tab.newAgent.hermes	New Hermes tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:47
-tab.newAgent.openclaw	New OpenClaw tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:48
-tab.newAgent.copilot	New GitHub Copilot tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:49
-tab.newAgent.grok	New Grok tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:50
-tab.newAgent.jcode	New Jcode tab	Agents	tabs	[]	—	src/shared/agent-launch/catalog/tui-agent-display-names.ts:51
+tab.newAgent.claude	New Claude tab	Agents	tabs	[]	tab.newAgent.claude	src/shared/agent-launch/catalog/tui-agent-display-names.ts:5
+tab.newAgent.claude-agent-teams	New Claude Agent Teams tab	Agents	tabs	[]	tab.newAgent.claude-agent-teams	src/shared/agent-launch/catalog/tui-agent-display-names.ts:6
+tab.newAgent.codebuddy	New CodeBuddy tab	Agents	tabs	[]	tab.newAgent.codebuddy	src/shared/agent-launch/catalog/tui-agent-display-names.ts:7
+tab.newAgent.openclaude	New OpenClaude tab	Agents	tabs	[]	tab.newAgent.openclaude	src/shared/agent-launch/catalog/tui-agent-display-names.ts:8
+tab.newAgent.codex	New Codex tab	Agents	tabs	[]	tab.newAgent.codex	src/shared/agent-launch/catalog/tui-agent-display-names.ts:9
+tab.newAgent.devin	New Devin tab	Agents	tabs	[]	tab.newAgent.devin	src/shared/agent-launch/catalog/tui-agent-display-names.ts:10
+tab.newAgent.ante	New Ante tab	Agents	tabs	[]	tab.newAgent.ante	src/shared/agent-launch/catalog/tui-agent-display-names.ts:11
+tab.newAgent.trae	New Trae tab	Agents	tabs	[]	tab.newAgent.trae	src/shared/agent-launch/catalog/tui-agent-display-names.ts:12
+tab.newAgent.muse	New Muse tab	Agents	tabs	[]	tab.newAgent.muse	src/shared/agent-launch/catalog/tui-agent-display-names.ts:13
+tab.newAgent.dsh	New DeepSeek Harness tab	Agents	tabs	[]	tab.newAgent.dsh	src/shared/agent-launch/catalog/tui-agent-display-names.ts:14
+tab.newAgent.reasonix	New Reasonix tab	Agents	tabs	[]	tab.newAgent.reasonix	src/shared/agent-launch/catalog/tui-agent-display-names.ts:15
+tab.newAgent.zcode	New ZCode tab	Agents	tabs	[]	tab.newAgent.zcode	src/shared/agent-launch/catalog/tui-agent-display-names.ts:16
+tab.newAgent.autohand	New Autohand Code tab	Agents	tabs	[]	tab.newAgent.autohand	src/shared/agent-launch/catalog/tui-agent-display-names.ts:17
+tab.newAgent.opencode	New OpenCode tab	Agents	tabs	[]	tab.newAgent.opencode	src/shared/agent-launch/catalog/tui-agent-display-names.ts:18
+tab.newAgent.opencode2	New OpenCode 2 tab	Agents	tabs	[]	tab.newAgent.opencode2	src/shared/agent-launch/catalog/tui-agent-display-names.ts:19
+tab.newAgent.mimo-code	New MiMo Code tab	Agents	tabs	[]	tab.newAgent.mimo-code	src/shared/agent-launch/catalog/tui-agent-display-names.ts:20
+tab.newAgent.minimax-code	New MiniMax Code tab	Agents	tabs	[]	tab.newAgent.minimax-code	src/shared/agent-launch/catalog/tui-agent-display-names.ts:21
+tab.newAgent.pi	New Pi tab	Agents	tabs	[]	tab.newAgent.pi	src/shared/agent-launch/catalog/tui-agent-display-names.ts:22
+tab.newAgent.omp	New OMP tab	Agents	tabs	[]	tab.newAgent.omp	src/shared/agent-launch/catalog/tui-agent-display-names.ts:23
+tab.newAgent.prime-agent	New Prime Agent tab	Agents	tabs	[]	tab.newAgent.prime-agent	src/shared/agent-launch/catalog/tui-agent-display-names.ts:24
+tab.newAgent.qoder	New Qoder CLI tab	Agents	tabs	[]	tab.newAgent.qoder	src/shared/agent-launch/catalog/tui-agent-display-names.ts:25
+tab.newAgent.qoder-cn	New Qoder CLI China tab	Agents	tabs	[]	tab.newAgent.qoder-cn	src/shared/agent-launch/catalog/tui-agent-display-names.ts:26
+tab.newAgent.gemini	New Gemini tab	Agents	tabs	[]	tab.newAgent.gemini	src/shared/agent-launch/catalog/tui-agent-display-names.ts:27
+tab.newAgent.antigravity	New Antigravity tab	Agents	tabs	[]	tab.newAgent.antigravity	src/shared/agent-launch/catalog/tui-agent-display-names.ts:28
+tab.newAgent.aider	New Aider tab	Agents	tabs	[]	tab.newAgent.aider	src/shared/agent-launch/catalog/tui-agent-display-names.ts:29
+tab.newAgent.goose	New Goose tab	Agents	tabs	[]	tab.newAgent.goose	src/shared/agent-launch/catalog/tui-agent-display-names.ts:30
+tab.newAgent.amp	New Amp tab	Agents	tabs	[]	tab.newAgent.amp	src/shared/agent-launch/catalog/tui-agent-display-names.ts:31
+tab.newAgent.kilo	New Kilocode tab	Agents	tabs	[]	tab.newAgent.kilo	src/shared/agent-launch/catalog/tui-agent-display-names.ts:32
+tab.newAgent.kiro	New Kiro tab	Agents	tabs	[]	tab.newAgent.kiro	src/shared/agent-launch/catalog/tui-agent-display-names.ts:33
+tab.newAgent.crush	New Charm tab	Agents	tabs	[]	tab.newAgent.crush	src/shared/agent-launch/catalog/tui-agent-display-names.ts:34
+tab.newAgent.aug	New Auggie tab	Agents	tabs	[]	tab.newAgent.aug	src/shared/agent-launch/catalog/tui-agent-display-names.ts:35
+tab.newAgent.cline	New Cline tab	Agents	tabs	[]	tab.newAgent.cline	src/shared/agent-launch/catalog/tui-agent-display-names.ts:36
+tab.newAgent.codebuff	New Codebuff tab	Agents	tabs	[]	tab.newAgent.codebuff	src/shared/agent-launch/catalog/tui-agent-display-names.ts:37
+tab.newAgent.freebuff	New Freebuff tab	Agents	tabs	[]	tab.newAgent.freebuff	src/shared/agent-launch/catalog/tui-agent-display-names.ts:38
+tab.newAgent.command-code	New Command Code tab	Agents	tabs	[]	tab.newAgent.command-code	src/shared/agent-launch/catalog/tui-agent-display-names.ts:39
+tab.newAgent.continue	New Continue tab	Agents	tabs	[]	tab.newAgent.continue	src/shared/agent-launch/catalog/tui-agent-display-names.ts:40
+tab.newAgent.cursor	New Cursor tab	Agents	tabs	[]	tab.newAgent.cursor	src/shared/agent-launch/catalog/tui-agent-display-names.ts:41
+tab.newAgent.droid	New Droid tab	Agents	tabs	[]	tab.newAgent.droid	src/shared/agent-launch/catalog/tui-agent-display-names.ts:42
+tab.newAgent.kimi	New Kimi tab	Agents	tabs	[]	tab.newAgent.kimi	src/shared/agent-launch/catalog/tui-agent-display-names.ts:43
+tab.newAgent.mistral-vibe	New Mistral Vibe tab	Agents	tabs	[]	tab.newAgent.mistral-vibe	src/shared/agent-launch/catalog/tui-agent-display-names.ts:44
+tab.newAgent.qwen-code	New Qwen Code tab	Agents	tabs	[]	tab.newAgent.qwen-code	src/shared/agent-launch/catalog/tui-agent-display-names.ts:45
+tab.newAgent.rovo	New Rovo Dev tab	Agents	tabs	[]	tab.newAgent.rovo	src/shared/agent-launch/catalog/tui-agent-display-names.ts:46
+tab.newAgent.hermes	New Hermes tab	Agents	tabs	[]	tab.newAgent.hermes	src/shared/agent-launch/catalog/tui-agent-display-names.ts:47
+tab.newAgent.openclaw	New OpenClaw tab	Agents	tabs	[]	tab.newAgent.openclaw	src/shared/agent-launch/catalog/tui-agent-display-names.ts:48
+tab.newAgent.copilot	New GitHub Copilot tab	Agents	tabs	[]	tab.newAgent.copilot	src/shared/agent-launch/catalog/tui-agent-display-names.ts:49
+tab.newAgent.grok	New Grok tab	Agents	tabs	[]	tab.newAgent.grok	src/shared/agent-launch/catalog/tui-agent-display-names.ts:50
+tab.newAgent.jcode	New Jcode tab	Agents	tabs	[]	tab.newAgent.jcode	src/shared/agent-launch/catalog/tui-agent-display-names.ts:51

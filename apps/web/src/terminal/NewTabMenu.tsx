@@ -1,4 +1,4 @@
-import { useBindings, displayKeys } from '../settings/bindings.js'
+import { useBindings, displayKeys, agentKey } from '../settings/bindings.js'
 import type { AgentSummary } from '@pitter/protocol'
 import { useState, type ReactNode } from 'react'
 import { engineOf, EngineMark } from '../agent/EngineMark.js'
@@ -104,7 +104,7 @@ export function NewTabMenu({
       <Item
         icon={<GlobeIcon size={16} />}
         label={t('menu.browser')}
-        hint="⌘⇧B"
+        hint={displayKeys(keys.browserTab) || '⌘⇧B'}
         {...(onBrowser ? { onClick: onBrowser } : { title: t('browser.desktopOnly') })}
       />
       {onSimulator && <Item icon={<PhoneIcon size={16} />} label={t('menu.simulator')} onClick={onSimulator} />}
@@ -155,6 +155,7 @@ export function NewTabMenu({
         <Item
           key={a}
           icon={<EngineMark agent={a} size={18} />}
+          hint={displayKeys(keys[agentKey(a)] ?? '')}
           label={engineOf(a).name}
           {...(onStartAgent ? { onClick: () => onStartAgent(a) } : {})}
         />

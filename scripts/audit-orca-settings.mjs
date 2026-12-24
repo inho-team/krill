@@ -453,28 +453,7 @@ save('files', ['파일', '검색 항목과 컨트롤 후보 수'], sites)
 
 // 단축키 화면은 행을 동적으로 만든다. 실제 명령 카탈로그와 에이전트별 명령을 별도로 펼친다.
 const shortcuts = []
-const equivalents = {
-  'settings.search': 'search',
-  'worktree.quickOpen': 'findFile',
-  'app.settings': 'openSettings',
-  'sidebar.search.toggle': 'findText',
-  'sidebar.checks.toggle': 'checks',
-  'sidebar.left.toggle': 'toggleLeft',
-  'sidebar.right.toggle': 'toggleRight',
-  'sidebar.explorer.toggle': 'files',
-  'sidebar.sourceControl.toggle': 'git',
-  'tab.newTerminal': 'newTerm',
-  'tab.newSimulator': 'newSimulator',
-  'tab.close': 'closeTab',
-  'tab.nextSameType': 'nextKind',
-  'tab.previousSameType': 'prevKind',
-  'tab.previousAllTypes': 'prevTab',
-  'tab.nextAllTypes': 'nextTab',
-  'tab.nextTerminal': 'nextTerminal',
-  'tab.previousTerminal': 'prevTerminal',
-  'terminal.splitRight': 'splitRight',
-  'terminal.equalizePaneSizes': 'equalize',
-}
+const equivalents = JSON.parse(readFileSync(join(root, 'apps/web/src/settings/shortcut-map.json'), 'utf8'))
 for (let i = 1; i <= 4; i++) {
   const src = parse(join(shared, 'keybindings/definitions-core-' + i + '.ts'))
   walk(src, (n) => {
@@ -499,7 +478,15 @@ walk(parse(join(shared, 'agent-launch/catalog/tui-agent-display-names.ts')), (n)
   if (!ts.isVariableDeclaration(n) || n.name.getText() !== 'TUI_AGENT_DISPLAY_NAMES') return
   for (const p of n.initializer.properties) {
     const id = label(p.name)
-    shortcuts.push(['tab.newAgent.' + id, 'New ' + label(p.initializer) + ' tab', 'Agents', 'tabs', '[]', '', loc(p)])
+    shortcuts.push([
+      'tab.newAgent.' + id,
+      'New ' + label(p.initializer) + ' tab',
+      'Agents',
+      'tabs',
+      '[]',
+      'tab.newAgent.' + id,
+      loc(p),
+    ])
   }
 })
 save('shortcuts', ['명령', '이름', '그룹', '범위', '플랫폼별 기본 조합', 'Pitter 대응 명령', '위치'], shortcuts)
@@ -589,7 +576,7 @@ const destinations = {
   ],
   shortcuts: [
     '키보드 단축키',
-    'Pitter 명령 23개를 편집하고 터미널 단축키 우선순위를 선택한다. 원본 명령별 대응은 shortcuts.tsv에서 확인한다.',
+    'Pitter 명령 81개에 복수 키 조합을 지정하고 터미널 단축키 우선순위를 선택한다. 에이전트 47종은 해당 기기에서 지원하고 활성화한 경우에 실행한다. 원본 명령별 대응은 shortcuts.tsv에서 확인한다.',
   ],
   stats: [
     '사용량과 비용, 연결된 AI',

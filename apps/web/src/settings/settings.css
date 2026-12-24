@@ -1111,3 +1111,35 @@
 .voice-options .cleanup-actions {
   margin: 0;
 }
+.binding-tools,
+.binding-options > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.binding-tools button {
+  font-size: 12px;
+  color: var(--blue);
+}
+.binding-tools button:disabled {
+  color: var(--muted2);
+}
+.shortcut-group > p,
+.binding-row .binding-hint {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.binding-options {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.binding-options .binding-key {
+  flex: 1;
+}
+.kr .binding-row button.binding-key {
+  height: auto;
+  min-height: 32px;
+}

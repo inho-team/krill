@@ -62,7 +62,7 @@ try {
 try {
   const browser = await build({
     write: false,
-    entryPoints: ['visual-frame', 'mcp-catalog', 'dictation'].map((name) => ({
+    entryPoints: ['visual-frame', 'mcp-catalog', 'dictation', 'agent-names'].map((name) => ({
       in: `${root}src/${name}.orca.ts`,
       out: name,
     })),

@@ -1,6 +1,6 @@
 import { mcpCatalog } from '@pitter/orca-client/mcp-catalog'
 import { encodingKeywords } from './diff-encoding.js'
-import { actions } from './bindings.js'
+import { actions, actionLabel, localOnly } from './bindings.js'
 import { hostPreferenceKeys, type PreferenceKey } from '@pitter/protocol'
 import { preferenceGroups, type PreferencePage } from './preference-groups.js'
 import {
@@ -453,8 +453,9 @@ export function SettingsNav({
         }
         if (q && id === 'shortcuts') {
           for (const key of actions) {
-            const label = t(`settings.${key}`)
-            if (fold(label + other(`settings.${key}`)).includes(q)) entries.push({ id, match: label, target: key })
+            if (!local && localOnly(key)) continue
+            const label = actionLabel(key, t)
+            if (fold(label + actionLabel(key, other)).includes(q)) entries.push({ id, match: label, target: key })
           }
         }
         if (q && id === 'hostOptions') {

@@ -2,7 +2,16 @@ import { usePrimarySelection } from './settings/primary-selection.js'
 import { preferred } from './device/opening.js'
 import { RecentTabs } from './chrome/RecentTabs.js'
 import { ContextMenu } from './chrome/ContextMenu.js'
-import { quickMoveKey, useBindings, chord, actions, displayKeys } from './settings/bindings.js'
+import {
+  quickMoveKey,
+  useBindings,
+  chord,
+  actions,
+  displayKeys,
+  matchesKey,
+  isAgentKey,
+  agentId,
+} from './settings/bindings.js'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Schedule } from './schedule/Schedule.js'
 import { ticketKey } from '@pitter/protocol'
@@ -268,6 +277,36 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     }),
   )
 
+  const launchShortcut = async (requested?: string) => {
+    const ref = store.get().selectedWorktree
+    if (!ref) return store.notify(new Error(t('menu.noWorktree')))
+    if (offline) return store.notify(new Error(t('panel.offline')))
+    const choices = await store.client.settings.launch(ref.hostId)
+    const state = store.get()
+    if (
+      workspaceKey(state.selectedWorktree) !== workspaceKey(ref) ||
+      !store.hasWorktree(ref) ||
+      state.disconnected ||
+      document.querySelector('[role="dialog"]:not(aside[data-region])')
+    )
+      return
+    const agent = requested ?? choices.defaultAgent
+    if (!agent || agent === 'blank') return setMenuOpen(true)
+    const row = choices.agents.find((a) => a.id === agent)
+    if (!row?.enabled || !state.agentsAvailable[ref.hostId]?.includes(agent))
+      return store.notify(new Error(t('settings.agentKeyUnavailable', { name: row?.name ?? agent })))
+    setMenuOpen(false)
+    await store.launchAgent(ref, agent, usage.settings)
+  }
+  const spaces = useMemo(
+    () =>
+      worktreeOptions(hosts, trees).map(({ hostId, worktreeId, host, repo, w }) => ({
+        hostId,
+        worktreeId,
+        label: `${host.name} · ${repo.name} · ${w.displayName}`,
+      })),
+    [hosts, trees],
+  )
   const bindings = useBindings()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -281,7 +320,15 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         if (!e.repeat) openMove()
         return
       }
-      const action = actions.find((k) => bindings[k] === pressed)
+      const action = actions.find((k) => matchesKey(k, bindings[k] ?? '', pressed))
+      if ((action === 'browserTab' || action === 'browserSplit') && !window.pitter?.browser) return
+      if (action === 'browserSplit' && (!active || !['terminal', 'file', 'agent'].includes(active.kind))) return
+      if (
+        action &&
+        who?.kind === 'device' &&
+        (action === 'pluginSettings' || action === 'agentDefaultTab' || isAgentKey(action))
+      )
+        return
       if (action === 'newSimulator' && !simulatorEnabled) return
       if (!action || ((action === 'git' || action === 'checks') && !supportsGit)) return
       const target = e.target instanceof Element ? e.target : null
@@ -303,7 +350,56 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       e.stopPropagation()
       if (e.repeat) return
       const current = tabs.find((tab) => tab.id === activeTabId)
+      if (isAgentKey(action) || action === 'agentDefaultTab') {
+        void launchShortcut(isAgentKey(action) ? agentId(action) : undefined).catch(store.notify)
+        return
+      }
+      const activate = (id: string) => {
+        selectTarget(tabTarget(store.get(), id))
+        store.activate(id)
+      }
       switch (action) {
+        case 'quickMove':
+          return openMove()
+        case 'pluginSettings':
+          return openSettings('plugins')
+        case 'browserTab':
+          return newBrowser()
+        case 'browserSplit':
+          setMenuOpen(false)
+          void store
+            .openBrowser('about:blank', { background: false, split: true })
+            .catch((e: unknown) => store.notify(new Error(browserErrorText(e, t))))
+          return
+        case 'moveTabLeft':
+        case 'moveTabRight': {
+          if (!current) return
+          const right = action === 'moveTabRight'
+          const other = tabs[tabs.indexOf(current) + (right ? 1 : -1)]
+          if (other) store.moveTab(current.id, other.id, right)
+          return
+        }
+        case 'tabIndex': {
+          const tab = tabs[Number(e.code.slice(-1)) - 1]
+          if (tab) activate(tab.id)
+          return
+        }
+        case 'spaceUp':
+        case 'spaceDown':
+        case 'spaceIndex': {
+          const list = spaces.filter((s) => hosts.some((h) => h.id === s.hostId && h.state === 'connected'))
+          if (!list.length) return
+          const i = list.findIndex((s) => workspaceKey(s) === workspaceKey(selected))
+          const index =
+            action === 'spaceIndex'
+              ? Number(e.code.slice(-1)) - 1
+              : action === 'spaceDown'
+                ? (i + 1) % list.length
+                : ((i < 0 ? 0 : i) + list.length - 1) % list.length
+          const at = list[index]
+          if (at) store.selectWorktree({ hostId: at.hostId, worktreeId: at.worktreeId })
+          return
+        }
         case 'newTerm':
           return newTerminal()
         case 'openSettings':
@@ -360,7 +456,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           const next = action.startsWith('next')
           const tab =
             list[index < 0 ? (next ? 0 : list.length - 1) : (index + (next ? 1 : -1) + list.length) % list.length]
-          if (tab) store.activate(tab.id)
+          if (tab) activate(tab.id)
         }
       }
     }
@@ -415,15 +511,6 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       closeDrawer()
     }
   }
-  const spaces = useMemo(
-    () =>
-      worktreeOptions(hosts, trees).map(({ hostId, worktreeId, host, repo, w }) => ({
-        hostId,
-        worktreeId,
-        label: `${host.name} · ${repo.name} · ${w.displayName}`,
-      })),
-    [hosts, trees],
-  )
   const floating = useFloatingWorkspace(
     store,
     spaces.filter((s) => hosts.some((h) => h.id === s.hostId && h.state === 'connected')),
