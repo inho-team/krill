@@ -151,6 +151,9 @@ for (const [source, key] of Object.entries({
   uiLanguage: 'lang',
   terminalFontFamily: 'terminalFont',
   terminalFontSize: 'terminalSize',
+  terminalDefaultShell: 'terminalShell.posix.file',
+  terminalDefaultShellArgs: 'terminalShell.posix.args',
+  terminalWindowsWslDistro: 'terminalShell.wslDistro',
   terminalWindowsShell: 'terminalShell',
   terminalWindowsPowerShellImplementation: 'terminalShell',
   terminalWordSeparator: 'terminalWordSeparator',
@@ -497,7 +500,7 @@ const destinations = {
   ],
   terminal: [
     '터미널',
-    '합자, GPU 가속, SIXEL과 iTerm2 이미지, 내장 테마 31개, 사용자 테마, Ghostty와 Warp 색상 가져오기, 모드별 색상과 구분선, 커서와 배경 불투명도, 창 분할, 스크롤 기록 줄 수, 단어 구분 문자, 복사 여백, JIS 키보드, TUI 휠 감도와 포인터를 설정한다. Windows 일반 터미널의 기본 셸과 PowerShell 버전을 기기별로 선택한다. macOS와 Linux의 셸 경로와 실행 인수는 남아 있다.',
+    '합자, GPU 가속, SIXEL과 iTerm2 이미지, 내장 테마 31개, 사용자 테마, Ghostty와 Warp 색상 가져오기, 모드별 색상과 구분선, 커서와 배경 불투명도, 창 분할, 스크롤 기록 줄 수, 단어 구분 문자, 복사 여백, JIS 키보드, TUI 휠 감도와 포인터를 설정한다. Windows 일반 터미널의 기본 셸과 PowerShell 버전을 기기별로 선택한다. 지원하는 Pitter 데몬에서 macOS와 Linux의 등록 셸 및 실행 인수와 Windows WSL 배포판 이름을 지정한다.',
   ],
   'quick-commands': [
     '빠른 명령',

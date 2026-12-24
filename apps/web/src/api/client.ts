@@ -98,7 +98,7 @@ import type {
   ProjectPreferences,
   HostPreferences,
   TerminalShellInfo,
-  WindowsShell,
+  ShellChoice,
   HostPreferenceState,
   PitterSettings,
   MemberInput,
@@ -357,7 +357,7 @@ export interface PitterClient {
   /** krill 설정(로컬 화면과 폰이 함께 쓴다). */
   settings: {
     terminalShell(id: string): Promise<TerminalShellInfo>
-    setTerminalShell(id: string, shell: WindowsShell | null): Promise<TerminalShellInfo>
+    setTerminalShell(id: string, choice: ShellChoice): Promise<TerminalShellInfo>
     host(id: string): Promise<HostPreferenceState>
     tools(id: string, page: ToolPage): Promise<ToolData>
     changeTool(id: string, change: ToolChange): Promise<ToolData>
@@ -892,8 +892,8 @@ export function createHttpClient(
     },
     settings: {
       terminalShell: (id) => call(host(id) + '/terminal-shell'),
-      setTerminalShell: (id, shell) =>
-        call(host(id) + '/terminal-shell', { method: 'PATCH', body: JSON.stringify({ shell }) }),
+      setTerminalShell: (id, choice) =>
+        call(host(id) + '/terminal-shell', { method: 'PATCH', body: JSON.stringify(choice) }),
       host: (id) => call(`${host(id)}/preferences`),
       tools: (id, page) => call(`${host(id)}/device-tools/${page}`),
       changeTool: (id, edit) => call(`${host(id)}/device-tools`, { method: 'PATCH', body: JSON.stringify(edit) }),

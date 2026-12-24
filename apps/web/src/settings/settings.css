@@ -909,3 +909,16 @@
   width: 100%;
   cursor: pointer;
 }
+.shell-profile textarea {
+  width: min(100%, 280px);
+  resize: vertical;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  padding: 8px;
+}
+.shell-profile .cleanup-actions {
+  padding: 8px 16px 12px;
+  justify-content: flex-end;
+}

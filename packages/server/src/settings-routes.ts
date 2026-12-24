@@ -80,7 +80,7 @@ export function mountHostPreferenceRoutes(app: Hono, hosts: HostsService) {
   app.patch(shellPath, async (c) => {
     const parsed = ShellChoice.safeParse(await c.req.json().catch(() => null))
     try {
-      const saved = parsed.success && hosts.setTerminalShell(c.req.param('id'), parsed.data.shell)
+      const saved = parsed.success && hosts.setTerminalShell(c.req.param('id'), parsed.data)
       if (!saved)
         return c.json({ code: 'bad_request', message: '이 기기에서 사용할 수 없는 셸입니다.' } satisfies ApiError, 400)
       return c.json(saved)

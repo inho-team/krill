@@ -1,4 +1,4 @@
-import { WindowsShell } from '@pitter/protocol'
+import { WindowsShell, PosixProfile, WslDistro, ShellPath } from '@pitter/protocol'
 import * as z from 'zod'
 
 /** 데몬이 여는 로컬 포트. `tailscale serve`가 테일넷에 같은 포트로 내보낸다. */
@@ -58,6 +58,8 @@ export type ScreenInfo = z.infer<typeof ScreenInfo>
 /** krill 서버 → 데몬 */
 export const ToDaemon = z.discriminatedUnion('type', [
   z.object({
+    posix: PosixProfile.optional(),
+    wslDistro: WslDistro.optional(),
     windowsShell: WindowsShell.optional(),
     type: z.literal('create'),
     reqId,
@@ -76,6 +78,8 @@ export type ToDaemon = z.infer<typeof ToDaemon>
 /** 데몬 → krill 서버 */
 export const FromDaemon = z.discriminatedUnion('type', [
   z.object({
+    posixShells: z.array(ShellPath).max(128).optional(),
+    supportsWslDistro: z.boolean().optional(),
     windowsShells: z.array(WindowsShell).max(5).optional(),
     type: z.literal('hello'),
     v: z.literal(1),

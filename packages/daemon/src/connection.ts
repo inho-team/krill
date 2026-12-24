@@ -1,7 +1,7 @@
 import type { WebSocket } from 'ws'
 import { ToDaemon, type FromDaemon, type ScreenInfo } from './protocol.js'
 import type { TerminalPort } from './no-terminals.js'
-import { windowsShells, type Shell } from './shells.js'
+import { posixShells, launchProfile, windowsShells, type Shell } from './shells.js'
 
 /** 이보다 밀리면 그 터미널의 출력을 건너뛴다. 느린 망에서도 ping이 제때 닿게 작게 둔다. */
 const SLOW_BYTES = 2 * 1024 * 1024
@@ -22,6 +22,7 @@ export class Connection {
   private timer: NodeJS.Timeout | undefined
 
   private readonly profiles = process.platform === 'win32' ? windowsShells() : undefined
+  private readonly unix: string[]
   constructor(
     private readonly ws: WebSocket,
     private readonly manager: TerminalPort,
@@ -29,6 +30,7 @@ export class Connection {
     self: { app?: string; build?: number } = {},
     duties: Duties = { terminals: true },
   ) {
+    this.unix = !this.profiles && duties.terminals && !this.shell ? posixShells() : []
     const offChange = manager.onChange(() => this.send({ type: 'sessions', sessions: manager.list() }))
     ws.on('message', (raw) => void this.receive(String(raw)))
     ws.once('close', () => {
@@ -39,7 +41,10 @@ export class Connection {
     this.send({
       type: 'hello',
       v: 1,
-      ...(this.profiles && duties.terminals && !this.shell ? { windowsShells: Array.from(this.profiles.keys()) } : {}),
+      ...(this.profiles && duties.terminals && !this.shell
+        ? { windowsShells: Array.from(this.profiles.keys()), supportsWslDistro: this.profiles.has('wsl.exe') }
+        : {}),
+      ...(this.unix.length ? { posixShells: this.unix } : {}),
       platform: process.platform,
       ...(self.app ? { app: self.app } : {}),
       ...(self.build ? { build: self.build } : {}),
@@ -72,10 +77,9 @@ export class Connection {
   private async handle(m: ToDaemon) {
     switch (m.type) {
       case 'create': {
-        const { type: _type, reqId: _reqId, windowsShell, ...opts } = m
-        const profile = windowsShell ? this.profiles?.get(windowsShell) : undefined
-        if (windowsShell && (!profile || this.shell)) throw new Error('이 기기에서 사용할 수 없는 셸입니다.')
-        const shell = profile ?? this.shell
+        const { cwd, worktreeId, cols, rows } = m
+        const opts = { cwd, worktreeId, cols, rows }
+        const shell = launchProfile(m, this.profiles, this.unix, this.shell)
         return await this.manager.create({ ...opts, ...(shell ? { shell } : {}) })
       }
       case 'attach':

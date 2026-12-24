@@ -43,7 +43,7 @@ import {
   workflowTemplate,
   type HostUsage,
   type TerminalShellInfo,
-  type WindowsShell,
+  type ShellChoice,
   type HostPreferenceState,
   type PitterSettings,
   type Member,
@@ -751,16 +751,25 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
   let pageCounter = 0
   let n = 10
   let queue = chat?.queue
-  const shells = new Map<string, WindowsShell | null>()
+  const shells = new Map<string, ShellChoice>()
   function shellInfo(id: string): TerminalShellInfo {
     return id === 'win'
       ? {
           provider: 'daemon',
           windows: true,
-          shell: shells.get(id) ?? null,
+          supportsWslDistro: true,
+          ...(shells.get(id) ?? { shell: null }),
           choices: ['powershell.exe', 'pwsh.exe', 'cmd.exe', 'git-bash', 'wsl.exe'],
         }
-      : { provider: 'orca', windows: false, shell: null, choices: [] }
+      : id === 'mac'
+        ? {
+            provider: 'daemon',
+            windows: false,
+            choices: [],
+            posixShells: ['/bin/zsh', '/bin/bash', '/opt/homebrew/bin/fish'],
+            ...(shells.get(id) ?? { shell: null }),
+          }
+        : { provider: 'orca', windows: false, shell: null, choices: [] }
   }
   const hostPrefs = new Map<string, HostPreferenceState>()
   function preferences(id: string): HostPreferenceState {

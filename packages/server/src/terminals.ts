@@ -43,12 +43,14 @@ export class Terminals {
       if (cwd === undefined) throw new Error('워크트리를 찾을 수 없다')
       // Windows 데몬은 WSL 안의 폴더에서 셸을 열지 못한다.
       if (daemon.platform !== 'win32' || /^[A-Za-z]:[\\/]/.test(cwd)) {
-        const { shell } = hosts.terminalShell(hostId)
+        const { shell, posix, wslDistro } = hosts.terminalShell(hostId)
         const session = await daemon.create({
           cwd,
           worktreeId,
           cols: 80,
           rows: 24,
+          ...(posix ? { posix } : {}),
+          ...(wslDistro ? { wslDistro } : {}),
           ...(shell ? { windowsShell: shell } : {}),
         })
         return TERMINAL_PREFIX + session.id

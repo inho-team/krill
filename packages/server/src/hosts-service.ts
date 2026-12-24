@@ -1,5 +1,5 @@
 import { groupOf } from '@pitter/protocol'
-import { WindowsShell, type TerminalShellInfo } from '@pitter/protocol'
+import { ShellChoice, WindowsShell, type TerminalShellInfo } from '@pitter/protocol'
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type { HostState, OpenAgent, OrcaConnection, OrcaRepo, OrcaWorktree } from '@pitter/orca-client'
@@ -130,20 +130,29 @@ export class HostsService extends EventEmitter {
           this.capabilities(id).includes('session-tabs.terminal-shell-choices.v1')
         ? WindowsShell.options.filter((k) => k !== 'git-bash' || win.gitBashAvailable !== false)
         : []
-    const saved = WindowsShell.safeParse(this.store.getSetting<unknown>('terminalShell.' + id, null))
+    const raw = this.store.getSetting<unknown>('terminalShell.' + id, null)
+    const saved = ShellChoice.safeParse(typeof raw === 'string' ? { shell: raw } : raw).data
+    const posixShells = daemon?.terminals && !windows && daemon.state === 'connected' ? daemon.posixShells : []
+    const supportsWslDistro = !!daemon?.terminals && daemon.supportsWslDistro && choices.includes('wsl.exe')
+
     return {
       provider: daemon?.terminals ? 'daemon' : 'orca',
       windows,
       choices,
-      shell: saved.success && choices.includes(saved.data) ? saved.data : null,
+      shell: saved?.shell && choices.includes(saved.shell) ? saved.shell : null,
+      ...(posixShells.length ? { posixShells } : {}),
+      ...(saved?.posix && posixShells.includes(saved.posix.file) ? { posix: saved.posix } : {}),
+      ...(supportsWslDistro ? { supportsWslDistro, wslDistro: saved?.wslDistro } : {}),
       ...(!daemon?.terminals && current.success ? { current: current.data } : {}),
     }
   }
-  setTerminalShell(id: string, shell: WindowsShell | null) {
+  setTerminalShell(id: string, choice: ShellChoice) {
     const info = this.terminalShell(id)
-    if (shell && !info.choices.includes(shell)) return undefined
-    this.store.setSetting('terminalShell.' + id, shell)
-    return { ...info, shell }
+    if (choice.shell && !info.choices.includes(choice.shell)) return undefined
+    if (choice.posix && !info.posixShells?.includes(choice.posix.file)) return undefined
+    if (choice.wslDistro && !info.supportsWslDistro) return undefined
+    this.store.setSetting('terminalShell.' + id, choice.shell || choice.posix ? choice : null)
+    return this.terminalShell(id)
   }
 
   preferencesFor(id: string) {

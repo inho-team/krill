@@ -32,3 +32,33 @@ test('밀린 화면이 따라잡지 못하면 데몬을 죽이지 않고 끝으�
   expect(got.map((m) => m.type)).toEqual(['hello', 'gone'])
   ws.emit('close')
 })
+
+test.skipIf(process.platform === 'win32')('데몬은 실제 등록된 경로와 인수 배열을 세션 관리자에 넘긴다', async () => {
+  const got: { type: string; posixShells?: string[]; ok?: boolean }[] = []
+  const ws = Object.assign(new EventEmitter(), {
+    OPEN: 1,
+    readyState: 1,
+    bufferedAmount: 0,
+    send: (text: string) => got.push(JSON.parse(text)),
+  })
+  const calls: unknown[] = []
+  const manager = {
+    onChange: () => () => undefined,
+    list: () => [],
+    create: async (opts: unknown) => {
+      calls.push(opts)
+      return undefined
+    },
+  }
+  new Connection(ws as unknown as WebSocket, manager as unknown as SessionManager, undefined)
+  const file = got[0]?.posixShells?.[0]
+  expect(file).toBeTruthy()
+  const create = { type: 'create', reqId: 'a', cwd: '/tmp', cols: 80, rows: 24 }
+  const posix = { file, args: ['--rcfile', '/tmp/my profile'] }
+  ws.emit('message', JSON.stringify({ ...create, posix }))
+  ws.emit('message', JSON.stringify({ ...create, reqId: 'b', posix: { file: '/tmp/unknown' } }))
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(calls).toEqual([{ cwd: '/tmp', cols: 80, rows: 24, shell: posix }])
+  expect(got).toContainEqual(expect.objectContaining({ reqId: 'b', ok: false }))
+  ws.emit('close')
+})

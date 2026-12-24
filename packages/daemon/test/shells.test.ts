@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { pickShell, shellEnv, windowsShells } from '../src/shells.js'
+import { posixShells, launchProfile, pickShell, shellEnv, windowsShells } from '../src/shells.js'
 
 const pick = (...broken: string[]) => pickShell((file) => Promise.resolve(!broken.some((b) => file.endsWith(b))))
 const UTF8 = '[Console]::InputEncoding=[Console]::OutputEncoding=$OutputEncoding=[Text.UTF8Encoding]::new($false)'
@@ -46,4 +46,27 @@ test('셸 선택에는 설치 경로가 확인된 실행 파일만 보낸다', (
   expect(available.get('git-bash')?.file).toBe('E:\\Programs\\Git\\bin\\bash.exe')
   expect(available.get('pwsh.exe')?.args).toContain('-NoExit')
   expect(available.has('wsl.exe')).toBe(false)
+})
+
+test('등록된 셸만 허용하고 공백이 있는 인수와 고정 셸을 보존한다', () => {
+  const files = posixShells(
+    '/bin/sh',
+    '# shells\n/bin/bash # ok\n/bin/sh\nrelative\n/usr/bin/fish',
+    (p) => p !== '/usr/bin/fish',
+  )
+  expect(files).toEqual(['/bin/sh', '/bin/bash'])
+  const posix = { file: '/bin/bash', args: ['--rcfile', '/tmp/my profile'] }
+  expect(launchProfile({ posix }, undefined, files, undefined)).toEqual(posix)
+  expect(() => launchProfile({ posix }, undefined, [], undefined)).toThrow()
+  expect(() => launchProfile({ posix }, undefined, files, posix)).toThrow()
+  expect(() => launchProfile({ windowsShell: 'cmd.exe', posix }, undefined, files, undefined)).toThrow()
+})
+test('WSL 배포판은 wsl.exe에만 별도 인수로 넘기고 기본 프로필을 변경하지 않는다', () => {
+  const profiles = windowsShells({}, () => true)
+  expect(launchProfile({ windowsShell: 'wsl.exe', wslDistro: 'Ubuntu-24.04' }, profiles, [], undefined)?.args).toEqual([
+    '--distribution',
+    'Ubuntu-24.04',
+  ])
+  expect(profiles.get('wsl.exe')?.args).toEqual([])
+  expect(() => launchProfile({ windowsShell: 'pwsh.exe', wslDistro: 'Ubuntu' }, profiles, [], undefined)).toThrow()
 })
