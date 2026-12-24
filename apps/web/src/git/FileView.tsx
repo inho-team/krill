@@ -1,6 +1,8 @@
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import type { FileContent, GitDiff } from '@pitter/protocol'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Markdown } from '../agent/Markdown.js'
+import { MarkdownSwitch } from './MarkdownSwitch.js'
 import { unsaved } from '../api/drafts.js'
 import { usePitter, type FileTab, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
@@ -29,8 +31,20 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
   const draft = usePitter(store, (s) => s.drafts[tab.id])
   const editing = !!draft
   const {
-    settings: { editorAutoSave, editorAutoSaveDelayMs },
+    loaded,
+    settings: { editorAutoSave, editorAutoSaveDelayMs, markdownDefaultViewMode },
   } = usePitterSettings()
+  // 한 번 열린 탭은 기본값이 바뀌어도 보던 화면을 유지한다. 검색 결과는 원문의 줄로 이동한다.
+  const [selection, select] = useState(() => ({
+    at,
+    mode: at ? ('source' as const) : loaded ? markdownDefaultViewMode : undefined,
+  }))
+  const setMode = (mode: 'source' | 'rich') => select({ mode, at })
+  if (!selection.mode && loaded) setMode(markdownDefaultViewMode)
+  const mode = at && selection.at !== at ? 'source' : (selection.mode ?? markdownDefaultViewMode)
+  const canSwitch =
+    !source && /\.(md|markdown|mdown|mkd)$/i.test(path) && !!(draft || file) && !file?.truncated && !file?.binary
+  const rich = canSwitch && mode === 'rich'
   useEffect(() => {
     if (!editorAutoSave || readOnly || !draft || draft.error || draft.saving || draft.conflict || !unsaved(draft))
       return
@@ -81,7 +95,7 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
   useLayoutEffect(() => {
     const el = text.current
     if (el && at) el.scrollTop = PAD + (at.line - 1) * LINE - el.clientHeight / 3
-  }, [at, file])
+  }, [at, file, rich])
 
   const [opening, setOpening] = useState(false)
   /** 보던 글은 오래됐을 수 있다. 고치기 직전에 다시 읽는다. */
@@ -147,6 +161,7 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
           display: 'flex',
           alignItems: 'center',
           gap: 8,
+          flexWrap: 'wrap',
           minHeight: 36,
           padding: '4px 16px',
           fontSize: 11.5,
@@ -158,6 +173,7 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
           {tab.path}
           {state && ` · ${state}`}
         </span>
+        {canSwitch && <MarkdownSwitch mode={mode} allowDefault={!readOnly} onChange={setMode} />}
         {draft ? (
           <>
             <button onClick={() => store.leaveTab(tab.id, 'read')} style={quiet}>
@@ -200,6 +216,7 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
           <Suspense fallback={note(t('file.opening'))}>
             <CodeEditor
               key={draft.rev}
+              rich={rich}
               path={path}
               text={draft.text}
               lineBreak={draft.lineBreak}
@@ -211,7 +228,12 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
           </Suspense>
         </>
       )}
-      {!draft && file && !file.binary && (
+      {!draft && file && rich && (
+        <div className="chat file-markdown">
+          <Markdown text={file.content} />
+        </div>
+      )}
+      {!draft && file && !file.binary && !rich && (
         <pre ref={text} className="mono" style={box}>
           {at && at.line <= file.content.split('\n').length && (
             <span

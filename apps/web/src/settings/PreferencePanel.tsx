@@ -10,6 +10,8 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
   function display(k: PreferenceKey, value: string | number | boolean) {
     if (value === 'default' || value === 'terminal' || value === 'full' || value === 'wide' || value === 'comfortable')
       return t(`settings.${value}`)
+    if (k === 'editorKeybindings') return 'Vim'
+    if (k === 'markdownDefaultViewMode') return t(value === 'rich' ? 'settings.mdRich' : 'settings.mdSource')
     if (k === 'editorEndOfLine') return value === 'auto' ? t('settings.eolAuto') : String(value).toUpperCase()
     if (k === 'diffDefaultView') return t(value === 'inline' ? 'settings.diffInline' : 'settings.diffSplit')
     if (k.endsWith('Ms')) return value + ' ms'
@@ -60,6 +62,7 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                     {k === 'terminalRightClickToPaste' && <small>{t('settings.pasteHint')}</small>}
                     {k === 'editorEndOfLine' && <small>{t('settings.eolHint')}</small>}
                     {k === 'editorPreviewTabsEnabled' && <small>{t('settings.previewHint')}</small>}
+                    {k === 'markdownDefaultViewMode' && <small>{t('settings.mdHint')}</small>}
                     {k === 'editorAutoSave' && <small>{t('settings.autoHint')}</small>}
                   </span>
                   {typeof value === 'boolean' ? (

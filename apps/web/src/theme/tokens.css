@@ -437,3 +437,108 @@ a,
   cursor: crosshair;
   outline-offset: -2px;
 }
+.code-editor .cm-vim-panel {
+  padding: 4px 10px;
+  color: var(--text);
+  background: var(--panel);
+  font-size: 12px;
+}
+.code-editor .cm-vim-panel input {
+  color: inherit;
+  min-width: 0;
+}
+.file-markdown {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 24px;
+  color: var(--text);
+  line-height: 1.65;
+  font-size: 14px;
+}
+.file-markdown .md {
+  max-width: 78ch;
+  margin: auto;
+}
+.md-switch {
+  position: relative;
+  display: flex;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  padding: 2px;
+}
+.md-switch button {
+  padding: 4px 8px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.md-switch button[aria-pressed='true'],
+.md-switch button:hover {
+  background: var(--active);
+  color: var(--text);
+}
+.md-switch [role='menu'] {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 5px);
+  z-index: 10;
+  background: var(--menu);
+  padding: 6px;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px #0003;
+  width: max-content;
+}
+.md-switch [role='menu'] div {
+  padding: 4px 8px;
+}
+.md-switch [role='menu'] button {
+  width: 100%;
+  display: block;
+  text-align: left;
+  color: var(--text);
+}
+.md-switch [aria-checked='true']::after {
+  content: '✓';
+  float: right;
+  color: var(--accent);
+}
+.md-edit-h1,
+.md-edit-h2,
+.md-edit-h3,
+.md-edit-h4,
+.md-edit-h5,
+.md-edit-h6,
+.md-edit-strong {
+  font-weight: 700;
+  color: var(--text);
+}
+.md-edit-h1 {
+  font-size: 1.55em;
+}
+.md-edit-h2 {
+  font-size: 1.35em;
+}
+.md-edit-h3 {
+  font-size: 1.15em;
+}
+.md-edit-em {
+  font-style: italic;
+}
+.md-edit-strike {
+  text-decoration: line-through;
+}
+.md-edit-link {
+  text-decoration: underline;
+  color: var(--blue);
+}
+.md-edit-code,
+.md-edit-block {
+  background: var(--hover);
+  color: var(--green);
+}
+.md-edit-quote {
+  border-left: 2px solid var(--accent);
+  padding-left: 8px;
+  color: var(--text3);
+}

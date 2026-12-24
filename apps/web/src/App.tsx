@@ -279,7 +279,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       if (
         !navigator.platform.startsWith('Mac') &&
         ['Control+KeyP', 'Control+KeyB', 'Control+KeyL'].includes(pressed) &&
-        target?.closest('.xterm')
+        (target?.closest('.xterm') || (usage.settings.editorKeybindings === 'vim' && target?.closest('.cm-editor')))
       )
         return
       e.preventDefault()

@@ -1,3 +1,5 @@
+import { vim, getCM } from '@replit/codemirror-vim'
+import { richMarkdown } from './rich-markdown.js'
 import { minimap } from './minimap.js'
 import { useI18n } from '../i18n/index.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
@@ -64,6 +66,7 @@ const theme = EditorView.theme({
 
 /** 코드 편집기. 글은 처음 한 번만 받는다(바깥에서 바꾸려면 key를 바꾼다). 줄바꿈은 파일의 것을 지킨다. */
 export default function CodeEditor(p: {
+  rich: boolean
   path: string
   text: string
   lineBreak: '\n' | '\r\n'
@@ -76,6 +79,8 @@ export default function CodeEditor(p: {
   const { settings } = usePitterSettings()
   const { t } = useI18n()
   const label = t('file.minimap')
+  const [bindings] = useState(() => new Compartment())
+  const [markdown] = useState(() => new Compartment())
   const [map] = useState(() => new Compartment())
   const [wrap] = useState(() => new Compartment())
   const host = useRef<HTMLDivElement>(null)
@@ -96,6 +101,8 @@ export default function CodeEditor(p: {
           EditorState.lineSeparator.of(lineBreak),
           // 붙여넣은 글의 줄바꿈도 파일에 맞춘다.
           EditorView.clipboardInputFilter.of((pasted) => pasted.replace(/\r\n?|\n/g, lineBreak)),
+          bindings.of([]),
+          markdown.of([]),
           lineNumbers(),
           highlightActiveLineGutter(),
           highlightSpecialChars(),
@@ -140,7 +147,21 @@ export default function CodeEditor(p: {
       live = false
       view.destroy()
     }
-  }, [wrap, map])
+  }, [wrap, map, bindings, markdown])
+  useEffect(() => {
+    const view = editor.current
+    if (!view) return
+    const enabled = settings.editorKeybindings === 'vim'
+    view.dispatch({ effects: bindings.reconfigure(enabled ? vim({ status: true }) : []) })
+    // :w는 현재 탭의 저장과 충돌 검사만 실행한다.
+    const cm = getCM(view)
+    if (cm) cm.save = () => latest.current.onSave()
+  }, [bindings, settings.editorKeybindings])
+  useEffect(() => {
+    editor.current?.dispatch({
+      effects: markdown.reconfigure(p.rich ? richMarkdown(settings.richMarkdownSpellcheckEnabled) : []),
+    })
+  }, [markdown, p.rich, settings.richMarkdownSpellcheckEnabled])
   useEffect(() => {
     editor.current?.dispatch({ effects: map.reconfigure(settings.editorMinimapEnabled ? minimap(label) : []) })
   }, [map, label, settings.editorMinimapEnabled])
@@ -154,9 +175,9 @@ export default function CodeEditor(p: {
       font === 'terminal' ? terminalFontOf(settings).fontFamily : font === 'default' ? 'inherit' : font + ', monospace'
     view.scrollDOM.style.lineHeight = String(settings.editorLineHeight)
     view.scrollDOM.style.fontVariantLigatures = settings.editorLigatures ? 'normal' : 'none'
-    view.dispatch({ effects: wrap.reconfigure(settings.editorWordWrap ? EditorView.lineWrapping : []) })
+    view.dispatch({ effects: wrap.reconfigure(p.rich || settings.editorWordWrap ? EditorView.lineWrapping : []) })
     view.requestMeasure()
-  }, [settings, wrap])
+  }, [settings, wrap, p.rich])
   // 저장 시 추가한 마지막 줄만 편집기에 반영한다. 저장 중 새 입력이 있으면 덮어쓰지 않는다.
   useEffect(() => {
     const view = editor.current
