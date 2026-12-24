@@ -39,6 +39,11 @@ import {
   type TreeRepo,
   type WhoAmI,
   type WriteFileResult,
+  type MemberInput,
+  type MemberPatch,
+  type TeamInput,
+  type TeamPatch,
+  type TeamsSnapshot,
 } from '@pitter/protocol'
 import type { PairTarget } from './pair-link'
 
@@ -237,6 +242,30 @@ export function worktrees(doFetch: Fetch, c: Credentials, hostId: string) {
   }
 }
 export type Worktrees = ReturnType<typeof worktrees>
+
+/** Bot과 팀을 만들고 고치고 지운다. 바뀐 목록은 연결로도 온다. */
+export function teams(doFetch: Fetch, c: Credentials) {
+  const send = async (method: string, path: string, body?: unknown): Promise<TeamsSnapshot> => {
+    const v = await call(doFetch, c.origin, `/api/v1${path}`, {
+      method,
+      token: c.token,
+      ...(body === undefined ? {} : { body }),
+    })
+    const snapshot = v as Partial<TeamsSnapshot> | null
+    if (typeof v !== 'object' || !Array.isArray(snapshot?.teams) || !Array.isArray(snapshot.members))
+      throw new RequestFailed('refused')
+    return v as TeamsSnapshot
+  }
+  const at = (kind: 'members' | 'teams', id: string) => `/${kind}/${encodeURIComponent(id)}`
+  return {
+    createBot: (input: MemberInput) => send('POST', '/members', input),
+    patchBot: (id: string, patch: MemberPatch) => send('PATCH', at('members', id), patch),
+    removeBot: (id: string) => send('DELETE', at('members', id)),
+    createTeam: (input: TeamInput) => send('POST', '/teams', input),
+    patchTeam: (id: string, patch: TeamPatch) => send('PATCH', at('teams', id), patch),
+    removeTeam: (id: string) => send('DELETE', at('teams', id)),
+  }
+}
 
 /**
  * 관리 잠금과 그 뒤의 관리 화면. 잠금은 PIN으로 풀고, 푼 표(token)를 관리 요청마다 보낸다.
