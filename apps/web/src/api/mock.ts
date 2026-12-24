@@ -1,3 +1,4 @@
+import { mockHistory } from './mock-history.js'
 import { mockMcp } from './mock-mcp.js'
 import type { VisibilityFields } from '@pitter/protocol'
 import { isLaunchAction } from '@pitter/protocol'
@@ -959,6 +960,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         return shellInfo(id)
       },
       host: async (id) => preferences(id),
+      history: mockHistory(),
       tools: async (id, page) => structuredClone(catalog(id)[page]),
       changeTool: async (id, e) => {
         const all = catalog(id)

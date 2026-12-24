@@ -298,9 +298,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       get: async () => ({ values: {}, writable: [] }),
       patch: async () => ({ values: {}, writable: [] }),
     },
-    usage: {
-      get: async () => [],
-    },
+    usage: { history: rec('usage.history', { stats: null }), get: async () => [] },
     machine: {
       ports: async () => ({
         ports: [{ id: 'p', port: 5173, url: 'http://localhost:5173', kind: 'external' as const }],

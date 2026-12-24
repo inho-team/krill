@@ -1,3 +1,4 @@
+import { usageHistory } from './usage-history.js'
 import type { EngineUsage, UsageWindow } from '@pitter/protocol'
 import * as z from 'zod'
 import { expectShape } from './expect-shape.js'
@@ -71,6 +72,7 @@ export function parseUsage(raw: unknown): EngineUsage[] {
 }
 
 export const orcaUsage = {
+  history: usageHistory,
   /** refresh면 orca가 공급자에 사용량을 다시 묻는다(느리다). 아니면 orca가 가진 마지막 값. */
   get: async (conn: OrcaConnection, opts: { refresh?: boolean } = {}): Promise<EngineUsage[]> =>
     parseUsage(await callOrca(conn, METHOD, { refreshUsage: opts.refresh === true }, z.unknown())),

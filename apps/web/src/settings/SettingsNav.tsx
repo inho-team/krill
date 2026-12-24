@@ -72,6 +72,21 @@ const pages = {
   editor: { icon: FileIcon, items: [] },
   review: { icon: BranchIcon, items: ['gitDefaults'] },
   shortcuts: { icon: KeyboardIcon, items: ['terminalShortcutPolicy', 'closeDialog', 'breakLine'] },
+  history: {
+    icon: LayersIcon,
+    items: [
+      'historyProvider',
+      'historyRange',
+      'historyScope',
+      'historyTrack',
+      'historyDaily',
+      'historyCost',
+      'historySessions',
+      'historyModel',
+      'historyProject',
+      'historyTokens',
+    ],
+  },
   ai: { icon: AgentIcon, items: ['alert80', 'handoff', 'stopAt50'] },
   providers: { icon: AgentIcon, items: ['providerOrder', 'providerPause', 'providerNames'] },
   profiles: { icon: MonitorIcon, items: ['newProfile'] },
@@ -287,6 +302,7 @@ const groups = [
     'connections',
     [
       'ai',
+      'history',
       'providers',
       'launch',
       'projects',
@@ -372,6 +388,11 @@ export function SettingsNav({
     }
     if (id === 'mcp' && mcpCatalog.some((entry) => fold(entry.name).includes(q))) return t('settings.mcpCatalog')
     if (id === 'terminal' && ['d2coding', 'jetbrainsmono'].some((s) => s.includes(q))) return t('settings.terminalFont')
+    if (
+      id === 'history' &&
+      ['claude', 'codex', 'opencode', 'muse', 'stats', 'analytics', '통계', '캐시'].some((s) => s.includes(q))
+    )
+      return title
     if (id === 'ai' && ['claude', 'codex', 'gemini', 'antigravity'].some((s) => s.includes(q))) return title
   }
   const results = groups
@@ -382,6 +403,7 @@ export function SettingsNav({
         if (
           (name === 'tools' ||
             id === 'mobileAccess' ||
+            id === 'history' ||
             id === 'providers' ||
             id === 'guide' ||
             id === 'privacy' ||

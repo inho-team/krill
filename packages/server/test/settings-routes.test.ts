@@ -45,6 +45,10 @@ test('usage comes from orca and refresh=1 asks orca to refresh', async () => {
   const seen: unknown[] = []
   const { req } = await rig({
     usage: {
+      history: async (_c, q) => {
+        seen.push(q)
+        return { stats: null }
+      },
       get: async (_c, o) => {
         seen.push(o)
         return engines
@@ -58,6 +62,20 @@ test('usage comes from orca and refresh=1 asks orca to refresh', async () => {
   expect(await r.json()).toEqual({ hostId: host.id, engines })
   await req(`/api/v1/hosts/${host.id}/usage?refresh=1`)
   expect(seen).toEqual([{ refresh: false }, { refresh: true }])
+  const send = (input: object) =>
+    req('/api/v1/hosts/' + host.id + '/usage/history', { method: 'POST', body: JSON.stringify(input) })
+  for (const invalid of [
+    { op: 'stats', method: 'refresh' },
+    { op: 'track', provider: 'claude', enabled: 1 },
+    { op: 'read', provider: 'codex', scope: 'all', range: '365d' },
+    { op: 'refresh', provider: 'unknown' },
+  ])
+    expect((await send(invalid)).status).toBe(400)
+  expect(seen).toHaveLength(2)
+  const response = await send({ op: 'stats' })
+  expect(response.headers.get('Cache-Control')).toBe('no-store')
+  expect(await response.json()).toEqual({ stats: null })
+  expect(seen.at(-1)).toEqual({ op: 'stats' })
   expect((await req('/api/v1/hosts/nope/usage')).status).toBe(404)
 })
 

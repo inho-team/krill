@@ -1,3 +1,4 @@
+import { UsageHistory } from './UsageHistory.js'
 import { AutomationShortcut } from './AutomationPanel.js'
 import { ChatPermissionsPanel } from './ChatPermissionsPanel.js'
 import { EmulatorPanel } from './EmulatorPanel.js'
@@ -293,6 +294,7 @@ export function SettingsDialog(props: Props) {
                 'cleanup',
                 'launch',
                 'projects',
+                'history',
                 'dictation',
                 'hostOptions',
               ].includes(section) && (
@@ -301,13 +303,15 @@ export function SettingsDialog(props: Props) {
                   id={deviceId}
                   setSelected={selectDevice}
                   scope={
-                    section === 'emulator'
-                      ? t('settings.emulatorScope')
-                      : section === 'launch'
-                        ? t('settings.launchScope')
-                        : section === 'dictation'
-                          ? t('settings.voiceScope')
-                          : undefined
+                    section === 'history'
+                      ? t('settings.historyHint')
+                      : section === 'emulator'
+                        ? t('settings.emulatorScope')
+                        : section === 'launch'
+                          ? t('settings.launchScope')
+                          : section === 'dictation'
+                            ? t('settings.voiceScope')
+                            : undefined
                   }
                 >
                   {(id) => {
@@ -356,6 +360,7 @@ export function SettingsDialog(props: Props) {
                       return (
                         <Projects worktrees={props.client.worktrees} key={id} id={id} client={props.client.settings} />
                       )
+                    if (section === 'history') return <UsageHistory key={id} id={id} client={props.client.settings} />
                     if (section === 'dictation')
                       return (
                         <Dictation

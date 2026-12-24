@@ -1,4 +1,4 @@
-import { SpeechChange } from '@pitter/protocol'
+import { HistoryQuery, SpeechChange } from '@pitter/protocol'
 import { VisibilityQuery, VisibilityEdit } from '@pitter/protocol'
 import {
   ToolPage,
@@ -88,6 +88,17 @@ export function mountSettingsRoutes(
 
 // 외부 리스너에는 등록하지 않는다. 연결한 기기의 전역 설정이 바뀐다.
 export function mountHostPreferenceRoutes(app: Hono, hosts: HostsService) {
+  app.post('/api/v1/hosts/:id/usage/history', async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const q = HistoryQuery.safeParse(await c.req.json().catch(() => null))
+    if (!q.success) return c.json({ code: 'bad_request', message: '사용량 조회 조건을 확인해 주세요.' }, 400)
+    try {
+      const { conn, usage } = hosts.usageFor(c.req.param('id'))
+      return c.json(await usage.history(conn, q.data))
+    } catch {
+      return c.json({ code: 'unavailable', message: '기기에서 사용량을 읽지 못했습니다.' }, 502)
+    }
+  })
   app.patch('/api/v1/hosts/:id/speech/settings', async (c) => {
     c.header('Cache-Control', 'no-store')
     const parsed = SpeechChange.safeParse(await c.req.json().catch(() => null))

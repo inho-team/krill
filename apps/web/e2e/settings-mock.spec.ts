@@ -378,6 +378,7 @@ test('한국어 설정 화면은 좁은 데스크톱에서도 본문이 가로�
     automations: '자동화',
     ssh: 'SSH 호스트',
     account: 'Orca 계정',
+    history: '사용량과 비용',
     providers: 'AI 계정 전환',
     integrations: '서비스 연동',
     links: '공유 링크',
@@ -391,6 +392,7 @@ test('한국어 설정 화면은 좁은 데스크톱에서도 본문이 가로�
       await expect(d.locator('.prefs-list input').first()).toBeVisible()
     if (id === 'launch') await expect(d.getByLabel('에이전트별 권한')).toBeVisible()
     if (id === 'taskFilters') await d.getByLabel('새 항목 자동 포함').uncheck()
+    if (id === 'history') await expect(d.locator('.history-bars span')).toHaveCount(30)
     if (id === 'dictation') await expect(d.locator('[data-speech-model]').first()).toBeVisible()
     await d.screenshot({ path: 'test-results/settings-ko-' + id + '.png' })
     if (id === 'conversation') {

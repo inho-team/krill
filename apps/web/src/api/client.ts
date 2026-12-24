@@ -67,6 +67,8 @@ import type {
   HostSummary,
   LogChunk,
   LogRequest,
+  HistoryQuery,
+  HistoryResult,
   HostUsage,
   ToolChange,
   ToolPage,
@@ -371,6 +373,7 @@ export interface PitterClient {
     terminalShell(id: string): Promise<TerminalShellInfo>
     setTerminalShell(id: string, choice: ShellChoice): Promise<TerminalShellInfo>
     host(id: string): Promise<HostPreferenceState>
+    history(id: string, query: HistoryQuery): Promise<HistoryResult>
     tools(id: string, page: ToolPage): Promise<ToolData>
     changeTool(id: string, change: ToolChange): Promise<ToolData>
     quick(id: string): Promise<QuickLibrary>
@@ -922,6 +925,7 @@ export function createHttpClient(
       setTerminalShell: (id, choice) =>
         call(host(id) + '/terminal-shell', { method: 'PATCH', body: JSON.stringify(choice) }),
       host: (id) => call(`${host(id)}/preferences`),
+      history: (id, query) => call(`${host(id)}/usage/history`, { method: 'POST', body: JSON.stringify(query) }),
       tools: (id, page) => call(`${host(id)}/device-tools/${page}`),
       changeTool: (id, edit) => call(`${host(id)}/device-tools`, { method: 'PATCH', body: JSON.stringify(edit) }),
       quick: (id) => call(`${host(id)}/quick-commands`),

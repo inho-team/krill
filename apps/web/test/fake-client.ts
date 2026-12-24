@@ -570,6 +570,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         throw new Error('unsupported')
       },
       host: async () => ({ values: {}, writable: [] }),
+      history: async () => ({ stats: null }),
       tools: async () => ({ page: 'profiles', items: [] }),
       changeTool: async () => ({ page: 'profiles', items: [] }),
       quick: async () => ({ items: [], agents: [] }),

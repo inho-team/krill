@@ -1,0 +1,113 @@
+.history-view {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.history-view fieldset.history-filters,
+.history-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.history-filters label,
+.history-view > * {
+  min-width: 0;
+}
+.history-metrics div,
+.history-chart,
+.history-table,
+.history-providers {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+}
+.history-metrics dt,
+.history-axis {
+  color: var(--muted);
+  font-size: 12px;
+}
+.history-metrics dd {
+  margin: 3px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.history-view .cleanup-actions {
+  margin: 0;
+}
+.history-providers,
+.history-table {
+  padding: 0 14px;
+}
+.history-providers > div,
+.history-table > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 10px 0;
+}
+.history-providers > div + div,
+.history-table > div + div {
+  border-top: 1px solid var(--line);
+}
+.history-providers small,
+.history-table small {
+  flex: 1 1 100%;
+}
+.history-providers button {
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  cursor: pointer;
+  text-align: left;
+  min-width: 90px;
+}
+.history-providers button:disabled {
+  color: var(--text);
+  cursor: default;
+}
+.history-providers label,
+.history-table strong {
+  margin-left: auto;
+}
+.history-table {
+  max-height: 320px;
+  overflow: auto;
+}
+.history-bars {
+  height: 105px;
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  margin: 12px 0 6px;
+  overflow-x: auto;
+}
+.history-bars span {
+  flex: 1 0 2px;
+  background: var(--accent);
+  border-radius: 3px 3px 0 0;
+}
+.history-bars span:hover {
+  background: var(--text);
+}
+.history-axis {
+  display: flex;
+  justify-content: space-between;
+}
+.history-preview canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  margin-bottom: 10px;
+}
+.history-view input {
+  accent-color: var(--accent);
+}
