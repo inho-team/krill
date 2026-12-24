@@ -63,7 +63,7 @@ export function NewTabMenu({
       style={{
         position: 'absolute',
         top: 38,
-        left: 6,
+        left: 'var(--menu-left, 6px)',
         zIndex: 20,
         width: 300,
         maxHeight: 'calc(100vh - 100px)',

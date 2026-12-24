@@ -500,6 +500,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             }}
           >
             <TabRow
+              onMove={store.moveTab}
               tabs={tabs}
               members={members}
               activeTabId={activeTabId}

@@ -634,6 +634,15 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       // 그 사이 사용자가 다른 것을 골랐으면 그대로 둔다.
       return () => !state.selectedWorktree && set({ selectedWorktree: s })
     },
+    moveTab: (id: string, target: string, after: boolean) => {
+      const tab = state.tabs.find((item) => item.id === id)
+      if (!tab || id === target) return
+      const tabs = state.tabs.filter((item) => item !== tab)
+      const index = tabs.findIndex((item) => item.id === target)
+      if (index < 0) return
+      tabs.splice(index + Number(after), 0, tab)
+      set({ tabs })
+    },
     activate: (tabId: string) => {
       layout?.focusChanged()
       set({ activeTabId: tabId })
