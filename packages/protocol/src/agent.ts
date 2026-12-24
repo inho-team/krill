@@ -49,6 +49,7 @@ export type AgentAnswer = z.infer<typeof AgentAnswer>
 /** 메시지에 붙인 그림 하나. data는 base64다. 지웠거나 읽을 수 없으면 ok가 false다. */
 export type AgentImage = { ok: true; mimeType: string; data: string } | { ok: false }
 
+export type PromptSuggestion = { id: string; text: string }
 export type AgentItem = {
   turnId?: string
   activity?: {
@@ -193,7 +194,13 @@ export const agentClientMessages = [
       memberId: z.string().optional(),
     })
     .refine(hasContent),
-  z.object({ v: z.literal(1), type: z.literal('agent.attach'), reqId: z.string(), ...S }),
+  z.object({
+    v: z.literal(1),
+    type: z.literal('agent.attach'),
+    promptSuggestions: z.literal(true).optional(),
+    reqId: z.string(),
+    ...S,
+  }),
   z.object({ v: z.literal(1), type: z.literal('agent.detach'), ...S }),
   /** reqId가 있으면 보낸 뒤 agent.done으로 답한다. */
   z
@@ -266,6 +273,7 @@ export type AgentServerMessage =
   | {
       v: 1
       type: 'agent.snapshot'
+      promptSuggestion?: PromptSuggestion | null
       hostId: string
       sessionId: string
       items: AgentItem[]
@@ -275,6 +283,7 @@ export type AgentServerMessage =
   | {
       v: 1
       type: 'agent.items'
+      promptSuggestion?: PromptSuggestion | null
       hostId: string
       sessionId: string
       items: AgentItem[]

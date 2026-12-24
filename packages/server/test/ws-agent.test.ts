@@ -222,3 +222,35 @@ test('asks.watch는 채팅에 붙지 않아도 기다리는 승인을 주고, �
   for (let i = 0; i < 100 && !t.fake.agentStreams[0]!.closed; i++) await new Promise((r) => setTimeout(r, 10))
   expect(t.fake.agentStreams[0]!.closed).toBe(true)
 })
+
+test('설정 저장이 열린 채팅의 추천 구독을 전환하고 추천만 든 갱신도 전달한다', async () => {
+  const t = await open()
+  try {
+    Object.assign(t.fake.conns[0]!.state, {
+      capabilities: ['agent-session.prompt-suggestions.v1', 'agent-session.subscribe-installs-host.v1'],
+    })
+    const save = async (nativeChatPromptSuggestions: boolean) => {
+      const response = await fetch(t.server.url + '/api/v1/settings', {
+        method: 'PATCH',
+        headers: { ...t.auth, 'content-type': 'application/json' },
+        body: JSON.stringify({ nativeChatPromptSuggestions }),
+      })
+      expect(response.ok).toBe(true)
+    }
+    t.send({ type: 'agent.attach', reqId: 'r1', hostId: t.hostId, sessionId: 's1', promptSuggestions: true })
+    await t.until(() => t.fake.agentStreams.length > 0)
+    expect(t.fake.agentStreams[0]!.suggestions).toBe(false)
+    await save(true)
+    const stream = t.fake.agentStreams.at(-1)!
+    expect(stream.suggestions).toBe(true)
+    stream.sink.onPage({ items: [], working: false, fence: 2 })
+    const promptSuggestion = { id: 'p', text: '다음 작업' }
+    stream.sink.onBatch({ items: [], removed: [], promptSuggestion })
+    expect(await t.until((m) => m.type === 'agent.items')).toMatchObject({ promptSuggestion })
+    await save(false)
+    expect(stream.closed).toBe(true)
+    expect(t.fake.agentStreams.at(-1)?.suggestions).toBe(false)
+  } finally {
+    t.ws.close()
+  }
+})

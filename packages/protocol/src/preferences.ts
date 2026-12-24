@@ -100,6 +100,7 @@ export const PREFERENCE_OPTIONS = {
   nativeChatComposerDetails: toggle,
   nativeChatTurnDiffSummary: enabled,
   nativeChatOpenedPullRequests: enabled,
+  nativeChatPromptSuggestions: toggle,
   nativeChatLinkPreviews: enabled,
   nativeChatMarkNewMessages: enabled,
   nativeChatWidth: ['comfortable', 'wide', 'full'],

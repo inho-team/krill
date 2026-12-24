@@ -1508,6 +1508,16 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           ...(chat ?? { items: conversation, working: true }),
           ...(queue ? { queue } : {}),
         })
+      if (m.type === 'agent.attach' && m.promptSuggestions && chat?.items.some((i) => i.id === 'suggest-demo'))
+        emit({
+          v: 1,
+          type: 'agent.items',
+          hostId: m.hostId,
+          sessionId: m.sessionId,
+          items: [],
+          removed: [],
+          promptSuggestion: { id: 'next', text: '실패한 테스트의 원인을 확인해 줘' },
+        })
       if (m.type === 'agent.options')
         emit({
           v: 1,

@@ -2007,6 +2007,10 @@ export const en = {
   'settings.nativeChatMatchTerminalInterface': 'Match terminal font and size',
   'settings.nativeChatScrollToLatestOnSend': 'Scroll to latest on send',
   'settings.nativeChatComposerSpellcheck': 'Check spelling in composer',
+  'settings.nativeChatPromptSuggestions': 'Suggested prompts',
+  'settings.promptHint':
+    'Each suggestion uses an extra Claude or Codex request. Press Tab or Right Arrow in an empty composer to insert it.',
+  'agent.acceptSuggestion': 'Insert suggested prompt, {text}',
   'settings.nativeChatLinkPreviews': 'Chat link previews',
   'settings.linkPreviewHint':
     'Hover over a link or focus it with the keyboard to preview it. The site can see the request from the chat host.',

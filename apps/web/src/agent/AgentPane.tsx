@@ -2,8 +2,17 @@ import { PreviewScope } from './LinkPreview.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { chatFontOf } from '../settings/appearance.js'
 import type { PullRequest, AgentAnswer, AgentModel, PermissionMode } from '@pitter/protocol'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { usePitter, type AgentTab, type AgentView, type PitterStore } from '../api/store.js'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
+import { usePitter, type AgentSession, type AgentTab, type AgentView, type PitterStore } from '../api/store.js'
 import { ChatComputer } from '../computer/ChatComputer.js'
 import { useI18n } from '../i18n/index.js'
 import { AgentItems, type VisualSource } from './AgentItems.js'
@@ -59,20 +68,33 @@ export function AgentPane({
   const tree = usePitter(store, (s) =>
     worktreeId ? s.trees[hostId]?.flatMap((r) => r.worktrees).find((w) => w.id === worktreeId) : undefined,
   )
-  useEffect(() => {
-    if (!sessionId) return
-    const session = store.connectAgent(hostId, sessionId, {
-      update: (v) => {
-        setEnded(undefined)
-        setView(v)
-      },
-      ended: setEnded,
-    })
-    return () => session.dispose()
-  }, [store, hostId, sessionId])
-
   const visible = useSyncExternalStore(visibility, isVisible, () => true)
   const reading = active && visible
+  const wantsSuggestions = reading && loaded && settings.nativeChatPromptSuggestions
+  const currentPreference = useEffectEvent(() => wantsSuggestions)
+  const connection = useRef<AgentSession>(undefined)
+  useEffect(() => {
+    if (!sessionId) return
+    const session = store.connectAgent(
+      hostId,
+      sessionId,
+      {
+        update: (v) => {
+          setEnded(undefined)
+          setView(v)
+        },
+        ended: setEnded,
+      },
+      currentPreference(),
+    )
+    connection.current = session
+    return () => {
+      connection.current = undefined
+      session.dispose()
+    }
+  }, [store, hostId, sessionId])
+  useEffect(() => connection.current?.setSuggestions(wantsSuggestions), [wantsSuggestions])
+
   // 탭을 떠나는 시점의 마지막 항목만 기억한다. 같은 항목의 스트리밍 갱신은 새 메시지가 아니다.
   const [read, setRead] = useState({
     sessionId,
@@ -278,6 +300,7 @@ export function AgentPane({
         />
       )}
       <Composer
+        suggestion={wantsSuggestions && !menuOpen && !view.queue?.messages.length ? view.promptSuggestion : undefined}
         details={tree ? [tree.displayName, tree.branch].filter(Boolean).join('  ·  ') : undefined}
         ref={composer}
         agent={tab.agent}

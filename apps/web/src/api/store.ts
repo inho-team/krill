@@ -5,6 +5,7 @@ import {
   type AgentItem,
   type EmulatorDeviceSummary,
   type AgentModel,
+  type PromptSuggestion,
   type AgentQueue,
   type AnswerOutcome,
   type ApiError,
@@ -117,12 +118,18 @@ export type ScreenTab = { id: string; kind: 'screen'; hostId: string; title: str
 export type LogTab = { id: string; kind: 'log'; source: LogSource; title: string }
 export type Tab = TerminalTab | AgentTab | FileTab | DeviceTab | BrowserTab | SpaceTab | ScreenTab | LogTab
 /** 에이전트 칸이 보는 대화(항목은 순서대로, itemId마다 가장 큰 revision). */
-export type AgentView = { items: AgentItem[]; working: boolean; contextPercent?: number; queue?: AgentQueue }
+export type AgentView = {
+  promptSuggestion?: PromptSuggestion
+  items: AgentItem[]
+  working: boolean
+  contextPercent?: number
+  queue?: AgentQueue
+}
 export type AgentSink = { update(view: AgentView): void; ended(reason: string): void }
 export type { AnswerOutcome }
 /** 대기 중인 메시지를 다룬 결과. gone: 이미 전달됐거나 없다. changed: 그 사이 다른 곳에서 고쳤다. */
 export type QueueOutcome = 'done' | 'unknown' | 'gone' | 'changed' | 'failed'
-export type AgentSession = { dispose(): void }
+export type AgentSession = { setSuggestions(enabled: boolean): void; dispose(): void }
 export type AgentOptions = {
   models: AgentModel[]
   current: { model?: string; effort?: string; permissionMode?: string }
@@ -1112,12 +1119,13 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
      * 에이전트 칸을 세션 구독에 붙인다. 항목은 itemId마다 큰 revision만 남긴다.
      * 서버 WebSocket이 다시 열리거나 기기가 다시 붙으면, 구독이 끝나면(정상 끝 제외) 다시 붙는다.
      */
-    connectAgent: (hostId: string, sessionId: string, sink: AgentSink): AgentSession => {
+    connectAgent: (hostId: string, sessionId: string, sink: AgentSink, suggestions = false): AgentSession => {
       const key = paneKey({ hostId, terminalId: sessionId })
       const ref = { hostId, sessionId }
       const items = new Map<string, AgentItem>()
       let working = false
       let contextPercent: number | undefined
+      let promptSuggestion: PromptSuggestion | undefined
       let queue: AgentQueue | undefined
       let hostState = state.hosts.find((h) => h.id === hostId)?.state
       let disposed = false
@@ -1127,6 +1135,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         sink.update({
           items: [...items.values()],
           working,
+          ...(promptSuggestion && suggestions && !working && !queue?.messages.length ? { promptSuggestion } : {}),
           ...(contextPercent !== undefined ? { contextPercent } : {}),
           ...(queue ? { queue } : {}),
         })
@@ -1141,7 +1150,13 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         attaching = newId('req')
         clearTimeout(retryTimer)
         retryTimer = undefined
-        client.send({ v: 1, type: 'agent.attach', reqId: attaching, ...ref })
+        client.send({
+          v: 1,
+          type: 'agent.attach',
+          reqId: attaching,
+          ...ref,
+          ...(suggestions ? { promptSuggestions: true } : {}),
+        })
       }
       const offReconnect = client.onReconnect(attach)
       const off = api.onTerminalMessage((m) => {
@@ -1167,6 +1182,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
           items.clear()
           for (const i of m.items) items.set(i.id, i)
           working = m.working
+          promptSuggestion = m.promptSuggestion ?? undefined
           queue = m.queue
           push()
         } else if (m.type === 'agent.items') {
@@ -1178,6 +1194,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
           for (const id of m.removed) items.delete(id)
           if (m.working !== undefined) working = m.working
           if (m.contextPercent !== undefined) contextPercent = m.contextPercent
+          if (m.promptSuggestion !== undefined) promptSuggestion = m.promptSuggestion ?? undefined
+          if (working || m.queue?.messages.length) promptSuggestion = undefined
           if (m.queue) queue = m.queue
           push()
         } else if (m.type === 'agent.ended') {
@@ -1188,6 +1206,12 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         }
       })
       const session: AgentSession = {
+        setSuggestions(enabled) {
+          if (disposed || enabled === suggestions) return
+          suggestions = enabled
+          promptSuggestion = undefined
+          attach()
+        },
         dispose: () => {
           if (disposed) return
           disposed = true

@@ -216,6 +216,8 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     clientId: PITTER_CLIENT_ID,
     log,
   })
+  const suggestions = (enabled: boolean) => agents.setPromptSuggestions(enabled)
+  suggestions(readSettings(store).nativeChatPromptSuggestions)
   const asks = new AskWatcher({ watcher, relay: agents, log })
   const chatImage: ReadImage = async (hostId, sessionId, itemId, index) => {
     const path = agents.imagePath(hostId, sessionId, itemId, index)
@@ -422,6 +424,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     workflows,
     runner,
     chatImage,
+    suggestions,
   })
   const remote = new RemoteAccess(store)
   const lock = new AdminLock(store, remote)
@@ -464,6 +467,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     workflows,
     runner,
     chatImage,
+    suggestions,
     devices,
     push,
     browser: { service: browser, agents: browserAgents },

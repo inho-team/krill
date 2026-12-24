@@ -67,6 +67,7 @@ export type ApiOptions = {
   workflows: WorkflowsService
   runner: WorkflowRunner
   /** 채팅 메시지에 붙인 그림. */
+  suggestions?: ((enabled: boolean) => void) | undefined
   chatImage: ReadImage
   /** 기기 칸(시뮬레이터·에뮬레이터). */
   devices?: DeviceService
@@ -165,7 +166,7 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
         ),
     (id) => opts.teams.snapshot().members.some((m) => m.id === id),
   )
-  mountSettingsRoutes(app, hosts, opts.store)
+  mountSettingsRoutes(app, hosts, opts.store, opts.suggestions)
   if (!opts.phoneClient) mountHostPreferenceRoutes(app, hosts)
   mountTeamsRoutes(app, opts.teams, opts.tickets, opts.workflows, opts.runner)
   return app

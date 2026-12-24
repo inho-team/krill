@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import type { AgentAnswer, AgentItem, AgentModel, QueueAction, AgentSummary, PermissionMode } from '@pitter/protocol'
+import type {
+  PromptSuggestion,
+  AgentAnswer,
+  AgentItem,
+  AgentModel,
+  QueueAction,
+  AgentSummary,
+  PermissionMode,
+} from '@pitter/protocol'
 import { fileReference, isInlineImage } from './agent-files.js'
 import { parseQueue, type QueueState } from './agent-queue.js'
 import { badShape, mapAgentItem, mapAgentSummary } from './agent-items.js'
@@ -482,6 +490,7 @@ export function createAgentStatusCallbacks(hostId: string, sink: AgentStatusSink
 
 export type AgentPage = { items: AgentItem[]; fence: number; working: boolean; turnId?: string; queue?: QueueState }
 export type AgentBatch = {
+  promptSuggestion?: PromptSuggestion | null
   items: AgentItem[]
   removed: string[]
   fence?: number
@@ -506,6 +515,17 @@ function contextPercent(usage: unknown): number | undefined {
   return typeof p === 'number' ? Math.max(0, Math.round(p)) : undefined
 }
 
+function suggestionOf(value: unknown): PromptSuggestion | null {
+  if (
+    !isObj(value) ||
+    typeof value.id !== 'string' ||
+    !value.id ||
+    typeof value.text !== 'string' ||
+    !value.text.trim()
+  )
+    return null
+  return { id: value.id, text: value.text }
+}
 export function createAgentStreamCallbacks(sessionId: string, sink: AgentStreamSink): RemoteRuntimeTransportCallbacks {
   const method = 'agentSession.subscribe'
   const e = endOnce(method, sink.onEnd)
@@ -534,6 +554,7 @@ export function createAgentStreamCallbacks(sessionId: string, sink: AgentStreamS
           const pct = contextPercent(f.contextUsage)
           const queue = parseQueue(method, sessionId, f)
           sink.onBatch({
+            ...(f.promptSuggestion !== undefined ? { promptSuggestion: suggestionOf(f.promptSuggestion) } : {}),
             items: (Array.isArray(b.items) ? b.items : []).map(mapAgentItem),
             removed: Array.isArray(b.removedItemIds) ? b.removedItemIds.map(String) : [],
             ...(typeof f.fence === 'number' ? { fence: f.fence } : {}),
@@ -574,12 +595,13 @@ export async function openAgentStream(
   conn: OrcaConnection,
   sessionId: string,
   sink: AgentStreamSink,
+  promptSuggestions = false,
 ): Promise<{ close(): void }> {
   ensureClientHome()
   const sub = await orca.subscribeRemoteRuntimeTransport(
     conn,
     'agentSession.subscribe',
-    { sessionId },
+    { sessionId, ...(promptSuggestions ? { capabilities: { promptSuggestions: 1 } } : {}) },
     15_000,
     createAgentStreamCallbacks(sessionId, sink),
     { clientCapabilities: AGENT_CLIENT_CAPABILITIES },

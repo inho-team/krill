@@ -1,7 +1,7 @@
 import { Markdown } from './Markdown.js'
 import { chatFontOf } from '../settings/appearance.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
-import type { PermissionMode } from '@pitter/protocol'
+import type { PermissionMode, PromptSuggestion } from '@pitter/protocol'
 import { useDeferredValue, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { ArrowUpIcon, ChevronDown, CloseIcon, MicIcon, PlusIcon, ShieldIcon } from '../theme/icons.js'
@@ -15,6 +15,7 @@ import { isMode } from './PermissionMenu.js'
 export type ComposerHandle = { take(note: string, text?: string): void }
 
 type Props = {
+  suggestion?: PromptSuggestion | undefined
   ref?: Ref<ComposerHandle>
   details?: string | undefined
   agent: string
@@ -98,6 +99,24 @@ export function Composer(p: Props) {
   const voice = useDictation(p.voice, insert, setNote)
   const listening = voice.state !== 'idle'
 
+  const [accepted, accept] = useState<string>()
+  const suggestion =
+    !p.busy &&
+    !p.working &&
+    !sending &&
+    !listening &&
+    !text &&
+    !files.length &&
+    !dragging &&
+    p.suggestion?.id !== accepted
+      ? p.suggestion
+      : undefined
+  function insertSuggestion() {
+    if (!suggestion || box.current?.value !== '') return
+    accept(suggestion.id)
+    setText(suggestion.text)
+    box.current.focus()
+  }
   const ready = (!!text.trim() || files.length > 0) && !p.busy && !sending
   const send = () => {
     if (!ready) return
@@ -196,6 +215,33 @@ export function Composer(p: Props) {
             <Markdown text={draft} />
           </div>
         )}
+        {suggestion && (
+          <button
+            type="button"
+            data-prompt-suggestion
+            tabIndex={-1}
+            aria-label={t('agent.acceptSuggestion', { text: suggestion.text })}
+            title={suggestion.text}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={insertSuggestion}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              minWidth: 0,
+              textAlign: 'left',
+              color: 'var(--muted)',
+              padding: '6px 0',
+            }}
+          >
+            <span style={{ overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
+              {suggestion.text}
+            </span>
+            <kbd style={{ padding: '1px 5px', fontSize: 11, borderRadius: 5, border: '1px solid var(--line4)' }}>
+              Tab
+            </kbd>
+          </button>
+        )}
         <textarea
           spellCheck={settings.nativeChatComposerSpellcheck}
           ref={box}
@@ -212,6 +258,20 @@ export function Composer(p: Props) {
           }}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
+            if (
+              suggestion &&
+              (e.key === 'Tab' || e.key === 'ArrowRight') &&
+              !e.metaKey &&
+              !e.altKey &&
+              !e.ctrlKey &&
+              !e.shiftKey &&
+              !e.nativeEvent.isComposing &&
+              e.keyCode !== 229
+            ) {
+              e.preventDefault()
+              insertSuggestion()
+              return
+            }
             if (e.key !== 'Enter' || e.shiftKey) return
             if (settings.sendKey === 'modEnter' && !e.metaKey && !e.ctrlKey) return
             // 한글 등 조합 중의 Enter는 글자 확정이다(keyCode 229는 Safari 조합 Enter).

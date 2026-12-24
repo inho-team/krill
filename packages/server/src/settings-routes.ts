@@ -45,13 +45,19 @@ export function readSettings(store: SettingsStore): PitterSettings {
 }
 
 /** 설정과 기기별 엔진 사용량. 폰도 같은 경로를 쓴다(모바일 설정 화면). */
-export function mountSettingsRoutes(app: Hono, hosts: HostsService, store: SettingsStore): void {
+export function mountSettingsRoutes(
+  app: Hono,
+  hosts: HostsService,
+  store: SettingsStore,
+  suggestions?: (enabled: boolean) => void,
+): void {
   app.get('/api/v1/settings', (c) => c.json(readSettings(store)))
   app.patch('/api/v1/settings', async (c) => {
     const body = SettingsPatch.safeParse(await c.req.json().catch(() => null))
     if (!body.success) return c.json({ code: 'bad_request', message: '설정 형식이 맞지 않다.' } satisfies ApiError, 400)
     const next = mergeSettings(readSettings(store), body.data)
     store.setSetting(KEY, next)
+    if (body.data.nativeChatPromptSuggestions !== undefined) suggestions?.(next.nativeChatPromptSuggestions)
     return c.json(next)
   })
   // URL과 쿼리 문자열은 요청 경로와 오류 기록에 남기지 않는다.

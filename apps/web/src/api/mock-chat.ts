@@ -211,6 +211,11 @@ export function mockImage(index: number): AgentImage {
 }
 
 export function mockChat(kind: string | null): MockChat | undefined {
+  if (kind === 'suggestions')
+    return {
+      working: false,
+      items: [user, { id: 'suggest-demo', revision: 1, kind: 'assistant', text: '테스트 28개 중 1개가 실패했습니다.' }],
+    }
   if (kind === 'activity')
     return {
       working: false,

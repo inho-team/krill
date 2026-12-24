@@ -7,7 +7,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
   const streams: { handle: string; sink: TerminalStreamSink; closed: boolean; cols: number; rows: number }[] = []
   const sent: { handle: string; data: string; client?: string }[] = []
   const statusSubs: { hostId: string; sink: AgentStatusSink; closed: boolean }[] = []
-  const agentStreams: { sessionId: string; sink: AgentStreamSink; closed: boolean }[] = []
+  const agentStreams: { sessionId: string; sink: AgentStreamSink; closed: boolean; suggestions: boolean }[] = []
   const conns: { state: HostState; emit(e: string, s: HostState): boolean }[] = []
   const agentCalls: { method: string; args: unknown[] }[] = []
   const rec =
@@ -80,8 +80,8 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       statusSubs.push(s)
       return { close: () => (s.closed = true) }
     },
-    openAgentStream: async (_c, sessionId, sink) => {
-      const s = { sessionId, sink, closed: false }
+    openAgentStream: async (_c, sessionId, sink, suggestions = false) => {
+      const s = { sessionId, sink, closed: false, suggestions }
       agentStreams.push(s)
       return { close: () => (s.closed = true) }
     },

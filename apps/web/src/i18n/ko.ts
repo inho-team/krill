@@ -1995,6 +1995,10 @@ export const ko: Record<MessageKey, string> = {
   'settings.nativeChatMatchTerminalInterface': '터미널 글꼴과 크기 사용',
   'settings.nativeChatScrollToLatestOnSend': '전송하면 최신 메시지로 이동',
   'settings.nativeChatComposerSpellcheck': '입력창 맞춤법 검사',
+  'settings.nativeChatPromptSuggestions': '후속 질문 추천',
+  'settings.promptHint':
+    'Claude 또는 Codex에 추천마다 추가 요청을 보냅니다. 빈 입력창에서 Tab이나 오른쪽 방향키를 누르면 추천 문구가 입력됩니다.',
+  'agent.acceptSuggestion': '추천 문구 입력, {text}',
   'settings.nativeChatLinkPreviews': '채팅 링크 미리보기',
   'settings.linkPreviewHint':
     '링크 위에 포인터를 두거나 키보드로 선택하면 대화가 열린 기기에서 요청을 보냅니다. 해당 사이트에서 요청을 볼 수 있습니다.',

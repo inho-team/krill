@@ -360,7 +360,7 @@ export function createWsHandler(opts: WsOptions) {
           return
         }
         case 'agent.attach':
-          await opts.agents.attach(viewer, a.hostId, a.sessionId)
+          await opts.agents.attach(viewer, a.hostId, a.sessionId, a.promptSuggestions)
           return
         case 'agent.detach':
           opts.agents.detach(viewer, a.hostId, a.sessionId)

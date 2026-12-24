@@ -96,6 +96,7 @@ export type ExternalOptions = {
   push?: PushService
   /** 에이전트 공간. 폰에서 이어받고 돌려준다. */
   browser?: { service: BrowserService; agents: BrowserAgents }
+  suggestions?: (enabled: boolean) => void
   /** 채팅 메시지에 붙인 그림. */
   chatImage: ReadImage
   /** 앱 조작. 폰에서 답하고 멈춘다. */
@@ -247,6 +248,7 @@ export class ExternalAccess {
       tickets: this.opts.tickets,
       workflows: this.opts.workflows,
       runner: this.opts.runner,
+      suggestions: this.opts.suggestions,
       chatImage: this.opts.chatImage,
       ...(this.opts.devices ? { devices: this.opts.devices } : {}),
       before: (a: Hono) => {
