@@ -7,7 +7,9 @@ import {
   type Unlocked,
   type UnlockStatus,
   type AgentImage,
+  type AgentVisualPage,
   type ApiError,
+  type VisualPageRequest,
   type AwakeAnswer,
   type AwakeSetting,
   type AwakeState,
@@ -349,6 +351,19 @@ export function chat(doFetch: Fetch, c: Credentials) {
       const v = await call(doFetch, c.origin, url, { token: c.token, signal, timeoutMs: FIND_MS })
       if (typeof v !== 'object' || v === null || !('ok' in v)) throw new RequestFailed('refused')
       return v as AgentImage
+    },
+    /** 답 안의 그림 하나를 띄울 문서. 색은 지금 화면의 것을 입힌다. */
+    visual: async (
+      at: { hostId: string; sessionId: string },
+      file: string,
+      look: { lang: 'ko' | 'en'; theme: VisualPageRequest['theme'] },
+      signal?: AbortSignal,
+    ): Promise<AgentVisualPage> => {
+      const body: VisualPageRequest = { session: at.sessionId, file, ...look }
+      const url = `/api/v1/hosts/${encodeURIComponent(at.hostId)}/visual-page`
+      const v = await call(doFetch, c.origin, url, { method: 'POST', token: c.token, body, signal, timeoutMs: FIND_MS })
+      if (typeof v !== 'object' || v === null || !('ok' in v)) throw new RequestFailed('refused')
+      return v as AgentVisualPage
     },
   }
 }
