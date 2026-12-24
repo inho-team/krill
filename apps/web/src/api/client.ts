@@ -1,5 +1,16 @@
 import type { DictationHeard, HeldFile, SpeechSetup } from '@pitter/protocol'
-import type { CalendarClient, ScheduleChange, ScheduleSnapshot } from '@pitter/protocol'
+import type {
+  CalendarClient,
+  ScheduleChange,
+  ScheduleSnapshot,
+  VideoCheck,
+  VideoCheckRequest,
+  VideoJob,
+  VideoJobCreate,
+  VideoLink,
+  VideoSnapshot,
+  VideoStatus,
+} from '@pitter/protocol'
 import type {
   AdminLockStatus,
   AgentImage,
@@ -357,6 +368,15 @@ export interface PitterClient {
     run(id: string): Promise<WorkflowsSnapshot>
     decide(runId: string, option: string): Promise<WorkflowsSnapshot>
     cancel(runId: string): Promise<WorkflowsSnapshot>
+  }
+  /** 영상 엔진. 파일 경로는 서버가 있는 컴퓨터의 절대 경로다. */
+  video: {
+    snapshot(): Promise<VideoSnapshot>
+    check(q: VideoCheckRequest): Promise<VideoCheck>
+    create(q: VideoJobCreate): Promise<VideoJob>
+    cancel(id: string): Promise<VideoJob>
+    /** 산출물을 재생하거나 받을 주소. 잠시 뒤 만료된다. */
+    link(id: string, name: string): Promise<VideoLink>
   }
 }
 
@@ -832,6 +852,28 @@ export function createHttpClient(
       decide: (runId, option) =>
         call(`/api/v1/runs/${encodeURIComponent(runId)}/decide`, { method: 'POST', body: JSON.stringify({ option }) }),
       cancel: (runId) => call(`/api/v1/runs/${encodeURIComponent(runId)}/cancel`, { method: 'POST' }),
+    },
+    video: {
+      snapshot: async () => {
+        const [status, list] = await Promise.all([
+          call<VideoStatus>('/api/v1/video/status'),
+          call<{ jobs: VideoJob[] }>('/api/v1/video/jobs'),
+        ])
+        return { status, jobs: list.jobs }
+      },
+      check: (q) => call('/api/v1/video/check', { method: 'POST', body: JSON.stringify(q) }),
+      create: async (q) =>
+        (await call<{ job: VideoJob }>('/api/v1/video/jobs', { method: 'POST', body: JSON.stringify(q) })).job,
+      cancel: async (id) =>
+        (await call<{ job: VideoJob }>(`/api/v1/video/jobs/${encodeURIComponent(id)}/cancel`, { method: 'POST' })).job,
+      link: async (id, name) => {
+        const link = await call<VideoLink>(`/api/v1/video/jobs/${encodeURIComponent(id)}/link`, {
+          method: 'POST',
+          body: JSON.stringify({ name }),
+        })
+        // 서버는 경로만 준다. 다른 주소의 서버에 붙은 창에서도 열리게 한다.
+        return { ...link, url: `${base}${link.url}` }
+      },
     },
   }
 }

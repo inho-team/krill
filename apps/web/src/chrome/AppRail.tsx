@@ -1,6 +1,15 @@
 import type { ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
-import { AgentIcon, BellIcon, CalendarIcon, GearIcon, KanbanIcon, LayersIcon, PhoneIcon } from '../theme/icons.js'
+import {
+  AgentIcon,
+  BellIcon,
+  CalendarIcon,
+  FilmIcon,
+  GearIcon,
+  KanbanIcon,
+  LayersIcon,
+  PhoneIcon,
+} from '../theme/icons.js'
 
 /** 레일이 차지하는 폭(테두리 포함). tokens.css의 .rail과 같은 값이다. */
 export const RAIL_WIDTH = 48
@@ -13,6 +22,7 @@ type Props = {
   onNeedsYou(): void
   onBoard(): void
   onCalendar(): void
+  onVideos(): void
   onPhone(): void
   onSettings(): void
 }
@@ -44,6 +54,9 @@ export function AppRail(p: Props) {
         </RailButton>
         <RailButton label={t('cal.title')} onClick={p.onCalendar}>
           <CalendarIcon size={20} stroke={1.75} />
+        </RailButton>
+        <RailButton label={t('video.title')} onClick={p.onVideos}>
+          <FilmIcon size={20} stroke={1.75} />
         </RailButton>
         <RailButton label={t('remote.title')} onClick={p.onPhone}>
           <PhoneIcon size={20} stroke={1.75} />
