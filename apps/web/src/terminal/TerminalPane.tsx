@@ -1,7 +1,11 @@
+import { TerminalChat, useTerminalChat } from './TerminalChat.js'
+import { WebLinksAddon } from '@xterm/addon-web-links'
+import { openTerminalLink } from './terminal-links.js'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { useEffect, useRef } from 'react'
+import { TerminalSearch } from './TerminalSearch.js'
+import { useEffect, useRef, useState } from 'react'
 import { usePitter, type PitterStore, type Pane } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { ShortcutKeys, useKeyLatch } from '../mobile/ShortcutKeys.js'
@@ -18,6 +22,7 @@ import { xtermTheme } from './xterm-theme.js'
 type Props = {
   store: PitterStore
   pane: Pane
+  active?: boolean
   focus?: boolean
   /** 모바일 화면(5.2절: mono 12, padding 14, 위 안내 줄, 아래 단축키 줄). */
   mobile?: boolean
@@ -29,8 +34,8 @@ type Props = {
   keys?: boolean
 }
 
-/** 터미널 한 칸(4.1절: mono 12.5px, 줄 높이 1.7, padding 16px 20px). */
-export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = mobile }: Props) {
+/** 터미널 한 칸은 세션을 유지한 채 테마와 글꼴을 바꾼다. */
+export function TerminalPane({ store, pane, active = true, focus, mobile, phone, note, keys = mobile }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const { t } = useI18n()
@@ -40,6 +45,8 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
       s.disconnected ||
       s.hosts.some((h) => h.id === pane.hostId && h.state !== 'connected' && h.daemon?.state !== 'connected'),
   )
+  const chat = useTerminalChat(store, pane, active, offline)
+  const [search, setSearch] = useState<string | null>(null)
   const endedLabel = useRef(t)
   useEffect(() => {
     endedLabel.current = t
@@ -54,8 +61,10 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
   const { settings, light } = usePitterSettings()
   // 모바일은 시안대로 12px 고정, 데스크톱은 설정 글꼴·크기.
   const font = mobile ? { fontFamily: terminalFontOf(settings).fontFamily, fontSize: 12 } : terminalFontOf(settings)
+  const lightRef = useRef(light)
   const fontRef = useRef(font)
   useEffect(() => {
+    lightRef.current = light
     fontRef.current = font
   })
 
@@ -65,17 +74,26 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
     const term = new Terminal({
       fontFamily: fontRef.current.fontFamily,
       fontSize: fontRef.current.fontSize,
-      lineHeight: 1.7,
-      cursorBlink: false,
-      allowProposedApi: false,
+      fontWeight: mobile || navigator.platform.startsWith('Win') ? 400 : 500,
+      fontWeightBold: 700,
+      lineHeight: mobile ? 1.7 : 1,
+      cursorBlink: true,
+      cursorStyle: 'block',
+      cursorInactiveStyle: 'outline',
+      scrollSensitivity: mobile ? 1 : 1.15,
+      fastScrollSensitivity: 5,
+      minimumContrastRatio: lightRef.current ? 4.5 : 1,
+      allowProposedApi: true,
+      linkHandler: { activate: openTerminalLink },
       scrollback: 5000,
-      theme: xtermTheme(el),
+      theme: xtermTheme(lightRef.current),
     })
     termRef.current = term
     let answered = false
     muteReplies(term, () => answered)
     const fit = new FitAddon()
     term.loadAddon(fit)
+    term.loadAddon(new WebLinksAddon(openTerminalLink))
     term.open(el)
     /** 칸에 맞는 크기를 잰다. 폰 크기로 쓰는 krill 터미널은 그 크기로 두고, 되돌릴 크기만 알린다. */
     const measure = () => {
@@ -110,12 +128,6 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
       batcher.push(d)
       term.focus()
     }
-    // 포커스 칸은 커서 깜빡임으로 구분한다(칸 머리가 없음, 7.2절 Q5).
-    const ta = term.textarea
-    const onFocus = () => (term.options.cursorBlink = true)
-    const onBlur = () => (term.options.cursorBlink = false)
-    ta?.addEventListener('focus', onFocus)
-    ta?.addEventListener('blur', onBlur)
     // 크기가 바뀌면 100ms 묶어서 한 번만 알린다.
     let timer: ReturnType<typeof setTimeout> | undefined
     const ro = new ResizeObserver(() => {
@@ -137,8 +149,6 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
       jamo?.dispose()
       batcher.flush()
       onData.dispose()
-      ta?.removeEventListener('focus', onFocus)
-      ta?.removeEventListener('blur', onBlur)
       session.dispose()
       term.dispose()
       termRef.current = null
@@ -146,18 +156,17 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
   }, [store, hostId, terminalId, mobile, phone, applyLatch])
 
   useEffect(() => {
-    if (focus) termRef.current?.focus()
-  }, [focus])
+    if (focus && !chat.open) termRef.current?.focus()
+  }, [focus, chat.open])
 
-  // 실제 밝기(System이면 OS 변경 포함)·강조색·글꼴이 바뀌면 열린 터미널에도 건다. 바깥(설정 제공자)이 html 색을 바꾼 뒤에 읽도록 한 틀 늦춘다.
-  const { accent } = settings
   const { fontFamily, fontSize } = font
   useEffect(() => {
     const id = requestAnimationFrame(() => {
       const term = termRef.current
       const el = ref.current
       if (!term || !el) return
-      term.options.theme = xtermTheme(el)
+      term.options.theme = xtermTheme(light)
+      term.options.minimumContrastRatio = light ? 4.5 : 1
       if (term.options.fontFamily !== fontFamily || term.options.fontSize !== fontSize) {
         term.options.fontFamily = fontFamily
         term.options.fontSize = fontSize
@@ -166,41 +175,77 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
       }
     })
     return () => cancelAnimationFrame(id)
-  }, [light, accent, fontFamily, fontSize])
+  }, [light, fontFamily, fontSize])
 
   return (
-    <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-      {offline && (
-        <div role="status" style={{ padding: '6px 12px', color: 'var(--redtext)' }}>
-          {t('term.reconnecting')}
-        </div>
-      )}
-      {/* 이 화면이 폰 크기로 쓰는 중이면 되돌리라고 알리지 않는다. */}
-      {!mobile && !phone && <PhoneFitBanner store={store} hostId={hostId} terminalId={terminalId} />}
-      <DaemonBanner store={store} hostId={hostId} terminalId={terminalId} />
-      <GapBanner store={store} hostId={hostId} terminalId={terminalId} />
+    <div
+      onKeyDownCapture={(e) => {
+        if (chat.open || e.key.toLowerCase() !== 'f' || e.altKey || !(e.metaKey || (e.ctrlKey && e.shiftKey))) return
+        e.preventDefault()
+        e.stopPropagation()
+        const existing = e.currentTarget.querySelector<HTMLInputElement>('[data-terminal-search] input')
+        if (existing) {
+          existing.focus()
+          existing.select()
+          return
+        }
+        setSearch(termRef.current?.getSelection().split(/\r?\n/)[0] ?? '')
+      }}
+      style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
+    >
       <div
+        inert={chat.open}
         style={{
+          visibility: chat.open ? 'hidden' : 'visible',
           flex: 1,
-          minWidth: 0,
           minHeight: 0,
-          padding: mobile ? 14 : '16px 20px',
-          background: 'var(--bg)',
           display: 'flex',
           flexDirection: 'column',
         }}
       >
-        {mobile && note && (
-          <div style={{ flex: 'none', marginBottom: 6, fontSize: 12, color: 'var(--muted)' }}>{note}</div>
+        {offline && (
+          <div role="status" style={{ padding: '6px 12px', color: 'var(--redtext)' }}>
+            {t('term.reconnecting')}
+          </div>
         )}
-        <div ref={ref} data-terminal={pane.terminalId} style={{ flex: 1, minWidth: 0, minHeight: 0 }} />
-      </div>
-      {keys && (
-        // 조합하던 한글을 먼저 보낸 뒤 단축키를 처리한다.
-        <div style={{ flex: 'none' }} onClickCapture={() => finishRef.current()}>
-          <ShortcutKeys latch={latch} onSend={(d) => sendRef.current(d)} />
+        {/* 이 화면이 폰 크기로 쓰는 중이면 되돌리라고 알리지 않는다. */}
+        {!mobile && !phone && <PhoneFitBanner store={store} hostId={hostId} terminalId={terminalId} />}
+        <DaemonBanner store={store} hostId={hostId} terminalId={terminalId} />
+        <GapBanner store={store} hostId={hostId} terminalId={terminalId} />
+        <div
+          style={{
+            flex: 1,
+            minWidth: 0,
+            minHeight: 0,
+            padding: mobile ? 14 : 4,
+            background: xtermTheme(light).background,
+            display: 'flex',
+            flexDirection: 'column',
+          }}
+        >
+          {mobile && note && (
+            <div style={{ flex: 'none', marginBottom: 6, fontSize: 12, color: 'var(--muted)' }}>{note}</div>
+          )}
+          <div ref={ref} data-terminal={pane.terminalId} style={{ flex: 1, minWidth: 0, minHeight: 0 }} />
         </div>
+        {keys && (
+          // 조합하던 한글을 먼저 보낸 뒤 단축키를 처리한다.
+          <div style={{ flex: 'none' }} onClickCapture={() => finishRef.current()}>
+            <ShortcutKeys latch={latch} onSend={(d) => sendRef.current(d)} />
+          </div>
+        )}
+      </div>
+      {search !== null && !chat.open && (
+        <TerminalSearch
+          termRef={termRef}
+          initial={search}
+          close={() => {
+            setSearch(null)
+            termRef.current?.focus()
+          }}
+        />
       )}
+      <TerminalChat chat={chat} mobile={!!mobile} focus={!!focus} onReturn={() => termRef.current?.focus()} />
     </div>
   )
 }

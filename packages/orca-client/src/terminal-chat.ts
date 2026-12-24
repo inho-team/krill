@@ -1,0 +1,124 @@
+import * as z from 'zod'
+import { OrcaRpcError, transportError } from './errors.js'
+import { callOrca, type OrcaConnection } from './rpc.js'
+import { readAgent } from './agent-messages.js'
+import { listOpenAgents } from './open-agents.js'
+
+const Show = z.object({
+  terminal: z.object({
+    handle: z.string(),
+    worktreeId: z.string(),
+    tabId: z.string(),
+    leafId: z.string(),
+    ptyId: z.string().nullish(),
+    incarnationId: z.string().nullish(),
+    connected: z.boolean(),
+    writable: z.boolean(),
+    orphaned: z.boolean().optional(),
+    verdict: z.string().optional(),
+    agentIdentity: z.string().optional(),
+  }),
+})
+const Send = z.object({
+  send: z.object({
+    accepted: z.boolean(),
+    refusedReason: z.string().optional(),
+    writeSettlement: z.object({ outcome: z.enum(['accepted', 'refused', 'unverifiable']) }).optional(),
+  }),
+})
+
+/** 같은 이름의 다른 칸이나 재시작한 프로세스의 대화를 이어 붙이지 않는다. */
+export async function terminalChatTarget(conn: OrcaConnection, handle: string) {
+  const { terminal: t } = await callOrca(conn, 'terminal.show', { terminal: handle }, Show)
+  if (
+    t.handle !== handle ||
+    !t.connected ||
+    !t.writable ||
+    t.orphaned ||
+    !t.ptyId ||
+    !t.incarnationId ||
+    (t.verdict !== undefined && t.verdict !== 'live') ||
+    !t.tabId ||
+    t.tabId.includes(':') ||
+    !t.leafId
+  )
+    return null
+  const { agents, truncated } = await listOpenAgents(conn)
+  if (truncated) return null
+  const matches = agents.filter(
+    (a) => a.kind === 'terminal' && a.worktreeId === t.worktreeId && a.paneKey === t.tabId + ':' + t.leafId,
+  )
+  const a = matches[0]
+  if (matches.length !== 1 || !a?.sessionId || !a.agent || (t.agentIdentity && t.agentIdentity !== a.agent)) return null
+  return { sessionId: a.sessionId, incarnation: t.incarnationId, agent: a.agent, status: a.status }
+}
+
+export function readTerminalChat(conn: OrcaConnection, sessionId: string, limit = 100) {
+  return readAgent(conn, { id: sessionId, limit, terminalOnly: true })
+}
+
+// Orca는 에이전트 상태를 검사하는 전송에서 본문과 Enter를 한 번에 받지 않는다.
+async function guardedWrite(
+  conn: OrcaConnection,
+  handle: string,
+  incarnation: string,
+  payload: { text: string } | { enter: true },
+) {
+  const { send } = await callOrca(
+    conn,
+    'terminal.send',
+    {
+      terminal: handle,
+      expectedIncarnationId: incarnation,
+      ...payload,
+      requireAgentStatus: 'sendable',
+      requireWriteSettlement: true,
+      client: { type: 'desktop', id: 'pitter-terminal-chat' },
+    },
+    Send,
+    { timeoutMs: 30000 },
+  ).catch((e: unknown) => {
+    if (e instanceof OrcaRpcError) throw e
+    throw transportError('terminal.send', e)
+  })
+  if (!send.accepted || send.writeSettlement?.outcome !== 'accepted')
+    throw new OrcaRpcError('terminal.send', 'input_rejected', send.refusedReason ?? '터미널이 입력을 받지 않았다.')
+}
+
+const pending = new WeakMap<OrcaConnection, Set<string>>()
+
+export async function sendTerminalChat(
+  conn: OrcaConnection,
+  handle: string,
+  binding: { sessionId: string; incarnation: string },
+  text: string,
+  connected: () => boolean,
+) {
+  const busy = pending.get(conn) ?? new Set<string>()
+  if (busy.has(handle)) throw new Error('이 칸에 다른 메시지를 보내고 있습니다.')
+  pending.set(conn, busy)
+  busy.add(handle)
+  try {
+    const verify = async () => {
+      const current = await terminalChatTarget(conn, handle)
+      if (
+        !connected() ||
+        current?.sessionId !== binding.sessionId ||
+        current.incarnation !== binding.incarnation ||
+        current.status === 'attention'
+      )
+        throw new Error('전송 대상이 바뀌었거나 승인이 필요합니다. 터미널을 확인하세요.')
+      return current
+    }
+    const target = await verify()
+    const paste = '\x1b[200~' + text.replaceAll('\r\n', '\n') + '\x1b[201~'
+    await guardedWrite(conn, handle, target.incarnation, { text: paste })
+    // 원격 OS가 불명확하므로 느린 쪽인 ConPTY의 흡수 시간을 적용한다.
+    await new Promise((resolve) => setTimeout(resolve, 50 + Math.ceil(Buffer.byteLength(paste) / 64)))
+    await verify()
+    await guardedWrite(conn, handle, target.incarnation, { enter: true })
+    return target
+  } finally {
+    busy.delete(handle)
+  }
+}

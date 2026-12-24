@@ -1,0 +1,115 @@
+import { beforeEach, expect, test, vi } from 'vitest'
+import { openAgentRow } from './fixtures/open-agents.js'
+import { terminalChatTarget, readTerminalChat, sendTerminalChat } from '../src/terminal-chat.js'
+
+const rpc = vi.hoisted(() => ({ call: vi.fn(), raw: vi.fn() }))
+vi.mock('../src/rpc.js', async (orig) => ({
+  ...(await orig<typeof import('../src/rpc.js')>()),
+  callOrca: rpc.call,
+  callOrcaRaw: rpc.raw,
+}))
+const row = { ...openAgentRow, kind: 'terminal', state: 'done' }
+const terminal = {
+  handle: 't',
+  connected: true,
+  writable: true,
+  worktreeId: row.worktreeId,
+  ptyId: 'pty',
+  incarnationId: 'one',
+  tabId: 'tab-1',
+  leafId: 'leaf-1',
+}
+const binding = { sessionId: 'sess-1', incarnation: 'one' }
+const sent = () => rpc.call.mock.calls.filter((c) => c[1] === 'terminal.send').map((c) => c[2])
+beforeEach(() => {
+  vi.resetAllMocks()
+  rpc.call.mockImplementation(async (_conn, method) => {
+    if (method === 'terminal.show') return { terminal }
+    if (method === 'agent.list') return { agents: [row], truncated: false }
+    if (method === 'terminal.send') return { send: { accepted: true, writeSettlement: { outcome: 'accepted' } } }
+    throw new Error(method)
+  })
+})
+
+test('같은 제목이어도 워크트리와 실제 칸이 모두 일치해야 한다', async () => {
+  const target = await terminalChatTarget({}, 't')
+  expect(target).toMatchObject({ ...binding, agent: 'claude' })
+  for (const agents of [
+    [{ ...row, paneKey: 'tab-1:leaf-2' }],
+    [{ ...row, worktreeId: 'other' }],
+    [row, row],
+    [{ ...row, kind: 'chat' }],
+  ]) {
+    rpc.call.mockResolvedValueOnce({ terminal }).mockResolvedValueOnce({ agents, truncated: false })
+    expect(await terminalChatTarget({}, 't')).toBeNull()
+  }
+})
+test('다른 대화의 기록은 표시하지 않는다', async () => {
+  rpc.raw.mockResolvedValue({
+    ok: true,
+    result: { kind: 'terminal', orcaSessionId: 'other', source: 'transcript', entries: [], limited: false },
+  })
+  await expect(readTerminalChat({}, 'sess-1')).rejects.toThrow('agent.read')
+})
+test('한글과 여러 줄을 한 번 붙여넣고 다시 검사한 뒤 Enter만 보낸다', async () => {
+  await sendTerminalChat({}, 't', binding, '한글\r\n두 줄', () => true)
+  expect(sent()).toEqual([
+    expect.objectContaining({
+      text: '\x1b[200~한글\n두 줄\x1b[201~',
+      requireAgentStatus: 'sendable',
+      expectedIncarnationId: 'one',
+    }),
+    expect.objectContaining({ enter: true, requireAgentStatus: 'sendable', expectedIncarnationId: 'one' }),
+  ])
+  expect(sent()[0]).not.toHaveProperty('enter')
+  expect(sent()[1]).not.toHaveProperty('text')
+})
+test.each(['approval', 'replaced', 'session', 'offline'])(
+  '붙여넣기 중 상태가 바뀌면 Enter를 보내지 않는다 (%s)',
+  async (kind) => {
+    rpc.call
+      .mockResolvedValueOnce({ terminal })
+      .mockResolvedValueOnce({ agents: [row], truncated: false })
+      .mockResolvedValueOnce({ send: { accepted: true, writeSettlement: { outcome: 'accepted' } } })
+      .mockResolvedValueOnce({ terminal: { ...terminal, incarnationId: kind === 'replaced' ? 'two' : 'one' } })
+      .mockResolvedValueOnce({
+        agents: [
+          {
+            ...row,
+            state: kind === 'approval' ? 'blocked' : 'done',
+            orcaSessionId: kind === 'session' ? 'other' : 'sess-1',
+          },
+        ],
+        truncated: false,
+      })
+    await expect(
+      sendTerminalChat({}, 't', binding, 'hello', () => kind !== 'offline' || !sent().length),
+    ).rejects.toThrow()
+    expect(sent()).toHaveLength(1)
+  },
+)
+test('동일 연결에서 같은 칸에 겹친 전송은 거절하고 다른 기기의 같은 이름은 허용한다', async () => {
+  const conn = {}
+  const send = (c: Record<string, unknown>) => sendTerminalChat(c, 't', binding, 'hello', () => true)
+  const first = send(conn)
+  await expect(send(conn)).rejects.toThrow()
+  await Promise.all([first, send({})])
+  expect(sent()).toHaveLength(4)
+})
+
+test('본문을 실제로 썼는지 확인되지 않으면 Enter를 보내지 않는다', async () => {
+  rpc.call
+    .mockResolvedValueOnce({ terminal })
+    .mockResolvedValueOnce({ agents: [row], truncated: false })
+    .mockResolvedValueOnce({ send: { accepted: true } })
+  await expect(sendTerminalChat({}, 't', binding, 'hello', () => true)).rejects.toThrow()
+  expect(sent()).toHaveLength(1)
+})
+
+test('호스트가 프로세스의 생존을 확인하지 못하거나 관측한 에이전트가 다르면 연결하지 않는다', async () => {
+  for (const patch of [{ verdict: 'unverifiable' }, { verdict: 'exited' }, { agentIdentity: 'codex' }]) {
+    rpc.call.mockResolvedValueOnce({ terminal: { ...terminal, ...patch } })
+    expect(await terminalChatTarget({}, 't')).toBeNull()
+  }
+  expect(sent()).toHaveLength(0)
+})

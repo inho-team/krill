@@ -16,7 +16,7 @@ const Usage = z.object({ alert80: z.boolean(), handoff: z.boolean(), stopAt50: z
 const Fields = {
   theme: z.enum(['dark', 'light', 'system']),
   accent: z.enum(ACCENTS),
-  terminalFont: z.enum(['jetbrains', 'd2coding']),
+  terminalFont: z.enum(['system', 'jetbrains', 'd2coding']),
   terminalSize: z.union([z.literal(12), z.literal(13), z.literal(14)]),
 }
 
@@ -27,8 +27,8 @@ export type PitterSettings = z.infer<typeof PitterSettings>
 export const DEFAULT_SETTINGS: PitterSettings = {
   theme: 'dark',
   accent: ACCENTS[0],
-  terminalFont: 'jetbrains',
-  terminalSize: 13,
+  terminalFont: 'system',
+  terminalSize: 14,
   notify: { needsYou: true, workDone: true, inbox: true, pushPr: false, dnd: false },
   usage: { alert80: true, handoff: true, stopAt50: false },
 }

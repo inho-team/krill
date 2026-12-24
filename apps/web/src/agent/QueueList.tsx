@@ -12,6 +12,10 @@ const orderOf = (list: QueuedMessage[]) => JSON.stringify(list.map((m) => m.id))
 const stateOf = (m: QueuedMessage) => `${m.version}/${m.state}/${m.held}`
 
 type Side = 'before' | 'after'
+function dropSide(row: HTMLElement, y: number): Side {
+  const box = row.getBoundingClientRect()
+  return y < box.top + box.height / 2 ? 'before' : 'after'
+}
 /** 목록에서 id를 anchor 옆으로 옮긴 순서. 자리가 그대로면 undefined다. */
 function movedOrder(ids: string[], id: string, side: Side, anchor: string): string[] | undefined {
   if (id === anchor || !ids.includes(id) || !ids.includes(anchor)) return
@@ -185,8 +189,8 @@ export function QueueList({
           padding: 0,
           display: 'flex',
           flexDirection: 'column',
-          gap: 6,
-          maxHeight: '36vh',
+          gap: mobile ? 6 : 0,
+          maxHeight: mobile ? '36vh' : edit ? 288 : 160,
           overflowY: 'auto',
         }}
       >
@@ -239,22 +243,22 @@ export function QueueList({
               onDragOver={(ev) => {
                 if (!drag || !ev.dataTransfer.types.includes(DRAG)) return
                 ev.preventDefault()
-                const box = ev.currentTarget.getBoundingClientRect()
-                const side = ev.clientY < box.top + box.height / 2 ? 'before' : 'after'
+                const side = dropSide(ev.currentTarget, ev.clientY)
                 if (drop?.id !== m.id || drop.side !== side) setDrop({ id: m.id, side })
               }}
               onDrop={(ev) => {
-                if (!drag || !drop) return
+                // 빠르게 놓으면 마지막 dragover가 그려지기 전에 drop이 도착할 수 있다.
+                if (!drag || !ev.dataTransfer.types.includes(DRAG)) return
                 ev.preventDefault()
                 setDrag(undefined)
                 setDrop(undefined)
-                void move(drag, drop.side, drop.id)
+                void move(drag, dropSide(ev.currentTarget, ev.clientY), m.id)
               }}
               style={{
-                border: `1px solid ${m.held ? 'var(--amberline)' : 'var(--line2)'}`,
-                borderRadius: 10,
-                padding: '7px 8px 7px 12px',
-                background: 'var(--surface)',
+                border: mobile || m.held ? `1px solid ${m.held ? 'var(--amberline)' : 'var(--line2)'}` : 'none',
+                borderRadius: mobile ? 10 : 0,
+                padding: mobile ? '7px 8px 7px 12px' : '6px 10px',
+                background: mobile ? 'var(--surface)' : 'transparent',
                 boxShadow: mark ? `0 ${mark === 'before' ? -3 : 3}px 0 -1px var(--accent)` : undefined,
                 opacity: waiting || drag === m.id ? 0.55 : 1,
                 flex: 'none',
@@ -270,7 +274,7 @@ export function QueueList({
                   onCancel={() => setEdit(undefined)}
                 />
               ) : (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: mobile ? 8 : 4 }}>
                   {grip && (
                     <button
                       className="queue-grip"
@@ -300,10 +304,10 @@ export function QueueList({
                         void move(m.id, up ? 'before' : 'after', next.id)
                       }}
                       style={{
-                        width: 18,
-                        height: 26,
+                        width: 20,
+                        height: 28,
                         flex: 'none',
-                        margin: '0 -4px 0 -8px',
+                        margin: '-2px -3px',
                         display: 'grid',
                         placeItems: 'center',
                         borderRadius: 5,
@@ -315,10 +319,11 @@ export function QueueList({
                   )}
                   <div style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.45, overflowWrap: 'anywhere' }}>
                     <span
+                      title={visible(m.text)}
                       style={{
                         display: '-webkit-box',
                         WebkitBoxOrient: 'vertical',
-                        WebkitLineClamp: 2,
+                        WebkitLineClamp: mobile ? 2 : 1,
                         overflow: 'hidden',
                         color: 'var(--text)',
                       }}
@@ -422,8 +427,8 @@ function Action(p: {
         alignItems: 'center',
         justifyContent: 'center',
         gap: 5,
-        height: p.mobile ? 44 : 26,
-        width: bare ? 28 : undefined,
+        height: p.mobile ? 44 : 24,
+        width: bare ? 24 : undefined,
         padding: bare ? 0 : p.mobile ? '0 12px' : '0 8px',
         borderRadius: 7,
         fontSize: p.mobile ? 13.5 : 12,

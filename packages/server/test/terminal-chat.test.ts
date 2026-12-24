@@ -1,0 +1,61 @@
+import { beforeEach, expect, test, vi } from 'vitest'
+import { ClientMessage } from '@pitter/protocol'
+import { terminalConversation } from '../src/terminal-chat.js'
+const mocks = vi.hoisted(() => ({ terminalChatTarget: vi.fn(), readTerminalChat: vi.fn(), sendTerminalChat: vi.fn() }))
+vi.mock('@pitter/orca-client', () => mocks)
+const caps = ['terminal.agent-id.v1', 'terminal.send-approval-guard.v1']
+const binding = { sessionId: 's', incarnation: 'i' }
+const read = { kind: 'read' as const, binding }
+beforeEach(() => {
+  vi.resetAllMocks()
+  mocks.terminalChatTarget.mockResolvedValue({ ...binding, status: 'idle', agent: 'codex' })
+})
+test('지원하지 않는 호스트와 오래된 칸에서는 대화를 조회하지 않는다', async () => {
+  for (const c of [[], caps.slice(0, 1), caps.slice(1)])
+    expect(await terminalConversation({}, c, 'h', read, () => true)).toBeNull()
+  expect(mocks.terminalChatTarget).not.toHaveBeenCalled()
+  expect(
+    await terminalConversation({}, caps, 'h', { kind: 'read', binding: { ...binding, sessionId: 'old' } }, () => true),
+  ).toBeNull()
+  expect(mocks.readTerminalChat).not.toHaveBeenCalled()
+})
+test('기록의 역할과 잘린 표시를 유지하고 도구 상태를 구분한다', async () => {
+  mocks.readTerminalChat.mockResolvedValue({
+    limited: true,
+    entries: [
+      { kind: 'message', role: 'user', text: '질문' },
+      { kind: 'tool', name: 'Bash', state: 'failed' },
+      { kind: 'message', role: 'assistant', text: '답', shortened: true },
+    ],
+  })
+  expect(await terminalConversation({}, caps, 'h', read, () => true)).toMatchObject({
+    limited: true,
+    items: [
+      { kind: 'user', text: '질문' },
+      { kind: 'tool', tool: { state: 'failed' } },
+      { kind: 'assistant', text: '답…' },
+    ],
+  })
+})
+test('채팅의 본문에 제어 명령이나 단독 Enter를 넣을 수 없다', () => {
+  const valid = (text: string) =>
+    ClientMessage.safeParse({
+      v: 1,
+      type: 'terminal.chat',
+      reqId: 'r',
+      hostId: 'h',
+      terminalId: 't',
+      action: { kind: 'send', binding, text },
+    }).success
+  expect(valid('가\r\n나')).toBe(true)
+  for (const text of ['a\x1b[201~', 'a\rb', '\n', '\u0003']) expect(valid(text)).toBe(false)
+})
+
+test('전환을 표시하기 전에 조회 가능한 기록인지 확인한다', async () => {
+  const probe = () => terminalConversation({}, caps, 'h', { kind: 'probe' }, () => true)
+  mocks.readTerminalChat.mockRejectedValueOnce(new Error('unavailable'))
+  expect(await probe()).toBeNull()
+  expect(mocks.readTerminalChat).toHaveBeenCalledWith({}, 's', 1)
+  mocks.readTerminalChat.mockResolvedValueOnce({ entries: [], limited: false })
+  expect(await probe()).toMatchObject(binding)
+})

@@ -50,6 +50,8 @@ export type AgentAnswer = z.infer<typeof AgentAnswer>
 export type AgentImage = { ok: true; mimeType: string; data: string } | { ok: false }
 
 export type AgentItem = {
+  /** 이전 기록의 승인과 질문은 읽기만 한다. */
+  historical?: true
   id: string
   revision: number
   kind: 'user' | 'assistant' | 'reasoning' | 'tool' | 'approval' | 'question' | 'diff' | 'status' | 'turn' | 'unknown'
@@ -63,7 +65,13 @@ export type AgentItem = {
   parts?: AgentPart[]
   /** kind가 question일 때 있다. 묶음 질문은 여러 개다. */
   ask?: { questions: AgentQuestion[]; state: 'pending' | 'resolved' | 'cancelled'; answers?: AgentAnswer[] }
-  tool?: { name: string; input: string; state: 'running' | 'completed' | 'failed'; output?: string }
+  tool?: {
+    name: string
+    input: string
+    state: 'running' | 'completed' | 'failed' | 'interrupted'
+    output?: string
+    outputBytes?: number
+  }
   approval?: {
     title: string
     detail?: string
@@ -105,6 +113,8 @@ export type AgentModel = {
   efforts: { value: string; label: string }[]
 }
 
+const HistoryCursor = z.object({ epoch: z.string().min(1).max(512), sequence: z.number().int().positive() })
+export type AgentHistoryCursor = z.infer<typeof HistoryCursor>
 const S = { hostId: z.string(), sessionId: z.string() }
 const Text = z.string().max(256 * 1024)
 /** 글이 비면 파일이라도 있어야 한다. */
@@ -179,6 +189,15 @@ export const agentClientMessages = [
       memberId: z.string().optional(),
     })
     .refine(hasContent),
+  z.object({
+    v: z.literal(1),
+    type: z.literal('agent.toolOutput'),
+    reqId: z.string(),
+    ...S,
+    itemId: z.string().min(1),
+    revision: z.number().int().nonnegative(),
+  }),
+  z.object({ v: z.literal(1), type: z.literal('agent.older'), reqId: z.string(), ...S, cursor: HistoryCursor }),
   z.object({ v: z.literal(1), type: z.literal('agent.attach'), reqId: z.string(), ...S }),
   z.object({ v: z.literal(1), type: z.literal('agent.detach'), ...S }),
   /** reqId가 있으면 보낸 뒤 agent.done으로 답한다. */
@@ -251,7 +270,27 @@ export type AgentServerMessage =
   | { v: 1; type: 'agent.created'; reqId: string; hostId: string; sessionId: string }
   | {
       v: 1
+      type: 'agent.toolResult'
+      reqId: string
+      hostId: string
+      sessionId: string
+      itemId: string
+      revision: number
+      output: { text: string; totalBytes?: number } | null
+    }
+  | {
+      v: 1
+      type: 'agent.olderPage'
+      reqId: string
+      hostId: string
+      sessionId: string
+      items: AgentItem[]
+      older?: AgentHistoryCursor
+    }
+  | {
+      v: 1
       type: 'agent.snapshot'
+      older?: AgentHistoryCursor
       hostId: string
       sessionId: string
       items: AgentItem[]

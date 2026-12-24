@@ -19,6 +19,8 @@ type Entry = {
   stream?: { close(): void }
   opening?: Promise<void>
   ready: boolean
+  older?: AgentPage['older']
+  historyImages: Map<string, AgentItem>
   items: Map<string, AgentItem>
   fence: number
   working: boolean
@@ -72,6 +74,7 @@ export class AgentRelay {
         sessionId,
         viewers: new Set(),
         ready: false,
+        historyImages: new Map(),
         items: new Map(),
         fence: this.loose.get(k) ?? 0,
         working: false,
@@ -108,7 +111,28 @@ export class AgentRelay {
 
   /** 지금 열려 있는 채팅의 메시지에 붙은 그림 경로. 다른 경로는 읽게 하지 않는다. */
   imagePath(hostId: string, sessionId: string, itemId: string, index: number): string | undefined {
-    return imagePath(this.entries.get(key(hostId, sessionId))?.items.get(itemId), index)
+    const e = this.entries.get(key(hostId, sessionId))
+    return imagePath(e?.items.get(itemId) ?? e?.historyImages.get(itemId), index)
+  }
+
+  async older<T extends { items: AgentItem[] }>(
+    viewer: Viewer,
+    hostId: string,
+    sessionId: string,
+    epoch: string,
+    read: () => Promise<T>,
+  ): Promise<T> {
+    const k = key(hostId, sessionId)
+    const e = this.entries.get(k)
+    if (!e?.viewers.has(viewer) || e.older?.epoch !== epoch) throw new Error('열려 있는 대화의 기록이 아닙니다.')
+    const images = e.historyImages
+    const page = await read()
+    if (this.entries.get(k) !== e || !e.viewers.has(viewer) || images !== e.historyImages)
+      throw new Error('기록을 읽는 동안 대화가 바뀌었습니다.')
+    for (const item of page.items) {
+      if (item.images && !e.items.has(item.id)) images.set(item.id, item)
+    }
+    return page
   }
 
   setFence(hostId: string, sessionId: string, fence: number): void {
@@ -160,6 +184,7 @@ export class AgentRelay {
       hostId: e.hostId,
       sessionId: e.sessionId,
       items: [...e.items.values()],
+      ...(e.older ? { older: e.older } : {}),
       working: e.working,
       ...(e.queue ? { queue: this.queueOf(e.hostId, e.queue) } : {}),
     }
@@ -207,6 +232,8 @@ export class AgentRelay {
   }
 
   private onPage(e: Entry, p: AgentPage): void {
+    e.historyImages = new Map()
+    e.older = p.older
     e.items = new Map(p.items.map((i) => [i.id, i]))
     if (p.fence > e.fence) e.fence = p.fence
     e.working = p.working
@@ -218,19 +245,33 @@ export class AgentRelay {
   }
 
   private onBatch(e: Entry, b: AgentBatch): void {
+    if (b.cleared) {
+      e.historyImages = new Map()
+      e.items.clear()
+      e.older = undefined
+    }
     const changed: AgentItem[] = []
     for (const item of b.items) {
       const old = e.items.get(item.id)
       if (old && old.revision > item.revision) continue
+      e.historyImages.delete(item.id)
       e.items.set(item.id, item)
       changed.push(item)
     }
-    for (const id of b.removed) e.items.delete(id)
+    for (const id of b.removed) {
+      e.historyImages.delete(id)
+      e.items.delete(id)
+    }
     if (b.fence !== undefined && b.fence > e.fence) e.fence = b.fence
     if (b.working !== undefined) e.working = b.working
     if (b.turnId) e.turnId = b.turnId
     if (b.contextPercent !== undefined) e.contextPercent = b.contextPercent
     if (b.queue) e.queue = b.queue
+    if (b.cleared) {
+      const snapshot = this.snapshot(e)
+      for (const viewer of e.viewers) viewer.send(snapshot)
+      return
+    }
     const msg = {
       v: 1 as const,
       type: 'agent.items' as const,

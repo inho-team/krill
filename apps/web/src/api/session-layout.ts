@@ -1,7 +1,10 @@
+import { restoreLayout, type Layout as SplitLayout } from '../terminal/pane-layout.js'
 import type { PitterState, Tab, WorktreeRef } from './store.js'
 
 const key = 'pitter.spaces.layout.v1'
-type Saved = { hostId: string; sessionId: string } | { hostId: string; terminals: string[]; sizes: number[] }
+type Saved =
+  | { hostId: string; sessionId: string }
+  | { hostId: string; terminals: string[]; sizes: number[]; layout?: SplitLayout; shown?: string }
 type Layout = { tabs: Saved[]; active: number; selected?: WorktreeRef }
 
 function read(storage: Storage): Layout {
@@ -108,6 +111,13 @@ export function sessionLayout(storage: Storage, newId: () => string) {
             id: newId(),
             kind: 'terminal',
             panes,
+            layout: restoreLayout(
+              t.layout,
+              panes.map((p) => p.terminalId),
+            ),
+            ...(typeof t.shown === 'string' && panes.some((p) => p.terminalId === t.shown)
+              ? { shown: hostId + '\u0000' + t.shown }
+              : {}),
             sizes: panes.length === t.sizes.length ? t.sizes : panes.map(() => 1 / panes.length),
           }
         }
@@ -123,9 +133,16 @@ export function sessionLayout(storage: Storage, newId: () => string) {
       for (const t of state.tabs) {
         let tab: Saved
         if (t.kind === 'agent' && t.sessionId) tab = { hostId: t.hostId, sessionId: t.sessionId }
-        else if (t.kind === 'terminal' && t.panes[0])
-          tab = { hostId: t.panes[0].hostId, terminals: t.panes.map((p) => p.terminalId), sizes: t.sizes }
-        else continue
+        else if (t.kind === 'terminal' && t.panes[0]) {
+          const selected = t.panes.find((p) => p.hostId + '\u0000' + p.terminalId === t.shown)
+          tab = {
+            hostId: t.panes[0].hostId,
+            terminals: t.panes.map((p) => p.terminalId),
+            sizes: t.sizes,
+            ...(t.layout ? { layout: t.layout } : {}),
+            ...(selected ? { shown: selected.terminalId } : {}),
+          }
+        } else continue
         entries.push({ i: order.get(t.id) ?? Infinity, tab, focus: t.id === state.activeTabId && !pending.has(active) })
       }
       entries.sort((a, b) => a.i - b.i)

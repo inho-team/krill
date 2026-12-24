@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import type { AgentAnswer, AgentItem, AgentModel, QueueAction, AgentSummary, PermissionMode } from '@pitter/protocol'
+import type {
+  AgentHistoryCursor,
+  AgentAnswer,
+  AgentItem,
+  AgentModel,
+  QueueAction,
+  AgentSummary,
+  PermissionMode,
+} from '@pitter/protocol'
 import { fileReference, isInlineImage } from './agent-files.js'
 import { parseQueue, type QueueState } from './agent-queue.js'
 import { badShape, mapAgentItem, mapAgentSummary } from './agent-items.js'
@@ -480,8 +488,83 @@ export function createAgentStatusCallbacks(hostId: string, sink: AgentStatusSink
   }
 }
 
-export type AgentPage = { items: AgentItem[]; fence: number; working: boolean; turnId?: string; queue?: QueueState }
+// /clear 이전의 행은 과거 페이지에서 다시 보여 주지 않는다.
+function transcriptPage(p: Obj) {
+  const raw = Array.isArray(p.items) ? p.items : []
+  const clear = raw.findLastIndex(
+    (r: unknown) => isObj(r) && isObj(r.body) && r.body.kind === 'status' && !!r.body.contextClear,
+  )
+  const items = (clear < 0 ? raw : raw.slice(clear)).map(mapAgentItem)
+  const first = isObj(p.window) ? p.window.oldest : null
+  const older =
+    clear < 0 &&
+    p.hasOlder === true &&
+    isObj(first) &&
+    typeof first.epoch === 'string' &&
+    first.epoch === p.epoch &&
+    typeof first.sequence === 'number' &&
+    Number.isSafeInteger(first.sequence) &&
+    first.sequence > 0
+      ? { epoch: first.epoch, sequence: first.sequence }
+      : undefined
+  return { items, ...(older ? { older } : {}), ...(clear >= 0 ? { cleared: true as const } : {}) }
+}
+
+export async function readToolOutput(conn: OrcaConnection, sessionId: string, itemId: string, revision: number) {
+  const method = 'agentSession.item'
+  const { item } = await call(conn, method, { sessionId, itemId })
+  if (
+    !isObj(item) ||
+    item.itemId !== itemId ||
+    item.revision !== revision ||
+    !isObj(item.body) ||
+    item.body.kind !== 'tool-call'
+  )
+    throw badShape(method, item, '도구 실행 기록이 바뀌었다.')
+  const output = item.body.output
+  if (
+    !isObj(output) ||
+    typeof output.head !== 'string' ||
+    typeof output.truncated !== 'boolean' ||
+    typeof output.byteLength !== 'number'
+  )
+    throw badShape(method, item, '도구 출력이 없다.')
+  return { text: output.head, ...(output.truncated ? { totalBytes: output.byteLength } : {}) }
+}
+
+export async function olderAgentPage(conn: OrcaConnection, sessionId: string, cursor: AgentHistoryCursor) {
+  const method = 'agentSession.history'
+  const r = await call(conn, method, { sessionId, direction: 'before', cursor, limit: 200 })
+  const p = r.page
+  if (
+    !isObj(p) ||
+    p.sessionId !== sessionId ||
+    p.epoch !== cursor.epoch ||
+    p.direction !== 'before' ||
+    !Array.isArray(p.items) ||
+    p.items.some(
+      (item: unknown) => !isObj(item) || typeof item.sequence !== 'number' || item.sequence >= cursor.sequence,
+    )
+  )
+    throw badShape(method, p, '다른 대화의 기록이거나 요청한 범위를 벗어났다.')
+  const page = transcriptPage(p)
+  if (page.older && page.older.sequence >= cursor.sequence)
+    throw badShape(method, p, '이전 기록의 시작점이 이동하지 않았다.')
+  // 그림 경로는 mapAgentItem이 만든 객체를 키로 삼아 보관한다.
+  for (const item of page.items as AgentItem[]) item.historical = true
+  return page
+}
+
+export type AgentPage = {
+  older?: AgentHistoryCursor
+  items: AgentItem[]
+  fence: number
+  working: boolean
+  turnId?: string
+  queue?: QueueState
+}
 export type AgentBatch = {
+  cleared?: true
   items: AgentItem[]
   removed: string[]
   fence?: number
@@ -514,7 +597,7 @@ export function createAgentStreamCallbacks(sessionId: string, sink: AgentStreamS
     const turnId = turnIdOf(p.latestTurn)
     const queue = parseQueue(method, sessionId, f) ?? parseQueue(method, sessionId, p)
     return {
-      items: (Array.isArray(p.items) ? p.items : []).map(mapAgentItem),
+      ...transcriptPage(p),
       fence: fenceOf(f, fenceOf(p, 0)),
       working: p.working === true,
       ...(turnId ? { turnId } : {}),
@@ -534,7 +617,7 @@ export function createAgentStreamCallbacks(sessionId: string, sink: AgentStreamS
           const pct = contextPercent(f.contextUsage)
           const queue = parseQueue(method, sessionId, f)
           sink.onBatch({
-            items: (Array.isArray(b.items) ? b.items : []).map(mapAgentItem),
+            ...transcriptPage(b),
             removed: Array.isArray(b.removedItemIds) ? b.removedItemIds.map(String) : [],
             ...(typeof f.fence === 'number' ? { fence: f.fence } : {}),
             ...(typeof f.working === 'boolean' ? { working: f.working } : {}),

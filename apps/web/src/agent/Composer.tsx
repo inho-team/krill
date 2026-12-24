@@ -108,11 +108,12 @@ export function Composer(p: Props) {
       setFiles([])
     })
   }
+  const size = p.compact ? 36 : 32
   const iconBtn = {
-    width: 36,
-    height: 36,
+    width: size,
+    height: size,
     flex: 'none',
-    borderRadius: 10,
+    borderRadius: 8,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -123,6 +124,7 @@ export function Composer(p: Props) {
     <div style={{ padding: '4px 16px 16px', maxWidth: 768, width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
       <div
         data-composer
+        data-desktop={p.compact ? undefined : true}
         onDragOver={(e) => {
           if (!e.dataTransfer.types.includes('Files')) return
           e.preventDefault()
@@ -138,14 +140,14 @@ export function Composer(p: Props) {
           attach(filesOf(e.dataTransfer))
         }}
         style={{
-          border: `1px solid ${dragging ? 'var(--accent)' : 'var(--line2)'}`,
+          border: `1px solid ${dragging ? 'var(--accent)' : 'var(--chat-composer-line)'}`,
           borderRadius: 14,
-          padding: '12px 10px 10px 16px',
-          background: 'var(--surface)',
+          padding: p.compact ? '12px 10px 10px 16px' : 6,
+          background: 'var(--chat-composer)',
           boxShadow: '0 1px 0 rgba(0,0,0,.08)',
           display: 'flex',
           flexDirection: 'column',
-          gap: 8,
+          gap: p.compact ? 8 : 2,
         }}
       >
         <Attachments
@@ -182,18 +184,18 @@ export function Composer(p: Props) {
             // 두 줄에서 시작해 글만큼 커지고, 창의 40%를 넘으면 안에서 스크롤한다.
             // 이 속성을 모르는 브라우저에서는 rows대로 두 줄에 머문다.
             fieldSizing: 'content',
-            minHeight: 42,
+            minHeight: p.compact ? 42 : 48,
             maxHeight: '40vh',
             flex: 'none',
             display: 'block',
-            padding: 0,
+            padding: p.compact ? 0 : '4px 8px',
             margin: 0,
             border: 'none',
             outline: 'none',
             background: 'transparent',
             color: 'var(--text)',
-            fontSize: 14,
-            lineHeight: 1.5,
+            fontSize: p.compact ? 14 : 13,
+            lineHeight: p.compact ? 1.5 : '20px',
             fontFamily: 'inherit',
           }}
         />
@@ -233,7 +235,7 @@ export function Composer(p: Props) {
             title={t('agent.attachFiles')}
             disabled={sending}
             onClick={() => picker.current?.click()}
-            style={{ ...iconBtn, marginLeft: -8 }}
+            style={{ ...iconBtn, marginLeft: p.compact ? -8 : 0 }}
           >
             <PlusIcon size={18} />
           </button>
@@ -246,7 +248,7 @@ export function Composer(p: Props) {
               style={{
                 ...iconBtn,
                 width: 'auto',
-                minWidth: 36,
+                minWidth: size,
                 padding: '0 9px',
                 gap: 6,
                 fontSize: 13,
@@ -269,11 +271,11 @@ export function Composer(p: Props) {
               aria-expanded={p.modelMenu !== null}
               onClick={p.onModelClick}
               style={{
-                height: 36,
+                height: size,
                 maxWidth: '100%',
                 overflow: 'hidden',
                 padding: '0 9px',
-                borderRadius: 10,
+                borderRadius: 8,
                 display: 'flex',
                 alignItems: 'center',
                 gap: 6,
@@ -293,7 +295,7 @@ export function Composer(p: Props) {
             </button>
             {p.modelMenu}
           </div>
-          {(!p.compact || p.contextPercent !== undefined) && <ContextRing percent={p.contextPercent} />}
+          {(!p.compact || p.contextPercent !== undefined) && <ContextRing percent={p.contextPercent} size={size} />}
           {listening && (
             <button
               aria-label={t('voice.cancel')}
@@ -342,10 +344,10 @@ export function Composer(p: Props) {
               title={t('agent.stopTitle')}
               onClick={p.onStop}
               style={{
-                width: 36,
-                height: 36,
+                width: size,
+                height: size,
                 flex: 'none',
-                marginLeft: 4,
+                marginLeft: p.compact ? 4 : 10,
                 borderRadius: '50%',
                 background: 'var(--hover)',
                 border: '1px solid var(--line3)',
@@ -364,13 +366,14 @@ export function Composer(p: Props) {
               onClick={send}
               disabled={!ready}
               style={{
-                width: 36,
-                height: 36,
+                width: size,
+                height: size,
                 flex: 'none',
-                marginLeft: 4,
+                marginLeft: p.compact ? 4 : 10,
                 borderRadius: '50%',
-                background: ready ? 'var(--accent)' : 'var(--hover)',
-                color: ready ? '#1b1c1f' : 'var(--muted)',
+                background: ready ? 'var(--text)' : 'color-mix(in srgb,var(--text) 12%, transparent)',
+                color: ready ? 'var(--bg)' : 'var(--text3)',
+                opacity: 1,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -385,8 +388,8 @@ export function Composer(p: Props) {
   )
 }
 
-/** 컨텍스트 링: 36 칸 안 20px 링. 값이 없으면 빈 칸만 둔다. */
-function ContextRing({ percent }: { percent?: number }) {
+/** 컨텍스트 링: 단추 크기의 칸 안 20px 링. 값이 없으면 빈 칸만 둔다. */
+function ContextRing({ percent, size }: { percent?: number; size: number }) {
   const { t } = useI18n()
   const r = 8
   const c = 2 * Math.PI * r
@@ -394,7 +397,14 @@ function ContextRing({ percent }: { percent?: number }) {
   return (
     <span
       title={p === undefined ? undefined : t('agent.context', { percent: Math.round(p) })}
-      style={{ width: 36, height: 36, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+      style={{
+        width: size,
+        height: size,
+        flex: 'none',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
     >
       {p !== undefined && (
         <svg width={20} height={20} viewBox="0 0 20 20" aria-hidden="true">

@@ -24,6 +24,8 @@ const {
   createAgentStatusCallbacks,
   createAgentStreamCallbacks,
   listAgents,
+  olderAgentPage,
+  readToolOutput,
   respondApproval,
   respondQuestion,
   sendAgentMessage,
@@ -342,4 +344,56 @@ describe('에이전트 구독', () => {
     cb.onResponse({ id: '1', ok: true, result: { type: 'weird' } })
     expect(String((got[0] as { error: string }).error)).toMatch(/agentSession\.subscribe:.*모르는 프레임/)
   })
+})
+
+test('이전 기록에서는 다른 세션과 세대, 멈춘 커서를 거부하고 초기화 경계를 지킨다', async () => {
+  const cursor = { epoch: 'e', sequence: 20 }
+  const row = (sequence: number) => ({
+    sequence,
+    itemId: String(sequence),
+    revision: 0,
+    body: { kind: 'status', text: 'test' },
+  })
+  const page = {
+    sessionId: 's1',
+    epoch: 'e',
+    direction: 'before',
+    hasOlder: true,
+    window: { oldest: { epoch: 'e', sequence: 1 } },
+    items: [row(1), row(2), row(3)],
+  }
+  const read = () => olderAgentPage({}, 's1', cursor)
+  reply = { ok: true, page }
+  expect(await read()).toMatchObject({
+    older: page.window.oldest,
+    items: [{ historical: true }, { historical: true }, { historical: true }],
+  })
+  expect(calls[0]).toMatchObject({
+    method: 'agentSession.history',
+    params: { cursor, limit: 200, direction: 'before' },
+  })
+  for (const patch of [{ epoch: 'other' }, { sessionId: 's2' }, { window: { oldest: cursor } }, { items: [row(20)] }]) {
+    reply = { ok: true, page: { ...page, ...patch } }
+    await expect(read()).rejects.toThrow()
+  }
+  reply = {
+    ok: true,
+    page: { ...page, items: [row(1), { ...row(2), body: { kind: 'status', contextClear: {} } }, row(3)] },
+  }
+  const result = await read()
+  expect(result.older).toBeUndefined()
+  expect(result.items.map((i) => i.id)).toEqual(['2', '3'])
+})
+
+test('도구 출력은 같은 항목과 버전만 허용하고 원본 크기를 보존한다', async () => {
+  const item = {
+    itemId: 't',
+    revision: 2,
+    body: { kind: 'tool-call', output: { head: '앞부분', truncated: true, byteLength: 50000 } },
+  }
+  reply = { item }
+  expect(await readToolOutput({}, 's', 't', 2)).toEqual({ text: '앞부분', totalBytes: 50000 })
+  expect(calls[0]).toMatchObject({ method: 'agentSession.item', params: { sessionId: 's', itemId: 't' } })
+  await expect(readToolOutput({}, 's', 'other', 2)).rejects.toThrow()
+  await expect(readToolOutput({}, 's', 't', 1)).rejects.toThrow()
 })

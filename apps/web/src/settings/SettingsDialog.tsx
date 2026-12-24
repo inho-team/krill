@@ -234,6 +234,7 @@ export function Segment<T extends string>({
 }
 
 const FONTS: { font: PitterSettings['terminalFont']; label: string }[] = [
+  { font: 'system', label: '' },
   { font: 'jetbrains', label: 'JetBrains Mono' },
   { font: 'd2coding', label: 'D2Coding' },
 ]
@@ -302,7 +303,7 @@ function General({ local, lang, onLang, client }: Props) {
           {FONTS.flatMap((f) =>
             ([12, 13, 14] as const).map((size) => (
               <option key={`${f.font}:${size}`} value={`${f.font}:${size}`}>
-                {`${f.label} · ${size}`}
+                {`${f.font === 'system' ? t('settings.systemFont') : f.label} · ${size}`}
               </option>
             )),
           )}

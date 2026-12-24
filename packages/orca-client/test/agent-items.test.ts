@@ -76,7 +76,7 @@ describe('orca 항목 → krill 항목', () => {
       ),
     ).toMatchObject({
       kind: 'tool',
-      tool: { name: 'Read', input: '{"file_path":"a.ts"}', state: 'failed', output: 'body' },
+      tool: { name: 'Read', input: 'a.ts', state: 'failed', output: 'body' },
     })
   })
 
@@ -269,4 +269,19 @@ describe('질문', () => {
     expect(() => question({ questions: 'x' })).toThrow(/agentSession\.subscribe/)
     expect(() => question({ questions: [{ question: 'id 없음' }] })).toThrow(/agentSession\.subscribe/)
   })
+})
+
+test('중단된 호출은 실패와 구별하고 잘린 출력의 원래 길이를 표시한다', () => {
+  expect(
+    mapAgentItem(
+      item({
+        kind: 'tool-call',
+        name: 'Read',
+        input: { path: 'a.txt' },
+        state: 'failed',
+        endedAs: 'interrupted',
+        output: { head: 'part', byteLength: 8000, truncated: true },
+      }),
+    ),
+  ).toMatchObject({ tool: { input: 'a.txt', state: 'interrupted', output: 'part…', outputBytes: 8000 } })
 })

@@ -192,6 +192,7 @@ function Shell({ store, who, lang, onLang }: { store: PitterStore; who: WhoAmI; 
           key={`${pane.hostId}/${pane.terminalId}`}
           store={store}
           pane={pane}
+          active={active}
           focus={false}
           mobile
           phone={phone}
@@ -226,13 +227,15 @@ function Shell({ store, who, lang, onLang }: { store: PitterStore; who: WhoAmI; 
         ) : (
           <SplitView
             tab={tab}
-            onResize={(sizes) => store.resizePanes(tab.id, sizes)}
-            renderPane={(pane, i) => (
+            onSelect={(pane) => store.showPane(tab.id, pane)}
+            onResize={(sizes, layout) => store.resizePanes(tab.id, sizes, layout)}
+            renderPane={(pane, selected) => (
               // 서버는 등록한 기기를 폭과 상관없이 폰으로 붙인다. 화면도 같게 보아야 회전 뒤 크기가 맞는다.
               <TerminalPane
                 store={store}
                 pane={pane}
-                focus={active && i === tab.panes.length - 1}
+                active={active}
+                focus={active && selected}
                 phone={who.kind === 'device'}
                 keys={keys}
               />

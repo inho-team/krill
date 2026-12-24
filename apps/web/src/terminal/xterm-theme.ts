@@ -1,30 +1,58 @@
 import type { ITheme } from '@xterm/xterm'
 
-/** 시안 색 토큰으로 xterm 테마를 만든다. 토큰에 없는 색(cyan 등)은 xterm 기본값을 둔다. */
-export function xtermTheme(el: Element): ITheme {
-  const css = getComputedStyle(el)
-  const v = (name: string) => css.getPropertyValue(name).trim() || undefined
-  const theme: ITheme = {
-    background: v('--bg'),
-    foreground: v('--text2'),
-    cursor: v('--text2'),
-    cursorAccent: v('--bg'),
-    selectionBackground: 'rgba(232, 184, 107, 0.28)',
-    black: v('--line'),
-    red: v('--redtext'),
-    green: v('--green'),
-    yellow: v('--hash'),
-    blue: v('--blue'),
-    magenta: v('--purple'),
-    white: v('--text3'),
-    brightBlack: v('--muted2'),
-    brightRed: v('--ref'),
-    brightGreen: v('--green'),
-    brightYellow: v('--accent'),
-    brightBlue: v('--blue'),
-    brightMagenta: v('--purple'),
-    brightWhite: v('--text'),
-  }
-  // 값이 없는 칸은 빼서 xterm 기본값을 쓰게 한다.
-  return Object.fromEntries(Object.entries(theme).filter(([, x]) => x !== undefined)) as ITheme
+// Orca의 기본 ANSI 팔레트를 사용한다. 원본 커밋과 라이선스는 NOTICE.md에 있다.
+const themes = {
+  'Ghostty Default Style Dark': {
+    background: '#282c34',
+    foreground: '#ffffff',
+    cursor: '#ffffff',
+    cursorAccent: '#282c34',
+    selectionBackground: '#5a7898',
+    selectionForeground: '#ffffff',
+    black: '#1d1f21',
+    red: '#cc6666',
+    green: '#b5bd68',
+    yellow: '#f0c674',
+    blue: '#81a2be',
+    magenta: '#b294bb',
+    cyan: '#8abeb7',
+    white: '#c5c8c6',
+    brightBlack: '#666666',
+    brightRed: '#d54e53',
+    brightGreen: '#b9ca4a',
+    brightYellow: '#e7c547',
+    brightBlue: '#7aa6da',
+    brightMagenta: '#c397d8',
+    brightCyan: '#70c0b1',
+    brightWhite: '#eaeaea',
+  },
+
+  'Builtin Tango Light': {
+    background: '#ffffff',
+    foreground: '#2e3434',
+    cursor: '#2e3434',
+    cursorAccent: '#ffffff',
+    selectionBackground: '#accef7',
+    selectionForeground: '#2e3434',
+    black: '#2e3436',
+    red: '#cc0000',
+    green: '#4e9a06',
+    yellow: '#8e7700',
+    blue: '#3465a4',
+    magenta: '#75507b',
+    cyan: '#05727e',
+    white: '#6a6a6a',
+    brightBlack: '#555753',
+    brightRed: '#ef2929',
+    brightGreen: '#1b7a1b',
+    brightYellow: '#6d5a00',
+    brightBlue: '#204a87',
+    brightMagenta: '#ad7fa8',
+    brightCyan: '#034b50',
+    brightWhite: '#3d3d3d',
+  },
+}
+
+export function xtermTheme(light: boolean): ITheme {
+  return themes[light ? 'Builtin Tango Light' : 'Ghostty Default Style Dark']
 }

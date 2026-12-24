@@ -401,6 +401,7 @@ const MOCK_PIN = '123456'
 export function createMockClient(device = false, chat?: MockChat): PitterClient {
   const listeners = new Set<(m: ServerMessage) => void>()
   let n = 10
+  const terminalChats = new Map<string, AgentItem[]>()
   let queue = chat?.queue
   let settings: PitterSettings = DEFAULT_SETTINGS
   let teams = mockTeams()
@@ -750,13 +751,33 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         }),
     },
     send: (m: ClientMessage) => {
+      if (m.type === 'agent.toolOutput')
+        emit({ ...m, type: 'agent.toolResult', output: { text: 'Ready' + 'a'.repeat(5992) + 'END' } })
+      if (m.type === 'agent.older' && chat?.paged) {
+        const start = Math.max(0, m.cursor.sequence - chat.paged)
+        emit({
+          v: 1,
+          type: 'agent.olderPage',
+          hostId: m.hostId,
+          sessionId: m.sessionId,
+          reqId: m.reqId,
+          items: chat.items.slice(start, m.cursor.sequence).map((i) => ({ ...i, historical: true as const })),
+          ...(start ? { older: { epoch: 'mock', sequence: start } } : {}),
+        })
+      }
       if (m.type === 'agent.attach')
         emit({
           v: 1,
           type: 'agent.snapshot',
           hostId: m.hostId,
           sessionId: m.sessionId,
-          ...(chat ?? { items: conversation, working: true }),
+          ...(chat?.paged
+            ? {
+                items: chat.items.slice(-chat.paged),
+                working: false,
+                older: { epoch: 'mock', sequence: chat.items.length - chat.paged },
+              }
+            : (chat ?? { items: conversation, working: true })),
           ...(queue ? { queue } : {}),
         })
       if (m.type === 'agent.options')
@@ -815,6 +836,33 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         emit({ v: 1, type: 'agent.done', reqId: m.reqId })
       if (m.type === 'terminal.open')
         emit({ v: 1, type: 'terminal.opened', reqId: m.reqId, hostId: m.hostId, terminalId: `t${++n}` })
+      if (m.type === 'terminal.chat') {
+        const { hostId, terminalId, reqId, action } = m
+        const key = JSON.stringify([hostId, terminalId])
+        const items = terminalChats.get(key) ?? chat?.items ?? []
+        if (action.kind === 'send')
+          terminalChats.set(key, [
+            ...items,
+            { kind: 'user', id: 'sent' + items.length, revision: 0, text: action.text },
+          ])
+        emit({
+          v: 1,
+          type: 'terminal.conversation',
+          hostId,
+          terminalId,
+          reqId,
+          conversation:
+            chat && !terminalId.startsWith('krill:')
+              ? {
+                  sessionId: key,
+                  incarnation: 'mock',
+                  agent: 'codex',
+                  status: 'idle',
+                  ...(action.kind === 'read' ? { items } : {}),
+                }
+              : null,
+        })
+      }
       if (m.type === 'terminal.attach' && m.phone)
         emit({
           v: 1,

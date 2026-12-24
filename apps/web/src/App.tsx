@@ -12,6 +12,7 @@ import { Schedule } from './schedule/Schedule.js'
 import { ticketKey } from '@pitter/protocol'
 import type { AgentStatus, AgentSummary, TicketStatus, WhoAmI } from '@pitter/protocol'
 import {
+  shownPane,
   screenHosts,
   tabStatus,
   usePitter,
@@ -572,12 +573,26 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               unsaved={unsavedTabs}
               onContextMenu={(id, x, y) => {
                 const tab = tabs.find((tb) => tb.id === id)
-                const items = tab ? tabMenuItems(store, tab, t) : []
-                if (tab?.kind === 'terminal')
-                  items.unshift({
-                    label: t('tabs.splitRight'),
-                    run: () => void store.splitRight(tab.id).catch(store.notify),
-                  })
+                const items = tab
+                  ? tabMenuItems(store, tab, t, tab.kind === 'terminal' ? shownPane(tab) : undefined)
+                  : []
+                if (tab?.kind === 'terminal') {
+                  if (tab.panes.length > 1)
+                    items.unshift({
+                      label: t(tab.zoomed ? 'tabs.unzoom' : 'tabs.zoom'),
+                      run: () => store.togglePaneZoom(tab.id),
+                    })
+                  items.unshift(
+                    {
+                      label: t('tabs.splitRight'),
+                      run: () => void store.splitRight(tab.id).catch(store.notify),
+                    },
+                    {
+                      label: t('tabs.splitDown'),
+                      run: () => void store.splitPane(tab.id, 'down').catch(store.notify),
+                    },
+                  )
+                }
                 if (items.length) setCtx({ items, x, y })
               }}
               menu={

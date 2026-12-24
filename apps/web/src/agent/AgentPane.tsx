@@ -1,4 +1,6 @@
-import type { AgentAnswer, AgentModel, PermissionMode } from '@pitter/protocol'
+import { ToolOutputContext } from './ToolLines.js'
+import { Transcript } from './Transcript.js'
+import type { AgentItem, AgentAnswer, AgentModel, PermissionMode } from '@pitter/protocol'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { usePitter, type AgentTab, type AgentView, type PitterStore } from '../api/store.js'
 import { ChatComputer } from '../computer/ChatComputer.js'
@@ -42,6 +44,8 @@ export function AgentPane({
   )
   const scroller = useRef<HTMLDivElement>(null)
   const composer = useRef<ComposerHandle>(null)
+  const earlier = useRef<HTMLButtonElement>(null)
+  const fill = useRef({ pages: 0, height: 0 })
   const log = useRef<HTMLDivElement>(null)
   // 사용자가 위로 올려 읽는 중이면 새 항목이 오거나 그림이 커져도 끌어내리지 않는다.
   const stick = useStick(scroller, log)
@@ -58,6 +62,44 @@ export function AgentPane({
     })
     return () => session.dispose()
   }, [store, hostId, sessionId])
+
+  useEffect(() => {
+    fill.current = { pages: 0, height: 0 }
+  }, [hostId, sessionId])
+  useEffect(() => {
+    const root = scroller.current
+    const button = earlier.current
+    const history = view.history
+    if (
+      !root ||
+      !button ||
+      !active ||
+      offline ||
+      ended ||
+      history?.state !== 'ready' ||
+      typeof IntersectionObserver === 'undefined'
+    )
+      return
+    let live = true
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!live || !entries.at(-1)?.isIntersecting || !root.clientHeight) return
+        const height = root.scrollHeight
+        if (height - root.clientHeight <= 4) {
+          const content = log.current?.scrollHeight ?? 0
+          if (fill.current.pages >= 4 || content <= fill.current.height) return
+          fill.current = { pages: fill.current.pages + 1, height: content }
+        } else if (height - root.clientHeight - root.scrollTop <= 4) return
+        history.load()
+      },
+      { root, rootMargin: '600px 0px 0px 0px' },
+    )
+    observer.observe(button)
+    return () => {
+      live = false
+      observer.disconnect()
+    }
+  }, [active, offline, ended, view.history])
 
   useLayoutEffect(() => stick.settle(), [stick, view, active])
 
@@ -93,6 +135,11 @@ export function AgentPane({
     }
   }, [store, tabId, sessionId, worktreeId, menuOpen, offline])
 
+  const readTool = useCallback(
+    async (itemId: string, revision: number) =>
+      sessionId ? store.toolOutput(hostId, sessionId, itemId, revision) : null,
+    [hostId, sessionId, store],
+  )
   const onApprove = useCallback(
     (itemId: string, revision: number, optionId: string) => store.approve(tabId, itemId, revision, optionId),
     [store, tabId],
@@ -127,52 +174,56 @@ export function AgentPane({
   const effortId = current.effort ?? tab.effort ?? summary?.effort
   const effort = model?.efforts.find((e) => e.value === effortId)?.label ?? effortId
 
+  const items = useMemo<AgentItem[]>(
+    () =>
+      view.items.length === 0 && tab.pendingText !== undefined
+        ? [
+            {
+              id: 'pending',
+              revision: 0,
+              kind: 'user',
+              text: tab.assistant ? visibleRequest(tab.pendingText) : tab.pendingText,
+            },
+          ]
+        : tab.assistant
+          ? view.items.map((i) => (i.kind === 'user' && i.text ? { ...i, text: visibleRequest(i.text) } : i))
+          : view.items,
+    [view.items, tab.pendingText, tab.assistant],
+  )
   return (
     <div
       data-agent-pane
       className="chat"
       style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
     >
-      <div
-        ref={scroller}
-        onScroll={stick.onScroll}
-        // relative가 없으면 안의 absolute 요소가 이 칸을 벗어나 앱 전체를 밀어 올린다.
-        style={{ position: 'relative', flex: 1, minHeight: 0, overflowY: 'auto', overflowAnchor: 'none' }}
-      >
-        <div
-          ref={log}
-          role="log"
-          style={{
-            maxWidth: 768,
-            margin: '0 auto',
-            padding: mobile ? 16 : '40px 21px 32px',
-            boxSizing: 'border-box',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 16,
-            fontSize: mobile ? 14 : undefined,
-          }}
-        >
-          {view.items.length === 0 && tab.pendingText === undefined && (
-            <div style={{ color: 'var(--muted)', textAlign: 'center', paddingTop: 40 }}>
-              {sessionId ? t('agent.connecting') : tab.assistant ? t('assistant.welcome') : t('agent.empty')}
-            </div>
-          )}
+      <Transcript items={items} scroller={scroller} log={log} stick={stick} mobile={mobile}>
+        {view.items.length === 0 && tab.pendingText === undefined && (
+          <div style={{ color: 'var(--muted)', textAlign: 'center', paddingTop: 40 }}>
+            {sessionId ? t('agent.connecting') : tab.assistant ? t('assistant.welcome') : t('agent.empty')}
+          </div>
+        )}
+        {!view.history && items[0]?.historical && <div className="history-start">{t('agent.historyStart')}</div>}
+        {view.history && (
+          <button
+            type="button"
+            ref={earlier}
+            className="history-load"
+            onClick={view.history.load}
+            disabled={offline || !!ended || view.history.state === 'loading'}
+          >
+            {t(
+              view.history.state === 'failed'
+                ? 'agent.olderFailed'
+                : view.history.state === 'loading'
+                  ? 'agent.olderLoading'
+                  : 'agent.older',
+            )}
+          </button>
+        )}
+        <ToolOutputContext.Provider value={readTool}>
           <AgentItems
-            items={
-              view.items.length === 0 && tab.pendingText !== undefined
-                ? [
-                    {
-                      id: 'pending',
-                      revision: 0,
-                      kind: 'user',
-                      text: tab.assistant ? visibleRequest(tab.pendingText) : tab.pendingText,
-                    },
-                  ]
-                : tab.assistant
-                  ? view.items.map((i) => (i.kind === 'user' && i.text ? { ...i, text: visibleRequest(i.text) } : i))
-                  : view.items
-            }
+            paged={!!view.history || !!items[0]?.historical}
+            items={items}
             mobile={mobile}
             working={view.working}
             visuals={visuals}
@@ -180,14 +231,14 @@ export function AgentPane({
             onAnswer={onAnswer}
             offline={offline || !!ended}
           />
-          {offline && <div role="status">{t('agent.reconnecting')}</div>}
-          {!offline && ended && (
-            <div style={{ fontSize: 12, color: 'var(--redtext)', textAlign: 'center' }}>
-              {t('agent.ended', { reason: ended })}
-            </div>
-          )}
-        </div>
-      </div>
+        </ToolOutputContext.Provider>
+        {offline && <div role="status">{t('agent.reconnecting')}</div>}
+        {!offline && ended && (
+          <div style={{ fontSize: 12, color: 'var(--redtext)', textAlign: 'center' }}>
+            {t('agent.ended', { reason: ended })}
+          </div>
+        )}
+      </Transcript>
       {sessionId && <ChatComputer store={store} hostId={hostId} sessionId={sessionId} mobile={mobile} />}
       {view.queue && (
         <QueueList

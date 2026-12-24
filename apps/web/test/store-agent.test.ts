@@ -206,3 +206,40 @@ test('pending agent requests fail after websocket reconnect', async () => {
   store.sendAgent(id, 'again')
   expect(types(fake.sent).filter((t) => t === 'agent.create')).toHaveLength(2)
 })
+
+test('이전 대화 조회 중에 삭제되거나 수정된 항목은 다시 살아나지 않는다', async () => {
+  const { fake, store } = await setup()
+  const { sink, views } = viewLog()
+  const ref = { v: 1 as const, hostId: 'h1', sessionId: 's1' }
+  store.connectAgent('h1', 's1', sink)
+  const snapshot = {
+    ...ref,
+    type: 'agent.snapshot' as const,
+    items: [item('b', 1, 'now')],
+    working: false,
+    older: { epoch: 'e', sequence: 20 },
+  }
+  fake.emit(snapshot)
+  const load = views.at(-1)!.history!.load
+  load()
+  load()
+  const calls = fake.sent.filter((m) => m.type === 'agent.older')
+  expect(calls).toHaveLength(1)
+  fake.emit({ ...ref, type: 'agent.items', items: [item('b', 2, 'new')], removed: ['x'] })
+  fake.emit({
+    ...ref,
+    type: 'agent.olderPage',
+    reqId: calls[0]!.reqId,
+    items: [item('a', 1, 'old'), item('x', 1, 'gone'), item('b', 1, 'stale')],
+  })
+  await flush()
+  expect(views.at(-1)!.items.map((i) => i.text)).toEqual(['old', 'new'])
+  expect(views.at(-1)!.history).toBeUndefined()
+  fake.emit(snapshot)
+  views.at(-1)!.history!.load()
+  const req = fake.sent.filter((m) => m.type === 'agent.older').at(-1)!
+  fake.emit({ ...snapshot, items: [item('c', 1, 'reset')] })
+  fake.emit({ ...ref, type: 'agent.olderPage', reqId: req.reqId, items: [item('a', 1, 'old')] })
+  await flush()
+  expect(views.at(-1)!.items.map((i) => i.text)).toEqual(['reset'])
+})

@@ -1,7 +1,9 @@
 import type { AgentAnswer, AgentItem } from '@pitter/protocol'
-import { createContext, memo, useContext, useMemo, type ReactNode } from 'react'
+import { createContext, memo, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AnswerOutcome } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
+import { CopyIcon } from '../theme/icons.js'
+import { TranscriptContext, VirtualRows, type Row } from './VirtualRows.js'
 import { Markdown } from './Markdown.js'
 import { QuestionCard } from './QuestionCard.js'
 import { badTurn, groupTools, Reasoning, ToolLine, ToolRun } from './ToolLines.js'
@@ -11,6 +13,7 @@ import { Visual, type VisualSource } from './Visual.js'
 export type { VisualSource }
 
 type Props = {
+  paged?: boolean
   items: AgentItem[]
   /** 에이전트가 일하는 중인지. 마지막 답이 쓰이는 중일 수 있다. */
   working: boolean
@@ -28,19 +31,45 @@ const Mobile = createContext(false)
 const Visuals = createContext<VisualSource | undefined>(undefined)
 
 /** 대화 항목 목록(01-design-mockup 4.2절). 모르는 항목도 줄 하나로 보인다. */
-export function AgentItems({ items, working, visuals, onApprove, onAnswer, offline = false, mobile = false }: Props) {
-  const rows = useMemo(() => groupTools(items), [items])
+export function AgentItems({
+  paged,
+  items,
+  working,
+  visuals,
+  onApprove,
+  onAnswer,
+  offline = false,
+  mobile = false,
+}: Props) {
+  const viewport = useContext(TranscriptContext)
+  const grouped = useMemo(() => groupTools(items), [items])
+  const rows = useMemo(
+    () => grouped.filter((row) => Array.isArray(row) || row.kind !== 'turn' || badTurn(row)),
+    [grouped],
+  )
+  const render = (row: Row) => {
+    const last = working && row === grouped.at(-1)
+    return Array.isArray(row) ? (
+      <ToolRun key={row[0]!.id} items={row} live={last} />
+    ) : (
+      <Item
+        key={row.id}
+        item={row}
+        writing={last}
+        onApprove={onApprove}
+        onAnswer={onAnswer}
+        offline={offline || !!row.historical}
+      />
+    )
+  }
   return (
     <Mobile.Provider value={mobile}>
       <Visuals.Provider value={visuals}>
-        {rows.map((row, i) => {
-          const last = working && i === rows.length - 1
-          return Array.isArray(row) ? (
-            <ToolRun key={row[0]!.id} items={row} live={last} />
-          ) : (
-            <Item key={row.id} item={row} writing={last} onApprove={onApprove} onAnswer={onAnswer} offline={offline} />
-          )
-        })}
+        {viewport && (paged || rows.length > 120) && typeof ResizeObserver === 'function' ? (
+          <VirtualRows rows={rows} viewport={viewport} mobile={mobile} render={render} />
+        ) : (
+          rows.map(render)
+        )}
       </Visuals.Provider>
     </Mobile.Provider>
   )
@@ -66,7 +95,11 @@ const Item = memo(function Item({
   switch (item.kind) {
     case 'user':
       return (
-        <div data-item="user" style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <div
+          data-item="user"
+          data-prompt-id={item.id}
+          style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}
+        >
           <div
             style={{
               maxWidth: mobile ? '82%' : '80%',
@@ -74,7 +107,7 @@ const Item = memo(function Item({
               borderRadius: 14,
               border: '1px solid var(--chat-bubble-line)',
               background: 'var(--chat-bubble)',
-              color: 'var(--text)',
+              color: 'var(--chat-strong)',
               whiteSpace: 'pre-wrap',
               wordBreak: 'keep-all',
               overflowWrap: 'anywhere',
@@ -101,18 +134,20 @@ const Item = memo(function Item({
             )}
             {item.text}
           </div>
+          {!mobile && item.text && <CopyMessage text={item.text} />}
         </div>
       )
     case 'assistant':
       return (
         <Answer>
           <Parts item={item} writing={writing} />
+          {!mobile && !writing && item.text && <CopyMessage text={item.text} />}
         </Answer>
       )
     case 'reasoning':
       return <Reasoning text={item.text} live={writing} />
     case 'tool':
-      return item.tool ? <ToolLine tool={item.tool} /> : <Muted>{t('agent.tool')}</Muted>
+      return item.tool ? <ToolLine tool={item.tool} item={item} /> : <Muted>{t('agent.tool')}</Muted>
     case 'approval':
       return item.approval ? (
         <Answer>
@@ -147,6 +182,53 @@ const Item = memo(function Item({
       return <Muted>{t('agent.unknown', { kind: item.label ?? item.kind })}</Muted>
   }
 })
+
+function CopyMessage({ text }: { text: string }) {
+  const { t } = useI18n()
+  const [result, setResult] = useState<'copied' | 'copyFailed' | null>(null)
+  useEffect(() => {
+    if (!result) return
+    const timer = setTimeout(() => setResult(null), 1800)
+    return () => clearTimeout(timer)
+  }, [result])
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setResult('copied')
+    } catch {
+      setResult('copyFailed')
+    }
+  }
+  const label = result ? t(`agent.code.${result}`) : t('agent.copyMessage')
+  return (
+    <span className="message-actions">
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => void copy()}
+      >
+        {result === 'copied' ? (
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            aria-hidden="true"
+          >
+            <path d="m5 12 4 4L19 6" />
+          </svg>
+        ) : (
+          <CopyIcon size={14} />
+        )}
+      </button>
+      {result === 'copyFailed' && <small role="alert">{label}</small>}
+    </span>
+  )
+}
 
 /** 답의 글과 그림을 순서대로 보인다. */
 function Parts({ item, writing }: { item: AgentItem; writing: boolean }) {

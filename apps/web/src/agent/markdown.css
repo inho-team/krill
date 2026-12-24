@@ -1,17 +1,35 @@
 /* 채팅 본문. 크기·간격·색의 비율은 orca 채팅에서 가져왔다(NOTICE.md). 넓은 표·코드는 안에서 옆으로 스크롤한다. */
 .chat {
+  --bg: #151515;
+  --text: #f0f0f0;
+  --text2: color-mix(in srgb, var(--text) 88%, var(--bg));
+  --chat-strong: color-mix(in srgb, var(--text) 98%, var(--bg));
+  --chat-composer: color-mix(in srgb, var(--text) 4%, transparent);
+  --chat-composer-line: color-mix(in srgb, var(--text) 9%, transparent);
+  background: var(--bg);
+  color: var(--text);
   --chat-bubble: color-mix(in srgb, var(--text) 7%, var(--bg));
   --chat-bubble-line: color-mix(in srgb, var(--text) 6%, transparent);
   --chat-code: color-mix(in srgb, var(--text) 3.5%, transparent);
   --chat-code-line: color-mix(in srgb, var(--text) 7%, transparent);
   --chat-chip: color-mix(in srgb, var(--text) 6%, transparent);
   --chat-chip-line: color-mix(in srgb, var(--text) 8%, transparent);
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+}
+.light .chat {
+  --bg: #fff;
+  --text: #0a0a0a;
+  --chat-bubble: color-mix(in srgb, var(--text) 4%, var(--bg));
+  --chat-bubble-line: color-mix(in srgb, var(--text) 7%, transparent);
+  --chat-code: color-mix(in srgb, var(--text) 2%, var(--bg));
+  --chat-chip: var(--chat-bubble);
+  --chat-chip-line: color-mix(in srgb, var(--text) 9%, transparent);
+  --chat-composer: var(--bg);
+  --chat-composer-line: color-mix(in srgb, var(--text) 11%, transparent);
 }
 .chat [role='log'] {
   /* 13px에 20px. */
-  line-height: 1.54;
+  line-height: calc(20em / 13);
   color: var(--text2);
 }
 .md {
@@ -234,6 +252,7 @@
   width: 14px;
 }
 .tool-line-text {
+  flex: 1;
   display: flex;
   align-items: baseline;
   gap: 6px;
@@ -282,9 +301,9 @@
   margin: 0;
   max-height: 256px;
   overflow: auto;
-  padding: 8px 10px;
+  padding: 8px;
   border: 1px solid var(--chat-code-line);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--chat-code);
   font-size: 12px;
   line-height: 1.5;
@@ -356,4 +375,117 @@
   color: var(--text);
   font-family: inherit;
   resize: vertical;
+}
+
+.chat .chat-jump {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  translate: -50% 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line4);
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
+  color: var(--text);
+  box-shadow: 0 1px 3px #0002;
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+}
+.chat .chat-jump:hover {
+  background: var(--active);
+}
+.chat .chat-jump[aria-hidden='true'] {
+  opacity: 0;
+  translate: -50% 4px;
+  pointer-events: none;
+  backdrop-filter: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chat .chat-jump {
+    transition:
+      opacity 150ms ease-out,
+      translate 150ms ease-out,
+      background-color 150ms ease-out;
+  }
+}
+
+.chat .message-actions {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  margin: -4px 0 0 -5px;
+  color: var(--muted);
+}
+.chat [data-item='user'] > .message-actions {
+  margin: 8px -5px 0 0;
+  flex-direction: row-reverse;
+}
+.kr .message-actions button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: inherit;
+  border-radius: 6px;
+}
+.kr .message-actions button:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+@media (hover: hover) {
+  .chat
+    [data-item]:not(:hover, :focus-within, [data-item='answer']:last-child)
+    > .message-actions:not(:has([role='alert'])) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+.kr .history-start,
+.kr .history-load {
+  align-self: center;
+  padding: 6px 12px;
+  color: var(--text2);
+  background: var(--chat-bubble);
+  border-radius: 8px;
+}
+.kr .history-load:hover {
+  background: var(--hover);
+}
+
+.kr .tool-expand {
+  align-self: flex-start;
+  font-size: 12px;
+  color: var(--text2);
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.kr .tool-expand:hover {
+  background: var(--hover);
+}
+[data-item='tool'][data-state='failed'] [data-tool-output] {
+  color: var(--redtext);
+}
+
+[data-item='tool'][data-state='failed'] .tool-line-icon {
+  color: var(--redtext);
+  opacity: 0.7;
+}
+.tool-run-rows {
+  margin-top: 4px;
+}
+
+.chat [data-composer][data-desktop] > textarea {
+  box-sizing: border-box;
+}
+.chat [data-composer] textarea::placeholder {
+  color: color-mix(in srgb, var(--text) 56%, transparent);
+}
+.chat [data-composer][data-desktop] {
+  line-height: 20px;
 }

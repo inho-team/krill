@@ -53,6 +53,8 @@ export {
   attachAgentFiles,
   agentOptions,
   agentProviderSession,
+  olderAgentPage,
+  readToolOutput,
   clearAgentSession,
   closeAgentSession,
   createAgentSession,
@@ -163,3 +165,4 @@ export {
   type OrcaComputerState,
   type TreeElement,
 } from './computer.js'
+export { terminalChatTarget, readTerminalChat, sendTerminalChat } from './terminal-chat.js'

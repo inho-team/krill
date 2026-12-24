@@ -19,7 +19,8 @@ const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : und
 function inputText(input: unknown): string {
   if (typeof input === 'string') return input
   if (isObj(input)) {
-    for (const k of ['command', 'cmd']) if (typeof input[k] === 'string') return input[k]
+    for (const k of ['file_path', 'filePath', 'path', 'command', 'cmd'])
+      if (typeof input[k] === 'string') return input[k]
   }
   const s = JSON.stringify(input) ?? ''
   return s.length > 400 ? `${s.slice(0, 400)}…` : s
@@ -31,8 +32,12 @@ function payloadText(v: unknown): string | undefined {
   return undefined
 }
 
-const toolState = (v: unknown): 'running' | 'completed' | 'failed' =>
-  v === 'running' || v === 'failed' ? v : 'completed'
+const toolState = (v: unknown, endedAs?: unknown): NonNullable<AgentItem['tool']>['state'] =>
+  v === 'interrupted' || (v === 'failed' && endedAs === 'interrupted')
+    ? 'interrupted'
+    : v === 'running' || v === 'failed'
+      ? v
+      : 'completed'
 
 function mapMessage(base: { id: string; revision: number }, body: Obj): AgentItem {
   const blocks = Array.isArray(body.blocks) ? body.blocks.filter(isObj) : []
@@ -46,7 +51,7 @@ function mapMessage(base: { id: string; revision: number }, body: Obj): AgentIte
       result?.isError === true
         ? 'failed'
         : call
-          ? toolState(call.state ?? (result ? 'completed' : 'running'))
+          ? toolState(call.state ?? (result ? 'completed' : 'running'), call.endedAs)
           : 'completed'
     return {
       ...base,
@@ -171,7 +176,10 @@ export function mapAgentItem(raw: unknown): AgentItem {
         tool: {
           name: str(body.name) ?? '',
           input: inputText(body.input),
-          state: toolState(body.state),
+          state: toolState(body.state, body.endedAs),
+          ...(isObj(body.output) && body.output.truncated === true && typeof body.output.byteLength === 'number'
+            ? { outputBytes: body.output.byteLength }
+            : {}),
           ...(output !== undefined ? { output } : {}),
         },
       }

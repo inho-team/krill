@@ -39,7 +39,12 @@ test('에이전트 탭이 시안 수치와 같다', async ({ page }) => {
         return { radius: s.borderRadius, padding: s.padding }
       })
   expect(await style('[data-item="user"] > div')).toEqual({ radius: '14px', padding: '10px 14px' })
-  expect(await style('[data-composer]')).toEqual({ radius: '14px', padding: '12px 10px 10px 16px' })
+  expect(await style('[data-composer]')).toEqual({ radius: '14px', padding: '6px' })
+  expect(c.height).toBe(96)
+  const box = (await page.locator('[data-composer] textarea').boundingBox())!
+  expect([box.x - c.x, box.y - c.y, box.height]).toEqual([7, 7, 48])
+  const attach = (await page.locator('[data-composer] button').first().boundingBox())!
+  expect([attach.x - c.x, attach.y - c.y, attach.width, attach.height]).toEqual([7, 57, 32, 32])
 })
 
 test('넓은 표와 코드는 안에서 스크롤하고 채팅은 옆으로 밀리지 않는다', async ({ page }) => {
@@ -164,7 +169,16 @@ test('대기 메시지를 끌거나 화살표 키로 옮긴다', async ({ page }
   const order = () =>
     page.locator('[data-queued]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.queued))
   const grip = (id: string) => page.locator(`[data-queued="${id}"]`).getByRole('button', { name: '순서 바꾸기' })
-  await grip('m1').dragTo(page.locator('[data-queued="m3"]'))
+  const last = page.locator('[data-queued="m3"]')
+  // WebKit은 대상 행에 진입한 뒤 그 안에서 한 번 더 움직여야 drop을 보낸다.
+  await grip('m1').hover()
+  const box = (await last.boundingBox())!
+  await page.mouse.down()
+  const y = box.y + box.height - 10
+  await page.mouse.move(box.x + 50, y, { steps: 8 })
+  await page.mouse.move(box.x + 51, y)
+  await page.mouse.move(box.x + 52, y)
+  await page.mouse.up()
   await expect.poll(order).toEqual(['m2', 'm3', 'm1'])
   // 화면 순서는 응답보다 먼저 바뀐다. 다음 입력은 이동이 끝나고 받는다.
   await expect(grip('m3')).toBeEnabled()
@@ -183,16 +197,17 @@ test('작성창은 두 줄에서 시작해 글만큼 커지고 창의 40%에서 
   await openMember(page, 1440)
   const box = page.locator('[data-composer] textarea')
   const height = () => box.evaluate((el) => (el as HTMLElement).offsetHeight)
-  expect(await height()).toBe(42)
+  expect(await height()).toBe(48)
+  expect(await page.locator('[data-composer]').evaluate((el) => el.getBoundingClientRect().height)).toBe(96)
   // 빈 마지막 줄도 센다.
   await box.fill('하나\n둘\n셋\n')
-  expect(await height()).toBe(84)
+  expect(await height()).toBe(88)
   await expect(page.getByRole('log').locator('[data-item]').last()).toBeInViewport({ ratio: 1 })
   await box.fill('줄\n'.repeat(80))
   expect(await height()).toBe(360)
   await box.press('Enter')
   await expect(box).toHaveValue('')
-  expect(await height()).toBe(42)
+  expect(await height()).toBe(48)
 })
 
 test('채팅이 길어도 앱 화면이 밀리지 않는다', async ({ page }) => {
@@ -230,6 +245,161 @@ for (const width of [320, 360, 390])
     if (process.env.PITTER_E2E_SHOTS)
       await page.screenshot({ path: `${process.env.PITTER_E2E_SHOTS}/narrow-${width}.png` })
   })
+
+test('최신 메시지로 돌아갈 때 입력 중인 글과 포커스를 유지한다', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 540 })
+  await page.goto('/?mock=1&lang=en&chat=markdown')
+  await openMember(page, 1440)
+  const input = page.locator('[data-composer] textarea')
+  await input.fill('아직 쓰는 중')
+  const scroll = page.getByRole('log').locator('..')
+  await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(48)
+  await scroll.evaluate((el) => (el.scrollTop = 0))
+  const jump = page.getByRole('button', { name: 'Jump to latest' })
+  await expect(jump).toBeVisible()
+  await jump.click()
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue('아직 쓰는 중')
+  await expect(jump).toHaveCount(0)
+  expect(await scroll.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(1)
+})
+
+test('긴 대화에서 내 메시지를 검색하고 해당 질문으로 이동한다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en&chat=rail')
+  await openMember(page, 1440)
+  const rail = page.getByRole('group', { name: 'Your messages' })
+  await expect(rail.locator('[data-tick]')).toHaveCount(20)
+  const last = rail.locator('[data-tick="39"]')
+  await last.hover()
+  await expect(page.locator('.rail-preview')).toContainText('Answer 40')
+  await page.getByRole('button', { name: 'Search your messages' }).click()
+  const input = page.getByRole('textbox', { name: 'Search your messages' })
+  await input.fill('Question 12')
+  await input.press('Enter')
+  await expect(page.locator('[data-prompt-id="u11"]')).toBeInViewport()
+  await expect(rail.locator('[aria-current=true]')).toHaveAttribute('data-tick', '11')
+  await expect(page.getByRole('button', { name: 'Jump to latest' })).toBeVisible()
+  const view = page.locator('.transcript-viewport')
+  await view.evaluate((el) => {
+    el.style.width = '511px'
+  })
+  await expect(rail).toHaveCount(0)
+  await view.evaluate((el) => {
+    el.style.width = '512px'
+  })
+  await expect(rail).toBeVisible()
+})
+
+test('사용자 메시지의 간격을 유지하고 원문을 복사한다', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text: string) => {
+          document.body.dataset.copied = text
+        },
+      },
+    })
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/?mock=1&lang=en&chat=rail')
+  await openMember(page, 1440)
+  const row = page.locator('[data-item=user]').last()
+  await row.hover()
+  expect((await row.boundingBox())!.height).toBe(70)
+  expect((await row.locator('div').first().boundingBox())!.height).toBe(42)
+  await row.getByRole('button', { name: 'Copy message' }).click()
+  await expect(page.locator('body')).toHaveAttribute('data-copied', 'Question 40')
+  await expect(row.getByRole('button', { name: 'Copied' })).toBeVisible()
+})
+
+test('1,000턴에서 앞선 행이 늦게 커져도 읽던 질문이 1px 이내에 머문다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en&chat=history')
+  await openMember(page, 1440)
+  const row = page.locator('[data-prompt-id="u720"]')
+  const mounted = page.locator('[data-virtual-rows] > [data-index]')
+  await expect(page.locator('[data-prompt-id="u999"]')).toBeInViewport()
+  await expect(row).toHaveCount(0)
+  expect(await mounted.count()).toBeLessThan(60)
+  await page.evaluate(() => document.fonts.ready)
+  await page.locator('[data-tick="999"]').hover()
+  await page.getByRole('button', { name: 'Search your messages' }).click()
+  const search = page.getByRole('textbox', { name: 'Search your messages' })
+  await search.fill('Question 721')
+  await search.press('Enter')
+  await expect(row).toBeInViewport()
+  await expect(page.locator('[data-tick="720"]')).toHaveAttribute('aria-current', 'true')
+  await expect(page.getByRole('button', { name: 'Jump to latest' })).toBeVisible()
+  const before = (await row.boundingBox())!.y
+  await page.locator('[data-prompt-id="u718"]').evaluate(async (el) => {
+    el.style.paddingTop = '315px'
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
+  expect(Math.abs((await row.boundingBox())!.y - before)).toBeLessThanOrEqual(1)
+  await page.getByRole('button', { name: 'Jump to latest' }).click()
+  await expect(page.locator('[data-prompt-id="u999"]')).toBeInViewport()
+  await expect(row).toHaveCount(0)
+  expect(await mounted.count()).toBeLessThan(60)
+})
+
+test('이전 대화를 이어 붙이고 같은 질문의 위치와 최신 답변을 유지한다', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'IntersectionObserver', { value: undefined })
+  })
+  await page.goto('/?mock=1&lang=en&chat=paged')
+  await openMember(page, 1440)
+  const view = page.getByRole('log').locator('..')
+  const first = page.locator('[data-prompt-id=u900]')
+  await expect(page.locator('[data-prompt-id=u999]')).toBeInViewport()
+  await view.evaluate((el) => el.scrollTo(0, 0))
+  await expect(first).toBeInViewport()
+  const y = (await first.boundingBox())!.y
+  const load = page.getByRole('button', { name: 'Load earlier messages' })
+  await load.click()
+  await expect(page.locator('[data-tick="199"]')).toHaveCount(1)
+  await expect(first).toBeInViewport()
+  await expect.poll(async () => Math.abs((await first.boundingBox())!.y - y)).toBeLessThanOrEqual(1)
+  await view.evaluate((el) => el.scrollTo(0, 0))
+  await expect(page.locator('[data-prompt-id=u800]')).toBeInViewport()
+  await page.getByRole('button', { name: 'Jump to latest' }).click()
+  await expect(page.locator('[data-prompt-id=u999]')).toBeInViewport()
+})
+
+test('짧은 페이지가 이어지면 창을 채울 때까지 이전 기록을 읽는다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en&chat=shortPages')
+  await openMember(page, 1440)
+  await expect(page.locator('[data-prompt-id=u0]')).toBeInViewport()
+  await expect(page.locator('[data-prompt-id=u3]')).toBeInViewport()
+  await expect(page.locator('.history-load')).toHaveCount(0)
+})
+
+test('목록 위에서 600px 안으로 들어오면 이전 대화를 한 번만 불러온다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en&chat=paged')
+  await openMember(page, 1440)
+  await expect(page.locator('[data-prompt-id=u999]')).toBeInViewport()
+  const view = page.getByRole('log').locator('..')
+  await view.evaluate((el) => el.scrollTo(0, 900))
+  await expect(page.locator('[data-prompt-id=u906]')).toBeInViewport()
+  await expect(page.locator('[data-tick="99"]')).toHaveCount(1)
+  await view.evaluate((el) => el.scrollTo(0, 500))
+  await expect(page.locator('[data-tick="199"]')).toHaveCount(1)
+  await expect(page.locator('[data-prompt-id=u903]')).toBeInViewport()
+  await expect.poll(() => view.evaluate((el) => el.scrollTop)).toBe(15500)
+})
+
+test('중단과 실패를 구분하고 요청할 때만 잘린 도구 출력을 다시 읽는다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en&chat=outputs')
+  await openMember(page, 1440)
+  const run = page.locator('[data-item=tool-run]')
+  await expect(run).toContainText('1 interrupted')
+  await expect(run).toContainText('1 failed')
+  await run.getByRole('button').click()
+  await expect(run.locator('[data-item=tool][data-state=interrupted]')).toHaveCount(1)
+  await run.getByRole('button', { name: /report.txt/ }).click()
+  await expect(run.locator('[data-tool-output]')).toHaveText('Ready…')
+  await run.getByRole('button', { name: 'Show full output' }).click()
+  await expect(run.locator('[data-tool-output]')).toHaveText(/^Ready[a]+END$/)
+  await expect(run.getByRole('button', { name: 'Show full output' })).toHaveCount(0)
+})
 
 test('붙인 그림을 채팅에서 보고 크게 연다', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko&chat=images')

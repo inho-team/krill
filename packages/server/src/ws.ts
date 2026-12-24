@@ -16,8 +16,9 @@ import {
   type WorkflowsSnapshot,
 } from '@pitter/protocol'
 import { WebSocketServer, type WebSocket } from 'ws'
+import { terminalConversation } from './terminal-chat.js'
 import { instructions } from './assistant.js'
-import { agentPermissionModes } from '@pitter/orca-client'
+import { agentPermissionModes, olderAgentPage, readToolOutput } from '@pitter/orca-client'
 import { sendWithFiles, startSession, type HeldFiles } from './agent-files.js'
 import type { AgentRelay } from './agent-relay.js'
 import type { AgentStatusWatcher } from './agent-status.js'
@@ -242,6 +243,20 @@ export function createWsHandler(opts: WsOptions) {
 
     const handle = async (m: ClientMessage) => {
       switch (m.type) {
+        case 'terminal.chat': {
+          const { hostId, terminalId, reqId, action } = m
+          const conversation = isDaemonTerminal(terminalId)
+            ? null
+            : await terminalConversation(
+                opts.hosts.connection(hostId),
+                opts.hosts.capabilities(hostId),
+                terminalId,
+                action,
+                () => !closed && !revoked.has(ws) && ws.readyState === ws.OPEN,
+              )
+          send({ v: 1, type: 'terminal.conversation', reqId, hostId, terminalId, conversation })
+          return
+        }
         case 'terminal.open': {
           const terminalId = await opts.terminals.open(m.hostId, m.worktreeId, m.title)
           send({ v: 1, type: 'terminal.opened', reqId: m.reqId, hostId: m.hostId, terminalId })
@@ -357,6 +372,29 @@ export function createWsHandler(opts: WsOptions) {
           send({ v: 1, type: 'agent.created', reqId: a.reqId, hostId: a.hostId, sessionId })
           opts.agents.setFence(a.hostId, sessionId, fence)
           if (member) opts.teams.bindSession(member.id, { hostId: a.hostId, worktreeId: a.worktreeId, sessionId })
+          return
+        }
+        case 'agent.toolOutput': {
+          const output = capabilities.includes('agent-session.item-detail.v1')
+            ? await readToolOutput(conn, a.sessionId, a.itemId, a.revision)
+            : null
+          send({
+            v: 1,
+            type: 'agent.toolResult',
+            reqId: a.reqId,
+            hostId: a.hostId,
+            sessionId: a.sessionId,
+            itemId: a.itemId,
+            revision: a.revision,
+            output,
+          })
+          return
+        }
+        case 'agent.older': {
+          const page = await opts.agents.older(viewer, a.hostId, a.sessionId, a.cursor.epoch, () =>
+            olderAgentPage(conn, a.sessionId, a.cursor),
+          )
+          send({ v: 1, type: 'agent.olderPage', hostId: a.hostId, sessionId: a.sessionId, reqId: a.reqId, ...page })
           return
         }
         case 'agent.attach':

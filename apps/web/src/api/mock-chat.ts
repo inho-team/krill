@@ -1,7 +1,7 @@
 import type { AgentImage, AgentItem, AgentPart, AgentQueue, AgentVisual, QueuedMessage } from '@pitter/protocol'
 
 /** 화면 시험용 대화. 주소의 chat= 값으로 고른다. 없으면 시안의 견본 대화를 쓴다. */
-export type MockChat = { items: AgentItem[]; working: boolean; queue?: AgentQueue }
+export type MockChat = { paged?: number; items: AgentItem[]; working: boolean; queue?: AgentQueue }
 
 const user: AgentItem = { id: 'u1', revision: 1, kind: 'user', text: 'Show me' }
 
@@ -211,6 +211,37 @@ export function mockImage(index: number): AgentImage {
 }
 
 export function mockChat(kind: string | null): MockChat | undefined {
+  if (kind === 'outputs')
+    return {
+      working: false,
+      items: [
+        user,
+        step('err', 'Bash', 'exit 1', 'failed'),
+        { id: 'stop', revision: 1, kind: 'tool', tool: { name: 'Bash', input: 'sleep 30', state: 'interrupted' } },
+        {
+          id: 'long',
+          revision: 1,
+          kind: 'tool',
+          tool: {
+            name: 'Read',
+            input: 'report.txt',
+            state: 'completed',
+            output: '\x1b[32mReady\x1b[0m…',
+            outputBytes: 6000,
+          },
+        },
+      ],
+    }
+  if (kind === 'shortPages') return { items: mockChat('rail')!.items.slice(0, 8), working: false, paged: 2 }
+  if (kind === 'paged') return { ...mockChat('history')!, paged: 200 }
+  if (kind === 'rail' || kind === 'history')
+    return {
+      working: false,
+      items: Array.from({ length: kind === 'history' ? 1000 : 40 }, (_, index): AgentItem[] => [
+        { id: 'u' + index, kind: 'user', revision: 1, text: 'Question ' + (index + 1) },
+        { id: 'a' + index, kind: 'assistant', revision: 1, text: 'Answer ' + (index + 1) },
+      ]).flat(),
+    }
   if (kind === 'markdown')
     return { items: [user, { id: 'a1', revision: 1, kind: 'assistant', text: markdown }], working: false }
   if (kind === 'questions') return { items: questions, working: true }

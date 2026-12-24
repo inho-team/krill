@@ -1,7 +1,9 @@
+import { layoutOf, replaceNode, restoreLayout, type Layout, type Direction } from '../terminal/pane-layout.js'
 import {
   memberSession,
   type Alert,
   type AgentAnswer,
+  type AgentHistoryCursor,
   type AgentItem,
   type EmulatorDeviceSummary,
   type AgentModel,
@@ -47,12 +49,14 @@ import { useSyncExternalStore } from 'react'
 import { ApiFailure, type PitterClient } from './client.js'
 import { createDrafts, type Draft, unsaved } from './drafts.js'
 
-export type Pane = { hostId: string; terminalId: string; title: string }
+export type Pane = { worktreeId?: string; hostId: string; terminalId: string; title: string }
 export type TerminalTab = {
   id: string
   kind: 'terminal'
   panes: Pane[]
   sizes: number[]
+  layout?: Layout | undefined
+  zoomed?: boolean
   /** 폰 화면에서 보는 칸(paneKey). 넓은 화면은 모든 칸을 보인다. */
   shown?: string
 }
@@ -116,7 +120,13 @@ export type ScreenTab = { id: string; kind: 'screen'; hostId: string; title: str
 export type LogTab = { id: string; kind: 'log'; source: LogSource; title: string }
 export type Tab = TerminalTab | AgentTab | FileTab | DeviceTab | BrowserTab | SpaceTab | ScreenTab | LogTab
 /** 에이전트 칸이 보는 대화(항목은 순서대로, itemId마다 가장 큰 revision). */
-export type AgentView = { items: AgentItem[]; working: boolean; contextPercent?: number; queue?: AgentQueue }
+export type AgentView = {
+  history?: { state: 'ready' | 'loading' | 'failed'; load(): void }
+  items: AgentItem[]
+  working: boolean
+  contextPercent?: number
+  queue?: AgentQueue
+}
 export type AgentSink = { update(view: AgentView): void; ended(reason: string): void }
 export type { AnswerOutcome }
 /** 대기 중인 메시지를 다룬 결과. gone: 이미 전달됐거나 없다. changed: 그 사이 다른 곳에서 고쳤다. */
@@ -505,6 +515,9 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         set({ fits })
         break
       }
+      case 'agent.toolResult':
+      case 'agent.olderPage':
+      case 'terminal.conversation':
       case 'agent.created':
       case 'agent.optionsResult':
       case 'agent.terminalOpened':
@@ -647,13 +660,18 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       layout?.focusChanged()
       set({ activeTabId: tabId })
     },
-    attachTerminal: (hostId: string, terminalId: string, title: string) => {
+    attachTerminal: (hostId: string, terminalId: string, title: string, worktreeId?: string) => {
       const existing = findTab(hostId, terminalId)
       if (existing) {
         api.showPane(existing.id, { hostId, terminalId })
         return api.activate(existing.id)
       }
-      openTab({ id: newId('tab'), kind: 'terminal', panes: [{ hostId, terminalId, title }], sizes: [1] })
+      openTab({
+        id: newId('tab'),
+        kind: 'terminal',
+        panes: [{ hostId, terminalId, title, ...(worktreeId ? { worktreeId } : {}) }],
+        sizes: [1],
+      })
     },
     /** 워크트리에 새 터미널을 만들어 받은 id를 돌려준다. */
     createTerminal: (ref: WorktreeRef) =>
@@ -665,26 +683,41 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       }),
     openTerminal: async (ref: WorktreeRef, title: string) => {
       const terminalId = await api.createTerminal(ref)
-      api.attachTerminal(ref.hostId, terminalId, title)
+      api.attachTerminal(ref.hostId, terminalId, title, ref.worktreeId)
       void refreshTree(ref.hostId)
     },
-    splitRight: async (tabId: string) => {
+    splitRight: (tabId: string) => api.splitPane(tabId, 'right'),
+    splitPane: async (tabId: string, direction: Direction) => {
       const tab = state.tabs.find((t) => t.id === tabId)
       if (tab?.kind !== 'terminal') return
-      const last = tab.panes.at(-1)
+      const last = shownPane(tab)
       if (!last) return
-      const ref = worktreeOf(state, last.hostId, last.terminalId)
+      const ref =
+        worktreeOf(state, last.hostId, last.terminalId) ??
+        (last.worktreeId ? { hostId: last.hostId, worktreeId: last.worktreeId } : undefined)
       if (!ref) return
       const terminalId = await api.createTerminal(ref).catch(notify)
       if (!terminalId) return
       const t = state.tabs.find((x) => x.id === tabId)
-      if (t?.kind !== 'terminal') return
-      const pane: Pane = { hostId: last.hostId, terminalId, title: last.title }
-      const share = 1 / (t.panes.length + 1)
+      if (t?.kind !== 'terminal' || !t.panes.some((p) => paneKey(p) === paneKey(last))) {
+        api.attachTerminal(last.hostId, terminalId, last.title, ref.worktreeId)
+        void refreshTree(last.hostId)
+        return
+      }
+      const pane: Pane = { hostId: last.hostId, terminalId, title: last.title, worktreeId: ref.worktreeId }
+      const index = t.panes.findIndex((p) => paneKey(p) === paneKey(last))
+      const share = t.sizes[index]! / 2
       const updated: TerminalTab = {
         ...t,
         panes: [...t.panes, pane],
-        sizes: [...t.sizes.map((s) => s * (1 - share)), share],
+        sizes: [...t.sizes.map((s, i) => (i === index ? share : s)), share],
+        layout: replaceNode(layoutOf(t), last.terminalId, {
+          direction,
+          ratio: 0.5,
+          first: last.terminalId,
+          second: terminalId,
+        }),
+        zoomed: false,
         shown: paneKey(pane),
       }
       set({ tabs: state.tabs.map((x) => (x.id === tabId ? updated : x)) })
@@ -695,8 +728,14 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       set({
         tabs: state.tabs.map((t) => (t.id === tabId && t.kind === 'terminal' ? { ...t, shown: paneKey(pane) } : t)),
       }),
-    resizePanes: (tabId: string, sizes: number[]) =>
-      set({ tabs: state.tabs.map((t) => (t.id === tabId && t.kind === 'terminal' ? { ...t, sizes } : t)) }),
+    togglePaneZoom: (tabId: string) =>
+      set({
+        tabs: state.tabs.map((t) =>
+          t.id === tabId && t.kind === 'terminal' && t.panes.length > 1 ? { ...t, zoomed: !t.zoomed } : t,
+        ),
+      }),
+    resizePanes: (tabId: string, sizes: number[], layout?: Layout) =>
+      set({ tabs: state.tabs.map((t) => (t.id === tabId && t.kind === 'terminal' ? { ...t, sizes, layout } : t)) }),
     /**
      * 터미널 칸을 서버 터미널에 붙인다. 스냅샷을 받으면 화면을 지우고 다시 그린다.
      * 느린 화면으로 끊겼거나(slow-client) 기기가 다시 연결되면 스스로 다시 붙는다.
@@ -942,7 +981,17 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
           if (idx < 0) return t
           const sizes = t.sizes.filter((_, i) => i !== idx)
           const total = sizes.reduce((a, b) => a + b, 0) || 1
-          return { ...t, panes: t.panes.filter((_, i) => i !== idx), sizes: sizes.map((s) => s / total) }
+          const panes = t.panes.filter((_, i) => i !== idx)
+          return {
+            ...t,
+            panes,
+            layout: restoreLayout(
+              t.layout,
+              panes.map((p) => p.terminalId),
+            ),
+            zoomed: false,
+            sizes: sizes.map((s) => s / total),
+          }
         })
         .filter((t) => t.kind !== 'terminal' || t.panes.length > 0)
       const activeTabId = tabs.some((t) => t.id === state.activeTabId) ? state.activeTabId : tabs.at(-1)?.id
@@ -1074,10 +1123,82 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
      * 에이전트 칸을 세션 구독에 붙인다. 항목은 itemId마다 큰 revision만 남긴다.
      * 서버 WebSocket이 다시 열리거나 기기가 다시 붙으면, 구독이 끝나면(정상 끝 제외) 다시 붙는다.
      */
+    toolOutput: async (hostId: string, sessionId: string, itemId: string, revision: number) => {
+      const reqId = newId('req')
+      const timer = setTimeout(
+        () => pendingAgent.get(reqId)?.reject(new Error('도구 출력을 불러오지 못했습니다.')),
+        32000,
+      )
+      try {
+        const result = request(reqId)
+        client.send({ v: 1, type: 'agent.toolOutput', hostId, sessionId, itemId, revision, reqId })
+        const page = await result
+        if (
+          page.type !== 'agent.toolResult' ||
+          page.hostId !== hostId ||
+          page.sessionId !== sessionId ||
+          page.itemId !== itemId ||
+          page.revision !== revision
+        )
+          throw new Error('도구 실행 기록이 바뀌었습니다.')
+        return page.output
+      } finally {
+        clearTimeout(timer)
+        pendingAgent.delete(reqId)
+      }
+    },
     connectAgent: (hostId: string, sessionId: string, sink: AgentSink): AgentSession => {
       const key = paneKey({ hostId, terminalId: sessionId })
       const ref = { hostId, sessionId }
-      const items = new Map<string, AgentItem>()
+      let items = new Map<string, AgentItem>()
+      let older: AgentHistoryCursor | undefined
+      let loading: string | undefined
+      let failed = false
+      const removed = new Set<string>()
+      const load = async () => {
+        if (disposed || !older || loading || state.disconnected) return
+        const cursor = older
+        const reqId = newId('req')
+        loading = reqId
+        failed = false
+        removed.clear()
+        push()
+        const timer = setTimeout(
+          () => pendingAgent.get(reqId)?.reject(new Error('이전 대화를 불러오지 못했습니다.')),
+          32000,
+        )
+        try {
+          const result = request(reqId)
+          client.send({ v: 1, type: 'agent.older', ...ref, reqId, cursor })
+          const page = await result
+          if (disposed || loading !== reqId) return
+          if (page.type !== 'agent.olderPage' || page.hostId !== hostId || page.sessionId !== sessionId)
+            throw new Error('다른 대화의 기록입니다.')
+          // 읽는 사이에 도착한 실시간 수정과 삭제가 이전 페이지보다 우선한다.
+          const merged = new Map<string, AgentItem>()
+          for (const item of page.items) if (!removed.has(item.id)) merged.set(item.id, items.get(item.id) ?? item)
+          for (const [id, item] of items) merged.set(id, item)
+          items = merged
+          older = page.older
+        } catch {
+          if (loading === reqId) failed = true
+        } finally {
+          clearTimeout(timer)
+          pendingAgent.delete(reqId)
+          if (!disposed && loading === reqId) {
+            loading = undefined
+            removed.clear()
+            push()
+          }
+        }
+      }
+      const cancelHistory = () => {
+        if (loading) pendingAgent.get(loading)?.reject(new Error('대화가 바뀌었습니다.'))
+        loading = undefined
+        older = undefined
+        failed = false
+        removed.clear()
+      }
       let working = false
       let contextPercent: number | undefined
       let queue: AgentQueue | undefined
@@ -1088,6 +1209,14 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       const push = () =>
         sink.update({
           items: [...items.values()],
+          ...(older
+            ? {
+                history: {
+                  state: loading ? ('loading' as const) : failed ? ('failed' as const) : ('ready' as const),
+                  load: () => void load(),
+                },
+              }
+            : {}),
           working,
           ...(contextPercent !== undefined ? { contextPercent } : {}),
           ...(queue ? { queue } : {}),
@@ -1123,6 +1252,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         }
         if (!('sessionId' in m) || m.hostId !== hostId || m.sessionId !== sessionId) return
         if (m.type === 'agent.snapshot') {
+          cancelHistory()
+          older = m.older
           attaching = undefined
           clearTimeout(retryTimer)
           retry = 0
@@ -1137,12 +1268,16 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
             if (old && old.revision > i.revision) continue
             items.set(i.id, i)
           }
-          for (const id of m.removed) items.delete(id)
+          for (const id of m.removed) {
+            items.delete(id)
+            if (loading) removed.add(id)
+          }
           if (m.working !== undefined) working = m.working
           if (m.contextPercent !== undefined) contextPercent = m.contextPercent
           if (m.queue) queue = m.queue
           push()
         } else if (m.type === 'agent.ended') {
+          cancelHistory()
           sink.ended(m.reason)
           clearTimeout(retryTimer)
           attaching = undefined
@@ -1153,6 +1288,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         dispose: () => {
           if (disposed) return
           disposed = true
+          cancelHistory()
           clearTimeout(retryTimer)
           off()
           offReconnect()
@@ -1370,6 +1506,28 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
           void refreshTree(m.hostId)
         })
         .catch(notify)
+    },
+    terminalChat: async (
+      { hostId, terminalId }: Pick<Pane, 'hostId' | 'terminalId'>,
+      action: import('@pitter/protocol').TerminalChatAction,
+    ) => {
+      if (state.disconnected) throw new Error('서버 연결이 끊겼습니다.')
+      const reqId = newId('req')
+      const result = request(reqId)
+      const timer = setTimeout(
+        () => pendingAgent.get(reqId)?.reject(new Error('요청 결과를 확인하지 못했습니다. 터미널을 확인하세요.')),
+        60000,
+      )
+      try {
+        client.send({ v: 1, type: 'terminal.chat', reqId, hostId, terminalId, action })
+        const m = await result
+        if (m.type !== 'terminal.conversation' || m.hostId !== hostId || m.terminalId !== terminalId)
+          throw new Error('터미널이 일치하지 않습니다.')
+        return m.conversation
+      } finally {
+        clearTimeout(timer)
+        pendingAgent.delete(reqId)
+      }
     },
     dismissNotice: (id: string) => set({ notices: state.notices.filter((n) => n.id !== id) }),
     /** 서버 알림(원격 데스크톱이 OS 알림으로 띄운다). 구독을 푸는 함수를 돌려준다. */

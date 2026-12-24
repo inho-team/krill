@@ -1,5 +1,5 @@
 import type { AgentItem } from '@pitter/protocol'
-import { memo, useState, type ReactNode } from 'react'
+import { createContext, useContext, memo, useState, type ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
 import {
   ChevronDown,
@@ -50,7 +50,7 @@ function Line(p: {
       </span>
       {p.onToggle && (
         <ChevronDown
-          size={13}
+          size={14}
           style={{ transform: p.open ? undefined : 'rotate(-90deg)', transition: 'transform .15s' }}
         />
       )}
@@ -65,7 +65,61 @@ function Line(p: {
   )
 }
 
-export function ToolLine({ tool }: { tool: Tool }) {
+type Output = { text: string; totalBytes?: number }
+export const ToolOutputContext = createContext<((itemId: string, revision: number) => Promise<Output | null>) | null>(
+  null,
+)
+
+function ToolOutput({ tool, item }: { tool: Tool; item: AgentItem }) {
+  const read = useContext(ToolOutputContext)
+  const { t } = useI18n()
+  const [full, setFull] = useState<Output | null>(null)
+  const [state, setState] = useState<'idle' | 'loading' | 'failed'>('idle')
+  const source = full?.text ?? tool.output ?? ''
+  // 출력에 섞인 ANSI 색상과 커서 이동 명령만 제거한다.
+  // eslint-disable-next-line no-control-regex
+  const text = source.replace(/(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]|\x1b[@-Z\\-_]/g, '')
+  const clipped = !full && (text.length > 4000 || tool.outputBytes !== undefined)
+  const show = async () => {
+    if (state === 'loading') return
+    setState('loading')
+    try {
+      const remote = tool.outputBytes !== undefined && read ? await read(item.id, item.revision) : null
+      setFull(
+        remote ?? {
+          text: tool.outputBytes !== undefined ? source.replace(/…$/, '') : source,
+          ...(tool.outputBytes !== undefined ? { totalBytes: tool.outputBytes } : {}),
+        },
+      )
+      setState('idle')
+    } catch {
+      setState('failed')
+    }
+  }
+  return (
+    <>
+      <pre className="mono" data-tool-output>
+        {clipped && text.length > 4000 ? text.slice(0, 3999).replace(/[\ud800-\udbff]$/, '') + '…' : text}
+      </pre>
+      {clipped && (
+        <button type="button" className="tool-expand" disabled={state === 'loading'} onClick={() => void show()}>
+          {t('agent.toolFull')}
+        </button>
+      )}
+      {state === 'failed' && <small role="alert">{t('agent.toolLoadFailed')}</small>}
+      {full?.totalBytes !== undefined && (
+        <small>
+          {t('agent.toolPartial', {
+            shown: new TextEncoder().encode(source).length,
+            total: full.totalBytes,
+          })}
+        </small>
+      )}
+    </>
+  )
+}
+
+export function ToolLine({ tool, item }: { tool: Tool; item: AgentItem }) {
   const [open, setOpen] = useState(false)
   // 한 줄에 다 안 보이는 명령도 펼쳐 읽는다.
   const long = tool.input.length > 80 || tool.input.includes('\n')
@@ -88,7 +142,7 @@ export function ToolLine({ tool }: { tool: Tool }) {
       {open && (
         <div className="tool-detail">
           {long && <pre className="mono">{tool.input}</pre>}
-          {tool.output && <pre className="mono">{tool.output}</pre>}
+          {tool.output && <ToolOutput key={item.revision} item={item} tool={tool} />}
         </div>
       )}
     </div>
@@ -133,6 +187,7 @@ export const ToolRun = memo(
     const { t } = useI18n()
     const [open, setOpen] = useState(false)
     const tools = items.flatMap((i) => i.tool ?? [])
+    const interrupted = tools.filter((x) => x.state === 'interrupted').length
     const failed = tools.filter((x) => x.state === 'failed').length
     const now = live ? tools.findLast((x) => x.state === 'running') : undefined
     return (
@@ -147,6 +202,11 @@ export const ToolRun = memo(
             {now ? now.input || now.name : t('agent.toolRun', { count: tools.length })}
           </span>
           {now && <span className="tool-line-name">{t('agent.toolRun', { count: tools.length })}</span>}
+          {interrupted > 0 && (
+            <span className="tool-line-state" data-state="interrupted">
+              {t('agent.toolRunInterrupted', { count: interrupted })}
+            </span>
+          )}
           {failed > 0 && (
             <span className="tool-line-state" data-state="failed">
               {t('agent.toolRunFailed', { count: failed })}
@@ -157,7 +217,7 @@ export const ToolRun = memo(
           <div className="tool-run-rows">
             {items.map((i) =>
               i.tool ? (
-                <ToolLine key={i.id} tool={i.tool} />
+                <ToolLine key={i.id} tool={i.tool} item={i} />
               ) : i.kind === 'reasoning' ? (
                 <Reasoning key={i.id} text={i.text} live={false} />
               ) : null,

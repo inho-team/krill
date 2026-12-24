@@ -1,11 +1,39 @@
+import type { AgentItem } from './agent.js'
 import * as z from 'zod'
 import { HostSummary } from './hosts.js'
 
 const Size = { cols: z.number().int().min(2).max(1000), rows: z.number().int().min(1).max(500) }
 const Ref = { hostId: z.string(), terminalId: z.string() }
 
+const Binding = z.object({ sessionId: z.string().min(1), incarnation: z.string().min(1) })
+export type TerminalBinding = z.infer<typeof Binding>
+export type TerminalConversation = TerminalBinding & {
+  agent: string
+  status: 'idle' | 'working' | 'attention'
+  items?: AgentItem[]
+  limited?: boolean
+}
+const ChatAction = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('probe') }),
+  z.object({ kind: z.literal('read'), binding: Binding }),
+  z.object({
+    kind: z.literal('send'),
+    binding: Binding,
+    text: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64000)
+      .refine((text) =>
+        Array.from(text.replaceAll('\r\n', '\n')).every((c) => c === '\t' || c === '\n' || (c >= ' ' && c !== '\x7f')),
+      ),
+  }),
+])
+export type TerminalChatAction = z.infer<typeof ChatAction>
+
 /** 화면 → 서버(터미널) */
 export const terminalClientMessages = [
+  z.object({ v: z.literal(1), type: z.literal('terminal.chat'), reqId: z.string(), ...Ref, action: ChatAction }),
   z.object({
     v: z.literal(1),
     type: z.literal('terminal.open'),
@@ -34,6 +62,14 @@ export const terminalClientMessages = [
 
 /** 서버 → 화면(터미널·기기) */
 export type TerminalServerMessage =
+  | {
+      v: 1
+      type: 'terminal.conversation'
+      reqId: string
+      hostId: string
+      terminalId: string
+      conversation: TerminalConversation | null
+    }
   | { v: 1; type: 'terminal.opened'; reqId: string; hostId: string; terminalId: string }
   | { v: 1; type: 'terminal.closed'; reqId: string }
   | {
