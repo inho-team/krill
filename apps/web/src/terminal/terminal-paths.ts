@@ -35,3 +35,15 @@ export function pathInput(paths: string[], bracketed: boolean): string {
     })
     .join('')
 }
+
+/** 셸이 OSC 7로 알린 현재 폴더(`file://기기/경로`). Windows 경로는 앞의 `/`를 뗀다. */
+export function cwdFromUri(uri: string): string | undefined {
+  const url = uri.startsWith('file://') ? URL.parse(uri) : null
+  if (!url) return undefined
+  try {
+    const path = decodeURIComponent(url.pathname)
+    return /^\/[A-Za-z]:/.test(path) ? path.slice(1).replaceAll('/', '\\') : path
+  } catch {
+    return undefined
+  }
+}

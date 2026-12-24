@@ -73,6 +73,10 @@ export const QuickCommand = z.discriminatedUnion('kind', [
 ])
 export type QuickCommand = z.infer<typeof QuickCommand>
 
+/** 터미널에서 프로그램이 도는가. unknown은 기기가 알아내지 못했다는 뜻이다(없다는 뜻이 아니다). */
+export type TerminalRunning = { state: 'running' | 'idle' | 'unknown'; program?: string }
+export const RenameTerminal = z.object({ terminalId: z.string().min(1), title: z.string().max(200) })
+
 /** 그 기기에 올린 파일의 경로. */
 export type TerminalFile = { path: string }
 
@@ -95,6 +99,8 @@ export const terminalClientMessages = [
     hostId: z.string(),
     worktreeId: z.string(),
     title: z.string().optional(),
+    /** 셸을 열 폴더. 없거나 열지 못하면 워크트리 폴더다. */
+    cwd: z.string().min(1).max(4096).optional(),
   }),
   z.object({
     v: z.literal(1),
@@ -159,6 +165,8 @@ export type TerminalServerMessage =
       rows: number
       /** 데몬이 다시 시작하는 사이 출력이 빠졌다. */
       gap?: true
+      /** 셸의 현재 폴더. */
+      cwd?: string
       /** 커서 위치 같은 단말 질의에 서버 쪽이 답한다. 화면은 답하지 않는다. */
       answered?: true
     }

@@ -4,7 +4,7 @@ import { TerminalMenu } from './TerminalMenu.js'
 import { TerminalChat, useTerminalChat } from './TerminalChat.js'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { registerFileLinks } from './terminal-files.js'
-import { openTerminalLink } from './terminal-links.js'
+import { openTerminalLink, webLink } from './terminal-links.js'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
@@ -60,7 +60,10 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     selection: string
     term: Terminal
     target: typeof chat.target
+    link?: string | undefined
   }>()
+  /** 마우스 아래의 웹 주소. 우클릭 메뉴가 쓴다. */
+  const hovered = useRef<string | undefined>(undefined)
   const [adding, setAdding] = useState(false)
   if (adding && (!active || chat.open || !tab)) setAdding(false)
   const [editing, setEditing] = useState(false)
@@ -145,6 +148,11 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
   useEffect(() => {
     const el = ref.current
     if (!el) return
+    hovered.current = undefined
+    const hover = (_e: MouseEvent, uri: string) => void (hovered.current = webLink(uri))
+    const leave = () => void (hovered.current = undefined)
+    const inApp = window.pitter?.browser ? (url: string) => void store.openBrowser(url).catch(store.notify) : undefined
+    const openLink = (e: MouseEvent, uri: string) => openTerminalLink(e, uri, inApp)
     const term = new Terminal({
       fontFamily: fontRef.current.fontFamily,
       fontSize: fontRef.current.fontSize,
@@ -163,7 +171,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       // 데몬 터미널의 질의에는 데몬이 답하는데 아직 이 방식을 모른다.
       vtExtensions: { colorSchemeQuery: false, kittyKeyboard: !mobile && !terminalId.startsWith('krill:') },
       ...(!mobile ? { scrollbar: { width: 7 } } : {}),
-      linkHandler: { activate: openTerminalLink },
+      linkHandler: { activate: openLink, hover, leave },
       scrollback: 5000,
       theme: xtermTheme(lightRef.current),
     })
@@ -172,7 +180,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     muteReplies(term, () => answered)
     const fit = new FitAddon()
     term.loadAddon(fit)
-    term.loadAddon(new WebLinksAddon(openTerminalLink))
+    term.loadAddon(new WebLinksAddon(openLink, { hover, leave }))
     const clearFiles = registerFileLinks(term, store, hostId, terminalId, worktreeId)
     term.open(el)
     /** 칸에 맞는 크기를 잰다. 폰 크기로 쓰는 krill 터미널은 그 크기로 두고, 되돌릴 크기만 알린다. */
@@ -297,7 +305,8 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     const y = keyboard && rect ? rect.bottom : e.clientY
     store.showPane(tab.id, pane)
     term.focus()
-    setMenu({ x, y, term, target: chat.target, selection: term.getSelection() })
+    const link = keyboard ? undefined : hovered.current
+    setMenu({ x, y, term, target: chat.target, selection: term.getSelection(), link })
   }
   return (
     <div

@@ -43,7 +43,8 @@ import { SpacesTree, TreeMemory } from './chrome/SpacesTree.js'
 import { MachineTools } from './chrome/MachineTools.js'
 import { StatusBar } from './chrome/StatusBar.js'
 import { ContextMenu } from './chrome/ContextMenu.js'
-import { tabMenuItems, type MenuItem } from './chrome/tab-menu.js'
+import { renamable, tabMenuItems, type MenuItem } from './chrome/tab-menu.js'
+import { TabKeys } from './chrome/TabKeys.js'
 import { TabRow, tabTitle } from './chrome/TabRow.js'
 import { ConflictBar } from './git/ConflictBar.js'
 import { FileDialog, type FileTask } from './git/FileDialog.js'
@@ -157,6 +158,9 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const openSettings = (section: SettingsSection = 'general') => setSettingsAt(section)
   const usage = usePitterSettings()
   const [menuOpen, setMenuOpen] = useState(false)
+  /** 이름을 고치는 탭. */
+  const [renaming, setRenaming] = useState<string>()
+  const bells = usePitter(store, (s) => s.bells)
   const [newIn, setNewIn] = useState<RepoAt>()
   const [removing, setRemoving] = useState<WorktreeAt>()
   const [pickingDevice, setPickingDevice] = useState(false)
@@ -217,6 +221,16 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       open(...args)
       closeDrawer()
     }
+
+  const activateTab = useCallback(
+    (id: string) => {
+      const at = tabTarget(store.get(), id)
+      if (at && store.hasWorktree(at) && workspaceKey(at) !== workspaceKey(store.get().selectedWorktree))
+        store.selectWorktree(at)
+      store.activate(id)
+    },
+    [store],
+  )
 
   /** 고른 워크트리(없으면 마지막으로 고른 워크트리)에 새 터미널 탭을 연다. */
   const newTerminal = () => {
@@ -565,15 +579,22 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               background: 'var(--bg)',
             }}
           >
+            <TabKeys store={store} onActivate={activateTab} />
             <TabRow
+              bells={bells}
+              renaming={renaming}
+              onRenameStart={(id) => renamable(tabs.find((x) => x.id === id)) && setRenaming(id)}
+              onRename={(id, title) => {
+                setRenaming(undefined)
+                const tab = tabs.find((x) => x.id === id)
+                if (title !== undefined && tab?.kind === 'terminal')
+                  void store.renameTerminal(tab.panes[0]!, title).catch(store.notify)
+              }}
               onMove={store.moveTab}
               tabs={tabs}
               members={members}
               activeTabId={activeTabId}
-              onActivate={(id) => {
-                selectTarget(tabTarget(store.get(), id))
-                store.activate(id)
-              }}
+              onActivate={activateTab}
               onClose={store.leaveTab}
               onNewTab={() => setMenuOpen((o) => !o)}
               hostNames={Object.fromEntries(hosts.map((h) => [h.id, h.name]))}
@@ -610,7 +631,28 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                     },
                   )
                 }
-                if (items.length) setCtx({ items, x, y })
+                if (renamable(tab)) items.unshift({ label: t('tabs.rename'), run: () => setRenaming(id) })
+                const at = tabs.findIndex((x) => x.id === id)
+                const mac = navigator.platform.startsWith('Mac')
+                items.push(
+                  {
+                    label: t('tabs.closeOthers'),
+                    line: items.length > 0,
+                    disabled: tabs.length < 2,
+                    run: () => store.closeTabs(tabs.filter((x) => x.id !== id).map((x) => x.id)),
+                  },
+                  {
+                    label: t('tabs.closeRight'),
+                    disabled: at === tabs.length - 1,
+                    run: () => store.closeTabs(tabs.slice(at + 1).map((x) => x.id)),
+                  },
+                  {
+                    label: t('tabs.reopen'),
+                    shortcut: mac ? '⌘⇧T' : 'Ctrl+Shift+T',
+                    run: () => void store.reopenTab().catch(store.notify),
+                  },
+                )
+                setCtx({ items, x, y })
               }}
               menu={
                 menuOpen ? (

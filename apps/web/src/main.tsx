@@ -23,6 +23,7 @@ import { createPitterStore, shownPane, usePitter, type PitterStore, type Tab } f
 import { I18nProvider, pickDefaultLanguage, useI18n, type Lang } from './i18n/index.js'
 import { DevicePane } from './device/DevicePane.js'
 import { FileView } from './git/FileView.js'
+import { EndTerminalGuard } from './terminal/EndTerminalGuard.js'
 import { UnsavedGuard } from './git/UnsavedGuard.js'
 import { MobileApp } from './mobile/MobileApp.js'
 import { LogPane } from './logs/LogPane.js'
@@ -134,6 +135,7 @@ function Ready(props: { store: PitterStore; who: WhoAmI; lang: Lang; onLang(l: L
     <SettingsProvider client={props.store.client} hosts={hosts} notify={props.store.notify}>
       <Shell {...props} />
       <UnsavedGuard store={props.store} />
+      <EndTerminalGuard store={props.store} />
       {props.who.kind === 'device' && (
         <UnlockSheet unlock={props.store.client.unlock} deviceName={props.who.deviceName ?? 'Pitter'} />
       )}

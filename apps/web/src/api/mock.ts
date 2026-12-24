@@ -468,6 +468,8 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       return { id }
     },
     terminalFile: async (_h, _w, file) => ({ path: `/tmp/pitter/${file.name}` }),
+    terminalRunning: async () => ({ state: 'running', program: 'node' }),
+    renameTerminal: async () => undefined,
     speech: createMockSpeech(),
     worktrees: createMockWorktrees(trees, emit, admin),
     settings: {

@@ -178,6 +178,36 @@ export async function createTerminal(conn: OrcaConnection, worktreeId: string, t
   return { handle: r.terminal.handle }
 }
 
+const CreateTabShape = z
+  .object({ tab: z.object({ terminal: z.string().min(1), leafId: z.string().min(1) }).passthrough() })
+  .passthrough()
+const LeavesShape = z
+  .object({ terminals: z.array(z.object({ handle: z.string(), leafId: z.string().nullish() }).passthrough()) })
+  .passthrough()
+
+/**
+ * 정한 폴더에서 터미널을 연다. 페어링한 화면의 terminal.create는 cwd를 받고도 쓰지 않아 폰이 쓰는 호출로 만든다.
+ * 그 답의 핸들은 목록에 나오는 핸들과 다르므로(둘 다 같은 터미널을 가리킨다) 목록의 것을 찾아 준다.
+ */
+export async function createTerminalAt(conn: OrcaConnection, worktreeId: string, cwd: string) {
+  const worktree = `id:${worktreeId}`
+  const { tab } = await callOrca(
+    conn,
+    'session.tabs.createTerminal',
+    { worktree, cwd, activate: false, select: false, clientMutationId: randomUUID() },
+    CreateTabShape,
+  )
+  for (let i = 0; i < 10; i++) {
+    const list = { worktree, limit: 1000, includePreview: false, includeVisualLayouts: false }
+    // 이미 만들었으므로 목록을 못 읽었다고 실패로 알리지 않는다.
+    const r = await callOrca(conn, 'terminal.list', list, LeavesShape).catch(() => undefined)
+    const listed = r?.terminals.find((t) => t.leafId === tab.leafId)
+    if (listed) return { handle: listed.handle }
+    await new Promise((done) => setTimeout(done, 200))
+  }
+  return { handle: tab.terminal }
+}
+
 const SendShape = z.object({ send: z.object({ accepted: z.boolean() }).passthrough() }).passthrough()
 
 export type InputClient = { id: string; type: 'desktop' | 'mobile' }

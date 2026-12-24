@@ -306,7 +306,7 @@ export function createWsHandler(opts: WsOptions) {
           return
         }
         case 'terminal.open': {
-          const terminalId = await opts.terminals.open(m.hostId, m.worktreeId, m.title)
+          const terminalId = await opts.terminals.open(m.hostId, m.worktreeId, m.title, m.cwd)
           send({ v: 1, type: 'terminal.opened', reqId: m.reqId, hostId: m.hostId, terminalId })
           return
         }

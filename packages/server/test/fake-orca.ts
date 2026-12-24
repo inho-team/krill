@@ -56,6 +56,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     },
     quickCommands: async () => [],
     setPaneTitle: async (_c, _h, title) => title.trim() || null,
+    createTerminalAt: rec('createTerminalAt', { handle: 'term-at' }),
     closeTerminal: async () => undefined,
     sendInput: async (_c, handle, data, client) => {
       sent.push({ handle, data, client: client.type })
@@ -304,6 +305,8 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     terminalFiles: {
       image: rec('terminal.image', '/tmp/paste/a.png'),
       drop: rec('terminal.drop', '.orca/drops/1/a.txt'),
+      running: rec('terminal.running', { state: 'idle' }),
+      rename: rec('terminal.rename'),
     },
     ...over,
   }

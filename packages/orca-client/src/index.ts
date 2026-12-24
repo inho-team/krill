@@ -30,6 +30,7 @@ export {
   quickCommands,
   setPaneTitle,
   createTerminal,
+  createTerminalAt,
   listProjectGroups,
   listRepos,
   listTerminals,

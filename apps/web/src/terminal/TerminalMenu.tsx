@@ -5,6 +5,9 @@ import { quoteTargets } from './quote-targets.js'
 import { terminalQuote } from './terminal-quote.js'
 import {
   ChevronRight,
+  ExternalLink,
+  Globe,
+  Link,
   Pencil,
   Clipboard,
   Copy,
@@ -30,7 +33,7 @@ import type { useTerminalChat } from './TerminalChat.js'
 import './terminal-menu.css'
 
 type Props = {
-  point: { x: number; y: number; selection: string }
+  point: { x: number; y: number; selection: string; link?: string | undefined }
   term: Terminal
   tab: TerminalTab
   pane: Pane
@@ -58,7 +61,7 @@ export function TerminalMenu({
 }: Props) {
   const { t } = useI18n()
   const box = useRef<HTMLDivElement>(null)
-  const { x, y, selection } = point
+  const { x, y, selection, link } = point
   const [submenu, setSubmenu] = useState<'keyboard' | 'pointer' | 'quickKeys' | 'quickHover'>()
   const quick = submenu === 'quickKeys' || submenu === 'quickHover'
   const play = useRef<HTMLButtonElement>(null)
@@ -178,6 +181,15 @@ export function TerminalMenu({
         buttons.at(next)?.focus()
       }}
     >
+      {link && (
+        <>
+          {window.pitter?.browser &&
+            row(Globe, t('term.openInApp'), () => void store.openBrowser(link).catch(store.notify))}
+          {row(ExternalLink, t('term.openOutside'), () => void window.open(link, '_blank', 'noopener,noreferrer'))}
+          {row(Link, t('term.copyLink'), () => void copy(link))}
+          <hr />
+        </>
+      )}
       {row(Copy, t('agent.code.copy'), () => void copy(selection), !selection, mac ? '⌘C' : 'Ctrl+Shift+C')}
       <button
         ref={trigger}
@@ -304,7 +316,7 @@ export function TerminalMenu({
       {multi && (
         <>
           <hr />
-          {row(X, t('term.closePane'), () => store.closeTerminal(pane), chat.offline)}
+          {row(X, t('term.closePane'), () => void store.endTerminal(pane), chat.offline)}
         </>
       )}
       <hr />

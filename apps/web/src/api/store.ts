@@ -58,6 +58,7 @@ import {
 import { sessionLayout } from './session-layout.js'
 import { useSyncExternalStore } from 'react'
 import { ApiFailure, type PitterClient } from './client.js'
+import { createTabTools, type EndingTerminal } from './tab-tools.js'
 import { createDrafts, type Draft, unsaved } from './drafts.js'
 
 export type ChatIdentity = TerminalBinding & { agent: string }
@@ -253,6 +254,10 @@ export type PitterState = {
   drafts: Record<string, Draft>
   /** 저장하지 않은 글이 있는 탭을 닫거나 편집을 끝내려 해 묻는 중이다. */
   leaving?: { tabId: string; next: 'close' | 'read' } | undefined
+  /** 보지 않는 사이 벨이 울린 탭. */
+  bells: Record<string, true>
+  /** 도는 프로그램이 있어 끝낼지 묻는 터미널. */
+  ending?: EndingTerminal | undefined
   /** 열린 워크플로우 편집기. */
   editor: { workflowId: string } | null
 }
@@ -290,6 +295,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     agentsAvailable: {},
     fits: {},
     gaps: {},
+    bells: {},
     drafts: {},
     teams: [],
     members: [],
@@ -331,6 +337,10 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     if (before.tabs !== state.tabs && paneMemory.size) {
       const kept = new Set(state.tabs.flatMap((t) => (t.kind === 'terminal' ? t.panes.map(paneKey) : [])))
       for (const key of paneMemory.keys()) if (!kept.has(key)) paneMemory.delete(key)
+    }
+    if (before.activeTabId !== state.activeTabId) {
+      tabTools.visited(state.activeTabId)
+      tabTools.hush(state.activeTabId)
     }
     for (const l of listeners) l()
   }
@@ -670,6 +680,18 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     if (m.type !== 'agent.optionsResult') throw new Error('모델 목록을 확인할 수 없습니다.')
     return m
   }
+  const tabTools = createTabTools({
+    client,
+    get: () => state,
+    set,
+    refreshTree,
+    worktreeOf: (hostId, terminalId) => worktreeOf(state, hostId, terminalId),
+    createTerminal: (ref, cwd) => api.createTerminal(ref, cwd),
+    closeTerminal: (pane) => api.closeTerminal(pane),
+    openFile: (t) => void api.openFile(t, t.path, t.diff, t.at?.line),
+    openBrowser: (url) => api.openBrowser(url),
+  })
+
   const api = {
     workspaceModels: async (ref: WorktreeRef, agent: string) => (await readOptions({ ...ref, agent })).models,
 
@@ -781,12 +803,19 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       })
     },
     /** 워크트리에 새 터미널을 만들어 받은 id를 돌려준다. */
-    createTerminal: (ref: WorktreeRef) =>
+    createTerminal: (ref: WorktreeRef, cwd?: string) =>
       new Promise<string>((resolve, reject) => {
         if (state.disconnected) return reject(new Error('서버에 다시 연결하고 있습니다.'))
         const reqId = newId('req')
         pendingOpens.set(reqId, { resolve, reject })
-        client.send({ v: 1, type: 'terminal.open', reqId, hostId: ref.hostId, worktreeId: ref.worktreeId })
+        client.send({
+          v: 1,
+          type: 'terminal.open',
+          reqId,
+          hostId: ref.hostId,
+          worktreeId: ref.worktreeId,
+          ...(cwd ? { cwd } : {}),
+        })
       }),
     openTerminal: async (ref: WorktreeRef, title: string) => {
       const terminalId = await api.createTerminal(ref)
@@ -803,7 +832,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         worktreeOf(state, last.hostId, last.terminalId) ??
         (last.worktreeId ? { hostId: last.hostId, worktreeId: last.worktreeId } : undefined)
       if (!ref) return
-      const terminalId = await api.createTerminal(ref).catch(notify)
+      const terminalId = await api.createTerminal(ref, api.cwdOf(last)).catch(notify)
       if (!terminalId) return
       const t = state.tabs.find((x) => x.id === tabId)
       if (t?.kind !== 'terminal' || !t.panes.some((p) => paneKey(p) === paneKey(last))) {
@@ -919,6 +948,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     leavePane: (tabId: string, pane: Pick<Pane, 'hostId' | 'terminalId'>) => {
       const tab = state.tabs.find((t) => t.id === tabId)
       if (tab?.kind !== 'terminal' || tab.panes.length < 2) return
+      const gone = tab.panes.find((p) => paneKey(p) === paneKey(pane))
+      if (gone) api.rememberClosed({ id: newId('tab'), kind: 'terminal', panes: [gone], sizes: [1] }, state.tabs.length)
       sessions.get(paneKey(pane))?.dispose()
       set({ tabs: state.tabs.map((t) => (t === tab ? withoutPane(tab, pane) : t)) })
     },
@@ -928,7 +959,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         worktreeOf(state, pane.hostId, pane.terminalId) ??
         (pane.worktreeId ? { hostId: pane.hostId, worktreeId: pane.worktreeId } : undefined)
       if (!ref) throw new Error('이 터미널의 워크트리를 찾지 못했습니다.')
-      const terminalId = await api.createTerminal(ref)
+      const terminalId = await api.createTerminal(ref, api.cwdOf(pane))
       const old = paneKey(pane)
       const tab = state.tabs.find((t) => t.kind === 'terminal' && t.panes.some((p) => paneKey(p) === old))
       if (tab?.kind !== 'terminal') return api.attachTerminal(ref.hostId, terminalId, pane.title, ref.worktreeId)
@@ -1032,6 +1063,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
           clearTimeout(retryTimer)
           retry = 0
           sink.snapshot?.({ answered: m.answered === true, cols: m.cols, rows: m.rows })
+          if (m.cwd) api.setCwd(ref, m.cwd)
           if (m.gap && !state.gaps[key]) set({ gaps: { ...state.gaps, [key]: 'shown' } })
           sink.reset()
           sink.write(m.serialized)
@@ -1081,9 +1113,14 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     /** 출력이 빠졌다는 알림을 이 탭에서 닫는다. */
     dismissGap: (ref: Pick<Pane, 'hostId' | 'terminalId'>) =>
       set({ gaps: { ...state.gaps, [paneKey(ref)]: 'dismissed' } }),
+    /** 여러 탭을 닫는다. 저장하지 않은 글이 있는 탭은 남긴다. */
+    closeTabs: (ids: string[]) => {
+      for (const id of ids) if (!unsaved(state.drafts[id])) api.closeTab(id)
+    },
     /** 탭을 닫으면 krill 화면에서만 빠진다(orca 터미널은 그대로). 붙어 있던 칸은 detach만 보낸다. */
     closeTab: (tabId: string) => {
       const closing = state.tabs.find((t) => t.id === tabId)
+      if (closing) api.rememberClosed(closing, state.tabs.indexOf(closing))
       if (closing?.kind === 'terminal') {
         const gaps = { ...state.gaps }
         for (const p of closing.panes) {
@@ -1106,6 +1143,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       const { [tabId]: _, ...drafts } = state.drafts
       set({ tabs, drafts, ...(activeTabId ? { activeTabId } : { activeTabId: undefined }) })
     },
+    ...tabTools,
     ...createDrafts({ client, get: () => state, set, closeTab: (id) => api.closeTab(id) }),
     /** 새 브라우저 탭을 열고 그 탭으로 간다. 실패 이유는 화면이 알맞은 언어로 알린다. */
     openBrowser: async (url = 'about:blank') => {
@@ -1191,6 +1229,9 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       }
     },
     closeTerminal: (pane: Pane) => {
+      const at = state.tabs.findIndex((t) => t.kind === 'terminal' && t.panes.some((p) => paneKey(p) === paneKey(pane)))
+      api.rememberKilled(pane)
+      if (at >= 0) api.rememberClosed({ id: newId('tab'), kind: 'terminal', panes: [pane], sizes: [1] }, at)
       sessions.get(paneKey(pane))?.dispose()
       client.send({ v: 1, type: 'terminal.close', hostId: pane.hostId, terminalId: pane.terminalId })
       const tabs = state.tabs

@@ -1,4 +1,4 @@
-import type { DictationHeard, HeldFile, SpeechSetup, TerminalFile } from '@pitter/protocol'
+import type { DictationHeard, HeldFile, SpeechSetup, TerminalFile, TerminalRunning } from '@pitter/protocol'
 import type { CalendarClient, ScheduleChange, ScheduleSnapshot } from '@pitter/protocol'
 import type {
   AdminLockStatus,
@@ -294,6 +294,10 @@ export interface PitterClient {
   chatImage(hostId: string, sessionId: string, itemId: string, index: number, signal?: AbortSignal): Promise<AgentImage>
   /** 터미널에 붙일 파일을 그 기기에 올리고 경로를 받는다. */
   terminalFile(hostId: string, worktreeId: string | undefined, file: File): Promise<TerminalFile>
+  /** 끝내기 전에 도는 프로그램이 있는지 묻는다. */
+  terminalRunning(hostId: string, terminalId: string): Promise<TerminalRunning>
+  /** 터미널 이름을 바꾼다. 빈 글이면 원래 이름으로 돌아간다. */
+  renameTerminal(hostId: string, terminalId: string, title: string): Promise<void>
   /** 채팅에 붙일 파일을 서버에 맡긴다. 받은 id를 보내기에 싣는다. */
   holdFile(file: File): Promise<HeldFile>
   /** 음성 입력. 소리를 글로 바꾸는 일은 그 기기의 orca가 한다. */
@@ -772,6 +776,14 @@ export function createHttpClient(
         body: file,
         headers: { 'content-type': 'application/octet-stream' },
       }),
+    terminalRunning: (h, id) => call(`${host(h)}/terminal-running?${q({ id })}`, { signal: AbortSignal.timeout(5000) }),
+    renameTerminal: async (h, terminalId, title) => {
+      await call(`${host(h)}/terminal-title`, {
+        method: 'POST',
+        body: JSON.stringify({ terminalId, title }),
+        headers: { 'content-type': 'application/json' },
+      })
+    },
     holdFile: (file) =>
       call(`/api/v1/files?${q({ name: file.name })}`, {
         method: 'POST',

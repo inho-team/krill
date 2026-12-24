@@ -62,7 +62,34 @@ async function drop(conn: OrcaConnection, worktreeId: string, name: string, byte
   return path
 }
 
+/** orca의 닫기 확인과 같은 값. 셸 아래에 도는 프로그램이 있는지 본다. */
+const RunningShape = z.object({
+  process: z.object({
+    foregroundProcess: z.string().nullish(),
+    hasChildProcesses: z.boolean().optional(),
+    childProcessEvidence: z.string().optional(),
+    verdict: z.string().optional(),
+  }),
+})
+
+async function running(
+  conn: OrcaConnection,
+  handle: string,
+): Promise<{ state: 'running' | 'idle' | 'unknown'; program?: string }> {
+  const params = { terminal: handle, scanChildProcesses: true }
+  const { process: p } = await callOrca(conn, 'terminal.inspectProcess', params, RunningShape)
+  const seen = p.childProcessEvidence ?? (p.hasChildProcesses ? 'children' : 'no-children')
+  if (p.verdict === 'unverifiable' || seen === 'unverifiable') return { state: 'unknown' }
+  if (seen !== 'children') return { state: 'idle' }
+  return { state: 'running', ...(p.foregroundProcess ? { program: p.foregroundProcess } : {}) }
+}
+
 export const orcaTerminalFiles = {
+  running,
+  /** 탭 이름을 정한다. 빈 글이면 orca가 정한 이름으로 돌아간다. */
+  rename: async (conn: OrcaConnection, handle: string, title: string): Promise<void> => {
+    await callOrca(conn, 'terminal.rename', { terminal: handle, title: title.trim() || null }, Any)
+  },
   image,
   drop,
 }

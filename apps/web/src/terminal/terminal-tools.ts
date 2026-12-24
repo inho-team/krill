@@ -1,6 +1,6 @@
 import type { Terminal } from '@xterm/xterm'
 import { worktreeOf, type Pane, type PitterStore } from '../api/store.js'
-import { pathInput } from './terminal-paths.js'
+import { cwdFromUri, pathInput } from './terminal-paths.js'
 
 type Options = {
   term: Terminal
@@ -113,11 +113,20 @@ export function attachTools({ term, el, store, pane, replaying, send, onFont }: 
     return true
   })
 
+  const cwd = term.parser.registerOscHandler(7, (uri) => {
+    const path = cwdFromUri(uri)
+    if (path) store.setCwd(pane, path)
+    return true
+  })
+  const bell = term.onBell(() => !replaying() && store.ring(pane))
+
   return {
     pasteImage,
     dispose: () => {
       disposed = true
       osc.dispose()
+      cwd.dispose()
+      bell.dispose()
       el.removeEventListener('paste', onPaste, true)
       el.removeEventListener('dragover', onDragOver)
       el.removeEventListener('dragleave', onDragLeave)

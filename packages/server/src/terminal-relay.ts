@@ -229,6 +229,7 @@ function pickSnapshot(s: RelaySnapshot) {
     serialized: s.serialized,
     cols: s.cols,
     rows: s.rows,
+    ...(s.cwd ? { cwd: s.cwd } : {}),
     ...(s.gap ? { gap: true as const } : {}),
     ...(s.answered ? { answered: true as const } : {}),
   }

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { MenuItem } from './tab-menu.js'
 
-/** 문맥 메뉴. 터미널 끝내기·세션 닫기는 셸 exit와 같은 무게라 확인 없이 바로 보낸다. */
+/** 문맥 메뉴. */
 export function ContextMenu(p: {
   x: number
   y: number

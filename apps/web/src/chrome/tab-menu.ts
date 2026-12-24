@@ -41,6 +41,10 @@ export function tabMenuItems(store: PitterStore, tab: Tab, t: Translate, pane?: 
         current.run()
       },
     })
-  items.push({ label: t('tabs.closeTerminal'), danger: true, run: () => store.closeTerminal(target) })
+  items.push({ label: t('tabs.closeTerminal'), danger: true, run: () => void store.endTerminal(target) })
   return items
 }
+
+/** 이름은 orca에 저장한다. 데몬 터미널은 아직 바꿀 수 없다. */
+export const renamable = (tab: Tab | undefined): boolean =>
+  tab?.kind === 'terminal' && tab.panes[0]?.terminalId.startsWith('krill:') === false

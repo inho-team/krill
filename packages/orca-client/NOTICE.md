@@ -74,6 +74,8 @@ SOFTWARE.
 
 - `src/shared/terminal/protocol/input-modes/terminal-mode-reset-profiles.ts`: 터미널 초기화에 쓰는 제어 문자열(`apps/web/src/terminal/terminal-tools.ts`의 `RESET`)
 - `src/shared/file-import/drop-staging-ignore.ts`, `src/renderer/src/runtime/files/imports/runtime-file-import-client.ts`: 끌어 놓은 파일을 두는 자리와 git에서 빼는 방법(`src/terminal-files.ts`)
+- `src/shared/terminal/pty/lifecycle/pty-running-work-probe.ts`: 도는 프로그램이 있는지 가리는 기준(`src/terminal-files.ts`의 `running`)
+- `src/shared/keybindings/`: 탭 단축키의 기본값(`apps/web/src/chrome/tab-keys.ts`)
 - `src/renderer/src/components/terminal-pane/input/`의 키보드·붙여 넣기 처리: 단축키가 보내는 바이트(`apps/web/src/terminal/terminal-keys.ts`)
 
 코드를 묶지 않고 위 MIT 라이선스 아래 같은 고정 커밋의 내용을 Pitter 코드로 옮겨 적은 것이다.
