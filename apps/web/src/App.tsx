@@ -13,7 +13,7 @@ import {
 } from './api/store.js'
 import { unsaved } from './api/drafts.js'
 import { browserErrorText } from './browser/AddressBar.js'
-import { AssistantButton } from './agent/Assistant.js'
+import { DefaultBotRow } from './agent/Assistant.js'
 import { AgentsPanel } from './chrome/AgentsPanel.js'
 import { MemberDialog } from './team/MemberDialog.js'
 import { TeamDialog } from './team/TeamDialog.js'
@@ -399,11 +399,10 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 label={t('panel.closeLeft')}
                 onClose={() => hidePanel('left')}
               />
-              <AssistantButton store={store} />
               <div className="workspace-heading">
                 <h2>
                   {leftTab === 'agents' ? t('left.agents') : t('left.spaces')}{' '}
-                  <span>{leftTab === 'agents' ? members.length : hosts.length}</span>
+                  <span>{leftTab === 'agents' ? members.length + 1 : hosts.length}</span>
                 </h2>
                 {leftTab === 'agents' ? (
                   <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
@@ -447,6 +446,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               </div>
               {leftTab === 'agents' ? (
                 <AgentsPanel
+                  defaultBot={<DefaultBotRow store={store} />}
                   agents={workAgents}
                   teams={teams}
                   members={members}

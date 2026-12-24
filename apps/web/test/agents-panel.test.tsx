@@ -36,6 +36,46 @@ test('팀이 없으면 세션이 있어도 팀을 만들라고 안내한다', as
   expect(screen.getByRole('dialog', { name: 'New bot' })).toBeTruthy()
 })
 
+test('비서는 Bots 목록의 기본 Bot이고 누르면 하나뿐인 비서 대화를 연다', async () => {
+  const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
+  const store = createPitterStore(fake.client)
+  render(
+    <I18nProvider lang="en">
+      <App store={store} version="0" renderTab={() => null} />
+    </I18nProvider>,
+  )
+  await flush()
+  // 스페이스 탭에는 비서 카드를 따로 두지 않는다.
+  expect(screen.queryByRole('button', { name: /Pitter assistant/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Bots' }))
+  await act(async () => {
+    fake.emit({
+      v: 1,
+      type: 'teams.changed',
+      members: [],
+      teams: [],
+      assistant: { hostId: 'h1', sessionId: 'main', worktreeId: 'private' },
+    })
+    fake.emit({
+      v: 1,
+      type: 'agents.changed',
+      hostId: 'h1',
+      sessions: [summary({ sessionId: 'main', status: 'attention', lastMessage: 'Which space?' })],
+      available: ['codex'],
+    })
+  })
+  const row = screen.getByRole('button', { name: /Pitter assistant/ })
+  expect(within(row).getByText('Default')).toBeTruthy()
+  expect(within(row).getByText('Which space?')).toBeTruthy()
+  // 아직 되지 않는 설정과 워크플로우는 보이지 않고, 만들기 단추는 남는다.
+  expect(screen.queryByRole('button', { name: 'Bot settings' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Create a team' })).toBeTruthy()
+  fireEvent.click(row)
+  fireEvent.click(row)
+  expect(store.get().tabs.filter((x) => x.kind === 'agent')).toMatchObject([{ assistant: true, sessionId: 'main' }])
+  expect(row.getAttribute('aria-pressed')).toBe('true')
+})
+
 test('needs-you count in header', async () => {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
   const store = createPitterStore(fake.client)
@@ -56,9 +96,9 @@ test('needs-you count in header', async () => {
     })
   })
   expect(screen.getByRole('button', { name: 'Needs you 1' })).toBeTruthy()
-  // 제목 옆의 수는 세션이 아니라 팀원 수다.
+  // 제목 옆의 수는 세션이 아니라 Bot 수다. 기본 Bot은 늘 있다.
   fireEvent.click(screen.getByRole('button', { name: 'Bots' }))
-  expect(screen.getByRole('heading', { name: /^Bots 0/ })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: /^Bots 1/ })).toBeTruthy()
 })
 
 const mem = (id: string, name: string, over: Partial<Member> = {}): Member => ({
