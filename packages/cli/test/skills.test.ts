@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { run } from '../src/run.js'
@@ -10,7 +10,7 @@ test('스킬 목록과 본문을 낸다(앱이 꺼져 있어도)', async () => {
   const list = rig({ noFile: true })
   expect(await run(['skills', 'list'], list.io)).toBe(0)
   expect(list.out()).toBe(
-    'pitter-agents\npitter-browser\npitter-computer\npitter-team\npitter-terminals\npitter-tickets\npitter-workspaces\n',
+    'pitter-agents\npitter-browser\npitter-computer\npitter-team\npitter-terminals\npitter-tickets\npitter-work\npitter-workspaces\n',
   )
   const get = rig({ noFile: true })
   expect(await run(['skills', 'get', 'pitter-tickets'], get.io)).toBe(0)
@@ -105,7 +105,7 @@ test.each(['pitter-agents', 'pitter-computer', 'pitter-team', 'pitter-terminals'
   },
 )
 
-test.each(SKILLS)('%s 설치용 안내문은 본문을 불러오게 한다', (name) => {
+test.each([...SKILLS, 'pitter-work'])('%s 설치용 안내문은 본문을 불러오게 한다', (name) => {
   const stub = read(`../stubs/${name}/SKILL.md`)
   expect(stub.startsWith(`---\nname: ${name}\ndescription: `)).toBe(true)
   expect(stub).toContain(`pitter skills get ${name}\n`)
@@ -130,4 +130,49 @@ test('옛 이름으로 부른 스킬도 새 본문을 낸다', async () => {
   const r = rig({ noFile: true })
   expect(await run(['skills', 'get', 'krill-team'], r.io)).toBe(0)
   expect(r.out()).toBe(read('../src/skills/pitter-team.md'))
+})
+
+test('본문과 설치용 안내문은 짝이 맞는다(짝이 없으면 다른 기기에 줄 묶음을 만들지 못한다)', () => {
+  const bodies = readdirSync(new URL('../src/skills/', import.meta.url)).map((f) => f.replace(/\.md$/, ''))
+  const stubs = readdirSync(new URL('../stubs/', import.meta.url))
+  expect(bodies.sort()).toEqual(stubs.sort())
+})
+
+// 업무 유형과 그 유형이 요구하는 근거. 표의 줄이 빠지면 맡은 쪽이 근거 없이 끝냈다고 한다.
+const WORK = [
+  ['Investigation', 'what you could not confirm'],
+  ['Bug fix', 'The failure before the fix and the pass after it'],
+  ['Feature', 'observed where it really runs'],
+  ['Refactoring', 'pinned before the change'],
+  ['Performance', 'The baseline, the value after the change'],
+] as const
+
+test.each(WORK)('업무 안내문은 %s의 절차와 필수 근거를 낸다', (type, evidence) => {
+  const guide = read('../src/skills/pitter-work.md')
+  expect(guide).toContain(`\n## ${type}\n`)
+  const row = guide.split('\n').find((l) => l.startsWith(`| ${type} |`))
+  expect(row).toContain(evidence)
+})
+
+test('업무 안내문은 권한을 주지 않고, 근거가 없으면 끝냈다고 하지 않게 한다', () => {
+  const guide = read('../src/skills/pitter-work.md')
+  expect(guide).toContain('never gives you permission to push, merge, deploy, delete or change the scope')
+  expect(guide).toContain('only when the evidence of the work type exists')
+  // 사람을 기다리지 않는다는 원칙이 승인이 필요한 일까지 덮지 않는다.
+  const line = guide.split('\n').find((l) => l.startsWith('- **Never Block on the Human.**'))
+  expect(line).toContain('does not apply to a merge')
+  // 맡은 쪽은 사용자에게 직접 묻지 않는다.
+  expect(guide).toContain('not to the user')
+  // 명령이 없는 안내문이다. 줄 머리의 명령은 실제로 받는지 시험해야 한다.
+  expect(guide.split('\n').filter((l) => l.startsWith('pitter '))).toEqual([])
+})
+
+test('일 맡기기 스킬은 업무 유형과 근거를 작업 파일에 적고, 결과를 직접 확인하게 한다', () => {
+  const guide = read('../src/skills/pitter-team.md')
+  expect(guide).toContain('pitter skills get pitter-work')
+  expect(guide).toContain('`끝냄` is a claim')
+  expect(guide).toContain('Do not check out another branch in your own worktree')
+  expect(guide).toContain('Permission to open a pull request is not permission to merge it')
+  expect(guide).toContain("Never present your own judgment as the user's approval")
+  expect(guide).toContain('A check by the agent that wrote the change is not independent')
 })

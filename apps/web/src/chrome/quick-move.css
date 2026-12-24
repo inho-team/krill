@@ -1,0 +1,83 @@
+.kr .move-back {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: min(10vh, 80px) 24px 24px;
+  background: rgba(0, 0, 0, 0.5);
+}
+.kr .move-box {
+  width: 100%;
+  max-width: 640px;
+  max-height: min(100%, 560px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line3);
+  border-radius: 14px;
+  background: var(--menu);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+.kr .move-field {
+  flex: none;
+  padding: 12px;
+}
+.kr .move-none {
+  padding: 4px 16px 18px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.kr .move-list {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 8px 8px;
+}
+.kr .move-group {
+  padding: 10px 10px 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.kr .move-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.kr .move-item[aria-selected='true'] {
+  background: var(--hover);
+  box-shadow: inset 2px 0 var(--accent);
+  border-radius: 0 7px 7px 0;
+}
+.kr .move-title,
+.kr .move-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kr .move-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.kr .move-detail {
+  flex: 0 1 auto;
+  max-width: 55%;
+  font-size: 12px;
+  color: var(--muted);
+}
+.kr .move-kind {
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+}
+@media (pointer: coarse) {
+  .kr .move-item {
+    min-height: 44px;
+  }
+}

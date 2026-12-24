@@ -1,7 +1,9 @@
+import { router } from 'expo-router'
 import { useState } from 'react'
 import { Alert, View } from 'react-native'
 import { appVersion, useConnection } from '../src/connection/provider'
 import { t } from '../src/i18n'
+import { AwakeCard } from '../src/ui/awake'
 import { Button, Card, Fact, Screen } from '../src/ui/parts'
 import { SIZES } from '../src/ui/tokens'
 import { UpdateCheck, UpdateFact } from '../src/ui/update'
@@ -31,6 +33,9 @@ export default function Settings() {
           <UpdateFact />
         </Card>
         <UpdateCheck />
+        <AwakeCard />
+        <Button label={t('bot.manage')} onPress={() => router.push('/bots')} />
+        <Button label={t('admin.open')} onPress={() => router.push('/admin')} />
         <Button label={t('settings.unpair')} busy={busy} onPress={ask} />
       </View>
     </Screen>

@@ -1,0 +1,47 @@
+import { Directory, File, Paths } from 'expo-file-system'
+import * as Sharing from 'expo-sharing'
+import { useState } from 'react'
+import { Alert } from 'react-native'
+import type { Files } from '../connection/api'
+import { t } from '../i18n'
+import { formatSize, nameOf } from '../state/files'
+import { fileProblem } from './use-files'
+
+/** 이보다 크면 내려받기 전에 묻는다. */
+const ASK_BYTES = 20 * 1024 * 1024
+
+const confirm = (size: number) =>
+  new Promise<boolean>((done) =>
+    Alert.alert(t('file.share'), t('file.shareBig', { size: formatSize(size) }), [
+      { text: t('settings.cancel'), style: 'cancel', onPress: () => done(false) },
+      { text: t('file.continue'), onPress: () => done(true) },
+    ]),
+  )
+
+/** 파일을 폰에 내려받아 다른 앱으로 넘긴다. 앞서 내려받은 파일은 지운다. */
+export function useShare(source: Files | undefined, path: string) {
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const share = async () => {
+    if (!source || busy) return
+    setBusy(true)
+    setProblem('')
+    try {
+      if (!(await Sharing.isAvailableAsync())) return setProblem(t('file.shareNone'))
+      const size = await source.size(path)
+      if (size > ASK_BYTES && !(await confirm(size))) return
+      const dir = new Directory(Paths.cache, 'shared')
+      if (dir.exists) dir.delete()
+      dir.create()
+      const { uri, headers } = source.raw(path)
+      const saved = await File.downloadFileAsync(uri, new File(dir, nameOf(path)), { headers }).catch(() => undefined)
+      if (!saved) return setProblem(t('file.shareFailed', { detail: '' }).trim())
+      await Sharing.shareAsync(saved.uri)
+    } catch (e) {
+      setProblem(fileProblem(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return { share: () => void share(), busy, problem }
+}

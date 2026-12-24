@@ -73,6 +73,16 @@ function Host({ space }: { space: SpaceHost }) {
             {r.worktrees.map((w) => (
               <Worktree key={w.id} hostId={host.id} w={w} />
             ))}
+            {r.canAdd && (
+              <Row
+                label={t('wt.newIn', { repo: r.name })}
+                onPress={() => router.push({ pathname: '/new-worktree', params: { host: host.id, repo: r.id } })}
+              >
+                <Text color="accentText" style={{ flex: 1 }}>
+                  {t('wt.new')}
+                </Text>
+              </Row>
+            )}
           </Card>
         ))}
       </View>
