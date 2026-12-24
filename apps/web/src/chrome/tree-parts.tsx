@@ -78,7 +78,7 @@ export function Guides({ rails, last }: Guide) {
 /** 줄의 으뜸 단추에 붙인다. 접을 수 있는 줄은 `open`과 접기 이름을 함께 준다. */
 export const navRow = (level: number, fold?: { key: string; open: boolean }) => ({
   'data-nav': level,
-  ...(fold && { 'data-fold': fold.key, 'data-open': fold.open }),
+  ...(fold && { 'data-tree-fold': fold.key, 'data-open': fold.open }),
 })
 
 /** 화살표 키: 위아래로 옮기고, 오른쪽은 펼치거나 안으로, 왼쪽은 접거나 부모로 간다. */
@@ -92,7 +92,7 @@ export function treeKeyDown(e: KeyboardEvent<HTMLElement>, toggle: (key: string)
   const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-nav]')]
   const i = rows.indexOf(at)
   const level = (el: HTMLElement) => Number(el.dataset.nav)
-  const { fold, open } = at.dataset
+  const { treeFold: fold, open } = at.dataset
   let to: HTMLElement | undefined
   if (e.key === 'ArrowDown') to = rows[i + 1]
   else if (e.key === 'ArrowUp') to = rows[i - 1]
