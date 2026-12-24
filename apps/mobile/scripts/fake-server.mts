@@ -20,6 +20,7 @@ import { startPitterServer } from '../../../packages/server/src/index.js'
 import { fakeOrca } from '../../../packages/server/test/fake-orca.js'
 import { approvalItem, members, sessions, talks, teams, tickets, trees } from '../test/fixture.js'
 import { sampleFiles } from './fake-files.mjs'
+import { sampleGit } from './fake-git.mjs'
 
 const APP_PORT = 47991
 const CONTROL_PORT = 47990
@@ -202,6 +203,9 @@ fake.deps.listTerminals = async (conn) => [
 const { root: fileRoot, ...diskFiles } = sampleFiles()
 Object.assign(fake.deps.files, diskFiles)
 console.log(`시험 파일: ${fileRoot}`)
+// 그 폴더를 저장소로 만들어 변경과 커밋을 진짜 git으로 답한다.
+const { failPush, ...diskGit } = sampleGit(fileRoot)
+Object.assign(fake.deps.git, diskGit)
 
 const server = await startPitterServer({
   dataDir: mkdtempSync(join(tmpdir(), 'pitter-fake-')),
@@ -322,6 +326,9 @@ const actions = new Map<string, () => unknown>(
       settle()
     },
     mute: () => ({ mute: (mute = !mute) }),
+    /** push가 거절되게 하거나 되돌린다. */
+    pushfail: () => failPush(true),
+    pushok: () => failPush(false),
     /** 앱이 붙는 포트를 닫고 다시 연다. */
     cut: () => call('PATCH', '/remote', { enabled: false }),
     join: () => call('PATCH', '/remote', { enabled: true }),

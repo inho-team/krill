@@ -5,6 +5,10 @@ import {
   type FileEntry,
   type FoundFiles,
   type FoundText,
+  type GitAction,
+  type GitActionResult,
+  type GitDiff,
+  type GitStatus,
   type TextPage,
   type TreeRepo,
   type WhoAmI,
@@ -24,6 +28,8 @@ export class RequestFailed extends Error {
     readonly reason: Failure,
     /** 서버가 준 설명. 토큰과 코드는 들어 있지 않다. */
     readonly detail?: string,
+    /** 서버가 준 오류 이름. outcome_unknown이면 처리됐는지 모른다. */
+    readonly code?: string,
   ) {
     super(detail ?? reason)
   }
@@ -63,7 +69,7 @@ async function call(
     // 다른 서버나 중간 장비가 준 401에는 토큰을 지우지 않는다.
     if (r.status === 401 && error?.code === 'unauthorized') throw new RequestFailed('revoked')
     if (r.status === 403 && error?.code === 'forbidden') throw new RequestFailed('cloudflare', error.message)
-    if (typeof error?.code === 'string') throw new RequestFailed('refused', error.message)
+    if (typeof error?.code === 'string') throw new RequestFailed('refused', error.message, error.code)
     throw new RequestFailed('unreachable')
   } catch (e) {
     throw e instanceof RequestFailed ? e : new RequestFailed('unreachable')
@@ -159,3 +165,37 @@ export function files(doFetch: Fetch, c: Credentials, at: FilePlace) {
   }
 }
 export type Files = ReturnType<typeof files>
+
+/** 커밋, pull, push는 원격을 기다린다. */
+const GIT_MS = 120_000
+
+/** 워크트리의 변경을 보고 커밋한다. */
+export function git(doFetch: Fetch, c: Credentials, at: FilePlace) {
+  const base = `/api/v1/hosts/${encodeURIComponent(at.hostId)}/git`
+  const query = (q: Record<string, string>) =>
+    Object.entries({ worktree: at.worktreeId, ...q })
+      .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+      .join('&')
+  const get = async <T>(url: string, key: string, signal?: AbortSignal) => {
+    const v = await call(doFetch, c.origin, url, { token: c.token, signal, timeoutMs: FIND_MS })
+    if (typeof v !== 'object' || v === null || !(key in v)) throw new RequestFailed('refused')
+    return v as T
+  }
+  return {
+    status: (signal?: AbortSignal) => get<GitStatus>(`${base}/status?${query({})}`, 'changes', signal),
+    diff: (path: string, staged: boolean, signal?: AbortSignal) =>
+      get<GitDiff>(`${base}/diff?${query({ path, ...(staged ? { staged: '1' } : {}) })}`, 'kind', signal),
+    /** 바꾸는 요청은 다시 보내지 않는다. */
+    act: async (action: GitAction): Promise<GitActionResult> => {
+      const body = { worktree: at.worktreeId, action }
+      const v = await call(doFetch, c.origin, `${base}/action`, {
+        method: 'POST',
+        token: c.token,
+        body,
+        timeoutMs: GIT_MS,
+      })
+      return v as GitActionResult
+    },
+  }
+}
+export type Git = ReturnType<typeof git>
