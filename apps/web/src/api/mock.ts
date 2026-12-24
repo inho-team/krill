@@ -408,6 +408,39 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
   function catalog(id: string) {
     if (!catalogs.has(id))
       catalogs.set(id, {
+        permissions: {
+          page: 'permissions',
+          items: [
+            { id: 'accessibility', name: 'accessibility', state: 'ready' },
+            { id: 'screenshots', name: 'screenshots', state: 'missing' },
+          ],
+        },
+        emulator: {
+          page: 'emulator',
+          items: [
+            { id: 'ios', name: 'simctl', state: 'ready' },
+            { id: 'serve', name: 'serve-sim', state: 'ready' },
+            { id: 'android', name: 'Android SDK', state: 'missing' },
+          ],
+        },
+        integrations: {
+          page: 'integrations',
+          items: [
+            {
+              id: 'linear',
+              name: 'Linear',
+              state: 'configured',
+              choices: [
+                { id: 'a', name: 'Studio' },
+                { id: 'b', name: 'Demo' },
+              ],
+              selected: 'a',
+            },
+            { id: 'jira', name: 'Jira', state: 'unconfigured', choices: [], selected: null },
+            { id: 'bitbucket', name: 'Bitbucket', state: 'unconfigured', choices: [], selected: null },
+          ],
+        },
+        links: { page: 'links', items: [{ name: 'Review bot', id: 'bot', createdAt: '2026-11-10T03:00:00Z' }] },
         plugins: {
           page: 'plugins',
           items: [{ id: 'one', name: 'Markdown', publisher: 'Demo', version: '1.0', status: 'running', locked: false }],
@@ -614,6 +647,8 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
                 plugin: 'plugins',
                 schedule: 'automations',
                 organization: 'account',
+                selectService: 'integrations',
+                stopLink: 'links',
                 connect: 'ssh',
                 agent: 'mcp',
                 shared: 'mcp',
@@ -627,6 +662,8 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         }
         if (a.page === 'plugins' && e.kind === 'plugin') a.items[0]!.status = e.enabled ? 'running' : 'disabled'
         if (a.page === 'ssh') a.items[0]!.connected = true
+        if (a.page === 'links' && e.kind === 'stopLink') a.items = a.items.filter((i) => i.id !== e.id)
+        if (a.page === 'integrations' && e.kind === 'selectService') a.items[0]!.selected = e.id
         if (a.page === 'account' && e.kind === 'organization') a.current = e.id
         if (a.page === 'automations' && e.kind === 'schedule') a.items[0]!.enabled = e.enabled
         if (a.page === 'mcp') {

@@ -109,7 +109,13 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
         {pending?.id === i.id ? (
           <div className="cleanup-actions" role="alert">
             <strong>{pending.action}</strong>
-            {t(pending.edit.kind === 'remove' ? 'settings.toolRemove' : 'settings.toolConfirm')}
+            {t(
+              pending.edit.kind === 'stopLink'
+                ? 'settings.stopWarning'
+                : pending.edit.kind === 'remove'
+                  ? 'settings.toolRemove'
+                  : 'settings.toolConfirm',
+            )}
             <button autoFocus disabled={busy} onClick={() => ask(undefined)}>
               {t('settings.quickCancel')}
             </button>
@@ -140,6 +146,10 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
       )}
       {data.page === 'plugins' && <p>{t('settings.toolConsent')}</p>}
       {data.page === 'mcp' && <p>{t('settings.toolFiles')}</p>}
+      {data.page === 'links' && <p>{t('settings.linkScope')}</p>}
+      {data.page === 'permissions' && <p>{t('settings.permissionInfo')}</p>}
+      {data.page === 'emulator' && <p>{t('settings.emulatorInfo')}</p>}
+      {data.page === 'integrations' && <p>{t('settings.servicesInfo')}</p>}
       {data.page === 'profiles' && (
         <>
           <p>{t('settings.toolManaged')}</p>
@@ -182,6 +192,64 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
       </div>
       {!filtered.length && <p>{t(data.items.length ? 'settings.quickNone' : 'settings.toolEmpty')}</p>}
       <div className="prefs-list">
+        {(data.page === 'permissions' || data.page === 'emulator') &&
+          data.items.map((i) =>
+            row(
+              {
+                ...i,
+                name:
+                  i.id === 'accessibility'
+                    ? t('settings.accessibility')
+                    : i.id === 'screenshots'
+                      ? t('settings.screenshots')
+                      : i.name,
+              },
+              null,
+              <small>{t(`settings.check.${i.state}`)}</small>,
+            ),
+          )}
+        {data.page === 'links' &&
+          data.items.map((i) =>
+            row(
+              i,
+              new Date(i.createdAt).toLocaleDateString(lang),
+              button({ kind: 'stopLink', id: i.id, createdAt: i.createdAt }, t('settings.stopLink')),
+            ),
+          )}
+        {data.page === 'integrations' &&
+          data.items.map((i) =>
+            row(
+              i,
+              t(`settings.check.${i.state}`),
+              i.choices.length > 0 && (
+                <select
+                  aria-label={i.name}
+                  disabled={busy || !!pending || i.state !== 'configured'}
+                  value={i.selected ?? ''}
+                  onChange={(e) => {
+                    const choice = i.choices.find((c) => c.id === e.target.value)
+                    if (choice && (i.id === 'linear' || i.id === 'jira'))
+                      ask({
+                        id: i.id,
+                        action: choice.name,
+                        edit: { kind: 'selectService', service: i.id, id: choice.id },
+                      })
+                  }}
+                >
+                  {!i.choices.some((c) => c.id === i.selected) && (
+                    <option disabled value={i.selected ?? ''}>
+                      {i.selected === 'all' ? t('settings.quickAll') : t('settings.chooseService')}
+                    </option>
+                  )}
+                  {i.choices.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              ),
+            ),
+          )}
         {data.page === 'profiles' &&
           data.items.map((i) =>
             row(

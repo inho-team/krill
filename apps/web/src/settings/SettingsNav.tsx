@@ -46,6 +46,10 @@ const pages = {
   shortcuts: { icon: KeyboardIcon, items: ['closeDialog', 'breakLine'] },
   ai: { icon: AgentIcon, items: ['alert80', 'handoff', 'stopAt50'] },
   profiles: { icon: MonitorIcon, items: ['newProfile'] },
+  permissions: { icon: MonitorIcon, items: ['accessibility', 'screenshots'] },
+  emulator: { icon: MonitorIcon, items: ['emulatorTools'] },
+  links: { icon: PlugIcon, items: ['stopLink'] },
+  integrations: { icon: PlugIcon, items: ['servicesList'] },
   plugins: { icon: PlugIcon, items: ['toolEnable'] },
   mcp: { icon: WrenchIcon, items: ['sharedProcess'] },
   automations: { icon: LayersIcon, items: ['toolPause', 'toolResume'] },
@@ -85,7 +89,10 @@ export type SettingsSection = keyof typeof pages
 const groups = [
   ['app', ['general', 'notifications']],
   ['workspace', ['conversation', 'terminal', 'quick', 'editor', 'review', 'shortcuts']],
-  ['tools', ['plugins', 'mcp', 'profiles', 'automations', 'ssh', 'account']],
+  [
+    'tools',
+    ['plugins', 'mcp', 'profiles', 'automations', 'ssh', 'account', 'integrations', 'links', 'permissions', 'emulator'],
+  ],
   ['connections', ['ai', 'launch', 'projects', 'cleanup', 'dictation', 'hostOptions', 'daemons']],
 ] as const
 

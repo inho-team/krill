@@ -1,5 +1,16 @@
 import * as z from 'zod'
-export const ToolPage = z.enum(['profiles', 'plugins', 'ssh', 'automations', 'account', 'mcp'])
+export const ToolPage = z.enum([
+  'integrations',
+  'permissions',
+  'emulator',
+  'links',
+  'profiles',
+  'plugins',
+  'ssh',
+  'automations',
+  'account',
+  'mcp',
+])
 export type ToolPage = z.infer<typeof ToolPage>
 export const McpAgent = z.enum([
   'claude',
@@ -17,6 +28,8 @@ const id = z.string().min(1).max(512)
 const enabled = z.boolean()
 const generation = z.number().int().positive()
 export const ToolChange = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('selectService'), service: z.enum(['linear', 'jira']), id }),
+  z.strictObject({ kind: z.literal('stopLink'), id, createdAt: z.string() }),
   z.strictObject({ kind: z.literal('create'), label: z.string().trim().min(1).max(80) }),
   z.strictObject({ kind: z.literal('remove'), id, label: z.string() }),
   z.strictObject({ kind: z.literal('plugin'), id, version: z.string(), enabled }),
@@ -29,6 +42,16 @@ export const ToolChange = z.discriminatedUnion('kind', [
 export type ToolChange = z.infer<typeof ToolChange>
 type Named = { id: string; name: string }
 export type ToolData =
+  | { page: 'permissions' | 'emulator'; items: (Named & { state: 'ready' | 'missing' | 'unsupported' | 'locked' })[] }
+  | {
+      page: 'integrations'
+      items: (Named & {
+        state: 'configured' | 'unconfigured' | 'unavailable' | 'credentialError'
+        choices: Named[]
+        selected: string | null
+      })[]
+    }
+  | { page: 'links'; items: (Named & { createdAt: string })[] }
   | { page: 'profiles'; items: (Named & { scope: 'default' | 'isolated' | 'imported'; managed: boolean })[] }
   | { page: 'plugins'; items: (Named & { publisher: string; version: string; status: string; locked: boolean })[] }
   | { page: 'ssh'; items: (Named & { connected: boolean; generation: number })[] }

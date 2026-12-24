@@ -31,8 +31,145 @@ async function readSchedules(conn: OrcaConnection) {
     items: data.automations.map((a) => ({ ...a, locked: !owners.has(a.id) || owners.get(a.id)?.kind === 'orphan' })),
   }
 }
+type Service = Extract<ToolData, { page: 'integrations' }>['items'][number]
+async function service(conn: OrcaConnection, id: 'linear' | 'jira' | 'bitbucket'): Promise<Service> {
+  const basic = {
+    id,
+    name: { linear: 'Linear', jira: 'Jira', bitbucket: 'Bitbucket' }[id],
+    choices: [],
+    selected: null,
+  }
+  try {
+    if (id === 'bitbucket') {
+      const { configured } = await callOrca(conn, 'bitbucket.status', undefined, z.object({ configured: bool }))
+      return { ...basic, state: configured ? 'configured' : 'unconfigured' }
+    }
+    const shape = { connected: bool, credentialError: str.optional() }
+    if (id === 'linear') {
+      const d = await callOrca(
+        conn,
+        'linear.status',
+        undefined,
+        z.object({
+          ...shape,
+          workspaces: z.array(z.object({ id: str, organizationName: str })).optional(),
+          selectedWorkspaceId: str.nullish(),
+          activeWorkspaceId: str.nullish(),
+        }),
+      )
+      return {
+        ...basic,
+        state: d.credentialError ? 'credentialError' : d.connected ? 'configured' : 'unconfigured',
+        selected: d.selectedWorkspaceId ?? d.activeWorkspaceId ?? null,
+        choices: (d.workspaces ?? []).map((w) => ({ id: w.id, name: w.organizationName })),
+      }
+    }
+    const d = await callOrca(
+      conn,
+      'jira.readStatus',
+      undefined,
+      z.object({
+        ...shape,
+        sites: z.array(z.object({ id: str, siteUrl: str })).optional(),
+        selectedSiteId: str.nullish(),
+        activeSiteId: str.nullish(),
+      }),
+    )
+    return {
+      ...basic,
+      state: d.credentialError ? 'credentialError' : d.connected ? 'configured' : 'unconfigured',
+      selected: d.selectedSiteId ?? d.activeSiteId ?? null,
+      choices: (d.sites ?? []).map((s) => ({ id: s.id, name: new URL(s.siteUrl).hostname })),
+    }
+  } catch {
+    return { ...basic, state: 'unavailable' }
+  }
+}
 async function get(conn: OrcaConnection, page: ToolPage): Promise<ToolData> {
   switch (page) {
+    case 'integrations':
+      return {
+        page,
+        items: await Promise.all([service(conn, 'linear'), service(conn, 'jira'), service(conn, 'bitbucket')]),
+      }
+    case 'permissions': {
+      const d = await callOrca(
+        conn,
+        'computer.permissionsStatus',
+        {},
+        z.object({
+          sessionLocked: bool.optional(),
+          permissions: z.array(
+            z.object({
+              id: z.enum(['accessibility', 'screenshots']),
+              status: z.enum(['granted', 'not-granted', 'unsupported']),
+            }),
+          ),
+        }),
+      )
+      return {
+        page,
+        items: d.permissions.map((p) => ({
+          id: p.id,
+          name: p.id,
+          state: d.sessionLocked
+            ? 'locked'
+            : p.status === 'granted'
+              ? 'ready'
+              : p.status === 'unsupported'
+                ? 'unsupported'
+                : 'missing',
+        })),
+      }
+    }
+    case 'emulator': {
+      const test = z.object({ ok: bool })
+      const d = await callOrca(
+        conn,
+        'emulator.availability',
+        {},
+        z.object({
+          platform: str,
+          simctl: test,
+          serveSim: test,
+          android: z.object({ sdkFound: bool }),
+          devices: z.array(z.object({ name: str, runtime: str, isAvailable: bool })),
+        }),
+      )
+      return {
+        page,
+        items: [
+          {
+            id: 'ios',
+            name: 'simctl',
+            state: d.platform !== 'darwin' ? 'unsupported' : d.simctl.ok ? 'ready' : 'missing',
+          },
+          {
+            id: 'serve',
+            name: 'serve-sim',
+            state: d.platform !== 'darwin' ? 'unsupported' : d.serveSim.ok ? 'ready' : 'missing',
+          },
+          { id: 'android', name: 'Android SDK', state: d.android.sdkFound ? 'ready' : 'missing' },
+          ...d.devices.map((v, i) => ({
+            id: 'device' + i,
+            name: v.name + ' · ' + v.runtime,
+            state: v.isAvailable ? ('ready' as const) : ('missing' as const),
+          })),
+        ],
+      }
+    }
+    case 'links': {
+      const d = await callOrca(
+        conn,
+        'bots.share.status',
+        {},
+        z.object({
+          status: z.literal('ok'),
+          value: z.array(z.object({ ...named, displayName: str.optional(), createdAt: str })),
+        }),
+      )
+      return { page, items: d.value.map((v) => ({ id: v.id, name: v.displayName ?? v.name, createdAt: v.createdAt })) }
+    }
     case 'profiles': {
       const { profiles } = await callOrca(
         conn,
@@ -152,6 +289,25 @@ function check(ok: unknown): asserts ok {
 async function change(conn: OrcaConnection, input: ToolChange): Promise<ToolData> {
   const edit = ToolChange.parse(input)
   switch (edit.kind) {
+    case 'selectService': {
+      const s = await service(conn, edit.service)
+      check(s.state === 'configured' && s.selected !== edit.id && s.choices.some((c) => c.id === edit.id))
+      if (edit.service === 'linear')
+        await callOrca(conn, 'linear.selectWorkspace', { workspaceId: edit.id }, z.unknown())
+      else await callOrca(conn, 'jira.selectSite', { siteId: edit.id }, z.unknown())
+      return get(conn, 'integrations')
+    }
+    case 'stopLink': {
+      const d = await get(conn, 'links')
+      check(d.page === 'links' && d.items.some((i) => i.id === edit.id && i.createdAt === edit.createdAt))
+      await callOrca(
+        conn,
+        'bots.share.stop',
+        { shareId: edit.id },
+        z.object({ status: z.literal('ok'), value: z.literal(true) }),
+      )
+      return get(conn, 'links')
+    }
     case 'create': {
       await callOrca(
         conn,
