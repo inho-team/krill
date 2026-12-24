@@ -113,6 +113,8 @@ export function Screen({
           contentContainerStyle={[side, COLUMN, { paddingBottom: SIZES['space.8'] }]}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
+          // 글 칸 아래의 단추를 보려고 내리면 자판이 내려간다.
+          keyboardDismissMode="on-drag"
         >
           {linked && !back && <UpdateNotice />}
           {linked && <ConnectionBanner />}
@@ -327,6 +329,16 @@ export const openTerminal = (hostId: string, terminalId: string) =>
 
 export const openFiles = (hostId: string, worktreeId: string, path = '') =>
   router.push({ pathname: '/files/[host]/[id]', params: { host: hostId, id: worktreeId, path } })
+
+export const openChanges = (hostId: string, worktreeId: string) =>
+  router.push({ pathname: '/changes/[host]/[id]', params: { host: hostId, id: worktreeId } })
+
+/** staged면 커밋에 담은 쪽을 비교한다. */
+export const openDiff = (hostId: string, worktreeId: string, path: string, staged: boolean) =>
+  router.push({
+    pathname: '/diff/[host]/[id]',
+    params: { host: hostId, id: worktreeId, path, staged: staged ? '1' : '' },
+  })
 
 /** line을 주면 그 줄을 고른 채로 연다. */
 export const openFile = (hostId: string, worktreeId: string, path: string, line?: number) =>

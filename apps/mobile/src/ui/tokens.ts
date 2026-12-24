@@ -24,6 +24,8 @@ const dark = {
   codeNumber: '#e8c468',
   codeCall: '#8fb4ff',
   codeComment: '#8d939d',
+  diffAdd: '#10271a',
+  diffDel: '#331715',
 }
 export type Palette = typeof dark
 
@@ -52,6 +54,8 @@ const light: Palette = {
   codeNumber: '#7a5200',
   codeCall: '#2d5bc9',
   codeComment: '#5c626b',
+  diffAdd: '#e3f5ea',
+  diffDel: '#fdeae8',
 }
 
 export const PALETTES = { dark, light }
@@ -82,6 +86,8 @@ export const COLOR_NAMES: Record<keyof Palette, string> = {
   codeNumber: 'code.number',
   codeCall: 'code.call',
   codeComment: 'code.comment',
+  diffAdd: 'diff.add.bg',
+  diffDel: 'diff.del.bg',
 }
 
 export const SIZES = {
