@@ -11,7 +11,9 @@ import { HistoryDialog } from './HistoryDialog.js'
 import { ImportDialog } from './ImportDialog.js'
 import { NewTabPage } from './NewTabPage.js'
 import { PageAskBar } from './PageAskBar.js'
+import { PasswordsDialog } from './PasswordsDialog.js'
 import { ProfilesDialog, profileName } from './ProfilesDialog.js'
+import { SaveLoginBar, useSaveOffer } from './SaveLoginBar.js'
 import { SiteSettings } from './SiteSettings.js'
 import { usePick } from './usePick.js'
 import { usePlacedPage } from './usePlacedPage.js'
@@ -72,6 +74,9 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
   const profiles = usePitter(store, (s) => s.browserProfiles)
   const [managing, setManaging] = useState(false)
   const [importing, setImporting] = useState(false)
+  const passwords = window.pitter?.passwords
+  const [vault, setVault] = useState(false)
+  const offer = useSaveOffer(passwords, pageId)
   const place = managing ? placeOf(store.get()) : undefined
   const pages = usePitter(store, (s) => s.browserPages)
   /** 마우스를 올린 링크. */
@@ -84,6 +89,10 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
       setLink('')
     }
   }, [active, pageId])
+  useEffect(() => {
+    if (!active) return
+    return passwords?.onUnfilled((id) => id === pageId && store.notify(new Error(t('passwords.unfilled'))))
+  }, [active, pageId, passwords, store, t])
   const act = (a: BrowserAct) => void api.act(pageId, a).catch(tell)
   const open = (key: 'find' | 'address' | 'history' | 'pick' | 'copy') => {
     if (key === 'pick' || key === 'copy') return pick.start(key === 'pick' ? 'note' : 'copy')
@@ -186,6 +195,7 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
           onProfile={(id) => void api.switchProfile(pageId, id).catch(tell)}
           onProfiles={() => setManaging(true)}
           onImport={() => setImporting(true)}
+          {...(passwords ? { onPasswords: () => setVault(true) } : {})}
           onSearch={(engine) => void api.setSearch(engine).catch(tell)}
         />
       </AddressBar>
@@ -206,6 +216,12 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
         </div>
       )}
       {page.prompt && <PageAskBar key={page.prompt.id} ask={page.prompt} act={act} />}
+      {offer && passwords && (
+        <SaveLoginBar key={offer.id} api={passwords} offer={offer} onFail={(text) => store.notify(new Error(text))} />
+      )}
+      {vault && passwords && (
+        <PasswordsDialog api={passwords} profiles={profiles} profile={page.profile} onClose={() => setVault(false)} />
+      )}
       {settings && <SiteSettings api={api} url={page.url} profile={page.profile} onClose={() => setSettings(false)} />}
       {managing && (
         <ProfilesDialog

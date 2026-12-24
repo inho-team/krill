@@ -25,6 +25,8 @@ import {
   type BrowserSnapshot,
   type BrowserSpaceView,
   type LogLevel,
+  type PasswordMerge,
+  type PasswordRow,
 } from '@pitter/protocol'
 import { BrowserHistory } from './browser-history.js'
 import { BrowserError, isAllowedRequest, parseAddress, parseTyped } from './browser-url.js'
@@ -64,6 +66,8 @@ export interface BrowserHost {
   clearData(profile?: string): Promise<void>
   /** 쿠키를 프로필에 넣고 넣은 수를 준다. 같은 자리의 것은 덮는다. */
   addCookies(cookies: ImportedCookie[], profile?: string): Promise<number>
+  /** 비밀번호를 프로필에 넣는다. 이 앱이 비밀번호를 저장하지 않으면 undefined다. */
+  addPasswords(rows: PasswordRow[], profile?: string): Promise<PasswordMerge | undefined>
   /** 프로필과 저장한 로그인을 없앤다. 페이지를 모두 닫은 뒤 부른다. */
   dropProfile(profile: string): Promise<void>
   download(id: string, a: Exclude<BrowserDownloadAct, 'clear'>): void
@@ -464,6 +468,12 @@ export class BrowserService extends EventEmitter {
     if (profile === DEFAULT_PROFILE) return this.host().addCookies(cookies)
     this.knownProfile(profile)
     return this.host().addCookies(cookies, profile)
+  }
+
+  addPasswords(rows: PasswordRow[], profile: string): Promise<PasswordMerge | undefined> {
+    if (profile === DEFAULT_PROFILE) return this.host().addPasswords(rows)
+    this.knownProfile(profile)
+    return this.host().addPasswords(rows, profile)
   }
 
   openMine(address: string, at: BrowserPlace = {}): BrowserPage {

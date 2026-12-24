@@ -18,7 +18,7 @@ type Row = Omit<ImportedCookie, 'value'> & { value: string | (() => string | und
 
 const SAME_SITE = ['no_restriction', 'lax', 'strict'] as const
 const sameSiteOf = (n: unknown): NonNullable<ImportedCookie['sameSite']> => SAME_SITE[Number(n ?? -1)] ?? 'unspecified'
-const columnsOf = (db: DatabaseSync, table: string) =>
+export const columnsOf = (db: DatabaseSync, table: string) =>
   new Set(
     db
       .prepare(`PRAGMA table_info(${table})`)

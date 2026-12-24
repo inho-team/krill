@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import type { PasswordMerge } from './passwords.js'
 
 /** 내 브라우저 탭 하나. id는 `me-p1`처럼 공간과 번호로 만들고 번호는 다시 쓰지 않는다. */
 export type BrowserPage = {
@@ -224,17 +225,19 @@ export const BrowserImport = z
     into: IMPORT_INTO,
     cookies: z.boolean(),
     history: z.boolean(),
+    passwords: z.boolean().optional(),
     sites: z.array(z.string().min(1).max(253)).min(1).max(1000).optional(),
   })
   .strict()
 export type BrowserImport = z.infer<typeof BrowserImport>
 /** 다른 도구가 내보낸 쿠키 JSON 파일의 글. */
 export const BrowserImportFile = z.object({ text: z.string(), into: IMPORT_INTO }).strict()
-/** no_access: macOS가 막음. no_key: 키체인에서 키를 받지 못함. busy: 그 브라우저가 계속 쓰는 중. empty: 자료가 없음. */
-export type BrowserImportFail = 'no_access' | 'no_key' | 'busy' | 'empty' | 'unreadable' | 'bad_file'
+/** no_access: macOS가 막음. no_key: 키체인에서 키를 받지 못함. busy: 그 브라우저가 계속 쓰는 중. empty: 자료가 없음. no_store: 이 앱은 비밀번호를 저장하지 않음. */
+export type BrowserImportFail = 'no_access' | 'no_key' | 'busy' | 'empty' | 'unreadable' | 'bad_file' | 'no_store'
 /** 고른 항목만 있다. locked는 풀지 못한 쿠키, skipped는 옮길 수 없어 뺀 쿠키의 수다. */
 export type BrowserImportDone = {
   cookies?: { imported: number; skipped: number; locked: number } | { failed: BrowserImportFail }
+  passwords?: (PasswordMerge & { locked: number }) | { failed: BrowserImportFail }
   history?: { imported: number } | { failed: BrowserImportFail }
 }
 

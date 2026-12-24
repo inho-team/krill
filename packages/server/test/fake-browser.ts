@@ -24,6 +24,12 @@ export function fakeBrowser() {
       return { type: 'image/png', data: new Uint8Array([1, 2, 3]) }
     },
     clearData: async (profile) => void calls.push(`clear data${profile ? ` ${profile}` : ''}`),
+    addPasswords: async (rows, profile) => {
+      calls.push(
+        `add passwords ${rows.map((r) => `${r.url} ${r.username}=${r.password}`).join(', ')} in ${profile ?? 'default'}`,
+      )
+      return { imported: rows.length, duplicates: 0, conflicts: 0, invalid: 0 }
+    },
     addCookies: async (cookies, profile) => {
       calls.push(
         `add cookies ${cookies.map((c) => `${c.domain} ${c.name}=${c.value}`).join(', ')} in ${profile ?? 'default'}`,

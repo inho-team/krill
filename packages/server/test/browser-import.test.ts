@@ -277,3 +277,47 @@ test('형식 조각: LZ4의 겹친 되풀이, profiles.ini, 출처 속성', () =
   expect(firefoxPlace({ userContextId: 0, partitionKey: '' })).toEqual({ part: '' })
   expect(firefoxPlace('^privateBrowsingId=1')).toBeUndefined()
 })
+
+test('크롬의 비밀번호를 풀어 넣고, 쿠키와 함께여도 키체인은 한 번만 연다', async () => {
+  const { d, seal, row } = chrome()
+  row('.github.com', 'who', seal('.github.com', '나'))
+  d.close()
+  // 비밀번호에는 쿠키와 달리 호스트의 해시가 붙지 않는다.
+  const key = chromiumKey('password')
+  const lock = (value: string, tag = 'v10') => {
+    const c = createCipheriv('aes-128-cbc', key, Buffer.alloc(16, ' '))
+    return Buffer.concat([Buffer.from(tag), c.update(value), c.final()])
+  }
+  const logins = (file: string) =>
+    db(
+      join(home, CHROME, 'Profile 1', file),
+      `CREATE TABLE logins (origin_url, username_value, password_value BLOB, blacklisted_by_user INTEGER, scheme INTEGER,
+        date_created INTEGER)`,
+    )
+  const local = logins('Login Data')
+  const add = local.prepare('INSERT INTO logins VALUES (?, ?, ?, ?, ?, CAST(? AS INTEGER))')
+  const at = String((1_700_000_000 + 11_644_473_600) * 1e6)
+  add.run('https://a.example/login', 'me', lock('암호'), 0, 0, at)
+  add.run('https://never.example', '', Buffer.alloc(0), 1, 0, at)
+  add.run('https://google.example', 'me', Buffer.alloc(0), 0, 0, at)
+  add.run('https://basic.example', 'me', lock('x'), 0, 1, at)
+  add.run('https://bound.example', 'me', lock('x', 'v20'), 0, 0, at)
+  local.close()
+  const account = logins('Login Data For Account')
+  account.prepare('INSERT INTO logins VALUES (?, ?, ?, 0, 0, 0)').run('https://a.example/login', 'me', lock('암호'))
+  account.close()
+  const t = rig()
+  const work = t.browser.createProfile('일').id
+  const run = { source: 'chrome', profile: 'Profile 1', into: work, history: false, passwords: true }
+  expect(await t.importer.run({ ...run, cookies: true })).toMatchObject({
+    cookies: { imported: 1 },
+    passwords: { imported: 1, duplicates: 0, conflicts: 0, invalid: 0, locked: 1 },
+  })
+  expect(t.secret).toHaveBeenCalledTimes(1)
+  expect(t.fake.calls.at(-1)).toBe(`add passwords https://a.example/login me=암호 in ${work}`)
+  t.secret.mockRejectedValue(new Error('거절'))
+  expect(await t.importer.run({ ...run, cookies: false })).toEqual({ passwords: { failed: 'no_key' } })
+  expect(await t.importer.run({ ...run, profile: 'Default', cookies: false })).toEqual({
+    passwords: { failed: 'empty' },
+  })
+})

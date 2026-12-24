@@ -1,4 +1,5 @@
 import type { VisibilityState, VisibilityEdit } from '@pitter/protocol'
+import type { PasswordAct, PasswordOffer, PasswordReply } from '@pitter/protocol'
 import type { DictationHeard, HeldFile, SpeechSetup } from '@pitter/protocol'
 import type { CalendarClient, ScheduleChange, ScheduleSnapshot } from '@pitter/protocol'
 import type {
@@ -538,6 +539,14 @@ export type DesktopCommand =
   | 'browser-pick'
   | 'browser-copy'
 
+/** 저장한 비밀번호. 맥 앱의 창에만 있고 서버를 거치지 않는다. */
+export type PasswordBridge = {
+  act<T extends PasswordAct>(a: T): Promise<PasswordReply<T['do']>>
+  onOffers(cb: (all: PasswordOffer[]) => void): () => void
+  /** 고른 로그인을 채우지 못한 페이지. */
+  onUnfilled(cb: (pageId: string) => void): () => void
+}
+
 declare global {
   interface Window {
     pitter?: {
@@ -554,6 +563,8 @@ declare global {
         /** 마우스를 올린 링크. 벗어나면 빈 글이다. 옛 앱에는 없다. */
         onHover?(cb: (pageId: string, url: string) => void): () => void
       }
+      /** 옛 앱과 원격 창에는 없다. */
+      passwords?: PasswordBridge
       /** 잠자기 막기(데스크톱 앱만). */
       network?: { get(): Promise<NetworkState>; save(value: NetworkState['settings']): Promise<NetworkState | null> }
       caffeinate?: { get(): Promise<AwakeState>; set(s: AwakeSetting): Promise<AwakeState> }

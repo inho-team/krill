@@ -23,6 +23,9 @@ import { createCaffeinate, readAwake } from './caffeinate.js'
 import type { Cipher } from './login-store.js'
 import {
   BROWSER_CAPTURE,
+  PASSWORDS,
+  PASSWORD_OFFERS,
+  PASSWORD_UNFILLED,
   BROWSER_HOVER,
   BROWSER_PLACE,
   NETWORK_GET,
@@ -48,6 +51,7 @@ import {
 import { pathToFileURL } from 'node:url'
 import { copyOldData } from './old-data.js'
 import { openWith, withOldKey } from './old-key.js'
+import { touchId } from './passwords/owner.js'
 import { startUpdates } from './updates.js'
 import { APP_TITLE, buildMenu } from './menu.js'
 import { scrcpyJarPath } from './scrcpy-jar.js'
@@ -167,6 +171,11 @@ const browser = remote
       systemMedia: hidden ? { has: () => true, ask: () => Promise.resolve(true) } : systemMedia,
       loginFile: join(app.getPath('userData'), 'browser-login'),
       cipher,
+      passwordFile: join(app.getPath('userData'), 'browser-passwords'),
+      // 시험이 사용자의 지문을 묻지 않게 한다.
+      owner: hidden ? { check: async () => 'none', confirm: async () => true } : touchId(),
+      passwordOffers: (all) => win?.webContents.send(PASSWORD_OFFERS, all),
+      passwordUnfilled: (pageId) => win?.webContents.send(PASSWORD_UNFILLED, pageId),
     })
 const alerts = desktopAlerts({
   focused: () => !!win && win.isVisible() && win.isFocused(),
@@ -393,6 +402,9 @@ void app.whenReady().then(async () => {
     if (fromPitter(e)) browser?.place(pageId, bounds)
   })
   ipcMain.handle(BROWSER_CAPTURE, (e, pageId: unknown) => (fromPitter(e) ? browser?.capture(pageId) : '') ?? '')
+  ipcMain.handle(PASSWORDS, (e, a: unknown) =>
+    fromPitter(e) && browser ? browser.passwords(a) : { failed: 'unavailable' },
+  )
   // 에이전트 공간을 여는 명령은 2단계에서 생긴다. 시험 창에서만 서비스를 꺼내 확인한다.
   if (hidden)
     Object.assign(globalThis, {

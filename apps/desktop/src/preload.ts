@@ -4,6 +4,9 @@ import {
   BROWSER_CAPTURE,
   BROWSER_HOVER,
   BROWSER_PLACE,
+  PASSWORDS,
+  PASSWORD_OFFERS,
+  PASSWORD_UNFILLED,
   NETWORK_GET,
   NETWORK_SET,
   CAFFEINATE_GET,
@@ -18,6 +21,11 @@ import {
 
 const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? ''
 const remote = arg('pitter-remote') === '1'
+const listen = (channel: string, cb: (v: unknown) => void) => {
+  const listener = (_e: unknown, v: unknown) => cb(v)
+  ipcRenderer.on(channel, listener)
+  return () => ipcRenderer.removeListener(channel, listener)
+}
 const onCommand = (cb: (cmd: DesktopCommand) => void) => {
   const listener = (_e: unknown, cmd: DesktopCommand) => cb(cmd)
   ipcRenderer.on(COMMAND_CHANNEL, listener)
@@ -64,6 +72,11 @@ if (location.protocol === 'file:') {
         ipcRenderer.on(BROWSER_HOVER, listener)
         return () => ipcRenderer.removeListener(BROWSER_HOVER, listener)
       },
+    },
+    passwords: {
+      act: (a: unknown) => ipcRenderer.invoke(PASSWORDS, a) as Promise<unknown>,
+      onOffers: (cb: (all: unknown) => void) => listen(PASSWORD_OFFERS, cb),
+      onUnfilled: (cb: (pageId: unknown) => void) => listen(PASSWORD_UNFILLED, cb),
     },
     network: {
       get: () => ipcRenderer.invoke(NETWORK_GET),

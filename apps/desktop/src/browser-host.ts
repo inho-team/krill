@@ -2,12 +2,14 @@
 import {
   BROWSER_AGENT_SIZE,
   BROWSER_PERMISSIONS,
+  DEFAULT_PROFILE,
   pageKey,
   type BrowserPermission,
   type BrowserDownload,
   type BrowserFound,
   type BrowserSearch,
   type PageAsk,
+  type PasswordOffer,
   type PageKey,
 } from '@pitter/protocol'
 import type { BrowserHost, BrowserHostEvents } from '@pitter/server'
@@ -36,6 +38,8 @@ import { belongs, copySite, entriesOf, READ_STORAGE, readCookies, writeCookies, 
 import { pageMenu } from './browser-menu.js'
 import { BROWSER_PROMPT } from './commands.js'
 import { freePath } from './downloads.js'
+import { createPasswords } from './passwords/index.js'
+import type { Owner } from './passwords/owner.js'
 import { SWIPE_SHOW } from './swipe/channels.js'
 import { trackSwipe } from './swipe/track.js'
 import { createLoginStore, mergeStorage, type Cipher, type Login, type LoginStore } from './login-store.js'
@@ -79,6 +83,8 @@ type Page = {
   post?: true
   /** 소리가 마지막으로 멎은 때. */
   quietAt?: number
+  /** 저장한 로그인의 목록을 닫는다. 내 탭에만 있다. */
+  hideLogins?: () => void
   /** 마지막으로 막힌 인증서. */
   cert?: { host: string; fingerprint: string }
 }
@@ -198,6 +204,8 @@ export type DesktopBrowserHost = BrowserHost & {
   place(pageId: unknown, bounds: unknown): void
   /** 페이지의 지금 화면(data URL). 메뉴가 겹친 내 페이지와, 보기만 하는 에이전트 페이지에 쓴다. */
   capture(pageId: unknown): Promise<string>
+  /** 화면이 저장한 비밀번호를 다룬다. 이 앱의 창에서 온 것만 넘긴다. */
+  passwords(act: unknown): Promise<unknown>
   /** 놓은 페이지를 모두 뗀다. 페이지는 계속 산다. */
   detachAll(): void
   /** 1분이 지난 것으로 치고, 오래 보지 않은 탭을 내린다. */
@@ -235,6 +243,12 @@ export function createBrowserHost(opts: {
   systemMedia: { has(kind: string): boolean; ask(kind: string): Promise<boolean> }
   loginFile: string
   cipher: Cipher | undefined
+  /** 저장한 비밀번호를 두는 파일. 다른 프로필은 뒤에 id가 붙는다. */
+  passwordFile: string
+  owner: Owner
+  /** 저장할지 묻는 로그인이 바뀌었다. */
+  passwordOffers: (all: PasswordOffer[]) => void
+  passwordUnfilled: (pageId: string) => void
 }): DesktopBrowserHost {
   const pages = new Map<string, Page>()
   /** 사용자가 이 맥에서 조작하려고 가져온 에이전트 공간. 원격 조작은 들어가지 않는다. */
@@ -404,6 +418,7 @@ export function createBrowserHost(opts: {
   const detach = (p: Page) => {
     if (!p.placed) return
     p.placed = false
+    p.hideLogins?.()
     const w = opts.window()
     if (w && !w.isDestroyed()) {
       // 페이지가 받던 입력은 krill 화면(대화상자의 입력 칸 등)이 이어받는다.
@@ -679,7 +694,20 @@ export function createBrowserHost(opts: {
     logins.set(jar, made)
     return made
   }
-  const loginFile = (jar: string) => (jar === ME ? opts.loginFile : `${opts.loginFile}-${jar.slice(ME.length + 1)}`)
+  const fileOf = (base: string, jar: string) => (jar === ME ? base : `${base}-${jar.slice(ME.length + 1)}`)
+  const loginFile = (jar: string) => fileOf(opts.loginFile, jar)
+  const passwords = createPasswords({
+    window: opts.window,
+    ko: opts.ko,
+    cipher: opts.cipher,
+    file: (jar) => fileOf(opts.passwordFile, jar),
+    prefsFile: `${opts.passwordFile}.json`,
+    owner: opts.owner,
+    // id는 파일 이름이 된다.
+    jarOf: (profile) => (profile === DEFAULT_PROFILE ? ME : /^[\w-]+$/.test(profile) ? jarOf(profile) : undefined),
+    offers: opts.passwordOffers,
+    unfilled: opts.passwordUnfilled,
+  })
 
   const add = (p: Pick<Page, 'id' | 'spaceId' | 'owner' | 'jar'>, webContents?: WebContents): Page => {
     const view = new WebContentsView({
@@ -706,7 +734,16 @@ export function createBrowserHost(opts: {
       // 보이지 않는 페이지의 소리가 사용자에게 들리지 않게 한다.
       view.webContents.setAudioMuted(!taken.has(p.spaceId))
       toStage(page)
-    } else takeDialogs(page)
+    } else {
+      takeDialogs(page)
+      page.hideLogins = passwords.attach({
+        id: p.id,
+        jar: p.jar,
+        wc: view.webContents,
+        placed: () => page.placed,
+        bounds: () => view.getBounds(),
+      }).hide
+    }
     watch(page)
     return page
   }
@@ -1014,6 +1051,7 @@ export function createBrowserHost(opts: {
     if (!p.area || p.full) return
     const view = viewOf(p.emulation.view)
     p.view.setBounds(view ? fitView(view, p.area) : p.area)
+    p.hideLogins?.()
   }
   const emulate = (p: Page) => {
     lay(p)
@@ -1290,8 +1328,10 @@ export function createBrowserHost(opts: {
       loginOf(jar).touch()
       return n
     },
+    addPasswords: (rows, profile) => passwords.merge(rows, jarOf(profile)),
     dropProfile: async (profile) => {
       const jar = jarOf(profile)
+      passwords.drop(jar)
       logins.get(jar)?.stop()
       logins.delete(jar)
       states.delete(jar)
@@ -1548,6 +1588,7 @@ export function createBrowserHost(opts: {
       const image = await wc.capturePage().catch(() => undefined)
       return image && !image.isEmpty() ? `data:image/jpeg;base64,${image.toJPEG(85).toString('base64')}` : ''
     },
+    passwords: passwords.act,
     detachAll: () => {
       for (const p of pages.values()) detach(p)
       docks.unplaceAll()

@@ -6,6 +6,7 @@ import type { BrowserService } from '../browser.js'
 import { listSites, parseCookieFile, readCookies, type CookieRead } from './cookies.js'
 import { whyOf } from './error.js'
 import { readHistory } from './history.js'
+import { readPasswords } from './passwords.js'
 import { findSources } from './sources.js'
 
 const MAX_VISITS = 1000
@@ -18,7 +19,7 @@ const keychain = async (service: string, account: string) => {
   return (await promisify(execFile)('/usr/bin/security', args, { timeout: KEY_MS })).stdout.trim()
 }
 
-/** 이 맥의 다른 브라우저에서 쿠키와 방문 기록을 내 프로필로 가져온다. */
+/** 이 맥의 다른 브라우저에서 쿠키, 비밀번호, 방문 기록을 내 프로필로 가져온다. */
 export class BrowserImporter {
   private busy = false
 
@@ -52,8 +53,18 @@ export class BrowserImporter {
     return this.alone(async () => {
       const { source, profile } = await this.find(a.source, a.profile)
       const done: BrowserImportDone = {}
-      if (a.cookies)
-        done.cookies = await this.put(a.into, () => readCookies(source, profile, this.opts.secret ?? keychain, a.sites))
+      // 쿠키와 비밀번호를 함께 가져와도 macOS는 한 번만 묻는다.
+      let asked: Promise<string> | undefined
+      const secret = (service: string, account: string) => (asked ??= (this.opts.secret ?? keychain)(service, account))
+      if (a.cookies) done.cookies = await this.put(a.into, () => readCookies(source, profile, secret, a.sites))
+      if (a.passwords)
+        done.passwords = await readPasswords(source, profile, secret).then(
+          async ({ rows, locked }) => {
+            const merged = await this.opts.browser.addPasswords(rows, a.into)
+            return merged ? { ...merged, locked } : { failed: 'no_store' as const }
+          },
+          (e: unknown) => ({ failed: whyOf(e) }),
+        )
       if (a.history)
         done.history = await readHistory(source, profile, MAX_VISITS).then(
           (visits) => ({ imported: this.opts.browser.history.merge(visits) }),

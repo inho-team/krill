@@ -87,6 +87,7 @@ export type { OrcaDeps } from './orca-deps.js'
 export { SCRCPY_JAR_SHA256, defaultScrcpyJarPath } from '@pitter/orca-client'
 export type { BrowserAgents } from './browser-agent.js'
 export type { BrowserHost, BrowserHostEvents, BrowserService } from './browser.js'
+export { siteOf } from './browser-site.js'
 
 export type PitterServerOptions = {
   calendar?: CalendarService

@@ -12,10 +12,11 @@ import { useI18n } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
 import { useEscape } from '../theme/useEscape.js'
 import { BarButton, browserErrorText } from './AddressBar.js'
+import { mergeText } from './PasswordsDialog.js'
 import { ProfileOptions } from './ProfilesDialog.js'
 import './browser.css'
 
-/** 이 맥에 깔린 다른 브라우저의 쿠키와 방문 기록을 내 프로필로 가져온다. */
+/** 이 맥에 깔린 다른 브라우저의 쿠키, 비밀번호, 방문 기록을 내 프로필로 가져온다. */
 export function ImportDialog({
   api,
   profiles,
@@ -35,6 +36,7 @@ export function ImportDialog({
   const [into, setInto] = useState(first)
   const [cookies, setCookies] = useState(true)
   const [history, setHistory] = useState(true)
+  const [passwords, setPasswords] = useState(false)
   /** 없으면 모든 사이트. */
   const [picked, setPicked] = useState<Set<string>>()
   const [busy, setBusy] = useState(false)
@@ -53,6 +55,10 @@ export function ImportDialog({
     )
   }, [api, t])
   const source = sources?.find((s) => s.id === sourceId)
+  /** 비밀번호를 풀 수 있는 것은 크로미엄뿐이고, 저장할 곳은 맥 앱에만 있다. */
+  const chromium = !!source && sourceId !== 'safari' && sourceId !== 'firefox'
+  const canPasswords = chromium && !!window.pitter?.passwords
+  const withPasswords = passwords && canPasswords
   const reset = () => {
     setPicked(undefined)
     setDone(undefined)
@@ -126,6 +132,17 @@ export function ImportDialog({
               <span>{t('browser.importHistory')}</span>
               <input type="checkbox" checked={history} disabled={busy} onChange={(e) => setHistory(e.target.checked)} />
             </label>
+            {canPasswords && (
+              <label className="browser-permission">
+                <span>{t('passwords')}</span>
+                <input
+                  type="checkbox"
+                  checked={passwords}
+                  disabled={busy}
+                  onChange={(e) => setPasswords(e.target.checked)}
+                />
+              </label>
+            )}
             <label className="browser-permission">
               <span>{t('browser.importCookies')}</span>
               <input type="checkbox" checked={cookies} disabled={busy} onChange={(e) => setCookies(e.target.checked)} />
@@ -151,9 +168,7 @@ export function ImportDialog({
                 onPick={setPicked}
               />
             )}
-            {cookies && sourceId !== 'safari' && sourceId !== 'firefox' && (
-              <p>{t('browser.importKeychain', { name: source.name })}</p>
-            )}
+            {(cookies || withPasswords) && chromium && <p>{t('browser.importKeychain', { name: source.name })}</p>}
           </>
         )}
         {failed && (
@@ -181,7 +196,7 @@ export function ImportDialog({
           {source && (
             <button
               type="button"
-              disabled={busy || !(cookies || history) || (cookies && picked?.size === 0)}
+              disabled={busy || !(cookies || history || withPasswords) || (cookies && picked?.size === 0)}
               onClick={() =>
                 run(
                   api.import({
@@ -190,6 +205,7 @@ export function ImportDialog({
                     into,
                     cookies,
                     history,
+                    ...(withPasswords ? { passwords: true } : {}),
                     ...(cookies && picked ? { sites: [...picked] } : {}),
                   }),
                 )
@@ -265,7 +281,7 @@ function SitePicker({
   )
 }
 
-function Result({ done: { cookies, history } }: { done: BrowserImportDone }) {
+function Result({ done: { cookies, passwords, history } }: { done: BrowserImportDone }) {
   const { t } = useI18n()
   const line = (name: string, why: BrowserImportFail) => `${name}: ${t(`browser.importFail.${why}`)}`
   return (
@@ -283,6 +299,12 @@ function Result({ done: { cookies, history } }: { done: BrowserImportDone }) {
               .filter(Boolean)
               .join(' ')}
           </p>
+        ))}
+      {passwords &&
+        ('failed' in passwords ? (
+          <p className="bad">{line(t('passwords'), passwords.failed)}</p>
+        ) : (
+          <p>{mergeText(passwords, t)}</p>
         ))}
       {history &&
         ('failed' in history ? (

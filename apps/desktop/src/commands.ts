@@ -20,3 +20,7 @@ export const BROWSER_CAPTURE = 'pitter:browser:capture'
 export const TOKEN_GET = 'pitter:token:get'
 export const NETWORK_GET = 'pitter:network:get'
 export const NETWORK_SET = 'pitter:network:set'
+/** 화면 → main: 저장한 로그인을 다룬다. main → 화면: 저장할지 묻는 것, 채우지 못한 페이지. */
+export const PASSWORDS = 'pitter:browser:passwords'
+export const PASSWORD_OFFERS = 'pitter:browser:passwords:offers'
+export const PASSWORD_UNFILLED = 'pitter:browser:passwords:unfilled'

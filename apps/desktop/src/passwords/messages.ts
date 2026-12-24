@@ -1,0 +1,84 @@
+// 내 탭의 페이지와 main이 주고받는 말. 페이지의 프로세스는 믿을 수 없으므로 main은 받은 것을 모두 다시 본다.
+
+/** 페이지 → main. */
+export const PASSWORD_SAYS = 'pitter:browser:password:says'
+/** main → 페이지: 살펴보기 시작한다. */
+export const PASSWORD_WATCH = 'pitter:browser:password:watch'
+/** main → 페이지: 고른 로그인을 채운다. */
+export const PASSWORD_FILL = 'pitter:browser:password:fill'
+
+export type FormKind = 'login' | 'signup' | 'change' | 'username'
+export type Form = { form: string; kind: FormKind; user: string | null; pass: string | null; action: string | null }
+/** 사용자가 직접 적은 값만 담는다. */
+export type Typed = Form & { username: string | null; password: string | null; newPassword: string | null }
+export type Box = { x: number; y: number; width: number; height: number }
+export type Focus = { field: string; box: Box; viewport: number }
+export type Says =
+  | { say: 'typed' | 'submitted'; typed: Typed }
+  /** 보낸 양식이 화면에서 사라졌다. */
+  | { say: 'gone'; form: string }
+  | { say: 'forms'; forms: Form[] }
+  | { say: 'focus'; focus: Focus }
+  /** left: 다른 곳을 눌러 떠났다. 아니면 자리가 바뀌었다. */
+  | { say: 'blur'; left: boolean }
+  | { say: 'filled'; id: string; ok: boolean }
+export type Watch = { forms: boolean }
+export type Fill = { id: string; field: string; username: string; password: string }
+
+const KINDS: readonly unknown[] = ['login', 'signup', 'change', 'username'] satisfies FormKind[]
+const LONG = 2048
+const SECRET = 1000
+type Rec = Record<string, unknown>
+const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v)
+const isText = (v: unknown, max = LONG): v is string => typeof v === 'string' && v.length > 0 && v.length <= max
+const orNull = (v: unknown, max: number) => v === null || (typeof v === 'string' && v.length <= max)
+const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+
+function readForm(v: unknown): Form | undefined {
+  if (!isRec(v) || !isText(v.form) || !KINDS.includes(v.kind)) return undefined
+  if (![v.user, v.pass, v.action].every((x) => orNull(x, LONG))) return undefined
+  const { form, kind, user, pass, action } = v
+  return { form, kind, user, pass, action } as Form
+}
+
+export function readSays(v: unknown): Says | undefined {
+  if (!isRec(v)) return undefined
+  switch (v.say) {
+    case 'typed':
+    case 'submitted': {
+      const form = readForm(v.typed)
+      const t = v.typed as Rec
+      if (!form || ![t.username, t.password, t.newPassword].every((x) => orNull(x, SECRET))) return undefined
+      const { username, password, newPassword } = t as Typed
+      return {
+        say: v.say,
+        typed: {
+          ...form,
+          username: username || null,
+          password: password || null,
+          newPassword: newPassword || null,
+        },
+      }
+    }
+    case 'gone':
+      return isText(v.form) ? { say: 'gone', form: v.form } : undefined
+    case 'forms': {
+      if (!Array.isArray(v.forms) || v.forms.length > 50) return undefined
+      const forms = v.forms.map(readForm).filter((f) => f !== undefined)
+      return forms.length === v.forms.length ? { say: 'forms', forms } : undefined
+    }
+    case 'focus': {
+      const f = v.focus
+      if (!isRec(f) || !isText(f.field) || !isNumber(f.viewport) || !isRec(f.box)) return undefined
+      const { x, y, width, height } = f.box
+      if (!isNumber(x) || !isNumber(y) || !isNumber(width) || !isNumber(height)) return undefined
+      return { say: 'focus', focus: { field: f.field, viewport: f.viewport, box: { x, y, width, height } } }
+    }
+    case 'blur':
+      return { say: 'blur', left: v.left === true }
+    case 'filled':
+      return isText(v.id) ? { say: 'filled', id: v.id, ok: v.ok === true } : undefined
+    default:
+      return undefined
+  }
+}

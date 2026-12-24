@@ -71,6 +71,8 @@ export function BrowserMenu(p: {
   onProfiles(): void
   /** 다른 브라우저에서 가져오는 창을 연다. */
   onImport(): void
+  /** 저장한 비밀번호 창을 연다. 맥 앱에만 있다. */
+  onPasswords?(): void
   onSearch(engine: BrowserSearch): void
 }) {
   const { t } = useI18n()
@@ -193,6 +195,7 @@ export function BrowserMenu(p: {
           </div>
         )}
         {item(t('browser.profilesManage'), p.onProfiles)}
+        {p.onPasswords && item(t('passwords.manage'), p.onPasswords)}
         {item(t('browser.importOpen'), p.onImport)}
         {item(t('browser.permissions'), p.onSettings)}
         <button
