@@ -316,6 +316,17 @@ fake.deps.listWorktrees = async (conn) => ({
     r.worktrees.map((w) => ({ id: w.id, repoId: r.id, branch: w.branch, path: `/p/${w.id}`, isMain: w.isMain })),
   ),
 })
+// 만들고 지운 워크트리가 목록에 보이게 한다.
+fake.deps.createWorktree = async (conn, a) => {
+  const repo = trees[nameOf(conn)]!.find((r) => r.id === a.repoId)!
+  const had = repo.worktrees.some((w) => w.id === a.name)
+  if (!had) repo.worktrees.push({ id: a.name, branch: a.name, isMain: false, displayName: a.name, terminals: [] })
+  return { id: a.name, branch: a.name, path: `/p/${a.name}`, setupSkipped: false, baseChanged: false }
+}
+fake.deps.removeWorktree = async (conn, a) => {
+  for (const r of trees[nameOf(conn)]!) r.worktrees = r.worktrees.filter((w) => w.id !== a.worktreeId)
+  return { state: 'removed', branch: a.deleteBranch ? 'deleted' : 'kept', scriptSkipped: false }
+}
 fake.deps.listTerminals = async (conn) => [
   ...trees[nameOf(conn)]!.flatMap((r) =>
     r.worktrees.flatMap((w) =>
@@ -351,6 +362,11 @@ fake.deps.hostConnection = (...args) => {
   return conn
 }
 Object.assign(fake.deps.git, diskGit)
+// 이름이 clean으로 시작하는 새 워크트리는 변경이 없어 폰에서 지울 수 있다.
+fake.deps.git.status = async (conn, worktreeId) => {
+  const real = await diskGit.status(conn, worktreeId)
+  return worktreeId.startsWith('clean') ? { ...real, branch: worktreeId, changes: [] } : real
+}
 
 const server = await startPitterServer({
   dataDir: mkdtempSync(join(tmpdir(), 'pitter-fake-')),

@@ -2,6 +2,9 @@ import {
   API_VERSION,
   type AgentImage,
   type ApiError,
+  type BaseRefs,
+  type CreatedWorktree,
+  type CreateWorktree,
   type AppPaired,
   type ConflictFix,
   type DiscardableChange,
@@ -16,6 +19,9 @@ import {
   type GitDiff,
   type GitHistory,
   type GitStatus,
+  type RemovalCheck,
+  type RemovedWorktree,
+  type RemoveWorktree,
   type ResolveConflictResult,
   type TextPage,
   type TicketInput,
@@ -188,6 +194,31 @@ export function files(doFetch: Fetch, c: Credentials, at: FilePlace) {
   }
 }
 export type Files = ReturnType<typeof files>
+
+/** 워크트리를 만들고 지운다. 만들기는 저장소의 준비 스크립트까지 기다려 오래 걸릴 수 있다. */
+export function worktrees(doFetch: Fetch, c: Credentials, hostId: string) {
+  const base = `/api/v1/hosts/${encodeURIComponent(hostId)}/worktrees`
+  const send = async <T>(path: string, key: string, init: Parameters<typeof call>[3] = {}): Promise<T> => {
+    const v = await call(doFetch, c.origin, `${base}${path}`, { token: c.token, timeoutMs: GIT_MS, ...init })
+    if (typeof v !== 'object' || v === null || !(key in v)) throw new RequestFailed('refused')
+    return v as T
+  }
+  return {
+    /** 새 워크트리가 갈라질 수 있는 브랜치. query가 비면 흔히 쓰는 것을 준다. */
+    refs: (repoId: string, query: string, signal?: AbortSignal) =>
+      send<BaseRefs>(`/refs?repo=${encodeURIComponent(repoId)}&query=${encodeURIComponent(query)}`, 'refs', {
+        signal,
+        timeoutMs: FIND_MS,
+      }),
+    /** replay면 같은 requestId가 이미 만들었는지만 확인한다. */
+    create: (body: CreateWorktree) => send<CreatedWorktree>('', 'worktreeId', { method: 'POST', body }),
+    /** 지우면 사라질 것. token을 지우기에 함께 보낸다. */
+    removal: (worktreeId: string, signal?: AbortSignal) =>
+      send<RemovalCheck>(`/removal?worktree=${encodeURIComponent(worktreeId)}`, 'token', { signal }),
+    remove: (body: RemoveWorktree) => send<RemovedWorktree>('/remove', 'state', { method: 'POST', body }),
+  }
+}
+export type Worktrees = ReturnType<typeof worktrees>
 
 /** 티켓을 만들고 고치고 지운다. 바뀐 목록은 연결로도 온다. */
 export function tickets(doFetch: Fetch, c: Credentials) {

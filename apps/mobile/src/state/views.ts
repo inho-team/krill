@@ -204,7 +204,8 @@ export type SpaceHost = {
   /** 아직 저장소 목록을 받지 못했다. */
   loading: boolean
   error: boolean
-  repos: { id: string; name: string; worktrees: WorktreeRow[] }[]
+  /** canAdd: 진짜 Git 저장소라 워크트리를 더 만들 수 있다. */
+  repos: { id: string; name: string; canAdd: boolean; worktrees: WorktreeRow[] }[]
 }
 
 export function spacesView(l: Lists): SpaceHost[] {
@@ -218,6 +219,7 @@ export function spacesView(l: Lists): SpaceHost[] {
       repos: (tree?.repos ?? []).map((r) => ({
         id: r.id,
         name: r.name,
+        canAdd: r.kind !== 'krill' && !r.folderOnly,
         worktrees: r.worktrees.map((w) => {
           const here = sessions.filter((s) => s.worktreeId === w.id)
           const status = mostUrgent(here.map((s) => sessionStatus(l, s)))
