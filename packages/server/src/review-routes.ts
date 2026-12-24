@@ -1,4 +1,13 @@
-import { NoteInput, NotePatch, SendToAgent, type ApiError, type SentToAgent } from '@pitter/protocol'
+import {
+  CreateReview,
+  NoteInput,
+  NotePatch,
+  ReviewCheckRequest,
+  ReviewChecksRequest,
+  SendToAgent,
+  type ApiError,
+  type SentToAgent,
+} from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
 import type * as z from 'zod'
 import { startSession } from './agent-files.js'
@@ -7,6 +16,7 @@ import { settled } from './cli-messages.js'
 import type { HostsService } from './hosts-service.js'
 import { toApiError } from './http.js'
 import { NoteNotFound, TooManyNotes, type NotesService } from './notes.js'
+import { ReviewRefused, ReviewService } from './reviews.js'
 import type { OrcaDeps } from './orca-deps.js'
 
 class BadRequest extends Error {}
@@ -21,7 +31,7 @@ export function mountReviewRoutes(app: Hono, { hosts, notes, agents, deps }: Rev
     } catch (e) {
       const refuse = (status: 400 | 404, code: ApiError['code']) =>
         c.json({ code, message: (e as Error).message } satisfies ApiError, status)
-      if (e instanceof BadRequest) return refuse(400, 'bad_request')
+      if (e instanceof BadRequest || e instanceof ReviewRefused) return refuse(400, 'bad_request')
       if (e instanceof TooManyNotes) return refuse(400, 'limit_reached')
       if (e instanceof NoteNotFound) return refuse(404, 'not_found')
       const { status, body } = toApiError(e)
@@ -33,6 +43,31 @@ export function mountReviewRoutes(app: Hono, { hosts, notes, agents, deps }: Rev
     if (!r.success) throw new BadRequest(r.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; '))
     return r.data
   }
+  const reviews = new ReviewService(hosts, deps)
+  const HOST = '/api/v1/hosts/:id'
+  const need = (c: Context, key: string): string => {
+    const v = c.req.query(key)
+    if (!v) throw new BadRequest(`${key}가 필요하다.`)
+    return v
+  }
+  app.get(`${HOST}/review`, (c) =>
+    run(c, () => reviews.status(c.req.param('id'), need(c, 'worktree'), c.req.query('fresh') === '1')),
+  )
+  app.get(`${HOST}/review/draft`, (c) =>
+    run(c, () => reviews.draft(c.req.param('id'), need(c, 'worktree'), need(c, 'base'))),
+  )
+  app.post(`${HOST}/review`, (c) => run(c, async () => reviews.create(c.req.param('id'), await body(c, CreateReview))))
+  app.post(`${HOST}/review/checks`, (c) =>
+    run(c, async () => ({
+      checks: await reviews.checks(c.req.param('id'), await body(c, ReviewChecksRequest), c.req.query('fresh') === '1'),
+    })),
+  )
+  app.post(`${HOST}/review/check`, (c) =>
+    run(c, async () => ({ details: await reviews.check(c.req.param('id'), await body(c, ReviewCheckRequest)) })),
+  )
+  app.post(`${HOST}/review/rerun`, (c) =>
+    run(c, async () => reviews.rerun(c.req.param('id'), await body(c, ReviewChecksRequest))),
+  )
   app.post('/api/v1/notes', (c) =>
     run(c, async () => {
       const input = await body(c, NoteInput)

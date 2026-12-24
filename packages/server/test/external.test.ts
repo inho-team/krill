@@ -64,7 +64,13 @@ test('claim sets httpOnly secure cookie and device can use api', async () => {
   const { r, cookie } = await pair(t, ext)
   expect(r.status).toBe(200)
   // 등록 응답도 whoami와 같다(폰 크기 안내 문구가 바로 맞게).
-  expect(await r.json()).toEqual({ kind: 'device', deviceName: 'iPhone', keepPhoneSize: false, restoreMinutes: 5 })
+  expect(await r.json()).toEqual({
+    kind: 'device',
+    deviceName: 'iPhone',
+    keepPhoneSize: false,
+    restoreMinutes: 5,
+    appApi: 1,
+  })
   const set = r.headers.get('set-cookie') ?? ''
   expect(set).toMatch(/krill_device=/)
   expect(set).toMatch(/HttpOnly/)
@@ -76,6 +82,7 @@ test('claim sets httpOnly secure cookie and device can use api', async () => {
     deviceName: 'iPhone',
     keepPhoneSize: false,
     restoreMinutes: 5,
+    appApi: 1,
   })
   expect(await (await t.local('/api/v1/whoami')).json()).toEqual({ kind: 'local' })
   // 폰도 채팅 그림을 본다(모르는 기기라 404지만 경로는 있다).

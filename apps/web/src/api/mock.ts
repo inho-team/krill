@@ -17,6 +17,7 @@ import { createUnlockGate, sendAdmin } from '../admin/unlock.js'
 import { createMockDevices } from './mock-device.js'
 import { createMockScreen } from './mock-screen.js'
 import { createMockGit } from './mock-git.js'
+import { createMockReview } from './mock-review.js'
 import { createMockWorktrees } from './mock-worktrees.js'
 import { createMockSpeech } from './mock-speech.js'
 import {
@@ -436,8 +437,10 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       if (device && !gate.token()) throw new ApiFailure({ code: 'locked', message: '잠겼다.' })
       return run()
     })
+  const files = createMockGit()
   return {
-    ...createMockGit(),
+    ...files,
+    review: createMockReview(files.git),
     devices: createMockDevices(),
     screen: createMockScreen(),
     visual: async (_h, _s, file) => mockVisual(file),

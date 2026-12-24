@@ -284,3 +284,22 @@ test('켠 채로 팀·AUD를 바꾸면 새 값으로 검증한다', async () => 
   expect((await fetch(cf, { headers: { 'cf-access-jwt-assertion': other } })).status).toBe(401)
   expect(t.certs).toContain('https://otherteam.cloudflareaccess.com/cdn-cgi/access/certs')
 })
+
+test('앱의 Bearer가 맞아도 Access 로그인이 없으면 HTTP·WS 모두 403이다', async () => {
+  const t = await start()
+  const { port } = (await t.patch({ ...all, enabled: true })).body
+  const { code } = (await (await t.local('/api/v1/remote/code', { method: 'POST' })).json()) as PairCode
+  const access = { 'cf-access-jwt-assertion': goodJwt() }
+  const paired = await fetch(`http://127.0.0.1:${port}/api/v1/pair`, {
+    method: 'POST',
+    headers: { ...access, 'content-type': 'application/json' },
+    body: JSON.stringify({ code, name: '폰', client: 'app' }),
+  })
+  const { token } = (await paired.json()) as { token: string }
+  const bearer = { authorization: `Bearer ${token}` }
+  const who = (headers: Record<string, string>) =>
+    fetch(`http://127.0.0.1:${port}/api/v1/whoami`, { headers }).then((r) => r.status)
+  expect(await who({ ...bearer, ...access })).toBe(200)
+  expect(await who(bearer)).toBe(403)
+  expect(await wsStatus(port!, bearer)).toBe(403)
+})

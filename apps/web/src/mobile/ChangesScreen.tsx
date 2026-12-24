@@ -4,7 +4,7 @@ import { usePitter, type DiffSource, type PitterStore, type WorktreeRef } from '
 import { CommitGraph } from '../git/CommitGraph.js'
 import { BranchCompare, ChangesTabs } from '../git/BranchCompare.js'
 import { ChangeRow } from '../git/ChangeRow.js'
-import { NotesBar } from '../git/NotesBar.js'
+import { ReviewTools } from '../git/ReviewBar.js'
 import { DiscardDialog } from '../git/DiscardDialog.js'
 import { useGit } from '../git/useGit.js'
 import { useKept } from '../git/kept.js'
@@ -111,6 +111,14 @@ function ChangesBody({
               <div style={{ color: 'var(--muted)', fontSize: 14 }}>{t('git.loading')}</div>
             ) : (
               <>
+                <ReviewTools
+                  store={store}
+                  worktree={ref}
+                  git={git}
+                  touch
+                  commitField="mobile-commit-message"
+                  onOpened={onOpened}
+                />
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ fontSize: 12, fontWeight: 600 }}>{t('git.graph')}</span>
                   <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
@@ -133,7 +141,6 @@ function ChangesBody({
                   </button>
                 </div>
                 {history && <CommitGraph commits={history.commits} unpushed={status.ahead} rowHeight={50} mobile />}
-                <NotesBar store={store} worktree={ref} touch onOpened={onOpened} />
                 <ChangesTabs compare={compare} onChange={setCompare} touch />
                 {compare ? (
                   <BranchCompare
@@ -200,12 +207,14 @@ function ChangesBody({
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   style={{
+                    flex: 'none',
                     height: 44,
                     padding: '0 12px',
                     borderRadius: 10,
                     border: '1px solid var(--line2)',
                     background: 'var(--surface)',
-                    fontSize: 14,
+                    // 16보다 작으면 iOS가 초점에 화면을 확대한다.
+                    fontSize: 16,
                   }}
                 />
                 {conflicts && (
@@ -227,13 +236,6 @@ function ChangesBody({
                     }}
                   >
                     {t('git.commit')}
-                  </button>
-                  <button
-                    disabled
-                    title={t('git.createPrTip')}
-                    style={{ height: 46, padding: '0 16px', borderRadius: 10, border: '1px solid var(--line2)' }}
-                  >
-                    {t('git.createPr')}
                   </button>
                 </div>
               </>

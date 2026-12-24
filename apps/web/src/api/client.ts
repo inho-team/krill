@@ -75,6 +75,14 @@ import type {
   Unlocked,
   UnlockStatus,
   WhoAmI,
+  CreatedReview,
+  CreateReview,
+  ReviewCheck,
+  ReviewCheckDetails,
+  ReviewCheckRequest,
+  ReviewChecksRequest,
+  ReviewDraft,
+  ReviewStatus,
 } from '@pitter/protocol'
 import { createUnlockGate, sendAdmin, type UnlockGate } from '../admin/unlock.js'
 
@@ -207,6 +215,17 @@ export interface PitterClient {
     discardable(hostId: string, worktreeId: string): Promise<{ files: DiscardableChange[] }>
     discard(hostId: string, a: DiscardRequest): Promise<DiscardResult>
     act(hostId: string, worktreeId: string, action: GitAction): Promise<GitActionResult>
+  }
+  /** 워크트리 브랜치의 PR과 CI. */
+  review: {
+    /** fresh면 기기가 기억한 답을 쓰지 않는다. */
+    status(hostId: string, worktreeId: string, fresh: boolean): Promise<ReviewStatus>
+    draft(hostId: string, worktreeId: string, base: string): Promise<ReviewDraft>
+    create(hostId: string, a: CreateReview): Promise<CreatedReview>
+    checks(hostId: string, a: ReviewChecksRequest, fresh: boolean): Promise<{ checks: ReviewCheck[] }>
+    check(hostId: string, a: ReviewCheckRequest): Promise<{ details: ReviewCheckDetails | null }>
+    /** 실패한 검사만 다시 돌린다. */
+    rerun(hostId: string, a: ReviewChecksRequest): Promise<{ count: number }>
   }
   /** 워크트리 만들기와 지우기. */
   worktrees: {
@@ -637,6 +656,18 @@ export function createHttpClient(
       discard: (h, a) => call(`${host(h)}/git/discard`, { method: 'POST', body: JSON.stringify(a) }),
       act: (h, worktree, action) =>
         call(`${host(h)}/git/action`, { method: 'POST', body: JSON.stringify({ worktree, action }) }),
+    },
+    review: {
+      status: (h, worktree, fresh) => call(`${host(h)}/review?${q({ worktree, fresh: fresh ? '1' : '0' })}`),
+      draft: (h, worktree, base) => call(`${host(h)}/review/draft?${q({ worktree, base })}`),
+      create: (h, a) => call(`${host(h)}/review`, { method: 'POST', body: JSON.stringify(a) }),
+      checks: (h, a, fresh) =>
+        call(`${host(h)}/review/checks?${q({ fresh: fresh ? '1' : '0' })}`, {
+          method: 'POST',
+          body: JSON.stringify(a),
+        }),
+      check: (h, a) => call(`${host(h)}/review/check`, { method: 'POST', body: JSON.stringify(a) }),
+      rerun: (h, a) => call(`${host(h)}/review/rerun`, { method: 'POST', body: JSON.stringify(a) }),
     },
     files: {
       list: (h, worktree, path) => call(`${host(h)}/files/list?${q({ worktree, path })}`),
