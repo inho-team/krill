@@ -243,6 +243,12 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       },
     },
     projectPreferences: {
+      visibility: async () => {
+        throw new Error()
+      },
+      changeVisibility: async () => {
+        throw new Error()
+      },
       hooks: async () => ({
         revision: 'a'.repeat(64),
         fields: { setupRunPolicy: 'ask', commandSourcePolicy: 'auto', setup: '', archive: '' },

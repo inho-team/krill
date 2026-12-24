@@ -1,3 +1,4 @@
+import { visibilityOptions } from './visibility-options.js'
 import {
   terminalPaletteNames,
   ShellVariableName,
@@ -154,13 +155,13 @@ export function hostUpdate(state: HostPreferenceState, change: HostPreferences) 
 }
 
 async function get(conn: OrcaConnection) {
-  return readHostPreferences(await callOrca(conn, 'settings.get', undefined, response))
+  return readHostPreferences(await callOrca(conn, 'settings.get', undefined, response, visibilityOptions))
 }
 export const orcaHostPreferences = {
   get,
   async patch(conn: OrcaConnection, change: HostPreferences) {
     const params = hostUpdate(await get(conn), change)
-    await callOrca(conn, 'settings.update', params, response)
+    await callOrca(conn, 'settings.update', params, response, visibilityOptions)
     // update 응답은 일부 필드를 생략한다. 저장 후 실제 적용값을 다시 읽는다.
     const next = await get(conn)
     const key = Object.keys(change)[0] as HostPreference

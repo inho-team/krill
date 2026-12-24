@@ -1,3 +1,4 @@
+import { VisibilityEditor } from './VisibilityEditor.js'
 import { ProjectIntegrations } from './ProjectIntegrations.js'
 import { ProjectHooks } from './ProjectHooks.js'
 import { ProjectDictionary } from './ProjectDictionary.js'
@@ -204,6 +205,13 @@ export function Projects({
           )}
         </div>
       )}
+      <VisibilityEditor
+        key={JSON.stringify(['visibility', id, project?.id, project?.values.agentWorktreeVisibility])}
+        host={id}
+        project={project?.git && project.values.symlinkPaths !== undefined ? project.id : undefined}
+        client={client}
+        busy={busy}
+      />
       {project?.git && (
         <ProjectIntegrations
           key={JSON.stringify(['services', id, project.id, project.values.issueSourcePreference])}

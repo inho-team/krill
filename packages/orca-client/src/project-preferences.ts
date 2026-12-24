@@ -1,3 +1,5 @@
+import { visibilityMethods } from './visibility.js'
+import { visibilityOptions } from './visibility-options.js'
 import { projectIntegrationMethods } from './project-integrations.js'
 import { projectHookMethods } from './project-hooks.js'
 import { searchBaseRefs, defaultBaseRef } from './repo-refs.js'
@@ -128,13 +130,14 @@ export function projectRows(input: unknown[]): ProjectPreferences[] {
   })
 }
 async function readRepos(conn: OrcaConnection) {
-  return (await callOrca(conn, 'repo.list', {}, z.object({ repos: z.array(z.unknown()) }))).repos
+  return (await callOrca(conn, 'repo.list', {}, z.object({ repos: z.array(z.unknown()) }), visibilityOptions)).repos
 }
 async function list(conn: OrcaConnection) {
   return projectRows(await readRepos(conn))
 }
 export const orcaProjectPreferences = {
   gitDefaults,
+  ...visibilityMethods(readRepos),
   ...projectIntegrationMethods(readRepos),
   ...projectHookMethods(readRepos),
   ...projectActionMethods(readRepos),
@@ -172,7 +175,10 @@ export const orcaProjectPreferences = {
         throw new Error('이 기기에서 선택할 수 없는 브라우저 프로필입니다.')
     }
     const reviewKey = projectReviewKeys.find((k) => k === key)
-    let patch: unknown = updates
+    let patch: unknown =
+      updates.externalWorktreeVisibility === 'show'
+        ? { ...updates, externalWorktreeDiscoverySuppressedAt: null }
+        : updates
     if (reviewKey) {
       const matches = repos.filter((r) => z.object({ id: z.literal(id) }).safeParse(r).success)
       if (matches.length !== 1 || current.values[reviewKey] === undefined)
@@ -184,6 +190,7 @@ export const orcaProjectPreferences = {
       'repo.update',
       { repo: 'id:' + id, updates: patch },
       z.object({ repo: z.unknown() }),
+      visibilityOptions,
     )
     const saved = projectRows([result.repo])[0]
     if (!saved || saved.id !== id || !isDeepStrictEqual(saved.values[key], updates[key]))

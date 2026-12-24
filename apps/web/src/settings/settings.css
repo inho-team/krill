@@ -834,3 +834,30 @@
   padding: 8px;
   border-radius: 6px;
 }
+.visibility-editor .rules-buttons,
+.visibility-editor .rule-path {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+  flex-wrap: wrap;
+}
+.visibility-editor label {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.visibility-editor .rule-path label:first-child {
+  flex: 1 1 210px;
+}
+.visibility-editor button[aria-pressed='true'] {
+  color: var(--text);
+  background: var(--line2);
+  font-weight: 600;
+}
+.visibility-editor button {
+  padding: 6px 10px;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+}
+.visibility-editor button:not(:disabled):hover {
+  background: var(--line2);
+}

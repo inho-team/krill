@@ -1,3 +1,4 @@
+import type { VisibilityState, VisibilityEdit } from '@pitter/protocol'
 import type { DictationHeard, HeldFile, SpeechSetup } from '@pitter/protocol'
 import type { CalendarClient, ScheduleChange, ScheduleSnapshot } from '@pitter/protocol'
 import type {
@@ -378,6 +379,8 @@ export interface PitterClient {
       input: BindingEdit,
     ): Promise<Pick<ProjectIntegrations, 'ghAccount' | 'defaultJiraProject' | 'upstream'>>
     syncFork(host: string, input: SyncProjectFork): Promise<ProjectSyncResult>
+    visibility(host: string, id?: string): Promise<VisibilityState>
+    changeVisibility(host: string, edit: VisibilityEdit): Promise<VisibilityState>
     projectHooks(host: string, id: string): Promise<HookState>
     changeHooks(host: string, edit: EditHooks): Promise<HookState>
     projectAction(id: string, query: ProjectActionQuery): Promise<ProjectActionState>
@@ -907,6 +910,10 @@ export function createHttpClient(
         call(`${host(h)}/project-preferences/integrations`, { method: 'PATCH', body: JSON.stringify(input) }),
       syncFork: (h, input) =>
         call(`${host(h)}/project-preferences/fork-sync`, { method: 'POST', body: JSON.stringify(input) }),
+      visibility: (h, id) =>
+        call(`${host(h)}/project-preferences/visibility`, { method: 'POST', body: JSON.stringify({ id }) }),
+      changeVisibility: (h, edit) =>
+        call(`${host(h)}/project-preferences/visibility`, { method: 'PATCH', body: JSON.stringify(edit) }),
       projectHooks: (hostId, id) =>
         call(`${host(hostId)}/project-preferences/hooks`, {
           method: 'POST',

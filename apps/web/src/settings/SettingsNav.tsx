@@ -148,6 +148,7 @@ const pages = {
       'defaultJiraProject',
       'upstream',
       'syncFork',
+      'visibilityRules',
       'projectHooks',
       'setupRunPolicy',
       'commandSourcePolicy',

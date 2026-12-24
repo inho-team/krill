@@ -211,6 +211,19 @@ for (const key of [
   'workspaceCleanupPolicy',
 ])
   port('repo.' + (key === 'setupAgentStartupPolicy' ? 'hookSettings.' : '') + key, 'Orca 프로젝트별', key)
+for (const key of ['customSources', 'sourcePreferences.builtIn', 'sourcePreferences.custom'])
+  port('worktreeVisibilityDefaults.' + key, '프로젝트 > 기기 표시 규칙', key)
+for (const key of [
+  'customWorktreeVisibilitySources',
+  'worktreeVisibilitySourcePreferences.builtIn',
+  'worktreeVisibilitySourcePreferences.custom',
+])
+  port('repo.' + key, '프로젝트 > 프로젝트 표시 규칙', key)
+port(
+  'repo.externalWorktreeDiscoverySuppressedAt',
+  '프로젝트 > 외부 워크트리 표시 시 해제',
+  'externalWorktreeVisibility',
+)
 for (const key of ['ghAccount', 'ghAccount.host', 'ghAccount.user', 'defaultJiraProject'])
   port('repo.' + key, '프로젝트 > GitHub와 Jira 연결', key)
 for (const key of ['upstream', 'upstream.host', 'upstream.owner', 'upstream.repo'])

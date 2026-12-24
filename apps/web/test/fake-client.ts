@@ -587,6 +587,12 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         throw new Error('missing agent')
       },
       projects: async () => [],
+      visibility: async () => {
+        throw new Error()
+      },
+      changeVisibility: async () => {
+        throw new Error()
+      },
       projectHooks: async () => ({
         revision: 'a'.repeat(64),
         fields: { setupRunPolicy: 'ask', commandSourcePolicy: 'auto', setup: '', archive: '' },

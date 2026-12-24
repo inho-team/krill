@@ -1,3 +1,4 @@
+import { visibilityOptions } from './visibility-options.js'
 import type { WindowsShell } from '@pitter/protocol'
 import { isWorktreeName } from '@pitter/protocol'
 import * as z from 'zod'
@@ -158,7 +159,7 @@ export const parseTerminals = (result: unknown): OrcaTerminal[] => parseTerminal
 const Any = z.unknown()
 
 export async function listRepos(conn: OrcaConnection): Promise<OrcaRepo[]> {
-  return parseRepos(await callOrca(conn, 'repo.list', {}, Any))
+  return parseRepos(await callOrca(conn, 'repo.list', {}, Any, visibilityOptions))
 }
 
 export async function listProjectGroups(conn: OrcaConnection): Promise<OrcaProjectGroup[]> {
@@ -167,7 +168,13 @@ export async function listProjectGroups(conn: OrcaConnection): Promise<OrcaProje
 
 export async function listWorktrees(conn: OrcaConnection, repoId?: string) {
   return parseWorktrees(
-    await callOrca(conn, 'worktree.list', { ...(repoId ? { repo: `id:${repoId}` } : {}), limit: 1000 }, Any),
+    await callOrca(
+      conn,
+      'worktree.list',
+      { ...(repoId ? { repo: `id:${repoId}` } : {}), limit: 1000 },
+      Any,
+      visibilityOptions,
+    ),
   )
 }
 

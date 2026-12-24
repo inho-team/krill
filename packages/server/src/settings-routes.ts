@@ -1,3 +1,4 @@
+import { VisibilityQuery, VisibilityEdit } from '@pitter/protocol'
 import {
   ToolPage,
   ToolChange,
@@ -224,6 +225,29 @@ export function mountHostPreferenceRoutes(app: Hono, hosts: HostsService) {
     }
   })
   const path = '/api/v1/hosts/:id/project-preferences'
+  app.post(`${path}/visibility`, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    try {
+      const { id } = VisibilityQuery.parse(await c.req.json())
+      const { conn, projects } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await projects.visibility(conn, id))
+    } catch {
+      return c.json({ code: 'bad_request', message: '표시 규칙을 읽을 수 없습니다.' }, 400)
+    }
+  })
+  app.patch(`${path}/visibility`, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    try {
+      const edit = VisibilityEdit.parse(await c.req.json())
+      const host = c.req.param('id')
+      const { conn, projects } = hosts.preferencesFor(host)
+      const saved = await projects.changeVisibility(conn, edit)
+      hosts.emit('tree', host)
+      return c.json(saved)
+    } catch {
+      return c.json({ code: 'bad_request', message: '경로와 표시 규칙을 확인하고 다시 불러오세요.' }, 400)
+    }
+  })
   app.post(`${path}/integrations`, async (c) => {
     c.header('Cache-Control', 'no-store')
     const input = IntegrationQuery.safeParse(await c.req.json().catch(() => null))
@@ -380,7 +404,13 @@ export function mountHostPreferenceRoutes(app: Hono, hosts: HostsService) {
       )
     try {
       const { conn, projects } = hosts.preferencesFor(c.req.param('id'))
-      return c.json(await projects.change(conn, parsed.data))
+      const saved = await projects.change(conn, parsed.data)
+      if (
+        parsed.data.updates.externalWorktreeVisibility !== undefined ||
+        parsed.data.updates.agentWorktreeVisibility !== undefined
+      )
+        hosts.emit('tree', c.req.param('id'))
+      return c.json(saved)
     } catch (e) {
       const { status, body } = toApiError(e)
       return c.json(body, status)
@@ -402,7 +432,9 @@ export function mountHostPreferenceRoutes(app: Hono, hosts: HostsService) {
       return c.json({ code: 'bad_request', message: '기기 설정을 한 번에 하나씩 변경하세요.' } satisfies ApiError, 400)
     try {
       const { conn, preferences } = hosts.preferencesFor(c.req.param('id'))
-      return c.json(await preferences.patch(conn, body.data))
+      const saved = await preferences.patch(conn, body.data)
+      if (body.data.externalTrees !== undefined) hosts.emit('tree', c.req.param('id'))
+      return c.json(saved)
     } catch (e) {
       const { status, body } = toApiError(e)
       return c.json(body, status)

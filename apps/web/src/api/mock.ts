@@ -1,3 +1,4 @@
+import type { VisibilityFields } from '@pitter/protocol'
 import { isLaunchAction } from '@pitter/protocol'
 import { mockSchedule, mockCalendar } from './mock-schedule.js'
 import type {
@@ -703,6 +704,15 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     bindings.set(key, value)
     return value
   }
+  const rules = new Map<string, VisibilityFields>()
+  function visibility(h: string, id?: string) {
+    const empty = { sources: [], custom: {}, builtIn: {} }
+    return {
+      revision: 'a'.repeat(64),
+      fields: rules.get(JSON.stringify([h, id])) ?? empty,
+      defaults: id ? (rules.get(JSON.stringify([h, undefined])) ?? empty) : empty,
+    }
+  }
   const hooks = new Map<string, HookState>()
   const actions = new Map<string, ProjectActionState>()
   const projectMap = new Map<string, ProjectPreferences>()
@@ -1056,6 +1066,11 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       }),
       actionCatalog: async (h, { id, action, agent }) =>
         probe((actions.get(JSON.stringify([h, id, action]))?.menus ?? mockMenus()).find((m) => m.agent === agent)!),
+      visibility: async (h, id) => visibility(h, id),
+      changeVisibility: async (h, e) => {
+        rules.set(JSON.stringify([h, e.id]), e.fields)
+        return visibility(h, e.id)
+      },
       projectHooks: async (h, id) =>
         hooks.get(JSON.stringify([h, id])) ?? {
           fields: { setupRunPolicy: 'run-by-default', commandSourcePolicy: 'auto', setup: '', archive: '' },

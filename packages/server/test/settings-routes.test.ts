@@ -316,3 +316,20 @@ test('프로젝트별 연결과 포크 동기화는 확인과 별도 요청을 �
   expect((await send('fork-sync', 'POST', { ...sync, confirmed: true, worktree: 'other' })).status).toBe(400)
   expect((await send('fork-sync', 'POST', { ...sync, confirmed: true })).status).toBe(200)
 })
+test('표시 규칙을 캐시하지 않고 허용하지 않은 키와 상대 경로를 거부한다', async () => {
+  const { req } = await rig()
+  const h = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'one', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const path = '/api/v1/hosts/' + h.id + '/project-preferences/visibility'
+  const post = await req(path, { method: 'POST', body: '{}' })
+  expect(post.headers.get('Cache-Control')).toBe('no-store')
+  for (const fields of [
+    { sources: [], builtIn: { other: 'show' }, custom: {} },
+    { sources: [{ id: 'a', rootPath: '../dev' }], builtIn: {}, custom: {} },
+  ]) {
+    expect(
+      (await req(path, { method: 'PATCH', body: JSON.stringify({ revision: 'a'.repeat(64), fields }) })).status,
+    ).toBe(400)
+  }
+})
