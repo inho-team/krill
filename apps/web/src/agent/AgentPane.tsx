@@ -204,6 +204,15 @@ export function AgentPane({
       live = false
     }
   }, [reading, offline, latestOpened, store, hostId, worktreeId])
+  const [forking, setForking] = useState(false)
+  const canFork =
+    loaded &&
+    settings.nativeChatContinueInTerminalButton &&
+    sessionId &&
+    worktreeId &&
+    !tab.assistant &&
+    !tab.memberId &&
+    ['claude', 'codex', 'grok'].includes(tab.agent)
   const closeMenu = useCallback(() => setMenu(null), [])
   const toggle = (which: 'model' | 'permission') => {
     if (!models?.length) setModels(undefined)
@@ -224,6 +233,29 @@ export function AgentPane({
       className="chat"
       style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
     >
+      {canFork && (
+        <button
+          type="button"
+          disabled={offline || forking}
+          style={{
+            alignSelf: 'flex-end',
+            margin: '6px 12px 0',
+            color: 'var(--muted)',
+            fontSize: 12,
+            padding: '6px 10px',
+          }}
+          onClick={async () => {
+            setForking(true)
+            try {
+              await store.openAgentTerminal(tabId, true)
+            } finally {
+              setForking(false)
+            }
+          }}
+        >
+          {t('agent.forkTerminal')}
+        </button>
+      )}
       <div
         ref={scroller}
         onScroll={stick.onScroll}

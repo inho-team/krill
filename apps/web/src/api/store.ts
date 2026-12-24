@@ -1419,13 +1419,19 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         client.send({ v: 1, type: 'agent.close', hostId: tab.hostId, sessionId: tab.sessionId })
     },
     /** 같은 대화를 CLI로 이어 가는 터미널 탭을 연다. */
-    openAgentTerminal: (tabId: string) => {
+    openAgentTerminal: (tabId: string, fork = false) => {
       const tab = agentTab(tabId)
       if (!tab?.sessionId) return
       const reqId = newId('req')
       const opened = request(reqId)
-      client.send({ v: 1, type: 'agent.terminal', reqId, hostId: tab.hostId, sessionId: tab.sessionId })
-      opened
+      client.send({
+        v: 1,
+        type: fork ? 'agent.forkTerminal' : 'agent.terminal',
+        reqId,
+        hostId: tab.hostId,
+        sessionId: tab.sessionId,
+      })
+      return opened
         .then((m) => {
           if (m.type !== 'agent.terminalOpened') return
           api.attachTerminal(m.hostId, m.terminalId, tab.agent)

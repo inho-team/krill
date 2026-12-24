@@ -430,12 +430,13 @@ export function createWsHandler(opts: WsOptions) {
           opts.agents.detach(viewer, a.hostId, a.sessionId)
           await opts.deps.closeAgentSession(conn, a.sessionId)
           return
+        case 'agent.forkTerminal':
         case 'agent.terminal': {
           const summary = opts.watcher.find(a.hostId, a.sessionId)
           if (!summary?.worktreeId) throw new Error(`agent.terminal: 세션의 워크트리를 모른다: ${a.sessionId}`)
           const provider = await opts.deps.agentProviderSession(conn, a.sessionId)
           if (!provider) throw new Error('agent.terminal: orca가 이 세션의 provider 세션 id를 주지 않았다')
-          const command = resumeCommand(summary.agent, provider.id)
+          const command = resumeCommand(summary.agent, provider.id, a.type === 'agent.forkTerminal')
           if (!command) throw new Error(`agent.terminal: ${summary.agent}는 터미널로 이어 갈 수 없다`)
           const { handle } = await opts.deps.createTerminal(conn, summary.worktreeId, summary.agent, command)
           send({ v: 1, type: 'agent.terminalOpened', reqId: a.reqId, hostId: a.hostId, terminalId: handle })
@@ -486,8 +487,13 @@ export function createWsHandler(opts: WsOptions) {
 }
 
 /** provider 세션 id로 CLI 이어가기 명령을 만든다(orca의 터미널로 보기와 같은 방식). */
-export function resumeCommand(agent: string, providerId: string): string | undefined {
-  if (!/^[A-Za-z0-9._:-]{1,200}$/.test(providerId)) return undefined
+export function resumeCommand(agent: string, providerId: string, fork = false): string | undefined {
+  if (!/^[A-Za-z0-9._:][A-Za-z0-9._:-]{0,199}$/.test(providerId)) return undefined
+  if (fork) {
+    if (agent === 'codex') return `codex fork ${providerId}`
+    if (agent === 'claude' || agent === 'grok') return `${agent} --resume ${providerId} --fork-session`
+    return undefined
+  }
   if (agent === 'claude') return `claude --resume ${providerId}`
   if (agent === 'codex') return `codex resume ${providerId}`
   return undefined

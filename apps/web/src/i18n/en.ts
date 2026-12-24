@@ -2007,6 +2007,8 @@ export const en = {
   'settings.nativeChatMatchTerminalInterface': 'Match terminal font and size',
   'settings.nativeChatScrollToLatestOnSend': 'Scroll to latest on send',
   'settings.nativeChatComposerSpellcheck': 'Check spelling in composer',
+  'settings.nativeChatContinueInTerminalButton': 'Show the button to fork a chat in a terminal',
+  'agent.forkTerminal': 'Fork in terminal',
   'settings.nativeChatPromptSuggestions': 'Suggested prompts',
   'settings.promptHint':
     'Each suggestion uses an extra Claude or Codex request. Press Tab or Right Arrow in an empty composer to insert it.',

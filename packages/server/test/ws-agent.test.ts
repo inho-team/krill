@@ -1,3 +1,4 @@
+import { resumeCommand } from '../src/ws.js'
 import { SendOutcomeUnknown } from '@pitter/orca-client'
 import type { ServerMessage } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
@@ -119,6 +120,12 @@ test('답이 닿았는지 모르면 outcome_unknown으로 알리고 다시 보�
   t.ws.close()
 })
 
+test('fork commands reject option-shaped ids, shell syntax and unsupported engines', () => {
+  expect(resumeCommand('codex', 'safe-1', true)).toBe('codex fork safe-1')
+  expect(resumeCommand('grok', 'safe-2', true)).toBe('grok --resume safe-2 --fork-session')
+  expect(resumeCommand('pi', 'safe-3', true)).toBeUndefined()
+  for (const id of ['--last', 'a b', 'x;y', '$(x)']) expect(resumeCommand('claude', id, true)).toBeUndefined()
+})
 test('agent.terminal opens a resume terminal in the session worktree', async () => {
   const t = await open()
   await t.until(() => t.fake.statusSubs.length > 0)
@@ -139,6 +146,15 @@ test('agent.terminal opens a resume terminal in the session worktree', async () 
     'wt-1',
     'claude',
     'claude --resume prov-1',
+  ])
+  t.send({ type: 'agent.forkTerminal', reqId: 'r4', hostId: t.hostId, sessionId: 's1' })
+  expect(await t.until((m) => m.type === 'agent.terminalOpened' && m.reqId === 'r4')).toMatchObject({
+    terminalId: 'term-new',
+  })
+  expect(t.fake.agentCalls.filter((c) => c.method === 'createTerminal').at(-1)?.args).toEqual([
+    'wt-1',
+    'claude',
+    'claude --resume prov-1 --fork-session',
   ])
   t.ws.close()
 })

@@ -281,3 +281,18 @@ test('답변별 활동을 펼치고 변경 파일과 PR을 독립적으로 숨�
   await expect(card.locator('summary')).toBeVisible()
   await expect(card.getByRole('link')).toBeVisible()
 })
+
+test('일반 대화의 사본을 새 터미널 탭에서 연다', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/?mock=1&device=1&lang=ko&soloChat')
+  await page.getByRole('button', { name: '스페이스' }).click()
+  await page.getByRole('button', { name: /zsh · st/ }).click()
+  await page.getByRole('button', { name: '새 탭' }).click()
+  await page.getByRole('menuitem', { name: /Summarize the 0.3.1/ }).click()
+  const fork = page.getByRole('button', { name: '터미널에서 사본 열기' })
+  await expect(fork).toBeVisible()
+  await page.screenshot({ path: 'test-results/settings-ko-terminalFork.png' })
+  await fork.click()
+  await expect(page.locator('[data-shortcut-keys]:visible')).toBeVisible()
+  await expect(page.getByRole('tab')).toHaveCount(3)
+})

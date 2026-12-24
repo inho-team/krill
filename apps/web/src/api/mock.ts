@@ -827,6 +827,13 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
   }
   let settings: PitterSettings = DEFAULT_SETTINGS
   let teams = mockTeams()
+  if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('soloChat'))
+    teams.members = teams.members.map((m) => {
+      if (m.id !== 'm1') return m
+      const copy = { ...m }
+      delete copy.session
+      return copy
+    })
   let tickets = mockTickets()
   let ticketNo = 47
   let notes: ReviewNote[] = []
@@ -1499,6 +1506,8 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         }),
     },
     send: (m: ClientMessage) => {
+      if (m.type === 'agent.forkTerminal')
+        emit({ v: 1, type: 'agent.terminalOpened', reqId: m.reqId, hostId: m.hostId, terminalId: `t${++n}` })
       if (m.type === 'agent.attach')
         emit({
           v: 1,
