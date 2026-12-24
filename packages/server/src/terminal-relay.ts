@@ -94,14 +94,32 @@ export class TerminalRelay {
     await entry.opening
   }
 
-  /** 크기가 바뀐 뒤 아직 새 스냅샷을 받지 않았으면 다시 구독해 보던 화면 모두에 새로 준다. */
-  async refresh(hostId: string, terminalId: string): Promise<void> {
-    const entry = this.entries.get(key(hostId, terminalId))
-    if (!entry?.overflow) return
+  /** 화면을 지우거나 입력 모드를 초기화한 뒤에는 기존 스냅샷과 이후 출력 모두 무효다. */
+  async refresh(hostId: string, terminalId: string, reason: 'resize' | 'buffer' = 'resize'): Promise<void> {
+    const k = key(hostId, terminalId)
+    const entry = this.entries.get(k)
+    if (!entry || (!entry.overflow && reason === 'resize')) return
     const { cols, rows } = entry.snapshot ?? { cols: 80, rows: 24 }
     this.reset(entry)
     entry.opening = this.open(entry, cols, rows)
-    await entry.opening
+    const gen = entry.gen
+    try {
+      await entry.opening
+    } catch (e) {
+      // 기존 구독을 이미 닫았으므로 각 화면이 재접속하도록 알린다.
+      if (entry.gen === gen && this.entries.get(k) === entry) {
+        this.entries.delete(k)
+        entry.gen++
+        for (const viewer of entry.viewers)
+          viewer.send({ v: 1, type: 'terminal.ended', hostId, terminalId, reason: 'refresh-failed' })
+        entry.viewers.clear()
+      }
+      throw e
+    }
+  }
+
+  attached(viewer: Viewer, hostId: string, terminalId: string) {
+    return this.entries.get(key(hostId, terminalId))?.viewers.has(viewer) ?? false
   }
 
   detach(viewer: Viewer, hostId: string, terminalId: string): void {

@@ -388,6 +388,8 @@ export const ko: Record<MessageKey, string> = {
   'term.copySession': 'Orca 세션 ID 복사',
   'term.copyId': '터미널 ID 복사',
   'term.closePane': '칸 닫기',
+  'term.reset': '터미널 초기화',
+  'term.bufferLocal': '현재 칸에만 적용했습니다. 기기에서 변경을 확인하지 못했습니다.',
   'term.clear': '화면 지우기',
   'term.searchHint': '검색...',
   'term.noResults': '검색 결과 없음',

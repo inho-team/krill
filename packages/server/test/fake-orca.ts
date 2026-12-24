@@ -55,6 +55,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       return { handle: 'term-new' }
     },
     quickCommands: async () => [],
+    changeTerminalBuffer: async () => {},
     setPaneTitle: async (_c, _h, title) => title.trim() || null,
     closeTerminal: async () => undefined,
     sendInput: async (_c, handle, data, client) => {

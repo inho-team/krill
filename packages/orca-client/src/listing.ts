@@ -221,6 +221,26 @@ export async function setPaneTitle(conn: OrcaConnection, handle: string, title: 
   return result.paneTitle.title
 }
 
+// 셸 입력으로 보내면 실행 중인 프로그램에 전달되므로 화면 전용 RPC를 사용한다.
+export async function changeTerminalBuffer(conn: OrcaConnection, handle: string, action: 'clear' | 'reset') {
+  const terminal = z.literal(handle)
+  if (action === 'clear') {
+    await callOrca(
+      conn,
+      'terminal.clearBuffer',
+      { terminal: handle },
+      z.object({ clear: z.object({ handle: terminal, cleared: z.literal(true) }) }),
+    )
+  } else {
+    await callOrca(
+      conn,
+      'terminal.resetInputModes',
+      { terminal: handle },
+      z.object({ reset: z.object({ handle: terminal, reset: z.literal(true) }) }),
+    )
+  }
+}
+
 export async function closeTerminal(conn: OrcaConnection, handle: string): Promise<void> {
   await callOrca(conn, 'terminal.close', { terminal: handle }, Any)
 }

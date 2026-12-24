@@ -388,6 +388,8 @@ export const en = {
   'term.copySession': 'Copy Orca Session ID',
   'term.copyId': 'Copy Terminal ID',
   'term.closePane': 'Close Pane',
+  'term.reset': 'Reset Terminal',
+  'term.bufferLocal': 'Applied locally. Could not confirm the change on the host.',
   'term.clear': 'Clear Screen',
   'term.searchHint': 'Search...',
   'term.noResults': 'No results',

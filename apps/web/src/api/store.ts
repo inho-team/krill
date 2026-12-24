@@ -598,6 +598,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       case 'agent.commandsResult':
       case 'agent.olderPage':
       case 'terminal.quickResult':
+      case 'terminal.bufferDone':
       case 'terminal.paneTitle':
       case 'terminal.conversation':
       case 'agent.created':
@@ -857,6 +858,25 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         if (message.type !== 'terminal.quickResult' || message.hostId !== hostId)
           throw new Error('기기가 일치하지 않습니다.')
         return message.commands
+      } finally {
+        clearTimeout(timer)
+        pendingAgent.delete(reqId)
+      }
+    },
+    changeBuffer: async ({ hostId, terminalId }: Pane, action: 'clear' | 'reset') => {
+      if (terminalId.startsWith('krill:')) return
+      if (state.disconnected || !findTab(hostId, terminalId)) throw new Error('터미널이 연결되지 않았습니다.')
+      const reqId = newId('req')
+      const result = request(reqId)
+      const timer = setTimeout(
+        () => pendingAgent.get(reqId)?.reject(new Error('터미널 응답을 받지 못했습니다.')),
+        30000,
+      )
+      try {
+        client.send({ v: 1, type: 'terminal.buffer', reqId, hostId, terminalId, action })
+        const m = await result
+        if (m.type !== 'terminal.bufferDone' || m.hostId !== hostId || m.terminalId !== terminalId)
+          throw new Error('터미널이 일치하지 않습니다.')
       } finally {
         clearTimeout(timer)
         pendingAgent.delete(reqId)
