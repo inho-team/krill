@@ -8,7 +8,7 @@ export type SettingsStore = {
   setSetting(key: string, value: unknown): void
 }
 
-const KEY = 'krill.settings'
+const KEY = 'pitter.settings'
 
 /** 저장된 설정(옛 형식이어도 기본값과 합친다). */
 export function readSettings(store: SettingsStore): PitterSettings {

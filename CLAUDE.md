@@ -7,7 +7,8 @@ Pitter(옛 이름 krill)는 각 기기에서 켜 둔 orca 앱을 한 화면으�
 - 화면 문구, 앱 이름, 아이콘에는 `Pitter`를 쓴다.
 - 코드 안의 이름(`@pitter/*` 패키지, 타입, 함수)도 `pitter`다. 이 변경 전에 갈라진 브랜치는 `node scripts/rename-internal.mjs`를 실행해 커밋한 뒤 main을 합친다.
 - 명령은 `pitter`, 스킬은 `pitter-*`, 환경 변수는 `PITTER_*`, 메시지 표지는 `[pitter]`다. 이미 설치된 것이 동작하도록 `krill` 명령, `KRILL_*`, `krill: 끝냄`, 옛 쿠키도 계속 받는다. 다른 기기에 보내는 묶음 안의 파일 이름 `krill.mjs`는 바꾸지 않는다.
-- `dev.krill.*` 식별자, `krill Screen`, 데몬, 데이터 폴더와 `krill.db`는 아직 `krill`이다. 설치본, 권한, 저장된 데이터가 이 이름에 묶여 있으므로 [이름 이전 설계](docs/superpowers/specs/2026-12-24-pitter-internal-rename-design.md)의 단계를 따라서만 바꾼다.
+- 앱 식별자는 `dev.pitter.desktop`, 데이터 폴더와 키체인 이름은 `Pitter`, DB는 `pitter.db`다. 첫 실행 때 `krill` 폴더를 복사하고, 옛 키로 잠긴 파일은 옛 이름으로 띄운 프로세스가 연다. 옛 폴더는 지우지 않는다.
+- 데몬(`dev.krill.daemon`), `krill Screen`, 두 데몬의 폴더와 다른 기기의 명령 폴더(`krill-cli`, `krill\cli`)는 아직 `krill`이다. 설치본과 권한이 이 이름에 묶여 있으므로 [이름 이전 설계](docs/superpowers/specs/2026-12-24-pitter-internal-rename-design.md)의 단계를 따라서만 바꾼다.
 
 ## 저장소 구성
 

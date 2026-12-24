@@ -40,8 +40,12 @@ test('승인 요청의 상태와 PKCE를 검사하고 토큰을 암호화해 재
     await a.connect()
     expect(await a.token()).toBe('first')
     expect(readFileSync(file).includes('refresh-secret')).toBe(false)
-    const b = googleAuth(options)
+    // 다시 켜면 읽은 정보를 지금 키로 다시 잠근다(이름이 krill일 때의 키로 잠긴 파일을 옮긴다).
+    const seal = vi.fn(async (text: string) => Buffer.from(`새 키 ${text}`).reverse())
+    const b = googleAuth({ ...options, cipher: { ...options.cipher, seal } })
     expect(await Promise.all([b.token(), b.token()])).toEqual(['renewed', 'renewed'])
+    await expect.poll(() => readFileSync(file).reverse().toString()).toMatch(/^새 키 .*refresh-secret/)
+    expect(seal).toHaveBeenCalledTimes(1)
     expect(request).toHaveBeenCalledTimes(2)
     await b.disconnect()
     expect(existsSync(file)).toBe(false)

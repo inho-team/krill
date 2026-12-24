@@ -1,4 +1,5 @@
-import { chmodSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { run } from '../src/run.js'
@@ -133,6 +134,23 @@ test('앱이 꺼졌으면(파일 없음, 낡은 파일) 켜라고 알린다', as
     expect(await run(['ticket', 'list'], r.io)).toBe(1)
     expect(r.err()).toBe(OFF)
   }
+})
+
+test('접속 정보는 Pitter 폴더에서 먼저, 없으면 krill 폴더에서 읽는다', async () => {
+  const r = rig()
+  const home = mkdtempSync(join(tmpdir(), 'pitter-home-'))
+  const put = (name: string, token: string) => {
+    const dir = join(home, 'Library/Application Support', name)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'cli.json'), JSON.stringify({ v: 1, url: 'http://127.0.0.1:47800', token }))
+  }
+  const io = { ...r.io, env: {}, home }
+  const [old, now] = ['o'.repeat(TOKEN.length), 'n'.repeat(TOKEN.length)]
+  put('krill', old)
+  expect(await run(['ticket', 'list'], io)).toBe(0)
+  put('Pitter', now)
+  expect(await run(['ticket', 'list'], io)).toBe(0)
+  expect(r.calls.map((c) => c.auth)).toEqual([`Bearer ${old}`, `Bearer ${now}`])
 })
 
 test('샌드박스가 막으면 권한을 올리라고 알린다', async () => {

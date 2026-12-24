@@ -14,7 +14,7 @@ const common = {
 }
 await build({
   ...common,
-  entryPoints: ['src/main.ts'],
+  entryPoints: ['src/entry.ts'],
   outfile: 'out/main.mjs',
   format: 'esm',
   // 묶은 CJS 의존성(ws 등)이 require를 쓰므로 ESM 안에 require를 만들어 둔다.

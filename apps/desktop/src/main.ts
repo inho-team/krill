@@ -42,6 +42,8 @@ import {
   saveRemote,
 } from './remote.js'
 import { pathToFileURL } from 'node:url'
+import { copyOldData } from './old-data.js'
+import { openWith, withOldKey } from './old-key.js'
 import { startUpdates } from './updates.js'
 import { APP_TITLE, buildMenu } from './menu.js'
 import { scrcpyJarPath } from './scrcpy-jar.js'
@@ -54,14 +56,41 @@ const here = fileURLToPath(new URL('.', import.meta.url))
 for (const [k, v] of Object.entries(process.env))
   if (k.startsWith('KRILL_')) process.env[`PITTER_${k.slice('KRILL_'.length)}`] ??= v
 // 시험은 임시 사용자 데이터 폴더를 쓴다(설치본 데이터를 건드리지 않음).
-if (process.env.PITTER_USER_DATA) app.setPath('userData', process.env.PITTER_USER_DATA)
+const ownData = process.env.PITTER_USER_DATA
+const ko = () => (app.getLocale() || app.getPreferredSystemLanguages()[0] || '').startsWith('ko')
 const hidden = process.env.PITTER_TEST_HIDDEN === '1'
 // macOS의 safeStorage는 앱 이름으로 키체인 항목을 고른다. 별도 시험 빌드는 설치본의 키를 열지 않는다.
-const isolatedMacBuild = process.platform === 'darwin' && app.isPackaged && process.env.PITTER_USER_DATA
-// 사용자 데이터 폴더와 키체인 항목은 앱 이름을 따른다. 쓰던 설정과 로그인을 잇도록 내부 이름은 krill로 둔다.
-app.setName(isolatedMacBuild ? basename(process.execPath) : 'krill')
+const isolatedMacBuild = process.platform === 'darwin' && app.isPackaged && ownData
+const appName = isolatedMacBuild ? `${basename(process.execPath)} Test` : APP_TITLE
+app.setName(appName)
+app.setPath('userData', ownData ?? join(app.getPath('appData'), APP_TITLE))
 app.setAboutPanelOptions({ applicationName: APP_TITLE })
 if (process.platform === 'win32') app.setAppUserModelId(WINDOWS_APP_ID)
+
+// 잠금이 새 폴더에 파일을 만들기 전에, 이름이 krill일 때의 데이터를 복사한다.
+if (!ownData) {
+  let result: ReturnType<typeof copyOldData> | 'failed'
+  try {
+    result = copyOldData(join(app.getPath('appData'), 'krill'), app.getPath('userData'))
+  } catch (e) {
+    console.error('[pitter] 옛 데이터를 복사하지 못했다', (e as NodeJS.ErrnoException).code)
+    result = 'failed'
+  }
+  // 빈 상태로 시작하면 설정이 사라진 것처럼 보이고 다음에도 복사하지 않는다. 알리고 끝낸다.
+  if (result === 'running' || result === 'failed') {
+    dialog.showErrorBox(
+      ko() ? '이전 버전의 데이터를 가져오지 못했습니다' : 'Could not import data from the previous version',
+      result === 'running'
+        ? ko()
+          ? '이전 버전의 Pitter가 켜져 있습니다. 메뉴 막대에서 종료한 뒤 다시 여세요.'
+          : 'The previous version of Pitter is still running. Quit it from the menu bar, then open Pitter again.'
+        : ko()
+          ? '이전 버전이 켜져 있으면 종료하고, 디스크 여유 공간을 확인한 뒤 다시 여세요. 기존 데이터는 그대로 있습니다.'
+          : 'Quit the previous version if it is running, check free disk space, then open Pitter again. Your existing data is unchanged.',
+    )
+    process.exit(1)
+  }
+}
 
 if (!app.requestSingleInstanceLock()) app.quit()
 
@@ -69,7 +98,6 @@ let server: PitterServer | undefined
 let win: BrowserWindow | undefined
 let quitting = false
 const sessionToken = randomBytes(32).toString('hex')
-const ko = () => app.getLocale().startsWith('ko')
 const stateFile = () => join(app.getPath('userData'), 'window-state.json')
 const webRoot = () => (app.isPackaged ? join(process.resourcesPath, 'web') : join(here, '../../web/dist'))
 const daemonFile = () => join(app.isPackaged ? process.resourcesPath : here, 'daemon', 'daemon.mjs')
@@ -86,14 +114,18 @@ const connectPage = (q?: Record<string, string>) => {
 }
 const testCipher = Number(process.env.PITTER_TEST_CIPHER ?? 0)
 /**
- * 내 로그인을 암호화하는 키는 키체인에 krill 전용으로 둔다. 설치한 앱에서만 쓴다.
+ * 내 로그인을 암호화하는 키는 키체인에 Pitter 전용으로 둔다. 설치한 앱에서만 쓴다.
  * 개발 실행이 같은 이름의 키를 만들면 설치한 앱이 그 키를 열 때마다 확인 창이 뜬다.
  */
 const keychain: Cipher | undefined = app.isPackaged
-  ? {
-      seal: (text) => safeStorage.encryptStringAsync(text),
-      open: async (data) => (await safeStorage.decryptStringAsync(data)).result,
-    }
+  ? withOldKey(
+      {
+        seal: (text) => safeStorage.encryptStringAsync(text),
+        open: async (data) => (await safeStorage.decryptStringAsync(data)).result,
+      },
+      // 격리한 빌드는 설치본의 옛 키도 열지 않는다.
+      openWith(isolatedMacBuild ? `${appName}-old` : 'krill', process.execPath),
+    )
   : testCipher && hidden
     ? // 시험은 키체인 대신 글자를 뒤집기만 한다. 값은 여는 데 걸리는 시간(ms)이다.
       {

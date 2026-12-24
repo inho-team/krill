@@ -1,6 +1,6 @@
 # krill 데스크톱 설치본. macOS 서명은 지금은 adhoc(package.json dist 스크립트의 codesign --sign -).
 # Windows는 맥북 krill에 붙는 원격 창이다(서명 없음, dist:win).
-appId: dev.krill.desktop
+appId: dev.pitter.desktop
 productName: Pitter
 directories:
   output: dist
@@ -48,5 +48,7 @@ win:
 nsis:
   oneClick: false
   perMachine: false
+  # 앱 식별자가 dev.krill.desktop일 때 정해진 값. 바꾸면 Windows에 옛 앱이 따로 남는다.
+  guid: 73ed73f3-0186-58d8-877c-05fe9de62cce
   allowToChangeInstallationDirectory: true
 npmRebuild: false

@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import { appToLaunch, blockedApp, isBrowser } from '../src/computer-apps.js'
 
 test.each([
+  ['darwin', 'dev.pitter.desktop'],
   ['darwin', 'dev.krill.desktop'],
   ['darwin', 'com.stablyai.orca'],
   ['darwin', 'com.stablyai.orca.dev'],

@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 
 /** Windows 토스트는 시작 메뉴 바로가기의 AUMID와 같아야 뜬다(electron-builder appId). */
-export const WINDOWS_APP_ID = 'dev.krill.desktop'
+export const WINDOWS_APP_ID = 'dev.pitter.desktop'
 
 export function isRemoteMode(platform: string, env: Record<string, string | undefined>): boolean {
   return platform === 'win32' || env.PITTER_REMOTE === '1'
