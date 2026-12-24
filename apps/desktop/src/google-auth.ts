@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import { existsSync, readFileSync, rmSync, renameSync, writeFileSync } from 'node:fs'
-import { CalendarAuthError, type GoogleAuth } from '@krill/server'
+import { CalendarAuthError, type GoogleAuth } from '@pitter/server'
 import type { Cipher } from './login-store.js'
 
 type Client = { client_id: string; client_secret: string }

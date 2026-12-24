@@ -1,4 +1,4 @@
-import { OrcaRpcError, type TerminalStreamHandle, type TerminalStreamSink } from '@krill/orca-client'
+import { OrcaRpcError, type TerminalStreamHandle, type TerminalStreamSink } from '@pitter/orca-client'
 import { isDaemonTerminal, TERMINAL_PREFIX, type DaemonLinks } from './daemon-links.js'
 import type { DaemonConnection, DaemonStreamSink } from './daemon-connection.js'
 import type { HostsService } from './hosts-service.js'

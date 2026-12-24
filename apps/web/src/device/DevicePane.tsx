@@ -1,6 +1,6 @@
-import type { DeviceStatus } from '@krill/protocol'
+import type { DeviceStatus } from '@pitter/protocol'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { DeviceTab, KrillStore } from '../api/store.js'
+import type { DeviceTab, PitterStore } from '../api/store.js'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { en, type MessageKey } from '../i18n/en.js'
 import {
@@ -56,7 +56,7 @@ export function DevicePane({
   mobile = false,
   deps,
 }: {
-  store: KrillStore
+  store: PitterStore
   tab: DeviceTab
   active: boolean
   mobile?: boolean

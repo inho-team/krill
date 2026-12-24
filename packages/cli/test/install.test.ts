@@ -15,7 +15,7 @@ import {
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
-import type { CliBundle } from '@krill/protocol'
+import type { CliBundle } from '@pitter/protocol'
 import { expect, test, vi } from 'vitest'
 import { installPaths } from '../src/install.js'
 import { run, type Io } from '../src/run.js'

@@ -1,4 +1,4 @@
-import type { ReviewNote } from '@krill/protocol'
+import type { ReviewNote } from '@pitter/protocol'
 import { useState } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { UI_FONT } from '../theme/fonts.js'

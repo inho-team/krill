@@ -1,4 +1,4 @@
-import { flat, noControl, type PullRequest, type ReviewCheck, type ReviewCheckDetails } from '@krill/protocol'
+import { flat, noControl, type PullRequest, type ReviewCheck, type ReviewCheckDetails } from '@pitter/protocol'
 import type { Translate } from '../i18n/index.js'
 import { fenced } from './notes.js'
 

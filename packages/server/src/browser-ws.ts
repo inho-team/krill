@@ -1,4 +1,4 @@
-import { BrowserScreenInput } from '@krill/protocol'
+import { BrowserScreenInput } from '@pitter/protocol'
 import type { WebSocket } from 'ws'
 import type { BrowserScreens } from './browser-screen.js'
 import { BrowserError } from './browser-url.js'

@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import type { BrowserPick } from '@krill/protocol'
+import type { BrowserPick } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { PageDriver, type AttachOptions } from '../src/index.js'
 import { page, type Sent } from './fake-page.js'

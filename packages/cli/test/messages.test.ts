@@ -1,4 +1,4 @@
-import type { CliEntry } from '@krill/protocol'
+import type { CliEntry } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { run } from '../src/run.js'
 import { asked, netError, replyFor, REQUEST, rig, sent } from './helpers.js'

@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
-import { decodeDeviceFrame, encodeDeviceFrame } from '@krill/protocol'
+import { decodeDeviceFrame, encodeDeviceFrame } from '@pitter/protocol'
 import { describe, expect, test, vi } from 'vitest'
 import { ScreenHub } from '../src/screen-module/hub.js'
 import { encodeWire, WireReader } from '../src/screen-module/wire.js'

@@ -1,4 +1,4 @@
-import { calendarTrigger, type Member, type ScheduleItem, type Workflow, type WorkflowRun } from '@krill/protocol'
+import { calendarTrigger, type Member, type ScheduleItem, type Workflow, type WorkflowRun } from '@pitter/protocol'
 import { useI18n } from '../i18n/index.js'
 
 export function Automation({

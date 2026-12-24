@@ -1,7 +1,7 @@
-import type { CliDevice as Device, CliInstall, HostSummary } from '@krill/protocol'
+import type { CliDevice as Device, CliInstall, HostSummary } from '@pitter/protocol'
 import { useCallback, useEffect, useState } from 'react'
 import { isDeclined, isLocked } from '../admin/unlock.js'
-import { ApiFailure, type KrillClient } from '../api/client.js'
+import { ApiFailure, type PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 
 const REASONS = {
@@ -25,7 +25,7 @@ const note = { fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 } as const
 const row = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 } as const
 
 /** 설정의 기기 줄: 그 기기에 krill 명령을 설치하고, 허용 범위를 바꾸고, 해제한다. */
-export function CliDevice({ host, api }: { host: HostSummary; api: KrillClient['cliDevices'] }) {
+export function CliDevice({ host, api }: { host: HostSummary; api: PitterClient['cliDevices'] }) {
   const { t } = useI18n()
   const [device, setDevice] = useState<Device>()
   /** 보이고 있는 설치 명령. since는 그때의 등록 시각으로, 달라지면 새로 등록된 것이다. */

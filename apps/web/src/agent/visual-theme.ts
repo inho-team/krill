@@ -1,4 +1,4 @@
-import type { VisualTheme } from '@krill/orca-client/visual-frame'
+import type { VisualTheme } from '@pitter/orca-client/visual-frame'
 
 /** 그림이 쓰는 색 이름 → krill 토큰. */
 const TOKENS: Record<string, string> = {

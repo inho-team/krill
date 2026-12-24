@@ -1,6 +1,6 @@
-import type { ComputerAsk } from '@krill/protocol'
+import type { ComputerAsk } from '@pitter/protocol'
 import { useState } from 'react'
-import { useKrill, type KrillStore } from '../api/store.js'
+import { usePitter, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 
 /** 채팅 입력칸 위: 앱 조작을 부탁하는 카드, 조작 중 표시와 멈춤, 거절을 허용으로 바꾸기. */
@@ -10,14 +10,14 @@ export function ChatComputer({
   sessionId,
   mobile,
 }: {
-  store: KrillStore
+  store: PitterStore
   hostId: string
   sessionId: string
   mobile: boolean
 }) {
   const { t } = useI18n()
-  const allAsks = useKrill(store, (s) => s.computerAsks)
-  const allUses = useKrill(store, (s) => s.computerUses)
+  const allAsks = usePitter(store, (s) => s.computerAsks)
+  const allUses = usePitter(store, (s) => s.computerUses)
   /** 보낸 답. 서버가 새 목록을 보내면 카드가 사라진다. */
   const [busy, setBusy] = useState<string>()
   const mine = (x: { session: { hostId: string; sessionId: string } }) =>

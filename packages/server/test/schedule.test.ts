@@ -1,6 +1,6 @@
 import { test, expect } from 'vitest'
 import { Hono } from 'hono'
-import { occurs } from '@krill/protocol'
+import { occurs } from '@pitter/protocol'
 import { mountSchedule, remind } from '../src/schedule.js'
 import { openStore } from '../src/store.js'
 import { mkdtempSync, rmSync } from 'node:fs'

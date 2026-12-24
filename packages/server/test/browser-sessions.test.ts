@@ -1,4 +1,4 @@
-import { OrcaRpcError } from '@krill/orca-client'
+import { OrcaRpcError } from '@pitter/orca-client'
 import { expect, test } from 'vitest'
 import { BrowserSessions } from '../src/browser-sessions.js'
 

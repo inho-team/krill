@@ -1,5 +1,5 @@
 {
-  "name": "@krill/browser",
+  "name": "@pitter/browser",
   "private": true,
   "type": "module",
   "exports": {
@@ -10,6 +10,6 @@
     "test": "vitest run --dir test"
   },
   "dependencies": {
-    "@krill/protocol": "workspace:*"
+    "@pitter/protocol": "workspace:*"
   }
 }

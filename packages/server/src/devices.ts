@@ -10,7 +10,7 @@ import {
   type OrcaTunnel,
   type ScrcpyPacket,
   type ScrcpySession,
-} from '@krill/orca-client'
+} from '@pitter/orca-client'
 import {
   encodeDeviceFrame,
   type DeviceFrameKind,
@@ -18,7 +18,7 @@ import {
   type DeviceListResponse,
   type DeviceStatus,
   type EmulatorDeviceSummary,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import WebSocket from 'ws'
 import type { DeviceAdb, OrcaDeps } from './orca-deps.js'
 

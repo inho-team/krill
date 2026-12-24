@@ -1,11 +1,11 @@
-import type { Cdp } from '@krill/browser'
+import type { Cdp } from '@pitter/browser'
 import {
   BROWSER_AGENT_SIZE,
   encodeDeviceFrame,
   type BrowserPrompt,
   type BrowserScreenInput,
   type BrowserScreenMessage,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import type { BrowserAgents, Prompt } from './browser-agent.js'
 import { BrowserError } from './browser-url.js'
 import type { BrowserService } from './browser.js'

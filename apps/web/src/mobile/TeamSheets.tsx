@@ -1,4 +1,4 @@
-import { ENGINES, TEAM_WORKFLOWS, type Member, type Team, type TeamInput } from '@krill/protocol'
+import { ENGINES, TEAM_WORKFLOWS, type Member, type Team, type TeamInput } from '@pitter/protocol'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { EngineMark } from '../agent/EngineMark.js'
 import { Avatar } from '../chrome/AgentsPanel.js'

@@ -5,7 +5,7 @@ import {
   type Team,
   type Workflow,
   type WorkflowRun,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/index.js'

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { OrcaRpcError, SendOutcomeUnknown, UnexpectedOrcaResponse } from '@krill/orca-client'
+import { OrcaRpcError, SendOutcomeUnknown, UnexpectedOrcaResponse } from '@pitter/orca-client'
 import type {
   CliHostReport,
   CliTerminal,
@@ -8,7 +8,7 @@ import type {
   CliTerminalMade,
   CliTerminalRead,
   CliTerminalSend,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import * as z from 'zod'
 import { allow, type CliCaller } from './cli-caller.js'
 import { LookupError, only, type At, type CliLookup } from './cli-lookup.js'

@@ -1,7 +1,7 @@
-import type { BrowserSpaceView } from '@krill/protocol'
+import type { BrowserSpaceView } from '@pitter/protocol'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { MobileApp } from '../src/mobile/MobileApp.js'
 import { connectedHost, fakeClient, sampleTree, summary } from './fake-client.js'
@@ -28,7 +28,7 @@ const space = (id: string, over: Partial<BrowserSpaceView> = {}): BrowserSpaceVi
 
 async function rig() {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   render(
     <I18nProvider lang="ko">
       <MobileApp

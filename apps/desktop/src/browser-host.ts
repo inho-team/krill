@@ -1,6 +1,6 @@
 // 브라우저 페이지를 WebContentsView로 띄운다. 공간·한도·주소 판단은 서버의 BrowserService가 한다.
-import { BROWSER_AGENT_SIZE } from '@krill/protocol'
-import type { BrowserHost, BrowserHostEvents } from '@krill/server'
+import { BROWSER_AGENT_SIZE } from '@pitter/protocol'
+import type { BrowserHost, BrowserHostEvents } from '@pitter/server'
 import {
   app,
   BrowserWindow,

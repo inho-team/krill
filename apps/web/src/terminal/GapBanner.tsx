@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react'
-import { useKrill, type KrillStore } from '../api/store.js'
+import { usePitter, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 
-type Props = { store: KrillStore; hostId: string; terminalId: string }
+type Props = { store: PitterStore; hostId: string; terminalId: string }
 
 /** 데몬이 다시 시작하는 사이 출력이 빠졌을 때 터미널 위에 뜨는 띠. 닫으면 그 탭에서는 다시 뜨지 않는다. */
 export function GapBanner({ store, hostId, terminalId }: Props) {
   const { t } = useI18n()
-  const gap = useKrill(store, (s) => s.gaps[`${hostId}\u0000${terminalId}`])
+  const gap = usePitter(store, (s) => s.gaps[`${hostId}\u0000${terminalId}`])
   if (gap !== 'shown') return null
   return (
     <Strip>
@@ -34,7 +34,7 @@ export function GapBanner({ store, hostId, terminalId }: Props) {
 /** krill 데몬과 끊긴 동안 그 터미널 위에 뜨는 띠. 마지막 화면은 그대로 둔다. */
 export function DaemonBanner({ store, hostId, terminalId }: Props) {
   const { t } = useI18n()
-  const daemon = useKrill(store, (s) => s.hosts.find((h) => h.id === hostId)?.daemon)
+  const daemon = usePitter(store, (s) => s.hosts.find((h) => h.id === hostId)?.daemon)
   if (!terminalId.startsWith('krill:') || daemon?.state !== 'disconnected') return null
   return <Strip>{t(daemon.reason === 'unauthorized' ? 'term.daemonRefused' : 'term.daemonLost')}</Strip>
 }

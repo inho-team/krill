@@ -1,5 +1,5 @@
-import { OrcaRpcError } from '@krill/orca-client'
-import type { ServerMessage } from '@krill/protocol'
+import { OrcaRpcError } from '@pitter/orca-client'
+import type { ServerMessage } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import WebSocket from 'ws'
 import type { OrcaDeps } from '../src/orca-deps.js'

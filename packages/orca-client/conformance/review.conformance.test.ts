@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import type { ReviewCheck } from '@krill/protocol'
+import type { ReviewCheck } from '@pitter/protocol'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { closeTerminal, orcaGit, orcaReviews, sendInput, type OrcaConnection } from '../src/index.js'
 import { loadDevHost, prepareDevHome } from './dev-hosts.js'

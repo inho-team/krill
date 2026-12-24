@@ -1,4 +1,4 @@
-import { OrcaRpcError, type OrcaConnection } from '@krill/orca-client'
+import { OrcaRpcError, type OrcaConnection } from '@pitter/orca-client'
 import type {
   CreatedReview,
   CreateReview,
@@ -10,7 +10,7 @@ import type {
   ReviewChecksRequest,
   ReviewDraft,
   ReviewStatus,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import type { HostsService } from './hosts-service.js'
 import type { OrcaDeps } from './orca-deps.js'
 

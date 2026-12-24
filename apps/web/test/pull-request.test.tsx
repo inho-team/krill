@@ -1,7 +1,7 @@
-import type { PullRequest, ReviewCheck } from '@krill/protocol'
+import type { PullRequest, ReviewCheck } from '@pitter/protocol'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { checkMessage, outputOf } from '../src/git/checks.js'
 import { COMMIT_FIELD, GitPanel } from '../src/git/GitPanel.js'
 import { ReviewTools } from '../src/git/ReviewBar.js'
@@ -36,7 +36,7 @@ async function open(set: (pr: ReturnType<typeof fakeClient>['pr']) => void = () 
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
   fake.git.status = sampleStatus({ branch: 'feat/x', changes: [], ahead: 0, behind: 0, hasUpstream: true })
   set(fake.pr)
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   await flush()
   act(() => fake.emit({ v: 1, type: 'agents.changed', hostId: 'h1', sessions: [summary()], available: ['claude'] }))

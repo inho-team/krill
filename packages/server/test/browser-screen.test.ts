@@ -1,5 +1,5 @@
-import type { AttachOptions, Cdp } from '@krill/browser'
-import { decodeDeviceFrame, type BrowserScreenMessage } from '@krill/protocol'
+import type { AttachOptions, Cdp } from '@pitter/browser'
+import { decodeDeviceFrame, type BrowserScreenMessage } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { BrowserAgents, type Driver } from '../src/browser-agent.js'
 import { BrowserScreens } from '../src/browser-screen.js'
@@ -34,7 +34,7 @@ async function rig() {
     input: (m) => void calls.push(`${m.type}${'phase' in m ? ` ${m.phase}` : ''}${'x' in m ? ` ${m.x},${m.y}` : ''}`),
     dispose: () => {},
   }
-  const browser = new BrowserService({ store, host: fake.host, krillPorts: () => [] })
+  const browser = new BrowserService({ store, host: fake.host, pitterPorts: () => [] })
   const agents = new BrowserAgents({
     browser,
     store,

@@ -12,7 +12,7 @@ identity=$(security find-identity -v -p codesigning | awk -v suffix="($team)\"" 
   exit 1
 }
 unset CSC_LINK CSC_NAME APPLE_ID APPLE_API_KEY APPLE_KEYCHAIN_PROFILE
-pnpm --filter @krill/web build
+pnpm --filter @pitter/web build
 node scripts/build.mjs
 out=dist/signed
 app="$out/mac-arm64/Pitter.app"

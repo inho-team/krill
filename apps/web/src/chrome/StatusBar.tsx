@@ -1,4 +1,4 @@
-import type { HostUsage } from '@krill/protocol'
+import type { HostUsage } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import { EngineMark } from '../agent/EngineMark.js'
 import { useI18n } from '../i18n/index.js'
@@ -155,7 +155,7 @@ export function StatusBar({
 
 /** 데스크톱 앱(preload)이 caffeinate를 줄 때만 쓴다. 브라우저·폰에는 버튼이 없다. */
 function useCaffeinate(): { available: boolean; on: boolean; toggle(): void } {
-  const api = window.krill?.caffeinate
+  const api = window.pitter?.caffeinate
   const [on, setOn] = useState(true)
   useEffect(() => {
     let live = true

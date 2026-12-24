@@ -1,4 +1,4 @@
-import type { ApiError } from '@krill/protocol'
+import type { ApiError } from '@pitter/protocol'
 import type { Hono } from 'hono'
 import * as z from 'zod'
 import { LinkRefused, ScreenFailed, UpdateFailed, type DaemonLinks } from './daemon-links.js'

@@ -1,7 +1,7 @@
-import type { CreatedReview, GitBranch, GitHubRepo } from '@krill/protocol'
+import type { CreatedReview, GitBranch, GitHubRepo } from '@pitter/protocol'
 import { useEffect, useId, useState } from 'react'
 import { ApiFailure } from '../api/client.js'
-import type { KrillStore, WorktreeRef } from '../api/store.js'
+import type { PitterStore, WorktreeRef } from '../api/store.js'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { fieldLabel } from '../team/DialogFrame.js'
 import { Button, CloseButton, fieldOf, Frame } from '../worktree/Frame.js'
@@ -22,7 +22,7 @@ function failure(t: Translate, r: Extract<CreatedReview, { state: 'failed' }>): 
 
 /** 올릴 저장소와 기준 브랜치를 보이고 PR을 만든다. 만들었는지 모르면 다시 만들지 않는다. */
 export function CreatePr(p: {
-  store: KrillStore
+  store: PitterStore
   worktree: WorktreeRef
   target: { repo: GitHubRepo; branch: string; base: string | null }
   push: boolean

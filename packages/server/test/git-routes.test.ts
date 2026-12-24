@@ -1,5 +1,5 @@
-import { OrcaRpcError } from '@krill/orca-client'
-import type { DiscardableChange, GitChange } from '@krill/protocol'
+import { OrcaRpcError } from '@pitter/orca-client'
+import type { DiscardableChange, GitChange } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import { startTestServer } from './helpers.js'
 

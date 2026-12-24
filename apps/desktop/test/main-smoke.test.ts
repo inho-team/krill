@@ -32,12 +32,14 @@ test('app starts server, window loads chrome, node:sqlite works', async () => {
   expect(win.url()).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/)
   // 세션 토큰은 preload로만 받는다(주소에 없다).
   const krill = await win.evaluate(() => {
-    const k = (window as unknown as { krill?: { sessionToken: string; platform: string } }).krill
+    const k = (window as unknown as { pitter?: { sessionToken: string; platform: string } }).pitter
     return { hasToken: (k?.sessionToken.length ?? 0) >= 32, platform: k?.platform }
   })
   expect(krill).toEqual({ hasToken: true, platform: 'darwin' })
   // 토큰은 실행 인자로 넘기지 않는다(같은 계정의 프로세스 목록에 보이지 않게).
-  const token = await win.evaluate(() => (window as unknown as { krill: { sessionToken: string } }).krill.sessionToken)
+  const token = await win.evaluate(
+    () => (window as unknown as { pitter: { sessionToken: string } }).pitter.sessionToken,
+  )
   const { stdout: ps } = await promisify(execFile)('ps', ['-ax', '-o', 'command='], { maxBuffer: 64 * 1024 * 1024 })
   expect(ps).not.toContain(token)
   expect(existsSync(join(userData, 'krill.db'))).toBe(true)

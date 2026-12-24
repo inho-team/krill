@@ -12,7 +12,7 @@ import {
   writeFile,
 } from 'node:fs/promises'
 import { delimiter, dirname, join } from 'node:path'
-import { CliBundle, CliClaimed } from '@krill/protocol'
+import { CliBundle, CliClaimed } from '@pitter/protocol'
 import { args, required, text, UsageError } from './args.js'
 import { CliError, remote, request } from './client.js'
 import { launchers, MARK } from './launchers.js'

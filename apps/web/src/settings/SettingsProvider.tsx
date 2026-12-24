@@ -3,9 +3,9 @@ import {
   mergeSettings,
   type HostSummary,
   type HostUsage,
-  type KrillSettings,
+  type PitterSettings,
   type SettingsPatch,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import {
   createContext,
   useCallback,
@@ -17,14 +17,14 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
-import type { KrillClient } from '../api/client.js'
+import type { PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 import { applyAppearance, clampPercent } from './appearance.js'
 
 export const USAGE_POLL_MS = 60_000
 
 type Value = {
-  settings: KrillSettings
+  settings: PitterSettings
   /** 실제로 라이트로 그리는가(System이면 OS 설정을 따른다). */
   light: boolean
   /** 서버에서 설정을 읽었는가(읽기 전에는 기본값). */
@@ -48,7 +48,7 @@ const Ctx = createContext<Value>({
   refreshing: false,
 })
 
-export const useKrillSettings = () => useContext(Ctx)
+export const usePitterSettings = () => useContext(Ctx)
 
 const LIGHT_QUERY = '(prefers-color-scheme: light)'
 function usePrefersLight(): boolean {
@@ -70,13 +70,13 @@ export function SettingsProvider({
   notify,
   children,
 }: {
-  client: KrillClient
+  client: PitterClient
   hosts: HostSummary[]
   notify(e: unknown): void
   children: ReactNode
 }) {
   const { t } = useI18n()
-  const [settings, setSettings] = useState<KrillSettings>(DEFAULT_SETTINGS)
+  const [settings, setSettings] = useState<PitterSettings>(DEFAULT_SETTINGS)
   const [loaded, setLoaded] = useState(false)
   const [usage, setUsage] = useState<Record<string, HostUsage | Error>>({})
   const [usageUpdatedAt, setUpdatedAt] = useState<number>()

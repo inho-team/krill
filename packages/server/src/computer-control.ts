@@ -13,7 +13,7 @@ import {
   type OrcaComputer,
   type OrcaComputerState,
   type OrcaConnection,
-} from '@krill/orca-client'
+} from '@pitter/orca-client'
 import {
   flat,
   type CliComputerAct,
@@ -33,7 +33,7 @@ import {
   type ComputerAppRef,
   type ComputerAsk,
   type ComputerSnapshot,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { allow, type CliCaller } from './cli-caller.js'
 import { LookupError, type At, type CliLookup } from './cli-lookup.js'
 import { reason } from './cli-messages.js'

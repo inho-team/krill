@@ -5,7 +5,7 @@ import {
   type BrowserSpaceView,
   type Member,
   type Ticket,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { useI18n } from '../i18n/index.js'
 import { GlobeIcon } from '../theme/icons.js'
 import { spacesOf } from './TicketSpaces.js'

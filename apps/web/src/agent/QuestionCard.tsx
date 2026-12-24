@@ -1,4 +1,4 @@
-import { ANSWER_MAX_BYTES, type AgentAnswer, type AgentItem, type AgentQuestion } from '@krill/protocol'
+import { ANSWER_MAX_BYTES, type AgentAnswer, type AgentItem, type AgentQuestion } from '@pitter/protocol'
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import type { AnswerOutcome } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'

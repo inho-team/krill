@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { decodeDeviceFrame, type ScreenInput, type ScreenStatus } from '@krill/protocol'
+import { decodeDeviceFrame, type ScreenInput, type ScreenStatus } from '@pitter/protocol'
 import { afterAll, expect, test } from 'vitest'
 import WebSocket from 'ws'
 import { Clients } from '../src/clients.js'

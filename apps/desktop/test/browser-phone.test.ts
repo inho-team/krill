@@ -1,5 +1,5 @@
 import { _electron as electron, chromium, type ElectronApplication, type Page } from '@playwright/test'
-import { decodeDeviceFrame, type BrowserScreenInput, type BrowserScreenMessage } from '@krill/protocol'
+import { decodeDeviceFrame, type BrowserScreenInput, type BrowserScreenMessage } from '@pitter/protocol'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,7 +20,7 @@ const open: WebSocket[] = []
 const local = async <T>(method: string, path: string, body?: unknown) =>
   (await win.evaluate(
     async (a) => {
-      const { sessionToken } = (window as unknown as { krill: { sessionToken: string } }).krill
+      const { sessionToken } = (window as unknown as { pitter: { sessionToken: string } }).pitter
       const r = await fetch(a.path, {
         method: a.method,
         headers: { authorization: `Bearer ${sessionToken}`, 'content-type': 'application/json' },
@@ -62,13 +62,13 @@ afterAll(async () => {
 afterEach(async () => {
   for (const ws of open.splice(0)) ws.close()
   await app.evaluate(async () => {
-    for (const s of globalThis.krillBrowser.snapshot().spaces) await globalThis.krillAgents.finish(s.id)
+    for (const s of globalThis.pitterBrowser.snapshot().spaces) await globalThis.pitterAgents.finish(s.id)
   })
 })
 
 async function handoff(path: string) {
   const id = await app.evaluate(async (_e, url) => {
-    const { krillAgents: agents } = globalThis
+    const { pitterAgents: agents } = globalThis
     const { id } = agents.create({ name: '시험' })
     const run = agents.start(id)
     await agents.act(run.id, { open: url })
@@ -140,7 +140,7 @@ const inPage = <T>(url: string, code: string) =>
 test('폰에서 로그인을 마치고 돌려주면 에이전트가 로그인한 채 이어 간다', async () => {
   const { id, page } = await handoff('/signin')
   const waiting = app.evaluate(
-    (_e, i) => globalThis.krillAgents.wait(i, 50_000, new AbortController().signal).then((r) => r.answer?.kind),
+    (_e, i) => globalThis.pitterAgents.wait(i, 50_000, new AbortController().signal).then((r) => r.answer?.kind),
     id,
   )
   waiting.catch(() => {})
@@ -180,9 +180,9 @@ test('폰에서 로그인을 마치고 돌려주면 에이전트가 로그인한
   expect(await waiting).toBe('handoff')
   const title = await app.evaluate(
     async (_e, a) => {
-      const run = globalThis.krillAgents.start(a.id)
-      await globalThis.krillAgents.act(run.id, { page: 'p1', action: { do: 'goto', url: a.url } })
-      const r = await globalThis.krillAgents.act(run.id, {
+      const run = globalThis.pitterAgents.start(a.id)
+      await globalThis.pitterAgents.act(run.id, { page: 'p1', action: { do: 'goto', url: a.url } })
+      const r = await globalThis.pitterAgents.act(run.id, {
         page: 'p1',
         action: { do: 'evaluate', code: 'document.title + innerWidth' },
       })
@@ -207,7 +207,7 @@ test('다른 출처의 목록, 팝업, 끌어 내리기도 폰에서 된다', as
   await expect.poll(() => inPage('/signin', 'window.got')).toBe('나')
   s.tap(100, 400)
   await expect
-    .poll(() => app.evaluate((_e, i) => globalThis.krillBrowser.pagesOf(i).map((p) => p.title), id))
+    .poll(() => app.evaluate((_e, i) => globalThis.pitterBrowser.pagesOf(i).map((p) => p.title), id))
     .toEqual(['로그인', 'popup'])
   const p2 = await watch(`${id}-p2`)
   await expect.poll(() => p2.frames).toBeGreaterThan(0)
@@ -267,7 +267,7 @@ test('폰 화면만으로 부탁받은 로그인을 마치고 돌려주고, 기�
     await p.getByRole('button', { name: '스페이스' }).waitFor()
     const { id } = await handoff('/signin')
     const waiting = app.evaluate(
-      (_e, i) => globalThis.krillAgents.wait(i, 50_000, new AbortController().signal).then((r) => r.answer?.kind),
+      (_e, i) => globalThis.pitterAgents.wait(i, 50_000, new AbortController().signal).then((r) => r.answer?.kind),
       id,
     )
     waiting.catch(() => {})
@@ -330,9 +330,9 @@ test('폰 화면만으로 부탁받은 로그인을 마치고 돌려주고, 기�
     await shot(p, '6-returned')
     const title = await app.evaluate(
       async (_e, a) => {
-        const run = globalThis.krillAgents.start(a.id)
-        await globalThis.krillAgents.act(run.id, { page: 'p1', action: { do: 'goto', url: a.url } })
-        const r = await globalThis.krillAgents.act(run.id, {
+        const run = globalThis.pitterAgents.start(a.id)
+        await globalThis.pitterAgents.act(run.id, { page: 'p1', action: { do: 'goto', url: a.url } })
+        const r = await globalThis.pitterAgents.act(run.id, {
           page: 'p1',
           action: { do: 'evaluate', code: 'document.title' },
         })

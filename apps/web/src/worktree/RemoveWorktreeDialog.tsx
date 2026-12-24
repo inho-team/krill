@@ -1,8 +1,8 @@
-import { needsForce, type RemovalCheck } from '@krill/protocol'
+import { needsForce, type RemovalCheck } from '@pitter/protocol'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isDeclined } from '../admin/unlock.js'
 import { ApiFailure } from '../api/client.js'
-import type { KrillStore, WorktreeRef } from '../api/store.js'
+import type { PitterStore, WorktreeRef } from '../api/store.js'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { Button, CloseButton, fieldOf, Frame } from './Frame.js'
 
@@ -26,7 +26,7 @@ function losses(c: RemovalCheck, deleteBranch: boolean, t: Translate): { text: s
 }
 
 /** 잃을 것을 보여 주고 워크트리를 지운다. 확인한 뒤 바뀌었으면 서버가 지우지 않고 새 상태를 준다. */
-export function RemoveWorktreeDialog(p: { store: KrillStore; at: WorktreeAt; phone?: boolean; onClose(): void }) {
+export function RemoveWorktreeDialog(p: { store: PitterStore; at: WorktreeAt; phone?: boolean; onClose(): void }) {
   const { t } = useI18n()
   const { store, phone = false, onClose } = p
   const { hostId, worktreeId, name } = p.at

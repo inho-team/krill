@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import type { AgentStatus, Member } from '@krill/protocol'
+import type { AgentStatus, Member } from '@pitter/protocol'
 import { EngineMark } from '../agent/EngineMark.js'
 import type { Tab } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'

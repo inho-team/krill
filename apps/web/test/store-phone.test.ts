@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { shouldPhoneFit } from '../src/mobile/layout.js'
 import { connectedHost, fakeClient, sampleTree } from './fake-client.js'
 
@@ -8,7 +8,7 @@ const sink = { reset: () => {}, write: () => {}, ended: () => {} }
 
 async function setup() {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   await flush()
   return { fake, store }

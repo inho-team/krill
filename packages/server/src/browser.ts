@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import type { Cdp, Mouse, Operator, Rect } from '@krill/browser'
-import type { BrowserLoginState, BrowserPage, BrowserSnapshot, BrowserSpaceView } from '@krill/protocol'
+import type { Cdp, Mouse, Operator, Rect } from '@pitter/browser'
+import type { BrowserLoginState, BrowserPage, BrowserSnapshot, BrowserSpaceView } from '@pitter/protocol'
 import { BrowserError, isAllowedRequest, parseAddress } from './browser-url.js'
 
 /** 페이지를 실제로 띄우는 쪽(Electron). 공간과 한도는 모르고 시키는 일만 한다. */
@@ -92,7 +92,7 @@ export class BrowserService extends EventEmitter {
     private readonly opts: {
       store: { getSetting<T>(key: string, fallback: T): T; setSetting(key: string, value: unknown): void }
       host?: BrowserHost
-      krillPorts: () => number[]
+      pitterPorts: () => number[]
     },
   ) {
     super()
@@ -108,7 +108,7 @@ export class BrowserService extends EventEmitter {
         this.remove(space, id)
         if (space.owner === 'agent') this.emit('agentClosed', id)
       },
-      allows: (url) => isAllowedRequest(url, opts.krillPorts()),
+      allows: (url) => isAllowedRequest(url, opts.pitterPorts()),
       permission: (id, site, what) => this.permission(id, site, what),
       login: (state) => {
         this.login = state === 'ready' ? undefined : state
@@ -294,7 +294,7 @@ export class BrowserService extends EventEmitter {
 
   private address(text: string): string {
     const url = parseAddress(text)
-    if (!isAllowedRequest(url, this.opts.krillPorts()))
+    if (!isAllowedRequest(url, this.opts.pitterPorts()))
       throw new BrowserError('blocked_url', 'Pitter 자신의 포트는 열 수 없다.')
     return url
   }

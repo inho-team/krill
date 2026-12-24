@@ -79,7 +79,7 @@ test('위쪽 그림이 늦게 떠도 읽던 줄이 움직이지 않는다', asyn
 })
 
 test('위가 잘린 그림이 늦게 떠도 그 아래에서 읽던 줄이 움직이지 않는다', async ({ page }) => {
-  await page.addInitScript(() => Object.assign(window, { krillMockDelay: 700 }))
+  await page.addInitScript(() => Object.assign(window, { pitterMockDelay: 700 }))
   await open(page)
   await grown(page)
   const r = await page.getByRole('log').evaluate(async (el) => {

@@ -1,8 +1,8 @@
-import type { ComputerAsk, ComputerSnapshot, ComputerUse } from '@krill/protocol'
+import type { ComputerAsk, ComputerSnapshot, ComputerUse } from '@pitter/protocol'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { AgentPane } from '../src/agent/AgentPane.js'
-import { createKrillStore, type AgentTab } from '../src/api/store.js'
+import { createPitterStore, type AgentTab } from '../src/api/store.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { connectedHost, fakeClient, sampleTree, summary } from './fake-client.js'
 
@@ -26,7 +26,7 @@ const used = (over: Partial<ComputerUse> = {}): ComputerUse => ({ ...where, id: 
 
 async function rig(session = 's1') {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   const agents = (status: 'working' | 'idle' = 'working') =>
     act(() =>

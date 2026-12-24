@@ -1,4 +1,4 @@
-import { DICTATION_RATE, type DictationHeard, type SpeechModel, type SpeechSetup } from '@krill/protocol'
+import { DICTATION_RATE, type DictationHeard, type SpeechModel, type SpeechSetup } from '@pitter/protocol'
 import * as z from 'zod'
 import { OrcaRpcError } from './errors.js'
 import { callOrca, type CallOptions, type OrcaConnection } from './rpc.js'

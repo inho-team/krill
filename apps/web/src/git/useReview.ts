@@ -1,6 +1,6 @@
-import type { GitStatus, ReviewCheck, ReviewStatus } from '@krill/protocol'
+import type { GitStatus, ReviewCheck, ReviewStatus } from '@pitter/protocol'
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
-import type { KrillClient } from '../api/client.js'
+import type { PitterClient } from '../api/client.js'
 import type { WorktreeRef } from '../api/store.js'
 import { current, stateOf } from './checks.js'
 
@@ -21,9 +21,9 @@ export const askOf = (worktree: string, pr: NonNullable<ReviewStatus['pr']>) => 
 })
 
 /** 패널을 닫았다 열 때 먼저 보일, 마지막으로 읽은 것. */
-const last = new WeakMap<KrillClient, Map<string, Seen>>()
+const last = new WeakMap<PitterClient, Map<string, Seen>>()
 
-function createReviewWatcher(client: KrillClient, hostId: string, worktreeId: string) {
+function createReviewWatcher(client: PitterClient, hostId: string, worktreeId: string) {
   const key = JSON.stringify([hostId, worktreeId])
   const kept = last.get(client) ?? new Map<string, Seen>()
   last.set(client, kept)
@@ -121,7 +121,7 @@ function createReviewWatcher(client: KrillClient, hostId: string, worktreeId: st
  * 워크트리 브랜치의 PR과 검사. 화면에 있는 동안만 읽는다.
  * 브랜치나 커밋이 바뀌면 다시 읽고, 도는 검사가 있을 때만 60초마다 읽는다. 창이 가려지면 보일 때까지 미룬다.
  */
-export function useReview(client: KrillClient, { hostId, worktreeId }: WorktreeRef, git: GitStatus) {
+export function useReview(client: PitterClient, { hostId, worktreeId }: WorktreeRef, git: GitStatus) {
   const watcher = useMemo(() => createReviewWatcher(client, hostId, worktreeId), [client, hostId, worktreeId])
   const pushed = git.hasUpstream && !git.ahead && !git.behind ? git.head : null
   const sig = [git.branch, git.head, git.hasUpstream, git.ahead, git.behind, git.changes.length > 0].join('\u0000')

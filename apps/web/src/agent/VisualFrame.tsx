@@ -1,11 +1,11 @@
-import type { AgentVisual } from '@krill/protocol'
+import type { AgentVisual } from '@pitter/protocol'
 import {
   buildVisualDocument,
   createHeightGovernor,
   newVisualChannel,
   readVisualMessage,
   visualThemeMessage,
-} from '@krill/orca-client/visual-frame'
+} from '@pitter/orca-client/visual-frame'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { onThemeChange, readVisualTheme } from './visual-theme.js'
 

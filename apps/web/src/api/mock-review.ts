@@ -1,5 +1,5 @@
-import type { PullRequest, ReviewBlock, ReviewCheck } from '@krill/protocol'
-import type { KrillClient } from './client.js'
+import type { PullRequest, ReviewBlock, ReviewCheck } from '@pitter/protocol'
+import type { PitterClient } from './client.js'
 
 const RUN = 'https://github.com/example/krill/actions/runs/1'
 const check = (name: string, conclusion: ReviewCheck['conclusion'], over: Partial<ReviewCheck> = {}): ReviewCheck => ({
@@ -11,7 +11,7 @@ const check = (name: string, conclusion: ReviewCheck['conclusion'], over: Partia
 })
 
 /** 화면 확인용 가짜 PR. 커밋하고 만들면 검사 하나가 실패한 PR이 생기고, 다시 실행하면 돈다. */
-export function createMockReview(git: KrillClient['git']): KrillClient['review'] {
+export function createMockReview(git: PitterClient['git']): PitterClient['review'] {
   const repo = { owner: 'example', repo: 'krill' }
   let pr: PullRequest | null = null
   let checks = [

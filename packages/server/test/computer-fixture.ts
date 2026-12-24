@@ -1,5 +1,5 @@
-import { OrcaRpcError, type ComputerTarget, type OrcaApp, type OrcaComputerState } from '@krill/orca-client'
-import type { ComputerAction } from '@krill/protocol'
+import { OrcaRpcError, type ComputerTarget, type OrcaApp, type OrcaComputerState } from '@pitter/orca-client'
+import type { ComputerAction } from '@pitter/protocol'
 import { vi } from 'vitest'
 import type { CliCaller } from '../src/cli-caller.js'
 import { ComputerControl } from '../src/computer-control.js'

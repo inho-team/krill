@@ -1,9 +1,9 @@
-import { encodeDeviceFrame, SCREEN_CLOSE, type HostSummary, type ScreenStatus } from '@krill/protocol'
+import { encodeDeviceFrame, SCREEN_CLOSE, type HostSummary, type ScreenStatus } from '@pitter/protocol'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { StrictMode, type ReactNode } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../src/App.js'
-import { createKrillStore, screenHosts, type ScreenTab, type Tab } from '../src/api/store.js'
+import { createPitterStore, screenHosts, type ScreenTab, type Tab } from '../src/api/store.js'
 import type { DeviceStreamDeps } from '../src/device/device-stream.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { MobileApp } from '../src/mobile/MobileApp.js'
@@ -66,7 +66,7 @@ const mini = (
 
 async function setup(opts: { deps?: DeviceStreamDeps; mobile?: boolean; strict?: boolean } = {}) {
   const fake = fakeClient({ hosts: [connectedHost(), mini()] })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   const stop = store.start()
   await advance(0)
   act(() => store.openScreen('h2'))
@@ -130,7 +130,7 @@ test('화면이 켜진 기기만 새 탭 메뉴에 나오고, 같은 기기는 �
     { ...mini({ state: 'disconnected', screen: { enabled: true } }), id: 'lost', name: 'Lost' },
   ]
   expect(screenHosts(hosts)).toEqual([{ hostId: 'h2', name: 'Mac mini' }])
-  const store = createKrillStore(fakeClient({ hosts }).client)
+  const store = createPitterStore(fakeClient({ hosts }).client)
   render(
     <I18nProvider lang="ko">
       <App store={store} version="0" renderTab={() => null} />
@@ -149,7 +149,7 @@ test('화면이 켜진 기기만 새 탭 메뉴에 나오고, 같은 기기는 �
 })
 
 test('폰의 새 탭 시트에서도 화면을 연다', async () => {
-  const store = createKrillStore(fakeClient({ hosts: [connectedHost(), mini()], trees: { h1: sampleTree } }).client)
+  const store = createPitterStore(fakeClient({ hosts: [connectedHost(), mini()], trees: { h1: sampleTree } }).client)
   const renderTab = (tab: Tab): ReactNode => <div data-testid="body">{tab.kind}</div>
   render(
     <I18nProvider lang="ko">
@@ -493,7 +493,7 @@ test('오류 뒤에 늦게 나온 그림은 다시 연결 간격을 되돌리지
 
 test('화면에 초점이 있으면 Cmd+W와 Ctrl+`가 원격으로만 간다', async () => {
   const fake = fakeClient({ hosts: [connectedHost(), mini()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   const openTerminal = vi.spyOn(store, 'openTerminal')
   render(
     <I18nProvider lang="ko">

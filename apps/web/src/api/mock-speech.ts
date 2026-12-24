@@ -1,8 +1,8 @@
-import type { SpeechSetup } from '@krill/protocol'
-import type { KrillClient } from './client.js'
+import type { SpeechSetup } from '@pitter/protocol'
+import type { PitterClient } from './client.js'
 
 /** 시안용 받아쓰기: 처음에는 꺼져 있고, 고른 모델이 몇 초 만에 받아진다. */
-export function createMockSpeech(): KrillClient['speech'] {
+export function createMockSpeech(): PitterClient['speech'] {
   let state: SpeechSetup = {
     enabled: false,
     models: [

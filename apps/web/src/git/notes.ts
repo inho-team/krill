@@ -1,4 +1,4 @@
-import type { NoteInput, ReviewNote } from '@krill/protocol'
+import type { NoteInput, ReviewNote } from '@pitter/protocol'
 import type { WorktreeRef } from '../api/store.js'
 import type { Translate } from '../i18n/index.js'
 

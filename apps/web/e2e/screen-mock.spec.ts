@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
-import type { ScreenInput } from '@krill/protocol'
+import type { ScreenInput } from '@pitter/protocol'
 
 type Mock = { inputs: ScreenInput[]; drop(code: number): void }
 const inputs = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __krillScreen: Mock }).__krillScreen.inputs.slice())
+  page.evaluate(() => (window as unknown as { __pitterScreen: Mock }).__pitterScreen.inputs.slice())
 const drop = (page: Page, code: number) =>
-  page.evaluate((c) => (window as unknown as { __krillScreen: Mock }).__krillScreen.drop(c), code)
+  page.evaluate((c) => (window as unknown as { __pitterScreen: Mock }).__pitterScreen.drop(c), code)
 /** 캔버스의 한 줄을 읽는다. 그림이 움직이면 값이 바뀐다. */
 const bottomLine = (page: Page) =>
   page.locator('[data-screen-pane] canvas').evaluate((c: HTMLCanvasElement) =>
@@ -64,7 +64,7 @@ test('open another computer from the menu, see it move and control it', async ({
 
   // 기기는 켜져 있다고 하므로 한 번 다시 붙는다. 그림이 나오기 전에 또 거절당하면 멈추고 이유를 보인다.
   await page.evaluate(async () => {
-    const mock = () => (window as unknown as { __krillScreen: Mock }).__krillScreen
+    const mock = () => (window as unknown as { __pitterScreen: Mock }).__pitterScreen
     const before = mock().drop
     before(4403)
     while (mock().drop === before) await new Promise((r) => setTimeout(r, 5))

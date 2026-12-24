@@ -1,4 +1,4 @@
-import type { AgentItem } from '@krill/protocol'
+import type { AgentItem } from '@pitter/protocol'
 import { memo, useState, type ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
 import {

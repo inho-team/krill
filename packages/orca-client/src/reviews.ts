@@ -6,7 +6,7 @@ import type {
   ReviewBlock,
   ReviewCheck,
   ReviewCheckDetails,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import * as z from 'zod'
 import { OrcaRpcError } from './errors.js'
 import { callOrca, type OrcaConnection } from './rpc.js'

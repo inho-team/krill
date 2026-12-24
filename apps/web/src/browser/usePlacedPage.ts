@@ -23,7 +23,7 @@ export function usePlacedPage(
   useEffect(() => {
     if (!covered || pageId === undefined) return
     let off = false
-    const shot = window.krill?.browser?.capture(pageId) ?? Promise.resolve('')
+    const shot = window.pitter?.browser?.capture(pageId) ?? Promise.resolve('')
     const limit = new Promise<string>((r) => setTimeout(r, CAPTURE_LIMIT_MS, ''))
     void Promise.race([shot.catch(() => ''), limit]).then((url) => !off && setStill(url))
     return () => {
@@ -34,7 +34,7 @@ export function usePlacedPage(
 
   useLayoutEffect(() => {
     const el = area.current
-    const bridge = window.krill?.browser
+    const bridge = window.pitter?.browser
     if (!placed || pageId === undefined || !el || !bridge) return
     let last = ''
     const place = () => {

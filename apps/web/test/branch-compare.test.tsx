@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { DiffView } from '../src/git/DiffView.js'
 import { GitPanel } from '../src/git/GitPanel.js'
 import { I18nProvider } from '../src/i18n/index.js'
@@ -62,7 +62,7 @@ test('폰의 변경 화면에서도 브랜치 전체를 본다', async () => {
     head: B,
     files: [{ path: 'new.md', status: 'A', added: 1 }],
   }
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   await flush()
   act(() => store.selectWorktree({ hostId: 'h1', worktreeId: 'wt-main' }))
@@ -81,7 +81,7 @@ test('폰의 변경 화면에서도 브랜치 전체를 본다', async () => {
 })
 
 test('커밋이 늘어난 뒤 같은 파일을 열면 그 탭이 새 커밋을 보인다', () => {
-  const store = createKrillStore(fakeClient().client)
+  const store = createPitterStore(fakeClient().client)
   store.openFile(REF, 'a.md', { base: 'main', mergeBase: A, head: A })
   store.openFile(REF, 'a.md', { base: 'main', mergeBase: A, head: B })
   expect(store.get().tabs).toHaveLength(1)

@@ -5,10 +5,10 @@ import {
   type Team,
   type Workflow,
   type WorkflowRun,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { TeamsScreen } from '../src/mobile/TeamsScreen.js'
 import { WorkflowScreen } from '../src/mobile/WorkflowScreen.js'
@@ -123,7 +123,7 @@ test('Teams 화면의 Workflow 버튼이 팀 워크플로우를 연다', async (
   const fake = fakeClient()
   fake.teams.teams = [team]
   fake.teams.members = members
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   await flush()
   render(

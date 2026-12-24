@@ -1,4 +1,4 @@
-import type { AgentAnswer, AgentItem, AgentQuestion, AgentStatus, AgentSummary } from '@krill/protocol'
+import type { AgentAnswer, AgentItem, AgentQuestion, AgentStatus, AgentSummary } from '@pitter/protocol'
 import type * as z from 'zod'
 import { fileName, splitReferences } from './agent-files.js'
 import { answerParts } from './answer-parts.js'

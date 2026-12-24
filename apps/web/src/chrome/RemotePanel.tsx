@@ -1,16 +1,16 @@
-import type { CloudflareStatus, DeviceSummary, PairCode, RemoteSettingsPatch, RemoteStatus } from '@krill/protocol'
+import type { CloudflareStatus, DeviceSummary, PairCode, RemoteSettingsPatch, RemoteStatus } from '@pitter/protocol'
 import QRCode from 'qrcode'
 import { useEffect, useState } from 'react'
 import { AdminLockSection } from '../admin/AdminLockSection.js'
 import { isDeclined } from '../admin/unlock.js'
-import type { KrillClient } from '../api/client.js'
+import type { PitterClient } from '../api/client.js'
 import { ApiFailure } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
 import { CloudflareSection } from './CloudflareSection.js'
 
 export type RemotePanelProps = {
-  client: Pick<KrillClient, 'remote' | 'adminLock'>
+  client: Pick<PitterClient, 'remote' | 'adminLock'>
   /** 맥 창. PIN을 정하는 칸은 여기에만 있다. */
   local: boolean
   cloudflarePollMs?: number

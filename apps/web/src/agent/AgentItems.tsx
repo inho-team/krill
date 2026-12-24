@@ -1,4 +1,4 @@
-import type { AgentAnswer, AgentItem } from '@krill/protocol'
+import type { AgentAnswer, AgentItem } from '@pitter/protocol'
 import { createContext, memo, useContext, useMemo, type ReactNode } from 'react'
 import type { AnswerOutcome } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'

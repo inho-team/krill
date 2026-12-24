@@ -1,5 +1,5 @@
-import { SendOutcomeUnknown } from '@krill/orca-client'
-import type { ServerMessage } from '@krill/protocol'
+import { SendOutcomeUnknown } from '@pitter/orca-client'
+import type { ServerMessage } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import WebSocket from 'ws'
 import { startTestServer, TOKEN } from './helpers.js'

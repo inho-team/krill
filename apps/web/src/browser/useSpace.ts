@@ -1,15 +1,15 @@
-import { BROWSER_AGENT_SIZE } from '@krill/protocol'
+import { BROWSER_AGENT_SIZE } from '@pitter/protocol'
 import { useEffect, useRef, useState } from 'react'
-import { useKrill, type KrillStore, type SpaceTab } from '../api/store.js'
+import { usePitter, type PitterStore, type SpaceTab } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { browserErrorText } from './AddressBar.js'
 
 const HINT_MS = 4000
 
 /** 공간 하나를 보는 화면의 상태와 할 일. 데스크톱과 폰이 함께 쓴다. */
-export function useSpace(store: KrillStore, tab: SpaceTab) {
+export function useSpace(store: PitterStore, tab: SpaceTab) {
   const { t } = useI18n()
-  const space = useKrill(store, (s) => s.browserSpaces).find((s) => s.id === tab.spaceId)
+  const space = usePitter(store, (s) => s.browserSpaces).find((s) => s.id === tab.spaceId)
   const [picked, setPicked] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [hint, setHint] = useState(false)
@@ -17,7 +17,7 @@ export function useSpace(store: KrillStore, tab: SpaceTab) {
   const [save, setSave] = useState<string>()
 
   /** 페이지를 이 창에 놓을 수 있는 맥의 krill 앱이 아니면, 화면 전송으로 조작한다. */
-  const remote = !window.krill?.browser
+  const remote = !window.pitter?.browser
   const pages = space?.pages ?? []
   const page = pages.find((p) => p.id === picked) ?? pages.find((p) => p.id === space?.last?.pageId) ?? pages.at(-1)
   const mine = space?.state === 'user' && !!space.remote === remote

@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import type { KrillStore, SpaceTab } from '../api/store.js'
+import type { PitterStore, SpaceTab } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { AddressBar } from './AddressBar.js'
 import { AskCard } from './AskCard.js'
@@ -12,7 +12,7 @@ import { pageLabel, useSpace } from './useSpace.js'
  * 에이전트 공간. 에이전트가 조작하는 동안에는 전송받은 화면만 보이므로 눌러도 입력이 들어가지 않는다.
  * 가져오면 맥의 krill 앱은 페이지를 이 칸에 놓고, 다른 브라우저는 화면 전송으로 조작한다.
  */
-export function SpacePane({ store, tab, active }: { store: KrillStore; tab: SpaceTab; active: boolean }) {
+export function SpacePane({ store, tab, active }: { store: PitterStore; tab: SpaceTab; active: boolean }) {
   const { t } = useI18n()
   const s = useSpace(store, tab)
   const { api, space, pages, page, mine, elsewhere, busy, name, site } = s

@@ -1,5 +1,5 @@
-import type { RemovalCheck, ServerMessage, TreeRepo } from '@krill/protocol'
-import type { KrillClient } from './client.js'
+import type { RemovalCheck, ServerMessage, TreeRepo } from '@pitter/protocol'
+import type { PitterClient } from './client.js'
 
 const REFS = ['main', 'origin/main', 'feat/desktop-tabs', 'origin/feat/desktop-tabs', 'docs/release-0.3.1-result']
 
@@ -26,7 +26,7 @@ export function createMockWorktrees(
   trees: Record<string, TreeRepo[]>,
   emit: (m: ServerMessage) => void,
   admin: <T>(run: () => T) => Promise<T>,
-): KrillClient['worktrees'] {
+): PitterClient['worktrees'] {
   const find = (hostId: string, id: string) => trees[hostId]!.flatMap((r) => r.worktrees).find((w) => w.id === id)!
   return {
     checkRemoval: async (hostId, id) => checkOf(find(hostId, id).displayName, id, 'seen'),

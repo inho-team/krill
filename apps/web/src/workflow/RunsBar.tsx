@@ -1,4 +1,4 @@
-import type { WorkflowRun } from '@krill/protocol'
+import type { WorkflowRun } from '@pitter/protocol'
 import type { MessageKey } from '../i18n/en.js'
 import { useI18n } from '../i18n/index.js'
 import { useNow } from '../settings/useNow.js'

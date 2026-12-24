@@ -1,5 +1,5 @@
-import { DICTATION_RATE } from '@krill/protocol'
-import type { KrillClient } from '../api/client.js'
+import { DICTATION_RATE } from '@pitter/protocol'
+import type { PitterClient } from '../api/client.js'
 import type { Record } from './recorder.js'
 
 /** 요청마다 기기까지 새로 붙으므로 0.5초씩 모아 보낸다. 밀리면 한 번에 5초(orca 한도)까지 보낸다. */
@@ -27,7 +27,7 @@ export type Dictation = {
  * heard: 지금까지 들은 글. stopped: 기기가 더 받지 못하거나(오류 없음) 실패했다.
  */
 export async function dictate(o: {
-  speech: KrillClient['speech']
+  speech: PitterClient['speech']
   hostId: string
   worktreeId?: string | undefined
   record: Record

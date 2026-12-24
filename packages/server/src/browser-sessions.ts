@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { OrcaRpcError } from '@krill/orca-client'
-import { flat, type BrowserSpaceView } from '@krill/protocol'
+import { OrcaRpcError } from '@pitter/orca-client'
+import { flat, type BrowserSpaceView } from '@pitter/protocol'
 import type { Resumed } from './browser-agent.js'
 
 type Session = NonNullable<BrowserSpaceView['session']>

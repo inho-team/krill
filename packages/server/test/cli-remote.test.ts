@@ -2,9 +2,9 @@ import { createServer, type AddressInfo } from 'node:net'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { CliBundle, CliDevice, CliInstall, RemoteStatus } from '@krill/protocol'
+import type { CliBundle, CliDevice, CliInstall, RemoteStatus } from '@pitter/protocol'
 import { expect, test, vi } from 'vitest'
-import { startKrillServer, type TailscaleExec } from '../src/index.js'
+import { startPitterServer, type TailscaleExec } from '../src/index.js'
 import type { OrcaDeps } from '../src/orca-deps.js'
 import { cleanup, fakeDeps } from './cli-fixture.js'
 import { TOKEN } from './helpers.js'
@@ -45,7 +45,7 @@ async function start(
   const dataDir = o.dataDir ?? mkdtempSync(join(tmpdir(), 'krill-cli-remote-'))
   const runs: string[][] = []
   const logs: string[] = []
-  const server = await startKrillServer({
+  const server = await startPitterServer({
     dataDir,
     sessionToken: TOKEN,
     port: 0,

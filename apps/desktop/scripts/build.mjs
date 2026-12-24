@@ -19,7 +19,7 @@ await build({
   format: 'esm',
   // 묶은 CJS 의존성(ws 등)이 require를 쓰므로 ESM 안에 require를 만들어 둔다.
   banner: {
-    js: "import { createRequire as __krillDesktopRequire } from 'node:module'; const require = __krillDesktopRequire(import.meta.url);",
+    js: "import { createRequire as __pitterDesktopRequire } from 'node:module'; const require = __pitterDesktopRequire(import.meta.url);",
   },
 })
 await build({ ...common, entryPoints: ['src/preload.ts'], outfile: 'out/preload.cjs', format: 'cjs' })

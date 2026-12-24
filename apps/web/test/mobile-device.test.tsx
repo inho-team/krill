@@ -1,7 +1,7 @@
-import type { DeviceListResponse, EmulatorDeviceSummary } from '@krill/protocol'
+import type { DeviceListResponse, EmulatorDeviceSummary } from '@pitter/protocol'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import { createKrillStore, type DeviceTab } from '../src/api/store.js'
+import { createPitterStore, type DeviceTab } from '../src/api/store.js'
 import { DevicePane } from '../src/device/DevicePane.js'
 import type { DeviceStreamDeps } from '../src/device/device-stream.js'
 import { I18nProvider } from '../src/i18n/index.js'
@@ -27,7 +27,7 @@ afterEach(() => vi.useRealTimers())
 
 async function setup() {
   const fake = fakeClient({ hosts: [connectedHost()] })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   await store.openDevice('h1', iphone)
   const tab = store.get().tabs[0] as DeviceTab
   const deps: DeviceStreamDeps = {
@@ -55,7 +55,7 @@ test('new tab sheet lists devices of worktree host', async () => {
     android: { available: true },
   }
   fake.deviceLists.h2 = list
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   const onSimulator = vi.fn()
   const onClose = vi.fn()
   const { unmount } = render(

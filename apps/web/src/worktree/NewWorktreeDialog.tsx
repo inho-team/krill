@@ -1,7 +1,7 @@
-import { isWorktreeName, type BaseRefs } from '@krill/protocol'
+import { isWorktreeName, type BaseRefs } from '@pitter/protocol'
 import { useEffect, useRef, useState } from 'react'
 import { ApiFailure } from '../api/client.js'
-import type { KrillStore, WorktreeRef } from '../api/store.js'
+import type { PitterStore, WorktreeRef } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { fieldLabel } from '../team/DialogFrame.js'
 import { Button, CloseButton, fieldOf, Frame } from './Frame.js'
@@ -18,7 +18,7 @@ const SLOW_S = 3
 
 /** 저장소에 새 브랜치와 워크트리를 만든다. */
 export function NewWorktreeDialog(p: {
-  store: KrillStore
+  store: PitterStore
   at: RepoAt
   phone?: boolean
   onClose(): void

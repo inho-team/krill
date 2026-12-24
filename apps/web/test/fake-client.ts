@@ -19,7 +19,7 @@ import type {
   DeviceSummary,
   HostSummary,
   HostUsage,
-  KrillSettings,
+  PitterSettings,
   CloudflareStatus,
   RemoteStatus,
   ScreenInput,
@@ -41,14 +41,14 @@ import type {
   ReviewCheckDetails,
   ReviewDraft,
   ReviewStatus,
-} from '@krill/protocol'
-import { DEFAULT_PERSONALITY, DEFAULT_SETTINGS, mergeSettings, workflowTemplate } from '@krill/protocol'
+} from '@pitter/protocol'
+import { DEFAULT_PERSONALITY, DEFAULT_SETTINGS, mergeSettings, workflowTemplate } from '@pitter/protocol'
 import { createUnlockGate } from '../src/admin/unlock.js'
 import {
   ApiFailure,
   type BrowserScreenHandlers,
   type DeviceHandlers,
-  type KrillClient,
+  type PitterClient,
   type ScreenHandlers,
 } from '../src/api/client.js'
 
@@ -120,7 +120,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     speechCalls.push(line)
     return value
   }
-  const speech: KrillClient['speech'] = {
+  const speech: PitterClient['speech'] = {
     setup: () => said('setup', { enabled: false, models: [] }),
     use: (_h, id) => said(`use ${id}`, { enabled: true, modelId: id, models: [] }),
     download: (_h, id) => said(`download ${id}`, undefined),
@@ -131,7 +131,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   }
   const usageCalls: string[] = []
   const ext: {
-    settings: KrillSettings
+    settings: PitterSettings
     settingsFail?: Error
     holdFail?: Error
     usage: Record<string, HostUsage | Error>
@@ -206,7 +206,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     create: () => Promise<CreatedWorktree>
     check: RemovalCheck
     removals: RemoveWorktree[]
-    remove: () => ReturnType<KrillClient['worktrees']['remove']>
+    remove: () => ReturnType<PitterClient['worktrees']['remove']>
   } = {
     calls: [],
     check: safeRemoval,
@@ -215,7 +215,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     refs: { defaultRef: 'main', refs: ['main', 'origin/main', 'feat/x'] },
     create: async () => ({ worktreeId: 'wt-new', branch: 'fix', setupSkipped: false, baseChanged: false }),
   }
-  const client: KrillClient = {
+  const client: PitterClient = {
     worktrees: {
       checkRemoval: async () => worktrees.check,
       remove: async (_h, w) => {
@@ -703,7 +703,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     get settings() {
       return ext.settings
     },
-    set settings(v: KrillSettings) {
+    set settings(v: PitterSettings) {
       ext.settings = v
     },
     get settingsFail() {

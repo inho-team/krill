@@ -11,7 +11,7 @@ import {
   type TeamInput,
   type TeamPatch,
   type TeamsSnapshot,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import type { Store } from './store.js'
 
 export class TeamNotFound extends Error {

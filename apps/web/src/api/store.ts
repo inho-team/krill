@@ -39,10 +39,10 @@ import {
   type WorkflowsSnapshot,
   ticketPrompt,
   type TreeRepo,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { sessionLayout } from './session-layout.js'
 import { useSyncExternalStore } from 'react'
-import { ApiFailure, type KrillClient } from './client.js'
+import { ApiFailure, type PitterClient } from './client.js'
 
 export type Pane = { hostId: string; terminalId: string; title: string }
 export type TerminalTab = {
@@ -137,7 +137,7 @@ const paneKey = (p: { hostId: string; terminalId: string }) => `${p.hostId}\u000
 export const shownPane = (tab: TerminalTab): Pane | undefined =>
   tab.panes.find((p) => paneKey(p) === tab.shown) ?? tab.panes.at(-1)
 
-export type KrillState = {
+export type PitterState = {
   disconnected: boolean
   assistant?: TeamsSnapshot['assistant']
   hosts: HostSummary[]
@@ -193,10 +193,10 @@ const newId = (p: string) => `${p}-${++seq}`
 /** 구독이 닫혔을 때 다시 붙기 전에 기다리는 시간(ms). */
 const REATTACH_DELAYS = [1000, 2000, 5000, 10000, 30000]
 
-export function createKrillStore(client: KrillClient, storage?: Storage) {
+export function createPitterStore(client: PitterClient, storage?: Storage) {
   const layout = storage ? sessionLayout(storage, () => newId('tab')) : undefined
   const alertSubs = new Set<(a: Alert) => void>()
-  let state: KrillState = {
+  let state: PitterState = {
     disconnected: false,
     hosts: [],
     trees: {},
@@ -219,7 +219,7 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
     editor: null,
   }
   const listeners = new Set<() => void>()
-  const set = (patch: Partial<KrillState>) => {
+  const set = (patch: Partial<PitterState>) => {
     const before = state
     state = { ...state, ...patch }
     if (layout && (patch.trees || patch.agents || patch.hosts || patch.assistant))
@@ -394,9 +394,9 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
     switch (m.type) {
       case 'browser.changed':
         // 없으면 쓸 수 있다는 뜻이므로 앞의 값을 잇지 않는다.
-        if (window.krill?.browser) set({ browserLogin: m.login })
+        if (window.pitter?.browser) set({ browserLogin: m.login })
         // 내 탭은 페이지를 보여 줄 수 있는 데스크톱 앱에서만 만든다. 공간은 어디서나 본다.
-        syncBrowser(window.krill?.browser ? m.pages : [], m.spaces)
+        syncBrowser(window.pitter?.browser ? m.pages : [], m.spaces)
         break
       case 'notes.changed':
         set({ notes: m.notes })
@@ -1349,10 +1349,10 @@ export function createKrillStore(client: KrillClient, storage?: Storage) {
   return api
 }
 
-export type KrillStore = ReturnType<typeof createKrillStore>
+export type PitterStore = ReturnType<typeof createPitterStore>
 
 /** 고를 수 있는 워크트리. krill 터미널 묶음은 폴더일 뿐이라 Git도 새 터미널도 쓸 수 없다. */
-export function worktreeOptions(hosts: KrillState['hosts'], trees: KrillState['trees']) {
+export function worktreeOptions(hosts: PitterState['hosts'], trees: PitterState['trees']) {
   return hosts.flatMap((host) =>
     (trees[host.id] ?? [])
       .filter((repo) => repo.kind !== 'krill')
@@ -1360,7 +1360,7 @@ export function worktreeOptions(hosts: KrillState['hosts'], trees: KrillState['t
   )
 }
 
-export function worktreeOf(state: KrillState, hostId: string, terminalId: string): WorktreeRef | undefined {
+export function worktreeOf(state: PitterState, hostId: string, terminalId: string): WorktreeRef | undefined {
   for (const repo of state.trees[hostId] ?? [])
     for (const w of repo.worktrees)
       if (w.terminals.some((t) => t.id === terminalId)) return { hostId, worktreeId: w.id }
@@ -1419,6 +1419,6 @@ export const canWatchScreen = (h: HostSummary | undefined): boolean =>
 export const screenHosts = (hosts: HostSummary[]): { hostId: string; name: string }[] =>
   hosts.filter(canWatchScreen).map((h) => ({ hostId: h.id, name: h.name }))
 
-export function useKrill<T>(store: KrillStore, pick: (s: KrillState) => T): T {
+export function usePitter<T>(store: PitterStore, pick: (s: PitterState) => T): T {
   return useSyncExternalStore(store.subscribe, () => pick(store.get()))
 }

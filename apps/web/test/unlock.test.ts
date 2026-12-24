@@ -1,10 +1,10 @@
-import { CUT_HEADER, UNLOCK_HEADER } from '@krill/protocol'
+import { CUT_HEADER, UNLOCK_HEADER } from '@pitter/protocol'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createUnlockGate, type UnlockGate } from '../src/admin/unlock.js'
-import { ApiFailure, createHttpClient, type KrillClient } from '../src/api/client.js'
+import { ApiFailure, createHttpClient, type PitterClient } from '../src/api/client.js'
 
 const UNLOCKED = { token: 'tok', expiresAt: 0 }
-let client: KrillClient
+let client: PitterClient
 let gate: UnlockGate
 let calls: { path: string; method: string; headers: Record<string, string> }[]
 /** 잠금을 풀어야 하는 서버. 자기 접속을 끊는 요청은 확인을 받는다. */

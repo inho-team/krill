@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { shownPane, tabStatus, useKrill, worktreeOf, type KrillStore, type Tab } from '../api/store.js'
+import { shownPane, tabStatus, usePitter, worktreeOf, type PitterStore, type Tab } from '../api/store.js'
 import { tabMenuItems, type MenuItem } from '../chrome/tab-menu.js'
 import { TabIcon, tabTitle } from '../chrome/TabRow.js'
 import { useI18n } from '../i18n/index.js'
@@ -7,7 +7,7 @@ import { BackIcon, DotsIcon, PlusIcon } from '../theme/icons.js'
 import { IconButton, StatusDot } from './parts.js'
 
 type Props = {
-  store: KrillStore
+  store: PitterStore
   onBack(): void
   onNewTab(): void
   renderTab(tab: Tab, active: boolean): ReactNode
@@ -16,12 +16,12 @@ type Props = {
 /** 모바일 세션 화면(5.0.2절): 두 줄 머리(뒤로·제목/부제·⋮) + 탭 줄 + 본문. 하단 탭은 없다. */
 export function SessionScreen({ store, onBack, onNewTab, renderTab }: Props) {
   const { t } = useI18n()
-  const tabs = useKrill(store, (s) => s.tabs)
-  const activeTabId = useKrill(store, (s) => s.activeTabId)
-  const hosts = useKrill(store, (s) => s.hosts)
-  const trees = useKrill(store, (s) => s.trees)
-  const agents = useKrill(store, (s) => s.agents)
-  const members = useKrill(store, (s) => s.members)
+  const tabs = usePitter(store, (s) => s.tabs)
+  const activeTabId = usePitter(store, (s) => s.activeTabId)
+  const hosts = usePitter(store, (s) => s.hosts)
+  const trees = usePitter(store, (s) => s.trees)
+  const agents = usePitter(store, (s) => s.agents)
+  const members = usePitter(store, (s) => s.members)
   const [more, setMore] = useState(false)
   const active = tabs.find((x) => x.id === activeTabId) ?? tabs.at(-1)
 

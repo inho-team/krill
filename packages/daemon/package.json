@@ -1,5 +1,5 @@
 {
-  "name": "@krill/daemon",
+  "name": "@pitter/daemon",
   "private": true,
   "type": "module",
   "exports": {
@@ -13,7 +13,7 @@
     "bundle": "node scripts/bundle.mjs"
   },
   "dependencies": {
-    "@krill/protocol": "workspace:*",
+    "@pitter/protocol": "workspace:*",
     "@xterm/addon-serialize": "0.14.0",
     "@xterm/headless": "6.0.0",
     "ws": "^8.23.2",

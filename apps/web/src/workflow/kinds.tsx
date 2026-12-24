@@ -7,7 +7,7 @@ import {
   type RunStatus,
   type RunStep,
   type WorkflowNode,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 
 /** 노드 종류 색(시안 4.11절 팔레트 색). */
 export const GROUP_COLOR: Record<NodeGroup, string> = {

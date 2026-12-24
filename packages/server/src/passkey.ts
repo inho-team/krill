@@ -1,5 +1,5 @@
 import { createHash, createPublicKey, verify, type KeyObject } from 'node:crypto'
-import type { PasskeyAssertion, PasskeyCreated } from '@krill/protocol'
+import type { PasskeyAssertion, PasskeyCreated } from '@pitter/protocol'
 
 /** 패스키 하나. 접속 주소(rpId)마다 따로 등록한다. */
 export type Passkey = { id: string; publicKey: string; rpId: string; counter: number }

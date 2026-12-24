@@ -1,4 +1,4 @@
-import type { PermissionMode } from '@krill/protocol'
+import type { PermissionMode } from '@pitter/protocol'
 
 // 도구마다 고를 수 있는 권한. orca shared/agent-launch/permissions/agent-chat-permission-support.ts를 옮겼다.
 const ALL: PermissionMode[] = ['ask', 'accept-edits', 'auto', 'full-access']

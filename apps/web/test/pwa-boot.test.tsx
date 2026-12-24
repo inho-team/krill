@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import { DEFAULT_SETTINGS } from '@krill/protocol'
+import { DEFAULT_SETTINGS } from '@pitter/protocol'
 import { deviceWhoami, ServerUnreachable } from '../src/api/client.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { OfflineScreen } from '../src/mobile/OfflineScreen.js'

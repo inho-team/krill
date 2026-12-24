@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import type { NoteInput, NotesSnapshot, ReviewNote } from '@krill/protocol'
+import type { NoteInput, NotesSnapshot, ReviewNote } from '@pitter/protocol'
 import type { Store } from './store.js'
 
 export class NoteNotFound extends Error {}

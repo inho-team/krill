@@ -14,7 +14,7 @@ import type {
   CliTerminalRead,
   CliTicket,
   CliWorktree,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import type { Io } from '../src/run.js'
 
 export const TOKEN = 'cli-secret-token'

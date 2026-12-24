@@ -6,7 +6,7 @@ import {
   CliSessionDetail,
   CliWorktree,
   type CliHostReport as Report,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import * as z from 'zod'
 import { args, filled, flat, json, noControl, text, UsageError } from './args.js'
 import { call } from './client.js'

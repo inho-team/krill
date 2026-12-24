@@ -9,8 +9,8 @@ import {
   type OpenAgent,
   type ReadEntry,
   type WaitResult,
-} from '@krill/orca-client'
-import type { HostSummary } from '@krill/protocol'
+} from '@pitter/orca-client'
+import type { HostSummary } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { openStore } from '../src/store.js'
 import { TaskStore, type SavedTask } from '../src/task-store.js'

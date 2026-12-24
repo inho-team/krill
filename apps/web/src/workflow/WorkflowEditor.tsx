@@ -9,7 +9,7 @@ import {
   type WorkflowNode,
   type WorkflowRun,
   type WorkflowScope,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import type { MessageKey } from '../i18n/en.js'
 import { useI18n } from '../i18n/index.js'

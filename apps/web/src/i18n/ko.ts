@@ -802,7 +802,7 @@ export const ko: Record<MessageKey, string> = {
   'remote.cf.error': '터널 오류: {error}',
   'remote.later': '다른 설정은 다음 묶음에서 나와요.',
   'term.phoneSize': '폰 크기 {cols}×{rows}',
-  'space.krillTerminals': 'Pitter 터미널',
+  'space.pitterTerminals': 'Pitter 터미널',
   'term.gap': '일부 출력이 빠졌을 수 있습니다',
   'term.dismiss': '닫기',
   'term.endedTip': '끝난 터미널이에요',

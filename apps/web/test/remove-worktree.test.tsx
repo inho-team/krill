@@ -1,8 +1,8 @@
-import type { RemovalCheck } from '@krill/protocol'
+import type { RemovalCheck } from '@pitter/protocol'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { ApiFailure } from '../src/api/client.js'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { App } from '../src/App.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { MobileApp } from '../src/mobile/MobileApp.js'
@@ -30,7 +30,7 @@ async function dialog(check: Partial<RemovalCheck> = {}) {
   }
   const fake = fakeClient({ hosts: [connectedHost()], trees })
   fake.worktrees.check = { ...safeRemoval, ...check }
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   await act(() => store.refreshTree('h1'))
   store.startAgent(ref, 'claude')
@@ -156,7 +156,7 @@ test('답을 잃었을 때 목록에서 사라졌으면 지운 것이고, 남아
 
 test('상태를 읽지 못하면 지울 수 없고 다시 확인할 수 있다', async () => {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   const read = vi
     .spyOn(fake.client.worktrees, 'checkRemoval')
     .mockRejectedValueOnce(new ApiFailure({ code: 'orca_error', message: 'offline' }))
@@ -175,7 +175,7 @@ test('상태를 읽지 못하면 지울 수 없고 다시 확인할 수 있다',
 
 test.each(['넓은 화면', '폰'])('%s: 본 워크트리에는 지우기가 없다', async (where) => {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   const phone = where === '폰'
   render(
     <I18nProvider lang="en">

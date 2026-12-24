@@ -5,14 +5,14 @@ import {
   type Alert,
   type BrowserSpaceView,
   type ComputerAsk,
-  type KrillSettings,
+  type PitterSettings,
   type Workflow,
   type WorkflowRun,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { Alerter } from '../src/alerts.js'
 
-function setup(settings: Partial<KrillSettings> = {}) {
+function setup(settings: Partial<PitterSettings> = {}) {
   const sent: Alert[] = []
   const desktop: { title: string; body: string; tag: string }[] = []
   let now = new Date(2026, 11, 19, 12, 0).getTime()

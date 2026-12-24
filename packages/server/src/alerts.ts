@@ -7,15 +7,15 @@ import {
   type BrowserSpaceView,
   type ComputerAsk,
   type EngineUsage,
-  type KrillSettings,
+  type PitterSettings,
   type WorkflowsSnapshot,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { EventEmitter } from 'node:events'
 
 export type DesktopAlert = { title: string; body: string; tag: string }
 
 export type AlerterOptions = {
-  settings(): KrillSettings
+  settings(): PitterSettings
   push: { send(a: Alert): Promise<void> }
   /** 맥 OS 알림(Electron main). 없으면 폰만. */
   desktop?: (a: DesktopAlert) => void

@@ -1,6 +1,6 @@
-import type { PullRequest, ReviewCheck, ReviewCheckDetails } from '@krill/protocol'
+import type { PullRequest, ReviewCheck, ReviewCheckDetails } from '@pitter/protocol'
 import { useState } from 'react'
-import type { KrillStore, WorktreeRef } from '../api/store.js'
+import type { PitterStore, WorktreeRef } from '../api/store.js'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { checkMessage, current, outputOf, stateOf, webUrl, type CheckState } from './checks.js'
 import { SendToAgent } from './SendToAgent.js'
@@ -30,7 +30,7 @@ const keyOf = (c: ReviewCheck) => `${c.checkRunId ?? ''}\u0000${c.name}\u0000${c
 
 /** PR의 검사. 실패한 것은 출력을 보고 에이전트에게 맡기거나 다시 돌린다. */
 export function ChecksList(p: {
-  store: KrillStore
+  store: PitterStore
   worktree: WorktreeRef
   pr: PullRequest
   checks: ReviewCheck[]

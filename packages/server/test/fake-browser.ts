@@ -1,4 +1,4 @@
-import type { Cdp } from '@krill/browser'
+import type { Cdp } from '@pitter/browser'
 import type { BrowserHost, BrowserHostEvents } from '../src/browser.js'
 
 /** 부른 일을 적어 두는 가짜 페이지 호스트. */

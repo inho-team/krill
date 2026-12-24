@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo, Socket } from 'node:net'
 import { getRequestListener } from '@hono/node-server'
-import { CLI_VERSION_HEADER, type ApiError, type CliClaimed, type CliInstall } from '@krill/protocol'
+import { CLI_VERSION_HEADER, type ApiError, type CliClaimed, type CliInstall } from '@pitter/protocol'
 import { Hono, type Context } from 'hono'
 import * as z from 'zod'
 import { createCliRoutes, type CliServices } from './cli-access.js'

@@ -10,9 +10,9 @@ import type {
   RemoteStatus,
   ServerMessage,
   TreeRepo,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { mockVisual, type MockChat } from './mock-chat.js'
-import { ApiFailure, type KrillClient } from './client.js'
+import { ApiFailure, type PitterClient } from './client.js'
 import { createUnlockGate, sendAdmin } from '../admin/unlock.js'
 import { createMockDevices } from './mock-device.js'
 import { createMockScreen } from './mock-screen.js'
@@ -27,7 +27,7 @@ import {
   unrunnable,
   workflowTemplate,
   type HostUsage,
-  type KrillSettings,
+  type PitterSettings,
   type Member,
   type Team,
   type TeamsSnapshot,
@@ -36,7 +36,7 @@ import {
   type ReviewNote,
   type WorkflowRun,
   type WorkflowsSnapshot,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 
 /** 시안 4.9절 값. 리셋 시각은 지금 기준으로 만든다. */
 function mockUsage(hostId: string): HostUsage {
@@ -388,11 +388,11 @@ const MOCK_VAPID = 'B' + 'A'.repeat(86)
 /** 가짜 서버의 원격 관리 PIN. */
 const MOCK_PIN = '123456'
 
-export function createMockClient(device = false, chat?: MockChat): KrillClient {
+export function createMockClient(device = false, chat?: MockChat): PitterClient {
   const listeners = new Set<(m: ServerMessage) => void>()
   let n = 10
   let queue = chat?.queue
-  let settings: KrillSettings = DEFAULT_SETTINGS
+  let settings: PitterSettings = DEFAULT_SETTINGS
   let teams = mockTeams()
   let tickets = mockTickets()
   let ticketNo = 47

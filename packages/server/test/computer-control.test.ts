@@ -1,5 +1,5 @@
-import { OrcaRpcError, SendOutcomeUnknown } from '@krill/orca-client'
-import type { CliComputerAct, ComputerAction } from '@krill/protocol'
+import { OrcaRpcError, SendOutcomeUnknown } from '@pitter/orca-client'
+import type { CliComputerAct, ComputerAction } from '@pitter/protocol'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { failure, from } from './cli-fixture.js'
 import { app, control } from './computer-fixture.js'

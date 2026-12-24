@@ -14,7 +14,7 @@ import {
   type Workflow,
   type WorkflowNode,
   type WorkflowRun,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { TeamBadInput } from './teams.js'
 import type { WorkflowsService } from './workflows.js'
 

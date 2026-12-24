@@ -1,4 +1,4 @@
-import type { BrowserSnapshot } from '@krill/protocol'
+import type { BrowserSnapshot } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { BrowserService } from '../src/browser.js'
 import { fakeBrowser } from './fake-browser.js'
@@ -10,7 +10,7 @@ function rig(saved: string[] = []) {
     getSetting: <T>(k: string, f: T) => (settings.get(k) as T) ?? f,
     setSetting: (k: string, v: unknown) => void settings.set(k, v),
   }
-  const service = new BrowserService({ store, host: fake.host, krillPorts: () => [47800] })
+  const service = new BrowserService({ store, host: fake.host, pitterPorts: () => [47800] })
   const seen: BrowserSnapshot[] = []
   service.on('pages', (s: BrowserSnapshot) => seen.push(s))
   return { fake, service, settings, store, seen }
@@ -168,7 +168,7 @@ test('끌 때 모두 닫지만 저장한 탭은 남긴다', async () => {
 
 test('호스트가 없으면 쓸 수 없다고 답한다', () => {
   const { store } = rig()
-  const service = new BrowserService({ store, krillPorts: () => [] })
+  const service = new BrowserService({ store, pitterPorts: () => [] })
   expect(service.snapshot()).toEqual({ available: false, pages: [], spaces: [] })
   expect(() => service.openMine('example.com')).toThrow(code('browser_unavailable'))
   expect(() => service.createSpace('조사')).toThrow(code('browser_unavailable'))

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { AssistantBinding } from '@krill/protocol'
+import type { AssistantBinding } from '@pitter/protocol'
 import type { Store } from './store.js'
 
 export const instructions = `당신은 Pitter의 개인 비서입니다. 이 메인 대화는 프로젝트 전반을 조율하는 전용 세션입니다. 현재 디렉터리에서 프로젝트 작업을 수행하지 마세요.

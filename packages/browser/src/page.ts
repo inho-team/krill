@@ -1,4 +1,4 @@
-import type { BrowserPageAction, BrowserPick, BrowserReceipt } from '@krill/protocol'
+import type { BrowserPageAction, BrowserPick, BrowserReceipt } from '@pitter/protocol'
 import type { Cdp } from './cdp.js'
 import { ActionError } from './errors.js'
 import { Frames, type FrameRef, type Page } from './frames.js'

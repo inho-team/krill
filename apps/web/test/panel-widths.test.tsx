@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { App } from '../src/App.js'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { fitWidths } from '../src/chrome/panel-widths.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { connectedHost, fakeClient, sampleTree } from './fake-client.js'
@@ -27,7 +27,7 @@ async function rig(width = 1440) {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
   const r = render(
     <I18nProvider lang="en">
-      <App store={createKrillStore(fake.client)} version="0" renderTab={() => null} />
+      <App store={createPitterStore(fake.client)} version="0" renderTab={() => null} />
     </I18nProvider>,
   )
   await act(() => new Promise((f) => setTimeout(f, 0)))

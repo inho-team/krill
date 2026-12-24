@@ -2,7 +2,7 @@ import { realpath } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
-import type { CliHere } from '@krill/protocol'
+import type { CliHere } from '@pitter/protocol'
 
 const realpathNative = promisify(realpath.native)
 

@@ -1,7 +1,7 @@
 /** 데스크톱 앱이 넣어 주는 브라우저 통로. 부른 일을 적는다. */
 export function installBridge() {
   const calls: string[] = []
-  window.krill = {
+  window.pitter = {
     sessionToken: 't',
     appVersion: '0',
     platform: 'darwin',
@@ -16,5 +16,5 @@ export function installBridge() {
   return calls
 }
 export const removeBridge = () => {
-  delete (window as { krill?: unknown }).krill
+  delete (window as { pitter?: unknown }).pitter
 }

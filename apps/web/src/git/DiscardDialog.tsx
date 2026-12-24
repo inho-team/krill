@@ -1,6 +1,6 @@
-import type { DiscardableChange, GitChange } from '@krill/protocol'
+import type { DiscardableChange, GitChange } from '@pitter/protocol'
 import { useCallback, useEffect, useState } from 'react'
-import { ApiFailure, type KrillClient } from '../api/client.js'
+import { ApiFailure, type PitterClient } from '../api/client.js'
 import type { WorktreeRef } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { Button, CloseButton, Frame } from '../worktree/Frame.js'
@@ -13,7 +13,7 @@ const vanishes = (c: GitChange) => c.status === 'U' || c.status === 'A' || c.sta
 
 /** 버릴 변경을 고르고 이름을 확인한 뒤 버린다. 확인한 뒤 파일이 바뀌었으면 서버가 버리지 않는다. */
 export function DiscardDialog(p: {
-  client: KrillClient
+  client: PitterClient
   worktree: WorktreeRef
   /** 처음에 골라 둘 변경. */
   first?: At | undefined

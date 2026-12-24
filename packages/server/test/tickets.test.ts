@@ -1,4 +1,4 @@
-import type { ServerMessage, TeamsSnapshot, TicketsSnapshot } from '@krill/protocol'
+import type { ServerMessage, TeamsSnapshot, TicketsSnapshot } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import WebSocket from 'ws'
 import { startTestServer, TOKEN } from './helpers.js'

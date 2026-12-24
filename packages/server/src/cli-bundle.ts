@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { CliBundle } from '@krill/protocol'
+import type { CliBundle } from '@pitter/protocol'
 
 export type InstallFiles = {
   bundle: CliBundle

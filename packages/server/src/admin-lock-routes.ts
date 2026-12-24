@@ -7,7 +7,7 @@ import {
   RemoteSettingsPatch,
   UNLOCK_HEADER,
   type ApiError,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import type { Context, Hono, MiddlewareHandler } from 'hono'
 import { Hono as App } from 'hono'
 import type { AdminLock } from './admin-lock.js'

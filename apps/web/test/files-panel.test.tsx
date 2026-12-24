@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
-import { createKrillStore } from '../src/api/store.js'
+import { createPitterStore } from '../src/api/store.js'
 import { FileView } from '../src/git/FileView.js'
 import { FilesPanel } from '../src/git/FilesPanel.js'
 import { I18nProvider } from '../src/i18n/index.js'
@@ -38,7 +38,7 @@ test('root lists folders first, hides .git, expands folders lazily', async () =>
 
 test('openFile opens one tab per file and focuses an open one', () => {
   const fake = fakeClient()
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.openFile(REF, 'docs/a.md')
   store.openFile(REF, 'docs/b.md')
   store.openFile(REF, 'docs/a.md')
@@ -53,7 +53,7 @@ test('file view shows content and a truncation note', async () => {
   const fake = fakeClient()
   render(
     <I18nProvider lang="en">
-      <FileView store={createKrillStore(fake.client)} tab={{ id: 'f', kind: 'file', ...REF, path: 'big.log' }} />
+      <FileView store={createPitterStore(fake.client)} tab={{ id: 'f', kind: 'file', ...REF, path: 'big.log' }} />
     </I18nProvider>,
   )
   await flush()
@@ -66,7 +66,7 @@ test('diff view shows changed lines and binary note', async () => {
   const { unmount } = render(
     <I18nProvider lang="en">
       <FileView
-        store={createKrillStore(fake.client)}
+        store={createPitterStore(fake.client)}
         tab={{ id: 'f', kind: 'file', ...REF, path: 'a.md', diff: { staged: false } }}
       />
     </I18nProvider>,
@@ -78,7 +78,7 @@ test('diff view shows changed lines and binary note', async () => {
   render(
     <I18nProvider lang="en">
       <FileView
-        store={createKrillStore(fake.client)}
+        store={createPitterStore(fake.client)}
         tab={{ id: 'g', kind: 'file', ...REF, path: 'x.png', diff: { staged: false } }}
       />
     </I18nProvider>,
@@ -141,7 +141,7 @@ test('binary file shows a note', async () => {
   fake.client.files.read = async (_h, _w, path) => ({ path, content: '', truncated: false, size: 0, binary: true })
   render(
     <I18nProvider lang="en">
-      <FileView store={createKrillStore(fake.client)} tab={{ id: 'f', kind: 'file', ...REF, path: 'x.png' }} />
+      <FileView store={createPitterStore(fake.client)} tab={{ id: 'f', kind: 'file', ...REF, path: 'x.png' }} />
     </I18nProvider>,
   )
   await flush()

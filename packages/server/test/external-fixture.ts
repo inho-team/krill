@@ -1,10 +1,10 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { RemoteStatus } from '@krill/protocol'
+import type { RemoteStatus } from '@pitter/protocol'
 import { onTestFinished } from 'vitest'
 import WebSocket from 'ws'
-import { startKrillServer } from '../src/index.js'
+import { startPitterServer } from '../src/index.js'
 import { fakeOrca } from './fake-orca.js'
 import { TOKEN } from './helpers.js'
 
@@ -12,11 +12,11 @@ export const pushed: string[] = []
 export async function start(
   tailscale: 'ok' | 'missing' = 'ok',
   webRoot?: string,
-  more: Partial<Parameters<typeof startKrillServer>[0]> = {},
+  more: Partial<Parameters<typeof startPitterServer>[0]> = {},
 ) {
   const runs: string[][] = []
   const fake = fakeOrca()
-  const server = await startKrillServer({
+  const server = await startPitterServer({
     dataDir: mkdtempSync(join(tmpdir(), 'krill-ext-')),
     sessionToken: TOKEN,
     port: 0,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { CalendarClient, CalendarEvent, CalendarStatus, ScheduleItem } from '@krill/protocol'
+import type { CalendarClient, CalendarEvent, CalendarStatus, ScheduleItem } from '@pitter/protocol'
 import { ApiFailure } from '../api/client.js'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { shift } from './quick-event.js'

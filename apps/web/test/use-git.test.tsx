@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
-import type { GitStatus } from '@krill/protocol'
+import type { GitStatus } from '@pitter/protocol'
 import { StrictMode } from 'react'
 import { expect, test } from 'vitest'
 import { useGit } from '../src/git/useGit.js'

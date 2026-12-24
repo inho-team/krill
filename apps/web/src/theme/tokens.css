@@ -1,4 +1,4 @@
-/* 색 토큰. 이름은 시안(01-design-mockup 3.1절)을 따르고, 다크 값은 orca 앱 화면의 중립 회색(본문 #272727, 옆 패널 #2d2d2d)에 맞췄다. 다크가 기본, html.light(설정 테마)면 라이트. 강조색은 --krill-accent. */
+/* 색 토큰. 이름은 시안(01-design-mockup 3.1절)을 따르고, 다크 값은 orca 앱 화면의 중립 회색(본문 #272727, 옆 패널 #2d2d2d)에 맞췄다. 다크가 기본, html.light(설정 테마)면 라이트. 강조색은 --pitter-accent. */
 .kr {
   --engc: #e39a6b;
   --bg: #272727;
@@ -35,7 +35,7 @@
   --amberbg: #40372a;
   --amberrow: #353028;
   --menu: #333333;
-  --accent: var(--krill-accent, #e8b86b);
+  --accent: var(--pitter-accent, #e8b86b);
 }
 .kr.light,
 .light .kr {

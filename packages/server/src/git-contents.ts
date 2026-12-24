@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import type { OrcaConnection } from '@krill/orca-client'
-import type { GitChange } from '@krill/protocol'
+import type { OrcaConnection } from '@pitter/orca-client'
+import type { GitChange } from '@pitter/protocol'
 import type { OrcaDeps } from './orca-deps.js'
 
 /** 내용까지 견줄 변경 파일 수. 넘치면 이름과 상태만 견준다. */

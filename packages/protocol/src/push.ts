@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import type { BrowserAsk } from './browser.js'
 import type { ComputerAsk } from './computer.js'
-import type { KrillSettings } from './settings.js'
+import type { PitterSettings } from './settings.js'
 
 const B64URL = /^[A-Za-z0-9_-]+={0,2}$/
 
@@ -45,7 +45,7 @@ export function quietHour(date: Date): boolean {
 }
 
 /** 설정으로 이 알림을 보내도 되는지. Phone alert 노드와 시험은 항목 설정과 무관하다. */
-export function alertAllowed(s: KrillSettings, kind: AlertKind, date: Date): boolean {
+export function alertAllowed(s: PitterSettings, kind: AlertKind, date: Date): boolean {
   if (kind === 'test') return true
   if (s.notify.dnd && quietHour(date)) return false
   switch (kind) {

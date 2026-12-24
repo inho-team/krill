@@ -1,4 +1,4 @@
-import type { AppPaired, DeviceSummary } from '@krill/protocol'
+import type { AppPaired, DeviceSummary } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { connect, pair, start } from './external-fixture.js'
 import { TOKEN } from './helpers.js'

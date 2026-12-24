@@ -37,7 +37,7 @@ async function startDaemon(dir: string, port: number) {
 
 test('실제 데몬을 강제로 끝냈다 다시 켜도 두 화면이 같은 터미널을 이어 쓴다', { timeout: 60_000 }, async () => {
   for (const file of [script, hostBinary])
-    if (!existsSync(file)) throw new Error(`${file}이 없다. pnpm --filter @krill/daemon test를 먼저 돌린다`)
+    if (!existsSync(file)) throw new Error(`${file}이 없다. pnpm --filter @pitter/daemon test를 먼저 돌린다`)
   const dir = testDir()
   onTestFinished(() => cleanup(dir))
   const first = await startDaemon(dir, 0)

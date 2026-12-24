@@ -1,5 +1,5 @@
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto'
-import type { PasskeyAssertion, PasskeyCreated } from '@krill/protocol'
+import type { PasskeyAssertion, PasskeyCreated } from '@pitter/protocol'
 
 const b64 = (b: Buffer | string) => Buffer.from(b).toString('base64url')
 const sha = (b: Buffer | string) => createHash('sha256').update(b).digest()

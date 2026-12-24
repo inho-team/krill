@@ -1,7 +1,7 @@
-import type { HostComputer as Status, HostSummary } from '@krill/protocol'
+import type { HostComputer as Status, HostSummary } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import { isDeclined } from '../admin/unlock.js'
-import { ApiFailure, type KrillClient } from '../api/client.js'
+import { ApiFailure, type PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 
 const REASONS = {
@@ -28,7 +28,7 @@ export function HostComputer({
   api,
 }: {
   host: HostSummary
-  api: Pick<KrillClient['computer'], 'status' | 'enable' | 'disable'>
+  api: Pick<PitterClient['computer'], 'status' | 'enable' | 'disable'>
 }) {
   const { t } = useI18n()
   const [status, setStatus] = useState<Status>()

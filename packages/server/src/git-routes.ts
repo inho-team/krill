@@ -6,7 +6,7 @@ import {
   type ApiError,
   type GitAction,
   type GitCompare,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
 import { discard, discardable, DiscardChanged } from './discard.js'
 import type { HostsService } from './hosts-service.js'

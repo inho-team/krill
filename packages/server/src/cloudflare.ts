@@ -1,6 +1,6 @@
 // Cloudflare 공개(설계 6.2). 사용자 터널 토큰으로 cloudflared를 띄우고, 전용 외부 포트는
 // 모든 요청에서 Cloudflare Access JWT를 확인한 뒤 Tailscale 경로와 같이 기기 쿠키를 요구한다.
-import { CloudflarePatch, cloudflareIssue, type ApiError, type CloudflareStatus } from '@krill/protocol'
+import { CloudflarePatch, cloudflareIssue, type ApiError, type CloudflareStatus } from '@pitter/protocol'
 import type { Hono } from 'hono'
 import { createAccessVerifier, type AccessVerifier } from './access-jwt.js'
 import type { Cloudflared } from './cloudflared.js'

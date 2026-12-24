@@ -41,9 +41,9 @@ const MARK = "''+[char]27+']133;A'+[char]7"
  * PSReadLine이 없으면 입력 함수도 없다. 그때만 prompt를 감싼다.
  */
 const MARK_PROMPT =
-  'if($function:PSConsoleHostReadLine){$function:global:KrillRead=$function:PSConsoleHostReadLine;' +
-  `function global:PSConsoleHostReadLine{$s=$?;[Console]::Write(${MARK});if(!$s){Get-Variable KrillNone -ErrorAction Ignore};KrillRead}}` +
-  `else{$function:global:KrillPrompt=$function:prompt;function global:prompt{$p=KrillPrompt;${MARK}+($p -join '')}}`
+  'if($function:PSConsoleHostReadLine){$function:global:PitterRead=$function:PSConsoleHostReadLine;' +
+  `function global:PSConsoleHostReadLine{$s=$?;[Console]::Write(${MARK});if(!$s){Get-Variable PitterNone -ErrorAction Ignore};PitterRead}}` +
+  `else{$function:global:PitterPrompt=$function:prompt;function global:prompt{$p=PitterPrompt;${MARK}+($p -join '')}}`
 const system32 = (...path: string[]) => `${process.env.SystemRoot ?? 'C:\\Windows'}\\System32\\${path.join('\\')}`
 
 /** Windows 기본 셸. 설치돼 있어도 실행되지 않을 수 있어(스토어 별칭 등) 실제로 돌려 보고 고른다. */

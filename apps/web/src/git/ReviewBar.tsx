@@ -1,6 +1,6 @@
-import type { GitStatus, ReviewStatus } from '@krill/protocol'
+import type { GitStatus, ReviewStatus } from '@pitter/protocol'
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import type { KrillStore, WorktreeRef } from '../api/store.js'
+import type { PitterStore, WorktreeRef } from '../api/store.js'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { RefreshIcon } from '../theme/icons.js'
 import { ChecksList } from './ChecksList.js'
@@ -11,7 +11,7 @@ import type { GitView } from './useGit.js'
 import { useReview } from './useReview.js'
 
 type Props = {
-  store: KrillStore
+  store: PitterStore
   worktree: WorktreeRef
   git: GitView
   touch?: boolean | undefined

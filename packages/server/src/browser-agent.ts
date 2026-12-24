@@ -9,7 +9,7 @@ import {
   type PageInput,
   type Mouse,
   type Picked,
-} from '@krill/browser'
+} from '@pitter/browser'
 import type {
   BrowserActivity,
   BrowserAsk,
@@ -23,7 +23,7 @@ import type {
   CliBrowserResult,
   CliBrowserSpace,
   CliBrowserWait,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { parseSite, siteOf } from './browser-site.js'
 import { BrowserError } from './browser-url.js'
 import type { BrowserService } from './browser.js'

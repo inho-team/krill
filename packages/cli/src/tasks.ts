@@ -1,4 +1,4 @@
-import { CLI_WAIT_SLICE_MS, CliTask, CliTaskStarted, type CliTaskState } from '@krill/protocol'
+import { CLI_WAIT_SLICE_MS, CliTask, CliTaskStarted, type CliTaskState } from '@pitter/protocol'
 import * as z from 'zod'
 import { args, filled, flat, integer, json, noControl, required, text, UsageError } from './args.js'
 import { call } from './client.js'

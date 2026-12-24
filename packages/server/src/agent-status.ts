@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
-import type { OrcaConnection } from '@krill/orca-client'
-import type { AgentSummary, HostSummary } from '@krill/protocol'
+import type { OrcaConnection } from '@pitter/orca-client'
+import type { AgentSummary, HostSummary } from '@pitter/protocol'
 import type { OrcaDeps } from './orca-deps.js'
 
 type Sub = {

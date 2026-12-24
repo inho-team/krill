@@ -9,7 +9,7 @@ import {
   type BrowserReceipt,
   type CliBrowserAct,
   type CliBrowserRun,
-} from '@krill/protocol'
+} from '@pitter/protocol'
 import { flat } from './args.js'
 import { statusLine } from './browser.js'
 import { call, CliError, isWaiting } from './client.js'

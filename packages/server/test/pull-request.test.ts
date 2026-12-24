@@ -1,5 +1,5 @@
-import { OrcaRpcError } from '@krill/orca-client'
-import type { CreatedReview, CreateReview, GitCommit, GitStatus, PullRequest, ReviewStatus } from '@krill/protocol'
+import { OrcaRpcError } from '@pitter/orca-client'
+import type { CreatedReview, CreateReview, GitCommit, GitStatus, PullRequest, ReviewStatus } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import { draftOf, since } from '../src/reviews.js'
 import { fakeOrca } from './fake-orca.js'

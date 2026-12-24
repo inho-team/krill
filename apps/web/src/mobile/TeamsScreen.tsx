@@ -1,12 +1,12 @@
-import { memberStatus, type Member } from '@krill/protocol'
+import { memberStatus, type Member } from '@pitter/protocol'
 import { useMemo, useState } from 'react'
 import { AssistantButton } from '../agent/Assistant.js'
 import { EngineMark } from '../agent/EngineMark.js'
-import { useKrill, type KrillStore } from '../api/store.js'
+import { usePitter, type PitterStore } from '../api/store.js'
 import { Avatar, MEMBER_BADGE, memberLine } from '../chrome/AgentsPanel.js'
 import { useI18n } from '../i18n/index.js'
 import { primaryUsage, clampPercent } from '../settings/appearance.js'
-import { useKrillSettings } from '../settings/SettingsProvider.js'
+import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { barEngines } from '../settings/usage-text.js'
 import { GearIcon, PencilIcon, PlugIcon, WorkflowIcon } from '../theme/icons.js'
 import { IconButton } from './parts.js'
@@ -15,7 +15,7 @@ import { MemberSheet, NewTeamSheet } from './TeamSheets.js'
 import { WorkflowScreen } from './WorkflowScreen.js'
 
 type Props = {
-  store: KrillStore
+  store: PitterStore
   /** 팀원 세션을 열었다(세션 화면으로 간다). */
   onOpen(): void
   onSettings(): void
@@ -25,15 +25,15 @@ type Props = {
 /** 모바일 Bots 탭 화면(시안 5.1절): 사용량 카드 → 팀 머리 → 팀원 행 → 새 팀·Bot 추가. */
 export function TeamsScreen({ store, onOpen, onSettings, onTab }: Props) {
   const { t } = useI18n()
-  const hosts = useKrill(store, (s) => s.hosts)
-  const agents = useKrill(store, (s) => s.agents)
-  const teams = useKrill(store, (s) => s.teams)
-  const members = useKrill(store, (s) => s.members)
-  const workflows = useKrill(store, (s) => s.workflows)
-  const runs = useKrill(store, (s) => s.runs)
-  const editor = useKrill(store, (s) => s.editor)
+  const hosts = usePitter(store, (s) => s.hosts)
+  const agents = usePitter(store, (s) => s.agents)
+  const teams = usePitter(store, (s) => s.teams)
+  const members = usePitter(store, (s) => s.members)
+  const workflows = usePitter(store, (s) => s.workflows)
+  const runs = usePitter(store, (s) => s.runs)
+  const editor = usePitter(store, (s) => s.editor)
   const flow = editor ? workflows.find((w) => w.id === editor.workflowId) : undefined
-  const settings = useKrillSettings()
+  const settings = usePitterSettings()
   const usage = primaryUsage(hosts, settings.usage)
   const connected = hosts.filter((h) => h.state === 'connected').length
   const [editing, setEditing] = useState<string>()

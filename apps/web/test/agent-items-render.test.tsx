@@ -1,4 +1,4 @@
-import type { AgentItem } from '@krill/protocol'
+import type { AgentItem } from '@pitter/protocol'
 import { render } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 

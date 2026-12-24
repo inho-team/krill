@@ -1,6 +1,6 @@
-import type { AgentItem, ClientMessage } from '@krill/protocol'
+import type { AgentItem, ClientMessage } from '@pitter/protocol'
 import { expect, test } from 'vitest'
-import { createKrillStore, type AgentTab, type AgentView } from '../src/api/store.js'
+import { createPitterStore, type AgentTab, type AgentView } from '../src/api/store.js'
 import { connectedHost, fakeClient, sampleTree, summary } from './fake-client.js'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
@@ -15,7 +15,7 @@ const item = (id: string, revision: number, text: string, kind: AgentItem['kind'
 
 async function setup() {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
-  const store = createKrillStore(fake.client)
+  const store = createPitterStore(fake.client)
   store.start()
   await flush()
   return { fake, store }

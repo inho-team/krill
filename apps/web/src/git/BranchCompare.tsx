@@ -1,6 +1,6 @@
-import type { GitBranch, GitCompare } from '@krill/protocol'
+import type { GitBranch, GitCompare } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
-import type { KrillClient } from '../api/client.js'
+import type { PitterClient } from '../api/client.js'
 import type { DiffSource, WorktreeRef } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { ChangeRow } from './ChangeRow.js'
@@ -11,7 +11,7 @@ import { useKept } from './kept.js'
  * head가 바뀌면(새 커밋, 브랜치 전환) 다시 읽는다.
  */
 export function BranchCompare(p: {
-  client: KrillClient
+  client: PitterClient
   worktree: WorktreeRef
   head: string | null
   branches: GitBranch[]

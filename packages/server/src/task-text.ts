@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import type { ReadEntry } from '@krill/orca-client'
-import { flat, type CliTaskState } from '@krill/protocol'
+import type { ReadEntry } from '@pitter/orca-client'
+import { flat, type CliTaskState } from '@pitter/protocol'
 
 // 일을 맡기고 알리는 글, 그리고 맡은 쪽의 마지막 답을 읽는 규칙.
 

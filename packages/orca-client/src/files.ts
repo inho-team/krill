@@ -1,4 +1,4 @@
-import type { FileContent, FileEntry } from '@krill/protocol'
+import type { FileContent, FileEntry } from '@pitter/protocol'
 import * as z from 'zod'
 import { OrcaRpcError } from './errors.js'
 import { callOrca, type OrcaConnection } from './rpc.js'

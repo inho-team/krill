@@ -1,4 +1,4 @@
-import type { DeviceInput } from '@krill/protocol'
+import type { DeviceInput } from '@pitter/protocol'
 import { createEvent, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { KeySink } from '../src/device/KeySink.js'
