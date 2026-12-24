@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, View, type PressableProps, type ViewProps } from 'react-native'
 import { router } from 'expo-router'
+import { useUpdates } from 'expo-updates'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useConnection } from '../connection/provider'
 import { ago, t } from '../i18n'
 import type { BotRow, Status } from '../state/views'
+import { applyUpdate } from '../updates'
 import { Icon, StatusShape } from './icons'
 import { Text, useColors, useLargeText } from './theme'
 import { SIZES } from './tokens'
@@ -52,6 +54,7 @@ export function Screen({
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
       >
+        {linked && !back && <UpdateNotice />}
         {linked && <ConnectionBanner />}
         <View style={linked && offline && { opacity: 0.7 }}>{children}</View>
       </ScrollView>
@@ -421,4 +424,16 @@ export function Waiting() {
 
 export function SettingsButton() {
   return <IconButton name="settings" label={t('common.settings')} onPress={() => router.push('/settings')} />
+}
+
+/** 받아 둔 새 버전이 있을 때만 보인다. 누르지 않아도 다음에 앱을 켤 때 적용된다. */
+export function UpdateNotice() {
+  const { isUpdatePending } = useUpdates()
+  if (!isUpdatePending) return null
+  return (
+    <Card style={{ padding: SIZES['space.4'], gap: SIZES['space.3'], marginBottom: SIZES['space.4'] }}>
+      <Text color="strong">{t('update.ready')}</Text>
+      <Button label={t('update.apply')} onPress={() => void applyUpdate()} />
+    </Card>
+  )
 }
