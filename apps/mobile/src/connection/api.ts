@@ -1,5 +1,6 @@
 import {
   API_VERSION,
+  type AgentImage,
   type ApiError,
   type AppPaired,
   type ConflictFix,
@@ -184,6 +185,31 @@ export function files(doFetch: Fetch, c: Credentials, at: FilePlace) {
   }
 }
 export type Files = ReturnType<typeof files>
+
+/** 대화에 붙일 파일을 맡기고, 보낸 그림을 다시 읽는다. */
+export function chat(doFetch: Fetch, c: Credentials) {
+  return {
+    /** 파일을 올릴 주소. 본문에 파일을 그대로 싣고, 답의 id를 보내는 말에 싣는다. */
+    hold: (name: string) => ({
+      uri: `${c.origin}/api/v1/files?name=${encodeURIComponent(name)}`,
+      headers: { authorization: `Bearer ${c.token}` },
+    }),
+    /** 말에 붙인 index번째 그림. 지워졌거나 그림이 아니면 ok가 false다. */
+    image: async (
+      at: { hostId: string; sessionId: string },
+      itemId: string,
+      index: number,
+      signal?: AbortSignal,
+    ): Promise<AgentImage> => {
+      const q = `session=${encodeURIComponent(at.sessionId)}&item=${encodeURIComponent(itemId)}&index=${index}`
+      const url = `/api/v1/hosts/${encodeURIComponent(at.hostId)}/chat-image?${q}`
+      const v = await call(doFetch, c.origin, url, { token: c.token, signal, timeoutMs: FIND_MS })
+      if (typeof v !== 'object' || v === null || !('ok' in v)) throw new RequestFailed('refused')
+      return v as AgentImage
+    },
+  }
+}
+export type Chat = ReturnType<typeof chat>
 
 /** 커밋, pull, push는 원격을 기다린다. */
 const GIT_MS = 120_000

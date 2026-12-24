@@ -157,9 +157,12 @@ export function Button({
   busy = false,
   disabled = false,
   selected,
+  accessibilityLabel,
   onPress,
 }: {
   label: string
+  /** 같은 이름의 단추가 여럿일 때 화면 낭독기가 구분해 읽을 말. */
+  accessibilityLabel?: string
   kind?: 'primary' | 'secondary' | 'danger'
   busy?: boolean
   disabled?: boolean
@@ -177,11 +180,13 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      {...(accessibilityLabel ? { accessibilityLabel } : {})}
       accessibilityState={{ disabled: off, busy, ...(selected === undefined ? {} : { selected }) }}
       disabled={off}
       onPress={onPress}
       style={({ pressed }) => ({
         minHeight: SIZES['size.touch'],
+        minWidth: SIZES['size.touch'],
         paddingVertical: SIZES['space.3'],
         paddingHorizontal: EDGE,
         borderRadius: SIZES['radius.control'],

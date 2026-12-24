@@ -222,9 +222,9 @@ export class Live {
     }
   }
 
-  /** 글을 보낸다. 컴퓨터가 받은 뒤에 끝난다. */
-  async say(ref: SessionRef, text: string): Promise<void> {
-    await this.request({ type: 'agent.send', ...only(ref), text })
+  /** 글과 맡겨 둔 파일을 보낸다. 컴퓨터가 받은 뒤에 끝난다. */
+  async say(ref: SessionRef, text: string, files: string[] = []): Promise<void> {
+    await this.request({ type: 'agent.send', ...only(ref), text, ...(files.length ? { files } : {}) })
   }
 
   stop(ref: SessionRef): boolean {

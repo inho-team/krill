@@ -16,6 +16,7 @@ import {
   type TeamsSnapshot,
 } from '@pitter/protocol'
 import type { QueuedCard, TerminalStreamSink } from '@pitter/orca-client'
+import { withImages } from '../../../packages/orca-client/src/chat-image.js'
 import { QueuedChanged, QueuedGone } from '../../../packages/orca-client/src/errors.js'
 import WebSocket from 'ws'
 import { startPitterServer } from '../../../packages/server/src/index.js'
@@ -88,6 +89,8 @@ const push = (id: string, item: AgentItem) => {
   for (const s of fake.agentStreams)
     if (s.sessionId === id && !s.closed) s.sink.onBatch({ items: [item], removed: [], working: working.has(id) })
 }
+/** 올린 그림. 대화에서 다시 읽는다. */
+const uploads = new Map<string, Buffer>()
 /** 기다리는 말. 하던 일이 끝나면 맨 앞부터 보낸다. */
 const queues = new Map<string, QueuedCard[]>()
 let queued = 0
@@ -107,9 +110,13 @@ const tellQueue = (id: string) => {
       })
 }
 /** '천천히'로 시작하는 말은 40초 걸린다. 그동안 기다리는 말을 다룬다. */
-const say = (id: string, text: string) => {
+const say = (id: string, text: string, images: string[] = []) => {
   const n = talkOf(id).length
-  push(id, { id: `said${n}`, revision: 1, kind: 'user', text })
+  const names = images.map((p) => p.replace(/^\/store\/\d+-/, ''))
+  push(
+    id,
+    withImages({ id: `said${n}`, revision: 1, kind: 'user', text, ...(names.length ? { files: names } : {}) }, images),
+  )
   working.add(id)
   push(id, { id: `reply${n}`, revision: 1, kind: 'assistant', text: '**확인**했어요. ' })
   settle()
@@ -198,7 +205,29 @@ const fake = fakeOrca({
     )
     return { close: () => (s.closed = true) } as never
   },
-  sendAgentMessage: async (_c, id, _f, text, _images, how) => {
+  attachAgentFiles: async (_c, a) => {
+    // 그림은 다시 읽을 수 있게 두고, 나머지는 이름만 남긴다.
+    const images: string[] = []
+    const others: string[] = []
+    for (const f of a.files) {
+      if (!/\.(png|jpe?g|gif|webp|heic)$/i.test(f.name)) {
+        others.push(f.name)
+        continue
+      }
+      const path = `/store/${uploads.size}-${f.name}`
+      uploads.set(path, f.bytes)
+      images.push(path)
+    }
+    console.log(`첨부 ${a.sessionId} 그림 ${images.length}개, 파일 ${others.length}개`)
+    return { text: [a.text, ...others.map((n) => `[${n}]`)].filter(Boolean).join('\n'), images }
+  },
+  readChatImage: async (_c, _worktree, path) => {
+    const bytes = uploads.get(path)
+    if (!bytes) return { ok: false }
+    const type = /\.png$/i.test(path) ? 'image/png' : /\.gif$/i.test(path) ? 'image/gif' : 'image/jpeg'
+    return { ok: true, mimeType: type, data: bytes.toString('base64') }
+  },
+  sendAgentMessage: async (_c, id, _f, text, images, how) => {
     if (mute) return silent()
     // 일하는 중에 온 말은 맡아 둔다.
     if (working.has(id) && how?.queue) {
@@ -212,7 +241,7 @@ const fake = fakeOrca({
         tail: '',
       })
       tellQueue(id)
-    } else say(id, text)
+    } else say(id, text, images)
     return { fence: 1 } as never
   },
   changeQueue: async (_c, id, _f, a) => {
@@ -316,6 +345,7 @@ fake.deps.hostConnection = (...args) => {
         'agent-session.queued-message-edit.v1',
         'agent-session.queued-message-reorder.v1',
         'agent-session.permission-modes.v1',
+        'agent-session.attachments.v1',
       ]
   }
   return conn
