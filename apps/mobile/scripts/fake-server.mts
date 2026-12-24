@@ -152,7 +152,40 @@ const optionsOf = (id: string) => {
 }
 /** 답이 다 풀린 세션은 다시 일한다. */
 const settle = () => publish((s) => s)
+/** 답 안의 그림 시험: 색 변수, 스크립트로 바뀌는 높이, 링크, 다른 곳으로 옮겨 가려는 시도. */
+const VISUALS: Record<string, string> = {
+  'plan.html': `<body style="margin:0;padding:16px;font-family:var(--font-sans);background:var(--background);color:var(--foreground)">
+<h3 style="margin:0 0 8px">릴리스 순서</h3>
+<div style="display:flex;gap:8px">${['빌드', '서명', '공증', '공개'].map((x, i) => `<div style="flex:1;padding:12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card)"><b style="color:var(--chart-${i + 1})">${i + 1}</b><br>${x}</div>`).join('')}</div>
+<p><a href="https://example.com/release">릴리스 문서 열기</a> · <a href="javascript:location.href='https://example.com/moved'">옮겨 가기</a></p>
+<button onclick="document.getElementById('more').hidden=false">더 보기</button>
+<div id="more" hidden style="height:300px;margin-top:8px;background:var(--muted);border-radius:var(--radius);padding:12px">스크립트로 늘어난 자리</div>
+</body>`,
+  'local.html': `<body style="margin:0;padding:16px;font-family:var(--font-sans);color:var(--foreground)">
+<p>로컬 그림이 든 그림. 스크립트는 돌지 않는다.</p><p id="s">스크립트 안 돎</p>
+<script>document.getElementById('s').textContent='스크립트가 돌았다(막혀야 한다)'</script>
+<a href="https://example.com/allowed">허용된 링크</a> · <a href="https://example.com/other">허용되지 않은 링크</a></body>`,
+}
+talkOf('assistant').push({
+  id: 'a-visual',
+  revision: 1,
+  kind: 'assistant',
+  parts: [
+    { kind: 'text', text: '릴리스 순서를 그림으로 정리했어요.' },
+    { kind: 'visual', file: 'plan.html', title: '릴리스 순서' },
+    { kind: 'visual', file: 'local.html', title: '로컬 그림' },
+    { kind: 'visual', file: 'gone.html', title: '없는 그림' },
+    { kind: 'visual', file: 'many.html', title: '넘친 그림', over: true },
+  ],
+})
+
 const fake = fakeOrca({
+  readAgentVisual: async (_c, _session, file) => {
+    const html = VISUALS[file]
+    if (!html) return { ok: false, reason: 'missing' }
+    const isolated = file === 'local.html'
+    return { ok: true, html, isolated, links: isolated ? ['https://example.com/allowed'] : [] }
+  },
   openTerminalStream: async (_c, handle, opts, sink) => {
     const s = shell(handle)
     s.sinks.add(sink)
