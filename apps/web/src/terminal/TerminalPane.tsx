@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 import { usePitter, type PitterStore, type Pane } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { ShortcutKeys, useKeyLatch } from '../mobile/ShortcutKeys.js'
+import { installTerminalKeys } from './terminal-keys.js'
 import { createInputBatcher } from './input.js'
 import { isIOS } from '../pwa/standalone.js'
 import { composeJamo } from './jamo-input.js'
@@ -89,7 +90,7 @@ export function TerminalPane({ store, pane, active = true, focus, mobile, phone,
       minimumContrastRatio: lightRef.current ? 4.5 : 3,
       allowProposedApi: true,
       macOptionClickForcesSelection: true,
-      vtExtensions: { colorSchemeQuery: false },
+      vtExtensions: { colorSchemeQuery: false, kittyKeyboard: !mobile },
       ...(!mobile ? { scrollbar: { width: 7 } } : {}),
       linkHandler: { activate: openTerminalLink },
       scrollback: 5000,
@@ -131,6 +132,7 @@ export function TerminalPane({ store, pane, active = true, focus, mobile, phone,
     // 폰 단축키 줄의 ctrl·alt가 걸려 있으면 다음 글자에 붙인다.
     const onData = term.onData((d) => batcher.push(applyLatch(d)))
     const jamo = isIOS(navigator.userAgent, navigator.maxTouchPoints) ? composeJamo(term) : undefined
+    if (!mobile && !jamo) installTerminalKeys(term, () => store.get().hosts.find((h) => h.id === hostId)?.terminalHost)
     finishRef.current = () => jamo?.finish()
     sendRef.current = (d) => {
       batcher.push(d)

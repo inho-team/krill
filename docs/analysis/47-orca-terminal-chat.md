@@ -1,6 +1,6 @@
 # Pitter에 Orca 터미널과 채팅을 이식하는 로드맵
 
-2026-12-24에 Pitter `2972df5`와 [Orca 791edad3a27](https://github.com/stablyai/orca/tree/791edad3a279877609a19a0681a81b624ac031ad)을 비교했다. Orca의 이전 기준부터 3,094개 커밋이 추가됐고, 렌더러의 `terminal-pane`과 `native-chat` 두 디렉터리에서만 682개 파일이 바뀌었다. 소스의 기본 설정을 대조하고 Orca의 컴포넌트 예제와 Pitter의 모의 대화에서 같은 문장의 치수를 비교했다. 이식 브랜치의 기준은 Pitter `dfc0b3d`이다. 채팅 칸 전체를 비교했다. 앱 바깥 틀과 실제 제공자별 화면 비교는 남아 있다.
+2026-12-24에 Pitter `2972df5`와 [Orca 791edad3a27](https://github.com/stablyai/orca/tree/791edad3a279877609a19a0681a81b624ac031ad)을 비교했다. Orca의 이전 기준부터 3,094개 커밋이 추가됐고, 렌더러의 `terminal-pane`과 `native-chat` 두 디렉터리에서만 682개 파일이 바뀌었다. 소스의 기본 설정을 대조하고 Orca의 컴포넌트 예제와 Pitter의 모의 대화에서 같은 문장의 치수를 비교했다. 이식 브랜치는 모바일 터미널 변경을 포함한 Pitter `5a84fe1f` 위로 옮겼다. 채팅 칸 전체를 비교했다. 앱 바깥 틀과 실제 제공자별 화면 비교는 남아 있다.
 
 **가장 큰 차이는 화면을 전환할 때 실행 중인 프로세스를 어떻게 다루느냐에 있다.** Orca는 지원되는 세션에서 분할 칸 하나에 채팅을 겹쳐 표시한다. Pitter에서 지금 ‘터미널에서 열기’를 누르면 서버가 제공자의 세션 ID로 재개 명령을 만들고 새 터미널을 연다. 이 명령을 보기 전환 단추에 그대로 연결하면 전환할 때마다 새 프로세스가 생길 수 있다.
 
@@ -189,6 +189,20 @@ Chromium에서 Orca의 `NativeChatMessageRail:longChatPreview`와 Pitter의 `cha
 - `terminal-platform-defaults.ts`의 SF Mono, Cascadia Mono, DejaVu Sans Mono를 플랫폼별 기본 선택지로 추가한다. Pitter의 JetBrains Mono와 D2Coding 저장값을 보존한다. 같은 크기의 창에서 열 수와 행 수, 한글과 이모지 뒤 커서 위치를 비교한다.
 - Orca의 `terminal-pane/{input,clipboard,search,links}`와 Pitter의 `input.ts`, `jamo-input.ts`, `mute-replies.ts`를 대조한다. 한글 조합 확정, Option 키, Shift+Enter, 다중 행 붙여넣기, 링크 열기, 검색의 다음·이전 결과를 실제 셸과 전체 화면 프로그램에서 확인한다.
 - 현재 가로 배열인 `SplitView`를 중첩 분할로 확장한다. 상하·좌우 분할, 확대, 닫기, 탭 복원 후 칸 순서와 크기를 비교한다. 폰이 화면 크기를 제어하는 동안 데스크톱이 크기를 덮어쓰지 않아야 한다. 스냅샷과 실시간 출력 사이에서 유실과 중복을 검사한다.
+
+#### 키보드 모드별로 실제 셸에 도착한 바이트를 검사했다
+
+Orca의 `terminal-shortcut-policy.ts`, `terminal-non-latin-control-chord.ts`, `terminal-modified-enter-encoding.ts`를 기준으로 웹 터미널의 `terminal-keys.ts`를 구현했다. 브라우저가 실행되는 운영체제는 Command와 Option의 의미를 정하고, 호스트의 운영체제와 기본 셸은 Windows용 입력을 구분한다. 호스트 정보가 없으면 브라우저 운영체제를 사용한다. 같은 호스트에서 개별 터미널의 셸만 바꾼 경우와 중첩 SSH, 에이전트별 예외는 아직 구분하지 않는다.
+
+| 입력 | 일반 POSIX 셸 | modifyOtherKeys 활성화 | Kitty 활성화 |
+| --- | --- | --- | --- |
+| Shift+Enter | `ESC CR` | `ESC [27;2;13~` | `ESC [13;2u` |
+| Option+왼쪽 방향키 | `ESC b` | `ESC b` | xterm이 `ESC [1;3D`를 보낸다. |
+| Ctrl+Enter | `ESC [13;5u` | `ESC [13;5u` | `ESC [13;5u` |
+
+맥북의 시험 워크트리에서 Chromium으로 터미널을 열었다. `apps/web/e2e/terminal.spec.ts`는 Python 3의 tty 모듈로 입력을 읽고 16진수로 출력한다. 일반 모드에서 단어 이동과 삭제, 줄 처음과 끝 이동, Shift+Enter를 검사했다. modifyOtherKeys에서는 Shift+Enter와 Option+Enter를, Kitty에서는 Shift+Enter와 Ctrl+Enter, Option+왼쪽 방향키를 검사했다. 두 모드를 끄고 일반 입력으로 돌아오는지도 확인했다. 윈도우 입력 분기는 단위 시험만 했다.
+
+한글 조합 직후 다음 키가 xterm의 조합 위치 갱신보다 먼저 도착하면 확정한 글이 빠졌다. 같은 실행 주기에 ‘한글’을 확정하고 Enter를 누르는 시험에서 수정 전에는 `0d`만 도착했다. 수정 후에는 `ed959ceab8800d`가 도착했고 Shift+Enter에서는 `ed959ceab8801b0d`가 도착했다. 고정된 xterm의 내부 조합 위치와 Kitty 플래그를 읽으므로 버전을 올릴 때 이 시험을 다시 실행한다. 실제 macOS 입력기에서 키를 눌러 확인하는 절차는 남아 있다.
 
 ### 4단계에서 긴 채팅과 입력창을 맞춘다
 

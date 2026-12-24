@@ -298,6 +298,7 @@ function summarize(stored: StoredHost, state: HostState): HostSummary {
         ...base,
         state: 'connected',
         appVersion: state.version.appVersion,
+        ...(state.terminalHost ? { terminalHost: state.terminalHost } : {}),
         verified: state.version.verified,
         latencyMs: state.latencyMs,
       }

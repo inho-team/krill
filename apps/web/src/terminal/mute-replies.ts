@@ -11,6 +11,7 @@ export function muteReplies(
   const csi = [
     { final: 'n' }, // DSR
     { prefix: '?', final: 'n' },
+    { prefix: '?', final: 'u' }, // Kitty 키보드 모드 질의
     { final: 'c' }, // DA1
     { prefix: '>', final: 'c' }, // DA2
     { intermediates: '$', final: 'p' }, // DECRQM
