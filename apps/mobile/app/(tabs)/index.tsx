@@ -8,7 +8,7 @@ import { gate } from '../../src/state/press'
 import { askKey } from '../../src/state/talk'
 import { botsView, type BotRow, type BotSection } from '../../src/state/views'
 import { BotLine } from '../../src/ui/bot-line'
-import { Note, Screen, SectionTitle, SettingsButton, Waiting } from '../../src/ui/parts'
+import { JumpButton, Note, Screen, SectionTitle, SettingsButton, Waiting } from '../../src/ui/parts'
 import { Text, useColors } from '../../src/ui/theme'
 import { SIZES } from '../../src/ui/tokens'
 import { useNow } from '../../src/ui/use-now'
@@ -40,6 +40,7 @@ export default function Bots() {
       action={
         <>
           {asks.length > 0 && <NeedButton count={view.needs} />}
+          <JumpButton />
           <SettingsButton />
         </>
       }
