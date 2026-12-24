@@ -45,6 +45,7 @@ export function TabKeys({ store, onActivate }: { store: PitterStore; onActivate(
       }
       if (e.repeat && a.type !== 'step') return
       if (a.type === 'reopen') return void store.reopenTab().catch(store.notify)
+      if (a.type === 'closeFiles') return store.closeTabs(tabs.filter((x) => x.kind === 'file').map((x) => x.id))
       const id = a.type === 'index' ? tabs[a.index]?.id : stepTab(tabs, activeTabId, a)
       if (id) onActivate(id)
     }

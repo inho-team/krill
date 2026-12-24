@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { TabColors } from './TabColors.js'
 import type { MenuItem } from './tab-menu.js'
 
 /** 문맥 메뉴. */
@@ -8,6 +9,8 @@ export function ContextMenu(p: {
   items: MenuItem[]
   /** 키보드로 열었다. 첫 항목에 초점을 두고, 닫으면 있던 곳으로 돌아간다. */
   keyboard?: boolean | undefined
+  /** 탭 메뉴에만 있는 색 줄. */
+  color?: { value: string | undefined; pick(color: string | undefined): void } | undefined
   onPicked(): void
   onDismiss(): void
 }) {
@@ -112,6 +115,15 @@ export function ContextMenu(p: {
           </button>
         </Fragment>
       ))}
+      {p.color && (
+        <TabColors
+          value={p.color.value}
+          onPick={(color) => {
+            p.color?.pick(color)
+            p.onPicked()
+          }}
+        />
+      )}
     </div>
   )
 }

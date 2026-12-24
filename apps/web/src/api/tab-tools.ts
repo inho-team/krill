@@ -1,6 +1,7 @@
 import type { TerminalRunning } from '@pitter/protocol'
 import { layoutOf, replaceNode } from '../terminal/pane-layout.js'
 import type { PitterClient } from './client.js'
+import { asksBefore } from '../chrome/close-prompts.js'
 import type { Pane, PitterState, Tab, TerminalTab, WorktreeRef } from './store.js'
 
 /** 닫은 탭을 기억하는 수. orca와 같다. */
@@ -22,6 +23,7 @@ type Deps = {
   refreshTree(hostId: string): Promise<void>
   openFile(tab: Extract<Tab, { kind: 'file' }>): void
   openBrowser(url: string): Promise<void>
+  leaveTab(id: string): void
 }
 
 /** 닫은 탭 되살리기, 최근에 본 순서, 셸의 현재 폴더, 터미널 이름과 끝내기 확인. */
@@ -121,7 +123,17 @@ export function createTabTools(d: Deps) {
           if (!last) return false
           const tab = await reopen(last)
           if (!tab) continue
-          if (tab !== 'opened') {
+          if (tab === 'opened') {
+            // 새로 만든 탭이라 고정과 색을 옮겨 단다.
+            const { pinned, color } = last.tab
+            const { tabs, activeTabId } = d.get()
+            if (pinned || color)
+              d.set({
+                tabs: tabs.map((t) =>
+                  t.id === activeTabId ? { ...t, ...(pinned ? { pinned } : {}), ...(color ? { color } : {}) } : t,
+                ),
+              })
+          } else {
             const tabs = [...d.get().tabs]
             tabs.splice(Math.min(last.index, tabs.length), 0, tab)
             d.set({ tabs, activeTabId: tab.id })
@@ -177,13 +189,46 @@ export function createTabTools(d: Deps) {
 
     /** 사용자가 끝내기를 골랐다. 도는 프로그램이 있거나 알 수 없으면 먼저 묻는다. */
     endTerminal: async (pane: Pane): Promise<void> => {
-      if (!live(pane)) return d.closeTerminal(pane)
+      const tab = d.get().tabs.find((t) => t.kind === 'terminal' && t.panes.some((p) => keyOf(p) === keyOf(pane)))
+      // 하나뿐인 칸을 끝내면 고정한 탭도 사라진다. 두 번 묻지 않고 고정만 묻는다.
+      if (tab?.pinned && tab.kind === 'terminal' && tab.panes.length === 1 && asksBefore('pinned'))
+        return d.set({ closingPinned: { tabId: tab.id, end: pane } })
+      if (!live(pane) || !asksBefore('running')) return d.closeTerminal(pane)
       const r = await d.client
         .terminalRunning(pane.hostId, pane.terminalId)
         .catch((): TerminalRunning => ({ state: 'unknown' }))
       if (r.state === 'idle') d.closeTerminal(pane)
       else d.set({ ending: { ...r, pane } })
     },
+    /** 사용자가 탭 하나를 닫는다. 고정했으면 먼저 묻는다. */
+    requestClose: (tabId: string): void => {
+      const tab = d.get().tabs.find((t) => t.id === tabId)
+      if (tab?.pinned && asksBefore('pinned')) d.set({ closingPinned: { tabId } })
+      else d.leaveTab(tabId)
+    },
+    answerPinned: (yes: boolean) => {
+      const { closingPinned } = d.get()
+      d.set({ closingPinned: undefined })
+      if (!closingPinned || !yes) return
+      if (closingPinned.end) d.closeTerminal(closingPinned.end)
+      else d.leaveTab(closingPinned.tabId)
+    },
+    pinTab: (tabId: string, pinned: boolean) =>
+      d.set({
+        tabs: d.get().tabs.map((t) => {
+          if (t.id !== tabId) return t
+          const { pinned: _, ...rest } = t
+          return pinned ? { ...rest, pinned: true } : rest
+        }),
+      }),
+    colorTab: (tabId: string, color: string | undefined) =>
+      d.set({
+        tabs: d.get().tabs.map((t) => {
+          if (t.id !== tabId) return t
+          const { color: _, ...rest } = t
+          return color ? { ...rest, color } : rest
+        }),
+      }),
     answerEnding: (end: boolean) => {
       const { ending } = d.get()
       d.set({ ending: undefined })

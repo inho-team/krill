@@ -1,3 +1,4 @@
+import { Pin } from 'lucide-react'
 import { useEffect, useState, useRef, useLayoutEffect, type ReactNode } from 'react'
 import type { AgentStatus, Member } from '@pitter/protocol'
 import { EngineMark } from '../agent/EngineMark.js'
@@ -239,6 +240,7 @@ export function TabRow(props: Props) {
               data-tab={tab.id}
               {...longPress}
               data-active={on}
+              data-pinned={tab.pinned}
               data-drop={drop?.id === tab.id ? (drop.after ? 'after' : 'before') : undefined}
               draggable={!!props.onMove}
               onDragStart={(e) => {
@@ -272,7 +274,8 @@ export function TabRow(props: Props) {
               onAuxClick={(e) => {
                 if (e.button === 1) {
                   e.preventDefault()
-                  onClose(tab.id)
+                  // 고정한 탭은 가운데 단추로 닫지 않는다.
+                  if (!tab.pinned) onClose(tab.id)
                 }
               }}
             >
@@ -316,6 +319,7 @@ export function TabRow(props: Props) {
                 >
                   <TabIcon tab={tab} size={14} members={members} />
                   <span className="tab-label">{name}</span>
+                  {tab.color && <span data-tab-color className="tab-color" style={{ background: tab.color }} />}
                   {dot && (
                     <span
                       data-dot={agentStatus[tab.id]}
@@ -350,6 +354,7 @@ export function TabRow(props: Props) {
                 title={t('tabs.close', { name })}
                 onMouseDown={(e) => e.preventDefault()}
               >
+                {tab.pinned && <Pin className="tab-pin" size={12} aria-hidden />}
                 <CloseIcon size={12} />
               </button>
             </div>

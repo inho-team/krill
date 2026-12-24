@@ -1,3 +1,4 @@
+import { ClosePrompts } from './ClosePrompts.js'
 import { ACCENTS, type HostSummary, type PitterSettings, type RemoteStatus } from '@pitter/protocol'
 import { useEscape } from '../theme/useEscape.js'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -282,6 +283,9 @@ function General({ local, lang, onLang, client }: Props) {
           <option value="en">English</option>
           <option value="ko">한국어</option>
         </select>
+      </Row>
+      <Row title={t('settings.closing')}>
+        <ClosePrompts />
       </Row>
       <Row title={t('settings.chat')}>
         <div style={{ display: 'grid', gap: 8 }}>

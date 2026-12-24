@@ -3,6 +3,7 @@ import type { Tab } from '../api/store.js'
 type Key = Pick<KeyboardEvent, 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>
 export type TabKey =
   | { type: 'reopen' }
+  | { type: 'closeFiles' }
   | { type: 'recent'; step: 1 | -1 }
   | { type: 'step'; step: 1 | -1; among: 'all' | 'kind' | 'terminal' }
   | { type: 'index'; index: number }
@@ -24,6 +25,7 @@ export function tabKey(e: Key, mac: boolean): TabKey | undefined {
       : undefined
   if (!mod || other) return undefined
   if (e.code === 'KeyT') return e.shiftKey && !e.altKey ? { type: 'reopen' } : undefined
+  if (e.code === 'KeyW') return e.altKey && !e.shiftKey ? { type: 'closeFiles' } : undefined
   // ⌘[와 ⌘]만 누르면 칸을 옮긴다.
   if ((e.code === 'BracketLeft' || e.code === 'BracketRight') && e.shiftKey !== e.altKey)
     return { type: 'step', step: e.code === 'BracketRight' ? 1 : -1, among: e.shiftKey ? 'all' : 'kind' }

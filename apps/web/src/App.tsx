@@ -169,7 +169,9 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   /** 다른 창이 떠 있으면 그 위에 겹쳐 열지 않는다. */
   const openMove = () => !document.querySelector('[role=dialog]') && setMoving(true)
   const closeMenu = useCallback(() => setMenuOpen(false), [])
-  const [ctx, setCtx] = useState<{ items: MenuItem[]; x: number; y: number; keyboard?: boolean } | null>(null)
+  const [ctx, setCtx] = useState<{ items: MenuItem[]; x: number; y: number; keyboard?: boolean; tab?: string } | null>(
+    null,
+  )
 
   const inset = useKeyboardInset()
   const layout = usePanelLayout()
@@ -259,7 +261,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       // 나눈 터미널은 지금 칸부터 닫는다.
       const pane = tab?.kind === 'terminal' && tab.panes.length > 1 ? shownPane(tab) : undefined
       if (pane) store.leavePane(tab!.id, pane)
-      else if (active) store.leaveTab(active)
+      else if (active) store.requestClose(active)
       else window.close()
     }),
   )
@@ -595,7 +597,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               members={members}
               activeTabId={activeTabId}
               onActivate={activateTab}
-              onClose={store.leaveTab}
+              onClose={store.requestClose}
               onNewTab={() => setMenuOpen((o) => !o)}
               hostNames={Object.fromEntries(hosts.map((h) => [h.id, h.name]))}
               agentStatus={agentStatus}
@@ -632,18 +634,22 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                   )
                 }
                 if (renamable(tab)) items.unshift({ label: t('tabs.rename'), run: () => setRenaming(id) })
+                items.unshift({
+                  label: t(tab?.pinned ? 'tabs.unpin' : 'tabs.pin'),
+                  run: () => store.pinTab(id, !tab?.pinned),
+                })
                 const at = tabs.findIndex((x) => x.id === id)
                 const mac = navigator.platform.startsWith('Mac')
                 items.push(
                   {
                     label: t('tabs.closeOthers'),
                     line: items.length > 0,
-                    disabled: tabs.length < 2,
+                    disabled: !tabs.some((x) => x.id !== id && !x.pinned),
                     run: () => store.closeTabs(tabs.filter((x) => x.id !== id).map((x) => x.id)),
                   },
                   {
                     label: t('tabs.closeRight'),
-                    disabled: at === tabs.length - 1,
+                    disabled: !tabs.slice(at + 1).some((x) => !x.pinned),
                     run: () => store.closeTabs(tabs.slice(at + 1).map((x) => x.id)),
                   },
                   {
@@ -652,7 +658,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                     run: () => void store.reopenTab().catch(store.notify),
                   },
                 )
-                setCtx({ items, x, y })
+                setCtx({ items, x, y, tab: id })
               }}
               menu={
                 menuOpen ? (
@@ -1234,6 +1240,14 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           y={ctx.y}
           items={ctx.items}
           keyboard={ctx.keyboard}
+          color={
+            ctx.tab
+              ? {
+                  value: tabs.find((x) => x.id === ctx.tab)?.color,
+                  pick: (color) => store.colorTab(ctx.tab!, color),
+                }
+              : undefined
+          }
           onPicked={() => setCtx(null)}
           onDismiss={() => setCtx(null)}
         />

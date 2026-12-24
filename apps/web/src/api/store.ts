@@ -59,6 +59,7 @@ import { sessionLayout } from './session-layout.js'
 import { useSyncExternalStore } from 'react'
 import { ApiFailure, type PitterClient } from './client.js'
 import { createTabTools, type EndingTerminal } from './tab-tools.js'
+import { tabMarks, type TabMark } from './tab-marks.js'
 import { createDrafts, type Draft, unsaved } from './drafts.js'
 
 export type ChatIdentity = TerminalBinding & { agent: string }
@@ -174,7 +175,7 @@ export type SpaceTab = { id: string; kind: 'space'; spaceId: string; title: stri
 export type ScreenTab = { id: string; kind: 'screen'; hostId: string; title: string }
 /** 최근 로그를 보는 탭. 하나만 열고 그 안에서 출처를 바꾼다. */
 export type LogTab = { id: string; kind: 'log'; source: LogSource; title: string }
-export type Tab = TerminalTab | AgentTab | FileTab | DeviceTab | BrowserTab | SpaceTab | ScreenTab | LogTab
+export type Tab = (TerminalTab | AgentTab | FileTab | DeviceTab | BrowserTab | SpaceTab | ScreenTab | LogTab) & TabMark
 /** 에이전트 칸이 보는 대화(항목은 순서대로, itemId마다 가장 큰 revision). */
 export type AgentView = {
   promptSuggestion?: PromptSuggestion
@@ -258,6 +259,8 @@ export type PitterState = {
   bells: Record<string, true>
   /** 도는 프로그램이 있어 끝낼지 묻는 터미널. */
   ending?: EndingTerminal | undefined
+  /** 고정해서 닫을지 묻는 탭. end가 있으면 그 터미널까지 끝낸다. */
+  closingPinned?: { tabId: string; end?: Pane } | undefined
   /** 열린 워크플로우 편집기. */
   editor: { workflowId: string } | null
 }
@@ -280,6 +283,7 @@ const REATTACH_DELAYS = [1000, 2000, 5000, 10000, 30000]
 
 export function createPitterStore(client: PitterClient, storage?: Storage) {
   const layout = storage ? sessionLayout(storage, () => newId('tab')) : undefined
+  const marks = tabMarks(storage)
   const alertSubs = new Set<(a: Alert) => void>()
   let state: PitterState = {
     disconnected: false,
@@ -315,6 +319,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     state = { ...state, ...patch }
     if (layout && (patch.trees || patch.agents || patch.hosts || patch.assistant))
       state = { ...state, ...layout.restore(state) }
+    if (before.tabs !== state.tabs) state = { ...state, tabs: marks.settle(before.tabs, state) }
+    if (before.tabs !== state.tabs || before.browserPages !== state.browserPages) marks.save(state)
     if (
       before.tabs !== state.tabs ||
       before.selectedWorktree !== state.selectedWorktree ||
@@ -691,6 +697,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     closeTerminal: (pane) => api.closeTerminal(pane),
     openFile: (t) => void api.openFile(t, t.path, t.diff, t.at?.line),
     openBrowser: (url) => api.openBrowser(url),
+    leaveTab: (id) => api.leaveTab(id),
   })
 
   const api = {
@@ -1133,9 +1140,10 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     /** 출력이 빠졌다는 알림을 이 탭에서 닫는다. */
     dismissGap: (ref: Pick<Pane, 'hostId' | 'terminalId'>) =>
       set({ gaps: { ...state.gaps, [paneKey(ref)]: 'dismissed' } }),
-    /** 여러 탭을 닫는다. 저장하지 않은 글이 있는 탭은 남긴다. */
+    /** 여러 탭을 닫는다. 고정했거나 저장하지 않은 글이 있는 탭은 남긴다. */
     closeTabs: (ids: string[]) => {
-      for (const id of ids) if (!unsaved(state.drafts[id])) api.closeTab(id)
+      for (const id of ids)
+        if (!unsaved(state.drafts[id]) && !state.tabs.find((t) => t.id === id)?.pinned) api.closeTab(id)
     },
     /** 탭을 닫으면 krill 화면에서만 빠진다(orca 터미널은 그대로). 붙어 있던 칸은 detach만 보낸다. */
     closeTab: (tabId: string) => {
