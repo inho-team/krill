@@ -5,7 +5,7 @@ const file = new File(Paths.document, 'prefs.json')
 const SIZES: readonly unknown[] = [12, 13, 14]
 export type CodeFont = TerminalFont
 
-type Prefs = { terminalFont?: unknown; codeFont?: unknown; codeWrap?: unknown }
+type Prefs = { terminalFont?: unknown; codeFont?: unknown; codeWrap?: unknown; appLock?: unknown }
 /** 이 폰에서 고른 값. 읽지 못하면 기본값을 쓴다. */
 const read = (): Prefs => {
   try {
@@ -27,3 +27,6 @@ export const saveCodeFont = (n: CodeFont) => save({ codeFont: n })
 /** 긴 줄을 옆으로 밀지 않고 줄을 바꿔 보인다. */
 export const codeWrap = () => read().codeWrap === true
 export const saveCodeWrap = (on: boolean) => save({ codeWrap: on })
+/** 앱을 열 때 폰의 얼굴·지문·암호를 묻는다. */
+export const appLockOn = () => read().appLock === true
+export const saveAppLock = (on: boolean) => save({ appLock: on })
