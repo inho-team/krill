@@ -3,18 +3,27 @@ import type { TerminalFont } from '../terminal/bridge'
 
 const file = new File(Paths.document, 'prefs.json')
 const SIZES: readonly unknown[] = [12, 13, 14]
+export type CodeFont = TerminalFont
 
-/** 이 폰에서 고른 터미널 글자 크기. 읽지 못하면 기본값을 쓴다. */
-export function terminalFont(): TerminalFont {
+type Prefs = { terminalFont?: unknown; codeFont?: unknown; codeWrap?: unknown }
+/** 이 폰에서 고른 값. 읽지 못하면 기본값을 쓴다. */
+const read = (): Prefs => {
   try {
-    const { terminalFont: n } = JSON.parse(file.textSync()) as { terminalFont?: unknown }
-    if (SIZES.includes(n)) return n as TerminalFont
+    const v: unknown = JSON.parse(file.textSync())
+    return typeof v === 'object' && v !== null ? v : {}
   } catch {
     // 아직 고르지 않았거나 파일이 깨졌다.
+    return {}
   }
-  return 13
 }
+const save = (p: Prefs) => file.writeSync(JSON.stringify({ ...read(), ...p }))
+const font = (n: unknown): TerminalFont => (SIZES.includes(n) ? (n as TerminalFont) : 13)
 
-export function saveTerminalFont(n: TerminalFont): void {
-  file.writeSync(JSON.stringify({ terminalFont: n }))
-}
+export const terminalFont = () => font(read().terminalFont)
+export const saveTerminalFont = (n: TerminalFont) => save({ terminalFont: n })
+/** 코드 글자 크기는 터미널과 따로 고른다. */
+export const codeFont = () => font(read().codeFont)
+export const saveCodeFont = (n: CodeFont) => save({ codeFont: n })
+/** 긴 줄을 옆으로 밀지 않고 줄을 바꿔 보인다. */
+export const codeWrap = () => read().codeWrap === true
+export const saveCodeWrap = (on: boolean) => save({ codeWrap: on })

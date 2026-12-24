@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import { orcaFiles, orcaGit, SAFE_WRITE_CAPABILITY, type OrcaConnection } from '../src/index.js'
+import { FILE_CHUNK_BYTES, orcaFiles, orcaGit, SAFE_WRITE_CAPABILITY, type OrcaConnection } from '../src/index.js'
 import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 import { raw } from './raw.js'
 import { destroyScratchWorktrees, prepareScratchWorktree } from './scratch.js'
@@ -117,4 +117,19 @@ test('이름과 내용으로 찾는다', async () => {
   const stop = new AbortController()
   stop.abort()
   await expect(orcaFiles.find(conn, wt, 'needle', stop.signal)).rejects.toThrow()
+})
+
+test('파일의 구간을 바이트 그대로 읽는다', { timeout: 60_000 }, async () => {
+  const bytes = Buffer.from(Array.from({ length: 300_000 }, (_, i) => i % 251))
+  await put('한글 폴더/shot #1.png', bytes)
+  const chunk = (path: string, offset: number, length: number) => orcaFiles.chunk(conn, wt, { path, offset, length })
+  const head = await chunk('한글 폴더/shot #1.png', 0, 262_144)
+  expect(head?.size).toBe(300_000)
+  const tail = await chunk('한글 폴더/shot #1.png', 262_144, 262_144)
+  expect(Buffer.concat([head!.bytes, tail!.bytes]).equals(bytes)).toBe(true)
+  // 끝을 넘긴 구간은 빈 바이트와 크기를 준다.
+  expect(await chunk('한글 폴더/shot #1.png', 900_000, 10)).toEqual({ bytes: Buffer.alloc(0), size: 300_000 })
+  expect(await chunk('none.png', 0, 10)).toBeUndefined()
+  expect(await chunk('한글 폴더', 0, 10)).toBeUndefined()
+  await expect(chunk('한글 폴더/shot #1.png', 0, FILE_CHUNK_BYTES + 1)).rejects.toThrow()
 })

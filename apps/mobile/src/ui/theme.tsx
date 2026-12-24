@@ -10,7 +10,8 @@ export function useLargeText(): boolean {
   return useWindowDimensions().fontScale >= 1.5
 }
 
-const mono = Platform.select({ ios: 'Menlo', default: 'monospace' })
+/** 코드와 자리 이름에 쓰는 고정폭 글꼴. */
+export const mono = Platform.select({ ios: 'Menlo', default: 'monospace' })
 
 type Props = TextProps & { kind?: keyof typeof TYPE; color?: keyof Palette; center?: boolean }
 

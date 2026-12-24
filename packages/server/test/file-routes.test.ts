@@ -1,7 +1,8 @@
 import { OrcaRpcError, SAFE_WRITE_CAPABILITY, SendOutcomeUnknown, UnexpectedOrcaResponse } from '@pitter/orca-client'
-import { FilePath } from '@pitter/protocol'
+import { FilePath, type TextPage } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import { fakeOrca } from './fake-orca.js'
+import { textPage } from '../src/file-routes.js'
 import { startTestServer } from './helpers.js'
 
 let close: (() => Promise<void>) | undefined
@@ -23,6 +24,16 @@ async function rig(files: Partial<ReturnType<typeof fakeOrca>['deps']['files']> 
   return {
     read: async (path: string) =>
       (await fetch(`${base}/read?worktree=${encodeURIComponent(WT)}&path=${path}`, { headers })).json(),
+    bytes: (path: string, range?: string) =>
+      fetch(`${base}/raw?worktree=${encodeURIComponent(WT)}&path=${encodeURIComponent(path)}`, {
+        headers: { ...t.auth, ...(range ? { range } : {}) },
+      }),
+    text: async (path: string, offset = 0) => {
+      const r = await fetch(`${base}/text?worktree=${encodeURIComponent(WT)}&path=${path}&offset=${offset}`, {
+        headers,
+      })
+      return { status: r.status, body: (await r.json()) as TextPage }
+    },
     raw: (name: string, a: object, signal: AbortSignal) =>
       fetch(`${base}/${name}`, { method: 'POST', headers, body: JSON.stringify(a), signal }),
     post: async (name: string, a: object) => {
@@ -161,4 +172,103 @@ test('화면이 찾기를 끊으면 기기의 찾기도 멈춘다', async () => 
   stop.abort()
   await expect(asked).rejects.toThrow()
   await aborted
+})
+
+/** orca처럼 한 번에 512KB까지만 준다. */
+const disk = (file: Uint8Array, asked: unknown[] = []) => ({
+  chunk: async (_c: unknown, _wt: string, a: { path: string; offset: number; length: number }) => {
+    asked.push([a.offset, a.length])
+    if (a.path === 'none.png') return undefined
+    expect(a.length).toBeLessThanOrEqual(512 * 1024)
+    return { bytes: file.subarray(a.offset, a.offset + a.length), size: file.length }
+  },
+})
+
+test('파일의 바이트를 여러 번에 나눠 읽어 그대로 준다', async () => {
+  const file = Uint8Array.from({ length: 1_300_000 }, (_, i) => i % 251)
+  const { bytes } = await rig(disk(file))
+  const r = await bytes('한글 폴더/shot #1.PNG')
+  expect(r.status).toBe(200)
+  expect(r.headers.get('content-type')).toBe('image/png')
+  expect(r.headers.get('content-length')).toBe('1300000')
+  expect(r.headers.get('x-content-type-options')).toBe('nosniff')
+  expect(r.headers.get('content-security-policy')).toContain('sandbox')
+  expect(Buffer.from(await r.arrayBuffer()).equals(Buffer.from(file))).toBe(true)
+})
+
+test('구간을 달라고 하면 그 구간만 준다', async () => {
+  const file = Uint8Array.from({ length: 1_300_000 }, (_, i) => i % 251)
+  const asked: unknown[] = []
+  const { bytes } = await rig(disk(file, asked))
+  const cut = async (range: string) => {
+    const r = await bytes('clip.mp4', range)
+    return [r.status, r.headers.get('content-range'), Buffer.from(await r.arrayBuffer())] as const
+  }
+  const want = (a: number, b: number) => Buffer.from(file.subarray(a, b + 1))
+  expect(await cut('bytes=10-19')).toEqual([206, 'bytes 10-19/1300000', want(10, 19)])
+  expect(asked).toEqual([[10, 10]])
+  expect(await cut('bytes=600000-')).toEqual([206, 'bytes 600000-1299999/1300000', want(600000, 1299999)])
+  expect(await cut('bytes=-5')).toEqual([206, 'bytes 1299995-1299999/1300000', want(1299995, 1299999)])
+  // 끝을 넘긴 구간은 파일 끝에서 자른다.
+  expect(await cut('bytes=1299990-9999999')).toEqual([206, 'bytes 1299990-1299999/1300000', want(1299990, 1299999)])
+  expect((await cut('bytes=1300000-')).slice(0, 2)).toEqual([416, 'bytes */1300000'])
+  expect((await bytes('clip.mp4', 'bytes=0-1,5-6')).status).toBe(400)
+  expect((await bytes('clip.mp4', 'lines=1-2')).status).toBe(400)
+})
+
+test('없는 파일, 빈 파일, 워크트리 밖의 경로', async () => {
+  const { bytes } = await rig(disk(new Uint8Array()))
+  expect((await bytes('none.png')).status).toBe(404)
+  const empty = await bytes('empty.txt')
+  expect([empty.status, empty.headers.get('content-length'), await empty.text()]).toEqual([200, '0', ''])
+  expect(empty.headers.get('content-type')).toBe('application/octet-stream')
+  for (const path of ['../secret', '.git/config', '/etc/passwd', 'a/../../b'])
+    expect((await bytes(path)).status).toBe(400)
+})
+
+test('읽는 사이 파일이 줄면 모자란 채로 끝났다고 하지 않는다', async () => {
+  let size = 1_300_000
+  const { bytes } = await rig({
+    chunk: async (_c, _wt, a) => {
+      const bytes = new Uint8Array(Math.max(0, Math.min(a.length, size - a.offset)))
+      const now = size
+      size = 600_000
+      return { bytes, size: now }
+    },
+  })
+  const r = await bytes('big.log')
+  await expect(r.arrayBuffer()).rejects.toThrow()
+})
+
+test('큰 글을 줄 끝에서 잘라 쪽으로 주고, 이어 읽으면 원래 글이 된다', async () => {
+  const whole = Array.from({ length: 40_000 }, (_, i) => `${i} 한글과 abc 😀`).join('\n')
+  const file = new TextEncoder().encode(whole)
+  const { text } = await rig(disk(file))
+  let [read, at, pages] = ['', 0 as number | undefined, 0]
+  while (at !== undefined) {
+    const { body } = await text('big.log', at)
+    expect(body.size).toBe(file.length)
+    if (body.next !== undefined) expect(body.content.endsWith('\n')).toBe(true)
+    read += body.content
+    at = body.next
+    pages++
+  }
+  expect(pages).toBeGreaterThan(3)
+  expect(read).toBe(whole)
+})
+
+test('줄이 없는 긴 글은 글자 사이에서 자른다', () => {
+  const file = new TextEncoder().encode('가'.repeat(10))
+  // 가(3바이트)의 가운데에서 끊긴 쪽.
+  const page = textPage(file.subarray(0, 8), 0, file.length)
+  expect(page).toEqual({ content: '가가', size: 30, next: 6 })
+  expect(textPage(file.subarray(6), 6, file.length)).toEqual({ content: '가'.repeat(8), size: 30 })
+})
+
+test('글이 아닌 파일과 없는 파일', async () => {
+  const { text } = await rig(disk(Uint8Array.from([137, 80, 78, 71, 0, 0, 1])))
+  expect((await text('a.png')).body).toEqual({ content: '', size: 7, binary: true })
+  expect((await text('none.png')).status).toBe(404)
+  expect((await text('.git/config')).status).toBe(400)
+  expect((await text('a.txt', -1)).status).toBe(400)
 })
