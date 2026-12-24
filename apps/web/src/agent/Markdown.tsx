@@ -1,3 +1,4 @@
+import { useLinkPreview } from './LinkPreview.js'
 import { useWebLink } from '../browser/LinkProvider.js'
 import { memo, useRef, useState, type ReactNode } from 'react'
 import ReactMarkdown, { type Components, type Options } from 'react-markdown'
@@ -20,27 +21,32 @@ const plugins: Options['remarkPlugins'] = [
 const webUrl = (url: string) => (/^https?:\/\//i.test(url) ? url : '')
 
 export function Link({ href, children }: { href?: string | undefined; children?: ReactNode }) {
+  const preview = useLinkPreview(href)
   const follow = useWebLink()
   return href ? (
-    <a
-      href={href}
-      onClick={(e) => {
-        if (follow) {
-          e.preventDefault()
-          follow(e.nativeEvent, href, 'markdown')
-        }
-      }}
-      onAuxClick={(e) => {
-        if (e.button === 1 && follow) {
-          e.preventDefault()
-          follow(e.nativeEvent, href, 'markdown')
-        }
-      }}
-      target="_blank"
-      rel="noopener noreferrer"
-    >
-      {children}
-    </a>
+    <>
+      <a
+        {...preview.props}
+        href={href}
+        onClick={(e) => {
+          if (follow) {
+            e.preventDefault()
+            follow(e.nativeEvent, href, 'markdown')
+          }
+        }}
+        onAuxClick={(e) => {
+          if (e.button === 1 && follow) {
+            e.preventDefault()
+            follow(e.nativeEvent, href, 'markdown')
+          }
+        }}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {children}
+      </a>
+      {preview.card}
+    </>
   ) : (
     <>{children}</>
   )

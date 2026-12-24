@@ -1,3 +1,4 @@
+import { PreviewScope } from './LinkPreview.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { chatFontOf } from '../settings/appearance.js'
 import type { PullRequest, AgentAnswer, AgentModel, PermissionMode } from '@pitter/protocol'
@@ -33,7 +34,7 @@ export function AgentPane({
   mobile?: boolean
 }) {
   const { t } = useI18n()
-  const { settings } = usePitterSettings()
+  const { settings, loaded } = usePitterSettings()
   const [view, setView] = useState<AgentView>({ items: [], working: false })
   const [ended, setEnded] = useState<string | undefined>()
   const [menu, setMenu] = useState<'model' | 'permission' | null>(null)
@@ -227,30 +228,36 @@ export function AgentPane({
               {sessionId ? t('agent.connecting') : tab.assistant ? t('assistant.welcome') : t('agent.empty')}
             </div>
           )}
-          <AgentItems
-            items={
-              view.items.length === 0 && tab.pendingText !== undefined
-                ? [
-                    {
-                      id: 'pending',
-                      revision: 0,
-                      kind: 'user',
-                      text: tab.assistant ? visibleRequest(tab.pendingText) : tab.pendingText,
-                    },
-                  ]
-                : tab.assistant
-                  ? view.items.map((i) => (i.kind === 'user' && i.text ? { ...i, text: visibleRequest(i.text) } : i))
-                  : view.items
-            }
-            mobile={mobile}
-            pr={review?.host === hostId && review.tree === worktreeId ? (review.pr ?? undefined) : undefined}
-            marker={marker}
-            working={view.working}
-            visuals={visuals}
-            onApprove={onApprove}
-            onAnswer={onAnswer}
-            offline={offline || !!ended}
-          />
+          <PreviewScope
+            client={store.client}
+            host={hostId}
+            enabled={!!sessionId && reading && !offline && loaded && settings.nativeChatLinkPreviews}
+          >
+            <AgentItems
+              items={
+                view.items.length === 0 && tab.pendingText !== undefined
+                  ? [
+                      {
+                        id: 'pending',
+                        revision: 0,
+                        kind: 'user',
+                        text: tab.assistant ? visibleRequest(tab.pendingText) : tab.pendingText,
+                      },
+                    ]
+                  : tab.assistant
+                    ? view.items.map((i) => (i.kind === 'user' && i.text ? { ...i, text: visibleRequest(i.text) } : i))
+                    : view.items
+              }
+              mobile={mobile}
+              pr={review?.host === hostId && review.tree === worktreeId ? (review.pr ?? undefined) : undefined}
+              marker={marker}
+              working={view.working}
+              visuals={visuals}
+              onApprove={onApprove}
+              onAnswer={onAnswer}
+              offline={offline || !!ended}
+            />
+          </PreviewScope>
           {offline && <div role="status">{t('agent.reconnecting')}</div>}
           {!offline && ended && (
             <div style={{ fontSize: 12, color: 'var(--redtext)', textAlign: 'center' }}>

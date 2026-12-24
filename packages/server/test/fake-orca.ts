@@ -133,6 +133,10 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       agentCalls.push({ method: 'readChatImage', args: [worktree, path] })
       return { ok: true, mimeType: 'image/png', data: 'AAAA' }
     },
+    readLinkPreview: async (_c, url) => {
+      agentCalls.push({ method: 'readLinkPreview', args: [url] })
+      return null
+    },
     readAgentVisual: async (_c, session, file, o) => {
       agentCalls.push({ method: 'readAgentVisual', args: [session, file, o.lang] })
       return { ok: true, html: '<p>그림</p>', isolated: false, links: [] }

@@ -1,0 +1,53 @@
+.kr.chat-preview {
+  position: fixed;
+  z-index: 90;
+  background: var(--surface);
+  color: var(--text);
+  width: min(336px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: hidden;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  box-shadow: 0 8px 32px #0003;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.chat-preview > img {
+  display: block;
+  aspect-ratio: 1.91;
+  width: 100%;
+  max-height: 32vh;
+  object-fit: cover;
+}
+.chat-preview > div {
+  padding: 14px;
+  display: grid;
+  gap: 6px;
+}
+.chat-preview .preview-site {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--muted);
+  min-width: 0;
+}
+.chat-preview .preview-site span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-preview :is(strong, p) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 0;
+}
+.chat-preview strong {
+  font-size: 14px;
+  -webkit-line-clamp: 2;
+}
+.chat-preview p {
+  color: var(--text3);
+  -webkit-line-clamp: 3;
+}

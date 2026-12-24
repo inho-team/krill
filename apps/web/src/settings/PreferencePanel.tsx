@@ -111,6 +111,7 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                       </small>
                     )}
                     {k === 'nativeChatComposerMarkdown' && <small>{t('settings.draftHint')}</small>}
+                    {k === 'nativeChatLinkPreviews' && <small>{t('settings.linkPreviewHint')}</small>}
                     {k === 'nativeChatMarkNewMessages' && <small>{t('settings.newHint')}</small>}
                     {k === 'terminalGpuAcceleration' && <small>{t('settings.gpuHint')}</small>}
                     {k === 'terminalInlineImages' && <small>{t('settings.imagesHint')}</small>}

@@ -66,6 +66,7 @@ export const preferenceGroups = {
       'nativeChatComposerMarkdown',
       'nativeChatComposerDetails',
       'nativeChatComposerSpellcheck',
+      'nativeChatLinkPreviews',
       'nativeChatInlineVisuals',
     ],
     turnActivity: ['nativeChatTurnDiffSummary', 'nativeChatOpenedPullRequests'],

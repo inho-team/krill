@@ -98,6 +98,9 @@ export class HostsService extends EventEmitter {
     return repo ? this.deps.defaultBaseRef(this.connection(id), repo.id) : null
   }
 
+  previewLink(id: string, url: string, signal: AbortSignal) {
+    return this.deps.readLinkPreview(this.connection(id), url, signal)
+  }
   /** 채팅 그림용: 그 기기의 연결과 그림 읽기. */
   visualFor(id: string): { conn: OrcaConnection; read: OrcaDeps['readAgentVisual'] } {
     return { conn: this.connection(id), read: this.deps.readAgentVisual }

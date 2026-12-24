@@ -4,6 +4,7 @@ import {
   ToolChange,
   QuickChange,
   CleanupDraft,
+  PreviewRequest,
   ChangeChatPermission,
   LaunchAgent,
   LaunchDetailEdit,
@@ -52,6 +53,18 @@ export function mountSettingsRoutes(app: Hono, hosts: HostsService, store: Setti
     const next = mergeSettings(readSettings(store), body.data)
     store.setSetting(KEY, next)
     return c.json(next)
+  })
+  // URL과 쿼리 문자열은 요청 경로와 오류 기록에 남기지 않는다.
+  app.post('/api/v1/hosts/:id/link-preview', async (c) => {
+    c.header('Cache-Control', 'no-store')
+    if (!readSettings(store).nativeChatLinkPreviews) return c.json(null)
+    const input = PreviewRequest.safeParse(await c.req.json().catch(() => null))
+    if (!input.success) return c.json(null)
+    try {
+      return c.json(await hosts.previewLink(c.req.param('id'), input.data.url, c.req.raw.signal))
+    } catch {
+      return c.json(null)
+    }
   })
   app.get('/api/v1/hosts/:id/usage', async (c) => {
     const hostId = c.req.param('id')

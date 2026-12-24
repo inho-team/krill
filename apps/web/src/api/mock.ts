@@ -885,6 +885,19 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     devices: createMockDevices(),
     screen: createMockScreen(),
     visual: async (_h, _s, file) => mockVisual(file),
+    linkPreview: async (host, url) => {
+      window.dispatchEvent(new CustomEvent('pitter-mock-preview', { detail: { host, url } }))
+      return url === 'https://example.com/report'
+        ? {
+            url,
+            title: '지역별 결과 보고서',
+            description: '지역별 지표와 지난주 대비 변화를 확인합니다.',
+            siteName: 'Example',
+            imageDataUrl: null,
+            faviconDataUrl: null,
+          }
+        : null
+    },
     chatImage: async (_h, _s, _item, index) => mockImage(index),
     holdFile: async () => ({ id: crypto.randomUUID() }),
     speech: createMockSpeech(),

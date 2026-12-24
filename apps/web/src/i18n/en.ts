@@ -2007,6 +2007,11 @@ export const en = {
   'settings.nativeChatMatchTerminalInterface': 'Match terminal font and size',
   'settings.nativeChatScrollToLatestOnSend': 'Scroll to latest on send',
   'settings.nativeChatComposerSpellcheck': 'Check spelling in composer',
+  'settings.nativeChatLinkPreviews': 'Chat link previews',
+  'settings.linkPreviewHint':
+    'Hover over a link or focus it with the keyboard to preview it. The site can see the request from the chat host.',
+  'agent.previewLoading': 'Loading preview…',
+  'agent.previewUnavailable': 'No preview for this page.',
   'settings.nativeChatInlineVisuals': 'Show inline visuals',
   'settings.hostOptions': 'Orca device settings',
   'hostPrefs.history': 'History of deleted workspaces',

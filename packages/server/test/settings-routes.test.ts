@@ -341,3 +341,22 @@ test('표시 규칙을 캐시하지 않고 허용하지 않은 키와 상대 경
     ).toBe(400)
   }
 })
+
+test('미리보기를 끄거나 로컬 주소를 요청하면 기기에 전달하지 않고 URL을 기록하지 않는다', async () => {
+  const { req, fake, logs } = await rig()
+  const host = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'mac', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const preview = (url: string) =>
+    req('/api/v1/hosts/' + host.id + '/link-preview', { method: 'POST', body: JSON.stringify({ url }) })
+  const url = 'https://example.org/?q=private-query'
+  await preview('http://127.0.0.1')
+  const result = await preview(url + '#part')
+  expect(result.headers.get('cache-control')).toBe('no-store')
+  await req('/api/v1/settings', { method: 'PATCH', body: JSON.stringify({ nativeChatLinkPreviews: false }) })
+  expect(await (await preview(url)).json()).toBeNull()
+  expect(fake.agentCalls.filter((x) => x.method === 'readLinkPreview')).toEqual([
+    { method: 'readLinkPreview', args: [url] },
+  ])
+  expect(logs.join('')).not.toContain('private-query')
+})

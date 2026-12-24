@@ -1,3 +1,4 @@
+import type { PagePreview } from '@pitter/protocol'
 import type { ChatPermissions, ChangeChatPermission } from '@pitter/protocol'
 import type { DesktopOptions } from '@pitter/protocol'
 import type { VisibilityState, VisibilityEdit } from '@pitter/protocol'
@@ -338,6 +339,7 @@ export interface PitterClient {
     /** 내용으로 찾기. */
     search(hostId: string, a: SearchTextRequest, signal: AbortSignal): Promise<FoundText>
   }
+  linkPreview(hostId: string, url: string, signal: AbortSignal): Promise<PagePreview | null>
   /** 채팅 답에 든 그림 하나. 로컬 이미지까지 채워서 온다. */
   visual(hostId: string, sessionId: string, file: string, lang: 'ko' | 'en', signal?: AbortSignal): Promise<AgentVisual>
   /** 메시지에 붙인 그림 하나. 화면은 기기 안의 경로를 모른다. */
@@ -867,6 +869,8 @@ export function createHttpClient(
       find: (h, worktree, query, signal) => call(`${host(h)}/files/find?${q({ worktree, query })}`, { signal }),
       search: (h, a, signal) => call(`${host(h)}/files/search`, { method: 'POST', body: JSON.stringify(a), signal }),
     },
+    linkPreview: (h, url, signal) =>
+      call(`${host(h)}/link-preview`, { method: 'POST', body: JSON.stringify({ url }), signal }),
     visual: (h, session, file, lang, signal) =>
       call(`${host(h)}/visual?${q({ session, file, lang })}`, signal ? { signal } : {}),
     chatImage: (h, session, item, index, signal) =>
