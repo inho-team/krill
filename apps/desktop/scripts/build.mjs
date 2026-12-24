@@ -1,7 +1,9 @@
 // main(ESM)과 preload(CJS, sandbox 요구)를 esbuild로 묶는다. 서버·orca 연결기까지 한 파일에 넣는다.
-import { chmodSync, cpSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { chmodSync, cpSync, mkdirSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { build } from 'esbuild'
+import headers from 'node-api-headers'
 import { bundleApp } from '../../../packages/daemon/scripts/bundle.mjs'
 
 const common = {
@@ -39,6 +41,15 @@ cpSync(`${cli}/src/skills`, 'out/cli/skills', { recursive: true })
 cpSync(`${cli}/stubs`, 'out/cli/stubs', { recursive: true })
 // 다른 기기에서 받아 실행하는 설치 스크립트. 서버가 주소를 채운다.
 for (const f of ['install.sh', 'install.ps1']) cpSync(`${cli}/install/${f}`, `out/cli/${f}`)
+
+// 트랙패드 쓸어넘기기(macOS). Node-API만 쓰므로 Electron 판이 바뀌어도 다시 만들지 않는다.
+if (process.platform === 'darwin') {
+  mkdirSync('out/native', { recursive: true })
+  const flags = '-bundle -undefined dynamic_lookup -fobjc-arc -Os -mmacosx-version-min=11.0 -framework AppKit'
+  const defines = '-DNAPI_VERSION=8 -DNODE_GYP_MODULE_NAME=pitter_trackpad'
+  const files = ['-I', headers.include_dir, 'native/trackpad.m', '-o', 'out/native/trackpad.node']
+  execFileSync('clang', [...`${flags} ${defines}`.split(' '), ...files], { stdio: 'inherit' })
+}
 
 // 연결한 기기의 krill 데몬을 업데이트할 때 보낼 파일.
 await bundleApp(resolve('out/daemon'))

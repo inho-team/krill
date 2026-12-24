@@ -416,6 +416,7 @@ export const en = {
   'browser.baseZoom': 'Default zoom',
   'browser.homeSet': 'Use this page as home',
   'browser.homeClear': 'Clear home page',
+  'browser.searchWith': 'Search {name}',
   'browser.switchTab': 'Switch to tab',
   'browser.duplicate': 'Duplicate tab',
   'browser.copyAddress': 'Copy address',

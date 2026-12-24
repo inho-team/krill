@@ -161,12 +161,14 @@ test('적은 말은 고른 사이트에서 찾고, 방문한 곳은 기록에서
   const id = await open(`${site.url}/?t=history-one`)
   const address = win.locator('[data-active-pane] form input')
   await address.fill('history-one')
-  await win.locator('[role=option]').first().waitFor()
-  expect(await win.locator('[role=option]').first().innerText()).toContain('history-one')
+  // 맨 위는 검색이고 그 아래가 방문 기록이다.
+  const visited = win.locator('[role=option]').nth(1)
+  await visited.waitFor()
+  expect(await visited.innerText()).toContain('history-one')
   await app.evaluate((_e, a) => globalThis.pitterBrowser.navigate(a.id, a.url), { id, url: `${site.url}/?t=elsewhere` })
   await expect.poll(async () => (await page(id))?.title).toBe('elsewhere')
   await address.fill('history-one')
-  await win.locator('[role=option]').first().click()
+  await visited.click()
   await expect.poll(async () => (await page(id))?.title).toBe('history-one')
 })
 
@@ -561,6 +563,84 @@ test('오래 보지 않은 탭은 내렸다가 앞뒤 기록까지 되살리고,
   await expect.poll(async () => (await page(id))?.title).toBe('rest1')
   for (const x of [id, typed, seen]) await shut(x)
 }, 40_000)
+
+test.runIf(process.platform === 'darwin')(
+  '두 손가락으로 밀면 뒤로 가고, 조금 밀거나 옆으로 움직이는 것 위면 가지 않는다',
+  async () => {
+    const id = await open(`${site.url}/?t=swipe-a`)
+    await app.evaluate((_e, a) => globalThis.pitterBrowser.navigate(a.id, a.url), { id, url: `${site.url}/?t=swipe-b` })
+    await expect.poll(async () => (await page(id))?.title).toBe('swipe-b')
+    // 손가락은 흉내 낼 수 없어 트랙패드 알림을 따로 보낸다. 넣은 휠은 하나마다 스크롤이 끝나므로,
+    // 그 알림은 거르고 실제처럼 처음과 끝에 한 번씩만 알린다.
+    const swipe = (steps: number[], lift = true) =>
+      app.evaluate(
+        async ({ webContents, systemPreferences }, a) => {
+          systemPreferences.isSwipeTrackingFromScrollEventsEnabled = () => true
+          const wc = webContents.getAllWebContents().find((w) => w.getTitle() === 'swipe-b')!
+          const rest = (ms: number) => new Promise((r) => setTimeout(r, ms))
+          const emit = Object.getPrototypeOf(wc).emit as (name: string, ...args: unknown[]) => boolean
+          const scroll = (type: string) => emit.call(wc, 'input-event', {}, { type })
+          wc.emit = (name: string | symbol, ...args: unknown[]) =>
+            name === 'input-event' && String((args[1] as { type: string }).type).startsWith('gestureScroll')
+              ? false
+              : emit.call(wc, name as string, ...args)
+          globalThis.pitterTrackpad('begin')
+          scroll('gestureScrollBegin')
+          for (const deltaX of a.steps) {
+            wc.sendInputEvent({
+              type: 'mouseWheel',
+              x: 200,
+              y: 200,
+              deltaX,
+              deltaY: 0,
+              hasPreciseScrollingDeltas: true,
+            })
+            await rest(40)
+          }
+          if (a.lift) {
+            globalThis.pitterTrackpad('lift')
+            scroll('gestureScrollEnd')
+          }
+          await rest(300)
+        },
+        { steps, lift },
+      )
+    const arrow = () => run<boolean>('swipe-b', `!!document.querySelector('pitter-swipe')`)
+    // 끄덕이는 정도로는 가지 않고 화살표도 사라진다.
+    await swipe([20, 20, 20], false)
+    expect(await arrow()).toBe(true)
+    await app.evaluate(() => globalThis.pitterTrackpad('lift'))
+    await expect.poll(arrow).toBe(false)
+    expect((await page(id))?.title).toBe('swipe-b')
+    // 옆으로 움직이는 것 위에서는 그것을 움직인다.
+    await run(
+      'swipe-b',
+      `document.body.insertAdjacentHTML('afterbegin', '<div id=wide style="position:fixed;inset:0;overflow-x:auto"><p style="width:9000px;height:9px"></div>'); document.querySelector('#wide').scrollLeft = 4000`,
+    )
+    await swipe([60, 60, 60])
+    expect((await page(id))?.title).toBe('swipe-b')
+    await run('swipe-b', `document.querySelector('#wide').remove()`)
+    await swipe([60, 60, 60], false)
+    expect(await arrow()).toBe(true)
+    await app.evaluate(() => globalThis.pitterTrackpad('lift'))
+    await expect.poll(async () => (await page(id))?.title).toBe('swipe-a')
+    await shut(id)
+  },
+  30_000,
+)
+
+test('방문한 주소의 나머지를 채워 Enter로 연다', async () => {
+  const id = await open(`${site.url}/?t=typed-a`)
+  const address = win.locator('[data-active-pane] form input')
+  await address.click()
+  await address.press('ControlOrMeta+a')
+  const { host } = new URL(site.url)
+  await address.pressSequentially(host.slice(0, 5), { delay: 30 })
+  await expect.poll(() => address.inputValue()).toBe(host)
+  await address.press('Enter')
+  await expect.poll(async () => (await page(id))?.url).toBe(`${site.url}/`)
+  await shut(id)
+})
 
 // 마지막에 둔다. 앱을 끄는 afterAll이 제때 끝나는지로 확인한다.
 test('로그인을 묻는 중에도 앱이 꺼진다', async () => {

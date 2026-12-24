@@ -36,6 +36,8 @@ import { belongs, copySite, entriesOf, READ_STORAGE, readCookies, writeCookies, 
 import { pageMenu } from './browser-menu.js'
 import { BROWSER_PROMPT } from './commands.js'
 import { freePath } from './downloads.js'
+import { SWIPE_SHOW } from './swipe/channels.js'
+import { trackSwipe } from './swipe/track.js'
 import { createLoginStore, mergeStorage, type Cipher, type Login } from './login-store.js'
 
 type Page = {
@@ -223,6 +225,8 @@ export function createBrowserHost(opts: {
   search: () => BrowserSearch
   /** 내 탭의 페이지에 붙는 프리로드 파일. */
   preload: string
+  /** macOS가 이 앱에 카메라나 마이크를 허락했는지 보고, 처음이면 묻는다. */
+  systemMedia: { has(kind: string): boolean; ask(kind: string): Promise<boolean> }
   loginFile: string
   cipher: Cipher | undefined
 }): DesktopBrowserHost {
@@ -490,6 +494,13 @@ export function createBrowserHost(opts: {
     return pending
   }
 
+  /** 사이트에 허락해도 macOS가 이 앱을 막으면 쓸 수 없다. */
+  const bySystem = async (kinds: string[]) => {
+    for (const k of kinds) if (!(await opts.systemMedia.ask(k))) return false
+    return true
+  }
+  const askMedia = async (p: Page, kinds: string[], from: string) => (await ask(p, kinds, from)) && bySystem(kinds)
+
   /** 에이전트가 쓰는 페이지의 요청. 공간을 멈추고 승인 카드로 묻는다. 답하지 않은 것은 기억하지 않는다. */
   const askForAgent = async (p: Page, kinds: string[], from: string): Promise<boolean> => {
     const site = URL.parse(from)?.host
@@ -541,7 +552,9 @@ export function createBrowserHost(opts: {
           permission === 'media'
             ? mediaKinds((details as Electron.MediaAccessPermissionRequest).mediaTypes)
             : [permission]
-        void askForAgent(p, kinds, origin(details.requestingUrl)).then(done, () => done(false))
+        void askForAgent(p, kinds, origin(details.requestingUrl))
+          .then((ok) => ok && (permission !== 'media' || bySystem(kinds)))
+          .then(done, () => done(false))
         return
       }
       if (SAFE_PERMISSIONS.has(permission)) return done(true)
@@ -550,7 +563,7 @@ export function createBrowserHost(opts: {
         permission === 'openExternal'
           ? askApp(p, from, (details as Electron.OpenExternalPermissionRequest).externalURL)
           : permission === 'media'
-            ? ask(p, mediaKinds((details as Electron.MediaAccessPermissionRequest).mediaTypes), from)
+            ? askMedia(p, mediaKinds((details as Electron.MediaAccessPermissionRequest).mediaTypes), from)
             : ask(p, [SAME_AS[permission] ?? permission], from)
       void answer.then(
         (ok) => {
@@ -566,7 +579,9 @@ export function createBrowserHost(opts: {
         permission === 'media'
           ? mediaKinds(details.mediaType ? [details.mediaType] : [])
           : [SAME_AS[permission] ?? permission]
-      return kinds.some((k) => answered(spaceId, origin(from), k) === true)
+      return kinds.some(
+        (k) => answered(spaceId, origin(from), k) === true && (permission !== 'media' || opts.systemMedia.has(k)),
+      )
     })
     const names = new Set<string>()
     ses.on('will-download', (_e, item) => {
@@ -720,6 +735,20 @@ export function createBrowserHost(opts: {
         if (icon) tell({ icon })
       })
       wc.on('dom-ready', () => fitWidth(p))
+      const can = (to: 'back' | 'forward') =>
+        to === 'back' ? wc.navigationHistory.canGoBack() : wc.navigationHistory.canGoForward()
+      trackSwipe({
+        contents: wc,
+        isSuppressed: () => !p.placed || !byUser(p),
+        canNavigate: can,
+        onUpdate: (u) => {
+          if (wc.isDestroyed()) return
+          wc.send(SWIPE_SHOW, u.kind === 'progress' ? { direction: u.direction, progress: u.progress } : null)
+          if (u.kind !== 'commit' || !can(u.direction)) return
+          if (u.direction === 'back') wc.navigationHistory.goBack()
+          else wc.navigationHistory.goForward()
+        },
+      })
     }
     wc.on('before-input-event', (e, k) => {
       onInput(k.type)

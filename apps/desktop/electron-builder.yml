@@ -10,6 +10,7 @@ files:
   # 명령은 asar 밖(Resources/cli)에 둔다.
   - '!out/cli/**'
   - '!out/daemon/**'
+  - '!out/native/**'
   - package.json
 extraResources:
   - from: ../web/dist
@@ -29,6 +30,8 @@ mac:
       to: cli
     - from: out/daemon/daemon.mjs
       to: daemon/daemon.mjs
+    - from: out/native/trackpad.node
+      to: trackpad.node
   icon: build/icon.icns
   category: public.app-category.developer-tools
   identity: null
@@ -36,7 +39,8 @@ mac:
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
     LSUIElement: false
-    NSMicrophoneUsageDescription: 채팅에 음성으로 입력할 때 마이크를 씁니다.
+    NSMicrophoneUsageDescription: 채팅에 음성으로 입력하거나, 브라우저에서 허용한 사이트가 마이크를 쓸 때 필요합니다.
+    NSCameraUsageDescription: 브라우저에서 허용한 사이트가 카메라를 쓸 때 필요합니다.
 win:
   target:
     - target: zip

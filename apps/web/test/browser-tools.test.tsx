@@ -96,12 +96,28 @@ test('주소를 적으면 방문 기록에서 고를 수 있다', async () => {
     { url: 'https://docs.example/a', title: '문서', at: 1, count: 1 },
     { url: 'https://docs.example/b', title: '문서 둘', at: 1, count: 1 },
   )
+  const options = () => screen.getAllByRole('option').map((o) => o.textContent)
   fireEvent.change(address(), { target: { value: 'docs' } })
   await settle(120)
-  expect(screen.getAllByRole('option')).toHaveLength(2)
+  // 맨 위는 지금 Enter를 누르면 할 일이다.
+  expect(options()[0]).toBe('docsSearch Bing')
+  expect(options()).toHaveLength(3)
   fireEvent.keyDown(address(), { key: 'ArrowUp' })
-  expect(screen.getAllByRole('option')[1]!.getAttribute('aria-selected')).toBe('true')
+  expect(screen.getAllByRole('option')[2]!.getAttribute('aria-selected')).toBe('true')
+  expect(address().value).toBe('https://docs.example/b')
   fireEvent.keyDown(address(), { key: 'ArrowUp' })
+  expect(address().value).toBe('https://docs.example/a')
+  // Esc는 고른 줄, 목록, 적던 글 순서로 되돌린다.
+  fireEvent.keyDown(address(), { key: 'Escape' })
+  expect(address().value).toBe('docs')
+  fireEvent.keyDown(address(), { key: 'Escape' })
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(address().value).toBe('docs')
+  fireEvent.keyDown(address(), { key: 'Escape' })
+  expect(address().value).toBe('https://example.com/a')
+  fireEvent.change(address(), { target: { value: 'docs' } })
+  await settle(120)
+  fireEvent.keyDown(address(), { key: 'ArrowDown' })
   fireEvent.submit(address())
   await settle()
   expect(t.calls).toEqual(['navigate me-p1 https://docs.example/a'])
@@ -111,6 +127,52 @@ test('주소를 적으면 방문 기록에서 고를 수 있다', async () => {
   await settle(120)
   fireEvent.submit(address())
   expect(t.calls.at(-1)).toBe('navigate me-p1 docs')
+})
+
+test('이어서 적으면 방문한 주소의 나머지를 채우고, 지우면 다시 채우지 않는다', async () => {
+  const t = await rig()
+  t.fake.visits.push({ url: 'https://docs.example/a', title: '문서', at: 1, count: 1 })
+  const type = (value: string, inputType = 'insertText') => {
+    address().setSelectionRange(value.length, value.length)
+    fireEvent.input(address(), { target: { value }, inputType })
+  }
+  const picked = () => address().value.slice(address().selectionStart!, address().selectionEnd!)
+  type('do')
+  await settle(120)
+  expect(address().value).toBe('docs.example')
+  expect(picked()).toBe('cs.example')
+  // 이미 받은 기록으로 바로 채운다.
+  type('doc')
+  expect([address().value, picked()]).toEqual(['docs.example', 's.example'])
+  type('doc', 'deleteContentBackward')
+  await settle(120)
+  expect(address().value).toBe('doc')
+  type('docs')
+  await settle(120)
+  // 커서를 끝으로 옮기면 적은 글이 된다.
+  address().setSelectionRange(12, 12)
+  fireEvent.select(address())
+  expect(address().value).toBe('docs.example')
+  fireEvent.keyDown(address(), { key: 'Escape' })
+  expect(address().value).toBe('docs.example')
+  type('docs.example/')
+  await settle(120)
+  expect(address().value).toBe('docs.example/a')
+  fireEvent.submit(address())
+  await settle()
+  expect(t.calls).toEqual(['navigate me-p1 https://docs.example/a'])
+})
+
+test('목록에서 방문 기록을 바로 지운다', async () => {
+  const t = await rig()
+  t.fake.visits.push({ url: 'https://docs.example/a', title: '문서', at: 1, count: 1 })
+  fireEvent.change(address(), { target: { value: 'docs' } })
+  await settle(120)
+  fireEvent.keyDown(address(), { key: 'ArrowDown' })
+  fireEvent.keyDown(address(), { key: 'Delete', shiftKey: true })
+  await settle()
+  expect(screen.getAllByRole('option')).toHaveLength(1)
+  expect(address().value).toBe('docs')
 })
 
 test('메뉴에서 확대, 화면 크기, 색 구성, 검색 사이트를 바꾼다', async () => {

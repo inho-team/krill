@@ -1,9 +1,11 @@
-import type { BrowserPage, BrowserVisit } from '@pitter/protocol'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { completeAddress, readTyped, type BrowserPage, type BrowserSearch, type BrowserVisit } from '@pitter/protocol'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ApiFailure, type PitterClient } from '../api/client.js'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { BackIcon, CloseIcon, ForwardIcon, RefreshIcon } from '../theme/icons.js'
 import './browser.css'
+import { LoadProgress } from './LoadProgress.js'
+import { SuggestList, type Suggestion } from './SuggestList.js'
 
 const SUGGEST_MS = 80
 const SUGGESTIONS = 7
@@ -45,7 +47,7 @@ export function AddressBar({
   api,
   page,
   active,
-  history = false,
+  history,
   focus = 0,
   link = '',
   open,
@@ -55,8 +57,8 @@ export function AddressBar({
   api: PitterClient['browser']
   page: BrowserPage
   active: boolean
-  /** 적는 동안 방문 기록에서 찾아 보인다. 내 탭에서만 쓴다. */
-  history?: boolean
+  /** 적는 동안 방문 기록에서 찾아 보인다. 값은 적은 말을 찾을 사이트다. 내 탭에서만 쓴다. */
+  history?: BrowserSearch
   /** 바뀌면 주소 칸에 초점을 준다. */
   focus?: number
   /** 페이지에서 마우스를 올린 링크. 적는 중이 아니면 주소 대신 보인다. */
@@ -82,19 +84,39 @@ export function AddressBar({
   }, [focus])
 
   const [visits, setVisits] = useState<BrowserVisit[]>([])
-  /** 고른 줄. -1이면 적은 글 그대로다. */
+  /** 고른 줄. -1은 맨 위 줄로, 지금 Enter를 누르면 갈 곳이다. */
   const [picked, setPicked] = useState(-1)
   /** Tab으로 고른 줄의 단추에 갔다. 초점은 주소 칸에 남는다. */
   const [onButton, setOnButton] = useState(false)
   const [focused, setFocused] = useState(false)
-  const typing = history && draft !== undefined && draft.trim() !== ''
+  /** 목록만 닫고 적던 글은 둔다(Esc). */
+  const [closed, setClosed] = useState(false)
+  /** 적은 글 뒤에 채운 나머지. 골라 둔 채로 보이므로 이어서 적으면 덮인다. */
+  const [tail, setTail] = useState<{ text: string; url: string }>()
+  const typing = useRef(false)
+  const query = draft?.trim() ?? ''
+  const asks = !!history && draft !== undefined
+  const complete = (typed: string, from: BrowserVisit[]) => {
+    for (const v of from) {
+      const got = completeAddress(typed, v.url)
+      if (got) return got
+    }
+    return undefined
+  }
   useEffect(() => {
-    if (!typing) return
+    if (!asks) return
     let off = false
     const timer = setTimeout(
       () =>
-        void api.history(draft.trim(), SUGGESTIONS).then(
-          (v) => !off && setVisits(v),
+        void api.history(query, SUGGESTIONS).then(
+          (v) => {
+            if (off) return
+            setVisits(v)
+            const box = input.current
+            // 늦게 온 답이 옮긴 커서나 이미 채운 글을 건드리지 않게 한다.
+            if (typing.current && box?.value === draft && box.selectionStart === draft?.length)
+              setTail((now) => now ?? complete(draft!, v))
+          },
           () => {},
         ),
       SUGGEST_MS,
@@ -103,15 +125,41 @@ export function AddressBar({
       off = true
       clearTimeout(timer)
     }
-  }, [api, draft, typing])
-  const rows = typing ? visits : []
+  }, [api, asks, draft, query])
+  useLayoutEffect(() => {
+    if (tail && draft !== undefined) input.current?.setSelectionRange(draft.length, tail.text.length)
+    // 같은 글을 다시 채워도 고른 자리를 되돌린다.
+  }, [tail, draft])
+
+  const typed = asks && history ? readTyped(query, history) : undefined
+  const top: Suggestion | undefined = tail
+    ? { url: tail.url, title: tail.text }
+    : typed && { url: typed.url, title: query, ...(typed.search ? { search: history } : {}) }
+  const rows: Suggestion[] = asks
+    ? [
+        ...visits.filter((v) => v.url !== top?.url).map((v) => ({ ...v, visited: true })),
+        ...(tail && typed && typed.url !== tail.url
+          ? [{ url: typed.url, title: query, ...(typed.search ? { search: history } : {}) }]
+          : []),
+      ]
+    : []
+  const showing = asks && !closed && (rows.length > 0 || !!top)
+  const row = showing ? rows[picked] : undefined
+  /** 고른 줄의 주소를 칸에 채워 보인다. 검색 줄은 적은 말 그대로 둔다. */
+  const shown = row && !row.search ? row.url : (tail?.text ?? address)
   const opened = (url: string) =>
     onSwitch && Object.values(open ?? {}).find((p) => p.id !== pageId && p.url === url)?.id
+  const pick = (to: number) => {
+    setPicked(to)
+    setOnButton(false)
+  }
   const drop = () => {
+    typing.current = false
     setDraft(undefined)
     setVisits([])
-    setPicked(-1)
-    setOnButton(false)
+    setTail(undefined)
+    setClosed(false)
+    pick(-1)
   }
 
   const run = (p: Promise<unknown>, done = () => {}) => {
@@ -119,9 +167,21 @@ export function AddressBar({
     void p.then(done, (e: unknown) => setFailed(browserErrorText(e, t)))
   }
   const go = (url: string, typed = true) => {
-    setVisits([])
-    setPicked(-1)
-    run(api.navigate(pageId, url, typed), () => setDraft(undefined))
+    typing.current = false
+    setClosed(true)
+    pick(-1)
+    run(api.navigate(pageId, url, typed), drop)
+  }
+  const switchTo = (url: string) => {
+    const tab = opened(url)
+    drop()
+    if (tab) onSwitch?.(tab)
+  }
+  const forget = (url: string) => {
+    typing.current = false
+    setTail(undefined)
+    pick(-1)
+    run(api.forget(url), () => setVisits((all) => all.filter((v) => v.url !== url)))
   }
 
   return (
@@ -129,12 +189,9 @@ export function AddressBar({
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          const row = rows[picked]
-          const tab = row && onButton ? opened(row.url) : undefined
-          if (tab) {
-            drop()
-            onSwitch?.(tab)
-          } else if (row) go(row.url, false)
+          if (row && onButton) switchTo(row.url)
+          else if (row) go(row.url, false)
+          else if (tail) go(tail.url, false)
           else if (address.trim()) go(address)
         }}
         style={{
@@ -181,19 +238,34 @@ export function AddressBar({
             className="mono"
             spellCheck={false}
             autoCapitalize="off"
-            value={address}
+            value={shown}
             {...(history
               ? {
                   role: 'combobox',
-                  'aria-expanded': rows.length > 0,
+                  'aria-expanded': showing,
                   'aria-controls': `suggest-${pageId}`,
-                  ...(picked >= 0 ? { 'aria-activedescendant': `suggest-${pageId}-${picked}` } : {}),
+                  'aria-autocomplete': 'both',
+                  ...(showing ? { 'aria-activedescendant': `suggest-${pageId}-${picked}` } : {}),
                 }
               : {})}
             onChange={(e) => {
-              setDraft(e.target.value)
-              setPicked(-1)
-              setOnButton(false)
+              const now = e.target.value
+              const how = e.nativeEvent as InputEvent
+              // 붙여넣기, 지우기, 한글 조합에는 채우지 않는다. 방금 지운 글이 되살아나면 안 된다.
+              typing.current = !!history && how.inputType === 'insertText' && e.target.selectionStart === now.length
+              setDraft(now)
+              setTail(typing.current ? complete(now, visits) : undefined)
+              setClosed(false)
+              pick(-1)
+            }}
+            // 커서를 옮기면 채운 글을 적은 글로 받아들인다.
+            onSelect={(e) => {
+              const box = e.currentTarget
+              if (!tail || row || box.value !== tail.text) return
+              if (box.selectionStart === draft?.length && box.selectionEnd === tail.text.length) return
+              typing.current = false
+              setDraft(tail.text)
+              setTail(undefined)
             }}
             onFocus={(e) => {
               setFocused(true)
@@ -207,21 +279,32 @@ export function AddressBar({
             }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return
-              if (rows.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+              if (showing && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
                 e.preventDefault()
                 const n = rows.length + 1
-                setOnButton(false)
-                setPicked(((picked + 1 + (e.key === 'ArrowDown' ? 1 : n - 1)) % n) - 1)
+                pick(((picked + 1 + (e.key === 'ArrowDown' ? 1 : n - 1)) % n) - 1)
+                // 맨 위로 돌아오면 채운 글의 고른 자리도 되돌린다.
+                setTail((now) => now && { ...now })
                 return
               }
-              const row = rows[picked]
+              if (row?.visited && e.key === 'Delete' && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+                e.preventDefault()
+                return forget(row.url)
+              }
               if (e.key === 'Tab' && row && opened(row.url) && e.shiftKey === onButton) {
                 e.preventDefault()
                 return setOnButton(!onButton)
               }
               if (e.key !== 'Escape') return
-              drop()
               setFailed(undefined)
+              // 고른 줄 → 목록 → 적던 글 순서로 하나씩 되돌린다.
+              if (row) return pick(-1)
+              if (showing) {
+                typing.current = false
+                setTail(undefined)
+                return setClosed(true)
+              }
+              drop()
             }}
             style={{
               flex: 1,
@@ -240,49 +323,21 @@ export function AddressBar({
           )}
         </div>
         {children}
-        {rows.length > 0 && (
-          <div
+        {showing && (
+          <SuggestList
             id={`suggest-${pageId}`}
-            role="listbox"
-            aria-label={t('browser.history')}
-            data-over-page
-            className="browser-suggest"
-          >
-            {rows.map((v, i) => (
-              <div
-                key={v.url}
-                id={`suggest-${pageId}-${i}`}
-                role="option"
-                aria-selected={i === picked}
-                title={v.url}
-                // 누르는 동안 주소 칸이 초점을 잃으면 목록이 먼저 사라진다.
-                onMouseDown={(e) => {
-                  e.preventDefault()
-                  if (e.button === 0) go(v.url, false)
-                }}
-              >
-                <span className="browser-clip">{v.title || URL.parse(v.url)?.host}</span>
-                <span className="browser-clip dim">{v.url}</span>
-                {opened(v.url) && (
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    data-on={onButton && i === picked}
-                    onMouseDown={(e) => {
-                      e.preventDefault()
-                      e.stopPropagation()
-                      const tab = opened(v.url)
-                      drop()
-                      if (tab) onSwitch?.(tab)
-                    }}
-                  >
-                    {t('browser.switchTab')}
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
+            api={api}
+            top={top}
+            rows={rows}
+            picked={picked}
+            onButton={onButton}
+            opened={(url) => !!opened(url)}
+            onGo={(url) => go(url, false)}
+            onSwitch={switchTo}
+            onForget={forget}
+          />
         )}
+        <LoadProgress loading={page.loading && !blank} failed={!!page.error} />
       </form>
       {failed && (
         <div role="alert" style={{ padding: '6px 10px 0', fontSize: 12, color: 'var(--redtext)' }}>

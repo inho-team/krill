@@ -64,6 +64,12 @@ export type BrowserViewId = (typeof BROWSER_VIEWS)[number]['id']
 
 export const BROWSER_SEARCHES = ['google', 'duckduckgo', 'bing', 'kagi'] as const
 export type BrowserSearch = (typeof BROWSER_SEARCHES)[number]
+export const BROWSER_SEARCH_NAMES: Record<BrowserSearch, string> = {
+  google: 'Google',
+  duckduckgo: 'DuckDuckGo',
+  bing: 'Bing',
+  kagi: 'Kagi',
+}
 
 /** 페이지에 시키는 일. 주소를 옮기는 것과 닫는 것은 따로 있다. */
 export const BrowserAct = z.discriminatedUnion('do', [

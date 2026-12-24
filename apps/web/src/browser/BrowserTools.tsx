@@ -1,6 +1,7 @@
 import {
   BROWSER_SEARCHES,
   BROWSER_VIEWS,
+  BROWSER_SEARCH_NAMES,
   BROWSER_ZOOMS,
   type BrowserAct,
   type BrowserDownload,
@@ -17,13 +18,6 @@ import { CloseIcon, DotsIcon, DownloadIcon, FileIcon } from '../theme/icons.js'
 import { useEscape } from '../theme/useEscape.js'
 import { BarButton } from './AddressBar.js'
 import './browser.css'
-
-const SEARCH_NAMES: Record<BrowserSearch, string> = {
-  google: 'Google',
-  duckduckgo: 'DuckDuckGo',
-  bing: 'Bing',
-  kagi: 'Kagi',
-}
 
 /** 단추 아래로 열리는 창. 바깥이나 Esc로 닫힌다. */
 function Popup(p: { button: ReactNode; open: boolean; onClose(): void; children: ReactNode }) {
@@ -185,7 +179,7 @@ export function BrowserMenu(p: {
           <select value={p.search} onChange={(e) => p.onSearch(e.target.value as BrowserSearch)}>
             {BROWSER_SEARCHES.map((s) => (
               <option key={s} value={s}>
-                {SEARCH_NAMES[s]}
+                {BROWSER_SEARCH_NAMES[s]}
               </option>
             ))}
           </select>

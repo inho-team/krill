@@ -150,6 +150,9 @@ test('주소를 고치는 중에 페이지가 바뀌어도 적던 글을 지우�
   t.push({ url: 'https://example.com/b' })
   expect(address().value).toBe('exam')
   fireEvent.keyDown(address(), { key: 'Escape' })
+  // 처음에는 목록만 닫힌다.
+  expect(address().value).toBe('exam')
+  fireEvent.keyDown(address(), { key: 'Escape' })
   expect(address().value).toBe('https://example.com/b')
 })
 

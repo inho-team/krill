@@ -27,6 +27,33 @@
 .kr .browser-visit:hover {
   background: var(--hover);
 }
+.kr .browser-suggest .forget {
+  display: flex;
+  align-items: center;
+  padding: 0 5px;
+  border-color: transparent;
+  color: var(--muted);
+  opacity: 0;
+}
+.kr .browser-suggest > div:hover .forget,
+.kr .browser-suggest > div[aria-selected='true'] .forget {
+  opacity: 1;
+}
+.kr .browser-progress {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.kr .browser-progress > div {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--accent);
+  opacity: 0;
+  transform-origin: left;
+}
 .kr .browser-clip {
   min-width: 0;
   overflow: hidden;

@@ -415,6 +415,7 @@ export const ko: Record<MessageKey, string> = {
   'browser.baseZoom': '기본 확대',
   'browser.homeSet': '이 페이지를 홈으로 정하기',
   'browser.homeClear': '홈 지우기',
+  'browser.searchWith': '{name}에서 검색',
   'browser.switchTab': '탭으로 이동',
   'browser.duplicate': '탭 복제',
   'browser.copyAddress': '주소 복사',

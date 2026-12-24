@@ -142,7 +142,7 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
         api={api}
         page={page}
         active={active}
-        history
+        history={search}
         focus={addressing}
         link={link}
         open={pages}

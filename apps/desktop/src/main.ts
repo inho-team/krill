@@ -53,6 +53,8 @@ import { APP_TITLE, buildMenu } from './menu.js'
 import { scrcpyJarPath } from './scrcpy-jar.js'
 import { desktopAlerts } from './notify.js'
 import { createTray, type TrayHost } from './tray.js'
+import { tellTrackpad, watchTrackpad } from './swipe/trackpad.js'
+import { systemMedia } from './system-media.js'
 import { loadState, MIN_SIZE, restoreState, saveState } from './window-state.js'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -151,6 +153,7 @@ const cipher: Cipher | undefined = keychain && {
   seal: (text) => ask(keychain.seal(text)),
   open: (data) => ask(keychain.open(data)),
 }
+if (!remote) watchTrackpad(join(app.isPackaged ? process.resourcesPath : join(here, 'native'), 'trackpad.node'))
 const browser = remote
   ? undefined
   : createBrowserHost({
@@ -161,6 +164,7 @@ const browser = remote
       hover: (pageId, url) => win?.webContents.send(BROWSER_HOVER, pageId, url),
       search: () => server?.browser.search ?? 'google',
       preload: join(here, 'browser-preload.cjs'),
+      systemMedia: hidden ? { has: () => true, ask: () => Promise.resolve(true) } : systemMedia,
       loginFile: join(app.getPath('userData'), 'browser-login'),
       cipher,
     })
@@ -392,6 +396,7 @@ void app.whenReady().then(async () => {
     Object.assign(globalThis, {
       pitterBrowser: server.browser,
       pitterBrowserHost: browser,
+      pitterTrackpad: tellTrackpad,
       pitterAgents: server.browserAgents,
     })
   ipcMain.handle(NETWORK_GET, (e) => (fromPitter(e) ? network?.get() : undefined))

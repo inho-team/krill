@@ -1,4 +1,4 @@
-import type { ApiErrorCode, BrowserSearch } from '@pitter/protocol'
+import { readAddress, readTyped, type ApiErrorCode, type BrowserSearch } from '@pitter/protocol'
 
 /** 화면과 명령이 코드로 구분하는 브라우저 오류. */
 export class BrowserError extends Error {
@@ -26,55 +26,16 @@ export class BrowserError extends Error {
   }
 }
 
-const SEARCH_URLS: Record<BrowserSearch, string> = {
-  google: 'https://www.google.com/search?q=',
-  duckduckgo: 'https://duckduckgo.com/?q=',
-  bing: 'https://www.bing.com/search?q=',
-  kagi: 'https://kagi.com/search?q=',
-}
-export const searchUrl = (text: string, engine: BrowserSearch) =>
-  SEARCH_URLS[engine] + encodeURIComponent(text.trim().toWellFormed())
-
-/** 다른 앱이나 파일, 코드를 여는 주소. 잘못 적은 것을 검색 사이트에 보내지 않는다. */
-const NOT_SEARCH = /^(file|javascript|data|blob|about|chrome|devtools|view-source|vbscript):/i
-
-/** 주소 줄에 적은 글. 주소가 아니면 검색 주소로 바꾼다. */
+/** 주소 줄에 적은 글을 열 주소로 바꾼다. 주소가 아니면 검색 주소다. */
 export function parseTyped(text: string, engine: BrowserSearch): string {
-  try {
-    return parseAddress(text)
-  } catch (e) {
-    const s = text.trim()
-    // `ftp://…`처럼 다른 프로토콜의 주소는 말이 아니다.
-    if (!s || NOT_SEARCH.test(s) || /^[a-z][a-z0-9+.-]*:\/\//i.test(s)) throw e
-    return searchUrl(s, engine)
-  }
+  return readTyped(text, engine)?.url ?? parseAddress(text)
 }
 
-/** `localhost:5173`은 프로토콜이 아니라 호스트와 포트다. */
-const SCHEME = /^[a-z][a-z0-9+.-]*:(?!\d+(?:[/?#]|$))/i
-
-/** 주소 줄에 적은 글을 열 주소로 바꾼다. `http`, `https`, `about:blank`만 된다. */
+/** 주소로 읽을 수 없으면 거절한다. */
 export function parseAddress(text: string): string {
-  const s = text.trim()
-  const bad = () => new BrowserError('bad_url', `열 수 없는 주소다: ${s.slice(0, 200)}`)
-  if (s === 'about:blank') return s
-  if (!s || /\s/.test(s)) throw bad()
-  let url: URL | null
-  if (SCHEME.test(s)) url = URL.parse(s)
-  else {
-    url = URL.parse(`https://${s}`)
-    if (!url) throw bad()
-    const ip = /^(\d+\.){3}\d+(?![^:/?#])/.test(s) || url.hostname.startsWith('[')
-    // URL은 숫자 하나도 IP로 읽는다(3 → 0.0.0.3).
-    if (!ip && /^[\d.]+$/.test(url.hostname)) throw bad()
-    const local = url.hostname === 'localhost' || url.hostname.endsWith('.localhost')
-    const name = !url.hostname.includes('.')
-    // 낱말 하나는 주소인지 알 수 없다. 포트가 있으면 같은 망의 기기 이름으로 본다.
-    if (name && !ip && !local && !/^[^/?#]*:\d+/.test(s)) throw bad()
-    if (ip || local || name) url = URL.parse(`http://${s}`)
-  }
-  if (!url || !['http:', 'https:'].includes(url.protocol) || !url.hostname) throw bad()
-  return url.href
+  const url = readAddress(text)
+  if (!url) throw new BrowserError('bad_url', `열 수 없는 주소다: ${text.trim().slice(0, 200)}`)
+  return url
 }
 
 const DEFAULT_PORTS: Record<string, number> = { 'http:': 80, 'ws:': 80, 'https:': 443, 'wss:': 443 }

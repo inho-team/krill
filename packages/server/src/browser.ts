@@ -5,6 +5,7 @@ import {
   BROWSER_PERMISSIONS,
   BROWSER_SEARCHES,
   BROWSER_ZOOMS,
+  searchUrl,
   type BrowserAct,
   type BrowserDownload,
   type BrowserDownloadAct,
@@ -21,7 +22,7 @@ import {
   type LogLevel,
 } from '@pitter/protocol'
 import { BrowserHistory } from './browser-history.js'
-import { BrowserError, isAllowedRequest, parseAddress, parseTyped, searchUrl } from './browser-url.js'
+import { BrowserError, isAllowedRequest, parseAddress, parseTyped } from './browser-url.js'
 
 /** 사이트마다 기억하는 것과 막은 새 창은 서비스가 정한다. 나머지는 페이지를 띄운 쪽이 그대로 한다. */
 export type HostAct = Exclude<BrowserAct, { do: 'zoom' | 'popup' | 'scheme' | 'fit' }>

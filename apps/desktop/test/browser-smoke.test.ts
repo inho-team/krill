@@ -14,6 +14,7 @@ declare global {
   var pitterBrowser: BrowserService
   var pitterAgents: BrowserAgents
   var pitterBrowserHost: { tick(minutes?: number): Promise<void> }
+  var pitterTrackpad: typeof import('../src/swipe/trackpad.js').tellTrackpad
 }
 let app: ElectronApplication
 let win: Page
