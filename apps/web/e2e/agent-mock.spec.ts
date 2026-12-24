@@ -604,3 +604,89 @@ for (const width of [1600, 820, 390]) {
     await expect(allow).toHaveCount(0)
   })
 }
+
+for (const width of [1440, 390]) {
+  test('그림의 핀과 사각형을 번호가 붙은 PNG와 메모로 초안에 추가한다 ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto('/?mock=1&lang=en&chat=images')
+    await openMember(page, width)
+    const composer = page.locator('[data-composer]')
+    const draft = composer.locator('textarea')
+    await draft.fill('Review')
+    await page.getByRole('button', { name: 'Open design.png' }).click()
+    const viewer = page.getByRole('dialog')
+    await viewer.getByRole('button', { name: 'Annotate' }).click()
+    const picture = viewer.locator('.media-image')
+    await picture.click({ position: { x: 50, y: 40 } })
+    const editor = viewer.locator('textarea')
+    await editor.fill('첫째')
+    await editor.press('Enter')
+    const box = (await picture.boundingBox())!
+    await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.3)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.7, { steps: 5 })
+    await page.mouse.up()
+    await editor.fill('second')
+    await editor.press('Enter')
+    await expect(viewer.locator('[data-kind=box]')).toHaveCount(1)
+    await viewer.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(viewer).toHaveCount(0)
+    await expect(draft).toHaveValue(
+      'Review\n\nNotes on design.png (numbered marks in the attached image):\n1. 첫째\n2. second',
+    )
+    const copy = composer.getByRole('button', { name: 'Open design-notes.png' })
+    await expect(copy).toBeVisible()
+    expect(
+      await copy.locator('img').evaluate((img: HTMLImageElement) => {
+        const canvas = document.createElement('canvas')
+        canvas.width = img.naturalWidth
+        canvas.height = img.naturalHeight
+        const ctx = canvas.getContext('2d')!
+        ctx.drawImage(img, 0, 0)
+        const pixel = ctx.getImageData(256, 180, 1, 1).data
+        return [canvas.width, canvas.height, ...pixel]
+      }),
+    ).toEqual([640, 400, 47, 91, 211, 255])
+    await copy.click()
+    await viewer.getByRole('button', { name: 'Annotate' }).click()
+    await picture.click({ position: { x: 75, y: 60 } })
+    await editor.fill('third')
+    await editor.press('Enter')
+    await expect(viewer.locator('[data-mark]')).toHaveText('3')
+    await viewer.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(composer.locator('.draft-thumbnail')).toHaveCount(2)
+    await expect(composer.getByRole('button', { name: 'Open design-notes-2.png' })).toBeVisible()
+    await expect(draft).toHaveValue(/3\. third$/)
+  })
+}
+
+test('메모를 키보드로 편집하고 실행을 취소하며 저장하지 않은 글을 보호한다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en&chat=images')
+  await openMember(page, 1440)
+  await page.getByRole('button', { name: 'Open design.png' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: 'Annotate' })).toBeEnabled()
+  await page.keyboard.press('c')
+  await page.keyboard.press('Enter')
+  const edit = dialog.locator('textarea')
+  await edit.fill('수정 중')
+  await page.keyboard.press('Escape')
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await expect(edit).toHaveValue('수정 중')
+  await edit.press('Enter')
+  const marks = dialog.locator('[data-mark]')
+  await expect(marks).toHaveCount(1)
+  await page.keyboard.press('Control+z')
+  await expect(marks).toHaveCount(0)
+  await page.keyboard.press('Control+Shift+z')
+  await expect(marks).toHaveCount(1)
+  await dialog.getByRole('button', { name: '수정 중' }).click()
+  await edit.fill('수정 완료')
+  await edit.press('Enter')
+  await expect(dialog.getByText('수정 완료')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Remove note 1' }).click()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('[data-composer] textarea')).toHaveValue('')
+  await expect(page.locator('.draft-thumbnail')).toHaveCount(0)
+})

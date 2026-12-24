@@ -9,6 +9,7 @@ import { VisualFrame, type VisualPage } from './VisualFrame.js'
 
 /** 그림을 읽는 방법. 기기와 세션은 부르는 쪽이 안다. */
 export type VisualSource = {
+  viewImage?(name: string, src: string): void
   read(file: string, lang: 'ko' | 'en', signal: AbortSignal): Promise<AgentVisual>
   /** 메시지에 붙인 그림. */
   image?(itemId: string, index: number, signal: AbortSignal): Promise<AgentImage>

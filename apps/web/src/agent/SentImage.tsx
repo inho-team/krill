@@ -53,7 +53,11 @@ export function SentImage(p: { source: VisualSource; itemId: string; index: numb
         <button
           aria-label={t('agent.openImage', { name: p.name })}
           title={p.name}
-          onClick={() => setBig(true)}
+          onClick={(e) => {
+            e.currentTarget.focus()
+            if (source.viewImage) source.viewImage(p.name, src)
+            else setBig(true)
+          }}
           style={{ display: 'flex', maxWidth: '100%', borderRadius: 8, overflow: 'hidden' }}
         >
           <img

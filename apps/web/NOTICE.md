@@ -30,7 +30,7 @@ SOFTWARE.
 
 ## Orca 터미널과 채팅 탐색
 
-Orca(https://github.com/stablyai/orca) 커밋 `791edad3a279877609a19a0681a81b624ac031ad`의 `src/shared/terminal-themes/defaults.ts`에서 두 기본 팔레트를 가져왔다. 터미널 설정과 채팅의 최신 메시지 이동 동작은 같은 커밋의 `pane-terminal-options.ts`, `native-chat-autoscroll.ts`, `NativeChatJumpToLatest.tsx`를 참고해 구현했다. 같은 커밋의 `terminal-pane/search/terminal-search-safe-find.ts`, `terminal-search-options.ts`, `src/shared/text/regex-escaping.ts`를 `src/terminal/terminal-search.ts`로 옮겼다. 아래 Orca MIT 라이선스를 적용한다.
+Orca(https://github.com/stablyai/orca) 커밋 `791edad3a279877609a19a0681a81b624ac031ad`의 `src/shared/terminal-themes/defaults.ts`에서 두 기본 팔레트를 가져왔다. 터미널 설정과 채팅의 최신 메시지 이동 동작은 같은 커밋의 `pane-terminal-options.ts`, `native-chat-autoscroll.ts`, `NativeChatJumpToLatest.tsx`를 참고해 구현했다. 같은 커밋의 `terminal-pane/search/terminal-search-safe-find.ts`, `terminal-search-options.ts`, `src/shared/text/regex-escaping.ts`를 `src/terminal/terminal-search.ts`로 옮겼다. 같은 커밋의 `media/notes/native-chat-media-notes.ts`와 `native-chat-media-notes-draw.ts`에서 주석 좌표 계산과 PNG 생성 코드를 `src/agent/image-notes.ts`로 옮겼다. 아래 Orca MIT 라이선스를 적용한다.
 
 ## orca 채팅 화면
 

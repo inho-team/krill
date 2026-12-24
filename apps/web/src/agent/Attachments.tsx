@@ -1,7 +1,6 @@
 import { ATTACH_MAX_BYTES, ATTACH_MAX_FILES, ATTACH_MAX_TOTAL_BYTES } from '@pitter/protocol'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useI18n, type Translate } from '../i18n/index.js'
-import { BigView } from './Visual.js'
 import './attachments.css'
 import { CloseIcon, FileIcon } from '../theme/icons.js'
 
@@ -34,11 +33,13 @@ export function Attachments({
   busy,
   onRemove,
   mobile = false,
+  onView,
 }: {
   files: File[]
   busy: boolean
   onRemove(i: number): void
   mobile?: boolean
+  onView(name: string, src: string): void
 }) {
   const { t } = useI18n()
   if (!files.length) return null
@@ -46,7 +47,7 @@ export function Attachments({
     <ul className="draft-files" aria-label={t('attach.list')} data-mobile={mobile || undefined}>
       {files.map((file, i) => (
         <li key={i + '-' + file.name} title={file.name}>
-          <Preview file={file} mobile={mobile} />
+          <Preview file={file} onView={onView} />
           <button
             type="button"
             className="draft-remove"
@@ -62,11 +63,9 @@ export function Attachments({
   )
 }
 
-function Preview({ file, mobile }: { file: File; mobile: boolean }) {
+function Preview({ file, onView }: { file: File; onView(name: string, src: string): void }) {
   const { t } = useI18n()
-  const trigger = useRef<HTMLButtonElement>(null)
   const [broken, setBroken] = useState<File>()
-  const [open, setOpen] = useState<{ file: File; url: string }>()
   const show = useCallback(
     (img: HTMLImageElement | null) => {
       if (!img) return
@@ -84,39 +83,24 @@ function Preview({ file, mobile }: { file: File; mobile: boolean }) {
       </span>
     )
   return (
-    <>
-      <button
-        type="button"
-        ref={trigger}
-        aria-label={t('agent.openImage', { name: file.name })}
-        className="draft-thumbnail"
-        onClick={(e) => {
-          const url = e.currentTarget.querySelector('img')?.src
-          if (url) setOpen({ file, url })
+    <button
+      type="button"
+      aria-label={t('agent.openImage', { name: file.name })}
+      className="draft-thumbnail"
+      onClick={(e) => {
+        const url = e.currentTarget.querySelector('img')?.src
+        e.currentTarget.focus()
+        if (url) onView(file.name, url)
+      }}
+    >
+      <img
+        ref={show}
+        alt=""
+        onError={() => {
+          setBroken(file)
         }}
-      >
-        <img
-          ref={show}
-          alt=""
-          onError={() => {
-            setBroken(file)
-            setOpen(undefined)
-          }}
-        />
-        <span className="sr-only">{file.name}</span>
-      </button>
-      {open?.file === file && (
-        <BigView
-          title={file.name}
-          mobile={mobile}
-          onClose={() => {
-            setOpen(undefined)
-            trigger.current?.focus()
-          }}
-        >
-          <img alt={file.name} src={open.url} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-        </BigView>
-      )}
-    </>
+      />
+      <span className="sr-only">{file.name}</span>
+    </button>
   )
 }

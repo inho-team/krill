@@ -1,3 +1,5 @@
+import { ImageViewer } from './ImageViewer.js'
+import { lastNumber, nextImageName } from './image-notes.js'
 import { useCommandPicker, type CommandSource } from './CommandPicker.js'
 import type { PermissionMode, PromptSuggestion } from '@pitter/protocol'
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react'
@@ -10,7 +12,7 @@ import { EngineMark } from './EngineMark.js'
 import { isMode } from './PermissionMenu.js'
 
 /** 입력창 밖에서 알릴 말과, 밖에서 쓰던 글을 받는다. */
-export type ComposerHandle = { take(note: string, text?: string): void }
+export type ComposerHandle = { view(name: string, src: string): void; take(note: string, text?: string): void }
 
 type Props = CommandSource & {
   ref?: Ref<ComposerHandle>
@@ -46,6 +48,7 @@ export function Composer(p: Props) {
   const { t } = useI18n()
   const [text, setText] = useState('')
   const [files, setFiles] = useState<File[]>([])
+  const [view, setView] = useState<{ name: string; src: string }>()
   const [sending, setSending] = useState(false)
   const [note, setNote] = useState<string>()
   const [dragging, setDragging] = useState(false)
@@ -61,6 +64,7 @@ export function Composer(p: Props) {
   useImperativeHandle(
     p.ref,
     () => ({
+      view: (name, src) => setView({ name, src }),
       take: (said, more) => {
         setNote(said)
         if (more) setText((now) => (now.trim() ? `${now}\n${more}` : more))
@@ -174,7 +178,28 @@ export function Composer(p: Props) {
         }}
       >
         {commands.menu}
+        {view && (
+          <ImageViewer
+            name={view.name}
+            src={view.src}
+            offset={lastNumber(text)}
+            onClose={() => setView(undefined)}
+            onSave={(blob, notes) => {
+              if (sending || p.busy) return t('notes.busy')
+              const copy = new File([blob], nextImageName(view.name, files), { type: 'image/png' })
+              const result = addFiles(files, [copy], t)
+              if (result.error) return result.error
+              setFiles(result.files)
+              setText((now) => (now.trim() ? now + '\n\n' + notes : notes))
+              setNote(undefined)
+              p.onDraftInput?.()
+              requestAnimationFrame(() => box.current?.focus())
+              return undefined
+            }}
+          />
+        )}
         <Attachments
+          onView={(name, src) => setView({ name, src })}
           mobile={!!p.compact}
           files={files}
           busy={sending}
