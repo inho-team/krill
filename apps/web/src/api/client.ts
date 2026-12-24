@@ -31,6 +31,7 @@ import type {
   WorkflowsSnapshot,
   FileContent,
   FileEntry,
+  GitIgnored,
   DiscardableChange,
   DiscardRequest,
   DiscardResult,
@@ -237,6 +238,8 @@ export interface PitterClient {
       worktreeId: string,
       a: GitComparePoints & { path: string; oldPath?: string },
     ): Promise<GitDiff>
+    /** 준 경로 가운데 git이 무시하는 것. */
+    ignored(hostId: string, worktreeId: string, paths: string[]): Promise<string[]>
     /** 버릴 수 있는 변경과 지금 상태. 고른 것을 그대로 discard에 넘긴다. */
     discardable(hostId: string, worktreeId: string): Promise<{ files: DiscardableChange[] }>
     discard(hostId: string, a: DiscardRequest): Promise<DiscardResult>
@@ -705,6 +708,20 @@ export function createHttpClient(
             ...(a.oldPath ? { oldPath: a.oldPath } : {}),
           })}`,
         ),
+      ignored: async (h, worktree, paths) => {
+        const found: string[] = []
+        // 서버가 한 번에 받는 수만큼 나눠 묻는다.
+        for (let i = 0; i < paths.length; i += 5000)
+          found.push(
+            ...(
+              await call<GitIgnored>(`${host(h)}/git/ignored`, {
+                method: 'POST',
+                body: JSON.stringify({ worktree, paths: paths.slice(i, i + 5000) }),
+              })
+            ).paths,
+          )
+        return found
+      },
       discardable: (h, worktree) => call(`${host(h)}/git/discard?${q({ worktree })}`),
       discard: (h, a) => call(`${host(h)}/git/discard`, { method: 'POST', body: JSON.stringify(a) }),
       resolve: (h, a) => call(`${host(h)}/git/resolve`, { method: 'POST', body: JSON.stringify(a) }),

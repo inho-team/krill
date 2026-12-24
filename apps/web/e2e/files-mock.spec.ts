@@ -185,3 +185,53 @@ test('편집기 설정을 바꿔도 작성한 글을 유지하고 자동 저장�
   await expect(page.getByRole('alert').filter({ hasText: '다른 곳에서 이 파일을 고쳤어요' })).toBeVisible()
   await expect(editor).toContainText('draft')
 })
+
+test('좁은 패널에서 깊은 폴더와 긴 한글 이름을 키보드로 다루고, 열린 파일로 돌아간다', async ({ page }) => {
+  await openFiles(page, 1440)
+  const right = page.locator('aside[data-region=right]')
+  const grip = (await page.getByRole('separator', { name: '오른쪽 패널 폭 조절' }).boundingBox())!
+  await page.mouse.move(grip.x + grip.width / 2, 400)
+  await page.mouse.down()
+  await page.mouse.move(1400, 400, { steps: 5 })
+  await page.mouse.up()
+  expect((await right.boundingBox())!.width).toBeLessThanOrEqual(300)
+
+  // 깊은 곳에 긴 이름으로 만든다. 만든 줄이 트리에 보인다.
+  const name = '여러 기기에서 함께 확인한 릴리스 준비 결과와 남은 일 정리.md'
+  const path = `docs/가/나/다/라/마/${name}`
+  await right.getByRole('button', { name: '새 파일' }).click()
+  await page.getByRole('dialog').getByRole('textbox').fill(path)
+  await page.keyboard.press('Enter')
+  const made = row(page, path)
+  await expect(made).toBeVisible()
+  await expect(made).toHaveAttribute('aria-selected', 'true')
+  const panel = (await right.boundingBox())!
+  const ext = (await made.getByText('.md', { exact: true }).boundingBox())!
+  expect(ext.x + ext.width).toBeLessThanOrEqual(panel.x + panel.width)
+  expect((await made.boundingBox())!.x).toBeGreaterThanOrEqual(panel.x)
+  await shot(page, 'm4-tree-narrow')
+
+  // 접은 뒤에도 열린 파일 위치로 갈 수 있다.
+  await right.getByRole('button', { name: '모두 접기' }).click()
+  await expect(made).toHaveCount(0)
+  await right.getByRole('button', { name: '파일 작업 더보기' }).click()
+  await page.getByRole('menuitem', { name: '열린 파일 위치로 가기' }).click()
+  await expect(made).toBeVisible()
+
+  // 키보드로 연 메뉴는 초점을 받고, 닫으면 줄로 돌아온다.
+  await row(page, 'docs').focus()
+  await page.keyboard.press('Shift+F10')
+  await expect(page.getByRole('menuitem', { name: '여기에 새 파일…' })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('menuitem', { name: '이름 바꾸기…' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(row(page, 'docs')).toBeFocused()
+
+  // 무시 항목은 처음에 보이고, 끄면 감춘다.
+  await expect(row(page, 'target').getByRole('img', { name: 'Git이 무시하는 항목' })).toBeVisible()
+  await right.getByRole('button', { name: '파일 작업 더보기' }).click()
+  await page.getByRole('menuitem', { name: '✓ Git이 무시하는 항목 표시' }).click()
+  await expect(row(page, 'target')).toHaveCount(0)
+  await expect(row(page, 'Cargo.toml')).toBeVisible()
+})

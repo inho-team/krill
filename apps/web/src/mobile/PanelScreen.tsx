@@ -89,6 +89,7 @@ function Files({ store, worktree, onOpened }: { store: PitterStore; worktree: Wo
       client={store.client}
       worktree={worktree}
       changes={git.status?.changes ?? []}
+      git={!!git.status}
       notify={store.notify}
       onOpen={(path) => {
         store.openFile(worktree, path)

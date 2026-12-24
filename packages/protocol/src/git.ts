@@ -89,6 +89,11 @@ export type DiscardResult = { state: 'discarded'; kept: string[] } | { state: 'c
 
 const paths = z.array(z.string().min(1)).min(1)
 
+/** 무시되는지 물어볼 경로. 폴더를 펼칠 때마다 물으므로 답은 무시되는 것만 온다. */
+export const GitIgnoredRequest = z.object({ worktree: z.string().min(1), paths: paths.max(5000) }).strict()
+export type GitIgnoredRequest = z.infer<typeof GitIgnoredRequest>
+export type GitIgnored = { paths: string[] }
+
 /** 화면이 보내는 git 동작. */
 export const GitAction = z.discriminatedUnion('op', [
   z.object({ op: z.literal('stage'), paths }),
