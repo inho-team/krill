@@ -26,7 +26,8 @@ export const terminalClientMessages = [
   z.object({ v: z.literal(1), type: z.literal('terminal.input'), ...Ref, data: z.string().max(1_000_000) }),
   z.object({ v: z.literal(1), type: z.literal('terminal.resize'), ...Ref, ...Size }),
   z.object({ v: z.literal(1), type: z.literal('terminal.detach'), ...Ref }),
-  z.object({ v: z.literal(1), type: z.literal('terminal.close'), ...Ref }),
+  /** reqId가 있으면 끝낸 뒤 terminal.closed로 답한다. */
+  z.object({ v: z.literal(1), type: z.literal('terminal.close'), reqId: z.string().optional(), ...Ref }),
   /** 데스크톱 Restore 버튼: 폰 크기를 바로 되돌린다. */
   z.object({ v: z.literal(1), type: z.literal('terminal.restore'), ...Ref }),
 ] as const
@@ -34,6 +35,7 @@ export const terminalClientMessages = [
 /** 서버 → 화면(터미널·기기) */
 export type TerminalServerMessage =
   | { v: 1; type: 'terminal.opened'; reqId: string; hostId: string; terminalId: string }
+  | { v: 1; type: 'terminal.closed'; reqId: string }
   | {
       v: 1
       type: 'terminal.snapshot'

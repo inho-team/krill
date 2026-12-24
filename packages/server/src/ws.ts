@@ -303,6 +303,7 @@ export function createWsHandler(opts: WsOptions) {
         case 'terminal.close':
           opts.relay.detach(viewer, m.hostId, m.terminalId)
           await opts.terminals.close(m.hostId, m.terminalId)
+          if (m.reqId !== undefined) send({ v: 1, type: 'terminal.closed', reqId: m.reqId })
           return
         case 'asks.watch':
           stopAsks?.()
