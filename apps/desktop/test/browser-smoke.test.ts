@@ -26,7 +26,7 @@ beforeAll(async () => {
   app = await electron.launch({
     // CI 맥에는 카메라가 없어, 없으면 권한을 묻기 전에 실패한다.
     args: [main, '--use-fake-device-for-media-stream'],
-    env: { ...process.env, KRILL_USER_DATA: userData, KRILL_TEST_HIDDEN: '1' },
+    env: { ...process.env, PITTER_USER_DATA: userData, PITTER_TEST_HIDDEN: '1' },
   })
   win = await app.firstWindow()
   await win.waitForSelector('.titlebar-left', { timeout: 30_000 })

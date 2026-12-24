@@ -14,9 +14,9 @@ import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 import { destroyScratchWorktrees, prepareScratchWorktree } from './scratch.js'
 
 // 채팅 그림의 전제: krill로 만든 채팅도 그림 폴더를 받고, 그 그림과 이미지를 krill의 연결로 읽는다.
-const hostName = process.env.KRILL_CONFORMANCE_HOST
-if (!hostName) throw new Error('KRILL_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
-const AGENT = process.env.KRILL_CONFORMANCE_AGENT ?? 'claude'
+const hostName = process.env.PITTER_CONFORMANCE_HOST
+if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+const AGENT = process.env.PITTER_CONFORMANCE_AGENT ?? 'claude'
 
 let conn: OrcaConnection
 let base: string

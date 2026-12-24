@@ -1,12 +1,12 @@
 #!/bin/sh
-# krill 명령 설치(macOS). krill 앱이 주소를 채워 내보낸다. 등록과 파일 쓰기는 krill install이 한다.
+# pitter 명령 설치(macOS). Pitter 앱이 주소를 채워 내보낸다. 등록과 파일 쓰기는 pitter install이 한다.
 set -eu
 
 main() {
-  url='__KRILL_URL__'
+  url='__PITTER_URL__'
   code=${1:-}
   if [ -z "$code" ]; then
-    echo 'krill 설정에서 받은 코드가 필요하다.' >&2
+    echo 'Pitter 설정에서 받은 코드가 필요하다.' >&2
     return 1
   fi
   if [ "$(uname)" != Darwin ]; then
@@ -26,10 +26,10 @@ main() {
   fi
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
-  curl -fsS "$url/krill.mjs" -o "$tmp/krill.mjs"
+  curl -fsS "$url/pitter.mjs" -o "$tmp/pitter.mjs"
   unset NODE_OPTIONS NODE_REPL_EXTERNAL_MODULE NODE_USE_ENV_PROXY
   # 이 스크립트는 표준 입력으로 들어온다. 자식이 나머지를 읽어 버리지 않게 한다.
-  ELECTRON_RUN_AS_NODE=1 "$runtime" "$tmp/krill.mjs" install --url "$url" --code "$code" </dev/null
+  ELECTRON_RUN_AS_NODE=1 "$runtime" "$tmp/pitter.mjs" install --url "$url" --code "$code" </dev/null
 }
 
 main "$@"

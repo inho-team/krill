@@ -50,16 +50,16 @@ test('cacheVersion is order independent and 12 chars', () => {
   expect(cacheVersion(['a'])).toHaveLength(12)
 })
 
-test('install precaches the shell into krill-<version>', async () => {
+test('install precaches the shell into pitter-<version>', async () => {
   const sw = runSw(swSource('v1', ['/', '/index.html', '/assets/a.js']))
   await sw.waitFor('install')
-  expect([...sw.stores.get('krill-v1')!.keys()].sort()).toEqual(['/', '/assets/a.js', '/index.html'])
+  expect([...sw.stores.get('pitter-v1')!.keys()].sort()).toEqual(['/', '/assets/a.js', '/index.html'])
 })
 
-test('activate removes only old krill caches', async () => {
-  const sw = runSw(swSource('v1', ['/']), ['krill-v0', 'krill-v1', 'other'])
+test('activate removes only our old caches', async () => {
+  const sw = runSw(swSource('v1', ['/']), ['krill-v0', 'pitter-v0', 'pitter-v1', 'other'])
   await sw.waitFor('activate')
-  expect([...sw.stores.keys()].sort()).toEqual(['krill-v1', 'other'])
+  expect([...sw.stores.keys()].sort()).toEqual(['other', 'pitter-v1'])
 })
 
 test('api fetches are left to the network', () => {
@@ -108,7 +108,7 @@ test('navigation and precache bypass the http cache', async () => {
     return new Response('<html>', { status: 200 })
   })
   await sw.waitFor('install')
-  const precached = [...sw.stores.get('krill-v1')!.keys()]
+  const precached = [...sw.stores.get('pitter-v1')!.keys()]
   expect(precached).toEqual(['/index.html'])
   await respond(sw, '/', 'navigate')
   for (const i of inits) cacheModes.push(String(i?.cache))
@@ -123,7 +123,7 @@ test('html answered for a missing asset is not cached', async () => {
   )
   await respond(sw, '/assets/old-abc.js', 'cors')
   await new Promise((r) => setTimeout(r, 0))
-  expect(sw.stores.get('krill-v1')!.has(`${ORIGIN}/assets/old-abc.js`)).toBe(false)
+  expect(sw.stores.get('pitter-v1')!.has(`${ORIGIN}/assets/old-abc.js`)).toBe(false)
 })
 
 test('a real asset is cached on first use', async () => {
@@ -134,5 +134,5 @@ test('a real asset is cached on first use', async () => {
   )
   await respond(sw, '/assets/noto-1.woff2', 'cors')
   await new Promise((r) => setTimeout(r, 0))
-  expect(sw.stores.get('krill-v1')!.has(`${ORIGIN}/assets/noto-1.woff2`)).toBe(true)
+  expect(sw.stores.get('pitter-v1')!.has(`${ORIGIN}/assets/noto-1.woff2`)).toBe(true)
 })

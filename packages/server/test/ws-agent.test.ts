@@ -187,7 +187,7 @@ test('비서 세션은 로컬 전용 공간에 하나만 만들며 일반 닫기
   expect(created[0]?.args[0]).toMatchObject({
     worktreeId: 'private',
     agent: 'codex',
-    text: expect.stringContaining('krill-agents'),
+    text: expect.stringContaining('pitter-agents'),
   })
   const snapshot = await t.until((m) => m.type === 'teams.changed' && !!m.assistant)
   expect(snapshot).toMatchObject({ assistant: { hostId, sessionId: 'sess-new', worktreeId: 'private' } })

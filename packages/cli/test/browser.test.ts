@@ -59,7 +59,7 @@ test.each([
   expect(r.calls[0]).toMatchObject({ method: 'POST', body })
   expect(r.calls[0]!.url).toMatch(new RegExp(`/browser/spaces/sp_abc-1${path}$`))
   expect(r.out()).toBe('[sp_abc-1 "요금제 조사" 사용자의 답을 기다림: p1]\n')
-  expect(r.err()).toContain('krill browser wait sp_abc-1')
+  expect(r.err()).toContain('pitter browser wait sp_abc-1')
 })
 
 test('만들면서 로그인을 부탁할 수 있다', async () => {
@@ -67,7 +67,7 @@ test('만들면서 로그인을 부탁할 수 있다', async () => {
   expect(await run(['browser', 'create', '--name', 'a', '--login', 'example.com'], r.io)).toBe(0)
   expect(r.calls[0]!.body).toEqual({ name: 'a', login: 'example.com' })
   expect(r.out()).toBe('만듦: sp_abc-1 "요금제 조사"\n')
-  expect(r.err()).toContain('krill browser wait sp_abc-1')
+  expect(r.err()).toContain('pitter browser wait sp_abc-1')
 })
 
 test.each([

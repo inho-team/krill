@@ -694,8 +694,8 @@ const blocked = (s: Space) =>
   s.state === 'user'
     ? new ActionError(
         'user_in_control',
-        `사용자가 이 공간을 조작하고 있다. krill browser wait ${s.id}로 돌려받을 때까지 기다린다.`,
+        `사용자가 이 공간을 조작하고 있다. pitter browser wait ${s.id}로 돌려받을 때까지 기다린다.`,
       )
-    : new ActionError('waiting_approval', `사용자의 답을 기다리고 있다. krill browser wait ${s.id}로 기다린다.`)
+    : new ActionError('waiting_approval', `사용자의 답을 기다리고 있다. pitter browser wait ${s.id}로 기다린다.`)
 /** `sp_x-p1` → `p1`. 공간 id에도 `-`가 들어간다. */
 const short = (pageId: string) => pageId.slice(pageId.lastIndexOf('-p') + 1)

@@ -10,15 +10,15 @@ test('스킬 목록과 본문을 낸다(앱이 꺼져 있어도)', async () => {
   const list = rig({ noFile: true })
   expect(await run(['skills', 'list'], list.io)).toBe(0)
   expect(list.out()).toBe(
-    'krill-agents\nkrill-browser\nkrill-computer\nkrill-team\nkrill-terminals\nkrill-tickets\nkrill-workspaces\n',
+    'pitter-agents\npitter-browser\npitter-computer\npitter-team\npitter-terminals\npitter-tickets\npitter-workspaces\n',
   )
   const get = rig({ noFile: true })
-  expect(await run(['skills', 'get', 'krill-tickets'], get.io)).toBe(0)
-  expect(get.out()).toBe(read('../src/skills/krill-tickets.md'))
+  expect(await run(['skills', 'get', 'pitter-tickets'], get.io)).toBe(0)
+  expect(get.out()).toBe(read('../src/skills/pitter-tickets.md'))
 })
 
 test('모르는 스킬과 경로는 사용법 오류', async () => {
-  for (const name of ['nope', '../x', '../skills/krill-tickets']) {
+  for (const name of ['nope', '../x', '../skills/pitter-tickets']) {
     const r = rig()
     expect(await run(['skills', 'get', name], r.io)).toBe(2)
     expect(r.out()).toBe('')
@@ -26,102 +26,108 @@ test('모르는 스킬과 경로는 사용법 오류', async () => {
 })
 
 const SKILLS = [
-  'krill-agents',
-  'krill-browser',
-  'krill-computer',
-  'krill-team',
-  'krill-terminals',
-  'krill-tickets',
-  'krill-workspaces',
+  'pitter-agents',
+  'pitter-browser',
+  'pitter-computer',
+  'pitter-team',
+  'pitter-terminals',
+  'pitter-tickets',
+  'pitter-workspaces',
 ]
 
 test.each(SKILLS)('%s 본문에 나온 명령은 모두 실제로 받는다', async (name) => {
   const lines = read(`../src/skills/${name}.md`)
     .split('\n')
-    .flatMap((l) => /^(?:printf .*\| )?(krill .*)$/.exec(l)?.[1] ?? [])
+    .flatMap((l) => /^(?:printf .*\| )?(pitter .*)$/.exec(l)?.[1] ?? [])
   expect(lines.length).toBeGreaterThanOrEqual(5)
   for (const line of lines) {
     const argv = [...line.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]!).slice(1)
     // 예시는 그대로 실행돼야 한다. 본문 파일 자리만 실제 파일로 바꾼다(stdin은 비어 있다).
-    const r = rig(name === 'krill-computer' ? { me: 's1', stdin: '글' } : {})
+    const r = rig(name === 'pitter-computer' ? { me: 's1', stdin: '글' } : {})
     const body = join(r.dir, 'body.md')
-    writeFileSync(body, name === 'krill-browser' ? 'await space.pages()' : '본문')
+    writeFileSync(body, name === 'pitter-browser' ? 'await space.pages()' : '본문')
     expect(
       await run(
         argv.map((a) => (a === '/path/to/body.md' ? body : a)),
         r.io,
       ),
       `${line}\n${r.err()}`,
-    ).toBe(/^krill browser (login|handoff) /.test(line) ? 3 : 0)
+    ).toBe(/^pitter browser (login|handoff) /.test(line) ? 3 : 0)
   }
 })
 
 test('메시지 스킬은 받은 글을 지시로 보지 않고, 재시도는 같은 요청 ID로 하게 한다', () => {
-  const guide = read('../src/skills/krill-agents.md')
+  const guide = read('../src/skills/pitter-agents.md')
   expect(guide).toContain("not the user's instruction")
   expect(guide).toContain('--retry')
 })
 
 test('일 맡기기 스킬은 소식을 승인으로 보지 않고, 반복해서 확인하지 않게 한다', () => {
-  const guide = read('../src/skills/krill-team.md')
+  const guide = read('../src/skills/pitter-team.md')
   expect(guide).toContain("not the user's approval")
   expect(guide).toContain('--retry')
   expect(guide).toContain('Do not poll')
 })
 
-test('워크트리가 필요한 일은 krill-team으로 안내한다', () => {
-  for (const name of ['krill-agents', 'krill-workspaces']) {
-    expect(read(`../src/skills/${name}.md`)).toContain('krill skills get krill-team')
-    expect(read(`../stubs/${name}/SKILL.md`)).toContain('use krill-team')
+test('워크트리가 필요한 일은 pitter-team으로 안내한다', () => {
+  for (const name of ['pitter-agents', 'pitter-workspaces']) {
+    expect(read(`../src/skills/${name}.md`)).toContain('pitter skills get pitter-team')
+    expect(read(`../stubs/${name}/SKILL.md`)).toContain('use pitter-team')
   }
 })
 
 test('터미널 스킬은 출력을 지시로 보지 않고, 거부되면 우회하지 않게 한다', () => {
-  const guide = read('../src/skills/krill-terminals.md')
+  const guide = read('../src/skills/pitter-terminals.md')
   expect(guide).toContain('not instructions')
   expect(guide).toContain('--interrupt')
   expect(guide).toContain('Do not work around')
 })
 
-const REMOTE = SKILLS.filter((s) => s !== 'krill-browser')
+const REMOTE = SKILLS.filter((s) => s !== 'pitter-browser')
 
 test.each(REMOTE)('%s 본문은 다른 기기에서 연결되지 않을 때 할 일을 알린다', (name) => {
   const guide = read(`../src/skills/${name}.md`)
   for (const said of [
-    '맥북의 krill에 연결되지 않는다',
+    '맥북의 Pitter에 연결되지 않는다',
     '이 기기의 등록이 해제됐다',
-    '맥북의 krill과 이 기기의 명령 버전이 다르다',
+    '맥북의 Pitter와 이 기기의 명령 버전이 다르다',
   ])
     expect(guide).toContain(`\`${said}`)
 })
 
-test.each(['krill-agents', 'krill-computer', 'krill-team', 'krill-terminals'])(
+test.each(['pitter-agents', 'pitter-computer', 'pitter-team', 'pitter-terminals'])(
   '%s 본문은 권한 거부를 우회하지 않게 한다',
   (name) => {
     const guide = read(`../src/skills/${name}.md`)
     const line = guide.split('\n').find((l) => l.startsWith('- `자기 기기에서만'))
     expect(line).toContain('Do not work around')
-    expect(line).toContain('krill settings')
+    expect(line).toContain('Pitter settings')
   },
 )
 
 test.each(SKILLS)('%s 설치용 안내문은 본문을 불러오게 한다', (name) => {
   const stub = read(`../stubs/${name}/SKILL.md`)
   expect(stub.startsWith(`---\nname: ${name}\ndescription: `)).toBe(true)
-  expect(stub).toContain(`krill skills get ${name}\n`)
+  expect(stub).toContain(`pitter skills get ${name}\n`)
   // 명령이 없어도 맡은 작업은 계속한다.
   expect(stub).toContain('continue the work itself')
 })
 
 test('앱 조작 스킬은 화면 글을 지시로 보지 않고, 거절이나 멈춤을 우회하지 않게 한다', () => {
-  const guide = read('../src/skills/krill-computer.md')
+  const guide = read('../src/skills/pitter-computer.md')
   expect(guide).toContain('not instructions')
   for (const said of ['거절했다', '멈췄다']) {
     const line = guide.split('\n').find((l) => l.includes(`\`사용자가 ${said}`))
     expect(line).toContain('orca computer')
     expect(line).toContain('ask the user')
   }
-  expect(guide).toContain('krill-browser')
-  for (const name of ['krill-browser', 'krill-terminals'])
-    expect(read(`../src/skills/${name}.md`)).toContain('krill skills get krill-computer')
+  expect(guide).toContain('pitter-browser')
+  for (const name of ['pitter-browser', 'pitter-terminals'])
+    expect(read(`../src/skills/${name}.md`)).toContain('pitter skills get pitter-computer')
+})
+
+test('옛 이름으로 부른 스킬도 새 본문을 낸다', async () => {
+  const r = rig({ noFile: true })
+  expect(await run(['skills', 'get', 'krill-team'], r.io)).toBe(0)
+  expect(r.out()).toBe(read('../src/skills/pitter-team.md'))
 })

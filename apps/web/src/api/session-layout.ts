@@ -1,6 +1,6 @@
 import type { PitterState, Tab, WorktreeRef } from './store.js'
 
-const key = 'krill.spaces.layout.v1'
+const key = 'pitter.spaces.layout.v1'
 type Saved = { hostId: string; sessionId: string } | { hostId: string; terminals: string[]; sizes: number[] }
 type Layout = { tabs: Saved[]; active: number; selected?: WorktreeRef }
 

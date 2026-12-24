@@ -158,7 +158,7 @@ test('한 채팅이 동시에 네 개까지만 맡긴다(한꺼번에 불러도)
   expect(all.filter((r) => r.status === 'rejected')).toHaveLength(1)
   expect(await failure(t.start({ ...q, requestId: uuid(6) }))).toEqual({
     status: 403,
-    message: '동시에 맡길 수 있는 일은 네 개까지다. 끝난 일을 확인하거나 krill task drop 으로 정리한다.',
+    message: '동시에 맡길 수 있는 일은 네 개까지다. 끝난 일을 확인하거나 pitter task drop 으로 정리한다.',
   })
   await t.start({ ...q, requestId: uuid(7), from: { ...q.from, me: 'other' } })
   t.saved.update(t.saved.all()[0]!.id, { state: 'dropped' })
@@ -217,7 +217,7 @@ test('계속 실패하면 만든 워크트리로 새로 맡기는 길을 알린�
     },
   })
   const f = await failure(t.start(fresh))
-  expect(f.message).toContain(`krill task drop ${TASK}`)
+  expect(f.message).toContain(`pitter task drop ${TASK}`)
   expect(f.message).toContain('--worktree "r1::/p/fix-login"')
 })
 
@@ -576,7 +576,7 @@ test('대기 연결을 끊으면 소식이 채팅으로 온다', async () => {
   const waiting = t.ask('POST', `/tasks/${TASK}/wait`, { me: 'me', timeoutMs: 20_000 }, { signal: gone.signal })
   setTimeout(() => gone.abort(), 100)
   await expect(waiting).rejects.toThrow()
-  t.finish('krill: 끝냄')
+  t.finish('pitter: 끝냄')
   expect(tell).toBe('chat')
   await expect.poll(() => t.sent.filter((s) => s.id === 'me').length, { timeout: 9000 }).toBe(1)
 }, 15_000)

@@ -97,7 +97,7 @@ const chatKey = (c: Chat) => `${c.hostId}\0${c.sessionId}`
 const refuse = (message: string) => new LookupError(403, message)
 const STOPPED = '사용자가 멈췄다. 다른 방법으로 이어 하지 말고, 계속해도 되는지 사용자에게 묻는다.'
 const DENIED = '사용자가 거절했다. 다른 방법을 쓰지 말고 사용자에게 묻는다.'
-const READ_AGAIN = '요소 번호가 옛것이거나 읽은 적이 없다. krill computer read로 다시 읽는다.'
+const READ_AGAIN = '요소 번호가 옛것이거나 읽은 적이 없다. pitter computer read로 다시 읽는다.'
 const NEEDS_FRONT =
   '뒤에서 할 수 없는 동작이다. set이나 action으로 할 수 있는지 먼저 보고, 없으면 같은 명령에 --front --reason <이유>를 붙인다.'
 const SELF_FRONT =
@@ -474,7 +474,7 @@ export class ComputerControl extends EventEmitter {
     clearTimeout(this.telling.get(key))
     const timer = setTimeout(() => {
       this.telling.delete(key)
-      this.o.tell(chat, `[krill] 사용자가 ${text}`).catch((e: unknown) => this.note(chat.hostId, '알림', e))
+      this.o.tell(chat, `[pitter] 사용자가 ${text}`).catch((e: unknown) => this.note(chat.hostId, '알림', e))
     }, RESUME_MS)
     timer.unref()
     this.telling.set(key, timer)
@@ -572,7 +572,7 @@ export class ComputerControl extends EventEmitter {
 
   private pid(w: Work): string {
     const { pids, app } = w.found
-    if (!pids.length) throw new NotYet(404, `${app.name}이(가) 꺼져 있다. krill computer open으로 켠다.`)
+    if (!pids.length) throw new NotYet(404, `${app.name}이(가) 꺼져 있다. pitter computer open으로 켠다.`)
     if (pids.length > 1)
       throw new LookupError(400, `같은 앱이 여럿 켜져 있다. --app에 쓸 값: ${pids.map((p) => `pid:${p}`).join(', ')}`)
     return `pid:${pids[0]}`
@@ -598,7 +598,7 @@ export class ComputerControl extends EventEmitter {
       this.stopped.set(key, true)
       return refuse(STOPPED)
     }
-    return refuse('이 앱을 쓸 허용이 없다(30분 동안 쓰지 않으면 끝난다). krill computer use로 부탁한다.')
+    return refuse('이 앱을 쓸 허용이 없다(30분 동안 쓰지 않으면 끝난다). pitter computer use로 부탁한다.')
   }
 
   /** 한 앱은 한 채팅만 쓴다. */
@@ -722,15 +722,15 @@ export class ComputerControl extends EventEmitter {
     const make = (status: 502 | 504 | 400 | 403, message: string) =>
       new LookupError(status, `${at.host}: ${message}`, e)
     if (e instanceof SendOutcomeUnknown || (recorded && e instanceof UnexpectedOrcaResponse && !READS.has(what)))
-      return make(504, '처리됐는지 알 수 없다. 다시 보내지 말고 krill computer read로 확인한다.')
+      return make(504, '처리됐는지 알 수 없다. 다시 보내지 말고 pitter computer read로 확인한다.')
     if (isRevoked(e)) return make(403, RECONNECT)
     if (!(e instanceof OrcaRpcError)) return make(502, reason(e))
-    const maybe = READS.has(what) || computerNotSent(e) ? '' : ' 보냈을 수도 있으니 krill computer read로 확인한다.'
+    const maybe = READS.has(what) || computerNotSent(e) ? '' : ' 보냈을 수도 있으니 pitter computer read로 확인한다.'
     switch (e.code) {
       case 'app_not_found':
       case 'window_not_found':
       case 'window_stale':
-        return new NotYet(404, `${at.host}: 앱이나 창이 없다.${maybe || ' krill computer windows로 다시 본다.'}`, e)
+        return new NotYet(404, `${at.host}: 앱이나 창이 없다.${maybe || ' pitter computer windows로 다시 본다.'}`, e)
       case 'screen_locked':
         return make(502, '화면이 잠겨 있다. 사용자가 그 기기를 깨워 잠금을 풀어야 한다.' + maybe)
       case 'permission_denied':

@@ -2,7 +2,7 @@ import { CUT_HEADER, UNLOCK_HEADER, UNLOCK_MS } from '@pitter/protocol'
 import { useSyncExternalStore } from 'react'
 import { ApiFailure } from '../api/client.js'
 
-const KEY = 'krill.unlock'
+const KEY = 'pitter.unlock'
 
 /** unlock: 잠금을 풀어 달라. cut: 이 요청으로 접속이 끊겨도 되는지. */
 export type Question = 'unlock' | 'cut'

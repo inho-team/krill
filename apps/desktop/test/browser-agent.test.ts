@@ -19,7 +19,7 @@ beforeAll(async () => {
   userData = mkdtempSync(join(tmpdir(), 'krill-browser-test-'))
   app = await electron.launch({
     args: [main],
-    env: { ...process.env, KRILL_USER_DATA: userData, KRILL_TEST_HIDDEN: '1' },
+    env: { ...process.env, PITTER_USER_DATA: userData, PITTER_TEST_HIDDEN: '1' },
   })
   // Playwright는 처리기가 없는 경고 창을 스스로 닫는다. krill이 답하는지 보려면 그대로 두게 한다.
   app.context().on('dialog', () => {})
@@ -316,8 +316,8 @@ test('공간 네 개가 동시에 움직여도 서로 섞이지 않는다', asyn
 /** 설치된 명령과 같은 방법으로(앱의 Electron을 Node로) krill을 실행한다. */
 async function krill(argv: string[], script = '') {
   const bin = await app.evaluate(() => process.execPath)
-  const child = spawn(bin, [fileURLToPath(new URL('../out/cli/krill.mjs', import.meta.url)), ...argv], {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', KRILL_USER_DATA: userData },
+  const child = spawn(bin, [fileURLToPath(new URL('../out/cli/pitter.mjs', import.meta.url)), ...argv], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', PITTER_USER_DATA: userData },
     cwd: userData,
   })
   let out = ''
@@ -362,8 +362,8 @@ console.log(basename(await page.screenshot({ path: '${who}.png' })), await page.
 test('실행 중인 krill 명령이 죽으면 공간이 바로 풀린다', async () => {
   const id = /sp_\S+/.exec((await krill(['browser', 'create', '--name', '죽음'])).out)![0]
   const bin = await app.evaluate(() => process.execPath)
-  const child = spawn(bin, [fileURLToPath(new URL('../out/cli/krill.mjs', import.meta.url)), 'browser', 'run', id], {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', KRILL_USER_DATA: userData },
+  const child = spawn(bin, [fileURLToPath(new URL('../out/cli/pitter.mjs', import.meta.url)), 'browser', 'run', id], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', PITTER_USER_DATA: userData },
   })
   child.stdin.end(`console.log('시작'); await new Promise((r) => setTimeout(r, 60_000))`)
   await new Promise((ok) => child.stdout.once('data', ok))

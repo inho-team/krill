@@ -8,8 +8,8 @@ import { WORKTREE_PREFIX } from './scratch.js'
 
 // PR과 CI가 쓰는 orca RPC를 시험 전용 비공개 저장소에서 확인한다. 이 저장소에만 브랜치와 PR을 올리고,
 // 끝나면 PR을 닫고 브랜치와 시험 워크트리를 지운다. 이 컴퓨터의 gh가 저장소를 쓸 수 있어야 한다.
-const hostName = process.env.KRILL_CONFORMANCE_HOST
-if (!hostName) throw new Error('KRILL_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+const hostName = process.env.PITTER_CONFORMANCE_HOST
+if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
 const REMOTE = 'inho-team/pitter-conformance'
 const NAME = REMOTE.split('/')[1]!
 

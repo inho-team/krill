@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { CLI_WAIT_SLICE_MS } from './cli.js'
 
-// krill computer: 허용한 앱의 창을 읽고 조작한다(설계: krill-cli-computer).
+// pitter computer: 허용한 앱의 창을 읽고 조작한다(설계: krill-cli-computer).
 
 /** 화면에 보여도 되는 이유 글의 길이. */
 const Reason = z

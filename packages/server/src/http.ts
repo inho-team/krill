@@ -41,10 +41,10 @@ export function cookieValue(cookie: string | undefined, name: string): string | 
 
 function tokenFrom(header: string | undefined, cookie: string | undefined): string | undefined {
   if (header?.startsWith('Bearer ')) return header.slice(7)
-  return cookieValue(cookie, 'krill_session')
+  return cookieValue(cookie, 'pitter_session')
 }
 
-/** 로컬 창: Bearer 또는 krill_session 쿠키의 세션 토큰. */
+/** 로컬 창: Bearer 또는 pitter_session 쿠키의 세션 토큰. */
 export const sessionTokenApiAuth = (token: string) => (c: Context) =>
   sameToken(tokenFrom(c.req.header('authorization'), c.req.header('cookie')), token)
 

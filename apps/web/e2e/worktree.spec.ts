@@ -12,14 +12,14 @@ import {
 import { E2E_EXT_URL, E2E_PORT, E2E_SCRATCH, E2E_TOKEN, E2E_URL } from './real-env.js'
 
 // 실제 서버와 적합성 시험 기기의 orca. 화면에서 시험 워크트리를 만들고 지운다.
-// KRILL_E2E_AGENT=1이면 실제 Claude가 파일을 만들고, 아니면 터미널 명령으로 만든다.
-const hostName = process.env.KRILL_E2E_HOST
-test.skip(!hostName, 'KRILL_E2E_HOST가 없으면 건너뛴다')
+// PITTER_E2E_AGENT=1이면 실제 Claude가 파일을 만들고, 아니면 터미널 명령으로 만든다.
+const hostName = process.env.PITTER_E2E_HOST
+test.skip(!hostName, 'PITTER_E2E_HOST가 없으면 건너뛴다')
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(180_000)
 
 const PIN = '482913'
-const windows = process.env.KRILL_E2E_WINDOWS === '1'
+const windows = process.env.PITTER_E2E_WINDOWS === '1'
 const suffix = Date.now().toString(36)
 let conn: OrcaConnection
 
@@ -82,7 +82,7 @@ test('맥 창에서 만들고, 확인하는 사이 바뀌면 지우지 않고, �
   await create(wide, name)
   const { path } = (await found(name))!
 
-  if (process.env.KRILL_E2E_AGENT === '1') {
+  if (process.env.PITTER_E2E_AGENT === '1') {
     await wide.getByRole('menuitem', { name: /Claude Code/ }).click()
     const box = wide.locator('[data-composer] textarea')
     await box.fill('Create a file named made.txt containing the word one. Then reply with only: DONE-42')
@@ -90,7 +90,7 @@ test('맥 창에서 만들고, 확인하는 사이 바뀌면 지우지 않고, �
     await expect(wide.locator('[data-item="answer"]').filter({ hasText: 'DONE-42' })).toBeVisible({ timeout: 120_000 })
   } else await wide.keyboard.press('Escape')
   const write = await writer(name)
-  if (process.env.KRILL_E2E_AGENT !== '1') await write('made.txt', 'one')
+  if (process.env.PITTER_E2E_AGENT !== '1') await write('made.txt', 'one')
   await expect(row(wide, name)).toBeVisible()
 
   await row(wide, name).getByText(name).click({ button: 'right' })

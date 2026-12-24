@@ -8,6 +8,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
@@ -28,12 +29,12 @@ const WINDOWS = process.platform === 'win32'
 /** 받은 인자와 환경을 그대로 내는 명령. */
 const ECHO = `import { text } from 'node:stream/consumers'
 console.log(JSON.stringify({
-  args: process.argv.slice(2), connection: process.env.KRILL_CONNECTION, node: process.env.ELECTRON_RUN_AS_NODE,
+  args: process.argv.slice(2), connection: process.env.PITTER_CONNECTION ?? process.env.KRILL_CONNECTION, node: process.env.ELECTRON_RUN_AS_NODE,
   options: process.env.NODE_OPTIONS ?? null, stdin: process.argv.includes('-') ? await text(process.stdin) : null,
 }))
-if (process.env.KRILL_TEST_SWAP) {
+if (process.env.PITTER_TEST_SWAP) {
   const { writeFileSync } = await import('node:fs')
-  writeFileSync(process.env.KRILL_TEST_SWAP, '@echo off\\r\\n' + 'exit /b 9\\r\\n'.repeat(400))
+  writeFileSync(process.env.PITTER_TEST_SWAP, '@echo off\\r\\n' + 'exit /b 9\\r\\n'.repeat(400))
 }
 if (process.argv.includes('fail')) {
   console.error('오류 글')
@@ -45,13 +46,13 @@ const electron = () =>
   createRequire(new URL('../../../apps/desktop/package.json', import.meta.url))('electron') as string
 const files = {
   'krill.mjs': ECHO,
-  'skills/krill-tickets.md': '# 본문',
-  'stubs/krill-tickets/SKILL.md': '---\nname: krill-tickets\n---\n\n안내\n',
+  'skills/pitter-tickets.md': '# 본문',
+  'stubs/pitter-tickets/SKILL.md': '---\nname: pitter-tickets\n---\n\n안내\n',
 }
 
 type Reply = () => Response | Promise<Response>
 const reply = (body: unknown, status = 200, version = V1) =>
-  new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'x-krill-cli': version } })
+  new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'x-pitter-cli': version } })
 
 function device(platform: 'darwin' | 'win32' = 'darwin', over: Record<string, Reply> = {}, runtime = process.execPath) {
   const home = mkdtempSync(join(tmpdir(), '한글 홈 '))
@@ -106,7 +107,7 @@ function device(platform: 'darwin' | 'win32' = 'darwin', over: Record<string, Re
   /** 설치한 명령처럼 접속 정보를 넘긴다. */
   const installed = async () => {
     expect((await install()).code).toBe(0)
-    env.KRILL_CONNECTION = paths.connection
+    env.PITTER_CONNECTION = paths.connection
     calls.length = 0
   }
   return { home, env, paths, calls, bodies, replies, go, install, installed, tree }
@@ -120,25 +121,28 @@ test.skipIf(WINDOWS)('macOS에 새로 설치한다', async () => {
   expect(d.bodies[1]).toEqual({ code: 'ABCD2345' })
   const root = 'Library/Application Support/krill-cli'
   expect(Object.keys(d.tree()).sort()).toEqual([
-    '.agents/skills/krill-tickets/SKILL.md',
-    '.claude/skills/krill-tickets',
+    '.agents/skills/pitter-tickets/SKILL.md',
+    '.claude/skills/pitter-tickets',
     '.local/bin/krill',
+    '.local/bin/pitter',
     `${root}/connection.json`,
     `${root}/current`,
     `${root}/versions/${V1}/krill.mjs`,
-    `${root}/versions/${V1}/skills/krill-tickets.md`,
+    `${root}/versions/${V1}/skills/pitter-tickets.md`,
   ])
   expect(JSON.parse(readFileSync(d.paths.connection, 'utf8'))).toEqual({ v: 1, url: URL_, token: 'device-token' })
   expect(statSync(d.paths.connection).mode & 0o777).toBe(0o600)
-  expect(statSync(join(d.paths.bin, 'krill')).mode & 0o777).toBe(0o755)
-  expect(realpathSync(join(d.paths.claude, 'krill-tickets'))).toBe(realpathSync(join(d.paths.agents, 'krill-tickets')))
-  expect(readFileSync(join(d.paths.claude, 'krill-tickets/SKILL.md'), 'utf8')).toMatch(/^---\nname: krill-tickets\n/)
+  expect(statSync(join(d.paths.bin, 'pitter')).mode & 0o777).toBe(0o755)
+  expect(realpathSync(join(d.paths.claude, 'pitter-tickets'))).toBe(
+    realpathSync(join(d.paths.agents, 'pitter-tickets')),
+  )
+  expect(readFileSync(join(d.paths.claude, 'pitter-tickets/SKILL.md'), 'utf8')).toMatch(/^---\nname: pitter-tickets\n/)
   expect(r.out + r.err).not.toMatch(/device-token|ABCD2345/)
   expect(r.out).toContain('PATH')
 
   // 설치한 실행 파일이 부르는 쪽 환경에 흔들리지 않고 인자·표준 입력·종료 코드를 넘긴다.
   const odd = ['a b', '', '$x "q"', '한글', '-', 'fail']
-  const ran = spawnSync(join(d.paths.bin, 'krill'), odd, {
+  const ran = spawnSync(join(d.paths.bin, 'pitter'), odd, {
     input: '본문',
     env: { ...process.env, NODE_OPTIONS: '--bad' },
   })
@@ -152,28 +156,33 @@ test.skipIf(WINDOWS)('macOS에 새로 설치한다', async () => {
   expect(ran.status).toBe(3)
 })
 
-test('Windows에는 실행 파일 셋과 스킬 사본을 둔다', async () => {
+test('Windows에는 이름마다 실행 파일 셋과 스킬 사본을 둔다', async () => {
   const d = device('win32')
   expect((await d.install()).code).toBe(0)
   const tree = d.tree()
   const root = 'AppData/Local/krill/cli'
   expect(Object.keys(tree).sort()).toEqual(
     [
-      '.agents/skills/krill-tickets/SKILL.md',
-      '.claude/skills/krill-tickets/SKILL.md',
+      '.agents/skills/pitter-tickets/SKILL.md',
+      '.claude/skills/pitter-tickets/SKILL.md',
       '.local/bin/krill',
       '.local/bin/krill.cmd',
       '.local/bin/krill.ps1',
+      '.local/bin/pitter',
+      '.local/bin/pitter.cmd',
+      '.local/bin/pitter.ps1',
       `${root}/connection.json`,
       `${root}/current`,
       `${root}/versions/${V1}/krill.mjs`,
-      `${root}/versions/${V1}/skills/krill-tickets.md`,
+      `${root}/versions/${V1}/skills/pitter-tickets.md`,
     ].sort(),
   )
   // PowerShell 5.1은 BOM이 없으면 한글을 깨뜨리고, cmd는 ASCII와 CRLF만 안전하다.
-  expect(tree['.local/bin/krill.ps1']).toMatch(/^\uFEFF/)
-  expect(tree['.local/bin/krill.cmd']).not.toMatch(/[^\r]\n/)
-  expect(tree['.local/bin/krill']).not.toContain('\r')
+  for (const name of ['pitter', 'krill']) {
+    expect(tree[`.local/bin/${name}.ps1`]).toMatch(/^\uFEFF/)
+    expect(tree[`.local/bin/${name}.cmd`]).not.toMatch(/[^\r]\n/)
+    expect(tree[`.local/bin/${name}`]).not.toContain('\r')
+  }
 })
 
 test.skipIf(WINDOWS)('Git Bash용 실행 파일은 파일 인자만 Windows 경로로 바꾼다', async () => {
@@ -184,7 +193,7 @@ test.skipIf(WINDOWS)('Git Bash용 실행 파일은 파일 인자만 Windows 경�
   writeFileSync(join(tools, 'cygpath'), '#!/bin/sh\nprintf "C:%s" "$2"\n')
   chmodSync(join(tools, 'cygpath'), 0o755)
   const argv = ['send', '/not/a/path', '--body-file', '/tmp/a b', '--file=/tmp/c', '--body-file', '-', '--file', 'rel']
-  const ran = spawnSync('sh', [join(d.paths.bin, 'krill'), ...argv], {
+  const ran = spawnSync('sh', [join(d.paths.bin, 'pitter'), ...argv], {
     input: '글',
     env: { ...process.env, LOCALAPPDATA: d.env.LOCALAPPDATA, PATH: `${tools}:${process.env.PATH}` },
   })
@@ -202,14 +211,14 @@ test.runIf(WINDOWS)(
     const d = device('win32', {}, electron())
     expect(await d.install()).toMatchObject({ code: 0 })
     const env = { ...process.env, LOCALAPPDATA: d.env.LOCALAPPDATA }
-    const cmd = execFileSync('cmd.exe', ['/d', '/c', join(d.paths.bin, 'krill.cmd'), 'one', 'two'], { env })
+    const cmd = execFileSync('cmd.exe', ['/d', '/c', join(d.paths.bin, 'pitter.cmd'), 'one', 'two'], { env })
     expect(JSON.parse(cmd.toString())).toMatchObject({ args: ['one', 'two'], node: '1' })
-    const file = join(d.paths.bin, 'krill.cmd')
+    const file = join(d.paths.bin, 'pitter.cmd')
     expect(spawnSync('cmd.exe', ['/d', '/c', file, 'fail'], { env }).status).toBe(3)
     // update가 자기 파일을 바꿔도 cmd가 새 내용을 이어 읽지 않는다.
     // 공백이 든 경로가 둘이면 cmd가 따옴표를 벗기므로 바꿀 파일은 환경 변수로 알린다.
     const original = readFileSync(file)
-    const swap = { ...env, KRILL_TEST_SWAP: file }
+    const swap = { ...env, PITTER_TEST_SWAP: file }
     for (const [extra, status] of [
       [[], 0],
       [['fail'], 3],
@@ -221,7 +230,7 @@ test.runIf(WINDOWS)(
     // 글자로 받지 않으면 PowerShell이 자기 진행 표시를 XML로 표준 오류에 섞는다(-OutputFormat Text).
     const script = `$ProgressPreference = 'SilentlyContinue'
 $OutputEncoding = [Text.Encoding]::ASCII
-'한글' | & '${join(d.paths.bin, 'krill.ps1')}' 'q"q' '' 'a b' '-' 'fail'
+'한글' | & '${join(d.paths.bin, 'pitter.ps1')}' 'q"q' '' 'a b' '-' 'fail'
 "$LASTEXITCODE $($env:ELECTRON_RUN_AS_NODE) $($OutputEncoding.WebName)"`
     const ps = spawnSync(
       'powershell.exe',
@@ -253,21 +262,21 @@ test.each<[string, (d: ReturnType<typeof device>) => void]>([
     '실행 파일',
     (d) => {
       mkdirSync(d.paths.bin, { recursive: true })
-      writeFileSync(join(d.paths.bin, 'krill'), '#!/bin/sh\necho 남의 것\n')
+      writeFileSync(join(d.paths.bin, 'pitter'), '#!/bin/sh\necho 남의 것\n')
     },
   ],
   [
     '스킬 폴더',
     (d) => {
-      mkdirSync(join(d.paths.agents, 'krill-tickets'), { recursive: true })
-      writeFileSync(join(d.paths.agents, 'krill-tickets/SKILL.md'), '남의 스킬')
+      mkdirSync(join(d.paths.agents, 'pitter-tickets'), { recursive: true })
+      writeFileSync(join(d.paths.agents, 'pitter-tickets/SKILL.md'), '남의 스킬')
     },
   ],
   [
     'Claude 스킬 폴더',
     (d) => {
-      mkdirSync(join(d.paths.claude, 'krill-tickets'), { recursive: true })
-      writeFileSync(join(d.paths.claude, 'krill-tickets/notes.md'), '남의 메모')
+      mkdirSync(join(d.paths.claude, 'pitter-tickets'), { recursive: true })
+      writeFileSync(join(d.paths.claude, 'pitter-tickets/notes.md'), '남의 메모')
     },
   ],
 ])('남의 %s이 있으면 등록도 하지 않고 멈춘다', async (_name, put) => {
@@ -286,9 +295,9 @@ test.each<[string, (d: ReturnType<typeof device>) => void]>([
 test.skipIf(WINDOWS)('Pitter 앱이 건 링크는 남의 것이다', async () => {
   const d = device()
   mkdirSync(d.paths.bin, { recursive: true })
-  symlinkSync('/nonexistent/krill.app/krill', join(d.paths.bin, 'krill'))
+  symlinkSync('/nonexistent/Pitter.app/pitter', join(d.paths.bin, 'pitter'))
   expect((await d.install()).code).toBe(1)
-  expect(lstatSync(join(d.paths.bin, 'krill')).isSymbolicLink()).toBe(true)
+  expect(lstatSync(join(d.paths.bin, 'pitter')).isSymbolicLink()).toBe(true)
 })
 
 test.skipIf(WINDOWS)('Claude 스킬 폴더가 공용 폴더의 링크여도 설치한다', async () => {
@@ -297,7 +306,7 @@ test.skipIf(WINDOWS)('Claude 스킬 폴더가 공용 폴더의 링크여도 설�
   mkdirSync(dirname(d.paths.claude), { recursive: true })
   symlinkSync(d.paths.agents, d.paths.claude)
   for (let i = 0; i < 2; i++) expect((await d.install()).code).toBe(0)
-  expect(readFileSync(join(d.paths.claude, 'krill-tickets/SKILL.md'), 'utf8')).toContain('안내')
+  expect(readFileSync(join(d.paths.claude, 'pitter-tickets/SKILL.md'), 'utf8')).toContain('안내')
 })
 
 test('코드가 틀리면 아무것도 바꾸지 않는다', async () => {
@@ -315,7 +324,7 @@ test('등록한 뒤 쓰지 못하면 새 코드로 다시 설치하게 한다', 
   expect(r.code).toBe(1)
   expect(r.err).toContain('등록은 됐지만 설치하지 못했다')
   expect(r.err).toContain('새 코드로 다시 설치한다')
-  expect(existsSync(join(d.paths.bin, 'krill'))).toBe(false)
+  expect(existsSync(join(d.paths.bin, 'pitter'))).toBe(false)
 })
 
 test.each(['../evil.mjs', '/etc/x', 'stubs/../../x/SKILL.md', 'skills/a\\..\\b.md', 'C:/x.md'])(
@@ -342,17 +351,67 @@ test('update는 접속 정보를 두고 명령과 스킬만 바꾼다', async ()
     d.replies['/bundle'] = () =>
       reply({
         version,
-        files: { ...files, 'krill.mjs': `// ${version}`, 'stubs/krill-tickets/SKILL.md': `새 안내 ${version}` },
+        files: { ...files, 'krill.mjs': `// ${version}`, 'stubs/pitter-tickets/SKILL.md': `새 안내 ${version}` },
       })
     expect(await d.go('update')).toMatchObject({ code: 0, err: '' })
     expect(readFileSync(join(d.paths.dir, 'current'), 'utf8')).toBe(version)
     expect(readFileSync(join(d.paths.dir, 'versions', version, 'krill.mjs'), 'utf8')).toBe(`// ${version}`)
-    expect(readFileSync(join(d.paths.agents, 'krill-tickets/SKILL.md'), 'utf8')).toContain(`새 안내 ${version}`)
+    expect(readFileSync(join(d.paths.agents, 'pitter-tickets/SKILL.md'), 'utf8')).toContain(`새 안내 ${version}`)
   }
   expect(readFileSync(d.paths.connection, 'utf8')).toBe(before)
   expect(d.calls).not.toContain('POST /claim')
   // 지금 것과 바로 앞 것만 남긴다.
   expect(readdirSync(join(d.paths.dir, 'versions')).sort()).toEqual(['3'.repeat(16), '4'.repeat(16)])
+})
+
+/** 이름을 바꾸기 전의 명령이 새 묶음을 받은 상태. 본문만 새것이고 pitter 실행 파일은 없다. */
+const beforeRename = async (platform: 'darwin' | 'win32' = 'darwin') => {
+  const d = device(platform)
+  await d.installed()
+  d.env.KRILL_CONNECTION = d.env.PITTER_CONNECTION
+  delete d.env.PITTER_CONNECTION
+  for (const name of readdirSync(d.paths.bin)) if (name.startsWith('pitter')) rmSync(join(d.paths.bin, name))
+  const body = '안내\n\n<!-- Managed by krill install. Changes are lost on krill update. -->\n'
+  mkdirSync(join(d.paths.agents, 'krill-tickets'), { recursive: true })
+  writeFileSync(join(d.paths.agents, 'krill-tickets/SKILL.md'), body)
+  if (platform === 'win32') {
+    mkdirSync(join(d.paths.claude, 'krill-tickets'), { recursive: true })
+    writeFileSync(join(d.paths.claude, 'krill-tickets/SKILL.md'), body)
+  } else symlinkSync(join(d.paths.agents, 'krill-tickets'), join(d.paths.claude, 'krill-tickets'))
+  return d
+}
+
+test.each(WINDOWS ? (['win32'] as const) : (['darwin', 'win32'] as const))(
+  '%s에서 옛 이름의 명령으로 update하면 새 이름도 놓고 옛 스킬을 치운다',
+  async (platform) => {
+    const d = await beforeRename(platform)
+    const old = Object.entries(d.tree()).filter(([f]) => f.startsWith('.local/bin/krill'))
+    expect((await d.go('update')).out).toContain('pitter로 바뀌었다')
+    const tree = d.tree()
+    expect(Object.keys(tree)).toContain('.local/bin/pitter')
+    expect(Object.keys(tree).filter((f) => f.includes('krill-tickets'))).toEqual([])
+    expect(Object.keys(tree)).toContain('.agents/skills/pitter-tickets/SKILL.md')
+    // 실행 중인 krill.cmd는 바꿔 끼울 수 없으므로 옛 실행 파일은 그대로여야 한다.
+    expect(old.length).toBeGreaterThan(0)
+    expect(old.every(([, body]) => /Managed by krill install/.test(body) && /KRILL_CONNECTION/.test(body))).toBe(true)
+    for (const [f, body] of old) expect(tree[f]).toBe(body)
+    expect((await d.go('update')).out).toBe('이미 최신 버전이다.\n')
+  },
+)
+
+test('사용자가 만든 옛 이름의 스킬은 지우지 않는다', async () => {
+  const d = await beforeRename()
+  writeFileSync(join(d.paths.agents, 'krill-tickets/SKILL.md'), '내가 쓴 스킬')
+  expect((await d.go('update')).code).toBe(0)
+  expect(readFileSync(join(d.paths.agents, 'krill-tickets/SKILL.md'), 'utf8')).toBe('내가 쓴 스킬')
+})
+
+test('pitter 실행 파일이 없으면 한 번 더 update하라고 알린다', async () => {
+  const d = await beforeRename()
+  d.replies['/cli/v1/hosts'] = () => reply({ hosts: [] })
+  expect((await d.go('host', 'list')).err).toContain('krill update 를 한 번 더 실행한다')
+  await d.go('update')
+  expect((await d.go('host', 'list')).err).toBe('')
 })
 
 test('update가 중간에 실패해도 앞 버전이 실행된다', async () => {
@@ -383,7 +442,7 @@ test('맥북의 버전이 다르면 표준 오류로만 한 번 알린다', asyn
   d.replies['/cli/v1/tickets'] = () => reply({ tickets: [] }, 200, V2)
   const r = await d.go('ticket', 'list', '--json')
   expect(r.out).toBe('{"tickets":[]}\n')
-  expect(r.err.match(/krill update/g)).toHaveLength(1)
+  expect(r.err.match(/pitter update/g)).toHaveLength(1)
   let n = 0
   const wait = { hostId: 'h1', host: 'mac', requestId: REQUEST }
   d.replies[`/cli/v1/requests/${REQUEST}/wait`] = () =>
@@ -398,7 +457,7 @@ test('맥북의 버전이 다르면 표준 오류로만 한 번 알린다', asyn
     )
   const long = await d.go('session', 'wait', REQUEST, '--timeout', '600')
   expect(n).toBe(2)
-  expect(long.err.match(/krill update/g)).toHaveLength(1)
+  expect(long.err.match(/pitter update/g)).toHaveLength(1)
 })
 
 const fails = (e: Error) => () => Promise.reject(e)
@@ -442,7 +501,7 @@ test('접속 정보가 없거나 https가 아니면 다시 설치하게 한다',
   expect(r.code).toBe(1)
   expect(r.err).toContain('다시 설치한다')
   expect(r.err).not.toContain('device-token')
-  d.env.KRILL_CONNECTION = join(d.home, 'none.json')
+  d.env.PITTER_CONNECTION = join(d.home, 'none.json')
   expect((await d.go('ticket', 'list')).err).toContain('다시 설치한다')
   expect(d.calls).toEqual([])
 })
@@ -506,11 +565,11 @@ test.runIf(WINDOWS)(
             `function Get-ExecutionPolicy { param([switch]$List) [pscustomobject]@{ Scope = 'Process'; ExecutionPolicy = 'Bypass' }, [pscustomobject]@{ Scope = 'LocalMachine'; ExecutionPolicy = '${policy}' } }
 function Invoke-WebRequest { [Console]::Error.WriteLine('DOWNLOAD'); throw 'stop' }
 function Test-Path { $true }
-& ([scriptblock]::Create([IO.File]::ReadAllText($env:KRILL_TEST_SCRIPT))) CODE`,
+& ([scriptblock]::Create([IO.File]::ReadAllText($env:PITTER_TEST_SCRIPT))) CODE`,
             'utf16le',
           ).toString('base64'),
         ],
-        { env: { ...process.env, KRILL_TEST_SCRIPT: join(d, 'install.ps1') } },
+        { env: { ...process.env, PITTER_TEST_SCRIPT: join(d, 'install.ps1') } },
       ).stderr.toString()
     const d = mkdtempSync(join(tmpdir(), 'krill-ps-'))
     writeFileSync(join(d, 'install.ps1'), install)

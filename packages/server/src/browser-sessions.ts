@@ -50,7 +50,7 @@ export class BrowserSessions {
       await this.opts.send(
         to.hostId,
         to.sessionId,
-        `[krill] 사용자가 브라우저 공간 "${flat(s.name)}"(${s.id})${what}. krill browser wait ${s.id}로 결과를 듣고 하던 일을 이어서 합니다.`,
+        `[pitter] 사용자가 브라우저 공간 "${flat(s.name)}"(${s.id})${what}. pitter browser wait ${s.id}로 결과를 듣고 하던 일을 이어서 합니다.`,
         randomUUID(),
       )
     } catch (e) {

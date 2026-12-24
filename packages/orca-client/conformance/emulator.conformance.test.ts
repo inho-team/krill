@@ -7,8 +7,8 @@ import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 
 // 시험용 시뮬레이터는 이 프로세스가 simctl로 직접 만들 수 있는 기기(macbook)에서만 쓴다.
 // 원격 기기(macmini 등)는 simctl을 쓸 수 없어 krill-conf-sim- 접두어 기기가 이미 있을 때만 시험한다.
-const hostName = process.env.KRILL_CONFORMANCE_HOST
-if (!hostName) throw new Error('KRILL_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+const hostName = process.env.PITTER_CONFORMANCE_HOST
+if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
 const local = hostName === 'macbook'
 const PREFIX = 'krill-conf-sim-'
 

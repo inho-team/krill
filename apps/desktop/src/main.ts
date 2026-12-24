@@ -50,11 +50,14 @@ import { createTray, type TrayHost } from './tray.js'
 import { loadState, MIN_SIZE, restoreState, saveState } from './window-state.js'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
+// 옛 이름의 환경 변수도 받는다. 못 읽으면 격리해 띄운 앱이 설치본의 데이터를 연다.
+for (const [k, v] of Object.entries(process.env))
+  if (k.startsWith('KRILL_')) process.env[`PITTER_${k.slice('KRILL_'.length)}`] ??= v
 // 시험은 임시 사용자 데이터 폴더를 쓴다(설치본 데이터를 건드리지 않음).
-if (process.env.KRILL_USER_DATA) app.setPath('userData', process.env.KRILL_USER_DATA)
-const hidden = process.env.KRILL_TEST_HIDDEN === '1'
+if (process.env.PITTER_USER_DATA) app.setPath('userData', process.env.PITTER_USER_DATA)
+const hidden = process.env.PITTER_TEST_HIDDEN === '1'
 // macOS의 safeStorage는 앱 이름으로 키체인 항목을 고른다. 별도 시험 빌드는 설치본의 키를 열지 않는다.
-const isolatedMacBuild = process.platform === 'darwin' && app.isPackaged && process.env.KRILL_USER_DATA
+const isolatedMacBuild = process.platform === 'darwin' && app.isPackaged && process.env.PITTER_USER_DATA
 // 사용자 데이터 폴더와 키체인 항목은 앱 이름을 따른다. 쓰던 설정과 로그인을 잇도록 내부 이름은 krill로 둔다.
 app.setName(isolatedMacBuild ? basename(process.execPath) : 'krill')
 app.setAboutPanelOptions({ applicationName: APP_TITLE })
@@ -81,7 +84,7 @@ const connectPage = (q?: Record<string, string>) => {
   for (const [k, v] of Object.entries(q ?? {})) u.searchParams.set(k, v)
   return u.toString()
 }
-const testCipher = Number(process.env.KRILL_TEST_CIPHER ?? 0)
+const testCipher = Number(process.env.PITTER_TEST_CIPHER ?? 0)
 /**
  * 내 로그인을 암호화하는 키는 키체인에 krill 전용으로 둔다. 설치한 앱에서만 쓴다.
  * 개발 실행이 같은 이름의 키를 만들면 설치한 앱이 그 키를 열 때마다 확인 창이 뜬다.
@@ -271,7 +274,7 @@ void app.whenReady().then(async () => {
       open: (url) => shell.openExternal(url),
       credentials: async () => {
         const file =
-          process.env.KRILL_GOOGLE_CLIENT_FILE ??
+          process.env.PITTER_GOOGLE_CLIENT_FILE ??
           (
             await dialog.showOpenDialog({
               title: ko()
@@ -346,9 +349,9 @@ void app.whenReady().then(async () => {
   showWindow()
 })
 
-/** 원격 모드 시작: 저장한 주소(또는 시험용 KRILL_REMOTE_URL)로 창을 연다. */
+/** 원격 모드 시작: 저장한 주소(또는 시험용 PITTER_REMOTE_URL)로 창을 연다. */
 function startRemote(update?: () => void): void {
-  const preset = process.env.KRILL_REMOTE_URL ? normalizeServerUrl(process.env.KRILL_REMOTE_URL) : undefined
+  const preset = process.env.PITTER_REMOTE_URL ? normalizeServerUrl(process.env.PITTER_REMOTE_URL) : undefined
   remoteUrl = preset && 'url' in preset ? preset.url : loadRemote(remoteFile())
   // 연결 화면 IPC는 앱에 든 연결 화면에서 온 것만 받는다.
   const fromConnect = (e: Electron.IpcMainInvokeEvent) => isFileOf(e.senderFrame?.url, connectPage())

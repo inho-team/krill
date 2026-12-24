@@ -42,7 +42,7 @@ beforeAll(async () => {
   userData = mkdtempSync(join(tmpdir(), 'krill-phone-test-'))
   app = await electron.launch({
     args: [main],
-    env: { ...process.env, KRILL_USER_DATA: userData, KRILL_TEST_HIDDEN: '1' },
+    env: { ...process.env, PITTER_USER_DATA: userData, PITTER_TEST_HIDDEN: '1' },
   })
   // 듣는 쪽이 없으면 Playwright가 경고 창을 먼저 닫는다.
   app.context().on('dialog', () => {})
@@ -354,7 +354,7 @@ test('폰 화면만으로 부탁받은 로그인을 마치고 돌려주고, 기�
     await browser.close()
   }
 }, 60_000)
-/** 눈으로 볼 때만 KRILL_SHOTS에 폴더를 준다. */
+/** 눈으로 볼 때만 PITTER_SHOTS에 폴더를 준다. */
 async function shot(p: Page, name: string) {
-  if (process.env.KRILL_SHOTS) await p.screenshot({ path: join(process.env.KRILL_SHOTS, `${name}.png`) })
+  if (process.env.PITTER_SHOTS) await p.screenshot({ path: join(process.env.PITTER_SHOTS, `${name}.png`) })
 }

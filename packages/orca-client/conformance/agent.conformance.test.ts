@@ -23,11 +23,11 @@ import { destroyScratchWorktrees, prepareScratchWorktree } from './scratch.js'
 // 실제 orca 에이전트(Claude Code)로 세션 생성·이어 보내기·정지·승인·모델 목록을 확인한다.
 // 사용자 계정 토큰을 쓰므로 답이 짧게 끝나는 프롬프트만 쓴다. 만든 세션은 끝나면 모두 닫는다.
 
-const hostName = process.env.KRILL_CONFORMANCE_HOST
-if (!hostName) throw new Error('KRILL_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+const hostName = process.env.PITTER_CONFORMANCE_HOST
+if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
 
 // 기기에 따라 로그인한 에이전트가 다르다(파일서버는 Claude 미로그인). 기본은 claude.
-const AGENT = process.env.KRILL_CONFORMANCE_AGENT ?? 'claude'
+const AGENT = process.env.PITTER_CONFORMANCE_AGENT ?? 'claude'
 let conn: OrcaConnection
 let worktreeId: string
 let caps: readonly string[] = []

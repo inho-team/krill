@@ -5,8 +5,8 @@ import { openTunnel, TunnelOpenError, type OrcaConnection, type OrcaTunnel } fro
 import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 
 // 에코 서버는 이 시험 프로세스가 연다. 호스트가 같은 기기(macbook)일 때만 터널로 닿는다.
-const hostName = process.env.KRILL_CONFORMANCE_HOST
-if (!hostName) throw new Error('KRILL_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+const hostName = process.env.PITTER_CONFORMANCE_HOST
+if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
 const sameMachine = hostName === 'macbook'
 if (!sameMachine)
   console.log(

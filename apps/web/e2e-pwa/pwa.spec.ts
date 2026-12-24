@@ -37,10 +37,10 @@ test('offline reload serves cached shell and never caches api', async ({ page, c
   await context.setOffline(false)
 })
 
-test('only one krill cache remains', async ({ page }) => {
+test('only one cache remains', async ({ page }) => {
   await page.route('**/api/**', (r) => r.fulfill({ status: 401, body: '{}' }))
   await page.goto('/?lang=en')
   await controlled(page)
   const keys = await page.evaluate(() => caches.keys())
-  expect(keys.filter((k) => k.startsWith('krill-'))).toHaveLength(1)
+  expect(keys.filter((k) => /^(pitter|krill)-/.test(k))).toHaveLength(1)
 })

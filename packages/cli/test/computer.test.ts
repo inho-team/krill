@@ -142,7 +142,7 @@ test('허용을 100초까지 이어 기다리고, 답이 없으면 3으로 끝�
     replies: [waiting, () => ({ ...at, running: false, state: 'allowed' })],
   })
   expect(ok.code).toBe(0)
-  expect(ok.out()).toContain('krill computer open')
+  expect(ok.out()).toContain('pitter computer open')
 })
 
 test('--front는 이유를 보내고, 답을 기다리다 같은 동작을 이어 부탁한다', async () => {
@@ -180,7 +180,7 @@ test('결과를 셋으로 나눠 말하고, 확인하지 못한 것을 성공으
 
   const lost = await go(`click ${A} --element 1`, { fail: netError('ECONNRESET') })
   expect(lost.code).toBe(1)
-  expect(lost.err()).toContain('다시 보내지 말고 krill computer read')
+  expect(lost.err()).toContain('다시 보내지 말고 pitter computer read')
 })
 
 test('기다리던 것이 나타나지 않으면 1, 나눠 묻는 동안 나타나면 0', async () => {

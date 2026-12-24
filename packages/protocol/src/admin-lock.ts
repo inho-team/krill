@@ -1,9 +1,9 @@
 import * as z from 'zod'
 
 /** 잠금 해제 토큰을 보내는 머리글. */
-export const UNLOCK_HEADER = 'x-krill-unlock'
+export const UNLOCK_HEADER = 'x-pitter-unlock'
 /** 값이 1이면, 이 요청으로 자기 접속이 끊겨도 좋다고 사용자가 확인했다. */
-export const CUT_HEADER = 'x-krill-cut'
+export const CUT_HEADER = 'x-pitter-cut'
 
 /** 한 번 풀면 이어지는 시간. */
 export const UNLOCK_MS = 10 * 60_000

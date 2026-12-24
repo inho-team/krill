@@ -14,7 +14,7 @@ const strong = { ...wide, background: 'var(--accent)', color: '#1A1408', fontWei
 /** 세로로 놓는 단추. */
 const tall = { flex: 'none' } as const
 /** 이 기기에서 Face ID·지문 권유를 거절했다. */
-const DECLINED = 'krill.passkey-declined'
+const DECLINED = 'pitter.passkey-declined'
 
 type Props = { unlock: PitterClient['unlock']; deviceName: string }
 

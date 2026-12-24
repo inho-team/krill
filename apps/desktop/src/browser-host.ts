@@ -68,7 +68,7 @@ function markDownloaded(path: string): void {
   if (process.platform !== 'darwin') return
   const value = `0081;${Math.floor(Date.now() / 1000).toString(16)};Pitter;`
   execFile('/usr/bin/xattr', ['-w', 'com.apple.quarantine', value, path], (e) => {
-    if (e) console.error('[krill] 받은 파일에 격리 표시를 남기지 못했다')
+    if (e) console.error('[pitter] 받은 파일에 격리 표시를 남기지 못했다')
   })
 }
 
@@ -301,7 +301,7 @@ export function createBrowserHost(opts: {
     const known = sessions.get(spaceId)
     if (known) return known.ses
     // `persist:`가 없으면 메모리에만 둔다. 내 로그인은 login이 암호화해 따로 저장한다(설계 7.4절).
-    const ses = session.fromPartition(`krill-browser-${spaceId}`)
+    const ses = session.fromPartition(`pitter-browser-${spaceId}`)
     const items = new Set<DownloadItem>()
     sessions.set(spaceId, { ses, items })
     // Chrome처럼 꾸미지 않고 앱 이름만 뺀다.

@@ -1,7 +1,13 @@
 import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo, Socket } from 'node:net'
 import { getRequestListener } from '@hono/node-server'
-import { CLI_VERSION_HEADER, type ApiError, type CliClaimed, type CliInstall } from '@pitter/protocol'
+import {
+  CLI_VERSION_HEADER,
+  OLD_CLI_VERSION_HEADER,
+  type ApiError,
+  type CliClaimed,
+  type CliInstall,
+} from '@pitter/protocol'
 import { Hono, type Context } from 'hono'
 import * as z from 'zod'
 import { createCliRoutes, type CliServices } from './cli-access.js'
@@ -183,13 +189,14 @@ export class CliRemote {
     app.use('*', async (c, next) => {
       await next()
       c.header(CLI_VERSION_HEADER, files.bundle.version)
+      c.header(OLD_CLI_VERSION_HEADER, files.bundle.version)
     })
     const text = (path: string, body: string) =>
       app.get(path, (c) => c.body(body, 200, { 'content-type': 'text/plain; charset=utf-8' }))
     // 주소는 요청 머리글이 아니라 Tailscale이 알려 준 것만 쓴다.
-    text('/install.sh', files.sh.replaceAll('__KRILL_URL__', url))
-    text('/install.ps1', files.ps1.replaceAll('__KRILL_URL__', url))
-    text('/krill.mjs', files.bundle.files['krill.mjs']!)
+    text('/install.sh', files.sh.replaceAll('__PITTER_URL__', url))
+    text('/install.ps1', files.ps1.replaceAll('__PITTER_URL__', url))
+    text('/pitter.mjs', files.bundle.files['krill.mjs']!)
     app.get('/bundle', (c) => c.json(files.bundle))
     app.post('/claim', async (c) => {
       const body = z.object({ code: z.string() }).safeParse(await c.req.json().catch(() => null))

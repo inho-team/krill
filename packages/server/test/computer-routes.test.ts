@@ -82,7 +82,7 @@ test('모르는 값은 400, 허용이 없으면 403', async () => {
   expect((await t.call('local', '/computer/apps', {})).status).toBe(400)
   const r = await t.call('local', '/computer/read', { me: 's1', app: 'Numbers', shot: false })
   expect(r).toMatchObject({ status: 403, body: { code: 'forbidden' } })
-  expect(r.body.message).toContain('krill computer use')
+  expect(r.body.message).toContain('pitter computer use')
 })
 
 let close: (() => Promise<void>) | undefined

@@ -324,7 +324,7 @@ export function createWsHandler(opts: WsOptions) {
               agent: 'codex',
               model: 'gpt-6.2-sol',
               effort: 'high',
-              text: instructions + '\n\n[Krill 사용자 요청]\n' + a.text,
+              text: instructions + '\n\n[Pitter 사용자 요청]\n' + a.text,
               ...(a.permissionMode ? { permissionMode: a.permissionMode } : {}),
             }
             const { sessionId, fence } = await startSession(opts.deps, target, first, opts.files.take(a.files))

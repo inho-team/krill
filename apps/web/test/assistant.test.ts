@@ -35,5 +35,14 @@ test('비서는 선택한 스페이스와 분리된 메인 탭 하나를 유지�
 })
 
 test.each(['Pitter', 'Krill'])('%s 이름으로 저장된 비서 대화에서 내 요청만 보인다', (name) => {
-  expect(visibleRequest(`당신은 ${name}의 개인 비서입니다. 안내\n\n[Krill 사용자 요청]\n오늘 할 일`)).toBe('오늘 할 일')
+  expect(visibleRequest(`당신은 ${name}의 개인 비서입니다. 안내\n\n[Pitter 사용자 요청]\n오늘 할 일`)).toBe(
+    '오늘 할 일',
+  )
+})
+
+test('이름을 바꾸기 전에 보낸 요청도 사용자의 글만 보인다', () => {
+  const scoped = '[Krill 작업 대상 JSON]\n{"hostId":"h"}\n[Krill 사용자 요청]\n확인해 줘'
+  expect(visibleRequest(scoped)).toBe('확인해 줘')
+  expect(visibleRequest(`당신은 Krill의 개인 비서입니다. 안내\n\n[Krill 사용자 요청]\n${scoped}`)).toBe('확인해 줘')
+  expect(visibleRequest('[Krill 사용자 요청]이라는 글')).toBe('[Krill 사용자 요청]이라는 글')
 })

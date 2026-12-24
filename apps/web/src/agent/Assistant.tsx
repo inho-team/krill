@@ -6,8 +6,10 @@ import { Avatar } from '../chrome/AgentsPanel.js'
 export type Target = WorktreeRef & { sessionId?: string }
 // 저장된 옛 대화도 읽도록 이름을 바꾸기 전 문장과 표지를 함께 받는다.
 const INTROS = ['당신은 Pitter의 개인 비서입니다.', '당신은 Krill의 개인 비서입니다.']
-const request = '\n[Krill 사용자 요청]\n'
-const scope = '[Krill 작업 대상 JSON]\n'
+const request = '\n[Pitter 사용자 요청]\n'
+const scope = '[Pitter 작업 대상 JSON]\n'
+const renamed = (text: string) =>
+  text.replace('[Krill 작업 대상 JSON]\n', scope).replace('\n[Krill 사용자 요청]\n', request)
 export function assistantMessage(text: string, target?: Target) {
   if (!target) return text
   return (
@@ -18,8 +20,9 @@ export function assistantMessage(text: string, target?: Target) {
   )
 }
 export function visibleRequest(text: string) {
-  if (INTROS.some((s) => text.startsWith(s)) && text.includes(request))
-    text = text.slice(text.indexOf(request) + request.length)
+  const ours = INTROS.some((s) => text.startsWith(s))
+  if (ours || text.startsWith('[Krill 작업 대상 JSON]\n')) text = renamed(text)
+  if (ours && text.includes(request)) text = renamed(text.slice(text.indexOf(request) + request.length))
   if (text.startsWith(scope) && text.includes(request)) return text.slice(text.indexOf(request) + request.length)
   return text
 }

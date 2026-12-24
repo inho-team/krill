@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test'
 import { E2E_URL } from './real-env.js'
 
 // 실제 서버 + 적합성 시험 기기의 orca. 팀·팀원은 시험 서버의 임시 저장소에만 쓰고,
-// 팀원 세션은 시험 워크트리에서만 만들고 끝에 닫는다(KRILL_E2E_AGENT=1).
-test.skip(!process.env.KRILL_E2E_HOST || process.env.KRILL_E2E_AGENT !== '1', 'KRILL_E2E_AGENT=1이 없으면 건너뛴다')
+// 팀원 세션은 시험 워크트리에서만 만들고 끝에 닫는다(PITTER_E2E_AGENT=1).
+test.skip(!process.env.PITTER_E2E_HOST || process.env.PITTER_E2E_AGENT !== '1', 'PITTER_E2E_AGENT=1이 없으면 건너뛴다')
 test.describe.configure({ mode: 'serial' })
 
 let page: Page

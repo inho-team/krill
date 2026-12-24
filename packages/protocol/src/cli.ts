@@ -30,7 +30,9 @@ export const CliClaimed = z.object({ token: z.string().min(1), hostId: z.string(
 export type CliClaimed = z.infer<typeof CliClaimed>
 
 /** 다른 기기에 준 명령 묶음의 버전을 알리는 응답 머리글. */
-export const CLI_VERSION_HEADER = 'x-krill-cli'
+export const CLI_VERSION_HEADER = 'x-pitter-cli'
+/** 이름을 바꾸기 전에 설치한 명령이 읽는 머리글. 새 버전이 있다는 것을 알 수 있게 함께 보낸다. */
+export const OLD_CLI_VERSION_HEADER = 'x-krill-cli'
 
 /** 명령으로 만들 때 받는 값. 길이 제한은 화면(TicketInput)과 같다. */
 export const CliTicketCreate = TicketInput.pick({ title: true, body: true }).strict()
@@ -213,7 +215,7 @@ export const CliTerminal = z.object({
   repo: z.string().nullable(),
   workspace: z.string().nullable(),
   title: z.string().nullable(),
-  /** krill terminal create로 만들었다. 이런 터미널에만 입력하고 닫을 수 있다. */
+  /** pitter terminal create로 만들었다. 이런 터미널에만 입력하고 닫을 수 있다. */
   made: z.boolean(),
   /** 에이전트가 도는가. 확인하지 못했으면 null. */
   agent: z.boolean().nullable(),

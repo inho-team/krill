@@ -16,17 +16,17 @@ const OFF = ['serve', '--https=47844', 'off']
 function bundle() {
   const dir = mkdtempSync(join(tmpdir(), 'krill 묶음-'))
   mkdirSync(join(dir, 'skills'))
-  for (const s of ['krill-tickets', 'krill-browser']) mkdirSync(join(dir, 'stubs', s), { recursive: true })
+  for (const s of ['pitter-tickets', 'pitter-browser']) mkdirSync(join(dir, 'stubs', s), { recursive: true })
   for (const [f, s] of Object.entries({
-    'krill.mjs': '// 명령',
-    'krill.mjs.map': '{}',
+    'pitter.mjs': '// 명령',
+    'pitter.mjs.map': '{}',
     krill: '#!/bin/sh',
-    'skills/krill-tickets.md': '# 본문',
-    'skills/krill-browser.md': '# 브라우저',
-    'stubs/krill-tickets/SKILL.md': '안내',
-    'stubs/krill-browser/SKILL.md': '안내',
-    'install.sh': "url='__KRILL_URL__'",
-    'install.ps1': "$url = '__KRILL_URL__'",
+    'skills/pitter-tickets.md': '# 본문',
+    'skills/pitter-browser.md': '# 브라우저',
+    'stubs/pitter-tickets/SKILL.md': '안내',
+    'stubs/pitter-browser/SKILL.md': '안내',
+    'install.sh': "url='__PITTER_URL__'",
+    'install.ps1': "$url = '__PITTER_URL__'",
   }))
     writeFileSync(join(dir, f), s)
   return dir
@@ -77,7 +77,7 @@ async function start(
     })
     const text = await r.text()
     const json = text.startsWith('{') ? (JSON.parse(text) as Record<string, unknown>) : {}
-    return { status: r.status, text, json, version: r.headers.get('x-krill-cli') }
+    return { status: r.status, text, json, version: r.headers.get('x-pitter-cli') }
   }
   const ui = (method: string, path: string, body?: unknown) => ask(server.url, TOKEN, method, path, body)
   const serves = () => runs.filter((r) => r[0] === 'serve')
@@ -155,7 +155,7 @@ test('토큰은 저마다의 문에서만 통한다', async () => {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ code, name: 'iPhone' }),
   })
-  const phone = /krill_device=([^;]+)/.exec(paired.headers.get('set-cookie') ?? '')![1]!
+  const phone = /pitter_device=([^;]+)/.exec(paired.headers.get('set-cookie') ?? '')![1]!
   for (const bad of [undefined, local, TOKEN, phone])
     expect((await t.ask(base, bad, 'GET', '/cli/v1/hosts')).status).toBe(401)
   // 폰 코드로는 명령을 등록하지 못하고, 그 반대도 안 된다.
@@ -171,7 +171,7 @@ test('토큰은 저마다의 문에서만 통한다', async () => {
   expect((await t.ask(t.server.url, token, 'GET', '/api/v1/hosts')).status).toBe(401)
   for (const bad of [token, undefined])
     expect((await t.ask(ext, bad, 'POST', `/api/v1/hosts/${mini}/cli`)).status).toBe(401)
-  const cookie = { cookie: `krill_device=${phone}` }
+  const cookie = { cookie: `pitter_device=${phone}` }
   // 폰은 추가 잠금을 풀어야 명령을 관리한다.
   for (const method of ['POST', 'PATCH', 'DELETE'])
     expect((await fetch(`${ext}/api/v1/hosts/${mini}/cli`, { method, headers: cookie })).status).toBe(403)
@@ -184,7 +184,7 @@ test('설치 파일에는 주소만 들어가고, 묶음에는 명령과 스킬�
   for (const [path, text] of [
     ['/install.sh', `url='${URL47844}'`],
     ['/install.ps1', `$url = '${URL47844}'`],
-    ['/krill.mjs', '// 명령'],
+    ['/pitter.mjs', '// 명령'],
   ]) {
     const r = await fetch(`${base}${path}`, { headers: { 'x-forwarded-host': 'evil.example' } })
     expect(r.headers.get('content-type')).toContain('charset=utf-8')
@@ -196,10 +196,12 @@ test('설치 파일에는 주소만 들어가고, 묶음에는 명령과 스킬�
   const b = r.json as unknown as CliBundle
   expect(b.version).toMatch(/^[0-9a-f]{16}$/)
   expect(r.version).toBe(b.version)
+  // 이름을 바꾸기 전에 설치한 명령은 이 이름과 이 머리글만 안다.
+  expect((await fetch(`${base}/bundle`)).headers.get('x-krill-cli')).toBe(b.version)
   expect(b.files).toEqual({
     'krill.mjs': '// 명령',
-    'skills/krill-tickets.md': '# 본문',
-    'stubs/krill-tickets/SKILL.md': '안내',
+    'skills/pitter-tickets.md': '# 본문',
+    'stubs/pitter-tickets/SKILL.md': '안내',
   })
 })
 

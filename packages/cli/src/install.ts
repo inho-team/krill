@@ -15,13 +15,17 @@ import { delimiter, dirname, join } from 'node:path'
 import { CliBundle, CliClaimed } from '@pitter/protocol'
 import { args, required, text, UsageError } from './args.js'
 import { CliError, remote, request } from './client.js'
-import { launchers, MARK } from './launchers.js'
+import { isMarked, launchers, MARK } from './launchers.js'
 import type { Io } from './run.js'
 
 // 다른 기기에 명령과 스킬을 놓는다(설계: krill-cli-remote). Windows에서 한글 경로에 죽는 rmSync·cpSync는 쓰지 않는다.
 
 const BUNDLE_MS = 30_000
-/** 묶음에 들 수 있는 파일. 이 밖의 이름은 쓰지 않는다. */
+/**
+ * 묶음에 들 수 있는 파일. 명령 본문의 이름은 krill.mjs로 둔다.
+ * 이름을 바꾸기 전에 설치한 명령이 이 이름만 받으므로, 바꾸면 그 기기는 update를 하지 못한다.
+ * 이 밖의 이름은 쓰지 않는다.
+ */
 const FILE = /^(krill\.mjs|skills\/[a-z0-9-]+\.md|stubs\/([a-z0-9-]+)\/SKILL\.md)$/
 const VERSION = /^[0-9a-f]{16}$/
 
@@ -57,8 +61,7 @@ const stat = (path: string) =>
     throw e
   })
 
-const ours = async (file: string) =>
-  (await stat(file))?.isFile() === true && (await readFile(file, 'utf8')).includes(MARK)
+const ours = async (file: string) => (await stat(file))?.isFile() === true && isMarked(await readFile(file, 'utf8'))
 
 /** 놓을 자리와 그 자리에 있는 남의 것. */
 async function plan(io: Io, b: CliBundle) {
@@ -141,9 +144,29 @@ async function place(io: Io, b: CliBundle, p: Plan, connection?: string): Promis
   // 부르고 있는 실행 파일은 열려 있어 Windows에서 바꿔 끼울 수 없다. 거의 바뀌지 않으므로 같으면 둔다.
   for (const [file, body] of p.bins)
     if ((await readFile(file, 'utf8').catch(() => undefined)) !== body) await put(file, body, 0o755)
+  for (const { name } of p.skills) await dropOld(paths, name)
   // 여기까지 다 놓인 뒤에 새 버전을 쓰기 시작한다.
   await put(current, b.version)
   await clean(join(paths.dir, 'versions'), [b.version, before]).catch(() => undefined)
+}
+
+/** 이름을 바꾸기 전의 스킬을 치운다. 남아 있으면 에이전트가 같은 일을 하는 스킬 둘을 본다. 우리가 만든 것만 지운다. */
+async function dropOld(paths: InstallPaths, name: string): Promise<void> {
+  const old = name.replace(/^pitter-/, 'krill-')
+  if (old === name) return
+  const agents = join(paths.agents, old)
+  const claude = join(paths.claude, old)
+  const drop = async (dir: string) => {
+    if ((await stat(dir))?.isDirectory() !== true || !(await ours(join(dir, 'SKILL.md')))) return
+    await unlink(join(dir, 'SKILL.md'))
+    // 사용자가 넣은 다른 파일이 있으면 폴더는 남는다.
+    await rmdir(dir).catch(() => undefined)
+  }
+  const linked = (await stat(claude))?.isSymbolicLink() === true
+  if (linked && (await ours(join(agents, 'SKILL.md'))) && (await realpath(claude)) === (await realpath(agents)))
+    await unlink(claude)
+  await drop(claude)
+  await drop(agents)
 }
 
 /** 지금 것과 바로 앞 것이 아닌 버전을 지운다. 앞 것은 아직 실행 중일 수 있다. */
@@ -178,9 +201,9 @@ export async function install(argv: string[], io: Io): Promise<0> {
   } catch (e) {
     throw new CliError(`등록은 됐지만 설치하지 못했다(${codeOf(e)}). Pitter 설정에서 받은 새 코드로 다시 설치한다.`)
   }
-  io.out(`설치함: krill 명령과 스킬 ${p.skills.length}개.\n`)
+  io.out(`설치함: pitter 명령과 스킬 ${p.skills.length}개.\n`)
   if (!(io.env.PATH ?? io.env.Path ?? '').split(delimiter).includes(p.paths.bin))
-    io.out(`${p.paths.bin} 이 PATH에 없다. PATH에 넣어야 krill 명령을 찾는다.\n`)
+    io.out(`${p.paths.bin} 이 PATH에 없다. PATH에 넣어야 pitter 명령을 찾는다.\n`)
   return 0
 }
 
@@ -191,11 +214,13 @@ export async function update(argv: string[], io: Io): Promise<0> {
   if (!at) throw new CliError('이 컴퓨터의 명령은 Pitter 앱에 들어 있어 앱과 함께 바뀐다.')
   const b = await bundle(io, at.url)
   const p = await checked(io, b)
+  const renamed = !(await stat(join(p.paths.bin, 'pitter')))
   try {
     await place(io, b, p)
   } catch (e) {
     throw new CliError(`새 버전으로 바꾸지 못했다(${codeOf(e)}). 앞 버전은 그대로 쓸 수 있다.`)
   }
-  io.out(at.version === b.version ? '이미 최신 버전이다.\n' : '새 버전으로 바꿨다.\n')
+  if (renamed) io.out('명령 이름이 pitter로 바뀌었다. krill 명령도 계속 쓸 수 있다.\n')
+  io.out(at.version === b.version && !renamed ? '이미 최신 버전이다.\n' : '새 버전으로 바꿨다.\n')
   return 0
 }

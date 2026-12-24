@@ -12,7 +12,7 @@ export const MAX_WIDTHS: PanelWidths = { left: 480, right: 720 }
 const CENTER_MIN = 560
 /** 패널마다 바깥에 붙는 테두리 1px. */
 const BORDER = 1
-const KEY = 'krill.panelWidths'
+const KEY = 'pitter.panelWidths'
 
 const clamp = (side: Side, w: number) => Math.round(Math.min(Math.max(w, MIN_WIDTHS[side]), MAX_WIDTHS[side]))
 

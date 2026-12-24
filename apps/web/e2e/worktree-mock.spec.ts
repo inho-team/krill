@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 // 가짜 API에서 워크트리 대화상자가 폭마다 화면 안에 들어오는지 본다.
 const shot = async (page: Page, name: string) => {
-  const dir = process.env.KRILL_E2E_SHOTS
+  const dir = process.env.PITTER_E2E_SHOTS
   if (dir) await page.screenshot({ path: `${dir}/${name}.png` })
 }
 const openTree = async (page: Page, width: number, lang = 'ko') => {

@@ -13,11 +13,11 @@ import {
 import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 import { destroyScratchWorktrees, prepareScratchWorktree } from './scratch.js'
 
-// krill session start·send·wait·read가 쓰는 호출. 시험용 워크트리에서 만든 세션에만 보낸다.
+// pitter session start·send·wait·read가 쓰는 호출. 시험용 워크트리에서 만든 세션에만 보낸다.
 // 사용자 계정 토큰을 쓰므로 답이 짧게 끝나는 프롬프트만 쓴다.
-const hostName = process.env.KRILL_CONFORMANCE_HOST
-if (!hostName) throw new Error('KRILL_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
-const AGENT = process.env.KRILL_CONFORMANCE_AGENT ?? 'claude'
+const hostName = process.env.PITTER_CONFORMANCE_HOST
+if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+const AGENT = process.env.PITTER_CONFORMANCE_AGENT ?? 'claude'
 
 let conn: OrcaConnection
 let worktreeId: string

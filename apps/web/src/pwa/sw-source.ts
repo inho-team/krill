@@ -12,7 +12,7 @@ export function cacheVersion(files: readonly string[]): string {
 /** 빌드 때 dist/sw.js로 내보낼 서비스 워커 본문. */
 export function swSource(version: string, precache: readonly string[]): string {
   return `// krill 서비스 워커(빌드 때 생성). 앱 껍데기만 캐시하고 /api는 거치지 않는다.
-const CACHE = ${JSON.stringify(`krill-${version}`)}
+const CACHE = ${JSON.stringify(`pitter-${version}`)}
 const PRECACHE = ${JSON.stringify(precache)}
 const route = ${route.toString()}
 
@@ -30,7 +30,7 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((names) => Promise.all(names.filter((n) => n.startsWith('krill-') && n !== CACHE).map((n) => caches.delete(n))))
+      .then((names) => Promise.all(names.filter((n) => /^(pitter|krill)-/.test(n) && n !== CACHE).map((n) => caches.delete(n))))
       .then(() => self.clients.claim()),
   )
 })

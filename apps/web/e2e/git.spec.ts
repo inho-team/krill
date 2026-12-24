@@ -2,9 +2,9 @@ import { expect, test } from '@playwright/test'
 import { E2E_URL } from './real-env.js'
 
 // 실제 서버 + 적합성 시험 기기의 orca. 시험 워크트리에서만 파일을 만들고 커밋한다.
-test.skip(!process.env.KRILL_E2E_HOST, 'KRILL_E2E_HOST가 없으면 건너뛴다')
+test.skip(!process.env.PITTER_E2E_HOST, 'PITTER_E2E_HOST가 없으면 건너뛴다')
 
-const windows = process.env.KRILL_E2E_WINDOWS === '1'
+const windows = process.env.PITTER_E2E_WINDOWS === '1'
 const name = `e2e-${Date.now().toString(36)}.txt`
 const makeFile = windows
   ? `Set-Content -NoNewline -Path ${name} -Value "krill-e2e\`n"`

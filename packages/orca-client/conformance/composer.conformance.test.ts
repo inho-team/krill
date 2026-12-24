@@ -20,9 +20,9 @@ import { destroyScratchWorktrees, prepareScratchWorktree } from './scratch.js'
 
 // 입력창의 권한, 첨부, 음성 입력. 기기의 받아쓰기 설정은 읽기만 하고 바꾸지 않는다.
 
-const hostName = process.env.KRILL_CONFORMANCE_HOST
-if (!hostName) throw new Error('KRILL_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
-const AGENT = process.env.KRILL_CONFORMANCE_AGENT ?? 'claude'
+const hostName = process.env.PITTER_CONFORMANCE_HOST
+if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+const AGENT = process.env.PITTER_CONFORMANCE_AGENT ?? 'claude'
 let conn: OrcaConnection
 let worktreeId: string
 let caps: readonly string[] = []

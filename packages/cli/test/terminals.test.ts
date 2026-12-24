@@ -14,10 +14,10 @@ test('list: 만든 것, 에이전트, 확인하지 못한 것을 표시한다', 
   const r = rig({ reply: { hosts: [report, { id: 'h2', name: 'mini', error: '연결이 끊겼다.' }], terminals } })
   expect(await run(['terminal', 'list', '--host', 'mac', '--worktree', 'r1::/p'], r.io)).toBe(0)
   expect(r.out()).toBe(
-    'mac  krill  본체  dev 서버  term_1  (krill)\n' +
+    'mac  krill  본체  dev 서버  term_1  (Pitter)\n' +
       'mac  krill  본체  zsh  term_2\n' +
       'mac  krill  본체  Claude  term_3  (에이전트)\n' +
-      'mac  -  -  -  term_4  (krill)  (에이전트 확인 못 함)\n' +
+      'mac  -  -  -  term_4  (Pitter)  (에이전트 확인 못 함)\n' +
       '! mini: 연결이 끊겼다.\n',
   )
   expect(path(r.calls[0]!.url)).toBe('/terminals?host=mac&worktree=r1%3A%3A%2Fp')
@@ -43,7 +43,7 @@ test('create: 응답을 잃으면 목록을 본 뒤 같은 요청 ID로 다시 �
   const r = rig({ fail: netError('ECONNRESET') })
   expect(await run(['terminal', 'create', '--worktree', 'w'], r.io)).toBe(1)
   expect(r.err()).toContain('만들었는지 알 수 없다')
-  expect(r.err()).toContain('krill terminal list')
+  expect(r.err()).toContain('pitter terminal list')
   expect(r.err()).toContain(`--retry ${REQUEST}`)
   // 다시 부른 요청이 분명히 실패해도 처음 것의 결과는 모른다.
   const again = rig({ status: 502, reply: { code: 'orca_error', message: 'mac: 안 됨.' } })
@@ -78,7 +78,7 @@ test('send: 글, Enter, Ctrl+C', async () => {
 test('send: 응답을 잃으면 다시 보내지 않게 한다', async () => {
   const r = rig({ fail: netError('ECONNRESET') })
   expect(await run(['terminal', 'send', 'term_1', '--text', 'ls', '--enter'], r.io)).toBe(1)
-  expect(r.err()).toContain('입력됐는지 알 수 없다. 다시 보내지 말고 krill terminal read term_1 로 확인한다.')
+  expect(r.err()).toContain('입력됐는지 알 수 없다. 다시 보내지 말고 pitter terminal read term_1 로 확인한다.')
   expect(r.err()).not.toContain('--retry')
 })
 
@@ -113,7 +113,7 @@ test('close: 안의 프로그램이 끝났는지 모르면 1', async () => {
   expect(left.out()).toBe('닫았지만 안의 프로그램이 끝났는지 확인하지 못했다.\n')
   const lost = rig({ fail: netError('ECONNRESET') })
   expect(await run(['terminal', 'close', 'term_1'], lost.io)).toBe(1)
-  expect(lost.err()).toContain('닫혔는지 알 수 없다. krill terminal list 로 확인한다.')
+  expect(lost.err()).toContain('닫혔는지 알 수 없다. pitter terminal list 로 확인한다.')
 })
 
 test('--json은 서버 응답 하나만 낸다', async () => {

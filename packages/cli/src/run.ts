@@ -11,7 +11,7 @@ import {
 import * as z from 'zod'
 import { args, bodyText, flat, HelpAsked, json, text, UsageError } from './args.js'
 import { browser } from './browser.js'
-import { call, CliError, isWaiting } from './client.js'
+import { call, CliError, connectionFile, isWaiting } from './client.js'
 import { computer } from './computer.js'
 import { install, update } from './install.js'
 import { host, session, worktree } from './lookup.js'
@@ -39,56 +39,56 @@ export type Io = {
 const isHelp = (s: string | undefined) => s === '--help' || s === '-h'
 
 const USAGE = `사용법:
-  krill ticket list [--status ${TICKET_STATUSES.join('|')}] [--json]
-  krill ticket show KRL-12 [--json]
-  krill ticket create --title "제목" [--body-file 파일|-] [--json]
-  krill ticket update KRL-12 [--status 상태] [--link "PR #52"] [--json]
-  krill host list [--json]
-  krill worktree list [--host 기기] [--repo 저장소] [--json]
-  krill worktree current [--json]
-  krill session list [--host 기기] [--worktree ID] [--status ${CLI_SESSION_STATUSES.join('|')}] [--json]
-  krill session show <세션 ID> [--host 기기] [--json]
-  krill session start --agent claude --worktree ID --body-file 파일|- [--host 기기] [--retry 요청ID] [--json]
-  krill session send <세션 ID> --body-file 파일|- [--host 기기] [--retry 요청ID] [--json]
-  krill session wait <요청 ID> [--timeout 초] [--host 기기] [--json]
-  krill session read <세션 ID> [--limit 개수] [--host 기기] [--json]
-  krill task start --agent 에이전트 --title 제목 --body-file 파일|- [--worktree ID | --new 이름 [--from 워크트리ID] [--base 브랜치]]
+  pitter ticket list [--status ${TICKET_STATUSES.join('|')}] [--json]
+  pitter ticket show KRL-12 [--json]
+  pitter ticket create --title "제목" [--body-file 파일|-] [--json]
+  pitter ticket update KRL-12 [--status 상태] [--link "PR #52"] [--json]
+  pitter host list [--json]
+  pitter worktree list [--host 기기] [--repo 저장소] [--json]
+  pitter worktree current [--json]
+  pitter session list [--host 기기] [--worktree ID] [--status ${CLI_SESSION_STATUSES.join('|')}] [--json]
+  pitter session show <세션 ID> [--host 기기] [--json]
+  pitter session start --agent claude --worktree ID --body-file 파일|- [--host 기기] [--retry 요청ID] [--json]
+  pitter session send <세션 ID> --body-file 파일|- [--host 기기] [--retry 요청ID] [--json]
+  pitter session wait <요청 ID> [--timeout 초] [--host 기기] [--json]
+  pitter session read <세션 ID> [--limit 개수] [--host 기기] [--json]
+  pitter task start --agent 에이전트 --title 제목 --body-file 파일|- [--worktree ID | --new 이름 [--from 워크트리ID] [--base 브랜치]]
                    [--model 모델] [--host 기기] [--retry 요청ID] [--json]
-  krill task list [--all] [--json]
-  krill task show <작업 ID> [--json]
-  krill task wait <작업 ID> [--timeout 초] [--json]
-  krill task send <작업 ID> --body-file 파일|- [--retry 요청ID] [--json]
-  krill task drop <작업 ID> [--json]
-  krill terminal list [--host 기기] [--worktree ID] [--json]
-  krill terminal create --worktree ID [--title 제목] [--command 명령] [--host 기기] [--retry 요청ID] [--json]
-  krill terminal read <터미널 ID> [--limit 줄수] [--screen] [--host 기기] [--json]
-  krill terminal send <터미널 ID> (--text 글 [--enter] | --enter | --interrupt) [--host 기기] [--json]
-  krill terminal close <터미널 ID> [--host 기기] [--json]
-  krill browser create --name "이름" [--ticket KRL-12] [--login example.com] [--json]
-  krill browser list [--ticket KRL-12] [--json]
-  krill browser run <공간> [--file 파일|-]
-  krill browser login <공간> example.com [--json]
-  krill browser handoff <공간> --reason "이유" [--json]
-  krill browser wait <공간> [--timeout 초] [--json]
-  krill browser finish <공간> [--keep] [--json]
-  krill computer apps [--host 기기] [--json]
-  krill computer use --app 앱 --reason "이유" [--host 기기] [--json]
-  krill computer open --app 앱 [--host 기기] [--json]
-  krill computer windows --app 앱 [--host 기기] [--json]
-  krill computer read --app 앱 [--window ID] [--find 글] [--element 번호] [--shot] [--host 기기] [--json]
-  krill computer wait --app 앱 (--text 글 | --enabled 글 | --title 글) [--window ID] [--timeout 초] [--host 기기] [--json]
-  krill computer click --app 앱 (--element 번호 | --at x,y) [--button right|middle] [--count 2|3] [--with 키]
-  krill computer action --app 앱 --element 번호 --name 이름
-  krill computer set --app 앱 --element 번호 (값은 표준 입력)
-  krill computer type --app 앱 [--element 번호] (글은 표준 입력)
-  krill computer paste --app 앱 (글은 표준 입력)
-  krill computer key --app 앱 --key CmdOrCtrl+A
-  krill computer scroll --app 앱 (--element 번호 | --at x,y) --to up|down|left|right [--pages 수]
-  krill computer drag --app 앱 (--from 번호 --to 번호 | --from-at x,y --to-at x,y)
+  pitter task list [--all] [--json]
+  pitter task show <작업 ID> [--json]
+  pitter task wait <작업 ID> [--timeout 초] [--json]
+  pitter task send <작업 ID> --body-file 파일|- [--retry 요청ID] [--json]
+  pitter task drop <작업 ID> [--json]
+  pitter terminal list [--host 기기] [--worktree ID] [--json]
+  pitter terminal create --worktree ID [--title 제목] [--command 명령] [--host 기기] [--retry 요청ID] [--json]
+  pitter terminal read <터미널 ID> [--limit 줄수] [--screen] [--host 기기] [--json]
+  pitter terminal send <터미널 ID> (--text 글 [--enter] | --enter | --interrupt) [--host 기기] [--json]
+  pitter terminal close <터미널 ID> [--host 기기] [--json]
+  pitter browser create --name "이름" [--ticket KRL-12] [--login example.com] [--json]
+  pitter browser list [--ticket KRL-12] [--json]
+  pitter browser run <공간> [--file 파일|-]
+  pitter browser login <공간> example.com [--json]
+  pitter browser handoff <공간> --reason "이유" [--json]
+  pitter browser wait <공간> [--timeout 초] [--json]
+  pitter browser finish <공간> [--keep] [--json]
+  pitter computer apps [--host 기기] [--json]
+  pitter computer use --app 앱 --reason "이유" [--host 기기] [--json]
+  pitter computer open --app 앱 [--host 기기] [--json]
+  pitter computer windows --app 앱 [--host 기기] [--json]
+  pitter computer read --app 앱 [--window ID] [--find 글] [--element 번호] [--shot] [--host 기기] [--json]
+  pitter computer wait --app 앱 (--text 글 | --enabled 글 | --title 글) [--window ID] [--timeout 초] [--host 기기] [--json]
+  pitter computer click --app 앱 (--element 번호 | --at x,y) [--button right|middle] [--count 2|3] [--with 키]
+  pitter computer action --app 앱 --element 번호 --name 이름
+  pitter computer set --app 앱 --element 번호 (값은 표준 입력)
+  pitter computer type --app 앱 [--element 번호] (글은 표준 입력)
+  pitter computer paste --app 앱 (글은 표준 입력)
+  pitter computer key --app 앱 --key CmdOrCtrl+A
+  pitter computer scroll --app 앱 (--element 번호 | --at x,y) --to up|down|left|right [--pages 수]
+  pitter computer drag --app 앱 (--from 번호 --to 번호 | --from-at x,y --to-at x,y)
                       click부터 drag까지는 [--window ID] [--front --reason "이유"] [--host 기기] [--json]도 받는다
-  krill skills list
-  krill skills get <이름>
-  krill update (다른 기기에 설치한 명령만)
+  pitter skills list
+  pitter skills get <이름>
+  pitter update (다른 기기에 설치한 명령만)
 `
 
 /** 하위 명령이 종료 코드를 정하는 세션 명령. 나머지는 조회(lookup)다. */
@@ -189,7 +189,7 @@ export async function run(argv: string[], io: Io): Promise<0 | 1 | 2 | 3> {
     if (message) return await message(rest, io)
     if (group === 'task') return await task(command, rest, io)
     if (group === 'terminal') return await terminal(command, rest, io)
-    if (group === 'browser' && io.env.KRILL_CONNECTION)
+    if (group === 'browser' && connectionFile(io))
       throw new CliError('브라우저 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.')
     if (group === 'browser') return await browser(command, rest, io)
     if (group === 'computer') return await computer(command, rest, io)

@@ -17,7 +17,7 @@ beforeAll(async () => {
   userData = mkdtempSync(join(tmpdir(), 'krill-desktop-test-'))
   app = await electron.launch({
     args: [main],
-    env: { ...process.env, KRILL_USER_DATA: userData, KRILL_TEST_HIDDEN: '1' },
+    env: { ...process.env, PITTER_USER_DATA: userData, PITTER_TEST_HIDDEN: '1' },
   })
 })
 
@@ -64,18 +64,18 @@ test('창 맨 위는 제목 줄이 아니라 krill 화면이다', async () => {
   ])
 })
 
-test('묶은 krill 명령이 켜진 앱의 티켓을 만들고 읽는다', async () => {
+test('묶은 pitter 명령이 켜진 앱의 티켓을 만들고 읽는다', async () => {
   await app.firstWindow()
-  const cli = fileURLToPath(new URL('../out/cli/krill.mjs', import.meta.url))
-  const krill = async (...args: string[]) => {
+  const cli = fileURLToPath(new URL('../out/cli/pitter.mjs', import.meta.url))
+  const pitter = async (...args: string[]) => {
     const r = await promisify(execFile)(process.execPath, [cli, ...args], {
-      env: { ...process.env, KRILL_USER_DATA: userData },
+      env: { ...process.env, PITTER_USER_DATA: userData },
     })
     return r.stdout
   }
-  expect(JSON.parse(await krill('ticket', 'list', '--json'))).toEqual({ tickets: [] })
-  await krill('ticket', 'create', '--title', '앱 시험')
-  expect(await krill('ticket', 'update', 'KRL-1', '--status', 'review')).toBe('KRL-1  review  앱 시험  미배정\n')
+  expect(JSON.parse(await pitter('ticket', 'list', '--json'))).toEqual({ tickets: [] })
+  await pitter('ticket', 'create', '--title', '앱 시험')
+  expect(await pitter('ticket', 'update', 'KRL-1', '--status', 'review')).toBe('KRL-1  review  앱 시험  미배정\n')
 })
 
 test('closing window keeps process alive in tray', async () => {

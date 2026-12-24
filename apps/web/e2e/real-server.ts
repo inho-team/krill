@@ -1,4 +1,4 @@
-// 터미널·에이전트 e2e용 실제 krill 서버(KRILL_E2E_HOST=<적합성 시험 기기 이름>).
+// 터미널·에이전트 e2e용 실제 krill 서버(PITTER_E2E_HOST=<적합성 시험 기기 이름>).
 // - orca에 새 페어링을 만들지 않고 ~/.krill-dev에 저장해 둔 적합성 시험 연결을 다시 쓴다.
 // - 트리에는 숨긴 시험 저장소(krill-conformance)만 보이게 해 실사용 저장소가 화면·캡처에 나오지 않게 한다.
 // - 시작할 때 시험 워크트리 하나를 만들고, SIGTERM을 받으면 시험 워크트리를 지우고 닫는다.
@@ -18,10 +18,10 @@ import { E2E_EXT_PORT, E2E_PHONE_MINUTE_MS, E2E_PORT, E2E_TOKEN } from './real-e
 
 /** 다른 기기를 이 컴퓨터인 것처럼 시험할 때 쓰는 가짜 조작 코드. */
 const CONTROL_CODE = 'orca://pair?e2e-control'
-const hostName = process.env.KRILL_E2E_HOST
-if (!hostName) throw new Error('KRILL_E2E_HOST가 없다.')
+const hostName = process.env.PITTER_E2E_HOST
+if (!hostName) throw new Error('PITTER_E2E_HOST가 없다.')
 // 포트를 따로 고른 시험은 데이터 폴더도 따로 쓴다(서로 지우지 않게).
-const dataDir = process.env.KRILL_E2E_PORT ? `/tmp/krill-b1a-e2e-${E2E_PORT}` : '/tmp/krill-b1a-e2e'
+const dataDir = process.env.PITTER_E2E_PORT ? `/tmp/krill-b1a-e2e-${E2E_PORT}` : '/tmp/krill-b1a-e2e'
 rmSync(dataDir, { recursive: true, force: true })
 prepareDevHome()
 const conn = loadDevHost(hostName)
@@ -29,7 +29,7 @@ await prepareScratchWorktree(conn)
 
 const real = realOrcaDeps()
 /** 트리에 보일 시험 저장소. PR 시험은 GitHub에 올린 시험 저장소를 고른다. */
-const SHOWN_REPO = process.env.KRILL_E2E_REPO ?? SCRATCH_REPO
+const SHOWN_REPO = process.env.PITTER_E2E_REPO ?? SCRATCH_REPO
 const isScratch = (s: { worktreeId: string }) => s.worktreeId.includes('krill-conf-')
 // 기기 칸도 시험 기기(krill-conf-sim-*, krill-conf-avd-*)만 보인다. 실사용 시뮬레이터·AVD는 목록에 나오지 않는다.
 const isConfDevice = (name: string) => name.startsWith('krill-conf-')
@@ -42,9 +42,9 @@ const server = await startPitterServer({
   externalPort: E2E_EXT_PORT,
   phoneMinuteMs: E2E_PHONE_MINUTE_MS,
   // 가짜 tailscale: 상태만 답하고 serve는 아무것도 하지 않는다(실 Tailscale을 건드리지 않는다).
-  // 시뮬레이터 확인 때만 KRILL_E2E_TAILSCALE=real로 실제 serve를 켠다(끝나면 끈다).
+  // 시뮬레이터 확인 때만 PITTER_E2E_TAILSCALE=real로 실제 serve를 켠다(끝나면 끈다).
   tailscale:
-    process.env.KRILL_E2E_TAILSCALE === 'real'
+    process.env.PITTER_E2E_TAILSCALE === 'real'
       ? systemTailscaleExec()
       : async (args) =>
           args[0] === 'status' ? JSON.stringify({ Self: { DNSName: 'krill-e2e.example.ts.net.' } }) : '',
@@ -80,10 +80,10 @@ const server = await startPitterServer({
     emulator: {
       ...real.emulator,
       listDevices: async (c) => (await real.emulator.listDevices(c)).filter((d) => isConfDevice(d.name)),
-      // KRILL_E2E_ANDROID=1: 그 기기의 orca가 SDK를 못 찾아도(ANDROID_HOME이 없는 경로 등) 터널 adb로 시험 AVD를 찾는다.
+      // PITTER_E2E_ANDROID=1: 그 기기의 orca가 SDK를 못 찾아도(ANDROID_HOME이 없는 경로 등) 터널 adb로 시험 AVD를 찾는다.
       availability: async (c) => {
         const a = await real.emulator.availability(c)
-        return process.env.KRILL_E2E_ANDROID === '1' && !a.android.sdkFound
+        return process.env.PITTER_E2E_ANDROID === '1' && !a.android.sdkFound
           ? { ...a, android: { sdkFound: true, message: 'Ready' } }
           : a
       },
@@ -125,7 +125,7 @@ const shutdown = async () => {
   if (closing) return
   closing = true
   // 실제 serve를 켰으면 끈다.
-  if (process.env.KRILL_E2E_TAILSCALE === 'real')
+  if (process.env.PITTER_E2E_TAILSCALE === 'real')
     await fetch(`${server.url}/api/v1/remote`, {
       method: 'PATCH',
       headers: { authorization: `Bearer ${E2E_TOKEN}`, 'content-type': 'application/json' },

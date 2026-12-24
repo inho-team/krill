@@ -50,7 +50,7 @@ test('맡기기: 장소를 정하지 않으면 넣지 않고, 정한 워크트�
 test('맡기기: 채팅으로 알릴 수 없으면 기다리는 명령을 알린다', async () => {
   const r = rig({ stdin: 'a', reply: { started: { ...started, tell: 'wait' } } })
   expect(await run(start, r.io)).toBe(0)
-  expect(r.out()).toContain(`맡김: 이 채팅으로는 알릴 수 없다. krill task wait ${ID} 로 기다린다.\n`)
+  expect(r.out()).toContain(`맡김: 이 채팅으로는 알릴 수 없다. pitter task wait ${ID} 로 기다린다.\n`)
 })
 
 test.each([
@@ -133,7 +133,7 @@ test('보기: 일과 마지막 소식, 답의 제어 문자는 지운다', async
     `제목: 로그인 고치기\n작업: ${ID}\n상태: 끝냄\n기기: mac\n워크트리: r1::/p/fix (새로 만듦)\n에이전트: codex\n세션: krill-${REQUEST}\n\n마지막 소식: 끝냄(아직 채팅에 알리지 못했다)\n  고쳤다.\n  `,
   )
   expect(r.out()).not.toContain('\u001b')
-  expect(r.out()).toContain(`! 답이 길어 앞부분만 실었다. krill session read krill-${REQUEST} 로 나머지를 읽는다.\n`)
+  expect(r.out()).toContain(`! 답이 길어 앞부분만 실었다. pitter session read krill-${REQUEST} 로 나머지를 읽는다.\n`)
 })
 
 test.each([

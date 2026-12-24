@@ -20,10 +20,10 @@ import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 import { raw } from './raw.js'
 import { destroyScratchWorktrees, ensureScratchRepo, prepareScratchWorktree, WORKTREE_PREFIX } from './scratch.js'
 
-// krill task가 기대는 전제: 워크트리 만들기와 기록 확인, 준비 스크립트, 긴 답 읽기, 닫힌 채팅.
-const hostName = process.env.KRILL_CONFORMANCE_HOST
-if (!hostName) throw new Error('KRILL_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
-const AGENT = process.env.KRILL_CONFORMANCE_AGENT ?? 'claude'
+// pitter task가 기대는 전제: 워크트리 만들기와 기록 확인, 준비 스크립트, 긴 답 읽기, 닫힌 채팅.
+const hostName = process.env.PITTER_CONFORMANCE_HOST
+if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+const AGENT = process.env.PITTER_CONFORMANCE_AGENT ?? 'claude'
 
 let conn: OrcaConnection
 let repoId: string
@@ -99,7 +99,7 @@ test('긴 답의 마지막 줄까지 읽고, 닫은 채팅은 목록에서 사�
   sessions.push(sessionId)
   const text =
     'Do not use any tools. Write the integers from 1 to 1500 in your reply, one per line, without skipping any. ' +
-    'Then end the reply with this exact last line:\nkrill: 끝냄'
+    'Then end the reply with this exact last line:\npitter: 끝냄'
   await sendToAgent(conn, { id: sessionId, text, requestId })
   let done = false
   for (let i = 0; i < 10 && !done; i++)
@@ -109,7 +109,7 @@ test('긴 답의 마지막 줄까지 읽고, 닫은 채팅은 목록에서 사�
   const last = entries.filter((e) => e.kind === 'message' && e.role === 'assistant').at(-1)
   expect(last).toMatchObject({ kind: 'message', shortened: false })
   const answer = last?.kind === 'message' ? last.text : ''
-  expect(answer.trimEnd().endsWith('krill: 끝냄')).toBe(true)
+  expect(answer.trimEnd().endsWith('pitter: 끝냄')).toBe(true)
   expect(answer).toContain('\n1499\n')
 
   expect(await agentPlaces(conn, sessionId)).toBeGreaterThan(0)

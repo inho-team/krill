@@ -40,7 +40,9 @@ import { mountReviewRoutes, type ReviewDeps } from './review-routes.js'
 import { mountWorktreeRoutes } from './worktree-routes.js'
 import type { WorktreeService } from './worktree-service.js'
 
-const COOKIE = 'krill_device'
+const COOKIE = 'pitter_device'
+/** 이름을 바꾸기 전에 등록한 폰의 쿠키. 계속 받아 다시 등록하지 않게 한다. */
+const OLD_COOKIE = 'krill_device'
 const YEAR = 365 * 24 * 3600
 
 /**
@@ -48,7 +50,7 @@ const YEAR = 365 * 24 * 3600
  * 헤더가 있으면 그 값만 본다. 틀린 헤더를 쿠키로 대신하지 않는다.
  */
 function deviceToken(authorization: string | undefined, cookie: string | undefined): string | undefined {
-  if (authorization === undefined) return cookieValue(cookie, COOKIE)
+  if (authorization === undefined) return cookieValue(cookie, COOKIE) ?? cookieValue(cookie, OLD_COOKIE)
   return /^Bearer (\S+)$/.exec(authorization)?.[1]
 }
 

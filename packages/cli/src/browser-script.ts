@@ -267,7 +267,7 @@ export async function runScript(io: Io, run: CliBrowserRun, code: string): Promi
   if (!stopped) return exit
   const last = done.length ? `(마지막: ${done.at(-1)})` : ''
   io.err(
-    `! 제어권이 바뀌어 멈췄다. 끝난 동작 ${done.length}개${last}. krill browser wait ${space.id}로 기다린 뒤 snapshot부터 다시 한다.\n`,
+    `! 제어권이 바뀌어 멈췄다. 끝난 동작 ${done.length}개${last}. pitter browser wait ${space.id}로 기다린 뒤 snapshot부터 다시 한다.\n`,
   )
   return 3
 }

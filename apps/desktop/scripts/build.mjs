@@ -24,13 +24,16 @@ await build({
 })
 await build({ ...common, entryPoints: ['src/preload.ts'], outfile: 'out/preload.cjs', format: 'cjs' })
 
-// krill 명령(설계: krill-cli-tickets). 실행 스크립트·스킬 본문·설치용 안내문을 한 폴더에 모은다.
+// pitter 명령(설계: krill-cli-tickets). 실행 스크립트·스킬 본문·설치용 안내문을 한 폴더에 모은다.
 const cli = '../../packages/cli'
 // 이름이 바뀌거나 지운 스킬이 이전 빌드에서 남지 않게 비운다.
 rmSync('out/cli', { recursive: true, force: true })
-await build({ ...common, entryPoints: [`${cli}/src/main.ts`], outfile: 'out/cli/krill.mjs', format: 'esm' })
-cpSync('cli/krill', 'out/cli/krill')
-chmodSync('out/cli/krill', 0o755)
+await build({ ...common, entryPoints: [`${cli}/src/main.ts`], outfile: 'out/cli/pitter.mjs', format: 'esm' })
+// 옛 이름의 링크(~/.local/bin/krill)도 계속 동작하게 두 이름으로 놓는다.
+for (const name of ['pitter', 'krill']) {
+  cpSync('cli/pitter', `out/cli/${name}`)
+  chmodSync(`out/cli/${name}`, 0o755)
+}
 cpSync(`${cli}/src/skills`, 'out/cli/skills', { recursive: true })
 cpSync(`${cli}/stubs`, 'out/cli/stubs', { recursive: true })
 // 다른 기기에서 받아 실행하는 설치 스크립트. 서버가 주소를 채운다.

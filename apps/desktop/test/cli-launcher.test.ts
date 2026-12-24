@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, test } from 'vitest'
 
-const launcher = fileURLToPath(new URL('../cli/krill', import.meta.url))
+const launcher = fileURLToPath(new URL('../cli/pitter', import.meta.url))
 let root: string
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
@@ -39,7 +39,7 @@ test('링크와 공백 경로로도 앱의 Node로 실행된다', () => {
   expect(r.stderr).toBe('')
   const lines = r.stdout.trimEnd().split('\n')
   expect(lines.slice(0, 3)).toEqual(['asNode=1', 'nodeOptions=unset', 'proxy=unset'])
-  expect(lines[3]).toMatch(/My Apps\/Pitter\.app\/Contents\/Resources\/cli\/krill\.mjs$/)
+  expect(lines[3]).toMatch(/My Apps\/Pitter\.app\/Contents\/Resources\/cli\/pitter\.mjs$/)
   expect(lines.slice(4)).toEqual(['arg=ticket', 'arg=create', 'arg=--title', 'arg=두 단어'])
 })
 
@@ -49,7 +49,7 @@ test('종료 코드를 그대로 돌려준다', () => {
 
 test('받는 쪽이 먼저 닫혀도 오류를 쏟지 않고 할 일을 마친다', async () => {
   root = mkdtempSync(join(tmpdir(), 'krill-pipe-'))
-  const p = spawn(process.execPath, [fileURLToPath(new URL('../out/cli/krill.mjs', import.meta.url)), '--help'])
+  const p = spawn(process.execPath, [fileURLToPath(new URL('../out/cli/pitter.mjs', import.meta.url)), '--help'])
   p.stdout.destroy()
   let err = ''
   p.stderr.on('data', (d) => (err += d))

@@ -18,7 +18,7 @@ let site: Awaited<ReturnType<typeof startSite>>
 const launch = async () => {
   app = await electron.launch({
     args: [main, '--lang=en'],
-    env: { ...process.env, KRILL_USER_DATA: userData, KRILL_TEST_HIDDEN: '1' },
+    env: { ...process.env, PITTER_USER_DATA: userData, PITTER_TEST_HIDDEN: '1' },
   })
   win = await app.firstWindow()
   await win.waitForSelector('.titlebar-left', { timeout: 30_000 })
@@ -34,9 +34,9 @@ afterAll(async () => {
   rmSync(userData, { recursive: true, force: true, maxRetries: 5 })
 }, 20_000)
 
-/** KRILL_SHOTS를 주면 화면을 그 폴더에 남긴다. 커밋하지 않는다. */
+/** PITTER_SHOTS를 주면 화면을 그 폴더에 남긴다. 커밋하지 않는다. */
 const shot = async (name: string) => {
-  if (process.env.KRILL_SHOTS) await win.screenshot({ path: join(process.env.KRILL_SHOTS, `${name}.png`) })
+  if (process.env.PITTER_SHOTS) await win.screenshot({ path: join(process.env.PITTER_SHOTS, `${name}.png`) })
 }
 const address = () => win.locator('[data-active-pane] form input')
 /** 창에 놓인 페이지(제목과 자리). */
@@ -166,7 +166,7 @@ test('krill을 한 번 더 실행해도 받던 파일을 지우지 않는다', a
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'keep.txt'), '1')
   const again = spawn(String(electronPath), [main], {
-    env: { ...process.env, KRILL_USER_DATA: userData, KRILL_TEST_HIDDEN: '1' },
+    env: { ...process.env, PITTER_USER_DATA: userData, PITTER_TEST_HIDDEN: '1' },
     stdio: 'ignore',
   })
   await new Promise((r) => again.once('exit', r))

@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 
-const orcaCli = () => process.env.KRILL_ORCA_CLI ?? 'orca'
+const orcaCli = () => process.env.PITTER_ORCA_CLI ?? 'orca'
 
 /** orca 명령을 돌려 표준 출력을 받는다. 출력에 코드가 있을 수 있어 오류에는 첫 줄만 담는다. */
 const orca = (args: string[], cli = orcaCli()): Promise<string> =>

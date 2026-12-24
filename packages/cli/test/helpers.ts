@@ -205,7 +205,7 @@ export function rig(
   const io: Io = {
     out: (s) => void (out += s),
     err: (s) => void (err += s),
-    env: { KRILL_USER_DATA: dir, ...(opts.me === undefined ? {} : { ORCA_AGENT_SESSION_ID: opts.me }) },
+    env: { PITTER_USER_DATA: dir, ...(opts.me === undefined ? {} : { ORCA_AGENT_SESSION_ID: opts.me }) },
     home: '/nonexistent',
     platform: 'darwin',
     runtime: '/nonexistent/krill',

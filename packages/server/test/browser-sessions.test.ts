@@ -61,8 +61,8 @@ test('만든 채팅에 공간 이름과 id만 알린다', async () => {
   await tell({ me: 's1', ticket: 'KRL-1' })
   expect(sent).toHaveLength(1)
   expect(sent[0]!.to).toBe('mac/root-s1')
-  expect(sent[0]!.text).toMatch(/^\[krill\] .*"가입 시험"/)
-  expect(sent[0]!.text).toContain('krill browser wait sp_a-1')
+  expect(sent[0]!.text).toMatch(/^\[pitter\] .*"가입 시험"/)
+  expect(sent[0]!.text).toContain('pitter browser wait sp_a-1')
 })
 
 test('세션을 모르면 티켓 담당의 채팅에 알리고, 그것도 없으면 보내지 않는다', async () => {

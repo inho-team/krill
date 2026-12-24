@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { CLI_VERSION_HEADER, CliConnection } from '@pitter/protocol'
 import * as z from 'zod'
@@ -53,9 +53,15 @@ const blocked = (code: string | undefined) => code === 'EPERM' || code === 'EACC
 
 type Target = { url: string; token?: string; /** 다른 기기에서 맥북으로 붙는다. */ away: boolean; version?: string }
 
+/** 접속 정보 파일의 위치. 옛 이름(krill)의 실행 파일은 KRILL_CONNECTION으로 넘긴다. */
+export const connectionFile = (io: Io) => io.env.PITTER_CONNECTION || io.env.KRILL_CONNECTION
+
+/** 이름을 바꾸기 전의 명령이 받은 새 묶음은 본문만 바뀐다. pitter 실행 파일은 한 번 더 update해야 놓인다. */
+const halfRenamed = (io: Io) => !io.env.PITTER_CONNECTION && !existsSync(join(io.home, '.local', 'bin', 'pitter'))
+
 /** 다른 기기에 설치한 명령의 접속 정보. 실행 파일이 파일 위치를 넘긴다. krill 앱의 명령이면 undefined. */
 export function remote(io: Io): (CliConnection & { version: string }) | undefined {
-  const file = io.env.KRILL_CONNECTION
+  const file = connectionFile(io)
   if (!file) return undefined
   let saved: unknown
   let version = ''
@@ -74,7 +80,7 @@ export function remote(io: Io): (CliConnection & { version: string }) | undefine
 function connection(io: Io): Target {
   const far = remote(io)
   if (far) return { ...far, away: true }
-  const dir = io.env.KRILL_USER_DATA || join(io.home, 'Library/Application Support/krill')
+  const dir = io.env.PITTER_USER_DATA || io.env.KRILL_USER_DATA || join(io.home, 'Library/Application Support/krill')
   let text: string
   try {
     text = readFileSync(join(dir, 'cli.json'), 'utf8')
@@ -198,9 +204,11 @@ async function exchange<T>(
     })
     status = res.status
     const latest = res.headers.get(CLI_VERSION_HEADER)
-    if (version !== undefined && latest && latest !== version && !told.has(io)) {
-      told.add(io)
-      io.err('맥북의 Pitter와 이 기기의 명령 버전이 다르다. krill update 를 실행한다.\n')
+    if (version !== undefined && latest && !told.has(io)) {
+      const half = halfRenamed(io)
+      if (half || latest !== version) told.add(io)
+      if (half) io.err('명령 이름이 pitter로 바뀌었다. krill update 를 한 번 더 실행한다.\n')
+      else if (latest !== version) io.err('맥북의 Pitter와 이 기기의 명령 버전이 다르다. pitter update 를 실행한다.\n')
     }
     text = await read(res)
   } catch (e) {

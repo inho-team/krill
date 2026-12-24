@@ -9,8 +9,8 @@ import { E2E_SCRATCH, E2E_URL } from './real-env.js'
 // PR은 시험 전용 비공개 저장소에만 만들고, 끝나면 닫고 브랜치와 워크트리를 지운다.
 const REPO = 'pitter-conformance'
 const REMOTE = `inho-team/${REPO}`
-const hostName = process.env.KRILL_E2E_HOST
-test.skip(!hostName || process.env.KRILL_E2E_REPO !== REPO, `KRILL_E2E_HOST와 KRILL_E2E_REPO=${REPO}가 있어야 한다`)
+const hostName = process.env.PITTER_E2E_HOST
+test.skip(!hostName || process.env.PITTER_E2E_REPO !== REPO, `PITTER_E2E_HOST와 PITTER_E2E_REPO=${REPO}가 있어야 한다`)
 test.setTimeout(600_000)
 test.use({ actionTimeout: 30_000 })
 
@@ -20,7 +20,7 @@ const found = async () =>
   (await listWorktrees(conn)).worktrees.find((w) => w.path.replace(/\\/g, '/').endsWith(`/${name}`))
 const gh = (...args: string[]) => execFileSync('gh', [...args, '--repo', REMOTE], { encoding: 'utf8' })
 const shot = async (page: Page, label: string) => {
-  if (process.env.KRILL_E2E_SHOTS) await page.screenshot({ path: `${process.env.KRILL_E2E_SHOTS}/real-${label}.png` })
+  if (process.env.PITTER_E2E_SHOTS) await page.screenshot({ path: `${process.env.PITTER_E2E_SHOTS}/real-${label}.png` })
 }
 
 test.beforeAll(() => {

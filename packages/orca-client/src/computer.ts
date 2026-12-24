@@ -5,7 +5,7 @@ import { expectShape, UnexpectedOrcaResponse } from './expect-shape.js'
 import { orca } from './orca-runtime.js'
 import { callOrcaRaw, resultOf, type OrcaConnection } from './rpc.js'
 
-// krill computer 명령이 쓰는 호출. 조작 권한(desktop-control)이 든 연결로만 된다.
+// pitter computer 명령이 쓰는 호출. 조작 권한(desktop-control)이 든 연결로만 된다.
 
 const READ_MS = 20_000
 /** 무엇을 바꾸는 호출의 제한. */

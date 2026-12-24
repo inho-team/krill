@@ -6,8 +6,8 @@ import { destroyScratchWorktrees, prepareScratchWorktree } from './scratch.js'
 
 // Git·Files 패널(B2)이 쓰는 orca RPC를 시험 워크트리에서 확인한다. 파일은 터미널 명령으로 만든다
 // (orca의 files.write는 실행 호스트 id를 요구한다). 끝나면 터미널과 시험 워크트리를 지운다.
-const hostName = process.env.KRILL_CONFORMANCE_HOST
-if (!hostName) throw new Error('KRILL_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
+const hostName = process.env.PITTER_CONFORMANCE_HOST
+if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
 
 let conn: OrcaConnection
 let worktreeId: string
