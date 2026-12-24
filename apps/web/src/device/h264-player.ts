@@ -33,8 +33,10 @@ export function createH264Player(opts: {
   /** 그린 뒤 재생기가 그림을 닫는다. */
   onImage(image: DeviceImage, width: number, height: number): void
   onError(kind: 'configure' | 'decode'): void
+  /** 밀려서 버리기 시작했다. 키프레임이 드문 영상은 이때 새로 달라고 한다. */
+  onDrop?(): void
 }): H264Player {
-  const { deps, maxQueue, onImage, onError } = opts
+  const { deps, maxQueue, onImage, onError, onDrop } = opts
   let closed = false
   let decoder: VideoDecoder | undefined
   let codec: string | undefined
@@ -112,6 +114,7 @@ export function createH264Player(opts: {
       // 느린 기기에서 디코더가 밀리면 지연이 끝없이 쌓인다. 버리고 다음 키프레임부터 다시 그린다.
       if (maxQueue !== undefined && d.decodeQueueSize >= maxQueue) {
         waitingKey = true
+        onDrop?.()
         return
       }
       let chunk = data

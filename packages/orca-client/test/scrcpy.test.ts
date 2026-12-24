@@ -41,7 +41,7 @@ function metaBytes(w: number, h: number): Buffer {
   return Buffer.concat([Buffer.from([0]), name, codec])
 }
 
-function fakeAdb(opts: { deviceHash?: string; failFirstOpens?: number; stream?: Buffer[] } = {}) {
+function fakeAdb(opts: { deviceHash?: string; failFirstOpens?: number; stream?: Buffer[]; config?: string } = {}) {
   const log = {
     shells: [] as string[],
     pushes: [] as { serial: string; path: string; size: number }[],
@@ -55,7 +55,7 @@ function fakeAdb(opts: { deviceHash?: string; failFirstOpens?: number; stream?: 
   const adb: ScrcpyAdb = {
     async shell(_serial, cmd) {
       log.shells.push(cmd)
-      return cmd.startsWith('sha256sum') ? `${opts.deviceHash ?? ''}  ${DEVICE_JAR}\n` : ''
+      return cmd.startsWith('sha256sum') ? `${opts.deviceHash ?? ''}  ${DEVICE_JAR}\n` : (opts.config ?? '')
     },
     async push(serial, path, data) {
       log.pushes.push({ serial, path, size: data.length })
@@ -256,6 +256,31 @@ describe('startScrcpy', () => {
     f.control.feed(real.subarray(7))
     await new Promise((r) => setTimeout(r, 20))
     expect(got).toEqual(['기기에서 복사'])
+    s.close()
+  })
+
+  it('자판이 있는 기기에는 자판을 하나 붙여 누르고, 없으면 예전처럼 글자로 넣는다', async () => {
+    const types = (f: ReturnType<typeof fakeAdb>) => f.control.written.map((b) => b[0])
+    const old = fakeAdb({ config: 'config: ko-rKR-nokeys-keyshidden' })
+    const a = await startScrcpy(old.adb, 'emulator-5554', OPTS)
+    await a.typed('a', 'KeyA', false)
+    // INJECT_TEXT
+    expect(types(old)).toEqual([1])
+    a.close()
+    const f = fakeAdb({ config: 'config: ko-rKR-qwerty-keysexposed' })
+    const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
+    await s.typed('a', 'KeyA', false)
+    await s.typed('A', 'KeyA', true)
+    // 자판 만들기(12)는 한 번, 누름·뗌(13)은 글자마다 두 번.
+    expect(types(f)).toEqual([12, 13, 13, 13, 13])
+    expect([...f.control.written[1]!.subarray(5)]).toEqual([0, 0, 4, 0, 0, 0, 0, 0])
+    expect([...f.control.written[3]!.subarray(5)]).toEqual([2, 0, 4, 0, 0, 0, 0, 0])
+    // 영문 자판의 같은 자리와 다른 글자는 자판으로 누르면 틀린다.
+    await s.typed('q', 'KeyA', false)
+    s.key(66, false, { code: 'Enter', key: 'Enter' })
+    s.key(4)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(types(f).slice(5)).toEqual([1, 13, 13, 0, 0])
     s.close()
   })
 

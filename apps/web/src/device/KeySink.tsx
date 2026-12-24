@@ -21,6 +21,7 @@ export function KeySink({
   label,
   textMax = 300,
   pasteWhole = false,
+  codes = false,
   onInput,
   onTyping,
 }: {
@@ -31,6 +32,8 @@ export function KeySink({
   textMax?: number
   /** 붙여 넣은 글임을 함께 알린다. 받는 쪽이 줄바꿈을 엔터로 치지 않는다. */
   pasteWhole?: boolean
+  /** 자판에서 누른 자리를 함께 알린다. 받는 쪽이 진짜 자판을 누른 것처럼 넣는다. */
+  codes?: boolean
   onInput(m: Extract<DeviceInput, { type: 'text' | 'key' }>): void
   onTyping?(on: boolean): void
 }) {
@@ -72,7 +75,8 @@ export function KeySink({
     const input = keyInput(e)
     if (!input || (input.type === 'text' ? !ASCII.test(input.text) : input.key === 'backspace' && said.current)) return
     e.preventDefault()
-    direct(input)
+    if (!codes || !e.code) return direct(input)
+    direct({ ...input, code: e.code, ...(e.shiftKey && input.type === 'text' ? { shift: true } : {}) })
   }
   // 조합을 끝낸 글자가 input으로 또 와도 두 번 보내지 않는다. 같은 이벤트 처리 안(다음 task 전)에서만 유효하다.
   const echo = useRef<{ text: string; timer: ReturnType<typeof setTimeout> } | undefined>(undefined)

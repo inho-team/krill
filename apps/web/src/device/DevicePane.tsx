@@ -1,6 +1,8 @@
 import { DEVICE_TEXT_MAX, type DeviceInput, type DeviceStatus } from '@pitter/protocol'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePitter, type DeviceTab, type PitterStore } from '../api/store.js'
+import { usePitterSettings } from '../settings/SettingsProvider.js'
+import { deviceFrameKind, fitDeviceFrame, type DeviceFrame } from './device-frame.js'
 import { deviceLabel, deviceSource } from '../logs/LogPane.js'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { en, type MessageKey } from '../i18n/en.js'
@@ -44,7 +46,6 @@ import { createWheelGesture, type WheelGesture } from './wheel-gesture.js'
 const FINAL_CLOSE = new Set([4404, 4401])
 /** WS가 끊기면 다시 여는 간격(ms). 다 쓰면(약 30초) disconnected. */
 const RETRY_DELAYS = [1000, 2000, 3000, 5000, 5000, 7000, 7000]
-const BEZEL = 10
 /** 폰은 화면 폭을 최대한 쓰도록 테두리를 얇게 둔다. */
 const PHONE_BEZEL = 5
 const STAGE_PAD = 24
@@ -74,6 +75,11 @@ export function DevicePane({
   deps?: DeviceStreamDeps
 }) {
   const { t } = useI18n()
+  const { mobileEmulatorAndroidClipboardSync: syncCopied } = usePitterSettings().settings
+  const syncRef = useRef(syncCopied)
+  useEffect(() => {
+    syncRef.current = syncCopied
+  })
   /** 로그는 이 컴퓨터의 기기에서만 읽는다. */
   const local = usePitter(store, (s) => s.hosts.some((h) => h.id === tab.hostId && h.isLocal))
   const resolved = useMemo(() => deps ?? browserDeps(), [deps])
@@ -133,6 +139,7 @@ export function DevicePane({
         stream = createDeviceStream({
           connect: (h) => store.client.devices.connect(session, h),
           deps: resolved,
+          jpeg: tab.platform === 'ios',
           sink: {
             status: (s) => {
               if (s.state === 'live') retries.current = 0
@@ -142,7 +149,7 @@ export function DevicePane({
             notice: tell,
             copied: (text) => {
               // 다른 앱을 쓰는 동안 그 앱에서 복사한 것을 덮지 않는다.
-              if (mobile || !document.hasFocus()) return
+              if (mobile || !syncRef.current || !document.hasFocus()) return
               navigator.clipboard?.writeText(text).then(
                 () => tell('copied'),
                 () => undefined,
@@ -177,7 +184,7 @@ export function DevicePane({
       stream?.close()
       streamRef.current = undefined
     }
-  }, [store, hostId, deviceId, mobile, resolved, unsupported, active, epoch, tell])
+  }, [store, hostId, deviceId, mobile, resolved, unsupported, active, epoch, tell, tab.platform])
 
   useEffect(
     () => () => {
@@ -281,10 +288,13 @@ export function DevicePane({
       ? turnedSize(screen ?? { width: status.width!, height: status.height! }, turn)
       : DEFAULT_SCREEN
   const pad = mobile ? 4 : STAGE_PAD
-  const bezel = mobile ? PHONE_BEZEL : BEZEL
-  const fit = stageSize
-    ? containRect({ width: stageSize.width - 2 * (pad + bezel), height: stageSize.height - 2 * (pad + bezel) }, aspect)
-    : undefined
+  const box = stageSize && { width: stageSize.width - 2 * pad, height: stageSize.height - 2 * pad }
+  const frame = box && !mobile ? fitDeviceFrame(box, aspect, deviceFrameKind(tab.title, aspect)) : undefined
+  const bezel = frame?.bezel ?? (mobile ? PHONE_BEZEL : 10)
+  const radius = frame ? { outer: frame.outerRadius, inner: frame.innerRadius } : { outer: mobile ? 22 : 44, inner: 34 }
+  if (mobile) radius.inner = 17
+  const fit =
+    frame?.screen ?? (box && containRect({ width: box.width - 2 * bezel, height: box.height - 2 * bezel }, aspect))
   const overlay = overlayOf({ status, unsupported, openError, t })
 
   const hardware = (name: Extract<DeviceInput, { type: 'button' }>['name'], label: string, icon: ReactNode) => (
@@ -428,6 +438,22 @@ export function DevicePane({
           </button>
         </div>
       )}
+      {live && status.blocked && (
+        <div
+          role="alert"
+          style={{
+            flex: 'none',
+            padding: '8px 12px',
+            fontSize: 12.5,
+            color: 'var(--text)',
+            background: 'var(--menu)',
+            borderBottom: '1px solid var(--line)',
+            wordBreak: 'keep-all',
+          }}
+        >
+          {t('device.blocked')}
+        </div>
+      )}
       <div
         ref={stageRef}
         style={{
@@ -447,6 +473,7 @@ export function DevicePane({
           label={t('device.keyboard')}
           textMax={DEVICE_TEXT_MAX}
           pasteWhole
+          codes={tab.platform === 'android'}
           onInput={send}
           onTyping={setTyping}
         />
@@ -454,13 +481,14 @@ export function DevicePane({
           style={{
             position: 'relative',
             padding: bezel,
-            borderRadius: mobile ? 22 : 36,
+            borderRadius: radius.outer,
             background: '#0B0B0C',
             border: `1px solid ${typing && live ? 'var(--accent)' : 'var(--line3)'}`,
             boxShadow: '0 18px 48px rgba(0,0,0,.45)',
             ...(fit ? {} : { height: '100%', aspectRatio: `${aspect.width} / ${aspect.height}`, maxWidth: '100%' }),
           }}
         >
+          {frame && aspect.width <= aspect.height && <SideButtons frame={frame} />}
           {turn && fit && <div style={{ width: fit.width, height: fit.height }} />}
           <canvas
             ref={canvasRef}
@@ -482,7 +510,7 @@ export function DevicePane({
                     transform: `translate(-50%, -50%) rotate(${turn}deg)`,
                   }
                 : { width: fit ? fit.width : '100%', height: fit ? fit.height : '100%' }),
-              borderRadius: mobile ? 17 : 26,
+              borderRadius: radius.inner,
               background: '#000',
               touchAction: 'none',
               userSelect: 'none',
@@ -496,7 +524,7 @@ export function DevicePane({
               style={{
                 position: 'absolute',
                 inset: bezel,
-                borderRadius: mobile ? 17 : 26,
+                borderRadius: radius.inner,
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
@@ -543,6 +571,36 @@ export function DevicePane({
       {mobile && toolbar}
     </div>
   )
+}
+
+/** 폰 옆면의 단추 그림(왼쪽 동작·소리 둘, 오른쪽 전원). 누를 수는 없다. */
+function SideButtons({ frame }: { frame: DeviceFrame }) {
+  if (!frame.button) return null
+  const h = frame.screen.height + 2 * frame.bezel
+  const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
+  const volume = clamp(h * 0.08, 34, 64)
+  const buttons = [
+    { side: 'left', top: 0.16, height: clamp(h * 0.04, 18, 34) },
+    { side: 'left', top: 0.24, height: volume },
+    { side: 'left', top: 0.33, height: volume },
+    { side: 'right', top: 0.24, height: clamp(h * 0.095, 42, 76) },
+  ] as const
+  return buttons.map((b) => (
+    <span
+      key={b.side + b.top}
+      aria-hidden="true"
+      data-side-button={b.side}
+      style={{
+        position: 'absolute',
+        [b.side]: -frame.button - 1,
+        top: b.top * h,
+        width: frame.button,
+        height: b.height,
+        background: 'var(--line3)',
+        borderRadius: b.side === 'left' ? '2px 0 0 2px' : '0 2px 2px 0',
+      }}
+    />
+  ))
 }
 
 /** 도구 단추 크기: 폰은 손가락으로 누르기 좋게 크다. */

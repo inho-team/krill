@@ -41,7 +41,8 @@ export function defaults(mac: boolean): Bindings {
     newTerm: 'Control+Backquote',
     openSettings: mod + '+Comma',
     newMenu: '',
-    newSimulator: '',
+    // orca와 같다. 다른 OS에서는 Ctrl+Alt+글자가 글자 입력(AltGr)이라 비워 둔다.
+    newSimulator: mac ? 'Meta+Alt+Shift+KeyE' : '',
     closeTab: '',
     prevTab: '',
     nextTab: '',

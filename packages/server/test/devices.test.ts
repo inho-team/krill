@@ -3,8 +3,8 @@ import { decodeDeviceFrame } from '@pitter/protocol'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, expect, test, vi } from 'vitest'
-import { DeviceNotRunning, DeviceService } from '../src/devices.js'
-import { deviceFakes, fakeJpeg, fakeServeSim, fakeViewer, until } from './device-fakes.js'
+import { DeviceNotRunning, DeviceService, INPUT_CHECK_MS } from '../src/devices.js'
+import { avcc, deviceFakes, fakeJpeg, fakeServeSim, fakeViewer, until } from './device-fakes.js'
 
 const conn = { endpoint: 'ws://fake' } as never
 const BOOT_MESSAGE = '그 기기의 orca에서 에뮬레이터를 켜 주세요'
@@ -946,4 +946,110 @@ test('ios input without input ws reports input_failed once', async () => {
   // 같은 상태에서는 한 번만 알린다.
   await expect(svc.input(id, { type: 'touch', phase: 'end', x: 0, y: 0 })).resolves.toBeUndefined()
   await expect(svc.input(id, { type: 'key', key: 'enter' })).resolves.toBeUndefined()
+})
+
+/** H.264를 주는 시뮬레이터에 화면 하나가 붙어 live인 상태. */
+async function videoIos() {
+  const t = await ios()
+  t.sim.ctl.h264 = true
+  const id = await t.svc.open('h1', 'ios:U1', false)
+  const v = fakeViewer()
+  t.svc.attachViewer(id, v.viewer)
+  await until(() => lastStatus(v)?.state === 'live', 'live')
+  return { ...t, id, v }
+}
+const kinds = (v: ReturnType<typeof fakeViewer>) => v.frames.map((b) => frameOf(b).kind)
+
+test('iOS는 H.264로 받아 Annex-B로 넘기고, 늦게 온 화면에는 마지막 키프레임부터 준다', async () => {
+  const { svc, sim, id, v } = await videoIos()
+  expect(sim.ctl.requests).toBe(0)
+  sim.video(avcc(4, 9), avcc(1), avcc(2, 5), avcc(3, 6))
+  await until(() => v.frames.length === 3, '세 조각')
+  // 처음 오는 JPEG(4)는 버린다.
+  expect(kinds(v)).toEqual([2, 3, 4])
+  const [config, key] = v.frames.map((b) => frameOf(b))
+  expect([...config!.data.subarray(0, 6)]).toEqual([0, 0, 0, 1, 0x27, 0x64])
+  expect([...key!.data]).toEqual([0, 0, 0, 1, 5, 5, 5, 5])
+  expect(lastStatus(v)).toMatchObject({ state: 'live', width: 1206, height: 2622 })
+  const late = fakeViewer()
+  svc.attachViewer(id, late.viewer)
+  expect(kinds(late)).toEqual([2, 3, 4])
+})
+
+test('H.264를 풀지 못하는 화면에는 JPEG를, 나머지에는 H.264를 준다', async () => {
+  const { svc, sim, id, v } = await videoIos()
+  const old = fakeViewer()
+  const leave = svc.attachViewer(id, old.viewer)
+  svc.want(id, old.viewer, 'jpeg')
+  await until(() => sim.clients.length === 1, 'JPEG 연결')
+  sim.video(avcc(1), avcc(2, 1))
+  await until(() => v.frames.length === 2, 'H.264')
+  const told = v.statuses.length
+  await sim.push(fakeJpeg(300, 600, 1))
+  await until(() => old.frames.length === 1, 'JPEG')
+  expect(kinds(old)).toEqual([1])
+  expect(kinds(v)).toEqual([2, 3])
+  // 두 그림의 크기가 달라도 상태를 번갈아 알리지 않는다.
+  expect(v.statuses.length).toBe(told)
+  const closed = new Promise((r) => sim.clients[0]!.once('close', r))
+  leave()
+  await closed
+})
+
+test('H.264가 끊기거나 형식이 어긋나면 JPEG로 이어 보고, 그것도 안 되면 끊긴 것이다', async () => {
+  const { sim, v } = await videoIos()
+  sim.video(Buffer.from([0, 0, 0, 1, 9]))
+  await until(() => sim.clients.length === 1, 'JPEG 연결')
+  await sim.push(fakeJpeg(300, 600, 1))
+  await until(() => v.frames.length === 1, 'JPEG')
+  expect(kinds(v)).toEqual([1])
+  expect(v.statuses.some((s) => s.state === 'disconnected')).toBe(false)
+  sim.endStreams()
+  await until(() => lastStatus(v)?.state === 'disconnected', '끊김')
+})
+
+test('키프레임을 달라고 하면 새로 붙고, 자꾸 밀리는 화면은 JPEG로 바꾼다', async () => {
+  const { svc, sim, id, v } = await videoIos()
+  for (let i = 1; i <= 3; i++) {
+    sim.video(avcc(1), avcc(2, i))
+    await until(() => v.frames.length >= i * 2, '키프레임')
+    svc.want(id, v.viewer, 'key')
+    await until(() => sim.videos.length === i + 1, '새 연결')
+  }
+  sim.video(avcc(1), avcc(2, 4))
+  await until(() => kinds(v).filter((k) => k === 3).length >= 4, '키프레임')
+  svc.want(id, v.viewer, 'key')
+  await until(() => sim.clients.length === 1, 'JPEG 연결')
+  expect(lastStatus(v)?.state).toBe('live')
+})
+
+test('Device Hub가 입력을 가로채면 알리고, 풀리면 다음에 누를 때 거둔다', async () => {
+  const t = await ios()
+  t.f.state.blocked = true
+  const id = await t.svc.open('h1', 'ios:U1', false)
+  const v = fakeViewer()
+  t.svc.attachViewer(id, v.viewer)
+  await until(() => lastStatus(v)?.blocked, '막힘')
+  t.f.state.blocked = false
+  const now = Date.now()
+  vi.spyOn(Date, 'now').mockImplementation(() => now + INPUT_CHECK_MS + 1)
+  try {
+    await t.svc.input(id, { type: 'touch', phase: 'begin', x: 0.5, y: 0.5 })
+  } finally {
+    vi.mocked(Date.now).mockRestore()
+  }
+  await until(() => lastStatus(v)?.state === 'live' && !lastStatus(v)?.blocked, '풀림')
+})
+
+test('자판에서 친 글자는 누른 자리와 함께 Android로 보낸다', async () => {
+  const { f, svc } = service()
+  bootedAndroid(f)
+  const id = await svc.open('h1', 'android:Pixel_9', false)
+  await until(() => svc.status(id)?.state === 'live', 'live')
+  await svc.input(id, { type: 'text', text: 'A', code: 'KeyA', shift: true })
+  await svc.input(id, { type: 'text', text: '가' })
+  await svc.input(id, { type: 'text', text: 'a', code: 'KeyA', paste: true })
+  const s = f.scrcpys[0]!
+  expect(s.typed).toEqual([['A', 'KeyA', true]])
+  expect([s.texts, s.pasted]).toEqual([['가'], ['a']])
 })

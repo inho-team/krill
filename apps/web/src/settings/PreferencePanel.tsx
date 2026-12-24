@@ -112,6 +112,7 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                     {k === 'terminalCopyTrimsGutter' && <small>{t('settings.gutterHint')}</small>}
                     {k === 'terminalTuiScrollSensitivity' && <small>{t('settings.tuiHint')}</small>}
                     {k === 'browserGuestWorktreeRetentionBudget' && <small>{t('settings.browserMemoryHint')}</small>}
+                    {k === 'mobileEmulatorAndroidClipboardSync' && <small>{t('settings.emulatorClipboardHint')}</small>}
                     {k === 'openLinksInApp' && <small>{t('settings.linkDesktop')}</small>}
                     {k === 'openLinksInAppModifierInverts' && <small>{t('settings.linkShift')}</small>}
                     {k === 'terminalLinkClickBehavior' && <small>{t('settings.linkCtrl')}</small>}

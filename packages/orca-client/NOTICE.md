@@ -97,8 +97,10 @@ SOFTWARE.
 ## 기기 칸의 입력 관련 orca 파일
 
 - `src/main/emulator/android/scrcpy-input-queue.ts`, `scrcpy-device-clipboard.ts`와 이들이 부르는 파일: `src/orca.ts`에서 묶어 그대로 쓴다.
-- `src/shared/emulator/emulator-keyboard-frame.ts`: `isUSKeyboardText`를 그대로 쓴다.
-- `src/renderer/src/components/emulator-pane/input/use-emulator-wheel-gesture.ts`, `emulator-screen-gesture.ts`, `frame/emulator-device-frame-layout.ts`: 휠 움직임, 홈 막대 가장자리, 가로 화면의 좌표 변환을 `apps/web/src/device/`에 옮겨 적었다.
+- `src/shared/emulator/emulator-keyboard-frame.ts`: `isUSKeyboardText`, `usKeyboardUsageForKey`를 그대로 쓴다.
+- `src/main/emulator/avcc-frame-parser.ts`: iOS 화면의 H.264 조각을 나누는 데 그대로 쓴다.
+- `src/main/emulator/android/scrcpy-stream-session.ts`: 자판(UHID)을 붙여도 되는 기기인지 보는 명령을 `src/scrcpy.ts`에 옮겨 적었다.
+- `src/renderer/src/components/emulator-pane/input/use-emulator-wheel-gesture.ts`, `emulator-screen-gesture.ts`, `frame/emulator-device-frame-layout.ts`, `frame/emulator-phone-hardware-buttons.tsx`: 휠 움직임, 홈 막대 가장자리, 가로 화면의 좌표 변환, 테두리와 옆 단추의 치수를 `apps/web/src/device/`에 옮겨 적었다.
 
 위 MIT 라이선스 아래 커밋 `2bff2a6317e7cfbd7edc011fe96d4649975b696e`의 내용이다.
 

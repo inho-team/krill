@@ -38,9 +38,12 @@ export type ScrcpySession = {
   onEnd(cb: (e?: Error) => void): void
   /** x, y는 0..1(화면 비율). 세션이 영상 크기로 바꾼다. */
   touch(action: 'down' | 'move' | 'up', x: number, y: number): void
-  key(keycode: number, shift?: boolean): void
+  /** 이름 있는 키. code(KeyboardEvent.code)를 주면 되도록 기기에 붙인 자판으로 누른다. */
+  key(keycode: number, shift?: boolean, at?: { code: string; key: string }): void
   /** 영문 자판에 없는 글자나 paste는 기기 클립보드로 붙여 넣는다. 한 번에 보내기에 길면 거절한다. */
   text(text: string, paste?: boolean): Promise<void>
+  /** 자판에서 친 글자 하나. 영문 자판의 같은 자리 글자면 기기에 붙인 자판으로 눌러, 기기의 입력기가 받는다. */
+  typed(text: string, code: string, shift: boolean): Promise<void>
   /** 기기에서 복사한 글. Pitter가 붙여 넣은 글은 알리지 않는다. */
   onCopied(cb: (text: string) => void): void
   close(): void
@@ -89,6 +92,9 @@ function serverCommand(scid: string, o: StartScrcpyOptions): string {
   ].join(' ')
 }
 
+/** orca scrcpy-stream-session의 확인과 같다. */
+const UHID_KEYBOARD_PROBE = 'test -r /dev/uhid -a -w /dev/uhid && am get-config'
+
 /** KEYCODE_SHIFT_LEFT, AMETA_SHIFT_ON | AMETA_SHIFT_LEFT_ON. */
 const KEYCODE_SHIFT_LEFT = 59
 const META_SHIFT = 0x41
@@ -127,6 +133,12 @@ export async function startScrcpy(adb: ScrcpyAdb, serial: string, opts: StartScr
   // 기기 jar가 같으면 다시 올리지 않는다.
   const onDevice = (await adb.shell(serial, `sha256sum ${SCRCPY_DEVICE_JAR_PATH} 2>/dev/null`)).trim().split(/\s+/)[0]
   if (onDevice !== SCRCPY_JAR_SHA256) await adb.push(serial, SCRCPY_DEVICE_JAR_PATH, jar)
+
+  // 이미 자판이 있는 기기에만 붙인다. 첫 자판을 붙이면 화면 구성이 바뀌어 앱이 다시 시작될 수 있다.
+  const uhidKeyboard = await adb.shell(serial, UHID_KEYBOARD_PROBE).then(
+    (out) => out.includes('-qwerty-'),
+    () => false,
+  )
 
   let ended = false
   let endError: Error | undefined
@@ -239,6 +251,7 @@ export async function startScrcpy(adb: ScrcpyAdb, serial: string, opts: StartScr
   }
 
   const target = {
+    uhidKeyboard,
     videoSize: () => size,
     sendControl: (msg: Buffer) => {
       if (ended || !control || control.destroyed) return false
@@ -282,17 +295,25 @@ export async function startScrcpy(adb: ScrcpyAdb, serial: string, opts: StartScr
         )
       })
     },
-    key(keycode, shift = false) {
-      void orca.sendScrcpyInOrder(target, () => {
-        if (!shift) return press('down', keycode) && press('up', keycode)
-        // 글 칸은 SHIFT를 누르고 있을 때만 고른다.
-        return (
-          press('down', KEYCODE_SHIFT_LEFT, META_SHIFT) &&
-          press('down', keycode, META_SHIFT) &&
-          press('up', keycode, META_SHIFT) &&
-          press('up', KEYCODE_SHIFT_LEFT)
-        )
-      })
+    key(keycode, shift = false, at) {
+      const inject = () =>
+        orca.sendScrcpyInOrder(target, () => {
+          if (!shift) return press('down', keycode) && press('up', keycode)
+          // 글 칸은 SHIFT를 누르고 있을 때만 고른다.
+          return (
+            press('down', KEYCODE_SHIFT_LEFT, META_SHIFT) &&
+            press('down', keycode, META_SHIFT) &&
+            press('up', keycode, META_SHIFT) &&
+            press('up', KEYCODE_SHIFT_LEFT)
+          )
+        })
+      const usage = at ? orca.usKeyboardUsageForKey(at.code, at.key, shift) : null
+      void (usage === null ? inject() : orca.sendScrcpyHidKey(target, { usage, shift }, inject))
+    },
+    async typed(text, code, shift) {
+      const inject = () => orca.sendScrcpyText(target, text)
+      const usage = orca.usKeyboardUsageForKey(code, text, shift)
+      await (usage === null ? inject() : orca.sendScrcpyHidKey(target, { usage, shift }, inject))
     },
     async text(text, paste = false) {
       await orca.sendScrcpyText(target, text, { paste })

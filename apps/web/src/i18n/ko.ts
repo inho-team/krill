@@ -1546,6 +1546,8 @@ export const ko: Record<MessageKey, string> = {
   'device.volumeUp': '소리 크게',
   'device.volumeDown': '소리 작게',
   'device.lock': '화면 잠금',
+  'device.blocked':
+    'Xcode의 Device Hub가 이 시뮬레이터의 입력을 가로채고 있어서 누르거나 친 것이 닿지 않아요. Device Hub를 종료하고 기기를 다시 열어 주세요.',
   'device.notice.copied': '기기에서 복사한 글을 이 컴퓨터에도 복사했어요',
   'device.state.booting': '켜는 중',
   'device.pick.search': '기기 검색',
@@ -2011,6 +2013,9 @@ export const ko: Record<MessageKey, string> = {
   'settings.terminalJISYenToBackslash': 'Mac의 JIS 키보드에서 엔화 키를 역슬래시로 입력',
   'settings.terminalTuiScrollSensitivity': '전체 화면 터미널 앱의 휠 감도',
   'settings.tuiHint': '마우스 입력을 받는 앱에서 휠을 한 칸씩 돌릴 때 적용합니다.',
+  'settings.emulatorClipboard': '복사',
+  'settings.mobileEmulatorAndroidClipboardSync': 'Android에서 복사한 글을 이 컴퓨터에도 복사',
+  'settings.emulatorClipboardHint': '에뮬레이터 탭을 보고 있을 때만 이 컴퓨터의 클립보드에 넣습니다.',
   'settings.browserMemory': '메모리 절약',
   'settings.browserGuestWorktreeRetentionBudget': '사용하지 않는 브라우저 탭을 메모리에서 내리기',
   'settings.browserMemorySaverHours': '대기 시간(1~168시간)',

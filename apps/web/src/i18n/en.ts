@@ -1556,6 +1556,8 @@ export const en = {
   'device.volumeUp': 'Volume up',
   'device.volumeDown': 'Volume down',
   'device.lock': 'Lock screen',
+  'device.blocked':
+    "Xcode's Device Hub has taken over input for this simulator, so taps and typing won't reach it. Quit Device Hub, then reopen the device.",
   'device.notice.copied': 'Copied from the device to this computer',
   'device.state.booting': 'Starting',
   'device.pick.search': 'Search devices',
@@ -2027,6 +2029,9 @@ export const en = {
   'settings.terminalJISYenToBackslash': 'Use the JIS yen key as backslash on Mac',
   'settings.terminalTuiScrollSensitivity': 'TUI wheel sensitivity',
   'settings.tuiHint': 'Applies to discrete wheel steps in apps that track mouse input.',
+  'settings.emulatorClipboard': 'Clipboard',
+  'settings.mobileEmulatorAndroidClipboardSync': 'Copy text from Android to this computer',
+  'settings.emulatorClipboardHint': 'Only while you are using the emulator tab.',
   'settings.browserMemory': 'Memory saver',
   'settings.browserGuestWorktreeRetentionBudget': 'Unload inactive browser tabs',
   'settings.browserMemorySaverHours': 'Hours out of view (1–168)',

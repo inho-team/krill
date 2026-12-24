@@ -324,6 +324,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       rotate: async () => undefined,
       type: async () => undefined,
       paste: async () => undefined,
+      inputBlocked: async () => false,
       logcat: async () => [],
     },
     adb: () => {

@@ -57,6 +57,7 @@ export function deviceSocket(
     } catch {
       return complain('bad_input')
     }
+    if (m.type === 'video') return devices.want(id, viewer, m.want)
     devices.input(id, m).catch((e: unknown) => {
       if (e instanceof DeviceSessionNotFound) return ws.close(DEVICE_WS_UNKNOWN_SESSION, 'unknown session')
       complain('input_failed')

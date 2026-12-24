@@ -22,6 +22,7 @@ export const PREFERENCE_OPTIONS = {
   codeFontSmoothing: ['grayscale', 'native'],
   browserGuestWorktreeRetentionBudget: enabled,
   browserMemorySaverHours: [4, ...Array.from({ length: 168 }, (_, i) => i + 1).filter((n) => n !== 4)],
+  mobileEmulatorAndroidClipboardSync: enabled,
   openLinksInApp: toggle,
   openLinksInAppInBackground: toggle,
   openLinksInAppModifierInverts: toggle,

@@ -1,10 +1,19 @@
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { createServer } from 'node:http'
+import { createServer, request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import WebSocket from 'ws'
-import { OrcaRpcError, openTunnel, orcaEmulator, type OrcaConnection, type OrcaTunnel } from '../src/index.js'
+import {
+  OrcaRpcError,
+  openTunnel,
+  orcaEmulator,
+  serveSimVideoPath,
+  serveSimVideoReader,
+  type OrcaConnection,
+  type OrcaTunnel,
+  type ServeSimVideoPacket,
+} from '../src/index.js'
 import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 
 // 시험용 시뮬레이터는 이 프로세스가 simctl로 직접 만들 수 있는 기기(macbook)에서만 쓴다.
@@ -140,6 +149,40 @@ test('attach 후 터널로 JPEG 3장 이상 받고 스와이프를 보낸다', a
   await new Promise((r) => setTimeout(r, 300))
   expect(ws.readyState).toBe(WebSocket.OPEN)
   ws.close()
+}, 120_000)
+
+test('H.264 영상은 새로 붙을 때마다 설정과 키프레임으로 시작하고, 입력이 막혔는지 물을 수 있다', async (ctx) => {
+  if (skipReason) return ctx.skip()
+  const a = await orcaEmulator.attach(conn, { device: udid!, backend: 'ios' })
+  for (let i = 0; i < 2; i++) {
+    const sock = await tunnel!.open(a.streamPort!)
+    const got: ServeSimVideoPacket[] = []
+    await new Promise<void>((ok, fail) => {
+      const timer = setTimeout(() => fail(new Error(`${got.length}조각만 받았다`)), 30_000)
+      const read = serveSimVideoReader((p) => {
+        got.push(p)
+        if (got.length < 4) return
+        clearTimeout(timer)
+        ok()
+      })
+      request(
+        {
+          host: '127.0.0.1',
+          port: a.streamPort!,
+          path: serveSimVideoPath(a.streamPath!)!,
+          createConnection: () => sock as never,
+        },
+        (res) => res.on('data', (c: Buffer) => read(c)),
+      )
+        .on('error', fail)
+        .end()
+    })
+    sock.destroy()
+    expect(got.slice(0, 3).map((p) => p.kind)).toEqual(['config', 'key', 'delta'])
+    expect(got[0]!.size!.height).toBeGreaterThan(got[0]!.size!.width)
+  }
+  // 막 만든 기기에는 Device Hub가 붙어 있지 않다.
+  expect(await orcaEmulator.inputBlocked(conn, udid!)).toBe(false)
 }, 120_000)
 
 test('워크트리 없이 붙어도 한글을 붙여 넣고, 돌린 방향을 입력 연결로 알려 온다', async (ctx) => {

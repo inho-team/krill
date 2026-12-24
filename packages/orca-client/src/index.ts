@@ -142,8 +142,10 @@ export {
   type OrcaEmuBackend,
   type OrcaEmuDevice,
   type OrcaEmuOrientation,
+  EMULATOR_INPUT_BLOCKED,
   isUSKeyboardText,
 } from './emulator.js'
+export { serveSimVideoPath, serveSimVideoReader, type ServeSimVideoPacket } from './serve-sim.js'
 export { AdbClient, AdbError } from './adb.js'
 export {
   SCRCPY_JAR_SHA256,

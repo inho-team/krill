@@ -2,16 +2,19 @@ import { randomUUID } from 'node:crypto'
 import { request as httpRequest, type IncomingMessage } from 'node:http'
 import {
   AdbError,
+  EMULATOR_INPUT_BLOCKED,
   isUSKeyboardText,
   OrcaRpcError,
+  serveSimVideoPath,
+  serveSimVideoReader,
   TunnelOpenError,
   UnexpectedOrcaResponse,
   type OrcaConnection,
   type OrcaEmuDevice,
   type OrcaEmuOrientation,
   type OrcaTunnel,
-  type ScrcpyPacket,
   type ScrcpySession,
+  type ServeSimVideoPacket,
 } from '@pitter/orca-client'
 import {
   encodeDeviceFrame,
@@ -46,10 +49,15 @@ export const BOOT_MESSAGE = '그 기기의 orca에서 에뮬레이터를 켜 주
 /** iOS 화면 응답·입력 연결을 기다리는 한도(ms). */
 export const IOS_START_TIMEOUT_MS = 10_000
 /**
- * live iOS 세션에서 JPEG가 이만큼 오지 않으면 기기가 꺼졌는지 orca 목록으로 본다(ms).
- * 정지 화면도 serve-sim이 초당 ~4장을 보내므로 10초 공백은 이상하다. 켜져 있으면 끊지 않고 계속 기다린다.
+ * live iOS 세션에서 그림이 이만큼 오지 않으면 기기가 꺼졌는지 orca 목록으로 본다(ms).
+ * 정지 화면도 serve-sim이 초당 ~4장을 보내므로 10초 공백은 이상하다. 켜져 있으면 영상만 다시 붙이고 기다린다.
  */
 export const IOS_FRAME_WATCHDOG_MS = 10_000
+/** 한 화면이 이 시간 안에 키프레임을 이만큼 넘게 다시 달라고 하면 H.264를 따라가지 못하는 것이다(orca와 같다). */
+const RESYNC_WINDOW_MS = 10_000
+const RESYNC_LIMIT = 3
+/** 누를 때 Device Hub가 입력을 가로챘는지 다시 보는 간격(ms). */
+export const INPUT_CHECK_MS = 5_000
 /** Android 부팅 완료(`sys.boot_completed`=1)를 기다리는 한도와 간격(ms). orca ANDROID_AVD_BOOT_TIMEOUT_MS와 같은 한도. */
 export const ANDROID_BOOT_WAIT_MS = 180_000
 const ANDROID_BOOT_POLL_MS = 1_000
@@ -113,6 +121,22 @@ const ANDROID_KEYCODE: Record<Extract<DeviceInput, { type: 'key' }>['key'], numb
   pageUp: 92,
   pageDown: 93,
 }
+/** 이름 있는 키의 KeyboardEvent.key. */
+const ANDROID_KEY_NAME: Record<Extract<DeviceInput, { type: 'key' }>['key'], string> = {
+  enter: 'Enter',
+  backspace: 'Backspace',
+  escape: 'Escape',
+  tab: 'Tab',
+  arrowUp: 'ArrowUp',
+  arrowDown: 'ArrowDown',
+  arrowLeft: 'ArrowLeft',
+  arrowRight: 'ArrowRight',
+  delete: 'Delete',
+  home: 'Home',
+  end: 'End',
+  pageUp: 'PageUp',
+  pageDown: 'PageDown',
+}
 const ANDROID_BUTTON: Record<Extract<DeviceInput, { type: 'button' }>['name'], number> = {
   back: 4,
   home: 3,
@@ -172,11 +196,33 @@ type ViewerQueue = {
   queue: Frame[]
   /** H.264: 넘쳐서 다음 키프레임까지 delta를 버리는 중. */
   dropping: boolean
+  /** H.264를 풀지 못해 JPEG를 받는 화면. */
+  jpeg: boolean
+  /** 키프레임을 다시 달라고 한 때(ms). */
+  asks: number[]
   timer: ReturnType<typeof setTimeout> | undefined
 }
 
 /** 세션이 다음 시작 전에 정리할 자원. */
 type Closer = () => void
+
+/**
+ * iOS 화면의 영상. H.264로 받고, 안 되면 JPEG로 받는다. JPEG만 그리는 화면이 있으면 둘 다 받는다.
+ * h264·jpeg는 그 연결을 닫는 함수다(여는 중이거나 열려 있을 때만 있다).
+ */
+type IosVideo = {
+  tunnel: OrcaTunnel
+  port: number
+  jpegPath: string
+  /** 없으면 H.264를 쓰지 않는다. */
+  h264Path: string | undefined
+  h264: Closer | undefined
+  jpeg: Closer | undefined
+  /** 지금 H.264 연결에서 영상을 받았다. */
+  moving: boolean
+  /** 마지막 H.264 프레임의 시각. serve-sim은 시각을 주지 않는다. */
+  ptsMs: number
+}
 
 type Session = {
   id: string
@@ -192,6 +238,7 @@ type Session = {
   closers: Closer[]
   tunnel: OrcaTunnel | undefined
   ios: { udid: string; input: WebSocket | undefined } | undefined
+  video: IosVideo | undefined
   android: { serial: string; adb: DeviceAdb; scrcpy: ScrcpySession } | undefined
   rotation: number
   closed: boolean
@@ -200,8 +247,8 @@ type Session = {
   limitTimer: ReturnType<typeof setTimeout> | undefined
   // 새 화면에 바로 줄 프레임
   lastJpeg: Frame | undefined
-  /** 마지막 JPEG를 받은 시각(iOS 감시용). */
-  lastJpegAt: number
+  /** 마지막 그림을 받은 시각(iOS 감시용). */
+  lastFrameAt: number
   config: Frame | undefined
   /** 마지막 키프레임과 그 뒤 delta들. */
   gop: Frame[]
@@ -209,7 +256,7 @@ type Session = {
   gopBroken: boolean
   /** 입력을 못 보낸다고 이미 알린 상태(같은 상태에서는 한 번만 알린다). */
   inputWarned: DeviceStatus | undefined
-  /** 마지막으로 본 화면 크기(iOS는 JPEG에서). live로 바꿀 때 함께 알린다. */
+  /** 마지막으로 본 화면 크기(iOS는 받은 그림에서). live로 바꿀 때 함께 알린다. */
   size: { width: number; height: number } | undefined
   /** iOS 입력 차례. 글자(orca RPC)는 느리고 키·터치(WS)는 빨라서, 앞 입력이 끝난 뒤에 다음 입력을 보낸다. */
   inputChain: Promise<void>
@@ -218,6 +265,9 @@ type Session = {
   /** iOS 화면의 방향(serve-sim이 알린다). */
   orientation: OrcaEmuOrientation | undefined
   physical: boolean
+  /** Device Hub가 입력을 가로챘는지와 그것을 마지막으로 본 때. */
+  blocked: boolean
+  blockedAt: number
   /** 누르고 있는 자리. 화면이 떠나면 손가락을 뗀다. */
   touching: Extract<DeviceInput, { type: 'touch' }> | undefined
 }
@@ -345,6 +395,7 @@ export class DeviceService {
       closers: [],
       tunnel: undefined,
       ios: undefined,
+      video: undefined,
       android: undefined,
       rotation: 0,
       closed: false,
@@ -352,7 +403,7 @@ export class DeviceService {
       retryTimer: undefined,
       limitTimer: undefined,
       lastJpeg: undefined,
-      lastJpegAt: 0,
+      lastFrameAt: 0,
       config: undefined,
       gop: [],
       gopBroken: false,
@@ -362,6 +413,8 @@ export class DeviceService {
       typing: undefined,
       orientation: undefined,
       physical: false,
+      blocked: false,
+      blockedAt: 0,
       touching: undefined,
     }
     this.sessions.set(s.id, s)
@@ -376,28 +429,45 @@ export class DeviceService {
   attachViewer(sessionId: string, viewer: DeviceViewer): () => void {
     const s = this.sessions.get(sessionId)
     if (!s || s.closed) throw new DeviceSessionNotFound()
-    const q: ViewerQueue = { v: viewer, queue: [], dropping: false, timer: undefined }
+    const q: ViewerQueue = { v: viewer, queue: [], dropping: false, jpeg: false, asks: [], timer: undefined }
     s.viewers.add(q)
     clearTimeout(s.idleTimer)
     s.idleTimer = undefined
     viewer.status(s.state)
-    if (s.platform === 'ios') {
+    if (s.platform === 'ios' && !s.video?.h264Path) {
       if (s.lastJpeg) q.queue.push(s.lastJpeg)
     } else {
-      // scrcpy 키프레임은 정지 화면에서 몇 초 간격이라, 새 화면에 마지막 config·키·delta를 바로 준다.
+      // 키프레임은 정지 화면에서 몇 초(iOS는 1분까지) 간격이라, 새 화면에 마지막 config·키·delta를 바로 준다.
       if (s.config) q.queue.push(s.config)
       q.queue.push(...s.gop)
       q.dropping = s.gopBroken
+      if (s.gopBroken) this.refresh(s)
     }
     this.flush(q)
+    this.syncVideo(s)
     return () => {
       if (!s.viewers.delete(q)) return
       clearTimeout(q.timer)
-      if (s.viewers.size > 0 || s.closed) return
+      if (s.closed) return
+      if (s.viewers.size > 0) return this.syncVideo(s)
       // 끄는 중에 탭을 닫으면 기기에는 손가락이 눌린 채 남는다.
       if (s.touching) void this.input(s.id, { ...s.touching, phase: 'end' }).catch(() => undefined)
       this.armIdle(s)
     }
+  }
+
+  /** 화면이 받을 영상을 고른다. Android 영상은 키프레임이 자주 오고 JPEG가 없어 그대로 둔다. */
+  want(sessionId: string, viewer: DeviceViewer, what: 'key' | 'jpeg'): void {
+    const s = this.sessions.get(sessionId)
+    const q = s && [...s.viewers].find((x) => x.v === viewer)
+    if (!s || !q || s.platform !== 'ios') return
+    if (what === 'key') return this.resync(s, q)
+    if (q.jpeg) return
+    q.jpeg = true
+    q.dropping = false
+    q.queue = s.lastJpeg ? [s.lastJpeg] : []
+    this.flush(q)
+    this.syncVideo(s)
   }
 
   /** 세션의 지금 상태(없으면 undefined). */
@@ -415,6 +485,7 @@ export class DeviceService {
     if (s.ios) {
       // 받은 차례대로 보낸다(실측: "7","8",지우기가 "78"이 됐다).
       const ios = s.ios
+      if (m.type === 'touch' && m.phase === 'begin') void this.checkBlocked(s, ios.udid)
       const typed = m.type === 'text' && !m.paste ? m : undefined
       // 글자마다 orca를 부르면 한글이 몇 초씩 밀린다. 앞 글을 보내는 동안 친 글은 모은다.
       if (typed && s.typing) {
@@ -485,7 +556,13 @@ export class DeviceService {
   private setState(s: Session, st: Omit<DeviceStatus, 'type'>): void {
     const live = st.state === 'live'
     const turn = live ? turnOf(s) : undefined
-    s.state = { type: 'status', ...st, ...(turn ? { turn } : {}), ...(live && s.physical ? { physical: true } : {}) }
+    s.state = {
+      type: 'status',
+      ...st,
+      ...(turn ? { turn } : {}),
+      ...(live && s.physical ? { physical: true } : {}),
+      ...(live && s.blocked ? { blocked: true } : {}),
+    }
     for (const q of s.viewers) {
       try {
         q.v.status(s.state)
@@ -526,6 +603,9 @@ export class DeviceService {
       }
     }
     s.ios = undefined
+    s.video = undefined
+    s.blocked = false
+    s.blockedAt = 0
     s.android = undefined
     s.touching = undefined
     s.tunnel = undefined
@@ -656,29 +736,23 @@ export class DeviceService {
     keep(att, () => undefined)
     if (att.streamPort === null || !att.streamPath || att.codec !== 'mjpeg') throw new DeviceError('stream_unsupported')
     const port = att.streamPort
-    const sock = keep(await tunnel.open(port), (d) => d.destroy())
-    const req = httpRequest({
-      host: '127.0.0.1',
+    const video: IosVideo = {
+      tunnel,
       port,
-      path: att.streamPath,
-      createConnection: () => sock as never,
+      jpegPath: att.streamPath,
+      h264Path: serveSimVideoPath(att.streamPath),
+      h264: undefined,
+      jpeg: undefined,
+      moving: false,
+      ptsMs: 0,
+    }
+    keep(video, (v) => {
+      v.h264?.()
+      v.jpeg?.()
     })
-    keep(req, (r) => r.destroy())
-    const res = await withTimeout(
-      new Promise<IncomingMessage>((ok, fail) => {
-        req.once('response', ok)
-        req.once('error', fail)
-        req.end()
-      }),
-    )
-    keep(res, (r) => r.destroy())
-    const boundary = /boundary="?([^";]+)"?/i.exec(res.headers['content-type'] ?? '')?.[1]
-    if (res.statusCode !== 200 || !boundary) throw new DeviceError('stream_failed')
-    const parser = new MjpegParser(boundary, (jpeg) => this.onJpeg(s, gen, jpeg))
-    res.on('data', (c: Buffer) => parser.push(c))
-    res.once('end', () => this.lost(s, gen))
-    res.once('close', () => this.lost(s, gen))
-    res.once('error', () => this.lost(s, gen))
+    s.video = video
+    await this.openVideo(s, video)
+    keep(video, () => undefined)
 
     let input: WebSocket | undefined
     if (att.inputPath) {
@@ -699,39 +773,193 @@ export class DeviceService {
           ws.once('unexpected-response', (_q, r) => fail(new Error(`serve-sim 입력 연결 거절 HTTP ${r.statusCode}`)))
         }),
       )
-      // 열린 뒤의 오류는 입력만 못 보낸다(화면 끊김은 MJPEG가 알린다).
+      // 열린 뒤의 오류는 입력만 못 보낸다(화면 끊김은 영상 연결이 알린다).
       ws.on('error', () => undefined)
       keep(ws, () => undefined)
       input = ws
     }
     s.ios = { udid: att.deviceId, input }
-    // 입력 연결 전에 첫 JPEG가 왔으면 그 크기를 함께 알린다.
+    // 입력 연결 전에 첫 그림이 왔으면 그 크기를 함께 알린다.
     this.setState(s, { state: 'live', ...s.size })
+    // 시작하는 사이에 화면이 바뀌었을 수 있다.
+    this.syncVideo(s)
+    void this.checkBlocked(s, att.deviceId)
     this.watchIosFrames(s, gen, conn)
   }
 
+  /** 지금 화면들이 그릴 수 있는 영상을 연다. 필요 없어진 연결은 닫는다. H.264가 안 되면 JPEG로 바꾼다. */
+  private async openVideo(s: Session, v: IosVideo): Promise<void> {
+    const viewers = [...s.viewers]
+    const h264 = v.h264Path !== undefined && !(viewers.length > 0 && viewers.every((q) => q.jpeg))
+    const jpeg = v.h264Path === undefined || viewers.some((q) => q.jpeg)
+    if (!h264) {
+      v.h264?.()
+      v.h264 = undefined
+      s.config = undefined
+      s.gop = []
+      s.gopBroken = false
+    }
+    if (!jpeg) {
+      v.jpeg?.()
+      v.jpeg = undefined
+      s.lastJpeg = undefined
+    }
+    const opening: Promise<void>[] = []
+    if (h264 && !v.h264)
+      opening.push(
+        this.openStream(s, v, 'h264').catch((e: unknown) => {
+          if (e instanceof Stale || s.video !== v) throw new Stale()
+          this.opts.log(`iOS H.264를 받지 못해 JPEG로 받음(${errorKind(e)})`)
+          v.h264Path = undefined
+          return this.openVideo(s, v)
+        }),
+      )
+    if (jpeg && !v.jpeg) opening.push(this.openStream(s, v, 'jpeg'))
+    await Promise.all(opening)
+  }
+
+  /** 화면이 붙거나 떠나 필요한 영상이 달라졌을 때. 받을 영상이 없으면 끊긴 것이다. */
+  private syncVideo(s: Session): void {
+    const v = s.video
+    // 시작하는 중이면 startIos가 고른다.
+    if (!v || !s.ios) return
+    const gen = s.gen
+    this.openVideo(s, v).catch((e: unknown) => {
+      if (!(e instanceof Stale)) this.lost(s, gen)
+    })
+  }
+
+  /** H.264에 새로 붙는다. serve-sim은 새 연결에 설정과 키프레임을 바로 준다. */
+  private refresh(s: Session): void {
+    const v = s.video
+    // 아직 첫 조각을 기다리는 연결이면 곧 키프레임이 온다.
+    if (!s.ios || !v?.h264 || !v.moving) return
+    v.h264()
+    v.h264 = undefined
+    this.syncVideo(s)
+  }
+
+  /** 조각을 버린 화면이 다시 그릴 수 있게 한다. 자꾸 밀리는 화면은 최신 그림만 보내는 JPEG로 바꾼다. */
+  private resync(s: Session, q: ViewerQueue): void {
+    if (q.jpeg || !s.video?.h264Path) return
+    const now = Date.now()
+    q.asks = q.asks.filter((at) => now - at < RESYNC_WINDOW_MS)
+    q.asks.push(now)
+    if (q.asks.length > RESYNC_LIMIT) this.want(s.id, q.v, 'jpeg')
+    else this.refresh(s)
+  }
+
+  /** serve-sim의 영상 연결 하나. 응답을 받으면 끝나고, 그 뒤의 끊김은 스스로 처리한다. */
+  private async openStream(s: Session, v: IosVideo, kind: 'h264' | 'jpeg'): Promise<void> {
+    const gen = s.gen
+    const closers: Closer[] = []
+    let open = true
+    const close = () => {
+      open = false
+      for (const c of closers.splice(0).reverse()) c()
+    }
+    v[kind] = close
+    if (kind === 'h264') v.moving = false
+    const own = <T extends { destroy(): unknown }>(thing: T): T => {
+      if (!open) {
+        thing.destroy()
+        throw new Stale()
+      }
+      closers.push(() => thing.destroy())
+      return thing
+    }
+    const ended = () => {
+      if (!open) return
+      close()
+      v[kind] = undefined
+      // H.264만 끊겼으면 JPEG로 이어 본다. 기기가 꺼졌으면 그것도 열리지 않아 끊긴 것이 된다.
+      if (kind === 'jpeg' || v.tunnel.closed) return this.lost(s, gen)
+      v.h264Path = undefined
+      this.syncVideo(s)
+    }
+    try {
+      const sock = own(await v.tunnel.open(v.port))
+      const req = own(
+        httpRequest({
+          host: '127.0.0.1',
+          port: v.port,
+          path: kind === 'h264' ? v.h264Path! : v.jpegPath,
+          createConnection: () => sock as never,
+        }),
+      )
+      const res = own(
+        await withTimeout(
+          new Promise<IncomingMessage>((ok, fail) => {
+            req.once('response', ok)
+            req.on('error', fail)
+            req.end()
+          }),
+        ),
+      )
+      const boundary = /boundary="?([^";]+)"?/i.exec(res.headers['content-type'] ?? '')?.[1]
+      if (res.statusCode !== 200 || (kind === 'jpeg') !== (boundary !== undefined))
+        throw new DeviceError('stream_failed')
+      let read: (chunk: Buffer) => void
+      if (boundary !== undefined) {
+        const parser = new MjpegParser(boundary, (jpeg) => open && this.onJpeg(s, gen, jpeg))
+        read = (c) => parser.push(c)
+      } else read = serveSimVideoReader((p) => open && this.onServeSimVideo(s, gen, v, p))
+      res.on('data', (c: Buffer) => {
+        if (!open) return
+        try {
+          read(c)
+        } catch (e) {
+          this.opts.log(`iOS 영상을 읽지 못함: ${kind} (${errorKind(e)})`)
+          ended()
+        }
+      })
+      for (const end of ['end', 'close', 'error']) res.once(end, ended)
+    } catch (e) {
+      if (!open) throw new Stale()
+      close()
+      v[kind] = undefined
+      throw e
+    }
+  }
+
+  /** Device Hub가 입력을 가로챘는지 본다. 화면에서 누를 때마다 부르되 자주 묻지는 않는다. */
+  private async checkBlocked(s: Session, udid: string): Promise<void> {
+    if (Date.now() - s.blockedAt < INPUT_CHECK_MS) return
+    s.blockedAt = Date.now()
+    const gen = s.gen
+    const blocked = await this.deps.emulator.inputBlocked(this.opts.connection(s.hostId), udid).catch(() => undefined)
+    if (blocked !== undefined && !s.closed && gen === s.gen) this.setBlocked(s, blocked)
+  }
+
+  private setBlocked(s: Session, blocked: boolean): void {
+    if (s.blocked === blocked) return
+    s.blocked = blocked
+    if (s.state.state === 'live') this.setState(s, { state: 'live', ...s.size })
+  }
+
   /**
-   * orca가 시뮬레이터를 끄면(simctl shutdown만) serve-sim이 남아 MJPEG 응답이 끝나지 않을 수 있다.
-   * JPEG가 IOS_FRAME_WATCHDOG_MS 동안 없으면 orca 목록을 보고, 기기가 켜져 있지 않을 때만 disconnected로 바꾼다.
+   * orca가 시뮬레이터를 끄면(simctl shutdown만) serve-sim이 남아 영상 응답이 끝나지 않을 수 있다.
+   * 그림이 IOS_FRAME_WATCHDOG_MS 동안 없으면 orca 목록을 보고, 기기가 켜져 있지 않을 때만 disconnected로 바꾼다.
    */
   private watchIosFrames(s: Session, gen: number, conn: OrcaConnection): void {
     let timer: ReturnType<typeof setTimeout> | undefined
     const stale = () => s.closed || s.gen !== gen
-    s.lastJpegAt = Date.now()
+    s.lastFrameAt = Date.now()
     const arm = (ms: number) => {
       timer = setTimeout(() => void check(), ms)
       timer.unref?.()
     }
     const check = async () => {
       if (stale()) return
-      const quiet = Date.now() - s.lastJpegAt
+      const quiet = Date.now() - s.lastFrameAt
       if (quiet < IOS_FRAME_WATCHDOG_MS) return arm(IOS_FRAME_WATCHDOG_MS - quiet)
       const devices = await this.deps.emulator.listDevices(conn).catch(() => undefined)
       if (stale()) return
       const d = devices?.find((x) => x.backend === 'ios' && x.id === s.orcaId)
       // 목록을 못 읽었거나 켜져 있으면 끊지 않는다(정지 화면에서 깜박이지 않게). 다음 공백까지 다시 기다린다.
       if (!devices || d?.state.toLowerCase() === 'booted') {
-        s.lastJpegAt = Date.now()
+        s.lastFrameAt = Date.now()
+        this.revive(s)
         return arm(IOS_FRAME_WATCHDOG_MS)
       }
       this.opts.log('기기 화면 멈춤(기기 꺼짐): ios')
@@ -740,6 +968,16 @@ export class DeviceService {
     }
     arm(IOS_FRAME_WATCHDOG_MS)
     s.closers.push(() => clearTimeout(timer))
+  }
+
+  /** 켜진 기기에서 H.264가 멈췄다. 한 번 새로 붙어 보고, 그래도 오지 않으면 JPEG로 받는다. */
+  private revive(s: Session): void {
+    const v = s.video
+    if (!v?.h264) return
+    if (v.moving) return this.refresh(s)
+    this.opts.log('iOS H.264가 오지 않아 JPEG로 받음')
+    v.h264Path = undefined
+    this.syncVideo(s)
   }
 
   private async startAndroid(
@@ -779,7 +1017,12 @@ export class DeviceService {
       }),
       (x) => x.close(),
     )
-    sc.onPacket((p) => this.onH264(s, gen, sc, p))
+    sc.onPacket((p) => {
+      if (s.closed || gen !== s.gen) return
+      if (sc.width !== s.state.width || sc.height !== s.state.height)
+        this.setState(s, { state: 'live', width: sc.width, height: sc.height })
+      this.pushH264(s, p.kind, sc, p.ptsMs, p.data)
+    })
     sc.onEnd(() => this.lost(s, gen))
     sc.onCopied((text) => {
       if (s.closed || gen !== s.gen) return
@@ -884,26 +1127,44 @@ export class DeviceService {
   private onJpeg(s: Session, gen: number, jpeg: Buffer): void {
     if (s.closed || gen !== s.gen) return
     const size = jpegSize(jpeg)
-    if (size && (size.width !== s.size?.width || size.height !== s.size?.height)) {
-      s.size = size
-      // 입력 연결까지 끝나야 live다. 그 전이면 크기만 기억한다.
-      if (s.state.state === 'live') this.setState(s, { state: 'live', ...size })
-    }
+    // 둘 다 받을 때는 H.264의 크기를 알린다(두 그림의 크기가 다르면 상태가 번갈아 바뀐다).
+    if (size && !s.video?.h264) this.resize(s, size)
     const f: Frame = { kind: 1, bytes: encodeDeviceFrame(1, size?.width ?? 0, size?.height ?? 0, Date.now(), jpeg) }
     s.lastJpeg = f
-    s.lastJpegAt = Date.now()
+    s.lastFrameAt = Date.now()
     for (const q of s.viewers) {
+      if (!q.jpeg && s.video?.h264Path) continue
       q.queue = [f]
       this.flush(q)
     }
   }
 
-  private onH264(s: Session, gen: number, sc: ScrcpySession, p: ScrcpyPacket): void {
+  private resize(s: Session, size: { width: number; height: number }): void {
+    if (size.width === s.size?.width && size.height === s.size.height) return
+    s.size = size
+    // 입력 연결까지 끝나야 live다. 그 전이면 크기만 기억한다.
+    if (s.state.state === 'live') this.setState(s, { state: 'live', ...size })
+  }
+
+  private onServeSimVideo(s: Session, gen: number, v: IosVideo, p: ServeSimVideoPacket): void {
     if (s.closed || gen !== s.gen) return
-    if (sc.width !== s.state.width || sc.height !== s.state.height)
-      this.setState(s, { state: 'live', width: sc.width, height: sc.height })
-    const kind: DeviceFrameKind = p.kind === 'config' ? 2 : p.kind === 'key' ? 3 : 4
-    const f: Frame = { kind, bytes: encodeDeviceFrame(kind, sc.width, sc.height, p.ptsMs, p.data) }
+    v.moving = true
+    s.lastFrameAt = Date.now()
+    if (p.size) this.resize(s, p.size)
+    // 같은 시각이 두 번 나오지 않게 한다.
+    v.ptsMs = Math.max(Date.now(), v.ptsMs + 0.1)
+    this.pushH264(s, p.kind, s.size ?? { width: 0, height: 0 }, v.ptsMs, p.data)
+  }
+
+  private pushH264(
+    s: Session,
+    what: 'config' | 'key' | 'delta',
+    size: { width: number; height: number },
+    ptsMs: number,
+    data: Uint8Array,
+  ): void {
+    const kind: DeviceFrameKind = what === 'config' ? 2 : what === 'key' ? 3 : 4
+    const f: Frame = { kind, bytes: encodeDeviceFrame(kind, size.width, size.height, ptsMs, data) }
     // 새 화면용 캐시
     if (kind === 2) s.config = f
     else if (kind === 3) {
@@ -917,6 +1178,7 @@ export class DeviceService {
       }
     }
     for (const q of s.viewers) {
+      if (q.jpeg) continue
       if (kind === 2) q.queue.push(f)
       else if (kind === 3) {
         // 키프레임 앞의 밀린 프레임은 필요 없다. 아직 못 보낸 config만 남긴다.
@@ -929,6 +1191,7 @@ export class DeviceService {
         if (bytesOf(q.queue) > H264_QUEUE_LIMIT) {
           q.queue = q.queue.filter((x) => x.kind !== 4)
           q.dropping = true
+          if (s.video) this.resync(s, q)
         }
       }
       this.flush(q)
@@ -982,6 +1245,7 @@ export class DeviceService {
         try {
           return await this.deps.emulator.type(conn, ios.udid, text)
         } catch (e) {
+          if (e instanceof OrcaRpcError && e.code === EMULATOR_INPUT_BLOCKED) this.setBlocked(s, true)
           // 시뮬레이터의 자판이 영문 배열이 아니면 orca가 영문도 붙여 넣으려다 거절한다.
           if (!(e instanceof OrcaRpcError) || e.code !== 'emulator_no_active') throw e
           return await this.deps.emulator.paste(conn, ios.udid, text)
@@ -1004,8 +1268,13 @@ export class DeviceService {
       case 'touch':
         return a.scrcpy.touch(m.phase === 'begin' ? 'down' : m.phase === 'end' ? 'up' : 'move', m.x, m.y)
       case 'key':
-        return a.scrcpy.key(ANDROID_KEYCODE[m.key], m.shift)
+        return a.scrcpy.key(
+          ANDROID_KEYCODE[m.key],
+          m.shift,
+          m.code ? { code: m.code, key: ANDROID_KEY_NAME[m.key] } : undefined,
+        )
       case 'text':
+        if (m.code && !m.paste) return await a.scrcpy.typed(m.text, m.code, m.shift === true)
         return await a.scrcpy.text(m.text, m.paste)
       case 'button':
         return a.scrcpy.key(ANDROID_BUTTON[m.name])

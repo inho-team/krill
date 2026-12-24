@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { expectShape, UnexpectedOrcaResponse } from './expect-shape.js'
+import { OrcaRpcError } from './errors.js'
 import { orca } from './orca-runtime.js'
 import { callOrca, type CallOptions, type OrcaConnection } from './rpc.js'
 
@@ -216,6 +217,9 @@ export function quoteServeSimArg(text: string): string {
   return (text.match(/"+|[^"]+/g) ?? ['']).map((p) => (p.startsWith('"') ? `'${p}'` : `"${p}"`)).join('')
 }
 
+/** Device Hub가 입력을 가로채 닿지 않는다. */
+export const EMULATOR_INPUT_BLOCKED = 'emulator_input_blocked'
+
 const target = (device: string) => ({ device })
 const call = (conn: OrcaConnection, method: string, params: unknown, opts?: CallOptions) =>
   opts ? callOrca(conn, method, params, z.unknown(), opts) : callOrca(conn, method, params, z.unknown())
@@ -261,6 +265,20 @@ export const orcaEmulator = {
     if (dashes) await call(conn, 'emulator.type', { ...target(device), text: dashes })
     const rest = text.slice(dashes.length)
     if (rest) await call(conn, 'emulator.exec', { ...target(device), command: `paste ${quoteServeSimArg(rest)}` })
+  },
+  /**
+   * Xcode의 Device Hub가 이 시뮬레이터의 입력을 가로챘는지. `emulator.checkInput`은 워크트리에 붙은 세션만 보므로,
+   * 같은 확인을 먼저 하는 `emulator.type`에 빈 글을 붙여 넣는다. 입력은 가지 않는다.
+   */
+  inputBlocked: async (conn: OrcaConnection, device: string): Promise<boolean> => {
+    try {
+      await call(conn, 'emulator.type', { ...target(device), text: '', paste: true })
+      return false
+    } catch (e) {
+      if (!(e instanceof OrcaRpcError)) throw e
+      // 확인을 지나면 글을 보낼 세션이 없다고 거절한다(emulator_no_active).
+      return e.code === EMULATOR_INPUT_BLOCKED
+    }
   },
   /** Android의 최근 로그. orca는 iOS에서 거절한다. */
   logcat: async (conn: OrcaConnection, device: string, lines: number): Promise<OrcaLogEntry[]> =>

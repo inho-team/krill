@@ -45,11 +45,18 @@ export {
 } from '../../../docs/references/orca/src/main/emulator/android/scrcpy-control-protocol'
 // 글·키·터치를 한 줄로 세워 보내기(영문이 아닌 글은 기기 클립보드로 붙여 넣는다), 기기에서 복사한 글 읽기
 export {
+  sendScrcpyHidKey,
   sendScrcpyInOrder,
   sendScrcpyText,
 } from '../../../docs/references/orca/src/main/emulator/android/scrcpy-input-queue'
 export { ScrcpyDeviceClipboard } from '../../../docs/references/orca/src/main/emulator/android/scrcpy-device-clipboard'
-export { isUSKeyboardText } from '../../../docs/references/orca/src/shared/emulator/emulator-keyboard-frame'
+// 영문 자판으로 같은 글자가 나오는 키는 기기에 붙인 자판(UHID)으로 누른다.
+export {
+  isUSKeyboardText,
+  usKeyboardUsageForKey,
+} from '../../../docs/references/orca/src/shared/emulator/emulator-keyboard-frame'
+// iOS 화면의 H.264(serve-sim /stream.avcc)
+export { AvccFrameParser } from '../../../docs/references/orca/src/main/emulator/avcc-frame-parser'
 export { parseH264SpsPictureSize } from '../../../docs/references/orca/src/main/emulator/android/h264-sps-picture-size'
 // 채팅 그림: 답의 그림 줄 읽기, 그림 안 로컬 이미지 읽기와 채워 넣기
 export {

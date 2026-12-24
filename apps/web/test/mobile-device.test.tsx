@@ -32,6 +32,8 @@ async function setup() {
   const tab = store.get().tabs[0] as DeviceTab
   const deps: DeviceStreamDeps = {
     createImageBitmap: vi.fn(async () => ({ width: 100, height: 200, close: vi.fn() }) as never),
+    VideoDecoder: vi.fn() as never,
+    EncodedVideoChunk: vi.fn() as never,
   }
   render(
     <I18nProvider lang="en">

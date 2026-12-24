@@ -224,6 +224,7 @@ export function SettingsDialog(props: Props) {
               section === 'editor' ||
               section === 'conversation' ||
               section === 'review' ||
+              section === 'emulator' ||
               section === 'terminal') && <PreferencePanel page={section} />}
             {section === 'terminal' && props.local && (
               <section

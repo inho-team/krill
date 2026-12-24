@@ -11,6 +11,7 @@ export const preferenceGroups = {
     ],
     linkGestures: ['terminalLinkClickBehavior', 'terminalUrlMiddleClickBehavior'],
   },
+  emulator: { emulatorClipboard: ['mobileEmulatorAndroidClipboardSync'] },
   terminal: {
     palette: [
       'terminalThemeDark',

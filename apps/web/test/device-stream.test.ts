@@ -250,3 +250,50 @@ test('configure that throws surfaces an error state', () => {
   c.handlers.frame(frame(2, config))
   expect(status).toHaveBeenCalledWith(expect.objectContaining({ state: 'error', code: 'decode_failed' }))
 })
+
+test('iOS에서 디코더가 밀리면 키프레임을 다시 달라고 하고, 풀지 못하면 JPEG를 달라고 한다', () => {
+  const dec = fakeDecoder()
+  const c = connectFake()
+  const status = vi.fn()
+  createDeviceStream({
+    connect: c.connect,
+    deps: { VideoDecoder: dec.VideoDecoder, EncodedVideoChunk: dec.EncodedVideoChunk },
+    sink: { status, notice: vi.fn(), draw: vi.fn(), closed: vi.fn() },
+    jpeg: true,
+  })
+  c.handlers.status({ type: 'status', state: 'live' })
+  c.handlers.frame(frame(2, config))
+  const key = new Uint8Array([0, 0, 0, 1, 0x65, 1])
+  c.handlers.frame(frame(3, key))
+  dec.made[0]!.decodeQueueSize = 8
+  c.handlers.frame(frame(4, new Uint8Array([0, 0, 0, 1, 0x41, 3]), 20))
+  // 기다리는 동안에는 다시 부탁하지 않는다.
+  c.handlers.frame(frame(4, new Uint8Array([0, 0, 0, 1, 0x41, 4]), 30))
+  expect(c.sent).toEqual([{ type: 'video', want: 'key' }])
+  dec.made[0]!.decodeQueueSize = 0
+  for (let i = 0; i < 4; i++) {
+    c.handlers.frame(frame(3, key, 40 + i))
+    dec.made.at(-1)!.init.error(new DOMException('깨짐'))
+  }
+  expect(c.sent.at(-1)).toEqual({ type: 'video', want: 'jpeg' })
+  expect(status.mock.calls.map(([s]) => (s as DeviceStatus).state)).toEqual(['live'])
+  // 바뀌는 사이에 온 H.264는 버린다.
+  const made = dec.made.length
+  c.handlers.frame(frame(2, config))
+  c.handlers.frame(frame(3, key, 90))
+  expect(dec.made).toHaveLength(made)
+})
+
+test('WebCodecs가 없으면 연결이 열린 뒤 JPEG를 달라고 한다', () => {
+  const c = connectFake()
+  createDeviceStream({
+    connect: c.connect,
+    deps: {},
+    sink: { status: vi.fn(), notice: vi.fn(), draw: vi.fn(), closed: vi.fn() },
+    jpeg: true,
+  })
+  expect(c.sent).toEqual([])
+  c.handlers.status({ type: 'status', state: 'starting' })
+  c.handlers.status({ type: 'status', state: 'live' })
+  expect(c.sent).toEqual([{ type: 'video', want: 'jpeg' }])
+})

@@ -39,6 +39,8 @@ export type OrcaTunnelClient = {
 export type OrcaScrcpyControl = {
   videoSize(): { width: number; height: number } | null
   sendControl(message: Buffer): boolean
+  /** 참이면 기기에 자판(UHID)을 붙여도 화면 구성이 바뀌지 않는다. */
+  readonly uhidKeyboard?: boolean
 }
 
 /** scrcpy 영상 파서가 쓰는 조각 버퍼(orca RelayFrameBuffer). */
@@ -184,6 +186,15 @@ export type OrcaBundle = {
     read(chunk: Buffer, deliver: (text: string) => false | Promise<boolean>): void
   }
   isUSKeyboardText(text: string): boolean
+  usKeyboardUsageForKey(code: string, key: string, shift: boolean): number | null
+  sendScrcpyHidKey(
+    control: OrcaScrcpyControl,
+    key: { usage: number; shift: boolean },
+    fallback: () => Promise<boolean>,
+  ): Promise<boolean>
+  AvccFrameParser: new (onFrame: (f: { config: boolean; keyFrame: boolean; bytes: ArrayBuffer }) => void) => {
+    push(chunk: Uint8Array): void
+  }
   parseH264SpsPictureSize(config: Uint8Array): { width: number; height: number } | null
   parsePairingCode(code: string): PairingOffer | null
   exchangeRemotePairingTicket(args: {
