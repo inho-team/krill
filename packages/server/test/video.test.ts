@@ -268,6 +268,18 @@ test('wait는 작업이 끝나면 바로, 아니면 시간이 지나 돌아온�
   expect((await waiting).status).toBe('done')
 })
 
+test('until은 끝날 때까지 기다리고, 신호가 끊기면 작업 없이 돌아온다', async () => {
+  const t = setup()
+  const job = t.video.create({ kind: 'render', episode: t.episode })
+  const stop = new AbortController()
+  const aborted = t.video.until(job.id, stop.signal)
+  stop.abort()
+  expect(await aborted).toBeUndefined()
+  const over = t.video.until(job.id, new AbortController().signal)
+  await t.children[0]!.exit(1)
+  expect((await over)!.status).toBe('failed')
+})
+
 test('검사 결과를 엔진의 JSON에서 읽는다', async () => {
   const t = setup()
   const checking = t.video.check({ episode: t.episode, deep: true })

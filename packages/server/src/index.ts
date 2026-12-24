@@ -215,6 +215,17 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     workflows,
     tickets,
     teams,
+    // 영상 엔진은 아래에서 만든다. 노드가 돌 때는 이미 있다.
+    video: {
+      start: (q) => video.create({ kind: 'render', episode: q.episode, ...(q.final ? { final: true } : {}) }).id,
+      wait: async (id, signal) => {
+        const job = await video.until(id, signal)
+        if (!job) return { status: 'aborted' }
+        const said = job.error?.message.trim().split(/\r?\n/).at(-1)
+        return { status: job.status as 'done' | 'failed' | 'canceled', ...(said ? { error: said } : {}) }
+      },
+      cancel: (id) => void video.cancel(id),
+    },
     agents: {
       // 묶인 세션이 살아 있으면 거기에 보내고, 아니면 새 세션(첫 메시지에 지시문)을 만들어 묶는다.
       dispatch: async (member, ref, text) => {

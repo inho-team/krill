@@ -27,6 +27,7 @@ export const NODE_KINDS = [
   { kind: 'action.shell', group: 'action', runnable: true },
   { kind: 'action.notify', group: 'action', runnable: true },
   { kind: 'action.http', group: 'action', runnable: true },
+  { kind: 'action.video', group: 'action', runnable: true },
 ] as const satisfies readonly { kind: string; group: NodeGroup; runnable: boolean }[]
 export type NodeKind = (typeof NODE_KINDS)[number]['kind']
 const KIND_NAMES = NODE_KINDS.map((k) => k.kind) as [NodeKind, ...NodeKind[]]

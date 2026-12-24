@@ -42,6 +42,7 @@ const DEFAULT_CONFIG: Record<NodeKind, Record<string, unknown>> = {
   'action.shell': { who: 'previous', command: '' },
   'action.notify': { text: '{{ticket.key}} · {{ticket.title}}' },
   'action.http': { url: '' },
+  'action.video': { episode: '', final: false, timeoutMin: 60 },
 }
 
 export const RUNNABLE = new Set<string>(NODE_KINDS.filter((k) => k.runnable).map((k) => k.kind))

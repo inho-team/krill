@@ -39,6 +39,15 @@ export type AgentPort = {
 
 export type Allowance = 'ok' | 'full' | 'paused'
 
+/** 영상 렌더. 서버의 VideoService에 잇는다. */
+export type VideoPort = {
+  /** 렌더 작업을 만들고 id를 준다. 경로가 틀리거나 준비물이 없으면 던진다. */
+  start(q: { episode: string; final: boolean }): string
+  /** 작업이 끝나거나 signal이 끊길 때까지 기다린다. */
+  wait(id: string, signal: AbortSignal): Promise<{ status: 'done' | 'failed' | 'canceled' | 'aborted'; error?: string }>
+  cancel(id: string): void
+}
+
 export type EngineOptions = {
   workflows: WorkflowsService
   tickets: { find(id: string): Ticket | undefined; patch(id: string, p: TicketPatch, by?: string): unknown }
@@ -49,6 +58,8 @@ export type EngineOptions = {
   newId: () => string
   now: () => number
   fetch: typeof fetch
+  /** 없으면 action.video 노드가 실패한다. */
+  video?: VideoPort
   log: (line: string) => void
 }
 
@@ -67,6 +78,7 @@ type Active =
   | { kind: 'wait'; timer: ReturnType<typeof setTimeout> }
   | { kind: 'human' }
   | { kind: 'async' }
+  | { kind: 'video'; jobId: string; timer: ReturnType<typeof setTimeout>; stop: AbortController }
 
 type Live = {
   run: WorkflowRun
@@ -520,6 +532,37 @@ export class WorkflowEngine {
           .finally(() => this.save(l))
         return
       }
+      case 'action.video': {
+        const video = this.o.video
+        if (!video) throw new StepError('이 서버에는 영상 엔진이 없다')
+        const episode = fillVars(String(c.episode ?? ''), ticket).trim()
+        if (!episode) throw new StepError('회차 파일(episode.json) 경로가 없다')
+        const min = Number(c.timeoutMin ?? 60)
+        if (!Number.isFinite(min) || min < 1 || min > 720)
+          throw new StepError(`기다릴 시간이 잘못됐다: ${String(c.timeoutMin)}`)
+        let jobId: string
+        try {
+          jobId = video.start({ episode, final: c.final === true })
+        } catch (e) {
+          throw new StepError((e as Error).message)
+        }
+        const stop = new AbortController()
+        // 닫을 때(close) 렌더도 함께 멈춘다.
+        const timer = setTimeout(() => this.fail(l, n.id, `${min}분 안에 끝나지 않아 렌더를 멈췄다`), min * 60_000)
+        l.run.steps[n.id] = 'running'
+        l.active.set(n.id, { kind: 'video', jobId, timer, stop })
+        void video
+          .wait(jobId, stop.signal)
+          .then((r) => {
+            if (l.done || r.status === 'aborted') return
+            clearTimeout(timer)
+            if (r.status === 'done') return this.complete(l, n.id)
+            this.fail(l, n.id, r.status === 'canceled' ? '렌더가 취소됐다' : r.error || '렌더가 실패했다')
+          })
+          .catch((e: Error) => this.fail(l, n.id, e.message))
+          .finally(() => this.save(l))
+        return
+      }
       default:
         throw new StepError(`실행할 수 없는 노드: ${n.id}(${n.kind})`)
     }
@@ -647,6 +690,12 @@ export class WorkflowEngine {
     l.done = true
     for (const [id, a] of l.active) {
       if (a.kind === 'wait') clearTimeout(a.timer)
+      if (a.kind === 'video') {
+        clearTimeout(a.timer)
+        a.stop.abort()
+        // 이미 끝난 작업이면 아무 일도 없다.
+        this.o.video?.cancel(a.jobId)
+      }
       if (l.run.steps[id] === 'running' || l.run.steps[id] === 'waiting') l.run.steps[id] = 'skipped'
     }
     l.active.clear()

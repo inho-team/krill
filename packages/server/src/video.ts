@@ -8,6 +8,7 @@ import { delimiter, dirname, isAbsolute, join } from 'node:path'
 import {
   isVideoJobOver,
   VIDEO_JOBS_KEPT,
+  VIDEO_WAIT_MAX_SEC,
   type VideoCheck,
   type VideoCheckRequest,
   type VideoDraft,
@@ -174,6 +175,15 @@ export class VideoService extends EventEmitter {
       this.kill(this.running.child)
     }
     return job
+  }
+
+  /** 작업이 끝나거나 signal이 끊길 때까지 기다린다(워크플로 노드용). */
+  async until(id: string, signal: AbortSignal): Promise<VideoJob | undefined> {
+    for (;;) {
+      if (signal.aborted) return undefined
+      const job = await this.wait(id, VIDEO_WAIT_MAX_SEC, signal)
+      if (isVideoJobOver(job.status)) return job
+    }
   }
 
   /** 작업이 끝나거나 seconds가 지날 때까지 기다린다. */
