@@ -232,6 +232,9 @@ export function replyFor(url: string, hasBody = false): unknown {
   if (pathname.includes('/tools/')) return { tool: toolRow }
   if (pathname.endsWith('/tasks')) return hasBody ? { started } : { tasks: [work] }
   if (/\/tasks\/[^/]+\/wait$/.test(pathname)) return { task: doneTask, timedOut: false }
+  if (/\/tasks\/[^/]+\/stop$/.test(pathname))
+    return { task: { ...work, state: 'halted' }, outcome: 'halted', queued: false }
+  if (/\/tasks\/[^/]+\/retry$/.test(pathname)) return { started }
   if (pathname.includes('/tasks/')) return { task: work }
   if (pathname.endsWith('/browser/spaces')) return hasBody ? { space } : { spaces: [space] }
   if (/\/browser\/.*\/(login|handoff|wait)$/.test(pathname)) return { space }

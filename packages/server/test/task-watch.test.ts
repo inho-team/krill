@@ -101,6 +101,7 @@ function setup(tasks: SavedTask[] = [saved()]) {
         },
       },
       now: () => w.now,
+      sleep: async (ms) => void (w.now += ms),
       log: (l) => logs.push(l),
     })
     cleanup.push(() => watch.stop())
@@ -565,4 +566,118 @@ test('첫 글을 다른 ID로 다시 보냈으면 그 ID로 기다린다', async
   t.finish('pitter: 끝냄')
   await t.sweep()
   expect(t.asks).toEqual(['s2'])
+})
+
+/** 정지를 보내면 맡은 채팅이 after의 모습이 된다. */
+const halting = (t: ReturnType<typeof setup>, after: () => void = () => t.set({ status: 'idle' })) => {
+  const cancels: number[] = []
+  const halt = (ms = 3000) =>
+    t.watch().halt(
+      'tk_1',
+      async () => {
+        cancels.push(t.w.now)
+        after()
+      },
+      ms,
+    )
+  return { cancels, halt }
+}
+const cancelled: WaitResult = { status: 'done', outcome: 'cancellation', shared: false }
+const running: WaitResult = { status: 'timed_out', stage: 'turn_running' }
+
+test('멈춤: 정지를 보내고 쉬는 것을 보면 멈춤으로 두고, 실패 소식을 만들지 않는다', async () => {
+  const t = setup()
+  t.w.turn = cancelled
+  const h = halting(t)
+  expect(await h.halt()).toEqual({ outcome: 'halted', queued: false })
+  expect(h.cancels).toHaveLength(1)
+  expect(t.get()).toMatchObject({ state: 'halted', news: null })
+  await t.sweep(2)
+  expect(t.sent).toEqual([])
+  expect(t.view().now).toBe('ok')
+})
+
+test('멈춤: 바로 멈춰 목록에서 빠진 채팅도 열린 곳이 없으면 멈춘 것이다', async () => {
+  const t = setup()
+  t.w.turn = { status: 'unproven', reason: 'unattributed' }
+  const h = halting(t, () => void (t.w.open.mini = []))
+  expect(await h.halt()).toEqual({ outcome: 'halted', queued: false })
+  expect(t.get().state).toBe('halted')
+  await t.gone()
+  expect(t.sent).toEqual([])
+})
+
+test('멈춤: 상태가 남아도 마지막 글의 차례가 끝났으면 멈춘 것이다', async () => {
+  const t = setup()
+  t.w.turn = running
+  const h = halting(t, () => {
+    t.set({ status: 'attention' })
+    t.w.turn = cancelled
+  })
+  expect((await h.halt()).outcome).toBe('halted')
+})
+
+test('멈춤: 대기로 남은 글을 알린다', async () => {
+  const t = setup()
+  t.w.turn = { status: 'timed_out', stage: 'queued' }
+  expect(await halting(t).halt()).toEqual({ outcome: 'halted', queued: true })
+})
+
+test('멈춤: 확인하지 못하면 그대로 두고, 그 뒤에는 평소처럼 정한다', async () => {
+  const t = setup()
+  t.w.turn = running
+  const h = halting(t, () => undefined)
+  expect(await h.halt(0)).toEqual({ outcome: 'unconfirmed', queued: false })
+  expect(t.get().state).toBe('working')
+  t.w.turn = done
+  t.finish('pitter: 끝냄')
+  await t.sweep()
+  expect(t.get().state).toBe('done')
+})
+
+test('멈춤: 이미 쉬는 채팅은 정지를 보내지 않고, 방금 끝낸 결과를 덮지 않는다', async () => {
+  const t = setup()
+  t.finish('pitter: 끝냄')
+  const h = halting(t)
+  expect(await h.halt()).toEqual({ outcome: 'settled', queued: false })
+  expect(h.cancels).toEqual([])
+  expect(t.get().state).toBe('done')
+
+  const u = setup()
+  u.finish('아직 표시가 없다')
+  const k = halting(u)
+  expect(await k.halt()).toEqual({ outcome: 'idle', queued: false })
+  expect([k.cancels, u.get().state]).toEqual([[], 'halted'])
+})
+
+test('멈춤: 기기에 물어보지 못하면 정지를 보내지 않는다', async () => {
+  const t = setup()
+  t.w.hosts[1]!.state = 'disconnected'
+  const h = halting(t)
+  await expect(h.halt()).rejects.toMatchObject({ status: 502 })
+  expect(h.cancels).toEqual([])
+})
+
+test('멈춤: 기다리던 명령이 멈춤을 받고, 전하지 못한 소식은 받은 것으로 둔다', async () => {
+  const t = setup([
+    saved({ news: { requestId: 'n', state: 'question', text: 'x', answer: null, cut: false, how: 'held' } }),
+  ])
+  t.w.turn = cancelled
+  const waiting = t.watch().wait('tk_1', 5000)
+  await halting(t).halt()
+  expect(await waiting).toMatchObject({ timedOut: false, task: { state: 'halted' } })
+  expect(t.get().news!.how).toBe('taken')
+})
+
+test('멈추는 동안 감시가 그 차례를 실패로 정하지 않는다', async () => {
+  const t = setup()
+  t.w.turn = cancelled
+  let swept: Promise<void> | undefined
+  const h = halting(t, () => {
+    t.set({ status: 'idle' })
+    swept = t.sweep()
+  })
+  expect((await h.halt()).outcome).toBe('halted')
+  await swept
+  expect(t.get()).toMatchObject({ state: 'halted', news: null })
 })
