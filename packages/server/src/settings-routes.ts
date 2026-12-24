@@ -1,4 +1,7 @@
 import {
+  ToolPage,
+  ToolChange,
+  QuickChange,
   CleanupDraft,
   LaunchEdit,
   ProjectChange,
@@ -50,6 +53,56 @@ export function mountSettingsRoutes(app: Hono, hosts: HostsService, store: Setti
 
 // 외부 리스너에는 등록하지 않는다. 연결한 기기의 전역 설정이 바뀐다.
 export function mountHostPreferenceRoutes(app: Hono, hosts: HostsService) {
+  const toolsPath = '/api/v1/hosts/:id/device-tools'
+  app.get('/api/v1/hosts/:id/device-tools/:page', async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const page = ToolPage.safeParse(c.req.param('page'))
+    if (!page.success) return c.json({ code: 'bad_request', message: '지원하지 않는 화면입니다.' }, 400)
+    try {
+      const { conn, tools } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await tools.get(conn, page.data))
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json({ ...body, message: '기기에서 목록을 가져올 수 없습니다.' }, status)
+    }
+  })
+  app.patch(toolsPath, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const parsed = ToolChange.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success)
+      return c.json({ code: 'bad_request', message: '항목과 변경 내용을 확인하세요.' } satisfies ApiError, 400)
+    try {
+      const { conn, tools } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await tools.change(conn, parsed.data))
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json({ ...body, message: 'Orca에서 권한과 최신 상태를 확인하세요.' }, status)
+    }
+  })
+  const quickPath = '/api/v1/hosts/:id/quick-commands'
+  app.get(quickPath, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    try {
+      const { conn, quick } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await quick.get(conn))
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
+  app.patch(quickPath, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const parsed = QuickChange.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success)
+      return c.json({ code: 'bad_request', message: '빠른 명령의 이름과 내용을 확인하세요.' } satisfies ApiError, 400)
+    try {
+      const { conn, quick } = hosts.preferencesFor(c.req.param('id'))
+      return c.json(await quick.change(conn, parsed.data))
+    } catch (e) {
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
   const rules = '/api/v1/hosts/:id/cleanup-rules'
   app.get(rules, async (c) => {
     try {

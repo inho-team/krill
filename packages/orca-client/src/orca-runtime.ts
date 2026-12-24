@@ -57,6 +57,8 @@ export type OrcaVisualImages = { reads: ReadonlyMap<string, unknown>; revision: 
 export type PairingOffer = { readonly [key: string]: unknown }
 
 export type OrcaBundle = {
+  supportsTerminalAgentQuickCommand(agent: string): boolean
+  TERMINAL_QUICK_COMMAND_RUNTIME_CAPABILITIES: readonly string[]
   TUI_AGENT_DISPLAY_NAMES: Record<string, string>
   sendRemoteRuntimeRequestOnSocket<T>(
     connection: PairedRuntimeConnection,

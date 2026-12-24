@@ -314,6 +314,13 @@ test('한국어 설정 화면은 좁은 데스크톱에서도 본문이 가로�
     cleanup: '워크스페이스 정리',
     dictation: '음성 받아쓰기',
     host: 'Orca 기기 설정',
+    quick: '빠른 명령',
+    plugins: '플러그인',
+    mcp: 'MCP 서버',
+    profiles: '브라우저 프로필',
+    automations: '자동화',
+    ssh: 'SSH 호스트',
+    account: 'Orca 계정',
   })) {
     await d.locator('nav').getByRole('button', { name, exact: true }).click()
     if (id === 'projects') await d.getByRole('combobox', { name: '프로젝트', exact: true }).selectOption('demo')

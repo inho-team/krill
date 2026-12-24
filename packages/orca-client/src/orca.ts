@@ -70,3 +70,5 @@ export {
 // 내용 찾기: 맞은 줄을 앞·맞은 곳·뒤로 나누기
 export { searchMatchLineParts } from '../../../docs/references/orca/src/shared/file-search/search-match-line-parts'
 export { TUI_AGENT_DISPLAY_NAMES } from '../../../docs/references/orca/src/shared/agent-launch/catalog/tui-agent-display-names'
+export { supportsTerminalAgentQuickCommand } from '../../../docs/references/orca/src/shared/terminal/quick-commands/terminal-quick-commands'
+export { TERMINAL_QUICK_COMMAND_RUNTIME_CAPABILITIES } from '../../../docs/references/orca/src/shared/terminal/quick-commands/terminal-quick-command-capabilities'

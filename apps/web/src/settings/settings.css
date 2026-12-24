@@ -306,3 +306,158 @@
 .kr .cleanup-actions button:disabled {
   opacity: 0.5;
 }
+.quick-editor {
+  font-size: 13px;
+  line-height: 1.6;
+  min-width: 0;
+}
+.quick-editor fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 14px;
+}
+.quick-editor label {
+  display: grid;
+  gap: 4px;
+}
+.quick-editor label.quick-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.quick-editor input:not([type='checkbox']),
+.quick-editor textarea,
+.quick-editor select {
+  color: var(--text);
+  background: var(--bg);
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  padding: 7px 10px;
+}
+.quick-editor textarea {
+  font-family: ui-monospace, monospace;
+  resize: vertical;
+}
+.quick-editor [type='search'] {
+  flex: 1 1 180px;
+}
+.quick-editor .cleanup-actions {
+  margin: 0 0 14px;
+}
+.quick-editor small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.quick-editor [role='alert'] {
+  color: var(--redtext);
+  overflow-wrap: anywhere;
+}
+.quick-row {
+  display: flex;
+  align-items: center;
+  padding: 12px 16px;
+  gap: 12px;
+}
+.quick-row + .quick-row {
+  border-top: 1px solid var(--line);
+}
+.quick-row > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.kr .quick-row button {
+  color: var(--blue);
+  font-size: 13px;
+  padding: 6px;
+}
+.kr .quick-trigger {
+  position: absolute;
+  z-index: 3;
+  top: 6px;
+  right: 14px;
+  padding: 5px 7px;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  display: flex;
+  opacity: 0;
+  pointer-events: none;
+}
+.terminal-surface:hover .quick-trigger,
+.kr .quick-trigger:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.quick-picker {
+  margin: auto;
+  width: min(480px, 92vw);
+  padding: 20px;
+  max-height: 75vh;
+  overflow: auto;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 15px 55px #0004;
+}
+.quick-picker::backdrop {
+  background: #0007;
+}
+.quick-picker p {
+  margin: 6px 0 14px;
+  color: var(--muted);
+}
+.quick-picker pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 34vh;
+  overflow: auto;
+  background: var(--bg);
+  padding: 12px;
+}
+.quick-picker input {
+  width: 100%;
+  margin-bottom: 8px;
+}
+.kr .quick-picker .quick-choice {
+  display: flex;
+  justify-content: space-between;
+  text-align: left;
+  gap: 14px;
+  width: 100%;
+  padding: 8px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.kr .quick-picker .quick-choice:hover {
+  background: var(--surface);
+}
+.quick-picker .cleanup-actions {
+  margin: 14px 0 0;
+}
+.tool-row {
+  flex-wrap: wrap;
+}
+.tool-row > .tool-agents,
+.tool-row > .cleanup-actions {
+  flex: 1 1 100%;
+  margin: 0;
+}
+.tool-agents {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 8px;
+}
+.tool-agents label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

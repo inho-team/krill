@@ -51,6 +51,11 @@ import type {
   HostComputerOff,
   HostSummary,
   HostUsage,
+  ToolChange,
+  ToolPage,
+  ToolData,
+  QuickChange,
+  QuickLibrary,
   CleanupRules,
   CleanupDraft,
   CleanupPreview,
@@ -292,6 +297,10 @@ export interface PitterClient {
   /** krill 설정(로컬 화면과 폰이 함께 쓴다). */
   settings: {
     host(id: string): Promise<HostPreferenceState>
+    tools(id: string, page: ToolPage): Promise<ToolData>
+    changeTool(id: string, change: ToolChange): Promise<ToolData>
+    quick(id: string): Promise<QuickLibrary>
+    changeQuick(id: string, change: QuickChange): Promise<QuickLibrary>
     cleanup(id: string): Promise<CleanupRules>
     previewCleanup(id: string, draft: CleanupDraft): Promise<CleanupPreview>
     saveCleanup(id: string, draft: CleanupDraft): Promise<CleanupRules>
@@ -747,6 +756,11 @@ export function createHttpClient(
     },
     settings: {
       host: (id) => call(`${host(id)}/preferences`),
+      tools: (id, page) => call(`${host(id)}/device-tools/${page}`),
+      changeTool: (id, edit) => call(`${host(id)}/device-tools`, { method: 'PATCH', body: JSON.stringify(edit) }),
+      quick: (id) => call(`${host(id)}/quick-commands`),
+      changeQuick: (id, change) =>
+        call(`${host(id)}/quick-commands`, { method: 'PATCH', body: JSON.stringify(change) }),
       cleanup: (id) => call(`${host(id)}/cleanup-rules`),
       previewCleanup: (id, draft) =>
         call(`${host(id)}/cleanup-rules/preview`, { method: 'POST', body: JSON.stringify(draft) }),

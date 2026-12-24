@@ -45,6 +45,13 @@ const pages = {
   review: { icon: BranchIcon, items: [] },
   shortcuts: { icon: KeyboardIcon, items: ['closeDialog', 'breakLine'] },
   ai: { icon: AgentIcon, items: ['alert80', 'handoff', 'stopAt50'] },
+  profiles: { icon: MonitorIcon, items: ['newProfile'] },
+  plugins: { icon: PlugIcon, items: ['toolEnable'] },
+  mcp: { icon: WrenchIcon, items: ['sharedProcess'] },
+  automations: { icon: LayersIcon, items: ['toolPause', 'toolResume'] },
+  ssh: { icon: TerminalIcon, items: ['toolConnect'] },
+  account: { icon: AgentIcon, items: ['organization'] },
+  quick: { icon: TerminalIcon, items: ['quickShell', 'quickPrompt', 'quickEnter', 'quickAdd'] },
   cleanup: {
     icon: LayersIcon,
     items: [
@@ -77,7 +84,8 @@ const pages = {
 export type SettingsSection = keyof typeof pages
 const groups = [
   ['app', ['general', 'notifications']],
-  ['workspace', ['conversation', 'terminal', 'editor', 'review', 'shortcuts']],
+  ['workspace', ['conversation', 'terminal', 'quick', 'editor', 'review', 'shortcuts']],
+  ['tools', ['plugins', 'mcp', 'profiles', 'automations', 'ssh', 'account']],
   ['connections', ['ai', 'launch', 'projects', 'cleanup', 'dictation', 'hostOptions', 'daemons']],
 ] as const
 
@@ -143,7 +151,13 @@ export function SettingsNav({
       name,
       rows: ids.flatMap((id) => {
         if (
-          (id === 'cleanup' || id === 'launch' || id === 'projects' || id === 'dictation' || id === 'hostOptions') &&
+          (name === 'tools' ||
+            id === 'quick' ||
+            id === 'cleanup' ||
+            id === 'launch' ||
+            id === 'projects' ||
+            id === 'dictation' ||
+            id === 'hostOptions') &&
           !local
         )
           return []

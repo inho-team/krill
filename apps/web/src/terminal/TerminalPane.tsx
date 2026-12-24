@@ -1,3 +1,4 @@
+import { QuickLauncher } from './QuickLauncher.js'
 import type { PitterSettings } from '@pitter/protocol'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
@@ -234,7 +235,21 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
   }, [light, accent, fontFamily, fontSize])
 
   return (
-    <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+    <div
+      className="terminal-surface"
+      style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
+    >
+      {!offline && !phone && !mobile && !terminalId.startsWith('krill:') && (
+        <QuickLauncher
+          key={hostId + ':' + terminalId}
+          store={store}
+          pane={pane}
+          send={(text) => {
+            finishRef.current()
+            sendRef.current(text)
+          }}
+        />
+      )}
       {offline && (
         <div role="status" style={{ padding: '6px 12px', color: 'var(--redtext)' }}>
           {t('term.reconnecting')}

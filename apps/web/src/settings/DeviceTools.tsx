@@ -1,0 +1,306 @@
+import { McpAgent, type ToolChange, type ToolData, type ToolPage } from '@pitter/protocol'
+import { useEffect, useState, type ReactNode } from 'react'
+import type { PitterClient } from '../api/client.js'
+import { useI18n } from '../i18n/index.js'
+
+function scheduleTime(timestamp: number, timeZone: string, lang: string) {
+  const date = new Date(timestamp)
+  try {
+    return date.toLocaleString(lang, { timeZone }) + ' (' + timeZone + ')'
+  } catch {
+    return date.toLocaleString(lang, { timeZone: 'UTC' }) + ' (UTC)'
+  }
+}
+const statusKo: Record<string, string> = {
+  'signed-in': '로그인됨',
+  'signed-out': '로그아웃됨',
+  'reconnect-required': '재연결 필요',
+  unconfigured: '미설정',
+  'os-keychain': '시스템 키체인',
+  'host-key': '기기 키',
+  refused: '저장 거부',
+  isolated: '격리 프로필',
+  default: '기본 프로필',
+  imported: '가져온 프로필',
+  running: '실행 중',
+  idle: '대기 중',
+  restarting: '다시 시작 중',
+  disabled: '사용 안 함',
+  pending: '승인 대기 중',
+  errored: '오류',
+  invalid: '유효하지 않음',
+  command: '명령',
+  http: 'HTTP',
+}
+export function DeviceTools({ client, id, page }: { client: PitterClient['settings']; id: string; page: ToolPage }) {
+  const { t, lang } = useI18n()
+  const local = (v: string) => (lang === 'ko' && Object.hasOwn(statusKo, v) ? statusKo[v] : v)
+  const [data, set] = useState<ToolData>()
+  const [busy, wait] = useState(false)
+  const [error, fail] = useState(false)
+  const [attempt, reload] = useState(0)
+  const [label, name] = useState('')
+  const [query, search] = useState('')
+  const [limit, more] = useState(30)
+  const [pending, ask] = useState<{ id: string; action: string; edit: ToolChange }>()
+  useEffect(() => {
+    let live = true
+    client.tools(id, page).then(
+      (d) => {
+        if (live) set(d)
+      },
+      () => {
+        if (live) fail(true)
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [attempt, client, id, page])
+  async function save(edit: ToolChange) {
+    wait(true)
+    try {
+      const result = await client.changeTool(id, edit)
+      set(result)
+      if (edit.kind === 'create') {
+        name('')
+        search(edit.label)
+      }
+    } catch {
+      fail(true)
+      set(undefined)
+    } finally {
+      wait(false)
+      ask(undefined)
+    }
+  }
+  const refresh = (
+    <button
+      disabled={busy}
+      onClick={() => {
+        fail(false)
+        set(undefined)
+        ask(undefined)
+        reload(attempt + 1)
+      }}
+    >
+      {t('settings.quickLoad')}
+    </button>
+  )
+  if (error)
+    return (
+      <div className="cleanup-actions" role="alert">
+        {t('settings.toolError')}
+        {refresh}
+      </div>
+    )
+  if (!data) return <p role="status">{t('settings.toolWait')}</p>
+  const filtered = data.items.filter((i) => i.name.toLowerCase().includes(query.trim().toLowerCase()))
+  const visible = new Set(filtered.slice(0, limit).map((i) => i.id))
+  const locked = <small>{t('settings.toolLocked')}</small>
+  function row(i: { id: string; name: string }, detail: ReactNode, actions: ReactNode) {
+    if (!visible.has(i.id)) return null
+    return (
+      <div className="quick-row tool-row" key={i.id}>
+        <div>
+          <strong>{i.name}</strong>
+          <small>{detail}</small>
+        </div>
+        {pending?.id === i.id ? (
+          <div className="cleanup-actions" role="alert">
+            <strong>{pending.action}</strong>
+            {t(pending.edit.kind === 'remove' ? 'settings.toolRemove' : 'settings.toolConfirm')}
+            <button autoFocus disabled={busy} onClick={() => ask(undefined)}>
+              {t('settings.quickCancel')}
+            </button>
+            <button disabled={busy} onClick={() => void save(pending.edit)}>
+              {t('settings.toolApply')}
+            </button>
+          </div>
+        ) : (
+          actions
+        )}
+      </div>
+    )
+  }
+  function button(edit: Exclude<ToolChange, { kind: 'create' }>, action: string) {
+    return (
+      <button disabled={busy || !!pending} onClick={() => ask({ id: edit.id, action, edit })}>
+        {action}
+      </button>
+    )
+  }
+  const toggle = (enabled: boolean) => t(enabled ? 'settings.toolDisable' : 'settings.toolEnable')
+  return (
+    <section className="quick-editor">
+      {data.page === 'account' && (
+        <p>
+          {local(data.state)} · {t('settings.toolStorage')} · {local(data.storage)}
+        </p>
+      )}
+      {data.page === 'plugins' && <p>{t('settings.toolConsent')}</p>}
+      {data.page === 'mcp' && <p>{t('settings.toolFiles')}</p>}
+      {data.page === 'profiles' && (
+        <>
+          <p>{t('settings.toolManaged')}</p>
+          <form
+            className="cleanup-actions"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (label.trim() && !busy && !pending) void save({ kind: 'create', label: label.trim() })
+            }}
+          >
+            <input
+              aria-label={t('settings.toolName')}
+              placeholder={t('settings.toolName')}
+              value={label}
+              onChange={(e) => name(e.target.value)}
+              maxLength={80}
+              disabled={busy || !!pending}
+            />
+            <button disabled={busy || !!pending || !label.trim()}>{t('settings.newProfile')}</button>
+          </form>
+        </>
+      )}
+      <div className="cleanup-actions">
+        <input
+          type="search"
+          aria-label={t('settings.toolSearch')}
+          placeholder={t('settings.toolSearch')}
+          value={query}
+          onChange={(e) => {
+            search(e.target.value)
+            more(30)
+            ask(undefined)
+          }}
+          disabled={busy}
+        />
+        <small>
+          {filtered.length} / {data.items.length}
+        </small>
+        {refresh}
+      </div>
+      {!filtered.length && <p>{t(data.items.length ? 'settings.quickNone' : 'settings.toolEmpty')}</p>}
+      <div className="prefs-list">
+        {data.page === 'profiles' &&
+          data.items.map((i) =>
+            row(
+              i,
+              local(i.scope),
+              i.scope === 'isolated' && !i.managed
+                ? button({ kind: 'remove', id: i.id, label: i.name }, t('settings.quickDelete'))
+                : locked,
+            ),
+          )}
+        {data.page === 'plugins' &&
+          data.items.map((i) =>
+            row(
+              i,
+              [i.publisher, i.version, local(i.status)].join(' · '),
+              i.locked
+                ? locked
+                : button(
+                    { kind: 'plugin', id: i.id, version: i.version, enabled: i.status === 'disabled' },
+                    toggle(i.status !== 'disabled'),
+                  ),
+            ),
+          )}
+        {data.page === 'ssh' &&
+          data.items.map((i) =>
+            row(
+              i,
+              null,
+              i.connected
+                ? t('settings.toolConnected')
+                : button({ kind: 'connect', id: i.id, generation: i.generation }, t('settings.toolConnect')),
+            ),
+          )}
+        {data.page === 'account' &&
+          data.items.map((i) =>
+            row(
+              i,
+              null,
+              i.id === data.current
+                ? t('settings.toolSelected')
+                : data.state === 'signed-in'
+                  ? button({ kind: 'organization', id: i.id }, t('settings.organization'))
+                  : locked,
+            ),
+          )}
+        {data.page === 'automations' &&
+          data.items.map((i) =>
+            row(
+              i,
+              <>
+                {i.agentId} · {t(i.enabled ? 'settings.toolActive' : 'settings.toolInactive')}
+                {i.enabled && i.nextRunAt != null && (
+                  <>
+                    {' '}
+                    · {t('settings.toolNext')} {scheduleTime(i.nextRunAt, i.timezone, lang)}
+                  </>
+                )}
+              </>,
+              i.locked
+                ? locked
+                : button(
+                    { kind: 'schedule', id: i.id, updatedAt: i.updatedAt, enabled: !i.enabled },
+                    t(i.enabled ? 'settings.toolPause' : 'settings.toolResume'),
+                  ),
+            ),
+          )}
+        {data.page === 'mcp' &&
+          data.items.map((i) =>
+            row(
+              i,
+              local(i.transport),
+              i.locked ? (
+                locked
+              ) : (
+                <div className="tool-agents">
+                  {McpAgent.options.map((agent) => (
+                    <label key={agent}>
+                      <input
+                        type="checkbox"
+                        disabled={!data.allowed.includes(agent) || busy || !!pending}
+                        checked={!i.agentsOff.includes(agent) && data.allowed.includes(agent)}
+                        onChange={(e) =>
+                          ask({
+                            id: i.id,
+                            action: agent + ' · ' + toggle(!e.target.checked),
+                            edit: { kind: 'agent', id: i.id, agent, enabled: e.target.checked },
+                          })
+                        }
+                      />
+                      {agent}
+                    </label>
+                  ))}
+                  {i.transport === 'command' && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        disabled={busy || !!pending}
+                        checked={i.sharedProcess}
+                        onChange={(e) =>
+                          ask({
+                            id: i.id,
+                            action: t('settings.sharedProcess') + ' · ' + toggle(i.sharedProcess),
+                            edit: { kind: 'shared', id: i.id, enabled: e.target.checked },
+                          })
+                        }
+                      />
+                      {t('settings.sharedProcess')}
+                    </label>
+                  )}
+                </div>
+              ),
+            ),
+          )}
+      </div>
+      {filtered.length > limit && (
+        <div className="cleanup-actions">
+          <button onClick={() => more(limit + 30)}>{t('settings.toolMore')}</button>
+        </div>
+      )}
+    </section>
+  )
+}

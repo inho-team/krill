@@ -955,8 +955,11 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       return true
     },
     /** 고른 워크트리에 새 에이전트 탭을 연다. 세션은 첫 보내기 때 만든다. */
-    startAgent: (ref: WorktreeRef, agent: string) =>
-      openTab({ id: newId('tab'), kind: 'agent', hostId: ref.hostId, worktreeId: ref.worktreeId, agent, title: agent }),
+    startAgent: (ref: WorktreeRef, agent: string) => {
+      const id = newId('tab')
+      openTab({ id, kind: 'agent', hostId: ref.hostId, worktreeId: ref.worktreeId, agent, title: agent })
+      return id
+    },
     /**
      * 팀원을 연다: 묶인 세션이 살아 있으면 그 탭, 아니면 고른 워크트리(없으면 팀 기본 스페이스)에 팀원 탭을 연다.
      * 세션은 첫 보내기 때 서버가 지시문을 붙여 만든다.

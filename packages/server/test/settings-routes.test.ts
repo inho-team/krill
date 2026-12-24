@@ -103,3 +103,37 @@ test('프로젝트와 에이전트 설정에서 실행 명령과 임의 권한 �
     expect((await req(path, { method: 'PATCH', body: JSON.stringify(input) })).status).toBe(400)
   }
 })
+
+test('빠른 명령은 별도 요청에서만 반환하고 캐시하지 않는다', async () => {
+  const { req } = await rig()
+  const h = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'test', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const path = '/api/v1/hosts/' + h.id + '/quick-commands'
+  const r = await req(path)
+  expect(r.headers.get('Cache-Control')).toBe('no-store')
+  expect(await r.json()).toEqual({ items: [], agents: [] })
+  expect((await req(path, { method: 'PATCH', body: JSON.stringify({ before: null, next: null }) })).status).toBe(400)
+  expect((await req('/api/v1/settings', { method: 'PATCH', body: JSON.stringify({ quickCommands: [] }) })).status).toBe(
+    400,
+  )
+})
+
+test('기기 도구는 허용한 페이지와 변경 명령만 받아들이고 캐시하지 않는다', async () => {
+  const { req } = await rig()
+  const h = (await (
+    await req('/api/v1/hosts', { method: 'POST', body: JSON.stringify({ name: 'test', pairingCode: 'orca://pair?x' }) })
+  ).json()) as { id: string }
+  const path = '/api/v1/hosts/' + h.id + '/device-tools'
+  const response = await req(path + '/profiles')
+  expect(response.headers.get('Cache-Control')).toBe('no-store')
+  expect(await response.json()).toEqual({ page: 'profiles', items: [] })
+  expect((await req(path + '/unknown')).status).toBe(400)
+  for (const input of [
+    { kind: 'runNow' },
+    { kind: 'plugin', id: 'a', enabled: true, version: '1', approve: true },
+    { kind: 'create', label: 'test', scope: 'imported' },
+  ]) {
+    expect((await req(path, { method: 'PATCH', body: JSON.stringify(input) })).status).toBe(400)
+  }
+})

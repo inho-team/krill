@@ -70,6 +70,8 @@ export type OrcaDeps = {
   git: orca.OrcaGit
   reviews: orca.OrcaReviews
   files: orca.OrcaFiles
+  deviceTools: typeof orca.orcaDeviceTools
+  quickCommands: typeof orca.orcaQuickCommands
   cleanupRules: typeof orca.orcaCleanupRules
   launchPreferences: typeof orca.orcaLaunchPreferences
   projectPreferences: typeof orca.orcaProjectPreferences
@@ -147,6 +149,8 @@ export function realOrcaDeps(): OrcaDeps {
     git: orca.orcaGit,
     reviews: orca.orcaReviews,
     files: orca.orcaFiles,
+    deviceTools: orca.orcaDeviceTools,
+    quickCommands: orca.orcaQuickCommands,
     cleanupRules: orca.orcaCleanupRules,
     launchPreferences: orca.orcaLaunchPreferences,
     projectPreferences: orca.orcaProjectPreferences,

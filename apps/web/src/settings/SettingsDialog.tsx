@@ -1,3 +1,6 @@
+import { ToolPage } from '@pitter/protocol'
+import { DeviceTools } from './DeviceTools.js'
+import { QuickCommands } from './QuickCommands.js'
 import { Cleanup } from './Cleanup.js'
 import { LaunchOptions } from './LaunchOptions.js'
 import { Projects } from './Projects.js'
@@ -198,18 +201,25 @@ export function SettingsDialog(props: Props) {
             )}
             {section === 'shortcuts' && <Shortcuts />}
             {section === 'ai' && <ConnectedAI hosts={hosts} />}
-            {props.local && ['cleanup', 'launch', 'projects', 'dictation', 'hostOptions'].includes(section) && (
-              <DevicePicker hosts={hosts} id={deviceId} setSelected={selectDevice}>
-                {(id) => {
-                  if (section === 'cleanup') return <Cleanup key={id} id={id} client={props.client.settings} />
-                  if (section === 'launch') return <LaunchOptions key={id} id={id} client={props.client.settings} />
-                  if (section === 'projects') return <Projects key={id} id={id} client={props.client.settings} />
-                  if (section === 'dictation')
-                    return <Dictation key={id + props.lang} id={id} speech={props.client.speech} />
-                  return <HostOptions key={id} id={id} client={props.client.settings} />
-                }}
-              </DevicePicker>
-            )}
+            {props.local &&
+              [...ToolPage.options, 'quick', 'cleanup', 'launch', 'projects', 'dictation', 'hostOptions'].includes(
+                section,
+              ) && (
+                <DevicePicker hosts={hosts} id={deviceId} setSelected={selectDevice}>
+                  {(id) => {
+                    const page = ToolPage.safeParse(section)
+                    if (page.success)
+                      return <DeviceTools key={id + section} page={page.data} id={id} client={props.client.settings} />
+                    if (section === 'quick') return <QuickCommands key={id} id={id} client={props.client.settings} />
+                    if (section === 'cleanup') return <Cleanup key={id} id={id} client={props.client.settings} />
+                    if (section === 'launch') return <LaunchOptions key={id} id={id} client={props.client.settings} />
+                    if (section === 'projects') return <Projects key={id} id={id} client={props.client.settings} />
+                    if (section === 'dictation')
+                      return <Dictation key={id + props.lang} id={id} speech={props.client.speech} />
+                    return <HostOptions key={id} id={id} client={props.client.settings} />
+                  }}
+                </DevicePicker>
+              )}
             {section === 'daemons' && <DaemonsPanel {...props} />}
             {section === 'notifications' && <Notifications />}
           </div>

@@ -1,5 +1,8 @@
 import { mockSchedule, mockCalendar } from './mock-schedule.js'
 import type {
+  ToolData,
+  ToolPage,
+  QuickLibrary,
   CleanupRules,
   LaunchState,
   ProjectPreferences,
@@ -401,6 +404,70 @@ const MOCK_VAPID = 'B' + 'A'.repeat(86)
 const MOCK_PIN = '123456'
 
 export function createMockClient(device = false, chat?: MockChat): PitterClient {
+  const catalogs = new Map<string, Record<ToolPage, ToolData>>()
+  function catalog(id: string) {
+    if (!catalogs.has(id))
+      catalogs.set(id, {
+        plugins: {
+          page: 'plugins',
+          items: [{ id: 'one', name: 'Markdown', publisher: 'Demo', version: '1.0', status: 'running', locked: false }],
+        },
+        profiles: { page: 'profiles', items: [{ id: 'default', name: 'Default', scope: 'default', managed: false }] },
+        mcp: {
+          page: 'mcp',
+          allowed: ['codex', 'claude'],
+          items: [
+            {
+              id: 'demo',
+              name: 'Documentation',
+              transport: 'command',
+              agentsOff: ['claude'],
+              sharedProcess: false,
+              locked: false,
+            },
+          ],
+        },
+        ssh: { page: 'ssh', items: [{ id: 'host', name: 'Development', connected: false, generation: 1 }] },
+        automations: {
+          page: 'automations',
+          items: [
+            {
+              id: 'job',
+              name: 'Review',
+              enabled: true,
+              nextRunAt: Date.now() + 3600000,
+              updatedAt: 1,
+              timezone: 'Asia/Seoul',
+              agentId: 'codex',
+              locked: false,
+            },
+          ],
+        },
+        account: {
+          page: 'account',
+          items: [
+            { id: 'a', name: 'Demo' },
+            { id: 'b', name: 'Test' },
+          ],
+          current: 'a',
+          state: 'signed-in',
+          storage: 'os-keychain',
+        },
+      })
+    return catalogs.get(id)!
+  }
+  const libraries = new Map<string, QuickLibrary>()
+  function quick(id: string): QuickLibrary {
+    return (
+      libraries.get(id) ?? {
+        items: [],
+        agents: [
+          { id: 'codex', name: 'Codex' },
+          { id: 'claude', name: 'Claude' },
+        ],
+      }
+    )
+  }
   const rulesByHost = new Map<string, CleanupRules>()
   const launches = new Map<string, LaunchState>()
   function launch(id: string): LaunchState {
@@ -535,6 +602,50 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     worktrees: createMockWorktrees(trees, emit, admin),
     settings: {
       host: async (id) => preferences(id),
+      tools: async (id, page) => structuredClone(catalog(id)[page]),
+      changeTool: async (id, e) => {
+        const all = catalog(id)
+        const a =
+          all[
+            (
+              {
+                create: 'profiles',
+                remove: 'profiles',
+                plugin: 'plugins',
+                schedule: 'automations',
+                organization: 'account',
+                connect: 'ssh',
+                agent: 'mcp',
+                shared: 'mcp',
+              } as const
+            )[e.kind]
+          ]
+        if (a.page === 'profiles') {
+          if (e.kind === 'create')
+            a.items.push({ name: e.label, id: crypto.randomUUID(), scope: 'isolated', managed: false })
+          if (e.kind === 'remove') a.items = a.items.filter((p) => p.id !== e.id)
+        }
+        if (a.page === 'plugins' && e.kind === 'plugin') a.items[0]!.status = e.enabled ? 'running' : 'disabled'
+        if (a.page === 'ssh') a.items[0]!.connected = true
+        if (a.page === 'account' && e.kind === 'organization') a.current = e.id
+        if (a.page === 'automations' && e.kind === 'schedule') a.items[0]!.enabled = e.enabled
+        if (a.page === 'mcp') {
+          const s = a.items[0]!
+          if (e.kind === 'shared') s.sharedProcess = e.enabled
+          if (e.kind === 'agent')
+            s.agentsOff = e.enabled ? s.agentsOff.filter((v) => v !== e.agent) : [...s.agentsOff, e.agent]
+        }
+        return structuredClone(a)
+      },
+      quick: async (id) => quick(id),
+      changeQuick: async (id, { before, next }) => {
+        const current = quick(id)
+        const items = current.items.filter((item) => item.id !== before?.id)
+        if (next) items.push(next)
+        const lib = { ...current, items }
+        libraries.set(id, lib)
+        return lib
+      },
       cleanup: async (id) =>
         rulesByHost.get(id) ?? {
           botWorkspaces: { enabled: true },

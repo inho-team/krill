@@ -554,6 +554,10 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     visual: async () => ({ ok: true, html: '<p>그림</p>', isolated: false, links: [] }),
     settings: {
       host: async () => ({ values: {}, writable: [] }),
+      tools: async () => ({ page: 'profiles', items: [] }),
+      changeTool: async () => ({ page: 'profiles', items: [] }),
+      quick: async () => ({ items: [], agents: [] }),
+      changeQuick: async () => ({ items: [], agents: [] }),
       cleanup: async () => {
         throw new Error('no rules')
       },

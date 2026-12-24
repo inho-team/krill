@@ -209,6 +209,11 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         return 1
       },
     },
+    deviceTools: {
+      get: async () => ({ page: 'profiles', items: [] }),
+      change: async () => ({ page: 'profiles', items: [] }),
+    },
+    quickCommands: { get: async () => ({ items: [], agents: [] }), change: async () => ({ items: [], agents: [] }) },
     cleanupRules: {
       get: async () => {
         throw new Error('no rules')
