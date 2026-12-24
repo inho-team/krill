@@ -714,6 +714,7 @@ export const ko: Record<MessageKey, string> = {
   'agent.send': '보내기',
   'agent.stop': '{agent} 정지',
   'agent.stopTitle': '작업 정지',
+  'agent.moreControls': '채팅 도구 더보기',
   'agent.attachFiles': '파일 · 이미지 첨부',
   'agent.permissions': '권한',
   'agent.voice': '음성 입력',

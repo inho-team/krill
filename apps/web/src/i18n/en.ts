@@ -715,6 +715,7 @@ export const en = {
   'agent.send': 'Send',
   'agent.stop': 'Stop {agent}',
   'agent.stopTitle': 'Stop work',
+  'agent.moreControls': 'More chat controls',
   'agent.attachFiles': 'Attach files · images',
   'agent.permissions': 'Permissions',
   'agent.voice': 'Voice input',

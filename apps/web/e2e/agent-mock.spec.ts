@@ -1079,3 +1079,57 @@ for (const surface of ['agent', 'terminal']) {
     await expect(page.locator('[data-file-view="docs/install/mac-mini.md"] [data-column="4"]')).toBeVisible()
   })
 }
+
+test('채팅 칸이 좁아지면 모델을 아이콘으로 바꾸고 덜 쓰는 단추를 더보기에 모은다', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/?mock=1&lang=en&chat=compare')
+  await openMember(page, 1440)
+  const box = page.locator('[data-composer]')
+  const input = box.locator('textarea')
+  const model = box.getByRole('button', { name: /^Model/ })
+  const more = box.getByRole('button', { name: 'More chat controls' })
+  const menu = box.getByRole('dialog', { name: 'More chat controls' })
+  const resize = async (width: number) => box.evaluate((el, w) => (el.style.width = w + 'px'), width)
+  await resize(180)
+  await expect(box).toHaveCSS('height', '96px')
+  await input.fill('첫 줄\n둘째 줄\n셋째 줄')
+  await expect(box).toHaveCSS('height', '116px')
+  await input.fill('그대로 둘 초안')
+  await page.evaluate(() => document.fonts.ready)
+  for (const [width, modelX, moreX] of [
+    [290, 92, -1],
+    [270, 155, -1],
+    [195, 80, -1],
+    [180, 103, 71],
+    [165, 88, 41],
+    [145, 68, 7],
+    [110, 77, 45],
+  ] as const) {
+    await resize(width)
+    const offset = async (el: typeof model) =>
+      el.evaluate((n) =>
+        Math.round(n.getBoundingClientRect().left - n.closest('[data-composer]')!.getBoundingClientRect().left),
+      )
+    await expect.poll(() => offset(model)).toBe(modelX)
+    if (moreX === -1) await expect(more).toHaveCount(0)
+    else await expect.poll(() => offset(more)).toBe(moreX)
+    expect(await offset(box.getByRole('button', { name: 'Send', exact: true }))).toBe(width - 39)
+  }
+  await resize(145)
+  await more.click()
+  await expect(menu.getByRole('button', { name: /Attach/ })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(more).toBeFocused()
+  await more.press('Enter')
+  await resize(656)
+  await expect(menu.getByRole('button', { name: 'Voice input' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(more).toHaveCount(0)
+  await expect(input).toBeFocused()
+  await resize(165)
+  await more.click()
+  await menu.getByRole('button', { name: /Permissions/ }).click()
+  await expect(box.getByRole('menu', { name: 'Permissions' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(input).toHaveValue('그대로 둘 초안')
+})

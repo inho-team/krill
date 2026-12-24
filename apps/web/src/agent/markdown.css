@@ -764,3 +764,71 @@
 .kr .chat-file-menu button:focus-visible {
   background: var(--chat-chip);
 }
+
+.composer-toolbar,
+.composer-toolbar [data-model-label] {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.composer-toolbar [data-model-label] {
+  gap: 4px;
+  min-width: 0;
+}
+[data-desktop] .composer-toolbar [data-model-label] {
+  width: max-content;
+  flex: none;
+  max-width: 244px;
+}
+.composer-toolbar [data-model-icon] {
+  display: none;
+}
+.composer-toolbar[data-fold] [data-model-icon] {
+  display: flex;
+}
+.composer-toolbar[data-fold] [data-model-label] {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+}
+.composer-toolbar[data-wrap] {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.composer-toolbar[data-wrap] > * {
+  margin: 0 !important;
+}
+.kr .composer-toolbar [aria-haspopup='dialog'] {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  color: var(--chat-faint);
+  border-radius: 6px;
+}
+.kr .composer-toolbar [aria-haspopup='dialog']:hover {
+  background: var(--hover);
+}
+.composer-overflow {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  background: var(--menu);
+  border: 1px solid var(--line3);
+  border-radius: 10px;
+  padding: 6px;
+  z-index: 21;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+[data-desktop] .composer-toolbar:not([data-wrap]) > :is([data-mic], [data-context-ring]) {
+  margin-left: 4px;
+}
+.chat [data-composer][data-desktop] > textarea,
+.chat [data-composer][data-desktop] > textarea::placeholder {
+  white-space: break-spaces;
+}

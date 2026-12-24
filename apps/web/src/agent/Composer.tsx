@@ -1,3 +1,5 @@
+import { ComposerToolbar } from './ComposerToolbar.js'
+import { EngineMark } from './EngineMark.js'
 import type { Gallery } from './image-gallery.js'
 import { ReplyPreview } from './ReplyPreview.js'
 import { replyTarget, replyText, type ReplyTarget } from './reply.js'
@@ -346,7 +348,8 @@ export function Composer(p: Props) {
           style={{
             resize: 'none',
             // 이 속성을 모르는 브라우저에서는 rows대로 두 줄에 머문다.
-            fieldSizing: 'content',
+            fieldSizing: text || p.compact ? 'content' : 'fixed',
+            overflowY: text || p.compact ? 'auto' : 'hidden',
             minHeight: p.compact ? 42 : 48,
             maxHeight: p.compact ? '40vh' : undefined,
             flex: 'none',
@@ -380,171 +383,204 @@ export function Composer(p: Props) {
             {note ?? t('attach.sending')}
           </div>
         )}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-          <input
-            ref={picker}
-            type="file"
-            multiple
-            hidden
-            data-attach-input
-            onChange={(e) => {
-              attach(Array.from(e.target.files ?? []))
-              // 같은 파일을 뺐다가 다시 고를 수 있게 한다.
-              e.target.value = ''
-            }}
-          />
-          <button
-            aria-label={t('agent.attachFiles')}
-            title={t('agent.attachFiles')}
-            disabled={sending}
-            onClick={() => picker.current?.click()}
-            style={{ ...iconBtn, marginLeft: p.compact ? -8 : 0 }}
-          >
-            <Plus size={16} />
-          </button>
-          {(!p.terminalDraft || p.terminalPermissions) && (
-            <div style={{ position: p.terminalDraft ? 'static' : 'relative' }} onMouseDown={(e) => e.stopPropagation()}>
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          hidden
+          data-attach-input
+          onChange={(e) => {
+            attach(Array.from(e.target.files ?? []))
+            // 같은 파일을 뺐다가 다시 고를 수 있게 한다.
+            e.target.value = ''
+          }}
+        />
+        <ComposerToolbar
+          mobile={!!p.compact}
+          recording={listening}
+          voiceOpen={!!voice.setup}
+          permissionOpen={!!p.permissionMenu}
+          twoActions={p.working && (ready || sending)}
+          attach={
+            <button
+              aria-label={t('agent.attachFiles')}
+              title={t('agent.attachFiles')}
+              disabled={sending}
+              onClick={() => picker.current?.click()}
+              style={{ ...iconBtn, marginLeft: p.compact ? -8 : 0 }}
+            >
+              <Plus size={16} />
+            </button>
+          }
+          permission={
+            (!p.terminalDraft || p.terminalPermissions) && (
+              <div
+                style={{ position: p.terminalDraft ? 'static' : 'relative' }}
+                onMouseDown={(e) => e.stopPropagation()}
+              >
+                <button
+                  disabled={!!p.terminalDraft && p.busy}
+                  aria-label={permissionLabel}
+                  title={permissionLabel}
+                  aria-expanded={p.permissionMenu !== null}
+                  onClick={p.onPermissionClick}
+                  style={{
+                    ...iconBtn,
+                    width: p.compact ? size : 28,
+                    height: p.compact ? size : 28,
+                    background: p.permissionMenu ? 'var(--hover)' : 'transparent',
+                  }}
+                >
+                  <PermissionIcon size={14} />
+                </button>
+                {p.permissionMenu}
+              </div>
+            )
+          }
+          model={
+            <div
+              style={{
+                position: p.terminalDraft ? 'static' : 'relative',
+                minWidth: p.compact ? 34 : 0,
+                marginRight: p.compact ? 4 : 0,
+              }}
+              onMouseDown={(e) => e.stopPropagation()}
+            >
               <button
-                disabled={!!p.terminalDraft && p.busy}
-                aria-label={permissionLabel}
-                title={permissionLabel}
-                aria-expanded={p.permissionMenu !== null}
-                onClick={p.onPermissionClick}
+                disabled={p.fixedModel || (!!p.terminalDraft && p.busy)}
+                aria-label={[t('agent.model'), modelLabel, p.effortLabel].filter(Boolean).join(' ')}
+                title={[modelLabel, p.effortLabel].filter(Boolean).join(' ')}
+                aria-expanded={p.modelMenu !== null}
+                onClick={p.onModelClick}
                 style={{
-                  ...iconBtn,
-                  width: p.compact ? size : 28,
-                  height: p.compact ? size : 28,
-                  background: p.permissionMenu ? 'var(--hover)' : 'transparent',
+                  height: p.compact ? size : 24,
+                  position: 'relative',
+                  maxWidth: '100%',
+                  overflow: 'hidden',
+                  padding: '0 6px',
+                  borderRadius: 8,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  fontSize: 12,
+                  fontWeight: 500,
+                  lineHeight: '16px',
+                  whiteSpace: 'nowrap',
+                  color: 'var(--chat-faint)',
+                  background: p.modelMenu ? 'var(--hover)' : 'transparent',
                 }}
               >
-                <PermissionIcon size={14} />
+                <span data-model-label>
+                  <span style={{ ...shrink, color: 'var(--text2)' }}>{modelLabel}</span>
+                  {p.effortLabel && <span style={{ ...shrink, flexShrink: 20 }}>{p.effortShort ?? p.effortLabel}</span>}
+                  {!p.fixedModel && <ChevronDown size={12} style={{ flex: 'none' }} />}
+                </span>
+                <span data-model-icon aria-hidden="true">
+                  <EngineMark agent={p.agent} size={14} />
+                </span>
               </button>
-              {p.permissionMenu}
+              {p.modelMenu}
             </div>
-          )}
-          <span style={{ flex: 1 }} />
-          {/* 좁으면 단추 대신 모델 이름이 줄어든다. */}
-          <div
-            style={{ position: p.terminalDraft ? 'static' : 'relative', minWidth: 34, marginRight: 4 }}
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            <button
-              disabled={p.fixedModel || (!!p.terminalDraft && p.busy)}
-              aria-label={[t('agent.model'), modelLabel, p.effortLabel].filter(Boolean).join(' ')}
-              title={[modelLabel, p.effortLabel].filter(Boolean).join(' ')}
-              aria-expanded={p.modelMenu !== null}
-              onClick={p.onModelClick}
-              style={{
-                height: p.compact ? size : 24,
-                maxWidth: '100%',
-                overflow: 'hidden',
-                padding: '0 6px',
-                borderRadius: 8,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-                fontSize: 12,
-                fontWeight: 500,
-                lineHeight: '16px',
-                whiteSpace: 'nowrap',
-                color: 'var(--chat-faint)',
-                background: p.modelMenu ? 'var(--hover)' : 'transparent',
-              }}
-            >
-              <span style={{ ...shrink, color: 'var(--text2)' }}>{modelLabel}</span>
-              {p.effortLabel && <span style={{ ...shrink, flexShrink: 20 }}>{p.effortShort ?? p.effortLabel}</span>}
-              {!p.fixedModel && <ChevronDown size={12} style={{ flex: 'none' }} />}
-            </button>
-            {p.modelMenu}
-          </div>
-          {p.contextPercent !== undefined && <ContextRing percent={p.contextPercent} size={p.compact ? size : 28} />}
-          {listening && (
-            <button
-              aria-label={t('voice.cancel')}
-              title={t('voice.cancel')}
-              onClick={voice.cancel}
-              style={{ ...iconBtn, color: 'var(--muted)' }}
-            >
-              <CloseIcon size={14} />
-            </button>
-          )}
-          <div style={{ position: 'relative' }} onMouseDown={(e) => e.stopPropagation()}>
-            <button
-              aria-label={t(voice.state === 'recording' ? 'voice.stop' : 'agent.voice')}
-              title={t(voice.state === 'recording' ? 'voice.stop' : 'agent.voice')}
-              aria-pressed={listening}
-              disabled={sending || voice.state === 'starting' || voice.state === 'finishing'}
-              onClick={() => {
-                setNote(undefined)
-                if (voice.setup) voice.setSetup(undefined)
-                else if (voice.state === 'recording') void voice.finish()
-                else void voice.start()
-              }}
-              style={{
-                ...iconBtn,
-                color: listening ? '#1b1c1f' : 'var(--chat-faint)',
-                background: listening ? 'var(--accent)' : voice.setup ? 'var(--hover)' : 'transparent',
-              }}
-            >
-              <Mic size={16} />
-            </button>
-            {voice.setup && (
-              <VoiceSetup
-                speech={p.voice.speech}
-                hostId={p.voice.hostId}
-                lang={voice.lang}
-                setup={voice.setup}
-                onChange={voice.setSetup}
-                onError={setNote}
-                onDismiss={voice.dismissSetup}
-              />
-            )}
-          </div>
-          {p.working && (
-            <button
-              aria-label={t('agent.stop', { agent: p.agentName })}
-              title={t('agent.stopTitle')}
-              onClick={p.onStop}
-              style={{
-                width: size,
-                height: size,
-                flex: 'none',
-                marginLeft: p.compact ? 4 : 10,
-                borderRadius: '50%',
-                background: 'var(--hover)',
-                border: '1px solid var(--line3)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Square size={14} fill="currentColor" />
-            </button>
-          )}
-          {(!p.working || ready || sending) && (
-            <button
-              aria-label={t('agent.send')}
-              title={t('agent.send')}
-              onClick={send}
-              disabled={!ready}
-              style={{
-                width: size,
-                height: size,
-                flex: 'none',
-                marginLeft: p.compact ? 4 : 10,
-                borderRadius: '50%',
-                background: ready ? 'var(--chat-primary)' : 'color-mix(in srgb,var(--text) 12%, transparent)',
-                color: ready ? 'var(--chat-primary-text)' : 'var(--chat-muted)',
-                opacity: 1,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <ArrowUp size={16} />
-            </button>
-          )}
-        </div>
+          }
+          context={
+            p.contextPercent !== undefined && <ContextRing percent={p.contextPercent} size={p.compact ? size : 28} />
+          }
+          voice={
+            <>
+              {listening && (
+                <button
+                  data-mic
+                  aria-label={t('voice.cancel')}
+                  title={t('voice.cancel')}
+                  onClick={voice.cancel}
+                  style={{ ...iconBtn, color: 'var(--muted)' }}
+                >
+                  <CloseIcon size={14} />
+                </button>
+              )}
+              <div data-mic style={{ position: 'relative' }} onMouseDown={(e) => e.stopPropagation()}>
+                <button
+                  aria-label={t(voice.state === 'recording' ? 'voice.stop' : 'agent.voice')}
+                  title={t(voice.state === 'recording' ? 'voice.stop' : 'agent.voice')}
+                  aria-pressed={listening}
+                  disabled={sending || voice.state === 'starting' || voice.state === 'finishing'}
+                  onClick={() => {
+                    setNote(undefined)
+                    if (voice.setup) voice.setSetup(undefined)
+                    else if (voice.state === 'recording') void voice.finish()
+                    else void voice.start()
+                  }}
+                  style={{
+                    ...iconBtn,
+                    color: listening ? '#1b1c1f' : 'var(--chat-faint)',
+                    background: listening ? 'var(--accent)' : voice.setup ? 'var(--hover)' : 'transparent',
+                  }}
+                >
+                  <Mic size={16} />
+                </button>
+                {voice.setup && (
+                  <VoiceSetup
+                    speech={p.voice.speech}
+                    hostId={p.voice.hostId}
+                    lang={voice.lang}
+                    setup={voice.setup}
+                    onChange={voice.setSetup}
+                    onError={setNote}
+                    onDismiss={voice.dismissSetup}
+                  />
+                )}
+              </div>
+            </>
+          }
+          primary={
+            <>
+              {p.working && (
+                <button
+                  aria-label={t('agent.stop', { agent: p.agentName })}
+                  title={t('agent.stopTitle')}
+                  onClick={p.onStop}
+                  style={{
+                    width: size,
+                    height: size,
+                    flex: 'none',
+                    marginLeft: p.compact ? 4 : 10,
+                    borderRadius: '50%',
+                    background: 'var(--hover)',
+                    border: '1px solid var(--line3)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Square size={14} fill="currentColor" />
+                </button>
+              )}
+              {(!p.working || ready || sending) && (
+                <button
+                  aria-label={t('agent.send')}
+                  title={t('agent.send')}
+                  onClick={send}
+                  disabled={!ready}
+                  style={{
+                    width: size,
+                    height: size,
+                    flex: 'none',
+                    marginLeft: p.compact ? 4 : 10,
+                    borderRadius: '50%',
+                    background: ready ? 'var(--chat-primary)' : 'color-mix(in srgb,var(--text) 12%, transparent)',
+                    color: ready ? 'var(--chat-primary-text)' : 'var(--chat-muted)',
+                    opacity: 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <ArrowUp size={16} />
+                </button>
+              )}
+            </>
+          }
+        />
       </div>
     </div>
   )
@@ -558,6 +594,7 @@ function ContextRing({ percent, size }: { percent: number; size: number }) {
   const p = Math.max(0, Math.min(100, percent))
   return (
     <span
+      data-context-ring
       title={t('agent.context', { percent: Math.round(p) })}
       style={{
         width: size,
