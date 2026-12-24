@@ -612,7 +612,7 @@ voice.dictationMode	자동, 토글, 누르는 동안 녹음 / speech.manage	Dict
 voice.dictationRepoNameHint	—	boolean | undefined	—	src/shared/speech/speech-types.ts:140	—	—	—
 voice.dictationTerms	Orca 개인 사전 조회, 브라우저별 추가 사전과 프로젝트 사전 편집 / VoiceVocabulary	DictationTerm[] | undefined	—	src/shared/speech/speech-types.ts:138	—	—	—
 voice.enabled	기기 받아쓰기 켜기와 끄기 / speech.manage	boolean	false	src/shared/speech/speech-types.ts:116	src/shared/orca-profiles/constants.ts:73	—	—
-voice.microphoneDeviceId	브라우저별 마이크 선택 / inputPreferences	string | null	null	src/shared/speech/speech-types.ts:128	src/shared/orca-profiles/constants.ts:82	—	—
+voice.microphoneDeviceId	브라우저별 마이크 선택, 10초 시험 녹음과 재생 / inputPreferences	string | null	null	src/shared/speech/speech-types.ts:128	src/shared/orca-profiles/constants.ts:82	—	—
 voice.microphoneDeviceLabel	브라우저별 마이크 이름 / inputPreferences	string | null	null	src/shared/speech/speech-types.ts:130	src/shared/orca-profiles/constants.ts:83	—	—
 voice.modelsDir	—	string	''	src/shared/speech/speech-types.ts:118	src/shared/orca-profiles/constants.ts:75	—	—
 voice.openAiApiKeyConfigured	기기 키 확인, 검증 저장과 삭제 / speech.manage	boolean	false	src/shared/speech/speech-types.ts:126	src/shared/orca-profiles/constants.ts:81	—	—

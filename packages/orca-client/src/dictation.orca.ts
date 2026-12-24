@@ -1,3 +1,4 @@
+export { encodeMonoWav } from '../../../docs/references/orca/src/renderer/src/components/settings/voice/voice-microphone-test-wav'
 export {
   createDictationMeterAnalyzerState,
   analyzeDictationAudioChunk,

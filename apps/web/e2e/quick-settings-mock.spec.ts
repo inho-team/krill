@@ -42,15 +42,8 @@ test('명령을 저장하고, 현재 터미널에서 보낼 내용을 확인하�
   await expect(d.getByText('Location')).toHaveCount(0)
 })
 
-test('터미널 받아쓰기를 검토하고 고치거나 취소하고 이 브라우저에서 자동으로 넣는다', async ({ page }) => {
+async function installMic(page: import('@playwright/test').Page) {
   await page.addInitScript(() => {
-    window.addEventListener('pitter-mock-terminal-input', (event) => {
-      const { hostId, terminalId, data } = (event as CustomEvent<{ hostId: string; terminalId: string; data: string }>)
-        .detail
-      const root = document.body.dataset
-      root.target = hostId + '/' + terminalId
-      root.sent = (root.sent ?? '') + data
-    })
     Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
       value: async () => {
         const audio = new AudioContext()
@@ -66,6 +59,18 @@ test('터미널 받아쓰기를 검토하고 고치거나 취소하고 이 브�
       },
     })
   })
+}
+test('터미널 받아쓰기를 검토하고 고치거나 취소하고 이 브라우저에서 자동으로 넣는다', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.addEventListener('pitter-mock-terminal-input', (event) => {
+      const { hostId, terminalId, data } = (event as CustomEvent<{ hostId: string; terminalId: string; data: string }>)
+        .detail
+      const root = document.body.dataset
+      root.target = hostId + '/' + terminalId
+      root.sent = (root.sent ?? '') + data
+    })
+  })
+  await installMic(page)
   await page.goto('/?mock=1&lang=ko')
   await page.locator('[data-kind=terminal]').first().click()
   const settings = page.getByRole('dialog', { name: '설정' })
@@ -113,5 +118,39 @@ test('터미널 받아쓰기를 검토하고 고치거나 취소하고 이 브�
   await dialog.getByRole('button', { name: '음성 입력 끝내기' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(body).toHaveAttribute('data-sent', '첫 줄 둘째 줄첨부한 화면을 보고 여백을 고쳐 줘')
+  await expect(page.locator('body')).toHaveAttribute('data-stopped', '3')
+})
+
+test('마이크 시험은 재생과 기기 인식을 구분하고 닫을 때 장치를 놓는다', async ({ page }) => {
+  await installMic(page)
+  await page.goto('/?mock=1&lang=ko')
+  await page.getByRole('button', { name: '설정', exact: true }).click()
+  const d = page.getByRole('dialog', { name: '설정' })
+  await d.getByRole('button', { name: '음성 받아쓰기', exact: true }).click()
+  const box = d.locator('[data-setting=voiceTest]')
+  const start = box.getByRole('button', { name: '마이크 테스트' })
+  const audio = box.locator('audio')
+  await start.click()
+  await expect(box.getByRole('meter')).toBeVisible()
+  await expect(audio).toBeVisible({ timeout: 13500 })
+  await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.duration)).toBeGreaterThan(8)
+  expect(await audio.evaluate((a: HTMLAudioElement) => a.duration)).toBeLessThanOrEqual(10)
+  await expect(box.getByText(/설정의 음성 받아쓰기/)).toBeVisible()
+  await audio.evaluate((a: HTMLAudioElement) => a.play())
+  await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0)
+  await box.getByRole('button', { name: '녹음 지우기' }).click()
+  await expect(audio).toHaveCount(0)
+  await d.getByRole('button', { name: 'Whisper Tiny 이 모델 쓰기' }).click()
+  await start.click()
+  await expect(box.getByText(/[1-9]\.[0-9] \/ 10/)).toBeVisible()
+  await box.getByRole('button', { name: '녹음 끝내기' }).click()
+  await expect(box.locator('output')).toHaveCount(0)
+  await box.getByRole('button', { name: 'Whisper Tiny 모델로 인식하기' }).click()
+  await expect(box.locator('output')).toHaveText('첨부한 화면을 보고 여백을 고쳐 줘')
+  await box.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  await d.screenshot({ path: 'test-results/settings-ko-microphoneTest.png' })
+  await start.click()
+  await expect(box.getByRole('meter')).toBeVisible()
+  await page.keyboard.press('Escape')
   await expect(page.locator('body')).toHaveAttribute('data-stopped', '3')
 })

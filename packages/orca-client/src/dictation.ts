@@ -1,8 +1,9 @@
 import type { ProjectTerms } from '@pitter/protocol'
 // @ts-ignore 고정된 Orca 소스를 묶은 산출물에는 타입 선언이 없다.
 import * as bundle from '../out/dictation.mjs'
-type Meter = { lastSpeechAt: number }
+type Meter = { lastSpeechAt: number; level: number; isClipping: boolean }
 const meter: {
+  encodeMonoWav(samples: Float32Array, rate: number): Blob
   createDictationTextPipeline(
     model: { language: string } | undefined,
     settings: { removeFillerWords: boolean },
@@ -13,6 +14,7 @@ const meter: {
   DICTATION_METER_WINDOW_MS: number
   watchDictationSilence(last: () => number, now: () => number, delay: number, stop: () => void): () => void
 } = bundle
+export const encodeMonoWav = meter.encodeMonoWav
 export function silenceMonitor(rate: number) {
   let state = meter.createDictationMeterAnalyzerState()
   const width = (rate * meter.DICTATION_METER_WINDOW_MS) / 1000
@@ -21,6 +23,7 @@ export function silenceMonitor(rate: number) {
     feed(samples: Float32Array) {
       for (let i = 0; i < samples.length; i += width)
         state = meter.analyzeDictationAudioChunk(samples.subarray(i, i + width), now(), state)
+      return state
     },
     watch(seconds: number, stop: () => void) {
       return meter.watchDictationSilence(() => state.lastSpeechAt, now, seconds * 1000, stop)

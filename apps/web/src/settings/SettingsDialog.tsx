@@ -152,12 +152,13 @@ export function SettingsDialog(props: Props) {
         }}
       >
         <nav
+          className="settings-sidebar"
           style={{
             width: 220,
             flex: 'none',
             borderRight: '1px solid var(--line)',
             padding: '18px 10px',
-            background: 'var(--bg)',
+            background: 'var(--settings-side, var(--bg))',
             display: 'flex',
             flexDirection: 'column',
             gap: 2,

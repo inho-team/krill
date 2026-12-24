@@ -274,6 +274,7 @@ const pages = {
     items: [
       'voiceMode',
       'voiceEnabled',
+      'voiceTest',
       'voiceMic',
       'terminalConfirmBeforeInsert',
       'voiceSilence',

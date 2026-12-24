@@ -348,7 +348,7 @@ port('terminalQuickCommands', 'Orca 빠른 명령', 'quick')
 port('voice.enabled', '기기 받아쓰기 켜기와 끄기', 'speech.manage')
 port('voice.dictationMode', '자동, 토글, 누르는 동안 녹음', 'speech.manage')
 port('voice.dictationHoldToRecord', '자동 모드에서 300ms 이상 누르기', 'speech.manage')
-port('voice.microphoneDeviceId', '브라우저별 마이크 선택', 'inputPreferences')
+port('voice.microphoneDeviceId', '브라우저별 마이크 선택, 10초 시험 녹음과 재생', 'inputPreferences')
 port('voice.microphoneDeviceLabel', '브라우저별 마이크 이름', 'inputPreferences')
 port('voice.stopAfterSilenceSeconds', '기기 기본값 또는 브라우저별 무음 종료', 'inputPreferences')
 port('voice.dictationTerms', 'Orca 개인 사전 조회, 브라우저별 추가 사전과 프로젝트 사전 편집', 'VoiceVocabulary')
@@ -575,7 +575,7 @@ const destinations = {
   dev: ['개발자 도구', '개발 모드에서 알림 여섯 종류와 버튼을 미리 본다. 로그인 상태 시뮬레이션은 남아 있다.'],
   voice: [
     '음성 받아쓰기',
-    '모델, 녹음 방식, 마이크, 무음 종료, 터미널 삽입 확인, OpenAI 키와 프로젝트 사전을 관리한다. Orca 개인 사전은 조회만 가능하며 추가 단어와 문장 정리는 브라우저별로 설정한다. 기기 인식 언어와 AI 정리 편집은 남아 있다.',
+    '모델, 녹음 방식, 마이크, 마이크 시험과 인식, 무음 종료, 터미널 삽입 확인, OpenAI 키와 프로젝트 사전을 관리한다. Orca 개인 사전은 조회만 가능하며 추가 단어와 문장 정리는 브라우저별로 설정한다. 기기 인식 언어와 AI 정리 편집은 남아 있다.',
   ],
   shortcuts: [
     '키보드 단축키',

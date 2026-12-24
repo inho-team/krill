@@ -1,3 +1,4 @@
+import { MicrophoneTest } from './MicrophoneTest.js'
 import { VoiceVocabulary } from './VoiceVocabulary.js'
 import { inputPreferences, saveInput, intervals, type InputPreferences } from '../voice/input-preferences.js'
 import type { SpeechChange, SpeechChangeResult, SpeechSetup } from '@pitter/protocol'
@@ -147,7 +148,7 @@ export function Dictation({
               ))}
             </div>
           )}
-          <AudioInput setup={setup} />
+          <AudioInput setup={setup} speech={speech} id={id} />
           {key === null ? (
             <small>{t('settings.voiceUnavailable')}</small>
           ) : (
@@ -205,7 +206,7 @@ export function Dictation({
   )
 }
 
-function AudioInput({ setup }: { setup: SpeechSetup }) {
+function AudioInput({ setup, speech, id }: { setup: SpeechSetup; speech: PitterClient['speech']; id: string }) {
   const { t } = useI18n()
   const [prefs, setPrefs] = useState(inputPreferences)
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
@@ -288,6 +289,12 @@ function AudioInput({ setup }: { setup: SpeechSetup }) {
         </button>
       </div>
       {error && <div role="alert">{error}</div>}
+      <MicrophoneTest
+        key={JSON.stringify([id, prefs.deviceId, setup.modelId, setup.enabled])}
+        setup={setup}
+        speech={speech}
+        id={id}
+      />
       <label className="quick-check" data-setting="terminalConfirmBeforeInsert">
         <input
           type="checkbox"

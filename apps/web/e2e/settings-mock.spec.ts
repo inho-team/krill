@@ -2048,3 +2048,45 @@ test('원격 기기에서는 앱 레일의 로컬 관리 버튼을 바꿀 수 �
   await d.getByRole('searchbox').fill('showPluginsButton')
   await expect(d.locator('nav').getByRole('button')).toHaveCount(0)
 })
+
+test('채널 모드에서 설정 탐색은 채널 테마를 따르고 일반 모드로 돌아가면 복원된다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=ko')
+  await page.getByRole('button', { name: '설정', exact: true }).click()
+  const d = page.getByRole('dialog', { name: '설정' })
+  const nav = d.locator('nav')
+  const app = page.locator('.kr').first()
+  const original = await nav.evaluate((el) => getComputedStyle(el).backgroundColor)
+  if (process.env.PITTER_CHANNEL_CSS) await page.addStyleTag({ path: process.env.PITTER_CHANNEL_CSS })
+  else
+    await page.addStyleTag({
+      content:
+        '.ch-mode {--ch-side:var(--panel);--ch-selected:var(--tagpurple);--ch-ink:var(--text2);--ch-secondary:var(--text3)}',
+    })
+  await app.evaluate((el) => el.classList.add('ch-mode'))
+  for (const theme of ['dark', 'light'] as const) {
+    await d.getByRole('button', { name: theme === 'light' ? '라이트' : '다크', exact: true }).click()
+    await expect
+      .poll(() => page.locator('html').evaluate((el) => el.classList.contains('light')))
+      .toBe(theme === 'light')
+    const colors = await nav.evaluate((el) => {
+      const probe = document.createElement('div')
+      el.append(probe)
+      function color(name: string) {
+        probe.style.color = 'var(--ch-' + name + ')'
+        return getComputedStyle(probe).color
+      }
+      const palette = { side: color('side'), selected: color('selected'), ink: color('ink'), muted: color('secondary') }
+      probe.remove()
+      return palette
+    })
+    await expect(nav).toHaveCSS('background-color', colors.side)
+    await expect(nav).toHaveCSS('color', colors.ink)
+    await expect(nav.locator('.settings-group').first()).toHaveCSS('color', colors.muted)
+    await expect(nav.locator('[aria-current]').first()).toHaveCSS('background-color', colors.selected)
+    if (process.env.PITTER_CHANNEL_CSS)
+      await d.screenshot({ path: 'test-results/settings-ko-channel' + theme + '.png' })
+  }
+  await d.getByRole('button', { name: '다크', exact: true }).click()
+  await app.evaluate((el) => el.classList.remove('ch-mode'))
+  await expect(nav).toHaveCSS('background-color', original)
+})
