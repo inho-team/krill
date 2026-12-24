@@ -286,6 +286,17 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     const mac = navigator.platform.startsWith('Mac')
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || (mac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey)) return
+      // 터미널에서 찾는 동안에는 이전 일치 항목으로 이동하는 키가 Git 패널보다 먼저다.
+      if (e.shiftKey && (e.code === 'KeyG' || (!mac && e.code === 'KeyF'))) {
+        const target = e.target as Element
+        const pane = target.closest?.('[data-terminal-pane]')
+        if (
+          pane &&
+          !target.closest('.terminal-chat') &&
+          (e.code === 'KeyF' || pane.querySelector('[data-terminal-search]'))
+        )
+          return
+      }
       if (
         e.shiftKey &&
         (e.code === 'KeyE' || (supportsGit && e.code === 'KeyG')) &&

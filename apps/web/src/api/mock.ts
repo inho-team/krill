@@ -881,7 +881,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           terminalId,
           reqId,
           conversation:
-            chat && !terminalId.startsWith('krill:')
+            chat && chat.terminalOutput === undefined && !terminalId.startsWith('krill:')
               ? {
                   sessionId: key,
                   incarnation: 'mock',

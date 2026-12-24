@@ -160,3 +160,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ~~~
+
+## 터미널 검색창 글꼴
+
+Orca `791edad3a27`의 `src/renderer/src/assets/fonts/Geist-Variable.woff2`를 수정 없이 사용한다. 저작권과 SIL Open Font License 1.1 전문은 [Geist-OFL.txt](src/terminal/fonts/Geist-OFL.txt)에 있다.

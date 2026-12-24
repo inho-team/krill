@@ -193,3 +193,28 @@ test('실제 셸의 상대 경로를 눌러 시험 워크트리 파일의 두 �
   await expect(file).toContainText('second')
   await expect(file.locator('[data-line="2"]')).toHaveCount(1)
 })
+
+test('실제 출력에서 다음 결과와 이전 결과를 찾고 셸 입력으로 돌아간다', async ({ page }) => {
+  await openScratchTerminal(page)
+  await run(
+    page,
+    windows ? 'Clear-Host; "search-$((20+22)) search-$((20+22))"' : 'clear; echo search-$((20+22)) search-$((20+22))',
+  )
+  await expect(screenText(page)).toContainText('search-42 search-42')
+  const box = page.locator('.xterm textarea').last()
+  await box.focus()
+  const mod = await page.evaluate(() => (navigator.platform.startsWith('Mac') ? 'Meta' : 'Control'))
+  await page.keyboard.press(mod === 'Meta' ? 'Meta+f' : 'Control+Shift+f')
+  const panel = page.locator('[data-terminal-search]')
+  const input = panel.getByRole('textbox')
+  await input.fill('search-42')
+  await expect(panel.getByRole('status')).toHaveText('1/2')
+  await input.press(mod + '+g')
+  await expect(panel.getByRole('status')).toHaveText('2/2')
+  await input.press(mod + '+Shift+g')
+  await expect(panel.getByRole('status')).toHaveText('1/2')
+  await input.press('Escape')
+  await expect(box).toBeFocused()
+  await run(page, 'echo after-$((20+23))')
+  await expect(screenText(page)).toContainText('after-43')
+})

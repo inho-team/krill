@@ -43,26 +43,42 @@ test('터미널에서 찾고 대소문자와 정규식을 바꾼 뒤 입력으�
   const terminal = page.locator('[data-terminal]').first()
   await expect(terminal).toContainText('user@host')
   await terminal.locator('textarea').focus()
-  await page.keyboard.press('Meta+f')
+  const mac = await page.evaluate(() => navigator.platform.startsWith('Mac'))
+  await page.keyboard.press(mac ? 'Meta+f' : 'Control+Shift+f')
   const panel = page.locator('[data-terminal-search]')
   const input = panel.getByRole('textbox')
   await expect(input).toBeFocused()
   await input.fill('USER')
-  await expect(panel.getByRole('status')).toHaveText('1 / 1')
-  await panel.getByRole('button', { name: 'Match case' }).click()
-  await expect(panel.getByRole('status')).toHaveText('Nothing found.')
-  await panel.getByRole('button', { name: 'Regular expression' }).click()
+  await expect(panel.getByRole('status')).toHaveText('1/1')
+  await panel.getByRole('button', { name: 'Case sensitive' }).click()
+  await expect(panel.getByRole('status')).toHaveText('No results')
+  await panel.getByRole('button', { name: 'Regex' }).click()
   await input.fill('(')
   await expect(panel.getByRole('status')).toContainText('valid')
   await input.fill('user|host')
-  await expect(panel.getByRole('status')).toHaveText('1 / 2')
+  await expect(panel.getByRole('status')).toHaveText('1/2')
   await input.press('Enter')
-  await expect(panel.getByRole('status')).toHaveText('2 / 2')
+  await expect(panel.getByRole('status')).toHaveText('2/2')
   await input.press('Shift+Enter')
-  await expect(panel.getByRole('status')).toHaveText('1 / 2')
+  await expect(panel.getByRole('status')).toHaveText('1/2')
+  const mod = mac ? 'Meta' : 'Control'
+  await input.press(mod + '+g')
+  await expect(panel.getByRole('status')).toHaveText('2/2')
+  await input.press(mod + '+Shift+g')
+  await expect(panel.getByRole('status')).toHaveText('1/2')
+  await input.fill('한'.repeat(683))
+  await expect(panel.getByRole('status')).toHaveText('Shorten search')
+  await expect(input).toHaveAttribute('aria-invalid', 'true')
+  await expect(panel.getByRole('button', { name: 'Next match' })).toBeDisabled()
+  await input.fill('user|host')
+  await expect(panel.getByRole('status')).toHaveText('1/2')
   await input.press('Escape')
   await expect(panel).toHaveCount(0)
   await expect(terminal.locator('textarea')).toBeFocused()
+  await expect(terminal.locator('.xterm-decoration')).toHaveCount(0)
+  await page.keyboard.press(mac ? 'Meta+f' : 'Control+Shift+f')
+  await expect(input).toHaveValue('user|host')
+  await expect(panel.getByRole('button', { name: 'Regex' })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('선택한 칸을 아래로 나누고 확대와 복원 후에도 원래 터미널을 유지한다', async ({ page }) => {
@@ -162,4 +178,49 @@ test('터미널과 채팅 사이를 오갈 때 인용을 유지하고 전송 뒤
   await expect(pane.locator('.chat-reply')).toHaveCount(0)
   await expect(pane.locator('.chat-quoted')).toContainText('한글을 조합')
   await expect(box).toHaveValue('')
+})
+
+test('터미널 본문과 검색창이 Orca의 폭을 유지하고 좁아지면 두 줄로 바뀐다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en&chat=terminal-compare')
+  await page.locator('[data-kind="terminal"]').first().click()
+  const terminal = page.locator('[data-terminal]').first()
+  await expect(terminal).toContainText('준비 완료')
+  const pane = terminal.locator('../../..')
+  await pane.evaluate(
+    (el) => (el.style.cssText += ';position:fixed;inset:0 auto auto 0;width:800px;height:440px;z-index:99999;'),
+  )
+  const rows = terminal.locator('.xterm-rows')
+  const mac = await page.evaluate(() => navigator.platform.startsWith('Mac'))
+  if (mac) {
+    await expect(rows.locator(':scope > div')).toHaveCount(27)
+    await expect
+      .poll(async () => {
+        const b = (await rows.boundingBox())!
+        return [b.width, b.height]
+      })
+      .toEqual([784, 432])
+  } else {
+    // 기본 글꼴마다 셀의 너비와 높이가 다르다.
+    await expect
+      .poll(async () => {
+        const b = (await rows.boundingBox())!
+        return b.width > 770 && b.width <= 785 && b.height > 408 && b.height <= 432
+      })
+      .toBe(true)
+  }
+  await terminal.locator('textarea').focus()
+  await page.keyboard.press(mac ? 'Meta+f' : 'Control+Shift+f')
+  const panel = pane.getByRole('search')
+  const card = panel.locator(':scope > div')
+  await panel.getByRole('textbox').fill('Ready')
+  await expect(panel.getByRole('status')).toHaveText('1/2')
+  const box = (await card.boundingBox())!
+  expect([box.width, box.height]).toEqual([372, 34])
+  await pane.evaluate((el) => (el.style.width = '300px'))
+  await expect(card).toHaveCSS('height', '62px')
+  const next = panel.getByRole('button', { name: 'Next match' })
+  await next.click()
+  await expect(panel.getByRole('status')).toHaveText('2/2')
+  await panel.getByRole('button', { name: 'Close' }).click()
+  await expect(terminal.locator('textarea')).toBeFocused()
 })

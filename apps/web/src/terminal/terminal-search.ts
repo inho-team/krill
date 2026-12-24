@@ -78,3 +78,16 @@ export function buildTerminalSearchOptions(state: {
     decorations: TERMINAL_SEARCH_DECORATIONS,
   }
 }
+
+/** Orca는 정규화하거나 정규식을 만들기 전에 검색어를 UTF-8 기준 2KiB로 제한한다. */
+export function terminalSearchError(query: string, regex: boolean) {
+  if (query.length > 2048 || new TextEncoder().encode(query).length > 2048) return 'term.shortenSearch'
+  if (regex) {
+    try {
+      new RegExp(query)
+    } catch {
+      return 'term.invalidRegex'
+    }
+  }
+  return null
+}

@@ -11,6 +11,15 @@ let jamo: ReturnType<typeof composeJamo>
 beforeEach(() => {
   // jsdom에는 없다. xterm이 화면 배율을 볼 때 쓴다.
   vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() {}, removeListener() {} }))
+  // xterm 6.1은 글자 폭을 캔버스로 잰다. jsdom의 입력 시험에는 고정폭 측정값을 준다.
+  vi.stubGlobal(
+    'OffscreenCanvas',
+    class {
+      getContext() {
+        return { measureText: (text: string) => ({ width: text.length * 8 }) }
+      }
+    },
+  )
   host = document.body.appendChild(document.createElement('div'))
   term = new Terminal({ allowProposedApi: false })
   term.open(host)

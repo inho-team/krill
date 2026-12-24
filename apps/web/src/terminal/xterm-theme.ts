@@ -54,5 +54,5 @@ const themes = {
 }
 
 export function xtermTheme(light: boolean): ITheme {
-  return themes[light ? 'Builtin Tango Light' : 'Ghostty Default Style Dark']
+  return { ...themes[light ? 'Builtin Tango Light' : 'Ghostty Default Style Dark'], overviewRulerBorder: '#00000000' }
 }

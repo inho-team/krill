@@ -1,68 +1,124 @@
+@font-face {
+  font-family: 'Geist Variable';
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  src: url('./fonts/Geist-Variable.woff2') format('woff2');
+}
 [data-terminal-search] {
+  --find-panel: #171717;
+  --find-text: #f0f0f0;
+  --find-muted: #acacac;
+  --find-border: rgb(255 255 255 / 7%);
+  --find-pressed: #262626;
   position: absolute;
-  right: 0;
   top: 0;
+  right: 0;
   z-index: 5;
   width: min(100%, 388px);
   box-sizing: border-box;
   padding: 8px;
-  container-type: inline-size;
+  pointer-events: none;
+  letter-spacing: 0.01rem;
+  font-family:
+    'Geist Variable',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    system-ui,
+    sans-serif;
+}
+.light [data-terminal-search] {
+  --find-panel: white;
+  --find-text: #0a0a0a;
+  --find-muted: #696969;
+  --find-border: #e5e5e5;
+  --find-pressed: #f5f5f5;
 }
 [data-terminal-search] > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  container-type: inline-size;
+  pointer-events: auto;
   padding: 4px 8px;
-  border: 1px solid var(--line3);
-  border-radius: 8px;
-  background: var(--panel);
-  color: var(--text);
-  box-shadow: 0 5px 18px #0003;
+  border: 1px solid var(--find-border);
+  border-radius: 10px;
+  background: var(--find-panel);
+  color: var(--find-text);
+  box-shadow: 0 10px 24px rgb(0 0 0 / 18%);
 }
-[data-terminal-search] > div > div {
+.terminal-find-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+}
+.terminal-find-grid > div {
   display: flex;
   align-items: center;
   gap: 4px;
   min-width: 0;
-  flex: 1;
 }
 .kr [data-terminal-search] input {
-  padding: 0 3px;
+  padding: 0;
+  flex: 1;
   min-width: 0;
-  width: 100%;
-  height: 26px;
+  height: 20px;
+  border-radius: 0;
   font: inherit;
+  letter-spacing: inherit;
+  font-size: 14px;
+  line-height: 20px;
   color: inherit;
   background: transparent;
   border: none;
   outline: none;
+  box-shadow: none;
+}
+.kr [data-terminal-search] input::placeholder {
+  color: var(--find-muted);
 }
 .kr [data-terminal-search] button {
   display: grid;
   place-items: center;
   flex: none;
-  min-width: 24px;
+  width: 24px;
   height: 24px;
-  border-radius: 5px;
-  font-size: 12px;
+  padding: 0;
+  border-radius: 8px;
   color: inherit;
 }
 .kr [data-terminal-search] button:is(:hover, [aria-pressed='true']) {
-  background: var(--active);
+  background: var(--find-pressed);
 }
 .kr [data-terminal-search] button:disabled {
-  opacity: 0.4;
+  opacity: 0.5;
 }
-[data-terminal-search] span {
+.terminal-find-grid i {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--find-border);
+}
+.terminal-find-grid [role='status'] {
   font-size: 12px;
+  line-height: 16px;
   flex: 1;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
+  color: var(--find-muted);
 }
-@container (width < 304px) {
-  [data-terminal-search] > div > div {
-    flex-basis: 100%;
+.terminal-find-grid [data-error] {
+  color: var(--redtext);
+}
+@container (min-width:304px) {
+  .terminal-find-grid {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .terminal-find-grid > div:last-child {
+    max-width: 192px;
+  }
+  .terminal-find-grid [role='status'] {
+    padding-inline: 4px;
   }
 }

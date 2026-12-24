@@ -5,7 +5,7 @@ import { openTerminalLink } from './terminal-links.js'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { TerminalSearch } from './TerminalSearch.js'
+import { TerminalSearch, type SearchState, type SearchHandle } from './TerminalSearch.js'
 import { useEffect, useRef, useState } from 'react'
 import { usePitter, type PitterStore, type Pane } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
@@ -47,7 +47,9 @@ export function TerminalPane({ store, pane, active = true, focus, mobile, phone,
       s.hosts.some((h) => h.id === pane.hostId && h.state !== 'connected' && h.daemon?.state !== 'connected'),
   )
   const chat = useTerminalChat(store, pane, active, offline)
-  const [search, setSearch] = useState<string | null>(null)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [search, setSearch] = useState<SearchState>({ query: '', regex: false, caseSensitive: false })
+  const searchHandle = useRef<SearchHandle>(null)
   const endedLabel = useRef(t)
   useEffect(() => {
     endedLabel.current = t
@@ -81,10 +83,14 @@ export function TerminalPane({ store, pane, active = true, focus, mobile, phone,
       cursorBlink: true,
       cursorStyle: 'block',
       cursorInactiveStyle: 'outline',
+      showCursorImmediately: true,
       scrollSensitivity: mobile ? 1 : 1.15,
       fastScrollSensitivity: 5,
-      minimumContrastRatio: lightRef.current ? 4.5 : 1,
+      minimumContrastRatio: lightRef.current ? 4.5 : 3,
       allowProposedApi: true,
+      macOptionClickForcesSelection: true,
+      vtExtensions: { colorSchemeQuery: false },
+      ...(!mobile ? { scrollbar: { width: 7 } } : {}),
       linkHandler: { activate: openTerminalLink },
       scrollback: 5000,
       theme: xtermTheme(lightRef.current),
@@ -169,7 +175,7 @@ export function TerminalPane({ store, pane, active = true, focus, mobile, phone,
       const el = ref.current
       if (!term || !el) return
       term.options.theme = xtermTheme(light)
-      term.options.minimumContrastRatio = light ? 4.5 : 1
+      term.options.minimumContrastRatio = light ? 4.5 : 3
       if (term.options.fontFamily !== fontFamily || term.options.fontSize !== fontSize) {
         term.options.fontFamily = fontFamily
         term.options.fontSize = fontSize
@@ -182,8 +188,20 @@ export function TerminalPane({ store, pane, active = true, focus, mobile, phone,
 
   return (
     <div
+      data-terminal-pane
       onKeyDownCapture={(e) => {
-        if (chat.open || e.key.toLowerCase() !== 'f' || e.altKey || !(e.metaKey || (e.ctrlKey && e.shiftKey))) return
+        if (chat.open || e.altKey || e.nativeEvent.isComposing || e.keyCode === 229) return
+        const key = e.key.toLowerCase()
+        if (
+          (key === 'g' || e.code === 'KeyG') &&
+          (navigator.platform.startsWith('Mac') ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) &&
+          searchHandle.current?.move(e.shiftKey)
+        ) {
+          e.preventDefault()
+          e.stopPropagation()
+          return
+        }
+        if ((key !== 'f' && e.code !== 'KeyF') || !(e.metaKey || (e.ctrlKey && e.shiftKey))) return
         e.preventDefault()
         e.stopPropagation()
         const existing = e.currentTarget.querySelector<HTMLInputElement>('[data-terminal-search] input')
@@ -192,7 +210,9 @@ export function TerminalPane({ store, pane, active = true, focus, mobile, phone,
           existing.select()
           return
         }
-        setSearch(termRef.current?.getSelection().split(/\r?\n/)[0] ?? '')
+        const selected = termRef.current?.getSelection().split(/\r?\n/)[0]
+        if (selected) setSearch((prev) => ({ ...prev, query: selected }))
+        setSearchOpen(true)
       }}
       style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
     >
@@ -221,6 +241,7 @@ export function TerminalPane({ store, pane, active = true, focus, mobile, phone,
             minWidth: 0,
             minHeight: 0,
             padding: mobile ? 14 : 4,
+            contain: 'paint',
             background: xtermTheme(light).background,
             display: 'flex',
             flexDirection: 'column',
@@ -229,7 +250,11 @@ export function TerminalPane({ store, pane, active = true, focus, mobile, phone,
           {mobile && note && (
             <div style={{ flex: 'none', marginBottom: 6, fontSize: 12, color: 'var(--muted)' }}>{note}</div>
           )}
-          <div ref={ref} data-terminal={pane.terminalId} style={{ flex: 1, minWidth: 0, minHeight: 0 }} />
+          <div
+            ref={ref}
+            data-terminal={pane.terminalId}
+            style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0 }}
+          />
         </div>
         {keys && (
           // 조합하던 한글을 먼저 보낸 뒤 단축키를 처리한다.
@@ -238,12 +263,14 @@ export function TerminalPane({ store, pane, active = true, focus, mobile, phone,
           </div>
         )}
       </div>
-      {search !== null && !chat.open && (
+      {searchOpen && !chat.open && (
         <TerminalSearch
           termRef={termRef}
-          initial={search}
+          state={search}
+          ref={searchHandle}
+          update={setSearch}
           close={() => {
-            setSearch(null)
+            setSearchOpen(false)
             termRef.current?.focus()
           }}
         />

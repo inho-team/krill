@@ -254,6 +254,20 @@ export function mockChat(kind: string | null): MockChat | undefined {
         },
       ],
     }
+  if (kind === 'terminal-compare')
+    return {
+      working: false,
+      items: [],
+      terminalOutput:
+        'pnpm test' +
+        '\r\n' +
+        'Ready  준비 완료  0123456789\r\n' +
+        Array.from(
+          { length: 8 },
+          (_, i) => '\x1b[' + (30 + i) + 'm normal ' + i + ' \x1b[1m bold ' + i + ' \x1b[0m\r\n',
+        ).join('') +
+        'Ready > ',
+    }
   if (kind === 'paths') return { working: false, items: [], terminalOutput: '오류 docs/install/mac-mini.md:2:4' }
   if (kind === 'outputs')
     return {
