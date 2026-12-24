@@ -55,7 +55,6 @@ export const isOver = (s: CliTaskState) => OVER.has(s)
 /** 맡은 쪽이 지금 일하고 있을 수 있는 상태. */
 export const isRunning = (s: CliTaskState) => s === 'starting' || s === 'working'
 
-const KIND = 'task'
 const OVER_MAX = 200
 
 /** 맡긴 일의 기록. 끝난 일은 최근 것만 남긴다. */
@@ -63,12 +62,16 @@ export class TaskStore {
   private readonly tasks = new Map<string, SavedTask>()
 
   constructor(
-    private readonly store: Pick<Store, 'listDocs' | 'saveDoc' | 'deleteDoc'>,
+    private readonly store: Pick<Store, 'tasks' | 'transaction'>,
     private readonly now: () => number = Date.now,
   ) {
-    for (const t of store.listDocs(KIND) as SavedTask[]) this.tasks.set(t.id, t)
+    for (const t of store.tasks.list()) this.tasks.set(t.id, t)
     const over = this.all().filter((t) => isOver(t.state))
-    for (const t of over.sort((a, b) => b.updatedAt - a.updatedAt).slice(OVER_MAX)) this.remove(t.id)
+    const expired = over.sort((a, b) => b.updatedAt - a.updatedAt).slice(OVER_MAX)
+    if (expired.length)
+      this.store.transaction(() => {
+        for (const t of expired) this.remove(t.id)
+      })
   }
 
   all(): SavedTask[] {
@@ -80,7 +83,7 @@ export class TaskStore {
   }
 
   save(t: SavedTask): void {
-    this.store.saveDoc(KIND, t.id, t, t.createdAt)
+    this.store.tasks.save(t.id, t, t.createdAt)
     this.tasks.set(t.id, t)
   }
 
@@ -94,7 +97,7 @@ export class TaskStore {
   }
 
   remove(id: string): void {
-    this.store.deleteDoc(KIND, id)
+    this.store.tasks.delete(id)
     this.tasks.delete(id)
   }
 }

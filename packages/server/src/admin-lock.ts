@@ -15,7 +15,6 @@ import type { Store } from './store.js'
 
 const MAX_WRONG = 5
 const PIN_KEY = 'adminPin'
-const KIND = 'device-lock'
 
 /** 패스키 질문값을 쓸 수 있는 시간. */
 const CHALLENGE_MS = 5 * 60_000
@@ -44,16 +43,20 @@ export class AdminLock {
     remote.on('revoked', (id: string) => {
       this.lock(id)
       this.asked.delete(id)
-      store.deleteDoc(KIND, id)
     })
   }
 
   async setPin(pin: string): Promise<void> {
     const salt = randomBytes(16)
     const hash = await derive(pin, salt, 32)
-    this.store.setSetting(PIN_KEY, { salt: salt.toString('base64'), hash: hash.toString('base64') } satisfies SavedPin)
+    this.store.transaction(() => {
+      this.store.setSetting(PIN_KEY, {
+        salt: salt.toString('base64'),
+        hash: hash.toString('base64'),
+      } satisfies SavedPin)
+      for (const d of this.docs()) this.save({ ...d, fails: 0 })
+    })
     this.unlocked.clear()
-    for (const d of this.docs()) this.save({ ...d, fails: 0 })
   }
 
   /** PIN을 없앤다. 원격 관리가 꺼진다. */
@@ -173,7 +176,7 @@ export class AdminLock {
   }
 
   private docs(): DeviceLock[] {
-    return this.store.listDocs(KIND) as DeviceLock[]
+    return this.store.deviceLocks.list() as DeviceLock[]
   }
 
   private find(deviceId: string): DeviceLock | undefined {
@@ -181,6 +184,6 @@ export class AdminLock {
   }
 
   private save(d: DeviceLock): void {
-    this.store.saveDoc(KIND, d.id, d, 0)
+    this.store.deviceLocks.save(d.id, d, 0)
   }
 }

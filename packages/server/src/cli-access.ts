@@ -26,6 +26,7 @@ import {
 import { Hono, type Context } from 'hono'
 import * as z from 'zod'
 import { ko } from 'zod/locales'
+import { mountToolCliRoutes, type BotOf, type BotTools } from './bot-tools.js'
 import type { BrowserAgents } from './browser-agent.js'
 import { mountBrowserCliRoutes } from './browser-cli-routes.js'
 import type { ComputerControl } from './computer-control.js'
@@ -70,6 +71,8 @@ export type CliServices = {
   terminals: CliTerminals
   browser: BrowserAgents
   computer: ComputerControl
+  /** 봇이 만든 도구. 부른 세션으로 봇을 찾는다. */
+  tools?: { service: BotTools; botOf: BotOf }
 }
 
 /**
@@ -78,7 +81,7 @@ export type CliServices = {
  * 터미널, 에이전트 브라우저 공간, 허용받은 앱 조작만 된다. 다른 기기에서는 설계(krill-cli-remote)의 권한 표를 따른다.
  */
 export function createCliRoutes(
-  { tickets, teams, lookup, messages, tasks, terminals, browser, computer }: CliServices,
+  { tickets, teams, lookup, messages, tasks, terminals, browser, computer, tools }: CliServices,
   auth: (token: string | undefined) => CliCaller | undefined,
 ): Hono {
   const cli = new Hono<{ Variables: { caller: CliCaller } }>()
@@ -258,6 +261,7 @@ export function createCliRoutes(
     if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
     return c.json({ closed: await terminals.close(c.req.param('id'), input.data.host, c.get('caller')) })
   })
+  if (tools) mountToolCliRoutes(cli, tools.service, tools.botOf)
   mountBrowserCliRoutes(cli as unknown as Hono, browser)
   mountComputerCliRoutes(cli as unknown as Hono, computer)
   cli.all('*', (c) => fail(c, 404, 'not_found', '모르는 명령 경로다.'))

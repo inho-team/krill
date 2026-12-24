@@ -1,3 +1,5 @@
+import { ChannelService } from './channels.js'
+import { BotTools } from './bot-tools.js'
 import type { CalendarService } from './calendar.js'
 export { GoogleCalendar, type GoogleAuth } from './google-calendar.js'
 export { CalendarAuthError } from './calendar.js'
@@ -182,7 +184,9 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     member: (id) => teams.member(id),
     people: (ids) => ids.flatMap((id) => teams.snapshot().members.filter((m) => m.id === id)),
   })
+  const botTools = new BotTools(store, Date.now, (id) => teams.snapshot().members.find((m) => m.id === id)?.name)
   teams.on('memberDeleted', (id: string) => {
+    botTools.dropOwner(id)
     tickets.unassign(id)
     workflows.dropOwner('member', id)
   })
@@ -226,7 +230,9 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     return path && worktreeId ? deps.readChatImage(hosts.connection(hostId), worktreeId, path) : { ok: false }
   }
   const usage = new UsageGate(() => readSettings(store).usage)
-  const runner = new WorkflowEngine({
+  const runner: WorkflowEngine = new WorkflowEngine({
+    work: (...args) => channels.processWork(...args),
+    chat: (m, text, signal) => channels.processChat(m, text, signal),
     allowance: (hostId, engine) => usage.allowance(hostId, engine),
     workflows,
     tickets,
@@ -328,7 +334,13 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
       (item) =>
         item.memberId
           ? runner.startCalendarAgent({ ...item, id: item.id!, memberId: item.memberId })
-          : runner.startScheduled(item.workflowId!, item.ticketId, item.id!, item.time),
+          : runner.startScheduled(
+              item.workflowId!,
+              item.ticketId,
+              item.id!,
+              item.time,
+              [item.title, item.note].filter(Boolean).join('\n'),
+            ),
     )
   }, 15_000)
   ticker.unref()
@@ -413,7 +425,20 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     }),
   )
   const files = new HeldFiles()
+  const channels = new ChannelService({
+    toolGuide: (memberId) => botTools.guide(memberId),
+    workflows,
+    runner,
+    teams: () => teams.snapshot().teams,
+    store,
+    hosts,
+    deps,
+    members: () => teams.snapshot().members,
+    allowed: (host, engine) => usage.allowance(host, engine) === 'ok',
+  })
   const app = createApi(hosts, {
+    channels,
+    botTools,
     calendar: opts.calendar,
     devices,
     auth: sessionTokenApiAuth(opts.sessionToken),
@@ -453,6 +478,8 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   const tailscaleExec = opts.tailscale === undefined ? systemTailscaleExec() : opts.tailscale
   const review = { hosts, notes, agents, deps }
   const external = new ExternalAccess({
+    botTools,
+    channels,
     review,
     calendar: opts.calendar,
     store,
@@ -509,7 +536,29 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   const saved = new TaskStore(store)
   const taskWatch = new TaskWatch({ tasks: saved, hosts, watcher, deps, log })
   const tasks = new CliTasks(hosts, lookup, messages, deps, saved, taskWatch)
-  const cli = { tickets, teams, lookup, messages, tasks, terminals: cliTerminals, browser: browserAgents, computer }
+  // 도구 명령을 부른 세션의 봇. 채널이 연 세션과 팀원에 묶인 세션에서 찾는다. /clear한 채팅은 첫 ID로 다시 찾는다.
+  const botOf = async (caller: { hostId: string | undefined }, me: string) => {
+    const find = (sessionId: string) =>
+      channels.snapshot().sessions.find((s) => s.hostId === caller.hostId && s.sessionId === sessionId)?.memberId ??
+      teams.snapshot().members.find((m) => m.session?.hostId === caller.hostId && m.session?.sessionId === sessionId)
+        ?.id
+    if (!caller.hostId) return undefined
+    const direct = find(me)
+    if (direct) return direct
+    const root = await deps.agentRoot(hosts.connection(caller.hostId), me).catch(() => undefined)
+    return root && root !== me ? find(root) : undefined
+  }
+  const cli = {
+    tickets,
+    teams,
+    lookup,
+    messages,
+    tasks,
+    terminals: cliTerminals,
+    browser: browserAgents,
+    computer,
+    tools: { service: botTools, botOf },
+  }
   app.route(
     '/cli/v1',
     createCliRoutes(cli, (token) => (sameToken(token, cliToken) ? lookup.local() : undefined)),
@@ -579,6 +628,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     browser,
     browserAgents,
     close: async () => {
+      channels.close()
       taskWatch.stop()
       computer.close()
       // 화면이 먼저 끝나야 남은 타이머가 지운 공간을 읽지 않는다.

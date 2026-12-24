@@ -24,7 +24,9 @@ export type WorkflowRunner = {
   cancel(runId: string): void
 }
 
-const Ensure = zod.object({ scope: WorkflowScope, ownerId: zod.string().min(1) }).strict()
+const Ensure = zod
+  .object({ scope: WorkflowScope, ownerId: zod.string().min(1), process: WorkflowInput.optional() })
+  .strict()
 const On = zod.object({ on: zod.boolean() }).strict()
 const Decide = zod.object({ option: zod.string().min(1).max(40) }).strict()
 
@@ -67,7 +69,7 @@ export function mountTeamsRoutes(
   app.post('/api/v1/workflows/ensure', (c) =>
     run(c, async () => {
       const e = await body(c, Ensure)
-      return workflows.ensure(e.scope, e.ownerId)
+      return workflows.ensure(e.scope, e.ownerId, e.process)
     }),
   )
   app.put('/api/v1/workflows/:id', (c) => run(c, async () => workflows.save(id(c), await body(c, WorkflowInput))))
