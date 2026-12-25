@@ -13,6 +13,7 @@ import {
   olderAgentPage,
   readToolOutput,
 } from '@pitter/orca-client'
+import { withCalls } from './calls.js'
 import { sendWithFiles, startSession } from '../agents/agent-files.js'
 
 export type AgentWsOptions = {
@@ -28,6 +29,21 @@ type AgentMessage = Extract<ClientMessage, { type: `agent.${string}` }>
 type AgentTarget = ReturnType<typeof agentTarget>
 function agentTarget(opts: AgentWsOptions, hostId: string) {
   return { hostId, conn: opts.hosts.connection(hostId), capabilities: opts.hosts.capabilities(hostId) }
+}
+
+/** 사용자가 @로 부른 팀과 팀원의 정보를 글에 붙인다. */
+function calling(
+  opts: AgentWsOptions,
+  text: string,
+  place?: { hostId: string; worktreeId: string },
+  self?: { hostId: string; sessionId: string },
+) {
+  return withCalls(text, {
+    people: opts.teams.snapshot(),
+    place,
+    ...(self ? { self } : {}),
+    open: (hostId, sessionId) => !!opts.watcher.find(hostId, sessionId),
+  })
 }
 
 async function startAgent(
@@ -46,7 +62,7 @@ async function startAgent(
         const worktreeId = await opts.deps.assistantWorktree(conn, name)
         const first = {
           worktreeId,
-          ...opts.teams.assistant.first(a.text),
+          ...opts.teams.assistant.first(calling(opts, a.text)),
           ...(a.permissionMode ? { permissionMode: a.permissionMode } : {}),
         }
         const { sessionId, fence } = await startSession(opts.deps, target, first, opts.files.take(a.files))
@@ -62,7 +78,7 @@ async function startAgent(
       const first = {
         worktreeId: a.worktreeId,
         agent: a.agent,
-        text: member ? composeFirstMessage(member, a.text) : a.text,
+        text: member ? composeFirstMessage(member, calling(opts, a.text, a)) : calling(opts, a.text, a),
         ...(a.model ? { model: a.model } : {}),
         ...(a.effort ? { effort: a.effort } : {}),
         ...(a.permissionMode ? { permissionMode: a.permissionMode } : {}),
@@ -229,7 +245,14 @@ async function controlAgent(
       opts.agents.detach(viewer, a.hostId, a.sessionId)
       return
     case 'agent.send':
-      await sendWithFiles(opts.deps, opts.agents, target, a.sessionId, a.text, opts.files.take(a.files))
+      await sendWithFiles(
+        opts.deps,
+        opts.agents,
+        target,
+        a.sessionId,
+        calling(opts, a.text, opts.watcher.find(a.hostId, a.sessionId), a),
+        opts.files.take(a.files),
+      )
       if (a.reqId) send({ v: 1, type: 'agent.done', reqId: a.reqId })
       return
     case 'agent.stop': {
@@ -259,7 +282,13 @@ async function controlAgent(
       send({ v: 1, type: 'agent.done', reqId: a.reqId })
       return
     case 'agent.queue':
-      await opts.agents.changeQueue(a.hostId, a.sessionId, a.action)
+      await opts.agents.changeQueue(
+        a.hostId,
+        a.sessionId,
+        a.action.op === 'edit'
+          ? { ...a.action, text: calling(opts, a.action.text, opts.watcher.find(a.hostId, a.sessionId), a) }
+          : a.action,
+      )
       send({ v: 1, type: 'agent.done', reqId: a.reqId })
       return
     case 'agent.close':

@@ -244,7 +244,9 @@ export type AgentOptions = {
   current: { model?: string; effort?: string; permissionMode?: string }
   permissionModes: PermissionMode[]
 }
-export type Notice = { id: string; message: string; orcaMethod?: string }
+/** error는 실패, warn은 곧 막힐 일, info는 알려 주기만 하는 말이다. */
+export type NoticeTone = 'info' | 'warn' | 'error'
+export type Notice = { id: string; message: string; orcaMethod?: string; tone?: NoticeTone }
 export type WorktreeRef = { hostId: string; worktreeId: string }
 /** 터미널 화면(xterm)이 받는 쪽. */
 export type PaneSink = {
@@ -496,7 +498,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     for (const h of state.hosts) if (h.state === 'connected' || h.daemon?.state === 'connected') void refreshTree(h.id)
   })
 
-  const notify = (e: unknown) => {
+  const notify = (e: unknown, tone: NoticeTone = 'error') => {
     const n: Notice =
       e instanceof ApiFailure
         ? {
@@ -505,7 +507,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
             ...(e.error.orcaMethod ? { orcaMethod: e.error.orcaMethod } : {}),
           }
         : { id: newId('n'), message: e instanceof Error ? e.message : String(e) }
-    set({ notices: [...state.notices, n] })
+    set({ notices: [...state.notices, { ...n, tone }] })
   }
 
   const treeRequests = new Map<string, number>()
@@ -594,7 +596,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         for (const cb of Array.from(alertSubs)) cb(m.alert)
         break
       case 'workflow.notice':
-        set({ notices: [...state.notices, { id: newId('n'), message: m.text }] })
+        notify(m.text, 'info')
         break
       case 'teams.changed':
         teamsPushed = true

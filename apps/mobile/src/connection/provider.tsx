@@ -17,7 +17,7 @@ import { applyMessage, applyTree, BadMessage, EMPTY, type Lists } from '../state
 import { Live, type Talk } from '../state/live'
 import { Rooms, type RoomsState } from '../state/rooms'
 import type { SessionRef } from '../state/views'
-import { channelAct, channels, check, claim, tree, unpair, type Credentials } from './api'
+import { channelAct, channelSkills, channels, check, claim, tree, unpair, type Credentials } from './api'
 import { deviceVault } from './device-vault'
 import { ServerLink, type Phase, type Socket } from './link'
 import type { PairTarget } from './pair-link'
@@ -154,6 +154,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
             rooms.start({
               list: (revision) => channels(fetch, credentials, revision),
               act: (action) => channelAct(fetch, credentials, action),
+              skills: () => channelSkills(fetch, credentials),
             })
           // 끊긴 때를 `기준` 시각으로 남긴다. 다시 시도하는 동안에는 바꾸지 않는다.
           setSeenAt((at) => (p.kind === 'connected' ? undefined : (at ?? Date.now())))

@@ -9,6 +9,7 @@ import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { ToolOutputContext } from './ToolLines.js'
 import { Transcript } from './Transcript.js'
 import {
+  callTargets,
   visibleRequest,
   type AgentItem,
   type AgentAnswer,
@@ -62,6 +63,9 @@ export function AgentPane({
     store,
     (s) => s.disconnected || s.hosts.some((h) => h.id === tab.hostId && h.state !== 'connected'),
   )
+  const teams = usePitter(store, (s) => s.teams)
+  const members = usePitter(store, (s) => s.members)
+  const people = useMemo(() => callTargets({ teams, members }), [teams, members])
   const scroller = useRef<HTMLDivElement>(null)
   const composer = useRef<ComposerHandle>(null)
   useLayoutEffect(() => {
@@ -363,6 +367,7 @@ export function AgentPane({
           }}
           onDraftInput={marker.dismiss}
           suggestion={active && settings.promptSuggestions ? view.promptSuggestion : undefined}
+          {...(active && !offline && !ended ? { people } : {})}
           {...(worktreeId && active && !offline && !ended
             ? { files: store.client.files, skills: store.workspaceSkills, hostId, worktreeId }
             : {})}

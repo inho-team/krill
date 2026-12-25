@@ -30,7 +30,7 @@ const FOLDERS = {
   remote:
     'admin-lock admin-lock-routes alerts cloudflare cloudflared native-push passkey push remote tailscale web-push',
   cli: 'cli-access cli-bundle cli-devices cli-remote cli-terminals',
-  app: 'agent-ws external http ws',
+  app: 'agent-ws calls external http ws',
 }
 const SRC = 'packages/server/src'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')

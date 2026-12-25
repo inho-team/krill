@@ -38,7 +38,7 @@ export function ForkDialog({ store, pane, source, done }: Props) {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(prompt)
-      store.notify(t('fork.copied'))
+      store.notify(t('fork.copied'), 'info')
       if (dialog.current) done()
     } catch {
       setError(t('notes.copyFailed'))
@@ -65,7 +65,7 @@ export function ForkDialog({ store, pane, source, done }: Props) {
     if (made.setupSkipped) store.notify(t('wt.setupSkipped'))
     if (made.baseChanged) store.notify(t('wt.baseChanged', { base: target.baseBranch }))
     if (!dialog.current) {
-      store.notify(t('fork.created'))
+      store.notify(t('fork.created'), 'info')
       return
     }
     const ref = { hostId, worktreeId: made.worktreeId }

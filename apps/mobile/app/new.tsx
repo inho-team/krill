@@ -1,3 +1,4 @@
+import { callTargets } from '@pitter/protocol'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Keyboard, Pressable, View } from 'react-native'
@@ -23,6 +24,7 @@ import { PickedList, UploadFailed, useAttachments } from '../src/ui/attach'
 import { talkDraft, whyFailed } from '../src/ui/composer'
 import { Choice, Field } from '../src/ui/field'
 import { Button, Card, openSession, Screen } from '../src/ui/parts'
+import { useSuggest } from '../src/ui/suggest'
 import { Text, useColors } from '../src/ui/theme'
 import { SIZES } from '../src/ui/tokens'
 
@@ -88,6 +90,18 @@ export default function New() {
     }
   }, [live, hostId, worktreeId, agent, offline])
   const settings = startSettings(options, picks, member?.model)
+  const skillAgent = agent === 'claude' || agent === 'codex' ? agent : undefined
+  const suggest = useSuggest({
+    text,
+    onText: setText,
+    people: callTargets(lists.teams ?? { teams: [], members: [] }),
+    codex: agent === 'codex',
+    disabled: offline || busy,
+    load:
+      hostId && worktreeId && skillAgent
+        ? { from: key, read: () => live.skills({ hostId, worktreeId, agent: skillAgent }) }
+        : undefined,
+  })
   const model = options && modelNow(options.models, settings.model)
   const efforts = model?.efforts ?? []
   const effort = settings.effort ?? model?.defaultEffort
@@ -170,7 +184,9 @@ export default function New() {
           value={text}
           editable={!busy}
           onChangeText={setText}
+          {...suggest.input}
         />
+        {suggest.list}
         <View style={{ gap: SIZES['space.2'] }}>
           <PickedList files={files} disabled={busy} />
           <View style={{ flexDirection: 'row', gap: SIZES['space.2'] }}>

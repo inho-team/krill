@@ -1,4 +1,4 @@
-import type { AgentQueue, QueueAction } from '@pitter/protocol'
+import { callTargets, type AgentQueue, type QueueAction } from '@pitter/protocol'
 import { useLayoutEffect, useState } from 'react'
 import { ScrollView, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -8,9 +8,10 @@ import { useDraft } from '../state/device-drafts'
 import { LiveError, type Talk } from '../state/live'
 import { gate } from '../state/press'
 import { moveAction } from '../state/talk'
-import type { SessionRef } from '../state/views'
+import { findSession, type SessionRef } from '../state/views'
 import { PickedList, UploadFailed, useAttachments } from './attach'
 import { Button } from './parts'
+import { useSuggest } from './suggest'
 import { Text, useColors } from './theme'
 import { SIZES } from './tokens'
 import { useKeyboardOpen } from './use-keyboard'
@@ -29,13 +30,21 @@ export function Composer({ session, talk }: { session: SessionRef; talk: Talk })
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const keyboard = useKeyboardOpen()
-  const { live, phase } = useConnection()
+  const { live, lists, phase } = useConnection()
   const [text, setText] = useDraft(talkDraft(session))
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<string>()
   const ready = phase.kind === 'connected' && talk.phase === 'live'
   const files = useAttachments()
   const [adding, setAdding] = useState(false)
+  const suggest = useSuggest({
+    text,
+    onText: setText,
+    people: callTargets(lists.teams ?? { teams: [], members: [] }),
+    codex: findSession(lists, session)?.agent === 'codex',
+    disabled: !ready || sending,
+    load: { from: `${session.hostId}/${session.sessionId}`, read: () => live.commands(session) },
+  })
   const empty = !text.trim() && !files.picked.length
   const stops = talk.working && empty && !sending
   // 보내기가 정지로 바뀌었거나 자판이 오르내려 단추가 옮겨진 직후의 누름은 받지 않는다.
@@ -115,6 +124,7 @@ export function Composer({ session, talk }: { session: SessionRef; talk: Talk })
             <Button label={t('attach.files')} disabled={files.busy || sending} onPress={files.addFiles} />
           </View>
         )}
+        {suggest.list}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: SIZES['space.2'] }}>
           <Button
             label="+"
@@ -131,6 +141,7 @@ export function Composer({ session, talk }: { session: SessionRef; talk: Talk })
             value={text}
             editable={!sending}
             onChangeText={setText}
+            {...suggest.input}
             style={{
               flex: 1,
               minHeight: SIZES['size.touch'],

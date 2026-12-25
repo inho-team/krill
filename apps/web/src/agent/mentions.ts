@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react'
+import type { CallTarget } from '@pitter/protocol'
 import type { PitterClient } from '../api/client.js'
 
-export type MentionSource = { worktreeId?: string; files?: Pick<PitterClient['files'], 'find' | 'list'> }
-export type Mention = { kind: 'file'; name: string; description: string; unavailableReason?: never }
+export { mentionTrigger } from '@pitter/protocol'
 
-export function mentionTrigger(text: string, caret: number) {
-  const m =
-    /(?:^|[\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー，。！？、：；（）【】《》「」『』“”‘’…—])@(\S*)$/u.exec(
-      text.slice(0, caret),
-    )
-  if (!m) return
-  const query = m[1]!
-  return { query, caret, start: caret - query.length - 1 }
+export type MentionSource = {
+  /** @로 부를 수 있는 팀과 팀원. */
+  people?: CallTarget[]
+  worktreeId?: string
+  files?: Pick<PitterClient['files'], 'find' | 'list'>
+}
+export type Mention = {
+  kind: 'file' | 'team' | 'member'
+  name: string
+  description: string
+  unavailableReason?: string
 }
 
 export function completeMention(text: string, { start, caret }: { start: number; caret: number }, path: string) {

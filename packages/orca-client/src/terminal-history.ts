@@ -1,7 +1,7 @@
 import { splitReferences } from './agent-files.js'
 import { withImages, readChatImage } from './chat-image.js'
 import { createHash } from 'node:crypto'
-import type { AgentItem, TerminalConversation } from '@pitter/protocol'
+import { withoutCalls, type AgentItem, type TerminalConversation } from '@pitter/protocol'
 import * as z from 'zod'
 import { callOrca, type OrcaConnection } from './rpc.js'
 
@@ -204,7 +204,7 @@ function userRow(m: HistoryMessage, b: Block, row: Row, attached: string[], clip
         ? { excludeFromRecall: true as const }
         : {}),
       ...(files.length ? { files } : {}),
-      text: clip(said.text, 64000),
+      text: clip(withoutCalls(said.text), 64000),
     },
     attached,
   )
