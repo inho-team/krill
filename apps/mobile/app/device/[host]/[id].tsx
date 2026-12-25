@@ -1,20 +1,19 @@
 import type { DeviceInput } from '@pitter/protocol'
 import { useLocalSearchParams } from 'expo-router'
-import { useRef, useState, type ComponentRef } from 'react'
-import { ScrollView, TextInput, View } from 'react-native'
+import { useRef } from 'react'
+import { ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useConnection } from '../../../src/connection/provider'
 import { t, type TextKey } from '../../../src/i18n'
-import { deviceTyped, type DeviceView as State } from '../../../src/state/device'
+import type { DeviceView as State } from '../../../src/state/device'
 import { DeviceView, useDevice } from '../../../src/ui/device-view'
 import { KeyButton } from '../../../src/ui/key-row'
 import { Button, Screen } from '../../../src/ui/parts'
 import { Text, useColors } from '../../../src/ui/theme'
 import { SIZES } from '../../../src/ui/tokens'
+import { TypeSink, type TypeSinkHandle } from '../../../src/ui/type-sink'
 import { useKeyboardOpen } from '../../../src/ui/use-keyboard'
 
-/** 글 칸에 쌓인 글이 이만큼 되면 낱말이 끝날 때 비운다. */
-const KEEP = 80
 const ERRORS = new Set(['android_boot_refused', 'adb_not_running', 'open_failed', 'boot_timeout', 'decode_failed'])
 
 /** 덮개에 보일 말. 서버가 준 설명에는 기기 이름이 섞일 수 있어 아는 코드는 정해 둔 말로 바꾼다. */
@@ -36,20 +35,11 @@ function Page({ host, id, name }: { host: string; id: string; name: string }) {
   const insets = useSafeAreaInsets()
   const keyboard = useKeyboardOpen()
   const device = useDevice(host, id)
-  const input = useRef<ComponentRef<typeof TextInput>>(null)
-  const [buffer, setBuffer] = useState('')
-  /** 기기에 보낸 데까지의 글. */
-  const sent = useRef('')
+  const input = useRef<TypeSinkHandle>(null)
   const { state, notice } = device.view
   const live = state === 'live'
   const android = id.startsWith('android:')
   const press = (i: DeviceInput) => device.send([i])
-  const onText = (next: string) => {
-    // 글 칸은 같은 글을 두 번 알리기도 한다. 마지막으로 보낸 글과 견준다.
-    device.send(deviceTyped(sent.current, next))
-    sent.current = next.length > KEEP && /\s$/.test(next) ? '' : next
-    setBuffer(sent.current)
-  }
   return (
     <Screen
       back
@@ -110,24 +100,7 @@ function Page({ host, id, name }: { host: string; id: string; name: string }) {
               tab
             </KeyButton>
           </ScrollView>
-          {/* 보이지 않는 글 칸. 자판을 띄우고 친 글을 받는다. */}
-          <TextInput
-            ref={input}
-            value={buffer}
-            onChangeText={onText}
-            onKeyPress={(e) => {
-              // 글 칸이 비었으면 지우기가 글의 변화로 오지 않는다.
-              if (e.nativeEvent.key === 'Backspace' && sent.current === '') press({ type: 'key', key: 'backspace' })
-            }}
-            multiline
-            editable={live}
-            autoCapitalize="none"
-            autoCorrect={false}
-            spellCheck={false}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }}
-          />
+          <TypeSink ref={input} live={live} onInput={device.send} />
         </View>
       }
     >

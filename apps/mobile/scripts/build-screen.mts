@@ -26,7 +26,8 @@ async function page(entry: string): Promise<string> {
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#000;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 #stage{width:100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}
-#screen{display:block;background:#000;transform-origin:center}</style></head>
+#screen{display:block;background:#000;transform-origin:center}
+#point{display:none;position:absolute;width:18px;height:18px;margin:-11px 0 0 -11px;border-radius:50%;border:2px solid #b98ae0;box-shadow:0 0 0 1px rgba(0,0,0,.5);pointer-events:none}</style></head>
 <body><div id="stage"><canvas id="screen"></canvas></div><script>${script}</script></body></html>`
   return [
     '// scripts/build-screen.mts가 만든다. 손으로 고치지 않는다.',

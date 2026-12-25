@@ -3,7 +3,7 @@ import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useConnection } from '../../src/connection/provider'
 import { t } from '../../src/i18n'
-import { botsView } from '../../src/state/views'
+import { needsOf } from '../../src/state/spaces'
 import { useColumns } from '../../src/ui/columns'
 import { Icon } from '../../src/ui/icons'
 import { Badge, TAB_ITEMS } from '../../src/ui/rail'
@@ -29,7 +29,7 @@ export default function TabsLayout() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const { lists } = useConnection()
-  const { needs } = botsView(lists)
+  const needs = needsOf(lists)
   // 폭 640까지는 하단 탭이다. 그보다 넓으면 바깥의 레일이 탭을 바꾼다(설계 4.2절).
   const columns = useColumns()
   return (
