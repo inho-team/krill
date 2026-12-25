@@ -26,6 +26,8 @@ import { skillGuide, skillNames } from './skills.js'
 export type Io = {
   out(s: string): void
   err(s: string): void
+  /** 표준 오류가 터미널이다. */
+  tty?: boolean
   env: NodeJS.ProcessEnv
   home: string
   platform: NodeJS.Platform

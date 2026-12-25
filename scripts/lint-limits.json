@@ -91,7 +91,6 @@
   "packages/daemon/src/install/launcher.ts complexity async function `watch`",
   "packages/daemon/src/install/mac.ts complexity async function `installMac`",
   "packages/daemon/src/main.ts complexity async function `main`",
-  "packages/daemon/src/program-status.ts complexity function `parseStatus`",
   "packages/daemon/src/sequence-gate.ts complexity private method `step`",
   "packages/daemon/test/mac-install.test.ts complexity async function",
   "packages/daemon/test/mac-install.test.ts max-lines",

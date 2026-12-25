@@ -301,6 +301,7 @@ export function rig(
     status?: number
     fail?: Error
     noFile?: boolean
+    tty?: boolean
     stdin?: string
     me?: string
     exec?: Io['exec']
@@ -315,6 +316,7 @@ export function rig(
   const io: Io = {
     out: (s) => void (out += s),
     err: (s) => void (err += s),
+    ...(opts.tty === undefined ? {} : { tty: opts.tty }),
     env: {
       PITTER_USER_DATA: dir,
       PITTER_TOOL_CACHE: join(dir, 'tool-cache'),

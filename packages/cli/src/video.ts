@@ -16,6 +16,7 @@ import { args, flat, integer, json, required, text, UsageError } from './args.js
 import { call } from './client.js'
 import { fields, print, query, row } from './lookup.js'
 import { READ_MS, WAIT_MARGIN_MS } from './messages.js'
+import { reporting } from './program-status.js'
 import type { Io } from './run.js'
 
 const One = z.object({ job: VideoJob })
@@ -206,19 +207,23 @@ async function until(io: Io, id: string, timeout: string | undefined, asJson: bo
   const path = jobPath(id, '/wait')
   let left = integer('timeout', timeout, WAIT_DEFAULT_S, WAIT_MAX_S) * 1000
   const deadline = io.now() + left
-  for (;;) {
-    const seconds = Math.max(1, Math.min(Math.ceil(left / 1000), VIDEO_WAIT_MAX_SEC))
-    const r = await call(io, 'POST', path, One, { seconds }, seconds * 1000 + WAIT_MARGIN_MS)
-    left = deadline - io.now()
-    const over = isVideoJobOver(r.job.status)
-    if (!over && left >= 1000) continue
-    print(io, asJson, r, () =>
-      over
-        ? detail(r.job)
-        : `시간 초과: ${stateOf(r.job)}. 다시 시작하지 말고 pitter video wait ${r.job.id} 로 다시 기다린다.\n`,
-    )
-    return r.job.status === 'done' ? 0 : 1
+  const poll = async () => {
+    for (;;) {
+      const seconds = Math.max(1, Math.min(Math.ceil(left / 1000), VIDEO_WAIT_MAX_SEC))
+      const r = await call(io, 'POST', path, One, { seconds }, seconds * 1000 + WAIT_MARGIN_MS)
+      left = deadline - io.now()
+      if (isVideoJobOver(r.job.status) || left < 1000) return r
+    }
   }
+  const r = await reporting(io, asJson, poll, ({ job }) =>
+    isVideoJobOver(job.status) ? { state: job.status === 'done' ? 'done' : 'error' } : { state: 'clear' },
+  )
+  print(io, asJson, r, () =>
+    isVideoJobOver(r.job.status)
+      ? detail(r.job)
+      : `시간 초과: ${stateOf(r.job)}. 다시 시작하지 말고 pitter video wait ${r.job.id} 로 다시 기다린다.\n`,
+  )
+  return r.job.status === 'done' ? 0 : 1
 }
 
 async function begin(io: Io, input: VideoJobCreate, v: { wait?: boolean; timeout?: string; json?: boolean }) {
