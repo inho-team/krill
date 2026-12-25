@@ -36,7 +36,7 @@ const AccountsShape = z
   .passthrough()
 
 // 공급자 오류 문구에 계정 이메일이 섞일 수 있어 가린다(화면·로그에 남기지 않는다).
-const redact = (text: string) => text.replace(/[^\s@<>()"']+@[^\s@<>()"']+\.[A-Za-z]{2,}/g, '<email>')
+const redact = (text: string) => text.replace(/[^\s@<>()"']{1,64}@[^\s@<>()"']{1,255}\.[A-Za-z]{2,63}/g, '<email>')
 
 function toWindow(kind: UsageWindow['kind'], w: z.infer<typeof WindowShape>): UsageWindow {
   return {

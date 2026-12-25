@@ -101,7 +101,7 @@ const TerminalListShape = z
   })
   .passthrough()
 
-const baseName = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').split('/').at(-1) ?? p
+const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).at(-1) ?? ''
 
 export function parseRepos(result: unknown): OrcaRepo[] {
   return expectShape('repo.list', result, RepoListShape).repos.map((r) => {
