@@ -7,6 +7,14 @@ export type SavedTask = {
   title: string
   agent: string
   model?: string
+  effort?: string
+  /** 처음 맡긴 본문. 다시 맡길 때 쓴다. 이 칸이 생기기 전의 작업에는 없다. */
+  body?: string
+  /** task close로 맡은 채팅을 닫았다. */
+  chatClosed?: boolean
+  /** 다시 맡긴 앞뒤 작업. */
+  retryOf?: string
+  retriedBy?: string
   state: CliTaskState
   /** 맡긴 쪽. sessionId는 목록에 나오는 첫 ID. chat이면 소식을 채팅으로 보낼 수 있다. */
   owner: { hostId: string | undefined; sessionId: string | null; chat: boolean }
@@ -41,7 +49,11 @@ export type SavedTask = {
   updatedAt: number
 }
 
-export const isOver = (s: CliTaskState) => s === 'done' || s === 'not_done' || s === 'dropped'
+const OVER = new Set<CliTaskState>(['done', 'not_done', 'dropped', 'halted', 'retried'])
+/** 더 살피지 않고, 동시에 맡기는 수에서 빠지는 상태. */
+export const isOver = (s: CliTaskState) => OVER.has(s)
+/** 맡은 쪽이 지금 일하고 있을 수 있는 상태. */
+export const isRunning = (s: CliTaskState) => s === 'starting' || s === 'working'
 
 const OVER_MAX = 200
 
@@ -101,6 +113,10 @@ export const taskView = (t: SavedTask, host: string, now: CliTask['now']): CliTa
   worktreeId: t.worktreeId,
   made: t.fresh !== undefined,
   sessionId: t.sessionId,
+  ...(t.effort ? { effort: t.effort } : {}),
+  ...(t.chatClosed ? { chatClosed: true } : {}),
+  ...(t.retryOf ? { retryOf: t.retryOf } : {}),
+  ...(t.retriedBy ? { retriedBy: t.retriedBy } : {}),
   createdAt: t.createdAt,
   updatedAt: t.updatedAt,
   news: t.news && {

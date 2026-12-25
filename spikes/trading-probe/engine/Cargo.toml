@@ -1,0 +1,13 @@
+# 버리는 시험 E1: 엔진을 따로 띄우고 Pitter 서버가 붙는 길을 본다. 의존성 없이 std만 쓴다.
+[package]
+name = "trading-probe"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true

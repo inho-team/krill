@@ -11,7 +11,8 @@
     "lint": "oxlint",
     "format": "prettier --write .",
     "test": "pnpm -r test",
-    "check": "pnpm -r typecheck && oxlint && prettier --check . && pnpm -r test"
+    "check:engine": "node engine/ops/check.mjs",
+    "check": "pnpm -r typecheck && oxlint && prettier --check . && pnpm -r test && pnpm check:engine"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

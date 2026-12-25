@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { CliSender, oneLine } from './cli.js'
 
-/** 맡긴 일의 상태. done·not_done·question은 맡은 쪽이 적은 표시이고 krill이 검사한 결과가 아니다. */
+/** 맡긴 일의 상태. done·not_done·question은 맡은 쪽이 적은 표시이고 krill이 검사한 결과가 아니다. halted는 맡긴 쪽이 멈췄고, retried는 새 작업으로 다시 맡겼다. */
 export const CLI_TASK_STATES = [
   'starting',
   'working',
@@ -12,6 +12,8 @@ export const CLI_TASK_STATES = [
   'failed',
   'closed',
   'dropped',
+  'halted',
+  'retried',
 ] as const
 export type CliTaskState = (typeof CLI_TASK_STATES)[number]
 
@@ -27,6 +29,8 @@ export const CliTaskStart = z
     body,
     agent: z.string().min(1),
     model: oneLine(200).optional(),
+    /** 추론 강도. 모델과 함께 준다. */
+    effort: oneLine(100).optional(),
     host: z.string().min(1).optional(),
     worktreeId: z.string().min(1).optional(),
     /** 새 워크트리. from의 저장소에서 base(없으면 from의 브랜치)로부터 갈라진다. */
@@ -38,10 +42,24 @@ export const CliTaskStart = z
   })
   .strict()
   .refine((t) => !t.worktreeId || !t.fresh, '워크트리를 정하거나 새로 만드는 것 중 하나만 된다.')
+  .refine((t) => !t.effort || t.model, '강도는 모델과 함께 준다.')
 export type CliTaskStart = z.infer<typeof CliTaskStart>
 
 export const CliTaskSend = z.object({ requestId: z.uuid(), body, from: CliSender }).strict()
 export type CliTaskSend = z.infer<typeof CliTaskSend>
+
+/** 같은 워크트리에서 새 채팅으로 다시 맡긴다. 주지 않은 값은 앞 작업의 것을 쓴다. */
+export const CliTaskRetry = z
+  .object({
+    requestId: z.uuid(),
+    body: body.optional(),
+    agent: z.string().min(1).optional(),
+    model: oneLine(200).optional(),
+    effort: oneLine(100).optional(),
+    from: CliSender,
+  })
+  .strict()
+export type CliTaskRetry = z.infer<typeof CliTaskRetry>
 
 export const CliTask = z.object({
   id: z.string(),
@@ -56,6 +74,12 @@ export const CliTask = z.object({
   /** krill이 만든 워크트리다. */
   made: z.boolean(),
   sessionId: z.string(),
+  effort: z.string().optional(),
+  /** task close로 맡은 채팅을 닫았다. */
+  chatClosed: z.boolean().optional(),
+  /** 다시 맡긴 앞뒤 작업. */
+  retryOf: z.string().optional(),
+  retriedBy: z.string().optional(),
   createdAt: z.number(),
   updatedAt: z.number(),
   /** 마지막 소식. held: 아직 맡긴 채팅에 알리지 못했다. */
@@ -80,3 +104,12 @@ export const CliTaskStarted = z.object({
   baseChanged: z.boolean(),
 })
 export type CliTaskStarted = z.infer<typeof CliTaskStarted>
+
+export const CliTaskStopped = z.object({
+  task: CliTask,
+  /** halted: 멈춘 것을 확인했다. settled: 멈추기 전에 이미 차례가 끝나 있었다. idle: 멈출 차례가 없었다. unconfirmed: 정지를 보냈지만 확인하지 못했다. */
+  outcome: z.enum(['halted', 'settled', 'idle', 'unconfirmed']),
+  /** 마지막으로 보낸 글이 대기로 남았다. 다음 글을 보내면 함께 실행된다. */
+  queued: z.boolean(),
+})
+export type CliTaskStopped = z.infer<typeof CliTaskStopped>
