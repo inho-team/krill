@@ -43,6 +43,7 @@ import { createMockWorktrees } from './mock-worktrees.js'
 import { createMockSpeech } from './mock-speech.js'
 import { mockScenes } from './mock-scenes.js'
 import { createMockVideo } from './mock-video.js'
+import { createMockKnowledge } from './mock-knowledge.js'
 import {
   DEFAULT_PERSONALITY,
   DEFAULT_SETTINGS,
@@ -1654,6 +1655,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     usage: async (hostId) => mockUsage(hostId),
     scenes: scenes.client,
     video: createMockVideo(emit),
+    knowledge: createMockKnowledge(emit, (id) => heldNames.get(id), admin),
     logs: mockLogs(),
     machine: mockMachine(),
     workflows: {

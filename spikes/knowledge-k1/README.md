@@ -19,3 +19,4 @@
 | `ask.mts` | 실제 Claude에 묻는다. 실행 다섯 번에서 멈춘다. `questions.mts`를 먼저 돌리고, 저장소에서 바로 돌린다 |
 | `retry.mts [--claude]` | 자료가 많을 때 놓친 질문을 다시 만든 찾을 말로 찾는다(Claude 10번까지). `questions.mts <corpus.json>`을 먼저 돌린다 |
 | `serve.mts` | 서버를 임시 폴더로 띄워 API로 묻고 인용을 원문과 견준다(Claude 5번까지) |
+| `screen.mts [캡처 폴더] [파일…]` | 서버를 임시 폴더로 띄우고 빌드한 화면에서 넣기, 찾기, 묻기, 원문 열기를 한다(Claude 1번). 파일을 주면 Claude를 부르지 않고 원문 화면만 본다 |

@@ -27,6 +27,7 @@ import { FileView } from './git/FileView.js'
 import { EndTerminalGuard } from './terminal/EndTerminalGuard.js'
 import { UnsavedGuard } from './git/UnsavedGuard.js'
 import { MobileApp } from './mobile/MobileApp.js'
+import { KnowledgeRoot } from './knowledge/KnowledgeWindow.js'
 import { LogPane } from './logs/LogPane.js'
 import { ScenePane } from './scene/ScenePane.js'
 import { ScreenPane } from './screen/ScreenPane.js'
@@ -137,6 +138,8 @@ function Ready(props: { store: PitterStore; who: WhoAmI; lang: Lang; onLang(l: L
     <SettingsProvider client={props.store.client} hosts={hosts} notify={props.store.notify}>
       <LinkProvider store={props.store}>
         <Shell {...props} />
+        {/* 창을 좁혀 모바일 화면으로 바뀌어도 닫히지 않게 화면 밖에 둔다. */}
+        <KnowledgeRoot client={props.store.client} />
       </LinkProvider>
       <UnsavedGuard store={props.store} />
       <EndTerminalGuard store={props.store} />

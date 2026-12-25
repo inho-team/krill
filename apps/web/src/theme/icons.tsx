@@ -361,6 +361,12 @@ export const FilmIcon = (p: P) => (
     <path d="m10 9.5 4.5 2.5-4.5 2.5z" />
   </Svg>
 )
+/** 펼친 책(지식). */
+export const BookIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M12 6.5C10 5 7 4.500 3 4.500v14c4 0 7 .5 9 2 2-1.500 5-2 9-2v-14c-4 0-7 .5-9 2zM12 6.500v14" />
+  </Svg>
+)
 export const SearchIcon = (p: P) => (
   <Svg {...p}>
     <circle cx="11" cy="11" r="7" />

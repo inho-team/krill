@@ -21,6 +21,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Schedule } from './schedule/Schedule.js'
 import { Videos } from './video/Videos.js'
+import { openKnowledge } from './knowledge/open.js'
 import { ASSISTANT_ID, canPreview, ticketKey } from '@pitter/protocol'
 import type { AgentStatus, AgentSummary, TicketStatus, WhoAmI } from '@pitter/protocol'
 import {
@@ -811,6 +812,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           onBoard={() => setBoard(true)}
           onCalendar={() => setCalendar(true)}
           onVideos={() => setVideos(true)}
+          onKnowledge={openKnowledge}
           onPhone={() => setRemoteOpen(true)}
           onSettings={() => openSettings()}
           onMove={() => setMoving(true)}

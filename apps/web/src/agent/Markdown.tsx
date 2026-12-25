@@ -107,13 +107,23 @@ const components: Components = {
 }
 
 /** 에이전트의 답을 꾸며 보인다. 답에 든 HTML은 실행하지 않고 글자로 보인다. */
-export const Markdown = memo(function Markdown({ text, source }: { text: string; source?: string }) {
+export const Markdown = memo(function Markdown({
+  text,
+  source,
+  rehypePlugins,
+}: {
+  text: string
+  source?: string
+  /** 그린 뒤의 모양을 바꾸는 플러그인(지식의 인용 자리 칠하기). 부를 때마다 새로 만들지 않는다. */
+  rehypePlugins?: Options['rehypePlugins']
+}) {
   const scope = useContext(ChatFileScope)
   return (
     <div className="md">
       <Source.Provider value={source}>
         <ReactMarkdown
           remarkPlugins={scope?.plugin ? [...plugins, scope.plugin] : plugins}
+          rehypePlugins={rehypePlugins}
           components={components}
           urlTransform={webUrl}
         >
