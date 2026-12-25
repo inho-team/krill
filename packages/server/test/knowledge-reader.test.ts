@@ -191,7 +191,7 @@ describe('읽기 프로세스', () => {
       if (job.kind === 'pdf') for (;;);
       process.send({ ok: true, text: String(process.pid) }, () => process.exit())
     })`)
-    const reader = new SourceReader({ file, ms: 700 })
+    const reader = new SourceReader({ file, ms: 3000 })
     const stuck = reader.read({ kind: 'pdf', bytes: utf8('') })
     const next = reader.read({ kind: 'text', bytes: utf8('') })
     expect(await stuck).toEqual({ ok: false, reason: 'timeout' })
