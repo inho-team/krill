@@ -21,3 +21,9 @@ export function sections(text: string, kind: MarkKind | undefined): Section[] {
     n: Number(m[1]),
   }))
 }
+
+/** 글에서 마지막으로 나온 표시의 번호. */
+export function lastMark(text: string, kind: MarkKind): number | undefined {
+  const n = [...text.matchAll(new RegExp(`<!-- ${WORD[kind]} (\\d+) -->`, 'g'))].at(-1)?.[1]
+  return n === undefined ? undefined : Number(n)
+}

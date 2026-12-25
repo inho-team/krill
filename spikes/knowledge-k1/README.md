@@ -16,3 +16,4 @@
 | `fetch-corpus.mjs` | 한국어 위키백과의 긴 글 100개를 받는다 |
 | `fts.mjs <bigram·trigram·bigram-stored>`, `fts-query.mjs`, `fts-rebuild.mjs` | 색인 크기와 시간, 질의 방식, 다시 만들기. 뒤의 둘은 `fts.mjs bigram`이 만든 DB를 쓴다 |
 | `questions.json`, `questions.mts [corpus.json]` | 시험 질문 30개와 재는 스크립트. 이것만 저장소에서 바로 돌리고 제품 코드를 쓴다: `npx tsx spikes/knowledge-k1/questions.mts` |
+| `ask.mts` | 실제 Claude에 묻는다. 실행 다섯 번에서 멈춘다. `questions.mts`를 먼저 돌리고, 저장소에서 바로 돌린다 |
