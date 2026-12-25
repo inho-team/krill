@@ -6,7 +6,7 @@ import { answerParts } from './answer-parts.js'
 import { withImages } from './chat-image.js'
 import { UnexpectedOrcaResponse } from './expect-shape.js'
 
-// orca structured agent session의 journal 항목을 krill 항목으로 바꾼다.
+// orca structured agent session의 journal 항목을 Pitter 항목으로 바꾼다.
 // 화면은 orca 형식을 모른다. 모르는 body 종류는 버리지 않고 kind 'unknown'으로 보이게 한다.
 
 type Obj = Record<string, unknown>

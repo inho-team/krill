@@ -6,6 +6,7 @@ import type { RemoteServerMessage } from './remote.js'
 import type { NoteServerMessage } from './review.js'
 import type { TeamServerMessage } from './team.js'
 import type { TicketServerMessage } from './ticket.js'
+import type { VideoServerMessage } from './video.js'
 import type { WorkflowServerMessage } from './workflow.js'
 import type { Alert } from './push.js'
 import { terminalClientMessages, type TerminalServerMessage } from './terminal.js'
@@ -26,3 +27,4 @@ export type ServerMessage =
   | TeamServerMessage
   | TicketServerMessage
   | WorkflowServerMessage
+  | VideoServerMessage

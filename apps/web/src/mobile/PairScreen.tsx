@@ -17,7 +17,7 @@ type Props = {
 
 const CODE = /^[A-HJ-NP-Z2-9]{8}$/
 
-/** 폰 등록 화면. 맥 krill이 낸 일회용 코드와 이 폰 이름을 보내면 서버가 기기 쿠키를 심는다. */
+/** 폰 등록 화면. 맥 Pitter가 낸 일회용 코드와 이 폰 이름을 보내면 서버가 기기 쿠키를 심는다. */
 export function PairScreen({ code: initial = '', claim, onDone, installHint = false, computer = false }: Props) {
   const { t } = useI18n()
   const [code, setCode] = useState(initial.toUpperCase())

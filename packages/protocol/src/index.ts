@@ -1,4 +1,4 @@
-/** krill API(서버 ↔ 화면) 버전. 메시지 형식이 호환되지 않게 바뀌면 올린다. */
+/** Pitter API(서버 ↔ 화면) 버전. 메시지 형식이 호환되지 않게 바뀌면 올린다. */
 export const API_VERSION = 1
 
 export * from './admin-lock.js'
@@ -14,6 +14,7 @@ export * from './cli-task.js'
 export * from './cloudflare.js'
 export * from './composer.js'
 export * from './computer.js'
+export * from './connection.js'
 export * from './device.js'
 export * from './errors.js'
 export * from './files.js'
@@ -33,6 +34,7 @@ export * from './team.js'
 export * from './terminal.js'
 export * from './ticket.js'
 export * from './tree.js'
+export * from './video.js'
 export * from './workflow.js'
 export * from './worktree.js'
 export * from './terminal-width.js'

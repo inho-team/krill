@@ -1,7 +1,7 @@
 import { LogRequest, type ApiError } from '@pitter/protocol'
 import type { Hono } from 'hono'
 import { BadDeviceId } from './devices.js'
-import { toApiError } from './http.js'
+import { toApiError } from './shared/http.js'
 import { LogError, type LogService } from './logs.js'
 
 /**

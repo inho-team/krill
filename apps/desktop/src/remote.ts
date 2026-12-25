@@ -1,4 +1,4 @@
-// 원격 모드(Windows): 서버를 품지 않고 맥북 krill의 외부 주소에 붙는다.
+// 원격 모드(Windows): 서버를 품지 않고 맥북 Pitter의 외부 주소에 붙는다.
 import { readFileSync, writeFileSync } from 'node:fs'
 
 /** Windows 토스트는 시작 메뉴 바로가기의 AUMID와 같아야 뜬다(electron-builder appId). */
@@ -8,7 +8,7 @@ export function isRemoteMode(platform: string, env: Record<string, string | unde
   return platform === 'win32' || env.PITTER_REMOTE === '1'
 }
 
-/** 사용자가 적은 krill 주소를 출처(origin)로 바꾼다. https만, 시험용 localhost만 http. */
+/** 사용자가 적은 Pitter 주소를 출처(origin)로 바꾼다. https만, 시험용 localhost만 http. */
 export function normalizeServerUrl(input: string): { url: string; pairCode?: string } | { error: string } {
   const raw = input.trim()
   if (!raw) return { error: 'empty' }

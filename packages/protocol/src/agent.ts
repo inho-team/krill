@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { FileIds, PermissionMode } from './composer.js'
 
-/** krill이 다루는 에이전트 id(orca structured agent id 가운데 화면에 내는 것). */
+/** Pitter가 다루는 에이전트 id(orca structured agent id 가운데 화면에 내는 것). */
 export const AgentId = z.string().regex(/^[a-z0-9-]{1,40}$/)
 
 /** 에이전트의 답 한 조각. 그림 줄의 문법은 orca-client만 안다. */

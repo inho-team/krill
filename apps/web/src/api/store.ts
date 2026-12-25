@@ -56,6 +56,9 @@ import {
   type WorkflowRun,
   type WorkflowScope,
   type WorkflowsSnapshot,
+  type VideoJob,
+  type VideoJobCreate,
+  type VideoStatus,
   ticketPrompt,
   type TreeRepo,
 } from '@pitter/protocol'
@@ -202,7 +205,7 @@ export type DeviceTab = {
   id: string
   kind: 'device'
   hostId: string
-  /** krill 기기 id `<platform>:<orca 기기 id>`. */
+  /** Pitter 기기 id `<platform>:<orca 기기 id>`. */
   deviceId: string
   title: string
   platform: 'ios' | 'android'
@@ -280,16 +283,19 @@ export type PitterState = {
   fits: Record<string, PaneFit>
   /** 출력이 빠진 터미널. 사용자가 알림을 닫으면 탭을 닫을 때까지 'dismissed'로 둔다. */
   gaps: Record<string, 'shown' | 'dismissed'>
-  /** 팀·팀원(krill 고유 상태, teams.changed). */
+  /** 팀·팀원(Pitter 고유 상태, teams.changed). */
   teams: Team[]
   members: Member[]
-  /** 티켓(krill 고유 상태, tickets.changed). */
+  /** 티켓(Pitter 고유 상태, tickets.changed). */
   tickets: Ticket[]
   /** 비교 화면의 줄 메모(notes.changed). */
   notes: ReviewNote[]
   /** 워크플로우와 실행 기록(workflows.changed). */
   workflows: Workflow[]
   runs: WorkflowRun[]
+  /** 영상 작업과 준비물(video.changed). 준비물은 처음 읽기 전에는 없다. */
+  videoJobs: VideoJob[]
+  videoStatus: VideoStatus | null
   /** 고치는 중인 파일(탭 id → 글). */
   drafts: Record<string, Draft>
   /** 저장하지 않은 글이 있는 탭을 닫거나 편집을 끝내려 해 묻는 중이다. */
@@ -346,6 +352,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     notes: [],
     workflows: [],
     runs: [],
+    videoJobs: [],
+    videoStatus: null,
     editor: null,
   }
   // 초안은 탭 정보와 함께 저장하지 않는다. 작성창이 마운트되면 한 번만 가져간다.
@@ -396,6 +404,13 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   let teamsPushed = false
   let ticketsPushed = false
   let workflowsPushed = false
+  let videoPushed = false
+  const putVideo = (job: VideoJob) =>
+    set({
+      videoJobs: state.videoJobs.some((j) => j.id === job.id)
+        ? state.videoJobs.map((j) => (j.id === job.id ? job : j))
+        : [...state.videoJobs, job],
+    })
   /** 워크플로우 바꾸기: 돌아온 스냅샷을 건다. 실패는 알리고 다시 던진다. */
   const flowsCall = async (p: Promise<WorkflowsSnapshot>): Promise<WorkflowsSnapshot> => {
     try {
@@ -565,6 +580,10 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       case 'workflows.changed':
         workflowsPushed = true
         set({ workflows: m.workflows, runs: m.runs })
+        break
+      case 'video.changed':
+        videoPushed = true
+        set({ videoJobs: m.jobs, videoStatus: m.status })
         break
       case 'alert':
         for (const cb of Array.from(alertSubs)) cb(m.alert)
@@ -785,6 +804,13 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
           if (!workflowsPushed) set({ workflows: snap.workflows, runs: snap.runs })
         })
         .catch(notify)
+      void client.video
+        .snapshot()
+        .then((snap) => {
+          if (!videoPushed) set({ videoJobs: snap.jobs, videoStatus: snap.status })
+        })
+        // 옛 서버에는 영상 API가 없다. 화면이 준비물 없음으로 보인다.
+        .catch(() => {})
       return off
     },
     refreshTree,
@@ -1218,7 +1244,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       for (const id of ids)
         if (!unsaved(state.drafts[id]) && !state.tabs.find((t) => t.id === id)?.pinned) api.closeTab(id)
     },
-    /** 탭을 닫으면 krill 화면에서만 빠진다(orca 터미널은 그대로). 붙어 있던 칸은 detach만 보낸다. */
+    /** 탭을 닫으면 Pitter 화면에서만 빠진다(orca 터미널은 그대로). 붙어 있던 칸은 detach만 보낸다. */
     closeTab: (tabId: string) => {
       const closing = state.tabs.find((t) => t.id === tabId)
       if (closing) api.rememberClosed(closing, state.tabs.indexOf(closing))
@@ -1470,6 +1496,13 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     runWorkflow: (id: string) => flowsCall(client.workflows.run(id)).then(() => {}),
     decideRun: (runId: string, option: string) => flowsCall(client.workflows.decide(runId, option)).then(() => {}),
     cancelRun: (runId: string) => flowsCall(client.workflows.cancel(runId)).then(() => {}),
+    /** 영상 작업을 시작한다. 밀어 주는 목록보다 먼저 답이 오면 그 작업을 넣어 둔다. */
+    startVideo: async (q: VideoJobCreate): Promise<VideoJob> => {
+      const job = await client.video.create(q)
+      putVideo(job)
+      return job
+    },
+    cancelVideo: async (id: string): Promise<void> => putVideo(await client.video.cancel(id)),
     /**
      * 담당 팀원에게 티켓을 시킨다: 팀원 탭을 열고 티켓 프롬프트를 보낸 뒤 In progress로 옮긴다.
      * 살아 있는 세션이면 그 세션에, 없으면 새 세션(첫 메시지에 지시문)으로 간다.
@@ -2095,7 +2128,7 @@ function withoutPane(tab: TerminalTab, pane: Pick<Pane, 'hostId' | 'terminalId'>
 
 export type PitterStore = ReturnType<typeof createPitterStore>
 
-/** 고를 수 있는 워크트리. krill 터미널 묶음은 폴더일 뿐이라 Git도 새 터미널도 쓸 수 없다. */
+/** 고를 수 있는 워크트리. Pitter 터미널 묶음은 폴더일 뿐이라 Git도 새 터미널도 쓸 수 없다. */
 export function worktreeOptions(hosts: PitterState['hosts'], trees: PitterState['trees']) {
   return hosts.flatMap((host) =>
     (trees[host.id] ?? [])

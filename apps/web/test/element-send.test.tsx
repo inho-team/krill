@@ -160,7 +160,7 @@ test('공간에서 고르면 그 공간을 만든 채팅을 먼저 고르고, �
   expect(screen.queryByRole('button', { name: '요소 골라 보내기' })).toBeNull()
 })
 
-test('맥의 krill 앱이 아니면 버튼이 없다', async () => {
+test('맥의 Pitter 앱이 아니면 버튼이 없다', async () => {
   removeBridge()
   await rig()
   expect(screen.queryByRole('button', { name: '요소 골라 보내기' })).toBeNull()

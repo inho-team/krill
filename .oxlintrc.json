@@ -1,6 +1,17 @@
 {
-  "plugins": ["typescript", "react", "unicorn", "oxc"],
+  "plugins": ["typescript", "react", "unicorn", "oxc", "import"],
   "categories": { "correctness": "error" },
+  "rules": { "typescript/no-explicit-any": "error", "import/default": "off" },
+  "overrides": [
+    {
+      "files": ["packages/server/**"],
+      "rules": { "import/no-cycle": ["error", { "ignoreTypes": false }] }
+    },
+    {
+      "files": ["apps/web/**", "apps/mobile/**"],
+      "rules": { "react/rules-of-hooks": "error", "react/exhaustive-deps": "error" }
+    }
+  ],
   "ignorePatterns": [
     "docs/references/**",
     "spikes/**",

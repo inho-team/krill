@@ -6,6 +6,7 @@ import { usePendingTools } from './chrome/BotTools.js'
 import { BranchIcon, TerminalIcon, FileIcon } from './theme/icons.js'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Schedule } from './schedule/Schedule.js'
+import { Videos } from './video/Videos.js'
 import { ticketKey } from '@pitter/protocol'
 import type { AgentStatus, AgentSummary, TicketStatus, WhoAmI } from '@pitter/protocol'
 import {
@@ -46,6 +47,7 @@ import { RemoteDialog } from './chrome/RemoteDialog.js'
 import { SidePanel } from './chrome/SidePanel.js'
 import { SpacesTree, TreeMemory } from './chrome/SpacesTree.js'
 import { MachineTools } from './chrome/MachineTools.js'
+import { TidyTool } from './worktree/TidyTool.js'
 import { StatusBar } from './chrome/StatusBar.js'
 import { ContextMenu } from './chrome/ContextMenu.js'
 import { renamable, tabMenuItems, type MenuItem } from './chrome/tab-menu.js'
@@ -402,6 +404,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   /** 티켓 대화상자: 티켓 id, 또는 새 티켓의 처음 상태. */
   const [ticketAt, setTicketAt] = useState<{ id?: string; status?: TicketStatus }>()
   const [calendar, setCalendar] = useState(false)
+  const [videos, setVideos] = useState(false)
   const [board, setBoard] = useState(false)
   const startTicket = (id: string) => {
     const r = store.startTicket(id)
@@ -594,6 +597,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           })}
           onBoard={() => setBoard(true)}
           onCalendar={() => setCalendar(true)}
+          onVideos={() => setVideos(true)}
           onPhone={() => setRemoteOpen(true)}
           onSettings={() => openSettings()}
           onMove={() => setMoving(true)}
@@ -1234,18 +1238,21 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       </div>
       <StatusBar
         tools={
-          <MachineTools
-            client={store.client}
-            hosts={hosts}
-            openTerminals={openTerminals}
-            notify={store.notify}
-            onOpenUrl={(url) => void store.openBrowser(url).catch(store.notify)}
-            nameOf={(hostId, worktreeId) => {
-              const owner = trees[hostId]?.find((r) => r.worktrees.some((w) => w.id === worktreeId))
-              const at = owner?.worktrees.find((w) => w.id === worktreeId)
-              return owner && at && `${owner.name} / ${at.displayName}`
-            }}
-          />
+          <>
+            <MachineTools
+              client={store.client}
+              hosts={hosts}
+              openTerminals={openTerminals}
+              notify={store.notify}
+              onOpenUrl={(url) => void store.openBrowser(url).catch(store.notify)}
+              nameOf={(hostId, worktreeId) => {
+                const owner = trees[hostId]?.find((r) => r.worktrees.some((w) => w.id === worktreeId))
+                const at = owner?.worktrees.find((w) => w.id === worktreeId)
+                return owner && at && `${owner.name} / ${at.displayName}`
+              }}
+            />
+            <TidyTool store={store} hosts={hosts} />
+          </>
         }
         remoteConnected={remoteConnected}
         usage={primaryUsage(hosts, usage.usage)}
@@ -1276,6 +1283,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         />
       )}
       {calendar && <Schedule store={store} close={() => setCalendar(false)} openTicket={(id) => setTicketAt({ id })} />}
+      {videos && <Videos store={store} close={() => setVideos(false)} />}
       {board && (
         <KanbanDialog
           tickets={tickets}

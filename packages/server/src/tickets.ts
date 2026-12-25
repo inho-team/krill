@@ -9,7 +9,7 @@ type DocStore = Pick<Store, 'tickets' | 'counters' | 'transaction' | 'afterCommi
 type Members = { member(id: string): unknown }
 
 /**
- * 티켓(krill 고유 상태). 번호는 counters 테이블에 두어 지운 번호를 다시 쓰지 않는다.
+ * 티켓(Pitter 고유 상태). 번호는 counters 테이블에 두어 지운 번호를 다시 쓰지 않는다.
  * 바뀔 때마다 'tickets'로 스냅샷을, 워크플로우용으로 'ticketEvent'(TicketEvent)를 알린다.
  */
 export class TicketsService extends EventEmitter {

@@ -11,7 +11,7 @@ const item = (body: unknown, extra: Record<string, unknown> = {}) => ({
   ...extra,
 })
 
-describe('orca 항목 → krill 항목', () => {
+describe('orca 항목 → Pitter 항목', () => {
   test('maps user and assistant text', () => {
     expect(mapAgentItem(item({ kind: 'message', role: 'user', blocks: [{ type: 'text', text: '안녕' }] }))).toEqual({
       id: 'i1',

@@ -64,7 +64,7 @@ export function ScreenPane({
   // 숨은 칸은 초점을 잃어도 blur가 오지 않을 수 있다.
   if (!active && focused) setFocused(false)
   const control = state === 'live' && !viewOnly
-  /** 곧 조작할 수 있는 동안에도 키를 막는다. 잠깐 끊긴 사이의 Cmd+W가 krill 탭을 닫지 않게 한다. */
+  /** 곧 조작할 수 있는 동안에도 키를 막는다. 잠깐 끊긴 사이의 Cmd+W가 Pitter 탭을 닫지 않게 한다. */
   const captures = control || state === 'starting' || state === 'reconnecting'
 
   // 칸 크기를 재서 화면을 비율대로 맞춘다.
@@ -141,7 +141,7 @@ export function ScreenPane({
     }
     pointer.move(at(current.buttons), box)
   }
-  /** 칸 자신이 초점을 가졌을 때만 가로챈다(안의 "다시 열기" 단추는 그대로 눌린다). 조작할 수 없으면 krill의 키다. */
+  /** 칸 자신이 초점을 가졌을 때만 가로챈다(안의 "다시 열기" 단추는 그대로 눌린다). 조작할 수 없으면 Pitter의 키다. */
   const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!captures || e.target !== e.currentTarget) return
     e.preventDefault()

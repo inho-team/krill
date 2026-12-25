@@ -103,7 +103,7 @@ test('+ 메뉴를 열면 정지 화면으로 바뀌고 닫으면 돌아온다', 
   await expect.poll(() => win.locator('[data-still]').count()).toBe(0)
 })
 
-test('느린 페이지도 바로 주소와 읽는 중을 보이고, ⌘R은 krill 화면을 건드리지 않는다', async () => {
+test('느린 페이지도 바로 주소와 읽는 중을 보이고, ⌘R은 Pitter 화면을 건드리지 않는다', async () => {
   await win.evaluate(() => ((window as unknown as { mark: number }).mark = 1))
   await command(/New Browser Tab|새 브라우저 탭/)
   await expect.poll(() => address().inputValue()).toBe('')
@@ -112,7 +112,7 @@ test('느린 페이지도 바로 주소와 읽는 중을 보이고, ⌘R은 kril
   await expect.poll(() => win.locator('[data-active-pane] [aria-busy=true]').count(), { timeout: 1000 }).toBe(1)
   expect(await win.locator('[data-active-pane] form input').inputValue()).toBe(`${site.url}/slow`)
   await expect.poll(async () => (await placed()).map((p) => p.title), { timeout: 5000 }).toEqual(['slow'])
-  // 초점이 krill 화면에 있어도 보던 페이지만 다시 읽는다.
+  // 초점이 Pitter 화면에 있어도 보던 페이지만 다시 읽는다.
   await command(/^(Reload|새로고침)$/)
   await expect.poll(() => site.hits.filter((h) => h === '/slow').length).toBe(2)
   expect(await win.evaluate(() => (window as unknown as { mark?: number }).mark)).toBe(1)
@@ -191,6 +191,13 @@ test('앱을 다시 켜면 탭 주소를 복원하고, 닫으면 사라진다', 
 })
 
 test('주소 줄의 버튼으로 요소를 고르면 보낼 글과 그림을 보여 준다', async () => {
+  // 앞 시도가 그림을 못 받아 실패했으면 창과 탭이 남아 다시 해도 실패한다. 먼저 치운다.
+  const left = win.getByRole('dialog', { name: 'Send element' })
+  if (await left.count()) {
+    await left.getByRole('button', { name: 'Cancel' }).click()
+    await command(/Close Tab|탭 닫기/)
+    await expect.poll(placed).toEqual([])
+  }
   await command(/New Browser Tab|새 브라우저 탭/)
   await address().fill(`${site.url}/pick`)
   await address().press('Enter')

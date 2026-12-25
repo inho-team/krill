@@ -1,5 +1,5 @@
 import { composeFirstMessage, type ClientMessage } from '@pitter/protocol'
-import type { WsOptions } from './ws.js'
+import type { WsOptions } from './ws-options.js'
 import type { Viewer } from './terminal-relay.js'
 import { instructions } from './assistant.js'
 import {

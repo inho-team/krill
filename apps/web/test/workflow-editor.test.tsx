@@ -198,3 +198,23 @@ test('리뷰 6: 고친 채 소유자나 범위를 바꾸면 버릴지 먼저 묻
   expect(p.onOwner).toHaveBeenCalledWith('member', 'm1')
   expect(p.onClose).not.toHaveBeenCalled()
 })
+
+test('영상 렌더 노드: 회차 파일과 게시본 여부를 정해 저장한다', async () => {
+  const p = setup()
+  fireEvent.click(screen.getByRole('button', { name: 'Add Render video' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Render video' }))
+  const props = screen.getByRole('complementary', { name: 'Properties' })
+  fireEvent.change(within(props).getByRole('textbox', { name: 'Episode file (episode.json)' }), {
+    target: { value: '/v/{{ticket.key}}/episode.json' },
+  })
+  fireEvent.click(within(props).getByRole('checkbox', { name: 'Final copy without scene numbers' }))
+  expect(within(props).getByRole('spinbutton', { name: 'Timeout (min)' })).toHaveProperty('value', '60')
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await flush()
+  const saved = (p.onSave.mock.calls[0] as unknown as [Workflow])[0]
+  expect(saved.nodes.find((n) => n.kind === 'action.video')!.config).toEqual({
+    episode: '/v/{{ticket.key}}/episode.json',
+    final: true,
+    timeoutMin: 60,
+  })
+})

@@ -2,8 +2,8 @@ import { EventEmitter } from 'node:events'
 import { OrcaRpcError, type OrcaConnection } from '@pitter/orca-client'
 import type { ApiErrorCode, HostComputer, HostComputerOff } from '@pitter/protocol'
 import * as z from 'zod'
-import { LookupError } from './cli-lookup.js'
-import { reason } from './cli-messages.js'
+import { LookupError } from './shared/errors.js'
+import { reason } from './shared/errors.js'
 import type { HostsService } from './hosts-service.js'
 import type { OrcaDeps } from './orca-deps.js'
 import type { Store } from './store.js'
@@ -11,7 +11,7 @@ import type { Store } from './store.js'
 /** 조작 권한이 든 연결. 평소 연결과 따로 두고 조작 명령만 쓴다. */
 const Saved = z.object({
   hostId: z.string(),
-  /** 이 컴퓨터라서 끌 때 krill이 해제까지 한다. */
+  /** 이 컴퓨터라서 끌 때 Pitter가 해제까지 한다. */
   local: z.boolean(),
   platform: z.string(),
   connection: z.record(z.string(), z.unknown()),

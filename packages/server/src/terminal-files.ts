@@ -11,7 +11,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { safeName } from './agent-files.js'
 import { isDaemonTerminal } from './daemon-links.js'
 import type { HostsService } from './hosts-service.js'
-import { toApiError } from './http.js'
+import { toApiError } from './shared/http.js'
 
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|heic|heif|tiff?)$/i
 

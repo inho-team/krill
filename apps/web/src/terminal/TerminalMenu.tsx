@@ -190,15 +190,16 @@ export function TerminalMenu({
       {hint && <span aria-hidden>{hint}</span>}
     </button>
   )
-  const linkActions = (link: string) => (
-    <>
-      {window.pitter?.browser &&
-        row(Globe, t('term.openInApp'), () => void store.openBrowser(link).catch(store.notify))}
-      {row(ExternalLink, t('term.openOutside'), () => void window.open(link, '_blank', 'noopener,noreferrer'))}
-      {row(Link, t('term.copyLink'), () => void copy(link))}
-      <hr />
-    </>
-  )
+  const linkActions = () =>
+    link && (
+      <>
+        {window.pitter?.browser &&
+          row(Globe, t('term.openInApp'), () => void store.openBrowser(link).catch(store.notify))}
+        {row(ExternalLink, t('term.openOutside'), () => void window.open(link, '_blank', 'noopener,noreferrer'))}
+        {row(Link, t('term.copyLink'), () => void copy(link))}
+        <hr />
+      </>
+    )
   const quoteActions = () => (
     <>
       <button
@@ -330,7 +331,7 @@ export function TerminalMenu({
         buttons.at(next)?.focus()
       }}
     >
-      {link && linkActions(link)}
+      {linkActions()}
       {row(Copy, t('agent.code.copy'), () => void copy(selection), !selection, mac ? '⌘C' : 'Ctrl+Shift+C')}
       {quoteActions()}
       {row(TextSelect, t('term.selectAll'), () => term.selectAll(), false, mac ? '⌘A' : 'Ctrl+Shift+A')}

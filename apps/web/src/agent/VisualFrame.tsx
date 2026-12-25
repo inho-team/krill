@@ -13,7 +13,7 @@ export type VisualPage = AgentVisual & { ok: true }
 
 /**
  * 그림 하나를 띄우는 격리된 틀. 그림은 믿지 않는 코드라 allow-scripts만 준다.
- * allow-same-origin을 더하면 krill의 쿠키와 화면에 닿으므로 절대 넣지 않는다.
+ * allow-same-origin을 더하면 Pitter의 쿠키와 화면에 닿으므로 절대 넣지 않는다.
  */
 export function VisualFrame({
   visual,

@@ -1,9 +1,9 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 
-/** krill 전용 https 포트. 다른 serve 항목(443 등)은 건드리지 않는다. */
+/** Pitter 전용 https 포트. 다른 serve 항목(443 등)은 건드리지 않는다. */
 export const TAILSCALE_HTTPS_PORT = 47843
-/** 다른 기기의 krill 명령이 쓰는 https 포트. 폰 접속과 따로 켜고 끈다. */
+/** 다른 기기의 pitter 명령이 쓰는 https 포트. 폰 접속과 따로 켜고 끈다. */
 export const CLI_HTTPS_PORT = 47844
 
 export type TailscaleExec = (args: string[]) => Promise<string>

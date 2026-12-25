@@ -2,7 +2,7 @@ import { CLI_UPDATE_CAPABILITY } from '@pitter/orca-client'
 import { RunCliUpdateRequest, StopPortRequest, type ApiError, type CliUpdates } from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
 import type { HostsService } from './hosts-service.js'
-import { toApiError } from './http.js'
+import { toApiError } from './shared/http.js'
 
 /**
  * 상태 줄이 쓰는 기기 정보: 포트, 리소스, 에이전트 CLI 업데이트.

@@ -4,7 +4,8 @@ import type { CliCaller } from '../src/cli-caller.js'
 import { CliMessages } from '../src/cli-messages.js'
 import { CliTasks } from '../src/cli-tasks.js'
 import { CliTerminals } from '../src/cli-terminals.js'
-import { TaskStore, taskView, type SavedTask } from '../src/task-store.js'
+import { TaskStore, taskView } from '../src/task-store.js'
+import { type SavedTask } from '../src/storage/records.js'
 import { TeamsService } from '../src/teams.js'
 import { TicketsService } from '../src/tickets.js'
 import { agent, from, rig, term, wt } from './cli-fixture.js'
@@ -47,7 +48,7 @@ beforeEach(async () => {
     readAgent: async () => ({ kind: 'chat', entries: [], limited: false }),
   })
   ids = t.ids
-  // 두 기기의 터미널을 모두 krill이 만든 것으로 둔다. 막는 이유가 '만들지 않아서'가 아니게 한다.
+  // 두 기기의 터미널을 모두 Pitter가 만든 것으로 둔다. 막는 이유가 '만들지 않아서'가 아니게 한다.
   for (const [i, n] of ['mac', 'mini'].entries())
     t.store.cliTerminals.save(n, { requestId: n, hostId: ids[i]!, handle: `t-${n}`, digest: 'x' }, 1)
   const teams = new TeamsService(t.store)
@@ -74,6 +75,7 @@ beforeEach(async () => {
       terminals: new CliTerminals(t.hosts, t.lookup, t.deps, t.store, () => undefined),
       browser: {} as never,
       computer: {} as never,
+      video: {} as never,
     },
     (token) => (token === undefined ? undefined : callers[token]),
   )
@@ -173,5 +175,19 @@ test('없는 기기를 넣어도 실행되지 않고, 브라우저는 풀어도 
       expect(await call(by, m, p, m === 'POST' ? {} : undefined)).toEqual({
         status: 403,
         message: '브라우저 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.',
+      })
+})
+
+test('영상 명령은 앱이 있는 컴퓨터에서만 받는다', async () => {
+  for (const by of ['kept', 'free'] as const)
+    for (const [m, p] of [
+      ['GET', '/video/status'],
+      ['GET', '/video/jobs'],
+      ['POST', '/video/jobs'],
+      ['POST', '/video/jobs/x/cancel'],
+    ] as const)
+      expect(await call(by, m, p, m === 'POST' ? {} : undefined)).toEqual({
+        status: 403,
+        message: '영상 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.',
       })
 })

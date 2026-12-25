@@ -513,7 +513,7 @@ test('android attach refused maps to android_boot_refused', async () => {
 })
 
 test('android attach timeout is not reported as refusal', async () => {
-  // 실측: krill RPC 한도가 orca 부팅 대기보다 짧아 16초 뒤 android_boot_refused가 떴다. 답이 없으면 거절이 아니다.
+  // 실측: Pitter RPC 한도가 orca 부팅 대기보다 짧아 16초 뒤 android_boot_refused가 떴다. 답이 없으면 거절이 아니다.
   const { f, svc } = service()
   f.state.devices = [{ backend: 'android', id: 'Pixel_9', name: 'Pixel 9', state: 'shutdown' }]
   f.state.attach = async () => {

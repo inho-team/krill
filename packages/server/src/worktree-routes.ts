@@ -1,7 +1,7 @@
 import { CreateWorktree, RemoveWorktree, type ApiError, type RemovalChanged } from '@pitter/protocol'
 import { OrcaRpcError } from '@pitter/orca-client'
 import type { Context, Hono } from 'hono'
-import { toApiError } from './http.js'
+import { toApiError } from './shared/http.js'
 import { WorktreeChanged, WorktreeRefused, type WorktreeService } from './worktree-service.js'
 
 const BASE = '/api/v1/hosts/:id/worktrees'
@@ -43,6 +43,13 @@ export function mountWorktreeRoutes(
       // 확인만 부탁했는데 orca에 기록이 없다. 만들지 않았거나 기록이 지워졌다.
       if (body.data.replay && e instanceof OrcaRpcError && e.code === 'retry_not_replayable')
         return refuse(c, 409, 'request_gone', e.message)
+      return failed(c, e)
+    }
+  })
+  app.get(`${BASE}/merged`, async (c) => {
+    try {
+      return c.json(await worktrees.merged(c.req.param('id')))
+    } catch (e) {
       return failed(c, e)
     }
   })

@@ -3,7 +3,7 @@ import { useFocusEffect } from 'expo-router'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { FlatList, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { logs, RequestFailed } from '../src/connection/api'
+import { devices as devicesOf, logs, RequestFailed } from '../src/connection/api'
 import { useConnection } from '../src/connection/provider'
 import { t } from '../src/i18n'
 import { addChunk, EMPTY_TAIL, nextRequest, shownLines, type LogTail } from '../src/state/logs'
@@ -30,17 +30,19 @@ export default function Logs() {
 
   useFocusEffect(
     useCallback(() => {
-      if (!api || !connected || !local) return
+      if (!c || !connected || !local) return
       let live = true
-      api.devices(local).then(
-        (r) => live && setDevices(r.devices.filter((d) => d.state === 'booted')),
-        (e: unknown) => {
-          // 시뮬레이터 목록을 못 읽어도 Pitter의 로그는 본다.
-          if (!(e instanceof RequestFailed)) throw e
-        },
-      )
+      devicesOf(fetch, c, local)
+        .list()
+        .then(
+          (r) => live && setDevices(r.devices.filter((d) => d.state === 'booted')),
+          (e: unknown) => {
+            // 시뮬레이터 목록을 못 읽어도 Pitter의 로그는 본다.
+            if (!(e instanceof RequestFailed)) throw e
+          },
+        )
       return () => void (live = false)
-    }, [api, connected, local]),
+    }, [c, connected, local]),
   )
 
   const key = JSON.stringify(source)

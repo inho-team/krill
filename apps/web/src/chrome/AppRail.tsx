@@ -4,6 +4,7 @@ import {
   AgentIcon,
   BellIcon,
   CalendarIcon,
+  FilmIcon,
   GearIcon,
   KanbanIcon,
   LayersIcon,
@@ -24,6 +25,7 @@ type Props = {
   onNeedsYou(): void
   onBoard(): void
   onCalendar(): void
+  onVideos(): void
   onPhone(): void
   onSettings(): void
   /** 빠른 이동(⌘K). */
@@ -70,6 +72,9 @@ export function AppRail(p: Props) {
         </RailButton>
         <RailButton label={t('cal.title')} onClick={p.onCalendar}>
           <CalendarIcon size={20} stroke={1.75} />
+        </RailButton>
+        <RailButton label={t('video.title')} onClick={p.onVideos}>
+          <FilmIcon size={20} stroke={1.75} />
         </RailButton>
         <RailButton label={t('remote.title')} onClick={p.onPhone}>
           <PhoneIcon size={20} stroke={1.75} />
