@@ -272,9 +272,12 @@ function Composer(p: {
             onPress={p.onSend}
           />
         </View>
-        <Text kind="support" color={long ? 'need' : 'muted'}>
-          {long ? t('knowledge.ask.long', { n: KNOWLEDGE_QUESTION_MAX }) : t(p.note)}
-        </Text>
+        {/* 이어서 물을 때는 이미 읽은 안내를 빼서 답이 보일 자리를 남긴다. 물을 수 없는 까닭은 늘 적는다. */}
+        {(long || !p.follow || p.note !== 'knowledge.ask.hint') && (
+          <Text kind="support" color={long ? 'need' : 'muted'}>
+            {long ? t('knowledge.ask.long', { n: KNOWLEDGE_QUESTION_MAX }) : t(p.note)}
+          </Text>
+        )}
       </View>
     </View>
   )
