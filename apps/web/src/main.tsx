@@ -27,6 +27,7 @@ import { FileView } from './git/FileView.js'
 import { EndTerminalGuard } from './terminal/EndTerminalGuard.js'
 import { UnsavedGuard } from './git/UnsavedGuard.js'
 import { MobileApp } from './mobile/MobileApp.js'
+import { ConnectionsRoot } from './connections/ConnectionAsks.js'
 import { KnowledgeRoot } from './knowledge/KnowledgeWindow.js'
 import { LogPane } from './logs/LogPane.js'
 import { ScenePane } from './scene/ScenePane.js'
@@ -39,7 +40,7 @@ import { isIOS, isStandalone } from './pwa/standalone.js'
 import { shouldPhoneFit, shouldShowKeys, useCoarsePointer, useMobileLayout } from './mobile/layout.js'
 import { SplitView } from './terminal/SplitView.js'
 import { TerminalPane } from './terminal/TerminalPane.js'
-import './theme/fonts.js'
+import { UI_FONT } from './theme/fonts.js'
 import './theme/tokens.css'
 
 const params = new URLSearchParams(location.search)
@@ -140,6 +141,9 @@ function Ready(props: { store: PitterStore; who: WhoAmI; lang: Lang; onLang(l: L
         <Shell {...props} />
         {/* 창을 좁혀 모바일 화면으로 바뀌어도 닫히지 않게 화면 밖에 둔다. */}
         <KnowledgeRoot client={props.store.client} />
+        <div className="kr" style={{ color: 'var(--text)', fontFamily: UI_FONT }}>
+          <ConnectionsRoot store={props.store} />
+        </div>
       </LinkProvider>
       <UnsavedGuard store={props.store} />
       <EndTerminalGuard store={props.store} />

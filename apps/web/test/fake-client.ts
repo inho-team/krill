@@ -1,10 +1,12 @@
 import { emptyChannels, applyChannelAction } from '@pitter/protocol'
 import { mockSchedule, mockCalendar } from '../src/api/mock-schedule.js'
 import { createMockBotTools } from '../src/api/mock-bot-tools.js'
+import { createMockConnections } from '../src/api/mock-connections.js'
 import { createMockKnowledge } from '../src/api/mock-knowledge.js'
 import type {
   AgentSummary,
   BaseRefs,
+  Connection,
   CreatedWorktree,
   CreateWorktree,
   RemovalCheck,
@@ -97,7 +99,9 @@ export const safeRemoval: RemovalCheck = {
 const [OID_A, OID_B] = ['a'.repeat(40), 'b'.repeat(40)]
 
 /** 시험용 가짜 서버 연결. */
-export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string, TreeRepo[]> } = {}) {
+export function fakeClient(
+  init: { hosts?: HostSummary[]; trees?: Record<string, TreeRepo[]>; connections?: Connection[] } = {},
+) {
   const listeners = new Set<(m: ServerMessage) => void>()
   const reconnects = new Set<() => void>()
   const sent: ClientMessage[] = []
@@ -891,6 +895,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       },
     },
     knowledge: createMockKnowledge((m) => listeners.forEach((l) => l(m))),
+    connections: createMockConnections((m) => listeners.forEach((l) => l(m)), undefined, init.connections ?? []).client,
     video: {
       snapshot: async () => {
         if (video.fail) throw video.fail

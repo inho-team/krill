@@ -1,6 +1,6 @@
 import { Pin } from 'lucide-react'
 import { useEffect, useState, useRef, useLayoutEffect, type ReactNode } from 'react'
-import type { AgentStatus, BrowserPage, Member } from '@pitter/protocol'
+import type { AgentStatus, BrowserPage, Connection, Member } from '@pitter/protocol'
 import { EngineMark } from '../agent/EngineMark.js'
 import type { Tab } from '../api/store.js'
 import type { PitterClient } from '../api/client.js'
@@ -24,6 +24,7 @@ import {
 import { useLongPress } from '../theme/long-press.js'
 import './tab-row.css'
 import { TabMarks } from './TabMarks.js'
+import { sshHostOf } from '../api/terminal-id.js'
 import { draggedTab, setDraggedTab } from './tab-drag.js'
 import { useTabStrip } from './useTabStrip.js'
 import { Avatar } from './AgentsPanel.js'
@@ -117,6 +118,8 @@ type Props = {
   onMenuDismiss?(): void
   /** 기기 이름은 탭 툴팁에만 쓴다. */
   hostNames?: Record<string, string>
+  /** SSH 탭에 운영 표시와 주소를 보이는 데 쓴다. */
+  servers?: Connection[]
   /** 에이전트 탭의 세션 상태(탭 id → 상태). */
   agentStatus?: Record<string, AgentStatus>
   /** 보지 않는 사이 벨이 울린 탭. */
@@ -183,6 +186,7 @@ export function TabRow(props: Props) {
     onContextMenu,
     menu,
     hostNames = {},
+    servers = [],
     agentStatus = {},
     unsaved = [],
     site,
@@ -272,7 +276,8 @@ export function TabRow(props: Props) {
           const on = tab.id === activeTabId
           const preview = isPreview(tab, !!props.onKeepFile)
           const name = tabTitle(tab) || t('browser.newTab')
-          const host = hostNames[tabHost(tab)]
+          const server = servers.find((c) => sshHostOf(c.id) === tabHost(tab))
+          const host = server ? `${server.user}@${server.host}` : hostNames[tabHost(tab)]
           const page = tab.kind === 'browser' ? site?.pages[tab.pageId] : undefined
           return (
             <div
@@ -281,6 +286,7 @@ export function TabRow(props: Props) {
               {...longPress}
               data-active={on}
               data-pinned={tab.pinned}
+              data-production={server?.production || undefined}
               data-drop={dropSide(drop, tab.id)}
               draggable={!!props.onMove}
               onDragStart={(e) => {
@@ -371,6 +377,7 @@ export function TabRow(props: Props) {
                   <TabSound page={page} onMute={props.onMute} />
                   <TabMarks
                     tab={tab}
+                    server={server}
                     status={agentStatus[tab.id]}
                     bell={bells[tab.id]}
                     unsaved={unsaved.includes(tab.id)}
