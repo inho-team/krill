@@ -51,4 +51,4 @@ Pitter(옛 이름 krill)는 각 기기에서 켜 둔 orca 앱을 한 화면으�
 ## 프로세스
 
 - 로컬 서버나 프로세스를 끌 때는 리스닝 포트·PID·명령을 확인하고 그 PID에만 SIGTERM을 보낸다. `pkill -f`, `killall`, `lsof -ti:<포트> | xargs kill`은 쓰지 않는다.
-- macOS 앱 서명은 지금은 adhoc(`codesign --sign -`)이다.
+- 이 맥에 설치하는 앱은 `pnpm --filter @pitter/desktop dist`로 만든다. Developer ID로 서명해야 다시 설치해도 키체인 확인 창이 뜨지 않는다. adhoc으로 다시 서명하지 않는다.

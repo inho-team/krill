@@ -8,5 +8,5 @@
     "allowImportingTsExtensions": true
   },
   "include": ["app", "src", "test"],
-  "exclude": ["src/screen/page.ts"]
+  "exclude": ["src/screen/page.ts", "src/device/page.ts"]
 }

@@ -15,3 +15,4 @@ apps/mobile/.expo/
 .omd/runs/
 apps/mobile/src/terminal/page.generated.ts
 apps/mobile/src/screen/page.generated.ts
+apps/mobile/src/device/page.generated.ts

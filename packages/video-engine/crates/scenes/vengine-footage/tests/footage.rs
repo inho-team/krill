@@ -36,6 +36,9 @@ fn make_clip(dir: &Path) -> PathBuf {
             "libx264",
             "-c:a",
             "aac",
+            // FFmpeg 9.1의 다른 방식은 사인파에서 멈출 수 있다.
+            "-aac_coder",
+            "fast",
             "-shortest",
         ])
         .arg(&p)

@@ -6,7 +6,8 @@ import { gate } from '../state/press'
 import { answersInline, askKey } from '../state/talk'
 import type { BotRow } from '../state/views'
 import { AskCard } from './ask'
-import { Button, Face, openSession, StatusLabel } from './parts'
+import { useGo } from './columns'
+import { Button, Face, sessionHref, StatusLabel, useSessionOpen } from './parts'
 import { Text, useColors, useLargeText } from './theme'
 import { SIZES } from './tokens'
 
@@ -21,6 +22,8 @@ export function BotLine({ row, now, asks }: { row: BotRow; now: number; asks?: P
   const when = row.at === undefined ? undefined : ago(t, row.at, now)
   const text = row.text ?? row.role ?? t('bots.waiting')
   const session = row.session
+  const go = useGo()
+  const on = useSessionOpen(session)
   const label = [row.name, row.lead && t('bots.lead'), t(`status.${row.status}`), when, text]
     .concat(row.terminal && need ? t('bots.answerInTerminal') : '', where)
     .filter(Boolean)
@@ -37,7 +40,7 @@ export function BotLine({ row, now, asks }: { row: BotRow; now: number; asks?: P
   )
   // 세션이 없는 Bot을 누르면 그 Bot에게 맡길 일을 쓴다.
   const open = session
-    ? () => openSession(session)
+    ? () => go(sessionHref(session))
     : row.memberId
       ? () => router.push({ pathname: '/new', params: { member: row.memberId } })
       : undefined
@@ -45,6 +48,7 @@ export function BotLine({ row, now, asks }: { row: BotRow; now: number; asks?: P
     <Pressable
       accessibilityRole={open ? 'button' : 'text'}
       accessibilityLabel={label}
+      accessibilityState={{ selected: on }}
       disabled={!open}
       onPress={open}
       style={({ pressed }) => ({
@@ -54,7 +58,7 @@ export function BotLine({ row, now, asks }: { row: BotRow; now: number; asks?: P
         paddingVertical: SIZES['space.3'],
         flexDirection: 'row',
         gap: SIZES['space.3'],
-        backgroundColor: pressed ? colors.control : need ? colors.needBg : undefined,
+        backgroundColor: pressed || on ? colors.control : need ? colors.needBg : undefined,
       })}
     >
       <Face name={row.name} color={row.color} />
