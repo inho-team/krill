@@ -78,7 +78,8 @@ test('마지막으로 본 스킨·테마·강조색으로 켜고 깨진 값이�
 
 test('index.html의 첫 스크립트가 화면을 그리기 전에 남긴 색을 건다', () => {
   const html = readFileSync(join(web, 'index.html'), 'utf8')
-  const run = new Function('document', 'matchMedia', html.match(/<script>([\s\S]*?)<\/script>/)![1]!)
+  const script = new DOMParser().parseFromString(html, 'text/html').querySelector('script:not([src])')!
+  const run = new Function('document', 'matchMedia', script.textContent!)
   const page = () => {
     const doc = document.implementation.createHTMLDocument()
     doc.head.innerHTML = '<meta name="theme-color" content="#111827">'
