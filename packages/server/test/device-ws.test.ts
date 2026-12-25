@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { OrcaRpcError } from '@pitter/orca-client'
 import type { DeviceListResponse, DeviceStatus, RemoteStatus } from '@pitter/protocol'
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import WebSocket from 'ws'
+import { DeviceService } from '../src/devices/devices.js'
 import { startPitterServer } from '../src/index.js'
 import { deviceFakes, until } from './device-fakes.js'
 import { fakeOrca } from './fake-orca.js'
@@ -165,4 +166,20 @@ test('revoked phone device-ws closes', async () => {
   const [d] = (await (await t.local('/api/v1/devices')).json()) as { id: string }[]
   await t.local(`/api/v1/devices/${d!.id}`, { method: 'DELETE' })
   expect(await closed).toBe(4401)
+})
+
+test('H.264를 받을 줄 안다는 표는 주소로 받는다', async () => {
+  const t = await start()
+  const attach = vi.spyOn(DeviceService.prototype, 'attachViewer')
+  try {
+    const base = `${t.server.url.replace('http', 'ws')}/api/v1/device-ws?session=nope&token=${TOKEN}`
+    for (const url of [base, `${base}&h264=1`]) {
+      const c = await connect(url, { origin: t.server.url })
+      if (c.status !== 'open') throw new Error(`열리지 않음 ${c.status}`)
+      await closeCode(c.ws)
+    }
+    expect(attach.mock.calls.map(([, v]) => v.h264)).toEqual([false, true])
+  } finally {
+    attach.mockRestore()
+  }
 })

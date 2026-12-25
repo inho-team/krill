@@ -10,7 +10,8 @@ import {
   type ServerMessage,
   type Unlocked,
 } from '@pitter/protocol'
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
+import { BrowserScreens } from '../src/browser/browser-screen.js'
 import WebSocket from 'ws'
 import { startPitterServer } from '../src/index.js'
 import { fakeBrowser } from './fake-browser.js'
@@ -374,8 +375,18 @@ test('화면 전송은 로컬 창과 등록한 폰만 받고, 해제하면 바�
   expect((await open(at(ext, page), { cookie, origin: 'https://evil.example' })).status).toBe(403)
   expect((await open(at(server.url, page, `&token=${TOKEN}`))).status).toBe(101)
   expect(await (await open(at(ext, 'me-p1'), { cookie, origin: ext })).closed).toBe(4404)
+  // 커서에 답하는 화면, 파일을 올릴 수 있는 화면이라는 표는 주소로 받는다.
+  const attach = vi.spyOn(BrowserScreens.prototype, 'attach')
+  await open(at(ext, page, '&cursor=1'), { cookie, origin: ext })
+  await open(at(ext, page, '&files=1'), { cookie, origin: ext })
   const ok = await open(at(ext, page), { cookie, origin: ext })
   expect(ok.status).toBe(101)
+  expect(attach.mock.calls.map(([, v, device]) => [v.arrives, v.files, !!device])).toEqual([
+    [true, false, true],
+    [false, true, true],
+    [false, false, true],
+  ])
+  attach.mockRestore()
   const { body } = await call<{ id: string }[]>('GET', '/api/v1/devices')
   await call('DELETE', `/api/v1/devices/${body[0]!.id}`)
   expect(await ok.closed).toBe(4401)

@@ -3,8 +3,10 @@ import { app, safeStorage } from 'electron'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { isOldName } from './old-key.js'
 
 export async function openOld(name: string): Promise<void> {
+  if (!isOldName(name, process.execPath)) return app.exit(1)
   // 쓰고 있는 앱의 데이터 폴더를 함께 열지 않는다.
   const dir = mkdtempSync(join(tmpdir(), 'pitter-old-key-'))
   app.setName(name)

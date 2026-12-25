@@ -65,4 +65,9 @@ nsis:
   # 앱 식별자가 dev.krill.desktop일 때 정해진 값. 바꾸면 Windows에 옛 앱이 따로 남는다.
   guid: 73ed73f3-0186-58d8-877c-05fe9de62cce
   allowToChangeInstallationDirectory: true
+# 다른 프로그램이 설치본에 코드를 넣어 키체인의 비밀번호를 읽지 못하게 한다. 서명하기 직전에 바뀐다.
+# runAsNode는 끄지 못한다. pitter 명령과 지식의 자료 읽기가 이 앱을 Node로 띄운다.
+electronFuses:
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
 npmRebuild: false

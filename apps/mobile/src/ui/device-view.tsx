@@ -48,9 +48,11 @@ export function useDevice(hostId: string, deviceId: string): DeviceControl {
       open: () => api.open(deviceId),
       // React Native의 WebSocket은 요청 헤더를 받는다. 토큰을 주소에 넣지 않는다.
       socket: (id) =>
-        new NativeSocket(`${c.origin.replace(/^http/, 'ws')}/api/v1/device-ws?session=${encodeURIComponent(id)}`, [], {
-          headers: { authorization: `Bearer ${c.token}` },
-        }),
+        new NativeSocket(
+          `${c.origin.replace(/^http/, 'ws')}/api/v1/device-ws?session=${encodeURIComponent(id)}&h264=1`,
+          [],
+          { headers: { authorization: `Bearer ${c.token}` } },
+        ),
       toPage,
       encode,
       needsH264: deviceId.startsWith('android:'),
