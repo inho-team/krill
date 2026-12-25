@@ -257,6 +257,20 @@ export class AgentRelay {
     for (const v of e.viewers) v.send(snap)
   }
 
+  private updateTurn(e: Entry, b: AgentBatch) {
+    if (b.fence !== undefined && b.fence > e.fence) e.fence = b.fence
+    if (b.working !== undefined) e.working = b.working
+    if (!e.working || b.cleared || (b.turnId && b.turnId !== e.turnId)) e.startedAt = undefined
+    if (e.working && b.startedAt) e.startedAt = b.startedAt
+    const previous = e.promptSuggestion
+    if (b.promptSuggestion !== undefined) e.promptSuggestion = b.promptSuggestion
+    if (e.working || b.cleared || b.items.some((item) => item.kind === 'user')) e.promptSuggestion = null
+    if (b.turnId) e.turnId = b.turnId
+    if (b.contextPercent !== undefined) e.contextPercent = b.contextPercent
+    if (b.queue) e.queue = b.queue
+    return previous
+  }
+
   private onBatch(e: Entry, b: AgentBatch): void {
     if (b.cleared) {
       e.historyImages = new Map()
@@ -275,16 +289,7 @@ export class AgentRelay {
       e.historyImages.delete(id)
       e.items.delete(id)
     }
-    if (b.fence !== undefined && b.fence > e.fence) e.fence = b.fence
-    if (b.working !== undefined) e.working = b.working
-    if (!e.working || b.cleared || (b.turnId && b.turnId !== e.turnId)) e.startedAt = undefined
-    if (e.working && b.startedAt) e.startedAt = b.startedAt
-    const previous = e.promptSuggestion
-    if (b.promptSuggestion !== undefined) e.promptSuggestion = b.promptSuggestion
-    if (e.working || b.cleared || b.items.some((item) => item.kind === 'user')) e.promptSuggestion = null
-    if (b.turnId) e.turnId = b.turnId
-    if (b.contextPercent !== undefined) e.contextPercent = b.contextPercent
-    if (b.queue) e.queue = b.queue
+    const previous = this.updateTurn(e, b)
     if (b.cleared) {
       const snapshot = this.snapshot(e)
       for (const viewer of e.viewers) viewer.send(snapshot)

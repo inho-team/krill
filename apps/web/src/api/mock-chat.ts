@@ -225,6 +225,10 @@ export function mockImage(index: number): AgentImage {
 }
 
 export function mockChat(kind: string | null): MockChat | undefined {
+  return terminalExample(kind) ?? transcriptExample(kind) ?? interactionExample(kind)
+}
+
+function terminalExample(kind: string | null): MockChat | undefined {
   if (kind === 'pane-attention') return { working: false, items: [user], terminalAttention: true }
   if (kind === 'lost-enter' || kind === 'late-enter')
     return { working: false, items: [user], claudeTerminal: true, delivery: kind }
@@ -321,6 +325,9 @@ export function mockChat(kind: string | null): MockChat | undefined {
       terminalOutput: 'https://example.org/report\r\n\x1b]8;;https://example.org/osc\x07Open report\x1b]8;;\x07',
     }
   if (kind === 'paths') return { working: false, items: [], terminalOutput: '오류 docs/install/mac-mini.md:2:4' }
+}
+
+function transcriptExample(kind: string | null): MockChat | undefined {
   if (kind === 'outputs')
     return {
       working: false,
@@ -372,6 +379,9 @@ export function mockChat(kind: string | null): MockChat | undefined {
     }
   if (kind === 'markdown')
     return { items: [user, { id: 'a1', revision: 1, kind: 'assistant', text: markdown }], working: false }
+}
+
+function interactionExample(kind: string | null): MockChat | undefined {
   if (kind === 'question-queue') return { items: [...work, questions[3]!], working: true, queue }
   if (kind === 'question-fit')
     return {

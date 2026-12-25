@@ -88,6 +88,8 @@ export function VirtualRows({
     gap: 16,
     scrollMargin: margin,
     rangeExtractor,
+    // 그림의 높이를 잰 프레임에서 목록 높이를 다시 바꾸면 상위 스크롤 칸의 크기 알림이 누락된다.
+    useAnimationFrameWithResizeObserver: true,
     anchorTo: 'end',
   })
   useLayoutEffect(() => {

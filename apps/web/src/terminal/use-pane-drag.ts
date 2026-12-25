@@ -91,6 +91,18 @@ export function usePaneDrag(
         if (tree !== layout) return { id, edge, tree }
       }
     }
+    const updateStrip = (e: PointerEvent) => {
+      const external = onTabDrop && stripTarget(e, root)
+      if (external?.node !== strip?.node || external?.drop.side !== strip?.drop.side) {
+        clearStrip()
+        if (external?.drop.id === tab.id && external.drop.side === 'inside') tabs.restore()
+        if (external && onTabDrop?.(tab, source, external.drop, false)) {
+          strip = external
+          strip.node.dataset.paneDrop = strip.drop.side
+          tabs.hover(strip.drop, () => validTarget(external.drop))
+        }
+      }
+    }
     origin.setPointerCapture(pointerId)
     stop.current = cancel
     window.addEventListener(
@@ -99,16 +111,7 @@ export function usePaneDrag(
         if (e.pointerId !== pointerId) return
         if (!dragging && Math.hypot(e.clientX - x, e.clientY - y) < 5) return
         tabs.move(e.clientX, e.clientY)
-        const external = onTabDrop && stripTarget(e, root)
-        if (external?.node !== strip?.node || external?.drop.side !== strip?.drop.side) {
-          clearStrip()
-          if (external?.drop.id === tab.id && external.drop.side === 'inside') tabs.restore()
-          if (external && onTabDrop?.(tab, source, external.drop, false)) {
-            strip = external
-            strip.node.dataset.paneDrop = strip.drop.side
-            tabs.hover(strip.drop, () => validTarget(external.drop))
-          }
-        }
+        updateStrip(e)
         if (tabs.visible()) tabs.hit(e, validTarget)
         const next = strip || tabs.visible() ? undefined : hit(e)
         if (!dragging || next !== target) setPreview({ source, target: next })

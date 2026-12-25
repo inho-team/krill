@@ -162,6 +162,54 @@ export async function readTerminalPage(
   return result && { ...result, ...latest.options }
 }
 
+type HistoryMessage = z.infer<typeof Page>['messages'][number]
+type Block = HistoryMessage['blocks'][number]
+type Row = Pick<AgentItem, 'id' | 'revision' | 'observedAt'>
+type Clip = (text: string, limit: number) => string
+
+function rowIdentity(m: HistoryMessage, i: number): Row {
+  return {
+    id: createHash('sha256')
+      .update(JSON.stringify([m.id, i]))
+      .digest('hex'),
+    revision: 0,
+    ...(m.timestamp !== null ? { observedAt: m.timestamp } : {}),
+  }
+}
+
+function textKind(role: HistoryMessage['role']) {
+  return role === 'system' || role === 'tool' ? 'status' : role
+}
+
+function messageImages(m: HistoryMessage) {
+  const images = m.role === 'user' ? m.blocks.filter((b) => b.type === 'image-ref') : []
+  const paths = images
+    .slice(0, 32)
+    .map((b) => (b.path && !/^\s*[a-z][a-z0-9+.-]+:|[\r\n\0]/i.test(b.path) ? b.path : ''))
+  const limited = images.length > paths.length || paths.some((p) => !p)
+  const firstText = m.blocks.findIndex((b) => b.type === 'text' && b.text)
+  const anchor = paths.length ? (firstText >= 0 ? firstText : m.blocks.findIndex((b) => b.type === 'image-ref')) : -1
+  return { paths, anchor, limited }
+}
+
+function userRow(m: HistoryMessage, b: Block, row: Row, attached: string[], clip: Clip): AgentItem {
+  const said = splitReferences(b.type === 'text' ? (b.text ?? '') : '')
+  const files = attached.map((p) => p.split(/[\\/]/).at(-1) || 'image')
+  files.push(...said.files)
+  return withImages(
+    {
+      ...row,
+      kind: 'user',
+      ...(m.from || m.asker || m.automationRun || m.shortened || said.text.length > 64000
+        ? { excludeFromRecall: true as const }
+        : {}),
+      ...(files.length ? { files } : {}),
+      text: clip(said.text, 64000),
+    },
+    attached,
+  )
+}
+
 export function projectPage(page: z.infer<typeof Page>, source: string) {
   const items: AgentItem[] = []
   const calls = new Map<string, NonNullable<AgentItem['tool']>>()
@@ -172,62 +220,38 @@ export function projectPage(page: z.infer<typeof Page>, source: string) {
     limited = true
     return text.slice(0, limit) + '…'
   }
+  const appendTool = (b: Block, row: Row) => {
+    if (b.type === 'tool-call' && b.name) {
+      const tool: NonNullable<AgentItem['tool']> = {
+        name: b.name,
+        input: clip(typeof b.input === 'string' ? b.input : (JSON.stringify(b.input) ?? ''), 4000),
+        state: b.state === 'running' || b.state === 'failed' || b.state === 'interrupted' ? b.state : 'completed',
+      }
+      if (b.callId) calls.set(b.callId, tool)
+      items.push({ ...row, kind: 'tool', tool })
+    } else if (b.type === 'tool-result') {
+      const tool = b.callId ? calls.get(b.callId) : items.at(-1)?.tool
+      if (tool) {
+        tool.output = clip(b.output ?? '', 4000)
+        tool.state = b.isError ? 'failed' : 'completed'
+      } else if (b.output) items.push({ ...row, kind: 'status', text: clip(b.output, 4000) })
+    } else limited = true
+  }
   for (const m of page.messages) {
     if (seen.has(m.id)) return null
     seen.add(m.id)
-    const images = m.role === 'user' ? m.blocks.filter((b) => b.type === 'image-ref') : []
-    const paths = images
-      .slice(0, 32)
-      .map((b) => (b.path && !/^\s*[a-z][a-z0-9+.-]+:|[\r\n\0]/i.test(b.path) ? b.path : ''))
-    if (images.length > paths.length || paths.some((p) => !p)) limited = true
-    const firstText = m.blocks.findIndex((b) => b.type === 'text' && b.text)
-    const anchor = paths.length ? (firstText >= 0 ? firstText : m.blocks.findIndex((b) => b.type === 'image-ref')) : -1
+    const images = messageImages(m)
+    const { anchor, paths } = images
+    if (images.limited) limited = true
     for (const [i, b] of m.blocks.entries()) {
-      const row = {
-        id: createHash('sha256')
-          .update(JSON.stringify([m.id, i]))
-          .digest('hex'),
-        revision: 0,
-        ...(m.timestamp !== null ? { observedAt: m.timestamp } : {}),
-      }
+      const row = rowIdentity(m, i)
       if (i === anchor || (m.role === 'user' && b.type === 'text' && b.text)) {
-        const said = splitReferences(b.type === 'text' ? (b.text ?? '') : '')
-        const attached = i === anchor ? paths : []
-        const files = attached.map((p) => p.split(/[\\/]/).at(-1) || 'image')
-        files.push(...said.files)
-        items.push(
-          withImages(
-            {
-              ...row,
-              kind: 'user',
-              ...(m.from || m.asker || m.automationRun || m.shortened || said.text.length > 64000
-                ? { excludeFromRecall: true as const }
-                : {}),
-              ...(files.length ? { files } : {}),
-              text: clip(said.text, 64000),
-            },
-            attached,
-          ),
-        )
+        items.push(userRow(m, b, row, i === anchor ? paths : [], clip))
       } else if (b.type === 'image-ref' && m.role === 'user') continue
       else if (b.type === 'text' && b.text) {
-        const kind = m.role === 'system' || m.role === 'tool' ? 'status' : m.role
+        const kind = textKind(m.role)
         items.push({ ...row, kind, text: clip(b.text, 64000) })
-      } else if (b.type === 'tool-call' && b.name) {
-        const tool: NonNullable<AgentItem['tool']> = {
-          name: b.name,
-          input: clip(typeof b.input === 'string' ? b.input : (JSON.stringify(b.input) ?? ''), 4000),
-          state: b.state === 'running' || b.state === 'failed' || b.state === 'interrupted' ? b.state : 'completed',
-        }
-        if (b.callId) calls.set(b.callId, tool)
-        items.push({ ...row, kind: 'tool', tool })
-      } else if (b.type === 'tool-result') {
-        const tool = b.callId ? calls.get(b.callId) : items.at(-1)?.tool
-        if (tool) {
-          tool.output = clip(b.output ?? '', 4000)
-          tool.state = b.isError ? 'failed' : 'completed'
-        } else if (b.output) items.push({ ...row, kind: 'status', text: clip(b.output, 4000) })
-      } else limited = true
+      } else appendTool(b, row)
     }
   }
   if (!items.length && (page.messages.length || page.hasMore)) return null

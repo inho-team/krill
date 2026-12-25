@@ -63,6 +63,22 @@ function TitleInput({ initial, finish }: { initial: string; finish: Props['finis
   )
 }
 
+function usePaneTitle({ store, pane, agent }: Pick<Props, 'store' | 'pane' | 'agent'>) {
+  const { t } = useI18n()
+  const summary = usePitter(store, (s) => s.agents[pane.hostId]?.find((a) => a.terminalId === pane.terminalId))
+  const folder = usePitter(store, (s) => {
+    const id = worktreeOf(s, pane.hostId, pane.terminalId)?.worktreeId ?? pane.worktreeId
+    return id ? s.trees[pane.hostId]?.flatMap((r) => r.worktrees).find((w) => w.id === id)?.displayName : undefined
+  })
+  const engine = summary?.agent ?? agent
+  const automatic =
+    summary?.title.trim() || pane.title.trim() || (engine ? engineOf(engine).name : folder) || t('menu.terminal')
+  const title = pane.paneTitle || automatic
+  const detail = !engine && [folder, pane.title].find((label) => label && label !== title)
+  const attention = summary?.status === 'attention'
+  return { summary, engine, automatic, title, detail, attention }
+}
+
 export function PaneHeader({
   store,
   pane,
@@ -77,17 +93,7 @@ export function PaneHeader({
   children,
 }: Props) {
   const { t } = useI18n()
-  const summary = usePitter(store, (s) => s.agents[pane.hostId]?.find((a) => a.terminalId === pane.terminalId))
-  const folder = usePitter(store, (s) => {
-    const id = worktreeOf(s, pane.hostId, pane.terminalId)?.worktreeId ?? pane.worktreeId
-    return id ? s.trees[pane.hostId]?.flatMap((r) => r.worktrees).find((w) => w.id === id)?.displayName : undefined
-  })
-  const engine = summary?.agent ?? agent
-  const automatic =
-    summary?.title.trim() || pane.title.trim() || (engine ? engineOf(engine).name : folder) || t('menu.terminal')
-  const title = pane.paneTitle || automatic
-  const detail = !engine && [folder, pane.title].find((label) => label && label !== title)
-  const attention = summary?.status === 'attention'
+  const { summary, engine, automatic, title, detail, attention } = usePaneTitle({ store, pane, agent })
   return (
     <div
       className="pane-header"

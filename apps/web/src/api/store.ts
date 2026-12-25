@@ -1671,6 +1671,25 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         client.send({ v: 1, type: 'agent.attach', reqId: attaching, ...ref })
       }
       const offReconnect = client.onReconnect(attach)
+      const applyItems = (m: Extract<ServerMessage, { type: 'agent.items' }>) => {
+        for (const i of m.items) {
+          const old = items.get(i.id)
+          if (old && old.revision > i.revision) continue
+          items.set(i.id, i)
+        }
+        for (const id of m.removed) {
+          items.delete(id)
+          if (loading) removed.add(id)
+        }
+        if (m.working !== undefined) working = m.working
+        if (!working) startedAt = undefined
+        else if (m.startedAt) startedAt = m.startedAt
+        if (m.promptSuggestion !== undefined) promptSuggestion = m.promptSuggestion
+        if (working) promptSuggestion = null
+        if (m.contextPercent !== undefined) contextPercent = m.contextPercent
+        if (m.queue) queue = m.queue
+        push()
+      }
       const off = api.onTerminalMessage((m) => {
         if (m.type === 'error' && attaching && m.reqId === attaching) {
           attaching = undefined
@@ -1701,23 +1720,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
           queue = m.queue
           push()
         } else if (m.type === 'agent.items') {
-          for (const i of m.items) {
-            const old = items.get(i.id)
-            if (old && old.revision > i.revision) continue
-            items.set(i.id, i)
-          }
-          for (const id of m.removed) {
-            items.delete(id)
-            if (loading) removed.add(id)
-          }
-          if (m.working !== undefined) working = m.working
-          if (!working) startedAt = undefined
-          else if (m.startedAt) startedAt = m.startedAt
-          if (m.promptSuggestion !== undefined) promptSuggestion = m.promptSuggestion
-          if (working) promptSuggestion = null
-          if (m.contextPercent !== undefined) contextPercent = m.contextPercent
-          if (m.queue) queue = m.queue
-          push()
+          applyItems(m)
         } else if (m.type === 'agent.ended') {
           cancelHistory()
           sink.ended(m.reason)

@@ -24,6 +24,38 @@ function arrange(tab: TerminalTab, panes: Pane[], layout: Layout, active: Pane):
   }
 }
 
+function splitTarget(layout: Layout, drop: TabDrop, target: TerminalTab, pane: Pane) {
+  let best: { id: string; area: number; direction: 'right' | 'down' } | undefined
+  for (const [id, box] of locate(layout).panes) {
+    if (drop.placement && id !== drop.placement.id) continue
+    const w = box.w * drop.width,
+      h = box.h * drop.height
+    const edge = drop.placement?.edge
+    const horizontal = edge ? edge === 'left' || edge === 'right' : w >= h
+    if (w < (horizontal ? 100 : 50) || h < (horizontal ? 50 : 100)) continue
+    const area = w * h
+    if (
+      !best ||
+      area > best.area ||
+      (area === best.area && target.shown === paneKey({ hostId: pane.hostId, terminalId: id }))
+    )
+      best = { id, area, direction: horizontal ? 'right' : 'down' }
+  }
+  return best
+}
+
+function acceptsPane(
+  target: Tab,
+  source: TerminalTab,
+  pane: Pane,
+  worktree: (p: Pane) => string | undefined,
+): target is TerminalTab {
+  if (target === source || target.kind !== 'terminal' || target.zoomed) return false
+  const folder = worktree(pane)
+  if (!folder || target.panes.some((p) => p.hostId !== pane.hostId || worktree(p) !== folder)) return false
+  return true
+}
+
 // 원본 탭과 대상 탭을 한 번에 바꿔 칸에 묶인 초안과 전송 기록이 중간에 삭제되지 않게 한다.
 export function transferPane(
   tabs: Tab[],
@@ -57,26 +89,9 @@ export function transferPane(
     })
     return { tabs: next, activeTabId: id }
   }
-  if (target === source || target.kind !== 'terminal' || target.zoomed) return
-  const folder = worktree(pane)
-  if (!folder || target.panes.some((p) => p.hostId !== pane.hostId || worktree(p) !== folder)) return
+  if (!acceptsPane(target, source, pane, worktree)) return
   const layout = layoutOf(target)
-  let best: { id: string; area: number; direction: 'right' | 'down' } | undefined
-  for (const [id, box] of locate(layout).panes) {
-    if (drop.placement && id !== drop.placement.id) continue
-    const w = box.w * drop.width,
-      h = box.h * drop.height
-    const edge = drop.placement?.edge
-    const horizontal = edge ? edge === 'left' || edge === 'right' : w >= h
-    if (w < (horizontal ? 100 : 50) || h < (horizontal ? 50 : 100)) continue
-    const area = w * h
-    if (
-      !best ||
-      area > best.area ||
-      (area === best.area && target.shown === paneKey({ hostId: pane.hostId, terminalId: id }))
-    )
-      best = { id, area, direction: horizontal ? 'right' : 'down' }
-  }
+  const best = splitTarget(layout, drop, target, pane)
   if (!best) return
   const before = drop.placement?.edge === 'top' || drop.placement?.edge === 'left'
   const split = replaceNode(layout, best.id, {

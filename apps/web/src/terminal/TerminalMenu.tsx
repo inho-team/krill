@@ -79,6 +79,7 @@ export function TerminalMenu({
   const { x, y, selection, link } = point
   const [submenu, setSubmenu] = useState<'keyboard' | 'pointer' | 'quickKeys' | 'quickHover'>()
   const quick = submenu === 'quickKeys' || submenu === 'quickHover'
+  const showChatActions = chat.target && !chat.offline
   const play = useRef<HTMLButtonElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   // 하위 메뉴로 대각선 이동할 때 지나치는 행 때문에 메뉴가 닫히지 않게 한다.
@@ -189,51 +190,17 @@ export function TerminalMenu({
       {hint && <span aria-hidden>{hint}</span>}
     </button>
   )
-  return createPortal(
-    <div
-      ref={box}
-      role="menu"
-      aria-label={t('term.menu')}
-      className="terminal-menu"
-      tabIndex={-1}
-      onContextMenu={(e) => e.preventDefault()}
-      onKeyDown={(e) => {
-        keepOpen()
-        e.stopPropagation()
-        if (e.key === 'Escape' || e.key === 'Tab') {
-          e.preventDefault()
-          close()
-          return
-        }
-        if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
-        e.preventDefault()
-        const owner = (e.target as Element).closest('[role=menu]') ?? e.currentTarget
-        if (owner === box.current) setSubmenu(undefined)
-        const buttons = Array.from(owner.querySelectorAll<HTMLButtonElement>(':scope > button:not(:disabled)'))
-        const i = buttons.indexOf(document.activeElement as HTMLButtonElement)
-        const next =
-          e.key === 'Home'
-            ? 0
-            : e.key === 'End'
-              ? -1
-              : e.key === 'ArrowDown'
-                ? (i + 1) % buttons.length
-                : i <= 0
-                  ? -1
-                  : i - 1
-        buttons.at(next)?.focus()
-      }}
-    >
-      {link && (
-        <>
-          {window.pitter?.browser &&
-            row(Globe, t('term.openInApp'), () => void store.openBrowser(link).catch(store.notify))}
-          {row(ExternalLink, t('term.openOutside'), () => void window.open(link, '_blank', 'noopener,noreferrer'))}
-          {row(Link, t('term.copyLink'), () => void copy(link))}
-          <hr />
-        </>
-      )}
-      {row(Copy, t('agent.code.copy'), () => void copy(selection), !selection, mac ? '⌘C' : 'Ctrl+Shift+C')}
+  const linkActions = (link: string) => (
+    <>
+      {window.pitter?.browser &&
+        row(Globe, t('term.openInApp'), () => void store.openBrowser(link).catch(store.notify))}
+      {row(ExternalLink, t('term.openOutside'), () => void window.open(link, '_blank', 'noopener,noreferrer'))}
+      {row(Link, t('term.copyLink'), () => void copy(link))}
+      <hr />
+    </>
+  )
+  const quoteActions = () => (
+    <>
       <button
         ref={trigger}
         role="menuitem"
@@ -275,8 +242,10 @@ export function TerminalMenu({
           }}
         />
       )}
-      {row(TextSelect, t('term.selectAll'), () => term.selectAll(), false, mac ? '⌘A' : 'Ctrl+Shift+A')}
-      {row(Clipboard, t('space.paste'), paste, chat.offline, mac ? '⌘V' : 'Ctrl+V')}
+    </>
+  )
+  const quickActions = () => (
+    <>
       <button
         ref={play}
         type="button"
@@ -324,12 +293,53 @@ export function TerminalMenu({
           close={close}
         />
       )}
-      {chat.target && !chat.offline && row(MessageSquarePlus, t('handoff.menu'), handoff, chat.sending)}
+    </>
+  )
+  return createPortal(
+    <div
+      ref={box}
+      role="menu"
+      aria-label={t('term.menu')}
+      className="terminal-menu"
+      tabIndex={-1}
+      onContextMenu={(e) => e.preventDefault()}
+      onKeyDown={(e) => {
+        keepOpen()
+        e.stopPropagation()
+        if (e.key === 'Escape' || e.key === 'Tab') {
+          e.preventDefault()
+          close()
+          return
+        }
+        if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+        e.preventDefault()
+        const owner = (e.target as Element).closest('[role=menu]') ?? e.currentTarget
+        if (owner === box.current) setSubmenu(undefined)
+        const buttons = Array.from(owner.querySelectorAll<HTMLButtonElement>(':scope > button:not(:disabled)'))
+        const i = buttons.indexOf(document.activeElement as HTMLButtonElement)
+        const next =
+          e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? -1
+              : e.key === 'ArrowDown'
+                ? (i + 1) % buttons.length
+                : i <= 0
+                  ? -1
+                  : i - 1
+        buttons.at(next)?.focus()
+      }}
+    >
+      {link && linkActions(link)}
+      {row(Copy, t('agent.code.copy'), () => void copy(selection), !selection, mac ? '⌘C' : 'Ctrl+Shift+C')}
+      {quoteActions()}
+      {row(TextSelect, t('term.selectAll'), () => term.selectAll(), false, mac ? '⌘A' : 'Ctrl+Shift+A')}
+      {row(Clipboard, t('space.paste'), paste, chat.offline, mac ? '⌘V' : 'Ctrl+V')}
+      {quickActions()}
+      {showChatActions && row(MessageSquarePlus, t('handoff.menu'), handoff, chat.sending)}
       {row(GitFork, t('fork.menu'), () => context(true))}
       {row(ClipboardCopy, t('fork.copy'), () => context(false))}
-      {chat.target &&
-        !chat.offline &&
-        row(MessageSquare, t('term.toChat'), chat.toggle, chat.sending, paneHint('chat'))}
+      {showChatActions && row(MessageSquare, t('term.toChat'), chat.toggle, chat.sending, paneHint('chat'))}
       <hr />
       {row(
         PanelRightClose,

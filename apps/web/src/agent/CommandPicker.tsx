@@ -17,22 +17,9 @@ export type CommandSource = MentionSource & {
 
 type Result = { scope: string; catalog?: AgentCommands; failed?: boolean; expires: number }
 
-export function useCommandPicker(
-  source: CommandSource,
-  box: RefObject<HTMLTextAreaElement | null>,
-  text: string,
-  setText: (s: string) => void,
-  disabled: boolean,
-) {
-  const { agent, hostId, sessionId, commands, skills, worktreeId } = source
-  const { t } = useI18n()
-  const id = useId()
-  const [caret, setCaret] = useState(-1)
-  const [index, setIndex] = useState(0)
-  const [result, setResult] = useState<Result>()
-  const selected = useRef<HTMLButtonElement>(null)
+function triggers(source: CommandSource, caret: number, text: string, disabled: boolean) {
+  const { agent, hostId, sessionId, worktreeId, commands, skills } = source
   const codex = agent === 'codex'
-  const scope = JSON.stringify([hostId, sessionId, worktreeId, agent])
   const available = sessionId ? commands : worktreeId && (agent === 'codex' || agent === 'claude') && skills
   const trigger =
     caret >= 0 && !disabled && (available || source.builtins?.length) && hostId
@@ -40,9 +27,13 @@ export function useCommandPicker(
       : undefined
   const mention =
     caret >= 0 && !disabled && source.files && source.worktreeId && hostId ? mentionTrigger(text, caret) : undefined
-  const found = useMentions(source, hostId, mention?.query)
-  const open = !!trigger || !!mention
-  const commandOpen = !!trigger && !!available
+  return { codex, trigger, mention, commandOpen: !!trigger && !!available }
+}
+
+function useCatalog(source: CommandSource, commandOpen: boolean) {
+  const { agent, hostId, sessionId, commands, skills, worktreeId } = source
+  const [result, setResult] = useState<Result>()
+  const scope = JSON.stringify([hostId, sessionId, worktreeId, agent])
   const own = result?.scope === scope ? result : undefined
   const expires = own?.expires ?? 0
   useEffect(() => {
@@ -84,6 +75,17 @@ export function useCommandPicker(
       clearTimeout(timer)
     }
   }, [commandOpen, commands, skills, hostId, sessionId, worktreeId, agent, scope, expires])
+  return own
+}
+
+function pickerItems(
+  source: CommandSource,
+  trigger: ReturnType<typeof commandTrigger>,
+  mention: ReturnType<typeof mentionTrigger>,
+  found: ReturnType<typeof useMentions>,
+  own: Result | undefined,
+  index: number,
+) {
   const items: (Mention | AgentCommand)[] = mention
     ? (found?.items ?? [])
     : trigger
@@ -91,6 +93,57 @@ export function useCommandPicker(
       : []
   const current =
     items[index] && !items[index]?.unavailableReason ? index : items.findIndex((item) => !item.unavailableReason)
+  return { items, current }
+}
+
+function PickerStatus({
+  mention,
+  empty,
+  found,
+  own,
+  commandOpen,
+}: {
+  mention: boolean
+  empty: boolean
+  found: ReturnType<typeof useMentions>
+  own: Result | undefined
+  commandOpen: boolean
+}) {
+  const { t } = useI18n()
+  return mention
+    ? empty && (
+        <div role="status">{t(found?.failed ? 'mention.failed' : found ? 'mention.empty' : 'mention.loading')}</div>
+      )
+    : ((commandOpen && (own?.failed || !own?.catalog || own.catalog.pending)) || empty) && (
+        <div role="status">
+          {t(
+            own?.failed
+              ? 'command.failed'
+              : commandOpen && (!own?.catalog || own.catalog.pending)
+                ? 'command.loading'
+                : 'command.empty',
+          )}
+        </div>
+      )
+}
+
+export function useCommandPicker(
+  source: CommandSource,
+  box: RefObject<HTMLTextAreaElement | null>,
+  text: string,
+  setText: (s: string) => void,
+  disabled: boolean,
+) {
+  const { t } = useI18n()
+  const id = useId()
+  const [caret, setCaret] = useState(-1)
+  const [index, setIndex] = useState(0)
+  const selected = useRef<HTMLButtonElement>(null)
+  const { codex, trigger, mention, commandOpen } = triggers(source, caret, text, disabled)
+  const found = useMentions(source, source.hostId, mention?.query)
+  const open = !!trigger || !!mention
+  const own = useCatalog(source, commandOpen)
+  const { items, current } = pickerItems(source, trigger, mention, found, own, index)
   useLayoutEffect(() => {
     selected.current?.scrollIntoView?.({ block: 'nearest' })
   }, [current, text, open, own, found])
@@ -124,6 +177,8 @@ export function useCommandPicker(
     setText(next.text)
     el.focus()
   }
+  const canSubmitEmpty = () =>
+    !items.length && (mention ? found : !commandOpen || (own?.catalog && !own.catalog.pending))
   const key = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (!open || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false
     if (e.key === 'Escape') dismiss()
@@ -135,11 +190,7 @@ export function useCommandPicker(
       } while (items[next]?.unavailableReason)
       setIndex(next)
     } else if ((e.key === 'Enter' || e.key === 'Tab') && current >= 0) choose(items[current]!)
-    else if (
-      e.key !== 'Enter' ||
-      (!items.length && (mention ? found : !commandOpen || (own?.catalog && !own.catalog.pending)))
-    )
-      return false
+    else if (e.key !== 'Enter' || canSubmitEmpty()) return false
     e.preventDefault()
     e.stopPropagation()
     return true
@@ -195,21 +246,7 @@ export function useCommandPicker(
           </button>
         )
       })}
-      {mention
-        ? !items.length && (
-            <div role="status">{t(found?.failed ? 'mention.failed' : found ? 'mention.empty' : 'mention.loading')}</div>
-          )
-        : ((commandOpen && (own?.failed || !own?.catalog || own.catalog.pending)) || !items.length) && (
-            <div role="status">
-              {t(
-                own?.failed
-                  ? 'command.failed'
-                  : commandOpen && (!own?.catalog || own.catalog.pending)
-                    ? 'command.loading'
-                    : 'command.empty',
-              )}
-            </div>
-          )}
+      <PickerStatus mention={!!mention} empty={!items.length} found={found} own={own} commandOpen={commandOpen} />
     </div>
   ) : null
   return {
