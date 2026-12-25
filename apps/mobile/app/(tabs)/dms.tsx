@@ -7,6 +7,7 @@ import { t } from '../../src/i18n'
 import { gate } from '../../src/state/press'
 import { askKey } from '../../src/state/talk'
 import { botsView, type BotRow, type BotSection } from '../../src/state/views'
+import { assistantName } from '../../src/ui/names'
 import { useColumns } from '../../src/ui/columns'
 import { BotLine } from '../../src/ui/bot-line'
 import { JumpButton, Note, Screen, SectionTitle, SettingsButton, Waiting } from '../../src/ui/parts'
@@ -53,7 +54,7 @@ export default function Dms() {
       ) : (
         <>
           {view.assistant && (
-            <BotLine row={{ ...view.assistant, name: t('bots.assistant') }} now={now} asks={asksOf(view.assistant)} />
+            <BotLine row={{ ...view.assistant, name: assistantName(lists) }} now={now} asks={asksOf(view.assistant)} />
           )}
           {view.sections.length === 0 && <Note title={t('bots.emptyTitle')}>{t('bots.emptyHelp')}</Note>}
           {view.sections.map((s) => [

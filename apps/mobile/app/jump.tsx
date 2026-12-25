@@ -4,6 +4,7 @@ import { TextInput, View } from 'react-native'
 import { useConnection } from '../src/connection/provider'
 import { t } from '../src/i18n'
 import { findJumps, jumpItems, type JumpItem, type JumpTo } from '../src/state/jump'
+import { assistantName } from '../src/ui/names'
 import { Card, Note, openSession, openTerminal, openTicket, Row, Screen, SectionTitle } from '../src/ui/parts'
 import { Text, useColors } from '../src/ui/theme'
 import { SIZES } from '../src/ui/tokens'
@@ -32,7 +33,7 @@ export default function Jump() {
   const [query, setQuery] = useState('')
   const items = useMemo<JumpItem[]>(
     () => [
-      ...jumpItems(lists, t('bots.assistant')),
+      ...jumpItems(lists, assistantName(lists)),
       ...ACTIONS.map((id) => ({
         id: `action/${id}`,
         group: 'actions' as const,

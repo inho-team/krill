@@ -69,7 +69,12 @@ export function applyMessage(l: Lists, m: ServerMessage): Lists {
       need(Array.isArray(m.teams) && Array.isArray(m.members))
       return {
         ...l,
-        teams: { teams: m.teams, members: m.members, ...(m.assistant ? { assistant: m.assistant } : {}) },
+        teams: {
+          teams: m.teams,
+          members: m.members,
+          ...(m.assistant ? { assistant: m.assistant } : {}),
+          ...(m.assistantBot ? { assistantBot: m.assistantBot } : {}),
+        },
       }
     case 'tickets.changed':
       need(Array.isArray(m.tickets))

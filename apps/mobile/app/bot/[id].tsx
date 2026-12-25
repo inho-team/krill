@@ -1,11 +1,21 @@
-import { ENGINES } from '@pitter/protocol'
+import { ASSISTANT_ID, ASSISTANT_RULES, ENGINES } from '@pitter/protocol'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { View } from 'react-native'
 import { teams as teamsApi } from '../../src/connection/api'
 import { useConnection } from '../../src/connection/provider'
 import { t } from '../../src/i18n'
-import { botFormOf, botInput, botPatch, botProblem, EMPTY_BOT, type BotForm } from '../../src/state/bots'
+import {
+  assistantPatch,
+  botFormOf,
+  botInput,
+  botPatch,
+  botProblem,
+  EMPTY_BOT,
+  pickEngine,
+  type BotForm,
+} from '../../src/state/bots'
+import { assistantBot } from '../../src/state/views'
 import { BOT_SWATCHES, Group, RemoveCard, saveProblem } from '../../src/ui/bot-forms'
 import { Check, Choice, Field, Swatches } from '../../src/ui/field'
 import { Button, Card, Note, Screen, Waiting } from '../../src/ui/parts'
@@ -15,21 +25,27 @@ import { SIZES } from '../../src/ui/tokens'
 const NEW = 'new'
 const AGENTS: Record<string, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' }
 
-/** Bot 하나를 고치거나(id) 새로 만든다(new). */
+/** Bot 하나를 고치거나(id) 새로 만든다(new). 비서(assistant)는 지우지 못하는 대신 새 대화로 시작할 수 있다. */
 export default function Bot() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { lists, session, phase } = useConnection()
   const c = session.kind === 'paired' ? session.credentials : undefined
   const api = useMemo(() => (c ? teamsApi(fetch, c) : undefined), [c])
   const all = lists.teams
-  const member = id === NEW ? undefined : all?.members.find((m) => m.id === id)
+  const { bot: assistant } = id === ASSISTANT_ID ? assistantBot(lists) : {}
+  const member = id === NEW ? undefined : (assistant ?? all?.members.find((m) => m.id === id))
   // 화면을 연 뒤 컴퓨터에서 바뀐 것은 덮어쓰지 않게, 고친 칸만 보낸다.
   const [edited, setEdited] = useState<BotForm>()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const [removing, setRemoving] = useState(false)
+  const [rules, setRules] = useState(false)
 
-  const head = { back: true, linked: true, title: t(id === NEW ? 'bot.new' : 'bot.edit') }
+  const head = {
+    back: true,
+    linked: true,
+    title: t(id === NEW ? 'bot.new' : id === ASSISTANT_ID ? 'bot.editAssistant' : 'bot.edit'),
+  }
   if (!all)
     return (
       <Screen {...head}>
@@ -46,7 +62,7 @@ export default function Bot() {
   const form = edited ?? (member ? botFormOf(member, all.teams) : EMPTY_BOT)
   const set = <K extends keyof BotForm>(k: K, v: BotForm[K]) => setEdited({ ...form, [k]: v })
   const bad = botProblem(form)
-  const change = member ? botPatch(member, all.teams, form) : undefined
+  const change = member && !assistant ? botPatch(member, all.teams, form) : undefined
   const off = phase.kind !== 'connected' || busy || !api
 
   const run = async (work: () => Promise<unknown>) => {
@@ -63,6 +79,10 @@ export default function Bot() {
   }
   const save = () => {
     if (bad || !api) return
+    if (assistant) {
+      const patch = assistantPatch(assistant, form)
+      return patch ? void run(() => api.patchAssistant(patch)) : router.back()
+    }
     if (!member) return void run(() => api.createBot(botInput(form)))
     if (!change) return router.back()
     void run(() => api.patchBot(member.id, change))
@@ -74,12 +94,13 @@ export default function Bot() {
       <Screen {...head} subtitle={member.name}>
         <View style={{ gap: SIZES['space.4'], paddingTop: SIZES['space.2'] }}>
           <RemoveCard
-            title={t('bot.removeTitle', { name: member.name })}
-            body={t('bot.removeBody')}
+            title={assistant ? t('bot.renewTitle') : t('bot.removeTitle', { name: member.name })}
+            body={t(assistant ? 'bot.renewBody' : 'bot.removeBody')}
+            {...(assistant ? { confirm: t('bot.renew') } : {})}
             busy={busy}
             disabled={off}
             onCancel={() => setRemoving(false)}
-            onRemove={() => api && void run(() => api.removeBot(member.id))}
+            onRemove={() => api && void run(() => (assistant ? api.renewAssistant() : api.removeBot(member.id)))}
           />
           {!!problem && (
             <Text kind="support" color="need" accessibilityRole="alert" accessibilityLiveRegion="assertive">
@@ -126,7 +147,7 @@ export default function Bot() {
                 label={AGENTS[e] ?? e}
                 on={form.engine === e}
                 disabled={busy}
-                onPress={() => set('engine', e)}
+                onPress={() => setEdited(pickEngine(form, e, !!assistant))}
               />
             ))}
           </Card>
@@ -139,6 +160,16 @@ export default function Bot() {
           editable={!busy}
           onChangeText={(v) => set('model', v)}
         />
+        {assistant && (
+          <Field
+            label={t('bot.effort')}
+            hint={t('bot.effortHint')}
+            value={form.effort}
+            autoCapitalize="none"
+            editable={!busy}
+            onChangeText={(v) => set('effort', v)}
+          />
+        )}
         {(['tone', 'reporting', 'whenStuck'] as const).map((key) => (
           <Group key={key} label={t(`bot.${key}`)}>
             <Card accessibilityRole="radiogroup">
@@ -164,13 +195,23 @@ export default function Bot() {
         />
         <Field
           label={t('bot.instructions')}
-          hint={t('bot.instructionsHint')}
+          hint={t(assistant ? 'bot.assistantHint' : 'bot.instructionsHint')}
           value={form.instructions}
           multiline
           editable={!busy}
           onChangeText={(v) => set('instructions', v)}
         />
-        {all.teams.length > 0 && (
+        {assistant && (
+          <View style={{ gap: SIZES['space.2'] }}>
+            <Button label={t(rules ? 'bot.rulesHide' : 'bot.rules')} onPress={() => setRules(!rules)} />
+            {rules && (
+              <Text selectable kind="support" color="muted">
+                {ASSISTANT_RULES}
+              </Text>
+            )}
+          </View>
+        )}
+        {!assistant && all.teams.length > 0 && (
           <Group label={t('bot.teams')}>
             <Card>
               {all.teams.map((team, i) => (
@@ -204,7 +245,13 @@ export default function Bot() {
           </Text>
         )}
         <Button kind="primary" label={t('bot.save')} busy={busy} disabled={off || !!bad} onPress={save} />
-        {member && <Button label={t('bot.removeBot')} disabled={off} onPress={() => setRemoving(true)} />}
+        {member && (!assistant || all.assistant) && (
+          <Button
+            label={t(assistant ? 'bot.renew' : 'bot.removeBot')}
+            disabled={off}
+            onPress={() => setRemoving(true)}
+          />
+        )}
       </View>
     </Screen>
   )

@@ -8,6 +8,7 @@ import { roomRows } from '../../src/state/rooms'
 import { needsOf } from '../../src/state/spaces'
 import { botsView, spacesView, type BotRow, type Status } from '../../src/state/views'
 import { isOpen } from '../../src/state/layout'
+import { assistantName } from '../../src/ui/names'
 import { useColumns, useGo, useOpened, useShowTab } from '../../src/ui/columns'
 import { Icon, StatusShape } from '../../src/ui/icons'
 import { Face, JumpButton, Screen, sessionHref, SettingsButton, useSessionOpen, Waiting } from '../../src/ui/parts'
@@ -34,7 +35,7 @@ export default function Home() {
   // 한 Bot이 여러 팀에 있어도 한 줄만 보인다.
   const seen = new Set<string>()
   const people = [
-    ...(view.assistant ? [{ ...view.assistant, name: t('bots.assistant') }] : []),
+    ...(view.assistant ? [{ ...view.assistant, name: assistantName(lists) }] : []),
     ...view.sections.filter((s) => s.kind !== 'loose').flatMap((s) => s.rows),
   ].filter((r) => {
     const id = r.memberId ?? r.key
