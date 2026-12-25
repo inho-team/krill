@@ -17,6 +17,8 @@ import {
   type CreatedWorktree,
   type CreateWorktree,
   type AppPaired,
+  type ChannelAction,
+  type ChannelSnapshot,
   type ConflictFix,
   type DiscardableChange,
   type DiscardResult,
@@ -64,6 +66,8 @@ export class RequestFailed extends Error {
     readonly detail?: string,
     /** 서버가 준 오류 이름. outcome_unknown이면 처리됐는지 모른다. */
     readonly code?: string,
+    /** 서버가 답한 HTTP 상태. 닿지 않았으면 없다. */
+    readonly status?: number,
   ) {
     super(detail ?? reason)
   }
@@ -112,8 +116,8 @@ async function call(
     // 다른 서버나 중간 장비가 준 401에는 토큰을 지우지 않는다.
     if (r.status === 401 && error?.code === 'unauthorized') throw new RequestFailed('revoked')
     if (r.status === 403 && error?.code === 'forbidden') throw new RequestFailed('cloudflare', error.message)
-    if (typeof error?.code === 'string') throw new RequestFailed('refused', error.message, error.code)
-    throw new RequestFailed('unreachable')
+    if (typeof error?.code === 'string') throw new RequestFailed('refused', error.message, error.code, r.status)
+    throw new RequestFailed('unreachable', undefined, undefined, r.status)
   } catch (e) {
     throw e instanceof RequestFailed ? e : new RequestFailed('unreachable')
   } finally {
@@ -437,3 +441,36 @@ export function git(doFetch: Fetch, c: Credentials, at: FilePlace) {
   }
 }
 export type Git = ReturnType<typeof git>
+
+const isSnapshot = (v: unknown): v is ChannelSnapshot => {
+  const s = v as Partial<ChannelSnapshot> | null
+  return (
+    !!s &&
+    typeof s.revision === 'number' &&
+    [s.rooms, s.messages, s.runs, s.sessions].every((list) => Array.isArray(list))
+  )
+}
+
+/** 채널의 지금 상태. 바뀐 것이 없으면 null이고, 컴퓨터의 pitter가 채널을 모르면 unsupported다. */
+export async function channels(
+  doFetch: Fetch,
+  c: Credentials,
+  revision: number,
+): Promise<ChannelSnapshot | null | 'unsupported'> {
+  try {
+    const got = await call(doFetch, c.origin, `/api/v1/channels?revision=${revision}`, { token: c.token })
+    if (got === null) return null
+    if (!isSnapshot(got)) throw new RequestFailed('refused')
+    return got
+  } catch (e) {
+    if (e instanceof RequestFailed && e.status === 404) return 'unsupported'
+    throw e
+  }
+}
+
+/** 채널에 말을 올리거나 업무 절차를 고른다. 거절한 까닭은 detail에 있다. */
+export async function channelAct(doFetch: Fetch, c: Credentials, action: ChannelAction): Promise<ChannelSnapshot> {
+  const got = await call(doFetch, c.origin, '/api/v1/channels', { method: 'POST', token: c.token, body: action })
+  if (!isSnapshot(got)) throw new RequestFailed('refused')
+  return got
+}

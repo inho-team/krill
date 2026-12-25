@@ -8,11 +8,11 @@ import { Icon, type IconName } from '../../src/ui/icons'
 import { Text, useColors } from '../../src/ui/theme'
 import { SIZES } from '../../src/ui/tokens'
 
-const TABS: { name: string; key: 'bots' | 'spaces' | 'computers' | 'tickets'; icon: IconName }[] = [
-  { name: 'index', key: 'bots', icon: 'bots' },
-  { name: 'spaces', key: 'spaces', icon: 'branch' },
-  { name: 'computers', key: 'computers', icon: 'computer' },
-  { name: 'tickets', key: 'tickets', icon: 'ticket' },
+const TABS: { name: string; key: 'home' | 'dms' | 'activity' | 'more'; icon: IconName }[] = [
+  { name: 'index', key: 'home', icon: 'home' },
+  { name: 'dms', key: 'dms', icon: 'dm' },
+  { name: 'activity', key: 'activity', icon: 'bell' },
+  { name: 'more', key: 'more', icon: 'more' },
 ]
 
 /** 답이 필요한 세션 수. 기본 배지는 큰 글자에서 숫자가 잘려 직접 그린다. 크기는 고정하고 뜻은 탭 이름으로 읽어 준다. */
@@ -78,7 +78,7 @@ export default function TabsLayout() {
             tabBarIcon: ({ color }) => (
               <View>
                 <Icon name={icon} color={String(color)} />
-                {key === 'bots' && needs > 0 && <Badge count={needs} />}
+                {key === 'activity' && needs > 0 && <Badge count={needs} />}
               </View>
             ),
             // 탭 이름은 줄바꿈하지 않는다. 큰 글자에서도 한 줄에 들어갈 만큼만 키운다.
@@ -92,8 +92,8 @@ export default function TabsLayout() {
                 {t(`tab.${key}`)}
               </Text>
             ),
-            ...(key === 'bots' && needs > 0
-              ? { tabBarAccessibilityLabel: `${t('tab.bots')}, ${t('host.need', { n: needs })}` }
+            ...(key === 'activity' && needs > 0
+              ? { tabBarAccessibilityLabel: `${t('tab.activity')}, ${t('host.need', { n: needs })}` }
               : {}),
           }}
         />
