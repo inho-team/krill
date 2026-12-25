@@ -272,7 +272,7 @@ export abstract class BrowserSettings extends EventEmitter {
     return { ...page, ...look, ...(zoom === 100 ? {} : { zoom }) }
   }
 
-  resize(spaceId: string, size: { width: number; height: number }): void {
+  resize(spaceId: string, size: { width: number; height: number } | null): void {
     this.host().resize(spaceId, size)
   }
 

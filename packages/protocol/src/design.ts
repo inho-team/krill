@@ -123,7 +123,7 @@ export type CliDesignCheck = z.infer<typeof CliDesignCheck>
 
 export const CliDesignChecked = z.object({
   report: DesignReport,
-  /** 크기마다 찍은 화면(base64 PNG). */
-  shots: z.array(z.object({ size: z.string(), png: z.string() })),
+  /** 크기마다 찍은 화면(base64 PNG)과 실제로 열려 있던 주소. 로그인 화면으로 옮겨 갔는지 알 수 있다. */
+  shots: z.array(z.object({ size: z.string(), url: z.string(), png: z.string() })),
 })
 export type CliDesignChecked = z.infer<typeof CliDesignChecked>

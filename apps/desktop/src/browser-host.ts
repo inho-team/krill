@@ -1882,7 +1882,8 @@ export function createBrowserHost(opts: {
       }
     },
     resize: (spaceId, size) => {
-      sizes.set(spaceId, size)
+      if (size) sizes.set(spaceId, size)
+      else sizes.delete(spaceId)
       for (const p of pages.values())
         if (p.spaceId === spaceId && !p.placed && !p.view.webContents.isDestroyed()) fit(p)
     },

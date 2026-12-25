@@ -12,7 +12,7 @@ export type Comparison =
   | { differs: (keyof DesignConditions)[] }
   | { fixed: DesignGroup[]; left: (DesignGroup & { was: number })[]; added: DesignGroup[] }
 
-const sizeName = ({ width, height }: DesignSize) => `${width}x${height}`
+export const sizeName = ({ width, height }: DesignSize) => `${width}x${height}`
 
 /** 크기마다 잰 값을 판정해 같은 문제를 한 묶음으로 만든다. */
 export function report(all: Measured[], { rules, palette }: JudgeOptions): DesignReport {
@@ -73,10 +73,15 @@ const sameProblem = (a: DesignGroup, b: DesignGroup) => {
   return b.selectors.some((s) => known.has(s))
 }
 
+/** 서로 다른 조건의 이름. 하나라도 있으면 견줄 수 없다. */
+export const differing = (a: Partial<DesignConditions>, b: Partial<DesignConditions>): (keyof DesignConditions)[] =>
+  (['url', 'sizes', 'rules', 'palette'] as const).filter(
+    (k) => a[k] !== undefined && b[k] !== undefined && plain(a[k]) !== plain(b[k]),
+  )
+
 /** 고치기 전후를 견준다. 조건이 다르면 다른 항목만 알린다. */
 export function compare(before: DesignReport, after: DesignReport): Comparison {
-  const keys = ['url', 'sizes', 'rules', 'palette'] as const
-  const differs = keys.filter((k) => plain(before.conditions[k]) !== plain(after.conditions[k]))
+  const differs = differing(before.conditions, after.conditions)
   if (differs.length) return { differs }
   const left: (DesignGroup & { was: number })[] = []
   const added: DesignGroup[] = []

@@ -82,8 +82,8 @@ export interface BrowserHost {
   shot(pageId: string, rect: Rect): Promise<string>
   /** 공간을 조작하는 쪽을 바꾼다. 사용자면 Pitter 창에 놓을 수 있고, 에이전트나 원격이면 바로 창에서 뗀다. */
   control(spaceId: string, who: Operator): void
-  /** 원격 화면에 맞춘 페이지 크기. 조작하는 쪽이 바뀌면 원래대로 돌아간다. */
-  resize(spaceId: string, size: { width: number; height: number }): void
+  /** 원격 화면이나 UI 검사에 맞춘 페이지 크기. null이거나 조작하는 쪽이 바뀌면 원래대로 돌아간다. */
+  resize(spaceId: string, size: { width: number; height: number } | null): void
   /** 사용자가 조작하는 페이지의 경고 창을 사용자에게 묻는다. */
   message(pageId: string, d: { type: string; message: string }): Promise<boolean>
   /** 한 사이트의 쿠키와 localStorage만 다른 공간으로 복사하고 옮긴 수를 준다. */

@@ -46,6 +46,8 @@ import type { TeamsService } from '../teams/teams.js'
 import type { TicketsService } from '../teams/tickets.js'
 import { mountVideoCliRoutes } from '../video/video-routes.js'
 import type { VideoService } from '../video/video.js'
+import type { DesignChecks } from '../design/design-check.js'
+import { mountDesignCliRoutes } from '../design/design-routes.js'
 import { mountSceneCliRoutes, type SceneCli } from '../scenes/scene-routes.js'
 
 export const CLI_FILE = 'cli.json'
@@ -81,6 +83,7 @@ export type CliServices = {
   computer: ComputerControl
   video: VideoService
   scenes: SceneCli
+  design: DesignChecks
   /** 봇이 만든 도구. 부른 세션으로 봇을 찾는다. */
   tools?: { service: BotTools; botOf: BotOf }
 }
@@ -104,6 +107,7 @@ export function createCliRoutes(
     tools,
     video,
     scenes,
+    design,
   }: CliServices,
   auth: (token: string | undefined) => CliCaller | undefined,
 ): Hono {
@@ -143,6 +147,11 @@ export function createCliRoutes(
   cli.use('/video/*', async (c, next) => {
     if (!c.get('caller').local)
       return fail(c, 403, 'forbidden', '영상 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.')
+    await next()
+  })
+  cli.use('/design/*', async (c, next) => {
+    if (!c.get('caller').local)
+      return fail(c, 403, 'forbidden', 'UI 검사 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.')
     await next()
   })
   // 다른 기기의 장면은 다음 단계에서 연다.
@@ -321,6 +330,7 @@ export function createCliRoutes(
   mountComputerCliRoutes(cli as unknown as Hono, computer)
   mountVideoCliRoutes(cli as unknown as Hono, video)
   mountSceneCliRoutes(cli as unknown as Hono, scenes)
+  mountDesignCliRoutes(cli as unknown as Hono, design)
   cli.all('*', (c) => fail(c, 404, 'not_found', '모르는 명령 경로다.'))
   cli.onError((e, c) => {
     if (e instanceof LookupError) {

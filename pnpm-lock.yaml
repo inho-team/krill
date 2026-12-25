@@ -335,6 +335,9 @@ importers:
 
   packages/cli:
     dependencies:
+      '@pitter/design':
+        specifier: workspace:*
+        version: link:../design
       '@pitter/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -455,6 +458,9 @@ importers:
       '@pitter/daemon':
         specifier: workspace:*
         version: link:../daemon
+      '@pitter/design':
+        specifier: workspace:*
+        version: link:../design
       '@pitter/orca-client':
         specifier: workspace:*
         version: link:../orca-client

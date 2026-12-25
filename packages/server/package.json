@@ -16,6 +16,7 @@
     "@pitter/browser": "workspace:*",
     "@pitter/connections": "workspace:*",
     "@pitter/daemon": "workspace:*",
+    "@pitter/design": "workspace:*",
     "@pitter/orca-client": "workspace:*",
     "@pitter/protocol": "workspace:*",
     "@pitter/scene": "workspace:*",

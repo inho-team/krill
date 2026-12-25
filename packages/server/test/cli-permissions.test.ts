@@ -110,6 +110,7 @@ beforeEach(async () => {
       computer: {} as never,
       video: {} as never,
       scenes: {} as never,
+      design: {} as never,
     },
     (token) => (token === undefined ? undefined : callers[token]),
   )
@@ -240,4 +241,12 @@ test('3D 장면 명령은 앱이 있는 컴퓨터에서만 받는다', async () 
         status: 403,
         message: '3D 장면 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.',
       })
+})
+
+test('UI 검사 명령은 앱이 있는 컴퓨터에서만 받는다', async () => {
+  for (const by of ['kept', 'free'] as const)
+    expect(await call(by, 'POST', '/design/check', {})).toEqual({
+      status: 403,
+      message: 'UI 검사 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.',
+    })
 })
