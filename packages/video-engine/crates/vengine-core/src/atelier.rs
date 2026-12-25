@@ -631,7 +631,9 @@ impl ToneField {
 }
 
 mod brush;
+mod eyes;
 mod features;
+mod finish;
 mod hair;
 mod illustration;
 mod landscape;
@@ -641,3 +643,5 @@ mod print;
 #[cfg(test)]
 mod tests;
 mod texture;
+
+use finish::Underpaint;

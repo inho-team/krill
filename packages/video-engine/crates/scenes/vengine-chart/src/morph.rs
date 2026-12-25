@@ -4,7 +4,7 @@ mod steps;
 
 use bars::{bar, line};
 use parts::{diverge, share};
-pub(crate) use steps::{check, parse};
+pub(crate) use steps::{StepSpec, check, parse};
 
 use serde::Deserialize;
 use serde_json::Value;

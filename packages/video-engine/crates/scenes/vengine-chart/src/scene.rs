@@ -34,6 +34,12 @@ use crate::{
 };
 use vengine_core::draw::parse_hex;
 
+mod data;
+mod items;
+
+use data::{check_data, morph_states, ready_moves};
+use items::ItemCtx;
+
 /// 가로 격자에서 범례 하나라도 이 폭 비율을 넘으면 모두 기본 글자 크기를 쓴다.
 const MAX_WAFFLE_LEGEND_WIDTH_RATIO: f32 = 0.35;
 
@@ -339,7 +345,7 @@ impl SceneRenderer for ChartScene {
         let mut morph_ready = None;
         let mut diverge_k = 1.0;
 
-        let mut items = Vec::new();
+        let mut items: Vec<Item> = Vec::new();
         let mut events = Vec::new();
         let mut drill = None;
         let mut zoom = None;
@@ -422,50 +428,7 @@ impl SceneRenderer for ChartScene {
                     (None, _) => std::mem::take(&mut body.data),
                 }
             };
-            if data.is_empty() {
-                return Err(Error::Scene(format!("{who}: data가 비어 있다")));
-            }
-            if let Some(m) = check_body(&body, &data).into_iter().next() {
-                return Err(Error::Scene(format!("{who}: {m}")));
-            }
-            for (i, d) in data.iter().enumerate() {
-                let signed_ok = matches!(kind, Kind::Diverge | Kind::Tiles) && d.value.is_finite();
-                if !signed_ok && (!d.value.is_finite() || d.value < 0.0) {
-                    return Err(Error::Scene(format!(
-                        "{who}: 항목 {i}({}): value는 0 이상의 숫자여야 한다",
-                        d.label
-                    )));
-                }
-            }
-            if let Some(m) = highlight_error(&body, &data) {
-                return Err(Error::Scene(format!("{who}: {m}")));
-            }
-            let seat_kind = matches!(kind, Kind::Hemicycle | Kind::Waffle);
-            if seat_kind {
-                let limit = if kind == Kind::Hemicycle {
-                    MAX_SEATS
-                } else {
-                    MAX_CELLS
-                };
-                for (i, d) in data.iter().enumerate() {
-                    if d.value.fract() != 0.0 {
-                        return Err(Error::Scene(format!(
-                            "{who}: 항목 {i}({}): {} value는 정수(좌석·칸 수)여야 한다",
-                            d.label, body.ty
-                        )));
-                    }
-                }
-                let total: f64 = data.iter().map(|d| d.value).sum();
-                if total < 1.0 || total > limit {
-                    return Err(Error::Scene(format!(
-                        "{who}: {} value 합계 {total}는 1..={limit} 범위여야 한다",
-                        body.ty
-                    )));
-                }
-                if body.cols == Some(0) {
-                    return Err(Error::Scene(format!("{who}: cols는 1 이상이어야 한다")));
-                }
-            }
+            check_data(&who, kind, &body, &data)?;
             let n = data.len();
             let reveal_at = reveal_times(&body.reveal, n, ctx, span.0, kind == Kind::Line, &who)?;
             labels_of = data.iter().map(|d| d.label.clone()).collect();
@@ -668,42 +631,15 @@ impl SceneRenderer for ChartScene {
                     unit: &body.unit,
                     dec,
                 };
-                let mut heads = state_heads.drain(..);
-                let (t0, s0) = heads.next().unwrap_or((None, None));
-                let mut states = vec![morph::Morph::state(
-                    f32::NEG_INFINITY,
-                    morph::entries(&ecx, &data, body.highlight.as_deref()),
-                    t0,
-                    s0,
-                )];
-                let mut hl = body.highlight.clone();
-                let mut prev = f32::NEG_INFINITY;
-                for (k, sp) in step_specs.iter().enumerate() {
-                    let at = ctx.timeline.resolve(&sp.at);
-                    if at <= prev {
-                        return Err(Error::Scene(format!(
-                            "{who}: steps[{k}].at이 앞 단계보다 빠르거나 같다(시간 순서로 쓴다)"
-                        )));
-                    }
-                    if at < prev + morph::MORPH {
-                        return Err(Error::Scene(format!(
-                            "{who}: steps[{k}].at은 앞 단계와 {}초 이상 떨어져야 한다(전환 시간)",
-                            morph::MORPH
-                        )));
-                    }
-                    prev = at;
-                    if sp.highlight.is_some() {
-                        hl = sp.highlight.clone();
-                    }
-                    let (tk, sk) = heads.next().unwrap_or((None, None));
-                    states.push(morph::Morph::state(
-                        at,
-                        morph::entries(&ecx, &sp.data, hl.as_deref()),
-                        tk,
-                        sk,
-                    ));
-                }
-                morph_ready = Some(morph::Morph::new(states, &ecx));
+                morph_ready = Some(morph_states(
+                    &ecx,
+                    &step_specs,
+                    std::mem::take(&mut state_heads),
+                    &data,
+                    body.highlight.clone(),
+                    ctx,
+                    &who,
+                )?);
             }
             let can_enlarge_legend = kind == Kind::Waffle
                 && !tight
@@ -718,355 +654,39 @@ impl SceneRenderer for ChartScene {
             } else {
                 LABEL_PX
             };
-            let mut plain = 0;
-            for (i, d) in data.into_iter().enumerate() {
-                let hl = body.highlight.as_deref() == Some(d.label.as_str());
-                if kind == Kind::Diverge {
-                    let fill = if d.value > 0.0 {
-                        up
-                    } else if d.value < 0.0 {
-                        down
-                    } else {
-                        c.muted
-                    };
-                    let (name_c, name_wt) = if hl {
-                        (c.highlight, Weight::Bold)
-                    } else {
-                        (c.ink, Weight::Medium)
-                    };
-                    items.push(Item {
-                        name: if tight {
-                            fit(
-                                &te,
-                                &d.label,
-                                LABEL_PX * s * dk,
-                                name_wt,
-                                name_c,
-                                plot_w * DIVERGE_NAME_TIGHT,
-                                1,
-                            )
-                        } else {
-                            layout(
-                                &te,
-                                &d.label,
-                                LABEL_PX * s * dk,
-                                name_wt,
-                                name_c,
-                                ctx.size.0 as f32 * 0.3,
-                            )
-                        },
-                        value_text: layout(
-                            &te,
-                            &signed_value(d.value, &body.unit, dec),
-                            LABEL_PX * s * dk,
-                            Weight::Bold,
-                            fill,
-                            1.0e6,
-                        ),
-                        legend: layout(&te, "", LABEL_PX * s, Weight::Medium, c.ink, 1.0e6),
-                        fill,
-                        empty: false,
-                        value: d.value,
-                        at: reveal_at[i],
-                        highlight: hl,
-                        label: false,
-                        change: None,
-                        icon: icon::Icon::Square,
-                    });
-                    continue;
-                }
-                let change = d.change.map(|v| {
-                    let cu = d
-                        .change_unit
-                        .as_deref()
-                        .or(body.change_unit.as_deref())
-                        .unwrap_or(if kind == Kind::Tiles { "%" } else { "" });
-                    let cdec = d
-                        .change_decimals
-                        .as_ref()
-                        .or(body.change_decimals.as_ref())
-                        .and_then(parse_decimals)
-                        .or(dec);
-                    let text = signed_value(v, cu, cdec);
-                    let zero = !text.starts_with('+') && !text.starts_with('\u{2212}');
-                    let color = if zero {
-                        c.muted
-                    } else if v > 0.0 {
-                        up
-                    } else {
-                        down
-                    };
-                    let text = match (body.arrows == Some(true), zero, v > 0.0) {
-                        (true, false, true) => format!("▲ {text}"),
-                        (true, false, false) => format!("▼ {text}"),
-                        _ => text,
-                    };
-                    let px = if kind == Kind::Tiles {
-                        TILE_CHANGE_PX
-                    } else {
-                        VALUE_PX
-                    } * s;
-                    layout(&te, &text, px, Weight::Bold, color, 1.0e6)
-                });
-                if kind == Kind::Tiles {
-                    let (name_c, name_wt) = if hl {
-                        (c.highlight, Weight::Bold)
-                    } else {
-                        (c.muted, Weight::Medium)
-                    };
-                    let value = format!("{}{}", format_value(d.value, dec, true), body.unit);
-                    items.push(Item {
-                        name: if tight {
-                            fit(
-                                &te,
-                                &d.label,
-                                TILE_LABEL_PX * s,
-                                name_wt,
-                                name_c,
-                                tile_inner_w,
-                                1,
-                            )
-                        } else {
-                            layout(
-                                &te,
-                                &d.label,
-                                TILE_LABEL_PX * s,
-                                name_wt,
-                                name_c,
-                                tile_inner_w,
-                            )
-                        },
-                        value_text: layout(
-                            &te,
-                            &value,
-                            TILE_VALUE_PX * s,
-                            Weight::ExtraBold,
-                            c.ink,
-                            1.0e6,
-                        ),
-                        legend: layout(
-                            &te,
-                            &value,
-                            TILE_VALUE_PX * s,
-                            Weight::ExtraBold,
-                            c.ink,
-                            1.0e6,
-                        ),
-                        fill: c.ink,
-                        empty: false,
-                        value: d.value,
-                        at: reveal_at[i],
-                        highlight: hl,
-                        label: false,
-                        change,
-                        icon: icon::Icon::Square,
-                    });
-                    continue;
-                }
-                let fill = match &d.color {
-                    Some(h) => parse_hex(h).ok_or_else(|| {
-                        Error::Scene(format!(
-                            "{who}: 항목 {i}({}): color \"{h}\"는 #RRGGBB여야 한다",
-                            d.label
-                        ))
-                    })?,
-                    None if hl => c.highlight,
-                    None if d.empty => c.muted,
-                    None => {
-                        plain += 1;
-                        if plain % 2 == 1 {
-                            c.muted
-                        } else {
-                            mix(c.muted, c.bg, 0.45)
-                        }
-                    }
-                };
-                let legend_text = format!("{} {}{}", d.label, fmt_num(d.value), body.unit);
-                let color = if hl { c.highlight } else { c.ink };
-                let name_color = if hl { c.highlight } else { c.muted };
-                let every = match (tight_every, &body.x_every, kind) {
-                    (Some(k), _, _) => k as f32,
-                    (None, Some(v), _) => v.as_u64().unwrap_or(1).max(1) as f32,
-                    (None, None, Kind::Line) => n.div_ceil(12).max(1) as f32,
-                    _ => 1.0,
-                };
-                let name_w = if kind == Kind::Table {
-                    ctx.size.0 as f32 * 0.5
-                } else {
-                    slot * 0.95 * every
-                };
-                let value_text = match dec {
-                    Some(_) => format!("{}{}", format_value(d.value, dec, true), body.unit),
-                    None => format!("{}{}", fmt_num(d.value), body.unit),
-                };
-                items.push(Item {
-                    name: {
-                        let nc = if kind == Kind::Table {
-                            color
-                        } else {
-                            name_color
-                        };
-                        match kind {
-                            Kind::Bar if tight => {
-                                fit_two(&te, &d.label, LABEL_PX * s, Weight::Medium, nc, name_w)
-                            }
-                            Kind::Line if tight => {
-                                fit(&te, &d.label, LABEL_PX * s, Weight::Medium, nc, name_w, 1)
-                            }
-                            Kind::Hemicycle | Kind::Waffle | Kind::Donut | Kind::Share if tight => {
-                                fit(
-                                    &te,
-                                    &d.label,
-                                    LABEL_PX * s,
-                                    Weight::Medium,
-                                    nc,
-                                    plot_w * 0.5,
-                                    1,
-                                )
-                            }
-                            _ => layout(&te, &d.label, LABEL_PX * s, Weight::Medium, nc, name_w),
-                        }
-                    },
-                    value_text: layout(&te, &value_text, VALUE_PX * s, Weight::Bold, color, 1.0e6),
-                    legend: if tight {
-                        let (max_w, lines) = if kind == Kind::Donut {
-                            (donut_label_w(&pg), 2)
-                        } else {
-                            (plot_w - 42.0 * s, 1)
-                        };
-                        fit(
-                            &te,
-                            &legend_text,
-                            LABEL_PX * s,
-                            Weight::Bold,
-                            if hl { c.highlight } else { c.ink },
-                            max_w,
-                            lines,
-                        )
-                    } else {
-                        layout(
-                            &te,
-                            &legend_text,
-                            legend_px * s,
-                            Weight::Bold,
-                            if hl { c.highlight } else { c.ink },
-                            1.0e6,
-                        )
-                    },
-                    fill,
-                    empty: d.empty,
-                    value: d.value,
-                    at: reveal_at[i],
-                    highlight: hl,
-                    label: match &labels {
-                        Labels::Last => hl,
-                        Labels::All => true,
-                        Labels::Pick(v) => hl || v.contains(&i),
-                    },
-                    change,
-                    icon: d
-                        .icon
-                        .as_deref()
-                        .or(body.icon.as_deref())
-                        .and_then(icon::Icon::parse)
-                        .unwrap_or(icon::Icon::Square),
-                });
-            }
+            let build = ItemCtx {
+                who: &who,
+                kind,
+                body: &body,
+                te: &te,
+                theme,
+                s,
+                floor,
+                tight,
+                size: ctx.size,
+                plot_w,
+                pg: &pg,
+                slot,
+                up,
+                down,
+                dec,
+                dk,
+                tile_inner_w,
+                tile_cell,
+                tight_every,
+                legend_px,
+                reveal_at: &reveal_at,
+                labels: &labels,
+            };
+            items = build.items(&data)?;
             if kind == Kind::Tiles {
-                let probe = TILE_VALUE_PX * s;
-                let widest = items
-                    .iter()
-                    .map(|it| it.value_text.width)
-                    .fold(1.0, f32::max);
-                let label_h = items.iter().map(|it| it.name.height).fold(0.0, f32::max);
-                let change_h = items
-                    .iter()
-                    .filter_map(|it| it.change.as_ref())
-                    .map(|l| l.height)
-                    .fold(0.0, f32::max);
-                let room_h =
-                    tile_cell.1 - 2.0 * TILE_PAD * s - label_h - change_h - 2.0 * TILE_LINE_GAP * s;
-                let height_ratio = items[0].value_text.height / probe.max(te.floor);
-                let px = probe
-                    .min(probe * tile_inner_w / widest)
-                    .min(room_h / height_ratio)
-                    .max(TILE_VALUE_MIN_PX * s);
-                for it in &mut items {
-                    let text = it.value_text.text().to_string();
-                    it.value_text = layout(&te, &text, px, Weight::ExtraBold, c.ink, 1.0e6);
-                }
-                if tight {
-                    let gap = TILE_LINE_GAP * s;
-                    let stack = |it: &Item, change: bool| {
-                        it.name.height
-                            + gap
-                            + it.value_text.height
-                            + if change {
-                                it.change.as_ref().map_or(0.0, |l| gap + l.height)
-                            } else {
-                                0.0
-                            }
-                    };
-                    if items.iter().any(|it| stack(it, true) > tile_cell.1) {
-                        for it in &mut items {
-                            it.change = None;
-                        }
-                    }
-                    let wide = items
-                        .iter()
-                        .map(|it| it.value_text.width)
-                        .fold(0.0, f32::max);
-                    if items.iter().any(|it| stack(it, false) > tile_cell.1) || wide > tile_cell.0 {
-                        return Err(Error::Scene(format!(
-                            "{who}: tiles {n}개를 이 캔버스({}×{})에 최소 글자 {floor:.0}px로 넣을 수 없다(타일 {:.0}×{:.0}px). 패널 수를 줄이거나 tiles를 나눈다",
-                            ctx.size.0, ctx.size.1, tile_cell.0, tile_cell.1
-                        )));
-                    }
-                }
+                build.fit_tiles(&mut items)?;
             }
             if let Some(mv) = self.scene.body.get("moves") {
-                let parsed = crate::moves::parse(mv, &groups)
-                    .map_err(|e| Error::Scene(format!("{who}: {}", e.join(", "))))?;
-                for (i, p) in parsed.into_iter().enumerate() {
-                    let at = ctx.timeline.resolve(&p.at);
-                    let shown = items[p.from].at + crate::SWEEP + crate::POP;
-                    if !body.reveal.is_empty() && at + 1e-3 < shown {
-                        return Err(Error::Scene(format!(
-                            "{who}: moves[{i}]: at {at:.2}초가 출발 무리 \"{}\"가 다 나타나는 {shown:.2}초보다 이르다",
-                            groups[p.from].label
-                        )));
-                    }
-                    moves.push(crate::moves::MoveReady {
-                        from: p.from,
-                        from_off: p.from_off,
-                        n: p.n,
-                        slot_off: p.slot_off,
-                        to: p.to,
-                        at,
-                        dur: p.dur,
-                    });
-                }
+                moves = ready_moves(mv, &groups, &items, &body, ctx, &who)?;
             }
             if kind == Kind::Table && tight {
-                let change_w = items
-                    .iter()
-                    .filter_map(|it| it.change.as_ref())
-                    .map(|l| l.width)
-                    .fold(-1.0, f32::max);
-                let value_right = if change_w >= 0.0 {
-                    pg.x1 - change_w - 56.0 * s
-                } else {
-                    pg.x1
-                };
-                let value_w = items
-                    .iter()
-                    .map(|it| it.value_text.width)
-                    .fold(0.0, f32::max);
-                let name_w = (value_right - value_w - 32.0 * s - pg.x0).max(floor * 2.0);
-                for (it, label) in items.iter_mut().zip(&labels_of) {
-                    let color = if it.highlight { c.highlight } else { c.ink };
-                    it.name = fit(&te, label, LABEL_PX * s, Weight::Medium, color, name_w, 1);
-                }
+                build.fit_table_names(&mut items, &labels_of);
             }
         }
         let (seats, seat_r) = if kind == Kind::Hemicycle {
