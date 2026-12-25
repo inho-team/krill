@@ -94,5 +94,22 @@ export function read<T>(path: string, shape: z.ZodType<T>): T | undefined {
 
 export function save(path: string, value: unknown): void {
   writeFileSync(`${path}.tmp`, JSON.stringify(value), { mode: 0o600 })
-  renameSync(`${path}.tmp`, path)
+  replaceFile(`${path}.tmp`, path)
+}
+
+const BUSY = ['EPERM', 'EACCES', 'EBUSY']
+
+/**
+ * 파일을 바꿔 쓴다. Windows는 데몬과 명령 가운데 한쪽이 파일을 읽는 동안 이름 바꾸기를 거절한다.
+ * 읽기는 곧 끝나므로 1초까지 다시 해 본다.
+ */
+export function replaceFile(from: string, to: string, rename: typeof renameSync = renameSync): void {
+  for (let left = 50; ; left--) {
+    try {
+      return rename(from, to)
+    } catch (e) {
+      if (left === 0 || !BUSY.includes((e as NodeJS.ErrnoException).code ?? '')) throw e
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
+    }
+  }
 }

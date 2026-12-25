@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { Clients } from '../src/clients.js'
+import { Clients, replaceFile } from '../src/clients.js'
 import { testDir, win } from './helpers.js'
 
 function open(onFinished: (fn: () => Promise<void>) => void, now?: () => number) {
@@ -62,4 +62,20 @@ test('깨진 목록을 빈 목록으로 여겨 덮어쓰지 않는다', ({ onTes
   expect(() => clients.claim(code)).toThrow('clients.json')
   expect(readFileSync(join(dir, 'clients.json'), 'utf8')).toBe('{깨짐')
   expect(existsSync(join(dir, 'code.json'))).toBe(true)
+})
+
+test('다른 프로세스가 읽는 동안 거절당하면 다시 바꿔 쓰고, 다른 오류는 바로 올린다', () => {
+  const refuse = (code: string) => Object.assign(new Error(code), { code })
+  let calls = 0
+  replaceFile('a', 'b', () => {
+    if (++calls < 3) throw refuse('EPERM')
+  })
+  expect(calls).toBe(3)
+  expect(() =>
+    replaceFile('a', 'b', () => {
+      calls++
+      throw refuse('ENOENT')
+    }),
+  ).toThrow('ENOENT')
+  expect(calls).toBe(4)
 })
