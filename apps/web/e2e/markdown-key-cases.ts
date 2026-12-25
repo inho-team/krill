@@ -47,6 +47,24 @@ export function registerMarkdownKeys() {
     await input.press('Shift+Tab')
     await expect(input).toHaveValue('- 첫째\n- 둘째')
   })
+  test('목록 안에서 @ 메뉴가 열려 있으면 고르기가 먼저이고, 닫히면 목록 편집으로 돌아온다', async ({ page }) => {
+    await page.goto('/?mock=1&lang=en&chat=work')
+    await openMember(page, 1440)
+    const input = page.locator('[data-composer] textarea')
+    const options = page.getByRole('listbox', { name: 'Teams, agents and files' }).getByRole('option')
+    const picked = '- 첫째\n- @docs/install/mac-mini.md '
+    for (const key of ['Enter', 'Tab']) {
+      await input.fill('- 첫째\n- @mac-mini')
+      await expect(options).toHaveCount(1)
+      await input.press(key)
+      await expect(input).toHaveValue(picked)
+      await expect(options).toHaveCount(0)
+      await input.press('Shift+Enter')
+      await expect(input).toHaveValue(picked + '\n- ')
+      await input.press('Tab')
+      await expect(input).toHaveValue(picked + '\n  - ')
+    }
+  })
   test('여러 코드 줄을 들여쓴 뒤 선택 영역을 유지하고 지정한 전송 키를 우선한다', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=work')
     await openMember(page, 1440)
