@@ -135,14 +135,14 @@ export type BrowserScreenHandlers = {
 }
 export type BrowserScreenConnection = { send(m: BrowserScreenInput): void; close(): void }
 
-/** 화면이 krill 서버와 주고받는 길. 화면은 orca 형식을 모른다. */
+/** 화면이 Pitter 서버와 주고받는 길. 화면은 orca 형식을 모른다. */
 export interface PitterClient {
   listHosts(): Promise<HostSummary[]>
   tree(hostId: string): Promise<TreeRepo[]>
   addHost(name: string, pairingCode: string): Promise<HostSummary>
   addLocalHost(name: string): Promise<HostSummary>
   removeHost(id: string): Promise<void>
-  /** 기기에 krill 데몬을 붙이고 뗀다. */
+  /** 기기에 Pitter 데몬을 붙이고 뗀다. */
   daemon: {
     link(hostId: string, code: string): Promise<void>
     unlink(hostId: string): Promise<void>
@@ -170,7 +170,7 @@ export interface PitterClient {
     passkey(a: PasskeyAssertion): Promise<void>
     registerPasskey(c: PasskeyCreated): Promise<void>
   }
-  /** krill 명령을 쓰는 다른 기기. quiet면 잠겨 있어도 묻지 않는다(되풀이해 읽을 때). */
+  /** pitter 명령을 쓰는 다른 기기. quiet면 잠겨 있어도 묻지 않는다(되풀이해 읽을 때). */
   cliDevices: {
     list(opts?: { quiet?: boolean }): Promise<CliDevice[]>
     /** 그 기기에서 실행할 설치 명령을 만든다. */
@@ -306,7 +306,7 @@ export interface PitterClient {
     finish(hostId: string, id: string): Promise<{ text: string }>
     cancel(hostId: string, id: string): Promise<void>
   }
-  /** krill 설정(로컬 화면과 폰이 함께 쓴다). */
+  /** Pitter 설정(로컬 화면과 폰이 함께 쓴다). */
   settings: {
     get(): Promise<PitterSettings>
     patch(p: SettingsPatch): Promise<PitterSettings>
@@ -398,7 +398,7 @@ export class ApiFailure extends Error {
   }
 }
 
-/** krill 서버에 닿지 못했다(네트워크 끊김, Tailscale 너머 krill 꺼짐 등). 등록 문제와 구분한다. */
+/** Pitter 서버에 닿지 못했다(네트워크 끊김, Tailscale 너머 Pitter 꺼짐 등). 등록 문제와 구분한다. */
 export class ServerUnreachable extends Error {}
 
 declare global {
@@ -419,7 +419,7 @@ declare global {
       }
       /** 잠자기 막기(데스크톱 앱만). */
       caffeinate?: { get(): Promise<AwakeState>; set(s: AwakeSetting): Promise<AwakeState> }
-      /** 원격 데스크톱(Windows): 맥북 krill에 붙은 창. */
+      /** 원격 데스크톱(Windows): 맥북 Pitter에 붙은 창. */
       remote?: boolean
       /** OS 알림(원격 데스크톱만). 창이 앞에 있으면 띄우지 않는다. */
       notify?(title: string, body: string, tag: string): void

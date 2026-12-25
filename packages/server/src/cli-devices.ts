@@ -15,7 +15,7 @@ type Saved = z.infer<typeof Saved>
 const hash = (token: string) => createHash('sha256').update(token).digest('hex')
 
 /**
- * krill 명령을 쓰도록 등록한 다른 기기(설계: krill-cli-remote). 기기 하나에 등록 하나이고 토큰은 해시만 저장한다.
+ * pitter 명령을 쓰도록 등록한 다른 기기(설계: krill-cli-remote). 기기 하나에 등록 하나이고 토큰은 해시만 저장한다.
  * 등록이 바뀌면 'changed', 쓰던 토큰이 끊기면 'revoked'(기기 ID)를 낸다.
  */
 export class CliDevices extends EventEmitter {
@@ -83,7 +83,7 @@ export class CliDevices extends EventEmitter {
     return this.codes.live || this.saved().length > 0
   }
 
-  /** krill에서 지운 기기의 등록을 없앤다. 연결 목록은 켜고 끌 때 비어 있으므로 저장된 기기로 따진다. */
+  /** Pitter에서 지운 기기의 등록을 없앤다. 연결 목록은 켜고 끌 때 비어 있으므로 저장된 기기로 따진다. */
   private prune(): void {
     const known = new Set(this.store.listHosts().map((h) => h.id))
     this.codes.drop((h) => !known.has(h))

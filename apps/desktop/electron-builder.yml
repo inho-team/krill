@@ -1,5 +1,5 @@
-# krill 데스크톱 설치본. macOS 서명은 묶은 뒤 scripts/sign-local.sh가 한다(package.json의 dist).
-# Windows는 맥북 krill에 붙는 원격 창이다(서명 없음, dist:win).
+# Pitter 데스크톱 설치본. macOS 서명은 묶은 뒤 scripts/sign-local.sh가 한다(package.json의 dist).
+# Windows는 맥북 Pitter에 붙는 원격 창이다(서명 없음, dist:win).
 appId: dev.pitter.desktop
 productName: Pitter
 directories:
@@ -23,7 +23,7 @@ extraResources:
     to: scrcpy/NOTICE.md
 mac:
   target: dir
-  # krill 명령과 데몬 파일은 서버를 품은 맥 앱에만 넣는다(Windows는 원격 창).
+  # pitter 명령과 데몬 파일은 서버를 품은 맥 앱에만 넣는다(Windows는 원격 창).
   extraResources:
     - from: out/cli
       to: cli

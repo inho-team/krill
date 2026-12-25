@@ -102,7 +102,7 @@ export type PitterServerOptions = {
   log?: (line: string) => void
   /** 외부 전용 로컬 포트(기본 47801, 0이면 빈 포트). */
   externalPort?: number
-  /** 다른 기기의 krill 명령이 들어오는 로컬 포트(기본 47803, 0이면 빈 포트). */
+  /** 다른 기기의 pitter 명령이 들어오는 로컬 포트(기본 47803, 0이면 빈 포트). */
   cliPort?: number
   /** 그 문을 열지 못했을 때 다시 해 보는 간격(기본 30초). */
   cliRetryMs?: number
@@ -134,7 +134,7 @@ export type PitterServerOptions = {
   usagePollMs?: number
   /** 브라우저 페이지를 띄우는 쪽(Electron main). 없으면 브라우저를 쓸 수 없다. */
   browser?: BrowserHost
-  /** 이 앱에 든 krill 데몬 파일. 연결한 데몬이 이것과 다르면 업데이트를 권한다. */
+  /** 이 앱에 든 Pitter 데몬 파일. 연결한 데몬이 이것과 다르면 업데이트를 권한다. */
   daemonFile?: string
 }
 
@@ -146,7 +146,7 @@ export type PitterServer = {
   close(): Promise<void>
 }
 
-/** orca가 krill 서버를 한 기기(데스크톱 클라이언트)로 본다. */
+/** orca가 Pitter 서버를 한 기기(데스크톱 클라이언트)로 본다. */
 export const PITTER_CLIENT_ID = 'krill-desktop'
 
 /** 폰 크기 설정(설계 6.4). 기본은 폰이 떠나고 5분 뒤 복원. */
@@ -356,7 +356,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     log,
     ...(opts.scrcpyJarPath ? { scrcpyJarPath: opts.scrcpyJarPath } : {}),
   })
-  // 폰 크기로 바뀌거나 돌아올 때, 같은 krill 터미널을 보던 화면을 새 크기로 다시 그린다.
+  // 폰 크기로 바뀌거나 돌아올 때, 같은 Pitter 터미널을 보던 화면을 새 크기로 다시 그린다.
   phoneFit.on('fit', ({ hostId, terminalId }: FitEvent) => {
     if (isDaemonTerminal(terminalId)) void relay.refresh(hostId, terminalId).catch(() => undefined)
   })
@@ -530,7 +530,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
       await agents.send(hostId, sessionId, text, images)
     },
   })
-  // krill 명령은 화면과 다른 토큰을 쓴다. 정적 파일 처리보다 먼저 붙인다.
+  // pitter 명령은 화면과 다른 토큰을 쓴다. 정적 파일 처리보다 먼저 붙인다.
   const cliToken = randomBytes(32).toString('hex')
   const messages = new CliMessages(hosts, lookup, deps, log)
   const cliTerminals = new CliTerminals(hosts, lookup, deps, store, log)
@@ -614,7 +614,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     writeCliConnection(opts.dataDir, { v: 1, url: `http://127.0.0.1:${port}`, token: cliToken })
   } catch (e) {
     // 명령만 못 쓸 뿐 앱은 계속 켠다.
-    log(`krill 명령 접속 정보를 쓰지 못했다: ${(e as NodeJS.ErrnoException).code ?? '알 수 없는 오류'}`)
+    log(`pitter 명령 접속 정보를 쓰지 못했다: ${(e as NodeJS.ErrnoException).code ?? '알 수 없는 오류'}`)
   }
   hosts.start()
   taskWatch.start()

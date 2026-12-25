@@ -101,7 +101,7 @@ export type DeviceTab = {
   id: string
   kind: 'device'
   hostId: string
-  /** krill 기기 id `<platform>:<orca 기기 id>`. */
+  /** Pitter 기기 id `<platform>:<orca 기기 id>`. */
   deviceId: string
   title: string
   platform: 'ios' | 'android'
@@ -172,10 +172,10 @@ export type PitterState = {
   fits: Record<string, PaneFit>
   /** 출력이 빠진 터미널. 사용자가 알림을 닫으면 탭을 닫을 때까지 'dismissed'로 둔다. */
   gaps: Record<string, 'shown' | 'dismissed'>
-  /** 팀·팀원(krill 고유 상태, teams.changed). */
+  /** 팀·팀원(Pitter 고유 상태, teams.changed). */
   teams: Team[]
   members: Member[]
-  /** 티켓(krill 고유 상태, tickets.changed). */
+  /** 티켓(Pitter 고유 상태, tickets.changed). */
   tickets: Ticket[]
   /** 비교 화면의 줄 메모(notes.changed). */
   notes: ReviewNote[]
@@ -823,7 +823,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     /** 출력이 빠졌다는 알림을 이 탭에서 닫는다. */
     dismissGap: (ref: Pick<Pane, 'hostId' | 'terminalId'>) =>
       set({ gaps: { ...state.gaps, [paneKey(ref)]: 'dismissed' } }),
-    /** 탭을 닫으면 krill 화면에서만 빠진다(orca 터미널은 그대로). 붙어 있던 칸은 detach만 보낸다. */
+    /** 탭을 닫으면 Pitter 화면에서만 빠진다(orca 터미널은 그대로). 붙어 있던 칸은 detach만 보낸다. */
     closeTab: (tabId: string) => {
       const closing = state.tabs.find((t) => t.id === tabId)
       if (closing?.kind === 'terminal') {
@@ -1408,7 +1408,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
 
 export type PitterStore = ReturnType<typeof createPitterStore>
 
-/** 고를 수 있는 워크트리. krill 터미널 묶음은 폴더일 뿐이라 Git도 새 터미널도 쓸 수 없다. */
+/** 고를 수 있는 워크트리. Pitter 터미널 묶음은 폴더일 뿐이라 Git도 새 터미널도 쓸 수 없다. */
 export function worktreeOptions(hosts: PitterState['hosts'], trees: PitterState['trees']) {
   return hosts.flatMap((host) =>
     (trees[host.id] ?? [])

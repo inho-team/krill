@@ -103,7 +103,7 @@ test('+ 메뉴를 열면 정지 화면으로 바뀌고 닫으면 돌아온다', 
   await expect.poll(() => win.locator('[data-still]').count()).toBe(0)
 })
 
-test('느린 페이지도 바로 주소와 읽는 중을 보이고, ⌘R은 krill 화면을 건드리지 않는다', async () => {
+test('느린 페이지도 바로 주소와 읽는 중을 보이고, ⌘R은 Pitter 화면을 건드리지 않는다', async () => {
   await win.evaluate(() => ((window as unknown as { mark: number }).mark = 1))
   await command(/New Browser Tab|새 브라우저 탭/)
   await expect.poll(() => address().inputValue()).toBe('')
@@ -112,7 +112,7 @@ test('느린 페이지도 바로 주소와 읽는 중을 보이고, ⌘R은 kril
   await expect.poll(() => win.locator('[data-active-pane] [aria-busy=true]').count(), { timeout: 1000 }).toBe(1)
   expect(await win.locator('[data-active-pane] form input').inputValue()).toBe(`${site.url}/slow`)
   await expect.poll(async () => (await placed()).map((p) => p.title), { timeout: 5000 }).toEqual(['slow'])
-  // 초점이 krill 화면에 있어도 보던 페이지만 다시 읽는다.
+  // 초점이 Pitter 화면에 있어도 보던 페이지만 다시 읽는다.
   await command(/^(Reload|새로고침)$/)
   await expect.poll(() => site.hits.filter((h) => h === '/slow').length).toBe(2)
   expect(await win.evaluate(() => (window as unknown as { mark?: number }).mark)).toBe(1)

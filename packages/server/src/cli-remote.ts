@@ -47,7 +47,7 @@ export type CliRemoteOptions = {
 }
 
 /**
- * 다른 기기의 krill 명령이 들어오는 문(설계: krill-cli-remote). 명령 경로와 설치 파일만 있고 화면은 없다.
+ * 다른 기기의 pitter 명령이 들어오는 문(설계: krill-cli-remote). 명령 경로와 설치 파일만 있고 화면은 없다.
  * 등록이나 살아 있는 코드가 있을 때만 127.0.0.1의 전용 포트를 열고 tailscale serve로 테일넷에 내보낸다.
  */
 export class CliRemote {

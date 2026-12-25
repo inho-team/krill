@@ -48,7 +48,7 @@ export function only<T extends At>(found: T[], what: string): T {
 
 const order = (s: CliSession) => CLI_SESSION_STATUSES.indexOf(s.status)
 
-/** krill 명령의 조회. 여러 기기를 함께 읽고, 읽지 못한 기기를 결과와 같이 알린다. */
+/** pitter 명령의 조회. 여러 기기를 함께 읽고, 읽지 못한 기기를 결과와 같이 알린다. */
 export class CliLookup {
   constructor(
     private readonly service: HostsService,

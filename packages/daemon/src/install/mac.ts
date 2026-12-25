@@ -129,7 +129,7 @@ export async function installMac(o: {
   const { root, dataDir } = at
   const files = readPack(from, REQUIRED, BUNDLE)
   const foreign = [...LABELS.map(at.plist), at.app].find((path) => existsSync(path) && !isOurs(path))
-  if (foreign) throw new Error(`krill이 만들지 않은 것이 있어 설치하지 않는다: ${foreign}`)
+  if (foreign) throw new Error(`Pitter가 만들지 않은 것이 있어 설치하지 않는다: ${foreign}`)
 
   for (const dir of [root, dataDir]) {
     mkdirSync(dir, { recursive: true, mode: 0o700 })
@@ -191,7 +191,7 @@ export async function uninstallMac(o: { home: string; exec: Exec; log?: Log; unl
   refuseSelf(root)
   const ours = (path: string) => {
     if (!existsSync(path) || isOurs(path)) return true
-    log(`krill이 만든 것이 아니라서 그대로 둔다: ${path}`)
+    log(`Pitter가 만든 것이 아니라서 그대로 둔다: ${path}`)
     return false
   }
   const labels = LABELS.filter((label) => ours(at.plist(label)))

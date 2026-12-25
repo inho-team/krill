@@ -47,7 +47,7 @@ beforeEach(async () => {
     readAgent: async () => ({ kind: 'chat', entries: [], limited: false }),
   })
   ids = t.ids
-  // 두 기기의 터미널을 모두 krill이 만든 것으로 둔다. 막는 이유가 '만들지 않아서'가 아니게 한다.
+  // 두 기기의 터미널을 모두 Pitter가 만든 것으로 둔다. 막는 이유가 '만들지 않아서'가 아니게 한다.
   for (const [i, n] of ['mac', 'mini'].entries())
     t.store.cliTerminals.save(n, { requestId: n, hostId: ids[i]!, handle: `t-${n}`, digest: 'x' }, 1)
   const teams = new TeamsService(t.store)

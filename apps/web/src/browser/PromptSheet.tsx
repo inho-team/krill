@@ -23,7 +23,7 @@ export function PromptSheet({
   onAnswer,
 }: {
   prompt: BrowserPrompt
-  /** 물은 페이지. krill이 묻는 것으로 보이지 않게 함께 보인다. */
+  /** 물은 페이지. Pitter가 묻는 것으로 보이지 않게 함께 보인다. */
   host: string
   onAnswer(value: Answer): void
 }) {

@@ -1,4 +1,4 @@
-// krill 데몬이 launchd로 띄우는 화면 앱. 데몬의 소켓에 붙어 화면을 보내고 입력을 넣는다.
+// Pitter 데몬이 launchd로 띄우는 화면 앱. 데몬의 소켓에 붙어 화면을 보내고 입력을 넣는다.
 // 포트를 열지 않고, 소켓이 닫히면 눌린 키를 떼고 끝난다. 다시 띄우는 일은 데몬이 한다.
 import AppKit
 import IOKit.pwr_mgt

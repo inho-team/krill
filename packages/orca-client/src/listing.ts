@@ -229,7 +229,7 @@ const ResizeShape = z
 
 /**
  * 폰 크기로 줄이거나(`mobile-fit`) 되돌린다(`restore`). orca는 페어링한 기기 단위로 폰 크기를 들고 있어
- * clientId는 페어링이 없을 때만 쓰인다(krill 서버는 페어링 하나).
+ * clientId는 페어링이 없을 때만 쓰인다(Pitter 서버는 페어링 하나).
  */
 export async function resizeForClient(
   conn: OrcaConnection,

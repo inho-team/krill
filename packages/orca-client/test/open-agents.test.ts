@@ -3,7 +3,7 @@ import { UnexpectedOrcaResponse } from '../src/expect-shape.js'
 import { parseAgentPlaces, parseAgentRoot, parseOpenAgents } from '../src/open-agents.js'
 import { openAgentRow, openAgentsFixture } from './fixtures/open-agents.js'
 
-test('agent.list를 krill 세션으로 바꾼다', () => {
+test('agent.list를 Pitter 세션으로 바꾼다', () => {
   const { agents, truncated } = parseOpenAgents(openAgentsFixture)
   expect(truncated).toBe(false)
   expect(agents.map((a) => a.status)).toEqual(['working', 'attention', 'attention', 'idle', 'idle'])

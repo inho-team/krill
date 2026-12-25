@@ -24,7 +24,7 @@ export type WorkflowOwners = {
 }
 
 /**
- * 워크플로우와 실행 기록(krill 고유 상태). 팀과 팀원마다 기본 그래프와 별도 업무 프로세스를 보관한다.
+ * 워크플로우와 실행 기록(Pitter 고유 상태). 팀과 팀원마다 기본 그래프와 별도 업무 프로세스를 보관한다.
  * 바뀔 때마다 'workflows'로 스냅샷을 알린다.
  */
 export class WorkflowsService extends EventEmitter {

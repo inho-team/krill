@@ -28,7 +28,7 @@ export function verdictOf(answer: string): Verdict | undefined {
     .filter(Boolean)
     .at(-1)
     ?.replace(/\.$/, '')
-  // 이름을 바꾸기 전에 맡긴 일은 krill로 답한다.
+  // 이름을 바꾸기 전에 맡긴 일은 Pitter로 답한다.
   return (Object.keys(VERDICTS) as Verdict[]).find((v) =>
     ['pitter', 'krill'].some((name) => last === `${name}: ${VERDICTS[v]}`),
   )

@@ -211,7 +211,7 @@ test('적다 만 주소는 초점을 잃으면 지금 페이지의 주소로 돌
   expect(address().value).toBe('https://example.com/a')
 })
 
-test('⌘R은 보던 브라우저 탭만 다시 읽고, 다른 탭이면 krill 화면을 다시 읽는다', async () => {
+test('⌘R은 보던 브라우저 탭만 다시 읽고, 다른 탭이면 Pitter 화면을 다시 읽는다', async () => {
   const t = await rig()
   const app = vi.fn()
   reloadActive(t.store, app)

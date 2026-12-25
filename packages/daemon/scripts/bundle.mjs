@@ -24,7 +24,7 @@ const bundle = (outdir, entryPoints, first = '', more = {}) =>
     ...more,
   })
 
-/** 묶음에 든 krill 소스를 마지막으로 바꾼 커밋의 시각(초). git으로 알 수 없으면 undefined. */
+/** 묶음에 든 Pitter 소스를 마지막으로 바꾼 커밋의 시각(초). git으로 알 수 없으면 undefined. */
 function lastChange({ inputs }) {
   const files = Object.keys(inputs).filter((path) => !path.includes('node_modules/'))
   try {

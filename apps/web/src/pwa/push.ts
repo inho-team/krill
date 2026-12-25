@@ -75,7 +75,7 @@ export async function enablePush(env: PushEnv, api: PushApi, lang: 'en' | 'ko'):
   const { publicKey } = await api.status()
   const key = keyBytes(publicKey)
   let sub = await env.getSubscription()
-  // 맥의 krill 데이터를 지워 VAPID 키가 바뀌었으면 옛 구독은 푸시 서비스가 거절한다. 지우고 새로.
+  // 맥의 Pitter 데이터를 지워 VAPID 키가 바뀌었으면 옛 구독은 푸시 서비스가 거절한다. 지우고 새로.
   if (sub && !sameKey(sub.options?.applicationServerKey, key)) {
     await sub.unsubscribe()
     sub = null

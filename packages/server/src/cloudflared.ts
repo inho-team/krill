@@ -67,7 +67,7 @@ export function createCloudflared(opts: {
   pollMs?: number
   /** 다시 띄우기 간격(밀리초). 마지막 값에서 멈춘다. */
   backoffMs?: number[]
-  /** 띄운 cloudflared의 pid를 적어 두는 파일. krill이 죽은 뒤 다음 실행이 고아를 끝낸다. */
+  /** 띄운 cloudflared의 pid를 적어 두는 파일. Pitter가 죽은 뒤 다음 실행이 고아를 끝낸다. */
   pidFile?: string
 }): Cloudflared {
   const pollMs = opts.pollMs ?? 2000
