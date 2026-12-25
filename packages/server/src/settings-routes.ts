@@ -20,7 +20,7 @@ import {
 } from '@pitter/protocol'
 import type { Hono } from 'hono'
 import type { HostsService } from './hosts-service.js'
-import { toApiError } from './http.js'
+import { toApiError } from './shared/http.js'
 
 export type SettingsStore = {
   getSetting<T>(key: string, fallback: T): T

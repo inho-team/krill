@@ -56,7 +56,7 @@ test('화면에 보이는 이름과 키체인을 정하는 이름이 모두 Pitt
   expect(names).toEqual(['Pitter', 'Pitter'])
 })
 
-test('창 맨 위는 제목 줄이 아니라 krill 화면이다', async () => {
+test('창 맨 위는 제목 줄이 아니라 Pitter 화면이다', async () => {
   await expectNoTitleBar(await app.firstWindow(), [
     '.titlebar-left img',
     '.rail button',

@@ -87,7 +87,28 @@ test('git이 무시하는 파일은 따로 알려 준다', { timeout: 90_000 }, 
   await poll(async () => (await atRiskFiles(conn, id)).paths).toEqual(expect.arrayContaining(['.env']))
   expect(await atRiskFiles(conn, id)).toMatchObject({ count: 2, complete: true })
   expect((await orcaGit.status(conn, id)).changes).toEqual([])
-  // orca는 이 파일을 이유로 거절하지 않는다. 그래서 krill이 먼저 확인한다.
+  // orca는 이 파일을 이유로 거절하지 않는다. 그래서 Pitter가 먼저 확인한다.
   const r = await removeWorktree(conn, { worktreeId: id, deleteBranch: true, force: false })
   expect(r.state).toBe('removed')
+})
+
+test('병합되지 않은 커밋이 있는 브랜치는 지우라고 해도 남긴다', { timeout: 90_000 }, async () => {
+  const w = await make()
+  await run(w.id, 'git commit --allow-empty -m tidy-probe', 'git commit --allow-empty -m tidy-probe')
+  const head = async () => (await orcaGit.status(conn, w.id)).head
+  const first = await head()
+  await poll(async () => (await head()) !== first).toBe(true)
+  const tip = await head()
+  expect(await removeWorktree(conn, { worktreeId: w.id, deleteBranch: true, force: false })).toMatchObject({
+    state: 'removed',
+    branch: 'kept',
+  })
+  expect(await searchBaseRefs(conn, repoId, w.branch)).toContain(w.branch)
+  // 남은 시험 브랜치를 치운다.
+  await raw(conn, 'worktree.forceDeleteBranch', {
+    worktree: `id:${w.id}`,
+    branchName: w.branch,
+    expectedHead: tip,
+  })
+  expect(await searchBaseRefs(conn, repoId, w.branch)).not.toContain(w.branch)
 })

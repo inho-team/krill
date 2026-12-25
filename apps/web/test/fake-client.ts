@@ -277,6 +277,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     },
     worktrees: {
       pin: async (_host, _worktree, pinned) => ({ pinned }),
+      merged: async () => [],
       checkRemoval: async () => worktrees.check,
       remove: async (_h, w) => {
         worktrees.removals.push(w)

@@ -159,7 +159,7 @@ test('채팅의 셸 환경 변수는 이름만 추가하고 전체 상속과 기
   await expect(all).toBeChecked()
   await expect(name).toHaveCount(0)
   await all.uncheck()
-  const add = d.getByRole('button', { name: 'Add name' })
+  const add = d.locator('[data-setting="host-shellNames"]').getByRole('button', { name: 'Add name' })
   await name.fill('MY_VAR=private')
   await expect(add).toBeDisabled()
   await name.fill('MY_VAR')

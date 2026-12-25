@@ -46,6 +46,19 @@ export function createMockWorktrees(
         emit({ v: 1, type: 'tree.changed', hostId })
         return { pinned }
       }),
+    merged: async (hostId) =>
+      (trees[hostId] ?? []).flatMap((r) =>
+        r.worktrees
+          .filter((w) => !w.isMain)
+          .map((w) => ({
+            worktreeId: w.id,
+            repo: r.name,
+            name: w.displayName,
+            branch: w.branch,
+            pr: 124,
+            bytes: 2 ** 30,
+          })),
+      ),
     checkRemoval: async (hostId, id) => checkOf(find(hostId, id).displayName, id, 'seen'),
     remove: async (hostId, { worktree, deleteBranch, force }) => {
       const drop = () => {

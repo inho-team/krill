@@ -50,7 +50,7 @@ export function pruneApps(root: string, keep: string[]): void {
 
 /**
  * 돌고 있는 running을 받은 파일로 바꾸라고 launcher에 알린다. 돌려주는 값은 HTTP 상태다.
- * 오래된 krill 앱이 데몬을 낮추지 않게, 지금보다 오래됐거나 번호가 없는 파일은 412로 거절한다.
+ * 오래된 Pitter 앱이 데몬을 낮추지 않게, 지금보다 오래됐거나 번호가 없는 파일은 412로 거절한다.
  */
 export function applyUpdate(
   root: string,

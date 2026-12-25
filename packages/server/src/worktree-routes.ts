@@ -1,7 +1,7 @@
 import { PinWorktree, CreateWorktree, RemoveWorktree, type ApiError, type RemovalChanged } from '@pitter/protocol'
 import { OrcaRpcError } from '@pitter/orca-client'
 import type { Context, Hono } from 'hono'
-import { toApiError } from './http.js'
+import { toApiError } from './shared/http.js'
 import { WorktreeChanged, WorktreeRefused, type WorktreeService } from './worktree-service.js'
 
 const BASE = '/api/v1/hosts/:id/worktrees'
@@ -54,6 +54,13 @@ export function mountWorktreeRoutes(
     if (!body.success) return refuse(c, 400, 'bad_request', '워크트리와 고정 여부가 필요하다.')
     try {
       return c.json(await worktrees.pin(c.req.param('id'), body.data.worktree, body.data.pinned))
+    } catch (e) {
+      return failed(c, e)
+    }
+  })
+  app.get(`${BASE}/merged`, async (c) => {
+    try {
+      return c.json(await worktrees.merged(c.req.param('id')))
     } catch (e) {
       return failed(c, e)
     }

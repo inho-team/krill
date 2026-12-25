@@ -8,7 +8,7 @@ export type OrcaConnection = PairedRuntimeConnection
 let clientHome: string | undefined
 let latchConfiguredFor: string | undefined
 
-/** E2EE v2 호스트 기록을 둘 폴더. orca 프로필이 아니라 krill 데이터 폴더를 쓴다. */
+/** E2EE v2 호스트 기록을 둘 폴더. orca 프로필이 아니라 Pitter 데이터 폴더를 쓴다. */
 export function setOrcaClientHome(dir: string): void {
   clientHome = dir
 }

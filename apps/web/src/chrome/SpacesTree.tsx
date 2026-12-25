@@ -508,7 +508,7 @@ export function SpacesTree({
             const repoKey = `r:${host.id}:${repo.id}`
             const repoOpen = !closed.has(repoKey)
             const level = repo.group ? 2 : 1
-            // 워크트리를 찾지 못한 krill 데몬 터미널 묶음이다. 터미널만 보인다.
+            // 워크트리를 찾지 못한 Pitter 데몬 터미널 묶음이다. 터미널만 보인다.
             const krill = repo.kind === 'krill'
             const loose = krill ? repo.worktrees.flatMap((w) => w.terminals) : []
             return (

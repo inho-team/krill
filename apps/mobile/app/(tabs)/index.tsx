@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useAsks, useConnection, useRooms } from '../../src/connection/provider'
 import { t } from '../../src/i18n'
 import { roomRows } from '../../src/state/rooms'
+import { needsOf } from '../../src/state/spaces'
 import { botsView, spacesView, type BotRow, type Status } from '../../src/state/views'
 import { isOpen } from '../../src/state/layout'
 import { useColumns, useGo, useOpened, useShowTab } from '../../src/ui/columns'
@@ -29,6 +30,7 @@ export default function Home() {
   const match = (...words: (string | undefined)[]) => words.some((w) => w?.toLowerCase().includes(q))
 
   const view = botsView(lists)
+  const needs = needsOf(lists)
   // 한 Bot이 여러 팀에 있어도 한 줄만 보인다.
   const seen = new Set<string>()
   const people = [
@@ -66,9 +68,9 @@ export default function Home() {
         <Waiting />
       ) : (
         <>
-          {view.needs > 0 && q === '' && (
+          {needs > 0 && q === '' && (
             <Line
-              label={t('home.needs', { n: view.needs })}
+              label={t('home.needs', { n: needs })}
               lead={<StatusShape status="need" color={colors.need} on={colors.brandSide} />}
               // 폰에서 답할 수 있는 것이 있으면 바로 차례로 답한다.
               onPress={() => (asks.length ? router.push('/answer') : show('activity'))}

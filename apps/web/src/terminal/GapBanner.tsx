@@ -31,7 +31,7 @@ export function GapBanner({ store, hostId, terminalId }: Props) {
   )
 }
 
-/** krill 데몬과 끊긴 동안 그 터미널 위에 뜨는 띠. 마지막 화면은 그대로 둔다. */
+/** Pitter 데몬과 끊긴 동안 그 터미널 위에 뜨는 띠. 마지막 화면은 그대로 둔다. */
 export function DaemonBanner({ store, hostId, terminalId }: Props) {
   const { t } = useI18n()
   const daemon = usePitter(store, (s) => s.hosts.find((h) => h.id === hostId)?.daemon)

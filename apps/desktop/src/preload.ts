@@ -1,4 +1,4 @@
-// 화면에 krill 정보를 넘긴다. contextIsolation·sandbox라 Node 기능은 넘기지 않는다.
+// 화면에 Pitter 정보를 넘긴다. contextIsolation·sandbox라 Node 기능은 넘기지 않는다.
 import { contextBridge, ipcRenderer } from 'electron'
 import {
   BROWSER_CAPTURE,
@@ -35,13 +35,13 @@ const expose = (api: Record<string, unknown>) => {
 }
 
 if (location.protocol === 'file:') {
-  // 원격 데스크톱의 연결 화면(앱에 든 파일): 맥북 krill 주소를 저장한다.
+  // 원격 데스크톱의 연결 화면(앱에 든 파일): 맥북 Pitter 주소를 저장한다.
   contextBridge.exposeInMainWorld('pitterConnect', {
     current: () => ipcRenderer.invoke(REMOTE_GET) as Promise<string | undefined>,
     save: (url: string) => ipcRenderer.invoke(REMOTE_CONNECT, String(url)) as Promise<string | undefined>,
   })
 } else if (remote) {
-  // 원격 데스크톱: 맥북 krill 화면에는 세션 토큰·잠자기 막기를 넘기지 않는다(기기 쿠키로 붙는다).
+  // 원격 데스크톱: 맥북 Pitter 화면에는 세션 토큰·잠자기 막기를 넘기지 않는다(기기 쿠키로 붙는다).
   expose({
     sessionToken: '',
     appVersion: arg('pitter-version'),
@@ -53,7 +53,7 @@ if (location.protocol === 'file:') {
   })
 } else {
   expose({
-    // 화면이 시작할 때 바로 읽으므로 동기로 받는다. main은 krill 서버 출처의 메인 프레임에만 준다.
+    // 화면이 시작할 때 바로 읽으므로 동기로 받는다. main은 Pitter 서버 출처의 메인 프레임에만 준다.
     sessionToken: String(ipcRenderer.sendSync(TOKEN_GET) ?? ''),
     appVersion: arg('pitter-version'),
     platform: process.platform,

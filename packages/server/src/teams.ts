@@ -24,7 +24,7 @@ export class TeamBadInput extends Error {}
 type DocStore = Pick<Store, 'teams' | 'members' | 'assistant' | 'assistantHome' | 'transaction'>
 
 /**
- * 팀·팀원(krill 고유 상태). 소속은 팀의 memberIds가 원본이다. 바뀔 때마다 'teams'로 스냅샷을 알린다.
+ * 팀·팀원(Pitter 고유 상태). 소속은 팀의 memberIds가 원본이다. 바뀔 때마다 'teams'로 스냅샷을 알린다.
  */
 export class TeamsService extends EventEmitter {
   readonly assistant: Assistant

@@ -55,7 +55,7 @@ export const ScreenInfo = z.object({
 })
 export type ScreenInfo = z.infer<typeof ScreenInfo>
 
-/** krill 서버 → 데몬 */
+/** Pitter 서버 → 데몬 */
 export const ToDaemon = z.discriminatedUnion('type', [
   z.object({
     posix: PosixProfile.optional(),
@@ -75,7 +75,7 @@ export const ToDaemon = z.discriminatedUnion('type', [
 ])
 export type ToDaemon = z.infer<typeof ToDaemon>
 
-/** 데몬 → krill 서버 */
+/** 데몬 → Pitter 서버 */
 export const FromDaemon = z.discriminatedUnion('type', [
   z.object({
     posixShells: z.array(ShellPath).max(128).optional(),
@@ -111,7 +111,7 @@ export const FromDaemon = z.discriminatedUnion('type', [
 ])
 export type FromDaemon = z.infer<typeof FromDaemon>
 
-/** 사용자가 파일서버에서 맥북 krill로 옮겨 붙이는 일회용 코드. */
+/** 사용자가 파일서버에서 맥북 Pitter로 옮겨 붙이는 일회용 코드. */
 export type DaemonCode = { address: string; port: number; secret: string }
 
 export const encodeCode = ({ address, port, secret }: DaemonCode): string =>
@@ -119,6 +119,6 @@ export const encodeCode = ({ address, port, secret }: DaemonCode): string =>
 
 export function decodeCode(text: string): DaemonCode {
   const m = /^krill-daemon:\/\/(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})\/([\w-]{1,100})$/.exec(text.trim())
-  if (!m || Number(m[2]) > 65535) throw new Error('krill 데몬 등록 코드가 아니다')
+  if (!m || Number(m[2]) > 65535) throw new Error('Pitter 데몬 등록 코드가 아니다')
   return { address: m[1]!, port: Number(m[2]), secret: m[3]! }
 }

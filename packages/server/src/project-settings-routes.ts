@@ -15,7 +15,7 @@ import {
 } from '@pitter/protocol'
 import type { Hono } from 'hono'
 import type { HostsService } from './hosts-service.js'
-import { toApiError } from './http.js'
+import { toApiError } from './shared/http.js'
 export function mountProjectSettingsRoutes(app: Hono, hosts: HostsService) {
   const path = '/api/v1/hosts/:id/project-preferences'
   app.post(`${path}/visibility`, async (c) => {

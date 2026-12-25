@@ -47,6 +47,7 @@ export type OrcaDeps = {
   createWorktree: typeof orca.createWorktree
   pinWorktree: typeof orca.pinWorktree
   removeWorktree: typeof orca.removeWorktree
+  mergedWorktrees: typeof orca.mergedWorktrees
   atRiskFiles: typeof orca.atRiskFiles
   defaultBaseRef: typeof orca.defaultBaseRef
   searchBaseRefs: typeof orca.searchBaseRefs
@@ -134,6 +135,7 @@ export function realOrcaDeps(): OrcaDeps {
     createWorktree: orca.createWorktree,
     pinWorktree: orca.pinWorktree,
     removeWorktree: orca.removeWorktree,
+    mergedWorktrees: orca.mergedWorktrees,
     atRiskFiles: orca.atRiskFiles,
     defaultBaseRef: orca.defaultBaseRef,
     searchBaseRefs: orca.searchBaseRefs,

@@ -60,7 +60,7 @@ let window = NSWindow(
   styleMask: [.titled], backing: .buffered, defer: false)
 let view = MotionView()
 window.contentView = view
-window.title = "krill 화면 시험"
+window.title = "Pitter 화면 시험"
 window.level = .floating
 window.makeKeyAndOrderFront(nil)
 window.makeFirstResponder(view)

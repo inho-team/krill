@@ -11,8 +11,10 @@ import type {
 } from '@pitter/protocol'
 import * as z from 'zod'
 import { allow, type CliCaller } from './cli-caller.js'
-import { LookupError, only, type At, type CliLookup } from './cli-lookup.js'
-import { reason, settled } from './cli-messages.js'
+import { only, type CliLookup } from './cli-lookup.js'
+import { LookupError } from './shared/errors.js'
+import { type At } from './cli-caller.js'
+import { reason, settled } from './shared/errors.js'
 import type { HostsService } from './hosts-service.js'
 import type { OrcaDeps } from './orca-deps.js'
 import type { Store } from './store.js'
@@ -42,7 +44,7 @@ async function within<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
 }
 
 /**
- * krill 명령의 터미널. 입력과 닫기는 pitter terminal create로 만든 터미널에만 되고, 거기서 에이전트가 돌면 막는다.
+ * pitter 명령의 터미널. 입력과 닫기는 pitter terminal create로 만든 터미널에만 되고, 거기서 에이전트가 돌면 막는다.
  * 사용자가 쓰는 셸과 다른 에이전트를 건드리지 않게 한다.
  */
 export class CliTerminals {

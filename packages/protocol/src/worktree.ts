@@ -63,6 +63,8 @@ export type RemovalCheck = {
   complete: boolean
   sessions: number
   terminals: number
+  /** 이 폴더에서 떠 있는 서버(열린 포트)의 수. 지울 때 함께 끝낸다. 읽지 못했으면 없다. */
+  servers?: number
   /** 본 상태를 묶은 값. 지울 때 서버가 다시 읽어 비교한다. */
   token: string
 }
@@ -70,14 +72,22 @@ export type RemovalCheck = {
 /**
  * 돌이킬 수 없이 잃을 것이 있거나 확인하지 못한 것이 있으면 참. 화면과 서버가 함께 쓴다.
  * 커밋은 브랜치를 남기면 잃지 않으므로 브랜치도 지우거나 HEAD가 분리됐을 때만 센다.
+ * merged면 브랜치를 지워도 커밋을 세지 않는다. 병합된 것을 확인하지 못한 브랜치는 orca가 남긴다.
  */
-export function needsForce(c: Omit<RemovalCheck, 'token'>, deleteBranch: boolean): boolean {
-  const commits = (deleteBranch || c.branch === null) && c.unpushed !== 0
+export function needsForce(c: Omit<RemovalCheck, 'token'>, deleteBranch: boolean, merged = false): boolean {
+  const commits = ((deleteBranch && !merged) || c.branch === null) && c.unpushed !== 0
   return c.changes > 0 || !c.complete || !c.localOnly || c.localOnly.count > 0 || !c.localOnly.complete || commits
 }
 
 export const RemoveWorktree = z
-  .object({ worktree: z.string().min(1), token: z.string().min(1), deleteBranch: z.boolean(), force: z.boolean() })
+  .object({
+    worktree: z.string().min(1),
+    token: z.string().min(1),
+    deleteBranch: z.boolean(),
+    force: z.boolean(),
+    /** 병합된 작업의 마무리. 커밋하지 않은 변경이 있으면 force여도 지우지 않는다. */
+    merged: z.boolean().optional(),
+  })
   .strict()
 export type RemoveWorktree = z.infer<typeof RemoveWorktree>
 
@@ -88,6 +98,19 @@ export type RemovedWorktree = {
   /** 저장소의 정리 스크립트를 실행하지 않았다. */
   scriptSkipped: boolean
   warning?: string
+  /** 끝내지 못한 서버의 포트. */
+  portsLeft?: number[]
+}
+
+/** 병합이 끝나 정리할 수 있는 워크트리. */
+export type TidyCandidate = {
+  worktreeId: string
+  repo: string
+  name: string
+  branch: string
+  pr?: number
+  /** orca가 마지막으로 잰 크기. */
+  bytes?: number
 }
 /** 확인한 뒤 상태가 바뀌어 지우지 않았다(409). */
 export type RemovalChanged = ApiError & { check: RemovalCheck }

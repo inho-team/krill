@@ -24,7 +24,7 @@ export interface BrowserHost {
   focus(pageId: string): void
   /** 화면에 보이는 자리의 그림(base64 PNG). 찍지 못하면 빈 글. 자리는 페이지의 CSS px다. */
   shot(pageId: string, rect: Rect): Promise<string>
-  /** 공간을 조작하는 쪽을 바꾼다. 사용자면 krill 창에 놓을 수 있고, 에이전트나 원격이면 바로 창에서 뗀다. */
+  /** 공간을 조작하는 쪽을 바꾼다. 사용자면 Pitter 창에 놓을 수 있고, 에이전트나 원격이면 바로 창에서 뗀다. */
   control(spaceId: string, who: Operator): void
   /** 원격 화면에 맞춘 페이지 크기. 조작하는 쪽이 바뀌면 원래대로 돌아간다. */
   resize(spaceId: string, size: { width: number; height: number }): void

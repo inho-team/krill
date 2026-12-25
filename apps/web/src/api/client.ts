@@ -29,6 +29,7 @@ import type {
   CreateWorktree,
   RemovalChanged,
   RemovalCheck,
+  TidyCandidate,
   RemovedWorktree,
   RemoveWorktree,
   BrowserPage,
@@ -192,14 +193,14 @@ export type BrowserScreenHandlers = {
 }
 export type BrowserScreenConnection = { send(m: BrowserScreenInput): void; close(): void }
 
-/** 화면이 krill 서버와 주고받는 길. 화면은 orca 형식을 모른다. */
+/** 화면이 Pitter 서버와 주고받는 길. 화면은 orca 형식을 모른다. */
 export interface PitterClient {
   listHosts(): Promise<HostSummary[]>
   tree(hostId: string): Promise<TreeRepo[]>
   addHost(name: string, pairingCode: string): Promise<HostSummary>
   addLocalHost(name: string): Promise<HostSummary>
   removeHost(id: string): Promise<void>
-  /** 기기에 krill 데몬을 붙이고 뗀다. */
+  /** 기기에 Pitter 데몬을 붙이고 뗀다. */
   daemon: {
     link(hostId: string, code: string): Promise<void>
     unlink(hostId: string): Promise<void>
@@ -227,7 +228,7 @@ export interface PitterClient {
     passkey(a: PasskeyAssertion): Promise<void>
     registerPasskey(c: PasskeyCreated): Promise<void>
   }
-  /** krill 명령을 쓰는 다른 기기. quiet면 잠겨 있어도 묻지 않는다(되풀이해 읽을 때). */
+  /** pitter 명령을 쓰는 다른 기기. quiet면 잠겨 있어도 묻지 않는다(되풀이해 읽을 때). */
   cliDevices: {
     list(opts?: { quiet?: boolean }): Promise<CliDevice[]>
     /** 그 기기에서 실행할 설치 명령을 만든다. */
@@ -342,6 +343,8 @@ export interface PitterClient {
     /** 새 워크트리의 기준으로 쓸 브랜치. */
     refs(hostId: string, repoId: string, query: string): Promise<BaseRefs>
     create(hostId: string, w: CreateWorktree): Promise<CreatedWorktree>
+    /** 병합이 끝나 정리할 수 있는 워크트리. */
+    merged(hostId: string): Promise<TidyCandidate[]>
     /** 지우면 잃을 것을 확인한다. */
     checkRemoval(hostId: string, worktreeId: string): Promise<RemovalCheck>
     /** 확인한 상태 그대로일 때만 지운다. 바뀌었으면 지우지 않고 새 상태를 준다. */
@@ -382,7 +385,7 @@ export interface PitterClient {
     finish(hostId: string, id: string): Promise<{ text: string }>
     cancel(hostId: string, id: string): Promise<void>
   }
-  /** krill 설정(로컬 화면과 폰이 함께 쓴다). */
+  /** Pitter 설정(로컬 화면과 폰이 함께 쓴다). */
   settings: {
     terminalShell(id: string): Promise<TerminalShellInfo>
     setTerminalShell(id: string, choice: ShellChoice): Promise<TerminalShellInfo>
@@ -519,7 +522,7 @@ export class ApiFailure extends Error {
   }
 }
 
-/** krill 서버에 닿지 못했다(네트워크 끊김, Tailscale 너머 krill 꺼짐 등). 등록 문제와 구분한다. */
+/** Pitter 서버에 닿지 못했다(네트워크 끊김, Tailscale 너머 Pitter 꺼짐 등). 등록 문제와 구분한다. */
 export class ServerUnreachable extends Error {}
 
 declare global {
@@ -557,7 +560,7 @@ declare global {
         check(): Promise<boolean>
       }
       caffeinate?: { get(): Promise<AwakeState>; set(s: AwakeSetting): Promise<AwakeState> }
-      /** 원격 데스크톱(Windows): 맥북 krill에 붙은 창. */
+      /** 원격 데스크톱(Windows): 맥북 Pitter에 붙은 창. */
       remote?: boolean
       /** OS 알림(원격 데스크톱만). 창이 앞에 있으면 띄우지 않는다. */
       notify?(title: string, body: string, tag: string): void
@@ -792,6 +795,7 @@ export function createHttpClient(
         admin(`${host(id)}/worktrees/pin`, { method: 'POST', body: JSON.stringify({ worktree, pinned }) }),
       refs: (id, repo, query) => call(`${host(id)}/worktrees/refs?${q({ repo, query })}`),
       create: (id, w) => call(`${host(id)}/worktrees`, { method: 'POST', body: JSON.stringify(w) }),
+      merged: (id) => call(`${host(id)}/worktrees/merged`),
       checkRemoval: (id, worktree) => call(`${host(id)}/worktrees/removal?${q({ worktree })}`),
       remove: (id, w) =>
         admin<RemovedWorktree>(`${host(id)}/worktrees/remove`, { method: 'POST', body: JSON.stringify(w) }).catch(

@@ -7,30 +7,9 @@ import { transactions } from './storage/transactions.js'
 import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { DeviceSummary } from '@pitter/protocol'
+import type { Store } from './storage/types.js'
 
-export type StoredHost = {
-  id: string
-  name: string
-  connection: Record<string, unknown>
-  pairedAt: string
-  isLocal: boolean
-}
-
-export type Store = ReturnType<typeof repositories> &
-  ReturnType<typeof transactions> & {
-    listHosts(): StoredHost[]
-    saveHost(host: StoredHost): void
-    deleteHost(id: string): void
-    saveDevice(d: DeviceSummary & { tokenHash: string }): void
-    findDeviceByHash(tokenHash: string): DeviceSummary | undefined
-    touchDevice(id: string, at: number): void
-    listDevices(): DeviceSummary[]
-    deleteDevice(id: string): void
-    getSetting<T>(key: string, fallback: T): T
-    setSetting(key: string, value: unknown): void
-    close(): void
-  }
+export type { Store, StoredHost } from './storage/types.js'
 
 /** 이름이 krill일 때의 DB를 새 이름으로 복사한다. 쓰다 만 기록이 있으면 함께 옮겨야 SQLite가 되돌린다. */
 function adopt(old: string, file: string): void {

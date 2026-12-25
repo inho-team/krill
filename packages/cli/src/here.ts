@@ -12,7 +12,7 @@ async function isLinkedWorktree(dir: string): Promise<boolean> {
   return /^gitdir: .*[\\/]worktrees[\\/][^\\/]+\s*$/.test(git)
 }
 
-/** 부른 폴더. krill 서버가 다른 기기에 있어도 내 위치를 찾을 수 있게, 파일을 봐야 아는 것을 함께 보낸다. */
+/** 부른 폴더. Pitter 서버가 다른 기기에 있어도 내 위치를 찾을 수 있게, 파일을 봐야 아는 것을 함께 보낸다. */
 export async function here(cwd: string): Promise<CliHere> {
   const real = await realpathNative(cwd).catch(() => cwd)
   for (let dir = real; ; dir = dirname(dir)) {

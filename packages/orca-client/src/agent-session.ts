@@ -28,7 +28,7 @@ import type { TerminalEnd } from './terminal-stream.js'
 
 // orca structured agent session(native chat) 호출과 구독. 클론 조사 요약은 B1b 계획 "orca API 요약".
 
-/** krill이 밝히는 client capability. 호스트가 이 이름을 몰라도 무시한다. */
+/** Pitter가 밝히는 client capability. 호스트가 이 이름을 몰라도 무시한다. */
 export const AGENT_CLIENT_CAPABILITIES = [
   'agent-session.structured.v1',
   'agent-session.structured.claude.v1',
@@ -62,7 +62,7 @@ async function call(conn: OrcaConnection, method: string, params: unknown, timeo
 }
 
 const fenceOf = (r: Obj, fallback: number) => (typeof r.fence === 'number' ? r.fence : fallback)
-/** orca는 fence를 양수 또는 null(확인 안 함)로만 받는다. krill의 0은 "아직 모름"이다. */
+/** orca는 fence를 양수 또는 null(확인 안 함)로만 받는다. Pitter의 0은 "아직 모름"이다. */
 const expectedFence = (fence: number) => (fence > 0 ? fence : null)
 
 /** 쓰기 요청: envelope(작업 id·fence·지문)를 붙여 보낸다. 지문 method가 메서드 이름과 다를 수 있다(승인). */
@@ -210,7 +210,7 @@ export async function clearAgentSession(
       throw typeof reason === 'string' && CLEAR_LATER.includes(reason) ? new ClearBlocked() : e
     },
   )
-  // 옛 orca는 새 세션을 만들어 준다. krill은 세션이 그대로인 orca만 안다.
+  // 옛 orca는 새 세션을 만들어 준다. Pitter는 세션이 그대로인 orca만 안다.
   if (!isObj(r.value) || r.value.state !== 'completed' || r.value.replacementSessionId !== undefined)
     throw badShape(method, r.value, `대화를 비웠다는 답이 아니다: ${JSON.stringify(r.value)?.slice(0, 300)}`)
   return { fence: r.fence }

@@ -207,7 +207,7 @@ export async function install(argv: string[], io: Io): Promise<0> {
   return 0
 }
 
-/** 맥북의 krill에 든 것으로 명령과 스킬을 바꾼다. */
+/** 맥북의 Pitter에 든 것으로 명령과 스킬을 바꾼다. */
 export async function update(argv: string[], io: Io): Promise<0> {
   args(argv, {}, 0)
   const at = remote(io)

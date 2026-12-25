@@ -19,10 +19,10 @@ import {
   type GitCompare,
 } from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
-import { settled } from './cli-messages.js'
+import { settled } from './shared/errors.js'
 import { discard, discardable, DiscardChanged } from './discard.js'
 import type { HostsService } from './hosts-service.js'
-import { toApiError } from './http.js'
+import { toApiError } from './shared/http.js'
 
 function readDiffEncoding(c: Context) {
   const id = c.req.query('fileEncoding')

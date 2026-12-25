@@ -71,7 +71,7 @@ test('열지 못한 페이지는 남기지 않는다', async () => {
   expect(agents.space(run.spaceId).pages).toEqual([])
 })
 
-test('이동 주소도 krill 포트와 파일을 막는다', async () => {
+test('이동 주소도 Pitter 포트와 파일을 막는다', async () => {
   const { agents, acts } = rig()
   const run = agents.start(agents.create({ name: 'a' }).id)
   await agents.act(run.id, { open: 'example.com' })

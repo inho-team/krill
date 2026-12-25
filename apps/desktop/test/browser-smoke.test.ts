@@ -131,7 +131,7 @@ test('페이지가 콘솔에 남긴 줄을 로그로 읽고, 탭을 닫으면 �
   expect((await log()).lines).toEqual([])
 })
 
-test('페이지에는 krill·Node 기능이 없고 앱 이름도 보이지 않는다', async () => {
+test('페이지에는 Pitter·Node 기능이 없고 앱 이름도 보이지 않는다', async () => {
   const id = await openMine(`${site.url}/?t=bare`)
   await loaded(id)
   expect(await run('bare', '[typeof window.pitter, typeof require, typeof process]')).toEqual(
@@ -222,7 +222,7 @@ test('krill 화면이 알린 자리에 놓고, 떼면 정지 화면만 남는다
   await closeMine(id)
 })
 
-test('에이전트 페이지는 krill 화면이 놓을 수 없고, 권한 요청은 묻지 않고 거절된다', async () => {
+test('에이전트 페이지는 Pitter 화면이 놓을 수 없고, 권한 요청은 묻지 않고 거절된다', async () => {
   const space = await agentPage('agentC')
   // 놓을 수는 없고 보기만 한다.
   const views = () =>
@@ -388,7 +388,7 @@ test('krill 화면이 다시 읽히면 놓았던 페이지를 뗀다', async () 
   const before = await count()
   await bridge(`(b) => b.place('${id}', { x: 300, y: 100, width: 400, height: 300 })`)
   await expect.poll(count).toBe(before + 1)
-  // krill 화면 없이 글만 있는 주소로 옮겨 본다.
+  // Pitter 화면 없이 글만 있는 주소로 옮겨 본다.
   await win.goto(`${new URL(win.url()).origin}/sw.js`)
   await expect.poll(count).toBe(before)
   await win.goto(new URL(win.url()).origin)

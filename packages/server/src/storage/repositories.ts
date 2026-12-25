@@ -9,9 +9,7 @@ import type {
   AssistantBinding,
   VideoJob,
 } from '@pitter/protocol'
-import type { SavedConnection, SavedHostKey, SavedSecrets } from '../connections-store.js'
-import type { SavedTask } from '../task-store.js'
-import type { SavedTool, SavedToolFiles } from '../bot-tools.js'
+import type { SavedConnection, SavedHostKey, SavedSecrets, SavedTask, SavedTool, SavedToolFiles } from './records.js'
 
 // 테이블 이름은 아래 고정 목록에서만 받는다. 정렬은 기존 문서 목록과 같다.
 function records<T>(db: DatabaseSync, table: string) {

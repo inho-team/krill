@@ -455,7 +455,7 @@ async function act(conn: OrcaConnection, worktreeId: string, a: GitAction): Prom
   }
 }
 
-/** orca git RPC를 krill 형식으로 감싼다. */
+/** orca git RPC를 Pitter 형식으로 감싼다. */
 export const orcaGit = {
   status: async (conn: OrcaConnection, worktreeId: string) =>
     parseGitStatus(

@@ -2,7 +2,7 @@ import { expect, onTestFinished, test, vi } from 'vitest'
 import { fakeDaemon, session } from './fake-daemon.js'
 import { screen, startTestServer } from './helpers.js'
 
-test('데스크톱과 폰이 같은 krill 터미널을 함께 쓰고, 폰이 떠나면 크기가 돌아온다', async () => {
+test('데스크톱과 폰이 같은 Pitter 터미널을 함께 쓰고, 폰이 떠나면 크기가 돌아온다', async () => {
   const daemon = await fakeDaemon()
   const { server, auth } = await startTestServer({
     listWorktrees: async () => ({

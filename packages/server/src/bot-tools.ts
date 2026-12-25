@@ -11,7 +11,6 @@ import {
   ToolRef,
   ToolRefused,
   type ApiError,
-  type BotTool,
   type BotToolsSnapshot,
   type BotToolVersion,
   type CliTool,
@@ -21,12 +20,9 @@ import {
 } from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
 import type { CliCaller } from './cli-caller.js'
-import { LookupError } from './cli-lookup.js'
+import { LookupError } from './shared/errors.js'
 import type { Store } from './store.js'
-
-export type SavedTool = BotTool
-/** 판 하나의 파일. id는 `도구:번호`다. */
-export type SavedToolFiles = { toolId: string; n: number; files: ToolFiles }
+import { type SavedTool } from './storage/records.js'
 
 type DocStore = Pick<Store, 'botTools' | 'botToolVersions' | 'transaction' | 'afterCommit'>
 

@@ -110,7 +110,7 @@ const cdpOf = (dbg: WebContents['debugger']): Cdp => ({
 })
 
 export type DesktopBrowserHost = BrowserHost & {
-  /** 내 페이지를 krill 창의 자리에 놓는다. null이면 뗀다. */
+  /** 내 페이지를 Pitter 창의 자리에 놓는다. null이면 뗀다. */
   place(pageId: unknown, bounds: unknown): void
   /** 페이지의 지금 화면(data URL). 메뉴가 겹친 내 페이지와, 보기만 하는 에이전트 페이지에 쓴다. */
   capture(pageId: unknown): Promise<string>
@@ -161,7 +161,7 @@ export function createBrowserHost(opts: {
     const wc = pages.get(pageId)?.view.webContents
     return wc && !wc.isDestroyed() ? wc : undefined
   }
-  /** krill 화면이 놓을 수 있는 것은 내 페이지와, 내가 가져온 공간의 페이지뿐이다. */
+  /** Pitter 화면이 놓을 수 있는 것은 내 페이지와, 내가 가져온 공간의 페이지뿐이다. */
   const placeable = (pageId: unknown) => {
     const p = typeof pageId === 'string' ? pages.get(pageId) : undefined
     return p && byUser(p) && !p.view.webContents.isDestroyed() ? p : undefined
@@ -199,7 +199,7 @@ export function createBrowserHost(opts: {
     p.placed = false
     const w = opts.window()
     if (w && !w.isDestroyed()) {
-      // 페이지가 받던 입력은 krill 화면(대화상자의 입력 칸 등)이 이어받는다.
+      // 페이지가 받던 입력은 Pitter 화면(대화상자의 입력 칸 등)이 이어받는다.
       const wc = p.view.webContents
       const focused = !wc.isDestroyed() && wc.isFocused()
       w.contentView.removeChildView(p.view)

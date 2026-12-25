@@ -331,7 +331,7 @@ test('custom branch prefix is editable only for the custom strategy', async ({ p
   await expect(field).toBeDisabled()
   await d.getByRole('combobox', { name: 'Branch prefix', exact: true }).selectOption('custom')
   await field.fill('feature')
-  await d.getByRole('button', { name: 'Save', exact: true }).click()
+  await d.locator('[data-setting="host-customPrefix"]').getByRole('button', { name: 'Save', exact: true }).click()
   await expect(field).toHaveValue('feature')
   const directory = d.getByLabel('Default workspace directory')
   await directory.fill('.orca/trees')

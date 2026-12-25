@@ -100,6 +100,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     }),
     pinWorktree: rec('pinWorktree', undefined),
     removeWorktree: rec('removeWorktree', { state: 'removed', branch: 'kept', scriptSkipped: false }),
+    mergedWorktrees: async () => [],
     atRiskFiles: async () => ({ count: 0, samples: [], paths: [], complete: true }),
     defaultBaseRef: rec('defaultBaseRef', 'main'),
     searchBaseRefs: rec('searchBaseRefs', ['main', 'origin/main']),
