@@ -4,7 +4,8 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, expect, test, vi } from 'vitest'
 import { DeviceNotRunning } from '../src/devices/device-errors.js'
-import { DeviceService, INPUT_CHECK_MS } from '../src/devices/devices.js'
+import { INPUT_CHECK_MS } from '../src/devices/device-ios.js'
+import { DeviceService } from '../src/devices/devices.js'
 import { avcc, deviceFakes, fakeJpeg, fakeServeSim, fakeViewer, until } from './device-fakes.js'
 
 const conn = { endpoint: 'ws://fake' } as never

@@ -1,7 +1,8 @@
 import { DeviceInput, type DeviceCopied } from '@pitter/protocol'
 import type { WebSocket } from 'ws'
 import { clientMessage, DeviceSessionNotFound } from './device-errors.js'
-import type { DeviceService, DeviceViewer } from './devices.js'
+import type { DeviceViewer } from './device-session.js'
+import type { DeviceService } from './devices.js'
 
 /** 세션이 없을 때의 닫기 코드. 기기 해제는 ws.ts가 4401로 닫는다. */
 export const DEVICE_WS_UNKNOWN_SESSION = 4404
