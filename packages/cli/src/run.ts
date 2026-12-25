@@ -18,6 +18,7 @@ import { host, session, worktree } from './lookup.js'
 import { read, send, start, wait } from './messages.js'
 import { task } from './tasks.js'
 import { terminal } from './terminals.js'
+import { video } from './video.js'
 import { tool, type Exec } from './tools.js'
 import { skillGuide, skillNames } from './skills.js'
 
@@ -93,6 +94,17 @@ const USAGE = `사용법:
   pitter computer scroll --app 앱 (--element 번호 | --at x,y) --to up|down|left|right [--pages 수]
   pitter computer drag --app 앱 (--from 번호 --to 번호 | --from-at x,y --to-at x,y)
                       click부터 drag까지는 [--window ID] [--front --reason "이유"] [--host 기기] [--json]도 받는다
+  pitter video status [--json]
+  pitter video schema [종류] [--json]
+  pitter video check <episode.json> [--audio 폴더] [--deep] [--json]
+  pitter video frame <episode.json> --at 시각 --out 파일.png [--audio 폴더] [--final] [--json]
+  pitter video draft <episode.json> [--json]
+  pitter video render <episode.json> [--out 파일.mp4] [--audio 폴더] [--final] [--wait [--timeout 초]] [--json]
+  pitter video split <episode.json> --take 녹음.wav [--wait [--timeout 초]] [--json]
+  pitter video jobs [--json]
+  pitter video show <작업 ID> [--json]
+  pitter video wait <작업 ID> [--timeout 초] [--json]
+  pitter video cancel <작업 ID> [--json]
   pitter tool list [--json]
   pitter tool show <이름> [--json]
   pitter tool save <폴더> [--json]
@@ -206,6 +218,9 @@ export async function run(argv: string[], io: Io): Promise<number> {
       throw new CliError('브라우저 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.')
     if (group === 'browser') return await browser(command, rest, io)
     if (group === 'computer') return await computer(command, rest, io)
+    if (group === 'video' && connectionFile(io))
+      throw new CliError('영상 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.')
+    if (group === 'video') return await video(command, rest, io)
     if (group === 'ticket') await ticket(command, rest, io)
     else if (group === 'host') await host(command, rest, io)
     else if (group === 'worktree') await worktree(command, rest, io)

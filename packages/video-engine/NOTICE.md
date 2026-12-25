@@ -1,0 +1,30 @@
+# 출처 고지
+
+이 폴더의 Rust 코드는 같은 팀의 비공개 저장소 `inho-team/videos`의 `engine/`에서 가져왔다.
+
+- 기준 커밋: `1157b625`
+- 가져온 크레이트: `vengine-core`, `-error`, `-audio`, `-encode`, `-text`, `-image`, `-overlay`, `-policy`, `-narration`, `-render`, `-cli`와 장면 크레이트 10종(`crates/scenes/*`)
+- 가져오지 않은 것: 3D(`vengine-3d`, `-cycles`), 검수(`-qa`), 쇼츠(`-shorts`), 측정(`-measure`), 화면 목록(`-catalog`), 채널 테마와 그 그림·소리, 채널 설정, 표본, 운영 파이프라인
+
+## 가져온 뒤 고친 것
+
+| 대상        | 내용                                                                                   |
+| ----------- | -------------------------------------------------------------------------------------- |
+| 렌더        | 검수·화면 목록·3D 의존을 끊었다. 렌더 기록의 해시(`proof`)는 `vengine-render`로 옮겼다 |
+| 렌더        | 화자 검사를 하지 않는다. `render --progress`를 더했다                                  |
+| 검사        | 설명판 경고, 사실 확인, 화면 목록 검사를 지웠다. `screen` 값은 받기만 한다             |
+| 테마        | 중립 테마를 내장했다. 테마 폴더나 채널 파일이 없으면 내장 테마를 쓴다                  |
+| 기준값      | 내장 설정 파일을 없애고 음량 기준을 상수로 뒀다                                        |
+| 엔딩 출처   | 채널 이름과 무관하게 모은다                                                            |
+| 명령        | `check`, `render`, `frame`, `schema`, `narration split·draft`, `data fetch·imagery`만 남겼다 |
+| 내레이션    | 문안(`prompt`), 합성 계획(`plan`)과 옛 모델 경로를 지웠다                              |
+| 시험        | 채널 이름을 중립 이름으로 바꿨다. 뺀 자료에 기대는 시험을 지우고 예제 회차 시험을 더했다 |
+
+## 실행할 때 쓰는 외부 프로그램과 데이터
+
+- FFmpeg(`ffmpeg` 명령과 라이브러리). 기기에 설치된 것을 쓰고 함께 배포하지 않는다.
+- `narration split`: whisper-cli와 모델, `uv`로 받는 sherpa-onnx·praat-parselmouth·numpy, 3D-Speaker 화자 모델(`scripts/setup-voice.sh`)
+- `data fetch`: Natural Earth 나라 경계와 음영기복(퍼블릭 도메인)
+- `data imagery`: EOX Sentinel-2 cloudless, USGS, 브이월드 타일. 장면의 `credit`에 출처를 적는다.
+
+Rust 의존 크레이트의 목록과 버전은 `Cargo.lock`에 있다.

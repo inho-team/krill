@@ -191,6 +191,13 @@ test('앱을 다시 켜면 탭 주소를 복원하고, 닫으면 사라진다', 
 })
 
 test('주소 줄의 버튼으로 요소를 고르면 보낼 글과 그림을 보여 준다', async () => {
+  // 앞 시도가 그림을 못 받아 실패했으면 창과 탭이 남아 다시 해도 실패한다. 먼저 치운다.
+  const left = win.getByRole('dialog', { name: 'Send element' })
+  if (await left.count()) {
+    await left.getByRole('button', { name: 'Cancel' }).click()
+    await command(/Close Tab|탭 닫기/)
+    await expect.poll(placed).toEqual([])
+  }
   await command(/New Browser Tab|새 브라우저 탭/)
   await address().fill(`${site.url}/pick`)
   await address().press('Enter')
