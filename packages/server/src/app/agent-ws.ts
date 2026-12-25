@@ -171,7 +171,7 @@ async function startAgent(
       return
     }
     case 'agent.create': {
-      // 팀원으로 시작하면 지시문과 성격을 첫 메시지 앞에 붙이고, 만든 세션을 팀원에 묶는다.
+      // 팀원으로 시작하면 지시문과 성격을 첫 메시지 앞에 붙인다. 메인 대화가 열려 있으면 맡은 일로 적는다.
       const member = a.memberId ? opts.teams.member(a.memberId) : undefined
       const first = {
         worktreeId: a.worktreeId,
@@ -185,7 +185,12 @@ async function startAgent(
       send({ v: 1, type: 'agent.created', reqId: a.reqId, hostId: a.hostId, sessionId })
       opts.agents.setFence(a.hostId, sessionId, fence)
       if (!member && a.agent === 'codex') rememberChoice(opts, viewer, target, sessionId, a.model, a.effort)
-      if (member) opts.teams.bindSession(member.id, { hostId: a.hostId, worktreeId: a.worktreeId, sessionId })
+      if (member) {
+        const made = { hostId: a.hostId, worktreeId: a.worktreeId, sessionId }
+        const main = opts.teams.member(member.id).session
+        if (main && opts.watcher.find(main.hostId, main.sessionId)) opts.teams.addWork(member.id, made)
+        else opts.teams.bindSession(member.id, made)
+      }
       return
     }
     case 'agent.launchTerminal': {

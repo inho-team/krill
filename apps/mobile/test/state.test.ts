@@ -1,7 +1,7 @@
 import { DEFAULT_ASSISTANT, type AssistantBot, type ServerMessage } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { applyMessage, applyTree, BadMessage, EMPTY, type Lists } from '../src/state/lists'
-import { assistantBot, botsView, spacesView, ticketsView } from '../src/state/views'
+import { assistantBot, botsView, spacesView, ticketsView, whoIs, workRows } from '../src/state/views'
 import { jumpItems } from '../src/state/jump'
 import { greeting, hosts, sessions, trees } from './fixture'
 
@@ -104,4 +104,28 @@ test('Bot 목록에 든 비서는 맨 위에만 보이고, 고르는 곳에서�
   expect(jumpItems(next, '비서').some((x) => x.id === 'bot/assistant')).toBe(false)
   const ticket = { ...l.tickets![0]!, assigneeId: 'assistant' }
   expect(JSON.stringify(ticketsView({ ...next, tickets: [ticket] }))).toContain('Pitter')
+})
+
+test('맡은 일의 대화는 Bot의 것으로 보이고 메인 대화를 밀어내지 않는다', () => {
+  const l = full()
+  const loose = botsView(l).sections.find((s) => s.kind === 'loose')!.rows[0]!.session!
+  const teams = l.teams!
+  const work = { ...loose, worktreeId: 'w' }
+  const members = teams.members.map((m) => (m.name === '서하' ? { ...m, works: [work] } : m))
+  const next: Lists = { ...l, teams: { ...teams, members } }
+  const v = botsView(next)
+  expect(v.sections.some((s) => s.kind === 'loose')).toBe(false)
+  const seoha = v.sections.flatMap((s) => s.rows).find((r) => r.name === '서하')!
+  // 맡은 일이 답을 기다리면 그 대화를 연다.
+  expect(seoha).toMatchObject({ status: 'need', session: loose })
+  expect(whoIs(next, loose).name).toBe('서하')
+  expect(workRows(next, seoha.memberId!)).toMatchObject([{ status: 'need', session: loose }])
+  const calm = l.sessions[loose.hostId]!.map((s) => (s.sessionId === loose.sessionId ? { ...s, status: 'idle' } : s))
+  const later = { ...next, sessions: { ...l.sessions, [loose.hostId]: calm } } as Lists
+  const main = teams.members.find((m) => m.name === '서하')!.session!
+  expect(
+    botsView(later)
+      .sections.flatMap((s) => s.rows)
+      .find((r) => r.name === '서하')!.session,
+  ).toEqual({ hostId: main.hostId, sessionId: main.sessionId })
 })

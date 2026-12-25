@@ -2,6 +2,7 @@ import { tempStore } from './temp-store.js'
 import type {
   AgentStatus,
   Member,
+  SessionBinding,
   Team,
   Ticket,
   TicketPatch,
@@ -89,11 +90,11 @@ function rig(
   const tickets = new Map<string, Ticket>()
   const patches: [string, TicketPatch, string | undefined][] = []
   const statuses = new Map<string, AgentStatus>()
-  const sent: { member: string; ref: unknown; text: string }[] = []
+  const sent: { member: string; ref: unknown; text: string; open?: SessionBinding | undefined }[] = []
   const agents: AgentPort = {
-    dispatch: async (m, ref, text) => {
-      sent.push({ member: m.id, ref, text })
-      return { hostId: 'h', sessionId: `s-${m.id}` }
+    dispatch: async (m, ref, text, open) => {
+      sent.push({ member: m.id, ref, text, ...(open ? { open } : {}) })
+      return open ?? { hostId: 'h', worktreeId: ref?.worktreeId ?? 'w', sessionId: `s-${m.id}` }
     },
     status: (h, s) => statuses.get(s),
   }
@@ -265,6 +266,45 @@ test('기본 스페이스도 묶인 세션도 없으면 에이전트 단계가 �
   expect(r.sent).toEqual([])
 })
 
+test('열려 있는 메인 대화에 끼어들지 않고, 같은 실행의 다음 단계는 앞 단계의 세션에 잇는다', async () => {
+  const main = { hostId: 'h', worktreeId: 'home', sessionId: 'main' }
+  const r = rig({ members: [member('m1', main)] })
+  r.statuses.set('main', 'working')
+  r.add(
+    [
+      n('a', 'trigger.manual'),
+      n('b', 'agent.assign', { who: 'm1', instructions: 'x' }),
+      n('c', 'agent.assign', { who: 'previous', instructions: 'y' }),
+    ],
+    [e('a', 'b'), e('b', 'c')],
+  )
+  r.engine.start(r.workflows.list()[0]!.id)
+  await flush()
+  // 메인 대화가 쉬어도 맡긴 단계가 끝난 것이 아니다.
+  r.statuses.set('main', 'idle')
+  r.engine.onAgents()
+  expect(r.runs()[0]!.steps.b).toBe('running')
+  await r.finish('s-m1')
+  const work = { hostId: 'h', worktreeId: 'wt', sessionId: 's-m1' }
+  const ref = { hostId: 'h', worktreeId: 'wt' }
+  expect(r.sent).toEqual([
+    { member: 'm1', ref, text: 'x' },
+    { member: 'm1', ref, text: 'y', open: work },
+  ])
+  await r.finish('s-m1')
+  expect(r.runs()[0]).toMatchObject({
+    status: 'done',
+    sessions: [
+      { ...work, memberId: 'm1', nodeId: 'b' },
+      { ...work, memberId: 'm1', nodeId: 'c' },
+    ],
+  })
+  // 다음 실행은 새 세션에서 한다.
+  r.engine.start(r.workflows.list()[0]!.id)
+  await flush()
+  expect(r.sent.at(-1)).toEqual({ member: 'm1', ref, text: 'x' })
+})
+
 test('티켓 없이 담당(assignee)을 찾으면 실패한다', async () => {
   const r = rig()
   r.add([n('a', 'trigger.manual'), n('b', 'agent.assign', { who: 'assignee', instructions: 'x' })], [e('a', 'b')])
@@ -422,7 +462,7 @@ test('recover는 돌던 실행을 failed로 닫는다', async () => {
     workflows: r.workflows,
     tickets: { find: () => undefined, patch: () => {} },
     teams: { snapshot: () => ({ teams: [], members: [] }) },
-    agents: { dispatch: async () => ({ hostId: 'h', sessionId: 's' }), status: () => undefined },
+    agents: { dispatch: async () => ({ hostId: 'h', worktreeId: 'w', sessionId: 's' }), status: () => undefined },
     newId: () => 'x',
     now: () => 0,
     fetch,

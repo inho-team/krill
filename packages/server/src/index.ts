@@ -65,6 +65,7 @@ import {
   type BrowserSnapshot,
   type ComputerSnapshot,
   composeFirstMessage,
+  memberOf,
   parseTicketKey,
   type AgentSummary,
   type WhoAmI,
@@ -272,12 +273,11 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
       cancel: (id) => void video.cancel(id),
     },
     agents: {
-      // 묶인 세션이 살아 있으면 거기에 보내고, 아니면 새 세션(첫 메시지에 지시문)을 만들어 묶는다.
-      dispatch: async (member, ref, text) => {
-        const b = member.session
-        if (b && watcher.find(b.hostId, b.sessionId)) {
-          await agents.send(b.hostId, b.sessionId, text)
-          return { hostId: b.hostId, sessionId: b.sessionId }
+      // 메인 대화에는 보내지 않는다. 이 실행이 연 세션을 이어 쓰거나 새 세션(첫 메시지에 지시문)을 만든다.
+      dispatch: async (member, ref, text, open) => {
+        if (open) {
+          await agents.send(open.hostId, open.sessionId, text)
+          return open
         }
         if (!ref) throw new Error(`${member.name}에게 쓸 팀 기본 스페이스가 없다`)
         const { sessionId, fence } = await deps.createAgentSession(hosts.connection(ref.hostId), {
@@ -288,8 +288,9 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
           ...(member.effort ? { effort: member.effort } : {}),
         })
         agents.setFence(ref.hostId, sessionId, fence)
-        teams.bindSession(member.id, { ...ref, sessionId })
-        return { hostId: ref.hostId, sessionId }
+        const made = { hostId: ref.hostId, worktreeId: ref.worktreeId, sessionId }
+        teams.addWork(member.id, made)
+        return made
       },
       status: (hostId, sessionId) => watcher.find(hostId, sessionId)?.status,
     },
@@ -305,8 +306,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     ...(opts.pushApns ? { apns: opts.pushApns } : {}),
     log,
   })
-  const botName = (s: { hostId: string; sessionId: string }) =>
-    teams.snapshot().members.find((m) => m.session?.hostId === s.hostId && m.session.sessionId === s.sessionId)?.name
+  const botName = (s: { hostId: string; sessionId: string }) => memberOf(teams.snapshot().members, s)?.name
   const sessionName = (s: AgentSummary) => botName(s) ?? s.title
   const alerter = new Alerter({
     settings: () => readSettings(store),
@@ -413,16 +413,26 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   browser.on('pages', (snap: BrowserSnapshot) => alerter.onSpaces(snap.spaces))
   browser.on('pages', (snap: BrowserSnapshot) => logs.keepPages(snap.pages.map((p) => p.id)))
   browser.on('console', (id: string, m: PageConsole) => logs.page(id, m))
-  const assigneeOf = (ticket: string | undefined) => {
-    const n = ticket === undefined ? undefined : parseTicketKey(ticket)
-    const id = n && tickets.snapshot().tickets.find((t) => t.number === n)?.assigneeId
+  const ticketOf = (key: string | undefined) => {
+    const n = key === undefined ? undefined : parseTicketKey(key)
+    return n ? tickets.snapshot().tickets.find((t) => t.number === n) : undefined
+  }
+  const assigneeOf = (key: string | undefined) => {
+    const id = ticketOf(key)?.assigneeId
     return id ? teams.snapshot().members.find((m) => m.id === id) : undefined
+  }
+  /** 담당이 그 티켓을 하는 세션. 워크플로가 연 세션이 먼저고, 없으면 담당의 메인 대화다. */
+  const ticketSession = (key: string) => {
+    const member = assigneeOf(key)
+    const runs = workflows.snapshot().runs.filter((r) => r.ticketId === ticketOf(key)?.id)
+    const works = runs.flatMap((r) => r.sessions?.findLast((s) => s.memberId === member?.id) ?? [])
+    return works.at(-1) ?? member?.session
   }
   const browserSessions = new BrowserSessions({
     local: () => hosts.summaries().find((h) => h.isLocal)?.id,
     root: async (hostId, me) => deps.agentRoot(hosts.connection(hostId), me),
     isChat: (hostId, sessionId) => !!watcher.find(hostId, sessionId),
-    assignee: (ticket) => assigneeOf(ticket)?.session,
+    assignee: ticketSession,
     send: async (hostId, id, text, requestId) => deps.sendToAgent(hosts.connection(hostId), { id, text, requestId }),
     changed: () => browser.refresh(),
     log,
@@ -435,8 +445,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     // 세션이 묶인 팀원, 없으면 티켓의 담당 팀원.
     who: ({ me, ticket }) => {
       const at = browserSessions.of(me)
-      const bound =
-        at && teams.snapshot().members.find(({ session: b }) => b?.hostId === at.hostId && b.sessionId === at.sessionId)
+      const bound = at && memberOf(teams.snapshot().members, at)
       return (bound ?? assigneeOf(ticket))?.name
     },
   })
@@ -646,8 +655,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   const botOf = async (caller: { hostId: string | undefined }, me: string) => {
     const find = (sessionId: string) =>
       channels.snapshot().sessions.find((s) => s.hostId === caller.hostId && s.sessionId === sessionId)?.memberId ??
-      teams.snapshot().members.find((m) => m.session?.hostId === caller.hostId && m.session?.sessionId === sessionId)
-        ?.id
+      memberOf(teams.snapshot().members, { hostId: caller.hostId, sessionId })?.id
     if (!caller.hostId) return undefined
     const direct = find(me)
     if (direct) return direct

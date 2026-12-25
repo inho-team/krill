@@ -23,7 +23,7 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { Schedule } from './schedule/Schedule.js'
 import { Videos } from './video/Videos.js'
 import { openKnowledge } from './knowledge/open.js'
-import { ASSISTANT_ID, exceptAssistant, ticketKey } from '@pitter/protocol'
+import { ASSISTANT_ID, exceptAssistant, memberOf, ticketKey } from '@pitter/protocol'
 import type { AgentStatus, AgentSummary, TicketStatus, WhoAmI } from '@pitter/protocol'
 import {
   shownPane,
@@ -1697,7 +1697,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               title: s.title,
               detail: [t(`agent.status.${s.status}`), spaceLabel(s)].filter(Boolean).join(' · '),
               // Bot의 채팅은 탭 이름이 Bot 이름이다.
-              keywords: `${s.agent} ${members.find((m) => m.session?.hostId === s.hostId && m.session.sessionId === s.sessionId)?.name ?? ''}`,
+              keywords: `${s.agent} ${memberOf(members, s)?.name ?? ''}`,
               run: opening(() => {
                 setOverview(false)
                 selectTarget(s)

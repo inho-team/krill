@@ -25,6 +25,8 @@ export const en = {
   'room.lead': 'Lead',
   'room.space': 'Worktree',
   'room.sessions': 'Sessions',
+  'room.main': 'Main chat',
+  'room.work': 'Task',
   'room.resources': 'Shared worktrees',
   'room.assign': 'Select a worktree for file operations in new threads.',
   'room.teamSettings': 'Team settings',

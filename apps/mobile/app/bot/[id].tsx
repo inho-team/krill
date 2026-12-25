@@ -15,12 +15,14 @@ import {
   pickEngine,
   type BotForm,
 } from '../../src/state/bots'
-import { assistantBot } from '../../src/state/views'
+import { assistantBot, workRows } from '../../src/state/views'
+import { BotLine } from '../../src/ui/bot-line'
 import { BOT_SWATCHES, Group, RemoveCard, saveProblem } from '../../src/ui/bot-forms'
 import { Check, Choice, Field, Swatches } from '../../src/ui/field'
 import { Button, Card, Note, Screen, Waiting } from '../../src/ui/parts'
 import { Text } from '../../src/ui/theme'
 import { SIZES } from '../../src/ui/tokens'
+import { useNow } from '../../src/ui/use-now'
 
 const NEW = 'new'
 const AGENTS: Record<string, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' }
@@ -40,6 +42,7 @@ export default function Bot() {
   const [problem, setProblem] = useState('')
   const [removing, setRemoving] = useState(false)
   const [rules, setRules] = useState(false)
+  const now = useNow()
 
   const head = {
     back: true,
@@ -63,6 +66,7 @@ export default function Bot() {
   const set = <K extends keyof BotForm>(k: K, v: BotForm[K]) => setEdited({ ...form, [k]: v })
   const bad = botProblem(form)
   const change = member && !assistant ? botPatch(member, all.teams, form) : undefined
+  const works = member ? workRows(lists, member.id) : []
   const off = phase.kind !== 'connected' || busy || !api
 
   const run = async (work: () => Promise<unknown>) => {
@@ -232,6 +236,13 @@ export default function Bot() {
                 />
               ))}
             </Card>
+          </Group>
+        )}
+        {!!works.length && (
+          <Group label={t('bot.works')}>
+            {works.map((row) => (
+              <BotLine key={row.key} row={row} now={now} />
+            ))}
           </Group>
         )}
         {bad && (bad.why !== 'empty' || !!edited) && (
