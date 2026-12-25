@@ -1,7 +1,6 @@
-import { occurs, type ScheduleItem } from '@pitter/protocol'
+import { occurs, shiftDate, type ScheduleItem } from '@pitter/protocol'
 import { useState } from 'react'
 import { useI18n } from '../i18n/index.js'
-import { shift } from './quick-event.js'
 
 export type View = 'month' | 'week' | 'dailyView'
 export function Planner({
@@ -27,14 +26,14 @@ export function Planner({
   const month = view === 'month'
   const week = view === 'week'
   const first = month ? day.slice(0, 8) + '01' : day
-  const start = shift(first, -new Date(first).getUTCDay())
-  const days = Array.from({ length: month ? 42 : 7 }, (_, i) => shift(start, i))
+  const start = shiftDate(first, -new Date(first).getUTCDay())
+  const days = Array.from({ length: month ? 42 : 7 }, (_, i) => shiftDate(start, i))
   const format = (d: string, opts: Intl.DateTimeFormatOptions) =>
     new Date(d).toLocaleDateString(lang, { ...opts, timeZone: 'UTC' })
   const jump = (n: number) =>
     month
       ? new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + n, 1)).toISOString().slice(0, 10)
-      : shift(day, n * (week ? 7 : 1))
+      : shiftDate(day, n * (week ? 7 : 1))
   const valid = (d: string) => d.length === 10 && d >= '1000-01-01'
   return (
     <>

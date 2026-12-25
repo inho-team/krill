@@ -39,6 +39,15 @@ $V check /tmp/hello/episode.json --audio /tmp/hello/draft/audio --deep
 $V render /tmp/hello/episode.json --audio /tmp/hello/draft/audio
 ```
 
+소재를 단계별로 깎는 예제는 `examples/milling`에 있다.
+
+3D 장면은 `examples/model3d`에 있다. `bracket.glb`는 `bracket.sculta`에서 만들었다. 모델을 고치면 다시 만든다(Sculta 0.4.7).
+
+```sh
+cd packages/video-engine/examples/model3d
+sculta eval --unit mm --scene --strict --out bracket.glb bracket.sculta
+```
+
 ## 테마와 글꼴
 
 `--themes <폴더>`를 주고 그 폴더에 `<channel>.toml`이 있으면 그 테마를 쓴다. 없으면 내장 테마([default.toml](crates/vengine-core/themes/default.toml))를 쓴다. 테마 파일의 형식은 `crates/vengine-core/src/theme.rs`에 있다.
@@ -51,6 +60,7 @@ $V render /tmp/hello/episode.json --audio /tmp/hello/draft/audio
 | ----------------- | ------------------------------------------------------------------------- |
 | 모든 명령         | `ffmpeg`(PATH)와 FFmpeg 라이브러리                                        |
 | `map` 장면        | `vengine data fetch`(캐시는 `~/.cache/video-engine`, `VENGINE_CACHE_DIR`로 바꾼다) |
+| `model3d` 장면    | GPU(Metal). 모델은 GLB로 준비한다. 만들 때 쓴 Sculta는 렌더에 필요 없다    |
 | `narration split` | whisper-cli와 모델, `uv`, 화자 모델(`scripts/setup-voice.sh`)             |
 
 ## 구조
@@ -60,6 +70,7 @@ $V render /tmp/hello/episode.json --audio /tmp/hello/draft/audio
 | `vengine-core`, `-error`, `-audio`, `-encode`, `-policy`   | 장면 모델·검증, 타임라인, 효과, 오디오, 인코딩      |
 | `vengine-text`, `-image`, `-overlay`                       | 한글 글자, 그림 읽기, 자막과 장면 번호              |
 | `crates/scenes/*`                                          | 장면 종류별 그리기([README](crates/scenes/README.md)) |
+| `vengine-3d`                                               | `model3d` 장면: GLB 읽기, 부품·단계·카메라 움직임, GPU 렌더 |
 | `vengine-narration`                                        | 문장 WAV 나누기·정렬, 화자 검사                     |
 | `vengine-render`                                           | 장면 등록표, 스키마, 검증, 렌더, 렌더 전 검사       |
 | `vengine-cli`                                              | 실행 파일 `vengine`                                 |

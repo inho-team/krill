@@ -6,6 +6,7 @@ import { ConnectionProvider, useConnection } from '../src/connection/provider'
 import { columnsOf, TABS, type Tab } from '../src/state/layout'
 import { AppLockGate } from '../src/ui/app-lock'
 import { ColumnsProvider, SidePane, usePlace, WindowInsetsProvider, WorkPane } from '../src/ui/columns'
+import { PushListener } from '../src/ui/push'
 import { Rail } from '../src/ui/rail'
 import { useColors } from '../src/ui/theme'
 import { SIZES } from '../src/ui/tokens'
@@ -45,6 +46,7 @@ function Pages() {
   const wide = columns !== 'one'
   return (
     <WindowInsetsProvider value={insets}>
+      {paired && <PushListener />}
       <ColumnsProvider value={columns}>
         {/* 넓으면 위쪽 안전 영역이 레일과 이어진 보라색 띠다. */}
         <View style={wide ? { flex: 1, paddingTop: insets.top, backgroundColor: colors.brandBar } : { flex: 1 }}>
@@ -115,6 +117,8 @@ function Screens({ paired, wide }: { paired: boolean; wide: boolean }) {
         <Stack.Screen name="computers" />
         <Stack.Screen name="tickets" />
         <Stack.Screen name="workflows" />
+        <Stack.Screen name="schedule" />
+        <Stack.Screen name="event/[id]" />
         <Stack.Screen name="workflow/[id]" />
         <Stack.Screen name="run/[id]" />
         <Stack.Screen name="room/[id]" />

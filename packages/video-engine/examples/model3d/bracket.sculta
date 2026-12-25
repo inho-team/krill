@@ -1,0 +1,10 @@
+# L자 브래킷과 볼트. 부품 이름이 GLB의 노드 이름이 된다.
+_hole = cyl(5.2,20,64)
+bracket = extrude2d([(0,0),(60,0),(60,15),(20,15),(20,44),(0,44)],-5,5)
+ | bevel(sharp,1.2,4)
+ | cut(_hole,at=(10,34,0))
+ | cut(_hole,at=(50,7.5,0))
+ | mat("steel",color=(0.55,0.6,0.68),metallic=0.6,roughness=0.4)
+bolt = cyl(4.8,22,48,at=(0,0,-4))
+ | add(cyl(8.5,6,6,at=(0,0,8)))
+ | mat("bolt",color=(0.93,0.55,0.16),metallic=0.3,roughness=0.45)

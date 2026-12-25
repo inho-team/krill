@@ -9,12 +9,17 @@ fn vengine(args: &[&str]) -> Output {
         .unwrap()
 }
 
-/// 예제 회차를 임시 폴더로 복사하고 임시 음성을 만든다. (폴더, episode.json, 음성 폴더)
-fn example() -> (tempfile::TempDir, PathBuf, PathBuf) {
+/// 예제 회차 name을 임시 폴더로 복사하고 임시 음성을 만든다. (폴더, episode.json, 음성 폴더)
+fn example(name: &str) -> (tempfile::TempDir, PathBuf, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let episode = dir.path().join("episode.json");
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/hello/episode.json");
-    std::fs::copy(source, &episode).unwrap();
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples")
+        .join(name);
+    for file in std::fs::read_dir(source).unwrap() {
+        let file = file.unwrap();
+        std::fs::copy(file.path(), dir.path().join(file.file_name())).unwrap();
+    }
     let out = vengine(&["narration", "draft", episode.to_str().unwrap()]);
     assert!(
         out.status.success(),
@@ -27,7 +32,7 @@ fn example() -> (tempfile::TempDir, PathBuf, PathBuf) {
 
 #[test]
 fn example_checks_previews_and_renders_with_builtin_theme() {
-    let (dir, episode, audio) = example();
+    let (dir, episode, audio) = example("hello");
     let (episode, audio) = (episode.to_str().unwrap(), audio.to_str().unwrap());
 
     let out = vengine(&["check", episode, "--audio", audio, "--deep", "--json"]);
@@ -88,7 +93,7 @@ fn example_checks_previews_and_renders_with_builtin_theme() {
 
 #[test]
 fn progress_is_silent_without_the_flag() {
-    let (_dir, episode, audio) = example();
+    let (_dir, episode, audio) = example("hello");
     let out = vengine(&[
         "render",
         episode.to_str().unwrap(),
@@ -103,20 +108,82 @@ fn progress_is_silent_without_the_flag() {
     assert!(!String::from_utf8_lossy(&out.stderr).contains("\"type\":\"progress\""));
 }
 
+/// GLB 모델이 든 예제를 정밀 검사하고 끝까지 렌더한다. GPU가 필요하다.
 #[test]
-fn model3d_scene_is_rejected_as_unsupported() {
+fn model3d_example_checks_and_renders() {
+    let (dir, episode, audio) = example("model3d");
+    let args = [
+        episode.to_str().unwrap(),
+        "--audio",
+        audio.to_str().unwrap(),
+    ];
+    for command in [&["check", "--deep"][..], &["render"]] {
+        let out = vengine(&[command, &args].concat());
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    assert!(std::fs::metadata(dir.path().join("out.mp4")).unwrap().len() > 10_000);
+
+    // 없는 노드는 정밀 검사에서 이름과 함께 걸린다.
+    let text = std::fs::read_to_string(&episode).unwrap();
+    std::fs::write(&episode, text.replacen("\"bolt\"", "\"nut\"", 1)).unwrap();
+    let out = vengine(&[&["check", "--deep", "--json"][..], &args].concat());
+    assert_eq!(out.status.code(), Some(2));
+    let report = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        report.contains("nut") && report.contains("bracket"),
+        "{report}"
+    );
+}
+
+/// 절삭 예제: 단계가 바뀔 때마다 화면이 달라진다.
+#[test]
+fn milling_example_shows_each_stage() {
+    let (dir, episode, audio) = example("milling");
+    let args = [
+        episode.to_str().unwrap(),
+        "--audio",
+        audio.to_str().unwrap(),
+    ];
+    let run = |head: &[&str], tail: &[&str]| {
+        let out = vengine(&[head, &args, tail].concat());
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    run(&["check", "--deep"], &[]);
+    let mut frames = std::collections::HashSet::new();
+    let times = ["n01.start", "n01.start+1.2", "n02.start+0.65", "n03.end"];
+    for (i, at) in times.iter().enumerate() {
+        let png = dir.path().join(format!("{i}.png"));
+        run(&["frame"], &["--at", at, "--out", png.to_str().unwrap()]);
+        frames.insert(std::fs::read(png).unwrap());
+    }
+    assert_eq!(frames.len(), times.len());
+    run(&["render"], &[]);
+    assert!(std::fs::metadata(dir.path().join("out.mp4")).unwrap().len() > 10_000);
+}
+
+/// 원본 엔진의 CAD 부품은 받지 않고 대신 할 일을 알린다.
+#[test]
+fn model3d_cad_parts_are_rejected_with_guidance() {
     let dir = tempfile::tempdir().unwrap();
     let episode = dir.path().join("episode.json");
     std::fs::write(
         &episode,
         r#"{"channel":"example","format":{"aspect":"16:9","fps":30},
             "lines":[{"id":"n01","narration":"하나"}],
-            "scenes":[{"kind":"model3d","lines":["n01"]}]}"#,
+            "scenes":[{"kind":"model3d","lines":["n01"],"parts":[{"solid":{"type":"sphere","radius":1}}]}]}"#,
     )
     .unwrap();
     let out = vengine(&["check", episode.to_str().unwrap(), "--json"]);
     assert_eq!(out.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&out.stdout).contains("model3d"));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Sculta"));
 }
 
 #[test]

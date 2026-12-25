@@ -1,6 +1,7 @@
-import type { ScheduleItem } from '@pitter/protocol'
+import type { ScheduleItem } from './schedule.js'
 
-export function shift(date: string, days: number) {
+/** 날짜(YYYY-MM-DD)를 며칠 옮긴다. */
+export function shiftDate(date: string, days: number) {
   const d = new Date(date)
   d.setUTCDate(d.getUTCDate() + days)
   return d.toISOString().slice(0, 10)
@@ -31,7 +32,8 @@ export function quickEvent(input: string, today: string, selected: string) {
     repeat =
       cycle === '매일' || cycle === 'daily' ? 'daily' : cycle === '매주' || cycle === 'weekly' ? 'weekly' : 'monthly'
   const relative = take(/^(오늘|내일|모레|today|tomorrow)(?:에)?(?=\s|$)/i)?.[1]?.toLowerCase()
-  if (relative) date = shift(today, relative === '모레' ? 2 : relative === '내일' || relative === 'tomorrow' ? 1 : 0)
+  if (relative)
+    date = shiftDate(today, relative === '모레' ? 2 : relative === '내일' || relative === 'tomorrow' ? 1 : 0)
   else {
     const explicit = take(/^(\d{4})-(\d\d)-(\d\d)(?:에)?(?=\s|$)/)
     const md = explicit ? null : take(/^(?:(\d{4})년\s*)?(\d{1,2})월\s*(\d{1,2})일(?:에)?(?=\s|$)/)
@@ -57,7 +59,7 @@ export function quickEvent(input: string, today: string, selected: string) {
       if (week) {
         const target = '월화수목금토일'.indexOf(week[2]!)
         const diff = target - ((new Date(today).getUTCDay() + 6) % 7)
-        date = shift(today, week[1]?.startsWith('다음') ? diff + 7 : week[1] ? diff : (diff + 7) % 7)
+        date = shiftDate(today, week[1]?.startsWith('다음') ? diff + 7 : week[1] ? diff : (diff + 7) % 7)
       }
     }
   }

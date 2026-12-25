@@ -13,7 +13,6 @@ type Controls = {
   voiceOpen: boolean
   recording: boolean
   permissionOpen: boolean
-  twoActions: boolean
 }
 
 type Control = 'context' | 'voice' | 'permission' | 'attach'
@@ -28,9 +27,9 @@ function fit(p: Controls, width: number, modelWidth: number, pinned: Control[]) 
       (p.permission && !hidden.has('permission') ? 30 : 0) +
       (hidden.size ? 26 : 0) -
       2
-    // 모델 뒤에는 사용량과 마이크, 녹음 취소, 정지와 전송이 차례로 온다.
+    // 모델 뒤에는 사용량과 마이크, 녹음 취소, 정지 또는 전송이 차례로 온다.
     const right = (p.context && !hidden.has('context') ? 34 : 0) + (hidden.has('voice') ? 0 : p.recording ? 76 : 38)
-    return left + 8 + model + right + (p.twoActions ? 88 : 44)
+    return left + 8 + model + right + 44
   }
   if (p.mobile || !width || (!hidden.size && required(modelWidth) <= width))
     return { hidden: new Set<Control>(), compact: false, wrap: false }

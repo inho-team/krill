@@ -240,3 +240,21 @@ test('빈 스냅샷을 받으면 연결 안내가 사라지고 새 글을 쓸 �
   expect(screen.getByText('Start the conversation below.')).toBeTruthy()
   expect(document.querySelector<HTMLTextAreaElement>('[data-composer] textarea')?.readOnly).toBe(false)
 })
+
+test('승인 대기 중에는 작성창에서 Esc를 눌러도 거절하거나 정지하지 않는다', async () => {
+  const { fake } = await setup(true)
+  fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' })
+  expect(fake.sent.filter((m) => m.type === 'agent.approve' || m.type === 'agent.stop')).toHaveLength(0)
+})
+
+test('작업 중 첫 Esc는 인용만 취소하고 다음 Esc가 작업을 정지한다', async () => {
+  const { fake } = await setup(true, items.slice(0, 1))
+  fireEvent.click(screen.getByRole('button', { name: 'Reply' }))
+  const field = screen.getByRole('textbox')
+  expect(document.querySelector('.chat-reply')).toBeTruthy()
+  fireEvent.keyDown(field, { key: 'Escape' })
+  expect(document.querySelector('.chat-reply')).toBeNull()
+  expect(fake.sent.some((m) => m.type === 'agent.stop')).toBe(false)
+  fireEvent.keyDown(field, { key: 'Escape' })
+  expect(fake.sent.at(-1)?.type).toBe('agent.stop')
+})

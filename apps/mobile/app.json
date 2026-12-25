@@ -52,6 +52,7 @@
         }
       ],
       "./plugins/with-release-signing",
+      "expo-notifications",
       "expo-video",
       "expo-sharing",
       [

@@ -6,6 +6,7 @@ import {
   VideoDraft,
   VideoFrame,
   VideoJob,
+  VideoModel,
   VideoStatus,
   type VideoJobCreate,
   type VideoJobStatus,
@@ -88,10 +89,12 @@ async function status(argv: string[], io: Io): Promise<0 | 1> {
         ['ffmpeg', mark(r.ffmpeg)],
         ['whisper', mark(r.whisper)],
         ['uv', mark(r.uv)],
+        ['sculta', mark(r.sculta)],
       ]) +
       (r.engine ? '' : '! 이 Pitter 앱에는 영상 엔진이 없다.\n') +
       (r.ffmpeg ? '' : '! ffmpeg가 없어 영상을 만들 수 없다. brew install ffmpeg 로 설치한다.\n') +
-      (r.whisper && r.uv ? '' : '! whisper나 uv가 없어 녹음을 나눌 수 없다(video split). 렌더는 된다.\n'),
+      (r.whisper && r.uv ? '' : '! whisper나 uv가 없어 녹음을 나눌 수 없다(video split). 렌더는 된다.\n') +
+      (r.sculta ? '' : '! sculta나 node가 없어 3D 모델을 만들 수 없다(video model). 이미 있는 GLB는 렌더된다.\n'),
   )
   return r.engine && r.ffmpeg ? 0 : 1
 }
@@ -169,6 +172,31 @@ async function draft(argv: string[], io: Io): Promise<0> {
     () =>
       `임시 음성 ${r.lines}개(${r.totalSecs.toFixed(1)}초): ${r.audio}\n` +
       '소리가 없는 자리 표시다. 장면을 볼 때만 --audio 로 주고, 실제 내레이션이 생기면 쓰지 않는다.\n',
+  )
+  return 0
+}
+
+async function model(argv: string[], io: Io): Promise<0> {
+  const { values, positionals } = args(argv, { out: text, json }, 1)
+  const body = { model: at(io, positionals[0]!), ...optional(io, 'out', values.out) }
+  const r = await call(io, 'POST', '/video/model', VideoModel, body, QUICK_MS)
+  const mm = (n: number) => String(Number(n.toFixed(2)))
+  print(
+    io,
+    values.json,
+    r,
+    () =>
+      `만듦: ${r.out}\n` +
+      `부품 ${r.parts.length}개, 삼각형 ${r.parts.reduce((n, p) => n + p.tris, 0)}개\n` +
+      r.parts
+        .map((p) => `  ${row([flat(p.name), `${p.size.map(mm).join(' x ')} mm`, `삼각형 ${p.tris}개`])}`)
+        .join('') +
+      r.notes
+        .map((n) => {
+          const more = n.parts.length > 3 ? ` 외 ${n.parts.length - 3}건` : ''
+          return `! ${n.code}: ${flat(n.message)}${n.parts.length ? ` (${flat(n.parts.slice(0, 3).join(', '))}${more})` : ''}\n`
+        })
+        .join(''),
   )
   return 0
 }
@@ -272,7 +300,7 @@ async function cancel(argv: string[], io: Io): Promise<0> {
 }
 
 const COMMANDS = new Map(
-  Object.entries({ status, schema, check, frame, draft, render, split, jobs, show, wait, cancel }),
+  Object.entries({ status, schema, check, frame, draft, model, render, split, jobs, show, wait, cancel }),
 )
 
 /** 영상 엔진 명령. Pitter 앱이 있는 컴퓨터의 파일로 영상을 만든다. */

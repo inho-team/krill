@@ -7,7 +7,7 @@ import { Videos } from '../src/video/Videos.js'
 import { fakeClient } from './fake-client.js'
 
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
-const status = { engine: true, ffmpeg: true, whisper: true, uv: true }
+const status = { engine: true, ffmpeg: true, whisper: true, uv: true, sculta: true }
 const job = (over: Partial<VideoJob> = {}): VideoJob => ({
   id: 'a',
   kind: 'render',

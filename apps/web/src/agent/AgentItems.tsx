@@ -57,6 +57,11 @@ export function AgentItems({
     () => grouped.filter((row) => Array.isArray(row) || row.kind !== 'turn' || badTurn(row)),
     [grouped],
   )
+  // 가상 목록에서는 각 행이 부모의 마지막 자식이므로 DOM 순서로 최신 답변을 고를 수 없다.
+  const latestResponse = useMemo(
+    () => rows.findLast((row) => !Array.isArray(row) && row.kind === 'assistant' && !!row.text),
+    [rows],
+  )
   const prompt = working && startedAt ? items.findLast((i) => i.kind === 'user' && !i.historical) : undefined
   const render = (row: Row, index: number) => {
     const next = rows[index + 1]
@@ -68,6 +73,7 @@ export function AgentItems({
         key={row.id}
         item={row}
         writing={last}
+        latestResponse={row === latestResponse}
         beforeTool={Array.isArray(next) || next?.kind === 'tool'}
         onApprove={onApprove}
         onAnswer={onAnswer}
@@ -104,12 +110,14 @@ export function AgentItems({
 const Item = memo(function Item({
   item,
   writing,
+  latestResponse,
   beforeTool,
   onApprove,
   onAnswer,
   offline,
 }: {
   item: DisplayItem
+  latestResponse: boolean
   beforeTool: boolean
   writing: boolean
   onApprove: Props['onApprove']
@@ -188,7 +196,7 @@ const Item = memo(function Item({
     }
     case 'assistant':
       return (
-        <Answer id={item.id} compact={beforeTool}>
+        <Answer id={item.id} compact={beforeTool} latest={latestResponse}>
           <Byline />
           <Parts item={item} writing={writing} />
           {!beforeTool && !writing && item.text && <MessageActions item={item} text={item.text} />}
@@ -327,10 +335,21 @@ function Parts({ item, writing }: { item: AgentItem; writing: boolean }) {
 }
 
 /** 답: 아바타 없이 본문 폭을 다 쓴다. */
-function Answer({ children, id, compact }: { children: ReactNode; id?: string; compact?: boolean }) {
+function Answer({
+  children,
+  id,
+  compact,
+  latest,
+}: {
+  children: ReactNode
+  id?: string
+  compact?: boolean
+  latest?: boolean
+}) {
   return (
     <div
       data-item="answer"
+      data-latest-response={latest || undefined}
       data-message-id={id}
       data-before-tool={compact || undefined}
       style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}

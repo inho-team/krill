@@ -5,6 +5,7 @@
   --chat-muted: #acacac;
   --chat-faint: color-mix(in srgb, var(--chat-muted) 83%, var(--bg));
   --chat-hint: color-mix(in srgb, var(--chat-faint) 67%, var(--bg));
+  --chat-secondary: color-mix(in srgb, var(--text) 8%, var(--bg));
   --chat-primary: #e5e5e5;
   --chat-primary-text: #171717;
   --text: #f0f0f0;
@@ -27,6 +28,7 @@
   --chat-muted: #696969;
   --chat-faint: var(--chat-muted);
   --chat-hint: color-mix(in srgb, var(--chat-faint) 72%, var(--bg));
+  --chat-secondary: var(--chat-bubble);
   --chat-primary: #171717;
   --chat-primary-text: #fafafa;
   --text: #0a0a0a;
@@ -452,9 +454,7 @@
   background: var(--hover);
 }
 @media (hover: hover) {
-  .chat
-    [data-item]:not(:hover, :focus-within, [data-item='answer']:last-child)
-    > .message-actions:not(:has([role='alert'])) {
+  .chat [data-item]:not(:hover, :focus-within, [data-latest-response]) > .message-actions:not(:has([role='alert'])) {
     opacity: 0;
     pointer-events: none;
   }
@@ -705,6 +705,34 @@
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
   text-underline-offset: 0.25em;
+}
+.kr .chat [data-composer-action] {
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--chat-primary);
+  color: var(--chat-primary-text);
+}
+.kr .chat [data-composer-action='stop'] {
+  background: var(--chat-secondary);
+  color: var(--text);
+}
+.kr .chat [data-composer-action]:disabled {
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  color: var(--chat-muted);
+  opacity: 1;
+}
+.kr .chat [data-composer-action='send']:enabled:hover {
+  background: color-mix(in srgb, var(--chat-primary) 90%, transparent);
+}
+.kr .chat [data-composer-action='stop']:hover {
+  background: color-mix(in srgb, var(--chat-secondary) 80%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chat [data-composer-action][aria-busy='true'] svg {
+    animation: chat-activity-spin 1s linear infinite;
+  }
 }
 .composer-toolbar,
 .composer-toolbar [data-model-label] {

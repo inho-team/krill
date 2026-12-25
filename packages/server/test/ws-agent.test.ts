@@ -170,7 +170,12 @@ test('보낸 알림은 화면에도 alert로 간다(원격 데스크톱 OS 알�
   expect(await t.until((m) => m.type === 'alert')).toEqual({
     v: 1,
     type: 'alert',
-    alert: { kind: 'needsYou', name: 'Fix login', tag: `session-${t.hostId}-s1` },
+    alert: {
+      kind: 'needsYou',
+      name: 'Fix login',
+      session: { hostId: t.hostId, sessionId: 's1' },
+      tag: `session-${t.hostId}-s1`,
+    },
   })
   t.ws.close()
 })

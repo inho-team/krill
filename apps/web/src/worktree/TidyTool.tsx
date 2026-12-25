@@ -62,7 +62,7 @@ export function TidyTool({ store, hosts }: { store: PitterStore; hosts: HostSumm
         {items.length > 0 && <span>{items.length}</span>}
       </button>
       {fresh && !open && (
-        <div role="status" className="status-pop">
+        <div role="status" className="tidy-card">
           <p>{t('tidy.ask', { n: items.length })}</p>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
             <button className="status-act" onClick={postpone}>

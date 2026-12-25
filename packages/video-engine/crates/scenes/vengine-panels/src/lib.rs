@@ -391,6 +391,10 @@ fn paint_a(c: [u8; 4], a: f32) -> Paint<'static> {
 }
 
 impl SceneRenderer for PanelsScene {
+    fn failure(&self) -> Option<String> {
+        self.panels.iter().find_map(|p| p.renderer.failure())
+    }
+
     /// ctx에 담긴 출력 규격과 시간표를 바탕으로 장면을 준비한다.
     fn prepare(&mut self, ctx: &PrepareCtx) -> Result<()> {
         let mut rs = rects(ctx.size, self.panels.len(), &self.layout);

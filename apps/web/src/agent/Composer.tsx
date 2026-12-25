@@ -49,6 +49,7 @@ export type ComposerProps = CommandSource & {
   /** 화면에 쓰는 엔진 이름(Claude Code 등). */
   agentName: string
   working: boolean
+  escapeStops?: boolean
   /** 세션을 만드는 중이라 보낼 수 없다. */
   busy?: boolean
   contextPercent?: number
@@ -203,7 +204,18 @@ export function Composer(p: ComposerProps) {
     setText(suggestion.text)
     box.current?.focus()
   }
-  const ready = (!!text.trim() || files.length > 0) && !p.busy && !sending
+  const hasDraft = !!text.trim() || files.length > 0
+  const escape = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+    if (view || p.modelMenu || p.permissionMenu || voice.setup || listening || sending) return
+    if (!reply && !(p.escapeStops && p.working && !p.busy)) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (e.repeat) return
+    if (reply) setReply(undefined)
+    else p.onStop()
+  }
+  const ready = hasDraft && !p.busy && !sending
   const send = () => {
     if (!ready) return
     setNote(undefined)
@@ -427,6 +439,7 @@ export function Composer(p: ComposerProps) {
                 return
               }
               if (commands.key(e)) return
+              if (e.key === 'Escape') return escape(e)
               if (e.key === 'ArrowUp' || e.key === 'ArrowDown') return recall(e)
               if (e.key !== 'Enter' || e.shiftKey) return
               e.preventDefault()
@@ -488,6 +501,7 @@ export function Composer(p: ComposerProps) {
         />
         <ComposerActions
           p={p}
+          hasDraft={hasDraft}
           ready={ready}
           sending={sending}
           attach={() => picker.current?.click()}

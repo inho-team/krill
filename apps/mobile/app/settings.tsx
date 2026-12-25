@@ -6,6 +6,7 @@ import { t } from '../src/i18n'
 import { AppLockCard } from '../src/ui/app-lock'
 import { AwakeCard } from '../src/ui/awake'
 import { Button, Card, Fact, Screen } from '../src/ui/parts'
+import { PushCard } from '../src/ui/push'
 import { SIZES } from '../src/ui/tokens'
 import { UpdateCheck, UpdateFact } from '../src/ui/update'
 
@@ -35,6 +36,7 @@ export default function Settings() {
         </Card>
         <UpdateCheck />
         <AwakeCard />
+        <PushCard />
         <AppLockCard />
         <Button label={t('bot.manage')} onPress={() => router.push('/bots')} />
         <Button label={t('admin.open')} onPress={() => router.push('/admin')} />

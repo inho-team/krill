@@ -101,6 +101,33 @@ fn failed_render_leaves_no_output() {
     assert!(!out.exists());
 }
 
+/// 10번 프레임부터 그리지 못했다고 알리는 장면
+#[derive(Default)]
+struct Broken(std::sync::atomic::AtomicBool);
+impl SceneRenderer for Broken {
+    fn prepare(&mut self, _: &PrepareCtx) -> Result<(), Error> {
+        Ok(())
+    }
+    fn draw(&self, _: &mut Pixmap, ctx: &DrawCtx) {
+        if ctx.frame >= 10 {
+            self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+    fn failure(&self) -> Option<String> {
+        let failed = self.0.load(std::sync::atomic::Ordering::Relaxed);
+        failed.then(|| "GPU를 잃었습니다".into())
+    }
+}
+
+#[test]
+fn reported_draw_failure_fails_the_render() {
+    let d = tempfile::tempdir().unwrap();
+    let out = d.path().join("out.mp4");
+    let e = try_run(&out, 0.6, Box::<Broken>::default(), false).unwrap_err();
+    assert!(e.to_string().contains("GPU를 잃었습니다"), "{e}");
+    assert!(!out.exists());
+}
+
 #[test]
 fn silent_audio_renders() {
     let d = tempfile::tempdir().unwrap();
