@@ -24,7 +24,7 @@ const btn = {
 const note = { fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 } as const
 const row = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 } as const
 
-/** 설정의 기기 줄: 그 기기에 krill 명령을 설치하고, 허용 범위를 바꾸고, 해제한다. */
+/** 설정의 기기 줄: 그 기기에 pitter 명령을 설치하고, 허용 범위를 바꾸고, 해제한다. */
 export function CliDevice({ host, api }: { host: HostSummary; api: PitterClient['cliDevices'] }) {
   const { t } = useI18n()
   const [device, setDevice] = useState<Device>()

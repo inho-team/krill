@@ -44,7 +44,7 @@ export type DaemonOptions = {
   log(line: string): void
 }
 
-/** 터미널과 화면을 맡고 등록한 krill 서버의 연결을 받는다. */
+/** 터미널과 화면을 맡고 등록한 Pitter 서버의 연결을 받는다. */
 export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; close(): Promise<void> }> {
   mkdirSync(opts.dir, { recursive: true, mode: 0o700 })
   const clients = new Clients(opts.dir)

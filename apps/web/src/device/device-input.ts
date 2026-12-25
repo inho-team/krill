@@ -1,6 +1,6 @@
 import type { DeviceInput } from '@pitter/protocol'
 
-// 마우스·휠·키 → krill DeviceInput(좌표 0..1). 화면(React) 없이 시험하는 순수 함수만 둔다.
+// 마우스·휠·키 → Pitter DeviceInput(좌표 0..1). 화면(React) 없이 시험하는 순수 함수만 둔다.
 
 export type Size = { width: number; height: number }
 export type Rect = { x: number; y: number; width: number; height: number }

@@ -9,9 +9,12 @@ import {
   type CliWait,
 } from '@pitter/protocol'
 import { allow, type CliCaller } from './cli-caller.js'
-import { LookupError, only, type At, type CliLookup } from './cli-lookup.js'
+import { only, type CliLookup } from './cli-lookup.js'
+import { LookupError } from './shared/errors.js'
+import { type At } from './cli-caller.js'
 import type { HostsService } from './hosts-service.js'
 import type { OrcaDeps } from './orca-deps.js'
+import { settled, reason } from './shared/errors.js'
 
 export type Sender = {
   host?: string
@@ -27,28 +30,6 @@ export type Sender = {
 const UNKNOWN = '알 수 없음'
 /** 다시 부를 때 쓰려고 기억하는 표시의 수. */
 const HEADERS_MAX = 1000
-/** 이미 처리됐을 수 있다고 orca가 답한 코드. */
-const MAYBE_DONE = new Set([
-  'agent_session_operation_unknown',
-  'agent_session_ownership_unknown',
-  'agent_session_journal_unreadable',
-  'agent_session_owner_restart_failed',
-])
-
-/** 무엇을 바꾸는 호출의 오류. 처리됐을 수 있으면 SendOutcomeUnknown으로 바꾼다(모르는 응답 모양도 그렇다). */
-export function settled(method: string, e: unknown): unknown {
-  const maybe = e instanceof UnexpectedOrcaResponse || (e instanceof OrcaRpcError && MAYBE_DONE.has(e.code))
-  return maybe ? new SendOutcomeUnknown(method, e) : e
-}
-
-/** 명령에 보일 이유. 주소가 섞일 수 있는 원문은 내지 않는다. */
-export function reason(e: unknown): string {
-  if (e instanceof OrcaRpcError && e.code === 'method_not_found')
-    return 'orca가 이 명령을 모른다. 그 기기의 orca를 업데이트한다.'
-  if (e instanceof OrcaRpcError || e instanceof UnexpectedOrcaResponse) return e.message
-  return '연결하지 못했다.'
-}
-
 /**
  * 보내는 글 맨 앞에 붙이는 표시. orca는 이 글을 사람이 쓴 글로 전달하므로, 받는 쪽이 사용자의 지시로 읽지 않게 한다.
  * 같은 요청을 다시 보낼 때 글이 같아야 하므로 시각처럼 바뀌는 값은 넣지 않는다.
@@ -62,7 +43,7 @@ export function senderLine(s: Sender): string {
   return `보낸 이: ${[s.host, s.repo, s.branch, s.agent].map(v).join(' / ')} (세션 ${v(s.sessionId)})`
 }
 
-/** krill 명령의 채팅 시작·보내기·대기·읽기. 대상은 조회(CliLookup)에 나온 것만 쓴다. */
+/** pitter 명령의 채팅 시작·보내기·대기·읽기. 대상은 조회(CliLookup)에 나온 것만 쓴다. */
 export class CliMessages {
   /** 요청마다 처음 쓴 표시. 다시 부를 때 조회가 달라져도 같은 글이 되게 한다. */
   private readonly headers = new Map<string, string>()

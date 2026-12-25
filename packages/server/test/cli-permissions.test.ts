@@ -4,7 +4,8 @@ import type { CliCaller } from '../src/cli-caller.js'
 import { CliMessages } from '../src/cli-messages.js'
 import { CliTasks } from '../src/cli-tasks.js'
 import { CliTerminals } from '../src/cli-terminals.js'
-import { TaskStore, taskView, type SavedTask } from '../src/task-store.js'
+import { TaskStore, taskView } from '../src/task-store.js'
+import { type SavedTask } from '../src/storage/records.js'
 import { TeamsService } from '../src/teams.js'
 import { TicketsService } from '../src/tickets.js'
 import { agent, from, rig, term, wt } from './cli-fixture.js'
@@ -47,7 +48,7 @@ beforeEach(async () => {
     readAgent: async () => ({ kind: 'chat', entries: [], limited: false }),
   })
   ids = t.ids
-  // 두 기기의 터미널을 모두 krill이 만든 것으로 둔다. 막는 이유가 '만들지 않아서'가 아니게 한다.
+  // 두 기기의 터미널을 모두 Pitter가 만든 것으로 둔다. 막는 이유가 '만들지 않아서'가 아니게 한다.
   for (const [i, n] of ['mac', 'mini'].entries())
     t.store.cliTerminals.save(n, { requestId: n, hostId: ids[i]!, handle: `t-${n}`, digest: 'x' }, 1)
   const teams = new TeamsService(t.store)

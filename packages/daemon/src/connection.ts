@@ -15,7 +15,7 @@ export type Duties = { terminals: boolean; screen?: ScreenInfo }
 /** 터미널 하나를 보는 중인 상태. 떼거나 다시 붙으면 버리고 새로 만든다. */
 type Watch = { off: boolean; detach?: () => void }
 
-/** krill 서버 하나와의 연결. 터미널 여럿을 함께 나른다. */
+/** Pitter 서버 하나와의 연결. 터미널 여럿을 함께 나른다. */
 export class Connection {
   private readonly watches = new Map<string, Watch>()
   private readonly behind = new Set<string>()

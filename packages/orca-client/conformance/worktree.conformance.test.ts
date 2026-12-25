@@ -87,7 +87,7 @@ test('git이 무시하는 파일은 따로 알려 준다', { timeout: 90_000 }, 
   await poll(async () => (await atRiskFiles(conn, id)).paths).toEqual(expect.arrayContaining(['.env']))
   expect(await atRiskFiles(conn, id)).toMatchObject({ count: 2, complete: true })
   expect((await orcaGit.status(conn, id)).changes).toEqual([])
-  // orca는 이 파일을 이유로 거절하지 않는다. 그래서 krill이 먼저 확인한다.
+  // orca는 이 파일을 이유로 거절하지 않는다. 그래서 Pitter가 먼저 확인한다.
   const r = await removeWorktree(conn, { worktreeId: id, deleteBranch: true, force: false })
   expect(r.state).toBe('removed')
 })

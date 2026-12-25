@@ -10,7 +10,7 @@ import { fakeOrca } from './fake-orca.js'
 import { TOKEN } from './helpers.js'
 import { BotTools, mountBotTools, mountToolCliRoutes, ToolActionRefused, toolHash } from '../src/bot-tools.js'
 import type { CliCaller } from '../src/cli-caller.js'
-import { LookupError } from '../src/cli-lookup.js'
+import { LookupError } from '../src/shared/errors.js'
 import { TeamsService } from '../src/teams.js'
 import { tempStore } from './temp-store.js'
 

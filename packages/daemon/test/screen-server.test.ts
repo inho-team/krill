@@ -65,7 +65,7 @@ async function start({ on, pingMs, hello, run }: Extra = {}) {
       headers: { 'content-type': 'application/json', ...headers },
       body: typeof body === 'string' ? body : JSON.stringify(body),
     })
-  /** krill 서버처럼 터미널 연결에 붙어 받은 메시지를 모은다. */
+  /** Pitter 서버처럼 터미널 연결에 붙어 받은 메시지를 모은다. */
   const link = async () => {
     const ws = new WebSocket(`ws://127.0.0.1:${daemon.port}/v1/ws`, { headers: { authorization: `Bearer ${token}` } })
     cleanups.push(() => ws.terminate())
@@ -91,7 +91,7 @@ async function start({ on, pingMs, hello, run }: Extra = {}) {
   }
 }
 
-/** krill 서버처럼 화면 하나에 붙는다. */
+/** Pitter 서버처럼 화면 하나에 붙는다. */
 async function watch(url: string, token: string, opts: { autoPong?: boolean } = {}) {
   const ws = new WebSocket(url, { headers: { authorization: `Bearer ${token}` }, ...opts })
   cleanups.push(() => ws.terminate())

@@ -348,7 +348,7 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
     expect(await askLauncher(w.root)).toMatchObject({ ready: true })
   })
 
-  test('제거는 krill 파일만 지우고 자료 폴더와 남의 serve 항목을 남긴다', async ({ onTestFinished }) => {
+  test('제거는 Pitter 파일만 지우고 자료 폴더와 남의 serve 항목을 남긴다', async ({ onTestFinished }) => {
     const w = world(onTestFinished)
     await w.install(w.pack('p'))
     writeFileSync(join(w.dataDir, 'clients.json'), '[]')

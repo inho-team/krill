@@ -10,7 +10,7 @@ import {
   type TidyCandidate,
   type TreeWorktree,
 } from '@pitter/protocol'
-import { settled } from './cli-messages.js'
+import { settled } from './shared/errors.js'
 import { hashContents, sha256 } from './git-contents.js'
 import { isDaemonTerminal } from './daemon-links.js'
 import type { NotesService } from './notes.js'

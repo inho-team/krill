@@ -18,7 +18,7 @@ public enum Wire {
     return out
   }
 
-  /// krill 기기 프레임(packages/protocol/src/device.ts). 종류 2는 설정, 3은 키프레임, 4는 이어지는 프레임.
+  /// Pitter 기기 프레임(packages/protocol/src/device.ts). 종류 2는 설정, 3은 키프레임, 4는 이어지는 프레임.
   public static func deviceFrame(kind: UInt8, width: Int, height: Int, ptsMs: Double, data: Data) -> Data {
     var out = Data(capacity: 16 + data.count)
     out.append(contentsOf: [kind, 0])

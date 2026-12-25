@@ -35,8 +35,10 @@ import {
   type ComputerSnapshot,
 } from '@pitter/protocol'
 import { allow, type CliCaller } from './cli-caller.js'
-import { LookupError, type At, type CliLookup } from './cli-lookup.js'
-import { reason } from './cli-messages.js'
+import { type CliLookup } from './cli-lookup.js'
+import { LookupError } from './shared/errors.js'
+import { type At } from './cli-caller.js'
+import { reason } from './shared/errors.js'
 import { appToLaunch, blockedApp, isBrowser } from './computer-apps.js'
 import { isRevoked, RECONNECT, type ComputerLinks } from './computer-links.js'
 
