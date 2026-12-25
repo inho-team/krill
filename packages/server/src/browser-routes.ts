@@ -5,7 +5,7 @@ import type { BrowserAgents } from './browser-agent.js'
 import { spaceOf } from './browser-screen.js'
 import type { BrowserService } from './browser.js'
 import type { BrowserPicker } from './browser-pick.js'
-import { toApiError } from './http.js'
+import { toApiError } from './shared/http.js'
 
 export const BROWSER_STATUS: Record<BrowserError['code'], 400 | 404 | 409 | 503> = {
   bad_url: 400,

@@ -15,7 +15,7 @@ import { ko } from 'zod/locales'
 import type { BrowserAgents } from './browser-agent.js'
 import { BROWSER_STATUS } from './browser-routes.js'
 import { BrowserError } from './browser-url.js'
-import { toApiError } from './http.js'
+import { toApiError } from './shared/http.js'
 
 /** 쉬는 연결을 중간에서 끊지 않게 빈 줄을 보내는 간격. */
 const BEAT_MS = 15_000

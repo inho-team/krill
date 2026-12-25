@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { Store } from '../store.js'
+import type { Store } from './types.js'
 import type { DeviceSummary } from '@pitter/protocol'
 export function devices(
   db: DatabaseSync,

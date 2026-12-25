@@ -1,12 +1,7 @@
-import type {
-  OrcaConnection,
-  TerminalEnd,
-  TerminalSnapshot,
-  TerminalStreamHandle,
-  TerminalStreamSink,
-} from '@pitter/orca-client'
+import type { OrcaConnection, TerminalEnd, TerminalStreamHandle, TerminalStreamSink } from '@pitter/orca-client'
 import type { ServerMessage } from '@pitter/protocol'
 import type { OrcaDeps } from './orca-deps.js'
+import { type RelaySnapshot } from './daemon-connection.js'
 
 /** 터미널을 보는 화면 하나(WebSocket 연결 하나). */
 export type Viewer = { send(message: ServerMessage): void; bufferedAmount(): number }
@@ -34,8 +29,6 @@ type Entry = {
 }
 
 /** 데몬 터미널은 유실 여부와, 단말 질의에 서버 쪽이 답한다는 표시를 함께 준다. */
-export type RelaySnapshot = TerminalSnapshot & { gap?: boolean; answered?: boolean }
-
 export type RelayOptions = {
   deps: Pick<OrcaDeps, 'openTerminalStream'>
   connection: (hostId: string) => OrcaConnection

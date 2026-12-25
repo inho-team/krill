@@ -2,7 +2,7 @@ import { DictationChunk, DictationHandle, DictationStart, SpeechModelPick, type 
 import type { Context, Hono } from 'hono'
 import type * as z from 'zod'
 import type { HostsService } from './hosts-service.js'
-import { toApiError } from './http.js'
+import { toApiError } from './shared/http.js'
 
 /** 음성 입력. 소리는 그 기기의 orca로 넘기기만 하고, 소리와 받아쓴 글을 저장하거나 로그에 남기지 않는다. */
 export function mountSpeechRoutes(app: Hono, hosts: HostsService): void {
