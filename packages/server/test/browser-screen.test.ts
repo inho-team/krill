@@ -2,6 +2,7 @@ import type { AttachOptions, Cdp } from '@pitter/browser'
 import { decodeDeviceFrame, type BrowserScreenMessage } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { BrowserAgents, type Driver } from '../src/browser/browser-agent.js'
+import { LentTabs } from '../src/browser/browser-lent.js'
 import { BrowserScreens } from '../src/browser/browser-screen.js'
 import { BrowserService } from '../src/browser/browser.js'
 import { fakeBrowser } from './fake-browser.js'
@@ -33,6 +34,8 @@ async function rig() {
     pickOne: async () => undefined,
     stepOne: async () => undefined,
     mark: async () => {},
+    pickAt: async () => undefined,
+    stepAt: async () => undefined,
     input: (m) => void calls.push(`${m.type}${'phase' in m ? ` ${m.phase}` : ''}${'x' in m ? ` ${m.x},${m.y}` : ''}`),
     dispose: () => {},
   }
@@ -43,7 +46,7 @@ async function rig() {
     now: () => now,
     attach: async (_c, o) => (opts.push(o), driver),
   })
-  const screens = new BrowserScreens(browser, agents)
+  const screens = new BrowserScreens(browser, agents, new LentTabs(browser))
   const { id } = agents.create({ name: '조사' })
   const run = agents.start(id)
   await agents.act(run.id, { open: 'https://a.example/' })
@@ -269,7 +272,7 @@ test('맥에서 가져가거나 페이지 쪽에서 끝나면 물음을 거둔�
   expect(v.asked.at(-1)).toEqual({ type: 'prompt', prompt: null })
   // 맥에서 조작할 때의 경고 창은 맥에 띄운다.
   expect(await onDialog!({ type: 'alert', message: '다' })).toBe(true)
-  onFile!()
+  expect(await onFile!({ multiple: false })).toBeUndefined()
   expect(v.asked.at(-1)).toEqual({ type: 'notice', code: 'file' })
 })
 

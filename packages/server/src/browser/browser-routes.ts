@@ -9,6 +9,7 @@ import {
   BrowserDocOpen,
   BrowserMarks,
   BrowserOpen,
+  BrowserPickAt,
   BrowserPickStart,
   BrowserPickStep,
   BrowserProfileName,
@@ -23,54 +24,48 @@ import {
 } from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { BROWSER_STATUS } from './browser-status.js'
 import { BrowserError } from './browser-url.js'
+import type { LentTabs } from './browser-lent.js'
 import type { BrowserAgents } from './browser-agent.js'
 import { spaceOf } from './browser-screen.js'
 import { probeServers } from './browser-probe.js'
 import type { BrowserService } from './browser.js'
 import type { BrowserImporter } from './browser-import/index.js'
+import type { RemotePicker } from './browser-pick-at.js'
 import type { BrowserPicker } from './browser-pick.js'
 import { toApiError } from '../shared/http.js'
-
-export const BROWSER_STATUS: Record<BrowserError['code'], 400 | 404 | 409 | 503> = {
-  bad_url: 400,
-  blocked_url: 400,
-  page_closed: 404,
-  space_closed: 404,
-  limit_reached: 409,
-  busy: 409,
-  run_ended: 409,
-  denied: 409,
-  request_gone: 409,
-  session_gone: 404,
-  no_images: 409,
-  elsewhere: 409,
-  bad_request: 400,
-  browser_unavailable: 503,
-}
 
 const MAX_COOKIE_FILE = 20 * 1024 * 1024
 
 /** 폰에서 가져온 공간에 할 수 있는 일. 나머지는 맥의 창과 파일을 건드린다. */
 const PHONE_ACTS = new Set<BrowserAct['do']>(['forward', 'stop', 'hardReload'])
+/** 폰이 빌린 내 탭에 더 할 수 있는 일: 페이지가 물은 것에 답한다. 기본 브라우저로 여는 것은 컴퓨터에서 한다. */
+const LENT_ACTS = new Set<BrowserAct['do']>([...PHONE_ACTS, 'answer', 'popup', 'passkey'])
+const phoneMay = (mine: boolean, a: BrowserAct) =>
+  (mine ? LENT_ACTS : PHONE_ACTS).has(a.do) && !(a.do === 'passkey' && a.to === 'open')
 
 /**
  * 내 브라우저 탭과, 에이전트 공간의 가져오기·돌려주기·승인·끝내기. 바뀐 목록은 WebSocket으로 간다.
- * picker·send: 요소를 고르고 채팅에 보낸다. 맥의 Pitter 창이 쓰는 포트에만 준다.
+ * picker: 맥의 Pitter 창에 놓인 페이지에서 요소를 고른다. 그 창이 쓰는 포트에만 준다. 폰은 phone.picker로 누른 자리의 요소를 고른다.
+ * send: 고른 요소를 채팅에 보낸다.
  * importer: 다른 브라우저에서 가져온다. 맥의 창에만 준다.
- * phone: 외부 포트에 붙인다. 내 탭과 로그인 초기화는 없고, 가져오면 늘 원격 조작이다.
+ * phone: 외부 포트에 붙인다. 내 탭은 그 폰이 빌린 것만 움직이고, 로그인 초기화는 없고, 가져오면 늘 원격 조작이다.
+ * lent: 폰에 빌려준 내 탭을 돌려받는다. 이 컴퓨터의 화면에만 준다.
  */
 export function mountBrowserRoutes(
   app: Hono,
   browser: BrowserService,
   agents: BrowserAgents,
   {
-    phone = false,
+    phone,
+    lent,
     picker,
     send,
     importer,
   }: {
-    phone?: boolean
+    phone?: { lent: LentTabs; deviceOf(c: Context): string; picker?: RemotePicker }
+    lent?: LentTabs
     picker?: BrowserPicker
     importer?: BrowserImporter
     send?: (m: BrowserSend) => Promise<void>
@@ -92,10 +87,10 @@ export function mountBrowserRoutes(
     return run(c, () => fn(body.data))
   }
   const id = (c: Context) => c.req.param('id')!
-  /** 이 화면이 움직여도 되는 페이지. 폰에는 내 탭이 없는 것과 같다. */
+  /** 이 화면이 움직여도 되는 페이지. 폰에는 빌리지 않은 내 탭이 없는 것과 같다. */
   const pageId = (c: Context) => {
-    if (phone && browser.isMine(id(c))) throw new BrowserError('page_closed', `닫혔거나 없는 페이지다: ${id(c)}`)
-    if (phone) agents.onlyRemote(spaceOf(id(c)))
+    if (phone && browser.isMine(id(c))) phone.lent.only(id(c), phone.deviceOf(c))
+    else if (phone) agents.onlyRemote(spaceOf(id(c)))
     return id(c)
   }
   const pages = '/api/v1/browser/pages'
@@ -118,7 +113,7 @@ export function mountBrowserRoutes(
   app.post(`${pages}/:id/reload`, (c) => run(c, () => browser.reload(pageId(c))))
   app.post(`${pages}/:id/act`, async (c) => {
     const body = BrowserAct.safeParse(await c.req.json().catch(() => null))
-    if (!body.success || (phone && !PHONE_ACTS.has(body.data.do)))
+    if (!body.success || (phone && !phoneMay(browser.isMine(id(c)), body.data)))
       return c.json({ code: 'bad_request', message: '할 수 없는 일이다.' } satisfies ApiError, 400)
     return run(c, () => browser.act(pageId(c), body.data))
   })
@@ -187,6 +182,7 @@ export function mountBrowserRoutes(
     app.delete(`${pages}/:id`, (c) => run(c, () => browser.closePage(id(c))))
     app.post('/api/v1/browser/login/reset', (c) => run(c, () => browser.resetLogin()))
   }
+  if (lent) app.post(`${pages}/:id/reclaim`, (c) => run(c, () => lent.giveBack(id(c))))
   if (importer) {
     const base = '/api/v1/browser/import'
     app.get(`${base}/sources`, (c) => run(c, async () => ({ sources: await importer.sources() })))
@@ -227,6 +223,21 @@ export function mountBrowserRoutes(
       return run(c, () => picker.mark(id(c), body.data.marks))
     })
   }
+  const away = phone?.picker
+  if (away) {
+    app.post(`${pages}/:id/pick/at`, async (c) => {
+      const body = BrowserPickAt.safeParse(await c.req.json().catch(() => null))
+      if (!body.success)
+        return c.json({ code: 'bad_request', message: '누른 자리가 필요하다.' } satisfies ApiError, 400)
+      return run(c, async () => ({ element: (await away.at(pageId(c), body.data)) ?? null }))
+    })
+    app.post(`${pages}/:id/pick/step`, async (c) => {
+      const body = BrowserPickStep.safeParse(await c.req.json().catch(() => null))
+      if (!body.success)
+        return c.json({ code: 'bad_request', message: '옮길 요소가 필요하다.' } satisfies ApiError, 400)
+      return run(c, async () => ({ element: (await away.step(pageId(c), body.data)) ?? null }))
+    })
+  }
   if (send)
     app.post('/api/v1/browser/send', async (c) => {
       const body = BrowserSend.safeParse(await c.req.json().catch(() => null))
@@ -238,7 +249,7 @@ export function mountBrowserRoutes(
   app.post(`${spaces}/take`, async (c) => {
     const body = BrowserTake.safeParse(await c.req.json().catch(() => ({})))
     if (!body.success) return c.json({ code: 'bad_request', message: '잘못된 요청이다.' } satisfies ApiError, 400)
-    return run(c, () => agents.take(id(c), phone || body.data.remote === true))
+    return run(c, () => agents.take(id(c), !!phone || body.data.remote === true))
   })
   app.post(`${spaces}/return`, async (c) => {
     const body = BrowserReturn.safeParse(await c.req.json().catch(() => ({})))
@@ -251,7 +262,7 @@ export function mountBrowserRoutes(
   app.post(`${spaces}/answer`, async (c) => {
     const body = BrowserAnswer.safeParse(await c.req.json().catch(() => null))
     if (!body.success) return c.json({ code: 'bad_request', message: '잘못된 요청이다.' } satisfies ApiError, 400)
-    return run(c, () => agents.answer(id(c), body.data.ask, body.data.allow, phone))
+    return run(c, () => agents.answer(id(c), body.data.ask, body.data.allow, !!phone))
   })
   app.delete(spaces, (c) => run(c, () => agents.finish(id(c))))
 }

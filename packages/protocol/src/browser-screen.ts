@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { FileIds } from './composer.js'
 import { DeviceInput } from './device.js'
 
 const at = { x: z.number().min(0).max(1), y: z.number().min(0).max(1) }
@@ -25,7 +26,7 @@ export const BrowserScreenInput = z.discriminatedUnion('type', [
     .object({
       type: z.literal('answer'),
       id: z.string().max(100),
-      value: z.union([z.boolean(), z.string().max(100), z.array(z.number().int().min(0)).max(500)]),
+      value: z.union([z.boolean(), z.string().max(100), z.array(z.number().int().min(0)).max(500), FileIds]),
     })
     .strict(),
 ])
@@ -38,12 +39,17 @@ export type BrowserPick =
   | { kind: 'input'; input: string; value: string; min?: string; max?: string }
 
 /** 페이지가 사용자에게 묻는 것. 답할 때까지 화면에 보인다. */
-export type BrowserPrompt = { id: string } & ({ kind: 'dialog'; dialog: string; message: string } | BrowserPick)
+export type BrowserPrompt = { id: string } & (
+  | { kind: 'dialog'; dialog: string; message: string }
+  | BrowserPick
+  /** 파일을 달라고 한다. 답은 맡긴 파일(HeldFile)의 id들이다. 받을 수 있다고 한 화면(files=1)에만 묻는다. */
+  | { kind: 'file'; multiple: boolean }
+)
 
 /** 서버 → 화면. 그림은 따로 기기 프레임(kind 1, 크기 0×0)으로 간다. */
 export type BrowserScreenMessage =
   | { type: 'prompt'; prompt: BrowserPrompt | null }
   /** 에이전트가 곧 조작할 자리(0..1). 커서가 닿으면 arrived로 답하고, press면 이어서 누른다. */
   | { type: 'cursor'; n: number; x: number; y: number; press?: true }
-  /** file: 페이지가 파일을 달라고 했다. 폰에서는 올릴 수 없다. */
+  /** file: 페이지가 파일을 달라고 했지만 이 화면에서는 올릴 수 없다. */
   | { type: 'notice'; code: 'file' }

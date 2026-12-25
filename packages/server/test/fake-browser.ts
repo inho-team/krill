@@ -59,6 +59,7 @@ export function fakeBrowser() {
       return 'aW1n'
     },
     control: (id, who) => void calls.push(`control ${id} ${who}`),
+    lend: (id, on) => void calls.push(`${on ? 'lend' : 'reclaim'} ${id}`),
     resize: (id, { width, height }) => void calls.push(`resize ${id} ${width}x${height}`),
     resetLogin: () => void calls.push('reset login'),
     message: async () => true,

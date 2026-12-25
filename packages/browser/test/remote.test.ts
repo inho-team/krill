@@ -124,11 +124,25 @@ test('고르개를 누르면 묻고, 답을 그 문서에만 넣는다', async (
   expect(asked).toHaveLength(2)
 })
 
-test('페이지가 파일을 달라고 하면 알린다', async () => {
-  let files = 0
-  const { d, emit } = await rig({ onFile: () => void files++ })
-  emit('Page.fileChooserOpened', {})
+test('페이지가 파일을 달라고 하면 묻고, 고른 파일을 누른 칸에만 넣는다', async () => {
+  const asked: object[] = []
+  let answer: string[] | undefined = ['/tmp/a.png']
+  const { d, emit, sent } = await rig({ onFile: async (f) => (asked.push(f), answer) })
+  const put = () => sent.filter((s) => s.method === 'DOM.setFileInputFiles').map((s) => s.params)
+  emit('Page.fileChooserOpened', { mode: 'selectMultiple', backendNodeId: 7 })
+  await sleep(10)
+  expect(put()).toEqual([{ files: ['/tmp/a.png'], backendNodeId: 7 }])
+  // 파일 칸이 아니면 넣을 곳이 없다.
+  emit('Page.fileChooserOpened', { mode: 'selectSingle' })
+  answer = undefined
+  emit('Page.fileChooserOpened', { mode: 'selectSingle', backendNodeId: 8 })
+  await sleep(10)
+  expect(asked).toEqual([{ multiple: true }, {}, { multiple: false }])
+  // 고르는 사이 다른 쪽이 가져가면 넣지 않는다.
+  answer = ['/tmp/b.png']
+  emit('Page.fileChooserOpened', { mode: 'selectSingle', backendNodeId: 9 })
   await d.control('agent')
-  emit('Page.fileChooserOpened', {})
-  expect(files).toBe(1)
+  emit('Page.fileChooserOpened', { mode: 'selectSingle', backendNodeId: 9 })
+  await sleep(10)
+  expect(asked).toHaveLength(4)
 })

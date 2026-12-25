@@ -1,5 +1,5 @@
 import { useState, type ComponentProps } from 'react'
-import { Pressable, TextInput, View } from 'react-native'
+import { Keyboard, Pressable, TextInput, View } from 'react-native'
 import { Text, useColors } from './theme'
 import { SIZES } from './tokens'
 
@@ -115,19 +115,29 @@ export function Choice({
 export function Picker({
   label,
   value,
+  placeholder = '',
   options,
   disabled = false,
   onPick,
+  onOpen,
 }: {
   label: string
   value: string
+  /** 아직 고르지 않았을 때 보일 글. */
+  placeholder?: string
   options: { id: string; label: string; help?: string; disabled?: boolean }[]
   disabled?: boolean
   onPick(id: string): void
+  /** 펼치거나 접었다. 좁은 곳에서 다른 것을 접을 때 쓴다. */
+  onOpen?(open: boolean): void
 }) {
   const colors = useColors()
   const [open, setOpen] = useState(false)
-  const now = options.find((o) => o.id === value)?.label ?? ''
+  const turn = (to: boolean) => {
+    setOpen(to)
+    onOpen?.(to)
+  }
+  const now = options.find((o) => o.id === value)?.label ?? placeholder
   return (
     <View style={{ gap: SIZES['space.2'] }}>
       <Text kind="section">{label}</Text>
@@ -145,7 +155,11 @@ export function Picker({
           accessibilityLabel={`${label}, ${now}`}
           accessibilityState={{ expanded: open, disabled }}
           disabled={disabled}
-          onPress={() => setOpen(!open)}
+          onPress={() => {
+            // 펼친 줄이 자판에 가리지 않게 한다.
+            if (!open) Keyboard.dismiss()
+            turn(!open)
+          }}
           style={({ pressed }) => ({
             minHeight: SIZES['size.touch'],
             flexDirection: 'row',
@@ -175,7 +189,7 @@ export function Picker({
                 disabled={o.disabled ?? false}
                 onPress={() => {
                   onPick(o.id)
-                  setOpen(false)
+                  turn(false)
                 }}
               />
             ))}
@@ -275,8 +289,9 @@ export function Swatches<T extends string>({
               height: 32,
               borderRadius: 16,
               backgroundColor: c.css,
-              borderWidth: c.id === value ? 3 : 0,
-              borderColor: colors.strong,
+              // 색이 없는 견본은 고르지 않았을 때도 테두리가 있어야 보인다.
+              borderWidth: c.id === value ? 3 : c.css === 'transparent' ? 1 : 0,
+              borderColor: c.id === value ? colors.strong : colors.lineControl,
             }}
           />
         </Pressable>

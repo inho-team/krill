@@ -1,4 +1,4 @@
-import { TAB_COLORS } from '../api/tab-marks.js'
+import { TAB_COLORS } from '@pitter/protocol'
 import { useI18n } from '../i18n/index.js'
 import './tab-row.css'
 

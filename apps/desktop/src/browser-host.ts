@@ -49,9 +49,11 @@ import { createExtensions } from './extensions/index.js'
 import { BUSY_SCRIPT, dueToRest, memoryCritical, RECENT_AUDIO_MS } from './browser-rest.js'
 import { FIT_WORLD, fitWidthScript } from './browser-fit.js'
 import { baseAgent, headersFor, pageAgent, REWRITTEN, withoutApp } from './browser-identity.js'
+import { cdpOf, isOpen } from './browser-cdp.js'
 import { applyEmulation, fitView, viewOf, type Emulation } from './browser-emulate.js'
 import { belongs, copySite, entriesOf, READ_STORAGE, readCookies, writeCookies, writeStorage } from './browser-login.js'
 import { holdMouse } from './browser-hold.js'
+import { remoteHands } from './browser-lend.js'
 import { extensionItems, pageMenu } from './browser-menu.js'
 import { BROWSER_PROMPT } from './commands.js'
 import { freePath } from './downloads.js'
@@ -226,17 +228,6 @@ async function repainted(wc: WebContents): Promise<boolean> {
 /** 확장 프로그램이 보고 바꿀 수 있는 요청. */
 const WEB_REQUESTS = ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*']
 
-type Cdp = Awaited<ReturnType<BrowserHost['cdp']>>
-const cdpOf = (dbg: WebContents['debugger']): Cdp => ({
-  send: (method, params = {}, sessionId) => dbg.sendCommand(method, params, sessionId),
-  on: (listener) => {
-    const on = (_e: unknown, method: string, params: unknown, sessionId: string) =>
-      listener(method, params, sessionId || undefined)
-    dbg.on('message', on)
-    return () => void dbg.off('message', on)
-  },
-})
-
 export type DesktopBrowserHost = BrowserHost & {
   /** 내 페이지를 Pitter 창의 자리에 놓는다. null이면 뗀다. */
   place(pageId: unknown, bounds: unknown): void
@@ -320,7 +311,12 @@ export function createBrowserHost(opts: {
   const pages = new Map<string, Page>()
   /** 사용자가 이 맥에서 조작하려고 가져온 에이전트 공간. 원격 조작은 들어가지 않는다. */
   const taken = new Set<string>()
-  /** 원격 화면에 맞춘 크기. 없으면 BROWSER_AGENT_SIZE다. */
+  /** 폰에 빌려준 내 페이지와, 그 전에 소리를 껐는지. */
+  const lent = new Map<string, boolean>()
+  /** 투명 창에 두는 페이지: 에이전트 페이지와 빌려준 내 페이지. */
+  const staged = (p: Page) => p.owner === 'agent' || lent.has(p.id)
+  const sizeKey = (p: Page) => (p.owner === 'user' ? p.id : p.spaceId)
+  /** 원격 화면에 맞춘 크기. 공간이나 빌려준 내 페이지마다 하나다. 없으면 BROWSER_AGENT_SIZE다. */
   const sizes = new Map<string, { width: number; height: number }>()
   const byUser = (p: Page) => p.owner === 'user' || taken.has(p.spaceId)
   /** 공간마다 연 적이 있는 출처. localStorage를 옮길 때 쓴다. */
@@ -463,7 +459,7 @@ export function createBrowserHost(opts: {
   /** Pitter 화면이 놓을 수 있는 것은 내 페이지와, 내가 가져온 공간의 페이지뿐이다. */
   const placeable = (pageId: unknown) => {
     const p = typeof pageId === 'string' ? pages.get(pageId) : undefined
-    return p && byUser(p) && !p.view.webContents.isDestroyed() ? p : undefined
+    return p && byUser(p) && !lent.has(p.id) && !p.view.webContents.isDestroyed() ? p : undefined
   }
 
   /** 에이전트 페이지를 붙이는 투명 창. 표시하지 않은 창에서는 화면 전송이 되지 않는다(0단계). */
@@ -503,23 +499,31 @@ export function createBrowserHost(opts: {
       w.contentView.removeChildView(p.view)
       if (focused) w.webContents.focus()
     }
-    if (p.owner === 'agent' && pages.has(p.id)) toStage(p)
+    if (staged(p) && pages.has(p.id)) toStage(p)
   }
   /** 투명 창에 있는 페이지의 크기를 맞춘다. 창 밖으로 나간 부분은 그려지지 않으므로 창도 맞춘다. */
   const fit = (p: Page) => {
-    const size = sizes.get(p.spaceId) ?? BROWSER_AGENT_SIZE
+    const size = sizes.get(sizeKey(p)) ?? BROWSER_AGENT_SIZE
     const all = [BROWSER_AGENT_SIZE, ...sizes.values()]
     agentStage().setContentSize(Math.max(...all.map((s) => s.width)), Math.max(...all.map((s) => s.height)))
     p.view.setBounds({ x: 0, y: 0, ...size })
   }
-  /** 에이전트 페이지를 투명 창에 둔다. */
+  /** 페이지를 투명 창에 둔다. */
   const toStage = (p: Page) => {
     p.view.setBorderRadius(0)
     fit(p)
     agentStage().contentView.addChildView(p.view)
   }
 
-  /** 목록에서 빼고 자리를 치운다. 에이전트 페이지가 없으면 투명 창도 감춘다. */
+  /** 투명 창에서 뺀다. 남은 페이지가 없으면 창도 감춘다. */
+  const offStage = (p: Page) => {
+    if (!stage || stage.isDestroyed()) return
+    stage.contentView.removeChildView(p.view)
+    // 없애지 않고 감췄다가 다시 쓴다. 페이지를 닫는 중에 창을 없애면 드물게 Chromium의 검사에 걸려 앱이 죽는다.
+    if (![...pages.values()].some((x) => x !== p && staged(x))) stage.hide()
+  }
+
+  /** 목록에서 빼고 자리를 치운다. */
   /** 없앤 페이지인지 돌려준다. 재웠다 바로 다시 열면 같은 id의 새 페이지가 있으므로 id만 보지 않는다. */
   const forget = (p: Page): boolean => {
     if (pages.get(p.id) !== p) return false
@@ -529,22 +533,24 @@ export function createBrowserHost(opts: {
     ext.gone(p.id)
     void docks.drop(p.id)
     detach(p)
-    if (p.owner !== 'agent' || !stage || stage.isDestroyed()) return true
-    stage.contentView.removeChildView(p.view)
-    if ([...pages.values()].some((x) => x.owner === 'agent')) return true
-    // 없애지 않고 감췄다가 다시 쓴다. 페이지를 닫는 중에 창을 없애면 드물게 Chromium의 검사에 걸려 앱이 죽는다.
-    stage.hide()
+    if (staged(p)) offStage(p)
+    if (p.owner === 'user') {
+      lent.delete(p.id)
+      sizes.delete(p.id)
+    }
     return true
   }
 
   const origin = (url: string) => URL.parse(url)?.origin ?? ''
   const recent = (p: Page) => Date.now() - p.input.at < GESTURE_MS
 
+  /** 사용자가 보고 답할 수 있는 페이지. 권한과 다른 앱 열기는 이 컴퓨터의 것이라 폰에 묻지 않고 거절한다. */
+  const seen = (p: Page) => p.placed || lent.has(p.id)
   /** 페이지 위에 묻고 답을 기다린다. 다른 것을 묻는 중이면 차례를 기다리고, 그사이 문서가 바뀌면 묻지 않는다. */
   const askOver = async (p: Page, view: NewAsk): Promise<AskAnswer> => {
     const { doc } = p
     while (p.ask) await new Promise<void>((r) => p.turns.push(r))
-    if (p.doc !== doc || !p.placed) return { ok: false }
+    if (p.doc !== doc || !seen(p)) return { ok: false }
     return new Promise((done) => openAsk(p, view, done) || done({ ok: false }))
   }
 
@@ -1121,7 +1127,7 @@ export function createBrowserHost(opts: {
     wc.on('will-redirect', (e, url) => leave(e, url))
   }
   const askLeave = async (p: Page, url: string) => {
-    if (!/^https?:/.test(url) || !recent(p) || !p.placed) return
+    if (!/^https?:/.test(url) || !recent(p) || !seen(p)) return
     const { ok } = await askOver(p, { kind: 'link', from: p.view.webContents.getURL(), url })
     if (ok) events?.openFrom(p.id, { url }, false)
   }
@@ -1395,7 +1401,7 @@ export function createBrowserHost(opts: {
           const made = (o as { webContents?: WebContents }).webContents
           const child = add({ id, spaceId: p.spaceId, owner: p.owner, jar: p.jar }, made)
           if (!made) void child.view.webContents.loadURL(url || 'about:blank').catch(() => {})
-          if (p.owner === 'agent') events?.opened(id)
+          events?.opened(id)
           return child.view.webContents
         },
       }
@@ -1445,7 +1451,7 @@ export function createBrowserHost(opts: {
 
   /** 페이지 자리와 흉내 낸 크기를 맞춘다. */
   const lay = (p: Page) => {
-    if (!p.area || p.full) return
+    if (!p.area || p.full || lent.has(p.id)) return
     const view = viewOf(p.emulation.view)
     p.view.setBounds(view ? fitView(view, p.area) : p.area)
     p.hideLogins?.()
@@ -1453,10 +1459,12 @@ export function createBrowserHost(opts: {
   const emulate = (p: Page) => {
     lay(p)
     // 요소를 고르는 동안에는 그쪽이 붙어 있다. 끝날 때 다시 부른다.
-    if (inspecting.has(p.id)) return
-    void applyEmulation(p.view.webContents, p.emulation, p.area).catch((e: unknown) =>
-      console.error('[pitter] 화면 흉내를 적용하지 못했다', e),
-    )
+    if (inspecting.has(p.id) && !lent.has(p.id)) return
+    // 폰에서는 폰의 크기로 본다. 붙어 있는 쪽이 있으므로 떼지 않는다.
+    const now = lent.has(p.id) ? { ...p.emulation, view: undefined } : p.emulation
+    void applyEmulation(p.view, now, p.area, lent.has(p.id)).catch((e: unknown) => {
+      if (pages.get(p.id) === p) console.error('[pitter] 화면 흉내를 적용하지 못했다', e)
+    })
   }
   const inspecting = new Set<string>()
   /** 주소에 맞는 색 구성과 브라우저 정보를 적용한다. */
@@ -1595,7 +1603,7 @@ export function createBrowserHost(opts: {
       pages.get(p.id) !== p ||
       wc.isDestroyed() ||
       p.owner !== 'user' ||
-      p.placed ||
+      seen(p) ||
       unfinished(p) ||
       events?.linked(p.id) === true ||
       inspecting.has(p.id) ||
@@ -1639,8 +1647,8 @@ export function createBrowserHost(opts: {
   const tick = async (minutes = 1): Promise<void> => {
     const hidden = new Map<string, number>()
     for (const p of pages.values()) {
-      p.hidden = p.placed ? 0 : p.hidden + minutes
-      if (p.owner === 'user' && !p.placed) hidden.set(p.id, p.hidden)
+      p.hidden = seen(p) ? 0 : p.hidden + minutes
+      if (p.owner === 'user' && !seen(p)) hidden.set(p.id, p.hidden)
     }
     const due = dueToRest(hidden, events?.restHours() ?? 0, critical())
     await Promise.all(due.map((id) => nap(pages.get(id)!)))
@@ -1886,10 +1894,32 @@ export function createBrowserHost(opts: {
         p.view.webContents.setAudioMuted(who !== 'user')
       }
     },
-    resize: (spaceId, size) => {
-      sizes.set(spaceId, size)
+    lend: (pageId, on) => {
+      const p = pages.get(pageId)
+      const wc = live(pageId)
+      if (!p || !wc || p.owner !== 'user' || on === lent.has(pageId)) return
+      wc.setBackgroundThrottling(!on)
+      if (on) {
+        void docks.close(pageId, wc)
+        delete p.full
+        // 폰으로 보는 페이지의 소리가 이 컴퓨터에서 나지 않게 한다.
+        lent.set(pageId, wc.isAudioMuted())
+        wc.setAudioMuted(true)
+        if (p.placed) detach(p)
+        else toStage(p)
+      } else {
+        wc.setAudioMuted(lent.get(pageId) === true)
+        offStage(p)
+        lent.delete(pageId)
+        sizes.delete(pageId)
+        p.view.setBorderRadius(8)
+      }
+      emulate(p)
+    },
+    resize: (id, size) => {
+      sizes.set(id, size)
       for (const p of pages.values())
-        if (p.spaceId === spaceId && !p.placed && !p.view.webContents.isDestroyed()) fit(p)
+        if (sizeKey(p) === id && staged(p) && !p.placed && !p.view.webContents.isDestroyed()) fit(p)
     },
     message: async (pageId, d) => {
       const w = opts.window()
@@ -1944,7 +1974,7 @@ export function createBrowserHost(opts: {
       const p = pages.get(pageId)
       if (p?.owner !== 'agent') throw new Error(`에이전트 페이지가 아니다: ${pageId}`)
       await p.ready
-      return cdpOf(p.view.webContents.debugger)
+      return cdpOf(p.view)
     },
     inspect: async (pageId) => {
       const p = pages.get(pageId)
@@ -1954,11 +1984,18 @@ export function createBrowserHost(opts: {
       // 개발자 도구처럼 먼저 붙은 것이 있으면 여기서 실패한다.
       if (!dbg.isAttached()) dbg.attach('1.3')
       inspecting.add(pageId)
+      const hands = {
+        pressed: () => {
+          p!.input = { at: Date.now(), popup: false }
+          delete p!.quiet
+        },
+        typed: () => void (p!.dirty = true),
+      }
       return {
-        cdp: cdpOf(dbg),
+        cdp: lent.has(pageId) ? remoteHands(cdpOf(p!.view), hands) : cdpOf(p!.view),
         done: () => {
           inspecting.delete(pageId)
-          if (wc.isDestroyed()) return
+          if (!isOpen(p!.view, wc)) return
           // 고르기가 남긴 설정까지 지우고, 흉내 내던 것이 있으면 다시 붙인다.
           if (dbg.isAttached()) dbg.detach()
           emulate(p!)

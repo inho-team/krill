@@ -23,9 +23,15 @@ function findShell(): string | undefined {
 }
 
 type Listener = (method: string, params: never, sessionId?: string) => void
-type Page = { target: string; session: string; spaceId: string }
+type Page = { target: string; session: string; spaceId: string; mine: boolean }
 
-export async function realBrowser(): Promise<BrowserHost | undefined> {
+/** popup은 내 탭이 새 창을 연 것처럼, block은 새 창을 막은 것처럼 한다. */
+export type FakeBrowser = BrowserHost & {
+  popup(openerId: string, url: string): void
+  block(id: string, url: string): void
+}
+
+export async function realBrowser(): Promise<FakeBrowser | undefined> {
   const path = findShell()
   if (!path) return undefined
   const child = spawn(
@@ -66,6 +72,17 @@ export async function realBrowser(): Promise<BrowserHost | undefined> {
       ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }))
     })
   const idOf = (session: string) => [...pages].find(([, p]) => p.session === session)?.[0]
+  /** 데스크톱 앱처럼 내 탭의 경고 창은 페이지 정보로 알린다. */
+  const asked = (
+    id: string,
+    d: { type: 'alert' | 'confirm' | 'prompt'; message: string; defaultPrompt?: string; url: string },
+  ) => {
+    if (!pages.get(id)?.mine) return
+    const ask = { id: `d${++last}`, from: new URL(d.url).origin, text: d.message }
+    events.state(id, {
+      prompt: d.type === 'prompt' ? { ...ask, kind: 'prompt', value: d.defaultPrompt ?? '' } : { ...ask, kind: d.type },
+    })
+  }
   ws.on('message', (raw) => {
     const m = JSON.parse(String(raw))
     if (m.id !== undefined) {
@@ -82,6 +99,7 @@ export async function realBrowser(): Promise<BrowserHost | undefined> {
     if (pageId && m.method === 'Page.frameNavigated' && !m.params.frame.parentId)
       events.state(pageId, { url: m.params.frame.url, loading: true, error: null })
     if (pageId && m.method === 'Page.loadEventFired') void tell(pageId)
+    if (pageId && m.method === 'Page.javascriptDialogOpening') asked(pageId, m.params)
   })
   const evaluate = async (p: Page, expression: string) =>
     ((await send('Runtime.evaluate', { expression, returnByValue: true }, p.session)) as { result: { value: unknown } })
@@ -89,22 +107,26 @@ export async function realBrowser(): Promise<BrowserHost | undefined> {
   const tell = async (id: string) => {
     const p = pages.get(id)
     if (!p) return
-    const h = (await send('Page.getNavigationHistory', {}, p.session)) as { currentIndex: number }
+    const h = (await send('Page.getNavigationHistory', {}, p.session)) as {
+      currentIndex: number
+      entries: unknown[]
+    }
     events.state(id, {
       title: String(await evaluate(p, 'document.title')),
       loading: false,
       canGoBack: h.currentIndex > 1,
+      canGoForward: h.currentIndex < h.entries.length - 1,
     })
   }
   const size = (p: Page, s: { width: number; height: number }) =>
     send('Emulation.setDeviceMetricsOverride', { ...s, deviceScaleFactor: 2, mobile: false }, p.session)
 
   const ready = new Map<string, Promise<Page>>()
-  const open: BrowserHost['open'] = ({ pageId, spaceId, url: to }) => {
+  const open: BrowserHost['open'] = ({ pageId, spaceId, owner, url: to }) => {
     const made = (async () => {
       const { targetId } = (await send('Target.createTarget', { url: 'about:blank' })) as { targetId: string }
       const { sessionId } = (await send('Target.attachToTarget', { targetId, flatten: true })) as { sessionId: string }
-      const page = { target: targetId, session: sessionId, spaceId }
+      const page = { target: targetId, session: sessionId, spaceId, mine: owner === 'user' }
       pages.set(pageId, page)
       await send('Page.enable', {}, sessionId)
       await size(page, AGENT)
@@ -123,6 +145,21 @@ export async function realBrowser(): Promise<BrowserHost | undefined> {
       .then(act)
       .catch((e: Error) => console.log('브라우저 오류', e.message))
   const inSpace = (id: string) => [...pages.values()].filter((p) => p.spaceId === id)
+  const cdpOf = async (id: string): Promise<Cdp> => {
+    const { session } = await at(id)
+    return {
+      send: (method, params, child_) => {
+        if (method.startsWith('Input.')) console.log('브라우저 입력', method, JSON.stringify(params).slice(0, 140))
+        return send(method, params, child_ ?? session)
+      },
+      on: (fn) => {
+        const all = listeners.get(session) ?? new Set()
+        listeners.set(session, all)
+        all.add(fn as Listener)
+        return () => void all.delete(fn as Listener)
+      },
+    }
+  }
   return {
     bind: (e) => void (events = e),
     open,
@@ -134,24 +171,29 @@ export async function realBrowser(): Promise<BrowserHost | undefined> {
       pages.delete(id)
       ready.delete(id)
     },
-    cdp: async (id): Promise<Cdp> => {
-      const { session } = await at(id)
-      return {
-        send: (method, params, child_) => {
-          if (method.startsWith('Input.')) console.log('브라우저 입력', method, JSON.stringify(params).slice(0, 140))
-          return send(method, params, child_ ?? session)
-        },
-        on: (fn) => {
-          const all = listeners.get(session) ?? new Set()
-          listeners.set(session, all)
-          all.add(fn as Listener)
-          return () => void all.delete(fn as Listener)
-        },
+    cdp: cdpOf,
+    inspect: async (id) => ({ cdp: await cdpOf(id), done: () => {} }),
+    lend: (id, on) => {
+      console.log('내 탭', on ? '빌려줌' : '돌려받음', id)
+      if (!on) later(id, (p) => size(p, AGENT))
+    },
+    act: (id, a) => {
+      console.log('내 탭 조작', a.do)
+      if (a.do === 'forward') later(id, (p) => evaluate(p, 'history.forward()'))
+      if (a.do === 'stop') later(id, (p) => send('Page.stopLoading', {}, p.session))
+      if (a.do === 'answer') {
+        events.state(id, { prompt: null })
+        later(id, (p) => send('Page.handleJavaScriptDialog', { accept: a.ok, promptText: a.text ?? '' }, p.session))
       }
     },
-    inspect: async () => {
-      throw new Error('시험용 서버에는 내 탭이 없다')
+    display: () => {},
+    popup: (openerId, to) => {
+      const id = events.popup(openerId, to, false)
+      if (!id) return
+      open({ pageId: id, spaceId: 'me', owner: 'user', url: to })
+      later(id, async () => events.opened(id))
     },
+    block: (id, to) => events.blocked(id, to),
     holdMouse: () => ({ onPress: () => {}, done: () => {} }),
     focus: () => {},
     shot: async () => '',
@@ -161,7 +203,8 @@ export async function realBrowser(): Promise<BrowserHost | undefined> {
     },
     resize: (spaceId, s) => {
       console.log('브라우저 크기', `${s.width}x${s.height}`)
-      for (const p of inSpace(spaceId)) void size(p, s)
+      const one = pages.get(spaceId)
+      for (const p of one ? [one] : inSpace(spaceId)) void size(p, s)
     },
     message: async () => true,
     copyLogin: async (from, to, site) => (
@@ -180,7 +223,7 @@ const PAGE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content
 <label>크기<br><select id="size"><option>작은 것</option><option>보통</option><option disabled>품절</option><option>큰 것</option></select></label>
 <label>받을 날<br><input id="day" type="date" value="2027-01-04"></label>
 <label>파일<br><input id="file" type="file"></label>
-<button id="go">주문하기</button> <a href="/next">다음 쪽</a><div id="list"></div>
+<button id="go">주문하기</button> <button onclick="said.textContent='적은 글: '+prompt('요청 사항을 적으세요','문 앞')">요청 사항</button> <a href="/next">다음 쪽</a><div id="list"></div>
 <script>go.onclick=()=>{if(confirm('주문할까요?'))said.textContent='주문: '+document.getElementById('name').value+' / '+size.value+' / '+day.value;else said.textContent='취소함'}
 for(let i=1;i<40;i++)list.innerHTML+='<p>줄 '+i+'</p>'</script>`
 

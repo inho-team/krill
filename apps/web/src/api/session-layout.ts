@@ -1,6 +1,7 @@
 import { memberOf } from '@pitter/protocol'
 import { assistantLook } from './assistant-tab.js'
 import { restoreLayout, type Layout as SplitLayout } from '../terminal/pane-layout.js'
+import { connectionIdOf, isSshHost } from './terminal-id.js'
 import type { ChatIdentity, PitterState, Tab, WorktreeRef } from './store.js'
 
 const key = 'pitter.spaces.layout.v1'
@@ -43,6 +44,14 @@ function read(storage: Storage): Layout {
   return { tabs: [], active: -1 }
 }
 
+type Live = { id: string; title?: string; paneTitle?: string; ended?: boolean }
+const treeTerminals = (state: PitterState, hostId: string): Live[] | undefined =>
+  state.trees[hostId]?.flatMap((r) => r.worktrees.flatMap((w) => w.terminals))
+const sshTerminals = ({ ssh }: PitterState, hostId: string): Live[] => {
+  const title = ssh.connections.find((c) => c.id === connectionIdOf(hostId))?.name ?? ''
+  return ssh.terminals.filter((x) => x.hostId === hostId).map((x) => ({ id: x.terminalId, title }))
+}
+
 // 대화, 제목, 입력은 저장하지 않는다. 서버 목록에 다시 나타난 식별자만 복원한다.
 export function sessionLayout(storage: Storage, newId: () => string) {
   const saved = read(storage)
@@ -72,7 +81,11 @@ export function sessionLayout(storage: Storage, newId: () => string) {
       for (const [i, t] of pending) {
         const { hostId } = t
         const host = state.hosts.find((h) => h.id === hostId)
-        if (!host || (host.state !== 'connected' && ('sessionId' in t || host.daemon?.state !== 'connected'))) continue
+        const remote = isSshHost(hostId)
+        if (remote) {
+          if (!state.ssh.loaded) continue
+        } else if (!host || (host.state !== 'connected' && ('sessionId' in t || host.daemon?.state !== 'connected')))
+          continue
         let tab: Tab
         if ('sessionId' in t) {
           const s = state.agents[hostId]?.find((a) => a.sessionId === t.sessionId)
@@ -98,9 +111,8 @@ export function sessionLayout(storage: Storage, newId: () => string) {
             }
           } else continue
         } else {
-          const tree = state.trees[hostId]
-          if (!tree) continue
-          const live = tree.flatMap((r) => r.worktrees.flatMap((w) => w.terminals))
+          const live = remote ? sshTerminals(state, hostId) : treeTerminals(state, hostId)
+          if (!live) continue
           const panes = [...new Set(t.terminals)].flatMap((terminalId) => {
             const term = live.find((x) => x.id === terminalId && !x.ended)
             if (
@@ -125,7 +137,11 @@ export function sessionLayout(storage: Storage, newId: () => string) {
               },
             ]
           })
-          if (!panes.length) continue
+          if (!panes.length) {
+            // 서버를 다시 켜면 셸은 없다. 기다려도 돌아오지 않는다.
+            if (remote) pending.delete(i)
+            continue
+          }
           pending.delete(i)
           tab = {
             id: newId(),

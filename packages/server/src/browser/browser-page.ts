@@ -107,3 +107,19 @@ export const savedTabs = (space: Space) =>
   [...space.pages.values()]
     .filter((p) => p.doc || /^https?:/.test(p.url))
     .map((p) => (p.doc || p.profile || p.via ? savedOf(p) : p.url))
+
+/** 쿠키를 두는 곳을 바꿔 새로 만든 페이지. 앞뒤 기록과 오류는 두고 간다. */
+export function moved(page: BrowserPage, at: { profile?: string; via?: string }, url: string): BrowserPage {
+  const { id, title, view, muted, remote } = page
+  return {
+    id,
+    url,
+    title: url === page.url ? title : '',
+    loading: false,
+    canGoBack: false,
+    ...(view ? { view } : {}),
+    ...(muted ? { muted } : {}),
+    ...(remote ? { remote } : {}),
+    ...at,
+  }
+}
