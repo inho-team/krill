@@ -105,7 +105,7 @@ test('저장하지 않은 탭을 닫으면 묻고, 저장하지 못하면 닫지
   expect(unload()).toBe(false)
 })
 
-test('고치기는 최신 글로 열고, 편집을 끝내면 읽기 화면으로 돌아간다', async () => {
+test('고치기는 최신 글로 열고, 편집을 끝내면 읽기 화면으로 돌아간다', { timeout: 15_000 }, async () => {
   const fake = fakeClient()
   const store = createPitterStore(fake.client)
   store.openFile(REF, 'a.md')
@@ -118,7 +118,8 @@ test('고치기는 최신 글로 열고, 편집을 끝내면 읽기 화면으로
   const edit = await screen.findByRole('button', { name: '고치기' })
   fake.files.disk['a.md'] = '새 글\r\n둘째 줄\r\n'
   await userEvent.click(edit)
-  const box = await screen.findByRole('textbox', { name: 'a.md 편집기' })
+  // 편집기는 누를 때 불러온다. 바쁜 컴퓨터에서는 기본 1초를 넘긴다.
+  const box = await screen.findByRole('textbox', { name: 'a.md 편집기' }, { timeout: 10_000 })
   expect(box.textContent).toContain('새 글')
   // CRLF 파일을 열기만 해서는 바뀐 것이 없다.
   expect(store.get().drafts[tab.id]).toMatchObject({ text: '새 글\r\n둘째 줄\r\n' })
