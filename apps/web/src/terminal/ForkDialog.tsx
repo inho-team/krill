@@ -8,6 +8,19 @@ import './fork-dialog.css'
 
 type Props = { store: PitterStore; pane: Pane; source: Fork; done(): void }
 
+function sourceChanged(store: PitterStore, pane: Pane, source: Fork) {
+  const { hostId, target } = source
+  if (!target) return true
+  const current = forkSource(store, pane)
+  return (
+    current.hostId !== hostId ||
+    current.terminalId !== source.terminalId ||
+    current.worktreeId !== source.worktreeId ||
+    current.target?.repoId !== target.repoId ||
+    current.target.baseBranch !== target.baseBranch
+  )
+}
+
 export function ForkDialog({ store, pane, source, done }: Props) {
   const { t } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -33,16 +46,8 @@ export function ForkDialog({ store, pane, source, done }: Props) {
   }
   const create = async () => {
     if (!target || created) return
-    const current = forkSource(store, pane)
     const replay = !!requestId
-    if (
-      !replay &&
-      (current.hostId !== hostId ||
-        current.terminalId !== source.terminalId ||
-        current.worktreeId !== source.worktreeId ||
-        current.target?.repoId !== target.repoId ||
-        current.target.baseBranch !== target.baseBranch)
-    ) {
+    if (!replay && sourceChanged(store, pane, source)) {
       setError(t('fork.changed'))
       return
     }

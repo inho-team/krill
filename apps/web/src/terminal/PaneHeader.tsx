@@ -62,7 +62,7 @@ function TitleInput({ initial, finish }: { initial: string; finish: Props['finis
   )
 }
 
-export function PaneHeader({ store, pane, agent, selected, editing, movable, canEdit, edit, finish, context }: Props) {
+function usePaneTitle({ store, pane, agent }: Pick<Props, 'store' | 'pane' | 'agent'>) {
   const { t } = useI18n()
   const summary = usePitter(store, (s) => s.agents[pane.hostId]?.find((a) => a.terminalId === pane.terminalId))
   const folder = usePitter(store, (s) => {
@@ -75,6 +75,12 @@ export function PaneHeader({ store, pane, agent, selected, editing, movable, can
   const title = pane.paneTitle || automatic
   const detail = !engine && [folder, pane.title].find((label) => label && label !== title)
   const attention = summary?.status === 'attention'
+  return { summary, engine, automatic, title, detail, attention }
+}
+
+export function PaneHeader({ store, pane, agent, selected, editing, movable, canEdit, edit, finish, context }: Props) {
+  const { t } = useI18n()
+  const { summary, engine, automatic, title, detail, attention } = usePaneTitle({ store, pane, agent })
   return (
     <div
       className="pane-header"

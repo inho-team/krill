@@ -532,6 +532,7 @@ macOS 두벌식 입력기는 WKWebView에서 조합 이벤트 없이 첫 자모�
 
 - Orca의 `viewport/rail`은 목록 폭 512px부터 사용자 메시지 위치를 표시한다. 눈금의 평균 간격은 11px이며 목록 높이의 70% 안에 최대 20개를 표시한다. `AgentItems.tsx`에서 접기 전 메시지 ID를 보존하고, 미리보기와 검색, 방향키 이동, 과거 기록 로딩을 이 ID에 연결한다. 511px와 512px에서 표시 여부를 비교한다.
 - `viewport/{history,virtualization,scroll}`의 동작을 재현한다. 1,000턴 대화에서 이전 기록을 불러오거나 이미지가 늦게 커져도 읽던 줄의 위치 오차가 1px 이내여야 한다. 휠·터치·키보드와 프로그램이 만든 이동을 구분하고 탭별 위치를 복원한다.
+- 그림이 도착할 때 가상 목록이 행과 전체 목록의 높이를 한 프레임에서 바꾸면 상위 스크롤 칸의 크기 알림이 누락됐다. Chromium에서 같은 대화로 세 번 재현했다. `VirtualRows.tsx`에서 측정 결과를 다음 프레임에 적용한 뒤 Chromium과 WebKit에서 세 번씩 그림을 넘기고 메모를 저장했을 때 경고가 발생하지 않았다. `terminal-chat-mock.spec.ts`에서 불러오는 `terminal-panes-cases.ts`가 같은 경고를 검사한다.
 - `composer/{editor,pickers,submit,tray}`와 `Composer.tsx`, `QueueList.tsx`를 맞춘다. 초안, 파일 첨부, 멘션, 명령 선택, 모델·권한 변경, 실행 중 수정과 취소를 각각 확인한다. 한글 조합 Enter는 전송하지 않고 확정 후 Enter는 한 번만 보낸다.
 - `ToolLines.tsx`와 `QuestionCard.tsx`에서 도구 실행 중·성공·실패, 승인 대기, 수정된 질문, 재연결을 같은 순서로 재생한다. 접힌 상태와 키보드 포커스가 유지되고 오래된 승인 요청을 다시 실행할 수 없어야 한다.
 

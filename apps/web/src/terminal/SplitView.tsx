@@ -7,6 +7,15 @@ import { useI18n } from '../i18n/index.js'
 import { paneHint, paneShortcut } from './pane-shortcuts.js'
 export { MIN_PANE } from './pane-layout.js'
 
+function acceptsShortcut(e: React.KeyboardEvent) {
+  return (
+    !e.defaultPrevented &&
+    e.target instanceof Element &&
+    !!e.target.closest('.xterm,.terminal-compose') &&
+    !e.target.closest('[role=dialog]')
+  )
+}
+
 type Props = {
   tab: TerminalTab
   onTabDrop?: PitterStore['dropPane']
@@ -115,13 +124,7 @@ export function SplitView({ tab, onResize, onTabDrop, onSelect, onSplit, onZoom,
             key={pane.terminalId}
             data-selected={active}
             onKeyDownCapture={(e) => {
-              if (
-                e.defaultPrevented ||
-                !(e.target instanceof Element) ||
-                !e.target.closest('.xterm,.terminal-compose') ||
-                e.target.closest('[role=dialog]')
-              )
-                return
+              if (!acceptsShortcut(e)) return
               const action = paneShortcut(e.nativeEvent, navigator.platform.startsWith('Mac'))
               if (!action) return
               if (action === 'chat') {

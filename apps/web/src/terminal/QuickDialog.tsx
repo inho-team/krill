@@ -8,6 +8,75 @@ import { MENU_AGENTS } from './NewTabMenu.js'
 import { quickContext } from './quick.js'
 import './quick-dialog.css'
 
+function useQuickScope(
+  store: PitterStore,
+  pane: Pane | undefined,
+  hostId: string,
+  initial: SavedQuickCommand | undefined,
+) {
+  const [context] = useState(() => (pane ? quickContext(store, pane) : undefined))
+  const tree = usePitter(store, (s) => s.trees[hostId])
+  // 다른 기기의 저장소 이름이 같아도 ID가 다르면 범위를 공유하지 않는다.
+  const [currentRepo] = useState(() =>
+    pane?.hostId === hostId ? context?.repo : tree?.find((r) => r.kind !== 'krill' && r.id === context?.repo?.id),
+  )
+  const repos = context ? (currentRepo ? [currentRepo] : []) : (tree?.filter((r) => r.kind !== 'krill') ?? [])
+  const [scope, setScope] = useState(initial?.repoId ?? currentRepo?.id ?? '')
+  return { context, repos, scope, setScope }
+}
+
+function useQuickDraft(store: PitterStore, hostId: string, initial: SavedQuickCommand | undefined) {
+  const available = usePitter(store, (s) => s.agentsAvailable[hostId])
+  const agents = MENU_AGENTS.filter((a) => available?.includes(a))
+  const [agent, setAgent] = useState<string>(initial?.kind === 'agent' ? initial.agent : (agents[0] ?? ''))
+  const [prompt, setPrompt] = useState(initial?.kind === 'agent' ? initial.text : '')
+  const [shell, setShell] = useState(initial?.kind === 'shell' ? initial.text : '')
+  const [label, setLabel] = useState(initial?.label ?? '')
+  const [ai, setAi] = useState(initial?.kind === 'agent')
+  const [enter, setEnter] = useState(initial?.kind === 'shell' ? initial.enter : true)
+  return { agents, agent, setAgent, prompt, setPrompt, shell, setShell, label, setLabel, ai, setAi, enter, setEnter }
+}
+
+function CommandText({
+  ai,
+  prompt,
+  shell,
+  setPrompt,
+  setShell,
+  enter,
+  setEnter,
+}: Pick<
+  ReturnType<typeof useQuickDraft>,
+  'ai' | 'prompt' | 'shell' | 'setPrompt' | 'setShell' | 'enter' | 'setEnter'
+>) {
+  const { t } = useI18n()
+  return (
+    <section>
+      <label>
+        {t(ai ? 'quick.prompt' : 'quick.command')}
+        <textarea
+          required
+          rows={14}
+          placeholder={ai ? '' : 'npm run dev'}
+          spellCheck={ai}
+          maxLength={ai ? 256 * 1024 : 4000}
+          value={ai ? prompt : shell}
+          onChange={(e) => (ai ? setPrompt : setShell)(e.target.value)}
+        />
+      </label>
+      {!ai && (
+        <>
+          <label className="quick-enter">
+            <input type="checkbox" role="switch" checked={enter} onChange={(e) => setEnter(e.target.checked)} />
+            {t('quick.enter')}
+          </label>
+          <p>{t(enter ? 'quick.lines' : 'quick.insertHint')}</p>
+        </>
+      )}
+    </section>
+  )
+}
+
 export function QuickDialog({
   store,
   pane,
@@ -23,23 +92,10 @@ export function QuickDialog({
 }) {
   const { t } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
-  const [context] = useState(() => (pane ? quickContext(store, pane) : undefined))
-  const tree = usePitter(store, (s) => s.trees[hostId])
-  // 다른 기기의 저장소 이름이 같아도 ID가 다르면 범위를 공유하지 않는다.
-  const [currentRepo] = useState(() =>
-    pane?.hostId === hostId ? context?.repo : tree?.find((r) => r.kind !== 'krill' && r.id === context?.repo?.id),
-  )
-  const repos = context ? (currentRepo ? [currentRepo] : []) : (tree?.filter((r) => r.kind !== 'krill') ?? [])
-  const [scope, setScope] = useState(initial?.repoId ?? currentRepo?.id ?? '')
+  const { context, repos, scope, setScope } = useQuickScope(store, pane, hostId, initial)
   const title = t(initial ? 'quick.editTitle' : 'quick.add')
-  const available = usePitter(store, (s) => s.agentsAvailable[pane?.hostId ?? hostId])
-  const agents = MENU_AGENTS.filter((a) => available?.includes(a))
-  const [agent, setAgent] = useState<string>(initial?.kind === 'agent' ? initial.agent : (agents[0] ?? ''))
-  const [prompt, setPrompt] = useState(initial?.kind === 'agent' ? initial.text : '')
-  const [shell, setShell] = useState(initial?.kind === 'shell' ? initial.text : '')
-  const [label, setLabel] = useState(initial?.label ?? '')
-  const [ai, setAi] = useState(initial?.kind === 'agent')
-  const [enter, setEnter] = useState(initial?.kind === 'shell' ? initial.enter : true)
+  const draft = useQuickDraft(store, pane?.hostId ?? hostId, initial)
+  const { agents, agent, setAgent, prompt, shell, label, setLabel, ai, setAi, enter } = draft
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
   useLayoutEffect(() => {
@@ -49,8 +105,9 @@ export function QuickDialog({
     return () => el.close()
   }, [])
   const tooLong = ai && !quickPromptFits(prompt.trim())
+  const disabled = saving || tooLong || !label.trim() || !(ai ? prompt : shell).trim()
   const save = async () => {
-    if (saving || tooLong || !label.trim() || !(ai ? prompt : shell).trim()) return
+    if (disabled) return
     if (ai && !agent) return
     setSaving(true)
     setFailed(false)
@@ -134,29 +191,7 @@ export function QuickDialog({
               </select>
             </label>
           )}
-          <section>
-            <label>
-              {t(ai ? 'quick.prompt' : 'quick.command')}
-              <textarea
-                required
-                rows={14}
-                placeholder={ai ? '' : 'npm run dev'}
-                spellCheck={ai}
-                maxLength={ai ? 256 * 1024 : 4000}
-                value={ai ? prompt : shell}
-                onChange={(e) => (ai ? setPrompt : setShell)(e.target.value)}
-              />
-            </label>
-            {!ai && (
-              <>
-                <label className="quick-enter">
-                  <input type="checkbox" role="switch" checked={enter} onChange={(e) => setEnter(e.target.checked)} />
-                  {t('quick.enter')}
-                </label>
-                <p>{t(enter ? 'quick.lines' : 'quick.insertHint')}</p>
-              </>
-            )}
-          </section>
+          <CommandText {...draft} />
           <details>
             <summary>{t('quick.advanced')}</summary>
             <label>
@@ -184,7 +219,7 @@ export function QuickDialog({
           <button type="button" disabled={saving} onClick={() => done()}>
             {t('add.cancel')}
           </button>
-          <button type="submit" disabled={saving || tooLong || !label.trim() || !(ai ? prompt : shell).trim()}>
+          <button type="submit" disabled={disabled}>
             {t('file.save')}
           </button>
         </footer>
