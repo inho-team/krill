@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import { Assistant } from './assistant.js'
 import { randomUUID } from 'node:crypto'
 import {
+  ASSISTANT_ID,
   DEFAULT_PERSONALITY,
   MEMBER_COLORS,
   type AssistantPatch,
@@ -51,7 +52,8 @@ export class TeamsService extends EventEmitter {
       assistantBot: this.assistant.bot,
       ...(this.assistant.past.length ? { assistantPast: this.assistant.past } : {}),
       teams: this.teams.map((t) => ({ ...t })),
-      members: this.members.map((m) => ({ ...m })),
+      // 비서는 메인 대화의 묶음 없이 싣는다. 맡은 일은 늘 따로 연 세션에서 한다.
+      members: [...this.members, this.assistant.bot].map((m) => ({ ...m })),
     }
   }
 
@@ -66,6 +68,7 @@ export class TeamsService extends EventEmitter {
   }
 
   member(id: string): Member {
+    if (id === ASSISTANT_ID) return this.assistant.bot
     const m = this.members.find((x) => x.id === id)
     if (!m) throw new TeamNotFound('팀원', id)
     return m
@@ -136,6 +139,16 @@ export class TeamsService extends EventEmitter {
     const m = this.member(id)
     for (const t of patch.teamIds ?? []) this.team(t)
     const { teamIds, personality, model, ...rest } = patch
+    if (id === ASSISTANT_ID) {
+      this.changeTogether(() => {
+        if (teamIds) this.setTeams(id, teamIds)
+      })
+      return this.patchAssistant({
+        ...rest,
+        ...(personality ? { personality } : {}),
+        ...(model !== undefined ? { model } : {}),
+      })
+    }
     const next: Member = { ...m, ...rest, personality: { ...m.personality, ...personality } }
     if (model !== undefined) {
       if (model === null) delete next.model
@@ -149,6 +162,7 @@ export class TeamsService extends EventEmitter {
   }
 
   deleteMember(id: string): TeamsSnapshot {
+    if (id === ASSISTANT_ID) throw new TeamBadInput('비서는 지울 수 없습니다.')
     this.member(id)
     this.changeTogether(() => {
       this.members = this.members.filter((m) => m.id !== id)
@@ -165,8 +179,9 @@ export class TeamsService extends EventEmitter {
     return this.changed()
   }
 
-  /** 팀원을 orca 세션에 묶는다(마지막으로 시작한 세션이 남는다). */
+  /** 팀원을 orca 세션에 묶는다(마지막으로 시작한 세션이 남는다). 비서의 메인 대화는 맡은 일로 바뀌지 않는다. */
   bindSession(id: string, session: NonNullable<Member['session']>): TeamsSnapshot {
+    if (id === ASSISTANT_ID) return this.snapshot()
     this.replaceMember({ ...this.member(id), session })
     return this.changed()
   }
@@ -196,7 +211,7 @@ export class TeamsService extends EventEmitter {
   }
 
   private checkMembers(ids: string[], leadId: string | null): void {
-    const known = new Set(this.members.map((m) => m.id))
+    const known = new Set([ASSISTANT_ID, ...this.members.map((m) => m.id)])
     const missing = ids.filter((id) => !known.has(id))
     if (missing.length) throw new TeamBadInput(`모르는 팀원: ${missing.join(', ')}`)
     if (leadId !== null && !ids.includes(leadId)) throw new TeamBadInput('팀장은 팀원 중에서 고른다.')

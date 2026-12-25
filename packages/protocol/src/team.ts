@@ -104,6 +104,8 @@ export type Member = {
   role: string
   engine: (typeof ENGINES)[number]
   model?: string
+  /** 추론 강도. 지금은 비서만 정한다. */
+  effort?: string
   personality: Personality
   instructions: string
   /** 지금 묶인 orca 에이전트 세션. */
@@ -114,6 +116,7 @@ export type Member = {
 export type AssistantBinding = NonNullable<Member['session']>
 export type TeamsSnapshot = {
   teams: Team[]
+  /** 비서(ASSISTANT_ID)도 들어 있다. 비서에는 session을 싣지 않는다. */
   members: Member[]
   /** 비서의 메인 대화. 아직 시작하지 않았으면 없다. */
   assistant?: AssistantBinding

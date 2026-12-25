@@ -27,14 +27,14 @@ test('teams and members CRUD keeps memberships consistent', async () => {
   const { req } = await rig()
   expect((await req('GET', '/api/v1/teams')).body).toEqual({
     teams: [],
-    members: [],
+    members: [DEFAULT_ASSISTANT],
     assistantBot: DEFAULT_ASSISTANT,
   })
   const named = await req('PATCH', '/api/v1/assistant', { name: '하루', effort: null })
-  expect(named.body).toMatchObject({ members: [], assistantBot: { name: '하루', engine: 'codex' } })
+  expect(named.body).toMatchObject({ members: [{ name: '하루' }], assistantBot: { name: '하루', engine: 'codex' } })
   expect((await req('PATCH', '/api/v1/assistant', { teamIds: [] })).status).toBe(400)
   expect((await req('POST', '/api/v1/assistant/new', {})).status).toBe(200)
-  expect((await req('DELETE', '/api/v1/members/assistant')).status).toBe(404)
+  expect((await req('DELETE', '/api/v1/members/assistant')).status).toBe(400)
   const a = (await req('POST', '/api/v1/members', { name: '서하', engine: 'claude', role: 'Release manager' })).body
   const seoha = a.members[0]!
   expect(seoha).toMatchObject({ name: '서하', engine: 'claude', color: '#D0694A', role: 'Release manager' })
@@ -58,7 +58,7 @@ test('teams and members CRUD keeps memberships consistent', async () => {
   // 팀 수정·삭제. 팀원은 남는다.
   expect((await req('PATCH', `/api/v1/teams/${team.id}`, { name: 'QA' })).body.teams[0]!.name).toBe('QA')
   const e = (await req('DELETE', `/api/v1/teams/${team.id}`)).body
-  expect(e).toMatchObject({ teams: [], members: [{ name: '도윤' }] })
+  expect(e).toMatchObject({ teams: [], members: [{ name: '도윤' }, { id: 'assistant' }] })
   // 팀원 소속은 teamIds로 바꾼다.
   const f = (await req('POST', '/api/v1/teams', { name: 'Docs', color: 'green' })).body
   const docs = f.teams[0]!

@@ -423,3 +423,59 @@ test('@로 부른 팀원의 정보를 보내는 글에 붙이고, 화면에 보�
   expect(sent.text).toContain(`"worktree":{"host":"${t.hostId}","id":"wt-1"}`)
   t.ws.close()
 })
+
+test('비서가 맡은 티켓과 단계는 메인 대화가 아니라 따로 연 세션에서 한다', async () => {
+  const t = await open()
+  const api = async <T>(method: string, path: string, body: object = {}) => {
+    const r = await fetch(`${t.server.url}/api/v1/${path}`, {
+      method,
+      headers: { ...t.auth, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    expect(r.status).toBe(200)
+    return (await r.json()) as T
+  }
+  const { id: hostId } = await api<{ id: string }>('POST', 'hosts/local', { name: 'local' })
+  t.send({ type: 'agent.assistant', reqId: 'main', hostId, text: '안녕' })
+  const main = { hostId, worktreeId: 'private', sessionId: 'sess-new' }
+  await t.until((m) => m.type === 'teams.changed' && !!m.assistant)
+  // 메인 세션이 살아 있어도 그 대화로 보내지 않는다.
+  await t.until(() => t.fake.statusSubs.length > 1)
+  for (const s of t.fake.statusSubs)
+    s.sink.onSnapshot([{ ...main, agent: 'codex', status: 'idle', title: 'x', updatedAt: 1 }])
+  const { teams } = await api<{ teams: { id: string }[] }>('POST', 'teams', {
+    name: 'Rel',
+    color: 'purple',
+    memberIds: ['assistant'],
+    leadId: 'assistant',
+    defaultSpace: { hostId, worktreeId: 'wt-1' },
+  })
+  const { workflows } = await api<{ workflows: { id: string }[] }>('POST', 'workflows/ensure', {
+    scope: 'team',
+    ownerId: teams[0]!.id,
+  })
+  const node = (id: string, kind: string, config: object) => ({ id, kind, title: id, sub: '', x: 0, y: 0, config })
+  await api('PUT', `workflows/${workflows[0]!.id}`, {
+    name: 'Flow',
+    nodes: [node('a', 'trigger.manual', {}), node('b', 'agent.assign', { who: 'lead', instructions: '정리해 줘' })],
+    edges: [{ id: 'e', from: 'a', to: 'b' }],
+  })
+  await api('POST', `workflows/${workflows[0]!.id}/run`)
+  const creates = () => t.fake.agentCalls.filter((c) => c.method === 'create')
+  await t.until(() => creates().length === 2)
+  expect(creates()[1]!.args[0]).toMatchObject({ worktreeId: 'wt-1', agent: 'codex', effort: 'high' })
+  // 티켓 시작처럼 비서로 직접 여는 세션도 같다.
+  t.send({
+    type: 'agent.create',
+    reqId: 'k',
+    hostId,
+    worktreeId: 'wt-1',
+    agent: 'codex',
+    text: 'x',
+    memberId: 'assistant',
+  })
+  await t.until((m) => m.type === 'agent.created' && m.reqId === 'k')
+  expect(t.fake.agentCalls.some((c) => c.method === 'send')).toBe(false)
+  expect((await (await fetch(`${t.server.url}/api/v1/teams`, { headers: t.auth })).json()).assistant).toEqual(main)
+  t.ws.close()
+})
