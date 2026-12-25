@@ -431,21 +431,23 @@ pub fn hints(ep: &Episode) -> Vec<Hint<'_>> {
 }
 
 // Draw once at preparation time. Local coordinates use a 100-unit square.
-pub(crate) fn badge(icon: Icon, size: u32, ring: [u8; 4]) -> Pixmap {
-    let mut pm = Pixmap::new(size, size).unwrap();
+pub(crate) fn badge(icon: Icon, size: u32, ring: [u8; 4]) -> Option<Pixmap> {
+    let mut pm = Pixmap::new(size, size)?;
     let scale = size as f32 / 100.;
     let dark = [21, 33, 38, 255];
     let light = [255, 248, 225, 255];
-    let mut shape = |path: tiny_skia::Path, ink| {
-        pm.fill_path(
-            &path,
-            &paint(ink, 1.),
-            FillRule::Winding,
-            Transform::from_scale(scale, scale),
-            None,
-        )
+    let mut shape = |path: Option<tiny_skia::Path>, ink| {
+        if let Some(path) = path {
+            pm.fill_path(
+                &path,
+                &paint(ink, 1.),
+                FillRule::Winding,
+                Transform::from_scale(scale, scale),
+                None,
+            )
+        }
     };
-    let disk = |x, y, r| PathBuilder::from_circle(x, y, r).unwrap();
+    let disk = |x, y, r| PathBuilder::from_circle(x, y, r);
     let poly = |points: &[(i32, i32)]| {
         let mut p = PathBuilder::new();
         p.move_to(points[0].0 as f32, points[0].1 as f32);
@@ -453,7 +455,7 @@ pub(crate) fn badge(icon: Icon, size: u32, ring: [u8; 4]) -> Pixmap {
             p.line_to(x as f32, y as f32);
         }
         p.close();
-        p.finish().unwrap()
+        p.finish()
     };
     shape(disk(50., 50., 50.), dark);
     shape(disk(50., 50., 47.), ring);
@@ -567,7 +569,7 @@ pub(crate) fn badge(icon: Icon, size: u32, ring: [u8; 4]) -> Pixmap {
             shape(poly(&[(51, 24), (77, 55), (51, 55)]), light);
         }
     }
-    pm
+    Some(pm)
 }
 
 #[cfg(test)]

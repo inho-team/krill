@@ -921,11 +921,17 @@ impl SceneRenderer for FlowScene {
             nodes
                 .iter()
                 .position(|n| n.id == id)
-                .expect("validated node id")
+                .ok_or_else(|| Error::Scene(format!("{who}: edges: 노드 {id}를 찾지 못했습니다")))
         };
-        for e in &body.edges {
-            outgoing[index(&e.from)] += relative_width(e);
-            incoming[index(&e.to)] += relative_width(e);
+        // 연결마다 시작 노드와 끝 노드의 번호
+        let ends = body
+            .edges
+            .iter()
+            .map(|e| Ok((index(&e.from)?, index(&e.to)?)))
+            .collect::<Result<Vec<_>>>()?;
+        for (e, &(a, z)) in body.edges.iter().zip(&ends) {
+            outgoing[a] += relative_width(e);
+            incoming[z] += relative_width(e);
         }
         let max_total = outgoing
             .iter()
@@ -937,30 +943,29 @@ impl SceneRenderer for FlowScene {
             .iter_mut()
             .chain(&mut incoming)
             .for_each(|total| *total *= -band_scale / 2.0);
-        let axis = |id: &str| {
-            let (x, y) = nodes[index(id)].c;
+        let axis = |node: usize| {
+            let (x, y) = nodes[node].c;
             if tall { x } else { y }
         };
         let mut ordered: Vec<_> = body.edges.iter().enumerate().collect();
-        ordered.sort_by(|(_, a), (_, b)| axis(&a.to).total_cmp(&axis(&b.to)));
+        ordered.sort_by(|(a, _), (b, _)| axis(ends[*a].1).total_cmp(&axis(ends[*b].1)));
         let mut source_ports = vec![0.0; body.edges.len()];
         for &(i, e) in &ordered {
             let width = relative_width(e) * band_scale;
-            let port = &mut outgoing[index(&e.from)];
+            let port = &mut outgoing[ends[i].0];
             source_ports[i] = *port + width / 2.0;
             *port += width;
         }
-        ordered.sort_by(|(_, a), (_, b)| axis(&a.from).total_cmp(&axis(&b.from)));
+        ordered.sort_by(|(a, _), (b, _)| axis(ends[*a].0).total_cmp(&axis(ends[*b].0)));
         let mut target_ports = vec![0.0; body.edges.len()];
         for (i, e) in ordered {
             let width = relative_width(e) * band_scale;
-            let port = &mut incoming[index(&e.to)];
+            let port = &mut incoming[ends[i].1];
             target_ports[i] = *port + width / 2.0;
             *port += width;
         }
         for (i, e) in body.edges.iter().enumerate() {
-            let a = index(&e.from);
-            let z = index(&e.to);
+            let (a, z) = ends[i];
             let (pa, pz) = (nodes[a].c, nodes[z].c);
             let (dx, dy) = (pz.0 - pa.0, pz.1 - pa.1);
             let len = (dx * dx + dy * dy).sqrt().max(1e-3);

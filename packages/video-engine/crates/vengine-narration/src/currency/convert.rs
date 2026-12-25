@@ -198,14 +198,11 @@ fn rate(doc: &mut Value, code: &str) -> Result<f64> {
         doc["fx_rates"][code] = quote;
     }
     let q = &doc["fx_rates"][code];
-    if q["base"] != code
-        || q["quote"] != "KRW"
-        || !q["date"].as_str().is_some_and(date_ok)
-        || q["rate"].as_f64().unwrap_or(0.) <= 0.
-    {
-        return Err(Error::Audio(format!("{code} 환율 응답을 확인하세요.")));
-    }
-    Ok(q["rate"].as_f64().unwrap())
+    let valid = q["base"] == code && q["quote"] == "KRW" && q["date"].as_str().is_some_and(date_ok);
+    q["rate"]
+        .as_f64()
+        .filter(|rate| valid && *rate > 0.)
+        .ok_or_else(|| Error::Audio(format!("{code} 환율 응답을 확인하세요.")))
 }
 
 fn convert(doc: &mut Value) -> Result<usize> {
@@ -222,6 +219,12 @@ fn convert(doc: &mut Value) -> Result<usize> {
             continue;
         }
         let (read, display) = format_won(n * rate(doc, code)?)?;
+        let misplaced = || {
+            Error::Audio(format!(
+                "{}에서 {amount}의 위치를 찾지 못했습니다.",
+                lines[i].id
+            ))
+        };
         let line = &mut doc["lines"][i];
         if caption {
             let mut offset = lines[i]
@@ -230,10 +233,10 @@ fn convert(doc: &mut Value) -> Result<usize> {
                 .map(|(s, _)| s.as_str())
                 .collect::<String>()
                 .find(&amount)
-                .unwrap()
+                .ok_or_else(misplaced)?
                 + amount.len();
-            for chunk in line["caption"].as_array_mut().unwrap() {
-                let mut s = chunk[0].as_str().unwrap().to_owned();
+            for chunk in line["caption"].as_array_mut().ok_or_else(misplaced)? {
+                let mut s = chunk[0].as_str().ok_or_else(misplaced)?.to_owned();
                 if offset <= s.len() {
                     s.insert_str(offset, &format!("(약 {display} 원)"));
                     chunk[0] = json!(s);
@@ -242,8 +245,8 @@ fn convert(doc: &mut Value) -> Result<usize> {
                 offset -= s.len();
             }
         } else {
-            let text = line["narration"].as_str().unwrap();
-            let pos = text.find(&amount).unwrap() + amount.len();
+            let text = line["narration"].as_str().ok_or_else(misplaced)?;
+            let pos = text.find(&amount).ok_or_else(misplaced)? + amount.len();
             let tail = &text[pos..];
             let mut ending = tail.to_owned();
             for (from, to) in [

@@ -20,3 +20,6 @@ tiny-skia.workspace = true
 tempfile.workspace = true
 hound.workspace = true
 image.workspace = true
+
+[lints]
+workspace = true

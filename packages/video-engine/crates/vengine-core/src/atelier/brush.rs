@@ -14,6 +14,12 @@ impl Canvas<'_> {
         self.seed = self.seed.wrapping_mul(1664525).wrapping_add(1013904223);
         (self.seed >> 8) as f32 / 16777216.
     }
+    /// 경로 p가 있으면 색 a에서 b로 내부를 채운다. 넓이가 없어 만들지 못한 경로는 그릴 것도 없다.
+    pub(super) fn fill(&mut self, p: Option<Path>, a: Rgba, b: Rgba) {
+        if let Some(p) = p {
+            self.paint(p, a, b, 0.);
+        }
+    }
     /// 경로 p를 색 a에서 b로 칠한다. 폭 w가 양수이면 윤곽만 그리고 나머지는 내부를 채운다.
     pub(super) fn paint(&mut self, p: Path, a: Rgba, b: Rgba, w: f32) {
         let r = p.bounds();

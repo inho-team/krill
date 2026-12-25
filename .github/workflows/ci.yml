@@ -71,7 +71,12 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             packages/video-engine/out/target
-          key: video-engine-${{ runner.os }}-${{ hashFiles('packages/video-engine/Cargo.lock') }}
+          key: video-engine-${{ runner.os }}-${{ hashFiles('packages/video-engine/Cargo.lock', 'packages/video-engine/rust-toolchain.toml') }}
+
+      # 시험(tests/)은 빼고 제작 코드만 본다. unwrap·expect 금지는 Cargo.toml의 workspace.lints에 있다.
+      - name: 영상 엔진 린트
+        working-directory: packages/video-engine
+        run: cargo clippy --locked --lib --bins --examples --target-dir out/target -- -D warnings
 
       - name: 영상 엔진 시험
         working-directory: packages/video-engine

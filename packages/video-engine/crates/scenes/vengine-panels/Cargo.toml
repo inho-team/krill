@@ -14,3 +14,6 @@ tiny-skia.workspace = true
 vengine-chart = { path = "../vengine-chart" }
 tempfile.workspace = true
 hound.workspace = true
+
+[lints]
+workspace = true

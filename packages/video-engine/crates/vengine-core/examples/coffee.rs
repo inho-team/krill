@@ -10,36 +10,41 @@ enum PaintMode {
 }
 
 /// 첫 번째 명령행 인자로 받은 PNG 경로에 커피 일러스트를 저장한다.
-fn main() {
-    let mut canvas = Pixmap::new(1600, 2000).unwrap();
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut canvas = Pixmap::new(1600, 2000).ok_or("캔버스를 만들지 못했다")?;
     let transform = Transform::from_scale(3.2, 3.2);
-    let mut draw = |color: &str, commands: &str, mode: PaintMode| {
+    let mut draw = |color: &str,
+                    commands: &str,
+                    mode: PaintMode|
+     -> Result<(), Box<dyn std::error::Error>> {
         let mut builder = PathBuilder::new();
         let mut tokens = commands.split_whitespace();
         while let Some(command) = tokens.next() {
-            let mut coordinate = || tokens.next().unwrap().parse::<f32>().unwrap();
+            let mut coordinate = || -> Result<f32, Box<dyn std::error::Error>> {
+                Ok(tokens.next().ok_or("좌표가 모자라다")?.parse()?)
+            };
             match command {
-                "M" => builder.move_to(coordinate(), coordinate()),
-                "L" => builder.line_to(coordinate(), coordinate()),
+                "M" => builder.move_to(coordinate()?, coordinate()?),
+                "L" => builder.line_to(coordinate()?, coordinate()?),
                 "C" => builder.cubic_to(
-                    coordinate(),
-                    coordinate(),
-                    coordinate(),
-                    coordinate(),
-                    coordinate(),
-                    coordinate(),
+                    coordinate()?,
+                    coordinate()?,
+                    coordinate()?,
+                    coordinate()?,
+                    coordinate()?,
+                    coordinate()?,
                 ),
-                "Q" => builder.quad_to(coordinate(), coordinate(), coordinate(), coordinate()),
+                "Q" => builder.quad_to(coordinate()?, coordinate()?, coordinate()?, coordinate()?),
                 "E" => builder.push_oval(
-                    Rect::from_xywh(coordinate(), coordinate(), coordinate(), coordinate())
-                        .unwrap(),
+                    Rect::from_xywh(coordinate()?, coordinate()?, coordinate()?, coordinate()?)
+                        .ok_or("타원의 크기가 잘못됐다")?,
                 ),
                 "Z" => builder.close(),
-                _ => panic!("{command}"),
+                _ => return Err(format!("모르는 명령: {command}").into()),
             }
         }
-        let path = builder.finish().unwrap();
-        let paint = solid_paint(parse_hex(&format!("#{color}")).unwrap());
+        let path = builder.finish().ok_or("빈 경로다")?;
+        let paint = solid_paint(parse_hex(&format!("#{color}")).ok_or("색 표기가 잘못됐다")?);
         match mode {
             PaintMode::Fill => canvas.fill_path(&path, &paint, FillRule::Winding, transform, None),
             PaintMode::Stroke(width) => canvas.stroke_path(
@@ -55,13 +60,14 @@ fn main() {
                 None,
             ),
         }
+        Ok(())
     };
     macro_rules! paint_shape {
         ($color:expr,$commands:expr) => {
-            draw($color, $commands, PaintMode::Fill)
+            draw($color, $commands, PaintMode::Fill)?
         };
         ($color:expr,$commands:expr,$width:expr) => {
-            draw($color, $commands, PaintMode::Stroke($width))
+            draw($color, $commands, PaintMode::Stroke($width))?
         };
     }
     let ink = "202030";
@@ -216,7 +222,7 @@ fn main() {
                 y + 29. - 11. * fraction
             ),
             PaintMode::Stroke(1.8),
-        )
+        )?
     }
 
     paint_shape!(
@@ -267,9 +273,14 @@ fn main() {
             deep,
             &format!("M {x} {y} L {} {}", x + 26, y + 21),
             PaintMode::Stroke(1.8),
-        )
+        )?
     }
-    let grade: Grade = serde_json::from_str(r#"{"grain":13,"vignette":0.13}"#).unwrap();
+    let grade: Grade = serde_json::from_str(r#"{"grain":13,"vignette":0.13}"#)?;
     grade.apply_screen(&mut canvas, 0);
-    canvas.save_png(std::env::args().nth(1).unwrap()).unwrap();
+    canvas.save_png(
+        std::env::args()
+            .nth(1)
+            .ok_or("저장할 PNG 경로가 필요하다")?,
+    )?;
+    Ok(())
 }

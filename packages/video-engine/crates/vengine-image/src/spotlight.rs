@@ -96,8 +96,11 @@ impl Ready {
                 photo.ty + y * size.1 * photo.sy,
             )
         };
+        let Some(screen) = Rect::from_xywh(0.0, 0.0, pm.width() as f32, pm.height() as f32) else {
+            return;
+        };
         let mut path = PathBuilder::new();
-        path.push_rect(Rect::from_xywh(0.0, 0.0, pm.width() as f32, pm.height() as f32).unwrap());
+        path.push_rect(screen);
         match &self.shape {
             Shape::Ellipse { x, y, w, h } => {
                 let (x0, y0) = map(*x, *y);

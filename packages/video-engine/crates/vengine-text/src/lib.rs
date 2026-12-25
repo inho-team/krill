@@ -687,10 +687,17 @@ fn fill_round_rect(pm: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, r: f32, c: [
     );
 }
 
+/// 그림 src와 크기가 같은 투명한 층
+fn blank_like(src: &Pixmap) -> Pixmap {
+    let mut layer = src.clone();
+    layer.data_mut().fill(0);
+    layer
+}
+
 /// 글자 알파를 8방향으로 radius만큼 밀어 합친 뒤 검정 70%로 칠한 외곽선 층
 fn outline_mask(src: &Pixmap, radius: f32) -> Pixmap {
     let (w, h) = (src.width() as i32, src.height() as i32);
-    let mut dst = Pixmap::new(w as u32, h as u32).unwrap();
+    let mut dst = blank_like(src);
     let alpha: Vec<u8> = src.data().chunks(4).map(|p| p[3]).collect();
     let d = (radius / std::f32::consts::SQRT_2).round() as i32;
     let r = radius.round() as i32;
@@ -730,7 +737,7 @@ fn shadow_mask(src: &Pixmap, blur: f32, opacity: f32) -> Pixmap {
         box_blur(&a, &mut tmp, w, h, r, true);
         box_blur(&tmp, &mut a, w, h, r, false);
     }
-    let mut dst = Pixmap::new(w as u32, h as u32).unwrap();
+    let mut dst = blank_like(src);
     let k = opacity.clamp(0.0, 1.0);
     for (px, v) in dst.data_mut().chunks_mut(4).zip(&a) {
         px[3] = (v * k).round().clamp(0.0, 255.0) as u8;
