@@ -2,6 +2,8 @@
 .kr.ch-mode .chat {
   --bg: inherit;
   --text: var(--ch-ink);
+  --chat-table-edge: var(--ch-secondary);
+  --chat-table-head: var(--ch-side);
   --chat-muted: var(--ch-secondary);
   --chat-faint: var(--ch-secondary);
   --chat-primary: var(--ch-selected);

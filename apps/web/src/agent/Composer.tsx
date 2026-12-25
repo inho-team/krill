@@ -1,3 +1,4 @@
+import { useMarkdownKeys } from './use-markdown-keys.js'
 import { useSendShortcut } from './use-send-shortcut.js'
 import { ImageMarks } from './ImageMarks.js'
 import { editPrompt, imageNumbers, insertImages, removeFile, promptText, type Prompt } from './image-references.js'
@@ -14,7 +15,6 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
-  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -25,6 +25,12 @@ import { useI18n } from '../i18n/index.js'
 import { ComposerActions } from './ComposerActions.js'
 import { useDictation, type VoiceSource } from '../voice/use-dictation.js'
 import { addFiles, Attachments, filesOf } from './Attachments.js'
+
+function pickerHint(p: ComposerProps) {
+  const commands = p.commands || p.builtins?.length
+  if (p.people?.length) return commands ? 'agent.fullPlaceholder' : 'agent.skillPlaceholder'
+  return commands ? 'agent.fileCommandPlaceholder' : 'agent.fileSkillPlaceholder'
+}
 
 export function appendQuote(draft: string, quote: string) {
   const current = draft.trimEnd()
@@ -131,14 +137,8 @@ export function Composer(p: ComposerProps) {
     [setReply, setText, sending],
   )
 
-  const pendingCaret = useRef<number>(undefined)
-  useLayoutEffect(() => {
-    const pos = pendingCaret.current
-    if (pos === undefined) return
-    pendingCaret.current = undefined
-    box.current?.focus()
-    box.current?.setSelectionRange(pos, pos)
-  }, [prompt])
+  const markdown = useMarkdownKeys(box, p.terminalDraft ?? local, !!commands.menu, p.onDraftInput)
+  const { pendingCaretRef } = markdown
 
   const copySelection = (e: ClipboardEvent<HTMLTextAreaElement>) => {
     const { selectionStart: start, selectionEnd: end } = e.currentTarget
@@ -146,7 +146,7 @@ export function Composer(p: ComposerProps) {
     e.preventDefault()
     e.clipboardData.setData('text/plain', promptText(prompt, numbers, start, end))
     if (e.type === 'cut' && !sending) {
-      pendingCaret.current = start
+      pendingCaretRef.current = start
       setText(text.slice(0, start) + text.slice(end), start)
       p.onDraftInput?.()
     }
@@ -168,7 +168,7 @@ export function Composer(p: ComposerProps) {
     )
     if (!added) return
     p.onDraftInput?.()
-    pendingCaret.current = added.caret
+    pendingCaretRef.current = added.caret
     setPrompt(added.prompt)
   }
   /** 받아쓴 글은 커서 자리에 넣는다. 앞뒤 낱말과 붙지 않게 한 칸 띄운다. */
@@ -266,7 +266,7 @@ export function Composer(p: ComposerProps) {
         e.preventDefault()
         const end = mark.end + (text[mark.end] === ' ' ? 1 : 0)
         setText(text.slice(0, mark.start) + text.slice(end), mark.start)
-        pendingCaret.current = mark.start
+        pendingCaretRef.current = mark.start
         return true
       }
     }
@@ -294,7 +294,7 @@ export function Composer(p: ComposerProps) {
       e.preventDefault()
       commands.dismiss()
       p.onDraftInput?.()
-      pendingCaret.current = next.text.length
+      pendingCaretRef.current = next.text.length
       setPrompt({ text: next.text, marks: [], recalled: next.id })
       return
     }
@@ -415,7 +415,7 @@ export function Composer(p: ComposerProps) {
               (dragging
                 ? t('attach.drop')
                 : p.files && (p.commands || (p.skills && (p.agent === 'claude' || p.agent === 'codex')))
-                  ? t(p.commands || p.builtins?.length ? 'agent.fullPlaceholder' : 'agent.skillPlaceholder')
+                  ? t(pickerHint(p))
                   : t('agent.placeholder', { agent: p.agentName }))
             }
             onCopy={copySelection}
@@ -428,8 +428,7 @@ export function Composer(p: ComposerProps) {
               attach(pasted)
             }}
             onChange={(e) => {
-              p.onDraftInput?.()
-              setText(e.target.value, e.target.selectionStart)
+              markdown.change(e, !!p.compact)
               commands.update(e.currentTarget)
             }}
             onKeyDown={(e) => {
@@ -441,7 +440,7 @@ export function Composer(p: ComposerProps) {
                 accept()
                 return
               }
-              if (commands.key(e)) return
+              if (commands.key(e) || markdown.key(e)) return
               if (e.key === 'Escape') return escape(e)
               if (e.key === 'ArrowUp' || e.key === 'ArrowDown') return recall(e)
               controls.enter(e)

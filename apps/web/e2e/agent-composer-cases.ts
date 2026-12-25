@@ -230,6 +230,7 @@ export function registerAgentComposerTests() {
     await page.goto('/?mock=1&lang=en&chat=work')
     await openMember(page, 1440)
     const box = page.locator('[data-composer] textarea')
+    await expect(box).toHaveAttribute('placeholder', 'Ask anything, @ for teams, agents and files, / for commands')
     const list = page.getByRole('listbox', { name: 'Teams, agents and files' })
     await box.fill('@')
     await list.getByRole('option', { name: 'docs/' }).click()

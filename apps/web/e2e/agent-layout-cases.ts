@@ -36,6 +36,24 @@ export function registerAgentLayoutTests() {
     expect([attach.x - c.x, attach.y - c.y, attach.width, attach.height]).toEqual([7, 57, 32, 32])
   })
 
+  for (const width of [390, 1440]) {
+    test(`채팅 표와 문장 안 코드가 Orca의 본문 크기와 간격을 유지한다(${width})`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/?mock=1&lang=ko&chat=work')
+      await openMember(page, width)
+      const table = page.locator('.md table').first()
+      const cell = table.locator('td').first()
+      await expect(cell).toHaveCSS('padding', '6px 8px')
+      await expect(cell).toHaveCSS('line-height', '20px')
+      expect(await cell.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo((13 * 13) / 14, 3)
+      const code = page.locator('.md li code').first()
+      await expect(code).toHaveCSS('padding', '1px 4px')
+      await expect(code).toHaveCSS('border-radius', '4px')
+      await expect(code).toHaveCSS('line-height', '11.7px')
+      await expect(code).toHaveCSS('border-top-width', '0px')
+    })
+  }
+
   test('넓은 표와 코드는 안에서 스크롤하고 채팅은 옆으로 밀리지 않는다', async ({ page }) => {
     await page.goto('/?mock=1&lang=ko&chat=markdown')
     await page.getByRole('button', { name: 'Bots', exact: true }).click()
@@ -53,6 +71,19 @@ export function registerAgentLayoutTests() {
     expect(chat.scroll).toBe(chat.client)
     const code = await size('.md pre')
     expect(code.scroll).toBeGreaterThan(code.client)
+    const block = page.locator('.md-code').first()
+    const pre = block.locator('pre')
+    const original = await pre.textContent()
+    await expect(pre.locator('[data-token="keyword"]').first()).toHaveText('const')
+    await block.getByRole('button', { name: '줄바꿈 켜기' }).click()
+    await expect(pre).toHaveCSS('white-space', 'pre-wrap')
+    await expect(pre).toHaveCSS('line-height', '16px')
+    const wrapped = await size('.md pre')
+    expect(wrapped.scroll).toBe(wrapped.client)
+    expect(await pre.textContent()).toBe(original)
+    await block.getByRole('button', { name: '줄바꿈 끄기' }).press('Enter')
+    await expect(pre).toHaveCSS('white-space', 'pre')
+    expect(await size('.md pre')).toEqual(code)
   })
 
   test('도구는 한 줄로 접히고, 긴 문장 표는 본문 폭을 채우며, 코드는 고정폭 글꼴이다', async ({ page }) => {
@@ -76,7 +107,7 @@ export function registerAgentLayoutTests() {
       .locator('.md pre code')
       .first()
       .evaluate((e) => getComputedStyle(e).fontFamily)
-    expect(font).toContain('JetBrains Mono')
+    expect(font).toContain('SF Mono')
   })
 
   for (const width of [390, 820, 1440])
@@ -122,13 +153,32 @@ export function registerAgentLayoutTests() {
           await page.screenshot({ path: `${process.env.PITTER_E2E_SHOTS}/${name}-${width}.png` })
       }
       await shot('queue')
-      // 데스크톱 목록은 작성창보다 양옆으로 6px씩 들어가고, 폰은 작성창과 폭이 같다.
+      // 데스크톱 행은 작성창에서 안쪽 여백 8px, 테두리 1px와 목록 여백 6px를 두고, 폰은 작성창과 폭이 같다.
       const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!
       const [card, input] = [await box('[data-queued]'), await box('[data-composer]')]
       expect(card.y + card.height).toBeLessThan(input.y)
-      const inset = width === 390 ? 0 : 6
+      const inset = width === 390 ? 0 : 15
       expect([card.x, card.width]).toEqual([input.x + inset, input.width - 2 * inset])
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+
+      if (width !== 390) {
+        const frame = await box('.queue-frame')
+        expect(frame.x - input.x).toBe(8)
+        expect(frame.y + frame.height - input.y).toBe(8)
+        const extras = cards.first().locator('.queue-extra')
+        const preview = cards.first().locator('.queue-text')
+        await page.mouse.move(0, 0)
+        await expect(extras).toHaveCSS('opacity', '0')
+        const before = await preview.boundingBox()
+        await cards.first().hover()
+        await expect(extras).toHaveCSS('opacity', '1')
+        expect(await preview.boundingBox()).toEqual(before)
+        await page.mouse.move(0, 0)
+        await cards.first().getByRole('button', { name: '고치기' }).focus()
+        await expect(extras).toHaveCSS('opacity', '1')
+        await page.getByRole('textbox').last().focus()
+        await expect(extras).toHaveCSS('opacity', '0')
+      }
 
       const act = async (id: string, name: string) => {
         const c = page.locator(`[data-queued="${id}"]`)

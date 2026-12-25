@@ -37,6 +37,9 @@ function mapCard(method: string, sessionId: string, raw: unknown): QueuedCard & 
     version: orca.agentSessionSendBodyFingerprint(sessionId, body),
     state: raw.state,
     held: raw.paused === true || raw.pausedReason !== undefined,
+    ...(body.command !== undefined ? { command: true } : {}),
+    ...(body.origin === 'automation-run' ? { automationRun: true } : {}),
+    ...(typeof raw.targetAgent === 'string' ? { targetAgent: raw.targetAgent } : {}),
     // orca의 queuedMessageEditableText와 같은 조건이다.
     editable: plain && !body.command && body.origin !== 'automation-run',
     tail: full.slice(said.text.length),

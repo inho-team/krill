@@ -17,8 +17,11 @@
   color: var(--text);
   --chat-bubble: color-mix(in srgb, var(--text) 7%, var(--bg));
   --chat-bubble-line: color-mix(in srgb, var(--text) 6%, transparent);
+  --chat-table-edge: rgb(255 255 255 / 7%);
+  --chat-table-head: #262626;
   --chat-code: color-mix(in srgb, var(--text) 3.5%, transparent);
   --chat-code-line: color-mix(in srgb, var(--text) 7%, transparent);
+  --chat-inline-fill: color-mix(in srgb, var(--text) 10%, transparent);
   --chat-chip: color-mix(in srgb, var(--text) 6%, transparent);
   --chat-chip-line: color-mix(in srgb, var(--text) 8%, transparent);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
@@ -34,14 +37,17 @@
   --text: #0a0a0a;
   --chat-bubble: color-mix(in srgb, var(--text) 4%, var(--bg));
   --chat-bubble-line: color-mix(in srgb, var(--text) 7%, transparent);
+  --chat-table-edge: #e5e5e5;
+  --chat-table-head: #f5f5f5;
   --chat-code: color-mix(in srgb, var(--text) 2%, var(--bg));
+  --chat-inline-fill: color-mix(in srgb, var(--text) 6%, transparent);
   --chat-chip: var(--chat-bubble);
   --chat-chip-line: color-mix(in srgb, var(--text) 9%, transparent);
   --chat-composer: var(--bg);
   --chat-composer-line: color-mix(in srgb, var(--text) 11%, transparent);
 }
 .chat [role='log'] {
-  /* 13px에 20px. */
+  font-size: 13px;
   line-height: calc(20em / 13);
   color: var(--text2);
 }
@@ -65,16 +71,16 @@
   margin: 20px 0 10px;
   font-size: 1em;
   font-weight: 600;
-  line-height: 1.35;
+  line-height: 1.25;
 }
 .md h1 {
-  font-size: 1.286em;
+  font-size: 1.2857142857em;
 }
 .md h2 {
-  font-size: 1.143em;
+  font-size: 1.1428571429em;
 }
 .md h3 {
-  font-size: 1.071em;
+  font-size: 1.0714285714em;
 }
 /* 굵은 한 줄 소제목은 뒤에 글이 이어지면 제목처럼 띄운다. */
 .md > p[data-bold-line]:not(:first-child, :last-child) {
@@ -117,17 +123,28 @@
   color: inherit;
 }
 .kr .md a {
+  word-break: normal;
+  overflow-wrap: anywhere;
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
   text-underline-offset: 0.25em;
 }
+.md :not(pre) > code,
+.md .md-code pre.mono {
+  font-family:
+    'SF Mono', Menlo, Monaco, 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', 'Liberation Mono',
+    'Symbols Nerd Font Mono', 'MesloLGS Nerd Font', 'JetBrainsMono Nerd Font', 'Hack Nerd Font', 'Microsoft YaHei',
+    Meiryo, 'Malgun Gothic', monospace;
+}
 .md :not(pre) > code {
-  padding: 1px 5px;
-  border: 1px solid var(--chat-chip-line);
-  border-radius: 6px;
-  background: var(--chat-chip);
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 0.923em;
+  padding: 1px 4px;
+  border-radius: 4px;
+  outline: 1px solid transparent;
+  background: var(--chat-inline-fill, var(--chat-chip));
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  font-size: 0.9em;
+  line-height: 1;
 }
 .md a > code {
   color: inherit;
@@ -138,41 +155,32 @@
 }
 .md .md-table {
   margin: 12px 0;
-  border: 1px solid var(--line2);
+  border: 1px solid color-mix(in oklab, var(--chat-table-edge) 60%, transparent);
   border-radius: 8px;
 }
 .md table {
+  font-size: 0.9285714286em;
   min-width: 100%;
   border-collapse: collapse;
 }
 .md th,
 .md td {
   min-width: 72px;
-  padding: 8px 12px;
-  border: 1px solid var(--line2);
-  text-align: left;
-  vertical-align: top;
+  padding: 6px 8px;
+  border: 1px solid color-mix(in oklab, var(--chat-table-edge) 50%, transparent);
+  text-align: start;
   /* 옆으로 스크롤되므로 낱말 중간에서 쪼개지 않는다. */
   overflow-wrap: break-word;
 }
-/* 바깥 테두리는 둥근 틀이 그린다. */
-.md tr > :first-child {
-  border-left: 0;
-}
-.md tr > :last-child {
-  border-right: 0;
-}
-.md thead th {
-  border-top: 0;
-}
-.md tbody tr:last-child > td {
-  border-bottom: 0;
-}
 .md th {
-  background: var(--chat-chip);
+  background: color-mix(in oklab, var(--chat-table-head) 60%, transparent);
   font-weight: 600;
 }
+.light .md .md-code {
+  color-scheme: light;
+}
 .md .md-code {
+  color-scheme: dark;
   position: relative;
   margin: 12px 0;
   border: 1px solid var(--chat-code-line);
@@ -183,53 +191,94 @@
 .md .md-code-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  min-height: 30px;
-  padding: 0 6px 0 14px;
+  gap: 2px;
+  height: 30px;
+  padding: 0 12px;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--chat-faint);
 }
-.md .md-code-head .mono {
-  font-family: inherit;
+.md .md-code-head > span {
+  margin-right: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .md .md-code-head button {
-  min-height: 24px;
-  padding: 0 8px;
-  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 8px;
+  color: inherit;
 }
-.md .md-code-head button:hover {
+.md .md-code-head button:is(:hover, [aria-pressed='true']) {
   background: var(--hover);
   color: var(--text);
+}
+.md .md-code-head button[data-copy='copied'] {
+  color: var(--green);
+}
+.md .md-code-head button[data-copy='copyFailed'] {
+  color: var(--redtext);
 }
 .md .md-code pre {
   margin: 0;
   padding: 2px 14px 12px;
+  color: color-mix(in srgb, var(--text) 85%, var(--bg));
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 16px;
   white-space: pre;
   overflow-wrap: normal;
 }
-/* 브라우저가 code에 주는 다른 고정폭 글꼴을 막는다. */
+.md .md-code pre[data-wrapped] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .md .md-code pre code {
   font: inherit;
 }
-/* 언어가 없는 코드는 머리 줄 없이, 올렸을 때만 오른쪽 위에 복사 단추를 띄운다. */
+.md-code [data-token='keyword'] {
+  color: light-dark(#0000ff, #569cd6);
+}
+.md-code [data-token='control'] {
+  color: light-dark(#af00db, #c586c0);
+}
+.md-code [data-token='string'] {
+  color: light-dark(#a31515, #ce9178);
+}
+.md-code [data-token='number'] {
+  color: light-dark(#098658, #b5cea8);
+}
+.md-code [data-token='comment'] {
+  color: light-dark(#008000, #6a9955);
+}
+.md-code [data-token='type'] {
+  color: light-dark(#267f99, #4ec9b0);
+}
+.md-code [data-token='name'] {
+  color: light-dark(#001080, #9cdcfe);
+}
+.md-code [data-token='call'] {
+  color: light-dark(#795e26, #dcdcaa);
+}
+/* 언어가 없으면 가로로 스크롤해도 단추가 코드 위를 덮지 않도록 자리를 비운다. */
 .md .md-code:not([data-lang]) .md-code-head {
   position: absolute;
-  top: 5px;
-  right: 5px;
-  min-height: 0;
+  top: 6px;
+  right: 6px;
+  height: 24px;
   padding: 0;
 }
-.md .md-code:not([data-lang]) .md-code-head button {
-  background: var(--hover);
-}
 .md .md-code:not([data-lang]) pre {
-  padding: 12px 14px;
+  margin-right: 68px;
+  padding: 12px 6px 12px 12px;
 }
 @media (hover: hover) {
   .md .md-code:not([data-lang]):not(:hover, :focus-within) .md-code-head {
     opacity: 0;
+    pointer-events: none;
   }
 }
 /* 위 규칙들의 간격보다 뒤에 와야 한다. */
@@ -571,6 +620,36 @@
   color: var(--muted);
   border: 1px solid var(--line2);
 }
+/* 단독 대기열은 아래쪽 8px가 작성창 모서리 뒤에 들어간다. 요청 카드가 끼면 분리한다. */
+.chat [data-queue][data-desktop] .queue-frame {
+  background: var(--chat-table-head);
+  border: 1px solid var(--chat-composer-line);
+  border-radius: 14px;
+  margin-top: 8px;
+}
+.chat-dock:not([data-prompts]) > [data-queue][data-desktop] .queue-frame {
+  margin: 8px 8px -16px;
+  border-radius: 14px 14px 0 0;
+  border-bottom: none;
+  padding-bottom: 8px;
+}
+.chat-dock:not([data-prompts]) > [data-queue][data-desktop] + div {
+  position: relative;
+  --chat-composer: color-mix(in srgb, var(--text) 4%, var(--bg));
+}
+.light .chat-dock:not([data-prompts]) > [data-queue][data-desktop] + div {
+  --chat-composer: var(--bg);
+}
+.chat .queue-line {
+  align-items: center;
+}
+.chat .queue-line:has([data-expanded]),
+.chat .queue-preview[data-expanded] {
+  align-items: flex-start;
+}
+.chat .queue-line:has([data-expanded]) .queue-symbol {
+  margin-top: 3px;
+}
 .chat .queue-fold,
 .chat .queue-preview,
 .chat .queue-tools,
@@ -591,7 +670,7 @@
 .chat .queue-fold svg,
 .chat .queue-symbol,
 .chat .queue-files {
-  color: var(--muted);
+  color: var(--chat-muted);
 }
 .chat .queue-preview {
   gap: 4px;
@@ -606,24 +685,45 @@
   font-size: 12px;
   line-height: 16px;
 }
-.chat .queue-preview button {
+.chat .queue-tools > button[aria-expanded] {
   flex: none;
   width: 24px;
   height: 24px;
   display: grid;
   place-items: center;
-  color: var(--muted);
+  color: var(--chat-muted);
   border-radius: 8px;
 }
 .chat .queue-tools {
+  min-height: 24px;
+  position: relative;
   flex: none;
   gap: 1px;
 }
-.chat .queue-tools button:first-child {
-  order: 1;
+/* 숨긴 단추가 말줄임 위치를 바꾸지 않도록 글 위에 겹친다. */
+.chat .queue-extra {
+  position: absolute;
+  right: calc(100% + 1px);
+  display: flex;
+  gap: 1px;
+}
+.chat .queue-preview {
+  --tools-width: 49px;
+}
+.chat .queue-preview:has(.queue-extra > :only-child) {
+  --tools-width: 24px;
+}
+.chat .queue-preview[data-expanded] .queue-text {
+  padding-right: var(--tools-width);
+}
+.chat [data-queued]:is(:hover, :focus-within) .queue-line .queue-preview:not([data-expanded]) .queue-text {
+  mask-image: linear-gradient(
+    to left,
+    transparent calc(var(--tools-width) + 1px),
+    black calc(var(--tools-width) + 17px)
+  );
 }
 .chat .queue-fold:hover,
-.chat .queue-preview button:hover,
 .chat .queue-tools button:hover {
   background: var(--chat-chip);
 }
@@ -633,11 +733,9 @@
 .chat [data-queued]:focus-within .queue-grip {
   opacity: 1;
 }
-@media (hover: hover) {
-  .chat [data-queued]:not(:hover, :focus-within) .queue-tools button:not(:first-child) {
-    opacity: 0 !important;
-    pointer-events: none;
-  }
+.chat [data-queued]:not(:hover, :focus-within) .queue-extra {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .chat [data-before-tool] {
@@ -688,7 +786,7 @@
   color: var(--text);
 }
 
-.chat .md :is(strong, b):not(:where(h1, h2, h3, h4, h5, h6, a) *) {
+.chat [data-item='answer'] .md :is(strong, b):not(:where(h1, h2, h3, h4, h5, h6, a) *) {
   font-weight: 700;
   color: var(--chat-strong);
 }

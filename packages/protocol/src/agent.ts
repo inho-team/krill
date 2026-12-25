@@ -179,6 +179,10 @@ export type QueuedMessage = {
   state: 'waiting' | 'returned'
   /** 저절로 보내지 않는다. 사람이 보내야 한다. */
   held: boolean
+  /** 기기가 지정한 명령과 자동 실행은 진행 중인 작업에 끼워 넣지 않는다. */
+  command?: true
+  automationRun?: true
+  targetAgent?: string
   editable: boolean
 }
 /** paused면 이어 보내기를 누를 때까지 모두 기다린다. */

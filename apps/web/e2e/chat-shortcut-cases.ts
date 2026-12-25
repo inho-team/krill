@@ -11,6 +11,24 @@ async function choose(page: Page, label: string) {
 }
 
 export function registerChatShortcuts() {
+  test('대기열 첫 글이 돌아오면 단축키는 다음 글도 보내지 않고 직접 다시 보낼 수 있다', async ({ page }) => {
+    await page.goto('/?mock=1&lang=en&chat=queue-held')
+    await openMember(page, 1440)
+    const modifier = await page.evaluate(() => (navigator.platform.startsWith('Mac') ? 'Meta' : 'Control'))
+    const card = page.locator('[data-composer]')
+    const first = page.locator('[data-queued="m4"]')
+    await expect(first).toBeVisible()
+    await card.locator('textarea').focus()
+    await page.keyboard.down(modifier)
+    await expect(card.locator('[data-composer-action]')).toHaveAccessibleName(/^Stop /)
+    await page.keyboard.press('Enter')
+    await page.keyboard.up(modifier)
+    await expect(first).toBeVisible()
+    await first.getByRole('button', { name: 'Send now' }).click()
+    await expect(first).toHaveCount(0)
+    await expect(page.locator('[data-queued="m1"]')).toBeVisible()
+  })
+
   test('보조 키를 누르고 있으면 바로 보내기와 대기열 첫 글 보내기를 미리 보여 준다', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=queue')
     await openMember(page, 1440)

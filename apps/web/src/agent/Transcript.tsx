@@ -2,7 +2,7 @@ import './channel-mode.css'
 import type { AgentItem } from '@pitter/protocol'
 import { MessageRail } from './MessageRail.js'
 import { TranscriptContext, type Navigation } from './VirtualRows.js'
-import { useMemo, useRef, type ReactNode, type RefObject } from 'react'
+import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { Stick } from './use-stick.js'
 import { useI18n } from '../i18n/index.js'
 
@@ -21,9 +21,11 @@ export function Transcript({ scroller, log, items, stick, mobile, children, repl
   const { t } = useI18n()
   const local = useRef<Navigation | null>(null)
   const navigation = navigationRef ?? local
+  // 가상 목록에서 코드가 화면 밖으로 나가도 줄바꿈 선택을 유지한다.
+  const [wrappedCode] = useState(() => new Set<string>())
   const viewport = useMemo(
-    () => ({ scroller, navigation, reply, settle: stick.settle }),
-    [scroller, navigation, reply, stick.settle],
+    () => ({ scroller, navigation, reply, settle: stick.settle, wrappedCode }),
+    [scroller, navigation, reply, stick.settle, wrappedCode],
   )
   return (
     <div
@@ -53,7 +55,6 @@ export function Transcript({ scroller, log, items, stick, mobile, children, repl
             display: 'flex',
             flexDirection: 'column',
             gap: 16,
-            fontSize: mobile ? 14 : undefined,
           }}
         >
           <TranscriptContext.Provider value={viewport}>{children}</TranscriptContext.Provider>

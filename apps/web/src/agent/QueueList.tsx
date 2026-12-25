@@ -1,20 +1,12 @@
-import { chatEnter } from './send-shortcut.js'
-import { usePitterSettings } from '../settings/SettingsProvider.js'
+import { canSendHead, rowSend } from './queue-send.js'
+import { Action, Editor, type Edit } from './QueueEditor.js'
 import { QueuePreview } from './QueuePreview.js'
 import type { AgentQueue, QueueAction, QueuedMessage } from '@pitter/protocol'
-import {
-  useEffect,
-  useImperativeHandle,
-  type Ref,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react'
+import { useEffect, useImperativeHandle, type Ref, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { QueueOutcome } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
-import { ArrowUpIcon, ChevronDown, CloseIcon, GripIcon, MoreIcon, PencilIcon } from '../theme/icons.js'
+import { MoreIcon } from '../theme/icons.js'
+import { ChevronDown, GripVertical, ListEnd, Pencil, Send, Trash2 } from 'lucide-react'
 
 /** 접었을 때 보이는 메시지 수. */
 const FOLDED = 3
@@ -36,12 +28,12 @@ function movedOrder(ids: string[], id: string, side: Side, anchor: string): stri
   return next.every((x, i) => x === ids[i]) ? undefined : next
 }
 
-type Edit = { id: string; version: string; was: string; text: string; saving: boolean }
-
 /** 에이전트가 일하는 동안 기기가 맡아 둔 메시지. 보낸 순서대로 입력창 위에 쌓는다. */
 export function QueueList({
   ref,
   queue,
+  agent,
+  working,
   tight,
   mobile,
   disabled,
@@ -51,6 +43,8 @@ export function QueueList({
 }: {
   ref?: Ref<{ sendHead(): void }>
   queue: AgentQueue
+  agent: string
+  working: boolean
   tight?: boolean
   mobile: boolean
   /** 기기나 서버와 끊겨 다룰 수 없다. */
@@ -121,7 +115,18 @@ export function QueueList({
   useImperativeHandle(ref, () => ({
     sendHead() {
       const head = messages[0]
-      if (!head || disabled || moving || edit || resuming || unknown || pressed[head.id] === stateOf(head)) return
+      if (
+        !head ||
+        moved ||
+        !canSendHead(queue, agent, working) ||
+        disabled ||
+        moving ||
+        edit ||
+        resuming ||
+        unknown ||
+        pressed[head.id] === stateOf(head)
+      )
+        return
       void press(head, 'send')
     },
   }))
@@ -243,21 +248,24 @@ export function QueueList({
         const grip = !mobile && !e && !!queue.movable && messages.length > 1
         const at = messages.indexOf(m)
         const mark = drop?.id === m.id && drag !== m.id ? drop.side : undefined
-        const actions = (
+        const action = rowSend(queue, m, agent, working)
+        const send = action !== 'wait' && (
+          <Action
+            mobile={mobile}
+            icon={<Send size={12} />}
+            caption={t(action === 'interrupt' ? 'queue.interrupt' : 'queue.sendLabel')}
+            disabled={locked}
+            onClick={() => void press(m, 'send')}
+          >
+            {t(action === 'interrupt' ? 'queue.interrupt' : 'queue.send')}
+          </Action>
+        )
+        const tools = (
           <>
-            <Action
-              mobile={mobile}
-              icon={<ArrowUpIcon size={13} />}
-              caption={t('queue.sendLabel')}
-              disabled={locked}
-              onClick={() => void press(m, 'send')}
-            >
-              {t('queue.send')}
-            </Action>
             {m.editable && (
               <Action
                 mobile={mobile}
-                icon={<PencilIcon size={13} />}
+                icon={<Pencil size={14} />}
                 disabled={locked || !!edit}
                 onClick={() => {
                   const text = visible(m.text)
@@ -270,7 +278,7 @@ export function QueueList({
             )}
             <Action
               mobile={mobile}
-              icon={<CloseIcon size={11} />}
+              icon={<Trash2 size={14} />}
               disabled={locked}
               onClick={() => void press(m, 'remove')}
             >
@@ -282,6 +290,11 @@ export function QueueList({
           <li
             key={m.id}
             data-queued={m.id}
+            tabIndex={mobile ? undefined : -1}
+            onPointerUp={(event) => {
+              if (mobile || event.pointerType !== 'touch' || !(event.target as Element).closest('.queue-text')) return
+              event.currentTarget.focus({ preventScroll: true })
+            }}
             aria-busy={waiting || e?.saving || undefined}
             onDragOver={(ev) => {
               if (!drag || !ev.dataTransfer.types.includes(DRAG)) return
@@ -317,21 +330,18 @@ export function QueueList({
                 onCancel={() => setEdit(undefined)}
               />
             ) : (
-              <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: mobile ? 8 : 4 }}>
+              <div
+                className={mobile ? undefined : 'queue-line'}
+                style={{
+                  position: 'relative',
+                  display: 'flex',
+                  gap: mobile ? 8 : 4,
+                  alignItems: mobile ? 'center' : undefined,
+                }}
+              >
                 {!mobile && (
                   <span className="queue-symbol" aria-hidden="true">
-                    <svg
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M3 5h13M3 12h10M3 19h5M21 4v12a3 3 0 0 1-3 3h-6m3-3-3 3 3 3" />
-                    </svg>
+                    <ListEnd size={14} />
                   </span>
                 )}
                 {grip && (
@@ -371,13 +381,13 @@ export function QueueList({
                       display: 'grid',
                       placeItems: 'center',
                       borderRadius: 5,
-                      color: 'var(--muted)',
+                      color: 'var(--chat-muted)',
                     }}
                   >
-                    <GripIcon size={14} />
+                    <GripVertical size={14} />
                   </button>
                 )}
-                <QueuePreview mobile={mobile} text={visible(m.text)} files={m.files} />
+                <QueuePreview mobile={mobile} text={visible(m.text)} files={m.files} tools={tools} send={send} />
                 {mobile ? (
                   <button
                     aria-label={t('queue.actions')}
@@ -388,12 +398,15 @@ export function QueueList({
                   >
                     <MoreIcon size={18} />
                   </button>
-                ) : (
-                  <div className="queue-tools">{actions}</div>
-                )}
+                ) : null}
               </div>
             )}
-            {mobile && !e && menu === m.id && <div style={{ display: 'flex', flexWrap: 'wrap' }}>{actions}</div>}
+            {mobile && !e && menu === m.id && (
+              <div style={{ display: 'flex', flexWrap: 'wrap' }}>
+                {send}
+                {tools}
+              </div>
+            )}
             {(m.state === 'returned' || m.held) && (
               <div style={small}>{t(m.state === 'returned' ? 'queue.returned' : 'queue.held')}</div>
             )}
@@ -422,95 +435,13 @@ export function QueueList({
         boxSizing: 'border-box',
       }}
     >
-      {heading()}
-      <span role="status" className="sr-only">
-        {said}
-      </span>
-      {list()}
-    </section>
-  )
-}
-
-function Editor(p: {
-  edit: Edit
-  mobile: boolean
-  canSave: boolean
-  onChange(text: string): void
-  onSave(): void
-  onCancel(): void
-}) {
-  const { t } = useI18n()
-  const { settings } = usePitterSettings()
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <textarea
-        autoFocus
-        rows={2}
-        aria-label={t('queue.edit')}
-        className="question-text"
-        value={p.edit.text}
-        readOnly={p.edit.saving}
-        // iOS는 16px보다 작은 칸을 누르면 화면을 키운다.
-        style={{ fontSize: p.mobile ? 16 : 13 }}
-        onChange={(e) => p.onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing || e.keyCode === 229) return
-          if (e.key === 'Escape' && !p.edit.saving) p.onCancel()
-          const action = chatEnter(e, settings.chatSendShortcut)
-          if (!action || action === 'newline') return
-          e.preventDefault()
-          if (action !== 'head' && !e.repeat && p.canSave) p.onSave()
-        }}
-      />
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }}>
-        <Action mobile={p.mobile} disabled={p.edit.saving} onClick={p.onCancel}>
-          {t('queue.cancel')}
-        </Action>
-        <Action mobile={p.mobile} primary disabled={!p.canSave} onClick={p.onSave}>
-          {t('queue.save')}
-        </Action>
+      <div className="queue-frame">
+        {heading()}
+        <span role="status" className="sr-only">
+          {said}
+        </span>
+        {list()}
       </div>
-    </div>
-  )
-}
-
-function Action(p: {
-  mobile: boolean
-  /** 데스크톱에서 단추 이름을 툴팁으로 쓰고, 필요하면 짧은 문구도 보인다. */
-  icon?: ReactNode
-  caption?: string
-  primary?: boolean
-  disabled?: boolean
-  onClick(): void
-  children: ReactNode
-}) {
-  const caption = !p.mobile ? p.caption : undefined
-  const bare = !p.mobile && p.icon && typeof p.children === 'string' ? p.children : undefined
-  return (
-    <button
-      disabled={p.disabled}
-      onClick={p.onClick}
-      aria-label={bare}
-      title={bare}
-      style={{
-        flex: 'none',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 5,
-        height: p.mobile ? 44 : 24,
-        width: bare && !caption ? 24 : undefined,
-        padding: caption ? '0 6px' : bare ? 0 : p.mobile ? '0 12px' : '0 8px',
-        borderRadius: 8,
-        fontSize: p.mobile ? 13.5 : 12,
-        whiteSpace: 'nowrap',
-        color: p.primary ? '#1b1c1f' : 'var(--muted)',
-        background: p.primary ? 'var(--accent)' : 'transparent',
-        opacity: p.disabled ? 0.45 : 1,
-      }}
-    >
-      {p.icon}
-      {caption ?? (!bare && p.children)}
-    </button>
+    </section>
   )
 }

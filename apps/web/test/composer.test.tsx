@@ -231,6 +231,20 @@ test('첨부에서 문서를 빼고 그림만 세며, 같은 이름의 앞 그�
   expect(last('agent.send')).toMatchObject({ text: '추가 앞 [Image #1] 뒤' })
 })
 
+test('번호 목록을 이어 쓰고 다음 항목을 다시 매겨도 사이의 그림 참조는 유지한다', async () => {
+  const { last } = await setup()
+  const field = box()
+  fireEvent.change(field, { target: { value: '1. 첫 글\n2. 첨부\n3. 다음 글' } })
+  field.setSelectionRange(12, 12)
+  pick(new File(['x'], '그림.png', { type: 'image/png' }))
+  field.setSelectionRange(6, 6)
+  fireEvent.keyDown(field, { key: 'Enter', shiftKey: true })
+  expect(field.selectionStart).toBe(10)
+  fireEvent.click(button('보내기'))
+  await flush()
+  expect(last('agent.send')).toMatchObject({ text: '1. 첫 글\n2. \n3. 첨부 [Image #1]\n4. 다음 글' })
+})
+
 test('첨부를 지워도 직접 쓴 같은 번호와 코드 안의 번호는 보존한다', async () => {
   await setup()
   const text = '[Image #1] 및 `[Image #1]` '
