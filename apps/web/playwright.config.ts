@@ -14,11 +14,11 @@ export default defineConfig({
   use: { baseURL: devUrl, viewport: { width: 1440, height: 900 } },
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },
-    // 채팅, 터미널 전환과 원격 관리도 WebKit에서 확인한다.
+    // 채팅, 터미널 전환, 원격 관리와 지식도 WebKit에서 확인한다.
     {
       name: 'webkit',
       use: { browserName: 'webkit' },
-      testMatch: /(visual-.*|admin-mock|agent-empty|agent-mock|terminal-chat-mock)\.spec\.ts/,
+      testMatch: /(visual-.*|admin-mock|agent-empty|agent-mock|knowledge-mock|terminal-chat-mock)\.spec\.ts/,
     },
   ],
   webServer: [
