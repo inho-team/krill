@@ -67,7 +67,11 @@ beforeAll(async () => {
   server = createServer((q, r) => {
     r.setHeader('content-type', 'text/html; charset=utf-8')
     if (q.url === '/login') r.setHeader('set-cookie', 'who=me; Max-Age=3600')
-    r.end(`<!doctype html><meta charset=utf-8><title>쪽 ${q.url}</title><body>쪽 <i>${q.headers.cookie ?? ''}</i>`)
+    // 받은 값을 페이지에 넣으므로 태그로 읽히지 않게 한다.
+    const text = (v = '') => v.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    r.end(
+      `<!doctype html><meta charset=utf-8><title>쪽 ${text(q.url)}</title><body>쪽 <i>${text(q.headers.cookie)}</i>`,
+    )
   })
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
   url = `http://localhost:${(server.address() as AddressInfo).port}`

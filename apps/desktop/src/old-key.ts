@@ -1,9 +1,16 @@
 // 앱 이름이 krill일 때 암호화한 파일을 연다. 0.4.1 이하에서 바로 올라오는 사람이 없을 때 지운다.
 import { spawn } from 'node:child_process'
+import { basename } from 'node:path'
 import type { Cipher } from './login-store.js'
 
 /** 이 변수에 옛 이름을 담아 앱을 띄우면 창 없이 파일 하나만 열고 끝난다. */
 export const OPEN_OLD = 'PITTER_OPEN_OLD'
+
+/** 옛 키의 이름. 격리해 띄운 설치본은 자기 시험용 이름을 쓴다. */
+export const oldName = (exec: string, isolated: boolean) => (isolated ? `${basename(exec)} Test-old` : 'krill')
+
+/** 누구나 이 변수로 앱을 띄울 수 있다. 지금 쓰는 키(Pitter)는 이 길로 열지 않는다. 거기에는 본인 확인이 없다. */
+export const isOldName = (name: string, exec: string) => name === oldName(exec, false) || name === oldName(exec, true)
 
 /** 새 키로 열어 보고, 안 되면 옛 키로 연다. 저장은 늘 새 키로 한다. */
 export function withOldKey(cipher: Cipher, openOld: (data: Buffer) => Promise<string>): Cipher {

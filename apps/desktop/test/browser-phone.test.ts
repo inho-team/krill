@@ -80,7 +80,7 @@ async function handoff(path: string) {
 }
 /** 폰의 화면 하나. */
 async function watch(page: string) {
-  const ws = new WebSocket(`${ext.replace('http', 'ws')}/api/v1/browser-ws?page=${encodeURIComponent(page)}`, {
+  const ws = new WebSocket(`${ext.replace('http', 'ws')}/api/v1/browser-ws?page=${encodeURIComponent(page)}&cursor=1`, {
     headers: { cookie },
   } as unknown as string[])
   open.push(ws)

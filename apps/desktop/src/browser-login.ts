@@ -1,5 +1,6 @@
 // 한 저장소의 쿠키와 localStorage를 읽고 다른 저장소에 넣는다. 값은 로그와 오류에 담지 않는다.
 import { WebContentsView, type Session } from 'electron'
+import { cdpOf, isOpen } from './browser-cdp.js'
 import type { Login, SavedCookie } from './login-store.js'
 
 type Entries = [string, string][]
@@ -58,6 +59,7 @@ async function atOrigin(ses: Session, origin: string, expression: string): Promi
   const view = new WebContentsView({ webPreferences: { session: ses, sandbox: true, contextIsolation: true } })
   const wc = view.webContents
   const dbg = wc.debugger
+  const { send } = cdpOf(view)
   let timer: NodeJS.Timeout | undefined
   try {
     dbg.attach('1.3')
@@ -69,17 +71,17 @@ async function atOrigin(ses: Session, origin: string, expression: string): Promi
         responseHeaders: [{ name: 'content-type', value: 'text/html' }],
         body: '',
       }
-      dbg.sendCommand('Fetch.fulfillRequest', empty).catch(() => {})
+      send('Fetch.fulfillRequest', empty).catch(() => {})
     })
     const work = (async () => {
       // 아무 문서도 열지 않은 페이지는 CDP 명령에 답하지 않는다.
       await wc.loadURL('about:blank')
-      await dbg.sendCommand('Network.enable')
+      await send('Network.enable')
       // 사이트가 심어 둔 service worker가 자기 화면을 대신 내지 않게 한다.
-      await dbg.sendCommand('Network.setBypassServiceWorker', { bypass: true })
-      await dbg.sendCommand('Fetch.enable', { patterns: [{ urlPattern: '*' }] })
+      await send('Network.setBypassServiceWorker', { bypass: true })
+      await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] })
       await wc.loadURL(`${origin}/`)
-      const r = await dbg.sendCommand('Runtime.evaluate', { expression, returnByValue: true })
+      const r = await send('Runtime.evaluate', { expression, returnByValue: true })
       if (r.exceptionDetails) throw new Error('localStorage를 쓸 수 없다')
       return r.result.value as unknown
     })()
@@ -90,7 +92,7 @@ async function atOrigin(ses: Session, origin: string, expression: string): Promi
     return await Promise.race([work, late])
   } finally {
     clearTimeout(timer)
-    if (!wc.isDestroyed()) wc.close()
+    if (isOpen(view, wc)) wc.close()
   }
 }
 

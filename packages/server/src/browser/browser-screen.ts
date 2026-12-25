@@ -21,6 +21,8 @@ export type ScreenViewer = {
   gone(): void
   /** 페이지가 달라는 파일을 올릴 수 있다. */
   files?: boolean
+  /** 커서를 그리고, 닿으면 arrived로 답한다고 알린 화면. */
+  arrives?: boolean
 }
 type View = {
   viewer: ScreenViewer
@@ -162,7 +164,7 @@ export class BrowserScreens {
     this.hand(spaceId).input(pageId, { ...m, x: m.x * cast.width, y: m.y * cast.height })
   }
 
-  /** 그림을 받은 화면에 자리를 보내고, 모두 닿거나 시간이 지나면 끝난다. */
+  /** 그림을 받은 화면에 자리를 보내고, 답하는 화면에 모두 닿거나 시간이 지나면 끝난다. */
   private aim(pageId: string, p: { x: number; y: number; press: boolean }): Promise<void> | undefined {
     const cast = this.casts.get(pageId)
     if (this.closed || !cast?.width || !cast.views.size) return undefined
@@ -175,6 +177,14 @@ export class BrowserScreens {
       y: at(p.y, cast.height),
       ...(p.press ? { press: true } : {}),
     }
+    // 답하지 않는 화면(폰)만 보고 있으면 기다리지 않는다.
+    const left = new Set([...cast.views].filter((v) => v.viewer.arrives))
+    const shown = left.size ? this.waitFor(n, left) : undefined
+    for (const v of cast.views) v.viewer.message(m)
+    return shown
+  }
+
+  private waitFor(n: number, left: Set<View>): Promise<void> {
     return new Promise((resolve) => {
       const done = () => {
         clearTimeout(timer)
@@ -182,8 +192,7 @@ export class BrowserScreens {
         resolve()
       }
       const timer = setTimeout(done, ARRIVE_MS)
-      this.aiming.set(n, { left: new Set(cast.views), done })
-      for (const v of cast.views) v.viewer.message(m)
+      this.aiming.set(n, { left, done })
     })
   }
 
