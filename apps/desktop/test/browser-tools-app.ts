@@ -22,7 +22,13 @@ beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'krill-browser-tools-'))
   app = await electron.launch({
     // 사이트별 규칙을 이 컴퓨터의 시험 서버로 확인한다.
-    args: [main, '--lang=en', '--host-resolver-rules=MAP www.coupang.com 127.0.0.1'],
+    // 카메라와 마이크가 없는 CI에서는 권한을 묻기도 전에 없다고 답하므로 가짜 장치를 둔다.
+    args: [
+      main,
+      '--lang=en',
+      '--host-resolver-rules=MAP www.coupang.com 127.0.0.1',
+      '--use-fake-device-for-media-stream',
+    ],
     env: { ...process.env, PITTER_USER_DATA: join(dir, 'data'), PITTER_TEST_HIDDEN: '1' },
   })
   // 듣는 곳이 없으면 Playwright가 페이지의 창을 먼저 닫아 버린다.
