@@ -1,0 +1,127 @@
+//! 예제 회차를 임시 음성으로 검사·미리보기·렌더한다. ffmpeg가 PATH에 있어야 한다.
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+fn vengine(args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_vengine"))
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+/// 예제 회차를 임시 폴더로 복사하고 임시 음성을 만든다. (폴더, episode.json, 음성 폴더)
+fn example() -> (tempfile::TempDir, PathBuf, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let episode = dir.path().join("episode.json");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/hello/episode.json");
+    std::fs::copy(source, &episode).unwrap();
+    let out = vengine(&["narration", "draft", episode.to_str().unwrap()]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let audio = dir.path().join("draft/audio");
+    (dir, episode, audio)
+}
+
+#[test]
+fn example_checks_previews_and_renders_with_builtin_theme() {
+    let (dir, episode, audio) = example();
+    let (episode, audio) = (episode.to_str().unwrap(), audio.to_str().unwrap());
+
+    let out = vengine(&["check", episode, "--audio", audio, "--deep", "--json"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["ok"], true);
+    assert_eq!(report["scenes"], 5);
+
+    let png = dir.path().join("frame.png");
+    let out = vengine(&[
+        "frame",
+        episode,
+        "--audio",
+        audio,
+        "--at",
+        "n04.end-0.3",
+        "--out",
+        png.to_str().unwrap(),
+        "--json",
+    ]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(png.is_file());
+
+    let mp4 = dir.path().join("out.mp4");
+    let out = vengine(&["render", episode, "--audio", audio, "--progress"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let progress: Vec<serde_json::Value> = stderr
+        .lines()
+        .filter(|line| line.starts_with("{\"type\":\"progress\""))
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let last = progress.last().expect("진행 줄이 없다");
+    assert_eq!(last["frame"], last["total"]);
+    for name in [
+        "out.mp4",
+        "out.srt",
+        "out.narration.wav",
+        "out.mix.wav",
+        "out.render-log.json",
+    ] {
+        assert!(dir.path().join(name).is_file(), "{name}");
+    }
+    assert!(std::fs::metadata(&mp4).unwrap().len() > 10_000);
+}
+
+#[test]
+fn progress_is_silent_without_the_flag() {
+    let (_dir, episode, audio) = example();
+    let out = vengine(&[
+        "render",
+        episode.to_str().unwrap(),
+        "--audio",
+        audio.to_str().unwrap(),
+    ]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("\"type\":\"progress\""));
+}
+
+#[test]
+fn model3d_scene_is_rejected_as_unsupported() {
+    let dir = tempfile::tempdir().unwrap();
+    let episode = dir.path().join("episode.json");
+    std::fs::write(
+        &episode,
+        r#"{"channel":"example","format":{"aspect":"16:9","fps":30},
+            "lines":[{"id":"n01","narration":"하나"}],
+            "scenes":[{"kind":"model3d","lines":["n01"]}]}"#,
+    )
+    .unwrap();
+    let out = vengine(&["check", episode.to_str().unwrap(), "--json"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("model3d"));
+}
+
+#[test]
+fn removed_commands_are_gone() {
+    for name in ["qa", "shorts", "catalog", "measure", "compose"] {
+        assert_eq!(vengine(&[name]).status.code(), Some(2), "{name}");
+    }
+}

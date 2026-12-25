@@ -19,6 +19,7 @@ import {
 } from '@pitter/protocol'
 import type { Context, Hono, MiddlewareHandler } from 'hono'
 import { cookieValue, createApi } from './http.js'
+import type { VideoService } from './video.js'
 import type { TeamsService } from './teams.js'
 import type { TicketsService } from './tickets.js'
 import type { WorkflowsService } from './workflows.js'
@@ -112,6 +113,8 @@ export type ExternalOptions = {
   chatImage: ReadImage
   /** 앱 조작. 폰에서 답하고 멈춘다. */
   computer?: ComputerControl
+  /** 영상 작업. 폰에서도 같은 API로 보고 시작하고 취소한다. */
+  video?: VideoService
   /** 외부 포트용 WebSocket 처리기를 만든다(기기 쿠키 인증, 외부 출처만). */
   createWs(authorize: (req: IncomingMessage) => WsIdentity | undefined, origins: () => string[]): WsHandler
   /** 외부 로컬 포트. 기본 47801, 0이면 빈 포트. */
@@ -268,6 +271,7 @@ export class ExternalAccess {
       runner: this.opts.runner,
       chatImage: this.opts.chatImage,
       ...(this.opts.devices ? { devices: this.opts.devices } : {}),
+      ...(this.opts.video ? { video: this.opts.video } : {}),
       before: (a: Hono) => {
         if (gate)
           a.use('*', async (c, next) => {

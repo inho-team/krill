@@ -22,6 +22,7 @@ import { createMockGit } from './mock-git.js'
 import { createMockReview } from './mock-review.js'
 import { createMockWorktrees } from './mock-worktrees.js'
 import { createMockSpeech } from './mock-speech.js'
+import { createMockVideo } from './mock-video.js'
 import {
   DEFAULT_PERSONALITY,
   DEFAULT_SETTINGS,
@@ -501,6 +502,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       test: async () => {},
     },
     usage: async (hostId) => mockUsage(hostId),
+    video: createMockVideo(emit),
     logs: mockLogs(),
     machine: mockMachine(),
     workflows: {

@@ -1,5 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { Team, Member, Ticket, Workflow, WorkflowRun, ReviewNote, AssistantBinding } from '@pitter/protocol'
+import type {
+  Team,
+  Member,
+  Ticket,
+  Workflow,
+  WorkflowRun,
+  ReviewNote,
+  AssistantBinding,
+  VideoJob,
+} from '@pitter/protocol'
 import type { SavedTask } from '../task-store.js'
 import type { SavedTool, SavedToolFiles } from '../bot-tools.js'
 
@@ -40,5 +49,6 @@ export function repositories(db: DatabaseSync) {
     deviceLocks: records<unknown>(db, 'device_locks'),
     botTools: records<SavedTool>(db, 'bot_tools'),
     botToolVersions: records<SavedToolFiles>(db, 'bot_tool_versions'),
+    videoJobs: records<VideoJob>(db, 'video_jobs'),
   }
 }

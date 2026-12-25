@@ -40,6 +40,8 @@ import type { CliTerminals } from './cli-terminals.js'
 import { toApiError } from './http.js'
 import type { TeamsService } from './teams.js'
 import type { TicketsService } from './tickets.js'
+import { mountVideoCliRoutes } from './video-routes.js'
+import type { VideoService } from './video.js'
 
 export const CLI_FILE = 'cli.json'
 
@@ -71,6 +73,7 @@ export type CliServices = {
   terminals: CliTerminals
   browser: BrowserAgents
   computer: ComputerControl
+  video: VideoService
   /** 봇이 만든 도구. 부른 세션으로 봇을 찾는다. */
   tools?: { service: BotTools; botOf: BotOf }
 }
@@ -81,7 +84,7 @@ export type CliServices = {
  * 터미널, 에이전트 브라우저 공간, 허용받은 앱 조작만 된다. 다른 기기에서는 설계(krill-cli-remote)의 권한 표를 따른다.
  */
 export function createCliRoutes(
-  { tickets, teams, lookup, messages, tasks, terminals, browser, computer, tools }: CliServices,
+  { tickets, teams, lookup, messages, tasks, terminals, browser, computer, tools, video }: CliServices,
   auth: (token: string | undefined) => CliCaller | undefined,
 ): Hono {
   const cli = new Hono<{ Variables: { caller: CliCaller } }>()
@@ -114,6 +117,12 @@ export function createCliRoutes(
   cli.use('/browser/*', async (c, next) => {
     if (!c.get('caller').local)
       return fail(c, 403, 'forbidden', '브라우저 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.')
+    await next()
+  })
+  // 영상 엔진은 이 컴퓨터의 파일을 읽고 쓴다.
+  cli.use('/video/*', async (c, next) => {
+    if (!c.get('caller').local)
+      return fail(c, 403, 'forbidden', '영상 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.')
     await next()
   })
   cli.get('/tickets', (c) => {
@@ -264,6 +273,7 @@ export function createCliRoutes(
   if (tools) mountToolCliRoutes(cli, tools.service, tools.botOf)
   mountBrowserCliRoutes(cli as unknown as Hono, browser)
   mountComputerCliRoutes(cli as unknown as Hono, computer)
+  mountVideoCliRoutes(cli as unknown as Hono, video)
   cli.all('*', (c) => fail(c, 404, 'not_found', '모르는 명령 경로다.'))
   cli.onError((e, c) => {
     if (e instanceof LookupError) {
