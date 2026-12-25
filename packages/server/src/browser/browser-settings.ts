@@ -117,7 +117,8 @@ export abstract class BrowserSettings extends EventEmitter {
 
   createProfile(name: string, owner?: string): BrowserProfile {
     const all = this.profiles
-    if (all.length >= MAX_PROFILES)
+    // 자리마다 저절로 생기는 것은 세지 않는다. 막으면 새 자리에서 탭을 열 수 없다.
+    if (!owner && all.filter((p) => !p.owner).length >= MAX_PROFILES)
       throw new BrowserError('limit_reached', `프로필은 ${MAX_PROFILES}개까지 만들 수 있다.`)
     const made = { id: randomBytes(6).toString('hex'), name, ...(owner ? { owner } : {}) }
     this.profiles = [...all, made]

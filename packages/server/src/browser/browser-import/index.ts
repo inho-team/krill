@@ -7,6 +7,7 @@ import { listSites, parseCookieFile, readCookies, type CookieRead } from './cook
 import { whyOf } from './error.js'
 import { readHistory } from './history.js'
 import { readPasswords } from './passwords.js'
+import { sweepCopies } from './snapshot.js'
 import { findSources } from './sources.js'
 
 const MAX_VISITS = 1000
@@ -30,7 +31,9 @@ export class BrowserImporter {
       home: string
       secret?: (service: string, account: string) => Promise<string>
     },
-  ) {}
+  ) {
+    void sweepCopies()
+  }
 
   async sources(): Promise<BrowserImportSource[]> {
     return (await findSources(this.opts.home)).map(({ id, name, profiles }) => ({
