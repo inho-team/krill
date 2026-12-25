@@ -1,6 +1,6 @@
 ---
 name: pitter-tickets
-description: Read and update Pitter tickets (KRL-n) through the Pitter CLI. Use when a task names a KRL-n ticket, when work that came from a Pitter ticket is finished, or when the user asks to list or create Pitter tickets. Not for Linear, Jira or GitHub issues.
+description: Read and update Pitter tickets (PIT-n) through the Pitter CLI. Use when a task names a PIT-n ticket, when work that came from a Pitter ticket is finished, or when the user asks to list or create Pitter tickets. Not for Linear, Jira or GitHub issues.
 ---
 
 # Pitter tickets
