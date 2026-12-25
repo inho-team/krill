@@ -91,7 +91,7 @@ for (const light of [false, true])
 test('자료의 HTML은 실행되지 않고 밖의 그림을 부르지 않는다', async ({ page }) => {
   const outside: string[] = []
   page.on('request', (r) => {
-    if (r.url().includes('example.com')) outside.push(r.url())
+    if (new URL(r.url()).hostname === 'example.com') outside.push(r.url())
   })
   const dialog = await open(page)
   await dialog.locator('[data-source]').first().click()
