@@ -71,6 +71,19 @@ export function registerAgentLayoutTests() {
     expect(chat.scroll).toBe(chat.client)
     const code = await size('.md pre')
     expect(code.scroll).toBeGreaterThan(code.client)
+    const block = page.locator('.md-code').first()
+    const pre = block.locator('pre')
+    const original = await pre.textContent()
+    await expect(pre.locator('[data-token="keyword"]').first()).toHaveText('const')
+    await block.getByRole('button', { name: '줄바꿈 켜기' }).click()
+    await expect(pre).toHaveCSS('white-space', 'pre-wrap')
+    await expect(pre).toHaveCSS('line-height', '16px')
+    const wrapped = await size('.md pre')
+    expect(wrapped.scroll).toBe(wrapped.client)
+    expect(await pre.textContent()).toBe(original)
+    await block.getByRole('button', { name: '줄바꿈 끄기' }).press('Enter')
+    await expect(pre).toHaveCSS('white-space', 'pre')
+    expect(await size('.md pre')).toEqual(code)
   })
 
   test('도구는 한 줄로 접히고, 긴 문장 표는 본문 폭을 채우며, 코드는 고정폭 글꼴이다', async ({ page }) => {
@@ -94,7 +107,7 @@ export function registerAgentLayoutTests() {
       .locator('.md pre code')
       .first()
       .evaluate((e) => getComputedStyle(e).fontFamily)
-    expect(font).toContain('JetBrains Mono')
+    expect(font).toContain('SF Mono')
   })
 
   for (const width of [390, 820, 1440])

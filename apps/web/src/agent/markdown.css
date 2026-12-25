@@ -17,6 +17,8 @@
   color: var(--text);
   --chat-bubble: color-mix(in srgb, var(--text) 7%, var(--bg));
   --chat-bubble-line: color-mix(in srgb, var(--text) 6%, transparent);
+  --chat-table-edge: rgb(255 255 255 / 7%);
+  --chat-table-head: #262626;
   --chat-code: color-mix(in srgb, var(--text) 3.5%, transparent);
   --chat-code-line: color-mix(in srgb, var(--text) 7%, transparent);
   --chat-inline-fill: color-mix(in srgb, var(--text) 10%, transparent);
@@ -35,6 +37,8 @@
   --text: #0a0a0a;
   --chat-bubble: color-mix(in srgb, var(--text) 4%, var(--bg));
   --chat-bubble-line: color-mix(in srgb, var(--text) 7%, transparent);
+  --chat-table-edge: #e5e5e5;
+  --chat-table-head: #f5f5f5;
   --chat-code: color-mix(in srgb, var(--text) 2%, var(--bg));
   --chat-inline-fill: color-mix(in srgb, var(--text) 6%, transparent);
   --chat-chip: var(--chat-bubble);
@@ -67,7 +71,7 @@
   margin: 20px 0 10px;
   font-size: 1em;
   font-weight: 600;
-  line-height: 1.35;
+  line-height: 1.25;
 }
 .md h1 {
   font-size: 1.2857142857em;
@@ -125,6 +129,13 @@
   text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
   text-underline-offset: 0.25em;
 }
+.md :not(pre) > code,
+.md .md-code pre.mono {
+  font-family:
+    'SF Mono', Menlo, Monaco, 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', 'Liberation Mono',
+    'Symbols Nerd Font Mono', 'MesloLGS Nerd Font', 'JetBrainsMono Nerd Font', 'Hack Nerd Font', 'Microsoft YaHei',
+    Meiryo, 'Malgun Gothic', monospace;
+}
 .md :not(pre) > code {
   padding: 1px 4px;
   border-radius: 4px;
@@ -132,9 +143,6 @@
   background: var(--chat-inline-fill, var(--chat-chip));
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
-  font-family:
-    'SF Mono', Menlo, Monaco, 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', 'Liberation Mono',
-    'Symbols Nerd Font Mono', 'MesloLGS Nerd Font', 'JetBrainsMono Nerd Font', 'Hack Nerd Font', monospace;
   font-size: 0.9em;
   line-height: 1;
 }
@@ -147,7 +155,7 @@
 }
 .md .md-table {
   margin: 12px 0;
-  border: 1px solid var(--line2);
+  border: 1px solid color-mix(in oklab, var(--chat-table-edge) 60%, transparent);
   border-radius: 8px;
 }
 .md table {
@@ -159,16 +167,20 @@
 .md td {
   min-width: 72px;
   padding: 6px 8px;
-  border: 1px solid var(--line2);
+  border: 1px solid color-mix(in oklab, var(--chat-table-edge) 50%, transparent);
   text-align: start;
   /* 옆으로 스크롤되므로 낱말 중간에서 쪼개지 않는다. */
   overflow-wrap: break-word;
 }
 .md th {
-  background: var(--chat-chip);
+  background: color-mix(in oklab, var(--chat-table-head) 60%, transparent);
   font-weight: 600;
 }
+.light .md .md-code {
+  color-scheme: light;
+}
 .md .md-code {
+  color-scheme: dark;
   position: relative;
   margin: 12px 0;
   border: 1px solid var(--chat-code-line);
@@ -179,53 +191,94 @@
 .md .md-code-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  min-height: 30px;
-  padding: 0 6px 0 14px;
+  gap: 2px;
+  height: 30px;
+  padding: 0 12px;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--chat-faint);
 }
-.md .md-code-head .mono {
-  font-family: inherit;
+.md .md-code-head > span {
+  margin-right: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .md .md-code-head button {
-  min-height: 24px;
-  padding: 0 8px;
-  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 8px;
+  color: inherit;
 }
-.md .md-code-head button:hover {
+.md .md-code-head button:is(:hover, [aria-pressed='true']) {
   background: var(--hover);
   color: var(--text);
+}
+.md .md-code-head button[data-copy='copied'] {
+  color: var(--green);
+}
+.md .md-code-head button[data-copy='copyFailed'] {
+  color: var(--redtext);
 }
 .md .md-code pre {
   margin: 0;
   padding: 2px 14px 12px;
+  color: color-mix(in srgb, var(--text) 85%, var(--bg));
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 16px;
   white-space: pre;
   overflow-wrap: normal;
 }
-/* 브라우저가 code에 주는 다른 고정폭 글꼴을 막는다. */
+.md .md-code pre[data-wrapped] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .md .md-code pre code {
   font: inherit;
 }
-/* 언어가 없는 코드는 머리 줄 없이, 올렸을 때만 오른쪽 위에 복사 단추를 띄운다. */
+.md-code [data-token='keyword'] {
+  color: light-dark(#0000ff, #569cd6);
+}
+.md-code [data-token='control'] {
+  color: light-dark(#af00db, #c586c0);
+}
+.md-code [data-token='string'] {
+  color: light-dark(#a31515, #ce9178);
+}
+.md-code [data-token='number'] {
+  color: light-dark(#098658, #b5cea8);
+}
+.md-code [data-token='comment'] {
+  color: light-dark(#008000, #6a9955);
+}
+.md-code [data-token='type'] {
+  color: light-dark(#267f99, #4ec9b0);
+}
+.md-code [data-token='name'] {
+  color: light-dark(#001080, #9cdcfe);
+}
+.md-code [data-token='call'] {
+  color: light-dark(#795e26, #dcdcaa);
+}
+/* 언어가 없으면 가로로 스크롤해도 단추가 코드 위를 덮지 않도록 자리를 비운다. */
 .md .md-code:not([data-lang]) .md-code-head {
   position: absolute;
-  top: 5px;
-  right: 5px;
-  min-height: 0;
+  top: 6px;
+  right: 6px;
+  height: 24px;
   padding: 0;
 }
-.md .md-code:not([data-lang]) .md-code-head button {
-  background: var(--hover);
-}
 .md .md-code:not([data-lang]) pre {
-  padding: 12px 14px;
+  margin-right: 68px;
+  padding: 12px 6px 12px 12px;
 }
 @media (hover: hover) {
   .md .md-code:not([data-lang]):not(:hover, :focus-within) .md-code-head {
     opacity: 0;
+    pointer-events: none;
   }
 }
 /* 위 규칙들의 간격보다 뒤에 와야 한다. */
