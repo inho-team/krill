@@ -1,0 +1,209 @@
+.kr .terminal-menu.quick-menu {
+  width: 240px;
+  min-width: 0;
+}
+.quick-menu strong {
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  font-weight: inherit;
+}
+.quick-menu small {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+.kr .quick-dialog {
+  --base: #171717;
+  --field: #212121;
+  --text: #f0f0f0;
+  --muted: #acacac;
+  background: var(--base);
+  color: var(--text);
+  padding: 0;
+  border: 1px solid var(--line3);
+  border-radius: 12px;
+  width: min(896px, 100vw - 32px);
+  margin: auto;
+  box-shadow: 0 16px 54px #0004;
+  font:
+    400 14px/20px 'Geist Variable',
+    system-ui,
+    sans-serif;
+}
+.light .kr .quick-dialog {
+  --base: white;
+  --field: #f6f6f6;
+  --text: #101010;
+  --muted: #666;
+}
+.quick-dialog::backdrop {
+  background: rgb(0 0 0 / 48%);
+}
+.quick-dialog form {
+  display: flex;
+  flex-direction: column;
+  max-height: min(90dvh, 832px);
+}
+.quick-dialog header {
+  padding: 16px 48px 0 16px;
+}
+.quick-dialog header button {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+}
+.quick-dialog h3 {
+  font-size: 18px;
+  margin: 0 0 6px;
+}
+.quick-dialog p {
+  color: var(--muted);
+  margin: 0;
+}
+.quick-dialog fieldset,
+.quick-dialog details[open] {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  border: 0;
+  margin: 0;
+}
+.quick-dialog fieldset {
+  overflow: auto;
+  padding: 16px;
+}
+.quick-dialog .quick-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+@media (max-width: 639px) {
+  .quick-dialog .quick-top {
+    grid-template-columns: 1fr;
+  }
+}
+.quick-dialog label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-weight: 500;
+}
+.kr .quick-dialog :is(input:not([type='checkbox']), select, button) {
+  padding: 7px 12px;
+  font: inherit;
+  color: inherit;
+  border-radius: 7px;
+}
+.kr .quick-dialog :is(input:not([type='checkbox']), select, .quick-options, section) {
+  border: 1px solid var(--line3);
+  min-width: 0;
+  background: var(--field);
+  border-radius: 8px;
+}
+.quick-dialog .quick-options {
+  display: flex;
+  padding: 2px;
+}
+.kr .quick-options button {
+  padding: 4px 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.kr .quick-options button[aria-pressed='true'] {
+  background: var(--base);
+  color: var(--text);
+  box-shadow: 0 1px 3px #0002;
+}
+.quick-dialog section {
+  overflow: hidden;
+}
+.quick-dialog section label:first-child {
+  padding: 8px 12px 0;
+  gap: 8px;
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.kr .quick-dialog textarea {
+  background: var(--base);
+  color: var(--text);
+  padding: 12px 14px;
+  box-sizing: border-box;
+  border: solid var(--line3);
+  border-width: 1px 0;
+  resize: vertical;
+  min-height: 112px;
+  height: clamp(128px, 90dvh - 416px, 336px);
+  margin: 0 -12px;
+  width: calc(100% + 24px);
+  font:
+    400 14px/20px 'Geist Variable',
+    system-ui,
+    sans-serif;
+  text-transform: none;
+}
+.kr .quick-dialog textarea[spellcheck='false'] {
+  font:
+    400 13px/20px ui-monospace,
+    monospace;
+}
+.quick-dialog .quick-enter,
+.quick-dialog section p {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+.quick-dialog summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+}
+.quick-dialog footer {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  border-top: 1px solid var(--line3);
+  padding: 12px 16px;
+}
+.kr .quick-dialog button:disabled {
+  opacity: 0.45;
+}
+.kr .quick-dialog button[type='submit'] {
+  background: var(--text);
+  color: var(--base);
+}
+.quick-dialog [role='alert'] {
+  color: var(--red);
+}
+.quick-enter input[role='switch'] {
+  appearance: none;
+  border-radius: 20px;
+  width: 32px;
+  height: 18px;
+  padding: 2px;
+  cursor: pointer;
+  background: var(--line3);
+  margin: 0;
+}
+.quick-enter input[role='switch']::before {
+  content: '';
+  display: block;
+  background: var(--base);
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+.quick-enter input[role='switch']:checked {
+  background: var(--text);
+}
+.quick-enter input[role='switch']:checked::before {
+  transform: translateX(14px);
+}
+.quick-dialog :is(input, textarea, button, select):focus-visible {
+  outline: 2px solid var(--muted);
+  outline-offset: -2px;
+}

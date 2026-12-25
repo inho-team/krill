@@ -84,7 +84,15 @@ import { mockLogs } from './mock-logs.js'
 import { mockMachine } from './mock-machine.js'
 // 화면 확인용 가짜 서버(?mock=1). 시안 비교 캡처에 쓰는 예시 데이터.
 const hosts: HostSummary[] = [
-  { id: 'mac', name: 'MacBook', isLocal: true, state: 'connected', appVersion: '1.4.310', verified: true },
+  {
+    id: 'mac',
+    name: 'MacBook',
+    isLocal: true,
+    state: 'connected',
+    terminalLaunch: 'draft-and-submit',
+    appVersion: '1.4.310',
+    verified: true,
+  },
   {
     id: 'mini',
     name: 'Mac mini',
@@ -116,6 +124,7 @@ const trees: Record<string, TreeRepo[]> = {
       worktrees: [
         {
           id: 'k-main',
+          rootPath: '/project',
           branch: 'main',
           isMain: true,
           displayName: 'main',
@@ -403,8 +412,17 @@ const MOCK_VAPID = 'B' + 'A'.repeat(86)
 const MOCK_PIN = '123456'
 
 export function createMockClient(device = false, chat?: MockChat): PitterClient {
+  let waitingPane: string | undefined
+  const launched = new Map<string, string>()
+  const started = new Map<string, { text: string; model?: string; effort?: string }>()
+  const quick = new Map<string, import('@pitter/protocol').SavedQuickCommand[]>()
   const listeners = new Set<(m: ServerMessage) => void>()
   let n = 10
+  const watches = new Map<string, ReturnType<typeof setTimeout>>()
+  const terminalOptions = new Map<string, { model: string; effort: string }>()
+  const heldNames = new Map<string, string>()
+  const publishedAt = new Map<string, number>()
+  const terminalChats = new Map<string, AgentItem[]>()
   let queue = chat?.queue
   let settings: PitterSettings = DEFAULT_SETTINGS
   let teams = mockTeams()
@@ -465,15 +483,23 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       if (device && !gate.token()) throw new ApiFailure({ code: 'locked', message: '잠겼다.' })
       return run()
     })
-  const files = createMockGit()
+  const files = createMockGit(!!chat?.cwd)
   return {
     ...files,
     review: createMockReview(files.git),
     devices: createMockDevices(),
     screen: createMockScreen(),
     visual: async (_h, _s, file) => mockVisual(file),
+    terminalImage: async (_host, key, index) => (key.startsWith('mock-image-') ? mockImage(index) : { ok: false }),
     chatImage: async (_h, _s, _item, index) => mockImage(index),
-    holdFile: async () => ({ id: crypto.randomUUID() }),
+    holdFile: async (file) => {
+      const id = crypto.randomUUID()
+      heldNames.set(id, file.name)
+      return { id }
+    },
+    terminalFile: async (_h, _w, file) => ({ path: `/tmp/pitter/${file.name}` }),
+    terminalRunning: async () => ({ state: 'running', program: 'node' }),
+    renameTerminal: async () => undefined,
     speech: createMockSpeech(),
     worktrees: createMockWorktrees(trees, emit, admin),
     settings: {
@@ -816,13 +842,97 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         }),
     },
     send: (m: ClientMessage) => {
+      if (m.type === 'agent.skills')
+        emit({
+          ...m,
+          type: 'agent.skillsResult',
+          catalog: {
+            pending: false,
+            commands: [
+              {
+                kind: 'skill',
+                name: m.agent === 'codex' ? 'review-ui' : 'studio:review-ui',
+                description: 'Check accessibility',
+              },
+            ],
+          },
+        })
+      if (m.type === 'agent.commands')
+        emit({
+          ...m,
+          type: 'agent.commandsResult',
+          catalog: {
+            pending: false,
+            commands: [
+              { kind: 'command', name: 'compact', argumentHint: '[focus]', description: 'Summarize the conversation' },
+              { kind: 'command', name: 'review', description: 'Review changes' },
+              { kind: 'skill', name: 'review-ui', displayName: 'UI 검토', description: 'Check accessibility' },
+              { kind: 'skill', name: 'issue', mcp: true, unavailableReason: 'Sign in first' },
+            ],
+          },
+        })
+      if (m.type === 'agent.toolOutput')
+        emit({ ...m, type: 'agent.toolResult', output: { text: 'Ready' + 'a'.repeat(5992) + 'END' } })
+      if (m.type === 'agent.older' && chat?.paged) {
+        const start = Math.max(0, m.cursor.sequence - chat.paged)
+        emit({
+          v: 1,
+          type: 'agent.olderPage',
+          hostId: m.hostId,
+          sessionId: m.sessionId,
+          reqId: m.reqId,
+          items: chat.items.slice(start, m.cursor.sequence).map((i) => ({ ...i, historical: true as const })),
+          ...(start ? { older: { epoch: 'mock', sequence: start } } : {}),
+        })
+      }
+      if (m.type === 'agent.launchTerminal') {
+        const terminalId = 'launch-' + m.reqId
+        launched.set(
+          terminalId,
+          [m.agent, m.model, m.effort, m.agent === 'claude' ? 'draft' : 'submit', m.text].filter(Boolean).join(' '),
+        )
+        emit({
+          v: 1,
+          type: 'agent.terminalLaunched',
+          hostId: m.hostId,
+          reqId: m.reqId,
+          terminalId,
+          delivered: !!chat?.echoInput,
+        })
+      }
+      if (m.type === 'agent.create' && chat?.echoInput) {
+        const sessionId = 'quick-' + m.reqId
+        started.set(sessionId, {
+          text: m.text,
+          ...(m.model ? { model: m.model } : {}),
+          ...(m.effort ? { effort: m.effort } : {}),
+        })
+        emit({ v: 1, type: 'agent.created', hostId: m.hostId, sessionId, reqId: m.reqId })
+      }
+      if (m.type === 'agent.attach' && started.has(m.sessionId)) {
+        emit({
+          v: 1,
+          type: 'agent.snapshot',
+          hostId: m.hostId,
+          sessionId: m.sessionId,
+          items: [{ kind: 'user', revision: 1, id: 'first', text: started.get(m.sessionId)!.text }],
+          working: false,
+        })
+        return
+      }
       if (m.type === 'agent.attach')
         emit({
           v: 1,
           type: 'agent.snapshot',
           hostId: m.hostId,
           sessionId: m.sessionId,
-          ...(chat ?? { items: conversation, working: true }),
+          ...(chat?.paged
+            ? {
+                items: chat.items.slice(-chat.paged),
+                working: false,
+                older: { epoch: 'mock', sequence: chat.items.length - chat.paged },
+              }
+            : (chat ?? { items: conversation, working: true })),
           ...(queue ? { queue } : {}),
         })
       if (m.type === 'agent.options')
@@ -843,11 +953,31 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
               ],
             },
             { id: 'sonnet', label: 'Sonnet 5.5', isDefault: false, efforts: [] },
+            ...(chat?.claudeTerminal ? [{ id: 'haiku', label: 'Haiku', isDefault: false, efforts: [] }] : []),
           ],
-          current: { model: 'opus', effort: 'medium', permissionMode: permission },
+          current: {
+            model: (m.sessionId && started.get(m.sessionId)?.model) || 'opus',
+            effort: (m.sessionId && started.get(m.sessionId)?.effort) || 'medium',
+            permissionMode: permission,
+          },
           permissionModes: ['ask', 'accept-edits', 'auto', 'full-access'],
         })
       if (m.type === 'agent.setOption' && m.key === 'permissionMode') permission = m.value
+      if (m.type === 'agent.approve') {
+        const item = chat?.items.find((i) => i.id === m.itemId && i.revision === m.revision)
+        if (item?.approval?.state === 'pending' && item.approval.options.some((o) => o.id === m.optionId)) {
+          const approval = { ...item.approval, state: 'resolved' as const, selected: m.optionId }
+          emit({
+            v: 1,
+            type: 'agent.items',
+            hostId: m.hostId,
+            sessionId: m.sessionId,
+            items: [{ ...item, revision: item.revision + 1, approval }],
+            removed: [],
+          })
+          if (m.reqId) emit({ v: 1, type: 'agent.done', reqId: m.reqId })
+        }
+      }
       if (m.type === 'agent.answer') {
         const asked = (chat?.items ?? conversation).find((i) => i.id === m.itemId)
         emit({ v: 1, type: 'agent.done', reqId: m.reqId })
@@ -879,8 +1009,178 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       }
       if ((m.type === 'agent.setOption' || m.type === 'agent.send') && m.reqId)
         emit({ v: 1, type: 'agent.done', reqId: m.reqId })
+      if (m.type === 'terminal.quick') {
+        const commands = quick.get(m.hostId) ?? []
+        if (m.add) commands.push({ ...m.add, id: crypto.randomUUID() })
+        const change = m.change
+        if (change) {
+          const index = commands.findIndex((c) => c.id === change.id)
+          if (index >= 0) {
+            if (change.after) commands[index] = { ...change.after, id: change.id }
+            else commands.splice(index, 1)
+          }
+        }
+        quick.set(m.hostId, commands)
+        emit({ v: 1, type: 'terminal.quickResult', hostId: m.hostId, reqId: m.reqId, commands: [...commands] })
+      }
+      if (m.type === 'terminal.buffer')
+        emit({ v: 1, type: 'terminal.bufferDone', reqId: m.reqId, hostId: m.hostId, terminalId: m.terminalId })
+      if (m.type === 'terminal.setPaneTitle') {
+        const { hostId, terminalId, reqId } = m
+        const title = m.title.trim() || null
+        const term = trees[hostId]
+          ?.flatMap((r) => r.worktrees)
+          .flatMap((w) => w.terminals)
+          .find((t) => t.id === terminalId)
+        if (term) term.paneTitle = title ?? undefined
+        emit({ v: 1, type: 'terminal.paneTitle', hostId, terminalId, reqId, title })
+      }
       if (m.type === 'terminal.open')
         emit({ v: 1, type: 'terminal.opened', reqId: m.reqId, hostId: m.hostId, terminalId: `t${++n}` })
+      if (m.type === 'terminal.watchChat' && chat?.live) {
+        const { hostId, terminalId, watchId, source, binding } = m
+        const key = JSON.stringify([hostId, terminalId])
+        const show = (text: string, working: boolean) => {
+          const items: AgentItem[] = [...chat.items, { kind: 'assistant', revision: 0, id: 'live', text }]
+          terminalChats.set(key, items)
+          emit({
+            v: 1,
+            type: 'terminal.liveChat',
+            ...(!working ? { reuse: { from: 0, count: 1, firstId: chat.items[0]!.id } } : {}),
+            watchId,
+            hostId,
+            terminalId,
+            replace: false,
+            conversation: {
+              ...binding,
+              source,
+              items: working ? items : items.slice(1),
+              agent: 'codex',
+              status: working ? 'working' : 'idle',
+            },
+          })
+        }
+        watches.set(
+          watchId,
+          setTimeout(() => {
+            show('Reading…', true)
+            watches.set(
+              watchId,
+              setTimeout(() => {
+                if (chat.live === 'live-end') {
+                  terminalChats.set(key, [
+                    ...chat.items,
+                    { kind: 'assistant', revision: 0, id: 'live', text: 'Read after disconnect' },
+                  ])
+                  emit({
+                    v: 1,
+                    type: 'terminal.liveChat',
+                    watchId,
+                    hostId,
+                    terminalId,
+                    replace: false,
+                    conversation: null,
+                  })
+                } else show('Read complete', false)
+                watches.delete(watchId)
+              }, 600),
+            )
+          }, 100),
+        )
+      }
+      if (m.type === 'terminal.unwatchChat') {
+        clearTimeout(watches.get(m.watchId))
+        watches.delete(m.watchId)
+      }
+      if (m.type === 'terminal.chat') {
+        const { hostId, terminalId, reqId, action } = m
+        const key = JSON.stringify([hostId, terminalId])
+        const options = terminalOptions.get(key) ?? { model: 'opus', effort: 'medium' }
+        if (chat?.claudeTerminal && action.kind === 'send') {
+          if (action.text === '/model haiku') terminalOptions.set(key, { ...options, model: 'haiku' })
+          if (action.text === '/model sonnet') {
+            for (const data of ['Switch\x1b[2Cmodel?', 'This conversation is cached for the current model'])
+              emit({ v: 1, type: 'terminal.data', hostId, terminalId, data })
+          }
+          if (action.text.startsWith('/effort ')) terminalOptions.set(key, { ...options, effort: action.text.slice(8) })
+        }
+        if (action.kind === 'send' && chat?.delivery === 'unconfirmed') {
+          setTimeout(() => emit({ v: 1, type: 'error', code: 'unconfirmed', message: 'No response', reqId }), 500)
+          return
+        }
+        if (action.kind === 'send' && (chat?.delivery === 'late-enter' || chat?.delivery === 'lost-enter')) {
+          emit({ v: 1, type: 'error', reqId, code: 'terminal_submit_unknown', message: 'No acknowledgement' })
+          if (chat.delivery === 'lost-enter') return
+          publishedAt.set(key, Date.now() + 1000)
+        }
+        if (action.kind === 'send' && chat?.delivery === 'delayed') publishedAt.set(key, Date.now() + 1400)
+        const items =
+          (action.kind === 'read' && Date.now() < (publishedAt.get(key) ?? 0) ? undefined : terminalChats.get(key)) ??
+          chat?.items ??
+          []
+        const end = action.kind === 'read' ? (action.cursor?.beforeOffset ?? items.length) : items.length
+        const start = Math.max(0, end - (chat?.paged ?? items.length))
+        if (action.kind === 'send')
+          terminalChats.set(key, [
+            ...items,
+            {
+              kind: 'user',
+              id: 'sent' + items.length,
+              revision: 0,
+              text: action.text,
+              ...(action.files ? { files: action.files.map((id) => heldNames.get(id) ?? '') } : {}),
+            },
+          ])
+        if (action.kind === 'send' && chat?.delivery === 'late-enter') return
+        emit({
+          v: 1,
+          type: 'terminal.conversation',
+          hostId,
+          terminalId,
+          reqId,
+          conversation:
+            chat && chat.terminalOutput === undefined && !terminalId.startsWith('krill:')
+              ? {
+                  sessionId: key,
+                  incarnation: 'mock',
+                  agent: chat.claudeTerminal ? 'claude' : 'codex',
+                  status: 'idle',
+                  ...(action.kind === 'probe'
+                    ? {
+                        commands: [
+                          { kind: 'command' as const, name: 'model', opensInTerminal: true as const },
+                          ...(chat.claudeTerminal
+                            ? []
+                            : [{ kind: 'command' as const, name: 'permissions', opensInTerminal: true as const }]),
+                          { kind: 'command' as const, name: 'clear' },
+                          { kind: 'command' as const, name: 'status', opensInTerminal: true as const },
+                          { kind: 'command' as const, name: 'review', opensInTerminal: true as const },
+                        ],
+                      }
+                    : {}),
+                  ...(action.kind === 'read'
+                    ? {
+                        ...(chat.claudeTerminal ? options : { model: 'example-model', effort: 'high' }),
+                        items: items.slice(start, end).filter((row) => row.imageKey !== 'mock-image-u2'),
+                        ...(chat?.paged ? { source: 'a'.repeat(64), beforeOffset: start || undefined } : {}),
+                      }
+                    : {}),
+                }
+              : null,
+        })
+      }
+      if (m.type === 'terminal.input' && chat?.echoInput)
+        emit({ v: 1, type: 'terminal.data', hostId: m.hostId, terminalId: m.terminalId, data: m.data })
+      if (m.type === 'terminal.attach' && chat?.terminalAttention && !waitingPane) {
+        waitingPane = m.terminalId
+        emit({
+          v: 1,
+          type: 'agents.changed',
+          hostId: m.hostId,
+          sessions: [{ ...sessions[1]!, hostId: m.hostId, terminalId: waitingPane }],
+          available: ['claude', 'codex'],
+        })
+      }
       if (m.type === 'terminal.attach' && m.phone)
         emit({
           v: 1,
@@ -899,7 +1199,8 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           type: 'terminal.snapshot',
           hostId: m.hostId,
           terminalId: m.terminalId,
-          serialized: 'user@host st % ',
+          ...(chat?.cwd ? { cwd: chat.cwd } : {}),
+          serialized: launched.get(m.terminalId) ?? 'user@host st % ' + (chat?.terminalOutput ?? ''),
           cols: m.cols,
           rows: m.rows,
           ...(m.terminalId.startsWith('krill:') ? { answered: true as const, gap: true as const } : {}),

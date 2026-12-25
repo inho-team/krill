@@ -1,6 +1,13 @@
 import { expect, test } from 'vitest'
 import { UnexpectedOrcaResponse } from '../src/expect-shape.js'
-import { parseProjectGroups, parseRepos, parseTerminals, parseTerminalsPage, parseWorktrees } from '../src/listing.js'
+import {
+  QuickList,
+  parseProjectGroups,
+  parseRepos,
+  parseTerminals,
+  parseTerminalsPage,
+  parseWorktrees,
+} from '../src/listing.js'
 import { repoListFixture, terminalListFixture, worktreeListFixture } from './fixtures/listing.js'
 
 test('저장소 목록: 이름은 displayName, 없으면 폴더 이름. 숨김을 읽는다', () => {
@@ -105,4 +112,29 @@ test('일반 폴더만 Git 도구에서 제외한다', () => {
   const repo = { id: 'f', path: '/test/f' }
   expect(parseRepos({ repos: [{ ...repo, kind: 'folder' }] })[0]?.folderOnly).toBe(true)
   expect(parseRepos({ repos: [{ ...repo, kind: 'git' }] })[0]?.folderOnly).toBeUndefined()
+})
+
+test('탭 제목과 사용자가 입력한 칸 제목을 구분한다', () => {
+  const terminal = { handle: 'h', worktreeId: 'w', title: '셸', connected: true }
+  expect(parseTerminals({ terminals: [{ ...terminal, paneTitle: '작업' }] })[0]).toMatchObject({
+    title: '셸',
+    paneTitle: '작업',
+  })
+  expect(parseTerminals({ terminals: [{ ...terminal, paneTitle: null }] })[0]).not.toHaveProperty('paneTitle')
+})
+
+test('빠른 명령의 저장소 범위와 입력 방식을 유지하고 불완전한 에이전트 요청은 거부한다', () => {
+  const shell = {
+    id: 'a',
+    label: '명령',
+    command: 'echo one',
+    appendEnter: false,
+    scope: { type: 'repo', repoId: 'r' },
+  }
+  const prompt = { id: 'b', label: '질문', action: 'agent-prompt', agent: 'codex', prompt: '확인' }
+  expect(QuickList.parse({ terminalQuickCommands: [shell, prompt] })).toEqual([
+    { id: 'a', value: { kind: 'shell', label: '명령', text: 'echo one', repoId: 'r', enter: false } },
+    { id: 'b', value: { kind: 'agent', label: '질문', agent: 'codex', text: '확인' } },
+  ])
+  expect(QuickList.safeParse({ terminalQuickCommands: [{ ...shell, action: 'agent-prompt' }] }).success).toBe(false)
 })

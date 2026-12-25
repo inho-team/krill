@@ -1,7 +1,8 @@
 import type { ApiError } from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
 import * as z from 'zod'
-import { BadDeviceId, DeviceError, DeviceNotRunning, type DeviceService } from './devices.js'
+import { BadDeviceId, DeviceError, DeviceNotRunning } from './device-errors.js'
+import type { DeviceService } from './devices.js'
 import { toApiError } from '../shared/http.js'
 
 const OpenBody = z.object({ phone: z.boolean().optional() }).passthrough()

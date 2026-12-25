@@ -57,7 +57,8 @@ SOFTWARE.
 ## 입력창 관련 orca 파일
 
 - `src/shared/agent-launch/permissions/agent-chat-permission-support.ts`: 도구마다 고를 수 있는 권한 표(`src/agent-permissions.ts`)
-- `src/shared/native-chat/input/composer/agent-image-paste.ts`, `agent-inline-image-types.ts`: 파일 참조 표기와 그림 형식(`src/agent-files.ts`)
+- `src/shared/native-chat/input/composer/agent-image-paste.ts`, `agent-inline-image-types.ts`: 파일 참조 표기와 그림 형식(`src/agent-files.ts`, `packages/protocol/src/composer.ts`)
+- `src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers.ts`에서 보낸 그림의 번호 표기를 걷어 내는 코드를 그대로 쓴다(`src/orca.ts`의 `stripSentImagePromptMarkers`).
 - `src/shared/agent-session/requests/structured-agent-session-send-mutation.ts`: 대기 중인 메시지의 내용 지문. 코드를 그대로 쓴다(`src/orca.ts`의 `agentSessionSendBodyFingerprint`)
 - orca의 `queuedMessageEditableText`: 대기 중인 메시지를 고칠 수 있는 조건(`src/agent-queue.ts`)
 
@@ -69,6 +70,18 @@ SOFTWARE.
 - `src/shared/file-search/search-match-line-parts.ts`
 
 위 MIT 라이선스 아래 같은 고정 커밋에서 가져온다.
+
+## 터미널 입력 관련 orca 파일
+
+- `src/shared/terminal/appearance/terminal-unicode-provider.ts`: 글자 폭(유니코드 11과 ZWJ 이모지)(`packages/protocol/src/terminal-width.ts`)
+- `src/renderer/src/components/terminal-pane/titles/TerminalRecentImages.tsx`: 최근에 붙인 그림을 칸 머리에 보이는 방법(`apps/web/src/terminal/TerminalImages.tsx`)
+- `src/shared/terminal/protocol/input-modes/terminal-mode-reset-profiles.ts`: 터미널 초기화에 쓰는 제어 문자열(`apps/web/src/terminal/terminal-tools.ts`의 `RESET`)
+- `src/shared/file-import/drop-staging-ignore.ts`, `src/renderer/src/runtime/files/imports/runtime-file-import-client.ts`: 끌어 놓은 파일을 두는 자리와 git에서 빼는 방법(`src/terminal-files.ts`)
+- `src/shared/terminal/pty/lifecycle/pty-running-work-probe.ts`: 도는 프로그램이 있는지 가리는 기준(`src/terminal-files.ts`의 `running`)
+- `src/shared/keybindings/`: 탭 단축키의 기본값(`apps/web/src/chrome/tab-keys.ts`)
+- `src/renderer/src/components/terminal-pane/input/`의 키보드·붙여 넣기 처리: 단축키가 보내는 바이트(`apps/web/src/terminal/terminal-keys.ts`)
+
+코드를 묶지 않고 위 MIT 라이선스 아래 같은 고정 커밋의 내용을 Pitter 코드로 옮겨 적은 것이다.
 
 ## scrcpy-server v2.4 (`vendor/scrcpy-server-v2.4`)
 

@@ -77,9 +77,18 @@ test('agent.approve and stop reach orca with relay fence', async () => {
   await t.until(() => t.fake.agentStreams.length > 0)
   t.fake.agentStreams[0]!.sink.onPage({ items: [], fence: 7, working: true, turnId: 't1' })
   await t.until((m) => m.type === 'agent.snapshot')
-  t.send({ type: 'agent.approve', hostId: t.hostId, sessionId: 's1', itemId: 'i', revision: 2, optionId: 'deny' })
+  t.send({
+    type: 'agent.approve',
+    reqId: 'approval-1',
+    hostId: t.hostId,
+    sessionId: 's1',
+    itemId: 'i',
+    revision: 2,
+    optionId: 'deny',
+  })
   t.send({ type: 'agent.stop', hostId: t.hostId, sessionId: 's1' })
   await t.until(() => t.fake.agentCalls.some((c) => c.method === 'stop'))
+  await t.until((m) => m.type === 'agent.done' && m.reqId === 'approval-1')
   expect(t.fake.agentCalls.find((c) => c.method === 'approve')?.args).toEqual([
     's1',
     7,
@@ -226,4 +235,33 @@ test('asks.watch는 채팅에 붙지 않아도 기다리는 승인을 주고, �
   t.ws.close()
   for (let i = 0; i < 100 && !t.fake.agentStreams[0]!.closed; i++) await new Promise((r) => setTimeout(r, 10))
   expect(t.fake.agentStreams[0]!.closed).toBe(true)
+})
+
+test('터미널 작업 넘기기는 사용 가능한 에이전트만 새 터미널로 연다', async () => {
+  const t = await open()
+  try {
+    await t.until((m) => m.type === 'agents.changed' && m.available.includes('claude'))
+    const req = {
+      type: 'agent.launchTerminal',
+      hostId: t.hostId,
+      worktreeId: 'wt-1',
+      text: '내용',
+      model: 'opus',
+      effort: 'high',
+    }
+    t.send({ ...req, reqId: 'missing', agent: 'gemini' })
+    await t.until((m) => m.type === 'error' && m.reqId === 'missing')
+    t.send({ ...req, reqId: 'ok', agent: 'claude' })
+    expect(await t.until((m) => m.type === 'agent.terminalLaunched')).toMatchObject({
+      reqId: 'ok',
+      terminalId: 'new-agent-term',
+      delivered: true,
+    })
+    expect(t.fake.agentCalls.filter((c) => c.method === 'launchTerminalAgent')).toMatchObject([
+      { args: [[], { ...req, agent: 'claude' }] },
+    ])
+    expect(t.fake.sent).toEqual([])
+  } finally {
+    t.ws.close()
+  }
 })

@@ -3,6 +3,7 @@ export class SendOutcomeUnknown extends Error {
   constructor(
     readonly method: string,
     cause: unknown,
+    readonly stage?: 'terminal-submit',
   ) {
     super(`${method}: 요청이 처리됐는지 알 수 없다.`, { cause })
     this.name = 'SendOutcomeUnknown'

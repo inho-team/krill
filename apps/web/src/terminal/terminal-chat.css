@@ -1,0 +1,76 @@
+/* Orca의 pane-title-split-trigger처럼 첫 줄을 덜 가리도록 아이콘 뒤만 채운다. */
+.kr :is(.terminal-switch, .terminal-split) {
+  position: absolute;
+  top: 0;
+  right: 20px;
+  z-index: 2;
+  width: 18px;
+  height: 24px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  color: color-mix(in srgb, var(--text) 60%, transparent);
+  background: transparent;
+  border-radius: 8px;
+}
+.kr :is(.terminal-switch, .terminal-split)::before {
+  content: '';
+  position: absolute;
+  width: 23px;
+  height: 23px;
+  background: radial-gradient(
+    circle,
+    var(--bg) 0 44%,
+    color-mix(in srgb, var(--bg) 74%, transparent) 62%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+.kr :is(.terminal-switch, .terminal-split) svg {
+  position: relative;
+  stroke-width: 2.75px;
+}
+.kr :is(.terminal-switch, .terminal-split):hover,
+.kr :is(.terminal-switch, .terminal-split):focus-visible {
+  color: var(--text);
+}
+.kr :is(.terminal-switch, .terminal-split)[data-mobile] {
+  width: 44px;
+  height: 44px;
+  right: 0;
+}
+.kr :is(.terminal-switch, .terminal-split)[data-mobile]::before {
+  width: 32px;
+  height: 32px;
+}
+.kr .terminal-split {
+  right: 2px;
+}
+/* 23px 배경이 18px 단추의 오른쪽 여백 2px을 넘으면 태블릿에 가로 스크롤이 생긴다. */
+.kr .terminal-split::before {
+  right: -2px;
+}
+.kr [data-pane] :is(.terminal-switch, .terminal-split) {
+  transition: opacity 120ms ease;
+}
+.kr
+  [data-pane][data-selected='false']:not(:has(:is(.terminal-switch, .terminal-split):is(:hover, :focus-visible)))
+  :is(.terminal-switch, .terminal-split) {
+  opacity: 0;
+}
+.terminal-chat {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.terminal-compose > [role] {
+  padding: 0 16px;
+  margin: auto;
+  max-width: 736px;
+  color: var(--muted);
+}
+.terminal-compose [role='alert'] {
+  color: var(--redtext);
+}

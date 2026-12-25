@@ -16,7 +16,7 @@ export const popButton: CSSProperties = {
 export function Popover(p: {
   label: string
   role?: 'menu' | 'dialog'
-  width: number
+  width: number | string
   align: 'left' | 'right'
   onDismiss(): void
   children: ReactNode

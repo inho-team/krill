@@ -51,6 +51,30 @@ test('지운 장면의 탭을 닫는다', () => {
   expect(store.get().activeTabId).toBe('scene-old')
 })
 
+test('새 판이 와도 탭에 단 고정과 색은 남는다', () => {
+  const { fake, store } = setup(scene('snow', 1))
+  store.openScene('snow')
+  store.pinTab('scene-snow', true)
+  store.colorTab('scene-snow', '#3b82f6')
+  push(fake, scene('snow', 1, 2))
+  expect(sceneTabs(store)).toMatchObject([{ title: 'snow 2', pinned: true, color: '#3b82f6' }])
+})
+
+test('닫은 장면 탭을 새 제목으로 되살리고, 지운 장면은 건너뛴다', async () => {
+  const { fake, store } = setup(scene('snow', 1), scene('old', 1))
+  for (const name of ['snow', 'old']) {
+    store.openScene(name)
+    store.requestClose(`scene-${name}`)
+  }
+  expect(sceneTabs(store)).toEqual([])
+  // 닫아 둔 사이 old는 지워지고 snow는 새 판이 됐다. 새 판이 연 탭은 다시 닫는다.
+  push(fake, scene('snow', 1, 2))
+  store.requestClose('scene-snow')
+  expect(await store.reopenTab()).toBe(true)
+  expect(sceneTabs(store)).toMatchObject([{ name: 'snow', title: 'snow 2', fresh: false }])
+  expect(await store.reopenTab()).toBe(false)
+})
+
 test('탭에 새 장면 표시를 보인다', () => {
   render(
     <I18nProvider lang="ko">

@@ -24,6 +24,7 @@ import { mountVideoFileRoute, mountVideoRoutes } from '../video/video-routes.js'
 import type { VideoService } from '../video/video.js'
 import { mountSceneRoutes } from '../scenes/scene-routes.js'
 import type { SceneService } from '../scenes/scenes.js'
+import { mountTerminalFileRoutes } from '../terminals/terminal-files.js'
 
 function tokenFrom(header: string | undefined, cookie: string | undefined): string | undefined {
   if (header?.startsWith('Bearer ')) return header.slice(7)
@@ -126,6 +127,7 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
   })
   mountGitRoutes(app, hosts)
   mountWorktreeFileRoutes(app, hosts)
+  mountTerminalFileRoutes(app, hosts)
   mountVisualRoutes(app, hosts, opts.chatImage)
   mountSpeechRoutes(app, hosts)
   mountFileRoutes(app, opts.files)

@@ -4,13 +4,32 @@ import { checkOrcaVersion, OrcaStatusShape, type OrcaStatus, type OrcaVersionChe
 
 export type HostState =
   | { kind: 'connecting' }
-  | { kind: 'connected'; version: OrcaVersionCheck; capabilities?: readonly string[]; latencyMs: number }
+  | {
+      kind: 'connected'
+      version: OrcaVersionCheck
+      terminalHost?: 'posix' | 'windows' | 'cmd'
+      capabilities?: readonly string[]
+      latencyMs: number
+    }
   | { kind: 'disconnected'; reason: string; retryAt: number }
 
 export type HostConnectionOptions = {
-  getStatus: () => Promise<Pick<OrcaStatus, 'appVersion' | 'runtimeProtocolVersion' | 'capabilities'>>
+  getStatus: () => Promise<
+    Pick<OrcaStatus, 'appVersion' | 'runtimeProtocolVersion' | 'capabilities' | 'hostPlatform' | 'terminalWindowsShell'>
+  >
   backoffMs?: number[]
   heartbeatMs?: number
+}
+
+// 화면을 연 기기와 셸이 실행되는 호스트의 운영체제가 다를 수 있다.
+function terminalHostOf({
+  hostPlatform,
+  terminalWindowsShell,
+}: Pick<OrcaStatus, 'hostPlatform' | 'terminalWindowsShell'>) {
+  if (hostPlatform === 'darwin' || hostPlatform === 'linux') return 'posix'
+  if (hostPlatform !== 'win32') return undefined
+  if (terminalWindowsShell === 'wsl.exe') return 'posix'
+  return terminalWindowsShell === 'cmd.exe' ? 'cmd' : 'windows'
 }
 
 const DEFAULT_BACKOFF = [1000, 2000, 5000, 10000, 30000]
@@ -74,8 +93,10 @@ export class HostConnection extends EventEmitter {
       const latencyMs = Date.now() - started
       if (!this.running) return
       this.failures = 0
+      const terminalHost = terminalHostOf(status)
       this.set({
         kind: 'connected',
+        ...(terminalHost ? { terminalHost } : {}),
         version: checkOrcaVersion(status),
         ...(status.capabilities ? { capabilities: status.capabilities } : {}),
         latencyMs,

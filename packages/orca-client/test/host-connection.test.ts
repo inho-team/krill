@@ -102,3 +102,18 @@ test('연결 상태에 status.get 왕복 시간을 싣는다', async () => {
   expect(states.at(-1)).toMatchObject({ kind: 'connected', latencyMs: 30 })
   host.stop()
 })
+
+test.each([
+  ['darwin', null, 'posix'],
+  ['linux', null, 'posix'],
+  ['win32', 'wsl.exe', 'posix'],
+  ['win32', 'cmd.exe', 'cmd'],
+  ['win32', 'powershell.exe', 'windows'],
+  ['win32', null, 'windows'],
+])('터미널 입력을 위해 기기 %s와 기본 셸 %s를 구분한다', async (hostPlatform, terminalWindowsShell, terminalHost) => {
+  const host = new HostConnection({ getStatus: async () => ({ ...status(), hostPlatform, terminalWindowsShell }) })
+  host.start()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(host.state).toMatchObject({ kind: 'connected', terminalHost })
+  host.stop()
+})

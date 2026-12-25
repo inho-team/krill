@@ -1,5 +1,5 @@
 import { expect, test, webkit, type Browser, type Page, type WebSocketRoute } from '@playwright/test'
-import { E2E_URL } from './real-env.js'
+import { E2E_SCRATCH, E2E_URL } from './real-env.js'
 
 // 실제 서버와 적합성 시험 기기의 orca. 시험 워크트리의 실제 Claude 세션에서 질문에 답하고 대기열을 다룬다.
 // 넓은 창(Chromium)과 폰 폭의 창(WebKit)이 같은 세션을 본다.
@@ -63,7 +63,7 @@ test.afterAll(async () => {
 
 test('한 화면에서 답하면 다른 화면에도 그 답이 보인다', async () => {
   await wide.goto(E2E_URL)
-  const wt = wide.locator('[data-kind="worktree"]', { hasText: 'krill-conf-' }).first()
+  const wt = wide.locator('[data-kind="worktree"]', { hasText: E2E_SCRATCH }).first()
   await expect(wt).toBeVisible({ timeout: 20_000 })
   await wt.click()
   await wide.getByRole('button', { name: 'New tab', exact: true }).click()
@@ -142,7 +142,9 @@ test('승인 카드에서 거절하면 실행하지 않고, 허용하면 실행�
   await expect(wide.getByRole('button', { name: /^Stop/ })).toHaveCount(0, slow)
   await wide.getByRole('button', { name: 'Permissions' }).click()
   await wide.getByRole('menuitemradio', { name: /Always ask/ }).click()
-  await expect(wide.getByRole('button', { name: 'Permissions' })).toContainText('Always ask', { timeout: 15_000 })
+  await expect(wide.getByRole('button', { name: 'Permissions' })).toHaveAccessibleName('Permissions Always ask', {
+    timeout: 15_000,
+  })
   const card = (p: Page) => p.locator('[data-item="approval"]').last()
   const run = (dir: string) =>
     say(

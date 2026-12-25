@@ -1,23 +1,16 @@
+import { paneHint } from './terminal/pane-shortcuts.js'
 import { useRooms } from './chrome/rooms.js'
 import { RoomView, RoomDialog } from './chrome/RoomView.js'
 import { Channels, Sender, ThreadFeed } from './chrome/Channels.js'
 import { usePendingTools } from './chrome/BotTools.js'
 import { BranchIcon, TerminalIcon, FileIcon } from './theme/icons.js'
-import {
-  type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Schedule } from './schedule/Schedule.js'
 import { Videos } from './video/Videos.js'
 import { ticketKey } from '@pitter/protocol'
 import type { AgentStatus, AgentSummary, TicketStatus, WhoAmI } from '@pitter/protocol'
 import {
+  shownPane,
   screenHosts,
   tabStatus,
   usePitter,
@@ -56,7 +49,9 @@ import { SpacesTree, TreeMemory } from './chrome/SpacesTree.js'
 import { MachineTools } from './chrome/MachineTools.js'
 import { TidyTool } from './worktree/TidyTool.js'
 import { StatusBar } from './chrome/StatusBar.js'
-import { tabMenuItems, type MenuItem } from './chrome/tab-menu.js'
+import { ContextMenu } from './chrome/ContextMenu.js'
+import { renamable, tabMenuItems, type MenuItem } from './chrome/tab-menu.js'
+import { TabKeys } from './chrome/TabKeys.js'
 import { TabRow, tabTitle } from './chrome/TabRow.js'
 import { ConflictBar } from './git/ConflictBar.js'
 import { FileDialog, type FileTask } from './git/FileDialog.js'
@@ -190,6 +185,9 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const openSettings = (section: SettingsSection = 'general') => setSettingsAt(section)
   const usage = usePitterSettings()
   const [menuOpen, setMenuOpen] = useState(false)
+  /** 이름을 고치는 탭. */
+  const [renaming, setRenaming] = useState<string>()
+  const bells = usePitter(store, (s) => s.bells)
   const [newIn, setNewIn] = useState<RepoAt>()
   const [removing, setRemoving] = useState<WorktreeAt>()
   const [pickingDevice, setPickingDevice] = useState(false)
@@ -198,7 +196,9 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   /** 다른 창이 떠 있으면 그 위에 겹쳐 열지 않는다. */
   const openMove = () => !document.querySelector('[role=dialog]') && setMoving(true)
   const closeMenu = useCallback(() => setMenuOpen(false), [])
-  const [ctx, setCtx] = useState<{ items: MenuItem[]; x: number; y: number; keyboard?: boolean } | null>(null)
+  const [ctx, setCtx] = useState<{ items: MenuItem[]; x: number; y: number; keyboard?: boolean; tab?: string } | null>(
+    null,
+  )
 
   const inset = useKeyboardInset()
   const layout = usePanelLayout()
@@ -254,6 +254,16 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       closeDrawer()
     }
 
+  const activateTab = useCallback(
+    (id: string) => {
+      const at = tabTarget(store.get(), id)
+      if (at && store.hasWorktree(at) && workspaceKey(at) !== workspaceKey(store.get().selectedWorktree))
+        store.selectWorktree(at)
+      store.activate(id)
+    },
+    [store],
+  )
+
   /** 고른 워크트리(없으면 마지막으로 고른 워크트리)에 새 터미널 탭을 연다. */
   const newTerminal = () => {
     setMenuOpen(false)
@@ -282,7 +292,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         return
       }
       const active = store.get().activeTabId
-      if (active) store.leaveTab(active)
+      const tab = store.get().tabs.find((x) => x.id === active)
+      // 나눈 터미널은 지금 칸부터 닫는다.
+      const pane = tab?.kind === 'terminal' && tab.panes.length > 1 ? shownPane(tab) : undefined
+      if (pane) store.leavePane(tab!.id, pane)
+      else if (active) store.requestClose(active)
       else window.close()
     }),
   )
@@ -320,6 +334,17 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     const mac = navigator.platform.startsWith('Mac')
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || (mac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey)) return
+      // 터미널에서 찾는 동안에는 이전 일치 항목으로 이동하는 키가 Git 패널보다 먼저다.
+      if (e.shiftKey && (e.code === 'KeyG' || (!mac && e.code === 'KeyF'))) {
+        const target = e.target as Element
+        const pane = target.closest?.('[data-terminal-pane]')
+        if (
+          pane &&
+          !target.closest('.terminal-chat') &&
+          (e.code === 'KeyF' || pane.querySelector('[data-terminal-search]'))
+        )
+          return
+      }
       if (
         e.shiftKey &&
         (e.code === 'KeyE' || (supportsGit && e.code === 'KeyG')) &&
@@ -730,6 +755,13 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               background: 'var(--bg)',
             }}
           >
+            <TabKeys
+              store={store}
+              onActivate={(id) => {
+                setOverview(false)
+                activateTab(id)
+              }}
+            />
             {talking && <RoomView key={rooms.roomId} {...roomProps} />}
             {channels && !talking && (
               <div className="ch-head">
@@ -789,29 +821,85 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             )}
             {!talking && (
               <TabRow
+                bells={bells}
+                renaming={renaming}
+                onRenameStart={(id) => renamable(tabs.find((x) => x.id === id)) && setRenaming(id)}
+                onRename={(id, title) => {
+                  setRenaming(undefined)
+                  const tab = tabs.find((x) => x.id === id)
+                  if (title !== undefined && tab?.kind === 'terminal')
+                    void store.renameTerminal(tab.panes[0]!, title).catch(store.notify)
+                }}
                 onMove={store.moveTab}
                 tabs={tabs}
                 members={members}
                 activeTabId={feed ? undefined : activeTabId}
                 onActivate={(id) => {
                   setOverview(false)
-                  selectTarget(tabTarget(store.get(), id))
-                  store.activate(id)
+                  activateTab(id)
                 }}
-                onClose={store.leaveTab}
+                onClose={store.requestClose}
                 onNewTab={() => setMenuOpen((o) => !o)}
                 hostNames={Object.fromEntries(hosts.map((h) => [h.id, h.name]))}
                 agentStatus={agentStatus}
                 unsaved={unsavedTabs}
                 onContextMenu={(id, x, y) => {
                   const tab = tabs.find((tb) => tb.id === id)
-                  const items = tab ? tabMenuItems(store, tab, t) : []
-                  if (tab?.kind === 'terminal')
-                    items.unshift({
-                      label: t('tabs.splitRight'),
-                      run: () => void store.splitRight(tab.id).catch(store.notify),
-                    })
-                  if (items.length) setCtx({ items, x, y })
+                  const items = tab
+                    ? tabMenuItems(store, tab, t, tab.kind === 'terminal' ? shownPane(tab) : undefined)
+                    : []
+                  if (tab?.kind === 'terminal') {
+                    if (tab.panes.length > 1)
+                      items.unshift(
+                        {
+                          label: t('tabs.equalize'),
+                          run: () => store.equalizePanes(tab.id),
+                        },
+                        {
+                          label: t(tab.zoomed ? 'tabs.unzoom' : 'tabs.zoom'),
+                          shortcut: paneHint('zoom'),
+                          run: () => store.togglePaneZoom(tab.id),
+                        },
+                      )
+                    items.unshift(
+                      {
+                        label: t('tabs.splitRight'),
+                        shortcut: paneHint('right'),
+                        run: () => void store.splitRight(tab.id).catch(store.notify),
+                      },
+                      {
+                        label: t('tabs.splitDown'),
+                        shortcut: paneHint('down'),
+                        run: () => void store.splitPane(tab.id, 'down').catch(store.notify),
+                      },
+                    )
+                  }
+                  if (renamable(tab)) items.unshift({ label: t('tabs.rename'), run: () => setRenaming(id) })
+                  items.unshift({
+                    label: t(tab?.pinned ? 'tabs.unpin' : 'tabs.pin'),
+                    run: () => store.pinTab(id, !tab?.pinned),
+                  })
+                  const at = tabs.findIndex((x) => x.id === id)
+                  const mac = navigator.platform.startsWith('Mac')
+                  items.push(
+                    {
+                      label: t('tabs.closeOthers'),
+                      line: items.length > 0,
+                      disabled: !tabs.some((x) => x.id !== id && !x.pinned),
+                      run: () => store.closeTabs(tabs.filter((x) => x.id !== id).map((x) => x.id)),
+                    },
+                    {
+                      label: t('tabs.closeRight'),
+                      disabled: !tabs.slice(at + 1).some((x) => !x.pinned),
+                      run: () => store.closeTabs(tabs.slice(at + 1).map((x) => x.id)),
+                    },
+                    {
+                      label: t('tabs.reopen'),
+                      shortcut: mac ? '⌘⇧T' : 'Ctrl+Shift+T',
+                      run: () => void store.reopenTab().catch(store.notify),
+                    },
+                  )
+                  setCtx({ items, x, y, tab: id })
                 }}
                 menu={
                   menuOpen ? (
@@ -919,6 +1007,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             {tabs.map((tab) => (
               <div
                 key={tab.id}
+                data-tab-panel={tab.id}
                 style={{ flex: 1, minHeight: 0, display: !feed && tab.id === activeTabId ? 'flex' : 'none' }}
               >
                 <Sender.Provider
@@ -1291,6 +1380,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       )}
       {settingsAt && (
         <SettingsDialog
+          store={store}
           section={settingsAt}
           onSection={setSettingsAt}
           onClose={() => setSettingsAt(undefined)}
@@ -1449,11 +1539,19 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         <RemoteDialog client={store.client} local={who?.kind !== 'device'} onClose={() => setRemoteOpen(false)} />
       )}
       {ctx && (
-        <TabContextMenu
+        <ContextMenu
           x={ctx.x}
           y={ctx.y}
           items={ctx.items}
           keyboard={ctx.keyboard}
+          color={
+            ctx.tab
+              ? {
+                  value: tabs.find((x) => x.id === ctx.tab)?.color,
+                  pick: (color) => store.colorTab(ctx.tab!, color),
+                }
+              : undefined
+          }
           onPicked={() => setCtx(null)}
           onDismiss={() => setCtx(null)}
         />
@@ -1482,101 +1580,4 @@ export function worktreeTitle(store: PitterStore, ref: { hostId: string; worktre
   for (const repo of store.get().trees[ref.hostId] ?? [])
     if (repo.worktrees.some((w) => w.id === ref.worktreeId)) return `zsh · ${repo.name}`
   return 'zsh'
-}
-
-/** 탭 문맥 메뉴. 터미널 끝내기·세션 닫기는 셸 exit와 같은 무게라 확인 없이 바로 보낸다. */
-function TabContextMenu(p: {
-  x: number
-  y: number
-  items: MenuItem[]
-  /** 키보드로 열었다. 첫 항목에 초점을 두고, 닫으면 있던 곳으로 돌아간다. */
-  keyboard?: boolean | undefined
-  onPicked(): void
-  onDismiss(): void
-}) {
-  useEffect(() => {
-    const close = () => p.onDismiss()
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
-    window.addEventListener('mousedown', close)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('mousedown', close)
-      window.removeEventListener('keydown', onKey)
-    }
-  })
-  const box = useRef<HTMLDivElement>(null)
-  const back = useRef<Element | null>(null)
-  useEffect(() => {
-    if (!p.keyboard) return
-    // 다시 불려도 메뉴 자신을 돌아갈 곳으로 삼지 않는다.
-    if (!box.current?.contains(document.activeElement)) back.current = document.activeElement
-    box.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
-  }, [p.keyboard])
-  const onMenuKey = (e: ReactKeyboardEvent) => {
-    if (e.key === 'Escape' || e.key === 'Tab') {
-      if (back.current instanceof HTMLElement) back.current.focus()
-      e.preventDefault()
-      return p.onDismiss()
-    }
-    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
-    if (!step) return
-    e.preventDefault()
-    const items = [...(box.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])]
-    items.at((items.indexOf(document.activeElement as HTMLElement) + step) % items.length)?.focus()
-  }
-  const [{ left, top }, setAt] = useState({ left: p.x, top: p.y })
-  // 메뉴가 창 밖으로 잘리지 않게 안으로 당긴다.
-  useLayoutEffect(() => {
-    const { offsetWidth: w = 0, offsetHeight: h = 0 } = box.current ?? {}
-    setAt({
-      left: Math.max(8, Math.min(p.x, window.innerWidth - w - 8)),
-      top: Math.max(8, Math.min(p.y, window.innerHeight - h - 8)),
-    })
-  }, [p.x, p.y])
-  return (
-    <div
-      ref={box}
-      role="menu"
-      onKeyDown={onMenuKey}
-      onMouseDown={(e) => e.stopPropagation()}
-      style={{
-        position: 'fixed',
-        left,
-        top,
-        zIndex: 30,
-        minWidth: 180,
-        // 창 끝에서 열면 줄어든 폭으로 재지 않게 한다.
-        width: 'max-content',
-        padding: 6,
-        borderRadius: 10,
-        background: 'var(--menu)',
-        border: '1px solid var(--line3)',
-        boxShadow: '0 12px 32px rgba(0,0,0,.5)',
-      }}
-    >
-      {p.items.map((item) => (
-        <button
-          key={item.label}
-          role="menuitem"
-          className="row menu-item"
-          disabled={item.disabled}
-          onClick={() => {
-            item.run()
-            p.onPicked()
-          }}
-          style={{
-            width: '100%',
-            height: 30,
-            padding: '0 10px',
-            textAlign: 'left',
-            fontSize: 13,
-            color: item.danger ? 'var(--redtext)' : 'var(--text)',
-            opacity: item.disabled ? 0.45 : 1,
-          }}
-        >
-          {item.label}
-        </button>
-      ))}
-    </div>
-  )
 }
