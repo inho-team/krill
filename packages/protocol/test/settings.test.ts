@@ -44,3 +44,11 @@ describe('설정', () => {
     expect(mergeSettings(DEFAULT_SETTINGS, null)).toEqual(DEFAULT_SETTINGS)
   })
 })
+
+test('이전 설정에는 Enter와 대기열을 적용하며 잘못된 키를 거절한다', () => {
+  expect(mergeSettings(DEFAULT_SETTINGS, {})).toMatchObject({ chatSendShortcut: 'enter', chatQueueFollowUps: true })
+  const choice = { chatSendShortcut: 'mod-enter', chatQueueFollowUps: false }
+  const saved = mergeSettings(DEFAULT_SETTINGS, SettingsPatch.parse(choice))
+  expect(mergeSettings(saved, { chatSendShortcut: 'invalid', theme: 'light' })).toMatchObject(choice)
+  expect(SettingsPatch.safeParse({ chatSendShortcut: 'alt-enter' }).success).toBe(false)
+})

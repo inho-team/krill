@@ -264,6 +264,8 @@ export const agentClientMessages = [
     .object({
       v: z.literal(1),
       type: z.literal('agent.send'),
+      /** 대기열을 지원하는 기기에서도 이 메시지는 바로 보낸다. */
+      immediate: z.literal(true).optional(),
       reqId: z.string().optional(),
       ...S,
       text: Text,

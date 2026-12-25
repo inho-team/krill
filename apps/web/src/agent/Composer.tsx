@@ -1,3 +1,4 @@
+import { useSendShortcut } from './use-send-shortcut.js'
 import { ImageMarks } from './ImageMarks.js'
 import { editPrompt, imageNumbers, insertImages, removeFile, promptText, type Prompt } from './image-references.js'
 import type { Gallery } from './image-gallery.js'
@@ -70,8 +71,9 @@ export type ComposerProps = CommandSource & {
   /** 좁은 화면에서는 터치 영역을 넓힌다. */
   compact?: boolean
   /** 보냈으면 true나 undefined. false면 쓰던 글과 파일을 그대로 둔다. */
-  onSend(text: string, files: File[]): void | boolean | Promise<boolean>
+  onSend(text: string, files: File[], queue: boolean): void | boolean | Promise<boolean>
   onStop(): void
+  onSendHead?(): void
 }
 
 /** 터미널로 돌아가도 칸이 살아 있는 동안에는 글과 첨부를 보존한다. */
@@ -85,7 +87,7 @@ export function useComposerDraft() {
   return { reply, setReply, text: prompt.text, setText, prompt, setPrompt, files, setFiles }
 }
 
-/** 컴포저(01-design-mockup 4.2절). Enter 보내기, ⇧Enter 줄바꿈, 한글 조합 중 Enter는 무시한다. */
+/** 컴포저(01-design-mockup 4.2절). 한글 조합을 확정할 때는 전송 단축키를 적용하지 않는다. */
 export function Composer(p: ComposerProps) {
   const { t } = useI18n()
   const local = useComposerDraft()
@@ -216,7 +218,7 @@ export function Composer(p: ComposerProps) {
     else p.onStop()
   }
   const ready = hasDraft && !p.busy && !sending
-  const send = () => {
+  const send = (queue: boolean) => {
     if (!ready) return
     setNote(undefined)
     const target = !files.length && /^\/\S/.test(text.trim()) ? undefined : reply
@@ -225,7 +227,7 @@ export function Composer(p: ComposerProps) {
       setNote(t('agent.quoteLimit'))
       return
     }
-    const done = p.onSend(body, files)
+    const done = p.onSend(body, files, queue)
     const clear = () => {
       setText('')
       setFiles([])
@@ -270,6 +272,7 @@ export function Composer(p: ComposerProps) {
     }
     return false
   }
+  const controls = useSendShortcut(box, p, hasDraft, sending, send, !!commands.menu)
   const recall = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     const field = e.currentTarget
     if (
@@ -441,9 +444,7 @@ export function Composer(p: ComposerProps) {
               if (commands.key(e)) return
               if (e.key === 'Escape') return escape(e)
               if (e.key === 'ArrowUp' || e.key === 'ArrowDown') return recall(e)
-              if (e.key !== 'Enter' || e.shiftKey) return
-              e.preventDefault()
-              send()
+              controls.enter(e)
             }}
             style={{
               width: '100%',
@@ -505,7 +506,7 @@ export function Composer(p: ComposerProps) {
           ready={ready}
           sending={sending}
           attach={() => picker.current?.click()}
-          send={send}
+          controls={controls}
           voice={voice}
           setNote={setNote}
         />

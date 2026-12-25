@@ -1785,7 +1785,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
      * 보낸다. 세션이 아직 없으면 첫 메시지로 만든다. 보냈으면 true, 세션을 만드는 중이거나 탭을 모르면 false.
      * 파일이 있으면 기기에 다 올라간 뒤에 답하고, 실패하면 알리고 false를 준다.
      */
-    sendAgent: (tabId: string, text: string, files: File[] = []): boolean | Promise<boolean> => {
+    sendAgent: (tabId: string, text: string, files: File[] = [], queue = true): boolean | Promise<boolean> => {
       const tab = agentTab(tabId)
       if (
         !tab ||
@@ -1798,13 +1798,14 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         notify(new Error('agent.create: 워크트리를 모른다'))
         return false
       }
+      const delivery = queue ? {} : { immediate: true as const }
       const post = (held?: string[]): Promise<boolean> => {
         const reqId = newId('req')
         const extra = { reqId, text, ...(held ? { files: held } : {}) }
         const done = request(reqId)
         const picks = tab.permissionMode ? { permissionMode: tab.permissionMode } : {}
         if (tab.sessionId)
-          client.send({ v: 1, type: 'agent.send', hostId: tab.hostId, sessionId: tab.sessionId, ...extra })
+          client.send({ v: 1, type: 'agent.send', hostId: tab.hostId, sessionId: tab.sessionId, ...delivery, ...extra })
         else if (tab.assistant) client.send({ v: 1, type: 'agent.assistant', hostId: tab.hostId, ...extra, ...picks })
         else
           client.send({
@@ -1831,7 +1832,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       }
       if (!files.length) {
         if (tab.sessionId) {
-          client.send({ v: 1, type: 'agent.send', hostId: tab.hostId, sessionId: tab.sessionId, text })
+          client.send({ v: 1, type: 'agent.send', hostId: tab.hostId, sessionId: tab.sessionId, ...delivery, text })
           return true
         }
         patchTab(tabId, { pendingText: text })
