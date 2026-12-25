@@ -1,6 +1,6 @@
 import { createHmac, generateKeyPairSync, sign, type KeyObject } from 'node:crypto'
 import { expect, test } from 'vitest'
-import { createAccessVerifier } from '../src/access-jwt.js'
+import { createAccessVerifier } from '../src/shared/access-jwt.js'
 
 const TEAM = 'myteam'
 const AUD = 'a'.repeat(64)

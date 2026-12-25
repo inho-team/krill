@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { appToLaunch, blockedApp, isBrowser } from '../src/computer-apps.js'
+import { appToLaunch, blockedApp, isBrowser } from '../src/computer/computer-apps.js'
 
 test.each([
   ['darwin', 'dev.pitter.desktop'],

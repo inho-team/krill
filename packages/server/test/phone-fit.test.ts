@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { PhoneFit, type FitEvent } from '../src/phone-fit.js'
+import { PhoneFit, type FitEvent } from '../src/terminals/phone-fit.js'
 
 type Call = { handle: string; size: unknown }
 

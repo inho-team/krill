@@ -1,6 +1,6 @@
 // 시험용 서버의 Google 캘린더. 진짜 계정 없이 읽기, 만들기, 고치기, 지우기와 판이 어긋난 때를 흉내 낸다.
 import { shiftDate, type CalendarChange, type CalendarEvent } from '@pitter/protocol'
-import { CalendarConflict, type CalendarService } from '../../../packages/server/src/calendar.js'
+import { CalendarConflict, type CalendarService } from '../../../packages/server/src/schedule/calendar.js'
 
 export function fakeCalendar(): CalendarService {
   const today = new Date().toLocaleDateString('sv-SE')

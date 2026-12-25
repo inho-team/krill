@@ -7,6 +7,8 @@ import type {
   TicketInput,
   TicketPatch,
   TicketsSnapshot,
+  WorkflowInput,
+  WorkflowScope,
   WorkflowsSnapshot,
 } from '@pitter/protocol'
 import { call, RequestFailed, type Credentials, type Fetch } from './api'
@@ -31,10 +33,14 @@ export function tickets(doFetch: Fetch, c: Credentials) {
 }
 export type Tickets = ReturnType<typeof tickets>
 
-/** 워크플로를 켜고 끄고 돌리고, 도는 실행에 답한다. 바뀐 목록은 연결로도 온다. */
+/** 워크플로를 고치고 켜고 돌리고, 도는 실행에 답한다. 바뀐 목록은 연결로도 온다. */
 export function workflows(doFetch: Fetch, c: Credentials) {
-  const send = async (path: string, body: unknown = {}): Promise<WorkflowsSnapshot> => {
-    const v = await call(doFetch, c.origin, `/api/v1${path}`, { method: 'POST', token: c.token, body })
+  const send = async (path: string, body: unknown = {}, method = 'POST'): Promise<WorkflowsSnapshot> => {
+    const v = await call(doFetch, c.origin, `/api/v1${path}`, {
+      method,
+      token: c.token,
+      ...(method === 'DELETE' ? {} : { body }),
+    })
     const s = v as WorkflowsSnapshot | null
     if (typeof s !== 'object' || !Array.isArray(s?.workflows) || !Array.isArray(s.runs))
       throw new RequestFailed('refused')
@@ -47,6 +53,18 @@ export function workflows(doFetch: Fetch, c: Credentials) {
     run: (id: string) => send(`${flow(id)}/run`),
     decide: (id: string, option: string) => send(`${run(id)}/decide`, { option }),
     cancel: (id: string) => send(`${run(id)}/cancel`),
+    create: (scope: WorkflowScope, ownerId: string, process: WorkflowInput) =>
+      send('/workflows/ensure', { scope, ownerId, process }),
+    /** at은 고치기 시작할 때의 updatedAt이다. 그사이 다른 기기가 바꿨으면 conflict다. */
+    save: async (id: string, input: WorkflowInput, at: number) => {
+      try {
+        return await send(`${flow(id)}?base=${at}`, input, 'PUT')
+      } catch (e) {
+        if (e instanceof RequestFailed && e.code === 'conflict') return 'conflict' as const
+        throw e
+      }
+    },
+    remove: (id: string) => send(flow(id), undefined, 'DELETE'),
   }
 }
 export type WorkflowsApi = ReturnType<typeof workflows>

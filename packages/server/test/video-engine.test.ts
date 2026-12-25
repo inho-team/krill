@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url'
 import { Hono } from 'hono'
 import type { VideoSnapshot } from '@pitter/protocol'
 import { expect, test } from 'vitest'
-import { mountVideoFileRoute } from '../src/video-routes.js'
-import { VideoService } from '../src/video.js'
+import { mountVideoFileRoute } from '../src/video/video-routes.js'
+import { VideoService } from '../src/video/video.js'
 
 const root = fileURLToPath(new URL('../../video-engine/', import.meta.url))
 const engine = join(root, 'out/bin/vengine')
@@ -33,6 +33,7 @@ test.skipIf(!existsSync(engine))(
     })
 
     expect(await video.schema('chart')).toMatchObject({ name: 'chart' })
+    expect(await video.schema('overlay')).toMatchObject({ name: 'overlay', types: expect.any(Array) })
     expect(Object.keys((await video.schema()) as object)).toContain('kinds')
     const before = await video.check({ episode })
     expect(before).toMatchObject({ ok: true, audio: 'none', scenes: 5 })

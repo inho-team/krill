@@ -6,9 +6,9 @@ import { ActionError } from '@pitter/browser'
 import { emptyPlace } from '@pitter/scene'
 import { Hono } from 'hono'
 import { expect, onTestFinished, test, vi } from 'vitest'
-import { mountSceneCliRoutes, mountSceneRoutes } from '../src/scene-routes.js'
-import { SceneShots, viewOf } from '../src/scene-shot.js'
-import { SceneService } from '../src/scenes.js'
+import { mountSceneCliRoutes, mountSceneRoutes } from '../src/scenes/scene-routes.js'
+import { SceneShots, viewOf } from '../src/scenes/scene-shot.js'
+import { SceneService } from '../src/scenes/scenes.js'
 import { tempStore } from './temp-store.js'
 
 const b64 = (s: string) => Buffer.from(s).toString('base64')

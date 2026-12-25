@@ -6,9 +6,9 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
-import { NativePush, postHttp2, type AppSub, type Post } from '../src/native-push.js'
-import { PushService } from '../src/push.js'
-import { openStore } from '../src/store.js'
+import { NativePush, postHttp2, type AppSub, type Post } from '../src/remote/native-push.js'
+import { PushService } from '../src/remote/push.js'
+import { openStore } from '../src/storage/store.js'
 
 const pem = (k: KeyObject) => k.export({ type: 'pkcs8', format: 'pem' }) as string
 const apple = generateKeyPairSync('ec', { namedCurve: 'P-256' })

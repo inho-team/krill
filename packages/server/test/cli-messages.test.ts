@@ -4,9 +4,9 @@ import { join } from 'node:path'
 import { OrcaRpcError, SendOutcomeUnknown, UnexpectedOrcaResponse, type WaitResult } from '@pitter/orca-client'
 import type { CliSend, CliStart, RemoteStatus } from '@pitter/protocol'
 import { expect, test } from 'vitest'
-import { CliMessages, senderHeader } from '../src/cli-messages.js'
+import { CliMessages, senderHeader } from '../src/callers/cli-messages.js'
 import { startPitterServer } from '../src/index.js'
-import type { OrcaDeps } from '../src/orca-deps.js'
+import type { OrcaDeps } from '../src/orca/orca-deps.js'
 import {
   agent,
   at as folder,

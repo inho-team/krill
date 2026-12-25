@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
-import { GoogleCalendar } from '../src/google-calendar.js'
-import { CalendarConflict } from '../src/calendar.js'
+import { GoogleCalendar } from '../src/schedule/google-calendar.js'
+import { CalendarConflict } from '../src/schedule/calendar.js'
 
 const event = { id: 'abc', etag: '"v1"', summary: '일정', start: { date: '2026-12-21' }, end: { date: '2026-12-22' } }
 const input = { date: '2026-12-21', time: '', end: '', title: '회의', note: '', repeat: 'once' } as const

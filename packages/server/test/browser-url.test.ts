@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { isAllowedRequest, parseAddress } from '../src/browser-url.js'
+import { isAllowedRequest, parseAddress } from '../src/browser/browser-url.js'
 
 test.each([
   ['example.com', 'https://example.com/'],
