@@ -1,10 +1,6 @@
-import type { HostPreference } from '@pitter/protocol'
-import type { PreferenceKey } from '@pitter/protocol'
+import { LOCAL_PREFERENCES, type HostPreference, type PreferenceKey } from '@pitter/protocol'
 export function visiblePreference(key: PreferenceKey, local: boolean) {
-  return (
-    local ||
-    !['showPluginsButton', 'showAutomationsButton', 'showMobileButton', 'skipDeleteAutomationConfirm'].includes(key)
-  )
+  return local || !(LOCAL_PREFERENCES as readonly string[]).includes(key)
 }
 export const preferenceGroups = {
   launch: { promptCache: ['promptCacheTimerEnabled', 'promptCacheTtlMs'] },

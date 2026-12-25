@@ -470,8 +470,7 @@ export function Composer(p: ComposerProps) {
               outline: 'none',
               background: 'transparent',
               color: 'var(--chat-strong, var(--text))',
-              ...chatFontOf(settings, true),
-              lineHeight: p.compact ? 1.5 : '20px',
+              ...chatFontOf(settings, !!p.compact),
             }}
           />
           {!!prompt.marks.length && <ImageMarks box={box} numbers={numbers} prompt={prompt} />}

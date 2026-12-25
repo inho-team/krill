@@ -67,6 +67,13 @@ export function diffEncodingOptions(
 ): DiffEncodingOptions {
   return fileEncoding === 'utf8' ? { guessFileEncoding } : { fileEncoding, guessFileEncoding }
 }
+/** 폰에서는 보여 주지도 받지도 않는 설정. 맥 창의 버튼 줄과 확인 창만 바꾼다. */
+export const LOCAL_PREFERENCES = [
+  'showPluginsButton',
+  'showAutomationsButton',
+  'showMobileButton',
+  'skipDeleteAutomationConfirm',
+] as const
 export const PREFERENCE_OPTIONS = {
   appFontFamily: [
     'default',
@@ -90,14 +97,15 @@ export const PREFERENCE_OPTIONS = {
   terminalThemeDark: ['default', ...terminalPaletteNames],
   terminalThemeLight: ['default', ...terminalPaletteNames],
   terminalUseSeparateLightTheme: enabled,
-  terminalFontWeight: weights,
+  // 'default'는 화면(데스크톱·모바일·운영체제·밝기)에 맞는 값이다. 웹의 terminalOptions가 푼다.
+  terminalFontWeight: ['default', 300, 400, 500, 600, 700],
   terminalFontWeightBold: [700, 500, 600, 800, 900],
   terminalLigatures: ['auto', 'on', 'off'],
-  terminalGpuAcceleration: ['auto', 'on', 'off'],
+  terminalGpuAcceleration: ['off', 'auto', 'on'],
   terminalInlineImages: enabled,
-  terminalLineHeight: [1.7, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.8, 2],
+  terminalLineHeight: ['default', 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 2],
   terminalBoldBrightColors: enabled,
-  terminalMinimumContrastRatio: [1, 2, 3, 4.5, 7, 10, 15, 21],
+  terminalMinimumContrastRatio: ['default', 1, 2, 3, 4.5, 7, 10, 15, 21],
   terminalPaddingX: [4, ...padding.filter((n) => n !== 4)],
   terminalPaddingY: [4, ...padding.filter((n) => n !== 4)],
   terminalBackgroundOpacity: [100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 0],
@@ -109,7 +117,7 @@ export const PREFERENCE_OPTIONS = {
   terminalCopyTrimsGutter: enabled,
   terminalJISYenToBackslash: toggle,
   terminalTuiScrollSensitivity: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-  terminalScrollSensitivity: [1, 0.5, 0.75, 1.15, 1.5, 2, 3, 4, 5],
+  terminalScrollSensitivity: ['default', 0.5, 0.75, 1, 1.15, 1.5, 2, 3, 4, 5],
   terminalFastScrollSensitivity: [5, 1, 2, 3, 4, 6, 8, 10, 15, 20],
   terminalScrollOnUserInput: enabled,
   terminalFocusFollowsMouse: toggle,

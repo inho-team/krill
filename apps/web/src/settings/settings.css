@@ -433,6 +433,13 @@
   opacity: 0;
   pointer-events: none;
 }
+/* 칸 머리에는 채팅 전환과 분할 단추가 있으므로 그 아래에 둔다. 찾기 창도 같은 자리를 쓴다. */
+.terminal-surface:has(> div > .pane-header) .quick-trigger {
+  top: 28px;
+}
+.terminal-surface:has(> [data-terminal-search]) .quick-trigger {
+  display: none;
+}
 .terminal-surface:hover .quick-trigger,
 .kr .quick-trigger:focus-visible {
   opacity: 1;

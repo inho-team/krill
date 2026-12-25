@@ -85,7 +85,15 @@ export const FONTS: { font: PitterSettings['terminalFont']; label: string }[] = 
   { font: 'monospace', label: 'monospace' },
 ]
 
-export function chatFontOf(settings: PitterSettings, mobile = false) {
+/** 채팅 본문과 입력란의 글꼴. compact는 폰 입력란이며, 작은 글자에서 화면이 확대되지 않게 14px부터 쓴다. */
+export function chatFontOf(settings: PitterSettings, compact = false) {
+  const font = chatFamily(settings)
+  const fontSize = compact ? Math.max(14, font.fontSize) : font.fontSize
+  // 비율로 두면 작은 글자마다 줄 높이가 달라지고 소수점이 생긴다. 13px 본문이면 20px이다.
+  return { ...font, fontSize, lineHeight: Math.round(fontSize * settings.nativeChatLineHeight) + 'px' }
+}
+
+function chatFamily(settings: PitterSettings) {
   if (settings.nativeChatMatchTerminalInterface) return terminalFontOf(settings)
   const family = settings.nativeChatFontFamily
   return {
@@ -95,6 +103,6 @@ export function chatFontOf(settings: PitterSettings, mobile = false) {
         : family === 'default'
           ? "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif"
           : family + ', system-ui, sans-serif',
-    fontSize: mobile ? Math.max(14, settings.nativeChatFontSize) : settings.nativeChatFontSize,
+    fontSize: settings.nativeChatFontSize,
   }
 }

@@ -154,7 +154,7 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
         ? opts.teams.snapshot().teams.some((t) => t.id === id.slice(5) && t.leadId && t.memberIds.includes(t.leadId))
         : opts.teams.snapshot().members.some((m) => m.id === id),
   )
-  mountSettingsRoutes(app, hosts, opts.store, opts.suggestions)
+  mountSettingsRoutes(app, hosts, opts.store, opts.suggestions, opts.phoneClient)
   if (!opts.phoneClient) mountHostPreferenceRoutes(app, hosts)
   if (opts.channels) mountChannels(app, opts.channels)
   if (opts.botTools) mountBotTools(app, opts.botTools, opts.unlocked)

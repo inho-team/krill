@@ -1,5 +1,5 @@
 import { useLinkPreview } from './LinkPreview.js'
-import { useWebLink } from '../browser/LinkProvider.js'
+import { useWebLink } from '../browser/link-context.js'
 import { ChatFile, ChatFileScope, ChatWebLink } from './ChatFiles.js'
 import { createContext, useContext, memo, type ReactNode } from 'react'
 import ReactMarkdown, { type Components, type Options } from 'react-markdown'

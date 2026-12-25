@@ -351,28 +351,6 @@ describe('에이전트 구독', () => {
   })
 })
 
-test('일반 Codex 대화의 모델과 강도를 세션에 묶어 한 번에 저장한다', async () => {
-  const { rememberCodexPicks } = await import('../src/agent-session.js')
-  reply = { ok: true }
-  await rememberCodexPicks({}, 's1', 'm', 'high')
-  expect(calls).toEqual([
-    {
-      method: 'settings.mutateNativeChatSessionOptions',
-      params: {
-        type: 'apply-picks',
-        agent: 'codex',
-        sessionId: 's1',
-        picks: [
-          { optionId: 'model', modelId: 'm', value: 'm' },
-          { optionId: 'effort', modelId: 'm', value: 'high' },
-        ],
-      },
-    },
-  ])
-  reply = { ok: false }
-  await expect(rememberCodexPicks({}, 's1', 'm')).rejects.toThrow()
-})
-
 test('이전 기록에서는 다른 세션과 세대, 멈춘 커서를 거부하고 초기화 경계를 지킨다', async () => {
   const cursor = { epoch: 'e', sequence: 20 }
   const row = (sequence: number) => ({

@@ -48,9 +48,11 @@ test('후속 질문 추천은 선택한 뒤에만 입력하고 전송하지 않�
     return d.getByLabel('후속 질문 추천')
   }
   await expect(box).toBeVisible()
-  await expect(suggestion).toHaveCount(0)
+  await expect(suggestion).toBeVisible()
   const check = await open()
-  await expect(check).not.toBeChecked()
+  await expect(check).toBeChecked()
+  await check.uncheck()
+  await expect(suggestion).toHaveCount(0)
   await check.check()
   await page.keyboard.press('Escape')
   await expect(suggestion).toBeVisible()

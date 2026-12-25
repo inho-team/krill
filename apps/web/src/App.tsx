@@ -1047,6 +1047,8 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                   const items = tab
                     ? tabMenuItems(store, tab, t, tab.kind === 'terminal' ? shownPane(tab) : undefined)
                     : []
+                  if (tab?.kind === 'file' && tab.preview && usage.settings.editorPreviewTabsEnabled)
+                    items.unshift({ label: t('tabs.keepFile'), run: () => store.keepFile(id) })
                   if (tab?.kind === 'terminal') {
                     if (tab.panes.length > 1)
                       items.unshift(

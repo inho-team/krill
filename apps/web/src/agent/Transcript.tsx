@@ -52,9 +52,7 @@ export function Transcript({ scroller, log, items, stick, mobile, children, repl
           role="log"
           style={{
             maxWidth: { comfortable: 768, wide: 1024, full: 'none' }[settings.nativeChatWidth],
-            lineHeight: settings.nativeChatLineHeight,
-            ...chatFontOf(settings, mobile),
-
+            ...chatFontOf(settings),
             margin: '0 auto',
             padding: mobile ? 16 : '40px 21px 32px',
             boxSizing: 'border-box',

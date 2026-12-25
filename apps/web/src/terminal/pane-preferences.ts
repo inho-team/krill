@@ -7,14 +7,18 @@ import { attachTerminalMouseWheelMultiplier } from './orca/pane-terminal-mouse-w
 import { stripTerminalSelectionGutter } from './orca/terminal-selection-gutter.js'
 import type { PitterSettings } from '@pitter/protocol'
 import { createRendering } from './rendering.js'
-export function terminalOptions(s: PitterSettings) {
+type Value<T> = Exclude<T, 'default'>
+const pick = <T>(value: T, fallback: Value<T>) => (value === 'default' ? fallback : value) as Value<T>
+
+/** 고르지 않은 값은 화면에 맞춘다. 모바일은 줄을 넓게, 데스크톱은 orca처럼 촘촘하게 쓴다. */
+export function terminalOptions(s: PitterSettings, mobile: boolean, light: boolean) {
   return {
-    lineHeight: s.terminalLineHeight,
-    fontWeight: s.terminalFontWeight,
+    lineHeight: pick(s.terminalLineHeight, mobile ? 1.7 : 1),
+    fontWeight: pick(s.terminalFontWeight, mobile || navigator.platform.startsWith('Win') ? 400 : 500),
     fontWeightBold: s.terminalFontWeightBold,
     drawBoldTextInBrightColors: s.terminalBoldBrightColors,
-    minimumContrastRatio: s.terminalMinimumContrastRatio,
-    scrollSensitivity: s.terminalScrollSensitivity,
+    minimumContrastRatio: pick(s.terminalMinimumContrastRatio, light ? 4.5 : 3),
+    scrollSensitivity: pick(s.terminalScrollSensitivity, mobile ? 1 : 1.15),
     fastScrollSensitivity: s.terminalFastScrollSensitivity,
     scrollOnUserInput: s.terminalScrollOnUserInput,
     macOptionIsMeta: s.terminalMacOptionAsAlt,
@@ -32,6 +36,7 @@ export function usePanePreferences(
   tab: TerminalTab | undefined,
   settings: PitterSettings,
   light: boolean,
+  mobile: boolean,
   font: { fontFamily: string; fontSize: number },
   find: () => void,
   paste: () => void,
@@ -47,9 +52,9 @@ export function usePanePreferences(
     [settings, light],
   )
   const rendering = useRef<ReturnType<typeof createRendering>>(null)
-  const optionsRef = useRef({ font, settings, palette })
+  const optionsRef = useRef({ font, settings, palette, light })
   useEffect(() => {
-    optionsRef.current = { font, settings, palette }
+    optionsRef.current = { font, settings, palette, light }
   })
 
   useEffect(() => {
@@ -57,15 +62,15 @@ export function usePanePreferences(
     const el = ref.current
     if (!term || !el) return
     const focused = document.activeElement === term.textarea
-    const resize =
-      term.options.lineHeight !== settings.terminalLineHeight || term.options.fontWeight !== settings.terminalFontWeight
-    term.options = { ...terminalOptions(settings), cursorBlink: settings.cursorBlink && focused }
+    const next = terminalOptions(settings, mobile, light)
+    const resize = term.options.lineHeight !== next.lineHeight || term.options.fontWeight !== next.fontWeight
+    term.options = { ...next, cursorBlink: settings.cursorBlink && focused }
     el.style.opacity = String(
       (focused ? settings.terminalActivePaneOpacity : settings.terminalInactivePaneOpacity) / 100,
     )
     if (!settings.terminalMouseHideWhileTyping) delete el.dataset.hidePointer
     if (resize) el.dispatchEvent(new Event('krill-refit'))
-  }, [settings, hostId, terminalId, store, ref, termRef])
+  }, [settings, mobile, light, hostId, terminalId, store, ref, termRef])
   const { terminalLigatures, terminalGpuAcceleration, terminalInlineImages } = settings
   useEffect(() => {
     rendering.current?.update(

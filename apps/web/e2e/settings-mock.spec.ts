@@ -156,7 +156,7 @@ test('하위 옵션으로 이동해 열린 터미널의 표시를 바꾸고 한 
     .filter({ hasText: 'Typography' })
     .getByRole('button', { name: 'Reset group' })
     .click()
-  await expect(dialog.getByLabel('Line height')).toHaveValue('1.7')
+  await expect(dialog.getByLabel('Line height')).toHaveValue('default')
   await expect(dialog.getByLabel('Scroll sensitivity', { exact: true })).toHaveValue('2')
 })
 

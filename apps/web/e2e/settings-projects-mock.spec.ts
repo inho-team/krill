@@ -25,7 +25,7 @@ test('터미널 테마 31개와 기본 색상을 제공하고 밝은 모드 전�
     .filter({ hasText: 'Terminal colors' })
     .getByRole('button', { name: 'Reset group' })
     .click()
-  await expect(rows).toHaveCSS('color', 'rgb(42, 44, 49)')
+  await expect(rows).toHaveCSS('color', 'rgb(46, 52, 52)')
 })
 
 test('기기 기본 규칙과 프로젝트 예외를 구분하고 실행 기록과 프로필을 표시한다', async ({ page }) => {

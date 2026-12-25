@@ -1,4 +1,4 @@
-import { useWebLink } from '../browser/LinkProvider.js'
+import { useWebLink } from '../browser/link-context.js'
 import { PaneStatus, surfaceStyle } from './PaneActions.js'
 import { PaneActions, selectOrCopy, type PaneKey, useSearchKeys, baseFont } from './PaneActions.js'
 import { usePanePreferences, terminalOptions, attachPreferences } from './pane-preferences.js'
@@ -137,6 +137,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     tab,
     settings,
     light,
+    !!mobile,
     font,
     () => {
       setSearchOpen(true)
@@ -171,7 +172,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     const term = new Terminal({
       fontFamily: fontRef.current.fontFamily,
       fontSize: fontRef.current.fontSize,
-      ...terminalOptions(optionsRef.current.settings),
+      ...terminalOptions(optionsRef.current.settings, !!mobile, optionsRef.current.light),
       cursorBlink: optionsRef.current.settings.cursorBlink,
       cursorInactiveStyle: 'outline',
       showCursorImmediately: true,

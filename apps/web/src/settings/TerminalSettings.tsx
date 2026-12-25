@@ -3,6 +3,8 @@ import { useState } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { usePitterSettings } from './SettingsProvider.js'
 import { FONTS, terminalFontOf } from './appearance.js'
+import { useMobileLayout } from '../mobile/layout.js'
+import { terminalOptions } from '../terminal/pane-preferences.js'
 import { card, select, Row, Segment } from './SettingsControls.js'
 const historyPresets = [1000, 5000, 10000, 20000, 25000, 50000]
 function HistorySettings({ rows }: { rows: number }) {
@@ -103,7 +105,8 @@ function WordSeparators({ value }: { value: string }) {
 }
 export function TerminalSettings() {
   const { t } = useI18n()
-  const { settings, patch } = usePitterSettings()
+  const { settings, light, patch } = usePitterSettings()
+  const { fontWeight, lineHeight } = terminalOptions(settings, useMobileLayout(), light)
   return (
     <>
       <div
@@ -112,8 +115,8 @@ export function TerminalSettings() {
         aria-label={t('settings.preview')}
         style={{
           ...terminalFontOf(settings),
-          fontWeight: settings.terminalFontWeight,
-          lineHeight: settings.terminalLineHeight,
+          fontWeight,
+          lineHeight,
           flex: 'none',
         }}
       >

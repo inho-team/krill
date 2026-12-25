@@ -13,6 +13,7 @@ import {
   ShellChoice,
   HostPreferenceChange,
   DEFAULT_SETTINGS,
+  LOCAL_PREFERENCES,
   mergeSettings,
   SettingsPatch,
   type ApiError,
@@ -40,11 +41,17 @@ export function mountSettingsRoutes(
   hosts: HostsService,
   store: SettingsStore,
   suggestions?: (enabled: boolean) => void,
+  phoneClient = false,
 ): void {
   app.get('/api/v1/settings', (c) => c.json(readSettings(store)))
   app.patch('/api/v1/settings', async (c) => {
     const body = SettingsPatch.safeParse(await c.req.json().catch(() => null))
     if (!body.success) return c.json({ code: 'bad_request', message: '설정 형식이 맞지 않다.' } satisfies ApiError, 400)
+    if (phoneClient && LOCAL_PREFERENCES.some((k) => k in body.data))
+      return c.json(
+        { code: 'bad_request', message: '이 설정은 맥의 Pitter에서만 바꿀 수 있다.' } satisfies ApiError,
+        400,
+      )
     const next = mergeSettings(readSettings(store), body.data)
     store.setSetting(KEY, next)
     if (body.data.nativeChatPromptSuggestions !== undefined) suggestions?.(next.nativeChatPromptSuggestions)

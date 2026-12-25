@@ -311,7 +311,7 @@ test('합자와 인라인 이미지 및 GPU 설정을 세션을 유지한 채 �
   const gpu = d.getByLabel('GPU 가속', { exact: true })
   await gpu.evaluate((e) => e.scrollIntoView({ block: 'center' }))
   await d.screenshot({ path: 'test-results/settings-ko-terminalRendering.png' })
-  await gpu.selectOption('off')
+  await expect(gpu).toHaveValue('off')
   await expect(pane).toHaveAttribute('data-renderer', 'dom')
   await d.getByLabel('터미널 합자').selectOption('on')
   await expect(surface).toHaveCSS('font-variant-ligatures', 'normal')
