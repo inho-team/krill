@@ -58,7 +58,31 @@ try {
   for (const e of error.errors ?? []) unresolved.push(`${e.location?.file ?? '?'}: ${e.text}`)
 }
 
-// 채팅 그림 틀과 MCP 서버 목록은 브라우저에서 쓰므로 외부 의존성을 허용하지 않는다.
+// 플러그인 카탈로그의 스키마는 클라이언트에 설치된 zod만 사용한다.
+try {
+  const preview = await build({
+    entryPoints: [root + 'src/plugin-catalog.orca.ts'],
+    bundle: true,
+    platform: 'browser',
+    format: 'esm',
+    target: 'es2022',
+    write: false,
+    metafile: true,
+    packages: 'external',
+    logLevel: 'silent',
+  })
+  for (const output of Object.values(preview.metafile.outputs)) {
+    if (output.imports.some((i) => i.path !== 'zod')) throw Error('카탈로그의 외부 의존성을 확인하세요.')
+  }
+  const file = root + 'out/plugin-catalog.mjs'
+  const content = preview.outputFiles[0].contents
+  if (!existsSync(file) || !readFileSync(file).equals(content)) writeFileSync(file, content)
+} catch (error) {
+  if (!error.errors?.length) throw error
+  for (const e of error.errors) unresolved.push(e.text)
+}
+
+// 다른 브라우저 묶음은 외부 의존성을 허용하지 않는다.
 try {
   const browser = await build({
     write: false,

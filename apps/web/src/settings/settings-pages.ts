@@ -95,6 +95,8 @@ export const pages = {
       'pluginDev',
       'pluginInstall',
       'pluginCatalog',
+      'pluginBrowse',
+      'pluginBranch',
       'pluginReview',
       'pluginSystem',
       'pluginLogs',

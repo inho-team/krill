@@ -34,7 +34,14 @@ export const pluginChanges = [
     ...target,
     action: z.enum(['update', 'remove', 'restart', 'logs', 'review', 'decline', 'unload']),
   }),
-  z.strictObject({ kind: z.literal('pluginCatalogAdd'), input: git }),
+  z.strictObject({
+    kind: z.literal('pluginCatalogAdd'),
+    input: git,
+    ref: text
+      .max(256)
+      .regex(/^(?![-/])(?!.*(?:\.\.|@\{|\/\/|\.lock(?:\/|$)))[^\s~^:?*[\\]+(?<![./])$/u)
+      .optional(),
+  }),
   z.strictObject({ kind: z.literal('pluginCatalogRemove'), id }),
   z.strictObject({ kind: z.literal('pluginCancel'), token: z.uuid() }),
   z.strictObject({ kind: z.literal('pluginApprove'), token: z.uuid() }),
@@ -43,7 +50,16 @@ export type PluginEdit = z.infer<(typeof pluginChanges)[number]>
 export type PluginPage = {
   page: 'plugins'
   enabled: boolean | null
-  catalogs: { id: string; name: string | null; url: string; ref: string; official: boolean; stale: boolean }[]
+  catalogs: {
+    id: string
+    name: string | null
+    url: string
+    ref: string
+    official: boolean
+    stale: boolean
+    owner?: string | null | undefined
+    fetchedAt?: number | null | undefined
+  }[]
   items: {
     id: string
     name: string

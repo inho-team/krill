@@ -6,6 +6,7 @@
     ".": "./src/index.ts",
     "./dictation": "./src/dictation.ts",
     "./agent-names": "./src/agent-names.ts",
+    "./plugin-catalog": "./src/plugin-catalog.ts",
     "./mcp-catalog": "./src/mcp-catalog.ts",
     "./visual-frame": "./src/visual-frame.ts"
   },

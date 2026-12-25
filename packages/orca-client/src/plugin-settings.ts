@@ -32,7 +32,18 @@ const installedSchema = z.array(
     source: z.object({ kind: s }).optional(),
   }),
 )
-const catalogs = z.array(z.object({ id: s, name: nullable, url: s, ref: s, official: b, stale: b }))
+const catalogs = z.array(
+  z.object({
+    id: s,
+    name: nullable,
+    url: s,
+    ref: s,
+    official: b,
+    stale: b,
+    owner: nullable.optional(),
+    fetchedAt: z.number().nonnegative().max(8.64e15).nullish(),
+  }),
+)
 const rights = (caps: z.infer<typeof capabilities>) => caps.map((c) => c.kind + ' · ' + c.description)
 function item(p: z.infer<typeof installedSchema>[number]): PluginPage['items'][number] {
   const managed = !!(p.requiredByTeam || p.managedByTeams?.length || p.blockedByKillList)
@@ -139,6 +150,7 @@ function check(condition: unknown): asserts condition {
 function describe(edit: Request, data: unknown) {
   if (edit.kind === 'pluginCatalogAdd') {
     const r = catalogReview.parse(data)
+    if (edit.ref) check(edit.ref === r.catalog.ref)
     return {
       title: r.catalog.url + ' · ' + r.catalog.ref,
       why: r.why,
@@ -152,7 +164,10 @@ function describe(edit: Request, data: unknown) {
       check(edit.action === 'load' && r.action === 'dev-load' && r.isDev)
     } else if (edit.kind === 'pluginInstall') {
       check(r.action === 'install' && r.source?.kind === edit.source.kind)
-      if (edit.source.kind === 'catalog') check(r.pluginKey === edit.source.pluginKey)
+      if (edit.source.kind === 'catalog') {
+        check(r.pluginKey === edit.source.pluginKey)
+        if (edit.source.catalog) check(r.source.catalog?.id === edit.source.catalog)
+      }
     } else {
       check(
         ((edit.kind === 'plugin' && edit.enabled) ||
@@ -216,6 +231,10 @@ export async function changePlugin(conn: OrcaConnection, input: PluginEdit): Pro
 function pluginApproval(fingerprint?: string) {
   return fingerprint ? { approvalFingerprint: fingerprint } : {}
 }
+function catalogInput(e: Extract<Request, { kind: 'pluginCatalogAdd' }>) {
+  check(orca.parsePluginGitInstallInput(e.input).ok)
+  return { input: e.input, ...(e.ref ? { ref: e.ref } : {}) }
+}
 async function apply(conn: OrcaConnection, e: Request, fingerprint?: string): Promise<PluginPage> {
   const approval = pluginApproval(fingerprint)
   let method: string, params: unknown
@@ -232,9 +251,8 @@ async function apply(conn: OrcaConnection, e: Request, fingerprint?: string): Pr
       method = 'plugins.refresh'
       break
     case 'pluginCatalogAdd':
-      check(orca.parsePluginGitInstallInput(e.input).ok)
       method = 'plugins.catalogAdd'
-      params = { input: e.input, ...approval }
+      params = { ...catalogInput(e), ...approval }
       break
     case 'pluginCatalogRemove':
       check((await pluginPage(conn)).catalogs.some((c) => c.id === e.id && !c.official))

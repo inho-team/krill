@@ -141,7 +141,9 @@ export function SettingsNav({
     }
     if (q && (id === 'plugins' || id === 'dictation')) {
       const direct =
-        id === 'plugins' ? (['pluginDev'] as const) : (['voiceTest', 'terminalConfirmBeforeInsert'] as const)
+        id === 'plugins'
+          ? (['pluginDev', 'pluginBrowse'] as const)
+          : (['voiceTest', 'terminalConfirmBeforeInsert'] as const)
       for (const key of direct) {
         const label = t(`settings.${key}`)
         const alias = key === 'pluginDev' ? 'devPluginPaths plugins.devLoad plugins.devUnload' : key

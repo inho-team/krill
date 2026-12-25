@@ -1,3 +1,4 @@
+import { PluginCatalogBrowser } from './PluginCatalogBrowser.js'
 import { ToolChange, type PluginEdit, type PluginPage } from '@pitter/protocol'
 import { useState, type ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
@@ -21,6 +22,7 @@ export function PluginPanel({
   const [query, search] = useState('')
   const [source, choose] = useState('catalog')
   const [catalog, pick] = useState('')
+  const [ref, setRef] = useState('')
   const [input, write] = useState('')
   const [path, setPath] = useState('')
   const [install, open] = useState(false)
@@ -65,6 +67,7 @@ export function PluginPanel({
     }
     if (e.kind === 'pluginInstall' || e.kind === 'pluginCatalogAdd') {
       open(false)
+      setRef('')
       write('')
       search('')
     }
@@ -86,6 +89,7 @@ export function PluginPanel({
           value={source}
           onChange={(e) => {
             choose(e.target.value)
+            setRef('')
             write('')
             fail(false)
           }}
@@ -118,6 +122,7 @@ export function PluginPanel({
               : 'settings.pluginGit',
         )}
         <input
+          autoFocus
           autoComplete="off"
           value={input}
           placeholder={
@@ -129,6 +134,20 @@ export function PluginPanel({
           }}
         />
       </label>
+      {source === 'add' && (
+        <label>
+          {t('settings.pluginBranch')}
+          <input
+            autoComplete="off"
+            value={ref}
+            placeholder="main"
+            onChange={(e) => {
+              setRef(e.target.value)
+              fail(false)
+            }}
+          />
+        </label>
+      )}
       {invalid && <div role="alert">{t('settings.pluginInvalid')}</div>}
       <div className="cleanup-actions">
         <button
@@ -141,7 +160,11 @@ export function PluginPanel({
           {t('settings.quickCancel')}
         </button>
         {source === 'add'
-          ? button(t('settings.pluginAdd'), { kind: 'pluginCatalogAdd', input }, input)
+          ? button(
+              t('settings.pluginAdd'),
+              { kind: 'pluginCatalogAdd', input, ...(ref.trim() ? { ref: ref.trim() } : {}) },
+              [input, ref.trim()].filter(Boolean).join(' · '),
+            )
           : button(
               t('settings.pluginInstall'),
               { kind: 'pluginInstall', source: formSource },
@@ -166,6 +189,7 @@ export function PluginPanel({
               onClick={() => {
                 fail(false)
                 choose('catalog')
+                write('')
                 pick('')
                 open(true)
               }}
@@ -221,14 +245,36 @@ export function PluginPanel({
           <strong>{t('settings.pluginCatalog')}</strong>
           <div className="prefs-list">
             {page.catalogs.map((c) => (
-              <div key={c.id} className="quick-row tool-row">
+              <div key={JSON.stringify([c.id, c.ref, c.url])} className="quick-row tool-row">
                 <div>
                   <strong>{c.name ?? c.id}</strong>
                   <small>
-                    {[c.url, c.ref, c.official && t('settings.pluginOfficial'), c.stale && t('settings.pluginOld')]
+                    {[
+                      c.url,
+                      c.ref,
+                      c.owner,
+                      c.official && t('settings.pluginOfficial'),
+                      c.stale && t('settings.pluginOld'),
+                    ]
                       .filter(Boolean)
                       .join(' · ')}
                   </small>
+                  <PluginCatalogBrowser
+                    refresh={button(
+                      t('settings.pluginSync'),
+                      { kind: 'pluginCatalogAdd', input: c.url, ref: c.ref },
+                      c.url + ' · ' + c.ref,
+                    )}
+                    catalog={c}
+                    items={page.items}
+                    onSelect={(id) => {
+                      pick(c.id)
+                      choose('catalog')
+                      write(id)
+                      fail(false)
+                      open(true)
+                    }}
+                  />
                 </div>
                 {!c.official && (
                   <div className="cleanup-actions">
@@ -241,6 +287,8 @@ export function PluginPanel({
           <div className="cleanup-actions">
             <button
               onClick={() => {
+                write('')
+                setRef('')
                 choose('add')
                 open(true)
               }}

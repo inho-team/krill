@@ -1265,3 +1265,41 @@
   color: var(--accent);
   font-size: 12px;
 }
+.plugin-browse {
+  margin-top: 8px;
+  min-width: 0;
+}
+.plugin-browse summary {
+  color: var(--blue);
+  cursor: pointer;
+}
+.plugin-browse[open] > * + * {
+  margin-top: 10px;
+}
+.plugin-browse .cleanup-actions {
+  flex-wrap: wrap;
+}
+.plugin-browse input,
+.plugin-browse select {
+  max-width: 100%;
+  min-width: 0;
+}
+.plugin-browse input[type='file'][hidden] {
+  display: none;
+}
+.plugin-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.plugin-entry > div {
+  flex: 1 1 225px;
+  min-width: 0;
+}
+.plugin-entry small {
+  display: block;
+}

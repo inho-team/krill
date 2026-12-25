@@ -320,3 +320,41 @@ test('개발 폴더 등록 해제는 설치 삭제와 구분하며 버전과 팀
   ])
   expect(rpc.mock.calls.some((c) => c[1] === 'plugins.uninstall')).toBe(false)
 })
+
+test('카탈로그에서 선택한 ID와 다른 출처는 승인할 수 없다', async () => {
+  const edit = {
+    kind: 'pluginInstall',
+    source: { kind: 'catalog', pluginKey: 'demo.preview', catalog: 'selected' },
+  } as const
+  const review = challenge()
+  const data = review.data as { source: Record<string, unknown> }
+  function answer(id: string) {
+    return new OrcaRpcError('plugins.install', 'approval_required', 'review', {
+      ...data,
+      source: { ...data.source, catalog: { id, name: 'Demo', url: 'https://example.org/demo', official: false } },
+    })
+  }
+  rpc.mockRejectedValueOnce(answer('other'))
+  await expect(tools.change(conn, edit)).rejects.toThrow()
+  expect(rpc).toHaveBeenCalledTimes(1)
+  rpc.mockRejectedValueOnce(answer('selected'))
+  responses.push([], [])
+  const result = await tools.change(conn, edit)
+  if (result.page !== 'plugins' || !result.review) throw Error('review')
+  expect(result.review.details).toContain('Demo · selected · https://example.org/demo')
+  expect(rpc.mock.calls[1]?.[2]).toEqual({ source: edit.source })
+})
+test('카탈로그 요청의 브랜치가 바뀌면 승인을 만들지 않는다', async () => {
+  const edit = { kind: 'pluginCatalogAdd', input: 'demo/catalog', ref: 'release/stable' } as const
+  rpc.mockRejectedValueOnce(
+    new OrcaRpcError('plugins.catalogAdd', 'approval_required', 'review', {
+      kind: 'catalog',
+      catalog: { url: 'https://example.org/demo', owner: null, repository: null, ref: 'main' },
+      approvalFingerprint: 'ap1-' + 'a'.repeat(32),
+      grants: ['list'],
+      why: 'trust',
+    }),
+  )
+  await expect(tools.change(conn, edit)).rejects.toThrow()
+  expect(rpc.mock.calls[0]?.[2]).toEqual({ input: 'demo/catalog', ref: 'release/stable' })
+})

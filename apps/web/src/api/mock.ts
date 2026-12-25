@@ -426,7 +426,10 @@ const MOCK_PIN = '123456'
 export function createMockClient(device = false, chat?: MockChat): PitterClient {
   const sshDetails = new Map<string, Map<string, SshDetail>>()
   const catalogs = new Map<string, Record<ToolPage, ToolData>>()
-  const reviews = new Map<string, { token: string; name: string; catalog: boolean; dev?: boolean }>()
+  const reviews = new Map<
+    string,
+    { token: string; name: string; catalog: boolean; ref?: string | undefined; dev?: boolean }
+  >()
   const devPaths = new Map<string, string>()
   function catalog(id: string) {
     if (!catalogs.has(id))
@@ -517,7 +520,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
             {
               id: 'official',
               name: 'Orca',
-              url: 'https://example.org/catalog',
+              url: 'https://github.com/example/catalog.git',
               ref: 'main',
               official: true,
               stale: false,
@@ -1174,6 +1177,14 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
             if (e.kind === 'pluginSystem') p.enabled = e.enabled
             if (e.kind === 'pluginInstall' || e.kind === 'pluginCatalogAdd') {
               const reviewInstall = (): ToolData => {
+                if (e.kind === 'pluginCatalogAdd') {
+                  const existing = p.catalogs.find((c) => c.url === e.input && c.ref === (e.ref ?? 'main'))
+                  if (existing) {
+                    existing.stale = false
+                    existing.fetchedAt = Date.now()
+                    return structuredClone(p)
+                  }
+                }
                 const catalog = e.kind === 'pluginCatalogAdd'
                 const name =
                   e.kind === 'pluginCatalogAdd'
@@ -1184,14 +1195,15 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
                         ? e.source.input
                         : e.source.path
                 const token = crypto.randomUUID()
-                reviews.set(id, { token, name, catalog })
+                const ref = e.kind === 'pluginCatalogAdd' ? e.ref : undefined
+                reviews.set(id, { token, name, catalog, ref })
                 return structuredClone({
                   ...p,
                   review: {
                     token,
                     title: name,
                     why: catalog ? 'Catalog' : 'trusted-worker',
-                    details: catalog ? ['Git · main'] : ['workspace.read', 'commands · Preview'],
+                    details: catalog ? ['Git · ' + (ref ?? 'main')] : ['workspace.read', 'commands · Preview'],
                     stale: false,
                   },
                 })
@@ -1208,7 +1220,14 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
                 return structuredClone(p)
               }
               if (pending.catalog)
-                p.catalogs.push({ id: name, name, url: name, ref: 'main', official: false, stale: false })
+                p.catalogs.push({
+                  id: name,
+                  name,
+                  url: name,
+                  ref: pending.ref ?? 'main',
+                  official: false,
+                  stale: false,
+                })
               else
                 p.items.push({
                   id: name,
