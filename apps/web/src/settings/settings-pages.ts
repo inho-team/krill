@@ -267,6 +267,7 @@ export const pages = {
     icon: MicIcon,
     items: [
       'voiceMode',
+      'voiceCompare',
       'voiceEnabled',
       'voiceTest',
       'voiceMic',

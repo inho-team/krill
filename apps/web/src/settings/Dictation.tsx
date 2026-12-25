@@ -2,7 +2,7 @@ import { MicrophoneTest } from './MicrophoneTest.js'
 import { VoiceVocabulary } from './VoiceVocabulary.js'
 import { inputPreferences, saveInput, intervals, type InputPreferences } from '../voice/input-preferences.js'
 import type { SpeechChange, SpeechChangeResult, SpeechSetup } from '@pitter/protocol'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { VoiceModels } from '../voice/VoiceSetup.js'
 import { useI18n } from '../i18n/index.js'
 import type { PitterClient } from '../api/client.js'
@@ -19,6 +19,7 @@ export function Dictation({
   const { lang, t } = useI18n()
   const [setup, update] = useState<SpeechSetup>()
   const [pending, setPending] = useState(false)
+  const keyInput = useRef<HTMLInputElement>(null)
   const [modelBusy, setModelBusy] = useState(false)
   const [key, setKey] = useState<SpeechChangeResult['key'] | null>()
   const [secret, setSecret] = useState('')
@@ -82,7 +83,6 @@ export function Dictation({
     )
   if (!setup) return <span role="status">{t('hostPrefs.loading')}</span>
   const locked = modelBusy || setup.models.some((m) => m.state === 'downloading')
-  const ready = setup.models.filter((m) => m.where === 'device' && m.state === 'ready')
   return (
     <section className="prefs-list quick-editor voice-options">
       <fieldset disabled={pending}>
@@ -124,30 +124,19 @@ export function Dictation({
             onChange={update}
             onError={fail}
             onBusy={setModelBusy}
+            configureKey={key && !key.configured ? () => keyInput.current?.focus() : undefined}
+            onRemove={(m) => {
+              const selected = m.id === setup.modelId
+              if (
+                window.confirm(
+                  t('settings.voiceDelete', { name: m.label }) + (selected ? ' ' + t('settings.voiceActive') : ''),
+                )
+              )
+                void change({ op: 'delete', modelId: m.id, selected })
+            }}
           />
         </div>
         <fieldset disabled={locked}>
-          {ready.length > 0 && (
-            <div className="cleanup-actions">
-              {ready.map((m) => (
-                <button
-                  key={m.id}
-                  onClick={() => {
-                    const selected = m.id === setup.modelId
-                    if (
-                      window.confirm(
-                        t('settings.voiceDelete', { name: m.label }) +
-                          (selected ? ' ' + t('settings.voiceActive') : ''),
-                      )
-                    )
-                      void change({ op: 'delete', modelId: m.id, selected })
-                  }}
-                >
-                  {t('settings.voiceRemove', { name: m.label })}
-                </button>
-              ))}
-            </div>
-          )}
           <AudioInput setup={setup} speech={speech} id={id} />
           {key === null ? (
             <small>{t('settings.voiceUnavailable')}</small>
@@ -157,6 +146,7 @@ export function Dictation({
                 <label data-setting="voiceKey">
                   {t('settings.voiceKey')}
                   <input
+                    ref={keyInput}
                     type="password"
                     autoComplete="new-password"
                     maxLength={1024}

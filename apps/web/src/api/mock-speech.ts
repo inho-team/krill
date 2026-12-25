@@ -27,17 +27,31 @@ function forHost(): PitterClient['speech'] {
     silence: 60,
     removeFillerWords: true,
     models: [
-      { id: 'cloud', label: 'OpenAI', where: 'cloud', recommended: false, state: 'none' },
+      { id: 'openai-gpt-transcribe', label: 'OpenAI', where: 'cloud', recommended: false, state: 'none' },
       {
-        id: 'parakeet',
+        id: 'parakeet-tdt-0.6b-v3-int8',
         label: 'Parakeet TDT v3',
         where: 'device',
         sizeBytes: 487e6,
         recommended: false,
         state: 'none',
       },
-      { id: 'sense', label: 'SenseVoice', where: 'device', sizeBytes: 239e6, recommended: true, state: 'none' },
-      { id: 'whisper', label: 'Whisper Tiny', where: 'device', sizeBytes: 104e6, recommended: false, state: 'ready' },
+      {
+        id: 'sense-voice-zh-en-ja-ko-yue',
+        label: 'SenseVoice',
+        where: 'device',
+        sizeBytes: 239e6,
+        recommended: true,
+        state: 'none',
+      },
+      {
+        id: 'whisper-tiny',
+        label: 'Whisper Tiny',
+        where: 'device',
+        sizeBytes: 104e6,
+        recommended: false,
+        state: 'ready',
+      },
     ],
   }
   const update = (id: string, p: Partial<SpeechSetup['models'][number]>) => {
@@ -59,8 +73,8 @@ function forHost(): PitterClient['speech'] {
       } else {
         if (e.op !== 'keyStatus') {
           configured = e.op === 'keySet'
-          update('cloud', { state: configured ? 'ready' : 'none' })
-          if (!configured && state.modelId === 'cloud') state.enabled = false
+          update('openai-gpt-transcribe', { state: configured ? 'ready' : 'none' })
+          if (!configured && state.modelId === 'openai-gpt-transcribe') state.enabled = false
         }
         return { key: { configured, protection: configured ? 'sealed' : null } }
       }

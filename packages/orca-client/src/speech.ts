@@ -55,6 +55,7 @@ function mapSetup(r: z.infer<typeof Setup>): SpeechSetup {
       where: m.provider === 'local' ? 'device' : 'cloud',
       ...(m.sizeBytes ? { sizeBytes: m.sizeBytes } : {}),
       recommended: m.recommended === true,
+      ...(m.status === 'extracting' ? { unpacking: true as const } : {}),
       state: STATES[m.status],
       ...(typeof m.progress === 'number' ? { progress: m.progress } : {}),
     })),

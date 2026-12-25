@@ -43,3 +43,23 @@ export function spellingPass(personal: ProjectTerms, host: ProjectTerms, languag
   )
   return apply ?? ((text: string) => text)
 }
+
+export type SpeechRating =
+  | { kind: 'unsupported' | 'unmeasured' }
+  | {
+      kind: 'rated'
+      tier: 1 | 2 | 3 | 4 | 5
+      errorRate: {
+        percent: number
+        metric: 'cer' | 'wer'
+        test: 'librispeech' | 'fleurs'
+        clips: number
+        measuredOn: string
+      }
+    }
+
+export const comparisonLanguages: readonly string[] = bundle.comparisonLanguages
+export const compareSpeechModel: (
+  id: string,
+  language: string,
+) => { streaming: boolean; quality: SpeechRating } | undefined = bundle.compareSpeechModel

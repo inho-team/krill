@@ -283,8 +283,8 @@ test('dictation uses a downloaded model on the selected device', async ({ page }
   await page.goto('/?mock=1&lang=en')
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Voice dictation' }).click()
-  const model = page.locator('[data-speech-model=whisper]')
-  await model.getByRole('button').click()
+  const model = page.locator('[data-speech-model=whisper-tiny]')
+  await model.getByRole('button', { name: 'Whisper Tiny Use this model' }).click()
   await expect(model.getByRole('status')).toHaveText('In use')
 })
 test('project changes require selection and survive reopening', async ({ page }) => {

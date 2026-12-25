@@ -1227,3 +1227,41 @@
 .mic-test output {
   overflow-wrap: anywhere;
 }
+.voice-catalog {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.voice-filters,
+.voice-model-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+.voice-options .voice-filters label {
+  flex: 1 1 150px;
+  padding: 0;
+}
+.voice-options .voice-filters select {
+  width: 100%;
+  max-width: 100%;
+}
+.voice-model-row {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  overflow-wrap: anywhere;
+}
+.voice-model-row > div:first-child {
+  flex: 1 1 270px;
+}
+.voice-model-row small {
+  display: block;
+  margin-top: 3px;
+}
+.voice-recommended {
+  margin-inline-start: 8px;
+  color: var(--accent);
+  font-size: 12px;
+}

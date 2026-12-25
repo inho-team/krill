@@ -46,7 +46,16 @@ test('받아쓰기 준비 상태를 화면 모양으로 바꾼다', async () => 
     mode: 'auto',
     enabled: false,
     models: [
-      { id: 'm', label: 'M', where: 'device', sizeBytes: 10, recommended: true, state: 'downloading', progress: 1 },
+      {
+        id: 'm',
+        label: 'M',
+        where: 'device',
+        sizeBytes: 10,
+        recommended: true,
+        state: 'downloading',
+        unpacking: true,
+        progress: 1,
+      },
       { id: 'c', label: 'M', where: 'cloud', recommended: false, state: 'ready' },
     ],
   })

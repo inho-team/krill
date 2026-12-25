@@ -23,6 +23,7 @@ export type SpeechModel = {
   sizeBytes?: number
   recommended: boolean
   state: 'none' | 'downloading' | 'ready' | 'failed'
+  unpacking?: true
   /** 내려받은 비율(0~1). */
   progress?: number
 }
