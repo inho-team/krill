@@ -1,12 +1,10 @@
 .kr .fork-dialog {
-  --surface: rgb(23 23 23 / 96%);
-  --primary: #e5e5e5;
-  --on-primary: #171717;
+  --surface: var(--deep);
+  --primary: var(--text);
+  --on-primary: var(--deep);
   --outline: rgb(255 255 255 / 14%);
   --fill: rgb(38 38 38 / 20%);
-  --text: #f0f0f0;
-  --muted: #acacac;
-  --stroke: rgb(255 255 255 / 7%);
+  --stroke: var(--deep-line);
   width: min(520px, 100vw - 32px);
   max-height: 90dvh;
   overflow: auto;
@@ -25,17 +23,11 @@
     sans-serif;
 }
 .light .kr .fork-dialog {
-  --surface: rgb(255 255 255 / 96%);
-  --primary: #171717;
-  --on-primary: #fafafa;
   --outline: rgb(0 0 0 / 14%);
   --fill: rgb(245 245 245 / 20%);
   box-shadow:
     0 20px 60px rgb(0 0 0 / 28%),
     inset 0 1px 0 rgb(255 255 255 / 8%);
-  --text: #0a0a0a;
-  --muted: #696969;
-  --stroke: #e5e5e5;
 }
 .fork-dialog::backdrop {
   background: rgb(0 0 0 / 55%);
@@ -203,7 +195,7 @@
   margin: 0;
   padding: 0;
   width: min(34rem, 100vw - 16px);
-  background: #171717;
+  background: var(--deep);
   color: var(--text);
   border-radius: 12px;
   border: 1px solid var(--outline);
@@ -266,9 +258,6 @@
 .handoff-columns p {
   font-size: 12px;
   margin: 6px 8px;
-}
-.light .kr .handoff-picker {
-  background: #fff;
 }
 .handoff-surfaces {
   display: flex;

@@ -20,8 +20,8 @@ test('manifest has the install values and icons', () => {
     display: 'standalone',
     start_url: '/',
     scope: '/',
-    theme_color: '#272727',
-    background_color: '#272727',
+    theme_color: '#111827',
+    background_color: '#111827',
   })
   expect(m.icons).toHaveLength(3)
   expect(m.icons.filter((i: { purpose?: string }) => i.purpose === 'maskable')).toHaveLength(1)
@@ -39,7 +39,7 @@ test('index.html links manifest, apple icon and safe-area viewport', () => {
   expect(html).toContain('viewport-fit=cover')
   expect(html).toContain('name="apple-mobile-web-app-capable" content="yes"')
   expect(html).toContain('name="apple-mobile-web-app-status-bar-style" content="black-translucent"')
-  expect(html).toContain('name="theme-color" content="#272727"')
+  expect(html).toContain('name="theme-color" content="#111827"')
 })
 
 test('화면 안의 틀은 다른 주소로 가지 못한다(채팅 그림)', () => {

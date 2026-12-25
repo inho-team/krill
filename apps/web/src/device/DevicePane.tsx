@@ -544,7 +544,7 @@ function ToolButton(p: {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        color: p.danger ? '#F2685E' : 'var(--text3)',
+        color: p.danger ? 'var(--redtext)' : 'var(--text3)',
         background: p.pressed ? 'var(--line)' : 'transparent',
         opacity: p.disabled ? 0.4 : 1,
         cursor: p.disabled ? 'default' : 'pointer',

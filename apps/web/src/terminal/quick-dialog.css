@@ -15,10 +15,8 @@
   font-size: 11px;
 }
 .kr .quick-dialog {
-  --base: #171717;
-  --field: #212121;
-  --text: #f0f0f0;
-  --muted: #acacac;
+  --base: var(--deep);
+  --field: var(--deep-raised);
   background: var(--base);
   color: var(--text);
   padding: 0;
@@ -31,12 +29,6 @@
     400 14px/20px 'Geist Variable',
     system-ui,
     sans-serif;
-}
-.light .kr .quick-dialog {
-  --base: white;
-  --field: #f6f6f6;
-  --text: #101010;
-  --muted: #666;
 }
 .quick-dialog::backdrop {
   background: rgb(0 0 0 / 48%);

@@ -180,7 +180,7 @@ export function Canvas(p: Props) {
                 fontWeight: 600,
                 background: 'var(--bg)',
                 border: `1px solid ${back ? '#F2685E' : 'var(--line2)'}`,
-                color: back ? '#F2685E' : 'var(--green)',
+                color: back ? 'var(--redtext)' : 'var(--green)',
                 pointerEvents: 'none',
               }}
             >

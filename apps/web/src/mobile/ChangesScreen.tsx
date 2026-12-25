@@ -144,7 +144,7 @@ function ChangesBody({
                   <button
                     disabled={busy}
                     onClick={() => void run({ op: 'push' })}
-                    style={{ ...button, background: 'var(--accent)', color: '#1A1408', fontWeight: 600 }}
+                    style={{ ...button, background: 'var(--accent-fill)', color: 'var(--accent-on)', fontWeight: 600 }}
                   >
                     {t('git.push', { n: status.ahead })}
                   </button>
@@ -247,8 +247,8 @@ function ChangesBody({
                       flex: 1,
                       height: 46,
                       borderRadius: 10,
-                      background: 'var(--accent)',
-                      color: '#1A1408',
+                      background: 'var(--accent-fill)',
+                      color: 'var(--accent-on)',
                       fontWeight: 600,
                     }}
                   >

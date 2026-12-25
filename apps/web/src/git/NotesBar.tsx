@@ -53,8 +53,8 @@ export function NotesBar(p: {
             height,
             padding: '0 12px',
             borderRadius: 6,
-            background: 'var(--accent)',
-            color: '#1A1408',
+            background: 'var(--accent-fill)',
+            color: 'var(--accent-on)',
             fontWeight: 600,
             fontSize: 12.5,
           }}

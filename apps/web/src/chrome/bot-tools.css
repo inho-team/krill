@@ -47,8 +47,8 @@
   white-space: nowrap;
 }
 .bot-tool-state.pending {
-  background: var(--tagpurple);
-  color: var(--purple);
+  background: var(--pick);
+  color: var(--brand-ink);
 }
 .bot-tool-body {
   display: grid;
@@ -71,13 +71,13 @@
   font-size: 12px;
 }
 .kr .bot-tool-versions button[aria-pressed='true'] {
-  border-color: var(--purple);
-  color: var(--purple);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 .kr .bot-tool-actions button.primary {
-  background: var(--purple);
-  border-color: var(--purple);
-  color: #fff;
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--accent-on);
 }
 .kr .bot-tool-actions button:disabled {
   opacity: 0.5;
@@ -113,7 +113,7 @@
 .bot-tool-body summary i {
   font-style: normal;
   margin-left: 6px;
-  color: var(--purple);
+  color: var(--accent);
 }
 .bot-tool-body pre {
   margin: 4px 0 0;
@@ -145,6 +145,6 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--purple);
+  background: var(--accent);
   flex: none;
 }

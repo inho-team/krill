@@ -1,7 +1,5 @@
 .terminal-menu {
-  --menu: #171717;
-  --text: #f0f0f0;
-  --muted: #acacac;
+  --menu: var(--deep);
   --redtext: #ff6568;
   --menu-border: rgb(255 255 255 / 9%);
   --menu-separator: rgb(255 255 255 / 10%);
@@ -27,9 +25,6 @@
   user-select: none;
 }
 .light .terminal-menu {
-  --menu: #fff;
-  --text: #0a0a0a;
-  --muted: #696969;
   --redtext: color-mix(in srgb, #e40014 78%, black);
   --menu-border: rgb(0 0 0 / 7%);
   --menu-separator: var(--menu-border);

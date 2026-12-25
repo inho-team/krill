@@ -2,18 +2,26 @@ import { sendKeys } from '../agent/send-shortcut.js'
 import { MenuEditor } from './MenuEditor.js'
 import { RemotePanel, RestorePicker } from '../chrome/RemotePanel.js'
 import { ShortcutEditor } from './ShortcutEditor.js'
-import { DEFAULT_SETTINGS, ACCENTS, type HostSummary, type PitterSettings, type RemoteStatus } from '@pitter/protocol'
+import {
+  ACCENTS,
+  DEFAULT_SETTINGS,
+  SKIN_COLORS,
+  type HostSummary,
+  type PitterSettings,
+  type RemoteStatus,
+} from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import type { PitterClient } from '../api/client.js'
 import { useI18n, type Lang } from '../i18n/index.js'
 import { useCoarsePointer } from '../mobile/layout.js'
+import { SkinPicker } from './SkinPicker.js'
 import { UsageCard } from './UsageBars.js'
 import { usePitterSettings } from './SettingsProvider.js'
 import { card, select, Row, Segment, type Props } from './SettingsControls.js'
 export function General({ local, lang, onLang, client }: Props) {
   const { t } = useI18n()
   const dot = useCoarsePointer() ? 32 : 22
-  const { settings, patch } = usePitterSettings()
+  const { settings, light, patch } = usePitterSettings()
   const { keys, alternate, breakLine } = chatKeys(settings)
   return (
     <>
@@ -26,11 +34,13 @@ export function General({ local, lang, onLang, client }: Props) {
             onPick={(theme) => void patch({ theme })}
           />
         </Row>
-        <Row title={t('settings.accent')}>
-          {ACCENTS.map((c) => (
+        <SkinPicker />
+        <Row title={t('settings.accent')} desc={t('settings.accentDesc')}>
+          {(['skin', ...ACCENTS] as const).map((c) => (
             <button
               key={c}
-              aria-label={`Accent ${c}`}
+              aria-label={c === 'skin' ? t('settings.accentSkin') : `Accent ${c}`}
+              title={c === 'skin' ? t('settings.accentSkin') : c}
               aria-pressed={settings.accent === c}
               onClick={() => void patch({ accent: c })}
               style={{
@@ -39,7 +49,8 @@ export function General({ local, lang, onLang, client }: Props) {
                 // 손가락 크기 규칙(44px)이 세로로만 늘리지 않게 한다.
                 minHeight: dot,
                 borderRadius: dot / 2,
-                background: c,
+                marginRight: c === 'skin' ? 8 : 0,
+                background: c === 'skin' ? SKIN_COLORS[settings.skin][light ? 'light' : 'dark'].accentFill : c,
                 outline: settings.accent === c ? '2px solid var(--text)' : 'none',
                 outlineOffset: 2,
               }}

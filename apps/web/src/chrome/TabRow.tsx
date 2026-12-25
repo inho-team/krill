@@ -35,10 +35,10 @@ const tabHost = (tab: Tab) =>
       ? ''
       : tab.hostId
 
-/** 에이전트 탭 점 색: 도움 필요는 빨강, 일하는 중은 강조색, 나머지는 점 없음. */
+/** 에이전트 탭 점 색: 도움 필요는 빨강, 일하는 중은 노랑, 나머지는 점 없음. */
 export function dotColor(status: AgentStatus | undefined): string | undefined {
   if (status === 'attention') return '#F2685E'
-  if (status === 'working') return 'var(--accent)'
+  if (status === 'working') return 'var(--hash)'
   return undefined
 }
 

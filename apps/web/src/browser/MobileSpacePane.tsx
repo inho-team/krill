@@ -248,4 +248,4 @@ function Tool(p: { label: string; disabled?: boolean; pressed?: boolean; onClick
 
 const cut = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const
 const big: CSSProperties = { flex: 'none', height: 44, padding: '0 16px', borderRadius: 10, fontSize: 14 }
-const accent: CSSProperties = { background: 'var(--accent)', color: '#fff', fontWeight: 600 }
+const accent: CSSProperties = { background: 'var(--accent-fill)', color: 'var(--accent-on)', fontWeight: 600 }
