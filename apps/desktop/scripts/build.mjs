@@ -1,8 +1,9 @@
 // main(ESM)과 preload(CJS, sandbox 요구)를 esbuild로 묶는다. 서버·orca 연결기까지 한 파일에 넣는다.
-import { chmodSync, cpSync, rmSync } from 'node:fs'
+import { chmodSync, cpSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { build } from 'esbuild'
 import { bundleApp } from '../../../packages/daemon/scripts/bundle.mjs'
+import { notices } from './notices.mjs'
 import { buildKit } from '../../../packages/scene/scripts/build.mjs'
 
 const common = {
@@ -13,16 +14,11 @@ const common = {
   external: ['electron'],
   logLevel: 'warning',
 }
-await build({
-  ...common,
-  entryPoints: ['src/entry.ts'],
-  outfile: 'out/main.mjs',
-  format: 'esm',
-  // 묶은 CJS 의존성(ws 등)이 require를 쓰므로 ESM 안에 require를 만들어 둔다.
-  banner: {
-    js: "import { createRequire as __pitterDesktopRequire } from 'node:module'; const require = __pitterDesktopRequire(import.meta.url);",
-  },
-})
+// 묶은 CJS 의존성(ws 등)이 require를 쓰므로 ESM 안에 require를 만들어 둔다.
+const banner = {
+  js: "import { createRequire as __pitterDesktopRequire } from 'node:module'; const require = __pitterDesktopRequire(import.meta.url);",
+}
+await build({ ...common, entryPoints: ['src/entry.ts'], outfile: 'out/main.mjs', format: 'esm', banner })
 await build({ ...common, entryPoints: ['src/preload.ts'], outfile: 'out/preload.cjs', format: 'cjs' })
 
 // pitter 명령(설계: krill-cli-tickets). 실행 스크립트·스킬 본문·설치용 안내문을 한 폴더에 모은다.
@@ -42,5 +38,23 @@ for (const f of ['install.sh', 'install.ps1']) cpSync(`${cli}/install/${f}`, `ou
 
 // 연결한 기기의 Pitter 데몬을 업데이트할 때 보낼 파일.
 await bundleApp(resolve('out/daemon'))
+
+// 지식. 자료 읽기는 모르는 PDF와 HTML을 여는 자식 프로세스이고 색인은 작업 스레드라 앱 본체와 따로 묶는다.
+// 읽기 파일 안에 PDFium이 들어간다.
+rmSync('out/knowledge', { recursive: true, force: true })
+const knowledge = await build({
+  ...common,
+  sourcemap: false,
+  metafile: true,
+  entryPoints: {
+    reader: '../../packages/server/src/knowledge/reader/main.ts',
+    'index-worker': '../../packages/server/src/knowledge/index-worker.ts',
+  },
+  outdir: 'out/knowledge',
+  outExtension: { '.js': '.mjs' },
+  format: 'esm',
+  banner,
+})
+writeFileSync('out/knowledge/NOTICE.md', notices(knowledge.metafile))
 // 3D 장면 키트와 내장 장소.
 await buildKit(resolve('out/scene'))

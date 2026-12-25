@@ -11,6 +11,7 @@ import type {
   VideoJob,
 } from '@pitter/protocol'
 import type {
+  SavedAnswer,
   SavedConnection,
   SavedHostKey,
   SavedSecrets,
@@ -63,5 +64,6 @@ export function repositories(db: DatabaseSync) {
     connections: records<SavedConnection>(db, 'connections'),
     connectionSecrets: records<SavedSecrets>(db, 'connection_secrets'),
     connectionHostKeys: records<SavedHostKey>(db, 'connection_host_keys'),
+    knowledgeAnswers: records<SavedAnswer>(db, 'knowledge_answers'),
   }
 }

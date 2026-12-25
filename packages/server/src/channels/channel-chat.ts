@@ -5,7 +5,7 @@ import { join, delimiter } from 'node:path'
 import { ChannelError, type Member } from '@pitter/protocol'
 
 // 대화 기록은 Pitter가 스레드별로 전달한다. CLI에는 프로젝트 경로나 셸 권한을 주지 않는다.
-export async function chat(m: Member, effort: string, prompt: string, signal: AbortSignal) {
+export async function chat(m: Pick<Member, 'engine' | 'model'>, effort: string, prompt: string, signal: AbortSignal) {
   const cwd = await mkdtemp(join(tmpdir(), 'pitter-chat-'))
   try {
     const home = homedir()

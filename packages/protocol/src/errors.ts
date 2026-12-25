@@ -62,6 +62,8 @@ export type ApiErrorCode =
   | 'push_failed'
   /** 영상 엔진이나 준비물(ffmpeg 등)이 이 컴퓨터에 없다. */
   | 'video_unavailable'
+  /** 자료를 읽거나 찾는 부분이 이 앱에 없거나 멈췄다. */
+  | 'knowledge_unavailable'
   /** 기기의 앱 조작을 켤 수 없다. */
   | `computer_${'bad_code' | 'wrong_host' | 'no_control' | 'pair_failed' | 'unreachable'}`
 
