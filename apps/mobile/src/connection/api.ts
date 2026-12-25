@@ -331,13 +331,28 @@ export function logs(doFetch: Fetch, c: Credentials) {
       if (typeof v?.log !== 'string' || !Array.isArray(v.lines)) throw new RequestFailed('refused')
       return v as LogChunk
     },
-    /** 그 컴퓨터의 시뮬레이터와 에뮬레이터. */
-    async devices(hostId: string): Promise<DeviceListResponse> {
-      const v = (await call(doFetch, c.origin, `/api/v1/hosts/${encodeURIComponent(hostId)}/devices`, {
-        token: c.token,
-      })) as Partial<DeviceListResponse>
+  }
+}
+
+/** 그 컴퓨터의 시뮬레이터와 에뮬레이터. */
+export function devices(doFetch: Fetch, c: Credentials, hostId: string) {
+  const base = `/api/v1/hosts/${encodeURIComponent(hostId)}/devices`
+  return {
+    async list(): Promise<DeviceListResponse> {
+      const v = (await call(doFetch, c.origin, base, { token: c.token })) as Partial<DeviceListResponse>
       if (!Array.isArray(v?.devices)) throw new RequestFailed('refused')
       return v as DeviceListResponse
+    },
+    /** 화면 세션을 연다. 꺼진 기기는 켜느라 오래 걸린다. */
+    async open(deviceId: string): Promise<string> {
+      const v = (await call(doFetch, c.origin, `${base}/${encodeURIComponent(deviceId)}/open`, {
+        token: c.token,
+        method: 'POST',
+        body: {},
+        timeoutMs: 90_000,
+      })) as { session?: unknown }
+      if (typeof v?.session !== 'string') throw new RequestFailed('refused')
+      return v.session
     },
   }
 }
