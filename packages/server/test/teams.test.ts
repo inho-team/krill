@@ -1,7 +1,9 @@
 import { composeFirstMessage, DEFAULT_ASSISTANT, type ServerMessage, type TeamsSnapshot } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import WebSocket from 'ws'
+import { TeamsService } from '../src/teams/teams.js'
 import { startTestServer, TOKEN } from './helpers.js'
+import { tempStore } from './temp-store.js'
 
 let close: (() => Promise<void>) | undefined
 afterEach(async () => {
@@ -27,14 +29,14 @@ test('teams and members CRUD keeps memberships consistent', async () => {
   const { req } = await rig()
   expect((await req('GET', '/api/v1/teams')).body).toEqual({
     teams: [],
-    members: [],
+    members: [DEFAULT_ASSISTANT],
     assistantBot: DEFAULT_ASSISTANT,
   })
   const named = await req('PATCH', '/api/v1/assistant', { name: '하루', effort: null })
-  expect(named.body).toMatchObject({ members: [], assistantBot: { name: '하루', engine: 'codex' } })
+  expect(named.body).toMatchObject({ members: [{ name: '하루' }], assistantBot: { name: '하루', engine: 'codex' } })
   expect((await req('PATCH', '/api/v1/assistant', { teamIds: [] })).status).toBe(400)
   expect((await req('POST', '/api/v1/assistant/new', {})).status).toBe(200)
-  expect((await req('DELETE', '/api/v1/members/assistant')).status).toBe(404)
+  expect((await req('DELETE', '/api/v1/members/assistant')).status).toBe(400)
   const a = (await req('POST', '/api/v1/members', { name: '서하', engine: 'claude', role: 'Release manager' })).body
   const seoha = a.members[0]!
   expect(seoha).toMatchObject({ name: '서하', engine: 'claude', color: '#D0694A', role: 'Release manager' })
@@ -58,7 +60,7 @@ test('teams and members CRUD keeps memberships consistent', async () => {
   // 팀 수정·삭제. 팀원은 남는다.
   expect((await req('PATCH', `/api/v1/teams/${team.id}`, { name: 'QA' })).body.teams[0]!.name).toBe('QA')
   const e = (await req('DELETE', `/api/v1/teams/${team.id}`)).body
-  expect(e).toMatchObject({ teams: [], members: [{ name: '도윤' }] })
+  expect(e).toMatchObject({ teams: [], members: [{ name: '도윤' }, { id: 'assistant' }] })
   // 팀원 소속은 teamIds로 바꾼다.
   const f = (await req('POST', '/api/v1/teams', { name: 'Docs', color: 'green' })).body
   const docs = f.teams[0]!
@@ -120,6 +122,23 @@ test('starting a member session prepends instructions, binds it and tells every 
   })
   expect((await t.req('GET', '/api/v1/teams')).body.members[0]!.session?.sessionId).toBe('sess-new')
   ws.close()
+})
+
+test('맡은 일은 메인 대화를 바꾸지 않고, 바뀐 메인 대화는 맡은 일 쪽에 남는다', () => {
+  const store = tempStore()
+  const teams = new TeamsService(store)
+  const { id } = teams.createMember({ name: '서하', engine: 'claude' }).members[0]!
+  const at = (sessionId: string) => ({ hostId: 'h', worktreeId: 'w', sessionId })
+  teams.bindSession(id, at('main'))
+  teams.addWork(id, at('w1'))
+  teams.addWork(id, at('w2'))
+  teams.addWork(id, at('w1'))
+  expect(teams.member(id)).toMatchObject({ session: at('main'), works: [at('w1'), at('w2')] })
+  teams.bindSession(id, at('w2'))
+  expect(new TeamsService(store).member(id)).toMatchObject({ session: at('w2'), works: [at('main'), at('w1')] })
+  for (let i = 0; i < 30; i++) teams.addWork(id, at(`n${i}`))
+  expect(teams.member(id).works).toHaveLength(20)
+  expect(teams.member(id).session).toEqual(at('w2'))
 })
 
 test('a (re)connecting screen gets the current teams snapshot', async () => {

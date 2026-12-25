@@ -63,7 +63,7 @@ async function setup(reply: (text: string) => string, hold?: Promise<void>, fore
   const lead = members.find((m) => m.name === '서하')!
   const other = members.find((m) => m.name === '태오')!
   const ref = { hostId, worktreeId: 'test-tree' }
-  const room = { name: 'test', leadId: lead.id, participants: members.map((m) => ({ memberId: m.id, ref })) }
+  const room = { name: 'test', leadId: lead.id, participants: [lead, other].map((m) => ({ memberId: m.id, ref })) }
   const channels = (action?: unknown) => json<ChannelSnapshot>('channels', action)
   const roomId = (await channels({ kind: 'room', room })).rooms[0]!.id
   const post = (text: string, threadId?: string) => ({ kind: 'post', text, threadId, id: randomUUID(), roomId })

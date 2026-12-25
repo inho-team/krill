@@ -119,7 +119,7 @@ export function RoomView(p: Props) {
       ? (prior.ref ?? undefined)
       : chatOnly
         ? undefined
-        : (p.selected ?? spaces.find((s) => workspaceKey(s) === workspaceKey(dm.session)) ?? spaces[0])
+        : (p.selected ?? spaces.find((s) => workspaceKey(s) === workspaceKey(dm.session ?? dm.works?.[0])) ?? spaces[0])
     : undefined
   const send = async () => {
     if (!roomId || !r.draft.trim() || busy) return
@@ -788,16 +788,17 @@ function Profile(p: Props & { member: Member }) {
           {t('room.sessions')} · {r.data.runs.filter((x) => x.memberId === m.id && isPending(x)).length}{' '}
           {t('room.running')}
         </h3>
-        {m.session && (
+        {[...(m.session ? [m.session] : []), ...(m.works ?? [])].map((s) => (
           <button
+            key={JSON.stringify([s.hostId, s.sessionId])}
             onClick={() => {
               close()
-              p.openSession(m.session!)
+              p.openSession(s)
             }}
           >
-            ADE · {labelFor(p.spaces, m.session)}
+            {t(s === m.session ? 'room.main' : 'room.work')} · {labelFor(p.spaces, s)}
           </button>
-        )}
+        ))}
         {sessions
           .slice()
           .reverse()

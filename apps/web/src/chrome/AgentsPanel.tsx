@@ -100,7 +100,7 @@ export function AgentsPanel({
   const byId = new Map(members.map((m) => [m.id, m]))
   // 어느 팀에도 없는 팀원도 보여야 고칠 수 있다.
   const noTeam = members.filter((m) => !teams.some((x) => x.memberIds.includes(m.id)))
-  const openSpaceOf = (m: Member) => spaceOpener(spaces, m.session, onSpace)
+  const openSpaceOf = (m: Member) => spaceOpener(spaces, m.session ?? m.works?.[0], onSpace)
   const fold = (id: string, isFolded: boolean) => setFolded((f) => ({ ...f, [id]: !isFolded }))
   return (
     <div style={{ padding: '6px 12px 20px', overflowY: 'auto' }}>

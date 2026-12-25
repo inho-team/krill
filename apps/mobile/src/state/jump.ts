@@ -1,3 +1,4 @@
+import { exceptAssistant } from '@pitter/protocol'
 import type { Lists } from './lists'
 import { spacesView, ticketsView, whoIs } from './views'
 
@@ -48,7 +49,8 @@ export function jumpItems(l: Lists, assistant: string): JumpItem[] {
         to: { kind: 'session', hostId: s.hostId, sessionId: s.sessionId },
       }
     })
-  const bots: JumpItem[] = (l.teams?.members ?? [])
+  const bots: JumpItem[] = exceptAssistant(l.teams?.members ?? [])
+    // 메인 대화가 목록에 있으면 그 줄이 Bot을 대신한다. 맡은 일만 있으면 Bot도 보인다.
     .filter((m) => !m.session || !chats.some((c) => c.id === `chat/${m.session!.hostId}/${m.session!.sessionId}`))
     .map((m) => ({
       id: `bot/${m.id}`,

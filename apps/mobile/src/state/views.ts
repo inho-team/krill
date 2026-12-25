@@ -1,7 +1,11 @@
 import {
   DEFAULT_ASSISTANT,
+  exceptAssistant,
+  memberOf,
   memberSession,
   memberStatus,
+  statusOf,
+  workSessions,
   sortTickets,
   ticketKey,
   type AgentSummary,
@@ -54,18 +58,18 @@ export function whoIs(l: Lists, ref: SessionRef): { name: string; assistant: boo
   const same = (b?: SessionRef) => b?.hostId === ref.hostId && b.sessionId === ref.sessionId
   const s = findSession(l, ref)
   return {
-    name: l.teams?.members.find((m) => same(m.session))?.name ?? (s ? s.title || s.agent : ''),
+    name: memberOf(l.teams?.members ?? [], ref)?.name ?? (s ? s.title || s.agent : ''),
     assistant: same(l.teams?.assistant),
     ...(s ? place(l, s) : {}),
   }
 }
 
 export type SpaceRef = { hostId: string; worktreeId: string }
-/** Bot에게 새 일을 맡길 때 먼저 고를 곳: 마지막으로 일하던 곳, 없으면 팀의 기본 스페이스. */
+/** Bot에게 새 일을 맡길 때 먼저 고를 곳: 마지막으로 맡긴 곳, 메인 대화가 있는 곳, 팀의 기본 스페이스. */
 export function homeOf(l: Lists, memberId: string): SpaceRef | undefined {
   const m = l.teams?.members.find((x) => x.id === memberId)
   const team = l.teams?.teams.find((t) => t.defaultSpace && t.memberIds.includes(memberId))
-  return [m?.session, team?.defaultSpace].find(
+  return [m?.works?.[0], m?.session, team?.defaultSpace].find(
     (r): r is SpaceRef & NonNullable<typeof r> => !!r && !!findWorktree(l, r.hostId, r.worktreeId),
   )
 }
@@ -75,8 +79,7 @@ const URGENCY: Status[] = ['need', 'work', 'done', 'unknown', 'idle']
 
 /** Bot이 맡은 세션은 Bot과 같은 상태로 보인다. 화면마다 다른 말이 나오면 안 된다. */
 export function sessionStatus(l: Lists, s: AgentSummary): Status {
-  const bot = l.teams?.members.find((m) => m.session?.hostId === s.hostId && m.session.sessionId === s.sessionId)
-  if (bot) return memberStatus(bot, l.sessions)
+  if (memberOf(l.teams?.members ?? [], s)) return statusOf(s)
   if (s.status === 'attention') return 'need'
   if (s.status === 'working') return 'work'
   if (s.status === 'unknown') return 'unknown'
@@ -152,6 +155,10 @@ function memberRow(l: Lists, m: Member, lead: boolean, key: string): BotRow {
   }
 }
 
+/** Bot이 맡은 일을 하려고 따로 연 대화 가운데 열린 것. */
+export const workRows = (l: Lists, memberId: string): BotRow[] =>
+  workSessions(l.teams?.members.find((m) => m.id === memberId) ?? {}, l.sessions).map((s) => sessionRow(l, s))
+
 /** 답이 필요한 것을 앞으로 옮긴다. 나머지 순서는 바꾸지 않는다. */
 const needsFirst = <T>(all: T[], needs: (v: T) => boolean): T[] => [
   ...all.filter(needs),
@@ -160,7 +167,8 @@ const needsFirst = <T>(all: T[], needs: (v: T) => boolean): T[] => [
 
 export function botsView(l: Lists): BotsView {
   const teams = l.teams?.teams ?? []
-  const members = l.teams?.members ?? []
+  // 비서는 맨 위에 따로 보인다.
+  const members = exceptAssistant(l.teams?.members ?? [])
   const bound = l.teams?.assistant
   const same = (a: SessionRef, b: SessionRef) => a.hostId === b.hostId && a.sessionId === b.sessionId
 
@@ -178,7 +186,7 @@ export function botsView(l: Lists): BotsView {
   if (teamless.length) sections.push({ key: 'teamless', kind: 'teamless', rows: teamless })
   const loose = Object.values(l.sessions)
     .flat()
-    .filter((s) => !(bound && same(bound, s)) && !members.some((m) => m.session && same(m.session, s)))
+    .filter((s) => !(bound && same(bound, s)) && !memberOf(members, s))
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .map((s) => sessionRow(l, s))
   if (loose.length) sections.push({ key: 'loose', kind: 'loose', rows: loose })

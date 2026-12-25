@@ -19,7 +19,8 @@ test('팀별 프로세스를 분리하고 스페이스 없이 두 팀과 지정 
     expect(response.status).toBe(200)
     return (await response.json()) as TeamsSnapshot & WorkflowsSnapshot
   }
-  const person = async (name: string) => (await req('members', { name, engine: 'codex' })).members.at(-1)!.id
+  // 비서가 늘 목록 끝에 있다.
+  const person = async (name: string) => (await req('members', { name, engine: 'codex' })).members.at(-2)!.id
   const a = await person('디자인'),
     b = await person('개발'),
     c = await person('검수')

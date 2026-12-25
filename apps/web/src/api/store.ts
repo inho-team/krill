@@ -14,6 +14,8 @@ import {
   type Direction,
 } from '../terminal/pane-layout.js'
 import {
+  mainSession,
+  memberOf,
   memberSession,
   type Alert,
   type AgentAnswer,
@@ -1640,13 +1642,14 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       return entry?.quote
     },
     /**
-     * 팀원을 연다: 묶인 세션이 살아 있으면 그 탭, 아니면 고른 워크트리(없으면 팀 기본 스페이스)에 팀원 탭을 연다.
+     * 팀원을 연다: 답을 기다리는 세션이나 메인 대화가 열려 있으면 그 탭, 아니면 고른 워크트리(없으면 팀 기본 스페이스)에 팀원 탭을 연다.
      * 세션은 첫 보내기 때 서버가 지시문을 붙여 만든다.
      */
     openMember: (memberId: string): 'opened' | 'no-worktree' => {
       const m = state.members.find((x) => x.id === memberId)
       if (!m) return 'opened'
-      const live = memberSession(m, state.agents)
+      const chat = memberSession(m, state.agents)
+      const live = chat?.status === 'attention' ? chat : mainSession(m, state.agents)
       if (live) {
         api.attachAgent(live.hostId, live.sessionId)
         return 'opened'
@@ -1750,7 +1753,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       if (open) return api.activate(open.id)
       const s = state.agents[hostId]?.find((x) => x.sessionId === sessionId)
       if (s?.terminalId) return api.attachTerminal(hostId, s.terminalId, s.title)
-      const m = state.members.find((x) => x.session?.hostId === hostId && x.session.sessionId === sessionId)
+      const m = memberOf(state.members, { hostId, sessionId })
       const tab: AgentTab = {
         id: newId('tab'),
         kind: 'agent',

@@ -160,7 +160,7 @@ export class ChannelService {
       worktreeId,
       model: m.model,
       permissionMode: profile?.access ?? 'ask',
-      effort: profile?.effort,
+      effort: profile?.effort || m.effort,
     })
     signal.throwIfAborted()
     update(sessionId, false)
@@ -224,7 +224,7 @@ export class ChannelService {
         text,
       ].join('\n'),
     )
-    return chat(m, profile?.effort ?? '', prompt, AbortSignal.any([signal, this.abort.signal]))
+    return chat(m, profile?.effort || m.effort || '', prompt, AbortSignal.any([signal, this.abort.signal]))
   }
   snapshot() {
     return this.data
@@ -470,7 +470,7 @@ export class ChannelService {
         !run.direct &&
         !msg.author &&
         msg.targets.length === 1 &&
-        (await this.route(run, msg, m, profile?.effort ?? ''))
+        (await this.route(run, msg, m, profile?.effort || m.effort || ''))
       )
         return
       const marker = '[pitter:' + run.id + ']'
@@ -513,7 +513,7 @@ export class ChannelService {
         return composeFirstMessage(m, prompt)
       }
       if (!ref) {
-        const text = await chat(m, profile?.effort ?? '', makePrompt(), this.abort.signal)
+        const text = await chat(m, profile?.effort || m.effort || '', makePrompt(), this.abort.signal)
         if (this.stopped) return
         this.publish(run, msg, m, text.slice(0, 24000), text.length > 24000)
         run.state = 'done'
@@ -529,7 +529,7 @@ export class ChannelService {
           throw new ChannelError('사용량 설정에 따라 실행하지 못했어요.')
 
         if (!session) {
-          const effort = profile?.effort
+          const effort = profile?.effort || m.effort
           session = {
             hostId,
             worktreeId,

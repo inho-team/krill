@@ -22,7 +22,7 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { Schedule } from './schedule/Schedule.js'
 import { Videos } from './video/Videos.js'
 import { openKnowledge } from './knowledge/open.js'
-import { ASSISTANT_ID, canPreview, ticketKey } from '@pitter/protocol'
+import { ASSISTANT_ID, canPreview, exceptAssistant, memberOf, ticketKey } from '@pitter/protocol'
 import type { AgentStatus, AgentSummary, TicketStatus, WhoAmI } from '@pitter/protocol'
 import {
   shownPane,
@@ -585,6 +585,8 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   useOpenSpace(store, closeDrawer)
   const teams = usePitter(store, (s) => s.teams)
   const members = usePitter(store, (s) => s.members)
+  // 비서는 목록 맨 위에 따로 보인다. 고르는 곳에는 members를 그대로 쓴다.
+  const bots = useMemo(() => exceptAssistant(members), [members])
   /** 팀원 설정 대화상자: 팀원 id, 새 팀원이면 'new'. */
   const [editing, setEditing] = useState<string>()
   /** 팀 대화상자: 'new' 또는 팀 id. */
@@ -834,7 +836,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                     spaces={spaces}
                     chats={chats}
                     agents={workAgents}
-                    members={members}
+                    members={bots}
                     toolWaiting={toolWaiting}
                     query={filter}
                     selected={selected}
@@ -864,7 +866,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                   <div className="workspace-heading">
                     <h2>
                       {leftTab === 'agents' ? t('left.agents') : t('left.spaces')}{' '}
-                      <span>{leftTab === 'agents' ? members.length + 1 : hosts.length}</span>
+                      <span>{leftTab === 'agents' ? bots.length + 1 : hosts.length}</span>
                     </h2>
                     {leftTab === 'agents' ? (
                       <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
@@ -911,7 +913,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                       defaultBot={<DefaultBotRow store={store} onEdit={() => setEditing(ASSISTANT_ID)} />}
                       agents={workAgents}
                       teams={teams}
-                      members={members}
+                      members={bots}
                       spaces={browserSpaces}
                       onSpace={opening(store.openSpace)}
                       onMember={opening(openMember)}
@@ -1655,7 +1657,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               title: s.title,
               detail: [t(`agent.status.${s.status}`), spaceLabel(s)].filter(Boolean).join(' · '),
               // Bot의 채팅은 탭 이름이 Bot 이름이다.
-              keywords: `${s.agent} ${members.find((m) => m.session?.hostId === s.hostId && m.session.sessionId === s.sessionId)?.name ?? ''}`,
+              keywords: `${s.agent} ${memberOf(members, s)?.name ?? ''}`,
               run: opening(() => {
                 setOverview(false)
                 selectTarget(s)

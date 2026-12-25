@@ -27,6 +27,8 @@ export const ko: Record<MessageKey, string> = {
   'room.lead': '담당자',
   'room.space': '워크트리',
   'room.sessions': '실행 세션',
+  'room.main': '메인 대화',
+  'room.work': '맡은 일',
   'room.resources': '공유 워크트리',
   'room.assign': '파일 작업이 필요할 때만 워크트리를 연결하세요. 새 스레드부터 적용돼요.',
   'room.teamSettings': '팀 설정',
