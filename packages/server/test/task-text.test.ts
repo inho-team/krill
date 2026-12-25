@@ -1,7 +1,7 @@
 import type { ReadEntry } from '@pitter/orca-client'
 import { expect, test } from 'vitest'
-import { senderLine } from '../src/cli-messages.js'
-import { firstText, newsText, nextText, tailOf, verdictOf } from '../src/task-text.js'
+import { senderLine } from '../src/callers/cli-messages.js'
+import { firstText, newsText, nextText, tailOf, verdictOf } from '../src/tasks/task-text.js'
 
 const ID = 'tk_7d0e1c2a-0000-4000-8000-000000000001'
 const sender = senderLine({ host: '맥북', repo: 'krill', branch: 'main', agent: 'claude', sessionId: 's-1' })

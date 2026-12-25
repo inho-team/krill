@@ -13,7 +13,7 @@ import {
   prepareScratchWorktree,
 } from '../../orca-client/conformance/scratch.js'
 import { startPitterServer } from '../src/index.js'
-import { realOrcaDeps } from '../src/orca-deps.js'
+import { realOrcaDeps } from '../src/orca/orca-deps.js'
 
 const dataDir = mkdtempSync(join(tmpdir(), 'pitter-o1-'))
 const work = mkdtempSync(join(tmpdir(), 'pitter-o1-body-'))

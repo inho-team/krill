@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { InputQueue } from '../src/input-queue.js'
+import { InputQueue } from '../src/terminals/input-queue.js'
 
 test('보내는 중 들어온 입력은 순서를 지켜 한 번에 보낸다', async () => {
   const sent: string[] = []

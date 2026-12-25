@@ -1,5 +1,5 @@
 import { expect, onTestFinished, test, vi } from 'vitest'
-import { DaemonConnection } from '../src/daemon-connection.js'
+import { DaemonConnection } from '../src/hosts/daemon-connection.js'
 import { fakeDaemon, session } from './fake-daemon.js'
 
 const until = (f: () => void) => vi.waitFor(f, { timeout: 5000, interval: 10 })

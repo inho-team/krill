@@ -1,6 +1,6 @@
 import type { EngineUsage } from '@pitter/protocol'
 import { expect, test } from 'vitest'
-import { UsageGate } from '../src/usage-gate.js'
+import { UsageGate } from '../src/workflows/usage-gate.js'
 
 const claude = (weekly: number, session = 0, resetsAt?: number): EngineUsage[] => [
   {

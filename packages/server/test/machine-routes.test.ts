@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { expect, test } from 'vitest'
-import type { HostsService } from '../src/hosts-service.js'
-import { mountMachineRoutes } from '../src/machine-routes.js'
+import type { HostsService } from '../src/hosts/hosts-service.js'
+import { mountMachineRoutes } from '../src/hosts/machine-routes.js'
 import { fakeOrca } from './fake-orca.js'
 
 function rig(opts: { unlocked?: boolean; capabilities?: string[] } = {}) {

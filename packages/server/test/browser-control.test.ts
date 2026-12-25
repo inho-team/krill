@@ -1,8 +1,8 @@
 import { ActionError, type ActionResult, type Cdp } from '@pitter/browser'
 import type { BrowserPageAction } from '@pitter/protocol'
 import { afterEach, expect, test, vi } from 'vitest'
-import { BrowserAgents, type Driver, type Resumed } from '../src/browser-agent.js'
-import { BrowserService } from '../src/browser.js'
+import { BrowserAgents, type Driver, type Resumed } from '../src/browser/browser-agent.js'
+import { BrowserService } from '../src/browser/browser.js'
 import { fakeBrowser } from './fake-browser.js'
 
 const cdp: Cdp = { send: async () => ({}), on: () => () => {} }
