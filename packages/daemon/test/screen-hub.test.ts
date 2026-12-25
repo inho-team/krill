@@ -272,7 +272,8 @@ test('왕복이 긴 망은 밀린 것으로 보지 않는다', async () => {
   await a.live()
   launcher.last.frames(2, 3)
   await until(() => a.shown() === 1)
-  await sleep(600)
+  // 아래에서 CI가 잠깐 멈춰도 이 왕복보다 늦지 않게 길게 잡는다.
+  await sleep(2000)
   a.ack(1)
   launcher.last.frames(...deltas(8))
   await until(() => a.shown() === 9)
