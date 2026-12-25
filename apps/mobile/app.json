@@ -6,7 +6,6 @@
     "scheme": "pitter",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#111827",
     "icon": "./assets/icon.png",
     "ios": {
       "bundleIdentifier": "dev.pitter.mobile",

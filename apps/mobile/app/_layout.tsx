@@ -1,6 +1,5 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router'
-import * as SystemUI from 'expo-system-ui'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useColorScheme, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ConnectionProvider, useConnection } from '../src/connection/provider'
@@ -35,8 +34,6 @@ export default function Layout() {
       },
     }
   }, [light, colors])
-  // 앱 뒤의 창 바탕. 폰이 이 값을 남겨 두어 다음에 켤 때 다른 스킨의 색이 비치지 않는다.
-  useEffect(() => void SystemUI.setBackgroundColorAsync(colors.canvas), [colors.canvas])
   return (
     <ThemeProvider value={theme}>
       <ConnectionProvider>
