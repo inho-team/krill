@@ -1,4 +1,4 @@
-import type { ClientMessage, SpeechSetup } from '@pitter/protocol'
+import { DEFAULT_PERSONALITY, type ClientMessage, type SpeechSetup } from '@pitter/protocol'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { AgentPane } from '../src/agent/AgentPane.js'
@@ -253,4 +253,30 @@ test('그림 참조가 포함된 선택 영역을 잘라내면 일반 텍스트 
   expect(setData).toHaveBeenCalledWith('text/plain', '[Image #1]')
   expect(field.value).toBe('요청  뒤')
   expect(button('a.png 빼기')).toBeTruthy()
+})
+
+test('@로 팀과 에이전트를 찾아 넣는다', async () => {
+  const { fake, last } = await setup()
+  const base = { color: '#4B76D1', role: '검토', engine: 'codex' as const, instructions: '', createdAt: 1 }
+  const personality = DEFAULT_PERSONALITY
+  act(() =>
+    fake.emit({
+      v: 1,
+      type: 'teams.changed',
+      teams: [],
+      members: [
+        { id: 'a', name: '민수', personality, ...base },
+        { id: 'b', name: '서하', personality, ...base },
+      ],
+    }),
+  )
+  const field = box()
+  fireEvent.change(field, { target: { value: '@민', selectionStart: 2, selectionEnd: 2 } })
+  await flush()
+  const options = screen.getAllByRole('option')
+  expect(options[0]!.textContent).toContain('@민수')
+  expect(options.some((o) => o.textContent?.includes('서하'))).toBe(false)
+  fireEvent.keyDown(field, { key: 'Enter' })
+  expect(field.value).toBe('@민수 ')
+  expect(last('agent.send')).toBeUndefined()
 })

@@ -1,6 +1,6 @@
 import { completeMention, mentionTrigger, useMentions, type MentionSource, type Mention } from './mentions.js'
 import { FileIcon } from '../theme/icons.js'
-import type { AgentCommand, AgentCommands } from '@pitter/protocol'
+import { completeCall, matchingTargets, type AgentCommand, type AgentCommands } from '@pitter/protocol'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { commandTrigger, commandToken, completeCommand, matchingCommands } from './command-completion.js'
@@ -15,6 +15,12 @@ export type CommandSource = MentionSource & {
   commands?: (hostId: string, sessionId: string) => Promise<AgentCommands>
 }
 
+const isCommand = (item: AgentCommand | Mention): item is AgentCommand =>
+  item.kind === 'command' || item.kind === 'skill'
+
+/** 파일을 찾을 워크트리가 있는가. 없으면 @로 팀과 팀원만 부른다. */
+const inFiles = (source: CommandSource) => !!(source.files && source.worktreeId && source.hostId)
+
 type Result = { scope: string; catalog?: AgentCommands; failed?: boolean; expires: number }
 
 function triggers(source: CommandSource, caret: number, text: string, disabled: boolean) {
@@ -26,7 +32,7 @@ function triggers(source: CommandSource, caret: number, text: string, disabled: 
       ? commandTrigger(text, caret, codex)
       : undefined
   const mention =
-    caret >= 0 && !disabled && source.files && source.worktreeId && hostId ? mentionTrigger(text, caret) : undefined
+    caret >= 0 && !disabled && (inFiles(source) || source.people?.length) ? mentionTrigger(text, caret) : undefined
   return { codex, trigger, mention, commandOpen: !!trigger && !!available }
 }
 
@@ -78,16 +84,29 @@ function useCatalog(source: CommandSource, commandOpen: boolean) {
   return own
 }
 
+/** @ 뒤에 쓴 글에 맞는 팀과 팀원. */
+function usePeople(people: CommandSource['people'], query: string | undefined): Mention[] {
+  const { t } = useI18n()
+  if (query === undefined) return []
+  return matchingTargets(people ?? [], query).map((x) => ({
+    kind: x.kind,
+    name: x.name,
+    description: x.detail,
+    ...(x.ambiguous ? { unavailableReason: t('mention.ambiguous') } : {}),
+  }))
+}
+
 function pickerItems(
   source: CommandSource,
   trigger: ReturnType<typeof commandTrigger>,
   mention: ReturnType<typeof mentionTrigger>,
+  people: Mention[],
   found: ReturnType<typeof useMentions>,
   own: Result | undefined,
   index: number,
 ) {
   const items: (Mention | AgentCommand)[] = mention
-    ? (found?.items ?? [])
+    ? [...people, ...(found?.items ?? [])]
     : trigger
       ? matchingCommands([...(source.builtins ?? []), ...(own?.catalog?.commands ?? [])], trigger)
       : []
@@ -96,35 +115,73 @@ function pickerItems(
   return { items, current }
 }
 
-function PickerStatus({
-  mention,
+function MentionStatus({
   empty,
+  files,
   found,
-  own,
-  commandOpen,
 }: {
-  mention: boolean
   empty: boolean
+  files: boolean
   found: ReturnType<typeof useMentions>
-  own: Result | undefined
-  commandOpen: boolean
 }) {
   const { t } = useI18n()
-  return mention
-    ? empty && (
-        <div role="status">{t(found?.failed ? 'mention.failed' : found ? 'mention.empty' : 'mention.loading')}</div>
-      )
-    : ((commandOpen && (own?.failed || !own?.catalog || own.catalog.pending)) || empty) && (
-        <div role="status">
-          {t(
-            own?.failed
-              ? 'command.failed'
-              : commandOpen && (!own?.catalog || own.catalog.pending)
-                ? 'command.loading'
-                : 'command.empty',
-          )}
-        </div>
-      )
+  // 팀과 팀원을 먼저 보이고, 파일은 읽는 중이거나 실패했을 때만 아래에 알린다.
+  if (!empty && (!files || (found && !found.failed))) return null
+  return (
+    <div role="status">
+      {t(found?.failed ? 'mention.failed' : found || !files ? 'mention.empty' : 'mention.loading')}
+    </div>
+  )
+}
+
+function CommandStatus({ empty, own, commandOpen }: { empty: boolean; own: Result | undefined; commandOpen: boolean }) {
+  const { t } = useI18n()
+  const loading = commandOpen && (!own?.catalog || own.catalog.pending)
+  if (!(commandOpen && own?.failed) && !loading && !empty) return null
+  return <div role="status">{t(own?.failed ? 'command.failed' : loading ? 'command.loading' : 'command.empty')}</div>
+}
+
+function SkillIcon() {
+  const { t } = useI18n()
+  return (
+    <svg
+      aria-label={t('command.skill')}
+      role="img"
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinejoin="round"
+    >
+      <path d="M3 7 12 2l9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5" />
+    </svg>
+  )
+}
+
+function OptionBody({ item, codex }: { item: AgentCommand | Mention; codex: boolean }) {
+  const { t } = useI18n()
+  const called = item.kind === 'team' || item.kind === 'member'
+  const token = isCommand(item) ? commandToken(item, codex) : called ? '@' + item.name : item.name
+  const display = item.kind === 'skill' ? item.displayName : undefined
+  return (
+    <>
+      {item.kind === 'file' && <FileIcon size={14} />}
+      {called && <em>{t(item.kind === 'team' ? 'mention.team' : 'mention.member')}</em>}
+      {item.kind === 'skill' && <SkillIcon />}
+      <span>
+        <span className="command-name">
+          <strong data-localized={display || called ? true : undefined}>{display || token}</strong>
+          {display && <code>{token}</code>}
+          {isCommand(item) && item.argumentHint && <code>{item.argumentHint}</code>}
+        </span>
+        {(item.unavailableReason || (item.description && item.description !== item.name)) && (
+          <small>{item.unavailableReason || item.description}</small>
+        )}
+      </span>
+    </>
+  )
 }
 
 export function useCommandPicker(
@@ -141,9 +198,10 @@ export function useCommandPicker(
   const selected = useRef<HTMLButtonElement>(null)
   const { codex, trigger, mention, commandOpen } = triggers(source, caret, text, disabled)
   const found = useMentions(source, source.hostId, mention?.query)
+  const people = usePeople(source.people, mention?.query)
   const open = !!trigger || !!mention
   const own = useCatalog(source, commandOpen)
-  const { items, current } = pickerItems(source, trigger, mention, found, own, index)
+  const { items, current } = pickerItems(source, trigger, mention, people, found, own, index)
   useLayoutEffect(() => {
     selected.current?.scrollIntoView?.({ block: 'nearest' })
   }, [current, text, open, own, found])
@@ -167,10 +225,12 @@ export function useCommandPicker(
     const el = box.current
     if (item.unavailableReason || !el || el.value !== text || el.selectionStart !== caret || el.selectionEnd !== caret)
       return
-    const next =
-      item.kind === 'file'
-        ? mention && completeMention(text, mention, item.description)
-        : trigger && completeCommand(text, trigger, item, codex)
+    const next = isCommand(item)
+      ? trigger && completeCommand(text, trigger, item, codex)
+      : mention &&
+        (item.kind === 'file'
+          ? completeMention(text, mention, item.description)
+          : completeCall(text, mention, item.name))
     if (!next) return
     completion.current = next
     dismiss()
@@ -178,7 +238,7 @@ export function useCommandPicker(
     el.focus()
   }
   const canSubmitEmpty = () =>
-    !items.length && (mention ? found : !commandOpen || (own?.catalog && !own.catalog.pending))
+    !items.length && (mention ? found || !inFiles(source) : !commandOpen || (own?.catalog && !own.catalog.pending))
   const key = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (!open || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false
     if (e.key === 'Escape') dismiss()
@@ -195,58 +255,33 @@ export function useCommandPicker(
     e.stopPropagation()
     return true
   }
-  const label = t(mention ? 'mention.list' : 'command.list')
+  const label = t(mention ? (source.people?.length ? 'mention.listAll' : 'mention.list') : 'command.list')
   const menu = open ? (
     <div className="command-picker" id={id} role="listbox" aria-label={label}>
-      {items.map((item, i) => {
-        const token = item.kind === 'file' ? item.name : commandToken(item, codex)
-        const display = item.kind === 'skill' ? item.displayName : undefined
-        return (
-          <button
-            type="button"
-            tabIndex={-1}
-            role="option"
-            id={id + '-' + i}
-            key={item.kind + item.name + i}
-            ref={i === current ? selected : null}
-            aria-selected={i === current}
-            aria-disabled={!!item.unavailableReason}
-            onMouseMove={(e) => {
-              if (!item.unavailableReason && (e.movementX || e.movementY)) setIndex(i)
-            }}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => choose(item)}
-          >
-            {item.kind === 'file' && <FileIcon size={14} />}
-            {item.kind === 'skill' && (
-              <svg
-                aria-label={t('command.skill')}
-                role="img"
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinejoin="round"
-              >
-                <path d="M3 7 12 2l9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5" />
-              </svg>
-            )}
-            <span>
-              <span className="command-name">
-                <strong data-localized={display ? true : undefined}>{display || token}</strong>
-                {display && <code>{token}</code>}
-                {item.kind !== 'file' && item.argumentHint && <code>{item.argumentHint}</code>}
-              </span>
-              {(item.unavailableReason || (item.description && item.description !== item.name)) && (
-                <small>{item.unavailableReason || item.description}</small>
-              )}
-            </span>
-          </button>
-        )
-      })}
-      <PickerStatus mention={!!mention} empty={!items.length} found={found} own={own} commandOpen={commandOpen} />
+      {items.map((item, i) => (
+        <button
+          type="button"
+          tabIndex={-1}
+          role="option"
+          id={id + '-' + i}
+          key={item.kind + item.name + i}
+          ref={i === current ? selected : null}
+          aria-selected={i === current}
+          aria-disabled={!!item.unavailableReason}
+          onMouseMove={(e) => {
+            if (!item.unavailableReason && (e.movementX || e.movementY)) setIndex(i)
+          }}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => choose(item)}
+        >
+          <OptionBody item={item} codex={codex} />
+        </button>
+      ))}
+      {mention ? (
+        <MentionStatus empty={!items.length} files={inFiles(source)} found={found} />
+      ) : (
+        <CommandStatus empty={!items.length} own={own} commandOpen={commandOpen} />
+      )}
     </div>
   ) : null
   return {

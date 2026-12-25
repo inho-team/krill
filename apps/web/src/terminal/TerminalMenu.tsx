@@ -159,7 +159,7 @@ export function TerminalMenu({
   const copy = async (text: string, contextCopied = false) => {
     try {
       await navigator.clipboard.writeText(text)
-      if (contextCopied) store.notify(t('fork.copied'))
+      if (contextCopied) store.notify(t('fork.copied'), 'info')
     } catch {
       store.notify(new Error(t('notes.copyFailed')))
     }

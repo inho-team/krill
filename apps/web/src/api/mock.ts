@@ -650,7 +650,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       list: async (revision) => (revision === channels.revision ? null : structuredClone(channels)),
       act: async (action) => {
         const next = structuredClone(channels)
-        applyChannelAction(next, action, teams.members)
+        applyChannelAction(next, action, teams.members, teams.teams)
         for (const r of next.runs.filter((r) => r.state === 'queued')) {
           const msg = next.messages.find((x) => x.id === r.messageId)!
           const m = teams.members.find((x) => x.id === r.memberId)!

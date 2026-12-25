@@ -316,3 +316,8 @@ export const BellIcon = (p: P) => (
     <path d="M6 9.500a6 6 0 0 1 12 0c0 5 2 6.500 2 6.500H4s2-1.500 2-6.500M10 20a2.200 2.200 0 0 0 4 0" />
   </Svg>
 )
+export const AlertIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M12 3 2 20h20zM12 10v4M12 17h.01" />
+  </Svg>
+)
