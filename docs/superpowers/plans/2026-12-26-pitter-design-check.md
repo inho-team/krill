@@ -98,7 +98,7 @@ export type DesignGroup = {
   rule: DesignRule
   level: DesignLevel
   message: string
-  selector: string
+  selectors: string[] // 묶인 요소 전부. 첫째가 대표
   text: string
   value: string
   count: number
@@ -109,22 +109,22 @@ export type DesignReport = {
   version: 1
   conditions: { url: string; sizes: string[]; rules: DesignRule[]; palette: string[] | null }
   groups: DesignGroup[]
-  unknown: { contrast: number; frames: number; canvas: number; nodes: number; focus: boolean }
+  unknown: { contrast: number; token: number; frames: number; canvas: number; nodes: number; focus: boolean }
   ignored: number
 }
 ```
 
-- [ ] 위 모양을 zod로 쓴다. 요청 `CliDesignCheck`는 `url`이나 `{ space, page }` 가운데 하나만 받는다. 크기는 1–4개, 폭 280–3840, 높이 400–2400이다. 규칙은 하나 이상, `palette`는 `#rrggbb` 500개까지나 `null`이다. `waitFor`는 선택이고 브라우저 명령의 대상 표기다.
-- [ ] 응답 `CliDesignChecked`는 `{ report, shots: { size, png }[] }`다.
-- [ ] 시험: 둘 다 준 요청, 둘 다 없는 요청, 크기 다섯 개, 모르는 규칙을 거절한다.
-- [ ] 커밋 `feat(protocol): UI 검사의 요청과 결과 형식을 정한다`
+- [x] 위 모양을 zod로 쓴다. 요청 `CliDesignCheck`는 `url`이나 `{ space, page }` 가운데 하나만 받는다. 크기는 1–4개, 폭 280–3840, 높이 400–2400이다. 규칙은 하나 이상, `palette`는 `#rrggbb` 500개까지나 `null`이다. `waitFor`는 선택이고 브라우저 명령의 대상 표기다.
+- [x] 응답 `CliDesignChecked`는 `{ report, shots: { size, png }[] }`다.
+- [x] 시험: 둘 다 준 요청, 둘 다 없는 요청, 크기 다섯 개, 모르는 규칙을 거절한다.
+- [x] 커밋 `feat(protocol): UI 검사의 요청과 결과 형식을 정한다`
 
 ## 작업 3: 판정과 묶기
 
 `packages/design`을 만든다. `package.json`과 `tsconfig.json`은 `packages/browser`를 따르고 `@pitter/protocol`만 의존한다.
 
-- [ ] `color.ts`: `rgb()`, `rgba()`, `#hex`와 `color(srgb …)`를 읽는다. 읽지 못한 색은 `undefined`이고 그 요소의 대비는 "판정 못 함"이다. 겹친 바탕을 아래부터 섞어 `#rrggbb`로 만든다. 대비는 `contrastOf`로 계산한다.
-- [ ] `rules.ts`: 규칙마다 `Measured`를 받아 지적을 내는 순수 함수를 둔다.
+- [x] `color.ts`: `rgb()`, `rgba()`, `#hex`와 `color(srgb …)`를 읽는다. 읽지 못한 색은 `undefined`이고 그 요소의 대비는 "판정 못 함"이다. 겹친 바탕을 아래부터 섞어 `#rrggbb`로 만든다. 대비는 `contrastOf`로 계산한다.
+- [x] `rules.ts`: 규칙마다 `Measured`를 받아 지적을 내는 순수 함수를 둔다.
 
 | 규칙 | 걸린다 | 걸리지 않는다 |
 | --- | --- | --- |
@@ -136,13 +136,13 @@ export type DesignReport = {
 | `ko-break` | 단추의 `저/장`은 경고, 본문은 참고 | 띄어쓴 자리의 줄바꿈 |
 | `token` | 표에 없는 `#6b7280` | 표에 있는 색, 완전히 투명한 색, `palette`가 `null` |
 
-- [ ] 표의 칸마다 시험을 하나 이상 둔다. 경계값은 기준과 같을 때와 바로 아래일 때를 함께 본다.
-- [ ] `data-design-ignore`에 적힌 규칙은 지적하지 않고 `ignored`에 센다.
-- [ ] `report.ts`의 `group`: 규칙, 등급, 값, `shape`가 같으면 묶는다. 대표는 문서에서 처음 나온 요소다. 폭이 달라도 같은 묶음이면 `sizes`에 더한다. 개수는 폭마다 세어 가장 큰 값을 쓴다. 순서는 오류, 경고, 참고이고 그 안에서는 개수가 많은 것부터다.
-- [ ] `report.ts`의 `compare`: `conditions`가 다르면 다른 항목의 이름을 준다. 같으면 규칙과 선택자로 견줘 `fixed`, `left`, `added`를 준다.
-- [ ] 시험: 같은 모양 12개가 한 묶음, 두 폭의 같은 문제가 한 묶음, 조건이 다르면 비교하지 않음, 고친 것·남은 것·새로 생긴 것.
-- [ ] `NOTICE.md`: OmD 2.0.6의 저장소 주소, 참고한 파일(`render-integrity.mjs`, `render-check.mjs`), 가져온 방식, MIT 전문.
-- [ ] 커밋 `feat(design): 잰 값으로 UI 문제를 판정하고 묶고 비교한다`
+- [x] 표의 칸마다 시험을 하나 이상 둔다. 경계값은 기준과 같을 때와 바로 아래일 때를 함께 본다.
+- [x] `data-design-ignore`에 적힌 규칙은 지적하지 않고 `ignored`에 센다.
+- [x] `report.ts`의 `group`: 규칙, 등급, 원인(대비는 두 색, 잘림은 방향, 누르는 자리는 크기), `shape`가 같으면 묶는다. `token`은 모양과 상관없이 색으로 묶는다. 대표는 문서에서 처음 나온 요소다. 폭이 달라도 같은 묶음이면 `sizes`에 더한다. 개수는 폭마다 세어 가장 큰 값을 쓴다. 순서는 오류, 경고, 참고이고 그 안에서는 개수가 많은 것부터다.
+- [x] `report.ts`의 `compare`: `conditions`가 다르면 다른 항목의 이름을 준다. 같으면 `fixed`, `left`, `added`를 준다. 규칙이 같고 묶인 요소가 하나라도 겹치면 같은 문제로 본다. 대표만 견주면 묶음의 첫 요소를 고쳤을 때 해결과 새로 생김이 하나씩 나온다. 색은 값까지 같아야 한다.
+- [x] 시험: 같은 모양 12개가 한 묶음, 두 폭의 같은 문제가 한 묶음, 조건이 다르면 비교하지 않음, 고친 것·남은 것·새로 생긴 것.
+- [x] `NOTICE.md`: OmD 2.0.6의 저장소 주소, 참고한 파일(`render-integrity.mjs`, `render-check.mjs`), 가져온 방식, MIT 전문.
+- [x] 커밋 `feat(design): 잰 값으로 UI 문제를 판정하고 묶고 비교한다`
 
 ## 작업 4: `DESIGN.md` 읽기
 
