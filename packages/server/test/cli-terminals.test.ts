@@ -10,9 +10,9 @@ import {
 } from '@pitter/orca-client'
 import type { RemoteStatus } from '@pitter/protocol'
 import { expect, test } from 'vitest'
-import { CliTerminals } from '../src/cli-terminals.js'
+import { CliTerminals } from '../src/cli/cli-terminals.js'
 import { startPitterServer } from '../src/index.js'
-import type { OrcaDeps } from '../src/orca-deps.js'
+import type { OrcaDeps } from '../src/orca/orca-deps.js'
 import { cleanup, down, failure, fakeDeps, rig, term, wt, type Fake } from './cli-fixture.js'
 import { TOKEN } from './helpers.js'
 

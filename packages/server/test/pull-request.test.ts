@@ -1,7 +1,7 @@
 import { OrcaRpcError } from '@pitter/orca-client'
 import type { CreatedReview, CreateReview, GitCommit, GitStatus, PullRequest, ReviewStatus } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
-import { draftOf, since } from '../src/reviews.js'
+import { draftOf, since } from '../src/git/reviews.js'
 import { fakeOrca } from './fake-orca.js'
 import { startTestServer } from './helpers.js'
 

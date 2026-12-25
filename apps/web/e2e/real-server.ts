@@ -12,8 +12,8 @@ import {
   SCRATCH_REPO,
 } from '../../../packages/orca-client/conformance/scratch.js'
 import { startPitterServer } from '../../../packages/server/src/index.js'
-import { realOrcaDeps } from '../../../packages/server/src/orca-deps.js'
-import { systemTailscaleExec } from '../../../packages/server/src/tailscale.js'
+import { realOrcaDeps } from '../../../packages/server/src/orca/orca-deps.js'
+import { systemTailscaleExec } from '../../../packages/server/src/remote/tailscale.js'
 import { E2E_EXT_PORT, E2E_PHONE_MINUTE_MS, E2E_PORT, E2E_TOKEN } from './real-env.js'
 
 /** 다른 기기를 이 컴퓨터인 것처럼 시험할 때 쓰는 가짜 조작 코드. */

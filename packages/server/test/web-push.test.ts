@@ -1,6 +1,6 @@
 import { createECDH, createPublicKey, hkdfSync, createDecipheriv, verify } from 'node:crypto'
 import { expect, test } from 'vitest'
-import { encryptPayload, generateVapidKeys, vapidAuth } from '../src/web-push.js'
+import { encryptPayload, generateVapidKeys, vapidAuth } from '../src/remote/web-push.js'
 
 const b = (s: string) => Buffer.from(s, 'base64url')
 

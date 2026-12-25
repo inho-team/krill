@@ -8,10 +8,10 @@ import { expect, onTestFinished, test, vi } from 'vitest'
 import { startPitterServer } from '../src/index.js'
 import { fakeOrca } from './fake-orca.js'
 import { TOKEN } from './helpers.js'
-import { BotTools, mountBotTools, mountToolCliRoutes, ToolActionRefused, toolHash } from '../src/bot-tools.js'
-import type { CliCaller } from '../src/cli-caller.js'
+import { BotTools, mountBotTools, mountToolCliRoutes, ToolActionRefused, toolHash } from '../src/channels/bot-tools.js'
+import type { CliCaller } from '../src/callers/cli-caller.js'
 import { LookupError } from '../src/shared/errors.js'
-import { TeamsService } from '../src/teams.js'
+import { TeamsService } from '../src/teams/teams.js'
 import { tempStore } from './temp-store.js'
 
 const folder = (body = 'console.log(1)', over: Record<string, unknown> = {}): ToolFiles => ({

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { absolute, contains, depthBelow, samePath } from '../src/cli-paths.js'
+import { absolute, contains, depthBelow, samePath } from '../src/callers/cli-paths.js'
 
 test('품는 폴더인지 경로 모양에 맞춰 본다', () => {
   for (const [parent, child] of [
