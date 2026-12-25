@@ -16,6 +16,7 @@
     },
     "android": {
       "package": "dev.pitter.mobile",
+      "backgroundColor": "#ffffff",
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
@@ -51,6 +52,7 @@
         }
       ],
       "./plugins/with-release-signing",
+      "./plugins/with-night-start",
       "expo-notifications",
       "expo-video",
       "expo-sharing",
