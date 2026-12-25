@@ -429,6 +429,7 @@ export const ko: Record<MessageKey, string> = {
   'term.removedHidden': '터미널 인용문에서 숨은 문자 {count}개를 제거했습니다.',
   'term.newAgent': '새 에이전트',
   'term.quoteFailed': '인용문을 추가하지 못했습니다. 선택한 대화를 확인하세요.',
+  'term.needsInput': '입력 필요',
   'term.paneTitle': '칸 제목',
   'term.editTitle': '칸 제목 편집 · {title}',
   'term.setTitle': '제목 설정…',

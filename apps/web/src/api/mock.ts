@@ -410,6 +410,7 @@ const MOCK_VAPID = 'B' + 'A'.repeat(86)
 const MOCK_PIN = '123456'
 
 export function createMockClient(device = false, chat?: MockChat): PitterClient {
+  let waitingPane: string | undefined
   const launched = new Map<string, string>()
   const started = new Map<string, { text: string; model?: string; effort?: string }>()
   const quick = new Map<string, import('@pitter/protocol').SavedQuickCommand[]>()
@@ -1162,6 +1163,16 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       }
       if (m.type === 'terminal.input' && chat?.echoInput)
         emit({ v: 1, type: 'terminal.data', hostId: m.hostId, terminalId: m.terminalId, data: m.data })
+      if (m.type === 'terminal.attach' && chat?.terminalAttention && !waitingPane) {
+        waitingPane = m.terminalId
+        emit({
+          v: 1,
+          type: 'agents.changed',
+          hostId: m.hostId,
+          sessions: [{ ...sessions[1]!, hostId: m.hostId, terminalId: waitingPane }],
+          available: ['claude', 'codex'],
+        })
+      }
       if (m.type === 'terminal.attach' && m.phone)
         emit({
           v: 1,

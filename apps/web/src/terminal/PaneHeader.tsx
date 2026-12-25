@@ -73,7 +73,7 @@ export function PaneHeader({ store, pane, agent, selected, editing, canEdit, edi
     summary?.title.trim() || pane.title.trim() || (engine ? engineOf(engine).name : folder) || t('menu.terminal')
   const title = pane.paneTitle || automatic
   const detail = !engine && [folder, pane.title].find((label) => label && label !== title)
-  const attention = !selected && summary?.status === 'attention'
+  const attention = summary?.status === 'attention'
   return (
     <div
       className="pane-header"
@@ -105,7 +105,7 @@ export function PaneHeader({ store, pane, agent, selected, editing, canEdit, edi
             </button>
             {detail && <span>{detail}</span>}
           </div>
-          {attention && <small>{t('agent.status.attention')}</small>}
+          {attention && !selected && <small>{t('term.needsInput')}</small>}
           {pane.paneTitle && (
             <button
               type="button"

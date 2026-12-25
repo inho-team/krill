@@ -429,6 +429,7 @@ export const en = {
   'term.removedHidden': 'Removed {count} hidden characters from the terminal quote.',
   'term.newAgent': 'New agent',
   'term.quoteFailed': 'Could not add the quote. Check the destination chat.',
+  'term.needsInput': 'Needs input',
   'term.paneTitle': 'Pane title',
   'term.editTitle': 'Edit pane title: {title}',
   'term.setTitle': 'Set Title…',

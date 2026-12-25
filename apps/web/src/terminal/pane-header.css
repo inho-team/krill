@@ -48,9 +48,6 @@
 .pane-lead i[data-state='working'] {
   background: #37ae71;
 }
-.pane-lead i[data-state='attention'] {
-  background: #e8a737;
-}
 .pane-labels {
   display: flex;
   flex: 1 1 0;
@@ -85,9 +82,28 @@
   color: var(--detail);
 }
 .pane-header small {
-  color: #e8a737;
-  margin-right: 48px;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  height: 16px;
+  padding: 0 6px;
+  margin-right: 52px;
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 1;
   white-space: nowrap;
+  color: var(--pane-warning-text);
+  background: color-mix(in srgb, var(--pane-warning) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--pane-warning) 25%, transparent);
+}
+.pane-header small::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--pane-warning);
 }
 .pane-header:has(small) .pane-labels {
   margin-right: 0;
@@ -102,7 +118,7 @@
   opacity: 0;
 }
 .pane-header:has(.pane-remove) small {
-  margin-right: 0;
+  margin-right: 4px;
 }
 .kr .pane-header:is(:hover, :focus-within) .pane-remove {
   opacity: 1;
@@ -172,7 +188,7 @@
   display: none;
 }
 @container (max-width:120px) {
-  .pane-header :is(.pane-labels span, small, .pane-remove) {
+  .kr .pane-header :is(.pane-labels span, small, .pane-remove) {
     display: none;
   }
 }

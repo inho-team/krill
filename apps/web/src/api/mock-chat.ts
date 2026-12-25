@@ -4,6 +4,7 @@ import type { AgentImage, AgentItem, AgentPart, AgentQueue, AgentVisual, QueuedM
 export type MockChat = {
   delivery?: 'delayed' | 'unconfirmed' | 'lost-enter' | 'late-enter'
   claudeTerminal?: boolean
+  terminalAttention?: boolean
   terminalOutput?: string
   cwd?: string
   echoInput?: boolean
@@ -224,6 +225,7 @@ export function mockImage(index: number): AgentImage {
 }
 
 export function mockChat(kind: string | null): MockChat | undefined {
+  if (kind === 'pane-attention') return { working: false, items: [user], terminalAttention: true }
   if (kind === 'lost-enter' || kind === 'late-enter')
     return { working: false, items: [user], claudeTerminal: true, delivery: kind }
   if (kind === 'delayed' || kind === 'unconfirmed') return { working: false, items: [user], delivery: kind }
