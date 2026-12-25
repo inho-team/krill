@@ -8,6 +8,14 @@ export function chatFileTarget(url: string, root?: string): FileTarget | undefin
     url,
   )
   const raw = url.slice(0, pos?.index ?? url.length)
+  const path = resolveChatPath(raw, root)
+  if (!path) return
+  const line = Number(pos?.[1] ?? pos?.[3])
+  const column = Number(pos?.[2] ?? pos?.[4])
+  return { path, ...(line ? { line } : {}), ...(column ? { column } : {}) }
+}
+
+function resolveChatPath(raw: string, root?: string) {
   if (raw.includes('#') || /^file:\/\/(?!localhost\/|\/)/i.test(raw)) return
   let decoded: string
   try {
@@ -24,9 +32,7 @@ export function chatFileTarget(url: string, root?: string): FileTarget | undefin
     !FilePath.safeParse(path).success
   )
     return
-  const line = Number(pos?.[1] ?? pos?.[3])
-  const column = Number(pos?.[2] ?? pos?.[4])
-  return { path, ...(line ? { line } : {}), ...(column ? { column } : {}) }
+  return path
 }
 
 type Node = { type: string; url?: string; value?: string; children?: Node[]; data?: unknown }

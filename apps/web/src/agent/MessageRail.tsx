@@ -67,6 +67,31 @@ type Props = {
   scroller: RefObject<HTMLDivElement | null>
   log: RefObject<HTMLDivElement | null>
 }
+function railSelection(
+  prompts: Prompt[],
+  query: string | null,
+  preview: string | null,
+  opener: string | null,
+  active: number,
+) {
+  const searching = query !== null
+  const needle = query?.trim().toLocaleLowerCase()
+  const results = needle ? prompts.filter((p) => p.folded.includes(needle)) : prompts
+  const previewIndex = preview === null ? -1 : results.findIndex((p) => p.id === preview)
+  const original = searching ? prompts.findIndex((p) => p.id === opener) : -1
+  const nearest = searching ? results.findIndex((p) => p.index >= original) : -1
+  const current =
+    previewIndex >= 0
+      ? previewIndex
+      : searching
+        ? nearest < 0
+          ? Math.max(0, results.length - 1)
+          : nearest
+        : Math.max(0, Math.min(results.length - 1, active))
+  const expanded = searching || previewIndex >= 0
+  return { searching, results, original, current, expanded }
+}
+
 export function MessageRail({ navigation, items, scroller, log }: Props) {
   const { t } = useI18n()
   const root = useRef<HTMLDivElement>(null)
@@ -91,21 +116,7 @@ export function MessageRail({ navigation, items, scroller, log }: Props) {
     return () => window.clearTimeout(state.timer)
   }, [])
   const rows = useRef(new Map<string, HTMLElement>())
-  const searching = query !== null
-  const needle = query?.trim().toLocaleLowerCase()
-  const results = needle ? prompts.filter((p) => p.folded.includes(needle)) : prompts
-  const previewIndex = preview === null ? -1 : results.findIndex((p) => p.id === preview)
-  const original = searching ? prompts.findIndex((p) => p.id === opener) : -1
-  const nearest = searching ? results.findIndex((p) => p.index >= original) : -1
-  const current =
-    previewIndex >= 0
-      ? previewIndex
-      : searching
-        ? nearest < 0
-          ? Math.max(0, results.length - 1)
-          : nearest
-        : Math.max(0, Math.min(results.length - 1, active))
-  const expanded = searching || previewIndex >= 0
+  const { searching, results, original, current, expanded } = railSelection(prompts, query, preview, opener, active)
   if (expanded && (!capacity || (searching && original < 0))) {
     setQuery(null)
     setPreview(null)
