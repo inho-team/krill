@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { Pressable, TextInput, View } from 'react-native'
 import { Text, useColors } from './theme'
 import { SIZES } from './tokens'
@@ -108,6 +108,81 @@ export function Choice({
         )}
       </View>
     </Pressable>
+  )
+}
+
+/** 고른 것만 보이다가 누르면 펼쳐지는 고르기. 고를 것이 많은 칸에 쓴다. */
+export function Picker({
+  label,
+  value,
+  options,
+  disabled = false,
+  onPick,
+}: {
+  label: string
+  value: string
+  options: { id: string; label: string; help?: string; disabled?: boolean }[]
+  disabled?: boolean
+  onPick(id: string): void
+}) {
+  const colors = useColors()
+  const [open, setOpen] = useState(false)
+  const now = options.find((o) => o.id === value)?.label ?? ''
+  return (
+    <View style={{ gap: SIZES['space.2'] }}>
+      <Text kind="section">{label}</Text>
+      <View
+        style={{
+          borderWidth: 1,
+          borderColor: colors.lineControl,
+          borderRadius: SIZES['radius.control'],
+          backgroundColor: colors.card,
+          overflow: 'hidden',
+        }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${label}, ${now}`}
+          accessibilityState={{ expanded: open, disabled }}
+          disabled={disabled}
+          onPress={() => setOpen(!open)}
+          style={({ pressed }) => ({
+            minHeight: SIZES['size.touch'],
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: SIZES['space.3'],
+            paddingHorizontal: SIZES['space.3'],
+            paddingVertical: SIZES['space.2'],
+            backgroundColor: pressed ? colors.control : undefined,
+            opacity: disabled ? 0.45 : 1,
+          })}
+        >
+          <Text color="strong" style={{ flex: 1 }}>
+            {now}
+          </Text>
+          <Text color="muted" allowFontScaling={false}>
+            {open ? '▴' : '▾'}
+          </Text>
+        </Pressable>
+        {open && (
+          <View accessibilityRole="radiogroup">
+            {options.map((o) => (
+              <Choice
+                key={o.id}
+                label={o.label}
+                {...(o.help ? { help: o.help } : {})}
+                on={o.id === value}
+                disabled={o.disabled ?? false}
+                onPress={() => {
+                  onPick(o.id)
+                  setOpen(false)
+                }}
+              />
+            ))}
+          </View>
+        )}
+      </View>
+    </View>
   )
 }
 
