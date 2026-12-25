@@ -1,8 +1,9 @@
 import { EventEmitter } from 'node:events'
 import { CLOSE, FromDaemon, type ScreenInfo, type Session, type ToDaemon } from '@pitter/daemon/protocol'
-import type { TerminalEnd } from '@pitter/orca-client'
+import type { TerminalEnd, TerminalSnapshot } from '@pitter/orca-client'
 import WebSocket from 'ws'
-import type { RelaySnapshot } from './terminal-relay.js'
+
+export type RelaySnapshot = TerminalSnapshot & { gap?: boolean; answered?: boolean }
 
 export type DaemonStreamSink = {
   onSnapshot(s: RelaySnapshot): void
@@ -32,7 +33,7 @@ const REQUEST_MS = 20_000
 const UNREACHABLE = 'Pitter 데몬에 연결할 수 없다'
 
 /**
- * 파일서버의 krill 데몬 하나와의 연결. 끊기면 스스로 다시 붙고, 보던 터미널은 새 스냅샷으로 이어진다.
+ * 파일서버의 Pitter 데몬 하나와의 연결. 끊기면 스스로 다시 붙고, 보던 터미널은 새 스냅샷으로 이어진다.
  * 'state'는 연결 상태, 'sessions'는 터미널 목록이 바뀔 때 낸다.
  */
 export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> {

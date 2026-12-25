@@ -77,7 +77,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.open(el)
-    /** 칸에 맞는 크기를 잰다. 폰 크기로 쓰는 krill 터미널은 그 크기로 두고, 되돌릴 크기만 알린다. */
+    /** 칸에 맞는 크기를 잰다. 폰 크기로 쓰는 Pitter 터미널은 그 크기로 두고, 되돌릴 크기만 알린다. */
     const measure = () => {
       if (el.clientWidth <= 0 || el.clientHeight <= 0) return { cols: term.cols, rows: term.rows }
       if (!phone && answered && store.fitOf(hostId, terminalId)) return fit.proposeDimensions() ?? term
@@ -94,7 +94,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note, keys = m
         write: (d) => term.write(d),
         snapshot: (s) => {
           answered = s.answered
-          // krill 터미널은 실제 크기로 그려야 글자가 겹치지 않는다(폰이 폰 크기로 쓰는 동안 등).
+          // Pitter 터미널은 실제 크기로 그려야 글자가 겹치지 않는다(폰이 폰 크기로 쓰는 동안 등).
           if (answered && (s.cols !== term.cols || s.rows !== term.rows)) term.resize(s.cols, s.rows)
         },
         ended: (reason) => term.write(`\r\n\x1b[2m${endedLabel.current('term.ended', { reason })}\x1b[0m\r\n`),

@@ -23,7 +23,7 @@ export type NoteInput = z.infer<typeof NoteInput>
 export const NotePatch = z.object({ text: NoteText }).strict()
 export type NotePatch = z.infer<typeof NotePatch>
 
-/** 비교 화면의 줄에 단 메모(krill 고유 상태). sent는 기기가 받은 것이 확인된 메모다. */
+/** 비교 화면의 줄에 단 메모(Pitter 고유 상태). sent는 기기가 받은 것이 확인된 메모다. */
 export type ReviewNote = NoteInput & { id: string; state: 'draft' | 'sent'; createdAt: number }
 export type NotesSnapshot = { notes: ReviewNote[] }
 export type NoteServerMessage = { v: 1; type: 'notes.changed' } & NotesSnapshot

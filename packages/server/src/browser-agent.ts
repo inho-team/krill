@@ -227,7 +227,7 @@ export class BrowserAgents {
 
   /**
    * 사용자가 공간을 가져온다. 하던 동작과 남은 동작이 바로 멈춘다.
-   * remote: 맥의 krill 창이 아닌 화면에서 조작한다. 이미 가져왔으면 조작하는 곳만 바꾼다.
+   * remote: 맥의 Pitter 창이 아닌 화면에서 조작한다. 이미 가져왔으면 조작하는 곳만 바꾼다.
    */
   async take(id: string, remote = false): Promise<void> {
     const s = this.get(id)
@@ -324,7 +324,7 @@ export class BrowserAgents {
       )
   }
 
-  /** 맥의 krill 창에서 요소를 고를 수 있는 페이지: 내 탭과, 맥에서 조작하려고 가져온 공간의 페이지. */
+  /** 맥의 Pitter 창에서 요소를 고를 수 있는 페이지: 내 탭과, 맥에서 조작하려고 가져온 공간의 페이지. */
   pickable(pageId: string): BrowserPage | undefined {
     if (this.opts.browser.isMine(pageId)) return this.opts.browser.myPage(pageId)
     const s = this.spaceOf(pageId)

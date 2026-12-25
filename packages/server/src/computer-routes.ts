@@ -13,10 +13,10 @@ import type { Context, Hono } from 'hono'
 import * as z from 'zod'
 import { ko } from 'zod/locales'
 import type { CliCaller } from './cli-caller.js'
-import { LookupError } from './cli-lookup.js'
+import { LookupError } from './shared/errors.js'
 import type { ComputerControl } from './computer-control.js'
 import { ComputerRefused, type ComputerLinks } from './computer-links.js'
-import { toApiError } from './http.js'
+import { toApiError } from './shared/http.js'
 
 const bad = (c: Context, message: string) => c.json({ code: 'bad_request', message } satisfies ApiError, 400)
 

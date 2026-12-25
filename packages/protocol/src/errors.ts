@@ -52,9 +52,9 @@ export type ApiErrorCode =
   /** 이 요청은 지금 쓰는 접속을 끊는다. 사용자에게 확인하고 다시 부른다. */
   | 'would_disconnect'
   | 'internal'
-  /** krill 데몬 연결(daemon_bad_code 등). */
+  /** Pitter 데몬 연결(daemon_bad_code 등). */
   | `daemon_${'bad_code' | 'not_tailnet' | 'refused' | 'unreachable' | 'update_failed' | 'update_reverted' | 'update_timeout' | 'update_older' | 'screen_failed'}`
-  /** 다른 기기에 krill 명령을 설치할 수 없다. */
+  /** 다른 기기에 pitter 명령을 설치할 수 없다. */
   | `cli_${'tailscale_missing' | 'tailscale_error' | 'port_busy' | 'no_bundle'}`
   /** 영상 엔진이나 준비물(ffmpeg 등)이 이 컴퓨터에 없다. */
   | 'video_unavailable'

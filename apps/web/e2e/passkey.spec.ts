@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline'
 import { expect, test } from '@playwright/test'
 import { E2E_TOKEN } from './real-env.js'
 
-// 실제 krill 서버와 Chromium 가상 인증기로 본 Face ID·지문 흐름(원격 동등화 설계 7절).
+// 실제 Pitter 서버와 Chromium 가상 인증기로 본 Face ID·지문 흐름(원격 동등화 설계 7절).
 test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
 const PIN = '482913'
 let dir: string

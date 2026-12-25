@@ -34,7 +34,7 @@ import type { TeamsService } from './teams.js'
 import type { NotesService } from './notes.js'
 import type { TicketsService } from './tickets.js'
 import type { WorkflowsService } from './workflows.js'
-import { sameToken, toApiError } from './http.js'
+import { sameToken, toApiError } from './shared/http.js'
 import { InputQueue } from './input-queue.js'
 import { type FitEvent, type PhoneFit } from './phone-fit.js'
 import type { OrcaDeps } from './orca-deps.js'
@@ -68,7 +68,7 @@ export type WsOptions = {
   video?: VideoService
   /** 에이전트 공간의 화면. 있으면 /api/v1/browser-ws도 받는다. */
   screens?: BrowserScreens
-  /** 기기의 krill 데몬. /api/v1/screen-ws가 그 화면에 붙는다. */
+  /** 기기의 Pitter 데몬. /api/v1/screen-ws가 그 화면에 붙는다. */
   daemons: DaemonLinks
   deps: OrcaDeps
   files: HeldFiles

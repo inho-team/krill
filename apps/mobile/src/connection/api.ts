@@ -51,6 +51,7 @@ import {
   type TeamInput,
   type TeamPatch,
   type TeamsSnapshot,
+  type WorkflowsSnapshot,
 } from '@pitter/protocol'
 import type { PairTarget } from './pair-link'
 
@@ -401,6 +402,26 @@ export function tickets(doFetch: Fetch, c: Credentials) {
   }
 }
 export type Tickets = ReturnType<typeof tickets>
+
+/** 워크플로를 켜고 끄고 돌리고, 도는 실행에 답한다. 바뀐 목록은 연결로도 온다. */
+export function workflows(doFetch: Fetch, c: Credentials) {
+  const send = async (path: string, body: unknown = {}): Promise<WorkflowsSnapshot> => {
+    const v = await call(doFetch, c.origin, `/api/v1${path}`, { method: 'POST', token: c.token, body })
+    const s = v as WorkflowsSnapshot | null
+    if (typeof s !== 'object' || !Array.isArray(s?.workflows) || !Array.isArray(s.runs))
+      throw new RequestFailed('refused')
+    return s
+  }
+  const flow = (id: string) => `/workflows/${encodeURIComponent(id)}`
+  const run = (id: string) => `/runs/${encodeURIComponent(id)}`
+  return {
+    setOn: (id: string, on: boolean) => send(`${flow(id)}/on`, { on }),
+    run: (id: string) => send(`${flow(id)}/run`),
+    decide: (id: string, option: string) => send(`${run(id)}/decide`, { option }),
+    cancel: (id: string) => send(`${run(id)}/cancel`),
+  }
+}
+export type WorkflowsApi = ReturnType<typeof workflows>
 
 /** 대화에 붙일 파일을 맡기고, 보낸 그림을 다시 읽는다. */
 export function chat(doFetch: Fetch, c: Credentials) {

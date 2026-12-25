@@ -20,7 +20,7 @@ const Fields = {
   terminalSize: z.union([z.literal(12), z.literal(13), z.literal(14)]),
 }
 
-/** krill 설정(서버에 저장해 로컬 화면과 폰이 함께 쓴다). 언어는 기기마다 따로 둔다. */
+/** Pitter 설정(서버에 저장해 로컬 화면과 폰이 함께 쓴다). 언어는 기기마다 따로 둔다. */
 export const PitterSettings = z.object({ ...Fields, notify: Notify, usage: Usage })
 export type PitterSettings = z.infer<typeof PitterSettings>
 

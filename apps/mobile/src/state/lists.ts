@@ -6,6 +6,7 @@ import type {
   TeamsSnapshot,
   Ticket,
   TreeRepo,
+  WorkflowsSnapshot,
 } from '@pitter/protocol'
 
 /** 컴퓨터 하나의 저장소와 워크트리. error면 읽지 못했다. */
@@ -16,6 +17,7 @@ export type Lists = {
   hosts?: HostSummary[]
   teams?: TeamsSnapshot
   tickets?: Ticket[]
+  workflows?: WorkflowsSnapshot
   sessions: Record<string, AgentSummary[]>
   /** 컴퓨터마다 시작할 수 있는 에이전트. */
   available: Record<string, string[]>
@@ -72,6 +74,9 @@ export function applyMessage(l: Lists, m: ServerMessage): Lists {
     case 'tickets.changed':
       need(Array.isArray(m.tickets))
       return { ...l, tickets: m.tickets }
+    case 'workflows.changed':
+      need(Array.isArray(m.workflows) && Array.isArray(m.runs))
+      return { ...l, workflows: { workflows: m.workflows, runs: m.runs } }
     case 'browser.changed':
       need(Array.isArray(m.spaces))
       return { ...l, browser: { available: m.available, spaces: m.spaces } }

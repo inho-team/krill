@@ -14,7 +14,7 @@ import {
 import type { Context, Hono } from 'hono'
 import type * as z from 'zod'
 import { ko } from 'zod/locales'
-import { toApiError } from './http.js'
+import { toApiError } from './shared/http.js'
 import { VideoError, type VideoService } from './video.js'
 
 const reply = async (c: Context, fn: () => object | Promise<object>) => {

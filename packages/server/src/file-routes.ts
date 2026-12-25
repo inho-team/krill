@@ -12,9 +12,9 @@ import {
 } from '@pitter/protocol'
 import type { Context, Hono } from 'hono'
 import type * as z from 'zod'
-import { settled } from './cli-messages.js'
+import { settled } from './shared/errors.js'
 import type { HostsService } from './hosts-service.js'
-import { toApiError } from './http.js'
+import { toApiError } from './shared/http.js'
 
 type Host = ReturnType<HostsService['gitFor']>
 const BASE = '/api/v1/hosts/:id/files'

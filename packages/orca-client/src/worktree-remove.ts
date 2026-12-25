@@ -7,7 +7,7 @@ export type WorktreeRemoval = {
   /** removing: 기기가 받았지만 아직 지우는 중이다. */
   state: 'removed' | 'removing'
   branch: 'deleted' | 'kept' | 'unknown'
-  /** 저장소의 정리 스크립트가 있지만 실행하지 않았다. orca 앱은 실행 전에 믿을지 묻는데 krill에는 그 확인이 없다. */
+  /** 저장소의 정리 스크립트가 있지만 실행하지 않았다. orca 앱은 실행 전에 믿을지 묻는데 Pitter에는 그 확인이 없다. */
   scriptSkipped: boolean
   warning?: string
 }

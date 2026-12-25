@@ -1,12 +1,13 @@
 import type { BrowserAsk, BrowserSpaceView, MemberStatus } from '@pitter/protocol'
 import type { Lists } from './lists'
 import { botsView, type SessionRef } from './views'
+import { runAsks } from './workflows'
 
 /** 답을 기다리는 브라우저 공간. */
 export const spaceAsks = (l: Lists): BrowserSpaceView[] => (l.browser?.spaces ?? []).filter((s) => s.ask)
 
-/** 활동 탭의 배지: 답할 세션과 브라우저 공간의 수. */
-export const needsOf = (l: Lists): number => botsView(l).needs + spaceAsks(l).length
+/** 활동 탭의 배지: 답할 세션, 브라우저 공간, 워크플로의 수. */
+export const needsOf = (l: Lists): number => botsView(l).needs + spaceAsks(l).length + runAsks(l).length
 
 /** 이 대화가 연 공간. */
 export const spacesOf = (l: Lists, at: SessionRef): BrowserSpaceView[] =>

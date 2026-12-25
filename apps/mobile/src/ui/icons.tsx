@@ -9,6 +9,7 @@ export type IconName =
   | 'branch'
   | 'computer'
   | 'ticket'
+  | 'flow'
   | 'back'
   | 'next'
   | 'settings'
@@ -30,6 +31,7 @@ const PATHS: Record<IconName, string[]> = {
   branch: ['M6 4v14h12', 'M6 9h12'],
   computer: ['M12 16v4', 'M8 20h8'],
   ticket: ['M8.500 12l2.500 2.500 4.500-5'],
+  flow: ['M10 6.500h4a3 3 0 0 1 3 3V14', 'M7 10v4'],
   browser: ['M3 9h18', 'M6 7h.01', 'M9 7h.01'],
   back: ['M15 5l-7 7 7 7'],
   next: ['M9 5l7 7-7 7'],
@@ -52,6 +54,13 @@ export function Icon({ name, color, size = SIZES['size.icon'] }: { name: IconNam
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8}>
       {name === 'bots' && <Rect x={4} y={8} width={16} height={11} rx={2} />}
       {name === 'computer' && <Rect x={3} y={4} width={18} height={12} rx={1.5} />}
+      {name === 'flow' && (
+        <>
+          <Rect x={4} y={3} width={6} height={7} rx={1.5} />
+          <Rect x={4} y={14} width={6} height={7} rx={1.5} />
+          <Rect x={14} y={14} width={6} height={7} rx={1.5} />
+        </>
+      )}
       {name === 'ticket' && <Rect x={4} y={4} width={16} height={16} rx={2} />}
       {(name === 'picture' || name === 'play' || name === 'browser') && (
         <Rect x={3} y={5} width={18} height={14} rx={2} />

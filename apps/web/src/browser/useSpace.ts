@@ -16,7 +16,7 @@ export function useSpace(store: PitterStore, tab: SpaceTab) {
   /** 돌려줄 때 로그인을 저장하기로 고른 사이트. */
   const [save, setSave] = useState<string>()
 
-  /** 페이지를 이 창에 놓을 수 있는 맥의 krill 앱이 아니면, 화면 전송으로 조작한다. */
+  /** 페이지를 이 창에 놓을 수 있는 맥의 Pitter 앱이 아니면, 화면 전송으로 조작한다. */
   const remote = !window.pitter?.browser
   const pages = space?.pages ?? []
   const page = pages.find((p) => p.id === picked) ?? pages.find((p) => p.id === space?.last?.pageId) ?? pages.at(-1)
