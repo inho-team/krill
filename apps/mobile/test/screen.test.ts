@@ -193,6 +193,9 @@ test('페이지가 뜬 뒤에 붙고, 그림을 그리고 live여야 조작할 �
   expect(sockets).toHaveLength(1)
   expect(last().binaryType).toBe('arraybuffer')
   expect(types()).toEqual(['open'])
+  // 앞 연결의 프레임 수가 늦게 와도 아직 열리지 않은 연결에는 쓰지 않는다.
+  session.fromPage({ type: 'send', input: { type: 'ack', frames: 7 } })
+  expect(last().sent).toEqual([])
   status({ state: 'live', width: 1920, height: 1080 })
   expect(session.view.state).toBe('starting')
   last().onmessage?.({ data: new ArrayBuffer(20) })

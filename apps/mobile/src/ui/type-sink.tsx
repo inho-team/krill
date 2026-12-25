@@ -2,6 +2,7 @@ import type { DeviceInput } from '@pitter/protocol'
 import { useImperativeHandle, useRef, useState, type ComponentRef, type Ref } from 'react'
 import { TextInput } from 'react-native'
 import { deviceTyped } from '../state/device'
+import { useBlurOnHide } from './use-keyboard'
 
 /** 글 칸에 쌓인 글이 이만큼 되면 낱말이 끝날 때 비운다. */
 const KEEP = 80
@@ -38,6 +39,7 @@ export function TypeSink({
       setBuffer('')
     },
   }))
+  useBlurOnHide(input)
   const onText = (next: string) => {
     // 글 칸은 같은 글을 두 번 알리기도 한다. 마지막으로 보낸 글과 견준다.
     onInput(deviceTyped(sent.current, next))
