@@ -51,6 +51,8 @@ export type VideoOptions = {
   /** 사용자가 테마 파일(`<channel>.toml`)을 두는 폴더. */
   themesDir: string
   log: (line: string) => void
+  /** 명령을 부른 세션을 찾는다. 아직 모르면 undefined이고, 알게 되면 부르는 쪽이 refresh한다. */
+  session?: (me: string) => VideoJob['session']
   spawn?: EngineSpawn
   /** 준비물을 찾는 PATH 폴더(시험용). */
   searchPath?: string[]
@@ -125,7 +127,17 @@ export class VideoService extends EventEmitter {
   }
 
   snapshot(): VideoSnapshot {
-    return { status: this.status(), jobs: this.list() }
+    return { status: this.status(), jobs: this.list().map((j) => this.withSession(j)) }
+  }
+
+  /** 세션을 새로 알게 됐을 때 목록을 다시 보낸다. */
+  refresh(): void {
+    if ([...this.jobs.values()].some((j) => j.me)) this.emit('video', this.snapshot())
+  }
+
+  private withSession(job: VideoJob): VideoJob {
+    const session = job.me ? this.opts.session?.(job.me) : undefined
+    return session ? { ...job, session } : job
   }
 
   get(id: string): VideoJob {
@@ -155,6 +167,7 @@ export class VideoService extends EventEmitter {
       episode,
       ...(input.kind === 'render' ? { final: input.final === true } : {}),
       status: 'queued',
+      ...(input.me ? { me: input.me } : {}),
       createdAt: this.now(),
     }
     this.jobs.set(job.id, job)

@@ -10,6 +10,9 @@ export type VideoJobKind = (typeof VIDEO_JOB_KINDS)[number]
 export const VideoJobStatus = z.enum(['queued', 'running', 'done', 'failed', 'canceled'])
 export type VideoJobStatus = z.infer<typeof VideoJobStatus>
 
+/** 명령을 부른 에이전트 세션. 구분용일 뿐 신원 증명이 아니다. */
+const me = z.string().min(1).max(200).optional()
+
 export const VideoJob = z.object({
   id: z.string(),
   kind: z.enum(VIDEO_JOB_KINDS),
@@ -27,6 +30,9 @@ export const VideoJob = z.object({
   error: z.object({ code: z.number().nullable(), message: z.string() }).optional(),
   /** 끝났지만 확인할 것(분할 일치도가 낮은 문장). */
   warning: z.string().optional(),
+  me,
+  /** me로 찾은 세션. 목록을 보낼 때 붙인다. */
+  session: z.object({ hostId: z.string(), sessionId: z.string() }).optional(),
   createdAt: z.number(),
   startedAt: z.number().optional(),
   endedAt: z.number().optional(),
@@ -45,6 +51,7 @@ export const VideoJobCreate = z.discriminatedUnion('kind', [
       /** 출력 MP4. 없으면 episode 옆의 out.mp4, 게시본은 out.publish.mp4. */
       out: FilePath.optional(),
       final: z.boolean().optional(),
+      me,
     })
     .strict(),
   z
@@ -53,6 +60,7 @@ export const VideoJobCreate = z.discriminatedUnion('kind', [
       episode: FilePath,
       /** 통짜 녹음 WAV. */
       take: FilePath,
+      me,
     })
     .strict(),
 ])

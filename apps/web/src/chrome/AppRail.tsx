@@ -6,6 +6,7 @@ import {
   BellIcon,
   BookIcon,
   WorkflowIcon,
+  WorkIcon,
   CalendarIcon,
   FilmIcon,
   GearIcon,
@@ -33,6 +34,9 @@ type Props = {
   onAutomations?: (() => void) | undefined
   onCalendar(): void
   onVideos(): void
+  /** 작업 현장을 보고 있다. */
+  work: boolean
+  onWork(): void
   onKnowledge(): void
   onPhone(): void
   onSettings(): void
@@ -78,6 +82,9 @@ export function AppRail(p: Props) {
         )}
         <RailButton label={t('cal.title')} onClick={p.onCalendar}>
           <CalendarIcon size={20} stroke={1.75} />
+        </RailButton>
+        <RailButton label={t('work.title')} on={p.work} onClick={p.onWork}>
+          <WorkIcon size={20} stroke={1.75} />
         </RailButton>
         <RailButton label={t('video.title')} onClick={p.onVideos}>
           <FilmIcon size={20} stroke={1.75} />

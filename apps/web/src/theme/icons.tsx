@@ -389,6 +389,12 @@ export const LayersIcon = (p: P) => (
     <path d="m12 3 9 4.500-9 4.500-9-4.500zM3 12l9 4.500 9-4.500M3 16.500 12 21l9-4.500" />
   </Svg>
 )
+/** 나란히 놓인 카드(작업 현장). */
+export const WorkIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M4 4h7v9H4zM15 4h5v5h-5zM15 13h5v7h-5zM4 17h7v3H4z" />
+  </Svg>
+)
 export const BellIcon = (p: P) => (
   <Svg {...p}>
     <path d="M6 9.500a6 6 0 0 1 12 0c0 5 2 6.500 2 6.500H4s2-1.500 2-6.500M10 20a2.200 2.200 0 0 0 4 0" />

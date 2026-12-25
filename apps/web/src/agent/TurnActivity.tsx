@@ -1,9 +1,8 @@
 import { useState } from 'react'
-import type { PullRequest } from '@pitter/protocol'
+import type { PullRequest, TurnSummary } from '@pitter/protocol'
 import { useI18n } from '../i18n/index.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { Link } from './Markdown.js'
-import type { TurnSummary } from './turn-activity.js'
 import './turn-activity.css'
 
 function Counts({ added, removed }: { added: number; removed: number }) {

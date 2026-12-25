@@ -43,6 +43,7 @@ import { createMockWorktrees } from './mock-worktrees.js'
 import { createMockSpeech } from './mock-speech.js'
 import { mockScenes } from './mock-scenes.js'
 import { createMockVideo } from './mock-video.js'
+import { createMockWork } from './mock-work.js'
 import { createMockKnowledge } from './mock-knowledge.js'
 import {
   DEFAULT_PERSONALITY,
@@ -944,6 +945,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     { id: 'd1', name: 'iPhone', createdAt: Date.now() - 86400000, lastSeenAt: Date.now() - 60000 },
   ]
   const emit = (m: ServerMessage) => setTimeout(() => listeners.forEach((l) => l(m)), 0)
+  const watchWork = createMockWork(emit, sessions)
   const scenes = mockScenes(emit)
   let pushOn = false
   let adminLock: AdminLockStatus = { pinSet: true, devices: [] }
@@ -2131,6 +2133,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           emit({ v: 1, type: 'agent.items', hostId: m.hostId, sessionId: m.sessionId, items, removed: [] })
         }
       }
+      if (m.type === 'work.watch') watchWork(m)
       if (m.type === 'agent.queue' && queue) {
         const a = m.action
         if (a.op === 'resume') queue = { ...queue, paused: false }
