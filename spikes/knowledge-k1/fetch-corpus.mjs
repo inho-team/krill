@@ -1,0 +1,7 @@
+import fs from 'node:fs';const A='https://ko.wikipedia.org/w/api.php?format=json&formatversion=2&';const end=AbortSignal.timeout(55000)
+const j=async u=>{const r=await fetch(A+u,{headers:{'user-agent':'search-size-test/1.0'},signal:end});if(!r.ok)throw Error(r.status+' retry-after '+r.headers.get('retry-after'));return r.json()}
+const strip=s=>{for(let i=0;i<4;i++)s=s.replace(/\{\{[^{}]*\}\}/g,'');return s.replace(/<ref[^>]*\/>|<ref[\s\S]*?<\/ref>|<!--[\s\S]*?-->|<[^>]+>/g,'').replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g,'$1').replace(/\[https?:\S+ ?([^\]]*)\]/g,'$1').replace(/'''?/g,'').replace(/^[|!{].*$/gm,'').replace(/\n{3,}/g,'\n\n')}
+const q=await j('action=query&list=querypage&qppage=Longpages&qplimit=300');const T=q.query.querypage.results.filter(x=>x.ns===0).map(x=>x.title);const out=[]
+for(let i=0;i<T.length&&out.length<100;i+=20){const r=await j('action=query&prop=revisions&rvprop=content&rvslots=main&titles='+encodeURIComponent(T.slice(i,i+20).join('|')));for(const p of r.query.pages){const t=strip(p.revisions?.[0]?.slots.main.content??'');const ko=(t.match(/[가-힣]/g)||[]).length/t.length;if(t.length>8000&&ko>.4&&out.length<100)out.push({title:p.title,text:t})}
+ fs.writeFileSync('corpus.json',JSON.stringify(out));await new Promise(r=>setTimeout(r,1000))}
+const L=out.map(x=>x.text.length).sort((a,b)=>a-b);console.log(out.length,'합',L.reduce((a,b)=>a+b,0),'중앙값',L[L.length>>1],'최대',L.at(-1))
