@@ -537,6 +537,7 @@ export class BrowserService extends BrowserSettings {
     const page = space?.pages.get(pageId)
     if (!space || !page) return
     const next = patched(page, patch)
+    if (patch.loading && !page.loading) next.loads = (page.loads ?? 0) + 1
     if (space === this.me) this.record(next, patch)
     space.pages.set(pageId, space === this.me ? this.displayed(next) : next)
     this.changed(space)

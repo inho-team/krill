@@ -17,6 +17,17 @@ function rig(saved: string[] = []) {
 }
 const code = (c: string) => expect.objectContaining({ code: c })
 
+test('다시 읽은 횟수를 센다. 화면이 읽는 중을 놓쳐도 새로 그려진 것을 안다', () => {
+  const { service, fake } = rig()
+  service.openMine('localhost:5173')
+  fake.events.state('me-p1', { loading: false })
+  expect(service.snapshot().pages[0]).not.toHaveProperty('loads')
+  fake.events.state('me-p1', { loading: true })
+  fake.events.state('me-p1', { loading: true })
+  fake.events.state('me-p1', { loading: false })
+  expect(service.snapshot().pages[0]).toMatchObject({ loading: false, loads: 1 })
+})
+
 test('내 탭을 열면 페이지 상태가 목록에 반영된다', () => {
   const { fake, service, seen } = rig()
   const p = service.openMine('localhost:5173')
