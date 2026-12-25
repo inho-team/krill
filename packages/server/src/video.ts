@@ -22,7 +22,7 @@ import {
   type VideoSnapshot,
   type VideoStatus,
 } from '@pitter/protocol'
-import * as z from 'zod'
+import { readSculta, SCULTA } from './sculta.js'
 import type { Store } from './store.js'
 
 /** 영상 명령을 받지 못한 이유. status는 HTTP 상태다. */
@@ -68,19 +68,6 @@ export type VideoOptions = {
 const TOOL_DIRS = ['/opt/homebrew/bin', '/usr/local/bin']
 const OUTPUT_SUFFIXES = ['mp4', 'srt', 'narration.wav', 'mix.wav', 'render-log.json']
 const MESSAGE_MAX = 4000
-
-/** Sculta는 GPL이라 앱에 넣지 않고, 사용자가 설치한 것을 따로 띄운다. 응답 모양을 확인한 버전이다. */
-const SCULTA = 'sculta-3d@0.4.7'
-const ScultaReport = z.object({
-  parts: z.record(
-    z.string(),
-    z.object({ tris: z.number(), size: z.tuple([z.number(), z.number(), z.number()]), watertight: z.boolean() }),
-  ),
-  warnings: z.array(z.unknown()),
-  lint: z.object({
-    findings: z.array(z.object({ code: z.string(), message: z.string(), part: z.string().nullish() })),
-  }),
-})
 
 type Running = { id: string; child: EngineChild; canceled: boolean; tail: string[] }
 type Link = { path: string; expiresAt: number }
@@ -310,37 +297,14 @@ export class VideoService extends EventEmitter {
         sculta,
         '모델이 제한 시간 안에 만들어지지 않았다. 부품을 나누거나 원과 곡면의 분할 수를 줄인다.',
       )
-      const v = parseJson(r.out)
-      if (r.code !== 0 || v?.ok !== true) {
-        const why = typeof v?.error === 'string' ? v.error : r.err || `sculta가 끝났다(종료 코드 ${r.code})`
-        throw new VideoError('bad_request', `모델 오류: ${why.slice(0, MESSAGE_MAX)}`, r.code)
-      }
-      const report = ScultaReport.safeParse(v)
-      if (!report.success)
-        throw new VideoError(
-          'bad_request',
-          `sculta eval의 응답을 읽지 못했다. ${SCULTA}에서 확인한 형식과 다르다: ${JSON.stringify(v).slice(0, 500)}`,
-        )
-      const { parts, warnings, lint } = report.data
-      const open = Object.keys(parts).filter((name) => !parts[name]!.watertight)
-      if (open.length) throw new VideoError('bad_request', `모델 오류: 닫히지 않은 부품: ${open.join(', ')}`)
-      if (warnings.length) {
-        const said = warnings.map((w) => (typeof w === 'string' ? w : JSON.stringify(w))).join('\n')
-        throw new VideoError('bad_request', `모델 오류: ${said.slice(0, MESSAGE_MAX)}`)
-      }
+      const made = readSculta(
+        r.code === 0 ? parseJson(r.out) : { ...parseJson(r.out), ok: false },
+        r.err || `sculta가 끝났다(종료 코드 ${r.code})`,
+      )
+      if ('error' in made) throw new VideoError('bad_request', made.error.slice(0, MESSAGE_MAX), r.code)
       if (!existsSync(temp)) throw new VideoError('bad_request', 'sculta가 GLB를 쓰지 않았다.')
       renameSync(temp, out)
-      const notes = new Map<string, VideoModel['notes'][number]>()
-      for (const f of lint.findings) {
-        const note = notes.get(f.code) ?? { code: f.code, message: f.message, parts: [] }
-        if (f.part) note.parts.push(f.part)
-        notes.set(f.code, note)
-      }
-      return {
-        out,
-        parts: Object.entries(parts).map(([name, p]) => ({ name, size: p.size, tris: p.tris })),
-        notes: [...notes.values()],
-      }
+      return { out, ...made }
     } finally {
       rmSync(temp, { force: true })
     }
