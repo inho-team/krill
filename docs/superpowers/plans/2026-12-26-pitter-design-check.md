@@ -178,32 +178,32 @@ export type DesignReport = {
 
 ## 작업 6: 서버
 
-- [ ] `BrowserAgents`에 둘을 더한다. 둘 다 그 실행이 살아 있을 때만 된다.
+- [x] `BrowserAgents`에 둘을 더한다. 둘 다 그 실행이 살아 있을 때만 된다.
   - [x] `measure(runId, page, size, focus): Promise<Measured>`(작업 5에서 넣음)
-  - `setSize(runId, size | null)`. `null`은 원래 크기다. 사용자가 공간을 가져가면 지금 있는 `control`이 크기를 되돌린다.
-- [ ] 호스트의 크기 지우기는 `resize(spaceId, null)`로 연다. 원격 화면이 쓰는 길은 그대로 둔다.
-- [ ] `DesignChecks.check(q)`:
-  1. 주소면 공간을 만들고 연다. `space`면 그 공간의 실행을 시작한다. 이미 실행 중이면 `busy`다.
-  2. 크기마다 바꾸고, `waitFor`가 있으면 기다리고, 사진을 찍고, 잰다. `focus`는 사진 뒤에 잰다. Tab으로 주소나 열린 창이 바뀔 수 있으므로, 주소를 받은 검사는 크기마다 페이지를 다시 연다.
+  - `setSize(runId, size)`. 실행이 끝나면 크기가 스스로 돌아온다. 연결이 끊겨도 되돌리는 일을 빠뜨리지 않는다. 사용자가 공간을 가져가면 지금 있는 `control`이 크기를 되돌린다.
+- [x] 호스트의 크기 지우기는 `resize(spaceId, null)`로 연다. 원격 화면이 쓰는 길은 그대로 둔다.
+- [x] `DesignChecks.check(q)`:
+  1. 주소면 크기마다 새 공간을 만들고 크기를 맞춘 뒤 연다. 앞의 크기에서 저장한 값이 섞이지 않는다. `space`면 그 공간의 실행을 시작한다. 이미 실행 중이면 `busy`다.
+  2. 크기마다 바꾸고, `waitFor`가 있으면 기다리고, 사진을 찍고, 잰다. `focus`는 사진 뒤에 잰다. `space`를 재는 사이 주소가 바뀌면 섞지 않고 오류로 끝낸다.
   3. `@pitter/design`으로 판정하고 묶는다.
   4. 끝나거나 실패하거나 연결이 끊기면 크기를 되돌리고 실행을 끝낸다. 만든 공간은 지운다.
-- [ ] 한 번에 하나씩 돌린다. 기다리는 요청의 연결이 끊기면 줄에서 뺀다.
-- [ ] `cli.use('/design/*')`로 앱이 있는 컴퓨터만 받는다. 오류 응답은 브라우저 경로와 같은 코드(`busy`, `user_in_control`, `blocked_url` 등)를 쓴다. `browser-cli-routes.ts`의 변환을 함께 쓰도록 꺼낸다.
-- [ ] 로그에 주소, 글자, 선택자를 남기지 않는다.
-- [ ] 시험(`packages/server/test/design-check.test.ts`, 가짜 브라우저): 실패와 끊김 뒤에 공간이 남지 않음, `space`의 크기가 돌아옴, 실행 중이면 `busy`, 사용자가 가져가면 `user_in_control`, 다른 기기는 403, Pitter의 포트는 `blocked_url`.
-- [ ] 커밋 `feat(server): 임시 공간에서 화면을 크기마다 검사한다`
+- [x] 한 번에 하나씩 돌린다. 기다리는 요청의 연결이 끊기면 줄에서 뺀다.
+- [x] `cli.use('/design/*')`로 앱이 있는 컴퓨터만 받는다. 오류 응답은 브라우저 경로와 같은 코드(`busy`, `user_in_control`, `blocked_url` 등)를 쓴다. `browser-cli-routes.ts`의 변환을 함께 쓰도록 꺼낸다.
+- [x] 로그에 주소, 글자, 선택자를 남기지 않는다.
+- [x] 시험(`packages/server/test/design-check.test.ts`, 가짜 브라우저): 실패와 끊김 뒤에 공간이 남지 않음, `space`의 크기가 돌아옴, 실행 중이면 `busy`, 사용자가 가져가면 `user_in_control`, 다른 기기는 403, Pitter의 포트는 `blocked_url`.
+- [x] 커밋 `feat(server): 임시 공간에서 화면을 크기마다 검사한다`
 
 ## 작업 7: 명령
 
-- [ ] `design.ts`와 `run.ts`의 사용법. 옵션은 설계의 "명령" 절을 따른다. `--rule`과 `--size`는 쉼표로 나눈다.
-- [ ] `DESIGN.md`를 `.git`이 있는 폴더까지 올라가며 찾는다. 없으면 `token`을 빼고 한 줄로 알린다. `--design`으로 준 파일이 없으면 사용법 오류다.
-- [ ] 결과 폴더에 `check.json`과 `1440x900.png` 같은 사진을 쓴다.
-- [ ] 출력: 첫 줄에 등급별 개수와 판정 못 한 수, 다음 줄에 조건, 묶음 20개, 재지 못한 것, 결과 경로. 페이지에서 온 글은 `flat`으로 펴고 40자에서 자른다.
-- [ ] `--against`: 파일의 `version`과 모양을 검사한다. 조건이 다르면 다른 항목을 알리고 종료 코드 2로 끝낸다. 이때는 검사를 돌리지 않는다. 같으면 해결·남음·새로 생김과 남은 묶음을 보인다.
-- [ ] `--json`은 `{ done: true, report, compare?, dir }`를 낸다. 검사하지 못했으면 `{ done: false, code, message }`다.
-- [ ] 종료 코드: 오류 없음 0, 오류 있음이나 실패 1, 사용법 2, 사용자가 조작 중 3.
-- [ ] 시험: 종료 코드 넷, `DESIGN.md` 찾기, 묶음이 21개일 때의 출력, 조건이 다른 비교, 줄바꿈과 제어 문자가 든 페이지 글.
-- [ ] 커밋 `feat(cli): pitter design check로 화면을 검사하고 고친 결과를 견준다`
+- [x] `design.ts`와 `run.ts`의 사용법. 옵션은 설계의 "명령" 절을 따른다. `--rule`과 `--size`는 쉼표로 나눈다.
+- [x] `DESIGN.md`를 `.git`이 있는 폴더까지 올라가며 찾는다. 없으면 `token`을 빼고 한 줄로 알린다. `--design`으로 준 파일이 없으면 사용법 오류다.
+- [x] 결과 폴더에 `check.json`과 `1440x900.png` 같은 사진을 쓴다.
+- [x] 출력: 첫 줄에 등급별 개수와 판정 못 한 수, 다음 줄에 조건, 다른 주소로 옮겨 갔으면 그 주소, 묶음 20개, 재지 못한 것, 결과 경로. 페이지에서 온 글은 `flat`으로 펴고 40자에서 자른다.
+- [x] `--against`: 파일의 `version`과 모양을 검사한다. 조건이 다르면 다른 항목을 알리고 종료 코드 2로 끝낸다. 이때는 검사를 돌리지 않는다. 같으면 해결·남음·새로 생김과 남은 묶음을 보인다.
+- [x] `--json`은 `{ done: true, report, compare?, opened, dir }`를 낸다. 검사하지 못했으면 `{ done: false, code, message }`다.
+- [x] 종료 코드: 오류 없음 0, 오류 있음이나 실패 1, 사용법 2, 사용자가 조작 중 3.
+- [x] 시험: 종료 코드 넷, `DESIGN.md` 찾기, 묶음이 21개일 때의 출력, 조건이 다른 비교, 줄바꿈과 제어 문자가 든 페이지 글.
+- [x] 커밋 `feat(cli): pitter design check로 화면을 검사하고 고친 결과를 견준다`
 
 ## 작업 8: 스킬
 
