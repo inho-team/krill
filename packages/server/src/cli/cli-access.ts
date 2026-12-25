@@ -8,6 +8,8 @@ import {
   CliConnection,
   CliHere,
   CliSend,
+  CliSessionClose,
+  CliSessionStop,
   CliStart,
   CliTaskRetry,
   CliTaskSend,
@@ -36,6 +38,7 @@ import { type CliLookup } from '../callers/cli-lookup.js'
 import { LookupError } from '../shared/errors.js'
 import { absolute } from '../callers/cli-paths.js'
 import type { CliMessages } from '../callers/cli-messages.js'
+import type { CliSessions } from '../tasks/cli-sessions.js'
 import type { CliTasks } from '../tasks/cli-tasks.js'
 import type { CliTerminals } from './cli-terminals.js'
 import { toApiError } from '../shared/http.js'
@@ -71,6 +74,7 @@ export type CliServices = {
   teams: TeamsService
   lookup: CliLookup
   messages: CliMessages
+  sessions: CliSessions
   tasks: CliTasks
   terminals: CliTerminals
   browser: BrowserAgents
@@ -83,11 +87,24 @@ export type CliServices = {
 
 /**
  * pitter 명령 전용 경로. 화면 API와 토큰을 나눈다. auth가 토큰으로 부른 기기를 정한다.
- * 티켓 조회·생성·상태와 링크 수정(삭제 없음), 기기·워크트리·세션 조회, 채팅 시작과 메시지, 일 맡기기,
+ * 티켓 조회·생성·상태와 링크 수정(삭제 없음), 기기·워크트리·세션 조회, 채팅 시작과 메시지, 멈추기와 닫기, 일 맡기기,
  * 터미널, 에이전트 브라우저 공간, 허용받은 앱 조작만 된다. 다른 기기에서는 설계(krill-cli-remote)의 권한 표를 따른다.
  */
 export function createCliRoutes(
-  { tickets, teams, lookup, messages, tasks, terminals, browser, computer, tools, video, scenes }: CliServices,
+  {
+    tickets,
+    teams,
+    lookup,
+    messages,
+    sessions,
+    tasks,
+    terminals,
+    browser,
+    computer,
+    tools,
+    video,
+    scenes,
+  }: CliServices,
   auth: (token: string | undefined) => CliCaller | undefined,
 ): Hono {
   const cli = new Hono<{ Variables: { caller: CliCaller } }>()
@@ -184,9 +201,16 @@ export function createCliRoutes(
       ),
     )
   })
-  cli.get('/sessions/:id', async (c) =>
-    c.json(await lookup.session(c.req.param('id'), c.req.query('host'), c.req.query('me'), c.get('caller'))),
-  )
+  /** 닫힌 채팅이면 누가 닫았는지 함께 답한다. */
+  const explained = <T>(id: string, work: Promise<T>) =>
+    work.catch((e: unknown) => {
+      throw sessions.explain(id, e)
+    })
+  cli.get('/sessions/:id', async (c) => {
+    const id = c.req.param('id')
+    const found = await explained(id, lookup.session(id, c.req.query('host'), c.req.query('me'), c.get('caller')))
+    return c.json({ ...found, marks: sessions.marks(id) })
+  })
   cli.post('/sessions', async (c) => {
     const input = await body(c, CliStart)
     if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
@@ -196,6 +220,18 @@ export function createCliRoutes(
     const input = await body(c, CliSend)
     if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
     return c.json({ sent: await messages.send(c.req.param('id'), input.data, c.get('caller')) })
+  })
+  cli.post('/sessions/:id/stop', async (c) => {
+    const input = await body(c, CliSessionStop)
+    if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
+    const id = c.req.param('id')
+    return c.json({ halt: await explained(id, sessions.stop(id, input.data, c.get('caller'))) })
+  })
+  cli.post('/sessions/:id/close', async (c) => {
+    const input = await body(c, CliSessionClose)
+    if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
+    const id = c.req.param('id')
+    return c.json({ halt: await explained(id, sessions.close(id, input.data, c.get('caller'))) })
   })
   const upTo = (max: number, s: string | undefined) => {
     const n = /^\d+$/.test(s ?? '') ? Number(s) : 0

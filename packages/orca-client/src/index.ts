@@ -84,6 +84,8 @@ export {
   type AgentPage,
   type AgentStatusSink,
   type AgentStreamSink,
+  agentLoad,
+  type AgentLoad,
 } from './agent-session.js'
 export { agentPermissionModes } from './agent-permissions.js'
 export { orcaSpeech, SpeechRefused, type OrcaSpeech } from './speech.js'

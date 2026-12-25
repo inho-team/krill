@@ -33,6 +33,8 @@ import { CliLookup } from './callers/cli-lookup.js'
 import { DaemonLinks, isDaemonTerminal } from './hosts/daemon-links.js'
 import { mountDaemonRoutes } from './hosts/daemon-routes.js'
 import { CliMessages } from './callers/cli-messages.js'
+import { ChatHalt } from './tasks/chat-halt.js'
+import { CliSessions } from './tasks/cli-sessions.js'
 import { CliTasks } from './tasks/cli-tasks.js'
 import { CliRemote, mountCliDeviceRoutes } from './cli/cli-remote.js'
 import { CliTerminals } from './cli/cli-terminals.js'
@@ -595,6 +597,23 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   const saved = new TaskStore(store)
   const taskWatch = new TaskWatch({ tasks: saved, hosts, watcher, deps, log })
   const tasks = new CliTasks(hosts, lookup, messages, deps, saved, taskWatch)
+  const halts = new ChatHalt({
+    hosts,
+    watcher,
+    deps,
+    note: (id, e) =>
+      log(`채팅 목록 확인 실패: ${id.slice(0, 8)}: ${e instanceof Error ? e.constructor.name : typeof e}`),
+  })
+  const sessions = new CliSessions({
+    hosts,
+    lookup,
+    messages,
+    deps,
+    halts,
+    store,
+    tasks: saved,
+    assistant: () => teams.assistant.session,
+  })
   // 도구 명령을 부른 세션의 봇. 채널이 연 세션과 팀원에 묶인 세션에서 찾는다. /clear한 채팅은 첫 ID로 다시 찾는다.
   const botOf = async (caller: { hostId: string | undefined }, me: string) => {
     const find = (sessionId: string) =>
@@ -612,6 +631,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     teams,
     lookup,
     messages,
+    sessions,
     tasks,
     terminals: cliTerminals,
     browser: browserAgents,

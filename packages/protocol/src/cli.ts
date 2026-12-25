@@ -149,6 +149,53 @@ export const CliStart = CliSend.extend({
   .refine((q) => (q.agent === undefined) !== (q.member === undefined), 'agent와 member 가운데 하나만 준다.')
 export type CliStart = z.infer<typeof CliStart>
 
+/** 채팅 하나를 멈춘다. */
+export const CliSessionStop = z.object({ host: z.string().min(1).optional(), from: CliSender }).strict()
+export type CliSessionStop = z.infer<typeof CliSessionStop>
+
+/** 채팅 하나를 닫는다. stop: 일하는 중이면 멈춘 것을 확인한 뒤 닫는다. */
+export const CliSessionClose = CliSessionStop.extend({ stop: z.boolean() }).strict()
+export type CliSessionClose = z.infer<typeof CliSessionClose>
+
+/** 멈추거나 닫은 결과. */
+export const CliSessionHalt = z.object({
+  hostId: z.string(),
+  host: z.string(),
+  sessionId: z.string(),
+  title: z.string().nullable(),
+  worktreeId: z.string().nullable(),
+  /**
+   * stopped: 멈춘 것을 확인했다. idle: 멈출 차례가 없었다. unstopped: 정지를 보냈지만 확인하지 못했다(닫지도 않았다).
+   * closed: 닫힌 것을 확인했다. already: 이미 닫혀 있었다. unclosed: 닫기를 보냈지만 확인하지 못했다.
+   */
+  outcome: z.enum(['stopped', 'idle', 'unstopped', 'closed', 'already', 'unclosed']),
+  /** 사람의 답(승인이나 질문)을 기다리던 채팅이다. */
+  waited: z.boolean(),
+  /** 대기로 남은 글과 도는 백그라운드 작업의 수. 멈추면 멈춘 뒤, 닫으면 닫기 전의 수다. 모르면 null. */
+  queued: z.number().nullable(),
+  background: z.number().nullable(),
+  /** 멈추면서 함께 끝난 백그라운드 작업의 수. 모르면 null. */
+  ended: z.number().nullable(),
+})
+export type CliSessionHalt = z.infer<typeof CliSessionHalt>
+
+/** 명령으로 채팅을 멈추거나 닫은 기록. done이 아니면 보냈지만 확인하지 못했다. by는 부른 쪽이다(신원 증명이 아니다). */
+export const CliSessionMark = z.object({
+  act: z.enum(['stop', 'close']),
+  done: z.boolean(),
+  by: z.string(),
+  at: z.number(),
+})
+export type CliSessionMark = z.infer<typeof CliSessionMark>
+
+/** 기록 한 줄. 시각은 부른 곳의 시간대로 적는다. */
+export function sessionMarkLine(m: CliSessionMark): string {
+  const d = new Date(m.at)
+  const two = (n: number) => String(n).padStart(2, '0')
+  const when = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`
+  return `${when} ${m.act === 'stop' ? '멈춤' : '닫음'}${m.done ? '' : '(확인 못 함)'}: ${m.by}`
+}
+
 /** 접수됐다는 뜻이다. 상대가 읽거나 답했다는 뜻은 아니다. */
 export const CliSent = z.object({
   hostId: z.string(),

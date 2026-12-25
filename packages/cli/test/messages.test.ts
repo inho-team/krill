@@ -1,7 +1,7 @@
 import type { CliEntry } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { run } from '../src/run.js'
-import { asked, netError, replyFor, REQUEST, rig, sent } from './helpers.js'
+import { asked, halt, netError, replyFor, REQUEST, rig, sent } from './helpers.js'
 
 const BASE = 'http://127.0.0.1:47800/cli/v1'
 const OTHER = '11111111-2222-4333-8444-555555555555'
@@ -209,4 +209,69 @@ test.each([
   const r = rig({ stdin: 'a' })
   expect(await run(argv, r.io)).toBe(2)
   expect(r.calls).toEqual([])
+})
+
+test('멈추기와 닫기: 부른 쪽을 함께 보내고, 한 번에 하나만 받는다', async () => {
+  const from = { me: 'me-1', here: { cwd: '/p/krill/src', real: '/p/krill/src' } }
+  for (const [argv, path, input] of [
+    [['stop', 's/1'], 'stop', {}],
+    [['stop', 's/1', '--host', 'mini'], 'stop', { host: 'mini' }],
+    [['close', 's/1'], 'close', { stop: false }],
+    [['close', 's/1', '--stop', '--host', 'mini'], 'close', { stop: true, host: 'mini' }],
+  ] as const) {
+    const r = rig({ me: 'me-1' })
+    expect(await run(['session', ...argv], r.io)).toBe(0)
+    expect(r.calls).toMatchObject([{ method: 'POST', url: `${BASE}/sessions/s%2F1/${path}` }])
+    expect(r.calls[0]!.body).toEqual({ ...input, from })
+  }
+  for (const argv of [['stop'], ['stop', 'a', 'b'], ['stop', ' '], ['stop', '--all'], ['close', 'a', 'b'], ['close']]) {
+    const r = rig()
+    expect(await run(['session', ...argv], r.io)).toBe(2)
+    expect(r.calls).toEqual([])
+  }
+})
+
+const WHERE = '조회 설계\n기기: mac\n세션: s1\n'
+const KEPT = '대화 기록, 워크트리, 브랜치는 그대로 있다(r1::/p/krill).\n'
+const AGAIN = 'pitter session show s1 로 확인하고 같은 명령을 다시 실행한다.\n'
+test.each([
+  ['stop', {}, 0, `멈춤: ${WHERE}채팅은 그대로 있다.\n`],
+  ['stop', { outcome: 'idle' }, 0, `멈출 차례가 없다: ${WHERE}`],
+  ['stop', { outcome: 'unstopped' }, 1, `정지를 보냈지만 멈춘 것을 확인하지 못했다: ${WHERE}${AGAIN}`],
+  [
+    'stop',
+    { waited: true, queued: 2, background: 1, ended: 3 },
+    0,
+    `멈춤: ${WHERE}채팅은 그대로 있다.\n! 사람의 답(승인이나 질문)을 기다리던 채팅이다.\n! 대기 중인 글 2개가 남았다. 다음에 글을 보내면 함께 실행될 수 있다.\n! 멈추면서 백그라운드 작업 3개도 끝났다.\n! 백그라운드 작업 1개가 아직 돈다.\n`,
+  ],
+  [
+    'stop',
+    { queued: null, background: null },
+    0,
+    `멈춤: ${WHERE}채팅은 그대로 있다.\n! 대기 중인 글이 있는지는 알 수 없다.\n! 백그라운드 작업이 있는지는 알 수 없다.\n`,
+  ],
+  ['close', { outcome: 'closed' }, 0, `채팅 닫음: ${WHERE}${KEPT}`],
+  [
+    'close',
+    { outcome: 'closed', queued: 1, background: 1 },
+    0,
+    `채팅 닫음: ${WHERE}${KEPT}! 대기 중인 글 1개가 실행되지 않은 채 닫혔다.\n! 백그라운드 작업 1개가 돌던 채로 닫혔다.\n`,
+  ],
+  [
+    'close',
+    { outcome: 'already', title: null, queued: null, background: null },
+    0,
+    '이미 닫혀 있다: (제목 없음)\n기기: mac\n세션: s1\n',
+  ],
+  [
+    'close',
+    { outcome: 'unstopped' },
+    1,
+    `정지를 보냈지만 멈춘 것을 확인하지 못했다: ${WHERE}채팅은 닫지 않았다.\n${AGAIN}`,
+  ],
+  ['close', { outcome: 'unclosed' }, 1, `닫기를 보냈지만 닫힌 것을 확인하지 못했다: ${WHERE}${AGAIN}`],
+] as const)('%s의 답 %j', async (act, over, code, text) => {
+  const r = rig({ reply: { halt: { ...halt, ...over } } })
+  expect(await run(['session', act, 's1'], r.io)).toBe(code)
+  expect(r.out()).toBe(text)
 })

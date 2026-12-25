@@ -98,7 +98,14 @@ function version6(db: DatabaseSync) {
   )`)
 }
 
-const migrations = [version1, version2, version3, version4, version5, version6]
+// 명령으로 채팅을 멈추거나 닫은 기록.
+function version7(db: DatabaseSync) {
+  db.exec(`CREATE TABLE session_marks (
+    id TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL CHECK(json_valid(value)), created_at INTEGER NOT NULL
+  )`)
+}
+
+const migrations = [version1, version2, version3, version4, version5, version6, version7]
 export function migrate(db: DatabaseSync) {
   const version = Number(db.prepare('PRAGMA user_version').get()!.user_version)
   if (version > migrations.length || version < 0) throw new Error(`지원하지 않는 Pitter DB 버전입니다. (${version})`)
