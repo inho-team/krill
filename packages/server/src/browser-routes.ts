@@ -194,7 +194,7 @@ export function mountBrowserRoutes(
     )
     app.post(base, async (c) => {
       const body = BrowserImport.safeParse(await c.req.json().catch(() => null))
-      if (!body.success || !(body.data.cookies || body.data.history))
+      if (!body.success || !(body.data.cookies || body.data.history || body.data.passwords))
         return c.json({ code: 'bad_request', message: '가져올 것을 고른다.' } satisfies ApiError, 400)
       return run(c, () => importer.run(body.data))
     })

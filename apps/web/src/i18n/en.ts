@@ -521,6 +521,11 @@ export const en = {
   'browser.importSkipped': '{n} could not be moved and were left out.',
   'browser.importLocked': '{n} could not be decrypted.',
   'browser.importHistoryDone': 'Added {n} history entries.',
+  'browser.importExtensionsNote':
+    'Downloads the extensions you got from the Chrome Web Store again and shows their access before adding them. Extension settings are not moved.',
+  'browser.importExtensionsDone': 'Added extensions: {names}.',
+  'browser.importExtensionsAlready': '{n} already added.',
+  'browser.importExtensionsNone': 'No extensions were added.',
   'browser.importFail.no_access':
     'macOS blocked access. Turn on Pitter in System Settings → Privacy & Security → Full Disk Access, then try again.',
   'browser.importFail.no_key': 'Could not get the encryption key from the keychain. Try again and allow access.',
@@ -568,6 +573,8 @@ export const en = {
   'extensions.panelClose': 'Close side panel',
   'extensions.panelSize': 'Side panel width',
   'extensions.prompt.install': 'Add {name}?',
+  'extensions.prompt.installMany': 'Add {n} extensions?',
+  'extensions.prompt.canMany': 'These extensions can:',
   'extensions.prompt.installYes': 'Add',
   'extensions.prompt.uninstall': 'Remove {name}?',
   'extensions.prompt.uninstallYes': 'Remove',

@@ -18,6 +18,7 @@ import {
 } from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
+import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createBrowserHost } from './browser-host.js'
@@ -140,6 +141,8 @@ const remote = isRemoteMode(process.platform, process.env)
 const network = remote ? undefined : desktopNetwork(join(app.getPath('userData'), 'network.json'), app.commandLine)
 const remoteFile = () => join(app.getPath('userData'), 'remote.json')
 let remoteUrl: string | undefined
+/** 시험이 이 맥의 실제 브라우저를 읽지 않게 한다. */
+const browsersHome = hidden ? join(app.getPath('userData'), 'home') : homedir()
 const connectPage = (q?: Record<string, string>) => {
   const u = pathToFileURL(asset('connect.html'))
   for (const [k, v] of Object.entries(q ?? {})) u.searchParams.set(k, v)
@@ -203,6 +206,7 @@ const browser = remote
         files: here,
         dir: app.getPath('userData'),
         quiet: hidden,
+        home: browsersHome,
         show: (pageId) => win?.webContents.send(EXTENSION_SHOW, pageId),
       },
     })
@@ -404,9 +408,7 @@ void app.whenReady().then(async () => {
     webRoot: webRoot(),
     daemonFile: daemonFile(),
     // 시험 실행이 이 맥의 tailscale 설정이나 설치한 앱의 외부 포트를 건드리지 않게 한다.
-    ...(hidden
-      ? { tailscale: null, externalPort: 0, cloudflarePort: 0, browsersHome: join(app.getPath('userData'), 'home') }
-      : {}),
+    ...(hidden ? { tailscale: null, externalPort: 0, cloudflarePort: 0, browsersHome } : {}),
     scrcpyJarPath: scrcpyJarPath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, here }),
     cliBundle: app.isPackaged ? join(process.resourcesPath, 'cli') : join(here, 'cli'),
     alertLang: () => (ko() ? 'ko' : 'en'),

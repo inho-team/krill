@@ -31,9 +31,8 @@ function readSaved(file: string): Saved {
 
 export type ExtensionsWants = Pick<
   ExtensionHost,
-  'files' | 'quiet' | 'window' | 'openTab' | 'closeTab' | 'showTab' | 'panels' | 'panelKeys'
+  'files' | 'quiet' | 'ko' | 'home' | 'window' | 'openTab' | 'closeTab' | 'showTab' | 'panels' | 'panelKeys'
 > & {
-  ko: () => boolean
   /** 앱의 자료 폴더. */
   dir: string
   /** 프로필의 세션이 바뀌기 전후의 일은 브라우저가 한다. swap이 세션의 이름을 바꾼다. */
@@ -176,6 +175,17 @@ export function createExtensions(o: ExtensionsWants) {
       try {
         await use(a.profile, a.on)
         return { ok: true }
+      } catch (e) {
+        return { ok: false, why: 'other', error: e instanceof Error ? e.message : String(e) }
+      }
+    }
+    if (a.do === 'import') {
+      if (broken) return { ok: false, why: 'other' }
+      try {
+        const e = await load()
+        // 가져올 것이 없는데 프로필의 자료를 디스크로 옮기지 않는다.
+        if (!partitionOf(a.profile) && (await e.importable(a.source, a.from))) await use(a.profile, true)
+        return await e.act(a, screen)
       } catch (e) {
         return { ok: false, why: 'other', error: e instanceof Error ? e.message : String(e) }
       }

@@ -36,7 +36,10 @@ function Prompt({ of: p, onAnswer }: { of: ExtensionPrompt; onAnswer(ok: boolean
   const { t } = useI18n()
   useEscape(() => onAnswer(false))
   const lines = accessLines(p.permissions, p.hostPermissions, t)
-  const title = t(`extensions.prompt.${p.kind}`, { name: p.name })
+  const many = p.extensions
+  const title = many
+    ? t('extensions.prompt.installMany', { n: many.length })
+    : t(`extensions.prompt.${p.kind}`, { name: p.name })
   return (
     <div className="browser-history">
       <div role="alertdialog" aria-modal="true" aria-label={title} className="browser-import extension-prompt">
@@ -44,11 +47,29 @@ function Prompt({ of: p, onAnswer }: { of: ExtensionPrompt; onAnswer(ok: boolean
           <ExtensionIcon src={p.iconDataUrl} size={28} />
           {title}
         </h2>
+        {many && (
+          <ul className="extension-names">
+            {many.map((x, i) => (
+              <li key={i}>
+                <ExtensionIcon src={x.iconDataUrl} />
+                <span className="browser-clip">{x.name}</span>
+              </li>
+            ))}
+          </ul>
+        )}
         {p.kind === 'uninstall' ? (
           <p>{t('extensions.prompt.uninstallNote')}</p>
         ) : lines.length ? (
           <>
-            <p>{t(p.kind === 'permissions' ? 'extensions.prompt.more' : 'extensions.prompt.can')}</p>
+            <p>
+              {t(
+                p.kind === 'permissions'
+                  ? 'extensions.prompt.more'
+                  : many
+                    ? 'extensions.prompt.canMany'
+                    : 'extensions.prompt.can',
+              )}
+            </p>
             <ul>
               {lines.map((l) => (
                 <li key={l}>{l}</li>

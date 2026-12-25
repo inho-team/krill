@@ -234,6 +234,53 @@ test('우클릭 메뉴와 옆 칸', async () => {
     .not.toContain(at)
 }, 40_000)
 
+test('다른 브라우저에 깔린 것은 이미 있는지 보고, 받을 수 없으면 까닭을 알린다', async () => {
+  const chrome = join(dir, 'home', 'Library', 'Application Support', 'Google', 'Chrome', 'Default')
+  mkdirSync(chrome, { recursive: true })
+  writeFileSync(join(chrome, 'History'), '')
+  const row = (name: string, more: object = {}, version = 3) => ({
+    location: 1,
+    from_webstore: true,
+    manifest: { name, manifest_version: version, update_url: 'https://clients2.google.com/service/update2/crx' },
+    ...more,
+  })
+  const settings = {
+    [id]: row('시험 확장'),
+    ['b'.repeat(32)]: row('옛 형식', {}, 2),
+    ['c'.repeat(32)]: row('폴더에서 온 것', { location: 4 }),
+    ['d'.repeat(32)]: row('꺼 둔 것', { disable_reasons: [1] }),
+    ['e'.repeat(32)]: row('딸려 온 것', { was_installed_by_default: true }),
+  }
+  writeFileSync(join(chrome, 'Preferences'), JSON.stringify({ extensions: { settings } }))
+  await win.getByRole('button', { name: 'Browser menu' }).click()
+  await win.getByRole('menuitem', { name: 'Import from another browser…' }).click()
+  await win.getByRole('checkbox', { name: 'Extensions', exact: true }).check()
+  await win.getByRole('checkbox', { name: 'History', exact: true }).uncheck()
+  await win.getByRole('checkbox', { name: 'Cookies and sign-ins' }).uncheck()
+  await win.getByRole('button', { name: 'Import', exact: true }).click()
+  await win.getByText('1 already added.').waitFor()
+  await win.getByText('옛 형식: Manifest V2 extensions are no longer supported').waitFor()
+  await win.getByText('폴더에서 온 것: Only Chrome Web Store extensions can be imported').waitFor()
+  expect(await win.getByText(/꺼 둔 것|딸려 온 것/).count()).toBe(0)
+  await shot('ext-import')
+  await win.getByRole('button', { name: 'Close import' }).click()
+}, 40_000)
+
+test('받을 확장이 없으면 프로필의 확장을 켜지 않는다', async () => {
+  const chrome = join(dir, 'home', 'Library', 'Application Support', 'Google', 'Chrome', 'Default')
+  writeFileSync(join(chrome, 'Preferences'), JSON.stringify({ extensions: { settings: {} } }))
+  const other = await app.evaluate(() => globalThis.pitterBrowser.createProfile('다른 것').id)
+  expect(await act({ do: 'import', profile: other, source: 'chrome', from: 'Default' })).toEqual({
+    ok: true,
+    installed: [],
+    already: 0,
+    skipped: [],
+  })
+  expect(await act({ do: 'list', profile: other })).toEqual({ on: false, extensions: [] })
+  expect(await act({ do: 'import', profile: other, source: 'chrome', from: '../x' })).toMatchObject({ ok: false })
+  expect(await act({ do: 'import', profile: other, source: 'safari', from: 'default' })).toMatchObject({ ok: false })
+}, 40_000)
+
 test('더하기 전에 권한을 보이고 답을 받는다', async () => {
   await app.evaluate(({ BrowserWindow }) => {
     const prompt = {
@@ -282,27 +329,6 @@ test('데이터를 지워도 확장은 남고, 다시 켜면 확장과 로그인
   expect(await act({ do: 'use', profile, on: false })).toEqual({ ok: true })
   expect(await act<ExtensionList>({ do: 'list', profile })).toEqual({ on: false, extensions: [] })
   await show(tab)
-  for (let i = 0; i < 6; i++) {
-    console.log(
-      JSON.stringify(
-        await app.evaluate(({ webContents }) =>
-          webContents
-            .getAllWebContents()
-            .map((w) => [
-              w.id,
-              w.getURL().slice(-20),
-              w.getType(),
-              w.isDestroyed(),
-              w.isLoading(),
-              w.isCrashed(),
-              w.session.getStoragePath()?.slice(-20),
-            ]),
-        ),
-      ),
-    )
-    console.log(JSON.stringify(await pages()))
-    await new Promise((r) => setTimeout(r, 1000))
-  }
   await expect.poll(() => inPage(b, 'document.cookie')).toBe('who=me')
   expect(await inPage(b, 'document.documentElement.dataset.ext ?? null')).toBeNull()
   expect(JSON.parse(readFileSync(join(dir, 'browser-extensions.json'), 'utf8'))).toEqual({

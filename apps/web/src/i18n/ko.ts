@@ -520,6 +520,11 @@ export const ko: Record<MessageKey, string> = {
   'browser.importSkipped': '옮길 수 없는 {n}개는 뺐어요.',
   'browser.importLocked': '{n}개는 풀지 못했어요.',
   'browser.importHistoryDone': '방문 기록 {n}개를 더했어요.',
+  'browser.importExtensionsNote':
+    '크롬 웹 스토어에서 받은 확장 프로그램을 다시 받아요. 추가하기 전에 권한을 보여 드려요. 확장 프로그램의 설정은 옮기지 않아요.',
+  'browser.importExtensionsDone': '추가한 확장 프로그램: {names}.',
+  'browser.importExtensionsAlready': '{n}개는 이미 있어요.',
+  'browser.importExtensionsNone': '추가한 확장 프로그램이 없어요.',
   'browser.importFail.no_access':
     'macOS가 막았어요. 시스템 설정 → 개인정보 보호 및 보안 → 전체 디스크 접근 권한에서 Pitter를 켠 뒤 다시 시도해 주세요.',
   'browser.importFail.no_key': '키체인에서 암호화 키를 받지 못했어요. 다시 시도해 확인 창에서 허용해 주세요.',
@@ -568,6 +573,8 @@ export const ko: Record<MessageKey, string> = {
   'extensions.panelClose': '옆 칸 닫기',
   'extensions.panelSize': '옆 칸 너비',
   'extensions.prompt.install': '{name} 추가할까요?',
+  'extensions.prompt.installMany': '확장 프로그램 {n}개를 추가할까요?',
+  'extensions.prompt.canMany': '이 확장 프로그램들이 할 수 있는 일:',
   'extensions.prompt.installYes': '추가',
   'extensions.prompt.uninstall': '{name} 지울까요?',
   'extensions.prompt.uninstallYes': '지우기',

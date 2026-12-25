@@ -5,6 +5,7 @@ import {
   type BrowserImportSite,
   type BrowserImportSource,
   type BrowserProfile,
+  type ExtensionImported,
 } from '@pitter/protocol'
 import { useEffect, useRef, useState } from 'react'
 import type { PitterClient } from '../api/client.js'
@@ -12,11 +13,21 @@ import { useI18n } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
 import { useEscape } from '../theme/useEscape.js'
 import { BarButton, browserErrorText } from './AddressBar.js'
+import { failText } from './extensions/useExtensions.js'
 import { mergeText } from './PasswordsDialog.js'
 import { ProfileOptions } from './ProfilesDialog.js'
 import './browser.css'
 
-/** 이 맥에 깔린 다른 브라우저의 쿠키, 비밀번호, 방문 기록을 내 프로필로 가져온다. */
+type Done = BrowserImportDone & { extensions?: ExtensionImported }
+type Work = { source: string; from: string; into: string }
+
+/** 확장은 데스크톱 앱이 웹 스토어에서 받는다. 받은 뒤 권한을 한 번에 묻는다. */
+const importExtensions = ({ source, from, into }: Work): Promise<ExtensionImported> =>
+  window
+    .pitter!.extensions!.act({ do: 'import', profile: into, source, from })
+    .catch((e: unknown) => ({ ok: false, why: 'other', error: String(e) }))
+
+/** 이 맥에 깔린 다른 브라우저의 쿠키, 비밀번호, 방문 기록, 확장 프로그램을 내 프로필로 가져온다. */
 export function ImportDialog({
   api,
   profiles,
@@ -37,10 +48,13 @@ export function ImportDialog({
   const [cookies, setCookies] = useState(true)
   const [history, setHistory] = useState(true)
   const [passwords, setPasswords] = useState(false)
+  const [extensions, setExtensions] = useState(false)
+  /** 넣을 프로필에서 확장을 쓰는지. 이 앱이 확장을 돌리지 못하면 없다. */
+  const [uses, setUses] = useState<{ profile: string; on: boolean }>()
   /** 없으면 모든 사이트. */
   const [picked, setPicked] = useState<Set<string>>()
   const [busy, setBusy] = useState(false)
-  const [done, setDone] = useState<BrowserImportDone>()
+  const [done, setDone] = useState<Done>()
   const [failed, setFailed] = useState<string>()
   const file = useRef<HTMLInputElement>(null)
   useEscape(onClose)
@@ -54,16 +68,28 @@ export function ImportDialog({
       (e: unknown) => setFailed(browserErrorText(e, t)),
     )
   }, [api, t])
+  useEffect(() => {
+    let off = false
+    void window.pitter?.extensions?.act({ do: 'list', profile: into }).then(
+      (l) => !off && setUses('on' in l && !l.broken ? { profile: into, on: l.on } : undefined),
+      () => {},
+    )
+    return () => {
+      off = true
+    }
+  }, [into, done])
   const source = sources?.find((s) => s.id === sourceId)
   /** 비밀번호를 풀 수 있는 것은 크로미엄뿐이고, 저장할 곳은 맥 앱에만 있다. */
   const chromium = !!source && sourceId !== 'safari' && sourceId !== 'firefox'
   const canPasswords = chromium && !!window.pitter?.passwords
   const withPasswords = passwords && canPasswords
+  const canExtensions = chromium && !!uses
+  const withExtensions = extensions && canExtensions
   const reset = () => {
     setPicked(undefined)
     setDone(undefined)
   }
-  const run = (p: Promise<BrowserImportDone>) => {
+  const run = (p: Promise<Done>) => {
     setBusy(true)
     setDone(undefined)
     setFailed(undefined)
@@ -143,6 +169,19 @@ export function ImportDialog({
                 />
               </label>
             )}
+            {canExtensions && (
+              <label className="browser-permission">
+                <span>{t('extensions')}</span>
+                <input
+                  type="checkbox"
+                  checked={extensions}
+                  disabled={busy}
+                  onChange={(e) => setExtensions(e.target.checked)}
+                />
+              </label>
+            )}
+            {withExtensions && <p>{t('browser.importExtensionsNote')}</p>}
+            {withExtensions && uses?.profile === into && !uses.on && <p>{t('extensions.diskNote')}</p>}
             <label className="browser-permission">
               <span>{t('browser.importCookies')}</span>
               <input type="checkbox" checked={cookies} disabled={busy} onChange={(e) => setCookies(e.target.checked)} />
@@ -196,18 +235,28 @@ export function ImportDialog({
           {source && (
             <button
               type="button"
-              disabled={busy || !(cookies || history || withPasswords) || (cookies && picked?.size === 0)}
+              disabled={
+                busy || !(cookies || history || withPasswords || withExtensions) || (cookies && picked?.size === 0)
+              }
               onClick={() =>
                 run(
-                  api.import({
-                    source: sourceId,
-                    profile: profileId,
-                    into,
-                    cookies,
-                    history,
-                    ...(withPasswords ? { passwords: true } : {}),
-                    ...(cookies && picked ? { sites: [...picked] } : {}),
-                  }),
+                  (async () => {
+                    const got: Done =
+                      cookies || history || withPasswords
+                        ? await api.import({
+                            source: sourceId,
+                            profile: profileId,
+                            into,
+                            cookies,
+                            history,
+                            ...(withPasswords ? { passwords: true } : {}),
+                            ...(cookies && picked ? { sites: [...picked] } : {}),
+                          })
+                        : {}
+                    if (!withExtensions) return got
+                    // 확장을 켜면 프로필의 세션이 바뀌므로 쿠키를 다 넣은 뒤에 한다.
+                    return { ...got, extensions: await importExtensions({ source: sourceId, from: profileId, into }) }
+                  })(),
                 )
               }
             >
@@ -281,7 +330,7 @@ function SitePicker({
   )
 }
 
-function Result({ done: { cookies, passwords, history } }: { done: BrowserImportDone }) {
+function Result({ done: { cookies, passwords, history, extensions } }: { done: Done }) {
   const { t } = useI18n()
   const line = (name: string, why: BrowserImportFail) => `${name}: ${t(`browser.importFail.${why}`)}`
   return (
@@ -311,6 +360,26 @@ function Result({ done: { cookies, passwords, history } }: { done: BrowserImport
           <p className="bad">{line(t('browser.importHistory'), history.failed)}</p>
         ) : (
           <p>{t('browser.importHistoryDone', { n: history.imported })}</p>
+        ))}
+      {extensions &&
+        (extensions.ok ? (
+          <>
+            <p>
+              {extensions.installed.length
+                ? t('browser.importExtensionsDone', { names: extensions.installed.join(', ') })
+                : !extensions.already && t('browser.importExtensionsNone')}{' '}
+              {extensions.already > 0 && t('browser.importExtensionsAlready', { n: extensions.already })}
+            </p>
+            {extensions.skipped.map((x) => (
+              <p key={x.id}>
+                {x.name}: {x.reason}
+              </p>
+            ))}
+          </>
+        ) : (
+          <p className="bad">
+            {t('extensions')}: {failText(extensions, t)}
+          </p>
         ))}
     </div>
   )

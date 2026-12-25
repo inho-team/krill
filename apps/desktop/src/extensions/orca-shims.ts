@@ -211,6 +211,20 @@ export const normalizeExecutionHostId = () => LOCAL_EXECUTION_HOST_ID
 export const getCurrentLocalPlatform = () => process.platform
 
 // ── 그 밖 ──
+const KO: Record<string, string> = {
+  importCanceled: '가져오기를 그만두었어요',
+  installCanceled: '추가하지 않았어요',
+  onlyChromeWebStore: '크롬 웹 스토어에서 받은 것만 가져올 수 있어요',
+  manifestV2Unsupported: '지원이 끝난 옛 형식(Manifest V2)이에요',
+  couldNotReadList: '{{browser}}의 확장 프로그램 목록을 읽지 못했어요.',
+  importFailed: '{{browser}}의 확장 프로그램을 가져오지 못했어요.',
+}
+/** 묶음에서 화면에 보일 글을 만드는 곳은 가져오기뿐이다. */
+export const translateMain = (key: string, en: string, values: Record<string, string> = {}) =>
+  ((host().ko() && KO[key.split('.').at(-1)!]) || en).replace(
+    /\{\{(\w+)\}\}/g,
+    (_all, name: string) => values[name] ?? '',
+  )
 export class CookieClearInProgress extends Error {
   cleared = Promise.resolve()
 }

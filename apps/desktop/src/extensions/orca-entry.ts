@@ -45,6 +45,15 @@ import { noteBrowserPageGuestEvicted } from 'orca/main/browser/extensions/tabs-a
 import { announceRegisteredBrowserExtensionTab } from 'orca/main/browser/extensions/tabs-and-windows/browser-extension-tab-lifecycle'
 import { recordActiveBrowserPage } from 'orca/main/browser/extensions/tabs-and-windows/browser-extension-tab-model'
 import { trackBrowserExtensionMainWindow } from 'orca/main/browser/extensions/tabs-and-windows/browser-extension-window-model'
+import {
+  classifyChromiumProfileExtensions,
+  readExtensionSettingsMap,
+} from 'orca/main/browser/import/browser-extensions-discovery'
+import { importBrowserExtensionsFromProfile } from 'orca/main/browser/import/browser-extensions-import'
+import {
+  CHROMIUM_BROWSERS,
+  isSafeBrowserProfileDirectory,
+} from 'orca/main/browser/cookies/sources/browser-cookie-source-profiles'
 import { installBrowserExtensionFromWebStore } from 'orca/main/browser/extensions/web-store/browser-extension-webstore-service'
 import {
   noteBrowserPageClosed,
@@ -57,6 +66,7 @@ import {
   decideBrowserSessionRequestHeaders,
 } from 'orca/main/browser/sessions/requests/browser-session-request-decisions'
 import { reportBrowserSessionWebRequest } from 'orca/main/browser/sessions/requests/browser-session-web-request-observer'
+import { join } from 'node:path'
 import { browserManager, setHost, setLoader } from './orca-shims.js'
 import type { EngineAct, ExtensionEngine, ExtensionHost } from './types.js'
 
@@ -98,6 +108,14 @@ const savedTabs = (host: ExtensionHost) => {
   }
 }
 
+/** 서버가 찾은 브라우저의 이름은 orca의 family와 같다. */
+const importFrom = (host: ExtensionHost, source: string, from: string) => {
+  const def = CHROMIUM_BROWSERS.find((b: { family: string }) => b.family === source)
+  if (!def || !isSafeBrowserProfileDirectory(from)) return undefined
+  const rootPath = join(host.home, 'Library', 'Application Support', def.macRoot)
+  return { family: def.family, label: def.label, rootPath, selectedProfile: from, cookiesPath: '', profiles: [] }
+}
+
 export function createEngine(host: ExtensionHost): ExtensionEngine {
   setHost(host)
   setLoader({
@@ -113,6 +131,20 @@ export function createEngine(host: ExtensionHost): ExtensionEngine {
         const r = await installBrowserExtensionFromWebStore(a.profile, a.input, screen)
         if (r.status === 'installed') return { ok: true as const, name: r.name }
         return r.status === 'cancelled' ? { ok: false as const, why: 'cancelled' as const } : failed(r)
+      }
+      case 'import': {
+        const from = importFrom(host, a.source, a.from)
+        if (!from) return { ok: false as const, why: 'other' as const }
+        const r = await importBrowserExtensionsFromProfile(from, a.profile, { renderer: screen })
+        // 하나씩의 이유가 있으면 그것을 보인다.
+        if (r.status === 'error' && !r.skippedItems.length)
+          return { ok: false as const, why: 'other' as const, error: r.error }
+        return {
+          ok: true as const,
+          installed: r.installedNames,
+          already: r.alreadyInstalledCount,
+          skipped: r.skippedItems,
+        }
       }
       case 'folder':
         return result(await addUnpackedBrowserExtension(a.profile, a.path))
@@ -174,6 +206,15 @@ export function createEngine(host: ExtensionHost): ExtensionEngine {
     window: trackBrowserExtensionMainWindow,
     list: async (profile) => (await listBrowserExtensionsForProfile(profile)).extensions,
     act: act as ExtensionEngine['act'],
+    importable: async (source, from) => {
+      const b = importFrom(host, source, from)
+      const dir = b && join(b.rootPath, from)
+      const found = dir && (await readExtensionSettingsMap(dir))
+      if (!found) return false
+      return (await classifyChromiumProfileExtensions(found, dir)).some(
+        (x: { kind: string }) => x.kind === 'installable',
+      )
+    },
     ready: (partition) => whenBrowserPartitionReadyForPage(partition),
     opened: noteBrowserPageOpened,
     closed: (partition, pageId) => {

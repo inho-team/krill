@@ -306,6 +306,8 @@ export function createBrowserHost(opts: {
     files: string
     dir: string
     quiet: boolean
+    /** 확장을 가져올 다른 브라우저의 자료가 있는 홈 폴더. */
+    home: string
     /** 확장이 이 탭을 앞으로 가져오라고 한다. */
     show: (pageId: string) => void
   }
@@ -970,6 +972,7 @@ export function createBrowserHost(opts: {
     files: opts.extensions.files,
     dir: opts.extensions.dir,
     quiet: opts.extensions.quiet,
+    home: opts.extensions.home,
     window: opts.window,
     ko: opts.ko,
     move,

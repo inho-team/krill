@@ -16,8 +16,8 @@ export function useCovered(area: RefObject<HTMLElement | null>, on: boolean): bo
         return b.left < a.right && b.right > a.left && b.top < a.bottom && b.bottom > a.top
       }
       setCovered(
-        document.querySelector('[role="dialog"]') !== null ||
-          [...document.querySelectorAll('[role="menu"], [data-over-page]')].some(over),
+        document.querySelector('[role="dialog"], [role="alertdialog"][aria-modal="true"]') !== null ||
+          [...document.querySelectorAll('[role="menu"], [role="alertdialog"], [data-over-page]')].some(over),
       )
     }
     const watch = new MutationObserver(check)

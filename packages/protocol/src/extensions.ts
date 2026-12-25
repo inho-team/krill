@@ -77,6 +77,11 @@ export type ExtensionPrompt = {
 export type ExtensionFail = 'off' | 'bad_input' | 'no_profile' | 'already' | 'cancelled' | 'other'
 export type ExtensionResult = { ok: true; name?: string } | { ok: false; why: ExtensionFail; error?: string }
 
+/** 다른 브라우저에서 가져온 결과. reason은 화면에 그대로 보일 글이다. */
+export type ExtensionImported =
+  | { ok: true; installed: string[]; already: number; skipped: { id: string; name: string; reason: string }[] }
+  | Extract<ExtensionResult, { ok: false }>
+
 /** main → 화면. */
 export type ExtensionNews =
   | { kind: 'list' }
@@ -101,6 +106,10 @@ export const ExtensionAct = z.discriminatedUnion('do', [
   /** 프로필에서 확장을 쓰기 시작하거나 그만둔다. 그만두면 확장과 그 자료를 지운다. */
   z.object({ do: z.literal('use'), profile, on: z.boolean() }).strict(),
   z.object({ do: z.literal('store'), profile, input: z.string().min(1).max(2048) }).strict(),
+  /** 이 맥의 크로미엄 브라우저에 깔린 것을 웹 스토어에서 받아 더한다. 확장을 쓰지 않던 프로필이면 켠다. */
+  z
+    .object({ do: z.literal('import'), profile, source: z.string().min(1).max(50), from: z.string().min(1).max(300) })
+    .strict(),
   /** 웹 스토어를 이 프로필의 새 탭에서 연다. */
   z.object({ do: z.literal('storePage'), profile }).strict(),
   /** 폴더는 main이 창을 띄워 고르게 한다. */
@@ -130,4 +139,6 @@ export type ExtensionReply<T extends ExtensionAct['do'] = ExtensionAct['do']> = 
       ? ExtensionMenu | null
       : T extends 'panels'
         ? ExtensionPanel[]
-        : ExtensionResult
+        : T extends 'import'
+          ? ExtensionImported
+          : ExtensionResult

@@ -105,6 +105,7 @@ SOFTWARE.
 
 - `src/main/browser/extensions/`와 이 폴더가 부르는 파일: `apps/desktop/scripts/extensions.mjs`가 묶어 데스크톱 앱에 그대로 싣는다. 확장의 워커와 콘텐츠 스크립트에 넣는 코드도 같은 폴더의 것이다. 묶을 때 고치는 곳은 그 스크립트에 수와 함께 적혀 있고, 앱의 다른 부분(탭, 창, 설정)을 부르는 모듈은 `apps/desktop/src/extensions/orca-shims.ts`가 대신한다.
 - `src/shared/browser/extensions/*-types.ts`: 화면과 주고받는 모양을 `packages/protocol/src/extensions.ts`에 옮겨 적었다.
+- `src/main/browser/import/browser-extensions-discovery.ts`, `browser-extensions-import.ts`와 `src/main/browser/cookies/sources/`: 다른 브라우저의 확장 프로그램을 가져오는 데 같은 묶음에 넣어 그대로 쓴다.
 - `browser-extension-permission-warnings.ts`: 권한을 말로 묶는 분류를 `apps/web/src/browser/extensions/access.ts`에 옮겨 적었다.
 
 위 MIT 라이선스 아래 커밋 `2bff2a6317e7cfbd7edc011fe96d4649975b696e`의 내용이다. 묶음에는 `fflate`(MIT)와 `tldts`(MIT)도 들어간다.

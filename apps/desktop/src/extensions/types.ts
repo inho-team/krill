@@ -18,6 +18,9 @@ export interface ExtensionHost {
   files: string
   /** 창을 앞으로 가져오지 않고 알림도 띄우지 않는다(숨긴 시험 창). */
   quiet: boolean
+  ko(): boolean
+  /** 다른 브라우저의 자료가 있는 홈 폴더. */
+  home: string
   window(): BrowserWindow | undefined
   profiles(): ExtensionProfile[]
   ids(list: ExtensionLists, profile: string): string[]
@@ -46,6 +49,8 @@ export interface ExtensionEngine {
   window(w: BrowserWindow): void
   list(profile: string): Promise<ExtensionInfo[]>
   act(a: EngineAct, screen: WebContents): Promise<ExtensionReply>
+  /** 그 브라우저의 프로필에 웹 스토어에서 받을 수 있는 확장이 있는지. */
+  importable(source: string, from: string): Promise<boolean>
   /** 프로필의 확장을 켜고, 페이지를 열어도 될 때까지 기다린다. */
   ready(partition: string): Promise<void>
   /** 탭이 생기고 없어진 것. 메모리에서 내린 탭은 없어진 것이 아니다. */
