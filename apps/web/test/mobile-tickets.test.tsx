@@ -73,7 +73,7 @@ test('tickets screen groups cards and filters', async () => {
 test('tapping a card opens a sheet that moves the ticket', async () => {
   const { fake } = await setup()
   fireEvent.click(screen.getByRole('button', { name: /Ticket 41/ }))
-  const sheet = screen.getByRole('dialog', { name: 'KRL-41' })
+  const sheet = screen.getByRole('dialog', { name: 'PIT-41' })
   fireEvent.click(within(sheet).getByRole('button', { name: 'Review' }))
   fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
   await flush()
@@ -100,7 +100,7 @@ test('티켓 시트에서 공간을 열면 그 탭으로 간다', async () => {
       type: 'browser.changed',
       available: true,
       pages: [],
-      spaces: [{ id: 'sp_a', name: '요금제 조사', state: 'agent', running: false, pages: [], ticket: 'KRL-40' }],
+      spaces: [{ id: 'sp_a', name: '요금제 조사', state: 'agent', running: false, pages: [], ticket: 'PIT-40' }],
     }),
   )
   fireEvent.click(screen.getByText('Ticket 40'))
@@ -118,7 +118,7 @@ test('시트를 연 뒤 티켓이 바뀌었으면 고친 항목만 얹어 저장
       <TicketSheet
         ticket={ticket}
         members={[m1]}
-        spaces={[{ id: 'sp_a', name: '요금제 조사', state: 'agent', running: false, pages: [], ticket: 'KRL-40' }]}
+        spaces={[{ id: 'sp_a', name: '요금제 조사', state: 'agent', running: false, pages: [], ticket: 'PIT-40' }]}
         onSpace={(id) => void did.push(`open ${id}`)}
         onSave={async (d) => void did.push(`save ${d.title} ${d.status}`)}
         onDelete={async () => {}}

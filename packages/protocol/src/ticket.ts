@@ -5,8 +5,10 @@ import { memberStatus, type Member } from './team.js'
 /** 칸반 열 순서(시안 4.7절): To do · In progress · Review · Done. */
 export const TICKET_STATUSES = ['todo', 'progress', 'review', 'done'] as const
 export type TicketStatus = (typeof TICKET_STATUSES)[number]
-/** 티켓 키 앞글자(KRL-40). */
-export const TICKET_KEY_PREFIX = 'KRL'
+/** 티켓 키 앞글자(PIT-40). */
+export const TICKET_KEY_PREFIX = 'PIT'
+/** 이름이 krill이던 때의 앞글자. 이미 적어 둔 링크와 명령이 통하도록 읽을 때만 받는다. */
+export const OLD_TICKET_KEY_PREFIX = 'KRL'
 
 const Fields = {
   title: z.string().trim().min(1).max(200),

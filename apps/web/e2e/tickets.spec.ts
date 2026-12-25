@@ -28,7 +28,7 @@ test.afterAll(async () => {
     await ticketRow().click()
     const dlg = page.getByRole('dialog')
     await dlg.getByRole('button', { name: 'Delete ticket' }).click()
-    await dlg.getByRole('button', { name: /^Delete KRL-/ }).click()
+    await dlg.getByRole('button', { name: /^Delete PIT-/ }).click()
     await expect(ticketRow()).toHaveCount(0)
   }
   await page.getByRole('button', { name: 'Bots', exact: true }).click()
