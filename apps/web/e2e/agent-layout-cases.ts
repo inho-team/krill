@@ -152,9 +152,11 @@ export function registerAgentLayoutTests() {
       await expect(page.locator('[data-queued="m2"]')).toHaveCount(0)
       await expect(cards).toHaveCount(3)
 
+      const stop = page.getByRole('button', { name: /정지$/ })
+      await expect(stop).toBeVisible()
       await page.locator('[data-composer] textarea').fill('하나 더')
       await expect(page.getByRole('button', { name: '보내기', exact: true })).toBeVisible()
-      await expect(page.getByRole('button', { name: /정지$/ })).toBeVisible()
+      await expect(stop).toHaveCount(0)
       await shot('queue-typing')
     })
 
@@ -251,12 +253,14 @@ export function registerAgentLayoutTests() {
       await openMember(page, 390)
       await page.setViewportSize({ width, height: 640 })
       const box = page.locator('[data-composer]')
-      await box.locator('textarea').fill('하나 더')
-      const outer = (await box.boundingBox())!
-      for (const name of ['파일 · 이미지 첨부', /^권한/, '음성 입력', /정지$/, '보내기']) {
-        const b = (await box.getByRole('button', { name, exact: true }).boundingBox())!
-        expect(b.width).toBeGreaterThanOrEqual(36)
-        expect(b.x + b.width).toBeLessThanOrEqual(outer.x + outer.width)
+      for (const draft of ['', '하나 더']) {
+        await box.locator('textarea').fill(draft)
+        const outer = (await box.boundingBox())!
+        for (const name of ['파일 · 이미지 첨부', /^권한/, '음성 입력', draft ? '보내기' : /정지$/]) {
+          const b = (await box.getByRole('button', { name, exact: true }).boundingBox())!
+          expect(b.width).toBeGreaterThanOrEqual(36)
+          expect(b.x + b.width).toBeLessThanOrEqual(outer.x + outer.width)
+        }
       }
       if (process.env.PITTER_E2E_SHOTS)
         await page.screenshot({ path: `${process.env.PITTER_E2E_SHOTS}/narrow-${width}.png` })
@@ -373,6 +377,28 @@ export function registerAgentLayoutTests() {
     await expect(page.locator('body')).toHaveAttribute('data-copied', 'Question 40')
     await expect(row.getByRole('button', { name: 'Copied' })).toBeVisible()
   })
+
+  for (const [kind, last] of [
+    ['rail', 39],
+    ['history', 999],
+  ] as const) {
+    test('마우스를 올리기 전에는 최신 답변의 단추만 표시한다 ' + kind, async ({ page }) => {
+      await page.goto('/?mock=1&lang=en&chat=' + kind)
+      await openMember(page, 1440)
+      await page.mouse.move(0, 0)
+      const actions = (index: number) => page.locator('[data-message-id="a' + index + '"] .message-actions')
+      await expect(actions(last)).toBeInViewport()
+      await expect(actions(last)).toHaveCSS('opacity', '1')
+      const previous = actions(last - 1)
+      await expect(previous).toHaveCSS('opacity', '0')
+      await previous.locator('..').hover()
+      await expect(previous).toHaveCSS('opacity', '1')
+      await page.mouse.move(0, 0)
+      await expect(previous).toHaveCSS('opacity', '0')
+      await previous.locator('button').first().focus()
+      await expect(previous).toHaveCSS('opacity', '1')
+    })
+  }
 
   test('1,000턴에서 앞선 행이 늦게 커져도 읽던 질문이 1px 이내에 머문다', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=history')

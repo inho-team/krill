@@ -5,7 +5,7 @@ const DIR = '/projects/videos/hello'
 
 /** 가짜 영상 엔진. 새 렌더는 조금씩 나아가다 끝난다. */
 export function createMockVideo(emit: (m: ServerMessage) => void, now = Date.now()): PitterClient['video'] {
-  const status = { engine: true, ffmpeg: true, whisper: false, uv: true }
+  const status = { engine: true, ffmpeg: true, whisper: false, uv: true, sculta: true }
   let jobs: VideoJob[] = [
     {
       id: 'v-done',

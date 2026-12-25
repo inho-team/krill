@@ -2,9 +2,9 @@ import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, expect, test } from 'vitest'
-import { AdminLock } from '../src/admin-lock.js'
-import { RemoteAccess } from '../src/remote.js'
-import { openStore, type Store } from '../src/store.js'
+import { AdminLock } from '../src/remote/admin-lock.js'
+import { RemoteAccess } from '../src/remote/remote.js'
+import { openStore, type Store } from '../src/storage/store.js'
 
 const PIN = '482913'
 let dir: string

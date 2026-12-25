@@ -2,7 +2,7 @@ import { OrcaRpcError } from '@pitter/orca-client'
 import type { ServerMessage } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import WebSocket from 'ws'
-import type { OrcaDeps } from '../src/orca-deps.js'
+import type { OrcaDeps } from '../src/orca/orca-deps.js'
 import { startTestServer, TOKEN } from './helpers.js'
 
 let close: (() => Promise<void>) | undefined

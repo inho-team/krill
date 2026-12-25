@@ -5,9 +5,9 @@ import { OrcaRpcError, SendOutcomeUnknown, UnexpectedOrcaResponse, type WaitResu
 import type { CliSend, CliStart, RemoteStatus } from '@pitter/protocol'
 import { DEFAULT_PERSONALITY, type Member } from '@pitter/protocol'
 import { expect, test } from 'vitest'
-import { CliMessages, senderHeader } from '../src/cli-messages.js'
+import { CliMessages, senderHeader } from '../src/callers/cli-messages.js'
 import { startPitterServer } from '../src/index.js'
-import type { OrcaDeps } from '../src/orca-deps.js'
+import type { OrcaDeps } from '../src/orca/orca-deps.js'
 import {
   agent,
   at as folder,

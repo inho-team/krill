@@ -1,15 +1,15 @@
 // 실제 vengine으로 예제 회차를 렌더한다. 엔진을 빌드하지 않았으면 건너뛴다
 // (`node packages/video-engine/scripts/build.mjs`).
 import { tempStore } from './temp-store.js'
-import { cpSync, existsSync, mkdtempSync, statSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Hono } from 'hono'
 import type { VideoSnapshot } from '@pitter/protocol'
 import { expect, test } from 'vitest'
-import { mountVideoFileRoute } from '../src/video-routes.js'
-import { VideoService } from '../src/video.js'
+import { mountVideoFileRoute } from '../src/video/video-routes.js'
+import { VideoService } from '../src/video/video.js'
 
 const root = fileURLToPath(new URL('../../video-engine/', import.meta.url))
 const engine = join(root, 'out/bin/vengine')
@@ -103,4 +103,38 @@ test.skipIf(!existsSync(engine))(
     expect(existsSync(join(dir, 'hello/out.render-log.json'))).toBe(false)
   },
   60_000,
+)
+
+// Sculta는 저장소에 넣지 않으므로 CI에는 없다. 설치된 기기에서만 돈다.
+const installed = (name: string) =>
+  ['/opt/homebrew/bin', ...(process.env.PATH ?? '').split(':')].some((d) => existsSync(join(d, name)))
+test.skipIf(!existsSync(engine) || !installed('sculta') || !installed('node'))(
+  '실제 sculta로 GLB를 만들고, 그 부품 이름으로 장면 검사를 통과한다',
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pitter-video-real-'))
+    cpSync(join(root, 'examples/model3d'), dir, { recursive: true })
+    const glb = join(dir, 'bracket.glb')
+    rmSync(glb)
+    const video = new VideoService({ store: tempStore(), engine, themesDir: join(dir, 'themes'), log: () => undefined })
+    const made = await video.model({ model: join(dir, 'bracket.sculta') })
+    expect(made.out).toBe(glb)
+    expect(made.parts.map((p) => p.name).sort()).toEqual(['bolt', 'bracket'])
+    const size = made.parts.find((p) => p.name === 'bracket')!.size
+    for (const [i, mm] of [60, 44, 10].entries()) expect(size[i]).toBeCloseTo(mm, 6)
+
+    const episode = join(dir, 'episode.json')
+    const { audio } = await video.draft(episode)
+    expect(await video.check({ episode, audio, deep: true })).toMatchObject({ ok: true, errors: [] })
+
+    const before = readFileSync(glb)
+    writeFileSync(join(dir, 'bracket.sculta'), 'a = box(1,2')
+    await expect(video.model({ model: join(dir, 'bracket.sculta') })).rejects.toThrow(/line \d+/)
+    expect(readFileSync(glb).equals(before)).toBe(true)
+
+    // 부품이 많아 JSON이 파이프 버퍼(64KB)보다 길어도 끝까지 읽는다.
+    const many = Array.from({ length: 200 }, (_, i) => `p${i} = box(1,1,1,at=(${i * 2},0,0))`).join('\n')
+    writeFileSync(join(dir, 'many.sculta'), many)
+    expect((await video.model({ model: join(dir, 'many.sculta') })).parts).toHaveLength(200)
+  },
+  120_000,
 )

@@ -15,6 +15,7 @@ vengine-text = { path = "../vengine-text" }
 vengine-narration = { path = "../vengine-narration" }
 vengine-image = { path = "../vengine-image" }
 vengine-overlay = { path = "../vengine-overlay" }
+vengine-3d = { path = "../vengine-3d" }
 vengine-title = { path = "../scenes/vengine-title" }
 vengine-map = { path = "../scenes/vengine-map" }
 vengine-board = { path = "../scenes/vengine-board" }

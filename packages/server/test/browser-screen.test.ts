@@ -1,9 +1,9 @@
 import type { AttachOptions, Cdp } from '@pitter/browser'
 import { decodeDeviceFrame, type BrowserScreenMessage } from '@pitter/protocol'
 import { expect, test } from 'vitest'
-import { BrowserAgents, type Driver } from '../src/browser-agent.js'
-import { BrowserScreens } from '../src/browser-screen.js'
-import { BrowserService } from '../src/browser.js'
+import { BrowserAgents, type Driver } from '../src/browser/browser-agent.js'
+import { BrowserScreens } from '../src/browser/browser-screen.js'
+import { BrowserService } from '../src/browser/browser.js'
 import { fakeBrowser } from './fake-browser.js'
 
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms))

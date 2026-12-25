@@ -60,6 +60,8 @@ test('파일을 붙이고 빼고, 글 없이도 보낸다. 다 보낸 뒤에 비
   expect(screen.queryByText('a.png')).toBeNull()
   fireEvent.click(button('보내기'))
   await flush()
+  expect(button('보내기').getAttribute('aria-busy')).toBe('true')
+  expect(button('보내기')).toHaveProperty('disabled', true)
   expect(fake.held.map((f) => f.name)).toEqual(['b.pdf'])
   const sent = last('agent.send')!
   expect(sent).toMatchObject({ text: '', files: [expect.any(String)] })

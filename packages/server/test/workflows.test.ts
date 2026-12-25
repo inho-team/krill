@@ -8,7 +8,7 @@ import {
 } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import WebSocket from 'ws'
-import { WorkflowsService } from '../src/workflows.js'
+import { WorkflowsService } from '../src/workflows/workflows.js'
 import { startTestServer, TOKEN } from './helpers.js'
 
 let close: (() => Promise<void>) | undefined

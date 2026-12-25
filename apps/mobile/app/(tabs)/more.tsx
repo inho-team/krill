@@ -8,15 +8,24 @@ import { Text, useColors } from '../../src/ui/theme'
 
 const ITEMS: {
   icon: IconName
-  title: 'tab.spaces' | 'tab.computers' | 'browser.title' | 'tab.tickets' | 'flow.title' | 'common.settings'
-  help: 'more.spaces' | 'more.computers' | 'more.browser' | 'more.tickets' | 'more.workflows' | 'more.settings'
-  path: '/spaces' | '/computers' | '/browsers' | '/tickets' | '/workflows' | '/settings'
+  title:
+    'tab.spaces' | 'tab.computers' | 'browser.title' | 'tab.tickets' | 'flow.title' | 'cal.title' | 'common.settings'
+  help:
+    | 'more.spaces'
+    | 'more.computers'
+    | 'more.browser'
+    | 'more.tickets'
+    | 'more.workflows'
+    | 'more.schedule'
+    | 'more.settings'
+  path: '/spaces' | '/computers' | '/browsers' | '/tickets' | '/workflows' | '/schedule' | '/settings'
 }[] = [
   { icon: 'branch', title: 'tab.spaces', help: 'more.spaces', path: '/spaces' },
   { icon: 'computer', title: 'tab.computers', help: 'more.computers', path: '/computers' },
   { icon: 'browser', title: 'browser.title', help: 'more.browser', path: '/browsers' },
   { icon: 'ticket', title: 'tab.tickets', help: 'more.tickets', path: '/tickets' },
   { icon: 'flow', title: 'flow.title', help: 'more.workflows', path: '/workflows' },
+  { icon: 'calendar', title: 'cal.title', help: 'more.schedule', path: '/schedule' },
   { icon: 'settings', title: 'common.settings', help: 'more.settings', path: '/settings' },
 ]
 

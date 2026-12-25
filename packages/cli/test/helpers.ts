@@ -213,11 +213,20 @@ export const videoJob: VideoJob = {
 
 function videoReply(pathname: string): unknown {
   const last = pathname.split('/').at(-1)!
-  if (last === 'status') return { engine: true, ffmpeg: true, whisper: true, uv: true }
+  if (last === 'status') return { engine: true, ffmpeg: true, whisper: true, uv: true, sculta: true }
   if (last === 'schema') return { schema: { kinds: ['card', 'chart'] } }
   if (last === 'check') return { ok: true, lines: 4, scenes: 5, audio: 'ok', totalSecs: 8.2, errors: [], warnings: [] }
   if (last === 'frame') return { out: '/tmp/frame.png', time: 12.5, frame: 375, scene: 2, kind: 'chart', totalSecs: 30 }
   if (last === 'draft') return { audio: '/p/ep/draft/audio', lines: 4, totalSecs: 8.2 }
+  if (last === 'model')
+    return {
+      out: '/p/ep/part.glb',
+      parts: [
+        { name: 'bracket', size: [60, 44, 10.000000000000002], tris: 882 },
+        { name: 'bolt', size: [17, 14.72243186433546, 26], tris: 212 },
+      ],
+      notes: [],
+    }
   return last === 'jobs' ? { jobs: [videoJob] } : { job: videoJob }
 }
 

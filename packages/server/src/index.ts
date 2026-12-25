@@ -1,9 +1,9 @@
-import { ChannelService } from './channels.js'
-import { BotTools } from './bot-tools.js'
-import type { CalendarService } from './calendar.js'
-export { GoogleCalendar, type GoogleAuth } from './google-calendar.js'
-export { CalendarAuthError } from './calendar.js'
-import { remind } from './schedule.js'
+import { ChannelService } from './channels/channels.js'
+import { BotTools } from './channels/bot-tools.js'
+import type { CalendarService } from './schedule/calendar.js'
+export { GoogleCalendar, type GoogleAuth } from './schedule/google-calendar.js'
+export { CalendarAuthError } from './schedule/calendar.js'
+import { remind } from './schedule/schedule.js'
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -11,49 +11,49 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
-import { BrowserService, type BrowserHost, type PageConsole } from './browser.js'
-import { BrowserError } from './browser-url.js'
-import { BrowserAgents } from './browser-agent.js'
-import { BrowserScreens } from './browser-screen.js'
-import { BrowserPicker } from './browser-pick.js'
-import { BrowserSessions } from './browser-sessions.js'
-import { mountBrowserRoutes } from './browser-routes.js'
-import { ComputerControl } from './computer-control.js'
-import { ComputerLinks } from './computer-links.js'
-import { mountComputerRoutes, mountComputerSettingRoutes } from './computer-routes.js'
-import { HeldFiles } from './agent-files.js'
-import type { ReadImage } from './visual-routes.js'
-import { AgentRelay } from './agent-relay.js'
-import { AgentStatusWatcher } from './agent-status.js'
-import { terminalAgents } from './terminal-agents.js'
-import { DeviceService } from './devices.js'
-import { createCliRoutes, removeCliConnection, writeCliConnection } from './cli-access.js'
-import { CliDevices } from './cli-devices.js'
-import { CliLookup } from './cli-lookup.js'
-import { DaemonLinks, isDaemonTerminal } from './daemon-links.js'
-import { mountDaemonRoutes } from './daemon-routes.js'
-import { CliMessages } from './cli-messages.js'
-import { CliTasks } from './cli-tasks.js'
-import { CliRemote, mountCliDeviceRoutes } from './cli-remote.js'
-import { CliTerminals } from './cli-terminals.js'
+import { BrowserService, type BrowserHost, type PageConsole } from './browser/browser.js'
+import { BrowserError } from './browser/browser-url.js'
+import { BrowserAgents } from './browser/browser-agent.js'
+import { BrowserScreens } from './browser/browser-screen.js'
+import { BrowserPicker } from './browser/browser-pick.js'
+import { BrowserSessions } from './browser/browser-sessions.js'
+import { mountBrowserRoutes } from './browser/browser-routes.js'
+import { ComputerControl } from './computer/computer-control.js'
+import { ComputerLinks } from './computer/computer-links.js'
+import { mountComputerRoutes, mountComputerSettingRoutes } from './computer/computer-routes.js'
+import { HeldFiles } from './agents/agent-files.js'
+import type { ReadImage } from './agents/visual-routes.js'
+import { AgentRelay } from './agents/agent-relay.js'
+import { AgentStatusWatcher } from './agents/agent-status.js'
+import { terminalAgents } from './terminals/terminal-agents.js'
+import { DeviceService } from './devices/devices.js'
+import { createCliRoutes, removeCliConnection, writeCliConnection } from './cli/cli-access.js'
+import { CliDevices } from './cli/cli-devices.js'
+import { CliLookup } from './callers/cli-lookup.js'
+import { DaemonLinks, isDaemonTerminal } from './hosts/daemon-links.js'
+import { mountDaemonRoutes } from './hosts/daemon-routes.js'
+import { CliMessages } from './callers/cli-messages.js'
+import { CliTasks } from './tasks/cli-tasks.js'
+import { CliRemote, mountCliDeviceRoutes } from './cli/cli-remote.js'
+import { CliTerminals } from './cli/cli-terminals.js'
 import type { Hono } from 'hono'
-import { HostsService } from './hosts-service.js'
-import { ExternalAccess, mountRemoteRoutes } from './external.js'
-import { createApi, mountHostAdminRoutes, sessionTokenApiAuth } from './http.js'
+import { HostsService } from './hosts/hosts-service.js'
+import { ExternalAccess, mountRemoteRoutes } from './app/external.js'
+import { createApi, mountHostAdminRoutes, sessionTokenApiAuth } from './app/http.js'
 import { sameToken } from './shared/http.js'
-import { realOrcaDeps, type OrcaDeps } from './orca-deps.js'
-import { PhoneFit, type FitEvent } from './phone-fit.js'
-import { openStore } from './store.js'
-import { TaskStore } from './task-store.js'
-import { TaskWatch } from './task-watch.js'
-import { TeamsService } from './teams.js'
-import { VideoService, type EngineSpawn } from './video.js'
-import { NotesService } from './notes.js'
-import { mountReviewRoutes } from './review-routes.js'
-import { TicketsService } from './tickets.js'
-import { WorkflowsService } from './workflows.js'
-import { UsageGate } from './usage-gate.js'
-import { WorkflowEngine, type TicketEvent } from './workflow-engine.js'
+import { realOrcaDeps, type OrcaDeps } from './orca/orca-deps.js'
+import { PhoneFit, type FitEvent } from './terminals/phone-fit.js'
+import { openStore } from './storage/store.js'
+import { TaskStore } from './tasks/task-store.js'
+import { TaskWatch } from './tasks/task-watch.js'
+import { TeamsService } from './teams/teams.js'
+import { VideoService, type EngineSpawn } from './video/video.js'
+import { NotesService } from './git/notes.js'
+import { mountReviewRoutes } from './git/review-routes.js'
+import { TicketsService } from './teams/tickets.js'
+import { WorkflowsService } from './workflows/workflows.js'
+import { UsageGate } from './workflows/usage-gate.js'
+import { WorkflowEngine, type TicketEvent } from './workflows/workflow-engine.js'
 import {
   type BrowserSnapshot,
   type ComputerSnapshot,
@@ -64,33 +64,34 @@ import {
   type WorkflowsSnapshot,
   type HostSummary,
 } from '@pitter/protocol'
-import { TerminalRelay } from './terminal-relay.js'
-import { Terminals } from './terminals.js'
-import { mountMachineRoutes } from './machine-routes.js'
-import { mountLogRoutes } from './log-routes.js'
-import { LogError, LogService } from './logs.js'
-import { mountWorktreeRoutes } from './worktree-routes.js'
-import { branchRecorder } from './removed-branches.js'
-import { WorktreeService } from './worktree-service.js'
-import type { Awake } from './awake-routes.js'
-import { RemoteAccess } from './remote.js'
-import { AdminLock } from './admin-lock.js'
-import { mountAdminLockRoutes } from './admin-lock-routes.js'
-import { CLI_HTTPS_PORT, createTailscale, systemTailscaleExec, type TailscaleExec } from './tailscale.js'
+import { TerminalRelay } from './terminals/terminal-relay.js'
+import { Terminals } from './terminals/terminals.js'
+import { mountMachineRoutes } from './hosts/machine-routes.js'
+import { mountLogRoutes } from './devices/log-routes.js'
+import { LogError, LogService } from './devices/logs.js'
+import { mountWorktreeRoutes } from './git/worktree-routes.js'
+import { branchRecorder } from './git/removed-branches.js'
+import { WorktreeService } from './git/worktree-service.js'
+import type { Awake } from './agents/awake-routes.js'
+import { RemoteAccess } from './remote/remote.js'
+import { AdminLock } from './remote/admin-lock.js'
+import { mountAdminLockRoutes } from './remote/admin-lock-routes.js'
+import { CLI_HTTPS_PORT, createTailscale, systemTailscaleExec, type TailscaleExec } from './remote/tailscale.js'
 export type { TailscaleExec }
-import { AskWatcher } from './asks.js'
-import { createWsHandler, sessionTokenAuth } from './ws.js'
-import { PushService } from './push.js'
-import { Alerter, type DesktopAlert } from './alerts.js'
-import { readSettings } from './settings-routes.js'
-import { CloudflareAccess, mountCloudflareRoutes } from './cloudflare.js'
-import { createCloudflared, systemCloudflaredBin, type Cloudflared } from './cloudflared.js'
+import { AskWatcher } from './agents/asks.js'
+import { createWsHandler, sessionTokenAuth } from './app/ws.js'
+import type { Post } from './remote/native-push.js'
+import { PushService } from './remote/push.js'
+import { Alerter, type DesktopAlert } from './remote/alerts.js'
+import { readSettings } from './hosts/settings-routes.js'
+import { CloudflareAccess, mountCloudflareRoutes } from './remote/cloudflare.js'
+import { createCloudflared, systemCloudflaredBin, type Cloudflared } from './remote/cloudflared.js'
 
-export type { OrcaDeps } from './orca-deps.js'
+export type { OrcaDeps } from './orca/orca-deps.js'
 /** 데스크톱이 함께 싣는 scrcpy jar를 확인할 때 쓴다. */
 export { SCRCPY_JAR_SHA256, defaultScrcpyJarPath } from '@pitter/orca-client'
-export type { BrowserAgents } from './browser-agent.js'
-export type { BrowserHost, BrowserHostEvents, BrowserService } from './browser.js'
+export type { BrowserAgents } from './browser/browser-agent.js'
+export type { BrowserHost, BrowserHostEvents, BrowserService } from './browser/browser.js'
 
 export type PitterServerOptions = {
   calendar?: CalendarService
@@ -133,6 +134,8 @@ export type PitterServerOptions = {
   alertLang?: () => 'en' | 'ko'
   /** 푸시 서비스로 보내는 fetch(시험용). */
   pushFetch?: typeof fetch
+  /** APNs로 보내는 요청(시험에서 바꾼다). */
+  pushApns?: Post
   /** 사용량 80% 점검 간격(ms). 기본 5분. */
   usagePollMs?: number
   /** 브라우저 페이지를 띄우는 쪽(Electron main). 없으면 브라우저를 쓸 수 없다. */
@@ -282,10 +285,16 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     fetch,
     log,
   })
-  const push = new PushService({ store, ...(opts.pushFetch ? { fetch: opts.pushFetch } : {}), log })
-  const sessionName = (s: AgentSummary) =>
-    teams.snapshot().members.find((m) => m.session?.hostId === s.hostId && m.session.sessionId === s.sessionId)?.name ??
-    s.title
+  const push = new PushService({
+    store,
+    keyDir: join(opts.dataDir, 'push-keys'),
+    ...(opts.pushFetch ? { fetch: opts.pushFetch } : {}),
+    ...(opts.pushApns ? { apns: opts.pushApns } : {}),
+    log,
+  })
+  const botName = (s: { hostId: string; sessionId: string }) =>
+    teams.snapshot().members.find((m) => m.session?.hostId === s.hostId && m.session.sessionId === s.sessionId)?.name
+  const sessionName = (s: AgentSummary) => botName(s) ?? s.title
   const alerter = new Alerter({
     settings: () => readSettings(store),
     push,
@@ -293,6 +302,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     lang: opts.alertLang ?? (() => 'en'),
     now: Date.now,
     sessionName,
+    botName,
     log,
   })
   // 기준선: 서버가 켜질 때 이미 기다리던 실행에는 알리지 않는다.

@@ -12,9 +12,9 @@ import { startDaemon } from '../../daemon/src/daemon.js'
 import { ScreenSetting } from '../../daemon/src/screen-module/setting.js'
 import { FakeLauncher } from '../../daemon/test/fake-helper.js'
 import { cleanup, testDir, waitFor } from '../../daemon/test/helpers.js'
-import { DaemonLinks } from '../src/daemon-links.js'
-import { screenSocket } from '../src/screen-ws.js'
-import { openStore } from '../src/store.js'
+import { DaemonLinks } from '../src/hosts/daemon-links.js'
+import { screenSocket } from '../src/computer/screen-ws.js'
+import { openStore } from '../src/storage/store.js'
 import { startTestServer, TOKEN } from './helpers.js'
 
 const CLICK: ScreenInput = { type: 'pointer', x: 0.5, y: 0.5, buttons: 1, clicks: 1 }

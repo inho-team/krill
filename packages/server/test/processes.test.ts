@@ -1,8 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import type { TeamsSnapshot, WorkflowsSnapshot, WorkflowNode } from '@pitter/protocol'
-import { chat } from '../src/channel-chat.js'
+import { chat } from '../src/channels/channel-chat.js'
 import { startTestServer } from './helpers.js'
-vi.mock('../src/channel-chat.js', () => ({ chat: vi.fn() }))
+vi.mock('../src/channels/channel-chat.js', () => ({ chat: vi.fn() }))
 let close: (() => Promise<void>) | undefined
 afterEach(async () => {
   await close?.()

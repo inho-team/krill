@@ -367,6 +367,7 @@ export function AgentPane({
           fixedModel={!!tab.assistant && !sessionId}
           agentName={tab.assistant ? t('assistant.name') : tab.memberId ? tab.title : engineOf(tab.agent).name}
           working={!offline && !ended && view.working}
+          escapeStops={active && pending.length === 0}
           busy={offline || !!ended || tab.pendingText !== undefined}
           {...(view.contextPercent !== undefined ? { contextPercent: view.contextPercent } : {})}
           {...(model?.label || modelId ? { modelLabel: model?.label ?? modelId } : {})}

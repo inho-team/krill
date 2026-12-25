@@ -1,7 +1,7 @@
 import { DEFAULT_PERSONALITY, withoutCalls, type Member, type Team } from '@pitter/protocol'
 import { expect, test } from 'vitest'
-import { calledSkills } from '../src/bot-skills.js'
-import { withCalls } from '../src/calls.js'
+import { calledSkills } from '../src/channels/bot-skills.js'
+import { withCalls } from '../src/app/calls.js'
 
 const member = (id: string, sessionId?: string): Member => ({
   id,

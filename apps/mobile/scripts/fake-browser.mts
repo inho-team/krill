@@ -7,7 +7,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import WebSocket from 'ws'
 import type { Cdp } from '../../../packages/browser/src/index.js'
-import type { BrowserHost, BrowserHostEvents } from '../../../packages/server/src/browser.js'
+import type { BrowserHost, BrowserHostEvents } from '../../../packages/server/src/browser/browser.js'
 
 const AGENT = { width: 1280, height: 800 }
 

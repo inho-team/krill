@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ServerMessage } from '@pitter/protocol'
-import { TerminalRelay, type Viewer } from '../src/terminal-relay.js'
+import { TerminalRelay, type Viewer } from '../src/terminals/terminal-relay.js'
 import { fakeOrca } from './fake-orca.js'
 
 function viewer(buffered = 0): Viewer & { got: ServerMessage[]; buffered: number } {

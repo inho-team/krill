@@ -1,8 +1,8 @@
 import type { AgentItem, AgentSummary, PendingAsk } from '@pitter/protocol'
 import { EventEmitter } from 'node:events'
 import { afterEach, expect, test, vi } from 'vitest'
-import { AgentRelay } from '../src/agent-relay.js'
-import { AskWatcher } from '../src/asks.js'
+import { AgentRelay } from '../src/agents/agent-relay.js'
+import { AskWatcher } from '../src/agents/asks.js'
 import { fakeOrca } from './fake-orca.js'
 
 afterEach(() => void vi.useRealTimers())

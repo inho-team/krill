@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { ClientMessage } from '@pitter/protocol'
-import { terminalConversation } from '../src/terminal-chat.js'
+import { terminalConversation } from '../src/terminals/terminal-chat.js'
 const mocks = vi.hoisted(() => ({
   terminalCommands: () => [{ kind: 'command', name: 'status', opensInTerminal: true }],
   resolveTerminalChat: vi.fn(),

@@ -99,6 +99,7 @@ const USAGE = `사용법:
   pitter video check <episode.json> [--audio 폴더] [--deep] [--json]
   pitter video frame <episode.json> --at 시각 --out 파일.png [--audio 폴더] [--final] [--json]
   pitter video draft <episode.json> [--json]
+  pitter video model <모델.sculta> [--out 파일.glb] [--json]
   pitter video render <episode.json> [--out 파일.mp4] [--audio 폴더] [--final] [--wait [--timeout 초]] [--json]
   pitter video split <episode.json> --take 녹음.wav [--wait [--timeout 초]] [--json]
   pitter video jobs [--json]

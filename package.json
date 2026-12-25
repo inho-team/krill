@@ -8,7 +8,7 @@
   },
   "scripts": {
     "typecheck": "pnpm -r typecheck",
-    "lint": "oxlint && node scripts/lint-limits.mjs",
+    "lint": "oxlint && node scripts/lint-limits.mjs && node scripts/lint-server-folders.mjs",
     "format": "prettier --write .",
     "test": "pnpm -r test",
     "check:engine": "node engine/ops/check.mjs",
