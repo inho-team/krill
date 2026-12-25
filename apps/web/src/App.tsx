@@ -47,7 +47,8 @@ import { appHeight, useKeyboardInset } from './theme/keyboard-inset.js'
 import { PersonPlusIcon, PlusIcon, SearchIcon } from './theme/icons.js'
 import { AddHostDialog } from './chrome/AddHostDialog.js'
 import { NoHosts } from './chrome/EmptyState.js'
-import { AppRail } from './chrome/AppRail.js'
+import { AppRail, type LeftPanel } from './chrome/AppRail.js'
+import { ConnectionsPanel } from './connections/ConnectionsPanel.js'
 import { BrandRow, PanelButton } from './chrome/Header.js'
 import { Notices } from './chrome/Notices.js'
 import './chrome/panels.css'
@@ -124,7 +125,8 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const agents = usePitter(store, (s) => s.agents)
   const agentsAvailable = usePitter(store, (s) => s.agentsAvailable)
   const [treeMemory] = useState(() => new TreeMemory())
-  const [leftTab, setLeftTab] = useState<'agents' | 'spaces'>('spaces')
+  const servers = usePitter(store, (s) => s.ssh.connections)
+  const [leftTab, setLeftTab] = useState<LeftPanel>('spaces')
   const { rightTab: requested, pick: setRightTab, collapsed, fold } = usePanelState(store.client, selected)
   const toolWaiting = usePendingTools(store.client.botTools)
   const rooms = useRooms(store.client)
@@ -915,6 +917,12 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                     })}
                   />
                 </Channels>
+              ) : leftTab === 'connections' ? (
+                <ConnectionsPanel
+                  store={store}
+                  onOpened={opening(() => setOverview(false))}
+                  onMenu={(items, x, y, keyboard) => setCtx({ items, x, y, keyboard })}
+                />
               ) : (
                 <>
                   <div className="workspace-heading">
@@ -1077,6 +1085,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                           onClose={store.requestClose}
                           onNewTab={() => setMenuOpen((o) => !o)}
                           hostNames={Object.fromEntries(hosts.map((h) => [h.id, h.name]))}
+                          servers={servers}
                           agentStatus={agentStatus}
                           unsaved={unsavedTabs}
                           site={{ api: store.client.browser, pages: browserPages }}
@@ -1669,6 +1678,16 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               title: k.title,
               detail: `${ticketKey(k)} · ${t(`ticket.status.${k.status}`)}`,
               run: () => setTicketAt({ id: k.id }),
+            })),
+            ...servers.map((c): MoveItem => ({
+              id: `server:${c.id}`,
+              group: 'servers',
+              title: c.name,
+              detail: `${c.user}@${c.host}`,
+              run: opening(() => {
+                setOverview(false)
+                void store.openConnection(c.id)
+              }),
             })),
             ...(
               [

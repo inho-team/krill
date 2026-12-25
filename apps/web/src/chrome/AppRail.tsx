@@ -15,20 +15,23 @@ import {
   PlugIcon,
   PhoneIcon,
   SearchIcon,
+  ServerIcon,
 } from '../theme/icons.js'
 
 /** 레일이 차지하는 폭(테두리 포함). tokens.css의 .rail과 같은 값이다. */
 export const RAIL_WIDTH = 48
 
+export type LeftPanel = 'spaces' | 'agents' | 'connections'
+
 type Props = {
   /** 지금 왼쪽에 보이는 패널. 서랍이 닫혀 있으면 없다. */
-  panel: 'spaces' | 'agents' | undefined
+  panel: LeftPanel | undefined
   showTasksButton?: boolean
   onPlugins?: (() => void) | undefined
   showMobileButton?: boolean
   autoHide?: boolean
   needsYou: number
-  onPanel(panel: 'spaces' | 'agents'): void
+  onPanel(panel: LeftPanel): void
   onNeedsYou(): void
   onBoard(): void
   onAutomations?: (() => void) | undefined
@@ -66,6 +69,9 @@ export function AppRail(p: Props) {
         </RailButton>
         <RailButton label={t('left.agents')} on={p.panel === 'agents'} onClick={() => p.onPanel('agents')}>
           <AgentIcon size={20} stroke={1.75} />
+        </RailButton>
+        <RailButton label={t('ssh.title')} on={p.panel === 'connections'} onClick={() => p.onPanel('connections')}>
+          <ServerIcon size={20} stroke={1.75} />
         </RailButton>
         <RailButton
           label={p.needsYou > 0 ? t('header.needsYou', { count: p.needsYou }) : t('rail.needsNone')}

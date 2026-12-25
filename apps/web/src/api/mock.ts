@@ -44,7 +44,9 @@ import { createMockSpeech } from './mock-speech.js'
 import { mockScenes } from './mock-scenes.js'
 import { createMockVideo } from './mock-video.js'
 import { createMockWork } from './mock-work.js'
+import { createMockConnections } from './mock-connections.js'
 import { createMockKnowledge } from './mock-knowledge.js'
+import { isDaemonTerminal, isOrcaTerminal } from './terminal-id.js'
 import {
   DEFAULT_PERSONALITY,
   DEFAULT_SETTINGS,
@@ -959,6 +961,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       if (device && !gate.token()) throw new ApiFailure({ code: 'locked', message: '잠겼다.' })
       return run()
     })
+  const connections = createMockConnections(emit, admin)
   const files = createMockGit(
     typeof location !== 'undefined' && new URLSearchParams(location.search).has('legacyDiff'),
     !!chat?.cwd,
@@ -1653,6 +1656,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     scenes: scenes.client,
     video: createMockVideo(emit),
     knowledge: createMockKnowledge(emit, (id) => heldNames.get(id), admin),
+    connections: connections.client,
     logs: mockLogs(),
     machine: mockMachine(),
     workflows: {
@@ -2296,7 +2300,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           terminalId,
           reqId,
           conversation:
-            chat && chat.terminalOutput === undefined && !terminalId.startsWith('krill:')
+            chat && chat.terminalOutput === undefined && isOrcaTerminal(terminalId)
               ? {
                   sessionId: key,
                   incarnation: 'mock',
@@ -2353,6 +2357,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           cols: m.cols,
           rows: m.rows,
         })
+      if (m.type === 'terminal.close') connections.closed(m.terminalId)
       if (m.type === 'terminal.restore')
         emit({ v: 1, type: 'terminal.fit', hostId: m.hostId, terminalId: m.terminalId, mode: 'desktop' })
       if (m.type === 'terminal.attach')
@@ -2370,7 +2375,8 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
                 : (launched.get(m.terminalId) ?? 'user@host st % ' + (chat?.terminalOutput ?? '')),
           cols: m.cols,
           rows: m.rows,
-          ...(m.terminalId.startsWith('krill:') ? { answered: true as const, gap: true as const } : {}),
+          ...(isOrcaTerminal(m.terminalId) ? {} : { answered: true as const }),
+          ...(isDaemonTerminal(m.terminalId) ? { gap: true as const } : {}),
         })
     },
     onMessage: (l) => {

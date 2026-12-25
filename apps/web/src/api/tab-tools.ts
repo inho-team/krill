@@ -4,6 +4,7 @@ import { layoutOf, replaceNode } from '../terminal/pane-layout.js'
 import type { PitterClient } from './client.js'
 import { asksBefore } from '../chrome/close-prompts.js'
 import type { Pane, PitterState, Tab, TerminalTab, WorktreeRef } from './store.js'
+import { connectionIdOf, isSshHost } from './terminal-id.js'
 
 /** 닫은 탭을 기억하는 수. orca와 같다. */
 const MAX_CLOSED = 30
@@ -27,6 +28,8 @@ type Deps = {
   set(patch: Partial<PitterState>): void
   worktreeOf(hostId: string, terminalId: string): WorktreeRef | undefined
   createTerminal(ref: WorktreeRef, cwd?: string): Promise<string>
+  /** 저장한 서버에 새 셸을 연다. 그만두면 undefined. */
+  openShell(connectionId: string): Promise<{ terminalId: string } | undefined>
   closeTerminal(pane: Pane): void
   refreshTree(hostId: string): Promise<void>
   openFile(tab: Extract<Tab, { kind: 'file' }>): void
@@ -45,13 +48,21 @@ export function createTabTools(d: Deps) {
 
   const live = (p: PaneRef) =>
     !killed.has(keyOf(p)) &&
-    (d.get().trees[p.hostId] ?? []).some((r) =>
-      r.worktrees.some((w) => w.terminals.some((t) => t.id === p.terminalId && !t.ended)),
-    )
+    (isSshHost(p.hostId)
+      ? d.get().ssh.terminals.some((t) => t.terminalId === p.terminalId)
+      : (d.get().trees[p.hostId] ?? []).some((r) =>
+          r.worktrees.some((w) => w.terminals.some((t) => t.id === p.terminalId && !t.ended)),
+        ))
   const shown = (p: PaneRef) =>
     d.get().tabs.some((t) => t.kind === 'terminal' && t.panes.some((x) => keyOf(x) === keyOf(p)))
   const hasWorktree = (ref: WorktreeRef) =>
     (d.get().trees[ref.hostId] ?? []).some((r) => r.worktrees.some((w) => w.id === ref.worktreeId))
+
+  const renew = async (pane: Pane): Promise<string | undefined> => {
+    if (isSshHost(pane.hostId)) return (await d.openShell(connectionIdOf(pane.hostId)))?.terminalId
+    const ref = pane.worktreeId ? { hostId: pane.hostId, worktreeId: pane.worktreeId } : undefined
+    return ref && hasWorktree(ref) ? d.createTerminal(ref, cwds.get(keyOf(pane))) : undefined
+  }
 
   /** 살아 있는 터미널에는 다시 붙고, 끝난 터미널은 같은 폴더에서 새로 연다. */
   const revive = async (tab: TerminalTab): Promise<TerminalTab | undefined> => {
@@ -62,9 +73,8 @@ export function createTabTools(d: Deps) {
       if (shown(pane)) continue
       let next = pane
       if (!live(pane)) {
-        const ref = pane.worktreeId ? { hostId: pane.hostId, worktreeId: pane.worktreeId } : undefined
-        if (!ref || !hasWorktree(ref)) continue
-        const terminalId = await d.createTerminal(ref, cwds.get(keyOf(pane)))
+        const terminalId = await renew(pane)
+        if (!terminalId) continue
         layout = replaceNode(layout, pane.terminalId, terminalId)
         next = { ...pane, terminalId }
       }
@@ -211,6 +221,8 @@ export function createTabTools(d: Deps) {
       if (tab?.pinned && tab.kind === 'terminal' && tab.panes.length === 1 && asksBefore('pinned'))
         return d.set({ closingPinned: { tabId: tab.id, end: pane } })
       if (!live(pane) || !asksBefore('running')) return d.closeTerminal(pane)
+      // 서버에서 무엇이 도는지는 알 수 없다.
+      if (isSshHost(pane.hostId)) return d.set({ ending: { state: 'unknown', pane } })
       const r = await d.client
         .terminalRunning(pane.hostId, pane.terminalId)
         .catch((): TerminalRunning => ({ state: 'unknown' }))

@@ -85,7 +85,9 @@ import { createGroups } from './group-tools.js'
 import { oneGroup, settleGroups, type TabGroups } from '../chrome/tab-groups.js'
 import { useSyncExternalStore } from 'react'
 import { ApiFailure, type PitterClient } from './client.js'
+import { createConnectionTools, NO_SSH, type SshState } from './connection-tools.js'
 import { createTabTools, type EndingTerminal } from './tab-tools.js'
+import { connectionIdOf, isOrcaTerminal, isSshHost, isSshTerminal } from './terminal-id.js'
 import { tabMarks, type TabMark } from './tab-marks.js'
 import { createDrafts, type Draft, unsaved } from './drafts.js'
 
@@ -359,6 +361,8 @@ export type PitterState = {
   ending?: EndingTerminal | undefined
   /** 고정해서 닫을지 묻는 탭. end가 있으면 그 터미널까지 끝낸다. */
   closingPinned?: { tabId: string; end?: Pane } | undefined
+  /** 저장한 서버와 열린 SSH 터미널(connections.changed). */
+  ssh: SshState
   /** 열린 워크플로우 편집기. */
   editor: { workflowId: string } | null
 }
@@ -435,6 +439,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     scenesReady: false,
     videoJobs: [],
     videoStatus: null,
+    ssh: NO_SSH,
     editor: null,
   }
   // 초안은 탭 정보와 함께 저장하지 않는다. 작성창이 마운트되면 한 번만 가져간다.
@@ -458,7 +463,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   const set = (patch: Partial<PitterState>) => {
     const before = state
     state = { ...state, ...patch }
-    if (layout && (patch.trees || patch.agents || patch.hosts || patch.assistant))
+    if (layout && (patch.trees || patch.agents || patch.hosts || patch.assistant || patch.ssh))
       state = { ...state, ...layout.restore(state) }
     if (before.tabs !== state.tabs) state = { ...state, tabs: marks.settle(before.tabs, state) }
     if (before.tabs !== state.tabs || before.activeTabId !== state.activeTabId || before.groups !== state.groups)
@@ -607,6 +612,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   client.onReconnect(() => {
     failRequests()
     set({ disconnected: false })
+    void ssh.loadConnections()
     for (const h of state.hosts) if (h.state === 'connected' || h.daemon?.state === 'connected') void refreshTree(h.id)
   })
 
@@ -624,6 +630,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
 
   const treeRequests = new Map<string, number>()
   const refreshTree = async (hostId: string) => {
+    // SSH 터미널은 기기가 아니라 저장한 서버에 있다.
+    if (isSshHost(hostId)) return
     const generation = (treeRequests.get(hostId) ?? 0) + 1
     treeRequests.set(hostId, generation)
     try {
@@ -722,6 +730,9 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         break
       case 'scenes.changed':
         syncScenes(m)
+        break
+      case 'connections.changed':
+        void ssh.loadConnections()
         break
       case 'alert':
         for (const cb of Array.from(alertSubs)) cb(m.alert)
@@ -926,6 +937,22 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     if (m.type !== 'agent.optionsResult') throw new Error('모델 목록을 확인할 수 없습니다.')
     return m
   }
+  const ssh = createConnectionTools({
+    client: client.connections,
+    get: () => state,
+    set,
+    notify,
+    attach: (hostId, terminalId, title) => api.attachTerminal(hostId, terminalId, title),
+  })
+  /** 이 칸과 같은 곳에 새 터미널을 만든다. 만들 곳이 없거나 사용자가 그만두면 undefined. */
+  const createLike = async (pane: Pane): Promise<{ terminalId: string; worktreeId?: string } | undefined> => {
+    if (isSshHost(pane.hostId)) return ssh.openShell(connectionIdOf(pane.hostId))
+    const worktreeId = worktreeOf(state, pane.hostId, pane.terminalId)?.worktreeId ?? pane.worktreeId
+    if (!worktreeId) return undefined
+    const terminalId = await api.createTerminal({ hostId: pane.hostId, worktreeId }, api.cwdOf(pane))
+    return { terminalId, worktreeId }
+  }
+
   const tabTools = createTabTools({
     client,
     get: () => state,
@@ -933,6 +960,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     refreshTree,
     worktreeOf: (hostId, terminalId) => worktreeOf(state, hostId, terminalId),
     createTerminal: (ref, cwd) => api.createTerminal(ref, cwd),
+    openShell: ssh.openShell,
     closeTerminal: (pane) => api.closeTerminal(pane),
     openFile: (t) => void api.openFile(t, t.path, t.diff, t.at?.line),
     openBrowser: (url) => api.openBrowser(url),
@@ -988,6 +1016,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         })
         // 옛 서버에는 영상 API가 없다. 화면이 준비물 없음으로 보인다.
         .catch(() => {})
+      void ssh.loadConnections()
       return off
     },
     refreshTree,
@@ -1113,19 +1142,16 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       if (tab?.kind !== 'terminal') return
       const last = source ? tab.panes.find((p) => paneKey(p) === paneKey(source)) : shownPane(tab)
       if (!last) return
-      const ref =
-        worktreeOf(state, last.hostId, last.terminalId) ??
-        (last.worktreeId ? { hostId: last.hostId, worktreeId: last.worktreeId } : undefined)
-      if (!ref) return
-      const terminalId = await api.createTerminal(ref, api.cwdOf(last)).catch(notify)
-      if (!terminalId) return
+      const made = await createLike(last).catch(notify)
+      if (!made) return
+      const { terminalId, worktreeId } = made
       const t = state.tabs.find((x) => x.id === tabId)
       if (t?.kind !== 'terminal' || !t.panes.some((p) => paneKey(p) === paneKey(last))) {
-        api.attachTerminal(last.hostId, terminalId, last.title, ref.worktreeId)
+        api.attachTerminal(last.hostId, terminalId, last.title, worktreeId)
         void refreshTree(last.hostId)
         return
       }
-      const pane: Pane = { hostId: last.hostId, terminalId, title: last.title, worktreeId: ref.worktreeId }
+      const pane: Pane = { hostId: last.hostId, terminalId, title: last.title, ...(worktreeId ? { worktreeId } : {}) }
       const index = t.panes.findIndex((p) => paneKey(p) === paneKey(last))
       const share = t.sizes[index]! / 2
       const updated: TerminalTab = {
@@ -1181,7 +1207,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       }
     },
     changeBuffer: async ({ hostId, terminalId }: Pane, action: 'clear' | 'reset') => {
-      if (terminalId.startsWith('krill:')) return
+      if (!isOrcaTerminal(terminalId)) return
       if (state.disconnected || !findTab(hostId, terminalId)) throw new Error('터미널이 연결되지 않았습니다.')
       const reqId = newId('req')
       const result = request(reqId)
@@ -1201,7 +1227,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     },
     setPaneTitle: async ({ hostId, terminalId }: Pane, title: string) => {
       const tab = findTab(hostId, terminalId)
-      if (!tab || state.disconnected || terminalId.startsWith('krill:')) throw new Error('터미널을 확인할 수 없습니다.')
+      if (!tab || state.disconnected || !isOrcaTerminal(terminalId)) throw new Error('터미널을 확인할 수 없습니다.')
       const reqId = newId('req')
       const result = request(reqId)
       const timer = setTimeout(
@@ -1261,17 +1287,19 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       sessions.get(paneKey(pane))?.dispose()
       set({ tabs: state.tabs.map((t) => (t === tab ? withoutPane(tab, pane) : t)) })
     },
-    /** 끝난 터미널 자리에 같은 워크트리의 새 터미널을 연다. */
+    /** 끝난 터미널 자리에 같은 워크트리(SSH면 같은 서버)의 새 터미널을 연다. */
     restartPane: async (pane: Pane) => {
-      const ref =
-        worktreeOf(state, pane.hostId, pane.terminalId) ??
-        (pane.worktreeId ? { hostId: pane.hostId, worktreeId: pane.worktreeId } : undefined)
-      if (!ref) throw new Error('이 터미널의 워크트리를 찾지 못했습니다.')
-      const terminalId = await api.createTerminal(ref, api.cwdOf(pane))
+      const { hostId } = pane
+      const made = await createLike(pane)
+      if (!made) {
+        if (isSshHost(hostId)) return
+        throw new Error('이 터미널의 워크트리를 찾지 못했습니다.')
+      }
+      const { terminalId, worktreeId } = made
       const old = paneKey(pane)
       const tab = state.tabs.find((t) => t.kind === 'terminal' && t.panes.some((p) => paneKey(p) === old))
-      if (tab?.kind !== 'terminal') return api.attachTerminal(ref.hostId, terminalId, pane.title, ref.worktreeId)
-      const next: Pane = { ...pane, terminalId, worktreeId: ref.worktreeId }
+      if (tab?.kind !== 'terminal') return api.attachTerminal(hostId, terminalId, pane.title, worktreeId)
+      const next: Pane = { ...pane, terminalId, ...(worktreeId ? { worktreeId } : {}) }
       set({
         tabs: state.tabs.map((t) =>
           t === tab
@@ -1284,7 +1312,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
             : t,
         ),
       })
-      void refreshTree(ref.hostId)
+      void refreshTree(hostId)
     },
     togglePaneZoom: (tabId: string) =>
       set({
@@ -1306,6 +1334,9 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     ): PaneSession => {
       const key = paneKey(pane)
       const ref = { hostId: pane.hostId, terminalId: pane.terminalId }
+      const remote = isSshTerminal(pane.terminalId)
+      // 끝난 셸에는 다시 붙을 수 없다. 마지막 화면을 남기고 사용자가 새로 연다.
+      let over = false
       let cols = size.cols
       let rows = size.rows
       const terminalState = (hosts: HostSummary[]) => {
@@ -1324,7 +1355,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
           retryTimer = setTimeout(attach, REATTACH_DELAYS[Math.min(retry++, REATTACH_DELAYS.length - 1)])
       }
       const attach = () => {
-        if (disposed || state.disconnected || (hostState && hostState !== 'connected')) return
+        if (disposed || over || state.disconnected || (hostState && hostState !== 'connected')) return
         attaching = newId('req')
         clearTimeout(retryTimer)
         retryTimer = undefined
@@ -1340,12 +1371,16 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       }
       // 서버 WebSocket이 다시 열리면 새 서버 세션에는 붙은 터미널이 없다.
       const offReconnect = client.onReconnect(() => {
-        sink.reset()
+        if (!remote) sink.reset()
         attach()
       })
       const off = api.onTerminalMessage((m) => {
         if (m.type === 'error' && attaching && m.reqId === attaching) {
           attaching = undefined
+          if (remote) {
+            over = true
+            return sink.ended('ssh_lost')
+          }
           sink.ended('error')
           retryAttach()
           return
@@ -1384,11 +1419,12 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         else if (m.type === 'terminal.ended') {
           if (m.reason === 'slow-client') attach()
           else {
-            sink.ended(m.reason)
+            over = remote
+            sink.ended(remote && m.reason !== 'end' ? 'ssh_lost' : m.reason)
             // 'end'는 터미널이 끝난 것이다. 그 밖(소켓 닫힘·오류)은 기다렸다가 다시 붙는다.
             clearTimeout(retryTimer)
             attaching = undefined
-            if (m.reason !== 'end') retryAttach()
+            if (m.reason !== 'end' && !remote) retryAttach()
           }
         }
       })
@@ -1458,6 +1494,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       set({ tabs, drafts, ...moved(activeTabId) })
     },
     ...tabTools,
+    ...ssh,
     ...createGroups({ get: () => state, set, closeTabs: (ids) => api.closeTabs(ids), newId: () => newId('group') }),
     keepFile,
     ...createDrafts({ client, keepFile, get: () => state, set, closeTab: (id) => api.closeTab(id) }),

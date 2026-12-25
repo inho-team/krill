@@ -1,3 +1,4 @@
+import { isOrcaTerminal } from '../api/terminal-id.js'
 import { ApiFailure } from '../api/client.js'
 import { useClaudeModels, useModelConfirmation } from './claude-options.js'
 import { useComposerDraft } from '../agent/Composer.js'
@@ -218,7 +219,7 @@ export function useTerminalChat(store: PitterStore, pane: Pane, active: boolean,
   }, [open, source, target, active, offline, changed, store, hostId, terminalId])
   const requestPane = { hostId, terminalId }
   useEffect(() => {
-    if (offline || !active || terminalId.startsWith('krill:')) return
+    if (offline || !active || !isOrcaTerminal(terminalId)) return
     let cancelled = false
     let recent = ''
     let timer: ReturnType<typeof setTimeout>

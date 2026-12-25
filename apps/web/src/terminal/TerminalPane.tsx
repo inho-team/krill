@@ -1,3 +1,4 @@
+import { isOrcaTerminal } from '../api/terminal-id.js'
 import { useWebLink } from '../browser/link-context.js'
 import { PaneStatus, surfaceStyle } from './PaneActions.js'
 import { PaneActions, selectOrCopy, type PaneKey, useSearchKeys, baseFont } from './PaneActions.js'
@@ -154,7 +155,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     prefsRef.current = { prefs, pane }
   })
   const background = palette.colors.background ?? xtermTheme(light).background
-  const [ended, setEnded] = useState(false)
+  const [ended, setEnded] = useState<'end' | 'lost'>()
   const clickBehavior = useRef(settings.terminalLinkClickBehavior)
   const fontRef = useRef(font)
   useEffect(() => {
@@ -179,8 +180,8 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       allowTransparency: true,
       allowProposedApi: true,
       macOptionClickForcesSelection: true,
-      // 데몬 터미널의 질의에는 데몬이 답하는데 아직 이 방식을 모른다.
-      vtExtensions: { colorSchemeQuery: false, kittyKeyboard: !mobile && !terminalId.startsWith('krill:') },
+      // 데몬·SSH 터미널의 질의에는 Pitter 쪽이 답하는데 아직 이 방식을 모른다.
+      vtExtensions: { colorSchemeQuery: false, kittyKeyboard: !mobile && isOrcaTerminal(terminalId) },
       ...(!mobile ? { scrollbar: { width: 7 } } : {}),
       theme: renderTheme(el, optionsRef.current.palette),
     })
@@ -249,14 +250,15 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
         write: (d) => term.write(d, replaying ? () => (replaying = false) : undefined),
         snapshot: (s) => {
           replaying = true
-          setEnded(false)
+          setEnded(undefined)
           snapshotCwd = s.cwd
           answered = s.answered
           // Pitter 터미널은 실제 크기로 그려야 글자가 겹치지 않는다(폰이 폰 크기로 쓰는 동안 등).
           if (answered && (s.cols !== term.cols || s.rows !== term.rows)) term.resize(s.cols, s.rows)
         },
         ended: (reason) => {
-          if (reason === 'end') return setEnded(true)
+          if (reason === 'end') return setEnded('end')
+          if (reason === 'ssh_lost') return setEnded('lost')
           term.write(`\r\n\x1b[2m${endedLabel.current('term.ended', { reason })}\x1b[0m\r\n`)
         },
       },
@@ -290,6 +292,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       replaying: () => replaying,
       send: (d) => batcher.push(d),
       onFont: (step) => setBigger((n) => (step ? Math.max(-24, Math.min(24, n + step)) : 0)),
+      noFiles: () => endedLabel.current('ssh.noFiles'),
       onImage: addImage,
     })
     tools.current = attached
@@ -499,7 +502,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
             }}
           />
         </div>
-        {ended && !offline && <ExitCard store={store} pane={pane} />}
+        {ended && !offline && <ExitCard store={store} pane={pane} lost={ended === 'lost'} />}
         {keys && (
           // 조합하던 한글을 먼저 보낸 뒤 단축키를 처리한다.
           <div style={{ flex: 'none' }} onClickCapture={() => finishRef.current()}>

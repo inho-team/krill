@@ -337,6 +337,25 @@ test('요소를 고르면 그 옆에 카드가 뜨고, 메모를 남기면 번�
   await expect.poll(() => button.getAttribute('aria-pressed')).toBe('false')
   await js('scrollTo(0, 0); location.reload()')
   await expect.poll(() => blue({ x: 133, y: 100 }), { timeout: 10_000 }).toBe(true)
+  // 번호를 붙이는 명령이 iframe에 가 있는 사이 새로 고쳐 그 iframe이 사라져도, 다음 번호는 붙는다.
+  await button.click()
+  await expect.poll(() => button.getAttribute('aria-pressed')).toBe('true')
+  await js('window.before = true')
+  await app.evaluate(({ webContents }) => {
+    const wc = webContents.getAllWebContents().find((w) => w.getURL().endsWith('/pick'))!
+    const dbg = wc.debugger
+    const send = dbg.sendCommand.bind(dbg)
+    dbg.sendCommand = (method, params, sessionId) => {
+      if (!sessionId || method !== 'Page.getFrameTree') return send(method, params, sessionId)
+      dbg.sendCommand = send
+      const held = send('Runtime.evaluate', { expression: 'new Promise(() => {})', awaitPromise: true }, sessionId)
+      wc.reload()
+      return held
+    }
+  })
+  await win.keyboard.press('Escape')
+  await expect.poll(() => js('window.before === undefined'), { timeout: 10_000 }).toBe(true)
+  await expect.poll(() => blue({ x: 133, y: 100 }), { timeout: 10_000 }).toBe(true)
   // 페이지의 코드는 번호의 내용을 볼 수 없다.
   expect(await js('document.documentElement.lastElementChild.shadowRoot')).toBeNull()
 

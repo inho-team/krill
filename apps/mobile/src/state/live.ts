@@ -102,6 +102,11 @@ export class Live {
     return this.channel?.(m) ?? false
   }
 
+  /** 지금 메시지를 보낼 수 있다. */
+  get online(): boolean {
+    return this.channel !== undefined
+  }
+
   nextId(): string {
     return `m${++this.serial}`
   }

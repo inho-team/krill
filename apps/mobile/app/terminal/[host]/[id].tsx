@@ -3,22 +3,37 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useRef, useState, type ComponentRef } from 'react'
 import { Alert, Platform, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { connectionIdOf, isSshHost } from '../../../../web/src/api/terminal-id'
 import { useConnection } from '../../../src/connection/provider'
 import { t } from '../../../src/i18n'
+import { addressOf } from '../../../src/state/connections'
 import { saveTerminalFont } from '../../../src/state/device-prefs'
+import type { PaneView } from '../../../src/state/pane'
 import { findTerminal } from '../../../src/state/views'
 import { CoveredModal } from '../../../src/ui/app-lock'
 import { whyFailed } from '../../../src/ui/composer'
+import { openServer, ProductionMark } from '../../../src/ui/connection-parts'
 import { KeyRow, MoreKeys } from '../../../src/ui/key-row'
 import { Button, Screen } from '../../../src/ui/parts'
 import { TerminalView, useTerminal, type TerminalControl } from '../../../src/ui/terminal'
 import { Text, useColors } from '../../../src/ui/theme'
 import { SIZES } from '../../../src/ui/tokens'
+import { useServerOf } from '../../../src/ui/use-connections'
 import { useKeyboardOpen } from '../../../src/ui/use-keyboard'
 
 export default function Terminal() {
   const { host, id } = useLocalSearchParams<{ host: string; id: string }>()
   return <Page key={`${host}/${id}`} host={host} id={id} />
+}
+
+/** 화면 아래에 알릴 상태. */
+function linesOf({ phase, end, problem, gap }: PaneView, connected: boolean, ssh: boolean) {
+  return [
+    phase === 'loading' && t(connected ? 'term.loading' : ssh ? 'ssh.offline' : 'term.offline'),
+    phase === 'ended' && t(end ? `ssh.${end}` : ssh ? 'ssh.ended' : 'term.ended'),
+    problem !== undefined && t('term.problem', { detail: problem }),
+    gap && t('term.gap'),
+  ]
 }
 
 function Page({ host, id }: { host: string; id: string }) {
@@ -37,22 +52,19 @@ function Page({ host, id }: { host: string; id: string }) {
     if (keyboard) setTools(false)
   }
   const found = findTerminal(lists, host, id)
-  const { phase, problem, gap } = term.view
-  const say = [
-    phase === 'loading' && t(connected ? 'term.loading' : 'term.offline'),
-    phase === 'ended' && t('term.ended'),
-    problem !== undefined && t('term.problem', { detail: problem }),
-    gap && t('term.gap'),
-    note,
-  ].filter(Boolean)
+  const ssh = isSshHost(host)
+  const server = useServerOf(host)
+  const { phase, problem } = term.view
+  const say = [...linesOf(term.view, connected, ssh), note].filter(Boolean)
   return (
     <Screen
       back
       linked
       fill
       wide
-      title={found?.terminal.title || t('term.name')}
-      subtitle={[found?.host, found?.branch].filter(Boolean).join(' · ')}
+      title={server?.name ?? (found?.terminal.title || t('term.name'))}
+      subtitle={server ? addressOf(server) : [found?.host, found?.branch].filter(Boolean).join(' · ')}
+      action={server?.production && <ProductionMark />}
       footer={
         <View
           style={{
@@ -73,6 +85,16 @@ function Page({ host, id }: { host: string; id: string }) {
             >
               {say.join(' ')}
             </Text>
+          )}
+          {ssh && phase === 'ended' && (
+            <View style={{ paddingHorizontal: SIZES['space.4'], paddingBottom: SIZES['space.2'] }}>
+              <Button
+                kind="primary"
+                label={t('ssh.again')}
+                disabled={!connected}
+                onPress={() => openServer(connectionIdOf(host), { again: true })}
+              />
+            </View>
           )}
           {tools && <Tools host={host} id={id} term={term} onNote={setNote} onClose={() => setTools(false)} />}
           <KeyRow
@@ -124,10 +146,10 @@ function Tools({
     setEnding(true)
     try {
       await live.closeTerminal(host, id)
-      reload(host)
+      if (!isSshHost(host)) reload(host)
       router.back()
     } catch (e) {
-      reload(host)
+      if (!isSshHost(host)) reload(host)
       onNote(whyFailed(e, t('term.endUnknown'), (detail) => t('term.endFailed', { detail })))
       setEnding(false)
     }
@@ -167,7 +189,7 @@ function Tools({
           kind="danger"
           busy={ending}
           onPress={() =>
-            Alert.alert(t('term.endTitle'), t('term.endHelp'), [
+            Alert.alert(t('term.endTitle'), t(isSshHost(host) ? 'ssh.endHelp' : 'term.endHelp'), [
               { text: t('settings.cancel'), style: 'cancel' },
               { text: t('term.end'), style: 'destructive', onPress: () => void end() },
             ])

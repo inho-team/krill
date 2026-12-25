@@ -1,5 +1,6 @@
 import type { Terminal } from '@xterm/xterm'
 import { worktreeOf, type Pane, type PitterStore } from '../api/store.js'
+import { isSshTerminal } from '../api/terminal-id.js'
 import { cwdFromUri, pathInput } from './terminal-paths.js'
 
 type Options = {
@@ -11,6 +12,8 @@ type Options = {
   replaying(): boolean
   send(data: string): void
   onFont(step: 1 | -1 | 0): void
+  /** 파일을 받지 못하는 터미널일 때 알릴 말. 저장한 서버에 올리는 기능은 아직 없다. */
+  noFiles(): string
   /** 그림을 붙였다. pasted는 클립보드에서 온 것이다. */
   onImage(file: File, path: string, pasted: boolean): void
 }
@@ -32,7 +35,17 @@ const copyText = async (store: PitterStore, text: string) => {
 }
 
 /** 파일 붙여 넣기와 끌어 놓기, 글꼴 단축키, 프로그램의 클립보드 쓰기를 잇는다. */
-export function attachTools({ term, el, store, pane, replaying, send, onFont, onImage }: Options): TerminalTools {
+export function attachTools({
+  term,
+  el,
+  store,
+  pane,
+  replaying,
+  send,
+  onFont,
+  noFiles,
+  onImage,
+}: Options): TerminalTools {
   const { hostId, terminalId } = pane
   let disposed = false
   const mac = navigator.platform.startsWith('Mac')
@@ -56,6 +69,7 @@ export function attachTools({ term, el, store, pane, replaying, send, onFont, on
 
   /** 이 컴퓨터의 파일이면 그 경로를, 다른 기기의 터미널이면 올린 뒤 받은 경로를 넣는다. */
   const insertFiles = async (files: File[], pasted: boolean, text?: string) => {
+    if (isSshTerminal(terminalId)) return store.notify(new Error(noFiles()))
     const local = store.get().hosts.find((h) => h.id === hostId)?.isLocal === true
     const worktreeId = worktreeOf(store.get(), hostId, terminalId)?.worktreeId ?? pane.worktreeId
     try {

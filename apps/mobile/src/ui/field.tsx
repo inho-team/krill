@@ -275,8 +275,9 @@ export function Swatches<T extends string>({
               height: 32,
               borderRadius: 16,
               backgroundColor: c.css,
-              borderWidth: c.id === value ? 3 : 0,
-              borderColor: colors.strong,
+              // 색이 없는 견본은 고르지 않았을 때도 테두리가 있어야 보인다.
+              borderWidth: c.id === value ? 3 : c.css === 'transparent' ? 1 : 0,
+              borderColor: c.id === value ? colors.strong : colors.lineControl,
             }}
           />
         </Pressable>

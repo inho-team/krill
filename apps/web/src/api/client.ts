@@ -198,6 +198,7 @@ import type {
   WriteFileResult,
 } from '@pitter/protocol'
 import { createUnlockGate, sendAdmin, type UnlockGate } from '../admin/unlock.js'
+import { createConnectionsClient, type ConnectionsClient } from './connections.js'
 import { createKnowledgeClient, type KnowledgeClient } from './knowledge.js'
 
 /** 기기 WS가 화면에 주는 것: 상태(JSON), 프레임(바이너리, ArrayBuffer), 닫힘(닫기 코드). */
@@ -606,6 +607,7 @@ export interface PitterClient {
     link(id: string, name: string): Promise<VideoLink>
   }
   knowledge: KnowledgeClient
+  connections: ConnectionsClient
 }
 
 export class ApiFailure extends Error {
@@ -1384,6 +1386,7 @@ export function createHttpClient(
       },
     },
     knowledge: createKnowledgeClient(call, admin, base),
+    connections: createConnectionsClient(admin),
   }
 }
 

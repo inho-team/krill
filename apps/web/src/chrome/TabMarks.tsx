@@ -1,5 +1,6 @@
-import type { AgentStatus } from '@pitter/protocol'
+import type { AgentStatus, Connection } from '@pitter/protocol'
 import type { Tab } from '../api/store.js'
+import '../connections/connections.css'
 import { useI18n } from '../i18n/index.js'
 
 export function dotColor(status: AgentStatus | undefined): string | undefined {
@@ -11,6 +12,8 @@ export function dotColor(status: AgentStatus | undefined): string | undefined {
 /** 탭 이름 뒤의 표시: 고른 색, 에이전트 상태나 벨, 저장하지 않음, 나눈 칸 수. */
 export function TabMarks(p: {
   tab: Tab
+  /** SSH 탭이면 그 연결. */
+  server?: Connection | undefined
   status: AgentStatus | undefined
   bell: boolean | undefined
   unsaved: boolean
@@ -18,9 +21,11 @@ export function TabMarks(p: {
   const { t } = useI18n()
   const { tab } = p
   const dot = dotColor(p.status)
+  const color = tab.color ?? p.server?.color
   return (
     <>
-      {tab.color && <span data-tab-color className="tab-color" style={{ background: tab.color }} />}
+      {p.server?.production && <span className="cn-prod">{t('ssh.productionShort')}</span>}
+      {color && <span data-tab-color className="tab-color" style={{ background: color }} />}
       {dot && (
         <span data-dot={p.status} style={{ width: 6, height: 6, flex: 'none', borderRadius: '50%', background: dot }} />
       )}

@@ -49,6 +49,7 @@ import { createExtensions } from './extensions/index.js'
 import { BUSY_SCRIPT, dueToRest, memoryCritical, RECENT_AUDIO_MS } from './browser-rest.js'
 import { FIT_WORLD, fitWidthScript } from './browser-fit.js'
 import { baseAgent, headersFor, pageAgent, REWRITTEN, withoutApp } from './browser-identity.js'
+import { cdpOf, isOpen } from './browser-cdp.js'
 import { applyEmulation, fitView, viewOf, type Emulation } from './browser-emulate.js'
 import { belongs, copySite, entriesOf, READ_STORAGE, readCookies, writeCookies, writeStorage } from './browser-login.js'
 import { holdMouse } from './browser-hold.js'
@@ -225,17 +226,6 @@ async function repainted(wc: WebContents): Promise<boolean> {
 
 /** 확장 프로그램이 보고 바꿀 수 있는 요청. */
 const WEB_REQUESTS = ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*']
-
-type Cdp = Awaited<ReturnType<BrowserHost['cdp']>>
-const cdpOf = (dbg: WebContents['debugger']): Cdp => ({
-  send: (method, params = {}, sessionId) => dbg.sendCommand(method, params, sessionId),
-  on: (listener) => {
-    const on = (_e: unknown, method: string, params: unknown, sessionId: string) =>
-      listener(method, params, sessionId || undefined)
-    dbg.on('message', on)
-    return () => void dbg.off('message', on)
-  },
-})
 
 export type DesktopBrowserHost = BrowserHost & {
   /** 내 페이지를 Pitter 창의 자리에 놓는다. null이면 뗀다. */
@@ -1453,9 +1443,9 @@ export function createBrowserHost(opts: {
     lay(p)
     // 요소를 고르는 동안에는 그쪽이 붙어 있다. 끝날 때 다시 부른다.
     if (inspecting.has(p.id)) return
-    void applyEmulation(p.view.webContents, p.emulation, p.area).catch((e: unknown) =>
-      console.error('[pitter] 화면 흉내를 적용하지 못했다', e),
-    )
+    void applyEmulation(p.view, p.emulation, p.area).catch((e: unknown) => {
+      if (pages.get(p.id) === p) console.error('[pitter] 화면 흉내를 적용하지 못했다', e)
+    })
   }
   const inspecting = new Set<string>()
   /** 주소에 맞는 색 구성과 브라우저 정보를 적용한다. */
@@ -1939,7 +1929,7 @@ export function createBrowserHost(opts: {
       const p = pages.get(pageId)
       if (p?.owner !== 'agent') throw new Error(`에이전트 페이지가 아니다: ${pageId}`)
       await p.ready
-      return cdpOf(p.view.webContents.debugger)
+      return cdpOf(p.view)
     },
     inspect: async (pageId) => {
       const p = pages.get(pageId)
@@ -1950,10 +1940,10 @@ export function createBrowserHost(opts: {
       if (!dbg.isAttached()) dbg.attach('1.3')
       inspecting.add(pageId)
       return {
-        cdp: cdpOf(dbg),
+        cdp: cdpOf(p!.view),
         done: () => {
           inspecting.delete(pageId)
-          if (wc.isDestroyed()) return
+          if (!isOpen(p!.view, wc)) return
           // 고르기가 남긴 설정까지 지우고, 흉내 내던 것이 있으면 다시 붙인다.
           if (dbg.isAttached()) dbg.detach()
           emulate(p!)
