@@ -246,8 +246,8 @@ test('비서의 메인 대화는 멈추거나 닫지 못한다(/clear한 뒤에�
 
 test('터미널 에이전트는 이유를 답하고 건드리지 않는다', async () => {
   const t = await setup({ you: { kind: 'terminal' } })
-  for (const p of [t.stop(), t.close(true)]) {
-    const e = await failure(p)
+  for (const act of [() => t.stop(), () => t.close(true)]) {
+    const e = await failure(act())
     expect(e.status).toBe(400)
     expect(e.message).toContain('터미널에서 도는 에이전트')
   }
@@ -258,7 +258,8 @@ test('허용하지 않은 기기는 자기 기기의 채팅에만 쓴다', async
   const t = await setup()
   t.w.macs.push(agent({ sessionId: 'far' }))
   const by = remote(t.ids[1]!)
-  for (const p of [t.stop('far', by), t.close(true, 'far', by)]) expect((await failure(p)).status).toBe(403)
+  for (const act of [() => t.stop('far', by), () => t.close(true, 'far', by)])
+    expect((await failure(act())).status).toBe(403)
   expect(t.did).toEqual([])
   expect((await t.stop('you', by)).outcome).toBe('stopped')
   t.w.after = () => void (t.w.macs[1]!.status = 'idle')
