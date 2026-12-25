@@ -373,6 +373,8 @@ void app.whenReady().then(async () => {
     ...(hidden ? { tailscale: null, externalPort: 0, cloudflarePort: 0 } : {}),
     scrcpyJarPath: scrcpyJarPath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, here }),
     cliBundle: app.isPackaged ? join(process.resourcesPath, 'cli') : join(here, 'cli'),
+    // build.mjs가 main.mjs 옆에 놓는다.
+    sceneKit: join(here, 'scene'),
     videoEngine: videoEnginePath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, here }),
     alertLang: () => (ko() ? 'ko' : 'en'),
     onAlert: alerts,

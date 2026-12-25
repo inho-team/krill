@@ -66,6 +66,8 @@ const SECRETS = [
   /\bxox[abprs]-[A-Za-z0-9-]{10,}/,
 ]
 
+export const looksSecret = (text: string): boolean => SECRETS.some((s) => s.test(text))
+
 const bytes = (s: string) => new TextEncoder().encode(s).length
 
 /** 도구 폴더의 규칙을 확인하고 설명 파일을 돌려준다. */
@@ -80,8 +82,7 @@ export function checkToolFiles(files: ToolFiles): ToolManifest {
     seen.add(p.toLowerCase())
     const text = files[p]!
     if (text.includes('\0')) throw new ToolRefused(`글 파일이 아니다: ${p}`)
-    if (SECRETS.some((s) => s.test(text)))
-      throw new ToolRefused(`토큰이나 키로 보이는 값이 있다: ${p}. 빼고 다시 올린다.`)
+    if (looksSecret(text)) throw new ToolRefused(`토큰이나 키로 보이는 값이 있다: ${p}. 빼고 다시 올린다.`)
     total += bytes(text)
   }
   if (total > TOOL_MAX_BYTES) throw new ToolRefused(`파일을 합쳐 ${TOOL_MAX_BYTES / 1024}KB를 넘는다.`)

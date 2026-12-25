@@ -11,3 +11,6 @@ cosmic-text = "=0.17.0"
 
 [dev-dependencies]
 rayon.workspace = true
+
+[lints]
+workspace = true

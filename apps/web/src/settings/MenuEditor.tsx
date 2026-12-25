@@ -10,6 +10,7 @@ const titles = {
   browser: 'menu.browser',
   'mobile-emulator': 'menu.simulator',
   screens: 'settings.screenMenu',
+  scenes: 'menu.scenes',
   logs: 'menu.logs',
 } as const
 const main = Object.keys(titles) as (keyof typeof titles)[]

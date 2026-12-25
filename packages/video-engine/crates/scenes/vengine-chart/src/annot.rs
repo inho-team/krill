@@ -544,11 +544,13 @@ fn legend_rows(r: &Ready, g: &Geo) -> Vec<Vec<usize>> {
     let mut x = g.x0;
     for (k, (l, _, _)) in r.legend.iter().enumerate() {
         let w = (SWATCH_W + SWATCH_GAP) * g.s + l.width;
-        if rows.is_empty() || (x + w > g.x1 && !rows.last().unwrap().is_empty()) {
-            rows.push(Vec::new());
-            x = g.x0;
+        match rows.last_mut() {
+            Some(row) if x + w <= g.x1 => row.push(k),
+            _ => {
+                rows.push(vec![k]);
+                x = g.x0;
+            }
         }
-        rows.last_mut().unwrap().push(k);
         x += w + ENTRY_GAP * g.s;
     }
     rows

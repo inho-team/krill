@@ -13,6 +13,7 @@ import {
   type ServerMessage,
   type TeamsSnapshot,
   type TicketsSnapshot,
+  type SceneSnapshot,
   type VideoSnapshot,
   type WorkflowsSnapshot,
 } from '@pitter/protocol'
@@ -157,6 +158,9 @@ export function createWsHandler(opts: WsOptions) {
     computer?.on('computer', onComputer)
     const onVideo = (snap: VideoSnapshot) => send({ v: 1, type: 'video.changed', ...snap })
     video?.on('video', onVideo)
+    const scenes = device ? undefined : opts.scenes
+    const onScenes = (snap: SceneSnapshot) => send({ v: 1, type: 'scenes.changed', ...snap })
+    scenes?.on('scenes', onScenes)
     // 구독 해제에 따른 빈 세션 목록보다 기기의 연결 상태를 먼저 보낸다.
     opts.hosts.prependListener('hosts', onHosts)
     opts.hosts.on('tree', onTree)
@@ -170,6 +174,7 @@ export function createWsHandler(opts: WsOptions) {
     if (browser) onPages(browser.snapshot())
     if (computer) onComputer(computer.snapshot())
     if (video) onVideo(video.snapshot())
+    if (scenes) onScenes(scenes.snapshot())
     for (const h of opts.watcher.hosts()) {
       onAgents(h, opts.watcher.list(h), opts.watcher.available(h))
       void opts.watcher.reconcile(h)
@@ -360,6 +365,7 @@ export function createWsHandler(opts: WsOptions) {
       opts.alerts?.off('alert', onAlert)
       browser?.off('pages', onPages)
       video?.off('video', onVideo)
+      scenes?.off('scenes', onScenes)
       computer?.off('computer', onComputer)
       opts.hosts.off('hosts', onHosts)
       opts.hosts.off('tree', onTree)

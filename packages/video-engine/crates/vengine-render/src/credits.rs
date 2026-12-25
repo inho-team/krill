@@ -114,7 +114,8 @@ impl Ending {
         let font = engine_for(theme)?;
         let width = size.0 as f32 * 0.8;
         let top = size.1 as f32 * 0.09;
-        let mut pages = vec![vec![]];
+        let mut pages = vec![];
+        let mut page = vec![];
         let mut height = 0.;
         let mut labels = std::collections::HashSet::new();
         for record in records {
@@ -134,12 +135,13 @@ impl Ending {
                 )));
             }
             if height + row.height > limit {
-                pages.push(vec![]);
+                pages.push(std::mem::take(&mut page));
                 height = 0.;
             }
             height += row.height;
-            pages.last_mut().unwrap().push(row);
+            page.push(row);
         }
+        pages.push(page);
         Ok(Self {
             font,
             pages,
@@ -171,11 +173,12 @@ impl Overlay for Ending {
             self.top - PADDING,
             width + 2. * PADDING,
             height + 2. * PADDING,
-        )
-        .unwrap();
-        let mut paint = Paint::default();
-        paint.set_color_rgba8(0, 0, 0, 195);
-        pm.fill_rect(rect, &paint, Transform::identity(), None);
+        );
+        if let Some(rect) = rect {
+            let mut paint = Paint::default();
+            paint.set_color_rgba8(0, 0, 0, 195);
+            pm.fill_rect(rect, &paint, Transform::identity(), None);
+        }
         let mut y = self.top;
         for row in rows {
             self.font.draw(pm, row, center, y, Align::Center, 1., 0.);

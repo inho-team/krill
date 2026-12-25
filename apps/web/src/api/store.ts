@@ -38,6 +38,8 @@ import {
   type ComputerUse,
   type HostSummary,
   type LogSource,
+  type Scene,
+  type SceneSnapshot,
   type Member,
   type MemberInput,
   type MemberPatch,
@@ -221,7 +223,19 @@ export type SpaceTab = { id: string; kind: 'space'; spaceId: string; title: stri
 export type ScreenTab = { id: string; kind: 'screen'; hostId: string; title: string }
 /** 최근 로그를 보는 탭. 하나만 열고 그 안에서 출처를 바꾼다. */
 export type LogTab = { id: string; kind: 'log'; source: LogSource; title: string }
-export type Tab = (TerminalTab | AgentTab | FileTab | DeviceTab | BrowserTab | SpaceTab | ScreenTab | LogTab) & TabMark
+/** 3D 장면을 보는 탭. name이 없으면 장면 목록이다. fresh: 새 장면이나 새 판을 아직 보지 않았다. */
+export type SceneTab = { id: string; kind: 'scene'; name?: string; title: string; fresh?: boolean }
+export type Tab = (
+  TerminalTab | AgentTab | FileTab | DeviceTab | BrowserTab | SpaceTab | ScreenTab | LogTab | SceneTab
+) &
+  TabMark
+const sceneTabId = (name: string) => `scene-${name}`
+const sceneTab = (s: Scene): SceneTab => ({
+  id: sceneTabId(s.name),
+  kind: 'scene',
+  name: s.name,
+  title: s.versions.at(-1)!.title,
+})
 /** 에이전트 칸이 보는 대화(항목은 순서대로, itemId마다 가장 큰 revision). */
 export type AgentView = {
   promptSuggestion?: PromptSuggestion
@@ -299,6 +313,10 @@ export type PitterState = {
   /** 워크플로우와 실행 기록(workflows.changed). */
   workflows: Workflow[]
   runs: WorkflowRun[]
+  /** 3D 장면(scenes.changed). 폰에는 아직 오지 않는다. */
+  scenes: Scene[]
+  /** 이 앱에 장면 키트가 있다. */
+  scenesReady: boolean
   /** 영상 작업과 준비물(video.changed). 준비물은 처음 읽기 전에는 없다. */
   videoJobs: VideoJob[]
   videoStatus: VideoStatus | null
@@ -358,6 +376,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     notes: [],
     workflows: [],
     runs: [],
+    scenes: [],
+    scenesReady: false,
     videoJobs: [],
     videoStatus: null,
     editor: null,
@@ -413,6 +433,28 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   let teamsPushed = false
   let ticketsPushed = false
   let workflowsPushed = false
+  let scenesPushed = false
+  /** 새 장면과 새 판은 보던 탭을 바꾸지 않고 뒤에 연다. */
+  const syncScenes = (snap: SceneSnapshot) => {
+    const before = new Map(state.scenes.map((s) => [s.name, s.versions.at(-1)!.n]))
+    const changed = scenesPushed ? snap.scenes.filter((s) => (before.get(s.name) ?? 0) < s.versions.at(-1)!.n) : []
+    scenesPushed = true
+    const names = new Set(snap.scenes.map((s) => s.name))
+    let tabs = state.tabs.filter((t) => t.kind !== 'scene' || t.name === undefined || names.has(t.name))
+    for (const s of changed) {
+      const tab: SceneTab = { ...sceneTab(s), fresh: state.activeTabId !== sceneTabId(s.name) }
+      tabs = tabs.some((t) => t.id === tab.id)
+        ? tabs.map((t) => (t.id === tab.id ? { ...t, ...tab } : t))
+        : [...tabs, tab]
+    }
+    const lost = state.activeTabId !== undefined && !tabs.some((t) => t.id === state.activeTabId)
+    set({
+      scenes: snap.scenes,
+      scenesReady: snap.available,
+      ...(changed.length || tabs.length !== state.tabs.length ? { tabs } : {}),
+      ...(lost && state.tabs.some((t) => t.id === state.activeTabId) ? { activeTabId: tabs.at(-1)?.id } : {}),
+    })
+  }
   let videoPushed = false
   const putVideo = (job: VideoJob) =>
     set({
@@ -593,6 +635,9 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       case 'video.changed':
         videoPushed = true
         set({ videoJobs: m.jobs, videoStatus: m.status })
+        break
+      case 'scenes.changed':
+        syncScenes(m)
         break
       case 'alert':
         for (const cb of Array.from(alertSubs)) cb(m.alert)
@@ -928,7 +973,11 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     },
     activate: (tabId: string) => {
       layout?.focusChanged()
-      set({ activeTabId: tabId })
+      const fresh = state.tabs.some((t) => t.id === tabId && t.kind === 'scene' && t.fresh)
+      set({
+        activeTabId: tabId,
+        ...(fresh ? { tabs: state.tabs.map((t) => (t.id === tabId ? { ...t, fresh: false } : t)) } : {}),
+      })
     },
     attachTerminal: (hostId: string, terminalId: string, title: string, worktreeId?: string) => {
       const existing = findTab(hostId, terminalId)
@@ -1380,6 +1429,21 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       if (same) return set({ activeTabId: same.id })
       const host = state.hosts.find((h) => h.id === hostId)
       if (host) openTab({ id: newId('screen'), kind: 'screen', hostId, title: host.name })
+    },
+    /** 3D 장면 탭을 연다. 이름이 없으면 장면 목록이다. */
+    openScene: (name?: string, title = ''): void => {
+      const id = name === undefined ? 'scenes' : sceneTabId(name)
+      if (state.tabs.some((t) => t.id === id)) return api.activate(id)
+      const scene = state.scenes.find((s) => s.name === name)
+      if (name === undefined) openTab({ id, kind: 'scene', title })
+      else if (scene) openTab(sceneTab(scene))
+    },
+    deleteScene: async (name: string): Promise<void> => {
+      try {
+        syncScenes(await client.scenes.remove(name))
+      } catch (e) {
+        notify(e)
+      }
     },
     /** 로그 탭을 연다. 이미 있으면 그 탭의 출처를 바꾼다. title은 출처의 이름이다. */
     openLog: (source: LogSource, title: string): void => {

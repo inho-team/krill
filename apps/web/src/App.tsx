@@ -580,6 +580,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const [ticketAt, setTicketAt] = useState<{ id?: string; status?: TicketStatus }>()
   const [calendar, setCalendar] = useState(false)
   const [videos, setVideos] = useState(false)
+  const scenesReady = usePitter(store, (s) => s.scenesReady)
   const startTicket = (id: string) => {
     const r = store.startTicket(id)
     if (r === 'no-assignee') store.notify(new Error(t('ticket.noAssignee')))
@@ -1118,6 +1119,14 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                           ? () => {
                               setMenuOpen(false)
                               store.openLog({ kind: 'app' }, t('logs.app'))
+                            }
+                          : undefined
+                      }
+                      onScenes={
+                        scenesReady
+                          ? () => {
+                              setMenuOpen(false)
+                              store.openScene(undefined, t('scene.list'))
                             }
                           : undefined
                       }
@@ -1719,6 +1728,9 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 ['cal.title', '', () => setCalendar(true)],
                 ...(who?.kind !== 'device'
                   ? ([['menu.logs', '', () => store.openLog({ kind: 'app' }, t('logs.app'))]] as const)
+                  : []),
+                ...(scenesReady
+                  ? ([['menu.scenes', '', () => store.openScene(undefined, t('scene.list'))]] as const)
                   : []),
                 ['header.settings', '⌘,', () => openSettings()],
               ] as const

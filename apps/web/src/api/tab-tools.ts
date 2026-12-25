@@ -13,6 +13,13 @@ export type EndingTerminal = TerminalRunning & { pane: Pane }
 
 const keyOf = (p: PaneRef) => `${p.hostId}\u0000${p.terminalId}`
 
+/** 닫아 둔 사이 새 판이 왔으면 제목이 바뀌었을 수 있다. 지운 장면은 되살리지 않는다. */
+function sceneAgain(tab: Extract<Tab, { kind: 'scene' }>, scenes: PitterState['scenes']): Tab | undefined {
+  if (tab.name === undefined) return tab
+  const scene = scenes.find((x) => x.name === tab.name)
+  return scene && { ...tab, title: scene.versions.at(-1)!.title, fresh: false }
+}
+
 type Deps = {
   client: PitterClient
   get(): PitterState
@@ -91,6 +98,7 @@ export function createTabTools(d: Deps) {
     }
     if (tab.kind === 'space') return s.browserSpaces.some((x) => x.id === tab.spaceId) ? tab : undefined
     if (tab.kind === 'log') return s.tabs.some((t) => t.kind === 'log') ? undefined : tab
+    if (tab.kind === 'scene') return sceneAgain(tab, s.scenes)
     return s.hosts.some((h) => h.id === tab.hostId) ? tab : undefined
   }
 

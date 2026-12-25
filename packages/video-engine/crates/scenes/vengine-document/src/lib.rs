@@ -507,36 +507,35 @@ struct PageLevel {
 }
 
 /// 글자 층 image의 불투명 픽셀 주위에 Bicubic 표본 반경과 반올림 여유를 남기고 겹치는 행을 합친다.
-fn text_bands(image: &Pixmap) -> Vec<Rect> {
+fn text_bands(image: &Pixmap) -> Option<Vec<Rect>> {
     const MARGIN_PX: usize = 3;
     let width = image.width() as usize;
     let height = image.height() as usize;
     let mut bands: Vec<Rect> = Vec::new();
     for (y, row) in image.pixels().chunks_exact(width).enumerate() {
-        let Some(first) = row.iter().position(|p| p.alpha() != 0) else {
+        let inked = |p: &tiny_skia::PremultipliedColorU8| p.alpha() != 0;
+        let (Some(first), Some(last)) = (row.iter().position(inked), row.iter().rposition(inked))
+        else {
             continue;
         };
-        let last = row.iter().rposition(|p| p.alpha() != 0).unwrap();
         let rect = Rect::from_ltrb(
             first.saturating_sub(MARGIN_PX) as f32,
             y.saturating_sub(MARGIN_PX) as f32,
             (last + 1 + MARGIN_PX).min(width) as f32,
             (y + 1 + MARGIN_PX).min(height) as f32,
-        )
-        .unwrap();
+        )?;
         if let Some(prev) = bands.last_mut().filter(|b| b.bottom() >= rect.top()) {
             *prev = Rect::from_ltrb(
                 prev.left().min(rect.left()),
                 prev.top(),
                 prev.right().max(rect.right()),
                 rect.bottom(),
-            )
-            .unwrap();
+            )?;
         } else {
             bands.push(rect);
         }
     }
-    bands
+    Some(bands)
 }
 
 impl PageLevel {
@@ -839,7 +838,7 @@ impl SceneRenderer for DocumentScene {
                 }
                 levels.push(PageLevel {
                     scale: s,
-                    bands: Some(text_bands(&pm)),
+                    bands: text_bands(&pm),
                     image: pm,
                 });
             }
@@ -893,7 +892,10 @@ impl SceneRenderer for DocumentScene {
                     vec![[x * page.0, y * page.1, w * page.0, hh * page.1]]
                 }
                 Target::Chars { para, from, to } => {
-                    let text = &c.paper.as_ref().unwrap().paragraphs[*para];
+                    let paper = c.paper.as_ref().ok_or_else(|| {
+                        Error::Scene(format!("{who}: highlight[{i}]: paper가 없습니다"))
+                    })?;
+                    let text = &paper.paragraphs[*para];
                     let mut out = Vec::new();
                     for &(li, s, e) in &para_lines[*para] {
                         let (lo, hi) = ((*from).max(s), (*to).min(e));
@@ -1121,11 +1123,14 @@ impl DocumentScene {
                     );
                 }
             }
-            let level = r
+            let Some(level) = r
                 .levels
                 .iter()
                 .find(|level| level.scale >= z - 1e-3)
-                .unwrap_or_else(|| r.levels.last().unwrap());
+                .or(r.levels.last())
+            else {
+                return;
+            };
             let k = z / level.scale;
             let tr = Transform::from_row(k, 0.0, 0.0, k, left, top);
             if r.paper.is_some() {
@@ -1530,13 +1535,13 @@ mod tests {
     #[test]
     fn bands_match_full_page() {
         let mut image = Pixmap::new(131, 103).unwrap();
-        assert!(text_bands(&image).is_empty());
+        assert!(text_bands(&image).unwrap().is_empty());
         for (x, y) in [(0, 0), (30, 20), (34, 24), (100, 50), (130, 102)] {
             image.data_mut()[(y * 131 + x) * 4..][..4].copy_from_slice(&[45, 12, 78, 137]);
         }
         let level = PageLevel {
             scale: 1.,
-            bands: Some(text_bands(&image)),
+            bands: text_bands(&image),
             image,
         };
         assert_eq!(level.bands.as_ref().unwrap().len(), 4);

@@ -8,6 +8,7 @@ import {
   AgentIcon,
   CloseIcon,
   ChevronDown,
+  CubeIcon,
   DotsIcon,
   FileIcon,
   GlobeIcon,
@@ -30,7 +31,7 @@ export function tabTitle(tab: Tab): string {
 const tabHost = (tab: Tab) =>
   tab.kind === 'terminal'
     ? (tab.panes[0]?.hostId ?? '')
-    : tab.kind === 'browser' || tab.kind === 'space' || tab.kind === 'log'
+    : tab.kind === 'browser' || tab.kind === 'space' || tab.kind === 'log' || tab.kind === 'scene'
       ? ''
       : tab.hostId
 
@@ -61,6 +62,8 @@ export const TabIcon = ({ tab, size, members }: { tab: Tab; size: number; member
     <MonitorIcon size={size} />
   ) : tab.kind === 'log' ? (
     <LogIcon size={size} />
+  ) : tab.kind === 'scene' ? (
+    <CubeIcon size={size} />
   ) : (
     <TerminalIcon size={size} />
   )
@@ -243,7 +246,7 @@ export function TabRow(props: Props) {
               {...longPress}
               data-active={on}
               data-pinned={tab.pinned}
-              data-drop={drop?.id === tab.id ? (drop.after ? 'after' : 'before') : undefined}
+              data-drop={dropSide(drop, tab.id)}
               draggable={!!props.onMove}
               onDragStart={(e) => {
                 dragging.current = tab.id
@@ -341,6 +344,14 @@ export function TabRow(props: Props) {
                       role="img"
                       aria-label={t('tabs.bell')}
                       title={t('tabs.bell')}
+                      style={{ width: 6, height: 6, flex: 'none', borderRadius: '50%', background: 'var(--accent)' }}
+                    />
+                  )}
+                  {tab.kind === 'scene' && tab.fresh && (
+                    <span
+                      role="img"
+                      aria-label={t('scene.fresh')}
+                      title={t('scene.fresh')}
                       style={{ width: 6, height: 6, flex: 'none', borderRadius: '50%', background: 'var(--accent)' }}
                     />
                   )}
@@ -463,6 +474,11 @@ export function TabRow(props: Props) {
       {props.end && <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>{props.end}</div>}
     </div>
   )
+}
+
+function dropSide(drop: { id: string; after: boolean } | undefined, id: string) {
+  if (drop?.id !== id) return undefined
+  return drop.after ? 'after' : 'before'
 }
 
 function isPreview(tab: { kind: string; preview?: boolean }, canKeep: boolean) {

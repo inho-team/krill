@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+<title>판교, 눈 오는 해질녘</title>
+<link rel="icon" href="data:," />
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2b2436; color: #fff; font: 14px/1.5 "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; word-break: keep-all; }
+  canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  .hud { position: fixed; z-index: 2; text-shadow: 0 1px 6px #0009; user-select: none; -webkit-user-select: none; }
+  #place { left: 24px; top: 20px; pointer-events: none; }
+  #place b { display: block; font-size: 22px; font-weight: 700; line-height: 1.3; }
+  #map { right: 24px; top: 20px; width: 148px; height: 148px; border-radius: 50%; border: 2px solid #ffffffb0; background: #1c1b28; }
+  #keys { left: 24px; bottom: max(24px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, 48px); gap: 6px; }
+  #keys button { height: 44px; border: 1px solid #ffffff70; background: #15131fb0; color: #fff; font: 700 16px/1 inherit; font-family: inherit; border-radius: 8px; transform: skewX(-8deg); touch-action: none; }
+  #keys button[data-k="KeyW"] { grid-column: 2; }
+  #keys button[data-k="KeyA"] { grid-column: 1; }
+  #keys button.on { background: #ff8b2c; border-color: #ffd2a6; }
+  #menu { right: 24px; bottom: max(40px, env(safe-area-inset-bottom)); display: flex; gap: 6px; }
+  #menu button { height: 44px; padding: 0 14px; border: 1px solid #ffffff50; background: #15131fb0; color: #fff; font: 600 14px/1 inherit; font-family: inherit; border-radius: 8px; }
+  #menu button.on { background: #fff; color: #1b1826; }
+  button:focus-visible { outline: 3px solid #ffb36b; outline-offset: 2px; }
+  #stat { right: 24px; top: 178px; width: 148px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
+  #credit { right: 24px; bottom: 12px; font-size: 11px; }
+  #credit a { color: #fff; }
+  #load { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: #2b2436; padding: 24px; text-align: center; white-space: pre-line; }
+  @media (max-width: 640px) {
+    #map { width: 96px; height: 96px; right: 14px; top: 14px; } #stat { width: 96px; right: 14px; top: 116px; }
+    #place { left: 14px; top: 14px; } #keys { left: 14px; } #menu { right: 14px; flex-direction: column; } #credit { right: 14px; left: 14px; text-align: right; bottom: max(8px, env(safe-area-inset-bottom)); }
+    #keys, #menu { bottom: calc(36px + env(safe-area-inset-bottom)); }
+  }
+</style>
+<canvas id="view"></canvas>
+<div id="place" class="hud"><b></b><span></span></div>
+<canvas id="map" class="hud" width="296" height="296"></canvas>
+<div id="stat" class="hud"></div>
+<div id="keys" class="hud">
+  <button data-k="KeyW" aria-label="앞으로">W</button>
+  <button data-k="KeyA" aria-label="왼쪽">A</button>
+  <button data-k="KeyS" aria-label="뒤로">S</button>
+  <button data-k="KeyD" aria-label="오른쪽">D</button>
+</div>
+<div id="menu" class="hud">
+  <button id="auto" aria-pressed="false">자동 주행 (T)</button>
+  <button id="drone" aria-pressed="false">드론 (F)</button>
+</div>
+<div id="credit" class="hud">지도 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 기여자 · 간판·차·사람은 연출</div>
+<div id="load">동네를 짓는 중…</div>
+<script type="importmap">
+  { "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/" } }
+</script>
+<script type="module" src="./src/main.js"></script>
+</html>

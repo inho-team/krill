@@ -6,7 +6,7 @@ import { MenuEditor, visibleMenu } from '../src/settings/MenuEditor.js'
 
 test('메뉴는 저장한 순서에서 중복을 없애고 새 항목을 기본 앞 항목 뒤에 배치하며 터미널을 유지한다', () => {
   const layout = { order: ['browser', 'logs', 'terminal', 'logs'], hidden: ['terminal', 'screens'] }
-  expect(visibleMenu(layout)).toEqual(['browser', 'mobile-emulator', 'logs', 'terminal'])
+  expect(visibleMenu(layout)).toEqual(['browser', 'mobile-emulator', 'scenes', 'logs', 'terminal'])
   expect(visibleMenu(layout, true)).toEqual(['browser', 'logs', 'terminal'])
   expect(mergeSettings(DEFAULT_SETTINGS, { newTabMenuLayout: layout }).newTabMenuLayout).toEqual(layout)
   expect(SettingsPatch.safeParse({ newTabMenuLayout: { order: Array(129).fill('logs'), hidden: [] } }).success).toBe(

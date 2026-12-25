@@ -7,6 +7,7 @@ import type {
   WorkflowRun,
   ReviewNote,
   AssistantBinding,
+  Scene,
   VideoJob,
 } from '@pitter/protocol'
 import type { SavedConnection, SavedHostKey, SavedSecrets, SavedTask, SavedTool, SavedToolFiles } from './records.js'
@@ -49,6 +50,7 @@ export function repositories(db: DatabaseSync) {
     botTools: records<SavedTool>(db, 'bot_tools'),
     botToolVersions: records<SavedToolFiles>(db, 'bot_tool_versions'),
     videoJobs: records<VideoJob>(db, 'video_jobs'),
+    scenes: records<Scene>(db, 'scenes'),
     connections: records<SavedConnection>(db, 'connections'),
     connectionSecrets: records<SavedSecrets>(db, 'connection_secrets'),
     connectionHostKeys: records<SavedHostKey>(db, 'connection_host_keys'),

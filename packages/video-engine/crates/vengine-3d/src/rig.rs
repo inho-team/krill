@@ -328,7 +328,7 @@ impl Rig {
                 } else {
                     let pair = crate::texture::Maps::read(
                         mat.clone(),
-                        file.blob.as_deref().unwrap(),
+                        file.blob.as_deref().ok_or("GLB의 내장 버퍼가 없습니다")?,
                         maps,
                     )?;
                     materials.insert(mat.index(), pair);
@@ -444,7 +444,10 @@ impl Rig {
                 }
                 let mut k = end;
                 for _ in 0..chain {
-                    k = self.parent[k].unwrap();
+                    let Some(parent) = self.parent[k] else {
+                        break;
+                    };
+                    k = parent;
                     let inv = world[k].inverse();
                     let a = inv
                         .transform_point3(world[end].w_axis.truncate())

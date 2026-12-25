@@ -71,6 +71,7 @@ export function NewTabSheet({
               ))}
             </>
           ),
+          scenes: null,
           logs: null,
         }}
       />

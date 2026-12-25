@@ -399,9 +399,7 @@ impl Palette {
 
     /// 화면 비율 좌표 u와 v에서 배경 명도 ground에 맞춰 잉크의 농도와 광원색의 혼합량을 정한다.
     pub(super) fn ink_ground(&self, u: f32, v: f32, ground: f32) -> Rgba {
-        let vivid = (self.sky[..3].iter().max().unwrap() - self.sky[..3].iter().min().unwrap())
-            as f32
-            / 255.;
+        let vivid = channel_range(self.sky) as f32 / 255.;
         let glow = (self.glow[2] as f32 - self.glow[0] as f32) / 255.;
         let key = (ground * 2.4 - 0.33).clamp(0., 1.);
         let warp = 0.042 * (u * 13. + v * 6.).sin()

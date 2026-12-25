@@ -43,6 +43,7 @@ import type { TeamsService } from '../teams/teams.js'
 import type { TicketsService } from '../teams/tickets.js'
 import { mountVideoCliRoutes } from '../video/video-routes.js'
 import type { VideoService } from '../video/video.js'
+import { mountSceneCliRoutes, type SceneCli } from '../scenes/scene-routes.js'
 
 export const CLI_FILE = 'cli.json'
 
@@ -75,6 +76,7 @@ export type CliServices = {
   browser: BrowserAgents
   computer: ComputerControl
   video: VideoService
+  scenes: SceneCli
   /** 봇이 만든 도구. 부른 세션으로 봇을 찾는다. */
   tools?: { service: BotTools; botOf: BotOf }
 }
@@ -85,7 +87,7 @@ export type CliServices = {
  * 터미널, 에이전트 브라우저 공간, 허용받은 앱 조작만 된다. 다른 기기에서는 설계(krill-cli-remote)의 권한 표를 따른다.
  */
 export function createCliRoutes(
-  { tickets, teams, lookup, messages, tasks, terminals, browser, computer, tools, video }: CliServices,
+  { tickets, teams, lookup, messages, tasks, terminals, browser, computer, tools, video, scenes }: CliServices,
   auth: (token: string | undefined) => CliCaller | undefined,
 ): Hono {
   const cli = new Hono<{ Variables: { caller: CliCaller } }>()
@@ -126,6 +128,13 @@ export function createCliRoutes(
       return fail(c, 403, 'forbidden', '영상 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.')
     await next()
   })
+  // 다른 기기의 장면은 다음 단계에서 연다.
+  for (const path of ['/scenes', '/scenes/*'])
+    cli.use(path, async (c, next) => {
+      if (!c.get('caller').local)
+        return fail(c, 403, 'forbidden', '3D 장면 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.')
+      await next()
+    })
   cli.get('/tickets', (c) => {
     const status = c.req.query('status')
     if (status !== undefined && !TICKET_STATUSES.some((s) => s === status))
@@ -275,6 +284,7 @@ export function createCliRoutes(
   mountBrowserCliRoutes(cli as unknown as Hono, browser)
   mountComputerCliRoutes(cli as unknown as Hono, computer)
   mountVideoCliRoutes(cli as unknown as Hono, video)
+  mountSceneCliRoutes(cli as unknown as Hono, scenes)
   cli.all('*', (c) => fail(c, 404, 'not_found', '모르는 명령 경로다.'))
   cli.onError((e, c) => {
     if (e instanceof LookupError) {

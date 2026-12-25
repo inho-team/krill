@@ -54,6 +54,8 @@ import { TicketsService } from './teams/tickets.js'
 import { WorkflowsService } from './workflows/workflows.js'
 import { UsageGate } from './workflows/usage-gate.js'
 import { WorkflowEngine, type TicketEvent } from './workflows/workflow-engine.js'
+import { SceneShots } from './scenes/scene-shot.js'
+import { SceneService } from './scenes/scenes.js'
 import {
   type BrowserSnapshot,
   type ComputerSnapshot,
@@ -144,6 +146,8 @@ export type PitterServerOptions = {
   daemonFile?: string
   /** 영상 엔진(vengine) 실행 파일. 없으면 영상 기능을 쓸 수 없다고 알린다. */
   videoEngine?: string
+  /** 묶은 3D 장면 키트 폴더. 없으면 장면을 열 수 없다고 알린다. */
+  sceneKit?: string
   /** 영상 엔진 실행기(시험용). */
   videoSpawn?: EngineSpawn
 }
@@ -462,6 +466,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     ...(opts.videoSpawn ? { spawn: opts.videoSpawn } : {}),
     log,
   })
+  const scenes = new SceneService({ store, dir: join(opts.dataDir, 'scenes'), kitDir: opts.sceneKit, log })
   const files = new HeldFiles()
   const channels = new ChannelService({
     toolGuide: (memberId) => botTools.guide(memberId),
@@ -489,6 +494,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     chatImage,
     suggestions,
     video,
+    scenes,
   })
   const remote = new RemoteAccess(store)
   const lock = new AdminLock(store, remote)
@@ -523,6 +529,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     browser,
     computer,
     video,
+    scenes,
     screens,
     daemons,
     deps,
@@ -617,6 +624,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     browser: browserAgents,
     computer,
     video,
+    scenes: { service: scenes, shots: new SceneShots(scenes, browserAgents) },
     tools: { service: botTools, botOf },
   }
   app.route(

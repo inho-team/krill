@@ -1,3 +1,4 @@
+import type { SceneService } from '../scenes/scenes.js'
 import type { IncomingMessage } from 'node:http'
 import type { EventEmitter } from 'node:events'
 import { type HeldFiles } from '../agents/agent-files.js'
@@ -45,6 +46,7 @@ export type WsOptions = {
   computer?: ComputerControl
   /** 영상 작업. */
   video?: VideoService
+  scenes?: SceneService
   /** 에이전트 공간의 화면. 있으면 /api/v1/browser-ws도 받는다. */
   screens?: BrowserScreens
   /** 기기의 krill 데몬. /api/v1/screen-ws가 그 화면에 붙는다. */
