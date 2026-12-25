@@ -121,6 +121,138 @@ export function Cleanup({ id, client }: { id: string; client: PitterClient['sett
   const original = project?.cleanup?.mode === 'custom' ? project.cleanup.rules : before
   const dirty = (project?.cleanup?.mode ?? 'inherit') !== mode || JSON.stringify(original) !== JSON.stringify(draft)
   const readOnly = !!project && mode !== 'custom'
+  const projectPicker = () => (
+    <>
+      <div className="prefs-list">
+        <label>
+          <span>{t('settings.cleanupScope')}</span>
+          <select
+            value={selected}
+            disabled={busy || !projects?.length}
+            onChange={(e) => {
+              if (!dirty || window.confirm(t('settings.cleanupSwitch')))
+                choose(projects?.find((p) => p.id === e.target.value))
+            }}
+          >
+            <option value="">{t('settings.cleanupGlobal')}</option>
+            {projects?.map((p, i) => (
+              <option key={p.id} value={p.id}>
+                {p.values.displayName}
+                {projects.some((x) => x.id !== p.id && x.values.displayName === p.values.displayName)
+                  ? ' · ' + (i + 1)
+                  : ''}
+                {p.cleanup ? ' · ' + t(`settings.policy.${p.cleanup.mode}`) : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+        {project && (
+          <label>
+            <span>{t('settings.cleanupPolicy')}</span>
+            <select value={mode} disabled={busy} onChange={(e) => choose(project, e.target.value as Mode)}>
+              {(['inherit', 'off', 'custom'] as const).map((v) => (
+                <option key={v} value={v}>
+                  {t(`settings.policy.${v}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+    </>
+  )
+  const retentionRules = () => (
+    <>
+      {(!project || mode !== 'off') && (
+        <div className="prefs-list">
+          {keys.map((k) => {
+            const rule = draft[k]
+            if (!rule) return null
+            const unsupported = k === 'inactive' && draft.inactive.action === 'archive'
+            return (
+              <div key={k}>
+                <label>
+                  <span>
+                    {t(`settings.cleanup.${k}`)}
+                    {unsupported && <small>{t('hostPrefs.readOnly')}</small>}
+                  </span>
+                  <input
+                    type="checkbox"
+                    disabled={busy || readOnly || unsupported}
+                    checked={rule.enabled}
+                    onChange={(e) => edit({ ...draft, [k]: { ...rule, enabled: e.target.checked } })}
+                  />
+                </label>
+                {'afterDays' in rule && rule.enabled && (
+                  <label>
+                    <span>{t('settings.cleanupDays')}</span>
+                    <input
+                      type="number"
+                      disabled={busy || readOnly || unsupported}
+                      required
+                      min={1}
+                      max={3650}
+                      value={rule.afterDays || ''}
+                      onChange={(e) => edit({ ...draft, [k]: { ...rule, afterDays: Number(e.target.value) } })}
+                    />
+                  </label>
+                )}
+              </div>
+            )
+          })}
+          <label>
+            <span>
+              {t('settings.cleanup.keepWhen')}
+              <small>{t('settings.cleanupIgnored')}</small>
+            </span>
+            <input
+              type="checkbox"
+              disabled={busy || readOnly}
+              checked={draft.keepWhen === 'any-local-files'}
+              onChange={(e) => edit({ ...draft, keepWhen: e.target.checked ? 'any-local-files' : 'uncommitted' })}
+            />
+          </label>
+        </div>
+      )}
+    </>
+  )
+  const previewActions = () => (
+    <>
+      {preview && (
+        <div role="status">
+          <p>{t('settings.cleanupCount', { n: preview.remove.length, kept: preview.kept })}</p>
+          {preview.remove.map((r, i) => (
+            <div key={i}>
+              {r.project} / {r.workspace}
+            </div>
+          ))}
+          <p>{t('settings.cleanupSchedule')}</p>
+        </div>
+      )}
+      {saved && <p role="status">{t('settings.cleanupSaved')}</p>}
+      {preview && dirty && (
+        <label>
+          <input type="checkbox" checked={confirmed} disabled={busy} onChange={(e) => confirm(e.target.checked)} />{' '}
+          {t('settings.cleanupConfirm')}
+        </label>
+      )}
+      <div className="cleanup-actions">
+        <button type="button" disabled={!dirty || busy} onClick={() => choose(project)}>
+          {t('settings.cleanupDiscard')}
+        </button>
+        {preview ? (
+          <button key="save" type="button" disabled={busy || !dirty || !confirmed} onClick={() => void submit()}>
+            {t('settings.cleanupSave')}
+          </button>
+        ) : (
+          <button key="preview" type="submit" disabled={busy || !CleanupRules.safeParse(draft).success}>
+            {t('settings.cleanupPreview')}
+          </button>
+        )}
+        {busy && <span role="status">{t('settings.cleanupWaiting')}</span>}
+      </div>
+    </>
+  )
   return (
     <>
       <form
@@ -130,128 +262,11 @@ export function Cleanup({ id, client }: { id: string; client: PitterClient['sett
           if (!preview) void submit()
         }}
       >
-        <div className="prefs-list">
-          <label>
-            <span>{t('settings.cleanupScope')}</span>
-            <select
-              value={selected}
-              disabled={busy || !projects?.length}
-              onChange={(e) => {
-                if (!dirty || window.confirm(t('settings.cleanupSwitch')))
-                  choose(projects?.find((p) => p.id === e.target.value))
-              }}
-            >
-              <option value="">{t('settings.cleanupGlobal')}</option>
-              {projects?.map((p, i) => (
-                <option key={p.id} value={p.id}>
-                  {p.values.displayName}
-                  {projects.some((x) => x.id !== p.id && x.values.displayName === p.values.displayName)
-                    ? ' · ' + (i + 1)
-                    : ''}
-                  {p.cleanup ? ' · ' + t(`settings.policy.${p.cleanup.mode}`) : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-          {project && (
-            <label>
-              <span>{t('settings.cleanupPolicy')}</span>
-              <select value={mode} disabled={busy} onChange={(e) => choose(project, e.target.value as Mode)}>
-                {(['inherit', 'off', 'custom'] as const).map((v) => (
-                  <option key={v} value={v}>
-                    {t(`settings.policy.${v}`)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
+        {projectPicker()}
         {projectFailed && <p role="alert">{t('settings.projectsUnavailable')}</p>}
         <p>{t(project && mode === 'off' ? 'settings.cleanupOff' : 'settings.cleanupWarning')}</p>
-        {(!project || mode !== 'off') && (
-          <div className="prefs-list">
-            {keys.map((k) => {
-              const rule = draft[k]
-              if (!rule) return null
-              const unsupported = k === 'inactive' && draft.inactive.action === 'archive'
-              return (
-                <div key={k}>
-                  <label>
-                    <span>
-                      {t(`settings.cleanup.${k}`)}
-                      {unsupported && <small>{t('hostPrefs.readOnly')}</small>}
-                    </span>
-                    <input
-                      type="checkbox"
-                      disabled={busy || readOnly || unsupported}
-                      checked={rule.enabled}
-                      onChange={(e) => edit({ ...draft, [k]: { ...rule, enabled: e.target.checked } })}
-                    />
-                  </label>
-                  {'afterDays' in rule && rule.enabled && (
-                    <label>
-                      <span>{t('settings.cleanupDays')}</span>
-                      <input
-                        type="number"
-                        disabled={busy || readOnly || unsupported}
-                        required
-                        min={1}
-                        max={3650}
-                        value={rule.afterDays || ''}
-                        onChange={(e) => edit({ ...draft, [k]: { ...rule, afterDays: Number(e.target.value) } })}
-                      />
-                    </label>
-                  )}
-                </div>
-              )
-            })}
-            <label>
-              <span>
-                {t('settings.cleanup.keepWhen')}
-                <small>{t('settings.cleanupIgnored')}</small>
-              </span>
-              <input
-                type="checkbox"
-                disabled={busy || readOnly}
-                checked={draft.keepWhen === 'any-local-files'}
-                onChange={(e) => edit({ ...draft, keepWhen: e.target.checked ? 'any-local-files' : 'uncommitted' })}
-              />
-            </label>
-          </div>
-        )}
-        {preview && (
-          <div role="status">
-            <p>{t('settings.cleanupCount', { n: preview.remove.length, kept: preview.kept })}</p>
-            {preview.remove.map((r, i) => (
-              <div key={i}>
-                {r.project} / {r.workspace}
-              </div>
-            ))}
-            <p>{t('settings.cleanupSchedule')}</p>
-          </div>
-        )}
-        {saved && <p role="status">{t('settings.cleanupSaved')}</p>}
-        {preview && dirty && (
-          <label>
-            <input type="checkbox" checked={confirmed} disabled={busy} onChange={(e) => confirm(e.target.checked)} />{' '}
-            {t('settings.cleanupConfirm')}
-          </label>
-        )}
-        <div className="cleanup-actions">
-          <button type="button" disabled={!dirty || busy} onClick={() => choose(project)}>
-            {t('settings.cleanupDiscard')}
-          </button>
-          {preview ? (
-            <button key="save" type="button" disabled={busy || !dirty || !confirmed} onClick={() => void submit()}>
-              {t('settings.cleanupSave')}
-            </button>
-          ) : (
-            <button key="preview" type="submit" disabled={busy || !CleanupRules.safeParse(draft).success}>
-              {t('settings.cleanupPreview')}
-            </button>
-          )}
-          {busy && <span role="status">{t('settings.cleanupWaiting')}</span>}
-        </div>
+        {retentionRules()}
+        {previewActions()}
       </form>
       <CleanupHistory id={id} client={client} />
     </>

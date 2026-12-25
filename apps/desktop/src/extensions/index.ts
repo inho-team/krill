@@ -165,56 +165,54 @@ export function createExtensions(o: ExtensionsWants) {
     return { on, extensions, ...(failed ? { broken: true as const } : {}) }
   }
 
+  /** 확장을 켜지 않은 프로필에서도 되는 일. */
+  const setUp = async (
+    a: Extract<ExtensionAct, { do: 'use' | 'import' | 'storePage' }>,
+    screen: WebContents,
+  ): Promise<ExtensionReply> => {
+    if (broken && a.do !== 'storePage') return { ok: false, why: 'other' }
+    try {
+      if (a.do === 'import') {
+        const e = await load()
+        // 가져올 것이 없는데 프로필의 자료를 디스크로 옮기지 않는다.
+        if (!partitionOf(a.profile) && (await e.importable(a.source, a.from))) await use(a.profile, true)
+        return await e.act(a, screen)
+      }
+      if (a.do === 'use') await use(a.profile, a.on)
+      else o.openTab({ profile: a.profile, url: WEB_STORE, active: true })
+      return { ok: true }
+    } catch (e) {
+      return { ok: false, why: 'other', error: e instanceof Error ? e.message : String(e) }
+    }
+  }
+  /** 확장이 돌지 않을 때의 답. */
+  const offReply = (what: ExtensionAct['do']): ExtensionReply => {
+    if (what === 'bar' || what === 'menu') return null
+    return what === 'panels' ? [] : { ok: false, why: 'off' }
+  }
+  const pickFolder = async (): Promise<string | undefined> => {
+    const w = o.window()
+    if (!w) return undefined
+    const picked = await dialog.showOpenDialog(w, {
+      title: o.ko() ? '확장 프로그램 폴더 고르기' : 'Choose an extension folder',
+      properties: ['openDirectory'],
+    })
+    return picked.canceled ? undefined : picked.filePaths[0]
+  }
+
   const act = async (raw: unknown, screen: WebContents): Promise<ExtensionReply> => {
     const parsed = ExtensionAct.safeParse(raw)
     if (!parsed.success) return { ok: false, why: 'other' }
     const a = parsed.data
     if (a.do === 'list') return list(a.profile)
-    if (a.do === 'use') {
-      if (broken) return { ok: false, why: 'other' }
-      try {
-        await use(a.profile, a.on)
-        return { ok: true }
-      } catch (e) {
-        return { ok: false, why: 'other', error: e instanceof Error ? e.message : String(e) }
-      }
-    }
-    if (a.do === 'import') {
-      if (broken) return { ok: false, why: 'other' }
-      try {
-        const e = await load()
-        // 가져올 것이 없는데 프로필의 자료를 디스크로 옮기지 않는다.
-        if (!partitionOf(a.profile) && (await e.importable(a.source, a.from))) await use(a.profile, true)
-        return await e.act(a, screen)
-      } catch (e) {
-        return { ok: false, why: 'other', error: e instanceof Error ? e.message : String(e) }
-      }
-    }
-    if (a.do === 'storePage') {
-      try {
-        o.openTab({ profile: a.profile, url: WEB_STORE, active: true })
-        return { ok: true }
-      } catch (e) {
-        return { ok: false, why: 'other', error: e instanceof Error ? e.message : String(e) }
-      }
-    }
+    if (a.do === 'use' || a.do === 'import' || a.do === 'storePage') return setUp(a, screen)
     const needsProfile = 'profile' in a && !partitionOf(a.profile)
-    if (needsProfile || !Object.keys(saved.partitions).length) {
-      if (a.do === 'bar' || a.do === 'menu') return null
-      return a.do === 'panels' ? [] : { ok: false, why: 'off' }
-    }
+    if (needsProfile || !Object.keys(saved.partitions).length) return offReply(a.do)
     const e = await running()
-    if (!e) return a.do === 'bar' || a.do === 'menu' ? null : a.do === 'panels' ? [] : { ok: false, why: 'off' }
+    if (!e) return offReply(a.do)
     if (a.do !== 'unpacked') return e.act(a, screen)
-    const w = o.window()
-    if (!w) return { ok: false, why: 'cancelled' }
-    const picked = await dialog.showOpenDialog(w, {
-      title: o.ko() ? '확장 프로그램 폴더 고르기' : 'Choose an extension folder',
-      properties: ['openDirectory'],
-    })
-    const path = picked.filePaths[0]
-    if (picked.canceled || !path) return { ok: false, why: 'cancelled' }
-    return e.act({ do: 'folder', profile: a.profile, path }, screen)
+    const path = await pickFolder()
+    return path ? e.act({ do: 'folder', profile: a.profile, path }, screen) : { ok: false, why: 'cancelled' }
   }
 
   const closed = (id: string) => {

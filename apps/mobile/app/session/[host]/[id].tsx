@@ -5,9 +5,12 @@ import { View } from 'react-native'
 import { useConnection, useTalk } from '../../../src/connection/provider'
 import { t } from '../../../src/i18n'
 import { gate } from '../../../src/state/press'
+import { spacesOf } from '../../../src/state/spaces'
 import { findSession, sessionStatus, whoIs, type SessionRef } from '../../../src/state/views'
+import { assistantName } from '../../../src/ui/names'
 import { Composer } from '../../../src/ui/composer'
 import { Button, IconButton, Note, openOptions, openTerminal, Screen, StatusLabel } from '../../../src/ui/parts'
+import { SpaceStrip } from '../../../src/ui/space'
 import { TalkList } from '../../../src/ui/talk'
 import { Text } from '../../../src/ui/theme'
 import { SIZES } from '../../../src/ui/tokens'
@@ -21,7 +24,7 @@ export default function Session() {
   const head = {
     back: true,
     linked: true,
-    title: who.assistant ? t('bots.assistant') : who.name,
+    title: who.assistant ? assistantName(lists) : who.name,
     subtitle: [who.host, who.branch, s?.model ?? s?.agent].filter(Boolean).join(' · '),
     ...(s
       ? {
@@ -52,6 +55,7 @@ export default function Session() {
 /** 목록에 아직 없는 새 대화도 구독한다. 닫힌 대화인지는 컴퓨터가 알려 준다. */
 function Chat({ session, head }: { session: SessionRef; head: Omit<Parameters<typeof Screen>[0], 'children'> }) {
   const talk = useTalk(session)
+  const spaces = spacesOf(useConnection().lists, session)
   const asks = talk.items
     .filter(isPendingAsk)
     .map((i) => `${i.id}/${i.revision}`)
@@ -59,7 +63,16 @@ function Chat({ session, head }: { session: SessionRef; head: Omit<Parameters<ty
   // 다음 질문이 같은 자리에 온 직후의 누름은 받지 않는다.
   useLayoutEffect(() => gate.changed(), [asks])
   return (
-    <Screen {...head} fill footer={<Composer session={session} talk={talk} />}>
+    <Screen
+      {...head}
+      fill
+      footer={
+        <>
+          {spaces.length > 0 && <SpaceStrip spaces={spaces} />}
+          <Composer session={session} talk={talk} />
+        </>
+      }
+    >
       <TalkList session={session} talk={talk} />
     </Screen>
   )

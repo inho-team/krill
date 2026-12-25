@@ -175,7 +175,7 @@ test('쉬는 페이지, 빈 공간, 중단된 공간은 그림 대신 이유를 
   expect(screen.getByRole('button', { name: '공간 끝내기' })).toBeTruthy()
 })
 
-test('⌘R은 공간 탭을 보는 동안 krill 화면을 다시 읽지 않는다', async () => {
+test('⌘R은 공간 탭을 보는 동안 Pitter 화면을 다시 읽지 않는다', async () => {
   const { store, open } = await rig()
   await open()
   const reload = vi.fn()

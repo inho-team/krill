@@ -1,4 +1,3 @@
-import type { VisibilityState, VisibilityEdit } from '@pitter/protocol'
 import type { BrowserDocOpen } from '@pitter/protocol'
 import type {
   ExtensionAct,
@@ -8,10 +7,28 @@ import type {
   PasswordOffer,
   PasswordReply,
 } from '@pitter/protocol'
+import type { SceneSource } from '@pitter/scene'
+import type { PagePreview } from '@pitter/protocol'
+import type { ChatPermissions, ChangeChatPermission } from '@pitter/protocol'
+import type { DesktopOptions } from '@pitter/protocol'
+import type { VisibilityState, VisibilityEdit } from '@pitter/protocol'
+import type { DictationHeard, HeldFile, SpeechChange, SpeechChangeResult, SpeechSetup } from '@pitter/protocol'
 import type { ChannelAction, ChannelSnapshot } from '@pitter/protocol'
 import type { BotToolsClient } from '../chrome/BotTools.js'
-import type { DictationHeard, HeldFile, SpeechSetup } from '@pitter/protocol'
-import type { CalendarClient, ScheduleChange, ScheduleSnapshot } from '@pitter/protocol'
+import type { TerminalFile, TerminalRunning } from '@pitter/protocol'
+import type {
+  CalendarClient,
+  ScheduleChange,
+  ScheduleSnapshot,
+  SceneSnapshot,
+  VideoCheck,
+  VideoCheckRequest,
+  VideoJob,
+  VideoJobCreate,
+  VideoLink,
+  VideoSnapshot,
+  VideoStatus,
+} from '@pitter/protocol'
 import type {
   AdminLockStatus,
   AgentImage,
@@ -24,6 +41,7 @@ import type {
   CreateWorktree,
   RemovalChanged,
   RemovalCheck,
+  TidyCandidate,
   RemovedWorktree,
   RemoveWorktree,
   BrowserAct,
@@ -78,6 +96,7 @@ import type {
   GitComparePoints,
   CommitDraft,
   GitBlame,
+  DiffEncodingOptions,
   GitDiff,
   GitHistory,
   GitStatus,
@@ -93,6 +112,8 @@ import type {
   HostSummary,
   LogChunk,
   LogRequest,
+  HistoryQuery,
+  HistoryResult,
   HostUsage,
   ToolChange,
   ToolPage,
@@ -125,9 +146,9 @@ import type {
   ProjectActionState,
   ProjectChange,
   ProjectPreferences,
-  HostPreferences,
+  HostPreferenceChange,
   TerminalShellInfo,
-  WindowsShell,
+  ShellChoice,
   HostPreferenceState,
   PitterSettings,
   MemberInput,
@@ -170,6 +191,7 @@ import type {
   FoundFiles,
   FoundText,
   SearchTextRequest,
+  AssistantPatch,
   WriteFileRequest,
   FormatFileRequest,
   FormatFileResult,
@@ -204,14 +226,14 @@ export type BrowserScreenHandlers = {
 }
 export type BrowserScreenConnection = { send(m: BrowserScreenInput): void; close(): void }
 
-/** 화면이 krill 서버와 주고받는 길. 화면은 orca 형식을 모른다. */
+/** 화면이 Pitter 서버와 주고받는 길. 화면은 orca 형식을 모른다. */
 export interface PitterClient {
   listHosts(): Promise<HostSummary[]>
   tree(hostId: string): Promise<TreeRepo[]>
   addHost(name: string, pairingCode: string): Promise<HostSummary>
   addLocalHost(name: string): Promise<HostSummary>
   removeHost(id: string): Promise<void>
-  /** 기기에 krill 데몬을 붙이고 뗀다. */
+  /** 기기에 Pitter 데몬을 붙이고 뗀다. */
   daemon: {
     link(hostId: string, code: string): Promise<void>
     unlink(hostId: string): Promise<void>
@@ -239,7 +261,7 @@ export interface PitterClient {
     passkey(a: PasskeyAssertion): Promise<void>
     registerPasskey(c: PasskeyCreated): Promise<void>
   }
-  /** krill 명령을 쓰는 다른 기기. quiet면 잠겨 있어도 묻지 않는다(되풀이해 읽을 때). */
+  /** pitter 명령을 쓰는 다른 기기. quiet면 잠겨 있어도 묻지 않는다(되풀이해 읽을 때). */
   cliDevices: {
     list(opts?: { quiet?: boolean }): Promise<CliDevice[]>
     /** 그 기기에서 실행할 설치 명령을 만든다. */
@@ -271,7 +293,7 @@ export interface PitterClient {
   remote: {
     status(): Promise<RemoteStatus>
     patch(p: RemoteSettingsPatch): Promise<RemoteStatus>
-    code(): Promise<PairCode>
+    code(route?: 'tailscale' | 'cloudflare'): Promise<PairCode>
     devices(): Promise<DeviceSummary[]>
     revoke(id: string): Promise<void>
     /** Cloudflare Tunnel + Access 공개. */
@@ -313,13 +335,20 @@ export interface PitterClient {
       knownHeadOid?: string,
       signal?: AbortSignal,
     ): Promise<GitBlame>
-    diff(hostId: string, worktreeId: string, path: string, staged: boolean): Promise<GitDiff>
+    diff(
+      hostId: string,
+      worktreeId: string,
+      path: string,
+      staged: boolean,
+      encoding?: DiffEncodingOptions,
+    ): Promise<GitDiff>
     /** 기준 브랜치와 갈라진 뒤의 변경. 기준이 없으면 저장소의 기본값을 쓴다. */
-    compare(hostId: string, worktreeId: string, base?: string): Promise<GitCompare>
+    compare(hostId: string, worktreeId: string, base?: string, upstream?: string): Promise<GitCompare>
     compareDiff(
       hostId: string,
       worktreeId: string,
       a: GitComparePoints & { path: string; oldPath?: string },
+      encoding?: DiffEncodingOptions,
     ): Promise<GitDiff>
     /** 준 경로 가운데 git이 무시하는 것. */
     ignored(hostId: string, worktreeId: string, paths: string[]): Promise<string[]>
@@ -343,9 +372,12 @@ export interface PitterClient {
   }
   /** 워크트리 만들기와 지우기. */
   worktrees: {
+    pin(hostId: string, worktree: string, pinned: boolean): Promise<{ pinned: boolean }>
     /** 새 워크트리의 기준으로 쓸 브랜치. */
     refs(hostId: string, repoId: string, query: string): Promise<BaseRefs>
     create(hostId: string, w: CreateWorktree): Promise<CreatedWorktree>
+    /** 병합이 끝나 정리할 수 있는 워크트리. */
+    merged(hostId: string): Promise<TidyCandidate[]>
     /** 지우면 잃을 것을 확인한다. */
     checkRemoval(hostId: string, worktreeId: string): Promise<RemovalCheck>
     /** 확인한 상태 그대로일 때만 지운다. 바뀌었으면 지우지 않고 새 상태를 준다. */
@@ -367,14 +399,23 @@ export interface PitterClient {
     /** 내용으로 찾기. */
     search(hostId: string, a: SearchTextRequest, signal: AbortSignal): Promise<FoundText>
   }
+  linkPreview(hostId: string, url: string, signal: AbortSignal): Promise<PagePreview | null>
   /** 채팅 답에 든 그림 하나. 로컬 이미지까지 채워서 온다. */
   visual(hostId: string, sessionId: string, file: string, lang: 'ko' | 'en', signal?: AbortSignal): Promise<AgentVisual>
   /** 메시지에 붙인 그림 하나. 화면은 기기 안의 경로를 모른다. */
+  terminalImage(hostId: string, key: string, index: number, signal?: AbortSignal): Promise<AgentImage>
   chatImage(hostId: string, sessionId: string, itemId: string, index: number, signal?: AbortSignal): Promise<AgentImage>
+  /** 터미널에 붙일 파일을 그 기기에 올리고 경로를 받는다. */
+  terminalFile(hostId: string, worktreeId: string | undefined, file: File): Promise<TerminalFile>
+  /** 끝내기 전에 도는 프로그램이 있는지 묻는다. */
+  terminalRunning(hostId: string, terminalId: string): Promise<TerminalRunning>
+  /** 터미널 이름을 바꾼다. 빈 글이면 원래 이름으로 돌아간다. */
+  renameTerminal(hostId: string, terminalId: string, title: string): Promise<void>
   /** 채팅에 붙일 파일을 서버에 맡긴다. 받은 id를 보내기에 싣는다. */
   holdFile(file: File): Promise<HeldFile>
   /** 음성 입력. 소리를 글로 바꾸는 일은 그 기기의 orca가 한다. */
   speech: {
+    manage(h: string, edit: SpeechChange, lang: 'ko' | 'en'): Promise<SpeechChangeResult>
     setup(hostId: string, lang: 'ko' | 'en'): Promise<SpeechSetup>
     /** 기기 orca의 받아쓰기를 켜고 이 모델을 쓴다. */
     use(hostId: string, modelId: string, lang: 'ko' | 'en'): Promise<SpeechSetup>
@@ -384,11 +425,12 @@ export interface PitterClient {
     finish(hostId: string, id: string): Promise<{ text: string }>
     cancel(hostId: string, id: string): Promise<void>
   }
-  /** krill 설정(로컬 화면과 폰이 함께 쓴다). */
+  /** Pitter 설정(로컬 화면과 폰이 함께 쓴다). */
   settings: {
     terminalShell(id: string): Promise<TerminalShellInfo>
-    setTerminalShell(id: string, shell: WindowsShell | null): Promise<TerminalShellInfo>
+    setTerminalShell(id: string, choice: ShellChoice): Promise<TerminalShellInfo>
     host(id: string): Promise<HostPreferenceState>
+    history(id: string, query: HistoryQuery): Promise<HistoryResult>
     tools(id: string, page: ToolPage): Promise<ToolData>
     changeTool(id: string, change: ToolChange): Promise<ToolData>
     quick(id: string): Promise<QuickLibrary>
@@ -397,6 +439,8 @@ export interface PitterClient {
     cleanup(id: string): Promise<CleanupRules>
     previewCleanup(id: string, draft: CleanupDraft): Promise<CleanupPreview>
     saveCleanup(id: string, draft: CleanupDraft): Promise<CleanupRules>
+    chatPermissions(id: string): Promise<ChatPermissions>
+    changeChatPermission(id: string, edit: ChangeChatPermission): Promise<ChatPermissions>
     launchDetails(id: string, agent: string): Promise<LaunchDetails>
     changeLaunchDetails(id: string, input: LaunchDetailEdit): Promise<LaunchDetails>
     launch(id: string, agent?: string, refresh?: boolean): Promise<LaunchState>
@@ -418,7 +462,7 @@ export interface PitterClient {
     changeAction(id: string, edit: ProjectActionEdit): Promise<ProjectActionState>
     projects(id: string): Promise<ProjectPreferences[]>
     changeProject(id: string, change: ProjectChange): Promise<ProjectPreferences>
-    changeHost(id: string, change: HostPreferences): Promise<HostPreferenceState>
+    changeHost(id: string, change: HostPreferenceChange): Promise<HostPreferenceState>
     get(): Promise<PitterSettings>
     patch(p: SettingsPatch): Promise<PitterSettings>
   }
@@ -514,6 +558,8 @@ export interface PitterClient {
     createMember(input: MemberInput): Promise<TeamsSnapshot>
     patchMember(id: string, patch: MemberPatch): Promise<TeamsSnapshot>
     deleteMember(id: string): Promise<TeamsSnapshot>
+    patchAssistant(patch: AssistantPatch): Promise<TeamsSnapshot>
+    renewAssistant(): Promise<TeamsSnapshot>
   }
   calendar: CalendarClient
   schedule: { list(): Promise<ScheduleSnapshot>; save(change: ScheduleChange): Promise<ScheduleSnapshot> }
@@ -542,6 +588,22 @@ export interface PitterClient {
     decide(runId: string, option: string): Promise<WorkflowsSnapshot>
     cancel(runId: string): Promise<WorkflowsSnapshot>
   }
+  /** 영상 엔진. 파일 경로는 서버가 있는 컴퓨터의 절대 경로다. */
+  /** 3D 장면. 목록은 WebSocket(scenes.changed)으로 온다. */
+  scenes: {
+    /** 장면 키트의 코드. 처음 한 번만 받는다. */
+    kit(): Promise<string>
+    load(name: string, n: number): Promise<SceneSource>
+    remove(name: string): Promise<SceneSnapshot>
+  }
+  video: {
+    snapshot(): Promise<VideoSnapshot>
+    check(q: VideoCheckRequest): Promise<VideoCheck>
+    create(q: VideoJobCreate): Promise<VideoJob>
+    cancel(id: string): Promise<VideoJob>
+    /** 산출물을 재생하거나 받을 주소. 잠시 뒤 만료된다. */
+    link(id: string, name: string): Promise<VideoLink>
+  }
 }
 
 export class ApiFailure extends Error {
@@ -550,7 +612,7 @@ export class ApiFailure extends Error {
   }
 }
 
-/** krill 서버에 닿지 못했다(네트워크 끊김, Tailscale 너머 krill 꺼짐 등). 등록 문제와 구분한다. */
+/** Pitter 서버에 닿지 못했다(네트워크 끊김, Tailscale 너머 Pitter 꺼짐 등). 등록 문제와 구분한다. */
 export class ServerUnreachable extends Error {}
 
 export type DesktopCommand =
@@ -558,6 +620,9 @@ export type DesktopCommand =
   | 'new-browser'
   | 'reopen-tab'
   | 'close-tab'
+  | 'tab-forward'
+  | 'tab-back'
+  | 'tab-commit'
   | 'settings'
   | 'reload'
   | 'quick-move'
@@ -587,6 +652,8 @@ declare global {
       sessionToken: string
       appVersion: string
       platform: string
+      /** 끌어 놓거나 복사한 파일의 이 컴퓨터 경로(로컬 데스크톱 앱만). 파일에서 온 것이 아니면 빈 글. */
+      filePath?(file: File): string
       /** 데스크톱 앱 메뉴·단축키 명령(⌘T·⌘⇧B·⌘W·⌘,·⌘R). 브라우저에서는 없다. */
       onCommand?(cb: (cmd: DesktopCommand) => void): () => void
       /** 브라우저 탭의 페이지를 창의 자리에 놓는다(맥 앱만). */
@@ -604,8 +671,13 @@ declare global {
       extensions?: ExtensionBridge
       /** 잠자기 막기(데스크톱 앱만). */
       network?: { get(): Promise<NetworkState>; save(value: NetworkState['settings']): Promise<NetworkState | null> }
+      desktopOptions?: {
+        get(): Promise<DesktopState>
+        patch(value: Partial<DesktopOptions>): Promise<DesktopState>
+        check(): Promise<boolean>
+      }
       caffeinate?: { get(): Promise<AwakeState>; set(s: AwakeSetting): Promise<AwakeState> }
-      /** 원격 데스크톱(Windows): 맥북 krill에 붙은 창. */
+      /** 원격 데스크톱(Windows): 맥북 Pitter에 붙은 창. */
       remote?: boolean
       /** OS 알림(원격 데스크톱만). 창이 앞에 있으면 띄우지 않는다. */
       notify?(title: string, body: string, tag: string): void
@@ -613,6 +685,7 @@ declare global {
   }
 }
 
+export type DesktopState = { options: DesktopOptions; canCheck: boolean }
 export type AwakeSetting = { mode: 'on' | 'agents' | 'off'; screen: boolean }
 /** active: 지금 잠자기를 막고 있는지. */
 export type AwakeState = AwakeSetting & { active: boolean }
@@ -670,6 +743,7 @@ export function createHttpClient(
   const queue: string[] = []
   // 화면이 구독을 시작하기 전에 도착한 초기 목록을 보관한다.
   const initial: ServerMessage[] = []
+  let kit: Promise<string> | undefined
   let opened = false
   let ws: WebSocket | undefined
   let retry = 0
@@ -749,6 +823,13 @@ export function createHttpClient(
     sendAdmin(gate, (headers) => call<T>(path, { ...init, headers }), o)
 
   const icons = new Map<string, Promise<string | undefined>>()
+  const encodingQuery = (encoding?: DiffEncodingOptions): Record<string, string> =>
+    encoding
+      ? {
+          ...(encoding.fileEncoding ? { fileEncoding: encoding.fileEncoding } : {}),
+          guessFileEncoding: encoding.guessFileEncoding ? '1' : '0',
+        }
+      : {}
   const q = (params: Record<string, string>) => new URLSearchParams(params).toString()
   const page = (id: string, action = '') => `/api/v1/browser/pages/${encodeURIComponent(id)}${action}`
   const space = (id: string, action = '') => `/api/v1/browser/spaces/${encodeURIComponent(id)}${action}`
@@ -829,8 +910,11 @@ export function createHttpClient(
       disable: (id) => admin(`${host(id)}/computer`, { method: 'DELETE' }),
     },
     worktrees: {
+      pin: (id, worktree, pinned) =>
+        admin(`${host(id)}/worktrees/pin`, { method: 'POST', body: JSON.stringify({ worktree, pinned }) }),
       refs: (id, repo, query) => call(`${host(id)}/worktrees/refs?${q({ repo, query })}`),
       create: (id, w) => call(`${host(id)}/worktrees`, { method: 'POST', body: JSON.stringify(w) }),
+      merged: (id) => call(`${host(id)}/worktrees/merged`),
       checkRemoval: (id, worktree) => call(`${host(id)}/worktrees/removal?${q({ worktree })}`),
       remove: (id, w) =>
         admin<RemovedWorktree>(`${host(id)}/worktrees/remove`, { method: 'POST', body: JSON.stringify(w) }).catch(
@@ -870,7 +954,7 @@ export function createHttpClient(
     remote: {
       status: () => admin('/api/v1/remote'),
       patch: (p) => admin('/api/v1/remote', { method: 'PATCH', body: JSON.stringify(p) }),
-      code: () => admin('/api/v1/remote/code', { method: 'POST' }),
+      code: (route) => admin('/api/v1/remote/code' + (route ? '?route=' + route : ''), { method: 'POST' }),
       cloudflare: (o) => admin('/api/v1/remote/cloudflare', {}, o),
       patchCloudflare: (p) => admin('/api/v1/remote/cloudflare', { method: 'PATCH', body: JSON.stringify(p) }),
       devices: () => admin('/api/v1/devices'),
@@ -906,14 +990,16 @@ export function createHttpClient(
           `${host(h)}/git/blame?${q({ worktree, path, ...(knownHeadOid ? { knownHeadOid } : {}) })}`,
           signal ? { signal } : {},
         ),
-      diff: (h, worktree, path, staged) =>
-        call(`${host(h)}/git/diff?${q({ worktree, path, staged: staged ? '1' : '0' })}`),
-      compare: (h, worktree, base) => call(`${host(h)}/git/compare?${q({ worktree, ...(base ? { base } : {}) })}`),
-      compareDiff: (h, worktree, a) =>
+      diff: (h, worktree, path, staged, encoding) =>
+        call(`${host(h)}/git/diff?${q({ worktree, path, staged: staged ? '1' : '0', ...encodingQuery(encoding) })}`),
+      compare: (h, worktree, base, upstream) =>
+        call(`${host(h)}/git/compare?${q({ worktree, ...(base ? { base } : upstream ? { upstream } : {}) })}`),
+      compareDiff: (h, worktree, a, encoding) =>
         call(
           `${host(h)}/git/compare/diff?${q({
             worktree,
             path: a.path,
+            ...encodingQuery(encoding),
             mergeBase: a.mergeBase,
             head: a.head,
             ...(a.oldPath ? { oldPath: a.oldPath } : {}),
@@ -962,10 +1048,28 @@ export function createHttpClient(
       find: (h, worktree, query, signal) => call(`${host(h)}/files/find?${q({ worktree, query })}`, { signal }),
       search: (h, a, signal) => call(`${host(h)}/files/search`, { method: 'POST', body: JSON.stringify(a), signal }),
     },
+    linkPreview: (h, url, signal) =>
+      call(`${host(h)}/link-preview`, { method: 'POST', body: JSON.stringify({ url }), signal }),
     visual: (h, session, file, lang, signal) =>
       call(`${host(h)}/visual?${q({ session, file, lang })}`, signal ? { signal } : {}),
+    terminalImage: (h, key, index, signal) =>
+      call(`${host(h)}/terminal-image?${q({ key, index: String(index) })}`, signal ? { signal } : {}),
     chatImage: (h, session, item, index, signal) =>
       call(`${host(h)}/chat-image?${q({ session, item, index: String(index) })}`, signal ? { signal } : {}),
+    terminalFile: (h, worktree, file) =>
+      call(`${host(h)}/terminal-files?${q({ name: file.name, ...(worktree ? { worktree } : {}) })}`, {
+        method: 'POST',
+        body: file,
+        headers: { 'content-type': 'application/octet-stream' },
+      }),
+    terminalRunning: (h, id) => call(`${host(h)}/terminal-running?${q({ id })}`, { signal: AbortSignal.timeout(5000) }),
+    renameTerminal: async (h, terminalId, title) => {
+      await call(`${host(h)}/terminal-title`, {
+        method: 'POST',
+        body: JSON.stringify({ terminalId, title }),
+        headers: { 'content-type': 'application/json' },
+      })
+    },
     holdFile: (file) =>
       call(`/api/v1/files?${q({ name: file.name })}`, {
         method: 'POST',
@@ -973,6 +1077,8 @@ export function createHttpClient(
         headers: { 'content-type': 'application/octet-stream' },
       }),
     speech: {
+      manage: (h, edit, lang) =>
+        call(`${host(h)}/speech/settings?${q({ lang })}`, { method: 'PATCH', body: JSON.stringify(edit) }),
       setup: (h, lang) => call(`${host(h)}/speech?${q({ lang })}`),
       use: (h, modelId, lang) =>
         call(`${host(h)}/speech/use?${q({ lang })}`, { method: 'POST', body: JSON.stringify({ modelId }) }),
@@ -990,9 +1096,10 @@ export function createHttpClient(
     },
     settings: {
       terminalShell: (id) => call(host(id) + '/terminal-shell'),
-      setTerminalShell: (id, shell) =>
-        call(host(id) + '/terminal-shell', { method: 'PATCH', body: JSON.stringify({ shell }) }),
+      setTerminalShell: (id, choice) =>
+        call(host(id) + '/terminal-shell', { method: 'PATCH', body: JSON.stringify(choice) }),
       host: (id) => call(`${host(id)}/preferences`),
+      history: (id, query) => call(`${host(id)}/usage/history`, { method: 'POST', body: JSON.stringify(query) }),
       tools: (id, page) => call(`${host(id)}/device-tools/${page}`),
       changeTool: (id, edit) => call(`${host(id)}/device-tools`, { method: 'PATCH', body: JSON.stringify(edit) }),
       quick: (id) => call(`${host(id)}/quick-commands`),
@@ -1004,6 +1111,9 @@ export function createHttpClient(
         call(`${host(id)}/cleanup-rules/preview`, { method: 'POST', body: JSON.stringify(draft) }),
       saveCleanup: (id, draft) =>
         call(`${host(id)}/cleanup-rules/save`, { method: 'POST', body: JSON.stringify(draft) }),
+      chatPermissions: (id) => call(`${host(id)}/launch-preferences/chat-permissions`),
+      changeChatPermission: (id, edit) =>
+        call(`${host(id)}/launch-preferences/chat-permissions`, { method: 'PATCH', body: JSON.stringify(edit) }),
       launchDetails: (id, agent) => call(`${host(id)}/launch-preferences/details/${encodeURIComponent(agent)}`),
       changeLaunchDetails: (id, input) =>
         call(`${host(id)}/launch-preferences/details`, { method: 'PATCH', body: JSON.stringify(input) }),
@@ -1184,6 +1294,8 @@ export function createHttpClient(
       patchMember: (id, p) =>
         call(`/api/v1/members/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(p) }),
       deleteMember: (id) => call(`/api/v1/members/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+      patchAssistant: (p) => call('/api/v1/assistant', { method: 'PATCH', body: JSON.stringify(p) }),
+      renewAssistant: () => call('/api/v1/assistant/new', { method: 'POST', body: '{}' }),
     },
     calendar: {
       status: () => call('/api/v1/calendar/status'),
@@ -1222,6 +1334,42 @@ export function createHttpClient(
       decide: (runId, option) =>
         call(`/api/v1/runs/${encodeURIComponent(runId)}/decide`, { method: 'POST', body: JSON.stringify({ option }) }),
       cancel: (runId) => call(`/api/v1/runs/${encodeURIComponent(runId)}/cancel`, { method: 'POST' }),
+    },
+    scenes: {
+      kit: () => {
+        kit ??= call<{ kit: string }>('/api/v1/scenes/kit').then(
+          (r) => r.kit,
+          (e: unknown) => {
+            kit = undefined
+            throw e
+          },
+        )
+        return kit
+      },
+      load: (name, n) => call(`/api/v1/scenes/${encodeURIComponent(name)}/source?n=${n}`),
+      remove: (name) => call(`/api/v1/scenes/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+    },
+    video: {
+      snapshot: async () => {
+        const [status, list] = await Promise.all([
+          call<VideoStatus>('/api/v1/video/status'),
+          call<{ jobs: VideoJob[] }>('/api/v1/video/jobs'),
+        ])
+        return { status, jobs: list.jobs }
+      },
+      check: (q) => call('/api/v1/video/check', { method: 'POST', body: JSON.stringify(q) }),
+      create: async (q) =>
+        (await call<{ job: VideoJob }>('/api/v1/video/jobs', { method: 'POST', body: JSON.stringify(q) })).job,
+      cancel: async (id) =>
+        (await call<{ job: VideoJob }>(`/api/v1/video/jobs/${encodeURIComponent(id)}/cancel`, { method: 'POST' })).job,
+      link: async (id, name) => {
+        const link = await call<VideoLink>(`/api/v1/video/jobs/${encodeURIComponent(id)}/link`, {
+          method: 'POST',
+          body: JSON.stringify({ name }),
+        })
+        // 서버는 경로만 준다. 다른 주소의 서버에 붙은 창에서도 열리게 한다.
+        return { ...link, url: `${base}${link.url}` }
+      },
     },
   }
 }

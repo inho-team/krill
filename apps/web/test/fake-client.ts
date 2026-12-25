@@ -13,6 +13,7 @@ import type {
   GitHistory,
   GitStatus,
   ClientMessage,
+  TerminalRunning,
   DeviceInput,
   DeviceListResponse,
   BrowserScreenInput,
@@ -37,6 +38,9 @@ import type {
   SendToAgent,
   TicketsSnapshot,
   WorkflowsSnapshot,
+  VideoCheck,
+  VideoJob,
+  VideoSnapshot,
   TreeRepo,
   AdminLockStatus,
   UnlockStatus,
@@ -97,6 +101,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   const reconnects = new Set<() => void>()
   const sent: ClientMessage[] = []
   const treeCalls: string[] = []
+  const renamed: { hostId: string; terminalId: string; title: string }[] = []
   const state = { hosts: init.hosts ?? [], trees: init.trees ?? {} }
   const remoteCalls: string[] = []
   const remote: {
@@ -163,6 +168,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     return value
   }
   const speech: PitterClient['speech'] = {
+    manage: async () => ({}),
     setup: () => said('setup', { enabled: false, models: [] }),
     use: (_h, id) => said(`use ${id}`, { enabled: true, modelId: id, models: [] }),
     download: (_h, id) => said(`download ${id}`, undefined),
@@ -178,7 +184,8 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     holdFail?: Error
     usage: Record<string, HostUsage | Error>
     pushOn: boolean
-  } = { settings: DEFAULT_SETTINGS, usage: {}, pushOn: false }
+    running: TerminalRunning
+  } = { settings: DEFAULT_SETTINGS, usage: {}, pushOn: false, running: { state: 'idle' } }
   const pushCalls: string[] = []
   const browserCalls: string[] = []
   const permissions: BrowserSitePermissions[] = []
@@ -209,6 +216,13 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   const workflowCalls: string[] = []
   const workflows: WorkflowsSnapshot = { workflows: [], runs: [] }
   const workflowFail: { error?: Error } = {}
+  /** 영상 엔진이 줄 답과 부른 차례. */
+  const videoCalls: string[] = []
+  const sceneCalls: string[] = []
+  const video: { snapshot: VideoSnapshot; check: VideoCheck; fail?: Error } = {
+    snapshot: { status: { engine: true, ffmpeg: true, whisper: true, uv: true, sculta: true }, jobs: [] },
+    check: { ok: true, lines: 4, scenes: 5, audio: 'ok', totalSecs: 8.2, errors: [], warnings: [] },
+  }
   const wsnap = async (): Promise<WorkflowsSnapshot> => {
     if (workflowFail.error) throw workflowFail.error
     return { workflows: [...workflows.workflows], runs: [...workflows.runs] }
@@ -275,6 +289,8 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       },
     },
     worktrees: {
+      pin: async (_host, _worktree, pinned) => ({ pinned }),
+      merged: async () => [],
       checkRemoval: async () => worktrees.check,
       remove: async (_h, w) => {
         worktrees.removals.push(w)
@@ -649,12 +665,19 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         pushCalls.push('test')
       },
     },
+    terminalFile: async (_h, _w, file) => ({ path: `/tmp/pitter/${file.name}` }),
+    terminalRunning: async () => ext.running,
+    renameTerminal: async (hostId, terminalId, title) => {
+      renamed.push({ hostId, terminalId, title })
+    },
     holdFile: async (file) => {
       held.push(file)
       if (ext.holdFail) throw ext.holdFail
       return { id: `00000000-0000-4000-8000-00000000000${held.length}` }
     },
     speech,
+    linkPreview: async () => null,
+    terminalImage: async () => ({ ok: false }),
     chatImage: async () => ({ ok: false }),
     visual: async () => ({ ok: true, html: '<p>그림</p>', isolated: false, links: [] }),
     settings: {
@@ -663,6 +686,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         throw new Error('unsupported')
       },
       host: async () => ({ values: {}, writable: [] }),
+      history: async () => ({ stats: null }),
       tools: async () => ({ page: 'profiles', items: [] }),
       changeTool: async () => ({ page: 'profiles', items: [] }),
       quick: async () => ({ items: [], agents: [] }),
@@ -673,6 +697,10 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       cleanupReport: async () => ({ runs: [], running: false, nextRunAt: null }),
       previewCleanup: async () => ({ kept: 0, remove: [] }),
       saveCleanup: async (_, draft) => draft.rules,
+      chatPermissions: async () => ({ kind: 'unavailable' }),
+      changeChatPermission: async () => {
+        throw new Error('unused')
+      },
       launchDetails: async (_, agent) => ({ agent, revision: 'a'.repeat(64) }),
       changeLaunchDetails: async () => {
         throw new Error('missing agent')
@@ -783,6 +811,14 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         )
         return snap()
       },
+      patchAssistant: async (p) => {
+        teamCalls.push(`patchAssistant:${JSON.stringify(p)}`)
+        return snap()
+      },
+      renewAssistant: async () => {
+        teamCalls.push('renewAssistant')
+        return snap()
+      },
       deleteMember: async (id) => {
         teamCalls.push(`deleteMember:${id}`)
         teams.members = teams.members.filter((m) => m.id !== id)
@@ -840,6 +876,52 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         ticketCalls.push(`deleteTicket:${id}`)
         tickets.tickets = tickets.tickets.filter((t) => t.id !== id)
         return tsnap()
+      },
+    },
+    scenes: {
+      kit: async () => 'kit',
+      load: async (name, n) => {
+        sceneCalls.push(`load:${name}:${n}`)
+        return { n, settings: { title: name }, place: null, files: {}, credits: [] }
+      },
+      remove: async (name) => {
+        sceneCalls.push(`remove:${name}`)
+        return { available: true, scenes: [] }
+      },
+    },
+    video: {
+      snapshot: async () => {
+        if (video.fail) throw video.fail
+        return { status: video.snapshot.status, jobs: [...video.snapshot.jobs] }
+      },
+      check: async (q) => {
+        videoCalls.push(`check:${JSON.stringify(q)}`)
+        if (video.fail) throw video.fail
+        return video.check
+      },
+      create: async (q) => {
+        videoCalls.push(`create:${JSON.stringify(q)}`)
+        if (video.fail) throw video.fail
+        const job: VideoJob = {
+          id: `v${video.snapshot.jobs.length + 1}`,
+          kind: q.kind,
+          episode: q.episode,
+          ...(q.kind === 'render' && q.final ? { final: true } : {}),
+          status: 'running',
+          createdAt: 100 + video.snapshot.jobs.length,
+        }
+        video.snapshot.jobs.push(job)
+        return job
+      },
+      cancel: async (id) => {
+        videoCalls.push(`cancel:${id}`)
+        const job = { ...video.snapshot.jobs.find((j) => j.id === id)!, status: 'canceled' as const }
+        video.snapshot.jobs = video.snapshot.jobs.map((j) => (j.id === id ? job : j))
+        return job
+      },
+      link: async (id, name) => {
+        videoCalls.push(`link:${id}:${name}`)
+        return { url: `http://mac.test/video-file/${id}-${name}`, expiresAt: 9e12 }
       },
     },
     workflows: {
@@ -926,6 +1008,9 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     ticketCalls,
     workflows,
     workflowCalls,
+    video,
+    videoCalls,
+    sceneCalls,
     workflowFail,
     settingsCalls,
     held,
@@ -961,6 +1046,10 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       ext.settingsFail = v
     },
     usage: ext.usage,
+    renamed,
+    set running(v: TerminalRunning) {
+      ext.running = v
+    },
     sent,
     treeCalls,
     state,

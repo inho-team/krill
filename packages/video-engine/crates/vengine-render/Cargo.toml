@@ -1,0 +1,39 @@
+[package]
+name = "vengine-render"
+version.workspace = true
+edition.workspace = true
+
+[features]
+default = ["footage"]
+# 영상 클립 장면(C++ FFmpeg 디코더). 끄면 "footage" 장면은 오류를 낸다.
+footage = ["dep:vengine-footage", "vengine-cuts/footage", "vengine-map/footage", "vengine-chart/footage", "vengine-flow/footage", "vengine-title/footage"]
+
+# 회차 렌더 모듈(render): 장면 등록표, 렌더 준비·그리기·저장, 렌더 전 검사.
+[dependencies]
+vengine-core = { path = "../vengine-core" }
+vengine-text = { path = "../vengine-text" }
+vengine-narration = { path = "../vengine-narration" }
+vengine-image = { path = "../vengine-image" }
+vengine-overlay = { path = "../vengine-overlay" }
+vengine-3d = { path = "../vengine-3d" }
+vengine-title = { path = "../scenes/vengine-title" }
+vengine-map = { path = "../scenes/vengine-map" }
+vengine-board = { path = "../scenes/vengine-board" }
+vengine-chart = { path = "../scenes/vengine-chart" }
+vengine-cuts = { path = "../scenes/vengine-cuts", default-features = false }
+vengine-document = { path = "../scenes/vengine-document" }
+vengine-flow = { path = "../scenes/vengine-flow" }
+vengine-panels = { path = "../scenes/vengine-panels" }
+vengine-footage = { path = "../scenes/vengine-footage", optional = true }
+sha2 = "0.10"
+lz4_flex = { version = "0.13", default-features = false, features = ["std", "safe-encode", "safe-decode"] }
+serde.workspace = true
+serde_json.workspace = true
+tiny-skia.workspace = true
+hound.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

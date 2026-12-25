@@ -1,0 +1,10 @@
+# 중립 기본 테마. `<테마 폴더>/<channel>.toml`이 없을 때 쓴다.
+# 같은 형식의 파일을 테마 폴더에 두면 그 채널은 그 파일을 쓴다.
+name = "default"
+
+[color]
+bg = "#10151C"
+ink = "#FFFFFF"
+accent = "#4FB3FF"
+highlight = "#FF6B5E"
+muted = "#98A4B3"

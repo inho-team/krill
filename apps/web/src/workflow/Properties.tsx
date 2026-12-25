@@ -3,17 +3,17 @@ import {
   reviewSources,
   TICKET_STATUSES,
   nodeGroup,
+  outcomes,
   type Member,
   type Team,
   type WorkflowEdge,
   type WorkflowNode,
   type WorkflowScope,
 } from '@pitter/protocol'
-import type { CSSProperties, ReactNode } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import type { MessageKey } from '../i18n/en.js'
 import { useI18n } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
-import { outcomes } from './kinds.js'
 
 import { Targets } from './ProcessDialog.js'
 type Props = {
@@ -74,6 +74,8 @@ export function Properties(p: Props) {
   const n = p.node
   const c = n.config
   const eligible = reviewSources(p, n.id)
+  // 치는 동안의 글을 그대로 둔다. 바로 나눠 되돌려 쓰면 끝에 친 쉼표가 사라져 선택지를 더할 수 없다.
+  const [options, setOptions] = useState(() => (Array.isArray(c.options) ? c.options.join(', ') : ''))
   const reviewIds = Array.isArray(c.reviewTargets)
     ? c.reviewTargets.filter((v): v is string => typeof v === 'string')
     : []
@@ -311,8 +313,9 @@ export function Properties(p: Props) {
             <Field name={t('wf.options')}>
               <input
                 aria-label={t('wf.options')}
-                value={Array.isArray(c.options) ? c.options.join(', ') : ''}
-                onChange={(e) =>
+                value={options}
+                onChange={(e) => {
+                  setOptions(e.target.value)
                   set(
                     'options',
                     e.target.value
@@ -320,7 +323,7 @@ export function Properties(p: Props) {
                       .map((x) => x.trim())
                       .filter(Boolean),
                   )
-                }
+                }}
                 style={box}
               />
             </Field>
@@ -332,6 +335,17 @@ export function Properties(p: Props) {
         return text('text', t('wf.message'))
       case 'action.http':
         return text('url', t('wf.url'))
+      case 'action.video':
+        return (
+          <>
+            {text('episode', t('wf.episode'))}
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+              <input type="checkbox" checked={c.final === true} onChange={(e) => set('final', e.target.checked)} />
+              {t('wf.videoFinal')}
+            </label>
+            {number('timeoutMin', t('wf.timeout'), 1, '60')}
+          </>
+        )
       default:
         return null
     }

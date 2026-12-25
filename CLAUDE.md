@@ -19,6 +19,8 @@ Pitter(옛 이름 krill)는 각 기기에서 켜 둔 orca 앱을 한 화면으�
 | `packages/cli` | `pitter` 명령과 에이전트 스킬 본문·설치용 안내문 |
 | `packages/daemon` | Windows 터미널 데몬과 macOS 화면 모듈(orca Rust 호스트 + 세션·기록, 출처 고지 `NOTICE.md`) |
 | `packages/screen-mac` | `krill Screen` 맥 앱(Swift, 화면 캡처·입력. 데몬이 띄운다) |
+| `packages/video-engine` | 영상 엔진 `vengine`(Rust, 장면 JSON과 문장 WAV로 MP4를 만든다. 출처 고지 `NOTICE.md`) |
+| `packages/scene` | 3D 장면 키트(Three.js, 격리된 틀의 문서와 메시지, 내장 장소) |
 | `packages/server` | krill 서버(웹 서버, 번역, SQLite) |
 | `apps/desktop` | Electron 앱(main에서 서버 실행, 트레이) |
 | `apps/web` | React 웹 UI(Vite) |
@@ -50,4 +52,4 @@ Pitter(옛 이름 krill)는 각 기기에서 켜 둔 orca 앱을 한 화면으�
 ## 프로세스
 
 - 로컬 서버나 프로세스를 끌 때는 리스닝 포트·PID·명령을 확인하고 그 PID에만 SIGTERM을 보낸다. `pkill -f`, `killall`, `lsof -ti:<포트> | xargs kill`은 쓰지 않는다.
-- macOS 앱 서명은 지금은 adhoc(`codesign --sign -`)이다.
+- 이 맥에 설치하는 앱은 `pnpm --filter @pitter/desktop dist`로 만든다. Developer ID로 서명해야 다시 설치해도 키체인 확인 창이 뜨지 않는다. adhoc으로 다시 서명하지 않는다.

@@ -1,3 +1,5 @@
+import { ChangeList } from './ChangeList.js'
+import { usePitterSettings } from '../settings/SettingsProvider.js'
 import type { GitBranch, GitCompare } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import type { PitterClient } from '../api/client.js'
@@ -13,6 +15,8 @@ import { useKept } from './kept.js'
 export function BranchCompare(p: {
   client: PitterClient
   worktree: WorktreeRef
+  upstream?: string | undefined
+  upstreamOid?: string | undefined
   head: string | null
   branches: GitBranch[]
   /** 비교에 들지 않는, 커밋하지 않은 파일 수. */
@@ -24,56 +28,31 @@ export function BranchCompare(p: {
   const { client, head } = p
   const { hostId, worktreeId } = p.worktree
   const [base, setBase] = useKept(client, p.worktree, 'compareBase', '')
-  const [result, setResult] = useState<GitCompare>()
-  const [error, setError] = useState<string>()
+  const upstream = usePitterSettings().settings.sourceControlCompareAgainstUpstream && !base ? p.upstream : undefined
+  const tip = upstream ? p.upstreamOid : undefined
   const [retry, setRetry] = useState(0)
+  const key = JSON.stringify([hostId, worktreeId, base, head, retry, upstream, tip])
+  const [response, setResponse] = useState<{ key: string; result?: GitCompare; error?: string }>()
+  const { result, error } = response?.key === key ? response : {}
   useEffect(() => {
     let live = true
-    client.git.compare(hostId, worktreeId, base || undefined).then(
+    client.git.compare(hostId, worktreeId, base || undefined, upstream).then(
       (r) => {
         if (!live) return
-        setError(undefined)
-        setResult(r)
+        setResponse({ key, result: r })
       },
-      (e: unknown) => live && setError((e as Error).message),
+      (e: unknown) => live && setResponse({ key, error: (e as Error).message }),
     )
     return () => {
       live = false
     }
-  }, [client, hostId, worktreeId, base, head, retry])
+  }, [client, hostId, worktreeId, base, key, upstream])
 
   const chosen = base || result?.base || ''
   const names = p.branches.map((b) => b.name)
   const size = p.touch ? 44 : 32
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--muted)' }}>
-        <span style={{ flex: 'none' }}>{t('compare.base')}</span>
-        <select
-          className="mono"
-          value={chosen}
-          onChange={(e) => setBase(e.target.value)}
-          style={{
-            flex: 1,
-            minWidth: 0,
-            height: size,
-            padding: '0 8px',
-            borderRadius: 6,
-            border: '1px solid var(--line2)',
-            background: 'var(--bg)',
-            color: 'var(--text)',
-            fontSize: p.touch ? 16 : 12,
-          }}
-        >
-          {!chosen && <option value="">{t('compare.pick')}</option>}
-          {chosen && !names.includes(chosen) && <option value={chosen}>{chosen}</option>}
-          {names.map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </select>
-      </label>
+  const comparison = () => (
+    <>
       {error !== undefined ? (
         <div role="alert" style={{ fontSize: 12.5, lineHeight: 1.5, color: 'var(--redtext)' }}>
           {error}
@@ -101,24 +80,60 @@ export function BranchCompare(p: {
             }
           />
           <div>
-            {result.files.map((f) => (
-              <ChangeRow
-                key={f.path}
-                change={f}
-                touch={p.touch}
-                onOpen={() =>
-                  p.onOpen(f.path, {
-                    base: result.base,
-                    mergeBase: result.mergeBase,
-                    head: result.head,
-                    ...(f.oldPath ? { oldPath: f.oldPath } : {}),
-                  })
-                }
-              />
-            ))}
+            <ChangeList files={result.files} touch={p.touch}>
+              {(f, tree) => (
+                <ChangeRow
+                  key={f.path}
+                  change={f}
+                  tree={tree}
+                  touch={p.touch}
+                  onOpen={() =>
+                    p.onOpen(f.path, {
+                      base: result.base,
+                      mergeBase: result.mergeBase,
+                      head: result.head,
+                      ...(f.oldPath ? { oldPath: f.oldPath } : {}),
+                    })
+                  }
+                />
+              )}
+            </ChangeList>
           </div>
         </>
       )}
+    </>
+  )
+  return (
+    <div data-branch-compare style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--muted)' }}>
+        <span style={{ flex: 'none' }}>{t('compare.base')}</span>
+        <select
+          className="mono"
+          value={chosen}
+          onChange={(e) => setBase(e.target.value)}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            height: size,
+            padding: '0 8px',
+            borderRadius: 6,
+            border: '1px solid var(--line2)',
+            background: 'var(--bg)',
+            color: 'var(--text)',
+            fontSize: p.touch ? 16 : 12,
+          }}
+        >
+          {base && <option value="">{t('settings.automaticBase')}</option>}
+          {!chosen && <option value="">{t('compare.pick')}</option>}
+          {chosen && !names.includes(chosen) && <option value={chosen}>{chosen}</option>}
+          {names.map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+      </label>
+      {comparison()}
       {p.uncommitted > 0 && <Muted text={t('compare.uncommitted', { n: p.uncommitted })} />}
     </div>
   )

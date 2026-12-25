@@ -1,8 +1,8 @@
 import type { Cdp, Picked } from '@pitter/browser'
 import { expect, test } from 'vitest'
-import { BrowserAgents, type Driver } from '../src/browser-agent.js'
-import { BrowserPicker } from '../src/browser-pick.js'
-import { BrowserService } from '../src/browser.js'
+import { BrowserAgents, type Driver } from '../src/browser/browser-agent.js'
+import { BrowserPicker } from '../src/browser/browser-pick.js'
+import { BrowserService } from '../src/browser/browser.js'
 import { fakeBrowser } from './fake-browser.js'
 
 const PICKED: Picked = {

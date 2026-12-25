@@ -1,7 +1,7 @@
 import type { DocChunk, DocRefusal } from '@pitter/orca-client'
 import { expect, test } from 'vitest'
-import { BrowserDocs, docType, readDocUrl, type DocRead } from '../src/browser-docs.js'
-import { BrowserService } from '../src/browser.js'
+import { BrowserDocs, docType, readDocUrl, type DocRead } from '../src/browser/browser-docs.js'
+import { BrowserService } from '../src/browser/browser.js'
 import { fakeBrowser } from './fake-browser.js'
 
 const DOC = { hostId: 'h1', worktreeId: 'w1', path: '문서/a b.html' }

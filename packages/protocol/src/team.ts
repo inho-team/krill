@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import type { AgentSummary } from './agent.js'
+import type { AssistantBot } from './assistant.js'
 
 /** 팀 색(시안 4.10절 견본). 화면이 CSS 색으로 바꾼다. */
 export const TEAM_COLORS = ['purple', 'blue', 'green', 'orange'] as const
@@ -111,7 +112,16 @@ export type Member = {
 }
 
 export type AssistantBinding = NonNullable<Member['session']>
-export type TeamsSnapshot = { teams: Team[]; members: Member[]; assistant?: AssistantBinding }
+export type TeamsSnapshot = {
+  teams: Team[]
+  members: Member[]
+  /** 비서의 메인 대화. 아직 시작하지 않았으면 없다. */
+  assistant?: AssistantBinding
+  /** 비서의 설정. 이 값을 모르는 옛 서버는 보내지 않는다. */
+  assistantBot?: AssistantBot
+  /** 새 대화를 시작하기 전의 비서 대화들. 최근 것이 앞이다. */
+  assistantPast?: AssistantBinding[]
+}
 export type TeamServerMessage = { v: 1; type: 'teams.changed' } & TeamsSnapshot
 
 export type MemberStatus = 'need' | 'work' | 'done' | 'idle' | 'unknown'

@@ -113,6 +113,8 @@ export const SIZES = {
   'radius.card': 12,
   'size.avatar': 40,
   'size.icon': 24,
+  'size.list': 320,
+  'size.rail': 76,
   'size.row.bot': 84,
   'size.tabbar': 56,
   'size.touch': 48,

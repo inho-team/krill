@@ -1,0 +1,23 @@
+[package]
+name = "vengine-chart"
+version.workspace = true
+edition.workspace = true
+
+[features]
+footage = ["vengine-backdrop/footage"]
+
+[dependencies]
+vengine-backdrop = { path = "../vengine-backdrop" }
+vengine-image = { path = "../../vengine-image" }
+vengine-core = { path = "../../vengine-core" }
+vengine-text = { path = "../../vengine-text" }
+serde.workspace = true
+serde_json.workspace = true
+tiny-skia.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+hound.workspace = true
+
+[lints]
+workspace = true

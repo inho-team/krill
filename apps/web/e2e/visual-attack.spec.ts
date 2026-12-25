@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// 나쁜 코드가 든 그림이 krill과 바깥에 닿지 못하는지 본다. evil.test로 가는 요청은 여기서 받아 세고 내보내지 않는다.
+// 나쁜 코드가 든 그림이 Pitter와 바깥에 닿지 못하는지 본다. evil.test로 가는 요청은 여기서 받아 세고 내보내지 않는다.
 type Visual = { html: string; isolated?: boolean; links?: string[] }
 
 async function open(page: Page, visual: Visual) {

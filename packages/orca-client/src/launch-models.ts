@@ -68,12 +68,12 @@ export function modelMenu(
   const known = seed.models.some((m) => m.id === model)
   const options: LaunchModelMenu['options'] = []
   const available = catalog ? orca.agentPickerEntryOptions(entry, model, 'terminal') : declared.map((r) => r.option)
-  for (const option of available) {
+  const addOption = (option: (typeof available)[number]) => {
     const key = option.id
-    if (key !== 'effort' && key !== 'fastMode' && key !== 'thinking' && key !== 'serviceTier') continue
-    if (agent === 'codex' && key === 'fastMode') continue
-    if (!catalog && !known && option.category === 'mode') continue
-    if (!model && option.apply.composedIntoModel) continue
+    if (key !== 'effort' && key !== 'fastMode' && key !== 'thinking' && key !== 'serviceTier') return
+    if (agent === 'codex' && key === 'fastMode') return
+    if (!catalog && !known && option.category === 'mode') return
+    if (!model && option.apply.composedIntoModel) return
     const choices =
       option.kind.type === 'boolean'
         ? [
@@ -81,7 +81,7 @@ export function modelMenu(
             { value: 'false', label: 'Off' },
           ]
         : option.kind.choices.filter((c) => /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(c.value))
-    if (!choices.length) continue
+    if (!choices.length) return
     options.push({
       key,
       route: declared.find((r) => r.option.id === key)?.route ?? null,
@@ -89,6 +89,7 @@ export function modelMenu(
       current: values[key] ?? null,
     })
   }
+  available.forEach(addOption)
   return { source: catalog ? 'device' : 'builtin', models, options }
 }
 export function optionPatch(

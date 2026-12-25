@@ -1,17 +1,21 @@
+import { NewTabMenuLayout } from '@pitter/protocol'
+import { MenuEditor, visibleMenu } from './MenuEditor.js'
 import { useState } from 'react'
 import type { PitterStore, WorktreeRef, Tab } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
-import { CloseIcon, ExpandIcon, LayersIcon, PlusIcon } from '../theme/icons.js'
+import { ChevronDown, CloseIcon, ExpandIcon, LayersIcon, PlusIcon } from '../theme/icons.js'
 import './floating.css'
 
 type Space = WorktreeRef & { label: string }
 type Options = {
+  floatingTerminalNewTabMenuLayout: NewTabMenuLayout
   floatingTerminalEnabled: boolean
   floatingTerminalTriggerLocation: 'floating-button' | 'status-bar'
   floatingTerminalCwd: WorktreeRef | null
 }
 const storageKey = 'pitter.floating-workspace.v1'
 const defaults: Options = {
+  floatingTerminalNewTabMenuLayout: { order: [], hidden: [] },
   floatingTerminalEnabled: false,
   floatingTerminalTriggerLocation: 'floating-button',
   floatingTerminalCwd: null,
@@ -23,6 +27,9 @@ function load(): Options {
     const ref = raw.floatingTerminalCwd
     if (ref !== null && (typeof ref?.hostId !== 'string' || typeof ref.worktreeId !== 'string')) return defaults
     return {
+      floatingTerminalNewTabMenuLayout:
+        NewTabMenuLayout.safeParse(raw.floatingTerminalNewTabMenuLayout).data ??
+        defaults.floatingTerminalNewTabMenuLayout,
       floatingTerminalEnabled: raw.floatingTerminalEnabled,
       floatingTerminalTriggerLocation:
         raw.floatingTerminalTriggerLocation === 'status-bar' ? 'status-bar' : 'floating-button',
@@ -46,6 +53,7 @@ export function useFloatingWorkspace(
 ) {
   const { t } = useI18n()
   const [options, setOptions] = useState(load)
+  const [menu, setMenu] = useState(false)
   const [pending, setPending] = useState(false)
   const [panel, setPanel] = useState<{ id: string; behind: string | undefined }>()
   const [last, setLast] = useState<string>()
@@ -59,6 +67,21 @@ export function useFloatingWorkspace(
   const space = target && spaces.find((s) => sameRef(s, target))
   const shown = enabled && panel && active === panel.id ? panel : undefined
   if (panel && !shown) setPanel(undefined)
+  if (menu && !shown) setMenu(false)
+  async function openExtra(kind: 'browser' | 'logs') {
+    setPending(true)
+    try {
+      if (kind === 'browser') await store.openBrowser()
+      else store.openLog({ kind: 'app' }, t('logs.app'))
+      const current = store.get()
+      const tab = current.tabs.find((x) => x.id === current.activeTabId)
+      if (tab?.kind === (kind === 'browser' ? 'browser' : 'log')) show(tab.id)
+    } catch (e) {
+      store.notify(e)
+    } finally {
+      setPending(false)
+    }
+  }
   function update(change: Partial<Options>) {
     const next = { ...options, ...change }
     try {
@@ -75,7 +98,8 @@ export function useFloatingWorkspace(
     if (shown?.behind && tabs.some((tab) => tab.id === shown.behind)) store.activate(shown.behind)
   }
   function show(id: string) {
-    setPanel({ id, behind: shown ? shown.behind : active === id ? undefined : active })
+    const behind = shown ? shown.behind : active
+    setPanel({ id, behind: behind === id ? undefined : behind })
     setLast(id)
     store.activate(id)
   }
@@ -115,15 +139,81 @@ export function useFloatingWorkspace(
       <LayersIcon size={18} />
     </button>
   ) : null
+  const dockLabel = t(
+    tabs.find((tab) => tab.id === shown?.id)?.kind === 'terminal' ? 'settings.floatDock' : 'settings.floatDockTab',
+  )
+  const creationMenu = () => (
+    <>
+      <div
+        className="float-choices"
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) setMenu(false)
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && menu) {
+            e.stopPropagation()
+            setMenu(false)
+            e.currentTarget.querySelector('button')?.focus()
+          }
+        }}
+      >
+        <button
+          type="button"
+          disabled={pending}
+          aria-label={t('settings.floatingTerminalNewTabMenuLayout')}
+          aria-expanded={menu}
+          onClick={() => setMenu(!menu)}
+        >
+          <ChevronDown size={15} />
+        </button>
+        {menu && (
+          <div className="float-choices-list">
+            {visibleMenu(options.floatingTerminalNewTabMenuLayout, true).map((id) => {
+              if (id !== 'terminal' && id !== 'browser' && id !== 'logs') return null
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  disabled={id === 'browser' && !window.pitter?.browser}
+                  title={id === 'browser' && !window.pitter?.browser ? t('browser.desktopOnly') : undefined}
+                  onClick={() => {
+                    setMenu(false)
+                    if (id === 'terminal') void create()
+                    else void openExtra(id)
+                  }}
+                >
+                  {t(`menu.${id}`)}
+                </button>
+              )
+            })}
+            <button
+              type="button"
+              onClick={() => {
+                setMenu(false)
+                configure()
+              }}
+            >
+              {t('settings.editMenu')}
+            </button>
+          </div>
+        )}
+      </div>
+    </>
+  )
   const header = shown ? (
     <div className="float-header">
       <LayersIcon size={16} />
       <select aria-label={t('settings.floatTabs')} value={shown.id} onChange={(e) => show(e.target.value)}>
         {tabs.map(
           (tab, i) =>
-            tab.kind === 'terminal' && (
+            (tab.kind === 'terminal' || tab.kind === 'browser' || tab.kind === 'log') && (
               <option key={tab.id} value={tab.id}>
-                {i + 1} · {tab.panes[0]?.title}
+                {i + 1} ·{' '}
+                {tab.kind === 'terminal'
+                  ? tab.panes[0]?.title
+                  : tab.kind === 'log'
+                    ? t('menu.logs') + ' · ' + tab.title
+                    : tab.title || t('menu.browser')}
               </option>
             ),
         )}
@@ -136,7 +226,8 @@ export function useFloatingWorkspace(
       >
         <PlusIcon size={16} />
       </button>
-      <button onClick={() => setPanel(undefined)} title={t('settings.floatDock')} aria-label={t('settings.floatDock')}>
+      {creationMenu()}
+      <button onClick={() => setPanel(undefined)} title={dockLabel} aria-label={dockLabel}>
         <ExpandIcon size={16} />
       </button>
       <button onClick={hide} title={t('settings.floatHide')} aria-label={t('settings.floatHide')}>
@@ -144,61 +235,69 @@ export function useFloatingWorkspace(
       </button>
     </div>
   ) : null
+  const floatingOptions = () => (
+    <>
+      <label>
+        <span>
+          {t('settings.floatEnable')}
+          <small>{t('settings.floatInfo')}</small>
+        </span>
+        <input
+          aria-label={t('settings.floatEnable')}
+          type="checkbox"
+          checked={enabled}
+          onChange={(e) => update({ floatingTerminalEnabled: e.target.checked })}
+        />
+      </label>
+      <label>
+        <span>{t('settings.floatPosition')}</span>
+        <select
+          value={position}
+          onChange={(e) =>
+            update({
+              floatingTerminalTriggerLocation: e.target.value === 'status-bar' ? 'status-bar' : 'floating-button',
+            })
+          }
+        >
+          <option value="floating-button">{t('settings.floatCorner')}</option>
+          <option value="status-bar">{t('settings.floatStatus')}</option>
+        </select>
+      </label>
+      <label>
+        <span>{t('settings.floatStart')}</span>
+        <select
+          value={folder ? spaces.findIndex((s) => sameRef(s, folder)) : 'current'}
+          onChange={(e) => {
+            const item = spaces[Number(e.target.value)]
+            update({ floatingTerminalCwd: item ? { hostId: item.hostId, worktreeId: item.worktreeId } : null })
+          }}
+        >
+          <option value="current">{t('settings.floatCurrent')}</option>
+          {folder && !space && (
+            <option disabled value="-1">
+              {t('settings.hostOffline')}
+            </option>
+          )}
+          {spaces.map((s, i) => (
+            <option key={i} value={i}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    </>
+  )
   const settings = (
     <section className="prefs-group">
       <div className="prefs-title">
         <h3 className="settings-caption">{t('settings.floating')}</h3>
       </div>
-      <div className="prefs-list">
-        <label>
-          <span>
-            {t('settings.floatEnable')}
-            <small>{t('settings.floatInfo')}</small>
-          </span>
-          <input
-            aria-label={t('settings.floatEnable')}
-            type="checkbox"
-            checked={enabled}
-            onChange={(e) => update({ floatingTerminalEnabled: e.target.checked })}
-          />
-        </label>
-        <label>
-          <span>{t('settings.floatPosition')}</span>
-          <select
-            value={position}
-            onChange={(e) =>
-              update({
-                floatingTerminalTriggerLocation: e.target.value === 'status-bar' ? 'status-bar' : 'floating-button',
-              })
-            }
-          >
-            <option value="floating-button">{t('settings.floatCorner')}</option>
-            <option value="status-bar">{t('settings.floatStatus')}</option>
-          </select>
-        </label>
-        <label>
-          <span>{t('settings.floatStart')}</span>
-          <select
-            value={folder ? spaces.findIndex((s) => sameRef(s, folder)) : 'current'}
-            onChange={(e) => {
-              const item = spaces[Number(e.target.value)]
-              update({ floatingTerminalCwd: item ? { hostId: item.hostId, worktreeId: item.worktreeId } : null })
-            }}
-          >
-            <option value="current">{t('settings.floatCurrent')}</option>
-            {folder && !space && (
-              <option disabled value="-1">
-                {t('settings.hostOffline')}
-              </option>
-            )}
-            {spaces.map((s, i) => (
-              <option key={i} value={i}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <div className="prefs-list">{floatingOptions()}</div>
+      <MenuEditor
+        floating
+        layout={options.floatingTerminalNewTabMenuLayout}
+        save={(floatingTerminalNewTabMenuLayout) => update({ floatingTerminalNewTabMenuLayout })}
+      />
       {!space && <p role="status">{t('settings.floatMissing')}</p>}
       {error && <p role="alert">{t('settings.floatError')}</p>}
     </section>

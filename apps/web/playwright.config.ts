@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test'
 import { E2E_PORT, E2E_SCRATCH } from './e2e/real-env.js'
 
 // 화면 시험. 기본은 가짜 API(?mock=1)로 띄운 Vite 개발 서버를 1440×900에서 연다.
-// PITTER_E2E_HOST가 있으면 실제 krill 서버(적합성 시험 기기의 orca)도 띄워 터미널 시험을 돌린다.
+// PITTER_E2E_HOST가 있으면 실제 Pitter 서버(적합성 시험 기기의 orca)도 띄워 터미널 시험을 돌린다.
 const real = process.env.PITTER_E2E_HOST
 // 다른 워크트리도 시험 중이면 PITTER_E2E_PORT로 개발 서버까지 나눈다. 남의 서버를 다시 쓰면 남의 코드를 시험하게 된다.
 const own = process.env.PITTER_E2E_PORT !== undefined
@@ -14,8 +14,12 @@ export default defineConfig({
   use: { baseURL: devUrl, viewport: { width: 1440, height: 900 } },
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },
-    // 채팅 그림과 원격 관리는 폰과 맥의 Safari에서도 같은지 본다.
-    { name: 'webkit', use: { browserName: 'webkit' }, testMatch: /(visual-.*|admin-mock)\.spec\.ts/ },
+    // 채팅, 터미널 전환과 원격 관리도 WebKit에서 확인한다.
+    {
+      name: 'webkit',
+      use: { browserName: 'webkit' },
+      testMatch: /(visual-.*|admin-mock|agent-empty|agent-mock|terminal-chat-mock)\.spec\.ts/,
+    },
   ],
   webServer: [
     { command: `pnpm dev --port ${devPort}`, url: devUrl, reuseExistingServer: !own, timeout: 60_000 },

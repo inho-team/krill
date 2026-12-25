@@ -1,11 +1,15 @@
 import {
   FOLLOWUP_LIMIT,
+  RUNNABLE,
+  connectSteps,
+  labelEdge,
+  newNode,
+  removeStep,
   unrunnable,
   type Member,
   type NodeKind,
   type Team,
   type Workflow,
-  type WorkflowEdge,
   type WorkflowInput,
   type WorkflowNode,
   type WorkflowRun,
@@ -16,7 +20,6 @@ import type { MessageKey } from '../i18n/en.js'
 import { useI18n } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
 import { Canvas, type Selection } from './Canvas.js'
-import { RUNNABLE, newNode, outcomes } from './kinds.js'
 import { Palette } from './Palette.js'
 import { Properties } from './Properties.js'
 import { RunsBar } from './RunsBar.js'
@@ -102,21 +105,10 @@ export function WorkflowEditor(p: Props) {
     setSelection({ node: n.id })
   }
   const connect = (from: string, to: string) => {
-    if (from === to || cur.edges.some((e) => e.from === from && e.to === to)) return
-    const src = cur.nodes.find((n) => n.id === from)
-    const used = new Set(cur.edges.filter((e) => e.from === from).map((e) => e.label))
-    const label = src ? outcomes(src).find((o) => !used.has(o)) : undefined
-    let i = cur.edges.length + 1
-    while (cur.edges.some((e) => e.id === `e${i}`)) i++
-    const edge: WorkflowEdge = { id: `e${i}`, from, to, ...(label ? { label } : {}) }
-    edit((d) => ({ ...d, edges: [...d.edges, edge] }))
+    if (connectSteps(cur, from, to) !== cur) edit((d) => connectSteps(d, from, to))
   }
   const removeNode = (id: string) => {
-    edit((d) => ({
-      ...d,
-      nodes: d.nodes.filter((n) => n.id !== id),
-      edges: d.edges.filter((e) => e.from !== id && e.to !== id),
-    }))
+    edit((d) => removeStep(d, id))
     setSelection(null)
   }
   const removeEdge = (id: string) => {
@@ -528,16 +520,7 @@ export function WorkflowEditor(p: Props) {
             onPatch={(patch) => patchNode(node.id, patch)}
             onConfig={(config) => patchNode(node.id, { config })}
             onConnect={(to) => connect(node.id, to)}
-            onEdgeLabel={(id, label) =>
-              edit((d) => ({
-                ...d,
-                edges: d.edges.map((e) => {
-                  if (e.id !== id) return e
-                  const { label: _old, ...rest } = e
-                  return label ? { ...rest, label } : rest
-                }),
-              }))
-            }
+            onEdgeLabel={(id, label) => edit((d) => labelEdge(d, id, label))}
             onRemoveEdge={removeEdge}
             onDelete={() => removeNode(node.id)}
           />

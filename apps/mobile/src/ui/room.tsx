@@ -1,10 +1,10 @@
-import type { ChannelRun } from '@pitter/protocol'
+import { callTargets, type ChannelRun } from '@pitter/protocol'
 import { router } from 'expo-router'
 import { memo, useRef, useState } from 'react'
 import { FlatList, Pressable, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { RequestFailed } from '../connection/api'
-import { useConnection } from '../connection/provider'
+import { useConnection, useRooms } from '../connection/provider'
 import { t } from '../i18n'
 import { places } from '../state/delegate'
 import { useDraft } from '../state/device-drafts'
@@ -14,8 +14,10 @@ import type { SpaceRef } from '../state/views'
 import { Mark } from './field'
 import { Markdown } from './markdown'
 import { Button, clock, Face, Note, openSession, StatusLabel } from './parts'
+import { useSuggest } from './suggest'
 import { Text, useColors } from './theme'
 import { SIZES } from './tokens'
+import { runHref } from './workflow'
 
 const EDGE = SIZES['space.4']
 
@@ -141,6 +143,9 @@ function Run({ line }: { line: RunLine }) {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SIZES['space.3'] }}>
         <StatusLabel status={line.status} text={text} />
         {line.session && !run.choices && <Link label={t('room.session')} onPress={() => openSession(line.session!)} />}
+        {run.flow && run.state === 'waiting' && (
+          <Link label={t('room.decide')} onPress={() => router.push(runHref(run.flow!.runId))} />
+        )}
       </View>
       {!!run.reason && (
         <Text kind="support" color="muted" selectable>
@@ -276,7 +281,10 @@ function Choices({ run }: { run: ChannelRun }) {
 export function RoomComposer({ roomId, name, thread }: { roomId: string; name: string; thread: string | undefined }) {
   const colors = useColors()
   const insets = useSafeAreaInsets()
-  const { rooms, phase } = useConnection()
+  const { rooms, lists, phase } = useConnection()
+  const joined = useRooms()
+    .data.rooms.find((r) => r.id === roomId)
+    ?.participants.map((p) => p.memberId)
   const [text, setText] = useDraft(`room/${roomId}/${thread ?? ''}`)
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<string>()
@@ -285,6 +293,27 @@ export function RoomComposer({ roomId, name, thread }: { roomId: string; name: s
   // 보내는 사이에 더 쓴 글을 알기 위해 마지막으로 쓴 글을 따로 둔다.
   const latest = useRef(text)
   const ready = phase.kind === 'connected'
+  const write = (next: string) => {
+    // 글을 고치면 다른 말이다.
+    if (problem) setId(newId())
+    setProblem(undefined)
+    latest.current = next
+    setText(next)
+  }
+  const { teams = [], members = [] } = lists.teams ?? {}
+  const suggest = useSuggest({
+    text,
+    onText: write,
+    people: [
+      { kind: 'team', id: 'all', name: t('suggest.everyone'), detail: t('suggest.everyoneHelp') },
+      ...callTargets({
+        teams: teams.filter((x) => x.memberIds.some((m) => joined?.includes(m))),
+        members: members.filter((m) => joined?.includes(m.id)),
+      }),
+    ],
+    disabled: !ready,
+    load: { from: 'channel', read: () => rooms.skills() },
+  })
   const hint = thread ? t('room.reply') : t('room.placeholder', { name })
   const send = () => {
     const said = text.trim()
@@ -328,6 +357,7 @@ export function RoomComposer({ roomId, name, thread }: { roomId: string; name: s
             {t('room.offline')}
           </Text>
         )}
+        {suggest.list}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: SIZES['space.2'] }}>
           <TextInput
             accessibilityLabel={hint}
@@ -336,13 +366,8 @@ export function RoomComposer({ roomId, name, thread }: { roomId: string; name: s
             multiline
             value={text}
             // 보내는 동안에도 칸을 잠그지 않는다. 잠그면 자판이 내려가 이어서 쓰기 어렵다.
-            onChangeText={(next) => {
-              // 글을 고치면 다른 말이다.
-              if (problem) setId(newId())
-              setProblem(undefined)
-              latest.current = next
-              setText(next)
-            }}
+            onChangeText={write}
+            {...suggest.input}
             style={{
               flex: 1,
               minHeight: SIZES['size.touch'],

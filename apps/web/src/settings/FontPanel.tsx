@@ -2,6 +2,8 @@ import { DEFAULT_SETTINGS, PREFERENCE_OPTIONS } from '@pitter/protocol'
 import { useI18n } from '../i18n/index.js'
 import { usePitterSettings } from './SettingsProvider.js'
 import { FONTS, terminalFontOf, chatFontOf } from './appearance.js'
+import { useMobileLayout } from '../mobile/layout.js'
+import { terminalOptions } from '../terminal/pane-preferences.js'
 import { fontKeys, pickFonts } from './device-fonts.js'
 
 const options = {
@@ -21,7 +23,17 @@ const sections = [
       'nativeChatLineHeight',
     ],
   ],
-  ['terminal', ['terminalFont', 'terminalSize', 'terminalFontWeight', 'terminalFontWeightBold', 'terminalLineHeight']],
+  [
+    'terminal',
+    [
+      'terminalFont',
+      'terminalSize',
+      'terminalFontWeight',
+      'terminalFontWeightBold',
+      'terminalLineHeight',
+      'terminalLigatures',
+    ],
+  ],
   [
     'editor',
     [
@@ -35,16 +47,14 @@ const sections = [
   ],
 ] as const
 export function FontPanel() {
-  const { settings: s, loaded, patch, localFonts, setLocalFonts } = usePitterSettings()
+  const { settings: s, light, loaded, patch, localFonts, setLocalFonts } = usePitterSettings()
   const { t } = useI18n()
   const term = terminalFontOf(s)
+  const shown = terminalOptions(s, useMobileLayout(), light)
   const previews = {
     interface: { fontSize: s.appFontSize },
-    conversation: {
-      ...chatFontOf(s),
-      lineHeight: s.nativeChatLineHeight,
-    },
-    terminal: { ...term, fontWeight: s.terminalFontWeight, lineHeight: s.terminalLineHeight },
+    conversation: chatFontOf(s),
+    terminal: { ...term, fontWeight: shown.fontWeight, lineHeight: shown.lineHeight },
     editor: {
       fontFamily:
         s.editorFontFamily === 'terminal'
@@ -130,13 +140,15 @@ export function FontPanel() {
                     >
                       {choices.map((value) => (
                         <option key={String(value)} value={String(value)}>
-                          {value === 'default' || value === 'terminal' || value === 'native' || value === 'grayscale'
-                            ? t(`settings.${value}`)
-                            : k === 'terminalFont'
-                              ? FONTS.find((f) => f.font === value)?.label
-                              : k.endsWith('Size')
-                                ? value + ' px'
-                                : String(value)}
+                          {value === 'auto' || value === 'on' || value === 'off'
+                            ? t(`settings.render.${value}`)
+                            : value === 'default' || value === 'terminal' || value === 'native' || value === 'grayscale'
+                              ? t(`settings.${value}`)
+                              : k === 'terminalFont'
+                                ? FONTS.find((f) => f.font === value)?.label
+                                : k.endsWith('Size')
+                                  ? value + ' px'
+                                  : String(value)}
                         </option>
                       ))}
                     </select>

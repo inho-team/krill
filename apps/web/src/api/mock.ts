@@ -1,10 +1,14 @@
+import { mockHistory } from './mock-history.js'
+import { mockMcp } from './mock-mcp.js'
 import type { VisibilityFields } from '@pitter/protocol'
 import { isLaunchAction } from '@pitter/protocol'
-import { applyChannelAction, emptyChannels } from '@pitter/protocol'
+import { applyChannelAction, DEFAULT_ASSISTANT, emptyChannels } from '@pitter/protocol'
 import { mockSchedule, mockCalendar } from './mock-schedule.js'
 import type {
+  SshDetail,
   ToolData,
   ToolPage,
+  ToolChange,
   QuickLibrary,
   CleanupRules,
   LaunchState,
@@ -37,6 +41,8 @@ import { createMockGit } from './mock-git.js'
 import { createMockReview } from './mock-review.js'
 import { createMockWorktrees } from './mock-worktrees.js'
 import { createMockSpeech } from './mock-speech.js'
+import { mockScenes } from './mock-scenes.js'
+import { createMockVideo } from './mock-video.js'
 import {
   DEFAULT_PERSONALITY,
   DEFAULT_SETTINGS,
@@ -45,7 +51,7 @@ import {
   workflowTemplate,
   type HostUsage,
   type TerminalShellInfo,
-  type WindowsShell,
+  type ShellChoice,
   type HostPreferenceState,
   type PitterSettings,
   type Member,
@@ -100,7 +106,15 @@ import { mockLogs } from './mock-logs.js'
 import { mockMachine } from './mock-machine.js'
 // 화면 확인용 가짜 서버(?mock=1). 시안 비교 캡처에 쓰는 예시 데이터.
 const hosts: HostSummary[] = [
-  { id: 'mac', name: 'MacBook', isLocal: true, state: 'connected', appVersion: '1.4.310', verified: true },
+  {
+    id: 'mac',
+    name: 'MacBook',
+    isLocal: true,
+    state: 'connected',
+    terminalLaunch: 'draft-and-submit',
+    appVersion: '1.4.310',
+    verified: true,
+  },
   {
     id: 'mini',
     name: 'Mac mini',
@@ -132,6 +146,7 @@ const trees: Record<string, TreeRepo[]> = {
       worktrees: [
         {
           id: 'k-main',
+          rootPath: '/project',
           branch: 'main',
           isMain: true,
           displayName: 'main',
@@ -419,7 +434,13 @@ const MOCK_VAPID = 'B' + 'A'.repeat(86)
 const MOCK_PIN = '123456'
 
 export function createMockClient(device = false, chat?: MockChat): PitterClient {
+  const sshDetails = new Map<string, Map<string, SshDetail>>()
   const catalogs = new Map<string, Record<ToolPage, ToolData>>()
+  const reviews = new Map<
+    string,
+    { token: string; name: string; catalog: boolean; ref?: string | undefined; dev?: boolean }
+  >()
+  const devPaths = new Map<string, string>()
   function catalog(id: string) {
     if (!catalogs.has(id))
       catalogs.set(id, {
@@ -481,7 +502,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           items: [
             { id: 'ios', name: 'simctl', state: 'ready' },
             { id: 'serve', name: 'serve-sim', state: 'ready' },
-            { id: 'android', name: 'Android SDK', state: 'missing' },
+            { id: 'android', name: 'Android SDK', state: id === 'mac' ? 'ready' : 'missing' },
           ],
         },
         integrations: {
@@ -504,7 +525,34 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         links: { page: 'links', items: [{ name: 'Review bot', id: 'bot', createdAt: '2026-11-10T03:00:00Z' }] },
         plugins: {
           page: 'plugins',
-          items: [{ id: 'one', name: 'Markdown', publisher: 'Demo', version: '1.0', status: 'running', locked: false }],
+          enabled: true,
+          catalogs: [
+            {
+              id: 'official',
+              name: 'Orca',
+              url: 'https://github.com/example/catalog.git',
+              ref: 'main',
+              official: true,
+              stale: false,
+            },
+          ],
+          items: [
+            {
+              id: 'demo.markdown',
+              name: 'Markdown',
+              publisher: 'Demo',
+              version: '1.0',
+              status: 'running',
+              locked: false,
+              reviewable: false,
+              rights: ['workspace.read'],
+              source: 'git',
+              execution: 'trusted-worker',
+              updatable: true,
+              removable: true,
+              restartable: true,
+            },
+          ],
         },
         profiles: { page: 'profiles', items: [{ id: 'default', name: 'Default', scope: 'default', managed: false }] },
         mcp: {
@@ -512,7 +560,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           allowed: ['codex', 'claude'],
           items: [
             {
-              id: 'demo',
+              id: 'demo-docs',
               name: 'Documentation',
               scope: {
                 later: true,
@@ -534,6 +582,12 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           items: [
             {
               id: 'job',
+              timing: {
+                name: 'Review',
+                timezone: 'Asia/Seoul',
+                rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+                missedRunGraceMinutes: 720,
+              },
               name: 'Review',
               enabled: true,
               nextRunAt: Date.now() + 3600000,
@@ -570,6 +624,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     )
   }
   const rulesByHost = new Map<string, CleanupRules>()
+  const legacyModes = new Map<string, import('@pitter/protocol').PermissionMode>()
   const defaults = new Map<string, LaunchPermission>()
   const detailsByAgent = new Map<string, LaunchDetails>()
   let version = 0
@@ -722,6 +777,9 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     return (
       projectMap.get(host) ?? {
         id: 'demo',
+        groupId: 'apps',
+        groupName: 'Studio / Apps',
+        order: 2,
         formatterAvailable: true,
         git: true,
         cleanup: null,
@@ -746,20 +804,39 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       }
     )
   }
+  let waitingPane: string | undefined
+  const launched = new Map<string, string>()
+  const started = new Map<string, { text: string; model?: string; effort?: string }>()
+  const quickByHost = new Map<string, import('@pitter/protocol').SavedQuickCommand[]>()
   const listeners = new Set<(m: ServerMessage) => void>()
   let pageCounter = 0
   let n = 10
+  const watches = new Map<string, ReturnType<typeof setTimeout>>()
+  const terminalOptions = new Map<string, { model: string; effort: string }>()
+  const heldNames = new Map<string, string>()
+  const publishedAt = new Map<string, number>()
+  const stopped = new Set<string>()
+  const terminalChats = new Map<string, AgentItem[]>()
   let queue = chat?.queue
-  const shells = new Map<string, WindowsShell | null>()
+  const shells = new Map<string, ShellChoice>()
   function shellInfo(id: string): TerminalShellInfo {
     return id === 'win'
       ? {
           provider: 'daemon',
           windows: true,
-          shell: shells.get(id) ?? null,
+          supportsWslDistro: true,
+          ...(shells.get(id) ?? { shell: null }),
           choices: ['powershell.exe', 'pwsh.exe', 'cmd.exe', 'git-bash', 'wsl.exe'],
         }
-      : { provider: 'orca', windows: false, shell: null, choices: [] }
+      : id === 'mac'
+        ? {
+            provider: 'daemon',
+            windows: false,
+            choices: [],
+            posixShells: ['/bin/zsh', '/bin/bash', '/opt/homebrew/bin/fish'],
+            ...(shells.get(id) ?? { shell: null }),
+          }
+        : { provider: 'orca', windows: false, shell: null, choices: [] }
   }
   const hostPrefs = new Map<string, HostPreferenceState>()
   function preferences(id: string): HostPreferenceState {
@@ -768,7 +845,6 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     const values: HostPreferenceState['values'] = {
       autoName: id === 'mac',
       agentSurface: 'chat',
-      queueMessages: true,
       inheritShell: true,
       shellNames: [],
       showCiResults: true,
@@ -782,6 +858,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       compactCards: false,
       cardDetails: true,
       refreshBase: false,
+      reviewBots: [],
       refreshReviews: 'default',
       defaultTasks: 'github',
       visibleProviders: ['github', 'gitlab', 'linear', 'jira'],
@@ -793,6 +870,8 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       deleteChats: false,
       deleteTranscripts: false,
       googleSignIn: 'auto',
+      minimaxGroup: '',
+      minimaxModels: 'general',
       minimaxRegion: 'overseas',
       zcodeSite: 'zai',
       taskView: 'issues',
@@ -816,6 +895,13 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
   }
   let settings: PitterSettings = DEFAULT_SETTINGS
   let teams = mockTeams()
+  if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('soloChat'))
+    teams.members = teams.members.map((m) => {
+      if (m.id !== 'm1') return m
+      const copy = { ...m }
+      delete copy.session
+      return copy
+    })
   let channels = emptyChannels()
   applyChannelAction(
     channels,
@@ -858,8 +944,11 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     restoreMinutes: 5,
   }
   let cloudflare: CloudflareStatus = { enabled: false, tokenSet: false, state: 'off' }
-  let devices: DeviceSummary[] = [{ id: 'd1', name: 'iPhone', createdAt: 1, lastSeenAt: 1 }]
+  let devices: DeviceSummary[] = [
+    { id: 'd1', name: 'iPhone', createdAt: Date.now() - 86400000, lastSeenAt: Date.now() - 60000 },
+  ]
   const emit = (m: ServerMessage) => setTimeout(() => listeners.forEach((l) => l(m)), 0)
+  const scenes = mockScenes(emit)
   let pushOn = false
   let adminLock: AdminLockStatus = { pinSet: true, devices: [] }
   let triesLeft = 5
@@ -872,7 +961,10 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       if (device && !gate.token()) throw new ApiFailure({ code: 'locked', message: '잠겼다.' })
       return run()
     })
-  const files = createMockGit()
+  const files = createMockGit(
+    typeof location !== 'undefined' && new URLSearchParams(location.search).has('legacyDiff'),
+    !!chat?.cwd,
+  )
   // 시험용 TOML 포맷터. 입력한 명령은 실행하지 않는다.
   files.files.format = async (host, { path, content }) => {
     const config = sampleProject(host).values.editorFormatter
@@ -885,8 +977,29 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     devices: createMockDevices(),
     screen: createMockScreen(),
     visual: async (_h, _s, file) => mockVisual(file),
+    linkPreview: async (host, url) => {
+      window.dispatchEvent(new CustomEvent('pitter-mock-preview', { detail: { host, url } }))
+      return url === 'https://example.com/report'
+        ? {
+            url,
+            title: '지역별 결과 보고서',
+            description: '지역별 지표와 지난주 대비 변화를 확인합니다.',
+            siteName: 'Example',
+            imageDataUrl: null,
+            faviconDataUrl: null,
+          }
+        : null
+    },
+    terminalImage: async (_host, key, index) => (key.startsWith('mock-image-') ? mockImage(index) : { ok: false }),
     chatImage: async (_h, _s, _item, index) => mockImage(index),
-    holdFile: async () => ({ id: crypto.randomUUID() }),
+    holdFile: async (file) => {
+      const id = crypto.randomUUID()
+      heldNames.set(id, file.name)
+      return { id }
+    },
+    terminalFile: async (_h, _w, file) => ({ path: `/tmp/pitter/${file.name}` }),
+    terminalRunning: async () => ({ state: 'running', program: 'node' }),
+    renameTerminal: async () => undefined,
     speech: createMockSpeech(),
     worktrees: createMockWorktrees(
       trees,
@@ -902,9 +1015,286 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         return shellInfo(id)
       },
       host: async (id) => preferences(id),
+      history: mockHistory(),
       tools: async (id, page) => structuredClone(catalog(id)[page]),
       changeTool: async (id, e) => {
         const all = catalog(id)
+        if (e.kind === 'mcpManage') {
+          if (all.mcp.page !== 'mcp') throw new Error('page')
+          return structuredClone(mockMcp(all.mcp, e.action))
+        }
+        if (sshEdit(e)) {
+          const changeSsh = (): ToolData => {
+            const page = all.ssh
+            if (page.page !== 'ssh') throw new Error('page')
+            if (!sshDetails.has(id))
+              sshDetails.set(
+                id,
+                new Map([
+                  [
+                    'host',
+                    {
+                      id: 'host',
+                      generation: 1,
+                      revision: '1'.repeat(64),
+                      imported: true,
+                      hasProxy: true,
+                      target: {
+                        label: 'Development',
+                        host: 'dev.example.test',
+                        username: 'dev',
+                        port: 22,
+                        identityFile: '~/.ssh/id_ed25519',
+                        allowRemoteCliControl: true,
+                      },
+                    },
+                  ],
+                ]),
+              )
+            const details = sshDetails.get(id)!
+            const key = e.kind === 'sshAdd' ? crypto.randomUUID() : e.id
+            const item = page.items.find((i) => i.id === key)
+            const detail = details.get(key)
+            if (e.kind === 'sshState')
+              return structuredClone({
+                ...page,
+                diagnostics: {
+                  id: key,
+                  status: item?.connected ? ('connected' as const) : ('disconnected' as const),
+                  platform: 'linux' as const,
+                  attempt: 0,
+                  folderDownload: true,
+                },
+              })
+            if (e.kind === 'sshInspect' && detail) return structuredClone({ ...page, detail })
+            const updateTarget = (): ToolData => {
+              if (e.kind === 'connect' && item) item.connected = true
+              if ((e.kind === 'sshRemove' || e.kind === 'sshUpdate') && detail?.revision !== e.revision)
+                throw new Error('stale')
+              if (e.kind === 'sshRemove') {
+                page.items = page.items.filter((i) => i.id !== key)
+                details.delete(key)
+              }
+              if (e.kind === 'sshAdd' || e.kind === 'sshUpdate') {
+                const { proxyCommand, ...target } = e.target
+                details.set(key, {
+                  id: key,
+                  target,
+                  revision: crypto.randomUUID().replaceAll('-', '').repeat(2),
+                  imported: false,
+                  generation: 1,
+                  hasProxy: !!proxyCommand || (e.kind === 'sshUpdate' && !e.clearProxy && !!detail?.hasProxy),
+                })
+                if (item) item.name = target.label
+                else page.items.push({ id: key, name: target.label, generation: 1, connected: false })
+              }
+              return structuredClone(page)
+            }
+            return updateTarget()
+          }
+          return changeSsh()
+        }
+        if (scheduleEdit(e)) {
+          const changeSchedule = (): ToolData => {
+            const page = all.automations
+            if (page.page !== 'automations') throw new Error('page')
+            if (e.kind === 'scheduleNew')
+              return structuredClone({
+                ...page,
+                options: {
+                  truncated: false,
+                  projects: [{ id: 'demo', name: 'Demo', folder: false, workspaces: [{ id: 'main', name: 'main' }] }],
+                  agents: [
+                    { id: 'codex', name: 'Codex' },
+                    { id: 'claude', name: 'Claude' },
+                  ],
+                },
+              })
+            if (e.kind === 'scheduleCreate') {
+              const { name, timezone, agentId, enabled, rrule, missedRunGraceMinutes } = e.draft
+              page.items.push({
+                name,
+                timezone,
+                agentId,
+                enabled,
+                id: e.creationKey,
+                updatedAt: Date.now(),
+                nextRunAt: null,
+                locked: false,
+                timing: { name, timezone, rrule, missedRunGraceMinutes },
+              })
+            } else {
+              const item = page.items.find((i) => i.id === e.id)
+              if (!item || item.updatedAt !== e.updatedAt) throw new Error('stale')
+              if (e.kind === 'scheduleRuns')
+                return structuredClone({
+                  ...page,
+                  history: {
+                    id: e.id,
+                    runs: [
+                      {
+                        id: 'run1',
+                        automationId: e.id,
+                        scheduledFor: Date.now() - 3600000,
+                        status: 'completed' as const,
+                        trigger: 'scheduled' as const,
+                        workspaceDisplayName: 'Review',
+                      },
+                    ],
+                  },
+                })
+              if (e.kind === 'schedule') item.enabled = e.enabled
+              if (e.kind === 'scheduleUpdate')
+                Object.assign(item, { timing: e.timing, name: e.timing.name, timezone: e.timing.timezone })
+              if (e.kind === 'scheduleDelete') page.items = page.items.filter((i) => i.id !== e.id)
+              item.updatedAt++
+            }
+            return structuredClone(page)
+          }
+          return changeSchedule()
+        }
+        if (pluginEdit(e)) {
+          const changePlugin = (): ToolData => {
+            const p = all.plugins
+            if (p.page !== 'plugins') throw new Error('page')
+            const pending = reviews.get(id)
+            reviews.delete(id)
+            if (e.kind === 'pluginDev') {
+              const develop = (): ToolData => {
+                const name = 'demo.development'
+                const item = p.items.find((i) => i.id === name)
+                if (e.action === 'unload') {
+                  if (devPaths.get(id) !== e.path) throw new Error('folder')
+                  devPaths.delete(id)
+                  p.items = p.items.filter((i) => i !== item)
+                } else {
+                  devPaths.set(id, e.path)
+                  if (item) item.changes = (item.changes ?? 0) + 1
+                  else
+                    p.items.push({
+                      id: name,
+                      name,
+                      publisher: 'Demo',
+                      version: '1',
+                      status: 'disabled',
+                      locked: true,
+                      reviewable: false,
+                      rights: ['workspace.read'],
+                      removable: false,
+                      updatable: false,
+                      restartable: false,
+                      development: true,
+                      unloadable: true,
+                      changes: 0,
+                    })
+                  const token = crypto.randomUUID()
+                  reviews.set(id, { token, name, catalog: false, dev: true })
+                  return structuredClone({
+                    ...p,
+                    review: {
+                      token,
+                      title: name,
+                      why: 'trusted-worker',
+                      details: [e.path, 'workspace.read'],
+                      stale: false,
+                      development: true,
+                    },
+                  })
+                }
+                return structuredClone(p)
+              }
+              return develop()
+            }
+            if (e.kind === 'pluginSystem') p.enabled = e.enabled
+            if (e.kind === 'pluginInstall' || e.kind === 'pluginCatalogAdd') {
+              const reviewInstall = (): ToolData => {
+                if (e.kind === 'pluginCatalogAdd') {
+                  const existing = p.catalogs.find((c) => c.url === e.input && c.ref === (e.ref ?? 'main'))
+                  if (existing) {
+                    existing.stale = false
+                    existing.fetchedAt = Date.now()
+                    return structuredClone(p)
+                  }
+                }
+                const catalog = e.kind === 'pluginCatalogAdd'
+                const name =
+                  e.kind === 'pluginCatalogAdd'
+                    ? e.input
+                    : e.source.kind === 'catalog'
+                      ? e.source.pluginKey
+                      : e.source.kind === 'git'
+                        ? e.source.input
+                        : e.source.path
+                const token = crypto.randomUUID()
+                const ref = e.kind === 'pluginCatalogAdd' ? e.ref : undefined
+                reviews.set(id, { token, name, catalog, ref })
+                return structuredClone({
+                  ...p,
+                  review: {
+                    token,
+                    title: name,
+                    why: catalog ? 'Catalog' : 'trusted-worker',
+                    details: catalog ? ['Git · ' + (ref ?? 'main')] : ['workspace.read', 'commands · Preview'],
+                    stale: false,
+                  },
+                })
+              }
+              return reviewInstall()
+            }
+            if (e.kind === 'pluginApprove') {
+              if (!pending || pending.token !== e.token) throw new Error('token')
+              const name = pending.name
+              if (pending.dev) {
+                const item = p.items.find((i) => i.id === name)!
+                item.locked = false
+                item.status = 'running'
+                return structuredClone(p)
+              }
+              if (pending.catalog)
+                p.catalogs.push({
+                  id: name,
+                  name,
+                  url: name,
+                  ref: pending.ref ?? 'main',
+                  official: false,
+                  stale: false,
+                })
+              else
+                p.items.push({
+                  id: name,
+                  name,
+                  publisher: 'Demo',
+                  version: '1.0',
+                  status: 'running',
+                  locked: false,
+                  reviewable: false,
+                  rights: ['workspace.read'],
+                  removable: true,
+                  updatable: true,
+                  restartable: true,
+                })
+            }
+            const managePlugin = (): ToolData => {
+              if (e.kind === 'pluginCatalogRemove') p.catalogs = p.catalogs.filter((c) => c.id !== e.id)
+              if (e.kind === 'plugin' || e.kind === 'pluginAction') {
+                const item = p.items.find((i) => i.id === e.id)!
+                if (e.kind === 'plugin') item.status = e.enabled ? 'running' : 'disabled'
+                else if (e.action === 'unload' && item.unloadable) {
+                  devPaths.delete(id)
+                  p.items = p.items.filter((i) => i !== item)
+                } else if (e.action === 'remove') p.items = p.items.filter((i) => i !== item)
+                else if (e.action === 'update') {
+                  item.version = '2.0'
+                  return structuredClone({ ...p, result: 'updated' as const })
+                } else if (e.action === 'logs')
+                  return structuredClone({ ...p, logs: { name: item.name, lines: ['info · Running'] } })
+              }
+              return structuredClone(p)
+            }
+            return managePlugin()
+          }
+          return changePlugin()
+        }
         if (e.kind === 'taskSelection') {
           const scope = all[e.page]
           if ((scope.page !== 'taskTeams' && scope.page !== 'taskRepos') || scope.revision !== e.revision)
@@ -914,61 +1304,63 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           scope.revision = crypto.randomUUID().replaceAll('-', '').repeat(2)
           return structuredClone(scope)
         }
-        const a =
-          all[
-            (
-              {
-                create: 'profiles',
-                remove: 'profiles',
-                plugin: 'plugins',
-                schedule: 'automations',
-                organization: 'account',
-                selectService: 'integrations',
-                stopLink: 'links',
-                connect: 'ssh',
-                agent: 'mcp',
-                pauseProvider: 'providers',
-                moveProvider: 'providers',
-                workspace: 'mcp',
-                shared: 'mcp',
-              } as const
-            )[e.kind]
-          ]
-        if (a.page === 'providers' && (e.kind === 'moveProvider' || e.kind === 'pauseProvider')) {
-          const index = a.items.findIndex((i) => i.id === e.id)
-          const item = a.items[index]!
-          if (e.kind === 'pauseProvider') item.paused = e.paused
-          else {
-            a.items.splice(index, 1)
-            a.items.splice(index + (e.direction === 'up' ? -1 : 1), 0, item)
+        const changeOther = (): ToolData => {
+          const a =
+            all[
+              (
+                {
+                  create: 'profiles',
+                  remove: 'profiles',
+
+                  organization: 'account',
+                  selectService: 'integrations',
+                  stopLink: 'links',
+                  agent: 'mcp',
+                  pauseProvider: 'providers',
+                  moveProvider: 'providers',
+                  workspace: 'mcp',
+                  shared: 'mcp',
+                } as const
+              )[e.kind]
+            ]
+          if (a.page === 'providers' && (e.kind === 'moveProvider' || e.kind === 'pauseProvider')) {
+            const index = a.items.findIndex((i) => i.id === e.id)
+            const item = a.items[index]!
+            if (e.kind === 'pauseProvider') item.paused = e.paused
+            else {
+              a.items.splice(index, 1)
+              a.items.splice(index + (e.direction === 'up' ? -1 : 1), 0, item)
+            }
+            a.items.forEach((i, n) => {
+              i.up = n > 0
+              i.down = n + 1 < a.items.length
+            })
           }
-          a.items.forEach((i, n) => {
-            i.up = n > 0
-            i.down = n + 1 < a.items.length
-          })
-        }
-        if (a.page === 'profiles') {
-          if (e.kind === 'create')
-            a.items.push({ name: e.label, id: crypto.randomUUID(), scope: 'isolated', managed: false })
-          if (e.kind === 'remove') a.items = a.items.filter((p) => p.id !== e.id)
-        }
-        if (a.page === 'plugins' && e.kind === 'plugin') a.items[0]!.status = e.enabled ? 'running' : 'disabled'
-        if (a.page === 'ssh') a.items[0]!.connected = true
-        if (a.page === 'links' && e.kind === 'stopLink') a.items = a.items.filter((i) => i.id !== e.id)
-        if (a.page === 'integrations' && e.kind === 'selectService') a.items[0]!.selected = e.id
-        if (a.page === 'account' && e.kind === 'organization') a.current = e.id
-        if (a.page === 'automations' && e.kind === 'schedule') a.items[0]!.enabled = e.enabled
-        if (a.page === 'mcp') {
-          const s = a.items[0]!
-          if (e.kind === 'workspace' && s.scope) {
-            if (e.target === null) s.scope.later = e.enabled
-            else for (const p of s.scope.projects) if (p.id === e.target) p.enabled = e.enabled
+          const changeService = (): ToolData => {
+            if (a.page === 'profiles') {
+              if (e.kind === 'create')
+                a.items.push({ name: e.label, id: crypto.randomUUID(), scope: 'isolated', managed: false })
+              if (e.kind === 'remove') a.items = a.items.filter((p) => p.id !== e.id)
+            }
+
+            if (a.page === 'links' && e.kind === 'stopLink') a.items = a.items.filter((i) => i.id !== e.id)
+            if (a.page === 'integrations' && e.kind === 'selectService') a.items[0]!.selected = e.id
+            if (a.page === 'account' && e.kind === 'organization') a.current = e.id
+            if (a.page === 'mcp') {
+              const s = a.items.find((i) => 'id' in e && i.id === e.id)!
+              if (e.kind === 'workspace' && s.scope) {
+                if (e.target === null) s.scope.later = e.enabled
+                else for (const p of s.scope.projects) if (p.id === e.target) p.enabled = e.enabled
+              }
+              if (e.kind === 'shared') s.sharedProcess = e.enabled
+              if (e.kind === 'agent')
+                s.agentsOff = e.enabled ? s.agentsOff.filter((v) => v !== e.agent) : [...s.agentsOff, e.agent]
+            }
+            return structuredClone(a)
           }
-          if (e.kind === 'shared') s.sharedProcess = e.enabled
-          if (e.kind === 'agent')
-            s.agentsOff = e.enabled ? s.agentsOff.filter((v) => v !== e.agent) : [...s.agentsOff, e.agent]
+          return changeService()
         }
-        return structuredClone(a)
+        return changeOther()
       },
       quick: async (id) => quick(id),
       changeQuick: async (id, { before, next }) => {
@@ -1020,6 +1412,25 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         }
         rulesByHost.set(id, rules)
         return rules
+      },
+      chatPermissions: async (id) => {
+        if (id === 'mini') return { kind: 'legacy', mode: legacyModes.get(id) ?? 'ask' }
+        return {
+          kind: 'agents',
+          rows: launch(id).agents.map(({ id: agent, name }) => {
+            const { base, override, supported } = details(id, agent).permissions!
+            const mode = override === 'default' ? base : override
+            const fellBackFrom =
+              mode !== 'own' && (!supported.includes(mode) || (agent === 'gemini' && mode === 'auto')) ? mode : null
+            return { name, agent, choice: fellBackFrom ? 'ask' : mode, fellBackFrom }
+          }),
+        }
+      },
+      changeChatPermission: async (id, edit) => {
+        if (id !== 'mini' || !edit.confirmed || edit.before !== (legacyModes.get(id) ?? 'ask'))
+          throw new Error('changed')
+        legacyModes.set(id, edit.mode)
+        return { kind: 'legacy', mode: edit.mode }
       },
       launchDetails: async (id, agent) => details(id, agent),
       changeLaunchDetails: async (id, e) => {
@@ -1158,12 +1569,28 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       changeProject: async (id, { updates }) => {
         const p = sampleProject(id)
         const next = { ...p, values: { ...p.values, ...updates } }
+        if (updates.repoIcon !== undefined || updates.badgeColor) {
+          const target = trees[id]?.find((r) => r.id === 'krill')
+          if (target) {
+            if (updates.repoIcon === null) delete target.repoIcon
+            else if (updates.repoIcon) target.repoIcon = updates.repoIcon
+            target.badgeColor = next.values.badgeColor
+            emit({ v: 1, type: 'tree.changed', hostId: id })
+          }
+        }
         projectMap.set(id, next)
         return next
       },
       changeHost: async (id, change) => {
         const state = preferences(id)
-        const next = { ...state, values: { ...state.values, ...change } }
+        const { reviewBots, ...patch } = change
+        const next = { ...state, values: { ...state.values, ...patch } }
+        if (reviewBots) {
+          const names = new Set(state.values.reviewBots)
+          if (reviewBots.isBot) names.add(reviewBots.author)
+          else names.delete(reviewBots.author)
+          next.values.reviewBots = [...names].sort()
+        }
         hostPrefs.set(id, next)
         return next
       },
@@ -1225,6 +1652,8 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       test: async () => {},
     },
     usage: async (hostId) => mockUsage(hostId),
+    scenes: scenes.client,
+    video: createMockVideo(emit),
     logs: mockLogs(),
     machine: mockMachine(),
     workflows: {
@@ -1346,7 +1775,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       list: async (revision) => (revision === channels.revision ? null : structuredClone(channels)),
       act: async (action) => {
         const next = structuredClone(channels)
-        applyChannelAction(next, action, teams.members)
+        applyChannelAction(next, action, teams.members, teams.teams)
         for (const r of next.runs.filter((r) => r.state === 'queued')) {
           const msg = next.messages.find((x) => x.id === r.messageId)!
           const m = teams.members.find((x) => x.id === r.memberId)!
@@ -1432,6 +1861,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       patchMember: async (id, p) => {
         const { teamIds, personality, model, ...rest } = p
         teams = {
+          ...teams,
           teams: teamIds
             ? teams.teams.map((t) => ({
                 ...t,
@@ -1447,6 +1877,17 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           ),
         }
         return teams
+      },
+      patchAssistant: async ({ personality, model, effort, ...rest }) => {
+        const now = teams.assistantBot ?? DEFAULT_ASSISTANT
+        const picked = { ...now, ...rest, personality: { ...now.personality, ...personality } }
+        if (model !== undefined) picked.model = model ?? undefined
+        if (effort !== undefined) picked.effort = effort ?? undefined
+        return (teams = { ...teams, assistantBot: picked })
+      },
+      renewAssistant: async () => {
+        const { assistant, assistantPast = [], ...rest } = teams
+        return (teams = assistant ? { ...rest, assistantPast: [assistant, ...assistantPast] } : teams)
       },
       deleteMember: async (id) => {
         // 서버처럼 그 팀원의 티켓을 미배정으로 돌린다.
@@ -1535,14 +1976,110 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         }),
     },
     send: (m: ClientMessage) => {
+      if (m.type === 'agent.forkTerminal' || m.type === 'agent.startTerminal')
+        emit({ v: 1, type: 'agent.terminalOpened', reqId: m.reqId, hostId: m.hostId, terminalId: `t${++n}` })
+      if (m.type === 'agent.skills')
+        emit({
+          ...m,
+          type: 'agent.skillsResult',
+          catalog: {
+            pending: false,
+            commands: [
+              {
+                kind: 'skill',
+                name: m.agent === 'codex' ? 'review-ui' : 'studio:review-ui',
+                description: 'Check accessibility',
+              },
+            ],
+          },
+        })
+      if (m.type === 'agent.commands')
+        emit({
+          ...m,
+          type: 'agent.commandsResult',
+          catalog: {
+            pending: false,
+            commands: [
+              { kind: 'command', name: 'compact', argumentHint: '[focus]', description: 'Summarize the conversation' },
+              { kind: 'command', name: 'review', description: 'Review changes' },
+              { kind: 'skill', name: 'review-ui', displayName: 'UI 검토', description: 'Check accessibility' },
+              { kind: 'skill', name: 'issue', mcp: true, unavailableReason: 'Sign in first' },
+            ],
+          },
+        })
+      if (m.type === 'agent.toolOutput')
+        emit({ ...m, type: 'agent.toolResult', output: { text: 'Ready' + 'a'.repeat(5992) + 'END' } })
+      if (m.type === 'agent.older' && chat?.paged) {
+        const start = Math.max(0, m.cursor.sequence - chat.paged)
+        emit({
+          v: 1,
+          type: 'agent.olderPage',
+          hostId: m.hostId,
+          sessionId: m.sessionId,
+          reqId: m.reqId,
+          items: chat.items.slice(start, m.cursor.sequence).map((i) => ({ ...i, historical: true as const })),
+          ...(start ? { older: { epoch: 'mock', sequence: start } } : {}),
+        })
+      }
+      if (m.type === 'agent.launchTerminal') {
+        const terminalId = 'launch-' + m.reqId
+        launched.set(
+          terminalId,
+          [m.agent, m.model, m.effort, m.agent === 'claude' ? 'draft' : 'submit', m.text].filter(Boolean).join(' '),
+        )
+        emit({
+          v: 1,
+          type: 'agent.terminalLaunched',
+          hostId: m.hostId,
+          reqId: m.reqId,
+          terminalId,
+          delivered: !!chat?.echoInput,
+        })
+      }
+      if (m.type === 'agent.create' && chat?.echoInput) {
+        const sessionId = 'quick-' + m.reqId
+        started.set(sessionId, {
+          text: m.text,
+          ...(m.model ? { model: m.model } : {}),
+          ...(m.effort ? { effort: m.effort } : {}),
+        })
+        emit({ v: 1, type: 'agent.created', hostId: m.hostId, sessionId, reqId: m.reqId })
+      }
+      if (m.type === 'agent.attach' && started.has(m.sessionId)) {
+        emit({
+          v: 1,
+          type: 'agent.snapshot',
+          hostId: m.hostId,
+          sessionId: m.sessionId,
+          items: [{ kind: 'user', revision: 1, id: 'first', text: started.get(m.sessionId)!.text }],
+          working: false,
+        })
+        return
+      }
       if (m.type === 'agent.attach')
         emit({
           v: 1,
           type: 'agent.snapshot',
           hostId: m.hostId,
           sessionId: m.sessionId,
-          ...(chat ?? { items: conversation, working: true }),
+          ...(chat?.paged
+            ? {
+                items: chat.items.slice(-chat.paged),
+                working: false,
+                older: { epoch: 'mock', sequence: chat.items.length - chat.paged },
+              }
+            : (chat ?? { items: conversation, working: true })),
           ...(queue ? { queue } : {}),
+        })
+      if (m.type === 'agent.attach' && m.promptSuggestions && chat?.items.some((i) => i.id === 'suggest-demo'))
+        emit({
+          v: 1,
+          type: 'agent.items',
+          hostId: m.hostId,
+          sessionId: m.sessionId,
+          items: [],
+          removed: [],
+          promptSuggestion: { id: 'next', text: '실패한 테스트의 원인을 확인해 줘' },
         })
       if (m.type === 'agent.options')
         emit({
@@ -1562,11 +2099,31 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
               ],
             },
             { id: 'sonnet', label: 'Sonnet 5.5', isDefault: false, efforts: [] },
+            ...(chat?.claudeTerminal ? [{ id: 'haiku', label: 'Haiku', isDefault: false, efforts: [] }] : []),
           ],
-          current: { model: 'opus', effort: 'medium', permissionMode: permission },
+          current: {
+            model: (m.sessionId && started.get(m.sessionId)?.model) || 'opus',
+            effort: (m.sessionId && started.get(m.sessionId)?.effort) || 'medium',
+            permissionMode: permission,
+          },
           permissionModes: ['ask', 'accept-edits', 'auto', 'full-access'],
         })
       if (m.type === 'agent.setOption' && m.key === 'permissionMode') permission = m.value
+      if (m.type === 'agent.approve') {
+        const item = chat?.items.find((i) => i.id === m.itemId && i.revision === m.revision)
+        if (item?.approval?.state === 'pending' && item.approval.options.some((o) => o.id === m.optionId)) {
+          const approval = { ...item.approval, state: 'resolved' as const, selected: m.optionId }
+          emit({
+            v: 1,
+            type: 'agent.items',
+            hostId: m.hostId,
+            sessionId: m.sessionId,
+            items: [{ ...item, revision: item.revision + 1, approval }],
+            removed: [],
+          })
+          if (m.reqId) emit({ v: 1, type: 'agent.done', reqId: m.reqId })
+        }
+      }
       if (m.type === 'agent.answer') {
         const asked = (chat?.items ?? conversation).find((i) => i.id === m.itemId)
         emit({ v: 1, type: 'agent.done', reqId: m.reqId })
@@ -1598,8 +2155,193 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       }
       if ((m.type === 'agent.setOption' || m.type === 'agent.send') && m.reqId)
         emit({ v: 1, type: 'agent.done', reqId: m.reqId })
+      if (m.type === 'terminal.quick') {
+        const commands = quickByHost.get(m.hostId) ?? []
+        if (m.add) commands.push({ ...m.add, id: crypto.randomUUID() })
+        const change = m.change
+        if (change) {
+          const index = commands.findIndex((c) => c.id === change.id)
+          if (index >= 0) {
+            if (change.after) commands[index] = { ...change.after, id: change.id }
+            else commands.splice(index, 1)
+          }
+        }
+        quickByHost.set(m.hostId, commands)
+        emit({ v: 1, type: 'terminal.quickResult', hostId: m.hostId, reqId: m.reqId, commands: [...commands] })
+      }
+      if (m.type === 'terminal.buffer')
+        emit({ v: 1, type: 'terminal.bufferDone', reqId: m.reqId, hostId: m.hostId, terminalId: m.terminalId })
+      if (m.type === 'terminal.setPaneTitle') {
+        const { hostId, terminalId, reqId } = m
+        const title = m.title.trim() || null
+        const term = trees[hostId]
+          ?.flatMap((r) => r.worktrees)
+          .flatMap((w) => w.terminals)
+          .find((t) => t.id === terminalId)
+        if (term) term.paneTitle = title ?? undefined
+        emit({ v: 1, type: 'terminal.paneTitle', hostId, terminalId, reqId, title })
+      }
       if (m.type === 'terminal.open')
         emit({ v: 1, type: 'terminal.opened', reqId: m.reqId, hostId: m.hostId, terminalId: `t${++n}` })
+      if (m.type === 'terminal.input' && typeof window !== 'undefined')
+        window.dispatchEvent(new CustomEvent('pitter-mock-terminal-input', { detail: m }))
+      if (m.type === 'terminal.watchChat' && chat?.live) {
+        const { hostId, terminalId, watchId, source, binding } = m
+        const key = JSON.stringify([hostId, terminalId])
+        const show = (text: string, working: boolean) => {
+          const items: AgentItem[] = [...chat.items, { kind: 'assistant', revision: 0, id: 'live', text }]
+          terminalChats.set(key, items)
+          emit({
+            v: 1,
+            type: 'terminal.liveChat',
+            ...(!working ? { reuse: { from: 0, count: 1, firstId: chat.items[0]!.id } } : {}),
+            watchId,
+            hostId,
+            terminalId,
+            replace: false,
+            conversation: {
+              ...binding,
+              source,
+              items: working ? items : items.slice(1),
+              agent: 'codex',
+              status: working ? 'working' : 'idle',
+            },
+          })
+        }
+        watches.set(
+          watchId,
+          setTimeout(() => {
+            show('Reading…', true)
+            watches.set(
+              watchId,
+              setTimeout(() => {
+                if (chat.live === 'live-end') {
+                  terminalChats.set(key, [
+                    ...chat.items,
+                    { kind: 'assistant', revision: 0, id: 'live', text: 'Read after disconnect' },
+                  ])
+                  emit({
+                    v: 1,
+                    type: 'terminal.liveChat',
+                    watchId,
+                    hostId,
+                    terminalId,
+                    replace: false,
+                    conversation: null,
+                  })
+                } else show('Read complete', false)
+                watches.delete(watchId)
+              }, 600),
+            )
+          }, 100),
+        )
+      }
+      if (m.type === 'terminal.unwatchChat') {
+        clearTimeout(watches.get(m.watchId))
+        watches.delete(m.watchId)
+      }
+      if (m.type === 'terminal.chat') {
+        const { hostId, terminalId, reqId, action } = m
+        const key = JSON.stringify([hostId, terminalId])
+        const options = terminalOptions.get(key) ?? { model: 'opus', effort: 'medium' }
+        if (action.kind === 'stop') {
+          if (chat?.terminalWork === 'unknown') {
+            emit({ v: 1, type: 'error', reqId, code: 'unconfirmed', message: 'No response' })
+            return
+          }
+          if (action.binding.sessionId === key && action.binding.incarnation === 'mock' && action.agent === 'codex')
+            stopped.add(key)
+        }
+        if (chat?.claudeTerminal && action.kind === 'send') {
+          if (action.text === '/model haiku') terminalOptions.set(key, { ...options, model: 'haiku' })
+          if (action.text === '/model sonnet') {
+            for (const data of ['Switch\x1b[2Cmodel?', 'This conversation is cached for the current model'])
+              emit({ v: 1, type: 'terminal.data', hostId, terminalId, data })
+          }
+          if (action.text.startsWith('/effort ')) terminalOptions.set(key, { ...options, effort: action.text.slice(8) })
+        }
+        if (action.kind === 'send' && chat?.delivery === 'unconfirmed') {
+          setTimeout(() => emit({ v: 1, type: 'error', code: 'unconfirmed', message: 'No response', reqId }), 500)
+          return
+        }
+        if (action.kind === 'send' && (chat?.delivery === 'late-enter' || chat?.delivery === 'lost-enter')) {
+          emit({ v: 1, type: 'error', reqId, code: 'terminal_submit_unknown', message: 'No acknowledgement' })
+          if (chat.delivery === 'lost-enter') return
+          publishedAt.set(key, Date.now() + 1000)
+        }
+        if (action.kind === 'send' && chat?.delivery === 'delayed') publishedAt.set(key, Date.now() + 1400)
+        const items =
+          (action.kind === 'read' && Date.now() < (publishedAt.get(key) ?? 0) ? undefined : terminalChats.get(key)) ??
+          chat?.items ??
+          []
+        const end = action.kind === 'read' ? (action.cursor?.beforeOffset ?? items.length) : items.length
+        const start = Math.max(0, end - (chat?.paged ?? items.length))
+        if (action.kind === 'send')
+          terminalChats.set(key, [
+            ...items,
+            {
+              kind: 'user',
+              id: 'sent' + items.length,
+              revision: 0,
+              text: action.text,
+              ...(action.files ? { files: action.files.map((id) => heldNames.get(id) ?? '') } : {}),
+            },
+          ])
+        if (action.kind === 'send' && chat?.delivery === 'late-enter') return
+        emit({
+          v: 1,
+          type: 'terminal.conversation',
+          hostId,
+          terminalId,
+          reqId,
+          conversation:
+            chat && chat.terminalOutput === undefined && !terminalId.startsWith('krill:')
+              ? {
+                  sessionId: key,
+                  incarnation: 'mock',
+                  agent: chat.claudeTerminal ? 'claude' : 'codex',
+                  status:
+                    !chat.terminalWork || stopped.has(key)
+                      ? 'idle'
+                      : chat.terminalWork === 'attention'
+                        ? 'attention'
+                        : 'working',
+                  ...(action.kind === 'probe'
+                    ? {
+                        commands: [
+                          { kind: 'command' as const, name: 'model', opensInTerminal: true as const },
+                          ...(chat.claudeTerminal
+                            ? []
+                            : [{ kind: 'command' as const, name: 'permissions', opensInTerminal: true as const }]),
+                          { kind: 'command' as const, name: 'clear' },
+                          { kind: 'command' as const, name: 'status', opensInTerminal: true as const },
+                          { kind: 'command' as const, name: 'review', opensInTerminal: true as const },
+                        ],
+                      }
+                    : {}),
+                  ...(action.kind === 'read'
+                    ? {
+                        ...(chat.claudeTerminal ? options : { model: 'example-model', effort: 'high' }),
+                        items: items.slice(start, end).filter((row) => row.imageKey !== 'mock-image-u2'),
+                        ...(chat?.paged ? { source: 'a'.repeat(64), beforeOffset: start || undefined } : {}),
+                      }
+                    : {}),
+                }
+              : null,
+        })
+      }
+      if (m.type === 'terminal.input' && chat?.echoInput)
+        emit({ v: 1, type: 'terminal.data', hostId: m.hostId, terminalId: m.terminalId, data: m.data })
+      if (m.type === 'terminal.attach' && chat?.terminalAttention && !waitingPane) {
+        waitingPane = m.terminalId
+        emit({
+          v: 1,
+          type: 'agents.changed',
+          hostId: m.hostId,
+          sessions: [{ ...sessions[1]!, hostId: m.hostId, terminalId: waitingPane }],
+          available: ['claude', 'codex'],
+        })
+      }
       if (m.type === 'terminal.attach' && m.phone)
         emit({
           v: 1,
@@ -1618,10 +2360,13 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           type: 'terminal.snapshot',
           hostId: m.hostId,
           terminalId: m.terminalId,
+          ...(chat?.cwd ? { cwd: chat.cwd } : {}),
           serialized:
-            typeof location !== 'undefined' && new URLSearchParams(location.search).has('linkSample')
-              ? 'https://example.com/report'
-              : 'user@host st % ',
+            typeof location !== 'undefined' && new URLSearchParams(location.search).has('imageSample')
+              ? 'a => b\r\n\x1bPq#1;2;100;0;0#1!32~\x1b\\\r\nuser@host st % '
+              : typeof location !== 'undefined' && new URLSearchParams(location.search).has('linkSample')
+                ? 'https://example.com/report'
+                : (launched.get(m.terminalId) ?? 'user@host st % ' + (chat?.terminalOutput ?? '')),
           cols: m.cols,
           rows: m.rows,
           ...(m.terminalId.startsWith('krill:') ? { answered: true as const, gap: true as const } : {}),
@@ -1629,12 +2374,21 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     },
     onMessage: (l) => {
       listeners.add(l)
+      if (!device) scenes.hello()
       for (const hostId of ['mac', 'mini'])
         emit({
           v: 1,
           type: 'agents.changed',
           hostId,
-          sessions: sessions.filter((x) => x.hostId === hostId),
+          sessions: sessions
+            .filter((x) => x.hostId === hostId)
+            .map((s) =>
+              typeof location !== 'undefined' &&
+              new URLSearchParams(location.search).has('cacheSample') &&
+              s.sessionId === 'a1'
+                ? { ...s, status: 'idle' as const, updatedAt: Date.now() - 245_000 }
+                : s,
+            ),
           available: ['claude', 'codex', 'gemini'],
         })
       return () => listeners.delete(l)
@@ -1646,11 +2400,11 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     remote: {
       status: () => admin(() => remote),
       patch: (p) => admin(() => (remote = { ...remote, ...p })),
-      code: () =>
+      code: (route) =>
         admin(() => ({
           code: 'ABCD2345',
           expiresAt: Date.now() + 300_000,
-          url: `${remote.url}/pair?code=ABCD2345`,
+          url: `${route === 'cloudflare' ? cloudflare.url : remote.enabled ? remote.url : cloudflare.url}/pair?code=ABCD2345`,
         })),
       devices: () => admin(() => devices),
       revoke: (id) =>
@@ -1667,4 +2421,60 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       },
     },
   }
+}
+function sshEdit(
+  e: ToolChange,
+): e is Extract<ToolChange, { kind: 'sshAdd' | 'sshUpdate' | 'sshInspect' | 'sshRemove' | 'sshState' | 'connect' }> {
+  return (
+    e.kind === 'sshAdd' ||
+    e.kind === 'sshUpdate' ||
+    e.kind === 'sshInspect' ||
+    e.kind === 'sshRemove' ||
+    e.kind === 'sshState' ||
+    e.kind === 'connect'
+  )
+}
+function scheduleEdit(
+  e: ToolChange,
+): e is Extract<
+  ToolChange,
+  { kind: 'schedule' | 'scheduleNew' | 'scheduleCreate' | 'scheduleUpdate' | 'scheduleDelete' | 'scheduleRuns' }
+> {
+  return (
+    e.kind === 'schedule' ||
+    e.kind === 'scheduleNew' ||
+    e.kind === 'scheduleCreate' ||
+    e.kind === 'scheduleUpdate' ||
+    e.kind === 'scheduleDelete' ||
+    e.kind === 'scheduleRuns'
+  )
+}
+function pluginEdit(e: ToolChange): e is Extract<
+  ToolChange,
+  {
+    kind:
+      | 'plugin'
+      | 'pluginDev'
+      | 'pluginAction'
+      | 'pluginSystem'
+      | 'pluginRefresh'
+      | 'pluginInstall'
+      | 'pluginCatalogAdd'
+      | 'pluginCatalogRemove'
+      | 'pluginCancel'
+      | 'pluginApprove'
+  }
+> {
+  return (
+    e.kind === 'plugin' ||
+    e.kind === 'pluginDev' ||
+    e.kind === 'pluginAction' ||
+    e.kind === 'pluginSystem' ||
+    e.kind === 'pluginRefresh' ||
+    e.kind === 'pluginInstall' ||
+    e.kind === 'pluginCatalogAdd' ||
+    e.kind === 'pluginCatalogRemove' ||
+    e.kind === 'pluginCancel' ||
+    e.kind === 'pluginApprove'
+  )
 }

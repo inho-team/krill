@@ -129,6 +129,59 @@ afterAll(async () => {
   if (startedAdbServer && sdk) run(sdk.adb, ['kill-server'])
 }, 120_000)
 
+/** 새로 나타난 serial 중 AVD 이름이 우리 것인 기기를 찾아 부팅을 기다린다(다른 기기는 읽기만). */
+async function booted(adb: AdbClient, before: Set<string>, name: string, child: ChildProcess): Promise<string> {
+  const checked = new Set<string>()
+  const deadline = Date.now() + 8 * 60_000
+  while (!serial) {
+    if (Date.now() > deadline) throw new Error('에뮬레이터가 adb에 나타나지 않았다')
+    if (child.exitCode !== null) throw new Error(`에뮬레이터가 먼저 끝났다(코드 ${child.exitCode})`)
+    for (const d of await adb.devices()) {
+      if (before.has(d.serial) || d.state !== 'device' || checked.has(d.serial)) continue
+      if ((await adb.avdName(d.serial)) === name) serial = d.serial
+      else checked.add(d.serial)
+    }
+    if (!serial) await sleep(3000)
+  }
+  while ((await adb.shell(serial, 'getprop sys.boot_completed')).trim() !== '1') {
+    if (Date.now() > deadline) throw new Error('에뮬레이터 부팅이 끝나지 않았다')
+    await sleep(3000)
+  }
+  return serial
+}
+
+/** 설정 앱의 검색 칸에 한글을 적고, 화면에 적힌 글을 읽는다. */
+async function checkTyping(adb: AdbClient, serial: string, session: Awaited<ReturnType<typeof startScrcpy>>) {
+  let screen = ''
+  const field = async () => {
+    screen = await adb
+      .shell(serial, 'uiautomator dump /sdcard/pitter.xml >/dev/null 2>&1 && cat /sdcard/pitter.xml')
+      .catch(() => '')
+    return /<node[^>]*class="android.widget.(?:EditText|AutoCompleteTextView)"[^>]*>/.exec(screen)?.[0] ?? ''
+  }
+  const opened = Date.now() + 120_000
+  while (!(await field()).includes('focused="true"')) {
+    if (Date.now() > opened) throw new Error(`검색 칸이 없다: ${screen.match(/text="[^"]+"/g)?.join(' ')}`)
+    await adb.shell(serial, 'am start -a android.settings.APP_SEARCH_SETTINGS')
+    await sleep(5000)
+  }
+  const copied: string[] = []
+  session.onCopied((t) => copied.push(t))
+  await session.text('안녕')
+  await session.text('하세요 ok')
+  session.key(67)
+  const typed = Date.now() + 20_000
+  while (!(await field()).includes('text="안녕하세요 o"') && Date.now() < typed) await sleep(500)
+  expect(await field()).toContain('text="안녕하세요 o"')
+  // 처음부터 고르고 잘라 낸다. 기기에서 복사한 글만 알려 온다.
+  session.key(122, true)
+  await sleep(500)
+  await adb.shell(serial, 'input keyevent 277')
+  const cut = Date.now() + 10_000
+  while (copied.length === 0 && Date.now() < cut) await sleep(200)
+  expect(copied).toEqual(['안녕하세요 o'])
+}
+
 test(
   '에뮬레이터를 띄워 scrcpy 영상 key 패킷을 받고 터치를 보낸다',
   async (ctx) => {
@@ -148,23 +201,7 @@ test(
     })
     console.log(`에뮬레이터 시작(${PREFIX}*), PID ${emu.pid}`)
 
-    // 새로 나타난 serial 중 AVD 이름이 우리 것인 기기를 찾는다(다른 기기는 읽기만).
-    const checked = new Set<string>()
-    const deadline = Date.now() + 8 * 60_000
-    while (!serial) {
-      if (Date.now() > deadline) throw new Error('에뮬레이터가 adb에 나타나지 않았다')
-      if (emu.exitCode !== null) throw new Error(`에뮬레이터가 먼저 끝났다(코드 ${emu.exitCode})`)
-      for (const d of await adb.devices()) {
-        if (before.has(d.serial) || d.state !== 'device' || checked.has(d.serial)) continue
-        if ((await adb.avdName(d.serial)) === avdName) serial = d.serial
-        else checked.add(d.serial)
-      }
-      if (!serial) await sleep(3000)
-    }
-    while ((await adb.shell(serial, 'getprop sys.boot_completed')).trim() !== '1') {
-      if (Date.now() > deadline) throw new Error('에뮬레이터 부팅이 끝나지 않았다')
-      await sleep(3000)
-    }
+    serial = await booted(adb, before, avdName, emu)
     console.log('부팅 완료')
 
     const session = await startScrcpy(adb, serial, { maxSize: 1024, bitRate: 4_000_000 })
@@ -190,35 +227,7 @@ test(
       console.log(`영상 ${session.width}x${session.height}, 패킷 ${packets.length}개, key 시각(ms): ${keys.join(', ')}`)
       expect(ended).toBe(false)
 
-      // 설정 앱의 검색 칸에 한글을 적고, 화면에 적힌 글을 읽는다.
-      let screen = ''
-      const field = async () => {
-        screen = await adb
-          .shell(serial!, 'uiautomator dump /sdcard/pitter.xml >/dev/null 2>&1 && cat /sdcard/pitter.xml')
-          .catch(() => '')
-        return /<node[^>]*class="android.widget.(?:EditText|AutoCompleteTextView)"[^>]*>/.exec(screen)?.[0] ?? ''
-      }
-      const opened = Date.now() + 120_000
-      while (!(await field()).includes('focused="true"')) {
-        if (Date.now() > opened) throw new Error(`검색 칸이 없다: ${screen.match(/text="[^"]+"/g)?.join(' ')}`)
-        await adb.shell(serial, 'am start -a android.settings.APP_SEARCH_SETTINGS')
-        await sleep(5000)
-      }
-      const copied: string[] = []
-      session.onCopied((t) => copied.push(t))
-      await session.text('안녕')
-      await session.text('하세요 ok')
-      session.key(67)
-      const typed = Date.now() + 20_000
-      while (!(await field()).includes('text="안녕하세요 o"') && Date.now() < typed) await sleep(500)
-      expect(await field()).toContain('text="안녕하세요 o"')
-      // 처음부터 고르고 잘라 낸다. 기기에서 복사한 글만 알려 온다.
-      session.key(122, true)
-      await sleep(500)
-      await adb.shell(serial, 'input keyevent 277')
-      const cut = Date.now() + 10_000
-      while (copied.length === 0 && Date.now() < cut) await sleep(200)
-      expect(copied).toEqual(['안녕하세요 o'])
+      await checkTyping(adb, serial, session)
     } finally {
       session.close()
     }

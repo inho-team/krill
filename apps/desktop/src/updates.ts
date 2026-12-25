@@ -1,3 +1,5 @@
+import type { DesktopOptions } from '@pitter/protocol'
+import { releaseAction, verifiedRelease } from './desktop-options.js'
 import { app, dialog, session, shell, type DownloadItem } from 'electron'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -40,11 +42,31 @@ function download(url: string, path: string) {
   })
 }
 
-export function startUpdates(ko: boolean) {
+export function startUpdates(ko: boolean, options: () => DesktopOptions) {
   const t = (a: string, b: string) => (ko ? a : b)
+  const verified = verifiedRelease(join(app.getPath('userData'), 'verified-release.txt'))
   let busy = false
   let deferred = ''
+  async function offerInstaller(file: string) {
+    const open = await dialog.showMessageBox({
+      message: t('다운로드 파일을 검증했습니다.', 'Download verified'),
+      detail:
+        process.platform === 'darwin'
+          ? t(
+              '디스크 이미지를 열고 Pitter를 종료한 뒤 Pitter를 응용 프로그램 폴더로 옮기세요. 이전 krill 앱이 있으면 지우세요.',
+              'Open the disk image, quit Pitter, then move Pitter to Applications. Delete the old krill app if you have one.',
+            )
+          : t(
+              '작업을 저장하고 Pitter를 종료한 뒤 설치를 진행하세요.',
+              'Save your work and quit Pitter before installing.',
+            ),
+      buttons: [t('설치 파일 열기', 'Open installer'), t('폴더에서 보기', 'Show in folder')],
+      cancelId: 1,
+    })
+    if (open.response !== 0 || (await shell.openPath(file))) shell.showItemInFolder(file)
+  }
   async function check(manual: boolean) {
+    if (!manual && options().automaticUpdateMode === 'off') return
     if (busy) {
       if (manual)
         await dialog.showMessageBox({
@@ -62,7 +84,10 @@ export function startUpdates(ko: boolean) {
       })
       if (!response.ok) throw Error('Release unavailable')
       const current = app.getVersion()
-      const update = updateFor(await response.json(), current, process.platform, process.arch)
+      const release = await response.json()
+      const action = releaseAction(options(), release.published_at, manual)
+      if (action === 'off') return
+      const update = updateFor(release, current, process.platform, process.arch)
       if (!update) {
         if (manual)
           await dialog.showMessageBox({
@@ -73,15 +98,18 @@ export function startUpdates(ko: boolean) {
       }
       const { next, name, url, digest } = update
       if (!manual && deferred === next) return
-      const choice = await dialog.showMessageBox({
-        message: t('새 버전이 있습니다.', 'Update available'),
-        detail: 'Pitter ' + current + ' → ' + next + '\n' + name,
-        buttons: [t('다운로드', 'Download'), t('나중에', 'Later')],
-        cancelId: 1,
-      })
-      if (choice.response !== 0) {
-        deferred = next
-        return
+      if (action === 'auto' && verified.matches(digest)) return
+      if (action === 'notify') {
+        const choice = await dialog.showMessageBox({
+          message: t('새 버전이 있습니다.', 'Update available'),
+          detail: 'Pitter ' + current + ' → ' + next + '\n' + name,
+          buttons: [t('다운로드', 'Download'), t('나중에', 'Later')],
+          cancelId: 1,
+        })
+        if (choice.response !== 0) {
+          deferred = next
+          return
+        }
       }
       requested = true
       const dir = await mkdtemp(join(app.getPath('downloads'), 'pitter-' + next + '-'))
@@ -93,23 +121,13 @@ export function startUpdates(ko: boolean) {
         await rm(dir, { recursive: true, force: true })
         throw e
       }
-      const open = await dialog.showMessageBox({
-        message: t('다운로드 파일을 검증했습니다.', 'Download verified'),
-        detail:
-          process.platform === 'darwin'
-            ? t(
-                '디스크 이미지를 열고 Pitter를 종료한 뒤 Pitter를 응용 프로그램 폴더로 옮기세요. 이전 krill 앱이 있으면 지우세요.',
-                'Open the disk image, quit Pitter, then move Pitter to Applications. Delete the old krill app if you have one.',
-              )
-            : t(
-                '작업을 저장하고 Pitter를 종료한 뒤 설치를 진행하세요.',
-                'Save your work and quit Pitter before installing.',
-              ),
-        buttons: [t('설치 파일 열기', 'Open installer'), t('폴더에서 보기', 'Show in folder')],
-        cancelId: 1,
-      })
-      if (open.response !== 0 || (await shell.openPath(file))) shell.showItemInFolder(file)
       deferred = next
+      try {
+        verified.remember(digest)
+      } catch {
+        /* 설치 파일은 이미 검증했다. */
+      }
+      await offerInstaller(file)
     } catch {
       if (requested) {
         const result = await dialog.showMessageBox({

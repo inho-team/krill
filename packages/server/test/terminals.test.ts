@@ -2,11 +2,11 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vitest'
-import { DaemonLinks } from '../src/daemon-links.js'
-import { HostsService } from '../src/hosts-service.js'
-import { openStore } from '../src/store.js'
-import { Terminals } from '../src/terminals.js'
-import { fakeDaemon, session } from './fake-daemon.js'
+import { DaemonLinks } from '../src/hosts/daemon-links.js'
+import { HostsService } from '../src/hosts/hosts-service.js'
+import { openStore } from '../src/storage/store.js'
+import { Terminals } from '../src/terminals/terminals.js'
+import { fakeDaemon, session, type TestShells } from './fake-daemon.js'
 import { fakeOrca } from './fake-orca.js'
 
 const until = (f: () => void) => vi.waitFor(f, { timeout: 5000, interval: 10 })
@@ -15,9 +15,11 @@ const WT = { id: 'wt-1', repoId: 'repo-1', branch: 'main', path: 'C:\\p\\krill',
 async function setup(
   over: Parameters<typeof fakeOrca>[0] = {},
   linked = true,
-  daemonOver: Parameters<typeof fakeDaemon>[0] = {},
+  daemonOver: NonNullable<Parameters<typeof fakeDaemon>[0]> & TestShells = {},
 ) {
-  const daemon = await fakeDaemon(daemonOver)
+  const { posixShells, supportsWslDistro, windowsShells, ...options } = daemonOver
+  const daemon = await fakeDaemon(options)
+  daemon.state.shells = { posixShells, supportsWslDistro, windowsShells }
   const store = openStore(mkdtempSync(join(tmpdir(), 'krill-terms-')))
   const fake = fakeOrca({ listWorktrees: async () => ({ truncated: false, worktrees: [WT] }), ...over })
   const daemons = new DaemonLinks(store, () => undefined)
@@ -268,11 +270,11 @@ test('데몬이 터미널을 다시 맡겠다고 알리면 저장한 값을 지�
 
 test('Windows 데몬에서 제공한 셸만 지정하고 초기화하면 기본 옵션으로 만든다', async () => {
   const { hosts, terminals, daemon, id } = await setup({}, true, { windowsShells: ['cmd.exe', 'pwsh.exe'] })
-  expect(hosts.setTerminalShell(id, 'git-bash')).toBeUndefined()
-  expect(hosts.setTerminalShell(id, 'pwsh.exe')?.shell).toBe('pwsh.exe')
+  expect(hosts.setTerminalShell(id, { shell: 'git-bash' })).toBeUndefined()
+  expect(hosts.setTerminalShell(id, { shell: 'pwsh.exe' })?.shell).toBe('pwsh.exe')
   await terminals.open(id, 'wt-1')
   expect(daemon.got.at(-1)).toMatchObject({ type: 'create', windowsShell: 'pwsh.exe' })
-  hosts.setTerminalShell(id, null)
+  hosts.setTerminalShell(id, { shell: null })
   await terminals.open(id, 'wt-1')
   expect(daemon.got.at(-1)).not.toHaveProperty('windowsShell')
 })
@@ -283,7 +285,7 @@ test('Windows Orca에 셸을 명령과 분리해 전달하고 사용할 수 없�
   conn.state.capabilities = ['terminal.create-shell-selection.v1', 'session-tabs.terminal-shell-choices.v1']
   conn.state.windows = { gitBashAvailable: false, defaultShell: 'powershell.exe' }
   expect(hosts.terminalShell(id).choices).not.toContain('git-bash')
-  hosts.setTerminalShell(id, 'cmd.exe')
+  hosts.setTerminalShell(id, { shell: 'cmd.exe' })
   await terminals.open(id, 'wt-1', 'build')
   expect(fake.agentCalls.find((c) => c.method === 'createTerminal')?.args).toEqual([
     'wt-1',
@@ -291,4 +293,35 @@ test('Windows Orca에 셸을 명령과 분리해 전달하고 사용할 수 없�
     undefined,
     'cmd.exe',
   ])
+})
+
+test('기기에 등록된 POSIX 셸과 인수를 새 터미널에만 전달하고 초기화한다', async () => {
+  const { hosts, terminals, daemon, id } = await setup({}, true, {
+    platform: 'darwin',
+    posixShells: ['/bin/bash', '/bin/zsh'],
+  })
+  const posix = { file: '/bin/bash', args: ['--rcfile', '/tmp/my file'] }
+  expect(hosts.setTerminalShell(id, { shell: null, posix: { file: '/missing' } })).toBeUndefined()
+  expect(hosts.setTerminalShell(id, { shell: null, posix })?.posix).toEqual(posix)
+  await terminals.open(id, 'wt-1')
+  expect(daemon.got.at(-1)).toMatchObject({ type: 'create', posix })
+  hosts.setTerminalShell(id, { shell: null })
+  await terminals.open(id, 'wt-1')
+  expect(daemon.got.at(-1)).not.toHaveProperty('posix')
+})
+test('WSL 배포판을 지원하는 기기에서 기존 문자열 설정을 읽고 새 배포판을 전달한다', async () => {
+  const { hosts, terminals, daemon, id, store } = await setup({}, true, {
+    windowsShells: ['wsl.exe'],
+    supportsWslDistro: true,
+  })
+  store.setSetting('terminalShell.' + id, 'wsl.exe')
+  expect(hosts.terminalShell(id).shell).toBe('wsl.exe')
+  hosts.setTerminalShell(id, { shell: 'wsl.exe', wslDistro: 'Dev Linux' })
+  await terminals.open(id, 'wt-1')
+  expect(daemon.got.at(-1)).toMatchObject({ type: 'create', windowsShell: 'wsl.exe', wslDistro: 'Dev Linux' })
+})
+test('이전 데몬에는 지원하지 않는 프로필을 저장하지 않는다', async () => {
+  const { hosts, id } = await setup({}, true, { windowsShells: ['wsl.exe'] })
+  expect(hosts.setTerminalShell(id, { shell: 'wsl.exe', wslDistro: 'Ubuntu' })).toBeUndefined()
+  expect(hosts.setTerminalShell(id, { shell: null, posix: { file: '/bin/zsh' } })).toBeUndefined()
 })

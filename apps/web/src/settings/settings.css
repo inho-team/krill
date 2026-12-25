@@ -71,6 +71,39 @@
 .settings-links [aria-current] svg {
   color: var(--accent);
 }
+.ch-mode .settings-sidebar {
+  --settings-side: var(--ch-side);
+  --text: var(--ch-ink);
+  --text4: var(--ch-ink);
+  --muted: var(--ch-secondary);
+  --surface: color-mix(in srgb, var(--ch-ink) 9%, transparent);
+  --active: var(--ch-selected);
+  --accent: var(--ch-ink);
+  --settings-selected-ink: var(--ch-ink);
+  color: var(--ch-ink);
+}
+.light .ch-mode .settings-sidebar {
+  --settings-selected-ink: var(--bg);
+}
+.ch-mode .settings-sidebar .settings-search {
+  background: color-mix(in srgb, var(--ch-side) 90%, var(--ch-ink));
+  border-color: color-mix(in srgb, var(--ch-secondary) 38%, transparent);
+}
+.ch-mode .settings-search input::placeholder {
+  color: var(--ch-secondary);
+}
+.ch-mode .settings-links button[aria-current],
+.ch-mode .settings-links [aria-current] svg {
+  color: var(--settings-selected-ink);
+}
+.ch-mode .settings-links button {
+  border-radius: 8px;
+  min-height: 35px;
+}
+.ch-mode .settings-links button[aria-current]:focus-visible {
+  outline-offset: -3px;
+  outline-color: currentColor;
+}
 .settings-caption {
   margin: 0;
   font-size: var(--app-size, 13px);
@@ -399,6 +432,13 @@
   display: flex;
   opacity: 0;
   pointer-events: none;
+}
+/* 칸 머리에는 채팅 전환과 분할 단추가 있으므로 그 아래에 둔다. 찾기 창도 같은 자리를 쓴다. */
+.terminal-surface:has(> div > .pane-header) .quick-trigger {
+  top: 28px;
+}
+.terminal-surface:has(> [data-terminal-search]) .quick-trigger {
+  display: none;
 }
 .terminal-surface:hover .quick-trigger,
 .kr .quick-trigger:focus-visible {
@@ -860,4 +900,413 @@
 }
 .visibility-editor button:not(:disabled):hover {
   background: var(--line2);
+}
+.project-appearance .mark-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.project-appearance button {
+  display: inline-flex;
+  align-items: center;
+}
+.project-appearance button[aria-pressed='true'] {
+  outline: 2px solid var(--text);
+}
+.project-appearance button:hover:not(:disabled) {
+  background: var(--line2);
+}
+.project-appearance button span:not([data-project-mark]) {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+}
+.project-appearance .mark-grid {
+  max-width: 392px;
+}
+.kr .project-appearance button,
+.kr .project-appearance .mark-file {
+  border: 1px solid var(--line2);
+  padding: 6px 10px;
+  border-radius: 7px;
+  width: fit-content;
+  cursor: pointer;
+}
+.kr .project-appearance button[aria-pressed] {
+  padding: 3px;
+}
+.project-appearance .mark-file {
+  position: relative;
+}
+.project-appearance .mark-file:focus-within {
+  outline: 2px solid var(--text);
+}
+.project-appearance .mark-file input[type='file'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.shell-profile textarea {
+  width: min(100%, 280px);
+  resize: vertical;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  padding: 8px;
+}
+.shell-profile .cleanup-actions {
+  padding: 8px 16px 12px;
+  justify-content: flex-end;
+}
+.mobile-pairing {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px;
+  font-size: var(--app-size, 13px);
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.mobile-pairing input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+.kr .mobile-pairing button:not(.icon-btn),
+.mobile-pairing select {
+  border: 1px solid var(--line2);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 7px;
+  font-size: 12.5px;
+  min-height: 30px;
+  padding: 4px 10px;
+}
+.kr .mobile-pairing button:not(.icon-btn):hover {
+  background: var(--hover);
+}
+.mobile-pairing [data-pair-code] > div {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+.mobile-pairing [data-device] {
+  flex-wrap: wrap;
+}
+.mobile-pairing [data-device] > span:first-child {
+  min-width: 72px !important;
+}
+.chat-permissions {
+  max-height: 242px;
+  overflow: auto;
+}
+.kr .chat-permissions > button {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  padding: 9px 16px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-size: var(--app-size, 13px);
+}
+.kr .chat-permissions > button + button {
+  border-top: 1px solid var(--line);
+}
+.kr .chat-permissions > button:hover {
+  background: var(--hover);
+}
+.kr .chat-permissions > button:focus-visible {
+  outline-offset: -3px;
+}
+.chat-permissions > button > span:last-child {
+  color: var(--blue);
+  text-align: right;
+}
+.ssh-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(220px, 45%)), 1fr));
+  gap: 12px;
+}
+.ssh-options {
+  display: grid;
+  gap: 12px;
+  padding-block: 10px;
+}
+.ssh-panel summary {
+  cursor: pointer;
+  color: var(--blue);
+}
+.ssh-panel {
+  overflow-wrap: anywhere;
+}
+.ssh-row {
+  flex-wrap: wrap;
+}
+.ssh-row small {
+  display: block;
+}
+.ssh-row > div:first-child {
+  flex: 1 1 130px;
+}
+.ssh-row > .cleanup-actions {
+  margin: 0;
+  flex: 0 1 auto;
+}
+.ssh-panel .cleanup-actions {
+  flex-wrap: wrap;
+}
+.automation-panel {
+  overflow-wrap: anywhere;
+}
+.automation-panel small {
+  display: block;
+}
+.automation-panel .cleanup-actions {
+  flex-wrap: wrap;
+}
+.auto-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(210px, 45%)), 1fr));
+  gap: 12px;
+}
+.auto-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.auto-prompt {
+  white-space: pre-wrap;
+  max-height: 12em;
+  overflow: auto;
+  background: var(--bg);
+  padding: 12px;
+  border-radius: 6px;
+}
+.plugin-panel fieldset {
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+.plugin-panel .cleanup-actions {
+  margin: 0;
+}
+.plugin-panel li {
+  white-space: pre-wrap;
+}
+.mcp-manager fieldset {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.mcp-secret {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+}
+.mcp-secret .cleanup-actions {
+  margin: 0;
+}
+.kr .mcp-filters button[aria-pressed='true'] {
+  color: var(--text);
+  background: var(--line2);
+  border-color: var(--blue);
+}
+.mcp-manager .cleanup-actions {
+  margin: 0;
+}
+.mcp-manager .mcp-entries {
+  max-height: min(48vh, 540px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.mcp-entries .quick-row small {
+  display: block;
+}
+
+.voice-options > fieldset {
+  padding: 14px 16px;
+}
+.voice-options label {
+  padding: 0;
+  justify-content: start;
+}
+.voice-options label:not(.quick-check) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.voice-options textarea {
+  font-family: inherit;
+}
+.voice-options output {
+  padding: 10px 12px;
+  border-inline-start: 2px solid var(--accent);
+  background: var(--bg);
+}
+.voice-options label + label {
+  padding-top: 12px;
+}
+.voice-options .cleanup-actions {
+  margin: 0;
+}
+.binding-tools,
+.binding-options > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.binding-tools button {
+  font-size: 12px;
+  color: var(--blue);
+}
+.binding-tools button:disabled {
+  color: var(--muted2);
+}
+.shortcut-group > p,
+.binding-row .binding-hint {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.binding-options {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.binding-options .binding-key {
+  flex: 1;
+}
+.kr .binding-row button.binding-key {
+  height: auto;
+  min-height: 32px;
+}
+.terminal-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.terminal-search input {
+  min-width: 60px;
+  flex: 1;
+  background: var(--bg);
+  border: 1px solid var(--line2);
+  border-radius: 5px;
+  padding: 5px 8px;
+  color: inherit;
+}
+.terminal-search output {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.kr .terminal-search button {
+  padding: 4px 6px;
+  border-radius: 4px;
+}
+.kr .terminal-search button:hover,
+.kr .terminal-search button[aria-pressed='true'] {
+  background: var(--tagblue);
+  color: var(--blue);
+}
+.voice-options .mic-test {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  background: var(--bg);
+  border-radius: 8px;
+}
+.mic-test audio {
+  width: 100%;
+  height: 36px;
+}
+.mic-test meter {
+  width: min(45%, 220px);
+  accent-color: var(--accent);
+}
+.mic-test output {
+  overflow-wrap: anywhere;
+}
+.voice-catalog {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.voice-filters,
+.voice-model-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+.voice-options .voice-filters label {
+  flex: 1 1 150px;
+  padding: 0;
+}
+.voice-options .voice-filters select {
+  width: 100%;
+  max-width: 100%;
+}
+.voice-model-row {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  overflow-wrap: anywhere;
+}
+.voice-model-row > div:first-child {
+  flex: 1 1 270px;
+}
+.voice-model-row small {
+  display: block;
+  margin-top: 3px;
+}
+.voice-recommended {
+  margin-inline-start: 8px;
+  color: var(--accent);
+  font-size: 12px;
+}
+.plugin-browse {
+  margin-top: 8px;
+  min-width: 0;
+}
+.plugin-browse summary {
+  color: var(--blue);
+  cursor: pointer;
+}
+.plugin-browse[open] > * + * {
+  margin-top: 10px;
+}
+.plugin-browse .cleanup-actions {
+  flex-wrap: wrap;
+}
+.plugin-browse input,
+.plugin-browse select {
+  max-width: 100%;
+  min-width: 0;
+}
+.plugin-browse input[type='file'][hidden] {
+  display: none;
+}
+.plugin-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.plugin-entry > div {
+  flex: 1 1 225px;
+  min-width: 0;
+}
+.plugin-entry small {
+  display: block;
 }

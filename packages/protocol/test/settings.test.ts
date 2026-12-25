@@ -2,11 +2,36 @@ import { describe, expect, test } from 'vitest'
 import { ACCENTS, DEFAULT_SETTINGS, mergeSettings, SettingsPatch } from '../src/index.js'
 
 describe('설정', () => {
+  test('링크 설정이 없는 기기는 메뉴를 띄우고 다른 설정을 바꿔도 선택을 보존한다', () => {
+    expect(mergeSettings(DEFAULT_SETTINGS, {}).terminalLinkClickBehavior).toBe('actions')
+    const value = mergeSettings(DEFAULT_SETTINGS, SettingsPatch.parse({ terminalLinkClickBehavior: 'none' }))
+    expect(mergeSettings(value, { theme: 'light' }).terminalLinkClickBehavior).toBe('none')
+    expect(SettingsPatch.safeParse({ terminalLinkClickBehavior: 'invalid' }).success).toBe(false)
+  })
+
+  test('이전 채팅 옵션을 읽고 새 키가 있으면 우선한다', () => {
+    const old = { promptSuggestions: true, markNewMessages: false }
+    expect(mergeSettings(DEFAULT_SETTINGS, old)).toMatchObject({
+      nativeChatPromptSuggestions: true,
+      nativeChatMarkNewMessages: false,
+    })
+    expect(
+      mergeSettings(DEFAULT_SETTINGS, { ...old, nativeChatPromptSuggestions: false, nativeChatMarkNewMessages: true }),
+    ).toMatchObject({ nativeChatPromptSuggestions: false, nativeChatMarkNewMessages: true })
+  })
+
   test('기본값', () => {
     expect(DEFAULT_SETTINGS.theme).toBe('dark')
     expect(DEFAULT_SETTINGS.accent).toBe(ACCENTS[0])
-    expect(DEFAULT_SETTINGS.terminalSize).toBe(13)
-    expect(DEFAULT_SETTINGS.notify).toEqual({ needsYou: true, workDone: true, inbox: true, pushPr: false, dnd: false })
+    expect(DEFAULT_SETTINGS.terminalSize).toBe(14)
+    expect(DEFAULT_SETTINGS.notify).toEqual({
+      needsYou: true,
+      workDone: true,
+      inbox: true,
+      pushPr: false,
+      bell: false,
+      dnd: false,
+    })
     expect(DEFAULT_SETTINGS.usage).toEqual({ alert80: true, handoff: true, stopAt50: false })
   })
 
@@ -33,12 +58,11 @@ describe('설정', () => {
 
 test('이전 설정에 입력 기본값을 채우고 터미널 범위를 검증한다', () => {
   expect(mergeSettings(DEFAULT_SETTINGS, { theme: 'light' })).toMatchObject({
-    sendKey: 'enter',
     cursorStyle: 'block',
     cursorBlink: true,
     scrollback: 5000,
   })
-  for (const invalid of [{ sendKey: 'tab' }, { scrollback: -1 }, { cursorStyle: 'line' }, { cursorBlink: 1 }]) {
+  for (const invalid of [{ scrollback: -1 }, { cursorStyle: 'line' }, { cursorBlink: 1 }]) {
     expect(SettingsPatch.safeParse(invalid).success).toBe(false)
   }
 })
@@ -86,4 +110,44 @@ test('스크롤 기록 직접 입력 범위와 구분 문자를 검증한다', (
   expect(mergeSettings(DEFAULT_SETTINGS, { terminalWordSeparator: ' |/' }).terminalWordSeparator).toBe(' |/')
   for (const terminalWordSeparator of ['', '1\n2', 'x'.repeat(257)])
     expect(SettingsPatch.safeParse({ terminalWordSeparator }).success).toBe(false)
+})
+test('사이드바 색상, 강도, 탭 순서와 레일 표시를 독립적으로 복원한다', () => {
+  expect(mergeSettings(DEFAULT_SETTINGS, {})).toMatchObject({
+    leftSidebarAppearanceMode: 'default',
+    leftSidebarTintOpacity: 0.08,
+    leftSidebarTintColor: '#18181b',
+    ctrlTabOrderMode: 'mru',
+    appRailAutoHide: false,
+  })
+  const next = {
+    leftSidebarAppearanceMode: 'tinted',
+    leftSidebarTintOpacity: 0.35,
+    leftSidebarTintColor: '#123abc',
+    ctrlTabOrderMode: 'sequential',
+    appRailAutoHide: true,
+  }
+  expect(SettingsPatch.parse(next)).toEqual(next)
+  expect(mergeSettings(DEFAULT_SETTINGS, next)).toMatchObject(next)
+  for (const bad of [
+    { leftSidebarTintOpacity: 0.351 },
+    { leftSidebarTintOpacity: -0.1 },
+    { leftSidebarTintColor: 'red' },
+    { ctrlTabOrderMode: 'next' },
+    { appRailAutoHide: 'false' },
+  ]) {
+    expect(SettingsPatch.safeParse(bad).success).toBe(false)
+    expect(mergeSettings(DEFAULT_SETTINGS, bad)).toEqual(DEFAULT_SETTINGS)
+  }
+})
+
+test('이전 설정에는 Enter와 대기열을 적용하며 잘못된 키를 거절한다', () => {
+  expect(mergeSettings(DEFAULT_SETTINGS, {})).toMatchObject({
+    chatSendShortcut: 'enter',
+    chatQueueFollowUps: true,
+    nativeChatPromptSuggestions: true,
+  })
+  const choice = { chatSendShortcut: 'mod-enter', chatQueueFollowUps: false }
+  const saved = mergeSettings(DEFAULT_SETTINGS, SettingsPatch.parse(choice))
+  expect(mergeSettings(saved, { chatSendShortcut: 'invalid', theme: 'light' })).toMatchObject(choice)
+  expect(SettingsPatch.safeParse({ chatSendShortcut: 'alt-enter' }).success).toBe(false)
 })

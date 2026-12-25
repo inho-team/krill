@@ -60,7 +60,7 @@ function newToken(dataDir: string): string {
   return clients.claim(clients.createCode())!.token
 }
 
-/** krill 서버처럼 붙는다. */
+/** Pitter 서버처럼 붙는다. */
 export async function connectTo(onFinished: OnFinished, dataDir: string, port: number, token = newToken(dataDir)) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/v1/ws`, { headers: { authorization: `Bearer ${token}` } })
   onFinished(() => ws.terminate())

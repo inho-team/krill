@@ -11,6 +11,8 @@ export type ApiErrorCode =
   | 'orca_unexpected_response'
   /** 요청이 처리됐는지 알 수 없다. 같은 요청 ID로만 다시 부른다. */
   | 'outcome_unknown'
+  /** 터미널에 본문을 쓴 뒤 Enter가 처리됐는지 확인할 수 없다. */
+  | 'terminal_submit_unknown'
   | 'pairing_failed'
   | 'browser_unavailable'
   | 'log_unavailable'
@@ -52,10 +54,16 @@ export type ApiErrorCode =
   /** 이 요청은 지금 쓰는 접속을 끊는다. 사용자에게 확인하고 다시 부른다. */
   | 'would_disconnect'
   | 'internal'
-  /** krill 데몬 연결(daemon_bad_code 등). */
+  /** Pitter 데몬 연결(daemon_bad_code 등). */
   | `daemon_${'bad_code' | 'not_tailnet' | 'refused' | 'unreachable' | 'update_failed' | 'update_reverted' | 'update_timeout' | 'update_older' | 'screen_failed'}`
-  /** 다른 기기에 krill 명령을 설치할 수 없다. */
+  /** 다른 기기에 pitter 명령을 설치할 수 없다. */
   | `cli_${'tailscale_missing' | 'tailscale_error' | 'port_busy' | 'no_bundle'}`
+  /** Apple이나 Google이 알림을 받지 않았다. */
+  | 'push_failed'
+  /** 영상 엔진이나 준비물(ffmpeg 등)이 이 컴퓨터에 없다. */
+  | 'video_unavailable'
+  /** 자료를 읽거나 찾는 부분이 이 앱에 없거나 멈췄다. */
+  | 'knowledge_unavailable'
   /** 기기의 앱 조작을 켤 수 없다. */
   | `computer_${'bad_code' | 'wrong_host' | 'no_control' | 'pair_failed' | 'unreachable'}`
 

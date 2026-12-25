@@ -1,7 +1,7 @@
 import type { AgentStatus, AgentSummary } from '@pitter/protocol'
 import type { CSSProperties, ReactNode } from 'react'
 import { EngineMark } from '../agent/EngineMark.js'
-import { dotColor } from '../chrome/TabRow.js'
+import { dotColor } from '../chrome/TabMarks.js'
 
 /** 모바일 44×44 아이콘 버튼(5.0절 터치 대상). */
 export function IconButton(p: {

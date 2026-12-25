@@ -73,3 +73,42 @@ test('drag clamps pane width to 240', () => {
   fireEvent.pointerMove(window, { clientX: 300 })
   expect(onResize.mock.calls).toHaveLength(calls)
 })
+
+test('분할 칸은 포커스를 기억하고 새 터미널이 열리면 그 칸을 선택한다', () => {
+  const panes = ['a', 'b', 'c'].map((terminalId) => ({ hostId: 'h1', terminalId, title: terminalId }))
+  const view = (count: number) => (
+    <SplitView
+      tab={{ id: 't', kind: 'terminal', panes: panes.slice(0, count), sizes: Array(count).fill(1 / count) }}
+      onResize={() => {}}
+      renderPane={(p, selected) => <button aria-pressed={selected}>{p.title}</button>}
+    />
+  )
+  const { getByRole, rerender } = render(view(2))
+  const selected = () => getByRole('button', { pressed: true }).textContent
+  expect(selected()).toBe('b')
+  fireEvent.focus(getByRole('button', { name: 'a' }))
+  rerender(view(2))
+  expect(selected()).toBe('a')
+  rerender(view(3))
+  expect(selected()).toBe('c')
+})
+
+test('새 터미널이 목록에 아직 없어도 만든 워크트리에서 바로 분할한다', async () => {
+  const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
+  const store = createPitterStore(fake.client)
+  store.start()
+  await flush()
+  const ref = { hostId: 'h1', worktreeId: 'wt-main' }
+  const opened = store.openTerminal(ref, 'zsh')
+  const reply = (at: number, terminalId: string) => {
+    const request = fake.sent.filter((m) => m.type === 'terminal.open')[at]!
+    expect(request).toMatchObject(ref)
+    fake.emit({ v: 1, type: 'terminal.opened', reqId: request.reqId, hostId: ref.hostId, terminalId })
+  }
+  reply(0, 'fresh')
+  await opened
+  const split = store.splitPane(store.get().tabs[0]!.id, 'down')
+  reply(1, 'below')
+  await split
+  expect(store.get().tabs[0]).toMatchObject({ panes: [{ terminalId: 'fresh' }, { terminalId: 'below' }] })
+})

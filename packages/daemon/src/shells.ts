@@ -1,6 +1,6 @@
-import type { WindowsShell } from '@pitter/protocol'
+import { ShellPath, type WindowsShell, type PosixProfile } from '@pitter/protocol'
 import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, accessSync, constants, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 export type Shell = { file: string; args: string[] }
@@ -76,6 +76,49 @@ export function windowsShells(env: NodeJS.ProcessEnv = process.env, exists: (fil
   const found = new Map<WindowsShell, Shell>()
   for (const key of Object.keys(paths) as WindowsShell[]) if (exists(paths[key].file)) found.set(key, paths[key])
   return found
+}
+
+function executable(file: string) {
+  try {
+    accessSync(file, constants.X_OK)
+    return statSync(file).isFile()
+  } catch {
+    return false
+  }
+}
+function registeredShells() {
+  try {
+    return readFileSync('/etc/shells', 'utf8')
+  } catch {
+    return ''
+  }
+}
+export function posixShells(
+  system = process.env.SHELL || '/bin/sh',
+  registered = registeredShells(),
+  exists = executable,
+) {
+  const paths = [system, ...registered.split('\n').map((line) => line.split('#')[0]!.trim())]
+  return [...new Set(paths)].filter((file) => ShellPath.safeParse(file).success && exists(file)).slice(0, 128)
+}
+
+export function launchProfile(
+  choice: { windowsShell?: WindowsShell; wslDistro?: string; posix?: PosixProfile },
+  windows: Map<WindowsShell, Shell> | undefined,
+  posix: string[],
+  fixed: Shell | undefined,
+): Shell | undefined {
+  const { windowsShell, wslDistro, posix: profile } = choice
+  const invalid = new Error('이 기기에서 사용할 수 없는 셸입니다.')
+  if (wslDistro && windowsShell !== 'wsl.exe') throw invalid
+  if (profile) {
+    if (fixed || windowsShell || !posix.includes(profile.file)) throw invalid
+    return { file: profile.file, args: profile.args ?? [] }
+  }
+  if (!windowsShell) return fixed
+  const shell = windows?.get(windowsShell)
+  if (!shell || fixed) throw invalid
+  return wslDistro ? { file: shell.file, args: ['--distribution', wslDistro] } : shell
 }
 
 const canRun = (file: string) =>

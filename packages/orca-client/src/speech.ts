@@ -1,4 +1,11 @@
-import { DICTATION_RATE, type DictationHeard, type SpeechModel, type SpeechSetup } from '@pitter/protocol'
+import {
+  DICTATION_RATE,
+  type DictationHeard,
+  type SpeechModel,
+  type SpeechChange,
+  type SpeechChangeResult,
+  type SpeechSetup,
+} from '@pitter/protocol'
 import * as z from 'zod'
 import { OrcaRpcError } from './errors.js'
 import { callOrca, type CallOptions, type OrcaConnection } from './rpc.js'
@@ -15,6 +22,10 @@ const STATES = {
 
 const Setup = z.object({
   enabled: z.boolean(),
+  dictationMode: z.enum(['toggle', 'hold']).optional(),
+  dictationHoldToRecord: z.boolean().optional(),
+  stopAfterSilenceSeconds: z.union([z.literal(30), z.literal(60), z.literal(120)]).nullish(),
+  removeFillerWords: z.boolean().optional(),
   selectedModelId: z.string(),
   models: z.array(
     z.object({
@@ -31,6 +42,11 @@ const Setup = z.object({
 
 function mapSetup(r: z.infer<typeof Setup>): SpeechSetup {
   return {
+    ...(r.dictationMode
+      ? { mode: r.dictationMode === 'hold' ? 'hold' : r.dictationHoldToRecord === false ? 'toggle' : 'auto' }
+      : {}),
+    ...(r.stopAfterSilenceSeconds !== undefined ? { silence: r.stopAfterSilenceSeconds } : {}),
+    ...(r.removeFillerWords !== undefined ? { removeFillerWords: r.removeFillerWords } : {}),
     enabled: r.enabled,
     ...(r.selectedModelId ? { modelId: r.selectedModelId } : {}),
     models: r.models.map((m): SpeechModel => ({
@@ -39,6 +55,7 @@ function mapSetup(r: z.infer<typeof Setup>): SpeechSetup {
       where: m.provider === 'local' ? 'device' : 'cloud',
       ...(m.sizeBytes ? { sizeBytes: m.sizeBytes } : {}),
       recommended: m.recommended === true,
+      ...(m.status === 'extracting' ? { unpacking: true as const } : {}),
       state: STATES[m.status],
       ...(typeof m.progress === 'number' ? { progress: m.progress } : {}),
     })),
@@ -64,7 +81,7 @@ export class SpeechRefused extends Error {
 async function call<T>(
   conn: OrcaConnection,
   method: string,
-  params: object,
+  params: object | undefined,
   shape: z.ZodType<T>,
   opts?: CallOptions,
 ): Promise<T> {
@@ -79,7 +96,55 @@ async function call<T>(
 
 const Handle = z.object({ dictationId: z.string() })
 
+const KeyStatus = z.object({ configured: z.boolean(), protection: z.enum(['sealed', 'plaintext']).nullable() })
 export const orcaSpeech = {
+  manage: async (conn: OrcaConnection, edit: SpeechChange, locale: string): Promise<SpeechChangeResult> => {
+    switch (edit.op) {
+      case 'vocabulary': {
+        const result = await call(
+          conn,
+          'speech.models.list',
+          { locale, ...(edit.worktreeId ? { worktreeId: edit.worktreeId } : {}) },
+          z.object({
+            dictationTerms: z
+              .array(z.object({ term: z.string().min(1).max(100), heardAs: z.string().max(100).optional() }))
+              .max(1000)
+              .optional(),
+          }),
+        )
+        return result.dictationTerms ? { terms: result.dictationTerms } : {}
+      }
+      case 'keyStatus':
+      case 'keyClear':
+      case 'keySet': {
+        const key = await call(conn, 'speech.openAiKey.status', undefined, KeyStatus)
+        if (edit.op === 'keyStatus') return { key }
+        if (key.configured !== (edit.op === 'keyClear' || edit.configured)) throw new Error('키 상태가 바뀌었습니다.')
+        return {
+          key:
+            edit.op === 'keyClear'
+              ? await call(conn, 'speech.openAiKey.clear', undefined, KeyStatus)
+              : await call(conn, 'speech.openAiKey.set', { apiKey: edit.apiKey }, KeyStatus, { timeoutMs: 30000 }),
+        }
+      }
+      case 'delete': {
+        const current = await call(conn, 'speech.models.list', { locale }, Setup)
+        if (
+          (current.selectedModelId === edit.modelId) !== edit.selected ||
+          !current.models.some((m) => m.id === edit.modelId && m.provider === 'local' && m.status === 'ready')
+        )
+          throw new Error('모델 상태가 바뀌었습니다.')
+        return { setup: mapSetup(await call(conn, 'speech.models.delete', { locale, modelId: edit.modelId }, Setup)) }
+      }
+      default: {
+        const patch =
+          edit.op === 'mode'
+            ? { dictationMode: edit.mode === 'hold' ? 'hold' : 'toggle', dictationHoldToRecord: edit.mode === 'auto' }
+            : { enabled: edit.enabled }
+        return { setup: mapSetup(await call(conn, 'speech.dictation.setup', { locale, ...patch }, Setup)) }
+      }
+    }
+  },
   setup: async (conn: OrcaConnection, locale: string) =>
     mapSetup(await call(conn, 'speech.models.list', { locale }, Setup)),
   /** 기기 orca의 설정을 바꾼다. 사용자가 고른 때만 부른다. */

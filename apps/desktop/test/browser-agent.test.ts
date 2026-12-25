@@ -21,7 +21,7 @@ beforeAll(async () => {
     args: [main],
     env: { ...process.env, PITTER_USER_DATA: userData, PITTER_TEST_HIDDEN: '1' },
   })
-  // Playwright는 처리기가 없는 경고 창을 스스로 닫는다. krill이 답하는지 보려면 그대로 두게 한다.
+  // Playwright는 처리기가 없는 경고 창을 스스로 닫는다. Pitter가 답하는지 보려면 그대로 두게 한다.
   app.context().on('dialog', () => {})
   const win = await app.firstWindow()
   await win.waitForSelector('.titlebar-left', { timeout: 30_000 })
@@ -313,7 +313,7 @@ test('공간 네 개가 동시에 움직여도 서로 섞이지 않는다', asyn
   await next.close()
 })
 
-/** 설치된 명령과 같은 방법으로(앱의 Electron을 Node로) krill을 실행한다. */
+/** 설치된 명령과 같은 방법으로(앱의 Electron을 Node로) Pitter를 실행한다. */
 async function krill(argv: string[], script = '') {
   const bin = await app.evaluate(() => process.execPath)
   const child = spawn(bin, [fileURLToPath(new URL('../out/cli/pitter.mjs', import.meta.url)), ...argv], {
@@ -359,7 +359,7 @@ console.log(basename(await page.screenshot({ path: '${who}.png' })), await page.
   await Promise.all([job('하나'), job('둘')])
 })
 
-test('실행 중인 krill 명령이 죽으면 공간이 바로 풀린다', async () => {
+test('실행 중인 pitter 명령이 죽으면 공간이 바로 풀린다', async () => {
   const id = /sp_\S+/.exec((await krill(['browser', 'create', '--name', '죽음'])).out)![0]
   const bin = await app.evaluate(() => process.execPath)
   const child = spawn(bin, [fileURLToPath(new URL('../out/cli/pitter.mjs', import.meta.url)), 'browser', 'run', id], {
@@ -373,7 +373,7 @@ test('실행 중인 krill 명령이 죽으면 공간이 바로 풀린다', async
   await krill(['browser', 'finish', id])
 })
 
-test('에이전트가 만든 공간을 krill 화면에서 보고 끝낸다', async () => {
+test('에이전트가 만든 공간을 Pitter 화면에서 보고 끝낸다', async () => {
   const s = await space('/form')
   const win = await app.firstWindow()
   expect(await win.getByRole('img', { name: '양식' }).count()).toBe(0)

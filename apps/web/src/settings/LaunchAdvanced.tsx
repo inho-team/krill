@@ -77,7 +77,7 @@ export function LaunchAdvanced({ client, id, agent, name, saving, busy, reload }
             const label = t(`settings.${kind}`)
             const choices = global ? LaunchPermission.options : permissions.supported
             return (
-              <label key={kind}>
+              <label key={kind} data-setting={kind}>
                 <span>{label}</span>
                 <select
                   aria-label={label}

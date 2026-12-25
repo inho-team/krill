@@ -40,7 +40,6 @@ export function PasswordsDialog({
   const [failed, setFailed] = useState<PasswordFail>()
   const [said, setSaid] = useState('')
   const [sure, setSure] = useState(false)
-  const file = useRef<HTMLInputElement>(null)
   /** 프로필을 바꾼 뒤에 온 앞 프로필의 답은 버린다. */
   const turn = useRef(0)
   useEscape(() => (opened ? setOpened(undefined) : onClose()))
@@ -88,9 +87,6 @@ export function PasswordsDialog({
     setSaid(mergeText(got, t))
     await load()
   }
-  const word = text.trim().toLowerCase()
-  const shown = all?.logins.filter((l) => `${hostOf(l.origin)} ${l.username}`.toLowerCase().includes(word)) ?? []
-  const ready = all?.state === 'ready'
   return (
     <div className="browser-history" onMouseDown={(e) => e.target === e.currentTarget && !opened && onClose()}>
       <div role="dialog" aria-modal="true" aria-label={t('passwords')} className="browser-import browser-passwords">
@@ -142,7 +138,7 @@ export function PasswordsDialog({
                 </select>
               </label>
             )}
-            {all && !ready && <p>{t(`passwords.state.${all.state as 'locked' | 'off' | 'broken'}`)}</p>}
+            {all && all.state !== 'ready' && <p>{t(`passwords.state.${all.state}`)}</p>}
             {all?.state === 'broken' && (
               <footer>
                 <button type="button" onClick={() => void run({ do: 'startOver', profile })}>
@@ -150,131 +146,172 @@ export function PasswordsDialog({
                 </button>
               </footer>
             )}
-            {ready && (
-              <>
-                {all.logins.length > 0 && (
-                  <div className="browser-strip">
-                    <input
-                      aria-label={t('passwords.find')}
-                      placeholder={t('passwords.find')}
-                      value={text}
-                      onChange={(e) => setText(e.target.value)}
-                    />
-                  </div>
-                )}
-                {all.logins.length === 0 && <p>{t('passwords.none')}</p>}
-                {all.logins.length > 0 && shown.length === 0 && <p>{t('passwords.notFound')}</p>}
-                <ul>
-                  {shown.map((l) => {
-                    const name = `${hostOf(l.origin)} ${l.username}`.trim()
-                    return (
-                      <li key={l.id} className="browser-login">
-                        <button
-                          type="button"
-                          aria-label={t('passwords.open', { name })}
-                          title={l.origin}
-                          onClick={() => void open(l)}
-                        >
-                          <span className="browser-clip">{hostOf(l.origin)}</span>
-                          <span className="browser-clip dim">{l.username || t('passwords.noUser')}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="text"
-                          aria-label={t('passwords.copyOf', { name })}
-                          onClick={() => void run({ do: 'copy', profile, id: l.id }, t('passwords.copied'))}
-                        >
-                          {t('passwords.copy')}
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
-                {all.never.length > 0 && (
-                  <>
-                    <h3>{t('passwords.never')}</h3>
-                    <ul>
-                      {all.never.map((origin) => (
-                        <li key={origin} className="browser-permission">
-                          <span>{hostOf(origin)}</span>
-                          <button
-                            type="button"
-                            className="text"
-                            aria-label={t('passwords.askAgainOf', { host: hostOf(origin) })}
-                            onClick={() => void run({ do: 'askAgain', profile, origin })}
-                          >
-                            {t('passwords.askAgain')}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-                <label className="browser-permission">
-                  <span>{t('passwords.offer')}</span>
-                  <input
-                    type="checkbox"
-                    checked={all.prefs.offer}
-                    onChange={(e) => void run({ do: 'prefs', offer: e.target.checked })}
-                  />
-                </label>
-                <label className="browser-permission">
-                  <span>{t('passwords.confirmFill')}</span>
-                  <input
-                    type="checkbox"
-                    checked={all.prefs.confirmFill && all.check !== 'none'}
-                    disabled={all.check !== 'touch-id'}
-                    onChange={(e) => void run({ do: 'prefs', confirmFill: e.target.checked })}
-                  />
-                </label>
-                <p>{t(`passwords.check.${all.check}`)}</p>
-                <footer>
-                  {all.logins.length > 0 && (
-                    <button
-                      type="button"
-                      style={{ marginRight: 'auto' }}
-                      onBlur={() => setSure(false)}
-                      onClick={() => {
-                        if (!sure) return setSure(true)
-                        setSure(false)
-                        void run({ do: 'removeAll', profile }, t('passwords.removedAll'))
-                      }}
-                    >
-                      {t(sure ? 'passwords.removeAllSure' : 'passwords.removeAll')}
-                    </button>
-                  )}
-                  <input
-                    ref={file}
-                    type="file"
-                    accept=".csv,text/csv"
-                    hidden
-                    aria-label={t('passwords.csv')}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0]
-                      e.target.value = ''
-                      if (f) void importCsv(f)
-                    }}
-                  />
-                  <button type="button" onClick={() => file.current?.click()}>
-                    {t('passwords.csv')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFailed(undefined)
-                      setSaid('')
-                      setOpened({ password: '', note: '' })
-                    }}
-                  >
-                    {t('passwords.add')}
-                  </button>
-                </footer>
-              </>
+            {all?.state === 'ready' && (
+              <SavedLogins
+                all={all}
+                profile={profile}
+                text={text}
+                sure={sure}
+                onText={setText}
+                onSure={setSure}
+                run={(a, done) => void run(a, done)}
+                onOpen={(l) => void open(l)}
+                onCsv={(f) => void importCsv(f)}
+                onAdd={() => {
+                  setFailed(undefined)
+                  setSaid('')
+                  setOpened({ password: '', note: '' })
+                }}
+              />
             )}
           </>
         )}
       </div>
     </div>
+  )
+}
+
+function SavedLogins({
+  all,
+  profile,
+  text,
+  sure,
+  onText,
+  onSure,
+  run,
+  onOpen,
+  onCsv,
+  onAdd,
+}: {
+  all: PasswordList
+  profile: string
+  text: string
+  /** 모두 지우기를 한 번 눌렀다. */
+  sure: boolean
+  onText(v: string): void
+  onSure(v: boolean): void
+  run(a: Parameters<PasswordBridge['act']>[0], done?: string): void
+  onOpen(login: SavedLogin): void
+  onCsv(file: File): void
+  onAdd(): void
+}) {
+  const { t } = useI18n()
+  const file = useRef<HTMLInputElement>(null)
+  const word = text.trim().toLowerCase()
+  const shown = all.logins.filter((l) => `${hostOf(l.origin)} ${l.username}`.toLowerCase().includes(word))
+  return (
+    <>
+      {all.logins.length > 0 && (
+        <div className="browser-strip">
+          <input
+            aria-label={t('passwords.find')}
+            placeholder={t('passwords.find')}
+            value={text}
+            onChange={(e) => onText(e.target.value)}
+          />
+        </div>
+      )}
+      {all.logins.length === 0 && <p>{t('passwords.none')}</p>}
+      {all.logins.length > 0 && shown.length === 0 && <p>{t('passwords.notFound')}</p>}
+      <ul>
+        {shown.map((l) => {
+          const name = `${hostOf(l.origin)} ${l.username}`.trim()
+          return (
+            <li key={l.id} className="browser-login">
+              <button
+                type="button"
+                aria-label={t('passwords.open', { name })}
+                title={l.origin}
+                onClick={() => onOpen(l)}
+              >
+                <span className="browser-clip">{hostOf(l.origin)}</span>
+                <span className="browser-clip dim">{l.username || t('passwords.noUser')}</span>
+              </button>
+              <button
+                type="button"
+                className="text"
+                aria-label={t('passwords.copyOf', { name })}
+                onClick={() => run({ do: 'copy', profile, id: l.id }, t('passwords.copied'))}
+              >
+                {t('passwords.copy')}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      {all.never.length > 0 && (
+        <>
+          <h3>{t('passwords.never')}</h3>
+          <ul>
+            {all.never.map((origin) => (
+              <li key={origin} className="browser-permission">
+                <span>{hostOf(origin)}</span>
+                <button
+                  type="button"
+                  className="text"
+                  aria-label={t('passwords.askAgainOf', { host: hostOf(origin) })}
+                  onClick={() => run({ do: 'askAgain', profile, origin })}
+                >
+                  {t('passwords.askAgain')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <label className="browser-permission">
+        <span>{t('passwords.offer')}</span>
+        <input
+          type="checkbox"
+          checked={all.prefs.offer}
+          onChange={(e) => run({ do: 'prefs', offer: e.target.checked })}
+        />
+      </label>
+      <label className="browser-permission">
+        <span>{t('passwords.confirmFill')}</span>
+        <input
+          type="checkbox"
+          checked={all.prefs.confirmFill && all.check !== 'none'}
+          disabled={all.check !== 'touch-id'}
+          onChange={(e) => run({ do: 'prefs', confirmFill: e.target.checked })}
+        />
+      </label>
+      <p>{t(`passwords.check.${all.check}`)}</p>
+      <footer>
+        {all.logins.length > 0 && (
+          <button
+            type="button"
+            style={{ marginRight: 'auto' }}
+            onBlur={() => onSure(false)}
+            onClick={() => {
+              if (!sure) return onSure(true)
+              onSure(false)
+              run({ do: 'removeAll', profile }, t('passwords.removedAll'))
+            }}
+          >
+            {t(sure ? 'passwords.removeAllSure' : 'passwords.removeAll')}
+          </button>
+        )}
+        <input
+          ref={file}
+          type="file"
+          accept=".csv,text/csv"
+          hidden
+          aria-label={t('passwords.csv')}
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            e.target.value = ''
+            if (f) onCsv(f)
+          }}
+        />
+        <button type="button" onClick={() => file.current?.click()}>
+          {t('passwords.csv')}
+        </button>
+        <button type="button" onClick={onAdd}>
+          {t('passwords.add')}
+        </button>
+      </footer>
+    </>
   )
 }
 

@@ -11,12 +11,14 @@ const item = (body: unknown, extra: Record<string, unknown> = {}) => ({
   ...extra,
 })
 
-describe('orca 항목 → krill 항목', () => {
+describe('orca 항목 → Pitter 항목', () => {
   test('maps user and assistant text', () => {
     expect(mapAgentItem(item({ kind: 'message', role: 'user', blocks: [{ type: 'text', text: '안녕' }] }))).toEqual({
       id: 'i1',
+      sequence: 1,
       revision: 2,
       kind: 'user',
+      observedAt: 1,
       text: '안녕',
     })
     const a = mapAgentItem(
@@ -76,7 +78,7 @@ describe('orca 항목 → krill 항목', () => {
       ),
     ).toMatchObject({
       kind: 'tool',
-      tool: { name: 'Read', input: '{"file_path":"a.ts"}', state: 'failed', output: 'body' },
+      tool: { name: 'Read', input: 'a.ts', state: 'failed', output: 'body' },
     })
   })
 
@@ -87,6 +89,9 @@ describe('orca 항목 → krill 항목', () => {
           kind: 'approval',
           title: 'Bash',
           toolName: 'Bash',
+          description: 'Print a greeting',
+          decisionReason: 'Outside workspace',
+          blockedPath: '/example/out',
           detail: 'echo hi',
           options: [
             { id: 'a', label: 'Allow once', intent: 'allow_once' },
@@ -97,10 +102,14 @@ describe('orca 항목 → krill 항목', () => {
       ),
     ).toEqual({
       id: 'i1',
+      sequence: 1,
       revision: 2,
       kind: 'approval',
       approval: {
         title: 'Bash',
+        description: 'Print a greeting',
+        reason: 'Outside workspace',
+        requiredPath: '/example/out',
         detail: 'echo hi',
         options: [
           { id: 'a', label: 'Allow once', intent: 'allow_once' },
@@ -269,4 +278,74 @@ describe('질문', () => {
     expect(() => question({ questions: 'x' })).toThrow(/agentSession\.subscribe/)
     expect(() => question({ questions: [{ question: 'id 없음' }] })).toThrow(/agentSession\.subscribe/)
   })
+})
+
+test('Orca가 보낸 패치 객체를 읽고 턴과 줄 수를 보존한다', () => {
+  const body = {
+    kind: 'diff',
+    path: 'a.ts',
+    patch: { head: '@@ -1 +1,2 @@\n-a\n+b\n+c\n', truncated: true, byteLength: 200 },
+  }
+  expect(mapAgentItem(item(body, { turnScope: { kind: 'turn', turnItemId: 't1' } }))).toMatchObject({
+    turnId: 't1',
+    text: body.patch.head + '…',
+    activity: { edits: [{ path: 'a.ts', added: 2, removed: 1, partial: true }] },
+  })
+})
+test('도구가 만든 PR과 MR만 판별하고 명령을 인용한 출력은 무시한다', () => {
+  const call = (command: string, url: string) =>
+    mapAgentItem(
+      item({
+        kind: 'tool-call',
+        name: 'Bash',
+        state: 'completed',
+        input: { command },
+        output: { head: url, truncated: false, byteLength: url.length },
+      }),
+    ).activity
+  const url = 'https://github.com/sample/repo/pull/7'
+  expect(call('gh pr create', url)?.opened).toEqual([{ provider: 'github', number: 7, url }])
+  expect(call('echo "gh pr create"', url)).toBeUndefined()
+  expect(call('glab mr create', 'https://gitlab.com/org/project/-/merge_requests/4')?.opened).toMatchObject([
+    { provider: 'gitlab', number: 4 },
+  ])
+})
+
+test('중단된 호출은 실패와 구별하고 잘린 출력의 원래 길이를 표시한다', () => {
+  expect(
+    mapAgentItem(
+      item({
+        kind: 'tool-call',
+        name: 'Read',
+        input: { path: 'a.txt' },
+        state: 'failed',
+        endedAs: 'interrupted',
+        output: { head: 'part', byteLength: 8000, truncated: true },
+      }),
+    ),
+  ).toMatchObject({ tool: { input: 'a.txt', state: 'interrupted', output: 'part…', outputBytes: 8000 } })
+})
+
+test('보낸 그림의 번호만 숨기고 코드와 범위 밖의 번호는 원문대로 둔다', () => {
+  const text = '[Image #1] 설명 `[Image #1]` [Image #2]\n\n~~~\n[Image #1]\n~~~'
+  const blocks = [
+    { type: 'text', text },
+    { type: 'image-ref', path: '/a.png' },
+  ]
+  const user = mapAgentItem(item({ kind: 'message', role: 'user', blocks }))
+  expect(user).toMatchObject({ images: 1, text: '설명 `[Image #1]` [Image #2]\n\n~~~\n[Image #1]\n~~~' })
+  expect(mapAgentItem(item({ kind: 'message', role: 'assistant', blocks })).text).toBe(text)
+  expect(mapAgentItem(item({ kind: 'message', role: 'user', blocks: blocks.slice(0, 1) })).text).toBe(text)
+})
+
+test('다른 발신자가 보낸 글과 잘린 글은 작성창에서 제외한다', () => {
+  const message = { kind: 'message', role: 'user', blocks: [{ type: 'text', text: '질문' }] }
+  for (const raw of [
+    item(message, { agentId: 'bot' }),
+    item(message, { shortened: true }),
+    ...['from', 'asker', 'automationRun'].map((k) => item({ ...message, [k]: { id: 'foreign' } })),
+  ]) {
+    expect(mapAgentItem(raw)).toMatchObject({ kind: 'user', text: '질문', excludeFromRecall: true })
+    expect(JSON.stringify(mapAgentItem(raw))).not.toContain('foreign')
+  }
 })

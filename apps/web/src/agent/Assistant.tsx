@@ -1,31 +1,32 @@
-import { memberSession, memberStatus } from '@pitter/protocol'
+import { DEFAULT_ASSISTANT, memberSession, memberStatus } from '@pitter/protocol'
 import type { CSSProperties } from 'react'
 import { usePitter, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
-import { Avatar, MEMBER_BADGE } from '../chrome/AgentsPanel.js'
+import { Avatar, iconBtn, MEMBER_BADGE } from '../chrome/AgentsPanel.js'
+import { PencilIcon } from '../theme/icons.js'
 
-// 저장된 옛 대화도 읽도록 이름을 바꾸기 전 문장과 표지를 함께 받는다.
-const INTROS = ['당신은 Pitter의 개인 비서입니다.', '당신은 Krill의 개인 비서입니다.']
-const request = '\n[Pitter 사용자 요청]\n'
-const scope = '[Pitter 작업 대상 JSON]\n'
-const renamed = (text: string) =>
-  text.replace('[Krill 작업 대상 JSON]\n', scope).replace('\n[Krill 사용자 요청]\n', request)
-/** 옛 대화의 메시지 앞에 붙은 안내와 작업 대상을 뺀다. */
-export function visibleRequest(text: string) {
-  const ours = INTROS.some((s) => text.startsWith(s))
-  if (ours || text.startsWith('[Krill 작업 대상 JSON]\n')) text = renamed(text)
-  if (ours && text.includes(request)) text = renamed(text.slice(text.indexOf(request) + request.length))
-  if (text.startsWith(scope) && text.includes(request)) return text.slice(text.indexOf(request) + request.length)
-  return text
-}
+/** 이름을 짓지 않은 비서는 화면 언어의 이름으로 부른다. */
+export const assistantName = (name: string, t: ReturnType<typeof useI18n>['t']) =>
+  name === DEFAULT_ASSISTANT.name ? t('assistant.name') : name
 
 /**
  * Bots 목록 맨 위의 기본 Bot. 늘 있는 비서 대화 하나를 연다.
- * 설정·워크플로우는 아직 지원하지 않아 단추를 두지 않는다.
+ * 워크플로우는 아직 지원하지 않아 단추를 두지 않는다.
  */
-export function DefaultBotRow({ store, onOpen, large }: { store: PitterStore; onOpen?: () => void; large?: boolean }) {
+export function DefaultBotRow({
+  store,
+  onOpen,
+  onEdit,
+  large,
+}: {
+  store: PitterStore
+  onOpen?: () => void
+  onEdit?: () => void
+  large?: boolean
+}) {
   const { t } = useI18n()
   const main = usePitter(store, (s) => s.assistant)
+  const bot = usePitter(store, (s) => s.assistantBot)
   const agents = usePitter(store, (s) => s.agents)
   const selected = usePitter(store, (s) =>
     s.tabs.some((x) => x.id === s.activeTabId && x.kind === 'agent' && x.assistant),
@@ -33,7 +34,7 @@ export function DefaultBotRow({ store, onOpen, large }: { store: PitterStore; on
   const bound = main ? { session: main } : {}
   const status = memberStatus(bound, agents)
   const badge = MEMBER_BADGE[status]
-  return (
+  const open = (
     <button
       className="row"
       data-default-bot
@@ -43,7 +44,8 @@ export function DefaultBotRow({ store, onOpen, large }: { store: PitterStore; on
         onOpen?.()
       }}
       style={{
-        width: '100%',
+        flex: 1,
+        minWidth: 0,
         display: 'flex',
         alignItems: large ? 'center' : 'flex-start',
         gap: large ? 12 : 10,
@@ -54,10 +56,10 @@ export function DefaultBotRow({ store, onOpen, large }: { store: PitterStore; on
         color: 'var(--text)',
       }}
     >
-      <Avatar m={{ name: 'Pitter', color: '#3866bb' }} size={large ? 40 : 30} font={large ? 16 : 13} />
+      <Avatar m={bot} size={large ? 40 : 30} font={large ? 16 : 13} />
       <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: large ? 3 : 5 }}>
         <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-          <span style={{ ...ellipsis, fontSize: large ? 15 : 13, fontWeight: 600 }}>{t('assistant.name')}</span>
+          <span style={{ ...ellipsis, fontSize: large ? 15 : 13, fontWeight: 600 }}>{assistantName(bot.name, t)}</span>
           <span style={{ ...tag(large), background: 'var(--taggray)', color: 'var(--text4)' }}>
             {t('assistant.default')}
           </span>
@@ -76,6 +78,21 @@ export function DefaultBotRow({ store, onOpen, large }: { store: PitterStore; on
         </span>
       </span>
     </button>
+  )
+  return (
+    <div style={{ display: 'flex', alignItems: 'flex-start' }}>
+      {open}
+      {onEdit && (
+        <button
+          aria-label={t('team.memberSettings')}
+          title={t('team.memberSettings')}
+          onClick={onEdit}
+          style={iconBtn({ margin: '12px 4px 0 0' })}
+        >
+          <PencilIcon size={13} />
+        </button>
+      )}
+    </div>
   )
 }
 

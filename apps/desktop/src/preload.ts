@@ -1,6 +1,6 @@
-// 화면에 krill 정보를 넘긴다. contextIsolation·sandbox라 Node 기능은 넘기지 않는다.
+// 화면에 Pitter 정보를 넘긴다. contextIsolation·sandbox라 Node 기능은 넘기지 않는다.
 import type { ExtensionNews, ExtensionPanel, ExtensionPrompt } from '@pitter/protocol'
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import {
   BROWSER_CAPTURE,
   BROWSER_INSERT,
@@ -13,6 +13,9 @@ import {
   PASSWORD_UNFILLED,
   NETWORK_GET,
   NETWORK_SET,
+  DESKTOP_GET,
+  DESKTOP_PATCH,
+  UPDATE_NOW,
   CAFFEINATE_GET,
   CAFFEINATE_SET,
   COMMAND_CHANNEL,
@@ -62,13 +65,13 @@ const expose = (api: Record<string, unknown>) => {
 }
 
 if (location.protocol === 'file:') {
-  // 원격 데스크톱의 연결 화면(앱에 든 파일): 맥북 krill 주소를 저장한다.
+  // 원격 데스크톱의 연결 화면(앱에 든 파일): 맥북 Pitter 주소를 저장한다.
   contextBridge.exposeInMainWorld('pitterConnect', {
     current: () => ipcRenderer.invoke(REMOTE_GET) as Promise<string | undefined>,
     save: (url: string) => ipcRenderer.invoke(REMOTE_CONNECT, String(url)) as Promise<string | undefined>,
   })
 } else if (remote) {
-  // 원격 데스크톱: 맥북 krill 화면에는 세션 토큰·잠자기 막기를 넘기지 않는다(기기 쿠키로 붙는다).
+  // 원격 데스크톱: 맥북 Pitter 화면에는 세션 토큰·잠자기 막기를 넘기지 않는다(기기 쿠키로 붙는다).
   expose({
     sessionToken: '',
     appVersion: arg('pitter-version'),
@@ -80,11 +83,13 @@ if (location.protocol === 'file:') {
   })
 } else {
   expose({
-    // 화면이 시작할 때 바로 읽으므로 동기로 받는다. main은 krill 서버 출처의 메인 프레임에만 준다.
+    // 화면이 시작할 때 바로 읽으므로 동기로 받는다. main은 Pitter 서버 출처의 메인 프레임에만 준다.
     sessionToken: String(ipcRenderer.sendSync(TOKEN_GET) ?? ''),
     appVersion: arg('pitter-version'),
     platform: process.platform,
     onCommand,
+    /** 끌어 놓거나 복사한 파일의 이 컴퓨터 경로. 파일에서 온 것이 아니면 빈 글이다. */
+    filePath: (file: File) => webUtils.getPathForFile(file),
     browser: {
       place: (pageId: string, bounds: unknown) => ipcRenderer.send(BROWSER_PLACE, String(pageId), bounds),
       capture: (pageId: string) => ipcRenderer.invoke(BROWSER_CAPTURE, String(pageId)) as Promise<string>,
@@ -111,6 +116,11 @@ if (location.protocol === 'file:') {
     network: {
       get: () => ipcRenderer.invoke(NETWORK_GET),
       save: (value: unknown) => ipcRenderer.invoke(NETWORK_SET, value),
+    },
+    desktopOptions: {
+      get: () => ipcRenderer.invoke(DESKTOP_GET),
+      patch: (value: unknown) => ipcRenderer.invoke(DESKTOP_PATCH, value),
+      check: () => ipcRenderer.invoke(UPDATE_NOW),
     },
     caffeinate: {
       get: () => ipcRenderer.invoke(CAFFEINATE_GET) as Promise<unknown>,

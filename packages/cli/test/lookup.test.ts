@@ -149,3 +149,18 @@ test('조회에 실패하면 이유를 stderr에 내고 1로 끝낸다', async (
   expect(r.err()).toBe('mini: 연결이 끊겼다.\n')
   expect(r.out()).toBe('')
 })
+
+test('세션을 볼 때 명령으로 멈추거나 닫은 기록을 함께 낸다', async () => {
+  const at = new Date(2026, 11, 25, 14, 3).getTime()
+  const marks = [
+    { act: 'stop', done: true, by: 'mac / krill / main / claude (세션 me)', at },
+    { act: 'close', done: false, by: 'mac\n가짜', at },
+  ]
+  const reply = { hosts: [report], sessions: [session], self: null, marks }
+  expect((await print(['session', 'show', 's1'], { reply })).split('\n\n').at(-1)).toBe(
+    '명령으로 멈추거나 닫은 기록:\n' +
+      '  2026-12-25 14:03 멈춤: mac / krill / main / claude (세션 me)\n' +
+      '  2026-12-25 14:03 닫음(확인 못 함): mac 가짜\n',
+  )
+  expect(JSON.parse(await print(['session', 'show', 's1', '--json'], { reply })).marks).toEqual(marks)
+})

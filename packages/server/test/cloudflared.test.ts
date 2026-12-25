@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
-import { createCloudflared, type Cloudflared } from '../src/cloudflared.js'
+import { createCloudflared, type Cloudflared } from '../src/remote/cloudflared.js'
 
 // 가짜 cloudflared: 인자·TUNNEL_TOKEN을 기록하고, --metrics 주소에서 /ready를 연다.
 // FAKE_READY=0이면 503, FAKE_EXIT_MS가 있으면 그 뒤 스스로 끝난다.
@@ -120,7 +120,7 @@ test('끝나기 전 마지막 stderr 줄을 오류로 보인다', async () => {
 
 test('앞 실행이 남긴 cloudflared(pid 파일)를 먼저 끝낸다', async () => {
   const t = setup()
-  // krill이 죽어 정리하지 못한 고아를 흉내 낸다.
+  // Pitter가 죽어 정리하지 못한 고아를 흉내 낸다.
   const orphan = spawn(t.bin, ['tunnel', '--no-autoupdate', '--metrics', '127.0.0.1:0', 'run'], {
     env: { ...process.env, FAKE_OUT: t.out },
     stdio: 'ignore',

@@ -1,10 +1,10 @@
 // 실행 시에는 클론 소스가 아니라 scripts/bundle.mjs가 만든 묶음(out/orca.mjs)을 쓴다.
-// 클론에는 node_modules가 없어 클론 소스를 타입 검사에 넣을 수 없다. 그래서 krill이 쓰는 표면만
+// 클론에는 node_modules가 없어 클론 소스를 타입 검사에 넣을 수 없다. 그래서 Pitter가 쓰는 표면만
 // 여기서 직접 선언한다. 선언과 실제가 어긋나면 bundle 시험(함수 존재)과 적합성 시험(동작)이 잡는다.
 // @ts-ignore 묶음은 빌드 산출물이라 타입 선언이 없다.
 import * as bundle from '../out/orca.mjs'
 
-/** orca 페어링 연결 정보. 내용은 orca가 정하고 krill은 JSON으로 저장만 한다. */
+/** orca 페어링 연결 정보. 내용은 orca가 정하고 Pitter는 JSON으로 저장만 한다. */
 export type PairedRuntimeConnection = { readonly [key: string]: unknown }
 
 export type RuntimeRpcError = { code: string; message: string; data?: unknown }
@@ -24,7 +24,7 @@ export type RemoteRuntimeTransportCallbacks = {
 
 export type RemoteRuntimeTransportSubscription = { close(): void; sendBinary?(bytes: Uint8Array): boolean }
 
-/** orca 터널 클라이언트(BrowserNetworkTunnelClient)에서 krill이 쓰는 부분. */
+/** orca 터널 클라이언트(BrowserNetworkTunnelClient)에서 Pitter가 쓰는 부분. */
 export type OrcaTunnelClient = {
   readonly generation: number
   open(target: {
@@ -80,7 +80,11 @@ type ModelRow = {
 type ModelEntry = { agent: string; catalog: unknown; terminal: Record<string, never> }
 type TextModel = { id: string; label: string; thinkingLevels?: { id: string; label: string }[] }
 export type OrcaBundle = {
+  journalActivity(item: unknown): import('@pitter/protocol').AgentItem['activity']
+  sanitizeRepoIcon(value: unknown): unknown
   normalizeCustomWorktreeVisibilitySources(value: unknown): { id: string; rootPath: string }[] | undefined
+  parsePluginGitInstallInput(value: string): { ok: boolean }
+  getAutomationScheduleInputError(schedule: string): string | null
   getTaskEligibleRepos<T extends { id: string }>(repos: T[]): T[]
   getInitialTaskRepoSelection(repos: { id: string }[], preselected: undefined, saved: string[] | null): Set<string>
   getTaskProjectPickerGroups<T extends { id: string }>(repos: T[], preferred: Set<string>): { repo: T; sources: T[] }[]
@@ -99,6 +103,12 @@ export type OrcaBundle = {
     patch: { options: Record<string, string | null> },
   ): { options: Record<string, string | null> }
 
+  AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY: string
+  PERMISSION_CHOICE_AGENTS: readonly string[]
+  resolveNewChatPermissionForSettings(
+    agent: string,
+    settings: { agentPermissionDefault: string; agentPermissionOverrides: Record<string, string> },
+  ): { choice: string; fellBackFrom: string | null } | null
   agentPermissionChoices(agent: string): readonly string[]
   supportsTerminalAgentQuickCommand(agent: string): boolean
   TERMINAL_QUICK_COMMAND_RUNTIME_CAPABILITIES: readonly string[]
@@ -151,7 +161,7 @@ export type OrcaBundle = {
     params: unknown,
     timeoutMs: number,
     callbacks: RemoteRuntimeTransportCallbacks,
-    options?: { clientCapabilities?: readonly string[]; perMessageDeflate?: boolean },
+    options?: { clientCapabilities?: readonly string[]; perMessageDeflate?: boolean; signal?: AbortSignal },
   ): Promise<RemoteRuntimeTransportSubscription>
   BrowserNetworkTunnelClient: new (options: {
     tunnelGeneration: number
@@ -239,6 +249,17 @@ export type OrcaBundle = {
     wanted: () => boolean
   }): Promise<OrcaVisualImages | 'abandoned'>
   composeNativeChatVisualPage(html: string, images: OrcaVisualImages, labels: OrcaVisualImageLabels): string
+  agentImagePasteWrites(agent: string, images: string[], text: boolean): string[]
+  stripSentImagePromptMarkers(text: string, count: number): string
+  agentImagePastePath(agent: string, path: string): string
+  buildNativeChatImagePasteBytes(path: string): string
+  typeAgentTuiCommand(args: {
+    command: string
+    write(key: string): Promise<'accepted' | 'rejected' | 'unknown'>
+  }): Promise<'accepted' | 'rejected' | 'unknown'>
+  getAgentSlashCommands(
+    agent: string,
+  ): readonly { name: string; description?: string; opensInTerminal?: true; reply?: string; orcaOwned?: true }[]
   recognizeAgentProcess(processName: string | null | undefined): { agent: string } | null
   getDiskBaselineSignature(content: string): string
   getWrittenContentDiskSignature(content: string): string

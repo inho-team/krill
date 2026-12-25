@@ -1,8 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import type { TeamsSnapshot, WorkflowsSnapshot, WorkflowNode } from '@pitter/protocol'
-import { chat } from '../src/channel-chat.js'
+import type { Member, TeamsSnapshot, WorkflowsSnapshot, WorkflowNode } from '@pitter/protocol'
+import { chat } from '../src/channels/channel-chat.js'
 import { startTestServer } from './helpers.js'
-vi.mock('../src/channel-chat.js', () => ({ chat: vi.fn() }))
+vi.mock('../src/channels/channel-chat.js', () => ({ chat: vi.fn() }))
 let close: (() => Promise<void>) | undefined
 afterEach(async () => {
   await close?.()
@@ -96,7 +96,7 @@ test('팀별 프로세스를 분리하고 스페이스 없이 두 팀과 지정 
   vi.mocked(chat)
     .mockClear()
     .mockImplementation(async (m) =>
-      m.id === a
+      (m as Member).id === a
         ? '@개발 다음 질문' + vi.mocked(chat).mock.calls.length
         : '@디자인 추가 질문' + vi.mocked(chat).mock.calls.length,
     )

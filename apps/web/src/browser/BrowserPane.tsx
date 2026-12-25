@@ -25,7 +25,7 @@ import { usePageVoice } from './usePageVoice.js'
 import { usePick } from './usePick.js'
 import { usePlacedPage } from './usePlacedPage.js'
 
-/** ⌘R: 보던 것이 브라우저 탭이면 그 페이지만 다시 읽는다. 에이전트 공간은 보기만 하므로 그대로 둔다. krill 화면을 다시 읽으면 열린 탭이 사라진다. */
+/** ⌘R: 보던 것이 브라우저 탭이면 그 페이지만 다시 읽는다. 에이전트 공간은 보기만 하므로 그대로 둔다. Pitter 화면을 다시 읽으면 열린 탭이 사라진다. */
 export function reloadActive(store: PitterStore, reloadApp: () => void): void {
   const { tabs, activeTabId, browserPages } = store.get()
   const tab = tabs.find((t) => t.id === activeTabId)
@@ -37,7 +37,7 @@ export function reloadActive(store: PitterStore, reloadApp: () => void): void {
   void (page.error ? browser.navigate(page.id, page.url) : browser.reload(page.id)).catch(store.notify)
 }
 
-/** Chromium ERR_BLOCKED_BY_CLIENT: krill이 막은 주소. */
+/** Chromium ERR_BLOCKED_BY_CLIENT: Pitter가 막은 주소. */
 const BLOCKED = -20
 /** 꺼진 개발 서버(ERR_CONNECTION_REFUSED). 켜지면 스스로 다시 연다. */
 const REFUSED = -102

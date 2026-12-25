@@ -25,7 +25,7 @@ const btn = {
 } as const
 const note = { fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 } as const
 
-/** 설정의 기기 줄: 그 기기의 krill 데몬을 붙이고 뗀다. */
+/** 설정의 기기 줄: 그 기기의 Pitter 데몬을 붙이고 뗀다. */
 export function DaemonLink({
   host,
   api,
@@ -122,6 +122,7 @@ export function DaemonLink({
               autoFocus
               autoComplete="off"
               spellCheck={false}
+              data-private-input=""
               value={code}
               disabled={busy}
               onChange={(e) => setCode(e.target.value)}

@@ -13,7 +13,7 @@ import { collector } from './collector.js'
 import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 import { destroyScratchWorktrees, prepareScratchWorktree } from './scratch.js'
 
-// 폰 크기(설계 6.4): krill 서버가 resizeForClient로 줄이고 되돌린다. 입력은 폰 크기 동안에도 가야 한다.
+// 폰 크기(설계 6.4): Pitter 서버가 resizeForClient로 줄이고 되돌린다. 입력은 폰 크기 동안에도 가야 한다.
 const hostName = process.env.PITTER_CONFORMANCE_HOST
 if (!hostName) throw new Error('PITTER_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
 

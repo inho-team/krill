@@ -1,7 +1,18 @@
-import type { PitterState, Tab, WorktreeRef } from './store.js'
+import { assistantLook } from './assistant-tab.js'
+import { restoreLayout, type Layout as SplitLayout } from '../terminal/pane-layout.js'
+import type { ChatIdentity, PitterState, Tab, WorktreeRef } from './store.js'
 
 const key = 'pitter.spaces.layout.v1'
-type Saved = { hostId: string; sessionId: string } | { hostId: string; terminals: string[]; sizes: number[] }
+type Saved =
+  | { hostId: string; sessionId: string }
+  | {
+      hostId: string
+      terminals: string[]
+      chats?: (ChatIdentity & { terminalId: string })[]
+      sizes: number[]
+      layout?: SplitLayout
+      shown?: string
+    }
 type Layout = { tabs: Saved[]; active: number; selected?: WorktreeRef }
 
 function read(storage: Storage): Layout {
@@ -71,7 +82,7 @@ export function sessionLayout(storage: Storage, newId: () => string) {
           if (!s && !main) continue
           pending.delete(i)
           if (tabs.some((x) => x.kind === 'agent' && x.hostId === hostId && x.sessionId === t.sessionId)) continue
-          if (main) tab = { ...main, kind: 'agent', id: newId(), assistant: true, title: 'Pitter', agent: 'codex' }
+          if (main) tab = { ...main, kind: 'agent', id: newId(), ...assistantLook(state) }
           else if (s) {
             const member = state.members.find(
               (m) => m.session?.hostId === hostId && m.session.sessionId === s.sessionId,
@@ -100,7 +111,20 @@ export function sessionLayout(storage: Storage, newId: () => string) {
               )
             )
               return []
-            return [{ hostId, terminalId, title: term.title ?? '' }]
+            const chat = Array.isArray(t.chats) ? t.chats.find((c) => c?.terminalId === terminalId) : undefined
+            const identity =
+              chat && [chat.sessionId, chat.incarnation, chat.agent].every((v) => typeof v === 'string' && v.length > 0)
+                ? { chat: { sessionId: chat.sessionId, incarnation: chat.incarnation, agent: chat.agent } }
+                : {}
+            return [
+              {
+                hostId,
+                terminalId,
+                title: term.title ?? '',
+                ...(term.paneTitle ? { paneTitle: term.paneTitle } : {}),
+                ...identity,
+              },
+            ]
           })
           if (!panes.length) continue
           pending.delete(i)
@@ -108,6 +132,13 @@ export function sessionLayout(storage: Storage, newId: () => string) {
             id: newId(),
             kind: 'terminal',
             panes,
+            layout: restoreLayout(
+              t.layout,
+              panes.map((p) => p.terminalId),
+            ),
+            ...(typeof t.shown === 'string' && panes.some((p) => p.terminalId === t.shown)
+              ? { shown: hostId + '\u0000' + t.shown }
+              : {}),
             sizes: panes.length === t.sizes.length ? t.sizes : panes.map(() => 1 / panes.length),
           }
         }
@@ -123,9 +154,29 @@ export function sessionLayout(storage: Storage, newId: () => string) {
       for (const t of state.tabs) {
         let tab: Saved
         if (t.kind === 'agent' && t.sessionId) tab = { hostId: t.hostId, sessionId: t.sessionId }
-        else if (t.kind === 'terminal' && t.panes[0])
-          tab = { hostId: t.panes[0].hostId, terminals: t.panes.map((p) => p.terminalId), sizes: t.sizes }
-        else continue
+        else if (t.kind === 'terminal' && t.panes[0]) {
+          const chats = t.panes.flatMap((p) =>
+            p.chat
+              ? [
+                  {
+                    terminalId: p.terminalId,
+                    sessionId: p.chat.sessionId,
+                    incarnation: p.chat.incarnation,
+                    agent: p.chat.agent,
+                  },
+                ]
+              : [],
+          )
+          const selected = t.panes.find((p) => p.hostId + '\u0000' + p.terminalId === t.shown)
+          tab = {
+            hostId: t.panes[0].hostId,
+            terminals: t.panes.map((p) => p.terminalId),
+            sizes: t.sizes,
+            ...(chats.length ? { chats } : {}),
+            ...(t.layout ? { layout: t.layout } : {}),
+            ...(selected ? { shown: selected.terminalId } : {}),
+          }
+        } else continue
         entries.push({ i: order.get(t.id) ?? Infinity, tab, focus: t.id === state.activeTabId && !pending.has(active) })
       }
       entries.sort((a, b) => a.i - b.i)

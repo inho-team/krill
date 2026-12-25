@@ -1,3 +1,6 @@
+import { groupOf } from '@pitter/protocol'
+import { listProjectGroups } from './listing.js'
+import { projectIcon } from './project-icon.js'
 import { visibilityMethods } from './visibility.js'
 import { visibilityOptions } from './visibility-options.js'
 import { projectIntegrationMethods } from './project-integrations.js'
@@ -46,6 +49,9 @@ function reviewPatch(value: unknown, key: ProjectReviewKey, next: boolean | null
 }
 const row = z.object({
   id: z.string(),
+  repoIcon: z.unknown().optional(),
+  projectGroupId: z.string().nullish(),
+  projectGroupOrder: z.number().nullish(),
   hiddenAt: z.number().nullish(),
   kind: z.string().optional(),
   connectionId: z.string().nullish(),
@@ -59,6 +65,7 @@ const row = z.object({
   workspaceCleanupPolicy: z.unknown().optional(),
   hookSettings: z.object({ setupAgentStartupPolicy: ProjectValues.shape.setupAgentStartupPolicy.optional() }).nullish(),
   ...ProjectValues.omit({
+    repoIcon: true,
     worktreeBaseRef: true,
     worktreeBasePath: true,
     dictationTerms: true,
@@ -80,12 +87,19 @@ export function projectRows(input: unknown[]): ProjectPreferences[] {
     if (ids.has(r.id)) duplicates.add(r.id)
     ids.add(r.id)
   }
-  return rows.flatMap((r) => {
-    if (r.hiddenAt != null || duplicates.has(r.id) || !r.displayName || !r.badgeColor) return []
+  type Repo = z.infer<typeof row>
+  function reviewValues(r: Repo) {
     const ai = review.safeParse(r.sourceControlAi ?? {})
-    const policy = ProjectCleanup.safeParse(r.workspaceCleanupPolicy ?? null)
-    const formatter = ProjectValues.shape.editorFormatter.safeParse(r.editorFormatter)
-    const available = formatter.success && !r.connectionId && (!r.executionHostId || r.executionHostId === 'local')
+    if (!ai.success || r.kind === 'folder') return {}
+    return {
+      sourceControlAiEnabled: ai.data.enabled ?? null,
+      draft: ai.data.prCreationDefaults?.draft ?? null,
+      useTemplate: ai.data.prCreationDefaults?.useTemplate ?? null,
+      generateDetailsOnOpen: ai.data.prCreationDefaults?.generateDetailsOnOpen ?? null,
+      openAfterCreate: ai.data.prCreationDefaults?.openAfterCreate ?? null,
+    }
+  }
+  function worktreeValues(r: Repo, localGit: boolean) {
     const ref = ProjectValues.shape.worktreeBaseRef.safeParse(
       typeof r.worktreeBaseRef === 'string'
         ? r.worktreeBaseRef.replace(/^refs\/(heads|remotes)\//, '')
@@ -94,36 +108,46 @@ export function projectRows(input: unknown[]): ProjectPreferences[] {
     const path = ProjectValues.shape.worktreeBasePath.safeParse(r.worktreeBasePath ?? '')
     const terms = ProjectValues.shape.dictationTerms.safeParse(r.dictationTerms ?? [])
     const links = ProjectValues.shape.symlinkPaths.safeParse(r.symlinkPaths ?? [])
-    const localGit = r.kind !== 'folder' && !r.connectionId && (!r.executionHostId || r.executionHostId === 'local')
+    return {
+      ...(r.kind !== 'folder' && terms.success ? { dictationTerms: terms.data } : {}),
+      ...(r.kind !== 'folder' && ref.success ? { worktreeBaseRef: ref.data } : {}),
+      ...(localGit && path.success ? { worktreeBasePath: path.data } : {}),
+      ...(localGit && links.success ? { symlinkPaths: links.data } : {}),
+    }
+  }
+  function projectDefaults(r: Repo) {
+    return {
+      setupAgentStartupPolicy: r.hookSettings?.setupAgentStartupPolicy ?? 'start-immediately',
+      issueSourcePreference: r.issueSourcePreference ?? 'auto',
+      forkSyncMode: r.forkSyncMode ?? 'ask',
+      externalWorktreeVisibility: r.externalWorktreeVisibility ?? null,
+      agentWorktreeVisibility: r.agentWorktreeVisibility ?? null,
+    }
+  }
+  return rows.flatMap((r) => {
+    if (r.hiddenAt != null || duplicates.has(r.id) || !r.displayName || !r.badgeColor) return []
+    const policy = ProjectCleanup.safeParse(r.workspaceCleanupPolicy ?? null)
+    const local = !r.connectionId && (!r.executionHostId || r.executionHostId === 'local')
+    const localGit = r.kind !== 'folder' && local
+    const formatter = ProjectValues.shape.editorFormatter.safeParse(r.editorFormatter)
+    const available = formatter.success && local
     return [
       {
         ...(policy.success && localGit ? { cleanup: policy.data } : {}),
         ...(available ? { formatterAvailable: true as const } : {}),
+        ...(r.projectGroupId ? { groupId: r.projectGroupId } : {}),
+        ...(r.projectGroupOrder != null ? { order: r.projectGroupOrder } : {}),
         id: r.id,
         git: r.kind !== 'folder',
         values: {
-          ...(r.kind !== 'folder' && terms.success ? { dictationTerms: terms.data } : {}),
-          ...(r.kind !== 'folder' && ref.success ? { worktreeBaseRef: ref.data } : {}),
-          ...(localGit && path.success ? { worktreeBasePath: path.data } : {}),
-          ...(localGit && links.success ? { symlinkPaths: links.data } : {}),
-          ...(ai.success && r.kind !== 'folder'
-            ? {
-                sourceControlAiEnabled: ai.data.enabled ?? null,
-                draft: ai.data.prCreationDefaults?.draft ?? null,
-                useTemplate: ai.data.prCreationDefaults?.useTemplate ?? null,
-                generateDetailsOnOpen: ai.data.prCreationDefaults?.generateDetailsOnOpen ?? null,
-                openAfterCreate: ai.data.prCreationDefaults?.openAfterCreate ?? null,
-              }
-            : {}),
+          ...worktreeValues(r, localGit),
+          ...reviewValues(r),
+          ...projectDefaults(r),
           ...(available && formatter.data ? { editorFormatter: formatter.data } : {}),
           browserProfileId: r.browserProfileId ?? null,
           displayName: r.displayName,
+          repoIcon: projectIcon(r.repoIcon),
           badgeColor: r.badgeColor,
-          setupAgentStartupPolicy: r.hookSettings?.setupAgentStartupPolicy ?? 'start-immediately',
-          issueSourcePreference: r.issueSourcePreference ?? 'auto',
-          forkSyncMode: r.forkSyncMode ?? 'ask',
-          externalWorktreeVisibility: r.externalWorktreeVisibility ?? null,
-          agentWorktreeVisibility: r.agentWorktreeVisibility ?? null,
         },
       },
     ]
@@ -133,7 +157,15 @@ async function readRepos(conn: OrcaConnection) {
   return (await callOrca(conn, 'repo.list', {}, z.object({ repos: z.array(z.unknown()) }), visibilityOptions)).repos
 }
 async function list(conn: OrcaConnection) {
-  return projectRows(await readRepos(conn))
+  const rows = projectRows(await readRepos(conn))
+  if (rows.some((r) => r.groupId)) {
+    const groups = await listProjectGroups(conn).catch(() => [])
+    for (const r of rows) {
+      const { group } = groupOf(groups, r.groupId)
+      if (group) r.groupName = group.name
+    }
+  }
+  return rows
 }
 export const orcaProjectPreferences = {
   gitDefaults,
@@ -146,34 +178,50 @@ export const orcaProjectPreferences = {
     const { id, updates, previousLinks, previousTerms } = ProjectChange.parse(input)
     const key = Object.keys(updates)[0] as keyof ProjectValues
     const repos = await readRepos(conn)
-    const current = projectRows(repos).find((r) => r.id === id)
-    if (
-      !current ||
-      (['worktreeBaseRef', 'worktreeBasePath', 'symlinkPaths'].includes(key) && current.values[key] === undefined) ||
-      (key === 'editorFormatter' && !current.formatterAvailable) ||
-      (!current.git &&
-        !['editorFormatter', 'badgeColor', 'displayName', 'setupAgentStartupPolicy', 'browserProfileId'].includes(key))
-    )
-      throw new Error('이 프로젝트에서는 해당 설정을 바꿀 수 없습니다.')
-    if (previousTerms && !isDeepStrictEqual(previousTerms, current.values.dictationTerms))
-      throw new Error('받아쓰기 사전이 변경되었습니다. 프로젝트를 다시 불러오세요.')
-    if (previousLinks && !isDeepStrictEqual(previousLinks, current.values.symlinkPaths))
-      throw new Error('공유 경로가 변경되었습니다. 프로젝트를 다시 불러오세요.')
-    if (updates.worktreeBaseRef) {
-      const ref = updates.worktreeBaseRef
-      if (!(await searchBaseRefs(conn, id, ref)).includes(ref) && (await defaultBaseRef(conn, id)) !== ref)
-        throw new Error('기준 브랜치를 다시 선택하세요.')
-    }
-    if (key === 'browserProfileId' && updates.browserProfileId !== null) {
-      const profiles = await orcaDeviceTools.get(conn, 'profiles')
+    const editableProject = () => {
+      const current = projectRows(repos).find((r) => r.id === id)
       if (
-        profiles.page !== 'profiles' ||
-        !profiles.items.some((p) => p.id === 'default') ||
-        profiles.items.filter((p) => p.id === updates.browserProfileId).length !== 1 ||
-        !profiles.items.some((p) => p.id === updates.browserProfileId && !p.managed)
+        !current ||
+        (['worktreeBaseRef', 'worktreeBasePath', 'symlinkPaths'].includes(key) && current.values[key] === undefined) ||
+        (key === 'editorFormatter' && !current.formatterAvailable) ||
+        (!current.git &&
+          ![
+            'editorFormatter',
+            'repoIcon',
+            'badgeColor',
+            'displayName',
+            'setupAgentStartupPolicy',
+            'browserProfileId',
+          ].includes(key))
       )
-        throw new Error('이 기기에서 선택할 수 없는 브라우저 프로필입니다.')
+        throw new Error('이 프로젝트에서는 해당 설정을 바꿀 수 없습니다.')
+      if (updates.repoIcon && !isDeepStrictEqual(projectIcon(updates.repoIcon), updates.repoIcon))
+        throw new Error('아이콘 형식을 확인하세요.')
+      if (previousTerms && !isDeepStrictEqual(previousTerms, current.values.dictationTerms))
+        throw new Error('받아쓰기 사전이 변경되었습니다. 프로젝트를 다시 불러오세요.')
+      if (previousLinks && !isDeepStrictEqual(previousLinks, current.values.symlinkPaths))
+        throw new Error('공유 경로가 변경되었습니다. 프로젝트를 다시 불러오세요.')
+      return current
     }
+    const current = editableProject()
+    const validateTarget = async () => {
+      if (updates.worktreeBaseRef) {
+        const ref = updates.worktreeBaseRef
+        if (!(await searchBaseRefs(conn, id, ref)).includes(ref) && (await defaultBaseRef(conn, id)) !== ref)
+          throw new Error('기준 브랜치를 다시 선택하세요.')
+      }
+      if (key === 'browserProfileId' && updates.browserProfileId !== null) {
+        const profiles = await orcaDeviceTools.get(conn, 'profiles')
+        if (
+          profiles.page !== 'profiles' ||
+          !profiles.items.some((p) => p.id === 'default') ||
+          profiles.items.filter((p) => p.id === updates.browserProfileId).length !== 1 ||
+          !profiles.items.some((p) => p.id === updates.browserProfileId && !p.managed)
+        )
+          throw new Error('이 기기에서 선택할 수 없는 브라우저 프로필입니다.')
+      }
+    }
+    await validateTarget()
     const reviewKey = projectReviewKeys.find((k) => k === key)
     let patch: unknown =
       updates.externalWorktreeVisibility === 'show'
@@ -192,6 +240,8 @@ export const orcaProjectPreferences = {
       z.object({ repo: z.unknown() }),
       visibilityOptions,
     )
+    if (updates.repoIcon === null && row.parse(result.repo).repoIcon != null)
+      throw new Error('아이콘 초기화 결과를 확인할 수 없습니다.')
     const saved = projectRows([result.repo])[0]
     if (!saved || saved.id !== id || !isDeepStrictEqual(saved.values[key], updates[key]))
       throw new Error('기기에서 변경 결과를 확인하지 못했습니다. 프로젝트 설정을 다시 불러오세요.')

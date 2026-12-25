@@ -2,9 +2,9 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vitest'
-import type { OrcaDeps } from '../src/orca-deps.js'
-import { HostsService } from '../src/hosts-service.js'
-import { openStore } from '../src/store.js'
+import type { OrcaDeps } from '../src/orca/orca-deps.js'
+import { HostsService } from '../src/hosts/hosts-service.js'
+import { openStore } from '../src/storage/store.js'
 import { fakeOrca } from './fake-orca.js'
 
 const repo = (id: string, over = {}) => ({ id, name: id, path: `/p/${id}`, hidden: false, ...over })

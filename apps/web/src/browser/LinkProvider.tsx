@@ -1,22 +1,20 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
-import { resolveLink, safeWebAddress, type Source } from './link-routing.js'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { linkAction, LinkMenu, type LinkAction } from '../agent/LinkMenu.js'
 import type { PitterStore } from '../api/store.js'
-import { ContextMenu } from '../chrome/ContextMenu.js'
 import { useI18n } from '../i18n/index.js'
 import { useMobileLayout } from '../mobile/layout.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
+import { openBrowserUrl } from '../terminal/terminal-links.js'
 import { browserErrorText } from './AddressBar.js'
-
-type Follow = (e: MouseEvent, url: string, source: Source) => void
-const Links = createContext<Follow | undefined>(undefined)
-export const useWebLink = () => useContext(Links)
+import { Links, LinkTabs, type Follow } from './link-context.js'
+import { resolveLink, safeWebAddress } from './link-routing.js'
 
 export function LinkProvider({ store, children }: { store: PitterStore; children: ReactNode }) {
   const { settings } = usePitterSettings()
   const { t } = useI18n()
   const mobile = useMobileLayout()
   const desktop = !!window.pitter?.browser && !mobile
-  const [menu, setMenu] = useState<{ url: string; x: number; y: number; keyboard: boolean }>()
+  const [menu, setMenu] = useState<LinkAction & { url: string }>()
   const open = useCallback(
     (url: string, split: boolean, background: boolean) => {
       void store.openBrowser(url, { background, split }).catch((e) => store.notify(new Error(browserErrorText(e, t))))
@@ -31,49 +29,46 @@ export function LinkProvider({ store, children }: { store: PitterStore; children
       if (route === 'none') return
       e.preventDefault()
       if (route === 'actions') {
-        const keyboard = !e.clientX && !e.clientY
-        const rect = keyboard && e.target instanceof Element ? e.target.getBoundingClientRect() : undefined
-        setMenu({ url, x: rect?.left ?? e.clientX, y: rect?.bottom ?? e.clientY, keyboard })
+        // 글자를 눌러도 링크 전체를 기준으로 삼아 Esc 뒤에 초점이 링크로 돌아간다.
+        const target = e.target instanceof Element ? e.target : document.body
+        const anchor = target.closest<HTMLElement>('a, [tabindex]') ?? document.body
+        setMenu({ ...linkAction(url, anchor, e), url })
       } else if (route === 'app' && desktop)
         open(url, settings.openLinksInAppPlacement === 'split', settings.openLinksInAppInBackground || e.button === 1)
-      else window.open(url, '_blank', 'noopener,noreferrer')
+      else openBrowserUrl(url)
     },
     [desktop, settings, open],
   )
-  const dismiss = () => setMenu(undefined)
+  const tabs = useMemo(
+    () =>
+      desktop
+        ? [
+            { label: t('link.tab'), run: (url: string) => open(url, false, false) },
+            { label: t('link.split'), run: (url: string) => open(url, true, false) },
+            { label: t('link.background'), run: (url: string) => open(url, false, true) },
+          ]
+        : [],
+    [desktop, open, t],
+  )
+  const close = () => setMenu(undefined)
   return (
     <Links.Provider value={follow}>
-      {children}
-      {menu && (
-        <div className="kr">
-          <ContextMenu
-            {...menu}
-            heading={menu.url}
-            onDismiss={dismiss}
-            onPicked={dismiss}
-            items={[
-              { label: t('link.system'), run: () => window.open(menu.url, '_blank', 'noopener,noreferrer') },
-              ...(desktop
-                ? [
-                    { label: t('link.tab'), run: () => open(menu.url, false, false) },
-                    { label: t('link.split'), run: () => open(menu.url, true, false) },
-                    { label: t('link.background'), run: () => open(menu.url, false, true) },
-                  ]
-                : []),
-              {
-                label: t('link.copy'),
-                run: async () => {
-                  try {
-                    await navigator.clipboard.writeText(menu.url)
-                  } catch {
-                    store.notify(new Error(t('settings.clipboardError')))
-                  }
-                },
-              },
-            ]}
-          />
-        </div>
-      )}
+      <LinkTabs.Provider value={tabs}>
+        {children}
+        {menu && (
+          <div className="kr">
+            <LinkMenu
+              action={menu}
+              close={close}
+              open={() => {
+                close()
+                openBrowserUrl(menu.url)
+              }}
+              failed={() => store.notify(t('notes.copyFailed'))}
+            />
+          </div>
+        )}
+      </LinkTabs.Provider>
     </Links.Provider>
   )
 }

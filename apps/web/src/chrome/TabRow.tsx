@@ -1,3 +1,4 @@
+import { Pin } from 'lucide-react'
 import { useEffect, useState, useRef, useLayoutEffect, type ReactNode } from 'react'
 import type { AgentStatus, BrowserPage, Member } from '@pitter/protocol'
 import { EngineMark } from '../agent/EngineMark.js'
@@ -9,6 +10,7 @@ import {
   AgentIcon,
   CloseIcon,
   ChevronDown,
+  CubeIcon,
   DotsIcon,
   FileIcon,
   GlobeIcon,
@@ -21,6 +23,7 @@ import {
 } from '../theme/icons.js'
 import { useLongPress } from '../theme/long-press.js'
 import './tab-row.css'
+import { TabMarks } from './TabMarks.js'
 import { useTabStrip } from './useTabStrip.js'
 import { Avatar } from './AgentsPanel.js'
 
@@ -32,17 +35,11 @@ export function tabTitle(tab: Tab): string {
 const tabHost = (tab: Tab) =>
   tab.kind === 'terminal'
     ? (tab.panes[0]?.hostId ?? '')
-    : tab.kind === 'browser' || tab.kind === 'space' || tab.kind === 'log'
+    : tab.kind === 'browser' || tab.kind === 'space' || tab.kind === 'log' || tab.kind === 'scene'
       ? ''
       : tab.hostId
 
 /** 에이전트 탭 점 색: 도움 필요는 빨강, 일하는 중은 강조색, 나머지는 점 없음. */
-export function dotColor(status: AgentStatus | undefined): string | undefined {
-  if (status === 'attention') return '#F2685E'
-  if (status === 'working') return 'var(--accent)'
-  return undefined
-}
-
 /** Bot과 하는 대화는 모델 대신 그 Bot의 아바타를 보인다. */
 export const TabIcon = ({
   tab,
@@ -75,8 +72,31 @@ export const TabIcon = ({
     <MonitorIcon size={size} />
   ) : tab.kind === 'log' ? (
     <LogIcon size={size} />
+  ) : tab.kind === 'scene' ? (
+    <CubeIcon size={size} />
   ) : (
     <TerminalIcon size={size} />
+  )
+}
+
+/** 소리를 내거나 꺼 둔 탭의 표시. 누르면 바꾼다. */
+function TabSound({ page, onMute }: { page: BrowserPage | undefined; onMute: Props['onMute'] }) {
+  const { t } = useI18n()
+  if (!page?.audible && !page?.muted) return null
+  const label = t(page.muted ? 'browser.unmute' : 'browser.mute')
+  return (
+    <span
+      className="tab-sound"
+      role="img"
+      aria-label={label}
+      title={label}
+      onClick={(e) => {
+        e.stopPropagation()
+        onMute?.(page.id, !page.muted)
+      }}
+    >
+      <SoundIcon size={12} off={page.muted === true} />
+    </span>
   )
 }
 
@@ -98,6 +118,14 @@ type Props = {
   hostNames?: Record<string, string>
   /** 에이전트 탭의 세션 상태(탭 id → 상태). */
   agentStatus?: Record<string, AgentStatus>
+  /** 보지 않는 사이 벨이 울린 탭. */
+  bells?: Record<string, true>
+  /** 이름을 고치는 탭. */
+  renaming?: string | undefined
+  /** 두 번 누르면 이름을 고친다. */
+  onRenameStart?(id: string): void
+  /** title이 없으면 그만둔 것이다. */
+  onRename?(id: string, title: string | undefined): void
   /** 저장하지 않은 글이 있는 탭 id. */
   unsaved?: string[]
   /** 브라우저 탭의 페이지(아이콘과 소리). */
@@ -109,6 +137,37 @@ type Props = {
   /** 행이 창의 왼쪽·오른쪽 끝에 닿으면 창 단추 자리를 비운다. */
   atLeft?: boolean
   atRight?: boolean
+}
+
+/** 탭 자리에서 이름을 고친다. Enter나 다른 곳을 누르면 저장하고 Esc면 그만둔다. */
+function RenameField({ name, onDone }: { name: string; onDone(title: string | undefined): void }) {
+  const { t } = useI18n()
+  const done = useRef(false)
+  const finish = (title: string | undefined) => {
+    if (done.current) return
+    done.current = true
+    onDone(title === name ? undefined : title)
+  }
+  return (
+    <input
+      className="tab-rename"
+      aria-label={t('tabs.rename')}
+      title={t('tabs.renameHint')}
+      placeholder={t('tabs.renameHint')}
+      defaultValue={name}
+      maxLength={200}
+      autoFocus
+      draggable={false}
+      onFocus={(e) => e.currentTarget.select()}
+      onBlur={(e) => finish(e.currentTarget.value)}
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.nativeEvent.isComposing) return
+        if (e.key === 'Enter') finish(e.currentTarget.value)
+        if (e.key === 'Escape') finish(undefined)
+      }}
+    />
+  )
 }
 
 /** 가운데 탭 행(h40, 01-design-mockup 4.0.4절). 창 맨 위에 있어 빈 곳을 끌면 창이 움직인다. */
@@ -126,6 +185,7 @@ export function TabRow(props: Props) {
     agentStatus = {},
     unsaved = [],
     site,
+    bells = {},
   } = props
   const { t } = useI18n()
   const [moreOpen, setMoreOpen] = useState(false)
@@ -210,18 +270,18 @@ export function TabRow(props: Props) {
       >
         {tabs.map((tab) => {
           const on = tab.id === activeTabId
-          const preview = tab.kind === 'file' && tab.preview && !!props.onKeepFile
+          const preview = isPreview(tab, !!props.onKeepFile)
           const name = tabTitle(tab) || t('browser.newTab')
           const host = hostNames[tabHost(tab)]
           const page = tab.kind === 'browser' ? site?.pages[tab.pageId] : undefined
-          const dot = dotColor(agentStatus[tab.id])
           return (
             <div
               key={tab.id}
               data-tab={tab.id}
               {...longPress}
               data-active={on}
-              data-drop={drop?.id === tab.id ? (drop.after ? 'after' : 'before') : undefined}
+              data-pinned={tab.pinned}
+              data-drop={dropSide(drop, tab.id)}
               draggable={!!props.onMove}
               onDragStart={(e) => {
                 dragging.current = tab.id
@@ -254,82 +314,68 @@ export function TabRow(props: Props) {
               onAuxClick={(e) => {
                 if (e.button === 1) {
                   e.preventDefault()
-                  onClose(tab.id)
+                  // 고정한 탭은 가운데 단추로 닫지 않는다.
+                  if (!tab.pinned) onClose(tab.id)
                 }
               }}
             >
-              <button
-                role="tab"
-                tabIndex={on ? 0 : -1}
-                aria-selected={on}
-                title={host && host !== name ? `${name} — ${host}` : name}
-                aria-description={preview ? t('tabs.preview') : undefined}
-                data-preview={preview || undefined}
-                onDoubleClick={() => {
-                  if (preview) props.onKeepFile?.(tab.id)
-                }}
-                onClick={() => onActivate(tab.id)}
-                onKeyDown={(e) => {
-                  if (e.altKey || e.metaKey || e.ctrlKey) return
-                  const i = tabs.indexOf(tab)
-                  if (preview && e.key === 'Enter') props.onKeepFile?.(tab.id)
-                  if (e.key === 'Delete') {
+              {props.renaming === tab.id ? (
+                <RenameField name={name} onDone={(title) => props.onRename?.(tab.id, title)} />
+              ) : (
+                <button
+                  role="tab"
+                  aria-description={preview ? t('tabs.preview') : undefined}
+                  data-preview={preview || undefined}
+                  onDoubleClick={() => {
+                    if (preview) props.onKeepFile?.(tab.id)
+                    else props.onRenameStart?.(tab.id)
+                  }}
+                  tabIndex={on ? 0 : -1}
+                  aria-selected={on}
+                  title={host && host !== name ? `${name} — ${host}` : name}
+                  onClick={() => onActivate(tab.id)}
+                  onKeyDown={(e) => {
+                    if (preview && e.key === 'Enter') props.onKeepFile?.(tab.id)
+                    if (e.altKey || e.metaKey || e.ctrlKey) return
+                    const i = tabs.indexOf(tab)
+                    if (e.key === 'Delete') {
+                      e.preventDefault()
+                      onClose(tab.id)
+                      return
+                    }
+                    const offset = arrowOffset(e.key)
+                    if (!offset && e.key !== 'Home' && e.key !== 'End') return
                     e.preventDefault()
-                    onClose(tab.id)
-                    return
-                  }
-                  const offset = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
-                  if (!offset && e.key !== 'Home' && e.key !== 'End') return
-                  e.preventDefault()
-                  if (e.shiftKey && offset) {
-                    const target = tabs[i + offset]
-                    if (target) props.onMove?.(tab.id, target.id, offset > 0)
-                    return
-                  }
-                  const index =
-                    e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + offset + tabs.length) % tabs.length
-                  strip.current
-                    ?.querySelectorAll<HTMLButtonElement>('[role=tab]')
-                    [index]?.focus({ preventScroll: true })
-                  onActivate(tabs[index]!.id)
-                }}
-              >
-                <TabIcon tab={tab} size={14} members={members} site={site} />
-                <span className="tab-label" style={preview ? { fontStyle: 'italic' } : undefined}>
-                  {name}
-                </span>
-                {page && (page.audible || page.muted) && (
-                  <span
-                    className="tab-sound"
-                    role="img"
-                    aria-label={t(page.muted ? 'browser.unmute' : 'browser.mute')}
-                    title={t(page.muted ? 'browser.unmute' : 'browser.mute')}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      props.onMute?.(page.id, !page.muted)
-                    }}
-                  >
-                    <SoundIcon size={12} off={page.muted === true} />
+                    if (e.shiftKey && offset) {
+                      const target = tabs[i + offset]
+                      if (target) props.onMove?.(tab.id, target.id, offset > 0)
+                      return
+                    }
+                    const index =
+                      e.key === 'Home'
+                        ? 0
+                        : e.key === 'End'
+                          ? tabs.length - 1
+                          : (i + offset + tabs.length) % tabs.length
+                    strip.current
+                      ?.querySelectorAll<HTMLButtonElement>('[role=tab]')
+                      [index]?.focus({ preventScroll: true })
+                    onActivate(tabs[index]!.id)
+                  }}
+                >
+                  <TabIcon tab={tab} size={14} members={members} site={site} />
+                  <span className="tab-label" style={preview ? { fontStyle: 'italic' } : undefined}>
+                    {name}
                   </span>
-                )}
-                {dot && (
-                  <span
-                    data-dot={agentStatus[tab.id]}
-                    style={{ width: 6, height: 6, flex: 'none', borderRadius: '50%', background: dot }}
+                  <TabSound page={page} onMute={props.onMute} />
+                  <TabMarks
+                    tab={tab}
+                    status={agentStatus[tab.id]}
+                    bell={bells[tab.id]}
+                    unsaved={unsaved.includes(tab.id)}
                   />
-                )}
-                {unsaved.includes(tab.id) && (
-                  <span
-                    role="img"
-                    aria-label={t('file.unsaved')}
-                    title={t('file.unsaved')}
-                    style={{ width: 7, height: 7, flex: 'none', borderRadius: '50%', background: 'var(--text3)' }}
-                  />
-                )}
-                {tab.kind === 'terminal' && tab.panes.length > 1 && (
-                  <span style={{ fontSize: 11, color: 'var(--muted)' }}>{tab.panes.length}</span>
-                )}
-              </button>
+                </button>
+              )}
               <button
                 aria-label={t('tabs.close', { name })}
                 onClick={() => onClose(tab.id)}
@@ -337,6 +383,7 @@ export function TabRow(props: Props) {
                 title={t('tabs.close', { name })}
                 onMouseDown={(e) => e.preventDefault()}
               >
+                {tab.pinned && <Pin className="tab-pin" size={12} aria-hidden />}
                 <CloseIcon size={12} />
               </button>
             </div>
@@ -435,4 +482,16 @@ export function TabRow(props: Props) {
       {props.end && <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>{props.end}</div>}
     </div>
   )
+}
+
+function dropSide(drop: { id: string; after: boolean } | undefined, id: string) {
+  if (drop?.id !== id) return undefined
+  return drop.after ? 'after' : 'before'
+}
+
+function isPreview(tab: { kind: string; preview?: boolean }, canKeep: boolean) {
+  return tab.kind === 'file' && tab.preview && canKeep
+}
+function arrowOffset(key: string) {
+  return key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0
 }

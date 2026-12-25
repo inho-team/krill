@@ -1,184 +1,17 @@
-import { actions } from './bindings.js'
+import { usePitterSettings } from './SettingsProvider.js'
+import { mcpCatalog } from '@pitter/orca-client/mcp-catalog'
+import { encodingKeywords } from './diff-encoding.js'
+import { actions, actionLabel, localOnly } from './bindings.js'
 import { hostPreferenceKeys, type PreferenceKey } from '@pitter/protocol'
-import { preferenceGroups, type PreferencePage } from './preference-groups.js'
-import {
-  GlobeIcon,
-  LayersIcon,
-  WrenchIcon,
-  WorktreeIcon,
-  MicIcon,
-  MonitorIcon,
-  BranchIcon,
-  FileIcon,
-  ThoughtIcon,
-} from '../theme/icons.js'
+import { visiblePreference, preferenceGroups, type PreferencePage } from './preference-groups.js'
 import { useCoarsePointer } from '../mobile/layout.js'
 import { useEffect, useRef, useState } from 'react'
 import { translator, useI18n } from '../i18n/index.js'
-import { AgentIcon, BellIcon, GearIcon, KeyboardIcon, PlugIcon, SearchIcon, TerminalIcon } from '../theme/icons.js'
+import { SearchIcon } from '../theme/icons.js'
 import './settings.css'
 
-const pages = {
-  guide: { icon: LayersIcon, items: ['guideAgent', 'guideNotifications', 'guideProjects', 'guideServices'] },
-  fonts: { icon: FileIcon, items: ['appFontFamily', 'appFontSize', 'codeFontSmoothing', 'localFonts', 'resetFonts'] },
-  general: {
-    icon: GearIcon,
-    items: [
-      'theme',
-      'theme.dark',
-      'theme.light',
-      'theme.system',
-      'accent',
-      'language',
-      'sendKey',
-      'newline',
-      'restore',
-    ],
-  },
-  notifications: {
-    icon: BellIcon,
-    items: ['notify.needsYou', 'notify.workDone', 'notify.inbox', 'notify.pushPr', 'notify.dnd'],
-  },
-  terminal: {
-    icon: TerminalIcon,
-    items: [
-      'terminalFont',
-      'cursorStyle',
-      'block',
-      'bar',
-      'underline',
-      'cursorBlink',
-      'terminalWordSeparator',
-      'customRows',
-      'scrollback',
-      'terminalShell',
-      'terminalColors',
-      'customThemes',
-      'importTheme',
-      'dividerColor',
-    ],
-  },
-  linkRouting: { icon: GlobeIcon, items: [] },
-  conversation: { icon: ThoughtIcon, items: [] },
-  editor: { icon: FileIcon, items: [] },
-  review: { icon: BranchIcon, items: ['gitDefaults'] },
-  shortcuts: { icon: KeyboardIcon, items: ['closeDialog', 'breakLine'] },
-  ai: { icon: AgentIcon, items: ['alert80', 'handoff', 'stopAt50'] },
-  providers: { icon: AgentIcon, items: ['providerOrder', 'providerPause', 'providerNames'] },
-  profiles: { icon: MonitorIcon, items: ['newProfile'] },
-  permissions: { icon: MonitorIcon, items: ['accessibility', 'screenshots'] },
-  emulator: { icon: MonitorIcon, items: ['emulatorTools'] },
-  links: { icon: PlugIcon, items: ['stopLink'] },
-  taskFilters: { icon: LayersIcon, items: ['taskRepos', 'taskTeams', 'taskFuture'] },
-  integrations: { icon: PlugIcon, items: ['servicesList'] },
-  plugins: { icon: PlugIcon, items: ['toolEnable'] },
-  mcp: { icon: WrenchIcon, items: ['sharedProcess', 'mcpWorkspaces', 'mcpLater'] },
-  automations: { icon: LayersIcon, items: ['toolPause', 'toolResume'] },
-  ssh: { icon: TerminalIcon, items: ['toolConnect'] },
-  account: { icon: AgentIcon, items: ['organization'] },
-  privacy: { icon: FileIcon, items: ['diagnostics', 'telemetry', 'createReport'] },
-  dev: { icon: WrenchIcon, items: ['testNotices', 'devAction', 'devDelete', 'devBehind'] },
-  advanced: { icon: WrenchIcon, items: ['network', 'http1', 'proxy', 'proxyBypass'] },
-  floating: { icon: LayersIcon, items: ['floatEnable', 'floatPosition', 'floatStart'] },
-  quick: { icon: TerminalIcon, items: ['quickShell', 'quickPrompt', 'quickEnter', 'quickAdd'] },
-  cleanup: {
-    icon: LayersIcon,
-    items: [
-      'cleanup.botWorkspaces',
-      'cleanup.merged',
-      'cleanup.unchanged',
-      'cleanup.inactive',
-      'cleanup.automationRuns',
-      'cleanup.orchestrationWorkers',
-      'cleanup.keepWhen',
-      'cleanupScope',
-      'cleanupPolicy',
-      'cleanupHistory',
-    ],
-  },
-  launch: {
-    icon: WrenchIcon,
-    items: [
-      'defaultAgent',
-      'agentEnabled',
-      'agentModel',
-      'agentEffort',
-      'modelList',
-      'model.fastMode',
-      'model.thinking',
-      'model.serviceTier',
-      'defaultPermission',
-      'agentPermission',
-      'command',
-      'arguments',
-      'variables',
-    ],
-  },
-  projects: {
-    icon: WorktreeIcon,
-    items: [
-      'browserProfileId',
-      'dictationTerms',
-      'worktreeBaseRef',
-      'worktreeBasePath',
-      'symlinkPaths',
-      'editorFormatter',
-      'formatterPatterns',
-      'gitModel',
-      'gitAction',
-      'commitMessage',
-      'pullRequest',
-      'branchName',
-      'fixCommitFailure',
-      'fixPushFailure',
-      'fixChecks',
-      'resolveConflicts',
-      'resolveComments',
-      'actionTemplate',
-      'actionArguments',
-      'sourceControlAiEnabled',
-      'draft',
-      'useTemplate',
-      'generateDetailsOnOpen',
-      'openAfterCreate',
-      'displayName',
-      'badgeColor',
-      'projectIntegrations',
-      'ghAccount',
-      'defaultJiraProject',
-      'upstream',
-      'syncFork',
-      'visibilityRules',
-      'projectHooks',
-      'setupRunPolicy',
-      'commandSourcePolicy',
-      'hookSetup',
-      'hookArchive',
-      'setupAgentStartupPolicy',
-      'issueSourcePreference',
-      'forkSyncMode',
-      'externalWorktreeVisibility',
-      'agentWorktreeVisibility',
-    ],
-  },
-  dictation: { icon: MicIcon, items: [] },
-  hostOptions: { icon: MonitorIcon, items: [] },
-  daemons: { icon: PlugIcon, items: ['pairingQr', 'connectRemote', 'thisComputer'] },
-} as const
-export type SettingsSection = keyof typeof pages
-const groups = [
-  ['app', ['general', 'fonts', 'notifications', 'guide', 'privacy', 'advanced', 'dev']],
-  ['workspace', ['conversation', 'terminal', 'linkRouting', 'floating', 'quick', 'editor', 'review', 'shortcuts']],
-  [
-    'tools',
-    ['plugins', 'mcp', 'profiles', 'automations', 'ssh', 'account', 'integrations', 'links', 'permissions', 'emulator'],
-  ],
-  [
-    'connections',
-    ['ai', 'providers', 'launch', 'projects', 'taskFilters', 'cleanup', 'dictation', 'hostOptions', 'daemons'],
-  ],
-] as const
-
+import { pages, groups, type SettingsSection } from './settings-pages.js'
+export type { SettingsSection } from './settings-pages.js'
 export function SettingsNav({
   section,
   onSection,
@@ -189,6 +22,7 @@ export function SettingsNav({
   local: boolean
 }) {
   const touch = useCoarsePointer()
+  const { settings } = usePitterSettings()
   const { t, lang } = useI18n()
   const other = translator(lang === 'ko' ? 'en' : 'ko')
   const input = useRef<HTMLInputElement>(null)
@@ -215,15 +49,37 @@ export function SettingsNav({
   const [query, setQuery] = useState('')
   const fold = (s: string) => s.toLowerCase().replace(/\s/g, '')
   const q = fold(query)
+  function available(id: SettingsSection, key: string) {
+    if (id === 'desktop') {
+      if ((key === 'computerAwakeMode' || key === 'keepScreenOn') && !window.pitter?.caffeinate) return false
+      if (
+        ['showMenuBarIcon', 'minimizeToTrayOnClose', 'automaticUpdateMode', 'updateDelayDays', 'updateNow'].includes(
+          key,
+        ) &&
+        !window.pitter?.desktopOptions
+      )
+        return false
+      if (
+        (key === 'showMenuBarIcon' && window.pitter?.platform !== 'darwin') ||
+        (key === 'minimizeToTrayOnClose' && window.pitter?.platform === 'darwin')
+      )
+        return false
+    }
+    if (!local && key === 'gitDefaults') return false
+    if (!local && (key === 'restore' || key === 'pairingQr')) return false
+    return true
+  }
   const matches = (id: SettingsSection) => {
     const title = t(`settings.${id}`)
     if (fold(title).includes(q) || fold(other(`settings.${id}`)).includes(q)) return title
     for (const key of pages[id].items) {
-      if (!local && key === 'gitDefaults') continue
-      if (!local && (key === 'restore' || key === 'pairingQr')) continue
+      if (!available(id, key)) continue
       const label = t(`settings.${key}`)
       if (fold(label).includes(q) || fold(other(`settings.${key}`)).includes(q)) return label
     }
+    return aliasMatch(id, title)
+  }
+  function aliasMatch(id: SettingsSection, title: string) {
     if (
       id === 'dictation' &&
       fold(t('voice.setup') + other('voice.setup') + 'speech voice model 음성 모델').includes(q)
@@ -234,8 +90,85 @@ export function SettingsNav({
         if (fold(t(key)).includes(q) || fold(other(key)).includes(q)) return t(key)
       }
     }
+    if (id === 'mcp' && mcpCatalog.some((entry) => fold(entry.name).includes(q))) return t('settings.mcpCatalog')
     if (id === 'terminal' && ['d2coding', 'jetbrainsmono'].some((s) => s.includes(q))) return t('settings.terminalFont')
+    if (
+      id === 'history' &&
+      ['claude', 'codex', 'opencode', 'muse', 'stats', 'analytics', '통계', '캐시'].some((s) => s.includes(q))
+    )
+      return title
     if (id === 'ai' && ['claude', 'codex', 'gemini', 'antigravity'].some((s) => s.includes(q))) return title
+  }
+  type Entry = { id: SettingsSection; match: string; target?: string }
+  function addPreferences(id: SettingsSection, entries: Entry[]) {
+    if (q && local && id === 'conversation') {
+      const label = t('settings.chatPermissions')
+      if (fold(label + other('settings.chatPermissions') + 'nativeChatPermissionMode').includes(q))
+        entries.push({ id, match: label, target: 'chatPermissions' })
+    }
+    if (q && id in preferenceGroups) {
+      for (const keys of Object.values(preferenceGroups[id as PreferencePage]) as (readonly PreferenceKey[])[]) {
+        for (const key of keys) {
+          if (!visiblePreference(key, local)) continue
+          if (key === 'promptCacheTtlMs' && !settings.promptCacheTimerEnabled) continue
+          const label = t(`settings.${key}`)
+          const words = fold(
+            label +
+              other(`settings.${key}`) +
+              key +
+              (key === 'pinnedWorktreePlacement'
+                ? 'showPinnedWorktreesInGroups 즐겨찾기 고정 목록'
+                : key === 'diffFileEncoding'
+                  ? encodingKeywords
+                  : ''),
+          )
+          if (words.includes(q)) entries.push({ id, match: label, target: key })
+        }
+      }
+    }
+  }
+  function addDirectLinks(id: SettingsSection, entries: Entry[]) {
+    if (q && (id === 'mobileAccess' || id === 'emulator')) {
+      for (const key of pages[id].items) {
+        const label = t(`settings.${key}`)
+        if (
+          fold(label + other(`settings.${key}`) + (key === 'phonePairing' ? 'Tailscale Cloudflare QR' : '')).includes(q)
+        ) {
+          if (entries[0]?.match === label) entries.shift()
+          entries.push({ id, match: label, target: key })
+        }
+      }
+    }
+    if (q && (id === 'plugins' || id === 'dictation')) {
+      const direct =
+        id === 'plugins'
+          ? (['pluginDev', 'pluginBrowse'] as const)
+          : (['voiceTest', 'terminalConfirmBeforeInsert'] as const)
+      for (const key of direct) {
+        const label = t(`settings.${key}`)
+        const alias = key === 'pluginDev' ? 'devPluginPaths plugins.devLoad plugins.devUnload' : key
+        if (fold(label + other(`settings.${key}`) + alias).includes(q)) {
+          if (entries[0]?.match === label) entries.shift()
+          entries.push({ id, match: label, target: key })
+        }
+      }
+    }
+  }
+  function addCommands(id: SettingsSection, entries: Entry[]) {
+    if (q && id === 'shortcuts') {
+      for (const key of actions) {
+        if (!local && localOnly(key)) continue
+        const label = actionLabel(key, t)
+        if (fold(label + actionLabel(key, other)).includes(q)) entries.push({ id, match: label, target: key })
+      }
+    }
+    if (q && id === 'hostOptions') {
+      for (const key of hostPreferenceKeys) {
+        const label = t(`hostPrefs.${key}`)
+        if (fold(label + other(`hostPrefs.${key}`)).includes(q))
+          entries.push({ id, match: label, target: 'host-' + (key === 'shellNames' ? 'inheritShell' : key) })
+      }
+    }
   }
   const results = groups
     .map(([name, ids]) => ({
@@ -243,46 +176,32 @@ export function SettingsNav({
       rows: ids.flatMap((id) => {
         if (id === 'dev' && (!import.meta.env.DEV || !local)) return []
         if (
+          !local &&
           (name === 'tools' ||
-            id === 'providers' ||
-            id === 'guide' ||
-            id === 'privacy' ||
-            id === 'advanced' ||
-            id === 'floating' ||
-            id === 'quick' ||
-            id === 'cleanup' ||
-            id === 'launch' ||
-            id === 'projects' ||
-            id === 'taskFilters' ||
-            id === 'dictation' ||
-            id === 'hostOptions') &&
-          !local
+            [
+              'mobileAccess',
+              'history',
+              'providers',
+              'guide',
+              'privacy',
+              'desktop',
+              'advanced',
+              'floating',
+              'quick',
+              'cleanup',
+              'launch',
+              'projects',
+              'taskFilters',
+              'dictation',
+              'hostOptions',
+            ].includes(id))
         )
           return []
         const match = matches(id)
-        const entries: { id: SettingsSection; match: string; target?: string }[] = match ? [{ id, match }] : []
-        if (q && id in preferenceGroups) {
-          for (const keys of Object.values(preferenceGroups[id as PreferencePage]) as (readonly PreferenceKey[])[]) {
-            for (const key of keys) {
-              const label = t(`settings.${key}`)
-              const words = fold(label + other(`settings.${key}`) + key)
-              if (words.includes(q)) entries.push({ id, match: label, target: key })
-            }
-          }
-        }
-        if (q && id === 'shortcuts') {
-          for (const key of actions) {
-            const label = t(`settings.${key}`)
-            if (fold(label + other(`settings.${key}`)).includes(q)) entries.push({ id, match: label, target: key })
-          }
-        }
-        if (q && id === 'hostOptions') {
-          for (const key of hostPreferenceKeys) {
-            const label = t(`hostPrefs.${key}`)
-            if (fold(label + other(`hostPrefs.${key}`)).includes(q))
-              entries.push({ id, match: label, target: 'host-' + (key === 'shellNames' ? 'inheritShell' : key) })
-          }
-        }
+        const entries: Entry[] = match ? [{ id, match }] : []
+        addPreferences(id, entries)
+        addDirectLinks(id, entries)
+        addCommands(id, entries)
         return entries
       }),
     }))

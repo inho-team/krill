@@ -7,6 +7,8 @@ import { t } from '../../src/i18n'
 import { gate } from '../../src/state/press'
 import { askKey } from '../../src/state/talk'
 import { botsView, type BotRow, type BotSection } from '../../src/state/views'
+import { assistantName } from '../../src/ui/names'
+import { useColumns } from '../../src/ui/columns'
 import { BotLine } from '../../src/ui/bot-line'
 import { JumpButton, Note, Screen, SectionTitle, SettingsButton, Waiting } from '../../src/ui/parts'
 import { Text, useColors } from '../../src/ui/theme'
@@ -52,7 +54,7 @@ export default function Dms() {
       ) : (
         <>
           {view.assistant && (
-            <BotLine row={{ ...view.assistant, name: t('bots.assistant') }} now={now} asks={asksOf(view.assistant)} />
+            <BotLine row={{ ...view.assistant, name: assistantName(lists) }} now={now} asks={asksOf(view.assistant)} />
           )}
           {view.sections.length === 0 && <Note title={t('bots.emptyTitle')}>{t('bots.emptyHelp')}</Note>}
           {view.sections.map((s) => [
@@ -92,10 +94,13 @@ function ComposeBar() {
   const colors = useColors()
   const insets = useSafeAreaInsets()
   const edge = SIZES['space.4']
+  // 하단 탭이 없으면 홈 표시줄을 스스로 피한다.
+  const bottom = useColumns() === 'one' ? 0 : insets.bottom
   return (
     <View
       style={{
-        paddingVertical: SIZES['space.2'],
+        paddingTop: SIZES['space.2'],
+        paddingBottom: Math.max(bottom, SIZES['space.2']),
         paddingLeft: edge + insets.left,
         paddingRight: edge + insets.right,
         borderTopWidth: 1,

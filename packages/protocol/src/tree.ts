@@ -1,9 +1,11 @@
+import { ProjectIcon } from './project-icon.js'
 import * as z from 'zod'
 
 export const TreeTerminal = z.object({
   id: z.string(),
   title: z.string(),
-  /** 셸이 끝나 마지막 화면만 남았다(krill 데몬 터미널). */
+  paneTitle: z.string().optional(),
+  /** 셸이 끝나 마지막 화면만 남았다(Pitter 데몬 터미널). */
   ended: z.literal(true).optional(),
 })
 /** orca에서 워크트리에 연결한 이슈나 PR. key는 `#12`나 `ENG-3`처럼 짧게 부르는 이름이다. */
@@ -16,6 +18,7 @@ export const TreeLink = z.object({
 export type TreeLink = z.infer<typeof TreeLink>
 export const TreeWorktree = z.object({
   id: z.string(),
+  rootPath: z.string().optional(),
   branch: z.string(),
   /** 원본 경로를 노출하지 않고 새 파일의 기본 줄바꿈을 정한다. */
   windowsPath: z.literal(true).optional(),
@@ -28,10 +31,29 @@ export const TreeWorktree = z.object({
   links: z.array(TreeLink).optional(),
   terminals: z.array(TreeTerminal),
 })
+export function groupOf(
+  groups: readonly { id: string; name: string; parentId?: string }[],
+  id: string | undefined,
+): Pick<TreeRepo, 'group'> {
+  const path: string[] = []
+  const seen = new Set<string>()
+  for (let at = groups.find((g) => g.id === id); at && !seen.has(at.id);) {
+    seen.add(at.id)
+    path.unshift(at.name)
+    const { parentId } = at
+    at = groups.find((g) => g.id === parentId)
+  }
+  return id && path.length ? { group: { id, name: path.join(' / ') } } : {}
+}
 export const TreeRepo = z.object({
+  repoIcon: ProjectIcon.optional(),
+  badgeColor: z
+    .string()
+    .regex(/^#[0-9a-f]{6}$/i)
+    .optional(),
   id: z.string(),
   name: z.string(),
-  /** 저장소가 아니라, 지금 목록에서 워크트리를 찾지 못한 krill 데몬 터미널 묶음이다. */
+  /** 저장소가 아니라, 지금 목록에서 워크트리를 찾지 못한 Pitter 데몬 터미널 묶음이다. */
   kind: z.literal('krill').optional(),
   /** 일반 폴더에는 Git 명령을 보내지 않는다. */
   folderOnly: z.literal(true).optional(),

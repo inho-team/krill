@@ -1,5 +1,5 @@
 import type { Cdp } from '@pitter/browser'
-import type { BrowserHost, BrowserHostEvents } from '../src/browser.js'
+import type { BrowserHost, BrowserHostEvents } from '../src/browser/browser-host.js'
 
 /** 부른 일을 적어 두는 가짜 페이지 호스트. */
 export function fakeBrowser() {

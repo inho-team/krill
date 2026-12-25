@@ -1,3 +1,7 @@
+export { pinWorktree } from './worktree-pin.js'
+export { startTerminalAgent } from './launch-preferences.js'
+export { readLinkPreview } from './link-preview.js'
+export { launchTerminalAgent, terminalLaunchSupport } from './terminal-launch.js'
 export {
   AnswerUnsupported,
   AutoPermissionUnavailable,
@@ -27,7 +31,11 @@ export { HostConnection, type HostConnectionOptions, type HostState } from './ho
 export {
   assistantWorktree,
   closeTerminal,
+  quickCommands,
+  changeTerminalBuffer,
+  setPaneTitle,
   createTerminal,
+  createTerminalAt,
   listProjectGroups,
   listRepos,
   listTerminals,
@@ -53,6 +61,10 @@ export {
   attachAgentFiles,
   agentOptions,
   agentProviderSession,
+  agentCommands,
+  workspaceSkills,
+  olderAgentPage,
+  readToolOutput,
   clearAgentSession,
   closeAgentSession,
   createAgentSession,
@@ -67,6 +79,7 @@ export {
   respondQuestion,
   sendAgentMessage,
   uploadAgentImage,
+  rememberCodexPicks,
   setAgentOption,
   stopAgent,
   subscribeAgentStatus,
@@ -75,6 +88,8 @@ export {
   type AgentPage,
   type AgentStatusSink,
   type AgentStreamSink,
+  agentLoad,
+  type AgentLoad,
 } from './agent-session.js'
 export { agentPermissionModes } from './agent-permissions.js'
 export { orcaSpeech, SpeechRefused, type OrcaSpeech } from './speech.js'
@@ -88,6 +103,7 @@ export {
 } from './open-agents.js'
 export { createWorktree, type NewWorktree } from './worktree-create.js'
 export { atRiskFiles, removeWorktree, type AtRiskFiles, type WorktreeRemoval } from './worktree-remove.js'
+export { mergedWorktrees } from './tidy.js'
 export { defaultBaseRef, searchBaseRefs } from './repo-refs.js'
 export {
   readAgent,
@@ -119,6 +135,7 @@ export {
   type DocRefusal,
   type OrcaFiles,
 } from './files.js'
+export { orcaTerminalFiles, TERMINAL_IMAGE_MAX_BYTES, type OrcaTerminalFiles } from './terminal-files.js'
 export { CLI_UPDATE_CAPABILITY, orcaMachine, type OrcaMachine } from './machine.js'
 export { orcaUsage, parseUsage, type OrcaUsage } from './usage.js'
 export {
@@ -179,3 +196,11 @@ export { orcaLaunchPreferences } from './launch-preferences.js'
 export { orcaCleanupRules } from './cleanup-rules.js'
 export { orcaQuickCommands } from './quick-commands.js'
 export { orcaDeviceTools } from './device-tools.js'
+export {
+  terminalCommands,
+  resolveTerminalChat,
+  terminalChatTarget,
+  readTerminalChat,
+  sendTerminalChat,
+  stopTerminalChat,
+} from './terminal-chat.js'

@@ -1,0 +1,221 @@
+//! 예제 회차를 임시 음성으로 검사·미리보기·렌더한다. ffmpeg가 PATH에 있어야 한다.
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+fn vengine(args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_vengine"))
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+/// 예제 회차 name을 임시 폴더로 복사하고 임시 음성을 만든다. (폴더, episode.json, 음성 폴더)
+fn example(name: &str) -> (tempfile::TempDir, PathBuf, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let episode = dir.path().join("episode.json");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples")
+        .join(name);
+    for file in std::fs::read_dir(source).unwrap() {
+        let file = file.unwrap();
+        std::fs::copy(file.path(), dir.path().join(file.file_name())).unwrap();
+    }
+    let out = vengine(&["narration", "draft", episode.to_str().unwrap()]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let audio = dir.path().join("draft/audio");
+    (dir, episode, audio)
+}
+
+#[test]
+fn example_checks_previews_and_renders_with_builtin_theme() {
+    let (dir, episode, audio) = example("hello");
+    let (episode, audio) = (episode.to_str().unwrap(), audio.to_str().unwrap());
+
+    let out = vengine(&["check", episode, "--audio", audio, "--deep", "--json"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["ok"], true);
+    assert_eq!(report["scenes"], 5);
+
+    let png = dir.path().join("frame.png");
+    let out = vengine(&[
+        "frame",
+        episode,
+        "--audio",
+        audio,
+        "--at",
+        "n04.end-0.3",
+        "--out",
+        png.to_str().unwrap(),
+        "--json",
+    ]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(png.is_file());
+
+    let mp4 = dir.path().join("out.mp4");
+    let out = vengine(&["render", episode, "--audio", audio, "--progress"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let progress: Vec<serde_json::Value> = stderr
+        .lines()
+        .filter(|line| line.starts_with("{\"type\":\"progress\""))
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let last = progress.last().expect("진행 줄이 없다");
+    assert_eq!(last["frame"], last["total"]);
+    for name in [
+        "out.mp4",
+        "out.srt",
+        "out.narration.wav",
+        "out.mix.wav",
+        "out.render-log.json",
+    ] {
+        assert!(dir.path().join(name).is_file(), "{name}");
+    }
+    assert!(std::fs::metadata(&mp4).unwrap().len() > 10_000);
+    // hello 예제에는 배경음악과 효과음이 없으므로 임시 음성만 넣은 영상은 조용해야 한다.
+    let volume = max_volume(&mp4);
+    assert!(volume <= -90.0, "임시 음성 영상의 최대 음량 {volume}dB");
+}
+
+/// 파일 소리의 최대 음량(dB). 완전한 무음은 ffmpeg가 -91dB로 적는다.
+fn max_volume(file: &Path) -> f32 {
+    let out = Command::new("ffmpeg")
+        .args(["-hide_banner", "-nostats", "-i"])
+        .arg(file)
+        .args(["-vn", "-af", "volumedetect", "-f", "null", "-"])
+        .output()
+        .unwrap();
+    let log = String::from_utf8_lossy(&out.stderr).into_owned();
+    let value = log
+        .split_once("max_volume: ")
+        .unwrap_or_else(|| panic!("음량을 읽지 못했다: {log}"))
+        .1;
+    value.split_whitespace().next().unwrap().parse().unwrap()
+}
+
+#[test]
+fn schema_prints_overlay_items() {
+    let out = vengine(&["schema", "overlay", "--json"]);
+    assert!(out.status.success());
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["types"][0]["name"], "text");
+}
+
+#[test]
+fn progress_is_silent_without_the_flag() {
+    let (_dir, episode, audio) = example("hello");
+    let out = vengine(&[
+        "render",
+        episode.to_str().unwrap(),
+        "--audio",
+        audio.to_str().unwrap(),
+    ]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("\"type\":\"progress\""));
+}
+
+/// GLB 모델이 든 예제를 정밀 검사하고 끝까지 렌더한다. GPU가 필요하다.
+#[test]
+fn model3d_example_checks_and_renders() {
+    let (dir, episode, audio) = example("model3d");
+    let args = [
+        episode.to_str().unwrap(),
+        "--audio",
+        audio.to_str().unwrap(),
+    ];
+    for command in [&["check", "--deep"][..], &["render"]] {
+        let out = vengine(&[command, &args].concat());
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    assert!(std::fs::metadata(dir.path().join("out.mp4")).unwrap().len() > 10_000);
+
+    // 없는 노드는 정밀 검사에서 이름과 함께 걸린다.
+    let text = std::fs::read_to_string(&episode).unwrap();
+    std::fs::write(&episode, text.replacen("\"bolt\"", "\"nut\"", 1)).unwrap();
+    let out = vengine(&[&["check", "--deep", "--json"][..], &args].concat());
+    assert_eq!(out.status.code(), Some(2));
+    let report = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        report.contains("nut") && report.contains("bracket"),
+        "{report}"
+    );
+}
+
+/// 절삭 예제: 단계가 바뀔 때마다 화면이 달라진다.
+#[test]
+fn milling_example_shows_each_stage() {
+    let (dir, episode, audio) = example("milling");
+    let args = [
+        episode.to_str().unwrap(),
+        "--audio",
+        audio.to_str().unwrap(),
+    ];
+    let run = |head: &[&str], tail: &[&str]| {
+        let out = vengine(&[head, &args, tail].concat());
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    run(&["check", "--deep"], &[]);
+    let mut frames = std::collections::HashSet::new();
+    let times = ["n01.start", "n01.start+1.2", "n02.start+0.65", "n03.end"];
+    for (i, at) in times.iter().enumerate() {
+        let png = dir.path().join(format!("{i}.png"));
+        run(&["frame"], &["--at", at, "--out", png.to_str().unwrap()]);
+        frames.insert(std::fs::read(png).unwrap());
+    }
+    assert_eq!(frames.len(), times.len());
+    run(&["render"], &[]);
+    assert!(std::fs::metadata(dir.path().join("out.mp4")).unwrap().len() > 10_000);
+}
+
+/// 원본 엔진의 CAD 부품은 받지 않고 대신 할 일을 알린다.
+#[test]
+fn model3d_cad_parts_are_rejected_with_guidance() {
+    let dir = tempfile::tempdir().unwrap();
+    let episode = dir.path().join("episode.json");
+    std::fs::write(
+        &episode,
+        r#"{"channel":"example","format":{"aspect":"16:9","fps":30},
+            "lines":[{"id":"n01","narration":"하나"}],
+            "scenes":[{"kind":"model3d","lines":["n01"],"parts":[{"solid":{"type":"sphere","radius":1}}]}]}"#,
+    )
+    .unwrap();
+    let out = vengine(&["check", episode.to_str().unwrap(), "--json"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Sculta"));
+}
+
+#[test]
+fn removed_commands_are_gone() {
+    for name in ["qa", "shorts", "catalog", "measure", "compose"] {
+        assert_eq!(vengine(&[name]).status.code(), Some(2), "{name}");
+    }
+}

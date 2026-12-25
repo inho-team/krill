@@ -1,5 +1,15 @@
 import { randomUUID } from 'node:crypto'
-import type { AgentAnswer, AgentItem, AgentModel, QueueAction, AgentSummary, PermissionMode } from '@pitter/protocol'
+import type {
+  PromptSuggestion,
+  AgentCommands,
+  AgentHistoryCursor,
+  AgentAnswer,
+  AgentItem,
+  AgentModel,
+  QueueAction,
+  AgentSummary,
+  PermissionMode,
+} from '@pitter/protocol'
 import { fileReference, isInlineImage } from './agent-files.js'
 import { parseQueue, type QueueState } from './agent-queue.js'
 import { badShape, mapAgentItem, mapAgentSummary } from './agent-items.js'
@@ -20,7 +30,7 @@ import type { TerminalEnd } from './terminal-stream.js'
 
 // orca structured agent session(native chat) 호출과 구독. 클론 조사 요약은 B1b 계획 "orca API 요약".
 
-/** krill이 밝히는 client capability. 호스트가 이 이름을 몰라도 무시한다. */
+/** Pitter가 밝히는 client capability. 호스트가 이 이름을 몰라도 무시한다. */
 export const AGENT_CLIENT_CAPABILITIES = [
   'agent-session.structured.v1',
   'agent-session.structured.claude.v1',
@@ -54,7 +64,7 @@ async function call(conn: OrcaConnection, method: string, params: unknown, timeo
 }
 
 const fenceOf = (r: Obj, fallback: number) => (typeof r.fence === 'number' ? r.fence : fallback)
-/** orca는 fence를 양수 또는 null(확인 안 함)로만 받는다. krill의 0은 "아직 모름"이다. */
+/** orca는 fence를 양수 또는 null(확인 안 함)로만 받는다. Pitter의 0은 "아직 모름"이다. */
 const expectedFence = (fence: number) => (fence > 0 ? fence : null)
 
 /** 쓰기 요청: envelope(작업 id·fence·지문)를 붙여 보낸다. 지문 method가 메서드 이름과 다를 수 있다(승인). */
@@ -202,7 +212,7 @@ export async function clearAgentSession(
       throw typeof reason === 'string' && CLEAR_LATER.includes(reason) ? new ClearBlocked() : e
     },
   )
-  // 옛 orca는 새 세션을 만들어 준다. krill은 세션이 그대로인 orca만 안다.
+  // 옛 orca는 새 세션을 만들어 준다. Pitter는 세션이 그대로인 orca만 안다.
   if (!isObj(r.value) || r.value.state !== 'completed' || r.value.replacementSessionId !== undefined)
     throw badShape(method, r.value, `대화를 비웠다는 답이 아니다: ${JSON.stringify(r.value)?.slice(0, 300)}`)
   return { fence: r.fence }
@@ -354,6 +364,14 @@ export async function changeQueue(
   throw badShape('agentSession.queuedMessageUpdate', r, `고치지 못했다: ${JSON.stringify(r.status)}`)
 }
 
+export async function rememberCodexPicks(conn: OrcaConnection, sessionId: string, modelId: string, effort?: string) {
+  const picks = [{ modelId, optionId: 'model', value: modelId }]
+  if (effort) picks.push({ modelId, optionId: 'effort', value: effort })
+  const method = 'settings.mutateNativeChatSessionOptions'
+  const result = await call(conn, method, { type: 'apply-picks', agent: 'codex', sessionId, picks }, 8000)
+  if (result.ok !== true) throw badShape(method, result, '설정 변경을 확인하지 못했습니다.')
+}
+
 export async function setAgentOption(
   conn: OrcaConnection,
   sessionId: string,
@@ -406,14 +424,66 @@ export async function agentModelCatalog(
   agent: string,
   worktreeId: string,
 ): Promise<AgentModel[]> {
-  const r = await call(conn, 'agentSession.modelCatalog', { agent, worktree: `id:${worktreeId}` })
-  if (r.origin === 'unknown' || r.models === undefined) return []
-  return parseModels('agentSession.modelCatalog', r.models)
+  const method = 'agentSession.modelCatalog'
+  const params = { agent, worktree: `id:${worktreeId}` }
+  const first = await call(conn, method, params)
+  // 목록을 만들고 있다고 알린 호스트만 기다리기 옵션을 지원한다. 기다리는 중 실패해도 이미 받은 목록은 유지한다.
+  if (first.listingInProgress === true) {
+    const latest = await call(conn, method, { ...params, waitForListing: true }).catch(() => undefined)
+    if (latest && latest.origin !== 'unknown' && latest.models !== undefined) return parseModels(method, latest.models)
+  }
+  if (first.origin === 'unknown' || first.models === undefined) return []
+  return parseModels(method, first.models)
 }
 
 /** provider와 메모리만 닫는다(기록은 orca에 남는다). */
 export async function closeAgentSession(conn: OrcaConnection, sessionId: string): Promise<void> {
   await call(conn, 'agentSession.close', { sessionId })
+}
+
+/** 채팅에 걸려 있는 것. 기기가 알려 주지 않은 값은 null이다(없다는 뜻이 아니다). */
+export type AgentLoad = {
+  /** 차례가 도는가. 답을 기다리는 차례도 도는 것이다. */
+  working: boolean | null
+  /** 답을 기다리는 승인과 질문의 수. */
+  asks: number | null
+  /** 대기 중인 글의 수. */
+  queued: number | null
+  /** 도는 백그라운드 작업의 수. */
+  background: number | null
+}
+
+// 이 이름을 밝히지 않으면 orca가 멈출 수 없는 백그라운드 작업을 빼고 준다.
+const LOAD_CAPABILITIES = [
+  ...AGENT_CLIENT_CAPABILITIES,
+  'agent-session.background-task-stop.v1',
+  'agent-session.background-task-row-stop.v1',
+]
+
+/** 구독하지 않고 채팅에 걸려 있는 것을 한 번 읽는다. */
+export async function agentLoad(conn: OrcaConnection, sessionId: string): Promise<AgentLoad> {
+  const method = 'agentSession.history'
+  const params = { sessionId, direction: 'tail', limit: 1 }
+  const response = await callOrcaRaw(conn, method, params, { ...opts, capabilities: LOAD_CAPABILITIES })
+  // ok가 false여도 page가 온다(reset). 거절이 아니므로 unwrap을 쓰지 않는다.
+  if (!response.ok) throw new OrcaRpcError(method, response.error.code, response.error.message, response.error.data)
+  const page = isObj(response.result) ? response.result.page : undefined
+  if (!isObj(page)) throw badShape(method, response.result, 'page가 없다')
+  return {
+    working: typeof page.working === 'boolean' ? page.working : null,
+    asks: Array.isArray(page.actionablePromptIds) ? page.actionablePromptIds.length : null,
+    queued: parseQueue(method, sessionId, page)?.cards.length ?? null,
+    background: backgroundCount(method, page.backgroundTasks),
+  }
+}
+
+function backgroundCount(method: string, state: unknown): number | null {
+  if (state === undefined) return null
+  if (state === null) return 0
+  if (!isObj(state)) throw badShape(method, state, 'backgroundTasks가 객체가 아니다')
+  // 목록이 없거나, 비었는데 빠진 것이 있다고 하면 수를 모른다.
+  if (!Array.isArray(state.tasks) || (state.incomplete === true && !state.tasks.length)) return null
+  return state.tasks.length
 }
 
 /** 오래된 호스트(subscribe-installs-host.v1 없음)에서 기존 세션을 구독하기 전에 세션을 띄워 둔다. */
@@ -480,8 +550,149 @@ export function createAgentStatusCallbacks(hostId: string, sink: AgentStatusSink
   }
 }
 
-export type AgentPage = { items: AgentItem[]; fence: number; working: boolean; turnId?: string; queue?: QueueState }
+// /clear 이전의 행은 과거 페이지에서 다시 보여 주지 않는다.
+function transcriptPage(p: Obj) {
+  const raw = Array.isArray(p.items) ? p.items : []
+  const clear = raw.findLastIndex(
+    (r: unknown) => isObj(r) && isObj(r.body) && r.body.kind === 'status' && !!r.body.contextClear,
+  )
+  const items = (clear < 0 ? raw : raw.slice(clear)).map(mapAgentItem)
+  const first = isObj(p.window) ? p.window.oldest : null
+  const older =
+    clear < 0 &&
+    p.hasOlder === true &&
+    isObj(first) &&
+    typeof first.epoch === 'string' &&
+    first.epoch === p.epoch &&
+    typeof first.sequence === 'number' &&
+    Number.isSafeInteger(first.sequence) &&
+    first.sequence > 0
+      ? { epoch: first.epoch, sequence: first.sequence }
+      : undefined
+  return { items, ...(older ? { older } : {}), ...(clear >= 0 ? { cleared: true as const } : {}) }
+}
+
+export async function readToolOutput(conn: OrcaConnection, sessionId: string, itemId: string, revision: number) {
+  const method = 'agentSession.item'
+  const { item } = await call(conn, method, { sessionId, itemId })
+  if (
+    !isObj(item) ||
+    item.itemId !== itemId ||
+    item.revision !== revision ||
+    !isObj(item.body) ||
+    item.body.kind !== 'tool-call'
+  )
+    throw badShape(method, item, '도구 실행 기록이 바뀌었다.')
+  const output = item.body.output
+  if (
+    !isObj(output) ||
+    typeof output.head !== 'string' ||
+    typeof output.truncated !== 'boolean' ||
+    typeof output.byteLength !== 'number'
+  )
+    throw badShape(method, item, '도구 출력이 없다.')
+  return { text: output.head, ...(output.truncated ? { totalBytes: output.byteLength } : {}) }
+}
+
+// 스킬 검색은 세션을 만들지 않는다. 호스트가 에이전트별로 걸러 준 목록만 사용한다.
+export async function workspaceSkills(conn: OrcaConnection, worktreeId: string, agent: string): Promise<AgentCommands> {
+  const method = 'skills.discover'
+  const r = await call(conn, method, { worktreeId, agent, compact: true }, 10000)
+  if (r.compact !== true || !Array.isArray(r.skills))
+    throw badShape(method, {}, '에이전트별 스킬 목록을 확인할 수 없다.')
+  const commands: AgentCommands['commands'] = []
+  const seen = new Set<string>()
+  const safe = (value: unknown): value is string =>
+    typeof value === 'string' && value.length <= 200 && /^[\p{L}\p{N}_][\p{L}\p{N}\p{M}_.:-]*$/u.test(value)
+  for (const row of r.skills) {
+    if (!isObj(row)) continue
+    const folder =
+      typeof row.directoryPath === 'string' ? row.directoryPath.split(/[\\/]/).filter(Boolean).at(-1) : undefined
+    const name = row.pluginName
+      ? safe(row.pluginName) && safe(folder)
+        ? row.pluginName + ':' + folder
+        : undefined
+      : safe(row.name)
+        ? row.name
+        : folder
+    if (!safe(name) || seen.has(name)) continue
+    seen.add(name)
+    const description =
+      typeof row.description === 'string'
+        ? row.description
+            .replace(/[\p{Cc}\p{Cf}]+/gu, ' ')
+            .trim()
+            .slice(0, 240)
+        : ''
+    commands.push({ kind: 'skill', name, ...(description ? { description } : {}) })
+  }
+  return { commands, pending: false }
+}
+
+// 웹에는 메뉴에 쓰는 필드만 보내고 호스트의 스킬 경로는 남겨 둔다.
+export async function agentCommands(conn: OrcaConnection, sessionId: string): Promise<AgentCommands> {
+  const method = 'agentSession.commands'
+  const r = await call(conn, method, { sessionId }, 10_000)
+  if (r.commands !== undefined && !Array.isArray(r.commands)) throw badShape(method, r, '명령 목록이 배열이 아니다.')
+  const commands: AgentCommands['commands'] = []
+  for (const row of r.commands ?? []) {
+    if (
+      !isObj(row) ||
+      (row.kind !== 'command' && row.kind !== 'skill') ||
+      typeof row.name !== 'string' ||
+      !row.name ||
+      row.name.length > 256 ||
+      /[\s\p{Cc}]/u.test(row.name) ||
+      /^[/$]/.test(row.name)
+    )
+      continue
+    const item: AgentCommands['commands'][number] = { kind: row.kind, name: row.name }
+    for (const field of ['displayName', 'description', 'argumentHint', 'unavailableReason'] as const) {
+      const value = row[field]
+      if (typeof value === 'string' && value.trim()) item[field] = value.slice(0, 1024)
+    }
+    if (row.mcp === true) item.mcp = true
+    commands.push(item)
+  }
+  return { commands, pending: r.commandsPending === true }
+}
+
+export async function olderAgentPage(conn: OrcaConnection, sessionId: string, cursor: AgentHistoryCursor) {
+  const method = 'agentSession.history'
+  const r = await call(conn, method, { sessionId, direction: 'before', cursor, limit: 200 })
+  const p = r.page
+  if (
+    !isObj(p) ||
+    p.sessionId !== sessionId ||
+    p.epoch !== cursor.epoch ||
+    p.direction !== 'before' ||
+    !Array.isArray(p.items) ||
+    p.items.some(
+      (item: unknown) => !isObj(item) || typeof item.sequence !== 'number' || item.sequence >= cursor.sequence,
+    )
+  )
+    throw badShape(method, p, '다른 대화의 기록이거나 요청한 범위를 벗어났다.')
+  const page = transcriptPage(p)
+  if (page.older && page.older.sequence >= cursor.sequence)
+    throw badShape(method, p, '이전 기록의 시작점이 이동하지 않았다.')
+  // 그림 경로는 mapAgentItem이 만든 객체를 키로 삼아 보관한다.
+  for (const item of page.items as AgentItem[]) item.historical = true
+  return page
+}
+
+export type AgentPage = {
+  startedAt?: number
+  older?: AgentHistoryCursor
+  items: AgentItem[]
+  fence: number
+  working: boolean
+  turnId?: string
+  queue?: QueueState
+}
 export type AgentBatch = {
+  promptSuggestion?: PromptSuggestion | null
+  startedAt?: number
+  cleared?: true
   items: AgentItem[]
   removed: string[]
   fence?: number
@@ -500,6 +711,26 @@ export type AgentStreamSink = {
 const turnIdOf = (latest: unknown) =>
   isObj(latest) && isObj(latest.turn) && typeof latest.turn.turnId === 'string' ? latest.turn.turnId : undefined
 
+function timing(latest: unknown) {
+  if (!isObj(latest) || !isObj(latest.turn) || latest.turn.completedAt !== undefined) return {}
+  const at = latest.turn.requestedAt ?? latest.turn.startedAt ?? latest.observedAt
+  return typeof at === 'number' && Number.isSafeInteger(at) && at > 0 ? { startedAt: at } : {}
+}
+
+function suggestion(raw: unknown) {
+  if (raw === undefined) return {}
+  if (
+    isObj(raw) &&
+    typeof raw.id === 'string' &&
+    raw.id &&
+    typeof raw.text === 'string' &&
+    raw.text.trim() &&
+    raw.text.length <= 16384
+  )
+    return { promptSuggestion: { id: raw.id, text: raw.text } }
+  return { promptSuggestion: null }
+}
+
 function contextPercent(usage: unknown): number | undefined {
   if (!isObj(usage) || !isObj(usage.used)) return undefined
   const p = usage.used.percentage
@@ -514,7 +745,8 @@ export function createAgentStreamCallbacks(sessionId: string, sink: AgentStreamS
     const turnId = turnIdOf(p.latestTurn)
     const queue = parseQueue(method, sessionId, f) ?? parseQueue(method, sessionId, p)
     return {
-      items: (Array.isArray(p.items) ? p.items : []).map(mapAgentItem),
+      ...transcriptPage(p),
+      ...timing(p.latestTurn),
       fence: fenceOf(f, fenceOf(p, 0)),
       working: p.working === true,
       ...(turnId ? { turnId } : {}),
@@ -534,7 +766,9 @@ export function createAgentStreamCallbacks(sessionId: string, sink: AgentStreamS
           const pct = contextPercent(f.contextUsage)
           const queue = parseQueue(method, sessionId, f)
           sink.onBatch({
-            items: (Array.isArray(b.items) ? b.items : []).map(mapAgentItem),
+            ...transcriptPage(b),
+            ...timing(f.latestTurn),
+            ...suggestion(f.promptSuggestion),
             removed: Array.isArray(b.removedItemIds) ? b.removedItemIds.map(String) : [],
             ...(typeof f.fence === 'number' ? { fence: f.fence } : {}),
             ...(typeof f.working === 'boolean' ? { working: f.working } : {}),
@@ -574,12 +808,13 @@ export async function openAgentStream(
   conn: OrcaConnection,
   sessionId: string,
   sink: AgentStreamSink,
+  promptSuggestions = false,
 ): Promise<{ close(): void }> {
   ensureClientHome()
   const sub = await orca.subscribeRemoteRuntimeTransport(
     conn,
     'agentSession.subscribe',
-    { sessionId },
+    { sessionId, ...(promptSuggestions ? { capabilities: { promptSuggestions: 1 } } : {}) },
     15_000,
     createAgentStreamCallbacks(sessionId, sink),
     { clientCapabilities: AGENT_CLIENT_CAPABILITIES },

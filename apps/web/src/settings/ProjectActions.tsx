@@ -55,13 +55,17 @@ export function ProjectActions({
   const [refreshing, refresh] = useState(false)
   const [unavailable, setUnavailable] = useState(false)
   const [model, selectModel] = useState<ActionModel>()
-  const menu = catalog ?? state?.menus?.find((m) => m.agent === fields.agentId)
-  const chosen = model ? model.id : menu?.current
-  const row = menu?.models.find((m) => m.id === chosen)
-  const effort = model?.effort === undefined ? row?.effort : model.effort
-  const device = menu?.origin === 'probe'
-  const missing = !!(device && chosen && !row)
-  const invalidEffort = !!effort && !row?.levels.some((l) => l.id === effort)
+  function modelSelection() {
+    const menu = catalog ?? state?.menus?.find((m) => m.agent === fields.agentId)
+    const chosen = model ? model.id : menu?.current
+    const row = menu?.models.find((m) => m.id === chosen)
+    const effort = model?.effort === undefined ? row?.effort : model.effort
+    const device = menu?.origin === 'probe'
+    const missing = !!(device && chosen && !row)
+    const invalidEffort = !!effort && !row?.levels.some((l) => l.id === effort)
+    return { menu, chosen, row, effort, device, missing, invalidEffort }
+  }
+  const { menu, chosen, row, effort, device, missing, invalidEffort } = modelSelection()
   async function fetchModels() {
     if (!state || !action || !menu || busy) return
     setBusy(true)
@@ -169,6 +173,266 @@ export function ProjectActions({
       el.setSelectionRange(start + token.length, start + token.length)
     })
   }
+  const agentField = (state: ProjectActionState) => (
+    <>
+      <label>
+        <span>{t('settings.agentPicker')}</span>
+        <select
+          disabled={state.boundAgent}
+          value={fields.agentId === null ? 'auto' : (fields.agentId ?? '')}
+          onChange={(e) => change({ agentId: e.target.value === 'auto' ? null : e.target.value || undefined })}
+        >
+          <option value="">{t('settings.globalAction')}</option>
+          <option value="auto">{t('settings.autoAction')}</option>
+          {fields.agentId && !agents.some((a) => a.id === fields.agentId) && (
+            <option disabled value={fields.agentId}>
+              {fields.agentId}
+            </option>
+          )}
+          {agents.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+      </label>
+    </>
+  )
+  const modelStatus = (menu: ActionMenu) => (
+    <>
+      <div className="cleanup-actions">
+        <button type="button" onClick={() => void fetchModels()}>
+          {t('settings.refreshModels')}
+        </button>
+        <small aria-live="polite">
+          {t(
+            refreshing
+              ? 'hostPrefs.loading'
+              : unavailable
+                ? 'settings.modelUnavailable'
+                : device
+                  ? 'settings.deviceModels'
+                  : menu.origin === 'spec'
+                    ? 'settings.gitModelsFallback'
+                    : 'settings.builtinModels',
+          )}
+        </small>
+        {device && (
+          <button
+            type="button"
+            onClick={() => {
+              setCatalog(undefined)
+              confirm(false)
+              setUnavailable(false)
+            }}
+          >
+            {t('settings.gitUseBuiltins')}
+          </button>
+        )}
+      </div>
+      {missing && <small role="alert">{t('settings.gitMissingModel')}</small>}
+      {invalidEffort && (
+        <div role="alert">
+          {t('settings.gitMissingEffort')}
+          <button type="button" onClick={() => updateModel({ id: chosen ?? null })}>
+            {t('settings.undoAction')}
+          </button>
+        </div>
+      )}
+    </>
+  )
+  const modelFields = () => (
+    <>
+      {menu && (
+        <>
+          <label>
+            <span>{t('settings.gitModel')}</span>
+            <select
+              value={chosen === null ? '' : (row?.id ?? (missing ? '__missing' : '__custom'))}
+              onChange={(e) => updateModel({ id: e.target.value === '__custom' ? '' : e.target.value || null })}
+            >
+              <option value="">{t('settings.globalAction')}</option>
+              {menu.models.map((m) => (
+                <option value={m.id} key={m.id}>
+                  {m.label}
+                  {m.preferred ? ` · ${t('settings.default')}` : ''}
+                </option>
+              ))}
+              {missing && (
+                <option disabled value="__missing">
+                  {chosen}
+                </option>
+              )}
+              {menu.dynamic && !device && <option value="__custom">{t('settings.gitModelInput')}</option>}
+            </select>
+            <small>{t('settings.gitModelHint')}</small>
+          </label>
+          {menu.dynamic && <div>{modelStatus(menu)}</div>}
+          {menu.dynamic && !device && chosen !== null && !row && (
+            <label>
+              <span>{t('settings.gitModelInput')}</span>
+              <input
+                value={chosen ?? ''}
+                maxLength={128}
+                onChange={(e) => updateModel({ id: e.target.value })}
+                spellCheck={false}
+              />
+            </label>
+          )}
+          {row && row.levels.length > 0 && (
+            <label>
+              <span>{t('settings.agentEffort')}</span>
+              <select
+                value={effort ?? ''}
+                onChange={(e) => updateModel({ id: row.id, effort: e.target.value || null })}
+              >
+                <option value="">{t('settings.globalAction')}</option>
+                {row.levels.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {model && !ActionModel.safeParse(model).success && <div role="alert">{t('settings.invalidGitModel')}</div>}
+        </>
+      )}
+    </>
+  )
+  const commandFields = (action: Action, state: ProjectActionState) => (
+    <>
+      {isLaunchAction(action) && (
+        <label>
+          <span>{t('settings.actionSurface')}</span>
+          <select
+            value={fields.surface ?? ''}
+            onChange={(e) => {
+              const v = e.target.value
+              change({ surface: v === 'chat' || v === 'terminal' ? v : undefined })
+            }}
+          >
+            <option value="">{t('projectValue.default')}</option>
+            <option value="chat">{t('settings.chat')}</option>
+            <option value="terminal">{t('settings.terminal')}</option>
+          </select>
+        </label>
+      )}
+      <label className="quick-check">
+        <input
+          type="checkbox"
+          checked={fields.commandInputTemplate !== undefined}
+          onChange={(e) =>
+            change({
+              commandInputTemplate: e.target.checked
+                ? (state.fields.commandInputTemplate ?? '{basePrompt}')
+                : undefined,
+            })
+          }
+        />
+        {t('settings.useActionTemplate')}
+      </label>
+      {fields.commandInputTemplate !== undefined && (
+        <div>
+          <label>
+            <span>{t('settings.actionTemplate')}</span>
+            <textarea
+              ref={area}
+              rows={4}
+              maxLength={65536}
+              value={fields.commandInputTemplate}
+              onChange={(e) => change({ commandInputTemplate: e.target.value })}
+              spellCheck={false}
+            />
+            <small>{t('settings.variableHint')}</small>
+          </label>
+          <div className="cleanup-actions">
+            {['basePrompt', ...(variables[action] ?? [])].map((name) => (
+              <button type="button" key={name} onClick={() => insert('{' + name + '}')}>
+                {'{' + name + '}'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  )
+  const argumentFields = (state: ProjectActionState) => (
+    <>
+      <label>
+        <span>{t('settings.actionArguments')}</span>
+        <select
+          disabled={state.boundArgs}
+          value={fields.agentArgs === undefined ? 'inherit' : fields.agentArgs === null ? 'none' : 'custom'}
+          onChange={(e) =>
+            change({
+              agentArgs:
+                e.target.value === 'inherit'
+                  ? undefined
+                  : e.target.value === 'none'
+                    ? null
+                    : (state.fields.agentArgs ?? ''),
+            })
+          }
+        >
+          <option value="inherit">{t('settings.globalAction')}</option>
+          <option value="none">{t('settings.noArguments')}</option>
+          <option value="custom">{t('settings.customArguments')}</option>
+        </select>
+      </label>
+      {typeof fields.agentArgs === 'string' && (
+        <>
+          {show && (
+            <textarea
+              aria-label={t('settings.customArguments')}
+              rows={2}
+              value={fields.agentArgs}
+              readOnly={state.boundArgs}
+              maxLength={8192}
+              spellCheck={false}
+              onChange={(e) => change({ agentArgs: e.target.value })}
+            />
+          )}
+          <label className="quick-check">
+            <input type="checkbox" checked={show} onChange={(e) => reveal(e.target.checked)} />
+            {t('settings.showArguments')}
+          </label>
+        </>
+      )}
+    </>
+  )
+  const saveControls = (state: ProjectActionState) => (
+    <>
+      {!ActionFields.safeParse(fields).success && <div role="alert">{t('settings.invalidAction')}</div>}
+      {dirty && (
+        <label className="quick-check">
+          <input type="checkbox" checked={confirmed} onChange={(e) => confirm(e.target.checked)} />
+          {t('settings.confirmAction')}
+        </label>
+      )}
+      <div className="cleanup-actions">
+        <button disabled={!dirty || !valid || !confirmed} type="submit">
+          {t('settings.saveAction')}
+        </button>
+        {dirty && (
+          <button
+            type="button"
+            onClick={() => {
+              selectModel(undefined)
+              setCatalog(undefined)
+              set(state.fields)
+              confirm(false)
+              fail('')
+              reveal(false)
+            }}
+          >
+            {t('settings.undoAction')}
+          </button>
+        )}
+        {saved && <span role="status">{t('settings.savedAction')}</span>}
+      </div>
+    </>
+  )
   return (
     <form
       className="quick-editor"
@@ -197,248 +461,12 @@ export function ProjectActions({
         </label>
         {action && state && (
           <>
-            <label>
-              <span>{t('settings.agentPicker')}</span>
-              <select
-                disabled={state.boundAgent}
-                value={fields.agentId === null ? 'auto' : (fields.agentId ?? '')}
-                onChange={(e) => change({ agentId: e.target.value === 'auto' ? null : e.target.value || undefined })}
-              >
-                <option value="">{t('settings.globalAction')}</option>
-                <option value="auto">{t('settings.autoAction')}</option>
-                {fields.agentId && !agents.some((a) => a.id === fields.agentId) && (
-                  <option disabled value={fields.agentId}>
-                    {fields.agentId}
-                  </option>
-                )}
-                {agents.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {menu && (
-              <>
-                <label>
-                  <span>{t('settings.gitModel')}</span>
-                  <select
-                    value={chosen === null ? '' : (row?.id ?? (missing ? '__missing' : '__custom'))}
-                    onChange={(e) => updateModel({ id: e.target.value === '__custom' ? '' : e.target.value || null })}
-                  >
-                    <option value="">{t('settings.globalAction')}</option>
-                    {menu.models.map((m) => (
-                      <option value={m.id} key={m.id}>
-                        {m.label}
-                        {m.preferred ? ` · ${t('settings.default')}` : ''}
-                      </option>
-                    ))}
-                    {missing && (
-                      <option disabled value="__missing">
-                        {chosen}
-                      </option>
-                    )}
-                    {menu.dynamic && !device && <option value="__custom">{t('settings.gitModelInput')}</option>}
-                  </select>
-                  <small>{t('settings.gitModelHint')}</small>
-                </label>
-                {menu.dynamic && (
-                  <div>
-                    <div className="cleanup-actions">
-                      <button type="button" onClick={() => void fetchModels()}>
-                        {t('settings.refreshModels')}
-                      </button>
-                      <small aria-live="polite">
-                        {t(
-                          refreshing
-                            ? 'hostPrefs.loading'
-                            : unavailable
-                              ? 'settings.modelUnavailable'
-                              : device
-                                ? 'settings.deviceModels'
-                                : menu.origin === 'spec'
-                                  ? 'settings.gitModelsFallback'
-                                  : 'settings.builtinModels',
-                        )}
-                      </small>
-                      {device && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCatalog(undefined)
-                            confirm(false)
-                            setUnavailable(false)
-                          }}
-                        >
-                          {t('settings.gitUseBuiltins')}
-                        </button>
-                      )}
-                    </div>
-                    {missing && <small role="alert">{t('settings.gitMissingModel')}</small>}
-                    {invalidEffort && (
-                      <div role="alert">
-                        {t('settings.gitMissingEffort')}
-                        <button type="button" onClick={() => updateModel({ id: chosen ?? null })}>
-                          {t('settings.undoAction')}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-                {menu.dynamic && !device && chosen !== null && !row && (
-                  <label>
-                    <span>{t('settings.gitModelInput')}</span>
-                    <input
-                      value={chosen ?? ''}
-                      maxLength={128}
-                      onChange={(e) => updateModel({ id: e.target.value })}
-                      spellCheck={false}
-                    />
-                  </label>
-                )}
-                {row && row.levels.length > 0 && (
-                  <label>
-                    <span>{t('settings.agentEffort')}</span>
-                    <select
-                      value={effort ?? ''}
-                      onChange={(e) => updateModel({ id: row.id, effort: e.target.value || null })}
-                    >
-                      <option value="">{t('settings.globalAction')}</option>
-                      {row.levels.map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                {model && !ActionModel.safeParse(model).success && (
-                  <div role="alert">{t('settings.invalidGitModel')}</div>
-                )}
-              </>
-            )}
+            {agentField(state)}
+            {modelFields()}
             {state.boundAgent && <small>{t('settings.boundAction')}</small>}
-            {isLaunchAction(action) && (
-              <label>
-                <span>{t('settings.actionSurface')}</span>
-                <select
-                  value={fields.surface ?? ''}
-                  onChange={(e) => {
-                    const v = e.target.value
-                    change({ surface: v === 'chat' || v === 'terminal' ? v : undefined })
-                  }}
-                >
-                  <option value="">{t('projectValue.default')}</option>
-                  <option value="chat">{t('settings.chat')}</option>
-                  <option value="terminal">{t('settings.terminal')}</option>
-                </select>
-              </label>
-            )}
-            <label className="quick-check">
-              <input
-                type="checkbox"
-                checked={fields.commandInputTemplate !== undefined}
-                onChange={(e) =>
-                  change({
-                    commandInputTemplate: e.target.checked
-                      ? (state.fields.commandInputTemplate ?? '{basePrompt}')
-                      : undefined,
-                  })
-                }
-              />
-              {t('settings.useActionTemplate')}
-            </label>
-            {fields.commandInputTemplate !== undefined && (
-              <div>
-                <label>
-                  <span>{t('settings.actionTemplate')}</span>
-                  <textarea
-                    ref={area}
-                    rows={4}
-                    maxLength={65536}
-                    value={fields.commandInputTemplate}
-                    onChange={(e) => change({ commandInputTemplate: e.target.value })}
-                    spellCheck={false}
-                  />
-                  <small>{t('settings.variableHint')}</small>
-                </label>
-                <div className="cleanup-actions">
-                  {['basePrompt', ...(variables[action] ?? [])].map((name) => (
-                    <button type="button" key={name} onClick={() => insert('{' + name + '}')}>
-                      {'{' + name + '}'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            <label>
-              <span>{t('settings.actionArguments')}</span>
-              <select
-                disabled={state.boundArgs}
-                value={fields.agentArgs === undefined ? 'inherit' : fields.agentArgs === null ? 'none' : 'custom'}
-                onChange={(e) =>
-                  change({
-                    agentArgs:
-                      e.target.value === 'inherit'
-                        ? undefined
-                        : e.target.value === 'none'
-                          ? null
-                          : (state.fields.agentArgs ?? ''),
-                  })
-                }
-              >
-                <option value="inherit">{t('settings.globalAction')}</option>
-                <option value="none">{t('settings.noArguments')}</option>
-                <option value="custom">{t('settings.customArguments')}</option>
-              </select>
-            </label>
-            {typeof fields.agentArgs === 'string' && (
-              <>
-                {show && (
-                  <textarea
-                    aria-label={t('settings.customArguments')}
-                    rows={2}
-                    value={fields.agentArgs}
-                    readOnly={state.boundArgs}
-                    maxLength={8192}
-                    spellCheck={false}
-                    onChange={(e) => change({ agentArgs: e.target.value })}
-                  />
-                )}
-                <label className="quick-check">
-                  <input type="checkbox" checked={show} onChange={(e) => reveal(e.target.checked)} />
-                  {t('settings.showArguments')}
-                </label>
-              </>
-            )}
-            {!ActionFields.safeParse(fields).success && <div role="alert">{t('settings.invalidAction')}</div>}
-            {dirty && (
-              <label className="quick-check">
-                <input type="checkbox" checked={confirmed} onChange={(e) => confirm(e.target.checked)} />
-                {t('settings.confirmAction')}
-              </label>
-            )}
-            <div className="cleanup-actions">
-              <button disabled={!dirty || !valid || !confirmed} type="submit">
-                {t('settings.saveAction')}
-              </button>
-              {dirty && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    selectModel(undefined)
-                    setCatalog(undefined)
-                    set(state.fields)
-                    confirm(false)
-                    fail('')
-                    reveal(false)
-                  }}
-                >
-                  {t('settings.undoAction')}
-                </button>
-              )}
-              {saved && <span role="status">{t('settings.savedAction')}</span>}
-            </div>
+            {commandFields(action, state)}
+            {argumentFields(state)}
+            {saveControls(state)}
           </>
         )}
         {error && (

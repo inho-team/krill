@@ -3,6 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { connect as tcp, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { LOCAL_PREFERENCES } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { connect, pair, pushed, start } from './external-fixture.js'
 import { TOKEN } from './helpers.js'
@@ -283,6 +284,50 @@ test('device can read and change shared settings and read usage', async () => {
   expect(r.status).toBe(200)
   expect(await (await t.local('/api/v1/settings')).json()).toMatchObject({ theme: 'light' })
   expect((await fetch(`${ext}/api/v1/hosts/${host.id}/usage`, { headers: { cookie } })).status).toBe(200)
+})
+
+test('폰에는 기기 설정 경로가 없고 맥 창 전용 설정은 바꾸지 못한다', async () => {
+  const t = await start()
+  const { port } = await t.enable()
+  const ext = `http://127.0.0.1:${port}`
+  const { id } = (await (
+    await t.local('/api/v1/hosts', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'mini', pairingCode: 'orca://pair?x' }),
+    })
+  ).json()) as { id: string }
+  const { cookie } = await pair(t, ext)
+  const phone = (path: string, method = 'GET', body?: unknown) =>
+    fetch(`${ext}${path}`, {
+      method,
+      headers: { cookie, 'content-type': 'application/json' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    })
+  for (const path of [
+    'preferences',
+    'launch-preferences',
+    'launch-preferences/details/claude',
+    'launch-preferences/chat-permissions',
+    'quick-commands',
+    'cleanup-rules',
+    'terminal-shell',
+    'device-tools/mcp',
+    'device-tools/ssh',
+  ])
+    expect((await phone(`/api/v1/hosts/${id}/${path}`)).status, path).toBe(404)
+  for (const path of ['preferences', 'speech/settings', 'device-tools'])
+    expect((await phone(`/api/v1/hosts/${id}/${path}`, 'PATCH', {})).status, path).toBe(404)
+  for (const key of LOCAL_PREFERENCES) {
+    const before = await (await t.local('/api/v1/settings')).json()
+    const next = { [key]: !before[key], theme: 'light' }
+    expect((await phone('/api/v1/settings', 'PATCH', next)).status, key).toBe(400)
+    expect(await (await t.local('/api/v1/settings')).json()).toEqual(before)
+  }
+  const saved = await t.local('/api/v1/settings', {
+    method: 'PATCH',
+    body: JSON.stringify({ showMobileButton: false }),
+  })
+  expect(await saved.json()).toMatchObject({ showMobileButton: false })
 })
 
 test('phone can create teams, members and tickets and move tickets', async () => {

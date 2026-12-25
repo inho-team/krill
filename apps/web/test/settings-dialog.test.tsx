@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { DEFAULT_SETTINGS, type HostSummary, type HostUsage } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
+import { createPitterStore } from '../src/api/store.js'
 import { StatusBar } from '../src/chrome/StatusBar.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { SettingsDialog, type SettingsSection } from '../src/settings/SettingsDialog.js'
@@ -45,6 +46,7 @@ function rig(opts: { section?: SettingsSection; device?: boolean; hosts?: HostSu
     <I18nProvider lang="en">
       <SettingsProvider client={fake.client} hosts={hosts} notify={() => undefined}>
         <SettingsDialog
+          store={createPitterStore(fake.client)}
           section={opts.section ?? 'general'}
           onSection={(s) => calls.section.push(s)}
           onClose={() => calls.close++}
@@ -66,14 +68,14 @@ function rig(opts: { section?: SettingsSection; device?: boolean; hosts?: HostSu
 test('general: theme, accent, and language go to settings', async () => {
   const { fake, calls } = rig()
   await flush()
-  fireEvent.click(screen.getByRole('button', { name: 'Light' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Accent #8FB4FF' }))
+  fireEvent.click(screen.getByText('Light', { selector: 'button' }))
+  fireEvent.click(screen.getByLabelText('Accent #8FB4FF', { selector: 'button' }))
   fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'ko' } })
-  fireEvent.click(screen.getByRole('button', { name: /^(Ctrl|⌘) \+ Enter$/ }))
+  fireEvent.click(screen.getByText(/^(Ctrl\+|⌘ )Enter$/, { selector: 'button' }))
   await flush()
-  expect(fake.settingsCalls).toEqual([{ theme: 'light' }, { accent: '#8FB4FF' }, { sendKey: 'modEnter' }])
+  expect(fake.settingsCalls).toEqual([{ theme: 'light' }, { accent: '#8FB4FF' }, { chatSendShortcut: 'mod-enter' }])
   expect(calls.lang).toEqual(['ko'])
-  expect(screen.getByRole('button', { name: 'Light' }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByText('Light', { selector: 'button' }).getAttribute('aria-pressed')).toBe('true')
 })
 
 test('general: restore select changes the phone-size setting on the local screen only', async () => {
@@ -87,6 +89,7 @@ test('general: restore select changes the phone-size setting on the local screen
 test('device has no restore row', async () => {
   rig({ device: true })
   await flush()
+  expect(screen.queryByRole('button', { name: 'Mobile access' })).toBeNull()
   expect(screen.queryByLabelText('Restore phone-size sessions')).toBeNull()
 })
 

@@ -1,8 +1,10 @@
+import { desktopOptions } from './desktop-options.js'
+import { bindTabSwitch } from './tab-switch.js'
 import { desktopNetwork } from './network.js'
-// krill 데스크톱 앱. main 안에서 krill 서버를 띄우고 창 하나로 화면을 연다.
+// Pitter 데스크톱 앱. main 안에서 Pitter 서버를 띄우고 창 하나로 화면을 연다.
 import { googleAuth } from './google-auth.js'
 import { DOC_SCHEME } from '@pitter/protocol'
-import { GoogleCalendar, startPitterServer, type PitterServer } from '@pitter/server'
+import { defaultKnowledgeDir, GoogleCalendar, startPitterServer, type PitterServer } from '@pitter/server'
 import {
   app,
   dialog,
@@ -22,20 +24,19 @@ import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createBrowserHost } from './browser-host.js'
+import { listenBrowser } from './browser-ipc.js'
 import { createCaffeinate, readAwake } from './caffeinate.js'
 import type { Cipher } from './login-store.js'
 import {
-  BROWSER_CAPTURE,
-  BROWSER_INSERT,
-  EXTENSIONS,
   EXTENSION_SHOW,
-  PASSWORDS,
   PASSWORD_OFFERS,
   PASSWORD_UNFILLED,
   BROWSER_HOVER,
-  BROWSER_PLACE,
   NETWORK_GET,
   NETWORK_SET,
+  DESKTOP_GET,
+  DESKTOP_PATCH,
+  UPDATE_NOW,
   CAFFEINATE_GET,
   CAFFEINATE_SET,
   COMMAND_CHANNEL,
@@ -56,11 +57,13 @@ import {
 } from './remote.js'
 import { pathToFileURL } from 'node:url'
 import { copyOldData } from './old-data.js'
+import { knowledgeFiles } from './knowledge.js'
 import { openWith, withOldKey } from './old-key.js'
 import { touchId } from './passwords/owner.js'
 import { startUpdates } from './updates.js'
 import { APP_TITLE, buildMenu } from './menu.js'
 import { scrcpyJarPath } from './scrcpy-jar.js'
+import { videoEnginePath } from './video-engine.js'
 import { desktopAlerts } from './notify.js'
 import { createTray, type TrayHost } from './tray.js'
 import { tellTrackpad, watchTrackpad } from './swipe/trackpad.js'
@@ -136,7 +139,8 @@ const webRoot = () => (app.isPackaged ? join(process.resourcesPath, 'web') : joi
 const daemonFile = () => join(app.isPackaged ? process.resourcesPath : here, 'daemon', 'daemon.mjs')
 const asset = (name: string) =>
   app.isPackaged ? join(process.resourcesPath, 'assets', name) : join(here, '../assets', name)
-// 원격 모드(Windows): 서버 없이 맥북 krill의 외부 주소에 붙는다(설계 3절, 서버는 맥북).
+// 원격 모드(Windows): 서버 없이 맥북 Pitter의 외부 주소에 붙는다(설계 3절, 서버는 맥북).
+const desktop = desktopOptions(join(app.getPath('userData'), 'desktop-options.json'))
 const remote = isRemoteMode(process.platform, process.env)
 const network = remote ? undefined : desktopNetwork(join(app.getPath('userData'), 'network.json'), app.commandLine)
 const remoteFile = () => join(app.getPath('userData'), 'remote.json')
@@ -229,7 +233,7 @@ function changeServer(): void {
 
 const send = (cmd: DesktopCommand) => {
   if (!win) return showWindow()
-  // 브라우저 페이지를 보다가 부른 명령도 이어지는 입력(주소, Esc)은 krill 화면이 받는다.
+  // 브라우저 페이지를 보다가 부른 명령도 이어지는 입력(주소, Esc)은 Pitter 화면이 받는다.
   if (cmd !== 'reload') win.webContents.focus()
   win.webContents.send(COMMAND_CHANNEL, cmd)
 }
@@ -268,10 +272,11 @@ function showWindow(): void {
         : [`--pitter-version=${app.getVersion()}`],
     },
   })
+  bindTabSwitch(w.webContents, () => w.webContents)
   win = w
   browser?.windowMade(w)
   const origin = () => (remote ? (remoteUrl ? new URL(remoteUrl).origin : '') : new URL(server!.url).origin)
-  // krill 화면 밖으로 이동하지 않는다. 바깥 링크는 기본 브라우저로 연다.
+  // Pitter 화면 밖으로 이동하지 않는다. 바깥 링크는 기본 브라우저로 연다.
   w.webContents.on('will-navigate', (e, url) => {
     if (new URL(url).origin !== origin()) e.preventDefault()
   })
@@ -280,7 +285,7 @@ function showWindow(): void {
     if (!e.isMainFrame && !/^about:(srcdoc|blank)(#|$)/.test(e.url)) e.preventDefault()
   })
   if (remote)
-    // 맥북 krill에 닿지 않으면 연결 화면으로 돌아가 이유를 보인다.
+    // 맥북 Pitter에 닿지 않으면 연결 화면으로 돌아가 이유를 보인다.
     w.webContents.on('did-fail-load', (_e, code, _desc, url, isMain) => {
       if (!isMain || code === -3 || !remoteUrl || !sameOrigin(url, remoteUrl)) return
       void w.loadURL(connectPage({ error: 'unreachable', url: remoteUrl }))
@@ -315,6 +320,12 @@ function showWindow(): void {
   })
   w.on('close', (e) => {
     saveState(stateFile(), { ...w.getNormalBounds(), maximized: w.isMaximized() })
+    if (!quitting && process.platform !== 'darwin' && !desktop.get().minimizeToTrayOnClose) {
+      quitting = true
+      e.preventDefault()
+      setImmediate(() => app.quit())
+      return
+    }
     // 원격 모드는 창을 숨기기만 한다(화면이 살아 있어야 알림을 받는다). 끝내기는 트레이·메뉴.
     if (remote && !quitting) {
       e.preventDefault()
@@ -327,7 +338,7 @@ function showWindow(): void {
   w.on('closed', () => {
     win = undefined
     // 창이 없으면 Dock에서 빼고 메뉴 막대에만 남는다.
-    if (!quitting) app.dock?.hide()
+    if (!quitting && (remote || desktop.get().showMenuBarIcon)) app.dock?.hide()
   })
   if (!hidden) void app.dock?.show()
   void w.loadURL(remote ? (remoteUrl ? `${remoteUrl}/` : connectPage()) : `${server!.url}/`)
@@ -365,7 +376,7 @@ app.on('quit', () => {
 })
 
 void app.whenReady().then(async () => {
-  const update = app.isPackaged && !hidden ? startUpdates(ko()) : undefined
+  const update = app.isPackaged && !hidden ? startUpdates(ko(), desktop.get) : undefined
   if (remote) return startRemote(update)
   const calendar = new GoogleCalendar(
     googleAuth({
@@ -411,6 +422,14 @@ void app.whenReady().then(async () => {
     ...(hidden ? { tailscale: null, externalPort: 0, cloudflarePort: 0, browsersHome } : {}),
     scrcpyJarPath: scrcpyJarPath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, here }),
     cliBundle: app.isPackaged ? join(process.resourcesPath, 'cli') : join(here, 'cli'),
+    // build.mjs가 main.mjs 옆에 놓는다.
+    sceneKit: join(here, 'scene'),
+    videoEngine: videoEnginePath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, here }),
+    knowledge: {
+      ...knowledgeFiles({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, here }),
+      // 시험 실행은 사용자의 지식 폴더를 열지 않는다.
+      dir: hidden ? join(app.getPath('userData'), 'knowledge') : defaultKnowledgeDir(),
+    },
     alertLang: () => (ko() ? 'ko' : 'en'),
     onAlert: alerts,
     onLocalWork: (n) => caffeinate.working(n),
@@ -418,7 +437,7 @@ void app.whenReady().then(async () => {
     awake: { get: () => caffeinate.get(), set: (s) => caffeinate.set(s) },
     ...(browser ? { browser } : {}),
   })
-  // krill 서버 화면의 메인 프레임에서 온 것만 받는다(다른 출처·하위 프레임·브라우저 페이지는 거절).
+  // Pitter 서버 화면의 메인 프레임에서 온 것만 받는다(다른 출처·하위 프레임·브라우저 페이지는 거절).
   const fromPitter = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => {
     const frame = e.senderFrame
     return (
@@ -432,19 +451,7 @@ void app.whenReady().then(async () => {
   ipcMain.on(TOKEN_GET, (e) => {
     e.returnValue = fromPitter(e) ? sessionToken : ''
   })
-  ipcMain.on(BROWSER_PLACE, (e, pageId: unknown, bounds: unknown) => {
-    if (fromPitter(e)) browser?.place(pageId, bounds)
-  })
-  ipcMain.handle(BROWSER_CAPTURE, (e, pageId: unknown) => (fromPitter(e) ? browser?.capture(pageId) : '') ?? '')
-  ipcMain.handle(BROWSER_INSERT, (e, pageId: unknown, text: unknown) =>
-    fromPitter(e) && browser ? browser.insertText(pageId, text) : false,
-  )
-  ipcMain.handle(PASSWORDS, (e, a: unknown) =>
-    fromPitter(e) && browser ? browser.passwords(a) : { failed: 'unavailable' },
-  )
-  ipcMain.handle(EXTENSIONS, (e, a: unknown) =>
-    fromPitter(e) && browser ? browser.extensions(a, e.sender) : { ok: false, why: 'off' },
-  )
+  listenBrowser(browser, fromPitter)
   // 에이전트 공간을 여는 명령은 2단계에서 생긴다. 시험 창에서만 서비스를 꺼내 확인한다.
   if (hidden)
     Object.assign(globalThis, {
@@ -455,19 +462,43 @@ void app.whenReady().then(async () => {
     })
   ipcMain.handle(NETWORK_GET, (e) => (fromPitter(e) ? network?.get() : undefined))
   ipcMain.handle(NETWORK_SET, (e, value: unknown) => (fromPitter(e) ? network?.save(value) : undefined))
-  ipcMain.handle(CAFFEINATE_GET, () => caffeinate.get())
-  ipcMain.handle(CAFFEINATE_SET, (_e, raw: unknown) => {
+  ipcMain.handle(CAFFEINATE_GET, (e) => (fromPitter(e) ? caffeinate.get() : undefined))
+  ipcMain.handle(CAFFEINATE_SET, (e, raw: unknown) => {
+    if (!fromPitter(e)) return undefined
     const s = readAwake(raw)
     return s ? caffeinate.set(s) : caffeinate.get()
   })
   Menu.setApplicationMenu(buildMenu(send, ko(), { browser: true, update }))
-  createTray({
-    update,
-    iconPath: asset('trayTemplate.png'),
-    ko: ko(),
-    open: showWindow,
-    quit: () => app.quit(),
-    hosts: trayHosts,
+  let tray: ReturnType<typeof createTray> | undefined
+  function syncTray() {
+    if (process.platform === 'darwin' && !desktop.get().showMenuBarIcon) {
+      tray?.destroy()
+      tray = undefined
+      if (!hidden) void app.dock?.show()
+      return
+    }
+    tray ??= createTray({
+      update,
+      iconPath: asset('trayTemplate.png'),
+      ko: ko(),
+      open: showWindow,
+      quit: () => app.quit(),
+      hosts: trayHosts,
+    })
+  }
+  syncTray()
+  const state = () => ({ options: desktop.get(), canCheck: !!update })
+  ipcMain.handle(DESKTOP_GET, (e) => (fromPitter(e) ? state() : null))
+  ipcMain.handle(DESKTOP_PATCH, (e, patch: unknown) => {
+    if (!fromPitter(e)) return null
+    desktop.save(patch)
+    syncTray()
+    return state()
+  })
+  ipcMain.handle(UPDATE_NOW, (e) => {
+    if (!fromPitter(e) || !update) return false
+    update()
+    return true
   })
   showWindow()
 })
@@ -489,11 +520,24 @@ function startRemote(update?: () => void): void {
     return undefined
   })
   ipcMain.on(NOTIFY_CHANNEL, (e, n: { title: string; body: string; tag: string }) => {
-    // 맥북 krill 화면만 알림을 띄울 수 있다.
+    // 맥북 Pitter 화면만 알림을 띄울 수 있다.
     if (!remoteUrl || !sameOrigin(e.senderFrame?.url, remoteUrl)) return
     alerts({ title: String(n.title), body: String(n.body), tag: String(n.tag) })
   })
-  Menu.setApplicationMenu(buildMenu(send, ko(), { changeServer, update }))
+  Menu.setApplicationMenu(
+    buildMenu(send, ko(), {
+      changeServer,
+      update,
+      ...(process.platform !== 'darwin'
+        ? {
+            trayOnClose: {
+              checked: desktop.get().minimizeToTrayOnClose,
+              set: (checked: boolean) => desktop.save({ minimizeToTrayOnClose: checked }),
+            },
+          }
+        : {}),
+    }),
+  )
   createTray({
     update,
     // Windows 작업 표시줄은 macOS template 이미지(검정)를 바꿔 칠하지 않으므로 색 있는 마크를 쓴다.

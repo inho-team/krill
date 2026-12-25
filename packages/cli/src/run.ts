@@ -15,15 +15,19 @@ import { call, CliError, connectionFile, isWaiting } from './client.js'
 import { computer } from './computer.js'
 import { install, update } from './install.js'
 import { host, session, worktree } from './lookup.js'
-import { read, send, start, wait } from './messages.js'
+import { close, read, send, start, stop, wait } from './messages.js'
 import { task } from './tasks.js'
 import { terminal } from './terminals.js'
+import { scene } from './scene.js'
+import { video } from './video.js'
 import { tool, type Exec } from './tools.js'
 import { skillGuide, skillNames } from './skills.js'
 
 export type Io = {
   out(s: string): void
   err(s: string): void
+  /** 표준 오류가 터미널이다. */
+  tty?: boolean
   env: NodeJS.ProcessEnv
   home: string
   platform: NodeJS.Platform
@@ -51,10 +55,12 @@ const USAGE = `사용법:
   pitter worktree current [--json]
   pitter session list [--host 기기] [--worktree ID] [--status ${CLI_SESSION_STATUSES.join('|')}] [--json]
   pitter session show <세션 ID> [--host 기기] [--json]
-  pitter session start --agent claude --worktree ID --body-file 파일|- [--host 기기] [--retry 요청ID] [--json]
+  pitter session start (--agent claude | --member 팀원ID) --worktree ID --body-file 파일|- [--host 기기] [--retry 요청ID] [--json]
   pitter session send <세션 ID> --body-file 파일|- [--host 기기] [--retry 요청ID] [--json]
   pitter session wait <요청 ID> [--timeout 초] [--host 기기] [--json]
   pitter session read <세션 ID> [--limit 개수] [--host 기기] [--json]
+  pitter session stop <세션 ID> [--host 기기] [--json]
+  pitter session close <세션 ID> [--stop] [--host 기기] [--json]
   pitter task start --agent 에이전트 --title 제목 --body-file 파일|- [--worktree ID | --new 이름 [--from 워크트리ID] [--base 브랜치]]
                    [--model 모델 [--effort 강도]] [--host 기기] [--retry 요청ID] [--json]
   pitter task list [--all] [--json]
@@ -93,6 +99,22 @@ const USAGE = `사용법:
   pitter computer scroll --app 앱 (--element 번호 | --at x,y) --to up|down|left|right [--pages 수]
   pitter computer drag --app 앱 (--from 번호 --to 번호 | --from-at x,y --to-at x,y)
                       click부터 drag까지는 [--window ID] [--front --reason "이유"] [--host 기기] [--json]도 받는다
+  pitter video status [--json]
+  pitter video schema [종류] [--json]
+  pitter video check <episode.json> [--audio 폴더] [--deep] [--json]
+  pitter video frame <episode.json> --at 시각 --out 파일.png [--audio 폴더] [--final] [--json]
+  pitter video draft <episode.json> [--json]
+  pitter video model <모델.sculta> [--out 파일.glb] [--json]
+  pitter video render <episode.json> [--out 파일.mp4] [--audio 폴더] [--final] [--wait [--timeout 초]] [--json]
+  pitter video split <episode.json> --take 녹음.wav [--wait [--timeout 초]] [--json]
+  pitter video jobs [--json]
+  pitter video show <작업 ID> [--json]
+  pitter video wait <작업 ID> [--timeout 초] [--json]
+  pitter video cancel <작업 ID> [--json]
+  pitter scene list [--json]
+  pitter scene save <폴더> [--json]
+  pitter scene shot <장면> [--view x,z,방향[,높이[,각도]]] [--version 판] [--out 파일.png] [--json]
+  pitter scene pull <장면> [--to 폴더] [--version 판] [--json]
   pitter tool list [--json]
   pitter tool show <이름> [--json]
   pitter tool save <폴더> [--json]
@@ -104,7 +126,7 @@ const USAGE = `사용법:
 `
 
 /** 하위 명령이 종료 코드를 정하는 세션 명령. 나머지는 조회(lookup)다. */
-const MESSAGES = new Map(Object.entries({ start, send, wait, read }))
+const MESSAGES = new Map(Object.entries({ start, send, wait, read, stop, close }))
 
 const One = z.object({ ticket: CliTicket })
 const Many = z.object({ tickets: z.array(CliTicket) })
@@ -190,7 +212,7 @@ function skills(command: string | undefined, argv: string[], io: Io): void {
   io.out(guide)
 }
 
-/** krill 명령. 0 성공, 1 실행 실패, 2 잘못된 사용법, 3 사용자의 답을 기다리거나 사용자가 브라우저 공간을 씀. tool run은 도구의 종료 코드를 낸다. */
+/** pitter 명령. 0 성공, 1 실행 실패, 2 잘못된 사용법, 3 사용자의 답을 기다리거나 사용자가 브라우저 공간을 씀. tool run은 도구의 종료 코드를 낸다. */
 export async function run(argv: string[], io: Io): Promise<number> {
   const [group, command, ...rest] = argv
   try {
@@ -206,6 +228,12 @@ export async function run(argv: string[], io: Io): Promise<number> {
       throw new CliError('브라우저 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.')
     if (group === 'browser') return await browser(command, rest, io)
     if (group === 'computer') return await computer(command, rest, io)
+    if (group === 'video' && connectionFile(io))
+      throw new CliError('영상 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.')
+    if (group === 'video') return await video(command, rest, io)
+    if (group === 'scene' && connectionFile(io))
+      throw new CliError('3D 장면 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.')
+    if (group === 'scene') return await scene(command, rest, io)
     if (group === 'ticket') await ticket(command, rest, io)
     else if (group === 'host') await host(command, rest, io)
     else if (group === 'worktree') await worktree(command, rest, io)

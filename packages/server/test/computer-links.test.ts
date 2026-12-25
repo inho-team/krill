@@ -1,6 +1,6 @@
 import { OrcaRpcError } from '@pitter/orca-client'
 import { expect, test } from 'vitest'
-import { ComputerLinks } from '../src/computer-links.js'
+import { ComputerLinks } from '../src/computer/computer-links.js'
 import { rig } from './cli-fixture.js'
 
 /** 기기마다 공개키가 다르고, 조작 코드는 'orca://pair?<기기 번호>'다. */

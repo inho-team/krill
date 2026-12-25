@@ -1,5 +1,7 @@
 # 출처 고지
 
+웹 작성창은 Orca 커밋 `791edad3a279877609a19a0681a81b624ac031ad`의 `src/shared/native-chat/input/composer/native-chat-markdown-{lines,list-items,line-edits}.ts`와 편집 시험을 `apps/web/src/agent`와 `apps/web/test`에 옮겼다. 아래 MIT 라이선스가 적용된다.
+
 `@pitter/orca-client`는 orca(https://github.com/stablyai/orca)의 클라이언트 코드를 고정 커밋 `2bff2a6317e7cfbd7edc011fe96d4649975b696e`의 클론(`docs/references/orca`, 커밋하지 않음)에서 직접 import해 esbuild로 묶는다(`src/orca.ts`, `scripts/bundle.mjs`). 코드는 저장소에 복사하지 않았다. 묶을 때 클론이 고정 커밋인지 확인하고, 다르면 멈춘다.
 
 클론 준비: `git clone https://github.com/stablyai/orca docs/references/orca && git -C docs/references/orca checkout 2bff2a6317e7cfbd7edc011fe96d4649975b696e` orca의 라이선스는 아래와 같다.
@@ -28,6 +30,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## 새 채팅 권한
+
+고정 버전의 `agent-chat-permission-mode`, `tui-agent-permission-choice`, `agent-session-permission-modes-capability`에서 기기 지원 여부를 구분하는 값과 에이전트 목록, 새 채팅 권한 판정 함수를 가져온다.
+
+## 대화 활동 요약
+
+`src/orca.ts`에서 고정 버전의 `structured-agent-session-item-blocks`, `native-chat-edit-cards`, `native-chat-companion-diff`, `native-chat-opened-pull-requests`를 묶는다. 대화 항목에서 변경 파일의 줄 수와 도구가 만든 GitHub PR 및 GitLab MR을 판별한다.
+
 ## 터널 클라이언트로 묶는 orca 파일(`src/orca.ts`의 터널 export)
 
 - `src/main/browser/network/tunnels/browser-network-tunnel-client.ts`와 그것이 끌어오는 터널 프레임·스트림·흐름 제어 파일들
@@ -39,7 +49,7 @@ SOFTWARE.
 
 모두 위 MIT 라이선스 아래 같은 고정 커밋에서 가져온다.
 
-`packages/server/src/browser-route.ts`(브라우저 탭의 localhost를 다른 기기에서 여는 프록시)는 같은 폴더의 `remote-browser-socks-server.ts`와 `src/main/browser/routing/sessions/browser-route-session-policy.ts`의 구성과 우회 규칙을 따라 새로 썼다. SOCKS 대신 인증하는 HTTP 프록시를 쓴다.
+`packages/server/src/browser/browser-route.ts`(브라우저 탭의 localhost를 다른 기기에서 여는 프록시)는 같은 폴더의 `remote-browser-socks-server.ts`와 `src/main/browser/routing/sessions/browser-route-session-policy.ts`의 구성과 우회 규칙을 따라 새로 썼다. SOCKS 대신 인증하는 HTTP 프록시를 쓴다.
 
 ## Android 화면(scrcpy) 관련 orca 파일(`src/orca.ts`의 scrcpy export)
 
@@ -52,6 +62,13 @@ SOFTWARE.
 
 - `src/shared/native-chat/visuals/native-chat-visual-directive.ts`, `native-chat-visual-images.ts`, `native-chat-visual-image-loading.ts`와 그것이 끌어오는 파일들
 
+- `dictation-text-pipeline.ts`와 하위 모듈의 사전 적용과 군더더기 표현 제거 함수(`src/dictation.orca.ts`). 영단어 필터의 SCOWL 고지는 `dictation-english-words.ts`에서 묶음에 포함한다.
+- 단축키 구문 분석과 에이전트 이름(`shared/keybindings/parser.ts`, `tui-agent-display-names.ts`, `src/agent-names.orca.ts`, `out/agent-names.mjs`)
+- `model-catalog.ts`와 하위 모듈의 음성 모델 정보, `dictation-language.ts`의 언어 목록, `speech-model-quality.ts`의 언어별 평가 함수(`src/dictation.orca.ts`, `out/dictation.mjs`)
+- `voice-microphone-test-wav.ts`의 마이크 시험 녹음용 WAV 변환 함수(`src/dictation.orca.ts`, `out/dictation.mjs`)
+- `dictation-audio-meter.ts`와 `dictation-silence-stop.ts`의 무음 감지 함수(`src/dictation.orca.ts`, `out/dictation.mjs`)
+- `plugin-catalog.ts`, `plugin-marketplace.ts`, `plugin-kill-list.ts`, `plugin-file-type.ts`의 카탈로그 판독, 지원 범주 확인, 차단 목록 검증과 파일 형식 추천 설정 함수 및 하위 모듈(`src/plugin-catalog.orca.ts`, `out/plugin-catalog.mjs`)
+- `mcp-server-catalog.ts`와 `bot-mcp-apps.ts`의 추천 서버 목록과 주소 처리 함수(`src/mcp-catalog.orca.ts`, `out/mcp-catalog.mjs`)
 - `native-chat-visual-shell.ts`, `native-chat-visual-csp.ts`, `native-chat-visual-theme.ts`, `native-chat-visual-height-governor.ts`와 그것이 끌어오는 파일들(`src/visual-frame.orca.ts`, 브라우저용 묶음 `out/visual-frame.mjs`)
 
 모두 위 MIT 라이선스 아래 같은 고정 커밋에서 가져온다. `src/answer-parts.ts`의 코드 블록 정규식 둘은 `native-chat-visual-directive.ts`의 식을 옮긴 것이다.
@@ -60,11 +77,12 @@ SOFTWARE.
 
 - `src/shared/source-control/ai/`: Git 작업별 에이전트의 지원 모델과 추론 강도, 실행 기기 식별자 및 모델 선택 규칙(`src/project-action-models.ts`)
 - `src/shared/agent-launch/permissions/agent-chat-permission-support.ts`: 도구마다 고를 수 있는 권한 표(`src/agent-permissions.ts`)
-- `src/shared/native-chat/input/composer/agent-image-paste.ts`, `agent-inline-image-types.ts`: 파일 참조 표기와 그림 형식(`src/agent-files.ts`)
+- `src/shared/native-chat/input/composer/agent-image-paste.ts`, `agent-inline-image-types.ts`: 파일 참조 표기와 그림 형식(`src/agent-files.ts`, `packages/protocol/src/composer.ts`)
+- `src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers.ts`에서 보낸 그림의 번호 표기를 걷어 내는 코드를 그대로 쓴다(`src/orca.ts`의 `stripSentImagePromptMarkers`).
 - `src/shared/agent-session/requests/structured-agent-session-send-mutation.ts`: 대기 중인 메시지의 내용 지문. 코드를 그대로 쓴다(`src/orca.ts`의 `agentSessionSendBodyFingerprint`)
 - orca의 `queuedMessageEditableText`: 대기 중인 메시지를 고칠 수 있는 조건(`src/agent-queue.ts`)
 
-코드를 그대로 쓴다고 적은 것 말고는 위 MIT 라이선스 아래 같은 고정 커밋의 내용을 krill 코드로 옮겨 적은 것이다.
+코드를 그대로 쓴다고 적은 것 말고는 위 MIT 라이선스 아래 같은 고정 커밋의 내용을 Pitter 코드로 옮겨 적은 것이다.
 
 ## 파일 저장과 찾기 관련 orca 파일(`src/orca.ts`의 서명·찾기 export)
 
@@ -83,11 +101,11 @@ SOFTWARE.
 - `src/renderer/src/components/browser-pane/annotate/drawing`과 `capture/markup-screenshot-compose.ts`: 화면에 그리기를 `apps/web/src/browser/draw`에 옮겨 줄여 썼다. 메모를 모아 보내는 흐름과 ⌘C·⌘⇧C는 `annotate`의 동작을 따랐다.
 - `src/shared/history-swipe/history-swipe-gesture.ts`(시험 포함), `src/preload/history-swipe/history-swipe-wheel.ts`, `src/main/browser/guest-lifecycle/input/history-swipe-tracking.ts`, `native/macos-history-swipe/history-swipe-lift.m`: 두 손가락으로 밀어 뒤로·앞으로 가는 동작을 `apps/desktop/src/swipe`와 `apps/desktop/native/trackpad.m`에 옮겼다. 화살표의 움직임은 `HistorySwipeIndicator.tsx`를 따랐다.
 - `browser-pane/assemble-chrome/address-bar`: 적던 주소를 채우는 규칙(`browser-address-bar-suggestions.ts`)을 `packages/protocol/src/browser-address.ts`에, 읽는 동안 흐르는 줄(`browser-load-progress.tsx`)을 `apps/web/src/browser/LoadProgress.tsx`에 옮겨 줄여 썼다.
-- 브라우저 프로필: 프로필마다 저장 공간을 나누고 공유·프로젝트·워크트리 단위로 새 탭의 프로필을 정하는 동작을 따라 `packages/server/src/browser.ts`와 `apps/desktop/src/browser-host.ts`에 다시 썼다.
-- `src/main/browser/cookies/{sources,chromium,imports,policy}`, `src/main/foreign-sqlite-readers/readers/browser-history*.ts`, `src/main/daemon/sessions/checkpoint-lz4-block.ts`: 다른 브라우저의 쿠키와 방문 기록을 읽는 코드를 `packages/server/src/browser-import`에 옮겨 줄여 썼다. 가져오기 창은 `browser-pane/import`의 동작을 따랐다.
-- `src/main/browser-passwords`, `src/preload/browser/passwords`: 비밀번호를 저장하고 채우는 코드를 `apps/desktop/src/passwords`에, 크로미엄의 비밀번호를 읽는 코드를 `packages/server/src/browser-import/passwords.ts`에 옮겨 줄여 썼다. 화면은 `browser-pane/passwords`와 `settings/browser/passwords`의 동작을 따랐다.
+- 브라우저 프로필: 프로필마다 저장 공간을 나누고 공유·프로젝트·워크트리 단위로 새 탭의 프로필을 정하는 동작을 따라 `packages/server/src/browser/browser.ts`와 `apps/desktop/src/browser-host.ts`에 다시 썼다.
+- `src/main/browser/cookies/{sources,chromium,imports,policy}`, `src/main/foreign-sqlite-readers/readers/browser-history*.ts`, `src/main/daemon/sessions/checkpoint-lz4-block.ts`: 다른 브라우저의 쿠키와 방문 기록을 읽는 코드를 `packages/server/src/browser/browser-import`에 옮겨 줄여 썼다. 가져오기 창은 `browser-pane/import`의 동작을 따랐다.
+- `src/main/browser-passwords`, `src/preload/browser/passwords`: 비밀번호를 저장하고 채우는 코드를 `apps/desktop/src/passwords`에, 크로미엄의 비밀번호를 읽는 코드를 `packages/server/src/browser/browser-import/passwords.ts`에 옮겨 줄여 썼다. 화면은 `browser-pane/passwords`와 `settings/browser/passwords`의 동작을 따랐다.
 - `src/main/browser/identity`, `src/shared/browser/identity`: 사이트에 알리는 브라우저 정보와 사이트 목록을 `apps/desktop/src/browser-identity.ts`에 줄여 옮겼다. 권한과 다른 앱 열기를 페이지에서 묻는 동작은 `browser-pane/page-prompts`를, 새 탭의 연결된 작업은 `browser-pane/new-tab`을 따랐다.
-- `src/main/browser/document-preview`, `src/renderer/src/components/browser-pane/workspace-doc`: 워크트리의 파일을 밖과 끊어 미리 보는 규칙(읽는 범위, CSP, 웹 링크 확인)을 `packages/server/src/browser-docs.ts`와 `apps/desktop/src/browser-host.ts`에 다시 썼다.
+- `src/main/browser/document-preview`, `src/renderer/src/components/browser-pane/workspace-doc`: 워크트리의 파일을 밖과 끊어 미리 보는 규칙(읽는 범위, CSP, 웹 링크 확인)을 `packages/server/src/browser/browser-docs.ts`와 `apps/desktop/src/browser-host.ts`에 다시 썼다.
 - `src/renderer/src/components/browser-pane/agent-cursor`: 에이전트 커서의 경로·움직임·모양을 `apps/web/src/browser/agent-cursor`에 옮겨 줄였다. 커서가 닿은 뒤에 누르는 순서는 `src/main/browser/guest-lifecycle/page-activity`를 따랐다.
 - `src/main/browser/dictation`, `src/shared/speech/dictation/dictation-transcript-spacing.ts`: 받아쓴 글을 페이지의 칸에 넣는 코드를 `apps/desktop/src/browser-dictation.ts`에, 빈칸 규칙을 `packages/protocol/src/dictation.ts`에 옮겨 줄였다.
 - 다음은 코드를 옮기지 않고 동작과 값을 따라 다시 썼다: 휠 확대와 옆 단추(`guest-lifecycle/input`), 페이지의 창과 HTTP 인증(`guest-lifecycle/prompts`), 권한 종류와 기억(`site-settings/permissions`), 새 탭 화면과 열린 탭으로 이동(`browser-pane/new-tab`, `address-bar`).
@@ -119,6 +137,18 @@ SOFTWARE.
 - `src/renderer/src/components/emulator-pane/input/use-emulator-wheel-gesture.ts`, `emulator-screen-gesture.ts`, `frame/emulator-device-frame-layout.ts`, `frame/emulator-phone-hardware-buttons.tsx`: 휠 움직임, 홈 막대 가장자리, 가로 화면의 좌표 변환, 테두리와 옆 단추의 치수를 `apps/web/src/device/`에 옮겨 적었다.
 
 위 MIT 라이선스 아래 커밋 `2bff2a6317e7cfbd7edc011fe96d4649975b696e`의 내용이다.
+
+## 터미널 입력 관련 orca 파일
+
+- `src/shared/terminal/appearance/terminal-unicode-provider.ts`: 글자 폭(유니코드 11과 ZWJ 이모지)(`packages/protocol/src/terminal-width.ts`)
+- `src/renderer/src/components/terminal-pane/titles/TerminalRecentImages.tsx`: 최근에 붙인 그림을 칸 머리에 보이는 방법(`apps/web/src/terminal/TerminalImages.tsx`)
+- `src/shared/terminal/protocol/input-modes/terminal-mode-reset-profiles.ts`: 터미널 초기화에 쓰는 제어 문자열(`apps/web/src/terminal/terminal-tools.ts`의 `RESET`)
+- `src/shared/file-import/drop-staging-ignore.ts`, `src/renderer/src/runtime/files/imports/runtime-file-import-client.ts`: 끌어 놓은 파일을 두는 자리와 git에서 빼는 방법(`src/terminal-files.ts`)
+- `src/shared/terminal/pty/lifecycle/pty-running-work-probe.ts`: 도는 프로그램이 있는지 가리는 기준(`src/terminal-files.ts`의 `running`)
+- `src/shared/keybindings/`: 탭 단축키의 기본값(`apps/web/src/chrome/tab-keys.ts`)
+- `src/renderer/src/components/terminal-pane/input/`의 키보드·붙여 넣기 처리: 단축키가 보내는 바이트(`apps/web/src/terminal/terminal-keys.ts`)
+
+코드를 묶지 않고 위 MIT 라이선스 아래 같은 고정 커밋의 내용을 Pitter 코드로 옮겨 적은 것이다.
 
 ## scrcpy-server v2.4 (`vendor/scrcpy-server-v2.4`)
 

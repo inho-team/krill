@@ -1,0 +1,196 @@
+// 시험용 서버의 에이전트 브라우저. Playwright가 받아 둔 chrome-headless-shell을 임시 프로필로 띄우고 CDP로 붙는다.
+// 사용자의 Chrome과 로그인은 건드리지 않는다. 받아 둔 것이 없으면 undefined를 준다.
+import { spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, readdirSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { homedir, tmpdir } from 'node:os'
+import { join } from 'node:path'
+import WebSocket from 'ws'
+import type { Cdp } from '../../../packages/browser/src/index.js'
+import type { BrowserHost, BrowserHostEvents } from '../../../packages/server/src/browser/browser.js'
+
+const AGENT = { width: 1280, height: 800 }
+
+function findShell(): string | undefined {
+  const root = join(homedir(), 'Library/Caches/ms-playwright')
+  if (!existsSync(root)) return undefined
+  return readdirSync(root)
+    .filter((d) => d.startsWith('chromium_headless_shell-'))
+    .sort()
+    .reverse()
+    .map((d) => join(root, d, 'chrome-headless-shell-mac-arm64/chrome-headless-shell'))
+    .find((p) => existsSync(p))
+}
+
+type Listener = (method: string, params: never, sessionId?: string) => void
+type Page = { target: string; session: string; spaceId: string }
+
+export async function realBrowser(): Promise<BrowserHost | undefined> {
+  const path = findShell()
+  if (!path) return undefined
+  const child = spawn(
+    path,
+    [
+      '--remote-debugging-port=0',
+      `--user-data-dir=${mkdtempSync(join(tmpdir(), 'pitter-chrome-'))}`,
+      '--no-first-run',
+      '--touch-events=enabled',
+      'about:blank',
+    ],
+    { stdio: ['ignore', 'ignore', 'pipe'] },
+  )
+  process.on('exit', () => child.kill())
+  const url = await new Promise<string>((done, fail) => {
+    let text = ''
+    child.stderr.on('data', (d: Buffer) => {
+      text += String(d)
+      const at = /DevTools listening on (ws:\S+)/.exec(text)
+      if (at) done(at[1]!)
+    })
+    child.once('exit', () => fail(new Error('Chrome이 바로 끝났다')))
+  })
+  const ws = new WebSocket(url)
+  await new Promise((done) => ws.once('open', done))
+
+  let last = 0
+  const waiting = new Map<number, { done(v: unknown): void; fail(e: Error): void }>()
+  const listeners = new Map<string, Set<Listener>>()
+  /** 페이지 안의 프레임 세션 → 그 페이지의 세션. */
+  const parents = new Map<string, string>()
+  const pages = new Map<string, Page>()
+  let events: BrowserHostEvents
+  const send = (method: string, params: object = {}, sessionId?: string) =>
+    new Promise<never>((done, fail) => {
+      const id = ++last
+      waiting.set(id, { done: done as (v: unknown) => void, fail })
+      ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }))
+    })
+  const idOf = (session: string) => [...pages].find(([, p]) => p.session === session)?.[0]
+  ws.on('message', (raw) => {
+    const m = JSON.parse(String(raw))
+    if (m.id !== undefined) {
+      const w = waiting.get(m.id)
+      waiting.delete(m.id)
+      return m.error ? w?.fail(new Error(m.error.message)) : w?.done(m.result)
+    }
+    if (!m.sessionId) return
+    const root = parents.get(m.sessionId) ?? m.sessionId
+    if (m.method === 'Target.attachedToTarget') parents.set(m.params.sessionId, root)
+    for (const fn of listeners.get(root) ?? [])
+      fn(m.method, m.params as never, root === m.sessionId ? undefined : m.sessionId)
+    const pageId = root === m.sessionId ? idOf(root) : undefined
+    if (pageId && m.method === 'Page.frameNavigated' && !m.params.frame.parentId)
+      events.state(pageId, { url: m.params.frame.url, loading: true, error: null })
+    if (pageId && m.method === 'Page.loadEventFired') void tell(pageId)
+  })
+  const evaluate = async (p: Page, expression: string) =>
+    ((await send('Runtime.evaluate', { expression, returnByValue: true }, p.session)) as { result: { value: unknown } })
+      .result.value
+  const tell = async (id: string) => {
+    const p = pages.get(id)
+    if (!p) return
+    const h = (await send('Page.getNavigationHistory', {}, p.session)) as { currentIndex: number }
+    events.state(id, {
+      title: String(await evaluate(p, 'document.title')),
+      loading: false,
+      canGoBack: h.currentIndex > 1,
+    })
+  }
+  const size = (p: Page, s: { width: number; height: number }) =>
+    send('Emulation.setDeviceMetricsOverride', { ...s, deviceScaleFactor: 2, mobile: false }, p.session)
+
+  const ready = new Map<string, Promise<Page>>()
+  const open: BrowserHost['open'] = ({ pageId, spaceId, url: to }) => {
+    const made = (async () => {
+      const { targetId } = (await send('Target.createTarget', { url: 'about:blank' })) as { targetId: string }
+      const { sessionId } = (await send('Target.attachToTarget', { targetId, flatten: true })) as { sessionId: string }
+      const page = { target: targetId, session: sessionId, spaceId }
+      pages.set(pageId, page)
+      await send('Page.enable', {}, sessionId)
+      await size(page, AGENT)
+      if (to !== 'about:blank') await send('Page.navigate', { url: to }, sessionId)
+      return page
+    })()
+    ready.set(pageId, made)
+  }
+  const at = async (id: string) => {
+    const p = await ready.get(id)
+    if (!p) throw new Error(`없는 페이지: ${id}`)
+    return p
+  }
+  const later = (id: string, act: (p: Page) => Promise<unknown>) =>
+    void at(id)
+      .then(act)
+      .catch((e: Error) => console.log('브라우저 오류', e.message))
+  const inSpace = (id: string) => [...pages.values()].filter((p) => p.spaceId === id)
+  return {
+    bind: (e) => void (events = e),
+    open,
+    navigate: (id, to) => later(id, (p) => send('Page.navigate', { url: to }, p.session)),
+    back: (id) => later(id, (p) => evaluate(p, 'history.back()')),
+    reload: (id) => later(id, (p) => send('Page.reload', {}, p.session)),
+    close: (id) => {
+      later(id, (p) => send('Target.closeTarget', { targetId: p.target }))
+      pages.delete(id)
+      ready.delete(id)
+    },
+    cdp: async (id): Promise<Cdp> => {
+      const { session } = await at(id)
+      return {
+        send: (method, params, child_) => {
+          if (method.startsWith('Input.')) console.log('브라우저 입력', method, JSON.stringify(params).slice(0, 140))
+          return send(method, params, child_ ?? session)
+        },
+        on: (fn) => {
+          const all = listeners.get(session) ?? new Set()
+          listeners.set(session, all)
+          all.add(fn as Listener)
+          return () => void all.delete(fn as Listener)
+        },
+      }
+    },
+    inspect: async () => {
+      throw new Error('시험용 서버에는 내 탭이 없다')
+    },
+    holdMouse: () => ({ onPress: () => {}, done: () => {} }),
+    focus: () => {},
+    shot: async () => '',
+    control: (spaceId, who) => {
+      console.log('브라우저 조작', who)
+      if (who !== 'remote') for (const p of inSpace(spaceId)) void size(p, AGENT)
+    },
+    resize: (spaceId, s) => {
+      console.log('브라우저 크기', `${s.width}x${s.height}`)
+      for (const p of inSpace(spaceId)) void size(p, s)
+    },
+    message: async () => true,
+    copyLogin: async (from, to, site) => (
+      console.log('로그인 복사', from === 'me' ? '내 것' : '공간', site, to === 'me'),
+      1
+    ),
+    resetLogin: () => {},
+    dropSpace: async () => {},
+  }
+}
+
+const PAGE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>주문서</title>
+<style>body{font:16px sans-serif;margin:16px;max-width:600px}label{display:block;margin:14px 0}input,select,button{font-size:16px;padding:10px;min-width:200px}#list p{border-bottom:1px solid #ccc;padding:18px 0;margin:0}</style>
+<h1>주문서</h1><p id="said">아직 누르지 않음</p>
+<label>이름<br><input id="name"></label>
+<label>크기<br><select id="size"><option>작은 것</option><option>보통</option><option disabled>품절</option><option>큰 것</option></select></label>
+<label>받을 날<br><input id="day" type="date" value="2027-01-04"></label>
+<label>파일<br><input id="file" type="file"></label>
+<button id="go">주문하기</button> <a href="/next">다음 쪽</a><div id="list"></div>
+<script>go.onclick=()=>{if(confirm('주문할까요?'))said.textContent='주문: '+document.getElementById('name').value+' / '+size.value+' / '+day.value;else said.textContent='취소함'}
+for(let i=1;i<40;i++)list.innerHTML+='<p>줄 '+i+'</p>'</script>`
+
+/** 에이전트가 볼 시험용 쪽을 연다. 주소를 준다. */
+export function samplePages(): Promise<string> {
+  const s = createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+    res.end(req.url === '/next' ? '<!doctype html><meta charset="utf-8"><title>다음 쪽</title><h1>다음 쪽</h1>' : PAGE)
+  })
+  return new Promise((done) =>
+    s.listen(0, '127.0.0.1', () => done(`http://127.0.0.1:${(s.address() as { port: number }).port}/`)),
+  )
+}

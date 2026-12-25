@@ -20,6 +20,8 @@ import {
   type CreatedWorktree,
   type CreateWorktree,
   type AppPaired,
+  type AppPushInput,
+  type AppPushStatus,
   type ChannelAction,
   type ChannelSnapshot,
   type ConflictFix,
@@ -40,9 +42,6 @@ import {
   type RemoveWorktree,
   type ResolveConflictResult,
   type TextPage,
-  type TicketInput,
-  type TicketPatch,
-  type TicketsSnapshot,
   type TreeRepo,
   type WhoAmI,
   type WriteFileResult,
@@ -51,6 +50,7 @@ import {
   type TeamInput,
   type TeamPatch,
   type TeamsSnapshot,
+  type AssistantPatch,
 } from '@pitter/protocol'
 import type { PairTarget } from './pair-link'
 
@@ -80,7 +80,7 @@ const TIMEOUT_MS = 10_000
 
 export type Fetch = typeof fetch
 
-async function call(
+export async function call(
   doFetch: Fetch,
   origin: string,
   path: string,
@@ -272,6 +272,8 @@ export function teams(doFetch: Fetch, c: Credentials) {
     removeBot: (id: string) => send('DELETE', at('members', id)),
     createTeam: (input: TeamInput) => send('POST', '/teams', input),
     patchTeam: (id: string, patch: TeamPatch) => send('PATCH', at('teams', id), patch),
+    patchAssistant: (patch: AssistantPatch) => send('PATCH', '/assistant', patch),
+    renewAssistant: () => send('POST', '/assistant/new', {}),
     removeTeam: (id: string) => send('DELETE', at('teams', id)),
   }
 }
@@ -318,6 +320,24 @@ export function awake(doFetch: Fetch, c: Credentials) {
   }
 }
 
+/** 이 폰 앱의 알림 등록. 옛 서버에는 없는 주소라 거절된다. */
+export function appPush(doFetch: Fetch, c: Credentials) {
+  const send = async (init: Parameters<typeof call>[3]): Promise<AppPushStatus> => {
+    const v = (await call(doFetch, c.origin, '/api/v1/push/app', { token: c.token, ...init })) as Partial<AppPushStatus>
+    if (typeof v !== 'object' || v === null || typeof v.subscribed !== 'boolean' || !v.ready)
+      throw new RequestFailed('refused')
+    return v as AppPushStatus
+  }
+  return {
+    status: () => send({}),
+    enable: (body: AppPushInput) => send({ method: 'POST', body }),
+    disable: () => send({ method: 'DELETE' }),
+    /** Apple이나 Google이 받지 않으면 push_failed로 실패한다. */
+    test: () =>
+      call(doFetch, c.origin, '/api/v1/push/app/test', { method: 'POST', token: c.token, body: {}, timeoutMs: 25_000 }),
+  }
+}
+
 /** 서버가 도는 컴퓨터의 Pitter와 시뮬레이터가 남긴 최근 로그. */
 export function logs(doFetch: Fetch, c: Credentials) {
   return {
@@ -331,36 +351,56 @@ export function logs(doFetch: Fetch, c: Credentials) {
       if (typeof v?.log !== 'string' || !Array.isArray(v.lines)) throw new RequestFailed('refused')
       return v as LogChunk
     },
-    /** 그 컴퓨터의 시뮬레이터와 에뮬레이터. */
-    async devices(hostId: string): Promise<DeviceListResponse> {
-      const v = (await call(doFetch, c.origin, `/api/v1/hosts/${encodeURIComponent(hostId)}/devices`, {
-        token: c.token,
-      })) as Partial<DeviceListResponse>
+  }
+}
+
+/** 그 컴퓨터의 시뮬레이터와 에뮬레이터. */
+export function devices(doFetch: Fetch, c: Credentials, hostId: string) {
+  const base = `/api/v1/hosts/${encodeURIComponent(hostId)}/devices`
+  return {
+    async list(): Promise<DeviceListResponse> {
+      const v = (await call(doFetch, c.origin, base, { token: c.token })) as Partial<DeviceListResponse>
       if (!Array.isArray(v?.devices)) throw new RequestFailed('refused')
       return v as DeviceListResponse
+    },
+    /** 화면 세션을 연다. 꺼진 기기는 켜느라 오래 걸린다. */
+    async open(deviceId: string): Promise<string> {
+      const v = (await call(doFetch, c.origin, `${base}/${encodeURIComponent(deviceId)}/open`, {
+        token: c.token,
+        method: 'POST',
+        body: {},
+        timeoutMs: 90_000,
+      })) as { session?: unknown }
+      if (typeof v?.session !== 'string') throw new RequestFailed('refused')
+      return v.session
     },
   }
 }
 
-/** 티켓을 만들고 고치고 지운다. 바뀐 목록은 연결로도 온다. */
-export function tickets(doFetch: Fetch, c: Credentials) {
-  const send = async (method: string, path: string, body?: unknown): Promise<TicketsSnapshot> => {
-    const v = await call(doFetch, c.origin, `/api/v1/tickets${path}`, {
+/** 에이전트 브라우저 공간을 가져오고, 돌려주고, 부탁에 답한다. 바뀐 공간은 연결로 온다. */
+export function browser(doFetch: Fetch, c: Credentials) {
+  // 돌려줄 때는 로그인을 저장하고 페이지를 떼느라 걸린다.
+  const send = async (path: string, body?: unknown, method = 'POST') =>
+    void (await call(doFetch, c.origin, `/api/v1/browser/${path}`, {
       method,
       token: c.token,
+      timeoutMs: 30_000,
       ...(body === undefined ? {} : { body }),
-    })
-    if (typeof v !== 'object' || v === null || !Array.isArray((v as TicketsSnapshot).tickets))
-      throw new RequestFailed('refused')
-    return v as TicketsSnapshot
-  }
+    }))
+  const space = (id: string) => `spaces/${encodeURIComponent(id)}`
+  const page = (id: string) => `pages/${encodeURIComponent(id)}`
   return {
-    create: (input: TicketInput) => send('POST', '', input),
-    patch: (id: string, patch: TicketPatch) => send('PATCH', `/${encodeURIComponent(id)}`, patch),
-    remove: (id: string) => send('DELETE', `/${encodeURIComponent(id)}`),
+    take: (id: string) => send(`${space(id)}/take`, { remote: true }),
+    giveBack: (id: string, saveSite?: string) =>
+      send(`${space(id)}/return`, saveSite === undefined ? {} : { saveSite }),
+    answer: (id: string, ask: string, allow: boolean) => send(`${space(id)}/answer`, { ask, allow }),
+    finish: (id: string) => send(space(id), undefined, 'DELETE'),
+    back: (id: string) => send(`${page(id)}/back`),
+    reload: (id: string) => send(`${page(id)}/reload`),
+    navigate: (id: string, url: string) => send(`${page(id)}/navigate`, { url }),
   }
 }
-export type Tickets = ReturnType<typeof tickets>
+export type BrowserApi = ReturnType<typeof browser>
 
 /** 대화에 붙일 파일을 맡기고, 보낸 그림을 다시 읽는다. */
 export function chat(doFetch: Fetch, c: Credentials) {
@@ -500,4 +540,11 @@ export async function channelAct(doFetch: Fetch, c: Credentials, action: Channel
   const got = await call(doFetch, c.origin, '/api/v1/channels', { method: 'POST', token: c.token, body: action })
   if (!isSnapshot(got)) throw new RequestFailed('refused')
   return got
+}
+
+/** 채널에서 /로 고를 수 있는 스킬. */
+export async function channelSkills(doFetch: Fetch, c: Credentials): Promise<{ name: string; description: string }[]> {
+  const got = await call(doFetch, c.origin, '/api/v1/channels/skills', { token: c.token })
+  if (!Array.isArray(got)) throw new RequestFailed('refused')
+  return got as { name: string; description: string }[]
 }

@@ -1,6 +1,11 @@
-import type { HostSummary } from '@pitter/protocol'
+import { sendKeys } from '../agent/send-shortcut.js'
+import type { HostSummary, PitterSettings } from '@pitter/protocol'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useI18n, type Lang } from '../i18n/index.js'
+import { PreferencePanel } from '../settings/PreferencePanel.js'
+import type { PreferencePage } from '../settings/preference-groups.js'
+import './mobile-settings.css'
+import { MenuEditor } from '../settings/MenuEditor.js'
 import { FontPanel } from '../settings/FontPanel.js'
 import { Segment } from '../settings/SettingsDialog.js'
 import { ScreenSwitch } from '../settings/ScreenSwitch.js'
@@ -37,6 +42,7 @@ const lbl = { fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: 'var
 export function SettingsScreen({ hosts, lang, onLang, onBack, note, push, onError, onAdmin }: Props) {
   const { t } = useI18n()
   const { settings, patch, usage } = usePitterSettings()
+  const keys = sendKeys()
   const live = hosts.filter((h) => h.state === 'connected')
   // 화면 상태는 orca 연결과 상관없이 데몬이 알려 준 기기를 보인다.
   const screenHosts = hosts.filter((h) => h.daemon?.screen)
@@ -151,6 +157,34 @@ export function SettingsScreen({ hosts, lang, onLang, onBack, note, push, onErro
               onPick={onLang}
             />
           </Row>
+          <Row label={t('settings.chatSendShortcut')}>
+            <select
+              aria-label={t('settings.chatSendShortcut')}
+              value={settings.chatSendShortcut}
+              onChange={(e) => void patch({ chatSendShortcut: e.target.value as PitterSettings['chatSendShortcut'] })}
+              style={{
+                background: 'var(--surface)',
+                color: 'var(--text)',
+                fontSize: 16,
+                minHeight: 44,
+                border: '1px solid var(--line)',
+                borderRadius: 8,
+              }}
+            >
+              {(['enter', 'mod-enter', 'shift-enter'] as const).map((v) => (
+                <option key={v} value={v}>
+                  {keys[v]}
+                </option>
+              ))}
+            </select>
+          </Row>
+          <Row label={t('settings.chatQueueFollowUps')}>
+            <Box
+              label={t('settings.chatQueueFollowUps')}
+              checked={settings.chatQueueFollowUps}
+              onChange={(chatQueueFollowUps) => void patch({ chatQueueFollowUps })}
+            />
+          </Row>
           <Row label={t('mobile.remoteDaemons')}>
             <span className="mono" style={{ fontSize: 12, color: remote ? 'var(--green)' : 'var(--muted)' }}>
               {t('mobile.remoteCount', { count: remote })}
@@ -172,6 +206,29 @@ export function SettingsScreen({ hosts, lang, onLang, onBack, note, push, onErro
             />
           </Row>
         </div>
+        <details className="mobile-prefs" style={card}>
+          <summary>{t('mobile.moreAlerts')}</summary>
+          {(['workDone', 'inbox', 'pushPr', 'dnd'] as const).map((k) => (
+            <Row key={k} label={t(`settings.notify.${k}`)}>
+              <Box
+                label={t(`settings.notify.${k}`)}
+                checked={settings.notify[k]}
+                onChange={(v) => void patch({ notify: { [k]: v } })}
+              />
+            </Row>
+          ))}
+          {(['handoff', 'stopAt50'] as const).map((k) => (
+            <Row key={k} label={t(`settings.${k}`)}>
+              <Box
+                label={t(`settings.${k}`)}
+                checked={settings.usage[k]}
+                onChange={(v) => void patch({ usage: { [k]: v } })}
+              />
+            </Row>
+          ))}
+          <p>{t('settings.usageNote')}</p>
+        </details>
+        <MenuEditor layout={settings.newTabMenuLayout} save={(newTabMenuLayout) => void patch({ newTabMenuLayout })} />
         {screenHosts.length > 0 && (
           <div style={{ ...card, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
             {screenHosts.map((h) => (
@@ -186,11 +243,26 @@ export function SettingsScreen({ hosts, lang, onLang, onBack, note, push, onErro
           <summary>{t('settings.fonts')}</summary>
           <FontPanel />
         </details>
+        <p className="mobile-shared-hint">{t('mobile.sharedHint')}</p>
+        {(['conversation', 'terminal', 'editor', 'review', 'linkRouting', 'launch', 'general'] as const).map((page) => (
+          <MobilePreferences key={page} page={page} />
+        ))}
         {note && (
           <div style={{ padding: '4px 4px 0', fontSize: 13, color: 'var(--muted)', lineHeight: 1.5 }}>{note}</div>
         )}
       </div>
     </div>
+  )
+}
+
+function MobilePreferences({ page }: { page: PreferencePage }) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  return (
+    <details className="mobile-prefs" data-page={page} style={card} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{t(page === 'general' ? 'mobile.moreGeneral' : `settings.${page}`)}</summary>
+      {open && <PreferencePanel page={page} local={false} />}
+    </details>
   )
 }
 

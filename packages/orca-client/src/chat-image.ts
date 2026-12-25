@@ -23,10 +23,16 @@ const ImageShape = z
   .passthrough()
 
 /** 그림을 읽는다. orca가 거절하면(지움, 너무 큼, 그림이 아님) ok: false이고, 연결 오류는 던진다. */
-export async function readChatImage(conn: OrcaConnection, worktreeId: string, path: string): Promise<AgentImage> {
+export async function readChatImage(
+  conn: OrcaConnection,
+  worktreeId: string,
+  path: string,
+  signal?: AbortSignal,
+): Promise<AgentImage> {
   try {
     const r = await callOrca(conn, 'files.readChatImage', { worktree: `id:${worktreeId}`, path }, ImageShape, {
       timeoutMs: 30_000,
+      signal,
     })
     if (!r.isImage || !r.mimeType || !/^image\/(png|jpeg|gif|webp)$/.test(r.mimeType)) return { ok: false }
     return { ok: true, mimeType: r.mimeType, data: r.content }

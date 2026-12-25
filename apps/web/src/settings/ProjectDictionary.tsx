@@ -6,10 +6,12 @@ export function ProjectDictionary({
   terms,
   change,
   busy,
+  personal = false,
 }: {
   terms: ProjectTerms
-  change: (updates: Partial<ProjectValues>) => Promise<void>
+  change: (updates: Partial<ProjectValues>) => Promise<void | boolean>
   busy: boolean
+  personal?: boolean
 }) {
   const { t } = useI18n()
   const [term, spell] = useState('')
@@ -30,20 +32,20 @@ export function ProjectDictionary({
   return (
     <form
       className="quick-editor"
-      data-setting="dictationTerms"
-      onSubmit={(e) => {
+      data-setting={personal ? 'voicePersonal' : 'dictationTerms'}
+      onSubmit={async (e) => {
         e.preventDefault()
-        if (!valid || busy) return
-        void change({ dictationTerms: next })
+        if (busy) return
+        if (!valid || duplicate || (await change({ dictationTerms: next })) === false) return
         select(-1)
         search('')
       }}
     >
       <fieldset disabled={busy}>
         <legend>
-          {t('settings.dictationTerms')} · {terms.length}/500
+          {t(personal ? 'settings.voicePersonal' : 'settings.dictationTerms')} · {terms.length}/500
         </legend>
-        <small>{t('settings.termsHint')}</small>
+        <small>{t(personal ? 'settings.voicePersonalHint' : 'settings.termsHint')}</small>
         <label>
           {t('settings.termWord')}
           <input required maxLength={100} value={term} onChange={(e) => spell(e.target.value)} />

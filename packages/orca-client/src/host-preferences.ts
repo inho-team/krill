@@ -32,7 +32,6 @@ const fields = {
   idleCompaction: ['nativeChatIdleCompaction', 'host'],
   backgroundCompaction: ['nativeChatBackgroundCompaction', 'host'],
   claudeArtifacts: ['nativeChatClaudeArtifactTool', 'host'],
-  queueMessages: ['nativeChatQueueFollowUps', 'direct'],
   inheritShell: ['nativeChatInheritShellEnvironment', 'host'],
   shellNames: ['nativeChatShellEnvironmentVariables', 'host'],
   showCiResults: ['nativeChatCiResultLines', 'direct'],
@@ -44,6 +43,7 @@ const fields = {
   cardDetails: ['worktreeCardDetailsRow', 'direct'],
   newCards: ['experimentalNewWorktreeCardStyle', 'direct'],
   cardsV2: ['experimentalWorktreeCardV2', 'direct'],
+  reviewBots: ['prBotAuthorOverrides', 'direct'],
   refreshReviews: ['prAutoRefresh', 'direct'],
   visibleProviders: ['visibleTaskProviders', 'direct'],
   externalTrees: ['worktreeVisibilityDefaults.external', 'direct'],
@@ -52,6 +52,8 @@ const fields = {
   deleteTranscripts: ['deleteAgentTranscriptsWithWorkspace', 'host'],
   deleteCombined: ['deleteChatHistoryWithWorkspace', 'host'],
   googleSignIn: ['antigravityGoogleSignIn', 'host'],
+  minimaxModels: ['minimaxUsageModels', 'direct'],
+  minimaxGroup: ['minimaxGroupId', 'direct'],
   minimaxRegion: ['minimaxEndpoint', 'direct'],
   zcodeSite: ['zcodePlanSite', 'direct'],
   defaultTasks: ['defaultTaskSource', 'direct'],
@@ -85,15 +87,12 @@ export function readHostPreferences(raw: unknown): HostPreferenceState {
   )
   const writable: HostPreference[] = []
   const data: Record<string, unknown> = {}
+  const hasSeparateDeletion =
+    settings.deleteOrcaChatsWithWorkspace !== undefined || settings.deleteAgentTranscriptsWithWorkspace !== undefined
   for (const key of hostPreferenceKeys) {
     const [name, scope] = fields[key]
     // 분리된 설정이 있는 기기에서 이전 통합 스위치를 쓰면 두 값이 함께 바뀐다.
-    if (
-      key === 'deleteCombined' &&
-      (settings.deleteOrcaChatsWithWorkspace !== undefined ||
-        settings.deleteAgentTranscriptsWithWorkspace !== undefined)
-    )
-      continue
+    if (key === 'deleteCombined' && hasSeparateDeletion) continue
     const value =
       key === 'externalTrees'
         ? worktreeVisibilityDefaults?.external
@@ -101,21 +100,38 @@ export function readHostPreferences(raw: unknown): HostPreferenceState {
           ? hostNotifications?.[name]
           : settings[name]
     if (value === undefined) continue
-    if (key === 'shellNames' && Array.isArray(value)) {
+    if (key === 'reviewBots') {
+      if (!Array.isArray(value)) continue
+      data[key] = [
+        ...new Set(
+          value
+            .slice(0, 500)
+            .filter((x): x is string => typeof x === 'string' && x.length <= 255)
+            .map((x) => x.trim().toLowerCase())
+            .filter(Boolean),
+        ),
+      ].sort()
+    } else if (key === 'shellNames' && Array.isArray(value)) {
       data[key] = [...new Set(value.filter((name) => ShellVariableName.safeParse(name).success))]
     } else data[key] = value
-    if (key === 'inheritShell' && !Array.isArray(settings.nativeChatShellEnvironmentVariables)) continue
-    if (scope === 'desktop' || (key === 'bots' && botsBlockedByTeam)) continue
-    if (scope === 'host' && !hostSettingWrites?.includes(name)) continue
+    if (!canWrite(key)) continue
     writable.push(key)
+  }
+  function canWrite(key: HostPreference) {
+    const [name, scope] = fields[key]
+    if (key === 'inheritShell' && !Array.isArray(settings.nativeChatShellEnvironmentVariables)) return false
+    if (scope === 'desktop' || (key === 'bots' && botsBlockedByTeam)) return false
+    if (scope === 'host' && !hostSettingWrites?.includes(name)) return false
+    return true
   }
   return { values: expectShape('settings.get', data, HostPreferences), writable }
 }
 
-export function hostUpdate(state: HostPreferenceState, change: HostPreferences) {
+export function hostUpdate(state: HostPreferenceState, change: HostPreferenceChange) {
   const patch = HostPreferenceChange.parse(change)
   const key = Object.keys(patch)[0] as HostPreference
   if (!state.writable.includes(key)) throw new Error('이 기기에서 바꿀 수 없는 설정입니다.')
+  if (key === 'reviewBots') throw new Error('봇 작성자는 개별 명령으로 변경하세요.')
   const [name, scope] = fields[key]
   const value = patch[key]
   if (key === 'shellNames') {
@@ -129,6 +145,10 @@ export function hostUpdate(state: HostPreferenceState, change: HostPreferences) 
   if ((key === 'darkPalette' || key === 'lightPalette') && !terminalPaletteNames.some((name) => name === value))
     throw new Error('기본 제공 터미널 테마를 선택하세요.')
   if (key === 'externalTrees') return { worktreeVisibilityDefaults: { external: value } }
+  validateHostValue(state, patch, key)
+  return scope === 'notification' ? { hostNotifications: { [name]: value } } : { [name]: value }
+}
+function validateHostValue(state: HostPreferenceState, patch: HostPreferenceChange, key: HostPreference) {
   if (
     patch.visibleProviders &&
     state.values.defaultTasks &&
@@ -141,6 +161,16 @@ export function hostUpdate(state: HostPreferenceState, change: HostPreferences) 
     !state.values.visibleProviders.includes(patch.defaultTasks)
   )
     throw new Error('표시 중인 작업 제공자만 선택할 수 있습니다.')
+  validateTextValue(state, patch, key)
+}
+function validateTextValue(state: HostPreferenceState, patch: HostPreferenceChange, key: HostPreference) {
+  const value = patch[key]
+  if (
+    (key === 'minimaxModels' || key === 'minimaxGroup') &&
+    typeof value === 'string' &&
+    (value.length > (key === 'minimaxGroup' ? 128 : 4096) || /[\r\n]/.test(value))
+  )
+    throw new Error('MiniMax 설정의 길이와 줄바꿈을 확인해 주세요.')
   if (key === 'idleMinutes' && ![0, 15, 30, 60, 120, 240, 480, 1440].includes(Number(value)))
     throw new Error('지원하지 않는 유휴 시간입니다.')
   if (
@@ -151,7 +181,6 @@ export function hostUpdate(state: HostPreferenceState, change: HostPreferences) 
     throw new Error('브랜치 접두사에 사용할 수 없는 값입니다.')
   if (key === 'branchPrefix' && value === 'custom' && !state.writable.includes('customPrefix'))
     throw new Error('기기에서 사용자 지정 접두사를 지원하지 않습니다.')
-  return scope === 'notification' ? { hostNotifications: { [name]: value } } : { [name]: value }
 }
 
 async function get(conn: OrcaConnection) {
@@ -159,8 +188,23 @@ async function get(conn: OrcaConnection) {
 }
 export const orcaHostPreferences = {
   get,
-  async patch(conn: OrcaConnection, change: HostPreferences) {
-    const params = hostUpdate(await get(conn), change)
+  async patch(conn: OrcaConnection, change: HostPreferenceChange) {
+    const { reviewBots } = HostPreferenceChange.parse(change)
+    const current = await get(conn)
+    if (reviewBots) {
+      const { author, isBot } = reviewBots
+      const names = current.values.reviewBots
+      if (!names || !current.writable.includes('reviewBots'))
+        throw new Error('이 기기에서 봇 작성자를 변경할 수 없습니다.')
+      if (names.includes(author) === isBot) return current
+      if (isBot && names.length >= 500) throw new Error('봇 작성자는 500명까지 등록할 수 있습니다.')
+      await callOrca(conn, 'settings.updatePRBotAuthorOverride', reviewBots, response, visibilityOptions)
+      const next = await get(conn)
+      if (next.values.reviewBots?.includes(author) !== isBot)
+        throw new Error('봇 작성자 변경 결과를 확인하지 못했습니다.')
+      return next
+    }
+    const params = hostUpdate(current, change)
     await callOrca(conn, 'settings.update', params, response, visibilityOptions)
     // update 응답은 일부 필드를 생략한다. 저장 후 실제 적용값을 다시 읽는다.
     const next = await get(conn)

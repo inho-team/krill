@@ -60,3 +60,38 @@ test.each([50, 1000])('%i개 워크트리에서 선택한 항목만 찾는다', 
   expect(workspaceList(tree, [], 'mac', '', 'name').list[0]?.roots).toHaveLength(count)
   expect(workspaceList(tree, [], 'mac', 'item-42!', 'name').list[0]?.roots.map((n) => n.wt.id)).toEqual(['42'])
 })
+
+test('고정한 부모를 따라가는 다른 저장소의 자식은 두 번 고정하지 않는다', () => {
+  const rows = structuredClone(repos)
+  rows[0]!.worktrees[0]!.pinned = true
+  rows[1]!.worktrees[0]!.pinned = true
+  const single = workspaceList(rows, [], 'mac', '', 'original', 'pinned')
+  expect(single.pinned.map((n) => n.wt.id)).toEqual(['p'])
+  expect(single.pinned[0]?.children[0]?.wt.id).toBe('c')
+  expect(single.list[0]?.roots.map((n) => n.wt.id)).toEqual(['x'])
+  expect(single.list[1]?.moved).toEqual([])
+  expect(revealKeys('mac', rows, 'c', 'pinned')).toEqual(['h:mac', 'p:mac', 'pw:mac:p'])
+  const both = workspaceList(rows, [], 'mac', 'TASK/42', 'name', 'both')
+  expect(both.list[0]?.roots[0]?.children[0]?.wt.id).toBe('c')
+  expect(both.pinned[0]?.children[0]?.wt.id).toBe('c')
+  expect(revealKeys('mac', rows, 'c', 'both')).toEqual(['h:mac', 'g:mac:g', 'r:mac:one', 'w:mac:p'])
+  expect(workspaceList(rows, [], 'mac', '', 'original').pinned).toEqual([])
+})
+test('고정한 자식과 그 후손을 독립된 목록으로 옮기고 정렬한다', () => {
+  const rows = structuredClone(repos)
+  rows[0]!.worktrees[1]!.pinned = true
+  rows[1]!.worktrees[0]!.pinned = true
+  rows[1]!.worktrees.push({
+    id: 'd',
+    parentId: 'c',
+    branch: 'four',
+    displayName: 'child2',
+    isMain: false,
+    terminals: [],
+  })
+  const result = workspaceList(rows, [summary({ worktreeId: 'd', updatedAt: 100 })], 'mac', '', 'recent', 'pinned')
+  expect(result.pinned.map((n) => n.wt.id)).toEqual(['c', 'x'])
+  expect(result.list[0]?.roots[0]?.children).toEqual([])
+  expect(revealKeys('mac', rows, 'd', 'pinned')).toEqual(['h:mac', 'p:mac', 'pw:mac:c'])
+  expect(workspaceList(rows, [], 'mac', 'four', 'name', 'pinned').list).toEqual([])
+})

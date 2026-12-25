@@ -1,0 +1,32 @@
+[package]
+name = "vengine-cli"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "vengine"
+path = "src/main.rs"
+
+[lib]
+name = "vengine_cli"
+path = "src/lib.rs"
+
+[features]
+default = ["footage"]
+# 영상 클립 장면(C++ FFmpeg 디코더). 끄면 "footage" 장면은 오류를 낸다.
+footage = ["vengine-render/footage"]
+
+[dependencies]
+vengine-core = { path = "../vengine-core" }
+vengine-render = { path = "../vengine-render", default-features = false }
+vengine-map = { path = "../scenes/vengine-map" }
+vengine-narration = { path = "../vengine-narration" }
+serde_json.workspace = true
+clap = { version = "4", features = ["derive"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+hound.workspace = true
+
+[lints]
+workspace = true

@@ -1,6 +1,6 @@
 import type { AgentQueue, ClientMessage, QueuedMessage } from '@pitter/protocol'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { AgentPane } from '../src/agent/AgentPane.js'
 import { createPitterStore, type AgentTab } from '../src/api/store.js'
 import { I18nProvider } from '../src/i18n/index.js'
@@ -163,11 +163,11 @@ test('고칠 수 없는 메시지에는 고치기가 없고, 폰에서는 동작
   expect(of('a').getByText(/저절로 보내지 않아요/)).toBeTruthy()
 })
 
-test('데스크톱 단추는 그림만 보이고 이름과 툴팁이 남는다', async () => {
+test('데스크톱에서는 보내기에만 글자가 보이고 각 단추의 이름과 툴팁이 남는다', async () => {
   await setup({ messages: [card('a')], paused: false })
   for (const name of ['지금 보내기', '고치기', '빼기']) {
     const button = of('a').getByRole('button', { name })
-    expect(button.textContent).toBe('')
+    expect(button.textContent).toBe(name === '지금 보내기' ? '보내기' : '')
     expect(button.title).toBe(name)
   }
 })
@@ -215,11 +215,119 @@ test('순서 바꾸기를 모르는 기기와 하나뿐인 대기열에는 손�
   expect(of('a').queryByRole('button', { name: '순서 바꾸기' })).toBeNull()
 })
 
-test('일하는 중에도 글이 있으면 보내기가 정지와 함께 보인다', async () => {
+test('작업 중에는 같은 단추로 초안을 보내고 두 번째 클릭으로 정지하지 않는다', async () => {
   const { fake } = await setup({ messages: [], paused: false })
-  expect(screen.queryByRole('button', { name: '보내기' })).toBeNull()
+  const stop = () => screen.getByRole('button', { name: /정지/ })
+  const primary = stop()
   fireEvent.change(composer(), { target: { value: '다음 일' } })
-  expect(screen.getByRole('button', { name: /정지/ })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: '보내기' }))
+  expect(screen.queryByRole('button', { name: /정지/ })).toBeNull()
+  expect(screen.getByRole('button', { name: '보내기' })).toBe(primary)
+  fireEvent.click(primary, { detail: 1 })
   expect(fake.sent.at(-1)).toMatchObject({ type: 'agent.send', text: '다음 일' })
+  expect(stop()).toBe(primary)
+  fireEvent.click(primary, { detail: 2 })
+  expect(fake.sent.some((m) => m.type === 'agent.stop')).toBe(false)
+  fireEvent.click(primary, { detail: 1 })
+  expect(fake.sent.at(-1)?.type).toBe('agent.stop')
+})
+
+test('작성창에서 조합 중이거나 누르고 있는 Esc는 무시하고 새로 누르면 초안을 남기고 정지한다', async () => {
+  const { fake } = await setup({ messages: [], paused: false })
+  fireEvent.change(composer(), { target: { value: '다음 일' } })
+  fireEvent.keyDown(composer(), { key: 'Escape', isComposing: true })
+  fireEvent.keyDown(composer(), { key: 'Escape', repeat: true })
+  expect(fake.sent.some((m) => m.type === 'agent.stop')).toBe(false)
+  fireEvent.keyDown(composer(), { key: 'Escape' })
+  expect(fake.sent.at(-1)?.type).toBe('agent.stop')
+  expect(composer().value).toBe('다음 일')
+})
+
+test('다른 탭에 있는 동안 받은 첫 답변 앞에 한 번만 표시한다', async ({ onTestFinished }) => {
+  const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  onTestFinished(() => {
+    focus.mockRestore()
+  })
+  const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
+  const store = createPitterStore(fake.client)
+  store.start()
+  fake.emit({ v: 1, type: 'agents.changed', hostId: 'h1', sessions: [summary()], available: ['claude'] })
+  store.attachAgent('h1', 's1')
+  const pane = (active: boolean) => (
+    <I18nProvider lang="ko">
+      <AgentPane store={store} tab={store.get().tabs[0] as AgentTab} active={active} />
+    </I18nProvider>
+  )
+  const { rerender } = render(pane(true))
+  const at = { v: 1, hostId: 'h1', sessionId: 's1' } as const
+  const reply = (id: string) => ({ id, kind: 'assistant' as const, revision: 1, text: id })
+  await act(async () => fake.emit({ ...at, type: 'agent.snapshot', items: [reply('before')], working: true }))
+  rerender(pane(false))
+  await act(async () =>
+    fake.emit({ ...at, type: 'agent.items', items: [reply('first'), reply('second')], removed: [] }),
+  )
+  rerender(pane(true))
+  expect(screen.getByText('새 메시지').nextElementSibling?.textContent).toBe('first')
+  rerender(pane(false))
+  rerender(pane(true))
+  expect(screen.queryByText('새 메시지')).toBeNull()
+})
+
+test('보조 전송 키로 한 번만 바로 보내고 빈 작성창에서는 대기열 첫 글을 한 번만 보낸다', async () => {
+  const { fake, sent, show } = await setup({ messages: [card('a'), card('b')], paused: false })
+  const key = { key: 'Enter', ctrlKey: true }
+  fireEvent.change(composer(), { target: { value: '지금' } })
+  fireEvent.keyDown(composer(), { ...key, repeat: true })
+  fireEvent.keyDown(composer(), { ...key, keyCode: 229 })
+  expect(fake.sent.some((m) => m.type === 'agent.send')).toBe(false)
+  fireEvent.keyDown(composer(), key)
+  expect(fake.sent.at(-1)).toMatchObject({ type: 'agent.send', text: '지금', immediate: true })
+  fireEvent.keyDown(composer(), key)
+  fireEvent.keyDown(composer(), key)
+  expect(sent().map((m) => m.action)).toEqual([{ op: 'send', messageId: 'a' }])
+  await show([card('b')])
+  fireEvent.keyDown(composer(), { ...key, repeat: true })
+  expect(sent()).toHaveLength(1)
+  fireEvent.change(composer(), { target: { value: '보존' } })
+  fireEvent.keyDown(composer(), { ...key, shiftKey: true })
+  expect(sent().at(-1)?.action).toEqual({ op: 'send', messageId: 'b' })
+  expect(composer().value).toBe('보존')
+})
+
+test('첫 글을 단축키로 보낼 수 없을 때 다음 글도 보내지 않는다', async () => {
+  const { show, sent } = await setup({ messages: [], paused: false })
+  const key = { key: 'Enter', ctrlKey: true }
+  for (const props of [
+    { held: true },
+    { state: 'returned' },
+    { command: true },
+    { automationRun: true },
+    { targetAgent: 'codex' },
+  ] as const) {
+    await show([card('a', props), card('b')])
+    fireEvent.keyDown(composer(), key)
+    fireEvent.keyDown(composer(), { ...key, shiftKey: true })
+    expect(sent()).toHaveLength(0)
+  }
+  await show([card('a', { targetAgent: 'claude' })], true)
+  fireEvent.keyDown(composer(), key)
+  expect(sent().at(-1)?.action).toEqual({ op: 'send', messageId: 'a' })
+})
+
+test('작업 중에 명령과 자동 실행을 보내지 않고 다음 차례일 때만 에이전트를 바꾼다', async () => {
+  const messages = [
+    card('a', { held: true }),
+    card('b', { targetAgent: 'codex' }),
+    card('c', { command: true }),
+    card('d', { automationRun: true }),
+    card('e', { targetAgent: 'codex' }),
+  ]
+  const { fake } = await setup({ messages, paused: false })
+  fireEvent.click(screen.getByRole('button', { name: '2개 더 보기' }))
+  expect(of('a').getByRole('button', { name: '지금 보내기' })).toBeTruthy()
+  expect(of('b').getByRole('button', { name: '작업을 중단하고 보내기' })).toBeTruthy()
+  for (const id of ['c', 'd', 'e']) expect(of(id).queryByRole('button', { name: /보내기/ })).toBeNull()
+  await act(async () =>
+    fake.emit({ v: 1, type: 'agent.items', hostId: 'h1', sessionId: 's1', items: [], removed: [], working: false }),
+  )
+  for (const id of ['b', 'c', 'd', 'e']) expect(of(id).getByRole('button', { name: '지금 보내기' })).toBeTruthy()
 })

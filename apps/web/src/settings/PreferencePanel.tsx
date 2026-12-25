@@ -1,13 +1,49 @@
+import { encodingName } from './diff-encoding.js'
 import { TerminalColorsPanel } from './TerminalColorsPanel.js'
 import { terminalPalettes, DEFAULT_PREFERENCES, PREFERENCE_OPTIONS, type PreferenceKey } from '@pitter/protocol'
 import { useI18n } from '../i18n/index.js'
 import { usePitterSettings } from './SettingsProvider.js'
-import { preferenceGroups, type PreferenceGroup, type PreferencePage } from './preference-groups.js'
+import { visiblePreference, preferenceGroups, type PreferenceGroup, type PreferencePage } from './preference-groups.js'
 
-export function PreferencePanel({ page }: { page: PreferencePage }) {
+const hints = {
+  pinnedWorktreePlacement: 'settings.pinHint',
+  rightSidebarOpenByDefault: 'settings.rightDefaultHint',
+  showTasksButton: 'settings.boardRailHint',
+  promptCacheTimerEnabled: 'settings.cacheHint',
+  promptCacheTtlMs: 'settings.cacheDurationHint',
+  diffFileEncoding: 'settings.diffEncodingHint',
+  diffGuessFileEncoding: 'settings.diffGuessHint',
+  showGitIgnoredFiles: 'settings.gitIgnoredHint',
+  sourceControlCompareAgainstUpstream: 'settings.upstreamHint',
+  nativeChatComposerMarkdown: 'settings.draftHint',
+  rememberCodexChatPicks: 'settings.rememberCodexHint',
+  nativeChatPromptSuggestions: 'settings.promptHint',
+  nativeChatLinkPreviews: 'settings.linkPreviewHint',
+  nativeChatMarkNewMessages: 'settings.newHint',
+  primarySelectionMiddleClickPaste: 'settings.selectionHint',
+  terminalGpuAcceleration: 'settings.gpuHint',
+  terminalInlineImages: 'settings.imagesHint',
+  terminalLigatures: 'settings.ligaturesHint',
+  terminalCopyTrimsGutter: 'settings.gutterHint',
+  terminalTuiScrollSensitivity: 'settings.tuiHint',
+  browserGuestWorktreeRetentionBudget: 'settings.browserMemoryHint',
+  mobileEmulatorAndroidClipboardSync: 'settings.emulatorClipboardHint',
+  openLinksInApp: 'settings.linkDesktop',
+  openLinksInAppModifierInverts: 'settings.linkShift',
+  terminalLinkClickBehavior: 'settings.linkCtrl',
+  openLinksInAppInBackground: 'settings.linkFocus',
+  terminalRightClickToPaste: 'settings.pasteHint',
+  editorEndOfLine: 'settings.eolHint',
+  editorPreviewTabsEnabled: 'settings.previewHint',
+  markdownDefaultViewMode: 'settings.mdHint',
+  editorFormatOnSave: 'settings.formatHint',
+  editorAutoSave: 'settings.autoHint',
+} as const satisfies Partial<Record<PreferenceKey, string>>
+export function PreferencePanel({ page, local = true }: { page: PreferencePage; local?: boolean }) {
   const { settings, patch } = usePitterSettings()
   const { t } = useI18n()
-  const groups = Object.entries(preferenceGroups[page]) as [PreferenceGroup, readonly PreferenceKey[]][]
+  const entries = Object.entries(preferenceGroups[page]) as [PreferenceGroup, readonly PreferenceKey[]][]
+  const groups = entries.map(([group, keys]) => [group, keys.filter((k) => visiblePreference(k, local))] as const)
   const resetColors = {
     terminalColorOverrides: {},
     terminalColorOverridesLight: {},
@@ -24,6 +60,7 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
     Object.keys(settings.terminalColorOverrides).length ||
     Object.keys(settings.terminalColorOverridesLight).length
   function display(k: PreferenceKey, value: string | number | boolean) {
+    if (value === 'auto' || value === 'on' || value === 'off') return t(`settings.render.${value}`)
     if (k === 'openLinksInAppPlacement') return t(value === 'split' ? 'settings.linkSplit' : 'settings.linkTab')
     if (k === 'terminalLinkClickBehavior' || k === 'terminalUrlMiddleClickBehavior')
       return t(
@@ -37,16 +74,54 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
             ? 'settings.theme.dark'
             : 'settings.theme.light',
       )
+    return optionLabel(k, value)
+  }
+  function optionLabel(k: PreferenceKey, value: string | number | boolean) {
     if (value === 'default' || value === 'terminal' || value === 'full' || value === 'wide' || value === 'comfortable')
       return t(`settings.${value}`)
     if (k === 'editorKeybindings') return 'Vim'
     if (k === 'markdownDefaultViewMode') return t(value === 'rich' ? 'settings.mdRich' : 'settings.mdSource')
     if (k === 'editorEndOfLine') return value === 'auto' ? t('settings.eolAuto') : String(value).toUpperCase()
+    if (k === 'sourceControlGroupOrder')
+      return t(value === 'changes-first' ? 'settings.changesFirst' : 'settings.stagedFirst')
+    if (k === 'sourceControlViewMode') return t(value === 'tree' ? 'settings.gitTree' : 'settings.gitList')
+    return unitLabel(k, value)
+  }
+  function unitLabel(k: PreferenceKey, value: string | number | boolean) {
+    if (k === 'diffFileEncoding') return encodingName(String(value))
     if (k === 'diffDefaultView') return t(value === 'inline' ? 'settings.diffInline' : 'settings.diffSplit')
+    if (k === 'pinnedWorktreePlacement')
+      return t(
+        value === 'original' ? 'settings.pinOriginal' : value === 'both' ? 'settings.pinBoth' : 'settings.pinOnly',
+      )
+    if (k === 'promptCacheTtlMs') return t(value === 300_000 ? 'settings.cacheFiveMinutes' : 'settings.cacheOneHour')
     if (k.endsWith('Ms')) return value + ' ms'
     if (k.endsWith('Opacity')) return value + '%'
     if (/Size$|Padding[XY]$|Px$/.test(k)) return value + ' px'
     return String(value)
+  }
+  function paletteFor(k: PreferenceKey) {
+    const slot =
+      k === 'terminalThemeDark' ? 'terminalCustomDark' : k === 'terminalThemeLight' ? 'terminalCustomLight' : undefined
+    const custom = slot ? settings.terminalCustomThemes.find((c) => c.id === settings[slot]) : undefined
+    const basePreview =
+      custom?.terminal ??
+      ((k === 'terminalThemeDark' || k === 'terminalThemeLight') && settings[k] !== 'default'
+        ? terminalPalettes[settings[k]]
+        : undefined)
+    const colors =
+      slot === 'terminalCustomDark' ? settings.terminalColorOverrides : settings.terminalColorOverridesLight
+    const preview = slot && (basePreview || Object.keys(colors).length) ? { ...basePreview, ...colors } : undefined
+    return { slot, custom, preview }
+  }
+  function unavailable(k: PreferenceKey) {
+    return (
+      (k === 'browserMemorySaverHours' && !settings.browserGuestWorktreeRetentionBudget) ||
+      ((k === 'openLinksInAppInBackground' || k === 'openLinksInAppPlacement') && !settings.openLinksInApp) ||
+      (k === 'terminalThemeLight' && !settings.terminalUseSeparateLightTheme) ||
+      (k === 'editorAutoSaveDelayMs' && !settings.editorAutoSave) ||
+      ((k === 'nativeChatFontFamily' || k === 'nativeChatFontSize') && settings.nativeChatMatchTerminalInterface)
+    )
   }
   return (
     <>
@@ -70,32 +145,13 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
           </div>
           <div className="prefs-list">
             {keys.map((k) => {
+              if (k === 'promptCacheTtlMs' && !settings.promptCacheTimerEnabled) return null
               const value = settings[k]
               const label = t(`settings.${k}`)
               const choices = PREFERENCE_OPTIONS[k]
-              const slot =
-                k === 'terminalThemeDark'
-                  ? 'terminalCustomDark'
-                  : k === 'terminalThemeLight'
-                    ? 'terminalCustomLight'
-                    : undefined
-              const custom = slot ? settings.terminalCustomThemes.find((c) => c.id === settings[slot]) : undefined
-              const basePreview =
-                custom?.terminal ??
-                ((k === 'terminalThemeDark' || k === 'terminalThemeLight') && settings[k] !== 'default'
-                  ? terminalPalettes[settings[k]]
-                  : undefined)
-              const colors =
-                slot === 'terminalCustomDark' ? settings.terminalColorOverrides : settings.terminalColorOverridesLight
-              const preview =
-                slot && (basePreview || Object.keys(colors).length) ? { ...basePreview, ...colors } : undefined
-              const disabled =
-                (k === 'browserMemorySaverHours' && !settings.browserGuestWorktreeRetentionBudget) ||
-                ((k === 'openLinksInAppInBackground' || k === 'openLinksInAppPlacement') && !settings.openLinksInApp) ||
-                (k === 'terminalThemeLight' && !settings.terminalUseSeparateLightTheme) ||
-                (k === 'editorAutoSaveDelayMs' && !settings.editorAutoSave) ||
-                ((k === 'nativeChatFontFamily' || k === 'nativeChatFontSize') &&
-                  settings.nativeChatMatchTerminalInterface)
+              const { slot, custom, preview } = paletteFor(k)
+              const disabled = unavailable(k)
+              const hint = Object.hasOwn(hints, k) ? hints[k as keyof typeof hints] : undefined
               return (
                 <label key={k} data-setting={k}>
                   <span>
@@ -109,22 +165,24 @@ export function PreferencePanel({ page }: { page: PreferencePage }) {
                         <b style={{ color: preview.green }}>$</b> git status <b style={{ color: preview.blue }}>main</b>
                       </small>
                     )}
-                    {k === 'terminalCopyTrimsGutter' && <small>{t('settings.gutterHint')}</small>}
-                    {k === 'terminalTuiScrollSensitivity' && <small>{t('settings.tuiHint')}</small>}
-                    {k === 'browserGuestWorktreeRetentionBudget' && <small>{t('settings.browserMemoryHint')}</small>}
-                    {k === 'mobileEmulatorAndroidClipboardSync' && <small>{t('settings.emulatorClipboardHint')}</small>}
-                    {k === 'openLinksInApp' && <small>{t('settings.linkDesktop')}</small>}
-                    {k === 'openLinksInAppModifierInverts' && <small>{t('settings.linkShift')}</small>}
-                    {k === 'terminalLinkClickBehavior' && <small>{t('settings.linkCtrl')}</small>}
-                    {k === 'openLinksInAppInBackground' && <small>{t('settings.linkFocus')}</small>}
-                    {k === 'terminalRightClickToPaste' && <small>{t('settings.pasteHint')}</small>}
-                    {k === 'editorEndOfLine' && <small>{t('settings.eolHint')}</small>}
-                    {k === 'editorPreviewTabsEnabled' && <small>{t('settings.previewHint')}</small>}
-                    {k === 'markdownDefaultViewMode' && <small>{t('settings.mdHint')}</small>}
-                    {k === 'editorFormatOnSave' && <small>{t('settings.formatHint')}</small>}
-                    {k === 'editorAutoSave' && <small>{t('settings.autoHint')}</small>}
+                    {hint && <small>{t(hint)}</small>}
                   </span>
-                  {k === 'browserMemorySaverHours' ? (
+                  {k === 'nativeChatContrast' ? (
+                    <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
+                      <input
+                        type="range"
+                        min={50}
+                        max={150}
+                        step={1}
+                        aria-label={label}
+                        aria-valuetext={value + '%'}
+                        value={String(value)}
+                        onChange={(e) => void patch({ nativeChatContrast: e.target.valueAsNumber })}
+                        style={{ accentColor: 'var(--accent)', width: 'min(23vw,124px)' }}
+                      />
+                      <span style={{ minWidth: '4ch', textAlign: 'right' }}>{String(value)}%</span>
+                    </span>
+                  ) : k === 'browserMemorySaverHours' ? (
                     <input
                       key={String(value)}
                       aria-label={label}

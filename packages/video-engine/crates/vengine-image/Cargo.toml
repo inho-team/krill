@@ -1,0 +1,19 @@
+[package]
+name = "vengine-image"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+vengine-core = { path = "../vengine-core" }
+vengine-text = { path = "../vengine-text" }
+serde.workspace = true
+serde_json.workspace = true
+tiny-skia.workspace = true
+image.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+hound.workspace = true
+
+[lints]
+workspace = true

@@ -82,6 +82,7 @@ const failed = (r: { error: string; failure?: { reason: keyof typeof FAILS } }) 
   why: r.failure ? FAILS[r.failure.reason] : ('other' as const),
   error: r.error,
 })
+const did = (ok: boolean) => (ok ? { ok: true as const } : { ok: false as const, why: 'other' as const })
 const result = (r: OrcaResult) => (r.ok ? { ok: true as const } : failed(r))
 
 /** orca의 저장된 창 상태처럼 보이게 한 Pitter의 탭 목록. 확장은 여기서 잠든 탭을 읽는다. */
@@ -116,6 +117,37 @@ const importFrom = (host: ExtensionHost, source: string, from: string) => {
   return { family: def.family, label: def.label, rootPath, selectedProfile: from, cookiesPath: '', profiles: [] }
 }
 
+type Doing<K extends EngineAct['do']> = Extract<EngineAct, { do: K }>
+
+async function fromStore(a: Doing<'store'>, screen: Electron.WebContents) {
+  const r = await installBrowserExtensionFromWebStore(a.profile, a.input, screen)
+  if (r.status === 'installed') return { ok: true as const, name: r.name }
+  return r.status === 'cancelled' ? { ok: false as const, why: 'cancelled' as const } : failed(r)
+}
+
+async function fromBrowser(host: ExtensionHost, a: Doing<'import'>, screen: Electron.WebContents) {
+  const from = importFrom(host, a.source, a.from)
+  if (!from) return { ok: false as const, why: 'other' as const }
+  const r = await importBrowserExtensionsFromProfile(from, a.profile, { renderer: screen })
+  // 하나씩의 이유가 있으면 그것을 보인다.
+  if (r.status === 'error' && !r.skippedItems.length)
+    return { ok: false as const, why: 'other' as const, error: r.error }
+  return {
+    ok: true as const,
+    installed: r.installedNames,
+    already: r.alreadyInstalledCount,
+    skipped: r.skippedItems,
+  }
+}
+
+function pin(a: Doing<'pin'>) {
+  setBrowserExtensionPinned(a.profile, a.id, a.on)
+  notifyBrowserExtensionActionsChanged(a.profile)
+  const ses = getBrowserExtensionSessionForProfile(a.profile)
+  if (ses) emitBrowserExtensionActionEvent(ses, a.id, 'onUserSettingsChanged', [{ isOnToolbar: a.on }])
+  return { ok: true as const }
+}
+
 export function createEngine(host: ExtensionHost): ExtensionEngine {
   setHost(host)
   setLoader({
@@ -127,25 +159,10 @@ export function createEngine(host: ExtensionHost): ExtensionEngine {
 
   const act = async (a: EngineAct, screen: Electron.WebContents) => {
     switch (a.do) {
-      case 'store': {
-        const r = await installBrowserExtensionFromWebStore(a.profile, a.input, screen)
-        if (r.status === 'installed') return { ok: true as const, name: r.name }
-        return r.status === 'cancelled' ? { ok: false as const, why: 'cancelled' as const } : failed(r)
-      }
-      case 'import': {
-        const from = importFrom(host, a.source, a.from)
-        if (!from) return { ok: false as const, why: 'other' as const }
-        const r = await importBrowserExtensionsFromProfile(from, a.profile, { renderer: screen })
-        // 하나씩의 이유가 있으면 그것을 보인다.
-        if (r.status === 'error' && !r.skippedItems.length)
-          return { ok: false as const, why: 'other' as const, error: r.error }
-        return {
-          ok: true as const,
-          installed: r.installedNames,
-          already: r.alreadyInstalledCount,
-          skipped: r.skippedItems,
-        }
-      }
+      case 'store':
+        return fromStore(a, screen)
+      case 'import':
+        return fromBrowser(host, a, screen)
       case 'folder':
         return result(await addUnpackedBrowserExtension(a.profile, a.path))
       case 'enable':
@@ -160,13 +177,8 @@ export function createEngine(host: ExtensionHost): ExtensionEngine {
         return result(await openBrowserExtensionOptions(a.profile, a.id))
       case 'bar':
         return getBrowserExtensionToolbarState(a.page)
-      case 'pin': {
-        setBrowserExtensionPinned(a.profile, a.id, a.on)
-        notifyBrowserExtensionActionsChanged(a.profile)
-        const ses = getBrowserExtensionSessionForProfile(a.profile)
-        if (ses) emitBrowserExtensionActionEvent(ses, a.id, 'onUserSettingsChanged', [{ isOnToolbar: a.on }])
-        return { ok: true as const }
-      }
+      case 'pin':
+        return pin(a)
       case 'press':
         return result(
           activateBrowserExtensionAction({
@@ -183,9 +195,7 @@ export function createEngine(host: ExtensionHost): ExtensionEngine {
           a.page ? browserManager.getGuestWebContentsId(a.page) : null,
         )
       case 'menuClick':
-        return runBrowserExtensionContextMenuClick({ token: a.token, extensionId: a.id, key: a.key })
-          ? { ok: true as const }
-          : { ok: false as const, why: 'other' as const }
+        return did(runBrowserExtensionContextMenuClick({ token: a.token, extensionId: a.id, key: a.key }))
       case 'panels':
         return listBrowserExtensionSidePanels()
       case 'panelShown':
@@ -195,9 +205,7 @@ export function createEngine(host: ExtensionHost): ExtensionEngine {
         closeBrowserExtensionSidePanelById(a.panel)
         return { ok: true as const }
       case 'answer':
-        return respondToBrowserExtensionInstallPrompt(screen, { requestId: a.requestId, accepted: a.ok })
-          ? { ok: true as const }
-          : { ok: false as const, why: 'other' as const }
+        return did(respondToBrowserExtensionInstallPrompt(screen, { requestId: a.requestId, accepted: a.ok }))
     }
   }
 

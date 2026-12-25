@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
+import { TranscriptContext } from '../src/agent/VirtualRows.js'
 import { Markdown } from '../src/agent/Markdown.js'
 import { I18nProvider } from '../src/i18n/index.js'
 
@@ -10,7 +11,11 @@ const html = (text: string) =>
     </I18nProvider>,
   ).container
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
-afterEach(() => vi.unstubAllGlobals())
+const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+afterEach(() => {
+  if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard)
+  else Reflect.deleteProperty(navigator, 'clipboard')
+})
 
 test('한국어 조사가 붙은 굵은 글씨', () =>
   expect(html('**서울(본사)**은 빠르다').querySelector('strong')?.textContent).toBe('서울(본사)'))
@@ -74,11 +79,11 @@ test('링크는 새 창으로 연다', () =>
 
 test('코드 블록의 언어 이름과 복사', async () => {
   const writeText = vi.fn(async () => undefined)
-  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }))
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
   const c = html('```ts\nconst a = 1\n\nconst b = 2\n```')
-  expect(screen.getByText('ts')).toBeTruthy()
+  expect(screen.getByText('TypeScript')).toBeTruthy()
   expect(c.querySelector('[data-scroll-x] code')?.textContent).toBe('const a = 1\n\nconst b = 2\n')
-  fireEvent.click(screen.getByRole('button', { name: '복사' }))
+  fireEvent.click(screen.getByRole('button', { name: '코드 복사' }))
   await flush()
   expect(writeText).toHaveBeenCalledWith('const a = 1\n\nconst b = 2')
   expect(screen.getByRole('button', { name: '복사됨' })).toBeTruthy()
@@ -86,4 +91,43 @@ test('코드 블록의 언어 이름과 복사', async () => {
   fireEvent.click(screen.getByRole('button', { name: '복사됨' }))
   await flush()
   expect(screen.getByRole('button', { name: '복사하지 못함' })).toBeTruthy()
+})
+
+test('가상 목록에서 다시 그려도 메시지와 코드 블록마다 줄바꿈 선택을 구분한다', () => {
+  const viewport = {
+    wrappedCode: new Set<string>(),
+    scroller: { current: null },
+    navigation: { current: null },
+    settle: vi.fn(),
+  }
+  const show = (source: string) =>
+    render(
+      <I18nProvider lang="ko">
+        <TranscriptContext.Provider value={viewport}>
+          <Markdown source={source} text={'~~~\nfirst\n~~~\n\n~~~\nsecond\n~~~'} />
+        </TranscriptContext.Provider>
+      </I18nProvider>,
+    )
+  const first = show('a')
+  fireEvent.click(screen.getAllByRole('button', { name: '줄바꿈 켜기' })[1]!)
+  first.unmount()
+  const next = show('b')
+  expect(screen.queryByRole('button', { pressed: true })).toBeNull()
+  next.unmount()
+  const again = show('a')
+  expect(again.container.querySelector('pre[data-wrapped]')?.textContent).toBe('second\n')
+  fireEvent.click(screen.getByRole('button', { name: '줄바꿈 끄기' }))
+  expect(viewport.wrappedCode.size).toBe(0)
+})
+
+test('강조된 코드도 공백과 한글을 보존해 복사한다', async () => {
+  const writeText = vi.fn(async () => undefined)
+  const source = 'const name = "한글"  \nconsole.log(name)'
+  html('~~~ts\n' + source + '\n~~~')
+  await screen.findByText('const', { selector: '[data-token="keyword"]' }, { timeout: 4000 })
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+  fireEvent.click(screen.getByRole('button', { name: '줄바꿈 켜기' }))
+  fireEvent.click(screen.getByRole('button', { name: '코드 복사' }))
+  await flush()
+  expect(writeText).toHaveBeenCalledWith(source)
 })

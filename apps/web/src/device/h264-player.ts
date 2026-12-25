@@ -90,6 +90,16 @@ export function createH264Player(opts: {
     }
   }
 
+  /** config를 새로 받았으면 이 키프레임 앞에 붙인다. */
+  const withConfig = (key: boolean, data: Uint8Array): Uint8Array => {
+    if (!key || !prependConfig || !lastConfig) return data
+    const chunk = new Uint8Array(lastConfig.bytes.length + data.length)
+    chunk.set(lastConfig.bytes, 0)
+    chunk.set(data, lastConfig.bytes.length)
+    prependConfig = false
+    return chunk
+  }
+
   return {
     config: (data) => {
       const next = h264CodecString(data)
@@ -117,13 +127,7 @@ export function createH264Player(opts: {
         onDrop?.()
         return
       }
-      let chunk = data
-      if (key && prependConfig && lastConfig) {
-        chunk = new Uint8Array(lastConfig.bytes.length + data.length)
-        chunk.set(lastConfig.bytes, 0)
-        chunk.set(data, lastConfig.bytes.length)
-        prependConfig = false
-      }
+      const chunk = withConfig(key, data)
       try {
         d.decode(new Chunk({ type: key ? 'key' : 'delta', timestamp: Math.round(ptsMs * 1000), data: chunk }))
         decoding++

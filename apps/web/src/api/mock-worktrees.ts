@@ -31,6 +31,37 @@ export function createMockWorktrees(
 ): PitterClient['worktrees'] {
   const find = (hostId: string, id: string) => trees[hostId]!.flatMap((r) => r.worktrees).find((w) => w.id === id)!
   return {
+    pin: async (hostId, id, pinned) =>
+      admin(() => {
+        trees[hostId] = trees[hostId]!.map((repo) => ({
+          ...repo,
+          worktrees: repo.worktrees.map((w) => {
+            if (w.id !== id) return w
+            const next = { ...w }
+            if (pinned) next.pinned = true
+            else delete next.pinned
+            return next
+          }),
+        }))
+        emit({ v: 1, type: 'tree.changed', hostId })
+        return { pinned }
+      }),
+    // 다른 화면 시험을 가리지 않게 ?tidy=1일 때만 후보를 준다.
+    merged: async (hostId) =>
+      !new URLSearchParams(location.search).has('tidy')
+        ? []
+        : (trees[hostId] ?? []).flatMap((r) =>
+            r.worktrees
+              .filter((w) => !w.isMain)
+              .map((w) => ({
+                worktreeId: w.id,
+                repo: r.name,
+                name: w.displayName,
+                branch: w.branch,
+                pr: 124,
+                bytes: 2 ** 30,
+              })),
+          ),
     checkRemoval: async (hostId, id) => checkOf(find(hostId, id).displayName, id, 'seen'),
     remove: async (hostId, { worktree, deleteBranch, force }) => {
       const drop = () => {

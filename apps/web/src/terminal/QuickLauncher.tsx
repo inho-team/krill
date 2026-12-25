@@ -84,19 +84,8 @@ function Picker({ pane, store, send, close }: Props & { close(): void }) {
       void store.sendAgent(tab, choice.text)
     }
   }
-  return (
-    <dialog
-      ref={dialog}
-      role="dialog"
-      aria-modal="true"
-      aria-label={t('settings.quick')}
-      className="quick-picker quick-editor"
-      onCancel={close}
-      onKeyDown={(e) => e.stopPropagation()}
-    >
-      <strong>{t('settings.quick')}</strong>
-      <p>{[host?.name, repo?.name, worktree?.displayName, pane.title].filter(Boolean).join(' / ')}</p>
-      {error && <div role="alert">{error}</div>}
+  const commandStep = () => (
+    <>
       {!choice ? (
         <>
           <input
@@ -155,6 +144,22 @@ function Picker({ pane, store, send, close }: Props & { close(): void }) {
           </div>
         </>
       )}
+    </>
+  )
+  return (
+    <dialog
+      ref={dialog}
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('settings.quick')}
+      className="quick-picker quick-editor"
+      onCancel={close}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      <strong>{t('settings.quick')}</strong>
+      <p>{[host?.name, repo?.name, worktree?.displayName, pane.title].filter(Boolean).join(' / ')}</p>
+      {error && <div role="alert">{error}</div>}
+      {commandStep()}
       <div className="cleanup-actions">
         <button onClick={close}>{t('settings.quickCancel')}</button>
       </div>

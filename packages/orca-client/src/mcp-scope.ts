@@ -1,3 +1,4 @@
+import { mcpCatalogId } from './mcp-catalog.js'
 import * as z from 'zod'
 import { McpAgent, type ToolData } from '@pitter/protocol'
 import { callOrca, type OrcaConnection } from './rpc.js'
@@ -16,9 +17,13 @@ const list = z.object({
     z.object({
       id: z.string(),
       name: z.string(),
+      detail: z.string().optional(),
       transport: z.enum(['http', 'command']),
       agentsOff: z.array(z.string()),
       sharedProcess: z.boolean(),
+      signIn: z
+        .object({ state: z.enum(['signed-in', 'signed-out', 'lost']), limited: z.boolean().optional() })
+        .optional(),
       keyMissing: z.boolean().optional(),
       plugin: z.unknown().optional(),
       workspaces: scope.optional(),
@@ -74,8 +79,11 @@ export function updateScope(base: Scope, keys: string[], target: string | null, 
   const exceptions = [...known].filter((k) => (target === k ? enabled : active(base, k)) !== later)
   return scope.parse({ later, on: later ? [] : exceptions, off: later ? exceptions : [] })
 }
+export function mcpList(conn: OrcaConnection) {
+  return callOrca(conn, 'mcpServers.list', {}, list)
+}
 async function read(conn: OrcaConnection) {
-  const data = await callOrca(conn, 'mcpServers.list', {}, list)
+  const data = await mcpList(conn)
   const catalog = data.servers.some((s) => s.workspaces && !s.plugin && !s.keyMissing)
     ? await workspaceCatalog(conn, data.projectBoundBotHomeKeys ?? []).catch(() => null)
     : null
@@ -85,10 +93,14 @@ export async function mcpPage(conn: OrcaConnection): Promise<Extract<ToolData, {
   const { servers, agentFiles, catalog } = await read(conn)
   return {
     page: 'mcp',
-    items: servers.map(({ plugin, keyMissing, workspaces, ...s }) => {
+    items: servers.map(({ plugin, keyMissing, workspaces, detail, ...s }) => {
+      const catalogId = mcpCatalogId({ ...s, detail })
       const locked = !!(plugin || keyMissing)
       return {
         ...s,
+        ...(catalogId ? { catalogId } : {}),
+        ...(plugin ? { plugin: true } : {}),
+        ...(keyMissing ? { keyMissing: true } : {}),
         locked,
         scope:
           !locked && workspaces && catalog

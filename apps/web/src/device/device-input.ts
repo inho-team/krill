@@ -1,6 +1,6 @@
 import type { DeviceInput } from '@pitter/protocol'
 
-// 마우스·휠·키 → krill DeviceInput(좌표 0..1). 화면(React) 없이 시험하는 순수 함수만 둔다.
+// 마우스·휠·키 → Pitter DeviceInput(좌표 0..1). 화면(React) 없이 시험하는 순수 함수만 둔다.
 
 export type Size = { width: number; height: number }
 export type Rect = { x: number; y: number; width: number; height: number }
@@ -69,6 +69,22 @@ const HOME_BAND = 0.93
 export function homeEdge(shown: Point, turn: Turn): 1 | 2 | 3 | 4 | undefined {
   if (shown.y < HOME_BAND) return undefined
   return turn === 90 ? 4 : turn === -90 ? 1 : turn === 180 ? 2 : 3
+}
+
+/**
+ * 폰 앱의 손가락. 누름은 화면 안에서만 시작하고, 끌기와 뗌은 밖으로 나가도 가장자리로 이어 보낸다.
+ * image는 돌려 세운 크기다.
+ */
+export function pointInput(
+  phase: TouchPhase,
+  box: Size,
+  image: Size,
+  px: number,
+  py: number,
+  turn?: Turn,
+): DeviceInput | undefined {
+  const p = toDevicePoint(box, image, px, py, phase !== 'begin')
+  return p ? { type: 'touch', phase, ...unturnPoint(p, turn) } : undefined
 }
 
 const KEYS: Record<string, Extract<DeviceInput, { type: 'key' }>['key']> = {

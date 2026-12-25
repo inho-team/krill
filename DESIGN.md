@@ -148,6 +148,8 @@
 - **size.avatar**: `40px` — Bot 얼굴 그림. px는 iOS의 pt, Android의 dp로 읽는다
 - **size.edge**: `20px` — 터미널과 컴퓨터 화면에서 비우는 왼쪽 가장자리. px는 iOS의 pt, Android의 dp로 읽는다
 - **size.icon**: `24px` — 아이콘. px는 iOS의 pt, Android의 dp로 읽는다
+- **size.list**: `320px` — 세 칸 배치의 목록 너비. px는 iOS의 pt, Android의 dp로 읽는다
+- **size.rail**: `76px` — 넓은 화면의 왼쪽 레일 너비. 왼쪽 안전 영역은 따로 더한다. px는 iOS의 pt, Android의 dp로 읽는다
 - **size.row.bot**: `84px` — Bot 줄의 최소 높이. 글자가 커지면 늘어난다. px는 iOS의 pt, Android의 dp로 읽는다
 - **size.tabbar**: `56px` — 하단 탭 높이. 안전 영역은 따로 더한다. px는 iOS의 pt, Android의 dp로 읽는다
 - **size.touch**: `48px` — 누르는 자리의 최소 크기. px는 iOS의 pt, Android의 dp로 읽는다
@@ -763,7 +765,9 @@ Required.
 
 - 640 이하는 하단 탭과 한 화면이다.
 
-- 641부터 899까지는 왼쪽 레일과 한 화면이며 목록은 서랍으로 연다.
+- 641부터 899까지는 왼쪽 레일과 한 화면이다. 레일을 누르면 열린 화면을 닫고 목록을 보인다.
+
+- 레일은 하단 탭과 같은 선 아이콘과 이름을 쓴다. 바탕은 첫 화면의 머리와 같은 보라색이고, 화면을 열어도 남는다.
 
 - 900부터 1159까지는 레일, 목록, 작업 화면을 나란히 둔다.
 

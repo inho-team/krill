@@ -10,7 +10,7 @@ import {
   type WorkflowRun,
 } from '@pitter/protocol'
 import { expect, test } from 'vitest'
-import { Alerter } from '../src/alerts.js'
+import { Alerter } from '../src/remote/alerts.js'
 
 function setup(settings: Partial<PitterSettings> = {}) {
   const sent: Alert[] = []
@@ -23,6 +23,7 @@ function setup(settings: Partial<PitterSettings> = {}) {
     lang: () => 'en',
     now: () => now,
     sessionName: (s) => (s.sessionId === 's1' ? 'Seoha' : s.title),
+    botName: (s) => (s.sessionId === 's1' ? 'Seoha' : undefined),
   })
   return { a, sent, desktop, advance: (ms: number) => (now += ms) }
 }
@@ -48,8 +49,14 @@ test('attention이 되면 Needs you, working에서 idle이 되면 Work done', ()
   t.a.onAgents('h1', [ses('s1', 'working'), ses('s2', 'working')])
   t.a.onAgents('h1', [ses('s1', 'attention'), ses('s2', 'idle')])
   expect(t.sent).toEqual([
-    { kind: 'needsYou', name: 'Seoha', tag: 'session-h1-s1' },
-    { kind: 'workDone', name: 'T-s2', tag: 'session-h1-s2' },
+    {
+      kind: 'needsYou',
+      name: 'Seoha',
+      bot: 'Seoha',
+      session: { hostId: 'h1', sessionId: 's1' },
+      tag: 'session-h1-s1',
+    },
+    { kind: 'workDone', name: 'T-s2', session: { hostId: 'h1', sessionId: 's2' }, tag: 'session-h1-s2' },
   ])
   expect(t.desktop.map((d) => d.title)).toEqual(['Seoha needs you', 'T-s2 finished'])
 })
@@ -118,8 +125,8 @@ test('실행이 결정을 기다리기 시작하면 Inbox, Git·PR 단계가 끝
   t.a.onWorkflows({ workflows: [wf], runs: [run({ status: 'waiting', steps: { n2: 'done', n3: 'waiting' }, need })] })
   t.a.onWorkflows({ workflows: [wf], runs: [run({ status: 'waiting', steps: { n2: 'done', n3: 'waiting' }, need })] })
   expect(t.sent).toEqual([
-    { kind: 'pushPr', name: 'Release', detail: 'Push branch', tag: 'run-r1-n2' },
-    { kind: 'inbox', name: 'Release', detail: 'Ship it?', tag: 'run-r1-n3' },
+    { kind: 'pushPr', name: 'Release', detail: 'Push branch', run: 'r1', tag: 'run-r1-n2' },
+    { kind: 'inbox', name: 'Release', detail: 'Ship it?', run: 'r1', tag: 'run-r1-n3' },
   ])
 })
 
@@ -180,6 +187,7 @@ test('답이 필요한 공간을 요청마다 한 번 알린다', () => {
     {
       kind: 'needsYou',
       name: '서하',
+      bot: '서하',
       detail: '로그인해 주세요',
       ask: 'handoff',
       space: 'sp_a',
@@ -241,6 +249,8 @@ test('앱 조작 부탁은 카드마다 한 번 알리고, 에이전트가 쓴 �
     {
       kind: 'needsYou',
       name: '서하',
+      bot: 'Seoha',
+      session: { hostId: 'h1', sessionId: 's1' },
       detail: 'Numbers · 맥미니',
       ask: 'use',
       chat: { hostId: 'h1', sessionId: 's1' },
@@ -263,4 +273,20 @@ test('상태 구독이 복구되면 마지막으로 확인한 상태와 비교�
   t.a.onAgents('h1', [ses('s1', 'unknown'), ses('s2', 'unknown')])
   t.a.onAgents('h1', [ses('s1', 'idle'), ses('s2', 'attention')])
   expect(t.sent.map((a) => a.kind)).toEqual(['workDone'])
+})
+
+test('터미널 벨은 켰을 때만 알리고, 여러 화면이 알려도 5초에 한 번이다', async () => {
+  const off = setup()
+  const find = async () => ({ worktree: 'feat/x', title: 'zsh' })
+  await off.a.onBell('h1-t', find)
+  expect(off.sent).toEqual([])
+  const t = setup({ notify: { ...DEFAULT_SETTINGS.notify, bell: true } })
+  await Promise.all([t.a.onBell('h1-t', find), t.a.onBell('h1-t', find)])
+  expect(t.sent).toEqual([{ kind: 'bell', name: 'feat/x', detail: 'zsh', tag: 'bell-h1-t' }])
+  t.advance(4000)
+  await t.a.onBell('h1-t', find)
+  expect(t.sent).toHaveLength(1)
+  t.advance(1000)
+  await t.a.onBell('h1-t', async () => Promise.reject(new Error('끊김')))
+  expect(t.sent[1]).toEqual({ kind: 'bell', tag: 'bell-h1-t' })
 })

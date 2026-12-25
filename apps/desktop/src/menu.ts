@@ -1,7 +1,7 @@
 import { BrowserWindow, Menu, type BaseWindow, type MenuItemConstructorOptions } from 'electron'
 import type { DesktopCommand } from './commands.js'
 
-/** 화면에 보이는 앱 이름. app.name(내부 이름)은 krill이다. */
+/** 화면에 보이는 앱 이름. app.name(내부 이름)은 Pitter다. */
 export const APP_TITLE = 'Pitter'
 
 const reloadWindow = (w: BaseWindow | undefined) => {
@@ -14,6 +14,7 @@ export function buildMenu(
   ko: boolean,
   opts: {
     update?: (() => void) | undefined
+    trayOnClose?: { checked: boolean; set(checked: boolean): void }
     changeServer?: () => void
     /** 브라우저 탭이 있는 앱(맥)인지. */
     browser?: boolean
@@ -29,9 +30,19 @@ export function buildMenu(
         ...(opts.update ? [{ label: L('업데이트 확인…', 'Check for Updates…'), click: opts.update }] : []),
         { type: 'separator' },
         { label: L('설정…', 'Settings…'), accelerator: 'CmdOrCtrl+,', click: () => send('settings') },
-        // 원격 데스크톱: 붙을 맥북 krill 주소를 바꾼다.
+        // 원격 데스크톱: 붙을 맥북 Pitter 주소를 바꾼다.
         ...(changeServer ? [{ label: L('Pitter 서버 바꾸기…', 'Change Pitter Server…'), click: changeServer }] : []),
         { type: 'separator' },
+        ...(opts.trayOnClose
+          ? [
+              {
+                label: L('창을 닫으면 트레이에 유지', 'Keep running in tray on close'),
+                type: 'checkbox' as const,
+                checked: opts.trayOnClose.checked,
+                click: (item: { checked: boolean }) => opts.trayOnClose?.set(item.checked),
+              },
+            ]
+          : []),
         { role: 'hide', label: L('Pitter 가리기', 'Hide Pitter') },
         { role: 'hideOthers' },
         { role: 'unhide' },

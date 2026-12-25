@@ -15,6 +15,8 @@ export const EmulatorDeviceSummary = z.object({
   lastUsedAt: z.string().optional(),
   /** 열 수 없는 까닭. 없으면 열 수 있다. */
   unavailable: z.string().optional(),
+  /** 이름이 AVD 이름이다. 실행 번호(serial)는 다시 쓰인다. */
+  avd: z.boolean().optional(),
 })
 export type EmulatorDeviceSummary = z.infer<typeof EmulatorDeviceSummary>
 

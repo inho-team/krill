@@ -1,3 +1,4 @@
+import { chatPermissions, changeChatPermission } from './chat-permissions.js'
 import { modelMenu, readListing, optionPatch, type Listing } from './launch-models.js'
 import { details, changeDetails } from './launch-details.js'
 import { LaunchEdit, type LaunchState } from '@pitter/protocol'
@@ -65,7 +66,24 @@ async function get(conn: OrcaConnection, agent?: string, refresh = false) {
     agent && data.settings.agentChoices ? await readListing(conn, agent, refresh) : undefined,
   )
 }
+const terminalLaunch = z.object({
+  outcome: z.object({ kind: z.literal('terminal'), handle: z.string().min(1) }),
+  warning: z.string().optional(),
+})
+export async function startTerminalAgent(conn: OrcaConnection, worktreeId: string, agent: string) {
+  if (!Object.hasOwn(orca.TUI_AGENT_DISPLAY_NAMES, agent)) throw new Error('지원하지 않는 에이전트입니다.')
+  const result = await callOrca(
+    conn,
+    'agent.launch',
+    { agent, target: { kind: 'existing', worktree: 'id:' + worktreeId }, surface: 'terminal' },
+    terminalLaunch,
+    { capabilities: ['agent.launch.v2', 'agent.launch.surface.v1'], timeoutMs: 30000 },
+  )
+  return { handle: result.outcome.handle, ...(result.warning ? { warning: result.warning } : {}) }
+}
 export const orcaLaunchPreferences = {
+  chatPermissions,
+  changeChatPermission,
   details,
   changeDetails,
   get,

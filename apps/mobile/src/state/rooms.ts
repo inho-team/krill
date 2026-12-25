@@ -1,6 +1,7 @@
 import {
   emptyChannels,
   isPending,
+  type AgentCommands,
   type ChannelAction,
   type ChannelMessage,
   type ChannelRun,
@@ -13,6 +14,8 @@ import type { SessionRef, Status } from './views'
 export type RoomsIo = {
   list(revision: number): Promise<ChannelSnapshot | null | 'unsupported'>
   act(action: ChannelAction): Promise<ChannelSnapshot>
+  /** 채널에서 /로 고를 수 있는 스킬. */
+  skills(): Promise<{ name: string; description: string }[]>
 }
 
 export type RoomsState = {
@@ -62,6 +65,12 @@ export class Rooms {
     if (!io) throw new Error('offline')
     const next = await io.act(action)
     if (round === this.round) this.accept(next)
+  }
+
+  async skills(): Promise<AgentCommands> {
+    if (!this.io) throw new Error('offline')
+    const found = await this.io.skills()
+    return { commands: found.map((s) => ({ kind: 'skill', ...s })), pending: false }
   }
 
   private async poll(round: number): Promise<void> {

@@ -1,3 +1,7 @@
+import { McpOperation, type McpState } from './mcp-management.js'
+import { pluginChanges, type PluginPage } from './plugin-settings.js'
+import { automationChanges, type AutomationPage } from './automation-settings.js'
+import { sshChanges, type SshPage } from './ssh-settings.js'
 import * as z from 'zod'
 export const ToolPage = z.enum([
   'taskRepos',
@@ -33,6 +37,8 @@ const generation = z.number().int().positive()
 const taskPage = z.enum(['taskRepos', 'taskTeams'])
 export type TaskPage = z.infer<typeof taskPage>
 export const ToolChange = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('mcpManage'), action: McpOperation }),
+  ...sshChanges,
   z.strictObject({
     kind: z.literal('taskSelection'),
     page: taskPage,
@@ -49,9 +55,9 @@ export const ToolChange = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('stopLink'), id, createdAt: z.string() }),
   z.strictObject({ kind: z.literal('create'), label: z.string().trim().min(1).max(80) }),
   z.strictObject({ kind: z.literal('remove'), id, label: z.string() }),
-  z.strictObject({ kind: z.literal('plugin'), id, version: z.string(), enabled }),
+  ...pluginChanges,
   z.strictObject({ kind: z.literal('connect'), id, generation }),
-  z.strictObject({ kind: z.literal('schedule'), id, updatedAt: z.number(), enabled }),
+  ...automationChanges,
   z.strictObject({ kind: z.literal('organization'), id }),
   z.strictObject({ kind: z.literal('agent'), id, agent: McpAgent, enabled }),
   z.strictObject({ kind: z.literal('workspace'), id, target: id.nullable(), enabled }),
@@ -93,28 +99,22 @@ export type ToolData =
     }
   | { page: 'links'; items: (Named & { createdAt: string })[] }
   | { page: 'profiles'; items: (Named & { scope: 'default' | 'isolated' | 'imported'; managed: boolean })[] }
-  | { page: 'plugins'; items: (Named & { publisher: string; version: string; status: string; locked: boolean })[] }
-  | { page: 'ssh'; items: (Named & { connected: boolean; generation: number })[] }
-  | {
-      page: 'automations'
-      items: (Named & {
-        enabled: boolean
-        updatedAt: number
-        nextRunAt: number | null
-        timezone: string
-        agentId: string
-        locked: boolean
-      })[]
-    }
+  | PluginPage
+  | SshPage
+  | AutomationPage
   | { page: 'account'; state: string; storage: string; current: string | null; items: Named[] }
-  | {
+  | (McpState & {
       page: 'mcp'
       items: (Named & {
         transport: 'http' | 'command'
         scope: { later: boolean; projects: (Named & { enabled: boolean })[] } | null
         sharedProcess: boolean
+        catalogId?: string
+        plugin?: boolean
+        keyMissing?: boolean
+        signIn?: { state: 'signed-in' | 'signed-out' | 'lost'; limited?: boolean }
         agentsOff: string[]
         locked: boolean
       })[]
       allowed: string[]
-    }
+    })

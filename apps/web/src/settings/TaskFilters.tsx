@@ -80,25 +80,8 @@ export function TaskFilters({ client, id }: Props) {
     const ids = sourceIds(item)
     update([...selected].filter((s) => !ids.includes(s)).concat(value ? [value] : []))
   }
-  return (
-    <div className="task-filters cleanup-form">
-      <div className="cleanup-actions">
-        {(['taskRepos', 'taskTeams'] as const).map((key) => (
-          <button
-            key={key}
-            aria-pressed={key === page}
-            disabled={busy}
-            onClick={() => {
-              if (page !== key) open(key)
-            }}
-          >
-            {t(`settings.${key}`)}
-          </button>
-        ))}
-        <button disabled={busy} onClick={() => open(page)}>
-          {t('settings.quickLoad')}
-        </button>
-      </div>
+  const selectionPanel = () => (
+    <>
       {status === 'error' ? (
         <p role="alert">{t('settings.taskFailed')}</p>
       ) : !state ? (
@@ -193,6 +176,28 @@ export function TaskFilters({ client, id }: Props) {
           </div>
         </>
       )}
+    </>
+  )
+  return (
+    <div className="task-filters cleanup-form">
+      <div className="cleanup-actions">
+        {(['taskRepos', 'taskTeams'] as const).map((key) => (
+          <button
+            key={key}
+            aria-pressed={key === page}
+            disabled={busy}
+            onClick={() => {
+              if (page !== key) open(key)
+            }}
+          >
+            {t(`settings.${key}`)}
+          </button>
+        ))}
+        <button disabled={busy} onClick={() => open(page)}>
+          {t('settings.quickLoad')}
+        </button>
+      </div>
+      {selectionPanel()}
     </div>
   )
 }

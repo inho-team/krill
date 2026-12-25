@@ -1,5 +1,5 @@
 import { SettingsProvider } from '../src/settings/SettingsProvider.js'
-import type { ClientMessage, SpeechSetup } from '@pitter/protocol'
+import { DEFAULT_PERSONALITY, type ClientMessage, type SpeechSetup } from '@pitter/protocol'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { AgentPane } from '../src/agent/AgentPane.js'
@@ -32,7 +32,7 @@ async function setup(fresh = false, modified = false) {
   fake.emit({ v: 1, type: 'agents.changed', hostId: 'h1', sessions: [summary()], available: ['claude'] })
   if (fresh) store.startAgent({ hostId: 'h1', worktreeId: 'wt-main' }, 'claude')
   else store.attachAgent('h1', 's1')
-  if (modified) fake.settings = { ...fake.settings, sendKey: 'modEnter' }
+  if (modified) fake.settings = { ...fake.settings, chatSendShortcut: 'mod-enter' }
   render(
     <SettingsProvider client={fake.client} hosts={[]} notify={() => undefined}>
       <Pane store={store} />
@@ -66,6 +66,8 @@ test('파일을 붙이고 빼고, 글 없이도 보낸다. 다 보낸 뒤에 비
   expect(screen.queryByText('a.png')).toBeNull()
   fireEvent.click(button('보내기'))
   await flush()
+  expect(button('보내기').getAttribute('aria-busy')).toBe('true')
+  expect(button('보내기')).toHaveProperty('disabled', true)
   expect(fake.held.map((f) => f.name)).toEqual(['b.pdf'])
   const sent = last('agent.send')!
   expect(sent).toMatchObject({ text: '', files: [expect.any(String)] })
@@ -121,33 +123,33 @@ test('한도를 넘는 파일은 붙이지 않고 이유를 보인다', async ()
 test('권한은 기기가 받아들인 뒤에 바뀌고, 전체 허용은 한 번 더 묻는다', async () => {
   const { fake, last, options } = await setup()
   await options('ask')
-  fireEvent.click(button('권한'))
+  fireEvent.click(button(/^권한/))
   await flush()
   fireEvent.click(screen.getByRole('menuitemradio', { name: /전체 허용/ }))
   expect(last('agent.setOption')).toBeUndefined()
   fireEvent.click(button('전체 허용'))
   const m = last('agent.setOption')!
   expect(m).toMatchObject({ key: 'permissionMode', value: 'full-access', sessionId: 's1' })
-  expect(button('권한').textContent).toBe('항상 묻기')
+  expect(button(/^권한/).getAttribute('aria-label')).toBe('권한 항상 묻기')
   await act(async () => fake.emit({ v: 1, type: 'agent.done', reqId: m.reqId! }))
-  expect(button('권한').textContent).toBe('전체 허용')
+  expect(button(/^권한/).getAttribute('aria-label')).toBe('권한 전체 허용')
 })
 
 test('기기가 거절하면 보이는 권한은 그대로다', async () => {
   const { fake, store, last, options } = await setup()
   await options('ask')
-  fireEvent.click(button('권한'))
+  fireEvent.click(button(/^권한/))
   await flush()
   fireEvent.click(screen.getByRole('menuitemradio', { name: /자동 검토/ }))
   const { reqId } = last('agent.setOption')!
   await act(async () => fake.emit({ v: 1, type: 'error', reqId: reqId!, code: 'bad_request', message: '쓸 수 없다' }))
-  expect(button('권한').textContent).toBe('항상 묻기')
+  expect(button(/^권한/).getAttribute('aria-label')).toBe('권한 항상 묻기')
   expect(store.get().notices.map((n) => n.message)).toEqual(['쓸 수 없다'])
 })
 
 test('새 채팅에서 고른 권한을 첫 보내기에 싣는다', async () => {
   const { last, options } = await setup(true)
-  fireEvent.click(button('권한'))
+  fireEvent.click(button(/^권한/))
   await flush()
   await options()
   fireEvent.click(screen.getByRole('menuitemradio', { name: /편집 자동 승인/ }))
@@ -200,9 +202,165 @@ test('조합 중이거나 보조 키가 없으면 보내지 않는다', async ()
   fireEvent.change(box(), { target: { value: '확인' } })
   fireEvent.keyDown(box(), { key: 'Enter' })
   fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true, isComposing: true })
-  fireEvent.keyDown(box(), { key: 'Enter', metaKey: true, shiftKey: true })
+  fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true, shiftKey: true })
   expect(last('agent.send')).toBeUndefined()
-  fireEvent.keyDown(box(), { key: 'Enter', metaKey: true })
+  fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true })
   await flush()
   expect(last('agent.send')).toMatchObject({ text: '확인' })
+})
+
+test('누르는 동안 녹음은 키를 놓으면 끝나며 준비 전에 놓으면 시작하지 않는다', async () => {
+  const { fake } = await setup()
+  fake.speech.setup = async () => ({
+    enabled: true,
+    mode: 'hold',
+    modelId: 'm',
+    models: [{ ...model, state: 'ready' }],
+  })
+  const mic = button('음성 입력')
+  fireEvent.keyDown(mic, { key: ' ' })
+  fireEvent.keyUp(mic, { key: ' ' })
+  await flush()
+  expect(fake.speechCalls).toEqual([])
+  fireEvent.keyDown(mic, { key: ' ' })
+  await flush()
+  await flush()
+  expect(button('음성 입력 끝내기')).toBeTruthy()
+  fireEvent.keyUp(mic, { key: ' ' })
+  await flush()
+  expect(button('음성 입력')).toBeTruthy()
+})
+
+test('개인 사전을 중간 결과와 입력창에 적용하고 기기의 표기를 보호한다', async () => {
+  const { saveVocabulary, vocabulary } = await import('../src/voice/vocabulary.js')
+  const prev = vocabulary('h1')
+  const data = {
+    language: 'ko' as const,
+    removeFillers: true,
+    terms: [
+      { term: 'Pitter', heardAs: '피터' },
+      { term: 'Other', heardAs: 'Orca' },
+    ],
+  }
+  expect(saveVocabulary('h1', prev, data)).toBe(true)
+  try {
+    const { fake } = await setup()
+    fake.speech.setup = async () => ({ enabled: true, modelId: 'm', models: [{ ...model, state: 'ready' }] })
+    fake.speech.manage = async () => ({ terms: [{ term: 'Orca' }] })
+    fake.speech.chunk = async () => ({ text: '음, 피터에서' })
+    fake.speech.finish = async () => ({ text: '음, 피터에서 Orca 설정을 열어 줘.' })
+    fireEvent.click(button('음성 입력'))
+    await flush()
+    await flush()
+    expect(screen.getByText('Pitter에서')).toBeTruthy()
+    fireEvent.click(button('음성 입력 끝내기'))
+    await flush()
+    expect(box().value).toBe('Pitter에서 Orca 설정을 열어 줘.')
+  } finally {
+    saveVocabulary('h1', data, prev)
+  }
+})
+
+test('파일을 붙인 답장은 원문을 인용하며 호스트가 전송을 확인하면 인용을 지운다', async () => {
+  const { fake, last } = await setup()
+  await act(async () =>
+    fake.emit({
+      v: 1,
+      type: 'agent.snapshot',
+      hostId: 'h1',
+      sessionId: 's1',
+      working: false,
+      items: [{ kind: 'user', id: 'u', revision: 1, text: '처음 질문' }],
+    }),
+  )
+  fireEvent.click(button('답장'))
+  pick(new File(['details'], 'notes.txt', { type: 'text/plain' }))
+  fireEvent.change(box(), { target: { value: '추가 질문' } })
+  fireEvent.click(button('보내기'))
+  await flush()
+  const sent = last('agent.send')!
+  expect(sent.text).toBe('> Replying to my earlier message:\n> 처음 질문\n\n추가 질문')
+  expect(document.querySelector('.chat-reply')).toBeTruthy()
+  await act(async () => fake.emit({ v: 1, type: 'agent.done', reqId: sent.reqId! }))
+  expect(document.querySelector('.chat-reply')).toBeNull()
+})
+
+test('첨부에서 문서를 빼고 그림만 세며, 같은 이름의 앞 그림을 지우면 뒤 참조를 다시 매긴다', async () => {
+  const { fake, last } = await setup()
+  const image = () => new File(['x'], '그림.png', { type: 'image/png' })
+  const field = box()
+  fireEvent.change(field, { target: { value: '앞 교체 뒤' } })
+  field.setSelectionRange(2, 4)
+  pick(image(), new File(['doc'], 'a.pdf'), image())
+  expect(screen.getByRole('button', { name: /이미지 #2: 그림.png/ })).toBeTruthy()
+  fireEvent.click(screen.getAllByRole('button', { name: '그림.png 빼기' })[0]!)
+  fireEvent.change(field, { target: { value: '추가 ' + field.value, selectionStart: 3 } })
+  fireEvent.click(button('보내기'))
+  await flush()
+  expect(fake.held.map((f) => f.name)).toEqual(['a.pdf', '그림.png'])
+  expect(last('agent.send')).toMatchObject({ text: '추가 앞 [Image #1] 뒤' })
+})
+
+test('번호 목록을 이어 쓰고 다음 항목을 다시 매겨도 사이의 그림 참조는 유지한다', async () => {
+  const { last } = await setup()
+  const field = box()
+  fireEvent.change(field, { target: { value: '1. 첫 글\n2. 첨부\n3. 다음 글' } })
+  field.setSelectionRange(12, 12)
+  pick(new File(['x'], '그림.png', { type: 'image/png' }))
+  field.setSelectionRange(6, 6)
+  fireEvent.keyDown(field, { key: 'Enter', shiftKey: true })
+  expect(field.selectionStart).toBe(10)
+  fireEvent.click(button('보내기'))
+  await flush()
+  expect(last('agent.send')).toMatchObject({ text: '1. 첫 글\n2. \n3. 첨부 [Image #1]\n4. 다음 글' })
+})
+
+test('첨부를 지워도 직접 쓴 같은 번호와 코드 안의 번호는 보존한다', async () => {
+  await setup()
+  const text = '[Image #1] 및 `[Image #1]` '
+  fireEvent.change(box(), { target: { value: text } })
+  box().setSelectionRange(text.length, text.length)
+  pick(new File(['x'], 'a.png', { type: 'image/png' }))
+  fireEvent.click(button('a.png 빼기'))
+  expect(box().value).toBe(text)
+})
+
+test('그림 참조가 포함된 선택 영역을 잘라내면 일반 텍스트 번호를 복사하고 그림은 남긴다', async () => {
+  await setup()
+  const field = box()
+  fireEvent.change(field, { target: { value: '요청 그림 뒤' } })
+  field.setSelectionRange(3, 5)
+  pick(new File(['x'], 'a.png', { type: 'image/png' }))
+  field.setSelectionRange(3, field.value.indexOf(' 뒤'))
+  const setData = vi.fn()
+  fireEvent.cut(field, { clipboardData: { setData } })
+  expect(setData).toHaveBeenCalledWith('text/plain', '[Image #1]')
+  expect(field.value).toBe('요청  뒤')
+  expect(button('a.png 빼기')).toBeTruthy()
+})
+
+test('@로 팀과 에이전트를 찾아 넣는다', async () => {
+  const { fake, last } = await setup()
+  const base = { color: '#4B76D1', role: '검토', engine: 'codex' as const, instructions: '', createdAt: 1 }
+  const personality = DEFAULT_PERSONALITY
+  act(() =>
+    fake.emit({
+      v: 1,
+      type: 'teams.changed',
+      teams: [],
+      members: [
+        { id: 'a', name: '민수', personality, ...base },
+        { id: 'b', name: '서하', personality, ...base },
+      ],
+    }),
+  )
+  const field = box()
+  fireEvent.change(field, { target: { value: '@민', selectionStart: 2, selectionEnd: 2 } })
+  await flush()
+  const options = screen.getAllByRole('option')
+  expect(options[0]!.textContent).toContain('@민수')
+  expect(options.some((o) => o.textContent?.includes('서하'))).toBe(false)
+  fireEvent.keyDown(field, { key: 'Enter' })
+  expect(field.value).toBe('@민수 ')
+  expect(last('agent.send')).toBeUndefined()
 })

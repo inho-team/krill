@@ -3,7 +3,8 @@ import { decodeDeviceFrame } from '@pitter/protocol'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, expect, test, vi } from 'vitest'
-import { DeviceNotRunning, DeviceService, INPUT_CHECK_MS } from '../src/devices.js'
+import { DeviceNotRunning } from '../src/devices/device-errors.js'
+import { DeviceService, INPUT_CHECK_MS } from '../src/devices/devices.js'
 import { avcc, deviceFakes, fakeJpeg, fakeServeSim, fakeViewer, until } from './device-fakes.js'
 
 const conn = { endpoint: 'ws://fake' } as never
@@ -586,7 +587,7 @@ test('android attach refused maps to android_boot_refused', async () => {
 })
 
 test('android attach timeout is not reported as refusal', async () => {
-  // 실측: krill RPC 한도가 orca 부팅 대기보다 짧아 16초 뒤 android_boot_refused가 떴다. 답이 없으면 거절이 아니다.
+  // 실측: Pitter RPC 한도가 orca 부팅 대기보다 짧아 16초 뒤 android_boot_refused가 떴다. 답이 없으면 거절이 아니다.
   const { f, svc } = service()
   f.state.devices = [{ backend: 'android', id: 'Pixel_9', name: 'Pixel 9', state: 'shutdown' }]
   f.state.attach = async () => {
@@ -1052,4 +1053,22 @@ test('자판에서 친 글자는 누른 자리와 함께 Android로 보낸다', 
   const s = f.scrcpys[0]!
   expect(s.typed).toEqual([['A', 'KeyA', true]])
   expect([s.texts, s.pasted]).toEqual([['가'], ['a']])
+})
+
+test('기기 선택 화면에 iOS 런타임과 사용 가능 여부 및 Android AVD 구분을 전달한다', async () => {
+  const { f, svc } = service()
+  f.state.devices = [
+    {
+      backend: 'ios',
+      id: 'U1',
+      name: 'iPhone 16',
+      state: 'shutdown',
+      os: 'iOS 26.0',
+      unavailable: '',
+    },
+    { backend: 'android', id: 'Pixel_9', name: 'Pixel_9', state: 'shutdown', avd: true },
+  ]
+  const list = await svc.list('h1')
+  expect(list.devices[0]).toMatchObject({ unavailable: '', os: 'iOS 26.0' })
+  expect(list.devices[1]).toMatchObject({ avd: true })
 })

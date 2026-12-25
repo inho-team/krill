@@ -1,11 +1,35 @@
 import { BROWSER_PERMISSIONS, type BrowserAct, type PageAsk } from '@pitter/protocol'
 import { useEffect, useRef, useState } from 'react'
-import { useI18n } from '../i18n/index.js'
+import { useI18n, type Translate } from '../i18n/index.js'
 import { useEscape } from '../theme/useEscape.js'
 import './browser.css'
 
 /** 물음이 뜬 직후의 누름과 Enter는 페이지에 하던 것일 수 있다. 이만큼 지난 뒤에 받는다. */
 const SETTLE_MS = 500
+const input = { autoComplete: 'off', spellCheck: false, autoCapitalize: 'off' } as const
+
+function titleOf(ask: PageAsk, host: string, t: Translate): string {
+  switch (ask.kind) {
+    case 'auth':
+      return t('browser.ask.auth', { host })
+    case 'permission':
+      return t('browser.ask.permission', { host })
+    case 'app':
+      return t('browser.ask.app', { app: ask.app ?? t('browser.ask.appUnknown', { scheme: ask.scheme }) })
+    case 'link':
+      return t('browser.ask.link')
+    case 'account':
+      return t('browser.ask.account', { site: ask.site })
+    default:
+      return t('browser.ask.from', { host })
+  }
+}
+
+function submitOf({ kind }: PageAsk) {
+  if (kind === 'auth') return 'browser.ask.login'
+  if (kind === 'permission') return 'browser.permission.allow'
+  return kind === 'app' || kind === 'link' ? 'browser.ask.appOpen' : 'browser.ask.ok'
+}
 
 /**
  * 페이지가 띄운 창과 로그인·권한 요청. 페이지는 창 위에 따로 그려져 겹칠 수 없으므로 페이지 위쪽에 끼워 보인다.
@@ -41,20 +65,7 @@ export function PageAskBar({ ask, act }: { ask: PageAsk; act(a: BrowserAct): voi
     })
   useEscape(() => answer(ask.kind === 'alert'))
   const host = /^https?:/.test(ask.from) ? (URL.parse(ask.from)?.host ?? ask.from) : t('browser.ask.page')
-  const app = ask.kind === 'app' ? (ask.app ?? t('browser.ask.appUnknown', { scheme: ask.scheme })) : ''
-  const title =
-    ask.kind === 'auth'
-      ? t('browser.ask.auth', { host })
-      : ask.kind === 'permission'
-        ? t('browser.ask.permission', { host })
-        : ask.kind === 'app'
-          ? t('browser.ask.app', { app })
-          : ask.kind === 'link'
-            ? t('browser.ask.link')
-            : ask.kind === 'account'
-              ? t('browser.ask.account', { site: ask.site })
-              : t('browser.ask.from', { host })
-  const input = { autoComplete: 'off', spellCheck: false, autoCapitalize: 'off' } as const
+  const title = titleOf(ask, host, t)
   return (
     <form
       role="group"
@@ -68,65 +79,18 @@ export function PageAskBar({ ask, act }: { ask: PageAsk; act(a: BrowserAct): voi
       }}
     >
       <strong>{title}</strong>
-      {ask.kind === 'auth' ? (
-        <>
-          {ask.retry && <p role="alert">{t('browser.ask.retry')}</p>}
-          <input
-            {...input}
-            ref={first as React.RefObject<HTMLInputElement>}
-            aria-label={t('browser.ask.user')}
-            placeholder={t('browser.ask.user')}
-            value={user}
-            onChange={(e) => setUser(e.target.value)}
-          />
-          <input
-            {...input}
-            type="password"
-            aria-label={t('browser.ask.password')}
-            placeholder={t('browser.ask.password')}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </>
-      ) : ask.kind === 'permission' ? (
-        <ul>
-          {ask.what.map((w) => {
-            const known = BROWSER_PERMISSIONS.find((k) => k === w)
-            return <li key={w}>{known ? t(`browser.ask.permission.${known}`) : w}</li>
-          })}
-        </ul>
-      ) : ask.kind === 'app' ? (
-        <>
-          <p>{t('browser.ask.appFrom', { host })}</p>
-          <label>
-            <input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} />
-            {t('browser.ask.appAlways', { host, scheme: ask.scheme })}
-          </label>
-        </>
-      ) : ask.kind === 'link' ? (
-        <>
-          <p className="mono" style={{ overflowWrap: 'anywhere', maxHeight: 96, overflowY: 'auto' }}>
-            {ask.url}
-          </p>
-          <p>{t('browser.ask.linkWhy')}</p>
-        </>
-      ) : ask.kind === 'account' ? (
-        <>
-          {ask.accounts.map((a, i) => (
-            <button
-              key={i}
-              type="button"
-              ref={i === 0 ? (first as React.RefObject<HTMLButtonElement>) : null}
-              onClick={() => answer(true, false, String(i))}
-            >
-              {a.name}
-              {a.detail && <span style={{ color: 'var(--muted)' }}> {a.detail}</span>}
-            </button>
-          ))}
-        </>
-      ) : (
-        <p>{ask.text}</p>
-      )}
+      <AskBody
+        ask={ask}
+        host={host}
+        first={first}
+        user={user}
+        password={password}
+        always={always}
+        onUser={setUser}
+        onPassword={setPassword}
+        onAlways={setAlways}
+        onAccount={(i) => answer(true, false, String(i))}
+      />
       {ask.kind === 'prompt' && (
         <input
           {...input}
@@ -149,18 +113,96 @@ export function PageAskBar({ ask, act }: { ask: PageAsk; act(a: BrowserAct): voi
             disabled={!ready}
             ref={ask.kind === 'alert' || ask.kind === 'confirm' ? (first as React.RefObject<HTMLButtonElement>) : null}
           >
-            {t(
-              ask.kind === 'auth'
-                ? 'browser.ask.login'
-                : ask.kind === 'permission'
-                  ? 'browser.permission.allow'
-                  : ask.kind === 'app' || ask.kind === 'link'
-                    ? 'browser.ask.appOpen'
-                    : 'browser.ask.ok',
-            )}
+            {t(submitOf(ask))}
           </button>
         )}
       </div>
     </form>
+  )
+}
+
+/** 물음마다 다른 가운데 부분. */
+function AskBody({
+  ask,
+  host,
+  first,
+  user,
+  password,
+  always,
+  onUser,
+  onPassword,
+  onAlways,
+  onAccount,
+}: {
+  ask: PageAsk
+  host: string
+  first: React.RefObject<HTMLElement | null>
+  user: string
+  password: string
+  always: boolean
+  onUser(v: string): void
+  onPassword(v: string): void
+  onAlways(v: boolean): void
+  onAccount(index: number): void
+}) {
+  const { t } = useI18n()
+  return ask.kind === 'auth' ? (
+    <>
+      {ask.retry && <p role="alert">{t('browser.ask.retry')}</p>}
+      <input
+        {...input}
+        ref={first as React.RefObject<HTMLInputElement>}
+        aria-label={t('browser.ask.user')}
+        placeholder={t('browser.ask.user')}
+        value={user}
+        onChange={(e) => onUser(e.target.value)}
+      />
+      <input
+        {...input}
+        type="password"
+        aria-label={t('browser.ask.password')}
+        placeholder={t('browser.ask.password')}
+        value={password}
+        onChange={(e) => onPassword(e.target.value)}
+      />
+    </>
+  ) : ask.kind === 'permission' ? (
+    <ul>
+      {ask.what.map((w) => {
+        const known = BROWSER_PERMISSIONS.find((k) => k === w)
+        return <li key={w}>{known ? t(`browser.ask.permission.${known}`) : w}</li>
+      })}
+    </ul>
+  ) : ask.kind === 'app' ? (
+    <>
+      <p>{t('browser.ask.appFrom', { host })}</p>
+      <label>
+        <input type="checkbox" checked={always} onChange={(e) => onAlways(e.target.checked)} />
+        {t('browser.ask.appAlways', { host, scheme: ask.scheme })}
+      </label>
+    </>
+  ) : ask.kind === 'link' ? (
+    <>
+      <p className="mono" style={{ overflowWrap: 'anywhere', maxHeight: 96, overflowY: 'auto' }}>
+        {ask.url}
+      </p>
+      <p>{t('browser.ask.linkWhy')}</p>
+    </>
+  ) : ask.kind === 'account' ? (
+    <>
+      {ask.accounts.map((a, i) => (
+        <button
+          key={i}
+          type="button"
+          ref={i === 0 ? (first as React.RefObject<HTMLButtonElement>) : null}
+          onClick={() => onAccount(i)}
+        >
+          {a.name}
+          {a.detail && <span style={{ color: 'var(--muted)' }}> {a.detail}</span>}
+        </button>
+      ))}
+    </>
+  ) : (
+    <p>{ask.text}</p>
   )
 }

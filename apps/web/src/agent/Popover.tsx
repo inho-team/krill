@@ -16,7 +16,7 @@ export const popButton: CSSProperties = {
 export function Popover(p: {
   label: string
   role?: 'menu' | 'dialog'
-  width: number
+  width: number | string
   align: 'left' | 'right'
   /** 위쪽 막대의 단추처럼 아래로 열어야 하는 자리. */
   down?: boolean

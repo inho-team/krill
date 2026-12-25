@@ -1,3 +1,5 @@
+import { FileSuggestion } from '../settings/PluginSuggestions.js'
+import { diffEncodingOptions } from '@pitter/protocol'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { canPreview, type FileContent, type GitDiff } from '@pitter/protocol'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -24,16 +26,30 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
   const { client, notify } = store
   const { t } = useI18n()
   const [file, setFile] = useState<FileContent | undefined>()
-  const [diff, setDiff] = useState<GitDiff | undefined>()
+  const [response, setResponse] = useState<{ key: string; diff: GitDiff }>()
   const root = useRef<HTMLDivElement>(null)
   const { hostId, worktreeId, path, diff: source, at } = tab
   const text = useRef<HTMLPreElement>(null)
   const draft = usePitter(store, (s) => s.drafts[tab.id])
   const editing = !!draft
   const {
+    patch,
     loaded,
-    settings: { editorAutoSave, editorAutoSaveDelayMs, markdownDefaultViewMode },
+    settings: {
+      diffFileEncoding,
+      diffGuessFileEncoding,
+      editorWordWrap,
+      editorAutoSave,
+      editorAutoSaveDelayMs,
+      markdownDefaultViewMode,
+    },
   } = usePitterSettings()
+  const encoding = useMemo(
+    () => (source ? diffEncodingOptions(diffFileEncoding, diffGuessFileEncoding) : undefined),
+    [source, diffFileEncoding, diffGuessFileEncoding],
+  )
+  const diffKey = source ? JSON.stringify([hostId, worktreeId, path, source, encoding]) : ''
+  const diff = response?.key === diffKey ? response.diff : undefined
   // 한 번 열린 탭은 기본값이 바뀌어도 보던 화면을 유지한다. 검색 결과는 원문의 줄로 이동한다.
   const [selection, select] = useState(() => ({
     at,
@@ -67,11 +83,14 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
         }
         const d =
           'staged' in source
-            ? await client.git.diff(hostId, worktreeId, path, source.staged)
-            : await client.git.compareDiff(hostId, worktreeId, { ...source, path })
+            ? await client.git.diff(hostId, worktreeId, path, source.staged, encoding)
+            : await client.git.compareDiff(hostId, worktreeId, { ...source, path }, encoding)
         failed = false
         // 같은 내용이면 다시 비교하지 않는다.
-        if (live) setDiff((was) => (JSON.stringify(was) === JSON.stringify(d) ? was : d))
+        if (live)
+          setResponse((was) =>
+            was?.key === diffKey && JSON.stringify(was.diff) === JSON.stringify(d) ? was : { key: diffKey, diff: d },
+          )
       } catch (e) {
         if (live && !failed) notify(e)
         failed = true
@@ -91,10 +110,14 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
       clearInterval(timer)
     }
     // 찾은 줄로 올 때(at)는 찾은 뒤 바뀌었을 수 있어 다시 읽는다.
-  }, [client, hostId, worktreeId, path, source, notify, editing, at])
+  }, [client, hostId, worktreeId, path, source, notify, editing, at, encoding, diffKey])
   useLayoutEffect(() => {
     const el = text.current
-    if (el && at) el.scrollTop = PAD + (at.line - 1) * LINE - el.clientHeight / 3
+    if (el && at) {
+      el.scrollTop = PAD + (at.line - 1) * LINE - el.clientHeight / 3
+      const mark = el.querySelector<HTMLElement>('[data-column]')
+      el.scrollLeft = mark ? Math.max(0, mark.offsetLeft - el.clientWidth / 3) : 0
+    }
   }, [at, file, rich])
 
   const [opening, setOpening] = useState(false)
@@ -214,6 +237,9 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
       )}
       {!draft && file?.locked && !readOnly && note(t(`file.locked.${file.locked}`))}
       {!draft && file?.truncated && note(t('file.truncated'))}
+      {!source && !readOnly && (file || draft) && (
+        <FileSuggestion key={path} host={hostId} path={path} binary={!!file?.binary} />
+      )}
       {file?.binary && note(t('file.binary'))}
       {diff?.kind === 'binary' && note(diff.tooLarge ? t('file.tooLarge') : t('file.binary'))}
       {draft && (
@@ -229,6 +255,9 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
               hostId={hostId}
               worktreeId={worktreeId}
               key={draft.rev}
+              onMarkdown={canSwitch ? () => setMode(rich ? 'source' : 'rich') : undefined}
+              onWrap={() => void patch({ editorWordWrap: !editorWordWrap })}
+              onClipboardError={() => store.notify(new Error(t('settings.clipboardError')))}
               rich={rich}
               path={path}
               text={draft.text}
@@ -264,11 +293,40 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
               }}
             />
           )}
-          {file.content}
+          {at?.column ? <ColumnTarget content={file.content} line={at.line} column={at.column} /> : file.content}
         </pre>
       )}
       {diff?.kind === 'text' && <DiffView original={diff.original} modified={diff.modified} notes={notes} />}
     </div>
+  )
+}
+
+// 열은 1부터 센다. 탭과 한글 너비는 브라우저가 실제 본문에서 계산하도록 둔다.
+function ColumnTarget({ content, line, column }: { content: string; line: number; column: number }) {
+  let start = 0
+  for (let i = 1; i < line; i++) {
+    start = content.indexOf('\n', start) + 1
+    if (!start) return content
+  }
+  const end = content.indexOf('\n', start)
+  const limit = end < 0 ? content.length : end - (content[end - 1] === '\r' ? 1 : 0)
+  const index = Math.min(limit, start + column - 1)
+  return (
+    <>
+      {content.slice(0, index)}
+      <span
+        data-column={column}
+        style={{
+          boxShadow: 'inset 2px 0 var(--accent)',
+          display: 'inline-block',
+          width: 2,
+          marginRight: -2,
+          height: '1em',
+          verticalAlign: 'text-bottom',
+        }}
+      />
+      {content.slice(index)}
+    </>
   )
 }
 

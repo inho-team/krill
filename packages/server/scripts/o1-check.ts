@@ -13,7 +13,7 @@ import {
   prepareScratchWorktree,
 } from '../../orca-client/conformance/scratch.js'
 import { startPitterServer } from '../src/index.js'
-import { realOrcaDeps } from '../src/orca-deps.js'
+import { realOrcaDeps } from '../src/orca/orca-deps.js'
 
 const dataDir = mkdtempSync(join(tmpdir(), 'pitter-o1-'))
 const work = mkdtempSync(join(tmpdir(), 'pitter-o1-body-'))
@@ -49,7 +49,28 @@ const api = async (method: string, path: string, body?: unknown) =>
   }).then((r) => r.json())) as Record<string, unknown>
 
 const mask = (s: string) => s.replaceAll(wt.id, '<시험 워크트리>').replace(/\/Users\/[^/\s"]+/g, '~')
-async function cli(args: string[], stdin = ''): Promise<{ code: number; out: string; err: string; json: () => any }> {
+/** `pitter task … --json`이 내는 작업에서 이 확인이 보는 칸. */
+interface TaskJson {
+  id: string
+  sessionId: string
+  worktreeId: string
+  state: string
+  news?: unknown
+  retryOf?: string
+  retriedBy?: string
+  effort?: string
+  chatClosed?: boolean
+}
+/** 명령마다 이 가운데 하나만 온다(show·start·list). */
+interface CliJson {
+  task: TaskJson
+  started: { task: TaskJson }
+  tasks: TaskJson[]
+}
+async function cli(
+  args: string[],
+  stdin = '',
+): Promise<{ code: number; out: string; err: string; json: () => CliJson }> {
   // 서버가 같은 프로세스에서 돌므로 기다리는 동안 막지 않는다.
   const r = await new Promise<{ status: number; stdout: string; stderr: string }>((resolve) => {
     const child = spawn('pnpm', ['exec', 'tsx', '../cli/src/main.ts', ...args], {
@@ -227,25 +248,13 @@ try {
 
   // 6. 서버를 껐다 켜도 상태가 남는다.
   const before = JSON.stringify(
-    (
-      (await cli(['task', 'list', '--all', '--json'])).json().tasks as {
-        id: string
-        state: string
-        chatClosed?: boolean
-      }[]
-    ).map((t) => [t.id, t.state, t.chatClosed]),
+    (await cli(['task', 'list', '--all', '--json'])).json().tasks.map((t) => [t.id, t.state, t.chatClosed]),
   )
   await server.close()
   server = await startPitterServer(serverOpts)
   await sleep(4000)
   const after = JSON.stringify(
-    (
-      (await cli(['task', 'list', '--all', '--json'])).json().tasks as {
-        id: string
-        state: string
-        chatClosed?: boolean
-      }[]
-    ).map((t) => [t.id, t.state, t.chatClosed]),
+    (await cli(['task', 'list', '--all', '--json'])).json().tasks.map((t) => [t.id, t.state, t.chatClosed]),
   )
   check('껐다 켠 뒤에도 상태가 같다', after === before && after.includes('retried') && after.includes('true'))
   await cli(['task', 'list', '--all'])

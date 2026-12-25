@@ -9,10 +9,13 @@ export type IconName =
   | 'branch'
   | 'computer'
   | 'ticket'
+  | 'flow'
+  | 'calendar'
   | 'back'
   | 'next'
   | 'settings'
   | 'folder'
+  | 'browser'
   | 'file'
   | 'picture'
   | 'play'
@@ -29,6 +32,9 @@ const PATHS: Record<IconName, string[]> = {
   branch: ['M6 4v14h12', 'M6 9h12'],
   computer: ['M12 16v4', 'M8 20h8'],
   ticket: ['M8.500 12l2.500 2.500 4.500-5'],
+  flow: ['M10 6.500h4a3 3 0 0 1 3 3V14', 'M7 10v4'],
+  calendar: ['M4 10h16', 'M8 3v4', 'M16 3v4'],
+  browser: ['M3 9h18', 'M6 7h.01', 'M9 7h.01'],
   back: ['M15 5l-7 7 7 7'],
   next: ['M9 5l7 7-7 7'],
   settings: ['M4 8h10', 'M18 8h2', 'M4 16h2', 'M10 16h10'],
@@ -50,8 +56,18 @@ export function Icon({ name, color, size = SIZES['size.icon'] }: { name: IconNam
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8}>
       {name === 'bots' && <Rect x={4} y={8} width={16} height={11} rx={2} />}
       {name === 'computer' && <Rect x={3} y={4} width={18} height={12} rx={1.5} />}
+      {name === 'flow' && (
+        <>
+          <Rect x={4} y={3} width={6} height={7} rx={1.5} />
+          <Rect x={4} y={14} width={6} height={7} rx={1.5} />
+          <Rect x={14} y={14} width={6} height={7} rx={1.5} />
+        </>
+      )}
+      {name === 'calendar' && <Rect x={4} y={5} width={16} height={15} rx={2} />}
       {name === 'ticket' && <Rect x={4} y={4} width={16} height={16} rx={2} />}
-      {(name === 'picture' || name === 'play') && <Rect x={3} y={5} width={18} height={14} rx={2} />}
+      {(name === 'picture' || name === 'play' || name === 'browser') && (
+        <Rect x={3} y={5} width={18} height={14} rx={2} />
+      )}
       {name === 'picture' && <Circle cx={8.5} cy={9.5} r={1.5} />}
       {name === 'search' && <Circle cx={10.5} cy={10.5} r={6.5} />}
       {name === 'settings' && <Circle cx={16} cy={8} r={2} />}

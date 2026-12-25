@@ -1,8 +1,9 @@
+import { CreateRows } from '../settings/MenuEditor.js'
 import type { AgentSummary } from '@pitter/protocol'
 import type { ReactNode } from 'react'
-import { ENGINES, EngineMark } from '../agent/EngineMark.js'
+import { engineOf, EngineMark } from '../agent/EngineMark.js'
 import { useI18n } from '../i18n/index.js'
-import { MENU_AGENTS } from '../terminal/NewTabMenu.js'
+import { menuAgents } from '../terminal/NewTabMenu.js'
 import { GlobeIcon, MonitorIcon, PhoneIcon, TerminalIcon } from '../theme/icons.js'
 
 type Props = {
@@ -12,6 +13,7 @@ type Props = {
   onStartAgent(agent: string): void
   onAttach(s: AgentSummary): void
   /** 있으면 새 시뮬레이터 항목을 보인다. */
+  chooseSimulator?: (() => void) | undefined
   onSimulator?(): void
   /** 화면을 볼 수 있는 기기. 기기마다 한 줄씩 보인다. */
   screens?: { hostId: string; name: string }[]
@@ -26,34 +28,60 @@ export function NewTabSheet({
   onTerminal,
   onStartAgent,
   onAttach,
+  chooseSimulator,
   onSimulator,
   screens = [],
   onScreen,
   onClose,
 }: Props) {
   const { t } = useI18n()
-  const agents = MENU_AGENTS.filter((a) => available.includes(a))
+  const agents = menuAgents(available)
   return (
     <Sheet title={t('mobile.newTab')} onClose={onClose}>
       <Group label={t('menu.openNew')} />
-      <SheetItem icon={<TerminalIcon size={17} />} label={t('menu.terminal')} onClick={onTerminal} />
-      <SheetItem icon={<GlobeIcon size={17} />} label={t('menu.browser')} hint={t('browser.desktopOnly')} />
-      {onSimulator && <SheetItem icon={<PhoneIcon size={17} />} label={t('menu.simulator')} onClick={onSimulator} />}
-      {screens.map((s) => (
-        <SheetItem
-          key={s.hostId}
-          icon={<MonitorIcon size={17} />}
-          label={t('menu.screen', { name: s.name })}
-          {...(onScreen ? { onClick: () => onScreen(s.hostId) } : {})}
-        />
-      ))}
+      <CreateRows
+        rows={{
+          terminal: <SheetItem icon={<TerminalIcon size={17} />} label={t('menu.terminal')} onClick={onTerminal} />,
+          browser: (
+            <SheetItem icon={<GlobeIcon size={17} />} label={t('menu.browser')} hint={t('browser.desktopOnly')} />
+          ),
+          'mobile-emulator': (
+            <>
+              {onSimulator && (
+                <SheetItem icon={<PhoneIcon size={17} />} label={t('menu.simulator')} onClick={onSimulator} />
+              )}
+              {chooseSimulator && (
+                <SheetItem
+                  icon={<PhoneIcon size={17} />}
+                  label={t('settings.emulatorOther')}
+                  onClick={chooseSimulator}
+                />
+              )}
+            </>
+          ),
+          screens: (
+            <>
+              {screens.map((s) => (
+                <SheetItem
+                  key={s.hostId}
+                  icon={<MonitorIcon size={17} />}
+                  label={t('menu.screen', { name: s.name })}
+                  {...(onScreen ? { onClick: () => onScreen(s.hostId) } : {})}
+                />
+              ))}
+            </>
+          ),
+          scenes: null,
+          logs: null,
+        }}
+      />
       <Group label={t('menu.startAgent')} />
       {agents.length === 0 && <Empty>{t('menu.noAgents')}</Empty>}
       {agents.map((a) => (
         <SheetItem
           key={a}
           icon={<EngineMark agent={a} size={20} />}
-          label={ENGINES[a]!.name}
+          label={engineOf(a).name}
           onClick={() => onStartAgent(a)}
         />
       ))}

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { CliDevices } from '../src/cli-devices.js'
+import { CliDevices } from '../src/cli/cli-devices.js'
 import { rig } from './cli-fixture.js'
 
 const make = async () => {

@@ -71,9 +71,13 @@ test('start agent opens an agent tab on the selected worktree', async () => {
   expect(names).toEqual(
     expect.arrayContaining([expect.stringContaining('Claude Code'), expect.stringContaining('Codex')]),
   )
-  expect(names.some((n) => n?.includes('opencode'))).toBe(false)
+  expect(names.some((n) => n?.includes('Gemini'))).toBe(false)
   fireEvent.click(screen.getByRole('menuitem', { name: /Codex/ }))
   expect(store.get().tabs[0]).toMatchObject({ kind: 'agent', agent: 'codex', worktreeId: 'wt-tabs' })
+  expect(screen.queryByRole('menu')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'New tab' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: /opencode/i }))
+  expect(store.get().tabs[1]).toMatchObject({ kind: 'agent', agent: 'opencode', worktreeId: 'wt-tabs' })
   expect(screen.queryByRole('menu')).toBeNull()
 })
 

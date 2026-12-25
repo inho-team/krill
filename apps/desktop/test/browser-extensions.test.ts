@@ -95,7 +95,14 @@ async function start() {
   win = await app.firstWindow()
   await win.waitForSelector('.titlebar-left', { timeout: 30_000 })
 }
-const act = <T>(a: ExtensionAct) => win.evaluate((x) => (window as any).pitter.extensions.act(x), a) as Promise<T>
+const act = <T>(a: ExtensionAct) =>
+  win.evaluate(
+    (x) =>
+      (
+        window as unknown as { pitter: { extensions: { act(a: ExtensionAct): Promise<unknown> } } }
+      ).pitter.extensions.act(x),
+    a,
+  ) as Promise<T>
 const pages = () => app.evaluate(() => globalThis.pitterBrowser.snapshot().pages)
 async function open(address: string) {
   const tab = await app.evaluate((_e, u) => globalThis.pitterBrowser.openMine(u).id, address)

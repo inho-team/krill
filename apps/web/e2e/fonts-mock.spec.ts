@@ -35,7 +35,7 @@ test('글꼴 저장 범위, 실시간 미리보기, 재접속, 영역별 복원�
     .getByRole('region', { name: 'Terminal', exact: true })
     .getByRole('button', { name: 'Reset group' })
     .click()
-  await expect(select('Terminal font size')).toHaveValue('13')
+  await expect(select('Terminal font size')).toHaveValue('14')
   await expect(select('Font size')).toHaveValue('18')
   await dialog.getByRole('button', { name: 'Reset all fonts' }).click()
   await expect(select('Font size')).toHaveValue('12.5')

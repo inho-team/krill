@@ -1,16 +1,15 @@
-import { McpAgent, type ToolChange, type ToolData, type ToolPage } from '@pitter/protocol'
+import type { ReviewPlugin } from './plugin-suggestions.js'
+import { McpActions } from './McpActions.js'
+import { McpCatalogPanel } from './McpCatalogPanel.js'
+import { McpManager, type McpMode } from './McpManager.js'
+import { PluginPanel } from './PluginPanel.js'
+import { AutomationPanel } from './AutomationPanel.js'
+import { SshPanel } from './SshPanel.js'
+import { type ToolChange, type ToolData, type ToolPage } from '@pitter/protocol'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 
-function scheduleTime(timestamp: number, timeZone: string, lang: string) {
-  const date = new Date(timestamp)
-  try {
-    return date.toLocaleString(lang, { timeZone }) + ' (' + timeZone + ')'
-  } catch {
-    return date.toLocaleString(lang, { timeZone: 'UTC' }) + ' (UTC)'
-  }
-}
 const statusKo: Record<string, string> = {
   'signed-in': '로그인됨',
   'signed-out': '로그아웃됨',
@@ -32,9 +31,21 @@ const statusKo: Record<string, string> = {
   command: '명령',
   http: 'HTTP',
 }
-export function DeviceTools({ client, id, page }: { client: PitterClient['settings']; id: string; page: ToolPage }) {
+export function DeviceTools({
+  pluginReview,
+  client,
+  id,
+  page,
+  localHost,
+}: {
+  pluginReview?: ReviewPlugin | undefined
+  localHost?: boolean
+  client: PitterClient['settings']
+  id: string
+  page: ToolPage
+}) {
   const { t, lang } = useI18n()
-  const local = (v: string) => (lang === 'ko' && Object.hasOwn(statusKo, v) ? statusKo[v] : v)
+  const local = (v: string) => (lang === 'ko' && Object.hasOwn(statusKo, v) ? (statusKo[v] ?? v) : v)
   const [data, set] = useState<ToolData>()
   const [busy, wait] = useState(false)
   const [error, fail] = useState(false)
@@ -42,6 +53,8 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
   const [label, name] = useState('')
   const [query, search] = useState('')
   const [limit, more] = useState(30)
+  const [catalogOpen, showCatalog] = useState(false)
+  const [manager, manage] = useState<McpMode>()
   const [pending, ask] = useState<{ id: string; action: string; edit: ToolChange }>()
   useEffect(() => {
     let live = true
@@ -95,6 +108,79 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
       </div>
     )
   if (!data) return <p role="status">{t('settings.toolWait')}</p>
+  if (data.page === 'mcp' && catalogOpen)
+    return (
+      <McpCatalogPanel
+        page={data}
+        client={client}
+        id={id}
+        close={(next, focus, custom) => {
+          showCatalog(false)
+          if (next) set(next)
+          if (custom) manage({ op: 'add' })
+          if (focus) {
+            search(focus.name)
+            more(30)
+            if (next && focus.signIn?.state === 'signed-out' && !focus.keyMissing && !focus.plugin)
+              manage({ op: 'login', item: focus })
+          }
+        }}
+      />
+    )
+  if (data.page === 'mcp' && manager)
+    return (
+      <McpManager
+        localHost={!!localHost}
+        mode={manager}
+        page={data}
+        close={(next) => {
+          if (next) {
+            set(next)
+            search('')
+            more(30)
+          }
+          manage(undefined)
+        }}
+        submit={async (action) => {
+          const next = await client.changeTool(id, { kind: 'mcpManage', action })
+          if (next.page !== 'mcp') throw new Error('page')
+          return next
+        }}
+      />
+    )
+  if (data.page === 'automations')
+    return (
+      <AutomationPanel
+        page={data}
+        busy={busy}
+        refresh={refresh}
+        submit={async (edit) => {
+          wait(true)
+          try {
+            const next = await client.changeTool(id, edit)
+            if (next.page !== 'automations') throw new Error('page')
+            if (!next.invalidRule) set(next)
+            return next
+          } finally {
+            wait(false)
+          }
+        }}
+      />
+    )
+  if (data.page === 'plugins')
+    return (
+      <PluginPanel
+        host={id}
+        suggested={pluginReview}
+        page={data}
+        save={save}
+        busy={busy}
+        refresh={refresh}
+        local={local}
+        close={() => set({ ...data, review: undefined, logs: undefined })}
+      />
+    )
+  if (data.page === 'ssh') return <SshPanel page={data} save={save} refresh={refresh} busy={busy} />
   const displayName = (i: { id: string; name: string }) =>
     data.page === 'permissions' && i.id === 'accessibility'
       ? t('settings.accessibility')
@@ -144,21 +230,45 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
       </button>
     )
   }
-  const toggle = (enabled: boolean) => t(enabled ? 'settings.toolDisable' : 'settings.toolEnable')
-  return (
-    <section className="quick-editor">
+  const instructions = () => (
+    <>
       {data.page === 'providers' && <p>{t('settings.providerInfo')}</p>}
       {data.page === 'account' && (
         <p>
           {local(data.state)} · {t('settings.toolStorage')} · {local(data.storage)}
         </p>
       )}
-      {data.page === 'plugins' && <p>{t('settings.toolConsent')}</p>}
-      {data.page === 'mcp' && <p>{t('settings.toolFiles')}</p>}
+
+      {data.page === 'mcp' && (
+        <>
+          <p>{t('settings.toolFiles')}</p>
+          <div className="cleanup-actions">
+            <button disabled={busy || !!pending} onClick={() => manage({ op: 'add' })}>
+              {t('settings.mcpAdd')}
+            </button>
+            <button disabled={busy || !!pending} onClick={() => showCatalog(true)}>
+              {t('settings.mcpCatalog')}
+            </button>
+            <button disabled={busy || !!pending} onClick={() => manage({ op: 'discover' })}>
+              {t('settings.mcpDiscover')}
+            </button>
+            <button disabled={busy || !!pending} onClick={() => manage({ op: 'sessions' })}>
+              {t('settings.mcpSessions')}
+            </button>
+            <button disabled={busy || !!pending} onClick={() => manage({ op: 'files' })}>
+              {t('settings.mcpFiles')}
+            </button>
+          </div>
+        </>
+      )}
       {data.page === 'links' && <p>{t('settings.linkScope')}</p>}
       {data.page === 'permissions' && <p>{t('settings.permissionInfo')}</p>}
       {data.page === 'emulator' && <p>{t('settings.emulatorInfo')}</p>}
       {data.page === 'integrations' && <p>{t('settings.servicesInfo')}</p>}
+    </>
+  )
+  const profileForm = () => (
+    <>
       {data.page === 'profiles' && (
         <>
           <p>{t('settings.toolManaged')}</p>
@@ -181,6 +291,119 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
           </form>
         </>
       )}
+    </>
+  )
+  const serviceRows = () => (
+    <>
+      {(data.page === 'permissions' || data.page === 'emulator') &&
+        data.items.map((i) =>
+          row({ ...i, name: displayName(i) }, null, <small>{t(`settings.check.${i.state}`)}</small>),
+        )}
+      {data.page === 'providers' &&
+        data.items.map((i) =>
+          row(
+            i,
+            [
+              { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', devin: 'Devin' }[i.provider],
+              i.active ? t('settings.providerActive') : '',
+              i.paused ? t('settings.providerPaused') : '',
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            <>
+              {i.up &&
+                button(
+                  { kind: 'moveProvider', id: i.id, version: i.version, direction: 'up' },
+                  t('settings.providerUp'),
+                )}
+              {i.down &&
+                button(
+                  { kind: 'moveProvider', id: i.id, version: i.version, direction: 'down' },
+                  t('settings.providerDown'),
+                )}
+              {i.canPause
+                ? button(
+                    { kind: 'pauseProvider', id: i.id, version: i.version, paused: !i.paused },
+                    t(i.paused ? 'settings.providerResume' : 'settings.providerPause'),
+                  )
+                : locked}
+            </>,
+          ),
+        )}
+      {data.page === 'links' &&
+        data.items.map((i) =>
+          row(
+            i,
+            new Date(i.createdAt).toLocaleDateString(lang),
+            button({ kind: 'stopLink', id: i.id, createdAt: i.createdAt }, t('settings.stopLink')),
+          ),
+        )}
+      {data.page === 'integrations' &&
+        data.items.map((i) =>
+          row(
+            i,
+            t(`settings.check.${i.state}`),
+            i.choices.length > 0 && (
+              <select
+                aria-label={i.name}
+                disabled={busy || !!pending || i.state !== 'configured'}
+                value={i.selected ?? ''}
+                onChange={(e) => {
+                  const choice = i.choices.find((c) => c.id === e.target.value)
+                  if (choice && (i.id === 'linear' || i.id === 'jira'))
+                    ask({
+                      id: i.id,
+                      action: choice.name,
+                      edit: { kind: 'selectService', service: i.id, id: choice.id },
+                    })
+                }}
+              >
+                {!i.choices.some((c) => c.id === i.selected) && (
+                  <option disabled value={i.selected ?? ''}>
+                    {i.selected === 'all' ? t('settings.quickAll') : t('settings.chooseService')}
+                  </option>
+                )}
+                {i.choices.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            ),
+          ),
+        )}
+    </>
+  )
+  const accountRows = () => (
+    <>
+      {data.page === 'profiles' &&
+        data.items.map((i) =>
+          row(
+            i,
+            local(i.scope),
+            i.scope === 'isolated' && !i.managed
+              ? button({ kind: 'remove', id: i.id, label: i.name }, t('settings.quickDelete'))
+              : locked,
+          ),
+        )}
+      {data.page === 'account' &&
+        data.items.map((i) =>
+          row(
+            i,
+            null,
+            i.id === data.current
+              ? t('settings.toolSelected')
+              : data.state === 'signed-in'
+                ? button({ kind: 'organization', id: i.id }, t('settings.organization'))
+                : locked,
+          ),
+        )}
+    </>
+  )
+  return (
+    <section className="quick-editor">
+      {instructions()}
+      {profileForm()}
       <div className="cleanup-actions">
         <input
           type="search"
@@ -199,246 +422,36 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
         </small>
         {refresh}
       </div>
-      {!filtered.length && <p>{t(data.items.length ? 'settings.quickNone' : 'settings.toolEmpty')}</p>}
+      {!filtered.length && (
+        <p>
+          {t(
+            data.items.length
+              ? data.page === 'mcp'
+                ? 'settings.mcpNoResults'
+                : 'settings.quickNone'
+              : 'settings.toolEmpty',
+          )}
+        </p>
+      )}
       <div className="prefs-list">
-        {(data.page === 'permissions' || data.page === 'emulator') &&
-          data.items.map((i) =>
-            row({ ...i, name: displayName(i) }, null, <small>{t(`settings.check.${i.state}`)}</small>),
-          )}
-        {data.page === 'providers' &&
-          data.items.map((i) =>
-            row(
-              i,
-              [
-                { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', devin: 'Devin' }[i.provider],
-                i.active ? t('settings.providerActive') : '',
-                i.paused ? t('settings.providerPaused') : '',
-              ]
-                .filter(Boolean)
-                .join(' · '),
-              <>
-                {i.up &&
-                  button(
-                    { kind: 'moveProvider', id: i.id, version: i.version, direction: 'up' },
-                    t('settings.providerUp'),
-                  )}
-                {i.down &&
-                  button(
-                    { kind: 'moveProvider', id: i.id, version: i.version, direction: 'down' },
-                    t('settings.providerDown'),
-                  )}
-                {i.canPause
-                  ? button(
-                      { kind: 'pauseProvider', id: i.id, version: i.version, paused: !i.paused },
-                      t(i.paused ? 'settings.providerResume' : 'settings.providerPause'),
-                    )
-                  : locked}
-              </>,
-            ),
-          )}
-        {data.page === 'links' &&
-          data.items.map((i) =>
-            row(
-              i,
-              new Date(i.createdAt).toLocaleDateString(lang),
-              button({ kind: 'stopLink', id: i.id, createdAt: i.createdAt }, t('settings.stopLink')),
-            ),
-          )}
-        {data.page === 'integrations' &&
-          data.items.map((i) =>
-            row(
-              i,
-              t(`settings.check.${i.state}`),
-              i.choices.length > 0 && (
-                <select
-                  aria-label={i.name}
-                  disabled={busy || !!pending || i.state !== 'configured'}
-                  value={i.selected ?? ''}
-                  onChange={(e) => {
-                    const choice = i.choices.find((c) => c.id === e.target.value)
-                    if (choice && (i.id === 'linear' || i.id === 'jira'))
-                      ask({
-                        id: i.id,
-                        action: choice.name,
-                        edit: { kind: 'selectService', service: i.id, id: choice.id },
-                      })
-                  }}
-                >
-                  {!i.choices.some((c) => c.id === i.selected) && (
-                    <option disabled value={i.selected ?? ''}>
-                      {i.selected === 'all' ? t('settings.quickAll') : t('settings.chooseService')}
-                    </option>
-                  )}
-                  {i.choices.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              ),
-            ),
-          )}
-        {data.page === 'profiles' &&
-          data.items.map((i) =>
-            row(
-              i,
-              local(i.scope),
-              i.scope === 'isolated' && !i.managed
-                ? button({ kind: 'remove', id: i.id, label: i.name }, t('settings.quickDelete'))
-                : locked,
-            ),
-          )}
-        {data.page === 'plugins' &&
-          data.items.map((i) =>
-            row(
-              i,
-              [i.publisher, i.version, local(i.status)].join(' · '),
-              i.locked
-                ? locked
-                : button(
-                    { kind: 'plugin', id: i.id, version: i.version, enabled: i.status === 'disabled' },
-                    toggle(i.status !== 'disabled'),
-                  ),
-            ),
-          )}
-        {data.page === 'ssh' &&
-          data.items.map((i) =>
-            row(
-              i,
-              null,
-              i.connected
-                ? t('settings.toolConnected')
-                : button({ kind: 'connect', id: i.id, generation: i.generation }, t('settings.toolConnect')),
-            ),
-          )}
-        {data.page === 'account' &&
-          data.items.map((i) =>
-            row(
-              i,
-              null,
-              i.id === data.current
-                ? t('settings.toolSelected')
-                : data.state === 'signed-in'
-                  ? button({ kind: 'organization', id: i.id }, t('settings.organization'))
-                  : locked,
-            ),
-          )}
-        {data.page === 'automations' &&
-          data.items.map((i) =>
-            row(
-              i,
-              <>
-                {i.agentId} · {t(i.enabled ? 'settings.toolActive' : 'settings.toolInactive')}
-                {i.enabled && i.nextRunAt != null && (
-                  <>
-                    {' '}
-                    · {t('settings.toolNext')} {scheduleTime(i.nextRunAt, i.timezone, lang)}
-                  </>
-                )}
-              </>,
-              i.locked
-                ? locked
-                : button(
-                    { kind: 'schedule', id: i.id, updatedAt: i.updatedAt, enabled: !i.enabled },
-                    t(i.enabled ? 'settings.toolPause' : 'settings.toolResume'),
-                  ),
-            ),
-          )}
+        {serviceRows()}
+        {accountRows()}
         {data.page === 'mcp' &&
           data.items.map((i) =>
             row(
               i,
-              local(i.transport),
-              i.locked ? (
-                locked
-              ) : (
-                <div className="tool-agents">
-                  {McpAgent.options.map((agent) => (
-                    <label key={agent}>
-                      <input
-                        type="checkbox"
-                        disabled={!data.allowed.includes(agent) || busy || !!pending}
-                        checked={!i.agentsOff.includes(agent) && data.allowed.includes(agent)}
-                        onChange={(e) =>
-                          ask({
-                            id: i.id,
-                            action: agent + ' · ' + toggle(!e.target.checked),
-                            edit: { kind: 'agent', id: i.id, agent, enabled: e.target.checked },
-                          })
-                        }
-                      />
-                      {agent}
-                    </label>
-                  ))}
-                  {i.transport === 'command' && (
-                    <label>
-                      <input
-                        type="checkbox"
-                        disabled={busy || !!pending}
-                        checked={i.sharedProcess}
-                        onChange={(e) =>
-                          ask({
-                            id: i.id,
-                            action: t('settings.sharedProcess') + ' · ' + toggle(i.sharedProcess),
-                            edit: { kind: 'shared', id: i.id, enabled: e.target.checked },
-                          })
-                        }
-                      />
-                      {t('settings.sharedProcess')}
-                    </label>
-                  )}
-                  <div className="mcp-projects">
-                    {i.scope ? (
-                      <details>
-                        <summary>
-                          {t('settings.mcpWorkspaces')} · {i.scope.projects.filter((p) => p.enabled).length} /{' '}
-                          {i.scope.projects.length}
-                        </summary>
-                        <label>
-                          <span>
-                            {t('settings.mcpLater')}
-                            <small>{t('settings.mcpKeep')}</small>
-                          </span>
-                          <input
-                            type="checkbox"
-                            disabled={busy || !!pending}
-                            aria-label={t('settings.mcpLater')}
-                            checked={i.scope.later}
-                            onChange={(e) =>
-                              ask({
-                                id: i.id,
-                                action: t('settings.mcpLater') + ' · ' + toggle(!e.target.checked),
-                                edit: { kind: 'workspace', id: i.id, target: null, enabled: e.target.checked },
-                              })
-                            }
-                          />
-                        </label>
-                        <div className="mcp-catalog">
-                          {i.scope.projects.map((p) => (
-                            <label key={p.id}>
-                              <span>{p.name}</span>
-                              <input
-                                type="checkbox"
-                                checked={p.enabled}
-                                disabled={busy || !!pending}
-                                onChange={(e) =>
-                                  ask({
-                                    id: i.id,
-                                    action: p.name + ' · ' + toggle(!e.target.checked),
-                                    edit: { kind: 'workspace', id: i.id, target: p.id, enabled: e.target.checked },
-                                  })
-                                }
-                              />
-                            </label>
-                          ))}
-                        </div>
-                      </details>
-                    ) : (
-                      <small>{t('settings.mcpMissing')}</small>
-                    )}
-                  </div>
-                </div>
-              ),
+              [
+                local(i.transport),
+                i.keyMissing
+                  ? t('settings.mcpKeyMissing')
+                  : i.signIn?.state === 'lost'
+                    ? t('settings.mcpLost')
+                    : i.signIn && local(i.signIn.state),
+                i.signIn?.limited && t('settings.mcpLimited'),
+              ]
+                .filter(Boolean)
+                .join(' · '),
+              <McpActions data={data} i={i} manage={manage} disabled={busy || !!pending} ask={ask} />,
             ),
           )}
       </div>

@@ -13,6 +13,8 @@ export type OrcaEmuDevice = {
   state: 'booted' | 'booting' | 'shutdown' | string
   /** OS 이름과 버전. */
   os?: string
+  /** 이름이 AVD 이름인 에뮬레이터. */
+  avd?: true
   /** adb로 연결한 실제 휴대폰. */
   physical?: true
   lastUsedAt?: string
@@ -101,10 +103,15 @@ export function parseDevices(raw: unknown): OrcaEmuDevice[] {
     name: d.name,
     state: d.state,
     ...osOf(d),
-    ...(d.backend === 'android' && d.detail === 'device' ? { physical: true as const } : {}),
+    ...(d.backend === 'android' ? kindOf(d.detail) : {}),
     ...(d.lastUsedAt ? { lastUsedAt: d.lastUsedAt } : {}),
     ...(d.isAvailable === false ? { unavailable: d.availabilityError ?? '' } : {}),
   }))
+}
+
+const kindOf = (detail: string | undefined): Pick<OrcaEmuDevice, 'avd' | 'physical'> => {
+  if (detail === 'device') return { physical: true }
+  return detail === 'avd' || detail === 'emulator' ? { avd: true } : {}
 }
 
 function osOf(d: z.infer<typeof DeviceShape>): { os?: string } {

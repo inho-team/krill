@@ -1,5 +1,6 @@
 import type { DeviceListResponse, EmulatorDeviceSummary } from '@pitter/protocol'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { useDeviceOpening } from './opening.js'
 import { usePitter, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { DialogFrame, ghostBtn, input } from '../team/DialogFrame.js'
@@ -11,36 +12,23 @@ const STUDIO_URL = 'https://developer.android.com/studio'
 /** 기기가 이보다 많을 때만 검색 칸을 보인다. */
 const SEARCH_FROM = 6
 
-type Loaded = { hostId: string; list?: DeviceListResponse; error?: string }
-
 /**
  * 기기 고르기(+ 메뉴 → New simulator). Pitter를 켠 컴퓨터의 시뮬레이터·에뮬레이터만
  * 플랫폼별로 켜짐/꺼짐과 함께 보인다. 고르면 기기 탭을 열고 닫힌다.
  */
-export function DevicePicker({ store, onClose }: { store: PitterStore; onClose(): void }) {
+export function DevicePicker({
+  store,
+  onClose,
+  manual = false,
+}: {
+  manual?: boolean
+  store: PitterStore
+  onClose(): void
+}) {
   const { t } = useI18n()
   const hostId = usePitter(store, (s) => s.hosts.find((h) => h.isLocal && h.state === 'connected')?.id)
-  const [result, setLoaded] = useState<Loaded>()
   const [query, setQuery] = useState('')
-  const loaded = result?.hostId === hostId ? result : undefined
-
-  useEffect(() => {
-    if (!hostId) return
-    let live = true
-    store.client.devices.list(hostId).then(
-      (list) => live && setLoaded({ hostId, list }),
-      (e: unknown) => live && setLoaded({ hostId, error: e instanceof Error ? e.message : String(e) }),
-    )
-    return () => {
-      live = false
-    }
-  }, [store, hostId])
-
-  const pick = (d: EmulatorDeviceSummary) => {
-    if (!hostId) return
-    void store.openDevice(hostId, d)
-    onClose()
-  }
+  const { loaded, pick } = useDeviceOpening(store, hostId, manual, onClose)
 
   return (
     <DialogFrame
@@ -58,6 +46,7 @@ export function DevicePicker({ store, onClose }: { store: PitterStore; onClose()
         {!hostId && <Muted>{t('device.pick.noHosts')}</Muted>}
         {hostId && !loaded && <Muted>{t('device.pick.loading')}</Muted>}
         {loaded?.error && <Muted>{loaded.error}</Muted>}
+        {loaded?.missing && <Muted>{t('settings.emulatorMissing')}</Muted>}
         {loaded?.list && (
           <>
             {loaded.list.devices.length > SEARCH_FROM && (

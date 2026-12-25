@@ -1,0 +1,128 @@
+.kr .scene-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  outline: none;
+}
+.kr .scene-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.kr .scene-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  z-index: 0;
+}
+.kr .scene-frame[data-front='true'] {
+  z-index: 1;
+}
+.kr .scene-note {
+  position: relative;
+  z-index: 2;
+  margin: 0;
+  padding: 24px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+.kr .scene-stage .scene-note {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+}
+.kr .scene-bar,
+.kr .scene-problem {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 12px;
+  color: var(--text3);
+}
+.kr .scene-problem code {
+  flex: 1;
+  min-width: 120px;
+  overflow-wrap: anywhere;
+  color: #f2685e;
+  user-select: text;
+}
+.kr .scene-bar button,
+.kr .scene-bar select,
+.kr .scene-problem button,
+.kr .scene-list li > button:not(.scene-open) {
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 1px solid var(--line3);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.kr .scene-bar button:disabled {
+  opacity: 0.5;
+}
+.kr .scene-fps {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.kr .scene-list {
+  overflow-y: auto;
+}
+.kr .scene-list h2 {
+  margin: 0;
+  padding: 20px 20px 10px;
+  font-size: 15px;
+}
+.kr .scene-list ul {
+  margin: 0;
+  padding: 0 12px 20px;
+  list-style: none;
+}
+.kr .scene-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.kr .scene-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 8px;
+  text-align: left;
+  color: var(--text);
+}
+.kr .scene-open strong {
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.kr .scene-open span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.kr .scene-list li > button.scene-danger:not(.scene-open) {
+  border-color: #f2685e;
+  color: #f2685e;
+}

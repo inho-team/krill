@@ -1,15 +1,31 @@
-import { ContextMenu } from './chrome/ContextMenu.js'
-import { quickMoveKey, useBindings, chord, actions, displayKeys } from './settings/bindings.js'
+import { ReviewContext, type ReviewPlugin } from './settings/plugin-suggestions.js'
+import { usePrimarySelection } from './settings/primary-selection.js'
+import { preferred } from './device/opening.js'
+import { RecentTabs } from './chrome/RecentTabs.js'
+import { paneHint } from './terminal/pane-shortcuts.js'
 import { useRooms } from './chrome/rooms.js'
 import { RoomView, RoomDialog } from './chrome/RoomView.js'
 import { Channels, Sender, ThreadFeed } from './chrome/Channels.js'
 import { usePendingTools } from './chrome/BotTools.js'
 import { BranchIcon, TerminalIcon, FileIcon } from './theme/icons.js'
+import {
+  scopeOf,
+  quickMoveKey,
+  useBindings,
+  chord,
+  actions,
+  displayKeys,
+  matchesKey,
+  isAgentKey,
+  agentId,
+} from './settings/bindings.js'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Schedule } from './schedule/Schedule.js'
-import { canPreview, ticketKey } from '@pitter/protocol'
+import { Videos } from './video/Videos.js'
+import { ASSISTANT_ID, canPreview, ticketKey } from '@pitter/protocol'
 import type { AgentStatus, AgentSummary, TicketStatus, WhoAmI } from '@pitter/protocol'
 import {
+  shownPane,
   screenHosts,
   tabStatus,
   usePitter,
@@ -23,6 +39,7 @@ import { unsaved } from './api/drafts.js'
 import { browserErrorText } from './browser/AddressBar.js'
 import { DefaultBotRow } from './agent/Assistant.js'
 import { AgentsPanel } from './chrome/AgentsPanel.js'
+import { AssistantDialog } from './team/AssistantDialog.js'
 import { MemberDialog } from './team/MemberDialog.js'
 import { TeamDialog } from './team/TeamDialog.js'
 import { appHeight, useKeyboardInset } from './theme/keyboard-inset.js'
@@ -46,8 +63,11 @@ import { RemoteDialog } from './chrome/RemoteDialog.js'
 import { SidePanel } from './chrome/SidePanel.js'
 import { SpacesTree, TreeMemory } from './chrome/SpacesTree.js'
 import { MachineTools } from './chrome/MachineTools.js'
+import { TidyTool } from './worktree/TidyTool.js'
 import { StatusBar } from './chrome/StatusBar.js'
-import { tabMenuItems, type MenuItem } from './chrome/tab-menu.js'
+import { ContextMenu } from './chrome/ContextMenu.js'
+import { renamable, tabMenuItems, type MenuItem } from './chrome/tab-menu.js'
+import { TabKeys } from './chrome/TabKeys.js'
 import { TabRow, tabTitle } from './chrome/TabRow.js'
 import { ExtensionPrompts } from './browser/extensions/ExtensionPromptDialog.js'
 import { ConflictBar } from './git/ConflictBar.js'
@@ -129,8 +149,10 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const offline = selected && (disconnected || hosts.find((h) => h.id === selected.hostId)?.state !== 'connected')
   const [created, setCreated] = useState<{ key: string; path: string }>()
   const folders = useKept<ReadonlySet<string>>(store.client, selected, 'folders', new Set<string>())
+  const usage = usePitterSettings()
+  usePrimarySelection(usage.settings.primarySelectionMiddleClickPaste)
   const [showHidden, setShowHidden] = useKept(store.client, selected, 'hidden', true)
-  const [showIgnored, setShowIgnored] = useKept(store.client, selected, 'ignored', true)
+  const [showIgnored, setShowIgnored] = useKept(store.client, selected, 'ignored', usage.settings.showGitIgnoredFiles)
   const git = useGit(store.client, offline || !supportsGit ? undefined : selected, {
     full: true,
     onError: store.notify,
@@ -187,9 +209,13 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     : undefined
   const [adding, setAdding] = useState(false)
   const [remoteOpen, setRemoteOpen] = useState(false)
+  const [pluginReview, setPluginReview] = useState<ReviewPlugin>()
   const [settingsAt, setSettingsAt] = useState<SettingsSection>()
   const openSettings = (section: SettingsSection = 'general') => setSettingsAt(section)
-  const usage = usePitterSettings()
+  const changeSection = (section?: SettingsSection) => {
+    setPluginReview(undefined)
+    setSettingsAt(section)
+  }
   const { editorEndOfLine, editorInsertFinalNewline, editorFormatOnSave } = usage.settings
   useLayoutEffect(() => {
     store.configureEditorSave({
@@ -200,15 +226,29 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     })
   }, [store, editorEndOfLine, editorInsertFinalNewline, editorFormatOnSave, t])
   const [menuOpen, setMenuOpen] = useState(false)
+  /** 이름을 고치는 탭. */
+  const [renaming, setRenaming] = useState<string>()
+  const bells = usePitter(store, (s) => s.bells)
   const [newIn, setNewIn] = useState<RepoAt>()
   const [removing, setRemoving] = useState<WorktreeAt>()
-  const [pickingDevice, setPickingDevice] = useState(false)
+  const [pickingDevice, setPickingDevice] = useState<'auto' | 'manual'>()
+  const localId = hosts.find((h) => h.isLocal && h.state === 'connected')?.id
+  const emulator = localId ? (usage.settings.emulatorByHost[localId] ?? {}) : {}
+  const simulatorEnabled = window.pitter?.platform !== 'win32' && emulator.enabled !== false
+  function launchSimulator(mode: 'auto' | 'manual') {
+    if (!simulatorEnabled) return
+    setMenuOpen(false)
+    setPickingDevice(mode)
+  }
+
   const [moving, setMoving] = useState(false)
   const closeMove = useCallback(() => setMoving(false), [])
   /** 다른 창이 떠 있으면 그 위에 겹쳐 열지 않는다. */
   const openMove = () => !document.querySelector('[role=dialog]') && setMoving(true)
   const closeMenu = useCallback(() => setMenuOpen(false), [])
-  const [ctx, setCtx] = useState<{ items: MenuItem[]; x: number; y: number; keyboard?: boolean } | null>(null)
+  const [ctx, setCtx] = useState<{ items: MenuItem[]; x: number; y: number; keyboard?: boolean; tab?: string } | null>(
+    null,
+  )
 
   const inset = useKeyboardInset()
   const layout = usePanelLayout()
@@ -264,6 +304,16 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       closeDrawer()
     }
 
+  const activateTab = useCallback(
+    (id: string) => {
+      const at = tabTarget(store.get(), id)
+      if (at && store.hasWorktree(at) && workspaceKey(at) !== workspaceKey(store.get().selectedWorktree))
+        store.selectWorktree(at)
+      store.activate(id)
+    },
+    [store],
+  )
+
   /** 고른 워크트리(없으면 마지막으로 고른 워크트리)에 새 터미널 탭을 연다. */
   const newTerminal = () => {
     setMenuOpen(false)
@@ -294,15 +344,62 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         return
       }
       const active = store.get().activeTabId
-      if (active) store.leaveTab(active)
+      const tab = store.get().tabs.find((x) => x.id === active)
+      // 나눈 터미널은 지금 칸부터 닫는다.
+      const pane = tab?.kind === 'terminal' && tab.panes.length > 1 ? shownPane(tab) : undefined
+      if (pane) store.leavePane(tab!.id, pane)
+      else if (active) store.requestClose(active)
       else window.close()
     }),
   )
 
+  const launchShortcut = async (requested?: string) => {
+    const ref = store.get().selectedWorktree
+    if (!ref) return store.notify(new Error(t('menu.noWorktree')))
+    if (offline) return store.notify(new Error(t('panel.offline')))
+    const choices = await store.client.settings.launch(ref.hostId)
+    const state = store.get()
+    if (
+      workspaceKey(state.selectedWorktree) !== workspaceKey(ref) ||
+      !store.hasWorktree(ref) ||
+      state.disconnected ||
+      document.querySelector('[role="dialog"]:not(aside[data-region])')
+    )
+      return
+    const agent = requested ?? choices.defaultAgent
+    if (!agent || agent === 'blank') return setMenuOpen(true)
+    const row = choices.agents.find((a) => a.id === agent)
+    if (!row?.enabled || !state.agentsAvailable[ref.hostId]?.includes(agent))
+      return store.notify(new Error(t('settings.agentKeyUnavailable', { name: row?.name ?? agent })))
+    setMenuOpen(false)
+    await store.launchAgent(ref, agent, usage.settings)
+  }
+  const spaces = useMemo(
+    () =>
+      worktreeOptions(hosts, trees).map(({ hostId, worktreeId, host, repo, w }) => ({
+        hostId,
+        worktreeId,
+        name: repo.name === w.displayName ? repo.name : repo.name + ' / ' + w.displayName,
+        host: host.name,
+        label: `${host.name} · ${repo.name} · ${w.displayName}`,
+      })),
+    [hosts, trees],
+  )
+  const [board, setBoard] = useState(false)
   const bindings = useBindings()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || settingsAt) return
+      if (e.shiftKey && (e.code === 'KeyG' || e.code === 'KeyF')) {
+        const el = e.target as Element
+        const pane = el.closest?.('[data-terminal-pane]')
+        if (
+          pane &&
+          !el.closest('.terminal-chat') &&
+          (e.code === 'KeyF' || pane.querySelector('[data-terminal-search]'))
+        )
+          return
+      }
       const pressed = chord(e)
       if (!pressed) return
       if (pressed === quickMoveKey()) {
@@ -312,10 +409,25 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         if (!e.repeat) openMove()
         return
       }
-      const action = actions.find((k) => bindings[k] === pressed)
+      const action = actions.find((k) => scopeOf(k) === 'global' && matchesKey(k, bindings[k] ?? '', pressed))
+      if ((action === 'browserTab' || action === 'browserSplit') && !window.pitter?.browser) return
+      if (action === 'browserSplit' && (!active || !['terminal', 'file', 'agent'].includes(active.kind))) return
+      if (
+        action &&
+        who?.kind === 'device' &&
+        (action === 'pluginSettings' || action === 'agentDefaultTab' || isAgentKey(action))
+      )
+        return
+      if (action === 'newSimulator' && !simulatorEnabled) return
       if (!action || ((action === 'git' || action === 'checks') && !supportsGit)) return
       const target = e.target instanceof Element ? e.target : null
       if (target?.closest('[data-screen-pane]') || document.querySelector('[role="dialog"]:not(aside[data-region])'))
+        return
+      if (
+        target?.closest('.xterm') &&
+        usage.settings.terminalShortcutPolicy === 'terminal-first' &&
+        !['prevTerminal', 'nextTerminal', 'equalize'].includes(action)
+      )
         return
       if (
         !navigator.platform.startsWith('Mac') &&
@@ -327,7 +439,58 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       e.stopPropagation()
       if (e.repeat) return
       const current = tabs.find((tab) => tab.id === activeTabId)
+      if (isAgentKey(action) || action === 'agentDefaultTab') {
+        void launchShortcut(isAgentKey(action) ? agentId(action) : undefined).catch(store.notify)
+        return
+      }
+      const activate = (id: string) => {
+        selectTarget(tabTarget(store.get(), id))
+        store.activate(id)
+      }
       switch (action) {
+        case 'quickMove':
+          return openMove()
+        case 'taskBoard':
+          return setBoard(true)
+        case 'pluginSettings':
+          return openSettings('plugins')
+        case 'browserTab':
+          return newBrowser()
+        case 'browserSplit':
+          setMenuOpen(false)
+          void store
+            .openBrowser('about:blank', { background: false, split: true })
+            .catch((e: unknown) => store.notify(new Error(browserErrorText(e, t))))
+          return
+        case 'moveTabLeft':
+        case 'moveTabRight': {
+          if (!current) return
+          const right = action === 'moveTabRight'
+          const other = tabs[tabs.indexOf(current) + (right ? 1 : -1)]
+          if (other) store.moveTab(current.id, other.id, right)
+          return
+        }
+        case 'tabIndex': {
+          const tab = tabs[Number(e.code.slice(-1)) - 1]
+          if (tab) activate(tab.id)
+          return
+        }
+        case 'spaceUp':
+        case 'spaceDown':
+        case 'spaceIndex': {
+          const list = spaces.filter((s) => hosts.some((h) => h.id === s.hostId && h.state === 'connected'))
+          if (!list.length) return
+          const i = list.findIndex((s) => workspaceKey(s) === workspaceKey(selected))
+          const index =
+            action === 'spaceIndex'
+              ? Number(e.code.slice(-1)) - 1
+              : action === 'spaceDown'
+                ? (i + 1) % list.length
+                : ((i < 0 ? 0 : i) + list.length - 1) % list.length
+          const at = list[index]
+          if (at) store.selectWorktree({ hostId: at.hostId, worktreeId: at.worktreeId })
+          return
+        }
         case 'newTerm':
           return newTerminal()
         case 'openSettings':
@@ -335,7 +498,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         case 'newMenu':
           return setMenuOpen((v) => !v)
         case 'newSimulator':
-          return setPickingDevice(true)
+          return launchSimulator('auto')
         case 'closeTab':
           if (current) store.leaveTab(current.id)
           return
@@ -384,7 +547,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           const next = action.startsWith('next')
           const tab =
             list[index < 0 ? (next ? 0 : list.length - 1) : (index + (next ? 1 : -1) + list.length) % list.length]
-          if (tab) store.activate(tab.id)
+          if (tab) activate(tab.id)
         }
       }
     }
@@ -429,7 +592,8 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   /** 티켓 대화상자: 티켓 id, 또는 새 티켓의 처음 상태. */
   const [ticketAt, setTicketAt] = useState<{ id?: string; status?: TicketStatus }>()
   const [calendar, setCalendar] = useState(false)
-  const [board, setBoard] = useState(false)
+  const [videos, setVideos] = useState(false)
+  const scenesReady = usePitter(store, (s) => s.scenesReady)
   const startTicket = (id: string) => {
     const r = store.startTicket(id)
     if (r === 'no-assignee') store.notify(new Error(t('ticket.noAssignee')))
@@ -440,17 +604,6 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       closeDrawer()
     }
   }
-  const spaces = useMemo(
-    () =>
-      worktreeOptions(hosts, trees).map(({ hostId, worktreeId, host, repo, w }) => ({
-        hostId,
-        worktreeId,
-        name: repo.name === w.displayName ? repo.name : repo.name + ' / ' + w.displayName,
-        host: host.name,
-        label: `${host.name} · ${repo.name} · ${w.displayName}`,
-      })),
-    [hosts, trees],
-  )
   const floating = useFloatingWorkspace(
     store,
     spaces.filter((s) => hosts.some((h) => h.id === s.hostId && h.state === 'connected')),
@@ -463,6 +616,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const overlay = who?.kind !== 'device' ? floating.shown : undefined
   const beside =
     !overlay && paired && (paired.source === activeTabId || paired.browser === activeTabId) ? paired : undefined
+  const visibleTabs = new Set([activeTabId, overlay?.behind, beside?.browser, beside?.source])
   const spaceLabel = (at: WorktreeRef) => spaces.find((s) => workspaceKey(s) === workspaceKey(at))?.label ?? ''
   const openMember = (id: string) => {
     if (store.openMember(id) === 'no-worktree') store.notify(new Error(t('menu.noWorktree')))
@@ -493,7 +647,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     setMenuOpen(false)
     const ref = store.get().selectedWorktree
     if (!ref) return store.notify(new Error(t('menu.noWorktree')))
-    store.startAgent(ref, agent)
+    void store.launchAgent(ref, agent, usage.settings).catch(store.notify)
   }
   const channel = spaces.find((s) => workspaceKey(s) === workspaceKey(selected))
   const [previousTab, setPreviousTab] = useState(activeTabId)
@@ -574,6 +728,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   return (
     <div
       className={channels ? 'kr ch-mode' : 'kr'}
+      data-rail-auto={usage.settings.appRailAutoHide || undefined}
       style={{
         position: 'relative',
         height: appHeight(inset),
@@ -619,6 +774,17 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       )}
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <AppRail
+          showTasksButton={usage.settings.showTasksButton}
+          onPlugins={
+            who?.kind !== 'device' && usage.settings.showPluginsButton ? () => openSettings('plugins') : undefined
+          }
+          onAutomations={
+            who?.kind !== 'device' && usage.settings.showAutomationsButton
+              ? () => openSettings('automations')
+              : undefined
+          }
+          showMobileButton={usage.settings.showMobileButton}
+          autoHide={usage.settings.appRailAutoHide}
           channels={channels}
           toggleChannels={toggleChannels}
           panel={docked('left') || drawer === 'left' ? leftTab : undefined}
@@ -633,6 +799,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           })}
           onBoard={() => setBoard(true)}
           onCalendar={() => setCalendar(true)}
+          onVideos={() => setVideos(true)}
           onPhone={() => setRemoteOpen(true)}
           onSettings={() => openSettings()}
           onMove={() => setMoving(true)}
@@ -676,6 +843,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               ) : (
                 <>
                   <BrandRow
+                    showName={usage.settings.showTitlebarAppName}
                     version={window.pitter?.appVersion && version}
                     label={t('panel.closeLeft')}
                     onClose={() => hidePanel('left')}
@@ -727,16 +895,13 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                   </div>
                   {leftTab === 'agents' ? (
                     <AgentsPanel
-                      defaultBot={<DefaultBotRow store={store} />}
+                      defaultBot={<DefaultBotRow store={store} onEdit={() => setEditing(ASSISTANT_ID)} />}
                       agents={workAgents}
                       teams={teams}
                       members={members}
                       spaces={browserSpaces}
                       onSpace={opening(store.openSpace)}
-                      onMember={opening((id: string) => {
-                        setOverview(false)
-                        openMember(id)
-                      })}
+                      onMember={opening(openMember)}
                       onEditMember={setEditing}
                       onEditTeam={setTeamAt}
                       onTeamWorkflow={(id) => void store.openWorkflow('team', id).catch(() => {})}
@@ -761,9 +926,20 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                       selected={selected}
                       onSelectWorktree={store.selectWorktree}
                       onNewWorktree={setNewIn}
-                      onWorktreeMenu={(at, x, y) =>
-                        setCtx({ items: [{ label: t('wt.remove'), danger: true, run: () => setRemoving(at) }], x, y })
-                      }
+                      onWorktreeMenu={(at, x, y, keyboard) => {
+                        const wt = trees[at.hostId]?.flatMap((r) => r.worktrees).find((w) => w.id === at.worktreeId)
+                        if (!wt) return
+                        const items: MenuItem[] = [
+                          {
+                            label: t(wt.pinned ? 'settings.unpinWorkspace' : 'settings.pinWorkspace'),
+                            run: () => {
+                              void store.client.worktrees.pin(at.hostId, at.worktreeId, !wt.pinned).catch(store.notify)
+                            },
+                          },
+                        ]
+                        if (!wt.isMain) items.push({ label: t('wt.remove'), danger: true, run: () => setRemoving(at) })
+                        setCtx({ items, x, y, keyboard: !!keyboard })
+                      }}
                       onOpenTerminal={opening((hostId: string, terminalId: string, title: string) => {
                         selectTarget(worktreeOf(store.get(), hostId, terminalId))
                         store.attachTerminal(hostId, terminalId, title)
@@ -789,6 +965,13 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               background: 'var(--bg)',
             }}
           >
+            <TabKeys
+              store={store}
+              onActivate={(id) => {
+                setOverview(false)
+                activateTab(id)
+              }}
+            />
             {talking && <RoomView key={rooms.roomId} {...roomProps} />}
             {channels && !talking && (
               <div className="ch-head">
@@ -849,16 +1032,24 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             {!talking && (
               <TabRow
                 onKeepFile={usage.settings.editorPreviewTabsEnabled ? store.keepFile : undefined}
+                bells={bells}
+                renaming={renaming}
+                onRenameStart={(id) => renamable(tabs.find((x) => x.id === id)) && setRenaming(id)}
+                onRename={(id, title) => {
+                  setRenaming(undefined)
+                  const tab = tabs.find((x) => x.id === id)
+                  if (title !== undefined && tab?.kind === 'terminal')
+                    void store.renameTerminal(tab.panes[0]!, title).catch(store.notify)
+                }}
                 onMove={store.moveTab}
                 tabs={tabs}
                 members={members}
                 activeTabId={feed ? undefined : activeTabId}
                 onActivate={(id) => {
                   setOverview(false)
-                  selectTarget(tabTarget(store.get(), id))
-                  store.activate(id)
+                  activateTab(id)
                 }}
-                onClose={store.leaveTab}
+                onClose={store.requestClose}
                 onNewTab={() => setMenuOpen((o) => !o)}
                 hostNames={Object.fromEntries(hosts.map((h) => [h.id, h.name]))}
                 agentStatus={agentStatus}
@@ -867,28 +1058,72 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 onMute={(id, on) => void store.client.browser.act(id, { do: 'mute', on }).catch(store.notify)}
                 onContextMenu={(id, x, y) => {
                   const tab = tabs.find((tb) => tb.id === id)
-                  const items = tab ? tabMenuItems(store, tab, t) : []
+                  const items = tab
+                    ? tabMenuItems(store, tab, t, tab.kind === 'terminal' ? shownPane(tab) : undefined)
+                    : []
                   if (tab?.kind === 'file' && tab.preview && usage.settings.editorPreviewTabsEnabled)
                     items.unshift({ label: t('tabs.keepFile'), run: () => store.keepFile(id) })
-                  if (tab?.kind === 'terminal')
-                    items.unshift({
-                      label: t('tabs.splitRight'),
-                      run: () => void store.splitRight(tab.id).catch(store.notify),
-                    })
-                  if (items.length) setCtx({ items, x, y })
+                  if (tab?.kind === 'terminal') {
+                    if (tab.panes.length > 1)
+                      items.unshift(
+                        {
+                          label: t('tabs.equalize'),
+                          run: () => store.equalizePanes(tab.id),
+                        },
+                        {
+                          label: t(tab.zoomed ? 'tabs.unzoom' : 'tabs.zoom'),
+                          shortcut: paneHint('zoom'),
+                          run: () => store.togglePaneZoom(tab.id),
+                        },
+                      )
+                    items.unshift(
+                      {
+                        label: t('tabs.splitRight'),
+                        shortcut: paneHint('right'),
+                        run: () => void store.splitRight(tab.id).catch(store.notify),
+                      },
+                      {
+                        label: t('tabs.splitDown'),
+                        shortcut: paneHint('down'),
+                        run: () => void store.splitPane(tab.id, 'down').catch(store.notify),
+                      },
+                    )
+                  }
+                  if (renamable(tab)) items.unshift({ label: t('tabs.rename'), run: () => setRenaming(id) })
+                  items.unshift({
+                    label: t(tab?.pinned ? 'tabs.unpin' : 'tabs.pin'),
+                    run: () => store.pinTab(id, !tab?.pinned),
+                  })
+                  const at = tabs.findIndex((x) => x.id === id)
+                  const mac = navigator.platform.startsWith('Mac')
+                  items.push(
+                    {
+                      label: t('tabs.closeOthers'),
+                      line: items.length > 0,
+                      disabled: !tabs.some((x) => x.id !== id && !x.pinned),
+                      run: () => store.closeTabs(tabs.filter((x) => x.id !== id).map((x) => x.id)),
+                    },
+                    {
+                      label: t('tabs.closeRight'),
+                      disabled: !tabs.slice(at + 1).some((x) => !x.pinned),
+                      run: () => store.closeTabs(tabs.slice(at + 1).map((x) => x.id)),
+                    },
+                    {
+                      label: t('tabs.reopen'),
+                      shortcut: mac ? '⌘⇧T' : 'Ctrl+Shift+T',
+                      run: () => void store.reopenTab().catch(store.notify),
+                    },
+                  )
+                  setCtx({ items, x, y, tab: id })
                 }}
                 menu={
                   menuOpen ? (
                     <NewTabMenu
                       onTerminal={newTerminal}
                       // 시뮬레이터는 이 컴퓨터의 것만 열므로 Windows 앱에는 두지 않는다.
-                      onSimulator={
-                        window.pitter?.platform === 'win32'
-                          ? undefined
-                          : () => {
-                              setMenuOpen(false)
-                              setPickingDevice(true)
-                            }
+                      onSimulator={simulatorEnabled ? () => launchSimulator('auto') : undefined}
+                      chooseSimulator={
+                        simulatorEnabled && preferred(emulator) ? () => launchSimulator('manual') : undefined
                       }
                       onBrowser={window.pitter?.browser ? newBrowser : undefined}
                       screens={screenHosts(hosts)}
@@ -901,6 +1136,14 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                           ? () => {
                               setMenuOpen(false)
                               store.openLog({ kind: 'app' }, t('logs.app'))
+                            }
+                          : undefined
+                      }
+                      onScenes={
+                        scenesReady
+                          ? () => {
+                              setMenuOpen(false)
+                              store.openScene(undefined, t('scene.list'))
                             }
                           : undefined
                       }
@@ -979,6 +1222,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               {tabs.map((tab) => (
                 <div
                   key={tab.id}
+                  data-tab-panel={tab.id}
                   onPointerDownCapture={() => {
                     if (beside && tab.id !== activeTabId) store.activate(tab.id)
                   }}
@@ -990,13 +1234,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                     minWidth: 0,
                     order: tab.id === beside?.browser ? 1 : 0,
                     borderLeft: tab.id === beside?.browser ? '1px solid var(--line2)' : undefined,
-                    display:
-                      tab.id === activeTabId ||
-                      tab.id === overlay?.behind ||
-                      tab.id === beside?.browser ||
-                      tab.id === beside?.source
-                        ? 'flex'
-                        : 'none',
+                    display: visibleTabs.has(tab.id) ? 'flex' : 'none',
                   }}
                 >
                   {overlay?.id === tab.id ? floating.header : null}
@@ -1013,7 +1251,18 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                         : null
                     }
                   >
-                    {renderTab?.(tab, !feed && (tab.id === activeTabId || tab.id === beside?.browser))}
+                    <ReviewContext.Provider
+                      value={
+                        who?.kind === 'device'
+                          ? undefined
+                          : (item) => {
+                              setPluginReview(item)
+                              openSettings('plugins')
+                            }
+                      }
+                    >
+                      {renderTab?.(tab, !feed && (tab.id === activeTabId || tab.id === beside?.browser))}
+                    </ReviewContext.Provider>
                   </Sender.Provider>
                 </div>
               ))}
@@ -1250,18 +1499,22 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       <StatusBar
         floating={who?.kind !== 'device' && floating.status}
         tools={
-          <MachineTools
-            client={store.client}
-            hosts={hosts}
-            openTerminals={openTerminals}
-            notify={store.notify}
-            onOpenUrl={(url, host) => void store.openBrowser(url, undefined, host).catch(store.notify)}
-            nameOf={(hostId, worktreeId) => {
-              const owner = trees[hostId]?.find((r) => r.worktrees.some((w) => w.id === worktreeId))
-              const at = owner?.worktrees.find((w) => w.id === worktreeId)
-              return owner && at && `${owner.name} / ${at.displayName}`
-            }}
-          />
+          <>
+            <MachineTools
+              client={store.client}
+              hosts={hosts}
+              checkUpdates={usage.loaded && usage.settings.checkAgentCliUpdates}
+              openTerminals={openTerminals}
+              notify={store.notify}
+              onOpenUrl={(url, host) => void store.openBrowser(url, undefined, host).catch(store.notify)}
+              nameOf={(hostId, worktreeId) => {
+                const owner = trees[hostId]?.find((r) => r.worktrees.some((w) => w.id === worktreeId))
+                const at = owner?.worktrees.find((w) => w.id === worktreeId)
+                return owner && at && `${owner.name} / ${at.displayName}`
+              }}
+            />
+            <TidyTool store={store} hosts={hosts} />
+          </>
         }
         remoteConnected={remoteConnected}
         usage={primaryUsage(hosts, usage.usage)}
@@ -1272,7 +1525,17 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         onDaemons={() => openSettings('daemons')}
       />
       {channels && rooms.dialog && <RoomDialog {...roomProps} />}
-      {editing && (
+      {editing === ASSISTANT_ID && (
+        <AssistantDialog
+          store={store}
+          onClose={() => setEditing(undefined)}
+          onConnectEngine={() => {
+            setEditing(undefined)
+            openSettings('ai')
+          }}
+        />
+      )}
+      {editing && editing !== ASSISTANT_ID && (
         <MemberDialog
           {...(editing !== 'new' && members.find((m) => m.id === editing)
             ? { member: members.find((m) => m.id === editing)! }
@@ -1292,6 +1555,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         />
       )}
       {calendar && <Schedule store={store} close={() => setCalendar(false)} openTicket={(id) => setTicketAt({ id })} />}
+      {videos && <Videos store={store} close={() => setVideos(false)} />}
       {board && (
         <KanbanDialog
           tickets={tickets}
@@ -1377,12 +1641,24 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           }}
         />
       )}
+      <RecentTabs
+        tabs={tabs}
+        active={activeTabId}
+        members={members}
+        mode={usage.settings.ctrlTabOrderMode}
+        activate={(id) => {
+          setOverview(false)
+          activateTab(id)
+        }}
+      />
       {settingsAt && (
         <SettingsDialog
           floating={floating.settings}
+          store={store}
           section={settingsAt}
-          onSection={setSettingsAt}
-          onClose={() => setSettingsAt(undefined)}
+          pluginReview={pluginReview}
+          onSection={changeSection}
+          onClose={() => changeSection()}
           local={who?.kind !== 'device'}
           version={version}
           hosts={hosts}
@@ -1390,11 +1666,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           onLang={(l) => onLang?.(l)}
           client={store.client}
           onPairing={() => {
-            setSettingsAt(undefined)
+            changeSection()
             setRemoteOpen(true)
           }}
           onConnectRemote={() => {
-            setSettingsAt(undefined)
+            changeSection()
             setAdding(true)
           }}
         />
@@ -1480,6 +1756,9 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 ...(who?.kind !== 'device'
                   ? ([['menu.logs', '', () => store.openLog({ kind: 'app' }, t('logs.app'))]] as const)
                   : []),
+                ...(scenesReady
+                  ? ([['menu.scenes', '', () => store.openScene(undefined, t('scene.list'))]] as const)
+                  : []),
                 ['header.settings', '⌘,', () => openSettings()],
               ] as const
             )
@@ -1532,7 +1811,9 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       )}
       <ExtensionPrompts api={window.pitter?.extensions} />
       {removing && <RemoveWorktreeDialog store={store} at={removing} onClose={() => setRemoving(undefined)} />}
-      {pickingDevice && <DevicePicker store={store} onClose={() => setPickingDevice(false)} />}
+      {pickingDevice && simulatorEnabled && (
+        <DevicePicker manual={pickingDevice === 'manual'} store={store} onClose={() => setPickingDevice(undefined)} />
+      )}
       {remoteOpen && (
         <RemoteDialog client={store.client} local={who?.kind !== 'device'} onClose={() => setRemoteOpen(false)} />
       )}
@@ -1542,6 +1823,14 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           y={ctx.y}
           items={ctx.items}
           keyboard={ctx.keyboard}
+          color={
+            ctx.tab
+              ? {
+                  value: tabs.find((x) => x.id === ctx.tab)?.color,
+                  pick: (color) => store.colorTab(ctx.tab!, color),
+                }
+              : undefined
+          }
           onPicked={() => setCtx(null)}
           onDismiss={() => setCtx(null)}
         />

@@ -7,7 +7,7 @@ import {
   type BrowserProfile,
   type ExtensionImported,
 } from '@pitter/protocol'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
@@ -19,6 +19,7 @@ import { ProfileOptions } from './ProfilesDialog.js'
 import './browser.css'
 
 type Done = BrowserImportDone & { extensions?: ExtensionImported }
+type Want = Record<'cookies' | 'history' | 'passwords' | 'extensions', boolean>
 type Work = { source: string; from: string; into: string }
 
 /** 확장은 데스크톱 앱이 웹 스토어에서 받는다. 받은 뒤 권한을 한 번에 묻는다. */
@@ -26,6 +27,25 @@ const importExtensions = ({ source, from, into }: Work): Promise<ExtensionImport
   window
     .pitter!.extensions!.act({ do: 'import', profile: into, source, from })
     .catch((e: unknown) => ({ ok: false, why: 'other', error: String(e) }))
+
+/** 고른 브라우저에서 할 수 있는 것과, 그 가운데 실제로 가져올 것. */
+function reach(source: BrowserImportSource | undefined, want: Want, uses: boolean) {
+  const chromium = !!source && !['safari', 'firefox'].includes(source.id)
+  /** 비밀번호를 풀 수 있는 것은 크로미엄뿐이고, 저장할 곳은 맥 앱에만 있다. */
+  const canPasswords = chromium && !!window.pitter?.passwords
+  const canExtensions = chromium && uses
+  const withPasswords = want.passwords && canPasswords
+  const withExtensions = want.extensions && canExtensions
+  return {
+    canPasswords,
+    canExtensions,
+    withPasswords,
+    withExtensions,
+    some: want.cookies || want.history || withPasswords || withExtensions,
+    /** 풀 열쇠가 키체인에 있어 맥이 물을 수 있다. */
+    keychain: chromium && (want.cookies || withPasswords),
+  }
+}
 
 /** 이 맥에 깔린 다른 브라우저의 쿠키, 비밀번호, 방문 기록, 확장 프로그램을 내 프로필로 가져온다. */
 export function ImportDialog({
@@ -45,10 +65,8 @@ export function ImportDialog({
   const [sourceId, setSourceId] = useState('')
   const [profileId, setProfileId] = useState('')
   const [into, setInto] = useState(first)
-  const [cookies, setCookies] = useState(true)
-  const [history, setHistory] = useState(true)
-  const [passwords, setPasswords] = useState(false)
-  const [extensions, setExtensions] = useState(false)
+  const [want, setWant] = useState<Want>({ cookies: true, history: true, passwords: false, extensions: false })
+  const { cookies, history } = want
   /** 넣을 프로필에서 확장을 쓰는지. 이 앱이 확장을 돌리지 못하면 없다. */
   const [uses, setUses] = useState<{ profile: string; on: boolean }>()
   /** 없으면 모든 사이트. */
@@ -56,7 +74,6 @@ export function ImportDialog({
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<Done>()
   const [failed, setFailed] = useState<string>()
-  const file = useRef<HTMLInputElement>(null)
   useEscape(onClose)
   useEffect(() => {
     api.importSources().then(
@@ -79,12 +96,7 @@ export function ImportDialog({
     }
   }, [into, done])
   const source = sources?.find((s) => s.id === sourceId)
-  /** 비밀번호를 풀 수 있는 것은 크로미엄뿐이고, 저장할 곳은 맥 앱에만 있다. */
-  const chromium = !!source && sourceId !== 'safari' && sourceId !== 'firefox'
-  const canPasswords = chromium && !!window.pitter?.passwords
-  const withPasswords = passwords && canPasswords
-  const canExtensions = chromium && !!uses
-  const withExtensions = extensions && canExtensions
+  const { canPasswords, canExtensions, withPasswords, withExtensions, some, keychain } = reach(source, want, !!uses)
   const reset = () => {
     setPicked(undefined)
     setDone(undefined)
@@ -94,6 +106,23 @@ export function ImportDialog({
     setDone(undefined)
     setFailed(undefined)
     void p.then(setDone, (e: unknown) => setFailed(browserErrorText(e, t))).finally(() => setBusy(false))
+  }
+  const bring = async (): Promise<Done> => {
+    const got: Done =
+      cookies || history || withPasswords
+        ? await api.import({
+            source: sourceId,
+            profile: profileId,
+            into,
+            cookies,
+            history,
+            ...(withPasswords ? { passwords: true } : {}),
+            ...(cookies && picked ? { sites: [...picked] } : {}),
+          })
+        : {}
+    if (!withExtensions) return got
+    // 확장을 켜면 프로필의 세션이 바뀌므로 쿠키를 다 넣은 뒤에 한다.
+    return { ...got, extensions: await importExtensions({ source: sourceId, from: profileId, into }) }
   }
   return (
     <div className="browser-history" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -106,45 +135,21 @@ export function ImportDialog({
         </div>
         {sources?.length === 0 && <p>{t('browser.importNone')}</p>}
         {source && (
-          <>
-            <label className="browser-permission">
-              <span>{t('browser.importFrom')}</span>
-              <select
-                value={sourceId}
-                disabled={busy}
-                onChange={(e) => {
-                  setSourceId(e.target.value)
-                  setProfileId(sources!.find((s) => s.id === e.target.value)?.profiles[0]?.id ?? '')
-                  reset()
-                }}
-              >
-                {sources!.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {source.profiles.length > 1 && (
-              <label className="browser-permission">
-                <span>{t('browser.importProfile')}</span>
-                <select
-                  value={profileId}
-                  disabled={busy}
-                  onChange={(e) => {
-                    setProfileId(e.target.value)
-                    reset()
-                  }}
-                >
-                  {source.profiles.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.account ? `${p.name} (${p.account})` : p.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-          </>
+          <SourceFields
+            sources={sources!}
+            source={source}
+            profileId={profileId}
+            busy={busy}
+            onSource={(id) => {
+              setSourceId(id)
+              setProfileId(sources!.find((s) => s.id === id)?.profiles[0]?.id ?? '')
+              reset()
+            }}
+            onProfile={(id) => {
+              setProfileId(id)
+              reset()
+            }}
+          />
         )}
         <label className="browser-permission">
           <span>{t('browser.importInto')}</span>
@@ -153,62 +158,25 @@ export function ImportDialog({
           </select>
         </label>
         {source && (
-          <>
-            <label className="browser-permission">
-              <span>{t('browser.importHistory')}</span>
-              <input type="checkbox" checked={history} disabled={busy} onChange={(e) => setHistory(e.target.checked)} />
-            </label>
-            {canPasswords && (
-              <label className="browser-permission">
-                <span>{t('passwords')}</span>
-                <input
-                  type="checkbox"
-                  checked={passwords}
-                  disabled={busy}
-                  onChange={(e) => setPasswords(e.target.checked)}
-                />
-              </label>
-            )}
-            {canExtensions && (
-              <label className="browser-permission">
-                <span>{t('extensions')}</span>
-                <input
-                  type="checkbox"
-                  checked={extensions}
-                  disabled={busy}
-                  onChange={(e) => setExtensions(e.target.checked)}
-                />
-              </label>
-            )}
-            {withExtensions && <p>{t('browser.importExtensionsNote')}</p>}
-            {withExtensions && uses?.profile === into && !uses.on && <p>{t('extensions.diskNote')}</p>}
-            <label className="browser-permission">
-              <span>{t('browser.importCookies')}</span>
-              <input type="checkbox" checked={cookies} disabled={busy} onChange={(e) => setCookies(e.target.checked)} />
-            </label>
+          <Wants
+            want={want}
+            onWant={(p) => setWant((w) => ({ ...w, ...p }))}
+            busy={busy}
+            canPasswords={canPasswords}
+            canExtensions={canExtensions}
+            extensionsOff={uses?.profile === into && !uses.on}
+          >
             {cookies && (
-              <label className="browser-permission">
-                <span>{t('browser.importSites')}</span>
-                <select
-                  value={picked ? 'some' : 'all'}
-                  disabled={busy}
-                  onChange={(e) => setPicked(e.target.value === 'some' ? new Set() : undefined)}
-                >
-                  <option value="all">{t('browser.importSitesAll')}</option>
-                  <option value="some">{t('browser.importSitesSome')}</option>
-                </select>
-              </label>
-            )}
-            {cookies && picked && (
-              <SitePicker
+              <CookieSites
                 key={`${sourceId} ${profileId}`}
                 load={() => api.importSites(sourceId, profileId)}
                 picked={picked}
+                busy={busy}
                 onPick={setPicked}
               />
             )}
-            {(cookies || withPasswords) && chromium && <p>{t('browser.importKeychain', { name: source.name })}</p>}
-          </>
+            {keychain && <p>{t('browser.importKeychain', { name: source.name })}</p>}
+          </Wants>
         )}
         {failed && (
           <p role="alert" className="bad">
@@ -216,56 +184,184 @@ export function ImportDialog({
           </p>
         )}
         {done && <Result done={done} />}
-        <footer>
-          <input
-            ref={file}
-            type="file"
-            accept=".json,application/json"
-            hidden
-            aria-label={t('browser.importFile')}
-            onChange={(e) => {
-              const f = e.target.files?.[0]
-              e.target.value = ''
-              if (f) run(f.text().then((text) => api.importFile(text, into)))
-            }}
-          />
-          <button type="button" disabled={busy} onClick={() => file.current?.click()}>
-            {t('browser.importFile')}
-          </button>
-          {source && (
-            <button
-              type="button"
-              disabled={
-                busy || !(cookies || history || withPasswords || withExtensions) || (cookies && picked?.size === 0)
-              }
-              onClick={() =>
-                run(
-                  (async () => {
-                    const got: Done =
-                      cookies || history || withPasswords
-                        ? await api.import({
-                            source: sourceId,
-                            profile: profileId,
-                            into,
-                            cookies,
-                            history,
-                            ...(withPasswords ? { passwords: true } : {}),
-                            ...(cookies && picked ? { sites: [...picked] } : {}),
-                          })
-                        : {}
-                    if (!withExtensions) return got
-                    // 확장을 켜면 프로필의 세션이 바뀌므로 쿠키를 다 넣은 뒤에 한다.
-                    return { ...got, extensions: await importExtensions({ source: sourceId, from: profileId, into }) }
-                  })(),
-                )
-              }
-            >
-              {t(busy ? 'browser.importing' : 'browser.importDo')}
-            </button>
-          )}
-        </footer>
+        <ImportFooter
+          busy={busy}
+          ready={some && !(cookies && picked?.size === 0)}
+          onFile={(f) => run(f.text().then((text) => api.importFile(text, into)))}
+          onImport={source && (() => run(bring()))}
+        />
       </div>
     </div>
+  )
+}
+
+function ImportFooter({
+  busy,
+  ready,
+  onFile,
+  onImport,
+}: {
+  busy: boolean
+  ready: boolean
+  onFile(file: File): void
+  /** 가져올 브라우저가 없으면 없다. */
+  onImport: (() => void) | undefined
+}) {
+  const { t } = useI18n()
+  const file = useRef<HTMLInputElement>(null)
+  return (
+    <footer>
+      <input
+        ref={file}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        aria-label={t('browser.importFile')}
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (f) onFile(f)
+        }}
+      />
+      <button type="button" disabled={busy} onClick={() => file.current?.click()}>
+        {t('browser.importFile')}
+      </button>
+      {onImport && (
+        <button type="button" disabled={busy || !ready} onClick={onImport}>
+          {t(busy ? 'browser.importing' : 'browser.importDo')}
+        </button>
+      )}
+    </footer>
+  )
+}
+
+/** 가져올 것을 고른다. 할 수 없는 것은 보이지 않는다. */
+function Wants({
+  want,
+  onWant,
+  busy,
+  canPasswords,
+  canExtensions,
+  extensionsOff,
+  children,
+}: {
+  want: Want
+  onWant(p: Partial<Want>): void
+  busy: boolean
+  canPasswords: boolean
+  canExtensions: boolean
+  /** 넣을 프로필이 아직 확장을 쓰지 않는다. */
+  extensionsOff: boolean
+  /** 쿠키 아래에 보일 것. */
+  children: ReactNode
+}) {
+  const { t } = useI18n()
+  const check = (key: keyof Want, label: string) => (
+    <Check label={label} on={want[key]} busy={busy} onChange={(on) => onWant({ [key]: on })} />
+  )
+  return (
+    <>
+      {check('history', t('browser.importHistory'))}
+      {canPasswords && check('passwords', t('passwords'))}
+      {canExtensions && check('extensions', t('extensions'))}
+      {canExtensions && want.extensions && <ExtensionNotes off={extensionsOff} />}
+      {check('cookies', t('browser.importCookies'))}
+      {children}
+    </>
+  )
+}
+
+function ExtensionNotes({ off }: { off: boolean }) {
+  const { t } = useI18n()
+  return (
+    <>
+      <p>{t('browser.importExtensionsNote')}</p>
+      {off && <p>{t('extensions.diskNote')}</p>}
+    </>
+  )
+}
+
+function Check(p: { label: string; on: boolean; busy: boolean; onChange(on: boolean): void }) {
+  return (
+    <label className="browser-permission">
+      <span>{p.label}</span>
+      <input type="checkbox" checked={p.on} disabled={p.busy} onChange={(e) => p.onChange(e.target.checked)} />
+    </label>
+  )
+}
+
+function SourceFields({
+  sources,
+  source,
+  profileId,
+  busy,
+  onSource,
+  onProfile,
+}: {
+  sources: BrowserImportSource[]
+  source: BrowserImportSource
+  profileId: string
+  busy: boolean
+  onSource(id: string): void
+  onProfile(id: string): void
+}) {
+  const { t } = useI18n()
+  return (
+    <>
+      <label className="browser-permission">
+        <span>{t('browser.importFrom')}</span>
+        <select value={source.id} disabled={busy} onChange={(e) => onSource(e.target.value)}>
+          {sources.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {source.profiles.length > 1 && (
+        <label className="browser-permission">
+          <span>{t('browser.importProfile')}</span>
+          <select value={profileId} disabled={busy} onChange={(e) => onProfile(e.target.value)}>
+            {source.profiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.account ? `${p.name} (${p.account})` : p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+    </>
+  )
+}
+
+/** 쿠키를 모든 사이트에서 가져올지, 고른 사이트에서만 가져올지. picked가 없으면 모든 사이트다. */
+function CookieSites({
+  load,
+  picked,
+  busy,
+  onPick,
+}: {
+  load: Parameters<typeof SitePicker>[0]['load']
+  picked: Set<string> | undefined
+  busy: boolean
+  onPick(next: Set<string> | undefined): void
+}) {
+  const { t } = useI18n()
+  return (
+    <>
+      <label className="browser-permission">
+        <span>{t('browser.importSites')}</span>
+        <select
+          value={picked ? 'some' : 'all'}
+          disabled={busy}
+          onChange={(e) => onPick(e.target.value === 'some' ? new Set() : undefined)}
+        >
+          <option value="all">{t('browser.importSitesAll')}</option>
+          <option value="some">{t('browser.importSitesSome')}</option>
+        </select>
+      </label>
+      {picked && <SitePicker load={load} picked={picked} onPick={onPick} />}
+    </>
   )
 }
 

@@ -1,3 +1,4 @@
+import { PermissionMode } from './composer.js'
 import * as z from 'zod'
 const agent = z.string().regex(/^[a-z][a-z0-9-]{0,64}$/)
 const optionValue = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/i)
@@ -83,3 +84,17 @@ export type LaunchDetails = {
   arguments?: boolean
   variables?: string[]
 }
+
+export type ChatPermissions =
+  | {
+      kind: 'agents'
+      rows: { agent: string; name: string; choice: LaunchPermission; fellBackFrom: PermissionMode | null }[]
+    }
+  | { kind: 'legacy'; mode: PermissionMode }
+  | { kind: 'unavailable' }
+export const ChangeChatPermission = z.strictObject({
+  before: PermissionMode,
+  mode: PermissionMode,
+  confirmed: z.literal(true),
+})
+export type ChangeChatPermission = z.infer<typeof ChangeChatPermission>

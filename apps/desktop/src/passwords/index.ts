@@ -254,16 +254,29 @@ export function createPasswords(o: {
         .catch(() => {})
     }, CLIPBOARD_MS).unref()
   }
+  const setPrefs = async (a: Extract<PasswordAct, { do: 'prefs' }>) => {
+    const next = { offer: a.offer ?? prefs.offer, confirmFill: a.confirmFill ?? prefs.confirmFill }
+    // 채울 때 묻기를 끄는 것도 본인만 한다.
+    if (prefs.confirmFill && !next.confirmFill) await confirm('비밀번호 설정을 바꾸려고 해요', 'change this setting')
+    prefs = next
+    writeFileSync(o.prefsFile, JSON.stringify(prefs), { mode: 0o600 })
+  }
+  const originOf = (site: string): string => {
+    const origin = webOrigin(site.includes('://') ? site : `https://${site}`)
+    if (!origin) throw new VaultError('bad_site')
+    return origin
+  }
+  const reveal = async (a: Extract<PasswordAct, { do: 'show' | 'copy' }>, vault: ReturnType<typeof vaultOf>) => {
+    if (a.do === 'show') await confirm('저장한 비밀번호를 보려고 해요', 'show a saved password')
+    else await confirm('저장한 비밀번호를 복사하려고 해요', 'copy a saved password')
+    const login = vault.find(a.id)
+    if (!login) throw new VaultError('gone')
+    return a.do === 'show' ? { password: login.password, note: login.note ?? '' } : copy(login.password)
+  }
   const run = async (a: PasswordAct): Promise<unknown> => {
     if (a.do === 'offers') return [...offers.values()].map((x) => x.offer)
     if (a.do === 'answer') return answer(a)
-    if (a.do === 'prefs') {
-      const next = { offer: a.offer ?? prefs.offer, confirmFill: a.confirmFill ?? prefs.confirmFill }
-      // 채울 때 묻기를 끄는 것도 본인만 한다.
-      if (prefs.confirmFill && !next.confirmFill) await confirm('비밀번호 설정을 바꾸려고 해요', 'change this setting')
-      prefs = next
-      return writeFileSync(o.prefsFile, JSON.stringify(prefs), { mode: 0o600 })
-    }
+    if (a.do === 'prefs') return setPrefs(a)
     const jar = o.jarOf(a.profile)
     if (!jar) throw new VaultError('unavailable')
     const vault = vaultOf(jar)
@@ -275,12 +288,8 @@ export function createPasswords(o: {
     if (a.do === 'startOver') return vault.startOver()
     if (vault.state !== 'ready') throw new VaultError('unavailable')
     switch (a.do) {
-      case 'add': {
-        const site = a.site.trim()
-        const origin = webOrigin(site.includes('://') ? site : `https://${site}`)
-        if (!origin) throw new VaultError('bad_site')
-        return vault.add({ ...a, origin })
-      }
+      case 'add':
+        return vault.add({ ...a, origin: originOf(a.site.trim()) })
       case 'edit':
         return vault.edit(a.id, a)
       case 'remove':
@@ -296,13 +305,8 @@ export function createPasswords(o: {
         return { ...done, invalid: done.invalid + invalid }
       }
       case 'show':
-      case 'copy': {
-        if (a.do === 'show') await confirm('저장한 비밀번호를 보려고 해요', 'show a saved password')
-        else await confirm('저장한 비밀번호를 복사하려고 해요', 'copy a saved password')
-        const login = vault.find(a.id)
-        if (!login) throw new VaultError('gone')
-        return a.do === 'show' ? { password: login.password, note: login.note ?? '' } : copy(login.password)
-      }
+      case 'copy':
+        return reveal(a, vault)
     }
   }
   const confirm = async (ko: string, en: string, always = false) => {

@@ -223,7 +223,7 @@ test('비밀번호 칸이라는 표시가 이름이나 라벨뿐이어도 알아
   expect(element!.image).toBeTruthy()
 })
 
-test('입력을 받던 페이지를 떼면 krill 창이 입력을 받는다', async () => {
+test('입력을 받던 페이지를 떼면 Pitter 창이 입력을 받는다', async () => {
   // 숨긴 창에는 초점이 없으므로, 페이지가 초점을 가진 것으로 치고 창에 초점을 주는지 본다.
   const moved = (focused: boolean) =>
     app.evaluate(

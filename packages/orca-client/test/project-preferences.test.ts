@@ -92,3 +92,19 @@ test('프로젝트 사전에서 중복과 범위 초과를 거부하고 기존 �
   expect(projectRows([p])[0]?.values.dictationTerms).toEqual([])
   expect(projectRows([{ ...p, dictationTerms: [{ ...entry, hint: true }] }])[0]?.values.dictationTerms).toBeUndefined()
 })
+test('프로젝트 아이콘에는 두 글자까지 허용하고 주소, SVG, 알 수 없는 도형은 거부한다', () => {
+  for (const repoIcon of [
+    { type: 'letters', text: 'ABC' },
+    { type: 'image', source: 'upload', src: 'data:image/svg+xml;base64,AA==' },
+    { type: 'image', source: 'github', src: 'https://github.com/x.png' },
+    { type: 'lucide', name: 'Unknown' },
+  ])
+    expect(ProjectChange.safeParse({ id: 'p', updates: { repoIcon } }).success).toBe(false)
+  for (const repoIcon of [
+    null,
+    { type: 'letters', text: '가2' },
+    { type: 'emoji', emoji: '🚀' },
+    { type: 'lucide', name: 'Rocket' },
+  ])
+    expect(ProjectChange.safeParse({ id: 'p', updates: { repoIcon } }).success).toBe(true)
+})

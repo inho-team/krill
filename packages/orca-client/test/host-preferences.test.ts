@@ -20,6 +20,17 @@ const raw = {
   botsBlockedByTeam: true,
 }
 
+test('MiniMax는 기기가 공개한 그룹과 모델만 각각 수정하고 쿠키는 반환하지 않는다', () => {
+  const state = readHostPreferences({
+    settings: { minimaxGroupId: '12', minimaxUsageModels: 'general', minimaxCookie: 'private' },
+  })
+  expect(state.values).toEqual({ minimaxGroup: '12', minimaxModels: 'general' })
+  expect(hostUpdate(state, { minimaxGroup: '' })).toEqual({ minimaxGroupId: '' })
+  expect(hostUpdate(state, { minimaxModels: 'a,b' })).toEqual({ minimaxUsageModels: 'a,b' })
+  expect(() => hostUpdate(state, { minimaxModels: 'a\nb' })).toThrow()
+  expect(() => hostUpdate(readHostPreferences(raw), { minimaxGroup: '42' })).toThrow()
+})
+
 test('필요한 필드만 반환하고 팀 정책과 호스트가 보고한 쓰기 범위를 지킨다', () => {
   const result = readHostPreferences(raw)
   expect(result.values).toEqual({
@@ -158,4 +169,39 @@ test('채팅은 로그인 셸 변수 이름만 전달하고 전체 상속 중에
   expect(() => hostUpdate(all, { shellNames: [] })).toThrow()
   const legacy = readHostPreferences({ settings: { ...settings, nativeChatShellEnvironmentVariables: undefined } })
   expect(() => hostUpdate(legacy, { inheritShell: false })).toThrow()
+})
+
+test('PR 봇 작성자는 한 명씩 변경하고 동시에 추가된 다른 이름을 유지한다', async () => {
+  const fn = vi.mocked(callOrca).mockReset()
+  const conn = {} as OrcaConnection
+  const result = (names: string[]) => ({ settings: { prBotAuthorOverrides: names } })
+  fn.mockResolvedValueOnce(result(['B', ' b ']))
+    .mockResolvedValueOnce({ settings: {} })
+    .mockResolvedValueOnce(result(['b', 'a', 'c']))
+  const state = await orcaHostPreferences.patch(conn, { reviewBots: { author: ' A ', isBot: true } })
+  expect(state.values.reviewBots).toEqual(['a', 'b', 'c'])
+  expect(fn.mock.calls.map((c) => c.slice(1, 3))).toEqual([
+    ['settings.get', undefined],
+    ['settings.updatePRBotAuthorOverride', { author: 'a', isBot: true }],
+    ['settings.get', undefined],
+  ])
+  fn.mockResolvedValueOnce(result(['a', 'b']))
+    .mockResolvedValueOnce({ settings: {} })
+    .mockResolvedValueOnce(result(['b']))
+  expect(
+    (await orcaHostPreferences.patch(conn, { reviewBots: { author: 'a', isBot: false } })).values.reviewBots,
+  ).toEqual(['b'])
+})
+test('PR 봇 목록이 없거나 가득 찼을 때 쓰지 않고 실제 반영되지 않은 변경을 감지한다', async () => {
+  const fn = vi.mocked(callOrca).mockReset()
+  const conn = {} as OrcaConnection
+  const add = () => orcaHostPreferences.patch(conn, { reviewBots: { author: 'a', isBot: true } })
+  fn.mockResolvedValueOnce(raw)
+  await expect(add()).rejects.toThrow()
+  fn.mockResolvedValueOnce({ settings: { prBotAuthorOverrides: Array.from({ length: 500 }, (_, i) => String(i)) } })
+  await expect(add()).rejects.toThrow('500')
+  expect(fn.mock.calls.map((c) => c[1])).toEqual(['settings.get', 'settings.get'])
+  const empty = { settings: { prBotAuthorOverrides: [] } }
+  fn.mockResolvedValueOnce(empty).mockResolvedValueOnce(empty).mockResolvedValueOnce(empty)
+  await expect(add()).rejects.toThrow('확인')
 })

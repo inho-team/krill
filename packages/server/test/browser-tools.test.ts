@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
-import { BrowserHistory } from '../src/browser-history.js'
-import { BrowserService } from '../src/browser.js'
+import { BrowserHistory } from '../src/browser/browser-history.js'
+import { BrowserService } from '../src/browser/browser.js'
 import { fakeBrowser } from './fake-browser.js'
 
 function rig(settings = new Map<string, unknown>()) {

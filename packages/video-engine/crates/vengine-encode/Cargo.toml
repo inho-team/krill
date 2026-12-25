@@ -1,0 +1,16 @@
+[package]
+name = "vengine-encode"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+vengine-error = { path = "../vengine-error" }
+vengine-audio = { path = "../vengine-audio" }
+vengine-policy = { path = "../vengine-policy" }
+serde_json.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rustix = { version = "1", features = ["net"] }
+
+[lints]
+workspace = true

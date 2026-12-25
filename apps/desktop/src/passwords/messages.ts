@@ -41,24 +41,28 @@ function readForm(v: unknown): Form | undefined {
   return { form, kind, user, pass, action } as Form
 }
 
+function readTyped(v: unknown): Typed | undefined {
+  const form = readForm(v)
+  const t = v as Rec
+  if (!form || ![t.username, t.password, t.newPassword].every((x) => orNull(x, SECRET))) return undefined
+  const { username, password, newPassword } = t as Typed
+  return { ...form, username: username || null, password: password || null, newPassword: newPassword || null }
+}
+
+function readFocus(f: unknown): Focus | undefined {
+  if (!isRec(f) || !isText(f.field) || !isNumber(f.viewport) || !isRec(f.box)) return undefined
+  const { x, y, width, height } = f.box
+  if (!isNumber(x) || !isNumber(y) || !isNumber(width) || !isNumber(height)) return undefined
+  return { field: f.field, viewport: f.viewport, box: { x, y, width, height } }
+}
+
 export function readSays(v: unknown): Says | undefined {
   if (!isRec(v)) return undefined
   switch (v.say) {
     case 'typed':
     case 'submitted': {
-      const form = readForm(v.typed)
-      const t = v.typed as Rec
-      if (!form || ![t.username, t.password, t.newPassword].every((x) => orNull(x, SECRET))) return undefined
-      const { username, password, newPassword } = t as Typed
-      return {
-        say: v.say,
-        typed: {
-          ...form,
-          username: username || null,
-          password: password || null,
-          newPassword: newPassword || null,
-        },
-      }
+      const typed = readTyped(v.typed)
+      return typed && { say: v.say, typed }
     }
     case 'gone':
       return isText(v.form) ? { say: 'gone', form: v.form } : undefined
@@ -68,11 +72,8 @@ export function readSays(v: unknown): Says | undefined {
       return forms.length === v.forms.length ? { say: 'forms', forms } : undefined
     }
     case 'focus': {
-      const f = v.focus
-      if (!isRec(f) || !isText(f.field) || !isNumber(f.viewport) || !isRec(f.box)) return undefined
-      const { x, y, width, height } = f.box
-      if (!isNumber(x) || !isNumber(y) || !isNumber(width) || !isNumber(height)) return undefined
-      return { say: 'focus', focus: { field: f.field, viewport: f.viewport, box: { x, y, width, height } } }
+      const focus = readFocus(v.focus)
+      return focus && { say: 'focus', focus }
     }
     case 'blur':
       return { say: 'blur', left: v.left === true }

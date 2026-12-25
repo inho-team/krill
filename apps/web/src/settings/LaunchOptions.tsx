@@ -1,13 +1,23 @@
+import { usePitterSettings } from './SettingsProvider.js'
 import { LaunchAdvanced } from './LaunchAdvanced.js'
 import { LaunchEdit, type LaunchState } from '@pitter/protocol'
 import { useEffect, useState } from 'react'
 import { useI18n } from '../i18n/index.js'
 import type { PitterClient } from '../api/client.js'
 
-export function LaunchOptions({ client, id }: { client: PitterClient['settings']; id: string }) {
+export function LaunchOptions({
+  client,
+  id,
+  initialAgent = 'codex',
+}: {
+  initialAgent?: string | undefined
+  client: PitterClient['settings']
+  id: string
+}) {
   const { t } = useI18n()
+  const { settings, patch, loaded } = usePitterSettings()
   const [state, set] = useState<LaunchState>()
-  const [agent, pick] = useState('codex')
+  const [agent, pick] = useState(initialAgent)
   const [writing, busy] = useState(false)
   const [reading, loading] = useState(false)
   const [unavailable, report] = useState(false)
@@ -82,9 +92,24 @@ export function LaunchOptions({ client, id }: { client: PitterClient['settings']
       loading(false)
     }
   }
-  return (
+  const launchDefaults = () => (
     <>
       <div className="prefs-list">
+        <label data-setting="agentDefaultSurface">
+          <span>
+            {t('settings.agentDefaultSurface')}
+            <small>{t('settings.surfaceHint')}</small>
+          </span>
+          <select
+            aria-label={t('settings.agentDefaultSurface')}
+            disabled={!loaded}
+            value={settings.agentDefaultSurface}
+            onChange={(e) => void patch({ agentDefaultSurface: e.target.value === 'chat' ? 'chat' : 'terminal' })}
+          >
+            <option value="chat">{t('hostPrefs.chat')}</option>
+            <option value="terminal">{t('hostPrefs.terminal')}</option>
+          </select>
+        </label>
         <label>
           <span>{t('settings.defaultAgent')}</span>
           <select
@@ -111,6 +136,10 @@ export function LaunchOptions({ client, id }: { client: PitterClient['settings']
           </select>
         </label>
       </div>
+    </>
+  )
+  const agentOptions = () => (
+    <>
       <div className="prefs-list">
         <label>
           <span>{t('settings.agentPicker')}</span>
@@ -143,6 +172,35 @@ export function LaunchOptions({ client, id }: { client: PitterClient['settings']
                 checked={selected.enabled}
                 onChange={(e) => void change({ kind: 'availability', agent, enabled: e.target.checked })}
               />
+            </label>
+            <label data-setting="nativeChatProviders">
+              <span>
+                {t('settings.nativeChatProviders')}
+                <small>{selected.name}</small>
+              </span>
+              <select
+                aria-label={t('settings.nativeChatProviders')}
+                disabled={saving || !loaded}
+                value={
+                  settings.nativeChatProviders[agent] === undefined
+                    ? 'default'
+                    : settings.nativeChatProviders[agent]
+                      ? 'chat'
+                      : 'terminal'
+                }
+                onChange={(e) => {
+                  const next = { ...settings.nativeChatProviders }
+                  if (e.target.value === 'default') delete next[agent]
+                  else next[agent] = e.target.value === 'chat'
+                  void patch({ nativeChatProviders: next })
+                }}
+              >
+                <option value="default">
+                  {t('settings.default')} ({t(`hostPrefs.${settings.agentDefaultSurface}`)})
+                </option>
+                <option value="chat">{t('hostPrefs.chat')}</option>
+                <option value="terminal">{t('hostPrefs.terminal')}</option>
+              </select>
             </label>
             {state.canChoose && menu && (
               <>
@@ -258,6 +316,12 @@ export function LaunchOptions({ client, id }: { client: PitterClient['settings']
           </>
         )}
       </div>
+    </>
+  )
+  return (
+    <>
+      {launchDefaults()}
+      {agentOptions()}
       {selected && (
         <LaunchAdvanced
           key={JSON.stringify([id, agent, revision])}

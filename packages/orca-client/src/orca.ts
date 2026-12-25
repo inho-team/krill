@@ -1,3 +1,5 @@
+export { parsePluginGitInstallInput } from '../../../docs/references/orca/src/shared/plugins/installation/plugin-git-install-input'
+export { getAutomationScheduleInputError } from '../../../docs/references/orca/src/shared/automations/scheduling/automation-schedule-parsing'
 // orca(MIT) 고정 커밋 클론에서 가져오는 클라이언트 코드의 단일 입구. NOTICE.md 참고.
 export { sendRemoteRuntimeRequestOnSocket } from '../../../docs/references/orca/src/shared/remote-runtime/requests/remote-runtime-request-socket'
 export { subscribeRemoteRuntimeTransport } from '../../../docs/references/orca/src/shared/remote-runtime/requests/remote-runtime-subscription-transport'
@@ -22,6 +24,8 @@ export {
   agentSessionSendBodyFingerprint,
   structuredAgentSessionMessageSendMutation,
 } from '../../../docs/references/orca/src/shared/agent-session/requests/structured-agent-session-send-mutation'
+export { typeAgentTuiCommand } from '../../../docs/references/orca/src/shared/agent-launch/startup/agent-tui-command-typing'
+export { getAgentSlashCommands } from '../../../docs/references/orca/src/shared/native-chat/input/commands/native-chat-slash-commands'
 export { recognizeAgentProcess } from '../../../docs/references/orca/src/shared/agent-status/process/agent-process-recognition'
 // 터널(network.portForward) 클라이언트 표면. 모듈 상태를 가르지 않으려고 같은 묶음에 둔다.
 export { BrowserNetworkTunnelClient } from '../../../docs/references/orca/src/main/browser/network/tunnels/browser-network-tunnel-client'
@@ -107,3 +111,44 @@ export {
 export { saveSourceControlAiActionModelChoice } from '../../../docs/references/orca/src/shared/source-control/ai/settings/source-control-ai-action-model-choice'
 export { getRepoCommitMessageModelDiscoveryHostKey } from '../../../docs/references/orca/src/shared/source-control/ai/generation/commit-message-host-key'
 export { normalizeCustomWorktreeVisibilitySources } from '../../../docs/references/orca/src/shared/worktree/visibility/visibility-sources'
+export { sanitizeRepoIcon } from '../../../docs/references/orca/src/shared/repository/appearance/repo-icon'
+
+import { itemBlocks } from '../../../docs/references/orca/src/shared/agent-session/view/structured-agent-session-item-blocks'
+import { buildEditSummaries } from '../../../docs/references/orca/src/shared/native-chat/tools/native-chat-edit-cards'
+import { companionDiffCallId } from '../../../docs/references/orca/src/shared/native-chat/tools/native-chat-companion-diff'
+import { nativeChatTurnOpenedPullRequests } from '../../../docs/references/orca/src/shared/native-chat/tools/native-chat-opened-pull-requests'
+
+/** 긴 입력을 한 줄로 줄이기 전에 Orca가 표시하는 변경과 생성 결과만 뽑는다. */
+export function journalActivity(item: Parameters<typeof itemBlocks>[0]) {
+  const row = itemBlocks(item)
+  if (!row) return
+  const edits = []
+  for (const [call, edit] of buildEditSummaries(row.blocks)) {
+    const owner = companionDiffCallId(call)
+    for (const file of edit.files) {
+      edits.push({
+        path: file.path,
+        added: file.added,
+        removed: file.removed,
+        ...(file.oldPath ? { oldPath: file.oldPath } : {}),
+        ...(file.changeKind === 'deleted' ? { deleted: true } : {}),
+        ...(file.truncated || (item.body.kind === 'diff' && item.body.patch.truncated) ? { partial: true } : {}),
+        ...(owner ? { owner } : call.callId ? { callId: call.callId } : {}),
+      })
+    }
+  }
+  const message = { ...row, id: item.itemId, timestamp: null, source: 'transcript' as const }
+  const opened = nativeChatTurnOpenedPullRequests([message], ['row'])
+    .byTurn.get('row')
+    ?.map(({ provider, url, number }) => ({ provider, url, number }))
+  if (edits.length || opened?.length)
+    return { ...(edits.length ? { edits } : {}), ...(opened?.length ? { opened } : {}) }
+}
+
+export { resolveNewChatPermissionForSettings } from '../../../docs/references/orca/src/shared/agent-launch/permissions/agent-chat-permission-mode'
+export { PERMISSION_CHOICE_AGENTS } from '../../../docs/references/orca/src/shared/agent-launch/permissions/tui-agent-permission-choice'
+export { AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY } from '../../../docs/references/orca/src/shared/agent-session/options/permissions/agent-session-permission-modes-capability'
+export { stripSentImagePromptMarkers } from '../../../docs/references/orca/src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+export { agentImagePastePath } from '../../../docs/references/orca/src/shared/native-chat/input/composer/agent-image-paste-path'
+export { agentImagePasteWrites } from '../../../docs/references/orca/src/shared/native-chat/input/composer/agent-image-paste'
+export { buildNativeChatImagePasteBytes } from '../../../docs/references/orca/src/shared/native-chat/input/composer/native-chat-paste-bytes'

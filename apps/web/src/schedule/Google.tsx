@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react'
-import type { CalendarClient, CalendarEvent, CalendarStatus, ScheduleItem } from '@pitter/protocol'
+import {
+  shiftDate,
+  type CalendarClient,
+  type CalendarEvent,
+  type CalendarStatus,
+  type ScheduleItem,
+} from '@pitter/protocol'
 import { ApiFailure } from '../api/client.js'
 import { useI18n, type Translate } from '../i18n/index.js'
-import { shift } from './quick-event.js'
 
 export function googleError(e: unknown, t: Translate) {
   if (e instanceof ApiFailure && e.error.code === 'conflict') return t('cal.googleConflict')
@@ -70,13 +75,17 @@ export function useGoogle(api: CalendarClient, month: string, editing: boolean) 
     }
   }
   const items: ScheduleItem[] = []
-  const min = shift(month + '-01', -7),
-    max = shift(month + '-01', 42)
+  const min = shiftDate(month + '-01', -7),
+    max = shiftDate(month + '-01', 42)
   const byId = new Map<string, CalendarEvent>()
   for (const entry of entries) {
     const id = 'google:' + entry.id
     byId.set(id, entry)
-    for (let date = entry.date < min ? min : entry.date; date <= entry.lastDate && date <= max; date = shift(date, 1)) {
+    for (
+      let date = entry.date < min ? min : entry.date;
+      date <= entry.lastDate && date <= max;
+      date = shiftDate(date, 1)
+    ) {
       items.push({
         id,
         date,

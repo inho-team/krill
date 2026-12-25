@@ -1,5 +1,6 @@
+import { resumeCommand } from '../src/app/ws.js'
 import { SendOutcomeUnknown } from '@pitter/orca-client'
-import type { ServerMessage } from '@pitter/protocol'
+import { withoutCalls, type ServerMessage, type TeamsSnapshot } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import WebSocket from 'ws'
 import { startTestServer, TOKEN } from './helpers.js'
@@ -77,9 +78,18 @@ test('agent.approve and stop reach orca with relay fence', async () => {
   await t.until(() => t.fake.agentStreams.length > 0)
   t.fake.agentStreams[0]!.sink.onPage({ items: [], fence: 7, working: true, turnId: 't1' })
   await t.until((m) => m.type === 'agent.snapshot')
-  t.send({ type: 'agent.approve', hostId: t.hostId, sessionId: 's1', itemId: 'i', revision: 2, optionId: 'deny' })
+  t.send({
+    type: 'agent.approve',
+    reqId: 'approval-1',
+    hostId: t.hostId,
+    sessionId: 's1',
+    itemId: 'i',
+    revision: 2,
+    optionId: 'deny',
+  })
   t.send({ type: 'agent.stop', hostId: t.hostId, sessionId: 's1' })
   await t.until(() => t.fake.agentCalls.some((c) => c.method === 'stop'))
+  await t.until((m) => m.type === 'agent.done' && m.reqId === 'approval-1')
   expect(t.fake.agentCalls.find((c) => c.method === 'approve')?.args).toEqual([
     's1',
     7,
@@ -119,6 +129,12 @@ test('답이 닿았는지 모르면 outcome_unknown으로 알리고 다시 보�
   t.ws.close()
 })
 
+test('fork commands reject option-shaped ids, shell syntax and unsupported engines', () => {
+  expect(resumeCommand('codex', 'safe-1', true)).toBe('codex fork safe-1')
+  expect(resumeCommand('grok', 'safe-2', true)).toBe('grok --resume safe-2 --fork-session')
+  expect(resumeCommand('pi', 'safe-3', true)).toBeUndefined()
+  for (const id of ['--last', 'a b', 'x;y', '$(x)']) expect(resumeCommand('claude', id, true)).toBeUndefined()
+})
 test('agent.terminal opens a resume terminal in the session worktree', async () => {
   const t = await open()
   await t.until(() => t.fake.statusSubs.length > 0)
@@ -139,6 +155,15 @@ test('agent.terminal opens a resume terminal in the session worktree', async () 
     'wt-1',
     'claude',
     'claude --resume prov-1',
+  ])
+  t.send({ type: 'agent.forkTerminal', reqId: 'r4', hostId: t.hostId, sessionId: 's1' })
+  expect(await t.until((m) => m.type === 'agent.terminalOpened' && m.reqId === 'r4')).toMatchObject({
+    terminalId: 'term-new',
+  })
+  expect(t.fake.agentCalls.filter((c) => c.method === 'createTerminal').at(-1)?.args).toEqual([
+    'wt-1',
+    'claude',
+    'claude --resume prov-1 --fork-session',
   ])
   t.ws.close()
 })
@@ -161,7 +186,12 @@ test('보낸 알림은 화면에도 alert로 간다(원격 데스크톱 OS 알�
   expect(await t.until((m) => m.type === 'alert')).toEqual({
     v: 1,
     type: 'alert',
-    alert: { kind: 'needsYou', name: 'Fix login', tag: `session-${t.hostId}-s1` },
+    alert: {
+      kind: 'needsYou',
+      name: 'Fix login',
+      session: { hostId: t.hostId, sessionId: 's1' },
+      tag: `session-${t.hostId}-s1`,
+    },
   })
   t.ws.close()
 })
@@ -221,4 +251,175 @@ test('asks.watch는 채팅에 붙지 않아도 기다리는 승인을 주고, �
   t.ws.close()
   for (let i = 0; i < 100 && !t.fake.agentStreams[0]!.closed; i++) await new Promise((r) => setTimeout(r, 10))
   expect(t.fake.agentStreams[0]!.closed).toBe(true)
+})
+
+test('설정 저장이 열린 채팅의 추천 구독을 전환하고 추천만 든 갱신도 전달한다', async () => {
+  const t = await open()
+  try {
+    Object.assign(t.fake.conns[0]!.state, {
+      capabilities: ['agent-session.prompt-suggestions.v1', 'agent-session.subscribe-installs-host.v1'],
+    })
+    const save = async (nativeChatPromptSuggestions: boolean) => {
+      const response = await fetch(t.server.url + '/api/v1/settings', {
+        method: 'PATCH',
+        headers: { ...t.auth, 'content-type': 'application/json' },
+        body: JSON.stringify({ nativeChatPromptSuggestions }),
+      })
+      expect(response.ok).toBe(true)
+    }
+    await save(false)
+    t.send({ type: 'agent.attach', reqId: 'r1', hostId: t.hostId, sessionId: 's1', promptSuggestions: true })
+    await t.until(() => t.fake.agentStreams.length > 0)
+    expect(t.fake.agentStreams[0]!.suggestions).toBe(false)
+    await save(true)
+    const stream = t.fake.agentStreams.at(-1)!
+    expect(stream.suggestions).toBe(true)
+    stream.sink.onPage({ items: [], working: false, fence: 2 })
+    const promptSuggestion = { id: 'p', text: '다음 작업' }
+    stream.sink.onBatch({ items: [], removed: [], promptSuggestion })
+    expect(await t.until((m) => m.type === 'agent.items')).toMatchObject({ promptSuggestion })
+    await save(false)
+    expect(stream.closed).toBe(true)
+    expect(t.fake.agentStreams.at(-1)?.suggestions).toBe(false)
+  } finally {
+    t.ws.close()
+  }
+})
+
+test('터미널 실행 위치를 명시할 수 있는 기기에서만 설치된 에이전트를 실행한다', async () => {
+  const t = await open()
+  try {
+    const launch = { type: 'agent.startTerminal', hostId: t.hostId, worktreeId: 'wt-1', agent: 'codex' }
+    t.send({ ...launch, reqId: 'legacy' })
+    await t.until((m) => m.type === 'error' && m.reqId === 'legacy')
+    Object.assign(t.fake.conns[0]!.state, { capabilities: ['agent.launch.v2', 'agent.launch.surface.v1'] })
+    t.send({ ...launch, agent: 'unsupported', reqId: 'missing' })
+    await t.until((m) => m.type === 'error' && m.reqId === 'missing')
+    t.send({ ...launch, reqId: 'run' })
+    expect(await t.until((m) => m.type === 'agent.terminalOpened')).toMatchObject({
+      reqId: 'run',
+      terminalId: 'term-agent',
+      warning: 'launch warning',
+    })
+    expect(t.fake.agentCalls.filter((c) => c.method === 'startTerminalAgent')).toEqual([
+      { method: 'startTerminalAgent', args: ['wt-1', 'codex'] },
+    ])
+  } finally {
+    t.ws.close()
+  }
+})
+
+test('Codex에서 직접 고른 값은 허용한 뒤에만 저장하며 채팅과 설정 쓰기의 성공 여부를 구분한다', async () => {
+  const t = await open()
+  try {
+    const create = {
+      type: 'agent.create',
+      hostId: t.hostId,
+      worktreeId: 'wt-1',
+      agent: 'codex',
+      model: 'm',
+      effort: 'high',
+      text: 'first',
+    }
+    const writes = () => t.fake.agentCalls.filter((c) => c.method === 'rememberCodexPicks').map((c) => c.args)
+    t.send({ ...create, reqId: 'off' })
+    await t.until((m) => m.type === 'agent.created' && m.reqId === 'off')
+    expect(writes()).toEqual([])
+    const response = await fetch(t.server.url + '/api/v1/settings', {
+      method: 'PATCH',
+      headers: { ...t.auth, 'content-type': 'application/json' },
+      body: JSON.stringify({ rememberCodexChatPicks: true }),
+    })
+    expect(response.ok).toBe(true)
+    t.send({ ...create, reqId: 'on' })
+    await t.until((m) => m.type === 'agent.created' && m.reqId === 'on')
+    await expect.poll(writes).toEqual([['sess-new', 'm', 'high']])
+    await t.until(() => t.fake.statusSubs.length > 0)
+    t.fake.statusSubs[0]!.sink.onSnapshot([
+      {
+        hostId: t.hostId,
+        sessionId: 's1',
+        worktreeId: 'wt-1',
+        agent: 'codex',
+        status: 'idle',
+        title: 'x',
+        updatedAt: 1,
+      },
+    ])
+    const set = { type: 'agent.setOption', hostId: t.hostId, sessionId: 's1' }
+    t.send({ ...set, reqId: 'permission', key: 'permissionMode', value: 'ask' })
+    await t.until((m) => m.type === 'agent.done' && m.reqId === 'permission')
+    t.send({ ...set, reqId: 'model', key: 'model', value: 'next' })
+    await t.until((m) => m.type === 'agent.done' && m.reqId === 'model')
+    await expect.poll(writes).toEqual([
+      ['sess-new', 'm', 'high'],
+      ['s1', 'next', undefined],
+    ])
+    t.fake.deps.agentOptions = async () => ({ models: [], current: { model: 'next', effort: 'low' } })
+    t.send({ ...set, reqId: 'level', key: 'effort', value: 'low' })
+    await t.until((m) => m.type === 'agent.done' && m.reqId === 'level')
+    await expect.poll(() => writes().at(-1)).toEqual(['s1', 'next', 'low'])
+    t.fake.deps.rememberCodexPicks = async () => {
+      throw new Error('unsupported')
+    }
+    t.send({ ...set, reqId: 'unsaved', key: 'model', value: 'another' })
+    await t.until((m) => m.type === 'agent.done' && m.reqId === 'unsaved')
+    await t.until((m) => m.type === 'error' && m.code === 'settings_write_failed')
+    expect(t.fake.agentCalls.filter((c) => c.method === 'setOption' && c.args.at(-1) === 'another')).toHaveLength(1)
+  } finally {
+    t.ws.close()
+  }
+})
+
+test('터미널 작업 넘기기는 사용 가능한 에이전트만 새 터미널로 연다', async () => {
+  const t = await open()
+  try {
+    await t.until((m) => m.type === 'agents.changed' && m.available.includes('claude'))
+    const req = {
+      type: 'agent.launchTerminal',
+      hostId: t.hostId,
+      worktreeId: 'wt-1',
+      text: '내용',
+      model: 'opus',
+      effort: 'high',
+    }
+    t.send({ ...req, reqId: 'missing', agent: 'gemini' })
+    await t.until((m) => m.type === 'error' && m.reqId === 'missing')
+    t.send({ ...req, reqId: 'ok', agent: 'claude' })
+    expect(await t.until((m) => m.type === 'agent.terminalLaunched')).toMatchObject({
+      reqId: 'ok',
+      terminalId: 'new-agent-term',
+      delivered: true,
+    })
+    expect(t.fake.agentCalls.filter((c) => c.method === 'launchTerminalAgent')).toMatchObject([
+      { args: [[], { ...req, agent: 'claude' }] },
+    ])
+    expect(t.fake.sent).toEqual([])
+  } finally {
+    t.ws.close()
+  }
+})
+
+test('@로 부른 팀원의 정보를 보내는 글에 붙이고, 화면에 보일 글은 그대로 둔다', async () => {
+  const t = await open()
+  const made = await fetch(`${t.server.url}/api/v1/members`, {
+    method: 'POST',
+    headers: { ...t.auth, 'content-type': 'application/json' },
+    body: JSON.stringify({ name: '민수', engine: 'codex' }),
+  })
+  const { members } = (await made.json()) as TeamsSnapshot
+  t.send({
+    type: 'agent.create',
+    reqId: 'r1',
+    hostId: t.hostId,
+    worktreeId: 'wt-1',
+    agent: 'claude',
+    text: '@민수 확인',
+  })
+  await t.until((m) => m.type === 'agent.created')
+  const [sent] = t.fake.agentCalls.find((c) => c.method === 'create')!.args as [{ text: string }]
+  expect(withoutCalls(sent.text)).toBe('@민수 확인')
+  expect(sent.text).toContain(`"id":"${members[0]!.id}"`)
+  expect(sent.text).toContain(`"worktree":{"host":"${t.hostId}","id":"wt-1"}`)
+  t.ws.close()
 })

@@ -1,4 +1,4 @@
-// 터미널·에이전트 e2e용 실제 krill 서버(PITTER_E2E_HOST=<적합성 시험 기기 이름>).
+// 터미널·에이전트 e2e용 실제 Pitter 서버(PITTER_E2E_HOST=<적합성 시험 기기 이름>).
 // - orca에 새 페어링을 만들지 않고 ~/.krill-dev에 저장해 둔 적합성 시험 연결을 다시 쓴다.
 // - 트리에는 숨긴 시험 저장소(krill-conformance)만 보이게 해 실사용 저장소가 화면·캡처에 나오지 않게 한다.
 // - 시작할 때 시험 워크트리 하나를 만들고, SIGTERM을 받으면 시험 워크트리를 지우고 닫는다.
@@ -12,8 +12,8 @@ import {
   SCRATCH_REPO,
 } from '../../../packages/orca-client/conformance/scratch.js'
 import { startPitterServer } from '../../../packages/server/src/index.js'
-import { realOrcaDeps } from '../../../packages/server/src/orca-deps.js'
-import { systemTailscaleExec } from '../../../packages/server/src/tailscale.js'
+import { realOrcaDeps } from '../../../packages/server/src/orca/orca-deps.js'
+import { systemTailscaleExec } from '../../../packages/server/src/remote/tailscale.js'
 import { E2E_EXT_PORT, E2E_PHONE_MINUTE_MS, E2E_PORT, E2E_TOKEN } from './real-env.js'
 
 /** 다른 기기를 이 컴퓨터인 것처럼 시험할 때 쓰는 가짜 조작 코드. */
@@ -25,12 +25,12 @@ const dataDir = process.env.PITTER_E2E_PORT ? `/tmp/krill-b1a-e2e-${E2E_PORT}` :
 rmSync(dataDir, { recursive: true, force: true })
 prepareDevHome()
 const conn = loadDevHost(hostName)
-await prepareScratchWorktree(conn)
+const scratch = await prepareScratchWorktree(conn)
 
 const real = realOrcaDeps()
 /** 트리에 보일 시험 저장소. PR 시험은 GitHub에 올린 시험 저장소를 고른다. */
 const SHOWN_REPO = process.env.PITTER_E2E_REPO ?? SCRATCH_REPO
-const isScratch = (s: { worktreeId: string }) => s.worktreeId.includes('krill-conf-')
+const isScratch = (s: { worktreeId: string }) => s.worktreeId === scratch.id
 // 기기 칸도 시험 기기(krill-conf-sim-*, krill-conf-avd-*)만 보인다. 실사용 시뮬레이터·AVD는 목록에 나오지 않는다.
 const isConfDevice = (name: string) => name.startsWith('krill-conf-')
 const server = await startPitterServer({

@@ -1,6 +1,82 @@
-import { useMemo, useSyncExternalStore } from 'react'
+import { agentNames } from '@pitter/orca-client/agent-names'
+import type { Translate } from '../i18n/index.js'
+import { useMemo, useSyncExternalStore, useRef, useLayoutEffect, useCallback } from 'react'
 
-export const actions = [
+const editorActions = [
+  'editorFind',
+  'editorReplace',
+  'editorSave',
+  'editorMarkdown',
+  'editorWrap',
+  'editorContext',
+] as const
+const terminalActions = [
+  'terminalFind',
+  'terminalCopy',
+  'terminalSelect',
+  'terminalPaste',
+  'terminalClear',
+  'terminalNextPane',
+  'terminalPrevPane',
+  'terminalExpand',
+] as const
+type EditorAction = (typeof editorActions)[number]
+type TerminalAction = (typeof terminalActions)[number]
+export function scopeOf(key: Action) {
+  if (editorActions.some((k) => k === key)) return 'editor'
+  if (terminalActions.some((k) => k === key)) return 'terminal'
+  return 'global'
+}
+type Receiver =
+  | { scope: 'editor'; run: (key: EditorAction) => boolean }
+  | { scope: 'terminal'; run: (key: TerminalAction) => boolean }
+// 좁은 화면에서도 같은 명령을 쓰도록 입력 영역에 직접 연결한다.
+export function usePaneKeys(policy: 'terminal-first' | 'pitter-first' | 'vim' | 'standard') {
+  const bindings = useBindings()
+  const latest = useRef({ bindings, policy })
+  useLayoutEffect(() => {
+    latest.current = { bindings, policy }
+  }, [bindings, policy])
+  return useCallback((element: HTMLElement, receiver: Receiver) => {
+    function ignoreKey(e: KeyboardEvent) {
+      return (
+        !(e.target instanceof Element) ||
+        !e.target.closest(receiver.scope === 'editor' ? '.cm-content' : '.xterm-helper-textarea') ||
+        e.defaultPrevented ||
+        e.isComposing ||
+        e.keyCode === 229
+      )
+    }
+    function onKey(e: KeyboardEvent) {
+      if (ignoreKey(e)) return
+      const pressed = chord(e)
+      if (!pressed || document.querySelector('[role="dialog"]:not(aside[data-region])')) return
+      const { bindings, policy } = latest.current
+      if (
+        !navigator.platform.startsWith('Mac') &&
+        (receiver.scope === 'terminal' || policy === 'vim') &&
+        ['Control+KeyP', 'Control+KeyL', 'Control+KeyB'].includes(pressed)
+      )
+        return
+      const matches = (key: Action) => matchesKey(key, bindings[key] ?? '', pressed)
+      if (receiver.scope === 'terminal') {
+        const key = terminalActions.find(matches)
+        if (!key || (policy === 'terminal-first' && key !== 'terminalNextPane' && key !== 'terminalPrevPane')) return
+        if (!e.repeat && !receiver.run(key)) return
+      } else {
+        const key = editorActions.find(matches)
+        if (!key || (!e.repeat && !receiver.run(key))) return
+      }
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    element.addEventListener('keydown', onKey, true)
+    return () => element.removeEventListener('keydown', onKey, true)
+  }, [])
+}
+const common = [
+  ...editorActions,
+  ...terminalActions,
   'findFile',
   'findText',
   'newTerm',
@@ -24,18 +100,121 @@ export const actions = [
   'checks',
   'toggleLeft',
   'toggleRight',
+  'agentDefaultTab',
+  'browserTab',
+  'browserSplit',
+  'taskBoard',
+  'pluginSettings',
+  'quickMove',
+  'moveTabLeft',
+  'moveTabRight',
+  'spaceUp',
+  'spaceDown',
+  'spaceIndex',
+  'tabIndex',
 ] as const
-export type Action = (typeof actions)[number]
+type AgentAction = `tab.newAgent.${string}`
+export function agentKey(id: string): AgentAction {
+  return `tab.newAgent.${id}`
+}
+export const agentActions = Object.keys(agentNames).map(agentKey)
+export const actions = [...common, ...agentActions]
+export type Action = (typeof common)[number] | AgentAction
+export function isAgentKey(key: Action): key is AgentAction {
+  return key.startsWith('tab.newAgent.')
+}
+export function localOnly(key: Action) {
+  return isAgentKey(key) || key === 'agentDefaultTab' || key === 'pluginSettings'
+}
+export function reserved(
+  key: Action,
+  next: string,
+  base: string | undefined,
+  mac = navigator.platform.startsWith('Mac'),
+) {
+  if (
+    (key === 'terminalCopy' && /^(Control|Meta)\+(Shift\+)?KeyC$/.test(next)) ||
+    (key === 'terminalPaste' && /^(Control|Meta)\+(Shift\+)?KeyV$/.test(next))
+  )
+    return false
+  return (
+    next === quickMoveKey(mac) || (next !== base && /^(Control|Meta)\+(Shift\+)?(Key[QWRSTVXCZ]|Comma)$/.test(next))
+  )
+}
+export function agentId(key: AgentAction) {
+  return key.slice('tab.newAgent.'.length)
+}
+export function actionLabel(key: Action, t: Translate) {
+  return isAgentKey(key)
+    ? t('settings.agentKey', { name: agentNames[agentId(key)] ?? agentId(key) })
+    : t(`settings.${key}`)
+}
+export function indexed(key: Action) {
+  return key === 'spaceIndex' || key === 'tabIndex'
+}
+export function normalizeKey(key: Action, value: string) {
+  return indexed(key) ? value.replace(/Digit[1-9]$/, 'Digit1') : value
+}
+export function combos(value = '') {
+  return value ? value.split(' ') : []
+}
+export function matchesKey(key: Action, value: string, pressed: string) {
+  return !!pressed && combos(value).includes(normalizeKey(key, pressed))
+}
+export function conflictOf(keys: Bindings, key: Action, value = '') {
+  if (!value) return
+  const values = combos(value)
+  const scope = scopeOf(key)
+  const exact = new Set(values)
+  const numbers = new Set(values.map((v) => normalizeKey('tabIndex', v)))
+  return actions.find(
+    (k) =>
+      k !== key &&
+      (scope === 'global' || scopeOf(k) === 'global' || scopeOf(k) === scope) &&
+      !!keys[k] &&
+      combos(keys[k]).some((other) =>
+        indexed(k) || indexed(key) ? numbers.has(normalizeKey('tabIndex', other)) : exact.has(other),
+      ),
+  )
+}
+
 export type Bindings = Record<Action, string>
 const storageKey = 'pitter.shortcuts.v1'
 const changed = 'pitter-shortcuts-changed'
 // 데스크톱 메뉴에서도 이 키로 빠른 이동을 연다.
-export function quickMoveKey() {
-  return navigator.platform.startsWith('Mac') ? 'Meta+KeyK' : 'Control+Shift+KeyK'
+export function quickMoveKey(mac = navigator.platform.startsWith('Mac')) {
+  return mac ? 'Meta+KeyK' : 'Control+Shift+KeyK'
 }
 export function defaults(mac: boolean): Bindings {
   const mod = mac ? 'Meta' : 'Control'
   return {
+    ...Object.fromEntries(agentActions.map((key) => [key, ''])),
+    editorFind: mod + '+KeyF',
+    editorReplace: mac ? 'Meta+Alt+KeyF' : 'Control+KeyH',
+    editorSave: mod + '+KeyS',
+    editorMarkdown: mod + '+Shift+KeyV',
+    editorWrap: 'Alt+KeyZ',
+    editorContext: mod + '+Alt+KeyC',
+    terminalFind: mac ? 'Meta+KeyF' : '',
+    terminalCopy: '',
+    terminalSelect: '',
+    terminalPaste: '',
+    terminalClear: '',
+    terminalNextPane: '',
+    terminalPrevPane: '',
+    terminalExpand: '',
+    agentDefaultTab: '',
+    browserTab: '',
+    browserSplit: '',
+    taskBoard: '',
+    pluginSettings: '',
+    quickMove: '',
+    moveTabLeft: '',
+    moveTabRight: '',
+    spaceUp: '',
+    spaceDown: '',
+    spaceIndex: '',
+    tabIndex: '',
     findFile: mod + '+KeyP',
     findText: mod + '+Shift+KeyF',
     newTerm: 'Control+Backquote',
@@ -71,7 +250,8 @@ export function chord(e: Key) {
     .filter(Boolean)
     .join('+')
 }
-export function displayKeys(binding: string) {
+export function displayKeys(binding = ''): string {
+  if (binding.includes(' ')) return combos(binding).map(displayKeys).join(' / ')
   const names: Record<string, string> = {
     Control: 'Ctrl',
     Meta: '⌘',
@@ -118,7 +298,22 @@ export function useBindings(): Bindings {
         if (saved && typeof saved === 'object') {
           for (const key of actions) {
             const value = (saved as Partial<Bindings>)[key]
-            if (typeof value === 'string' && value.length < 64 && value !== quickMoveKey()) result[key] = value
+            if (
+              typeof value === 'string' &&
+              value.length < 4096 &&
+              combos(value).every(
+                (v) =>
+                  v !== quickMoveKey() &&
+                  v.includes('+') &&
+                  allowed.test(v.split('+').at(-1)!) &&
+                  (!indexed(key) || v.endsWith('+Digit1')),
+              )
+            )
+              result[key] = value
+          }
+          // 새 기본값으로 이전 버전에서 직접 지정한 전역 조합을 가리지 않는다.
+          for (const key of [...editorActions, ...terminalActions]) {
+            if (!Object.hasOwn(saved, key) && conflictOf(result, key, result[key])) result[key] = ''
           }
         }
       } catch {

@@ -117,3 +117,18 @@ test('Windows에서만 셸 기본값과 Git Bash 상태를 보관한다', async 
   expect(host.state).toMatchObject({ windows: { defaultShell: 'pwsh.exe', gitBashAvailable: false } })
   host.stop()
 })
+
+test.each([
+  ['darwin', null, 'posix'],
+  ['linux', null, 'posix'],
+  ['win32', 'wsl.exe', 'posix'],
+  ['win32', 'cmd.exe', 'cmd'],
+  ['win32', 'powershell.exe', 'windows'],
+  ['win32', null, 'windows'],
+])('터미널 입력을 위해 기기 %s와 기본 셸 %s를 구분한다', async (hostPlatform, terminalWindowsShell, terminalHost) => {
+  const host = new HostConnection({ getStatus: async () => ({ ...status(), hostPlatform, terminalWindowsShell }) })
+  host.start()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(host.state).toMatchObject({ kind: 'connected', terminalHost })
+  host.stop()
+})

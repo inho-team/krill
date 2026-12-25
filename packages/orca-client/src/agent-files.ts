@@ -1,10 +1,9 @@
 // 채팅에 붙인 파일을 글에 적는 법. orca shared/native-chat/input/composer/agent-image-paste.ts,
 // agent-inline-image-types.ts와 같은 모양이다.
 
-/** 에이전트에게 그림으로 바로 줄 수 있는 형식인지. 나머지 그림은 파일로 준다. */
-export const isInlineImage = (name: string) => /\.(gif|jpe?g|png|webp)$/i.test(name)
+export { isInlineImage } from '@pitter/protocol'
 
-/** 이름의 큰따옴표는 krill 서버가 올리기 전에 뺀다. 참조 표기에는 따옴표를 벗기는 방법이 없다. */
+/** 이름의 큰따옴표는 Pitter 서버가 올리기 전에 뺀다. 참조 표기에는 따옴표를 벗기는 방법이 없다. */
 export function fileReference(path: string): string {
   if (!/[\s@]/.test(path) && !/^["']/.test(path)) return `@${path}`
   return path.includes('"') ? `@'${path}'` : `@"${path}"`

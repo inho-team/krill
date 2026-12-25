@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import type { Member } from './team.js'
+import type { Member, Team } from './team.js'
 
 const id = z.string().min(1).max(256)
 const ref = z.object({ hostId: id, worktreeId: id }).strict()
@@ -128,7 +128,8 @@ export function channelRoom(
   }
 }
 export class ChannelError extends Error {}
-export function mentions(text: string, members: Member[], strict = true) {
+/** members는 채널 참여자다. 팀을 부르면 그 팀에서 참여 중인 팀원을 모두 부른다. */
+export function mentions(text: string, members: Member[], strict = true, teams: Team[] = []) {
   const names = [...members].sort((a, b) => b.name.length - a.name.length)
   const result = new Set<string>()
   const boundary = /^[\s,.!?;:，。！？]|^$/
@@ -140,6 +141,14 @@ export function mentions(text: string, members: Member[], strict = true) {
       continue
     }
     const m = names.find((n) => has(n.name))
+    const team = teams.filter((x) => has(x.name)).sort((a, b) => b.name.length - a.name.length)[0]
+    if (team && team.name.length > (m?.name.length ?? 0)) {
+      const inside = names.filter((n) => team.memberIds.includes(n.id))
+      if (inside.length && !teams.some((x) => x.id !== team.id && x.name === team.name)) {
+        for (const n of inside) result.add(n.id)
+        continue
+      }
+    }
     if (!m || names.some((n) => n.id !== m.id && n.name === m.name)) {
       if (strict) throw new ChannelError('멘션할 팀원의 이름과 채널 참여 여부를 확인해 주세요.')
       continue
@@ -168,7 +177,7 @@ export function enqueue(s: ChannelSnapshot, room: Room, msg: ChannelMessage, ori
   s.messages.push(msg)
 }
 /** 서버와 화면 시험용 클라이언트가 같은 참여자·스레드 규칙을 쓴다. */
-export function applyChannelAction(s: ChannelSnapshot, a: ChannelAction, members: Member[]) {
+export function applyChannelAction(s: ChannelSnapshot, a: ChannelAction, members: Member[], teams: Team[] = []) {
   const has = (id: string) => members.some((m) => m.id === id)
   if (a.kind === 'choose') throw new ChannelError('서버에서 업무 절차를 선택해 주세요.')
   if (a.kind === 'profile') {
@@ -193,7 +202,7 @@ export function applyChannelAction(s: ChannelSnapshot, a: ChannelAction, members
     const root = s.messages.find((m) => m.roomId === a.roomId && m.id === a.threadId && m.id === m.threadId)
     if (a.threadId && !root) throw new ChannelError('스레드를 찾을 수 없어요.')
     const people = members.filter((m) => room.participants.some((p) => p.memberId === m.id))
-    const explicit = a.roomId.startsWith('dm:') ? [] : mentions(a.text, people)
+    const explicit = a.roomId.startsWith('dm:') ? [] : mentions(a.text, people, true, teams)
     const targets = explicit.length ? explicit : root ? root.targets : [room.leadId]
     if (!targets.every(has)) throw new ChannelError('담당 팀원을 다시 지정해 주세요.')
     enqueue(

@@ -1,12 +1,15 @@
 import { beforeEach, expect, test } from 'vitest'
-import { createCliRoutes } from '../src/cli-access.js'
-import type { CliCaller } from '../src/cli-caller.js'
-import { CliMessages } from '../src/cli-messages.js'
-import { CliTasks } from '../src/cli-tasks.js'
-import { CliTerminals } from '../src/cli-terminals.js'
-import { TaskStore, taskView, type SavedTask } from '../src/task-store.js'
-import { TeamsService } from '../src/teams.js'
-import { TicketsService } from '../src/tickets.js'
+import { createCliRoutes } from '../src/cli/cli-access.js'
+import type { CliCaller } from '../src/callers/cli-caller.js'
+import { ChatHalt } from '../src/tasks/chat-halt.js'
+import { CliSessions } from '../src/tasks/cli-sessions.js'
+import { CliMessages } from '../src/callers/cli-messages.js'
+import { CliTasks } from '../src/tasks/cli-tasks.js'
+import { CliTerminals } from '../src/cli/cli-terminals.js'
+import { TaskStore, taskView } from '../src/tasks/task-store.js'
+import { type SavedTask } from '../src/storage/records.js'
+import { TeamsService } from '../src/teams/teams.js'
+import { TicketsService } from '../src/teams/tickets.js'
 import { agent, from, rig, term, wt } from './cli-fixture.js'
 
 // 설계의 권한 표. 누가(로컬, 막힌 기기, 푼 기기) 어느 기기에 무엇을 할 수 있는가.
@@ -38,6 +41,8 @@ beforeEach(async () => {
   const t = await rig([{ ...on('mac'), local: true }, on('mini')], 2000, {
     sendToAgent: async (_c, a) => (touched.push('send'), { sessionId: a.id, delivery: 'queued' as const }),
     createEmptyAgentSession: mark('agent', undefined),
+    stopAgent: mark('stop', undefined),
+    closeAgentSession: mark('end', undefined),
     createTerminalOnce: mark('terminal', { handle: 'made' }),
     readTerminal: mark('read', { lines: [], limited: false, screenUnavailable: false }),
     sendToTerminal: mark('input', undefined),
@@ -47,7 +52,7 @@ beforeEach(async () => {
     readAgent: async () => ({ kind: 'chat', entries: [], limited: false }),
   })
   ids = t.ids
-  // 두 기기의 터미널을 모두 krill이 만든 것으로 둔다. 막는 이유가 '만들지 않아서'가 아니게 한다.
+  // 두 기기의 터미널을 모두 Pitter가 만든 것으로 둔다. 막는 이유가 '만들지 않아서'가 아니게 한다.
   for (const [i, n] of ['mac', 'mini'].entries())
     t.store.cliTerminals.save(n, { requestId: n, hostId: ids[i]!, handle: `t-${n}`, digest: 'x' }, 1)
   const teams = new TeamsService(t.store)
@@ -64,16 +69,47 @@ beforeEach(async () => {
     view: taskViewOf,
     wait: async () => ({ task: taskViewOf(saved.all()[0]!), timedOut: true }),
   }
+  const halts = new ChatHalt({
+    hosts: t.hosts,
+    // 정지를 보낸 뒤에는 쉬는 것으로 보인다.
+    watcher: {
+      find: (hostId, sessionId) => ({
+        hostId,
+        sessionId,
+        worktreeId: 'w',
+        agent: 'claude',
+        title: '',
+        updatedAt: 1,
+        status: touched.includes('stop') ? ('idle' as const) : ('working' as const),
+      }),
+      ready: () => true,
+    },
+    deps: t.deps,
+    note: () => undefined,
+  })
+  const sessions = new CliSessions({
+    hosts: t.hosts,
+    lookup: t.lookup,
+    messages,
+    deps: t.deps,
+    halts,
+    store: t.store,
+    tasks: saved,
+    assistant: () => undefined,
+  })
   const app = createCliRoutes(
     {
       tickets: new TicketsService(t.store, teams),
       teams,
       lookup: t.lookup,
       messages,
+      sessions,
       tasks: new CliTasks(t.hosts, t.lookup, messages, t.deps, saved, watch),
       terminals: new CliTerminals(t.hosts, t.lookup, t.deps, t.store, () => undefined),
       browser: {} as never,
       computer: {} as never,
+      video: {} as never,
+      scenes: {} as never,
     },
     (token) => (token === undefined ? undefined : callers[token]),
   )
@@ -120,6 +156,8 @@ test.each(ANYWHERE)('막힌 기기도 된다: %s %s', async (method, path, body)
 const OWN = (n: string): [string, readonly [string, string, object?], string][] => [
   ['채팅 시작', start(n), 'agent'],
   ['일 맡기기', task(n), 'agent'],
+  ['채팅 멈추기', ['POST', `/sessions/s-${n}/stop`, { from: { here } }], 'stop'],
+  ['채팅 닫기', ['POST', `/sessions/s-${n}/close`, { from: { here }, stop: true }], 'end'],
   ['터미널 만들기', create(n), 'terminal'],
   ['터미널 읽기', ['GET', `/terminals/t-${n}/output?limit=5`], 'read'],
   ['터미널 입력', ['POST', `/terminals/t-${n}/input`, keys], 'input'],
@@ -173,5 +211,33 @@ test('없는 기기를 넣어도 실행되지 않고, 브라우저는 풀어도 
       expect(await call(by, m, p, m === 'POST' ? {} : undefined)).toEqual({
         status: 403,
         message: '브라우저 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.',
+      })
+})
+
+test('영상 명령은 앱이 있는 컴퓨터에서만 받는다', async () => {
+  for (const by of ['kept', 'free'] as const)
+    for (const [m, p] of [
+      ['GET', '/video/status'],
+      ['GET', '/video/jobs'],
+      ['POST', '/video/jobs'],
+      ['POST', '/video/jobs/x/cancel'],
+    ] as const)
+      expect(await call(by, m, p, m === 'POST' ? {} : undefined)).toEqual({
+        status: 403,
+        message: '영상 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.',
+      })
+})
+
+test('3D 장면 명령은 앱이 있는 컴퓨터에서만 받는다', async () => {
+  for (const by of ['kept', 'free'] as const)
+    for (const [m, p] of [
+      ['GET', '/scenes'],
+      ['POST', '/scenes'],
+      ['GET', '/scenes/x/files'],
+      ['POST', '/scenes/x/shot'],
+    ] as const)
+      expect(await call(by, m, p, m === 'POST' ? {} : undefined)).toEqual({
+        status: 403,
+        message: '3D 장면 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.',
       })
 })

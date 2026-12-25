@@ -21,7 +21,7 @@ describe('emulator RPC 해석', () => {
     const d = parseDevices(fx('emulator-list-devices'))
     expect(d).toHaveLength(2)
     expect(d[0]).toMatchObject({ backend: 'ios', state: 'shutdown' })
-    expect(d[1]).toMatchObject({ backend: 'android', state: 'booted' })
+    expect(d[1]).toMatchObject({ backend: 'android', state: 'booted', avd: true })
   })
   test('기기 목록의 OS·실제 휴대폰·열 수 없는 까닭을 읽는다', () => {
     expect(

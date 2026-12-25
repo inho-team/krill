@@ -9,6 +9,7 @@ import {
   unturnPoint,
   wheelDelta,
   type Turn,
+  pointInput,
 } from '../src/device/device-input.js'
 import { createWheelGesture } from '../src/device/wheel-gesture.js'
 
@@ -97,4 +98,22 @@ test('편집 키와 Shift를 함께 보낸다', () => {
   expect(press('Delete')).toEqual({ type: 'key', key: 'delete' })
   expect(press('Backspace', true)).toEqual({ type: 'key', key: 'backspace' })
   expect(press('A', true)).toEqual({ type: 'text', text: 'A' })
+})
+
+test('폰의 손가락은 돌려 세운 화면의 자리를 기기 그림의 자리로 되돌린다', () => {
+  const box = { width: 200, height: 100 }
+  expect(pointInput('begin', box, { width: 200, height: 100 }, 50, 25, 90)).toEqual({
+    type: 'touch',
+    phase: 'begin',
+    x: 0.25,
+    y: 0.75,
+  })
+  // 화면 밖에서 시작한 누름은 버리고, 끌기는 가장자리에 붙인다.
+  expect(pointInput('begin', box, { width: 100, height: 100 }, 10, 50)).toBeUndefined()
+  expect(pointInput('move', box, { width: 100, height: 100 }, 10, 50)).toEqual({
+    type: 'touch',
+    phase: 'move',
+    x: 0,
+    y: 0.5,
+  })
 })

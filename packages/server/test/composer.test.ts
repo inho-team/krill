@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'vitest'
-import { HeldFiles, safeName } from '../src/agent-files.js'
+import { HeldFiles } from '../src/agents/agent-files.js'
+import { safeName } from '../src/shared/safe-name.js'
 import { screen, startTestServer } from './helpers.js'
 
 let close: (() => Promise<void>) | undefined
@@ -150,5 +151,19 @@ test('음성 경로는 그 기기의 받아쓰기로 넘기고 로그에 글을 
     ['speech.chunk', { id, seq: 0, audio: 'AAAA' }],
   ])
   expect(t.logs.join('\n')).not.toContain('안녕')
+  t.ui.ws.close()
+})
+
+test('한 메시지의 즉시 전송은 첨부에도 적용되고 다음 요청은 다시 대기열을 쓴다', async () => {
+  const t = await open({}, [...CAPS, 'agent-session.queued-messages.v2'])
+  const base = { type: 'agent.send', hostId: t.hostId, sessionId: 's1' } as const
+  t.ui.send({ ...base, reqId: 'now', text: 'first', immediate: true, files: [await t.hold('a.png', 'A')] })
+  await expect.poll(() => t.ui.ofType('agent.done').length).toBe(1)
+  t.ui.send({ ...base, reqId: 'later', text: 'second' })
+  await expect.poll(() => t.ui.ofType('agent.done').length).toBe(2)
+  expect(t.did('send')).toEqual([
+    ['send', 's1', 0, 'first', ['/store/a.png']],
+    ['send', 's1', 5, 'second', [], { queue: true }],
+  ])
   t.ui.ws.close()
 })

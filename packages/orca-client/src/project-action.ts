@@ -84,40 +84,46 @@ export function projectActionMethods(readRepos: (conn: OrcaConnection) => Promis
         : undefined
       if (catalog && catalog.origin !== 'probe') throw new Error('계정 모델 목록을 다시 확인하세요.')
       const { ai, recipe, state, host } = read(await readRepos(conn), edit)
-      if (edit.revision !== state.revision) throw new Error('기기의 Git 설정이 바뀌었습니다. 다시 불러오세요.')
-      if (state.boundArgs && fields.agentArgs !== state.fields.agentArgs)
-        throw new Error('구조화된 인수는 Orca에서 변경하세요.')
-      if (
-        (fields.agentId !== state.fields.agentId || edit.model) &&
-        fields.agentId &&
-        state.menus &&
-        !state.menus.some((m) => m.agent === fields.agentId)
-      )
-        throw new Error('Git 문구 생성을 지원하는 에이전트를 선택하세요.')
-      if (fields.agentId !== state.fields.agentId || edit.model) {
-        if (state.boundAgent && fields.agentId !== state.fields.agentId)
-          throw new Error('모델이나 권한이 연결된 에이전트는 Orca에서 변경하세요.')
-        if (fields.agentId && !catalog) {
-          const { agents } = await orcaLaunchPreferences.get(conn)
-          if (fields.agentId === 'custom' || !agents.some((a) => a.id === fields.agentId && a.enabled))
-            throw new Error('기기에서 사용할 수 없는 에이전트입니다.')
+      const validateAgent = async () => {
+        if (edit.revision !== state.revision) throw new Error('기기의 Git 설정이 바뀌었습니다. 다시 불러오세요.')
+        if (state.boundArgs && fields.agentArgs !== state.fields.agentArgs)
+          throw new Error('구조화된 인수는 Orca에서 변경하세요.')
+        if (
+          (fields.agentId !== state.fields.agentId || edit.model) &&
+          fields.agentId &&
+          state.menus &&
+          !state.menus.some((m) => m.agent === fields.agentId)
+        )
+          throw new Error('Git 문구 생성을 지원하는 에이전트를 선택하세요.')
+        if (fields.agentId !== state.fields.agentId || edit.model) {
+          if (state.boundAgent && fields.agentId !== state.fields.agentId)
+            throw new Error('모델이나 권한이 연결된 에이전트는 Orca에서 변경하세요.')
+          if (fields.agentId && !catalog) {
+            const { agents } = await orcaLaunchPreferences.get(conn)
+            if (fields.agentId === 'custom' || !agents.some((a) => a.id === fields.agentId && a.enabled))
+              throw new Error('기기에서 사용할 수 없는 에이전트입니다.')
+          }
         }
       }
-      // 다른 작업, 권한, 모델은 기기에서 읽은 값만 보존한다.
-      for (const key of ['agentId', 'commandInputTemplate', 'agentArgs', 'surface'] as const) {
-        if (fields[key] === state.fields[key]) continue
-        if (fields[key] === undefined) delete recipe[key]
-        else recipe[key] = fields[key]
-        if (key === 'commandInputTemplate' && ai.instructionsByOperation) {
-          delete ai.instructionsByOperation[action]
-          if (!Object.keys(ai.instructionsByOperation).length) delete ai.instructionsByOperation
+      await validateAgent()
+      const updateRecipe = () => {
+        // 다른 작업, 권한, 모델은 기기에서 읽은 값만 보존한다.
+        for (const key of ['agentId', 'commandInputTemplate', 'agentArgs', 'surface'] as const) {
+          if (fields[key] === state.fields[key]) continue
+          if (fields[key] === undefined) delete recipe[key]
+          else recipe[key] = fields[key]
+          if (key === 'commandInputTemplate' && ai.instructionsByOperation) {
+            delete ai.instructionsByOperation[action]
+            if (!Object.keys(ai.instructionsByOperation).length) delete ai.instructionsByOperation
+          }
         }
+        const overrides = ai.actionOverrides ?? {}
+        if (Object.keys(recipe).length) overrides[action] = recipe
+        else delete overrides[action]
+        if (Object.keys(overrides).length) ai.actionOverrides = overrides
+        else delete ai.actionOverrides
       }
-      const overrides = ai.actionOverrides ?? {}
-      if (Object.keys(recipe).length) overrides[action] = recipe
-      else delete overrides[action]
-      if (Object.keys(overrides).length) ai.actionOverrides = overrides
-      else delete ai.actionOverrides
+      updateRecipe()
       applyModel(edit, ai, host, catalog)
       const result = await callOrca(
         conn,
@@ -125,29 +131,32 @@ export function projectActionMethods(readRepos: (conn: OrcaConnection) => Promis
         { repo: 'id:' + id, updates: { sourceControlAi: Object.keys(ai).length ? ai : null } },
         z.object({ repo: z.unknown() }),
       )
-      const { state: saved, ai: savedAI } = read([result.repo], edit)
-      const base = saved.menus?.find((m) => m.agent === fields.agentId)
-      if (catalog && base) {
-        const thinking = savedAI.modelOverridesByOperation?.[action]?.selectedThinkingByModel
-        saved.catalog = {
-          ...catalog,
-          current: base.current,
-          models: catalog.models.map((v) => ({
-            ...v,
-            effort: v.levels.find((l) => l.id === thinking?.[v.id])?.id ?? null,
-          })),
+      const verifySaved = () => {
+        const { state: saved, ai: savedAI } = read([result.repo], edit)
+        const base = saved.menus?.find((m) => m.agent === fields.agentId)
+        if (catalog && base) {
+          const thinking = savedAI.modelOverridesByOperation?.[action]?.selectedThinkingByModel
+          saved.catalog = {
+            ...catalog,
+            current: base.current,
+            models: catalog.models.map((v) => ({
+              ...v,
+              effort: v.levels.find((l) => l.id === thinking?.[v.id])?.id ?? null,
+            })),
+          }
         }
+        const menu = saved.catalog ?? base
+        if (
+          !isDeepStrictEqual(saved.fields, fields) ||
+          (edit.model &&
+            (menu?.current !== edit.model.id ||
+              (edit.model.effort !== undefined &&
+                menu?.models.find((m) => m.id === edit.model?.id)?.effort !== edit.model.effort)))
+        )
+          throw new Error('기기에 저장된 작업 설정을 확인할 수 없습니다. 다시 불러오세요.')
+        return saved
       }
-      const menu = saved.catalog ?? base
-      if (
-        !isDeepStrictEqual(saved.fields, fields) ||
-        (edit.model &&
-          (menu?.current !== edit.model.id ||
-            (edit.model.effort !== undefined &&
-              menu?.models.find((m) => m.id === edit.model?.id)?.effort !== edit.model.effort)))
-      )
-        throw new Error('기기에 저장된 작업 설정을 확인할 수 없습니다. 다시 불러오세요.')
-      return saved
+      return verifySaved()
     },
   }
 }

@@ -24,7 +24,6 @@ export const HostPreferences = z
     idleCompaction: flag,
     backgroundCompaction: flag,
     claudeArtifacts: flag,
-    queueMessages: flag,
     inheritShell: flag,
     shellNames: z.array(ShellVariableName).refine((names) => new Set(names).size === names.length),
     showCiResults: flag,
@@ -36,6 +35,7 @@ export const HostPreferences = z
     cardDetails: flag,
     newCards: flag,
     cardsV2: flag,
+    reviewBots: z.array(z.string().min(1).max(255)).max(500),
     refreshReviews: z.enum(['default', 'reduced', 'minimal', 'off']),
     defaultTasks: provider,
     visibleProviders: z
@@ -49,6 +49,8 @@ export const HostPreferences = z
     deleteTranscripts: flag,
     deleteCombined: flag,
     googleSignIn: z.enum(['auto', 'agy', 'orca']),
+    minimaxModels: z.string(),
+    minimaxGroup: z.string(),
     minimaxRegion: z.enum(['overseas', 'cn']),
     zcodeSite: z.enum(['zai', 'bigmodel']),
     taskView: z.enum(['issues', 'my-issues', 'prs', 'my-prs', 'review', 'all']),
@@ -70,7 +72,16 @@ export const HostPreferences = z
 export type HostPreferences = z.infer<typeof HostPreferences>
 export type HostPreference = keyof HostPreferences
 export const hostPreferenceKeys = Object.keys(HostPreferences.shape) as HostPreference[]
-export const HostPreferenceChange = HostPreferences.strict().refine(
-  (v) => Object.keys(v).length === 1 && Object.values(v)[0] !== undefined,
-)
+export const HostPreferenceChange = HostPreferences.extend({
+  reviewBots: z
+    .strictObject({
+      author: z.string().max(255).trim().min(1).toLowerCase().max(255),
+      isBot: z.boolean(),
+    })
+    .refine(({ author, isBot }) => !isBot || !/\s/.test(author))
+    .optional(),
+})
+  .strict()
+  .refine((v) => Object.keys(v).length === 1 && Object.values(v)[0] !== undefined)
+export type HostPreferenceChange = z.infer<typeof HostPreferenceChange>
 export type HostPreferenceState = { values: HostPreferences; writable: HostPreference[] }

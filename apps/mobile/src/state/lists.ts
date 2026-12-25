@@ -1,4 +1,13 @@
-import type { AgentSummary, HostSummary, ServerMessage, TeamsSnapshot, Ticket, TreeRepo } from '@pitter/protocol'
+import type {
+  AgentSummary,
+  BrowserSpaceView,
+  HostSummary,
+  ServerMessage,
+  TeamsSnapshot,
+  Ticket,
+  TreeRepo,
+  WorkflowsSnapshot,
+} from '@pitter/protocol'
 
 /** 컴퓨터 하나의 저장소와 워크트리. error면 읽지 못했다. */
 export type HostTree = { repos: TreeRepo[]; error?: true }
@@ -8,10 +17,13 @@ export type Lists = {
   hosts?: HostSummary[]
   teams?: TeamsSnapshot
   tickets?: Ticket[]
+  workflows?: WorkflowsSnapshot
   sessions: Record<string, AgentSummary[]>
   /** 컴퓨터마다 시작할 수 있는 에이전트. */
   available: Record<string, string[]>
   trees: Record<string, HostTree>
+  /** 에이전트가 만든 브라우저 공간. available이 false면 이 컴퓨터의 Pitter가 브라우저를 띄울 수 없다. */
+  browser?: { available: boolean; spaces: BrowserSpaceView[] }
 }
 
 export const EMPTY: Lists = { sessions: {}, available: {}, trees: {} }
@@ -57,11 +69,22 @@ export function applyMessage(l: Lists, m: ServerMessage): Lists {
       need(Array.isArray(m.teams) && Array.isArray(m.members))
       return {
         ...l,
-        teams: { teams: m.teams, members: m.members, ...(m.assistant ? { assistant: m.assistant } : {}) },
+        teams: {
+          teams: m.teams,
+          members: m.members,
+          ...(m.assistant ? { assistant: m.assistant } : {}),
+          ...(m.assistantBot ? { assistantBot: m.assistantBot } : {}),
+        },
       }
     case 'tickets.changed':
       need(Array.isArray(m.tickets))
       return { ...l, tickets: m.tickets }
+    case 'workflows.changed':
+      need(Array.isArray(m.workflows) && Array.isArray(m.runs))
+      return { ...l, workflows: { workflows: m.workflows, runs: m.runs } }
+    case 'browser.changed':
+      need(Array.isArray(m.spaces))
+      return { ...l, browser: { available: m.available, spaces: m.spaces } }
     default:
       return l
   }

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { createPitterStore, shownPane, type TerminalTab } from '../src/api/store.js'
 import { tabMenuItems } from '../src/chrome/tab-menu.js'
@@ -66,7 +66,9 @@ test('터미널 끝내기는 보고 있는 칸을 끝내고, 남은 칸을 보�
   await split(r, 'term-2')
   fireEvent.click(panes()[0]!)
   more('Close terminal')
-  expect(r.fake.sent.filter((m) => m.type === 'terminal.close')).toMatchObject([{ terminalId: 'term-1' }])
+  await waitFor(() =>
+    expect(r.fake.sent.filter((m) => m.type === 'terminal.close')).toMatchObject([{ terminalId: 'term-1' }]),
+  )
   expect(shown()).toEqual(['term-2'])
   expect(panes()).toHaveLength(0)
 })
@@ -93,5 +95,7 @@ test('데스크톱 메뉴는 칸을 주지 않으면 마지막 칸을 끝낸다'
   await split(r, 'term-2')
   fireEvent.click(panes()[0]!)
   act(() => tabMenuItems(r.store, r.store.get().tabs[0] as TerminalTab, (k) => k)[0]!.run())
-  expect(r.fake.sent.filter((m) => m.type === 'terminal.close')).toMatchObject([{ terminalId: 'term-2' }])
+  await waitFor(() =>
+    expect(r.fake.sent.filter((m) => m.type === 'terminal.close')).toMatchObject([{ terminalId: 'term-2' }]),
+  )
 })

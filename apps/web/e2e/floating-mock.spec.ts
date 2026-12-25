@@ -88,3 +88,148 @@ test('진단 파일은 검토한 집계만 포함하고 알림 미리보기는 �
   await dialog.getByRole('button', { name: 'General', exact: true }).click()
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
+
+test('데스크톱 설정의 절전 방지와 업데이트 정책을 변경하고 상태 줄에서 확인한다', async ({ page }) => {
+  await page.addInitScript(() => {
+    let options = {
+      showMenuBarIcon: true,
+      automaticUpdateMode: 'notify',
+      updateDelayDays: 0,
+      minimizeToTrayOnClose: true,
+    }
+    let power = { mode: 'on', screen: false, active: true }
+    const desktopOptions = {
+      get: async () => ({ options, canCheck: true }),
+      patch: async (p: Partial<typeof options>) => {
+        options = { ...options, ...p }
+        return { options, canCheck: true }
+      },
+      check: async () => {
+        document.body.dataset.updateCheck = 'yes'
+        return true
+      },
+    }
+    Object.assign(window, {
+      pitter: {
+        desktopOptions,
+        platform: 'darwin',
+        appVersion: '0.4.1',
+        sessionToken: '',
+        caffeinate: {
+          get: async () => power,
+          set: async (p: typeof power) => (power = { ...p, active: p.mode === 'on' }),
+        },
+      },
+    })
+  })
+  await page.setViewportSize({ width: 1460, height: 950 })
+  await page.goto('/?mock=1&lang=ko')
+  const d = page.getByRole('dialog', { name: '설정' })
+  const open = async () => {
+    await page.getByRole('button', { name: '설정', exact: true }).click()
+    await d.getByRole('button', { name: '데스크톱과 업데이트' }).click()
+  }
+  await open()
+  await d.getByLabel('제목 표시줄에 앱 이름 표시').uncheck()
+  await expect(page.locator('[data-app-name]')).toHaveCount(0)
+  await d.getByLabel('시각 효과 줄이기').check()
+  await expect(page.locator('html')).toHaveClass(/reduce-effects/)
+  await d.getByLabel('메뉴 막대에 아이콘 표시', { exact: true }).uncheck()
+  await d.getByLabel('컴퓨터 절전 방지', { exact: true }).selectOption('agents')
+  await d.getByLabel('화면도 켜 두기', { exact: true }).check()
+  await expect(page.getByRole('button', { name: '절전 방지 · 에이전트 작업 중' })).toHaveAttribute('data-on', 'false')
+  const mode = d.getByLabel('Pitter 업데이트', { exact: true })
+  const delay = d.getByLabel('출시 후 대기 기간', { exact: true })
+  await mode.selectOption('off')
+  await expect(delay).toBeDisabled()
+  await mode.selectOption('auto')
+  await delay.selectOption('7')
+  await d.getByLabel('에이전트 CLI 업데이트 확인', { exact: true }).uncheck()
+  await d.getByRole('button', { name: '지금 업데이트 확인' }).click()
+  await expect(page.locator('body')).toHaveAttribute('data-update-check', 'yes')
+  await d.screenshot({ path: 'test-results/settings-ko-desktop.png' })
+  await page.keyboard.press('Escape')
+  await open()
+  await expect(mode).toHaveValue('auto')
+  await expect(delay).toHaveValue('7')
+  await expect(d.getByLabel('메뉴 막대에 아이콘 표시', { exact: true })).not.toBeChecked()
+  await d.getByLabel('컴퓨터 절전 방지', { exact: true }).selectOption('off')
+  await expect(d.getByLabel('화면도 켜 두기', { exact: true })).toBeDisabled()
+})
+
+test('새 탭 메뉴는 설정과 탭에서 순서와 표시를 바꾸고 기본값을 복원한다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=ko')
+  await page.locator('[data-terminal-id="t1"]').click()
+  await page.getByRole('button', { name: '설정', exact: true }).click()
+  const d = page.getByRole('dialog', { name: '설정' })
+  const search = d.getByRole('searchbox').first()
+  await search.fill('새 탭 메뉴')
+  await search.press('Enter')
+  const editor = d.locator('[data-setting=newTabMenuLayout]')
+  await expect(editor.getByLabel('터미널', { exact: true })).toBeDisabled()
+  await editor.getByRole('button', { name: '브라우저 위로 이동' }).click()
+  await expect(editor.locator('li').first()).toContainText('브라우저')
+  await editor.getByLabel('로그', { exact: true }).uncheck()
+  await d.screenshot({ path: 'test-results/settings-ko-newTabMenu.png' })
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '새 탭', exact: true }).click()
+  const menu = page.getByRole('menu')
+  await expect(menu.getByRole('menuitem').first()).toContainText('브라우저')
+  await expect(menu.getByRole('menuitem', { name: '로그' })).toHaveCount(0)
+  const edit = menu.getByRole('button', { name: '새 탭 메뉴 편집' })
+  await edit.click()
+  await menu.getByRole('button', { name: '기본값 복원' }).click()
+  await edit.click()
+  await expect(menu.getByRole('menuitem').first()).toContainText('터미널')
+  await expect(menu.getByRole('menuitem', { name: '로그' })).toBeVisible()
+})
+test('플로팅 새 탭 메뉴는 따로 저장되며 로그와 터미널을 전환한다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=ko')
+  await page.getByRole('button', { name: '설정', exact: true }).click()
+  const d = page.getByRole('dialog', { name: '설정' })
+  await d.getByRole('button', { name: '플로팅 작업 공간', exact: true }).click()
+  await d.getByLabel('플로팅 작업 공간 사용').check()
+  await d.locator('select').last().selectOption({ index: 1 })
+  const editor = d.locator('[data-setting=floatingTerminalNewTabMenuLayout]')
+  await editor.getByLabel('브라우저', { exact: true }).uncheck()
+  await editor.locator('li').last().dragTo(editor.locator('li').first())
+  await expect(editor.locator('li').first()).toContainText('로그')
+  await d.screenshot({ path: 'test-results/settings-ko-floatingMenu.png' })
+  await page.reload()
+  await page.getByRole('button', { name: '플로팅 작업 공간', exact: true }).click()
+  const panel = page.locator('.float-panel')
+  await panel.getByRole('button', { name: '플로팅 새 탭 메뉴' }).click()
+  const choices = panel.locator('.float-choices-list button')
+  await expect(choices).toHaveText(['로그', '터미널', '새 탭 메뉴 편집'])
+  await choices.first().click()
+  await expect(panel.locator('.float-header option:checked')).toContainText('로그')
+  await panel.locator('.float-header select').selectOption({ index: 0 })
+  await expect(panel.locator('.xterm-rows').first()).toBeVisible()
+})
+
+test('데스크톱의 플로팅 패널에서 브라우저를 열고 일반 탭으로 전환한다', async ({ page }) => {
+  await page.addInitScript(() =>
+    Object.assign(window, {
+      pitter: {
+        browser: { place() {}, capture: async () => '' },
+        platform: 'darwin',
+        sessionToken: '',
+        appVersion: 'test',
+      },
+    }),
+  )
+  await page.goto('/?mock=1&lang=en')
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const d = page.getByRole('dialog', { name: 'Settings' })
+  await d.getByRole('button', { name: 'Floating workspace', exact: true }).click()
+  await d.getByLabel('Enable floating workspace').check()
+  await d.getByLabel('Starting workspace').selectOption({ index: 1 })
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Floating workspace', exact: true }).click()
+  const panel = page.locator('.float-panel')
+  await panel.getByRole('button', { name: 'Floating new tab menu' }).click()
+  await panel.getByRole('button', { name: 'Browser', exact: true }).click()
+  await expect(panel.locator('.float-header option:checked')).toContainText(/Browser|about:blank/)
+  await panel.getByRole('button', { name: 'Dock tab' }).click()
+  await expect(panel).toHaveCount(0)
+})

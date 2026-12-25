@@ -1,8 +1,12 @@
+import { canSendHead, rowSend } from './queue-send.js'
+import { Action, Editor, type Edit } from './QueueEditor.js'
+import { QueuePreview } from './QueuePreview.js'
 import type { AgentQueue, QueueAction, QueuedMessage } from '@pitter/protocol'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useImperativeHandle, type Ref, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { QueueOutcome } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
-import { ArrowUpIcon, CloseIcon, GripIcon, MoreIcon, PencilIcon } from '../theme/icons.js'
+import { MoreIcon } from '../theme/icons.js'
+import { ChevronDown, GripVertical, ListEnd, Pencil, Send, Trash2 } from 'lucide-react'
 
 /** 접었을 때 보이는 메시지 수. */
 const FOLDED = 3
@@ -12,6 +16,10 @@ const orderOf = (list: QueuedMessage[]) => JSON.stringify(list.map((m) => m.id))
 const stateOf = (m: QueuedMessage) => `${m.version}/${m.state}/${m.held}`
 
 type Side = 'before' | 'after'
+function dropSide(row: HTMLElement, y: number): Side {
+  const box = row.getBoundingClientRect()
+  return y < box.top + box.height / 2 ? 'before' : 'after'
+}
 /** 목록에서 id를 anchor 옆으로 옮긴 순서. 자리가 그대로면 undefined다. */
 function movedOrder(ids: string[], id: string, side: Side, anchor: string): string[] | undefined {
   if (id === anchor || !ids.includes(id) || !ids.includes(anchor)) return
@@ -20,18 +28,24 @@ function movedOrder(ids: string[], id: string, side: Side, anchor: string): stri
   return next.every((x, i) => x === ids[i]) ? undefined : next
 }
 
-type Edit = { id: string; version: string; was: string; text: string; saving: boolean }
-
 /** 에이전트가 일하는 동안 기기가 맡아 둔 메시지. 보낸 순서대로 입력창 위에 쌓는다. */
 export function QueueList({
+  ref,
   queue,
+  agent,
+  working,
+  tight,
   mobile,
   disabled,
   visible = (text) => text,
   onAction,
   onNote,
 }: {
+  ref?: Ref<{ sendHead(): void }>
   queue: AgentQueue
+  agent: string
+  working: boolean
+  tight?: boolean
   mobile: boolean
   /** 기기나 서버와 끊겨 다룰 수 없다. */
   disabled: boolean
@@ -42,6 +56,9 @@ export function QueueList({
   onNote(note: string, text?: string): void
 }) {
   const { t } = useI18n()
+  const listId = useId()
+  const [manualFold, setManualFold] = useState<boolean>()
+  const [listFocus, setListFocus] = useState(false)
   const [open, setOpen] = useState(false)
   const [menu, setMenu] = useState<string>()
   const [edit, setEdit] = useState<Edit>()
@@ -59,6 +76,8 @@ export function QueueList({
   const refocus = useRef<string>(undefined)
   const root = useRef<HTMLElement>(null)
   const { paused } = queue
+  const autoFold = !mobile && manualFold === undefined && !edit && !listFocus && !drag
+  const folded = manualFold ?? (autoFold && !!tight)
 
   if (moved && moved.base !== orderOf(queue.messages)) setMoved(undefined)
   const messages = moved ? moved.ids.flatMap((id) => queue.messages.find((m) => m.id === id) ?? []) : queue.messages
@@ -83,8 +102,6 @@ export function QueueList({
     if (edit.text !== edit.was) onNote(t('queue.orphan'), edit.text)
   }, [edit, messages, onNote, t])
 
-  if (!messages.length) return null
-
   const press = async (m: QueuedMessage, op: 'send' | 'remove') => {
     setMenu(undefined)
     setUnknown(undefined)
@@ -95,6 +112,25 @@ export function QueueList({
     if (got === 'unknown') setUnknown(m.id)
     if (got === 'gone') onNote(t('queue.gone'))
   }
+  useImperativeHandle(ref, () => ({
+    sendHead() {
+      const head = messages[0]
+      if (
+        !head ||
+        moved ||
+        !canSendHead(queue, agent, working) ||
+        disabled ||
+        moving ||
+        edit ||
+        resuming ||
+        unknown ||
+        pressed[head.id] === stateOf(head)
+      )
+        return
+      void press(head, 'send')
+    },
+  }))
+  if (!messages.length) return null
   const move = async (id: string, side: Side, anchorId: string) => {
     const ids = messages.map((m) => m.id)
     const next = movedOrder(ids, id, side, anchorId)
@@ -144,297 +180,268 @@ export function QueueList({
   const more = messages.length - FOLDED
   const shown = messages.filter((m, i) => open || i < FOLDED || m.id === edit?.id)
   const small = { fontSize: 12, lineHeight: 1.45, color: 'var(--muted)' } as const
+  const heading = () => (
+    <div
+      style={{
+        ...small,
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
+        padding: mobile ? '0 5px 4px' : '0 6px',
+        minHeight: mobile ? undefined : 32,
+      }}
+    >
+      {mobile ? (
+        <span style={{ flex: 1, minWidth: 0 }}>
+          {t('queue.title', { n: messages.length })}
+          {paused && ` · ${t('queue.paused')}`}
+        </span>
+      ) : (
+        <button
+          type="button"
+          className="queue-fold"
+          aria-controls={listId}
+          aria-expanded={!folded}
+          onClick={() => setManualFold(!folded)}
+        >
+          {folded ? t('queue.title', { n: messages.length }) : t(paused ? 'queue.paused' : 'queue.heading')}
+          <ChevronDown size={12} style={{ transform: folded ? '' : 'rotate(180deg)' }} />
+        </button>
+      )}
+      {paused && (
+        <Action mobile={mobile} primary disabled={disabled || resuming} onClick={() => void resume()}>
+          {t('queue.resume')}
+        </Action>
+      )}
+      {more > 0 && (mobile || !folded) && (
+        <Action mobile={mobile} onClick={() => setOpen(!open)}>
+          {open ? t('queue.less') : t('queue.more', { n: more })}
+        </Action>
+      )}
+    </div>
+  )
+  const list = () => (
+    <ul
+      id={listId}
+      data-auto-fold={autoFold || undefined}
+      onFocus={() => setListFocus(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setListFocus(false)
+      }}
+      hidden={!mobile && folded}
+      style={{
+        position: 'relative',
+        listStyle: 'none',
+        margin: 0,
+        padding: mobile ? 0 : '0 6px 6px',
+        display: !mobile && folded ? 'none' : 'flex',
+        flexDirection: 'column',
+        gap: mobile ? 6 : 0,
+        maxHeight: mobile ? '36vh' : edit ? 288 : 160,
+        overflowY: 'auto',
+      }}
+    >
+      {shown.map((m) => {
+        const e = edit?.id === m.id ? edit : undefined
+        const waiting = pressed[m.id] === stateOf(m)
+        const locked = disabled || waiting
+        const grip = !mobile && !e && !!queue.movable && messages.length > 1
+        const at = messages.indexOf(m)
+        const mark = drop?.id === m.id && drag !== m.id ? drop.side : undefined
+        const action = rowSend(queue, m, agent, working)
+        const send = action !== 'wait' && (
+          <Action
+            mobile={mobile}
+            icon={<Send size={12} />}
+            caption={t(action === 'interrupt' ? 'queue.interrupt' : 'queue.sendLabel')}
+            disabled={locked}
+            onClick={() => void press(m, 'send')}
+          >
+            {t(action === 'interrupt' ? 'queue.interrupt' : 'queue.send')}
+          </Action>
+        )
+        const tools = (
+          <>
+            {m.editable && (
+              <Action
+                mobile={mobile}
+                icon={<Pencil size={14} />}
+                disabled={locked || !!edit}
+                onClick={() => {
+                  const text = visible(m.text)
+                  setMenu(undefined)
+                  setEdit({ id: m.id, version: m.version, was: text, text, saving: false })
+                }}
+              >
+                {t('queue.edit')}
+              </Action>
+            )}
+            <Action
+              mobile={mobile}
+              icon={<Trash2 size={14} />}
+              disabled={locked}
+              onClick={() => void press(m, 'remove')}
+            >
+              {t('queue.remove')}
+            </Action>
+          </>
+        )
+        return (
+          <li
+            key={m.id}
+            data-queued={m.id}
+            tabIndex={mobile ? undefined : -1}
+            onPointerUp={(event) => {
+              if (mobile || event.pointerType !== 'touch' || !(event.target as Element).closest('.queue-text')) return
+              event.currentTarget.focus({ preventScroll: true })
+            }}
+            aria-busy={waiting || e?.saving || undefined}
+            onDragOver={(ev) => {
+              if (!drag || !ev.dataTransfer.types.includes(DRAG)) return
+              ev.preventDefault()
+              const side = dropSide(ev.currentTarget, ev.clientY)
+              if (drop?.id !== m.id || drop.side !== side) setDrop({ id: m.id, side })
+            }}
+            onDrop={(ev) => {
+              // 빠르게 놓으면 마지막 dragover가 그려지기 전에 drop이 도착할 수 있다.
+              if (!drag || !ev.dataTransfer.types.includes(DRAG)) return
+              ev.preventDefault()
+              setDrag(undefined)
+              setDrop(undefined)
+              void move(drag, dropSide(ev.currentTarget, ev.clientY), m.id)
+            }}
+            style={{
+              border: mobile || m.held ? `1px solid ${m.held ? 'var(--amberline)' : 'var(--line2)'}` : 'none',
+              borderRadius: mobile ? 10 : 0,
+              padding: mobile ? '7px 8px 7px 12px' : '6px 10px',
+              background: mobile ? 'var(--surface)' : 'transparent',
+              boxShadow: mark ? `0 ${mark === 'before' ? -3 : 3}px 0 -1px var(--accent)` : undefined,
+              opacity: waiting || drag === m.id ? 0.55 : 1,
+              flex: 'none',
+            }}
+          >
+            {e ? (
+              <Editor
+                edit={e}
+                mobile={mobile}
+                canSave={!disabled && !e.saving && (!!e.text.trim() || !!m.files?.length)}
+                onChange={(text) => setEdit({ ...e, text })}
+                onSave={() => void save(m, e)}
+                onCancel={() => setEdit(undefined)}
+              />
+            ) : (
+              <div
+                className={mobile ? undefined : 'queue-line'}
+                style={{
+                  position: 'relative',
+                  display: 'flex',
+                  gap: mobile ? 8 : 4,
+                  alignItems: mobile ? 'center' : undefined,
+                }}
+              >
+                {!mobile && (
+                  <span className="queue-symbol" aria-hidden="true">
+                    <ListEnd size={14} />
+                  </span>
+                )}
+                {grip && (
+                  <button
+                    className="queue-grip"
+                    aria-label={t('queue.move')}
+                    title={t('queue.moveTip')}
+                    // disabled로 막으면 옮기는 동안 포커스를 잃는다. 막는 일은 move가 한다.
+                    aria-disabled={locked || moving || undefined}
+                    draggable={!locked && !moving}
+                    onDragStart={(ev) => {
+                      ev.dataTransfer.setData(DRAG, m.id)
+                      ev.dataTransfer.effectAllowed = 'move'
+                      const card = ev.currentTarget.closest('li')
+                      if (card) ev.dataTransfer.setDragImage(card, 12, 12)
+                      setDrag(m.id)
+                    }}
+                    onDragEnd={() => {
+                      setDrag(undefined)
+                      setDrop(undefined)
+                    }}
+                    onKeyDown={(ev) => {
+                      if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return
+                      ev.preventDefault()
+                      const up = ev.key === 'ArrowUp'
+                      const next = messages[at + (up ? -1 : 1)]
+                      if (!next || locked || moving) return
+                      refocus.current = m.id
+                      void move(m.id, up ? 'before' : 'after', next.id)
+                    }}
+                    style={{
+                      width: 20,
+                      height: 28,
+                      flex: 'none',
+                      position: 'absolute',
+                      left: -3,
+                      display: 'grid',
+                      placeItems: 'center',
+                      borderRadius: 5,
+                      color: 'var(--chat-muted)',
+                    }}
+                  >
+                    <GripVertical size={14} />
+                  </button>
+                )}
+                <QueuePreview mobile={mobile} text={visible(m.text)} files={m.files} tools={tools} send={send} />
+                {mobile ? (
+                  <button
+                    aria-label={t('queue.actions')}
+                    aria-expanded={menu === m.id}
+                    disabled={locked}
+                    onClick={() => setMenu(menu === m.id ? undefined : m.id)}
+                    style={{ width: 44, height: 44, flex: 'none', display: 'grid', placeItems: 'center' }}
+                  >
+                    <MoreIcon size={18} />
+                  </button>
+                ) : null}
+              </div>
+            )}
+            {mobile && !e && menu === m.id && (
+              <div style={{ display: 'flex', flexWrap: 'wrap' }}>
+                {send}
+                {tools}
+              </div>
+            )}
+            {(m.state === 'returned' || m.held) && (
+              <div style={small}>{t(m.state === 'returned' ? 'queue.returned' : 'queue.held')}</div>
+            )}
+            {unknown === m.id && (
+              <div role="alert" style={{ ...small, color: 'var(--redtext)' }}>
+                {t('queue.unknown')}
+              </div>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
   return (
     <section
       ref={root}
       data-queue
+      data-desktop={mobile ? undefined : true}
       aria-label={t('queue.title', { n: messages.length })}
       style={{
         position: 'relative',
-        padding: '4px 16px 0',
+        padding: mobile ? '4px 16px 0' : '0 16px',
         maxWidth: 768,
         width: '100%',
         margin: '0 auto',
         boxSizing: 'border-box',
       }}
     >
-      <div style={{ ...small, display: 'flex', alignItems: 'center', gap: 8, padding: '0 5px 4px' }}>
-        <span style={{ flex: 1, minWidth: 0 }}>
-          {t('queue.title', { n: messages.length })}
-          {paused && ` · ${t('queue.paused')}`}
+      <div className="queue-frame">
+        {heading()}
+        <span role="status" className="sr-only">
+          {said}
         </span>
-        {paused && (
-          <Action mobile={mobile} primary disabled={disabled || resuming} onClick={() => void resume()}>
-            {t('queue.resume')}
-          </Action>
-        )}
-        {more > 0 && (
-          <Action mobile={mobile} onClick={() => setOpen(!open)}>
-            {open ? t('queue.less') : t('queue.more', { n: more })}
-          </Action>
-        )}
+        {list()}
       </div>
-      <span role="status" className="sr-only">
-        {said}
-      </span>
-      <ul
-        style={{
-          position: 'relative',
-          listStyle: 'none',
-          margin: 0,
-          padding: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 6,
-          maxHeight: '36vh',
-          overflowY: 'auto',
-        }}
-      >
-        {shown.map((m) => {
-          const e = edit?.id === m.id ? edit : undefined
-          const waiting = pressed[m.id] === stateOf(m)
-          const locked = disabled || waiting
-          const grip = !mobile && !e && !!queue.movable && messages.length > 1
-          const at = messages.indexOf(m)
-          const mark = drop?.id === m.id && drag !== m.id ? drop.side : undefined
-          const actions = (
-            <>
-              <Action
-                mobile={mobile}
-                icon={<ArrowUpIcon size={13} />}
-                disabled={locked}
-                onClick={() => void press(m, 'send')}
-              >
-                {t('queue.send')}
-              </Action>
-              {m.editable && (
-                <Action
-                  mobile={mobile}
-                  icon={<PencilIcon size={13} />}
-                  disabled={locked || !!edit}
-                  onClick={() => {
-                    const text = visible(m.text)
-                    setMenu(undefined)
-                    setEdit({ id: m.id, version: m.version, was: text, text, saving: false })
-                  }}
-                >
-                  {t('queue.edit')}
-                </Action>
-              )}
-              <Action
-                mobile={mobile}
-                icon={<CloseIcon size={11} />}
-                disabled={locked}
-                onClick={() => void press(m, 'remove')}
-              >
-                {t('queue.remove')}
-              </Action>
-            </>
-          )
-          return (
-            <li
-              key={m.id}
-              data-queued={m.id}
-              aria-busy={waiting || e?.saving || undefined}
-              onDragOver={(ev) => {
-                if (!drag || !ev.dataTransfer.types.includes(DRAG)) return
-                ev.preventDefault()
-                const box = ev.currentTarget.getBoundingClientRect()
-                const side = ev.clientY < box.top + box.height / 2 ? 'before' : 'after'
-                if (drop?.id !== m.id || drop.side !== side) setDrop({ id: m.id, side })
-              }}
-              onDrop={(ev) => {
-                if (!drag || !drop) return
-                ev.preventDefault()
-                setDrag(undefined)
-                setDrop(undefined)
-                void move(drag, drop.side, drop.id)
-              }}
-              style={{
-                border: `1px solid ${m.held ? 'var(--amberline)' : 'var(--line2)'}`,
-                borderRadius: 10,
-                padding: '7px 8px 7px 12px',
-                background: 'var(--surface)',
-                boxShadow: mark ? `0 ${mark === 'before' ? -3 : 3}px 0 -1px var(--accent)` : undefined,
-                opacity: waiting || drag === m.id ? 0.55 : 1,
-                flex: 'none',
-              }}
-            >
-              {e ? (
-                <Editor
-                  edit={e}
-                  mobile={mobile}
-                  canSave={!disabled && !e.saving && (!!e.text.trim() || !!m.files?.length)}
-                  onChange={(text) => setEdit({ ...e, text })}
-                  onSave={() => void save(m, e)}
-                  onCancel={() => setEdit(undefined)}
-                />
-              ) : (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  {grip && (
-                    <button
-                      className="queue-grip"
-                      aria-label={t('queue.move')}
-                      title={t('queue.moveTip')}
-                      // disabled로 막으면 옮기는 동안 포커스를 잃는다. 막는 일은 move가 한다.
-                      aria-disabled={locked || moving || undefined}
-                      draggable={!locked && !moving}
-                      onDragStart={(ev) => {
-                        ev.dataTransfer.setData(DRAG, m.id)
-                        ev.dataTransfer.effectAllowed = 'move'
-                        const card = ev.currentTarget.closest('li')
-                        if (card) ev.dataTransfer.setDragImage(card, 12, 12)
-                        setDrag(m.id)
-                      }}
-                      onDragEnd={() => {
-                        setDrag(undefined)
-                        setDrop(undefined)
-                      }}
-                      onKeyDown={(ev) => {
-                        if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return
-                        ev.preventDefault()
-                        const up = ev.key === 'ArrowUp'
-                        const next = messages[at + (up ? -1 : 1)]
-                        if (!next || locked || moving) return
-                        refocus.current = m.id
-                        void move(m.id, up ? 'before' : 'after', next.id)
-                      }}
-                      style={{
-                        width: 18,
-                        height: 26,
-                        flex: 'none',
-                        margin: '0 -4px 0 -8px',
-                        display: 'grid',
-                        placeItems: 'center',
-                        borderRadius: 5,
-                        color: 'var(--muted)',
-                      }}
-                    >
-                      <GripIcon size={14} />
-                    </button>
-                  )}
-                  <div style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.45, overflowWrap: 'anywhere' }}>
-                    <span
-                      style={{
-                        display: '-webkit-box',
-                        WebkitBoxOrient: 'vertical',
-                        WebkitLineClamp: 2,
-                        overflow: 'hidden',
-                        color: 'var(--text)',
-                      }}
-                    >
-                      {visible(m.text)}
-                    </span>
-                    {m.files && <span style={small}>{m.files.join(', ')}</span>}
-                  </div>
-                  {mobile ? (
-                    <button
-                      aria-label={t('queue.actions')}
-                      aria-expanded={menu === m.id}
-                      disabled={locked}
-                      onClick={() => setMenu(menu === m.id ? undefined : m.id)}
-                      style={{ width: 44, height: 44, flex: 'none', display: 'grid', placeItems: 'center' }}
-                    >
-                      <MoreIcon size={18} />
-                    </button>
-                  ) : (
-                    <div style={{ display: 'flex', flex: 'none' }}>{actions}</div>
-                  )}
-                </div>
-              )}
-              {mobile && !e && menu === m.id && <div style={{ display: 'flex', flexWrap: 'wrap' }}>{actions}</div>}
-              {(m.state === 'returned' || m.held) && (
-                <div style={small}>{t(m.state === 'returned' ? 'queue.returned' : 'queue.held')}</div>
-              )}
-              {unknown === m.id && (
-                <div role="alert" style={{ ...small, color: 'var(--redtext)' }}>
-                  {t('queue.unknown')}
-                </div>
-              )}
-            </li>
-          )
-        })}
-      </ul>
     </section>
-  )
-}
-
-function Editor(p: {
-  edit: Edit
-  mobile: boolean
-  canSave: boolean
-  onChange(text: string): void
-  onSave(): void
-  onCancel(): void
-}) {
-  const { t } = useI18n()
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <textarea
-        autoFocus
-        rows={2}
-        aria-label={t('queue.edit')}
-        className="question-text"
-        value={p.edit.text}
-        readOnly={p.edit.saving}
-        // iOS는 16px보다 작은 칸을 누르면 화면을 키운다.
-        style={{ fontSize: p.mobile ? 16 : 13 }}
-        onChange={(e) => p.onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing || e.keyCode === 229) return
-          if (e.key === 'Escape' && !p.edit.saving) p.onCancel()
-          if (e.key !== 'Enter' || e.shiftKey) return
-          e.preventDefault()
-          if (p.canSave) p.onSave()
-        }}
-      />
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }}>
-        <Action mobile={p.mobile} disabled={p.edit.saving} onClick={p.onCancel}>
-          {t('queue.cancel')}
-        </Action>
-        <Action mobile={p.mobile} primary disabled={!p.canSave} onClick={p.onSave}>
-          {t('queue.save')}
-        </Action>
-      </div>
-    </div>
-  )
-}
-
-function Action(p: {
-  mobile: boolean
-  /** 데스크톱에서는 그림만 보이고, 글은 이름과 툴팁이 된다. */
-  icon?: ReactNode
-  primary?: boolean
-  disabled?: boolean
-  onClick(): void
-  children: ReactNode
-}) {
-  const bare = !p.mobile && p.icon && typeof p.children === 'string' ? p.children : undefined
-  return (
-    <button
-      disabled={p.disabled}
-      onClick={p.onClick}
-      aria-label={bare}
-      title={bare}
-      style={{
-        flex: 'none',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 5,
-        height: p.mobile ? 44 : 26,
-        width: bare ? 28 : undefined,
-        padding: bare ? 0 : p.mobile ? '0 12px' : '0 8px',
-        borderRadius: 7,
-        fontSize: p.mobile ? 13.5 : 12,
-        whiteSpace: 'nowrap',
-        color: p.primary ? '#1b1c1f' : 'var(--text4)',
-        background: p.primary ? 'var(--accent)' : 'transparent',
-        opacity: p.disabled ? 0.45 : 1,
-      }}
-    >
-      {p.icon}
-      {!bare && p.children}
-    </button>
   )
 }

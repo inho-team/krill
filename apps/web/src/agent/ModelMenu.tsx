@@ -4,29 +4,45 @@ import { EngineMark } from './EngineMark.js'
 import { Popover } from './Popover.js'
 
 type Props = {
+  disabled?: boolean
   agent: string
   /** undefined면 아직 읽는 중. */
   models: AgentModel[] | undefined
   current: { model?: string; effort?: string }
   onPick(key: 'model' | 'effort', value: string): void
+  terminal?: boolean
   onDismiss(): void
 }
 
 /** 모델 버튼 메뉴: 모델 목록, 그 아래 고른 모델의 effort 목록. */
-export function ModelMenu({ agent, models, current, onPick, onDismiss }: Props) {
+export function ModelMenu({ disabled = false, agent, models, current, onPick, onDismiss, terminal }: Props) {
   const { t } = useI18n()
-  const selected = models?.find((m) => m.id === current.model) ?? models?.find((m) => m.isDefault)
-  const effort = current.effort ?? selected?.defaultEffort
+  const selected =
+    models?.find((m) => m.id === current.model) ?? (terminal ? undefined : models?.find((m) => m.isDefault))
+  const effort = current.effort ?? (terminal ? undefined : selected?.defaultEffort)
   return (
-    <Popover label={t('agent.model')} role="menu" width={260} align="right" onDismiss={onDismiss}>
+    <Popover
+      label={t('agent.model')}
+      role="menu"
+      width={terminal ? 'min(260px, 100%)' : 260}
+      align="right"
+      onDismiss={onDismiss}
+    >
       <div className="lbl" style={{ padding: '8px 10px 4px', display: 'flex', alignItems: 'center', gap: 6 }}>
         <EngineMark agent={agent} size={14} />
         {t('agent.model')}
       </div>
+      {terminal && <Note>{t('term.pasteOption')}</Note>}
       {models === undefined && <Note>{t('agent.modelsLoading')}</Note>}
       {models?.length === 0 && <Note>{t('agent.modelsNone')}</Note>}
       {models?.map((m) => (
-        <Choice key={m.id} label={m.label} on={m.id === selected?.id} onClick={() => onPick('model', m.id)} />
+        <Choice
+          disabled={disabled}
+          key={m.id}
+          label={m.label}
+          on={m.id === selected?.id}
+          onClick={() => onPick('model', m.id)}
+        />
       ))}
       {selected && selected.efforts.length > 0 && (
         <>
@@ -35,7 +51,13 @@ export function ModelMenu({ agent, models, current, onPick, onDismiss }: Props) 
             {t('agent.effort')}
           </div>
           {selected.efforts.map((e) => (
-            <Choice key={e.value} label={e.label} on={e.value === effort} onClick={() => onPick('effort', e.value)} />
+            <Choice
+              disabled={disabled}
+              key={e.value}
+              label={e.label}
+              on={e.value === effort}
+              onClick={() => onPick('effort', e.value)}
+            />
           ))}
         </>
       )}
@@ -47,9 +69,10 @@ function Note({ children }: { children: string }) {
   return <div style={{ padding: '8px 10px', fontSize: 12.5, color: 'var(--muted)' }}>{children}</div>
 }
 
-function Choice({ label, on, onClick }: { label: string; on: boolean; onClick(): void }) {
+function Choice({ disabled, label, on, onClick }: { disabled: boolean; label: string; on: boolean; onClick(): void }) {
   return (
     <button
+      disabled={disabled}
       role="menuitemradio"
       aria-checked={on}
       className="row"

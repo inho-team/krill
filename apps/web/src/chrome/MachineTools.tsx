@@ -1,7 +1,8 @@
+import { useAwake } from '../settings/useAwake.js'
 import type { CliUpdate, HostSummary, MachinePort } from '@pitter/protocol'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { engineOf } from '../agent/EngineMark.js'
-import type { AwakeSetting, AwakeState, PitterClient } from '../api/client.js'
+import type { AwakeSetting, PitterClient } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
 import { CupIcon, DownloadIcon, PlugIcon, PulseIcon } from '../theme/icons.js'
 import { StatusMenu } from './StatusMenu.js'
@@ -14,6 +15,7 @@ const UPDATES_MS = 60 * 60_000
 type Props = {
   client: PitterClient
   hosts: HostSummary[]
+  checkUpdates?: boolean
   openTerminals: number
   notify(e: unknown): void
   /** 이 컴퓨터의 주소를 앱의 브라우저로 연다. */
@@ -31,7 +33,7 @@ export function MachineTools(p: Props) {
       <AwakeTool notify={p.notify} />
       <ResourcesTool {...p} hosts={connected} />
       <PortsTool {...p} hosts={connected} />
-      <UpdatesTool {...p} hosts={connected} />
+      {p.checkUpdates !== false && <UpdatesTool {...p} hosts={connected} />}
     </>
   )
 }
@@ -39,27 +41,10 @@ export function MachineTools(p: Props) {
 /** 데스크톱 앱(preload)이 줄 때만 쓴다. 브라우저와 폰에는 없다. */
 function AwakeTool({ notify }: Pick<Props, 'notify'>) {
   const { t } = useI18n()
-  const api = window.pitter?.caffeinate
-  const [state, setState] = useState<AwakeState>()
   const [open, setOpen] = useState(false)
-  useEffect(() => {
-    if (!api) return
-    let live = true
-    const read = () =>
-      api.get().then(
-        (v) => live && setState(v),
-        () => undefined,
-      )
-    void read()
-    // 에이전트가 일을 시작하고 끝내면 바뀐다. 열어 둔 동안은 더 자주 본다.
-    const timer = setInterval(read, open ? 2000 : 15_000)
-    return () => {
-      live = false
-      clearInterval(timer)
-    }
-  }, [api, open])
-  if (!api || !state) return null
-  const set = (s: AwakeSetting) => void api.set(s).then(setState, notify)
+  const { state, update, busy } = useAwake(open)
+  if (!state) return null
+  const set = (s: AwakeSetting) => void update(s).catch(notify)
   const modes = [
     { mode: 'on', name: t('awake.on'), hint: t('awake.onHint') },
     { mode: 'agents', name: t('awake.agents'), hint: t('awake.agentsHint') },
@@ -78,6 +63,7 @@ function AwakeTool({ notify }: Pick<Props, 'notify'>) {
         <label key={m.mode}>
           <input
             type="radio"
+            disabled={busy}
             name="awake"
             checked={state.mode === m.mode}
             onChange={() => set({ mode: m.mode, screen: state.screen })}
@@ -92,7 +78,7 @@ function AwakeTool({ notify }: Pick<Props, 'notify'>) {
         <input
           type="checkbox"
           checked={state.screen && state.mode !== 'off'}
-          disabled={state.mode === 'off'}
+          disabled={busy || state.mode === 'off'}
           onChange={(e) => set({ mode: state.mode, screen: e.target.checked })}
         />
         {t('awake.screen')}

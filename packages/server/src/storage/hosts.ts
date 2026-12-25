@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { Store } from '../store.js'
+import type { Store } from './types.js'
 export function hosts(db: DatabaseSync): Pick<Store, 'listHosts' | 'saveHost' | 'deleteHost'> {
   type Row = { id: string; name: string; connection: string; paired_at: string; is_local: number }
   return {

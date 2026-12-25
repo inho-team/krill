@@ -1,3 +1,6 @@
+import { usePitterSettings } from '../settings/SettingsProvider.js'
+import { terminalPalette } from '../terminal/xterm-theme.js'
+import type { PitterSettings } from '@pitter/protocol'
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 
 type Props = {
@@ -11,6 +14,29 @@ type Props = {
   children: ReactNode
 }
 
+export function sidebarStyle(s: PitterSettings, light: boolean): CSSProperties & Record<`--${string}`, string> {
+  if (s.leftSidebarAppearanceMode === 'default') return {}
+  const palette =
+    s.leftSidebarAppearanceMode === 'match-terminal'
+      ? terminalPalette(s, light && s.terminalUseSeparateLightTheme).colors
+      : undefined
+  const surface = palette
+    ? (palette.background ?? 'var(--bg)')
+    : `color-mix(in srgb, ${s.leftSidebarTintColor} ${Number((s.leftSidebarTintOpacity * 100).toFixed(2))}%, var(--bg))`
+  const mix = (percent: number) => `color-mix(in srgb, var(--text) ${percent}%, var(--panel))`
+  return {
+    '--panel': surface,
+    ...(palette?.foreground ? { '--text': palette.foreground, color: 'var(--text)' } : {}),
+    '--line': mix(7),
+    '--line2': mix(14),
+    '--hover': mix(9),
+    '--active': mix(16),
+    '--muted': mix(76),
+    '--muted2': mix(70),
+    '--muted3': mix(65),
+    '--text2': mix(92),
+  }
+}
 const DRAWER = { left: 'min(300px, 88vw)', right: 'min(380px, 88vw)' }
 
 /**
@@ -18,6 +44,7 @@ const DRAWER = { left: 'min(300px, 88vw)', right: 'min(380px, 88vw)' }
  * 서랍은 role=dialog라 네이티브 브라우저 페이지가 그동안 떨어진다(useCovered).
  */
 export function SidePanel({ side, mode, open, width, label, onClose, children }: Props) {
+  const { settings, light } = usePitterSettings()
   const drawer = mode === 'drawer'
   const dialog = useRef<HTMLElement>(null)
   const close = useRef(onClose)
@@ -44,6 +71,7 @@ export function SidePanel({ side, mode, open, width, label, onClose, children }:
     display: 'flex',
     flexDirection: 'column',
     [side === 'left' ? 'borderRight' : 'borderLeft']: '1px solid var(--line)',
+    ...(side === 'left' ? sidebarStyle(settings, light) : {}),
     background: 'var(--panel)',
   }
   if (!drawer)

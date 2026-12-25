@@ -13,6 +13,11 @@ import { failOf } from './useExtensions.js'
 
 type Run = Parameters<ExtensionBridge['act']>[0]
 
+function turnOffText(busy: boolean, sure: boolean) {
+  if (busy) return 'extensions.turningOff'
+  return sure ? 'extensions.turnOffSure' : 'extensions.turnOff'
+}
+
 /** 프로필마다 확장 프로그램을 켜고, 더하고, 지운다. */
 export function ExtensionsDialog({
   api,
@@ -65,6 +70,7 @@ export function ExtensionsDialog({
   }
   const list = got?.profile === profile ? got.list : undefined
   const off = busy !== undefined
+  const turnOff = turnOffText(busy === 'use', sure === 'use')
   return (
     <div className="browser-history" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-label={t('extensions')} className="browser-import">
@@ -167,13 +173,7 @@ export function ExtensionsDialog({
                   void run({ do: 'use', profile, on: false }, 'use')
                 }}
               >
-                {t(
-                  busy === 'use'
-                    ? 'extensions.turningOff'
-                    : sure === 'use'
-                      ? 'extensions.turnOffSure'
-                      : 'extensions.turnOff',
-                )}
+                {t(turnOff)}
               </button>
               <button type="button" disabled={off} onClick={() => void run({ do: 'unpacked', profile }, 'add')}>
                 {t('extensions.unpacked')}

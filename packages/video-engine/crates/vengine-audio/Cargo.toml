@@ -1,0 +1,13 @@
+[package]
+name = "vengine-audio"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+vengine-error = { path = "../vengine-error" }
+serde.workspace = true
+hound.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

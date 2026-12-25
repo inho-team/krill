@@ -3,7 +3,7 @@ import { createServer, request, type IncomingMessage, type Server } from 'node:h
 import { connect, type AddressInfo, type Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { BrowserRoutes, ROUTE_HEADER, type RouteProxy } from '../src/browser-route.js'
+import { BrowserRoutes, ROUTE_HEADER, type RouteProxy } from '../src/browser/browser-route.js'
 
 // 터널 대신 이 컴퓨터의 소켓을 준다. 프록시가 보는 것은 Duplex뿐이다.
 let site: Server

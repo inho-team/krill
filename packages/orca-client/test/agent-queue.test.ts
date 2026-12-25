@@ -51,3 +51,15 @@ test('모르는 모양은 메서드 이름을 담은 오류다', () => {
   expect(() => parse({ queuedMessages: [{}] })).toThrow(/agentSession\.subscribe/)
   expect(() => parse({ queuedMessages: [card({ state: 'later' })] })).toThrow(/agentSession\.subscribe/)
 })
+
+test('전송 조건은 글자 대신 기기가 보낸 명령, 자동 실행과 대상 정보로 판단한다', () => {
+  const body = card().body
+  const read = (over: Record<string, unknown>) =>
+    publicQueue(parse({ queuedMessages: [card(over, '/compact')] })!).messages[0]!
+  expect(read({})).not.toHaveProperty('command')
+  expect(read({ body: { ...body, command: 'compact' }, targetAgent: 'codex' })).toMatchObject({
+    command: true,
+    targetAgent: 'codex',
+  })
+  expect(read({ body: { ...body, origin: 'automation-run' } })).toMatchObject({ automationRun: true })
+})

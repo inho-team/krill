@@ -1,3 +1,4 @@
+import { bindTabSwitch } from './tab-switch.js'
 // 브라우저 페이지를 WebContentsView로 띄운다. 공간·한도·주소 판단은 서버의 BrowserService가 한다.
 import {
   BROWSER_AGENT_SIZE,
@@ -6,6 +7,7 @@ import {
   DOC_SCHEME,
   pageKey,
   type BrowserPermission,
+  type BrowserAct,
   type BrowserDownload,
   type BrowserFound,
   type BrowserSearch,
@@ -235,7 +237,7 @@ const cdpOf = (dbg: WebContents['debugger']): Cdp => ({
 })
 
 export type DesktopBrowserHost = BrowserHost & {
-  /** 내 페이지를 krill 창의 자리에 놓는다. null이면 뗀다. */
+  /** 내 페이지를 Pitter 창의 자리에 놓는다. null이면 뗀다. */
   place(pageId: unknown, bounds: unknown): void
   /** 페이지의 지금 화면(data URL). 메뉴가 겹친 내 페이지와, 보기만 하는 에이전트 페이지에 쓴다. */
   capture(pageId: unknown): Promise<string>
@@ -455,7 +457,7 @@ export function createBrowserHost(opts: {
     const wc = pages.get(pageId)?.view.webContents
     return wc && !wc.isDestroyed() ? wc : undefined
   }
-  /** krill 화면이 놓을 수 있는 것은 내 페이지와, 내가 가져온 공간의 페이지뿐이다. */
+  /** Pitter 화면이 놓을 수 있는 것은 내 페이지와, 내가 가져온 공간의 페이지뿐이다. */
   const placeable = (pageId: unknown) => {
     const p = typeof pageId === 'string' ? pages.get(pageId) : undefined
     return p && byUser(p) && !p.view.webContents.isDestroyed() ? p : undefined
@@ -492,7 +494,7 @@ export function createBrowserHost(opts: {
     p.hideLogins?.()
     const w = opts.window()
     if (w && !w.isDestroyed()) {
-      // 페이지가 받던 입력은 krill 화면(대화상자의 입력 칸 등)이 이어받는다.
+      // 페이지가 받던 입력은 Pitter 화면(대화상자의 입력 칸 등)이 이어받는다.
       const wc = p.view.webContents
       const focused = !wc.isDestroyed() && wc.isFocused()
       w.contentView.removeChildView(p.view)
@@ -1242,6 +1244,7 @@ export function createBrowserHost(opts: {
       if (added) items.push(...extensionItems(added, (c) => ext.engine()?.menuClick(c)))
       Menu.buildFromTemplate(items).popup({ window: w })
     })
+    bindTabSwitch(wc, () => (p.placed && wc.isFocused() ? opts.window()?.webContents : undefined))
     // 닫는 중인 옛 페이지의 늦은 알림이, 같은 번호로 다시 연 페이지의 상태를 덮지 않게 한다.
     const tell = (patch: Parameters<BrowserHostEvents['state']>[1]) => {
       if (pages.get(p.id) === p) events?.state(p.id, patch)
@@ -1513,6 +1516,65 @@ export function createBrowserHost(opts: {
     if (!wc.isDestroyed()) wc.reload()
   }
 
+  type Act<K extends BrowserAct['do']> = Extract<BrowserAct, { do: K }>
+  const mute = (p: Page, on: boolean) => {
+    if (p.owner !== 'user') return
+    p.view.webContents.setAudioMuted(on)
+    events?.state(p.id, { muted: on })
+  }
+  const answerAsk = (p: Page, a: Act<'answer'>) => {
+    if (p.ask?.view.id !== a.id) return
+    // 취소한 뒤에도 거듭 띄우는 페이지에 붙잡히지 않게 한다. 다시 누르면 풀린다.
+    if (!a.ok && !a.always) p.quiet = true
+    return settle(p, a)
+  }
+  const answerPasskey = (p: Page, a: Act<'passkey'>) => {
+    const asked = p.passkeys?.waiting
+    if (!asked || asked.id !== a.id) return
+    if (a.to === 'open') return openExternal(passkeyUrl(p.view.webContents.getURL(), asked.from))
+    p.passkeys?.cancel()
+    return void dropAccounts(p)
+  }
+  const viewAs = (p: Page, id: Act<'view'>['id']) => {
+    // 에이전트 페이지는 에이전트의 CDP가 붙어 있고 크기도 따로 정한다.
+    if (p.owner !== 'user') return
+    p.emulation.view = id ?? undefined
+    emulate(p)
+    look(p, p.view.webContents.getURL(), p.emulation.scheme)
+    events?.state(p.id, { view: id })
+  }
+
+  /** 화면이 보낸 자리를 창의 좌표로 바꾼다. 가려져 크기가 없으면 null, 쓸 수 없는 값이면 undefined. */
+  const areaIn = (w: BrowserWindow | undefined, bounds: unknown): Rect | null | undefined => {
+    const b = bounds as Partial<Rect> | undefined
+    const n = [b?.x, b?.y, b?.width, b?.height]
+    if (!w || w.isDestroyed() || !n.every((v): v is number => Number.isFinite(v))) return undefined
+    const zoom = w.webContents.getZoomFactor()
+    const [x, y, width, height] = n.map((v) => Math.round(v * zoom)) as [number, number, number, number]
+    return width < 1 || height < 1 ? null : { x, y, width, height }
+  }
+  const putPage = (p: Page, w: BrowserWindow, at: Rect) => {
+    const resized = p.area?.width !== at.width || p.area.height !== at.height
+    p.area = at
+    if (resized && p.emulation.view) emulate(p)
+    else lay(p)
+    if (p.placed) return
+    // 한 번에 한 페이지만 보인다.
+    for (const other of pages.values()) detach(other)
+    p.placed = true
+    if (profileOf(p.jar)) ext.active(p.id)
+    if (p.owner === 'agent') {
+      if (stage && !stage.isDestroyed()) stage.contentView.removeChildView(p.view)
+      p.view.setBorderRadius(8)
+    }
+    w.contentView.addChildView(p.view)
+    if (p.wantsFocus) p.view.webContents.focus()
+    p.wantsFocus = false
+  }
+
+  /** 적던 글, 보낸 양식, 답을 기다리는 물음, 이어 갈 주소가 있다. */
+  const unfinished = (p: Page) => p.dirty === true || p.post === true || p.ask !== undefined || p.next !== undefined
+
   /** 내리면 잃는 것이 있는 탭인지. 확실히 없을 때만 false다. */
   const inUse = async (p: Page): Promise<boolean> => {
     const wc = p.view.webContents
@@ -1521,10 +1583,7 @@ export function createBrowserHost(opts: {
       wc.isDestroyed() ||
       p.owner !== 'user' ||
       p.placed ||
-      p.dirty === true ||
-      p.post === true ||
-      p.ask !== undefined ||
-      p.next !== undefined ||
+      unfinished(p) ||
       events?.linked(p.id) === true ||
       inspecting.has(p.id) ||
       wc.isLoading() ||
@@ -1675,37 +1734,19 @@ export function createBrowserHost(opts: {
             if (why && why !== 'Print job canceled') console.error(`[pitter] 인쇄하지 못했다: ${why}`)
           })
         case 'mute':
-          if (p.owner !== 'user') return
-          wc.setAudioMuted(a.on)
-          return events?.state(pageId, { muted: a.on })
-        case 'answer': {
-          if (p.ask?.view.id !== a.id) return
-          // 취소한 뒤에도 거듭 띄우는 페이지에 붙잡히지 않게 한다. 다시 누르면 풀린다.
-          if (!a.ok && !a.always) p.quiet = true
-          return settle(p, a)
-        }
-        case 'passkey': {
-          const asked = p.passkeys?.waiting
-          if (asked?.id !== a.id) return
-          if (a.to === 'open') return openExternal(passkeyUrl(wc.getURL(), asked.from))
-          p.passkeys?.cancel()
-          return void dropAccounts(p)
-        }
+          return mute(p, a.on)
+        case 'answer':
+          return answerAsk(p, a)
+        case 'passkey':
+          return answerPasskey(p, a)
         case 'forgetSite':
           return p.owner === 'user' ? forgetSite(p) : undefined
-        case 'trust': {
+        case 'trust':
           if (!p.cert) return
           trusted.add(`${p.cert.host} ${p.cert.fingerprint}`)
           return wc.reload()
-        }
-        case 'view': {
-          // 에이전트 페이지는 에이전트의 CDP가 붙어 있고 크기도 따로 정한다.
-          if (p.owner !== 'user') return
-          p.emulation.view = a.id ?? undefined
-          emulate(p)
-          look(p, wc.getURL(), p.emulation.scheme)
-          return events?.state(pageId, { view: a.id })
-        }
+        case 'view':
+          return viewAs(p, a.id)
       }
     },
     display: (pageId, d) => {
@@ -2013,37 +2054,19 @@ export function createBrowserHost(opts: {
     },
     place: (raw, bounds) => {
       const w = opts.window()
-      const tools = typeof raw === 'string' && raw.startsWith(DEVTOOLS) ? raw.slice(DEVTOOLS.length) : undefined
-      const panel = typeof raw === 'string' && raw.startsWith(PANEL) ? raw.slice(PANEL.length) : undefined
-      if (panel && bounds === null) return w && placePanel(panel, w, null)
+      const after = (prefix: string) =>
+        typeof raw === 'string' && raw.startsWith(prefix) ? raw.slice(prefix.length) : undefined
+      const tools = after(DEVTOOLS)
+      const panel = after(PANEL)
       const p = panel ? undefined : placeable(tools ?? raw)
       if (!p && !panel) return
-      if (p && bounds === null) return tools ? w && docks.place(tools, w, null) : detach(p)
-      const b = bounds as Partial<Rect> | undefined
-      const n = [b?.x, b?.y, b?.width, b?.height]
-      if (!w || w.isDestroyed() || !n.every((v): v is number => Number.isFinite(v))) return
-      const zoom = w.webContents.getZoomFactor()
-      const [x, y, width, height] = n.map((v) => Math.round(v * zoom)) as [number, number, number, number]
-      if (panel) return placePanel(panel, w, width < 1 || height < 1 ? null : { x, y, width, height })
+      const at = bounds === null ? null : areaIn(w, bounds)
+      if (at === undefined) return
+      if (panel) return w && placePanel(panel, w, at)
       if (!p) return
-      if (tools) return docks.place(tools, w, width < 1 || height < 1 ? null : { x, y, width, height })
-      if (width < 1 || height < 1) return detach(p)
-      const resized = p.area?.width !== width || p.area.height !== height
-      p.area = { x, y, width, height }
-      if (resized && p.emulation.view) emulate(p)
-      else lay(p)
-      if (p.placed) return
-      // 한 번에 한 페이지만 보인다.
-      for (const other of pages.values()) detach(other)
-      p.placed = true
-      if (profileOf(p.jar)) ext.active(p.id)
-      if (p.owner === 'agent') {
-        if (stage && !stage.isDestroyed()) stage.contentView.removeChildView(p.view)
-        p.view.setBorderRadius(8)
-      }
-      w.contentView.addChildView(p.view)
-      if (p.wantsFocus) p.view.webContents.focus()
-      p.wantsFocus = false
+      if (tools) return w && docks.place(tools, w, at)
+      if (!w || !at) return detach(p)
+      putPage(p, w, at)
     },
     capture: async (pageId) => {
       const id = typeof pageId === 'string' ? pageId : ''

@@ -1,13 +1,13 @@
 import { EventEmitter } from 'node:events'
 import type { AgentStatusSink, AgentStreamSink, HostState, TerminalStreamSink } from '@pitter/orca-client'
-import type { OrcaDeps } from '../src/orca-deps.js'
+import type { OrcaDeps } from '../src/orca/orca-deps.js'
 
 /** 시험용 가짜 orca. 실제 RPC 없이 서버 동작만 본다. */
 export function fakeOrca(over: Partial<OrcaDeps> = {}) {
   const streams: { handle: string; sink: TerminalStreamSink; closed: boolean; cols: number; rows: number }[] = []
   const sent: { handle: string; data: string; client?: string }[] = []
   const statusSubs: { hostId: string; sink: AgentStatusSink; closed: boolean }[] = []
-  const agentStreams: { sessionId: string; sink: AgentStreamSink; closed: boolean }[] = []
+  const agentStreams: { sessionId: string; sink: AgentStreamSink; closed: boolean; suggestions: boolean }[] = []
   const conns: { state: HostState; emit(e: string, s: HostState): boolean }[] = []
   const agentCalls: { method: string; args: unknown[] }[] = []
   const rec =
@@ -50,10 +50,19 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       worktrees: [{ id: 'wt-1', repoId: 'repo-1', branch: 'main', path: '/p/krill', isMain: true }],
     }),
     listTerminals: async () => [{ handle: 'term-1', worktreeId: 'wt-1', title: 'zsh', live: true }],
+    startTerminalAgent: async (_c, ...args) => {
+      agentCalls.push({ method: 'startTerminalAgent', args })
+      return { handle: 'term-agent', warning: 'launch warning' }
+    },
+    launchTerminalAgent: rec('launchTerminalAgent', { terminalId: 'new-agent-term', delivered: true }),
     createTerminal: async (_c, ...args) => {
       agentCalls.push({ method: 'createTerminal', args })
       return { handle: 'term-new' }
     },
+    quickCommands: async () => [],
+    changeTerminalBuffer: async () => {},
+    setPaneTitle: async (_c, _h, title) => title.trim() || null,
+    createTerminalAt: rec('createTerminalAt', { handle: 'term-at' }),
     closeTerminal: async () => undefined,
     sendInput: async (_c, handle, data, client) => {
       sent.push({ handle, data, client: client.type })
@@ -80,8 +89,8 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       statusSubs.push(s)
       return { close: () => (s.closed = true) }
     },
-    openAgentStream: async (_c, sessionId, sink) => {
-      const s = { sessionId, sink, closed: false }
+    openAgentStream: async (_c, sessionId, sink, suggestions = false) => {
+      const s = { sessionId, sink, closed: false, suggestions }
       agentStreams.push(s)
       return { close: () => (s.closed = true) }
     },
@@ -94,7 +103,9 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       setupSkipped: false,
       baseChanged: false,
     }),
+    pinWorktree: rec('pinWorktree', undefined),
     removeWorktree: rec('removeWorktree', { state: 'removed', branch: 'kept', scriptSkipped: false }),
+    mergedWorktrees: async () => [],
     atRiskFiles: async () => ({ count: 0, samples: [], paths: [], complete: true }),
     defaultBaseRef: rec('defaultBaseRef', 'main'),
     searchBaseRefs: rec('searchBaseRefs', ['main', 'origin/main']),
@@ -113,6 +124,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     },
     speech: {
       setup: rec('speech.setup', { enabled: false, models: [] }),
+      manage: rec('speech.manage', { setup: { enabled: false, models: [] } }),
       use: rec('speech.use', { enabled: true, modelId: 'm1', models: [] }),
       download: rec('speech.download'),
       start: rec('speech.start'),
@@ -126,12 +138,18 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     changeQueue: rec('queue'),
     agentOptions: rec('options', { models: [], current: { model: 'opus' } }),
     agentModelCatalog: rec('catalog', []),
+    rememberCodexPicks: rec('rememberCodexPicks'),
     setAgentOption: rec('setOption'),
     closeAgentSession: rec('close'),
+    agentLoad: rec('load', { working: false, asks: 0, queued: 0, background: 0 }),
     holdAgentSession: rec('hold'),
     readChatImage: async (_c, worktree, path) => {
       agentCalls.push({ method: 'readChatImage', args: [worktree, path] })
       return { ok: true, mimeType: 'image/png', data: 'AAAA' }
+    },
+    readLinkPreview: async (_c, url) => {
+      agentCalls.push({ method: 'readLinkPreview', args: [url] })
+      return null
     },
     readAgentVisual: async (_c, session, file, o) => {
       agentCalls.push({ method: 'readAgentVisual', args: [session, file, o.lang] })
@@ -170,8 +188,8 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       },
       commitDraft: async () => ({ kind: 'disabled' }) as const,
       blame: async () => ({ kind: 'unavailable' }) as const,
-      diff: async (_c, wt, path, staged) => {
-        agentCalls.push({ method: 'git.diff', args: [wt, path, staged] })
+      diff: async (_c, wt, path, staged, encoding) => {
+        agentCalls.push({ method: 'git.diff', args: [wt, path, staged, ...(encoding ? [encoding] : [])] })
         return { kind: 'text' as const, original: '', modified: 'x\n' }
       },
       ignored: async (_c, wt, paths) => {
@@ -182,8 +200,8 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         agentCalls.push({ method: 'git.compare', args: [wt, base] })
         return { state: 'ready', base, mergeBase: 'a'.repeat(40), head: 'b'.repeat(40), files: [] }
       },
-      compareDiff: async (_c, wt, a) => {
-        agentCalls.push({ method: 'git.compareDiff', args: [wt, a] })
+      compareDiff: async (_c, wt, a, encoding) => {
+        agentCalls.push({ method: 'git.compareDiff', args: [wt, a, ...(encoding ? [encoding] : [])] })
         return { kind: 'text', original: 'a\n', modified: 'b\n' }
       },
       discard: async (_c, wt, a) => {
@@ -223,7 +241,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       get: async () => ({ page: 'profiles', items: [] }),
       change: async () => ({ page: 'profiles', items: [] }),
     },
-    quickCommands: { get: async () => ({ items: [], agents: [] }), change: async () => ({ items: [], agents: [] }) },
+    quickLibrary: { get: async () => ({ items: [], agents: [] }), change: async () => ({ items: [], agents: [] }) },
     cleanupRules: {
       report: async () => ({ runs: [], running: false, nextRunAt: null }),
       get: async () => {
@@ -233,6 +251,8 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       save: async (_, input) => input.rules,
     },
     launchPreferences: {
+      chatPermissions: async () => ({ kind: 'legacy', mode: 'ask' }),
+      changeChatPermission: async (_, edit) => ({ kind: 'legacy', mode: edit.mode }),
       details: async (_, agent) => ({ agent, revision: 'a'.repeat(64) }),
       changeDetails: async () => {
         throw new Error('missing agent')
@@ -286,9 +306,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       get: async () => ({ values: {}, writable: [] }),
       patch: async () => ({ values: {}, writable: [] }),
     },
-    usage: {
-      get: async () => [],
-    },
+    usage: { history: rec('usage.history', { stats: null }), get: async () => [] },
     machine: {
       ports: async () => ({
         ports: [{ id: 'p', port: 5173, url: 'http://localhost:5173', kind: 'external' as const }],
@@ -374,6 +392,12 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         agentCalls.push({ method: 'files.search', args: [wt, a] })
         return { files: [], total: 0, truncated: false }
       },
+    },
+    terminalFiles: {
+      image: rec('terminal.image', '/tmp/paste/a.png'),
+      drop: rec('terminal.drop', '.orca/drops/1/a.txt'),
+      running: rec('terminal.running', { state: 'idle' }),
+      rename: rec('terminal.rename'),
     },
     ...over,
   }

@@ -49,6 +49,83 @@ export function browserErrorText(e: unknown, t: Translate): string {
 /** 빈 새 탭. 주소 없이 연 새 창은 연 쪽이 내용을 채우므로 빈 탭으로 보지 않는다. */
 export const isBlank = (page: BrowserPage | undefined) => page?.url === 'about:blank' && !page.openerId
 
+/** 적은 글 뒤에 채운 나머지. */
+type Tail = { text: string; url: string }
+
+/** 맨 위 줄(지금 Enter를 누르면 갈 곳)과 그 아래 줄. engine이 없으면 찾지 않는 중이다. */
+function suggestionsOf(
+  engine: BrowserSearch | undefined,
+  query: string,
+  tail: Tail | undefined,
+  visits: BrowserVisit[],
+): { top: Suggestion | undefined; rows: Suggestion[] } {
+  const typed = engine && readTyped(query, engine)
+  const asTyped: Suggestion | undefined = typed && {
+    url: typed.url,
+    title: query,
+    ...(typed.search ? { search: engine } : {}),
+  }
+  const top = tail ? { url: tail.url, title: tail.text } : asTyped
+  if (!engine) return { top, rows: [] }
+  return {
+    top,
+    rows: [
+      ...visits.filter((v) => v.url !== top?.url).map((v) => ({ ...v, visited: true })),
+      ...(tail && asTyped && asTyped.url !== tail.url ? [asTyped] : []),
+    ],
+  }
+}
+
+/** 고른 줄의 주소를 칸에 채워 보인다. 검색 줄은 적은 말 그대로 둔다. */
+const shownOf = (row: Suggestion | undefined, tail: Tail | undefined, address: string) =>
+  row && !row.search ? row.url : (tail?.text ?? address)
+
+const comboOf = (id: string, showing: boolean, picked: number) =>
+  ({
+    role: 'combobox',
+    'aria-expanded': showing,
+    'aria-controls': id,
+    'aria-autocomplete': 'both',
+    ...(showing ? { 'aria-activedescendant': `${id}-${picked}` } : {}),
+  }) as const
+
+function NavButtons({
+  api,
+  page,
+  run,
+}: {
+  api: PitterClient['browser']
+  page: BrowserPage
+  run(p: Promise<unknown>): void
+}) {
+  const { t } = useI18n()
+  const blank = isBlank(page)
+  const pageId = page.id
+  return (
+    <>
+      <BarButton label={t('browser.back')} disabled={!page.canGoBack} onClick={() => run(api.back(pageId))}>
+        <BackIcon size={15} />
+      </BarButton>
+      <BarButton
+        label={t('browser.forward')}
+        disabled={!page.canGoForward}
+        onClick={() => run(api.act(pageId, { do: 'forward' }))}
+      >
+        <ForwardIcon size={15} />
+      </BarButton>
+      {page.loading && !blank ? (
+        <BarButton label={t('browser.stop')} disabled={false} busy onClick={() => run(api.act(pageId, { do: 'stop' }))}>
+          <CloseIcon size={14} />
+        </BarButton>
+      ) : (
+        <BarButton label={t('browser.reload')} disabled={blank} onClick={() => run(api.reload(pageId))}>
+          <RefreshIcon size={14} />
+        </BarButton>
+      )}
+    </>
+  )
+}
+
 /** 뒤로, 새로고침, 주소 줄. 빈 탭을 보고 있으면 주소 줄에 초점을 준다. */
 export function AddressBar({
   api,
@@ -102,7 +179,7 @@ export function AddressBar({
   /** 목록만 닫고 적던 글은 둔다(Esc). */
   const [closed, setClosed] = useState(false)
   /** 적은 글 뒤에 채운 나머지. 골라 둔 채로 보이므로 이어서 적으면 덮인다. */
-  const [tail, setTail] = useState<{ text: string; url: string }>()
+  const [tail, setTail] = useState<Tail>()
   const typing = useRef(false)
   const query = draft?.trim() ?? ''
   const asks = !!history && draft !== undefined
@@ -141,22 +218,10 @@ export function AddressBar({
     // 같은 글을 다시 채워도 고른 자리를 되돌린다.
   }, [tail, draft])
 
-  const typed = asks && history ? readTyped(query, history) : undefined
-  const top: Suggestion | undefined = tail
-    ? { url: tail.url, title: tail.text }
-    : typed && { url: typed.url, title: query, ...(typed.search ? { search: history } : {}) }
-  const rows: Suggestion[] = asks
-    ? [
-        ...visits.filter((v) => v.url !== top?.url).map((v) => ({ ...v, visited: true })),
-        ...(tail && typed && typed.url !== tail.url
-          ? [{ url: typed.url, title: query, ...(typed.search ? { search: history } : {}) }]
-          : []),
-      ]
-    : []
+  const { top, rows } = suggestionsOf(asks ? history : undefined, query, tail, visits)
   const showing = asks && !closed && (rows.length > 0 || !!top)
   const row = showing ? rows[picked] : undefined
-  /** 고른 줄의 주소를 칸에 채워 보인다. 검색 줄은 적은 말 그대로 둔다. */
-  const shown = row && !row.search ? row.url : (tail?.text ?? address)
+  const shown = shownOf(row, tail, address)
   const opened = (url: string) =>
     onSwitch && Object.values(open ?? {}).find((p) => p.id !== pageId && p.url === url)?.id
   const pick = (to: number) => {
@@ -218,30 +283,7 @@ export function AddressBar({
           background: 'var(--surface)',
         }}
       >
-        <BarButton label={t('browser.back')} disabled={!page.canGoBack} onClick={() => run(api.back(pageId))}>
-          <BackIcon size={15} />
-        </BarButton>
-        <BarButton
-          label={t('browser.forward')}
-          disabled={!page.canGoForward}
-          onClick={() => run(api.act(pageId, { do: 'forward' }))}
-        >
-          <ForwardIcon size={15} />
-        </BarButton>
-        {page.loading && !blank ? (
-          <BarButton
-            label={t('browser.stop')}
-            disabled={false}
-            busy
-            onClick={() => run(api.act(pageId, { do: 'stop' }))}
-          >
-            <CloseIcon size={14} />
-          </BarButton>
-        ) : (
-          <BarButton label={t('browser.reload')} disabled={blank} onClick={() => run(api.reload(pageId))}>
-            <RefreshIcon size={14} />
-          </BarButton>
-        )}
+        <NavButtons api={api} page={page} run={run} />
         <div style={{ position: 'relative', flex: 1, minWidth: 0, display: 'flex' }}>
           <input
             ref={input}
@@ -251,15 +293,7 @@ export function AddressBar({
             spellCheck={false}
             autoCapitalize="off"
             value={shown}
-            {...(history
-              ? {
-                  role: 'combobox',
-                  'aria-expanded': showing,
-                  'aria-controls': `suggest-${pageId}`,
-                  'aria-autocomplete': 'both',
-                  ...(showing ? { 'aria-activedescendant': `suggest-${pageId}-${picked}` } : {}),
-                }
-              : {})}
+            {...(history ? comboOf(`suggest-${pageId}`, showing, picked) : {})}
             onChange={(e) => {
               const now = e.target.value
               const how = e.nativeEvent as InputEvent

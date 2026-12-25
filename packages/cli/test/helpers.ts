@@ -8,6 +8,7 @@ import type {
   CliHost,
   CliHostReport,
   CliSent,
+  CliSessionHalt,
   CliSessionDetail,
   CliTask,
   CliTaskStarted,
@@ -17,6 +18,8 @@ import type {
   CliTool,
   CliToolSource,
   CliWorktree,
+  VideoJob,
+  Scene,
 } from '@pitter/protocol'
 import { toolCanonical } from '@pitter/protocol'
 import type { Io } from '../src/run.js'
@@ -62,6 +65,18 @@ export const session: CliSessionDetail = {
 export const REQUEST = '7d0e1c2a-0000-4000-8000-000000000001'
 export const asked = { hostId: 'h1', host: 'mac', requestId: REQUEST }
 export const sent: CliSent = { ...asked, sessionId: 's1', delivery: 'queued' }
+export const halt: CliSessionHalt = {
+  hostId: 'h1',
+  host: 'mac',
+  sessionId: 's1',
+  title: '조회 설계',
+  worktreeId: 'r1::/p/krill',
+  outcome: 'stopped',
+  waited: false,
+  queued: 0,
+  background: 0,
+  ended: 0,
+}
 
 export const space: CliBrowserSpace = {
   id: 'sp_abc-1',
@@ -195,9 +210,67 @@ function computerReply(name: string): unknown {
   }
 }
 
+export const videoJob: VideoJob = {
+  id: '4f9d922d5c9a',
+  kind: 'render',
+  episode: '/p/ep/episode.json',
+  status: 'done',
+  out: '/p/ep/out.mp4',
+  outputs: [
+    { name: 'out.mp4', bytes: 2_621_440 },
+    { name: 'out.srt', bytes: 512 },
+  ],
+  createdAt: 1,
+  startedAt: 2,
+  endedAt: 3,
+}
+
+function videoReply(pathname: string): unknown {
+  const last = pathname.split('/').at(-1)!
+  if (last === 'status') return { engine: true, ffmpeg: true, whisper: true, uv: true, sculta: true }
+  if (last === 'schema') return { schema: { kinds: ['card', 'chart'] } }
+  if (last === 'check') return { ok: true, lines: 4, scenes: 5, audio: 'ok', totalSecs: 8.2, errors: [], warnings: [] }
+  if (last === 'frame') return { out: '/tmp/frame.png', time: 12.5, frame: 375, scene: 2, kind: 'chart', totalSecs: 30 }
+  if (last === 'draft') return { audio: '/p/ep/draft/audio', lines: 4, totalSecs: 8.2 }
+  if (last === 'model')
+    return {
+      out: '/p/ep/part.glb',
+      parts: [
+        { name: 'bracket', size: [60, 44, 10.000000000000002], tris: 882 },
+        { name: 'bolt', size: [17, 14.72243186433546, 26], tris: 212 },
+      ],
+      notes: [],
+    }
+  return last === 'jobs' ? { jobs: [videoJob] } : { job: videoJob }
+}
+
+const b64 = (s: string) => Buffer.from(s).toString('base64')
+export const sceneFiles = { 'scene.json': '{"kit":1,"name":"pangyo-snow","title":"판교"}', 'lib/a.js': 'export {}' }
+export const sceneRow: Scene = {
+  name: 'pangyo-snow',
+  versions: [{ n: 2, hash: 'h', title: '판교', files: 2, bytes: 60, at: 2 }],
+  createdAt: 1,
+}
+export const sceneShot = { n: 2, png: b64('PNG'), error: null, ready: true, fps: 59.7 }
+
+function sceneReply(pathname: string, hasBody: boolean): unknown {
+  if (pathname.endsWith('/shot')) return sceneShot
+  if (pathname.endsWith('/files'))
+    return {
+      name: sceneRow.name,
+      n: 2,
+      files: Object.fromEntries(Object.entries(sceneFiles).map(([k, v]) => [k, b64(v)])),
+    }
+  return hasBody ? { scene: sceneRow, n: 2, same: false } : { scenes: [sceneRow] }
+}
+export const sceneFolder = (dir: string, files: Record<string, string> = sceneFiles) => toolFolder(dir, files)
+
 /** 서버가 경로마다 주는 응답. */
 export function replyFor(url: string, hasBody = false): unknown {
   const { pathname } = new URL(url, 'http://x')
+  if (pathname.includes('/scenes')) return sceneReply(pathname, hasBody)
+  if (pathname.includes('/video/'))
+    return pathname.endsWith('/jobs') && hasBody ? { job: videoJob } : videoReply(pathname)
   if (pathname.includes('/computer/')) return computerReply(pathname.split('/').at(-1)!)
   if (/\/tools\/[^/]+\/(run|source)$/.test(pathname)) return toolSource
   if (pathname.endsWith('/tools')) return hasBody ? { tool: toolRow, n: 1, same: false } : { tools: [toolRow] }
@@ -217,6 +290,7 @@ export function replyFor(url: string, hasBody = false): unknown {
     return hasBody
       ? { made: { hostId: 'h1', host: 'mac', id: 'term_1', requestId: REQUEST } }
       : { hosts: [report], terminals: [terminal] }
+  if (/\/sessions\/[^/]+\/(stop|close)$/.test(pathname)) return { halt }
   if (pathname.endsWith('/output')) return { output }
   if (pathname.endsWith('/input')) return { ok: true }
   if (pathname.endsWith('/close')) return { closed: { hostId: 'h1', host: 'mac', id: 'term_1', stopped: true } }
@@ -241,6 +315,7 @@ export function rig(
     status?: number
     fail?: Error
     noFile?: boolean
+    tty?: boolean
     stdin?: string
     me?: string
     exec?: Io['exec']
@@ -255,6 +330,7 @@ export function rig(
   const io: Io = {
     out: (s) => void (out += s),
     err: (s) => void (err += s),
+    ...(opts.tty === undefined ? {} : { tty: opts.tty }),
     env: {
       PITTER_USER_DATA: dir,
       PITTER_TOOL_CACHE: join(dir, 'tool-cache'),

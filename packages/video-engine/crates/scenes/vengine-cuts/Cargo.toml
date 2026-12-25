@@ -1,0 +1,25 @@
+[package]
+name = "vengine-cuts"
+version.workspace = true
+edition.workspace = true
+
+[features]
+default = ["footage"]
+# 영상 클립 컷(C++ FFmpeg 디코더). 끄면 footage 컷은 오류를 낸다.
+footage = ["dep:vengine-footage"]
+
+[dependencies]
+vengine-core = { path = "../../vengine-core" }
+vengine-image = { path = "../../vengine-image" }
+vengine-footage = { path = "../vengine-footage", optional = true }
+serde.workspace = true
+serde_json.workspace = true
+tiny-skia.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+hound.workspace = true
+image.workspace = true
+
+[lints]
+workspace = true

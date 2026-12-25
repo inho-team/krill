@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { E2E_URL } from './real-env.js'
+import { E2E_SCRATCH, E2E_URL } from './real-env.js'
 
 // 실제 서버 + 적합성 시험 기기의 orca. 시험 워크트리에서만 에이전트 세션을 만들고 끝에 닫는다.
 // 에이전트가 로그인된 기기에서만 돈다(PITTER_E2E_AGENT=1).
@@ -8,7 +8,7 @@ test.describe.configure({ mode: 'serial' })
 
 let page: Page
 const answers = () => page.locator('[data-item="answer"]')
-const composer = () => page.getByRole('textbox', { name: /anything/ })
+const composer = () => page.locator('[data-composer] textarea')
 
 async function say(text: string) {
   await composer().fill(text)
@@ -38,7 +38,7 @@ test.afterAll(async () => {
 test('starts claude and shows answer', async () => {
   test.setTimeout(300_000)
   await page.goto(E2E_URL)
-  const wt = page.locator('[data-kind="worktree"]', { hasText: 'krill-conf-' }).first()
+  const wt = page.locator('[data-kind="worktree"]', { hasText: E2E_SCRATCH }).first()
   await expect(wt).toBeVisible({ timeout: 20_000 })
   await wt.click()
   await page.getByRole('button', { name: 'New tab', exact: true }).click()

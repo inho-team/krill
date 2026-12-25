@@ -1,9 +1,12 @@
-import { ChannelService } from './channels.js'
-import { BotTools } from './bot-tools.js'
-import type { CalendarService } from './calendar.js'
-export { GoogleCalendar, type GoogleAuth } from './google-calendar.js'
-export { CalendarAuthError } from './calendar.js'
-import { remind } from './schedule.js'
+import { ChannelService } from './channels/channels.js'
+import { BotTools } from './channels/bot-tools.js'
+import { chat } from './channels/channel-chat.js'
+import { KnowledgeService, type KnowledgeFiles } from './knowledge/knowledge.js'
+export { defaultKnowledgeDir } from './knowledge/folder.js'
+import type { CalendarService } from './schedule/calendar.js'
+export { GoogleCalendar, type GoogleAuth } from './schedule/google-calendar.js'
+export { CalendarAuthError } from './schedule/calendar.js'
+import { remind } from './schedule/schedule.js'
 import { homedir } from 'node:os'
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
@@ -12,49 +15,56 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
-import { BrowserRoutes } from './browser-route.js'
-import { BrowserService, type BrowserHost, type PageConsole } from './browser.js'
-import { BrowserError } from './browser-url.js'
-import { BrowserAgents } from './browser-agent.js'
-import { BrowserScreens } from './browser-screen.js'
-import { BrowserImporter } from './browser-import/index.js'
-import { BrowserPicker } from './browser-pick.js'
-import { BrowserSessions } from './browser-sessions.js'
-import { mountBrowserRoutes } from './browser-routes.js'
-import { ComputerControl } from './computer-control.js'
-import { ComputerLinks } from './computer-links.js'
-import { mountComputerRoutes, mountComputerSettingRoutes } from './computer-routes.js'
-import { HeldFiles } from './agent-files.js'
-import type { ReadImage } from './visual-routes.js'
-import { AgentRelay } from './agent-relay.js'
-import { AgentStatusWatcher } from './agent-status.js'
-import { terminalAgents } from './terminal-agents.js'
-import { DeviceService } from './devices.js'
-import { createCliRoutes, removeCliConnection, writeCliConnection } from './cli-access.js'
-import { CliDevices } from './cli-devices.js'
-import { CliLookup } from './cli-lookup.js'
-import { DaemonLinks, isDaemonTerminal } from './daemon-links.js'
-import { mountDaemonRoutes } from './daemon-routes.js'
-import { CliMessages } from './cli-messages.js'
-import { CliTasks } from './cli-tasks.js'
-import { CliRemote, mountCliDeviceRoutes } from './cli-remote.js'
-import { CliTerminals } from './cli-terminals.js'
+import { BrowserRoutes } from './browser/browser-route.js'
+import type { BrowserHost, PageConsole } from './browser/browser-host.js'
+import { BrowserService } from './browser/browser.js'
+import { BrowserError } from './browser/browser-url.js'
+import { BrowserAgents } from './browser/browser-agent.js'
+import { BrowserScreens } from './browser/browser-screen.js'
+import { BrowserImporter } from './browser/browser-import/index.js'
+import { BrowserPicker } from './browser/browser-pick.js'
+import { BrowserSessions } from './browser/browser-sessions.js'
+import { mountBrowserRoutes } from './browser/browser-routes.js'
+import { ComputerControl } from './computer/computer-control.js'
+import { ComputerLinks } from './computer/computer-links.js'
+import { mountComputerRoutes, mountComputerSettingRoutes } from './computer/computer-routes.js'
+import { HeldFiles } from './agents/agent-files.js'
+import type { ReadImage } from './agents/visual-routes.js'
+import { AgentRelay } from './agents/agent-relay.js'
+import { AgentStatusWatcher } from './agents/agent-status.js'
+import { terminalAgents } from './terminals/terminal-agents.js'
+import { DeviceService } from './devices/devices.js'
+import { createCliRoutes, removeCliConnection, writeCliConnection } from './cli/cli-access.js'
+import { CliDevices } from './cli/cli-devices.js'
+import { CliLookup } from './callers/cli-lookup.js'
+import { DaemonLinks, isDaemonTerminal } from './hosts/daemon-links.js'
+import { mountDaemonRoutes } from './hosts/daemon-routes.js'
+import { CliMessages } from './callers/cli-messages.js'
+import { ChatHalt } from './tasks/chat-halt.js'
+import { CliSessions } from './tasks/cli-sessions.js'
+import { CliTasks } from './tasks/cli-tasks.js'
+import { CliRemote, mountCliDeviceRoutes } from './cli/cli-remote.js'
+import { CliTerminals } from './cli/cli-terminals.js'
 import type { Hono } from 'hono'
-import { HostsService } from './hosts-service.js'
-import { ExternalAccess, mountRemoteRoutes } from './external.js'
-import { createApi, mountHostAdminRoutes, sameToken, sessionTokenApiAuth } from './http.js'
-import { realOrcaDeps, type OrcaDeps } from './orca-deps.js'
-import { PhoneFit, type FitEvent } from './phone-fit.js'
-import { openStore } from './store.js'
-import { TaskStore } from './task-store.js'
-import { TaskWatch } from './task-watch.js'
-import { TeamsService } from './teams.js'
-import { NotesService } from './notes.js'
-import { mountReviewRoutes } from './review-routes.js'
-import { TicketsService } from './tickets.js'
-import { WorkflowsService } from './workflows.js'
-import { UsageGate } from './usage-gate.js'
-import { WorkflowEngine, type TicketEvent } from './workflow-engine.js'
+import { HostsService } from './hosts/hosts-service.js'
+import { ExternalAccess, mountRemoteRoutes } from './app/external.js'
+import { createApi, mountHostAdminRoutes, sessionTokenApiAuth } from './app/http.js'
+import { sameToken } from './shared/http.js'
+import { realOrcaDeps, type OrcaDeps } from './orca/orca-deps.js'
+import { PhoneFit, type FitEvent } from './terminals/phone-fit.js'
+import { openStore } from './storage/store.js'
+import { TaskStore } from './tasks/task-store.js'
+import { TaskWatch } from './tasks/task-watch.js'
+import { TeamsService } from './teams/teams.js'
+import { VideoService, type EngineSpawn } from './video/video.js'
+import { NotesService } from './git/notes.js'
+import { mountReviewRoutes } from './git/review-routes.js'
+import { TicketsService } from './teams/tickets.js'
+import { WorkflowsService } from './workflows/workflows.js'
+import { UsageGate } from './workflows/usage-gate.js'
+import { WorkflowEngine, type TicketEvent } from './workflows/workflow-engine.js'
+import { SceneShots } from './scenes/scene-shot.js'
+import { SceneService } from './scenes/scenes.js'
 import {
   type BrowserSnapshot,
   type ComputerSnapshot,
@@ -65,34 +75,37 @@ import {
   type WorkflowsSnapshot,
   type HostSummary,
 } from '@pitter/protocol'
-import { TerminalRelay } from './terminal-relay.js'
-import { Terminals } from './terminals.js'
-import { mountMachineRoutes } from './machine-routes.js'
-import { mountLogRoutes } from './log-routes.js'
-import { LogError, LogService } from './logs.js'
-import { mountWorktreeRoutes } from './worktree-routes.js'
-import { WorktreeService } from './worktree-service.js'
-import type { Awake } from './awake-routes.js'
-import { RemoteAccess } from './remote.js'
-import { AdminLock } from './admin-lock.js'
-import { mountAdminLockRoutes } from './admin-lock-routes.js'
-import { CLI_HTTPS_PORT, createTailscale, systemTailscaleExec, type TailscaleExec } from './tailscale.js'
+import { TerminalRelay } from './terminals/terminal-relay.js'
+import { Terminals } from './terminals/terminals.js'
+import { mountMachineRoutes } from './hosts/machine-routes.js'
+import { mountLogRoutes } from './devices/log-routes.js'
+import { LogError, LogService } from './devices/logs.js'
+import { mountWorktreeRoutes } from './git/worktree-routes.js'
+import { branchRecorder } from './git/removed-branches.js'
+import { WorktreeService } from './git/worktree-service.js'
+import type { Awake } from './agents/awake-routes.js'
+import { RemoteAccess } from './remote/remote.js'
+import { AdminLock } from './remote/admin-lock.js'
+import { mountAdminLockRoutes } from './remote/admin-lock-routes.js'
+import { CLI_HTTPS_PORT, createTailscale, systemTailscaleExec, type TailscaleExec } from './remote/tailscale.js'
 export type { TailscaleExec }
-import { AskWatcher } from './asks.js'
-import { createWsHandler, sessionTokenAuth } from './ws.js'
-import { PushService } from './push.js'
-import { Alerter, type DesktopAlert } from './alerts.js'
-import { readSettings } from './settings-routes.js'
-import { CloudflareAccess, mountCloudflareRoutes } from './cloudflare.js'
-import { createCloudflared, systemCloudflaredBin, type Cloudflared } from './cloudflared.js'
+import { AskWatcher } from './agents/asks.js'
+import { createWsHandler, sessionTokenAuth } from './app/ws.js'
+import type { Post } from './remote/native-push.js'
+import { PushService } from './remote/push.js'
+import { Alerter, type DesktopAlert } from './remote/alerts.js'
+import { readSettings } from './hosts/settings-routes.js'
+import { CloudflareAccess, mountCloudflareRoutes } from './remote/cloudflare.js'
+import { createCloudflared, systemCloudflaredBin, type Cloudflared } from './remote/cloudflared.js'
 
-export type { OrcaDeps } from './orca-deps.js'
+export type { OrcaDeps } from './orca/orca-deps.js'
 /** 데스크톱이 함께 싣는 scrcpy jar를 확인할 때 쓴다. */
 export { SCRCPY_JAR_SHA256, defaultScrcpyJarPath } from '@pitter/orca-client'
-export type { BrowserAgents } from './browser-agent.js'
-export { ROUTE_HEADER, type RouteFailure, type RouteProxy } from './browser-route.js'
-export type { BrowserHost, BrowserHostEvents, BrowserService } from './browser.js'
-export { siteOf } from './browser-site.js'
+export type { BrowserAgents } from './browser/browser-agent.js'
+export { ROUTE_HEADER, type RouteFailure, type RouteProxy } from './browser/browser-route.js'
+export type { BrowserHost, BrowserHostEvents } from './browser/browser-host.js'
+export type { BrowserService } from './browser/browser.js'
+export { siteOf } from './browser/browser-site.js'
 
 export type PitterServerOptions = {
   calendar?: CalendarService
@@ -107,7 +120,7 @@ export type PitterServerOptions = {
   log?: (line: string) => void
   /** 외부 전용 로컬 포트(기본 47801, 0이면 빈 포트). */
   externalPort?: number
-  /** 다른 기기의 krill 명령이 들어오는 로컬 포트(기본 47803, 0이면 빈 포트). */
+  /** 다른 기기의 pitter 명령이 들어오는 로컬 포트(기본 47803, 0이면 빈 포트). */
   cliPort?: number
   /** 그 문을 열지 못했을 때 다시 해 보는 간격(기본 30초). */
   cliRetryMs?: number
@@ -135,14 +148,24 @@ export type PitterServerOptions = {
   alertLang?: () => 'en' | 'ko'
   /** 푸시 서비스로 보내는 fetch(시험용). */
   pushFetch?: typeof fetch
+  /** APNs로 보내는 요청(시험에서 바꾼다). */
+  pushApns?: Post
   /** 사용량 80% 점검 간격(ms). 기본 5분. */
   usagePollMs?: number
   /** 브라우저 페이지를 띄우는 쪽(Electron main). 없으면 브라우저를 쓸 수 없다. */
   browser?: BrowserHost
   /** 가져올 다른 브라우저를 찾는 홈 폴더. 시험은 실제 자료를 읽지 않도록 다른 곳을 준다. */
   browsersHome?: string
-  /** 이 앱에 든 krill 데몬 파일. 연결한 데몬이 이것과 다르면 업데이트를 권한다. */
+  /** 이 앱에 든 Pitter 데몬 파일. 연결한 데몬이 이것과 다르면 업데이트를 권한다. */
   daemonFile?: string
+  /** 영상 엔진(vengine) 실행 파일. 없으면 영상 기능을 쓸 수 없다고 알린다. */
+  videoEngine?: string
+  /** 묶은 3D 장면 키트 폴더. 없으면 장면을 열 수 없다고 알린다. */
+  sceneKit?: string
+  /** 지식 폴더와 묶은 파일. 없으면 지식 기능을 켜지 않는다. */
+  knowledge?: KnowledgeFiles
+  /** 영상 엔진 실행기(시험용). */
+  videoSpawn?: EngineSpawn
 }
 
 export type PitterServer = {
@@ -153,7 +176,7 @@ export type PitterServer = {
   close(): Promise<void>
 }
 
-/** orca가 krill 서버를 한 기기(데스크톱 클라이언트)로 본다. */
+/** orca가 Pitter 서버를 한 기기(데스크톱 클라이언트)로 본다. */
 export const PITTER_CLIENT_ID = 'krill-desktop'
 
 /** 폰 크기 설정(설계 6.4). 기본은 폰이 떠나고 5분 뒤 복원. */
@@ -200,7 +223,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   teams.on('teamWorkflow', (id: string) => workflows.retemplate(id))
   teams.on('teamDeleted', (id: string) => workflows.dropOwner('team', id))
   const terminals = new Terminals({ deps, hosts, daemons, clientId: PITTER_CLIENT_ID })
-  const worktrees = new WorktreeService(hosts, deps, terminals, notes)
+  const worktrees = new WorktreeService(hosts, deps, terminals, notes, branchRecorder(opts.dataDir))
   const relay = new TerminalRelay({
     deps,
     connection: (id) => hosts.connection(id),
@@ -230,6 +253,8 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     clientId: PITTER_CLIENT_ID,
     log,
   })
+  const suggestions = (enabled: boolean) => agents.setPromptSuggestions(enabled)
+  suggestions(readSettings(store).nativeChatPromptSuggestions)
   const asks = new AskWatcher({ watcher, relay: agents, log })
   const chatImage: ReadImage = async (hostId, sessionId, itemId, index) => {
     const path = agents.imagePath(hostId, sessionId, itemId, index)
@@ -244,6 +269,17 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     workflows,
     tickets,
     teams,
+    // 영상 엔진은 아래에서 만든다. 노드가 돌 때는 이미 있다.
+    video: {
+      start: (q) => video.create({ kind: 'render', episode: q.episode, ...(q.final ? { final: true } : {}) }).id,
+      wait: async (id, signal) => {
+        const job = await video.until(id, signal)
+        if (!job) return { status: 'aborted' }
+        const said = job.error?.message.trim().split(/\r?\n/).at(-1)
+        return { status: job.status as 'done' | 'failed' | 'canceled', ...(said ? { error: said } : {}) }
+      },
+      cancel: (id) => void video.cancel(id),
+    },
     agents: {
       // 묶인 세션이 살아 있으면 거기에 보내고, 아니면 새 세션(첫 메시지에 지시문)을 만들어 묶는다.
       dispatch: async (member, ref, text) => {
@@ -270,10 +306,16 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     fetch,
     log,
   })
-  const push = new PushService({ store, ...(opts.pushFetch ? { fetch: opts.pushFetch } : {}), log })
-  const sessionName = (s: AgentSummary) =>
-    teams.snapshot().members.find((m) => m.session?.hostId === s.hostId && m.session.sessionId === s.sessionId)?.name ??
-    s.title
+  const push = new PushService({
+    store,
+    keyDir: join(opts.dataDir, 'push-keys'),
+    ...(opts.pushFetch ? { fetch: opts.pushFetch } : {}),
+    ...(opts.pushApns ? { apns: opts.pushApns } : {}),
+    log,
+  })
+  const botName = (s: { hostId: string; sessionId: string }) =>
+    teams.snapshot().members.find((m) => m.session?.hostId === s.hostId && m.session.sessionId === s.sessionId)?.name
+  const sessionName = (s: AgentSummary) => botName(s) ?? s.title
   const alerter = new Alerter({
     settings: () => readSettings(store),
     push,
@@ -281,6 +323,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     lang: opts.alertLang ?? (() => 'en'),
     now: Date.now,
     sessionName,
+    botName,
     log,
   })
   // 기준선: 서버가 켜질 때 이미 기다리던 실행에는 알리지 않는다.
@@ -363,7 +406,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     log,
     ...(opts.scrcpyJarPath ? { scrcpyJarPath: opts.scrcpyJarPath } : {}),
   })
-  // 폰 크기로 바뀌거나 돌아올 때, 같은 krill 터미널을 보던 화면을 새 크기로 다시 그린다.
+  // 폰 크기로 바뀌거나 돌아올 때, 같은 Pitter 터미널을 보던 화면을 새 크기로 다시 그린다.
   phoneFit.on('fit', ({ hostId, terminalId }: FitEvent) => {
     if (isDaemonTerminal(terminalId)) void relay.refresh(hostId, terminalId).catch(() => undefined)
   })
@@ -441,7 +484,27 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
       return s && sessionName(s)
     }),
   )
+  const video = new VideoService({
+    store,
+    engine: opts.videoEngine,
+    themesDir: join(opts.dataDir, 'video', 'themes'),
+    ...(opts.videoSpawn ? { spawn: opts.videoSpawn } : {}),
+    log,
+  })
+  const scenes = new SceneService({ store, dir: join(opts.dataDir, 'scenes'), kitDir: opts.sceneKit, log })
   const files = new HeldFiles()
+  const knowledge =
+    opts.knowledge &&
+    new KnowledgeService({
+      // 사용자가 정한 대로 Claude로, 물을 때마다 새 세션에서 묻는다.
+      ai: (prompt, signal) => chat({ engine: 'claude' }, '', prompt, signal),
+      ...opts.knowledge,
+      store,
+      dataDir: opts.dataDir,
+      takeFile: (id) => files.take([id])[0]!,
+      log,
+    })
+  void knowledge?.start()
   const channels = new ChannelService({
     toolGuide: (memberId) => botTools.guide(memberId),
     workflows,
@@ -466,11 +529,18 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     workflows,
     runner,
     chatImage,
+    suggestions,
+    video,
+    scenes,
+    ...(knowledge ? { knowledge } : {}),
   })
   const remote = new RemoteAccess(store)
   const lock = new AdminLock(store, remote)
   remote.on('revoked', (id: string) => push.dropDevice(id))
+  const pickWrites = new Map<string, Promise<void>>()
   const wsDeps = {
+    pickWrites,
+    rememberCodex: () => readSettings(store).rememberCodexChatPicks,
     hosts,
     files,
     relay,
@@ -485,8 +555,20 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     workflows,
     devices,
     alerts: alerter,
+    onBell: (hostId: string, terminalId: string) =>
+      void alerter.onBell(`${hostId}-${terminalId}`, async () => {
+        for (const { worktrees } of await hosts.tree(hostId))
+          for (const w of worktrees) {
+            const at = w.terminals.find((x) => x.id === terminalId)
+            if (at) return { worktree: w.displayName, title: at.paneTitle || at.title }
+          }
+        return {}
+      }),
     browser,
     computer,
+    video,
+    scenes,
+    ...(knowledge ? { knowledge } : {}),
     screens,
     daemons,
     deps,
@@ -512,10 +594,13 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     workflows,
     runner,
     chatImage,
+    suggestions,
     devices,
     push,
     browser: { service: browser, agents: browserAgents },
     computer,
+    video,
+    ...(knowledge ? { knowledge } : {}),
     tailscale: createTailscale(tailscaleExec),
     createWs: (authorize, allowedOrigins) => createWsHandler({ ...wsDeps, authorize, allowedOrigins }),
     port: opts.externalPort ?? 47801,
@@ -544,13 +629,33 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
       await agents.send(hostId, sessionId, text, paths)
     },
   })
-  // krill 명령은 화면과 다른 토큰을 쓴다. 정적 파일 처리보다 먼저 붙인다.
+  // pitter 명령은 화면과 다른 토큰을 쓴다. 정적 파일 처리보다 먼저 붙인다.
   const cliToken = randomBytes(32).toString('hex')
-  const messages = new CliMessages(hosts, lookup, deps, log)
+  const messages = new CliMessages(hosts, lookup, deps, log, {
+    teams,
+    open: (hostId, sessionId) => !!watcher.find(hostId, sessionId),
+  })
   const cliTerminals = new CliTerminals(hosts, lookup, deps, store, log)
   const saved = new TaskStore(store)
   const taskWatch = new TaskWatch({ tasks: saved, hosts, watcher, deps, log })
   const tasks = new CliTasks(hosts, lookup, messages, deps, saved, taskWatch)
+  const halts = new ChatHalt({
+    hosts,
+    watcher,
+    deps,
+    note: (id, e) =>
+      log(`채팅 목록 확인 실패: ${id.slice(0, 8)}: ${e instanceof Error ? e.constructor.name : typeof e}`),
+  })
+  const sessions = new CliSessions({
+    hosts,
+    lookup,
+    messages,
+    deps,
+    halts,
+    store,
+    tasks: saved,
+    assistant: () => teams.assistant.session,
+  })
   // 도구 명령을 부른 세션의 봇. 채널이 연 세션과 팀원에 묶인 세션에서 찾는다. /clear한 채팅은 첫 ID로 다시 찾는다.
   const botOf = async (caller: { hostId: string | undefined }, me: string) => {
     const find = (sessionId: string) =>
@@ -568,10 +673,13 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     teams,
     lookup,
     messages,
+    sessions,
     tasks,
     terminals: cliTerminals,
     browser: browserAgents,
     computer,
+    video,
+    scenes: { service: scenes, shots: new SceneShots(scenes, browserAgents) },
     tools: { service: botTools, botOf },
   }
   app.route(
@@ -628,7 +736,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     writeCliConnection(opts.dataDir, { v: 1, url: `http://127.0.0.1:${port}`, token: cliToken })
   } catch (e) {
     // 명령만 못 쓸 뿐 앱은 계속 켠다.
-    log(`krill 명령 접속 정보를 쓰지 못했다: ${(e as NodeJS.ErrnoException).code ?? '알 수 없는 오류'}`)
+    log(`pitter 명령 접속 정보를 쓰지 못했다: ${(e as NodeJS.ErrnoException).code ?? '알 수 없는 오류'}`)
   }
   hosts.start()
   taskWatch.start()
@@ -645,6 +753,8 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     close: async () => {
       channels.close()
       taskWatch.stop()
+      video.close()
+      await knowledge?.close()
       computer.close()
       // 화면이 먼저 끝나야 남은 타이머가 지운 공간을 읽지 않는다.
       screens.close()

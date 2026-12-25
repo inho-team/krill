@@ -1,5 +1,6 @@
+import { formatProgramStatus, parseProgramStatus, PROGRAM_STATUS_KINDS } from '@pitter/protocol'
 import { expect, test } from 'vitest'
-import { terminalAgents } from '../src/terminal-agents.js'
+import { terminalAgents } from '../src/terminals/terminal-agents.js'
 import { session } from './fake-daemon.js'
 
 const one = (agent: object, over: object = {}) =>
@@ -32,6 +33,12 @@ test.each([
 ])('%s는 %s로 보인다', (state, status, done) => {
   const got = one({ state })
   expect([got?.status, got?.done]).toEqual([status, done])
+})
+
+test.each(PROGRAM_STATUS_KINDS)('%s 때문에 멈췄다는 신호는 확인 필요로 보인다', (kind) => {
+  const signal = formatProgramStatus({ state: 'blocked', kind, app: 'pitter', msg: '승인: Write' })
+  const report = parseProgramStatus(signal.slice('\x1b]7501;'.length, -2))
+  expect(one(report as object)).toMatchObject({ agent: 'pitter', status: 'attention', lastMessage: '승인: Write' })
 })
 
 test('에이전트가 없거나 끝난 터미널은 빠진다', () => {

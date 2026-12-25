@@ -12,10 +12,11 @@ import {
 } from '@pitter/orca-client'
 import type { HostSummary } from '@pitter/protocol'
 import { expect, test } from 'vitest'
-import { openStore } from '../src/store.js'
-import { TaskStore, type SavedTask } from '../src/task-store.js'
-import { newsText } from '../src/task-text.js'
-import { TaskWatch } from '../src/task-watch.js'
+import { openStore } from '../src/storage/store.js'
+import { TaskStore } from '../src/tasks/task-store.js'
+import { type SavedTask } from '../src/storage/records.js'
+import { newsText } from '../src/tasks/task-text.js'
+import { TaskWatch } from '../src/tasks/task-watch.js'
 import { agent, cleanup } from './cli-fixture.js'
 
 const KID = 'krill-1'
@@ -86,6 +87,7 @@ function setup(tasks: SavedTask[] = [saved()]) {
           asks.push(a.requestId)
           return w.turn
         },
+        agentLoad: async () => ({ working: null, asks: null, queued: null, background: null }),
         agentPlaces: async () => {
           if (w.places instanceof Error) throw w.places
           return w.places

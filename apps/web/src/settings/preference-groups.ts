@@ -1,6 +1,15 @@
-import type { HostPreference } from '@pitter/protocol'
-import type { PreferenceKey } from '@pitter/protocol'
+import { LOCAL_PREFERENCES, type HostPreference, type PreferenceKey } from '@pitter/protocol'
+export function visiblePreference(key: PreferenceKey, local: boolean) {
+  return local || !(LOCAL_PREFERENCES as readonly string[]).includes(key)
+}
 export const preferenceGroups = {
+  launch: { promptCache: ['promptCacheTimerEnabled', 'promptCacheTtlMs'] },
+  general: {
+    workspaceSidebar: ['pinnedWorktreePlacement', 'rightSidebarOpenByDefault'],
+    railDestinations: ['showTasksButton', 'showAutomationsButton', 'showPluginsButton', 'showMobileButton'],
+    confirmations: ['skipDeleteAutomationConfirm'],
+    selectionPaste: ['primarySelectionMiddleClickPaste'],
+  },
   linkRouting: {
     browserMemory: ['browserGuestWorktreeRetentionBudget', 'browserMemorySaverHours'],
     linkDestination: [
@@ -23,10 +32,12 @@ export const preferenceGroups = {
     type: [
       'terminalFontWeight',
       'terminalFontWeightBold',
+      'terminalLigatures',
       'terminalLineHeight',
       'terminalBoldBrightColors',
       'terminalMinimumContrastRatio',
     ],
+    terminalRendering: ['terminalGpuAcceleration', 'terminalInlineImages'],
     panes: [
       'terminalPaddingX',
       'terminalPaddingY',
@@ -55,10 +66,23 @@ export const preferenceGroups = {
       'nativeChatFontSize',
       'nativeChatCodeFontSize',
       'nativeChatLineHeight',
+      'nativeChatContrast',
       'nativeChatWidth',
       'nativeChatMatchTerminalInterface',
     ],
-    messages: ['nativeChatScrollToLatestOnSend', 'nativeChatComposerSpellcheck', 'nativeChatInlineVisuals'],
+    messages: [
+      'nativeChatScrollToLatestOnSend',
+      'nativeChatMarkNewMessages',
+      'nativeChatComposerMarkdown',
+      'nativeChatComposerDetails',
+      'nativeChatComposerSpellcheck',
+      'nativeChatContinueInTerminalButton',
+      'rememberCodexChatPicks',
+      'nativeChatPromptSuggestions',
+      'nativeChatLinkPreviews',
+      'nativeChatInlineVisuals',
+    ],
+    turnActivity: ['nativeChatTurnDiffSummary', 'nativeChatOpenedPullRequests'],
   },
   editor: {
     code: [
@@ -84,7 +108,22 @@ export const preferenceGroups = {
       'editorAutoSaveDelayMs',
     ],
   },
-  review: { compare: ['diffDefaultView', 'diffWordWrap', 'diffShowWhitespace', 'diffCollapseUnchangedRegions'] },
+  review: {
+    gitListing: [
+      'showGitIgnoredFiles',
+      'sourceControlGroupOrder',
+      'sourceControlViewMode',
+      'sourceControlCompareAgainstUpstream',
+    ],
+    compare: [
+      'diffDefaultView',
+      'diffFileEncoding',
+      'diffGuessFileEncoding',
+      'diffWordWrap',
+      'diffShowWhitespace',
+      'diffCollapseUnchangedRegions',
+    ],
+  },
 } as const satisfies Record<string, Record<string, readonly PreferenceKey[]>>
 export type PreferencePage = keyof typeof preferenceGroups
 export type PreferenceGroup = { [K in PreferencePage]: keyof (typeof preferenceGroups)[K] }[PreferencePage]
@@ -97,6 +136,8 @@ export const hostGroups = {
     'antigravityUpdates',
     'googleSignIn',
     'minimaxRegion',
+    'minimaxGroup',
+    'minimaxModels',
     'zcodeSite',
     'bots',
     'botFollowUps',
@@ -112,7 +153,6 @@ export const hostGroups = {
     'autoName',
     'resumeChats',
     'antigravityNaming',
-    'queueMessages',
     'inheritShell',
     'shellNames',
     'autoContinue',
@@ -134,6 +174,7 @@ export const hostGroups = {
     'cardDetails',
     'newCards',
     'cardsV2',
+    'reviewBots',
     'refreshReviews',
     'defaultTasks',
     'visibleProviders',

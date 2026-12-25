@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ServerMessage } from '@pitter/protocol'
-import { TerminalRelay, type Viewer } from '../src/terminal-relay.js'
+import { TerminalRelay, type Viewer } from '../src/terminals/terminal-relay.js'
 import { fakeOrca } from './fake-orca.js'
 
 function viewer(buffered = 0): Viewer & { got: ServerMessage[]; buffered: number } {
@@ -28,7 +28,7 @@ test('두 화면이 orca 구독 하나를 나눠 본다', async () => {
   const a = viewer()
   const b = viewer()
   await relay.attach(a, 'h', 'term-1', 80, 24)
-  fake.streams[0]!.sink.onSnapshot({ serialized: 'S', cols: 80, rows: 24 })
+  fake.streams[0]!.sink.onSnapshot({ serialized: 'S', cols: 80, rows: 24, cwd: '/p/src' })
   fake.streams[0]!.sink.onData('x')
   await relay.attach(b, 'h', 'term-1', 80, 24)
   fake.streams[0]!.sink.onData('y')
@@ -36,7 +36,16 @@ test('두 화면이 orca 구독 하나를 나눠 본다', async () => {
   expect(a.got.map((m) => m.type)).toEqual(['terminal.snapshot', 'terminal.data', 'terminal.data'])
   // 나중에 온 화면은 스냅샷 + 그 뒤 출력을 받는다.
   expect(b.got).toEqual([
-    { v: 1, type: 'terminal.snapshot', hostId: 'h', terminalId: 'term-1', serialized: 'S', cols: 80, rows: 24 },
+    {
+      v: 1,
+      type: 'terminal.snapshot',
+      hostId: 'h',
+      terminalId: 'term-1',
+      serialized: 'S',
+      cols: 80,
+      rows: 24,
+      cwd: '/p/src',
+    },
     { v: 1, type: 'terminal.data', hostId: 'h', terminalId: 'term-1', data: 'x' },
     { v: 1, type: 'terminal.data', hostId: 'h', terminalId: 'term-1', data: 'y' },
   ])
@@ -146,7 +155,7 @@ test('느린 화면을 빼서 화면이 0개가 되면 orca 구독을 닫고 항
   expect(fake.streams).toHaveLength(2)
 })
 
-test('크기가 바뀐 krill 터미널에 늦게 붙은 화면은 새 스냅샷을 받는다', async () => {
+test('크기가 바뀐 Pitter 터미널에 늦게 붙은 화면은 새 스냅샷을 받는다', async () => {
   const { fake, relay } = relayWith()
   const [a, b] = [viewer(), viewer()]
   await relay.attach(a, 'h', 'krill:s1', 80, 24)
@@ -197,4 +206,44 @@ test('krill 터미널의 크기가 바뀌면 함께 보는 화면은 모두 새 
   expect(fake.streams[1]!.closed).toBe(true)
   fake.streams[2]!.sink.onSnapshot(snap(40))
   for (const v of [a, b]) expect(v.got.at(-1)).toMatchObject({ serialized: '40', cols: 40 })
+})
+
+test('화면 변경 뒤에는 새로 붙은 창에도 이전 스냅샷과 늦게 온 출력을 보내지 않는다', async () => {
+  const { relay, fake } = relayWith()
+  const a = viewer(),
+    b = viewer()
+  await relay.attach(a, 'h', 't', 100, 42)
+  const old = fake.streams[0]!
+  old.sink.onSnapshot({ serialized: 'old', cols: 100, rows: 42 })
+  old.sink.onData('hidden')
+  await relay.refresh('h', 't', 'buffer')
+  expect(old.closed).toBe(true)
+  await relay.attach(b, 'h', 't', 80, 24)
+  old.sink.onData('late')
+  old.sink.onSnapshot({ serialized: 'late', cols: 80, rows: 24 })
+  expect(b.got).toEqual([])
+  const next = fake.streams[1]!
+  expect(next).toMatchObject({ cols: 100, rows: 42 })
+  next.sink.onSnapshot({ serialized: 'prompt', cols: 100, rows: 42 })
+  next.sink.onData('ok')
+  expect(b.got).toEqual(a.got.slice(2))
+  expect(b.got).toMatchObject([{ serialized: 'prompt' }, { data: 'ok' }])
+  const c = viewer()
+  await relay.attach(c, 'h', 't', 100, 42)
+  expect(c.got).toEqual(b.got)
+})
+
+test('초기화 뒤 구독에 실패하면 보고 있던 창들이 다시 붙을 수 있도록 알린다', async () => {
+  const { relay, fake } = relayWith()
+  const a = viewer(),
+    b = viewer()
+  await relay.attach(a, 'h', 't', 80, 24)
+  await relay.attach(b, 'h', 't', 80, 24)
+  vi.spyOn(fake.deps, 'openTerminalStream').mockRejectedValueOnce(new Error('offline'))
+  await expect(relay.refresh('h', 't', 'buffer')).rejects.toThrow('offline')
+  expect(a.got).toMatchObject([{ type: 'terminal.ended', reason: 'refresh-failed' }])
+  expect(b.got).toEqual(a.got)
+  expect(relay.attached(a, 'h', 't')).toBe(false)
+  await relay.attach(a, 'h', 't', 80, 24)
+  expect(relay.attached(a, 'h', 't')).toBe(true)
 })

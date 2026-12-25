@@ -318,10 +318,10 @@ export type BrowserSpaceView = {
   name: string
   /**
    * 누가 조작하는지(설계 4.1절). waiting: 사용자의 답을 기다린다.
-   * interrupted: krill을 끄면서 끝난 공간. 이어서 실행하지 않는다.
+   * interrupted: Pitter를 끄면서 끝난 공간. 이어서 실행하지 않는다.
    */
   state: 'agent' | 'waiting' | 'user' | 'interrupted'
-  /** 사용자가 맥의 krill 창이 아니라 폰이나 다른 브라우저 화면에서 조작한다. */
+  /** 사용자가 맥의 Pitter 창이 아니라 폰이나 다른 브라우저 화면에서 조작한다. */
   remote?: true
   ask?: BrowserAsk
   /** 에이전트가 일을 끝내며 페이지를 남긴 공간. 돌려줄 곳이 없다. */
@@ -373,7 +373,7 @@ export type BrowserServerMessage = { v: 1; type: 'browser.changed' } & BrowserSn
 
 /** 주소 줄에 적은 글. */
 export const BrowserAnswer = z.object({ ask: z.string().max(100), allow: z.boolean() }).strict()
-/** remote: 맥의 krill 창이 아닌 화면에서 가져온다. */
+/** remote: 맥의 Pitter 창이 아닌 화면에서 가져온다. */
 export const BrowserTake = z.object({ remote: z.boolean().optional() }).strict()
 export const BrowserReturn = z.object({ saveSite: z.string().max(300).optional() }).strict()
 export const BrowserAddress = z

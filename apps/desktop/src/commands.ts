@@ -1,6 +1,16 @@
 /** main → 화면 명령(메뉴·단축키). */
 export type DesktopCommand =
-  'new-terminal' | 'new-browser' | 'reopen-tab' | 'close-tab' | 'settings' | 'reload' | 'quick-move' | BrowserCommand
+  | 'new-terminal'
+  | 'new-browser'
+  | 'reopen-tab'
+  | 'close-tab'
+  | 'tab-forward'
+  | 'tab-back'
+  | 'tab-commit'
+  | 'settings'
+  | 'reload'
+  | 'quick-move'
+  | BrowserCommand
 /** 브라우저 페이지를 보며 누른 단축키. 보던 브라우저 탭이 받는다. */
 export type BrowserCommand = 'browser-find' | 'browser-address' | 'browser-history' | 'browser-pick' | 'browser-copy'
 export const COMMAND_CHANNEL = 'pitter:command'
@@ -29,3 +39,6 @@ export const PASSWORD_UNFILLED = 'pitter:browser:passwords:unfilled'
 /** 화면 → main: 확장 프로그램을 다룬다. main → 화면: 이 탭을 앞으로. 나머지 알림은 orca의 채널 이름 그대로다. */
 export const EXTENSIONS = 'pitter:browser:extensions'
 export const EXTENSION_SHOW = 'pitter:browser:extensions:show'
+export const DESKTOP_GET = 'pitter:desktop:get'
+export const DESKTOP_PATCH = 'pitter:desktop:patch'
+export const UPDATE_NOW = 'pitter:desktop:update'

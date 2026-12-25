@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type { CliBundle, CliDevice, CliInstall, RemoteStatus } from '@pitter/protocol'
 import { expect, test, vi } from 'vitest'
 import { startPitterServer, type TailscaleExec } from '../src/index.js'
-import type { OrcaDeps } from '../src/orca-deps.js'
+import type { OrcaDeps } from '../src/orca/orca-deps.js'
 import { cleanup, fakeDeps } from './cli-fixture.js'
 import { TOKEN } from './helpers.js'
 
@@ -313,7 +313,7 @@ test('쓰지 않은 코드가 지나면 닫는다', async () => {
   now.mockRestore()
 })
 
-test('Tailscale이 krill보다 늦게 켜져도 등록된 기기가 다시 붙는다', async () => {
+test('Tailscale이 Pitter보다 늦게 켜져도 등록된 기기가 다시 붙는다', async () => {
   const a = await start()
   const { token } = await a.claim(await a.add('mini', '1'))
   await a.stop()

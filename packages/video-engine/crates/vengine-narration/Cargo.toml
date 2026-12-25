@@ -1,0 +1,15 @@
+[package]
+name = "vengine-narration"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+vengine-core = { path = "../vengine-core" }
+serde.workspace = true
+serde_json.workspace = true
+hound.workspace = true
+tempfile.workspace = true
+regex = "1"
+
+[lints]
+workspace = true

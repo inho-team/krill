@@ -1,7 +1,7 @@
 import { createServer, type RequestListener } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, expect, test } from 'vitest'
-import { probeServers } from '../src/browser-probe.js'
+import { probeServers } from '../src/browser/browser-probe.js'
 
 const open: { close(): void }[] = []
 afterEach(() => {

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { BrowserService } from '../src/browser.js'
+import { BrowserService } from '../src/browser/browser.js'
 import { fakeBrowser } from './fake-browser.js'
 
 // 원격 워크트리의 localhost는 그 기기에서 연다.

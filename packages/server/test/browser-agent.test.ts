@@ -1,8 +1,8 @@
 import { ActionError, type ActionResult, type Cdp } from '@pitter/browser'
 import type { BrowserPageAction, BrowserSnapshot } from '@pitter/protocol'
 import { expect, test } from 'vitest'
-import { BrowserAgents, type Driver } from '../src/browser-agent.js'
-import { BrowserService } from '../src/browser.js'
+import { BrowserAgents, type Driver } from '../src/browser/browser-agent.js'
+import { BrowserService } from '../src/browser/browser.js'
 import { fakeBrowser } from './fake-browser.js'
 
 const cdp: Cdp = { send: async () => ({}), on: () => () => {} }
@@ -73,7 +73,7 @@ test('열지 못한 페이지는 남기지 않는다', async () => {
   expect(agents.space(run.spaceId).pages).toEqual([])
 })
 
-test('이동 주소도 krill 포트와 파일을 막는다', async () => {
+test('이동 주소도 Pitter 포트와 파일을 막는다', async () => {
   const { agents, acts } = rig()
   const run = agents.start(agents.create({ name: 'a' }).id)
   await agents.act(run.id, { open: 'example.com' })

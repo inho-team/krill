@@ -1,7 +1,7 @@
 import { useI18n } from '../i18n/index.js'
 import { UI_FONT } from '../theme/fonts.js'
 
-/** 앱 껍데기는 떴지만 krill 서버에 닿지 못할 때(오프라인, 맥 잠듦, krill 꺼짐). */
+/** 앱 껍데기는 떴지만 Pitter 서버에 닿지 못할 때(오프라인, 맥 잠듦, Pitter 꺼짐). */
 export function OfflineScreen({ retry }: { retry(): void }) {
   const { t } = useI18n()
   return (

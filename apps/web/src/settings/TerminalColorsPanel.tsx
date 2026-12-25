@@ -106,10 +106,15 @@ export function TerminalColorsPanel() {
     setDraft(null)
   }
   const themes = s.terminalCustomThemes
-  const duplicate = themes.some((c) => c.name.toLowerCase() === name.trim().toLowerCase())
-  const canSave =
-    (valid || !!imported) && !!name.trim() && !duplicate && themes.length < 200 && !reading && !disabled && !error
-  const colors = imported?.terminal ?? (valid && target !== 'dividerColor' ? { ...palette, [target]: value } : palette)
+  function themeDraft() {
+    const duplicate = themes.some((c) => c.name.toLowerCase() === name.trim().toLowerCase())
+    const canSave =
+      (valid || !!imported) && !!name.trim() && !duplicate && themes.length < 200 && !reading && !disabled && !error
+    const colors =
+      imported?.terminal ?? (valid && target !== 'dividerColor' ? { ...palette, [target]: value } : palette)
+    return { duplicate, canSave, colors }
+  }
+  const { duplicate, canSave, colors } = themeDraft()
   const active = themes.find((c) => c.id === s[chosen])
   function save() {
     if (!canSave || !ThemeColors.safeParse(colors).success) return
@@ -138,6 +143,160 @@ export function TerminalColorsPanel() {
       read(false)
     }
   }
+  const paletteFields = () => (
+    <>
+      <label>
+        {t('settings.colorSlot')}
+        <select
+          value={darkOrLight}
+          onChange={(e) => {
+            setSlot(e.target.value === 'light')
+            setDraft(null)
+            ask('')
+          }}
+        >
+          <option value="dark">{t('settings.colorBase')}</option>
+          <option value="light">{t('settings.colorLight')}</option>
+        </select>
+      </label>
+      {disabled && <small>{t('settings.themeInactive')}</small>}
+      <Preview colors={valid && target !== 'dividerColor' ? { ...palette, [target]: value } : palette} />
+      <small>{t('settings.colorHint')}</small>
+      <div className="color-grid">
+        {([...core, 'dividerColor', ...ansiKeys] as const).map((k) => (
+          <button
+            type="button"
+            data-setting={k}
+            key={k}
+            title={label(k)}
+            aria-label={label(k)}
+            aria-pressed={target === k}
+            disabled={disabled && k !== 'dividerColor'}
+            onClick={() => select(k)}
+            style={{ background: k === 'dividerColor' ? (s[divider] ?? line) : palette[k] }}
+          />
+        ))}
+      </div>
+      <div className="color-edit">
+        <span>{label(target)}</span>
+        <input
+          type="color"
+          aria-label={t('settings.colorPicker')}
+          disabled={locked}
+          value={valid ? value : original}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+        <input
+          type="text"
+          className="mono"
+          aria-label={t('settings.colorValue')}
+          disabled={locked}
+          value={value}
+          maxLength={7}
+          aria-invalid={!valid}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && valid) apply(value)
+          }}
+        />
+      </div>
+    </>
+  )
+  const importFields = () => (
+    <>
+      <strong data-setting="customThemes">
+        {t('settings.customThemes')} · {themes.length}/200
+      </strong>
+      <div data-setting="importTheme">
+        <div className="cleanup-actions">
+          <button type="button" disabled={reading || disabled} onClick={() => picker.current?.click()}>
+            {t('settings.importTheme')}
+          </button>
+        </div>
+        <input
+          ref={picker}
+          hidden
+          aria-label={t('settings.importTheme')}
+          type="file"
+          disabled={reading || disabled}
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            e.target.value = ''
+            if (file) void load(file)
+          }}
+        />
+        <small>{t('settings.themeHint')}</small>
+      </div>
+      {error && <small role="alert">{t('settings.themeError')}</small>}
+      {imported && (
+        <>
+          <span>
+            {t('settings.themePreview')} · {imported.source}
+          </span>
+          <Preview colors={{ ...defaults, ...imported.terminal }} />
+        </>
+      )}
+    </>
+  )
+  const themeActions = () => (
+    <>
+      <label>
+        {t('settings.themeName')}
+        <input
+          type="text"
+          disabled={disabled || reading}
+          maxLength={96}
+          value={name}
+          onChange={(e) => rename(e.target.value)}
+        />
+      </label>
+      {duplicate && <small role="alert">{t('settings.themeDuplicate')}</small>}
+      {themes.length >= 200 && <small role="alert">{t('settings.themeLimit')}</small>}
+      <div className="cleanup-actions">
+        <button disabled={!canSave} onClick={save}>
+          {t('settings.saveTheme')}
+        </button>
+        {(imported || error) && (
+          <button
+            onClick={() => {
+              preview(undefined)
+              fail(false)
+              rename('')
+            }}
+          >
+            {t('settings.themeCancel')}
+          </button>
+        )}
+        <a
+          href={
+            'data:application/json;charset=utf-8,' +
+            encodeURIComponent(JSON.stringify({ name: active?.name ?? 'Pitter', terminal: palette }, null, 2))
+          }
+          download="pitter-theme.json"
+        >
+          {t('settings.exportTheme')}
+        </a>
+        {active && (
+          <button
+            onClick={() => {
+              if (remove !== active.id) {
+                ask(active.id)
+                return
+              }
+              void patch({
+                terminalCustomThemes: themes.filter((c) => c.id !== active.id),
+                ...(s.terminalCustomDark === active.id ? { terminalCustomDark: null } : {}),
+                ...(s.terminalCustomLight === active.id ? { terminalCustomLight: null } : {}),
+              })
+              ask('')
+            }}
+          >
+            {t(remove === active.id ? 'settings.confirmDeleteTheme' : 'settings.deleteTheme')}
+          </button>
+        )}
+      </div>
+    </>
+  )
   return (
     <details className="terminal-colors quick-editor" data-setting="terminalColors">
       <summary>{t('settings.terminalColors')}</summary>
@@ -147,61 +306,7 @@ export function TerminalColorsPanel() {
         data-terminal-mode={slot || (!s.terminalUseSeparateLightTheme && light) ? 'light' : darkOrLight}
       />
       <fieldset>
-        <label>
-          {t('settings.colorSlot')}
-          <select
-            value={darkOrLight}
-            onChange={(e) => {
-              setSlot(e.target.value === 'light')
-              setDraft(null)
-              ask('')
-            }}
-          >
-            <option value="dark">{t('settings.colorBase')}</option>
-            <option value="light">{t('settings.colorLight')}</option>
-          </select>
-        </label>
-        {disabled && <small>{t('settings.themeInactive')}</small>}
-        <Preview colors={valid && target !== 'dividerColor' ? { ...palette, [target]: value } : palette} />
-        <small>{t('settings.colorHint')}</small>
-        <div className="color-grid">
-          {([...core, 'dividerColor', ...ansiKeys] as const).map((k) => (
-            <button
-              type="button"
-              data-setting={k}
-              key={k}
-              title={label(k)}
-              aria-label={label(k)}
-              aria-pressed={target === k}
-              disabled={disabled && k !== 'dividerColor'}
-              onClick={() => select(k)}
-              style={{ background: k === 'dividerColor' ? (s[divider] ?? line) : palette[k] }}
-            />
-          ))}
-        </div>
-        <div className="color-edit">
-          <span>{label(target)}</span>
-          <input
-            type="color"
-            aria-label={t('settings.colorPicker')}
-            disabled={locked}
-            value={valid ? value : original}
-            onChange={(e) => setDraft(e.target.value)}
-          />
-          <input
-            type="text"
-            className="mono"
-            aria-label={t('settings.colorValue')}
-            disabled={locked}
-            value={value}
-            maxLength={7}
-            aria-invalid={!valid}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && valid) apply(value)
-            }}
-          />
-        </div>
+        {paletteFields()}
         <div className="cleanup-actions">
           <button disabled={locked || !valid || value === original} onClick={() => apply(value)}>
             {t('settings.applyColor')}
@@ -219,93 +324,8 @@ export function TerminalColorsPanel() {
             {t('settings.resetSlot')}
           </button>
         </div>
-        <strong data-setting="customThemes">
-          {t('settings.customThemes')} · {themes.length}/200
-        </strong>
-        <div data-setting="importTheme">
-          <div className="cleanup-actions">
-            <button type="button" disabled={reading || disabled} onClick={() => picker.current?.click()}>
-              {t('settings.importTheme')}
-            </button>
-          </div>
-          <input
-            ref={picker}
-            hidden
-            aria-label={t('settings.importTheme')}
-            type="file"
-            disabled={reading || disabled}
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              e.target.value = ''
-              if (file) void load(file)
-            }}
-          />
-          <small>{t('settings.themeHint')}</small>
-        </div>
-        {error && <small role="alert">{t('settings.themeError')}</small>}
-        {imported && (
-          <>
-            <span>
-              {t('settings.themePreview')} · {imported.source}
-            </span>
-            <Preview colors={{ ...defaults, ...imported.terminal }} />
-          </>
-        )}
-        <label>
-          {t('settings.themeName')}
-          <input
-            type="text"
-            disabled={disabled || reading}
-            maxLength={96}
-            value={name}
-            onChange={(e) => rename(e.target.value)}
-          />
-        </label>
-        {duplicate && <small role="alert">{t('settings.themeDuplicate')}</small>}
-        {themes.length >= 200 && <small role="alert">{t('settings.themeLimit')}</small>}
-        <div className="cleanup-actions">
-          <button disabled={!canSave} onClick={save}>
-            {t('settings.saveTheme')}
-          </button>
-          {(imported || error) && (
-            <button
-              onClick={() => {
-                preview(undefined)
-                fail(false)
-                rename('')
-              }}
-            >
-              {t('settings.themeCancel')}
-            </button>
-          )}
-          <a
-            href={
-              'data:application/json;charset=utf-8,' +
-              encodeURIComponent(JSON.stringify({ name: active?.name ?? 'Pitter', terminal: palette }, null, 2))
-            }
-            download="pitter-theme.json"
-          >
-            {t('settings.exportTheme')}
-          </a>
-          {active && (
-            <button
-              onClick={() => {
-                if (remove !== active.id) {
-                  ask(active.id)
-                  return
-                }
-                void patch({
-                  terminalCustomThemes: themes.filter((c) => c.id !== active.id),
-                  ...(s.terminalCustomDark === active.id ? { terminalCustomDark: null } : {}),
-                  ...(s.terminalCustomLight === active.id ? { terminalCustomLight: null } : {}),
-                })
-                ask('')
-              }}
-            >
-              {t(remove === active.id ? 'settings.confirmDeleteTheme' : 'settings.deleteTheme')}
-            </button>
-          )}
-        </div>
+        {importFields()}
+        {themeActions()}
       </fieldset>
     </details>
   )

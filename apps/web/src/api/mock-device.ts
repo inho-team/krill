@@ -22,6 +22,7 @@ const lists: Record<string, DeviceListResponse> = {
         id: 'android:Pixel_8',
         platform: 'android',
         name: 'Pixel_8',
+        avd: true,
         state: 'shutdown',
         os: 'Android 16 · API 36',
         lastUsedAt: '2026-12-20T09:00:00Z',
