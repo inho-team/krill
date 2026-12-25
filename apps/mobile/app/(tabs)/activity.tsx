@@ -7,6 +7,8 @@ import { gate } from '../../src/state/press'
 import { roomRows } from '../../src/state/rooms'
 import { askKey } from '../../src/state/talk'
 import { botsView } from '../../src/state/views'
+import { isOpen } from '../../src/state/layout'
+import { useGo, useOpened } from '../../src/ui/columns'
 import { BotLine } from '../../src/ui/bot-line'
 import { Button, Card, Note, Row, Screen, SectionTitle, SettingsButton, StatusLabel, Waiting } from '../../src/ui/parts'
 import { Text } from '../../src/ui/theme'
@@ -19,6 +21,8 @@ export default function Activity() {
   const rooms = useRooms()
   const asks = useAsks() ?? []
   const now = useNow()
+  const go = useGo()
+  const opened = useOpened()
   const view = botsView(lists)
   // 한 세션은 한 줄만 보인다.
   const seen = new Set<string>()
@@ -66,8 +70,9 @@ export default function Activity() {
                   <Row
                     key={r.id}
                     first={i === 0}
+                    on={isOpen(opened, 'room/[id]', { id: r.id })}
                     label={`${r.name}, ${t('home.waiting')}`}
-                    onPress={() => router.push({ pathname: '/room/[id]', params: { id: r.id } })}
+                    onPress={() => go({ pathname: '/room/[id]', params: { id: r.id } })}
                   >
                     <Text kind="row-title" color="strong" style={{ flex: 1 }} numberOfLines={1}>
                       {`# ${r.name}`}

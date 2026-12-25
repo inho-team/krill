@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { FlatList, ScrollView, Text as NativeText, useWindowDimensions, View } from 'react-native'
+import { FlatList, ScrollView, Text as NativeText, View } from 'react-native'
 import { t } from '../i18n'
 import type { DiffRow } from '../state/changes'
 import { lineHeightOf } from './code-view'
@@ -39,7 +39,6 @@ export function foldLines(lines: Extract<ShownLine, { kind: 'line' }>[], context
 
 /** 줄 비교 목록. wrap이 아니면 긴 줄을 옆으로 민다. */
 export function DiffLines({ rows, fontSize, wrap }: { rows: ShownLine[]; fontSize: number; wrap: boolean }) {
-  const { width } = useWindowDimensions()
   const digits = String(rows.reduce((m, r) => (r.kind === 'line' ? Math.max(m, r.n ?? 0) : m), 1)).length
   const units = rows.reduce((m, r) => (r.kind === 'line' ? Math.max(m, r.text.length) : m), 0)
   const height = lineHeightOf(fontSize)
@@ -59,9 +58,7 @@ export function DiffLines({ rows, fontSize, wrap }: { rows: ShownLine[]; fontSiz
   return (
     <ScrollView horizontal bounces={false} contentContainerStyle={{ flexGrow: 1 }}>
       {/* 한글은 고정폭 글자보다 넓어 넉넉히 잡는다. */}
-      <View style={{ width: Math.max(width, gutter + EDGE * 2 + Math.ceil(units * 1.7 * fontSize * CHAR)) }}>
-        {list}
-      </View>
+      <View style={{ flexGrow: 1, width: gutter + EDGE * 2 + Math.ceil(units * 1.7 * fontSize * CHAR) }}>{list}</View>
     </ScrollView>
   )
 }
