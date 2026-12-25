@@ -1,5 +1,6 @@
 import {
   API_VERSION,
+  FileFailure,
   UNLOCK_HEADER,
   type DeviceSummary,
   type PairCode,
@@ -71,9 +72,17 @@ export class RequestFailed extends Error {
     readonly code?: string,
     /** 서버가 답한 HTTP 상태. 닿지 않았으면 없다. */
     readonly status?: number,
+    /** 저장한 서버의 파일 일이 안 된 까닭. */
+    readonly failure?: FileFailure,
   ) {
     super(detail ?? reason)
   }
+}
+
+/** 답에 적힌 파일 일의 까닭. 모르는 까닭은 failed로 본다. */
+export function failureIn(body: unknown): FileFailure | undefined {
+  const e = body as { code?: unknown; failure?: unknown } | null | undefined
+  return e?.code === 'file_failed' ? (FileFailure.safeParse(e.failure).data ?? 'failed') : undefined
 }
 
 const TIMEOUT_MS = 10_000
@@ -88,6 +97,8 @@ export async function call(
     method?: string
     token?: string
     body?: unknown
+    /** JSON 대신 그대로 보낼 글. */
+    text?: string
     signal?: AbortSignal | undefined
     timeoutMs?: number
     /** 관리 잠금을 푼 표처럼 요청마다 다른 머리말. */
@@ -110,6 +121,7 @@ export async function call(
         ...init.headers,
       },
       ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+      ...(init.text === undefined ? {} : { body: init.text }),
     })
     // Access 로그인 화면으로 넘어갔다. 앱은 아직 이 로그인을 하지 않는다.
     if (/^https:\/\/[^/]+\.cloudflareaccess\.com\//.test(r.url)) throw new RequestFailed('cloudflare')
@@ -119,7 +131,8 @@ export async function call(
     // 다른 서버나 중간 장비가 준 401에는 토큰을 지우지 않는다.
     if (r.status === 401 && error?.code === 'unauthorized') throw new RequestFailed('revoked')
     if (r.status === 403 && error?.code === 'forbidden') throw new RequestFailed('cloudflare', error.message)
-    if (typeof error?.code === 'string') throw new RequestFailed('refused', error.message, error.code, r.status)
+    if (typeof error?.code === 'string')
+      throw new RequestFailed('refused', error.message, error.code, r.status, failureIn(body))
     throw new RequestFailed('unreachable', undefined, undefined, r.status)
   } catch (e) {
     throw e instanceof RequestFailed ? e : new RequestFailed('unreachable')

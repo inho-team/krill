@@ -19,6 +19,30 @@ export function useChat(): Chat | undefined {
   return useMemo(() => (c ? chat(fetch, c) : undefined), [c])
 }
 
+/** 사진 고르는 창은 시스템이 띄우므로 사진첩 권한을 묻지 않는다. 그만두면 undefined다. */
+export async function pickPhotos({ many, original = false }: { many: boolean; original?: boolean }) {
+  const modes = ImagePicker.UIImagePickerPreferredAssetRepresentationMode
+  const r = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: original ? ['images', 'videos'] : ['images'],
+    allowsMultipleSelection: many,
+    quality: 1,
+    // 에이전트는 HEIC를 읽지 못해 JPEG로 받는다. 서버에는 원본을 올린다.
+    preferredAssetRepresentationMode: original ? modes.Current : modes.Compatible,
+  })
+  if (r.canceled) return undefined
+  return r.assets.map((a) => ({
+    uri: a.uri,
+    name: a.fileName ?? nameOf(a.uri),
+    ...(a.fileSize ? { size: a.fileSize } : {}),
+  }))
+}
+
+export async function pickFiles(many: boolean) {
+  const r = await DocumentPicker.getDocumentAsync({ multiple: many, copyToCacheDirectory: true })
+  if (r.canceled) return undefined
+  return r.assets.map((a) => ({ uri: a.uri, name: a.name, ...(a.size ? { size: a.size } : {}) }))
+}
+
 /** 올리지 못한 까닭. 보내기는 하지 않았다. */
 export class UploadFailed extends Error {}
 
@@ -73,29 +97,8 @@ export function useAttachments(one = false): Attachments {
     picked,
     problem,
     busy,
-    addPhotos: () =>
-      void pick(async () => {
-        // 사진 고르는 창은 시스템이 띄우므로 사진첩 권한을 묻지 않는다.
-        const r = await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ['images'],
-          allowsMultipleSelection: !one,
-          quality: 1,
-          // 에이전트가 읽지 못하는 HEIC 대신 JPEG로 받는다.
-          preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
-        })
-        if (r.canceled) return undefined
-        return r.assets.map((a) => ({
-          uri: a.uri,
-          name: a.fileName ?? nameOf(a.uri),
-          ...(a.fileSize ? { size: a.fileSize } : {}),
-        }))
-      }),
-    addFiles: () =>
-      void pick(async () => {
-        const r = await DocumentPicker.getDocumentAsync({ multiple: !one, copyToCacheDirectory: true })
-        if (r.canceled) return undefined
-        return r.assets.map((a) => ({ uri: a.uri, name: a.name, ...(a.size ? { size: a.size } : {}) }))
-      }),
+    addPhotos: () => void pick(() => pickPhotos({ many: !one })),
+    addFiles: () => void pick(() => pickFiles(!one)),
     remove: (key) => {
       put(list.current.filter((p) => p.key !== key))
       setProblem('')

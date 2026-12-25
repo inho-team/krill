@@ -22,6 +22,7 @@ import {
 import { Text, useColors } from '../src/ui/theme'
 import { SIZES } from '../src/ui/tokens'
 import { useConnections } from '../src/ui/use-connections'
+import { openServerFiles } from '../src/ui/use-server-files'
 
 const edit = (id?: string) => router.push({ pathname: '/connection', params: id ? { id } : {} })
 
@@ -105,6 +106,11 @@ function Server({ row: { connection: c, terminals }, first }: { row: ConnectionR
             <Text style={{ flex: 1, paddingLeft: SIZES['space.4'] }}>{t('ssh.shell', { n: i + 1 })}</Text>
           </Row>
         ))}
+      <Row label={`${c.name}, ${t('rf.open')}`} onPress={() => void openServerFiles(c.id)}>
+        <Text color="accentText" style={{ flex: 1, paddingLeft: SIZES['space.4'] }}>
+          {t('rf.open')}
+        </Text>
+      </Row>
       {last && (
         <Row label={`${c.name}, ${t('ssh.newTerminal')}`} onPress={() => openServer(c.id, { fresh: true })}>
           <Text color="accentText" style={{ flex: 1, paddingLeft: SIZES['space.4'] }}>
