@@ -1832,3 +1832,42 @@ test('탭 추가 단추에 칸을 놓으면 마지막에 새 탭으로 분리한
   await expect(tabs.last()).toHaveAttribute('data-active', 'true')
   await expect(panes).toHaveCount(1)
 })
+
+test('탭 미리보기에서 이동을 취소하거나 대상 칸 위쪽을 골라 놓는다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en&chat=markdown')
+  await page.locator('[data-kind=terminal]').first().click()
+  const active = page.locator('.tab-strip [data-tab][data-active=true]')
+  const original = page.locator(`.tab-strip [data-tab="${await active.getAttribute('data-tab')}"]`)
+  const current = page.locator('[data-tab-panel]:visible:not([data-pane-preview])')
+  await current.locator('.terminal-split').click()
+  const add = (await page.locator('.tab-add').boundingBox())!
+  await current.locator('.pane-grip').last().hover()
+  await page.mouse.down()
+  await page.mouse.move(add.x + 5, add.y + 5)
+  await page.mouse.up()
+  await expect(original).toHaveAttribute('data-active', 'false')
+  await current.locator('.terminal-switch').click()
+  const input = current.locator('.terminal-chat textarea')
+  await input.fill('미리보기 초안')
+  const panel = page.locator('[data-pane-preview]')
+  for (const cancel of [true, false]) {
+    const tab = (await original.boundingBox())!
+    await current.locator('.pane-grip').hover()
+    await page.mouse.down()
+    await page.mouse.move(tab.x + tab.width / 2, tab.y + tab.height / 2)
+    await expect(panel).toBeVisible()
+    await expect(original).toHaveAttribute('data-active', 'false')
+    const rect = (await panel.boundingBox())!
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + 15)
+    await expect(panel.locator('.pane-drop')).toHaveAttribute('data-edge', 'top')
+    if (cancel) await page.keyboard.press('Escape')
+    await page.mouse.up()
+    await expect(panel).toHaveCount(0)
+    await expect(input).toHaveValue('미리보기 초안')
+    await expect(input).toBeFocused()
+    await expect(original).toHaveAttribute('data-active', cancel ? 'false' : 'true')
+  }
+  const panes = current.locator('[data-pane]')
+  await expect(panes).toHaveCount(2)
+  expect((await panes.last().boundingBox())!.y).toBeLessThan((await panes.first().boundingBox())!.y)
+})

@@ -302,3 +302,37 @@
 .workspace-tabs :is(.tab-add, .tab-drag-space)[data-pane-drop='after'] {
   box-shadow: inset 2px 0 var(--ch-selected, var(--accent));
 }
+.kr [data-tab-panel][data-pane-preview] {
+  display: flex !important;
+  position: fixed;
+  z-index: 12;
+  left: var(--preview-left);
+  top: var(--preview-top);
+  width: var(--preview-width);
+  height: var(--preview-height);
+  background: var(--bg);
+}
+.pane-drag-label {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10000;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  max-width: 192px;
+  padding: 0 8px;
+  border: 1px solid var(--line3);
+  border-radius: 8px;
+  background: var(--menu);
+  color: var(--text);
+  font-size: 12px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 18%);
+}
+.pane-drag-label span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

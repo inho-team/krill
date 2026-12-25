@@ -1,7 +1,13 @@
 import type { Pane, Tab, TerminalTab } from '../api/store.js'
-import { paneKey, layoutOf, locate, replaceNode, restoreLayout, type Layout } from './pane-layout.js'
+import { paneKey, layoutOf, locate, replaceNode, restoreLayout, type Layout, type DropEdge } from './pane-layout.js'
 
-export type TabDrop = { id: string; side: 'before' | 'after' | 'inside'; width: number; height: number }
+export type TabDrop = {
+  placement?: { id: string; edge: DropEdge }
+  id: string
+  side: 'before' | 'after' | 'inside'
+  width: number
+  height: number
+}
 
 function arrange(tab: TerminalTab, panes: Pane[], layout: Layout, active: Pane): TerminalTab {
   const boxes = locate(layout).panes
@@ -57,22 +63,26 @@ export function transferPane(
   const layout = layoutOf(target)
   let best: { id: string; area: number; direction: 'right' | 'down' } | undefined
   for (const [id, box] of locate(layout).panes) {
+    if (drop.placement && id !== drop.placement.id) continue
     const w = box.w * drop.width,
       h = box.h * drop.height
-    if (Math.min(w, h) < 50 || Math.max(w, h) < 100) continue
+    const edge = drop.placement?.edge
+    const horizontal = edge ? edge === 'left' || edge === 'right' : w >= h
+    if (w < (horizontal ? 100 : 50) || h < (horizontal ? 50 : 100)) continue
     const area = w * h
     if (
       !best ||
       area > best.area ||
       (area === best.area && target.shown === paneKey({ hostId: pane.hostId, terminalId: id }))
     )
-      best = { id, area, direction: w >= h ? 'right' : 'down' }
+      best = { id, area, direction: horizontal ? 'right' : 'down' }
   }
   if (!best) return
+  const before = drop.placement?.edge === 'top' || drop.placement?.edge === 'left'
   const split = replaceNode(layout, best.id, {
     direction: best.direction,
-    first: best.id,
-    second: pane.terminalId,
+    first: before ? pane.terminalId : best.id,
+    second: before ? best.id : pane.terminalId,
     ratio: 0.5,
   })
   next[next.indexOf(target)] = arrange(target, [...target.panes, pane], split, pane)

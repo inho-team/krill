@@ -1,3 +1,4 @@
+import { paneTabPreview } from './pane-tab-preview.js'
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { TabDrop } from './pane-transfer.js'
 import type { PitterStore, TerminalTab } from '../api/store.js'
@@ -59,13 +60,17 @@ export function usePaneDrag(
     const options = { capture: true, signal: listeners.signal }
     let dragging = false
     let target: Target | undefined
+    const tabs = paneTabPreview(root, origin)
+    const validTarget = (drop: TabDrop) => !!onTabDrop?.(tab, source, drop, false)
     let strip: ReturnType<typeof stripTarget>
     function clearStrip() {
+      tabs.leave()
       if (strip) delete strip.node.dataset.paneDrop
       strip = undefined
     }
     function cancel() {
       clearStrip()
+      tabs.close()
       listeners.abort()
       if (origin.hasPointerCapture(pointerId)) origin.releasePointerCapture(pointerId)
       stop.current = undefined
@@ -93,15 +98,19 @@ export function usePaneDrag(
       (e) => {
         if (e.pointerId !== pointerId) return
         if (!dragging && Math.hypot(e.clientX - x, e.clientY - y) < 5) return
+        tabs.move(e.clientX, e.clientY)
         const external = onTabDrop && stripTarget(e, root)
         if (external?.node !== strip?.node || external?.drop.side !== strip?.drop.side) {
           clearStrip()
+          if (external?.drop.id === tab.id && external.drop.side === 'inside') tabs.restore()
           if (external && onTabDrop?.(tab, source, external.drop, false)) {
             strip = external
             strip.node.dataset.paneDrop = strip.drop.side
+            tabs.hover(strip.drop, () => validTarget(external.drop))
           }
         }
-        const next = strip ? undefined : hit(e)
+        if (tabs.visible()) tabs.hit(e, validTarget)
+        const next = strip || tabs.visible() ? undefined : hit(e)
         if (!dragging || next !== target) setPreview({ source, target: next })
         dragging = true
         target = next
@@ -113,10 +122,12 @@ export function usePaneDrag(
       (e) => {
         if (e.pointerId !== pointerId) return
         const external = dragging && strip && stripTarget(e, root)
-        const drop = dragging && !strip && hit(e)
+        const placement = dragging && !strip && tabs.hit(e, validTarget)
+        const drop = dragging && !strip && !tabs.visible() && hit(e)
         const valid = external && external.node === strip?.node && external.drop.side === strip.drop.side
         cancel()
         if (valid) onTabDrop?.(tab, source, external.drop, true)
+        else if (placement) onTabDrop?.(tab, source, placement, true)
         else if (drop) apply(drop.tree)
       },
       options,
@@ -126,6 +137,7 @@ export function usePaneDrag(
     }
     origin.addEventListener('lostpointercapture', abort, options)
     window.addEventListener('pointercancel', abort, options)
+    window.addEventListener('resize', cancel, { signal: listeners.signal })
     window.addEventListener('blur', cancel, { signal: listeners.signal })
     window.addEventListener(
       'keydown',
