@@ -15,6 +15,8 @@ const Notify = z.object({
 const Usage = z.object({ alert80: z.boolean(), handoff: z.boolean(), stopAt50: z.boolean() })
 
 const Fields = {
+  chatSendShortcut: z.enum(['enter', 'mod-enter', 'shift-enter']),
+  chatQueueFollowUps: z.boolean(),
   promptSuggestions: z.boolean(),
   markNewMessages: z.boolean(),
   theme: z.enum(['dark', 'light', 'system']),
@@ -29,6 +31,8 @@ export const PitterSettings = z.object({ ...Fields, notify: Notify, usage: Usage
 export type PitterSettings = z.infer<typeof PitterSettings>
 
 export const DEFAULT_SETTINGS: PitterSettings = {
+  chatSendShortcut: 'enter',
+  chatQueueFollowUps: true,
   promptSuggestions: true,
   markNewMessages: true,
   theme: 'dark',
@@ -65,6 +69,8 @@ export function mergeSettings(base: PitterSettings, input: unknown): PitterSetti
     return out
   }
   return {
+    chatSendShortcut: pick(Fields.chatSendShortcut, src.chatSendShortcut, base.chatSendShortcut),
+    chatQueueFollowUps: pick(Fields.chatQueueFollowUps, src.chatQueueFollowUps, base.chatQueueFollowUps),
     promptSuggestions: pick(Fields.promptSuggestions, src.promptSuggestions, base.promptSuggestions),
     markNewMessages: pick(Fields.markNewMessages, src.markNewMessages, base.markNewMessages),
     theme: pick(Fields.theme, src.theme, base.theme),
