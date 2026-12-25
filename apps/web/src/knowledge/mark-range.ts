@@ -1,3 +1,4 @@
+import { alignKnowledgeText } from '@pitter/protocol'
 import type { Range } from './source-text.js'
 
 type Place = { start: { offset?: number | undefined }; end: { offset?: number | undefined } }
@@ -23,7 +24,12 @@ export function markRange(range: Range) {
     const text = (node: Node, inherited: Range): Node[] => {
       const value = node.value ?? ''
       const own = node.position?.start.offset
-      const at = align(value, src, own ?? Math.max(cursor, inherited.start), node.position?.end.offset ?? inherited.end)
+      const at = alignKnowledgeText(
+        value,
+        src,
+        own ?? Math.max(cursor, inherited.start),
+        node.position?.end.offset ?? inherited.end,
+      )
       cursor = (at.at(-1) ?? cursor) + 1
       const inside = (i: number) => at[i]! >= range.start && at[i]! < range.end
       let from = 0
@@ -57,20 +63,4 @@ export function markRange(range: Range) {
     }
     walk(tree, { start: 0, end: src.length })
   }
-}
-
-/** 그린 글자마다 원문에서의 자리. */
-function align(value: string, src: string, from: number, to: number): number[] {
-  const whole = src.indexOf(value, from)
-  if (whole >= 0 && whole + value.length <= to) return Array.from({ length: value.length }, (_, i) => whole + i)
-  const at: number[] = []
-  let p = from
-  for (let i = 0; i < value.length; i++) {
-    const found = src.indexOf(value[i]!, p)
-    // 원문에 다른 모양으로 적힌 글자(`&amp;`)는 지금 자리로 본다.
-    if (found >= 0 && found < to && found - p <= 8) p = found
-    at.push(p)
-    if (found === p) p++
-  }
-  return at
 }

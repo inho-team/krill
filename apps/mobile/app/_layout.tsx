@@ -119,6 +119,9 @@ function Screens({ paired, wide }: { paired: boolean; wide: boolean }) {
         <Stack.Screen name="workflows" />
         <Stack.Screen name="schedule" />
         <Stack.Screen name="event/[id]" />
+        <Stack.Screen name="knowledge" />
+        <Stack.Screen name="knowledge/[topic]" />
+        <Stack.Screen name="source/[id]" />
         <Stack.Screen name="workflow/[id]" />
         <Stack.Screen name="workflow-edit/[id]" />
         <Stack.Screen name="new-workflow" />
@@ -145,6 +148,9 @@ function Screens({ paired, wide }: { paired: boolean; wide: boolean }) {
         <Stack.Screen name="jump" options={{ presentation: 'modal' }} />
         <Stack.Screen name="new-worktree" options={{ presentation: 'modal' }} />
         <Stack.Screen name="remove-worktree" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="knowledge-add" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="knowledge-topic" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="knowledge-source" options={{ presentation: 'modal' }} />
         <Stack.Screen name="options/[host]/[id]" options={{ presentation: 'modal' }} />
       </Stack.Protected>
       <Stack.Protected guard={!paired}>

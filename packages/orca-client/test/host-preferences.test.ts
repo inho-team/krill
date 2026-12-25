@@ -1,3 +1,4 @@
+import { HostPreferenceChange } from '@pitter/protocol'
 import { expect, test, vi } from 'vitest'
 import { readHostPreferences, hostUpdate, orcaHostPreferences } from '../src/host-preferences.js'
 import { UnexpectedOrcaResponse } from '../src/expect-shape.js'
@@ -115,22 +116,48 @@ test('외부 워크트리의 경로와 개별 표시 규칙은 보내지 않고 
   expect(hostUpdate(state, { externalTrees: 'show' })).toEqual({ worktreeVisibilityDefaults: { external: 'show' } })
   expect(hostUpdate(state, { resumeChats: false })).toEqual({ nativeChatResumeWorkOnRestart: false })
 })
-test('작업 서비스의 기본값과 표시 목록을 일치시키고 저장 후 배열을 대조한다', async () => {
-  const settings = { defaultTaskSource: 'github', visibleTaskProviders: ['github', 'jira'] }
-  const state = readHostPreferences({ settings })
-  const changes: Parameters<typeof hostUpdate>[1][] = [
-    { visibleProviders: [] },
-    { visibleProviders: ['jira'] },
-    { visibleProviders: ['github', 'github'] },
-    { defaultTasks: 'linear' },
-  ]
-  for (const change of changes) expect(() => hostUpdate(state, change)).toThrow()
-  vi.mocked(callOrca)
-    .mockResolvedValueOnce({ settings })
-    .mockResolvedValueOnce({ settings: {} })
-    .mockResolvedValueOnce({ settings: { ...settings, visibleTaskProviders: ['github'] } })
-  const next = await orcaHostPreferences.patch({} as OrcaConnection, { visibleProviders: ['github'] })
-  expect(next.values.visibleProviders).toEqual(['github'])
+test('Orca 화면만 바꾸는 설정은 읽지도 바꾸지도 않는다', () => {
+  const settings = {
+    nativeChatCiResultLines: true,
+    compactWorktreeCards: false,
+    worktreeCardDetailsRow: true,
+    experimentalNewWorktreeCardStyle: true,
+    experimentalWorktreeCardV2: true,
+    visibleTaskProviders: ['github', 'jira'],
+    defaultTaskSource: 'github',
+    defaultTaskViewPreset: 'all',
+  }
+  const state = readHostPreferences({ settings: { ...settings, hostSettingWrites: Object.keys(settings) } })
+  expect(state).toEqual({ values: {}, writable: [] })
+  for (const key of [
+    'showCiResults',
+    'compactCards',
+    'cardDetails',
+    'newCards',
+    'cardsV2',
+    'visibleProviders',
+    'defaultTasks',
+    'taskView',
+  ])
+    expect(HostPreferenceChange.safeParse({ [key]: true }).error?.issues).toContainEqual(
+      expect.objectContaining({ code: 'unrecognized_keys', keys: [key] }),
+    )
+})
+test('배열 설정은 저장한 뒤 다시 읽은 값과 대조한다', async () => {
+  const settings = {
+    nativeChatInheritShellEnvironment: false,
+    nativeChatShellEnvironmentVariables: ['ONE', 'TWO'],
+    hostSettingWrites: ['nativeChatShellEnvironmentVariables'],
+  }
+  const patch = (saved: string[]) => {
+    vi.mocked(callOrca)
+      .mockResolvedValueOnce({ settings })
+      .mockResolvedValueOnce({ settings: {} })
+      .mockResolvedValueOnce({ settings: { ...settings, nativeChatShellEnvironmentVariables: saved } })
+    return orcaHostPreferences.patch({} as OrcaConnection, { shellNames: ['ONE'] })
+  }
+  expect((await patch(['ONE'])).values.shellNames).toEqual(['ONE'])
+  await expect(patch(['ONE', 'TWO'])).rejects.toThrow('확인')
 })
 test('기기의 사용자 테마는 읽을 수 있고 내장 테마만 변경할 수 있다', () => {
   const settings = {

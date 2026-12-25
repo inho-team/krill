@@ -63,8 +63,6 @@ const choices = {
   idleMinutes: [15, 30, 60, 120, 240, 480, 1440, 0],
   branchPrefix: ['git-username', 'none', 'custom'],
   refreshReviews: ['default', 'reduced', 'minimal', 'off'],
-  defaultTasks: ['github', 'gitlab', 'linear', 'jira'],
-  taskView: ['issues', 'my-issues', 'prs', 'my-prs', 'review', 'all'],
 } as const
 export function HostOptions({ client, id }: { id: string; client: Client }) {
   const { t } = useI18n()
@@ -156,8 +154,7 @@ export function HostOptions({ client, id }: { id: string; client: Client }) {
       )
     }
     if (key === 'workerDepth') return <output>{value}</output>
-    const visible = state?.values.visibleProviders
-    const opts = key === 'defaultTasks' && visible ? visible : choices[key as keyof typeof choices]
+    const opts = choices[key as keyof typeof choices]
     return (
       <select
         aria-label={label}
@@ -256,36 +253,6 @@ export function HostOptions({ client, id }: { id: string; client: Client }) {
                       disabled={saving || !writable}
                       onChange={(shellNames) => change({ shellNames })}
                     />
-                  )
-                }
-                if (k === 'visibleProviders') {
-                  const visible = state.values.visibleProviders!
-                  return (
-                    <fieldset key={k} data-setting="host-visibleProviders" className="host-providers">
-                      <legend>{t('hostPrefs.visibleProviders')}</legend>
-                      {choices.defaultTasks.map((provider) => (
-                        <label key={provider}>
-                          <span>{t(`hostPrefs.${provider}`)}</span>
-                          <input
-                            type="checkbox"
-                            checked={visible.includes(provider)}
-                            disabled={
-                              saving ||
-                              !writable ||
-                              provider === state.values.defaultTasks ||
-                              (visible.length === 1 && visible.includes(provider))
-                            }
-                            onChange={(e) =>
-                              void change({
-                                visibleProviders: e.target.checked
-                                  ? [...visible, provider]
-                                  : visible.filter((v) => v !== provider),
-                              })
-                            }
-                          />
-                        </label>
-                      ))}
-                    </fieldset>
                   )
                 }
                 if (k === 'customPrefix' || k === 'workspaceDir' || k === 'minimaxGroup' || k === 'minimaxModels')

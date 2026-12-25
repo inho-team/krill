@@ -39,6 +39,7 @@ import { SAFE_WRITE_CAPABILITY } from '../../../packages/orca-client/src/files.j
 import { approvalItem, members, sessions, talks, teams, tickets, trees } from '../test/fixture.js'
 import { realBrowser, samplePages } from './fake-browser.mjs'
 import { fakeCalendar } from './fake-calendar.mjs'
+import { fakeKnowledge, seedKnowledge } from './fake-knowledge.mjs'
 import { fakePushKeys, pushToSimulator } from './fake-push.mjs'
 import { sampleFiles } from './fake-files.mjs'
 import { sampleGit } from './fake-git.mjs'
@@ -533,6 +534,7 @@ const server = await startPitterServer({
   tailscale: null,
   orca: fake.deps,
   calendar: fakeCalendar(),
+  knowledge: fakeKnowledge(dataDir),
 })
 const call = async <T,>(method: string, path: string, body?: unknown): Promise<T> => {
   const r = await fetch(`${server.url}/api/v1${path}`, {
@@ -544,6 +546,14 @@ const call = async <T,>(method: string, path: string, body?: unknown): Promise<T
   return (await r.json()) as T
 }
 await call('PATCH', '/remote', { enabled: true })
+await seedKnowledge(call, async (name, bytes) => {
+  const r = await fetch(`${server.url}/api/v1/files?name=${encodeURIComponent(name)}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${TOKEN}` },
+    body: bytes,
+  })
+  return ((await r.json()) as { id: string }).id
+})
 
 const ids: Record<string, string> = {}
 for (const [name, label] of [

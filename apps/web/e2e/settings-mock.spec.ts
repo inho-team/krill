@@ -220,16 +220,14 @@ test('Orca 설정을 선택한 기기에만 저장하고 읽기 전용 항목은
   await expect(dialog.getByLabel('Delete Claude Code and Codex history with workspaces')).not.toBeChecked()
   await history.uncheck()
   await dialog.getByLabel('External worktrees by default').selectOption('show')
-  const providers = dialog.getByRole('group', { name: 'Visible task providers' })
-  await expect(providers.getByLabel('GitHub')).toBeDisabled()
-  await providers.getByLabel('Jira').uncheck()
-  const provider = dialog.getByLabel('Default task provider')
-  await expect(provider.locator('option[value=jira]')).toHaveCount(0)
-  await provider.selectOption('linear')
-  await expect(providers.getByLabel('Linear')).toBeDisabled()
   await picker.selectOption('mini')
   await expect(dialog.getByLabel('External worktrees by default')).toHaveValue('hide')
-  await expect(providers.getByLabel('Jira')).toBeChecked()
+  // Orca 화면만 바꾸는 설정은 목록과 검색에 나오지 않는다.
+  for (const name of ['Show CI results in chat', 'worktree cards', 'Show card details', 'task provider', 'task view']) {
+    await expect(dialog.locator('.prefs-list').getByText(name)).toHaveCount(0)
+    await dialog.getByRole('searchbox').fill(name)
+    await expect(dialog.locator('nav').getByText(name)).toHaveCount(0)
+  }
 })
 
 test('채팅의 본문 크기와 맞춤법 설정이 열린 채팅에 적용된다', async ({ page }) => {
