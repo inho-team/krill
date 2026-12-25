@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- 버리는 시험 C2: KLineChart로 같은 캔들, 내장 지표 창, 내장 추세선을 본다. 측정 값은 window.probe에 담는다. -->
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      html, body { margin: 0; height: 100%; background: #111; }
+      #chart { position: absolute; inset: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="chart"></div>
+    <script src="node_modules/klinecharts/dist/umd/klinecharts.min.js"></script>
+    <script>
+      const N = Number(new URLSearchParams(location.search).get('n') ?? 50000)
+      const probe = (window.probe = { n: N, version: klinecharts.version() })
+      let seed = 42
+      const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32)
+      const data = []
+      let price = 50000
+      const t0 = 1_700_000_000_000
+      for (let i = 0; i < N; i++) {
+        const open = price
+        const close = Math.max(100, open + (rnd() - 0.5) * 120)
+        const high = Math.max(open, close) + rnd() * 40
+        const low = Math.min(open, close) - rnd() * 40
+        data.push({ timestamp: t0 + i * 60_000, open, high, low, close, volume: 10 + rnd() * 90 })
+        price = close
+      }
+      const chart = (window.chart = klinecharts.init('chart', { styles: 'dark' }))
+      let push = null
+      let t = performance.now()
+      chart.setSymbol({ ticker: 'PROBE' })
+      chart.setPeriod({ span: 1, type: 'minute' })
+      chart.setDataLoader({
+        getBars: ({ type, callback }) => {
+          // 처음 한 번에 모두 넘긴다(앞뒤로 더 받을 것이 없다).
+          callback(type === 'init' ? data : [], false)
+          if (type === 'init') probe.loadCalls = (probe.loadCalls ?? 0) + 1
+        },
+        subscribeBar: ({ callback }) => { push = callback },
+      })
+      // 지표는 라이브러리가 화면 쪽에서 계산한다(엔진이 계산해 넘기는 구조와 다르다).
+      chart.createIndicator('MA', false, { id: 'candle_pane' })
+      chart.createIndicator('VOL')
+      chart.createIndicator('RSI')
+      probe.setDataMs = +(performance.now() - t).toFixed(1)
+      probe.bars = chart.getDataList().length
+
+      t = performance.now()
+      if (push) for (let i = 0; i < 1000; i++) push({ ...data[N - 1], close: data[N - 1].close + (i % 7) })
+      probe.update1000Ms = push ? +(performance.now() - t).toFixed(1) : null
+
+      window.scrollProbe = (frames = 240) =>
+        new Promise((res) => {
+          const gaps = []
+          let last = performance.now()
+          let i = 0
+          const step = (now) => {
+            gaps.push(now - last)
+            last = now
+            chart.scrollByDistance(150)
+            if (++i < frames) requestAnimationFrame(step)
+            else {
+              gaps.shift()
+              gaps.sort((a, b) => a - b)
+              res({ median: +gaps[gaps.length >> 1].toFixed(1), p95: +gaps[Math.floor(gaps.length * 0.95)].toFixed(1), max: +gaps.at(-1).toFixed(1) })
+            }
+          }
+          requestAnimationFrame(step)
+        })
+      window.visibleBars = () => { const r = chart.getVisibleRange(); return r.to - r.from }
+      probe.ready = true
+    </script>
+  </body>
+</html>

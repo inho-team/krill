@@ -22,6 +22,7 @@ Pitter(옛 이름 krill)는 각 기기에서 켜 둔 orca 앱을 한 화면으�
 | `packages/server` | krill 서버(웹 서버, 번역, SQLite) |
 | `apps/desktop` | Electron 앱(main에서 서버 실행, 트레이) |
 | `apps/web` | React 웹 UI(Vite) |
+| `engine/` | 매매 엔진 `pitter-trade`(Rust 워크스페이스, 구조는 `engine/ARCHITECTURE.md`) |
 | `spikes/` | 버리는 시험 기록(검사 대상 아님) |
 | `docs/references/` | 참고 소스 클론(커밋하지 않음) |
 
