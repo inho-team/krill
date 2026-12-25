@@ -313,7 +313,7 @@ test('쓰지 않은 코드가 지나면 닫는다', async () => {
   now.mockRestore()
 })
 
-test('Tailscale이 krill보다 늦게 켜져도 등록된 기기가 다시 붙는다', async () => {
+test('Tailscale이 Pitter보다 늦게 켜져도 등록된 기기가 다시 붙는다', async () => {
   const a = await start()
   const { token } = await a.claim(await a.add('mini', '1'))
   await a.stop()

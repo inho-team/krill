@@ -1,6 +1,6 @@
 import type { VisualTheme } from '@pitter/orca-client/visual-frame'
 
-/** 그림이 쓰는 색 이름 → krill 토큰. */
+/** 그림이 쓰는 색 이름 → Pitter 토큰. */
 const TOKENS: Record<string, string> = {
   '--background': '--bg',
   '--foreground': '--text',
@@ -27,7 +27,7 @@ const TOKENS: Record<string, string> = {
   '--chart-5': '--ref',
 }
 
-/** 요소 자리의 지금 krill 테마. */
+/** 요소 자리의 지금 Pitter 테마. */
 export function readVisualTheme(el: Element): VisualTheme {
   const style = getComputedStyle(el)
   const tokens: Record<string, string> = {

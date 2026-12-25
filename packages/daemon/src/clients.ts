@@ -14,7 +14,7 @@ const hash = (secret: string) => createHash('sha256').update(secret).digest('hex
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 
 /**
- * 등록한 krill 서버. 토큰과 코드는 해시만 저장한다.
+ * 등록한 Pitter 서버. 토큰과 코드는 해시만 저장한다.
  * `pair`·`revoke` 명령은 따로 뜬 프로세스라서, 켜져 있는 데몬과 파일로 주고받는다.
  */
 export class Clients {

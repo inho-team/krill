@@ -78,7 +78,7 @@ test('스냅샷의 크기와, 서버가 질의에 답하는지를 화면에 알�
   ])
 })
 
-test('데몬과 끊긴 krill 터미널은 이유를 알리고, orca 터미널에는 뜨지 않는다', async () => {
+test('데몬과 끊긴 Pitter 터미널은 이유를 알리고, orca 터미널에는 뜨지 않는다', async () => {
   const { fake, store } = await setup({ daemon: { state: 'disconnected', reason: 'unreachable' } })
   render(
     <I18nProvider lang="en">
@@ -95,7 +95,7 @@ test('데몬과 끊긴 krill 터미널은 이유를 알리고, orca 터미널에
   expect(screen.queryByText(/Pitter daemon/)).toBeNull()
 })
 
-test('데스크톱 목록: krill 묶음에는 워크트리 줄과 새 터미널 단추가 없고, 끝난 터미널도 연다', () => {
+test('데스크톱 목록: Pitter 묶음에는 워크트리 줄과 새 터미널 단추가 없고, 끝난 터미널도 연다', () => {
   const onOpen = vi.fn()
   render(
     <I18nProvider lang="en">
@@ -120,7 +120,7 @@ test('데스크톱 목록: krill 묶음에는 워크트리 줄과 새 터미널 
   expect(onOpen).toHaveBeenCalledWith('h1', 'krill:s2', '끝난 셸')
 })
 
-test('폰 목록도 같고, krill 묶음의 터미널을 열어도 워크트리를 고르지 않는다', async () => {
+test('폰 목록도 같고, Pitter 묶음의 터미널을 열어도 워크트리를 고르지 않는다', async () => {
   const { store } = await setup()
   render(
     <I18nProvider lang="en">
@@ -155,7 +155,7 @@ test('orca가 끊긴 기기도 데몬이 붙어 있으면 목록을 읽는다', 
   expect(again.fake.treeCalls).toEqual(['h1'])
 })
 
-test('폰의 Git 화면에서 고르는 워크트리에 krill 터미널 묶음은 나오지 않는다', async () => {
+test('폰의 Git 화면에서 고르는 워크트리에 Pitter 터미널 묶음은 나오지 않는다', async () => {
   const { store } = await setup()
   render(
     <I18nProvider lang="en">

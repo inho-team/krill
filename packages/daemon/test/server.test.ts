@@ -48,7 +48,7 @@ async function start(onFinished: OnFinished, over: { pingMs?: number } = {}) {
   return { dir, daemon, clients, url, id, token, connect, logs }
 }
 
-/** krill 서버처럼 붙어 터미널마다 화면을 그린다. */
+/** Pitter 서버처럼 붙어 터미널마다 화면을 그린다. */
 async function client(port: number, token: string, onFinished: OnFinished) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/v1/ws`, { headers: { authorization: `Bearer ${token}` } })
   onFinished(() => ws.terminate())
@@ -105,7 +105,7 @@ test('등록 코드 문자열을 만들고 읽는다', () => {
   expect(decodeCode(encodeCode(code))).toEqual(code)
   expect(decodeCode(`  ${encodeCode(code)}\n`)).toEqual(code)
   for (const bad of ['', 'orca://pair?x', 'krill-daemon://1.2.3.4/x', 'krill-daemon://1.2.3.4:99999/abc'])
-    expect(() => decodeCode(bad)).toThrow('krill 데몬 등록 코드가 아니다')
+    expect(() => decodeCode(bad)).toThrow('Pitter 데몬 등록 코드가 아니다')
 })
 
 test('토큰이 없거나 브라우저가 보낸 요청은 거절한다', async ({ onTestFinished }) => {

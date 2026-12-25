@@ -8,7 +8,7 @@ export class NoteNotFound extends Error {}
 export class TooManyNotes extends Error {}
 const MAX_NOTES = 1000
 
-/** 비교 화면의 줄 메모(krill 고유 상태). 바뀔 때마다 'notes'로 스냅샷을 알린다. */
+/** 비교 화면의 줄 메모(Pitter 고유 상태). 바뀔 때마다 'notes'로 스냅샷을 알린다. */
 export class NotesService extends EventEmitter {
   private notes: ReviewNote[]
 

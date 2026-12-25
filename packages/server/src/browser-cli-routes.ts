@@ -58,7 +58,7 @@ export function mountBrowserCliRoutes(cli: Hono, agents: BrowserAgents): void {
       return { ok: true }
     }),
   )
-  // 승인하고 돌려주는 경로는 여기에 없다. krill 화면에서만 한다.
+  // 승인하고 돌려주는 경로는 여기에 없다. Pitter 화면에서만 한다.
   cli.post('/browser/spaces/:id/login', (c) =>
     read(c, CliBrowserLogin, (v) => ({ space: agents.login(c.req.param('id'), v.site) })),
   )

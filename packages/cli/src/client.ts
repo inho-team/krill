@@ -25,7 +25,7 @@ const OFF = 'Pitter 앱이 꺼져 있다. 앱을 켠 뒤 다시 실행한다.'
 // 앱이 비정상 종료해 남은 접속 정보의 포트를 다른 프로그램이 쓰는 경우.
 const STRANGER = 'Pitter 앱이 꺼져 있는 것 같다(다른 프로그램이 답했다). 앱을 켠 뒤 다시 실행한다.'
 const SANDBOX = '샌드박스가 Pitter 접속을 막았다. 권한을 올려 같은 명령을 다시 실행한다.'
-// 다른 기기에 설치한 명령이 맥북의 krill에 붙을 때.
+// 다른 기기에 설치한 명령이 맥북의 Pitter에 붙을 때.
 const AWAY =
   '맥북의 Pitter에 연결되지 않는다. 맥북이 깨어 있고 Pitter가 켜져 있는지, Pitter 설정에서 이 기기의 등록이 해제되지 않았는지 확인한다.'
 const AWAY_SANDBOX = `${AWAY} 샌드박스 안이면 권한을 올려 같은 명령을 다시 실행한다.`
@@ -42,7 +42,7 @@ const NOT_SENT = new Set([
   'ENETUNREACH',
   'UND_ERR_CONNECT_TIMEOUT',
 ])
-/** krill 서버의 오류 모양(ApiError). */
+/** Pitter 서버의 오류 모양(ApiError). */
 const Failure = z.object({ code: z.string(), message: z.string() })
 const TIMEOUT_MS = 10_000
 /** 맥북이 잠들었으면 fetch가 10초 남짓에 연결을 포기한다. 그 답을 들을 만큼 기다린다. */
@@ -59,7 +59,7 @@ export const connectionFile = (io: Io) => io.env.PITTER_CONNECTION || io.env.KRI
 /** 이름을 바꾸기 전의 명령이 받은 새 묶음은 본문만 바뀐다. pitter 실행 파일은 한 번 더 update해야 놓인다. */
 const halfRenamed = (io: Io) => !io.env.PITTER_CONNECTION && !existsSync(join(io.home, '.local', 'bin', 'pitter'))
 
-/** 다른 기기에 설치한 명령의 접속 정보. 실행 파일이 파일 위치를 넘긴다. krill 앱의 명령이면 undefined. */
+/** 다른 기기에 설치한 명령의 접속 정보. 실행 파일이 파일 위치를 넘긴다. Pitter 앱의 명령이면 undefined. */
 export function remote(io: Io): (CliConnection & { version: string }) | undefined {
   const file = connectionFile(io)
   if (!file) return undefined
@@ -234,7 +234,7 @@ async function exchange<T>(
     throw new OutcomeUnknown(`Pitter 서버에 접속하지 못했다(${code ?? '알 수 없는 오류'}).`)
   }
   if (away) {
-    // tailscale serve는 뒤의 krill이 없거나 도중에 꺼지면 5xx로 답한다. 처리됐을 수도 있다.
+    // tailscale serve는 뒤의 Pitter가 없거나 도중에 꺼지면 5xx로 답한다. 처리됐을 수도 있다.
     if (status >= 502 && status <= 504 && !Failure.safeParse(json(text)).success) throw new OutcomeUnknown(AWAY)
     if (status === 401) throw new CliError(REVOKED)
   }

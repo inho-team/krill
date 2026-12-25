@@ -26,7 +26,7 @@ export const BROWSER_STATUS: Record<BrowserError['code'], 400 | 404 | 409 | 503>
 
 /**
  * 내 브라우저 탭과, 에이전트 공간의 가져오기·돌려주기·승인·끝내기. 바뀐 목록은 WebSocket으로 간다.
- * picker·send: 요소를 고르고 채팅에 보낸다. 맥의 krill 창이 쓰는 포트에만 준다.
+ * picker·send: 요소를 고르고 채팅에 보낸다. 맥의 Pitter 창이 쓰는 포트에만 준다.
  * phone: 외부 포트에 붙인다. 내 탭과 로그인 초기화는 없고, 가져오면 늘 원격 조작이다.
  */
 export function mountBrowserRoutes(

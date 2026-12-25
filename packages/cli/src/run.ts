@@ -202,7 +202,7 @@ function skills(command: string | undefined, argv: string[], io: Io): void {
   io.out(guide)
 }
 
-/** krill 명령. 0 성공, 1 실행 실패, 2 잘못된 사용법, 3 사용자의 답을 기다리거나 사용자가 브라우저 공간을 씀. tool run은 도구의 종료 코드를 낸다. */
+/** pitter 명령. 0 성공, 1 실행 실패, 2 잘못된 사용법, 3 사용자의 답을 기다리거나 사용자가 브라우저 공간을 씀. tool run은 도구의 종료 코드를 낸다. */
 export async function run(argv: string[], io: Io): Promise<number> {
   const [group, command, ...rest] = argv
   try {

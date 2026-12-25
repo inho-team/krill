@@ -8,7 +8,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest'
 import { fakeOrca } from '../../../packages/server/test/fake-orca.js'
 import { expectNoTitleBar } from './title-bar.js'
 
-// 원격 모드(Windows 앱)를 맥에서 PITTER_REMOTE=1로 띄워, 시험 안에서 켠 krill 서버(가짜 orca)에 붙인다.
+// 원격 모드(Windows 앱)를 맥에서 PITTER_REMOTE=1로 띄워, 시험 안에서 켠 Pitter 서버(가짜 orca)에 붙인다.
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 const TOKEN = 'remote-smoke-token-0000000000000000000000000000000000'
 let server: PitterServer
@@ -61,7 +61,7 @@ const launch = () =>
     env: { ...process.env, PITTER_REMOTE: '1', PITTER_USER_DATA: userData, PITTER_TEST_HIDDEN: '1' },
   })
 
-test('원격 모드: 주소를 받고 컴퓨터를 등록해 맥북 krill 화면을 연다', async () => {
+test('원격 모드: 주소를 받고 컴퓨터를 등록해 맥북 Pitter 화면을 연다', async () => {
   app = await launch()
   const win = await app.firstWindow()
   await win.getByRole('heading', { name: 'Connect to Pitter on your Mac' }).waitFor({ timeout: 20_000 })

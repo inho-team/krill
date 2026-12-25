@@ -20,7 +20,7 @@ const atLeast2 = ({ cols, rows }: Size): Size => ({ cols: Math.max(2, cols), row
 const sizeOf = ({ cols, rows }: Size): Size => ({ cols, rows })
 
 /**
- * 터미널 요청을 맡은 곳으로 보낸다. id가 `krill:`로 시작하면 krill 데몬, 나머지는 orca 앱이다.
+ * 터미널 요청을 맡은 곳으로 보낸다. id가 `krill:`로 시작하면 Pitter 데몬, 나머지는 orca 앱이다.
  * 데몬은 크기를 하나만 알기 때문에 데스크톱 크기와 폰 크기를 여기서 기억한다.
  */
 export class Terminals {
@@ -153,7 +153,7 @@ export class Terminals {
         this.wanted.delete(k)
         continue
       }
-      // 끊긴 사이 다른 krill이 크기를 바꿨을 수 있다. 다시 붙을 때 받은 목록이 지금 크기다.
+      // 끊긴 사이 다른 Pitter가 크기를 바꿨을 수 있다. 다시 붙을 때 받은 목록이 지금 크기다.
       if (reconnected) w.applied = this.sessionSize(hostId, terminalId)
       // 실패하면 다음 크기 변경이나 재연결 때 다시 맞춘다.
       void this.apply(hostId, terminalId).catch(() => undefined)

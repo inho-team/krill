@@ -7,7 +7,7 @@ import { BarButton, browserErrorText } from './AddressBar.js'
 import { SendElementDialog } from './SendElementDialog.js'
 
 /**
- * 이 칸에 놓인 페이지에서 요소를 골라 채팅에 보낸다. 페이지가 맥의 krill 창에 놓여 있을 때만 된다.
+ * 이 칸에 놓인 페이지에서 요소를 골라 채팅에 보낸다. 페이지가 맥의 Pitter 창에 놓여 있을 때만 된다.
  * session: 먼저 고를 채팅(공간을 만든 세션).
  */
 export function usePick(
@@ -29,7 +29,7 @@ export function usePick(
 
   // 탭을 떠나거나 페이지가 바뀌면 끝낸다.
   useEffect(() => (can ? cancel : undefined), [can, pageId, cancel])
-  // 페이지에 초점이 있으면 페이지 쪽에서, krill에 있으면 여기서 Esc를 듣는다.
+  // 페이지에 초점이 있으면 페이지 쪽에서, Pitter에 있으면 여기서 Esc를 듣는다.
   useEffect(() => {
     if (!picking) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && cancel()

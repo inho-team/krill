@@ -62,7 +62,7 @@ export function senderLine(s: Sender): string {
   return `보낸 이: ${[s.host, s.repo, s.branch, s.agent].map(v).join(' / ')} (세션 ${v(s.sessionId)})`
 }
 
-/** krill 명령의 채팅 시작·보내기·대기·읽기. 대상은 조회(CliLookup)에 나온 것만 쓴다. */
+/** pitter 명령의 채팅 시작·보내기·대기·읽기. 대상은 조회(CliLookup)에 나온 것만 쓴다. */
 export class CliMessages {
   /** 요청마다 처음 쓴 표시. 다시 부를 때 조회가 달라져도 같은 글이 되게 한다. */
   private readonly headers = new Map<string, string>()
