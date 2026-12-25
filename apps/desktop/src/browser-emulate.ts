@@ -1,6 +1,7 @@
 // 내 탭의 화면 크기와 색 구성, 브라우저 정보 흉내. CDP에 붙어 있는 동안만 유지되므로, 흉내 내는 동안 붙어 있는다.
 import { BROWSER_VIEWS, type BrowserViewId } from '@pitter/protocol'
-import type { WebContents } from 'electron'
+import type { WebContentsView } from 'electron'
+import { cdpOf, isOpen } from './browser-cdp.js'
 import type { UserAgent } from './browser-identity.js'
 
 export type Emulation = {
@@ -26,8 +27,9 @@ export function fitView(view: Size, area: Size & { x: number; y: number }) {
 }
 
 /** 지금 값을 페이지에 적용한다. 흉내 낼 것이 없으면 우리가 붙인 연결을 뗀다. */
-export async function applyEmulation(wc: WebContents, e: Emulation, area: Size | undefined): Promise<void> {
-  if (wc.isDestroyed()) return
+export async function applyEmulation(page: WebContentsView, e: Emulation, area: Size | undefined): Promise<void> {
+  const wc = page.webContents
+  if (!isOpen(page, wc)) return
   const dbg = wc.debugger
   const view = viewOf(e.view)
   if (!view && !e.scheme && !e.agent) {
@@ -36,23 +38,24 @@ export async function applyEmulation(wc: WebContents, e: Emulation, area: Size |
     return
   }
   if (!dbg.isAttached()) dbg.attach('1.3')
+  const { send } = cdpOf(page)
   // 빈 글이면 세션의 값으로 돌아간다.
-  await dbg.sendCommand('Emulation.setUserAgentOverride', e.agent ?? { userAgent: '' })
-  await dbg.sendCommand('Emulation.setEmulatedMedia', {
+  await send('Emulation.setUserAgentOverride', e.agent ?? { userAgent: '' })
+  await send('Emulation.setEmulatedMedia', {
     features: e.scheme ? [{ name: 'prefers-color-scheme', value: e.scheme }] : [],
   })
-  await dbg.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: view?.mobile === true, maxTouchPoints: 5 })
-  await dbg.sendCommand('Emulation.setEmitTouchEventsForMouse', {
+  await send('Emulation.setTouchEmulationEnabled', { enabled: view?.mobile === true, maxTouchPoints: 5 })
+  await send('Emulation.setEmitTouchEventsForMouse', {
     enabled: view?.mobile === true,
     configuration: 'mobile',
   })
   if (view)
-    await dbg.sendCommand('Emulation.setDeviceMetricsOverride', {
+    await send('Emulation.setDeviceMetricsOverride', {
       width: view.width,
       height: view.height,
       deviceScaleFactor: view.scale,
       mobile: view.mobile,
       scale: area ? fitScale(view, area) : 1,
     })
-  else await dbg.sendCommand('Emulation.clearDeviceMetricsOverride')
+  else await send('Emulation.clearDeviceMetricsOverride')
 }
