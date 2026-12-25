@@ -13,7 +13,7 @@ import {
 } from '@pitter/orca-client'
 import type { DeviceStatus } from '@pitter/protocol'
 import { WebSocketServer } from 'ws'
-import type { DeviceViewer } from '../src/devices/devices.js'
+import type { DeviceViewer } from '../src/devices/device-session.js'
 import type { OrcaDeps } from '../src/orca/orca-deps.js'
 
 type Call = { method: string; args: unknown[] }
