@@ -26,6 +26,8 @@ export type IconName =
   | 'hash'
   | 'compose'
   | 'search'
+  | 'book'
+  | 'info'
 
 const PATHS: Record<IconName, string[]> = {
   bots: ['M12 4v4', 'M9 13v2', 'M15 13v2'],
@@ -48,6 +50,8 @@ const PATHS: Record<IconName, string[]> = {
   bell: ['M6 16v-5a6 6 0 0 1 12 0v5l1.500 2h-15z', 'M10 21h4'],
   more: [],
   hash: ['M9 4L7 20', 'M17 4l-2 16', 'M4 9h16', 'M3 15h16'],
+  book: ['M12 6v14', 'M12 6c-2-1.500-5-2-8-2v14c3 0 6 .5 8 2 2-1.500 5-2 8-2V4c-3 0-6 .5-8 2z'],
+  info: ['M12 11v5', 'M12 8h.01'],
   compose: ['M5 19l1-4L16 5l3 3L9 18z', 'M13 20h6'],
 }
 
@@ -69,6 +73,7 @@ export function Icon({ name, color, size = SIZES['size.icon'] }: { name: IconNam
         <Rect x={3} y={5} width={18} height={14} rx={2} />
       )}
       {name === 'picture' && <Circle cx={8.5} cy={9.5} r={1.5} />}
+      {name === 'info' && <Circle cx={12} cy={12} r={8.5} />}
       {name === 'search' && <Circle cx={10.5} cy={10.5} r={6.5} />}
       {name === 'settings' && <Circle cx={16} cy={8} r={2} />}
       {name === 'settings' && <Circle cx={8} cy={16} r={2} />}
