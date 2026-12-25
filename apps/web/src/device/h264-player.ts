@@ -22,6 +22,9 @@ export type H264Player = {
   close(): void
 }
 
+/** 첫 그림을 기다리는 시간. */
+const STALL_MS = 3000
+
 /**
  * H.264 재생기: config에서 configure, 키프레임부터 decode, config는 키프레임 앞에 붙인다.
  * 디코더가 망가지면 버리고 알린 뒤, 다음 키프레임에서 마지막 config로 새로 세운다. 그만둘지는 쓰는 쪽이 정한다.
@@ -44,7 +47,13 @@ export function createH264Player(opts: {
   let waitingKey = true
   let decoding = 0
 
+  /** 지금 디코더가 그림을 낸 적이 있는가. */
+  let shown = false
+  let stall: ReturnType<typeof setTimeout> | undefined
+
   const dropDecoder = () => {
+    clearTimeout(stall)
+    stall = undefined
     if (decoder && decoder.state !== 'closed') decoder.close()
     decoder = undefined
     codec = undefined
@@ -52,8 +61,10 @@ export function createH264Player(opts: {
     waitingKey = true
   }
   const makeDecoder = (Decoder: typeof VideoDecoder): VideoDecoder => {
+    shown = false
     const d: VideoDecoder = new Decoder({
       output: (frame) => {
+        if (decoder === d) shown = true
         if (decoder === d && decoding > 0) decoding--
         if (!closed) onImage(frame, frame.displayWidth, frame.displayHeight)
         frame.close()
@@ -65,6 +76,16 @@ export function createH264Player(opts: {
       },
     })
     return d
+  }
+  /** 일부 하드웨어 디코더는 오류도 그림도 내지 않고 멈춘다. 첫 그림이 늦으면 소프트웨어로 바꾼다. */
+  const watchStall = () => {
+    if (deps.softDecode !== false || shown || stall) return
+    stall = setTimeout(() => {
+      if (closed || shown) return
+      deps.softDecode = true
+      dropDecoder()
+      onError('decode')
+    }, STALL_MS)
   }
   /** 마지막 config로 디코더를 (새로) 세운다. 실패하면 false. */
   const setup = (): boolean => {
@@ -78,7 +99,11 @@ export function createH264Player(opts: {
         decoder.reset()
         decoding = 0
       }
-      decoder.configure({ codec: lastConfig.codec, optimizeForLatency: true })
+      decoder.configure({
+        codec: lastConfig.codec,
+        optimizeForLatency: true,
+        ...(deps.softDecode ? { hardwareAcceleration: 'prefer-software' } : {}),
+      })
       codec = lastConfig.codec
       return true
     } catch {
@@ -124,6 +149,7 @@ export function createH264Player(opts: {
       try {
         d.decode(new Chunk({ type: key ? 'key' : 'delta', timestamp: Math.round(ptsMs * 1000), data: chunk }))
         decoding++
+        watchStall()
         if (key) waitingKey = false
       } catch {
         waitingKey = true

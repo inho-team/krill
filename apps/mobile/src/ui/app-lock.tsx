@@ -1,6 +1,15 @@
 import * as LocalAuthentication from 'expo-local-authentication'
-import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { AppState, StyleSheet, View } from 'react-native'
+import { requireOptionalNativeModule } from 'expo'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
+import { AppState, Modal, StyleSheet, View, type ModalProps } from 'react-native'
 import { t, type TextKey } from '../i18n'
 import { AppLock } from '../state/app-lock'
 import { appLockOn, saveAppLock } from '../state/device-prefs'
@@ -10,6 +19,21 @@ import { Text, useColors } from './theme'
 import { SIZES } from './tokens'
 
 export const appLock = new AppLock(appLockOn())
+
+/** Android의 앱 전환 화면을 가린다(modules/recents-cover). iOS는 아래 덮개로 충분해 없다. */
+const recents = requireOptionalNativeModule<{ setCovered(on: boolean): Promise<void> }>('RecentsCover')
+void recents?.setCovered(appLock.enabled())
+
+const Covered = createContext(false)
+
+/**
+ * 앱 잠금의 덮개에 함께 가려지는 창. `Modal`은 앱 화면보다 위에 따로 떠서 덮개로 가려지지 않으므로,
+ * 앱에서는 `Modal`을 바로 쓰지 않고 이것을 쓴다. 풀었을 때 다시 보일지는 연 화면이 정한다.
+ */
+export function CoveredModal({ visible = true, animationType, ...rest }: ModalProps) {
+  const covered = useContext(Covered)
+  return <Modal {...rest} visible={visible && !covered} animationType={covered ? 'none' : animationType} />
+}
 
 /** 폰의 얼굴·지문·암호로 본인을 확인한다. 그만두거나 틀리면 false다. */
 async function confirm(prompt: TextKey): Promise<boolean> {
@@ -63,7 +87,7 @@ export function AppLockGate({ children }: { children: ReactNode }) {
         accessibilityElementsHidden={cover}
         importantForAccessibility={cover ? 'no-hide-descendants' : 'auto'}
       >
-        {children}
+        <Covered.Provider value={cover}>{children}</Covered.Provider>
       </View>
       {cover && (
         <View
@@ -109,6 +133,7 @@ export function AppLockCard() {
       if (!(await confirm(on ? 'lock.promptOff' : 'lock.promptOn'))) return
       saveAppLock(!on)
       appLock.enable(!on)
+      void recents?.setCovered(!on)
       setOn(!on)
     } finally {
       setBusy(false)

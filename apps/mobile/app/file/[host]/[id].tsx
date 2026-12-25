@@ -390,8 +390,12 @@ function Picture({ source, path, onFail, onShown }: Shown) {
 function Pdf({ source, path, onFail, onShown }: Shown) {
   const colors = useColors()
   const raw = source.raw(path)
-  // Android의 WebView는 PDF를 그리지 못한다.
-  if (Platform.OS !== 'ios')
+  // Android의 WebView는 PDF를 그리지 못한다. 여기서 불러올 것이 없으므로 기다린다고 알리지 않는다.
+  const inside = Platform.OS === 'ios'
+  useEffect(() => {
+    if (!inside) onShown()
+  }, [inside, onShown])
+  if (!inside)
     return (
       <View style={{ paddingHorizontal: EDGE }}>
         <Note>{t('file.pdfAndroid')}</Note>
