@@ -11,7 +11,7 @@ import { Button, Screen } from '../../src/ui/parts'
 import { ScreenView, useScreen } from '../../src/ui/screen-view'
 import { Text, useColors } from '../../src/ui/theme'
 import { SIZES } from '../../src/ui/tokens'
-import { useKeyboardOpen } from '../../src/ui/use-keyboard'
+import { useBlurOnHide, useKeyboardOpen } from '../../src/ui/use-keyboard'
 
 const REOPENABLE = new Set<ScreenState>([
   'no_screen_permission',
@@ -57,6 +57,7 @@ function Page({ host }: { host: string }) {
   const keyboard = useKeyboardOpen()
   const screen = useScreen(host)
   const input = useRef<ComponentRef<typeof TextInput>>(null)
+  useBlurOnHide(input)
   const [buffer, setBuffer] = useState('')
   /** 그 컴퓨터에 보낸 데까지의 글. */
   const sent = useRef('')
