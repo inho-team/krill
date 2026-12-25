@@ -27,8 +27,15 @@ const PIN = '482913'
 const running: FakeSshd[] = []
 afterEach(async () => {
   for (const s of running.splice(0)) await s.stop()
+  // 큰 파일을 만드는 시험이 있어 남겨 두면 디스크가 찬다. Windows는 늦게 놓는 파일이 있어 몇 번 더 해 본다.
+  for (const dir of made.splice(0)) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 })
-const temp = (name: string) => fs.realpathSync(fs.mkdtempSync(join(tmpdir(), `pitter-${name}-`)))
+const made: string[] = []
+const temp = (name: string) => {
+  const dir = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), `pitter-${name}-`)))
+  made.push(dir)
+  return dir
+}
 
 type Reply<T> = { status: number; body: T }
 type Call = <T>(path: string, method?: string, body?: unknown) => Promise<Reply<T>>

@@ -13,6 +13,7 @@ import {
   CubeIcon,
   DotsIcon,
   FileIcon,
+  FolderIcon,
   GlobeIcon,
   LogIcon,
   MonitorIcon,
@@ -37,9 +38,11 @@ export function tabTitle(tab: Tab): string {
 const tabHost = (tab: Tab) =>
   tab.kind === 'terminal'
     ? (tab.panes[0]?.hostId ?? '')
-    : tab.kind === 'browser' || tab.kind === 'space' || tab.kind === 'log' || tab.kind === 'scene'
-      ? ''
-      : tab.hostId
+    : tab.kind === 'files' || tab.kind === 'remote-file'
+      ? sshHostOf(tab.connectionId)
+      : tab.kind === 'browser' || tab.kind === 'space' || tab.kind === 'log' || tab.kind === 'scene'
+        ? ''
+        : tab.hostId
 
 /** Bot과 하는 대화는 모델 대신 그 Bot의 아바타를 보인다. */
 export const TabIcon = ({
@@ -63,7 +66,9 @@ export const TabIcon = ({
     ) : (
       <EngineMark agent={tab.agent} size={size} />
     )
-  ) : tab.kind === 'file' ? (
+  ) : tab.kind === 'files' ? (
+    <FolderIcon size={size} />
+  ) : tab.kind === 'file' || tab.kind === 'remote-file' ? (
     <FileIcon size={size} />
   ) : tab.kind === 'browser' || tab.kind === 'space' ? (
     <GlobeIcon size={size} />

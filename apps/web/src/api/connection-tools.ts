@@ -8,6 +8,7 @@ import type {
 } from '@pitter/protocol'
 import { isDeclined } from '../admin/unlock.js'
 import type { ConnectionsClient } from './connections.js'
+import type { RemoteFilesClient } from './remote-files.js'
 import type { Tab } from './store.js'
 import { connectionIdOf, isSshHost } from './terminal-id.js'
 
@@ -34,8 +35,10 @@ export type SshState = {
 export const NO_SSH: SshState = { loaded: false, connections: [], terminals: [], connecting: [], failed: {} }
 
 type Reply = string[] | null
+type Opened = Extract<ConnectionResult, { state: 'opened' | 'files' }>
 type Deps = {
   client: ConnectionsClient
+  files: Pick<RemoteFilesClient, 'open'>
   get(): { ssh: SshState; tabs: Tab[] }
   set(patch: { ssh: SshState; tabs?: Tab[] }): void
   notify(e: unknown): void
@@ -72,10 +75,10 @@ export function createConnectionTools(d: Deps) {
   }
 
   /** 물음이 끝날 때까지 잇는다. 사용자가 그만두거나 열지 못하면 undefined. */
-  const follow = async (id: string): Promise<ConnectionTerminal | undefined> => {
-    let result: ConnectionResult = await d.client.open(id, SIZE)
+  const follow = async (id: string, start: () => Promise<ConnectionResult>): Promise<Opened | undefined> => {
+    let result = await start()
     for (;;) {
-      if (result.state === 'opened') return result.terminal
+      if (result.state === 'opened' || result.state === 'files') return result
       if (result.state === 'canceled') return undefined
       if (result.state === 'prompt') {
         const { prompt } = result
@@ -84,30 +87,26 @@ export function createConnectionTools(d: Deps) {
         const { question } = result
         if (!(await ask({ kind: 'host_key', question }))) return undefined
         await d.client.trust(question.connectionId, { accept: true, seen: question.seen })
-        result = await d.client.open(id, SIZE)
+        result = await start()
       } else {
         const { connectionId, failure } = result
         patch({ failed: { ...d.get().ssh.failed, [id]: failure } })
         if (!(await ask({ kind: 'failed', connectionId, failure }))) return undefined
-        result = await d.client.open(id, SIZE)
+        result = await start()
       }
     }
   }
 
-  const openShell = async (id: string): Promise<ConnectionTerminal | undefined> => {
+  /** 붙는 중인 표시와 실패한 까닭을 남기며 연다. */
+  const begin = async (id: string, start: () => Promise<ConnectionResult>): Promise<Opened | undefined> => {
     const { [id]: _, ...failed } = d.get().ssh.failed
     patch({ connecting: [...d.get().ssh.connecting, id], failed })
     try {
-      const terminal = await follow(id)
-      if (!terminal) return undefined
-      // 목록이 바뀌었다는 알림보다 답이 먼저 와도 열린 터미널로 안다.
-      const { terminals, failed: before } = d.get().ssh
-      const { [id]: _gone, ...rest } = before
-      patch({
-        failed: rest,
-        ...(terminals.some((x) => x.terminalId === terminal.terminalId) ? {} : { terminals: [...terminals, terminal] }),
-      })
-      return terminal
+      const opened = await follow(id, start)
+      if (!opened) return undefined
+      const { [id]: _gone, ...rest } = d.get().ssh.failed
+      patch({ failed: rest })
+      return opened
     } catch (e) {
       if (!isDeclined(e)) d.notify(e)
       return undefined
@@ -118,9 +117,32 @@ export function createConnectionTools(d: Deps) {
     }
   }
 
+  const openShell = async (id: string): Promise<ConnectionTerminal | undefined> => {
+    const opened = await begin(id, () => d.client.open(id, SIZE))
+    if (opened?.state !== 'opened') return undefined
+    const { terminal } = opened
+    // 목록이 바뀌었다는 알림보다 답이 먼저 와도 열린 터미널로 안다.
+    const { terminals } = d.get().ssh
+    if (!terminals.some((x) => x.terminalId === terminal.terminalId)) patch({ terminals: [...terminals, terminal] })
+    return terminal
+  }
+
+  /** 여는 중인 파일용 연결. 여러 칸이 함께 열어도 물음은 한 번만 한다. */
+  const openingFiles = new Map<string, Promise<{ home: string } | undefined>>()
+  const openFiles = (id: string): Promise<{ home: string } | undefined> => {
+    const same = openingFiles.get(id)
+    if (same) return same
+    const opening = begin(id, () => d.files.open(id))
+      .then((r) => (r?.state === 'files' ? { home: r.home } : undefined))
+      .finally(() => openingFiles.delete(id))
+    openingFiles.set(id, opening)
+    return opening
+  }
+
   return {
     loadConnections: load,
     openShell,
+    openFiles,
     /** 새 터미널을 탭으로 연다. 붙는 중이면 다시 시작하지 않는다. */
     openConnection: async (id: string): Promise<void> => {
       if (d.get().ssh.connecting.includes(id)) return
@@ -143,10 +165,16 @@ export function createConnectionTools(d: Deps) {
   }
 }
 
-/** 연결의 이름을 바꾸면 그 터미널의 탭 이름도 바꾼다. */
+/** 연결의 이름을 바꾸면 그 터미널과 파일 탭의 이름도 바꾼다. */
 function retitle(tabs: Tab[], names: Map<string, string>): Tab[] {
   let changed = false
   const next = tabs.map((tab) => {
+    if (tab.kind === 'files') {
+      const title = names.get(tab.connectionId)
+      if (title === undefined || title === tab.title) return tab
+      changed = true
+      return { ...tab, title }
+    }
     if (tab.kind !== 'terminal') return tab
     const panes = tab.panes.map((p) => {
       const title = isSshHost(p.hostId) ? names.get(connectionIdOf(p.hostId)) : undefined

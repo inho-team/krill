@@ -47,6 +47,7 @@ import {
   type HostSummary,
   type LogSource,
   type Scene,
+  type Transfer,
   type SceneSnapshot,
   type Member,
   type MemberInput,
@@ -85,6 +86,7 @@ import { createGroups } from './group-tools.js'
 import { oneGroup, settleGroups, type TabGroups } from '../chrome/tab-groups.js'
 import { useSyncExternalStore } from 'react'
 import { ApiFailure, type PitterClient } from './client.js'
+import { createRemoteFileTools } from './remote-files.js'
 import { createConnectionTools, NO_SSH, type SshState } from './connection-tools.js'
 import { createTabTools, type EndingTerminal } from './tab-tools.js'
 import { connectionIdOf, isOrcaTerminal, isSshHost, isSshTerminal } from './terminal-id.js'
@@ -243,8 +245,22 @@ export type ScreenTab = { id: string; kind: 'screen'; hostId: string; title: str
 export type LogTab = { id: string; kind: 'log'; source: LogSource; title: string }
 /** 3D 장면을 보는 탭. name이 없으면 장면 목록이다. fresh: 새 장면이나 새 판을 아직 보지 않았다. */
 export type SceneTab = { id: string; kind: 'scene'; name?: string; title: string; fresh?: boolean }
+/** 저장한 서버의 파일을 다루는 탭. 연결마다 하나다. */
+export type FilesTab = { id: string; kind: 'files'; connectionId: string; title: string }
+/** 저장한 서버의 글 파일을 고치는 탭. */
+export type RemoteFileTab = { id: string; kind: 'remote-file'; connectionId: string; path: string; title: string }
 export type Tab = (
-  TerminalTab | AgentTab | FileTab | DeviceTab | BrowserTab | SpaceTab | ScreenTab | LogTab | SceneTab
+  | TerminalTab
+  | AgentTab
+  | FileTab
+  | DeviceTab
+  | BrowserTab
+  | SpaceTab
+  | ScreenTab
+  | LogTab
+  | SceneTab
+  | FilesTab
+  | RemoteFileTab
 ) &
   TabMark
 const sceneTabId = (name: string) => `scene-${name}`
@@ -361,6 +377,8 @@ export type PitterState = {
   closingPinned?: { tabId: string; end?: Pane } | undefined
   /** 저장한 서버와 열린 SSH 터미널(connections.changed). */
   ssh: SshState
+  /** 서버와 주고받는 파일(transfers.changed). 파일 탭을 열기 전에는 읽지 않는다. */
+  transfers: Transfer[]
   /** 열린 워크플로우 편집기. */
   editor: { workflowId: string } | null
 }
@@ -437,6 +455,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     videoJobs: [],
     videoStatus: null,
     ssh: NO_SSH,
+    transfers: [],
     editor: null,
   }
   // 초안은 탭 정보와 함께 저장하지 않는다. 작성창이 마운트되면 한 번만 가져간다.
@@ -725,6 +744,9 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       case 'connections.changed':
         void ssh.loadConnections()
         break
+      case 'transfers.changed':
+        remoteFiles.transfersChanged()
+        break
       case 'alert':
         for (const cb of Array.from(alertSubs)) cb(m.alert)
         break
@@ -930,10 +952,17 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   }
   const ssh = createConnectionTools({
     client: client.connections,
+    files: client.remoteFiles,
     get: () => state,
     set,
     notify,
     attach: (hostId, terminalId, title) => api.attachTerminal(hostId, terminalId, title),
+  })
+  const remoteFiles = createRemoteFileTools({
+    client: client.remoteFiles,
+    openFiles: ssh.openFiles,
+    setTransfers: (transfers) => set({ transfers }),
+    notify,
   })
   /** 이 칸과 같은 곳에 새 터미널을 만든다. 만들 곳이 없거나 사용자가 그만두면 undefined. */
   const createLike = async (pane: Pane): Promise<{ terminalId: string; worktreeId?: string } | undefined> => {
@@ -1486,9 +1515,32 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     },
     ...tabTools,
     ...ssh,
+    ...remoteFiles,
+    /** 저장한 서버의 파일 탭을 연다. 이미 있으면 그 탭으로 간다. */
+    openFilesTab: (connectionId: string): void => {
+      const same = state.tabs.find((t) => t.kind === 'files' && t.connectionId === connectionId)
+      if (same) return api.activate(same.id)
+      const title = state.ssh.connections.find((c) => c.id === connectionId)?.name ?? ''
+      openTab({ id: newId('files'), kind: 'files', connectionId, title })
+    },
+    /** 저장한 서버의 글 파일을 연다. 이미 열었으면 그 탭으로 간다. */
+    openRemoteFile: (connectionId: string, path: string): void => {
+      const same = state.tabs.find(
+        (t) => t.kind === 'remote-file' && t.connectionId === connectionId && t.path === path,
+      )
+      if (same) return api.activate(same.id)
+      openTab({ id: newId('rfile'), kind: 'remote-file', connectionId, path, title: path.split('/').at(-1)! })
+    },
     ...createGroups({ get: () => state, set, closeTabs: (ids) => api.closeTabs(ids), newId: () => newId('group') }),
     keepFile,
-    ...createDrafts({ client, keepFile, get: () => state, set, closeTab: (id) => api.closeTab(id) }),
+    ...createDrafts({
+      client,
+      withFiles: remoteFiles.withFiles,
+      keepFile,
+      get: () => state,
+      set,
+      closeTab: (id) => api.closeTab(id),
+    }),
     /** 새 브라우저 탭을 열고 그 탭으로 간다. split이면 옆 그룹에 연다. 실패 이유는 화면이 알맞은 언어로 알린다. */
     openBrowser: async (
       url = state.browserPrefs.home || 'about:blank',

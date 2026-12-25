@@ -70,9 +70,8 @@ const theme = EditorView.theme({
 
 /** 코드 편집기. 글은 처음 한 번만 받는다(바깥에서 바꾸려면 key를 바꾼다). 줄바꿈은 파일의 것을 지킨다. */
 export default function CodeEditor(p: {
-  git: PitterClient['git']
-  hostId: string
-  worktreeId: string
+  /** 줄마다 고친 사람을 읽을 곳. 저장한 서버의 파일에는 없다. */
+  blame?: { git: PitterClient['git']; hostId: string; worktreeId: string } | undefined
   rich: boolean
   path: string
   beforeFormat: string | undefined
@@ -217,16 +216,16 @@ export default function CodeEditor(p: {
       view.destroy()
     }
   }, [wrap, map, bindings, markdown, blame, registerShortcut])
-  const { git, hostId, worktreeId, path } = p
+  const { blame: from, path } = p
   useEffect(() => {
     editor.current?.dispatch({
       effects: blame.reconfigure(
-        settings.editorInlineBlame
-          ? inlineBlame((known, signal) => git.blame(hostId, worktreeId, path, known, signal), t, lang)
+        settings.editorInlineBlame && from
+          ? inlineBlame((known, signal) => from.git.blame(from.hostId, from.worktreeId, path, known, signal), t, lang)
           : [],
       ),
     })
-  }, [blame, git, hostId, worktreeId, path, t, lang, settings.editorInlineBlame])
+  }, [blame, from, path, t, lang, settings.editorInlineBlame])
   useEffect(() => {
     const view = editor.current
     if (!view) return

@@ -14,7 +14,7 @@ export function UnsavedGuard({ store }: { store: PitterStore }) {
     window.addEventListener('beforeunload', ask)
     return () => window.removeEventListener('beforeunload', ask)
   }, [store])
-  if (!leaving || tab?.kind !== 'file') return null
+  if (!leaving || (tab?.kind !== 'file' && tab?.kind !== 'remote-file')) return null
   const answer = (a: 'stay' | 'discard' | 'save') => () => void store.answerLeaving(a)
   return (
     <div className="kr" style={{ color: 'var(--text)', fontFamily: UI_FONT }}>

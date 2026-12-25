@@ -8,10 +8,13 @@ import { DiffView } from './DiffView.js'
 /** 저장하지 못한 이유와 고를 것. 고르기 전에는 디스크의 파일도 내 글도 바뀌지 않는다. */
 export function SaveProblem({
   draft,
+  remote = false,
   onDisk,
   onMine,
 }: {
   draft: Draft
+  /** 저장한 서버의 파일이다. */
+  remote?: boolean
   onDisk(disk: FileContent): void
   onMine(): void
 }) {
@@ -36,7 +39,9 @@ export function SaveProblem({
       {below}
     </div>
   )
-  if (error) return box(error.unknown ? t('file.saveUnknown') : t('file.saveFailed', { message: error.message }))
+  if (error?.unknown) return box(t('file.saveUnknown'))
+  if (error)
+    return box(t('file.saveFailed', { message: error.failure ? t(`rf.fail.${error.failure}`) : error.message }))
   if (!conflict) return null
   if (conflict.reason === 'not-utf8') return box(t('file.notUtf8'))
   if (conflict.reason === 'missing')
@@ -46,12 +51,19 @@ export function SaveProblem({
         {t('file.recreate')}
       </button>,
     )
+  if (conflict.reason === 'in-place')
+    return box(
+      t('rf.inPlace'),
+      <button disabled={!!draft.saving} onClick={onMine} style={ghostBtn}>
+        {t('rf.inPlaceSave')}
+      </button>,
+    )
   const { disk } = conflict
   return box(
-    `${t('file.changed')} ${t('file.changedLegend')}`,
+    `${t('file.changed')} ${t(remote ? 'rf.changedLegend' : 'file.changedLegend')}`,
     <>
       <button disabled={!!draft.saving} onClick={() => onDisk(disk)} style={ghostBtn}>
-        {t('file.takeDisk')}
+        {t(remote ? 'rf.takeServer' : 'file.takeDisk')}
       </button>
       {disk.version !== undefined && (
         <button disabled={!!draft.saving} onClick={onMine} style={primaryBtn}>
