@@ -1,3 +1,4 @@
+import { applyChannelAction, emptyChannels } from '@pitter/protocol'
 import { mockSchedule, mockCalendar } from './mock-schedule.js'
 import type {
   AdminLockStatus,
@@ -12,6 +13,7 @@ import type {
   TreeRepo,
 } from '@pitter/protocol'
 import { mockImage, mockVisual, type MockChat } from './mock-chat.js'
+import { createMockBotTools } from './mock-bot-tools.js'
 import { ApiFailure, type PitterClient } from './client.js'
 import { createUnlockGate, sendAdmin } from '../admin/unlock.js'
 import { createMockDevices } from './mock-device.js'
@@ -421,6 +423,19 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
   let queue = chat?.queue
   let settings: PitterSettings = DEFAULT_SETTINGS
   let teams = mockTeams()
+  let channels = emptyChannels()
+  applyChannelAction(
+    channels,
+    {
+      kind: 'room',
+      room: {
+        name: 'release',
+        leadId: 'm1',
+        participants: ['m1', 'm2', 'm3'].map((memberId) => ({ memberId, ref: { hostId: 'mac', worktreeId: 'k-1' } })),
+      },
+    },
+    teams.members,
+  )
   let tickets = mockTickets()
   let ticketNo = 47
   let notes: ReviewNote[] = []
@@ -512,8 +527,10 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     machine: mockMachine(),
     workflows: {
       list: async () => flows,
-      ensure: async (scope, ownerId) => {
-        if (flows.workflows.some((w) => w.scope === scope && w.ownerId === ownerId)) return flows
+      remove: async (id) => flowSnap({ ...flows, workflows: flows.workflows.filter((w) => w.id !== id) }),
+      ensure: async (scope, ownerId, process) => {
+        if (!process && flows.workflows.some((w) => !w.process && w.scope === scope && w.ownerId === ownerId))
+          return flows
         const team = teams.teams.find((x) => x.id === ownerId)
         const ids = scope === 'team' ? (team?.memberIds ?? []) : [ownerId]
         const people = ids.flatMap((id) => teams.members.filter((m) => m.id === id))
@@ -523,7 +540,9 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           ownerId,
           on: false,
           updatedAt: Date.now(),
-          ...workflowTemplate(scope, scope === 'team' ? (team?.workflow ?? 'blank') : 'routine', people),
+          ...(process
+            ? { ...process, process: true }
+            : workflowTemplate(scope, scope === 'team' ? (team?.workflow ?? 'blank') : 'routine', people)),
         }
         return flowSnap({ ...flows, workflows: [...flows.workflows, wf] })
       },
@@ -617,6 +636,48 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       delete: async (id) => {
         tickets = tickets.filter((t) => t.id !== id)
         return ticketSnap()
+      },
+    },
+    botTools: createMockBotTools(teams.members[0]?.id),
+    channels: {
+      skills: async () => [{ name: 'video-qa', description: '영상 품질 검수' }],
+      list: async (revision) => (revision === channels.revision ? null : structuredClone(channels)),
+      act: async (action) => {
+        const next = structuredClone(channels)
+        applyChannelAction(next, action, teams.members)
+        for (const r of next.runs.filter((r) => r.state === 'queued')) {
+          const msg = next.messages.find((x) => x.id === r.messageId)!
+          const m = teams.members.find((x) => x.id === r.memberId)!
+          if (r.ref) {
+            let binding = next.sessions.find((x) => x.threadId === msg.threadId && x.memberId === m.id)
+            if (!binding) {
+              binding = {
+                ...r.ref,
+                sessionId: crypto.randomUUID(),
+                threadId: msg.threadId,
+                roomId: msg.roomId,
+                memberId: m.id,
+                agent: m.engine,
+              }
+              next.sessions.push(binding)
+            }
+            r.sessionId = binding.sessionId
+          }
+          r.state = 'done'
+          next.messages.push({
+            id: crypto.randomUUID(),
+            author: m.id,
+            name: m.name,
+            threadId: msg.threadId,
+            roomId: msg.roomId,
+            text: '[Mock] ' + m.name + ' · ' + msg.text,
+            at: Date.now(),
+            targets: [],
+            runId: r.id,
+          })
+        }
+        channels = next
+        return structuredClone(channels)
       },
     },
     teams: {

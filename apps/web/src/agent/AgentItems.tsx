@@ -2,6 +2,7 @@ import { MessageTime, MessageCalendar } from './MessageTime.js'
 import { readQuote } from './reply.js'
 import { ApprovalCard } from './ApprovalCard.js'
 import { TurnClock, NewMessages } from './ChatProgress.js'
+import { Byline } from '../chrome/Channels.js'
 import type { AgentAnswer, AgentItem } from '@pitter/protocol'
 import { createContext, memo, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AnswerOutcome } from '../api/store.js'
@@ -129,6 +130,7 @@ const Item = memo(function Item({
           data-message-id={item.id}
           style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}
         >
+          <Byline self />
           <div
             style={{
               maxWidth: mobile ? '82%' : '80%',
@@ -187,6 +189,7 @@ const Item = memo(function Item({
     case 'assistant':
       return (
         <Answer id={item.id} compact={beforeTool}>
+          <Byline />
           <Parts item={item} writing={writing} />
           {!beforeTool && !writing && item.text && <MessageActions item={item} text={item.text} />}
         </Answer>

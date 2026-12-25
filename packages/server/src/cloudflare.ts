@@ -92,8 +92,10 @@ export class CloudflareAccess {
     const nextToken = token ?? prevToken
     if (next.enabled && (!next.hostname || !next.team || !next.aud || !nextToken))
       throw new CloudflareRefused('호스트 이름, 팀 이름, AUD 태그, 터널 토큰을 모두 넣어야 켤 수 있다.')
-    this.opts.store.setSetting(KEY, next)
-    if (token !== undefined) this.opts.store.setSetting(TOKEN_KEY, token)
+    this.opts.store.transaction(() => {
+      this.opts.store.setSetting(KEY, next)
+      if (token !== undefined) this.opts.store.setSetting(TOKEN_KEY, token)
+    })
     if (!next.enabled) await this.shut()
     else if (!this.listener) await this.open()
     else {

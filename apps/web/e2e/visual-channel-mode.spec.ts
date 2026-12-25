@@ -1,7 +1,5 @@
-import { existsSync } from 'node:fs'
 import { test, expect } from '@playwright/test'
-// 채널 화면이 함께 빌드되는 작업 트리에서 실행한다.
-test.skip(!existsSync(new URL('../src/chrome/channels.css', import.meta.url)), '채널 화면이 없는 빌드입니다.')
+
 for (const width of [1240, 1536])
   for (const light of [true, false])
     test(

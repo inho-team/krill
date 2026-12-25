@@ -1,3 +1,5 @@
+import { mountChannels, type ChannelService } from './channels.js'
+import { mountBotTools, type BotTools } from './bot-tools.js'
 import { mountCalendar, type CalendarService } from './calendar.js'
 import { mountSchedule } from './schedule.js'
 import { timingSafeEqual } from 'node:crypto'
@@ -65,6 +67,11 @@ export type ApiOptions = {
   tickets: TicketsService
   /** 워크플로우와 실행기. */
   workflows: WorkflowsService
+  channels?: ChannelService
+  /** 봇이 만든 도구. */
+  botTools?: BotTools
+  /** 폰에서 도구를 바꿔도 되는가(관리 잠금). 없으면 막지 않는다. */
+  botToolsUnlocked?: (c: Context) => boolean
   runner: WorkflowRunner
   /** 채팅 메시지에 붙인 그림. */
   chatImage: ReadImage
@@ -170,9 +177,14 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
         .some(
           (w) => w.id === id && !!calendarTrigger(w, ticketId, time) && (!ticketId || !!opts.tickets.find(ticketId)),
         ),
-    (id) => opts.teams.snapshot().members.some((m) => m.id === id),
+    (id) =>
+      id.startsWith('team:')
+        ? opts.teams.snapshot().teams.some((t) => t.id === id.slice(5) && t.leadId && t.memberIds.includes(t.leadId))
+        : opts.teams.snapshot().members.some((m) => m.id === id),
   )
   mountSettingsRoutes(app, hosts, opts.store)
+  if (opts.channels) mountChannels(app, opts.channels)
+  if (opts.botTools) mountBotTools(app, opts.botTools, opts.botToolsUnlocked)
   mountTeamsRoutes(app, opts.teams, opts.tickets, opts.workflows, opts.runner)
   return app
 }
