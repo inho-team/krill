@@ -240,7 +240,7 @@ async function read(cdp: Cdp, frames: Frames, at: At): Promise<Picked> {
   }
 }
 
-/** 고를 수 있는 바깥이나 안의 요소. 상자가 있는 자식을 먼저 준다. */
+/** 고를 수 있는 바깥, 안, 앞뒤의 요소. 안과 앞뒤는 상자가 있는 것을 먼저 준다. */
 const STEP = `function (to) {
   const ok = (e) => e && !/^(HTML|BODY|HEAD|SCRIPT|STYLE|NOSCRIPT|TEMPLATE|LINK|META)$/i.test(e.tagName)
   const root = this.getRootNode()
@@ -248,12 +248,19 @@ const STEP = `function (to) {
     const up = this.parentElement || (root instanceof ShadowRoot ? root.host : null)
     return ok(up) ? up : null
   }
-  const all = [...(this.shadowRoot ? this.shadowRoot.children : []), ...this.children].filter(ok)
+  const beside = () => {
+    const out = []
+    const side = to === 'previous' ? 'previousElementSibling' : 'nextElementSibling'
+    for (let e = this[side]; e; e = e[side]) out.push(e)
+    return out
+  }
+  const inside = () => [...(this.shadowRoot ? this.shadowRoot.children : []), ...this.children]
+  const all = (to === 'child' ? inside() : beside()).filter(ok)
   const seen = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 || r.height > 0 }
   return all.find(seen) || all[0] || null
 }`
 
-/** 고른 요소의 바깥이나 안의 요소를 읽는다. 더 갈 곳이 없거나 요소가 없어졌으면 undefined. */
+/** 고른 요소의 바깥, 안, 앞뒤 요소를 읽는다. 더 갈 곳이 없거나 요소가 없어졌으면 undefined. */
 export async function stepElement(cdp: Cdp, frames: Frames, step: BrowserPickStep): Promise<Picked | undefined> {
   const at = await locate(frames, step.from)
   if (!at) return undefined

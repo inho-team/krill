@@ -4,6 +4,7 @@ import {
   notesMessage,
   PAGE_NOTES_MAX,
   type BrowserMark,
+  type BrowserPickStep,
   type BrowserSpaceView,
   type PageNote,
   type PickedElement,
@@ -194,7 +195,7 @@ export function usePick(
     trail.current = []
   }
   const key = chosen[0]?.ref ?? chosen[0]?.selector ?? ''
-  const step = async (to: 'parent' | 'child') => {
+  const step = async (to: BrowserPickStep['to']) => {
     const from = chosen.at(-1)
     if (!from?.ref || pageId === undefined || stepping) return
     const back = to === 'child' ? trail.current.pop() : undefined
@@ -216,6 +217,8 @@ export function usePick(
     }
     if (!next) return
     if (to === 'parent') trail.current.push(from)
+    // 옆으로 가면 올라온 길이 더는 이 요소의 안쪽이 아니다.
+    else if (to !== 'child') trail.current = []
     const moved = next
     const was = drafts[key]
     const all = [...chosen.slice(0, -1).filter((e) => e.ref !== moved.ref), moved]

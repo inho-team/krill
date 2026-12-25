@@ -94,6 +94,8 @@
 | --- | --- | --- |
 | Orca 방식의 좌우 패널과 상단 탭 | `feat/orca-sidebars` | `chrome/`의 패널·탭 부품, `git/` 패널 |
 | Orca 설정 전수 이식 | `feat/pitter-settings` | `settings/`, 단축키, 글꼴, 편집기 설정 |
+| Orca의 브라우저·에뮬레이터 | `feat/orca-browser-device` | [결과](../../analysis/52-orca-browser-device-terminal.md). `browser/`, `device/`, 데스크톱의 `browser-*`·`extensions/` |
+| Orca의 터미널 도구와 탭 | `feat/orca-tabs` | 같은 문서. `feat/orca-ui`를 품고 있어 그 뒤에 병합한다 |
 | Orca 방식의 터미널과 채팅 화면 | `feat/orca-ui` | `terminal/`, `agent/`의 본문과 작성창 모양 |
 
 ## 3. 순서

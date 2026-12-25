@@ -37,7 +37,7 @@ export const PAGE_IMAGES_MAX = 60
 
 const ref = z.string().regex(/^[\w-]{1,100}:\d{1,12}$/)
 /** 고른 요소에서 바깥이나 안의 요소로 옮긴다. */
-export const BrowserPickStep = z.object({ from: ref, to: z.enum(['parent', 'child']) }).strict()
+export const BrowserPickStep = z.object({ from: ref, to: z.enum(['parent', 'child', 'previous', 'next']) }).strict()
 export type BrowserPickStep = z.infer<typeof BrowserPickStep>
 
 /** 페이지 위에 붙이는 번호. outline은 아직 메모를 적지 않고 고르기만 한 요소다. */

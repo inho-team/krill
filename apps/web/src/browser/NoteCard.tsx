@@ -1,4 +1,4 @@
-import type { PickedBox, PickedElement } from '@pitter/protocol'
+import type { BrowserPickStep, PickedBox, PickedElement } from '@pitter/protocol'
 import { useLayoutEffect, useRef, useState, type ClipboardEvent } from 'react'
 import { filesOf } from '../agent/Attachments.js'
 import { useI18n } from '../i18n/index.js'
@@ -11,6 +11,12 @@ import { contain, placeCard } from './note-place.js'
 export type NoteDraft = { say: string; ask: boolean; images: string[] }
 export const NO_DRAFT: NoteDraft = { say: '', ask: false, images: [] }
 const WIDTH = 352
+const ARROWS: Record<string, BrowserPickStep['to']> = {
+  ArrowUp: 'parent',
+  ArrowDown: 'child',
+  ArrowLeft: 'previous',
+  ArrowRight: 'next',
+}
 const NOWHERE = { left: 0, top: 0 }
 
 /** 글 칸에 붙인 그림을 받는다. 글이 함께 있으면 글을 붙인다. */
@@ -58,7 +64,7 @@ export function NoteCard(p: {
   onRemove(index: number): void
   /** 하나 더 고른다. 더 담을 수 없으면 없다. */
   onMore: (() => void) | undefined
-  onStep(to: 'parent' | 'child'): void
+  onStep(to: BrowserPickStep['to']): void
   onCopy(): void
   onCut(): void
   onFail(e: unknown): void
@@ -181,6 +187,21 @@ export function NoteCard(p: {
           onChange={(e) => patch({ say: e.target.value })}
           onPaste={(e) => pastedImages(e, (more) => patch({ images: [...now.current.images, ...more] }), p.onFail)}
           onKeyDown={(e) => {
+            // 적은 글이 없으면 방향키로 고른 요소를 옮긴다. 글이 있으면 커서를 옮긴다.
+            const to = ARROWS[e.key]
+            if (
+              to &&
+              !draft.say &&
+              !e.nativeEvent.isComposing &&
+              !e.metaKey &&
+              !e.ctrlKey &&
+              !e.altKey &&
+              !e.shiftKey
+            ) {
+              e.preventDefault()
+              if (!p.busy) p.onStep(to)
+              return
+            }
             if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.nativeEvent.isComposing) return
             e.preventDefault()
             if (ready) p.onAdd(now.current, false)

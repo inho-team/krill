@@ -247,18 +247,43 @@ test('바깥 요소로 옮겼다가 안으로 가면 온 길을 되짚는다', a
   await pick(buy)
   say('여기')
   fake.steps.push({ ...element, selector: 'main', ref: 'f:9', label: 'main' })
-  press('바깥 요소 고르기')
+  press('바깥 요소 고르기 (↑)')
   await flush()
   expect(card()!.textContent).toContain('main')
   expect(screen.getByLabelText<HTMLTextAreaElement>('할 말').value).toBe('여기')
-  press('안쪽 요소 고르기')
+  press('안쪽 요소 고르기 (↓)')
   await flush()
   expect(card()!.textContent).toContain('button 사기')
   expect(fake.browserCalls.filter((c) => c.startsWith('step'))).toEqual(['step me-p1 f:1 parent'])
   // 더 갈 곳이 없으면 그대로 둔다.
-  press('안쪽 요소 고르기')
+  press('안쪽 요소 고르기 (↓)')
   await flush()
   expect(card()!.textContent).toContain('button 사기')
+})
+
+test('글이 비어 있으면 방향키로 고른 요소를 옮기고, 글이 있으면 커서만 움직인다', async () => {
+  const { fake, pick } = await rig()
+  await pick(buy)
+  const key = async (k: string, more = {}) => {
+    const passed = fireEvent.keyDown(screen.getByLabelText('할 말'), { key: k, ...more })
+    await flush()
+    return passed
+  }
+  const steps = () => fake.browserCalls.filter((c) => c.startsWith('step'))
+  fake.steps.push({ ...element, selector: 'main', ref: 'f:9', label: 'main' })
+  expect(await key('ArrowUp')).toBe(false)
+  fake.steps.push({ ...element, selector: 'aside', ref: 'f:10', label: 'aside' })
+  await key('ArrowRight')
+  expect(card()!.textContent).toContain('aside')
+  // 옆으로 간 뒤의 안쪽은 올라온 길이 아니라 그 요소의 안쪽이다.
+  await key('ArrowDown')
+  await key('ArrowLeft')
+  const all = ['step me-p1 f:1 parent', 'step me-p1 f:9 next', 'step me-p1 f:10 child', 'step me-p1 f:10 previous']
+  expect(steps()).toEqual(all)
+  expect(await key('ArrowUp', { shiftKey: true })).toBe(true)
+  say('적는 중')
+  expect(await key('ArrowUp')).toBe(true)
+  expect(steps()).toEqual(all)
 })
 
 test('Esc는 카드만 닫고 이어서 고르며, 적던 글은 그 요소에 남는다. 한 번 더 누르면 끝난다', async () => {

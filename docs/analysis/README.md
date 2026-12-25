@@ -70,6 +70,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [49-t0-trading-probe.md](49-t0-trading-probe.md) | T0 매매 엔진 버리는 시험(차트 라이브러리 실측, 엔진 연결, 증권사 2곳·거래소 6곳 문서 조사, 첫 연결기 제안) |
 | [50-omt-pstack-work-methods.md](50-omt-pstack-work-methods.md) | oh my teams 4.0.0과 pstack 0.15.51의 업무 처리 방식: 워크트리 단계, 업무 유형 5개와 필수 근거, 들인 것과 들이지 않은 것 |
 | [51-o1-task-stop.md](51-o1-task-stop.md) | O1 일 맡기기의 멈춤·닫기·다시 맡기기·강도: 정지에 대한 orca 동작, 두 기기의 실제 확인, 못 한 확인 |
+| [52-orca-browser-device-terminal.md](52-orca-browser-device-terminal.md) | Orca의 브라우저·에뮬레이터·터미널 탭을 옮긴 결과: 옮긴 것, 다른 점, 확인하지 못한 것 |
 
 ## 고정 커밋
 

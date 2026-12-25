@@ -532,8 +532,9 @@ export function DevicePane({
                 gap: 12,
                 padding: 16,
                 textAlign: 'center',
+                // 테마와 상관없이 어두운 기기 화면 위에 놓인다.
                 background: 'rgba(0,0,0,.62)',
-                color: 'var(--text)',
+                color: '#ECECEE',
                 fontSize: 13,
                 wordBreak: 'keep-all',
                 overflowWrap: 'anywhere',
@@ -541,7 +542,10 @@ export function DevicePane({
             >
               <span role="status">{overlay.text}</span>
               {overlay.reopen && (
-                <button onClick={reopen} style={{ ...smallBtn, height: 32, padding: '0 14px' }}>
+                <button
+                  onClick={reopen}
+                  style={{ ...smallBtn, height: 32, padding: '0 14px', color: 'inherit', border: '1px solid #6A6A6E' }}
+                >
                   {t('device.reopen')}
                 </button>
               )}
@@ -596,7 +600,8 @@ function SideButtons({ frame }: { frame: DeviceFrame }) {
         top: b.top * h,
         width: frame.button,
         height: b.height,
-        background: 'var(--line3)',
+        // 기기 틀은 테마와 상관없이 검다.
+        background: '#4B4B4B',
         borderRadius: b.side === 'left' ? '2px 0 0 2px' : '0 2px 2px 0',
       }}
     />

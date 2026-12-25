@@ -119,6 +119,34 @@ test('내 탭에서 누른 요소를 받고, 페이지는 눌리지 않고, 디�
   expect(await at('js', 'document.title')).toBe('고르기')
 })
 
+test('고른 요소에서 옆, 안쪽, 바깥 요소로 옮긴다', async () => {
+  const got = pick()
+  await attached()
+  await click(100, 70)
+  const { element } = await got
+  const step = (from: string, to: string) =>
+    win.evaluate(
+      ({ page, from, to }) =>
+        fetch(`/api/v1/browser/pages/${page}/pick/step`, {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${(window as unknown as Bridge).pitter.sessionToken}`,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ from, to }),
+        }).then((r) => r.json() as Promise<{ element: PickedElement | null }>),
+      { page, from, to },
+    )
+  // 첫 요소의 앞에는 고를 것이 없다.
+  expect((await step(element!.ref!, 'previous')).element).toBeNull()
+  const form = (await step(element!.ref!, 'next')).element!
+  expect(form.selector).toBe('#f')
+  expect((await step(form.ref!, 'child')).element!.selector).toBe('#pw')
+  expect((await step(form.ref!, 'previous')).element!.selector).toBe('#buy')
+  // body는 고르지 않는다.
+  expect((await step(form.ref!, 'parent')).element).toBeNull()
+})
+
 test('거듭 골라도 고르는 동안의 강조 색이 그림에 남지 않는다', async () => {
   for (let i = 0; i < 8; i++) {
     const got = pick()

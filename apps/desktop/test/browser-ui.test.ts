@@ -94,6 +94,26 @@ test('창 크기를 바꾸면 페이지도 따라간다', async () => {
   })
 })
 
+test('채널 보기에서는 대화방을 덮지 않고, 탭을 고르면 페이지가 그 자리에 놓인다', async () => {
+  await win.getByRole('button', { name: 'Channel view', exact: true }).click()
+  await win.locator('.ch-mode').waitFor()
+  // 대화방부터 열린다. 페이지는 창 위에 따로 그려지므로 치워야 한다.
+  await expect.poll(placed).toEqual([])
+  await command(/New Browser Tab|새 브라우저 탭/)
+  await address().waitFor()
+  await win.locator('[data-tab]').last().locator('.tab-close').click()
+  await win.locator('[data-tab]').first().click()
+  await vi.waitFor(async () => expect(await placed()).toEqual([{ title: 'hello', ...(await area()) }]), {
+    timeout: 10_000,
+  })
+  await shot('channels-browser')
+  await win.getByRole('button', { name: 'Classic view', exact: true }).last().click()
+  await expect.poll(() => win.locator('.ch-mode').count()).toBe(0)
+  await vi.waitFor(async () => expect(await placed()).toEqual([{ title: 'hello', ...(await area()) }]), {
+    timeout: 10_000,
+  })
+})
+
 test('+ 메뉴를 열면 정지 화면으로 바뀌고 닫으면 돌아온다', async () => {
   await win.locator('button[aria-expanded]').first().click()
   await win.locator('[role=menu]').waitFor()
