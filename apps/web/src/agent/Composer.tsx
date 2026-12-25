@@ -26,6 +26,12 @@ import { ComposerActions } from './ComposerActions.js'
 import { useDictation, type VoiceSource } from '../voice/use-dictation.js'
 import { addFiles, Attachments, filesOf } from './Attachments.js'
 
+function pickerHint(p: ComposerProps) {
+  const commands = p.commands || p.builtins?.length
+  if (p.people?.length) return commands ? 'agent.fullPlaceholder' : 'agent.skillPlaceholder'
+  return commands ? 'agent.fileCommandPlaceholder' : 'agent.fileSkillPlaceholder'
+}
+
 export function appendQuote(draft: string, quote: string) {
   const current = draft.trimEnd()
   return current ? current + '\n\n' + quote : quote
@@ -409,7 +415,7 @@ export function Composer(p: ComposerProps) {
               (dragging
                 ? t('attach.drop')
                 : p.files && (p.commands || (p.skills && (p.agent === 'claude' || p.agent === 'codex')))
-                  ? t(p.commands || p.builtins?.length ? 'agent.fullPlaceholder' : 'agent.skillPlaceholder')
+                  ? t(pickerHint(p))
                   : t('agent.placeholder', { agent: p.agentName }))
             }
             onCopy={copySelection}

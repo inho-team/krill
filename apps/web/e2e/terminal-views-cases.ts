@@ -355,6 +355,7 @@ export function registerTerminalViewsTests() {
     const chat = page.getByRole('button', { name: 'Switch to chat' })
     await chat.click()
     const box = page.locator('.terminal-compose textarea')
+    await expect(box).toHaveAttribute('placeholder', /^Ask anything, @ to mention files, \/ for (skills|commands)$/)
     await expect(page.getByRole('log')).toContainText('서울(본사)')
     const messages = page.locator('[data-item="user"]')
     const before = await messages.count()

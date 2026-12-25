@@ -886,6 +886,8 @@ export const ko: Record<MessageKey, string> = {
   'agent.toTop': '이 메시지를 맨 위로 이동',
   'agent.skillPlaceholder': '무엇이든 물어보세요. @로 팀·에이전트·파일을, /로 스킬을 찾을 수 있습니다.',
   'agent.fullPlaceholder': '무엇이든 물어보세요. @로 팀·에이전트·파일을, /로 명령을 찾을 수 있습니다.',
+  'agent.fileSkillPlaceholder': '무엇이든 물어보세요. @로 파일을, /로 스킬을 찾을 수 있습니다.',
+  'agent.fileCommandPlaceholder': '무엇이든 물어보세요. @로 파일을, /로 명령을 찾을 수 있습니다.',
   'agent.placeholder': '{agent}에게 물어보세요',
   'agent.send': '보내기',
   'agent.stop': '{agent} 정지',

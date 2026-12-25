@@ -887,6 +887,8 @@ export const en = {
   'agent.toTop': 'Scroll this message to top',
   'agent.skillPlaceholder': 'Ask anything, @ for teams, agents and files, / for skills',
   'agent.fullPlaceholder': 'Ask anything, @ for teams, agents and files, / for commands',
+  'agent.fileSkillPlaceholder': 'Ask anything, @ to mention files, / for skills',
+  'agent.fileCommandPlaceholder': 'Ask anything, @ to mention files, / for commands',
   'agent.placeholder': 'Ask {agent} anything',
   'agent.send': 'Send',
   'agent.stop': 'Stop {agent}',
