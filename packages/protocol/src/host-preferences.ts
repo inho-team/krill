@@ -2,7 +2,6 @@ import { WorkspacePath } from './project-preferences.js'
 import * as z from 'zod'
 
 // 기기가 보내는 값만 표시한다. 없는 필드를 클라이언트 기본값으로 채우지 않는다.
-const provider = z.enum(['github', 'gitlab', 'linear', 'jira'])
 const flag = z.boolean()
 export const ShellVariableName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/)
 export const HostPreferences = z
@@ -26,23 +25,12 @@ export const HostPreferences = z
     claudeArtifacts: flag,
     inheritShell: flag,
     shellNames: z.array(ShellVariableName).refine((names) => new Set(names).size === names.length),
-    showCiResults: flag,
     botFollowUps: z.enum(['queue', 'steer']),
     nestedWorkspaces: flag,
     refreshBase: flag,
     branchPrefix: z.enum(['git-username', 'none', 'custom']),
-    compactCards: flag,
-    cardDetails: flag,
-    newCards: flag,
-    cardsV2: flag,
     reviewBots: z.array(z.string().min(1).max(255)).max(500),
     refreshReviews: z.enum(['default', 'reduced', 'minimal', 'off']),
-    defaultTasks: provider,
-    visibleProviders: z
-      .array(provider)
-      .min(1)
-      .max(4)
-      .refine((v) => new Set(v).size === v.length),
     externalTrees: z.enum(['hide', 'show']),
     resumeChats: flag,
     deleteChats: flag,
@@ -53,7 +41,6 @@ export const HostPreferences = z
     minimaxGroup: z.string(),
     minimaxRegion: z.enum(['overseas', 'cn']),
     zcodeSite: z.enum(['zai', 'bigmodel']),
-    taskView: z.enum(['issues', 'my-issues', 'prs', 'my-prs', 'review', 'all']),
     antigravityUpdates: flag,
     notifications: flag,
     workComplete: flag,

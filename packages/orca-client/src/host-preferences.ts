@@ -34,18 +34,12 @@ const fields = {
   claudeArtifacts: ['nativeChatClaudeArtifactTool', 'host'],
   inheritShell: ['nativeChatInheritShellEnvironment', 'host'],
   shellNames: ['nativeChatShellEnvironmentVariables', 'host'],
-  showCiResults: ['nativeChatCiResultLines', 'direct'],
   botFollowUps: ['botFollowUps', 'direct'],
   nestedWorkspaces: ['nestWorkspaces', 'host'],
   refreshBase: ['refreshLocalBaseRefOnWorktreeCreate', 'host'],
   branchPrefix: ['branchPrefix', 'host'],
-  compactCards: ['compactWorktreeCards', 'direct'],
-  cardDetails: ['worktreeCardDetailsRow', 'direct'],
-  newCards: ['experimentalNewWorktreeCardStyle', 'direct'],
-  cardsV2: ['experimentalWorktreeCardV2', 'direct'],
   reviewBots: ['prBotAuthorOverrides', 'direct'],
   refreshReviews: ['prAutoRefresh', 'direct'],
-  visibleProviders: ['visibleTaskProviders', 'direct'],
   externalTrees: ['worktreeVisibilityDefaults.external', 'direct'],
   resumeChats: ['nativeChatResumeWorkOnRestart', 'direct'],
   deleteChats: ['deleteOrcaChatsWithWorkspace', 'host'],
@@ -56,8 +50,6 @@ const fields = {
   minimaxGroup: ['minimaxGroupId', 'direct'],
   minimaxRegion: ['minimaxEndpoint', 'direct'],
   zcodeSite: ['zcodePlanSite', 'direct'],
-  defaultTasks: ['defaultTaskSource', 'direct'],
-  taskView: ['defaultTaskViewPreset', 'direct'],
   antigravityUpdates: ['antigravityServerAutoUpdateEnabled', 'host'],
   darkPalette: ['terminalThemeDark', 'host'],
   lightPalette: ['terminalThemeLight', 'host'],
@@ -145,23 +137,8 @@ export function hostUpdate(state: HostPreferenceState, change: HostPreferenceCha
   if ((key === 'darkPalette' || key === 'lightPalette') && !terminalPaletteNames.some((name) => name === value))
     throw new Error('기본 제공 터미널 테마를 선택하세요.')
   if (key === 'externalTrees') return { worktreeVisibilityDefaults: { external: value } }
-  validateHostValue(state, patch, key)
-  return scope === 'notification' ? { hostNotifications: { [name]: value } } : { [name]: value }
-}
-function validateHostValue(state: HostPreferenceState, patch: HostPreferenceChange, key: HostPreference) {
-  if (
-    patch.visibleProviders &&
-    state.values.defaultTasks &&
-    !patch.visibleProviders.includes(state.values.defaultTasks)
-  )
-    throw new Error('기본 작업 제공자는 숨길 수 없습니다.')
-  if (
-    patch.defaultTasks &&
-    state.values.visibleProviders &&
-    !state.values.visibleProviders.includes(patch.defaultTasks)
-  )
-    throw new Error('표시 중인 작업 제공자만 선택할 수 있습니다.')
   validateTextValue(state, patch, key)
+  return scope === 'notification' ? { hostNotifications: { [name]: value } } : { [name]: value }
 }
 function validateTextValue(state: HostPreferenceState, patch: HostPreferenceChange, key: HostPreference) {
   const value = patch[key]
