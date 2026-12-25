@@ -19,25 +19,31 @@ let P = 0
 let Q = 0
 const long = '환불은 승인한 날부터 영업일로 사흘 안에 끝난다. '.repeat(12)
 
-const answers: Record<string, (res: http.ServerResponse) => void> = {
-  '/ok': (res) => res.end('OK'),
-  '/big': (res) => res.end(Buffer.alloc(PAGE_MAX + 1, 'a')),
-  '/bomb': (res) => res.writeHead(200, { 'content-encoding': 'gzip' }).end(gzipSync(Buffer.alloc(PAGE_MAX + 1))),
-  '/br': (res) => res.writeHead(200, { 'content-encoding': 'br' }).end(brotliCompressSync('압축한 글')),
-  '/bad-gzip': (res) => res.writeHead(200, { 'content-encoding': 'gzip' }).end('압축이 아니다'),
-  '/slow': () => {},
-  '/drip': (res) => void res.write('a'),
-  '/gone': (res) => res.writeHead(404).end('없다'),
-  '/image': (res) => res.writeHead(200, { 'content-type': 'image/png' }).end('x'),
-  '/euckr': (res) =>
-    res
-      .writeHead(200, { 'content-type': 'text/html; charset=euc-kr' })
-      .end(Buffer.concat([Buffer.from('<html><body><p>'), Buffer.from([0xc8, 0xaf, 0xba, 0xd2]), Buffer.from('</p>')])),
-  '/article': (res) =>
-    res
-      .writeHead(200, { 'content-type': 'text/html' })
-      .end(`<html><head><title>환불 안내</title></head><body><article><p>${long}</p><a href="next">다음</a></article>`),
-}
+const answers = new Map<string, (res: http.ServerResponse) => void>(
+  Object.entries({
+    '/ok': (res) => res.end('OK'),
+    '/big': (res) => res.end(Buffer.alloc(PAGE_MAX + 1, 'a')),
+    '/bomb': (res) => res.writeHead(200, { 'content-encoding': 'gzip' }).end(gzipSync(Buffer.alloc(PAGE_MAX + 1))),
+    '/br': (res) => res.writeHead(200, { 'content-encoding': 'br' }).end(brotliCompressSync('압축한 글')),
+    '/bad-gzip': (res) => res.writeHead(200, { 'content-encoding': 'gzip' }).end('압축이 아니다'),
+    '/slow': () => {},
+    '/drip': (res) => void res.write('a'),
+    '/gone': (res) => res.writeHead(404).end('없다'),
+    '/image': (res) => res.writeHead(200, { 'content-type': 'image/png' }).end('x'),
+    '/euckr': (res) =>
+      res
+        .writeHead(200, { 'content-type': 'text/html; charset=euc-kr' })
+        .end(
+          Buffer.concat([Buffer.from('<html><body><p>'), Buffer.from([0xc8, 0xaf, 0xba, 0xd2]), Buffer.from('</p>')]),
+        ),
+    '/article': (res) =>
+      res
+        .writeHead(200, { 'content-type': 'text/html' })
+        .end(
+          `<html><head><title>환불 안내</title></head><body><article><p>${long}</p><a href="next">다음</a></article>`,
+        ),
+  }),
+)
 
 const listen = (server: http.Server, host: string) =>
   new Promise<number>((done) => server.listen(0, host, () => done((server.address() as AddressInfo).port)))
@@ -60,7 +66,9 @@ beforeAll(async () => {
     const next = to[req.url!]
     if (next) return res.writeHead(302, { location: next }).end()
     res.setHeader('content-type', 'text/plain')
-    return answers[req.url!]!(res)
+    const answer = answers.get(req.url!)
+    if (typeof answer !== 'function') return res.writeHead(404).end()
+    return answer(res)
   })
   Q = await listen(open, '::1')
 })
