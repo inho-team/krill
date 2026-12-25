@@ -1,0 +1,71 @@
+import type {
+  KnowledgeAnswer,
+  KnowledgeAsk,
+  KnowledgeHit,
+  KnowledgeLink,
+  KnowledgeSearch,
+  KnowledgeSnapshot,
+  KnowledgeSource,
+  KnowledgeSourceAdd,
+  KnowledgeSourceAdded,
+  KnowledgeText,
+  KnowledgeTopic,
+  KnowledgeTopicCreate,
+  KnowledgeTopicPatch,
+} from '@pitter/protocol'
+import { UNLOCK_HEADER } from '@pitter/protocol'
+import { call, RequestFailed, type Credentials, type Fetch } from './api'
+
+/** 긴 글을 올리거나 큰 색인에서 찾을 때. */
+const SLOW_MS = 60_000
+
+/**
+ * 지식. 바뀌었다는 알림(knowledge.changed)에는 내용이 없어 화면이 다시 읽는다.
+ * token을 받는 요청은 관리 잠금을 푼 표가 있어야 한다. 잠겨 있으면 code가 locked인 RequestFailed를 던진다.
+ */
+export function knowledge(doFetch: Fetch, c: Credentials) {
+  const send = async <T>(path: string, key: string, init: Parameters<typeof call>[3] = {}): Promise<T> => {
+    const v = await call(doFetch, c.origin, `/api/v1/knowledge${path}`, { token: c.token, ...init })
+    if (typeof v !== 'object' || v === null || !(key in v)) throw new RequestFailed('refused')
+    return v as T
+  }
+  const topicAt = (topic: string) => `/topics/${encodeURIComponent(topic)}`
+  const sourceAt = (topic: string, id: string) => `${topicAt(topic)}/sources/${encodeURIComponent(id)}`
+  const unlocked = (token: string) => ({ headers: { [UNLOCK_HEADER]: token } })
+  return {
+    snapshot: () => send<KnowledgeSnapshot>('', 'topics'),
+    createTopic: async (body: KnowledgeTopicCreate) =>
+      (await send<{ topic: KnowledgeTopic }>('/topics', 'topic', { method: 'POST', body })).topic,
+    updateTopic: async (token: string, topic: string, body: KnowledgeTopicPatch) =>
+      (await send<{ topic: KnowledgeTopic }>(topicAt(topic), 'topic', { method: 'PATCH', body, ...unlocked(token) }))
+        .topic,
+    removeTopic: async (token: string, topic: string) =>
+      void (await send(topicAt(topic), 'ok', { method: 'DELETE', ...unlocked(token) })),
+    /** 새 판만 준다. 답이 가리키는 앞 판은 source로 읽는다. */
+    sources: async (topic: string) =>
+      (await send<{ sources: KnowledgeSource[] }>(`${topicAt(topic)}/sources`, 'sources')).sources,
+    source: async (topic: string, id: string) =>
+      (await send<{ source: KnowledgeSource }>(sourceAt(topic, id), 'source')).source,
+    add: (topic: string, body: KnowledgeSourceAdd) =>
+      send<KnowledgeSourceAdded>(`${topicAt(topic)}/sources`, 'source', { method: 'POST', body, timeoutMs: SLOW_MS }),
+    setAi: async (token: string, topic: string, id: string, ai: boolean) =>
+      void (await send(sourceAt(topic, id), 'source', { method: 'PATCH', body: { ai }, ...unlocked(token) })),
+    remove: async (token: string, topic: string, id: string) =>
+      void (await send(sourceAt(topic, id), 'ok', { method: 'DELETE', ...unlocked(token) })),
+    text: (topic: string, id: string, start: number, end: number) =>
+      send<KnowledgeText>(`${sourceAt(topic, id)}/text?start=${start}&end=${end}`, 'text', { timeoutMs: SLOW_MS }),
+    /** 원본 파일을 받을 주소. 잠시 뒤 만료된다. */
+    link: async (topic: string, id: string) =>
+      `${c.origin}${(await send<KnowledgeLink>(`${sourceAt(topic, id)}/link`, 'url', { method: 'POST' })).url}`,
+    search: async (body: KnowledgeSearch) =>
+      (await send<{ hits: KnowledgeHit[] }>('/search', 'hits', { method: 'POST', body, timeoutMs: SLOW_MS })).hits,
+    ask: async (body: KnowledgeAsk) =>
+      (await send<{ answer: KnowledgeAnswer }>('/ask', 'answer', { method: 'POST', body })).answer,
+    answers: async (topic: string) =>
+      (await send<{ answers: KnowledgeAnswer[] }>(`${topicAt(topic)}/answers`, 'answers')).answers,
+    cancel: async (id: string) =>
+      void (await send(`/answers/${encodeURIComponent(id)}/cancel`, 'answer', { method: 'POST' })),
+    reindex: async () => void (await send('/reindex', 'ok', { method: 'POST', timeoutMs: SLOW_MS })),
+  }
+}
+export type Knowledge = ReturnType<typeof knowledge>

@@ -18,7 +18,20 @@ const confirm = (size: number) =>
     ]),
   )
 
-/** 파일을 폰에 내려받아 다른 앱으로 넘긴다. 앞서 내려받은 파일은 지운다. */
+/** 폰에 내려받아 다른 앱으로 넘긴다. 앞서 내려받은 파일은 지운다. 넘기지 못했으면 까닭을 준다. */
+export async function shareDownload(uri: string, name: string, headers?: Record<string, string>): Promise<string> {
+  if (!(await Sharing.isAvailableAsync())) return t('file.shareNone')
+  const dir = new Directory(Paths.cache, 'shared')
+  if (dir.exists) dir.delete()
+  dir.create()
+  const to = new File(dir, name)
+  const saved = await File.downloadFileAsync(uri, to, headers ? { headers } : {}).catch(() => undefined)
+  if (!saved) return t('file.shareFailed', { detail: '' }).trim()
+  await Sharing.shareAsync(saved.uri)
+  return ''
+}
+
+/** 워크트리의 파일을 다른 앱으로 넘긴다. */
 export function useShare(source: Files | undefined, path: string) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
@@ -30,13 +43,8 @@ export function useShare(source: Files | undefined, path: string) {
       if (!(await Sharing.isAvailableAsync())) return setProblem(t('file.shareNone'))
       const size = await source.size(path)
       if (size > ASK_BYTES && !(await confirm(size))) return
-      const dir = new Directory(Paths.cache, 'shared')
-      if (dir.exists) dir.delete()
-      dir.create()
       const { uri, headers } = source.raw(path)
-      const saved = await File.downloadFileAsync(uri, new File(dir, nameOf(path)), { headers }).catch(() => undefined)
-      if (!saved) return setProblem(t('file.shareFailed', { detail: '' }).trim())
-      await Sharing.shareAsync(saved.uri)
+      setProblem(await shareDownload(uri, nameOf(path), headers))
     } catch (e) {
       setProblem(fileProblem(e))
     } finally {
