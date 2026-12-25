@@ -26,6 +26,7 @@ import {
 import { call, CliError, OutcomeUnknown } from './client.js'
 import { print, query } from './lookup.js'
 import { here } from './here.js'
+import { reporting, type Report } from './program-status.js'
 import type { Io } from './run.js'
 
 const Sent = z.object({ sent: CliSent })
@@ -114,11 +115,9 @@ export async function start(argv: string[], io: Io): Promise<0> {
       : { member: required('member', values.member) }
   const worktreeId = required('worktree', values.worktree)
   const input = { ...(await message(values, io)), ...who, worktreeId }
-  const r = await post(io, '/sessions', Sent, input, {
-    timeoutMs: START_MS,
-    again: values.retry !== undefined,
-    check: CHECK,
-  })
+  const r = await reporting(io, values.json, () =>
+    post(io, '/sessions', Sent, input, { timeoutMs: START_MS, again: values.retry !== undefined, check: CHECK }),
+  )
   print(io, values.json, r, () => `시작함: 새 채팅에 첫 글을 전달했다.\n${receipt(r.sent)}`)
   return 0
 }
@@ -167,23 +166,35 @@ function verdict(w: CliWait): string {
   }
 }
 
+const answered = (w: CliWait) => w.status === 'done' && w.outcome === 'success'
+
+/** 터미널에 알릴 마지막 상태. 시간이 지난 것은 실패가 아니라서 지우기만 한다. */
+function ended(w: CliWait): Parameters<Report>[0] {
+  if (w.status !== 'timed_out') return { state: answered(w) ? 'done' : 'error' }
+  if (!w.blockedOn) return { state: 'clear' }
+  return { state: 'blocked', ...(w.blockedOn === 'person' ? {} : { kind: w.blockedOn }) }
+}
+
 /** 답했을 때만 0. */
 export async function wait(argv: string[], io: Io): Promise<0 | 1> {
   const { values, positionals } = args(argv, { timeout: text, host: text, json }, 1)
   const id = requestId(positionals[0]!)
   const deadline = io.now() + integer('timeout', values.timeout, WAIT_DEFAULT_S, WAIT_MAX_S) * 1000
   const host = filled('host', values.host)
-  let left = deadline - io.now()
-  for (;;) {
-    const ms = Math.min(Math.ceil(left), CLI_WAIT_SLICE_MS)
-    const path = `/requests/${id}/wait${query({ timeoutMs: String(ms), host })}`
-    const r = await call(io, 'GET', path, Wait, undefined, ms + WAIT_MARGIN_MS)
-    left = deadline - io.now()
-    // 1초도 안 남았으면 그만둔다. 너무 짧게 물으면 orca가 상태를 읽기 전에 끝나 결과를 모른다고 답한다.
-    if (r.wait.status === 'timed_out' && !r.wait.blockedOn && left >= 1000) continue
-    print(io, values.json, r, () => verdict(r.wait))
-    return r.wait.status === 'done' && r.wait.outcome === 'success' ? 0 : 1
+  const poll = async () => {
+    let left = deadline - io.now()
+    for (;;) {
+      const ms = Math.min(Math.ceil(left), CLI_WAIT_SLICE_MS)
+      const path = `/requests/${id}/wait${query({ timeoutMs: String(ms), host })}`
+      const r = await call(io, 'GET', path, Wait, undefined, ms + WAIT_MARGIN_MS)
+      left = deadline - io.now()
+      // 1초도 안 남았으면 그만둔다. 너무 짧게 물으면 orca가 상태를 읽기 전에 끝나 결과를 모른다고 답한다.
+      if (r.wait.status !== 'timed_out' || r.wait.blockedOn || left < 1000) return r
+    }
   }
+  const r = await reporting(io, values.json, poll, (r) => ended(r.wait))
+  print(io, values.json, r, () => verdict(r.wait))
+  return answered(r.wait) ? 0 : 1
 }
 
 const block = (title: string, e: { text: string; shortened: boolean }) =>

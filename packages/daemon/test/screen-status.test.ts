@@ -1,6 +1,6 @@
+import type { AgentState } from '@pitter/protocol'
 import { expect, test } from 'vitest'
 import { STATUS_REPLY } from '../src/program-status.js'
-import type { AgentState } from '../src/protocol.js'
 import { Screen } from '../src/screen.js'
 import type { LogRecord } from '../src/session-log.js'
 

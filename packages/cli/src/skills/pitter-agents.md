@@ -93,6 +93,8 @@ Only `끝남: 상대가 답했다.` exits with 0. This means that the turn ended
 - `끝남: 상대의 차례가 실패했다` or `취소됐다`, and `거부됨`: there is no answer. Read the session, then tell the user.
 - `알 수 없음`: Pitter cannot tell whether the turn ended. Read the session to find out.
 
+In a terminal that a person watches, the commands that take long also report their state (working, waiting for a person, done or failed) to that terminal with OSC 7501. Piped output and `--json` never contain it, so you do not need to filter anything.
+
 ## If you do not know whether it was sent
 
 When the error says `보냈는지 알 수 없다`, run the same command again with the `--retry` option and the request ID it printed. Orca then delivers the message at most once. Keep the message file unchanged. Without `--retry`, the message could arrive twice. If the retry itself fails, you still do not know whether the first message arrived, so do not send it as a new message.

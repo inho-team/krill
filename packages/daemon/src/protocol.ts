@@ -1,3 +1,4 @@
+import { AgentState } from '@pitter/protocol'
 import * as z from 'zod'
 
 /** 데몬이 여는 로컬 포트. `tailscale serve`가 테일넷에 같은 포트로 내보낸다. */
@@ -11,19 +12,6 @@ export function buildOf(data: Uint8Array): number | undefined {
   return found ? Number(found[1]) : undefined
 }
 export const CLOSE = { revoked: 4401, restarting: 1012 } as const
-
-export const STATES = ['idle', 'working', 'done', 'blocked', 'error'] as const
-
-/** 터미널에서 도는 에이전트가 스스로 알린 상태. */
-export const AgentState = z.object({
-  state: z.enum(STATES),
-  app: z.string().optional(),
-  title: z.string().optional(),
-  msg: z.string().optional(),
-  /** 이 상태가 된 때(데몬 시각, ms). 글만 바뀌면 그대로다. */
-  at: z.number(),
-})
-export type AgentState = z.infer<typeof AgentState>
 
 export const Session = z.object({
   id: z.string(),

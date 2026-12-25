@@ -27,6 +27,7 @@ import {
   WAIT_MARGIN_MS,
   WAIT_MAX_S,
 } from './messages.js'
+import { reporting, type Report } from './program-status.js'
 import type { Io } from './run.js'
 
 const Started = z.object({ started: CliTaskStarted })
@@ -142,12 +143,14 @@ async function start(argv: string[], io: Io): Promise<0> {
       ? {}
       : { fresh: { name, ...(from === undefined ? {} : { from }), ...(base === undefined ? {} : { base }) } }),
   }
-  const r = await post(io, '/tasks', Started, input, {
-    timeoutMs: name === undefined ? START_MS : FRESH_MS,
-    again: values.retry !== undefined,
-    check: 'pitter task list --all 로',
-    told: true,
-  })
+  const r = await reporting(io, values.json, () =>
+    post(io, '/tasks', Started, input, {
+      timeoutMs: name === undefined ? START_MS : FRESH_MS,
+      again: values.retry !== undefined,
+      check: 'pitter task list --all 로',
+      told: true,
+    }),
+  )
   print(io, values.json, r, () => startedText(r.started))
   return 0
 }
@@ -192,20 +195,35 @@ async function show(argv: string[], io: Io): Promise<0> {
   return 0
 }
 
+/** 터미널에 알릴 상태. 무엇을 기다리는지는 서버가 구분하지 않는다. */
+const waitingNow = (t: CliTask): Parameters<Report>[0] | undefined =>
+  t.now === 'attention' ? { state: 'blocked' } : undefined
+
+/** 터미널에 알릴 마지막 상태. 시간이 지난 것은 실패가 아니라서 지우기만 한다. */
+function ended({ task: t, timedOut }: z.infer<typeof Waited>): Parameters<Report>[0] {
+  if (timedOut) return waitingNow(t) ?? { state: 'clear' }
+  if (t.state === 'question') return { state: 'blocked', kind: 'question' }
+  return { state: t.state === 'done' ? 'done' : 'error' }
+}
+
 /** 끝냈다고 했을 때만 0. */
 async function wait(argv: string[], io: Io): Promise<0 | 1> {
   const { values, positionals } = args(argv, { timeout: text, json }, 1)
   const path = taskPath(positionals[0]!, '/wait')
   let left = integer('timeout', values.timeout, WAIT_DEFAULT_S, WAIT_MAX_S) * 1000
   const deadline = io.now() + left
-  for (;;) {
-    const timeoutMs = Math.min(Math.ceil(left), CLI_WAIT_SLICE_MS)
-    const r = await call(io, 'POST', path, Waited, { ...me(io), timeoutMs }, timeoutMs + WAIT_MARGIN_MS)
-    left = deadline - io.now()
-    if (r.timedOut && left >= 1000) continue
-    print(io, values.json, r, () => (r.timedOut ? late(r.task) : detail(r.task)))
-    return !r.timedOut && r.task.state === 'done' ? 0 : 1
+  const poll = async (report: Report) => {
+    for (;;) {
+      const timeoutMs = Math.min(Math.ceil(left), CLI_WAIT_SLICE_MS)
+      const r = await call(io, 'POST', path, Waited, { ...me(io), timeoutMs }, timeoutMs + WAIT_MARGIN_MS)
+      left = deadline - io.now()
+      if (!r.timedOut || left < 1000) return r
+      report(waitingNow(r.task) ?? { state: 'working' })
+    }
   }
+  const r = await reporting(io, values.json, poll, ended)
+  print(io, values.json, r, () => (r.timedOut ? late(r.task) : detail(r.task)))
+  return !r.timedOut && r.task.state === 'done' ? 0 : 1
 }
 
 const late = (t: CliTask) =>
@@ -306,12 +324,14 @@ async function retry(argv: string[], io: Io): Promise<0> {
     ...(effort === undefined ? {} : { effort }),
     from: { ...(session ? { me: session } : {}), here: await here(io.cwd) },
   }
-  const r = await post(io, path, Started, input, {
-    timeoutMs: START_MS,
-    again: values.retry !== undefined,
-    check: 'pitter task list --all 로',
-    told: true,
-  })
+  const r = await reporting(io, values.json, () =>
+    post(io, path, Started, input, {
+      timeoutMs: START_MS,
+      again: values.retry !== undefined,
+      check: 'pitter task list --all 로',
+      told: true,
+    }),
+  )
   print(io, values.json, r, () => `다시 ${startedText(r.started)}앞 작업: ${positionals[0]!}\n`)
   return 0
 }
