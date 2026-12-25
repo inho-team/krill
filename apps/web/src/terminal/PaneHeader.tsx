@@ -11,6 +11,7 @@ type Props = {
   agent?: string | undefined
   selected: boolean
   editing: boolean
+  movable: boolean
   canEdit: boolean
   edit(): void
   finish(title?: string, focus?: boolean): void
@@ -61,7 +62,7 @@ function TitleInput({ initial, finish }: { initial: string; finish: Props['finis
   )
 }
 
-export function PaneHeader({ store, pane, agent, selected, editing, canEdit, edit, finish, context }: Props) {
+export function PaneHeader({ store, pane, agent, selected, editing, movable, canEdit, edit, finish, context }: Props) {
   const { t } = useI18n()
   const summary = usePitter(store, (s) => s.agents[pane.hostId]?.find((a) => a.terminalId === pane.terminalId))
   const folder = usePitter(store, (s) => {
@@ -92,6 +93,7 @@ export function PaneHeader({ store, pane, agent, selected, editing, canEdit, edi
             {summary && !attention && <i data-state={summary.status} />}
             {engine ? <EngineMark agent={engine} size={12} /> : <SquareTerminal size={12} aria-hidden />}
           </div>
+          {movable && <div className="pane-grip" aria-hidden />}
           <div className="pane-labels">
             <button
               className="pane-name"

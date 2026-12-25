@@ -99,3 +99,28 @@ export function equalizeLayout(tree: Layout): Layout {
   }
   return visit(tree).layout
 }
+
+export type DropEdge = 'top' | 'bottom' | 'left' | 'right'
+
+// 길쭉한 칸에서도 네 방향을 고르게 고를 수 있도록 칸의 폭과 높이로 나눈 거리를 비교한다.
+export function nearestEdge(x: number, y: number): DropEdge {
+  const vertical = Math.min(y, 1 - y)
+  if (vertical <= Math.min(x, 1 - x)) return y <= 0.5 ? 'top' : 'bottom'
+  return x <= 0.5 ? 'left' : 'right'
+}
+
+/** 원래 자리에 놓으면 사용자가 조정한 비율을 그대로 둔다. */
+export function movePane(tree: Layout, source: string, target: string, edge: DropEdge): Layout {
+  if (source === target) return tree
+  const direction = edge === 'left' || edge === 'right' ? 'right' : 'down'
+  const before = edge === 'left' || edge === 'top'
+  const first = before ? source : target
+  const second = before ? target : source
+  const { panes, dividers } = locate(tree)
+  if (!panes.has(source) || !panes.has(target)) return tree
+  if (dividers.some(({ node }) => node.direction === direction && node.first === first && node.second === second))
+    return tree
+  panes.delete(source)
+  const rest = restoreLayout(tree, [...panes.keys()])
+  return rest ? replaceNode(rest, target, { first, second, direction, ratio: 0.5 }) : tree
+}

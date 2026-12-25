@@ -1,3 +1,4 @@
+import { usePaneDrag } from './use-pane-drag.js'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { shownPane, type Pane, type TerminalTab } from '../api/store.js'
 import { layoutOf, locate, replaceNode, type Divider, type Direction, type Layout } from './pane-layout.js'
@@ -61,8 +62,7 @@ export function SplitView({ tab, onResize, onSelect, onSplit, onZoom, onSwitch, 
     shownPane(tab)
   const layout = layoutOf(tab)
   const { panes, dividers } = locate(layout)
-  const resize = (d: Divider, ratio: number) => {
-    const tree = replaceNode(layout, d.node, { ...d.node, ratio })
+  const apply = (tree: Layout) => {
     const positions = locate(tree).panes
     onResize(
       tab.panes.map((p) => {
@@ -72,6 +72,8 @@ export function SplitView({ tab, onResize, onSelect, onSplit, onZoom, onSwitch, 
       tree,
     )
   }
+  const { preview, begin } = usePaneDrag(tab, layout, apply)
+  const resize = (d: Divider, ratio: number) => apply(replaceNode(layout, d.node, { ...d.node, ratio }))
   const startDrag = (d: Divider) => {
     cancel.current?.()
     const horizontal = d.node.direction === 'right'
@@ -107,6 +109,8 @@ export function SplitView({ tab, onResize, onSelect, onSplit, onZoom, onSwitch, 
         return (
           <div
             data-pane
+            data-drag-source={preview?.source === pane.terminalId || undefined}
+            onPointerDownCapture={(e) => begin(e, pane.terminalId)}
             key={pane.terminalId}
             data-selected={active}
             onKeyDownCapture={(e) => {
@@ -154,6 +158,9 @@ export function SplitView({ tab, onResize, onSelect, onSplit, onZoom, onSwitch, 
             }}
           >
             {renderPane(pane, active)}
+            {preview?.target?.id === pane.terminalId && (
+              <div aria-hidden className="pane-drop" data-edge={preview.target.edge} />
+            )}
             {onSplit && <SplitButton split={(direction) => onSplit(pane, direction)} />}
           </div>
         )
