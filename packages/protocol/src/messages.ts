@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { agentClientMessages, type AgentServerMessage } from './agent.js'
 import type { BrowserServerMessage } from './browser.js'
 import type { ComputerServerMessage } from './computer.js'
+import type { ConnectionServerMessage } from './connection.js'
 import type { KnowledgeServerMessage } from './knowledge.js'
 import type { RemoteServerMessage } from './remote.js'
 import type { NoteServerMessage } from './review.js'
@@ -31,4 +32,5 @@ export type ServerMessage =
   | WorkflowServerMessage
   | VideoServerMessage
   | KnowledgeServerMessage
+  | ConnectionServerMessage
   | SceneServerMessage

@@ -18,6 +18,7 @@ import { type PhoneFit } from '../terminals/phone-fit.js'
 import type { OrcaDeps } from '../orca/orca-deps.js'
 import type { TerminalRelay } from '../terminals/terminal-relay.js'
 import { type DaemonLinks } from '../hosts/daemon-links.js'
+import type { SshTerminals } from '../connections/ssh-terminals.js'
 import type { Terminals } from '../terminals/terminals.js'
 import type { VideoService } from '../video/video.js'
 import type { KnowledgeService } from '../knowledge/knowledge.js'
@@ -29,6 +30,8 @@ export type WsOptions = {
   hosts: HostsService
   relay: TerminalRelay
   terminals: Terminals
+  /** 저장한 서버의 SSH 터미널. */
+  connections?: SshTerminals
   agents: AgentRelay
   watcher: AgentStatusWatcher
   asks: AskWatcher

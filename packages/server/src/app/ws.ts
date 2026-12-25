@@ -29,7 +29,7 @@ import { sameToken, toApiError } from '../shared/http.js'
 import { InputQueue } from '../terminals/input-queue.js'
 import { type FitEvent } from '../terminals/phone-fit.js'
 import type { Viewer } from '../terminals/terminal-relay.js'
-import { isDaemonTerminal } from '../hosts/daemon-links.js'
+import { isPitterTerminal, isSshTerminal } from '../shared/terminal-id.js'
 import { screenSocket } from '../computer/screen-ws.js'
 export type { WsOptions, WsIdentity } from './ws-options.js'
 
@@ -165,6 +165,8 @@ export function createWsHandler(opts: WsOptions) {
     scenes?.on('scenes', onScenes)
     const onKnowledge = (m: KnowledgeServerMessage) => send(m)
     knowledge?.on('knowledge', onKnowledge)
+    const onConnections = () => send({ v: 1, type: 'connections.changed' })
+    opts.connections?.on('changed', onConnections)
     // 구독 해제에 따른 빈 세션 목록보다 기기의 연결 상태를 먼저 보낸다.
     opts.hosts.prependListener('hosts', onHosts)
     opts.hosts.on('tree', onTree)
@@ -218,6 +220,9 @@ export function createWsHandler(opts: WsOptions) {
     })
 
     const handle = async (m: ClientMessage) => {
+      // 폰 크기 알림에 터미널 id가 실려 가므로, id를 안다고 운영 서버에 붙게 두지 않는다.
+      if (device && 'terminalId' in m && m.terminalId && isSshTerminal(m.terminalId))
+        if (!opts.connections?.allows(m.terminalId, who.id)) throw new Error('관리 잠금을 풀고 여는 터미널이다.')
       switch (m.type) {
         case 'terminal.watchChat':
           return watches.start(m)
@@ -229,7 +234,7 @@ export function createWsHandler(opts: WsOptions) {
           const deadline = Date.now() + (action.kind === 'send' && action.files?.length ? 295000 : 55000)
           const key = hostId + '\u0000' + terminalId
           const generation = attachGen.get(key)
-          const conn = isDaemonTerminal(terminalId) ? undefined : opts.hosts.connection(hostId)
+          const conn = isPitterTerminal(terminalId) ? undefined : opts.hosts.connection(hostId)
           const current = () =>
             !!conn && connected() && generation === attachGen.get(key) && opts.hosts.connection(hostId) === conn
           const result = !conn
@@ -258,7 +263,7 @@ export function createWsHandler(opts: WsOptions) {
         }
         case 'terminal.buffer': {
           const { hostId, terminalId, reqId, action } = m
-          if (isDaemonTerminal(terminalId) || !opts.relay.attached(viewer, hostId, terminalId))
+          if (isPitterTerminal(terminalId) || !opts.relay.attached(viewer, hostId, terminalId))
             throw new Error('연결된 Orca 터미널이 아닙니다.')
           const conn = opts.hosts.connection(hostId)
           await opts.deps.changeTerminalBuffer(conn, terminalId, action)
@@ -269,7 +274,7 @@ export function createWsHandler(opts: WsOptions) {
         }
         case 'terminal.setPaneTitle': {
           const { reqId, hostId, terminalId } = m
-          if (isDaemonTerminal(terminalId)) throw new Error('데몬 터미널에는 제목을 지정할 수 없습니다.')
+          if (isPitterTerminal(terminalId)) throw new Error('이 터미널에는 제목을 지정할 수 없습니다.')
           const conn = opts.hosts.connection(hostId)
           const title = await opts.deps.setPaneTitle(conn, terminalId, m.title)
           if (opts.hosts.connection(hostId) !== conn) throw new Error('연결이 바뀌었습니다.')
@@ -288,7 +293,7 @@ export function createWsHandler(opts: WsOptions) {
           const phone = m.phone === true || device
           if (phone) phoneTerms.add(k)
           else phoneTerms.delete(k)
-          const daemon = isDaemonTerminal(m.terminalId)
+          const daemon = isPitterTerminal(m.terminalId)
           if (daemon) {
             // 데몬의 스냅샷은 그때 크기로 온다. 크기를 먼저 맞추고 붙는다.
             if (phone) await opts.phoneFit.attach(viewer, m.hostId, m.terminalId, { cols: m.cols, rows: m.rows })
@@ -372,6 +377,7 @@ export function createWsHandler(opts: WsOptions) {
       video?.off('video', onVideo)
       scenes?.off('scenes', onScenes)
       knowledge?.off('knowledge', onKnowledge)
+      opts.connections?.off('changed', onConnections)
       computer?.off('computer', onComputer)
       opts.hosts.off('hosts', onHosts)
       opts.hosts.off('tree', onTree)

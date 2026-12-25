@@ -14,7 +14,8 @@ const common = {
   platform: 'node',
   target: 'node22',
   sourcemap: true,
-  external: ['electron'],
+  // ssh2가 있으면 쓰는 네이티브 모듈이다. 없어도 붙는다.
+  external: ['electron', 'cpu-features', '*.node'],
   logLevel: 'warning',
 }
 // 묶은 CJS 의존성(ws 등)이 require를 쓰므로 ESM 안에 require를 만들어 둔다.

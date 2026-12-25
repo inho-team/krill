@@ -37,7 +37,11 @@ import { DeviceService } from './devices/devices.js'
 import { createCliRoutes, removeCliConnection, writeCliConnection } from './cli/cli-access.js'
 import { CliDevices } from './cli/cli-devices.js'
 import { CliLookup } from './callers/cli-lookup.js'
-import { DaemonLinks, isDaemonTerminal } from './hosts/daemon-links.js'
+import { DaemonLinks } from './hosts/daemon-links.js'
+import { isPitterTerminal, isSshHost } from './shared/terminal-id.js'
+import { ConnectionsStore, type SecretBox } from './connections/connections-store.js'
+import { mountConnectionRoutes } from './connections/connection-routes.js'
+import { SshTerminals } from './connections/ssh-terminals.js'
 import { mountDaemonRoutes } from './hosts/daemon-routes.js'
 import { CliMessages } from './callers/cli-messages.js'
 import { ChatHalt } from './tasks/chat-halt.js'
@@ -159,6 +163,8 @@ export type PitterServerOptions = {
   browsersHome?: string
   /** 이 앱에 든 Pitter 데몬 파일. 연결한 데몬이 이것과 다르면 업데이트를 권한다. */
   daemonFile?: string
+  /** 연결의 비밀값을 잠그는 키체인. 없으면 비밀값을 저장하지 않는다. */
+  secrets?: SecretBox
   /** 영상 엔진(vengine) 실행 파일. 없으면 영상 기능을 쓸 수 없다고 알린다. */
   videoEngine?: string
   /** 묶은 3D 장면 키트 폴더. 없으면 장면을 열 수 없다고 알린다. */
@@ -223,7 +229,11 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   })
   teams.on('teamWorkflow', (id: string) => workflows.retemplate(id))
   teams.on('teamDeleted', (id: string) => workflows.dropOwner('team', id))
-  const terminals = new Terminals({ deps, hosts, daemons, clientId: PITTER_CLIENT_ID })
+  const connections = new ConnectionsStore(store, opts.secrets)
+  const ssh = new SshTerminals({ store: connections, log })
+  // 화면은 목록과 열린 터미널을 한 알림으로 다시 읽는다.
+  connections.on('changed', () => ssh.emit('changed'))
+  const terminals = new Terminals({ deps, hosts, daemons, ssh, clientId: PITTER_CLIENT_ID })
   const worktrees = new WorktreeService(hosts, deps, terminals, notes, branchRecorder(opts.dataDir))
   const relay = new TerminalRelay({
     deps,
@@ -231,7 +241,8 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     clientId: PITTER_CLIENT_ID,
     openStream: (...args) => terminals.openStream(...args),
     onStreamEnd: (hostId, why) => {
-      if (why.reason !== 'end') hosts.reportFailure(hostId, why.error ?? why.reason ?? 'stream closed')
+      if (why.reason !== 'end' && !isSshHost(hostId))
+        hosts.reportFailure(hostId, why.error ?? why.reason ?? 'stream closed')
     },
   })
   const watcher = new AgentStatusWatcher({
@@ -409,7 +420,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   })
   // 폰 크기로 바뀌거나 돌아올 때, 같은 Pitter 터미널을 보던 화면을 새 크기로 다시 그린다.
   phoneFit.on('fit', ({ hostId, terminalId }: FitEvent) => {
-    if (isDaemonTerminal(terminalId)) void relay.refresh(hostId, terminalId).catch(() => undefined)
+    if (isPitterTerminal(terminalId)) void relay.refresh(hostId, terminalId).catch(() => undefined)
   })
   let port = 0
   const browserRoutes = new BrowserRoutes({
@@ -555,6 +566,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     files,
     relay,
     terminals,
+    connections: ssh,
     agents,
     watcher,
     asks,
@@ -567,6 +579,8 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     alerts: alerter,
     onBell: (hostId: string, terminalId: string) =>
       void alerter.onBell(`${hostId}-${terminalId}`, async () => {
+        const open = ssh.list().find((x) => x.terminalId === terminalId)
+        if (open) return { title: connections.get(open.connectionId).name }
         for (const { worktrees } of await hosts.tree(hostId))
           for (const w of worktrees) {
             const at = w.terminals.find((x) => x.id === terminalId)
@@ -587,6 +601,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   const tailscaleExec = opts.tailscale === undefined ? systemTailscaleExec() : opts.tailscale
   const review = { hosts, notes, agents, deps }
   const external = new ExternalAccess({
+    connections: { store: connections, terminals: ssh },
     botTools,
     channels,
     review,
@@ -624,6 +639,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   mountLogRoutes(app, logs)
   mountReviewRoutes(app, review)
   mountComputerRoutes(app, computer)
+  mountConnectionRoutes(app, connections, ssh)
   mountBrowserRoutes(app, browser, browserAgents, {
     picker: new BrowserPicker(browser, browserAgents),
     ...(opts.browser ? { importer: new BrowserImporter({ browser, home: opts.browsersHome ?? homedir() }) } : {}),
@@ -761,6 +777,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     browserAgents,
     close: async () => {
       channels.close()
+      ssh.close()
       taskWatch.stop()
       video.close()
       await knowledge?.close()

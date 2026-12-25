@@ -1,8 +1,9 @@
 import { OrcaRpcError, type TerminalStreamHandle, type TerminalStreamSink } from '@pitter/orca-client'
-import { isDaemonTerminal, TERMINAL_PREFIX, type DaemonLinks } from '../hosts/daemon-links.js'
+import type { DaemonLinks } from '../hosts/daemon-links.js'
 import type { DaemonConnection, DaemonStreamSink } from '../hosts/daemon-connection.js'
 import type { HostsService } from '../hosts/hosts-service.js'
 import type { OrcaDeps } from '../orca/orca-deps.js'
+import { bareTerminalId, isPitterTerminal, isSshHost, TERMINAL_PREFIX } from '../shared/terminal-id.js'
 import { PHONE_CLIENT_ID } from './phone-fit.js'
 
 type Size = { cols: number; rows: number }
@@ -11,7 +12,24 @@ type FitResult = { mode: 'mobile-fit' | 'desktop-fit' } & Size
 /** 데몬 터미널에 바라는 크기. 폰이 보는 동안은 폰 크기가 앞선다. */
 type Wanted = { desktop?: Size; phone?: Size; before?: Size; applied?: Size }
 
-export type TerminalsOptions = { deps: OrcaDeps; hosts: HostsService; daemons: DaemonLinks; clientId: string }
+/** Pitter가 직접 맡는 터미널의 주인. 데몬 연결과 SSH 연결이 이 모양이다. */
+type Owner = Pick<DaemonConnection, 'state' | 'open' | 'resize' | 'closeSession'> & {
+  readonly sessions: readonly (Size & { id: string; alive: boolean })[]
+  input(id: string, data: string): void
+}
+/** SSH 터미널. hostId는 `ssh:<연결 id>`다. */
+export type SshOwners = {
+  host(hostId: string): Owner
+  on(event: 'sessions', fn: (hostId: string) => void): unknown
+}
+
+export type TerminalsOptions = {
+  deps: OrcaDeps
+  hosts: HostsService
+  daemons: DaemonLinks
+  ssh?: SshOwners
+  clientId: string
+}
 
 const key = (hostId: string, terminalId: string) => `${hostId}\u0000${terminalId}`
 const same = (a: Size | undefined, b: Size) => a?.cols === b.cols && a.rows === b.rows
@@ -20,8 +38,8 @@ const atLeast2 = ({ cols, rows }: Size): Size => ({ cols: Math.max(2, cols), row
 const sizeOf = ({ cols, rows }: Size): Size => ({ cols, rows })
 
 /**
- * 터미널 요청을 맡은 곳으로 보낸다. id가 `krill:`로 시작하면 Pitter 데몬, 나머지는 orca 앱이다.
- * 데몬은 크기를 하나만 알기 때문에 데스크톱 크기와 폰 크기를 여기서 기억한다.
+ * 터미널 요청을 맡은 곳으로 보낸다. id가 `krill:`로 시작하면 Pitter 데몬, `ssh:`면 서버의 SSH 연결, 나머지는 orca 앱이다.
+ * 데몬과 SSH는 크기를 하나만 알기 때문에 데스크톱 크기와 폰 크기를 여기서 기억한다.
  */
 export class Terminals {
   private readonly wanted = new Map<string, Wanted>()
@@ -29,6 +47,7 @@ export class Terminals {
   constructor(private readonly opts: TerminalsOptions) {
     opts.daemons.on('state', (hostId) => this.refresh(hostId, true))
     opts.daemons.on('sessions', (hostId) => this.refresh(hostId, false))
+    opts.ssh?.on('sessions', (hostId) => this.refresh(hostId, false))
   }
 
   /** 터미널을 맡는 데몬이 붙은 기기에서는 데몬이 만든다. 데몬이 꺼져 있다고 orca로 바꿔 열지 않는다. */
@@ -81,19 +100,19 @@ export class Terminals {
     sink: TerminalStreamSink & DaemonStreamSink,
   ): Promise<TerminalStreamHandle> {
     const { deps, hosts, clientId } = this.opts
-    if (isDaemonTerminal(terminalId)) return this.daemon(hostId).open(sessionId(terminalId), sink)
+    if (isPitterTerminal(terminalId)) return this.owner(hostId).open(bareTerminalId(terminalId), sink)
     return await deps.openTerminalStream(hosts.connection(hostId), terminalId, { clientId, ...size }, sink)
   }
 
   async input(hostId: string, terminalId: string, data: string): Promise<void> {
-    if (isDaemonTerminal(terminalId)) return this.daemon(hostId).input(sessionId(terminalId), data)
+    if (isPitterTerminal(terminalId)) return this.owner(hostId).input(bareTerminalId(terminalId), data)
     await this.orcaInput(hostId, terminalId, data)
   }
 
   /** 데스크톱 화면의 크기. */
   async viewport(hostId: string, terminalId: string, cols: number, rows: number): Promise<void> {
     const { deps, hosts, clientId } = this.opts
-    if (!isDaemonTerminal(terminalId)) {
+    if (!isPitterTerminal(terminalId)) {
       await deps.updateViewport(hosts.connection(hostId), terminalId, cols, rows, clientId)
       return
     }
@@ -103,7 +122,7 @@ export class Terminals {
 
   async fit(hostId: string, terminalId: string, size: Size | 'restore'): Promise<FitResult> {
     const { deps, hosts } = this.opts
-    if (!isDaemonTerminal(terminalId))
+    if (!isPitterTerminal(terminalId))
       return await deps.resizeForClient(hosts.connection(hostId), terminalId, PHONE_CLIENT_ID, size)
     const w = this.want(hostId, terminalId)
     if (size !== 'restore') {
@@ -129,12 +148,16 @@ export class Terminals {
 
   async close(hostId: string, terminalId: string): Promise<void> {
     const { deps, hosts } = this.opts
-    if (isDaemonTerminal(terminalId)) await this.daemon(hostId).closeSession(sessionId(terminalId))
+    if (isPitterTerminal(terminalId)) await this.owner(hostId).closeSession(bareTerminalId(terminalId))
     else await deps.closeTerminal(hosts.connection(hostId), terminalId)
   }
 
-  private daemon(hostId: string): DaemonConnection {
-    const daemon = this.opts.daemons.get(hostId)
+  private find(hostId: string): Owner | undefined {
+    return isSshHost(hostId) ? this.opts.ssh?.host(hostId) : this.opts.daemons.get(hostId)
+  }
+
+  private owner(hostId: string): Owner {
+    const daemon = this.find(hostId)
     if (!daemon) throw new Error('이 기기에 연결한 Pitter 데몬이 없다')
     return daemon
   }
@@ -147,7 +170,7 @@ export class Terminals {
   }
 
   private sessionSize(hostId: string, terminalId: string): Size | undefined {
-    const s = this.opts.daemons.get(hostId)?.sessions.find((x) => x.id === sessionId(terminalId))
+    const s = this.find(hostId)?.sessions.find((x) => x.id === bareTerminalId(terminalId))
     return s && sizeOf(s)
   }
 
@@ -155,12 +178,12 @@ export class Terminals {
   private async apply(hostId: string, terminalId: string): Promise<void> {
     const w = this.want(hostId, terminalId)
     const size = w.phone ?? w.desktop ?? w.before
-    const daemon = this.daemon(hostId)
-    const alive = daemon.sessions.some((s) => s.id === sessionId(terminalId) && s.alive)
+    const daemon = this.owner(hostId)
+    const alive = daemon.sessions.some((s) => s.id === bareTerminalId(terminalId) && s.alive)
     if (!size || !alive || daemon.state !== 'connected' || same(w.applied, size)) return
     w.applied = size
     try {
-      await daemon.resize(sessionId(terminalId), size.cols, size.rows)
+      await daemon.resize(bareTerminalId(terminalId), size.cols, size.rows)
     } catch (e) {
       if (w.applied === size) w.applied = undefined
       if (daemon.state === 'connected') throw e
@@ -168,12 +191,12 @@ export class Terminals {
   }
 
   private refresh(hostId: string, reconnected: boolean): void {
-    const daemon = this.opts.daemons.get(hostId)
+    const daemon = this.find(hostId)
     if (daemon && daemon.state !== 'connected') return
     for (const [k, w] of this.wanted) {
       const [host, terminalId] = k.split('\u0000') as [string, string]
       if (host !== hostId) continue
-      if (!daemon?.sessions.some((s) => s.id === sessionId(terminalId))) {
+      if (!daemon?.sessions.some((s) => s.id === bareTerminalId(terminalId))) {
         this.wanted.delete(k)
         continue
       }
@@ -203,5 +226,3 @@ export class Terminals {
     }
   }
 }
-
-const sessionId = (terminalId: string) => terminalId.slice(TERMINAL_PREFIX.length)

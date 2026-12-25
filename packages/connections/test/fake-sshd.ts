@@ -69,6 +69,16 @@ export async function startFakeSshd(opts: FakeSshdOptions = {}): Promise<FakeSsh
       ctx.reject(methods)
     })
     client.on('ready', () => {
+      // 이 서버를 거쳐 다른 서버로 가는 길.
+      client.on('tcpip', (accept, _reject, info) => {
+        events.push(`tunnel ${info.destIP}:${info.destPort}`)
+        const channel = accept()
+        const out = net.connect(info.destPort, info.destIP)
+        channel.pipe(out).pipe(channel)
+        out.on('error', () => channel.close())
+        channel.on('error', () => out.destroy())
+        channel.on('close', () => out.destroy())
+      })
       client.on('session', (accept) => {
         const session = accept()
         let size = '?'
