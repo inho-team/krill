@@ -63,3 +63,20 @@
 .menu-editor input {
   accent-color: var(--accent);
 }
+
+@media (max-width: 720px), (pointer: coarse) {
+  .menu-editor li {
+    gap: 4px;
+    padding: 2px 8px;
+  }
+  .menu-editor button,
+  .menu-editor label {
+    min-height: 44px;
+  }
+  .menu-editor button {
+    min-width: 44px;
+  }
+  .menu-editor label {
+    overflow-wrap: anywhere;
+  }
+}
