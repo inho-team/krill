@@ -41,7 +41,6 @@ const FOOTAGE_OFF: KindDef = KindDef {
 };
 
 /// 장면 종류 목록(`vengine schema`가 이 순서로 보인다). 새 종류는 크레이트에 `KIND`를 두고 여기에 한 줄을 더한다.
-/// model3d는 이 엔진에 없고, `build`가 안내 오류를 낸다.
 pub fn kinds() -> &'static [&'static KindDef] {
     static KINDS: &[&KindDef] = &[
         &vengine_map::KIND,
@@ -56,6 +55,7 @@ pub fn kinds() -> &'static [&'static KindDef] {
         &vengine_title::CARD,
         &vengine_flow::KIND,
         &vengine_panels::KIND,
+        &vengine_3d::KIND,
         &vengine_title::TITLE,
     ];
     KINDS
@@ -71,11 +71,6 @@ pub(crate) fn renderer_def(name: &str) -> Result<&'static KindDef> {
     #[cfg(not(feature = "footage"))]
     if name == "footage" {
         return Err(no_footage());
-    }
-    if name == "model3d" {
-        return Err(Error::Scene(
-            "model3d 장면은 이 엔진에서 지원하지 않습니다".into(),
-        ));
     }
     find(name).ok_or_else(|| {
         let names: Vec<&str> = kinds().iter().map(|k| k.name).collect();
@@ -248,4 +243,39 @@ pub fn clip_audio(
         return Err(no_footage());
     }
     Ok(Vec::new())
+}
+
+#[cfg(test)]
+mod failure_tests {
+    use super::*;
+    use serde_json::json;
+
+    struct Broken;
+    impl SceneRenderer for Broken {
+        fn prepare(&mut self, _: &vengine_core::PrepareCtx) -> Result<()> {
+            Ok(())
+        }
+        fn draw(&self, _: &mut tiny_skia::Pixmap, _: &vengine_core::DrawCtx) {}
+        fn failure(&self) -> Option<String> {
+            Some("깨짐".into())
+        }
+    }
+
+    /// 다른 장면을 감싸는 장면은 안쪽의 그리기 실패를 숨기지 않는다.
+    #[test]
+    fn wrappers_pass_failures_on() {
+        let layer = vengine_overlay::OverlayLayer::new(vec![]);
+        let overlaid = vengine_overlay::Overlaid::new(Box::new(Broken), layer);
+        let signed = Signed::new(Box::new(overlaid));
+        assert_eq!(signed.failure().as_deref(), Some("깨짐"));
+
+        let scene: Scene =
+            serde_json::from_value(json!({"kind":"panels","lines":["n01"],"panels":[
+            {"kind":"card","heading":"가"},{"kind":"card","heading":"나"}]}))
+            .unwrap();
+        let sub: SceneBuilder =
+            std::sync::Arc::new(|_: &Scene| Ok(Box::new(Broken) as Box<dyn SceneRenderer>));
+        let panels = (vengine_panels::KIND.build)(&scene, &sub).unwrap();
+        assert_eq!(panels.failure().as_deref(), Some("깨짐"));
+    }
 }

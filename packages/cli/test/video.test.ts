@@ -19,11 +19,15 @@ const running: VideoJob = {
 test('준비물: 엔진과 ffmpeg가 있어야 0', async () => {
   const ok = rig()
   expect(await run(['video', 'status'], ok.io)).toBe(0)
-  expect(ok.out()).toBe('엔진: 있음\nffmpeg: 있음\nwhisper: 있음\nuv: 있음\n')
-  const none = rig({ reply: { engine: true, ffmpeg: false, whisper: false, uv: true } })
+  expect(ok.out()).toBe('엔진: 있음\nffmpeg: 있음\nwhisper: 있음\nuv: 있음\nsculta: 있음\n')
+  const none = rig({ reply: { engine: true, ffmpeg: false, whisper: false, uv: true, sculta: false } })
   expect(await run(['video', 'status'], none.io)).toBe(1)
   expect(none.out()).toContain('! ffmpeg가 없어 영상을 만들 수 없다.')
   expect(none.out()).toContain('! whisper나 uv가 없어 녹음을 나눌 수 없다')
+  expect(none.out()).toContain('! sculta나 node가 없어 3D 모델을 만들 수 없다')
+  // sculta는 모델을 만들 때만 필요하다.
+  const noSculta = rig({ reply: { engine: true, ffmpeg: true, whisper: true, uv: true, sculta: false } })
+  expect(await run(['video', 'status'], noSculta.io)).toBe(0)
 })
 
 test('필드 목록: 종류를 주소에 넣고 받은 JSON을 낸다', async () => {
@@ -71,6 +75,23 @@ test('미리보기와 임시 음성', async () => {
   const missing = rig()
   expect(await run(['video', 'frame', '/p/ep/episode.json', '--out', 'f.png'], missing.io)).toBe(2)
   expect(missing.calls).toEqual([])
+})
+
+test('모델: 만든 GLB와 부품을 보이고, 형상 지적은 알리기만 한다', async () => {
+  const m = rig()
+  expect(await run(['video', 'model', 'part.sculta', '--out', '../part.glb'], m.io)).toBe(0)
+  expect(m.calls).toMatchObject([{ method: 'POST', url: `${BASE}/model` }])
+  expect(m.calls[0]!.body).toEqual({ model: '/p/krill/src/part.sculta', out: '/p/krill/part.glb' })
+  expect(m.out()).toBe(
+    '만듦: /p/ep/part.glb\n부품 2개, 삼각형 1094개\n' +
+      '  bracket  60 x 44 x 10 mm  삼각형 882개\n  bolt  17 x 14.72 x 26 mm  삼각형 212개\n',
+  )
+  const parts = ['a<->b', 'a<->c', 'b<->c', 'c<->d', 'd<->e']
+  const noted = rig({
+    reply: { out: '/o.glb', parts: [], notes: [{ code: 'PART_INTERSECTION', message: 'm', parts }] },
+  })
+  expect(await run(['video', 'model', '/p/a.sculta'], noted.io)).toBe(0)
+  expect(noted.out()).toContain('! PART_INTERSECTION: m (a<->b, a<->c, b<->c 외 2건)\n')
 })
 
 test('렌더: 시작만 하고 기다리는 명령을 알린다', async () => {
@@ -148,6 +169,7 @@ test('잘못된 사용법은 서버를 부르지 않는다', async () => {
     ['video', 'render', '/p/ep/episode.json', '--timeout', '5'],
     ['video', 'render', '/p/ep/episode.json', '--wait', '--timeout', '0'],
     ['video', 'check'],
+    ['video', 'model'],
   ]) {
     const r = rig()
     expect(await run(argv, r.io), argv.join(' ')).toBe(2)

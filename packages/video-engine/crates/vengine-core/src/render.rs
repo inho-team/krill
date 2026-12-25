@@ -139,6 +139,15 @@ impl<'a> Composer<'a> {
         }
     }
 
+    /// 그리지 못한 장면이 있으면 그 이유를 오류로 돌려준다. `draw` 뒤에 부른다.
+    pub fn drawn(&self) -> Result<()> {
+        let failed = self.scenes.iter().find_map(|s| s.failure());
+        match failed.or_else(|| self.top.and_then(|t| t.failure())) {
+            Some(why) => Err(Error::Scene(why)),
+            None => Ok(()),
+        }
+    }
+
     /// 장면 층을 `pm`에 그리고 그린 글자 상자(장면 글자, 프레임 번호 채움)를 `log`에 더한다.
     /// 전환 창 동안 dissolve는 두 장면을 다 그리고 둘의 글자 상자를 모두 남긴다(창 밖에서는 한 장면만 그린다).
     pub fn draw(&self, pm: &mut Pixmap, t: f32, frame: u32, log: &mut Vec<TextBox>) {
@@ -410,6 +419,7 @@ pub fn render_episode_cached(
             .ok_or_else(|| Error::Timeline("프레임 버퍼 크기가 잘못됐다".into()))?;
         let mut boxes = Vec::new();
         comp.draw(&mut pm, t, frame, &mut boxes);
+        comp.drawn()?;
         let ctx = comp.ctx(t, frame);
         let scene_n = boxes.len();
         for o in overlays {

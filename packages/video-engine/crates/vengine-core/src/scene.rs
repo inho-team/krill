@@ -46,6 +46,11 @@ pub trait SceneRenderer: Send + Sync {
         let _ = log;
         self.draw(pm, ctx);
     }
+
+    /// 지금까지 그리지 못한 프레임이 있으면 처음 이유. 렌더 루프가 프레임마다 확인해 렌더를 실패로 끝낸다. 다른 장면을 감싸는 장면은 안쪽 것을 그대로 돌려준다.
+    fn failure(&self) -> Option<String> {
+        None
+    }
 }
 
 /// 자막처럼 모든 장면 위에 그리는 층

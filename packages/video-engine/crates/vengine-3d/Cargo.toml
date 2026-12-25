@@ -1,0 +1,21 @@
+[package]
+name = "vengine-3d"
+version.workspace = true
+edition.workspace = true
+
+# model3d 장면: GLB를 wgpu로 그린다. C++ 라이브러리는 쓰지 않는다.
+[dependencies]
+vengine-core = { path = "../vengine-core" }
+serde.workspace = true
+serde_json.workspace = true
+tiny-skia.workspace = true
+image = { workspace = true, features = ["hdr"] }
+half = { version = "2", features = ["bytemuck"] }
+gltf = { version = "1.4", default-features = false, features = ["utils", "names", "extras"] }
+wgpu = "24"
+glam = "0.30"
+pollster = "0.4"
+bytemuck = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+tempfile.workspace = true
