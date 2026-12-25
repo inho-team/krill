@@ -104,6 +104,19 @@ export class SshShell extends EventEmitter<ShellEvents> {
     if (!this.ended) this.channel.setWindow(rows, cols, 0, 0)
   }
 
+  /** 받는 쪽이 밀리면 서버가 더 보내지 않게 한다. */
+  pause(): void {
+    if (this.ended) return
+    this.channel.pause()
+    this.channel.stderr.pause()
+  }
+
+  resume(): void {
+    if (this.ended) return
+    this.channel.resume()
+    this.channel.stderr.resume()
+  }
+
   close(): void {
     if (!this.ended) this.channel.close()
   }
@@ -233,6 +246,18 @@ export class SshLink extends EventEmitter<LinkEvents> {
     })
   }
 
+  /** 이 서버를 거쳐 다른 서버로 가는 길. 다른 SshLink의 sock으로 넘긴다. */
+  openTunnel(host: string, port: number): Promise<Duplex> {
+    const client = this.client
+    if (!client || this.current !== 'open') return Promise.reject(new SshFailure('lost', '연결이 열려 있지 않다'))
+    return new Promise((resolve, reject) => {
+      client.forwardOut('127.0.0.1', 0, host, port, (e, channel) => {
+        if (e) reject(new SshFailure('network', '거쳐 가는 서버가 길을 열어 주지 않았다', undefined, { cause: e }))
+        else resolve(channel)
+      })
+    })
+  }
+
   /** 끊는다. 열린 셸도 함께 끝난다. */
   close(): void {
     const client = this.client
@@ -250,6 +275,12 @@ export class SshLink extends EventEmitter<LinkEvents> {
     this.current = state
     this.emit('state', state, failure)
   }
+}
+
+/** 암호로 잠근 개인 키인가. 읽지 못하는 키는 붙을 때 key 오류로 알린다. */
+export function needsPassphrase(privateKey: string): boolean {
+  const parsed = ssh2.utils.parseKey(privateKey)
+  return parsed instanceof Error && /encrypted/i.test(parsed.message)
 }
 
 function authConfig(auth: SshAuth): ConnectConfig {

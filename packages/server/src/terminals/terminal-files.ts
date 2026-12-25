@@ -9,7 +9,7 @@ import {
 import type { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { safeName } from '../shared/safe-name.js'
-import { isDaemonTerminal } from '../hosts/daemon-links.js'
+import { isPitterTerminal } from '../shared/terminal-id.js'
 import type { HostsService } from '../hosts/hosts-service.js'
 import { toApiError } from '../shared/http.js'
 
@@ -21,7 +21,7 @@ export function mountTerminalFileRoutes(app: Hono, hosts: HostsService): void {
   app.get('/api/v1/hosts/:id/terminal-running', async (c) => {
     const terminalId = c.req.query('id')
     if (!terminalId) return c.json({ code: 'bad_request', message: '터미널 id가 필요하다.' } satisfies ApiError, 400)
-    if (isDaemonTerminal(terminalId)) return c.json({ state: 'unknown' } satisfies TerminalRunning)
+    if (isPitterTerminal(terminalId)) return c.json({ state: 'unknown' } satisfies TerminalRunning)
     try {
       const { conn, files } = hosts.terminalFilesFor(c.req.param('id'))
       return c.json((await files.running(conn, terminalId)) satisfies TerminalRunning)
@@ -32,7 +32,7 @@ export function mountTerminalFileRoutes(app: Hono, hosts: HostsService): void {
   })
   app.post('/api/v1/hosts/:id/terminal-title', async (c) => {
     const body = RenameTerminal.safeParse(await c.req.json().catch(() => null))
-    if (!body.success || isDaemonTerminal(body.data.terminalId))
+    if (!body.success || isPitterTerminal(body.data.terminalId))
       return c.json({ code: 'bad_request', message: '이 터미널의 이름은 바꿀 수 없다.' } satisfies ApiError, 400)
     try {
       const { conn, files } = hosts.terminalFilesFor(c.req.param('id'))
