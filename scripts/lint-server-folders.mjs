@@ -18,6 +18,7 @@ const ALLOWED = {
   devices: [],
   connections: [],
   video: [],
+  knowledge: [],
   teams: [],
   workflows: ['teams'],
   tasks: ['hosts', 'callers', 'agents'],

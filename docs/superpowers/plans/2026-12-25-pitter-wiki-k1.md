@@ -109,25 +109,34 @@ Node의 `http`·`https`에 `lookup`을 넘긴다. **이름은 연결마다 한 �
 | 6.7 폰의 공유 단추 | K1에서 뺀다. 폰에서는 주소를 붙여 넣는다 | 공유를 받는 부분은 앱을 새로 설치해야 하는 네이티브 변경이다. 묶음 표의 K1에도 없다 |
 | 6.1 바뀐 파일 알아채기 | K1은 켤 때와 "다시 색인"을 누를 때만 확인한다 | 사용자가 고치는 위키 문서는 K2에서 생긴다 |
 
+## 구현하며 달라진 것
+
+| 작업 | 계획 | 바꾼 것 | 이유 |
+| --- | --- | --- | --- |
+| 2 | `startPitterServer` 옵션으로 폴더 위치를 바꾼다 | `KnowledgeFolder`가 위치를 받는다. 옵션은 작업 7에서 잇는다 | `index.ts`는 다른 브랜치가 고치고 있어 작업 7에서 한 번만 고친다 |
+| 2 | 해시가 같으면 있던 자료를 알린다 | 웹 글의 해시는 받은 HTML이 아니라 꺼낸 본문으로 만든다 | HTML에는 받을 때마다 바뀌는 값이 많아 내용이 같아도 새 판이 된다 |
+| 2 | 자료 지우기 | 같은 주소의 앞뒤 판을 함께 지운다. `ai`도 함께 바꾼다. 새 판은 앞 판의 `ai`를 잇는다 | 새 판만 지우면 앞 판이 다시 나타나고, 새 판을 받을 때 꺼 둔 `ai`가 켜진다 |
+| 2 | 주제 지우기 | 사용자가 그 폴더에 따로 둔 파일은 남긴다 | Pitter가 만들지 않은 파일이다 |
+
 ## 작업 1: 형식
 
-- [ ] 새 파일 `packages/protocol/src/knowledge.ts`, `index.ts`에서 내보내기, `messages.ts`에 `knowledge.changed`, `errors.ts`에 `knowledge_unavailable`.
-- [ ] 주제: ID, 이름, 종류(`dev`·`study`·`work`), `ai`. 종류가 `work`면 `ai: false`로 시작한다.
-- [ ] 자료: ID, 주제, 종류(`text`·`csv`·`pdf`·`web`), 제목, 주소, 받은 때, 해시, `ai`, `replaces`, 상태(`reading`·`ready`·`unreadable`)와 이유(`no_text`·`locked`·`broken`·`too_big`·`blocked`·`timeout`·`network`).
-- [ ] 원문 자리: 자료 ID, `text.md`의 시작과 끝, 쪽 또는 행. 답: 상태(`running`·`done`·`failed`·`canceled`), 문장마다 글·인용·`checked`, 자료에 없는 것, 보낸 자료 ID.
-- [ ] 시험 `packages/protocol/test/knowledge.test.ts`: 모르는 종류와 빈 이름, 너무 긴 질문(4,000자 넘음)을 거절한다.
+- [x] 새 파일 `packages/protocol/src/knowledge.ts`, `index.ts`에서 내보내기, `messages.ts`에 `knowledge.changed`, `errors.ts`에 `knowledge_unavailable`.
+- [x] 주제: ID, 이름, 종류(`dev`·`study`·`work`), `ai`. 종류가 `work`면 `ai: false`로 시작한다.
+- [x] 자료: ID, 주제, 종류(`text`·`csv`·`pdf`·`web`), 제목, 주소, 받은 때, 해시, `ai`, `replaces`, 상태(`reading`·`ready`·`unreadable`)와 이유(`no_text`·`locked`·`broken`·`too_big`·`blocked`·`timeout`·`network`).
+- [x] 원문 자리: 자료 ID, `text.md`의 시작과 끝, 쪽 또는 행. 답: 상태(`running`·`done`·`failed`·`canceled`), 문장마다 글·인용·`checked`, 자료에 없는 것, 보낸 자료 ID.
+- [x] 시험 `packages/protocol/test/knowledge.test.ts`: 모르는 종류와 빈 이름, 너무 긴 질문(4,000자 넘음)을 거절한다.
 
 **끝나는 조건:** 형식 시험과 `@pitter/protocol` 타입 검사가 통과한다.
 
 ## 작업 2: 폴더와 저장
 
-- [ ] `packages/server/src/knowledge/folder.ts`: 주제와 자료의 만들기, 읽기, 지우기. 기본 위치는 홈의 `Pitter Knowledge`이고 `startPitterServer` 옵션으로 바꿀 수 있다. **시험은 늘 임시 폴더를 넘긴다.**
-- [ ] 자료는 `sources/.adding-<ID>`에 모두 쓴 뒤 이름을 바꿔 넣는다. 켤 때 남은 `.adding-*`은 지운다.
-- [ ] 폴더 이름: `/`, `..`, 앞의 점, 제어 문자를 막고 NFC로 맞춘다. 대소문자만 다른 이름은 같은 것으로 본다. 링크를 따라 지식 폴더 밖으로 나가지 않는다.
-- [ ] 같은 주제에 같은 해시가 있으면 새로 만들지 않고 있던 자료를 알린다. 같은 주소에 해시가 다르면 `replaces`로 잇는다.
-- [ ] 질문 기록은 `pitter.db`의 `knowledge_answers`에 둔다. `storage/migrations.ts`의 **끝에** 단계를 더하고 `records.ts`, `repositories.ts`에 등록한다. 단계 번호는 합칠 때 `main`의 마지막 번호 다음으로 맞춘다.
-- [ ] `scripts/lint-server-folders.mjs`의 표에 `knowledge: []`를 더한다. AI 실행과 올린 파일은 `index.ts`가 넘겨 다른 기능 폴더를 가져오지 않는다.
-- [ ] 시험 `knowledge-folder.test.ts`, `storage.test.ts`: 쓰다 만 자료, 이름 막기, 링크, 중복, 새 판, 이전 버전 DB에서 옮기기와 재실행, 실패 뒤 재시도.
+- [x] `packages/server/src/knowledge/folder.ts`: 주제와 자료의 만들기, 읽기, 지우기. 기본 위치는 홈의 `Pitter Knowledge`이고 `startPitterServer` 옵션으로 바꿀 수 있다. **시험은 늘 임시 폴더를 넘긴다.**
+- [x] 자료는 `sources/.adding-<ID>`에 모두 쓴 뒤 이름을 바꿔 넣는다. 켤 때 남은 `.adding-*`은 지운다.
+- [x] 폴더 이름: `/`, `..`, 앞의 점, 제어 문자를 막고 NFC로 맞춘다. 대소문자만 다른 이름은 같은 것으로 본다. 링크를 따라 지식 폴더 밖으로 나가지 않는다.
+- [x] 같은 주제에 같은 해시가 있으면 새로 만들지 않고 있던 자료를 알린다. 같은 주소에 해시가 다르면 `replaces`로 잇는다.
+- [x] 질문 기록은 `pitter.db`의 `knowledge_answers`에 둔다. `storage/migrations.ts`의 **끝에** 단계를 더하고 `records.ts`, `repositories.ts`에 등록한다. 단계 번호는 합칠 때 `main`의 마지막 번호 다음으로 맞춘다.
+- [x] `scripts/lint-server-folders.mjs`의 표에 `knowledge: []`를 더한다. AI 실행과 올린 파일은 `index.ts`가 넘겨 다른 기능 폴더를 가져오지 않는다.
+- [x] 시험 `knowledge-folder.test.ts`, `storage.test.ts`: 쓰다 만 자료, 이름 막기, 링크, 중복, 새 판, 이전 버전 DB에서 옮기기와 재실행, 실패 뒤 재시도.
 
 **끝나는 조건:** 시험이 통과하고, 폴더만 있으면 주제와 자료 목록이 그대로 다시 읽힌다.
 

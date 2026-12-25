@@ -9,7 +9,15 @@ import type {
   AssistantBinding,
   VideoJob,
 } from '@pitter/protocol'
-import type { SavedConnection, SavedHostKey, SavedSecrets, SavedTask, SavedTool, SavedToolFiles } from './records.js'
+import type {
+  SavedAnswer,
+  SavedConnection,
+  SavedHostKey,
+  SavedSecrets,
+  SavedTask,
+  SavedTool,
+  SavedToolFiles,
+} from './records.js'
 
 // 테이블 이름은 아래 고정 목록에서만 받는다. 정렬은 기존 문서 목록과 같다.
 function records<T>(db: DatabaseSync, table: string) {
@@ -52,5 +60,6 @@ export function repositories(db: DatabaseSync) {
     connections: records<SavedConnection>(db, 'connections'),
     connectionSecrets: records<SavedSecrets>(db, 'connection_secrets'),
     connectionHostKeys: records<SavedHostKey>(db, 'connection_host_keys'),
+    knowledgeAnswers: records<SavedAnswer>(db, 'knowledge_answers'),
   }
 }
