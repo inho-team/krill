@@ -10,3 +10,15 @@ export {
   type SshPrompt,
   type SshTarget,
 } from './ssh-link.js'
+export {
+  joinPath,
+  nameOf,
+  parentOf,
+  RemoteFileError,
+  safeName,
+  WRITE_WINDOW,
+  type RemoteFiles,
+  type RemoteItem,
+  type RemoteStat,
+  type Source,
+} from './remote-files.js'

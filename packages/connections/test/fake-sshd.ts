@@ -4,6 +4,7 @@ import type { AddressInfo, Socket } from 'node:net'
 import ssh2 from 'ssh2'
 import type { Connection, ServerChannel } from 'ssh2'
 import { hostKeyOf } from '../src/host-key.js'
+import { serveSftp, type FakeSftp } from './fake-sftp.js'
 
 const { Server, utils } = ssh2
 
@@ -21,6 +22,8 @@ export type FakeSshdOptions = {
   code?: string
   /** 되돌려 주는 셸 대신 쓸 셸. 크기가 바뀌면 부를 것을 돌려준다. */
   shell?: (stream: ServerChannel, size: { cols: number; rows: number }) => (cols: number, rows: number) => void
+  /** 파일을 보인다. 없으면 SFTP를 거절한다. */
+  sftp?: FakeSftp
   /** 서버가 알려 주는 인증 방식. 기본은 셋 다. */
   methods?: ('password' | 'publickey' | 'keyboard-interactive')[]
 }
@@ -83,6 +86,7 @@ export async function startFakeSshd(opts: FakeSshdOptions = {}): Promise<FakeSsh
       })
       client.on('session', (accept) => {
         const session = accept()
+        if (opts.sftp) serveSftp(session, opts.sftp)
         let size = '?'
         let shell: ServerChannel | undefined
         let grid = { cols: 80, rows: 24 }

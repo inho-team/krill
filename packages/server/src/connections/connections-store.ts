@@ -25,10 +25,10 @@ const SECRET_NAMES = ['password', 'privateKey', 'passphrase'] as const satisfies
 const endpoint = (c: { host: string; port: number }) => `[${c.host.toLowerCase()}]:${c.port}`
 
 /**
- * 연결 목록(Pitter 고유 상태). 바뀌면 'changed'를 알린다.
+ * 연결 목록(Pitter 고유 상태). 바뀌면 'changed'를, 지우면 'removed'도 알린다.
  * 비밀값은 잠근 채로만 저장하고 화면에는 있는지만 알린다.
  */
-export class ConnectionsStore extends EventEmitter<{ changed: [] }> {
+export class ConnectionsStore extends EventEmitter<{ changed: []; removed: [id: string] }> {
   private readonly items = new Map<string, SavedConnection>()
   private readonly sealed = new Map<string, SavedSecrets>()
   private readonly hostKeys = new Map<string, SavedHostKey>()
@@ -97,6 +97,7 @@ export class ConnectionsStore extends EventEmitter<{ changed: [] }> {
     this.store.connections.delete(id)
     this.saveSecrets(id, {})
     this.dropUnusedHostKey(endpoint(c))
+    this.emit('removed', id)
     this.emit('changed')
   }
 
