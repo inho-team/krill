@@ -64,6 +64,26 @@ test('파일을 고르느라 끊겨도 물음을 두고, 다시 이으면 서버
   expect(r.s.view.prompt).toBeNull()
 })
 
+test('요소를 고르는 동안 누른 자리만 받고 페이지에는 보내지 않는다', () => {
+  const r = rig()
+  const got: unknown[] = []
+  const touch = (phase: 'begin' | 'end', cancelled?: true) =>
+    r.s.fromPage({ type: 'send', input: { ...tap, phase }, ...(cancelled ? { cancelled } : {}) })
+  r.s.mark(true, undefined)
+  r.live()
+  r.s.pick((at) => void got.push(at))
+  touch('begin')
+  touch('end', true)
+  expect(got).toEqual([])
+  touch('begin')
+  touch('end')
+  expect(got).toEqual([{ x: 0.5, y: 0.5 }])
+  expect(r.now().sent).toEqual([])
+  r.s.pick(undefined)
+  touch('begin')
+  expect(r.now().sent).toEqual([tap])
+})
+
 test('보기만 하는 폰은 크기도 입력도 보내지 않는다', () => {
   const r = rig()
   r.s.resize(390, 600)

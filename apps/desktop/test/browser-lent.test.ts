@@ -6,6 +6,7 @@ import {
   type BrowserPage,
   type BrowserScreenInput,
   type BrowserScreenMessage,
+  type PickedElement,
 } from '@pitter/protocol'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -256,7 +257,57 @@ test('확대해 둔 사이트에서도 누른 자리가 맞는다', async () => 
   expect(zoom).toBeGreaterThan(1)
   s.tap(at.x * zoom, at.y * zoom)
   await expect.poll(() => inPage('/signin', 'document.activeElement.id')).toBe('pw')
+  await inPage('/signin', "pw.style.cssText += ';border:0;border-radius:0;outline:0;background:rgb(255,0,0)'; 0")
+  // 자리로 고른 요소의 그림도 확대한 크기로, 그 요소만큼 찍힌다.
+  const picked = await phone('POST', `/browser/pages/${id}/pick/at`, { x: (at.x * zoom) / W, y: (at.y * zoom) / H })
+  const { element } = (await picked.json()) as { element: PickedElement }
+  expect(element.selector).toContain('pw')
+  const seen = await app.evaluate(({ nativeImage }, png) => {
+    const image = nativeImage.createFromBuffer(Buffer.from(png, 'base64'))
+    const { width, height } = image.getSize()
+    const bits = image.toBitmap()
+    const red = (x: number, y: number) => {
+      const i = (Math.floor(y * height) * width + Math.floor(x * width)) * 4
+      return bits[i + 2]! > 200 && bits[i]! < 60 && bits[i + 1]! < 60
+    }
+    return { ratio: width / height, red: [red(0.05, 0.1), red(0.95, 0.1), red(0.05, 0.9), red(0.95, 0.9)] }
+  }, element.image ?? '')
+  const ratio = (await inPage<number>(
+    '/signin',
+    '(() => { const r = pw.getBoundingClientRect(); return r.width / r.height })()',
+  ))!
+  expect(seen.red).toEqual([true, true, true, true])
+  expect(Math.abs(seen.ratio - ratio)).toBeLessThan(0.3)
   await local('POST', `/browser/pages/${id}/act`, { do: 'zoom', to: 'reset' })
+}, 40_000)
+
+test('다른 출처의 iframe 안과 내려간 자리의 요소를 고르고, 바깥 요소로 옮긴다', async () => {
+  const id = await openHere('/signin')
+  await take(id)
+  const s = await watch(id)
+  await expect.poll(() => inPage('/signin', 'innerWidth')).toBe(W)
+  await expect.poll(() => s.frames).toBeGreaterThan(0)
+  const pick = async (path: string, body: unknown) => {
+    const r = await phone('POST', `/browser/pages/${id}/pick/${path}`, body)
+    return ((await r.json()) as { element: PickedElement | null }).element
+  }
+  const inner = await pick('at', { x: 100 / W, y: 280 / H })
+  expect(inner).toMatchObject({ selector: expect.stringContaining('inner'), frame: expect.stringContaining('/frame-') })
+  expect(inner!.image).toBeTruthy()
+  // iframe과 페이지를 내려도 보이는 자리의 것을 고른다.
+  await app.evaluate(async ({ webContents }) => {
+    const wc = webContents.getAllWebContents().find((w) => w.getURL().includes('/signin'))!
+    await wc.mainFrame.frames[0]!.executeJavaScript(
+      "document.body.insertAdjacentHTML('beforeend', '<p id=low style=\"margin:200px 0 0;height:900px\">아래</p>'); scrollTo(0, 400); 0",
+    )
+  })
+  expect((await pick('at', { x: 100 / W, y: 280 / H }))!.selector).toContain('low')
+  await inPage('/signin', 'scrollTo(0, 300); 0')
+  const pop = await pick('at', { x: 100 / W, y: 100 / H })
+  expect(pop!.selector).toContain('pop')
+  expect((await pick('step', { from: pop!.ref, to: 'previous' }))!.selector).toContain('go')
+  // 고르는 동안 페이지의 단추는 눌리지 않는다.
+  expect((await mine()).here).toEqual([id])
 }, 40_000)
 
 test('컴퓨터에서 가져오면 폰은 끊기고 탭이 창에 다시 놓인다', async () => {

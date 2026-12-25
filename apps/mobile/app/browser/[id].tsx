@@ -122,6 +122,7 @@ function Space({ space }: { space: BrowserSpaceView }) {
             typing={typing}
             onTyping={setTyping}
             busy={busy || offline}
+            chat={space.session}
             onBack={() => run(api?.back(page.id))}
             onReload={() => run(api?.reload(page.id))}
           />

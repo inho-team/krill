@@ -221,7 +221,7 @@ export async function pickElement(
   return got && { ...got, ...how }
 }
 
-async function read(cdp: Cdp, frames: Frames, at: At): Promise<Picked> {
+export async function read(cdp: Cdp, frames: Frames, at: At): Promise<Picked> {
   const { frame, info } = await collect(cdp, frames, at)
   const rect = await rectOf(cdp, frames, at).catch(() => undefined)
   const view = rect && (await cdp.send('Page.getLayoutMetrics')).cssLayoutViewport

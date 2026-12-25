@@ -11,4 +11,5 @@ export {
   type Press,
   type Rect,
 } from './pick.js'
+export type { PickedAt } from './pick-at.js'
 export type { Operator, PageInput } from './remote.js'

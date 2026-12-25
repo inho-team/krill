@@ -41,6 +41,9 @@ export const PAGE_IMAGES_MAX = 60
 const ref = z.string().regex(/^[\w-]{1,100}:\d{1,12}$/)
 /** 요소를 고른다. copy면 가리킨 채 C나 S를 눌러도 고른다. */
 export const BrowserPickStart = z.object({ copy: z.boolean().optional() }).strict()
+/** 폰에서 누른 자리의 요소를 고른다. 자리는 화면의 비율(0..1)이다. */
+export const BrowserPickAt = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).strict()
+export type BrowserPickAt = z.infer<typeof BrowserPickAt>
 /** 고른 요소에서 바깥이나 안의 요소로 옮긴다. */
 export const BrowserPickStep = z.object({ from: ref, to: z.enum(['parent', 'child', 'previous', 'next']) }).strict()
 export type BrowserPickStep = z.infer<typeof BrowserPickStep>

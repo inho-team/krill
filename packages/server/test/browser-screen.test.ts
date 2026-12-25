@@ -34,6 +34,8 @@ async function rig() {
     pickOne: async () => undefined,
     stepOne: async () => undefined,
     mark: async () => {},
+    pickAt: async () => undefined,
+    stepAt: async () => undefined,
     input: (m) => void calls.push(`${m.type}${'phase' in m ? ` ${m.phase}` : ''}${'x' in m ? ` ${m.x},${m.y}` : ''}`),
     dispose: () => {},
   }

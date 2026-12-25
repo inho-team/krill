@@ -9,6 +9,7 @@ import {
   type PageInput,
   type Mouse,
   type Picked,
+  type PickedAt,
 } from '@pitter/browser'
 import type {
   BrowserActivity,
@@ -16,6 +17,7 @@ import type {
   BrowserMark,
   BrowserPage,
   BrowserPageAction,
+  BrowserPickAt,
   BrowserPickStep,
   BrowserPrompt,
   BrowserScreenInput,
@@ -41,6 +43,9 @@ export type Driver = {
   pickOne(signal: AbortSignal, mouse?: Mouse): Promise<Picked | undefined>
   stepOne(step: BrowserPickStep): Promise<Picked | undefined>
   mark(marks: BrowserMark[]): Promise<void>
+  /** 원격 화면에서 누른 자리의 요소와, 그 바깥이나 안의 요소. */
+  pickAt(at: BrowserPickAt): Promise<PickedAt | undefined>
+  stepAt(step: BrowserPickStep): Promise<PickedAt | undefined>
   dispose(): void
   /** 답을 기다리는 경고 창. */
   readonly waitingDialog?: { type: string; message: string } | undefined
@@ -365,6 +370,18 @@ export class BrowserAgents {
   async mark(pageId: string, marks: BrowserMark[]): Promise<void> {
     const d = await this.driver(pageId)
     if (this.pickable(pageId)) await d.mark(marks)
+  }
+
+  remotePage(pageId: string): BrowserPage | undefined {
+    const s = this.spaceOf(pageId)
+    return s && this.remote(s.id) ? this.find(s, pageId) : undefined
+  }
+
+  /** 원격으로 조작하는 공간의 페이지를 다루는 손. */
+  async remoteHand(pageId: string): Promise<Pick<Driver, 'pickAt' | 'stepAt'>> {
+    const s = this.spaceOf(pageId)
+    if (!s || !this.remote(s.id)) throw new BrowserError('page_closed', `조작 중인 페이지가 아니다: ${pageId}`)
+    return this.driver(pageId)
   }
 
   /** 페이지를 원격 화면의 크기로 바꾼다. */

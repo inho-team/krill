@@ -4,7 +4,7 @@ import { pickedOf, type Answer, type AskFile, type Driver, type Prompt } from '.
 import { BrowserError } from './browser-url.js'
 import type { BrowserService } from './browser.js'
 
-type Hand = Pick<Driver, 'control' | 'input' | 'dispose'>
+type Hand = Pick<Driver, 'control' | 'input' | 'dispose' | 'pickAt' | 'stepAt'>
 type Link = { cdp: Cdp; driver: Hand; /** 이미 열린 문서에도 원격 조작을 켰다. */ started: Promise<void>; done(): void }
 type Lent = {
   /** 빌려 간 폰의 등록 ID. */
@@ -119,9 +119,17 @@ export class LentTabs {
   }
 
   async cdp(pageId: string): Promise<Cdp> {
+    return (await this.linkOf(pageId)).cdp
+  }
+
+  async remoteHand(pageId: string): Promise<Pick<Driver, 'pickAt' | 'stepAt'>> {
+    return (await this.linkOf(pageId)).driver
+  }
+
+  private linkOf(pageId: string): Promise<Link> {
     const l = this.all.get(pageId)
     if (!l) throw new BrowserError('page_closed', `빌려주지 않은 탭이다: ${pageId}`)
-    return (await l.link).cdp
+    return l.link
   }
 
   remote(pageId: string): boolean {

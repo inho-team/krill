@@ -9,6 +9,7 @@ import {
   BrowserDocOpen,
   BrowserMarks,
   BrowserOpen,
+  BrowserPickAt,
   BrowserPickStart,
   BrowserPickStep,
   BrowserProfileName,
@@ -31,6 +32,7 @@ import { spaceOf } from './browser-screen.js'
 import { probeServers } from './browser-probe.js'
 import type { BrowserService } from './browser.js'
 import type { BrowserImporter } from './browser-import/index.js'
+import type { RemotePicker } from './browser-pick-at.js'
 import type { BrowserPicker } from './browser-pick.js'
 import { toApiError } from '../shared/http.js'
 
@@ -45,7 +47,8 @@ const phoneMay = (mine: boolean, a: BrowserAct) =>
 
 /**
  * 내 브라우저 탭과, 에이전트 공간의 가져오기·돌려주기·승인·끝내기. 바뀐 목록은 WebSocket으로 간다.
- * picker·send: 요소를 고르고 채팅에 보낸다. 맥의 Pitter 창이 쓰는 포트에만 준다.
+ * picker: 맥의 Pitter 창에 놓인 페이지에서 요소를 고른다. 그 창이 쓰는 포트에만 준다. 폰은 phone.picker로 누른 자리의 요소를 고른다.
+ * send: 고른 요소를 채팅에 보낸다.
  * importer: 다른 브라우저에서 가져온다. 맥의 창에만 준다.
  * phone: 외부 포트에 붙인다. 내 탭은 그 폰이 빌린 것만 움직이고, 로그인 초기화는 없고, 가져오면 늘 원격 조작이다.
  * lent: 폰에 빌려준 내 탭을 돌려받는다. 이 컴퓨터의 화면에만 준다.
@@ -61,7 +64,7 @@ export function mountBrowserRoutes(
     send,
     importer,
   }: {
-    phone?: { lent: LentTabs; deviceOf(c: Context): string }
+    phone?: { lent: LentTabs; deviceOf(c: Context): string; picker?: RemotePicker }
     lent?: LentTabs
     picker?: BrowserPicker
     importer?: BrowserImporter
@@ -218,6 +221,21 @@ export function mountBrowserRoutes(
       if (!body.success)
         return c.json({ code: 'bad_request', message: '붙일 번호가 잘못됐다.' } satisfies ApiError, 400)
       return run(c, () => picker.mark(id(c), body.data.marks))
+    })
+  }
+  const away = phone?.picker
+  if (away) {
+    app.post(`${pages}/:id/pick/at`, async (c) => {
+      const body = BrowserPickAt.safeParse(await c.req.json().catch(() => null))
+      if (!body.success)
+        return c.json({ code: 'bad_request', message: '누른 자리가 필요하다.' } satisfies ApiError, 400)
+      return run(c, async () => ({ element: (await away.at(pageId(c), body.data)) ?? null }))
+    })
+    app.post(`${pages}/:id/pick/step`, async (c) => {
+      const body = BrowserPickStep.safeParse(await c.req.json().catch(() => null))
+      if (!body.success)
+        return c.json({ code: 'bad_request', message: '옮길 요소가 필요하다.' } satisfies ApiError, 400)
+      return run(c, async () => ({ element: (await away.step(pageId(c), body.data)) ?? null }))
     })
   }
   if (send)

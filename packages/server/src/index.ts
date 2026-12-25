@@ -24,6 +24,7 @@ import { LentTabs } from './browser/browser-lent.js'
 import { BrowserScreens } from './browser/browser-screen.js'
 import { BrowserUploads } from './browser/browser-uploads.js'
 import { BrowserImporter } from './browser/browser-import/index.js'
+import { RemotePicker } from './browser/browser-pick-at.js'
 import { BrowserPicker } from './browser/browser-pick.js'
 import { BrowserSessions } from './browser/browser-sessions.js'
 import { mountBrowserRoutes } from './browser/browser-routes.js'
@@ -81,6 +82,7 @@ import {
   type WhoAmI,
   type WorkflowsSnapshot,
   type HostSummary,
+  type BrowserSend,
 } from '@pitter/protocol'
 import { TerminalRelay } from './terminals/terminal-relay.js'
 import { Terminals } from './terminals/terminals.js'
@@ -484,6 +486,19 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   const files = new HeldFiles()
   const uploads = new BrowserUploads(browser, join(opts.dataDir, 'browser-uploads'), (ids) => files.take(ids))
   const screens = new BrowserScreens(browser, browserAgents, lentTabs, uploads)
+  const picker = new RemotePicker(browser, browserAgents, lentTabs)
+  /** 브라우저에서 고른 요소를 열린 채팅에 보낸다. */
+  const sendPicked = async ({ hostId, sessionId, text, images = [] }: BrowserSend) => {
+    if (!watcher.find(hostId, sessionId)) throw new BrowserError('session_gone', '닫혔거나 없는 채팅이다.')
+    if (images.length && !hosts.capabilities(hostId).includes('agent-session.attachments.v1'))
+      throw new BrowserError('no_images', '이 기기의 orca는 채팅 그림을 받지 못한다. 그림을 빼고 보낸다.')
+    const paths: string[] = []
+    for (const [i, base64] of images.entries()) {
+      const name = `pitter-page-${i + 1}.png`
+      paths.push(await deps.uploadAgentImage(hosts.connection(hostId), { sessionId, name, base64 }))
+    }
+    await agents.send(hostId, sessionId, text, paths)
+  }
   const lookup = new CliLookup(hosts, log)
   const computerLinks = new ComputerLinks(store, hosts, deps, log)
   const computer = new ComputerControl({
@@ -628,7 +643,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     suggestions,
     devices,
     push,
-    browser: { service: browser, agents: browserAgents, lent: lentTabs },
+    browser: { service: browser, agents: browserAgents, lent: lentTabs, picker, send: sendPicked },
     computer,
     video,
     ...(knowledge ? { knowledge } : {}),
@@ -650,17 +665,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     lent: lentTabs,
     picker: new BrowserPicker(browser, browserAgents),
     ...(opts.browser ? { importer: new BrowserImporter({ browser, home: opts.browsersHome ?? homedir() }) } : {}),
-    send: async ({ hostId, sessionId, text, images = [] }) => {
-      if (!watcher.find(hostId, sessionId)) throw new BrowserError('session_gone', '닫혔거나 없는 채팅이다.')
-      if (images.length && !hosts.capabilities(hostId).includes('agent-session.attachments.v1'))
-        throw new BrowserError('no_images', '이 기기의 orca는 채팅 그림을 받지 못한다. 그림을 빼고 보낸다.')
-      const paths: string[] = []
-      for (const [i, base64] of images.entries()) {
-        const name = `pitter-page-${i + 1}.png`
-        paths.push(await deps.uploadAgentImage(hosts.connection(hostId), { sessionId, name, base64 }))
-      }
-      await agents.send(hostId, sessionId, text, paths)
-    },
+    send: sendPicked,
   })
   // pitter 명령은 화면과 다른 토큰을 쓴다. 정적 파일 처리보다 먼저 붙인다.
   const cliToken = randomBytes(32).toString('hex')

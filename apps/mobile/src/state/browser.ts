@@ -54,6 +54,8 @@ export class BrowserSession {
   private sizing: ReturnType<typeof setTimeout> | undefined
   private timer: ReturnType<typeof setTimeout> | undefined
   private retries = 0
+  /** 요소를 고르는 중이면 누른 자리를 받는 곳. */
+  private choose: ((at: Point) => void) | undefined
 
   use(deps: BrowserDeps): void {
     this.deps = deps
@@ -108,6 +110,11 @@ export class BrowserSession {
     for (const m of inputs) if (m.type === 'touch' || m.type === 'text' || m.type === 'key') this.post(m)
   }
 
+  /** 요소 고르기를 켜거나 끈다. 켠 동안 손가락은 페이지에 가지 않는다. */
+  pick = (choose: ((at: Point) => void) | undefined): void => {
+    this.choose = choose
+  }
+
   answer(id: string, value: PromptAnswer): void {
     this.post({ type: 'answer', id, value })
   }
@@ -120,11 +127,16 @@ export class BrowserSession {
         return
       case 'send':
         if (m.input.type !== 'touch') return
+        if (this.choose) return this.chose(m.input, m.cancelled)
         return this.post(m.cancelled ? { ...m.input, phase: 'cancel' } : m.input)
       case 'drawn':
         this.retries = 0
         return this.set({ state: 'live' })
     }
+  }
+
+  private chose(m: Point & { phase: string }, cancelled: boolean | undefined): void {
+    if (m.phase === 'end' && !cancelled && this.control && this.open) this.choose?.({ x: m.x, y: m.y })
   }
 
   private post(m: BrowserScreenInput): void {

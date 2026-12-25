@@ -21,7 +21,11 @@ async function rig() {
   const held = new HeldFiles()
   const opts: AttachOptions[] = []
   const lent = new LentTabs(browser, {
-    attach: async (_c, o) => (opts.push(o), { control: async () => {}, input: () => {}, dispose: () => {} }),
+    attach: async (_c, o) => {
+      opts.push(o)
+      const none = async () => undefined
+      return { control: none, input: () => {}, pickAt: none, stepAt: none, dispose: () => {} }
+    },
   })
   const uploads = new BrowserUploads(browser, dir, (ids) => held.take(ids))
   const screens = new BrowserScreens(browser, new BrowserAgents({ browser, store }), lent, uploads)

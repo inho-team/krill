@@ -15,6 +15,7 @@ import {
   setGuard,
 } from './in-page.js'
 import { parseKeys } from './keys.js'
+import { pickAt, stepAt, type PickedAt } from './pick-at.js'
 import { markElements, pickElement, stepElement, type Mouse, type Picked } from './pick.js'
 import {
   parsePick,
@@ -195,6 +196,17 @@ export class PageDriver {
   async stepOne(step: BrowserPickStep): Promise<Picked | undefined> {
     await this.begin()
     return stepElement(this.cdp, this.frames, step)
+  }
+
+  /** 원격 화면에서 누른 자리(0..1)의 요소. */
+  async pickAt(at: { x: number; y: number }): Promise<PickedAt | undefined> {
+    await this.begin()
+    return pickAt(this.cdp, this.frames, at)
+  }
+
+  async stepAt(step: BrowserPickStep): Promise<PickedAt | undefined> {
+    await this.begin()
+    return stepAt(this.cdp, this.frames, step)
   }
 
   async mark(marks: BrowserMark[]): Promise<void> {

@@ -32,6 +32,8 @@ function rig(idleMs?: number) {
       return {
         control: async (who) => void seen.push(`control ${who}`),
         input: (m) => void seen.push(`input ${m.type}`),
+        pickAt: async () => undefined,
+        stepAt: async () => undefined,
         dispose: () => void seen.push('dispose'),
       }
     },

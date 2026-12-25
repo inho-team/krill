@@ -3,9 +3,11 @@ import * as Clipboard from 'expo-clipboard'
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { ScrollView, TextInput, View } from 'react-native'
 import { t } from '../i18n'
-import { hostOf, type Point } from '../state/browser'
+import { hostOf, type BrowserState, type Point } from '../state/browser'
+import type { SessionRef } from '../state/views'
 import { PromptSheet, useBrief, useBrowser } from './browser-view'
 import { DeviceView } from './device-view'
+import { useElementPick } from './element-pick'
 import { FileSheet } from './file-sheet'
 import { KeyButton } from './key-row'
 import { Button } from './parts'
@@ -45,6 +47,30 @@ export function Address({ page, editable, onGo }: { page: BrowserPage; editable:
   )
 }
 
+/** 그림이 없는 동안 페이지를 덮는다. */
+function Cover({ state, onReopen }: { state: Exclude<BrowserState, 'live'>; onReopen(): void }) {
+  return (
+    <View
+      style={{
+        position: 'absolute',
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: SIZES['space.3'],
+        backgroundColor: 'rgba(0,0,0,0.62)',
+      }}
+    >
+      <Text accessibilityLiveRegion="polite" style={{ color: '#F2F2F0', textAlign: 'center' }}>
+        {t(`browser.${state}`)}
+      </Text>
+      {state === 'lost' && <Button label={t('browser.reopen')} onPress={onReopen} />}
+    </View>
+  )
+}
+
 /** 페이지의 실시간 화면과, 조작하는 동안의 단추 줄. */
 export function LivePage({
   page,
@@ -57,6 +83,7 @@ export function LivePage({
   onReload,
   between,
   after,
+  chat,
 }: {
   page: BrowserPage
   control: boolean
@@ -69,6 +96,8 @@ export function LivePage({
   /** 뒤로와 새로고침 사이, 줄의 끝에 더 놓을 단추. */
   between?: ReactNode
   after?: ReactNode
+  /** 고른 요소를 먼저 보낼 채팅. */
+  chat?: SessionRef | undefined
 }) {
   const colors = useColors()
   const sink = useRef<TypeSinkHandle>(null)
@@ -78,14 +107,15 @@ export function LivePage({
   const file = useBrief(web.view.files)
   const noPaste = useBrief(empties)
   const { state, prompt } = web.view
-  // 물음에 답하느라 뜬 자판이 뒤의 페이지까지 줄이지 않게, 물음이 닫힌 뒤의 크기만 알린다.
-  const asking = page.prompt !== undefined
+  const live = control && state === 'live'
+  const element = useElementPick(page.id, web, live, chat)
+  // 시트에 적느라 뜬 자판이 뒤의 페이지까지 줄이지 않게, 시트가 닫힌 뒤의 크기만 알린다.
+  const asking = page.prompt !== undefined || !!element.sheet
   const [box, setBox] = useState({ width: 0, height: 0 })
   const fit = useEffectEvent(web.resize)
   useEffect(() => {
     if (!asking) fit(box.width, box.height)
   }, [asking, box])
-  const live = control && state === 'live'
   const paste = async () => {
     const text = await Clipboard.getStringAsync().catch(() => '')
     if (!text) return setEmpties((n) => n + 1)
@@ -99,70 +129,64 @@ export function LivePage({
     <>
       <View style={{ flex: 1, backgroundColor: '#000' }} onLayout={(e) => setBox(e.nativeEvent.layout)}>
         <DeviceView page={web.page} />
-        {state !== 'live' && (
-          <View
-            style={{
-              position: 'absolute',
-              top: 0,
-              right: 0,
-              bottom: 0,
-              left: 0,
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: SIZES['space.3'],
-              backgroundColor: 'rgba(0,0,0,0.62)',
-            }}
-          >
-            <Text accessibilityLiveRegion="polite" style={{ color: '#F2F2F0', textAlign: 'center' }}>
-              {t(`browser.${state}`)}
-            </Text>
-            {state === 'lost' && <Button label={t('browser.reopen')} onPress={web.reopen} />}
-          </View>
-        )}
+        {state !== 'live' && <Cover state={state} onReopen={web.reopen} />}
       </View>
-      {notice && (
+      {(notice ?? element.sent) && (
         <Text
           kind="support"
-          color="need"
+          color={notice ? 'need' : 'muted'}
           accessibilityLiveRegion="polite"
           style={{ paddingHorizontal: SIZES['space.4'], paddingVertical: SIZES['space.2'] }}
         >
-          {notice}
+          {notice ?? element.sent}
         </Text>
       )}
       {control && (
         <View style={{ backgroundColor: colors.raised, borderTopWidth: 1, borderTopColor: colors.lineSubtle }}>
-          <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false}>
-            <KeyButton
-              on={typing}
-              disabled={!live}
-              accessibilityLabel={t('browser.keyboard')}
-              accessibilityState={{ expanded: typing, disabled: !live }}
-              onPress={() => (typing ? sink.current?.blur() : sink.current?.focus())}
-            >
-              {t('browser.keyboard')}
-            </KeyButton>
-            <KeyButton disabled={busy || !page.canGoBack} onPress={onBack}>
-              {t('browser.back')}
-            </KeyButton>
-            {between}
-            <KeyButton disabled={busy} onPress={onReload}>
-              {t('browser.reload')}
-            </KeyButton>
-            <KeyButton disabled={!live} onPress={() => void paste()}>
-              {t('browser.paste')}
-            </KeyButton>
-            <KeyButton disabled={!live} onPress={() => web.send([{ type: 'key', key: 'tab' }])}>
-              tab
-            </KeyButton>
-            <KeyButton disabled={!live} onPress={() => web.send([{ type: 'key', key: 'escape' }])}>
-              esc
-            </KeyButton>
-            {after}
-          </ScrollView>
+          {element.bar || (
+            <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false}>
+              <KeyButton
+                on={typing}
+                disabled={!live}
+                accessibilityLabel={t('browser.keyboard')}
+                accessibilityState={{ expanded: typing, disabled: !live }}
+                onPress={() => (typing ? sink.current?.blur() : sink.current?.focus())}
+              >
+                {t('browser.keyboard')}
+              </KeyButton>
+              <KeyButton disabled={busy || !page.canGoBack} onPress={onBack}>
+                {t('browser.back')}
+              </KeyButton>
+              {between}
+              <KeyButton disabled={busy} onPress={onReload}>
+                {t('browser.reload')}
+              </KeyButton>
+              <KeyButton
+                disabled={element.off}
+                accessibilityLabel={t('pick.start')}
+                onPress={() => {
+                  sink.current?.blur()
+                  element.start()
+                }}
+              >
+                {t('pick.button')}
+              </KeyButton>
+              <KeyButton disabled={!live} onPress={() => void paste()}>
+                {t('browser.paste')}
+              </KeyButton>
+              <KeyButton disabled={!live} onPress={() => web.send([{ type: 'key', key: 'tab' }])}>
+                tab
+              </KeyButton>
+              <KeyButton disabled={!live} onPress={() => web.send([{ type: 'key', key: 'escape' }])}>
+                esc
+              </KeyButton>
+              {after}
+            </ScrollView>
+          )}
           <TypeSink ref={sink} live={live} onInput={web.send} onTyping={onTyping} />
         </View>
       )}
+      {control && element.sheet}
       {control && prompt?.kind === 'file' && (
         <FileSheet
           key={prompt.id}

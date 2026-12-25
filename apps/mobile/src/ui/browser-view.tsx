@@ -21,6 +21,8 @@ export type BrowserControl = {
   answer(id: string, value: PromptAnswer): void
   resize(width: number, height: number): void
   reopen(): void
+  /** 요소를 고르는 동안 누른 자리를 받는다. 늘 같은 함수다. */
+  pick(choose: ((at: Point) => void) | undefined): void
   page: DeviceControl['page']
 }
 
@@ -77,6 +79,7 @@ export function useBrowser(
     answer: (id, value) => session.answer(id, value),
     resize: (w, h) => session.resize(w, h),
     reopen: () => session.reopen(),
+    pick: session.pick,
     page: {
       ref,
       receive: (m: FromPage) => {
