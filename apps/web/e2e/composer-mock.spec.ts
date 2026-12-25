@@ -17,6 +17,8 @@ test('파일을 끌어 놓고, 권한을 바꾸고, 마이크로 들은 말을 �
   })
   await composer.dispatchEvent('drop', { dataTransfer: drop })
   await expect(composer.getByText('여백.png')).toBeVisible()
+  // 붙인 그림의 번호가 본문에 들어간다.
+  await expect(composer.locator('[data-image-reference]')).toHaveText(['이미지 #1'])
 
   await composer.getByRole('button', { name: '권한' }).click()
   await page.getByRole('menuitemradio', { name: /편집 자동 승인/ }).click()
@@ -28,5 +30,6 @@ test('파일을 끌어 놓고, 권한을 바꾸고, 마이크로 들은 말을 �
   // 마이크 소리가 실제로 모여 나가야 들은 글이 온다.
   await expect(composer.getByText('첨부한 화면을', { exact: true })).toBeVisible()
   await composer.getByRole('button', { name: '음성 입력 끝내기' }).click()
-  await expect(composer.getByRole('textbox')).toHaveValue('첨부한 화면을 보고 여백을 고쳐 줘')
+  // 들은 말은 그림 번호를 지우지 않고 그 뒤에 이어진다.
+  await expect(composer.getByRole('textbox')).toHaveValue(/^\[\s*이미지\s#1\s*\] 첨부한 화면을 보고 여백을 고쳐 줘$/)
 })
