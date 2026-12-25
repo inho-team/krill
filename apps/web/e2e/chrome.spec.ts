@@ -10,7 +10,7 @@ test('크롬 영역이 시안 크기와 같다', async ({ page }) => {
   for (const side of ['left', 'center', 'right']) expect((await box(`[data-region="${side}"]`)).y).toBe(0)
   expect((await box('[data-region="left"]')).width).toBe(281)
   expect((await box('[data-region="right"]')).width).toBe(361)
-  expect((await box('[data-region="center"] > div')).height).toBe(41)
+  expect((await box('[data-region="center"] .tab-area-strip')).height).toBe(41)
   expect((await box('[data-region="left"] > div')).height).toBe(41)
   expect((await box('footer')).height).toBe(35)
   const rootFont = await page.locator('.kr').evaluate((el) => getComputedStyle(el).fontSize)
