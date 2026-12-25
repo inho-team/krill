@@ -1,6 +1,6 @@
 import { terminalPastes, type TerminalFile } from './terminal-attachments.js'
 import { orca } from './orca-runtime.js'
-import type { AgentCommand } from '@pitter/protocol'
+import type { AgentCommand, TerminalBinding } from '@pitter/protocol'
 import { watchTerminalPage, type LiveSink } from './terminal-live.js'
 import { readTerminalImage, readTerminalPage } from './terminal-history.js'
 import * as z from 'zod'
@@ -128,19 +128,56 @@ async function guardedWrite(
 
 const pending = new WeakMap<OrcaConnection, Set<string>>()
 
-export async function sendTerminalChat(
-  conn: OrcaConnection,
-  handle: string,
-  binding: { sessionId: string; incarnation: string },
-  text: string,
-  connected: () => boolean,
-  files: readonly TerminalFile[] = [],
-) {
+async function withTerminalWriter<T>(conn: OrcaConnection, handle: string, write: () => Promise<T>) {
   const busy = pending.get(conn) ?? new Set<string>()
   if (busy.has(handle)) throw new Error('이 칸에 다른 메시지를 보내고 있습니다.')
   pending.set(conn, busy)
   busy.add(handle)
   try {
+    return await write()
+  } finally {
+    busy.delete(handle)
+  }
+}
+
+/** Esc를 보낼 때마다 같은 실행이 작업 중인지 확인한다. 입력이 불확실하면 반복하지 않는다. */
+export function stopTerminalChat(
+  conn: OrcaConnection,
+  handle: string,
+  binding: TerminalBinding,
+  agent: string,
+  connected: () => boolean,
+) {
+  return withTerminalWriter(conn, handle, async () => {
+    const escape = async () => {
+      const current = await terminalChatTarget(conn, handle)
+      if (
+        !connected() ||
+        current?.sessionId !== binding.sessionId ||
+        current.incarnation !== binding.incarnation ||
+        current.agent !== agent
+      )
+        return null
+      if (current.status === 'working') await guardedWrite(conn, handle, binding.incarnation, { text: '\x1b' })
+      return current
+    }
+    const target = await escape()
+    // Orca에서 OpenCode만 확인 화면을 거친다. 그 사이 작업이 끝나거나 승인을 기다리면 멈춘다.
+    if (target?.status !== 'working' || agent !== 'opencode') return target
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    return escape()
+  })
+}
+
+export async function sendTerminalChat(
+  conn: OrcaConnection,
+  handle: string,
+  binding: TerminalBinding,
+  text: string,
+  connected: () => boolean,
+  files: readonly TerminalFile[] = [],
+) {
+  return withTerminalWriter(conn, handle, async () => {
     const verify = async () => {
       const current = await terminalChatTarget(conn, handle)
       if (
@@ -190,7 +227,5 @@ export async function sendTerminalChat(
       throw error
     }
     return target
-  } finally {
-    busy.delete(handle)
-  }
+  })
 }

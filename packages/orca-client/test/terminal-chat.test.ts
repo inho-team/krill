@@ -1,6 +1,12 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { openAgentRow } from './fixtures/open-agents.js'
-import { terminalCommands, terminalChatTarget, readTerminalChat, sendTerminalChat } from '../src/terminal-chat.js'
+import {
+  terminalCommands,
+  terminalChatTarget,
+  readTerminalChat,
+  sendTerminalChat,
+  stopTerminalChat,
+} from '../src/terminal-chat.js'
 
 const rpc = vi.hoisted(() => ({ call: vi.fn(), raw: vi.fn() }))
 vi.mock('../src/rpc.js', async (orig) => ({
@@ -239,3 +245,68 @@ test.each(['lost', 'handed', 'refused', 'not-sent', 'paste'] as const)(
     expect(sent().filter((s) => s.enter)).toHaveLength(kind === 'paste' ? 0 : 1)
   },
 )
+
+function working(agent = 'claude', state = 'working') {
+  rpc.call
+    .mockResolvedValueOnce({ terminal })
+    .mockResolvedValueOnce({ agents: [{ ...row, agent, state }], truncated: false })
+}
+
+test.each(['claude', 'codex'])('%s 정지는 같은 실행에 Esc만 한 번 보내고 다른 전송과 겹치지 않는다', async (agent) => {
+  const conn = {}
+  working(agent)
+  const stop = stopTerminalChat(conn, 't', binding, agent, () => true)
+  await expect(sendTerminalChat(conn, 't', binding, 'next', () => true)).rejects.toThrow()
+  await stop
+  expect(sent()).toEqual([
+    {
+      terminal: 't',
+      text: '\x1b',
+      expectedIncarnationId: 'one',
+      requireAgentStatus: 'sendable',
+      requireWriteSettlement: true,
+      client: { type: 'desktop', id: 'pitter-terminal-chat' },
+    },
+  ])
+})
+
+test('승인과 질문 대기, 종료, 연결 해제, 다른 실행과 다른 대화에는 Esc를 쓰지 않는다', async () => {
+  for (const state of ['blocked', 'waiting', 'done']) {
+    working('claude', state)
+    await stopTerminalChat({}, 't', binding, 'claude', () => true)
+  }
+  for (const patch of [{ sessionId: 'other' }, { incarnation: 'two' }]) {
+    working()
+    expect(await stopTerminalChat({}, 't', { ...binding, ...patch }, 'claude', () => true)).toBeNull()
+  }
+  working()
+  expect(await stopTerminalChat({}, 't', binding, 'codex', () => true)).toBeNull()
+  working()
+  expect(await stopTerminalChat({}, 't', binding, 'claude', () => false)).toBeNull()
+  expect(sent()).toHaveLength(0)
+})
+
+test.each(['working', 'blocked'])('OpenCode는 1초 뒤 상태를 다시 확인한다 (%s)', async (state) => {
+  vi.useFakeTimers()
+  try {
+    working('opencode')
+    rpc.call.mockResolvedValueOnce({ send: { accepted: true, writeSettlement: { outcome: 'accepted' } } })
+    working('opencode', state)
+    const stop = stopTerminalChat({}, 't', binding, 'opencode', () => true)
+    await vi.advanceTimersByTimeAsync(999)
+    expect(sent()).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await stop
+    expect(sent().map((m) => m.text)).toEqual(state === 'working' ? ['\x1b', '\x1b'] : ['\x1b'])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+test('정지 입력이 확인되지 않으면 반복하지 않는다', async () => {
+  working('opencode')
+  rpc.call.mockResolvedValueOnce({
+    send: { accepted: true, writeSettlement: { outcome: 'unverifiable', bytesHandedToTransport: true } },
+  })
+  await expect(stopTerminalChat({}, 't', binding, 'opencode', () => true)).rejects.toThrow()
+  expect(sent()).toHaveLength(1)
+})

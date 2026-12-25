@@ -422,6 +422,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
   const terminalOptions = new Map<string, { model: string; effort: string }>()
   const heldNames = new Map<string, string>()
   const publishedAt = new Map<string, number>()
+  const stopped = new Set<string>()
   const terminalChats = new Map<string, AgentItem[]>()
   let queue = chat?.queue
   let settings: PitterSettings = DEFAULT_SETTINGS
@@ -1096,6 +1097,14 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         const { hostId, terminalId, reqId, action } = m
         const key = JSON.stringify([hostId, terminalId])
         const options = terminalOptions.get(key) ?? { model: 'opus', effort: 'medium' }
+        if (action.kind === 'stop') {
+          if (chat?.terminalWork === 'unknown') {
+            emit({ v: 1, type: 'error', reqId, code: 'unconfirmed', message: 'No response' })
+            return
+          }
+          if (action.binding.sessionId === key && action.binding.incarnation === 'mock' && action.agent === 'codex')
+            stopped.add(key)
+        }
         if (chat?.claudeTerminal && action.kind === 'send') {
           if (action.text === '/model haiku') terminalOptions.set(key, { ...options, model: 'haiku' })
           if (action.text === '/model sonnet') {
@@ -1144,7 +1153,12 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
                   sessionId: key,
                   incarnation: 'mock',
                   agent: chat.claudeTerminal ? 'claude' : 'codex',
-                  status: 'idle',
+                  status:
+                    !chat.terminalWork || stopped.has(key)
+                      ? 'idle'
+                      : chat.terminalWork === 'attention'
+                        ? 'attention'
+                        : 'working',
                   ...(action.kind === 'probe'
                     ? {
                         commands: [

@@ -1,6 +1,7 @@
 import { ClosePrompts } from './ClosePrompts.js'
 import { ACCENTS, type HostSummary, type PitterSettings, type RemoteStatus } from '@pitter/protocol'
 import type { PitterStore } from '../api/store.js'
+import { sendKeys } from '../agent/send-shortcut.js'
 import { QuickSettings } from './QuickSettings.js'
 import { useEscape } from '../theme/useEscape.js'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -244,6 +245,46 @@ const FONTS: { font: PitterSettings['terminalFont']; label: string }[] = [
   { font: 'd2coding', label: 'D2Coding' },
 ]
 
+function ChatBehavior() {
+  const { t } = useI18n()
+  const { settings, patch } = usePitterSettings()
+  const keys = sendKeys()
+  const key = settings.chatSendShortcut === 'mod-enter' ? keys.alternate : keys['mod-enter']
+  return (
+    <>
+      <Row title={t('settings.chatSendShortcut')}>
+        <Segment
+          value={settings.chatSendShortcut}
+          options={(['enter', 'mod-enter', 'shift-enter'] as const).map((value) => ({ value, label: keys[value] }))}
+          onPick={(chatSendShortcut) => void patch({ chatSendShortcut })}
+        />
+      </Row>
+      <Row
+        title={t('settings.chat')}
+        desc={t(settings.chatQueueFollowUps ? 'settings.sendNowHint' : 'settings.queueHint', { key })}
+      >
+        <div style={{ display: 'grid', gap: 8 }}>
+          <Check
+            label={t('settings.chatQueueFollowUps')}
+            checked={settings.chatQueueFollowUps}
+            onChange={(chatQueueFollowUps) => void patch({ chatQueueFollowUps })}
+          />
+          <Check
+            label={t('settings.promptSuggestions')}
+            checked={settings.promptSuggestions}
+            onChange={(promptSuggestions) => void patch({ promptSuggestions })}
+          />
+          <Check
+            label={t('settings.markNewMessages')}
+            checked={settings.markNewMessages}
+            onChange={(markNewMessages) => void patch({ markNewMessages })}
+          />
+        </div>
+      </Row>
+    </>
+  )
+}
+
 function General({ local, lang, onLang, client }: Props) {
   const { t } = useI18n()
   const dot = useCoarsePointer() ? 32 : 22
@@ -291,20 +332,7 @@ function General({ local, lang, onLang, client }: Props) {
       <Row title={t('settings.closing')}>
         <ClosePrompts />
       </Row>
-      <Row title={t('settings.chat')}>
-        <div style={{ display: 'grid', gap: 8 }}>
-          <Check
-            label={t('settings.promptSuggestions')}
-            checked={settings.promptSuggestions}
-            onChange={(promptSuggestions) => void patch({ promptSuggestions })}
-          />
-          <Check
-            label={t('settings.markNewMessages')}
-            checked={settings.markNewMessages}
-            onChange={(markNewMessages) => void patch({ markNewMessages })}
-          />
-        </div>
-      </Row>
+      <ChatBehavior />
       <Row title={t('settings.linkClick')} desc={t('settings.linkClickHint')}>
         <select
           aria-label={t('settings.linkClick')}

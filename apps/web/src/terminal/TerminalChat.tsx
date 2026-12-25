@@ -27,6 +27,10 @@ function ChatNotice({ chat }: { chat: Chat }) {
     <div role="status">{t('term.reconnecting')}</div>
   ) : problem ? (
     <div role="alert">{t(problem === 'changed' ? 'term.changed' : 'term.readFailed')}</div>
+  ) : chat.stopState === 'unknown' ? (
+    <div role="alert">{t('term.stopUnknown')}</div>
+  ) : chat.stopState ? (
+    <div role="status">{t('term.stopping')}</div>
   ) : chat.confirming ? (
     <div role="status">{t('term.confirmSubmit')}</div>
   ) : chat.failed ? (
@@ -251,7 +255,8 @@ export function TerminalChat({
       terminalDraft={draft}
       recallItems={projected.recall}
       agentName={name}
-      working={false}
+      working={view?.status === 'working'}
+      escapeStops={focus}
       busy={chat.blocked}
       onReveal={(id) => {
         if (navigation.current) navigation.current.jump(id)
@@ -268,7 +273,7 @@ export function TerminalChat({
       onModelClick={() => setOption(option === 'model' ? null : 'model')}
       onPermissionClick={() => setOption(option === 'permissions' ? null : 'permissions')}
       onSend={send}
-      onStop={() => {}}
+      onStop={chat.stop}
     />
   )
   const historyButton = () => (

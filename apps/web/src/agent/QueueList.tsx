@@ -1,6 +1,17 @@
+import { chatEnter } from './send-shortcut.js'
+import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { QueuePreview } from './QueuePreview.js'
 import type { AgentQueue, QueueAction, QueuedMessage } from '@pitter/protocol'
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useImperativeHandle,
+  type Ref,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import type { QueueOutcome } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { ArrowUpIcon, ChevronDown, CloseIcon, GripIcon, MoreIcon, PencilIcon } from '../theme/icons.js'
@@ -29,6 +40,7 @@ type Edit = { id: string; version: string; was: string; text: string; saving: bo
 
 /** 에이전트가 일하는 동안 기기가 맡아 둔 메시지. 보낸 순서대로 입력창 위에 쌓는다. */
 export function QueueList({
+  ref,
   queue,
   tight,
   mobile,
@@ -37,6 +49,7 @@ export function QueueList({
   onAction,
   onNote,
 }: {
+  ref?: Ref<{ sendHead(): void }>
   queue: AgentQueue
   tight?: boolean
   mobile: boolean
@@ -95,8 +108,6 @@ export function QueueList({
     if (edit.text !== edit.was) onNote(t('queue.orphan'), edit.text)
   }, [edit, messages, onNote, t])
 
-  if (!messages.length) return null
-
   const press = async (m: QueuedMessage, op: 'send' | 'remove') => {
     setMenu(undefined)
     setUnknown(undefined)
@@ -107,6 +118,14 @@ export function QueueList({
     if (got === 'unknown') setUnknown(m.id)
     if (got === 'gone') onNote(t('queue.gone'))
   }
+  useImperativeHandle(ref, () => ({
+    sendHead() {
+      const head = messages[0]
+      if (!head || disabled || moving || edit || resuming || unknown || pressed[head.id] === stateOf(head)) return
+      void press(head, 'send')
+    },
+  }))
+  if (!messages.length) return null
   const move = async (id: string, side: Side, anchorId: string) => {
     const ids = messages.map((m) => m.id)
     const next = movedOrder(ids, id, side, anchorId)
@@ -421,6 +440,7 @@ function Editor(p: {
   onCancel(): void
 }) {
   const { t } = useI18n()
+  const { settings } = usePitterSettings()
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       <textarea
@@ -436,9 +456,10 @@ function Editor(p: {
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing || e.keyCode === 229) return
           if (e.key === 'Escape' && !p.edit.saving) p.onCancel()
-          if (e.key !== 'Enter' || e.shiftKey) return
+          const action = chatEnter(e, settings.chatSendShortcut)
+          if (!action || action === 'newline') return
           e.preventDefault()
-          if (p.canSave) p.onSave()
+          if (action !== 'head' && !e.repeat && p.canSave) p.onSave()
         }}
       />
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }}>
