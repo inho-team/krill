@@ -1,0 +1,8 @@
+{
+  "categories": { "correctness": "off" },
+  "rules": {
+    "max-lines": ["error", { "max": 500, "skipBlankLines": true, "skipComments": true }],
+    "complexity": ["error", { "max": 20 }]
+  },
+  "overrides": [{ "files": ["**/i18n/**"], "rules": { "max-lines": "off" } }]
+}

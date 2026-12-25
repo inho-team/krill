@@ -1,0 +1,17 @@
+[package]
+name = "vengine-overlay"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+vengine-core = { path = "../vengine-core" }
+vengine-text = { path = "../vengine-text" }
+vengine-image = { path = "../vengine-image" }
+serde.workspace = true
+serde_json.workspace = true
+tiny-skia.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+hound.workspace = true
+image.workspace = true

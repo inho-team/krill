@@ -2,7 +2,7 @@ import { Platform, Pressable, View } from 'react-native'
 import { useConnection } from '../connection/provider'
 import { t } from '../i18n'
 import type { Tab } from '../state/layout'
-import { botsView } from '../state/views'
+import { needsOf } from '../state/spaces'
 import { usePlace, useShowTab, useWindowInsets } from './columns'
 import { Icon, type IconName } from './icons'
 import { Text, useColors } from './theme'
@@ -44,7 +44,7 @@ export function Badge({ count }: { count: number }) {
 export function Rail() {
   const colors = useColors()
   const insets = useWindowInsets()
-  const { needs } = botsView(useConnection().lists)
+  const needs = needsOf(useConnection().lists)
   const { tab } = usePlace()
   const show = useShowTab()
   return (

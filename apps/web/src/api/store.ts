@@ -39,6 +39,9 @@ import {
   type WorkflowRun,
   type WorkflowScope,
   type WorkflowsSnapshot,
+  type VideoJob,
+  type VideoJobCreate,
+  type VideoStatus,
   ticketPrompt,
   type TreeRepo,
 } from '@pitter/protocol'
@@ -182,6 +185,9 @@ export type PitterState = {
   /** 워크플로우와 실행 기록(workflows.changed). */
   workflows: Workflow[]
   runs: WorkflowRun[]
+  /** 영상 작업과 준비물(video.changed). 준비물은 처음 읽기 전에는 없다. */
+  videoJobs: VideoJob[]
+  videoStatus: VideoStatus | null
   /** 고치는 중인 파일(탭 id → 글). */
   drafts: Record<string, Draft>
   /** 저장하지 않은 글이 있는 탭을 닫거나 편집을 끝내려 해 묻는 중이다. */
@@ -230,6 +236,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     notes: [],
     workflows: [],
     runs: [],
+    videoJobs: [],
+    videoStatus: null,
     editor: null,
   }
   const listeners = new Set<() => void>()
@@ -253,6 +261,13 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   let teamsPushed = false
   let ticketsPushed = false
   let workflowsPushed = false
+  let videoPushed = false
+  const putVideo = (job: VideoJob) =>
+    set({
+      videoJobs: state.videoJobs.some((j) => j.id === job.id)
+        ? state.videoJobs.map((j) => (j.id === job.id ? job : j))
+        : [...state.videoJobs, job],
+    })
   /** 워크플로우 바꾸기: 돌아온 스냅샷을 건다. 실패는 알리고 다시 던진다. */
   const flowsCall = async (p: Promise<WorkflowsSnapshot>): Promise<WorkflowsSnapshot> => {
     try {
@@ -422,6 +437,10 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       case 'workflows.changed':
         workflowsPushed = true
         set({ workflows: m.workflows, runs: m.runs })
+        break
+      case 'video.changed':
+        videoPushed = true
+        set({ videoJobs: m.jobs, videoStatus: m.status })
         break
       case 'alert':
         for (const cb of Array.from(alertSubs)) cb(m.alert)
@@ -601,6 +620,13 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
           if (!workflowsPushed) set({ workflows: snap.workflows, runs: snap.runs })
         })
         .catch(notify)
+      void client.video
+        .snapshot()
+        .then((snap) => {
+          if (!videoPushed) set({ videoJobs: snap.jobs, videoStatus: snap.status })
+        })
+        // 옛 서버에는 영상 API가 없다. 화면이 준비물 없음으로 보인다.
+        .catch(() => {})
       return off
     },
     refreshTree,
@@ -1050,6 +1076,13 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     runWorkflow: (id: string) => flowsCall(client.workflows.run(id)).then(() => {}),
     decideRun: (runId: string, option: string) => flowsCall(client.workflows.decide(runId, option)).then(() => {}),
     cancelRun: (runId: string) => flowsCall(client.workflows.cancel(runId)).then(() => {}),
+    /** 영상 작업을 시작한다. 밀어 주는 목록보다 먼저 답이 오면 그 작업을 넣어 둔다. */
+    startVideo: async (q: VideoJobCreate): Promise<VideoJob> => {
+      const job = await client.video.create(q)
+      putVideo(job)
+      return job
+    },
+    cancelVideo: async (id: string): Promise<void> => putVideo(await client.video.cancel(id)),
     /**
      * 담당 팀원에게 티켓을 시킨다: 팀원 탭을 열고 티켓 프롬프트를 보낸 뒤 In progress로 옮긴다.
      * 살아 있는 세션이면 그 세션에, 없으면 새 세션(첫 메시지에 지시문)으로 간다.

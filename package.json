@@ -8,11 +8,11 @@
   },
   "scripts": {
     "typecheck": "pnpm -r typecheck",
-    "lint": "oxlint",
+    "lint": "oxlint && node scripts/lint-limits.mjs",
     "format": "prettier --write .",
     "test": "pnpm -r test",
     "check:engine": "node engine/ops/check.mjs",
-    "check": "pnpm -r typecheck && oxlint && prettier --check . && pnpm -r test && pnpm check:engine"
+    "check": "pnpm -r typecheck && pnpm lint && prettier --check . && pnpm -r test && pnpm check:engine"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
