@@ -1,20 +1,8 @@
+import { TAB_COLORS } from '@pitter/protocol'
 import type { PitterState, Tab } from './store.js'
 
 /** 사용자가 탭에 단 표시. 고정한 탭은 언제나 앞에 모인다. */
 export type TabMark = { pinned?: true; color?: string }
-
-/** orca의 탭 색. */
-export const TAB_COLORS = [
-  ['blue', '#3b82f6'],
-  ['purple', '#a855f7'],
-  ['pink', '#ec4899'],
-  ['red', '#ef4444'],
-  ['orange', '#f97316'],
-  ['yellow', '#eab308'],
-  ['green', '#22c55e'],
-  ['teal', '#14b8a6'],
-  ['gray', '#9ca3af'],
-] as const
 
 const KEY = 'pitter.tabs.marks.v1'
 /** 돌아오지 않은 탭의 표시를 남겨 두는 수. */

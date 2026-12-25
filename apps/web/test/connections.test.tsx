@@ -1,11 +1,10 @@
-import type { Connection } from '@pitter/protocol'
+import { connectionCreateOf, connectionDraftOf, connectionUpdateOf, type Connection } from '@pitter/protocol'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { MOCK_CONNECTIONS } from '../src/api/mock-connections.js'
 import { createPitterStore } from '../src/api/store.js'
 import { ConnectionsRoot } from '../src/connections/ConnectionAsks.js'
 import { ConnectionsPanel } from '../src/connections/ConnectionsPanel.js'
-import { createOf, draftOf, updateOf } from '../src/connections/form.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { ExitCard } from '../src/terminal/ExitCard.js'
 import { fakeClient } from './fake-client.js'
@@ -120,16 +119,23 @@ test('저장한 비밀번호는 보이지 않고, 적지 않고 저장하면 그
 
 test('보낼 값: 바꾼 인증 방식에 쓰지 않는 비밀값은 지운다', () => {
   const [dev] = MOCK_CONNECTIONS
-  const d = { ...draftOf(dev), auth: 'key' as const, keyPath: ' ~/.ssh/id ', passphrase: 'p', group: '' }
-  expect(updateOf(d, dev!)).toMatchObject({
+  const d = { ...connectionDraftOf(dev), auth: 'key' as const, keyPath: ' ~/.ssh/id ', passphrase: 'p', group: '' }
+  expect(connectionUpdateOf(d, dev!)).toMatchObject({
     auth: 'key',
     keyPath: '~/.ssh/id',
     group: null,
     via: null,
     secrets: { password: null, passphrase: 'p' },
   })
-  expect(updateOf({ ...draftOf(dev), forget: true }, dev!).secrets).toEqual({ password: null })
-  const made = createOf({ ...draftOf(), name: ' a ', host: 'h', user: 'u', auth: 'agent', password: '버릴 값' })
+  expect(connectionUpdateOf({ ...connectionDraftOf(dev), forget: true }, dev!).secrets).toEqual({ password: null })
+  const made = connectionCreateOf({
+    ...connectionDraftOf(),
+    name: ' a ',
+    host: 'h',
+    user: 'u',
+    auth: 'agent',
+    password: '버릴 값',
+  })
   expect(made).toEqual({ name: 'a', host: 'h', port: 22, user: 'u', auth: 'agent', production: false, kind: 'ssh' })
 })
 

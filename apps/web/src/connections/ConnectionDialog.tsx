@@ -1,14 +1,21 @@
-import type { Connection, ConnectionAuth } from '@pitter/protocol'
+import {
+  canSaveConnection,
+  connectionCreateOf,
+  connectionDraftOf,
+  connectionUpdateOf,
+  TAB_COLORS,
+  type Connection,
+  type ConnectionAuth,
+  type ConnectionDraft,
+} from '@pitter/protocol'
 import { useState, type ReactNode } from 'react'
 import { isDeclined } from '../admin/unlock.js'
 import { usePitter, type PitterStore } from '../api/store.js'
-import { TAB_COLORS } from '../api/tab-marks.js'
 import { useI18n } from '../i18n/index.js'
 import { useCoarsePointer } from '../mobile/layout.js'
 import { DialogFrame } from '../team/DialogFrame.js'
 import { fieldOf, Button, CloseButton } from '../worktree/Frame.js'
 import './connections.css'
-import { canSave, createOf, draftOf, updateOf, type Draft } from './form.js'
 import { useReturnFocus } from './use-return-focus.js'
 
 const AUTHS: ConnectionAuth[] = ['password', 'key', 'agent', 'keyboard']
@@ -31,11 +38,11 @@ export function ConnectionDialog({ store, id }: { store: PitterStore; id?: strin
   const all = usePitter(store, (s) => s.ssh.connections)
   // 창을 연 때의 값에서 고친다. 그사이 목록이 바뀌어도 적던 것을 잃지 않는다.
   const [before] = useState(() => all.find((c) => c.id === id))
-  const [d, setDraft] = useState<Draft>(() => draftOf(before))
+  const [d, setDraft] = useState<ConnectionDraft>(() => connectionDraftOf(before))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   useReturnFocus()
-  const put = (patch: Partial<Draft>) => setDraft((x) => ({ ...x, ...patch }))
+  const put = (patch: Partial<ConnectionDraft>) => setDraft((x) => ({ ...x, ...patch }))
   const text = (name: 'name' | 'host' | 'port' | 'user' | 'group' | 'keyPath') => ({
     value: d[name],
     onChange: (e: { target: { value: string } }) => put({ [name]: e.target.value }),
@@ -46,14 +53,16 @@ export function ConnectionDialog({ store, id }: { store: PitterStore; id?: strin
     style: field,
   })
   const close = () => store.editConnection(undefined)
-  const ok = canSave(d, before) && !busy
+  const ok = canSaveConnection(d, before) && !busy
   const save = async () => {
     if (!ok) return
     setBusy(true)
     setError(undefined)
     try {
       const { connections } = store.client
-      await (before ? connections.update(before.id, updateOf(d, before)) : connections.create(createOf(d)))
+      await (before
+        ? connections.update(before.id, connectionUpdateOf(d, before))
+        : connections.create(connectionCreateOf(d)))
       void store.loadConnections()
       close()
     } catch (e) {
@@ -154,8 +163,8 @@ export function ConnectionDialog({ store, id }: { store: PitterStore; id?: strin
 }
 
 type Part = {
-  d: Draft
-  put(patch: Partial<Draft>): void
+  d: ConnectionDraft
+  put(patch: Partial<ConnectionDraft>): void
   before: Connection | undefined
   field: React.CSSProperties
 }
