@@ -50,14 +50,18 @@ const at = <T>(what: 'js' | 'attached' | 'cdp', code = '', params: object = {}) 
     { what, code, params },
   )
 /** 창이 쓰는 경로로 고르기를 시작한다. */
-const pick = (id = page) =>
+const pick = (id = page, copy = false) =>
   win.evaluate(
-    (i) =>
-      fetch(`/api/v1/browser/pages/${i}/pick`, {
+    ({ id, copy }) =>
+      fetch(`/api/v1/browser/pages/${id}/pick`, {
         method: 'POST',
-        headers: { authorization: `Bearer ${(window as unknown as Bridge).pitter.sessionToken}` },
+        headers: {
+          authorization: `Bearer ${(window as unknown as Bridge).pitter.sessionToken}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ copy }),
       }).then((r) => r.json() as Promise<{ element: PickedElement | null }>),
-    id,
+    { id, copy },
   )
 const attached = () => expect.poll(() => at<boolean>('attached')).toBe(true)
 const click = async (x: number, y: number) => {
@@ -443,4 +447,66 @@ test('검사 준비 중 누른 첫 위치만 준비가 끝난 뒤 전달한다',
   )
   expect(points).toEqual([{ x: 100, y: 70 }])
   expect(await at('js', 'got')).toEqual([])
+})
+
+/** 페이지의 한 곳을 가리킨 채 키를 누른다. */
+const pointAndPress = (x: number, y: number, key: string) =>
+  app.evaluate(
+    ({ BrowserWindow, webContents }, { x, y, key, area }) => {
+      const wc = webContents.getAllWebContents().find((w) => w.getURL().endsWith('/pick'))!
+      const from = BrowserWindow.getAllWindows()
+        .find((w) => w.webContents.getURL().startsWith('http://127.0.0.1:') && w.contentView.children.length > 0)!
+        .getContentBounds()
+      wc.sendInputEvent({ type: 'mouseMove', x, y, globalX: from.x + area.x + x, globalY: from.y + area.y + y })
+      for (const type of ['keyDown', 'char', 'keyUp'] as const) wc.sendInputEvent({ type, keyCode: key })
+    },
+    { x, y, key, area: AREA },
+  )
+const settle = () => new Promise((r) => setTimeout(r, 500))
+
+test('복사하려고 고를 때는 가리킨 채 C나 S를 눌러 고르고, 페이지는 키와 누름을 받지 않는다', async () => {
+  await at('js', "window.keys = []; addEventListener('keydown', (e) => keys.push(e.code)); undefined")
+  for (const key of ['c', 's']) {
+    const got = pick(page, true)
+    await attached()
+    await settle()
+    await pointAndPress(100, 70, key)
+    const { element } = await got
+    expect(element).toMatchObject({ selector: '#buy', key })
+    expect((await look(element!.image!)).color).toEqual(['on', 'off', 'off'])
+  }
+  expect(await at('js', 'keys')).toEqual([])
+  expect(await at('js', 'document.title')).toBe('고르기')
+  // 메모하려고 고를 때는 키를 막지 않고, 키로 고르지도 않는다.
+  const got = pick()
+  await attached()
+  await settle()
+  await pointAndPress(100, 70, 'c')
+  await expect.poll(() => at('js', 'keys')).toEqual(['KeyC'])
+  await click(100, 70)
+  expect((await got).element).not.toHaveProperty('key')
+}, 20_000)
+
+test('고른 글과 그림을 앱의 클립보드에 넣고, 그림이 아니면 넣지 않는다', async () => {
+  // 쓰는 사람의 클립보드는 건드리지 않는다.
+  await app.evaluate(({ clipboard }) => {
+    const wrote: unknown[] = ((globalThis as unknown as { wrote: unknown[] }).wrote = [])
+    clipboard.writeText = async (t) => void wrote.push(t)
+    clipboard.write = async ([item]) => {
+      const image = Buffer.from(await (await item!.getType('image/png')).arrayBuffer())
+      wrote.push([item!.types, image.toString('base64')])
+    }
+  })
+  const copy = (what: object) => win.evaluate(`window.pitter.browser.copy(${JSON.stringify(what)})`)
+  const png = await app.evaluate(({ nativeImage }) =>
+    nativeImage.createFromBitmap(Buffer.alloc(16, 255), { width: 2, height: 2 }).toPNG().toString('base64'),
+  )
+  expect(await copy({ text: '글' })).toBe(true)
+  expect(await copy({ png })).toBe(true)
+  expect(await copy({ png: 'AAAA' })).toBe(false)
+  expect(await copy({})).toBe(false)
+  expect(await app.evaluate(() => (globalThis as unknown as { wrote: unknown[] }).wrote)).toEqual([
+    '글',
+    [['image/png'], png],
+  ])
 })

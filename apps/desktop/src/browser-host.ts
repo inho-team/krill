@@ -51,6 +51,7 @@ import { FIT_WORLD, fitWidthScript } from './browser-fit.js'
 import { baseAgent, headersFor, pageAgent, REWRITTEN, withoutApp } from './browser-identity.js'
 import { applyEmulation, fitView, viewOf, type Emulation } from './browser-emulate.js'
 import { belongs, copySite, entriesOf, READ_STORAGE, readCookies, writeCookies, writeStorage } from './browser-login.js'
+import { holdMouse } from './browser-hold.js'
 import { extensionItems, pageMenu } from './browser-menu.js'
 import { BROWSER_PROMPT } from './commands.js'
 import { freePath } from './downloads.js'
@@ -1959,74 +1960,11 @@ export function createBrowserHost(opts: {
         },
       }
     },
-    holdMouse: (pageId) => {
+    holdMouse: (pageId, keys) => {
       const p = pages.get(pageId)
       const wc = live(pageId)
       if (!p || !wc) throw new Error(`페이지가 없다: ${pageId}`)
-      let listener: ((at: { x: number; y: number; shift?: boolean }) => void) | undefined
-      let down = false
-      let over = false
-      /** 고르는 쪽이 다시 보낼 누름을 기다리는가. 그 누름만 검사에 닿게 둔다. */
-      let replay = false
-      // 검사 도구가 준비되기 전에 누르면 첫 위치만 보관한다.
-      let pending: { x: number; y: number; shift?: boolean } | undefined
-      // 마우스의 신호에는 Shift가 담겨 오지 않아 키의 신호로 안다. 초점은 페이지나 창에 있다.
-      let shift = false
-      const onKey = (_e: unknown, i: Electron.Input) =>
-        void (shift = i.shift && !(i.type === 'keyUp' && i.key === 'Shift'))
-      const heard = [wc, opts.window()?.webContents].filter((c) => c !== undefined)
-      for (const c of heard) c.on('before-input-event', onKey)
-      const off = () => void wc.off('before-mouse-event', hold)
-      const hold = (e: Electron.Event, m: Electron.MouseInputEvent) => {
-        if (m.type === 'mouseUp') {
-          // 고른 누름의 뗌은 고르기가 끝난 뒤에 온다. 그것까지 막는다.
-          if (down || !over) e.preventDefault()
-          down = false
-          if (over) off()
-        } else if (m.type === 'mouseDown') {
-          if (over) return off()
-          // 다시 보낸 누름은 늘 한 번 누름이다. 그사이 온 더블클릭의 두 번째 누름은 막는다.
-          if (replay && m.button === 'left' && m.clickCount === 1) {
-            replay = false
-            return
-          }
-          e.preventDefault()
-          down = true
-          const w = opts.window()
-          if (m.button !== 'left' || replay || pending || !w || w.isDestroyed()) return
-          // iframe 안에서는 x·y가 그 안의 좌표라, 화면 좌표에서 구한다.
-          const [from, view, zoom] = [w.getContentBounds(), p.view.getBounds(), wc.getZoomFactor()]
-          const point = {
-            x: ((m.globalX ?? 0) - from.x - view.x) / zoom,
-            y: ((m.globalY ?? 0) - from.y - view.y) / zoom,
-            ...(shift ? { shift: true } : {}),
-          }
-          if (!listener) {
-            pending = point
-            return
-          }
-          replay = true
-          listener(point)
-        }
-      }
-      wc.on('before-mouse-event', hold)
-      return {
-        onPress: (l) => {
-          if (over) return
-          listener = l
-          if (pending) {
-            const point = pending
-            pending = undefined
-            replay = true
-            l(point)
-          }
-        },
-        done: () => {
-          over = true
-          for (const c of heard) if (!c.isDestroyed()) c.off('before-input-event', onKey)
-          if (!down && !wc.isDestroyed()) off()
-        },
-      }
+      return holdMouse({ wc, view: p.view, window: opts.window }, keys)
     },
     focus: (pageId) => live(pageId)?.focus(),
     shot: async (pageId, rect) => {

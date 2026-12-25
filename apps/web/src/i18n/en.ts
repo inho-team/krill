@@ -1029,7 +1029,12 @@ export const en = {
   'pick.copyImage': 'Copy image',
   'pick.copyText': 'Copy text',
   'pick.copied': 'Copied',
-  'pick.copyHint': 'Click the element to copy. Press Esc to cancel.',
+  'pick.copyHint':
+    'Click the element to copy. Or point at it and press C for text or S for an image. Press Esc to finish.',
+  'pick.copiedImage': 'Image copied',
+  'pick.copyFailed': 'Couldn’t copy to the clipboard. Try again.',
+  'pick.secretImage': 'A password is visible there, so the image wasn’t copied.',
+  'pick.imageFailed': 'Couldn’t capture the image. Try again.',
   'pick.drop': 'Delete note',
   'pick.more': 'Pick another',
   'pick.notes': 'Notes {n}',

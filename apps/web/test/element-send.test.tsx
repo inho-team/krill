@@ -354,3 +354,40 @@ test('복사로 고르면 창 없이 요소의 글을 클립보드에 넣는다'
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.getByRole('status').textContent).toBe('복사했어요')
 })
+
+test('가리킨 채 C나 S로 복사하면 앱의 클립보드에 넣고 이어서 고른다', async () => {
+  const wrote: object[] = []
+  let ok = true
+  let command: ((c: string) => void) | undefined
+  window.pitter!.onCommand = (cb) => {
+    command = cb as never
+    return () => {}
+  }
+  window.pitter!.browser!.copy = async (what) => (wrote.push(what), ok)
+  const { fake, store } = await rig()
+  act(() => command!('browser-copy'))
+  await flush()
+  const choose = async (e: PickedElement | null) => {
+    fake.picks.at(-1)!(e)
+    await flush()
+    await later()
+  }
+  await choose({ ...element, key: 'c' })
+  expect(wrote).toEqual([{ text: elementMessage(element, '').trimStart() }])
+  expect(screen.getByRole('status').textContent).toBe('복사했어요')
+  await choose({ ...element, key: 's' })
+  expect(wrote.at(-1)).toEqual({ png: 'AAAA' })
+  expect(screen.getByRole('status').textContent).toBe('그림을 복사했어요')
+  // 그림이 없으면 까닭을 알리고, 클립보드는 그대로 둔다.
+  const { image: _image, ...bare } = element
+  await choose({ ...bare, key: 's', noImage: 'secret' })
+  expect(wrote).toHaveLength(2)
+  expect(JSON.stringify(store.get().notices)).toContain('비밀번호가 보이는 자리')
+  ok = false
+  await choose({ ...element, key: 'c' })
+  expect(JSON.stringify(store.get().notices)).toContain('클립보드에 넣지 못했어요')
+  expect(fake.picks).toHaveLength(5)
+  await choose(null)
+  expect(fake.picks).toHaveLength(5)
+  expect(screen.queryByText(/복사할 요소를/)).toBeNull()
+})

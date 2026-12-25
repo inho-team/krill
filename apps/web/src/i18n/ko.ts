@@ -1028,7 +1028,12 @@ export const ko: Record<MessageKey, string> = {
   'pick.copyImage': '그림 복사',
   'pick.copyText': '글 복사',
   'pick.copied': '복사했어요',
-  'pick.copyHint': '복사할 요소를 누르세요. Esc를 누르면 취소돼요.',
+  'pick.copyHint':
+    '복사할 요소를 누르세요. 가리킨 채 C를 누르면 글을, S를 누르면 그림을 복사해요. Esc를 누르면 끝나요.',
+  'pick.copiedImage': '그림을 복사했어요',
+  'pick.copyFailed': '클립보드에 넣지 못했어요. 다시 시도해 주세요.',
+  'pick.secretImage': '비밀번호가 보이는 자리라 그림을 복사하지 않았어요.',
+  'pick.imageFailed': '그림을 찍지 못했어요. 다시 시도해 주세요.',
   'pick.drop': '메모 지우기',
   'pick.more': '요소 더 고르기',
   'pick.notes': '메모 {n}',

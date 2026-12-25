@@ -70,6 +70,10 @@ test('내 탭은 고르는 동안만 붙고, 끝나면 뗀다', async () => {
   expect(await picker.pick('me-p1', live())).toBeUndefined()
   // 누름은 검사를 켜기 전부터 끈 다음까지 막는다.
   expect(fake.calls).toEqual(['hold me-p1', 'focus me-p1', 'inspect me-p1', 'inspect done me-p1', 'release me-p1'])
+  // 복사하려고 고를 때만 키를 막는다.
+  fake.calls.length = 0
+  await picker.pick('me-p1', live(), true)
+  expect(fake.calls[0]).toBe('hold me-p1 keys')
   // 붙은 뒤 실패해도 뗀다.
   fake.calls.length = 0
   fake.inspected = { send: () => Promise.reject(new Error('깨짐')), on: () => () => {} }

@@ -49,8 +49,8 @@ export function fakeBrowser() {
       calls.push(`inspect ${id}`)
       return { cdp: inspected, done: () => void calls.push(`inspect done ${id}`) }
     },
-    holdMouse: (id) => {
-      calls.push(`hold ${id}`)
+    holdMouse: (id, keys) => {
+      calls.push(`hold ${id}${keys ? ' keys' : ''}`)
       return { onPress: () => {}, done: () => void calls.push(`release ${id}`) }
     },
     focus: (id) => void calls.push(`focus ${id}`),

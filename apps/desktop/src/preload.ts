@@ -3,6 +3,7 @@ import type { ExtensionNews, ExtensionPanel, ExtensionPrompt } from '@pitter/pro
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import {
   BROWSER_CAPTURE,
+  BROWSER_COPY,
   BROWSER_INSERT,
   BROWSER_HOVER,
   BROWSER_FOCUS,
@@ -94,6 +95,7 @@ if (location.protocol === 'file:') {
     browser: {
       place: (pageId: string, bounds: unknown) => ipcRenderer.send(BROWSER_PLACE, String(pageId), bounds),
       capture: (pageId: string) => ipcRenderer.invoke(BROWSER_CAPTURE, String(pageId)) as Promise<string>,
+      copy: (what: { text: string } | { png: string }) => ipcRenderer.invoke(BROWSER_COPY, what) as Promise<boolean>,
       insertText: (pageId: string, text: string) =>
         ipcRenderer.invoke(BROWSER_INSERT, String(pageId), String(text)) as Promise<boolean>,
       onHover: (cb: (pageId: string, url: string) => void) => {

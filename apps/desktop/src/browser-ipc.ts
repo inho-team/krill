@@ -1,8 +1,22 @@
-import { ipcMain } from 'electron'
+import { clipboard, ClipboardItem, ipcMain, nativeImage } from 'electron'
 import type { createBrowserHost } from './browser-host.js'
-import { BROWSER_CAPTURE, BROWSER_INSERT, BROWSER_PLACE, EXTENSIONS, PASSWORDS } from './commands.js'
+import { BROWSER_CAPTURE, BROWSER_COPY, BROWSER_INSERT, BROWSER_PLACE, EXTENSIONS, PASSWORDS } from './commands.js'
 
 type FromPitter = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => boolean
+
+/** 글이나 그림(base64 PNG)을 클립보드에 넣고, 넣었는지 답한다. */
+async function copy(what: unknown): Promise<boolean> {
+  const { text, png } = (what ?? {}) as { text?: unknown; png?: unknown }
+  if (typeof text === 'string' && text) {
+    await clipboard.writeText(text)
+    return true
+  }
+  if (typeof png !== 'string') return false
+  const image = Buffer.from(png, 'base64')
+  if (nativeImage.createFromBuffer(image).isEmpty()) return false
+  await clipboard.write([new ClipboardItem({ 'image/png': new Blob([image], { type: 'image/png' }) })])
+  return true
+}
 
 /** 화면이 브라우저 페이지를 다루는 요청. Pitter 화면에서 온 것만 받는다. */
 export function listenBrowser(browser: ReturnType<typeof createBrowserHost> | undefined, fromPitter: FromPitter): void {
@@ -10,6 +24,7 @@ export function listenBrowser(browser: ReturnType<typeof createBrowserHost> | un
     if (fromPitter(e)) browser?.place(pageId, bounds)
   })
   ipcMain.handle(BROWSER_CAPTURE, (e, pageId: unknown) => (fromPitter(e) ? browser?.capture(pageId) : '') ?? '')
+  ipcMain.handle(BROWSER_COPY, (e, what: unknown) => fromPitter(e) && copy(what))
   ipcMain.handle(BROWSER_INSERT, (e, pageId: unknown, text: unknown) =>
     fromPitter(e) && browser ? browser.insertText(pageId, text) : false,
   )

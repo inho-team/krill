@@ -26,6 +26,8 @@ export const BROWSER_PROMPT = 'pitter:browser:prompt'
 /** main → 화면: 마우스를 올린 링크의 주소. */
 export const BROWSER_HOVER = 'pitter:browser:hover'
 export const BROWSER_CAPTURE = 'pitter:browser:capture'
+/** 화면 → main: 페이지에서 고른 것을 클립보드에 넣는다. 초점이 페이지에 있으면 화면은 클립보드에 쓸 수 없다. */
+export const BROWSER_COPY = 'pitter:browser:copy'
 /** 화면 → main: 받아쓴 글을 페이지에서 고른 칸에 넣는다. 넣었는지 답한다. */
 export const BROWSER_INSERT = 'pitter:browser:insert'
 /** main → 화면: 놓은 페이지에 초점이 들어갔다. 페이지를 누른 것은 화면에 오지 않는다. */

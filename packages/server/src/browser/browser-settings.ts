@@ -301,8 +301,8 @@ export abstract class BrowserSettings extends EventEmitter {
     return this.host().inspect(pageId)
   }
 
-  holdMouse(pageId: string): Mouse & { done(): void } {
-    return this.host().holdMouse(pageId)
+  holdMouse(pageId: string, keys?: boolean): Mouse & { done(): void } {
+    return this.host().holdMouse(pageId, keys)
   }
 
   focus(pageId: string): void {

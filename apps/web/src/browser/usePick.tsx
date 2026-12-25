@@ -31,6 +31,14 @@ const keyOf = (e: PickedElement | undefined) => e?.ref ?? e?.selector ?? ''
 const textOf = (all: PickedElement[]) =>
   notesMessage([{ element: all[0]!, others: all.slice(1), say: '' }], []).trimStart()
 
+/** 고른 것을 클립보드에 넣는다. 앱에서는 초점이 페이지에 있어 화면이 직접 쓰지 못한다. */
+async function copy(what: { text: string } | { png: string }): Promise<boolean> {
+  const app = window.pitter?.browser?.copy
+  if (app) return app(what)
+  await ('text' in what ? navigator.clipboard.writeText(what.text) : copyImage(what.png))
+  return true
+}
+
 /** 메모를 남긴 요소와 고르는 중인 요소에 번호를 붙인다. 고르면 앱이 번호를 지우므로, 마칠 때마다 다시 붙인다(remark). */
 function useMarks(
   api: PitterStore['client']['browser'],
@@ -163,10 +171,18 @@ export function usePick(
 
   const add = (note: PageNote & { images?: string[] }) =>
     setNotes((all) => [...all, { ...note, id: ++seq, withImage: true }].slice(-PAGE_NOTES_MAX))
-  const copied = (work: Promise<void>) => void work.then(() => setTold(t('pick.copied')), store.notify)
+  const copied = (work: Promise<boolean | void>, say: 'pick.copied' | 'pick.copiedImage' = 'pick.copied') =>
+    work.then((ok) => (ok === false ? store.notify(new Error(t('pick.copyFailed'))) : setTold(t(say))), store.notify)
+  const copyText = (all: PickedElement[]) => copied(copy({ text: textOf(all) }))
+  /** 가리킨 채 C나 S로 고른 것을 복사한다. */
+  const copyPicked = async (e: PickedElement) => {
+    if (e.key !== 's') return copyText([e])
+    if (e.image) return copied(copy({ png: e.image }), 'pick.copiedImage')
+    store.notify(new Error(t(e.noImage === 'secret' ? 'pick.secretImage' : 'pick.imageFailed')))
+  }
   /** 이어서 고른다. 화면이 바뀌어 페이지가 돌아오고 번호를 붙이기 시작한 다음이어야 한다. */
-  const [resume, setResume] = useState(0)
-  const again = () => setResume((n) => n + 1)
+  const [resume, setResume] = useState<{ to: 'note' | 'copy' }>()
+  const again = (to: 'note' | 'copy' = 'note') => setResume({ to })
   const start = (to: 'note' | 'copy') => {
     if (!can || pageId === undefined || open || drawing || shot !== undefined) return
     stop()
@@ -177,15 +193,18 @@ export function usePick(
     const run = async () => {
       await marking.current
       if (over()) return
-      const element = await api.pick(pageId, mine.signal)
+      const element = await api.pick(pageId, mine.signal, to === 'copy')
       if (over()) return
       const card = element && to === 'note' && !element.more
       // 카드를 열 때는 번호 없는 화면을 찍어야 하므로, 카드를 닫은 뒤에 다시 붙인다.
       if (!card) remark()
       if (!element) return cancel()
       if (to === 'copy') {
-        copied(navigator.clipboard.writeText(textOf([element])))
-        return stop()
+        await copyPicked(element)
+        if (over()) return
+        stop()
+        // 키로 복사하면 이어서 고른다. Esc를 누르면 끝난다.
+        return element.key ? again('copy') : undefined
       }
       const next = toggled(current.current, element).slice(-NOTE_ELEMENTS_MAX)
       const image = element.more || !next.length ? '' : ((await window.pitter?.browser?.capture(pageId)) ?? '')
@@ -211,7 +230,7 @@ export function usePick(
     latest.current = start
   })
   useEffect(() => {
-    if (resume) latest.current('note')
+    if (resume) latest.current(resume.to)
   }, [resume])
   const closeCard = () => {
     setShot(undefined)
@@ -287,7 +306,7 @@ export function usePick(
               .then(() => window.pitter?.browser?.capture(pageId))
               .then((image) => setShot(image ?? ''), store.notify)
           }}
-          onCopy={() => copied(navigator.clipboard.writeText(textOf(chosen)))}
+          onCopy={() => void copyText(chosen)}
           onClear={() => setChosen([])}
         />
         {open && notes.length > 0 && (
@@ -322,7 +341,7 @@ export function usePick(
             onCancel={() => setDrawing(undefined)}
             onCopy={(png) => {
               setDrawing(undefined)
-              copied(copyImage(png))
+              void copied(copy({ png }))
             }}
             onDone={(image) => {
               setDrawing(undefined)
@@ -374,9 +393,9 @@ export function usePick(
                 : undefined
             }
             onStep={(to) => void step(to)}
-            onCopy={() => copied(navigator.clipboard.writeText(textOf(chosen)))}
+            onCopy={() => void copyText(chosen)}
             onCut={() => {
-              copied(navigator.clipboard.writeText(textOf(chosen)))
+              void copyText(chosen)
               setChosen([])
               closeCard()
               again()

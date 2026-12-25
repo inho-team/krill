@@ -9,6 +9,7 @@ import {
   BrowserDocOpen,
   BrowserMarks,
   BrowserOpen,
+  BrowserPickStart,
   BrowserPickStep,
   BrowserProfileName,
   BrowserProfilePick,
@@ -206,9 +207,13 @@ export function mountBrowserRoutes(
   }
   if (picker) {
     // 연결을 끊으면 고르기도 끝난다.
-    app.post(`${pages}/:id/pick`, (c) =>
-      run(c, async () => ({ element: (await picker.pick(id(c), c.req.raw.signal)) ?? null })),
-    )
+    app.post(`${pages}/:id/pick`, async (c) => {
+      const body = BrowserPickStart.safeParse(await c.req.json().catch(() => ({})))
+      if (!body.success) return c.json({ code: 'bad_request', message: '잘못된 요청이다.' } satisfies ApiError, 400)
+      return run(c, async () => ({
+        element: (await picker.pick(id(c), c.req.raw.signal, body.data.copy)) ?? null,
+      }))
+    })
     app.post(`${pages}/:id/pick/step`, async (c) => {
       const body = BrowserPickStep.safeParse(await c.req.json().catch(() => null))
       if (!body.success)

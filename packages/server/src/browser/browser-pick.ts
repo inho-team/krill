@@ -26,13 +26,13 @@ export class BrowserPicker {
     private readonly agents: BrowserAgents,
   ) {}
 
-  /** 취소하거나, 페이지가 닫히거나, 공간을 다른 쪽이 가져가면 undefined. */
-  async pick(pageId: string, signal: AbortSignal): Promise<PickedElement | undefined> {
+  /** 취소하거나, 페이지가 닫히거나, 공간을 다른 쪽이 가져가면 undefined. copy면 C와 S로도 고른다. */
+  async pick(pageId: string, signal: AbortSignal, copy = false): Promise<PickedElement | undefined> {
     const old = this.last
     old?.stop.abort()
     const stop = new AbortController()
     const work = Promise.race(old ? [old.done, sleep(OLD_MS)] : [undefined]).then(() =>
-      this.pickNow(pageId, AbortSignal.any([signal, stop.signal]), () => stop.abort()),
+      this.pickNow(pageId, AbortSignal.any([signal, stop.signal]), () => stop.abort(), copy),
     )
     const mine = { stop, done: work.catch(() => {}) }
     this.last = mine
@@ -92,13 +92,18 @@ export class BrowserPicker {
     }
   }
 
-  private async pickNow(pageId: string, signal: AbortSignal, abort: () => void): Promise<PickedElement | undefined> {
+  private async pickNow(
+    pageId: string,
+    signal: AbortSignal,
+    abort: () => void,
+    copy: boolean,
+  ): Promise<PickedElement | undefined> {
     const page = () => this.page(pageId)
     if (!page()) throw new BrowserError('page_closed', `고를 수 있는 페이지가 아니다: ${pageId}`)
     const watch = () => {
       if (!page()) abort()
     }
-    const mouse = this.browser.holdMouse(pageId)
+    const mouse = this.browser.holdMouse(pageId, copy)
     this.browser.on('pages', watch)
     try {
       this.browser.focus(pageId)

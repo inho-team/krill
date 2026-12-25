@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { flat, noControl } from './plain-text.js'
 
+export type PickKey = 'c' | 's'
 export type PickedBox = { x: number; y: number; width: number; height: number }
 
 /** 사용자가 페이지에서 고른 요소. 비밀번호 값은 들어 있지 않다. */
@@ -22,6 +23,8 @@ export type PickedElement = {
   box?: PickedBox
   /** Shift를 누른 채 골랐다. 하나 더 고르겠다는 뜻이다. */
   more?: true
+  /** 누르지 않고 가리킨 채 이 키로 골랐다. c는 글, s는 그림을 복사하겠다는 뜻이다. */
+  key?: PickKey
   /** 요소 자리의 그림(base64 PNG). */
   image?: string
   /** 그림이 없는 이유. secret: 비밀 값이 글자로 보이는 자리다. */
@@ -36,6 +39,8 @@ export const NOTE_ELEMENTS_MAX = 32
 export const PAGE_IMAGES_MAX = 60
 
 const ref = z.string().regex(/^[\w-]{1,100}:\d{1,12}$/)
+/** 요소를 고른다. copy면 가리킨 채 C나 S를 눌러도 고른다. */
+export const BrowserPickStart = z.object({ copy: z.boolean().optional() }).strict()
 /** 고른 요소에서 바깥이나 안의 요소로 옮긴다. */
 export const BrowserPickStep = z.object({ from: ref, to: z.enum(['parent', 'child', 'previous', 'next']) }).strict()
 export type BrowserPickStep = z.infer<typeof BrowserPickStep>

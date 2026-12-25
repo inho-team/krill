@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { expect, test } from 'vitest'
-import { PageDriver, pickOnce } from '../src/index.js'
+import { PageDriver, pickOnce, type Press } from '../src/index.js'
 import { page, type Sent } from './fake-page.js'
 
 const INFO = {
@@ -149,4 +149,16 @@ test('Shift를 누른 채 고르면 더 고르겠다고 알린다', async () => 
   press({ x: 3, y: 4, shift: true })
   p.emit('Overlay.inspectNodeRequested', { backendNodeId: 5 })
   expect(await picking).toMatchObject({ selector: '#b', more: true })
+})
+
+test('키로 고르면 어느 키인지 함께 준다', async () => {
+  const p = page(answers)
+  let press: (at: Press) => void = () => {}
+  const picking = pickOnce(p.cdp, new AbortController().signal, { onPress: (l) => (press = l) })
+  await sleep(20)
+  press({ x: 3, y: 4, key: 's' })
+  await sleep(20)
+  expect(p.sent.filter((s) => s.method === 'Input.dispatchMouseEvent')).toHaveLength(2)
+  p.emit('Overlay.inspectNodeRequested', { backendNodeId: 5 })
+  expect(await picking).toMatchObject({ selector: '#b', key: 's' })
 })

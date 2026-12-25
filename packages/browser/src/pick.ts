@@ -1,4 +1,4 @@
-import type { BrowserMark, BrowserPickStep, PickedElement } from '@pitter/protocol'
+import type { BrowserMark, BrowserPickStep, PickedElement, PickKey } from '@pitter/protocol'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { Cdp } from './cdp.js'
 import { Frames } from './frames.js'
@@ -7,14 +7,16 @@ export type Rect = { x: number; y: number; width: number; height: number }
 /** 고른 요소. rect는 맨 위 페이지의 화면 좌표(CSS px), secret은 그 자리에 비밀 값이 글자로 보인다는 뜻이다. */
 export type Picked = Pick<
   PickedElement,
-  'url' | 'selector' | 'html' | 'cut' | 'styles' | 'label' | 'ref' | 'box' | 'more'
+  'url' | 'selector' | 'html' | 'cut' | 'styles' | 'label' | 'ref' | 'box' | 'more' | 'key'
 > & {
   rect?: Rect
   secret: boolean
 }
 
-/** 고르는 동안 사용자의 누름을 페이지에 보내지 않고 알려 주는 것. 자리는 맨 위 페이지의 화면 좌표(CSS px)다. */
-export type Mouse = { onPress(listener: (at: { x: number; y: number; shift?: boolean }) => void): void }
+/** 고르려고 누른 자리. 맨 위 페이지의 화면 좌표(CSS px)다. key가 있으면 누르지 않고 그 키로 골랐다. */
+export type Press = { x: number; y: number; shift?: boolean; key?: PickKey }
+/** 고르는 동안 사용자의 누름을 페이지에 보내지 않고 알려 주는 것. */
+export type Mouse = { onPress(listener: (at: Press) => void): void }
 
 const WORLD = 'krill'
 const HTML_MAX = 4000
@@ -178,9 +180,9 @@ export async function pickElement(
   const picked = new Promise<{ node: number; sessionId: string | undefined } | undefined>((r) => (finish = r))
   const stop = () => finish()
   let armed = false
-  let more = false
-  const press = async ({ x, y, shift }: { x: number; y: number; shift?: boolean }) => {
-    more = shift === true
+  let how: Pick<Picked, 'more' | 'key'> = {}
+  const press = async ({ x, y, shift, key }: Press) => {
+    how = { ...(shift ? { more: true } : {}), ...(key ? { key } : {}) }
     if (armed) await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
     // 그사이 검사를 껐으면 누름이 페이지에 간다.
     if (armed) await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 })
@@ -216,7 +218,7 @@ export async function pickElement(
   }
   if (!at || signal.aborted) return undefined
   const got = await unlessAborted(signal, read(cdp, frames, at))
-  return got && more ? { ...got, more: true } : got
+  return got && { ...got, ...how }
 }
 
 async function read(cdp: Cdp, frames: Frames, at: At): Promise<Picked> {

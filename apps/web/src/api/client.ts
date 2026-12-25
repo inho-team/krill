@@ -522,7 +522,7 @@ export interface PitterClient {
     /** 화면에서 본 요청에 답한다. */
     answerSpace(id: string, ask: string, allow: boolean): Promise<void>
     /** 사용자가 페이지에서 요소를 고르게 한다. 고르지 않고 끝나면 null. signal로 취소한다. */
-    pick(id: string, signal: AbortSignal): Promise<PickedElement | null>
+    pick(id: string, signal: AbortSignal, copy?: boolean): Promise<PickedElement | null>
     /** 고른 요소의 바깥이나 안의 요소. 더 갈 곳이 없으면 null. */
     pickStep(id: string, step: BrowserPickStep): Promise<PickedElement | null>
     /** 페이지 위의 번호를 바꾼다. */
@@ -661,6 +661,8 @@ declare global {
         place(pageId: string, bounds: { x: number; y: number; width: number; height: number } | null): void
         /** 지금 화면(data URL). 찍지 못하면 빈 글. */
         capture(pageId: string): Promise<string>
+        /** 고른 글이나 그림(base64 PNG)을 클립보드에 넣는다. 넣었는지 답한다. 옛 앱에는 없다. */
+        copy?(what: { text: string } | { png: string }): Promise<boolean>
         /** 받아쓴 글을 페이지에서 고른 칸에 넣는다. 넣었는지 답한다. 옛 앱에는 없다. */
         insertText?(pageId: string, text: string): Promise<boolean>
         /** 마우스를 올린 링크. 벗어나면 빈 글이다. 옛 앱에는 없다. */
@@ -1249,8 +1251,14 @@ export function createHttpClient(
         call(space(id, '/return'), { method: 'POST', body: JSON.stringify(saveSite ? { saveSite } : {}) }),
       answerSpace: (id, ask, allow) =>
         call(space(id, '/answer'), { method: 'POST', body: JSON.stringify({ ask, allow }) }),
-      pick: async (id, signal) =>
-        (await call<{ element: PickedElement | null }>(page(id, '/pick'), { method: 'POST', signal })).element,
+      pick: async (id, signal, copy) =>
+        (
+          await call<{ element: PickedElement | null }>(page(id, '/pick'), {
+            method: 'POST',
+            signal,
+            body: JSON.stringify(copy ? { copy } : {}),
+          })
+        ).element,
       pickStep: async (id, step) =>
         (
           await call<{ element: PickedElement | null }>(page(id, '/pick/step'), {
