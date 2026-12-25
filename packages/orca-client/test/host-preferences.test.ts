@@ -20,6 +20,17 @@ const raw = {
   botsBlockedByTeam: true,
 }
 
+test('MiniMax는 기기가 공개한 그룹과 모델만 각각 수정하고 쿠키는 반환하지 않는다', () => {
+  const state = readHostPreferences({
+    settings: { minimaxGroupId: '12', minimaxUsageModels: 'general', minimaxCookie: 'private' },
+  })
+  expect(state.values).toEqual({ minimaxGroup: '12', minimaxModels: 'general' })
+  expect(hostUpdate(state, { minimaxGroup: '' })).toEqual({ minimaxGroupId: '' })
+  expect(hostUpdate(state, { minimaxModels: 'a,b' })).toEqual({ minimaxUsageModels: 'a,b' })
+  expect(() => hostUpdate(state, { minimaxModels: 'a\nb' })).toThrow()
+  expect(() => hostUpdate(readHostPreferences(raw), { minimaxGroup: '42' })).toThrow()
+})
+
 test('필요한 필드만 반환하고 팀 정책과 호스트가 보고한 쓰기 범위를 지킨다', () => {
   const result = readHostPreferences(raw)
   expect(result.values).toEqual({

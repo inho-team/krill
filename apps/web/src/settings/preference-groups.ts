@@ -135,6 +135,8 @@ export const hostGroups = {
     'antigravityUpdates',
     'googleSignIn',
     'minimaxRegion',
+    'minimaxGroup',
+    'minimaxModels',
     'zcodeSite',
     'bots',
     'botFollowUps',

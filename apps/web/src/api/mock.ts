@@ -845,6 +845,8 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       deleteChats: false,
       deleteTranscripts: false,
       googleSignIn: 'auto',
+      minimaxGroup: '',
+      minimaxModels: 'general',
       minimaxRegion: 'overseas',
       zcodeSite: 'zai',
       taskView: 'issues',

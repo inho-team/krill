@@ -2526,6 +2526,11 @@ export const ko: Record<MessageKey, string> = {
   'hostPrefs.auto': '자동',
   'hostPrefs.agy': 'Antigravity CLI',
   'hostPrefs.orca': 'Orca',
+  'hostPrefs.minimaxGroup': 'MiniMax 그룹 ID',
+  'hostPrefs.minimaxGroupHint': '비워 두면 로그인 쿠키의 그룹 ID를 사용합니다.',
+  'hostPrefs.minimaxModels': 'MiniMax 사용량 조회 모델',
+  'hostPrefs.minimaxModelsHint':
+    '기본값은 general입니다. 모델 관련 오류가 발생하면 모델 이름을 쉼표로 구분해 입력하세요.',
   'hostPrefs.minimaxRegion': 'MiniMax 사용량 조회 지역',
   'hostPrefs.overseas': '글로벌',
   'hostPrefs.cn': '중국',

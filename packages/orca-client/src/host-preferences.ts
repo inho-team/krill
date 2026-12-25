@@ -52,6 +52,8 @@ const fields = {
   deleteTranscripts: ['deleteAgentTranscriptsWithWorkspace', 'host'],
   deleteCombined: ['deleteChatHistoryWithWorkspace', 'host'],
   googleSignIn: ['antigravityGoogleSignIn', 'host'],
+  minimaxModels: ['minimaxUsageModels', 'direct'],
+  minimaxGroup: ['minimaxGroupId', 'direct'],
   minimaxRegion: ['minimaxEndpoint', 'direct'],
   zcodeSite: ['zcodePlanSite', 'direct'],
   defaultTasks: ['defaultTaskSource', 'direct'],
@@ -141,6 +143,12 @@ export function hostUpdate(state: HostPreferenceState, change: HostPreferences) 
     !state.values.visibleProviders.includes(patch.defaultTasks)
   )
     throw new Error('표시 중인 작업 제공자만 선택할 수 있습니다.')
+  if (
+    (key === 'minimaxModels' || key === 'minimaxGroup') &&
+    typeof value === 'string' &&
+    (value.length > (key === 'minimaxGroup' ? 128 : 4096) || /[\r\n]/.test(value))
+  )
+    throw new Error('MiniMax 설정의 길이와 줄바꿈을 확인해 주세요.')
   if (key === 'idleMinutes' && ![0, 15, 30, 60, 120, 240, 480, 1440].includes(Number(value)))
     throw new Error('지원하지 않는 유휴 시간입니다.')
   if (

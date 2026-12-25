@@ -49,6 +49,8 @@ export const HostPreferences = z
     deleteTranscripts: flag,
     deleteCombined: flag,
     googleSignIn: z.enum(['auto', 'agy', 'orca']),
+    minimaxModels: z.string(),
+    minimaxGroup: z.string(),
     minimaxRegion: z.enum(['overseas', 'cn']),
     zcodeSite: z.enum(['zai', 'bigmodel']),
     taskView: z.enum(['issues', 'my-issues', 'prs', 'my-prs', 'review', 'all']),

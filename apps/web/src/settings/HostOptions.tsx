@@ -231,7 +231,7 @@ export function HostOptions({ client, id }: { id: string; client: Client }) {
                     </fieldset>
                   )
                 }
-                if (k === 'customPrefix' || k === 'workspaceDir')
+                if (k === 'customPrefix' || k === 'workspaceDir' || k === 'minimaxGroup' || k === 'minimaxModels')
                   return (
                     <form
                       data-setting={'host-' + k}
@@ -244,13 +244,17 @@ export function HostOptions({ client, id }: { id: string; client: Client }) {
                     >
                       <label>
                         <span>
-                          {k === 'customPrefix' ? t('hostPrefs.customPrefix') : t('hostPrefs.workspaceDir')}
+                          {t(`hostPrefs.${k}`)}
+                          {k === 'minimaxGroup' && <small>{t('hostPrefs.minimaxGroupHint')}</small>}
+                          {k === 'minimaxModels' && <small>{t('hostPrefs.minimaxModelsHint')}</small>}
                           {k === 'workspaceDir' && <small>{t('settings.workspaceHint')}</small>}
                         </span>
                         <input
                           type="text"
                           name="prefix"
-                          maxLength={k === 'workspaceDir' ? 4096 : 128}
+                          maxLength={k === 'workspaceDir' || k === 'minimaxModels' ? 4096 : 128}
+                          autoComplete="off"
+                          spellCheck={false}
                           defaultValue={state.values[k]}
                           disabled={
                             saving || !writable || (k === 'customPrefix' && state.values.branchPrefix !== 'custom')
