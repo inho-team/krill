@@ -60,6 +60,7 @@ beforeEach(async () => {
   const saved = new TaskStore(t.store)
   const watch = {
     check: () => {},
+    halt: async () => ({ outcome: 'unconfirmed' as const, queued: false }),
     view: taskViewOf,
     wait: async () => ({ task: taskViewOf(saved.all()[0]!), timedOut: true }),
   }

@@ -1,15 +1,15 @@
 import { View } from 'react-native'
-import { useConnection } from '../../src/connection/provider'
-import { t } from '../../src/i18n'
-import { ticketsView } from '../../src/state/views'
-import { Button, Card, Note, openTicket, Row, Screen, SectionTitle, SettingsButton, Waiting } from '../../src/ui/parts'
-import { Text } from '../../src/ui/theme'
+import { useConnection } from '../src/connection/provider'
+import { t } from '../src/i18n'
+import { ticketsView } from '../src/state/views'
+import { Button, Card, Note, openTicket, Row, Screen, SectionTitle, Waiting } from '../src/ui/parts'
+import { Text } from '../src/ui/theme'
 
 export default function Tickets() {
   const { lists } = useConnection()
   const groups = ticketsView(lists)
   return (
-    <Screen title={t('tab.tickets')} linked={!!lists.tickets} action={<SettingsButton />}>
+    <Screen back title={t('tab.tickets')} linked={!!lists.tickets}>
       {!lists.tickets ? (
         <Waiting />
       ) : (

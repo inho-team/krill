@@ -16,6 +16,12 @@ export type IconName =
   | 'file'
   | 'picture'
   | 'play'
+  | 'home'
+  | 'dm'
+  | 'bell'
+  | 'more'
+  | 'hash'
+  | 'compose'
   | 'search'
 
 const PATHS: Record<IconName, string[]> = {
@@ -31,6 +37,12 @@ const PATHS: Record<IconName, string[]> = {
   picture: ['M4 17l5-5 4 4 2.500-2.500L20 18'],
   play: ['M10 9l5 3-5 3z'],
   search: ['M15.500 15.500L20 20'],
+  home: ['M4 11l8-7 8 7', 'M6 10v9h12v-9'],
+  dm: ['M5 5h14v10h-9l-4 4v-4H5z'],
+  bell: ['M6 16v-5a6 6 0 0 1 12 0v5l1.500 2h-15z', 'M10 21h4'],
+  more: [],
+  hash: ['M9 4L7 20', 'M17 4l-2 16', 'M4 9h16', 'M3 15h16'],
+  compose: ['M5 19l1-4L16 5l3 3L9 18z', 'M13 20h6'],
 }
 
 export function Icon({ name, color, size = SIZES['size.icon'] }: { name: IconName; color: string; size?: number }) {
@@ -44,6 +56,7 @@ export function Icon({ name, color, size = SIZES['size.icon'] }: { name: IconNam
       {name === 'search' && <Circle cx={10.5} cy={10.5} r={6.5} />}
       {name === 'settings' && <Circle cx={16} cy={8} r={2} />}
       {name === 'settings' && <Circle cx={8} cy={16} r={2} />}
+      {name === 'more' && [5, 12, 19].map((x) => <Circle key={x} cx={x} cy={12} r={1.5} fill={color} />)}
       {PATHS[name].map((d) => (
         <Path key={d} d={d} strokeLinecap="round" strokeLinejoin="round" />
       ))}

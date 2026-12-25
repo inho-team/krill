@@ -1,0 +1,159 @@
+<!doctype html>
+<!-- 버리는 시험 C1: 캔들 N개, 지표 창 둘, 직접 만든 추세선. 측정 값은 window.probe에 담는다. -->
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      html, body { margin: 0; height: 100%; background: #111; }
+      #chart { position: absolute; inset: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="chart"></div>
+    <script src="node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+    <script>
+      const L = LightweightCharts
+      const N = Number(new URLSearchParams(location.search).get('n') ?? 50000)
+      const probe = (window.probe = { n: N, version: L.version() })
+
+      // 번호로 정해지는 가짜 1분 캔들(다시 돌려도 같다)
+      let seed = 42
+      const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32)
+      const candles = []
+      const volumes = []
+      let price = 50000
+      const t0 = 1_700_000_000
+      for (let i = 0; i < N; i++) {
+        const open = price
+        const close = Math.max(100, open + (rnd() - 0.5) * 120)
+        const high = Math.max(open, close) + rnd() * 40
+        const low = Math.min(open, close) - rnd() * 40
+        const time = t0 + i * 60
+        candles.push({ time, open, high, low, close })
+        volumes.push({ time, value: 10 + rnd() * 90, color: close >= open ? '#26a69a88' : '#ef535088' })
+        price = close
+      }
+      // 지표는 엔진이 계산해 넘기는 자리다. 여기서는 화면 쪽에서 흉내만 낸다.
+      const sma = []
+      let sum = 0
+      for (let i = 0; i < N; i++) {
+        sum += candles[i].close
+        if (i >= 20) sum -= candles[i - 20].close
+        if (i >= 19) sma.push({ time: candles[i].time, value: sum / 20 })
+      }
+      const rsi = []
+      let up = 0
+      let down = 0
+      for (let i = 1; i < N; i++) {
+        const d = candles[i].close - candles[i - 1].close
+        up = (up * 13 + Math.max(d, 0)) / 14
+        down = (down * 13 + Math.max(-d, 0)) / 14
+        if (i >= 14) rsi.push({ time: candles[i].time, value: 100 - 100 / (1 + up / (down || 1e-9)) })
+      }
+
+      const chart = L.createChart(document.getElementById('chart'), {
+        autoSize: true,
+        layout: { background: { color: '#111' }, textColor: '#bbb' },
+        grid: { vertLines: { color: '#222' }, horzLines: { color: '#222' } },
+        timeScale: { timeVisible: true },
+      })
+      let t = performance.now()
+      const candle = chart.addSeries(L.CandlestickSeries, {}, 0)
+      candle.setData(candles)
+      const line = chart.addSeries(L.LineSeries, { color: '#f5a623', lineWidth: 1 }, 0)
+      line.setData(sma)
+      const vol = chart.addSeries(L.HistogramSeries, { priceFormat: { type: 'volume' } }, 1)
+      vol.setData(volumes)
+      const rsiLine = chart.addSeries(L.LineSeries, { color: '#7aa2f7', lineWidth: 1 }, 2)
+      rsiLine.setData(rsi)
+      probe.setDataMs = +(performance.now() - t).toFixed(1)
+      probe.panes = chart.panes().length
+
+      // 실시간 캔들 한 개 고치기(update)의 비용
+      t = performance.now()
+      for (let i = 0; i < 1000; i++) candle.update({ ...candles[N - 1], close: candles[N - 1].close + (i % 7) })
+      probe.update1000Ms = +(performance.now() - t).toFixed(1)
+
+      // 직접 만든 추세선. 두 점을 (시간, 가격)으로 쥐고, 그릴 때마다 화면 좌표로 바꾼다.
+      class TrendLine {
+        constructor(p1, p2) { this.p1 = p1; this.p2 = p2 }
+        attached(a) { this.a = a }
+        updateAllViews() {}
+        paneViews() {
+          const self = this
+          return [{
+            renderer: () => ({
+              draw(target) {
+                const ts = self.a.chart.timeScale()
+                const x1 = ts.timeToCoordinate(self.p1.time), x2 = ts.timeToCoordinate(self.p2.time)
+                const y1 = self.a.series.priceToCoordinate(self.p1.price), y2 = self.a.series.priceToCoordinate(self.p2.price)
+                self.last = { x1, y1, x2, y2 }
+                if (x1 === null || x2 === null || y1 === null || y2 === null) return
+                target.useBitmapCoordinateSpace((s) => {
+                  const c = s.context
+                  c.strokeStyle = '#ff4081'
+                  c.lineWidth = 2 * s.verticalPixelRatio
+                  c.beginPath()
+                  c.moveTo(x1 * s.horizontalPixelRatio, y1 * s.verticalPixelRatio)
+                  c.lineTo(x2 * s.horizontalPixelRatio, y2 * s.verticalPixelRatio)
+                  c.stroke()
+                })
+              },
+            }),
+          }]
+        }
+      }
+      // 두 번 눌러 선 하나를 긋는다.
+      const lines = (window.lines = [])
+      let first = null
+      chart.subscribeClick((p) => {
+        if (!p.point || p.time === undefined) return
+        const pt = { time: p.time, price: candle.coordinateToPrice(p.point.y) }
+        if (!first) return void (first = pt)
+        const tl = new TrendLine(first, pt)
+        candle.attachPrimitive(tl)
+        lines.push(tl)
+        first = null
+      })
+
+      // 화면을 프레임마다 조금씩 옮기며 프레임 간격을 잰다.
+      window.scrollProbe = (frames = 240) =>
+        new Promise((res) => {
+          const ts = chart.timeScale()
+          const gaps = []
+          let last = performance.now()
+          let i = 0
+          const step = (now) => {
+            gaps.push(now - last)
+            last = now
+            ts.scrollToPosition(-(i * 25), false)
+            if (++i < frames) requestAnimationFrame(step)
+            else {
+              gaps.shift()
+              gaps.sort((a, b) => a - b)
+              res({ median: +gaps[gaps.length >> 1].toFixed(1), p95: +gaps[Math.floor(gaps.length * 0.95)].toFixed(1), max: +gaps.at(-1).toFixed(1) })
+            }
+          }
+          requestAnimationFrame(step)
+        })
+      // 사람이 끄는 동안의 프레임 간격을 잰다(밖에서 마우스나 터치를 움직인다).
+      window.frameWatch = () => {
+        const gaps = []
+        let last = performance.now()
+        let on = true
+        const step = (now) => { gaps.push(now - last); last = now; if (on) requestAnimationFrame(step) }
+        requestAnimationFrame(step)
+        return () => {
+          on = false
+          gaps.shift()
+          gaps.sort((a, b) => a - b)
+          return { frames: gaps.length, median: +gaps[gaps.length >> 1].toFixed(1), p95: +gaps[Math.floor(gaps.length * 0.95)].toFixed(1), max: +gaps.at(-1).toFixed(1) }
+        }
+      }
+      window.chart = chart
+      window.visibleBars = () => { const r = chart.timeScale().getVisibleLogicalRange(); return Math.round(r.to - r.from) }
+      probe.ready = true
+    </script>
+  </body>
+</html>
