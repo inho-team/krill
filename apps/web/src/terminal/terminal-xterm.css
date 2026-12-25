@@ -1,0 +1,39 @@
+/* xterm 6의 자체 스크롤바와 브라우저 스크롤바가 겹치지 않도록 한다. */
+[data-terminal] .xterm {
+  height: 100%;
+  width: 100%;
+}
+
+[data-terminal] .xterm .xterm-viewport {
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+[data-terminal] .xterm .xterm-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+[data-terminal] .xterm:not(.allow-transparency) .xterm-viewport {
+  background-color: transparent;
+}
+
+[data-terminal] .xterm .xterm-screen {
+  forced-color-adjust: none;
+}
+
+/* 전각 문장 부호의 간격을 줄이면 캔버스에서 계산한 열과 어긋난다. */
+[data-terminal] .xterm .xterm-rows {
+  text-spacing-trim: space-all;
+}
+
+[data-terminal] .xterm .xterm-scrollable-element > .xterm-scrollbar > .xterm-slider {
+  border-radius: 4px;
+}
+
+[data-terminal] .xterm .xterm-helpers {
+  left: 0;
+}
+
+[data-terminal] .xterm .xterm-helper-textarea {
+  caret-color: transparent;
+}

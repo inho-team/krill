@@ -30,6 +30,8 @@ SOFTWARE.
 
 ## Orca 터미널과 채팅 탐색
 
+Orca 커밋 `791edad3a279877609a19a0681a81b624ac031ad`의 `src/renderer/src/components/terminal-pane/terminal-xterm-overrides.css`를 Pitter 터미널에 맞게 `src/terminal/terminal-xterm.css`로 옮겼다. 기본 대체 글꼴 순서는 같은 커밋의 `src/shared/styles/monospace-font-family.ts`를 참고했다. 아래 MIT 라이선스가 적용된다.
+
 웹 작성창은 Orca 커밋 `791edad3a279877609a19a0681a81b624ac031ad`의 `src/shared/native-chat/input/composer/native-chat-markdown-{lines,list-items,line-edits}.ts`와 편집 시험을 `apps/web/src/agent`와 `apps/web/test`에 옮겼다. 아래 MIT 라이선스가 적용된다.
 
 Orca(https://github.com/stablyai/orca) 커밋 `791edad3a279877609a19a0681a81b624ac031ad`의 `src/shared/terminal-themes/defaults.ts`에서 두 기본 팔레트를 가져왔다. 터미널 설정과 채팅의 최신 메시지 이동 동작은 같은 커밋의 `pane-terminal-options.ts`, `native-chat-autoscroll.ts`, `NativeChatJumpToLatest.tsx`를 참고해 구현했다. 같은 커밋의 `terminal-pane/search/terminal-search-safe-find.ts`, `terminal-search-options.ts`, `src/shared/text/regex-escaping.ts`를 `src/terminal/terminal-search.ts`로 옮겼다. 같은 커밋의 `media/notes/native-chat-media-notes.ts`와 `native-chat-media-notes-draw.ts`에서 주석 좌표 계산과 PNG 생성 코드를 `src/agent/image-notes.ts`로 옮겼다. 같은 커밋의 `native-chat-reply-quote.ts`와 `native-chat-markdown-lines.ts`에서 답장 인용 처리를 `src/agent/reply.ts`와 `src/agent/markdown-lines.ts`로 옮겼다. 같은 커밋의 `native-chat/viewport/rail`에서 질문 눈금과 검색 결과 배치, 일치 범위 표시와 상대 시각 계산을 참고해 `src/agent/MessageRail.tsx`와 `src/agent/RailPreview.tsx`에 구현했다. 터미널 메뉴에서 인용한 본문은 같은 커밋의 `src/shared/text/prompt-hidden-characters.ts`, `native-chat-quote-selection.ts`와 `selection-copy.ts`를 바탕으로 `src/agent/prompt-hidden-characters.ts`와 `src/terminal/terminal-quote.ts`에서 처리한다. 입력 모드 초기화는 같은 커밋의 `src/shared/terminal/protocol/input-modes/terminal-mode-reset-profiles.ts`에서 `buildProcessBoundaryGround`를 `src/terminal/input-modes.ts`로 옮겼다. 같은 커밋의 `terminal-context-text.ts`, `terminal-line-applied-columns.ts`, `agent-session-context-budget.ts`와 `agent-session-fork-context.ts`를 바탕으로 터미널 문맥 복사와 분기 초안을 `src/terminal/session-context.ts`에 구현했다. 같은 커밋의 `lib/pane-manager/pane-layout/pane-drag-pointer.ts`, `pane-drag-reorder.ts`와 `assets/terminal.css`를 참고해 분할 칸 이동과 미리보기를 구현했다. 아래 Orca MIT 라이선스를 적용한다.
@@ -66,7 +68,7 @@ SOFTWARE.
 
 승인 카드에 쓰는 Geist 1.802는 Orca 791edad3a27의 `src/renderer/src/assets/fonts/Geist-Variable.woff2`에서 수정 없이 가져왔다.
 
-~~~
+```
 Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
@@ -161,7 +163,7 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
-~~~
+```
 
 ## 터미널 검색창 글꼴
 

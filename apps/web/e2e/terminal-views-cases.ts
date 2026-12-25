@@ -1,6 +1,18 @@
 import { expect, test } from '@playwright/test'
 
 export function registerTerminalViewsTests() {
+  test('터미널에서 전각 문장 부호의 간격을 유지하고 보조 입력 커서를 숨긴다', async ({ page }) => {
+    await page.goto('/?mock=1&lang=en')
+    await page.locator('[data-kind="terminal"]').first().click()
+    const term = page.locator('[data-terminal] .xterm').first()
+    await expect(term.locator('.xterm-viewport')).toHaveCSS('overflow-y', 'hidden')
+    await expect(term.locator('.xterm-helper-textarea')).toHaveCSS('caret-color', 'rgba(0, 0, 0, 0)')
+    await expect(term.locator('.xterm-slider').first()).toHaveCSS('border-radius', '4px')
+    if (await page.evaluate(() => CSS.supports('text-spacing-trim', 'space-all'))) {
+      await expect(term.locator('.xterm-rows')).toHaveCSS('text-spacing-trim', 'space-all')
+    }
+  })
+
   for (const method of ['단추', 'Esc']) {
     test(`터미널 채팅에서 ${method}로 작업을 멈추고 초안과 현재 칸을 유지한다`, async ({ page }) => {
       await page.goto('/?mock=1&lang=en&chat=terminal-stop')
