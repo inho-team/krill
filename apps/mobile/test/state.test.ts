@@ -76,10 +76,10 @@ test('저장소 목록을 읽지 못하면 마지막 목록을 남기고 오류�
 
 test('티켓은 진행 중인 것부터 묶는다', () => {
   expect(ticketsView(full()).map((g) => [g.status, g.rows.map((r) => [r.key, r.assignee])])).toEqual([
-    ['progress', [['KRL-40', '서하']]],
-    ['todo', [['KRL-41', undefined]]],
-    ['review', [['KRL-46', '민재']]],
-    ['done', [['KRL-39', '태오']]],
+    ['progress', [['PIT-40', '서하']]],
+    ['todo', [['PIT-41', undefined]]],
+    ['review', [['PIT-46', '민재']]],
+    ['done', [['PIT-39', '태오']]],
   ])
 })
 

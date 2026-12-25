@@ -134,7 +134,7 @@ test('시작 이유를 나누고 모르는 것은 그대로 둔다', () => {
   expect(triggerOf('Calendar 11')).toEqual({ why: 'calendar' })
   expect(triggerOf('Daily 09:00')).toEqual({ why: 'daily', time: '09:00' })
   expect(triggerOf('Every 30 min')).toEqual({ why: 'every', n: '30' })
-  expect(triggerOf('KRL-7 · status')).toEqual({ why: 'other', text: 'KRL-7 · status' })
+  expect(triggerOf('PIT-7 · status')).toEqual({ why: 'other', text: 'PIT-7 · status' })
 })
 
 test('정해진 두 답만 우리말로 바꾼다', () => {

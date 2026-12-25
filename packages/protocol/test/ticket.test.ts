@@ -52,11 +52,11 @@ test('ticket input trims, rejects empty or long titles and unknown fields', () =
 })
 
 test('key, prompt and sort', () => {
-  expect(ticketKey(ticket())).toBe('KRL-40')
+  expect(ticketKey(ticket())).toBe('PIT-40')
   expect(ticketPrompt(ticket({ body: 'Write the notes.' }))).toBe(
-    'KRL-40 · Record 0.3.1 release notes\n\nWrite the notes.',
+    'PIT-40 · Record 0.3.1 release notes\n\nWrite the notes.',
   )
-  expect(ticketPrompt(ticket())).toBe('KRL-40 · Record 0.3.1 release notes')
+  expect(ticketPrompt(ticket())).toBe('PIT-40 · Record 0.3.1 release notes')
   const list = sortTickets([
     ticket({ id: 'b', order: 1, number: 2 }),
     ticket({ id: 'a', order: 1, number: 1 }),

@@ -145,7 +145,7 @@ const ANYWHERE: [string, string, object?][] = [
   ['POST', '/sessions/s-mac/messages', msg],
   ['POST', '/tickets', { title: '새 티켓' }],
   ['GET', '/tickets'],
-  ['PATCH', '/tickets/KRL-1', { status: 'done' }],
+  ['PATCH', '/tickets/PIT-1', { status: 'done' }],
 ]
 test.each(ANYWHERE)('막힌 기기도 된다: %s %s', async (method, path, body) => {
   await call('local', 'POST', '/tickets', { title: '있던 티켓' })

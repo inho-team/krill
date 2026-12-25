@@ -10,9 +10,9 @@ These commands drive the browser inside the Pitter app on the user's Mac. You wo
 
 ```bash
 pitter browser create --name "Compare pricing pages"
-pitter browser create --name "Check the signup form" --ticket KRL-12
+pitter browser create --name "Check the signup form" --ticket PIT-12
 pitter browser run sp_abc-1 --file /path/to/body.md
-pitter browser list --ticket KRL-12
+pitter browser list --ticket PIT-12
 pitter browser finish sp_abc-1
 ```
 

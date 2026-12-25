@@ -47,8 +47,8 @@ test('고칠 때는 바뀐 칸만 보내고, 바뀐 것이 없으면 보내지 �
 test('티켓의 키, 맡은 Bot, 맡길 말을 준다. 지워진 Bot은 이름이 없다', () => {
   const lists = { ...EMPTY, tickets: [ticket] }
   const view = ticketView(lists, 't1')
-  expect(view?.key).toBe('KRL-40')
+  expect(view?.key).toBe('PIT-40')
   expect(view?.assignee).toBeUndefined()
-  expect(view?.prompt).toBe('KRL-40 · 릴리스 노트\n\n무엇이 바뀌었는지 적는다')
+  expect(view?.prompt).toBe('PIT-40 · 릴리스 노트\n\n무엇이 바뀌었는지 적는다')
   expect(ticketView(lists, 'gone')).toBeUndefined()
 })

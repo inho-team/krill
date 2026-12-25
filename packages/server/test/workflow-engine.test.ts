@@ -170,7 +170,7 @@ test('티켓이 In progress로 가면 맞는 워크플로우가 돌고, 에이�
   const t = r.ticket({ status: 'progress' })
   r.fire({ kind: 'status', ticket: t })
   await flush()
-  expect(r.sent).toEqual([{ member: 'm1', ref: { hostId: 'h', worktreeId: 'wt' }, text: 'KRL-7 · Fix login' }])
+  expect(r.sent).toEqual([{ member: 'm1', ref: { hostId: 'h', worktreeId: 'wt' }, text: 'PIT-7 · Fix login' }])
   expect(r.runs()[0]).toMatchObject({ status: 'running', ticketId: 'k1', steps: { a: 'done', b: 'running' } })
   // 일을 시작하기 전의 쉼은 끝이 아니다.
   r.statuses.set('s-m1', 'idle')
@@ -661,7 +661,7 @@ test('action.video: 티켓 변수로 경로를 채워 렌더하고, 끝나야 �
   const r = rig({ video: video.port })
   r.add(...videoFlow({ episode: ' /v/{{ticket.key}}/episode.json ', final: true }))
   r.fire({ kind: 'status', ticket: r.ticket({ status: 'progress' }) })
-  expect(video.started).toEqual([{ episode: '/v/KRL-7/episode.json', final: true }])
+  expect(video.started).toEqual([{ episode: '/v/PIT-7/episode.json', final: true }])
   expect(r.runs()[0]!.steps.v).toBe('running')
   expect(r.notices).toEqual([])
   video.end('v1', { status: 'done' })

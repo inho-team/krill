@@ -15,7 +15,7 @@ function rig(root: (me: string) => Promise<string> = async (me) => `root-${me}`)
     local: () => 'mac',
     root: (_host, me) => (asked.push(me), root(me)),
     isChat: (h, s) => chats.has(`${h}/${s}`),
-    assignee: (ticket) => (ticket === 'KRL-1' ? { hostId: 'mini', sessionId: 'dev' } : undefined),
+    assignee: (ticket) => (ticket === 'PIT-1' ? { hostId: 'mini', sessionId: 'dev' } : undefined),
     send: async (hostId, sessionId, text) => void sent.push({ to: `${hostId}/${sessionId}`, text }),
     changed: () => void changed++,
     now: () => now,
@@ -58,7 +58,7 @@ test('묻지 못했으면 잠시 뒤 다시 묻는다', async () => {
 
 test('만든 채팅에 공간 이름과 id만 알린다', async () => {
   const { sent, tell } = rig()
-  await tell({ me: 's1', ticket: 'KRL-1' })
+  await tell({ me: 's1', ticket: 'PIT-1' })
   expect(sent).toHaveLength(1)
   expect(sent[0]!.to).toBe('mac/root-s1')
   expect(sent[0]!.text).toMatch(/^\[pitter\] .*"가입 시험"/)
@@ -69,21 +69,21 @@ test('세션을 모르면 티켓 담당의 채팅에 알리고, 그것도 없으
   const { sent, tell } = rig(async () => {
     throw unknown()
   })
-  await tell({ ticket: 'KRL-1' })
-  await tell({ me: 'x', ticket: 'KRL-1' })
+  await tell({ ticket: 'PIT-1' })
+  await tell({ me: 'x', ticket: 'PIT-1' })
   expect(sent.map((s) => s.to)).toEqual(['mini/dev', 'mini/dev'])
-  await tell({ ticket: 'KRL-2' })
+  await tell({ ticket: 'PIT-2' })
   await tell({})
   expect(sent).toHaveLength(2)
 })
 
 test('세션을 알지만 채팅이 아니거나, 확인하지 못했으면 담당에게 보내지 않는다', async () => {
   const a = rig()
-  await a.tell({ me: 'terminal', ticket: 'KRL-1' })
+  await a.tell({ me: 'terminal', ticket: 'PIT-1' })
   expect(a.sent).toEqual([])
   const b = rig(async () => {
     throw new Error('끊김')
   })
-  await b.tell({ me: 's1', ticket: 'KRL-1' })
+  await b.tell({ me: 's1', ticket: 'PIT-1' })
   expect(b.sent).toEqual([])
 })

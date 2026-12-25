@@ -293,13 +293,13 @@ test('로그인 승인 카드는 무엇을 누구에게 허용하는지 보이�
       state: 'waiting',
       running: false,
       who: '서하',
-      ticket: 'KRL-12',
+      ticket: 'PIT-12',
       ask: { id: 'a1', kind: 'login', site: 'example.com' },
     }),
   ])
   await open()
   const card = screen.getByRole('group', { name: /example\.com 로그인/ })
-  for (const text of [/요금제 조사/, /서하/, /KRL-12/, /하위 주소/]) expect(card.textContent).toMatch(text)
+  for (const text of [/요금제 조사/, /서하/, /PIT-12/, /하위 주소/]) expect(card.textContent).toMatch(text)
   expect(within(card).queryByText(/항상/)).toBeNull()
   fireEvent.click(within(card).getByRole('button', { name: '이번만 허용' }))
   await wait()
