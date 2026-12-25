@@ -6,6 +6,7 @@ import { useI18n } from '../i18n/index.js'
 import { useCoarsePointer } from '../mobile/layout.js'
 import { DialogFrame } from '../team/DialogFrame.js'
 import { Button, fieldOf } from '../worktree/Frame.js'
+import { UI_FONT } from '../theme/fonts.js'
 import { ConnectionDialog } from './ConnectionDialog.js'
 import './connections.css'
 import { useReturnFocus } from './use-return-focus.js'
@@ -17,13 +18,14 @@ export function ConnectionsRoot({ store }: { store: PitterStore }) {
   const [seen, setSeen] = useState<{ ask: SshAsk | undefined; n: number }>({ ask, n: 0 })
   // 물음이 바뀌면 앞 물음에 적던 답을 남기지 않는다.
   if (seen.ask !== ask) setSeen({ ask, n: seen.n + 1 })
+  if (!form && !ask) return null
   return (
-    <>
+    <div className="kr" style={{ color: 'var(--text)', fontFamily: UI_FONT }}>
       {form && <ConnectionDialog key={form.id ?? ''} store={store} id={form.id} />}
       {ask?.kind === 'host_key' && <HostKeyDialog key={seen.n} store={store} question={ask.question} />}
       {ask?.kind === 'prompt' && <PromptDialog key={seen.n} store={store} prompt={ask.prompt} />}
       {ask?.kind === 'failed' && <FailedDialog key={seen.n} store={store} ask={ask} />}
-    </>
+    </div>
   )
 }
 

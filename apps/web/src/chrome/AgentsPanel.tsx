@@ -122,7 +122,10 @@ export function AgentsPanel({
             {t('team.empty')}
           </span>
           <span style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
-            <button onClick={onNewTeam} style={{ ...emptyBtn, background: 'var(--accent)', color: '#1A1408' }}>
+            <button
+              onClick={onNewTeam}
+              style={{ ...emptyBtn, background: 'var(--accent-fill)', color: 'var(--accent-on)' }}
+            >
               {t('team.createFirst')}
             </button>
             <button onClick={onNewMember} style={{ ...emptyBtn, border: '1px solid var(--line3)' }}>

@@ -8,6 +8,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run --dir test",
+    "build:skins": "tsx scripts/build-skins.ts",
     "e2e": "playwright test",
     "e2e:pwa": "playwright test -c playwright.pwa.config.ts"
   },

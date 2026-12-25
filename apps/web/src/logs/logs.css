@@ -65,7 +65,7 @@
   flex: none;
   padding: 8px 12px;
   border-bottom: 1px solid var(--line);
-  color: #f2685e;
+  color: var(--redtext);
   font-size: 12.5px;
 }
 .kr .log-lines {
@@ -108,11 +108,11 @@
   color: var(--muted);
 }
 .kr .log-line[data-level='warn'] .log-level {
-  color: #e0a83e;
+  color: var(--hash);
 }
 .kr .log-line[data-level='error'] .log-level,
 .kr .log-line[data-level='error'] .log-text {
-  color: #f2685e;
+  color: var(--redtext);
 }
 .kr .log-empty {
   margin: 0;

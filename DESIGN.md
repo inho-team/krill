@@ -23,7 +23,7 @@
 
 ### Design direction
 
-- 검정에 가까운 바탕에 보라색 머리와 목록(데스크톱 채널 화면과 같은 색)
+- 로고의 남색 바탕에 코랄 단추와 크림색 글자(기본 스킨). 데스크톱 채널 화면과 같은 색을 쓴다
 
 - 밝기 차이로 나눈 층
 
@@ -65,19 +65,20 @@
 <!-- design-md:claim foundations kind=rules-or-constraints lang=ko -->
 ### Semantic tokens
 
-- **color.dark.accent.fill**: `#72407f` — 어두운 테마. 화면에서 가장 중요한 단추 하나의 바탕
-- **color.dark.accent.on**: `#ffffff` — 어두운 테마. 강조 단추 위의 글자
-- **color.dark.accent.text**: `#d9a9e4` — 어두운 테마. 고른 탭, 링크, 커서, 포커스 테두리
-- **color.dark.bg.canvas**: `#08090a` — 어두운 테마. 화면 바탕
-- **color.dark.bg.card**: `#16181b` — 어두운 테마. 카드와 시트
-- **color.dark.bg.control**: `#212429` — 어두운 테마. 단추, 고른 줄, 누른 상태
-- **color.dark.bg.raised**: `#101214` — 어두운 테마. 머리, 하단 탭, 입력 줄
-- **color.dark.brand.bar**: `#47204f` — 어두운 테마. 탭 화면의 머리
-- **color.dark.brand.ink**: `#f7eefa` — 어두운 테마. 첫 화면 목록의 글자
-- **color.dark.brand.muted**: `#d4bed9` — 어두운 테마. 첫 화면 목록의 묶음 이름과 보조 글자
-- **color.dark.brand.on**: `#ffffff` — 어두운 테마. 머리와 고른 줄 위의 글자
-- **color.dark.brand.selected**: `#72407f` — 어두운 테마. 첫 화면 목록에서 누르거나 고른 줄
-- **color.dark.brand.side**: `#342438` — 어두운 테마. 첫 화면 목록의 바탕
+- **color.dark.accent.fill**: `#f07454` — 어두운 테마. 화면에서 가장 중요한 단추 하나의 바탕
+- **color.dark.accent.on**: `#111827` — 어두운 테마. 강조 단추 위의 글자
+- **color.dark.accent.text**: `#ffcfae` — 어두운 테마. 고른 탭, 링크, 커서, 포커스 테두리
+- **color.dark.bg.canvas**: `#111827` — 어두운 테마. 화면 바탕
+- **color.dark.bg.card**: `#1c2639` — 어두운 테마. 카드와 시트
+- **color.dark.bg.control**: `#29354b` — 어두운 테마. 단추, 고른 줄, 누른 상태
+- **color.dark.bg.deep**: `#0d1320` — 어두운 테마. 넓은 화면의 대화와 메뉴. 폰은 bg.canvas를 쓴다
+- **color.dark.bg.raised**: `#172033` — 어두운 테마. 머리, 하단 탭, 입력 줄
+- **color.dark.brand.bar**: `#1f2b45` — 어두운 테마. 탭 화면의 머리
+- **color.dark.brand.ink**: `#fdf0e0` — 어두운 테마. 첫 화면 목록의 글자
+- **color.dark.brand.muted**: `#b9bfcc` — 어두운 테마. 첫 화면 목록의 묶음 이름과 보조 글자
+- **color.dark.brand.on**: `#fff4e6` — 어두운 테마. 머리와 고른 줄 위의 글자
+- **color.dark.brand.selected**: `#3a4a6b` — 어두운 테마. 첫 화면 목록에서 누르거나 고른 줄
+- **color.dark.brand.side**: `#151e30` — 어두운 테마. 첫 화면 목록의 바탕
 - **color.dark.code.call**: `#8fb4ff` — 어두운 테마. 함수
 - **color.dark.code.comment**: `#8d939d` — 어두운 테마. 주석
 - **color.dark.code.keyword**: `#c9a2f2` — 어두운 테마. 예약어
@@ -87,29 +88,30 @@
 - **color.dark.danger.on**: `#ffffff` — 어두운 테마. 위험 단추 위의 글자
 - **color.dark.diff.add.bg**: `#10271a` — 어두운 테마. 더한 줄
 - **color.dark.diff.del.bg**: `#331715` — 어두운 테마. 지운 줄
-- **color.dark.line.control**: `#6b7078` — 어두운 테마. 입력칸과 외곽선 단추의 테두리
-- **color.dark.line.subtle**: `#24272b` — 어두운 테마. 장식용 구분선
+- **color.dark.line.control**: `#77839a` — 어두운 테마. 입력칸과 외곽선 단추의 테두리
+- **color.dark.line.subtle**: `#2a3549` — 어두운 테마. 장식용 구분선
 - **color.dark.status.done**: `#7fd1a0` — 어두운 테마. 끝남, 연결됨, 성공
-- **color.dark.status.idle**: `#9197a1` — 어두운 테마. 대기, 확인 중
+- **color.dark.status.idle**: `#a3abba` — 어두운 테마. 대기, 확인 중
 - **color.dark.status.need**: `#ff9a90` — 어두운 테마. 답 필요, 오류
 - **color.dark.status.need-bg**: `#2c1614` — 어두운 테마. 답 필요 줄의 바탕
 - **color.dark.status.work**: `#8fb4ff` — 어두운 테마. 진행 중
-- **color.dark.text.body**: `#d0d6e0` — 어두운 테마. 본문
-- **color.dark.text.muted**: `#9197a1` — 어두운 테마. 시각, 위치, 도움말
-- **color.dark.text.strong**: `#f7f8f8` — 어두운 테마. 제목과 이름
-- **color.light.accent.fill**: `#702979` — 밝은 테마. 화면에서 가장 중요한 단추 하나의 바탕
-- **color.light.accent.on**: `#ffffff` — 밝은 테마. 강조 단추 위의 글자
-- **color.light.accent.text**: `#702979` — 밝은 테마. 고른 탭, 링크, 커서, 포커스 테두리
-- **color.light.bg.canvas**: `#f7f8f8` — 밝은 테마. 화면 바탕
+- **color.dark.text.body**: `#d8dbe2` — 어두운 테마. 본문
+- **color.dark.text.muted**: `#a3abba` — 어두운 테마. 시각, 위치, 도움말
+- **color.dark.text.strong**: `#fff8ef` — 어두운 테마. 제목과 이름
+- **color.light.accent.fill**: `#f07454` — 밝은 테마. 화면에서 가장 중요한 단추 하나의 바탕
+- **color.light.accent.on**: `#111827` — 밝은 테마. 강조 단추 위의 글자
+- **color.light.accent.text**: `#9c4a16` — 밝은 테마. 고른 탭, 링크, 커서, 포커스 테두리
+- **color.light.bg.canvas**: `#fffaf3` — 밝은 테마. 화면 바탕
 - **color.light.bg.card**: `#ffffff` — 밝은 테마. 카드와 시트
-- **color.light.bg.control**: `#eceef1` — 밝은 테마. 단추, 고른 줄, 누른 상태
+- **color.light.bg.control**: `#f5ecdf` — 밝은 테마. 단추, 고른 줄, 누른 상태
+- **color.light.bg.deep**: `#ffffff` — 밝은 테마. 넓은 화면의 대화와 메뉴. 폰은 bg.canvas를 쓴다
 - **color.light.bg.raised**: `#ffffff` — 밝은 테마. 머리, 하단 탭, 입력 줄
-- **color.light.brand.bar**: `#682971` — 밝은 테마. 탭 화면의 머리
-- **color.light.brand.ink**: `#332238` — 밝은 테마. 첫 화면 목록의 글자
-- **color.light.brand.muted**: `#684f6d` — 밝은 테마. 첫 화면 목록의 묶음 이름과 보조 글자
-- **color.light.brand.on**: `#ffffff` — 밝은 테마. 머리와 고른 줄 위의 글자
-- **color.light.brand.selected**: `#702979` — 밝은 테마. 첫 화면 목록에서 누르거나 고른 줄
-- **color.light.brand.side**: `#f0e6f1` — 밝은 테마. 첫 화면 목록의 바탕
+- **color.light.brand.bar**: `#111827` — 밝은 테마. 탭 화면의 머리
+- **color.light.brand.ink**: `#1c2436` — 밝은 테마. 첫 화면 목록의 글자
+- **color.light.brand.muted**: `#5f5f68` — 밝은 테마. 첫 화면 목록의 묶음 이름과 보조 글자
+- **color.light.brand.on**: `#fff4e6` — 밝은 테마. 머리와 고른 줄 위의 글자
+- **color.light.brand.selected**: `#1f2b45` — 밝은 테마. 첫 화면 목록에서 누르거나 고른 줄
+- **color.light.brand.side**: `#fff1e0` — 밝은 테마. 첫 화면 목록의 바탕
 - **color.light.code.call**: `#2d5bc9` — 밝은 테마. 함수
 - **color.light.code.comment**: `#5c626b` — 밝은 테마. 주석
 - **color.light.code.keyword**: `#7442b8` — 밝은 테마. 예약어
@@ -119,16 +121,16 @@
 - **color.light.danger.on**: `#ffffff` — 밝은 테마. 위험 단추 위의 글자
 - **color.light.diff.add.bg**: `#e3f5ea` — 밝은 테마. 더한 줄
 - **color.light.diff.del.bg**: `#fdeae8` — 밝은 테마. 지운 줄
-- **color.light.line.control**: `#7d838c` — 밝은 테마. 입력칸과 외곽선 단추의 테두리
-- **color.light.line.subtle**: `#e0e3e7` — 밝은 테마. 장식용 구분선
+- **color.light.line.control**: `#8a8175` — 밝은 테마. 입력칸과 외곽선 단추의 테두리
+- **color.light.line.subtle**: `#ece2d4` — 밝은 테마. 장식용 구분선
 - **color.light.status.done**: `#1e7446` — 밝은 테마. 끝남, 연결됨, 성공
-- **color.light.status.idle**: `#5c626b` — 밝은 테마. 대기, 확인 중
+- **color.light.status.idle**: `#5c6372` — 밝은 테마. 대기, 확인 중
 - **color.light.status.need**: `#b3261e` — 밝은 테마. 답 필요, 오류
 - **color.light.status.need-bg**: `#fdeae8` — 밝은 테마. 답 필요 줄의 바탕
 - **color.light.status.work**: `#2d5bc9` — 밝은 테마. 진행 중
-- **color.light.text.body**: `#33373e` — 밝은 테마. 본문
-- **color.light.text.muted**: `#5c626b` — 밝은 테마. 시각, 위치, 도움말
-- **color.light.text.strong**: `#08090a` — 밝은 테마. 제목과 이름
+- **color.light.text.body**: `#333b4a` — 밝은 테마. 본문
+- **color.light.text.muted**: `#5c6372` — 밝은 테마. 시각, 위치, 도움말
+- **color.light.text.strong**: `#111827` — 밝은 테마. 제목과 이름
 - **elevation.popover**: `0 8px 24px rgba(0,0,0,0.32)` — 태블릿의 창과 끌고 있는 카드
 - **elevation.sheet**: `0 -8px 32px rgba(0,0,0,0.40)` — 시트. 뒤 화면은 검정 50퍼센트로 덮는다
 - **haptic.error**: `notification-error` — 보내기 실패, PIN 틀림
@@ -159,6 +161,62 @@
 - **space.4**: `16px` — 화면 좌우 여백과 묶음 사이. px는 iOS의 pt, Android의 dp로 읽는다
 - **space.6**: `24px` — 큰 묶음 사이. px는 iOS의 pt, Android의 dp로 읽는다
 - **space.8**: `32px` — 빈 화면의 여백. px는 iOS의 pt, Android의 dp로 읽는다
+
+### Skins
+
+스킨은 다섯 개이고 색만 바꾼다. 위의 `color.*` 값은 기본 스킨 pitter의 것이다. 어두운 테마와 밝은 테마는 스킨과 따로 고른다. 아래 표에 없는 색(답 필요·진행 중·끝남·위험, 코드, 비교)은 모든 스킨에서 같고, status.idle은 그 스킨의 text.muted와 같다. 값은 `packages/protocol/src/skins.ts`에 한 번만 적는다.
+
+| Skin | 이름 | 바탕이 된 것 |
+|---|---|---|
+| pitter | Pitter | 로고의 남색 `#111827`, 코랄 `#f07454`, 크림 `#fff4e6`. 기본값 |
+| graphite | 그래파이트 | 스킨이 생기기 전 데스크톱의 중립 회색과 금색 |
+| plum | 자두 | 스킨이 생기기 전 폰 앱의 보라색 |
+| sea | 바다 | 파랑과 청록 |
+| forest | 숲 | 초록. 강조는 끝남의 초록과 구분되게 연둣빛으로 둔다 |
+
+| Token | pitter | graphite | plum | sea | forest |
+|---|---|---|---|---|---|
+| color.dark.bg.deep | `#0d1320` | `#151515` | `#08090a` | `#061016` | `#0a100b` |
+| color.dark.bg.canvas | `#111827` | `#272727` | `#08090a` | `#0a171f` | `#101811` |
+| color.dark.bg.raised | `#172033` | `#2d2d2d` | `#101214` | `#0f1f29` | `#162018` |
+| color.dark.bg.card | `#1c2639` | `#313131` | `#16181b` | `#142732` | `#1b271d` |
+| color.dark.bg.control | `#29354b` | `#404040` | `#212429` | `#1f3644` | `#29382b` |
+| color.dark.line.subtle | `#2a3549` | `#3a3a3a` | `#24272b` | `#203440` | `#29362b` |
+| color.dark.line.control | `#77839a` | `#8c8c8c` | `#6b7078` | `#6d8794` | `#7a8b7c` |
+| color.dark.text.strong | `#fff8ef` | `#eeeeee` | `#f7f8f8` | `#f0f8fb` | `#f3f8f0` |
+| color.dark.text.body | `#d8dbe2` | `#d4d4d4` | `#d0d6e0` | `#cbdbe2` | `#d0dace` |
+| color.dark.text.muted | `#a3abba` | `#b4b4b4` | `#9197a1` | `#9bb0ba` | `#a2b0a2` |
+| color.dark.accent.fill | `#f07454` | `#e8b86b` | `#72407f` | `#1c7488` | `#4f6b26` |
+| color.dark.accent.on | `#111827` | `#1a1408` | `#ffffff` | `#ffffff` | `#ffffff` |
+| color.dark.accent.text | `#ffcfae` | `#e8b86b` | `#d9a9e4` | `#7fd3e0` | `#c3d67a` |
+| color.dark.brand.bar | `#1f2b45` | `#3d3d3d` | `#47204f` | `#0f4556` | `#24472c` |
+| color.dark.brand.side | `#151e30` | `#2d2d2d` | `#342438` | `#0f2a36` | `#1a2e1e` |
+| color.dark.brand.selected | `#3a4a6b` | `#5a5a5a` | `#72407f` | `#1f6b7f` | `#3d6b3f` |
+| color.dark.brand.on | `#fff4e6` | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` |
+| color.dark.brand.ink | `#fdf0e0` | `#eeeeee` | `#f7eefa` | `#e8f5f9` | `#eef7ea` |
+| color.dark.brand.muted | `#b9bfcc` | `#b4b4b4` | `#d4bed9` | `#a9c6d0` | `#b3c7b1` |
+
+| Token | pitter | graphite | plum | sea | forest |
+|---|---|---|---|---|---|
+| color.light.bg.deep | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` |
+| color.light.bg.canvas | `#fffaf3` | `#fafaf8` | `#f7f8f8` | `#f4f9fb` | `#f6f9f4` |
+| color.light.bg.raised | `#ffffff` | `#f3f3f0` | `#ffffff` | `#ffffff` | `#ffffff` |
+| color.light.bg.card | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` |
+| color.light.bg.control | `#f5ecdf` | `#e4e8f3` | `#eceef1` | `#e3edf1` | `#e6ede1` |
+| color.light.line.subtle | `#ece2d4` | `#e2e2de` | `#e0e3e7` | `#d8e4e9` | `#dbe4d6` |
+| color.light.line.control | `#8a8175` | `#85857e` | `#7d838c` | `#748991` | `#7a8877` |
+| color.light.text.strong | `#111827` | `#17181b` | `#08090a` | `#0a171f` | `#101811` |
+| color.light.text.body | `#333b4a` | `#2a2c31` | `#33373e` | `#2b3c45` | `#303b31` |
+| color.light.text.muted | `#5c6372` | `#5f646d` | `#5c626b` | `#51646e` | `#556257` |
+| color.light.accent.fill | `#f07454` | `#e8b86b` | `#702979` | `#0b6577` | `#4d6619` |
+| color.light.accent.on | `#111827` | `#1a1408` | `#ffffff` | `#ffffff` | `#ffffff` |
+| color.light.accent.text | `#9c4a16` | `#7d5700` | `#702979` | `#0b6577` | `#55660f` |
+| color.light.brand.bar | `#111827` | `#3f4249` | `#682971` | `#0d4f60` | `#25502f` |
+| color.light.brand.side | `#fff1e0` | `#ecece8` | `#f0e6f1` | `#e2f0f4` | `#e6f0e2` |
+| color.light.brand.selected | `#1f2b45` | `#4b4f57` | `#702979` | `#0b6577` | `#2f6a3b` |
+| color.light.brand.on | `#fff4e6` | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` |
+| color.light.brand.ink | `#1c2436` | `#24262b` | `#332238` | `#12303b` | `#1c3321` |
+| color.light.brand.muted | `#5f5f68` | `#5c6068` | `#684f6d` | `#466069` | `#4c6150` |
 
 ### Contrast pairs
 
@@ -306,6 +364,10 @@ Required.
 - 강조색은 화면마다 가장 중요한 단추 하나와 고른 탭, 링크, 커서, 포커스에만 쓴다.
 
 - 사용자가 고르는 강조색은 accent 토큰만 바꾼다. 상태 색은 바뀌지 않는다.
+
+- 스킨은 Skins 표의 토큰만 바꾼다. Contrast pairs의 기준은 모든 스킨의 두 테마에서 지킨다.
+
+- 코랄 `#f07454`는 답 필요의 붉은색과 가깝다. 단추의 바탕(accent.fill)에만 쓰고, 글자·선·점에는 accent.text를 쓴다.
 
 - 상태는 늘 모양과 글자를 함께 쓴다. 강조색을 파랑이나 초록으로 바꿔도 구분할 수 있어야 한다.
 
@@ -767,7 +829,7 @@ Required.
 
 - 641부터 899까지는 왼쪽 레일과 한 화면이다. 레일을 누르면 열린 화면을 닫고 목록을 보인다.
 
-- 레일은 하단 탭과 같은 선 아이콘과 이름을 쓴다. 바탕은 첫 화면의 머리와 같은 보라색이고, 화면을 열어도 남는다.
+- 레일은 하단 탭과 같은 선 아이콘과 이름을 쓴다. 바탕은 첫 화면의 머리와 같은 brand.bar이고, 화면을 열어도 남는다.
 
 - 900부터 1159까지는 레일, 목록, 작업 화면을 나란히 둔다.
 

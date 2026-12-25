@@ -700,9 +700,9 @@
   opacity: 0.5;
 }
 .kr .browser-note-card footer .main {
-  background: var(--accent);
+  background: var(--accent-fill);
   border-color: transparent;
-  color: #fff;
+  color: var(--accent-on);
 }
 .kr .browser-note-card kbd {
   font: inherit;
@@ -835,8 +835,8 @@
   border-radius: 50%;
 }
 .kr .browser-draw .tools .go {
-  background: var(--accent);
-  color: #1a1408;
+  background: var(--accent-fill);
+  color: var(--accent-on);
 }
 .kr .browser-draw .tools i {
   width: 1px;

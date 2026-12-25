@@ -41,7 +41,6 @@ const tabHost = (tab: Tab) =>
       ? ''
       : tab.hostId
 
-/** 에이전트 탭 점 색: 도움 필요는 빨강, 일하는 중은 강조색, 나머지는 점 없음. */
 /** Bot과 하는 대화는 모델 대신 그 Bot의 아바타를 보인다. */
 export const TabIcon = ({
   tab,

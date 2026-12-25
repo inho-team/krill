@@ -2,6 +2,7 @@ import type { WhoAmI } from '@pitter/protocol'
 import { useState } from 'react'
 import { ApiFailure } from '../api/client.js'
 import { useI18n } from '../i18n/index.js'
+import { BrandMark } from '../theme/BrandMark.js'
 import { UI_FONT } from '../theme/fonts.js'
 
 type Props = {
@@ -51,7 +52,7 @@ export function PairScreen({ code: initial = '', claim, onDone, installHint = fa
         fontSize: 14,
       }}
     >
-      <img src="./pitter-mark.svg" alt="Pitter logo" style={{ width: 36, height: 21, objectFit: 'contain' }} />
+      <BrandMark height={40} />
       <h1 style={{ margin: 0, fontSize: 22, fontWeight: 600 }}>{t(computer ? 'pair.pc.title' : 'pair.title')}</h1>
       <p style={{ margin: 0, color: 'var(--text4)', lineHeight: 1.5 }}>
         {initial ? t('pair.body') : t('pair.needCode')}
@@ -117,8 +118,8 @@ export function PairScreen({ code: initial = '', claim, onDone, installHint = fa
           style={{
             height: 48,
             borderRadius: 10,
-            background: 'var(--accent)',
-            color: '#1b1c1f',
+            background: 'var(--accent-fill)',
+            color: 'var(--accent-on)',
             fontSize: 15,
             fontWeight: 600,
             opacity: ready && !busy ? 1 : 0.5,

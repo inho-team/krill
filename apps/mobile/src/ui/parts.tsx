@@ -52,9 +52,9 @@ export function Screen({
   wide?: boolean
   /** 아래에서 올라온 화면이다. 위쪽 안전 여백이 필요 없고 닫기로 끝낸다. */
   sheet?: boolean
-  /** 탭 화면의 보라색 머리. 글자는 흰색이다. */
+  /** 탭 화면의 머리(brand.bar). 모든 스킨에서 어두워 글자가 밝다. */
   brand?: boolean
-  /** 첫 화면처럼 목록의 바탕도 보라색이다. */
+  /** 첫 화면처럼 목록의 바탕도 스킨의 색(brand.side)이다. */
   side?: boolean
   back?: boolean
   /** 컴퓨터에서 받은 목록이다. 끊기면 띠를 띄우고 내용을 흐리게 둔다. */
@@ -76,7 +76,7 @@ export function Screen({
   const pad = { paddingLeft: EDGE + insets.left, paddingRight: EDGE + insets.right }
   return (
     <View style={{ flex: 1, backgroundColor: side ? colors.brandSide : colors.canvas }}>
-      {/* 보라색 머리 위에서는 시계와 배터리를 흰색으로 둔다. */}
+      {/* 스킨 색 머리 위에서는 시계와 배터리를 흰색으로 둔다. */}
       <StatusBar style={brand || strips ? 'light' : 'auto'} />
       <View
         style={{
@@ -495,7 +495,7 @@ export function Waiting() {
   )
 }
 
-/** 보라색 머리 위에서는 on을 준다. */
+/** 스킨 색 머리 위에서는 on을 준다. */
 export function SettingsButton({ on = false }: { on?: boolean }) {
   const colors = useColors()
   const go = useGo()
@@ -509,7 +509,7 @@ export function SettingsButton({ on = false }: { on?: boolean }) {
   )
 }
 
-/** 보라색 머리 위에서는 on을 준다. */
+/** 스킨 색 머리 위에서는 on을 준다. */
 export function JumpButton({ on = false }: { on?: boolean }) {
   const colors = useColors()
   return (

@@ -136,7 +136,7 @@ export function PromptSheet({
           {ok !== undefined && (
             <button
               onClick={() => onAnswer(ok)}
-              style={{ ...wide, background: 'var(--accent)', color: '#fff', fontWeight: 600 }}
+              style={{ ...wide, background: 'var(--accent-fill)', color: 'var(--accent-on)', fontWeight: 600 }}
             >
               {t('space.pick.ok')}
             </button>

@@ -185,8 +185,8 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, conf
             height: 32,
             padding: '0 10px',
             borderRadius: 6,
-            background: 'var(--accent)',
-            color: '#1A1408',
+            background: 'var(--accent-fill)',
+            color: 'var(--accent-on)',
             fontWeight: 600,
             fontSize: 12,
           }}
@@ -384,8 +384,8 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, conf
             borderRadius: 6,
             fontSize: 12,
             fontWeight: 600,
-            background: 'var(--accent)',
-            color: '#1A1408',
+            background: 'var(--accent-fill)',
+            color: 'var(--accent-on)',
           }}
         >
           {t('git.commit')}

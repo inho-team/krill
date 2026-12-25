@@ -1,3 +1,4 @@
+import { DEFAULT_SKIN, isSkin, type Skin } from '@pitter/protocol'
 import { File, Paths } from 'expo-file-system'
 import type { TerminalFont } from '../terminal/bridge'
 
@@ -11,6 +12,7 @@ type Prefs = {
   codeWrap?: unknown
   appLock?: unknown
   push?: unknown
+  skin?: unknown
   knowledgeTold?: unknown
 }
 /** 이 폰에서 고른 값. 읽지 못하면 기본값을 쓴다. */
@@ -40,6 +42,12 @@ export const saveAppLock = (on: boolean) => save({ appLock: on })
 /** 이 폰에서 알림을 켰다. 켜 두면 연결할 때마다 등록을 새로 보낸다. */
 export const pushOn = () => read().push === true
 export const savePushOn = (on: boolean) => save({ push: on })
+/** 이 폰의 스킨. 밝기처럼 컴퓨터의 설정과 따로 둔다. 고르지 않았거나 모르는 값이면 기본 스킨이다. */
+export const savedSkin = (): Skin => {
+  const v = read().skin
+  return isSkin(v) ? v : DEFAULT_SKIN
+}
+export const saveSkin = (v: Skin) => save({ skin: v })
 /** 지식에서 물을 때 Claude로 보내는 내용을 알렸다. 이 폰에서 한 번만 알린다. */
 export const knowledgeTold = () => read().knowledgeTold === true
 export const saveKnowledgeTold = () => save({ knowledgeTold: true })

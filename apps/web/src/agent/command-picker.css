@@ -9,11 +9,11 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 4px;
-  --menu-line: rgb(255 255 255 / 7%);
-  --menu-active: #404040;
-  --menu-muted: #a1a1a1;
+  --menu-line: var(--deep-line);
+  --menu-active: var(--deep-active);
+  --menu-muted: var(--muted);
   color: var(--text);
-  background: #171717;
+  background: var(--deep);
   border: 1px solid var(--menu-line);
   border-radius: 10px;
   box-shadow: 0 8px 24px #0002;
@@ -71,14 +71,8 @@
   padding: 6px 8px;
 }
 
-.light .command-picker.command-picker {
-  --menu-line: #e5e5e5;
-  --menu-muted: #737373;
-  --menu-active: #f5f5f5;
-  background: white;
-}
 .light .command-picker.command-picker [aria-selected='true'] {
-  color: #171717;
+  color: var(--text);
 }
 .command-name {
   display: flex;

@@ -215,7 +215,13 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
             <button
               disabled={!!draft.saving || !!draft.conflict || !unsaved(draft)}
               onClick={() => void store.saveDraft(tab.id)}
-              style={{ ...quiet, border: 0, background: 'var(--accent)', color: '#1A1408', fontWeight: 600 }}
+              style={{
+                ...quiet,
+                border: 0,
+                background: 'var(--accent-fill)',
+                color: 'var(--accent-on)',
+                fontWeight: 600,
+              }}
             >
               {t(draft.saving ? 'file.saving' : 'file.save')}
             </button>

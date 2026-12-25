@@ -12,9 +12,9 @@ import {
   LaunchEdit,
   ShellChoice,
   HostPreferenceChange,
-  DEFAULT_SETTINGS,
   LOCAL_PREFERENCES,
   mergeSettings,
+  readStoredSettings,
   SettingsPatch,
   type ApiError,
   type PitterSettings,
@@ -32,7 +32,7 @@ const KEY = 'pitter.settings'
 
 /** 저장된 설정(옛 형식이어도 기본값과 합친다). */
 export function readSettings(store: SettingsStore): PitterSettings {
-  return mergeSettings(DEFAULT_SETTINGS, store.getSetting<unknown>(KEY, null))
+  return readStoredSettings(store.getSetting<unknown>(KEY, null))
 }
 
 /** 설정과 기기별 엔진 사용량. 폰도 같은 경로를 쓴다(모바일 설정 화면). */

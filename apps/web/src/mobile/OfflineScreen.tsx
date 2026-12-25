@@ -1,4 +1,5 @@
 import { useI18n } from '../i18n/index.js'
+import { BrandMark } from '../theme/BrandMark.js'
 import { UI_FONT } from '../theme/fonts.js'
 
 /** 앱 껍데기는 떴지만 Pitter 서버에 닿지 못할 때(오프라인, 맥 잠듦, Pitter 꺼짐). */
@@ -21,7 +22,7 @@ export function OfflineScreen({ retry }: { retry(): void }) {
         fontSize: 14,
       }}
     >
-      <img src="/pitter-mark.svg" alt="Pitter logo" style={{ width: 36, height: 21, objectFit: 'contain' }} />
+      <BrandMark height={40} />
       <h1 style={{ margin: 0, fontSize: 22, fontWeight: 600 }}>{t('offline.title')}</h1>
       <p style={{ margin: 0, color: 'var(--text4)', lineHeight: 1.5 }}>{t('offline.body')}</p>
       <button
@@ -30,8 +31,8 @@ export function OfflineScreen({ retry }: { retry(): void }) {
         style={{
           height: 48,
           borderRadius: 10,
-          background: 'var(--accent)',
-          color: '#1b1c1f',
+          background: 'var(--accent-fill)',
+          color: 'var(--accent-on)',
           fontSize: 15,
           fontWeight: 600,
         }}

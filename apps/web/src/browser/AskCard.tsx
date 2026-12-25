@@ -91,8 +91,8 @@ export function AskCard({
           height: mobile ? 44 : 32,
           padding: '0 14px',
           borderRadius: 8,
-          background: 'var(--accent)',
-          color: '#fff',
+          background: 'var(--accent-fill)',
+          color: 'var(--accent-on)',
           fontWeight: 600,
           opacity: busy ? 0.45 : 1,
         }}

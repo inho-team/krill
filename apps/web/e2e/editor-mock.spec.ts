@@ -185,7 +185,7 @@ test('앱의 두 모드에서 편집기 테마를 따로 고르고 입력을 유
   await row(page, 'Cargo.toml').click()
   await page.getByRole('button', { name: '고치기', exact: true }).click()
   const editor = page.locator('.code-editor .cm-editor')
-  await expect(editor).toHaveCSS('background-color', 'rgb(39, 39, 39)')
+  await expect(editor).toHaveCSS('background-color', 'rgb(17, 24, 39)')
   await page.keyboard.insertText('# draft')
   const d = await editorSettings(page)
   const dark = d.getByLabel('앱이 다크 모드일 때 편집기 테마')

@@ -1,8 +1,14 @@
 import { Platform, useColorScheme, useWindowDimensions, Text as NativeText, type TextProps } from 'react-native'
-import { PALETTES, TYPE, type Palette } from './tokens'
+import { useSyncExternalStore } from 'react'
+import { skin } from '../state/skin'
+import { SKIN_PALETTES, TYPE, type Palette } from './tokens'
 
+/** 이 폰에서 고른 스킨. */
+export const useSkin = () => useSyncExternalStore(skin.subscribe, skin.get)
+
+/** 고른 스킨의 색. 밝기는 폰의 설정을 따른다. */
 export function useColors(): Palette {
-  return useColorScheme() === 'light' ? PALETTES.light : PALETTES.dark
+  return SKIN_PALETTES[useSkin()][useColorScheme() === 'light' ? 'light' : 'dark']
 }
 
 /** 글자를 크게 키운 폰. 줄의 상태와 시각을 이름 아래로 내린다. */

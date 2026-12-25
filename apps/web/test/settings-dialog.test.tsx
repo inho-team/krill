@@ -185,7 +185,7 @@ test('status bar chips: rounded first window, red at 80%, unused Gemini CLI hidd
       .getByRole('button', { name: /^Codex/ })
       .querySelector('[data-pct]')
       ?.getAttribute('style'),
-  ).toContain('rgb(242, 104, 94)')
+  ).toContain('var(--redtext)')
   // 로그인하지 않은 Gemini CLI는 상태 표시줄에서 뺀다.
   expect(screen.queryByRole('button', { name: /^Gemini CLI/ })).toBeNull()
   fireEvent.click(c)

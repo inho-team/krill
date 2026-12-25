@@ -79,7 +79,7 @@ test('원격 모드: 주소를 받고 컴퓨터를 등록해 맥북 Pitter 화�
   await win.getByRole('button', { name: 'Add this computer' }).click()
   await win.waitForSelector('.titlebar-left', { timeout: 20_000 })
   expect(new URL(win.url()).origin).toBe(ext)
-  await expectNoTitleBar(win, ['.titlebar-left img', '.rail button', '[data-region="right"] [role="tab"]'])
+  await expectNoTitleBar(win, ['.titlebar-left .brand-mark', '.rail button', '[data-region="right"] [role="tab"]'])
   const k = await win.evaluate(() => {
     const w = (window as unknown as { pitter?: Record<string, unknown> }).pitter
     return { remote: w?.remote, token: w?.sessionToken, caffeinate: 'caffeinate' in (w ?? {}) }
