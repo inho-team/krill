@@ -419,6 +419,8 @@ function interactionExample(kind: string | null): MockChat | undefined {
       working: true,
     }
   if (kind === 'questions') return { items: questions, working: true }
+  if (kind === 'queue-held')
+    return { items: work, working: true, queue: { ...queue, messages: [queue.messages[3]!, queue.messages[0]!] } }
   if (kind === 'queue') return { items: work, working: true, queue }
   if (kind === 'paused') return { items: work, working: false, queue: { ...queue, paused: true } }
   if (kind === 'terminal-images') {

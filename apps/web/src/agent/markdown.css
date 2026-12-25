@@ -695,6 +695,7 @@
   border-radius: 8px;
 }
 .chat .queue-tools {
+  min-height: 24px;
   position: relative;
   flex: none;
   gap: 1px;

@@ -19,6 +19,7 @@ import { Composer, type ComposerHandle } from './Composer.js'
 import { engineOf } from './EngineMark.js'
 import { ModelMenu } from './ModelMenu.js'
 import { PermissionMenu } from './PermissionMenu.js'
+import { canSendHead } from './queue-send.js'
 import { QueueList } from './QueueList.js'
 import { useStick } from './use-stick.js'
 
@@ -315,6 +316,8 @@ export function AgentPane({
           <QueueList
             ref={queueControls}
             queue={view.queue}
+            agent={tab.agent}
+            working={view.working}
             tight={tight}
             mobile={mobile}
             disabled={offline || !!ended}
@@ -410,7 +413,7 @@ export function AgentPane({
           onPermissionClick={() => toggle('permission')}
           voice={voice}
           compact={mobile}
-          {...(view.queue?.messages.length && active && !pending.length
+          {...(view.queue && canSendHead(view.queue, tab.agent, view.working) && active && !pending.length
             ? { onSendHead: () => queueControls.current?.sendHead() }
             : {})}
           onSend={(text, files, queue) => {

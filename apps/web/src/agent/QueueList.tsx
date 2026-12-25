@@ -1,3 +1,4 @@
+import { canSendHead, rowSend } from './queue-send.js'
 import { chatEnter } from './send-shortcut.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { QueuePreview } from './QueuePreview.js'
@@ -43,6 +44,8 @@ type Edit = { id: string; version: string; was: string; text: string; saving: bo
 export function QueueList({
   ref,
   queue,
+  agent,
+  working,
   tight,
   mobile,
   disabled,
@@ -52,6 +55,8 @@ export function QueueList({
 }: {
   ref?: Ref<{ sendHead(): void }>
   queue: AgentQueue
+  agent: string
+  working: boolean
   tight?: boolean
   mobile: boolean
   /** 기기나 서버와 끊겨 다룰 수 없다. */
@@ -122,7 +127,18 @@ export function QueueList({
   useImperativeHandle(ref, () => ({
     sendHead() {
       const head = messages[0]
-      if (!head || disabled || moving || edit || resuming || unknown || pressed[head.id] === stateOf(head)) return
+      if (
+        !head ||
+        moved ||
+        !canSendHead(queue, agent, working) ||
+        disabled ||
+        moving ||
+        edit ||
+        resuming ||
+        unknown ||
+        pressed[head.id] === stateOf(head)
+      )
+        return
       void press(head, 'send')
     },
   }))
@@ -244,15 +260,16 @@ export function QueueList({
         const grip = !mobile && !e && !!queue.movable && messages.length > 1
         const at = messages.indexOf(m)
         const mark = drop?.id === m.id && drag !== m.id ? drop.side : undefined
-        const send = (
+        const action = rowSend(queue, m, agent, working)
+        const send = action !== 'wait' && (
           <Action
             mobile={mobile}
             icon={<Send size={12} />}
-            caption={t('queue.sendLabel')}
+            caption={t(action === 'interrupt' ? 'queue.interrupt' : 'queue.sendLabel')}
             disabled={locked}
             onClick={() => void press(m, 'send')}
           >
-            {t('queue.send')}
+            {t(action === 'interrupt' ? 'queue.interrupt' : 'queue.send')}
           </Action>
         )
         const tools = (

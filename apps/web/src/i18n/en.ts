@@ -1052,6 +1052,7 @@ export const en = {
   'queue.heading': 'Queued',
   'queue.enqueue': 'Queue',
   'queue.sendHead': 'Send first queued message',
+  'queue.interrupt': 'Interrupt & send',
   'queue.sendLabel': 'Send',
   'queue.full': 'Show full message',
   'queue.collapse': 'Collapse message',

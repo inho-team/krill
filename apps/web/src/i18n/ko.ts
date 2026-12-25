@@ -1047,6 +1047,7 @@ export const ko: Record<MessageKey, string> = {
   'queue.heading': '대기 중',
   'queue.enqueue': '대기열에 추가',
   'queue.sendHead': '대기열 첫 메시지 보내기',
+  'queue.interrupt': '작업을 중단하고 보내기',
   'queue.sendLabel': '보내기',
   'queue.full': '메시지 전체 보기',
   'queue.collapse': '메시지 접기',

@@ -262,3 +262,42 @@ test('보조 전송 키로 한 번만 바로 보내고 빈 작성창에서는 �
   expect(sent().at(-1)?.action).toEqual({ op: 'send', messageId: 'b' })
   expect(composer().value).toBe('보존')
 })
+
+test('첫 글을 단축키로 보낼 수 없을 때 다음 글도 보내지 않는다', async () => {
+  const { show, sent } = await setup({ messages: [], paused: false })
+  const key = { key: 'Enter', ctrlKey: true }
+  for (const props of [
+    { held: true },
+    { state: 'returned' },
+    { command: true },
+    { automationRun: true },
+    { targetAgent: 'codex' },
+  ] as const) {
+    await show([card('a', props), card('b')])
+    fireEvent.keyDown(composer(), key)
+    fireEvent.keyDown(composer(), { ...key, shiftKey: true })
+    expect(sent()).toHaveLength(0)
+  }
+  await show([card('a', { targetAgent: 'claude' })], true)
+  fireEvent.keyDown(composer(), key)
+  expect(sent().at(-1)?.action).toEqual({ op: 'send', messageId: 'a' })
+})
+
+test('작업 중에 명령과 자동 실행을 보내지 않고 다음 차례일 때만 에이전트를 바꾼다', async () => {
+  const messages = [
+    card('a', { held: true }),
+    card('b', { targetAgent: 'codex' }),
+    card('c', { command: true }),
+    card('d', { automationRun: true }),
+    card('e', { targetAgent: 'codex' }),
+  ]
+  const { fake } = await setup({ messages, paused: false })
+  fireEvent.click(screen.getByRole('button', { name: '2개 더 보기' }))
+  expect(of('a').getByRole('button', { name: '지금 보내기' })).toBeTruthy()
+  expect(of('b').getByRole('button', { name: '작업을 중단하고 보내기' })).toBeTruthy()
+  for (const id of ['c', 'd', 'e']) expect(of(id).queryByRole('button', { name: /보내기/ })).toBeNull()
+  await act(async () =>
+    fake.emit({ v: 1, type: 'agent.items', hostId: 'h1', sessionId: 's1', items: [], removed: [], working: false }),
+  )
+  for (const id of ['b', 'c', 'd', 'e']) expect(of(id).getByRole('button', { name: '지금 보내기' })).toBeTruthy()
+})

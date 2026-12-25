@@ -30,7 +30,7 @@ SOFTWARE.
 
 ## Orca 터미널과 채팅 탐색
 
-Orca 커밋 `791edad3a279877609a19a0681a81b624ac031ad`의 `native-chat/composer/tray/NativeChatComposerTrayStack.tsx`, `native-chat/appearance/native-chat-appearance.css`와 `native-chat/queue/NativeChatQueuedMessageRowTools.tsx`를 참고해 대기열의 틀과 행별 단추 배치를 맞췄다.
+Orca 커밋 `791edad3a279877609a19a0681a81b624ac031ad`의 `native-chat/composer/tray/NativeChatComposerTrayStack.tsx`, `native-chat/appearance/native-chat-appearance.css`와 `native-chat/queue/NativeChatQueuedMessageRowTools.tsx`를 참고해 대기열의 틀과 행별 단추 배치를 맞췄다. 같은 커밋의 `shared/agent-session/view/structured-agent-session-queued-cards.ts`를 참고해 첫 글의 전송 단축키와 행별 전송 단추의 조건을 맞췄다.
 
 Orca 커밋 `791edad3a279877609a19a0681a81b624ac031ad`의 `native-chat/markdown/code/NativeChatCodeBlock.tsx`와 `native-chat/messages/actions/NativeChatCopyButton.tsx`를 참고해 코드별 줄바꿈과 복사 단추를 만들었다. 구문 강조에는 Pitter 편집기와 같은 CodeMirror와 Lezer를 사용한다.
 
