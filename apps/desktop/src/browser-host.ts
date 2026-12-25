@@ -1095,6 +1095,7 @@ export function createBrowserHost(opts: {
         page.hideLogins = passwords.attach({
           id: p.id,
           jar: baseOf(p.jar),
+          away: p.jar.includes(AT),
           wc: view.webContents,
           placed: () => page.placed,
           bounds: () => view.getBounds(),
@@ -1474,9 +1475,12 @@ export function createBrowserHost(opts: {
   }
 
   const icons = new Map<string, Promise<{ type: string; data: Uint8Array } | undefined>>()
-  const fetchIcon = async (url: string, jar: string) => {
+  const fetchIcon = async (url: string, jar: string, login: boolean) => {
     await routes.get(jar)
-    const r = await sessionOf(jar, 'user').fetch(url, { signal: AbortSignal.timeout(ICON_MS) })
+    const r = await sessionOf(jar, 'user').fetch(url, {
+      signal: AbortSignal.timeout(ICON_MS),
+      ...(login ? {} : { credentials: 'omit' }),
+    })
     const type = r.headers.get('content-type')?.split(';')[0]?.trim() ?? ''
     if (!r.ok || !/^image\/[a-z0-9.+-]+$/i.test(type) || Number(r.headers.get('content-length') ?? 0) > ICON_MAX) {
       await r.body?.cancel().catch(() => {})
@@ -1778,11 +1782,12 @@ export function createBrowserHost(opts: {
       }
     },
     icon: (url, at) => {
-      const jar = at?.via ? jarOf(at.profile, at.via) : ME
-      const key = `${jar} ${url}`
+      // 방문 기록의 것은 어느 프로필에서 갔는지 모른다. 로그인을 보내지 않는다.
+      const jar = at ? jarOf(at.profile, at.via) : ME
+      const key = `${at ? jar : ''} ${url}`
       let icon = icons.get(key)
       if (!icon) {
-        icons.set(key, (icon = fetchIcon(url, jar)))
+        icons.set(key, (icon = fetchIcon(url, jar, !!at)))
         // 받지 못한 것은 다음에 다시 받는다.
         icon.then((x) => x ?? icons.delete(key)).catch(() => icons.delete(key))
         if (icons.size > ICONS_KEPT) icons.delete(icons.keys().next().value!)

@@ -778,7 +778,7 @@ export const ko: Record<MessageKey, string> = {
   'browser.importSiteFind': '사이트 찾기',
   'browser.importSiteCookies': '쿠키 {n}개',
   'browser.importKeychain':
-    'macOS가 {name}의 암호화 키를 쓸지 물으면 허용해 주세요. 같은 자리에 있던 쿠키는 새 것으로 바뀝니다.',
+    'macOS가 {name}의 암호화 키를 쓸지 물으면 ‘허용’을 눌러 주세요. ‘항상 허용’을 누르면 이 Mac의 다른 프로그램도 묻지 않고 그 키를 읽을 수 있어요. 같은 자리에 있던 쿠키는 새 것으로 바뀌어요.',
   'browser.importDo': '가져오기',
   'browser.importing': '가져오는 중…',
   'browser.importFile': '쿠키 파일(JSON)…',
