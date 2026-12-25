@@ -70,6 +70,7 @@ import { mountMachineRoutes } from './machine-routes.js'
 import { mountLogRoutes } from './log-routes.js'
 import { LogError, LogService } from './logs.js'
 import { mountWorktreeRoutes } from './worktree-routes.js'
+import { branchRecorder } from './removed-branches.js'
 import { WorktreeService } from './worktree-service.js'
 import type { Awake } from './awake-routes.js'
 import { RemoteAccess } from './remote.js'
@@ -199,7 +200,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   teams.on('teamWorkflow', (id: string) => workflows.retemplate(id))
   teams.on('teamDeleted', (id: string) => workflows.dropOwner('team', id))
   const terminals = new Terminals({ deps, hosts, daemons, clientId: PITTER_CLIENT_ID })
-  const worktrees = new WorktreeService(hosts, deps, terminals, notes)
+  const worktrees = new WorktreeService(hosts, deps, terminals, notes, branchRecorder(opts.dataDir))
   const relay = new TerminalRelay({
     deps,
     connection: (id) => hosts.connection(id),

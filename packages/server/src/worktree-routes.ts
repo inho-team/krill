@@ -46,6 +46,13 @@ export function mountWorktreeRoutes(
       return failed(c, e)
     }
   })
+  app.get(`${BASE}/merged`, async (c) => {
+    try {
+      return c.json(await worktrees.merged(c.req.param('id')))
+    } catch (e) {
+      return failed(c, e)
+    }
+  })
   app.get(`${BASE}/removal`, async (c) => {
     const worktree = c.req.query('worktree')
     if (!worktree) return refuse(c, 400, 'bad_request', 'worktree가 필요하다.')
