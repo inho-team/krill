@@ -1,6 +1,6 @@
 // Pitter 데스크톱 앱. main 안에서 Pitter 서버를 띄우고 창 하나로 화면을 연다.
 import { googleAuth } from './google-auth.js'
-import { GoogleCalendar, startPitterServer, type PitterServer } from '@pitter/server'
+import { defaultKnowledgeDir, GoogleCalendar, startPitterServer, type PitterServer } from '@pitter/server'
 import {
   app,
   dialog,
@@ -43,6 +43,7 @@ import {
 } from './remote.js'
 import { pathToFileURL } from 'node:url'
 import { copyOldData } from './old-data.js'
+import { knowledgeFiles } from './knowledge.js'
 import { openWith, withOldKey } from './old-key.js'
 import { startUpdates } from './updates.js'
 import { APP_TITLE, buildMenu } from './menu.js'
@@ -359,6 +360,11 @@ void app.whenReady().then(async () => {
     // build.mjs가 main.mjs 옆에 놓는다.
     sceneKit: join(here, 'scene'),
     videoEngine: videoEnginePath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, here }),
+    knowledge: {
+      ...knowledgeFiles({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, here }),
+      // 시험 실행은 사용자의 지식 폴더를 열지 않는다.
+      dir: hidden ? join(app.getPath('userData'), 'knowledge') : defaultKnowledgeDir(),
+    },
     alertLang: () => (ko() ? 'ko' : 'en'),
     onAlert: alerts,
     onLocalWork: (n) => caffeinate.working(n),

@@ -1,5 +1,8 @@
 import { ChannelService } from './channels/channels.js'
 import { BotTools } from './channels/bot-tools.js'
+import { chat } from './channels/channel-chat.js'
+import { KnowledgeService, type KnowledgeFiles } from './knowledge/knowledge.js'
+export { defaultKnowledgeDir } from './knowledge/folder.js'
 import type { CalendarService } from './schedule/calendar.js'
 export { GoogleCalendar, type GoogleAuth } from './schedule/google-calendar.js'
 export { CalendarAuthError } from './schedule/calendar.js'
@@ -150,6 +153,8 @@ export type PitterServerOptions = {
   videoEngine?: string
   /** 묶은 3D 장면 키트 폴더. 없으면 장면을 열 수 없다고 알린다. */
   sceneKit?: string
+  /** 지식 폴더와 묶은 파일. 없으면 지식 기능을 켜지 않는다. */
+  knowledge?: KnowledgeFiles
   /** 영상 엔진 실행기(시험용). */
   videoSpawn?: EngineSpawn
 }
@@ -468,6 +473,18 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   })
   const scenes = new SceneService({ store, dir: join(opts.dataDir, 'scenes'), kitDir: opts.sceneKit, log })
   const files = new HeldFiles()
+  const knowledge =
+    opts.knowledge &&
+    new KnowledgeService({
+      // 사용자가 정한 대로 Claude로, 물을 때마다 새 세션에서 묻는다.
+      ai: (prompt, signal) => chat({ engine: 'claude' }, '', prompt, signal),
+      ...opts.knowledge,
+      store,
+      dataDir: opts.dataDir,
+      takeFile: (id) => files.take([id])[0]!,
+      log,
+    })
+  void knowledge?.start()
   const channels = new ChannelService({
     toolGuide: (memberId) => botTools.guide(memberId),
     workflows,
@@ -494,6 +511,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     chatImage,
     video,
     scenes,
+    ...(knowledge ? { knowledge } : {}),
   })
   const remote = new RemoteAccess(store)
   const lock = new AdminLock(store, remote)
@@ -526,6 +544,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     computer,
     video,
     scenes,
+    ...(knowledge ? { knowledge } : {}),
     screens,
     daemons,
     deps,
@@ -556,6 +575,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     browser: { service: browser, agents: browserAgents },
     computer,
     video,
+    ...(knowledge ? { knowledge } : {}),
     tailscale: createTailscale(tailscaleExec),
     createWs: (authorize, allowedOrigins) => createWsHandler({ ...wsDeps, authorize, allowedOrigins }),
     port: opts.externalPort ?? 47801,
@@ -712,6 +732,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
       channels.close()
       taskWatch.stop()
       video.close()
+      await knowledge?.close()
       computer.close()
       // 화면이 먼저 끝나야 남은 타이머가 지운 공간을 읽지 않는다.
       screens.close()
