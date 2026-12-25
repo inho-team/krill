@@ -209,57 +209,75 @@ function TidyDialog(p: { store: PitterStore; items: Item[]; errors: string[]; on
           {e}
         </span>
       ))}
-      {items.map((w) => {
-        const r = rows[keyOf(w)] ?? {}
-        const c = r.check
-        const stuck = c && blocked(c)
-        const files = c?.localOnly
-        return (
-          <label key={keyOf(w)} style={{ ...line, display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-            <input
-              type="checkbox"
-              checked={!!r.picked}
-              disabled={busy || !c || stuck || r.done || hasDraft(w)}
-              onChange={(e) => put(w, { picked: e.target.checked })}
-              style={{ width: 15, height: 15, marginTop: 3, flex: 'none', accentColor: 'var(--accent)' }}
-            />
-            <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-              {w.repo} / {w.name}
-              <small style={{ ...small, color: 'var(--muted)' }}>
-                {[w.host, w.pr && t('tidy.pr', { n: w.pr }), w.bytes && sizeText(w.bytes)].filter(Boolean).join(' · ')}
-              </small>
-              {!c && !r.error && <small style={small}>{t('wt.checking')}</small>}
-              {c && !r.done && (c.servers ?? 0) + c.sessions + c.terminals > 0 && (
-                <small style={small}>
-                  {t('tidy.closes', { servers: c.servers ?? 0, sessions: c.sessions, terminals: c.terminals })}
-                </small>
-              )}
-              {c && !r.done && !stuck && (!files || files.count > 0 || !files.complete) && (
-                <small style={{ ...small, color: 'var(--redtext)' }}>
-                  {files?.count ? t('wt.lost.localOnly', { n: files.count }) : t('wt.lost.unknown')}
-                  {files?.count ? `: ${files.samples.slice(0, 3).join(', ')}` : ''}
-                  {files && files.count > 3 ? ' …' : ''}
-                </small>
-              )}
-              {stuck && <small style={{ ...small, color: 'var(--redtext)' }}>{t('tidy.blocked')}</small>}
-              {!r.done && hasDraft(w) && (
-                <small style={{ ...small, color: 'var(--redtext)' }}>{t('tidy.unsaved')}</small>
-              )}
-              {r.error && (
-                <small role="alert" style={{ ...small, color: 'var(--redtext)' }}>
-                  {r.error}
-                </small>
-              )}
-              {r.result && (
-                <small role="status" style={small}>
-                  {r.result}
-                </small>
-              )}
-            </span>
-          </label>
-        )
-      })}
+      {items.map((w) => (
+        <TidyRow
+          key={keyOf(w)}
+          item={w}
+          row={rows[keyOf(w)] ?? {}}
+          busy={busy}
+          draft={hasDraft(w)}
+          onPick={(picked) => put(w, { picked })}
+        />
+      ))}
     </Frame>
+  )
+}
+
+function TidyRow(p: { item: Item; row: Row; busy: boolean; draft: boolean; onPick(picked: boolean): void }) {
+  const { t } = useI18n()
+  const { item: w, row: r, draft } = p
+  const c = r.check
+  return (
+    <label style={{ ...line, display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+      <input
+        type="checkbox"
+        checked={!!r.picked}
+        disabled={p.busy || !c || blocked(c) || r.done || draft}
+        onChange={(e) => p.onPick(e.target.checked)}
+        style={{ width: 15, height: 15, marginTop: 3, flex: 'none', accentColor: 'var(--accent)' }}
+      />
+      <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+        {w.repo} / {w.name}
+        <small style={{ ...small, color: 'var(--muted)' }}>
+          {[w.host, w.pr && t('tidy.pr', { n: w.pr }), w.bytes && sizeText(w.bytes)].filter(Boolean).join(' · ')}
+        </small>
+        {!c && !r.error && <small style={small}>{t('wt.checking')}</small>}
+        {c && !r.done && <Losses check={c} />}
+        {!r.done && draft && <small style={{ ...small, color: 'var(--redtext)' }}>{t('tidy.unsaved')}</small>}
+        {r.error && (
+          <small role="alert" style={{ ...small, color: 'var(--redtext)' }}>
+            {r.error}
+          </small>
+        )}
+        {r.result && (
+          <small role="status" style={small}>
+            {r.result}
+          </small>
+        )}
+      </span>
+    </label>
+  )
+}
+
+/** 지우면 꺼지는 것과 잃는 파일, 또는 지울 수 없다는 안내. */
+function Losses({ check: c }: { check: RemovalCheck }) {
+  const { t } = useI18n()
+  const files = c.localOnly
+  const servers = c.servers ?? 0
+  return (
+    <>
+      {servers + c.sessions + c.terminals > 0 && (
+        <small style={small}>{t('tidy.closes', { servers, sessions: c.sessions, terminals: c.terminals })}</small>
+      )}
+      {!blocked(c) && (!files || files.count > 0 || !files.complete) && (
+        <small style={{ ...small, color: 'var(--redtext)' }}>
+          {files?.count ? t('wt.lost.localOnly', { n: files.count }) : t('wt.lost.unknown')}
+          {files?.count ? `: ${files.samples.slice(0, 3).join(', ')}` : ''}
+          {files && files.count > 3 ? ' …' : ''}
+        </small>
+      )}
+      {blocked(c) && <small style={{ ...small, color: 'var(--redtext)' }}>{t('tidy.blocked')}</small>}
+    </>
   )
 }
 
