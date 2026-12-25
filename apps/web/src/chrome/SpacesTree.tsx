@@ -1,3 +1,6 @@
+import { usePitterSettings } from '../settings/SettingsProvider.js'
+import { PromptCacheTimer } from './PromptCacheTimer.js'
+import { ProjectMark } from '../chrome/ProjectMark.js'
 import type { AgentStatus, AgentSummary, BrowserSpaceView, HostSummary, TreeRepo, TreeTerminal } from '@pitter/protocol'
 import { useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode } from 'react'
 import { EngineMark } from '../agent/EngineMark.js'
@@ -44,7 +47,7 @@ type Props = {
   /** 저장소에 새 워크트리를 만든다. */
   onNewWorktree?(at: RepoAt): void
   /** 워크트리 줄의 문맥 메뉴. 본 워크트리에서는 부르지 않는다. */
-  onWorktreeMenu?(at: WorktreeAt, x: number, y: number): void
+  onWorktreeMenu?(at: WorktreeAt, x: number, y: number, keyboard?: boolean): void
   onOpenAgent?(hostId: string, sessionId: string): void
   onSpace?(spaceId: string): void
 }
@@ -100,6 +103,9 @@ export function SpacesTree({
   onSpace,
 }: Props) {
   const { t } = useI18n()
+  const {
+    settings: { pinnedWorktreePlacement: placement },
+  } = usePitterSettings()
   const { closed: stored, toggle: toggleStored, change } = useClosedRows()
   const [query, setQuery] = useState(memory?.query ?? '')
   const [sort, setSort] = useState<SortOrder>(memory?.sort ?? 'original')
@@ -122,15 +128,17 @@ export function SpacesTree({
     () =>
       hosts.map((host) => ({
         host,
-        ...workspaceList(trees[host.id] ?? [], agents[host.id] ?? [], host.name, query, sort),
+        ...workspaceList(trees[host.id] ?? [], agents[host.id] ?? [], host.name, query, sort, placement),
       })),
-    [hosts, trees, agents, query, sort],
+    [hosts, trees, agents, query, sort, placement],
   )
   const reveal = useRef(false)
   useLayoutEffect(() => {
     if (searching || !section.current) return
     if (reveal.current) {
-      const current = section.current.querySelector<HTMLElement>('[aria-current=true]')
+      const current =
+        section.current.querySelector<HTMLElement>('[data-kind=repo] [aria-current=true]') ??
+        section.current.querySelector<HTMLElement>('[aria-current=true]')
       current?.focus()
       current?.scrollIntoView?.({ block: 'nearest' })
       previous.current = section.current.scrollTop
@@ -140,10 +148,13 @@ export function SpacesTree({
   const locate = () => {
     if (!selected) return
     setQuery('')
-    change(revealKeys(selected.hostId, trees[selected.hostId] ?? [], selected.worktreeId), false)
+    change(revealKeys(selected.hostId, trees[selected.hostId] ?? [], selected.worktreeId, placement), false)
     reveal.current = true
   }
-  const repoKeys = rows.flatMap(({ host, list }) => list.map((r) => 'r:' + host.id + ':' + r.repo.id))
+  const repoKeys = rows.flatMap(({ host, list, pinned }) => [
+    ...(pinned.length ? ['p:' + host.id] : []),
+    ...list.map((r) => 'r:' + host.id + ':' + r.repo.id),
+  ])
   const allClosed = repoKeys.every((key) => closed.has(key))
   const foldLabel = t(allClosed ? 'panel.expand' : 'panel.collapse')
   const hasRecent = rows.some((r) => r.activity.size > 0)
@@ -282,13 +293,15 @@ export function SpacesTree({
           </div>
         )}
         {hosts.length === 0 && empty}
-        {searching && !rows.some((r) => r.list.length) && (
+        {searching && !rows.some((r) => r.list.length || r.pinned.length) && (
           <div role="status" className="lbl" style={{ padding: 10 }}>
             {t('panel.empty')}
           </div>
         )}
-        {rows.map(({ host, list, activity }) => {
-          if (searching && !list.length) return null
+        {rows.map(({ host, list, activity, pinned }) => {
+          if (searching && !list.length && !pinned.length) return null
+          const pinnedKey = 'p:' + host.id
+          const pinnedOpen = !closed.has(pinnedKey)
           const hostKey = `h:${host.id}`
           const open = !closed.has(hostKey)
           const repos = trees[host.id] ?? []
@@ -319,13 +332,18 @@ export function SpacesTree({
               {...spaceOpener(spaces, s, onSpace)}
             />
           )
-          const worktreeRows = (node: WorktreeNode, home: TreeRepo, level: number, guide: Guide): ReactNode => {
+          const worktreeRows = (
+            node: WorktreeNode,
+            home: TreeRepo | undefined,
+            level: number,
+            guide: Guide,
+          ): ReactNode => {
             const { wt, repo, children } = node
             const isSel = selected?.hostId === host.id && selected.worktreeId === wt.id
             const ref = { hostId: host.id, worktreeId: wt.id }
             const local = byWorkspace.get(wt.id) ?? []
             const sessions = local.filter((s) => !s.terminalId)
-            const foldKey = `w:${host.id}:${wt.id}`
+            const foldKey = (home ? 'w:' : 'pw:') + host.id + ':' + wt.id
             const unfolded = !closed.has(foldKey)
             const shown = unfolded ? children : []
             const count = sessions.length + wt.terminals.length + shown.length
@@ -339,8 +357,7 @@ export function SpacesTree({
                   className="row"
                   data-kind="worktree"
                   data-selected={isSel}
-                  {...(!wt.isMain &&
-                    onWorktreeMenu &&
+                  {...(onWorktreeMenu &&
                     host.state === 'connected' && {
                       'data-host': host.id,
                       'data-worktree': wt.id,
@@ -361,14 +378,10 @@ export function SpacesTree({
                       .filter(Boolean)
                       .join(' / ')}
                     onKeyDown={(e) => {
-                      if (
-                        !wt.isMain &&
-                        host.state === 'connected' &&
-                        (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))
-                      ) {
+                      if (host.state === 'connected' && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
                         e.preventDefault()
                         const b = e.currentTarget.getBoundingClientRect()
-                        onWorktreeMenu?.({ ...ref, name: wt.displayName }, b.left, b.bottom)
+                        onWorktreeMenu?.({ ...ref, name: wt.displayName }, b.left, b.bottom, true)
                       }
                     }}
                     aria-current={isSel || undefined}
@@ -411,7 +424,7 @@ export function SpacesTree({
                       style={{
                         ...ellipsis,
                         flex: '0 1 auto',
-                        fontSize: 12.5,
+                        fontSize: 'calc(var(--app-size, 13px) - 0.5px)',
                         fontWeight: wt.isMain ? 600 : 400,
                         color: wt.isMain ? 'var(--text)' : 'var(--text3)',
                       }}
@@ -428,6 +441,7 @@ export function SpacesTree({
                         <StarIcon size={11} />
                       </span>
                     )}
+                    {local.length > 0 && <PromptCacheTimer sessions={local} />}
                     {status ? <StatusDot status={status} /> : null}
                     {stamp && stamp > 1e12 && stamp < 8.64e15 ? (
                       <time aria-hidden className="work-age" title={new Date(stamp).toLocaleString()}>
@@ -515,24 +529,12 @@ export function SpacesTree({
                     }}
                   >
                     <Chevron open={repoOpen} />
-                    <span
-                      style={{
-                        width: 17,
-                        height: 17,
-                        flex: 'none',
-                        borderRadius: 5,
-                        background: ['var(--tagpurple)', 'var(--taggreen)', 'var(--tagblue)', 'var(--tagamber)'][
-                          repo.name.length % 4
-                        ],
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: 11,
-                        fontWeight: 600,
-                      }}
-                    >
-                      {(krill ? t('space.pitterTerminals') : repo.name).slice(0, 2).toUpperCase()}
-                    </span>
+                    <ProjectMark
+                      icon={repo.repoIcon}
+                      name={krill ? t('space.pitterTerminals') : repo.name}
+                      color={repo.badgeColor}
+                      size={17}
+                    />
                     <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
                       <span style={{ ...ellipsis, fontWeight: 600 }}>
                         {krill ? t('space.pitterTerminals') : repo.name}
@@ -606,6 +608,35 @@ export function SpacesTree({
                 </span>
                 <HostState host={host} now={now} />
               </button>
+              {open && pinned.length > 0 && (
+                <div data-kind="pinned" role="group" aria-label={t('settings.pinGroup')}>
+                  <button
+                    className="row"
+                    {...navRow(1, { key: pinnedKey, open: pinnedOpen })}
+                    aria-expanded={pinnedOpen}
+                    onClick={() => toggle(pinnedKey)}
+                    style={{
+                      display: 'flex',
+                      width: '100%',
+                      alignItems: 'center',
+                      gap: 8,
+                      padding: '7px 8px',
+                      fontWeight: 600,
+                    }}
+                  >
+                    <Chevron open={pinnedOpen} />
+                    <StarIcon size={14} color="var(--accent)" />
+                    <span style={ellipsis}>{t('settings.pinGroup')}</span>
+                    <span className="mono" style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--muted)' }}>
+                      {pinned.length}
+                    </span>
+                  </button>
+                  {pinnedOpen &&
+                    pinned.map((node, i) =>
+                      worktreeRows(node, undefined, 2, { rails: [], last: i === pinned.length - 1 }),
+                    )}
+                </div>
+              )}
               {open &&
                 groupRepos(list).map(({ group, repos: nodes }) => {
                   if (!group) return nodes.map(repoRows)
@@ -628,7 +659,14 @@ export function SpacesTree({
                         style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', textAlign: 'left' }}
                       >
                         <Chevron open={groupOpen} />
-                        <span style={{ ...ellipsis, fontSize: 12, fontWeight: 600, color: 'var(--text4)' }}>
+                        <span
+                          style={{
+                            ...ellipsis,
+                            fontSize: 'calc(var(--app-size, 13px) - 1px)',
+                            fontWeight: 600,
+                            color: 'var(--text4)',
+                          }}
+                        >
                           {group.name}
                         </span>
                         <span
@@ -743,7 +781,7 @@ function AgentRow(p: { s: AgentSummary; level: number; guide: Guide; onOpen(): v
           style={{
             flex: 1,
             minWidth: 0,
-            fontSize: 12.5,
+            fontSize: 'calc(var(--app-size, 13px) - 0.5px)',
             color: 'var(--text3)',
             whiteSpace: 'nowrap',
             overflow: 'hidden',
@@ -752,6 +790,7 @@ function AgentRow(p: { s: AgentSummary; level: number; guide: Guide; onOpen(): v
         >
           {s.title}
         </span>
+        <PromptCacheTimer sessions={[s]} />
         <AgentBadge s={s} />
       </button>
       {p.onSpace && <SpaceButton onClick={p.onSpace} style={{ marginTop: 0 }} />}
@@ -799,7 +838,7 @@ function TerminalRow(p: {
         style={{
           flex: 1,
           minWidth: 0,
-          fontSize: 12.5,
+          fontSize: 'calc(var(--app-size, 13px) - 0.5px)',
           color: 'var(--text3)',
           whiteSpace: 'nowrap',
           overflow: 'hidden',
@@ -808,6 +847,7 @@ function TerminalRow(p: {
       >
         {term.title}
       </span>
+      {p.agent && !term.ended && <PromptCacheTimer sessions={[p.agent]} />}
       <AgentBadge s={p.agent} />
     </button>
   )

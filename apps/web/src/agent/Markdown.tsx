@@ -1,3 +1,5 @@
+import { useLinkPreview } from './LinkPreview.js'
+import { useWebLink } from '../browser/link-context.js'
 import { ChatFile, ChatFileScope, ChatWebLink } from './ChatFiles.js'
 import { createContext, useContext, memo, type ReactNode } from 'react'
 import ReactMarkdown, { type Components, type Options } from 'react-markdown'
@@ -19,8 +21,43 @@ const plugins: Options['remarkPlugins'] = [
 /** 누를 수 있는 주소는 http·https뿐이다. 나머지는 빈 값이 되어 글자로 보인다. */
 const webUrl = (url: string) => (/^https?:\/\//i.test(url) ? url : '')
 
-function Link({ href, children }: { href?: string | undefined; children?: ReactNode }) {
-  return href ? <ChatWebLink href={href}>{children}</ChatWebLink> : <>{children}</>
+export function Link({ href, children }: { href?: string | undefined; children?: ReactNode }) {
+  const preview = useLinkPreview(href)
+  const follow = useWebLink()
+  if (!follow && href)
+    return (
+      <>
+        <ChatWebLink href={href}>{children}</ChatWebLink>
+        {preview.card}
+      </>
+    )
+  return href ? (
+    <>
+      <a
+        {...preview.props}
+        href={href}
+        onClick={(e) => {
+          if (follow) {
+            e.preventDefault()
+            follow(e.nativeEvent, href, 'markdown')
+          }
+        }}
+        onAuxClick={(e) => {
+          if (e.button === 1 && follow) {
+            e.preventDefault()
+            follow(e.nativeEvent, href, 'markdown')
+          }
+        }}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {children}
+      </a>
+      {preview.card}
+    </>
+  ) : (
+    <>{children}</>
+  )
 }
 
 /** 굵은 글씨만 있는 문단인지. 에이전트는 소제목을 자주 이렇게 쓴다. */

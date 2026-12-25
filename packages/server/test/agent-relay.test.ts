@@ -214,6 +214,50 @@ test('열린 채팅의 메시지에 붙은 그림 경로만 알려 준다', asyn
   expect(JSON.stringify(a.got)).not.toContain('/store/')
 })
 
+test('기기가 지원하고 사용자가 켠 대화만 추천을 구독하며 마지막 화면이 떠나면 감시만 남긴다', async () => {
+  const { fake, relay } = setup(['agent-session.subscribe-installs-host.v1', 'agent-session.prompt-suggestions.v1'])
+  const watch = viewer(),
+    a = viewer(),
+    b = viewer()
+  await relay.attach(watch, 'h', 's')
+  await relay.attach(a, 'h', 's', true)
+  expect(fake.agentStreams.map((s) => s.suggestions)).toEqual([false])
+  relay.setPromptSuggestions(true)
+  await relay.attach(b, 'h', 's', true)
+  expect(fake.agentStreams.map((s) => s.suggestions)).toEqual([false, true])
+  expect(fake.agentStreams[0]!.closed).toBe(true)
+  const sink = fake.agentStreams[1]!.sink
+  sink.onPage({ items: [], working: false, fence: 2 })
+  const promptSuggestion = { id: 'p', text: '다음 질문' }
+  const update = { items: [], removed: [], promptSuggestion }
+  sink.onBatch(update)
+  expect(a.got.at(-1)).toMatchObject({ promptSuggestion })
+  expect(watch.got.at(-1)).not.toHaveProperty('promptSuggestion')
+  const late = viewer()
+  await relay.attach(late, 'h', 's', true)
+  expect(late.got[0]).toMatchObject({ promptSuggestion })
+  relay.detach(late, 'h', 's')
+  relay.detach(a, 'h', 's')
+  expect(fake.agentStreams).toHaveLength(2)
+  sink.onBatch({ ...update, working: true })
+  expect(b.got.at(-1)).toMatchObject({ promptSuggestion: null })
+  relay.detach(b, 'h', 's')
+  expect(fake.agentStreams.map((s) => s.suggestions)).toEqual([false, true, false])
+  expect(fake.agentStreams[1]!.closed).toBe(true)
+  sink.onEnd({ reason: 'end' })
+  expect(watch.got.at(-1)?.type).not.toBe('agent.ended')
+  await relay.attach(a, 'h', 's', true)
+  relay.setPromptSuggestions(false)
+  expect(fake.agentStreams.at(-1)?.suggestions).toBe(false)
+  expect(relay.state('h', 's').fence).toBe(2)
+})
+test('구버전 기기는 추천을 켜도 기존 구독을 그대로 사용한다', async () => {
+  const { fake, relay } = setup()
+  relay.setPromptSuggestions(true)
+  await relay.attach(viewer(), 'h', 's', true)
+  expect(fake.agentStreams.map((s) => s.suggestions)).toEqual([false])
+})
+
 test('이전 기록의 그림은 대화를 비우면 늦게 도착해도 다시 열 수 없다', async () => {
   const { fake, relay } = setup()
   const a = viewer()
@@ -233,15 +277,16 @@ test('이전 기록의 그림은 대화를 비우면 늦게 도착해도 다시 
 
 test('추천은 새로 붙은 화면에도 전달하고 작업을 시작하거나 대화를 비우면 지운다', async () => {
   const { fake, relay } = setup(['agent-session.prompt-suggestions.v1'])
+  relay.setPromptSuggestions(true)
   const a = viewer()
-  await relay.attach(a, 'h', 's1')
+  await relay.attach(a, 'h', 's1', true)
   const sink = fake.agentStreams[0]!.sink
   sink.onPage({ items: [], working: false, fence: 1 })
   const promptSuggestion = { id: 'one', text: 'Review changes' }
   const batch = { items: [], removed: [] }
   sink.onBatch({ ...batch, promptSuggestion })
   const b = viewer()
-  await relay.attach(b, 'h', 's1')
+  await relay.attach(b, 'h', 's1', true)
   expect(b.got[0]).toMatchObject({ promptSuggestion })
   sink.onBatch({ ...batch, working: true, startedAt: 123 })
   expect(b.got.at(-1)).toMatchObject({ working: true, startedAt: 123, promptSuggestion: null })

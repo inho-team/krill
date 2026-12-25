@@ -1,3 +1,6 @@
+import { desktopOptions } from './desktop-options.js'
+import { bindTabSwitch } from './tab-switch.js'
+import { desktopNetwork } from './network.js'
 // Pitter 데스크톱 앱. main 안에서 Pitter 서버를 띄우고 창 하나로 화면을 연다.
 import { googleAuth } from './google-auth.js'
 import { defaultKnowledgeDir, GoogleCalendar, startPitterServer, type PitterServer } from '@pitter/server'
@@ -23,6 +26,11 @@ import type { Cipher } from './login-store.js'
 import {
   BROWSER_CAPTURE,
   BROWSER_PLACE,
+  NETWORK_GET,
+  NETWORK_SET,
+  DESKTOP_GET,
+  DESKTOP_PATCH,
+  UPDATE_NOW,
   CAFFEINATE_GET,
   CAFFEINATE_SET,
   COMMAND_CHANNEL,
@@ -106,7 +114,9 @@ const daemonFile = () => join(app.isPackaged ? process.resourcesPath : here, 'da
 const asset = (name: string) =>
   app.isPackaged ? join(process.resourcesPath, 'assets', name) : join(here, '../assets', name)
 // 원격 모드(Windows): 서버 없이 맥북 Pitter의 외부 주소에 붙는다(설계 3절, 서버는 맥북).
+const desktop = desktopOptions(join(app.getPath('userData'), 'desktop-options.json'))
 const remote = isRemoteMode(process.platform, process.env)
+const network = remote ? undefined : desktopNetwork(join(app.getPath('userData'), 'network.json'), app.commandLine)
 const remoteFile = () => join(app.getPath('userData'), 'remote.json')
 let remoteUrl: string | undefined
 const connectPage = (q?: Record<string, string>) => {
@@ -215,6 +225,7 @@ function showWindow(): void {
         : [`--pitter-version=${app.getVersion()}`],
     },
   })
+  bindTabSwitch(w.webContents, () => w.webContents)
   win = w
   const origin = () => (remote ? (remoteUrl ? new URL(remoteUrl).origin : '') : new URL(server!.url).origin)
   // Pitter 화면 밖으로 이동하지 않는다. 바깥 링크는 기본 브라우저로 연다.
@@ -261,6 +272,12 @@ function showWindow(): void {
   })
   w.on('close', (e) => {
     saveState(stateFile(), { ...w.getNormalBounds(), maximized: w.isMaximized() })
+    if (!quitting && process.platform !== 'darwin' && !desktop.get().minimizeToTrayOnClose) {
+      quitting = true
+      e.preventDefault()
+      setImmediate(() => app.quit())
+      return
+    }
     // 원격 모드는 창을 숨기기만 한다(화면이 살아 있어야 알림을 받는다). 끝내기는 트레이·메뉴.
     if (remote && !quitting) {
       e.preventDefault()
@@ -273,7 +290,7 @@ function showWindow(): void {
   w.on('closed', () => {
     win = undefined
     // 창이 없으면 Dock에서 빼고 메뉴 막대에만 남는다.
-    if (!quitting) app.dock?.hide()
+    if (!quitting && (remote || desktop.get().showMenuBarIcon)) app.dock?.hide()
   })
   if (!hidden) void app.dock?.show()
   void w.loadURL(remote ? (remoteUrl ? `${remoteUrl}/` : connectPage()) : `${server!.url}/`)
@@ -311,7 +328,7 @@ app.on('quit', () => {
 })
 
 void app.whenReady().then(async () => {
-  const update = app.isPackaged && !hidden ? startUpdates(ko()) : undefined
+  const update = app.isPackaged && !hidden ? startUpdates(ko(), desktop.get) : undefined
   if (remote) return startRemote(update)
   const calendar = new GoogleCalendar(
     googleAuth({
@@ -392,19 +409,45 @@ void app.whenReady().then(async () => {
   ipcMain.handle(BROWSER_CAPTURE, (e, pageId: unknown) => (fromPitter(e) ? browser?.capture(pageId) : '') ?? '')
   // 에이전트 공간을 여는 명령은 2단계에서 생긴다. 시험 창에서만 서비스를 꺼내 확인한다.
   if (hidden) Object.assign(globalThis, { pitterBrowser: server.browser, pitterAgents: server.browserAgents })
-  ipcMain.handle(CAFFEINATE_GET, () => caffeinate.get())
-  ipcMain.handle(CAFFEINATE_SET, (_e, raw: unknown) => {
+  ipcMain.handle(NETWORK_GET, (e) => (fromPitter(e) ? network?.get() : undefined))
+  ipcMain.handle(NETWORK_SET, (e, value: unknown) => (fromPitter(e) ? network?.save(value) : undefined))
+  ipcMain.handle(CAFFEINATE_GET, (e) => (fromPitter(e) ? caffeinate.get() : undefined))
+  ipcMain.handle(CAFFEINATE_SET, (e, raw: unknown) => {
+    if (!fromPitter(e)) return undefined
     const s = readAwake(raw)
     return s ? caffeinate.set(s) : caffeinate.get()
   })
   Menu.setApplicationMenu(buildMenu(send, ko(), { browser: true, update }))
-  createTray({
-    update,
-    iconPath: asset('trayTemplate.png'),
-    ko: ko(),
-    open: showWindow,
-    quit: () => app.quit(),
-    hosts: trayHosts,
+  let tray: ReturnType<typeof createTray> | undefined
+  function syncTray() {
+    if (process.platform === 'darwin' && !desktop.get().showMenuBarIcon) {
+      tray?.destroy()
+      tray = undefined
+      if (!hidden) void app.dock?.show()
+      return
+    }
+    tray ??= createTray({
+      update,
+      iconPath: asset('trayTemplate.png'),
+      ko: ko(),
+      open: showWindow,
+      quit: () => app.quit(),
+      hosts: trayHosts,
+    })
+  }
+  syncTray()
+  const state = () => ({ options: desktop.get(), canCheck: !!update })
+  ipcMain.handle(DESKTOP_GET, (e) => (fromPitter(e) ? state() : null))
+  ipcMain.handle(DESKTOP_PATCH, (e, patch: unknown) => {
+    if (!fromPitter(e)) return null
+    desktop.save(patch)
+    syncTray()
+    return state()
+  })
+  ipcMain.handle(UPDATE_NOW, (e) => {
+    if (!fromPitter(e) || !update) return false
+    update()
+    return true
   })
   showWindow()
 })
@@ -430,7 +473,20 @@ function startRemote(update?: () => void): void {
     if (!remoteUrl || !sameOrigin(e.senderFrame?.url, remoteUrl)) return
     alerts({ title: String(n.title), body: String(n.body), tag: String(n.tag) })
   })
-  Menu.setApplicationMenu(buildMenu(send, ko(), { changeServer, update }))
+  Menu.setApplicationMenu(
+    buildMenu(send, ko(), {
+      changeServer,
+      update,
+      ...(process.platform !== 'darwin'
+        ? {
+            trayOnClose: {
+              checked: desktop.get().minimizeToTrayOnClose,
+              set: (checked: boolean) => desktop.save({ minimizeToTrayOnClose: checked }),
+            },
+          }
+        : {}),
+    }),
+  )
   createTray({
     update,
     // Windows 작업 표시줄은 macOS template 이미지(검정)를 바꿔 칠하지 않으므로 색 있는 마크를 쓴다.

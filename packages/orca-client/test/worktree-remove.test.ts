@@ -95,3 +95,17 @@ test('기준 브랜치는 짧은 이름으로 준다', async () => {
   reply = ok({ refs: ['refs/heads/fix/a', 'refs/remotes/origin/fix/a'], truncated: false })
   expect(await searchBaseRefs({}, 'r1', 'fix')).toEqual(['fix/a', 'origin/fix/a'])
 })
+
+test('고정과 해제는 지정한 ID와 고정 상태만 전송하고 결과를 검증한다', async () => {
+  const { pinWorktree } = await import('../src/worktree-pin.js')
+  const id = 'repo::/a'
+  for (const isPinned of [true, false]) {
+    reply = ok({ worktree: { id, isPinned } })
+    await pinWorktree({}, id, isPinned)
+    expect(calls.at(-1)).toEqual({ method: 'worktree.set', params: { worktree: 'id:' + id, isPinned } })
+  }
+  reply = ok({ worktree: { id: 'other', isPinned: true } })
+  await expect(pinWorktree({}, id, true)).rejects.toThrow()
+  reply = ok({ worktree: { id, isPinned: false } })
+  await expect(pinWorktree({}, id, true)).rejects.toThrow()
+})

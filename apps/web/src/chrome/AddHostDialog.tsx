@@ -125,6 +125,7 @@ export function AddHostDialog({ hasLocal, onClose, onAdd, onConnectLocal }: Prop
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <span style={label}>{t('add.code')}</span>
             <input
+              data-private-input=""
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder={t('add.codePlaceholder')}

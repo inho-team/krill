@@ -1,7 +1,12 @@
 import type { SceneSource } from '@pitter/scene'
+import type { PagePreview } from '@pitter/protocol'
+import type { ChatPermissions, ChangeChatPermission } from '@pitter/protocol'
+import type { DesktopOptions } from '@pitter/protocol'
+import type { VisibilityState, VisibilityEdit } from '@pitter/protocol'
+import type { DictationHeard, HeldFile, SpeechChange, SpeechChangeResult, SpeechSetup } from '@pitter/protocol'
 import type { ChannelAction, ChannelSnapshot } from '@pitter/protocol'
 import type { BotToolsClient } from '../chrome/BotTools.js'
-import type { DictationHeard, HeldFile, SpeechSetup, TerminalFile, TerminalRunning } from '@pitter/protocol'
+import type { TerminalFile, TerminalRunning } from '@pitter/protocol'
 import type {
   CalendarClient,
   ScheduleChange,
@@ -62,6 +67,9 @@ import type {
   GitBranch,
   GitCompare,
   GitComparePoints,
+  CommitDraft,
+  GitBlame,
+  DiffEncodingOptions,
   GitDiff,
   GitHistory,
   GitStatus,
@@ -76,7 +84,44 @@ import type {
   HostSummary,
   LogChunk,
   LogRequest,
+  HistoryQuery,
+  HistoryResult,
   HostUsage,
+  ToolChange,
+  ToolPage,
+  ToolData,
+  QuickChange,
+  QuickLibrary,
+  CleanupReport,
+  CleanupRules,
+  CleanupDraft,
+  CleanupPreview,
+  LaunchDetailEdit,
+  LaunchDetails,
+  LaunchEdit,
+  LaunchState,
+  GitDefaults,
+  GitDefaultsQuery,
+  ActionCatalogQuery,
+  ActionMenu,
+  SetupPreview,
+  SetupQuery,
+  ProjectIntegrations,
+  IntegrationQuery,
+  SyncProjectFork,
+  ProjectSyncResult,
+  BindingEdit,
+  HookState,
+  EditHooks,
+  ProjectActionQuery,
+  ProjectActionEdit,
+  ProjectActionState,
+  ProjectChange,
+  ProjectPreferences,
+  HostPreferenceChange,
+  TerminalShellInfo,
+  ShellChoice,
+  HostPreferenceState,
   PitterSettings,
   MemberInput,
   MemberPatch,
@@ -120,6 +165,8 @@ import type {
   SearchTextRequest,
   AssistantPatch,
   WriteFileRequest,
+  FormatFileRequest,
+  FormatFileResult,
   WriteFileResult,
 } from '@pitter/protocol'
 import { createUnlockGate, sendAdmin, type UnlockGate } from '../admin/unlock.js'
@@ -217,7 +264,7 @@ export interface PitterClient {
   remote: {
     status(): Promise<RemoteStatus>
     patch(p: RemoteSettingsPatch): Promise<RemoteStatus>
-    code(): Promise<PairCode>
+    code(route?: 'tailscale' | 'cloudflare'): Promise<PairCode>
     devices(): Promise<DeviceSummary[]>
     revoke(id: string): Promise<void>
     /** Cloudflare Tunnel + Access 공개. */
@@ -251,13 +298,28 @@ export interface PitterClient {
     status(hostId: string, worktreeId: string): Promise<GitStatus>
     history(hostId: string, worktreeId: string, opts: { limit: number; all: boolean }): Promise<GitHistory>
     branches(hostId: string, worktreeId: string): Promise<GitBranch[]>
-    diff(hostId: string, worktreeId: string, path: string, staged: boolean): Promise<GitDiff>
+    commitDraft(hostId: string, worktreeId: string): Promise<CommitDraft>
+    blame(
+      hostId: string,
+      worktreeId: string,
+      path: string,
+      knownHeadOid?: string,
+      signal?: AbortSignal,
+    ): Promise<GitBlame>
+    diff(
+      hostId: string,
+      worktreeId: string,
+      path: string,
+      staged: boolean,
+      encoding?: DiffEncodingOptions,
+    ): Promise<GitDiff>
     /** 기준 브랜치와 갈라진 뒤의 변경. 기준이 없으면 저장소의 기본값을 쓴다. */
-    compare(hostId: string, worktreeId: string, base?: string): Promise<GitCompare>
+    compare(hostId: string, worktreeId: string, base?: string, upstream?: string): Promise<GitCompare>
     compareDiff(
       hostId: string,
       worktreeId: string,
       a: GitComparePoints & { path: string; oldPath?: string },
+      encoding?: DiffEncodingOptions,
     ): Promise<GitDiff>
     /** 준 경로 가운데 git이 무시하는 것. */
     ignored(hostId: string, worktreeId: string, paths: string[]): Promise<string[]>
@@ -281,6 +343,7 @@ export interface PitterClient {
   }
   /** 워크트리 만들기와 지우기. */
   worktrees: {
+    pin(hostId: string, worktree: string, pinned: boolean): Promise<{ pinned: boolean }>
     /** 새 워크트리의 기준으로 쓸 브랜치. */
     refs(hostId: string, repoId: string, query: string): Promise<BaseRefs>
     create(hostId: string, w: CreateWorktree): Promise<CreatedWorktree>
@@ -296,6 +359,7 @@ export interface PitterClient {
     list(hostId: string, worktreeId: string, path: string): Promise<FileEntry[]>
     read(hostId: string, worktreeId: string, path: string): Promise<FileContent>
     /** 읽은 뒤 바뀌지 않았을 때만 저장한다. */
+    format(hostId: string, a: FormatFileRequest): Promise<FormatFileResult>
     write(hostId: string, a: WriteFileRequest): Promise<WriteFileResult>
     create(hostId: string, a: CreateFileRequest): Promise<ChangeFileResult>
     rename(hostId: string, a: RenameFileRequest): Promise<ChangeFileResult>
@@ -306,6 +370,7 @@ export interface PitterClient {
     /** 내용으로 찾기. */
     search(hostId: string, a: SearchTextRequest, signal: AbortSignal): Promise<FoundText>
   }
+  linkPreview(hostId: string, url: string, signal: AbortSignal): Promise<PagePreview | null>
   /** 채팅 답에 든 그림 하나. 로컬 이미지까지 채워서 온다. */
   visual(hostId: string, sessionId: string, file: string, lang: 'ko' | 'en', signal?: AbortSignal): Promise<AgentVisual>
   /** 메시지에 붙인 그림 하나. 화면은 기기 안의 경로를 모른다. */
@@ -321,6 +386,7 @@ export interface PitterClient {
   holdFile(file: File): Promise<HeldFile>
   /** 음성 입력. 소리를 글로 바꾸는 일은 그 기기의 orca가 한다. */
   speech: {
+    manage(h: string, edit: SpeechChange, lang: 'ko' | 'en'): Promise<SpeechChangeResult>
     setup(hostId: string, lang: 'ko' | 'en'): Promise<SpeechSetup>
     /** 기기 orca의 받아쓰기를 켜고 이 모델을 쓴다. */
     use(hostId: string, modelId: string, lang: 'ko' | 'en'): Promise<SpeechSetup>
@@ -332,6 +398,42 @@ export interface PitterClient {
   }
   /** Pitter 설정(로컬 화면과 폰이 함께 쓴다). */
   settings: {
+    terminalShell(id: string): Promise<TerminalShellInfo>
+    setTerminalShell(id: string, choice: ShellChoice): Promise<TerminalShellInfo>
+    host(id: string): Promise<HostPreferenceState>
+    history(id: string, query: HistoryQuery): Promise<HistoryResult>
+    tools(id: string, page: ToolPage): Promise<ToolData>
+    changeTool(id: string, change: ToolChange): Promise<ToolData>
+    quick(id: string): Promise<QuickLibrary>
+    changeQuick(id: string, change: QuickChange): Promise<QuickLibrary>
+    cleanupReport(id: string): Promise<CleanupReport>
+    cleanup(id: string): Promise<CleanupRules>
+    previewCleanup(id: string, draft: CleanupDraft): Promise<CleanupPreview>
+    saveCleanup(id: string, draft: CleanupDraft): Promise<CleanupRules>
+    chatPermissions(id: string): Promise<ChatPermissions>
+    changeChatPermission(id: string, edit: ChangeChatPermission): Promise<ChatPermissions>
+    launchDetails(id: string, agent: string): Promise<LaunchDetails>
+    changeLaunchDetails(id: string, input: LaunchDetailEdit): Promise<LaunchDetails>
+    launch(id: string, agent?: string, refresh?: boolean): Promise<LaunchState>
+    changeLaunch(id: string, change: LaunchEdit): Promise<LaunchState>
+    gitDefaults(id: string, query: GitDefaultsQuery): Promise<GitDefaults>
+    actionCatalog(id: string, query: ActionCatalogQuery): Promise<ActionMenu>
+    setupPreview(host: string, query: SetupQuery): Promise<SetupPreview>
+    integrations(host: string, input: IntegrationQuery): Promise<ProjectIntegrations>
+    changeBinding(
+      host: string,
+      input: BindingEdit,
+    ): Promise<Pick<ProjectIntegrations, 'ghAccount' | 'defaultJiraProject' | 'upstream'>>
+    syncFork(host: string, input: SyncProjectFork): Promise<ProjectSyncResult>
+    visibility(host: string, id?: string): Promise<VisibilityState>
+    changeVisibility(host: string, edit: VisibilityEdit): Promise<VisibilityState>
+    projectHooks(host: string, id: string): Promise<HookState>
+    changeHooks(host: string, edit: EditHooks): Promise<HookState>
+    projectAction(id: string, query: ProjectActionQuery): Promise<ProjectActionState>
+    changeAction(id: string, edit: ProjectActionEdit): Promise<ProjectActionState>
+    projects(id: string): Promise<ProjectPreferences[]>
+    changeProject(id: string, change: ProjectChange): Promise<ProjectPreferences>
+    changeHost(id: string, change: HostPreferenceChange): Promise<HostPreferenceState>
     get(): Promise<PitterSettings>
     patch(p: SettingsPatch): Promise<PitterSettings>
   }
@@ -453,7 +555,18 @@ declare global {
       filePath?(file: File): string
       /** 데스크톱 앱 메뉴·단축키 명령(⌘T·⌘⇧B·⌘W·⌘,·⌘R). 브라우저에서는 없다. */
       onCommand?(
-        cb: (cmd: 'new-terminal' | 'new-browser' | 'close-tab' | 'settings' | 'reload' | 'quick-move') => void,
+        cb: (
+          cmd:
+            | 'new-terminal'
+            | 'new-browser'
+            | 'close-tab'
+            | 'tab-forward'
+            | 'tab-back'
+            | 'tab-commit'
+            | 'settings'
+            | 'reload'
+            | 'quick-move',
+        ) => void,
       ): () => void
       /** 브라우저 탭의 페이지를 창의 자리에 놓는다(맥 앱만). */
       browser?: {
@@ -462,6 +575,12 @@ declare global {
         capture(pageId: string): Promise<string>
       }
       /** 잠자기 막기(데스크톱 앱만). */
+      network?: { get(): Promise<NetworkState>; save(value: NetworkState['settings']): Promise<NetworkState | null> }
+      desktopOptions?: {
+        get(): Promise<DesktopState>
+        patch(value: Partial<DesktopOptions>): Promise<DesktopState>
+        check(): Promise<boolean>
+      }
       caffeinate?: { get(): Promise<AwakeState>; set(s: AwakeSetting): Promise<AwakeState> }
       /** 원격 데스크톱(Windows): 맥북 Pitter에 붙은 창. */
       remote?: boolean
@@ -471,6 +590,7 @@ declare global {
   }
 }
 
+export type DesktopState = { options: DesktopOptions; canCheck: boolean }
 export type AwakeSetting = { mode: 'on' | 'agents' | 'off'; screen: boolean }
 /** active: 지금 잠자기를 막고 있는지. */
 export type AwakeState = AwakeSetting & { active: boolean }
@@ -607,6 +727,13 @@ export function createHttpClient(
   const admin = <T>(path: string, init: RequestInit = {}, o: { quiet?: boolean } = {}) =>
     sendAdmin(gate, (headers) => call<T>(path, { ...init, headers }), o)
 
+  const encodingQuery = (encoding?: DiffEncodingOptions): Record<string, string> =>
+    encoding
+      ? {
+          ...(encoding.fileEncoding ? { fileEncoding: encoding.fileEncoding } : {}),
+          guessFileEncoding: encoding.guessFileEncoding ? '1' : '0',
+        }
+      : {}
   const q = (params: Record<string, string>) => new URLSearchParams(params).toString()
   const page = (id: string, action = '') => `/api/v1/browser/pages/${encodeURIComponent(id)}${action}`
   const space = (id: string, action = '') => `/api/v1/browser/spaces/${encodeURIComponent(id)}${action}`
@@ -687,6 +814,8 @@ export function createHttpClient(
       disable: (id) => admin(`${host(id)}/computer`, { method: 'DELETE' }),
     },
     worktrees: {
+      pin: (id, worktree, pinned) =>
+        admin(`${host(id)}/worktrees/pin`, { method: 'POST', body: JSON.stringify({ worktree, pinned }) }),
       refs: (id, repo, query) => call(`${host(id)}/worktrees/refs?${q({ repo, query })}`),
       create: (id, w) => call(`${host(id)}/worktrees`, { method: 'POST', body: JSON.stringify(w) }),
       merged: (id) => call(`${host(id)}/worktrees/merged`),
@@ -729,7 +858,7 @@ export function createHttpClient(
     remote: {
       status: () => admin('/api/v1/remote'),
       patch: (p) => admin('/api/v1/remote', { method: 'PATCH', body: JSON.stringify(p) }),
-      code: () => admin('/api/v1/remote/code', { method: 'POST' }),
+      code: (route) => admin('/api/v1/remote/code' + (route ? '?route=' + route : ''), { method: 'POST' }),
       cloudflare: (o) => admin('/api/v1/remote/cloudflare', {}, o),
       patchCloudflare: (p) => admin('/api/v1/remote/cloudflare', { method: 'PATCH', body: JSON.stringify(p) }),
       devices: () => admin('/api/v1/devices'),
@@ -757,14 +886,23 @@ export function createHttpClient(
       history: (h, worktree, o) =>
         call(`${host(h)}/git/history?${q({ worktree, limit: String(o.limit), all: o.all ? '1' : '0' })}`),
       branches: (h, worktree) => call(`${host(h)}/git/branches?${q({ worktree })}`),
-      diff: (h, worktree, path, staged) =>
-        call(`${host(h)}/git/diff?${q({ worktree, path, staged: staged ? '1' : '0' })}`),
-      compare: (h, worktree, base) => call(`${host(h)}/git/compare?${q({ worktree, ...(base ? { base } : {}) })}`),
-      compareDiff: (h, worktree, a) =>
+      commitDraft: (h, worktree) =>
+        call(`${host(h)}/git/commit-draft`, { method: 'POST', body: JSON.stringify({ worktree, confirmed: true }) }),
+      blame: (h, worktree, path, knownHeadOid, signal) =>
+        call(
+          `${host(h)}/git/blame?${q({ worktree, path, ...(knownHeadOid ? { knownHeadOid } : {}) })}`,
+          signal ? { signal } : {},
+        ),
+      diff: (h, worktree, path, staged, encoding) =>
+        call(`${host(h)}/git/diff?${q({ worktree, path, staged: staged ? '1' : '0', ...encodingQuery(encoding) })}`),
+      compare: (h, worktree, base, upstream) =>
+        call(`${host(h)}/git/compare?${q({ worktree, ...(base ? { base } : upstream ? { upstream } : {}) })}`),
+      compareDiff: (h, worktree, a, encoding) =>
         call(
           `${host(h)}/git/compare/diff?${q({
             worktree,
             path: a.path,
+            ...encodingQuery(encoding),
             mergeBase: a.mergeBase,
             head: a.head,
             ...(a.oldPath ? { oldPath: a.oldPath } : {}),
@@ -805,6 +943,7 @@ export function createHttpClient(
     files: {
       list: (h, worktree, path) => call(`${host(h)}/files/list?${q({ worktree, path })}`),
       read: (h, worktree, path) => call(`${host(h)}/files/read?${q({ worktree, path })}`),
+      format: (h, a) => call(`${host(h)}/files/format`, { method: 'POST', body: JSON.stringify(a) }),
       write: (h, a) => call(`${host(h)}/files/write`, { method: 'POST', body: JSON.stringify(a) }),
       create: (h, a) => call(`${host(h)}/files/create`, { method: 'POST', body: JSON.stringify(a) }),
       rename: (h, a) => call(`${host(h)}/files/rename`, { method: 'POST', body: JSON.stringify(a) }),
@@ -812,6 +951,8 @@ export function createHttpClient(
       find: (h, worktree, query, signal) => call(`${host(h)}/files/find?${q({ worktree, query })}`, { signal }),
       search: (h, a, signal) => call(`${host(h)}/files/search`, { method: 'POST', body: JSON.stringify(a), signal }),
     },
+    linkPreview: (h, url, signal) =>
+      call(`${host(h)}/link-preview`, { method: 'POST', body: JSON.stringify({ url }), signal }),
     visual: (h, session, file, lang, signal) =>
       call(`${host(h)}/visual?${q({ session, file, lang })}`, signal ? { signal } : {}),
     terminalImage: (h, key, index, signal) =>
@@ -839,6 +980,8 @@ export function createHttpClient(
         headers: { 'content-type': 'application/octet-stream' },
       }),
     speech: {
+      manage: (h, edit, lang) =>
+        call(`${host(h)}/speech/settings?${q({ lang })}`, { method: 'PATCH', body: JSON.stringify(edit) }),
       setup: (h, lang) => call(`${host(h)}/speech?${q({ lang })}`),
       use: (h, modelId, lang) =>
         call(`${host(h)}/speech/use?${q({ lang })}`, { method: 'POST', body: JSON.stringify({ modelId }) }),
@@ -855,6 +998,65 @@ export function createHttpClient(
       },
     },
     settings: {
+      terminalShell: (id) => call(host(id) + '/terminal-shell'),
+      setTerminalShell: (id, choice) =>
+        call(host(id) + '/terminal-shell', { method: 'PATCH', body: JSON.stringify(choice) }),
+      host: (id) => call(`${host(id)}/preferences`),
+      history: (id, query) => call(`${host(id)}/usage/history`, { method: 'POST', body: JSON.stringify(query) }),
+      tools: (id, page) => call(`${host(id)}/device-tools/${page}`),
+      changeTool: (id, edit) => call(`${host(id)}/device-tools`, { method: 'PATCH', body: JSON.stringify(edit) }),
+      quick: (id) => call(`${host(id)}/quick-commands`),
+      changeQuick: (id, change) =>
+        call(`${host(id)}/quick-commands`, { method: 'PATCH', body: JSON.stringify(change) }),
+      cleanupReport: (id) => call(`${host(id)}/cleanup-rules/report`),
+      cleanup: (id) => call(`${host(id)}/cleanup-rules`),
+      previewCleanup: (id, draft) =>
+        call(`${host(id)}/cleanup-rules/preview`, { method: 'POST', body: JSON.stringify(draft) }),
+      saveCleanup: (id, draft) =>
+        call(`${host(id)}/cleanup-rules/save`, { method: 'POST', body: JSON.stringify(draft) }),
+      chatPermissions: (id) => call(`${host(id)}/launch-preferences/chat-permissions`),
+      changeChatPermission: (id, edit) =>
+        call(`${host(id)}/launch-preferences/chat-permissions`, { method: 'PATCH', body: JSON.stringify(edit) }),
+      launchDetails: (id, agent) => call(`${host(id)}/launch-preferences/details/${encodeURIComponent(agent)}`),
+      changeLaunchDetails: (id, input) =>
+        call(`${host(id)}/launch-preferences/details`, { method: 'PATCH', body: JSON.stringify(input) }),
+      launch: (id, agent, refresh) =>
+        call(
+          `${host(id)}/launch-preferences` +
+            (agent ? '?agent=' + encodeURIComponent(agent) + (refresh ? '&refresh=1' : '') : ''),
+        ),
+      changeLaunch: (id, change) =>
+        call(`${host(id)}/launch-preferences`, { method: 'PATCH', body: JSON.stringify(change) }),
+      gitDefaults: (id, query) =>
+        call(`${host(id)}/project-preferences/git-defaults${query.action ? '?' + q({ action: query.action }) : ''}`),
+      actionCatalog: (id, query) =>
+        call(`${host(id)}/project-preferences/action/models`, { method: 'POST', body: JSON.stringify(query) }),
+      setupPreview: (hostId, query) =>
+        call(`${host(hostId)}/project-preferences/setup-preview`, { method: 'POST', body: JSON.stringify(query) }),
+      integrations: (h, input) =>
+        call(`${host(h)}/project-preferences/integrations`, { method: 'POST', body: JSON.stringify(input) }),
+      changeBinding: (h, input) =>
+        call(`${host(h)}/project-preferences/integrations`, { method: 'PATCH', body: JSON.stringify(input) }),
+      syncFork: (h, input) =>
+        call(`${host(h)}/project-preferences/fork-sync`, { method: 'POST', body: JSON.stringify(input) }),
+      visibility: (h, id) =>
+        call(`${host(h)}/project-preferences/visibility`, { method: 'POST', body: JSON.stringify({ id }) }),
+      changeVisibility: (h, edit) =>
+        call(`${host(h)}/project-preferences/visibility`, { method: 'PATCH', body: JSON.stringify(edit) }),
+      projectHooks: (hostId, id) =>
+        call(`${host(hostId)}/project-preferences/hooks`, {
+          method: 'POST',
+          body: JSON.stringify({ id, readScripts: true }),
+        }),
+      changeHooks: (hostId, edit) =>
+        call(`${host(hostId)}/project-preferences/hooks`, { method: 'PATCH', body: JSON.stringify(edit) }),
+      projectAction: (id, query) => call(`${host(id)}/project-preferences/action?${q(query)}`),
+      changeAction: (id, edit) =>
+        call(`${host(id)}/project-preferences/action`, { method: 'PATCH', body: JSON.stringify(edit) }),
+      projects: (id) => call(`${host(id)}/project-preferences`),
+      changeProject: (id, change) =>
+        call(`${host(id)}/project-preferences`, { method: 'PATCH', body: JSON.stringify(change) }),
+      changeHost: (id, change) => call(`${host(id)}/preferences`, { method: 'PATCH', body: JSON.stringify(change) }),
       get: () => call('/api/v1/settings'),
       patch: (p) => call('/api/v1/settings', { method: 'PATCH', body: JSON.stringify(p) }),
     },
@@ -1008,4 +1210,9 @@ export function createHttpClient(
       },
     },
   }
+}
+
+export type NetworkState = {
+  settings: { electronHttp1CompatibilityMode: boolean; httpProxyUrl: string; httpProxyBypassRules: string }
+  restart: boolean
 }

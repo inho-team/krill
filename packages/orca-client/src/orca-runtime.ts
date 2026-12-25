@@ -56,7 +56,87 @@ export type OrcaVisualImages = { reads: ReadonlyMap<string, unknown>; revision: 
 
 export type PairingOffer = { readonly [key: string]: unknown }
 
+type ModelOption = {
+  id: string
+  category?: string
+  apply: { composedIntoModel?: boolean }
+  kind: { type: 'select'; choices: { value: string; label: string }[] } | { type: 'boolean' }
+}
+type ModelRow = {
+  id: string
+  label: string
+  defaultEffort?: string | null
+  supportsFastMode?: boolean
+  defaultFastMode?: boolean
+}
+type ModelEntry = { agent: string; catalog: unknown; terminal: Record<string, never> }
+type TextModel = { id: string; label: string; thinkingLevels?: { id: string; label: string }[] }
 export type OrcaBundle = {
+  journalActivity(item: unknown): import('@pitter/protocol').AgentItem['activity']
+  sanitizeRepoIcon(value: unknown): unknown
+  normalizeCustomWorktreeVisibilitySources(value: unknown): { id: string; rootPath: string }[] | undefined
+  parsePluginGitInstallInput(value: string): { ok: boolean }
+  getAutomationScheduleInputError(schedule: string): string | null
+  getTaskEligibleRepos<T extends { id: string }>(repos: T[]): T[]
+  getInitialTaskRepoSelection(repos: { id: string }[], preselected: undefined, saved: string[] | null): Set<string>
+  getTaskProjectPickerGroups<T extends { id: string }>(repos: T[], preferred: Set<string>): { repo: T; sources: T[] }[]
+  getRepoExecutionHostId(repo: { connectionId?: string | null; executionHostId?: string | null }): string
+  getAgentSessionOptionLaunchCatalog(agent: string): { modelApply: { launchArgs?: unknown }; models: ModelRow[] } | null
+  sourceControlActionOptions(
+    agent: string,
+    model: string,
+  ): { option: ModelOption; route: 'chats' | 'terminals' | null }[]
+  agentPickerEntryOptions(entry: ModelEntry, model: string | undefined, surface: 'terminal'): ModelOption[]
+  agentPickerModels(entry: ModelEntry): ModelRow[]
+  withComposedParts(
+    row: ModelRow | undefined,
+    current: { options: Record<string, string> },
+    options: ModelOption[],
+    patch: { options: Record<string, string | null> },
+  ): { options: Record<string, string | null> }
+
+  AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY: string
+  PERMISSION_CHOICE_AGENTS: readonly string[]
+  resolveNewChatPermissionForSettings(
+    agent: string,
+    settings: { agentPermissionDefault: string; agentPermissionOverrides: Record<string, string> },
+  ): { choice: string; fellBackFrom: string | null } | null
+  agentPermissionChoices(agent: string): readonly string[]
+  supportsTerminalAgentQuickCommand(agent: string): boolean
+  TERMINAL_QUICK_COMMAND_RUNTIME_CAPABILITIES: readonly string[]
+  listCommitMessageAgentIds(): string[]
+  isNamingOnlyTextAgent(agent: string): boolean
+  getCommitMessageAgentCapability(agent: string): { models: TextModel[]; modelSource: 'static' | 'dynamic' } | undefined
+  getCommitMessageModel(agent: string, id: string): TextModel | undefined
+  getRepoCommitMessageModelDiscoveryHostKey(repo: {
+    connectionId?: string | null | undefined
+    executionHostId?: string | null | undefined
+  }): string
+  saveSourceControlAiActionModelChoice(input: {
+    target: { type: 'repo'; repoId: string }
+    settings: object
+    repo: { sourceControlAi: unknown }
+    agentId: string
+    actionId: string
+    hostKeys: string[]
+    change: object
+  }): {
+    unrecognizedArguments: boolean
+    update: {
+      sourceControlAi: {
+        actionOverrides?: Record<string, { agentArgs?: string | null }>
+        modelOverridesByOperation?: Record<
+          string,
+          {
+            selectedModelByAgent?: Record<string, string>
+            selectedThinkingByModel?: Record<string, string>
+            selectedModelByAgentByHost?: Record<string, Record<string, string>>
+          }
+        >
+      } | null
+    }
+  }
+  TUI_AGENT_DISPLAY_NAMES: Record<string, string>
   sendRemoteRuntimeRequestOnSocket<T>(
     connection: PairedRuntimeConnection,
     method: string,

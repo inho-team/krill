@@ -1,5 +1,6 @@
 import type {
   ChangeFileResult,
+  FormatFileResult,
   FileContent,
   FileEntry,
   FoundFiles,
@@ -121,6 +122,26 @@ export const orcaFiles = {
     // 읽지 못한 바이트는 U+FFFD로 온다. 원래 글을 알 수 없으므로 고치지 않는다.
     if (r.content.includes('\uFFFD')) return { ...file, locked: 'encoding' }
     return { ...file, version: orca.getDiskBaselineSignature(r.content) }
+  },
+  // 실행 명령과 대상 패턴은 Orca가 해당 프로젝트에서 직접 읽는다.
+  format: async (
+    conn: OrcaConnection,
+    worktreeId: string,
+    a: { path: string; content: string },
+  ): Promise<FormatFileResult> => {
+    const result = await change(
+      conn,
+      'files.formatText',
+      worktreeId,
+      { relativePath: a.path, content: a.content },
+      z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('skipped') }),
+        z.object({ kind: z.literal('formatted'), text: z.string().max(524288) }),
+      ]),
+    )
+    if (result.kind === 'formatted' && a.content.trim() && !result.text.trim())
+      throw new Error('포맷터가 빈 글을 반환했습니다.')
+    return result
   },
   /**
    * 파일의 한 구간을 바이트 그대로 읽는다. 이미지·PDF·영상과 큰 글의 뒷부분에 쓴다.

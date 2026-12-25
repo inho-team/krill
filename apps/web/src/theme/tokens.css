@@ -1,5 +1,7 @@
 /* 색 토큰. 이름은 시안(01-design-mockup 3.1절)을 따르고, 다크 값은 orca 앱 화면의 중립 회색(본문 #272727, 옆 패널 #2d2d2d)에 맞췄다. 다크가 기본, html.light(설정 테마)면 라이트. 강조색은 --pitter-accent. */
-.kr {
+.kr,
+.terminal-colors [data-terminal-mode='dark'],
+.code-editor[data-editor-theme='dark'] {
   --engc: #e39a6b;
   --bg: #272727;
   --terminal-divider: #3f3f46;
@@ -41,7 +43,9 @@
   --accent: var(--pitter-accent, #e8b86b);
 }
 .kr.light,
-.light .kr {
+.light .kr,
+.terminal-colors [data-terminal-mode='light'],
+.code-editor[data-editor-theme='light'] {
   --engc: #b4592c;
   --bg: #fafaf8;
   --terminal-divider: #d4d4d8;
@@ -133,12 +137,12 @@ a,
 [data-drawer-backdrop] {
   -webkit-app-region: no-drag;
 }
-/* 창 맨 위 줄에서 왼쪽 끝이나 오른쪽 끝에 닿는 영역이 창 단추 자리를 비운다. 왼쪽 48px는 레일이 이미 비웠다. */
+/* 창 맨 위 줄에서 왼쪽 끝이나 오른쪽 끝에 닿는 영역이 창 단추 자리를 비운다. 왼쪽에서는 레일이 차지하는 폭을 뺀다. */
 .titlebar-left {
-  padding-left: calc(max(env(titlebar-area-x, 0px) - 48px, 0px) + 12px);
+  padding-left: calc(max(env(titlebar-area-x, 0px) - var(--rail-space, 48px), 0px) + 12px);
 }
 .titlebar-start {
-  padding-left: max(env(titlebar-area-x, 0px) - 48px, 0px);
+  padding-left: max(env(titlebar-area-x, 0px) - var(--rail-space, 48px), 0px);
 }
 .titlebar-end {
   padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
@@ -384,6 +388,216 @@ a,
   .code-editor .cm-editor {
     font-size: 16px;
   }
+}
+.code-editor,
+.chat .md code,
+.terminal-surface,
+.font-sample[data-font-preview='editor'],
+.font-sample[data-font-preview='terminal'] {
+  -webkit-font-smoothing: var(--code-smoothing, antialiased);
+}
+.diff-pair {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+}
+.diff-pair > :last-child {
+  border-left: 1px solid var(--line2);
+}
+.diff-pair > .diff-line {
+  min-width: 0;
+}
+.diff-heading {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  color: var(--muted);
+  z-index: 1;
+  border-bottom: 1px solid var(--line);
+}
+.diff-heading > span {
+  padding: 5px 12px;
+  font-size: 12px;
+}
+.editor-minimap {
+  position: relative;
+  flex: 0 0 clamp(42px, 6vw, 88px);
+  min-height: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+}
+.editor-minimap canvas {
+  position: absolute;
+  width: 100%;
+  opacity: 0.62;
+  filter: invert(0.55);
+}
+.editor-minimap > div {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: var(--accent);
+  opacity: 0.16;
+}
+.editor-minimap [role='slider'] {
+  top: 0;
+  background: transparent;
+  opacity: 1;
+  touch-action: none;
+  cursor: crosshair;
+  outline-offset: -2px;
+}
+.code-editor .cm-vim-panel {
+  padding: 4px 10px;
+  color: var(--text);
+  background: var(--panel);
+  font-size: 12px;
+}
+.code-editor .cm-vim-panel input {
+  color: inherit;
+  min-width: 0;
+}
+.file-markdown {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 24px;
+  color: var(--text);
+  line-height: 1.65;
+  font-size: 14px;
+}
+.file-markdown .md {
+  max-width: 78ch;
+  margin: auto;
+}
+.md-switch {
+  position: relative;
+  display: flex;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  padding: 2px;
+}
+.md-switch button {
+  padding: 4px 8px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.md-switch button[aria-pressed='true'],
+.md-switch button:hover {
+  background: var(--active);
+  color: var(--text);
+}
+.md-switch [role='menu'] {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 5px);
+  z-index: 10;
+  background: var(--menu);
+  padding: 6px;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px #0003;
+  width: max-content;
+}
+.md-switch [role='menu'] div {
+  padding: 4px 8px;
+}
+.md-switch [role='menu'] button {
+  width: 100%;
+  display: block;
+  text-align: left;
+  color: var(--text);
+}
+.md-switch [aria-checked='true']::after {
+  content: '✓';
+  float: right;
+  color: var(--accent);
+}
+.md-edit-h1,
+.md-edit-h2,
+.md-edit-h3,
+.md-edit-h4,
+.md-edit-h5,
+.md-edit-h6,
+.md-edit-strong {
+  font-weight: 700;
+  color: var(--text);
+}
+.md-edit-h1 {
+  font-size: 1.55em;
+}
+.md-edit-h2 {
+  font-size: 1.35em;
+}
+.md-edit-h3 {
+  font-size: 1.15em;
+}
+.md-edit-em {
+  font-style: italic;
+}
+.md-edit-strike {
+  text-decoration: line-through;
+}
+.md-edit-link {
+  text-decoration: underline;
+  color: var(--blue);
+}
+.md-edit-code,
+.md-edit-block {
+  background: var(--hover);
+  color: var(--green);
+}
+.md-edit-quote {
+  border-left: 2px solid var(--accent);
+  padding-left: 8px;
+  color: var(--text3);
+}
+
+.kr[data-rail-auto] {
+  --rail-space: 10px;
+}
+.rail-auto {
+  position: relative;
+  flex: 0 0 var(--rail-space);
+  z-index: 30;
+  background: var(--panel);
+}
+.kr .rail-edge {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.rail-edge::before {
+  content: '';
+  height: 38px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--line4);
+}
+.rail-auto .rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  box-shadow: 4px 0 16px #0002;
+}
+@media (pointer: coarse) {
+  .kr[data-rail-auto] {
+    --rail-space: 28px;
+  }
+}
+
+.reduce-effects .kr *,
+.reduce-effects .kr *::before,
+.reduce-effects .kr *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  backdrop-filter: none !important;
+  scroll-behavior: auto !important;
 }
 
 [data-pane][data-selected='false'] [data-terminal] {

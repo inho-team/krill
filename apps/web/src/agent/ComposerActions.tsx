@@ -1,3 +1,4 @@
+import { voiceGesture } from '../voice/gesture.js'
 import { ComposerPrimary } from './ComposerPrimary.js'
 import type { SendControls } from './use-send-shortcut.js'
 import { ComposerToolbar } from './ComposerToolbar.js'
@@ -135,12 +136,12 @@ export function ComposerActions({ p, sending, ready, hasDraft, attach, controls,
           title={t(voice.state === 'recording' ? 'voice.stop' : 'agent.voice')}
           aria-pressed={listening}
           disabled={sending || voice.state === 'starting' || voice.state === 'finishing'}
-          onClick={() => {
+          {...voiceGesture(voice, (gesture) => {
             setNote(undefined)
-            if (voice.setup) voice.setSetup(undefined)
+            if (voice.setup) voice.dismissSetup()
             else if (voice.state === 'recording') void voice.finish()
-            else void voice.start()
-          }}
+            else if (voice.state === 'idle') void voice.start(gesture)
+          })}
           style={{
             ...iconBtn,
             color: listening ? '#1b1c1f' : 'var(--chat-faint)',

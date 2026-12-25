@@ -1,3 +1,4 @@
+import { inputPreferences } from './input-preferences.js'
 import { DICTATION_RATE } from '@pitter/protocol'
 
 /** stop은 남은 소리를 모두 넘긴 뒤 끝난다. 마이크도 놓는다. */
@@ -8,8 +9,15 @@ export type Record = (onAudio: (samples: Float32Array) => void) => Promise<Recor
 export const recordMic: Record = async (onAudio) => {
   // https가 아니면 브라우저가 마이크를 아예 주지 않는다.
   if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('', 'NotSupportedError')
+  const { deviceId } = inputPreferences()
   const media = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    audio: {
+      ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+      channelCount: 1,
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    },
   })
   let audio: AudioContext | undefined
   const release = () => {

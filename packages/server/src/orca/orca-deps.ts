@@ -24,6 +24,7 @@ export type OrcaDeps = {
   listProjectGroups: typeof orca.listProjectGroups
   listWorktrees: typeof orca.listWorktrees
   listTerminals: typeof orca.listTerminals
+  startTerminalAgent: typeof orca.startTerminalAgent
   launchTerminalAgent: typeof orca.launchTerminalAgent
   createTerminal: typeof orca.createTerminal
   quickCommands: typeof orca.quickCommands
@@ -49,6 +50,7 @@ export type OrcaDeps = {
   createAgentSession: typeof orca.createAgentSession
   createEmptyAgentSession: typeof orca.createEmptyAgentSession
   createWorktree: typeof orca.createWorktree
+  pinWorktree: typeof orca.pinWorktree
   removeWorktree: typeof orca.removeWorktree
   mergedWorktrees: typeof orca.mergedWorktrees
   atRiskFiles: typeof orca.atRiskFiles
@@ -67,17 +69,25 @@ export type OrcaDeps = {
   changeQueue: typeof orca.changeQueue
   agentOptions: typeof orca.agentOptions
   agentModelCatalog: typeof orca.agentModelCatalog
+  rememberCodexPicks: typeof orca.rememberCodexPicks
   setAgentOption: typeof orca.setAgentOption
   closeAgentSession: typeof orca.closeAgentSession
   agentLoad: typeof orca.agentLoad
   holdAgentSession: typeof orca.holdAgentSession
   agentProviderSession: typeof orca.agentProviderSession
+  readLinkPreview: typeof orca.readLinkPreview
   readAgentVisual: typeof orca.readAgentVisual
   readChatImage: typeof orca.readChatImage
   resizeForClient: typeof orca.resizeForClient
   git: orca.OrcaGit
   reviews: orca.OrcaReviews
   files: orca.OrcaFiles
+  deviceTools: typeof orca.orcaDeviceTools
+  quickLibrary: typeof orca.orcaQuickCommands
+  cleanupRules: typeof orca.orcaCleanupRules
+  launchPreferences: typeof orca.orcaLaunchPreferences
+  projectPreferences: typeof orca.orcaProjectPreferences
+  hostPreferences: typeof orca.orcaHostPreferences
   terminalFiles: orca.OrcaTerminalFiles
   usage: orca.OrcaUsage
   /** 상태 줄: 포트, 리소스, 에이전트 CLI 업데이트. */
@@ -108,6 +118,7 @@ export function realOrcaDeps(): OrcaDeps {
     listProjectGroups: orca.listProjectGroups,
     listWorktrees: orca.listWorktrees,
     listTerminals: orca.listTerminals,
+    startTerminalAgent: orca.startTerminalAgent,
     launchTerminalAgent: orca.launchTerminalAgent,
     createTerminal: orca.createTerminal,
     quickCommands: orca.quickCommands,
@@ -134,6 +145,7 @@ export function realOrcaDeps(): OrcaDeps {
     createAgentSession: orca.createAgentSession,
     createEmptyAgentSession: orca.createEmptyAgentSession,
     createWorktree: orca.createWorktree,
+    pinWorktree: orca.pinWorktree,
     removeWorktree: orca.removeWorktree,
     mergedWorktrees: orca.mergedWorktrees,
     atRiskFiles: orca.atRiskFiles,
@@ -152,16 +164,24 @@ export function realOrcaDeps(): OrcaDeps {
     changeQueue: orca.changeQueue,
     agentOptions: orca.agentOptions,
     agentModelCatalog: orca.agentModelCatalog,
+    rememberCodexPicks: orca.rememberCodexPicks,
     setAgentOption: orca.setAgentOption,
     closeAgentSession: orca.closeAgentSession,
     agentLoad: orca.agentLoad,
     holdAgentSession: orca.holdAgentSession,
     agentProviderSession: orca.agentProviderSession,
+    readLinkPreview: orca.readLinkPreview,
     readAgentVisual: orca.readAgentVisual,
     readChatImage: orca.readChatImage,
     git: orca.orcaGit,
     reviews: orca.orcaReviews,
     files: orca.orcaFiles,
+    deviceTools: orca.orcaDeviceTools,
+    quickLibrary: orca.orcaQuickCommands,
+    cleanupRules: orca.orcaCleanupRules,
+    launchPreferences: orca.orcaLaunchPreferences,
+    projectPreferences: orca.orcaProjectPreferences,
+    hostPreferences: orca.orcaHostPreferences,
     terminalFiles: orca.orcaTerminalFiles,
     usage: orca.orcaUsage,
     machine: orca.orcaMachine,

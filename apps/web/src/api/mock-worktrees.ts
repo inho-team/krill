@@ -26,9 +26,26 @@ export function createMockWorktrees(
   trees: Record<string, TreeRepo[]>,
   emit: (m: ServerMessage) => void,
   admin: <T>(run: () => T) => Promise<T>,
+  base: (host: string, repo: string) => string | undefined,
+  policy: (host: string, repo: string) => import('@pitter/protocol').BaseRefs['setupPolicy'],
 ): PitterClient['worktrees'] {
   const find = (hostId: string, id: string) => trees[hostId]!.flatMap((r) => r.worktrees).find((w) => w.id === id)!
   return {
+    pin: async (hostId, id, pinned) =>
+      admin(() => {
+        trees[hostId] = trees[hostId]!.map((repo) => ({
+          ...repo,
+          worktrees: repo.worktrees.map((w) => {
+            if (w.id !== id) return w
+            const next = { ...w }
+            if (pinned) next.pinned = true
+            else delete next.pinned
+            return next
+          }),
+        }))
+        emit({ v: 1, type: 'tree.changed', hostId })
+        return { pinned }
+      }),
     // 다른 화면 시험을 가리지 않게 ?tidy=1일 때만 후보를 준다.
     merged: async (hostId) =>
       !new URLSearchParams(location.search).has('tidy')
@@ -54,7 +71,12 @@ export function createMockWorktrees(
       emit({ v: 1, type: 'tree.changed', hostId })
       return { state: 'removed', branch: deleteBranch ? 'deleted' : 'kept', scriptSkipped: false }
     },
-    refs: async (_h, _r, query) => ({ defaultRef: 'main', refs: REFS.filter((r) => r.includes(query)) }),
+    refs: async (_h, _r, query) => ({
+      ...(policy(_h, _r) ? { setupPolicy: policy(_h, _r)! } : {}),
+      projectRef: base(_h, _r),
+      defaultRef: 'main',
+      refs: REFS.filter((r) => r.includes(query)),
+    }),
     create: async (hostId, { repoId, name }) => {
       const id = `${repoId}-${name}`
       trees[hostId] = (trees[hostId] ?? []).map((r) =>

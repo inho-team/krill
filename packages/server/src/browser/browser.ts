@@ -11,6 +11,8 @@ export interface BrowserHost {
   navigate(pageId: string, url: string): void
   back(pageId: string): void
   reload(pageId: string): void
+  /** 마지막 검사 뒤 경과한 시간을 더하고, 화면 밖에 오래 있었고 복원해도 되는 내 탭을 돌려준다. */
+  idlePages?(limitMs: number): string[]
   close(pageId: string): void
   /** 에이전트 페이지의 CDP 통로. 페이지가 명령을 받을 수 있을 때 끝난다. 내 페이지는 거절한다. */
   cdp(pageId: string): Promise<Cdp>
@@ -85,6 +87,7 @@ const MAX_AGENT_SPACES = 4
 export class BrowserService extends EventEmitter {
   private readonly me: Space = { id: 'me', owner: 'user', control: 'user', name: '', seq: 0, pages: new Map() }
   private readonly spaces = new Map<string, Space>([['me', this.me]])
+  private idleTimer?: ReturnType<typeof setInterval>
   private closing = false
   /** 에이전트 공간을 화면에 보일 모양으로. BrowserAgents가 넣는다. */
   views: () => BrowserSpaceView[] = () => []
@@ -97,6 +100,7 @@ export class BrowserService extends EventEmitter {
   constructor(
     private readonly opts: {
       store: { getSetting<T>(key: string, fallback: T): T; setSetting(key: string, value: unknown): void }
+      memoryPolicy?: () => { browserGuestWorktreeRetentionBudget: boolean; browserMemorySaverHours: number }
       host?: BrowserHost
       pitterPorts: () => number[]
     },
@@ -122,6 +126,7 @@ export class BrowserService extends EventEmitter {
         this.refresh()
       },
     })
+    if (opts.host.idlePages && opts.memoryPolicy) this.idleTimer = setInterval(() => this.unloadIdle(), 60_000).unref()
     const saved = opts.store.getSetting<unknown>(TABS_KEY, [])
     for (const raw of Array.isArray(saved) ? saved.slice(0, MAX_PAGES.user) : []) {
       try {
@@ -129,6 +134,24 @@ export class BrowserService extends EventEmitter {
       } catch {
         // 지금은 열 수 없는 주소(막은 포트 등)는 건너뛴다.
       }
+    }
+  }
+
+  private unloadIdle() {
+    if (this.closing || !this.opts.host?.idlePages || !this.me.pages.size) return
+    const policy = this.opts.memoryPolicy?.()
+    const enabled = policy?.browserGuestWorktreeRetentionBudget
+    const limit = enabled ? policy.browserMemorySaverHours * 3_600_000 : Infinity
+    const ids = this.opts.host.idlePages(limit)
+    if (!enabled) return
+    for (const id of ids) {
+      const page = this.me.pages.get(id)
+      if (!page || page.sleeping || page.loading || page.error || page.openerId || !/^https?:\/\//.test(page.url))
+        continue
+      if ([...this.me.pages.values()].some((other) => other.openerId === id)) continue
+      this.me.pages.set(id, { ...page, sleeping: true, canGoBack: false })
+      this.opts.host.close(id)
+      this.changed(this.me)
     }
   }
 
@@ -289,6 +312,7 @@ export class BrowserService extends EventEmitter {
   /** 앱을 끌 때. 저장한 탭 주소는 남긴다. */
   async close(): Promise<void> {
     if (!this.opts.host) return
+    clearInterval(this.idleTimer)
     this.closing = true
     for (const [id, page] of this.me.pages) if (!page.sleeping) this.opts.host.close(id)
     await Promise.all([...this.spaces.keys()].filter((id) => id !== 'me').map((id) => this.closeSpace(id)))

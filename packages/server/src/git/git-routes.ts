@@ -1,5 +1,11 @@
 import { OrcaRpcError } from '@pitter/orca-client'
 import {
+  DiffEncoding,
+  diffEncodingOptions,
+  isWorktreeName,
+  FilePath,
+  CommitDraftRequest,
+  GitBlameHead,
   DiscardRequest,
   ResolveConflictRequest,
   type ResolveConflictResult,
@@ -18,6 +24,15 @@ import { discard, discardable, DiscardChanged } from './discard.js'
 import type { HostsService } from '../hosts/hosts-service.js'
 import { toApiError } from '../shared/http.js'
 
+function readDiffEncoding(c: Context) {
+  const id = c.req.query('fileEncoding')
+  const guess = c.req.query('guessFileEncoding')
+  if (id === undefined && guess === undefined) return undefined
+  const parsed = DiffEncoding.safeParse(id ?? 'utf8')
+  if (!parsed.success || (guess !== undefined && guess !== '0' && guess !== '1'))
+    throw new BadRequest('비교할 파일의 인코딩 설정이 잘못되었습니다.')
+  return diffEncodingOptions(parsed.data, guess !== '0')
+}
 type Git = ReturnType<HostsService['gitFor']>
 
 /** git이 충돌한 곳에 남기는 표시. 가운데 `=======`는 글의 밑줄일 수 있어 보지 않는다. */
@@ -83,17 +98,44 @@ export function mountGitRoutes(app: Hono, hosts: HostsService): void {
     `${base}/git/branches`,
     handle((g, _c, wt) => g.git.branches(g.conn, wt)),
   )
+  app.post(`${base}/git/commit-draft`, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const parsed = CommitDraftRequest.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success)
+      return c.json(
+        { code: 'bad_request', message: '작업 공간과 초안 생성 요청을 확인하세요.' } satisfies ApiError,
+        400,
+      )
+    try {
+      const g = hosts.gitFor(c.req.param('id'))
+      return c.json(await g.git.commitDraft(g.conn, parsed.data.worktree))
+    } catch (e) {
+      const { body, status } = toApiError(e)
+      return c.json(body, status)
+    }
+  })
+  app.get(
+    `${base}/git/blame`,
+    handle((g, c, wt) => {
+      const known = c.req.query('knownHeadOid')
+      if (!FilePath.safeParse(path(c)).success || (known !== undefined && !GitBlameHead.safeParse(known).success))
+        throw new BadRequest('파일 경로나 커밋 ID를 확인하세요.')
+      return g.git.blame(g.conn, wt, path(c), known)
+    }),
+  )
   app.get(
     `${base}/git/diff`,
     handle((g, c, wt) => {
       if (!path(c)) throw new BadRequest('path가 필요하다.')
-      return g.git.diff(g.conn, wt, path(c), c.req.query('staged') === '1')
+      return g.git.diff(g.conn, wt, path(c), c.req.query('staged') === '1', readDiffEncoding(c))
     }),
   )
   app.get(
     `${base}/git/compare`,
     handle(async (g, c, wt) => {
-      const chosen = c.req.query('base') || (await hosts.defaultBase(c.req.param('id')!, wt))
+      const upstream = c.req.query('upstream')
+      if (upstream && !isWorktreeName(upstream)) throw new BadRequest('업스트림 브랜치 이름을 확인하세요.')
+      const chosen = c.req.query('base') || (await hosts.defaultBase(c.req.param('id')!, wt, upstream))
       if (!chosen) return { state: 'blocked', base: null, reason: 'no-base' } satisfies GitCompare
       return g.git.compare(g.conn, wt, chosen)
     }),
@@ -104,7 +146,12 @@ export function mountGitRoutes(app: Hono, hosts: HostsService): void {
       const points = GitComparePoints.safeParse(c.req.query())
       if (!path(c) || !points.success) throw new BadRequest('path와 비교한 커밋이 필요하다.')
       const oldPath = c.req.query('oldPath')
-      return g.git.compareDiff(g.conn, wt, { ...points.data, path: path(c), ...(oldPath ? { oldPath } : {}) })
+      return g.git.compareDiff(
+        g.conn,
+        wt,
+        { ...points.data, path: path(c), ...(oldPath ? { oldPath } : {}) },
+        readDiffEncoding(c),
+      )
     }),
   )
   app.post(

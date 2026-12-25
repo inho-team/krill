@@ -58,7 +58,7 @@ const QuickBase = {
   label: z.string().trim().min(1).max(80),
   repoId: z.string().min(1).max(200).optional(),
 }
-export const QuickCommand = z.discriminatedUnion('kind', [
+export const TerminalQuickCommand = z.discriminatedUnion('kind', [
   z.object({ ...QuickBase, kind: z.literal('shell'), text: z.string().trim().min(1).max(4000), enter: z.boolean() }),
   z.object({
     ...QuickBase,
@@ -72,15 +72,15 @@ export const QuickCommand = z.discriminatedUnion('kind', [
     agent: z.string().regex(/^[a-z0-9-]{1,40}$/),
   }),
 ])
-export type QuickCommand = z.infer<typeof QuickCommand>
-export type SavedQuickCommand = QuickCommand & { id: string }
-const QuickChange = z.object({
+export type TerminalQuickCommand = z.infer<typeof TerminalQuickCommand>
+export type SavedQuickCommand = TerminalQuickCommand & { id: string }
+const TerminalQuickChange = z.object({
   id: z.string().min(1).max(80),
-  before: QuickCommand,
+  before: TerminalQuickCommand,
   // 삭제 요청도 명시해야 한다. 값이 누락된 수정 요청은 거부한다.
-  after: QuickCommand.nullable(),
+  after: TerminalQuickCommand.nullable(),
 })
-export type QuickChange = z.infer<typeof QuickChange>
+export type TerminalQuickChange = z.infer<typeof TerminalQuickChange>
 
 /** 터미널에서 프로그램이 도는가. unknown은 기기가 알아내지 못했다는 뜻이다(없다는 뜻이 아니다). */
 export type TerminalRunning = { state: 'running' | 'idle' | 'unknown'; program?: string }
@@ -96,8 +96,8 @@ export const terminalClientMessages = [
     type: z.literal('terminal.quick'),
     reqId: z.string(),
     hostId: z.string(),
-    add: QuickCommand.optional(),
-    change: QuickChange.optional(),
+    add: TerminalQuickCommand.optional(),
+    change: TerminalQuickChange.optional(),
   }),
   z.object({ ...Watch, type: z.literal('terminal.watchChat'), binding: Binding, source: Source }),
   z.object({ ...Watch, type: z.literal('terminal.unwatchChat') }),

@@ -1,3 +1,7 @@
+import { turnActivity } from './turn-activity.js'
+import { TurnActivity } from './TurnActivity.js'
+import type { PullRequest } from '@pitter/protocol'
+import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { MessageTime, MessageCalendar } from './MessageTime.js'
 import { readQuote } from './reply.js'
 import { ApprovalCard } from './ApprovalCard.js'
@@ -19,6 +23,8 @@ export type { VisualSource }
 
 type DisplayItem = AgentItem & { localImages?: File[] }
 type Props = {
+  pr?: PullRequest | undefined
+  marker?: string | undefined
   newAt?: string | undefined
   startedAt?: number | undefined
   paged?: boolean
@@ -40,6 +46,8 @@ const Visuals = createContext<VisualSource | undefined>(undefined)
 
 /** 대화 항목 목록(01-design-mockup 4.2절). 모르는 항목도 줄 하나로 보인다. */
 export function AgentItems({
+  pr,
+  marker,
   newAt,
   startedAt,
   paged,
@@ -51,6 +59,7 @@ export function AgentItems({
   offline = false,
   mobile = false,
 }: Props) {
+  const summaries = useMemo(() => turnActivity(items), [items])
   const viewport = useContext(TranscriptContext)
   const grouped = useMemo(() => groupTools(items), [items])
   const rows = useMemo(
@@ -80,13 +89,16 @@ export function AgentItems({
         offline={offline || !!row.historical}
       />
     )
-    const marked = newAt && (Array.isArray(row) ? row.some((i) => i.id === newAt) : row.id === newAt)
+    const mark = newAt ?? marker
+    const marked = mark && (Array.isArray(row) ? row.some((i) => i.id === mark) : row.id === mark)
     const timed = startedAt && prompt === row
-    if (!marked && !timed) return content
+    const summary = summaries.get(Array.isArray(row) ? row.at(-1)!.id : row.id)
+    if (!summary && !marked && !timed) return content
     return (
       <div key={Array.isArray(row) ? row[0]!.id : row.id}>
         {marked && <NewMessages />}
         {content}
+        {summary && <TurnActivity summary={summary} pr={pr} />}
         {timed && <TurnClock key={startedAt} start={startedAt} />}
       </div>
     )
@@ -326,11 +338,18 @@ function MessageActions({ item, text }: { item: DisplayItem; text: string }) {
 function Parts({ item, writing }: { item: AgentItem; writing: boolean }) {
   const mobile = useContext(Mobile)
   const source = useContext(Visuals)
+  const { settings } = usePitterSettings()
   if (!item.parts) return <Markdown source={JSON.stringify([item.id, 0])} text={item.text ?? ''} />
   return item.parts.map((p, i) => {
     // 쓰이는 중인 그림 줄의 기호는 깜박이지 않게 감춘다.
     if (p.kind === 'text')
       return p.pending && writing ? null : <Markdown source={JSON.stringify([item.id, i])} key={i} text={p.text} />
+    if (!settings.nativeChatInlineVisuals)
+      return (
+        <span key={i} className="mono">
+          {p.title || p.file}
+        </span>
+      )
     return <Visual key={i} source={source} file={p.file} title={p.title} over={p.over} mobile={mobile} />
   })
 }

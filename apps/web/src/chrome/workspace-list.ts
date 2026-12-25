@@ -1,10 +1,43 @@
-import type { AgentSummary, TreeRepo } from '@pitter/protocol'
+import type { AgentSummary, TreeRepo, PitterSettings } from '@pitter/protocol'
 import { arrangeWorktrees, type WorktreeNode } from './worktree-lineage.js'
 
 export type SortOrder = 'original' | 'name' | 'recent'
 
+type Placement = PitterSettings['pinnedWorktreePlacement']
+
+// 고정된 조상을 따라가는 자식은 고정 목록에서 다시 루트로 만들지 않는다.
+function sections(repos: TreeRepo[], placement: Placement) {
+  const natural = arrangeWorktrees(repos)
+  const pinned: WorktreeNode[] = []
+  if (placement === 'original') return { natural, pinned }
+  const moved = new Set<string>()
+  function collect(node: WorktreeNode) {
+    moved.add(node.wt.id)
+    node.children.forEach(collect)
+  }
+  function visit(nodes: WorktreeNode[]): WorktreeNode[] {
+    return nodes.flatMap((node) => {
+      if (node.wt.pinned) {
+        pinned.push(node)
+        if (placement === 'both') return [node]
+        collect(node)
+        return []
+      }
+      return [{ ...node, children: visit(node.children) }]
+    })
+  }
+  const placed = natural.map((n) => ({ ...n, roots: visit(n.roots) }))
+  return { pinned, natural: placed.map((n) => ({ ...n, moved: n.moved.filter((w) => !moved.has(w.id)) })) }
+}
 /** 부모와 자식을 묶은 다음 필터링한다. 다른 저장소에서 온 자식도 원래 위치에 남는다. */
-export function workspaceList(repos: TreeRepo[], agents: AgentSummary[], host: string, query: string, sort: SortOrder) {
+export function workspaceList(
+  repos: TreeRepo[],
+  agents: AgentSummary[],
+  host: string,
+  query: string,
+  sort: SortOrder,
+  placement: Placement = 'original',
+) {
   const activity = new Map<string, number>()
   for (const a of agents) activity.set(a.worktreeId, Math.max(activity.get(a.worktreeId) ?? 0, a.updatedAt))
   const q = query.trim().toLowerCase()
@@ -31,7 +64,9 @@ export function workspaceList(repos: TreeRepo[], agents: AgentSummary[], host: s
     if (sort === 'recent') rows.sort((a, b) => (recent.get(b.wt.id) ?? 0) - (recent.get(a.wt.id) ?? 0))
     return rows
   }
-  const list = arrangeWorktrees(repos)
+  const { natural, pinned } = sections(repos, placement)
+  const pinnedRows = visit(pinned)
+  const list = natural
     .map((node) => ({ ...node, roots: visit(node.roots) }))
     .filter(
       ({ repo, roots }) =>
@@ -45,11 +80,12 @@ export function workspaceList(repos: TreeRepo[], agents: AgentSummary[], host: s
     const last = (nodes: WorktreeNode[]) => nodes.reduce((m, n) => Math.max(m, recent.get(n.wt.id) ?? 0), 0)
     list.sort((a, b) => last(b.roots) - last(a.roots))
   }
-  return { list, activity }
+  return { list, activity, pinned: pinnedRows }
 }
 
 /** 현재 항목이 속한 기기, 그룹, 저장소와 직계 조상만 펼친다. */
-export function revealKeys(host: string, repos: TreeRepo[], id: string): string[] {
+export function revealKeys(host: string, repos: TreeRepo[], id: string, placement: Placement = 'original'): string[] {
+  const { natural, pinned } = sections(repos, placement)
   function path(nodes: WorktreeNode[]): string[] | undefined {
     for (const n of nodes) {
       if (n.wt.id === id) return []
@@ -58,7 +94,7 @@ export function revealKeys(host: string, repos: TreeRepo[], id: string): string[
     }
     return undefined
   }
-  for (const { repo, roots } of arrangeWorktrees(repos)) {
+  for (const { repo, roots } of natural) {
     const keys = path(roots)
     if (keys)
       return [
@@ -68,5 +104,6 @@ export function revealKeys(host: string, repos: TreeRepo[], id: string): string[
         ...keys,
       ]
   }
-  return []
+  const trail = path(pinned)
+  return trail ? ['h:' + host, 'p:' + host, ...trail.map((key) => 'p' + key)] : []
 }

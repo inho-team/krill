@@ -10,12 +10,16 @@ export type HostState =
       terminalHost?: 'posix' | 'windows' | 'cmd'
       capabilities?: readonly string[]
       latencyMs: number
+      windows?: { defaultShell?: string; gitBashAvailable?: boolean }
     }
   | { kind: 'disconnected'; reason: string; retryAt: number }
 
 export type HostConnectionOptions = {
   getStatus: () => Promise<
-    Pick<OrcaStatus, 'appVersion' | 'runtimeProtocolVersion' | 'capabilities' | 'hostPlatform' | 'terminalWindowsShell'>
+    Pick<
+      OrcaStatus,
+      'appVersion' | 'runtimeProtocolVersion' | 'capabilities' | 'hostPlatform' | 'terminalWindowsShell'
+    > & { gitBashAvailable?: unknown }
   >
   backoffMs?: number[]
   heartbeatMs?: number
@@ -99,6 +103,16 @@ export class HostConnection extends EventEmitter {
         ...(terminalHost ? { terminalHost } : {}),
         version: checkOrcaVersion(status),
         ...(status.capabilities ? { capabilities: status.capabilities } : {}),
+        ...(status.hostPlatform === 'win32'
+          ? {
+              windows: {
+                ...(typeof status.terminalWindowsShell === 'string'
+                  ? { defaultShell: status.terminalWindowsShell }
+                  : {}),
+                ...(typeof status.gitBashAvailable === 'boolean' ? { gitBashAvailable: status.gitBashAvailable } : {}),
+              },
+            }
+          : {}),
         latencyMs,
       })
       this.schedule(this.heartbeatMs)

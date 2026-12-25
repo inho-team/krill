@@ -9,6 +9,17 @@ describe('설정', () => {
     expect(SettingsPatch.safeParse({ terminalLinkClickBehavior: 'invalid' }).success).toBe(false)
   })
 
+  test('이전 채팅 옵션을 읽고 새 키가 있으면 우선한다', () => {
+    const old = { promptSuggestions: true, markNewMessages: false }
+    expect(mergeSettings(DEFAULT_SETTINGS, old)).toMatchObject({
+      nativeChatPromptSuggestions: true,
+      nativeChatMarkNewMessages: false,
+    })
+    expect(
+      mergeSettings(DEFAULT_SETTINGS, { ...old, nativeChatPromptSuggestions: false, nativeChatMarkNewMessages: true }),
+    ).toMatchObject({ nativeChatPromptSuggestions: false, nativeChatMarkNewMessages: true })
+  })
+
   test('기본값', () => {
     expect(DEFAULT_SETTINGS.theme).toBe('dark')
     expect(DEFAULT_SETTINGS.accent).toBe(ACCENTS[0])
@@ -45,8 +56,96 @@ describe('설정', () => {
   })
 })
 
+test('이전 설정에 입력 기본값을 채우고 터미널 범위를 검증한다', () => {
+  expect(mergeSettings(DEFAULT_SETTINGS, { theme: 'light' })).toMatchObject({
+    cursorStyle: 'block',
+    cursorBlink: true,
+    scrollback: 5000,
+  })
+  for (const invalid of [{ scrollback: -1 }, { cursorStyle: 'line' }, { cursorBlink: 1 }]) {
+    expect(SettingsPatch.safeParse(invalid).success).toBe(false)
+  }
+})
+
+test('모든 표시·입력 옵션의 선택값을 보존하고 잘못된 개별 값은 무시한다', async () => {
+  const { PREFERENCE_OPTIONS, preferenceKeys } = await import('../src/index.js')
+  for (const key of preferenceKeys) {
+    const options = PREFERENCE_OPTIONS[key]
+    expect(DEFAULT_SETTINGS[key]).toBe(options[0])
+    for (const value of options) {
+      const patch = SettingsPatch.parse({ [key]: value })
+      expect(mergeSettings(DEFAULT_SETTINGS, patch)[key]).toBe(value)
+    }
+    expect(SettingsPatch.safeParse({ [key]: 'invalid' }).success).toBe(false)
+    expect(mergeSettings(DEFAULT_SETTINGS, { [key]: 'invalid', theme: 'light' })).toEqual({
+      ...DEFAULT_SETTINGS,
+      theme: 'light',
+    })
+  }
+})
+
+test('터미널 색상은 허용한 이름과 6자리 색상 코드만 저장하고 밝은 모드와 분리한다', () => {
+  const dark = { foreground: '#ffeedd', red: '#990000' }
+  const light = { cursor: '#123456' }
+  const saved = mergeSettings(DEFAULT_SETTINGS, { terminalColorOverrides: dark, terminalColorOverridesLight: light })
+  expect(mergeSettings(saved, { terminalColorOverrides: {} })).toMatchObject({
+    terminalColorOverrides: {},
+    terminalColorOverridesLight: light,
+  })
+  for (const invalid of [
+    { foreground: 'url(test)' },
+    { cursor: '#aaa' },
+    { unknown: '#ffffff' },
+    { constructor: '#112233' },
+  ]) {
+    expect(SettingsPatch.safeParse({ terminalColorOverrides: invalid }).success).toBe(false)
+  }
+  expect(SettingsPatch.safeParse({ terminalCursorOpacity: 101 }).success).toBe(false)
+  expect(SettingsPatch.safeParse({ terminalDividerColorDark: 'var(--line)' }).success).toBe(false)
+})
+test('스크롤 기록 직접 입력 범위와 구분 문자를 검증한다', () => {
+  for (const scrollback of [1000, 12345, 25000, 50000])
+    expect(SettingsPatch.safeParse({ scrollback }).success).toBe(true)
+  for (const scrollback of [999, 1000.1, 50001]) expect(SettingsPatch.safeParse({ scrollback }).success).toBe(false)
+  expect(mergeSettings(DEFAULT_SETTINGS, { terminalWordSeparator: ' |/' }).terminalWordSeparator).toBe(' |/')
+  for (const terminalWordSeparator of ['', '1\n2', 'x'.repeat(257)])
+    expect(SettingsPatch.safeParse({ terminalWordSeparator }).success).toBe(false)
+})
+test('사이드바 색상, 강도, 탭 순서와 레일 표시를 독립적으로 복원한다', () => {
+  expect(mergeSettings(DEFAULT_SETTINGS, {})).toMatchObject({
+    leftSidebarAppearanceMode: 'default',
+    leftSidebarTintOpacity: 0.08,
+    leftSidebarTintColor: '#18181b',
+    ctrlTabOrderMode: 'mru',
+    appRailAutoHide: false,
+  })
+  const next = {
+    leftSidebarAppearanceMode: 'tinted',
+    leftSidebarTintOpacity: 0.35,
+    leftSidebarTintColor: '#123abc',
+    ctrlTabOrderMode: 'sequential',
+    appRailAutoHide: true,
+  }
+  expect(SettingsPatch.parse(next)).toEqual(next)
+  expect(mergeSettings(DEFAULT_SETTINGS, next)).toMatchObject(next)
+  for (const bad of [
+    { leftSidebarTintOpacity: 0.351 },
+    { leftSidebarTintOpacity: -0.1 },
+    { leftSidebarTintColor: 'red' },
+    { ctrlTabOrderMode: 'next' },
+    { appRailAutoHide: 'false' },
+  ]) {
+    expect(SettingsPatch.safeParse(bad).success).toBe(false)
+    expect(mergeSettings(DEFAULT_SETTINGS, bad)).toEqual(DEFAULT_SETTINGS)
+  }
+})
+
 test('이전 설정에는 Enter와 대기열을 적용하며 잘못된 키를 거절한다', () => {
-  expect(mergeSettings(DEFAULT_SETTINGS, {})).toMatchObject({ chatSendShortcut: 'enter', chatQueueFollowUps: true })
+  expect(mergeSettings(DEFAULT_SETTINGS, {})).toMatchObject({
+    chatSendShortcut: 'enter',
+    chatQueueFollowUps: true,
+    nativeChatPromptSuggestions: true,
+  })
   const choice = { chatSendShortcut: 'mod-enter', chatQueueFollowUps: false }
   const saved = mergeSettings(DEFAULT_SETTINGS, SettingsPatch.parse(choice))
   expect(mergeSettings(saved, { chatSendShortcut: 'invalid', theme: 'light' })).toMatchObject(choice)

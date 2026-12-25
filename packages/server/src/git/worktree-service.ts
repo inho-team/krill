@@ -46,20 +46,47 @@ export class WorktreeService {
 
   async refs(hostId: string, repoId: string, query: string): Promise<BaseRefs> {
     const conn = this.hosts.connection(hostId)
-    const [defaultRef, refs] = await Promise.all([
+    const [defaultRef, refs, repos] = await Promise.all([
       this.deps.defaultBaseRef(conn, repoId),
       this.deps.searchBaseRefs(conn, repoId, query),
+      query === '' ? this.deps.listRepos(conn) : [],
     ])
-    return { defaultRef, refs }
+    const repo = repos.find((r) => r.id === repoId)
+    const projectRef = repo?.worktreeBaseRef
+    return {
+      defaultRef,
+      refs,
+      ...(repo?.setupPolicy ? { setupPolicy: repo.setupPolicy } : {}),
+      ...(projectRef ? { projectRef } : {}),
+    }
   }
 
   async create(hostId: string, a: CreateWorktree): Promise<CreatedWorktree> {
     const { replay = false, ...rest } = a
+    if (!replay && a.setup && a.setup !== 'skip') {
+      const preview = await this.deps.projectPreferences
+        .setupPreview(this.hosts.connection(hostId), { id: a.repoId, baseBranch: a.baseBranch })
+        .catch(() => null)
+      if (
+        !preview?.command ||
+        preview.revision !== a.setup.revision ||
+        preview.approvedSetupHash !== a.setup.approvedSetupHash
+      )
+        throw new WorktreeRefused('bad_request', '준비 명령이 바뀌었거나 확인할 수 없습니다. 다시 검토하세요.')
+    }
     const w = await this.deps.createWorktree(this.hosts.connection(hostId), { ...rest, replay }).catch((e: unknown) => {
       throw settled('worktree.create', e)
     })
     this.hosts.emit('tree', hostId)
     return { worktreeId: w.id, branch: w.branch, setupSkipped: w.setupSkipped, baseChanged: w.baseChanged }
+  }
+
+  async pin(hostId: string, worktree: string, pinned: boolean) {
+    if (!(await this.hosts.repoOf(hostId, worktree)))
+      throw new WorktreeRefused('not_found', '이 워크트리는 목록에 없다.')
+    await this.deps.pinWorktree(this.hosts.connection(hostId), worktree, pinned)
+    this.hosts.emit('tree', hostId)
+    return { pinned }
   }
 
   /** 병합이 끝나 정리할 수 있는 워크트리. 화면 목록에 있는 것만 준다. */

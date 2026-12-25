@@ -1,3 +1,5 @@
+import { chatFontOf } from '../settings/appearance.js'
+import { usePitterSettings } from '../settings/SettingsProvider.js'
 import './channel-mode.css'
 import type { AgentItem } from '@pitter/protocol'
 import { MessageRail } from './MessageRail.js'
@@ -18,6 +20,7 @@ type Props = {
 }
 
 export function Transcript({ scroller, log, items, stick, mobile, children, reply, navigationRef }: Props) {
+  const { settings } = usePitterSettings()
   const { t } = useI18n()
   const local = useRef<Navigation | null>(null)
   const navigation = navigationRef ?? local
@@ -48,7 +51,8 @@ export function Transcript({ scroller, log, items, stick, mobile, children, repl
           ref={log}
           role="log"
           style={{
-            maxWidth: 768,
+            maxWidth: { comfortable: 768, wide: 1024, full: 'none' }[settings.nativeChatWidth],
+            ...chatFontOf(settings),
             margin: '0 auto',
             padding: mobile ? 16 : '40px 21px 32px',
             boxSizing: 'border-box',

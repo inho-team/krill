@@ -32,6 +32,7 @@ type FilesProps = {
   changes: GitChange[]
   notify(e: unknown): void
   onOpen(path: string): void
+  onPreview?(path: string): void
   /** 바뀌면 다시 읽는다(여기서 만들거나 지운 뒤). */
   rev?: number
   folders?: [ReadonlySet<string>, (next: ReadonlySet<string>) => void]
@@ -278,7 +279,11 @@ function FilesTree(p: FilesProps & { worktree: WorktreeRef }) {
                 title={r.ignored ? `${path} · ${t('files.ignored')}` : path}
                 onFocus={() => setCursor(path)}
                 onKeyDown={onKeyDown}
-                onClick={() => (e.dir ? toggle(path) : p.onOpen(path))}
+                onClick={(event) => {
+                  if (e.dir) toggle(path)
+                  else if (event.detail === 1 && p.onPreview) p.onPreview(path)
+                  else p.onOpen(path)
+                }}
                 style={{
                   flex: 1,
                   minWidth: 0,

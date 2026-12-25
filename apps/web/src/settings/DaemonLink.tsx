@@ -122,6 +122,7 @@ export function DaemonLink({
               autoFocus
               autoComplete="off"
               spellCheck={false}
+              data-private-input=""
               value={code}
               disabled={busy}
               onChange={(e) => setCode(e.target.value)}

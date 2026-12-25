@@ -4,6 +4,10 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./dictation": "./src/dictation.ts",
+    "./agent-names": "./src/agent-names.ts",
+    "./plugin-catalog": "./src/plugin-catalog.ts",
+    "./mcp-catalog": "./src/mcp-catalog.ts",
     "./visual-frame": "./src/visual-frame.ts"
   },
   "scripts": {
@@ -14,6 +18,7 @@
   },
   "dependencies": {
     "@pitter/protocol": "workspace:*",
+    "smol-toml": "1.9.1",
     "tweetnacl": "^1.0.3",
     "ws": "^8.23.2",
     "zod": "~4.6.7"

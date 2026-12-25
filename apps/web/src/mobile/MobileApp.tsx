@@ -1,3 +1,5 @@
+import { preferred } from '../device/opening.js'
+import { usePitterSettings } from '../settings/SettingsProvider.js'
 import type { WhoAmI } from '@pitter/protocol'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { worktreeTitle } from '../App.js'
@@ -51,7 +53,16 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
   const selected = usePitter(store, (s) => s.selectedWorktree)
   const git = useGit(store.client, screen === 'spaces' ? selected : undefined, { onError: store.notify })
   const [sheetFor, setSheetFor] = useState<WorktreeRef | undefined>()
-  const [deviceFor, setDeviceFor] = useState<WorktreeRef | undefined>()
+  const preferences = usePitterSettings().settings
+  const emulators = preferences.emulatorByHost
+  const emulator = sheetFor ? (emulators[sheetFor.hostId] ?? {}) : {}
+  const [deviceFor, setDeviceFor] = useState<{ hostId: string; manual: boolean }>()
+  function simulator(manual: boolean) {
+    if (!sheetFor) return
+    setDeviceFor({ hostId: sheetFor.hostId, manual })
+    setSheetFor(undefined)
+  }
+
   const [newIn, setNewIn] = useState<RepoAt>()
   const [removing, setRemoving] = useState<WorktreeAt>()
   const [settings, setSettings] = useState<'main' | AdminKind | undefined>()
@@ -109,7 +120,7 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
         fontFamily: UI_FONT,
         color: 'var(--text)',
         background: 'var(--bg)',
-        fontSize: 14,
+        fontSize: 'calc(var(--app-size, 13px) + 1px)',
       }}
     >
       {/* 하단 탭·시트·설정(absolute)은 이 안쪽 칸을 기준으로 놓여 안전 영역 밖으로 나가지 않는다. */}
@@ -178,8 +189,8 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
               void store.openTerminal(sheetFor, worktreeTitle(store, sheetFor)).then(done, store.notify)
             }}
             onStartAgent={(agent) => {
-              store.startAgent(sheetFor, agent)
-              done()
+              setSheetFor(undefined)
+              void store.launchAgent(sheetFor, agent, preferences).then(done, store.notify)
             }}
             onAttach={(s) => {
               store.attachAgent(s.hostId, s.sessionId)
@@ -190,10 +201,8 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
               store.openScreen(hostId)
               done()
             }}
-            onSimulator={() => {
-              setDeviceFor(sheetFor)
-              setSheetFor(undefined)
-            }}
+            {...(emulator.enabled !== false ? { onSimulator: () => simulator(false) } : {})}
+            chooseSimulator={preferred(emulator) ? () => simulator(true) : undefined}
           />
         )}
         {newIn && (
@@ -210,9 +219,10 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
           />
         )}
         {removing && <RemoveWorktreeDialog store={store} at={removing} phone onClose={() => setRemoving(undefined)} />}
-        {deviceFor && (
+        {deviceFor && emulators[deviceFor.hostId]?.enabled !== false && (
           <DeviceSheet
             store={store}
+            manual={deviceFor.manual}
             hostId={deviceFor.hostId}
             onClose={() => setDeviceFor(undefined)}
             onOpened={() => setScreen('session')}

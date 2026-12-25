@@ -78,7 +78,7 @@
   padding-left: 12px;
 }
 .tool-actions strong {
-  font-size: 12px;
+  font-size: calc(var(--app-size, 13px) - 1px);
   font-weight: 550;
   color: var(--text3);
   white-space: nowrap;
@@ -117,7 +117,7 @@
 }
 .space-tools input {
   font: inherit;
-  font-size: 12px;
+  font-size: calc(var(--app-size, 13px) - 1px);
   border: none;
   background: transparent;
   min-width: 0;
@@ -151,7 +151,7 @@
   width: 100%;
   justify-content: flex-start;
   padding: 0 12px;
-  font-size: 12px;
+  font-size: calc(var(--app-size, 13px) - 1px);
   white-space: nowrap;
 }
 .sort-workspaces button[aria-checked='true'] {
@@ -203,7 +203,7 @@
   border-top: 1px solid var(--line);
 }
 .workspace-heading h2 {
-  font-size: 12px;
+  font-size: calc(var(--app-size, 13px) - 1px);
   font-weight: 600;
   color: var(--text3);
   margin: 0;
@@ -235,4 +235,68 @@
   max-width: 68px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.recent-tabs-shade {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 90;
+  background: rgb(0 0 0/0.2);
+  -webkit-app-region: no-drag;
+}
+.recent-tabs-shade section {
+  display: grid;
+  gap: 3px;
+  max-height: 65vh;
+  overflow: auto;
+  width: min(90vw, 380px);
+  padding: 10px;
+  border: 1px solid var(--line2);
+  background: var(--panel);
+  border-radius: 14px;
+  box-shadow: 0 16px 56px #0004;
+}
+.recent-tabs-shade [role='listbox'] {
+  display: grid;
+  gap: 3px;
+}
+.recent-tabs-shade strong {
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.kr .recent-tabs-shade button {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 10px;
+  border-radius: 7px;
+}
+.recent-tabs-shade button span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.kr .recent-tabs-shade button[aria-current='true'] {
+  background: var(--active);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.prompt-cache-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  font-size: 10.5px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--text4);
+}
+.prompt-cache-timer[data-cache-state='warning'] {
+  color: var(--hash);
+}
+.prompt-cache-timer[data-cache-state='expired'] {
+  color: var(--redtext);
 }

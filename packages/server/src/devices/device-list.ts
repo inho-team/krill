@@ -16,13 +16,23 @@ export async function listDevices(
   const devices: EmulatorDeviceSummary[] = []
   if (mac)
     for (const d of orcaDevices.filter((d) => d.backend === 'ios'))
-      devices.push({ hostId, id: `ios:${d.id}`, platform: 'ios', name: d.name, state: state(d.state) })
+      devices.push({
+        ...(d.detail?.includes('SimRuntime.') ? { runtime: d.detail } : {}),
+        ...(d.isAvailable === false ? { unavailable: true } : {}),
+        hostId,
+        id: `ios:${d.id}`,
+        platform: 'ios',
+        name: d.name,
+        state: state(d.state),
+      })
   const androids = orcaDevices
     .filter((d) => d.backend === 'android')
     .map((d): EmulatorDeviceSummary => ({
       hostId,
       id: `android:${d.id}`,
+      ...(d.isAvailable === false ? { unavailable: true } : {}),
       platform: 'android',
+      ...(d.detail === 'avd' || d.detail === 'emulator' ? { avd: true } : {}),
       name: d.name,
       state: state(d.state),
     }))

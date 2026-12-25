@@ -17,6 +17,8 @@ import { withCalls } from './calls.js'
 import { sendWithFiles, startSession } from '../agents/agent-files.js'
 
 export type AgentWsOptions = {
+  pickWrites: Map<string, Promise<void>>
+  rememberCodex(): boolean
   hosts: HostsService
   agents: AgentRelay
   watcher: AgentStatusWatcher
@@ -29,6 +31,91 @@ type AgentMessage = Extract<ClientMessage, { type: `agent.${string}` }>
 type AgentTarget = ReturnType<typeof agentTarget>
 function agentTarget(opts: AgentWsOptions, hostId: string) {
   return { hostId, conn: opts.hosts.connection(hostId), capabilities: opts.hosts.capabilities(hostId) }
+}
+
+function rememberChoice(
+  opts: AgentWsOptions,
+  viewer: Viewer,
+  target: AgentTarget,
+  sessionId: string,
+  model?: string,
+  effort?: string,
+) {
+  const { send } = viewer
+  const { conn } = target
+  if ((!model && !effort) || !opts.rememberCodex()) return
+  const host = target.hostId
+  const previous = opts.pickWrites.get(host) ?? Promise.resolve()
+  const write = previous
+    .then(async () => {
+      if (
+        !opts.rememberCodex() ||
+        opts.teams.assistant.matches(host, sessionId) ||
+        opts.teams.snapshot().members.some((m) => m.session?.hostId === host && m.session.sessionId === sessionId)
+      )
+        return
+      if (!model) {
+        const { current } = await opts.deps.agentOptions(conn, sessionId)
+        if (current.effort !== effort || !current.model) return
+        model = current.model
+      }
+      await opts.deps.rememberCodexPicks(conn, sessionId, model, effort)
+    })
+    .catch(() =>
+      send({
+        v: 1,
+        type: 'error',
+        code: 'settings_write_failed',
+        message: '현재 대화에 적용했지만 다음 Codex 채팅을 위한 선택을 기기에 저장하지 못했습니다.',
+      }),
+    )
+    .finally(() => {
+      if (opts.pickWrites.get(host) === write) opts.pickWrites.delete(host)
+    })
+  opts.pickWrites.set(host, write)
+}
+async function startTerminal(
+  opts: AgentWsOptions,
+  viewer: Viewer,
+  target: AgentTarget,
+  a: Extract<AgentMessage, { type: 'agent.startTerminal' }>,
+) {
+  const { conn, capabilities } = target
+  const { send } = viewer
+
+  if (!capabilities.includes('agent.launch.v2') || !capabilities.includes('agent.launch.surface.v1'))
+    throw new Error('이 기기는 에이전트 실행 위치를 지정할 수 없습니다. 채팅을 선택하거나 Orca를 업데이트하세요.')
+  if (!(await opts.deps.listAgents(conn)).includes(a.agent))
+    throw new Error('이 기기에서 사용할 수 없는 에이전트입니다.')
+  const { handle, warning } = await opts.deps.startTerminalAgent(conn, a.worktreeId, a.agent)
+  send({
+    v: 1,
+    type: 'agent.terminalOpened',
+    reqId: a.reqId,
+    hostId: a.hostId,
+    terminalId: handle,
+    ...(warning ? { warning } : {}),
+  })
+  return
+}
+async function resumeTerminal(
+  opts: AgentWsOptions,
+  viewer: Viewer,
+  target: AgentTarget,
+  a: Extract<AgentMessage, { type: 'agent.forkTerminal' | 'agent.terminal' }>,
+) {
+  const { conn } = target
+  const { send } = viewer
+
+  const summary = opts.watcher.find(a.hostId, a.sessionId)
+  if (!summary?.worktreeId) throw new Error(`agent.terminal: 세션의 워크트리를 모른다: ${a.sessionId}`)
+  const provider = await opts.deps.agentProviderSession(conn, a.sessionId)
+  if (!provider) throw new Error('agent.terminal: orca가 이 세션의 provider 세션 id를 주지 않았다')
+  const command = resumeCommand(summary.agent, provider.id, a.type === 'agent.forkTerminal')
+  if (!command) throw new Error(`agent.terminal: ${summary.agent}는 터미널로 이어 갈 수 없다`)
+  const { handle } = await opts.deps.createTerminal(conn, summary.worktreeId, summary.agent, command)
+  send({ v: 1, type: 'agent.terminalOpened', reqId: a.reqId, hostId: a.hostId, terminalId: handle })
+  return
 }
 
 /** 사용자가 @로 부른 팀과 팀원의 정보를 글에 붙인다. */
@@ -50,7 +137,18 @@ async function startAgent(
   opts: AgentWsOptions,
   viewer: Viewer,
   target: AgentTarget,
-  a: Extract<AgentMessage, { type: 'agent.assistant' | 'agent.create' | 'agent.launchTerminal' | 'agent.terminal' }>,
+  a: Extract<
+    AgentMessage,
+    {
+      type:
+        | 'agent.assistant'
+        | 'agent.create'
+        | 'agent.launchTerminal'
+        | 'agent.startTerminal'
+        | 'agent.forkTerminal'
+        | 'agent.terminal'
+    }
+  >,
 ) {
   const { send } = viewer
   const { conn, capabilities } = target
@@ -86,6 +184,7 @@ async function startAgent(
       const { sessionId, fence } = await startSession(opts.deps, target, first, opts.files.take(a.files))
       send({ v: 1, type: 'agent.created', reqId: a.reqId, hostId: a.hostId, sessionId })
       opts.agents.setFence(a.hostId, sessionId, fence)
+      if (!member && a.agent === 'codex') rememberChoice(opts, viewer, target, sessionId, a.model, a.effort)
       if (member) opts.teams.bindSession(member.id, { hostId: a.hostId, worktreeId: a.worktreeId, sessionId })
       return
     }
@@ -96,17 +195,11 @@ async function startAgent(
       send({ v: 1, type: 'agent.terminalLaunched', reqId: a.reqId, hostId: a.hostId, ...result })
       return
     }
-    case 'agent.terminal': {
-      const summary = opts.watcher.find(a.hostId, a.sessionId)
-      if (!summary?.worktreeId) throw new Error(`agent.terminal: 세션의 워크트리를 모른다: ${a.sessionId}`)
-      const provider = await opts.deps.agentProviderSession(conn, a.sessionId)
-      if (!provider) throw new Error('agent.terminal: orca가 이 세션의 provider 세션 id를 주지 않았다')
-      const command = resumeCommand(summary.agent, provider.id)
-      if (!command) throw new Error(`agent.terminal: ${summary.agent}는 터미널로 이어 갈 수 없다`)
-      const { handle } = await opts.deps.createTerminal(conn, summary.worktreeId, summary.agent, command)
-      send({ v: 1, type: 'agent.terminalOpened', reqId: a.reqId, hostId: a.hostId, terminalId: handle })
-      return
-    }
+    case 'agent.startTerminal':
+      return startTerminal(opts, viewer, target, a)
+    case 'agent.forkTerminal':
+    case 'agent.terminal':
+      return resumeTerminal(opts, viewer, target, a)
   }
 }
 
@@ -188,6 +281,15 @@ async function configureAgent(
     }
     case 'agent.setOption':
       await opts.deps.setAgentOption(conn, a.sessionId, opts.agents.state(a.hostId, a.sessionId).fence, a.key, a.value)
+      if (a.key !== 'permissionMode' && opts.watcher.find(a.hostId, a.sessionId)?.agent === 'codex')
+        rememberChoice(
+          opts,
+          viewer,
+          target,
+          a.sessionId,
+          a.key === 'model' ? a.value : undefined,
+          a.key === 'effort' ? a.value : undefined,
+        )
       if (a.reqId) send({ v: 1, type: 'agent.done', reqId: a.reqId })
       return
   }
@@ -201,6 +303,8 @@ export async function handleAgent(opts: AgentWsOptions, viewer: Viewer, m: Clien
     case 'agent.assistant':
     case 'agent.create':
     case 'agent.launchTerminal':
+    case 'agent.startTerminal':
+    case 'agent.forkTerminal':
     case 'agent.terminal':
       return startAgent(opts, viewer, target, a)
     case 'agent.toolOutput':
@@ -239,7 +343,7 @@ async function controlAgent(
   const { conn, capabilities } = target
   switch (a.type) {
     case 'agent.attach':
-      await opts.agents.attach(viewer, a.hostId, a.sessionId)
+      await opts.agents.attach(viewer, a.hostId, a.sessionId, a.promptSuggestions)
       return
     case 'agent.detach':
       opts.agents.detach(viewer, a.hostId, a.sessionId)
@@ -302,8 +406,13 @@ async function controlAgent(
 }
 
 /** provider 세션 id로 CLI 이어가기 명령을 만든다(orca의 터미널로 보기와 같은 방식). */
-export function resumeCommand(agent: string, providerId: string): string | undefined {
-  if (!/^[A-Za-z0-9._:-]{1,200}$/.test(providerId)) return undefined
+export function resumeCommand(agent: string, providerId: string, fork = false): string | undefined {
+  if (!/^[A-Za-z0-9._:][A-Za-z0-9._:-]{0,199}$/.test(providerId)) return undefined
+  if (fork) {
+    if (agent === 'codex') return `codex fork ${providerId}`
+    if (agent === 'claude' || agent === 'grok') return `${agent} --resume ${providerId} --fork-session`
+    return undefined
+  }
   if (agent === 'claude') return `claude --resume ${providerId}`
   if (agent === 'codex') return `codex resume ${providerId}`
   return undefined

@@ -1,3 +1,4 @@
+import { terminalPalettes, type PitterSettings, type TerminalColors } from '@pitter/protocol'
 import type { ITheme } from '@xterm/xterm'
 
 // Orca의 기본 ANSI 팔레트를 사용한다. 원본 커밋과 라이선스는 NOTICE.md에 있다.
@@ -53,6 +54,28 @@ const themes = {
   },
 }
 
-export function xtermTheme(light: boolean): ITheme {
+export function xtermTheme(el: boolean | Element): ITheme {
+  const light = typeof el === 'boolean' ? el : el.ownerDocument.documentElement.classList.contains('light')
   return { ...themes[light ? 'Builtin Tango Light' : 'Ghostty Default Style Dark'], overviewRulerBorder: '#00000000' }
+}
+
+export function terminalPalette(s: PitterSettings, lightSlot: boolean) {
+  const name = lightSlot ? s.terminalThemeLight : s.terminalThemeDark
+  const id = lightSlot ? s.terminalCustomLight : s.terminalCustomDark
+  const custom = s.terminalCustomThemes.find((c) => c.id === id)
+  const base: TerminalColors = custom?.terminal ?? (name === 'default' ? {} : terminalPalettes[name])
+  const colors = { ...base, ...(lightSlot ? s.terminalColorOverridesLight : s.terminalColorOverrides) }
+  return { colors, backgroundOpacity: s.terminalBackgroundOpacity, cursorOpacity: s.terminalCursorOpacity }
+}
+
+export function renderTheme(el: Element, palette: ReturnType<typeof terminalPalette>): ITheme {
+  const { colors, cursorOpacity, backgroundOpacity } = palette
+  const theme: ITheme = { ...xtermTheme(el), ...colors }
+  if (cursorOpacity < 100 && theme.cursor && /^#[0-9a-f]{6}$/i.test(theme.cursor))
+    theme.cursor += Math.round((cursorOpacity * 255) / 100)
+      .toString(16)
+      .padStart(2, '0')
+  // 바깥 여백과 본문에 배경색을 두 번 칠하지 않는다.
+  if (backgroundOpacity < 100 && theme.background) theme.background = theme.background.slice(0, 7) + '00'
+  return theme
 }

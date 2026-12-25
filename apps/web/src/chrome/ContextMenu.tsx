@@ -4,6 +4,7 @@ import type { MenuItem } from './tab-menu.js'
 
 /** 문맥 메뉴. */
 export function ContextMenu(p: {
+  heading?: string
   x: number
   y: number
   items: MenuItem[]
@@ -80,6 +81,23 @@ export function ContextMenu(p: {
         boxShadow: '0 12px 32px rgba(0,0,0,.5)',
       }}
     >
+      {p.heading && (
+        <div
+          dir="ltr"
+          title={p.heading}
+          style={{
+            padding: 8,
+            maxWidth: 240,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+            fontSize: 12,
+            color: 'var(--muted)',
+          }}
+        >
+          {p.heading}
+        </div>
+      )}
       {p.items.map((item) => (
         <Fragment key={item.label}>
           {item.line && <div role="separator" style={{ height: 1, margin: '5px 4px', background: 'var(--line)' }} />}

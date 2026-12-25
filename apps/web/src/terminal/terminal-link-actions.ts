@@ -14,6 +14,7 @@ type Options = {
   worktreeId: string | undefined
   cwd: () => string | undefined
   behavior: () => PitterSettings['terminalLinkClickBehavior']
+  follow?: () => ((event: MouseEvent, url: string, source: 'terminal') => void) | undefined
   show: (action: TerminalLinkAction | undefined) => void
   unavailable: () => void
   /** 마우스가 웹 링크에 올라가고 떠난 것. */
@@ -110,6 +111,11 @@ export function registerTerminalLinks(term: Terminal, options: Options) {
           if (!found) return options.unavailable()
           store.openFile({ hostId, worktreeId }, path, undefined, line, column)
         })
+    }
+    const follow = options.follow?.()
+    if (typeof target === 'string' && mode === 'open' && follow) {
+      show(undefined)
+      return follow(event, target, 'terminal')
     }
     if (mode === 'open') open()
     else pending = { ...linkAction(target, anchor, event), open }

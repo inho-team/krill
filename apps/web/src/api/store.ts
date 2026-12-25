@@ -1,3 +1,5 @@
+import { trackPromptIdle, type TimedAgent } from './prompt-cache.js'
+import type { PitterSettings } from '@pitter/protocol'
 import { transferPane, type TabDrop } from '../terminal/pane-transfer.js'
 import { TerminalDelivery } from '../terminal/terminal-delivery.js'
 import { sameTerminal, type TerminalCommand } from '../terminal/terminal-history.js'
@@ -18,10 +20,10 @@ import {
   type TerminalConversation,
   type TerminalBinding,
   type AgentHistoryCursor,
-  type PromptSuggestion,
   type AgentItem,
   type EmulatorDeviceSummary,
   type AgentModel,
+  type PromptSuggestion,
   type AgentQueue,
   type AnswerOutcome,
   type ApiError,
@@ -203,6 +205,7 @@ export type FileTab = {
   hostId: string
   worktreeId: string
   path: string
+  preview?: true
   diff?: DiffSource
   /** 이 줄을 보인다. 같은 줄을 다시 골라도 옮겨 가게 고를 때마다 새로 만든다. */
   at?: { line: number; column?: number }
@@ -252,7 +255,7 @@ export type AgentSink = { update(view: AgentView): void; ended(reason: string): 
 export type { AnswerOutcome }
 /** 대기 중인 메시지를 다룬 결과. gone: 이미 전달됐거나 없다. changed: 그 사이 다른 곳에서 고쳤다. */
 export type QueueOutcome = 'done' | 'unknown' | 'gone' | 'changed' | 'failed'
-export type AgentSession = { dispose(): void }
+export type AgentSession = { setSuggestions(enabled: boolean): void; dispose(): void }
 export type AgentOptions = {
   models: AgentModel[]
   current: { model?: string; effort?: string; permissionMode?: string }
@@ -287,6 +290,7 @@ export type PitterState = {
   hosts: HostSummary[]
   trees: Record<string, TreeRepo[]>
   tabs: Tab[]
+  browserBeside?: { source: string; browser: string } | undefined
   activeTabId?: string
   selectedWorktree?: WorktreeRef | undefined
   notices: Notice[]
@@ -300,7 +304,7 @@ export type PitterState = {
   computerAsks: ComputerAsk[]
   computerUses: ComputerUse[]
   /** 기기마다 orca 에이전트 세션 목록(agents.changed). 앱 조작 카드가 있는 채팅은 나를 기다리는 상태다. */
-  agents: Record<string, AgentSummary[]>
+  agents: Record<string, TimedAgent[]>
   /** 기기마다 쓸 수 있는 에이전트 id. */
   agentsAvailable: Record<string, string[]>
   /** 폰 크기로 맞춘 터미널(paneKey → 상태). 데스크톱 크기로 돌아오면 지운다. */
@@ -396,6 +400,9 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   const set = (patch: Partial<PitterState>) => {
     const before = state
     state = { ...state, ...patch }
+    const pair = state.browserBeside
+    if (pair && (!state.tabs.some((t) => t.id === pair.source) || !state.tabs.some((t) => t.id === pair.browser)))
+      state = { ...state, browserBeside: undefined }
     if (layout && (patch.trees || patch.agents || patch.hosts || patch.assistant))
       state = { ...state, ...layout.restore(state) }
     if (before.tabs !== state.tabs) state = { ...state, tabs: marks.settle(before.tabs, state) }
@@ -595,10 +602,10 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     set({ browserPages: byId, browserSpaces: spaces, tabs, activeTabId })
   }
 
-  /** 서버가 준 그대로의 에이전트 목록. */
-  const sessionsOf = new Map<string, AgentSummary[]>()
+  /** 앱 조작 요청을 표시하기 전 상태와 Claude의 마지막 작업 완료 시각. */
+  const sessionsOf = new Map<string, TimedAgent[]>()
   /** 앱 조작 카드가 있는 채팅을 나를 기다리는 상태로 바꾼다. 바뀐 것이 없으면 앞의 목록을 그대로 쓴다. */
-  const marked = (hostId: string, asks: ComputerAsk[]): AgentSummary[] => {
+  const marked = (hostId: string, asks: ComputerAsk[]): TimedAgent[] => {
     const list = sessionsOf.get(hostId) ?? []
     const asking = new Set(asks.flatMap((a) => (a.session.hostId === hostId ? [a.session.sessionId] : [])))
     if (!list.some((s) => asking.has(s.sessionId) && s.status !== 'attention')) return list
@@ -696,7 +703,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
               ...m.sessions.filter((s) => s.terminalId),
             ]
           : m.sessions
-        sessionsOf.set(m.hostId, sessions)
+        sessionsOf.set(m.hostId, trackPromptIdle(sessionsOf.get(m.hostId) ?? [], sessions, Date.now()))
         const agents = { ...state.agents, [m.hostId]: marked(m.hostId, state.computerAsks) }
         const titled = syncAgentTitles(state.tabs, m.hostId, sessions)
         set({
@@ -778,11 +785,51 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   }
   const patchTab = (tabId: string, patch: Partial<AgentTab>) =>
     set({ tabs: state.tabs.map((t) => (t.id === tabId && t.kind === 'agent' ? { ...t, ...patch } : t)) })
+  const permanent = (tab: FileTab): FileTab => {
+    const { preview: _, ...kept } = tab
+    return kept
+  }
+  const keepFile = (id: string) => {
+    if (state.tabs.some((t) => t.id === id && t.kind === 'file' && t.preview))
+      set({ tabs: state.tabs.map((t) => (t.id === id && t.kind === 'file' ? permanent(t) : t)) })
+  }
   const openTab = (tab: Tab) => {
     layout?.focusChanged()
     set({ tabs: [...state.tabs, tab], activeTabId: tab.id })
   }
 
+  /** 파일(또는 그 diff)을 가운데 탭으로 연다. 같은 파일·같은 보기 탭이 있으면 그 탭을 앞으로. */
+  const openFile = (
+    ref: WorktreeRef,
+    path: string,
+    diff?: DiffSource,
+    line?: number,
+    preview = false,
+    column?: number,
+  ): string => {
+    const at = line === undefined ? {} : { at: { line, ...(column ? { column } : {}) } }
+    const same = state.tabs.find(
+      (t): t is FileTab => isFileOf(ref)(t) && t.path === path && diffKey(t.diff) === diffKey(diff),
+    )
+    if (same) {
+      const now = { ...(preview ? same : permanent(same)), ...(diff ? { diff } : {}), ...at }
+      set({ tabs: state.tabs.map((t) => (t.id === same.id ? now : t)), activeTabId: same.id })
+      return same.id
+    }
+    const id = newId('file')
+    const tab: FileTab = { id, kind: 'file', ...ref, path, ...(diff ? { diff } : {}), ...at }
+    if (preview && !diff) {
+      tab.preview = true
+      const previous = state.tabs.find((t) => isFileOf(ref)(t) && t.preview && !state.drafts[t.id])
+      if (previous) {
+        layout?.focusChanged()
+        set({ tabs: state.tabs.map((t) => (t === previous ? tab : t)), activeTabId: id })
+        return id
+      }
+    }
+    openTab(tab)
+    return id
+  }
   const readOptions = async (tab: Pick<AgentTab, 'hostId' | 'agent' | 'sessionId' | 'worktreeId'>) => {
     const reqId = newId('req')
     if (state.disconnected) throw new Error('서버에 다시 연결하고 있습니다.')
@@ -925,7 +972,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       const tabs = state.tabs.filter((item) => item !== tab)
       const index = tabs.findIndex((item) => item.id === target)
       if (index < 0) return
-      tabs.splice(index + Number(after), 0, tab)
+      tabs.splice(index + Number(after), 0, tab.kind === 'file' && tab.preview ? permanent(tab) : tab)
       set({ tabs })
     },
     activate: (tabId: string) => {
@@ -1027,8 +1074,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     },
     quickCommands: async (
       hostId: string,
-      add?: import('@pitter/protocol').QuickCommand,
-      change?: import('@pitter/protocol').QuickChange,
+      add?: import('@pitter/protocol').TerminalQuickCommand,
+      change?: import('@pitter/protocol').TerminalQuickChange,
     ) => {
       if (state.disconnected) throw new Error('연결이 끊어졌습니다.')
       const reqId = newId('req')
@@ -1326,13 +1373,23 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       set({ tabs, drafts, ...(activeTabId ? { activeTabId } : { activeTabId: undefined }) })
     },
     ...tabTools,
-    ...createDrafts({ client, get: () => state, set, closeTab: (id) => api.closeTab(id) }),
+    keepFile,
+    ...createDrafts({ client, keepFile, get: () => state, set, closeTab: (id) => api.closeTab(id) }),
     /** 새 브라우저 탭을 열고 그 탭으로 간다. 실패 이유는 화면이 알맞은 언어로 알린다. */
-    openBrowser: async (url = 'about:blank') => {
+    collapseBrowser: () => set({ browserBeside: undefined }),
+    openBrowser: async (url = 'about:blank', options?: { background: boolean; split: boolean }) => {
+      const source = state.tabs.find((t) => t.id === state.activeTabId)
+
       const page = await client.browser.open(url)
       // 바뀐 목록이 먼저 왔으면 탭이 이미 있다.
       if (!state.browserPages[page.id]) syncBrowser([...Object.values(state.browserPages), page])
-      set({ activeTabId: browserTabId(page.id) })
+      const browser = browserTabId(page.id)
+      if (options && source && state.activeTabId !== source.id) return
+      const beside = options?.split && source && ['terminal', 'file', 'agent'].includes(source.kind)
+      set({
+        ...(beside ? { browserBeside: { source: source.id, browser } } : {}),
+        ...(!options?.background || !source ? { activeTabId: browser } : {}),
+      })
     },
     /** 에이전트의 브라우저 공간을 탭으로 연다. 이미 열었으면 그 탭으로 간다. */
     openSpace: (spaceId: string) => {
@@ -1342,21 +1399,9 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       if (state.tabs.some((t) => t.id === id)) return set({ activeTabId: id })
       openTab({ id, kind: 'space', spaceId, title: space.name })
     },
-    /** 파일(또는 그 diff)을 가운데 탭으로 연다. 같은 파일·같은 보기 탭이 있으면 그 탭을 앞으로. */
-    openFile: (ref: WorktreeRef, path: string, diff?: DiffSource, line?: number, column?: number): string => {
-      const at = line === undefined ? {} : { at: { line, ...(column ? { column } : {}) } }
-      const same = state.tabs.find(
-        (t): t is FileTab => isFileOf(ref)(t) && t.path === path && diffKey(t.diff) === diffKey(diff),
-      )
-      if (same) {
-        const now = { ...same, ...(diff ? { diff } : {}), ...at }
-        set({ tabs: state.tabs.map((t) => (t.id === same.id ? now : t)), activeTabId: same.id })
-        return same.id
-      }
-      const id = newId('file')
-      openTab({ id, kind: 'file', ...ref, path, ...(diff ? { diff } : {}), ...at })
-      return id
-    },
+    openFile: (ref: WorktreeRef, path: string, diff?: DiffSource, line?: number, column?: number) =>
+      openFile(ref, path, diff, line, false, column),
+    previewFile: (ref: WorktreeRef, path: string) => openFile(ref, path, undefined, undefined, true),
     /** 이름을 바꾼 파일(폴더면 그 아래까지)의 탭이 새 경로를 따라가게 한다. 비교 탭은 Git의 경로라 그대로 둔다. */
     moveFiles: (ref: WorktreeRef, from: string, to: string) =>
       set({
@@ -1458,6 +1503,25 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         ...assistantLook(state),
       })
       return true
+    },
+    launchAgent: async (
+      ref: WorktreeRef,
+      agent: string,
+      preferences: Pick<PitterSettings, 'agentDefaultSurface' | 'nativeChatProviders'>,
+    ): Promise<void> => {
+      const chat = preferences.nativeChatProviders[agent] ?? preferences.agentDefaultSurface === 'chat'
+      if (chat) {
+        api.startAgent(ref, agent)
+        return
+      }
+      const reqId = newId('req')
+      const opened = request(reqId)
+      client.send({ v: 1, type: 'agent.startTerminal', reqId, hostId: ref.hostId, worktreeId: ref.worktreeId, agent })
+      const m = await opened
+      if (m.type !== 'agent.terminalOpened') throw new Error('에이전트 실행 결과를 확인하지 못했습니다.')
+      api.attachTerminal(m.hostId, m.terminalId, agent)
+      if (m.warning) notify(new Error(m.warning))
+      void refreshTree(m.hostId)
     },
     /** 고른 워크트리에 새 에이전트 탭을 연다. 세션은 첫 보내기 때 만든다. */
     startAgent: (ref: WorktreeRef, agent: string, quote?: string) => {
@@ -1683,7 +1747,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
      * 에이전트 칸을 세션 구독에 붙인다. 항목은 itemId마다 큰 revision만 남긴다.
      * 서버 WebSocket이 다시 열리거나 기기가 다시 붙으면, 구독이 끝나면(정상 끝 제외) 다시 붙는다.
      */
-    connectAgent: (hostId: string, sessionId: string, sink: AgentSink): AgentSession => {
+    connectAgent: (hostId: string, sessionId: string, sink: AgentSink, suggestions = false): AgentSession => {
       const key = paneKey({ hostId, terminalId: sessionId })
       const ref = { hostId, sessionId }
       let items = new Map<string, AgentItem>()
@@ -1756,8 +1820,8 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
               }
             : {}),
           working,
+          ...(promptSuggestion && suggestions && !working && !queue?.messages.length ? { promptSuggestion } : {}),
           ...(working && startedAt ? { startedAt } : {}),
-          ...(!working && promptSuggestion && !queue?.messages.length ? { promptSuggestion } : {}),
           ...(contextPercent !== undefined ? { contextPercent } : {}),
           ...(queue ? { queue } : {}),
         })
@@ -1772,7 +1836,13 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         attaching = newId('req')
         clearTimeout(retryTimer)
         retryTimer = undefined
-        client.send({ v: 1, type: 'agent.attach', reqId: attaching, ...ref })
+        client.send({
+          v: 1,
+          type: 'agent.attach',
+          reqId: attaching,
+          ...ref,
+          ...(suggestions ? { promptSuggestions: true } : {}),
+        })
       }
       const offReconnect = client.onReconnect(attach)
       const applyItems = (m: Extract<ServerMessage, { type: 'agent.items' }>) => {
@@ -1834,6 +1904,12 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         }
       })
       const session: AgentSession = {
+        setSuggestions(enabled) {
+          if (disposed || enabled === suggestions) return
+          suggestions = enabled
+          promptSuggestion = undefined
+          attach()
+        },
         dispose: () => {
           if (disposed) return
           disposed = true
@@ -2031,12 +2107,34 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         },
       )
     },
-    setAgentOption: (tabId: string, key: 'model' | 'effort', value: string) => {
+    setAgentOption: async (tabId: string, key: 'model' | 'effort', value: string): Promise<boolean> => {
       const tab = agentTab(tabId)
-      if (!tab) return
-      if (tab.sessionId)
-        client.send({ v: 1, type: 'agent.setOption', hostId: tab.hostId, sessionId: tab.sessionId, key, value })
-      patchTab(tabId, { [key]: value })
+      if (!tab || tab.pendingText !== undefined) return false
+      if (tab.sessionId) {
+        if (state.disconnected) {
+          notify(new Error('서버에 다시 연결하고 있습니다.'))
+          return false
+        }
+        const reqId = newId('req')
+        const done = request(reqId)
+        client.send({ v: 1, type: 'agent.setOption', reqId, hostId: tab.hostId, sessionId: tab.sessionId, key, value })
+        try {
+          await done
+        } catch (e) {
+          notify(e)
+          return false
+        }
+      }
+      if (key === 'model' && tab.model !== value) {
+        set({
+          tabs: state.tabs.map((t) => {
+            if (t.id !== tabId || t.kind !== 'agent') return t
+            const { effort: _, ...rest } = t
+            return { ...rest, model: value }
+          }),
+        })
+      } else patchTab(tabId, { [key]: value })
+      return true
     },
     /** orca 세션을 닫고 탭도 닫는다. */
     closeAgentSession: (tabId: string) => {
@@ -2084,13 +2182,19 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       }
     },
     /** 같은 대화를 CLI로 이어 가는 터미널 탭을 연다. */
-    openAgentTerminal: (tabId: string) => {
+    openAgentTerminal: (tabId: string, fork = false) => {
       const tab = agentTab(tabId)
       if (!tab?.sessionId) return
       const reqId = newId('req')
       const opened = request(reqId)
-      client.send({ v: 1, type: 'agent.terminal', reqId, hostId: tab.hostId, sessionId: tab.sessionId })
-      opened
+      client.send({
+        v: 1,
+        type: fork ? 'agent.forkTerminal' : 'agent.terminal',
+        reqId,
+        hostId: tab.hostId,
+        sessionId: tab.sessionId,
+      })
+      return opened
         .then((m) => {
           if (m.type !== 'agent.terminalOpened') return
           api.attachTerminal(m.hostId, m.terminalId, tab.agent)

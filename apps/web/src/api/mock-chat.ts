@@ -226,6 +226,34 @@ export function mockImage(index: number): AgentImage {
 }
 
 export function mockChat(kind: string | null): MockChat | undefined {
+  if (kind === 'suggestions')
+    return {
+      working: false,
+      items: [user, { id: 'suggest-demo', revision: 1, kind: 'assistant', text: '테스트 28개 중 1개가 실패했습니다.' }],
+    }
+  if (kind === 'activity')
+    return {
+      working: false,
+      items: [
+        user,
+        {
+          kind: 'diff',
+          id: 'diff',
+          revision: 1,
+          label: 'src/index.ts',
+          text: '@@ -1 +1 @@\n-before\n+after',
+          activity: { edits: [{ path: 'src/index.ts', added: 1, removed: 1 }] },
+        },
+        {
+          kind: 'tool',
+          id: 'create',
+          revision: 1,
+          tool: { name: 'Bash', input: 'gh pr create', state: 'completed' },
+          activity: { opened: [{ url: 'https://github.com/example/krill/pull/42', number: 42, provider: 'github' }] },
+        },
+        { kind: 'assistant', id: 'answer', revision: 1, text: '변경 사항을 올렸습니다.' },
+      ],
+    }
   if (kind === 'terminal-stop' || kind === 'terminal-stop-unknown' || kind === 'terminal-request')
     return {
       working: true,

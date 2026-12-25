@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { sendAdmin } from '../src/admin/unlock.js'
 import { ApiFailure } from '../src/api/client.js'
 import { createPitterStore } from '../src/api/store.js'
@@ -210,4 +210,27 @@ test('Cloudflare가 연결되는 사이 잠기면, 풀고 상태를 다시 볼 �
   await flush()
   expect(screen.getByText('Tunnel connected')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Unlock to check again' })).toBeNull()
+})
+
+test('두 연결 주소 중 선택한 경로를 요청하고 등록 기기가 추가되면 QR을 숨긴다', async () => {
+  const fake = fakeClient()
+  fake.remote.status = { ...fake.remote.status, enabled: true, url: 'https://mac.ts.net' }
+  fake.remote.cloudflare = { enabled: true, state: 'ok', tokenSet: true, url: 'https://phone.example.com' }
+  const issue = vi.spyOn(fake.client.remote, 'code')
+  render(
+    <I18nProvider lang="en">
+      <RemoteDialog client={fake.client} local onClose={() => {}} />
+    </I18nProvider>,
+  )
+  await flush()
+  fireEvent.change(screen.getByLabelText('QR code address'), { target: { value: 'cloudflare' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Add phone' }))
+  await flush()
+  expect(issue).toHaveBeenCalledWith('cloudflare')
+  expect(screen.getByText('ABCD2345')).toBeTruthy()
+  fake.remote.devices = [...fake.remote.devices, { id: 'd2', name: 'Pixel', createdAt: Date.now() }]
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh paired devices' }))
+  await flush()
+  expect(screen.getByText('Pixel')).toBeTruthy()
+  expect(screen.queryByText('ABCD2345')).toBeNull()
 })

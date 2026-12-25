@@ -1,3 +1,4 @@
+import { ChangeGroups } from './ChangeList.js'
 import type { GitAction, GitActionResult, GitChange } from '@pitter/protocol'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import type { PitterClient } from '../api/client.js'
@@ -9,6 +10,7 @@ import { useKept } from './kept.js'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { BranchIcon } from '../theme/icons.js'
 import { BranchMenu } from './BranchMenu.js'
+import { CommitDraftControl } from './CommitDraftControl.js'
 import { CommitGraph } from './CommitGraph.js'
 import { useGit, type GitView } from './useGit.js'
 
@@ -233,6 +235,8 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, conf
           client={client}
           worktree={worktree}
           head={status.head}
+          upstream={status.hasUpstream ? status.upstreamName : undefined}
+          upstreamOid={status.upstreamOid}
           branches={branches ?? []}
           uncommitted={status.changes.length}
           touch={touch}
@@ -276,38 +280,30 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, conf
       )}
       {!compare && status.changes.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column' }}>
-          {(['staged', 'unstaged'] as const).map((area) => {
-            const group = status.changes.filter((c) => (area === 'staged' ? c.area === 'staged' : c.area !== 'staged'))
-            if (!group.length) return null
-            return (
-              <section key={area} data-area={area}>
-                <h4 style={{ fontSize: 11, color: 'var(--muted)', margin: '6px 0' }}>
-                  {t(area === 'staged' ? 'panel.staged' : 'panel.unstaged')} · {group.length}
-                </h4>
-                {group.map((c) => {
-                  const on = c.area === 'staged'
-                  return (
-                    <ChangeRow
-                      key={`${c.area}:${c.path}`}
-                      change={c}
-                      touch={touch}
-                      lead={
-                        <input
-                          type="checkbox"
-                          aria-label={c.path}
-                          checked={on}
-                          disabled={busy || !!c.conflict}
-                          onChange={() => void run({ op: on ? 'unstage' : 'stage', paths: [c.path] })}
-                        />
-                      }
-                      onOpen={() => onOpenDiff(c.path, { staged: on })}
-                      onDiscard={c.conflict ? undefined : () => setDiscarding({ first: c })}
+          <ChangeGroups changes={status.changes} touch={touch}>
+            {(c, tree) => {
+              const on = c.area === 'staged'
+              return (
+                <ChangeRow
+                  key={`${c.area}:${c.path}`}
+                  tree={tree}
+                  change={c}
+                  touch={touch}
+                  lead={
+                    <input
+                      type="checkbox"
+                      aria-label={c.path}
+                      checked={on}
+                      disabled={busy || !!c.conflict}
+                      onChange={() => void run({ op: on ? 'unstage' : 'stage', paths: [c.path] })}
                     />
-                  )
-                })}
-              </section>
-            )
-          })}
+                  }
+                  onOpen={() => onOpenDiff(c.path, { staged: on })}
+                  onDiscard={c.conflict ? undefined : () => setDiscarding({ first: c })}
+                />
+              )
+            }}
+          </ChangeGroups>
         </div>
       )}
       {discarding && (
@@ -321,9 +317,19 @@ function GitPanelBody({ client, worktree, notify, onOpenDiff, view, review, conf
           onClose={() => setDiscarding(undefined)}
         />
       )}
-      <label htmlFor={COMMIT_FIELD} style={{ fontSize: 11, color: 'var(--muted)' }}>
-        {t('git.commitMessage')}
-      </label>
+      <CommitDraftControl
+        key={JSON.stringify([status.head, status.branch, staged])}
+        field={COMMIT_FIELD}
+        git={client.git}
+        worktree={worktree}
+        disabled={busy || conflicts || !staged.length || !!status.incomplete}
+        hasText={!!(message || description)}
+        touch={!!touch}
+        apply={(title, body) => {
+          setMessage(title)
+          setDescription(body)
+        }}
+      />
       <input
         id={COMMIT_FIELD}
         value={message}

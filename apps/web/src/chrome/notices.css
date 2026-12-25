@@ -23,6 +23,10 @@
   --notice-line: var(--amberline);
   --notice-mark: var(--hash);
 }
+.notice[data-tone='success'] {
+  --notice-line: var(--green);
+  --notice-mark: var(--green);
+}
 .notice[data-tone='info'] {
   --notice-line: var(--line3);
   --notice-mark: var(--blue);

@@ -252,6 +252,60 @@ test('그 폴더의 데몬 터미널을 먼저 닫고 지운다', async () => {
   expect(order).toEqual(['krill:s1', 'rm', 'notes:wt-2'])
 })
 
+test('새 워크트리에서 프로젝트 기준과 Git 기본 브랜치를 구별한다', async () => {
+  const { get } = await rig({
+    listRepos: async () => [{ id: 'repo-1', path: '/p', name: 'krill', hidden: false, worktreeBaseRef: 'release' }],
+  })
+  expect(await (await get('/refs?repo=repo-1&query=')).json()).toMatchObject({
+    projectRef: 'release',
+    defaultRef: 'main',
+  })
+})
+
+test('준비 명령의 확인 값이 달라지면 만들기 전에 중단하고 이미 만든 내역 확인은 유지한다', async () => {
+  const { post, called } = await rig()
+  const setup = { decision: 'run', approvedSetupHash: 'b'.repeat(64), revision: 'a'.repeat(64) }
+  for (const bad of [
+    { ...setup, revision: 'c'.repeat(64) },
+    { ...setup, approvedSetupHash: 'd'.repeat(64) },
+    { ...setup, command: 'echo extra' },
+  ]) {
+    expect((await post('', fresh({ setup: bad }))).status).toBe(400)
+  }
+  expect(called('createWorktree')).toHaveLength(0)
+  for (const body of [
+    fresh({ setup }),
+    fresh({ setup: 'skip' }),
+    fresh({ setup: { ...setup, revision: 'd'.repeat(64) }, replay: true }),
+  ]) {
+    expect((await post('', body)).status).toBe(201)
+  }
+  expect(called('createWorktree')).toHaveLength(3)
+})
+
+test('고정 요청은 목록에 있는 워크트리의 고정 여부만 바꾸고 목록을 갱신한다', async () => {
+  const { post, called, server, id } = await rig()
+  const s = await screen(server.url)
+  for (const body of [
+    { worktree: 'wt-1', pinned: 'yes' },
+    { worktree: 'wt-1', pinned: true, displayName: 'rename' },
+  ])
+    expect((await post('/pin', body)).status).toBe(400)
+  expect((await post('/pin', { worktree: 'gone', pinned: true })).status).toBe(404)
+  expect(called('pinWorktree')).toEqual([])
+  for (const pinned of [true, false]) {
+    expect(await (await post('/pin', { worktree: 'wt-1', pinned })).json()).toEqual({ pinned })
+    await vi.waitFor(() =>
+      expect(s.ofType('tree.changed').filter((m) => m.hostId === id).length).toBeGreaterThanOrEqual(pinned ? 1 : 2),
+    )
+  }
+  expect(called('pinWorktree')).toEqual([
+    ['wt-1', true],
+    ['wt-1', false],
+  ])
+  s.ws.close()
+})
+
 const merged = { deleteBranch: true, merged: true }
 const server = (port: number, pid: number, worktreeId = 'wt-2') => ({
   id: `p${port}`,

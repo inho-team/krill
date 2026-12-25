@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { quickPromptFits, type SavedQuickCommand, type QuickCommand } from '@pitter/protocol'
+import { quickPromptFits, type SavedQuickCommand, type TerminalQuickCommand } from '@pitter/protocol'
 import { X } from 'lucide-react'
 import { usePitter, type Pane, type PitterStore } from '../api/store.js'
 import { engineOf } from '../agent/EngineMark.js'
@@ -114,7 +114,7 @@ export function QuickDialog({
     try {
       if (scope && pane && quickContext(store, pane).repo?.id !== scope) throw new Error()
       const base = { label: label.trim(), ...(scope ? { repoId: scope } : {}) }
-      const next: QuickCommand = ai
+      const next: TerminalQuickCommand = ai
         ? { ...base, kind: 'agent', agent, text: prompt.trim() }
         : { ...base, kind: 'shell', text: shell.trim(), enter }
       const items = initial

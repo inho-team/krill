@@ -1,3 +1,4 @@
+import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { usePaneDrag } from './use-pane-drag.js'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { shownPane, type Pane, type TerminalTab, type PitterStore } from '../api/store.js'
@@ -63,6 +64,8 @@ function SplitButton({ split }: { split: (direction: Direction) => void }) {
 }
 
 export function SplitView({ tab, onResize, onTabDrop, onSelect, onSplit, onZoom, onSwitch, renderPane }: Props) {
+  const { settings, light } = usePitterSettings()
+  const thickness = settings.terminalDividerThicknessPx
   const root = useRef<HTMLDivElement>(null)
   const cancel = useRef<() => void>(undefined)
   useEffect(() => () => cancel.current?.(), [tab.panes])
@@ -188,13 +191,15 @@ export function SplitView({ tab, onResize, onTabDrop, onSelect, onSplit, onZoom,
               style={{
                 position: 'absolute',
                 zIndex: 4,
-                background: 'var(--terminal-divider)',
+                background:
+                  (light ? settings.terminalDividerColorLight : settings.terminalDividerColorDark) ??
+                  'var(--terminal-divider)',
                 touchAction: 'none',
                 cursor: side ? 'col-resize' : 'row-resize',
-                left: side ? `calc(${pct(x + w * d.node.ratio)} - 1px)` : pct(x),
-                top: side ? pct(y) : `calc(${pct(y + h * d.node.ratio)} - 1px)`,
-                width: side ? 3 : pct(w),
-                height: side ? pct(h) : 3,
+                left: side ? `calc(${pct(x + w * d.node.ratio)} - ${thickness / 2}px)` : pct(x),
+                top: side ? pct(y) : `calc(${pct(y + h * d.node.ratio)} - ${thickness / 2}px)`,
+                width: side ? thickness : pct(w),
+                height: side ? pct(h) : thickness,
               }}
             >
               <div className="split-grip" />

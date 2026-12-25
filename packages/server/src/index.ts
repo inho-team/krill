@@ -238,13 +238,14 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   daemons.on('sessions', (id) => watcher.refresh(id))
   hosts.on('hosts', (list) => watcher.sync(list))
   const agents = new AgentRelay({
-    promptSuggestions: () => readSettings(store).promptSuggestions,
     deps,
     connection: (id) => hosts.connection(id),
     capabilities: (id) => hosts.capabilities(id),
     clientId: PITTER_CLIENT_ID,
     log,
   })
+  const suggestions = (enabled: boolean) => agents.setPromptSuggestions(enabled)
+  suggestions(readSettings(store).nativeChatPromptSuggestions)
   const asks = new AskWatcher({ watcher, relay: agents, log })
   const chatImage: ReadImage = async (hostId, sessionId, itemId, index) => {
     const path = agents.imagePath(hostId, sessionId, itemId, index)
@@ -402,6 +403,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   })
   let port = 0
   const browser = new BrowserService({
+    memoryPolicy: () => readSettings(store),
     store,
     ...(opts.browser ? { host: opts.browser } : {}),
     pitterPorts: () =>
@@ -509,6 +511,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     workflows,
     runner,
     chatImage,
+    suggestions,
     video,
     scenes,
     ...(knowledge ? { knowledge } : {}),
@@ -516,7 +519,10 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   const remote = new RemoteAccess(store)
   const lock = new AdminLock(store, remote)
   remote.on('revoked', (id: string) => push.dropDevice(id))
+  const pickWrites = new Map<string, Promise<void>>()
   const wsDeps = {
+    pickWrites,
+    rememberCodex: () => readSettings(store).rememberCodexChatPicks,
     hosts,
     files,
     relay,
@@ -570,6 +576,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     workflows,
     runner,
     chatImage,
+    suggestions,
     devices,
     push,
     browser: { service: browser, agents: browserAgents },

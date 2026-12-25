@@ -77,6 +77,20 @@ export type AgentImage = { ok: true; mimeType: string; data: string } | { ok: fa
 
 export type PromptSuggestion = { id: string; text: string }
 export type AgentItem = {
+  turnId?: string
+  activity?: {
+    edits?: {
+      path: string
+      oldPath?: string
+      added: number
+      removed: number
+      deleted?: true
+      partial?: true
+      callId?: string
+      owner?: string
+    }[]
+    opened?: { url: string; number: number; provider: 'github' | 'gitlab' }[]
+  }
   observedAt?: number
   sequence?: number
   /** 이전 기록의 승인과 질문은 읽기만 한다. */
@@ -261,7 +275,13 @@ export const agentClientMessages = [
     .strict(),
   z.object({ v: z.literal(1), type: z.literal('agent.commands'), reqId: z.string(), ...S }).strict(),
   z.object({ v: z.literal(1), type: z.literal('agent.older'), reqId: z.string(), ...S, cursor: HistoryCursor }),
-  z.object({ v: z.literal(1), type: z.literal('agent.attach'), reqId: z.string(), ...S }),
+  z.object({
+    v: z.literal(1),
+    type: z.literal('agent.attach'),
+    promptSuggestions: z.literal(true).optional(),
+    reqId: z.string(),
+    ...S,
+  }),
   z.object({ v: z.literal(1), type: z.literal('agent.detach'), ...S }),
   /** reqId가 있으면 보낸 뒤 agent.done으로 답한다. */
   z
@@ -324,6 +344,17 @@ export const agentClientMessages = [
   z.object({ v: z.literal(1), type: z.literal('agent.close'), ...S }),
   /** 답을 기다리는 질문과 승인을 채팅에 붙지 않고 받는다. 바뀔 때마다 asks.changed가 온다. */
   z.object({ v: z.literal(1), type: z.literal('asks.watch'), on: z.boolean() }).strict(),
+  z.object({ v: z.literal(1), type: z.literal('agent.forkTerminal'), reqId: z.string(), ...S }).strict(),
+  z
+    .object({
+      v: z.literal(1),
+      type: z.literal('agent.startTerminal'),
+      reqId: z.string(),
+      hostId: z.string(),
+      worktreeId: z.string().min(1),
+      agent: AgentId,
+    })
+    .strict(),
   z
     .object({
       v: z.literal(1),
@@ -423,4 +454,4 @@ export type AgentServerMessage =
       permissionModes: PermissionMode[]
     }
   | { v: 1; type: 'agent.done'; reqId: string }
-  | { v: 1; type: 'agent.terminalOpened'; reqId: string; hostId: string; terminalId: string }
+  | { v: 1; type: 'agent.terminalOpened'; reqId: string; hostId: string; terminalId: string; warning?: string }

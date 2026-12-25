@@ -1,6 +1,25 @@
+import { mockHistory } from './mock-history.js'
+import { mockMcp } from './mock-mcp.js'
+import type { VisibilityFields } from '@pitter/protocol'
+import { isLaunchAction } from '@pitter/protocol'
 import { applyChannelAction, DEFAULT_ASSISTANT, emptyChannels } from '@pitter/protocol'
 import { mockSchedule, mockCalendar } from './mock-schedule.js'
 import type {
+  SshDetail,
+  ToolData,
+  ToolPage,
+  ToolChange,
+  QuickLibrary,
+  CleanupRules,
+  LaunchState,
+  LaunchModelMenu,
+  LaunchDetails,
+  LaunchPermission,
+  ActionMenu,
+  ProjectIntegrations,
+  HookState,
+  ProjectActionState,
+  ProjectPreferences,
   AdminLockStatus,
   AgentItem,
   AgentSummary,
@@ -31,6 +50,9 @@ import {
   unrunnable,
   workflowTemplate,
   type HostUsage,
+  type TerminalShellInfo,
+  type ShellChoice,
+  type HostPreferenceState,
   type PitterSettings,
   type Member,
   type Team,
@@ -412,11 +434,382 @@ const MOCK_VAPID = 'B' + 'A'.repeat(86)
 const MOCK_PIN = '123456'
 
 export function createMockClient(device = false, chat?: MockChat): PitterClient {
+  const sshDetails = new Map<string, Map<string, SshDetail>>()
+  const catalogs = new Map<string, Record<ToolPage, ToolData>>()
+  const reviews = new Map<
+    string,
+    { token: string; name: string; catalog: boolean; ref?: string | undefined; dev?: boolean }
+  >()
+  const devPaths = new Map<string, string>()
+  function catalog(id: string) {
+    if (!catalogs.has(id))
+      catalogs.set(id, {
+        taskRepos: {
+          page: 'taskRepos',
+          state: 'ready',
+          all: true,
+          selected: ['demo', 'docs', 'web'],
+          missing: 0,
+          revision: 'a'.repeat(64),
+          items: [
+            {
+              id: 'demo',
+              name: 'Demo',
+              sources: [
+                { id: 'demo', name: 'Demo', remote: false },
+                { id: 'remote', name: 'Demo', remote: true },
+              ],
+            },
+            { id: 'docs', name: 'Docs', sources: [{ id: 'docs', name: 'Docs', remote: false }] },
+            { id: 'web', name: 'Web', sources: [{ id: 'web', name: 'Web', remote: false }] },
+          ],
+        },
+        taskTeams: {
+          page: 'taskTeams',
+          state: id === 'mini' ? 'disconnected' : 'ready',
+          all: true,
+          selected: ['product', 'design'],
+          missing: 0,
+          revision: 'b'.repeat(64),
+          items: [
+            { id: 'product', name: 'Studio · Product · PRD', sources: [] },
+            { id: 'design', name: 'Studio · Design · DES', sources: [] },
+          ],
+        },
+        providers: {
+          page: 'providers',
+          items: ['Studio', 'Review'].map((name, n) => ({
+            id: 'acct' + n,
+            provider: 'codex' as const,
+            name,
+            version: '1',
+            active: n === 0,
+            paused: false,
+            canPause: true,
+            up: n > 0,
+            down: n === 0,
+          })),
+        },
+        permissions: {
+          page: 'permissions',
+          items: [
+            { id: 'accessibility', name: 'accessibility', state: 'ready' },
+            { id: 'screenshots', name: 'screenshots', state: 'missing' },
+          ],
+        },
+        emulator: {
+          page: 'emulator',
+          items: [
+            { id: 'ios', name: 'simctl', state: 'ready' },
+            { id: 'serve', name: 'serve-sim', state: 'ready' },
+            { id: 'android', name: 'Android SDK', state: id === 'mac' ? 'ready' : 'missing' },
+          ],
+        },
+        integrations: {
+          page: 'integrations',
+          items: [
+            {
+              id: 'linear',
+              name: 'Linear',
+              state: 'configured',
+              choices: [
+                { id: 'a', name: 'Studio' },
+                { id: 'b', name: 'Demo' },
+              ],
+              selected: 'a',
+            },
+            { id: 'jira', name: 'Jira', state: 'unconfigured', choices: [], selected: null },
+            { id: 'bitbucket', name: 'Bitbucket', state: 'unconfigured', choices: [], selected: null },
+          ],
+        },
+        links: { page: 'links', items: [{ name: 'Review bot', id: 'bot', createdAt: '2026-11-10T03:00:00Z' }] },
+        plugins: {
+          page: 'plugins',
+          enabled: true,
+          catalogs: [
+            {
+              id: 'official',
+              name: 'Orca',
+              url: 'https://github.com/example/catalog.git',
+              ref: 'main',
+              official: true,
+              stale: false,
+            },
+          ],
+          items: [
+            {
+              id: 'demo.markdown',
+              name: 'Markdown',
+              publisher: 'Demo',
+              version: '1.0',
+              status: 'running',
+              locked: false,
+              reviewable: false,
+              rights: ['workspace.read'],
+              source: 'git',
+              execution: 'trusted-worker',
+              updatable: true,
+              removable: true,
+              restartable: true,
+            },
+          ],
+        },
+        profiles: { page: 'profiles', items: [{ id: 'default', name: 'Default', scope: 'default', managed: false }] },
+        mcp: {
+          page: 'mcp',
+          allowed: ['codex', 'claude'],
+          items: [
+            {
+              id: 'demo-docs',
+              name: 'Documentation',
+              scope: {
+                later: true,
+                projects: [
+                  { id: 'demo', name: 'Demo', enabled: true },
+                  { id: 'folder:docs', name: 'Design', enabled: false },
+                ],
+              },
+              transport: 'command',
+              agentsOff: ['claude'],
+              sharedProcess: false,
+              locked: false,
+            },
+          ],
+        },
+        ssh: { page: 'ssh', items: [{ id: 'host', name: 'Development', connected: false, generation: 1 }] },
+        automations: {
+          page: 'automations',
+          items: [
+            {
+              id: 'job',
+              timing: {
+                name: 'Review',
+                timezone: 'Asia/Seoul',
+                rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+                missedRunGraceMinutes: 720,
+              },
+              name: 'Review',
+              enabled: true,
+              nextRunAt: Date.now() + 3600000,
+              updatedAt: 1,
+              timezone: 'Asia/Seoul',
+              agentId: 'codex',
+              locked: false,
+            },
+          ],
+        },
+        account: {
+          page: 'account',
+          items: [
+            { id: 'a', name: 'Demo' },
+            { id: 'b', name: 'Test' },
+          ],
+          current: 'a',
+          state: 'signed-in',
+          storage: 'os-keychain',
+        },
+      })
+    return catalogs.get(id)!
+  }
+  const libraries = new Map<string, QuickLibrary>()
+  function quick(id: string): QuickLibrary {
+    return (
+      libraries.get(id) ?? {
+        items: [],
+        agents: [
+          { id: 'codex', name: 'Codex' },
+          { id: 'claude', name: 'Claude' },
+        ],
+      }
+    )
+  }
+  const rulesByHost = new Map<string, CleanupRules>()
+  const legacyModes = new Map<string, import('@pitter/protocol').PermissionMode>()
+  const defaults = new Map<string, LaunchPermission>()
+  const detailsByAgent = new Map<string, LaunchDetails>()
+  let version = 0
+  function details(id: string, agent: string): LaunchDetails {
+    const old = detailsByAgent.get(id + '/' + agent)
+    return {
+      agent,
+      revision: version.toString(16).padStart(64, '0'),
+      permissions: {
+        base: defaults.get(id) ?? 'ask',
+        override: old?.permissions?.override ?? 'default',
+        supported:
+          agent === 'claude'
+            ? ['own', 'ask', 'accept-edits', 'auto', 'full-access']
+            : ['own', 'ask', 'auto', 'full-access'],
+      },
+      command: old?.command ?? false,
+      arguments: old?.arguments ?? false,
+      variables: old?.variables ?? [],
+    }
+  }
+  const discovered = new Set<string>()
+  function mockMenu(agent: string, model: string | null, device = false): LaunchModelMenu {
+    const ids =
+      agent === 'claude'
+        ? ['opus', 'sonnet', 'haiku']
+        : agent === 'gemini'
+          ? ['gemini-3.8-flash']
+          : ['gpt-5.6-sol', 'gpt-5.6-luna']
+    if (device) ids.unshift('device-model')
+    const options: LaunchModelMenu['options'] = []
+    if (agent !== 'gemini' && model !== 'haiku')
+      options.push({
+        key: 'effort',
+        route: null,
+        current: null,
+        choices: ['low', 'medium', 'high', ...(model === 'gpt-5.6-sol' ? ['ultra'] : [])].map((value) => ({
+          value,
+          label: value,
+        })),
+      })
+    if (model === 'opus')
+      options.push({
+        key: 'fastMode',
+        route: null,
+        current: null,
+        choices: [
+          { value: 'true', label: 'On' },
+          { value: 'false', label: 'Off' },
+        ],
+      })
+    return { source: device ? 'device' : 'builtin', models: ids.map((id) => ({ id, label: id })), options }
+  }
+  const launches = new Map<string, LaunchState>()
+  function launch(id: string): LaunchState {
+    return (
+      launches.get(id) ?? {
+        defaultAgent: null,
+        canChoose: true,
+        agents: ['Codex', 'Claude', 'Gemini'].map((name) => ({
+          menu: mockMenu(name.toLowerCase(), null),
+          name,
+          id: name.toLowerCase(),
+          enabled: true,
+          model: null,
+          effort: null,
+        })),
+      }
+    )
+  }
+  const mockMenus = (): ActionMenu[] =>
+    ['codex', 'claude'].map((agent) => ({
+      agent,
+      dynamic: true,
+      current: null,
+      models: [
+        {
+          id: agent === 'codex' ? 'demo-model' : 'sonnet',
+          label: agent === 'codex' ? 'Demo' : 'Sonnet',
+          levels: [
+            { id: 'medium', label: 'Medium' },
+            { id: 'high', label: 'High' },
+          ],
+          effort: null,
+        },
+      ],
+    }))
+  const probe = (menu: ActionMenu): ActionMenu =>
+    menu.agent === 'claude'
+      ? { ...menu, origin: 'spec' }
+      : {
+          ...menu,
+          origin: 'probe',
+          models: [
+            {
+              id: 'device-model',
+              label: 'Device model',
+              preferred: true,
+              levels: [
+                { id: 'medium', label: 'Medium' },
+                { id: 'high', label: 'High' },
+              ],
+              effort: null,
+            },
+            ...menu.models.filter((m) => m.id !== 'device-model'),
+          ],
+        }
+  const bindings = new Map<string, ProjectIntegrations>()
+  function projectIntegrations(host: string, id: string): ProjectIntegrations {
+    const key = JSON.stringify([host, id])
+    const value = bindings.get(key) ?? {
+      ghAccount: null,
+      defaultJiraProject: null,
+      upstream: { owner: 'acme', repo: 'demo' },
+      issueSource: { owner: 'acme', repo: 'demo' },
+      accounts: {
+        capability: 'supported' as const,
+        items: [
+          { host: 'github.com', user: 'sample-dev', source: 'keyring' as const, active: true },
+          { host: 'github.com', user: 'sample-bot', source: 'env' as const, active: false },
+        ],
+      },
+      jira: {
+        connected: true,
+        items: ['Design', 'Engineering'].map((siteName, i) => ({
+          siteName,
+          siteId: 'site-' + i,
+          id: '42',
+          name: 'Demo',
+          key: 'DEMO',
+        })),
+      },
+    }
+    bindings.set(key, value)
+    return value
+  }
+  const rules = new Map<string, VisibilityFields>()
+  function visibility(h: string, id?: string) {
+    const empty = { sources: [], custom: {}, builtIn: {} }
+    return {
+      revision: 'a'.repeat(64),
+      fields: rules.get(JSON.stringify([h, id])) ?? empty,
+      defaults: id ? (rules.get(JSON.stringify([h, undefined])) ?? empty) : empty,
+    }
+  }
+  const hooks = new Map<string, HookState>()
+  const actions = new Map<string, ProjectActionState>()
+  const projectMap = new Map<string, ProjectPreferences>()
+  function sampleProject(host: string): ProjectPreferences {
+    return (
+      projectMap.get(host) ?? {
+        id: 'demo',
+        groupId: 'apps',
+        groupName: 'Studio / Apps',
+        order: 2,
+        formatterAvailable: true,
+        git: true,
+        cleanup: null,
+        values: {
+          dictationTerms: [],
+          worktreeBaseRef: '',
+          worktreeBasePath: '',
+          symlinkPaths: [],
+          sourceControlAiEnabled: null,
+          draft: null,
+          useTemplate: null,
+          generateDetailsOnOpen: null,
+          openAfterCreate: null,
+          displayName: 'Demo',
+          badgeColor: '#737373',
+          setupAgentStartupPolicy: 'start-immediately',
+          issueSourcePreference: 'auto',
+          forkSyncMode: 'ask',
+          externalWorktreeVisibility: null,
+          agentWorktreeVisibility: null,
+        },
+      }
+    )
+  }
   let waitingPane: string | undefined
   const launched = new Map<string, string>()
   const started = new Map<string, { text: string; model?: string; effort?: string }>()
-  const quick = new Map<string, import('@pitter/protocol').SavedQuickCommand[]>()
+  const quickByHost = new Map<string, import('@pitter/protocol').SavedQuickCommand[]>()
   const listeners = new Set<(m: ServerMessage) => void>()
+  let pageCounter = 0
   let n = 10
   const watches = new Map<string, ReturnType<typeof setTimeout>>()
   const terminalOptions = new Map<string, { model: string; effort: string }>()
@@ -425,8 +818,90 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
   const stopped = new Set<string>()
   const terminalChats = new Map<string, AgentItem[]>()
   let queue = chat?.queue
+  const shells = new Map<string, ShellChoice>()
+  function shellInfo(id: string): TerminalShellInfo {
+    return id === 'win'
+      ? {
+          provider: 'daemon',
+          windows: true,
+          supportsWslDistro: true,
+          ...(shells.get(id) ?? { shell: null }),
+          choices: ['powershell.exe', 'pwsh.exe', 'cmd.exe', 'git-bash', 'wsl.exe'],
+        }
+      : id === 'mac'
+        ? {
+            provider: 'daemon',
+            windows: false,
+            choices: [],
+            posixShells: ['/bin/zsh', '/bin/bash', '/opt/homebrew/bin/fish'],
+            ...(shells.get(id) ?? { shell: null }),
+          }
+        : { provider: 'orca', windows: false, shell: null, choices: [] }
+  }
+  const hostPrefs = new Map<string, HostPreferenceState>()
+  function preferences(id: string): HostPreferenceState {
+    const existing = hostPrefs.get(id)
+    if (existing) return existing
+    const values: HostPreferenceState['values'] = {
+      autoName: id === 'mac',
+      agentSurface: 'chat',
+      inheritShell: true,
+      shellNames: [],
+      showCiResults: true,
+      agentStatus: true,
+      subagentNavigation: true,
+      idleMinutes: 30,
+      autoContinue: true,
+      backgroundCompaction: false,
+      botFollowUps: 'queue',
+      nestedWorkspaces: true,
+      compactCards: false,
+      cardDetails: true,
+      refreshBase: false,
+      reviewBots: [],
+      refreshReviews: 'default',
+      defaultTasks: 'github',
+      visibleProviders: ['github', 'gitlab', 'linear', 'jira'],
+      darkPalette: 'Ghostty Default Style Dark',
+      lightPalette: 'Builtin Tango Light',
+      separateLightTheme: true,
+      externalTrees: 'hide',
+      resumeChats: true,
+      deleteChats: false,
+      deleteTranscripts: false,
+      googleSignIn: 'auto',
+      minimaxGroup: '',
+      minimaxModels: 'general',
+      minimaxRegion: 'overseas',
+      zcodeSite: 'zai',
+      taskView: 'issues',
+      notifications: true,
+      workComplete: true,
+      needsInput: true,
+      terminalBell: false,
+      branchPrefix: 'none',
+      workspaceDir: '',
+      customPrefix: '',
+      switchAccounts: false,
+      shareHistory: false,
+      workerDepth: 4,
+    }
+    const state = {
+      values,
+      writable: Object.keys(values).filter((k) => k !== 'workerDepth') as HostPreferenceState['writable'],
+    }
+    hostPrefs.set(id, state)
+    return state
+  }
   let settings: PitterSettings = DEFAULT_SETTINGS
   let teams = mockTeams()
+  if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('soloChat'))
+    teams.members = teams.members.map((m) => {
+      if (m.id !== 'm1') return m
+      const copy = { ...m }
+      delete copy.session
+      return copy
+    })
   let channels = emptyChannels()
   applyChannelAction(
     channels,
@@ -469,7 +944,9 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     restoreMinutes: 5,
   }
   let cloudflare: CloudflareStatus = { enabled: false, tokenSet: false, state: 'off' }
-  let devices: DeviceSummary[] = [{ id: 'd1', name: 'iPhone', createdAt: 1, lastSeenAt: 1 }]
+  let devices: DeviceSummary[] = [
+    { id: 'd1', name: 'iPhone', createdAt: Date.now() - 86400000, lastSeenAt: Date.now() - 60000 },
+  ]
   const emit = (m: ServerMessage) => setTimeout(() => listeners.forEach((l) => l(m)), 0)
   const scenes = mockScenes(emit)
   let pushOn = false
@@ -484,13 +961,35 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       if (device && !gate.token()) throw new ApiFailure({ code: 'locked', message: '잠겼다.' })
       return run()
     })
-  const files = createMockGit(!!chat?.cwd)
+  const files = createMockGit(
+    typeof location !== 'undefined' && new URLSearchParams(location.search).has('legacyDiff'),
+    !!chat?.cwd,
+  )
+  // 시험용 TOML 포맷터. 입력한 명령은 실행하지 않는다.
+  files.files.format = async (host, { path, content }) => {
+    const config = sampleProject(host).values.editorFormatter
+    if (config?.command !== 'taplo format -' || !config.include.includes(path)) return { kind: 'skipped' }
+    return { kind: 'formatted', text: content.replace(/^(\w+)\s*=\s*/gm, '$1 = ') }
+  }
   return {
     ...files,
     review: createMockReview(files.git),
     devices: createMockDevices(),
     screen: createMockScreen(),
     visual: async (_h, _s, file) => mockVisual(file),
+    linkPreview: async (host, url) => {
+      window.dispatchEvent(new CustomEvent('pitter-mock-preview', { detail: { host, url } }))
+      return url === 'https://example.com/report'
+        ? {
+            url,
+            title: '지역별 결과 보고서',
+            description: '지역별 지표와 지난주 대비 변화를 확인합니다.',
+            siteName: 'Example',
+            imageDataUrl: null,
+            faviconDataUrl: null,
+          }
+        : null
+    },
     terminalImage: async (_host, key, index) => (key.startsWith('mock-image-') ? mockImage(index) : { ok: false }),
     chatImage: async (_h, _s, _item, index) => mockImage(index),
     holdFile: async (file) => {
@@ -502,14 +1001,605 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     terminalRunning: async () => ({ state: 'running', program: 'node' }),
     renameTerminal: async () => undefined,
     speech: createMockSpeech(),
-    worktrees: createMockWorktrees(trees, emit, admin),
+    worktrees: createMockWorktrees(
+      trees,
+      emit,
+      admin,
+      (host, repo) => (repo === 'krill' ? sampleProject(host).values.worktreeBaseRef || undefined : undefined),
+      (h, r) => (r === 'krill' ? hooks.get(JSON.stringify([h, 'demo']))?.fields.setupRunPolicy : undefined),
+    ),
     settings: {
+      terminalShell: async (id) => shellInfo(id),
+      setTerminalShell: async (id, shell) => {
+        shells.set(id, shell)
+        return shellInfo(id)
+      },
+      host: async (id) => preferences(id),
+      history: mockHistory(),
+      tools: async (id, page) => structuredClone(catalog(id)[page]),
+      changeTool: async (id, e) => {
+        const all = catalog(id)
+        if (e.kind === 'mcpManage') {
+          if (all.mcp.page !== 'mcp') throw new Error('page')
+          return structuredClone(mockMcp(all.mcp, e.action))
+        }
+        if (sshEdit(e)) {
+          const changeSsh = (): ToolData => {
+            const page = all.ssh
+            if (page.page !== 'ssh') throw new Error('page')
+            if (!sshDetails.has(id))
+              sshDetails.set(
+                id,
+                new Map([
+                  [
+                    'host',
+                    {
+                      id: 'host',
+                      generation: 1,
+                      revision: '1'.repeat(64),
+                      imported: true,
+                      hasProxy: true,
+                      target: {
+                        label: 'Development',
+                        host: 'dev.example.test',
+                        username: 'dev',
+                        port: 22,
+                        identityFile: '~/.ssh/id_ed25519',
+                        allowRemoteCliControl: true,
+                      },
+                    },
+                  ],
+                ]),
+              )
+            const details = sshDetails.get(id)!
+            const key = e.kind === 'sshAdd' ? crypto.randomUUID() : e.id
+            const item = page.items.find((i) => i.id === key)
+            const detail = details.get(key)
+            if (e.kind === 'sshState')
+              return structuredClone({
+                ...page,
+                diagnostics: {
+                  id: key,
+                  status: item?.connected ? ('connected' as const) : ('disconnected' as const),
+                  platform: 'linux' as const,
+                  attempt: 0,
+                  folderDownload: true,
+                },
+              })
+            if (e.kind === 'sshInspect' && detail) return structuredClone({ ...page, detail })
+            const updateTarget = (): ToolData => {
+              if (e.kind === 'connect' && item) item.connected = true
+              if ((e.kind === 'sshRemove' || e.kind === 'sshUpdate') && detail?.revision !== e.revision)
+                throw new Error('stale')
+              if (e.kind === 'sshRemove') {
+                page.items = page.items.filter((i) => i.id !== key)
+                details.delete(key)
+              }
+              if (e.kind === 'sshAdd' || e.kind === 'sshUpdate') {
+                const { proxyCommand, ...target } = e.target
+                details.set(key, {
+                  id: key,
+                  target,
+                  revision: crypto.randomUUID().replaceAll('-', '').repeat(2),
+                  imported: false,
+                  generation: 1,
+                  hasProxy: !!proxyCommand || (e.kind === 'sshUpdate' && !e.clearProxy && !!detail?.hasProxy),
+                })
+                if (item) item.name = target.label
+                else page.items.push({ id: key, name: target.label, generation: 1, connected: false })
+              }
+              return structuredClone(page)
+            }
+            return updateTarget()
+          }
+          return changeSsh()
+        }
+        if (scheduleEdit(e)) {
+          const changeSchedule = (): ToolData => {
+            const page = all.automations
+            if (page.page !== 'automations') throw new Error('page')
+            if (e.kind === 'scheduleNew')
+              return structuredClone({
+                ...page,
+                options: {
+                  truncated: false,
+                  projects: [{ id: 'demo', name: 'Demo', folder: false, workspaces: [{ id: 'main', name: 'main' }] }],
+                  agents: [
+                    { id: 'codex', name: 'Codex' },
+                    { id: 'claude', name: 'Claude' },
+                  ],
+                },
+              })
+            if (e.kind === 'scheduleCreate') {
+              const { name, timezone, agentId, enabled, rrule, missedRunGraceMinutes } = e.draft
+              page.items.push({
+                name,
+                timezone,
+                agentId,
+                enabled,
+                id: e.creationKey,
+                updatedAt: Date.now(),
+                nextRunAt: null,
+                locked: false,
+                timing: { name, timezone, rrule, missedRunGraceMinutes },
+              })
+            } else {
+              const item = page.items.find((i) => i.id === e.id)
+              if (!item || item.updatedAt !== e.updatedAt) throw new Error('stale')
+              if (e.kind === 'scheduleRuns')
+                return structuredClone({
+                  ...page,
+                  history: {
+                    id: e.id,
+                    runs: [
+                      {
+                        id: 'run1',
+                        automationId: e.id,
+                        scheduledFor: Date.now() - 3600000,
+                        status: 'completed' as const,
+                        trigger: 'scheduled' as const,
+                        workspaceDisplayName: 'Review',
+                      },
+                    ],
+                  },
+                })
+              if (e.kind === 'schedule') item.enabled = e.enabled
+              if (e.kind === 'scheduleUpdate')
+                Object.assign(item, { timing: e.timing, name: e.timing.name, timezone: e.timing.timezone })
+              if (e.kind === 'scheduleDelete') page.items = page.items.filter((i) => i.id !== e.id)
+              item.updatedAt++
+            }
+            return structuredClone(page)
+          }
+          return changeSchedule()
+        }
+        if (pluginEdit(e)) {
+          const changePlugin = (): ToolData => {
+            const p = all.plugins
+            if (p.page !== 'plugins') throw new Error('page')
+            const pending = reviews.get(id)
+            reviews.delete(id)
+            if (e.kind === 'pluginDev') {
+              const develop = (): ToolData => {
+                const name = 'demo.development'
+                const item = p.items.find((i) => i.id === name)
+                if (e.action === 'unload') {
+                  if (devPaths.get(id) !== e.path) throw new Error('folder')
+                  devPaths.delete(id)
+                  p.items = p.items.filter((i) => i !== item)
+                } else {
+                  devPaths.set(id, e.path)
+                  if (item) item.changes = (item.changes ?? 0) + 1
+                  else
+                    p.items.push({
+                      id: name,
+                      name,
+                      publisher: 'Demo',
+                      version: '1',
+                      status: 'disabled',
+                      locked: true,
+                      reviewable: false,
+                      rights: ['workspace.read'],
+                      removable: false,
+                      updatable: false,
+                      restartable: false,
+                      development: true,
+                      unloadable: true,
+                      changes: 0,
+                    })
+                  const token = crypto.randomUUID()
+                  reviews.set(id, { token, name, catalog: false, dev: true })
+                  return structuredClone({
+                    ...p,
+                    review: {
+                      token,
+                      title: name,
+                      why: 'trusted-worker',
+                      details: [e.path, 'workspace.read'],
+                      stale: false,
+                      development: true,
+                    },
+                  })
+                }
+                return structuredClone(p)
+              }
+              return develop()
+            }
+            if (e.kind === 'pluginSystem') p.enabled = e.enabled
+            if (e.kind === 'pluginInstall' || e.kind === 'pluginCatalogAdd') {
+              const reviewInstall = (): ToolData => {
+                if (e.kind === 'pluginCatalogAdd') {
+                  const existing = p.catalogs.find((c) => c.url === e.input && c.ref === (e.ref ?? 'main'))
+                  if (existing) {
+                    existing.stale = false
+                    existing.fetchedAt = Date.now()
+                    return structuredClone(p)
+                  }
+                }
+                const catalog = e.kind === 'pluginCatalogAdd'
+                const name =
+                  e.kind === 'pluginCatalogAdd'
+                    ? e.input
+                    : e.source.kind === 'catalog'
+                      ? e.source.pluginKey
+                      : e.source.kind === 'git'
+                        ? e.source.input
+                        : e.source.path
+                const token = crypto.randomUUID()
+                const ref = e.kind === 'pluginCatalogAdd' ? e.ref : undefined
+                reviews.set(id, { token, name, catalog, ref })
+                return structuredClone({
+                  ...p,
+                  review: {
+                    token,
+                    title: name,
+                    why: catalog ? 'Catalog' : 'trusted-worker',
+                    details: catalog ? ['Git · ' + (ref ?? 'main')] : ['workspace.read', 'commands · Preview'],
+                    stale: false,
+                  },
+                })
+              }
+              return reviewInstall()
+            }
+            if (e.kind === 'pluginApprove') {
+              if (!pending || pending.token !== e.token) throw new Error('token')
+              const name = pending.name
+              if (pending.dev) {
+                const item = p.items.find((i) => i.id === name)!
+                item.locked = false
+                item.status = 'running'
+                return structuredClone(p)
+              }
+              if (pending.catalog)
+                p.catalogs.push({
+                  id: name,
+                  name,
+                  url: name,
+                  ref: pending.ref ?? 'main',
+                  official: false,
+                  stale: false,
+                })
+              else
+                p.items.push({
+                  id: name,
+                  name,
+                  publisher: 'Demo',
+                  version: '1.0',
+                  status: 'running',
+                  locked: false,
+                  reviewable: false,
+                  rights: ['workspace.read'],
+                  removable: true,
+                  updatable: true,
+                  restartable: true,
+                })
+            }
+            const managePlugin = (): ToolData => {
+              if (e.kind === 'pluginCatalogRemove') p.catalogs = p.catalogs.filter((c) => c.id !== e.id)
+              if (e.kind === 'plugin' || e.kind === 'pluginAction') {
+                const item = p.items.find((i) => i.id === e.id)!
+                if (e.kind === 'plugin') item.status = e.enabled ? 'running' : 'disabled'
+                else if (e.action === 'unload' && item.unloadable) {
+                  devPaths.delete(id)
+                  p.items = p.items.filter((i) => i !== item)
+                } else if (e.action === 'remove') p.items = p.items.filter((i) => i !== item)
+                else if (e.action === 'update') {
+                  item.version = '2.0'
+                  return structuredClone({ ...p, result: 'updated' as const })
+                } else if (e.action === 'logs')
+                  return structuredClone({ ...p, logs: { name: item.name, lines: ['info · Running'] } })
+              }
+              return structuredClone(p)
+            }
+            return managePlugin()
+          }
+          return changePlugin()
+        }
+        if (e.kind === 'taskSelection') {
+          const scope = all[e.page]
+          if ((scope.page !== 'taskTeams' && scope.page !== 'taskRepos') || scope.revision !== e.revision)
+            throw new Error('stale')
+          scope.all = e.selection === null
+          scope.selected = e.selection ?? scope.items.map((i) => i.id)
+          scope.revision = crypto.randomUUID().replaceAll('-', '').repeat(2)
+          return structuredClone(scope)
+        }
+        const changeOther = (): ToolData => {
+          const a =
+            all[
+              (
+                {
+                  create: 'profiles',
+                  remove: 'profiles',
+
+                  organization: 'account',
+                  selectService: 'integrations',
+                  stopLink: 'links',
+                  agent: 'mcp',
+                  pauseProvider: 'providers',
+                  moveProvider: 'providers',
+                  workspace: 'mcp',
+                  shared: 'mcp',
+                } as const
+              )[e.kind]
+            ]
+          if (a.page === 'providers' && (e.kind === 'moveProvider' || e.kind === 'pauseProvider')) {
+            const index = a.items.findIndex((i) => i.id === e.id)
+            const item = a.items[index]!
+            if (e.kind === 'pauseProvider') item.paused = e.paused
+            else {
+              a.items.splice(index, 1)
+              a.items.splice(index + (e.direction === 'up' ? -1 : 1), 0, item)
+            }
+            a.items.forEach((i, n) => {
+              i.up = n > 0
+              i.down = n + 1 < a.items.length
+            })
+          }
+          const changeService = (): ToolData => {
+            if (a.page === 'profiles') {
+              if (e.kind === 'create')
+                a.items.push({ name: e.label, id: crypto.randomUUID(), scope: 'isolated', managed: false })
+              if (e.kind === 'remove') a.items = a.items.filter((p) => p.id !== e.id)
+            }
+
+            if (a.page === 'links' && e.kind === 'stopLink') a.items = a.items.filter((i) => i.id !== e.id)
+            if (a.page === 'integrations' && e.kind === 'selectService') a.items[0]!.selected = e.id
+            if (a.page === 'account' && e.kind === 'organization') a.current = e.id
+            if (a.page === 'mcp') {
+              const s = a.items.find((i) => 'id' in e && i.id === e.id)!
+              if (e.kind === 'workspace' && s.scope) {
+                if (e.target === null) s.scope.later = e.enabled
+                else for (const p of s.scope.projects) if (p.id === e.target) p.enabled = e.enabled
+              }
+              if (e.kind === 'shared') s.sharedProcess = e.enabled
+              if (e.kind === 'agent')
+                s.agentsOff = e.enabled ? s.agentsOff.filter((v) => v !== e.agent) : [...s.agentsOff, e.agent]
+            }
+            return structuredClone(a)
+          }
+          return changeService()
+        }
+        return changeOther()
+      },
+      quick: async (id) => quick(id),
+      changeQuick: async (id, { before, next }) => {
+        const current = quick(id)
+        const items = current.items.filter((item) => item.id !== before?.id)
+        if (next) items.push(next)
+        const lib = { ...current, items }
+        libraries.set(id, lib)
+        return lib
+      },
+      cleanupReport: async () => ({
+        running: false,
+        nextRunAt: Date.now() + 3600000,
+        runs: [
+          {
+            trigger: 'hourly',
+            startedAt: Date.now() - 60000,
+            finishedAt: Date.now() - 59000,
+            freedBytes: 4096,
+            error: false,
+            counts: { kept: 2, removed: 1, archived: 0, failed: 0 },
+            rows: [{ repoName: 'Demo', displayName: 'old-branch', outcome: 'removed' }],
+          },
+        ],
+      }),
+      cleanup: async (id) =>
+        rulesByHost.get(id) ?? {
+          botWorkspaces: { enabled: true },
+          merged: { enabled: false },
+          unchanged: { enabled: false, afterDays: 1 },
+          inactive: { enabled: false, afterDays: 30, action: 'delete' },
+          automationRuns: { enabled: false },
+          orchestrationWorkers: { enabled: false },
+          keepWhen: 'uncommitted',
+        },
+      previewCleanup: async (_id, { rules, project }) => ({
+        kept: 3,
+        remove:
+          project?.mode !== 'off' && rules.merged.enabled ? [{ project: 'Demo', workspace: 'merged-branch' }] : [],
+      }),
+      saveCleanup: async (id, { rules, project }) => {
+        if (project) {
+          projectMap.set(id, {
+            ...sampleProject(id),
+            cleanup:
+              project.mode === 'inherit' ? null : project.mode === 'off' ? { mode: 'off' } : { mode: 'custom', rules },
+          })
+          return rules
+        }
+        rulesByHost.set(id, rules)
+        return rules
+      },
+      chatPermissions: async (id) => {
+        if (id === 'mini') return { kind: 'legacy', mode: legacyModes.get(id) ?? 'ask' }
+        return {
+          kind: 'agents',
+          rows: launch(id).agents.map(({ id: agent, name }) => {
+            const { base, override, supported } = details(id, agent).permissions!
+            const mode = override === 'default' ? base : override
+            const fellBackFrom =
+              mode !== 'own' && (!supported.includes(mode) || (agent === 'gemini' && mode === 'auto')) ? mode : null
+            return { name, agent, choice: fellBackFrom ? 'ask' : mode, fellBackFrom }
+          }),
+        }
+      },
+      changeChatPermission: async (id, edit) => {
+        if (id !== 'mini' || !edit.confirmed || edit.before !== (legacyModes.get(id) ?? 'ask'))
+          throw new Error('changed')
+        legacyModes.set(id, edit.mode)
+        return { kind: 'legacy', mode: edit.mode }
+      },
+      launchDetails: async (id, agent) => details(id, agent),
+      changeLaunchDetails: async (id, e) => {
+        const next = details(id, e.agent)
+        if (e.kind === 'defaultPermission') defaults.set(id, e.choice)
+        if (e.kind === 'agentPermission') next.permissions!.override = e.choice
+        if (e.kind === 'command' || e.kind === 'arguments') next[e.kind] = !!e.value.trim()
+        if (e.kind === 'setVariable') next.variables = [...new Set([...next.variables!, e.name])].sort()
+        if (e.kind === 'removeVariable') next.variables = next.variables!.filter((n) => n !== e.name)
+        detailsByAgent.set(id + '/' + e.agent, next)
+        version++
+        return details(id, e.agent)
+      },
+      launch: async (id, agent, refresh) => {
+        const state = structuredClone(launch(id))
+        if (agent && refresh) {
+          const current = state.agents.find((a) => a.id === agent)!
+          discovered.add(id + '/' + agent)
+          current.menu = { ...mockMenu(agent, current.model, true), options: current.menu!.options }
+          launches.set(id, state)
+        }
+        return state
+      },
+      changeLaunch: async (id, edit) => {
+        const next = structuredClone(launch(id))
+        if (edit.kind === 'default') next.defaultAgent = edit.agent
+        else {
+          const target = next.agents.find((a) => a.id === edit.agent)!
+          if (edit.kind === 'model') {
+            target.model = edit.model
+            target.effort = null
+            target.menu = mockMenu(edit.agent, edit.model, discovered.has(id + '/' + edit.agent))
+          } else if (edit.kind === 'availability') target.enabled = edit.enabled
+          else {
+            const option = target.menu!.options.find((o) => o.key === (edit.kind === 'effort' ? 'effort' : edit.key))!
+            if (edit.kind === 'effort') target.effort = edit.effort
+            option.current = edit.kind === 'effort' ? edit.effort : edit.value
+          }
+        }
+        launches.set(id, next)
+        return { ...next }
+      },
+      gitDefaults: async (h, { action }) => ({
+        enabled: h === 'mac',
+        ...(action
+          ? {
+              fields:
+                action === 'fixChecks'
+                  ? {
+                      agentId: 'codex',
+                      commandInputTemplate: '{basePrompt}',
+                      surface: 'chat' as const,
+                      agentArgs: '--verbose',
+                    }
+                  : {},
+              permission: 'ask' as const,
+            }
+          : {}),
+      }),
+      actionCatalog: async (h, { id, action, agent }) =>
+        probe((actions.get(JSON.stringify([h, id, action]))?.menus ?? mockMenus()).find((m) => m.agent === agent)!),
+      visibility: async (h, id) => visibility(h, id),
+      changeVisibility: async (h, e) => {
+        rules.set(JSON.stringify([h, e.id]), e.fields)
+        return visibility(h, e.id)
+      },
+      projectHooks: async (h, id) =>
+        hooks.get(JSON.stringify([h, id])) ?? {
+          fields: { setupRunPolicy: 'run-by-default', commandSourcePolicy: 'auto', setup: '', archive: '' },
+          revision: 'a'.repeat(64),
+          sharedFile: true,
+        },
+      setupPreview: async () => ({
+        command: 'echo setup',
+        revision: 'a'.repeat(64),
+        approvedSetupHash: 'b'.repeat(64),
+      }),
+      integrations: async (h, q) => projectIntegrations(h, q.id),
+      changeBinding: async (h, q) => {
+        const state = { ...projectIntegrations(h, q.id), [q.key]: q.value }
+        bindings.set(JSON.stringify([h, q.id]), state)
+        return state
+      },
+      syncFork: async () => ({ status: 'synced', ahead: 0, behind: 3, branchName: 'main' }),
+      changeHooks: async (h, edit) => {
+        const state = { fields: edit.fields, revision: 'b'.repeat(64), sharedFile: true }
+        hooks.set(JSON.stringify([h, edit.id]), state)
+        return state
+      },
+      projectAction: async (h, { id, action }) =>
+        actions.get(JSON.stringify([h, id, action])) ?? {
+          fields: {},
+          ...(!isLaunchAction(action) ? { menus: mockMenus() } : {}),
+          revision: 'a'.repeat(64),
+          boundAgent: false,
+          boundArgs: false,
+        },
+      changeAction: async (h, { id, action, fields, model, verifyCatalog }) => {
+        const menus = (actions.get(JSON.stringify([h, id, action]))?.menus ?? mockMenus())
+          .map((m) => (verifyCatalog && m.agent === fields.agentId ? probe(m) : m))
+          .map((m) =>
+            !model || m.agent !== fields.agentId
+              ? m
+              : {
+                  ...m,
+                  current: model.id,
+                  models: m.models.map((v) =>
+                    v.id === model.id && model.effort !== undefined ? { ...v, effort: model.effort } : v,
+                  ),
+                },
+          )
+        const state = {
+          ...(!isLaunchAction(action) ? { menus } : {}),
+          fields,
+          revision: 'b'.repeat(64),
+          boundAgent: false,
+          boundArgs: false,
+        }
+        const catalog = menus.find((m) => m.origin === 'probe')
+        const saved = {
+          ...state,
+          ...(!isLaunchAction(action)
+            ? {
+                menus: menus.map((m) => {
+                  const entry = { ...m }
+                  delete entry.origin
+                  return entry
+                }),
+              }
+            : {}),
+        }
+        actions.set(JSON.stringify([h, id, action]), saved)
+        return { ...saved, ...(catalog ? { catalog } : {}) }
+      },
+      projects: async (id) => [sampleProject(id)],
+      changeProject: async (id, { updates }) => {
+        const p = sampleProject(id)
+        const next = { ...p, values: { ...p.values, ...updates } }
+        if (updates.repoIcon !== undefined || updates.badgeColor) {
+          const target = trees[id]?.find((r) => r.id === 'krill')
+          if (target) {
+            if (updates.repoIcon === null) delete target.repoIcon
+            else if (updates.repoIcon) target.repoIcon = updates.repoIcon
+            target.badgeColor = next.values.badgeColor
+            emit({ v: 1, type: 'tree.changed', hostId: id })
+          }
+        }
+        projectMap.set(id, next)
+        return next
+      },
+      changeHost: async (id, change) => {
+        const state = preferences(id)
+        const { reviewBots, ...patch } = change
+        const next = { ...state, values: { ...state.values, ...patch } }
+        if (reviewBots) {
+          const names = new Set(state.values.reviewBots)
+          if (reviewBots.isBot) names.add(reviewBots.author)
+          else names.delete(reviewBots.author)
+          next.values.reviewBots = [...names].sort()
+        }
+        hostPrefs.set(id, next)
+        return next
+      },
       get: async () => settings,
       patch: async (p) => (settings = mergeSettings(settings, p)),
     },
     // 시안 화면에는 데스크톱 통로가 없어 브라우저 탭이 생기지 않는다.
     browser: {
-      open: async (url) => ({ id: 'me-p1', url, title: '', loading: false, canGoBack: false }),
+      open: async (url) => ({ id: 'me-p' + ++pageCounter, url, title: '', loading: false, canGoBack: false }),
       navigate: async () => {},
       back: async () => {},
       reload: async () => {},
@@ -855,6 +1945,8 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         }),
     },
     send: (m: ClientMessage) => {
+      if (m.type === 'agent.forkTerminal' || m.type === 'agent.startTerminal')
+        emit({ v: 1, type: 'agent.terminalOpened', reqId: m.reqId, hostId: m.hostId, terminalId: `t${++n}` })
       if (m.type === 'agent.skills')
         emit({
           ...m,
@@ -948,6 +2040,16 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
             : (chat ?? { items: conversation, working: true })),
           ...(queue ? { queue } : {}),
         })
+      if (m.type === 'agent.attach' && m.promptSuggestions && chat?.items.some((i) => i.id === 'suggest-demo'))
+        emit({
+          v: 1,
+          type: 'agent.items',
+          hostId: m.hostId,
+          sessionId: m.sessionId,
+          items: [],
+          removed: [],
+          promptSuggestion: { id: 'next', text: '실패한 테스트의 원인을 확인해 줘' },
+        })
       if (m.type === 'agent.options')
         emit({
           v: 1,
@@ -1023,7 +2125,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       if ((m.type === 'agent.setOption' || m.type === 'agent.send') && m.reqId)
         emit({ v: 1, type: 'agent.done', reqId: m.reqId })
       if (m.type === 'terminal.quick') {
-        const commands = quick.get(m.hostId) ?? []
+        const commands = quickByHost.get(m.hostId) ?? []
         if (m.add) commands.push({ ...m.add, id: crypto.randomUUID() })
         const change = m.change
         if (change) {
@@ -1033,7 +2135,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
             else commands.splice(index, 1)
           }
         }
-        quick.set(m.hostId, commands)
+        quickByHost.set(m.hostId, commands)
         emit({ v: 1, type: 'terminal.quickResult', hostId: m.hostId, reqId: m.reqId, commands: [...commands] })
       }
       if (m.type === 'terminal.buffer')
@@ -1050,6 +2152,8 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       }
       if (m.type === 'terminal.open')
         emit({ v: 1, type: 'terminal.opened', reqId: m.reqId, hostId: m.hostId, terminalId: `t${++n}` })
+      if (m.type === 'terminal.input' && typeof window !== 'undefined')
+        window.dispatchEvent(new CustomEvent('pitter-mock-terminal-input', { detail: m }))
       if (m.type === 'terminal.watchChat' && chat?.live) {
         const { hostId, terminalId, watchId, source, binding } = m
         const key = JSON.stringify([hostId, terminalId])
@@ -1226,7 +2330,12 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           hostId: m.hostId,
           terminalId: m.terminalId,
           ...(chat?.cwd ? { cwd: chat.cwd } : {}),
-          serialized: launched.get(m.terminalId) ?? 'user@host st % ' + (chat?.terminalOutput ?? ''),
+          serialized:
+            typeof location !== 'undefined' && new URLSearchParams(location.search).has('imageSample')
+              ? 'a => b\r\n\x1bPq#1;2;100;0;0#1!32~\x1b\\\r\nuser@host st % '
+              : typeof location !== 'undefined' && new URLSearchParams(location.search).has('linkSample')
+                ? 'https://example.com/report'
+                : (launched.get(m.terminalId) ?? 'user@host st % ' + (chat?.terminalOutput ?? '')),
           cols: m.cols,
           rows: m.rows,
           ...(m.terminalId.startsWith('krill:') ? { answered: true as const, gap: true as const } : {}),
@@ -1240,7 +2349,15 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           v: 1,
           type: 'agents.changed',
           hostId,
-          sessions: sessions.filter((x) => x.hostId === hostId),
+          sessions: sessions
+            .filter((x) => x.hostId === hostId)
+            .map((s) =>
+              typeof location !== 'undefined' &&
+              new URLSearchParams(location.search).has('cacheSample') &&
+              s.sessionId === 'a1'
+                ? { ...s, status: 'idle' as const, updatedAt: Date.now() - 245_000 }
+                : s,
+            ),
           available: ['claude', 'codex', 'gemini'],
         })
       return () => listeners.delete(l)
@@ -1252,11 +2369,11 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     remote: {
       status: () => admin(() => remote),
       patch: (p) => admin(() => (remote = { ...remote, ...p })),
-      code: () =>
+      code: (route) =>
         admin(() => ({
           code: 'ABCD2345',
           expiresAt: Date.now() + 300_000,
-          url: `${remote.url}/pair?code=ABCD2345`,
+          url: `${route === 'cloudflare' ? cloudflare.url : remote.enabled ? remote.url : cloudflare.url}/pair?code=ABCD2345`,
         })),
       devices: () => admin(() => devices),
       revoke: (id) =>
@@ -1273,4 +2390,60 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       },
     },
   }
+}
+function sshEdit(
+  e: ToolChange,
+): e is Extract<ToolChange, { kind: 'sshAdd' | 'sshUpdate' | 'sshInspect' | 'sshRemove' | 'sshState' | 'connect' }> {
+  return (
+    e.kind === 'sshAdd' ||
+    e.kind === 'sshUpdate' ||
+    e.kind === 'sshInspect' ||
+    e.kind === 'sshRemove' ||
+    e.kind === 'sshState' ||
+    e.kind === 'connect'
+  )
+}
+function scheduleEdit(
+  e: ToolChange,
+): e is Extract<
+  ToolChange,
+  { kind: 'schedule' | 'scheduleNew' | 'scheduleCreate' | 'scheduleUpdate' | 'scheduleDelete' | 'scheduleRuns' }
+> {
+  return (
+    e.kind === 'schedule' ||
+    e.kind === 'scheduleNew' ||
+    e.kind === 'scheduleCreate' ||
+    e.kind === 'scheduleUpdate' ||
+    e.kind === 'scheduleDelete' ||
+    e.kind === 'scheduleRuns'
+  )
+}
+function pluginEdit(e: ToolChange): e is Extract<
+  ToolChange,
+  {
+    kind:
+      | 'plugin'
+      | 'pluginDev'
+      | 'pluginAction'
+      | 'pluginSystem'
+      | 'pluginRefresh'
+      | 'pluginInstall'
+      | 'pluginCatalogAdd'
+      | 'pluginCatalogRemove'
+      | 'pluginCancel'
+      | 'pluginApprove'
+  }
+> {
+  return (
+    e.kind === 'plugin' ||
+    e.kind === 'pluginDev' ||
+    e.kind === 'pluginAction' ||
+    e.kind === 'pluginSystem' ||
+    e.kind === 'pluginRefresh' ||
+    e.kind === 'pluginInstall' ||
+    e.kind === 'pluginCatalogAdd' ||
+    e.kind === 'pluginCatalogRemove' ||
+    e.kind === 'pluginCancel' ||
+    e.kind === 'pluginApprove'
+  )
 }

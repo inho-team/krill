@@ -30,6 +30,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## 새 채팅 권한
+
+고정 버전의 `agent-chat-permission-mode`, `tui-agent-permission-choice`, `agent-session-permission-modes-capability`에서 기기 지원 여부를 구분하는 값과 에이전트 목록, 새 채팅 권한 판정 함수를 가져온다.
+
+## 대화 활동 요약
+
+`src/orca.ts`에서 고정 버전의 `structured-agent-session-item-blocks`, `native-chat-edit-cards`, `native-chat-companion-diff`, `native-chat-opened-pull-requests`를 묶는다. 대화 항목에서 변경 파일의 줄 수와 도구가 만든 GitHub PR 및 GitLab MR을 판별한다.
+
 ## 터널 클라이언트로 묶는 orca 파일(`src/orca.ts`의 터널 export)
 
 - `src/main/browser/network/tunnels/browser-network-tunnel-client.ts`와 그것이 끌어오는 터널 프레임·스트림·흐름 제어 파일들
@@ -52,12 +60,20 @@ SOFTWARE.
 
 - `src/shared/native-chat/visuals/native-chat-visual-directive.ts`, `native-chat-visual-images.ts`, `native-chat-visual-image-loading.ts`와 그것이 끌어오는 파일들
 
+- `dictation-text-pipeline.ts`와 하위 모듈의 사전 적용과 군더더기 표현 제거 함수(`src/dictation.orca.ts`). 영단어 필터의 SCOWL 고지는 `dictation-english-words.ts`에서 묶음에 포함한다.
+- 단축키 구문 분석과 에이전트 이름(`shared/keybindings/parser.ts`, `tui-agent-display-names.ts`, `src/agent-names.orca.ts`, `out/agent-names.mjs`)
+- `model-catalog.ts`와 하위 모듈의 음성 모델 정보, `dictation-language.ts`의 언어 목록, `speech-model-quality.ts`의 언어별 평가 함수(`src/dictation.orca.ts`, `out/dictation.mjs`)
+- `voice-microphone-test-wav.ts`의 마이크 시험 녹음용 WAV 변환 함수(`src/dictation.orca.ts`, `out/dictation.mjs`)
+- `dictation-audio-meter.ts`와 `dictation-silence-stop.ts`의 무음 감지 함수(`src/dictation.orca.ts`, `out/dictation.mjs`)
+- `plugin-catalog.ts`, `plugin-marketplace.ts`, `plugin-kill-list.ts`, `plugin-file-type.ts`의 카탈로그 판독, 지원 범주 확인, 차단 목록 검증과 파일 형식 추천 설정 함수 및 하위 모듈(`src/plugin-catalog.orca.ts`, `out/plugin-catalog.mjs`)
+- `mcp-server-catalog.ts`와 `bot-mcp-apps.ts`의 추천 서버 목록과 주소 처리 함수(`src/mcp-catalog.orca.ts`, `out/mcp-catalog.mjs`)
 - `native-chat-visual-shell.ts`, `native-chat-visual-csp.ts`, `native-chat-visual-theme.ts`, `native-chat-visual-height-governor.ts`와 그것이 끌어오는 파일들(`src/visual-frame.orca.ts`, 브라우저용 묶음 `out/visual-frame.mjs`)
 
 모두 위 MIT 라이선스 아래 같은 고정 커밋에서 가져온다. `src/answer-parts.ts`의 코드 블록 정규식 둘은 `native-chat-visual-directive.ts`의 식을 옮긴 것이다.
 
 ## 입력창 관련 orca 파일
 
+- `src/shared/source-control/ai/`: Git 작업별 에이전트의 지원 모델과 추론 강도, 실행 기기 식별자 및 모델 선택 규칙(`src/project-action-models.ts`)
 - `src/shared/agent-launch/permissions/agent-chat-permission-support.ts`: 도구마다 고를 수 있는 권한 표(`src/agent-permissions.ts`)
 - `src/shared/native-chat/input/composer/agent-image-paste.ts`, `agent-inline-image-types.ts`: 파일 참조 표기와 그림 형식(`src/agent-files.ts`, `packages/protocol/src/composer.ts`)
 - `src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers.ts`에서 보낸 그림의 번호 표기를 걷어 내는 코드를 그대로 쓴다(`src/orca.ts`의 `stripSentImagePromptMarkers`).

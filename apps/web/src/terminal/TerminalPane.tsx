@@ -1,3 +1,9 @@
+import { useWebLink } from '../browser/link-context.js'
+import { PaneStatus, surfaceStyle } from './PaneActions.js'
+import { PaneActions, selectOrCopy, type PaneKey, useSearchKeys, baseFont } from './PaneActions.js'
+import { usePanePreferences, terminalOptions, attachPreferences } from './pane-preferences.js'
+import { createRendering } from './rendering.js'
+import { renderTheme } from './xterm-theme.js'
 import { TerminalImages, useSentImages } from './TerminalImages.js'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { measureWideEmoji } from '@pitter/protocol'
@@ -21,10 +27,7 @@ import { isIOS } from '../pwa/standalone.js'
 import { composeJamo, composeMacJamo } from './jamo-input.js'
 import { ExitCard } from './ExitCard.js'
 import { attachTools, type TerminalTools } from './terminal-tools.js'
-import { DaemonBanner, GapBanner } from './GapBanner.js'
 import { muteReplies } from './mute-replies.js'
-import { PhoneFitBanner } from './PhoneFitBanner.js'
-import { terminalFontOf } from '../settings/appearance.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { xtermTheme } from './xterm-theme.js'
 
@@ -44,33 +47,6 @@ type Props = {
   keys?: boolean
 }
 
-type PaneKey = React.KeyboardEvent<HTMLDivElement>
-
-function selectOrCopy(e: PaneKey, term: Terminal, failed: () => void) {
-  const key = e.key.toLowerCase()
-  const mac = navigator.platform.startsWith('Mac')
-  if (
-    (e.code === 'KeyA' || key === 'a') &&
-    (mac ? e.metaKey && !e.ctrlKey && !e.shiftKey : e.ctrlKey && !e.metaKey && e.shiftKey)
-  ) {
-    e.preventDefault()
-    e.stopPropagation()
-    term.selectAll()
-    return true
-  }
-  if (!mac && e.ctrlKey && !e.metaKey && e.shiftKey && e.code === 'KeyC') {
-    const selected = term.getSelection()
-    if (selected && navigator.clipboard?.writeText) {
-      e.preventDefault()
-      e.stopPropagation()
-      void navigator.clipboard.writeText(selected).catch(failed)
-      return true
-    }
-  }
-
-  return false
-}
-
 /** 터미널 한 칸은 세션을 유지한 채 테마와 글꼴을 바꾼다. */
 export function TerminalPane({ store, pane, tab, active = true, focus, mobile, phone, note, keys = mobile }: Props) {
   const ref = useRef<HTMLDivElement>(null)
@@ -84,6 +60,11 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
   )
   const chat = useTerminalChat(store, pane, active, offline)
   /** 마우스 아래의 웹 주소. 우클릭 메뉴가 쓴다. */
+  const follow = useWebLink()
+  const followRef = useRef(follow)
+  useEffect(() => {
+    followRef.current = follow
+  }, [follow])
   const hovered = useRef<string | undefined>(undefined)
   const desktop = !!tab && !mobile && !phone
   const [searchOpen, setSearchOpen] = useState(false)
@@ -142,47 +123,66 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
   const finishRef = useRef<() => void>(() => {})
   // 제목이 바뀌어도 터미널을 다시 만들지 않도록 id만 쓴다.
   const { hostId, terminalId, worktreeId } = pane
-  const { settings, light } = usePitterSettings()
+  const { settings, light, localFonts } = usePitterSettings()
   // 모바일은 시안대로 12px 고정, 데스크톱은 설정 글꼴·크기.
-  const base = mobile ? { fontFamily: terminalFontOf(settings).fontFamily, fontSize: 12 } : terminalFontOf(settings)
+  const base = baseFont(settings, !!mobile, localFonts)
   // ⌘+·⌘-로 이 칸만 키운 만큼. 설정의 글꼴 크기는 그대로 둔다.
   const [bigger, setBigger] = useState(0)
   const font = { ...base, fontSize: Math.min(32, Math.max(8, base.fontSize + bigger)) }
+  const prefs = usePanePreferences(
+    ref,
+    termRef,
+    store,
+    pane,
+    tab,
+    settings,
+    light,
+    !!mobile,
+    font,
+    () => {
+      setSearchOpen(true)
+      ref.current
+        ?.closest('[data-terminal-pane]')
+        ?.querySelector<HTMLInputElement>('[data-terminal-search] input')
+        ?.select()
+    },
+    () => void paste(),
+  )
+  const { palette } = prefs
+  const prefsRef = useRef({ prefs, pane })
+  useEffect(() => {
+    prefsRef.current = { prefs, pane }
+  })
+  const background = palette.colors.background ?? xtermTheme(light).background
   const [ended, setEnded] = useState(false)
   const clickBehavior = useRef(settings.terminalLinkClickBehavior)
-  const lightRef = useRef(light)
   const fontRef = useRef(font)
   useEffect(() => {
     clickBehavior.current = settings.terminalLinkClickBehavior
-    lightRef.current = light
     fontRef.current = font
   })
 
   useEffect(() => {
     const el = ref.current
     if (!el) return
+    const { prefs, pane } = prefsRef.current
+    const { rendering, optionsRef } = prefs
     hovered.current = undefined
     const inApp = window.pitter?.browser ? (url: string) => void store.openBrowser(url).catch(store.notify) : undefined
     const term = new Terminal({
       fontFamily: fontRef.current.fontFamily,
       fontSize: fontRef.current.fontSize,
-      fontWeight: mobile || navigator.platform.startsWith('Win') ? 400 : 500,
-      fontWeightBold: 700,
-      lineHeight: mobile ? 1.7 : 1,
-      cursorBlink: true,
-      cursorStyle: 'block',
+      ...terminalOptions(optionsRef.current.settings, !!mobile, optionsRef.current.light),
+      cursorBlink: optionsRef.current.settings.cursorBlink,
       cursorInactiveStyle: 'outline',
       showCursorImmediately: true,
-      scrollSensitivity: mobile ? 1 : 1.15,
-      fastScrollSensitivity: 5,
-      minimumContrastRatio: lightRef.current ? 4.5 : 3,
+      allowTransparency: true,
       allowProposedApi: true,
       macOptionClickForcesSelection: true,
       // 데몬 터미널의 질의에는 데몬이 답하는데 아직 이 방식을 모른다.
       vtExtensions: { colorSchemeQuery: false, kittyKeyboard: !mobile && !terminalId.startsWith('krill:') },
       ...(!mobile ? { scrollbar: { width: 7 } } : {}),
-      scrollback: 5000,
-      theme: xtermTheme(lightRef.current),
+      theme: renderTheme(el, optionsRef.current.palette),
     })
     termRef.current = term
     let answered = false
@@ -198,6 +198,20 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       return false
     })
     term.open(el)
+    if (term.element) {
+      const s = optionsRef.current.settings
+      rendering.current = createRendering(term, el, () => answered, s.terminalInlineImages)
+      rendering.current.update(
+        s.terminalLigatures,
+        fontRef.current.fontFamily,
+        s.terminalGpuAcceleration,
+        pane.title,
+        s.terminalInlineImages,
+      )
+    }
+    const disposePrefs = attachPreferences(term, el, store, pane, prefs, () =>
+      store.notify(new Error(endedLabel.current('settings.clipboardError'))),
+    )
     const clearLinks = registerTerminalLinks(term, {
       store,
       hostId,
@@ -207,6 +221,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       behavior: () => (mobile || phone ? 'none' : clickBehavior.current),
       show: setLink,
       hover: (uri) => void (hovered.current = uri && browserUrl(uri)),
+      follow: () => followRef.current,
       inApp,
       unavailable: () => store.notify(endedLabel.current('agent.fileUnavailable')),
     })
@@ -256,7 +271,12 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       /AppleWebKit/.test(navigator.userAgent) &&
       !/Chrome|Chromium/.test(navigator.userAgent)
     const jamo = ios ? composeJamo(term) : macWebKit ? composeMacJamo(term) : undefined
-    if (!mobile && !ios) installTerminalKeys(term, () => store.get().hosts.find((h) => h.id === hostId)?.terminalHost)
+    if (!mobile && !ios)
+      installTerminalKeys(
+        term,
+        () => store.get().hosts.find((h) => h.id === hostId)?.terminalHost,
+        () => optionsRef.current.settings.terminalJISYenToBackslash,
+      )
     finishRef.current = () => jamo?.finish()
     sendRef.current = (d) => {
       batcher.push(d)
@@ -297,6 +317,9 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       batcher.flush()
       onData.dispose()
       session.dispose()
+      disposePrefs()
+      rendering.current?.dispose()
+      rendering.current = null
       clearLinks()
       term.dispose()
       termRef.current = null
@@ -321,8 +344,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       const term = termRef.current
       const el = ref.current
       if (!term || !el) return
-      term.options.theme = xtermTheme(light)
-      term.options.minimumContrastRatio = light ? 4.5 : 3
+      term.options.theme = renderTheme(el, palette)
       if (term.options.fontFamily !== fontFamily || term.options.fontSize !== fontSize) {
         term.options.fontFamily = fontFamily
         term.options.fontSize = fontSize
@@ -331,7 +353,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       }
     })
     return () => cancelAnimationFrame(id)
-  }, [light, fontFamily, fontSize])
+  }, [light, palette, fontFamily, fontSize])
 
   const searchPanel = () =>
     searchOpen &&
@@ -361,35 +383,17 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
 
     return false
   }
-  const searchKey = (e: PaneKey) => {
-    const key = e.key.toLowerCase()
-    if (
-      (key === 'g' || e.code === 'KeyG') &&
-      (navigator.platform.startsWith('Mac') ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) &&
-      searchHandle.current?.move(e.shiftKey)
-    ) {
-      e.preventDefault()
-      e.stopPropagation()
-      return
-    }
-    if ((key !== 'f' && e.code !== 'KeyF') || !(e.metaKey || (e.ctrlKey && e.shiftKey))) return
-    e.preventDefault()
-    e.stopPropagation()
-    const existing = e.currentTarget.querySelector<HTMLInputElement>('[data-terminal-search] input')
-    if (existing) {
-      existing.focus()
-      existing.select()
-      return
-    }
-    const selected = termRef.current?.getSelection().split(/\r?\n/)[0]
-    if (selected) setSearch((prev) => ({ ...prev, query: selected }))
-    setSearchOpen(true)
-  }
+  const searchKey = useSearchKeys(searchHandle, termRef, setSearch, setSearchOpen)
   const context: MouseEventHandler<HTMLDivElement> = (e) => {
     if (!tab || mobile || phone || !active || chat.open || !termRef.current) return
     e.preventDefault()
     e.stopPropagation()
     const term = termRef.current
+    if (settings.terminalRightClickToPaste && !e.ctrlKey && (e.clientX || e.clientY)) {
+      term.focus()
+      void paste()
+      return
+    }
     const rect = term.textarea?.getBoundingClientRect()
     const keyboard = !e.clientX && !e.clientY
     const x = keyboard && rect ? rect.left : e.clientX
@@ -401,6 +405,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
   }
   return (
     <div
+      className="terminal-surface"
       data-terminal-pane
       onKeyDownCapture={(e) => {
         if (
@@ -425,7 +430,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
     >
       {desktop && (
-        <div style={{ background: chat.open ? 'var(--bg)' : xtermTheme(light).background }}>
+        <div style={{ background: chat.open ? 'var(--bg)' : background }}>
           <PaneHeader
             movable={!tab.zoomed}
             pane={pane}
@@ -456,35 +461,42 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
           flexDirection: 'column',
         }}
       >
-        {offline && (
-          <div role="status" style={{ padding: '6px 12px', color: 'var(--redtext)' }}>
-            {t('term.reconnecting')}
-          </div>
-        )}
-        {/* 이 화면이 폰 크기로 쓰는 중이면 되돌리라고 알리지 않는다. */}
-        {!mobile && !phone && <PhoneFitBanner store={store} hostId={hostId} terminalId={terminalId} />}
-        <DaemonBanner store={store} hostId={hostId} terminalId={terminalId} />
-        <GapBanner store={store} hostId={hostId} terminalId={terminalId} />
-        <div
-          style={{
-            flex: 1,
-            minWidth: 0,
-            minHeight: 0,
-            padding: mobile ? 14 : 4,
-            contain: 'paint',
-            background: xtermTheme(light).background,
-            display: 'flex',
-            flexDirection: 'column',
-          }}
-        >
+        <PaneActions
+          store={store}
+          pane={pane}
+          disabled={offline || !!phone || !!mobile}
+          termRef={termRef}
+          sendRef={sendRef}
+          finishRef={finishRef}
+        />
+        <PaneStatus store={store} pane={pane} mobile={!!mobile} phone={!!phone} offline={offline} />
+        <div style={surfaceStyle(!!mobile, settings, background, palette.backgroundOpacity)}>
           {mobile && note && (
             <div style={{ flex: 'none', marginBottom: 6, fontSize: 12, color: 'var(--muted)' }}>{note}</div>
           )}
           <div
             ref={ref}
             data-terminal={pane.terminalId}
+            onMouseMove={(e) => {
+              delete e.currentTarget.dataset.hidePointer
+            }}
+            onMouseEnter={(e) => {
+              if (
+                !mobile &&
+                settings.terminalFocusFollowsMouse &&
+                !e.buttons &&
+                !document.querySelector('[aria-modal="true"]')
+              )
+                termRef.current?.focus()
+            }}
             onContextMenuCapture={context}
-            style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0 }}
+            style={{
+              transition: `opacity ${settings.terminalPaneOpacityTransitionMs}ms`,
+              position: 'relative',
+              flex: 1,
+              minWidth: 0,
+              minHeight: 0,
+            }}
           />
         </div>
         {ended && !offline && <ExitCard store={store} pane={pane} />}

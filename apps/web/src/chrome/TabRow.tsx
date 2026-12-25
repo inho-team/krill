@@ -74,6 +74,7 @@ type Props = {
   members?: Member[]
   activeTabId: string | undefined
   onMove?(id: string, target: string, after: boolean): void
+  onKeepFile?: ((id: string) => void) | undefined
   onActivate(id: string): void
   onClose(id: string): void
   onNewTab(): void
@@ -234,6 +235,7 @@ export function TabRow(props: Props) {
       >
         {tabs.map((tab) => {
           const on = tab.id === activeTabId
+          const preview = isPreview(tab, !!props.onKeepFile)
           const name = tabTitle(tab) || t('browser.newTab')
           const host = hostNames[tabHost(tab)]
           const dot = dotColor(agentStatus[tab.id])
@@ -244,7 +246,7 @@ export function TabRow(props: Props) {
               {...longPress}
               data-active={on}
               data-pinned={tab.pinned}
-              data-drop={drop?.id === tab.id ? (drop.after ? 'after' : 'before') : undefined}
+              data-drop={dropSide(drop, tab.id)}
               draggable={!!props.onMove}
               onDragStart={(e) => {
                 dragging.current = tab.id
@@ -287,12 +289,18 @@ export function TabRow(props: Props) {
               ) : (
                 <button
                   role="tab"
-                  onDoubleClick={() => props.onRenameStart?.(tab.id)}
+                  aria-description={preview ? t('tabs.preview') : undefined}
+                  data-preview={preview || undefined}
+                  onDoubleClick={() => {
+                    if (preview) props.onKeepFile?.(tab.id)
+                    else props.onRenameStart?.(tab.id)
+                  }}
                   tabIndex={on ? 0 : -1}
                   aria-selected={on}
                   title={host && host !== name ? `${name} — ${host}` : name}
                   onClick={() => onActivate(tab.id)}
                   onKeyDown={(e) => {
+                    if (preview && e.key === 'Enter') props.onKeepFile?.(tab.id)
                     if (e.altKey || e.metaKey || e.ctrlKey) return
                     const i = tabs.indexOf(tab)
                     if (e.key === 'Delete') {
@@ -300,7 +308,7 @@ export function TabRow(props: Props) {
                       onClose(tab.id)
                       return
                     }
-                    const offset = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
+                    const offset = arrowOffset(e.key)
                     if (!offset && e.key !== 'Home' && e.key !== 'End') return
                     e.preventDefault()
                     if (e.shiftKey && offset) {
@@ -321,7 +329,9 @@ export function TabRow(props: Props) {
                   }}
                 >
                   <TabIcon tab={tab} size={14} members={members} />
-                  <span className="tab-label">{name}</span>
+                  <span className="tab-label" style={preview ? { fontStyle: 'italic' } : undefined}>
+                    {name}
+                  </span>
                   {tab.color && <span data-tab-color className="tab-color" style={{ background: tab.color }} />}
                   {dot && (
                     <span
@@ -436,7 +446,7 @@ export function TabRow(props: Props) {
                     display: 'flex',
                     alignItems: 'center',
                     gap: 8,
-                    fontSize: 12.5,
+                    fontSize: 'calc(var(--app-size, 13px) - 0.5px)',
                     color: tab.id === activeTabId ? 'var(--text)' : 'var(--text3)',
                   }}
                 >
@@ -464,4 +474,16 @@ export function TabRow(props: Props) {
       {props.end && <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>{props.end}</div>}
     </div>
   )
+}
+
+function dropSide(drop: { id: string; after: boolean } | undefined, id: string) {
+  if (drop?.id !== id) return undefined
+  return drop.after ? 'after' : 'before'
+}
+
+function isPreview(tab: { kind: string; preview?: boolean }, canKeep: boolean) {
+  return tab.kind === 'file' && tab.preview && canKeep
+}
+function arrowOffset(key: string) {
+  return key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0
 }

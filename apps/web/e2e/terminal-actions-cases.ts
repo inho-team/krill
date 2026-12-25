@@ -410,7 +410,8 @@ export function registerTerminalActionsTests() {
     const change = async (value: string) => {
       await page.getByRole('button', { name: 'Settings' }).click()
       const dialog = page.getByRole('dialog', { name: 'Settings' })
-      await dialog.getByLabel('Terminal and chat links').selectOption(value)
+      await dialog.getByRole('button', { name: 'Browser and links', exact: true }).click()
+      await dialog.getByLabel('Click a chat or terminal link').selectOption(value)
       await dialog.getByRole('button', { name: 'Close' }).click()
       await expect.poll(() => screen.evaluate((el, old) => el === old, original)).toBe(true)
     }

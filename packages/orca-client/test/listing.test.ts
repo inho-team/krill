@@ -12,7 +12,7 @@ import { repoListFixture, terminalListFixture, worktreeListFixture } from './fix
 
 test('저장소 목록: 이름은 displayName, 없으면 폴더 이름. 숨김을 읽는다', () => {
   expect(parseRepos(repoListFixture)).toEqual([
-    { id: 'repo-1', name: 'krill', path: '/home/u/projects/krill', hidden: false },
+    { id: 'repo-1', name: 'krill', badgeColor: '#737373', path: '/home/u/projects/krill', hidden: false },
     { id: 'repo-2', name: 'st', path: '/home/u/projects/st', hidden: true },
   ])
 })
@@ -112,6 +112,20 @@ test('일반 폴더만 Git 도구에서 제외한다', () => {
   const repo = { id: 'f', path: '/test/f' }
   expect(parseRepos({ repos: [{ ...repo, kind: 'folder' }] })[0]?.folderOnly).toBe(true)
   expect(parseRepos({ repos: [{ ...repo, kind: 'git' }] })[0]?.folderOnly).toBeUndefined()
+})
+test('프로젝트 목록은 이미지의 로컬 파일 이름과 원격 주소를 노출하지 않는다', () => {
+  const base = { id: 'p', path: '/work' }
+  const src =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='
+  const rows = parseRepos({
+    repos: [
+      { ...base, repoIcon: { type: 'image', source: 'upload', src, label: 'private.png' } },
+      { ...base, id: 'q', repoIcon: { type: 'image', source: 'github', src: 'https://github.com/private.png' } },
+    ],
+  })
+  expect(rows[0]?.repoIcon).toEqual({ type: 'image', source: 'upload', src })
+  expect(rows[1]?.repoIcon).toBeUndefined()
+  expect(JSON.stringify(rows)).not.toContain('private')
 })
 
 test('탭 제목과 사용자가 입력한 칸 제목을 구분한다', () => {

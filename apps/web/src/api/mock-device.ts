@@ -6,8 +6,15 @@ const lists: Record<string, DeviceListResponse> = {
   mac: {
     devices: [
       { hostId: 'mac', id: 'ios:MOCK-IPHONE', platform: 'ios', name: 'iPhone 17 Pro', state: 'booted' },
-      { hostId: 'mac', id: 'ios:MOCK-IPAD', platform: 'ios', name: 'iPad Air', state: 'shutdown' },
-      { hostId: 'mac', id: 'android:Pixel_8', platform: 'android', name: 'Pixel_8', state: 'shutdown' },
+      {
+        hostId: 'mac',
+        id: 'ios:MOCK-IPAD',
+        runtime: 'com.apple.CoreSimulator.SimRuntime.iOS-26-0',
+        platform: 'ios',
+        name: 'iPad Air',
+        state: 'shutdown',
+      },
+      { hostId: 'mac', id: 'android:Pixel_8', avd: true, platform: 'android', name: 'Pixel_8', state: 'shutdown' },
     ],
     ios: { available: true },
     android: { available: true },

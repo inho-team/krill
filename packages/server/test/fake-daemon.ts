@@ -1,7 +1,14 @@
+import type { WindowsShell } from '@pitter/protocol'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { FromDaemon, ToDaemon, type ScreenInfo, type Session } from '@pitter/daemon/protocol'
 import { WebSocketServer, type WebSocket } from 'ws'
+
+export type TestShells = {
+  posixShells?: string[]
+  supportsWslDistro?: boolean
+  windowsShells?: WindowsShell[]
+}
 
 /** 시험용 가짜 데몬. 형식은 실제와 같은 정의로 확인한다. */
 export async function fakeDaemon(
@@ -15,6 +22,7 @@ export async function fakeDaemon(
 ) {
   const got: ToDaemon[] = []
   const state = {
+    shells: {} as TestShells,
     token: 'good-token',
     code: 'good-code',
     sessions: [] as Session[],
@@ -109,6 +117,7 @@ export async function fakeDaemon(
       const platform = over.platform ?? 'win32'
       const app = { ...(state.app ? { app: state.app } : {}), ...(state.build ? { build: state.build } : {}) }
       const hello = {
+        ...state.shells,
         ...(state.terminals === false ? { terminals: false } : {}),
         ...(state.screen ? { screen: state.screen } : {}),
       }

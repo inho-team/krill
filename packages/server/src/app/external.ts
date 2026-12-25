@@ -114,6 +114,7 @@ export type ExternalOptions = {
   push?: PushService
   /** 에이전트 공간. 폰에서 이어받고 돌려준다. */
   browser?: { service: BrowserService; agents: BrowserAgents }
+  suggestions?: (enabled: boolean) => void
   /** 채팅 메시지에 붙인 그림. */
   chatImage: ReadImage
   /** 앱 조작. 폰에서 답하고 멈춘다. */
@@ -190,9 +191,11 @@ export class ExternalAccess {
     return this.status()
   }
 
-  pairCode(): PairCode {
+  pairCode(route?: string): PairCode | undefined {
+    const base =
+      route === 'tailscale' ? this.url : route === 'cloudflare' ? this.altUrl?.() : (this.url ?? this.altUrl?.())
+    if (route !== undefined && (!base || !['tailscale', 'cloudflare'].includes(route))) return undefined
     const c = this.opts.remote.createCode()
-    const base = this.url ?? this.altUrl?.()
     return { ...c, ...(base ? { url: `${base}/pair?code=${c.code}` } : {}) }
   }
 
@@ -273,6 +276,7 @@ export class ExternalAccess {
       ...(this.opts.knowledge ? { knowledge: this.opts.knowledge } : {}),
       unlocked: (c) => this.opts.lock.isUnlocked(deviceOf(c), c.req.header(UNLOCK_HEADER)),
       runner: this.opts.runner,
+      suggestions: this.opts.suggestions,
       chatImage: this.opts.chatImage,
       ...(this.opts.devices ? { devices: this.opts.devices } : {}),
       ...(this.opts.video ? { video: this.opts.video } : {}),
@@ -427,7 +431,12 @@ export function mountRemoteRoutes(app: Hono, ext: ExternalAccess, remote: Remote
     if (!body.success) return c.json({ code: 'bad_request', message: '설정 값이 맞지 않다.' } satisfies ApiError, 400)
     return c.json(await ext.patch(body.data))
   })
-  app.post('/api/v1/remote/code', (c) => c.json(ext.pairCode()))
+  app.post('/api/v1/remote/code', (c) => {
+    const code = ext.pairCode(c.req.query('route'))
+    if (!code)
+      return c.json({ code: 'bad_request', message: '선택한 연결 주소를 사용할 수 없습니다.' } satisfies ApiError, 400)
+    return c.json(code)
+  })
   app.get('/api/v1/devices', (c) => c.json(remote.list()))
   app.delete('/api/v1/devices/:id', (c) => {
     remote.revoke(c.req.param('id'))

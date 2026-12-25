@@ -81,3 +81,17 @@ test('빈 채팅은 모델을 정했을 때만 모델을 보낸다', async () =>
   expect(calls[0]!.params).toMatchObject({ options: { model: 'm1' } })
   expect(calls[1]!.params).not.toHaveProperty('options')
 })
+
+test('명시적인 준비 선택은 승인한 공유 스크립트 식별값과 함께 전달하고 재확인에도 보존한다', async () => {
+  const a = { repoId: 'r1', name: 'fix-login', baseBranch: 'feat', requestId: ID }
+  await createWorktree({}, { ...a, replay: false, setup: 'skip' })
+  expect(calls[0]?.params).toMatchObject({ setupDecision: 'skip' })
+  for (const replay of [false, true]) {
+    await createWorktree(
+      {},
+      { ...a, replay, setup: { decision: 'run', revision: 'a'.repeat(64), approvedSetupHash: 'b'.repeat(64) } },
+    )
+    expect(calls.at(-1)?.params).toMatchObject({ setupDecision: 'run', approvedSetupHash: 'b'.repeat(64) })
+    expect(calls.at(-1)?.params).not.toHaveProperty('revision')
+  }
+})

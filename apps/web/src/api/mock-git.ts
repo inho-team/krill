@@ -1,4 +1,4 @@
-import type { FileEntry, GitBranch, GitChange, GitCommit, GitStatus } from '@pitter/protocol'
+import type { DiffEncodingOptions, FileEntry, GitBranch, GitChange, GitCommit, GitStatus } from '@pitter/protocol'
 import type { PitterClient } from './client.js'
 
 // 화면 확인용 가짜 git(?mock=1). 시안 4.4절 표의 커밋·브랜치·변경을 그대로 쓴다.
@@ -35,7 +35,15 @@ const sampleDiff = (path: string) => {
   return { original: lines.join('\n') + '\n', modified: changed.join('\n') + '\n' }
 }
 
-export function createMockGit(spacedPath = false): Pick<PitterClient, 'git' | 'files'> {
+function legacyDiff(encoding?: DiffEncodingOptions) {
+  const bytes = new Uint8Array([0xc7, 0xd1, 0xb1, 0xdb])
+  const decoder = new TextDecoder(
+    encoding?.fileEncoding === 'euckr' || encoding?.guessFileEncoding ? 'euc-kr' : 'utf-8',
+  )
+  return { kind: 'text' as const, original: '', modified: decoder.decode(bytes) + '\n' }
+}
+
+export function createMockGit(legacy = false, spacedPath = false): Pick<PitterClient, 'git' | 'files'> {
   let commits: GitCommit[] = [
     commit('a1b2c3d', 'docs(krill): tidy release notes table', ['4d8675b'], 0, [
       { name: 'release-0.3.1-result', kind: 'head' },
@@ -79,6 +87,7 @@ export function createMockGit(spacedPath = false): Pick<PitterClient, 'git' | 'f
   const status = (): GitStatus => ({
     branch,
     head: commits[0]!.id,
+    upstreamName: 'origin/release-0.3.1-result',
     hasUpstream: true,
     ahead,
     behind: 0,
@@ -135,13 +144,43 @@ export function createMockGit(spacedPath = false): Pick<PitterClient, 'git' | 'f
       status: async () => status(),
       history: async () => ({ commits, hasMore: false }),
       branches: async () => branches(),
-      diff: async (_h, _w, path) => ({
-        kind: 'text',
-        original: path.endsWith('mac-mini.md') ? '' : '# 0.3.1\n\n- Windows build\n',
-        modified: '# 0.3.1\n\n- Windows build\n- Mac mini install\n',
+      commitDraft: async () => ({
+        kind: 'ready',
+        title: 'docs: update release notes',
+        description: 'Document the release and Mac mini setup.',
+        agent: 'Codex',
       }),
-      compare: async (_h, _w, base = 'main') =>
-        base.endsWith('desktop-tabs')
+      blame: async (_h, _w, path, known) =>
+        path !== 'Cargo.toml'
+          ? { kind: 'untracked' }
+          : known
+            ? { kind: 'unchanged' }
+            : {
+                kind: 'ready',
+                headOid: 'a'.repeat(40),
+                headText: '[workspace]\nmembers = ["crates/*"]\n',
+                commits: [
+                  {
+                    oid: 'a'.repeat(40),
+                    author: 'Alex',
+                    authorEmail: 'alex@example.org',
+                    authorTime: Date.now() - 3600000,
+                    summary: 'Add workspace',
+                  },
+                ],
+                ranges: [1, 2, 0],
+              },
+      diff: async (_h, _w, path, _staged, encoding) =>
+        legacy
+          ? legacyDiff(encoding)
+          : {
+              kind: 'text',
+              original: path.endsWith('mac-mini.md') ? '' : '# 0.3.1\n\n- Windows build\n',
+              modified: '# 0.3.1\n\n- Windows build\n- Mac mini install\n',
+            },
+      compare: async (_h, _w, selected, upstream) => {
+        const base = selected || upstream || 'main'
+        return base.endsWith('desktop-tabs')
           ? { state: 'blocked', base, reason: 'no-merge-base' }
           : {
               state: 'ready',
@@ -153,8 +192,10 @@ export function createMockGit(spacedPath = false): Pick<PitterClient, 'git' | 'f
                 { path: 'packages/server/src/release/really-long-folder-name/notes.ts', status: 'A', added: 120 },
                 { path: 'docs/install.md', oldPath: 'docs/setup.md', status: 'R', added: 0, removed: 0 },
               ],
-            },
-      compareDiff: async (_h, _w, { path }) => ({ kind: 'text', ...sampleDiff(path) }),
+            }
+      },
+      compareDiff: async (_h, _w, { path }, encoding) =>
+        legacy ? legacyDiff(encoding) : { kind: 'text', ...sampleDiff(path) },
       ignored: async (_h, _w, paths) => paths.filter((p) => /(^|\/)(target|\.env)$/.test(p)),
       discardable: async () => ({ files: changes.map((c) => ({ ...c, token: 't' })) }),
       discard: async (_h, a) => {
@@ -209,6 +250,7 @@ export function createMockGit(spacedPath = false): Pick<PitterClient, 'git' | 'f
         const content = textOf(path)
         return { path, content, truncated: false, size: content.length, version: content }
       },
+      format: async () => ({ kind: 'skipped' }),
       write: async (_h, a) => {
         if (a.path === agentEdits) {
           agentEdits = ''

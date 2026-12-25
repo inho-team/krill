@@ -14,6 +14,7 @@ export function buildMenu(
   ko: boolean,
   opts: {
     update?: (() => void) | undefined
+    trayOnClose?: { checked: boolean; set(checked: boolean): void }
     changeServer?: () => void
     /** 브라우저 탭이 있는 앱(맥)인지. */
     browser?: boolean
@@ -32,6 +33,16 @@ export function buildMenu(
         // 원격 데스크톱: 붙을 맥북 Pitter 주소를 바꾼다.
         ...(changeServer ? [{ label: L('Pitter 서버 바꾸기…', 'Change Pitter Server…'), click: changeServer }] : []),
         { type: 'separator' },
+        ...(opts.trayOnClose
+          ? [
+              {
+                label: L('창을 닫으면 트레이에 유지', 'Keep running in tray on close'),
+                type: 'checkbox' as const,
+                checked: opts.trayOnClose.checked,
+                click: (item: { checked: boolean }) => opts.trayOnClose?.set(item.checked),
+              },
+            ]
+          : []),
         { role: 'hide', label: L('Pitter 가리기', 'Hide Pitter') },
         { role: 'hideOthers' },
         { role: 'unhide' },

@@ -364,6 +364,14 @@ export async function changeQueue(
   throw badShape('agentSession.queuedMessageUpdate', r, `고치지 못했다: ${JSON.stringify(r.status)}`)
 }
 
+export async function rememberCodexPicks(conn: OrcaConnection, sessionId: string, modelId: string, effort?: string) {
+  const picks = [{ modelId, optionId: 'model', value: modelId }]
+  if (effort) picks.push({ modelId, optionId: 'effort', value: effort })
+  const method = 'settings.mutateNativeChatSessionOptions'
+  const result = await call(conn, method, { type: 'apply-picks', agent: 'codex', sessionId, picks }, 8000)
+  if (result.ok !== true) throw badShape(method, result, '설정 변경을 확인하지 못했습니다.')
+}
+
 export async function setAgentOption(
   conn: OrcaConnection,
   sessionId: string,

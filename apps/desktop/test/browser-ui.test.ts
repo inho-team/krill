@@ -103,6 +103,26 @@ test('+ 메뉴를 열면 정지 화면으로 바뀌고 닫으면 돌아온다', 
   await expect.poll(() => win.locator('[data-still]').count()).toBe(0)
 })
 
+test('Ctrl+Tab을 놓을 때 브라우저 탭을 한 번만 전환한다', async () => {
+  await command(/New Browser Tab|새 브라우저 탭/)
+  const selected = () => win.locator('[data-tab] [role=tab][aria-selected=true]').innerText()
+  await expect.poll(selected).toMatch(/^(New tab|새 탭)$/)
+  await win.keyboard.down('Control')
+  try {
+    await win.keyboard.press('Tab')
+    await expect
+      .poll(() => win.locator('[data-recent-tabs] [aria-current=true]').textContent({ timeout: 1500 }))
+      .toBe('hello')
+    expect(await selected()).toMatch(/^(New tab|새 탭)$/)
+  } finally {
+    await win.keyboard.up('Control')
+  }
+  await expect.poll(selected).toBe('hello')
+  await win.keyboard.press('Control+Shift+Tab')
+  await expect.poll(selected).toMatch(/^(New tab|새 탭)$/)
+  await command(/Close Tab|탭 닫기/)
+  await expect.poll(async () => (await placed()).map((p) => p.title)).toEqual(['hello'])
+})
 test('느린 페이지도 바로 주소와 읽는 중을 보이고, ⌘R은 Pitter 화면을 건드리지 않는다', async () => {
   await win.evaluate(() => ((window as unknown as { mark: number }).mark = 1))
   await command(/New Browser Tab|새 브라우저 탭/)

@@ -1,3 +1,6 @@
+export { pinWorktree } from './worktree-pin.js'
+export { startTerminalAgent } from './launch-preferences.js'
+export { readLinkPreview } from './link-preview.js'
 export { launchTerminalAgent, terminalLaunchSupport } from './terminal-launch.js'
 export {
   AnswerUnsupported,
@@ -76,6 +79,7 @@ export {
   respondQuestion,
   sendAgentMessage,
   uploadAgentImage,
+  rememberCodexPicks,
   setAgentOption,
   stopAgent,
   subscribeAgentStatus,
@@ -176,6 +180,12 @@ export {
   type OrcaComputerState,
   type TreeElement,
 } from './computer.js'
+export { orcaHostPreferences } from './host-preferences.js'
+export { orcaProjectPreferences } from './project-preferences.js'
+export { orcaLaunchPreferences } from './launch-preferences.js'
+export { orcaCleanupRules } from './cleanup-rules.js'
+export { orcaQuickCommands } from './quick-commands.js'
+export { orcaDeviceTools } from './device-tools.js'
 export {
   terminalCommands,
   resolveTerminalChat,

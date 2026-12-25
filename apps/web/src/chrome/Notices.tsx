@@ -20,15 +20,22 @@ export function noticeText(message: string, t: Translate): string {
   return known ? t(known[1]) : message
 }
 
-const LABEL = { info: 'notice.info', warn: 'notice.warn', error: 'notice.error' } as const
+const LABEL = {
+  success: 'settings.devSuccess',
+  info: 'notice.info',
+  warn: 'notice.warn',
+  error: 'notice.error',
+} as const
 
 /** 알림. orca 응답이 원인이면 메서드 이름을 보여 준다(설계 6.3). bottom은 폰에서 하단 탭을 피하는 높이. */
 export function Notices({
   notices,
   onDismiss,
+  actions,
   bottom = 42,
 }: {
-  notices: Notice[]
+  actions?: React.ReactNode
+  notices: (Omit<Notice, 'tone'> & { tone?: NoticeTone | 'success' })[]
   onDismiss(id: string): void
   bottom?: number
 }) {
@@ -37,9 +44,9 @@ export function Notices({
   return (
     <div data-rect="notices" className="notices" style={{ bottom }}>
       {notices.slice(-3).map((n) => {
-        const tone: NoticeTone = n.tone ?? 'error'
+        const tone = n.tone ?? 'error'
         const text = noticeText(n.message, t)
-        const Icon = tone === 'info' ? BellIcon : AlertIcon
+        const Icon = tone === 'info' || tone === 'success' ? BellIcon : AlertIcon
         return (
           <div key={n.id} role={tone === 'error' ? 'alert' : 'status'} className="notice" data-tone={tone}>
             <span className="notice-icon" role="img" aria-label={t(LABEL[tone])}>
@@ -48,6 +55,7 @@ export function Notices({
             <div className="notice-body">
               {n.orcaMethod && <strong>{t('error.orca', { method: n.orcaMethod })}</strong>}
               <span title={text === n.message ? undefined : n.message}>{text}</span>
+              {actions}
             </div>
             <button aria-label={t('error.dismiss')} onClick={() => onDismiss(n.id)}>
               <CloseIcon size={12} stroke={2.4} />

@@ -67,3 +67,71 @@ test('폰에서도 표와 코드만 옆으로 스크롤한다', async ({ page })
   expect(await lines('120,000')).toBe(1)
   expect(await lines('190ms')).toBe(1)
 })
+
+test('폰 설정에서 새 탭 메뉴를 편집하고 세션 안에서 같은 순서와 숨김 상태를 확인한다', async ({ page }) => {
+  await page.goto('/?mock=1&device=1&lang=en')
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const editor = page.locator('[data-setting=newTabMenuLayout]')
+  await editor.getByRole('button', { name: 'Move Browser up' }).click()
+  await editor.getByLabel('New simulator', { exact: true }).uncheck()
+  await expect(editor.locator('li').first()).toContainText('Browser')
+  expect(await editor.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await page.getByRole('button', { name: 'Spaces' }).click()
+  await page.getByRole('button', { name: /zsh · st/ }).click()
+  await page.getByRole('button', { name: 'New tab', exact: true }).click()
+  await expect(page.getByRole('menuitem').first()).toContainText('Browser')
+  await expect(page.getByRole('menuitem', { name: /New simulator/ })).toHaveCount(0)
+})
+test('휴대폰에서 공유 설정과 알림을 바꾸고 그룹을 복원하며 로컬 관리 항목을 숨긴다', async ({ page }) => {
+  await page.goto('/?mock=1&device=1&lang=ko')
+  const open = () => page.getByRole('button', { name: '설정', exact: true }).click()
+  await open()
+  const alerts = page.locator('.mobile-prefs').first()
+  await alerts.locator('summary').click()
+  await alerts.getByLabel('일이 끝나면 알림').uncheck()
+  await alerts.getByLabel(/주간 한도/).check()
+  const chat = page.locator('[data-page=conversation]')
+  await chat.locator('summary').click()
+  const mark = chat.getByLabel('새 메시지 시작 위치 표시', { exact: true })
+  const initial = await mark.isChecked()
+  await mark.click()
+  await expect(mark).toBeChecked({ checked: !initial })
+  await page.getByRole('button', { name: '뒤로', exact: true }).click()
+  await open()
+  await alerts.locator('summary').click()
+  await expect(alerts.getByLabel('일이 끝나면 알림')).not.toBeChecked()
+  await expect(alerts.getByLabel(/주간 한도/)).toBeChecked()
+  await chat.locator('summary').click()
+  await expect(mark).toBeChecked({ checked: !initial })
+  await chat
+    .locator('.prefs-group')
+    .filter({ has: page.getByLabel('새 메시지 시작 위치 표시', { exact: true }) })
+    .locator('.prefs-title button')
+    .click()
+  await expect(mark).toBeChecked({ checked: initial })
+  await chat.locator('summary').click()
+  for (const key of ['terminal', 'editor', 'review', 'linkRouting', 'launch', 'general']) {
+    const panel = page.locator('.mobile-prefs[data-page=' + key + ']')
+    await panel.locator(':scope > summary').click()
+    await expect(panel.locator('.prefs-group').first()).toBeVisible()
+    if (key === 'general') {
+      await expect(panel.locator('[data-setting=showTasksButton]')).toBeVisible()
+      await expect(
+        panel.locator(
+          '[data-setting=showPluginsButton],[data-setting=showAutomationsButton],[data-setting=showMobileButton]',
+        ),
+      ).toHaveCount(0)
+    }
+    if (key === 'terminal') {
+      await panel.getByLabel('입력하면 맨 아래로 이동', { exact: true }).click()
+      await panel.locator(':scope > summary').evaluate((el) => el.scrollIntoView({ block: 'start' }))
+      await page.screenshot({ path: 'test-results/settings-ko-mobileTerminal.png' })
+    }
+    await page.setViewportSize({ width: 320, height: 700 })
+    expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth), key + ' 320').toBe(true)
+    await page.setViewportSize({ width: 390, height: 844 })
+    expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth), key).toBe(true)
+    await panel.locator(':scope > summary').click()
+  }
+})

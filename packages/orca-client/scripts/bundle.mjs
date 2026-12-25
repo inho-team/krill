@@ -1,7 +1,7 @@
-// src/orca.ts를 묶어 out/orca.mjs를, src/visual-frame.orca.ts를 묶어 out/visual-frame.mjs를 만들고, 클론에서 끌려온 파일 수와 외부 패키지를 보고한다.
+// 고정한 Orca 소스에서 클라이언트와 브라우저용 묶음을 만든다.
 import { execFileSync } from 'node:child_process'
 import { build } from 'esbuild'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ESM_CJS_BANNER } from './esm-banner.mjs'
@@ -58,11 +58,40 @@ try {
   for (const e of error.errors ?? []) unresolved.push(`${e.location?.file ?? '?'}: ${e.text}`)
 }
 
-// 채팅 그림 틀은 브라우저에서 돈다. 밖에서 가져오는 것이 하나라도 있으면 실패로 본다.
+// 플러그인 카탈로그의 스키마는 클라이언트에 설치된 zod만 사용한다.
 try {
-  await build({
-    entryPoints: [`${root}src/visual-frame.orca.ts`],
-    outfile: `${root}out/visual-frame.mjs`,
+  const preview = await build({
+    entryPoints: [root + 'src/plugin-catalog.orca.ts'],
+    bundle: true,
+    platform: 'browser',
+    format: 'esm',
+    target: 'es2022',
+    write: false,
+    metafile: true,
+    packages: 'external',
+    logLevel: 'silent',
+  })
+  for (const output of Object.values(preview.metafile.outputs)) {
+    if (output.imports.some((i) => i.path !== 'zod')) throw Error('카탈로그의 외부 의존성을 확인하세요.')
+  }
+  const file = root + 'out/plugin-catalog.mjs'
+  const content = preview.outputFiles[0].contents
+  if (!existsSync(file) || !readFileSync(file).equals(content)) writeFileSync(file, content)
+} catch (error) {
+  if (!error.errors?.length) throw error
+  for (const e of error.errors) unresolved.push(e.text)
+}
+
+// 다른 브라우저 묶음은 외부 의존성을 허용하지 않는다.
+try {
+  const browser = await build({
+    write: false,
+    entryPoints: ['visual-frame', 'mcp-catalog', 'dictation', 'agent-names'].map((name) => ({
+      in: `${root}src/${name}.orca.ts`,
+      out: name,
+    })),
+    outdir: `${root}out`,
+    outExtension: { '.js': '.mjs' },
     bundle: true,
     platform: 'browser',
     format: 'esm',
@@ -81,7 +110,13 @@ try {
       },
     ],
   })
+  // 단위 시험이 같은 묶음을 다시 만들어도 열린 Vite 화면을 초기화하지 않는다.
+  for (const file of browser.outputFiles) {
+    if (existsSync(file.path) && readFileSync(file.path).equals(file.contents)) continue
+    writeFileSync(file.path, file.contents)
+  }
 } catch (error) {
+  if (!error.errors?.length) throw error
   for (const e of error.errors ?? []) unresolved.push(`${e.location?.file ?? '?'}: ${e.text}`)
 }
 

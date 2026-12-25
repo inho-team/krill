@@ -6,7 +6,7 @@ import { useI18n } from '../i18n/index.js'
 import { buildTerminalSearchOptions, safeFind, terminalSearchError } from './terminal-search.js'
 import './terminal-search.css'
 
-export type SearchState = { query: string; regex: boolean; caseSensitive: boolean }
+export type SearchState = { query: string; regex: boolean; caseSensitive: boolean; wholeWord?: boolean }
 export type SearchHandle = { move(previous: boolean): boolean }
 type Props = {
   termRef: RefObject<Terminal | null>
@@ -18,7 +18,7 @@ type Props = {
 
 export function TerminalSearch({ termRef, ref, state, update, close }: Props) {
   const { t } = useI18n()
-  const { query, regex, caseSensitive } = state
+  const { query, regex, caseSensitive, wholeWord = false } = state
   const addon = useRef<SearchAddon | null>(null)
   const box = useRef<HTMLInputElement>(null)
   const [results, setResults] = useState<ISearchResultChangeEvent>()
@@ -52,16 +52,16 @@ export function TerminalSearch({ termRef, ref, state, update, close }: Props) {
     safeFind(
       (q, o) => search.findNext(q, o),
       request,
-      buildTerminalSearchOptions({ caseSensitive, regex, incremental: true }),
+      buildTerminalSearchOptions({ caseSensitive, wholeWord, regex, incremental: true }),
     )
-  }, [request, caseSensitive, regex])
+  }, [request, caseSensitive, regex, wholeWord])
   const move = (previous: boolean) => {
     const search = addon.current
     if (!search || !request) return false
     safeFind(
       (q, o) => (previous ? search.findPrevious(q, o) : search.findNext(q, o)),
       request,
-      buildTerminalSearchOptions({ caseSensitive, regex }),
+      buildTerminalSearchOptions({ caseSensitive, wholeWord, regex }),
     )
     return true
   }
@@ -114,6 +114,15 @@ export function TerminalSearch({ termRef, ref, state, update, close }: Props) {
               onClick={() => update({ ...state, caseSensitive: !caseSensitive })}
             >
               <CaseSensitive size={14} />
+            </button>
+            <button
+              type="button"
+              aria-label={t('settings.terminalWholeWord')}
+              title={t('settings.terminalWholeWord')}
+              aria-pressed={wholeWord}
+              onClick={() => update({ ...state, wholeWord: !wholeWord })}
+            >
+              ab
             </button>
             <button
               type="button"

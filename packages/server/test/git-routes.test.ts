@@ -213,3 +213,71 @@ test('충돌 표시가 남았거나 읽지 못한 파일은 확인 없이 해결
   ])
   expect((await post('/git/resolve', { worktree: WT, path: '../a', fix: 'keep', force: false })).status).toBe(400)
 })
+
+test('git blame validates paths and optional HEAD markers', async () => {
+  const { get } = await rig()
+  const path = '/git/blame?worktree=' + encodeURIComponent(WT) + '&path='
+  expect(await (await get(path + 'x&knownHeadOid=' + A + '%2Bshallow')).json()).toEqual({ kind: 'unavailable' })
+  for (const bad of ['../file', '.git/config', 'x&knownHeadOid=bad', ''])
+    expect((await get(path + bad)).status).toBe(400)
+})
+
+test('커밋 초안 요청은 확인을 요구하며 설정과 명령을 덮어쓸 수 없다', async () => {
+  const { post } = await rig()
+  const path = '/git/commit-draft'
+  for (const extra of [{ confirmed: false }, { agentCmdOverrides: {} }, { sourceControlAi: {} }, { worktree: '' }])
+    expect((await post(path, { worktree: WT, confirmed: true, ...extra })).status).toBe(400)
+  const r = await post(path, { worktree: WT, confirmed: true })
+  expect(r.headers.get('cache-control')).toBe('no-store')
+  expect(await r.json()).toEqual({ kind: 'disabled' })
+})
+
+test('선택한 기준, 워크트리, 프로젝트, 업스트림, 저장소 기본값 순으로 비교한다', async () => {
+  let project: string | undefined = 'project'
+  let pinned: string | undefined = 'worktree'
+  const { get } = await rig({
+    defaultBaseRef: async () => 'main',
+    listRepos: async () => [
+      { id: 'r', name: 'repo', path: '/p', hidden: false, ...(project ? { worktreeBaseRef: project } : {}) },
+    ],
+    listWorktrees: async () => ({
+      truncated: false,
+      worktrees: [
+        { id: 'w', repoId: 'r', branch: 'dev', path: '/p', isMain: true, ...(pinned ? { baseRef: pinned } : {}) },
+      ],
+    }),
+  })
+  const base = async (q = '&upstream=origin%2Fdev') =>
+    ((await (await get('/git/compare?worktree=w' + q)).json()) as { base: string }).base
+  expect(await base('&base=manual&upstream=origin%2Fdev')).toBe('manual')
+  expect(await base()).toBe('worktree')
+  pinned = undefined
+  expect(await base()).toBe('project')
+  project = undefined
+  expect(await base()).toBe('origin/dev')
+  expect(await base('')).toBe('main')
+})
+
+test('diff encoding is validated and default UTF-8 is omitted', async () => {
+  const { get, fake } = await rig()
+  const diff = '/git/diff?worktree=wt-1&path=a&staged=1'
+  expect((await get(diff + '&fileEncoding=euckr&guessFileEncoding=0')).status).toBe(200)
+  expect(fake.agentCalls).toContainEqual({
+    method: 'git.diff',
+    args: ['wt-1', 'a', true, { fileEncoding: 'euckr', guessFileEncoding: false }],
+  })
+  const head = 'b'.repeat(40)
+  expect(
+    (
+      await get(
+        `/git/compare/diff?worktree=wt-1&path=b.md&oldPath=a.md&mergeBase=${A}&head=${head}&fileEncoding=utf8&guessFileEncoding=1`,
+      )
+    ).status,
+  ).toBe(200)
+  expect(fake.agentCalls).toContainEqual({
+    method: 'git.compareDiff',
+    args: ['wt-1', { path: 'b.md', oldPath: 'a.md', mergeBase: A, head }, { guessFileEncoding: true }],
+  })
+  for (const invalid of ['fileEncoding=unknown', 'guessFileEncoding=2'])
+    expect((await get(diff + '&' + invalid)).status).toBe(400)
+})

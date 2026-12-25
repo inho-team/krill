@@ -67,11 +67,13 @@ const TERMINAL_SEARCH_DECORATIONS = {
 }
 
 export function buildTerminalSearchOptions(state: {
+  wholeWord?: boolean
   caseSensitive: boolean
   regex: boolean
   incremental?: boolean
 }): SearchOptions {
   return {
+    ...(state.wholeWord ? { wholeWord: true } : {}),
     caseSensitive: state.caseSensitive,
     regex: state.regex,
     incremental: state.incremental ?? false,

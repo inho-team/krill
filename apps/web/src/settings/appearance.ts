@@ -3,10 +3,19 @@ import type { HostSummary, HostUsage, PitterSettings } from '@pitter/protocol'
 /** 테마·강조색을 화면 뿌리(html)에 건다. .kr 토큰은 --pitter-accent를 읽는다. */
 export function applyAppearance(root: HTMLElement, s: PitterSettings, prefersLight: boolean): void {
   const light = s.theme === 'light' || (s.theme === 'system' && prefersLight)
+  root.classList.toggle('reduce-effects', s.reduceVisualEffects)
   root.classList.toggle('light', light)
   // 설치한 앱(PWA)의 상태 표시줄 색도 테마를 따른다.
   root.ownerDocument.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#FAFAF8' : '#272727')
   root.style.setProperty('--pitter-accent', s.accent)
+  if (s.appFontFamily === 'default') root.style.removeProperty('--app-family')
+  else root.style.setProperty('--app-family', s.appFontFamily + ', system-ui, sans-serif')
+  root.style.setProperty('--app-size', s.appFontSize + 'px')
+  root.style.setProperty('--code-smoothing', s.codeFontSmoothing === 'native' ? 'auto' : 'antialiased')
+  const delta = s.nativeChatContrast - 100
+  const mix = 88 + (delta * (delta >= 0 ? 12 : light ? 24 : 32)) / 50
+  root.style.setProperty('--chat-body-mix', mix + '%')
+  root.style.setProperty('--chat-code-size', s.nativeChatCodeFontSize + 'px')
 }
 
 const systemFallbacks = [
@@ -39,8 +48,15 @@ export function terminalFontOf(
   const system = [...first, ...systemFallbacks.filter((name) => !first.includes(name))]
     .map((name) => (name.includes(' ') ? `'${name}'` : name))
     .join(', ')
-  const family = s.terminalFont === 'system' ? system : s.terminalFont === 'd2coding' ? 'D2Coding, ' + base : base
-  return { fontFamily: family, fontSize: s.terminalSize }
+  return {
+    fontFamily:
+      s.terminalFont === 'system'
+        ? system
+        : s.terminalFont === 'jetbrains'
+          ? base
+          : (s.terminalFont === 'd2coding' ? 'D2Coding' : s.terminalFont) + ', ' + base,
+    fontSize: s.terminalSize,
+  }
 }
 
 /** 막대 색(4.9절): 80% 이상 빨강, 60% 이상 강조색, 그 밑 초록. */
@@ -58,4 +74,35 @@ export function primaryUsage(hosts: HostSummary[], byHost: Record<string, HostUs
   }
   const local = hosts.find((h) => h.isLocal)
   return (local && ok(local)) ?? hosts.map(ok).find((u) => u !== undefined)
+}
+
+export const FONTS: { font: PitterSettings['terminalFont']; label: string }[] = [
+  { font: 'system', label: 'System' },
+  { font: 'jetbrains', label: 'JetBrains Mono' },
+  { font: 'd2coding', label: 'D2Coding' },
+  { font: 'Menlo', label: 'Menlo' },
+  { font: 'Consolas', label: 'Consolas' },
+  { font: 'monospace', label: 'monospace' },
+]
+
+/** 채팅 본문과 입력란의 글꼴. compact는 폰 입력란이며, 작은 글자에서 화면이 확대되지 않게 14px부터 쓴다. */
+export function chatFontOf(settings: PitterSettings, compact = false) {
+  const font = chatFamily(settings)
+  const fontSize = compact ? Math.max(14, font.fontSize) : font.fontSize
+  // 비율로 두면 작은 글자마다 줄 높이가 달라지고 소수점이 생긴다. 13px 본문이면 20px이다.
+  return { ...font, fontSize, lineHeight: Math.round(fontSize * settings.nativeChatLineHeight) + 'px' }
+}
+
+function chatFamily(settings: PitterSettings) {
+  if (settings.nativeChatMatchTerminalInterface) return terminalFontOf(settings)
+  const family = settings.nativeChatFontFamily
+  return {
+    fontFamily:
+      family === 'terminal'
+        ? terminalFontOf(settings).fontFamily
+        : family === 'default'
+          ? "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif"
+          : family + ', system-ui, sans-serif',
+    fontSize: settings.nativeChatFontSize,
+  }
 }

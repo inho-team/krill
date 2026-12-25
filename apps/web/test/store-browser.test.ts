@@ -84,3 +84,13 @@ test('데스크톱 앱이 아니면 내 탭을 만들지 않는다', () => {
   push(page(1))
   expect(view().tabs).toEqual([])
 })
+test('오른쪽에서 링크를 열고 원래 터미널에 머무르며 페이지를 닫으면 분할을 해제한다', async () => {
+  const { store, push, view } = rig()
+  store.attachTerminal('h1', 'term-1', 'zsh')
+  const source = view().active
+  await store.openBrowser('https://example.com/', { split: true, background: true })
+  expect(view().active).toBe(source)
+  expect(store.get().browserBeside).toEqual({ source, browser: 'browser-me-p1' })
+  push()
+  expect(store.get().browserBeside).toBeUndefined()
+})

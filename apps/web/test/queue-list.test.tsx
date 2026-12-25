@@ -1,6 +1,6 @@
 import type { AgentQueue, ClientMessage, QueuedMessage } from '@pitter/protocol'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { AgentPane } from '../src/agent/AgentPane.js'
 import { createPitterStore, type AgentTab } from '../src/api/store.js'
 import { I18nProvider } from '../src/i18n/index.js'
@@ -240,6 +240,36 @@ test('작성창에서 조합 중이거나 누르고 있는 Esc는 무시하고 �
   fireEvent.keyDown(composer(), { key: 'Escape' })
   expect(fake.sent.at(-1)?.type).toBe('agent.stop')
   expect(composer().value).toBe('다음 일')
+})
+
+test('다른 탭에 있는 동안 받은 첫 답변 앞에 한 번만 표시한다', async ({ onTestFinished }) => {
+  const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  onTestFinished(() => {
+    focus.mockRestore()
+  })
+  const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
+  const store = createPitterStore(fake.client)
+  store.start()
+  fake.emit({ v: 1, type: 'agents.changed', hostId: 'h1', sessions: [summary()], available: ['claude'] })
+  store.attachAgent('h1', 's1')
+  const pane = (active: boolean) => (
+    <I18nProvider lang="ko">
+      <AgentPane store={store} tab={store.get().tabs[0] as AgentTab} active={active} />
+    </I18nProvider>
+  )
+  const { rerender } = render(pane(true))
+  const at = { v: 1, hostId: 'h1', sessionId: 's1' } as const
+  const reply = (id: string) => ({ id, kind: 'assistant' as const, revision: 1, text: id })
+  await act(async () => fake.emit({ ...at, type: 'agent.snapshot', items: [reply('before')], working: true }))
+  rerender(pane(false))
+  await act(async () =>
+    fake.emit({ ...at, type: 'agent.items', items: [reply('first'), reply('second')], removed: [] }),
+  )
+  rerender(pane(true))
+  expect(screen.getByText('새 메시지').nextElementSibling?.textContent).toBe('first')
+  rerender(pane(false))
+  rerender(pane(true))
+  expect(screen.queryByText('새 메시지')).toBeNull()
 })
 
 test('보조 전송 키로 한 번만 바로 보내고 빈 작성창에서는 대기열 첫 글을 한 번만 보낸다', async () => {

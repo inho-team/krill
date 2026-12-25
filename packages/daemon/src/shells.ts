@@ -1,5 +1,6 @@
+import { ShellPath, type WindowsShell, type PosixProfile } from '@pitter/protocol'
 import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, accessSync, constants, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 export type Shell = { file: string; args: string[] }
@@ -53,6 +54,71 @@ export async function pickShell(canRun: (file: string) => Promise<boolean>): Pro
     if (await canRun(file)) return { file, args: ['-NoLogo', '-NoExit', '-Command', `${UTF8};${MARK_PROMPT}`] }
   }
   return { file: system32('cmd.exe'), args: ['/k', 'chcp 65001>nul'] }
+}
+
+// 작업 폴더의 동명 실행 파일을 열지 않도록 운영체제와 설치 폴더에서만 찾는다.
+export function windowsShells(env: NodeJS.ProcessEnv = process.env, exists: (file: string) => boolean = existsSync) {
+  const root = env.SystemRoot ?? 'C:\\Windows'
+  const program = env.ProgramFiles ?? 'C:\\Program Files'
+  const paths: Record<WindowsShell, Shell> = {
+    'powershell.exe': {
+      file: root + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
+      args: ['-NoLogo', '-NoExit', '-Command', UTF8 + ';' + MARK_PROMPT],
+    },
+    'pwsh.exe': {
+      file: program + '\\PowerShell\\7\\pwsh.exe',
+      args: ['-NoLogo', '-NoExit', '-Command', UTF8 + ';' + MARK_PROMPT],
+    },
+    'cmd.exe': { file: root + '\\System32\\cmd.exe', args: ['/k', 'chcp 65001>nul'] },
+    'wsl.exe': { file: root + '\\System32\\wsl.exe', args: [] },
+    'git-bash': { file: program + '\\Git\\bin\\bash.exe', args: ['--login', '-i'] },
+  }
+  const found = new Map<WindowsShell, Shell>()
+  for (const key of Object.keys(paths) as WindowsShell[]) if (exists(paths[key].file)) found.set(key, paths[key])
+  return found
+}
+
+function executable(file: string) {
+  try {
+    accessSync(file, constants.X_OK)
+    return statSync(file).isFile()
+  } catch {
+    return false
+  }
+}
+function registeredShells() {
+  try {
+    return readFileSync('/etc/shells', 'utf8')
+  } catch {
+    return ''
+  }
+}
+export function posixShells(
+  system = process.env.SHELL || '/bin/sh',
+  registered = registeredShells(),
+  exists = executable,
+) {
+  const paths = [system, ...registered.split('\n').map((line) => line.split('#')[0]!.trim())]
+  return [...new Set(paths)].filter((file) => ShellPath.safeParse(file).success && exists(file)).slice(0, 128)
+}
+
+export function launchProfile(
+  choice: { windowsShell?: WindowsShell; wslDistro?: string; posix?: PosixProfile },
+  windows: Map<WindowsShell, Shell> | undefined,
+  posix: string[],
+  fixed: Shell | undefined,
+): Shell | undefined {
+  const { windowsShell, wslDistro, posix: profile } = choice
+  const invalid = new Error('이 기기에서 사용할 수 없는 셸입니다.')
+  if (wslDistro && windowsShell !== 'wsl.exe') throw invalid
+  if (profile) {
+    if (fixed || windowsShell || !posix.includes(profile.file)) throw invalid
+    return { file: profile.file, args: profile.args ?? [] }
+  }
+  if (!windowsShell) return fixed
+  const shell = windows?.get(windowsShell)
+  if (!shell || fixed) throw invalid
+  return wslDistro ? { file: shell.file, args: ['--distribution', wslDistro] } : shell
 }
 
 const canRun = (file: string) =>

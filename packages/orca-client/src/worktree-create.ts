@@ -1,3 +1,4 @@
+import type { SetupChoice } from '@pitter/protocol'
 import * as z from 'zod'
 import { transportError } from './errors.js'
 import { expectShape } from './expect-shape.js'
@@ -29,13 +30,18 @@ const Shape = z.object({
  */
 export async function createWorktree(
   conn: OrcaConnection,
-  a: { repoId: string; name: string; baseBranch: string; requestId: string; replay: boolean },
+  a: { setup?: SetupChoice; repoId: string; name: string; baseBranch: string; requestId: string; replay: boolean },
 ): Promise<NewWorktree> {
   const method = 'worktree.create'
   const params = {
     repo: `id:${a.repoId}`,
     name: a.name,
     baseBranch: a.baseBranch,
+    ...(a.setup === 'skip'
+      ? { setupDecision: 'skip' }
+      : a.setup
+        ? { setupDecision: 'run', approvedSetupHash: a.setup.approvedSetupHash }
+        : {}),
     clientMutationId: a.requestId,
     ...(a.replay ? { clientMutationReplayOnly: true } : {}),
   }

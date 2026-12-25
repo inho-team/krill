@@ -1,3 +1,4 @@
+import { resolveTerminalJisYenInput } from './orca/terminal-jis-yen-input.js'
 import type { HostSummary } from '@pitter/protocol'
 import type { Terminal } from '@xterm/xterm'
 
@@ -95,7 +96,7 @@ function syncComposition(term: Terminal, composition: TerminalCore['_composition
   }
 }
 
-export function installTerminalKeys(term: Terminal, host: () => Modes['host']) {
+export function installTerminalKeys(term: Terminal, host: () => Modes['host'], yen = () => false) {
   const mac = navigator.platform.startsWith('Mac')
   const core = (term as unknown as { _core?: TerminalCore })._core
   let modifyOtherKeys = false
@@ -110,7 +111,17 @@ export function installTerminalKeys(term: Terminal, host: () => Modes['host']) {
   term.parser.registerCsiHandler({ prefix: '>', final: 'n' }, ([option]) => (option === 4 ? reset() : false))
   term.parser.registerEscHandler({ final: 'c' }, reset)
   const claimed = new Set<string>()
+  function handleYen(e: KeyboardEvent) {
+    const action = resolveTerminalJisYenInput(e, { isMac: mac, enabled: yen() })
+    if (action) {
+      e.preventDefault()
+      if (action.type === 'input') term.input(action.data)
+      return true
+    }
+    return false
+  }
   term.attachCustomKeyEventHandler((e) => {
+    if (handleYen(e)) return false
     if (e.type === 'keyup') return !claimed.delete(e.code)
     if (e.type !== 'keydown' || e.defaultPrevented) return true
     claimed.delete(e.code)

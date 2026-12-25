@@ -1,0 +1,32 @@
+import { expect, test, vi } from 'vitest'
+import { render, screen, fireEvent } from '@testing-library/react'
+import { DEFAULT_SETTINGS, SettingsPatch, mergeSettings } from '@pitter/protocol'
+import { I18nProvider } from '../src/i18n/index.js'
+import { MenuEditor, visibleMenu } from '../src/settings/MenuEditor.js'
+
+test('메뉴는 저장한 순서에서 중복을 없애고 새 항목을 기본 앞 항목 뒤에 배치하며 터미널을 유지한다', () => {
+  const layout = { order: ['browser', 'logs', 'terminal', 'logs'], hidden: ['terminal', 'screens'] }
+  expect(visibleMenu(layout)).toEqual(['browser', 'mobile-emulator', 'scenes', 'logs', 'terminal'])
+  expect(visibleMenu(layout, true)).toEqual(['browser', 'logs', 'terminal'])
+  expect(mergeSettings(DEFAULT_SETTINGS, { newTabMenuLayout: layout }).newTabMenuLayout).toEqual(layout)
+  expect(SettingsPatch.safeParse({ newTabMenuLayout: { order: Array(129).fill('logs'), hidden: [] } }).success).toBe(
+    false,
+  )
+  expect(mergeSettings(DEFAULT_SETTINGS, { newTabMenuLayout: { order: null } }).newTabMenuLayout).toEqual(
+    DEFAULT_SETTINGS.newTabMenuLayout,
+  )
+})
+test('현재 환경에 없는 항목의 위치와 숨김 상태를 유지한다', () => {
+  const layout = { order: ['terminal', 'plugin-file:chart', 'browser', 'logs'], hidden: ['plugin-file:chart'] }
+  const save = vi.fn()
+  render(
+    <I18nProvider lang="en">
+      <MenuEditor floating layout={layout} save={save} />
+    </I18nProvider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Move Browser up' }))
+  expect(save).toHaveBeenCalledWith({
+    order: ['browser', 'terminal', 'plugin-file:chart', 'logs'],
+    hidden: ['plugin-file:chart'],
+  })
+})

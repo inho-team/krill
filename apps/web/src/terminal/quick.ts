@@ -1,4 +1,4 @@
-import type { QuickCommand } from '@pitter/protocol'
+import type { TerminalQuickCommand } from '@pitter/protocol'
 import { worktreeOf, type Pane, type PitterStore } from '../api/store.js'
 export function quickContext(store: PitterStore, pane: Pane) {
   const state = store.get()
@@ -8,7 +8,7 @@ export function quickContext(store: PitterStore, pane: Pane) {
 }
 
 // 여러 줄을 개별 입력하면 첫 프로그램이 다음 줄을 표준 입력으로 받을 수 있다.
-export function quickInput(c: Extract<QuickCommand, { kind: 'shell' }>) {
+export function quickInput(c: Extract<TerminalQuickCommand, { kind: 'shell' }>) {
   const text = c.text
     .split(/\r\n?|\n/)
     .map((s) => s.trim())

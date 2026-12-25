@@ -1,3 +1,4 @@
+import { ExpandIcon } from '../theme/icons.js'
 import { useEffect, useRef } from 'react'
 import { usePitter, type BrowserTab, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
@@ -24,6 +25,7 @@ const LOOPBACK = /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/
 /** 내 브라우저 탭(시안 4.3절). 페이지는 데스크톱 앱이 이 칸 위에 그리고, 여기서는 자리를 알린다. */
 export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: BrowserTab; active: boolean }) {
   const { t } = useI18n()
+  const beside = usePitter(store, (s) => s.browserBeside?.browser === tab.id)
   const { pageId } = tab
   const api = store.client.browser
   const page = usePitter(store, (s) => s.browserPages[pageId])
@@ -36,11 +38,15 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
   const pick = usePick(store, pageId, show)
   const tell = (e: unknown) => store.notify(new Error(browserErrorText(e, t)))
 
-  // 앱을 다시 켠 뒤 처음 볼 때 연다.
+  // 앱 재시작과 메모리 절약으로 잠든 탭은 선택할 때마다 한 번만 깨운다.
   const woke = useRef(false)
   const sleeping = active && page?.sleeping === true
   useEffect(() => {
-    if (!sleeping || woke.current) return
+    if (!sleeping) {
+      woke.current = false
+      return
+    }
+    if (woke.current) return
     woke.current = true
     void api.reload(pageId).catch(tell)
   })
@@ -54,6 +60,18 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
       style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', padding: 12 }}
     >
       <AddressBar api={api} page={page} active={active}>
+        {beside && (
+          <button
+            aria-label={t('link.collapse')}
+            title={t('link.collapse')}
+            onClick={() => {
+              store.activate(tab.id)
+              store.collapseBrowser()
+            }}
+          >
+            <ExpandIcon size={14} />
+          </button>
+        )}
         {pick.button}
       </AddressBar>
       {pick.below}

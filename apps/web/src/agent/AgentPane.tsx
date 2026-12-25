@@ -1,10 +1,12 @@
+import { PreviewScope } from './LinkPreview.js'
+import { useTurnReview } from './use-turn-review.js'
+import type { AgentSession } from '../api/store.js'
 import { ChatFiles } from './ChatFiles.js'
 import { revealMessage } from './reply.js'
 import type { Navigation } from './VirtualRows.js'
-import { QuestionCard } from './QuestionCard.js'
+import { PendingPrompts } from './PendingPrompts.js'
 import { useDockFit } from './use-dock-fit.js'
-import { ApprovalCard } from './ApprovalCard.js'
-import { TurnActivity, useNewMessages } from './ChatProgress.js'
+import { TurnActivity, useChatVisible, useNewMessages } from './ChatProgress.js'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { ToolOutputContext } from './ToolLines.js'
 import { Transcript } from './Transcript.js'
@@ -16,7 +18,7 @@ import {
   type AgentModel,
   type PermissionMode,
 } from '@pitter/protocol'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffectEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { usePitter, type AgentTab, type AgentView, type PitterStore } from '../api/store.js'
 import { ChatComputer } from '../computer/ChatComputer.js'
 import { useI18n } from '../i18n/index.js'
@@ -48,6 +50,15 @@ export function AgentPane({
   const { t } = useI18n()
   const { hostId, sessionId, worktreeId } = tab
   // 기록이 없는 대화도 첫 스냅샷이 도착하면 연결이 끝난 상태다.
+  const { settings, loaded } = usePitterSettings()
+  const tree = usePitter(store, (s) =>
+    worktreeId ? s.trees[hostId]?.flatMap((r) => r.worktrees).find((w) => w.id === worktreeId) : undefined,
+  )
+  const visible = useChatVisible()
+  const reading = active && visible
+  const wantsSuggestions = reading && loaded && settings.nativeChatPromptSuggestions
+  const currentPreference = useEffectEvent(() => wantsSuggestions)
+  const connection = useRef<AgentSession>(undefined)
   const [received, setReceived] = useState<{ hostId: string; sessionId: string; view?: AgentView; ended?: string }>()
   const currentSession = received?.hostId === hostId && received.sessionId === sessionId ? received : undefined
   const view = currentSession?.view ?? emptyView
@@ -85,16 +96,25 @@ export function AgentPane({
 
   useEffect(() => {
     if (!sessionId) return
-    const session = store.connectAgent(hostId, sessionId, {
-      update: (view) => setReceived({ hostId, sessionId, view }),
-      ended: (reason) =>
-        setReceived((prev) =>
-          prev?.hostId === hostId && prev.sessionId === sessionId
-            ? { ...prev, ended: reason }
-            : { hostId, sessionId, ended: reason },
-        ),
-    })
-    return () => session.dispose()
+    const session = store.connectAgent(
+      hostId,
+      sessionId,
+      {
+        update: (view) => setReceived({ hostId, sessionId, view }),
+        ended: (reason) =>
+          setReceived((prev) =>
+            prev?.hostId === hostId && prev.sessionId === sessionId
+              ? { ...prev, ended: reason }
+              : { hostId, sessionId, ended: reason },
+          ),
+      },
+      currentPreference(),
+    )
+    connection.current = session
+    return () => {
+      connection.current = undefined
+      session.dispose()
+    }
   }, [store, hostId, sessionId])
 
   useEffect(() => {
@@ -138,6 +158,7 @@ export function AgentPane({
   useLayoutEffect(() => stick.settle(), [stick, view, active])
 
   // 모델 버튼에 id 대신 이름을 쓰려고, 세션이 생기면 옵션을 한 번 읽어 둔다.
+  useEffect(() => connection.current?.setSuggestions(wantsSuggestions), [wantsSuggestions])
   const tabId = tab.id
   useEffect(() => {
     if (offline || (!sessionId && !menuOpen)) return
@@ -195,6 +216,24 @@ export function AgentPane({
         : undefined,
     [store, hostId, sessionId],
   )
+  const review = useTurnReview(
+    store,
+    hostId,
+    worktreeId,
+    reading,
+    offline,
+    settings.nativeChatOpenedPullRequests ? view.items : [],
+  )
+  const [picking, setPicking] = useState(false)
+  const [forking, setForking] = useState(false)
+  const canFork =
+    loaded &&
+    settings.nativeChatContinueInTerminalButton &&
+    sessionId &&
+    worktreeId &&
+    !tab.assistant &&
+    !tab.memberId &&
+    ['claude', 'codex', 'grok'].includes(tab.agent)
   const closeMenu = useCallback(() => setMenu(null), [])
   const toggle = (which: 'model' | 'permission') => {
     if (!models?.length) setModels(undefined)
@@ -206,10 +245,11 @@ export function AgentPane({
 
   const modelId = current.model ?? tab.model ?? summary?.model
   const model = models?.find((m) => m.id === modelId)
-  const effortId = current.effort ?? tab.effort ?? summary?.effort
+  const effortId = current.effort ?? tab.effort ?? (summary?.model === modelId ? summary?.effort : undefined)
   const effortShort =
     effortId === 'minimal' || effortId === 'medium' || effortId === 'xhigh' ? t(`agent.effort.${effortId}`) : undefined
-  const effort = model?.efforts.find((e) => e.value === effortId)?.label ?? effortId
+  const effortModel = model ?? (!modelId ? models?.find((m) => m.isDefault) : undefined)
+  const effort = effortModel?.efforts.find((e) => e.value === effortId)?.label ?? effortId
 
   const items = useMemo<AgentItem[]>(
     () =>
@@ -244,14 +284,45 @@ export function AgentPane({
     [items, pending],
   )
   const { dock, tight } = useDockFit(pending.length > 0)
-  const { settings } = usePitterSettings()
-  const marker = useNewMessages(hostId, sessionId, active, view.items, view.working, settings.markNewMessages)
+
+  const marker = useNewMessages(
+    hostId,
+    sessionId,
+    reading,
+    view.items,
+    view.working,
+    settings.nativeChatMarkNewMessages,
+    stick.revealMarker,
+  )
   return (
     <div
       data-agent-pane
       className="chat"
       style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
     >
+      {canFork && (
+        <button
+          type="button"
+          disabled={offline || forking}
+          style={{
+            alignSelf: 'flex-end',
+            margin: '6px 12px 0',
+            color: 'var(--muted)',
+            fontSize: 12,
+            padding: '6px 10px',
+          }}
+          onClick={async () => {
+            setForking(true)
+            try {
+              await store.openAgentTerminal(tabId, true)
+            } finally {
+              setForking(false)
+            }
+          }}
+        >
+          {t('agent.forkTerminal')}
+        </button>
+      )}
       <ChatFiles store={store} hostId={hostId} worktreeId={active && !offline ? worktreeId : undefined}>
         <Transcript
           navigationRef={navigation}
@@ -290,18 +361,25 @@ export function AgentPane({
             </button>
           )}
           <ToolOutputContext.Provider value={readTool}>
-            <AgentItems
-              startedAt={active && !offline && !ended ? view.startedAt : undefined}
-              newAt={marker.id}
-              paged={!!view.history || !!items[0]?.historical}
-              items={transcript}
-              mobile={mobile}
-              working={view.working}
-              visuals={visuals}
-              onApprove={onApprove}
-              onAnswer={onAnswer}
-              offline={offline || !!ended}
-            />
+            <PreviewScope
+              client={store.client}
+              host={hostId}
+              enabled={!!sessionId && reading && !offline && loaded && settings.nativeChatLinkPreviews}
+            >
+              <AgentItems
+                startedAt={active && !offline && !ended ? view.startedAt : undefined}
+                pr={review?.host === hostId && review.tree === worktreeId ? (review.pr ?? undefined) : undefined}
+                newAt={marker.id}
+                paged={!!view.history || !!items[0]?.historical}
+                items={transcript}
+                mobile={mobile}
+                working={view.working}
+                visuals={visuals}
+                onApprove={onApprove}
+                onAnswer={onAnswer}
+                offline={offline || !!ended}
+              />
+            </PreviewScope>
           </ToolOutputContext.Provider>
           {active && !offline && !ended && !pending.length && (
             <TurnActivity
@@ -335,34 +413,14 @@ export function AgentPane({
             {...(tab.assistant ? { visible: visibleRequest } : {})}
           />
         )}
-        {pending.length > 0 && (
-          <div className="approval-dock">
-            {pending.map((item) => {
-              const key = JSON.stringify([hostId, sessionId, item.id, item.revision])
-              const disabled = !active || offline || !!ended
-              return item.kind === 'question' ? (
-                <QuestionCard
-                  key={key}
-                  docked
-                  item={item}
-                  ask={item.ask!}
-                  mobile={mobile}
-                  disabled={disabled}
-                  onAnswer={onAnswer}
-                />
-              ) : (
-                <ApprovalCard
-                  key={key}
-                  item={item}
-                  approval={item.approval!}
-                  mobile={mobile}
-                  disabled={disabled}
-                  onApprove={onApprove}
-                />
-              )
-            })}
-          </div>
-        )}
+        <PendingPrompts
+          scope={[hostId, sessionId]}
+          items={pending}
+          mobile={mobile}
+          disabled={!active || offline || !!ended}
+          onApprove={onApprove}
+          onAnswer={onAnswer}
+        />
         <Composer
           recallItems={view.items.length ? transcript : undefined}
           ref={composer}
@@ -371,7 +429,8 @@ export function AgentPane({
             else revealMessage(scroller.current, id)
           }}
           onDraftInput={marker.dismiss}
-          suggestion={active && settings.promptSuggestions ? view.promptSuggestion : undefined}
+          suggestion={wantsSuggestions && !menuOpen && !view.queue?.messages.length ? view.promptSuggestion : undefined}
+          details={tree ? [tree.displayName, tree.branch].filter(Boolean).join('  ·  ') : undefined}
           {...(active && !offline && !ended ? { people } : {})}
           {...(worktreeId && active && !offline && !ended
             ? { files: store.client.files, skills: store.workspaceSkills, hostId, worktreeId }
@@ -393,10 +452,23 @@ export function AgentPane({
                 agent={tab.agent}
                 models={models}
                 current={{ ...(modelId ? { model: modelId } : {}), ...(effortId ? { effort: effortId } : {}) }}
-                onPick={(key, value) => {
-                  store.setAgentOption(tab.id, key, value)
-                  setCurrent((c) => ({ ...c, [key]: value }))
-                  if (key === 'effort') closeMenu()
+                disabled={picking}
+                onPick={async (key, value) => {
+                  if (picking) return
+                  setPicking(true)
+                  try {
+                    if (!(await store.setAgentOption(tab.id, key, value))) return
+                    setCurrent((c) => {
+                      if (key === 'model' && value !== modelId) {
+                        const { effort: _, ...rest } = c
+                        return { ...rest, model: value }
+                      }
+                      return { ...c, [key]: value }
+                    })
+                    if (key === 'effort') closeMenu()
+                  } finally {
+                    setPicking(false)
+                  }
                 }}
                 onDismiss={closeMenu}
               />
@@ -426,7 +498,7 @@ export function AgentPane({
             ? { onSendHead: () => queueControls.current?.sendHead() }
             : {})}
           onSend={(text, files, queue) => {
-            stick.follow()
+            if (settings.nativeChatScrollToLatestOnSend) stick.follow()
             return store.sendAgent(tab.id, text, files, queue)
           }}
           onStop={() => store.stopAgent(tab.id)}

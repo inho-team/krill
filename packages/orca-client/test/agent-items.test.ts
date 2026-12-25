@@ -280,6 +280,37 @@ describe('질문', () => {
   })
 })
 
+test('Orca가 보낸 패치 객체를 읽고 턴과 줄 수를 보존한다', () => {
+  const body = {
+    kind: 'diff',
+    path: 'a.ts',
+    patch: { head: '@@ -1 +1,2 @@\n-a\n+b\n+c\n', truncated: true, byteLength: 200 },
+  }
+  expect(mapAgentItem(item(body, { turnScope: { kind: 'turn', turnItemId: 't1' } }))).toMatchObject({
+    turnId: 't1',
+    text: body.patch.head + '…',
+    activity: { edits: [{ path: 'a.ts', added: 2, removed: 1, partial: true }] },
+  })
+})
+test('도구가 만든 PR과 MR만 판별하고 명령을 인용한 출력은 무시한다', () => {
+  const call = (command: string, url: string) =>
+    mapAgentItem(
+      item({
+        kind: 'tool-call',
+        name: 'Bash',
+        state: 'completed',
+        input: { command },
+        output: { head: url, truncated: false, byteLength: url.length },
+      }),
+    ).activity
+  const url = 'https://github.com/sample/repo/pull/7'
+  expect(call('gh pr create', url)?.opened).toEqual([{ provider: 'github', number: 7, url }])
+  expect(call('echo "gh pr create"', url)).toBeUndefined()
+  expect(call('glab mr create', 'https://gitlab.com/org/project/-/merge_requests/4')?.opened).toMatchObject([
+    { provider: 'gitlab', number: 4 },
+  ])
+})
+
 test('중단된 호출은 실패와 구별하고 잘린 출력의 원래 길이를 표시한다', () => {
   expect(
     mapAgentItem(

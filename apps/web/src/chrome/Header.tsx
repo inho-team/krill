@@ -5,6 +5,7 @@ import { SidePanelIcon } from '../theme/icons.js'
  * 이 줄은 왼쪽 패널의 몫이다: 맥 신호등의 나머지 자리, 로고, 앱 버전, 접기 단추.
  */
 export function BrandRow(p: {
+  showName?: boolean
   /** 브라우저로 접속하면 앱 버전을 모르므로 비운다. */
   version: string | undefined
   label: string
@@ -25,12 +26,17 @@ export function BrandRow(p: {
       }}
     >
       <img src="./pitter-mark.svg" alt="Pitter" style={{ width: 30, height: 18, flex: 'none', objectFit: 'contain' }} />
+      {p.showName && (
+        <span data-app-name style={{ minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap', fontWeight: 600 }}>
+          Pitter
+        </span>
+      )}
       {p.version && (
         <span
           data-app-version
           title={`v${p.version}`}
           style={{
-            minWidth: 0,
+            flex: 'none',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',

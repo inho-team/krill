@@ -325,6 +325,58 @@ test('공간을 닫으면 받던 파일도 멈춘다', async () => {
   await expect.poll(() => site.open()).toBe(0)
 })
 
+test('보지 않은 탭만 메모리에서 내리고 같은 탭을 두 번 복원한다', async () => {
+  const id = await openMine(site.url + '/?t=saver')
+  const dirty = await openMine(site.url + '/?t=editing')
+  await loaded(id)
+  await loaded(dirty)
+  await gesture('editing')
+  const tick = (minutes: number) =>
+    app.evaluate(({ webContents }, n) => {
+      // Playwright에서 숨은 뷰도 캡처 중으로 표시된다. 이 두 시험 페이지만 캡처 여부를 제어한다.
+      const views = webContents.getAllWebContents().filter((w) => ['saver', 'editing'].includes(w.getTitle()))
+      const service = globalThis.pitterBrowser
+      const original = performance.now
+      let now = original.call(performance)
+      try {
+        for (const w of views) w.isBeingCaptured = () => false
+        performance.now = () => now
+        for (let i = 0; i < n; i++) {
+          now += 60_000
+          service['unloadIdle']()
+        }
+      } finally {
+        performance.now = original
+        for (const w of views) Reflect.deleteProperty(w, 'isBeingCaptured')
+      }
+    }, minutes)
+  try {
+    await tick(239)
+    expect((await page(id))?.sleeping).toBeFalsy()
+    for (let i = 0; i < 2; i++) {
+      await tick(242)
+      expect((await page(id))?.sleeping).toBe(true)
+      expect((await page(dirty))?.sleeping).toBeFalsy()
+      await win.locator(`[data-tab="browser-${id}"]`).click()
+      await expect.poll(async () => !!(await page(id))?.sleeping).toBe(false)
+      await loaded(id)
+      expect((await page(id))?.title).toBe('saver')
+      await win.locator(`[data-tab="browser-${keeper}"]`).click()
+      await expect
+        .poll(() =>
+          app.evaluate(
+            ({ BrowserWindow }) =>
+              BrowserWindow.getAllWindows().find((w) => w.getTitle() !== 'Pitter browser')?.contentView.children.length,
+          ),
+        )
+        .toBe(0)
+    }
+  } finally {
+    await closeMine(id)
+    await closeMine(dirty)
+  }
+}, 20000)
+
 test('krill 화면이 다시 읽히면 놓았던 페이지를 뗀다', async () => {
   const id = await openMine(`${site.url}/?t=stuck`)
   await loaded(id)

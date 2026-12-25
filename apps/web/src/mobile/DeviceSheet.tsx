@@ -1,11 +1,8 @@
-import type { DeviceListResponse, EmulatorDeviceSummary } from '@pitter/protocol'
-import { useEffect, useState } from 'react'
+import { useDeviceOpening, eligible } from '../device/opening.js'
 import type { PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { PhoneIcon } from '../theme/icons.js'
 import { Group, Sheet, SheetItem } from './NewTabSheet.js'
-
-type Loaded = { list?: DeviceListResponse; error?: string }
 
 /**
  * 폰 기기 고르기 시트. 지금 고른 워크트리가 있는 컴퓨터(host)의 시뮬레이터·에뮬레이터만 보인다.
@@ -15,31 +12,20 @@ export function DeviceSheet({
   store,
   hostId,
   onClose,
+  manual = false,
   onOpened,
 }: {
   store: PitterStore
   hostId: string
   onClose(): void
+  manual?: boolean
   onOpened?(): void
 }) {
   const { t } = useI18n()
-  const [loaded, setLoaded] = useState<Loaded>()
-  useEffect(() => {
-    let live = true
-    store.client.devices.list(hostId).then(
-      (list) => live && setLoaded({ list }),
-      (e: unknown) => live && setLoaded({ error: e instanceof Error ? e.message : String(e) }),
-    )
-    return () => {
-      live = false
-    }
-  }, [store, hostId])
-
-  const pick = (d: EmulatorDeviceSummary) => {
-    void store.openDevice(hostId, d)
+  const { loaded, pick } = useDeviceOpening(store, hostId, manual, () => {
     onOpened?.()
     onClose()
-  }
+  })
   const section = (label: string, platform: 'ios' | 'android') => {
     const list = loaded?.list
     if (!list) return null
@@ -57,7 +43,7 @@ export function DeviceSheet({
             icon={<PhoneIcon size={17} />}
             label={d.name}
             hint={t(d.state === 'booted' ? 'device.state.booted' : 'device.state.shutdown')}
-            onClick={() => pick(d)}
+            onClick={eligible(list, d) ? () => pick(d) : undefined}
           />
         ))}
       </div>
@@ -67,6 +53,7 @@ export function DeviceSheet({
   return (
     <Sheet title={t('device.pick.title')} onClose={onClose}>
       {!loaded && <Note>{t('device.pick.loading')}</Note>}
+      {loaded?.missing && <Note>{t('settings.emulatorMissing')}</Note>}
       {loaded?.error && <Note>{loaded.error}</Note>}
       {section(t('device.ios'), 'ios')}
       {section(t('device.android'), 'android')}

@@ -1,3 +1,4 @@
+import { SettingsProvider } from '../src/settings/SettingsProvider.js'
 import { DEFAULT_PERSONALITY, type ClientMessage, type SpeechSetup } from '@pitter/protocol'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
@@ -24,14 +25,19 @@ function Pane({ store }: { store: PitterStore }) {
     </I18nProvider>
   )
 }
-async function setup(fresh = false) {
+async function setup(fresh = false, modified = false) {
   const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
   const store = createPitterStore(fake.client)
   store.start()
   fake.emit({ v: 1, type: 'agents.changed', hostId: 'h1', sessions: [summary()], available: ['claude'] })
   if (fresh) store.startAgent({ hostId: 'h1', worktreeId: 'wt-main' }, 'claude')
   else store.attachAgent('h1', 's1')
-  render(<Pane store={store} />)
+  if (modified) fake.settings = { ...fake.settings, chatSendShortcut: 'mod-enter' }
+  render(
+    <SettingsProvider client={fake.client} hosts={[]} notify={() => undefined}>
+      <Pane store={store} />
+    </SettingsProvider>,
+  )
   await flush()
   const last = <T extends ClientMessage['type']>(type: T) =>
     fake.sent.findLast((m): m is Extract<ClientMessage, { type: T }> => m.type === type)
@@ -189,6 +195,70 @@ test('음성 입력을 취소하면 들은 것을 버린다', async () => {
   expect(fake.speechCalls.at(-1)).toBe('cancel')
   expect(box().value).toBe('')
   expect(button('음성 입력')).toBeTruthy()
+})
+
+test('조합 중이거나 보조 키가 없으면 보내지 않는다', async () => {
+  const { last } = await setup(false, true)
+  fireEvent.change(box(), { target: { value: '확인' } })
+  fireEvent.keyDown(box(), { key: 'Enter' })
+  fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true, isComposing: true })
+  fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true, shiftKey: true })
+  expect(last('agent.send')).toBeUndefined()
+  fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true })
+  await flush()
+  expect(last('agent.send')).toMatchObject({ text: '확인' })
+})
+
+test('누르는 동안 녹음은 키를 놓으면 끝나며 준비 전에 놓으면 시작하지 않는다', async () => {
+  const { fake } = await setup()
+  fake.speech.setup = async () => ({
+    enabled: true,
+    mode: 'hold',
+    modelId: 'm',
+    models: [{ ...model, state: 'ready' }],
+  })
+  const mic = button('음성 입력')
+  fireEvent.keyDown(mic, { key: ' ' })
+  fireEvent.keyUp(mic, { key: ' ' })
+  await flush()
+  expect(fake.speechCalls).toEqual([])
+  fireEvent.keyDown(mic, { key: ' ' })
+  await flush()
+  await flush()
+  expect(button('음성 입력 끝내기')).toBeTruthy()
+  fireEvent.keyUp(mic, { key: ' ' })
+  await flush()
+  expect(button('음성 입력')).toBeTruthy()
+})
+
+test('개인 사전을 중간 결과와 입력창에 적용하고 기기의 표기를 보호한다', async () => {
+  const { saveVocabulary, vocabulary } = await import('../src/voice/vocabulary.js')
+  const prev = vocabulary('h1')
+  const data = {
+    language: 'ko' as const,
+    removeFillers: true,
+    terms: [
+      { term: 'Pitter', heardAs: '피터' },
+      { term: 'Other', heardAs: 'Orca' },
+    ],
+  }
+  expect(saveVocabulary('h1', prev, data)).toBe(true)
+  try {
+    const { fake } = await setup()
+    fake.speech.setup = async () => ({ enabled: true, modelId: 'm', models: [{ ...model, state: 'ready' }] })
+    fake.speech.manage = async () => ({ terms: [{ term: 'Orca' }] })
+    fake.speech.chunk = async () => ({ text: '음, 피터에서' })
+    fake.speech.finish = async () => ({ text: '음, 피터에서 Orca 설정을 열어 줘.' })
+    fireEvent.click(button('음성 입력'))
+    await flush()
+    await flush()
+    expect(screen.getByText('Pitter에서')).toBeTruthy()
+    fireEvent.click(button('음성 입력 끝내기'))
+    await flush()
+    expect(box().value).toBe('Pitter에서 Orca 설정을 열어 줘.')
+  } finally {
+    saveVocabulary('h1', data, prev)
+  }
 })
 
 test('파일을 붙인 답장은 원문을 인용하며 호스트가 전송을 확인하면 인용을 지운다', async () => {

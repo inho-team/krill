@@ -165,6 +165,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     return value
   }
   const speech: PitterClient['speech'] = {
+    manage: async () => ({}),
     setup: () => said('setup', { enabled: false, models: [] }),
     use: (_h, id) => said(`use ${id}`, { enabled: true, modelId: id, models: [] }),
     download: (_h, id) => said(`download ${id}`, undefined),
@@ -279,6 +280,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       },
     },
     worktrees: {
+      pin: async (_host, _worktree, pinned) => ({ pinned }),
       merged: async () => [],
       checkRemoval: async () => worktrees.check,
       remove: async (_h, w) => {
@@ -460,6 +462,8 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         { name: 'feat/x', kind: 'local', current: false },
         { name: 'origin/main', kind: 'remote', current: false },
       ],
+      commitDraft: async () => ({ kind: 'disabled' }) as const,
+      blame: async () => ({ kind: 'unavailable' }) as const,
       diff: async (_h, _w, path) =>
         path.endsWith('.png')
           ? { kind: 'binary', tooLarge: false }
@@ -512,6 +516,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         const truncated = path.startsWith('big')
         return { path, content, truncated, size: 9, ...(truncated ? {} : { version: `v:${content}` }) }
       },
+      format: async () => ({ kind: 'skipped' }),
       write: async (_h, a) => {
         files.writes.push(a)
         if (files.fail) throw files.fail
@@ -588,10 +593,79 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       return { id: `00000000-0000-4000-8000-00000000000${held.length}` }
     },
     speech,
+    linkPreview: async () => null,
     terminalImage: async () => ({ ok: false }),
     chatImage: async () => ({ ok: false }),
     visual: async () => ({ ok: true, html: '<p>그림</p>', isolated: false, links: [] }),
     settings: {
+      terminalShell: async () => ({ windows: false, shell: null, provider: 'orca', choices: [] }),
+      setTerminalShell: async () => {
+        throw new Error('unsupported')
+      },
+      host: async () => ({ values: {}, writable: [] }),
+      history: async () => ({ stats: null }),
+      tools: async () => ({ page: 'profiles', items: [] }),
+      changeTool: async () => ({ page: 'profiles', items: [] }),
+      quick: async () => ({ items: [], agents: [] }),
+      changeQuick: async () => ({ items: [], agents: [] }),
+      cleanup: async () => {
+        throw new Error('no rules')
+      },
+      cleanupReport: async () => ({ runs: [], running: false, nextRunAt: null }),
+      previewCleanup: async () => ({ kept: 0, remove: [] }),
+      saveCleanup: async (_, draft) => draft.rules,
+      chatPermissions: async () => ({ kind: 'unavailable' }),
+      changeChatPermission: async () => {
+        throw new Error('unused')
+      },
+      launchDetails: async (_, agent) => ({ agent, revision: 'a'.repeat(64) }),
+      changeLaunchDetails: async () => {
+        throw new Error('missing agent')
+      },
+      launch: async () => ({ defaultAgent: null, canChoose: false, agents: [] }),
+      changeLaunch: async () => {
+        throw new Error('missing agent')
+      },
+      projects: async () => [],
+      visibility: async () => {
+        throw new Error()
+      },
+      changeVisibility: async () => {
+        throw new Error()
+      },
+      projectHooks: async () => ({
+        revision: 'a'.repeat(64),
+        fields: { setupRunPolicy: 'ask', commandSourcePolicy: 'auto', setup: '', archive: '' },
+      }),
+      setupPreview: async () => ({
+        command: 'echo setup',
+        revision: 'a'.repeat(64),
+        approvedSetupHash: 'b'.repeat(64),
+      }),
+      integrations: async () => ({ ghAccount: null, defaultJiraProject: null, upstream: null }),
+      changeBinding: async () => ({ ghAccount: null, defaultJiraProject: null, upstream: null }),
+      syncFork: async () => ({ status: 'up-to-date' as const, ahead: 0, behind: 0 }),
+      changeHooks: async (_h, edit) => ({ revision: 'b'.repeat(64), fields: edit.fields }),
+      gitDefaults: async () => ({ enabled: null }),
+      actionCatalog: async (_h, q) => ({
+        agent: q.agent,
+        origin: 'spec' as const,
+        dynamic: true,
+        models: [],
+        current: null,
+      }),
+      projectAction: async () => ({ fields: {}, revision: 'a'.repeat(64), boundAgent: false, boundArgs: false }),
+      changeAction: async (_id, edit) => ({
+        fields: edit.fields,
+        revision: 'b'.repeat(64),
+        boundAgent: false,
+        boundArgs: false,
+      }),
+
+      changeProject: async () => {
+        throw new Error('missing project')
+      },
+      changeHost: async () => ({ values: {}, writable: [] }),
       get: async () => ext.settings,
       patch: async (p) => {
         settingsCalls.push(p)

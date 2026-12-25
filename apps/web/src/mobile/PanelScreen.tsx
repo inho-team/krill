@@ -1,3 +1,5 @@
+import { usePitterSettings } from '../settings/SettingsProvider.js'
+import { useKept } from '../git/kept.js'
 import type { PitterStore, WorktreeRef } from '../api/store.js'
 import { ConflictBar } from '../git/ConflictBar.js'
 import { FilesPanel } from '../git/FilesPanel.js'
@@ -83,12 +85,15 @@ export function PanelScreen({ store, kind, onBack, onOpened, readOnly }: Props) 
 }
 
 function Files({ store, worktree, onOpened }: { store: PitterStore; worktree: WorktreeRef; onOpened(): void }) {
+  const { settings } = usePitterSettings()
+  const [showIgnored] = useKept(store.client, worktree, 'ignored', settings.showGitIgnoredFiles)
   const git = useGit(store.client, worktree, { onError: store.notify })
   return (
     <FilesPanel
       client={store.client}
       worktree={worktree}
       changes={git.status?.changes ?? []}
+      showIgnored={showIgnored}
       git={!!git.status}
       notify={store.notify}
       onOpen={(path) => {

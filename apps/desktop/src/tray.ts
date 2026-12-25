@@ -23,6 +23,7 @@ export function createTray(opts: {
         ? L('연결 중', 'Connecting')
         : L('연결 끊김', 'Disconnected')
   const render = (hosts: TrayHost[]) =>
+    !tray.isDestroyed() &&
     tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: L('Pitter 열기', 'Open Pitter'), click: opts.open },

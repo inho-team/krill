@@ -1,5 +1,6 @@
-import { Check, Copy, ExternalLink, FileText } from 'lucide-react'
+import { Check, Copy, ExternalLink, FileText, Globe } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
+import { useLinkTabs } from '../browser/link-context.js'
 import { useI18n } from '../i18n/index.js'
 import type { FileTarget } from '../terminal/terminal-files.js'
 import './link-menu.css'
@@ -30,6 +31,7 @@ export function LinkMenu({
   failed: () => void
 }) {
   const { t } = useI18n()
+  const tabs = useLinkTabs()
   const ref = useRef<HTMLDivElement>(null)
   const [copied, setCopied] = useState(false)
   const web = typeof action.target === 'string'
@@ -104,6 +106,21 @@ export function LinkMenu({
         {web ? <ExternalLink size={15} /> : <FileText size={15} />}
         {t(web ? 'agent.openUrl' : 'agent.openFile')}
       </button>
+      {web &&
+        tabs.map((tab) => (
+          <button
+            key={tab.label}
+            type="button"
+            className="link-action-row"
+            onClick={() => {
+              close()
+              tab.run(value)
+            }}
+          >
+            <Globe size={15} />
+            {tab.label}
+          </button>
+        ))}
     </div>
   )
 }

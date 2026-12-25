@@ -1,3 +1,6 @@
+import { DraftPreview, ComposerDetails } from './DraftPreview.js'
+import { chatFontOf } from '../settings/appearance.js'
+import { usePitterSettings } from '../settings/SettingsProvider.js'
 import { useMarkdownKeys } from './use-markdown-keys.js'
 import { useSendShortcut } from './use-send-shortcut.js'
 import { ImageMarks } from './ImageMarks.js'
@@ -47,6 +50,7 @@ export type ComposerHandle = {
 }
 
 export type ComposerProps = CommandSource & {
+  details?: string | undefined
   terminalDraft?: ReturnType<typeof useComposerDraft>
   onReveal?(id: string): void
   ref?: Ref<ComposerHandle>
@@ -98,6 +102,7 @@ export function Composer(p: ComposerProps) {
   const { t } = useI18n()
   const local = useComposerDraft()
   const { reply, setReply, text, setText, prompt, setPrompt, files, setFiles } = p.terminalDraft ?? local
+  const { settings } = usePitterSettings()
   const numbers = imageNumbers(files)
   const label = (n: number) => t('attach.number', { n })
   const maxBytes = p.terminalDraft ? TERMINAL_ATTACHMENT_BYTES : undefined
@@ -330,6 +335,7 @@ export function Composer(p: ComposerProps) {
           gap: p.compact ? 8 : 2,
         }}
       >
+        <ComposerDetails details={p.details} />
         {commands.menu}
         {reply && (
           <ReplyPreview
@@ -374,13 +380,14 @@ export function Composer(p: ComposerProps) {
             setNote(undefined)
           }}
         />
+        <DraftPreview text={text} />
         {suggestion && (
-          <div className="prompt-suggestion">
+          <div className="prompt-suggestion" data-prompt-suggestion>
             <span aria-hidden="true">{suggestion.text}</span>
             <button
               type="button"
               tabIndex={-1}
-              aria-label={t('agent.acceptSuggestion')}
+              aria-label={t('agent.acceptSuggestion', { text: suggestion.text })}
               onMouseDown={(e) => e.preventDefault()}
               onClick={accept}
             >
@@ -390,6 +397,7 @@ export function Composer(p: ComposerProps) {
         )}
         <div className="prompt-field">
           <textarea
+            spellCheck={settings.nativeChatComposerSpellcheck}
             ref={box}
             {...commands.aria}
             onBlur={commands.dismiss}
@@ -462,9 +470,7 @@ export function Composer(p: ComposerProps) {
               outline: 'none',
               background: 'transparent',
               color: 'var(--chat-strong, var(--text))',
-              fontSize: p.compact ? 14 : 13,
-              lineHeight: p.compact ? 1.5 : '20px',
-              fontFamily: 'inherit',
+              ...chatFontOf(settings, !!p.compact),
             }}
           />
           {!!prompt.marks.length && <ImageMarks box={box} numbers={numbers} prompt={prompt} />}

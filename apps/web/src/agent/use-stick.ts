@@ -10,6 +10,7 @@ export type Stick = {
   onScroll(): void
   restore(top: number): void
   /** 바닥에 머무는 중이면 바닥으로 내린다. */
+  revealMarker(): void
   settle(): void
   /** 이제부터 바닥에 머문다(글을 보냈을 때). */
   follow(): void
@@ -134,6 +135,13 @@ export function useStick(
     [scrollerRef, keep],
   )
 
+  const revealMarker = useCallback(() => {
+    const view = scrollerRef.current
+    const marker = contentRef.current?.querySelector('[data-new-messages]')
+    if (!stuck.current || !view || !marker || !view.clientHeight) return
+    view.scrollTop += marker.getBoundingClientRect().top - view.getBoundingClientRect().top - 12
+    onScroll()
+  }, [contentRef, scrollerRef, onScroll])
   const follow = useCallback(() => {
     stuck.current = true
     setShowJump(false)
@@ -148,5 +156,8 @@ export function useStick(
     return () => observer.disconnect()
   }, [scrollerRef, contentRef, settle, keep, mounted])
 
-  return useMemo(() => ({ showJump, onScroll, settle, follow, restore }), [showJump, onScroll, settle, follow, restore])
+  return useMemo(
+    () => ({ showJump, onScroll, settle, follow, revealMarker, restore }),
+    [showJump, onScroll, settle, follow, revealMarker, restore],
+  )
 }

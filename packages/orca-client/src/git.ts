@@ -1,4 +1,5 @@
 import {
+  GitBlame,
   PausedOperation,
   type ConflictFix,
   type GitAction,
@@ -9,12 +10,14 @@ import {
   type GitCompare,
   type GitCompareFile,
   type GitComparePoints,
+  type DiffEncodingOptions,
   type GitDiff,
   type GitHistory,
   type GitRef,
   type GitStatus,
 } from '@pitter/protocol'
 import * as z from 'zod'
+import { commitDraft } from './commit-draft.js'
 import { OrcaRpcError } from './errors.js'
 import { expectShape, UnexpectedOrcaResponse } from './expect-shape.js'
 import { callOrca, type OrcaConnection } from './rpc.js'
@@ -50,7 +53,13 @@ const StatusShape = z
     head: z.string().nullish(),
     branch: z.string().nullish(),
     upstreamStatus: z
-      .object({ hasUpstream: z.boolean(), ahead: z.number(), behind: z.number() })
+      .object({
+        hasUpstream: z.boolean(),
+        upstreamName: z.string().nullish(),
+        upstreamOid: z.string().nullish(),
+        ahead: z.number(),
+        behind: z.number(),
+      })
       .passthrough()
       .optional(),
     didHitLimit: z.boolean().optional(),
@@ -188,6 +197,10 @@ export function parseGitStatus(result: unknown): GitStatus {
   return {
     branch: shortBranch(r.branch),
     head: r.head ?? null,
+    ...(r.upstreamStatus?.hasUpstream && r.upstreamStatus.upstreamName
+      ? { upstreamName: r.upstreamStatus.upstreamName.replace(/^refs\/remotes\//, '') }
+      : {}),
+    ...(r.upstreamStatus?.upstreamOid ? { upstreamOid: r.upstreamStatus.upstreamOid } : {}),
     hasUpstream: r.upstreamStatus?.hasUpstream ?? false,
     ahead: r.upstreamStatus?.ahead ?? 0,
     behind: r.upstreamStatus?.behind ?? 0,
@@ -465,8 +478,29 @@ export const orcaGit = {
     ]
     return parseGitBranches(local, refs)
   },
-  diff: async (conn: OrcaConnection, worktreeId: string, path: string, staged: boolean) =>
-    parseGitDiff(await callOrca(conn, 'git.diff', { worktree: sel(worktreeId), filePath: path, staged }, Any)),
+  commitDraft,
+  blame: async (conn: OrcaConnection, worktreeId: string, path: string, knownHeadOid?: string) =>
+    callOrca(
+      conn,
+      'git.blame',
+      { worktree: sel(worktreeId), filePath: path, ...(knownHeadOid ? { knownHeadOid } : {}) },
+      GitBlame,
+    ),
+  diff: async (
+    conn: OrcaConnection,
+    worktreeId: string,
+    path: string,
+    staged: boolean,
+    encoding?: DiffEncodingOptions,
+  ) =>
+    parseGitDiff(
+      await callOrca(
+        conn,
+        'git.diff',
+        { worktree: sel(worktreeId), filePath: path, staged, ...(encoding ? { encoding } : {}) },
+        Any,
+      ),
+    ),
   /** 준 경로 가운데 git이 무시하는 것. */
   ignored: async (conn: OrcaConnection, worktreeId: string, paths: string[]): Promise<string[]> =>
     callOrca(conn, 'git.checkIgnored', { worktree: sel(worktreeId), paths }, z.array(z.string())),
@@ -477,6 +511,7 @@ export const orcaGit = {
     conn: OrcaConnection,
     worktreeId: string,
     a: GitComparePoints & { path: string; oldPath?: string },
+    encoding?: DiffEncodingOptions,
   ) =>
     parseGitDiff(
       await callOrca(
@@ -485,6 +520,7 @@ export const orcaGit = {
         {
           worktree: sel(worktreeId),
           filePath: a.path,
+          ...(encoding ? { encoding } : {}),
           compare: { mergeBase: a.mergeBase, headOid: a.head },
           ...(a.oldPath ? { oldPath: a.oldPath } : {}),
         },

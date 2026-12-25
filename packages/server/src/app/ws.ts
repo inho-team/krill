@@ -1,7 +1,7 @@
+import type { WsOptions, WsIdentity } from './ws-options.js'
 import { terminalImages } from '../terminals/terminal-images.js'
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
-import type { EventEmitter } from 'node:events'
 import {
   type Alert,
   ClientMessage,
@@ -21,64 +21,17 @@ import {
 import { WebSocketServer, type WebSocket } from 'ws'
 import { terminalWatches } from '../terminals/terminal-live.js'
 import { terminalConversation } from '../terminals/terminal-chat.js'
-import { handleAgent, type AgentWsOptions } from './agent-ws.js'
+import { handleAgent } from './agent-ws.js'
 export { resumeCommand } from './agent-ws.js'
-import type { AskWatcher } from '../agents/asks.js'
 import { deviceSocket } from '../devices/device-ws.js'
-import type { DeviceService } from '../devices/devices.js'
-import type { BrowserScreens } from '../browser/browser-screen.js'
 import { browserSocket } from '../browser/browser-ws.js'
-import type { BrowserService } from '../browser/browser.js'
-import type { ComputerControl } from '../computer/computer-control.js'
-import type { NotesService } from '../git/notes.js'
-import type { TicketsService } from '../teams/tickets.js'
-import type { WorkflowsService } from '../workflows/workflows.js'
 import { sameToken, toApiError } from '../shared/http.js'
 import { InputQueue } from '../terminals/input-queue.js'
-import { type FitEvent, type PhoneFit } from '../terminals/phone-fit.js'
-import type { TerminalRelay, Viewer } from '../terminals/terminal-relay.js'
-import { isDaemonTerminal, type DaemonLinks } from '../hosts/daemon-links.js'
+import { type FitEvent } from '../terminals/phone-fit.js'
+import type { Viewer } from '../terminals/terminal-relay.js'
+import { isDaemonTerminal } from '../hosts/daemon-links.js'
 import { screenSocket } from '../computer/screen-ws.js'
-import type { Terminals } from '../terminals/terminals.js'
-import type { VideoService } from '../video/video.js'
-import type { SceneService } from '../scenes/scenes.js'
-import type { KnowledgeService } from '../knowledge/knowledge.js'
-
-export type WsOptions = AgentWsOptions & {
-  relay: TerminalRelay
-  terminals: Terminals
-  asks: AskWatcher
-  phoneFit: PhoneFit
-  tickets: TicketsService
-  notes: NotesService
-  workflows: WorkflowsService
-  /** 기기 칸. 있으면 /api/v1/device-ws도 받는다. */
-  devices?: DeviceService
-  /** 알림기('alert' 이벤트). 화면에 그대로 전한다. */
-  alerts?: EventEmitter
-  /** 보지 않는 터미널의 벨을 알림기에 넘긴다. */
-  onBell?: (hostId: string, terminalId: string) => void
-  /** 브라우저 탭과 공간. 기기에는 공간만 보낸다. */
-  browser?: BrowserService
-  /** 앱 조작의 카드와 허용. */
-  computer?: ComputerControl
-  /** 영상 작업. */
-  video?: VideoService
-  /** 3D 장면. 폰에는 아직 보내지 않는다. */
-  scenes?: SceneService
-  /** 지식. 바뀌었다는 것과 개수만 보낸다. */
-  knowledge?: KnowledgeService
-  /** 에이전트 공간의 화면. 있으면 /api/v1/browser-ws도 받는다. */
-  screens?: BrowserScreens
-  /** 기기의 Pitter 데몬. /api/v1/screen-ws가 그 화면에 붙는다. */
-  daemons: DaemonLinks
-  /** 업그레이드 요청을 누가 보냈는지. undefined면 401. */
-  authorize: (req: IncomingMessage, url: URL) => WsIdentity | undefined
-  allowedOrigins: () => string[]
-  log: (line: string) => void
-}
-
-export type WsIdentity = { kind: 'local' } | { kind: 'device'; id: string }
+export type { WsOptions, WsIdentity } from './ws-options.js'
 
 /** 로컬 창: 쿼리의 세션 토큰. */
 export const sessionTokenAuth =

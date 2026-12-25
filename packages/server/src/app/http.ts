@@ -8,7 +8,7 @@ import { mountDeviceRoutes } from '../devices/device-routes.js'
 import type { DeviceService } from '../devices/devices.js'
 import { mountWorktreeFileRoutes } from '../git/file-routes.js'
 import { mountGitRoutes } from '../git/git-routes.js'
-import { mountSettingsRoutes, type SettingsStore } from '../hosts/settings-routes.js'
+import { mountHostPreferenceRoutes, mountSettingsRoutes, type SettingsStore } from '../hosts/settings-routes.js'
 import type { TeamsService } from '../teams/teams.js'
 import { mountTeamsRoutes } from '../teams/teams-routes.js'
 import { mountWorkflowRoutes } from '../workflows/workflow-routes.js'
@@ -60,6 +60,7 @@ export type ApiOptions = {
   unlocked?: (c: Context) => boolean
   runner: WorkflowRunner
   /** 채팅 메시지에 붙인 그림. */
+  suggestions?: ((enabled: boolean) => void) | undefined
   chatImage: ReadImage
   /** 영상 엔진. */
   video?: VideoService
@@ -153,7 +154,8 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
         ? opts.teams.snapshot().teams.some((t) => t.id === id.slice(5) && t.leadId && t.memberIds.includes(t.leadId))
         : opts.teams.snapshot().members.some((m) => m.id === id),
   )
-  mountSettingsRoutes(app, hosts, opts.store)
+  mountSettingsRoutes(app, hosts, opts.store, opts.suggestions, opts.phoneClient)
+  if (!opts.phoneClient) mountHostPreferenceRoutes(app, hosts)
   if (opts.channels) mountChannels(app, opts.channels)
   if (opts.botTools) mountBotTools(app, opts.botTools, opts.unlocked)
   mountTeamsRoutes(app, opts.teams, opts.tickets)

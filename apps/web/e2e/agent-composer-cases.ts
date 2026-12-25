@@ -147,7 +147,8 @@ export function registerAgentComposerTests() {
     for (const on of [false, true]) {
       await page.getByRole('button', { name: 'Settings', exact: true }).click()
       const dialog = page.getByRole('dialog', { name: 'Settings' })
-      await dialog.getByRole('checkbox', { name: 'Suggest next messages' }).setChecked(on)
+      await dialog.getByRole('button', { name: 'Chat', exact: true }).click()
+      await dialog.getByLabel('Suggested prompts', { exact: true }).setChecked(on)
       await dialog.getByRole('button', { name: 'Close' }).click()
       await expect(accept).toHaveCount(on ? 1 : 0)
     }

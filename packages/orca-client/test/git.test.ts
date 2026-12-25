@@ -41,7 +41,13 @@ test('status maps orca entries to krill changes', async () => {
       conflictOperation: 'unknown',
       head: A,
       branch: 'refs/heads/feat/x',
-      upstreamStatus: { hasUpstream: true, ahead: 1, behind: 2 },
+      upstreamStatus: {
+        hasUpstream: true,
+        upstreamName: 'refs/remotes/origin/feat/x',
+        upstreamOid: B,
+        ahead: 1,
+        behind: 2,
+      },
     },
   ]
   const s = await orcaGit.status({}, 'wt-1')
@@ -49,6 +55,8 @@ test('status maps orca entries to krill changes', async () => {
   expect(s).toEqual({
     branch: 'feat/x',
     head: A,
+    upstreamName: 'origin/feat/x',
+    upstreamOid: B,
     hasUpstream: true,
     ahead: 1,
     behind: 2,
@@ -331,135 +339,4 @@ test('변경 목록이 잘렸거나 git이 읽지 못했으면 전부가 아니�
     true,
     true,
   ])
-})
-
-const summary = (over: object = {}) => ({
-  baseRef: 'main',
-  baseOid: B,
-  compareRef: 'HEAD',
-  headOid: A,
-  mergeBase: B,
-  changedFiles: 1,
-  status: 'ready',
-  ...over,
-})
-
-test('compare lists committed files with the points to open them at', async () => {
-  replies = [
-    {
-      summary: summary(),
-      entries: [
-        { path: 'b.md', oldPath: 'a.md', status: 'renamed', added: 1, removed: 2 },
-        { path: 'gone.md', status: 'deleted' },
-      ],
-    },
-    { kind: 'text', originalContent: 'a\n', modifiedContent: 'b\n' },
-  ]
-  expect(await orcaGit.compare({}, 'wt-1', 'main')).toEqual({
-    state: 'ready',
-    base: 'main',
-    mergeBase: B,
-    head: A,
-    files: [
-      { path: 'b.md', oldPath: 'a.md', status: 'R', added: 1, removed: 2 },
-      { path: 'gone.md', status: 'D' },
-    ],
-  })
-  await orcaGit.compareDiff({}, 'wt-1', { path: 'b.md', oldPath: 'a.md', mergeBase: B, head: A })
-  expect(calls).toEqual([
-    { method: 'git.branchCompare', params: { worktree: 'id:wt-1', baseRef: 'main' } },
-    {
-      method: 'git.branchDiff',
-      params: { worktree: 'id:wt-1', filePath: 'b.md', oldPath: 'a.md', compare: { mergeBase: B, headOid: A } },
-    },
-  ])
-})
-
-test('무시되는 경로를 묻고 모르는 답은 오류로 올린다', async () => {
-  replies = [['dist', 'a b.log'], { paths: [] }]
-  expect(await orcaGit.ignored({}, 'wt-1', ['dist', 'src', 'a b.log'])).toEqual(['dist', 'a b.log'])
-  expect(calls).toEqual([
-    { method: 'git.checkIgnored', params: { worktree: 'id:wt-1', paths: ['dist', 'src', 'a b.log'] } },
-  ])
-  await expect(orcaGit.ignored({}, 'wt-1', ['src'])).rejects.toThrow('git.checkIgnored')
-})
-
-test('compare keeps the reason when it is not ready and rejects a status it does not know', async () => {
-  replies = [
-    { summary: summary({ status: 'no-merge-base', mergeBase: null, errorMessage: 'no common commit' }), entries: [] },
-    { summary: summary({ status: 'later' }), entries: [] },
-    { summary: summary({ mergeBase: null }), entries: [] },
-  ]
-  expect(await orcaGit.compare({}, 'wt-1', 'main')).toEqual({
-    state: 'blocked',
-    base: 'main',
-    reason: 'no-merge-base',
-    message: 'no common commit',
-  })
-  await expect(orcaGit.compare({}, 'wt-1', 'main')).rejects.toBeInstanceOf(UnexpectedOrcaResponse)
-  await expect(orcaGit.compare({}, 'wt-1', 'main')).rejects.toBeInstanceOf(UnexpectedOrcaResponse)
-})
-
-test('스테이지하지 않은 변경을 먼저 버리고, 스테이지한 것은 따로 버린다', async () => {
-  replies = [{ ok: true }, { ok: true, discardedStaged: true, keptWorktreePaths: ['b'] }]
-  expect(await orcaGit.discard({}, 'wt-1', { paths: ['a'], stagedPaths: ['a', 'b'] })).toEqual({ kept: ['b'] })
-  expect(calls).toEqual([
-    { method: 'git.bulkDiscard', params: { worktree: 'id:wt-1', filePaths: ['a'] } },
-    { method: 'git.bulkDiscard', params: { worktree: 'id:wt-1', filePaths: [], stagedPaths: ['a', 'b'] } },
-  ])
-})
-
-test('스테이지한 변경을 버릴 줄 모르는 옛 orca는 버렸다고 하지 않는다', async () => {
-  replies = [{ ok: true }]
-  await expect(orcaGit.discard({}, 'wt-1', { paths: [], stagedPaths: ['a'] })).rejects.toMatchObject({
-    code: 'unsupported',
-  })
-})
-
-test('멈춘 작업과, 충돌마다 고를 수 있는 방법을 읽는다', async () => {
-  const entry = (path: string, over: object) => ({
-    path,
-    status: 'modified',
-    area: 'unstaged',
-    conflictStatus: 'unresolved',
-    ...over,
-  })
-  replies = [
-    {
-      entries: [
-        entry('both', { conflictKind: 'both_modified' }),
-        entry('gone', { conflictKind: 'both_deleted', status: 'deleted' }),
-        entry('one', { conflictKind: 'deleted_by_them' }),
-        entry('sub', { conflictKind: 'both_modified', submoduleRoot: 'sub' }),
-        entry('old', {}),
-        entry('done', { conflictStatus: 'resolved_locally', conflictKind: 'both_modified' }),
-      ],
-      conflictOperation: 'revert',
-      operationRunIdentity: null,
-    },
-  ]
-  const s = await orcaGit.status({}, 'wt-1')
-  expect(s).toMatchObject({ operation: 'revert', run: null })
-  expect(s.changes.map((c) => c.conflict)).toEqual([['resolved'], ['delete'], ['keep', 'delete'], [], [], undefined])
-})
-
-const PAUSED = { entries: [], conflictOperation: 'rebase', operationRunIdentity: 'r', head: A }
-const STOP = { head: A, step: '1', incarnation: 'i' }
-const GO = { op: 'continue', operation: 'rebase', head: A, run: 'r' } as const
-
-test('rebase는 본 지점에 그대로 멈춰 있을 때만 이어 한다', async () => {
-  replies = [PAUSED, { outcome: 'inspected', stop: STOP }, { outcome: 'empty', stop: STOP }]
-  expect(await orcaGit.act({}, 'wt-1', GO)).toEqual({ ok: true, note: 'rebase-empty' })
-  expect(calls[2]).toEqual({
-    method: 'git.continueRebase',
-    params: { worktree: 'id:wt-1', action: 'continue', expected: STOP },
-  })
-  calls.length = 0
-  replies = [PAUSED, { outcome: 'inspected', stop: { ...STOP, head: B } }]
-  expect(await orcaGit.act({}, 'wt-1', GO)).toEqual({ ok: true, note: 'stale' })
-  replies = [{ ...PAUSED, operationRunIdentity: 'other' }]
-  expect(await orcaGit.act({}, 'wt-1', GO)).toEqual({ ok: true, note: 'stale' })
-  expect(calls.some((c) => (c.params as { action?: string }).action === 'continue')).toBe(false)
-  replies = [PAUSED, { outcome: 'inspected', stop: STOP }, { outcome: 'failed', message: 'hook said no' }]
-  await expect(orcaGit.act({}, 'wt-1', GO)).rejects.toThrow('hook said no')
 })

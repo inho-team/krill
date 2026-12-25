@@ -3,6 +3,46 @@ import { FilePath } from './files.js'
 
 const commitId = z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/)
 
+export type CommitDraft =
+  | { kind: 'ready'; title: string; description: string; agent?: string }
+  | { kind: 'disabled' | 'unavailable' | 'canceled' | 'failed' }
+export const CommitDraftRequest = z.strictObject({ worktree: z.string().min(1).max(8192), confirmed: z.literal(true) })
+
+export const GitBlameHead = z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?(\+shallow)?$/)
+export const GitBlame = z.union([
+  z.object({ kind: z.enum(['untracked', 'too-large', 'unavailable', 'unchanged']) }),
+  z
+    .object({
+      kind: z.literal('ready'),
+      headOid: GitBlameHead,
+      headText: z.string(),
+      commits: z.array(
+        z.object({
+          oid: commitId,
+          author: z.string(),
+          authorEmail: z.string(),
+          authorTime: z.int(),
+          summary: z.string(),
+        }),
+      ),
+      ranges: z.array(z.int().nonnegative()),
+    })
+    .refine(({ ranges, headText, commits }) => {
+      if (ranges.length % 3) return false
+      let end = 0
+      const lines = headText.split('\n').length - Number(headText.endsWith('\n'))
+      for (let i = 0; i < ranges.length; i += 3) {
+        const start = ranges[i]!,
+          count = ranges[i + 1]!
+        if (start <= end || !count || ranges[i + 2]! >= commits.length) return false
+        end = start + count - 1
+        if (end > lines) return false
+      }
+      return true
+    }),
+])
+export type GitBlame = z.infer<typeof GitBlame>
+
 /** 충돌을 푸는 방법. resolved: 지금 파일 내용으로, keep: 파일을 남긴다, delete: 파일을 지운다. */
 export const ConflictFix = z.enum(['resolved', 'keep', 'delete'])
 export type ConflictFix = z.infer<typeof ConflictFix>
@@ -27,6 +67,8 @@ export type GitChange = {
 export type GitStatus = {
   branch: string | null
   head: string | null
+  upstreamName?: string
+  upstreamOid?: string
   hasUpstream: boolean
   ahead: number
   behind: number

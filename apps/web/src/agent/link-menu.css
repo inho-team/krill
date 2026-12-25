@@ -47,7 +47,7 @@
   color: inherit;
   border-radius: 6px;
 }
-.kr .link-action-menu .link-action-open {
+.kr .link-action-menu :is(.link-action-open, .link-action-row) {
   height: 32px;
   width: 100%;
   padding: 0 6px;

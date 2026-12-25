@@ -16,10 +16,12 @@ type Entry = {
   hostId: string
   sessionId: string
   viewers: Set<Viewer>
+  readers: Set<Viewer>
+  suggesting: boolean
+  suggestion?: AgentBatch['promptSuggestion']
   stream?: { close(): void }
   opening?: Promise<void>
   ready: boolean
-  promptSuggestion?: AgentBatch['promptSuggestion']
   startedAt?: number | undefined
   older?: AgentPage['older']
   historyImages: Map<string, AgentItem>
@@ -32,8 +34,16 @@ type Entry = {
   gen: number
 }
 
+function nextSuggestion(e: Entry, b: AgentBatch) {
+  const suggestion = e.suggesting
+    ? e.working || e.queue?.cards.length || b.items.some((i) => i.kind === 'user')
+      ? null
+      : b.promptSuggestion
+    : undefined
+  if (suggestion !== undefined) e.suggestion = suggestion
+  return suggestion
+}
 export type AgentRelayOptions = {
-  promptSuggestions?: () => boolean
   deps: Pick<
     OrcaDeps,
     'openAgentStream' | 'holdAgentSession' | 'sendAgentMessage' | 'clearAgentSession' | 'changeQueue'
@@ -67,14 +77,40 @@ export class AgentRelay {
   private readonly loose = new Map<string, number>()
 
   constructor(private readonly opts: AgentRelayOptions) {}
+  private suggestionsEnabled = false
 
-  async attach(viewer: Viewer, hostId: string, sessionId: string): Promise<void> {
+  setPromptSuggestions(enabled: boolean) {
+    if (this.suggestionsEnabled === enabled) return
+    this.suggestionsEnabled = enabled
+    for (const entry of this.entries.values()) this.syncStream(entry)
+  }
+
+  // Orca는 구독이 시작될 때만 추천 여부를 받는다. 감시용 구독만 남으면 추천을 중단한다.
+  private syncStream(e: Entry) {
+    const wanted =
+      this.suggestionsEnabled &&
+      e.readers.size > 0 &&
+      this.opts.capabilities(e.hostId).includes('agent-session.prompt-suggestions.v1')
+    if (wanted !== e.suggesting) {
+      e.suggesting = wanted
+      e.suggestion = undefined
+      e.gen++
+      e.stream?.close()
+      e.stream = undefined
+      e.opening = undefined
+    }
+    if (!e.stream && !e.opening) e.opening = this.open(e)
+  }
+
+  async attach(viewer: Viewer, hostId: string, sessionId: string, suggestions = false): Promise<void> {
     const k = key(hostId, sessionId)
     let entry = this.entries.get(k)
     if (!entry) {
       entry = {
         hostId,
         sessionId,
+        readers: new Set(),
+        suggesting: false,
         viewers: new Set(),
         ready: false,
         historyImages: new Map(),
@@ -87,8 +123,10 @@ export class AgentRelay {
       this.loose.delete(k)
     }
     entry.viewers.add(viewer)
-    if (entry.ready) viewer.send(this.snapshot(entry))
-    if (!entry.stream && !entry.opening) entry.opening = this.open(entry)
+    if (suggestions) entry.readers.add(viewer)
+    else entry.readers.delete(viewer)
+    this.syncStream(entry)
+    if (entry.ready) viewer.send(this.snapshot(entry, viewer))
     await entry.opening
   }
 
@@ -96,7 +134,9 @@ export class AgentRelay {
     const entry = this.entries.get(key(hostId, sessionId))
     if (!entry) return
     entry.viewers.delete(viewer)
+    entry.readers.delete(viewer)
     if (entry.viewers.size === 0) this.drop(entry)
+    else this.syncStream(entry)
   }
 
   detachAll(viewer: Viewer): void {
@@ -180,17 +220,17 @@ export class AgentRelay {
     return can.includes(QUEUE_EDITS) ? q : { ...q, messages: q.messages.map((m) => ({ ...m, editable: false })) }
   }
 
-  private snapshot(e: Entry) {
+  private snapshot(e: Entry, viewer: Viewer) {
     return {
       v: 1 as const,
       type: 'agent.snapshot' as const,
       hostId: e.hostId,
       sessionId: e.sessionId,
+      ...(e.suggestion && e.readers.has(viewer) ? { promptSuggestion: e.suggestion } : {}),
       items: [...e.items.values()],
       ...(e.older ? { older: e.older } : {}),
       working: e.working,
       ...(e.startedAt ? { startedAt: e.startedAt } : {}),
-      ...(e.promptSuggestion ? { promptSuggestion: e.promptSuggestion } : {}),
       ...(e.queue ? { queue: this.queueOf(e.hostId, e.queue) } : {}),
     }
   }
@@ -205,13 +245,14 @@ export class AgentRelay {
   private async open(e: Entry): Promise<void> {
     const gen = ++e.gen
     const live = () => e.gen === gen && this.entries.get(key(e.hostId, e.sessionId)) === e
-    const conn = this.opts.connection(e.hostId)
     try {
+      const conn = this.opts.connection(e.hostId)
       // 오래된 호스트는 구독이 세션을 띄우지 않는다. 먼저 hold로 띄운다.
       if (!this.opts.capabilities(e.hostId).includes(INSTALLS_HOST))
         await this.opts.deps
           .holdAgentSession(conn, e.sessionId, this.opts.clientId)
           .catch((err) => this.opts.log(`에이전트 hold 실패: ${(err as Error).message}`))
+      if (!live()) return
       const stream = await this.opts.deps.openAgentStream(
         conn,
         e.sessionId,
@@ -227,8 +268,7 @@ export class AgentRelay {
             this.entries.delete(key(e.hostId, e.sessionId))
           },
         },
-        this.opts.capabilities(e.hostId).includes('agent-session.prompt-suggestions.v1') &&
-          (this.opts.promptSuggestions?.() ?? true),
+        e.suggesting,
       )
       if (live()) e.stream = stream
       else stream.close()
@@ -238,7 +278,7 @@ export class AgentRelay {
       for (const v of e.viewers) v.send({ v: 1, type: 'agent.ended', hostId: e.hostId, sessionId: e.sessionId, reason })
       this.entries.delete(key(e.hostId, e.sessionId))
     } finally {
-      e.opening = undefined
+      if (live()) e.opening = undefined
     }
   }
 
@@ -249,12 +289,11 @@ export class AgentRelay {
     if (p.fence > e.fence) e.fence = p.fence
     e.working = p.working
     e.startedAt = p.working ? p.startedAt : undefined
-    e.promptSuggestion = null
     if (p.turnId) e.turnId = p.turnId
     if (p.queue) e.queue = p.queue
     e.ready = true
-    const snap = this.snapshot(e)
-    for (const v of e.viewers) v.send(snap)
+    e.suggestion = undefined
+    for (const v of e.viewers) v.send(this.snapshot(e, v))
   }
 
   private updateTurn(e: Entry, b: AgentBatch) {
@@ -262,13 +301,9 @@ export class AgentRelay {
     if (b.working !== undefined) e.working = b.working
     if (!e.working || b.cleared || (b.turnId && b.turnId !== e.turnId)) e.startedAt = undefined
     if (e.working && b.startedAt) e.startedAt = b.startedAt
-    const previous = e.promptSuggestion
-    if (b.promptSuggestion !== undefined) e.promptSuggestion = b.promptSuggestion
-    if (e.working || b.cleared || b.items.some((item) => item.kind === 'user')) e.promptSuggestion = null
     if (b.turnId) e.turnId = b.turnId
     if (b.contextPercent !== undefined) e.contextPercent = b.contextPercent
     if (b.queue) e.queue = b.queue
-    return previous
   }
 
   private onBatch(e: Entry, b: AgentBatch): void {
@@ -289,10 +324,10 @@ export class AgentRelay {
       e.historyImages.delete(id)
       e.items.delete(id)
     }
-    const previous = this.updateTurn(e, b)
+    this.updateTurn(e, b)
     if (b.cleared) {
-      const snapshot = this.snapshot(e)
-      for (const viewer of e.viewers) viewer.send(snapshot)
+      e.suggestion = undefined
+      for (const viewer of e.viewers) viewer.send(this.snapshot(e, viewer))
       return
     }
     const msg = {
@@ -302,12 +337,13 @@ export class AgentRelay {
       sessionId: e.sessionId,
       items: changed,
       removed: b.removed,
-      ...(previous !== e.promptSuggestion ? { promptSuggestion: e.promptSuggestion ?? null } : {}),
       ...(e.startedAt ? { startedAt: e.startedAt } : {}),
       ...(b.working !== undefined ? { working: b.working } : {}),
       ...(b.contextPercent !== undefined ? { contextPercent: b.contextPercent } : {}),
       ...(b.queue ? { queue: this.queueOf(e.hostId, b.queue) } : {}),
     }
-    for (const v of e.viewers) v.send(msg)
+    const suggestion = nextSuggestion(e, b)
+    for (const v of e.viewers)
+      v.send(suggestion !== undefined && e.readers.has(v) ? { ...msg, promptSuggestion: suggestion } : msg)
   }
 }

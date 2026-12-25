@@ -182,16 +182,48 @@ function mapAnswers(res: Obj, questions: AgentQuestion[]): AgentAnswer[] | undef
     : undefined
 }
 
+function activityOf(raw: Obj, body: Obj) {
+  if (
+    body.kind !== 'diff' &&
+    body.kind !== 'tool-call' &&
+    !(
+      body.kind === 'message' &&
+      Array.isArray(body.blocks) &&
+      body.blocks.some((b) => isObj(b) && b.type === 'tool-call')
+    )
+  )
+    return
+  const field = body.kind === 'diff' ? 'patch' : 'output'
+  const value = body[field]
+  try {
+    return orca.journalActivity(
+      typeof value === 'string'
+        ? {
+            ...raw,
+            body: { ...body, [field]: { head: value, truncated: false, byteLength: Buffer.byteLength(value) } },
+          }
+        : raw,
+    )
+  } catch {
+    // 알 수 없는 도구 형식도 대화 본문은 그대로 표시한다.
+    return undefined
+  }
+}
+
 /** journal 항목 하나를 번역한다. itemId·body가 없으면 메서드 이름을 담은 오류. */
 export function mapAgentItem(raw: unknown): AgentItem {
   if (!isObj(raw) || typeof raw.itemId !== 'string' || !isObj(raw.body) || typeof raw.body.kind !== 'string')
     throw badShape('agentSession.subscribe', raw, 'item에 itemId·body.kind가 없다')
+  const body = raw.body
+  const turnId = isObj(raw.turnScope) && raw.turnScope.kind === 'turn' ? str(raw.turnScope.turnItemId) : undefined
+  const activity = activityOf(raw, body)
   const base = {
-    ...(typeof raw.sequence === 'number' && Number.isSafeInteger(raw.sequence) ? { sequence: raw.sequence } : {}),
     id: raw.itemId,
     revision: typeof raw.revision === 'number' ? raw.revision : 0,
+    ...(typeof raw.sequence === 'number' && Number.isSafeInteger(raw.sequence) ? { sequence: raw.sequence } : {}),
+    ...(turnId ? { turnId } : {}),
+    ...(activity ? { activity } : {}),
   }
-  const body = raw.body
   switch (body.kind) {
     case 'message':
       return mapMessage(
@@ -250,7 +282,7 @@ export function mapAgentItem(raw: unknown): AgentItem {
     case 'question':
       return { ...base, kind: 'question', text: str(body.question) ?? '', ask: mapAsk(body) }
     case 'diff':
-      return { ...base, kind: 'diff', label: str(body.path) ?? '', text: str(body.patch) ?? '' }
+      return { ...base, kind: 'diff', label: str(body.path) ?? '', text: payloadText(body.patch) ?? '' }
     case 'status':
       return { ...base, kind: 'status', text: str(body.text) ?? '' }
     case 'turn':

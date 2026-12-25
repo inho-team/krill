@@ -1,14 +1,9 @@
+import { groupOf } from '@pitter/protocol'
+import { ShellChoice, WindowsShell, type TerminalShellInfo } from '@pitter/protocol'
 import { terminalLaunchSupport } from '@pitter/orca-client'
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import type {
-  HostState,
-  OpenAgent,
-  OrcaConnection,
-  OrcaProjectGroup,
-  OrcaRepo,
-  OrcaWorktree,
-} from '@pitter/orca-client'
+import type { HostState, OpenAgent, OrcaConnection, OrcaRepo, OrcaWorktree } from '@pitter/orca-client'
 import type { HostSummary, TreeRepo, TreeTerminal } from '@pitter/protocol'
 import { TERMINAL_PREFIX, type DaemonLinks } from './daemon-links.js'
 import type { Session } from '@pitter/daemon/protocol'
@@ -94,11 +89,17 @@ export class HostsService extends EventEmitter {
     return (await this.tree(id)).find((r) => r.kind !== 'krill' && r.worktrees.some((w) => w.id === worktreeId))
   }
 
-  async defaultBase(id: string, worktreeId: string): Promise<string | null> {
-    const repo = await this.repoOf(id, worktreeId)
-    return repo ? this.deps.defaultBaseRef(this.connection(id), repo.id) : null
+  async defaultBase(id: string, worktreeId: string, upstream?: string): Promise<string | null> {
+    const { repos, worktrees } = await this.worktrees(id)
+    const tree = worktrees.find((w) => w.id === worktreeId)
+    const repo = repos.find((r) => r.id === tree?.repoId && !r.hidden)
+    if (!tree || !repo) return null
+    return tree.baseRef || repo.worktreeBaseRef || upstream || this.deps.defaultBaseRef(this.connection(id), repo.id)
   }
 
+  previewLink(id: string, url: string, signal: AbortSignal) {
+    return this.deps.readLinkPreview(this.connection(id), url, signal)
+  }
   /** 채팅 그림용: 그 기기의 연결과 그림 읽기. */
   visualFor(id: string): { conn: OrcaConnection; read: OrcaDeps['readAgentVisual'] } {
     return { conn: this.connection(id), read: this.deps.readAgentVisual }
@@ -117,6 +118,64 @@ export class HostsService extends EventEmitter {
   /** 설정 Connected AI용: 그 기기의 연결과 orca 사용량 읽기. */
   usageFor(id: string): { conn: OrcaConnection; usage: OrcaDeps['usage'] } {
     return { conn: this.connection(id), usage: this.deps.usage }
+  }
+
+  private shellOptions(id: string) {
+    const host = this.live.get(id)
+    if (!host) throw new HostNotFound(id)
+    const daemon = this.daemons?.get(id)
+    const state = host.conn.state
+    const win = state.kind === 'connected' ? state.windows : undefined
+    const current = WindowsShell.safeParse(win?.defaultShell)
+    const windows = daemon?.terminals ? daemon.platform === 'win32' : !!win
+    const choices = daemon?.terminals
+      ? daemon.state === 'connected' && windows
+        ? daemon.windowsShells
+        : []
+      : win &&
+          this.capabilities(id).includes('terminal.create-shell-selection.v1') &&
+          this.capabilities(id).includes('session-tabs.terminal-shell-choices.v1')
+        ? WindowsShell.options.filter((k) => k !== 'git-bash' || win.gitBashAvailable !== false)
+        : []
+    const posixShells = daemon?.terminals && !windows && daemon.state === 'connected' ? daemon.posixShells : []
+    return { daemon, current, windows, choices, posixShells }
+  }
+  terminalShell(id: string): TerminalShellInfo {
+    const { daemon, current, windows, choices, posixShells } = this.shellOptions(id)
+    const supportsWslDistro = !!daemon?.terminals && daemon.supportsWslDistro && choices.includes('wsl.exe')
+    const raw = this.store.getSetting<unknown>('terminalShell.' + id, null)
+    const saved = ShellChoice.safeParse(typeof raw === 'string' ? { shell: raw } : raw).data
+
+    return {
+      provider: daemon?.terminals ? 'daemon' : 'orca',
+      windows,
+      choices,
+      shell: saved?.shell && choices.includes(saved.shell) ? saved.shell : null,
+      ...(posixShells.length ? { posixShells } : {}),
+      ...(saved?.posix && posixShells.includes(saved.posix.file) ? { posix: saved.posix } : {}),
+      ...(supportsWslDistro ? { supportsWslDistro, wslDistro: saved?.wslDistro } : {}),
+      ...(!daemon?.terminals && current.success ? { current: current.data } : {}),
+    }
+  }
+  setTerminalShell(id: string, choice: ShellChoice) {
+    const info = this.terminalShell(id)
+    if (choice.shell && !info.choices.includes(choice.shell)) return undefined
+    if (choice.posix && !info.posixShells?.includes(choice.posix.file)) return undefined
+    if (choice.wslDistro && !info.supportsWslDistro) return undefined
+    this.store.setSetting('terminalShell.' + id, choice.shell || choice.posix ? choice : null)
+    return this.terminalShell(id)
+  }
+
+  preferencesFor(id: string) {
+    return {
+      conn: this.connection(id),
+      tools: this.deps.deviceTools,
+      quick: this.deps.quickLibrary,
+      cleanup: this.deps.cleanupRules,
+      launch: this.deps.launchPreferences,
+      projects: this.deps.projectPreferences,
+      preferences: this.deps.hostPreferences,
+    }
   }
 
   machineFor(id: string): { conn: OrcaConnection; machine: OrcaDeps['machine'] } {
@@ -152,6 +211,7 @@ export class HostsService extends EventEmitter {
     if (!l) throw new HostNotFound(id)
     l.conn.stop()
     this.live.delete(id)
+    this.store.setSetting('terminalShell.' + id, null)
     this.store.deleteHost(id)
     this.log(`기기 삭제: ${l.stored.id.slice(0, 8)}`)
     void this.daemons?.unlink(id)
@@ -179,6 +239,8 @@ export class HostsService extends EventEmitter {
       id: r.id,
       name: r.name,
       ...(r.folderOnly ? { folderOnly: true as const } : {}),
+      ...(r.repoIcon ? { repoIcon: r.repoIcon } : {}),
+      ...(r.badgeColor ? { badgeColor: r.badgeColor } : {}),
       ...groupOf(groups, r.groupId),
       worktrees: worktrees
         .filter((w) => w.repoId === r.id)
@@ -188,6 +250,9 @@ export class HostsService extends EventEmitter {
           rootPath: w.path,
           branch: w.branch,
           isMain: w.isMain,
+          ...(/^(?:[a-z]:[\\/]|\\\\)/i.test(w.path) && !/^\\\\(?:wsl\$|wsl\.localhost)\\/i.test(w.path)
+            ? { windowsPath: true as const }
+            : {}),
           displayName: w.displayName ?? w.branch,
           ...(w.parentId ? { parentId: w.parentId } : {}),
           ...(w.pinned ? { pinned: true as const } : {}),
@@ -253,17 +318,6 @@ export class HostsService extends EventEmitter {
       }
     }
   }
-}
-
-/** 저장소가 든 그룹. 그룹 안의 그룹은 이름을 이어 한 줄로 보인다. */
-function groupOf(groups: OrcaProjectGroup[], id: string | undefined): Pick<TreeRepo, 'group'> {
-  const path: OrcaProjectGroup[] = []
-  for (let at = groups.find((g) => g.id === id); at && !path.includes(at);) {
-    path.unshift(at)
-    const { parentId } = at
-    at = groups.find((g) => g.id === parentId)
-  }
-  return id && path.length > 0 ? { group: { id, name: path.map((g) => g.name).join(' / ') } } : {}
 }
 
 const daemonTerminal = (s: Session): TreeTerminal => ({

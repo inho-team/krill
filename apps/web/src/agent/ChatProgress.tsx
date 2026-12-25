@@ -75,6 +75,10 @@ function listen(change: () => void) {
     window.removeEventListener('blur', change)
   }
 }
+const isVisible = () => !document.hidden
+export function useChatVisible() {
+  return useSyncExternalStore(listen, isVisible, () => true)
+}
 const visible = () => !document.hidden && document.hasFocus()
 
 /** 한 기기에서 마지막으로 본 위치만 기억한다. 본문이나 추천 문구는 저장하지 않는다. */
@@ -85,6 +89,7 @@ export function useNewMessages(
   items: AgentItem[],
   working: boolean,
   enabled: boolean,
+  reveal: () => void,
 ) {
   const foreground = useSyncExternalStore(listen, visible, () => false)
   const scope = JSON.stringify([host, session])
@@ -123,13 +128,17 @@ export function useNewMessages(
     }
     seen.current = { scope, position }
   }, [present, scope, items, working, enabled])
-  return { id: enabled && mark?.scope === scope ? mark.id : undefined, dismiss: () => setMark(null) }
+  const id = enabled && mark?.scope === scope ? mark.id : undefined
+  useLayoutEffect(() => {
+    if (id) reveal()
+  }, [id, reveal])
+  return { id, dismiss: () => setMark(null) }
 }
 
 export function NewMessages() {
   const { t } = useI18n()
   return (
-    <div role="separator" aria-label={t('agent.newMessages')} className="new-messages">
+    <div data-new-messages role="separator" aria-label={t('agent.newMessages')} className="new-messages">
       {t('agent.newMessages')}
     </div>
   )

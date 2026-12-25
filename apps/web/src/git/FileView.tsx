@@ -1,5 +1,10 @@
+import { FileSuggestion } from '../settings/PluginSuggestions.js'
+import { diffEncodingOptions } from '@pitter/protocol'
+import { usePitterSettings } from '../settings/SettingsProvider.js'
 import type { FileContent, GitDiff } from '@pitter/protocol'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Markdown } from '../agent/Markdown.js'
+import { MarkdownSwitch } from './MarkdownSwitch.js'
 import { unsaved } from '../api/drafts.js'
 import { usePitter, type FileTab, type PitterStore } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
@@ -21,12 +26,49 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
   const { client, notify } = store
   const { t } = useI18n()
   const [file, setFile] = useState<FileContent | undefined>()
-  const [diff, setDiff] = useState<GitDiff | undefined>()
+  const [response, setResponse] = useState<{ key: string; diff: GitDiff }>()
   const root = useRef<HTMLDivElement>(null)
   const { hostId, worktreeId, path, diff: source, at } = tab
   const text = useRef<HTMLPreElement>(null)
   const draft = usePitter(store, (s) => s.drafts[tab.id])
   const editing = !!draft
+  const {
+    patch,
+    loaded,
+    settings: {
+      diffFileEncoding,
+      diffGuessFileEncoding,
+      editorWordWrap,
+      editorAutoSave,
+      editorAutoSaveDelayMs,
+      markdownDefaultViewMode,
+    },
+  } = usePitterSettings()
+  const encoding = useMemo(
+    () => (source ? diffEncodingOptions(diffFileEncoding, diffGuessFileEncoding) : undefined),
+    [source, diffFileEncoding, diffGuessFileEncoding],
+  )
+  const diffKey = source ? JSON.stringify([hostId, worktreeId, path, source, encoding]) : ''
+  const diff = response?.key === diffKey ? response.diff : undefined
+  // 한 번 열린 탭은 기본값이 바뀌어도 보던 화면을 유지한다. 검색 결과는 원문의 줄로 이동한다.
+  const [selection, select] = useState(() => ({
+    at,
+    mode: at ? ('source' as const) : loaded ? markdownDefaultViewMode : undefined,
+  }))
+  const setMode = (mode: 'source' | 'rich') => select({ mode, at })
+  if (!selection.mode && loaded) setMode(markdownDefaultViewMode)
+  const mode = at && selection.at !== at ? 'source' : (selection.mode ?? markdownDefaultViewMode)
+  const canSwitch =
+    !source && /\.(md|markdown|mdown|mkd)$/i.test(path) && !!(draft || file) && !file?.truncated && !file?.binary
+  const rich = canSwitch && mode === 'rich'
+  useEffect(() => {
+    if (!editorAutoSave || readOnly || !draft || draft.error || draft.saving || draft.conflict || !unsaved(draft))
+      return
+    const timer = setTimeout(() => {
+      if (store.get().drafts[tab.id] === draft) void store.saveDraft(tab.id)
+    }, editorAutoSaveDelayMs)
+    return () => clearTimeout(timer)
+  }, [store, tab.id, editorAutoSave, editorAutoSaveDelayMs, draft, readOnly])
   useEffect(() => {
     // 편집을 끝내면 저장한 글을 다시 읽는다.
     if (editing) return
@@ -41,11 +83,14 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
         }
         const d =
           'staged' in source
-            ? await client.git.diff(hostId, worktreeId, path, source.staged)
-            : await client.git.compareDiff(hostId, worktreeId, { ...source, path })
+            ? await client.git.diff(hostId, worktreeId, path, source.staged, encoding)
+            : await client.git.compareDiff(hostId, worktreeId, { ...source, path }, encoding)
         failed = false
         // 같은 내용이면 다시 비교하지 않는다.
-        if (live) setDiff((was) => (JSON.stringify(was) === JSON.stringify(d) ? was : d))
+        if (live)
+          setResponse((was) =>
+            was?.key === diffKey && JSON.stringify(was.diff) === JSON.stringify(d) ? was : { key: diffKey, diff: d },
+          )
       } catch (e) {
         if (live && !failed) notify(e)
         failed = true
@@ -65,7 +110,7 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
       clearInterval(timer)
     }
     // 찾은 줄로 올 때(at)는 찾은 뒤 바뀌었을 수 있어 다시 읽는다.
-  }, [client, hostId, worktreeId, path, source, notify, editing, at])
+  }, [client, hostId, worktreeId, path, source, notify, editing, at, encoding, diffKey])
   useLayoutEffect(() => {
     const el = text.current
     if (el && at) {
@@ -73,11 +118,13 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
       const mark = el.querySelector<HTMLElement>('[data-column]')
       el.scrollLeft = mark ? Math.max(0, mark.offsetLeft - el.clientWidth / 3) : 0
     }
-  }, [at, file])
+  }, [at, file, rich])
 
   const [opening, setOpening] = useState(false)
   /** 보던 글은 오래됐을 수 있다. 고치기 직전에 다시 읽는다. */
   const edit = async () => {
+    // 다시 읽는 동안 다른 파일을 눌러도 편집할 탭은 유지한다.
+    store.keepFile(tab.id)
     setOpening(true)
     try {
       const fresh = await client.files.read(hostId, worktreeId, path)
@@ -137,6 +184,7 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
           display: 'flex',
           alignItems: 'center',
           gap: 8,
+          flexWrap: 'wrap',
           minHeight: 36,
           padding: '4px 16px',
           fontSize: 11.5,
@@ -148,6 +196,7 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
           {tab.path}
           {state && ` · ${state}`}
         </span>
+        {canSwitch && <MarkdownSwitch mode={mode} allowDefault={!readOnly} onChange={setMode} />}
         {draft ? (
           <>
             <button onClick={() => store.leaveTab(tab.id, 'read')} style={quiet}>
@@ -178,6 +227,9 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
       )}
       {!draft && file?.locked && !readOnly && note(t(`file.locked.${file.locked}`))}
       {!draft && file?.truncated && note(t('file.truncated'))}
+      {!source && !readOnly && (file || draft) && (
+        <FileSuggestion key={path} host={hostId} path={path} binary={!!file?.binary} />
+      )}
       {file?.binary && note(t('file.binary'))}
       {diff?.kind === 'binary' && note(diff.tooLarge ? t('file.tooLarge') : t('file.binary'))}
       {draft && (
@@ -189,9 +241,18 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
           />
           <Suspense fallback={note(t('file.opening'))}>
             <CodeEditor
+              git={client.git}
+              hostId={hostId}
+              worktreeId={worktreeId}
               key={draft.rev}
+              onMarkdown={canSwitch ? () => setMode(rich ? 'source' : 'rich') : undefined}
+              onWrap={() => void patch({ editorWordWrap: !editorWordWrap })}
+              onClipboardError={() => store.notify(new Error(t('settings.clipboardError')))}
+              rich={rich}
               path={path}
               text={draft.text}
+              lineBreak={draft.lineBreak}
+              beforeFormat={draft.beforeFormat}
               at={at}
               label={t('file.editor', { name: path.split('/').at(-1)! })}
               onChange={(text) => store.typeDraft(tab.id, text)}
@@ -200,7 +261,12 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
           </Suspense>
         </>
       )}
-      {!draft && file && !file.binary && (
+      {!draft && file && rich && (
+        <div className="chat file-markdown">
+          <Markdown text={file.content} />
+        </div>
+      )}
+      {!draft && file && !file.binary && !rich && (
         <pre ref={text} className="mono" style={box}>
           {at && at.line <= file.content.split('\n').length && (
             <span

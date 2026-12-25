@@ -6,6 +6,7 @@ import {
   RenameFileRequest,
   SearchTextRequest,
   WriteFileRequest,
+  FormatFileRequest,
   type ApiError,
   type FileContent,
   type TextPage,
@@ -64,6 +65,9 @@ export function mountWorktreeFileRoutes(app: Hono, hosts: HostsService): void {
         : { ...file, locked: 'update' }
     })
   })
+  change('format', 'files.formatText', FormatFileRequest, (h, { worktree, ...a }) =>
+    h.files.format(h.conn, worktree, a),
+  )
   // 큰 글도 끝까지 읽도록 쪽으로 나눠 준다.
   app.get(`${BASE}/text`, (c) => {
     const [worktree, path, offset] = [

@@ -303,3 +303,14 @@ test('앱의 Bearer가 맞아도 Access 로그인이 없으면 HTTP·WS 모두 4
   expect(await who(bearer)).toBe(403)
   expect(await wsStatus(port!, bearer)).toBe(403)
 })
+
+test('페어링 QR 주소는 활성화된 연결 경로에서만 선택한다', async () => {
+  const t = await start()
+  const issue = (route: string) => t.local('/api/v1/remote/code?route=' + encodeURIComponent(route), { method: 'POST' })
+  expect((await issue('cloudflare')).status).toBe(400)
+  await t.patch({ ...all, enabled: true })
+  const code = (await (await issue('cloudflare')).json()) as PairCode
+  expect(code.url).toBe('https://krill.example.com/pair?code=' + code.code)
+  expect((await issue('tailscale')).status).toBe(400)
+  expect((await issue('https://example.org')).status).toBe(400)
+})
