@@ -1,0 +1,55 @@
+.recent-tabs {
+  position: fixed;
+  z-index: 60;
+  top: 12vh;
+  left: 50%;
+  width: min(360px, calc(100vw - 48px));
+  max-height: 60vh;
+  padding: 6px;
+  overflow-y: auto;
+  transform: translateX(-50%);
+  border: 1px solid var(--line3);
+  border-radius: 10px;
+  background: var(--menu);
+  color: var(--text);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  font-size: 13px;
+}
+.recent-tabs strong {
+  display: block;
+  padding: 4px 10px 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.recent-tabs [role='option'] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+}
+.recent-tabs [aria-selected='true'] {
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+}
+.recent-tabs span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kr .tab-rename {
+  min-width: 60px;
+  width: 100%;
+  height: 20px;
+  margin: 0 8px;
+  padding: 0 4px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  outline: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}

@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
+import { QuickCommand, type QuickChange } from '@pitter/protocol'
 import * as z from 'zod'
 import { OrcaRpcError } from './errors.js'
 import { expectShape } from './expect-shape.js'
@@ -16,7 +19,7 @@ export type OrcaWorktree = {
   parentId?: string
   pinned?: true
 }
-export type OrcaTerminal = { handle: string; worktreeId: string; title: string; live: boolean }
+export type OrcaTerminal = { handle: string; worktreeId: string; title: string; paneTitle?: string; live: boolean }
 
 const RepoListShape = z
   .object({
@@ -71,6 +74,7 @@ const TerminalListShape = z
           handle: z.string(),
           worktreeId: z.string(),
           title: z.string().nullish(),
+          paneTitle: z.string().nullish(),
           verdict: z.string().optional(),
           connected: z.boolean().optional(),
         })
@@ -128,6 +132,7 @@ export function parseTerminalsPage(result: unknown): { terminals: OrcaTerminal[]
       handle: t.handle,
       worktreeId: t.worktreeId,
       title: t.title ?? '',
+      ...(t.paneTitle ? { paneTitle: t.paneTitle } : {}),
       live: isLive(t),
     })),
   }
@@ -174,6 +179,36 @@ export async function createTerminal(conn: OrcaConnection, worktreeId: string, t
   return { handle: r.terminal.handle }
 }
 
+const CreateTabShape = z
+  .object({ tab: z.object({ terminal: z.string().min(1), leafId: z.string().min(1) }).passthrough() })
+  .passthrough()
+const LeavesShape = z
+  .object({ terminals: z.array(z.object({ handle: z.string(), leafId: z.string().nullish() }).passthrough()) })
+  .passthrough()
+
+/**
+ * 정한 폴더에서 터미널을 연다. 페어링한 화면의 terminal.create는 cwd를 받고도 쓰지 않아 폰이 쓰는 호출로 만든다.
+ * 그 답의 핸들은 목록에 나오는 핸들과 다르므로(둘 다 같은 터미널을 가리킨다) 목록의 것을 찾아 준다.
+ */
+export async function createTerminalAt(conn: OrcaConnection, worktreeId: string, cwd: string) {
+  const worktree = `id:${worktreeId}`
+  const { tab } = await callOrca(
+    conn,
+    'session.tabs.createTerminal',
+    { worktree, cwd, activate: false, select: false, clientMutationId: randomUUID() },
+    CreateTabShape,
+  )
+  for (let i = 0; i < 10; i++) {
+    const list = { worktree, limit: 1000, includePreview: false, includeVisualLayouts: false }
+    // 이미 만들었으므로 목록을 못 읽었다고 실패로 알리지 않는다.
+    const r = await callOrca(conn, 'terminal.list', list, LeavesShape).catch(() => undefined)
+    const listed = r?.terminals.find((t) => t.leafId === tab.leafId)
+    if (listed) return { handle: listed.handle }
+    await new Promise((done) => setTimeout(done, 200))
+  }
+  return { handle: tab.terminal }
+}
+
 const SendShape = z.object({ send: z.object({ accepted: z.boolean() }).passthrough() }).passthrough()
 
 export type InputClient = { id: string; type: 'desktop' | 'mobile' }
@@ -204,6 +239,37 @@ export async function updateViewport(
     { terminal: handle, client: { id: clientId, type: 'desktop' }, viewport: { cols, rows } },
     ViewportShape,
   )
+}
+
+/** 탭 제목은 유지한다. 빈 문자열을 보내면 해당 칸의 자동 제목으로 돌아간다. */
+export async function setPaneTitle(conn: OrcaConnection, handle: string, title: string) {
+  const result = await callOrca(
+    conn,
+    'terminal.setPaneTitle',
+    { terminal: handle, title: title.trim() },
+    z.object({ paneTitle: z.object({ handle: z.literal(handle), title: z.string().nullable() }) }),
+  )
+  return result.paneTitle.title
+}
+
+// 셸 입력으로 보내면 실행 중인 프로그램에 전달되므로 화면 전용 RPC를 사용한다.
+export async function changeTerminalBuffer(conn: OrcaConnection, handle: string, action: 'clear' | 'reset') {
+  const terminal = z.literal(handle)
+  if (action === 'clear') {
+    await callOrca(
+      conn,
+      'terminal.clearBuffer',
+      { terminal: handle },
+      z.object({ clear: z.object({ handle: terminal, cleared: z.literal(true) }) }),
+    )
+  } else {
+    await callOrca(
+      conn,
+      'terminal.resetInputModes',
+      { terminal: handle },
+      z.object({ reset: z.object({ handle: terminal, reset: z.literal(true) }) }),
+    )
+  }
 }
 
 export async function closeTerminal(conn: OrcaConnection, handle: string): Promise<void> {
@@ -267,4 +333,73 @@ export async function assistantWorktree(conn: OrcaConnection, name: string): Pro
   const main = worktrees.find((w) => w.repoId === repo.id && w.isMain)
   if (!main) throw new Error('비서 전용 워크트리를 찾을 수 없습니다.')
   return main.id
+}
+
+const QuickItem = z.object({
+  id: z.string(),
+  label: z.string(),
+  scope: z
+    .union([z.object({ type: z.literal('global') }), z.object({ type: z.literal('repo'), repoId: z.string() })])
+    .optional(),
+  action: z.enum(['agent-prompt', 'terminal-command']).optional(),
+  command: z.string().optional(),
+  appendEnter: z.boolean().optional(),
+  agent: z.string().optional(),
+  prompt: z.string().optional(),
+})
+export const QuickList = z
+  .object({ terminalQuickCommands: z.array(QuickItem) })
+  .transform(({ terminalQuickCommands }) =>
+    terminalQuickCommands.map((c) => ({
+      id: c.id,
+      value: {
+        label: c.label,
+        ...(c.scope?.type === 'repo' ? { repoId: c.scope.repoId } : {}),
+        ...(c.action === 'agent-prompt'
+          ? { kind: 'agent', agent: c.agent, text: c.prompt }
+          : { kind: 'shell', text: c.command, enter: c.appendEnter ?? true }),
+      },
+    })),
+  )
+  .pipe(z.array(z.object({ id: z.string(), value: QuickCommand })))
+
+const quickOptions = {
+  capabilities: [
+    'terminal.quick-commands.v1',
+    'terminal.quick-commands.long-prompts.v1',
+    'terminal.quick-commands.large-lists.v1',
+  ],
+}
+
+/** 목록 전체를 덮어쓰지 않는다. 편집을 시작한 뒤 바뀌거나 사라진 항목도 보호한다. */
+export async function quickCommands(conn: OrcaConnection, add?: QuickCommand, change?: QuickChange) {
+  const read = () => callOrca(conn, 'settings.getTerminalQuickCommands', undefined, QuickList, quickOptions)
+  const id = change?.id ?? 'quick-command-' + randomUUID()
+  if (change) {
+    const previous = (await read()).find((item) => item.id === id)
+    if (!previous || !isDeepStrictEqual(previous.value, change.before)) throw new Error('빠른 명령이 변경되었습니다.')
+  }
+  const next = change ? change.after : add
+  const mutation = next
+    ? {
+        type: 'upsert',
+        command: {
+          id,
+          label: next.label,
+          scope: next.repoId ? { type: 'repo', repoId: next.repoId } : { type: 'global' },
+          ...(next.kind === 'agent'
+            ? { action: 'agent-prompt', agent: next.agent, prompt: next.text }
+            : { command: next.text, appendEnter: next.enter }),
+        },
+      }
+    : { type: 'delete', id }
+  const items =
+    add || change
+      ? await callOrca(conn, 'settings.updateTerminalQuickCommands', { mutation }, QuickList, quickOptions)
+      : await read()
+  if (add || change) {
+    const saved = items.find((item) => item.id === id)
+    if (next ? !isDeepStrictEqual(saved?.value, next) : saved) throw new Error('저장된 빠른 명령을 확인할 수 없습니다.')
+  }
+  return items.map((item) => ({ ...item.value, id: item.id }))
 }

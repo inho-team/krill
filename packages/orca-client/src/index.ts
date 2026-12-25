@@ -1,3 +1,4 @@
+export { launchTerminalAgent, terminalLaunchSupport } from './terminal-launch.js'
 export {
   AnswerUnsupported,
   AutoPermissionUnavailable,
@@ -27,7 +28,11 @@ export { HostConnection, type HostConnectionOptions, type HostState } from './ho
 export {
   assistantWorktree,
   closeTerminal,
+  quickCommands,
+  changeTerminalBuffer,
+  setPaneTitle,
   createTerminal,
+  createTerminalAt,
   listProjectGroups,
   listRepos,
   listTerminals,
@@ -53,6 +58,10 @@ export {
   attachAgentFiles,
   agentOptions,
   agentProviderSession,
+  agentCommands,
+  workspaceSkills,
+  olderAgentPage,
+  readToolOutput,
   clearAgentSession,
   closeAgentSession,
   createAgentSession,
@@ -113,6 +122,7 @@ export { mapAgentItem, mapAgentSummary } from './agent-items.js'
 export { orcaReviews, type OrcaReviews, type ReviewEligibility } from './reviews.js'
 export { orcaGit, parseGitBranches, parseGitDiff, parseGitHistory, parseGitStatus, type OrcaGit } from './git.js'
 export { FILE_CHUNK_BYTES, orcaFiles, SAFE_WRITE_CAPABILITY, type OrcaFiles } from './files.js'
+export { orcaTerminalFiles, TERMINAL_IMAGE_MAX_BYTES, type OrcaTerminalFiles } from './terminal-files.js'
 export { CLI_UPDATE_CAPABILITY, orcaMachine, type OrcaMachine } from './machine.js'
 export { orcaUsage, parseUsage, type OrcaUsage } from './usage.js'
 export {
@@ -164,3 +174,10 @@ export {
   type OrcaComputerState,
   type TreeElement,
 } from './computer.js'
+export {
+  terminalCommands,
+  resolveTerminalChat,
+  terminalChatTarget,
+  readTerminalChat,
+  sendTerminalChat,
+} from './terminal-chat.js'

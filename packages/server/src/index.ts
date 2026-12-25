@@ -227,6 +227,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
   daemons.on('sessions', (id) => watcher.refresh(id))
   hosts.on('hosts', (list) => watcher.sync(list))
   const agents = new AgentRelay({
+    promptSuggestions: () => readSettings(store).promptSuggestions,
     deps,
     connection: (id) => hosts.connection(id),
     capabilities: (id) => hosts.capabilities(id),
@@ -504,6 +505,15 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     workflows,
     devices,
     alerts: alerter,
+    onBell: (hostId: string, terminalId: string) =>
+      void alerter.onBell(`${hostId}-${terminalId}`, async () => {
+        for (const { worktrees } of await hosts.tree(hostId))
+          for (const w of worktrees) {
+            const at = w.terminals.find((x) => x.id === terminalId)
+            if (at) return { worktree: w.displayName, title: at.paneTitle || at.title }
+          }
+        return {}
+      }),
     browser,
     computer,
     video,

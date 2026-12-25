@@ -4,11 +4,15 @@ import { expect, test } from '@playwright/test'
 test('settings dialog sizes, light theme reaches open terminals', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
   await page.locator('[data-kind="terminal"]').first().click()
-  // xterm 테마 글자색은 .xterm-rows에 실린다(--text2).
+  // xterm 테마 글자색은 .xterm-rows에 실린다.
   const rows = page.locator('.xterm-rows').first()
   await expect(rows).toBeVisible()
-  await expect(rows).toHaveCSS('color', 'rgb(212, 212, 212)')
+  await expect(rows).toHaveCSS('color', 'rgb(255, 255, 255)')
 
+  await expect(rows).toHaveCSS('font-size', '14px')
+  const frame = page.locator('[data-terminal]').first().locator('..')
+  await expect(frame).toHaveCSS('padding', '4px')
+  await expect(frame).toHaveCSS('background-color', 'rgb(40, 44, 52)')
   await page.getByRole('button', { name: 'Settings' }).click()
   const dialog = page.getByRole('dialog', { name: 'Settings' })
   const box = (await dialog.boundingBox())!
@@ -20,7 +24,7 @@ test('settings dialog sizes, light theme reaches open terminals', async ({ page 
   await dialog.getByRole('button', { name: 'Light' }).click()
   await expect(page.locator('html')).toHaveClass(/light/)
   await expect(page.locator('.kr').first()).toHaveCSS('background-color', 'rgb(250, 250, 248)')
-  await expect(rows).toHaveCSS('color', 'rgb(42, 44, 49)')
+  await expect(rows).toHaveCSS('color', 'rgb(46, 52, 52)')
 
   await dialog.getByRole('button', { name: 'Accent #8FB4FF' }).click()
   await expect
@@ -99,11 +103,15 @@ test('system theme follows the OS into open terminals', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
   await page.locator('[data-kind="terminal"]').first().click()
   const rows = page.locator('.xterm-rows').first()
-  await expect(rows).toHaveCSS('color', 'rgb(212, 212, 212)')
+  await expect(rows).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await expect(rows).toHaveCSS('font-size', '14px')
+  const frame = page.locator('[data-terminal]').first().locator('..')
+  await expect(frame).toHaveCSS('padding', '4px')
+  await expect(frame).toHaveCSS('background-color', 'rgb(40, 44, 52)')
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'System' }).click()
   await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Close' }).click()
   await page.emulateMedia({ colorScheme: 'light' })
   await expect(page.locator('html')).toHaveClass(/light/)
-  await expect(rows).toHaveCSS('color', 'rgb(42, 44, 49)')
+  await expect(rows).toHaveCSS('color', 'rgb(46, 52, 52)')
 })

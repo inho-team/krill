@@ -1,6 +1,7 @@
 import { Terminal } from '@xterm/xterm'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { composeJamo } from '../src/terminal/jamo-input.js'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { installTerminalKeys } from '../src/terminal/terminal-keys.js'
+import { composeJamo, composeMacJamo } from '../src/terminal/jamo-input.js'
 
 // iPadOS 27 Safari에서 기록한 순서를 그대로 되풀이한다. 화면 자판은 keyCode 0, 하드웨어 자판은 글쇠 번호(71 등)를 준다.
 let host: HTMLDivElement
@@ -11,6 +12,15 @@ let jamo: ReturnType<typeof composeJamo>
 beforeEach(() => {
   // jsdom에는 없다. xterm이 화면 배율을 볼 때 쓴다.
   vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() {}, removeListener() {} }))
+  // xterm 6.1은 글자 폭을 캔버스로 잰다. jsdom의 입력 시험에는 고정폭 측정값을 준다.
+  vi.stubGlobal(
+    'OffscreenCanvas',
+    class {
+      getContext() {
+        return { measureText: (text: string) => ({ width: text.length * 8 }) }
+      }
+    },
+  )
   host = document.body.appendChild(document.createElement('div'))
   term = new Terminal({ allowProposedApi: false })
   term.open(host)
@@ -251,7 +261,7 @@ test('finish and blur send the pending word once', async () => {
   expect(all()).toBe('한한')
 })
 
-test('latin keys and real composition stay with xterm', async () => {
+async function checkComposition() {
   key('a', 'a', false, 65)
   const ta = term.textarea!
   // 맥 브라우저: keyCode 229와 진짜 조합 이벤트
@@ -264,4 +274,47 @@ test('latin keys and real composition stay with xterm', async () => {
   ta.dispatchEvent(new CompositionEvent('compositionend', { data: '하', bubbles: true }))
   await tick()
   expect(all()).toBe('a하')
+}
+test('latin keys and real composition stay with xterm', checkComposition)
+
+describe('macOS WebKit', () => {
+  beforeEach(() => {
+    jamo.dispose()
+    jamo = composeMacJamo(term)
+    installTerminalKeys(term, () => undefined)
+  })
+
+  // WKWebView 두벌식은 칸을 먼저 고치고 keydown을 보낸다. 음절을 확정할 때 마지막 교체가 반복된다.
+  function syllable(keys: string, values: string) {
+    for (const [i, k] of [...keys].entries()) {
+      input(i ? 'insertReplacementText' : 'insertText', values[i]!, (v) => (i ? v.slice(0, -1) : v) + values[i])
+      ev('keydown', { key: k })
+      ev('keyup', { key: k })
+    }
+    input('insertReplacementText', values.at(-1)!, (v) => v)
+  }
+
+  test.each([false, true])('두벌식 낱말을 Enter 앞에 한 번 보낸다 (shift=%s)', async (shiftKey) => {
+    syllable('ㅎㅏㄴ', 'ㅎ하한')
+    syllable('ㄱㅡㄹ', 'ㄱ그글')
+    expect(view()).toBe('한글')
+    expect(all()).toBe('')
+    ev('keydown', { key: 'Enter', keyCode: 13, shiftKey })
+    await tick()
+    expect(all()).toBe(shiftKey ? '한글\x1b\r' : '한글\r')
+  })
+
+  test('삭제한 음절은 보내지 않고 공백과 초점 이동에서 각각 한 번 확정한다', async () => {
+    syllable('ㅎㅏㄴ', 'ㅎ하한')
+    backspace()
+    syllable('ㄱㅡㄹ', 'ㄱ그글')
+    key(' ', ' ', false, 32)
+    syllable('ㅎㅏㄴ', 'ㅎ하한')
+    term.textarea!.dispatchEvent(new FocusEvent('blur'))
+    jamo.finish()
+    await tick()
+    expect(all()).toBe('글 한')
+  })
+
+  test('일반 조합 이벤트는 xterm이 처리한다', checkComposition)
 })

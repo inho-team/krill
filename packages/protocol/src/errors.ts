@@ -11,6 +11,8 @@ export type ApiErrorCode =
   | 'orca_unexpected_response'
   /** 요청이 처리됐는지 알 수 없다. 같은 요청 ID로만 다시 부른다. */
   | 'outcome_unknown'
+  /** 터미널에 본문을 쓴 뒤 Enter가 처리됐는지 확인할 수 없다. */
+  | 'terminal_submit_unknown'
   | 'pairing_failed'
   | 'browser_unavailable'
   | 'log_unavailable'

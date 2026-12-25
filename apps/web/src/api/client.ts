@@ -1,6 +1,6 @@
 import type { ChannelAction, ChannelSnapshot } from '@pitter/protocol'
 import type { BotToolsClient } from '../chrome/BotTools.js'
-import type { DictationHeard, HeldFile, SpeechSetup } from '@pitter/protocol'
+import type { DictationHeard, HeldFile, SpeechSetup, TerminalFile, TerminalRunning } from '@pitter/protocol'
 import type {
   CalendarClient,
   ScheduleChange,
@@ -307,7 +307,14 @@ export interface PitterClient {
   /** 채팅 답에 든 그림 하나. 로컬 이미지까지 채워서 온다. */
   visual(hostId: string, sessionId: string, file: string, lang: 'ko' | 'en', signal?: AbortSignal): Promise<AgentVisual>
   /** 메시지에 붙인 그림 하나. 화면은 기기 안의 경로를 모른다. */
+  terminalImage(hostId: string, key: string, index: number, signal?: AbortSignal): Promise<AgentImage>
   chatImage(hostId: string, sessionId: string, itemId: string, index: number, signal?: AbortSignal): Promise<AgentImage>
+  /** 터미널에 붙일 파일을 그 기기에 올리고 경로를 받는다. */
+  terminalFile(hostId: string, worktreeId: string | undefined, file: File): Promise<TerminalFile>
+  /** 끝내기 전에 도는 프로그램이 있는지 묻는다. */
+  terminalRunning(hostId: string, terminalId: string): Promise<TerminalRunning>
+  /** 터미널 이름을 바꾼다. 빈 글이면 원래 이름으로 돌아간다. */
+  renameTerminal(hostId: string, terminalId: string, title: string): Promise<void>
   /** 채팅에 붙일 파일을 서버에 맡긴다. 받은 id를 보내기에 싣는다. */
   holdFile(file: File): Promise<HeldFile>
   /** 음성 입력. 소리를 글로 바꾸는 일은 그 기기의 orca가 한다. */
@@ -433,6 +440,8 @@ declare global {
       sessionToken: string
       appVersion: string
       platform: string
+      /** 끌어 놓거나 복사한 파일의 이 컴퓨터 경로(로컬 데스크톱 앱만). 파일에서 온 것이 아니면 빈 글. */
+      filePath?(file: File): string
       /** 데스크톱 앱 메뉴·단축키 명령(⌘T·⌘⇧B·⌘W·⌘,·⌘R). 브라우저에서는 없다. */
       onCommand?(
         cb: (cmd: 'new-terminal' | 'new-browser' | 'close-tab' | 'settings' | 'reload' | 'quick-move') => void,
@@ -795,8 +804,24 @@ export function createHttpClient(
     },
     visual: (h, session, file, lang, signal) =>
       call(`${host(h)}/visual?${q({ session, file, lang })}`, signal ? { signal } : {}),
+    terminalImage: (h, key, index, signal) =>
+      call(`${host(h)}/terminal-image?${q({ key, index: String(index) })}`, signal ? { signal } : {}),
     chatImage: (h, session, item, index, signal) =>
       call(`${host(h)}/chat-image?${q({ session, item, index: String(index) })}`, signal ? { signal } : {}),
+    terminalFile: (h, worktree, file) =>
+      call(`${host(h)}/terminal-files?${q({ name: file.name, ...(worktree ? { worktree } : {}) })}`, {
+        method: 'POST',
+        body: file,
+        headers: { 'content-type': 'application/octet-stream' },
+      }),
+    terminalRunning: (h, id) => call(`${host(h)}/terminal-running?${q({ id })}`, { signal: AbortSignal.timeout(5000) }),
+    renameTerminal: async (h, terminalId, title) => {
+      await call(`${host(h)}/terminal-title`, {
+        method: 'POST',
+        body: JSON.stringify({ terminalId, title }),
+        headers: { 'content-type': 'application/json' },
+      })
+    },
     holdFile: (file) =>
       call(`/api/v1/files?${q({ name: file.name })}`, {
         method: 'POST',

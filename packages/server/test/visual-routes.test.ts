@@ -89,6 +89,18 @@ test('메시지에 붙인 그림은 열린 채팅의 것만 읽는다', async ()
   expect(fake.agentCalls.some((c) => c.method === 'readChatImage')).toBe(false)
 })
 
+test('터미널 그림은 인증을 요구하고 경로로 조회할 수 없으며 응답을 캐시하지 않는다', async () => {
+  const { auth, get } = await rig()
+  const { url } = await get('session=s&file=a.html')
+  const route = url.replace(/visual\?.*/, 'terminal-image')
+  const query = route + '?key=' + crypto.randomUUID() + '&index=0'
+  expect((await fetch(query)).status).toBe(401)
+  expect((await fetch(route + '?path=a.png&index=0', { headers: auth })).status).toBe(400)
+  const response = await fetch(query, { headers: auth })
+  expect(response.headers.get('cache-control')).toBe('no-store')
+  expect(await response.json()).toEqual({ ok: false })
+})
+
 test('폰 앱에는 틀 문서를 만들어 준다', async () => {
   const { server, auth, fake } = await rig()
   const hosts = (await (await fetch(`${server.url}/api/v1/hosts`, { headers: auth })).json()) as { id: string }[]

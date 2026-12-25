@@ -146,3 +146,43 @@
     outline-offset: -2px;
   }
 }
+
+.tab-color {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+}
+/* 고정한 탭의 닫기 단추에는 평소 핀이 보이고, 올리거나 초점이 가면 ×로 바뀐다. */
+.tab-strip [data-pinned] .tab-close {
+  opacity: 1;
+  pointer-events: auto;
+}
+[data-pinned]:not(:hover) .tab-close:not(:focus-visible) .tab-pin + svg,
+[data-pinned]:hover .tab-pin,
+.tab-close:focus-visible .tab-pin {
+  display: none;
+}
+.tab-colors {
+  display: flex;
+  gap: 8px;
+  padding: 4px 10px 8px;
+}
+.kr .tab-colors button {
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  flex: none;
+  border-radius: 50%;
+  outline-offset: 2px;
+}
+.kr .tab-colors button[aria-checked='true'] {
+  outline: 2px solid var(--text);
+}
+.kr .tab-colors button:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.tab-colors .none {
+  border: 1px solid var(--line2);
+  background: linear-gradient(45deg, transparent 46%, var(--muted) 46% 54%, transparent 54%);
+}

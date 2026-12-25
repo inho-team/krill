@@ -1,5 +1,6 @@
 import type { AgentAnswer, AgentItem, AgentQuestion, AgentStatus, AgentSummary } from '@pitter/protocol'
 import type * as z from 'zod'
+import { orca } from './orca-runtime.js'
 import { fileName, splitReferences } from './agent-files.js'
 import { answerParts } from './answer-parts.js'
 import { withImages } from './chat-image.js'
@@ -19,7 +20,8 @@ const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : und
 function inputText(input: unknown): string {
   if (typeof input === 'string') return input
   if (isObj(input)) {
-    for (const k of ['command', 'cmd']) if (typeof input[k] === 'string') return input[k]
+    for (const k of ['file_path', 'filePath', 'path', 'command', 'cmd'])
+      if (typeof input[k] === 'string') return input[k]
   }
   const s = JSON.stringify(input) ?? ''
   return s.length > 400 ? `${s.slice(0, 400)}…` : s
@@ -31,10 +33,14 @@ function payloadText(v: unknown): string | undefined {
   return undefined
 }
 
-const toolState = (v: unknown): 'running' | 'completed' | 'failed' =>
-  v === 'running' || v === 'failed' ? v : 'completed'
+const toolState = (v: unknown, endedAs?: unknown): NonNullable<AgentItem['tool']>['state'] =>
+  v === 'interrupted' || (v === 'failed' && endedAs === 'interrupted')
+    ? 'interrupted'
+    : v === 'running' || v === 'failed'
+      ? v
+      : 'completed'
 
-function mapMessage(base: { id: string; revision: number }, body: Obj): AgentItem {
+function mapMessage(base: { id: string; revision: number }, body: Obj, raw: Obj): AgentItem {
   const blocks = Array.isArray(body.blocks) ? body.blocks.filter(isObj) : []
   const texts = blocks.filter((b) => b.type === 'text' && typeof b.text === 'string').map((b) => b.text as string)
   const call = blocks.find((b) => b.type === 'tool-call')
@@ -46,7 +52,7 @@ function mapMessage(base: { id: string; revision: number }, body: Obj): AgentIte
       result?.isError === true
         ? 'failed'
         : call
-          ? toolState(call.state ?? (result ? 'completed' : 'running'))
+          ? toolState(call.state ?? (result ? 'completed' : 'running'), call.endedAs)
           : 'completed'
     return {
       ...base,
@@ -73,7 +79,22 @@ function mapMessage(base: { id: string; revision: number }, body: Obj): AgentIte
     const said = splitReferences(text)
     const files = [...images.map((b) => fileName(str(b.path) ?? 'image')), ...said.files]
     return withImages(
-      { ...base, kind, text: said.text, ...(files.length ? { files } : {}) },
+      {
+        ...base,
+        kind,
+        ...(raw.agentId ||
+        raw.shortened ||
+        body.from ||
+        body.asker ||
+        body.automationRun ||
+        body.orcaNotice ||
+        body.restartContinuation ||
+        (isObj(body.command) && body.command.idle)
+          ? { excludeFromRecall: true as const }
+          : {}),
+        text: images.length ? orca.stripSentImagePromptMarkers(said.text, images.length) : said.text,
+        ...(files.length ? { files } : {}),
+      },
       images.map((b) => str(b.path) ?? ''),
     )
   }
@@ -158,11 +179,24 @@ function mapAnswers(res: Obj, questions: AgentQuestion[]): AgentAnswer[] | undef
 export function mapAgentItem(raw: unknown): AgentItem {
   if (!isObj(raw) || typeof raw.itemId !== 'string' || !isObj(raw.body) || typeof raw.body.kind !== 'string')
     throw badShape('agentSession.subscribe', raw, 'item에 itemId·body.kind가 없다')
-  const base = { id: raw.itemId, revision: typeof raw.revision === 'number' ? raw.revision : 0 }
+  const base = {
+    ...(typeof raw.sequence === 'number' && Number.isSafeInteger(raw.sequence) ? { sequence: raw.sequence } : {}),
+    id: raw.itemId,
+    revision: typeof raw.revision === 'number' ? raw.revision : 0,
+  }
   const body = raw.body
   switch (body.kind) {
     case 'message':
-      return mapMessage(base, body)
+      return mapMessage(
+        {
+          ...base,
+          ...(typeof raw.observedAt === 'number' && raw.observedAt > 0 && raw.observedAt <= 8640000000000000
+            ? { observedAt: raw.observedAt }
+            : {}),
+        },
+        body,
+        raw,
+      )
     case 'tool-call': {
       const output = payloadText(body.output)
       return {
@@ -171,7 +205,10 @@ export function mapAgentItem(raw: unknown): AgentItem {
         tool: {
           name: str(body.name) ?? '',
           input: inputText(body.input),
-          state: toolState(body.state),
+          state: toolState(body.state, body.endedAs),
+          ...(isObj(body.output) && body.output.truncated === true && typeof body.output.byteLength === 'number'
+            ? { outputBytes: body.output.byteLength }
+            : {}),
           ...(output !== undefined ? { output } : {}),
         },
       }
@@ -183,13 +220,19 @@ export function mapAgentItem(raw: unknown): AgentItem {
         intent: str(o.intent) ?? '',
       }))
       const res = isObj(body.resolution) ? body.resolution : {}
-      const detail = str(body.detail) ?? str(body.description)
+      const detail = str(body.detail)
+      const description = str(body.description)
+      const reason = str(body.decisionReason)
+      const requiredPath = str(body.blockedPath)
       const selected = str(res.selectedOptionId)
       return {
         ...base,
         kind: 'approval',
         approval: {
           title: str(body.title) ?? str(body.toolName) ?? '',
+          ...(description && description !== detail ? { description } : {}),
+          ...(reason ? { reason } : {}),
+          ...(requiredPath && ![description, reason, detail].includes(requiredPath) ? { requiredPath } : {}),
           ...(detail ? { detail } : {}),
           options,
           state: res.state === 'pending' || res.state === undefined ? 'pending' : 'resolved',

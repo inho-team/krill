@@ -3,12 +3,19 @@ import { VisualPageRequest, type AgentImage, type AgentVisualPage, type ApiError
 import type { Hono } from 'hono'
 import type { HostsService } from '../hosts/hosts-service.js'
 import { toApiError } from '../shared/http.js'
+import { terminalImage } from '../terminals/terminal-images.js'
 
 /** 메시지에 붙인 그림을 읽는다. 채팅이나 그림을 모르면 ok가 false다. */
 export type ReadImage = (hostId: string, sessionId: string, itemId: string, index: number) => Promise<AgentImage>
 
 /** 채팅 그림 읽기. 채팅을 볼 수 있는 화면(맥 창과 등록한 폰)만 쓴다. 로그에 HTML과 파일 이름을 남기지 않는다. */
 export function mountVisualRoutes(app: Hono, hosts: HostsService, image: ReadImage): void {
+  app.get('/api/v1/hosts/:id/terminal-image', async (c) => {
+    const { key, index = '' } = c.req.query()
+    c.header('cache-control', 'no-store')
+    if (!key || key.length !== 36 || !/^\d{1,2}$/.test(index)) return c.json({ ok: false }, 400)
+    return c.json(await terminalImage(hosts, c.req.param('id'), key, Number(index), c.req.raw.signal))
+  })
   app.get('/api/v1/hosts/:id/chat-image', async (c) => {
     const { session, item, index = '' } = c.req.query()
     c.header('cache-control', 'no-store')

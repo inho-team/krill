@@ -1,4 +1,20 @@
-import { visibleRequest, type AgentAnswer, type AgentModel, type PermissionMode } from '@pitter/protocol'
+import { ChatFiles } from './ChatFiles.js'
+import { revealMessage } from './reply.js'
+import type { Navigation } from './VirtualRows.js'
+import { QuestionCard } from './QuestionCard.js'
+import { useDockFit } from './use-dock-fit.js'
+import { ApprovalCard } from './ApprovalCard.js'
+import { TurnActivity, useNewMessages } from './ChatProgress.js'
+import { usePitterSettings } from '../settings/SettingsProvider.js'
+import { ToolOutputContext } from './ToolLines.js'
+import { Transcript } from './Transcript.js'
+import {
+  visibleRequest,
+  type AgentItem,
+  type AgentAnswer,
+  type AgentModel,
+  type PermissionMode,
+} from '@pitter/protocol'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { usePitter, type AgentTab, type AgentView, type PitterStore } from '../api/store.js'
 import { ChatComputer } from '../computer/ChatComputer.js'
@@ -11,6 +27,8 @@ import { ModelMenu } from './ModelMenu.js'
 import { PermissionMenu } from './PermissionMenu.js'
 import { QueueList } from './QueueList.js'
 import { useStick } from './use-stick.js'
+
+const emptyView: AgentView = { items: [], working: false }
 
 /** 에이전트 탭 본문(01-design-mockup 4.2절): 가운데 736 대화 목록 + 컴포저. */
 export function AgentPane({
@@ -26,8 +44,12 @@ export function AgentPane({
   mobile?: boolean
 }) {
   const { t } = useI18n()
-  const [view, setView] = useState<AgentView>({ items: [], working: false })
-  const [ended, setEnded] = useState<string | undefined>()
+  const { hostId, sessionId, worktreeId } = tab
+  // 기록이 없는 대화도 첫 스냅샷이 도착하면 연결이 끝난 상태다.
+  const [received, setReceived] = useState<{ hostId: string; sessionId: string; view?: AgentView; ended?: string }>()
+  const currentSession = received?.hostId === hostId && received.sessionId === sessionId ? received : undefined
+  const view = currentSession?.view ?? emptyView
+  const ended = currentSession?.ended
   const [menu, setMenu] = useState<'model' | 'permission' | null>(null)
   const menuOpen = menu !== null
   const [modes, setModes] = useState<PermissionMode[] | undefined>()
@@ -42,22 +64,70 @@ export function AgentPane({
   )
   const scroller = useRef<HTMLDivElement>(null)
   const composer = useRef<ComposerHandle>(null)
+  useLayoutEffect(() => {
+    if (!active) return
+    const quote = store.takeAgentQuote(tab)
+    if (quote && (ended || offline || !composer.current?.quote(quote))) store.notify(t('term.quoteFailed'))
+  }, [active, store, tab, ended, offline, t])
+  const navigation = useRef<Navigation | null>(null)
+  const reply = useCallback((item: AgentItem) => composer.current?.reply(item), [])
+  const earlier = useRef<HTMLButtonElement>(null)
+  const fill = useRef({ pages: 0, height: 0 })
   const log = useRef<HTMLDivElement>(null)
   // 사용자가 위로 올려 읽는 중이면 새 항목이 오거나 그림이 커져도 끌어내리지 않는다.
   const stick = useStick(scroller, log)
 
-  const { hostId, sessionId, worktreeId } = tab
   useEffect(() => {
     if (!sessionId) return
     const session = store.connectAgent(hostId, sessionId, {
-      update: (v) => {
-        setEnded(undefined)
-        setView(v)
-      },
-      ended: setEnded,
+      update: (view) => setReceived({ hostId, sessionId, view }),
+      ended: (reason) =>
+        setReceived((prev) =>
+          prev?.hostId === hostId && prev.sessionId === sessionId
+            ? { ...prev, ended: reason }
+            : { hostId, sessionId, ended: reason },
+        ),
     })
     return () => session.dispose()
   }, [store, hostId, sessionId])
+
+  useEffect(() => {
+    fill.current = { pages: 0, height: 0 }
+  }, [hostId, sessionId])
+  useEffect(() => {
+    const root = scroller.current
+    const button = earlier.current
+    const history = view.history
+    if (
+      !root ||
+      !button ||
+      !active ||
+      offline ||
+      ended ||
+      history?.state !== 'ready' ||
+      typeof IntersectionObserver === 'undefined'
+    )
+      return
+    let live = true
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!live || !entries.at(-1)?.isIntersecting || !root.clientHeight) return
+        const height = root.scrollHeight
+        if (height - root.clientHeight <= 4) {
+          const content = log.current?.scrollHeight ?? 0
+          if (fill.current.pages >= 4 || content <= fill.current.height) return
+          fill.current = { pages: fill.current.pages + 1, height: content }
+        } else if (height - root.clientHeight - root.scrollTop <= 4) return
+        history.load()
+      },
+      { root, rootMargin: '600px 0px 0px 0px' },
+    )
+    observer.observe(button)
+    return () => {
+      live = false
+      observer.disconnect()
+    }
+  }, [active, offline, ended, view.history])
 
   useLayoutEffect(() => stick.settle(), [stick, view, active])
 
@@ -93,6 +163,11 @@ export function AgentPane({
     }
   }, [store, tabId, sessionId, worktreeId, menuOpen, offline])
 
+  const readTool = useCallback(
+    async (itemId: string, revision: number) =>
+      sessionId ? store.toolOutput(hostId, sessionId, itemId, revision) : null,
+    [hostId, sessionId, store],
+  )
   const onApprove = useCallback(
     (itemId: string, revision: number, optionId: string) => store.approve(tabId, itemId, revision, optionId),
     [store, tabId],
@@ -107,6 +182,7 @@ export function AgentPane({
       sessionId
         ? {
             read: (file, lang, signal) => store.client.visual(hostId, sessionId, file, lang, signal),
+            viewImage: (gallery) => composer.current?.view(gallery),
             image: (item, index, signal) => store.client.chatImage(hostId, sessionId, item, index, signal),
             scroller,
           }
@@ -125,130 +201,224 @@ export function AgentPane({
   const modelId = current.model ?? tab.model ?? summary?.model
   const model = models?.find((m) => m.id === modelId)
   const effortId = current.effort ?? tab.effort ?? summary?.effort
+  const effortShort =
+    effortId === 'minimal' || effortId === 'medium' || effortId === 'xhigh' ? t(`agent.effort.${effortId}`) : undefined
   const effort = model?.efforts.find((e) => e.value === effortId)?.label ?? effortId
 
+  const items = useMemo<AgentItem[]>(
+    () =>
+      view.items.length === 0 && tab.pendingText !== undefined
+        ? [
+            {
+              id: 'pending',
+              revision: 0,
+              kind: 'user',
+              text: tab.assistant ? visibleRequest(tab.pendingText) : tab.pendingText,
+            },
+          ]
+        : // 새 대화로 시작하기 전의 비서 대화도 안내를 뺀다. 글이 바뀌지 않으면 같은 값을 써서 다시 그리지 않는다.
+          view.items.map((i) => {
+            const text = i.kind === 'user' && i.text ? visibleRequest(i.text) : i.text
+            return text === i.text ? i : { ...i, text }
+          }),
+    [view.items, tab.pendingText, tab.assistant],
+  )
+  const pending = useMemo(
+    () =>
+      items.filter(
+        (i) =>
+          !i.historical &&
+          ((i.kind === 'approval' && i.approval?.state === 'pending') ||
+            (i.kind === 'question' && i.ask?.state === 'pending' && i.ask.questions.length > 0)),
+      ),
+    [items],
+  )
+  const transcript = useMemo(
+    () => (pending.length ? items.filter((i) => !pending.includes(i)) : items),
+    [items, pending],
+  )
+  const { dock, tight } = useDockFit(pending.length > 0)
+  const { settings } = usePitterSettings()
+  const marker = useNewMessages(hostId, sessionId, active, view.items, view.working, settings.markNewMessages)
   return (
     <div
       data-agent-pane
       className="chat"
       style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}
     >
-      <div
-        ref={scroller}
-        onScroll={stick.onScroll}
-        // relative가 없으면 안의 absolute 요소가 이 칸을 벗어나 앱 전체를 밀어 올린다.
-        style={{ position: 'relative', flex: 1, minHeight: 0, overflowY: 'auto', overflowAnchor: 'none' }}
-      >
-        <div
-          ref={log}
-          role="log"
-          style={{
-            maxWidth: 768,
-            margin: '0 auto',
-            padding: mobile ? 16 : '40px 21px 32px',
-            boxSizing: 'border-box',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 16,
-            fontSize: mobile ? 14 : undefined,
-          }}
+      <ChatFiles store={store} hostId={hostId} worktreeId={active && !offline ? worktreeId : undefined}>
+        <Transcript
+          navigationRef={navigation}
+          reply={reply}
+          items={transcript}
+          scroller={scroller}
+          log={log}
+          stick={stick}
+          mobile={mobile}
         >
-          {view.items.length === 0 && tab.pendingText === undefined && (
+          {!offline && !ended && !view.working && view.items.length === 0 && tab.pendingText === undefined && (
             <div style={{ color: 'var(--muted)', textAlign: 'center', paddingTop: 40 }}>
-              {sessionId ? t('agent.connecting') : tab.assistant ? t('assistant.welcome') : t('agent.empty')}
+              {sessionId && !currentSession?.view
+                ? t('agent.connecting')
+                : tab.assistant
+                  ? t('assistant.welcome')
+                  : t('agent.empty')}
             </div>
           )}
-          <AgentItems
-            items={
-              view.items.length === 0 && tab.pendingText !== undefined
-                ? [
-                    {
-                      id: 'pending',
-                      revision: 0,
-                      kind: 'user',
-                      text: tab.assistant ? visibleRequest(tab.pendingText) : tab.pendingText,
-                    },
-                  ]
-                : // 새 대화로 시작하기 전의 비서 대화도 안내를 뺀다. 다른 대화의 글은 바뀌지 않는다.
-                  view.items.map((i) => (i.kind === 'user' && i.text ? { ...i, text: visibleRequest(i.text) } : i))
-            }
-            mobile={mobile}
-            working={view.working}
-            visuals={visuals}
-            onApprove={onApprove}
-            onAnswer={onAnswer}
-            offline={offline || !!ended}
-          />
+          {!view.history && items[0]?.historical && <div className="history-start">{t('agent.historyStart')}</div>}
+          {view.history && (
+            <button
+              type="button"
+              ref={earlier}
+              className="history-load"
+              onClick={view.history.load}
+              disabled={offline || !!ended || view.history.state === 'loading'}
+            >
+              {t(
+                view.history.state === 'failed'
+                  ? 'agent.olderFailed'
+                  : view.history.state === 'loading'
+                    ? 'agent.olderLoading'
+                    : 'agent.older',
+              )}
+            </button>
+          )}
+          <ToolOutputContext.Provider value={readTool}>
+            <AgentItems
+              startedAt={active && !offline && !ended ? view.startedAt : undefined}
+              newAt={marker.id}
+              paged={!!view.history || !!items[0]?.historical}
+              items={transcript}
+              mobile={mobile}
+              working={view.working}
+              visuals={visuals}
+              onApprove={onApprove}
+              onAnswer={onAnswer}
+              offline={offline || !!ended}
+            />
+          </ToolOutputContext.Provider>
+          {active && !offline && !ended && !pending.length && (
+            <TurnActivity
+              agent={tab.agent}
+              items={transcript}
+              sending={tab.pendingText !== undefined && !view.items.length}
+              working={view.working}
+            />
+          )}
           {offline && <div role="status">{t('agent.reconnecting')}</div>}
           {!offline && ended && (
             <div style={{ fontSize: 12, color: 'var(--redtext)', textAlign: 'center' }}>
               {t('agent.ended', { reason: ended })}
             </div>
           )}
-        </div>
-      </div>
+        </Transcript>
+      </ChatFiles>
       {sessionId && <ChatComputer store={store} hostId={hostId} sessionId={sessionId} mobile={mobile} />}
-      {view.queue && (
-        <QueueList
-          queue={view.queue}
-          mobile={mobile}
-          disabled={offline || !!ended}
-          onAction={(action) => store.changeQueue(tabId, action)}
-          onNote={onQueueNote}
-          {...(tab.assistant ? { visible: visibleRequest } : {})}
+      <div ref={dock} className="chat-dock" data-prompts={pending.length || undefined}>
+        {view.queue && (
+          <QueueList
+            queue={view.queue}
+            tight={tight}
+            mobile={mobile}
+            disabled={offline || !!ended}
+            onAction={(action) => store.changeQueue(tabId, action)}
+            onNote={onQueueNote}
+            {...(tab.assistant ? { visible: visibleRequest } : {})}
+          />
+        )}
+        {pending.length > 0 && (
+          <div className="approval-dock">
+            {pending.map((item) => {
+              const key = JSON.stringify([hostId, sessionId, item.id, item.revision])
+              const disabled = !active || offline || !!ended
+              return item.kind === 'question' ? (
+                <QuestionCard
+                  key={key}
+                  docked
+                  item={item}
+                  ask={item.ask!}
+                  mobile={mobile}
+                  disabled={disabled}
+                  onAnswer={onAnswer}
+                />
+              ) : (
+                <ApprovalCard
+                  key={key}
+                  item={item}
+                  approval={item.approval!}
+                  mobile={mobile}
+                  disabled={disabled}
+                  onApprove={onApprove}
+                />
+              )
+            })}
+          </div>
+        )}
+        <Composer
+          recallItems={view.items.length ? transcript : undefined}
+          ref={composer}
+          onReveal={(id) => {
+            if (navigation.current) navigation.current.jump(id)
+            else revealMessage(scroller.current, id)
+          }}
+          onDraftInput={marker.dismiss}
+          suggestion={active && settings.promptSuggestions ? view.promptSuggestion : undefined}
+          {...(worktreeId && active && !offline && !ended
+            ? { files: store.client.files, skills: store.workspaceSkills, hostId, worktreeId }
+            : {})}
+          {...(sessionId && active && !offline && !ended ? { commands: store.agentCommands, hostId, sessionId } : {})}
+          agent={tab.agent}
+          fixedModel={!!tab.assistant && !sessionId}
+          agentName={tab.assistant ? assistantName(tab.title, t) : tab.memberId ? tab.title : engineOf(tab.agent).name}
+          working={!offline && !ended && view.working}
+          escapeStops={active && pending.length === 0}
+          busy={offline || !!ended || tab.pendingText !== undefined}
+          {...(view.contextPercent !== undefined ? { contextPercent: view.contextPercent } : {})}
+          {...(model?.label || modelId ? { modelLabel: model?.label ?? modelId } : {})}
+          {...(effort ? { effortLabel: effort } : {})}
+          {...(effortShort ? { effortShort } : {})}
+          modelMenu={
+            menu === 'model' ? (
+              <ModelMenu
+                agent={tab.agent}
+                models={models}
+                current={{ ...(modelId ? { model: modelId } : {}), ...(effortId ? { effort: effortId } : {}) }}
+                onPick={(key, value) => {
+                  store.setAgentOption(tab.id, key, value)
+                  setCurrent((c) => ({ ...c, [key]: value }))
+                  if (key === 'effort') closeMenu()
+                }}
+                onDismiss={closeMenu}
+              />
+            ) : null
+          }
+          onModelClick={() => toggle('model')}
+          {...(permission ? { permission } : {})}
+          permissionMenu={
+            menu === 'permission' ? (
+              <PermissionMenu
+                modes={modes}
+                current={permission}
+                onPick={(mode) => {
+                  closeMenu()
+                  void store.setPermission(tab.id, mode).then((ok) => {
+                    if (ok) setCurrent((c) => ({ ...c, permissionMode: mode }))
+                  })
+                }}
+                onDismiss={closeMenu}
+              />
+            ) : null
+          }
+          onPermissionClick={() => toggle('permission')}
+          voice={voice}
+          compact={mobile}
+          onSend={(text, files) => {
+            stick.follow()
+            return store.sendAgent(tab.id, text, files)
+          }}
+          onStop={() => store.stopAgent(tab.id)}
         />
-      )}
-      <Composer
-        ref={composer}
-        agent={tab.agent}
-        fixedModel={!!tab.assistant && !sessionId}
-        agentName={tab.assistant ? assistantName(tab.title, t) : tab.memberId ? tab.title : engineOf(tab.agent).name}
-        working={!offline && !ended && view.working}
-        busy={offline || !!ended || tab.pendingText !== undefined}
-        {...(view.contextPercent !== undefined ? { contextPercent: view.contextPercent } : {})}
-        {...(model?.label || modelId ? { modelLabel: model?.label ?? modelId } : {})}
-        {...(effort ? { effortLabel: effort } : {})}
-        modelMenu={
-          menu === 'model' ? (
-            <ModelMenu
-              agent={tab.agent}
-              models={models}
-              current={{ ...(modelId ? { model: modelId } : {}), ...(effortId ? { effort: effortId } : {}) }}
-              onPick={(key, value) => {
-                store.setAgentOption(tab.id, key, value)
-                setCurrent((c) => ({ ...c, [key]: value }))
-                if (key === 'effort') closeMenu()
-              }}
-              onDismiss={closeMenu}
-            />
-          ) : null
-        }
-        onModelClick={() => toggle('model')}
-        {...(permission ? { permission } : {})}
-        permissionMenu={
-          menu === 'permission' ? (
-            <PermissionMenu
-              modes={modes}
-              current={permission}
-              onPick={(mode) => {
-                closeMenu()
-                void store.setPermission(tab.id, mode).then((ok) => {
-                  if (ok) setCurrent((c) => ({ ...c, permissionMode: mode }))
-                })
-              }}
-              onDismiss={closeMenu}
-            />
-          ) : null
-        }
-        onPermissionClick={() => toggle('permission')}
-        voice={voice}
-        compact={mobile}
-        onSend={(text, files) => {
-          stick.follow()
-          return store.sendAgent(tab.id, text, files)
-        }}
-        onStop={() => store.stopAgent(tab.id)}
-      />
+      </div>
     </div>
   )
 }

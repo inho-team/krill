@@ -13,6 +13,7 @@ import type {
   GitHistory,
   GitStatus,
   ClientMessage,
+  TerminalRunning,
   DeviceInput,
   DeviceListResponse,
   BrowserScreenInput,
@@ -97,6 +98,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   const reconnects = new Set<() => void>()
   const sent: ClientMessage[] = []
   const treeCalls: string[] = []
+  const renamed: { hostId: string; terminalId: string; title: string }[] = []
   const state = { hosts: init.hosts ?? [], trees: init.trees ?? {} }
   const remoteCalls: string[] = []
   const remote: {
@@ -178,7 +180,8 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     holdFail?: Error
     usage: Record<string, HostUsage | Error>
     pushOn: boolean
-  } = { settings: DEFAULT_SETTINGS, usage: {}, pushOn: false }
+    running: TerminalRunning
+  } = { settings: DEFAULT_SETTINGS, usage: {}, pushOn: false, running: { state: 'idle' } }
   const pushCalls: string[] = []
   const browserCalls: string[] = []
   const screens: FakeScreen[] = []
@@ -573,12 +576,18 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         pushCalls.push('test')
       },
     },
+    terminalFile: async (_h, _w, file) => ({ path: `/tmp/pitter/${file.name}` }),
+    terminalRunning: async () => ext.running,
+    renameTerminal: async (hostId, terminalId, title) => {
+      renamed.push({ hostId, terminalId, title })
+    },
     holdFile: async (file) => {
       held.push(file)
       if (ext.holdFail) throw ext.holdFail
       return { id: `00000000-0000-4000-8000-00000000000${held.length}` }
     },
     speech,
+    terminalImage: async () => ({ ok: false }),
     chatImage: async () => ({ ok: false }),
     visual: async () => ({ ok: true, html: '<p>그림</p>', isolated: false, links: [] }),
     settings: {
@@ -863,6 +872,10 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       ext.settingsFail = v
     },
     usage: ext.usage,
+    renamed,
+    set running(v: TerminalRunning) {
+      ext.running = v
+    },
     sent,
     treeCalls,
     state,
