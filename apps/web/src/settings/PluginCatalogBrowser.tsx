@@ -102,7 +102,10 @@ function Listings({
     const categories = [...e.categories, ...e.types]
     return (
       (!tag || categories.includes(tag)) &&
-      [e.id, e.name, e.description, ...categories].join(' ').toLowerCase().includes(needle)
+      [e.id, e.name, e.description, ...categories, ...e.fileTypes.map((ext) => '.' + ext)]
+        .join(' ')
+        .toLowerCase()
+        .includes(needle)
     )
   })
   return (
@@ -149,6 +152,7 @@ function Listings({
                 e.minimumOrca && 'Orca ≥ ' + e.minimumOrca,
                 e.execution,
                 ...new Set([...e.categories, ...e.types]),
+                ...e.fileTypes.map((ext) => '.' + ext),
               ]
                 .filter(Boolean)
                 .join(' · ')}

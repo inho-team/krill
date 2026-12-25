@@ -22,7 +22,24 @@ export function readListings(raw: unknown) {
         version: release?.version,
         minimumOrca: release?.minimumOrca,
         execution: release?.execution,
+        fileTypes: release?.fileTypes ?? [],
+        editorFileTypes: release?.editorFileTypes ?? [],
         types: release?.types ?? [],
       }
     })
+}
+
+import {
+  pluginKillListSchema,
+  isPluginKillListTooFarInFuture,
+} from '../../../docs/references/orca/src/shared/plugins/catalog/plugin-kill-list'
+export {
+  fileTypeOfPath,
+  normalizePluginFileTypeSuggestionSettings,
+} from '../../../docs/references/orca/src/shared/plugins/contributions/plugin-file-type'
+
+export function blockedKeys(raw: unknown) {
+  const list = pluginKillListSchema.parse(raw)
+  if (isPluginKillListTooFarInFuture(list)) throw Error('Invalid revocation date')
+  return list.plugins.map((p) => p.pluginKey)
 }

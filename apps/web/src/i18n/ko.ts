@@ -894,6 +894,21 @@ export const ko: Record<MessageKey, string> = {
   'settings.pluginOff': '시스템 끄기',
   'settings.pluginSync': '기기 카탈로그 새로고침',
   'settings.pluginFetched': '기기에서 마지막으로 받은 시각 {time}',
+  'settings.pluginSuggestions': '파일 형식에 맞는 Orca 플러그인 추천',
+  'settings.pluginSuggestionLoad': '공식 추천 목록 불러오기',
+  'settings.pluginSuggestionCount': '이 창에서 플러그인 {n}개를 확인했습니다.',
+  'settings.pluginSuggestionHelp':
+    '이 창에서 GitHub의 공식 카탈로그와 orca.dev의 차단 목록을 불러옵니다. 파일 경로나 내용은 보내지 않습니다. 설치한 플러그인은 Orca에서 사용합니다.',
+  'settings.pluginSuggestionMissing': '기기의 공식 카탈로그를 새로고침해 주세요.',
+  'settings.pluginSuggestionIgnored': '추천을 숨긴 확장자',
+  'settings.pluginSuggestionRestore': '.{ext} 추천 복원',
+  'settings.pluginSuggestionClear': '모두 복원',
+  'settings.pluginSuggestionOffer': 'Orca에서 .{ext} 파일을 열려면 {name} 플러그인을 사용할 수 있습니다.',
+  'settings.pluginSuggestionLater': '지금은 건너뛰기',
+  'settings.pluginSuggestionNever': '.{ext} 추천 숨기기',
+  'settings.pluginSuggestionUnsaved': '이 창에서만 변경했습니다. 브라우저에 저장할 수 없습니다.',
+  'settings.pluginScope':
+    '플러그인은 선택한 기기의 Orca에 설치됩니다. 추천 설정과 숨긴 확장자는 이 브라우저에 기기별로 저장됩니다.',
   'settings.pluginBrowse': '카탈로그 둘러보기',
   'settings.pluginBranch': '카탈로그 브랜치 또는 태그 (선택)',
   'settings.pluginPreviewHint':

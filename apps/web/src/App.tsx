@@ -1,3 +1,4 @@
+import { ReviewContext, type ReviewPlugin } from './settings/plugin-suggestions.js'
 import { usePrimarySelection } from './settings/primary-selection.js'
 import { preferred } from './device/opening.js'
 import { RecentTabs } from './chrome/RecentTabs.js'
@@ -195,8 +196,13 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     : undefined
   const [adding, setAdding] = useState(false)
   const [remoteOpen, setRemoteOpen] = useState(false)
+  const [pluginReview, setPluginReview] = useState<ReviewPlugin>()
   const [settingsAt, setSettingsAt] = useState<SettingsSection>()
   const openSettings = (section: SettingsSection = 'general') => setSettingsAt(section)
+  const changeSection = (section?: SettingsSection) => {
+    setPluginReview(undefined)
+    setSettingsAt(section)
+  }
   const { editorEndOfLine, editorInsertFinalNewline, editorFormatOnSave } = usage.settings
   useLayoutEffect(() => {
     store.configureEditorSave({
@@ -1126,7 +1132,18 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                         : null
                     }
                   >
-                    {renderTab?.(tab, !feed && (tab.id === activeTabId || tab.id === beside?.browser))}
+                    <ReviewContext.Provider
+                      value={
+                        who?.kind === 'device'
+                          ? undefined
+                          : (item) => {
+                              setPluginReview(item)
+                              openSettings('plugins')
+                            }
+                      }
+                    >
+                      {renderTab?.(tab, !feed && (tab.id === activeTabId || tab.id === beside?.browser))}
+                    </ReviewContext.Provider>
                   </Sender.Provider>
                 </div>
               ))}
@@ -1509,8 +1526,9 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         <SettingsDialog
           floating={floating.settings}
           section={settingsAt}
-          onSection={setSettingsAt}
-          onClose={() => setSettingsAt(undefined)}
+          pluginReview={pluginReview}
+          onSection={changeSection}
+          onClose={() => changeSection()}
           local={who?.kind !== 'device'}
           version={version}
           hosts={hosts}
@@ -1518,11 +1536,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           onLang={(l) => onLang?.(l)}
           client={store.client}
           onPairing={() => {
-            setSettingsAt(undefined)
+            changeSection()
             setRemoteOpen(true)
           }}
           onConnectRemote={() => {
-            setSettingsAt(undefined)
+            changeSection()
             setAdding(true)
           }}
         />

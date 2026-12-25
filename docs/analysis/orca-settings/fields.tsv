@@ -308,9 +308,9 @@ pluginAppTheme	—	`plugin:${string}` | null | undefined	null	src/shared/plugins
 pluginAppThemeDark	—	AppThemeSlotSelection | null | undefined	null	src/shared/plugins/appearance/plugin-appearance-settings-types.ts:14	src/shared/settings/default-global-settings.ts:55	—	appearance/themes/AppearanceThemeControl.tsx:180
 pluginAppThemeLight	—	AppThemeSlotSelection | null | undefined	null	src/shared/plugins/appearance/plugin-appearance-settings-types.ts:12	src/shared/settings/default-global-settings.ts:54	—	appearance/themes/AppearanceThemeControl.tsx:180
 pluginConsents	—	Record<string, string>	{}	src/shared/plugins/plugin-system-settings.ts:16	src/shared/settings/default-global-settings.ts:227	—	—
-pluginDismissedFileTypes	—	string[] | undefined	—	src/shared/plugins/contributions/plugin-file-type.ts:59	—	—	—
+pluginDismissedFileTypes	브라우저에서 기기별 확장자 숨기기와 복원 / plugin-suggestions.ts	string[] | undefined	—	src/shared/plugins/contributions/plugin-file-type.ts:59	—	—	—
 pluginExternalHostGrants	—	Record<string, string[]> | undefined	—	src/shared/plugins/plugin-system-settings.ts:22	—	—	—
-pluginFileTypeSuggestions	—	boolean | undefined	—	src/shared/plugins/contributions/plugin-file-type.ts:57	—	—	—
+pluginFileTypeSuggestions	브라우저에서 기기별 저장, 공식 목록을 불러온 창에서만 추천 / plugin-suggestions.ts	boolean | undefined	—	src/shared/plugins/contributions/plugin-file-type.ts:57	—	—	—
 pluginIconTheme	—	`plugin:${string}` | null | undefined	null	src/shared/plugins/appearance/plugin-appearance-settings-types.ts:24	src/shared/settings/default-global-settings.ts:58	—	appearance/AppearanceInterfaceSection.tsx:205, appearance/AppearanceInterfaceSection.tsx:210
 pluginReplacementsOff	—	string[] | undefined	—	src/shared/plugins/plugin-system-settings.ts:20	—	—	—
 pluginSystemDefaultedOn	—	boolean | undefined	true	src/shared/plugins/plugin-system-settings.ts:8	src/shared/settings/default-global-settings.ts:225	—	—

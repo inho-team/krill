@@ -1,3 +1,4 @@
+import type { ReviewPlugin } from './plugin-suggestions.js'
 import { UsageHistory } from './UsageHistory.js'
 import { AutomationShortcut } from './AutomationPanel.js'
 import { ChatPermissionsPanel } from './ChatPermissionsPanel.js'
@@ -34,11 +35,13 @@ export { Segment } from './SettingsControls.js'
 export type { SettingsSection } from './SettingsNav.js'
 
 /** 설정 대화상자(4.9절): 왼쪽 메뉴 220 + 오른쪽 섹션. */
-export function SettingsDialog(props: Props) {
+export function SettingsDialog(props: Props & { pluginReview?: ReviewPlugin | undefined }) {
   const { t } = useI18n()
   const touch = useCoarsePointer()
   const { section, onSection, onClose, version, hosts } = props
-  const [deviceId, selectDevice] = useState(() => hosts.find((h) => h.state === 'connected')?.id)
+  const [deviceId, selectDevice] = useState(
+    () => props.pluginReview?.host ?? hosts.find((h) => h.state === 'connected')?.id,
+  )
   const connected = hosts.some((h) => h.state === 'connected')
   const content = useRef<HTMLDivElement>(null)
   const [destination, setDestination] = useState<{ name: string; agent?: string }>()
@@ -165,7 +168,9 @@ export function SettingsDialog(props: Props) {
                       ? t('settings.launchScope')
                       : section === 'dictation'
                         ? t('settings.voiceScope')
-                        : undefined
+                        : section === 'plugins'
+                          ? t('settings.pluginScope')
+                          : undefined
               }
             >
               {(id) => {
@@ -199,6 +204,7 @@ export function SettingsDialog(props: Props) {
                 if (page.success)
                   return (
                     <DeviceTools
+                      pluginReview={props.pluginReview}
                       localHost={hosts.some((h) => h.id === id && h.isLocal)}
                       key={id + section}
                       page={page.data}

@@ -898,6 +898,21 @@ export const en = {
   'settings.pluginOff': 'Turn system off',
   'settings.pluginSync': 'Refresh on device',
   'settings.pluginFetched': 'Last fetched on device {time}',
+  'settings.pluginSuggestions': 'Suggest Orca plugins by file type',
+  'settings.pluginSuggestionLoad': 'Load official suggestions',
+  'settings.pluginSuggestionCount': 'Found {n} plugins in this window.',
+  'settings.pluginSuggestionHelp':
+    'Load the official GitHub catalog and the orca.dev blocklist for this window. File names and contents stay private. Installed plugins run in Orca.',
+  'settings.pluginSuggestionMissing': 'Refresh the official catalog on the host.',
+  'settings.pluginSuggestionIgnored': 'Hidden extensions',
+  'settings.pluginSuggestionRestore': 'Restore .{ext} suggestions',
+  'settings.pluginSuggestionClear': 'Restore all',
+  'settings.pluginSuggestionOffer': 'Use {name} in Orca to open .{ext} files.',
+  'settings.pluginSuggestionLater': 'Not now',
+  'settings.pluginSuggestionNever': 'Hide .{ext} suggestions',
+  'settings.pluginSuggestionUnsaved': 'Storage is unavailable. Changes apply to this window only.',
+  'settings.pluginScope':
+    'Plugins install in Orca on the selected host. This browser saves suggestion preferences and hidden extensions separately for each host.',
   'settings.pluginBrowse': 'Browse catalog',
   'settings.pluginBranch': 'Catalog branch or tag (optional)',
   'settings.pluginPreviewHint':

@@ -1,3 +1,4 @@
+import { FileSuggestion } from '../settings/PluginSuggestions.js'
 import { diffEncodingOptions } from '@pitter/protocol'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
 import type { FileContent, GitDiff } from '@pitter/protocol'
@@ -222,6 +223,9 @@ export function FileView({ store, tab, readOnly }: { store: PitterStore; tab: Fi
       )}
       {!draft && file?.locked && !readOnly && note(t(`file.locked.${file.locked}`))}
       {!draft && file?.truncated && note(t('file.truncated'))}
+      {!source && !readOnly && (file || draft) && (
+        <FileSuggestion key={path} host={hostId} path={path} binary={!!file?.binary} />
+      )}
       {file?.binary && note(t('file.binary'))}
       {diff?.kind === 'binary' && note(diff.tooLarge ? t('file.tooLarge') : t('file.binary'))}
       {draft && (

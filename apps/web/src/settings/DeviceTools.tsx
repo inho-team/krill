@@ -1,3 +1,4 @@
+import type { ReviewPlugin } from './plugin-suggestions.js'
 import { McpActions } from './McpActions.js'
 import { McpCatalogPanel } from './McpCatalogPanel.js'
 import { McpManager, type McpMode } from './McpManager.js'
@@ -31,11 +32,13 @@ const statusKo: Record<string, string> = {
   http: 'HTTP',
 }
 export function DeviceTools({
+  pluginReview,
   client,
   id,
   page,
   localHost,
 }: {
+  pluginReview?: ReviewPlugin | undefined
   localHost?: boolean
   client: PitterClient['settings']
   id: string
@@ -167,6 +170,8 @@ export function DeviceTools({
   if (data.page === 'plugins')
     return (
       <PluginPanel
+        host={id}
+        suggested={pluginReview}
         page={data}
         save={save}
         busy={busy}

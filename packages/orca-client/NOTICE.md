@@ -63,7 +63,7 @@ SOFTWARE.
 - `model-catalog.ts`와 하위 모듈의 음성 모델 정보, `dictation-language.ts`의 언어 목록, `speech-model-quality.ts`의 언어별 평가 함수(`src/dictation.orca.ts`, `out/dictation.mjs`)
 - `voice-microphone-test-wav.ts`의 마이크 시험 녹음용 WAV 변환 함수(`src/dictation.orca.ts`, `out/dictation.mjs`)
 - `dictation-audio-meter.ts`와 `dictation-silence-stop.ts`의 무음 감지 함수(`src/dictation.orca.ts`, `out/dictation.mjs`)
-- `plugin-catalog.ts`와 `plugin-marketplace.ts`의 카탈로그 판독과 지원 범주 확인 함수 및 하위 모듈(`src/plugin-catalog.orca.ts`, `out/plugin-catalog.mjs`)
+- `plugin-catalog.ts`, `plugin-marketplace.ts`, `plugin-kill-list.ts`, `plugin-file-type.ts`의 카탈로그 판독, 지원 범주 확인, 차단 목록 검증과 파일 형식 추천 설정 함수 및 하위 모듈(`src/plugin-catalog.orca.ts`, `out/plugin-catalog.mjs`)
 - `mcp-server-catalog.ts`와 `bot-mcp-apps.ts`의 추천 서버 목록과 주소 처리 함수(`src/mcp-catalog.orca.ts`, `out/mcp-catalog.mjs`)
 - `native-chat-visual-shell.ts`, `native-chat-visual-csp.ts`, `native-chat-visual-theme.ts`, `native-chat-visual-height-governor.ts`와 그것이 끌어오는 파일들(`src/visual-frame.orca.ts`, 브라우저용 묶음 `out/visual-frame.mjs`)
 

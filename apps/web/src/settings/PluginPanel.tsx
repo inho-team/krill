@@ -1,9 +1,13 @@
+import { SuggestionSettings } from './PluginSuggestions.js'
+import { syncSuggestions, validReview, type ReviewPlugin } from './plugin-suggestions.js'
 import { PluginCatalogBrowser } from './PluginCatalogBrowser.js'
 import { ToolChange, type PluginEdit, type PluginPage } from '@pitter/protocol'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
 
 export function PluginPanel({
+  host,
+  suggested,
   page,
   busy,
   save,
@@ -11,6 +15,8 @@ export function PluginPanel({
   local,
   close,
 }: {
+  host: string
+  suggested?: ReviewPlugin | undefined
   page: PluginPage
   busy: boolean
   save: (e: PluginEdit) => Promise<void>
@@ -19,13 +25,19 @@ export function PluginPanel({
   close: () => void
 }) {
   const { t } = useI18n()
+  const [initial] = useState(() => validReview(host, page, suggested) ?? { id: '', catalog: '' })
+  useEffect(() => {
+    const controller = new AbortController()
+    void syncSuggestions(host, page, controller.signal).catch(() => {})
+    return () => controller.abort()
+  }, [host, page])
   const [query, search] = useState('')
   const [source, choose] = useState('catalog')
-  const [catalog, pick] = useState('')
+  const [catalog, pick] = useState(initial.catalog)
   const [ref, setRef] = useState('')
-  const [input, write] = useState('')
+  const [input, write] = useState(initial.id)
   const [path, setPath] = useState('')
-  const [install, open] = useState(false)
+  const [install, open] = useState(!!initial.id)
   const [pending, ask] = useState<{ edit: PluginEdit; label: string }>()
   const [invalid, fail] = useState(false)
   const { review, logs } = page
@@ -175,6 +187,7 @@ export function PluginPanel({
   )
   const catalogControls = () => (
     <>
+      {page.enabled && <SuggestionSettings host={host} />}
       <div className="cleanup-actions">
         <input
           type="search"

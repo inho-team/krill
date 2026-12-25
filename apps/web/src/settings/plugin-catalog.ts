@@ -55,3 +55,15 @@ export async function fileListings(file: File) {
   if (file.size > limit) throw Error()
   return readListings(JSON.parse(await file.text()))
 }
+
+export async function fetchRevocations(signal: AbortSignal) {
+  return boundedJson(
+    await fetch('https://orca.dev/plugins/kill-list.json', {
+      signal,
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+      cache: 'no-store',
+    }),
+  )
+}

@@ -40,6 +40,12 @@ export function mappedFields({ root, fields, parse, walk, label }) {
     port(key, '로컬 데스크톱과 업데이트', key)
   port('devPluginPaths', '기기별 개발 폴더 등록, 다시 불러오기와 등록 해제', 'plugins.devLoad / plugins.devUnload')
   port('disabledPlugins', '관리되지 않는 플러그인별 사용 여부', 'plugins.setEnabled')
+  port(
+    'pluginFileTypeSuggestions',
+    '브라우저에서 기기별 저장, 공식 목록을 불러온 창에서만 추천',
+    'plugin-suggestions.ts',
+  )
+  port('pluginDismissedFileTypes', '브라우저에서 기기별 확장자 숨기기와 복원', 'plugin-suggestions.ts')
   port('pluginSystemEnabled', 'Orca 기기', 'plugins.setSystemEnabled')
   port('keepComputerAwakeWhileAgentsRun', '로컬 데스크톱과 업데이트', 'computerAwakeMode / agents')
   port('minimizeToTrayOnClose', '데스크톱 / Windows 앱 메뉴 및 Linux 설정', 'minimizeToTrayOnClose')
