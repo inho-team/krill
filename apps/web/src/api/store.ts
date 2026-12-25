@@ -82,7 +82,7 @@ import {
 import { assistantLook, syncAssistantTabs } from './assistant-tab.js'
 import { sessionLayout } from './session-layout.js'
 import { savedGroups } from './saved-groups.js'
-import { createGroups } from './group-tools.js'
+import { createGroups, newGroupId } from './group-tools.js'
 import { oneGroup, settleGroups, type TabGroups } from '../chrome/tab-groups.js'
 import { useSyncExternalStore } from 'react'
 import { ApiFailure, type PitterClient } from './client.js'
@@ -1531,7 +1531,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       if (same) return api.activate(same.id)
       openTab({ id: newId('rfile'), kind: 'remote-file', connectionId, path, title: path.split('/').at(-1)! })
     },
-    ...createGroups({ get: () => state, set, closeTabs: (ids) => api.closeTabs(ids), newId: () => newId('group') }),
+    ...createGroups({ get: () => state, set, closeTabs: (ids) => api.closeTabs(ids), newId: newGroupId }),
     keepFile,
     ...createDrafts({
       client,

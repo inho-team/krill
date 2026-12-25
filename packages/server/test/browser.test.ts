@@ -149,11 +149,15 @@ test('다시 켜면 내 탭을 잠든 채로 복원하고 볼 때 연다', () =>
   expect(fake.calls.at(-1)).toBe('reload me-p1')
 })
 
-test('잠든 탭은 호스트를 부르지 않고 이동·닫기를 한다', () => {
+test('잠든 탭도 닫거나 프로필을 바꾸면 호스트가 들고 있던 앞뒤 기록을 버리게 한다', () => {
   const { fake, service } = rig(['https://a.example/', 'https://b.example/'])
   service.navigate('me-p1', 'c.example')
   service.closePage('me-p2')
-  expect(fake.calls).toEqual(['open me-p1 user https://c.example/'])
+  expect(fake.calls).toEqual(['open me-p1 user https://c.example/', 'close me-p2'])
+  const next = rig(['https://a.example/'])
+  const to = next.service.createProfile('일').id
+  next.service.switchProfile('me-p1', to)
+  expect(next.fake.calls).toEqual(['close me-p1', `open me-p1 user https://a.example/ in ${to}`])
 })
 
 test('저장된 값이 이상하면 건너뛴다', () => {
@@ -236,4 +240,30 @@ test('메모리 절약 설정을 바꾸면 바로 반영하고, 서로 연 탭�
   expect([alone, parent, child].map((id) => fake.events.linked(id))).toEqual([false, true, true])
   service.closePage(parent)
   expect(fake.events.linked(child)).toBe(false)
+})
+
+test('자리마다 저절로 생기는 프로필은 50개를 넘어도 새 자리에서 탭을 연다', () => {
+  const { service } = rig()
+  service.setPrefs({ scope: 'worktree' })
+  for (let i = 0; i < 51; i++) {
+    const { id } = service.openMine('example.com', { worktree: { id: `w${i}`, name: `w${i}` } })
+    service.closePage(id)
+  }
+  expect(service.profiles).toHaveLength(51)
+  // 사람이 만드는 것만 센다.
+  for (let i = 0; i < 50; i++) service.createProfile(`p${i}`)
+  expect(() => service.createProfile('하나 더')).toThrow(code('limit_reached'))
+})
+
+test('아이콘은 그 탭의 프로필로 받고, 방문 기록의 것은 프로필 없이 받는다', async () => {
+  const { fake, service } = rig()
+  const work = service.createProfile('일').id
+  service.setPrefs({ profile: work })
+  const { id } = service.openMine('example.com')
+  fake.events.state(id, { loading: false, icon: 'https://example.com/i.png' })
+  await service.icon('https://example.com/i.png')
+  expect(fake.calls.at(-1)).toBe(`icon https://example.com/i.png in ${work}`)
+  service.closePage(id)
+  await service.icon('https://example.com/i.png')
+  expect(fake.calls.at(-1)).toBe('icon https://example.com/i.png')
 })

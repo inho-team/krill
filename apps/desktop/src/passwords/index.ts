@@ -26,7 +26,7 @@ import {
 } from './messages.js'
 import type { Owner } from './owner.js'
 import { LoginTracker, type Worked } from './tracker.js'
-import { decideSave, Vault, VaultError, webOrigin } from './vault.js'
+import { decideSave, isElsewhere, Vault, VaultError, webOrigin } from './vault.js'
 
 const OFFER_MS = 5 * 60_000
 const CLIPBOARD_MS = 60_000
@@ -36,7 +36,8 @@ const LEAVE_MS = 120
 const RETURN_MS = 400
 
 type Box = { x: number; y: number; width: number; height: number }
-export type PasswordPage = { id: string; jar: string; wc: WebContents; placed(): boolean; bounds(): Box }
+/** away: 다른 기기의 localhost를 여는 페이지. */
+export type PasswordPage = { id: string; jar: string; away: boolean; wc: WebContents; placed(): boolean; bounds(): Box }
 type Offered = { offer: PasswordOffer; jar: string; password: string; existing?: string; timer: NodeJS.Timeout }
 
 export function createPasswords(o: {
@@ -82,6 +83,7 @@ export function createPasswords(o: {
     tell()
   }
   const worked = (p: PasswordPage, { origin, typed, username }: Worked) => {
+    if (isElsewhere(p.away, origin)) return
     const vault = vaultOf(p.jar)
     const password = typed.newPassword ?? typed.password
     if (vault.state !== 'ready' || !password || !webOrigin(origin)) return
@@ -133,6 +135,7 @@ export function createPasswords(o: {
     const originNow = () => (wc.isDestroyed() ? '' : (wc.mainFrame.origin ?? ''))
 
     const offerFill = async (origin: string, { field, box, viewport }: Focus) => {
+      if (isElsewhere(p.away, origin)) return
       const w = o.window()
       const vault = vaultOf(p.jar)
       // 스스로 칸을 고르는 페이지가, 주소 줄처럼 Pitter 화면에 적는 중에 목록을 띄우지 못하게 한다.

@@ -781,7 +781,7 @@ export const en = {
   'browser.importSiteFind': 'Find a site',
   'browser.importSiteCookies': '{n} cookies',
   'browser.importKeychain':
-    'If macOS asks to use the {name} encryption key, allow it. Existing cookies for the same sites are replaced.',
+    'If macOS asks to use the {name} encryption key, click Allow. Always Allow would let other programs on this Mac read that key without asking. Existing cookies for the same sites are replaced.',
   'browser.importDo': 'Import',
   'browser.importing': 'Importing…',
   'browser.importFile': 'Cookie file (JSON)…',

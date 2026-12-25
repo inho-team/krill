@@ -203,7 +203,7 @@ export class BrowserService extends BrowserSettings {
 
   /** 쿠키를 두는 곳이 달라져 페이지를 새로 만든다. 앞 페이지와 이어지는 것은 두고 간다. */
   private restart(page: BrowserPage, at: { profile?: string; via?: string }, url = page.url): void {
-    if (!page.sleeping) this.host().close(page.id)
+    this.host().close(page.id)
     this.me.pages.set(page.id, this.displayed(moved(page, at, url)))
     this.wake(this.me, this.me.pages.get(page.id)!)
   }
@@ -212,8 +212,8 @@ export class BrowserService extends BrowserSettings {
   async icon(url: string): Promise<{ type: string; data: Uint8Array } | undefined> {
     if (!/^https?:/.test(url)) return undefined
     const page = [...this.me.pages.values()].find((p) => p.icon === url)
-    if (page?.via) return this.host().icon(url, { ...this.inProfile(page.profile), via: page.via })
-    return page || this.history.hasIcon(url) ? this.host().icon(url) : undefined
+    if (page) return this.host().icon(url, { ...this.inProfile(page.profile), ...(page.via ? { via: page.via } : {}) })
+    return this.history.hasIcon(url) ? this.host().icon(url) : undefined
   }
 
   openMine(address: string, at: BrowserPlace = {}): BrowserPage {
@@ -337,7 +337,7 @@ export class BrowserService extends BrowserSettings {
       return this.restart(page, { ...this.inProfile(page.profile), ...(via ? { via } : {}) }, url)
     // 미리보기는 밖과 끊겨 있다. 웹 주소는 새로 만든 페이지에서 연다.
     if (page.doc) {
-      if (!page.sleeping) this.host().close(pageId)
+      this.host().close(pageId)
       this.docs.close(page.url)
       const { doc: _, sleeping: _s, error: _e, prompt: _p, ...rest } = page
       const at = via ? { via } : {}
@@ -376,7 +376,8 @@ export class BrowserService extends BrowserSettings {
     if (page.doc || /^https?:/.test(page.url)) this.closed.push(savedOf(page))
     if (this.closed.length > MAX_CLOSED) this.closed.shift()
     this.remove(this.me, pageId)
-    if (!page.sleeping) this.host().close(pageId)
+    // 잠든 탭도 호스트가 앞뒤 기록을 들고 있다.
+    this.opts.host?.close(pageId)
   }
 
   createSpace(name: string): { id: string } {
