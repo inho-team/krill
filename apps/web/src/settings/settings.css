@@ -555,19 +555,6 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.host-providers {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
-.host-providers legend {
-  padding: 8px 16px;
-  width: 100%;
-  font-size: 13px;
-  color: var(--muted);
-  border-block: 1px solid var(--line);
-}
 .prefs-list .palette-preview {
   font: 12px/1.6 monospace;
   width: fit-content;

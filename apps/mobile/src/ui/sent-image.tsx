@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Image, Modal, Pressable, View } from 'react-native'
+import { Image, Pressable, View } from 'react-native'
 import { t } from '../i18n'
 import type { SessionRef } from '../state/views'
+import { CoveredModal } from './app-lock'
 import { useWindowInsets } from './columns'
 import { useChat } from './attach'
 import { Button } from './parts'
@@ -46,7 +47,7 @@ export function SentImage(p: { session: SessionRef; itemId: string; index: numbe
       >
         <Image source={{ uri }} style={box} resizeMode="cover" />
       </Pressable>
-      <Modal visible={big} animationType="fade" onRequestClose={() => setBig(false)}>
+      <CoveredModal visible={big} animationType="fade" onRequestClose={() => setBig(false)}>
         <View
           style={{
             flex: 1,
@@ -65,7 +66,7 @@ export function SentImage(p: { session: SessionRef; itemId: string; index: numbe
           />
           <Button label={t('common.close')} onPress={() => setBig(false)} />
         </View>
-      </Modal>
+      </CoveredModal>
     </>
   )
 }

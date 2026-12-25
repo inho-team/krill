@@ -30,7 +30,7 @@ test('서버 재시작과 팀 삭제가 독립적인 비서 연결을 바꾸지 
     const restored = new TeamsService(db)
     expect(restored.snapshot()).toEqual({
       teams: [],
-      members: [],
+      members: [DEFAULT_ASSISTANT],
       assistant: main,
       assistantBot: DEFAULT_ASSISTANT,
     })
@@ -90,13 +90,23 @@ test('새 대화로 시작하면 앞 대화를 기억하고, 준비 중에는 �
   }
 })
 
-test('비서는 팀원이 아니라서 지우거나 팀에 넣을 수 없다', () => {
+test('비서도 팀과 팀장으로 고르지만 지우거나 메인 대화를 바꿀 수 없다', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'krill-main-'))
   const db = openStore(dir)
   try {
     const teams = new TeamsService(db)
-    expect(() => teams.deleteMember('assistant')).toThrow('찾지 못했다')
-    expect(() => teams.createTeam({ name: 't', color: 'blue', memberIds: ['assistant'] })).toThrow('모르는 팀원')
+    const main = { hostId: 'local', worktreeId: 'private', sessionId: 'main' }
+    await teams.assistant.start(async () => main)
+    const snap = teams.createTeam({ name: 't', color: 'blue', memberIds: ['assistant'], leadId: 'assistant' })
+    expect(snap.teams[0]).toMatchObject({ memberIds: ['assistant'], leadId: 'assistant' })
+    // 맡은 일이 메인 대화로 이어지지 않게 묶음을 싣지 않고, 맡은 일의 세션으로 바꾸지도 않는다.
+    expect(snap.members).toEqual([DEFAULT_ASSISTANT])
+    expect(teams.bindSession('assistant', { ...main, sessionId: 'work' }).assistant).toEqual(main)
+    expect(() => teams.deleteMember('assistant')).toThrow('지울 수 없습니다')
+    expect(teams.patchMember('assistant', { name: '하루', teamIds: [] })).toMatchObject({
+      teams: [{ memberIds: [], leadId: null }],
+      assistantBot: { name: '하루' },
+    })
     expect(AssistantPatch.safeParse({ teamIds: [] }).success).toBe(false)
   } finally {
     db.close()

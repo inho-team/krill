@@ -1,4 +1,4 @@
-import { memberStatus, type Member } from '@pitter/protocol'
+import { exceptAssistant, memberStatus, type Member } from '@pitter/protocol'
 import { useMemo, useState } from 'react'
 import { DefaultBotRow } from '../agent/Assistant.js'
 import { EngineMark } from '../agent/EngineMark.js'
@@ -40,13 +40,13 @@ export function TeamsScreen({ store, onOpen, onSettings, onTab }: Props) {
   const [newTeam, setNewTeam] = useState(false)
   const byId = useMemo(() => new Map(members.map((m) => [m.id, m])), [members])
   // 어느 팀에도 없는 팀원도 보이게 한다.
-  const loose = members.filter((m) => !teams.some((x) => x.memberIds.includes(m.id)))
+  const loose = exceptAssistant(members).filter((m) => !teams.some((x) => x.memberIds.includes(m.id)))
   const groups = [
     ...teams.map((x) => ({
       id: x.id,
       name: x.name,
       leadId: x.leadId,
-      list: x.memberIds.map((id) => byId.get(id)).filter((m): m is Member => !!m),
+      list: exceptAssistant(x.memberIds.flatMap((id) => byId.get(id) ?? [])),
     })),
     ...(loose.length > 0 ? [{ id: '', name: t('team.noTeam'), leadId: null, list: loose }] : []),
   ]

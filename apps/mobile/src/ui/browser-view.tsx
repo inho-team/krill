@@ -1,13 +1,14 @@
 import type { BrowserPrompt, DeviceInput } from '@pitter/protocol'
 import { useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { AppState, Modal, ScrollView, View } from 'react-native'
+import { AppState, ScrollView, View } from 'react-native'
 import { WebView } from 'react-native-webview'
 import { useConnection } from '../connection/provider'
 import type { FromPage, ToPage } from '../device/bridge'
 import { t } from '../i18n'
 import { BrowserSession, type BrowserView as View_, type Point, type PromptAnswer } from '../state/browser'
 import { pickerAnswer, pickerPage } from '../state/picker'
+import { CoveredModal } from './app-lock'
 import { useWindowInsets } from './columns'
 import type { DeviceControl } from './device-view'
 import { Choice } from './field'
@@ -128,7 +129,7 @@ export function PromptSheet({
       : t(prompt.kind === 'select' ? 'browser.ask.option' : 'browser.ask.value')
   const ok = prompt.kind === 'input' ? value : prompt.kind === 'dialog' && dialog !== 'prompt' ? true : undefined
   return (
-    <Modal transparent animationType="fade" onRequestClose={() => onAnswer(false)}>
+    <CoveredModal transparent animationType="fade" onRequestClose={() => onAnswer(false)}>
       <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' }}>
         <View
           accessibilityViewIsModal
@@ -192,6 +193,6 @@ export function PromptSheet({
           </View>
         </View>
       </View>
-    </Modal>
+    </CoveredModal>
   )
 }

@@ -1,12 +1,13 @@
 import * as Clipboard from 'expo-clipboard'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useRef, useState, type ComponentRef } from 'react'
-import { Alert, Modal, ScrollView, View } from 'react-native'
+import { Alert, Platform, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useConnection } from '../../../src/connection/provider'
 import { t } from '../../../src/i18n'
 import { saveTerminalFont } from '../../../src/state/device-prefs'
 import { findTerminal } from '../../../src/state/views'
+import { CoveredModal } from '../../../src/ui/app-lock'
 import { whyFailed } from '../../../src/ui/composer'
 import { KeyRow, MoreKeys } from '../../../src/ui/key-row'
 import { Button, Screen } from '../../../src/ui/parts'
@@ -185,12 +186,14 @@ function CopySheet({ text, onClose }: { text: string; onClose(): void }) {
   const [copied, setCopied] = useState(false)
   const list = useRef<ComponentRef<typeof ScrollView>>(null)
   return (
-    <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <CoveredModal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View
         style={{
           flex: 1,
           backgroundColor: colors.canvas,
           padding: SIZES['space.4'],
+          // iOS의 시트는 상태 표시줄 아래에서 시작하고, Android는 화면 전체를 덮는다.
+          paddingTop: (Platform.OS === 'android' ? insets.top : 0) + SIZES['space.4'],
           paddingBottom: insets.bottom + SIZES['space.4'],
           gap: SIZES['space.3'],
         }}
@@ -218,6 +221,6 @@ function CopySheet({ text, onClose }: { text: string; onClose(): void }) {
         />
         <Button label={t('common.close')} onPress={onClose} />
       </View>
-    </Modal>
+    </CoveredModal>
   )
 }

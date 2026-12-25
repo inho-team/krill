@@ -1,9 +1,10 @@
 import { createHeightGovernor, readVisualMessage } from '@pitter/orca-client/visual-frame'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Linking, Modal, Pressable, useColorScheme, View } from 'react-native'
+import { Linking, Pressable, useColorScheme, View } from 'react-native'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
 import { lang, t } from '../i18n'
 import type { SessionRef } from '../state/views'
+import { CoveredModal } from './app-lock'
 import { useWindowInsets } from './columns'
 import { canAskLink, mayLoad, visualTheme, type VisualPage } from '../state/visual'
 import { useChat } from './attach'
@@ -215,7 +216,7 @@ export function Visual({
       )}
       {!big && asking}
       {state.kind === 'ready' && (
-        <Modal visible={big} animationType="fade" onRequestClose={() => setBig(false)}>
+        <CoveredModal visible={big} animationType="fade" onRequestClose={() => setBig(false)}>
           <View
             style={{
               flex: 1,
@@ -234,7 +235,7 @@ export function Visual({
               <Button label={t('common.close')} onPress={() => setBig(false)} />
             </View>
           </View>
-        </Modal>
+        </CoveredModal>
       )}
     </View>
   )

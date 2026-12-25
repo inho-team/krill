@@ -2,6 +2,7 @@ import { DEFAULT_ASSISTANT, type AssistantBot, type ServerMessage } from '@pitte
 import { expect, test } from 'vitest'
 import { applyMessage, applyTree, BadMessage, EMPTY, type Lists } from '../src/state/lists'
 import { assistantBot, botsView, spacesView, ticketsView } from '../src/state/views'
+import { jumpItems } from '../src/state/jump'
 import { greeting, hosts, sessions, trees } from './fixture'
 
 const full = (): Lists =>
@@ -88,4 +89,19 @@ test('비서 설정은 옛 서버면 없고, 짓지 않은 이름은 이름으�
   expect(assistantBot(of())).toEqual({})
   expect(assistantBot(of(DEFAULT_ASSISTANT))).toEqual({ bot: DEFAULT_ASSISTANT })
   expect(assistantBot(of({ ...DEFAULT_ASSISTANT, name: '하루' })).name).toBe('하루')
+})
+
+test('Bot 목록에 든 비서는 맨 위에만 보이고, 고르는 곳에서는 이름으로 찾는다', () => {
+  const l = full()
+  const teams = l.teams!
+  const team = { ...teams.teams[0]!, memberIds: [...teams.teams[0]!.memberIds, 'assistant'] }
+  const next: Lists = { ...l, teams: { ...teams, teams: [team], members: [...teams.members, DEFAULT_ASSISTANT] } }
+  expect(
+    botsView(next)
+      .sections.flatMap((s) => s.rows)
+      .some((r) => r.memberId === 'assistant'),
+  ).toBe(false)
+  expect(jumpItems(next, '비서').some((x) => x.id === 'bot/assistant')).toBe(false)
+  const ticket = { ...l.tickets![0]!, assigneeId: 'assistant' }
+  expect(JSON.stringify(ticketsView({ ...next, tickets: [ticket] }))).toContain('Pitter')
 })

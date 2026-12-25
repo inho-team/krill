@@ -8,7 +8,7 @@ import { useConnection } from '../connection/provider'
 import type { FromPage, ToPage } from '../device/bridge'
 import { PAGE } from '../device/page.generated'
 import { DeviceSession, type DeviceDeps, type DeviceView as View } from '../state/device'
-import { encode, NativeSocket } from './screen-view'
+import { encode, NativeSocket, pageSource } from './screen-view'
 
 type Page = NativeWebView<object>
 
@@ -78,7 +78,7 @@ export function useDevice(hostId: string, deviceId: string): DeviceControl {
   }
 }
 
-const SOURCE = { html: PAGE }
+const SOURCE = pageSource(PAGE)
 
 export function DeviceView({ page }: { page: DeviceControl['page'] }) {
   const { ref, receive } = page

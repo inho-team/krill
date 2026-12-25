@@ -10,6 +10,24 @@
     {
       "files": ["apps/web/**", "apps/mobile/**"],
       "rules": { "react/rules-of-hooks": "error", "react/exhaustive-deps": "error" }
+    },
+    {
+      "files": ["apps/mobile/**"],
+      "excludeFiles": ["apps/mobile/src/ui/app-lock.tsx"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "react-native",
+                "importNames": ["Modal"],
+                "message": "앱 잠금의 덮개에 가려지지 않는다. src/ui/app-lock의 CoveredModal을 쓴다."
+              }
+            ]
+          }
+        ]
+      }
     }
   ],
   "ignorePatterns": [

@@ -13,6 +13,7 @@ type Prefs = {
   appLock?: unknown
   push?: unknown
   skin?: unknown
+  knowledgeTold?: unknown
 }
 /** 이 폰에서 고른 값. 읽지 못하면 기본값을 쓴다. */
 const read = (): Prefs => {
@@ -47,3 +48,6 @@ export const savedSkin = (): Skin => {
   return isSkin(v) ? v : DEFAULT_SKIN
 }
 export const saveSkin = (v: Skin) => save({ skin: v })
+/** 지식에서 물을 때 Claude로 보내는 내용을 알렸다. 이 폰에서 한 번만 알린다. */
+export const knowledgeTold = () => read().knowledgeTold === true
+export const saveKnowledgeTold = () => save({ knowledgeTold: true })

@@ -1,7 +1,8 @@
-import type { AlignType, Code, List, PhrasingContent, RootContent, Table } from 'mdast'
+import type { AlignType, List, PhrasingContent, RootContent, Table } from 'mdast'
 import { memo, useMemo, type ReactNode } from 'react'
-import { Linking, Platform, ScrollView, View } from 'react-native'
+import { Linking, Platform, ScrollView, useColorScheme, View } from 'react-native'
 import { canOpen, parseMarkdown } from '../state/markdown'
+import { isMarked } from '../state/source-text'
 import { Text, useColors } from './theme'
 import { SIZES } from './tokens'
 
@@ -14,6 +15,9 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return <Blocks nodes={root.children} />
 })
 
+/** 원문에서 인용하거나 찾은 자리의 바탕색. 글자색은 그대로 둔다. */
+export const useMarkColor = () => (useColorScheme() === 'light' ? '#ffe08f' : 'rgba(232, 184, 107, 0.34)')
+
 function Blocks({ nodes }: { nodes: RootContent[] }) {
   return (
     <View style={{ gap: GAP }}>
@@ -24,8 +28,10 @@ function Blocks({ nodes }: { nodes: RootContent[] }) {
   )
 }
 
-function Block({ node }: { node: RootContent }) {
+/** 글의 한 덩이. 원문 화면은 이것을 목록의 줄로 쓴다. */
+export function Block({ node }: { node: RootContent }) {
   const colors = useColors()
+  const mark = useMarkColor()
   switch (node.type) {
     case 'paragraph':
       return (
@@ -40,7 +46,13 @@ function Block({ node }: { node: RootContent }) {
         </Text>
       )
     case 'code':
-      return <CodeBlock node={node} />
+      return isMarked(node) ? (
+        <View style={{ borderWidth: 3, borderColor: mark, borderRadius: SIZES['radius.control'] }}>
+          <Pre>{node.value}</Pre>
+        </View>
+      ) : (
+        <Pre>{node.value}</Pre>
+      )
     case 'list':
       return <Items list={node} />
     case 'table':
@@ -54,7 +66,18 @@ function Block({ node }: { node: RootContent }) {
     case 'thematicBreak':
       return <View style={{ height: 1, backgroundColor: colors.lineSubtle }} />
     case 'html':
-      return <Text selectable>{node.value}</Text>
+      return (
+        <Text selectable style={isMarked(node) && { backgroundColor: mark }}>
+          {node.value}
+        </Text>
+      )
+    case 'footnoteDefinition':
+      return (
+        <View style={{ gap: SIZES['space.1'] }}>
+          <Text color="muted">{`[${node.label ?? node.identifier}]`}</Text>
+          <Blocks nodes={node.children} />
+        </View>
+      )
     default:
       return null
   }
@@ -100,8 +123,6 @@ export function Pre({ children, wrap = false }: { children: string; wrap?: boole
   )
 }
 
-const CodeBlock = ({ node }: { node: Code }) => <Pre>{node.value}</Pre>
-
 const ALIGN = { left: 'left', right: 'right', center: 'center' } as const
 const align = (a: AlignType | undefined) => (a ? ALIGN[a] : 'left')
 
@@ -135,10 +156,17 @@ function Grid({ table }: { table: Table }) {
 
 function Inline({ nodes }: { nodes: PhrasingContent[] }): ReactNode {
   const colors = useColors()
+  const mark = useMarkColor()
   return nodes.map((n, i) => {
     switch (n.type) {
       case 'text':
-        return n.value
+        return isMarked(n) ? (
+          <Text key={i} color="strong" style={{ backgroundColor: mark }}>
+            {n.value}
+          </Text>
+        ) : (
+          n.value
+        )
       case 'strong':
         return (
           <Text key={i} color="strong" style={{ fontWeight: '600' }}>
@@ -159,7 +187,11 @@ function Inline({ nodes }: { nodes: PhrasingContent[] }): ReactNode {
         )
       case 'inlineCode':
         return (
-          <Text key={i} color="strong" style={{ fontFamily: mono, fontSize: 14, backgroundColor: colors.control }}>
+          <Text
+            key={i}
+            color="strong"
+            style={{ fontFamily: mono, fontSize: 14, backgroundColor: isMarked(n) ? mark : colors.control }}
+          >
             {n.value}
           </Text>
         )
@@ -171,7 +203,13 @@ function Inline({ nodes }: { nodes: PhrasingContent[] }): ReactNode {
         ) : (
           <Inline key={i} nodes={n.children} />
         )
+      // 주소를 글 끝에 따로 적은 링크. 주소는 몰라도 글은 보인다.
+      case 'linkReference':
+        return <Inline key={i} nodes={n.children} />
+      case 'footnoteReference':
+        return `[${n.label ?? n.identifier}]`
       case 'image':
+      case 'imageReference':
         return n.alt ?? ''
       case 'break':
         return '\n'
