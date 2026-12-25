@@ -80,6 +80,7 @@ import { CLI_HTTPS_PORT, createTailscale, systemTailscaleExec, type TailscaleExe
 export type { TailscaleExec }
 import { AskWatcher } from './asks.js'
 import { createWsHandler, sessionTokenAuth } from './ws.js'
+import type { Post } from './native-push.js'
 import { PushService } from './push.js'
 import { Alerter, type DesktopAlert } from './alerts.js'
 import { readSettings } from './settings-routes.js'
@@ -133,6 +134,8 @@ export type PitterServerOptions = {
   alertLang?: () => 'en' | 'ko'
   /** 푸시 서비스로 보내는 fetch(시험용). */
   pushFetch?: typeof fetch
+  /** APNs로 보내는 요청(시험에서 바꾼다). */
+  pushApns?: Post
   /** 사용량 80% 점검 간격(ms). 기본 5분. */
   usagePollMs?: number
   /** 브라우저 페이지를 띄우는 쪽(Electron main). 없으면 브라우저를 쓸 수 없다. */
@@ -281,10 +284,16 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     fetch,
     log,
   })
-  const push = new PushService({ store, ...(opts.pushFetch ? { fetch: opts.pushFetch } : {}), log })
-  const sessionName = (s: AgentSummary) =>
-    teams.snapshot().members.find((m) => m.session?.hostId === s.hostId && m.session.sessionId === s.sessionId)?.name ??
-    s.title
+  const push = new PushService({
+    store,
+    keyDir: join(opts.dataDir, 'push-keys'),
+    ...(opts.pushFetch ? { fetch: opts.pushFetch } : {}),
+    ...(opts.pushApns ? { apns: opts.pushApns } : {}),
+    log,
+  })
+  const botName = (s: { hostId: string; sessionId: string }) =>
+    teams.snapshot().members.find((m) => m.session?.hostId === s.hostId && m.session.sessionId === s.sessionId)?.name
+  const sessionName = (s: AgentSummary) => botName(s) ?? s.title
   const alerter = new Alerter({
     settings: () => readSettings(store),
     push,
@@ -292,6 +301,7 @@ export async function startPitterServer(opts: PitterServerOptions): Promise<Pitt
     lang: opts.alertLang ?? (() => 'en'),
     now: Date.now,
     sessionName,
+    botName,
     log,
   })
   // 기준선: 서버가 켜질 때 이미 기다리던 실행에는 알리지 않는다.

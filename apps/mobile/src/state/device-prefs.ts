@@ -5,7 +5,7 @@ const file = new File(Paths.document, 'prefs.json')
 const SIZES: readonly unknown[] = [12, 13, 14]
 export type CodeFont = TerminalFont
 
-type Prefs = { terminalFont?: unknown; codeFont?: unknown; codeWrap?: unknown; appLock?: unknown }
+type Prefs = { terminalFont?: unknown; codeFont?: unknown; codeWrap?: unknown; appLock?: unknown; push?: unknown }
 /** 이 폰에서 고른 값. 읽지 못하면 기본값을 쓴다. */
 const read = (): Prefs => {
   try {
@@ -30,3 +30,6 @@ export const saveCodeWrap = (on: boolean) => save({ codeWrap: on })
 /** 앱을 열 때 폰의 얼굴·지문·암호를 묻는다. */
 export const appLockOn = () => read().appLock === true
 export const saveAppLock = (on: boolean) => save({ appLock: on })
+/** 이 폰에서 알림을 켰다. 켜 두면 연결할 때마다 등록을 새로 보낸다. */
+export const pushOn = () => read().push === true
+export const savePushOn = (on: boolean) => save({ push: on })

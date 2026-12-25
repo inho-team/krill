@@ -23,6 +23,8 @@ export type AlerterOptions = {
   now(): number
   /** 세션을 부를 이름(묶인 팀원 이름, 없으면 세션 제목). */
   sessionName(s: AgentSummary): string
+  /** 세션을 맡은 Bot의 이름. 없으면 undefined다. */
+  botName?(ref: { hostId: string; sessionId: string }): string | undefined
   log?: (line: string) => void
 }
 
@@ -64,10 +66,10 @@ export class Alerter extends EventEmitter {
       // 처음 보는 세션은 기준선(목록이 스냅샷보다 먼저 와 비어 있을 수 있다).
       if (prev === undefined) continue
       if (s.status === 'attention' && prev !== 'attention')
-        this.fire({ kind: 'needsYou', name: this.o.sessionName(s), tag })
+        this.fire({ kind: 'needsYou', name: this.o.sessionName(s), ...this.who(hostId, s.sessionId), tag })
       // 터미널 에이전트는 켤 때나 멈췄을 때도 쉬는 상태가 된다.
       else if (prev === 'working' && s.status === 'idle' && (s.terminalId === undefined || s.done))
-        this.fire({ kind: 'workDone', name: this.o.sessionName(s), tag })
+        this.fire({ kind: 'workDone', name: this.o.sessionName(s), ...this.who(hostId, s.sessionId), tag })
     }
   }
 
@@ -81,12 +83,18 @@ export class Alerter extends EventEmitter {
       const wf = snap.workflows.find((w) => w.id === r.workflowId)
       const was = prev.get(r.id)
       if (r.need && was?.need !== r.need.nodeId)
-        this.fire({ kind: 'inbox', name: wf?.name ?? '', detail: r.need.prompt, tag: `run-${r.id}-${r.need.nodeId}` })
+        this.fire({
+          kind: 'inbox',
+          name: wf?.name ?? '',
+          detail: r.need.prompt,
+          run: r.id,
+          tag: `run-${r.id}-${r.need.nodeId}`,
+        })
       for (const [nodeId, st] of Object.entries(r.steps)) {
         if (st !== 'done' || was?.steps[nodeId] === 'done') continue
         const node = wf?.nodes.find((n) => n.id === nodeId)
         if (node && (node.kind === 'action.git' || node.kind === 'action.pr'))
-          this.fire({ kind: 'pushPr', name: wf!.name, detail: node.title, tag: `run-${r.id}-${nodeId}` })
+          this.fire({ kind: 'pushPr', name: wf!.name, detail: node.title, run: r.id, tag: `run-${r.id}-${nodeId}` })
       }
     }
     this.runs = next
@@ -101,7 +109,7 @@ export class Alerter extends EventEmitter {
       if (this.asks.get(id) === ask.id) continue
       this.fire({
         kind: 'needsYou',
-        ...(who ? { name: who } : {}),
+        ...(who ? { name: who, bot: who } : {}),
         detail: ask.kind === 'handoff' ? ask.reason : ask.site,
         ask: ask.kind,
         space: id,
@@ -121,6 +129,7 @@ export class Alerter extends EventEmitter {
       this.fire({
         kind: 'needsYou',
         ...(name ? { name } : {}),
+        ...this.who(session.hostId, session.sessionId),
         detail: `${app.name} · ${host}`,
         ask: kind,
         chat: session,
@@ -151,6 +160,12 @@ export class Alerter extends EventEmitter {
           tag: `usage-${key}`,
         })
       }
+  }
+
+  private who(hostId: string, sessionId: string): Pick<Alert, 'bot' | 'session'> {
+    const session = { hostId, sessionId }
+    const bot = this.o.botName?.(session)
+    return { ...(bot ? { bot } : {}), session }
   }
 
   private fire(a: Alert): void {

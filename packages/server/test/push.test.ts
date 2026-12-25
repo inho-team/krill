@@ -20,7 +20,7 @@ function setup(reply: (url: string) => number | Promise<number> = () => 201) {
     return new Response(null, { status: await reply(url) })
   }) as unknown as typeof globalThis.fetch
   const logs: string[] = []
-  const push = new PushService({ store, fetch, log: (l) => logs.push(l), now: () => 1_000_000 })
+  const push = new PushService({ store, keyDir: '/nonexistent', fetch, log: (l) => logs.push(l), now: () => 1_000_000 })
   return { store, push, calls, logs }
 }
 
@@ -30,7 +30,7 @@ test('VAPID 키는 한 번 만들고 다시 켜도 같다', () => {
   const t = setup()
   const key = t.push.publicKey()
   expect(Buffer.from(key, 'base64url').length).toBe(65)
-  const again = new PushService({ store: t.store, fetch, log: () => {} })
+  const again = new PushService({ store: t.store, keyDir: '/nonexistent', fetch, log: () => {} })
   expect(again.publicKey()).toBe(key)
 })
 
