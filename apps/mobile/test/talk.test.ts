@@ -1,11 +1,11 @@
-import type { AgentItem, PendingAsk } from '@pitter/protocol'
+import type { AgentItem, AgentModel, PendingAsk, QueuedMessage } from '@pitter/protocol'
 import { beforeEach, afterEach, expect, test, vi } from 'vitest'
-import { agentsAt, assistantHost, openChat, planOf } from '../src/state/delegate'
+import { agentsAt, assistantHost, openChat, planOf, startSettings } from '../src/state/delegate'
 import { Drafts } from '../src/state/drafts'
 import { applyMessage, applyTree, EMPTY, type Lists } from '../src/state/lists'
 import { parseMarkdown, canOpen } from '../src/state/markdown'
 import { PressGate, SETTLE_MS } from '../src/state/press'
-import { answersInline, askKey, nextAsk, talkRows } from '../src/state/talk'
+import { answersInline, askKey, modelNow, moveAction, nextAsk, talkRows } from '../src/state/talk'
 import { homeOf, whoIs } from '../src/state/views'
 import { approvalItem, greeting, trees } from './fixture'
 
@@ -157,3 +157,71 @@ test('한글이 바로 붙은 굵은 글과 표를 읽고, 웹 주소만 연다'
   expect(table?.type).toBe('table')
   expect([canOpen('https://a.b'), canOpen('file:///etc'), canOpen('/src/a.ts')]).toEqual([true, false, false])
 })
+
+test('기다리는 말은 옆의 말을 기준으로 옮기고, 끝에서는 옮기지 않는다', () => {
+  const q = ['a', 'b', 'c'].map((id): QueuedMessage => ({
+    id,
+    text: id,
+    version: '1',
+    state: 'waiting',
+    held: false,
+    editable: true,
+  }))
+  expect(moveAction(q, 'b', -1)).toEqual({ op: 'move', messageId: 'b', side: 'before', anchorId: 'a' })
+  expect(moveAction(q, 'b', 1)).toEqual({ op: 'move', messageId: 'b', side: 'after', anchorId: 'c' })
+  expect(moveAction(q, 'a', -1)).toBeUndefined()
+  expect(moveAction(q, 'c', 1)).toBeUndefined()
+  expect(moveAction(q, 'x', 1)).toBeUndefined()
+})
+
+test('고른 모델이 없으면 기본 모델을 지금 모델로 보고, 목록에 없는 모델은 지어내지 않는다', () => {
+  const models: AgentModel[] = [
+    { id: 'a', label: 'A', isDefault: false, efforts: [] },
+    { id: 'b', label: 'B', isDefault: true, efforts: [{ value: 'high', label: 'High' }] },
+  ]
+  expect(modelNow(models, undefined)?.id).toBe('b')
+  expect(modelNow(models, 'a')?.id).toBe('a')
+  expect(modelNow(models, 'gone')).toBeUndefined()
+})
+
+{
+  const o = {
+    models: [
+      {
+        id: 'opus',
+        label: 'Opus',
+        isDefault: true,
+        defaultEffort: 'medium',
+        efforts: [
+          { value: 'low', label: 'low' },
+          { value: 'high', label: 'high' },
+        ],
+      },
+      { id: 'sonnet', label: 'Sonnet', isDefault: false, efforts: [] },
+    ],
+    permissionModes: ['ask', 'full-access'] as const,
+  }
+  const options = { ...o, permissionModes: [...o.permissionModes] }
+
+  test('고르지 않으면 아무것도 보내지 않아 컴퓨터의 기본값을 쓴다', () => {
+    expect(startSettings(options, {})).toEqual({})
+  })
+  test('고르지 않았으면 Bot에 정해 둔 모델을 쓰고, 고르면 고른 것을 쓴다', () => {
+    expect(startSettings(options, {}, 'sonnet')).toEqual({ model: 'sonnet' })
+    expect(startSettings(options, { model: 'opus' }, 'sonnet')).toEqual({ model: 'opus' })
+  })
+  test('목록을 읽지 못했으면 Bot의 모델만 보낸다', () => {
+    expect(startSettings(undefined, { model: 'opus', effort: 'high', permissionMode: 'ask' }, 'sonnet')).toEqual({
+      model: 'sonnet',
+    })
+  })
+  test('그 모델에 없는 추론 강도와 목록에 없는 권한은 보내지 않는다', () => {
+    expect(startSettings(options, { model: 'sonnet', effort: 'high', permissionMode: 'auto' })).toEqual({
+      model: 'sonnet',
+    })
+    expect(startSettings(options, { effort: 'high', permissionMode: 'full-access' })).toEqual({
+      effort: 'high',
+      permissionMode: 'full-access',
+    })
+  })
+}

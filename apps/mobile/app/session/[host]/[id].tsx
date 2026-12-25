@@ -1,14 +1,16 @@
 import { isPendingAsk } from '@pitter/protocol'
 import { useLocalSearchParams } from 'expo-router'
 import { useLayoutEffect } from 'react'
+import { View } from 'react-native'
 import { useConnection, useTalk } from '../../../src/connection/provider'
 import { t } from '../../../src/i18n'
 import { gate } from '../../../src/state/press'
 import { findSession, sessionStatus, whoIs, type SessionRef } from '../../../src/state/views'
 import { Composer } from '../../../src/ui/composer'
-import { Button, Note, openTerminal, Screen, StatusLabel } from '../../../src/ui/parts'
+import { Button, IconButton, Note, openOptions, openTerminal, Screen, StatusLabel } from '../../../src/ui/parts'
 import { TalkList } from '../../../src/ui/talk'
 import { Text } from '../../../src/ui/theme'
+import { SIZES } from '../../../src/ui/tokens'
 
 export default function Session() {
   const { host, id } = useLocalSearchParams<{ host: string; id: string }>()
@@ -21,7 +23,18 @@ export default function Session() {
     linked: true,
     title: who.assistant ? t('bots.assistant') : who.name,
     subtitle: [who.host, who.branch, s?.model ?? s?.agent].filter(Boolean).join(' · '),
-    ...(s ? { action: <StatusLabel status={sessionStatus(lists, s)} /> } : {}),
+    ...(s
+      ? {
+          action: (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: SIZES['space.1'] }}>
+              <StatusLabel status={sessionStatus(lists, s)} />
+              {s.terminalId === undefined && (
+                <IconButton name="settings" label={t('options.open')} onPress={() => openOptions(session)} />
+              )}
+            </View>
+          ),
+        }
+      : {}),
   }
   const terminalId = s?.terminalId
   if (s && terminalId !== undefined)

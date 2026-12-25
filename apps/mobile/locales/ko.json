@@ -1,5 +1,6 @@
 {
   "ios": {
-    "NSCameraUsageDescription": "컴퓨터에 뜬 연결 QR 코드를 찍습니다."
+    "NSCameraUsageDescription": "컴퓨터에 뜬 연결 QR 코드를 찍습니다.",
+    "NSPhotoLibraryUsageDescription": "대화에 붙일 사진을 고릅니다."
   }
 }

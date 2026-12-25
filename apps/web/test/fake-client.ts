@@ -1,4 +1,6 @@
+import { emptyChannels, applyChannelAction } from '@pitter/protocol'
 import { mockSchedule, mockCalendar } from '../src/api/mock-schedule.js'
+import { createMockBotTools } from '../src/api/mock-bot-tools.js'
 import type {
   AgentSummary,
   BaseRefs,
@@ -253,7 +255,17 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     refs: { defaultRef: 'main', refs: ['main', 'origin/main', 'feat/x'] },
     create: async () => ({ worktreeId: 'wt-new', branch: 'fix', setupSkipped: false, baseChanged: false }),
   }
+  const channels = emptyChannels()
   const client: PitterClient = {
+    botTools: createMockBotTools(),
+    channels: {
+      skills: async () => [{ name: 'video-qa', description: '영상 품질 검수' }],
+      list: async (rev) => (rev === channels.revision ? null : structuredClone(channels)),
+      act: async (a) => {
+        applyChannelAction(channels, a, teams.members)
+        return structuredClone(channels)
+      },
+    },
     worktrees: {
       pin: async (_host, _worktree, pinned) => ({ pinned }),
       checkRemoval: async () => worktrees.check,
@@ -757,16 +769,22 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     },
     workflows: {
       list: async () => wsnap(),
-      ensure: async (scope, ownerId) => {
+      remove: async (id) => {
+        workflows.workflows = workflows.workflows.filter((w) => w.id !== id)
+        return wsnap()
+      },
+      ensure: async (scope, ownerId, process) => {
         workflowCalls.push(`ensure:${scope}:${ownerId}`)
-        if (!workflows.workflows.some((w) => w.scope === scope && w.ownerId === ownerId))
+        if (process || !workflows.workflows.some((w) => !w.process && w.scope === scope && w.ownerId === ownerId))
           workflows.workflows.push({
             id: `wf-${++nextId}`,
             scope,
             ownerId,
             on: false,
             updatedAt: nextId,
-            ...workflowTemplate(scope, scope === 'team' ? 'release' : 'routine', []),
+            ...(process
+              ? { ...process, process: true }
+              : workflowTemplate(scope, scope === 'team' ? 'release' : 'routine', [])),
           })
         return wsnap()
       },

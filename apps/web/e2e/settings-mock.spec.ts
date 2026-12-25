@@ -2054,15 +2054,11 @@ test('채널 모드에서 설정 탐색은 채널 테마를 따르고 일반 모
   await page.getByRole('button', { name: '설정', exact: true }).click()
   const d = page.getByRole('dialog', { name: '설정' })
   const nav = d.locator('nav')
-  const app = page.locator('.kr').first()
   const original = await nav.evaluate((el) => getComputedStyle(el).backgroundColor)
-  if (process.env.PITTER_CHANNEL_CSS) await page.addStyleTag({ path: process.env.PITTER_CHANNEL_CSS })
-  else
-    await page.addStyleTag({
-      content:
-        '.ch-mode {--ch-side:var(--panel);--ch-selected:var(--tagpurple);--ch-ink:var(--text2);--ch-secondary:var(--text3)}',
-    })
-  await app.evaluate((el) => el.classList.add('ch-mode'))
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '채널 보기', exact: true }).click()
+  await page.getByRole('button', { name: '설정', exact: true }).click()
+  await expect(page.locator('.ch-mode .settings-sidebar')).toBeVisible()
   for (const theme of ['dark', 'light'] as const) {
     await d.getByRole('button', { name: theme === 'light' ? '라이트' : '다크', exact: true }).click()
     await expect
@@ -2083,10 +2079,11 @@ test('채널 모드에서 설정 탐색은 채널 테마를 따르고 일반 모
     await expect(nav).toHaveCSS('color', colors.ink)
     await expect(nav.locator('.settings-group').first()).toHaveCSS('color', colors.muted)
     await expect(nav.locator('[aria-current]').first()).toHaveCSS('background-color', colors.selected)
-    if (process.env.PITTER_CHANNEL_CSS)
-      await d.screenshot({ path: 'test-results/settings-ko-channel' + theme + '.png' })
+    await d.screenshot({ path: 'test-results/settings-ko-channel' + theme + '.png' })
   }
   await d.getByRole('button', { name: '다크', exact: true }).click()
-  await app.evaluate((el) => el.classList.remove('ch-mode'))
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '기본 보기', exact: true }).last().click()
+  await page.getByRole('button', { name: '설정', exact: true }).click()
   await expect(nav).toHaveCSS('background-color', original)
 })

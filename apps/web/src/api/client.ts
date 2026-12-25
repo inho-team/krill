@@ -3,6 +3,8 @@ import type { ChatPermissions, ChangeChatPermission } from '@pitter/protocol'
 import type { DesktopOptions } from '@pitter/protocol'
 import type { VisibilityState, VisibilityEdit } from '@pitter/protocol'
 import type { DictationHeard, HeldFile, SpeechChange, SpeechChangeResult, SpeechSetup } from '@pitter/protocol'
+import type { ChannelAction, ChannelSnapshot } from '@pitter/protocol'
+import type { BotToolsClient } from '../chrome/BotTools.js'
 import type { CalendarClient, ScheduleChange, ScheduleSnapshot } from '@pitter/protocol'
 import type {
   AdminLockStatus,
@@ -444,6 +446,14 @@ export interface PitterClient {
   }
   /** 기기의 엔진 사용량. refresh면 orca가 공급자에 다시 묻는다. */
   usage(hostId: string, refresh: boolean): Promise<HostUsage>
+  /** 봇이 만든 도구. 사용자가 읽고 승인한다. */
+  botTools: BotToolsClient
+  channels: {
+    draft?: (id: string, input: WorkflowInput, request: string) => Promise<WorkflowInput>
+    skills(): Promise<{ name: string; description: string }[]>
+    list(revision: number): Promise<ChannelSnapshot | null>
+    act(action: ChannelAction): Promise<ChannelSnapshot>
+  }
   /** 팀·팀원. 바꾸면 전체 스냅샷이 돌아온다. */
   teams: {
     list(): Promise<TeamsSnapshot>
@@ -473,7 +483,8 @@ export interface PitterClient {
   /** 워크플로우와 실행. 바꾸면 전체 스냅샷이 돌아온다. */
   workflows: {
     list(): Promise<WorkflowsSnapshot>
-    ensure(scope: WorkflowScope, ownerId: string): Promise<WorkflowsSnapshot>
+    ensure(scope: WorkflowScope, ownerId: string, process?: WorkflowInput): Promise<WorkflowsSnapshot>
+    remove(id: string): Promise<WorkflowsSnapshot>
     save(id: string, input: WorkflowInput): Promise<WorkflowsSnapshot>
     setOn(id: string, on: boolean): Promise<WorkflowsSnapshot>
     run(id: string): Promise<WorkflowsSnapshot>
@@ -1035,6 +1046,19 @@ export function createHttpClient(
       },
     },
     usage: (h, refresh) => call(`${host(h)}/usage${refresh ? '?refresh=1' : ''}`),
+    botTools: {
+      list: (revision) => call('/api/v1/bot-tools?revision=' + revision),
+      files: (id, n) => call(`/api/v1/bot-tools/${encodeURIComponent(id)}/versions/${n}/files`),
+      // 폰에서는 관리 잠금을 푼 뒤에 바꾼다.
+      act: (action) => admin('/api/v1/bot-tools', { method: 'POST', body: JSON.stringify(action) }),
+    },
+    channels: {
+      draft: (id, input, request) =>
+        call('/api/v1/channels/draft', { method: 'POST', body: JSON.stringify({ id, input, request }) }),
+      skills: () => call('/api/v1/channels/skills'),
+      list: (revision) => call('/api/v1/channels?revision=' + revision),
+      act: (action) => call('/api/v1/channels', { method: 'POST', body: JSON.stringify(action) }),
+    },
     teams: {
       list: () => call('/api/v1/teams'),
       createTeam: (input) => call('/api/v1/teams', { method: 'POST', body: JSON.stringify(input) }),
@@ -1072,8 +1096,9 @@ export function createHttpClient(
     },
     workflows: {
       list: () => call('/api/v1/workflows'),
-      ensure: (scope, ownerId) =>
-        call('/api/v1/workflows/ensure', { method: 'POST', body: JSON.stringify({ scope, ownerId }) }),
+      remove: (id) => call('/api/v1/workflows/' + encodeURIComponent(id), { method: 'DELETE' }),
+      ensure: (scope, ownerId, process) =>
+        call('/api/v1/workflows/ensure', { method: 'POST', body: JSON.stringify({ scope, ownerId, process }) }),
       save: (id, input) =>
         call(`/api/v1/workflows/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
       setOn: (id, on) =>

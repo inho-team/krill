@@ -13,11 +13,11 @@ export class NotesService extends EventEmitter {
   private notes: ReviewNote[]
 
   constructor(
-    private readonly store: Pick<Store, 'listDocs' | 'saveDoc' | 'deleteDoc'>,
+    private readonly store: Pick<Store, 'notes' | 'transaction'>,
     private readonly now: () => number = Date.now,
   ) {
     super()
-    this.notes = store.listDocs('note') as ReviewNote[]
+    this.notes = store.notes.list()
   }
 
   snapshot(): NotesSnapshot {
@@ -27,8 +27,8 @@ export class NotesService extends EventEmitter {
   create(input: NoteInput): NotesSnapshot {
     if (this.notes.length >= MAX_NOTES) throw new TooManyNotes('메모가 너무 많다. 보낸 메모를 지운 뒤 다시 단다.')
     const note: ReviewNote = { ...input, id: randomUUID(), state: 'draft', createdAt: this.now() }
-    this.notes = [...this.notes, note]
     this.save(note)
+    this.notes = [...this.notes, note]
     return this.changed()
   }
 
@@ -49,7 +49,11 @@ export class NotesService extends EventEmitter {
   markSent(sent: { id: string; text: string }[]): void {
     const hit = this.notes.filter((n) => sent.some((s) => s.id === n.id && s.text === n.text))
     if (!hit.length) return
-    for (const n of hit) this.replace({ ...n, state: 'sent' })
+    const updates = new Map(hit.map((n) => [n.id, { ...n, state: 'sent' as const }]))
+    this.store.transaction(() => {
+      for (const note of updates.values()) this.save(note)
+    })
+    this.notes = this.notes.map((n) => updates.get(n.id) ?? n)
     this.changed()
   }
 
@@ -65,18 +69,20 @@ export class NotesService extends EventEmitter {
   private drop(gone: (n: ReviewNote) => boolean): void {
     const out = this.notes.filter(gone)
     if (!out.length) return
+    this.store.transaction(() => {
+      for (const n of out) this.store.notes.delete(n.id)
+    })
     this.notes = this.notes.filter((n) => !gone(n))
-    for (const n of out) this.store.deleteDoc('note', n.id)
     this.changed()
   }
 
   private replace(note: ReviewNote): void {
-    this.notes = this.notes.map((n) => (n.id === note.id ? note : n))
     this.save(note)
+    this.notes = this.notes.map((n) => (n.id === note.id ? note : n))
   }
 
   private save(n: ReviewNote): void {
-    this.store.saveDoc('note', n.id, n, n.createdAt)
+    this.store.notes.save(n.id, n, n.createdAt)
   }
 
   private changed(): NotesSnapshot {

@@ -1,3 +1,5 @@
+import type { ChannelService } from './channels.js'
+import type { BotTools } from './bot-tools.js'
 import type { CalendarService } from './calendar.js'
 import type { ReadImage } from './visual-routes.js'
 import { createServer, type IncomingMessage } from 'node:http'
@@ -41,6 +43,7 @@ import { mountReviewRoutes, type ReviewDeps } from './review-routes.js'
 import { mountMachineRoutes } from './machine-routes.js'
 import { mountWorktreeRoutes } from './worktree-routes.js'
 import type { WorktreeService } from './worktree-service.js'
+import { mountAwakeRoutes, type Awake } from './awake-routes.js'
 
 const COOKIE = 'pitter_device'
 /** 이름을 바꾸기 전에 등록한 폰의 쿠키. 계속 받아 다시 등록하지 않게 한다. */
@@ -86,10 +89,15 @@ export type ExternalOptions = {
   tailscale: Tailscale
   hosts: HostsService
   worktrees: WorktreeService
+  /** 이 컴퓨터의 잠자기 막기. 데스크톱 앱이 넘긴다. */
+  awake?: Awake | undefined
   review: ReviewDeps
   teams: TeamsService
   tickets: TicketsService
   workflows: WorkflowsService
+  channels?: ChannelService
+  /** 봇이 만든 도구. 폰에서는 관리 잠금을 푼 뒤에 승인한다. */
+  botTools?: BotTools
   runner: WorkflowRunner
   /** 기기 칸. 폰도 기기 탭을 열고 조작한다. */
   devices?: DeviceService
@@ -157,10 +165,12 @@ export class ExternalAccess {
   }
 
   async patch(p: RemoteSettingsPatch): Promise<RemoteStatus> {
-    if (p.keepPhoneSize !== undefined) this.opts.store.setSetting('keepPhoneSize', p.keepPhoneSize)
-    if (p.restoreMinutes !== undefined) this.opts.store.setSetting('restoreMinutes', p.restoreMinutes)
+    this.opts.store.transaction(() => {
+      if (p.keepPhoneSize !== undefined) this.opts.store.setSetting('keepPhoneSize', p.keepPhoneSize)
+      if (p.restoreMinutes !== undefined) this.opts.store.setSetting('restoreMinutes', p.restoreMinutes)
+      if (p.enabled !== undefined) this.opts.store.setSetting('remoteEnabled', p.enabled)
+    })
     if (p.enabled !== undefined) {
-      this.opts.store.setSetting('remoteEnabled', p.enabled)
       if (p.enabled) await this.open()
       else await this.shut()
     }
@@ -247,6 +257,13 @@ export class ExternalAccess {
       teams: this.opts.teams,
       tickets: this.opts.tickets,
       workflows: this.opts.workflows,
+      ...(this.opts.channels ? { channels: this.opts.channels } : {}),
+      ...(this.opts.botTools
+        ? {
+            botTools: this.opts.botTools,
+            botToolsUnlocked: (c: Context) => this.opts.lock.isUnlocked(deviceOf(c), c.req.header(UNLOCK_HEADER)),
+          }
+        : {}),
       runner: this.opts.runner,
       suggestions: this.opts.suggestions,
       chatImage: this.opts.chatImage,
@@ -302,6 +319,7 @@ export class ExternalAccess {
     mountWorktreeRoutes(app, this.opts.worktrees, (c) =>
       this.opts.lock.isUnlocked(deviceOf(c), c.req.header(UNLOCK_HEADER)),
     )
+    mountAwakeRoutes(app, this.opts.awake)
     mountMachineRoutes(app, this.opts.hosts, (c) => this.opts.lock.isUnlocked(deviceOf(c), c.req.header(UNLOCK_HEADER)))
     const { browser, computer } = this.opts
     if (browser) mountBrowserRoutes(app, browser.service, browser.agents, { phone: true })

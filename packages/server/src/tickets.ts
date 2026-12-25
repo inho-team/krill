@@ -4,12 +4,12 @@ import { type Ticket, type TicketInput, type TicketPatch, type TicketsSnapshot }
 import type { Store } from './store.js'
 import { TeamBadInput, TeamNotFound } from './teams.js'
 
-type DocStore = Pick<Store, 'listDocs' | 'saveDoc' | 'deleteDoc'>
+type DocStore = Pick<Store, 'tickets' | 'counters' | 'transaction' | 'afterCommit'>
 /** 담당 확인용(팀원이 있는가). */
 type Members = { member(id: string): unknown }
 
 /**
- * 티켓(krill 고유 상태). 번호는 'counter' 문서에 두어 지운 번호를 다시 쓰지 않는다.
+ * 티켓(krill 고유 상태). 번호는 counters 테이블에 두어 지운 번호를 다시 쓰지 않는다.
  * 바뀔 때마다 'tickets'로 스냅샷을, 워크플로우용으로 'ticketEvent'(TicketEvent)를 알린다.
  */
 export class TicketsService extends EventEmitter {
@@ -23,8 +23,8 @@ export class TicketsService extends EventEmitter {
     private readonly newId: () => string = randomUUID,
   ) {
     super()
-    this.tickets = store.listDocs('ticket') as Ticket[]
-    const saved = (store.listDocs('counter') as { id: string; next: number }[]).find((c) => c.id === 'ticket')
+    this.tickets = store.tickets.list()
+    const saved = store.counters.list().find((c) => c.id === 'ticket')
     this.next = Math.max(saved?.next ?? 1, ...this.tickets.map((t) => t.number + 1))
   }
 
@@ -51,10 +51,12 @@ export class TicketsService extends EventEmitter {
       createdAt: at,
       updatedAt: at,
     }
+    this.store.transaction(() => {
+      this.store.counters.save('ticket', { id: 'ticket', next: this.next + 1 }, 0)
+      this.save(ticket)
+    })
     this.next += 1
-    this.store.saveDoc('counter', 'ticket', { id: 'ticket', next: this.next }, 0)
     this.tickets.push(ticket)
-    this.save(ticket)
     const snap = this.changed()
     this.emit('ticketEvent', { kind: 'created', ticket })
     if (ticket.assigneeId) this.emit('ticketEvent', { kind: 'assigned', ticket })
@@ -86,8 +88,8 @@ export class TicketsService extends EventEmitter {
 
   delete(id: string): TicketsSnapshot {
     this.ticket(id)
+    this.store.tickets.delete(id)
     this.tickets = this.tickets.filter((t) => t.id !== id)
-    this.store.deleteDoc('ticket', id)
     return this.changed()
   }
 
@@ -95,8 +97,14 @@ export class TicketsService extends EventEmitter {
   unassign(memberId: string): void {
     const mine = this.tickets.filter((t) => t.assigneeId === memberId)
     if (mine.length === 0) return
-    for (const t of mine) this.replace({ ...t, assigneeId: null, updatedAt: this.now() })
-    this.changed()
+    const next = this.tickets.map((t) =>
+      t.assigneeId === memberId ? { ...t, assigneeId: null, updatedAt: this.now() } : t,
+    )
+    for (const [i, t] of next.entries()) if (t !== this.tickets[i]) this.save(t)
+    this.store.afterCommit(() => {
+      this.tickets = next
+      this.changed()
+    })
   }
 
   private checkAssignee(id: string | null | undefined): void {
@@ -115,12 +123,12 @@ export class TicketsService extends EventEmitter {
   }
 
   private replace(t: Ticket): void {
-    this.tickets = this.tickets.map((x) => (x.id === t.id ? t : x))
     this.save(t)
+    this.tickets = this.tickets.map((x) => (x.id === t.id ? t : x))
   }
 
   private save(t: Ticket): void {
-    this.store.saveDoc('ticket', t.id, t, t.createdAt)
+    this.store.tickets.save(t.id, t, t.createdAt)
   }
 
   private changed(): TicketsSnapshot {

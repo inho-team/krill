@@ -131,7 +131,7 @@ export function IconButton({
   label,
   style,
   ...rest
-}: PressableProps & { name: 'back' | 'settings'; label: string; style?: ViewProps['style'] }) {
+}: PressableProps & { name: 'back' | 'settings' | 'search'; label: string; style?: ViewProps['style'] }) {
   const colors = useColors()
   const touch = SIZES['size.touch']
   return (
@@ -157,9 +157,12 @@ export function Button({
   busy = false,
   disabled = false,
   selected,
+  accessibilityLabel,
   onPress,
 }: {
   label: string
+  /** 같은 이름의 단추가 여럿일 때 화면 낭독기가 구분해 읽을 말. */
+  accessibilityLabel?: string
   kind?: 'primary' | 'secondary' | 'danger'
   busy?: boolean
   disabled?: boolean
@@ -177,11 +180,13 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      {...(accessibilityLabel ? { accessibilityLabel } : {})}
       accessibilityState={{ disabled: off, busy, ...(selected === undefined ? {} : { selected }) }}
       disabled={off}
       onPress={onPress}
       style={({ pressed }) => ({
         minHeight: SIZES['size.touch'],
+        minWidth: SIZES['size.touch'],
         paddingVertical: SIZES['space.3'],
         paddingHorizontal: EDGE,
         borderRadius: SIZES['radius.control'],
@@ -324,6 +329,12 @@ export function Note({ title, children, action }: { title?: string; children?: s
 export const openSession = (s: SessionRef) =>
   router.push({ pathname: '/session/[host]/[id]', params: { host: s.hostId, id: s.sessionId } })
 
+export const openOptions = (s: SessionRef) =>
+  router.push({ pathname: '/options/[host]/[id]', params: { host: s.hostId, id: s.sessionId } })
+
+/** id가 new면 새 티켓을 쓴다. */
+export const openTicket = (id: string) => router.push({ pathname: '/ticket/[id]', params: { id } })
+
 export const openTerminal = (hostId: string, terminalId: string) =>
   router.push({ pathname: '/terminal/[host]/[id]', params: { host: hostId, id: terminalId } })
 
@@ -333,12 +344,21 @@ export const openFiles = (hostId: string, worktreeId: string, path = '') =>
 export const openChanges = (hostId: string, worktreeId: string) =>
   router.push({ pathname: '/changes/[host]/[id]', params: { host: hostId, id: worktreeId } })
 
+export const openHistory = (hostId: string, worktreeId: string) =>
+  router.push({ pathname: '/history/[host]/[id]', params: { host: hostId, id: worktreeId } })
+
+export const openBranches = (hostId: string, worktreeId: string) =>
+  router.push({ pathname: '/branches/[host]/[id]', params: { host: hostId, id: worktreeId } })
+
 /** staged면 커밋에 담은 쪽을 비교한다. */
 export const openDiff = (hostId: string, worktreeId: string, path: string, staged: boolean) =>
   router.push({
     pathname: '/diff/[host]/[id]',
     params: { host: hostId, id: worktreeId, path, staged: staged ? '1' : '' },
   })
+
+export const openEdit = (hostId: string, worktreeId: string, path: string) =>
+  router.push({ pathname: '/edit/[host]/[id]', params: { host: hostId, id: worktreeId, path } })
 
 /** line을 주면 그 줄을 고른 채로 연다. */
 export const openFile = (hostId: string, worktreeId: string, path: string, line?: number) =>
@@ -426,6 +446,10 @@ export function Waiting() {
 
 export function SettingsButton() {
   return <IconButton name="settings" label={t('common.settings')} onPress={() => router.push('/settings')} />
+}
+
+export function JumpButton() {
+  return <IconButton name="search" label={t('jump.title')} onPress={() => router.push('/jump')} />
 }
 
 /** 받아 둔 새 버전이 있을 때만 보인다. 누르지 않아도 다음에 앱을 켤 때 적용된다. */

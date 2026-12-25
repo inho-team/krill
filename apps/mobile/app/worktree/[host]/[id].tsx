@@ -115,7 +115,14 @@ export default function Worktree() {
         <Button label={t('files.open')} onPress={() => openFiles(host, id)} />
         <Button label={t('changes.open')} onPress={() => openChanges(host, id)} />
       </View>
-      <Note>{t('detail.later')}</Note>
+      {!found.worktree.isMain && found.repo.kind !== 'krill' && (
+        <View style={{ marginTop: SIZES['space.6'] }}>
+          <Button
+            label={t('wt.remove')}
+            onPress={() => router.push({ pathname: '/remove-worktree', params: { host, id } })}
+          />
+        </View>
+      )}
     </Screen>
   )
 }

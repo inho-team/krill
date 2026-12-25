@@ -1,14 +1,17 @@
 import type {
   AgentAnswer,
   AgentItem,
+  AgentModel,
   AgentQueue,
   AnswerOutcome,
   ClientMessage,
   HostSummary,
   PendingAsk,
+  PermissionMode,
   QueueAction,
   ServerMessage,
 } from '@pitter/protocol'
+import type { StartOptions } from './delegate'
 import type { SessionRef } from './views'
 
 /** 대화 하나. items는 온 순서다. */
@@ -20,6 +23,13 @@ export type Talk = {
   phase: 'loading' | 'live' | 'ended'
   /** ended인 까닭. 정상으로 끝났으면 end다. */
   reason?: string
+}
+
+/** permissionMode는 컴퓨터가 준 값 그대로라 고를 수 없는 값일 수 있다. permissionModes가 비면 고를 수 없다. */
+export type TalkOptions = {
+  models: AgentModel[]
+  current: { model?: string; effort?: string; permissionMode?: string }
+  permissionModes: PermissionMode[]
 }
 
 /** 서버가 거절했거나(code) 됐는지 모르는(unknown) 요청. */
@@ -213,9 +223,9 @@ export class Live {
     }
   }
 
-  /** 글을 보낸다. 컴퓨터가 받은 뒤에 끝난다. */
-  async say(ref: SessionRef, text: string): Promise<void> {
-    await this.request({ type: 'agent.send', ...only(ref), text })
+  /** 글과 맡겨 둔 파일을 보낸다. 컴퓨터가 받은 뒤에 끝난다. */
+  async say(ref: SessionRef, text: string, files: string[] = []): Promise<void> {
+    await this.request({ type: 'agent.send', ...only(ref), text, ...(files.length ? { files } : {}) })
   }
 
   stop(ref: SessionRef): boolean {
@@ -238,20 +248,44 @@ export class Live {
     await this.request({ type: 'agent.queue', ...only(ref), action })
   }
 
-  /** 새 채팅을 첫 말과 함께 연다. */
+  /** 이 대화에서 고를 수 있는 모델과 권한. agent를 알아야 컴퓨터가 권한 목록을 준다. */
+  async options(ref: SessionRef, agent?: string): Promise<TalkOptions> {
+    const m = await this.request({ type: 'agent.options', ...only(ref), ...(agent ? { agent } : {}) })
+    if (m.type !== 'agent.optionsResult') throw new LiveError('outcome_unknown')
+    return { models: m.models, current: m.current, permissionModes: m.permissionModes }
+  }
+
+  /** 컴퓨터가 받아들인 뒤에 끝난다. */
+  async setOption(ref: SessionRef, key: 'model' | 'effort' | 'permissionMode', value: string): Promise<void> {
+    await this.request({ type: 'agent.setOption', ...only(ref), key, value })
+  }
+
+  /** 새 채팅에서 고를 수 있는 모델과 권한. */
+  async startOptions(a: { hostId: string; worktreeId: string; agent: string }): Promise<StartOptions> {
+    const m = await this.request({ type: 'agent.options', ...a })
+    if (m.type !== 'agent.optionsResult') throw new LiveError('outcome_unknown')
+    return { models: m.models, permissionModes: m.permissionModes }
+  }
+
+  /** 새 채팅을 첫 말과 함께 연다. files는 미리 맡긴 파일의 id다. */
   async create(a: {
     hostId: string
     worktreeId: string
     agent: string
     text: string
     model?: string
+    effort?: string
+    permissionMode?: PermissionMode
     memberId?: string
+    files?: string[]
   }): Promise<SessionRef> {
     return created(await this.request({ type: 'agent.create', ...a }, CREATE_MS))
   }
 
-  async startAssistant(hostId: string, text: string): Promise<SessionRef> {
-    return created(await this.request({ type: 'agent.assistant', hostId, text }, CREATE_MS))
+  async startAssistant(hostId: string, text: string, files: string[] = []): Promise<SessionRef> {
+    return created(
+      await this.request({ type: 'agent.assistant', hostId, text, ...(files.length ? { files } : {}) }, CREATE_MS),
+    )
   }
 
   /** 워크트리에 새 터미널을 연다. */

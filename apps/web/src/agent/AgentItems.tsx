@@ -2,6 +2,7 @@ import { turnActivity } from './turn-activity.js'
 import { TurnActivity } from './TurnActivity.js'
 import type { PullRequest } from '@pitter/protocol'
 import { usePitterSettings } from '../settings/SettingsProvider.js'
+import { Byline } from '../chrome/Channels.js'
 import type { AgentAnswer, AgentItem } from '@pitter/protocol'
 import { Fragment, createContext, memo, useContext, useMemo, type ReactNode } from 'react'
 import type { AnswerOutcome } from '../api/store.js'
@@ -95,6 +96,7 @@ const Item = memo(function Item({
     case 'user':
       return (
         <div data-item="user" style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <Byline self />
           <div
             style={{
               maxWidth: mobile ? '82%' : '80%',
@@ -134,6 +136,7 @@ const Item = memo(function Item({
     case 'assistant':
       return (
         <Answer>
+          <Byline />
           <Parts item={item} writing={writing} />
         </Answer>
       )
