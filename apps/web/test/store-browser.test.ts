@@ -90,7 +90,18 @@ test('오른쪽에서 링크를 열고 원래 터미널에 머무르며 페이�
   const source = view().active
   await store.openBrowser('https://example.com/', { split: true, background: true })
   expect(view().active).toBe(source)
-  expect(store.get().browserBeside).toEqual({ source, browser: 'browser-me-p1' })
+  const { groups } = store.get()
+  expect(groups.layout).toMatchObject({
+    direction: 'right',
+    first: groups.of[source!],
+    second: groups.of['browser-me-p1'],
+  })
+  expect(groups.shown[groups.of['browser-me-p1']!]).toBe('browser-me-p1')
+  // 다음 링크도 같은 칸에 연다.
+  push(page(1), page(2))
+  store.openBeside('browser-me-p2', source!, false)
+  expect(view().active).toBe('browser-me-p2')
+  expect(store.get().groups.of['browser-me-p2']).toBe(groups.of['browser-me-p1'])
   push()
-  expect(store.get().browserBeside).toBeUndefined()
+  expect(store.get().groups.layout).toBe(groups.of[source!])
 })

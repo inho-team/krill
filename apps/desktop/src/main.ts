@@ -37,6 +37,7 @@ import {
   DESKTOP_GET,
   DESKTOP_PATCH,
   UPDATE_NOW,
+  BROWSER_FOCUS,
   CAFFEINATE_GET,
   CAFFEINATE_SET,
   COMMAND_CHANNEL,
@@ -191,6 +192,7 @@ const browser = remote
   ? undefined
   : createBrowserHost({
       window: () => win,
+      focused: (pageId, spaceId) => win?.webContents.send(BROWSER_FOCUS, pageId, spaceId),
       downloadsDir: join(app.getPath('userData'), 'browser-downloads'),
       ko,
       command: (key) => send(`browser-${key}`),

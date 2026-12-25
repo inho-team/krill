@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { shownPane, type Pane, type TerminalTab, type PitterStore } from '../api/store.js'
 import { layoutOf, locate, replaceNode, type Divider, type Direction, type Layout } from './pane-layout.js'
 import { SquareSplitHorizontal, SquareSplitVertical } from 'lucide-react'
+import { dragDivider } from './divider-drag.js'
 import { useI18n } from '../i18n/index.js'
 import { paneHint, paneShortcut } from './pane-shortcuts.js'
 export { MIN_PANE } from './pane-layout.js'
@@ -89,30 +90,12 @@ export function SplitView({ tab, onResize, onTabDrop, onSelect, onSplit, onZoom,
   const resize = (d: Divider, ratio: number) => apply(replaceNode(layout, d.node, { ...d.node, ratio }))
   const startDrag = (d: Divider) => {
     cancel.current?.()
-    const horizontal = d.node.direction === 'right'
-    const onMove = (e: PointerEvent) => {
-      const rect = root.current?.getBoundingClientRect()
-      if (!rect) return
-      const length = horizontal ? rect.width * d.box.w : rect.height * d.box.h
-      if (length <= 0) return
-      const pos = horizontal
-        ? e.clientX - rect.left - rect.width * d.box.x
-        : e.clientY - rect.top - rect.height * d.box.y
-      const factor = Math.min(1, length / (d.minFirst + d.minSecond))
-      resize(d, Math.min(Math.max(pos, d.minFirst * factor), length - d.minSecond * factor) / length)
-    }
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-      window.removeEventListener('pointercancel', onUp)
-      document.body.style.cursor = ''
-      cancel.current = undefined
-    }
-    cancel.current = onUp
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
-    window.addEventListener('pointercancel', onUp)
-    document.body.style.cursor = horizontal ? 'col-resize' : 'row-resize'
+    const stop = dragDivider(
+      () => root.current?.getBoundingClientRect(),
+      d,
+      (ratio) => resize(d, ratio),
+    )
+    cancel.current = stop
   }
   return (
     <div ref={root} style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0 }}>

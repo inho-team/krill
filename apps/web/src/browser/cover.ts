@@ -12,16 +12,20 @@ export function useCovered(area: RefObject<HTMLElement | null>, on: boolean): bo
       const a = area.current?.getBoundingClientRect()
       if (!a) return
       const over = (el: Element) => {
+        // 띄운 창 안의 페이지는 그 창에 가리지 않는다.
+        if (el.contains(area.current)) return false
         const b = el.getBoundingClientRect()
         return b.left < a.right && b.right > a.left && b.top < a.bottom && b.bottom > a.top
       }
       setCovered(
         document.querySelector('[role="dialog"], [role="alertdialog"][aria-modal="true"]') !== null ||
-          [...document.querySelectorAll('[role="menu"], [role="alertdialog"], [data-over-page]')].some(over),
+          [...document.querySelectorAll('[role="menu"], [role="alertdialog"], [data-over-page], [data-covers]')].some(
+            over,
+          ),
       )
     }
     const watch = new MutationObserver(check)
-    watch.observe(document.body, { childList: true, subtree: true, attributeFilter: ['role'] })
+    watch.observe(document.body, { childList: true, subtree: true, attributeFilter: ['role', 'data-covers'] })
     check()
     return () => watch.disconnect()
   }, [area, on])

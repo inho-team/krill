@@ -78,6 +78,9 @@ import {
 } from '@pitter/protocol'
 import { assistantLook, syncAssistantTabs } from './assistant-tab.js'
 import { sessionLayout } from './session-layout.js'
+import { savedGroups } from './saved-groups.js'
+import { createGroups } from './group-tools.js'
+import { oneGroup, settleGroups, type TabGroups } from '../chrome/tab-groups.js'
 import { useSyncExternalStore } from 'react'
 import { ApiFailure, type PitterClient } from './client.js'
 import { createTabTools, type EndingTerminal } from './tab-tools.js'
@@ -296,8 +299,10 @@ export type PitterState = {
   hosts: HostSummary[]
   trees: Record<string, TreeRepo[]>
   tabs: Tab[]
-  browserBeside?: { source: string; browser: string } | undefined
+  /** 보고 있는 탭. 화면을 나눴으면 초점이 있는 그룹의 탭이다. */
   activeTabId?: string
+  /** 가운데 화면을 나눈 탭 그룹. */
+  groups: TabGroups
   selectedWorktree?: WorktreeRef | undefined
   notices: Notice[]
   /** 내 브라우저 페이지(browser.changed). 데스크톱 앱이 아니면 비어 있다. */
@@ -390,6 +395,7 @@ export function placeOf({
 export function createPitterStore(client: PitterClient, storage?: Storage) {
   const layout = storage ? sessionLayout(storage, () => newId('tab')) : undefined
   const marks = tabMarks(storage)
+  const places = savedGroups(storage)
   const alertSubs = new Set<(a: Alert) => void>()
   let state: PitterState = {
     disconnected: false,
@@ -410,6 +416,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     fits: {},
     gaps: {},
     bells: {},
+    groups: oneGroup(),
     drafts: {},
     teams: [],
     members: [],
@@ -430,15 +437,27 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
   // 창 크기나 폰의 선택 칸이 바뀌어 화면을 다시 그려도 초안은 탭이 닫힐 때까지 메모리에만 둔다.
   const paneMemory = new Map<string, PaneMemory>()
   const listeners = new Set<() => void>()
+  const settle = (before: PitterState) => {
+    const { groups, active } = settleGroups(
+      state.groups,
+      state.tabs.map((t) => t.id),
+      { ids: before.tabs.map((t) => t.id), active: before.activeTabId },
+      state.activeTabId,
+      places.waiting(state),
+    )
+    const { activeTabId: _, ...rest } = state
+    state = { ...rest, groups, ...(active ? { activeTabId: active } : {}) }
+    places.arrived(state)
+    places.save(state)
+  }
   const set = (patch: Partial<PitterState>) => {
     const before = state
     state = { ...state, ...patch }
-    const pair = state.browserBeside
-    if (pair && (!state.tabs.some((t) => t.id === pair.source) || !state.tabs.some((t) => t.id === pair.browser)))
-      state = { ...state, browserBeside: undefined }
     if (layout && (patch.trees || patch.agents || patch.hosts || patch.assistant))
       state = { ...state, ...layout.restore(state) }
     if (before.tabs !== state.tabs) state = { ...state, tabs: marks.settle(before.tabs, state) }
+    if (before.tabs !== state.tabs || before.activeTabId !== state.activeTabId || before.groups !== state.groups)
+      settle(before)
     if (before.tabs !== state.tabs || before.browserPages !== state.browserPages) marks.save(state)
     if (
       before.tabs !== state.tabs ||
@@ -1011,7 +1030,10 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       if (!change) return false
       if (commit) {
         layout?.focusChanged()
+        // 다른 그룹의 탭 줄에 놓으면 새 탭이 그 그룹에 열린다.
+        const group = state.groups.of[drop.id]
         set(change)
+        if (group) api.joinTab(change.activeTabId, group)
       }
       return true
     },
@@ -1022,7 +1044,10 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       const index = tabs.findIndex((item) => item.id === target)
       if (index < 0) return
       tabs.splice(index + Number(after), 0, tab.kind === 'file' && tab.preview ? permanent(tab) : tab)
+      // 다른 그룹의 탭 줄에 놓으면 그 그룹으로 옮긴다.
+      const group = state.groups.of[target]
       set({ tabs })
+      if (group) api.joinTab(id, group)
     },
     activate: (tabId: string) => {
       layout?.focusChanged()
@@ -1422,10 +1447,10 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       set({ tabs, drafts, ...(activeTabId ? { activeTabId } : { activeTabId: undefined }) })
     },
     ...tabTools,
+    ...createGroups({ get: () => state, set, closeTabs: (ids) => api.closeTabs(ids), newId: () => newId('group') }),
     keepFile,
     ...createDrafts({ client, keepFile, get: () => state, set, closeTab: (id) => api.closeTab(id) }),
-    /** 새 브라우저 탭을 열고 그 탭으로 간다. 실패 이유는 화면이 알맞은 언어로 알린다. */
-    collapseBrowser: () => set({ browserBeside: undefined }),
+    /** 새 브라우저 탭을 열고 그 탭으로 간다. split이면 옆 그룹에 연다. 실패 이유는 화면이 알맞은 언어로 알린다. */
     openBrowser: async (
       url = state.browserPrefs.home || 'about:blank',
       options?: { background: boolean; split: boolean },
@@ -1438,11 +1463,9 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       if (!state.browserPages[page.id]) syncBrowser([...Object.values(state.browserPages), page])
       const browser = browserTabId(page.id)
       if (options && source && state.activeTabId !== source.id) return
-      const beside = options?.split && source && ['terminal', 'file', 'agent'].includes(source.kind)
-      set({
-        ...(beside ? { browserBeside: { source: source.id, browser } } : {}),
-        ...(!options?.background || !source ? { activeTabId: browser } : {}),
-      })
+      if (options?.split && source && ['terminal', 'file', 'agent'].includes(source.kind))
+        return api.openBeside(browser, source.id, options.background)
+      if (!options?.background || !source) set({ activeTabId: browser })
     },
     /** 워크트리의 파일을 브라우저 탭에서 미리 본다. */
     openDoc: async ({ hostId, worktreeId }: WorktreeRef, path: string) => {

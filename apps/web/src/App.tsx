@@ -2,7 +2,6 @@ import { ReviewContext, type ReviewPlugin } from './settings/plugin-suggestions.
 import { usePrimarySelection } from './settings/primary-selection.js'
 import { preferred } from './device/opening.js'
 import { RecentTabs } from './chrome/RecentTabs.js'
-import { paneHint } from './terminal/pane-shortcuts.js'
 import { useRooms } from './chrome/rooms.js'
 import { RoomView, RoomDialog } from './chrome/RoomView.js'
 import { Channels, Sender, ThreadFeed } from './chrome/Channels.js'
@@ -66,7 +65,10 @@ import { MachineTools } from './chrome/MachineTools.js'
 import { TidyTool } from './worktree/TidyTool.js'
 import { StatusBar } from './chrome/StatusBar.js'
 import { ContextMenu } from './chrome/ContextMenu.js'
-import { renamable, tabMenuItems, type MenuItem } from './chrome/tab-menu.js'
+import { renamable, type MenuItem } from './chrome/tab-menu.js'
+import { TabArea } from './chrome/TabArea.js'
+import { tabsIn } from './chrome/tab-groups.js'
+import { tabRowMenu } from './chrome/tab-row-menu.js'
 import { TabKeys } from './chrome/TabKeys.js'
 import { TabRow, tabTitle } from './chrome/TabRow.js'
 import { ExtensionPrompts } from './browser/extensions/ExtensionPromptDialog.js'
@@ -98,7 +100,8 @@ export type AppProps = {
   store: PitterStore
   version: string
   /** 탭 본문(터미널 분할 보기). 시험에서는 xterm 없이 바꿔 끼운다. */
-  renderTab?: (tab: Tab, active: boolean) => ReactNode
+  /** visible은 화면에 보이는지, focused는 그중 지금 쓰는 그룹인지다. */
+  renderTab?: (tab: Tab, visible: boolean, focused: boolean) => ReactNode
   /** 등록한 기기(넓은 화면 태블릿 등)에서는 폰 접속 설정을 열지 않는다(로컬 창 API만 있다). */
   who?: WhoAmI
   /** 화면 언어(기기마다 따로 둔다). 설정 General에서 바꾼다. */
@@ -113,6 +116,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const trees = usePitter(store, (s) => s.trees)
   const tabs = usePitter(store, (s) => s.tabs)
   const activeTabId = usePitter(store, (s) => s.activeTabId)
+  const groups = usePitter(store, (s) => s.groups)
   const selected = usePitter(store, (s) => s.selectedWorktree)
   const notices = usePitter(store, (s) => s.notices)
   const agents = usePitter(store, (s) => s.agents)
@@ -612,11 +616,8 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     selected,
     () => openSettings('floating'),
   )
-  const paired = usePitter(store, (s) => s.browserBeside)
   const overlay = who?.kind !== 'device' ? floating.shown : undefined
-  const beside =
-    !overlay && paired && (paired.source === activeTabId || paired.browser === activeTabId) ? paired : undefined
-  const visibleTabs = new Set([activeTabId, overlay?.behind, beside?.browser, beside?.source])
+  const keepFile = usage.settings.editorPreviewTabsEnabled ? store.keepFile : undefined
   const spaceLabel = (at: WorktreeRef) => spaces.find((s) => workspaceKey(s) === workspaceKey(at))?.label ?? ''
   const openMember = (id: string) => {
     if (store.openMember(id) === 'no-worktree') store.notify(new Error(t('menu.noWorktree')))
@@ -655,6 +656,16 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     setPreviousTab(activeTabId)
     setOverview(false)
   }
+  /** 접힌 패널을 여는 단추. 그 쪽 끝에 닿는 탭 줄에만 둔다. */
+  const panelOpener = (side: 'left' | 'right', atEnd: boolean) =>
+    atEnd &&
+    !docked(side) && (
+      <PanelButton
+        side={side}
+        label={t(side === 'left' ? 'panel.openLeft' : 'panel.openRight')}
+        onClick={() => showPanel(side)}
+      />
+    )
   const talking = channels && conversation && overview
   const feed = channels && (overview || !active)
   const openRoom = (id: string) => {
@@ -1029,244 +1040,179 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                 )}
               </div>
             )}
-            {!talking && (
-              <TabRow
-                onKeepFile={usage.settings.editorPreviewTabsEnabled ? store.keepFile : undefined}
-                bells={bells}
-                renaming={renaming}
-                onRenameStart={(id) => renamable(tabs.find((x) => x.id === id)) && setRenaming(id)}
-                onRename={(id, title) => {
-                  setRenaming(undefined)
-                  const tab = tabs.find((x) => x.id === id)
-                  if (title !== undefined && tab?.kind === 'terminal')
-                    void store.renameTerminal(tab.panes[0]!, title).catch(store.notify)
-                }}
-                onMove={store.moveTab}
-                tabs={tabs}
-                members={members}
-                activeTabId={feed ? undefined : activeTabId}
-                onActivate={(id) => {
-                  setOverview(false)
-                  activateTab(id)
-                }}
-                onClose={store.requestClose}
-                onNewTab={() => setMenuOpen((o) => !o)}
-                hostNames={Object.fromEntries(hosts.map((h) => [h.id, h.name]))}
-                agentStatus={agentStatus}
-                unsaved={unsavedTabs}
-                site={{ api: store.client.browser, pages: browserPages }}
-                onMute={(id, on) => void store.client.browser.act(id, { do: 'mute', on }).catch(store.notify)}
-                onContextMenu={(id, x, y) => {
-                  const tab = tabs.find((tb) => tb.id === id)
-                  const items = tab
-                    ? tabMenuItems(store, tab, t, tab.kind === 'terminal' ? shownPane(tab) : undefined)
-                    : []
-                  if (tab?.kind === 'file' && tab.preview && usage.settings.editorPreviewTabsEnabled)
-                    items.unshift({ label: t('tabs.keepFile'), run: () => store.keepFile(id) })
-                  if (tab?.kind === 'terminal') {
-                    if (tab.panes.length > 1)
-                      items.unshift(
-                        {
-                          label: t('tabs.equalize'),
-                          run: () => store.equalizePanes(tab.id),
-                        },
-                        {
-                          label: t(tab.zoomed ? 'tabs.unzoom' : 'tabs.zoom'),
-                          shortcut: paneHint('zoom'),
-                          run: () => store.togglePaneZoom(tab.id),
-                        },
-                      )
-                    items.unshift(
-                      {
-                        label: t('tabs.splitRight'),
-                        shortcut: paneHint('right'),
-                        run: () => void store.splitRight(tab.id).catch(store.notify),
-                      },
-                      {
-                        label: t('tabs.splitDown'),
-                        shortcut: paneHint('down'),
-                        run: () => void store.splitPane(tab.id, 'down').catch(store.notify),
-                      },
-                    )
-                  }
-                  if (renamable(tab)) items.unshift({ label: t('tabs.rename'), run: () => setRenaming(id) })
-                  items.unshift({
-                    label: t(tab?.pinned ? 'tabs.unpin' : 'tabs.pin'),
-                    run: () => store.pinTab(id, !tab?.pinned),
-                  })
-                  const at = tabs.findIndex((x) => x.id === id)
-                  const mac = navigator.platform.startsWith('Mac')
-                  items.push(
-                    {
-                      label: t('tabs.closeOthers'),
-                      line: items.length > 0,
-                      disabled: !tabs.some((x) => x.id !== id && !x.pinned),
-                      run: () => store.closeTabs(tabs.filter((x) => x.id !== id).map((x) => x.id)),
-                    },
-                    {
-                      label: t('tabs.closeRight'),
-                      disabled: !tabs.slice(at + 1).some((x) => !x.pinned),
-                      run: () => store.closeTabs(tabs.slice(at + 1).map((x) => x.id)),
-                    },
-                    {
-                      label: t('tabs.reopen'),
-                      shortcut: mac ? '⌘⇧T' : 'Ctrl+Shift+T',
-                      run: () => void store.reopenTab().catch(store.notify),
-                    },
-                  )
-                  setCtx({ items, x, y, tab: id })
-                }}
-                menu={
-                  menuOpen ? (
-                    <NewTabMenu
-                      onTerminal={newTerminal}
-                      // 시뮬레이터는 이 컴퓨터의 것만 열므로 Windows 앱에는 두지 않는다.
-                      onSimulator={simulatorEnabled ? () => launchSimulator('auto') : undefined}
-                      chooseSimulator={
-                        simulatorEnabled && preferred(emulator) ? () => launchSimulator('manual') : undefined
-                      }
-                      onBrowser={window.pitter?.browser ? newBrowser : undefined}
-                      screens={screenHosts(hosts)}
-                      onScreen={(hostId) => {
-                        setMenuOpen(false)
-                        store.openScreen(hostId)
-                      }}
-                      onLogs={
-                        who?.kind !== 'device'
-                          ? () => {
-                              setMenuOpen(false)
-                              store.openLog({ kind: 'app' }, t('logs.app'))
-                            }
-                          : undefined
-                      }
-                      onScenes={
-                        scenesReady
-                          ? () => {
-                              setMenuOpen(false)
-                              store.openScene(undefined, t('scene.list'))
-                            }
-                          : undefined
-                      }
-                      available={selected ? (agentsAvailable[selected.hostId] ?? []) : []}
-                      onStartAgent={startAgent}
-                      spaces={spaces}
-                      space={selected}
-                      onSpace={(ref) => store.selectWorktree(ref)}
-                      chats={chats}
-                      onAttach={(s) => {
-                        setMenuOpen(false)
-                        if (channels) chooseChannel(s, s)
-                        else store.attachAgent(s.hostId, s.sessionId)
-                      }}
-                    />
-                  ) : null
-                }
-                onMenuDismiss={closeMenu}
-                start={
-                  !docked('left') && (
-                    <PanelButton side="left" label={t('panel.openLeft')} onClick={() => showPanel('left')} />
-                  )
-                }
-                end={
-                  <>
-                    {!docked('right') && (
-                      <PanelButton side="right" label={t('panel.openRight')} onClick={() => showPanel('right')} />
-                    )}
-                  </>
-                }
-                atLeft={!docked('left')}
-                atRight={!docked('right')}
-              />
-            )}
-            {feed && !talking && (
-              <ThreadFeed
-                chats={chats}
-                members={members}
-                spaces={spaces}
-                selected={selected}
-                onSelect={chooseChannel}
-                create={() => setMenuOpen(true)}
-              />
-            )}
-            {!channels && tabs.length === 0 && (
-              <div
-                style={{
-                  flex: 1,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 10,
-                  color: 'var(--muted)',
-                }}
-              >
-                <span>{t('tabs.none')}</span>
-                <button
-                  onClick={() => setMenuOpen(true)}
-                  style={{
-                    height: 34,
-                    padding: '0 14px',
-                    borderRadius: 8,
-                    border: '1px solid var(--line2)',
-                    color: 'var(--text)',
-                  }}
-                >
-                  {t('tabs.open')}
-                </button>
-              </div>
-            )}
-            <div
-              data-browser-split={beside ? 'true' : undefined}
-              style={{ display: feed || !tabs.length ? 'none' : 'flex', minWidth: 0, minHeight: 0, flex: 1 }}
-            >
-              {tabs.map((tab) => (
-                <div
-                  key={tab.id}
-                  data-tab-panel={tab.id}
-                  onPointerDownCapture={() => {
-                    if (beside && tab.id !== activeTabId) store.activate(tab.id)
-                  }}
-                  inert={tab.id === overlay?.behind && tab.id !== activeTabId}
-                  className={overlay?.id === tab.id ? 'float-panel' : undefined}
-                  style={{
-                    flex: 1,
-                    minHeight: 0,
-                    minWidth: 0,
-                    order: tab.id === beside?.browser ? 1 : 0,
-                    borderLeft: tab.id === beside?.browser ? '1px solid var(--line2)' : undefined,
-                    display: visibleTabs.has(tab.id) ? 'flex' : 'none',
-                  }}
-                >
-                  {overlay?.id === tab.id ? floating.header : null}
-                  <Sender.Provider
-                    value={
-                      channels && tab.kind === 'agent'
-                        ? {
-                            agent: tab.agent,
-                            member: members.find(
-                              (m) =>
-                                m.id === (tab.memberId ?? roomOwners.get(JSON.stringify([tab.hostId, tab.sessionId]))),
-                            ),
+            <TabArea
+              store={store}
+              covered={feed}
+              float={overlay && { ...overlay, header: floating.header }}
+              strip={
+                talking
+                  ? undefined
+                  : (group, edge) => {
+                      const row = group ? tabsIn(groups, tabs, group) : tabs
+                      return (
+                        <TabRow
+                          onKeepFile={keepFile}
+                          bells={bells}
+                          renaming={renaming}
+                          onRenameStart={(id) => renamable(tabs.find((x) => x.id === id)) && setRenaming(id)}
+                          onRename={(id, title) => {
+                            setRenaming(undefined)
+                            const tab = tabs.find((x) => x.id === id)
+                            if (title !== undefined && tab?.kind === 'terminal')
+                              void store.renameTerminal(tab.panes[0]!, title).catch(store.notify)
+                          }}
+                          onMove={store.moveTab}
+                          tabs={row}
+                          members={members}
+                          activeTabId={feed ? undefined : group ? groups.shown[group] : activeTabId}
+                          onActivate={(id) => {
+                            setOverview(false)
+                            activateTab(id)
+                          }}
+                          onClose={store.requestClose}
+                          onNewTab={() => setMenuOpen((o) => !o)}
+                          hostNames={Object.fromEntries(hosts.map((h) => [h.id, h.name]))}
+                          agentStatus={agentStatus}
+                          unsaved={unsavedTabs}
+                          site={{ api: store.client.browser, pages: browserPages }}
+                          onMute={(id, on) => void store.client.browser.act(id, { do: 'mute', on }).catch(store.notify)}
+                          onContextMenu={(id, x, y) =>
+                            setCtx({
+                              items: tabRowMenu({
+                                store,
+                                t,
+                                id,
+                                row,
+                                group,
+                                onRename: setRenaming,
+                                onKeepFile: keepFile,
+                              }),
+                              x,
+                              y,
+                              tab: id,
+                            })
                           }
-                        : null
+                          menu={
+                            menuOpen && (!group || group === groups.focused) ? (
+                              <NewTabMenu
+                                onTerminal={newTerminal}
+                                // 시뮬레이터는 이 컴퓨터의 것만 열므로 Windows 앱에는 두지 않는다.
+                                onSimulator={simulatorEnabled ? () => launchSimulator('auto') : undefined}
+                                chooseSimulator={
+                                  simulatorEnabled && preferred(emulator) ? () => launchSimulator('manual') : undefined
+                                }
+                                onBrowser={window.pitter?.browser ? newBrowser : undefined}
+                                screens={screenHosts(hosts)}
+                                onScreen={(hostId) => {
+                                  setMenuOpen(false)
+                                  store.openScreen(hostId)
+                                }}
+                                onLogs={
+                                  who?.kind !== 'device'
+                                    ? () => {
+                                        setMenuOpen(false)
+                                        store.openLog({ kind: 'app' }, t('logs.app'))
+                                      }
+                                    : undefined
+                                }
+                                onScenes={
+                                  scenesReady
+                                    ? () => {
+                                        setMenuOpen(false)
+                                        store.openScene(undefined, t('scene.list'))
+                                      }
+                                    : undefined
+                                }
+                                available={selected ? (agentsAvailable[selected.hostId] ?? []) : []}
+                                onStartAgent={startAgent}
+                                spaces={spaces}
+                                space={selected}
+                                onSpace={(ref) => store.selectWorktree(ref)}
+                                chats={chats}
+                                onAttach={(s) => {
+                                  setMenuOpen(false)
+                                  if (channels) chooseChannel(s, s)
+                                  else store.attachAgent(s.hostId, s.sessionId)
+                                }}
+                              />
+                            ) : null
+                          }
+                          onMenuDismiss={closeMenu}
+                          start={panelOpener('left', edge.left)}
+                          end={panelOpener('right', edge.right)}
+                          atLeft={edge.left && !docked('left')}
+                          atRight={edge.right && !docked('right')}
+                        />
+                      )
+                    }
+              }
+              renderPanel={(tab, visible, focused) => (
+                <Sender.Provider
+                  value={
+                    channels && tab.kind === 'agent'
+                      ? {
+                          agent: tab.agent,
+                          member: members.find(
+                            (m) =>
+                              m.id === (tab.memberId ?? roomOwners.get(JSON.stringify([tab.hostId, tab.sessionId]))),
+                          ),
+                        }
+                      : null
+                  }
+                >
+                  <ReviewContext.Provider
+                    value={
+                      who?.kind === 'device'
+                        ? undefined
+                        : (item) => {
+                            setPluginReview(item)
+                            openSettings('plugins')
+                          }
                     }
                   >
-                    <ReviewContext.Provider
-                      value={
-                        who?.kind === 'device'
-                          ? undefined
-                          : (item) => {
-                              setPluginReview(item)
-                              openSettings('plugins')
-                            }
-                      }
-                    >
-                      {renderTab?.(tab, !feed && (tab.id === activeTabId || tab.id === beside?.browser))}
-                    </ReviewContext.Provider>
-                  </Sender.Provider>
+                    {renderTab?.(tab, visible, focused)}
+                  </ReviewContext.Provider>
+                </Sender.Provider>
+              )}
+            >
+              {feed && !talking && (
+                <ThreadFeed
+                  chats={chats}
+                  members={members}
+                  spaces={spaces}
+                  selected={selected}
+                  onSelect={chooseChannel}
+                  create={() => setMenuOpen(true)}
+                />
+              )}
+              {!channels && tabs.length === 0 && (
+                <div
+                  style={{
+                    flex: 1,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 10,
+                    color: 'var(--muted)',
+                  }}
+                >
+                  <span>{t('tabs.none')}</span>
+                  <button
+                    onClick={() => setMenuOpen(true)}
+                    style={{
+                      height: 34,
+                      padding: '0 14px',
+                      borderRadius: 8,
+                      border: '1px solid var(--line2)',
+                      color: 'var(--text)',
+                    }}
+                  >
+                    {t('tabs.open')}
+                  </button>
                 </div>
-              ))}
-            </div>
+              )}
+            </TabArea>
           </main>
           {grip('right')}
           {(docked('right') || drawer === 'right') && (
@@ -1829,6 +1775,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                   value: tabs.find((x) => x.id === ctx.tab)?.color,
                   pick: (color) => store.colorTab(ctx.tab!, color),
                 }
+              : undefined
+          }
+          onSplit={
+            ctx.tab && tabsIn(groups, tabs, groups.of[ctx.tab] ?? '').length > 1
+              ? (edge) => store.splitTab(ctx.tab!, edge)
               : undefined
           }
           onPicked={() => setCtx(null)}

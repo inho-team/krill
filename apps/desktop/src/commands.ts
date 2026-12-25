@@ -28,6 +28,8 @@ export const BROWSER_HOVER = 'pitter:browser:hover'
 export const BROWSER_CAPTURE = 'pitter:browser:capture'
 /** 화면 → main: 받아쓴 글을 페이지에서 고른 칸에 넣는다. 넣었는지 답한다. */
 export const BROWSER_INSERT = 'pitter:browser:insert'
+/** main → 화면: 놓은 페이지에 초점이 들어갔다. 페이지를 누른 것은 화면에 오지 않는다. */
+export const BROWSER_FOCUS = 'pitter:browser:focus'
 /** 화면 → main: 세션 토큰(동기). 실행 인자로 넘기면 프로세스 목록에 보인다. */
 export const TOKEN_GET = 'pitter:token:get'
 export const NETWORK_GET = 'pitter:network:get'

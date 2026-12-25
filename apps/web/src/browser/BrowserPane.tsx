@@ -1,3 +1,4 @@
+import { groupIds } from '../chrome/tab-groups.js'
 import { DEVICE_UNREACHABLE, isLoopbackHost, pageKey, type BrowserAct } from '@pitter/protocol'
 import { useEffect, useRef, useState } from 'react'
 import { browserTabId, placeOf, usePitter, type BrowserTab, type PitterStore } from '../api/store.js'
@@ -44,9 +45,21 @@ const REFUSED = -102
 const RETRY_MS = 3000
 
 /** 내 브라우저 탭(시안 4.3절). 페이지는 데스크톱 앱이 이 칸 위에 그리고, 여기서는 자리를 알린다. */
-export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: BrowserTab; active: boolean }) {
+export function BrowserPane({
+  store,
+  tab,
+  active,
+  focused = active,
+}: {
+  store: PitterStore
+  tab: BrowserTab
+  /** 화면에 보이는지. 탭 그룹을 나누면 여러 탭이 함께 보인다. */
+  active: boolean
+  /** 보이는 것 중 지금 쓰는 그룹인지. 단축키는 이 탭만 받는다. */
+  focused?: boolean
+}) {
   const { t } = useI18n()
-  const beside = usePitter(store, (s) => s.browserBeside?.browser === tab.id)
+  const beside = usePitter(store, (s) => groupIds(s.groups).length === 2)
   const { pageId } = tab
   const api = store.client.browser
   const page = usePitter(store, (s) => s.browserPages[pageId])
@@ -117,7 +130,7 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
   })
   // 페이지를 보며 누른 단축키는 앱이 넘겨주고, 이 칸에 초점이 있을 때 누른 것은 여기서 받는다.
   useEffect(() => {
-    if (!active) return
+    if (!focused) return
     const off = window.pitter?.onCommand?.((cmd) => {
       if (cmd === 'browser-find') latest.current.open('find')
       if (cmd === 'browser-address') latest.current.open('address')
@@ -147,7 +160,7 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
       off?.()
       window.removeEventListener('keydown', onKey)
     }
-  }, [active, api, pageId])
+  }, [focused, api, pageId])
 
   const local = isLoopbackHost(URL.parse(page?.url ?? '')?.hostname ?? '')
   const retry =
@@ -167,13 +180,13 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
   const elsewhere = local && !page.via && host && !host.isLocal ? host : undefined
   return (
     <div
-      data-active-pane={active || undefined}
+      data-active-pane={focused || undefined}
       style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', padding: 12 }}
     >
       <AddressBar
         api={api}
         page={page}
-        active={active}
+        active={focused}
         history={search}
         focus={addressing}
         link={link}
@@ -186,8 +199,7 @@ export function BrowserPane({ store, tab, active }: { store: PitterStore; tab: B
             aria-label={t('link.collapse')}
             title={t('link.collapse')}
             onClick={() => {
-              store.activate(tab.id)
-              store.collapseBrowser()
+              store.fillWith(tab.id)
             }}
           >
             <ExpandIcon size={14} />

@@ -280,6 +280,8 @@ const ROUTE_ERRORS: Record<RouteFailure, { code: number; text: string }> = {
 
 export function createBrowserHost(opts: {
   window: () => BrowserWindow | undefined
+  /** 놓은 페이지에 초점이 들어갔다. spaceId는 에이전트 공간의 페이지일 때만 준다. */
+  focused: (pageId: string, spaceId?: string) => void
   /** 에이전트 공간의 다운로드를 받는 폴더. 공간을 닫을 때 지운다. */
   downloadsDir: string
   ko: () => boolean
@@ -1142,6 +1144,12 @@ export function createBrowserHost(opts: {
         const level = e.level === 'warning' ? 'warn' : e.level
         events?.console(p.id, { level, text: e.message, ...(at ? { from: at } : {}) })
       })
+    wc.on('focus', () => {
+      if (!p.placed) return
+      opts.focused(p.id, p.owner === 'agent' ? p.spaceId : undefined)
+      // 확장이 보는 지금 탭은 나란히 놓인 것 중 쓰고 있는 페이지다.
+      if (profileOf(p.jar)) ext.active(p.id)
+    })
     wc.on('before-mouse-event', (e, m) => {
       onInput(m.type)
       if (!byUser(p) || !p.placed) return
@@ -1559,8 +1567,8 @@ export function createBrowserHost(opts: {
     if (resized && p.emulation.view) emulate(p)
     else lay(p)
     if (p.placed) return
-    // 한 번에 한 페이지만 보인다.
-    for (const other of pages.values()) detach(other)
+    // 탭 그룹을 나누면 여러 페이지가 함께 놓인다. 에이전트 공간은 탭이 하나라 그 안에서는 한 페이지만 보인다.
+    if (p.owner === 'agent') for (const other of pages.values()) if (other.spaceId === p.spaceId) detach(other)
     p.placed = true
     if (profileOf(p.jar)) ext.active(p.id)
     if (p.owner === 'agent') {

@@ -665,6 +665,8 @@ declare global {
         insertText?(pageId: string, text: string): Promise<boolean>
         /** 마우스를 올린 링크. 벗어나면 빈 글이다. 옛 앱에는 없다. */
         onHover?(cb: (pageId: string, url: string) => void): () => void
+        /** 놓은 페이지에 초점이 들어갔다. 옛 앱에는 없다. */
+        onFocus?(cb: (pageId: string, spaceId?: string) => void): () => void
       }
       /** 옛 앱과 원격 창에는 없다. */
       passwords?: PasswordBridge

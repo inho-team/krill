@@ -5,6 +5,7 @@ import {
   BROWSER_CAPTURE,
   BROWSER_INSERT,
   BROWSER_HOVER,
+  BROWSER_FOCUS,
   BROWSER_PLACE,
   EXTENSIONS,
   EXTENSION_SHOW,
@@ -99,6 +100,12 @@ if (location.protocol === 'file:') {
         const listener = (_e: unknown, pageId: string, url: string) => cb(pageId, url)
         ipcRenderer.on(BROWSER_HOVER, listener)
         return () => ipcRenderer.removeListener(BROWSER_HOVER, listener)
+      },
+      /** 놓은 페이지에 초점이 들어갔다. spaceId는 에이전트 공간의 페이지일 때만 온다. */
+      onFocus: (cb: (pageId: string, spaceId?: string) => void) => {
+        const listener = (_e: unknown, pageId: string, spaceId?: string) => cb(pageId, spaceId)
+        ipcRenderer.on(BROWSER_FOCUS, listener)
+        return () => ipcRenderer.removeListener(BROWSER_FOCUS, listener)
       },
     },
     passwords: {
