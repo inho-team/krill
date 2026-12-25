@@ -22,6 +22,8 @@ import { mountVisualRoutes, type ReadImage } from '../agents/visual-routes.js'
 import { toApiError, cookieValue, sameToken } from '../shared/http.js'
 import { mountVideoFileRoute, mountVideoRoutes } from '../video/video-routes.js'
 import type { VideoService } from '../video/video.js'
+import { mountSceneRoutes } from '../scenes/scene-routes.js'
+import type { SceneService } from '../scenes/scenes.js'
 import { mountTerminalFileRoutes } from '../terminals/terminal-files.js'
 
 function tokenFrom(header: string | undefined, cookie: string | undefined): string | undefined {
@@ -59,6 +61,8 @@ export type ApiOptions = {
   chatImage: ReadImage
   /** 영상 엔진. */
   video?: VideoService
+  /** 3D 장면. */
+  scenes?: SceneService
   /** 기기 칸(시뮬레이터·에뮬레이터). */
   devices?: DeviceService
   /** 폰(외부 리스너)에서 온 요청이다. 기기 화면을 폰 크기로 연다. */
@@ -150,5 +154,6 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
   mountTeamsRoutes(app, opts.teams, opts.tickets)
   mountWorkflowRoutes(app, opts.workflows, opts.runner)
   if (opts.video) mountVideoRoutes(app, opts.video)
+  if (opts.scenes) mountSceneRoutes(app, opts.scenes)
   return app
 }

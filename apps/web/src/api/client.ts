@@ -1,3 +1,4 @@
+import type { SceneSource } from '@pitter/scene'
 import type { ChannelAction, ChannelSnapshot } from '@pitter/protocol'
 import type { BotToolsClient } from '../chrome/BotTools.js'
 import type { DictationHeard, HeldFile, SpeechSetup, TerminalFile, TerminalRunning } from '@pitter/protocol'
@@ -5,6 +6,7 @@ import type {
   CalendarClient,
   ScheduleChange,
   ScheduleSnapshot,
+  SceneSnapshot,
   VideoCheck,
   VideoCheckRequest,
   VideoJob,
@@ -412,6 +414,13 @@ export interface PitterClient {
     cancel(runId: string): Promise<WorkflowsSnapshot>
   }
   /** 영상 엔진. 파일 경로는 서버가 있는 컴퓨터의 절대 경로다. */
+  /** 3D 장면. 목록은 WebSocket(scenes.changed)으로 온다. */
+  scenes: {
+    /** 장면 키트의 코드. 처음 한 번만 받는다. */
+    kit(): Promise<string>
+    load(name: string, n: number): Promise<SceneSource>
+    remove(name: string): Promise<SceneSnapshot>
+  }
   video: {
     snapshot(): Promise<VideoSnapshot>
     check(q: VideoCheckRequest): Promise<VideoCheck>
@@ -516,6 +525,7 @@ export function createHttpClient(
   const queue: string[] = []
   // 화면이 구독을 시작하기 전에 도착한 초기 목록을 보관한다.
   const initial: ServerMessage[] = []
+  let kit: Promise<string> | undefined
   let opened = false
   let ws: WebSocket | undefined
   let retry = 0
@@ -955,6 +965,20 @@ export function createHttpClient(
       decide: (runId, option) =>
         call(`/api/v1/runs/${encodeURIComponent(runId)}/decide`, { method: 'POST', body: JSON.stringify({ option }) }),
       cancel: (runId) => call(`/api/v1/runs/${encodeURIComponent(runId)}/cancel`, { method: 'POST' }),
+    },
+    scenes: {
+      kit: () => {
+        kit ??= call<{ kit: string }>('/api/v1/scenes/kit').then(
+          (r) => r.kit,
+          (e: unknown) => {
+            kit = undefined
+            throw e
+          },
+        )
+        return kit
+      },
+      load: (name, n) => call(`/api/v1/scenes/${encodeURIComponent(name)}/source?n=${n}`),
+      remove: (name) => call(`/api/v1/scenes/${encodeURIComponent(name)}`, { method: 'DELETE' }),
     },
     video: {
       snapshot: async () => {

@@ -208,6 +208,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   const workflowFail: { error?: Error } = {}
   /** 영상 엔진이 줄 답과 부른 차례. */
   const videoCalls: string[] = []
+  const sceneCalls: string[] = []
   const video: { snapshot: VideoSnapshot; check: VideoCheck; fail?: Error } = {
     snapshot: { status: { engine: true, ffmpeg: true, whisper: true, uv: true, sculta: true }, jobs: [] },
     check: { ok: true, lines: 4, scenes: 5, audio: 'ok', totalSecs: 8.2, errors: [], warnings: [] },
@@ -712,6 +713,17 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         return tsnap()
       },
     },
+    scenes: {
+      kit: async () => 'kit',
+      load: async (name, n) => {
+        sceneCalls.push(`load:${name}:${n}`)
+        return { n, settings: { title: name }, place: null, files: {}, credits: [] }
+      },
+      remove: async (name) => {
+        sceneCalls.push(`remove:${name}`)
+        return { available: true, scenes: [] }
+      },
+    },
     video: {
       snapshot: async () => {
         if (video.fail) throw video.fail
@@ -833,6 +845,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     workflowCalls,
     video,
     videoCalls,
+    sceneCalls,
     workflowFail,
     settingsCalls,
     held,

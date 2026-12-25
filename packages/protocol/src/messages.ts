@@ -4,6 +4,7 @@ import type { BrowserServerMessage } from './browser.js'
 import type { ComputerServerMessage } from './computer.js'
 import type { RemoteServerMessage } from './remote.js'
 import type { NoteServerMessage } from './review.js'
+import type { SceneServerMessage } from './scene.js'
 import type { TeamServerMessage } from './team.js'
 import type { TicketServerMessage } from './ticket.js'
 import type { VideoServerMessage } from './video.js'
@@ -28,3 +29,4 @@ export type ServerMessage =
   | TicketServerMessage
   | WorkflowServerMessage
   | VideoServerMessage
+  | SceneServerMessage

@@ -282,6 +282,12 @@ export const CalendarIcon = (p: P) => (
     <path d="M7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2" />
   </Svg>
 )
+/** 3D 장면. */
+export const CubeIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.500M12 12v9" />
+  </Svg>
+)
 /** 영상(레일의 Videos). */
 export const FilmIcon = (p: P) => (
   <Svg {...p}>

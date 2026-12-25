@@ -3,6 +3,7 @@ import { chmodSync, cpSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { build } from 'esbuild'
 import { bundleApp } from '../../../packages/daemon/scripts/bundle.mjs'
+import { buildKit } from '../../../packages/scene/scripts/build.mjs'
 
 const common = {
   bundle: true,
@@ -41,3 +42,5 @@ for (const f of ['install.sh', 'install.ps1']) cpSync(`${cli}/install/${f}`, `ou
 
 // 연결한 기기의 Pitter 데몬을 업데이트할 때 보낼 파일.
 await bundleApp(resolve('out/daemon'))
+// 3D 장면 키트와 내장 장소.
+await buildKit(resolve('out/scene'))

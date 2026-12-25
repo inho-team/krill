@@ -1,0 +1,12 @@
+{
+  "name": "city3d-spike",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "fetch": "node fetch.mjs",
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  }
+}

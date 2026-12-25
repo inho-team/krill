@@ -18,6 +18,7 @@ import type {
   CliToolSource,
   CliWorktree,
   VideoJob,
+  Scene,
 } from '@pitter/protocol'
 import { toolCanonical } from '@pitter/protocol'
 import type { Io } from '../src/run.js'
@@ -230,9 +231,31 @@ function videoReply(pathname: string): unknown {
   return last === 'jobs' ? { jobs: [videoJob] } : { job: videoJob }
 }
 
+const b64 = (s: string) => Buffer.from(s).toString('base64')
+export const sceneFiles = { 'scene.json': '{"kit":1,"name":"pangyo-snow","title":"판교"}', 'lib/a.js': 'export {}' }
+export const sceneRow: Scene = {
+  name: 'pangyo-snow',
+  versions: [{ n: 2, hash: 'h', title: '판교', files: 2, bytes: 60, at: 2 }],
+  createdAt: 1,
+}
+export const sceneShot = { n: 2, png: b64('PNG'), error: null, ready: true, fps: 59.7 }
+
+function sceneReply(pathname: string, hasBody: boolean): unknown {
+  if (pathname.endsWith('/shot')) return sceneShot
+  if (pathname.endsWith('/files'))
+    return {
+      name: sceneRow.name,
+      n: 2,
+      files: Object.fromEntries(Object.entries(sceneFiles).map(([k, v]) => [k, b64(v)])),
+    }
+  return hasBody ? { scene: sceneRow, n: 2, same: false } : { scenes: [sceneRow] }
+}
+export const sceneFolder = (dir: string, files: Record<string, string> = sceneFiles) => toolFolder(dir, files)
+
 /** 서버가 경로마다 주는 응답. */
 export function replyFor(url: string, hasBody = false): unknown {
   const { pathname } = new URL(url, 'http://x')
+  if (pathname.includes('/scenes')) return sceneReply(pathname, hasBody)
   if (pathname.includes('/video/'))
     return pathname.endsWith('/jobs') && hasBody ? { job: videoJob } : videoReply(pathname)
   if (pathname.includes('/computer/')) return computerReply(pathname.split('/').at(-1)!)
