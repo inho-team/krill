@@ -1,10 +1,10 @@
 import { createHeightGovernor, readVisualMessage } from '@pitter/orca-client/visual-frame'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Linking, Modal, Pressable, useColorScheme, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
 import { lang, t } from '../i18n'
 import type { SessionRef } from '../state/views'
+import { useWindowInsets } from './columns'
 import { canAskLink, mayLoad, visualTheme, type VisualPage } from '../state/visual'
 import { useChat } from './attach'
 import { Button, Card } from './parts'
@@ -119,7 +119,7 @@ export function Visual({
   over?: boolean | undefined
 }) {
   const colors = useColors()
-  const insets = useSafeAreaInsets()
+  const insets = useWindowInsets()
   const light = useColorScheme() === 'light'
   const source = useChat()
   const { hostId, sessionId } = session

@@ -423,6 +423,12 @@ pub fn extract_audio(movie: &Path, aac: &Path) -> Result<()> {
 }
 
 const AAC_BITRATE: &str = "192k";
+/// FFmpeg 9.1의 자체 AAC 인코더는 nmr(기본값)과 twoloop 방식에서 소리와 무음이 번갈아 나오면 끝없이 돈다.
+/// 맥에서는 시스템 인코더를 쓰고, 없는 곳에서는 멈추지 않는 fast 방식을 쓴다.
+#[cfg(target_os = "macos")]
+const AAC_CODEC: &[&str] = &["-c:a", "aac_at"];
+#[cfg(not(target_os = "macos"))]
+const AAC_CODEC: &[&str] = &["-c:a", "aac", "-aac_coder", "fast"];
 
 /// FFmpeg 명령 command에 audio의 음량 보정과 공통 출력 옵션을 적용한다.
 fn audio_args(command: &mut Command, audio: AudioInput<'_>) -> Result<()> {
@@ -433,12 +439,8 @@ fn audio_args(command: &mut Command, audio: AudioInput<'_>) -> Result<()> {
     if let Some(filter) = loudness_filter(audio_wav)? {
         command.arg("-af").arg(filter);
     }
-    // FFmpeg 9.1의 기본값 nmr은 소리와 무음이 번갈아 나오면 끝없이 돈다. 8.x의 기본값을 직접 고른다.
+    command.args(AAC_CODEC);
     command.args([
-        "-c:a",
-        "aac",
-        "-aac_coder",
-        "twoloop",
         "-b:a",
         AAC_BITRATE,
         "-ar",

@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["src/screen/page.ts"],
+  "include": ["src/screen/page.ts", "src/device/page.ts"],
   "exclude": []
 }

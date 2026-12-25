@@ -331,16 +331,56 @@ export function logs(doFetch: Fetch, c: Credentials) {
       if (typeof v?.log !== 'string' || !Array.isArray(v.lines)) throw new RequestFailed('refused')
       return v as LogChunk
     },
-    /** 그 컴퓨터의 시뮬레이터와 에뮬레이터. */
-    async devices(hostId: string): Promise<DeviceListResponse> {
-      const v = (await call(doFetch, c.origin, `/api/v1/hosts/${encodeURIComponent(hostId)}/devices`, {
-        token: c.token,
-      })) as Partial<DeviceListResponse>
+  }
+}
+
+/** 그 컴퓨터의 시뮬레이터와 에뮬레이터. */
+export function devices(doFetch: Fetch, c: Credentials, hostId: string) {
+  const base = `/api/v1/hosts/${encodeURIComponent(hostId)}/devices`
+  return {
+    async list(): Promise<DeviceListResponse> {
+      const v = (await call(doFetch, c.origin, base, { token: c.token })) as Partial<DeviceListResponse>
       if (!Array.isArray(v?.devices)) throw new RequestFailed('refused')
       return v as DeviceListResponse
     },
+    /** 화면 세션을 연다. 꺼진 기기는 켜느라 오래 걸린다. */
+    async open(deviceId: string): Promise<string> {
+      const v = (await call(doFetch, c.origin, `${base}/${encodeURIComponent(deviceId)}/open`, {
+        token: c.token,
+        method: 'POST',
+        body: {},
+        timeoutMs: 90_000,
+      })) as { session?: unknown }
+      if (typeof v?.session !== 'string') throw new RequestFailed('refused')
+      return v.session
+    },
   }
 }
+
+/** 에이전트 브라우저 공간을 가져오고, 돌려주고, 부탁에 답한다. 바뀐 공간은 연결로 온다. */
+export function browser(doFetch: Fetch, c: Credentials) {
+  // 돌려줄 때는 로그인을 저장하고 페이지를 떼느라 걸린다.
+  const send = async (path: string, body?: unknown, method = 'POST') =>
+    void (await call(doFetch, c.origin, `/api/v1/browser/${path}`, {
+      method,
+      token: c.token,
+      timeoutMs: 30_000,
+      ...(body === undefined ? {} : { body }),
+    }))
+  const space = (id: string) => `spaces/${encodeURIComponent(id)}`
+  const page = (id: string) => `pages/${encodeURIComponent(id)}`
+  return {
+    take: (id: string) => send(`${space(id)}/take`, { remote: true }),
+    giveBack: (id: string, saveSite?: string) =>
+      send(`${space(id)}/return`, saveSite === undefined ? {} : { saveSite }),
+    answer: (id: string, ask: string, allow: boolean) => send(`${space(id)}/answer`, { ask, allow }),
+    finish: (id: string) => send(space(id), undefined, 'DELETE'),
+    back: (id: string) => send(`${page(id)}/back`),
+    reload: (id: string) => send(`${page(id)}/reload`),
+    navigate: (id: string, url: string) => send(`${page(id)}/navigate`, { url }),
+  }
+}
+export type BrowserApi = ReturnType<typeof browser>
 
 /** 티켓을 만들고 고치고 지운다. 바뀐 목록은 연결로도 온다. */
 export function tickets(doFetch: Fetch, c: Credentials) {

@@ -1,5 +1,5 @@
 import { memo, type ReactElement, type Ref } from 'react'
-import { FlatList, Pressable, ScrollView, Text as NativeText, useWindowDimensions, View } from 'react-native'
+import { FlatList, Pressable, ScrollView, Text as NativeText, View } from 'react-native'
 import { t } from '../i18n'
 import type { Lines } from '../state/files'
 import type { Span, Tone } from '../state/highlight'
@@ -45,7 +45,6 @@ export function CodeView({
   footer?: ReactElement
   listRef?: Ref<CodeList>
 }) {
-  const { width } = useWindowDimensions()
   const height = lineHeightOf(fontSize)
   const gutter = Math.ceil(String(shown.length).length * fontSize * CHAR) + EDGE
   const list = (
@@ -77,7 +76,7 @@ export function CodeView({
   if (wrap) return list
   return (
     <ScrollView horizontal bounces={false} contentContainerStyle={{ flexGrow: 1 }}>
-      <View style={{ width: Math.max(width, gutter + EDGE * 2 + Math.ceil(units * fontSize * CHAR)) }}>{list}</View>
+      <View style={{ flexGrow: 1, width: gutter + EDGE * 2 + Math.ceil(units * fontSize * CHAR) }}>{list}</View>
     </ScrollView>
   )
 }

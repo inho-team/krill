@@ -298,7 +298,7 @@ function cliApp(tools: BotTools, caller: CliCaller) {
       ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
     })
     const text = await r.text()
-    return { status: r.status, body: (text.startsWith('{') ? JSON.parse(text) : {}) as Record<string, any> }
+    return { status: r.status, body: (text.startsWith('{') ? JSON.parse(text) : {}) as Record<string, unknown> }
   }
   return ask
 }
@@ -335,7 +335,7 @@ test('화면 경로: 파일을 읽고 승인한다. 폰에서는 관리 잠금�
     mountBotTools(app, tools, phone ? () => unlocked : undefined)
     return async (method: string, path: string, body?: unknown) => {
       const r = await app.request(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
-      return { status: r.status, body: (await r.json()) as any }
+      return { status: r.status, body: (await r.json()) as Record<string, unknown> }
     }
   }
   const mac = make(false)
@@ -356,7 +356,7 @@ test('화면 경로: 파일을 읽고 승인한다. 폰에서는 관리 잠금�
   expect((await mac('POST', '/api/v1/bot-tools', { kind: 'off', id: t.id, off: false })).status).toBe(200)
   expect((await mac('POST', '/api/v1/bot-tools', { kind: 'approve', id: t.id })).status).toBe(400)
   const done = await mac('POST', '/api/v1/bot-tools', action)
-  expect(done.body.tools[0]).toMatchObject({ approved: 1, pending: null })
+  expect((done.body as unknown as BotToolsSnapshot).tools[0]).toMatchObject({ approved: 1, pending: null })
   expect((await mac('POST', '/api/v1/bot-tools', action)).status).toBe(400)
 })
 
@@ -383,12 +383,13 @@ test('서버 전체: 채널이 연 봇 세션이 도구를 올리고, 화면에�
       headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-    return { status: r.status, body: (await r.json()) as any }
+    return { status: r.status, body: (await r.json()) as Record<string, unknown> }
   }
   const ui = (method: string, path: string, body?: unknown) => ask(TOKEN, method, path, body)
   const cli = (method: string, path: string, body?: unknown) => ask(conn.token, method, `/cli/v1${path}`, body)
   const hostId = (await ui('POST', '/api/v1/hosts/local', { name: 'mac' })).body.id as string
-  const memberId = (await ui('POST', '/api/v1/members', { name: '서하', engine: 'claude' })).body.members[0].id
+  const added = await ui('POST', '/api/v1/members', { name: '서하', engine: 'claude' })
+  const memberId = (added.body.members as { id: string }[])[0]!.id
   // 워크트리를 붙인 개인 대화가 봇의 세션을 연다.
   const posted = await ui('POST', '/api/v1/channels', {
     kind: 'post',
