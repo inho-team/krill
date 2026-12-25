@@ -1,7 +1,7 @@
-// Orca에서 인용할 때 코드 블록과 목록을 구분하는 부분을 가져왔다. 출처는 NOTICE.md에 있다.
-type Line = { start: number; end: number; text: string }
+// Orca에서 인용과 편집에 필요한 코드 블록과 목록을 구분하는 부분을 가져왔다. 출처는 NOTICE.md에 있다.
+export type Line = { start: number; end: number; text: string }
 
-function lineAt(text: string, offset: number): Line {
+export function lineAt(text: string, offset: number): Line {
   // lastIndexOf clamps -1 to 0, which would find a newline at the very start.
   const start = offset === 0 ? 0 : text.lastIndexOf('\n', offset - 1) + 1
   const newline = text.indexOf('\n', offset)
@@ -9,12 +9,12 @@ function lineAt(text: string, offset: number): Line {
   return { start, end, text: text.slice(start, end) }
 }
 
-function leadingSpace(text: string): string {
+export function leadingSpace(text: string): string {
   return /^[ \t]*/.exec(text)![0]
 }
 
 // Tabs stop every four columns, as Markdown counts them.
-function columns(space: string, from = 0): number {
+export function columns(space: string, from = 0): number {
   let column = from
   for (const char of space) {
     column = char === '\t' ? column + 4 - (column % 4) : column + 1
@@ -47,7 +47,7 @@ function closesFence(line: string, open: Fence, container: number): boolean {
 }
 
 /** A list item's marker and where its text starts. */
-type ListItem = {
+export type ListItem = {
   indent: string
   width: number
   bullet: string
@@ -62,7 +62,7 @@ type ListItem = {
 // `* * *` and `- - -` are rules, not items.
 const THEMATIC_BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/
 
-function parseListItem(line: string): ListItem | null {
+export function parseListItem(line: string): ListItem | null {
   const match = /^([ \t]*)(?:([-*+])|(\d{1,9})([.)]))([ \t]+)/.exec(line)
   if (!match || THEMATIC_BREAK.test(line)) {
     return null
@@ -84,7 +84,7 @@ function parseListItem(line: string): ListItem | null {
   }
 }
 
-type FencedBlock = {
+export type FencedBlock = {
   fence: Fence
   open: Line
   /** The column the text of the list item holding the block starts at; 0 outside a list. */
@@ -153,4 +153,29 @@ export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
       !blank && !item && !fence && !THEMATIC_BREAK.test(line.text) && !/^ {0,3}#{1,6}(?:[ \t]|$)/.test(line.text)
     yield { line, index, block, closes: false }
   }
+}
+
+export type MarkdownTextChange = { from: number; to: number; text: string }
+export function mapOffset(changes: readonly MarkdownTextChange[], offset: number): number {
+  let shift = 0
+  for (const change of changes) {
+    if (change.from > offset) {
+      break
+    }
+    if (change.to > offset) {
+      return change.from + shift + change.text.length
+    }
+    shift += change.text.length - (change.to - change.from)
+  }
+  return offset + shift
+}
+
+export function fencedLineStarts(text: string): Set<number> {
+  const starts = new Set<number>()
+  for (const { line, block } of fencedLines(text)) {
+    if (block && block.open.start !== line.start) {
+      starts.add(line.start)
+    }
+  }
+  return starts
 }
