@@ -1,0 +1,106 @@
+import type { DeviceInput } from '@pitter/protocol'
+import { useFocusEffect } from 'expo-router'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { AppState } from 'react-native'
+import { WebView as NativeWebView, type WebViewMessageEvent } from 'react-native-webview'
+import { devices } from '../connection/api'
+import { useConnection } from '../connection/provider'
+import type { FromPage, ToPage } from '../device/bridge'
+import { PAGE } from '../device/page.generated'
+import { DeviceSession, type DeviceDeps, type DeviceView as View } from '../state/device'
+import { encode, NativeSocket } from './screen-view'
+
+type Page = NativeWebView<object>
+
+/** 화면이 처음 그려지기 전의 빈 자리. 그 전에는 붙지 않는다. */
+const IDLE: DeviceDeps = {
+  open: async () => {
+    throw new Error('등록이 없다')
+  },
+  socket: () => {
+    throw new Error('등록이 없다')
+  },
+  toPage: () => undefined,
+  encode: () => '',
+  needsH264: false,
+}
+
+export type DeviceControl = {
+  view: View
+  send(inputs: DeviceInput[]): void
+  reopen(): void
+  page: { ref: React.RefObject<Page | null>; receive(m: FromPage): void }
+}
+
+/** 기기 화면 하나를 붙이고 다루는 손잡이. 이 화면이 앞에 보일 때만 붙는다. */
+export function useDevice(hostId: string, deviceId: string): DeviceControl {
+  const { session: paired } = useConnection()
+  const c = paired.kind === 'paired' ? paired.credentials : undefined
+  const api = useMemo(() => (c ? devices(fetch, c, hostId) : undefined), [c, hostId])
+  const ref = useRef<Page>(null)
+  const toPage = useCallback((m: ToPage) => {
+    ref.current?.injectJavaScript(`window.pitterDevice&&pitterDevice(${JSON.stringify(m)});true`)
+  }, [])
+  const [session] = useState(() => new DeviceSession(IDLE))
+  useLayoutEffect(() => {
+    if (!c || !api) return
+    session.use({
+      open: () => api.open(deviceId),
+      // React Native의 WebSocket은 요청 헤더를 받는다. 토큰을 주소에 넣지 않는다.
+      socket: (id) =>
+        new NativeSocket(`${c.origin.replace(/^http/, 'ws')}/api/v1/device-ws?session=${encodeURIComponent(id)}`, [], {
+          headers: { authorization: `Bearer ${c.token}` },
+        }),
+      toPage,
+      encode,
+      needsH264: deviceId.startsWith('android:'),
+    })
+  }, [session, c, api, deviceId, toPage])
+  const paid = c !== undefined
+  useFocusEffect(
+    useCallback(() => {
+      if (!paid) return
+      const turn = (state: string | null | undefined) => (state === 'active' ? session.start() : session.stop())
+      turn(AppState.currentState)
+      const sub = AppState.addEventListener('change', turn)
+      return () => {
+        sub.remove()
+        session.stop()
+      }
+    }, [session, paid]),
+  )
+  const view = useSyncExternalStore(session.subscribe, () => session.view)
+  return {
+    view,
+    send: (inputs) => session.send(inputs),
+    reopen: () => session.reopen(),
+    page: { ref, receive: (m) => session.fromPage(m) },
+  }
+}
+
+const SOURCE = { html: PAGE }
+
+export function DeviceView({ page }: { page: DeviceControl['page'] }) {
+  const { ref, receive } = page
+  return (
+    <NativeWebView<object>
+      ref={ref}
+      source={SOURCE}
+      onMessage={(e: WebViewMessageEvent) => receive(JSON.parse(e.nativeEvent.data) as FromPage)}
+      originWhitelist={['about:*']}
+      onShouldStartLoadWithRequest={(r) => r.url === 'about:blank'}
+      setSupportMultipleWindows={false}
+      onContentProcessDidTerminate={() => ref.current?.reload()}
+      onRenderProcessGone={() => ref.current?.reload()}
+      style={{ flex: 1, backgroundColor: '#000' }}
+      scrollEnabled={false}
+      bounces={false}
+      overScrollMode="never"
+      textZoom={100}
+      contentInsetAdjustmentBehavior="never"
+      automaticallyAdjustContentInsets={false}
+      allowsLinkPreview={false}
+      webviewDebuggingEnabled={__DEV__}
+    />
+  )
+}
