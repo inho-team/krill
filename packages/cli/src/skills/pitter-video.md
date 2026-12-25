@@ -8,9 +8,10 @@ These commands run the video engine inside the Pitter app on the user's Mac. The
 pitter video status
 pitter video schema
 pitter video schema chart
+pitter video schema overlay
 ```
 
-`status` exits with 1 when the engine or `ffmpeg` is missing; tell the user what it printed and do not install anything yourself. `sculta` is needed only to make 3D models. `schema` prints the top-level fields and the scene kinds, and `schema <kind>` prints the fields of one kind with examples. Read it before you write scenes, and do not guess field names.
+`status` exits with 1 when the engine or `ffmpeg` is missing; tell the user what it printed and do not install anything yourself. `sculta` is needed only to make 3D models. `schema` prints the top-level fields and the scene kinds, and `schema <kind>` prints the fields of one kind with examples. `schema overlay` prints the labels, arrows and other marks that go in `overlays`. Read it before you write scenes, and do not guess field names.
 
 ## Check, then look
 
@@ -57,7 +58,7 @@ To show a part being machined, make one Sculta part per step and let `stages` sw
 - Name the steps in order, such as `s0`, `s1`, `s2`. Give the shape that you cut away in this step a bright material, and cut the earlier steps again with the material of the stock. Then only the fresh faces are bright, because a cut face keeps the material of the shape that cut it.
 - List the steps in `stages` as `{"time": "n01.start+0.4", "node": "s1"}`. A step replaces the one before it at once, so use more and smaller steps for a smoother cut (64 at most). `"node": null` hides the part.
 - Put the tool in a part of its own with `opacity` around 0.4 and an `animation`, and end each move at the time of the step that it cuts. For a cross-section, cut the finished shape in half and make that the last step.
-- Label the steps with `overlays` of type `text`. Show a tool name, a speed or a machining time only when the user gave it. The movement is an illustration, not a tool path that a machine can run; say so if it could be mistaken for one.
+- Label the steps with `overlays` of type `text`. A label fades out for 0.4 seconds after `until`, so end it that much before the next label starts in the same place. Show a tool name, a speed or a machining time only when the user gave it. The movement is an illustration, not a tool path that a machine can run; say so if it could be mistaken for one.
 
 Remarks about the shapes:
 

@@ -89,6 +89,33 @@ fn example_checks_previews_and_renders_with_builtin_theme() {
         assert!(dir.path().join(name).is_file(), "{name}");
     }
     assert!(std::fs::metadata(&mp4).unwrap().len() > 10_000);
+    // hello 예제에는 배경음악과 효과음이 없으므로 임시 음성만 넣은 영상은 조용해야 한다.
+    let volume = max_volume(&mp4);
+    assert!(volume <= -90.0, "임시 음성 영상의 최대 음량 {volume}dB");
+}
+
+/// 파일 소리의 최대 음량(dB). 완전한 무음은 ffmpeg가 -91dB로 적는다.
+fn max_volume(file: &Path) -> f32 {
+    let out = Command::new("ffmpeg")
+        .args(["-hide_banner", "-nostats", "-i"])
+        .arg(file)
+        .args(["-vn", "-af", "volumedetect", "-f", "null", "-"])
+        .output()
+        .unwrap();
+    let log = String::from_utf8_lossy(&out.stderr).into_owned();
+    let value = log
+        .split_once("max_volume: ")
+        .unwrap_or_else(|| panic!("음량을 읽지 못했다: {log}"))
+        .1;
+    value.split_whitespace().next().unwrap().parse().unwrap()
+}
+
+#[test]
+fn schema_prints_overlay_items() {
+    let out = vengine(&["schema", "overlay", "--json"]);
+    assert!(out.status.success());
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["types"][0]["name"], "text");
 }
 
 #[test]
