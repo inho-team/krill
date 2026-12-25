@@ -20,6 +20,7 @@ import {
 } from '../theme/icons.js'
 import { useLongPress } from '../theme/long-press.js'
 import './tab-row.css'
+import { draggedTab, setDraggedTab } from './tab-drag.js'
 import { useTabStrip } from './useTabStrip.js'
 import { Avatar } from './AgentsPanel.js'
 
@@ -160,11 +161,10 @@ export function TabRow(props: Props) {
     tabs.findIndex((tab) => tab.id === activeTabId),
     tabs.length,
   )
-  const dragging = useRef<string | undefined>(undefined)
   const [drop, setDrop] = useState<{ id: string; after: boolean }>()
   const add = useRef<HTMLDivElement>(null)
   const resetDrag = () => {
-    dragging.current = undefined
+    setDraggedTab(undefined)
     setDrop(undefined)
   }
   useLayoutEffect(() => {
@@ -247,16 +247,17 @@ export function TabRow(props: Props) {
               data-drop={drop?.id === tab.id ? (drop.after ? 'after' : 'before') : undefined}
               draggable={!!props.onMove}
               onDragStart={(e) => {
-                dragging.current = tab.id
+                // 끌기가 시작된 뒤에 놓을 자리를 그린다. 바로 그리면 Chromium이 끌기를 그만둔다.
+                setTimeout(() => setDraggedTab(tab.id))
                 e.dataTransfer.effectAllowed = 'move'
                 e.dataTransfer.setData('application/x-pitter-tab', tab.id)
               }}
               onDragOver={(e) => {
-                if (!dragging.current) return
+                if (!draggedTab()) return
                 e.preventDefault()
                 const box = e.currentTarget.getBoundingClientRect()
                 const after = e.clientX > box.left + box.width / 2
-                if (dragging.current === tab.id) setDrop(undefined)
+                if (draggedTab() === tab.id) setDrop(undefined)
                 else if (drop?.id !== tab.id || drop.after !== after) setDrop({ id: tab.id, after })
                 const el = strip.current!
                 const bounds = el.getBoundingClientRect()
@@ -264,10 +265,10 @@ export function TabRow(props: Props) {
                 if (e.clientX > bounds.right - 22) el.scrollLeft += 24
               }}
               onDrop={(e) => {
-                if (!dragging.current) return
+                if (!draggedTab()) return
                 e.preventDefault()
                 const box = e.currentTarget.getBoundingClientRect()
-                props.onMove?.(dragging.current, tab.id, e.clientX > box.left + box.width / 2)
+                props.onMove?.(draggedTab()!, tab.id, e.clientX > box.left + box.width / 2)
                 resetDrag()
               }}
               onDragEnd={resetDrag}

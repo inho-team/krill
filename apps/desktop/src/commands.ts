@@ -9,5 +9,7 @@ export const NOTIFY_CHANNEL = 'pitter:notify'
 /** 화면 → main: 내 브라우저 페이지를 놓을 자리(null이면 뗀다)와 정지 화면. */
 export const BROWSER_PLACE = 'pitter:browser:place'
 export const BROWSER_CAPTURE = 'pitter:browser:capture'
+/** main → 화면: 놓은 페이지에 초점이 들어갔다. 페이지를 누른 것은 화면에 오지 않는다. */
+export const BROWSER_FOCUS = 'pitter:browser:focus'
 /** 화면 → main: 세션 토큰(동기). 실행 인자로 넘기면 프로세스 목록에 보인다. */
 export const TOKEN_GET = 'pitter:token:get'

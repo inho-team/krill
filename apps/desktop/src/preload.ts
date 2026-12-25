@@ -2,6 +2,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import {
   BROWSER_CAPTURE,
+  BROWSER_FOCUS,
   BROWSER_PLACE,
   CAFFEINATE_GET,
   CAFFEINATE_SET,
@@ -58,6 +59,12 @@ if (location.protocol === 'file:') {
     browser: {
       place: (pageId: string, bounds: unknown) => ipcRenderer.send(BROWSER_PLACE, String(pageId), bounds),
       capture: (pageId: string) => ipcRenderer.invoke(BROWSER_CAPTURE, String(pageId)) as Promise<string>,
+      /** 놓은 페이지에 초점이 들어갔다. spaceId는 에이전트 공간의 페이지일 때만 온다. */
+      onFocus: (cb: (pageId: string, spaceId?: string) => void) => {
+        const listener = (_e: unknown, pageId: string, spaceId?: string) => cb(pageId, spaceId)
+        ipcRenderer.on(BROWSER_FOCUS, listener)
+        return () => ipcRenderer.removeListener(BROWSER_FOCUS, listener)
+      },
     },
     caffeinate: {
       get: () => ipcRenderer.invoke(CAFFEINATE_GET) as Promise<unknown>,

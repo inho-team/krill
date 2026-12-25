@@ -118,6 +118,8 @@ export type DesktopBrowserHost = BrowserHost & {
 
 export function createBrowserHost(opts: {
   window: () => BrowserWindow | undefined
+  /** 놓은 페이지에 초점이 들어갔다. spaceId는 에이전트 공간의 페이지일 때만 준다. */
+  focused: (pageId: string, spaceId?: string) => void
   /** 에이전트 공간의 다운로드를 받는 폴더. 공간을 닫을 때 지운다. */
   downloadsDir: string
   ko: () => boolean
@@ -433,6 +435,7 @@ export function createBrowserHost(opts: {
         const level = e.level === 'warning' ? 'warn' : e.level
         events?.console(p.id, { level, text: e.message, ...(at ? { from: at } : {}) })
       })
+    wc.on('focus', () => p.placed && opts.focused(p.id, p.owner === 'agent' ? p.spaceId : undefined))
     wc.on('before-mouse-event', (_e, m) => onInput(m.type))
     wc.on('before-input-event', (_e, k) => onInput(k.type))
     // 닫는 중인 옛 페이지의 늦은 알림이, 같은 번호로 다시 연 페이지의 상태를 덮지 않게 한다.
@@ -790,8 +793,8 @@ export function createBrowserHost(opts: {
       if (width < 1 || height < 1) return detach(p)
       p.view.setBounds({ x, y, width, height })
       if (p.placed) return
-      // 한 번에 한 페이지만 보인다.
-      for (const other of pages.values()) detach(other)
+      // 탭 그룹을 나누면 여러 페이지가 함께 놓인다. 에이전트 공간은 탭이 하나라 그 안에서는 한 페이지만 보인다.
+      if (p.owner === 'agent') for (const other of pages.values()) if (other.spaceId === p.spaceId) detach(other)
       p.placed = true
       if (p.owner === 'agent') {
         if (stage && !stage.isDestroyed()) stage.contentView.removeChildView(p.view)

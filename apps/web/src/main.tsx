@@ -213,7 +213,7 @@ function Shell({ store, who, lang, onLang }: { store: PitterStore; who: WhoAmI; 
       who={who}
       lang={lang}
       onLang={onLang}
-      renderTab={(tab, active) =>
+      renderTab={(tab, active, focused) =>
         tab.kind === 'agent' ? (
           <AgentPane store={store} tab={tab} active={active} />
         ) : tab.kind === 'file' ? (
@@ -251,7 +251,7 @@ function Shell({ store, who, lang, onLang }: { store: PitterStore; who: WhoAmI; 
                 pane={pane}
                 active={active}
                 tab={tab}
-                focus={active && selected}
+                focus={focused && selected}
                 phone={who.kind === 'device'}
                 keys={keys}
               />

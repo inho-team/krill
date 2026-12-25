@@ -1,4 +1,8 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+
+const shot = async (page: Page, name: string) => {
+  if (process.env.PITTER_E2E_SHOTS) await page.screenshot({ path: `${process.env.PITTER_E2E_SHOTS}/${name}.png` })
+}
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
@@ -71,4 +75,59 @@ test('넘친 탭을 가로로 스크롤하고 선택한 탭과 새 탭 메뉴를
   await tabs.first().click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Split right' }).click()
   await expect(page.locator('[data-pane]:visible')).toHaveCount(2)
+})
+
+const boxOf = async (l: Locator) => (await l.boundingBox())!
+
+test('탭을 끌어 화면을 나누고, 선을 옮기고, 다시 합쳐도 터미널이 이어진다', async ({ page }) => {
+  const strips = page.locator('.tab-area-strip')
+  const panels = page.locator('[data-tab-panel]:visible')
+  const terminal = await page.locator('.xterm:visible').elementHandle()
+  const whole = await boxOf(panels.first())
+  await page
+    .locator('[data-tab]')
+    .last()
+    .dragTo(panels.first(), { targetPosition: { x: whole.width - 40, y: whole.height / 2 } })
+  await expect(strips).toHaveCount(2)
+  await expect(panels).toHaveCount(2)
+  await expect(page.locator('.tab-area-drop')).toHaveCount(0)
+  const right = panels.filter({ has: page.locator('.xterm') }).last()
+  await expect.poll(async () => Math.round((await boxOf(right)).width / whole.width / 0.1) / 10).toBe(0.5)
+  expect(await terminal?.evaluate((el) => el.isConnected)).toBe(true)
+  await expect(strips.last()).toHaveAttribute('data-focused', 'true')
+  await shot(page, 'tab-groups')
+
+  // 다른 그룹을 누르면 초점이 옮겨 간다. 새 탭은 그 그룹에 열린다.
+  await page.locator('.xterm:visible').first().click()
+  await expect(strips.first()).toHaveAttribute('data-focused', 'true')
+
+  const line = page.locator('.tab-area-divider')
+  const at = await boxOf(line)
+  await page.mouse.move(at.x, at.y + 200)
+  await page.mouse.down()
+  await page.mouse.move(at.x - 100, at.y + 200, { steps: 4 })
+  await page.mouse.up()
+  expect(Math.round((await boxOf(line)).x)).toBe(Math.round(at.x - 100))
+  await line.dblclick()
+  expect(Math.round((await boxOf(line)).x)).toBe(Math.round(at.x))
+
+  await strips.last().locator('[data-tab]').dragTo(panels.first())
+  await expect(strips).toHaveCount(1)
+  await expect(page.locator('[data-tab]')).toHaveCount(2)
+  expect(await terminal?.evaluate((el) => el.isConnected)).toBe(true)
+})
+
+test('탭 메뉴로 아래에 나누고, 그 분할을 닫는다', async ({ page }) => {
+  const tabs = page.locator('[data-tab]')
+  await tabs.last().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Move to a new split below' }).click()
+  const strips = page.locator('.tab-area-strip')
+  await expect(strips).toHaveCount(2)
+  expect((await boxOf(strips.last())).y).toBeGreaterThan((await boxOf(strips.first())).y + 200)
+  await shot(page, 'tab-groups-below')
+  await strips.last().locator('[data-tab]').click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: 'Move to a new split below' })).toHaveCount(0)
+  await page.getByRole('menuitem', { name: 'Close split pane' }).click()
+  await expect(strips).toHaveCount(1)
+  await expect(tabs).toHaveCount(1)
 })

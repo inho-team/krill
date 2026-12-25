@@ -1,0 +1,93 @@
+.tab-area {
+  --strip: 41px;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.tab-area-strip,
+.tab-area-rest,
+.tab-area-panel,
+.tab-area-drop {
+  position: absolute;
+  left: var(--x, 0);
+  right: var(--right, 0);
+}
+.tab-area-strip {
+  top: var(--y, 0);
+}
+/* 열린 메뉴가 옆 그룹의 줄 위에 온다. */
+.tab-area-strip:has([role='menu']) {
+  z-index: 11;
+}
+.tab-area-rest,
+.tab-area-panel,
+.tab-area-drop {
+  top: calc(var(--y, 0%) + var(--strip));
+  bottom: var(--bottom, 0);
+}
+.tab-area-rest {
+  display: flex;
+  flex-direction: column;
+}
+.tab-area[hidden],
+.tab-area-rest:empty {
+  display: none;
+}
+.tab-area-panel {
+  min-width: 0;
+  min-height: 0;
+}
+.tab-area[data-split] .tab-area-strip[data-focused='false'] .tab-strip [data-active='true'] {
+  --tab-contrast: 8%;
+  color: var(--text3);
+}
+.tab-area-divider {
+  position: absolute;
+  z-index: 5;
+  left: var(--x);
+  top: var(--y);
+  touch-action: none;
+  background: var(--line3);
+}
+.tab-area-divider[aria-orientation='vertical'] {
+  bottom: var(--bottom);
+  width: 1px;
+  cursor: col-resize;
+}
+.tab-area-divider[aria-orientation='horizontal'] {
+  right: var(--right);
+  height: 1px;
+  cursor: row-resize;
+}
+/* 선은 가늘게 두고 잡는 자리만 넓힌다. */
+.tab-area-divider::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+.tab-area-divider:hover {
+  background: var(--accent);
+}
+.tab-area-drop {
+  z-index: 13;
+}
+.tab-area-drop > div {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.tab-area-drop > [data-zone='left'] {
+  right: 50%;
+}
+.tab-area-drop > [data-zone='right'] {
+  left: 50%;
+}
+.tab-area-drop > [data-zone='top'] {
+  bottom: 50%;
+}
+.tab-area-drop > [data-zone='bottom'] {
+  top: 50%;
+}

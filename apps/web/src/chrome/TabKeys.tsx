@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { usePitter, type PitterStore, type Tab } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { stepTab, tabKey, type TabKey } from './tab-keys.js'
+import { tabsIn } from './tab-groups.js'
 import { TabIcon, tabTitle } from './TabRow.js'
 import './tab-keys.css'
 
@@ -45,7 +46,7 @@ export function TabKeys({ store, onActivate }: { store: PitterStore; onActivate(
       run(a)
     }
     const run = (a: TabKey) => {
-      const { tabs, activeTabId } = store.get()
+      const { tabs, activeTabId, groups } = store.get()
       if (a.type === 'recent') {
         const list = open.current?.tabs ?? store.recentTabs()
         if (list.length < 2) return
@@ -54,7 +55,9 @@ export function TabKeys({ store, onActivate }: { store: PitterStore; onActivate(
       }
       if (a.type === 'reopen') return void store.reopenTab().catch(store.notify)
       if (a.type === 'closeFiles') return store.closeTabs(tabs.filter((x) => x.kind === 'file').map((x) => x.id))
-      const id = a.type === 'index' ? tabs[a.index]?.id : stepTab(tabs, activeTabId, a)
+      // 번호와 앞뒤 이동은 보고 있는 그룹의 탭 줄을 따른다.
+      const row = tabsIn(groups, tabs, groups.focused)
+      const id = a.type === 'index' ? row[a.index]?.id : stepTab(row, activeTabId, a)
       if (id) onActivate(id)
     }
     const onUp = (e: KeyboardEvent) => {

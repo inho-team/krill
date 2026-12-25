@@ -21,7 +21,7 @@ const KEY = 'pitter.tabs.marks.v1'
 const MAX_WAITING = 100
 
 /** 앱을 다시 켠 뒤 같은 탭을 알아보는 이름. 다시 켜면 사라지는 종류의 탭에는 없다. */
-function keysOf(tab: Tab, pages: PitterState['browserPages']): string[] {
+export function keysOf(tab: Tab, pages: PitterState['browserPages']): string[] {
   if (tab.kind === 'terminal') return tab.panes.map((p) => `t|${p.hostId}|${p.terminalId}`)
   if (tab.kind === 'agent') return tab.sessionId ? [`a|${tab.hostId}|${tab.sessionId}`] : []
   // 페이지 번호는 다시 켜면 처음부터 매겨져 다른 페이지를 가리킬 수 있다.

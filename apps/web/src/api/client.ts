@@ -457,6 +457,8 @@ declare global {
         place(pageId: string, bounds: { x: number; y: number; width: number; height: number } | null): void
         /** 지금 화면(data URL). 찍지 못하면 빈 글. */
         capture(pageId: string): Promise<string>
+        /** 놓은 페이지에 초점이 들어갔다. 옛 앱에는 없다. */
+        onFocus?(cb: (pageId: string, spaceId?: string) => void): () => void
       }
       /** 잠자기 막기(데스크톱 앱만). */
       caffeinate?: { get(): Promise<AwakeState>; set(s: AwakeSetting): Promise<AwakeState> }
