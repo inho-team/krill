@@ -3820,7 +3820,7 @@ export const en = {
   'wf.edge': '{from} → {to}',
   'wf.insertVar': 'Insert variable',
   'wf.varsHint': 'Click to insert into the selected step.',
-  'wf.var.key': 'Ticket key (KRL-12)',
+  'wf.var.key': 'Ticket key (PIT-12)',
   'wf.var.title': 'Ticket title',
   'wf.var.body': 'Ticket description',
   'wf.var.status': 'Ticket status',

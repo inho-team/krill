@@ -80,7 +80,7 @@ test('티켓을 만들고 읽고 옮긴다', async () => {
   const t = await rig()
   const made = await t.cli('POST', '/cli/v1/tickets', { title: '첫 일', body: '본문' })
   expect(made.body.ticket).toEqual({
-    key: 'KRL-1',
+    key: 'PIT-1',
     title: '첫 일',
     body: '본문',
     tag: '',
@@ -89,33 +89,33 @@ test('티켓을 만들고 읽고 옮긴다', async () => {
     link: '',
     updatedAt: expect.any(Number),
   })
-  expect((await t.cli('POST', '/cli/v1/tickets', { title: '둘째' })).body.ticket.key).toBe('KRL-2')
-  const moved = await t.cli('PATCH', '/cli/v1/tickets/KRL-1', { status: 'review', link: 'PR #52' })
-  expect(moved.body.ticket).toMatchObject({ key: 'KRL-1', status: 'review', link: 'PR #52', title: '첫 일' })
-  expect((await t.cli('GET', '/cli/v1/tickets?status=review')).body.tickets.map((x) => x.key)).toEqual(['KRL-1'])
-  expect((await t.cli('GET', '/cli/v1/tickets')).body.tickets.map((x) => x.key)).toEqual(['KRL-1', 'KRL-2'])
-  expect((await t.cli('GET', '/cli/v1/tickets/krl-1')).body.ticket.key).toBe('KRL-1')
+  expect((await t.cli('POST', '/cli/v1/tickets', { title: '둘째' })).body.ticket.key).toBe('PIT-2')
+  const moved = await t.cli('PATCH', '/cli/v1/tickets/PIT-1', { status: 'review', link: 'PR #52' })
+  expect(moved.body.ticket).toMatchObject({ key: 'PIT-1', status: 'review', link: 'PR #52', title: '첫 일' })
+  expect((await t.cli('GET', '/cli/v1/tickets?status=review')).body.tickets.map((x) => x.key)).toEqual(['PIT-1'])
+  expect((await t.cli('GET', '/cli/v1/tickets')).body.tickets.map((x) => x.key)).toEqual(['PIT-1', 'PIT-2'])
+  expect((await t.cli('GET', '/cli/v1/tickets/krl-1')).body.ticket.key).toBe('PIT-1')
 })
 
 test('담당은 팀원 이름으로 나온다', async () => {
   const t = await rig()
   const { members } = await t.ui<TeamsSnapshot>('POST', '/api/v1/members', { name: '서하', engine: 'claude' })
   await t.ui<TicketsSnapshot>('POST', '/api/v1/tickets', { title: 'A', assigneeId: members[0]!.id })
-  expect((await t.cli('GET', '/cli/v1/tickets/KRL-1')).body.ticket.assignee).toBe('서하')
+  expect((await t.cli('GET', '/cli/v1/tickets/PIT-1')).body.ticket.assignee).toBe('서하')
 })
 
 test('잘못된 요청을 거절한다', async () => {
   const t = await rig()
   await t.cli('POST', '/cli/v1/tickets', { title: 'A' })
   const bad: [string, string, unknown?][] = [
-    ['GET', '/cli/v1/tickets/KRL-0'],
+    ['GET', '/cli/v1/tickets/PIT-0'],
     ['GET', '/cli/v1/tickets?status=doing'],
     ['POST', '/cli/v1/tickets', { title: ' ' }],
     ['POST', '/cli/v1/tickets', { title: 'a', body: 'x'.repeat(8001) }],
     ['POST', '/cli/v1/tickets'],
-    ['PATCH', '/cli/v1/tickets/KRL-1', {}],
-    ['PATCH', '/cli/v1/tickets/KRL-1', { status: 'doing' }],
-    ['PATCH', '/cli/v1/tickets/KRL-1', { status: 'review', title: 'B' }],
+    ['PATCH', '/cli/v1/tickets/PIT-1', {}],
+    ['PATCH', '/cli/v1/tickets/PIT-1', { status: 'doing' }],
+    ['PATCH', '/cli/v1/tickets/PIT-1', { status: 'review', title: 'B' }],
   ]
   for (const [method, path, body] of bad) {
     const r = await t.cli(method, path, body)
@@ -123,10 +123,10 @@ test('잘못된 요청을 거절한다', async () => {
   }
   const long = await t.cli('POST', '/cli/v1/tickets', { title: 'a', body: 'x'.repeat(8001) })
   expect(long.body.message).toMatch(/^body .*8000.*[가-힣]/)
-  const none = await t.cli('PATCH', '/cli/v1/tickets/KRL-99', { status: 'review' })
-  expect([none.status, none.body.message]).toEqual([404, 'KRL-99 티켓이 없다.'])
-  expect((await t.cli('DELETE', '/cli/v1/tickets/KRL-1')).status).toBe(404)
-  expect((await t.cli('GET', '/cli/v1/tickets')).body.tickets).toMatchObject([{ key: 'KRL-1', status: 'todo' }])
+  const none = await t.cli('PATCH', '/cli/v1/tickets/PIT-99', { status: 'review' })
+  expect([none.status, none.body.message]).toEqual([404, 'PIT-99 티켓이 없다.'])
+  expect((await t.cli('DELETE', '/cli/v1/tickets/PIT-1')).status).toBe(404)
+  expect((await t.cli('GET', '/cli/v1/tickets')).body.tickets).toMatchObject([{ key: 'PIT-1', status: 'todo' }])
 })
 
 test('모르는 명령 경로에 웹 화면을 돌려주지 않는다', async () => {
@@ -150,7 +150,7 @@ test('명령으로 바꾼 티켓이 화면에 바로 온다', async () => {
   })
   await new Promise((r) => ws.once('open', r))
   await expect.poll(() => seen).toEqual(['todo'])
-  await t.cli('PATCH', '/cli/v1/tickets/KRL-1', { status: 'review' })
+  await t.cli('PATCH', '/cli/v1/tickets/PIT-1', { status: 'review' })
   await expect.poll(() => seen).toEqual(['todo', 'review'])
   ws.close()
 })

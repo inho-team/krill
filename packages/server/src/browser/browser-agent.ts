@@ -11,23 +11,24 @@ import {
   type Picked,
   type PickedAt,
 } from '@pitter/browser'
-import type {
-  BrowserActivity,
-  BrowserAsk,
-  BrowserMark,
-  BrowserPage,
-  BrowserPageAction,
-  BrowserPickAt,
-  BrowserPickStep,
-  BrowserPrompt,
-  BrowserScreenInput,
-  BrowserReceipt,
-  BrowserSpaceView,
-  CliBrowserAct,
-  CliBrowserCreate,
-  CliBrowserResult,
-  CliBrowserSpace,
-  CliBrowserWait,
+import {
+  parseTicketKey,
+  type BrowserActivity,
+  type BrowserAsk,
+  type BrowserMark,
+  type BrowserPage,
+  type BrowserPageAction,
+  type BrowserPickAt,
+  type BrowserPickStep,
+  type BrowserPrompt,
+  type BrowserReceipt,
+  type BrowserScreenInput,
+  type BrowserSpaceView,
+  type CliBrowserAct,
+  type CliBrowserCreate,
+  type CliBrowserResult,
+  type CliBrowserSpace,
+  type CliBrowserWait,
 } from '@pitter/protocol'
 import { parseSite, siteOf } from './browser-site.js'
 import { BrowserError } from './browser-url.js'
@@ -179,7 +180,10 @@ export class BrowserAgents {
 
   /** 같은 티켓이나 같은 세션의 공간. 어느 쪽도 모르면 보여 주지 않는다. */
   list({ ticket, me }: { ticket?: string | undefined; me?: string | undefined }): CliBrowserSpace[] {
-    const mine = (s: Meta) => (ticket ? s.ticket === ticket : !!me && s.me === me)
+    // 키가 KRL-이던 때 저장한 공간과 옛 명령도 같은 티켓으로 찾도록 번호로 견준다.
+    const number = ticket ? parseTicketKey(ticket) : undefined
+    const mine = (s: Meta) =>
+      ticket ? number !== undefined && !!s.ticket && parseTicketKey(s.ticket) === number : !!me && s.me === me
     return [
       ...[...this.spaces.values()].filter((s) => !s.kept && mine(s)).map((s) => this.space(s.id)),
       ...[...this.interrupted.values()].filter(mine).map((s) => this.ended(s)),
