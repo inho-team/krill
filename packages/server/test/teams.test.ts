@@ -1,4 +1,4 @@
-import { composeFirstMessage, type ServerMessage, type TeamsSnapshot } from '@pitter/protocol'
+import { composeFirstMessage, DEFAULT_ASSISTANT, type ServerMessage, type TeamsSnapshot } from '@pitter/protocol'
 import { afterEach, expect, test } from 'vitest'
 import WebSocket from 'ws'
 import { startTestServer, TOKEN } from './helpers.js'
@@ -25,7 +25,16 @@ async function rig() {
 
 test('teams and members CRUD keeps memberships consistent', async () => {
   const { req } = await rig()
-  expect((await req('GET', '/api/v1/teams')).body).toEqual({ teams: [], members: [] })
+  expect((await req('GET', '/api/v1/teams')).body).toEqual({
+    teams: [],
+    members: [],
+    assistantBot: DEFAULT_ASSISTANT,
+  })
+  const named = await req('PATCH', '/api/v1/assistant', { name: '하루', effort: null })
+  expect(named.body).toMatchObject({ members: [], assistantBot: { name: '하루', engine: 'codex' } })
+  expect((await req('PATCH', '/api/v1/assistant', { teamIds: [] })).status).toBe(400)
+  expect((await req('POST', '/api/v1/assistant/new', {})).status).toBe(200)
+  expect((await req('DELETE', '/api/v1/members/assistant')).status).toBe(404)
   const a = (await req('POST', '/api/v1/members', { name: '서하', engine: 'claude', role: 'Release manager' })).body
   const seoha = a.members[0]!
   expect(seoha).toMatchObject({ name: '서하', engine: 'claude', color: '#D0694A', role: 'Release manager' })

@@ -1,4 +1,5 @@
 import {
+  AssistantPatch,
   MemberInput,
   MemberPatch,
   TeamInput,
@@ -41,6 +42,8 @@ export function mountTeamsRoutes(app: Hono, teams: TeamsService, tickets: Ticket
   app.post('/api/v1/members', (c) => run(c, async () => teams.createMember(await body(c, MemberInput))))
   app.patch('/api/v1/members/:id', (c) => run(c, async () => teams.patchMember(id(c), await body(c, MemberPatch))))
   app.delete('/api/v1/members/:id', (c) => run(c, () => teams.deleteMember(id(c))))
+  app.patch('/api/v1/assistant', (c) => run(c, async () => teams.patchAssistant(await body(c, AssistantPatch))))
+  app.post('/api/v1/assistant/new', (c) => run(c, () => teams.renewAssistant()))
   app.get('/api/v1/tickets', (c) => run(c, () => tickets.snapshot()))
   app.post('/api/v1/tickets', (c) => run(c, async () => tickets.create(await body(c, TicketInput))))
   app.patch('/api/v1/tickets/:id', (c) => run(c, async () => tickets.patch(id(c), await body(c, TicketPatch))))

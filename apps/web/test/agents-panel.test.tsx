@@ -67,8 +67,39 @@ test('비서는 Bots 목록의 기본 Bot이고 누르면 하나뿐인 비서 �
   const row = screen.getByRole('button', { name: /Pitter assistant/ })
   expect(within(row).getByText('Default')).toBeTruthy()
   expect(within(row).getByText('Which space?')).toBeTruthy()
-  // 아직 되지 않는 설정과 워크플로우는 보이지 않고, 만들기 단추는 남는다.
-  expect(screen.queryByRole('button', { name: 'Bot settings' })).toBeNull()
+  // 비서는 설정할 수 있지만 지우거나 팀에 넣을 수 없다. 이름을 짓지 않으면 이름은 보내지 않는다.
+  fireEvent.click(screen.getByRole('button', { name: 'Bot settings' }))
+  const dialog = screen.getByRole('dialog')
+  expect(within(dialog).queryByRole('button', { name: /Delete|workflow/i })).toBeNull()
+  expect(within(dialog).getByText(/당신은 Pitter의 개인 비서입니다/)).toBeTruthy()
+  fireEvent.change(within(dialog).getByRole('textbox', { name: 'Reasoning effort' }), { target: { value: 'low' } })
+  await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Save' })))
+  const sent = JSON.parse(fake.teamCalls.at(-1)!.replace('patchAssistant:', ''))
+  expect(sent).toMatchObject({ effort: 'low', engine: 'codex' })
+  expect(sent).not.toHaveProperty('name')
+  expect(sent).not.toHaveProperty('teamIds')
+  await act(async () => {
+    fake.emit({
+      v: 1,
+      type: 'teams.changed',
+      members: [],
+      teams: [],
+      assistant: { hostId: 'h1', sessionId: 'main', worktreeId: 'private' },
+    })
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Bot settings' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Start a new conversation' }))
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Leave this one and start fresh?' })))
+  expect(fake.teamCalls.at(-1)).toBe('renewAssistant')
+  await act(async () => {
+    fake.emit({
+      v: 1,
+      type: 'teams.changed',
+      members: [],
+      teams: [],
+      assistant: { hostId: 'h1', sessionId: 'main', worktreeId: 'private' },
+    })
+  })
   expect(screen.getByRole('button', { name: 'Create a team' })).toBeTruthy()
   fireEvent.click(row)
   fireEvent.click(row)

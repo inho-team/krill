@@ -6,7 +6,6 @@ import type { TeamsService } from '../teams/teams.js'
 import type { OrcaDeps } from '../orca/orca-deps.js'
 import { composeFirstMessage, type ClientMessage } from '@pitter/protocol'
 import type { Viewer } from '../terminals/terminal-relay.js'
-import { instructions } from '../teams/assistant.js'
 import {
   workspaceSkills,
   agentCommands,
@@ -63,10 +62,7 @@ async function startAgent(
         const worktreeId = await opts.deps.assistantWorktree(conn, name)
         const first = {
           worktreeId,
-          agent: 'codex',
-          model: 'gpt-6.2-sol',
-          effort: 'high',
-          text: instructions + '\n\n[Pitter 사용자 요청]\n' + calling(opts, a.text),
+          ...opts.teams.assistant.first(calling(opts, a.text)),
           ...(a.permissionMode ? { permissionMode: a.permissionMode } : {}),
         }
         const { sessionId, fence } = await startSession(opts.deps, target, first, opts.files.take(a.files))

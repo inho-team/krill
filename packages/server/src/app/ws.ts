@@ -174,7 +174,7 @@ export function createWsHandler(opts: WsOptions) {
         type: 'agents.changed',
         hostId,
         sessions: sessions.map((s) =>
-          opts.teams.assistant.matches(hostId, s.sessionId) ? { ...s, title: 'Pitter' } : s,
+          opts.teams.assistant.matches(hostId, s.sessionId) ? { ...s, title: opts.teams.assistant.bot.name } : s,
         ),
         available,
       })

@@ -7,6 +7,7 @@ import { t } from '../../../src/i18n'
 import { gate } from '../../../src/state/press'
 import { spacesOf } from '../../../src/state/spaces'
 import { findSession, sessionStatus, whoIs, type SessionRef } from '../../../src/state/views'
+import { assistantName } from '../../../src/ui/names'
 import { Composer } from '../../../src/ui/composer'
 import { Button, IconButton, Note, openOptions, openTerminal, Screen, StatusLabel } from '../../../src/ui/parts'
 import { SpaceStrip } from '../../../src/ui/space'
@@ -23,7 +24,7 @@ export default function Session() {
   const head = {
     back: true,
     linked: true,
-    title: who.assistant ? t('bots.assistant') : who.name,
+    title: who.assistant ? assistantName(lists) : who.name,
     subtitle: [who.host, who.branch, s?.model ?? s?.agent].filter(Boolean).join(' · '),
     ...(s
       ? {

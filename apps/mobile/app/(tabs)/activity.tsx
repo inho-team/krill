@@ -10,6 +10,7 @@ import { runAsks } from '../../src/state/workflows'
 import { askKey } from '../../src/state/talk'
 import { botsView } from '../../src/state/views'
 import { isOpen } from '../../src/state/layout'
+import { assistantName } from '../../src/ui/names'
 import { useGo, useOpened } from '../../src/ui/columns'
 import { BotLine } from '../../src/ui/bot-line'
 import { SpaceCard } from '../../src/ui/space'
@@ -31,7 +32,7 @@ export default function Activity() {
   // 한 세션은 한 줄만 보인다.
   const seen = new Set<string>()
   const waiting = [
-    ...(view.assistant ? [{ ...view.assistant, name: t('bots.assistant') }] : []),
+    ...(view.assistant ? [{ ...view.assistant, name: assistantName(lists) }] : []),
     ...view.sections.flatMap((s) => s.rows),
   ].filter((r) => {
     if (r.status !== 'need' || !r.session) return false
