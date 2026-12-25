@@ -1,10 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { request as httpRequest, type IncomingMessage } from 'node:http'
 import {
-  AdbError,
   OrcaRpcError,
   TunnelOpenError,
-  UnexpectedOrcaResponse,
   type OrcaConnection,
   type OrcaEmuOrientation,
   type OrcaTunnel,
@@ -17,10 +15,22 @@ import {
   type DeviceInput,
   type DeviceListResponse,
   type DeviceStatus,
-  type EmulatorDeviceSummary,
 } from '@pitter/protocol'
 import WebSocket from 'ws'
 import type { DeviceAdb, OrcaDeps } from '../orca/orca-deps.js'
+import {
+  adbError,
+  clientMessage,
+  DeviceError,
+  DeviceNotRunning,
+  DeviceSessionNotFound,
+  errorKind,
+  parseDeviceId,
+  type Platform,
+} from './device-errors.js'
+import { listDevices } from './device-list.js'
+import { ADB_PORT, DeviceTunnels } from './device-tunnels.js'
+import { jpegSize, MjpegParser } from './mjpeg.js'
 
 /** 마지막 화면이 떠나고 세션을 닫기까지(ms). */
 export const IDLE_CLOSE_MS = 60_000
@@ -34,13 +44,9 @@ export const H264_QUEUE_LIMIT = 2 * 1024 * 1024
 const FLUSH_POLL_MS = 50
 const RECONNECT_FIRST_MS = 500
 const RECONNECT_MAX_STEP_MS = 5_000
-const ADB_PORT = 5037
 const PHONE_MAX_SIZE = 1024
 const DESKTOP_MAX_SIZE = 1600
 const SCRCPY_BIT_RATE = 4_000_000
-/** MJPEG 파서가 경계를 못 찾을 때 쌓아 두는 한도. */
-const MJPEG_BUFFER_LIMIT = 16 * 1024 * 1024
-export const BOOT_MESSAGE = '그 기기의 orca에서 에뮬레이터를 켜 주세요'
 /** iOS 화면 응답·입력 연결을 기다리는 한도(ms). */
 export const IOS_START_TIMEOUT_MS = 10_000
 /**
@@ -51,23 +57,6 @@ export const IOS_FRAME_WATCHDOG_MS = 10_000
 /** Android 부팅 완료(`sys.boot_completed`=1)를 기다리는 한도와 간격(ms). orca ANDROID_AVD_BOOT_TIMEOUT_MS와 같은 한도. */
 export const ANDROID_BOOT_WAIT_MS = 180_000
 const ANDROID_BOOT_POLL_MS = 1_000
-
-/**
- * 화면에 보내는 문구는 코드마다 고정한다. orca·adb 원문에는 serial·udid가 섞일 수 있어 화면·로그에 싣지 않는다.
- */
-const CLIENT_MESSAGE: Record<string, string> = {
-  adb_not_running: BOOT_MESSAGE,
-  android_boot_refused: BOOT_MESSAGE,
-  stream_unsupported: '이 기기 화면 형식은 지원하지 않습니다',
-  stream_failed: '기기 화면 스트림을 받지 못했습니다',
-  open_failed: '기기 화면을 열지 못했습니다',
-  boot_timeout: '에뮬레이터가 켜지기를 기다리다 시간이 지났습니다',
-  input_failed: '입력을 보내지 못했습니다',
-  bad_input: '알 수 없는 입력입니다',
-}
-export function clientMessage(code: string): string {
-  return CLIENT_MESSAGE[code] ?? CLIENT_MESSAGE.open_failed!
-}
 
 /** serve-sim 입력 WebSocket 메시지 태그(orca emulator-pane과 같다). */
 const SERVE_SIM_TOUCH_TAG = 0x03
@@ -106,39 +95,6 @@ export type DeviceViewer = {
   status(s: DeviceStatus): void
   frame(b: Uint8Array): void
   bufferedAmount(): number
-}
-
-/** 화면에 상태 코드로 보여 줄 오류. */
-export class DeviceError extends Error {
-  constructor(readonly code: string) {
-    super(clientMessage(code))
-    this.name = 'DeviceError'
-  }
-}
-export class DeviceSessionNotFound extends Error {
-  constructor() {
-    super('기기 화면 세션이 없다')
-  }
-}
-/** 끄려는 Android 에뮬레이터가 켜져 있지 않다(adb에 없다). */
-export class DeviceNotRunning extends Error {
-  constructor() {
-    super('켜진 에뮬레이터를 찾지 못했습니다')
-    this.name = 'DeviceNotRunning'
-  }
-}
-export class BadDeviceId extends Error {
-  constructor() {
-    super('기기 id 형식이 맞지 않다(ios:<id> 또는 android:<id>)')
-  }
-}
-
-type Platform = 'ios' | 'android'
-
-export function parseDeviceId(id: string): { platform: Platform; orcaId: string } {
-  const m = /^(ios|android):(.+)$/.exec(id)
-  if (!m) throw new BadDeviceId()
-  return { platform: m[1] as Platform, orcaId: m[2]! }
 }
 
 type Frame = { kind: DeviceFrameKind; bytes: Uint8Array }
@@ -191,8 +147,6 @@ type Session = {
   inputChain: Promise<void>
 }
 
-type TunnelEntry = { promise: Promise<OrcaTunnel>; tunnel?: OrcaTunnel; users: Set<object>; closing: boolean }
-
 /** 시작이 도중에 버려졌을 때(정리·닫기가 먼저 왔다). 상태를 바꾸지 않는다. */
 class Stale extends Error {}
 
@@ -213,70 +167,24 @@ const bytesOf = (q: Frame[]) => q.reduce((n, f) => n + f.bytes.length, 0)
 export class DeviceService {
   private readonly sessions = new Map<string, Session>()
   private readonly byDevice = new Map<string, Session>()
-  private readonly tunnels = new Map<string, TunnelEntry>()
+  private readonly tunnels: DeviceTunnels
 
-  constructor(private readonly opts: DeviceServiceOptions) {}
+  constructor(private readonly opts: DeviceServiceOptions) {
+    this.tunnels = new DeviceTunnels({
+      deps: opts.deps,
+      connection: opts.connection,
+      onLost: (tunnel) => {
+        for (const s of this.sessions.values()) if (s.tunnel === tunnel && !s.closed) this.lost(s, s.gen)
+      },
+    })
+  }
 
   private get deps() {
     return this.opts.deps
   }
 
-  // ── 목록 ──
-
   async list(hostId: string): Promise<DeviceListResponse> {
-    const conn = this.opts.connection(hostId)
-    const [avail, orcaDevices] = await Promise.all([
-      this.deps.emulator.availability(conn),
-      this.deps.emulator.listDevices(conn),
-    ])
-    const mac = avail.platform === 'darwin'
-    const state = (s: string): EmulatorDeviceSummary['state'] => (s.toLowerCase() === 'booted' ? 'booted' : 'shutdown')
-    const devices: EmulatorDeviceSummary[] = []
-    if (mac)
-      for (const d of orcaDevices.filter((d) => d.backend === 'ios'))
-        devices.push({ hostId, id: `ios:${d.id}`, platform: 'ios', name: d.name, state: state(d.state) })
-    const androids = orcaDevices
-      .filter((d) => d.backend === 'android')
-      .map((d): EmulatorDeviceSummary => ({
-        hostId,
-        id: `android:${d.id}`,
-        platform: 'android',
-        name: d.name,
-        state: state(d.state),
-      }))
-    if (avail.android.sdkFound) {
-      // 켜진 에뮬레이터는 터널 adb로 찾아 AVD 이름으로 맞춘다. adb가 없으면 orca 상태만 쓴다.
-      const booted = await this.withAdb(hostId, async (adb) => {
-        const out: { serial: string; avd: string }[] = []
-        for (const d of await adb.devices()) {
-          if (d.state !== 'device') continue
-          out.push({ serial: d.serial, avd: await adb.avdName(d.serial).catch(() => '') })
-        }
-        return out
-      }).catch(() => [])
-      for (const b of booted) {
-        const known = androids.find((a) => a.id === `android:${b.avd}` || a.id === `android:${b.serial}`)
-        if (known) known.state = 'booted'
-        else
-          androids.push({
-            hostId,
-            id: `android:${b.serial}`,
-            platform: 'android',
-            name: b.avd || b.serial,
-            state: 'booted',
-          })
-      }
-    }
-    devices.push(...androids)
-    return {
-      devices,
-      // iOS는 맥에서만 있다. 맥이 아니면 문구도 싣지 않는다(orca의 전체 문구는 Windows에서 Android SDK 안내다).
-      ios: { available: mac && avail.iosReady, ...(mac && avail.message ? { message: avail.message } : {}) },
-      android: {
-        available: avail.android.sdkFound,
-        ...(avail.android.message ? { message: avail.android.message } : {}),
-      },
-    }
+    return await listDevices(hostId, this.opts.connection(hostId), this.deps, this.tunnels)
   }
 
   // ── 세션 ──
@@ -389,7 +297,7 @@ export class DeviceService {
       } catch (e) {
         if (!(e instanceof OrcaRpcError)) throw e
         this.opts.log(`Android 끄기: orca 거절(${errorKind(e)}), 터널 adb로 끔`)
-        await this.withAdb(hostId, async (adb) => {
+        await this.tunnels.withAdb(hostId, async (adb) => {
           const serial = await findSerial(adb, orcaId).catch((err: unknown) => {
             throw adbError(err)
           })
@@ -406,14 +314,7 @@ export class DeviceService {
   /** 서버 종료: 모든 세션과 터널을 닫는다. */
   closeAll(): void {
     for (const s of this.sessions.values()) this.closeSession(s)
-    for (const e of this.tunnels.values()) {
-      e.closing = true
-      void e.promise.then(
-        (t) => t.close(),
-        () => undefined,
-      )
-    }
-    this.tunnels.clear()
+    this.tunnels.closeAll()
   }
 
   // ── 상태·타이머 ──
@@ -471,7 +372,7 @@ export class DeviceService {
       q.queue = []
       q.dropping = false
     }
-    this.release(s.hostId, s)
+    this.tunnels.release(s.hostId, s)
   }
 
   /** 스트림이 끝났다. 터널이 죽어서면 다시 붙고, 아니면(기기를 껐다 등) disconnected. */
@@ -554,7 +455,7 @@ export class DeviceService {
       return thing
     }
     const conn = this.opts.connection(s.hostId)
-    const tunnel = await this.acquire(s.hostId, s)
+    const tunnel = await this.tunnels.acquire(s.hostId, s)
     if (s.closed || s.gen !== gen) throw new Stale()
     s.tunnel = tunnel
     try {
@@ -734,60 +635,6 @@ export class DeviceService {
     }
   }
 
-  // ── 터널 ──
-
-  private acquire(hostId: string, user: object): Promise<OrcaTunnel> {
-    let e = this.tunnels.get(hostId)
-    if (e?.tunnel?.closed) {
-      this.tunnels.delete(hostId)
-      e = undefined
-    }
-    if (!e) {
-      const entry: TunnelEntry = { promise: undefined as never, users: new Set(), closing: false }
-      entry.promise = this.deps.openTunnel(this.opts.connection(hostId), {
-        onClosed: () => this.tunnelClosed(hostId, entry),
-      })
-      entry.promise.then(
-        (t) => (entry.tunnel = t),
-        () => {
-          if (this.tunnels.get(hostId) === entry) this.tunnels.delete(hostId)
-        },
-      )
-      this.tunnels.set(hostId, entry)
-      e = entry
-    }
-    e.users.add(user)
-    return e.promise
-  }
-
-  private release(hostId: string, user: object): void {
-    const e = this.tunnels.get(hostId)
-    if (!e || !e.users.delete(user) || e.users.size > 0) return
-    this.tunnels.delete(hostId)
-    e.closing = true
-    void e.promise.then(
-      (t) => t.close(),
-      () => undefined,
-    )
-  }
-
-  private tunnelClosed(hostId: string, entry: TunnelEntry): void {
-    if (this.tunnels.get(hostId) === entry) this.tunnels.delete(hostId)
-    if (entry.closing) return
-    for (const s of this.sessions.values()) if (s.tunnel && s.tunnel === entry.tunnel && !s.closed) this.lost(s, s.gen)
-  }
-
-  /** 목록·끄기처럼 잠깐 adb를 쓸 때. 쓰는 세션이 없으면 끝나고 터널을 닫는다. */
-  private async withAdb<T>(hostId: string, run: (adb: DeviceAdb) => Promise<T>): Promise<T> {
-    const user = {}
-    try {
-      const tunnel = await this.acquire(hostId, user)
-      return await run(this.deps.adb(() => tunnel.open(ADB_PORT)))
-    } finally {
-      this.release(hostId, user)
-    }
-  }
-
   // ── 프레임 ──
 
   private onJpeg(s: Session, gen: number, jpeg: Buffer): void {
@@ -930,107 +777,4 @@ async function findSerial(adb: DeviceAdb, orcaId: string): Promise<string | unde
   if (booted.some((d) => d.serial === orcaId)) return orcaId
   for (const d of booted) if ((await adb.avdName(d.serial).catch(() => '')) === orcaId) return d.serial
   return undefined
-}
-
-/**
- * 로그에 남길 오류 종류. 원문(message)은 serial·udid·경로가 섞일 수 있어 쓰지 않고,
- * 이름과 고정 식별자(adb 상태, orca 오류 코드·메서드, errno 코드)만 쓴다.
- */
-export function errorKind(e: unknown): string {
-  if (!(e instanceof Error)) return typeof e
-  const name = /^\w{1,40}$/.test(e.name) ? e.name : 'Error'
-  const ident = (v: unknown) => (typeof v === 'string' && /^[A-Za-z0-9_.-]{1,60}$/.test(v) ? v : undefined)
-  let detail: string | undefined
-  if (e instanceof DeviceError) detail = ident(e.code)
-  else if (e instanceof AdbError) detail = e.status
-  else if (e instanceof OrcaRpcError || e instanceof TunnelOpenError) detail = ident(e.code)
-  else if (e instanceof UnexpectedOrcaResponse) detail = ident(e.method)
-  else {
-    const code = (e as { code?: unknown }).code
-    if (typeof code === 'string' && /^E[A-Z0-9_]{1,30}$/.test(code)) detail = code
-  }
-  return detail ? `${name}/${detail}` : name
-}
-
-/** 터널이 adb 포트를 열지 못했으면(adb 서버가 꺼짐) 안내 오류로 바꾼다. */
-function adbError(e: unknown): Error {
-  if (e instanceof TunnelOpenError && e.code === 'destination_error') return new DeviceError('adb_not_running')
-  return e as Error
-}
-
-/** JPEG SOF 마커에서 폭·높이를 읽는다. 못 찾으면 undefined. */
-export function jpegSize(b: Buffer): { width: number; height: number } | undefined {
-  if (b[0] !== 0xff || b[1] !== 0xd8) return undefined
-  let i = 2
-  while (i + 9 <= b.length) {
-    if (b[i] !== 0xff) return undefined
-    const m = b[i + 1]!
-    if (m === 0xff) {
-      i++
-      continue
-    }
-    if (m === 0x01 || (m >= 0xd0 && m <= 0xd8)) {
-      i += 2
-      continue
-    }
-    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc)
-      return { height: b.readUInt16BE(i + 5), width: b.readUInt16BE(i + 7) }
-    i += 2 + b.readUInt16BE(i + 2)
-  }
-  return undefined
-}
-
-/** multipart/x-mixed-replace 본문을 JPEG 단위로 자른다. Content-Length가 있으면 그 길이로, 없으면 다음 경계까지. */
-export class MjpegParser {
-  private buf: Buffer = Buffer.alloc(0)
-  /** 본문을 읽는 중이면 길이(-1이면 다음 경계까지). */
-  private need: number | undefined
-  private readonly delim: Buffer
-  private readonly nextDelim: Buffer
-
-  constructor(
-    boundary: string,
-    private readonly onFrame: (jpeg: Buffer) => void,
-  ) {
-    const d = boundary.startsWith('--') ? boundary : `--${boundary}`
-    this.delim = Buffer.from(d)
-    this.nextDelim = Buffer.from(`\r\n${d}`)
-  }
-
-  push(chunk: Buffer): void {
-    this.buf = this.buf.length ? Buffer.concat([this.buf, chunk]) : chunk
-    for (;;) {
-      if (this.need === undefined) {
-        const start = this.buf.indexOf(this.delim)
-        if (start < 0) {
-          this.buf = this.buf.subarray(Math.max(0, this.buf.length - this.delim.length))
-          break
-        }
-        const headEnd = this.buf.indexOf('\r\n\r\n', start)
-        if (headEnd < 0) {
-          this.buf = this.buf.subarray(start)
-          break
-        }
-        const headers = this.buf.subarray(start + this.delim.length, headEnd).toString('latin1')
-        const len = /content-length:\s*(\d+)/i.exec(headers)?.[1]
-        this.need = len === undefined ? -1 : Number(len)
-        this.buf = this.buf.subarray(headEnd + 4)
-      }
-      if (this.need >= 0) {
-        if (this.buf.length < this.need) break
-        this.onFrame(Buffer.from(this.buf.subarray(0, this.need)))
-        this.buf = this.buf.subarray(this.need)
-      } else {
-        const next = this.buf.indexOf(this.nextDelim)
-        if (next < 0) break
-        this.onFrame(Buffer.from(this.buf.subarray(0, next)))
-        this.buf = this.buf.subarray(next + 2)
-      }
-      this.need = undefined
-    }
-    if (this.buf.length > MJPEG_BUFFER_LIMIT) {
-      this.buf = Buffer.alloc(0)
-      this.need = undefined
-    }
-  }
 }

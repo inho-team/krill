@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline'
 import type { OrcaLogEntry } from '@pitter/orca-client'
 import type { LogChunk, LogLevel, LogLine, LogRequest } from '@pitter/protocol'
-import { parseDeviceId } from './devices.js'
+import { parseDeviceId } from './device-errors.js'
 
 /** 출처마다 남겨 두는 줄 수. 로그에는 비밀이 섞일 수 있어 파일로는 쓰지 않는다. */
 const KEEP = 1000
