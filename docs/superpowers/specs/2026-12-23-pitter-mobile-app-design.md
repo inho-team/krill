@@ -130,7 +130,7 @@ DM         비서, 팀별 Bot, Bot 없이 연 세션, 맡길 일 쓰기
 | 7 | 답할 일의 내용을 한 번에 받기 | 있다. `asks.watch`를 켠 화면이 있는 동안에만 답이 필요한 세션을 구독한다 | `packages/server/src/asks.ts` |
 | 8 | 앱 인증 | 기기 쿠키만 확인한다. 방식은 A0 설계 3절 | `packages/server/src/external.ts` |
 | 9 | 앱의 Face ID·지문으로 관리 잠금 풀기 | 서버는 바꾸지 않는다. 앱이 폰의 생체 인증으로 스스로 잠그고(A7b), 관리 잠금은 그대로 PIN으로 푼다 | `packages/server/src/passkey.ts` |
-| 10 | 내 브라우저 탭과 요소 보내기 | 외부 접속을 막는다 | `packages/server/src/browser-routes.ts` |
+| 10 | 내 브라우저 탭과 요소 보내기 | 내 탭은 관리 잠금을 푼 폰에 빌려준다. 요소 보내기는 남았다 | `packages/server/src/browser/browser-mine-routes.ts` |
 | 11 | 브라우저 공간의 파일 올리기와 글 적는 창 | 컴퓨터에서 하라고 안내한다 | `packages/protocol/src/browser-screen.ts` |
 | 12 | 잠자기 막기 | 있다(A6a). `/api/v1/awake`로 서버가 도는 컴퓨터의 절전 방지를 보고 바꾼다 | `packages/server/src/awake-routes.ts` |
 | 13 | 폰에서 PIN 정하기와 Google 연결 | PIN은 컴퓨터에서만 정하고, Google 연결은 외부 접속을 거절한다 | `packages/server/src/admin-lock-routes.ts`, `packages/server/src/calendar.ts` |

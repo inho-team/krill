@@ -339,7 +339,10 @@ export class BrowserAgents {
 
   /** 맥의 Pitter 창에서 요소를 고를 수 있는 페이지: 내 탭과, 맥에서 조작하려고 가져온 공간의 페이지. */
   pickable(pageId: string): BrowserPage | undefined {
-    if (this.opts.browser.isMine(pageId)) return this.opts.browser.myPage(pageId)
+    if (this.opts.browser.isMine(pageId)) {
+      const page = this.opts.browser.myPage(pageId)
+      return page?.remote ? undefined : page
+    }
     const s = this.spaceOf(pageId)
     return s?.state === 'user' && s.operator === 'user' ? this.find(s, pageId) : undefined
   }

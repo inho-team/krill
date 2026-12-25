@@ -26,13 +26,18 @@ export function fitView(view: Size, area: Size & { x: number; y: number }) {
   return { x: area.x + Math.round((area.width - width) / 2), y: area.y, width, height }
 }
 
-/** 지금 값을 페이지에 적용한다. 흉내 낼 것이 없으면 우리가 붙인 연결을 뗀다. */
-export async function applyEmulation(page: WebContentsView, e: Emulation, area: Size | undefined): Promise<void> {
+/** 지금 값을 페이지에 적용한다. 흉내 낼 것이 없으면 우리가 붙인 연결을 뗀다. keep이면 다른 곳이 쓰고 있어 떼지 않는다. */
+export async function applyEmulation(
+  page: WebContentsView,
+  e: Emulation,
+  area: Size | undefined,
+  keep = false,
+): Promise<void> {
   const wc = page.webContents
   if (!isOpen(page, wc)) return
   const dbg = wc.debugger
   const view = viewOf(e.view)
-  if (!view && !e.scheme && !e.agent) {
+  if (!keep && !view && !e.scheme && !e.agent) {
     // 떼면 크기와 색이 모두 원래대로 돌아간다.
     if (dbg.isAttached()) dbg.detach()
     return
