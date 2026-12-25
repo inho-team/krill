@@ -981,7 +981,7 @@ export function createHttpClient(
         await call(`${host(h)}/devices/${encodeURIComponent(id)}/shutdown`, { method: 'POST' })
       },
       connect: (session, handlers) =>
-        frameSocket<DeviceStatus | DeviceCopied, DeviceInput>('device-ws', { session }, handlers),
+        frameSocket<DeviceStatus | DeviceCopied, DeviceInput>('device-ws', { session, h264: '1' }, handlers),
     },
     screen: {
       connect: (id, handlers) => frameSocket<ScreenStatus, ScreenInput>('screen-ws', { host: id }, handlers),
@@ -1232,7 +1232,7 @@ export function createHttpClient(
       takeSpace: (id, remote) =>
         call(space(id, '/take'), { method: 'POST', body: JSON.stringify(remote ? { remote: true } : {}) }),
       watch: (id, handlers) => {
-        const params = new URLSearchParams({ page: id, ...(token ? { token } : {}) })
+        const params = new URLSearchParams({ page: id, cursor: '1', ...(token ? { token } : {}) })
         const sock = new WebSocket(`${base.replace(/^http/, 'ws')}/api/v1/browser-ws?${params}`)
         sock.binaryType = 'arraybuffer'
         sock.onopen = () => handlers.opened()

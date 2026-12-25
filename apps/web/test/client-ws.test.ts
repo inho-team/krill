@@ -98,3 +98,14 @@ test('delivers the initial session snapshot even when React subscribes late', ()
   client.onMessage(receive)
   expect(receive).toHaveBeenCalledWith(message)
 })
+
+test('시뮬레이터와 브라우저 화면은 할 줄 아는 것을 주소로 알린다', () => {
+  vi.stubGlobal('WebSocket', FakeSocket)
+  const client = createHttpClient('https://mac.ts.net:47843', '')
+  client.devices.connect('s1', { status: vi.fn(), frame: vi.fn(), closed: vi.fn() })
+  client.browser.watch('sp_a-p1', { opened: vi.fn(), message: vi.fn(), frame: vi.fn(), closed: vi.fn() })
+  expect(FakeSocket.all.slice(1).map((x) => x.url.split('/api/v1/')[1])).toEqual([
+    'device-ws?session=s1&h264=1',
+    'browser-ws?page=sp_a-p1&cursor=1',
+  ])
+})

@@ -31,6 +31,7 @@ beforeEach(async () => {
     req.on('end', () => {
       res.setHeader('set-cookie', ['a=1', 'b=2'])
       res.setHeader(ROUTE_HEADER, 'refused')
+      res.setHeader('content-type', 'text/plain; charset=utf-8')
       res.end(`${req.method} ${req.url} ${Buffer.concat(body)}`)
     })
   })

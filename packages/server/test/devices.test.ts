@@ -998,6 +998,34 @@ test('H.264를 풀지 못하는 화면에는 JPEG를, 나머지에는 H.264를 �
   await closed
 })
 
+test('H.264를 받을 줄 안다고 알리지 않은 화면(옛 폰)은 처음부터 JPEG를 받는다', async () => {
+  const { svc, sim, id, v } = await videoIos()
+  sim.video(avcc(1), avcc(2, 1))
+  await until(() => v.frames.length === 2, 'H.264')
+  const old = fakeViewer()
+  svc.attachViewer(id, { ...old.viewer, h264: false })
+  await until(() => sim.clients.length === 1, 'JPEG 연결')
+  await sim.push(fakeJpeg(300, 600, 1))
+  await until(() => old.frames.length === 1, 'JPEG')
+  sim.video(avcc(3, 2))
+  await until(() => v.frames.length === 3, 'H.264 조각')
+  expect(kinds(old)).toEqual([1])
+  expect(kinds(v)).toEqual([2, 3, 4])
+})
+
+test('옛 폰이 먼저 붙어도 JPEG로 시작한다', async () => {
+  const t = await ios()
+  t.sim.ctl.h264 = true
+  const id = await t.svc.open('h1', 'ios:U1', false)
+  const old = fakeViewer()
+  t.svc.attachViewer(id, { ...old.viewer, h264: false })
+  await until(() => t.sim.clients.length === 1, 'JPEG 연결')
+  await t.sim.push(fakeJpeg(300, 600, 1))
+  await until(() => old.frames.length > 0, 'JPEG')
+  expect(new Set(kinds(old))).toEqual(new Set([1]))
+  expect(lastStatus(old)?.state).toBe('live')
+})
+
 test('H.264가 끊기거나 형식이 어긋나면 JPEG로 이어 보고, 그것도 안 되면 끊긴 것이다', async () => {
   const { sim, v } = await videoIos()
   sim.video(Buffer.from([0, 0, 0, 1, 9]))
