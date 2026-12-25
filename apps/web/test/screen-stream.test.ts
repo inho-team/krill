@@ -23,7 +23,9 @@ class FakeDecoder {
   constructor(readonly init: { output(f: unknown): void; error(e: Error): void }) {
     FakeDecoder.all.push(this)
   }
-  configure() {
+  config: unknown
+  configure(config: unknown) {
+    this.config = config
     if (FakeDecoder.refuse === 'configure') throw new TypeError('unsupported')
     this.state = 'configured'
   }
@@ -51,7 +53,7 @@ class FakeChunk {
   }
 }
 
-function open() {
+function open(extra: { softDecode?: boolean } = {}) {
   let h!: ScreenHandlers
   const sent: ScreenInput[] = []
   const disconnect = vi.fn()
@@ -61,7 +63,7 @@ function open() {
       h = handlers
       return { send: (i) => void sent.push(i), close: disconnect }
     },
-    deps: { VideoDecoder: FakeDecoder as never, EncodedVideoChunk: FakeChunk as never },
+    deps: Object.assign(extra, { VideoDecoder: FakeDecoder as never, EncodedVideoChunk: FakeChunk as never }),
     sink,
   })
   return { h, sent, disconnect, sink, stream }
@@ -232,4 +234,40 @@ test('디코더가 비워지면 낡은 그림도 사라져 새 그림을 삼키�
   h.frame(key)
   decoder().output()
   expect(sink.draw).toHaveBeenCalledOnce()
+})
+
+test('그림을 내지 않고 멈춘 하드웨어 디코더는 소프트웨어로 바꾼다', () => {
+  const deps = { softDecode: false }
+  const a = open(deps)
+  a.h.frame(config)
+  vi.advanceTimersByTime(5000)
+  expect(a.sink.lost).not.toHaveBeenCalled()
+  a.h.frame(key)
+  vi.advanceTimersByTime(3000)
+  expect(a.sink.lost).toHaveBeenCalledWith('decode_failed')
+  expect(deps.softDecode).toBe(true)
+  // 다시 붙은 뒤에는 소프트웨어로 풀고, 또 바꾸지 않는다.
+  const b = open(deps)
+  b.h.frame(config)
+  b.h.frame(key)
+  expect(decoder().config).toMatchObject({ hardwareAcceleration: 'prefer-software' })
+  vi.advanceTimersByTime(5000)
+  expect(b.sink.lost).not.toHaveBeenCalled()
+})
+
+test('그림이 나오는 디코더와 웹의 디코더는 바꾸지 않는다', () => {
+  const deps = { softDecode: false }
+  const a = open(deps)
+  a.h.frame(config)
+  a.h.frame(key)
+  decoder().output()
+  a.h.frame(delta)
+  vi.advanceTimersByTime(5000)
+  expect(deps.softDecode).toBe(false)
+  expect(a.sink.lost).not.toHaveBeenCalled()
+  const web = open()
+  web.h.frame(config)
+  web.h.frame(key)
+  vi.advanceTimersByTime(5000)
+  expect(web.sink.lost).not.toHaveBeenCalled()
 })

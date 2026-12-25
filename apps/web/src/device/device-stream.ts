@@ -12,6 +12,11 @@ export type DeviceStreamDeps = {
   createImageBitmap?: (blob: Blob) => Promise<ImageBitmap>
   VideoDecoder?: typeof VideoDecoder
   EncodedVideoChunk?: typeof EncodedVideoChunk
+  /**
+   * 있으면, 넣은 프레임이 그림으로 나오지 않는 하드웨어 디코더를 소프트웨어로 바꾼다. 바꾼 뒤에는 true가 되어
+   * 다시 붙어도 이어진다. 없으면 브라우저가 고른 디코더만 쓴다.
+   */
+  softDecode?: boolean
 }
 
 /** 브라우저에 있는 기능 그대로. */

@@ -21,7 +21,7 @@ declare global {
 const post = (m: FromPage) => window.ReactNativeWebView?.postMessage(JSON.stringify(m))
 const stage = document.getElementById('stage')!
 const canvas = document.getElementById('screen') as HTMLCanvasElement
-const deps = browserDeps()
+const deps = { ...browserDeps(), softDecode: false }
 
 let stream: DeviceStream | undefined
 let handlers: DeviceHandlers | undefined

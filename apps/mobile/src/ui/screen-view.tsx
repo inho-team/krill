@@ -1,7 +1,7 @@
 import type { ScreenInput } from '@pitter/protocol'
 import { useFocusEffect } from 'expo-router'
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { AppState } from 'react-native'
+import { AppState, Platform } from 'react-native'
 import { WebView as NativeWebView, type WebViewMessageEvent } from 'react-native-webview'
 import type { Credentials } from '../connection/api'
 import { useConnection } from '../connection/provider'
@@ -106,7 +106,15 @@ export function useScreen(hostId: string): ScreenControl {
   }
 }
 
-const SOURCE = { html: PAGE }
+/**
+ * 앱에 든 페이지를 WebView에 넣을 값.
+ * Android는 주소 없이 넣은 페이지를 안전하지 않은 출처로 보고 VideoDecoder를 주지 않는다. 그래서 어디로도 가지 않는
+ * https 주소를 붙인다. 페이지의 CSP가 바깥 요청을 모두 막는다.
+ */
+export const pageSource = (html: string) =>
+  Platform.OS === 'android' ? { html, baseUrl: 'https://pitter.invalid/' } : { html }
+
+const SOURCE = pageSource(PAGE)
 
 export function ScreenView({ page }: { page: ScreenControl['page'] }) {
   const { ref, receive } = page
