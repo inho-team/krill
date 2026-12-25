@@ -76,6 +76,7 @@ beforeEach(async () => {
       browser: {} as never,
       computer: {} as never,
       video: {} as never,
+      scenes: {} as never,
     },
     (token) => (token === undefined ? undefined : callers[token]),
   )
@@ -189,5 +190,19 @@ test('영상 명령은 앱이 있는 컴퓨터에서만 받는다', async () => 
       expect(await call(by, m, p, m === 'POST' ? {} : undefined)).toEqual({
         status: 403,
         message: '영상 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.',
+      })
+})
+
+test('3D 장면 명령은 앱이 있는 컴퓨터에서만 받는다', async () => {
+  for (const by of ['kept', 'free'] as const)
+    for (const [m, p] of [
+      ['GET', '/scenes'],
+      ['POST', '/scenes'],
+      ['GET', '/scenes/x/files'],
+      ['POST', '/scenes/x/shot'],
+    ] as const)
+      expect(await call(by, m, p, m === 'POST' ? {} : undefined)).toEqual({
+        status: 403,
+        message: '3D 장면 명령은 Pitter 앱이 있는 컴퓨터에서만 쓸 수 있다.',
       })
 })

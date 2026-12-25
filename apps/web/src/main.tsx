@@ -26,6 +26,7 @@ import { FileView } from './git/FileView.js'
 import { UnsavedGuard } from './git/UnsavedGuard.js'
 import { MobileApp } from './mobile/MobileApp.js'
 import { LogPane } from './logs/LogPane.js'
+import { ScenePane } from './scene/ScenePane.js'
 import { ScreenPane } from './screen/ScreenPane.js'
 import { SettingsProvider } from './settings/SettingsProvider.js'
 import { OfflineScreen } from './mobile/OfflineScreen.js'
@@ -176,6 +177,7 @@ function Shell({ store, who, lang, onLang }: { store: PitterStore; who: WhoAmI; 
       if (tab.kind === 'file') return <FileView store={store} tab={tab} readOnly={who.kind === 'device'} />
       if (tab.kind === 'device') return <DevicePane store={store} tab={tab} active={active} mobile />
       if (tab.kind === 'log') return <LogPane store={store} tab={tab} active={active} />
+      if (tab.kind === 'scene') return <ScenePane store={store} tab={tab} active={active} />
       if (tab.kind === 'screen') return <ScreenPane store={store} tab={tab} active={active} mobile {...screenDeps} />
       if (tab.kind === 'browser') return <BrowserPane store={store} tab={tab} active={active} />
       // 맥의 좁은 창에서는 페이지를 바로 놓을 수 있다.
@@ -217,6 +219,8 @@ function Shell({ store, who, lang, onLang }: { store: PitterStore; who: WhoAmI; 
           <DevicePane store={store} tab={tab} active={active} />
         ) : tab.kind === 'log' ? (
           <LogPane store={store} tab={tab} active={active} />
+        ) : tab.kind === 'scene' ? (
+          <ScenePane store={store} tab={tab} active={active} />
         ) : tab.kind === 'screen' ? (
           <ScreenPane store={store} tab={tab} active={active} {...screenDeps} />
         ) : tab.kind === 'browser' ? (

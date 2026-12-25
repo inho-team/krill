@@ -35,6 +35,7 @@ export function SessionScreen({ store, onBack, onNewTab, renderTab }: Props) {
     if (
       !active ||
       active.kind === 'log' ||
+      active.kind === 'scene' ||
       active.kind === 'browser' ||
       active.kind === 'space' ||
       active.kind === 'screen'

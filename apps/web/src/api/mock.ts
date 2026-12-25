@@ -22,6 +22,7 @@ import { createMockGit } from './mock-git.js'
 import { createMockReview } from './mock-review.js'
 import { createMockWorktrees } from './mock-worktrees.js'
 import { createMockSpeech } from './mock-speech.js'
+import { mockScenes } from './mock-scenes.js'
 import { createMockVideo } from './mock-video.js'
 import {
   DEFAULT_PERSONALITY,
@@ -451,6 +452,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
   let cloudflare: CloudflareStatus = { enabled: false, tokenSet: false, state: 'off' }
   let devices: DeviceSummary[] = [{ id: 'd1', name: 'iPhone', createdAt: 1, lastSeenAt: 1 }]
   const emit = (m: ServerMessage) => setTimeout(() => listeners.forEach((l) => l(m)), 0)
+  const scenes = mockScenes(emit)
   let pushOn = false
   let adminLock: AdminLockStatus = { pinSet: true, devices: [] }
   let triesLeft = 5
@@ -502,6 +504,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
       test: async () => {},
     },
     usage: async (hostId) => mockUsage(hostId),
+    scenes: scenes.client,
     video: createMockVideo(emit),
     logs: mockLogs(),
     machine: mockMachine(),
@@ -904,6 +907,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
     },
     onMessage: (l) => {
       listeners.add(l)
+      if (!device) scenes.hello()
       for (const hostId of ['mac', 'mini'])
         emit({
           v: 1,
