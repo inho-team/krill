@@ -458,6 +458,15 @@ devs.state.devices = [
 devs.state.openPort = sim.openPort
 devs.state.attach = async (p) => sim.attach(p.device)
 Object.assign(fake.deps, devs.deps)
+// 돌리면 진짜 serve-sim처럼 방향만 알린다. 그림은 세로 그대로 온다.
+const { emulator } = fake.deps
+fake.deps.emulator = {
+  ...emulator,
+  rotate: async (conn, device, orientation) => {
+    await emulator.rotate(conn, device, orientation)
+    sim.turn((sim.ctl.orientation = orientation))
+  },
+}
 {
   const ffmpeg = spawn(
     'ffmpeg',
