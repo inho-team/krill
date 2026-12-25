@@ -221,21 +221,48 @@ export async function pickElement(
   return got && { ...got, ...how }
 }
 
+/** 스크롤 막대가 차지할 수 있는 가장 큰 폭(사이트를 축소하면 CSS 픽셀로는 넓어진다). */
+const BAR = 64
+/**
+ * 화면에 보이는 페이지의 크기. getLayoutMetrics는 스크롤 막대를 빼고 알려 주지만, 창과 폰은 막대까지 그린다.
+ * 폰 크기를 흉내 낼 때는 innerWidth가 축소한 폭일 수 있어, 차이가 막대만 할 때만 더한다.
+ */
+export async function viewSize(cdp: Cdp, frames: Frames): Promise<{ width: number; height: number }> {
+  const { clientWidth, clientHeight } = (await cdp.send('Page.getLayoutMetrics')).cssLayoutViewport
+  const [w, h] = await innerSize(cdp, frames).catch(() => [])
+  const full = (all: unknown, client: number) =>
+    typeof all === 'number' && all > client && all - client <= BAR ? all : client
+  return { width: full(w, clientWidth), height: full(h, clientHeight) }
+}
+
+/** 페이지의 코드와 섞이지 않는 환경에서 읽는다. */
+async function innerSize(cdp: Cdp, frames: Frames): Promise<unknown[]> {
+  const [top] = await frames.list(undefined)
+  if (!top) return []
+  const contextId = await world(cdp, top.id, undefined)
+  const { result } = await cdp.send('Runtime.callFunctionOn', {
+    functionDeclaration: 'function () { return [innerWidth, innerHeight] }',
+    executionContextId: contextId,
+    returnByValue: true,
+  })
+  return Array.isArray(result?.value) ? result.value : []
+}
+
 export async function read(cdp: Cdp, frames: Frames, at: At): Promise<Picked> {
   const { frame, info } = await collect(cdp, frames, at)
   const rect = await rectOf(cdp, frames, at).catch(() => undefined)
-  const view = rect && (await cdp.send('Page.getLayoutMetrics')).cssLayoutViewport
+  const view = rect && (await viewSize(cdp, frames))
   return {
     ...info,
     ref: `${frame}:${at.node}`,
     ...(rect ? { rect } : {}),
-    ...(rect && view?.clientWidth && view.clientHeight
+    ...(rect && view?.width && view.height
       ? {
           box: {
-            x: rect.x / view.clientWidth,
-            y: rect.y / view.clientHeight,
-            width: rect.width / view.clientWidth,
-            height: rect.height / view.clientHeight,
+            x: rect.x / view.width,
+            y: rect.y / view.height,
+            width: rect.width / view.width,
+            height: rect.height / view.height,
           },
         }
       : {}),

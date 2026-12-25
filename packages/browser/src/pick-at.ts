@@ -1,16 +1,16 @@
 import type { BrowserPickStep } from '@pitter/protocol'
 import type { Cdp } from './cdp.js'
 import type { Frames } from './frames.js'
-import { read, stepElement, type Picked, type Rect } from './pick.js'
+import { read, stepElement, viewSize, type Picked, type Rect } from './pick.js'
 
 /** 원격 화면에서 고른 요소. 그 화면에는 페이지가 창에 놓여 있지 않으므로 그림도 여기서 찍는다. */
 export type PickedAt = Picked & { image?: string }
 
 /** 누른 자리의 요소. 자리는 화면의 비율(0..1)이다. 페이지에는 아무 입력도 가지 않는다. */
 export async function pickAt(cdp: Cdp, frames: Frames, at: { x: number; y: number }): Promise<PickedAt | undefined> {
-  const { cssLayoutViewport: view } = await cdp.send('Page.getLayoutMetrics')
-  let x = at.x * view.clientWidth
-  let y = at.y * view.clientHeight
+  const view = await viewSize(cdp, frames)
+  let x = at.x * view.width
+  let y = at.y * view.height
   let sessionId: string | undefined
   for (;;) {
     await cdp.send('DOM.enable', {}, sessionId)
