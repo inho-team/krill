@@ -1,5 +1,7 @@
 import type { TerminalTab } from '../api/store.js'
 
+export const paneKey = (p: { hostId: string; terminalId: string }) => `${p.hostId}\u0000${p.terminalId}`
+
 export type Direction = 'right' | 'down'
 export type Layout = string | { direction: Direction; ratio: number; first: Layout; second: Layout }
 type Branch = Exclude<Layout, string>

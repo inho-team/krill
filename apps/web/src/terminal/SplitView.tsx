@@ -1,6 +1,6 @@
 import { usePaneDrag } from './use-pane-drag.js'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { shownPane, type Pane, type TerminalTab } from '../api/store.js'
+import { shownPane, type Pane, type TerminalTab, type PitterStore } from '../api/store.js'
 import { layoutOf, locate, replaceNode, type Divider, type Direction, type Layout } from './pane-layout.js'
 import { SquareSplitHorizontal, SquareSplitVertical } from 'lucide-react'
 import { useI18n } from '../i18n/index.js'
@@ -9,6 +9,7 @@ export { MIN_PANE } from './pane-layout.js'
 
 type Props = {
   tab: TerminalTab
+  onTabDrop?: PitterStore['dropPane']
   onResize(sizes: number[], layout: Layout): void
   onSelect?(pane: Pane): void
   onSplit?(pane: Pane, direction: Direction): void
@@ -52,7 +53,7 @@ function SplitButton({ split }: { split: (direction: Direction) => void }) {
   )
 }
 
-export function SplitView({ tab, onResize, onSelect, onSplit, onZoom, onSwitch, renderPane }: Props) {
+export function SplitView({ tab, onResize, onTabDrop, onSelect, onSplit, onZoom, onSwitch, renderPane }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const cancel = useRef<() => void>(undefined)
   useEffect(() => () => cancel.current?.(), [tab.panes])
@@ -72,7 +73,7 @@ export function SplitView({ tab, onResize, onSelect, onSplit, onZoom, onSwitch, 
       tree,
     )
   }
-  const { preview, begin } = usePaneDrag(tab, layout, apply)
+  const { preview, begin } = usePaneDrag(tab, layout, apply, onTabDrop)
   const resize = (d: Divider, ratio: number) => apply(replaceNode(layout, d.node, { ...d.node, ratio }))
   const startDrag = (d: Divider) => {
     cancel.current?.()

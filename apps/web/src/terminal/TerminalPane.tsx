@@ -377,7 +377,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       {desktop && (
         <div style={{ background: chat.open ? 'var(--bg)' : xtermTheme(light).background }}>
           <PaneHeader
-            movable={tab.panes.length > 1 && !tab.zoomed}
+            movable={!tab.zoomed}
             pane={pane}
             store={store}
             selected={!!focus}

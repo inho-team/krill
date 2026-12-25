@@ -1,17 +1,53 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import type { TerminalTab } from '../api/store.js'
+import type { TabDrop } from './pane-transfer.js'
+import type { PitterStore, TerminalTab } from '../api/store.js'
 import { movePane, nearestEdge, type DropEdge, type Layout } from './pane-layout.js'
 
 type Target = { id: string; edge: DropEdge; tree: Layout }
 type Preview = { source: string; target?: Target | undefined }
 
-export function usePaneDrag(tab: TerminalTab, layout: Layout, apply: (tree: Layout) => void) {
+function stripTarget(e: PointerEvent, root: HTMLElement) {
+  const hit = document.elementFromPoint(e.clientX, e.clientY)
+  const row = hit?.closest('.workspace-tabs')
+  if (!row || !hit?.closest('.tab-strip, .tab-add, .tab-drag-space')) return
+  const tabs = Array.from(row.querySelectorAll<HTMLElement>('.tab-strip [data-tab]'))
+  // 탭이 넘치면 추가 단추 아래에도 화면에서 잘린 탭이 있을 수 있다.
+  const end = hit.closest<HTMLElement>('.tab-add, .tab-drag-space')
+  const node = end ? tabs.at(-1) : (tabs.find((t) => t.getBoundingClientRect().right >= e.clientX) ?? tabs.at(-1))
+  if (!node?.dataset.tab) return
+  const rect = node.getBoundingClientRect()
+  const edge = Math.min(14, rect.width * 0.2)
+  const side = end
+    ? 'after'
+    : e.clientX < rect.left + edge
+      ? 'before'
+      : e.clientX > rect.right - edge
+        ? 'after'
+        : 'inside'
+  const { width, height } = root.getBoundingClientRect()
+  const drop: TabDrop = { id: node.dataset.tab, side, width, height }
+  return { node: end ?? node, drop }
+}
+
+export function usePaneDrag(
+  tab: TerminalTab,
+  layout: Layout,
+  apply: (tree: Layout) => void,
+  onTabDrop?: PitterStore['dropPane'],
+) {
   const [preview, setPreview] = useState<Preview>()
   const stop = useRef<() => void>(undefined)
   useEffect(() => () => stop.current?.(), [tab.id, tab.panes, tab.zoomed, tab.layout])
 
   function begin(event: ReactPointerEvent<HTMLDivElement>, source: string) {
-    if (stop.current || tab.zoomed || tab.panes.length < 2 || event.button !== 0 || event.ctrlKey || !event.isPrimary)
+    if (
+      stop.current ||
+      tab.zoomed ||
+      (!onTabDrop && tab.panes.length < 2) ||
+      event.button !== 0 ||
+      event.ctrlKey ||
+      !event.isPrimary
+    )
       return
     if (!(event.target instanceof Element) || !event.target.closest('.pane-lead, .pane-grip')) return
     event.preventDefault()
@@ -23,7 +59,13 @@ export function usePaneDrag(tab: TerminalTab, layout: Layout, apply: (tree: Layo
     const options = { capture: true, signal: listeners.signal }
     let dragging = false
     let target: Target | undefined
+    let strip: ReturnType<typeof stripTarget>
+    function clearStrip() {
+      if (strip) delete strip.node.dataset.paneDrop
+      strip = undefined
+    }
     function cancel() {
+      clearStrip()
       listeners.abort()
       if (origin.hasPointerCapture(pointerId)) origin.releasePointerCapture(pointerId)
       stop.current = undefined
@@ -51,7 +93,15 @@ export function usePaneDrag(tab: TerminalTab, layout: Layout, apply: (tree: Layo
       (e) => {
         if (e.pointerId !== pointerId) return
         if (!dragging && Math.hypot(e.clientX - x, e.clientY - y) < 5) return
-        const next = hit(e)
+        const external = onTabDrop && stripTarget(e, root)
+        if (external?.node !== strip?.node || external?.drop.side !== strip?.drop.side) {
+          clearStrip()
+          if (external && onTabDrop?.(tab, source, external.drop, false)) {
+            strip = external
+            strip.node.dataset.paneDrop = strip.drop.side
+          }
+        }
+        const next = strip ? undefined : hit(e)
         if (!dragging || next !== target) setPreview({ source, target: next })
         dragging = true
         target = next
@@ -62,9 +112,12 @@ export function usePaneDrag(tab: TerminalTab, layout: Layout, apply: (tree: Layo
       'pointerup',
       (e) => {
         if (e.pointerId !== pointerId) return
-        const drop = dragging && hit(e)
+        const external = dragging && strip && stripTarget(e, root)
+        const drop = dragging && !strip && hit(e)
+        const valid = external && external.node === strip?.node && external.drop.side === strip.drop.side
         cancel()
-        if (drop) apply(drop.tree)
+        if (valid) onTabDrop?.(tab, source, external.drop, true)
+        else if (drop) apply(drop.tree)
       },
       options,
     )

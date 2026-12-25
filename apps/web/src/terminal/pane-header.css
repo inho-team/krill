@@ -280,3 +280,25 @@
 .pane-drop[data-edge='bottom'] {
   top: 50%;
 }
+.tab-strip [data-pane-drop='inside'] {
+  outline: 2px solid var(--ch-selected, var(--accent));
+  outline-offset: -2px;
+}
+.tab-strip [data-pane-drop='before']::before,
+.tab-strip [data-pane-drop='after']::before {
+  content: '';
+  position: absolute;
+  inset-block: 1px;
+  width: 2px;
+  background: var(--ch-selected, var(--accent));
+}
+.tab-strip [data-pane-drop='before']::before {
+  left: 0;
+}
+.tab-strip [data-pane-drop='after']::before {
+  right: 0;
+}
+
+.workspace-tabs :is(.tab-add, .tab-drag-space)[data-pane-drop='after'] {
+  box-shadow: inset 2px 0 var(--ch-selected, var(--accent));
+}

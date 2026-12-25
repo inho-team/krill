@@ -1,6 +1,8 @@
+import { transferPane, type TabDrop } from '../terminal/pane-transfer.js'
 import { TerminalDelivery } from '../terminal/terminal-delivery.js'
 import { sameTerminal, type TerminalCommand } from '../terminal/terminal-history.js'
 import {
+  paneKey,
   equalizeLayout,
   locate,
   layoutOf,
@@ -245,7 +247,6 @@ export type PaneSink = {
 /** 폰 크기로 맞춘 터미널(데스크톱 화면에 띠로 보인다). */
 export type PaneFit = { mode: 'phone'; cols?: number; rows?: number; restoreAt?: number }
 export type PaneSession = { input(data: string): void; resize(cols: number, rows: number): void; dispose(): void }
-const paneKey = (p: { hostId: string; terminalId: string }) => `${p.hostId}\u0000${p.terminalId}`
 
 /** 폰 화면에서 보일 칸. 고른 적이 없거나 그 칸이 닫혔으면 마지막 칸. */
 export const shownPane = (tab: TerminalTab): Pane | undefined =>
@@ -787,6 +788,30 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       set({ selectedWorktree: undefined })
       // 그 사이 사용자가 다른 것을 골랐으면 그대로 둔다.
       return () => !state.selectedWorktree && set({ selectedWorktree: s })
+    },
+    dropPane: (tab: TerminalTab, id: string, drop: TabDrop, commit: boolean): boolean => {
+      const pane = tab.panes.find((p) => p.terminalId === id)
+      if (
+        !pane ||
+        state.activeTabId !== tab.id ||
+        state.disconnected ||
+        paneMemory.get(paneKey(pane))?.switchView?.disabled
+      )
+        return false
+      const change = transferPane(
+        state.tabs,
+        tab,
+        pane,
+        drop,
+        (p) => worktreeOf(state, p.hostId, p.terminalId)?.worktreeId ?? p.worktreeId,
+        () => (commit ? newId('tab') : ''),
+      )
+      if (!change) return false
+      if (commit) {
+        layout?.focusChanged()
+        set(change)
+      }
+      return true
     },
     moveTab: (id: string, target: string, after: boolean) => {
       const tab = state.tabs.find((item) => item.id === id)

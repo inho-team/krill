@@ -97,3 +97,46 @@ test('칸 경계까지의 상대 거리가 같으면 위와 아래를 먼저 고
   expect(nearestEdge(0.1, 0.2)).toBe('left')
   expect(nearestEdge(0.95, 0.6)).toBe('right')
 })
+
+test('탭 분리와 합치기는 셸을 열거나 입력을 보내지 않고 같은 칸의 메모리를 유지한다', () => {
+  const fake = fakeClient()
+  const store = createPitterStore(fake.client)
+  store.attachTerminal('h', 'a', 'a', 'w')
+  store.attachTerminal('h', 'b', 'b', 'w')
+  const [first, second] = store.get().tabs
+  if (first?.kind !== 'terminal' || second?.kind !== 'terminal') throw new Error()
+  const memory = store.terminalMemory(second.panes[0]!)
+  const drop = { id: first.id, side: 'inside' as const, width: 800, height: 600 }
+  expect(store.dropPane(second, 'b', drop, false)).toBe(true)
+  expect(store.get().tabs).toHaveLength(2)
+  expect(store.dropPane(second, 'b', drop, true)).toBe(true)
+  const [merged] = store.get().tabs
+  if (merged?.kind !== 'terminal') throw new Error()
+  expect(merged.layout).toEqual({ direction: 'right', first: 'a', second: 'b', ratio: 0.5 })
+  expect(shownPane(merged)?.terminalId).toBe('b')
+  expect(store.dropPane(second, 'b', drop, true)).toBe(false)
+  expect(store.dropPane(merged, 'b', { ...drop, side: 'before' }, true)).toBe(true)
+  const [split, original] = store.get().tabs
+  if (split?.kind !== 'terminal' || original?.kind !== 'terminal') throw new Error()
+  expect(store.terminalMemory(split.panes[0]!)).toBe(memory)
+  expect(original.sizes).toEqual([1])
+  expect(shownPane(original)?.terminalId).toBe('a')
+  expect(fake.sent).toEqual([])
+})
+
+test('다른 기기나 워크트리로 칸을 합치지 않는다', () => {
+  const store = createPitterStore(fakeClient().client)
+  store.attachTerminal('h', 'a', 'a', 'w')
+  store.attachTerminal('h', 'b', 'b', 'other')
+  store.attachTerminal('remote', 'c', 'c', 'w')
+  const tabs = store.get().tabs
+  const target = tabs[0]!
+  for (const t of tabs.slice(1)) {
+    store.activate(t.id)
+    if (t.kind !== 'terminal') throw new Error()
+    expect(
+      store.dropPane(t, t.panes[0]!.terminalId, { id: target.id, side: 'inside', width: 800, height: 600 }, true),
+    ).toBe(false)
+  }
+  expect(store.get().tabs).toBe(tabs)
+})

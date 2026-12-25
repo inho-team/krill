@@ -236,6 +236,7 @@ function Shell({ store, who, lang, onLang }: { store: PitterStore; who: WhoAmI; 
               if (!action.disabled) action.run()
               return true
             }}
+            onTabDrop={store.dropPane}
             onResize={(sizes, layout) => store.resizePanes(tab.id, sizes, layout)}
             renderPane={(pane, selected) => (
               // 서버는 등록한 기기를 폭과 상관없이 폰으로 붙인다. 화면도 같게 보아야 회전 뒤 크기가 맞는다.
