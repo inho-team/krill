@@ -424,7 +424,8 @@ const MOCK_PIN = '123456'
 export function createMockClient(device = false, chat?: MockChat): PitterClient {
   const sshDetails = new Map<string, Map<string, SshDetail>>()
   const catalogs = new Map<string, Record<ToolPage, ToolData>>()
-  const reviews = new Map<string, { token: string; name: string; catalog: boolean }>()
+  const reviews = new Map<string, { token: string; name: string; catalog: boolean; dev?: boolean }>()
+  const devPaths = new Map<string, string>()
   function catalog(id: string) {
     if (!catalogs.has(id))
       catalogs.set(id, {
@@ -1120,6 +1121,7 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
         }
         if (
           e.kind === 'plugin' ||
+          e.kind === 'pluginDev' ||
           e.kind === 'pluginAction' ||
           e.kind === 'pluginSystem' ||
           e.kind === 'pluginRefresh' ||
@@ -1133,6 +1135,48 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           if (p.page !== 'plugins') throw new Error('page')
           const pending = reviews.get(id)
           reviews.delete(id)
+          if (e.kind === 'pluginDev') {
+            const name = 'demo.development'
+            const item = p.items.find((i) => i.id === name)
+            if (e.action === 'unload') {
+              if (devPaths.get(id) !== e.path) throw new Error('folder')
+              devPaths.delete(id)
+              p.items = p.items.filter((i) => i !== item)
+            } else {
+              devPaths.set(id, e.path)
+              if (item) item.changes = (item.changes ?? 0) + 1
+              else
+                p.items.push({
+                  id: name,
+                  name,
+                  publisher: 'Demo',
+                  version: '1',
+                  status: 'disabled',
+                  locked: true,
+                  reviewable: false,
+                  rights: ['workspace.read'],
+                  removable: false,
+                  updatable: false,
+                  restartable: false,
+                  development: true,
+                  unloadable: true,
+                  changes: 0,
+                })
+              const token = crypto.randomUUID()
+              reviews.set(id, { token, name, catalog: false, dev: true })
+              return structuredClone({
+                ...p,
+                review: {
+                  token,
+                  title: name,
+                  why: 'trusted-worker',
+                  details: [e.path, 'workspace.read'],
+                  stale: false,
+                  development: true,
+                },
+              })
+            }
+          }
           if (e.kind === 'pluginSystem') p.enabled = e.enabled
           if (e.kind === 'pluginInstall' || e.kind === 'pluginCatalogAdd') {
             const catalog = e.kind === 'pluginCatalogAdd'
@@ -1160,6 +1204,12 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           if (e.kind === 'pluginApprove') {
             if (!pending || pending.token !== e.token) throw new Error('token')
             const name = pending.name
+            if (pending.dev) {
+              const item = p.items.find((i) => i.id === name)!
+              item.locked = false
+              item.status = 'running'
+              return structuredClone(p)
+            }
             if (pending.catalog)
               p.catalogs.push({ id: name, name, url: name, ref: 'main', official: false, stale: false })
             else
@@ -1181,7 +1231,10 @@ export function createMockClient(device = false, chat?: MockChat): PitterClient 
           if (e.kind === 'plugin' || e.kind === 'pluginAction') {
             const item = p.items.find((i) => i.id === e.id)!
             if (e.kind === 'plugin') item.status = e.enabled ? 'running' : 'disabled'
-            else if (e.action === 'remove') p.items = p.items.filter((i) => i !== item)
+            else if (e.action === 'unload' && item.unloadable) {
+              devPaths.delete(id)
+              p.items = p.items.filter((i) => i !== item)
+            } else if (e.action === 'remove') p.items = p.items.filter((i) => i !== item)
             else if (e.action === 'update') {
               item.version = '2.0'
               return structuredClone({ ...p, result: 'updated' as const })

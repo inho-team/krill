@@ -237,3 +237,39 @@ test('추천 서버는 기존 등록을 재확인하고 선택한 폴더에만 �
     },
   ])
 })
+test('자동 로그인은 같은 기기의 최신 변경 번호로 기다리고 완료하면 요청을 폐기한다', async () => {
+  const waiting = { ...attempt, revision: 1 }
+  responses.push(
+    list,
+    list,
+    waiting,
+    { ...waiting, state: 'finishing', revision: 2 },
+    list,
+    { ...waiting, state: 'done', revision: 3 },
+    list,
+  )
+  const login = (await invoke({ ...target, op: 'login', routed: true })).login!
+  expect(login.routed).toBe(true)
+  const poll = { op: 'waitLogin' as const, token: login.token }
+  await expect(manageMcp({}, poll)).rejects.toThrow()
+  await expect(invoke({ op: 'finish', token: login.token, query: 'state=demo' })).rejects.toThrow()
+  const next = await invoke(poll)
+  expect(next.login).toEqual(login)
+  expect(JSON.stringify(next)).not.toContain('private-flow')
+  expect((await invoke(poll)).loginFailed).toBe(false)
+  await expect(invoke(poll)).rejects.toThrow()
+  expect(rpc.mock.calls.filter((c) => c[1] === 'mcpServers.signIn.wait').map((c) => c[2])).toEqual(
+    [1, 2].map((afterRevision) => ({ flowId: attempt.flowId, afterRevision })),
+  )
+  expect(rpc.mock.calls[2]?.slice(1, 3)).toEqual(['mcpServers.signIn.start', { id: target.id, mode: 'routed' }])
+})
+test('자동 로그인 취소 후 늦게 도착한 완료 응답을 무시한다', async () => {
+  responses.push(list, list, { ...attempt, revision: 1 }, {}, list)
+  const login = (await invoke({ ...target, op: 'login', routed: true })).login!
+  const result = Promise.withResolvers<unknown>()
+  rpc.mockReturnValueOnce(result.promise)
+  const pending = invoke({ op: 'waitLogin', token: login.token })
+  await invoke({ op: 'cancel', token: login.token })
+  result.resolve({ ...attempt, state: 'done', revision: 2 })
+  await expect(pending).rejects.toThrow()
+})

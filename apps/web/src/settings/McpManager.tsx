@@ -7,11 +7,13 @@ export type McpMode =
   | { op: 'check' | 'details' | 'login' | 'logout' | 'remove'; item: Page['items'][number] }
 type Secret = { key: string; value: string; keep: boolean; saved?: boolean }
 export function McpManager({
+  localHost,
   mode,
   page,
   close,
   submit,
 }: {
+  localHost?: boolean
   mode: McpMode
   page: Page
   close: (next?: Page) => void
@@ -26,6 +28,7 @@ export function McpManager({
   const [workspace, pick] = useState('')
   const item = 'item' in mode ? mode.item : undefined
   const [name, rename] = useState(item?.name ?? '')
+  const [routed, route] = useState(false)
   const [address, write] = useState('')
   const [args, argumentsText] = useState('')
   const [replace, swap] = useState(false)
@@ -98,11 +101,50 @@ export function McpManager({
   useEffect(() => {
     loadInitial()
   }, [mode])
+  const poll = useEffectEvent(submit)
+  const finishLogin = useEffectEvent((next?: Page) => {
+    if (!next || next.loginFailed) {
+      set(next ?? page)
+      fail(t(next ? 'settings.mcpExpired' : 'settings.mcpError'))
+    } else close(next)
+  })
+  const autoToken = login?.routed ? login.token : undefined
+  const activeLogin = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (!autoToken) return
+    let live = true
+    activeLogin.current = autoToken
+    const next = async () => {
+      try {
+        const result = await poll({ op: 'waitLogin', token: autoToken })
+        if (!live || activeLogin.current !== autoToken) return
+        if (result.login?.token === autoToken) {
+          timer = setTimeout(next, 500)
+          return
+        }
+        activeLogin.current = undefined
+        finishLogin(result)
+      } catch {
+        if (live && activeLogin.current === autoToken) finishLogin()
+      }
+    }
+    let timer = setTimeout(next, 700)
+    return () => {
+      live = false
+      clearTimeout(timer)
+      if (activeLogin.current === autoToken) {
+        activeLogin.current = undefined
+        void poll({ op: 'cancel', token: autoToken }).catch(() => undefined)
+      }
+    }
+  }, [autoToken])
   const back = (
     <button
       onClick={() => {
-        if (login) void run({ op: 'cancel', token: login.token })
-        else close()
+        if (login) {
+          activeLogin.current = undefined
+          void run({ op: 'cancel', token: login.token })
+        } else close()
       }}
     >
       {t('settings.quickCancel')}
@@ -368,7 +410,7 @@ export function McpManager({
         {mode.op === 'login' &&
           (login ? (
             <>
-              <div>{t('settings.mcpPasteInfo')}</div>
+              <div>{t(login.routed ? 'settings.mcpWaiting' : 'settings.mcpPasteInfo')}</div>
               <a
                 href={login.authorizationUrl}
                 target="_blank"
@@ -377,36 +419,49 @@ export function McpManager({
               >
                 {t('settings.mcpOpen')} · {new URL(login.authorizationUrl).host}
               </a>
-              <label>
-                {t('settings.mcpReturn')}
-                <input type="password" autoComplete="off" value={address} onChange={(e) => write(e.target.value)} />
-              </label>
-              <div className="cleanup-actions">
-                {back}
-                <button
-                  onClick={() => {
-                    const query = mcpReturnQuery(address, login)
-                    if (!query) {
-                      fail(t('settings.mcpWrong'))
-                      return
-                    }
-                    if (login.expiresAt <= Date.now()) {
-                      fail(t('settings.mcpExpired'))
-                      return
-                    }
-                    void run({ op: 'finish', token: login.token, query })
-                  }}
-                >
-                  {t('settings.mcpFinish')}
-                </button>
-              </div>
+              {login.routed ? (
+                <div className="cleanup-actions">{back}</div>
+              ) : (
+                <>
+                  {' '}
+                  <label>
+                    {t('settings.mcpReturn')}
+                    <input type="password" autoComplete="off" value={address} onChange={(e) => write(e.target.value)} />
+                  </label>
+                  <div className="cleanup-actions">
+                    {back}
+                    <button
+                      onClick={() => {
+                        const query = mcpReturnQuery(address, login)
+                        if (!query) {
+                          fail(t('settings.mcpWrong'))
+                          return
+                        }
+                        if (login.expiresAt <= Date.now()) {
+                          fail(t('settings.mcpExpired'))
+                          return
+                        }
+                        void run({ op: 'finish', token: login.token, query })
+                      }}
+                    >
+                      {t('settings.mcpFinish')}
+                    </button>
+                  </div>
+                </>
+              )}
             </>
           ) : (
             <>
               <div>{t('settings.toolConfirm')}</div>
+              {localHost && (
+                <label className="quick-check">
+                  <input type="checkbox" checked={routed} onChange={(e) => route(e.target.checked)} />
+                  {t('settings.mcpRouted')}
+                </label>
+              )}
               <div className="cleanup-actions">
                 {back}
-                {go({ ...target, op: 'login' }, t('settings.mcpLogin'))}
+                {go({ ...target, op: 'login', ...(routed ? { routed: true as const } : {}) }, t('settings.mcpLogin'))}
               </div>
             </>
           ))}

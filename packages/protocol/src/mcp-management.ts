@@ -90,7 +90,8 @@ export const McpOperation = z.discriminatedUnion('op', [
     workspace: z.string().min(1).max(512).optional(),
   }),
   z.strictObject({ op: z.literal('files'), agent: McpFileAgent, allowed: z.boolean() }),
-  z.strictObject({ op: z.enum(['remove', 'details', 'login', 'logout']), ...target }),
+  z.strictObject({ op: z.enum(['remove', 'details']), ...target }),
+  z.strictObject({ op: z.literal('logout'), ...target }),
   z.strictObject({
     op: z.literal('update'),
     ...target,
@@ -108,6 +109,8 @@ export const McpOperation = z.discriminatedUnion('op', [
       .max(8192)
       .regex(/^[^#\r\n]+$/),
   }),
+  z.strictObject({ op: z.literal('login'), ...target, routed: z.literal(true).optional() }),
+  z.strictObject({ op: z.literal('waitLogin'), token }),
   z.strictObject({ op: z.literal('cancel'), token }),
 ])
 export type McpOperation = z.infer<typeof McpOperation>
@@ -119,7 +122,7 @@ export type McpState = {
   health?: 'sign-in' | 'failed' | 'unconfirmed' | 'clear'
   preview?: { servers: z.infer<typeof preview>; projects: { id: string; name: string }[] | null }
   details?: { version: string; keys: { key: string; configured: boolean }[] }
-  login?: { token: string; authorizationUrl: string; redirectUri: string; expiresAt: number }
+  login?: { routed?: boolean; token: string; authorizationUrl: string; redirectUri: string; expiresAt: number }
   loginFailed?: boolean
 }
 // 브라우저가 돌아온 주소 자체는 전송하지 않는다.

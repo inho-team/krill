@@ -102,6 +102,7 @@ const pages = {
     icon: PlugIcon,
     items: [
       'toolEnable',
+      'pluginDev',
       'pluginInstall',
       'pluginCatalog',
       'pluginReview',
@@ -458,6 +459,18 @@ export function SettingsNav({
                 label + other(`settings.${key}`) + (key === 'phonePairing' ? 'Tailscale Cloudflare QR' : ''),
               ).includes(q)
             ) {
+              if (entries[0]?.match === label) entries.shift()
+              entries.push({ id, match: label, target: key })
+            }
+          }
+        }
+        if (q && (id === 'plugins' || id === 'dictation')) {
+          const direct =
+            id === 'plugins' ? (['pluginDev'] as const) : (['voiceTest', 'terminalConfirmBeforeInsert'] as const)
+          for (const key of direct) {
+            const label = t(`settings.${key}`)
+            const alias = key === 'pluginDev' ? 'devPluginPaths plugins.devLoad plugins.devUnload' : key
+            if (fold(label + other(`settings.${key}`) + alias).includes(q)) {
               if (entries[0]?.match === label) entries.shift()
               entries.push({ id, match: label, target: key })
             }

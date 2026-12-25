@@ -11,8 +11,14 @@ const git = text.refine((v) => !/^https?:\/\/[^/]*@/i.test(v) && !v.includes('?'
 const key = id
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*\.[a-z0-9]+(?:-[a-z0-9]+)*$/)
   .refine((v) => v.split('.').every((s) => s.length <= 64 && !['constructor', 'prototype'].includes(s)))
+const devPath = z
+  .string()
+  .min(1)
+  .max(32 * 1024)
+  .regex(/^(?:\/(?!\/)|[A-Za-z]:[\\/])[^\p{Cc}]+$/u)
 export const pluginChanges = [
   z.strictObject({ kind: z.literal('plugin'), ...target, enabled: z.boolean() }),
+  z.strictObject({ kind: z.literal('pluginDev'), action: z.enum(['load', 'unload']), path: devPath }),
   z.strictObject({ kind: z.literal('pluginSystem'), enabled: z.boolean() }),
   z.strictObject({ kind: z.literal('pluginRefresh') }),
   z.strictObject({
@@ -26,7 +32,7 @@ export const pluginChanges = [
   z.strictObject({
     kind: z.literal('pluginAction'),
     ...target,
-    action: z.enum(['update', 'remove', 'restart', 'logs', 'review', 'decline']),
+    action: z.enum(['update', 'remove', 'restart', 'logs', 'review', 'decline', 'unload']),
   }),
   z.strictObject({ kind: z.literal('pluginCatalogAdd'), input: git }),
   z.strictObject({ kind: z.literal('pluginCatalogRemove'), id }),
@@ -51,11 +57,14 @@ export type PluginPage = {
     source?: string
     rights: string[]
     reviewable: boolean
+    development?: boolean
+    unloadable?: boolean
+    changes?: number
     removable: boolean
     restartable: boolean
     updatable: boolean
   }[]
-  review?: { token: string; title: string; why: string; details: string[]; stale: boolean }
+  review?: { development?: boolean; token: string; title: string; why: string; details: string[]; stale: boolean }
   logs?: { name: string; lines: string[] }
   result?: 'updated' | 'up-to-date' | 'pinned'
 }

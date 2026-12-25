@@ -827,6 +827,18 @@ export const ko: Record<MessageKey, string> = {
   'settings.guideIncomplete': '아직 설정하지 않았습니다.',
   'settings.tools': '기기별 도구',
   'settings.profiles': '브라우저 프로필',
+  'settings.pluginDev': '개발 폴더',
+  'settings.pluginDevPath': '선택한 기기의 절대 경로',
+  'settings.pluginDevLoad': '추가 또는 다시 불러오기',
+  'settings.pluginDevUnload': '폴더 등록 해제',
+  'settings.pluginDevNotice':
+    '선택한 기기에서 폴더를 등록하고 변경 사항을 반영합니다. 콘텐츠 전용 플러그인은 바로 적용됩니다. 신뢰하는 폴더만 추가하세요.',
+  'settings.pluginDevPending':
+    '승인을 취소해도 개발 폴더는 등록된 상태로 남습니다. 목록에서 폴더 등록을 해제할 수 있습니다.',
+  'settings.pluginDevDetach':
+    '폴더 등록을 해제해도 파일은 삭제되지 않습니다. 목록에 없는 폴더는 절대 경로를 입력해 해제하세요.',
+  'settings.pluginDevInvalid': '폴더의 절대 경로를 입력하세요.',
+  'settings.pluginDevChanges': '변경 {n}회',
   'settings.pluginInstall': '플러그인 설치',
   'settings.pluginSystem': '플러그인 시스템',
   'settings.pluginScan': '다시 검색',
@@ -1023,6 +1035,8 @@ export const ko: Record<MessageKey, string> = {
   'settings.mcpLogoutInfo': '이 기기에서 해당 MCP 서버를 쓰는 모든 에이전트가 로그아웃됩니다.',
   'settings.mcpOpen': '브라우저에서 로그인',
   'settings.mcpReturn': '로그인 후 돌아온 주소',
+  'settings.mcpRouted': '이 기기의 브라우저에서 로그인 완료 자동 확인',
+  'settings.mcpWaiting': '이 기기의 브라우저에서 로그인하세요. 완료되면 서버 목록으로 돌아갑니다.',
   'settings.mcpPasteInfo':
     '브라우저에서 로그인한 후 마지막 페이지의 주소 전체를 붙여넣으세요. 연결 오류가 표시되어도 주소를 복사할 수 있습니다.',
   'settings.mcpFinish': '로그인 완료',

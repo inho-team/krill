@@ -259,6 +259,7 @@ async function change(conn: OrcaConnection, input: ToolChange): Promise<ToolData
     }
     case 'plugin':
     case 'pluginSystem':
+    case 'pluginDev':
     case 'pluginInstall':
     case 'pluginRefresh':
     case 'pluginAction':

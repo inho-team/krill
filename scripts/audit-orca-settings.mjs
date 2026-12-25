@@ -216,6 +216,8 @@ for (const [source, key] of Object.entries({
   port(source, 'Pitter', key)
 for (const key of ['computerAwakeMode', 'keepScreenOn', 'showMenuBarIcon', 'automaticUpdateMode', 'updateDelayDays'])
   port(key, '로컬 데스크톱과 업데이트', key)
+port('devPluginPaths', '기기별 개발 폴더 등록, 다시 불러오기와 등록 해제', 'plugins.devLoad / plugins.devUnload')
+port('disabledPlugins', '관리되지 않는 플러그인별 사용 여부', 'plugins.setEnabled')
 port('pluginSystemEnabled', 'Orca 기기', 'plugins.setSystemEnabled')
 port('keepComputerAwakeWhileAgentsRun', '로컬 데스크톱과 업데이트', 'computerAwakeMode / agents')
 port('minimizeToTrayOnClose', '데스크톱 / Windows 앱 메뉴 및 Linux 설정', 'minimizeToTrayOnClose')
@@ -592,7 +594,7 @@ const destinations = {
   experimental: ['Orca 기기 설정', '워크트리 카드와 Slack 질문 카드를 설정한다. 나머지 실험 기능은 남아 있다.'],
   plugins: [
     '플러그인',
-    '시스템과 카탈로그를 관리하고 설치, 권한 검토, 재시작, 로그 조회, 업데이트와 삭제를 지원한다. 자동 업데이트 정책, 개발 폴더 관리와 버전 복원은 남아 있다.',
+    '시스템과 카탈로그를 관리하고 설치, 권한 검토, 재시작, 로그 조회, 업데이트와 삭제를 지원한다. 개발 폴더를 추가하고 다시 불러오거나 등록을 해제한다. 자동 업데이트 정책과 버전 복원은 남아 있다.',
   ],
   agents: [
     '에이전트 실행, Orca 기기 설정',
@@ -600,7 +602,7 @@ const destinations = {
   ],
   'mcp-servers': [
     'MCP 서버',
-    '서버 등록, 편집, 삭제, 로그인, 연결 검사, 에이전트에서 복사와 이동, 파일 관리 허용과 세션 재시작을 지원한다. 프로젝트와 에이전트별 범위 및 프로세스 공유를 설정한다. 추천 서버 21개, Datadog 사이트 7개, Intercom 지역 2개와 GitLab 자체 호스트를 지원한다.',
+    '서버 등록, 편집, 삭제, 로그인과 로컬 기기의 로그인 완료 자동 확인, 연결 검사, 에이전트에서 복사와 이동, 파일 관리 허용과 세션 재시작을 지원한다. 프로젝트와 에이전트별 범위 및 프로세스 공유를 설정한다. 추천 서버 21개, Datadog 사이트 7개, Intercom 지역 2개와 GitLab 자체 호스트를 지원한다.',
   ],
   orchestration: ['Orca 기기 설정', '워커 깊이, 해제와 승인 정책을 읽기 전용으로 제공한다.'],
   artifacts: ['Orca 기기 설정', '공유 여부를 읽기 전용으로 제공한다.'],

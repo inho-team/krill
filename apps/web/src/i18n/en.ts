@@ -831,6 +831,18 @@ export const en = {
   'settings.guideIncomplete': 'Not set up yet.',
   'settings.tools': 'Device tools',
   'settings.profiles': 'Browser profiles',
+  'settings.pluginDev': 'Development folders',
+  'settings.pluginDevPath': 'Absolute path on the selected device',
+  'settings.pluginDevLoad': 'Add or reload folder',
+  'settings.pluginDevUnload': 'Unload folder',
+  'settings.pluginDevNotice':
+    'The selected device registers this folder and picks up changes. Content-only plugins take effect immediately. Only add folders you trust.',
+  'settings.pluginDevPending':
+    'Canceling approval leaves the development folder registered. You can unload it from the list.',
+  'settings.pluginDevDetach':
+    'Unloading leaves files in place. For an unlisted folder, enter its absolute path to unload it.',
+  'settings.pluginDevInvalid': 'Enter the absolute path to the folder.',
+  'settings.pluginDevChanges': 'Changes {n}',
   'settings.pluginInstall': 'Install plugin',
   'settings.pluginSystem': 'Plugin system',
   'settings.pluginScan': 'Rescan',
@@ -1026,6 +1038,8 @@ export const en = {
   'settings.mcpLogoutInfo': 'All agents using this MCP server on the device will lose this sign-in.',
   'settings.mcpOpen': 'Sign in with browser',
   'settings.mcpReturn': 'Redirect URL after sign-in',
+  'settings.mcpRouted': 'Detect sign-in automatically in a browser on this device',
+  'settings.mcpWaiting': 'Sign in using a browser on this device. The server list will return when sign-in finishes.',
   'settings.mcpPasteInfo': 'After signing in, paste the final browser address, even if the page could not load.',
   'settings.mcpFinish': 'Complete sign-in',
   'settings.mcpExpired': 'Sign-in did not finish. Start again.',

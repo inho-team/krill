@@ -19,12 +19,13 @@ const details = z.object({
 })
 const attempt = z.object({
   flowId: s.min(1).max(64),
+  revision: z.number().int().nonnegative().optional(),
   expiresAt: z.number(),
   state: z.enum(['waiting', 'finishing', 'done', 'failed']),
   authorizationUrl: s.optional(),
   redirectUri: s.optional(),
 })
-type Login = NonNullable<McpState['login']> & { flowId: string }
+type Login = NonNullable<McpState['login']> & { flowId: string; revision: number }
 const checks = new WeakMap<OrcaConnection, Set<string>>()
 const logins = new WeakMap<OrcaConnection, Login>()
 function check(ok: unknown): asserts ok {
@@ -55,6 +56,7 @@ async function complete(conn: OrcaConnection, e: Extract<McpOperation, { op: 'fi
     await callOrca(conn, 'mcpServers.signIn.cancel', { flowId }, z.unknown())
     return mcpPage(conn)
   }
+  check(!login.routed)
   check(Date.now() < login.expiresAt && mcpReturnQuery(login.redirectUri + '?' + e.query, login) === e.query)
   logins.delete(conn)
   const result = await callOrca(conn, 'mcpServers.signIn.finish', { flowId, query: e.query }, attempt, {
@@ -168,6 +170,42 @@ export async function manageMcp(conn: OrcaConnection, e: McpOperation): Promise<
         active.delete(e.token)
       }
     }
+    case 'waitLogin': {
+      const login = logins.get(conn)
+      check(login?.routed && login.token === e.token)
+      const { flowId, revision } = login
+      if (Date.now() >= login.expiresAt) {
+        logins.delete(conn)
+        await callOrca(conn, 'mcpServers.signIn.cancel', { flowId }, z.unknown()).catch(() => undefined)
+        return { ...(await mcpPage(conn)), loginFailed: true }
+      }
+      const next = await callOrca(conn, 'mcpServers.signIn.wait', { flowId, afterRevision: revision }, attempt, {
+        timeoutMs: 30000,
+      })
+      check(
+        logins.get(conn) === login &&
+          next.flowId === flowId &&
+          next.revision !== undefined &&
+          next.revision >= login.revision,
+      )
+      if (next.state === 'done' || next.state === 'failed') {
+        logins.delete(conn)
+        return { ...(await mcpPage(conn)), loginFailed: next.state === 'failed' }
+      }
+      login.revision = next.revision
+      const page = await mcpPage(conn)
+      check(logins.get(conn) === login)
+      return {
+        ...page,
+        login: {
+          token: login.token,
+          routed: true,
+          expiresAt: login.expiresAt,
+          authorizationUrl: login.authorizationUrl,
+          redirectUri: login.redirectUri,
+        },
+      }
+    }
     case 'finish':
     case 'cancel':
       return complete(conn, e)
@@ -219,7 +257,13 @@ export async function manageMcp(conn: OrcaConnection, e: McpOperation): Promise<
         }
         check(item.signIn.state !== 'signed-in')
         const page = await mcpPage(conn)
-        const a = await callOrca(conn, 'mcpServers.signIn.start', { id, mode: 'paste' }, attempt, { timeoutMs: 60000 })
+        const a = await callOrca(
+          conn,
+          'mcpServers.signIn.start',
+          { id, mode: e.routed ? 'routed' : 'paste' },
+          attempt,
+          { timeoutMs: 60000 },
+        )
         if (a.state === 'done') return mcpPage(conn)
         if (a.state === 'failed') return { ...page, loginFailed: true }
         check(a.state === 'waiting' && a.authorizationUrl && a.redirectUri && a.expiresAt > Date.now())
@@ -233,11 +277,12 @@ export async function manageMcp(conn: OrcaConnection, e: McpOperation): Promise<
         )
         const login = {
           token: randomUUID(),
+          ...(e.routed ? { routed: true } : {}),
           authorizationUrl: a.authorizationUrl,
           redirectUri: a.redirectUri,
           expiresAt: a.expiresAt,
         }
-        logins.set(conn, { ...login, flowId: a.flowId })
+        logins.set(conn, { ...login, flowId: a.flowId, revision: a.revision ?? 0 })
         return { ...page, login }
       }
       const d = await callOrca(conn, 'mcpServers.details', { id }, details)

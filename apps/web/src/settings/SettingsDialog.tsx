@@ -346,7 +346,15 @@ export function SettingsDialog(props: Props) {
                     const page = ToolPage.safeParse(section)
                     if (section === 'emulator') return <EmulatorPanel key={id} id={id} client={props.client} />
                     if (page.success)
-                      return <DeviceTools key={id + section} page={page.data} id={id} client={props.client.settings} />
+                      return (
+                        <DeviceTools
+                          localHost={hosts.some((h) => h.id === id && h.isLocal)}
+                          key={id + section}
+                          page={page.data}
+                          id={id}
+                          client={props.client.settings}
+                        />
+                      )
                     if (section === 'quick') return <QuickCommands key={id} id={id} client={props.client.settings} />
                     if (section === 'cleanup') return <Cleanup key={id} id={id} client={props.client.settings} />
                     if (section === 'launch')

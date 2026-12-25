@@ -86,13 +86,14 @@ export function mockMcp(page: Page, e: McpOperation): Page {
     return {
       ...page,
       login: {
+        ...(e.routed ? { routed: true } : {}),
         token: e.id,
         authorizationUrl: 'https://example.org/login?state=demo',
         redirectUri: 'http://127.0.0.1:5555/callback',
         expiresAt: Date.now() + 60000,
       },
     }
-  if (e.op === 'finish') {
+  if (e.op === 'finish' || e.op === 'waitLogin') {
     const item = page.items.find((i) => i.id === e.token)!
     item.signIn = { state: 'signed-in' }
   }

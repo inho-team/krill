@@ -29,7 +29,17 @@ const statusKo: Record<string, string> = {
   command: '명령',
   http: 'HTTP',
 }
-export function DeviceTools({ client, id, page }: { client: PitterClient['settings']; id: string; page: ToolPage }) {
+export function DeviceTools({
+  client,
+  id,
+  page,
+  localHost,
+}: {
+  localHost?: boolean
+  client: PitterClient['settings']
+  id: string
+  page: ToolPage
+}) {
   const { t, lang } = useI18n()
   const local = (v: string) => (lang === 'ko' && Object.hasOwn(statusKo, v) ? (statusKo[v] ?? v) : v)
   const [data, set] = useState<ToolData>()
@@ -116,6 +126,7 @@ export function DeviceTools({ client, id, page }: { client: PitterClient['settin
   if (data.page === 'mcp' && manager)
     return (
       <McpManager
+        localHost={!!localHost}
         mode={manager}
         page={data}
         close={(next) => {

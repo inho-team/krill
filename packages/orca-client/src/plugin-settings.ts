@@ -25,6 +25,7 @@ const installedSchema = z.array(
     official: b.optional(),
     bundled: b.optional(),
     isDev: b.optional(),
+    devChangeCount: z.number().int().nonnegative().optional(),
     hasWorker: b.optional(),
     consentFingerprint: nullable.optional(),
     capabilities: capabilities.optional(),
@@ -54,6 +55,13 @@ function item(p: z.infer<typeof installedSchema>[number]): PluginPage['items'][n
     official: p.official,
     rights: rights(p.capabilities ?? []),
     reviewable: !managed && p.needsReconsent && !!p.consentFingerprint,
+    ...(p.isDev
+      ? {
+          development: true,
+          unloadable: !managed && p.bundled !== true && !p.pluginKey.startsWith('invalid-development-plugin-'),
+          changes: p.devChangeCount,
+        }
+      : {}),
     removable,
     updatable: removable && p.source?.kind !== 'local-path',
     restartable: !locked && !!p.hasWorker && p.status !== 'disabled',
@@ -89,7 +97,7 @@ const pluginReview = z.object({
   pluginKey: s,
   name: s,
   version: s,
-  action: z.enum(['install', 'update', 'enable']),
+  action: z.enum(['install', 'update', 'enable', 'dev-load']),
   isDev: b,
   why: s,
   approvalFingerprint: s.regex(/^ap1-[a-f0-9]{32}$/),
@@ -138,7 +146,9 @@ function describe(edit: Request, data: unknown) {
     }
   }
   const r = pluginReview.parse(data)
-  if (edit.kind === 'pluginInstall') {
+  if (edit.kind === 'pluginDev') {
+    check(edit.action === 'load' && r.action === 'dev-load' && r.isDev)
+  } else if (edit.kind === 'pluginInstall') {
     check(r.action === 'install' && r.source?.kind === edit.source.kind)
     if (edit.source.kind === 'catalog') check(r.pluginKey === edit.source.pluginKey)
   } else {
@@ -154,7 +164,7 @@ function describe(edit: Request, data: unknown) {
   const { grants: g, source: o, update: u } = r
   const details = [
     r.action,
-    r.isDev ? 'DEV' : '',
+    edit.kind === 'pluginDev' ? edit.path : r.isDev ? 'DEV' : '',
     o &&
       [o.kind, o.official ? 'Official' : 'Third-party', o.publisher, o.repository, o.url, o.ref, o.commit, o.path]
         .filter(Boolean)
@@ -173,6 +183,7 @@ function describe(edit: Request, data: unknown) {
     ...(g.replacements ?? []).map((c) => c.action + ' → ' + c.command),
   ]
   return {
+    ...(edit.kind === 'pluginDev' ? { development: true } : {}),
     title: [r.name, r.pluginKey, r.version].join(' · '),
     why: r.why,
     details: details.filter((v): v is string => !!v),
@@ -199,6 +210,10 @@ async function apply(conn: OrcaConnection, e: Request, fingerprint?: string): Pr
   const approval = fingerprint ? { approvalFingerprint: fingerprint } : {}
   let method: string, params: unknown
   switch (e.kind) {
+    case 'pluginDev':
+      method = e.action === 'load' ? 'plugins.devLoad' : 'plugins.devUnload'
+      params = { path: e.path, ...approval }
+      break
     case 'pluginSystem':
       method = 'plugins.setSystemEnabled'
       params = { enabled: e.enabled }
@@ -261,6 +276,10 @@ async function apply(conn: OrcaConnection, e: Request, fingerprint?: string): Pr
         case 'restart':
           check(i.restartable)
           method = 'plugins.restart'
+          break
+        case 'unload':
+          check(i.unloadable)
+          method = 'plugins.devUnload'
           break
         case 'remove':
           check(i.removable)

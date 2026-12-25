@@ -22,6 +22,7 @@ export function PluginPanel({
   const [source, choose] = useState('catalog')
   const [catalog, pick] = useState('')
   const [input, write] = useState('')
+  const [path, setPath] = useState('')
   const [install, open] = useState(false)
   const [pending, ask] = useState<{ edit: PluginEdit; label: string }>()
   const [invalid, fail] = useState(false)
@@ -58,6 +59,10 @@ export function PluginPanel({
   const submit = async (e: PluginEdit) => {
     await save(e)
     ask(undefined)
+    if (e.kind === 'pluginDev') {
+      search('')
+      if (e.action === 'unload') setPath('')
+    }
     if (e.kind === 'pluginInstall' || e.kind === 'pluginCatalogAdd') {
       open(false)
       write('')
@@ -90,6 +95,7 @@ export function PluginPanel({
                 </li>
               ))}
             </ul>
+            {review.development && <p>{t('settings.pluginDevPending')}</p>}
             <div>{t('settings.pluginTrust')}</div>
             <div className="cleanup-actions">
               {back}
@@ -110,9 +116,12 @@ export function PluginPanel({
           <>
             <strong>{pending.label}</strong>
             <div>
-              {pending.edit.kind === 'pluginAction' && pending.edit.action === 'logs'
-                ? t('settings.pluginPrivate')
-                : t('settings.toolConfirm')}
+              {pending.edit.kind === 'pluginDev' ||
+              (pending.edit.kind === 'pluginAction' && pending.edit.action === 'unload')
+                ? t(pending.edit.action === 'load' ? 'settings.pluginDevNotice' : 'settings.pluginDevDetach')
+                : pending.edit.kind === 'pluginAction' && pending.edit.action === 'logs'
+                  ? t('settings.pluginPrivate')
+                  : t('settings.toolConfirm')}
             </div>
             <div className="cleanup-actions">
               {back}
@@ -219,6 +228,7 @@ export function PluginPanel({
                     <>
                       <button
                         onClick={() => {
+                          fail(false)
                           choose('catalog')
                           pick('')
                           open(true)
@@ -230,6 +240,31 @@ export function PluginPanel({
                     </>
                   )}
                 </div>
+                {page.enabled && (
+                  <details data-setting="pluginDev">
+                    <summary>{t('settings.pluginDev')}</summary>
+                    <p>{t('settings.pluginDevNotice')}</p>
+                    <label>
+                      {t('settings.pluginDevPath')}
+                      <input
+                        value={path}
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder="/path/to/plugin"
+                        onChange={(e) => {
+                          setPath(e.target.value)
+                          fail(false)
+                        }}
+                      />
+                    </label>
+                    {invalid && <div role="alert">{t('settings.pluginDevInvalid')}</div>}
+                    <div className="cleanup-actions">
+                      {button(t('settings.pluginDevLoad'), { kind: 'pluginDev', action: 'load', path }, path)}
+                      {button(t('settings.pluginDevUnload'), { kind: 'pluginDev', action: 'unload', path }, path)}
+                    </div>
+                    <small>{t('settings.pluginDevDetach')}</small>
+                  </details>
+                )}
                 {page.result && (
                   <div role="status">
                     {t(
@@ -265,6 +300,12 @@ export function PluginPanel({
                               .filter(Boolean)
                               .join(' · ')}
                           </small>
+                          {i.development && (
+                            <small>
+                              {t('settings.pluginDev')}
+                              {i.changes !== undefined ? ' · ' + t('settings.pluginDevChanges', { n: i.changes }) : ''}
+                            </small>
+                          )}
                           {i.description && <small>{i.description}</small>}
                           {i.rights.map((r, k) => (
                             <small key={k}>{r}</small>
@@ -288,6 +329,7 @@ export function PluginPanel({
                           {i.updatable && act('update', t('settings.pluginUpdate'))}
                           {i.restartable && act('restart', t('settings.pluginRestart'))}
                           {act('logs', t('settings.pluginLogs'))}
+                          {i.unloadable && act('unload', t('settings.pluginDevUnload'))}
                           {i.removable && act('remove', t('settings.quickDelete'))}
                         </div>
                       </div>

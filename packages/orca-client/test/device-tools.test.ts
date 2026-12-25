@@ -650,3 +650,59 @@ test('카탈로그 추가 승인은 검토한 저장소에만 사용한다', asy
   await tools.change(conn, { kind: 'pluginApprove', token: r.review.token })
   expect(rpc.mock.calls[3]?.[2]).toEqual({ input: 'demo/catalog', approvalFingerprint: fingerprint })
 })
+
+test('개발 폴더를 검토한 기기와 경로에만 일회성 승인을 적용한다', async () => {
+  const path = '/projects/Plugin Demo'
+  const request = { kind: 'pluginDev', action: 'load', path } as const
+  const data = { ...(challenge().data as object), action: 'dev-load', isDev: true, source: undefined }
+  rpc.mockRejectedValueOnce(new OrcaRpcError('plugins.devLoad', 'approval_required', 'review', data))
+  responses.push([], [])
+  const page = await tools.change(conn, request)
+  if (page.page !== 'plugins' || !page.review) throw new Error('review')
+  expect(page.review.development).toBe(true)
+  expect(page.review.details).toContain(path)
+  expect(JSON.stringify(page)).not.toContain('ap1-')
+  const approve = { kind: 'pluginApprove', token: page.review.token } as const
+  await expect(tools.change({} as OrcaConnection, approve)).rejects.toThrow()
+  responses.push({}, [], [])
+  await tools.change(conn, approve)
+  await expect(tools.change(conn, approve)).rejects.toThrow()
+  expect(rpc.mock.calls.filter((c) => c[1] === 'plugins.devLoad').map((c) => c[2])).toEqual([
+    { path },
+    { path, approvalFingerprint: 'ap1-' + 'a'.repeat(32) },
+  ])
+  rpc.mockRejectedValueOnce(
+    new OrcaRpcError('plugins.devLoad', 'approval_required', 'review', { ...data, isDev: false }),
+  )
+  await expect(tools.change(conn, request)).rejects.toThrow()
+})
+test('개발 폴더 등록 해제는 설치 삭제와 구분하며 버전과 팀 관리를 다시 확인한다', async () => {
+  const item = {
+    pluginKey: 'demo.dev',
+    version: '1',
+    name: 'Dev',
+    publisher: 'Demo',
+    isDev: true,
+    devChangeCount: 3,
+    needsReconsent: false,
+    status: 'idle',
+    rootDir: '/private/path',
+  }
+  const edit = { kind: 'pluginAction', action: 'unload', id: item.pluginKey, version: '1' } as const
+  responses.push([item], [])
+  const page = await tools.get(conn, 'plugins')
+  expect(page).toMatchObject({ items: [{ development: true, unloadable: true, removable: false, changes: 3 }] })
+  expect(JSON.stringify(page)).not.toContain('/private/path')
+  for (const patch of [{ version: '2' }, { isDev: false }, { requiredByTeam: true }, { bundled: true }]) {
+    responses.push([{ ...item, ...patch }])
+    await expect(tools.change(conn, edit)).rejects.toThrow()
+  }
+  responses.push([item], {}, [], [], {}, [], [])
+  await tools.change(conn, edit)
+  await tools.change(conn, { kind: 'pluginDev', action: 'unload', path: '/tmp/invalid' })
+  expect(rpc.mock.calls.filter((c) => c[1] === 'plugins.devUnload').map((c) => c[2])).toEqual([
+    { pluginKey: item.pluginKey },
+    { path: '/tmp/invalid' },
+  ])
+  expect(rpc.mock.calls.some((c) => c[1] === 'plugins.uninstall')).toBe(false)
+})
