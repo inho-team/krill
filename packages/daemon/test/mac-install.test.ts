@@ -530,7 +530,7 @@ describe.skipIf(process.platform !== 'darwin')('맥 설치', () => {
 
 describe.skipIf(process.platform !== 'darwin')('맥의 화면 앱 launcher', () => {
   /** states는 print를 부를 때마다 하나씩 쓰고 마지막 것을 계속 쓴다. undefined는 올리지 않은 것이다. */
-  function fake(states: (string | undefined)[], failing: string[] = []) {
+  function fake(states: (string | undefined)[], failing: string[] = [], graceMs = 150) {
     const calls: string[][] = []
     const exec: Exec = (file, args) => {
       expect(file).toBe('launchctl')
@@ -541,12 +541,13 @@ describe.skipIf(process.platform !== 'darwin')('맥의 화면 앱 launcher', () 
       const state = states.length > 1 ? states.shift() : states[0]
       return state ? Promise.resolve(printed(state)) : Promise.reject(notFound(SCREEN))
     }
-    return { launcher: macLauncher(exec, 150), calls }
+    return { launcher: macLauncher(exec, graceMs), calls }
   }
 
   test('launcher.stop은 앱이 이미 끝났으면 kill을 부르지 않는다', async () => {
     for (const states of [['not running'], [undefined], ['running', 'running', 'not running']]) {
-      const { launcher, calls } = fake(states)
+      // 느린 CI에서 세 번 묻기 전에 기다림이 끝나지 않게 넉넉히 준다. 끝난 것을 보면 바로 돌아온다.
+      const { launcher, calls } = fake(states, [], 10_000)
       await launcher.stop()
       expect(calls).toEqual([])
     }

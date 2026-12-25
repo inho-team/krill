@@ -50,7 +50,7 @@ const run: WorkflowRun = {
   id: 'r10',
   workflowId: 'w1',
   number: 10,
-  trigger: 'KRL-40 · status',
+  trigger: 'PIT-40 · status',
   ticketId: null,
   status: 'waiting',
   steps: { n1: 'done', n2: 'done', n6: 'waiting' },

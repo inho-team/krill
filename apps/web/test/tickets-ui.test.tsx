@@ -56,7 +56,7 @@ test('tickets panel groups In progress, To do, Review, Done with key, tag and as
   const heads = screen.getAllByRole('heading').map((h) => h.textContent)
   expect(heads).toEqual(['In progress 2', 'To do 1', 'Review 1', 'Done 1'])
   const row = screen.getByRole('button', { name: /Ticket 44/ })
-  expect(within(row).getByText('KRL-44')).toBeTruthy()
+  expect(within(row).getByText('PIT-44')).toBeTruthy()
   expect(within(row).getByText('Windows')).toBeTruthy()
   expect(within(row).getByText('도윤')).toBeTruthy()
   expect(within(screen.getByRole('button', { name: /Ticket 41/ })).getByText('Unassigned')).toBeTruthy()
@@ -130,7 +130,7 @@ test('new ticket dialog creates; Start saves then starts the assignee', async ()
       />
     </I18nProvider>,
   )
-  expect(screen.getByRole('dialog', { name: 'KRL-40' })).toBeTruthy()
+  expect(screen.getByRole('dialog', { name: 'PIT-40' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Start with 서하' }))
   await flush()
   expect(onSave).toHaveBeenCalledTimes(2)
@@ -184,7 +184,7 @@ const space = (id: string, ticket?: string): BrowserSpaceView => ({
   pages: [],
   ...(ticket ? { ticket } : {}),
 })
-const spaces = [space('a', 'KRL-40'), space('b', 'KRL-41'), space('c')]
+const spaces = [space('a', 'PIT-40'), space('b', 'PIT-41'), space('c')]
 
 test('티켓의 공간만 보이고, 고친 글이 있으면 저장한 뒤 연다', async () => {
   const did: string[] = []

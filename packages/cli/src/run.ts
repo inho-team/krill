@@ -47,9 +47,9 @@ const isHelp = (s: string | undefined) => s === '--help' || s === '-h'
 
 const USAGE = `사용법:
   pitter ticket list [--status ${TICKET_STATUSES.join('|')}] [--json]
-  pitter ticket show KRL-12 [--json]
+  pitter ticket show PIT-12 [--json]
   pitter ticket create --title "제목" [--body-file 파일|-] [--json]
-  pitter ticket update KRL-12 [--status 상태] [--link "PR #52"] [--json]
+  pitter ticket update PIT-12 [--status 상태] [--link "PR #52"] [--json]
   pitter host list [--json]
   pitter worktree list [--host 기기] [--repo 저장소] [--json]
   pitter worktree current [--json]
@@ -77,8 +77,8 @@ const USAGE = `사용법:
   pitter terminal read <터미널 ID> [--limit 줄수] [--screen] [--host 기기] [--json]
   pitter terminal send <터미널 ID> (--text 글 [--enter] | --enter | --interrupt) [--host 기기] [--json]
   pitter terminal close <터미널 ID> [--host 기기] [--json]
-  pitter browser create --name "이름" [--ticket KRL-12] [--login example.com] [--json]
-  pitter browser list [--ticket KRL-12] [--json]
+  pitter browser create --name "이름" [--ticket PIT-12] [--login example.com] [--json]
+  pitter browser list [--ticket PIT-12] [--json]
   pitter browser run <공간> [--file 파일|-]
   pitter browser login <공간> example.com [--json]
   pitter browser handoff <공간> --reason "이유" [--json]

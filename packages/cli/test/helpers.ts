@@ -26,7 +26,7 @@ import type { Io } from '../src/run.js'
 
 export const TOKEN = 'cli-secret-token'
 export const ticket: CliTicket = {
-  key: 'KRL-12',
+  key: 'PIT-12',
   title: '로그인 고치기',
   body: '본문 첫 줄\n둘째 줄',
   tag: 'GUI',

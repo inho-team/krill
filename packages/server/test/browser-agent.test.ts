@@ -41,10 +41,12 @@ const MIN = 60_000
 
 test('같은 세션이나 같은 티켓의 공간만 보여 준다', () => {
   const { agents } = rig()
-  const a = agents.create({ name: '요금', ticket: 'KRL-1', me: 's1' })
+  const a = agents.create({ name: '요금', ticket: 'PIT-1', me: 's1' })
   const b = agents.create({ name: '문서', me: 's2' })
   expect(agents.list({ me: 's1' }).map((s) => s.id)).toEqual([a.id])
+  expect(agents.list({ ticket: 'PIT-1' }).map((s) => s.id)).toEqual([a.id])
   expect(agents.list({ ticket: 'KRL-1' }).map((s) => s.id)).toEqual([a.id])
+  expect(agents.list({ ticket: 'x' })).toEqual([])
   expect(agents.list({ me: 's2' }).map((s) => s.id)).toEqual([b.id])
   // 누구인지 모르면 다른 에이전트의 공간을 보여 주지 않는다.
   expect(agents.list({})).toEqual([])

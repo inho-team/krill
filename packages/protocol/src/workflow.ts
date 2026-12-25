@@ -135,7 +135,7 @@ export type WorkflowRun = {
   workflowId: string
   /** 워크플로우마다 1부터 오르는 실행 번호(#12). */
   number: number
-  /** 사람이 읽는 시작 이유(예 `KRL-7 → In progress`, `Manual run`). */
+  /** 사람이 읽는 시작 이유(예 `PIT-7 → In progress`, `Manual run`). */
   trigger: string
   ticketId: string | null
   status: RunStatus

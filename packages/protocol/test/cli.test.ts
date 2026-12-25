@@ -1,11 +1,18 @@
 import { expect, test } from 'vitest'
-import { CliTerminalSend, CliTicketCreate, CliTicketUpdate, parseTicketKey } from '../src/index.js'
+import { CliBrowserCreate, CliTerminalSend, CliTicketCreate, CliTicketUpdate, parseTicketKey } from '../src/index.js'
 
-test('티켓 키는 KRL-n만 받고 대소문자를 가리지 않는다', () => {
+test('티켓 키는 PIT-n과 옛 KRL-n만 받고 대소문자를 가리지 않는다', () => {
+  expect(parseTicketKey('PIT-12')).toBe(12)
+  expect(parseTicketKey('pit-1')).toBe(1)
   expect(parseTicketKey('KRL-12')).toBe(12)
-  expect(parseTicketKey('krl-1')).toBe(1)
-  for (const bad of ['KRL-0', 'KRL-01', '12', 'KRL-', 'ENG-1', 'KRL-1x', 'KRL-99999999999999999999'])
+  for (const bad of ['PIT-0', 'PIT-01', '12', 'PIT-', 'ENG-1', 'PIT-1x', 'PIT-99999999999999999999'])
     expect(parseTicketKey(bad), bad).toBeUndefined()
+})
+
+test('브라우저 공간은 옛 티켓 키를 새 키로 고쳐 받는다', () => {
+  expect(CliBrowserCreate.parse({ name: 'a', ticket: 'KRL-3' }).ticket).toBe('PIT-3')
+  expect(CliBrowserCreate.parse({ name: 'a', ticket: 'PIT-3' }).ticket).toBe('PIT-3')
+  expect(CliBrowserCreate.safeParse({ name: 'a', ticket: 'ENG-3' }).success).toBe(false)
 })
 
 test('명령은 제목·본문으로 만들고 상태·링크만 고친다', () => {

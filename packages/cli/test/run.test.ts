@@ -12,15 +12,15 @@ const SANDBOX = '샌드박스가 Pitter 접속을 막았다. 권한을 올려 �
 test.each([
   [['ticket', 'list'], 'GET', BASE, undefined],
   [['ticket', 'list', '--status', 'todo'], 'GET', `${BASE}?status=todo`, undefined],
-  [['ticket', 'show', 'krl-12'], 'GET', `${BASE}/KRL-12`, undefined],
+  [['ticket', 'show', 'pit-12'], 'GET', `${BASE}/PIT-12`, undefined],
   [['ticket', 'create', '--title', '새 일'], 'POST', BASE, { title: '새 일' }],
   [
-    ['ticket', 'update', 'KRL-12', '--status', 'review', '--link', 'PR #52'],
+    ['ticket', 'update', 'PIT-12', '--status', 'review', '--link', 'PR #52'],
     'PATCH',
-    `${BASE}/KRL-12`,
+    `${BASE}/PIT-12`,
     { status: 'review', link: 'PR #52' },
   ],
-  [['ticket', 'update', 'KRL-12', '--link', ''], 'PATCH', `${BASE}/KRL-12`, { link: '' }],
+  [['ticket', 'update', 'PIT-12', '--link', ''], 'PATCH', `${BASE}/PIT-12`, { link: '' }],
 ])('%j를 서버에 보낸다', async (argv, method, url, body) => {
   const r = rig()
   expect(await run(argv, r.io)).toBe(0)
@@ -33,21 +33,21 @@ test('--json은 서버 응답과 같은 JSON만 낸다', async () => {
   await run(['ticket', 'list', '--json'], list.io)
   expect(JSON.parse(list.out())).toEqual({ tickets: [ticket] })
   const show = rig()
-  await run(['ticket', 'show', 'KRL-12', '--json'], show.io)
+  await run(['ticket', 'show', 'PIT-12', '--json'], show.io)
   expect(JSON.parse(show.out())).toEqual({ ticket })
 })
 
 test('사람용 출력', async () => {
-  const list = rig({ reply: { tickets: [ticket, { ...ticket, key: 'KRL-3', assignee: null, title: '두\n줄' }] } })
+  const list = rig({ reply: { tickets: [ticket, { ...ticket, key: 'PIT-3', assignee: null, title: '두\n줄' }] } })
   await run(['ticket', 'list'], list.io)
-  expect(list.out()).toBe('KRL-12  review  로그인 고치기  서하\nKRL-3  review  두 줄  미배정\n')
+  expect(list.out()).toBe('PIT-12  review  로그인 고치기  서하\nPIT-3  review  두 줄  미배정\n')
   const empty = rig({ reply: { tickets: [] } })
   await run(['ticket', 'list'], empty.io)
   expect(empty.out()).toBe('티켓이 없다.\n')
   const show = rig()
-  await run(['ticket', 'show', 'KRL-12'], show.io)
+  await run(['ticket', 'show', 'PIT-12'], show.io)
   expect(show.out()).toBe(
-    'KRL-12  로그인 고치기\n상태: review\n담당: 서하\n태그: GUI\n링크: PR #52\n\n본문 첫 줄\n둘째 줄\n',
+    'PIT-12  로그인 고치기\n상태: review\n담당: 서하\n태그: GUI\n링크: PR #52\n\n본문 첫 줄\n둘째 줄\n',
   )
 })
 
@@ -80,16 +80,16 @@ test.each([
   [[]],
   [['nope']],
   [['ticket']],
-  [['ticket', 'delete', 'KRL-1']],
+  [['ticket', 'delete', 'PIT-1']],
   [['ticket', 'list', '--status', 'doing']],
   [['ticket', 'list', 'extra']],
   [['ticket', 'show']],
-  [['ticket', 'show', 'KRL-0']],
-  [['ticket', 'show', 'KRL-1', 'KRL-2']],
+  [['ticket', 'show', 'PIT-0']],
+  [['ticket', 'show', 'PIT-1', 'PIT-2']],
   [['ticket', 'create']],
   [['ticket', 'create', '--title', ' ']],
-  [['ticket', 'update', 'KRL-1']],
-  [['ticket', 'update', 'KRL-1', '--title', 'x']],
+  [['ticket', 'update', 'PIT-1']],
+  [['ticket', 'update', 'PIT-1', '--title', 'x']],
 ])('%j는 사용법 오류', async (argv) => {
   const r = rig()
   expect(await run(argv, r.io)).toBe(2)
@@ -119,9 +119,9 @@ test('옵션 값 자리의 --help는 도움말이 아니다', async () => {
 
 test('한 줄 값의 줄바꿈으로 다른 줄을 흉내 낼 수 없다', async () => {
   const r = rig({ reply: { ticket: { ...ticket, title: 'A\n상태: done', tag: 'x\ny', link: 'PR\n담당: 나' } } })
-  await run(['ticket', 'show', 'KRL-12'], r.io)
+  await run(['ticket', 'show', 'PIT-12'], r.io)
   expect(r.out().split('\n').slice(0, 5)).toEqual([
-    'KRL-12  A 상태: done',
+    'PIT-12  A 상태: done',
     '상태: review',
     '담당: 서하',
     '태그: x y',
@@ -163,9 +163,9 @@ test('샌드박스가 막으면 권한을 올리라고 알린다', async () => {
 })
 
 test('서버 오류 문구를 그대로 알린다', async () => {
-  const r = rig({ status: 404, reply: { code: 'not_found', message: '티켓 KRL-99이 없다.' } })
-  expect(await run(['ticket', 'show', 'KRL-99'], r.io)).toBe(1)
-  expect(r.err()).toBe('티켓 KRL-99이 없다.\n')
+  const r = rig({ status: 404, reply: { code: 'not_found', message: '티켓 PIT-99이 없다.' } })
+  expect(await run(['ticket', 'show', 'PIT-99'], r.io)).toBe(1)
+  expect(r.err()).toBe('티켓 PIT-99이 없다.\n')
 })
 
 test('모양이 다른 응답은 조용히 넘기지 않는다', async () => {
