@@ -254,12 +254,12 @@
 [data-pane][data-drag-source] {
   opacity: 0.4;
 }
-/* 끄는 동안 놓일 자리를 보인다. 탭 줄까지 가므로 창을 기준으로 놓는다. */
 .pane-drop {
-  position: fixed;
+  position: absolute;
   z-index: 9999;
-  box-sizing: border-box;
   pointer-events: none;
+  inset: 0;
+  box-sizing: border-box;
   border-radius: 8px;
   background: rgb(59 130 246 / 20%);
   border: 2px solid rgb(59 130 246 / 50%);
@@ -268,13 +268,17 @@
   background: color-mix(in srgb, var(--ch-selected) 20%, transparent);
   border-color: color-mix(in srgb, var(--ch-selected) 50%, transparent);
 }
-.pane-drop[data-kind='line'] {
-  border: 0;
-  border-radius: 1px;
-  background: rgb(59 130 246);
+.pane-drop[data-edge='left'] {
+  right: 50%;
 }
-.ch-mode .pane-drop[data-kind='line'] {
-  background: var(--ch-selected);
+.pane-drop[data-edge='right'] {
+  left: 50%;
+}
+.pane-drop[data-edge='top'] {
+  bottom: 50%;
+}
+.pane-drop[data-edge='bottom'] {
+  top: 50%;
 }
 
 .pane-images {
@@ -368,4 +372,60 @@
 }
 .kr .pane-image-card button:is(:hover, :focus-visible) {
   background: var(--fill);
+}
+.tab-strip [data-pane-drop='inside'] {
+  outline: 2px solid var(--ch-selected, var(--accent));
+  outline-offset: -2px;
+}
+.tab-strip [data-pane-drop='before']::before,
+.tab-strip [data-pane-drop='after']::before {
+  content: '';
+  position: absolute;
+  inset-block: 1px;
+  width: 2px;
+  background: var(--ch-selected, var(--accent));
+}
+.tab-strip [data-pane-drop='before']::before {
+  left: 0;
+}
+.tab-strip [data-pane-drop='after']::before {
+  right: 0;
+}
+
+.workspace-tabs :is(.tab-add, .tab-drag-space)[data-pane-drop='after'] {
+  box-shadow: inset 2px 0 var(--ch-selected, var(--accent));
+}
+.kr [data-tab-panel][data-pane-preview] {
+  display: flex !important;
+  position: fixed;
+  z-index: 12;
+  left: var(--preview-left);
+  top: var(--preview-top);
+  width: var(--preview-width);
+  height: var(--preview-height);
+  background: var(--bg);
+}
+.pane-drag-label {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10000;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  max-width: 192px;
+  padding: 0 8px;
+  border: 1px solid var(--line3);
+  border-radius: 8px;
+  background: var(--menu);
+  color: var(--text);
+  font-size: 12px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 18%);
+}
+.pane-drag-label span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

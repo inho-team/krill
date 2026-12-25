@@ -33,40 +33,24 @@ test('한 칸만 화면에서 빼면 터미널은 끝내지 않는다', async ()
   expect(fake.sent.some((m) => m.type === 'terminal.close')).toBe(false)
 })
 
-test('칸을 다른 칸 옆으로 옮기면 배치만 바뀌고 칸의 차례는 그대로다', async () => {
+test('칸을 탭 줄에 놓으면 그 자리에 새 탭이 되고, 고정한 탭보다 앞서지 않으며, 터미널은 살아 있다', async () => {
   const { fake, store, tab, id } = await setup()
   await store.splitPane(id, 'right')
   await store.splitPane(id, 'down')
-  const ids = () => tab().panes.map((p) => p.terminalId)
-  const at = (x: string) => tab().panes.find((p) => p.terminalId === x)!
-  expect(ids()).toEqual(['a', 'b', 'c'])
-  store.movePane(id, at('c'), at('a'), 'left')
-  expect(ids()).toEqual(['a', 'b', 'c'])
-  expect(tab().layout).toMatchObject({
-    direction: 'right',
-    first: { direction: 'right', first: 'c', second: 'a' },
-    second: 'b',
-  })
-  expect(tab().sizes).toEqual([0.25, 0.5, 0.25])
-  expect(tab().shown).toBe('h1\u0000c')
-  // 이미 그 자리에 있으면 비율도 그대로 둔다.
-  const before = tab()
-  store.movePane(id, at('c'), at('a'), 'left')
-  store.movePane(id, at('a'), at('c'), 'right')
-  store.movePane(id, at('a'), at('a'), 'top')
-  expect(tab()).toBe(before)
-  expect(fake.sent.some((m) => m.type === 'terminal.close')).toBe(false)
-})
-
-test('칸을 탭 줄에 놓으면 그 자리에 새 탭이 되고 터미널은 살아 있다', async () => {
-  const { fake, store, tab, id } = await setup()
-  await store.splitPane(id, 'right')
-  store.detachPane(id, tab().panes[1]!, { tabId: id, after: false })
   const tabs = () => store.get().tabs.map((t) => (t.kind === 'terminal' ? t.panes.map((p) => p.terminalId) : []))
-  expect(tabs()).toEqual([['b'], ['a']])
-  expect(store.get().activeTabId).toBe(store.get().tabs[0]!.id)
+  const drop = { id, side: 'before', width: 800, height: 600 } as const
+  // 끄는 동안 물어볼 때는 바꾸지 않는다.
+  expect(store.dropPane(tab(), 'c', drop, false)).toBe(true)
+  expect(tabs()).toEqual([['a', 'b', 'c']])
+  expect(store.dropPane(tab(), 'c', drop, true)).toBe(true)
+  expect(tabs()).toEqual([['c'], ['a', 'b']])
+  expect(store.get().activeTabId).toBe(tab().id)
+  store.pinTab(id, true)
+  store.activate(id)
+  expect(store.dropPane(tab(), 'b', drop, true)).toBe(true)
+  expect(tabs()).toEqual([['a'], ['b'], ['c']])
   // 칸이 하나뿐이면 뗄 것이 없다.
-  store.detachPane(id, (store.get().tabs[1] as TerminalTab).panes[0]!, undefined)
-  expect(tabs()).toEqual([['b'], ['a']])
+  store.activate(id)
+  expect(store.dropPane(tab(), 'a', drop, false)).toBe(false)
   expect(fake.sent.some((m) => m.type === 'terminal.close')).toBe(false)
 })

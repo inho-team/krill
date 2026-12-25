@@ -520,3 +520,59 @@ test('실제 셸에 합성 기록을 연결해 20회 전환해도 셸과 읽던 
   expect({ opened, writes, sent }).toEqual({ opened: 1, writes: initialWrites, sent: 0 })
   expect(await pid('after')).toBe(before)
 })
+
+test('탭을 분리하고 다시 합친 뒤 새로고침해도 같은 셸에 입력한다', async ({ page }) => {
+  test.setTimeout(90000)
+  let opens = 0
+  page.on('websocket', (socket) =>
+    socket.on('framesent', ({ payload }) => {
+      if (typeof payload === 'string' && payload.includes('"terminal.open"')) opens++
+    }),
+  )
+  await openScratchTerminal(page)
+  const active = page.locator('[data-tab][data-active=true]')
+  const origin = await active.getAttribute('data-tab')
+  const original = page.locator(`[data-tab="${origin}"]`)
+  await active.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Split right' }).click()
+  const panes = page.locator('[data-pane]:visible')
+  await expect(panes).toHaveCount(2)
+  const selected = page.locator('[data-pane][data-selected=true]:visible')
+  const term = selected.locator('[data-terminal]')
+  const id = await term.getAttribute('data-terminal')
+  const output = selected.locator('.xterm-rows')
+  async function probe(step: number) {
+    await expect(term).toHaveAttribute('data-terminal', id!, { timeout: 20000 })
+    await selected.locator('.xterm').click()
+    const command = windows
+      ? (step === 0 ? '$ptMove=$PID; $ptCount=40; ' : '') + '$ptCount++; if ($PID -eq $ptMove) { "alive-$ptCount" }'
+      : (step === 0 ? 'ptMove=$$; ptCount=40; ' : '') + '((ptCount+=1)); [ "$ptMove" = "$$" ] && echo alive-$ptCount'
+    await page.keyboard.insertText(command)
+    await page.keyboard.press('Enter')
+    await expect(output).toContainText('alive-' + (41 + step), { timeout: 15000 })
+    expect(opens).toBe(2)
+  }
+  await probe(0)
+  for (const detach of [true, false]) {
+    const box = (await original.boundingBox())!
+    await selected.locator('.pane-grip').hover()
+    await page.mouse.down()
+    await page.mouse.move(box.x + (detach ? box.width - 3 : box.width / 2), box.y + box.height / 2)
+    await expect(original).toHaveAttribute('data-pane-drop', detach ? 'after' : 'inside')
+    if (!detach) {
+      const preview = page.locator('[data-pane-preview]')
+      await expect(preview).toBeVisible()
+      const area = (await preview.boundingBox())!
+      await page.mouse.move(area.x + area.width / 2, area.y + 15)
+      await expect(preview.locator('.pane-drop')).toHaveAttribute('data-edge', 'top')
+    }
+    await page.mouse.up()
+    await expect(page.locator('[data-pane-preview]')).toHaveCount(0)
+    await expect(panes).toHaveCount(detach ? 1 : 2)
+    await probe(detach ? 1 : 2)
+  }
+  await page.reload()
+  await expect(panes).toHaveCount(2, { timeout: 20000 })
+  await probe(3)
+  expect((await selected.boundingBox())!.y).toBeLessThan((await panes.first().boundingBox())!.y)
+})

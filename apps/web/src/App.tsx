@@ -994,6 +994,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             {tabs.map((tab) => (
               <div
                 key={tab.id}
+                data-tab-panel={tab.id}
                 style={{ flex: 1, minHeight: 0, display: !feed && tab.id === activeTabId ? 'flex' : 'none' }}
               >
                 <Sender.Provider

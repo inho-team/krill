@@ -22,7 +22,7 @@ import { ShortcutKeys, useKeyLatch } from '../mobile/ShortcutKeys.js'
 import { installTerminalKeys } from './terminal-keys.js'
 import { createInputBatcher } from './input.js'
 import { isIOS } from '../pwa/standalone.js'
-import { composeJamo } from './jamo-input.js'
+import { composeJamo, composeMacJamo } from './jamo-input.js'
 import { ExitCard } from './ExitCard.js'
 import { attachTools, type TerminalTools } from './terminal-tools.js'
 import { DaemonBanner, GapBanner } from './GapBanner.js'
@@ -253,8 +253,13 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
     const batcher = createInputBatcher(session.input)
     // 폰 단축키 줄의 ctrl·alt가 걸려 있으면 다음 글자에 붙인다.
     const onData = term.onData((d) => batcher.push(applyLatch(d)))
-    const jamo = isIOS(navigator.userAgent, navigator.maxTouchPoints) ? composeJamo(term) : undefined
-    if (!mobile && !jamo) installTerminalKeys(term, () => store.get().hosts.find((h) => h.id === hostId)?.terminalHost)
+    const ios = isIOS(navigator.userAgent, navigator.maxTouchPoints)
+    const macWebKit =
+      navigator.platform.startsWith('Mac') &&
+      /AppleWebKit/.test(navigator.userAgent) &&
+      !/Chrome|Chromium/.test(navigator.userAgent)
+    const jamo = ios ? composeJamo(term) : macWebKit ? composeMacJamo(term) : undefined
+    if (!mobile && !ios) installTerminalKeys(term, () => store.get().hosts.find((h) => h.id === hostId)?.terminalHost)
     finishRef.current = () => jamo?.finish()
     sendRef.current = (d) => {
       batcher.push(d)
@@ -421,7 +426,7 @@ export function TerminalPane({ store, pane, tab, active = true, focus, mobile, p
       {desktop && (
         <div style={{ background: chat.open ? 'var(--bg)' : xtermTheme(light).background }}>
           <PaneHeader
-            movable={tab.panes.length > 1 && !tab.zoomed}
+            movable={!tab.zoomed}
             pane={pane}
             store={store}
             selected={!!focus}
