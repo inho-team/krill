@@ -10,6 +10,11 @@ export type DeviceViewer = {
   /** 기기에서 복사한 글. */
   copied?(text: string): void
   bufferedAmount(): number
+  /**
+   * iOS 화면을 H.264로 받을 줄 안다고 알린 화면(풀지 못하면 JPEG를 달라고 한다).
+   * 알리지 않은 화면은 JPEG만 그리던 앱(v0.5.0까지의 폰)이다.
+   */
+  h264?: boolean
 }
 
 export type Frame = { kind: DeviceFrameKind; bytes: Uint8Array }
@@ -19,7 +24,7 @@ export type ViewerQueue = {
   queue: Frame[]
   /** H.264: 넘쳐서 다음 키프레임까지 delta를 버리는 중. */
   dropping: boolean
-  /** H.264를 풀지 못해 JPEG를 받는 화면. */
+  /** H.264를 받지 못해 JPEG를 받는 화면. */
   jpeg: boolean
   /** 키프레임을 다시 달라고 한 때(ms). */
   asks: number[]

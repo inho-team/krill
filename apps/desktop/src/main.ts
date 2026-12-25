@@ -59,7 +59,8 @@ import {
 import { pathToFileURL } from 'node:url'
 import { copyOldData } from './old-data.js'
 import { knowledgeFiles } from './knowledge.js'
-import { openWith, withOldKey } from './old-key.js'
+import { isHidden } from './hidden.js'
+import { oldName, openWith, withOldKey } from './old-key.js'
 import { touchId } from './passwords/owner.js'
 import { startUpdates } from './updates.js'
 import { APP_TITLE, buildMenu } from './menu.js'
@@ -78,9 +79,9 @@ for (const [k, v] of Object.entries(process.env))
 // 시험은 임시 사용자 데이터 폴더를 쓴다(설치본 데이터를 건드리지 않음).
 const ownData = process.env.PITTER_USER_DATA
 const ko = () => (app.getLocale() || app.getPreferredSystemLanguages()[0] || '').startsWith('ko')
-const hidden = process.env.PITTER_TEST_HIDDEN === '1'
+const hidden = isHidden(process.env, app.isPackaged)
 // macOS의 safeStorage는 앱 이름으로 키체인 항목을 고른다. 별도 시험 빌드는 설치본의 키를 열지 않는다.
-const isolatedMacBuild = process.platform === 'darwin' && app.isPackaged && ownData
+const isolatedMacBuild = process.platform === 'darwin' && app.isPackaged && !!ownData
 const appName = isolatedMacBuild ? `${basename(process.execPath)} Test` : APP_TITLE
 app.setName(appName)
 app.setPath('userData', ownData ?? join(app.getPath('appData'), APP_TITLE))
@@ -165,7 +166,7 @@ const keychain: Cipher | undefined = app.isPackaged
         open: async (data) => (await safeStorage.decryptStringAsync(data)).result,
       },
       // 격리한 빌드는 설치본의 옛 키도 열지 않는다.
-      openWith(isolatedMacBuild ? `${appName}-old` : 'krill', process.execPath),
+      openWith(oldName(process.execPath, isolatedMacBuild), process.execPath),
     )
   : testCipher && hidden
     ? // 시험은 키체인 대신 글자를 뒤집기만 한다. 값은 여는 데 걸리는 시간(ms)이다.
