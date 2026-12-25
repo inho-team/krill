@@ -5,12 +5,8 @@ for (const width of [1440, 390])
   test(`봇이 만든 도구의 대기 판을 읽고 승인한다(${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 })
     await page.goto('/?mock=1&lang=ko')
-    test.skip(
-      width === 390 && !(await page.getByRole('button', { name: '채널 보기' }).isVisible()),
-      '폰 화면은 다음 단계',
-    )
-    await page.getByRole('button', { name: '채널 보기' }).click()
-    await page.getByRole('searchbox').fill('서하')
+    test.skip(width === 390, '폰 화면은 다음 단계')
+    await page.getByRole('searchbox', { name: '채널, 세션, 팀원 검색' }).fill('서하')
     await page.locator('.ch-row').filter({ hasText: '서하' }).last().click()
     await page.locator('.ch-title').click()
     const tools = page.locator('.bot-tools')

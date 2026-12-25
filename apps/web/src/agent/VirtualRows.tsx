@@ -2,6 +2,7 @@ import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/rea
 import {
   createContext,
   useCallback,
+  useContext,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -10,6 +11,7 @@ import {
   type RefObject,
 } from 'react'
 import type { AgentItem } from '@pitter/protocol'
+import { Sender } from '../chrome/Channels.js'
 
 export type Row = AgentItem | AgentItem[]
 export type Navigation = {
@@ -27,13 +29,17 @@ export type Viewport = {
 export const TranscriptContext = createContext<Viewport | null>(null)
 const keyOf = (row: Row) => (Array.isArray(row) ? row[0]!.id : row.id)
 
+/** 답변 위에 붙는 발신자 줄의 높이. 질문은 말풍선 여백이 없어지는 만큼과 같아 더하지 않는다. */
+const BYLINE = 24
+
 /** 실제로 그리기 전에는 짧은 메시지의 기본 높이와 명시적인 줄바꿈만 반영한다. */
-function estimate(row: Row, mobile: boolean, next: Row | undefined) {
+function estimate(row: Row, mobile: boolean, next: Row | undefined, byline: boolean) {
   if (Array.isArray(row)) return mobile ? 36 : 25.125
   const lines = 1 + (row.text?.match(/\n/g)?.length ?? 0)
   const text = lines * 20
   if (row.kind === 'user') return text + 22 + (row.text ? 28 : 0)
-  if (row.kind === 'assistant') return text + (Array.isArray(next) || next?.kind === 'tool' ? -8 : row.text ? 30 : 0)
+  if (row.kind === 'assistant')
+    return text + (byline ? BYLINE : 0) + (Array.isArray(next) || next?.kind === 'tool' ? -8 : row.text ? 30 : 0)
   return 20
 }
 
@@ -50,6 +56,7 @@ export function VirtualRows({
 }) {
   'use no memo'
   const { scroller, navigation } = viewport
+  const byline = useContext(Sender) !== null
   const root = useRef<HTMLDivElement>(null)
   const [margin, setMargin] = useState(mobile ? 16 : 40)
   const [focus, setFocus] = useState<string | null>(null)
@@ -84,7 +91,7 @@ export function VirtualRows({
     getScrollElement: () => scroller.current,
     initialOffset: () => scroller.current?.scrollTop ?? 0,
     getItemKey: useCallback((i: number) => keyOf(rows[i]!), [rows]),
-    estimateSize: (i) => estimate(rows[i]!, mobile, rows[i + 1]),
+    estimateSize: (i) => estimate(rows[i]!, mobile, rows[i + 1], byline),
     overscan: 6,
     gap: 16,
     scrollMargin: margin,

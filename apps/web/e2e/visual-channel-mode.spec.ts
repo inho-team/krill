@@ -7,8 +7,7 @@ for (const width of [1240, 1536])
       async ({ page }) => {
         await page.setViewportSize({ width, height: 920 })
         await page.goto('/?mock=1&lang=ko&chat=compare')
-        await page.getByRole('button', { name: '채널 보기', exact: true }).click()
-        await page.locator('.ch-row').filter({ hasText: 'docs/release' }).first().click()
+        await page.locator('[data-kind=worktree] [data-nav]').filter({ hasText: 'docs/release' }).click()
         await page.locator('.ch-feed button').first().click()
         await page.evaluate((mode) => document.documentElement.classList.toggle('light', mode), light)
         const user = page.locator('[data-agent-pane] [data-item=user]').first()
@@ -53,10 +52,5 @@ for (const width of [1240, 1536])
         await expect(chat.locator('[data-item=answer]').first()).toHaveCSS('padding-left', '0px')
         await expect(chat.locator('.ch-by')).toHaveCount(0)
         await chat.locator('textarea').fill('터미널 초안')
-        await page.getByRole('button', { name: '기본 보기', exact: true }).last().click()
-        await expect(chat.locator('textarea')).toHaveValue('터미널 초안')
-        expect(await chat.evaluate((e) => getComputedStyle(e).getPropertyValue('--chat-primary').trim())).not.toBe(
-          primary,
-        )
       },
     )

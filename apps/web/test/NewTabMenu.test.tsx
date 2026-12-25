@@ -34,6 +34,7 @@ test('menu closes and new tab becomes active', async () => {
   )
   await flush()
   store.attachTerminal('h1', 'term-1', 'zsh')
+  await flush()
   store.selectWorktree({ hostId: 'h1', worktreeId: 'wt-tabs' })
   await flush()
   fireEvent.click(screen.getByRole('button', { name: 'New tab' }))

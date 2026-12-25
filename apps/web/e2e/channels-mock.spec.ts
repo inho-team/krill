@@ -1,20 +1,40 @@
 import { test, expect } from '@playwright/test'
-test('채널과 기본 보기 사이에서 세션과 초안을 유지한다', async ({ page }) => {
+test('채널로 시작하고, 대화방에서 패널을 접고 펴고 새 탭을 연다', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko')
-  await page.getByRole('button', { name: '채널 보기', exact: true }).click()
-  await page.locator('.ch-row').filter({ hasText: 'docs/release' }).first().click()
+  await expect(page.locator('.room-compose')).toBeVisible()
+  await expect(page.getByRole('button', { name: '기본 보기' })).toHaveCount(0)
+  for (const side of ['왼쪽', '오른쪽']) {
+    await page.getByRole('button', { name: side + ' 패널 접기' }).click()
+    await page.getByRole('button', { name: side + ' 패널 열기' }).click()
+    await expect(page.locator('aside[data-region=' + (side === '왼쪽' ? 'left' : 'right') + ']')).toBeVisible()
+  }
+  await page.getByRole('button', { name: '새 탭', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: /터미널/ }).first()).toBeVisible()
+  await expect(page.locator('.room-compose')).toHaveCount(0)
+})
+
+test('대화방에 다녀와도 채팅의 초안을 유지한다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=ko')
+  await page.locator('[data-kind=worktree] [data-nav]').filter({ hasText: 'docs/release' }).click()
   await page.locator('.ch-feed button').first().click()
   await expect(page.locator('[data-item="answer"]').first()).toBeVisible()
   const input = page.locator('[data-composer] textarea').first()
   await input.fill('테스트 초안')
-  await page.getByRole('button', { name: '기본 보기', exact: true }).last().click()
+  await page.locator('.ch-row').filter({ hasText: '하린' }).click()
+  await expect(page.locator('.room-compose')).toBeVisible()
+  await expect(input).toBeHidden()
+  await page.getByRole('button', { name: '열린 탭 1' }).click()
+  await expect(input).toHaveValue('테스트 초안')
+  await page.locator('.ch-row').filter({ hasText: '하린' }).click()
+  // 이미 고른 탭이어도 다시 열면 대화방이 걷힌다.
+  await page.locator('[data-session]').first().click()
+  await expect(input).toBeVisible()
   await expect(input).toHaveValue('테스트 초안')
 })
 
 test('채널에서 스레드를 열고 파일 패널을 확인한다', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko')
-  await page.getByRole('button', { name: '채널 보기' }).click()
-  await page.locator('.ch-row').filter({ hasText: 'docs/release' }).first().click()
+  await page.locator('[data-kind=worktree] [data-nav]').filter({ hasText: 'docs/release' }).click()
   await page.locator('.ch-feed button').first().click()
   await expect(page.locator('[data-item="answer"]').first()).toBeVisible()
   await page.evaluate(() => document.documentElement.classList.add('light'))
@@ -29,7 +49,6 @@ test('채널에서 스레드를 열고 파일 패널을 확인한다', async ({ 
 test('좁은 창에서 팀원 이름으로 검색하고 DM을 연다', async ({ page }) => {
   await page.setViewportSize({ width: 820, height: 850 })
   await page.goto('/?mock=1&lang=en')
-  await page.getByRole('button', { name: 'Channel view' }).click()
   const search = page.getByRole('searchbox')
   await search.click()
   await page.keyboard.type('krill')
@@ -42,7 +61,6 @@ test('좁은 창에서 팀원 이름으로 검색하고 DM을 연다', async ({ 
 
 test('공용 대화에서 두 팀원을 부르고 답글은 같은 세션을 사용한다', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko')
-  await page.getByRole('button', { name: '채널 보기' }).click()
   await expect(page.locator('.room-compose')).toBeVisible()
   await expect(page.locator('[data-composer]')).toHaveCount(0)
   const input = page.locator('.room-compose textarea')
@@ -70,8 +88,7 @@ test('공용 대화에서 두 팀원을 부르고 답글은 같은 세션을 사
 })
 test('채널을 만들고 다른 채널과 DM을 오가도 초안이 섞이지 않는다', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko')
-  await page.getByRole('button', { name: '채널 보기' }).click()
-  await page.getByRole('button', { name: '채널 만들기' }).click()
+  await page.locator('.ch-list').getByRole('button', { name: '채널 만들기' }).click()
   const d = page.getByRole('dialog')
   await d.getByLabel('채널 이름').fill('검수')
   await d.getByRole('checkbox', { name: '서하' }).check()
@@ -92,7 +109,6 @@ test('채널을 만들고 다른 채널과 DM을 오가도 초안이 섞이지 �
 
 test('프로필 설정을 저장하고 실행 기록에서 채널로 돌아온다', async ({ page }) => {
   await page.goto('/?mock=1&lang=ko')
-  await page.getByRole('button', { name: '채널 보기' }).click()
   const profile = page.locator('.room-people button').first()
   await profile.click()
   const d = page.getByRole('dialog')

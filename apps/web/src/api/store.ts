@@ -303,6 +303,8 @@ export type PitterState = {
   tabs: Tab[]
   /** 보고 있는 탭. 화면을 나눴으면 초점이 있는 그룹의 탭이다. */
   activeTabId?: string
+  /** 탭을 보이라고 한 횟수. 이미 고른 탭을 다시 열어도 늘어, 탭을 덮은 화면이 걷힌다. */
+  shows: number
   /** 가운데 화면을 나눈 탭 그룹. */
   groups: TabGroups
   selectedWorktree?: WorktreeRef | undefined
@@ -419,6 +421,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
     gaps: {},
     bells: {},
     groups: oneGroup(),
+    shows: 0,
     drafts: {},
     teams: [],
     members: [],
@@ -484,12 +487,18 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       const kept = new Set(state.tabs.flatMap((t) => (t.kind === 'terminal' ? t.panes.map(paneKey) : [])))
       for (const key of paneMemory.keys()) if (!kept.has(key)) paneMemory.delete(key)
     }
+    // 이미 고른 탭도 patch에 적으면 다시 보이라는 뜻이다. 그대로 두는 갱신은 적지 않는다.
+    if (patch.activeTabId !== undefined || before.activeTabId !== state.activeTabId)
+      state = { ...state, shows: state.shows + 1 }
     if (before.activeTabId !== state.activeTabId) {
       tabTools.visited(state.activeTabId)
       tabTools.hush(state.activeTabId)
     }
     for (const l of listeners) l()
   }
+  /** 고른 탭이 바뀔 때만 적는다. */
+  const moved = (activeTabId: string | undefined) =>
+    activeTabId === state.activeTabId ? {} : ({ activeTabId } as Pick<PitterState, 'activeTabId'>)
   const terminalListeners = new Set<(m: ServerMessage) => void>()
   const pendingOpens = new Map<string, { resolve(id: string): void; reject(e: Error): void }>()
   // 서버가 밀어 준 기기 목록이 처음 읽은 목록보다 새것이다.
@@ -662,7 +671,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         : opener && byId[opener]
           ? browserTabId(opener)
           : tabs.at(-1)?.id
-    set({ browserPages: byId, browserSpaces: spaces, tabs, activeTabId })
+    set({ browserPages: byId, browserSpaces: spaces, tabs, ...moved(activeTabId) })
   }
 
   /** 앱 조작 요청을 표시하기 전 상태와 Claude의 마지막 작업 완료 시각. */
@@ -1446,7 +1455,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
       const tabs = state.tabs.filter((t) => t.id !== tabId)
       const activeTabId = state.activeTabId === tabId ? tabs.at(-1)?.id : state.activeTabId
       const { [tabId]: _, ...drafts } = state.drafts
-      set({ tabs, drafts, ...(activeTabId ? { activeTabId } : { activeTabId: undefined }) })
+      set({ tabs, drafts, ...moved(activeTabId) })
     },
     ...tabTools,
     ...createGroups({ get: () => state, set, closeTabs: (ids) => api.closeTabs(ids), newId: () => newId('group') }),
@@ -1574,7 +1583,7 @@ export function createPitterStore(client: PitterClient, storage?: Storage) {
         })
         .filter((t) => t.kind !== 'terminal' || t.panes.length > 0)
       const activeTabId = tabs.some((t) => t.id === state.activeTabId) ? state.activeTabId : tabs.at(-1)?.id
-      set({ tabs, activeTabId })
+      set({ tabs, ...moved(activeTabId) })
       void refreshTree(pane.hostId)
     },
     /** 비서는 선택한 프로젝트와 무관하게 서버에 연결된 메인 대화 하나만 연다. */

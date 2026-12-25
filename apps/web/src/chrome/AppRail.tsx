@@ -26,8 +26,6 @@ type Props = {
   onPlugins?: (() => void) | undefined
   showMobileButton?: boolean
   autoHide?: boolean
-  channels?: boolean
-  toggleChannels?(): void
   needsYou: number
   onPanel(panel: 'spaces' | 'agents'): void
   onNeedsYou(): void
@@ -58,23 +56,8 @@ export function AppRail(p: Props) {
   }, [shown])
   const rail = (
     <nav className="rail" aria-label={t('rail.label')}>
-      {/* 맥에서는 신호등이 놓이는 줄이다. 그 밖에서는 높이가 0이다. */}
-      <div className="rail-lights" />
       <div className="rail-items">
-        {p.toggleChannels && (
-          <RailButton
-            label={t(p.channels ? 'channel.classic' : 'channel.open')}
-            on={!!p.channels}
-            onClick={p.toggleChannels}
-          >
-            <b style={{ fontSize: 22 }}>#</b>
-          </RailButton>
-        )}
-        <RailButton
-          label={t(p.channels ? 'channel.channels' : 'left.spaces')}
-          on={p.panel === 'spaces'}
-          onClick={() => p.onPanel('spaces')}
-        >
+        <RailButton label={t('channel.channels')} on={p.panel === 'spaces'} onClick={() => p.onPanel('spaces')}>
           <LayersIcon size={20} stroke={1.75} />
         </RailButton>
         <RailButton label={t('left.agents')} on={p.panel === 'agents'} onClick={() => p.onPanel('agents')}>
