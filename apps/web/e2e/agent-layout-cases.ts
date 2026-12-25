@@ -374,6 +374,28 @@ export function registerAgentLayoutTests() {
     await expect(row.getByRole('button', { name: 'Copied' })).toBeVisible()
   })
 
+  for (const [kind, last] of [
+    ['rail', 39],
+    ['history', 999],
+  ] as const) {
+    test('마우스를 올리기 전에는 최신 답변의 단추만 표시한다 ' + kind, async ({ page }) => {
+      await page.goto('/?mock=1&lang=en&chat=' + kind)
+      await openMember(page, 1440)
+      await page.mouse.move(0, 0)
+      const actions = (index: number) => page.locator('[data-message-id="a' + index + '"] .message-actions')
+      await expect(actions(last)).toBeInViewport()
+      await expect(actions(last)).toHaveCSS('opacity', '1')
+      const previous = actions(last - 1)
+      await expect(previous).toHaveCSS('opacity', '0')
+      await previous.locator('..').hover()
+      await expect(previous).toHaveCSS('opacity', '1')
+      await page.mouse.move(0, 0)
+      await expect(previous).toHaveCSS('opacity', '0')
+      await previous.locator('button').first().focus()
+      await expect(previous).toHaveCSS('opacity', '1')
+    })
+  }
+
   test('1,000턴에서 앞선 행이 늦게 커져도 읽던 질문이 1px 이내에 머문다', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&chat=history')
     await openMember(page, 1440)

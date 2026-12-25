@@ -452,9 +452,7 @@
   background: var(--hover);
 }
 @media (hover: hover) {
-  .chat
-    [data-item]:not(:hover, :focus-within, [data-item='answer']:last-child)
-    > .message-actions:not(:has([role='alert'])) {
+  .chat [data-item]:not(:hover, :focus-within, [data-latest-response]) > .message-actions:not(:has([role='alert'])) {
     opacity: 0;
     pointer-events: none;
   }
