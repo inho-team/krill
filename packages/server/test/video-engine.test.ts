@@ -33,6 +33,7 @@ test.skipIf(!existsSync(engine))(
     })
 
     expect(await video.schema('chart')).toMatchObject({ name: 'chart' })
+    expect(await video.schema('overlay')).toMatchObject({ name: 'overlay', types: expect.any(Array) })
     expect(Object.keys((await video.schema()) as object)).toContain('kinds')
     const before = await video.check({ episode })
     expect(before).toMatchObject({ ok: true, audio: 'none', scenes: 5 })
