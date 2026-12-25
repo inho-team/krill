@@ -1,5 +1,6 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router'
-import { useMemo, useState } from 'react'
+import * as SystemUI from 'expo-system-ui'
+import { useEffect, useMemo, useState } from 'react'
 import { useColorScheme, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ConnectionProvider, useConnection } from '../src/connection/provider'
@@ -22,8 +23,20 @@ export default function Layout() {
   useForegroundUpdate()
   const theme = useMemo(() => {
     const base = light ? DefaultTheme : DarkTheme
-    return { ...base, colors: { ...base.colors, background: colors.canvas, card: colors.raised, text: colors.strong } }
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        primary: colors.accentText,
+        background: colors.canvas,
+        card: colors.raised,
+        text: colors.strong,
+        border: colors.lineSubtle,
+      },
+    }
   }, [light, colors])
+  // 앱 뒤의 창 바탕. 폰이 이 값을 남겨 두어 다음에 켤 때 다른 스킨의 색이 비치지 않는다.
+  useEffect(() => void SystemUI.setBackgroundColorAsync(colors.canvas), [colors.canvas])
   return (
     <ThemeProvider value={theme}>
       <ConnectionProvider>
@@ -48,7 +61,7 @@ function Pages() {
     <WindowInsetsProvider value={insets}>
       {paired && <PushListener />}
       <ColumnsProvider value={columns}>
-        {/* 넓으면 위쪽 안전 영역이 레일과 이어진 보라색 띠다. */}
+        {/* 넓으면 위쪽 안전 영역이 레일과 이어진 띠다. */}
         <View style={wide ? { flex: 1, paddingTop: insets.top, backgroundColor: colors.brandBar } : { flex: 1 }}>
           <View style={{ flex: 1, flexDirection: 'row' }}>
             {wide && <Rail />}
@@ -95,7 +108,7 @@ function Screens({ paired, wide }: { paired: boolean; wide: boolean }) {
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: colors.canvas },
-        // 시계와 배터리가 늘 보라색 띠 위에 있다.
+        // 시계와 배터리가 늘 어두운 띠(brand.bar) 위에 있다.
         ...(wide ? { statusBarStyle: 'light' as const } : {}),
       }}
       screenLayout={({ route, options, children }) => (
@@ -105,7 +118,7 @@ function Screens({ paired, wide }: { paired: boolean; wide: boolean }) {
       )}
     >
       <Stack.Protected guard={paired}>
-        {/* 탭 화면의 머리는 모두 보라색이라 시계와 배터리를 흰색으로 둔다. iOS는 화면별 설정만 따른다. */}
+        {/* 탭 화면의 머리는 모든 스킨에서 어두워 시계와 배터리를 흰색으로 둔다. iOS는 화면별 설정만 따른다. */}
         <Stack.Screen name="(tabs)" options={{ statusBarStyle: 'light' }} />
         <Stack.Screen name="settings" />
         <Stack.Screen name="admin" />

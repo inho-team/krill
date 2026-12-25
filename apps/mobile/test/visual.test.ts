@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest'
 import { canAskLink, mayLoad, visualTheme } from '../src/state/visual'
-import { PALETTES } from '../src/ui/tokens'
+import { SKIN_PALETTES } from '../src/ui/tokens'
+
+const PALETTES = SKIN_PALETTES.pitter
 
 test('그림에 앱의 색을 입힌다', () => {
   const dark = visualTheme(PALETTES.dark, false)

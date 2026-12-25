@@ -9,7 +9,7 @@ import { canAskLink, mayLoad, visualTheme, type VisualPage } from '../state/visu
 import { useChat } from './attach'
 import { Button, Card } from './parts'
 import { Text, useColors } from './theme'
-import { PALETTES, SIZES } from './tokens'
+import { SIZES } from './tokens'
 
 type State =
   | { kind: 'loading' }
@@ -137,7 +137,7 @@ export function Visual({
     reading.current = stop
     turn.current += 1
     const mine = turn.current
-    const theme = visualTheme(light ? PALETTES.light : PALETTES.dark, light)
+    const theme = visualTheme(colors, light)
     source.visual({ hostId, sessionId }, file, { lang, theme }, stop.signal).then(
       (v) => {
         if (stop.signal.aborted) return
@@ -146,8 +146,8 @@ export function Visual({
       },
       () => !stop.signal.aborted && setState({ kind: 'reason', reason: 'failed' }),
     )
-  }, [source, over, hostId, sessionId, file, light])
-  // 화면의 밝기가 바뀌면 그 색으로 다시 받는다.
+  }, [source, over, hostId, sessionId, file, colors, light])
+  // 화면의 밝기나 스킨이 바뀌면 그 색으로 다시 받는다.
   useEffect(() => {
     load()
     return () => reading.current?.abort()

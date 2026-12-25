@@ -313,7 +313,7 @@ const Quiet = ({ children }: { children: string }) => (
   </Text>
 )
 
-/** 줄 끝의 상태. 고른 줄의 보라색 위에서는 상태 색이 묻혀 모양만 흰색으로 남긴다. */
+/** 줄 끝의 상태. 고른 줄의 색 위에서는 상태 색이 묻혀 모양만 밝은 색으로 남긴다. */
 function Dot({ status }: { status: Status }) {
   const colors = useColors()
   const lit = useContext(Lit)

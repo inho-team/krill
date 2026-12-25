@@ -1,15 +1,42 @@
 import type { ITheme } from '@xterm/xterm'
-import { PALETTES } from '../ui/tokens'
 
-/** DESIGN.md에 없는 두 색. */
-const MORE = {
-  dark: { magenta: '#c9a2f2', cyan: '#7fd0d6', soft: 'rgba(232, 184, 107, 0.3)' },
-  light: { magenta: '#7a3fb0', cyan: '#0f6b75', soft: 'rgba(232, 184, 107, 0.45)' },
+/** 터미널의 색. 스킨을 따르지 않는다. */
+const COLORS = {
+  dark: {
+    canvas: '#08090a',
+    raised: '#101214',
+    control: '#212429',
+    strong: '#f7f8f8',
+    body: '#d0d6e0',
+    muted: '#9197a1',
+    accentText: '#d9a9e4',
+    need: '#ff9a90',
+    work: '#8fb4ff',
+    done: '#7fd1a0',
+    magenta: '#c9a2f2',
+    cyan: '#7fd0d6',
+    soft: 'rgba(232, 184, 107, 0.3)',
+  },
+  light: {
+    canvas: '#f7f8f8',
+    raised: '#ffffff',
+    control: '#eceef1',
+    strong: '#08090a',
+    body: '#33373e',
+    muted: '#5c626b',
+    accentText: '#702979',
+    need: '#b3261e',
+    work: '#2d5bc9',
+    done: '#1e7446',
+    magenta: '#7a3fb0',
+    cyan: '#0f6b75',
+    soft: 'rgba(232, 184, 107, 0.45)',
+  },
 }
 
 export function terminalTheme(light: boolean): ITheme {
-  const p = PALETTES[light ? 'light' : 'dark']
-  const { magenta, cyan, soft } = MORE[light ? 'light' : 'dark']
+  const p = COLORS[light ? 'light' : 'dark']
+  const { magenta, cyan, soft } = p
   return {
     background: p.canvas,
     foreground: p.body,
