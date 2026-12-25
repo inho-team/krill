@@ -91,7 +91,14 @@ function version5(db: DatabaseSync) {
   )`)
 }
 
-const migrations = [version1, version2, version3, version4, version5]
+// 지식에 물은 질문과 답.
+function version6(db: DatabaseSync) {
+  db.exec(`CREATE TABLE knowledge_answers (
+    id TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL CHECK(json_valid(value)), created_at INTEGER NOT NULL
+  )`)
+}
+
+const migrations = [version1, version2, version3, version4, version5, version6]
 export function migrate(db: DatabaseSync) {
   const version = Number(db.prepare('PRAGMA user_version').get()!.user_version)
   if (version > migrations.length || version < 0) throw new Error(`지원하지 않는 Pitter DB 버전입니다. (${version})`)

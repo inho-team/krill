@@ -18,6 +18,7 @@ const ALLOWED = {
   devices: [],
   connections: [],
   video: [],
+  knowledge: [],
   scenes: ['browser'],
   teams: [],
   workflows: ['teams'],
