@@ -433,9 +433,12 @@ fn audio_args(command: &mut Command, audio: AudioInput<'_>) -> Result<()> {
     if let Some(filter) = loudness_filter(audio_wav)? {
         command.arg("-af").arg(filter);
     }
+    // FFmpeg 9.1의 기본값 nmr은 소리와 무음이 번갈아 나오면 끝없이 돈다. 8.x의 기본값을 직접 고른다.
     command.args([
         "-c:a",
         "aac",
+        "-aac_coder",
+        "twoloop",
         "-b:a",
         AAC_BITRATE,
         "-ar",

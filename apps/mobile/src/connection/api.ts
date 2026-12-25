@@ -13,6 +13,9 @@ import {
   type AwakeAnswer,
   type AwakeSetting,
   type AwakeState,
+  type DeviceListResponse,
+  type LogChunk,
+  type LogRequest,
   type BaseRefs,
   type CreatedWorktree,
   type CreateWorktree,
@@ -312,6 +315,30 @@ export function awake(doFetch: Fetch, c: Credentials) {
   return {
     get: () => send({}),
     set: (setting: AwakeSetting) => send({ method: 'PUT', body: setting }),
+  }
+}
+
+/** 서버가 도는 컴퓨터의 Pitter와 시뮬레이터가 남긴 최근 로그. */
+export function logs(doFetch: Fetch, c: Credentials) {
+  return {
+    async read(req: LogRequest, signal?: AbortSignal): Promise<LogChunk> {
+      const v = (await call(doFetch, c.origin, '/api/v1/logs/read', {
+        token: c.token,
+        method: 'POST',
+        body: req,
+        signal,
+      })) as Partial<LogChunk>
+      if (typeof v?.log !== 'string' || !Array.isArray(v.lines)) throw new RequestFailed('refused')
+      return v as LogChunk
+    },
+    /** 그 컴퓨터의 시뮬레이터와 에뮬레이터. */
+    async devices(hostId: string): Promise<DeviceListResponse> {
+      const v = (await call(doFetch, c.origin, `/api/v1/hosts/${encodeURIComponent(hostId)}/devices`, {
+        token: c.token,
+      })) as Partial<DeviceListResponse>
+      if (!Array.isArray(v?.devices)) throw new RequestFailed('refused')
+      return v as DeviceListResponse
+    },
   }
 }
 

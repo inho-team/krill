@@ -123,11 +123,11 @@ DM         비서, 팀별 Bot, Bot 없이 연 세션, 맡길 일 쓰기
 | 2 | 큰 글 파일 이어 읽기 | 있다(A3). `files/text`가 줄 끝에서 자른 쪽을 준다 | 위와 같음 |
 | 3 | 저장, 새 파일, 이름 바꾸기, 지우기 | 있다(M4). 앱 화면은 A4에서 만든다 | 위와 같음 |
 | 4 | 워크트리 전체에서 이름과 내용 찾기 | 있다(M4). 앱은 A3에서 쓴다 | 위와 같음 |
-| 5 | 네이티브 푸시 등록과 발송 | 웹 푸시만 있다 | `packages/server/src/push.ts` |
+| 5 | 네이티브 푸시 등록과 발송 | 웹 푸시만 있다. FCM과 APNs에 직접 보내기로 했다(2026-12-25) | `packages/server/src/push.ts` |
 | 6 | 알림에서 바로 답하기 | 알림에 질문과 선택지가 없고, 답은 WebSocket으로만 받는다 | `packages/server/src/alerts.ts`, `packages/protocol/src/agent.ts` |
 | 7 | 답할 일의 내용을 한 번에 받기 | 있다. `asks.watch`를 켠 화면이 있는 동안에만 답이 필요한 세션을 구독한다 | `packages/server/src/asks.ts` |
 | 8 | 앱 인증 | 기기 쿠키만 확인한다. 방식은 A0 설계 3절 | `packages/server/src/external.ts` |
-| 9 | 앱의 Face ID·지문으로 관리 잠금 풀기 | 웹 패스키만 있다. 방식 미결정 | `packages/server/src/passkey.ts` |
+| 9 | 앱의 Face ID·지문으로 관리 잠금 풀기 | 서버는 바꾸지 않는다. 앱이 폰의 생체 인증으로 스스로 잠그고(A7b), 관리 잠금은 그대로 PIN으로 푼다 | `packages/server/src/passkey.ts` |
 | 10 | 내 브라우저 탭과 요소 보내기 | 외부 접속을 막는다 | `packages/server/src/browser-routes.ts` |
 | 11 | 브라우저 공간의 파일 올리기와 글 적는 창 | 컴퓨터에서 하라고 안내한다 | `packages/protocol/src/browser-screen.ts` |
 | 12 | 잠자기 막기 | 있다(A6a). `/api/v1/awake`로 서버가 도는 컴퓨터의 절전 방지를 보고 바꾼다 | `packages/server/src/awake-routes.ts` |
@@ -162,7 +162,9 @@ DM         비서, 팀별 Bot, Bot 없이 연 세션, 맡길 일 쓰기
 
 ### 6.3 관리 잠금
 
-PIN으로 푸는 길은 있다. Face ID와 지문은 앱에 맞는 방식을 새로 정해야 한다. 서버는 폰이 얼굴이나 지문을 확인했다는 말만으로 믿지 않는다.
+PIN으로 푸는 길은 있다. 서버는 폰이 얼굴이나 지문을 확인했다는 말만으로 믿지 않는다.
+
+2026-12-25에 정했다. Face ID와 지문은 앱 잠금에만 쓴다. 앱 잠금을 켠 폰은 앱을 열 때, 1분 넘게 떠났다 돌아올 때, 관리 화면에 들어갈 때 폰의 생체 인증이나 암호를 묻는다. 관리 잠금은 그 뒤에도 PIN으로 푼다.
 
 ## 7. 처음 PIN을 정하는 흐름
 

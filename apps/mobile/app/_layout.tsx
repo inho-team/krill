@@ -2,6 +2,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router'
 import { useMemo } from 'react'
 import { useColorScheme, View } from 'react-native'
 import { ConnectionProvider, useConnection } from '../src/connection/provider'
+import { AppLockGate } from '../src/ui/app-lock'
 import { useColors } from '../src/ui/theme'
 import { useForegroundUpdate } from '../src/updates'
 
@@ -16,7 +17,9 @@ export default function Layout() {
   return (
     <ThemeProvider value={theme}>
       <ConnectionProvider>
-        <Pages />
+        <AppLockGate>
+          <Pages />
+        </AppLockGate>
       </ConnectionProvider>
     </ThemeProvider>
   )
@@ -34,6 +37,7 @@ function Pages() {
         <Stack.Screen name="(tabs)" options={{ statusBarStyle: 'light' }} />
         <Stack.Screen name="settings" />
         <Stack.Screen name="admin" />
+        <Stack.Screen name="logs" />
         <Stack.Screen name="bots" />
         <Stack.Screen name="bot/[id]" />
         <Stack.Screen name="team/[id]" />
