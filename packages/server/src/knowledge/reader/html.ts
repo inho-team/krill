@@ -34,12 +34,12 @@ function absolute(href: string, base: string): string | undefined {
 function markdown(base: string): TurndownService {
   const service = new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced' })
   const flat = (text: string | null) => (text ?? '').replace(/\s+/g, ' ').trim()
-  const link = (text: string, href: string) => `[${text}](<${href.replace(/[<>]/g, encodeURIComponent)}>)`
+  const link = (text: string, href: string) => `[${text}](<${href.replace(/[<>\\]/g, encodeURIComponent)}>)`
   service.addRule('table', {
     filter: 'table',
     replacement: (_, node) => {
       const rows = [...node.querySelectorAll('tr')].map((row) =>
-        [...row.querySelectorAll('th,td')].map((cell) => flat(cell.textContent).replaceAll('|', '\\|')),
+        [...row.querySelectorAll('th,td')].map((cell) => flat(cell.textContent).replace(/[\\|]/g, '\\$&')),
       )
       const width = Math.max(0, ...rows.map((row) => row.length))
       if (!width) return ''
@@ -62,7 +62,7 @@ function markdown(base: string): TurndownService {
     replacement: (_, node) => {
       const img = node as HTMLElement
       const src = absolute(img.getAttribute('src') ?? '', base)
-      const alt = flat(img.getAttribute('alt')).replace(/[[\]]/g, '')
+      const alt = flat(img.getAttribute('alt')).replace(/[[\]\\]/g, '')
       return src ? link(alt ? `그림: ${alt}` : '그림', src) : ''
     },
   })

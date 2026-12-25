@@ -8,6 +8,7 @@ import { KnowledgeIntake } from '../src/knowledge/intake.js'
 import { sections } from '../src/knowledge/marks.js'
 import { ReadStopped, SourceReader } from '../src/knowledge/reader-process.js'
 import { csvText, parseCsv } from '../src/knowledge/reader/csv.js'
+import { readHtml } from '../src/knowledge/reader/html.js'
 import { pdfText } from '../src/knowledge/reader/pdf.js'
 import { read } from '../src/knowledge/reader/read.js'
 import type { ReadJob } from '../src/knowledge/reader/types.js'
@@ -122,6 +123,19 @@ describe('웹 글', () => {
     expect(t).toContain('| 항목 | 기한 |\n| --- | --- |\n| 카드\\|계좌 | 3일 |')
     expect(t).toContain('```\na = 1\n  b = 2\n```')
     expect(t).not.toMatch(/부품|alert|p\{\}/)
+  })
+
+  test('역슬래시가 표의 칸이나 링크의 끝을 깨지 않는다', () => {
+    const body = '<p>환불은 결제 승인 번호를 확인한 뒤 시작한다. 카드 환불은 사흘 걸린다.</p>'.repeat(10)
+    const { text } = readHtml(
+      String.raw`<html><body><article>${body}
+      <table><tr><th>식</th><th>뜻</th></tr><tr><td>a\|b</td><td>C:\</td></tr></table>
+      <p><img src="/a.png" alt="경로\"> <a href="/find?q=a\">찾기</a></p></article></body></html>`,
+      'https://example.com/',
+    )
+    expect(text).toContain(String.raw`| a\\\|b | C:\\ |`)
+    expect(text).toContain('[그림: 경로](<https://example.com/a.png>)')
+    expect(text).toContain('[찾기](<https://example.com/find?q=a%5C>)')
   })
 
   test('상대 주소를 풀고, 그림은 링크로만 남기고, 스크립트 주소는 버린다', async () => {
