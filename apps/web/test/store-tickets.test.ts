@@ -68,7 +68,7 @@ test('startTicket opens a member draft tab, sends the ticket prompt and moves it
   expect(fake.sent.at(-1)).toMatchObject({
     type: 'agent.create',
     memberId: 'm1',
-    text: 'KRL-40 · Record release notes\n\nWrite them.',
+    text: 'PIT-40 · Record release notes\n\nWrite them.',
   })
   await flush()
   expect(fake.ticketCalls).toEqual([`patchTicket:k1:${JSON.stringify({ status: 'progress' })}`])
@@ -84,7 +84,7 @@ test('startTicket sends into a live member session', async () => {
   expect(fake.sent.at(-1)).toMatchObject({
     type: 'agent.send',
     sessionId: 's1',
-    text: 'KRL-40 · Record release notes\n\nWrite them.',
+    text: 'PIT-40 · Record release notes\n\nWrite them.',
   })
   // 이미 In progress면 상태를 바꾸지 않는다.
   expect(fake.ticketCalls).toEqual([])

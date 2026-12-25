@@ -75,7 +75,7 @@ export async function browser(command: string | undefined, argv: string[], io: I
       const { values } = args(argv, { ticket: text, json }, 0)
       const given = filled('ticket', values.ticket)
       if (given === undefined && !me)
-        throw new CliError('내 세션을 알 수 없다. --ticket KRL-12를 붙이거나, 만들 때 받은 공간 ID를 쓴다.')
+        throw new CliError('내 세션을 알 수 없다. --ticket PIT-12를 붙이거나, 만들 때 받은 공간 ID를 쓴다.')
       const path = `/browser/spaces${query(given === undefined ? { me } : { ticket: key(given) })}`
       const r = await call(io, 'GET', path, Many)
       print(io, values.json, r, () => r.spaces.map(statusLine).join('') || '공간이 없다.\n')

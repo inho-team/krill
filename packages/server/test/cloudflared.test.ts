@@ -43,8 +43,9 @@ function setup(env: Record<string, string> = {}, dir = mkdtempSync(join(tmpdir()
   const lines = () =>
     existsSync(out)
       ? readFileSync(out, 'utf8')
-          .trim()
+          // 상대가 쓰는 중인 마지막 줄은 아직 읽지 않는다.
           .split('\n')
+          .slice(0, -1)
           .map((l) => JSON.parse(l) as { pid?: number; args?: string[]; token?: string; term?: number })
       : []
   return { cf, lines, logs, dir, bin, out }

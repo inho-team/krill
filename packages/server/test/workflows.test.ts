@@ -184,7 +184,7 @@ test('켜 둔 워크플로우: 티켓을 In progress로 옮기면 팀원 세션�
   for (let i = 0; i < 100 && !t.fake.agentCalls.some((c) => c.method === 'create'); i++)
     await new Promise((r) => setTimeout(r, 10))
   expect(t.fake.agentCalls.find((c) => c.method === 'create')?.args).toEqual([
-    { worktreeId: 'wt-1', agent: 'claude', text: composeFirstMessage(m, 'KRL-1 · Fix login') },
+    { worktreeId: 'wt-1', agent: 'claude', text: composeFirstMessage(m, 'PIT-1 · Fix login') },
   ])
   for (let i = 0; i < 100 && t.fake.statusSubs.length === 0; i++) await new Promise((r) => setTimeout(r, 10))
   const sink = t.fake.statusSubs[0]!.sink
@@ -204,7 +204,7 @@ test('켜 둔 워크플로우: 티켓을 In progress로 옮기면 팀원 세션�
     await new Promise((r) => setTimeout(r, 10))
   expect((await after()).tickets[0]!.status).toBe('review')
   const runs = (await t.req('GET', '/api/v1/workflows')).body.runs
-  expect(runs.map((r) => [r.status, r.trigger])).toEqual([['done', 'KRL-1 · status']])
+  expect(runs.map((r) => [r.status, r.trigger])).toEqual([['done', 'PIT-1 · status']])
 })
 
 test('Test run과 사람 결정 REST', async () => {

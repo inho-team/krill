@@ -3804,7 +3804,7 @@ export const ko: Record<MessageKey, string> = {
   'wf.edge': '{from} → {to}',
   'wf.insertVar': '변수 넣기',
   'wf.varsHint': '누르면 고른 단계에 넣습니다.',
-  'wf.var.key': '티켓 키(KRL-12)',
+  'wf.var.key': '티켓 키(PIT-12)',
   'wf.var.title': '티켓 제목',
   'wf.var.body': '티켓 설명',
   'wf.var.status': '티켓 상태',
