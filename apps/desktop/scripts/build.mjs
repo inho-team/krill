@@ -38,15 +38,20 @@ for (const f of ['install.sh', 'install.ps1']) cpSync(`${cli}/install/${f}`, `ou
 // 연결한 기기의 Pitter 데몬을 업데이트할 때 보낼 파일.
 await bundleApp(resolve('out/daemon'))
 
-// 지식의 자료 읽기. 모르는 PDF와 HTML을 여는 자식 프로세스라 앱 본체와 따로 묶는다. PDFium이 파일 안에 들어간다.
+// 지식. 자료 읽기는 모르는 PDF와 HTML을 여는 자식 프로세스이고 색인은 작업 스레드라 앱 본체와 따로 묶는다.
+// 읽기 파일 안에 PDFium이 들어간다.
 rmSync('out/knowledge', { recursive: true, force: true })
-const reader = await build({
+const knowledge = await build({
   ...common,
   sourcemap: false,
   metafile: true,
-  entryPoints: ['../../packages/server/src/knowledge/reader/main.ts'],
-  outfile: 'out/knowledge/reader.mjs',
+  entryPoints: {
+    reader: '../../packages/server/src/knowledge/reader/main.ts',
+    'index-worker': '../../packages/server/src/knowledge/index-worker.ts',
+  },
+  outdir: 'out/knowledge',
+  outExtension: { '.js': '.mjs' },
   format: 'esm',
   banner,
 })
-writeFileSync('out/knowledge/NOTICE.md', notices(reader.metafile))
+writeFileSync('out/knowledge/NOTICE.md', notices(knowledge.metafile))

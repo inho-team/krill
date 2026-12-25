@@ -3,9 +3,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
 /** metafile은 esbuild가 준 것이고, 그 안의 경로는 지금 폴더가 기준이다. */
-export function notices(...metafiles) {
+export function notices(metafile) {
   const packages = new Map()
-  for (const input of metafiles.flatMap((m) => Object.keys(m.inputs))) {
+  for (const input of Object.keys(metafile.inputs)) {
     if (!input.includes('node_modules/')) continue
     let dir = dirname(resolve(input))
     // 폴더 안에 형식만 적은 package.json이 있을 수 있어 이름이 있는 것을 찾는다.
